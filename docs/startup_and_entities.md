@@ -1,0 +1,221 @@
+# NieR Replicant and NieR:Automata - start-up, the entity system, and the middleware versions
+
+Read from both games' PC executables on 2026-12-21. Nothing was run. The Automata side comes from a separate study of
+that game's code.
+How sure each claim is, the exe the addresses belong to and the naming rules: [README](../README.md#how-to-read-the-notes).
+
+Tools used (in `tools/`): `rtti_vtables.py` (vtables, base classes, strings), `middleware_versions.py` (PE, Rich header,
+version resource, middleware version strings), `fp_rounding_scan.py` (rounding-mode-dependent instructions; needs
+capstone). Companion note: `renderer.md`.
+
+---
+
+## 1. The short version
+
+- **Automata runs the game on the process's main thread**; the message pump lives inside its frame loop
+  (`MainUpdateExec`). **Replicant splits them**: the main thread only pumps window messages, the game runs on a thread
+  named **"AppGameMain"**, rendering on **"RenderThread"**, Direct3D replay on **"CommandExecuteThread"** (read).
+- **Replicant's first line, `_set_controlfp(_RC_DOWN, _MCW_RC)`, changes nothing the game computes.** It sets round
+  toward minus infinity on the thread that ends up only pumping messages; no other thread sets a rounding mode, and the
+  image converts floats to ints almost only by truncation (section 2).
+- **The two entity systems are different generations.** Automata has one: a flat handle table of entities, 226 behaviour
+  classes built from an object-id factory table and updated in parallel buckets. Replicant has two: libtp's new
+  `tp::fwk::Actor` / `ActorComponent` framework, **used by exactly one actor class**, and Cavia's 2010 `CActor` tree of
+  **141 classes**, held in one global array by **ActorMan** and updated serially by a fixed list of named managers inside
+  the Cavia task `CGameTask` (section 4).
+- **No middleware is shared at the same version.** Both use Wwise and Enlighten but at different generations (Wwise
+  2015.1 vs a 2019-era release; Enlighten 3.04 vs a newer build with PPPI); everything else differs outright: CRIWARE +
+  mruby 1.1.1 + Intel TBB in Automata, Media Foundation + Lua 5.0.2 + zstd + zlib 1.2.8 + the Concurrency Runtime +
+  Dear ImGui 1.73 in Replicant; Steamworks 2016 vs 2017 (section 5).
+
+---
+
+## 2. `_set_controlfp(0x100, 0x300)`
+
+`0x300` is `_MCW_RC` (the rounding-control mask), `0x100` is `_RC_DOWN`: results round toward minus infinity instead of
+to nearest. It is the first statement of `WinMain` (0x1400b1310) and the image's only call of `_set_controlfp`
+(read: xrefs). On x64 the CRT routes it to the SSE control register (MXCSR); the image's only x87 control-word load is in
+`__longjmp_internal` (measured: `fp_rounding_scan.py`, one `fldcw`).
+
+**Where it takes effect.** MXCSR is per thread. `WinMain`'s thread, after `GameApplication::OnInitialize` and the window
+creation, only runs the message loop of `tp::fwk::Win32::Application::Run` (0x1407be330). The game thread
+"AppGameMain", the render thread, the command-replay threads and the five job workers are started by libtp's thread
+start (`StartAddress`, 0x1407b1960), which names the thread and calls the entry without touching MXCSR (read); there is
+no other `_set_controlfp`, `_controlfp` or `_control87` call (read). A new Windows thread starts with the default
+round-to-nearest - that is Windows behaviour, not something read in this image (inferred).
+
+**What would depend on it anyway** (measured: `fp_rounding_scan.py` over every `.pdata` range):
+
+| | Replicant | Automata (2026 build) |
+|---|---|---|
+| truncating `cvttss2si` / `cvttsd2si` / `cvttps2dq` | 2,856 in 866 / 151 in 105 / 142 in 54 functions | 2,013 in 836 / 186 in 145 / 143 in 54 |
+| mode-dependent `cvtss2si` / `cvtsd2si` | 3 in 1 (`powf`) / 1 in 1 (`__static_scalar_sin`) | 3 in 1 / 1 in 1 |
+| mode-dependent `cvtps2dq` | 68 in 7: Enlighten's SIMD code (0x14074a5d0..0x14075a660, the `Geo` range), Wwise's mixer (0x1409975e0), CRT `__sse2_sinf4` | 76 in 13 |
+| `ldmxcsr` | 16 in 8 functions, all CRT math or Wwise (`powf`, `fmod`, `fmodf`, `fesetenv`'s helper, ...) | 11 in 5 |
+
+No game code uses the `x + 1.5 * 2^23` rounding trick either (measured: no code reference to the float constants
+12582912.0 or 8388608.0; the double 1.5 * 2^52 is referenced only by 4 CRT functions).
+
+**So why is it there?** The binary cannot say. Most likely a leftover from Toylogic's framework or the console code
+(inferred). Anyone rebuilding the game should keep it in `WinMain` exactly as it is, and **not** apply it to other
+threads - that would change the game's arithmetic, which retail never rounded down. Automata has no such call in
+`WinMain`; its only control-word writes are Enlighten's denormal setting.
+
+---
+
+## 3. Start-up and the frame
+
+### 3.1 Side by side
+
+| | Automata | Replicant (read) |
+|---|---|---|
+| Entry | `WinMain` 0x140763C40 -> the CRT's static initialisers -> the start-up function 0x14075E3E0 | `WinMain` 0x1400b1310 |
+| First steps | - | `_set_controlfp`; build strings "Snow", "SteamRelease_D3D11", "jenkins-snow_package_build-1172"; a `GameApplication` (a `tp::fwk::Win32::Application`) built on the stack, with two window-message hooks (`ImguiInputWindowMessageHook`, `SystemImeInputWindowMessageHool` - sic); `timeBeginPeriod(1)` |
+| Bring-up | `EspSystemApp::StartupSystem` 0x14075EF30: single-instance event, dev-mount strings, memory system, Steam device, a long init chain (scene state, Direct3D 11, DirectInput, CRI CPK mount, task context, model/game job managers), the FMerge setup worker, graphics, sound, the ordering table, file and object readers, the first GameTask queued | `tp::fwk::Win32::Application::Run` 0x1407be330: app slot 0 `GameApplication::OnInitialize` 0x140069040 (base setup 0x140075060; `tp::fwk::ResourceManager` mounts `data/` with the developer fallback `../build_assets/rom/pc/`; window 1920x1080, mode 3, 60, title), then `CreateMainWindow_maybe` 0x1407bdf80. The base constructor's defaults are 1280x720, 3, 60 (0x1407bdb70) |
+| Threads | the game loop runs on the main thread; no render thread; three thread mechanisms (`CWorkerJobPool`, `CJobManager` coroutine tasks, raw task threads) | **AppGameMain** runs the game (entry 0x1407bdb30 -> app slot 2 `GameApplication::GameMain` 0x140067f50); the main thread loops `PeekMessage` / `Translate` / `Dispatch` / `Sleep(0)` until WM_QUIT, then joins it and calls app slot 4 |
+| Frame | `MainUpdateExec` 0x14075EAF0: message pump, engine clock clamped to 30-60 Hz, the update passes, the ordering-table render | `GameApplication::RunFrame_maybe` 0x140069200 (below) |
+| Shutdown | `MainCleanup`, Wwise term | `GameMain` tail: legacy shutdown (0x140405e60), graphics central, then `timeEndPeriod` in `WinMain` |
+
+### 3.2 Replicant's frame (`GameApplication::RunFrame_maybe`, 0x140069200, read; Hex-Rays fails on it)
+
+1. marker "RenderLoop"; `tp::fwk::GameLoopTaskManager::SystemUpdate_maybe` 0x14003c2e0 (marker "SystemUpdate");
+2. `RunOnBeginFrame` 0x14003c730 -> every `GameLoopTask`'s slot 8;
+3. `RunOnPreUpdate` 0x14003c7f0 -> slot 9;
+4. `RunFrame_LegacyPreUpdate_maybe` 0x140406210 - the Cavia / snow side: a double-precision game clock
+   (0x144374EC0 += delta), four 384-byte controller records (0x144B1C560), "AudioMan.Execute", the frame timer at
+   0x14122B110 and other legacy managers;
+5. `RunOnUpdate` 0x14003c8b0 -> slot 10; `RunOnPostUpdate` 0x14003c970 -> slot 11; `RunOnDrawUpdate` 0x14003ca30 ->
+   slot 12;
+6. `RunFrame_LegacyPostDraw_maybe` 0x140405a80;
+7. `RunOnEndFrame` 0x14003caf0 -> slot 13; marker "ExecuteCommand".
+
+Each `RunOn*` opens a marker with the phase's name and runs a `std::function<void(GameLoopTask*)>` over every task
+through `ForEachTask_maybe` 0x14003c660. The tasks (measured: 17 `GameLoopTask` classes by RTTI): `SystemTask`,
+`TaskResource`, `ActorTask`, `TaskAppRender` (the renderer, `renderer.md`), `UIDrawTask`, `MainSceneController`
+(a `SceneControllerTask`) and six `SceneTask` scenes (`SceneBoot`, `SceneSaveLoadTest`, `SceneSoundTest`,
+`SceneMenuViewer`, `SceneTandaViewer`, `SceneWidgetViewer`).
+
+The Cavia game itself runs as a `CTask` (Cavia's task base, 9 slots; 11 subclasses: `CGameTask`, `CTitleTask`,
+`CScriptMan`, `CFadeMan`, `CStaffRollTask`, `CTaskMenu`, `CEffectTestTask`, three viewer tasks and `CUshidaTask`;
+measured). `CGameTask::RegisterUpdate_maybe` 0x14070c950 (slot 3) takes the address of `UpdateCallback_maybe`
+0x140710980, which calls `CGameTask::Update` 0x14070d9b0 (read). Which libtp task calls that callback was not traced.
+
+`CGameTask::Update` is the Cavia frame, in this fixed order (read: markers): GameTaskUpdateSystem, GameInfoUpdate,
+GameTaskUpdateSystemPost, ActorBg.Execute, BGManager.Update, PathPointMan.Execute, ActorMan.PrepareExecute,
+PlayableManager::Update, FootStepPrinter, **ActorMan.Execute**, **BulletMan.Execute**, **DamageMan.Execute**,
+**ActorMan::Update**, PlayableManager::LastUpdate, BulletMan.LastUpdate, BgManager::DrawASync, UpdateGameCamera(),
+ActionTargetMan.Execute. `CGameTask::Draw` 0x14070cbd0 (slot 8): BgManager::DrawSync, Player::Draw, ActorSky::Draw,
+ActorMan::Draw, BulletMan::Draw.
+
+Not read: Replicant's frame clock (fixed or variable step, its clamp) - the legacy step keeps a double game clock, the
+dynamic-resolution code clamps its target to 30..60 fps (`renderer.md` section 6), and the window desc says 60.
+
+---
+
+## 4. The entity system
+
+### 4.1 Automata
+
+- **Handles**: a flat table `g_EntityList` (0x141029510) of `CEntityInfo`; an `EntityHandle` is a 32-bit value with a
+  16-bit slot index in bits 8..23 and an 8+8-bit generation tag; a lookup checks the slot against the table size and the
+  tag against the slot's stored handle.
+- **Creation**: `CSceneEntitySystem::CreateEntity` 0x745820 / `SpawnEntity` 0x7459B0 by name and object id; one
+  factory table (0x140F45690) of 1,145 rows naming 226 behaviour classes.
+- **Classes**: model -> object -> behaviour -> application behaviour base (149 virtual slots) -> enemy base and 35
+  enemies; player, pod, bullet, NPC, animals under the application base.
+- **Update**: five passes (pre-update, update, post-update, a fourth, cloth/model) over sixteen scheduler buckets, each a
+  batch on the six-slot model pool - parallel; suppression by object-id class against the STOP words.
+- **Logic**: integer state machines in switch statements (189 enemy states, 212 player cases).
+
+### 4.2 Replicant
+
+**Layer 1 - libtp's framework, nearly unused** (measured: `rtti_vtables.py` base chains):
+
+- `tp::fwk::Actor` (13 slots) with `ClassInfoRoot_Dispatch<Actor, const ActorSeed&>` (a class registry that builds an
+  actor from an `ActorSeed`), `SafeHandle<Actor, 5120>` (a handle table, 5,120 from the template argument `$0BEAA@` -
+  inferred) and `AutoList<Actor>` in its bases; `tp::fwk::ActorComponent` (14 slots) in a per-actor `List`;
+  `tp::fwk::ActorMessage`; `tp::fwk::ActorManager` singleton (`GetInstance_maybe` 0x14007c360).
+- **One** actor class derives from it: `AreaActor`. **Three** components: `MeshComponent`, `ActionCommandComponent`,
+  `GameActionCommandComponent`. One message class: `ActorMessageSample`.
+- Driven by `ActorTask` (a `GameLoopTask`): `ActorTask::OnUpdate` 0x14007c670 runs five ActorManager steps
+  (0x140050060, 0x140050220, 0x140050400, 0x140050cb0, 0x1400505e0; not read).
+
+**Layer 2 - Cavia's `CActor` tree, which is the game** (measured unless marked):
+
+- **141 classes** have `CActor` in their base chain. The chain is deep: `CActor` -> `CActorModelBase` ->
+  `CActorBodyBase` -> `CActorBody` -> `CActorVehicle` -> `CActorHuman` (and on: `CActorHumanSword`, `CActorKaine`,
+  `CActorGretel`, ...), with mix-ins by multiple inheritance: `CListNodeArray<8>`, `CGroundGrid`,
+  `CActorMotionChannel<3,2,4>`, `CActorCollisionHandle<32>`, and for scripted enemies `CScriptEnemy` +
+  `CScriptCommon<ScriptParamForEnemy>` (e.g. `CActorP32` = `CActorGiant` + `CActorVehicle` + scripts).
+  `CActorHuman`'s vtable has **418 slots**.
+- **Behaviour** is state objects, not switches: `CStateSubBattle<CActorP32>` and siblings, `SingleState<AiStateEnv>`
+  (80 classes) and `SingleState<ActionStateEnv>` (17) in the remaster layer, steering behaviours `CSteeringLook` (18
+  subclasses), `CSteeringSeek` (14), `CSteeringStay` (12), `CSteeringWander` (11), `CSteeringAvoid` (10).
+- **Storage**: one global manager object, `g_ActorMan` (0x142ca6e00, more than 0x67000 bytes), holds an array of
+  `CActor*` at +0x66090 with the count at +0x66990 - room for 288 by the gap (read; capacity inferred).
+- **Update**: serial loops over that array (read):
+  - `ActorMan::Execute` 0x14014b490 skips the player (0x14063c440) and dead actors (+0x1E8 > 0); for active ones
+    (+0x13E4) it calls `CActor` vtable slot 222 (+0x6F0);
+  - `ActorMan::Update` 0x14014d890 calls slots 222, 158, 21, 75 / 76 and 159 per actor and resolves actor-against-actor
+    push-out (0x140148c50, 0x14014dac0) from the velocity at +0x190.
+  Bullets and damage have their own managers (`BulletMan::Execute_maybe` 0x140317640, `DamageMan::Execute_maybe`
+  0x140372570). No handle generation or parallel pass was seen (not checked beyond these two functions).
+
+### 4.3 What differs, in one table
+
+| | Automata | Replicant |
+|---|---|---|
+| Model | one system | two: libtp actors (1 class in use) over Cavia `CActor` (141 classes) |
+| Identity | generation-tagged handles in one flat table | a global array of raw `CActor*` in `ActorMan`; libtp has `SafeHandle` but almost nothing uses it |
+| Creation | object-id factory table, 226 classes | not read for `CActor`; libtp: class-info registry with `ActorSeed` |
+| Class shape | 3-4 levels, 149-slot base | 6+ levels plus mix-ins, 418-slot vtables |
+| Behaviour | integer state switches in the class | one class per state, steering objects |
+| Update | 5 passes x 16 buckets, parallel | named managers in a fixed serial order inside `CGameTask::Update` |
+| Driven from | the main-thread frame loop | the AppGameMain thread: libtp task phases, with the Cavia task inside |
+
+---
+
+## 5. Middleware versions - are they the same as Automata's?
+
+Measured with `middleware_versions.py` and `rtti_vtables.py` on both images (Automata: the 2026 build; the 2021
+build gives the same middleware strings), plus the earlier data census for the bank formats.
+
+| | Automata | Replicant | Same? |
+|---|---|---|---|
+| Wwise | 2015.1 line, bank format 113 | bank format 134 (`engine_comparison.md`; a 2019-era release by community tables - inferred); its exported API includes `SetBusDevice`, `GetDeviceSpatialAudioSupport`, `RegisterAudioDeviceStatusCallback` (strings), calls from the device-and-spatial-audio era of Wwise; Automata's images carry no Wwise API names to compare (measured: 0 in both builds) | **no** (by bank format) |
+| Enlighten | **3.04.r.48394** (37 source-path strings `enlightensdk-3.04.r.48394`) | no version string; source tree `libtp\third_party\enlightensdk`; has the **PPPI** module (`enlightenpppi\pppimanager.cpp`, 37 strings) and `SystemDataBlock` / the precompute loader that Automata lacks; Automata has `Dx11TextureUpdater` and `TbbThreadGroup`, Replicant has `IGpuTextureUpdater` and `AsyncTaskThreadGroup` (RTTI: 40 vs 38 `Enlighten`/`Geo` classes, 7 only in Replicant, 5 only in Automata) | **no** - Replicant's is a later release (inferred from the modules) |
+| Scripting | **mruby 1.1.1** (2014-11-19) | **Lua 5.0.2** (2004), stock double numbers (its `"%.14g"` number format is in the image twice; measured), plus Cavia's `tagscript` | different libraries |
+| Threads / tasks | Intel **TBB** (4.0; `TBB: VERSION` strings, `tbbmalloc.dll`) | Microsoft **Concurrency Runtime** (77 `Concurrency` names), no TBB runtime strings | different |
+| Archives / compression | CRI File System 2.73.00, CRI LLDECOMP3 0.90.04 (CPK) | **zstd**, probably **1.3.8** (its error-string table has the 1.3-era codes - `Operation on NULL destination buffer`, the seekable-format I/O error - and not 1.4's `Destination buffer is wrong`; a lone "1.3.8" string sits in `.data` at 0x14152be18; inferred) and zlib **inflate 1.2.8** (measured string) | different |
+| Sound engine besides Wwise | CRI Atom 2.11.00 / AtomEx 2.11.04 (linked, silent) | none | - |
+| Movies | CRI Mana 2.09.00 / CRI Movie 4.06.00 (Sofdec, builds of June 2016) | Media Foundation (`MFPlat.dll`, `MFReadWrite.dll`) | different |
+| Steamworks | `steam_api64.dll` **3.75.32.7** (built 2016-12-20); SteamController005, SteamUtils008, UGC 009, UnifiedMessages 001 | `steam_api64.dll` **4.28.51.7** (built 2017-12-15); SteamController006, SteamUtils009, UGC 010, ParentalSettings 001 | **no** (one SDK year apart) |
+| Input | DirectInput 8 + **XInput 1.4** | DirectInput 8 + **XInput 9.1.0** | DirectInput yes, XInput no |
+| Graphics API | Direct3D 11 | Direct3D 11 + `D3DCOMPILER_47.dll` (87 "Microsoft (R) HLSL Shader Compiler 10" stamps in embedded shaders) | API yes |
+| Debug UI | none | **Dear ImGui 1.73** | - |
+| IME | `Hw::Ime` (11 classes) | the same 11 `Hw::Ime` names (`engine_comparison.md`) | the one shared component |
+| Compiler / linker | linker 14.16 (Visual Studio 2017 15.9); Rich builds 23026 .. 61219 | linker 14.16; Rich builds 24215 .. 41118 (incl. 27045) | same toolset generation, different builds |
+
+**XInput 9.1.0 is not older than 1.4.** Both are the copies built into Windows: `xinput9_1_0.dll` since Vista,
+`xinput1_4.dll` since Windows 8 (the numbered 1.1-1.3 came with the DirectX redistributable). The Windows SDK's
+`xinput.h` picks the DLL from the target OS macro - Windows 8 or later gives 1.4, anything earlier gives 9.1.0 - so
+Replicant was built against a pre-Windows-8 baseline (inferred; both PE headers say OS version 6.0, measured). It costs
+nothing: Replicant imports `XInputGetState` and `XInputSetState` by name from 9.1.0, Automata imports ordinals 2 and 3
+from 1.4, which are the same two functions (measured: both import tables and the system DLLs' export tables). Neither
+game uses battery, keystroke or audio-device calls. A side effect on Automata's side: a static `xinput1_4.dll` import
+means the 2021 and 2026 builds cannot start on Windows 7 (inferred from where the DLL ships).
+
+**Answer: none of the shared middleware is at the same version.** The overlap is Wwise and Enlighten by product, at
+different generations; Direct3D 11, DirectInput 8 and the Visual Studio 2017 toolset; and `Hw::Ime`.
+
+---
+
+## 6. Not established yet
+
+- How a `CActor` is created (factory, ids) and referenced across frames; what slots 21, 75/76, 158/159, 222 of the
+  `CActor` vtable are.
+- Which libtp task calls `CGameTask::UpdateCallback_maybe`, and how Cavia's `CTask` list is run.
+- Replicant's frame clock and frame pacing.
+- Replicant's exact Wwise and Enlighten version numbers (no version string in the image; a code-level match against SDK
+  releases would settle them).
+- What `RunFrame_LegacyPreUpdate_maybe` / `PostDraw_maybe` own besides the clock, pads and audio.

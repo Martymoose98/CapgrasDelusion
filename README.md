@@ -1,0 +1,88 @@
+# CapgrasDelusion
+
+Taking **NieR Replicant ver.1.22474487139** (Toylogic / Square Enix, PC, 2021) apart to understand how it works: its
+engine, its renderer, its start-up and its file formats, with tools that open its archives. The long-term aim is a C++
+reconstruction that runs on your own copy of the game.
+
+> *Capgras delusion: the belief that someone has been replaced by an identical double.*
+
+**Status: research.** There are notes and tools here, and no game code yet.
+
+**There are no game files in this repository.** You need your own copy of the game to use the tools.
+
+## What we know so far
+
+- The game runs on **libtp**, Toylogic's own engine, with Cavia's 2010 NieR code still running on top of it.
+- One modern actor class uses the new framework. The other **141** are Cavia's.
+- The renderer is **deferred**: 39 pass objects in 21 submission entries, recorded on several threads.
+- Its graphics layer is shaped like Direct3D 12 but replays everything on **Direct3D 11**.
+- All **19,162** resource packs of the base game open with the readers here, and all 18,220 textures have a known format.
+
+| Read this | For |
+|---|---|
+| [docs/engine_comparison.md](docs/engine_comparison.md) | Replicant's engine beside NieR:Automata's: what is shared (very little) and what is not |
+| [docs/renderer.md](docs/renderer.md) | a frame from start to finish: threads, pass order, what each pass reads, dynamic resolution, materials |
+| [docs/startup_and_entities.md](docs/startup_and_entities.md) | from `WinMain` to the first frame, the two entity systems, middleware versions |
+| [docs/formats/archives.md](docs/formats/archives.md) | `info.arc` and the zstd `.arc` archives |
+| [docs/formats/pack_bxon.md](docs/formats/pack_bxon.md) | PACK containers and BXON documents |
+| [docs/formats/textures.md](docs/formats/textures.md) | `.rtex` textures and their DDS conversion |
+| [docs/formats/meshes_materials.md](docs/formats/meshes_materials.md) | `.rmesh` meshes and materials (partly decoded) |
+| [docs/formats/asset_catalogue.md](docs/formats/asset_catalogue.md) | every file type in the game, with counts |
+| [docs/formats/audio_movies_text.md](docs/formats/audio_movies_text.md) | sound, movies and text |
+
+## Tools
+
+Python 3. The archive tools need zstd: Python 3.14 has it built in, older versions need `pip install zstandard`.
+`fp_rounding_scan.py` and `function_match.py` need `pip install capstone`.
+
+```
+python tools/replicant_arc.py stats    "<game folder>"
+python tools/replicant_arc.py list     "<game folder>" "chara/boss/*"
+python tools/replicant_arc.py extract  "<game folder>" out "chara/boss/tkh/tkh020/*"
+python tools/replicant_pack.py info    out/chara/boss/tkh/tkh020/tex_tkh020.pack
+python tools/replicant_pack.py extract out/chara/boss/tkh/tkh020/tex_tkh020.pack textures
+python tools/replicant_movie.py        "<game folder>/data/movie" movies
+```
+
+| Tool | What it does |
+|---|---|
+| `replicant_arc.py` | lists and extracts the game's archives |
+| `replicant_pack.py` | opens a PACK, writes its textures as `.dds`, counts every file type in the game |
+| `replicant_movie.py` | turns the movie files into playable `.wmv` |
+| `replicant_fmt.py` | the readers the others share |
+| `rtti_names.py`, `rtti_vtables.py` | class names and virtual tables of any MSVC x64 program |
+| `middleware_versions.py` | the middleware version strings a program carries |
+| `function_match.py` | counts the functions two programs share |
+| `fp_rounding_scan.py` | finds code that depends on the floating-point rounding mode |
+
+## How to read the notes
+
+Every claim carries a tag:
+
+- **measured**: a tool counted it, so you can run it again;
+- **read**: seen in the disassembly or decompiler output, usually with the address;
+- **inferred**: a reading of names or structure that nothing has confirmed yet.
+
+Each document ends with what is still unknown, or says in its status line how complete it is.
+
+Addresses are for one build of the PC executable, linked on 2021-06-02, with image base `0x140000000`. Expect different
+addresses in other copies of the game. Class names come from the program's own type information. Function names are ours
+unless a string in the program gives them, and `_maybe` marks one we are not sure of.
+
+## Other projects worth knowing
+
+- [kaine](https://github.com/neptuwunium/kaine): a Replicant file library.
+- [Replicant2Blender](https://github.com/WoefulWolf/Replicant2Blender): imports meshes into Blender.
+- [NieR-Audio-Tools](https://github.com/NSACloud/NieR-Audio-Tools): audio for Replicant and Automata.
+- [NieR-Text-Tool](https://github.com/lehieugch68/NieR-Text-Tool): edits the game's text.
+
+## License
+
+Licensed, not sold. You may read everything here and run the tools for your own private use. You may not redistribute,
+modify or sell any of it. The full terms are in [LICENSE.txt](LICENSE.txt), written the way they wrote them in the
+nineties. If you want to do more than that, open an issue and ask.
+
+## Legal
+
+This is an unofficial fan project. It is not affiliated with or endorsed by Square Enix, Toylogic, Cavia or
+PlatinumGames. NieR and NieR Replicant are trademarks of Square Enix.

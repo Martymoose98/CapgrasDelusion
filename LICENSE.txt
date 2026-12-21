@@ -1,0 +1,51 @@
+CAPGRASDELUSION END-USER LICENSE AGREEMENT
+
+IMPORTANT - READ CAREFULLY: This End-User License Agreement ("EULA") is a legal agreement between you (either an
+individual or a single entity) and Martymoose98 ("the Author") for the documents, notes, scripts and tools in this
+repository (the "PRODUCT"). By cloning, downloading, copying, running or otherwise using the PRODUCT, you agree to be
+bound by the terms of this EULA. If you do not agree, do not clone, download, copy, run or use the PRODUCT. There is no
+place of purchase, there are no floppy disks, and there is no refund.
+
+THE PRODUCT IS LICENSED, NOT SOLD.
+
+1. GRANT OF LICENSE. Provided that you comply with all terms of this EULA, the Author grants you a personal, limited,
+   non-exclusive, non-transferable, revocable license to:
+   (a) read the PRODUCT; and
+   (b) download the PRODUCT and run its tools, unmodified, on computers you own or control, for your own private,
+       non-commercial use.
+
+2. LIMITATIONS. Except where this EULA, the Author in writing, or applicable law allows it, you may not:
+   (a) redistribute, publish, mirror, sublicense, rent, lease, lend or sell the PRODUCT or any part of it;
+   (b) modify the PRODUCT or make derivative works based on it;
+   (c) use the PRODUCT, or any part of it, commercially or as part of another product;
+   (d) use the PRODUCT to train, tune or test a machine-learning model; or
+   (e) remove or change any copyright notice, credit or license text.
+   Yes, a reverse-engineering project has a clause (b). The Author is aware of the irony.
+
+3. RESERVATION OF RIGHTS. All rights not expressly granted in this EULA are reserved by the Author. The Author claims no
+   rights in facts about how a program or file format works, only in this text and these tools.
+
+4. GITHUB. If you received the PRODUCT through GitHub, nothing in this EULA takes away the rights that GitHub's Terms of
+   Service give other users there, such as viewing and forking a public repository within GitHub.
+
+5. THIRD-PARTY WORKS. The PRODUCT contains no game files. NieR and NieR Replicant, their code, data, names and trademarks
+   belong to their owners, and this EULA grants no rights in them. You must supply your own lawful copy of the game.
+
+6. CONTRIBUTIONS. If you send the Author a change or addition, you allow the Author to use, modify, publish and license
+   it as part of the PRODUCT, under these or any other terms, without payment.
+
+7. TERMINATION. This EULA ends automatically, without notice, if you fail to comply with any of its terms. You must then
+   destroy all copies of the PRODUCT.
+
+8. PERMISSION FOR MORE. Want to do something this EULA forbids? Open an issue and ask. The Author may well say yes.
+
+9. NO WARRANTIES. THE PRODUCT IS PROVIDED "AS IS" WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING,
+   WITHOUT LIMITATION, THE IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+   THE ENTIRE RISK ARISING OUT OF USE OR PERFORMANCE OF THE PRODUCT REMAINS WITH YOU.
+
+10. LIMITATION OF LIABILITY. TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE AUTHOR BE LIABLE
+    FOR ANY DAMAGES WHATSOEVER (INCLUDING, WITHOUT LIMITATION, DAMAGES FOR LOSS OF PROFITS, BUSINESS INTERRUPTION, LOSS
+    OF INFORMATION OR OTHER PECUNIARY LOSS) ARISING OUT OF THE USE OF OR INABILITY TO USE THE PRODUCT, EVEN IF THE
+    AUTHOR HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+
+Copyright (c) 2026 Martymoose98. All rights reserved.

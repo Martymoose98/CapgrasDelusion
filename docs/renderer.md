@@ -1,0 +1,413 @@
+# NieR Replicant ver.1.22474487139 - the renderer (libtp `tp::rhi` + `tp::rs`)
+
+Read from the PC version's code on 2026-12-21. Nothing was run.
+How sure each claim is, the exe the addresses belong to and the naming rules: [README](../README.md#how-to-read-the-notes).
+
+Tools (in `tools/`):
+
+- `rtti_vtables.py <exe> <vtables.tsv> [strings.tsv]` - every RTTI vtable with its slots and base classes, and every
+  printable string. On this image: **4,449 complete object locators, 4,449 vtables, 122,375 strings** (measured).
+- `rtti_names.py` - the RTTI type names.
+
+Hex-Rays fails on several of the biggest functions (`TaskAppRender::OnInitialize_maybe`, `tp::rs::System::Initialize`,
+`SceneTraverse`, every `Pass*::Execute` that builds draw lumps); those were read from the disassembly.
+
+---
+
+## 1. The short version
+
+- **Three threads carry a frame.** The game loop's `TaskAppRender` task (on the "AppGameMain" thread; the process main thread only pumps window messages) kicks a **RenderThread**, which
+  runs `tp::rs::System::Render`: culling, per-frame constants, then every render pass **records** its own
+  `tp::rhi::CommandList` - in parallel jobs - and the lists are submitted in a fixed order. A third thread,
+  **CommandExecuteThread**, replays the recorded lists onto Direct3D 11's immediate context (read).
+- **The frame is 21 submission entries** (17 pass groups, 3 async-compute groups among them, 1 empty state-transition
+  pass, 3 stand-alone passes) holding **39 pass objects of 38 classes** (read: `tp::rs::System::CreatePasses`
+  0x1407eb1c0). Order: clear and pre-Z, G-buffer, decals, linear depth, SSAO/SSR in compute, shadows, tiled group
+  lighting, deferred lighting + fog + DOF, distortion, transparent, effects, post, UI, OETF (section 3).
+- **`tp::rhi` is a D3D12-shaped API recorded as closures and replayed on D3D11.** A command list is a bump-allocated
+  linked list of `{replay function, data}` nodes (read: `tp::rhi::CommandList::BeginEvent` 0x14079cae0). There is one
+  queue: graphics and compute submissions go to the same `tp::rhi::CommandQueue`, fences and waits become no-ops on the
+  execute thread, and resource-state transitions compile to an empty function (read, section 4).
+- **Pipeline states are decomposed** into D3D11 state objects and set lazily before each draw by
+  `tp::rhi::StateCache::FlushGraphicsState` 0x1407a7730 (read). Big frames (>= 2,000 commands) are split: part is
+  recorded on a deferred context by a **CommandDeferredThread** and executed with `ExecuteCommandList` (read).
+- **Dynamic resolution measures GPU frame time** (two GPU timestamps a frame) against a 30-60 fps target. One frame
+  over budget drops the scale to its minimum at once; under budget it climbs back by 0.5 / target-fps a frame. The
+  resolution scale is `min + (max - min) * scale`, with min 0.75 and max 1.0 by default (read, section 6).
+- **Materials choose passes by flags, shaders by pass program.** Seven `MaterialPSOInitializer` classes decide, per
+  material, whether it joins Pre-Z, G-buffer, shadow, dual-paraboloid shadow, transparent or the two distortion passes
+  (blend mode, cast-shadow, distortion bytes) and fill a PSO desc whose VS/PS come from the material's pass program
+  (`tp::gx::ResShader::GetShader` turns the `.shbin` bytes into a `tp::rhi::Shader` on first use) (read, section 7).
+
+---
+
+## 2. The frame - who drives it
+
+### 2.1 Threads
+
+| Thread | Function | What it does |
+|---|---|---|
+| AppGameMain (game loop) | `TaskAppRender::OnBeginFrame` 0x140080e60 | marker "TaskAppRender.OnBeginFrame"; prepares effects; if the render thread exists: System vtable slot 3, then sets the kick flag (worker +0x338) and wakes the thread; else calls `System::Render` directly (read) |
+| AppGameMain | `TaskAppRender::OnEndFrame` 0x140081e20 | finishes the effect frame, waits for the render thread's done flag (+0x339) (read) |
+| **RenderThread** | `TaskAppRender::RenderThreadLoop` 0x1400820e0 | wait for kick -> `tp::rs::System::Render` (System vtable slot 4) -> set done, wake (read). Created in `TaskAppRender::OnInitialize_maybe` 0x140081250 with entry `TaskAppRender::RenderThreadEntry` 0x1400800c0 and the name "RenderThread" (read) |
+| gx thread pool | jobs queued by `System::Render` | each pass records its command list (`pass->Execute(list)`, job thunk 0x1407f0570); the effect passes are recorded together in one **EffectRender** job (0x1408be7a0) that first finishes the effect update (read) |
+| **CommandExecuteThread** | `tp::rhi::CommandQueue::ExecuteThreadMain` 0x14079f840 | replays the submitted command lists on the immediate context (read) |
+| **CommandDeferredThread** | `tp::rhi::CommandQueue::DeferredThreadMain` 0x14079f2f0 | records part of a big frame on a deferred context (read: creation at 0x14079ff94; body not read) |
+
+`TaskAppRender` is a `tp::fwk::GameLoopTask`. The task vtable's slots 8..13 are the six frame phases the
+`GameLoopTaskManager` lambdas call (read: lambdas 0x14003ceb0 .. 0x14003cf50 jump to +0x40 .. +0x68). The names are
+read too: the six phase runners 0x14003c730, 0x14003c7f0, 0x14003c8b0, 0x14003c970, 0x14003ca30, 0x14003caf0 each open
+a marker OnBeginFrame, OnPreUpdate, OnUpdate, OnPostUpdate, OnDrawUpdate, OnEndFrame and run the matching lambda over
+every task. They are called in that order by the per-frame function 0x140069200 on the "AppGameMain" thread.
+
+### 2.2 `tp::rs::System::Render` 0x1407e7490, step by step (read)
+
+1. Returns at once when `is_finalized` (+0x5658) is set.
+2. **RenderSetup**: picks this frame's half of the double-buffered system command lists (+0x56E0, +0x56F0) and fence
+   (+0x5700) by `frame_index` (+0x4914). Culling: `ClipBoxAndFrustumCullingAllInParallel`, or `ClipBoxAll` then
+   `FrustumCullingAll`. `tp::rs::System::SampleFrameTime` 0x1407edb10 (dynamic resolution sample). Resets both system
+   lists and, for every sequence entry, `AdvanceFrame` (slot 13) and a reset of its command lists.
+   PIX events "Gfx Queue Begin" / "Compute Queue Begin".
+3. `tp::rs::System::SceneTraverse` 0x1407e8710 and `tp::rs::System::UpdateSystemBuffer` 0x1407edd40 (scene data,
+   constant buffers, resolution scale).
+4. **GI RenderTexture**: Enlighten texture copy ("GiTextureCopy").
+5. **CheckPassSequence**: sets the enable byte of 14 passes from one switch (System +0x14273, or debug globals 0x1451a770b / 0x1451a771f), then for
+   every sequence entry: `IsEnabled` (slot 1) -> `Prepare` (slot 2) -> `CollectResourceDescs` (slot 3) into a list of up
+   to 256 descriptors.
+6. **SetupPassResource**: `sub_14089EF60(System slot 8, System slot 9, list)` allocates the transient targets; then
+   caches a set of frame textures in System +0x5160..+0x51A8.
+7. **Render**: sorts the entries into three buckets by kind - kinds 4 and 10 and `pass_group_lighting` (+0xAA28) into
+   bucket A, kinds 1 and 3 into bucket C, everything else into bucket B. Buckets A + C become the single EffectRender
+   job; each bucket-B entry becomes its own job `{pass command list, pass}` on the gx thread pool; then waits for all.
+8. **Submit**: for each entry in sequence order: if the previous entry ran on the other queue, `Device::Wait` on its
+   fence; after a compute entry, its `_PostGfx` graphics list is executed on the graphics queue; then
+   `Device::ExecuteCommandList(queue, list)`; if a later entry depends on it, `Device::Signal(queue, fence)`. Queue
+   index 0 = graphics, 2 = compute (from `queue_type` +0x58: 0 / 1).
+9. Flips `frame_index` and resets per-frame allocators.
+
+### 2.3 The pass order of a normal frame
+
+`tp::rs::System::CreatePasses` 0x1407eb1c0 fills 17 `GroupRenderPass` objects with `GroupRenderPass::AddPass`
+0x1408a0460 and builds the `RenderPassSequence` (System +0x5710) with `RenderPassSequence::AddPass(pass, kind,
+dependsOn)` 0x14089f8f0 (read). Submission order = this table's order. A group runs its children in AddPass order and
+skips the disabled ones (`GroupRenderPass::Execute` 0x1408a07d0, read).
+
+| # | Entry (System offset) | Name (read) | Queue | Waits on | Passes, in order (System offset) |
+|---|---|---|---|---|---|
+| 1 | RenderPass +0x6400 | GraphicsBeginStateTransition | gfx | - | (the base class: no work of its own) |
+| 2 | group +0x61C0 | PreZAsync (+ PreZAsync_PostGfx) | **compute** | #1 | PassShadowVolumeTexture (+0xF1F0) |
+| 3 | group +0x5740, kind 0 | Pre-Z | gfx | - | PassClear (+0x64A0), PassPreZ (+0x6930) |
+| 4 | group +0x5800, kind 1 | Effect Pre-Z | gfx | - | PassEffectPreZ (+0x66F0) |
+| 5 | group +0x6280 | GBufferAsync (+ _PostGfx) | **compute** | #4 | PassLinearDepthCompute (+0x9C38) |
+| 6 | group +0x58C0, kind 2 | G-Buffer | gfx | #2 | PassTextureSky (+0x6B70), PassAlbedo (+0x7658, never enabled), PassGBuffer (+0x76F8) |
+| 7 | group +0x5980, kind 3 | EffectMesh Opacity | gfx | - | PassEffectMeshGBuffer (+0x7D40) |
+| 8 | group +0x5A40, kind 4 | Effect Opacity | gfx | #5 | PassEffectGBuffer (+0x82F0) |
+| 9 | group +0x5B00, kind 5 | PreShadow | gfx | - | PassDecal (+0xA3F8) |
+| 10 | pass +0xA018 | GraphicsLinearDepthShadow | gfx | - | PassLinearDepthCompute, second instance |
+| 11 | group +0x6340 | ShadowAsync (+ _PostGfx) | **compute** | #10 | PassSsaoCompute (+0xE050), PassSsrCompute (+0xE488) |
+| 12 | group +0x5BC0, kind 6 | Shadow | gfx | - | PassShadow (+0xB100) |
+| 13 | pass +0x7088 | GraphicsShadowBlur | gfx | #10 | PassShadowBlur |
+| 14 | pass +0xAA28 | GraphicsGroupLight | gfx | - | PassGroupLighting (tile-based deferred lighting in compute) |
+| 15 | group +0x5C80, kind 7 | Lighting | gfx | #11 | PassLighting (+0xC7A8), PassPseudoLightAccumBuffer (+0xD848), PassFurBlur (+0xF378), PassSsrComposite (+0xEA10), PassSSAOComposite (+0xDD70), PassFog (+0x107A8), PassBombCylinder (+0x10E68), PassDepthOutDistortion (+0x12270), PassDepthOutTransparent (+0x129C0), PassVolumeFog (+0xFCA8), PassDOF (+0x12D70) |
+| 16 | group +0x5E00, kind 9 | Distortion | gfx | - | PassDistortion (+0x11628), PassDistortionTransparent (+0x11D78) |
+| 17 | group +0x5D40, kind 8 | Model Transparent | gfx | - | PassTransparent (+0x11248) |
+| 18 | group +0x5EC0, kind 10 | Effect Transparent | gfx | - | PassEffectParticle (+0x8950), PassEffectDistortion (+0x8D98), PassEffectDistortionTransparent (+0x94E8) |
+| 19 | group +0x5F80, kind 11 | Post Effect | gfx | - | PassPostProcess (+0x13050) |
+| 20 | group +0x6040, kind 12 | Tanda | gfx | - | PassTanda (+0x135E0, UI and movies), PassGlitchNoise (+0x13818) |
+| 21 | group +0x6100, kind 13 | Final | gfx | - | PassComposite (+0x13D50, never enabled), PassOETF (+0x13E30) |
+
+Notes:
+
+- The group names come from a 14-entry table (0x14130e598, stride 0x38) that `CreatePasses` fills at first call; each
+  entry also carries two sizes (0xC00000 and 0x80000, probably the command-list memory - inferred) (read: 0x1407ec29d).
+  The kind-0 name "Pre-Z" is the string next to the others (0x140ce4588) - inferred.
+- "Distortion" (#16) is submitted **before** "Model Transparent" (#17) although its kind is 9 and the transparent
+  group's 8 (read: AddPass order).
+- **PassAlbedo and PassComposite never run**: their `IsEnabled` is the shared `return false` 0x14005e910 (read);
+  PassAlbedo's `Execute` is the base no-op and PassComposite's only closes a PIX event (0x1408b2760).
+- `Initialize` (pass setup) order in `CreatePasses` follows the System layout, not the submission order (read).
+- The **GPU profiler sections** registered by `System::Initialize` (0x1407e687b..0x1407e6e30, read) give the frame as
+  the developers timed it, index 0..0x22: Setup, Clear, Effect Pre-Z, Pre-Z, Sky, Copy For SkyFog, Debug Lightmap,
+  G-Buffer, Primitive Mesh G-Buffer, Effect G-Buffer, Linear Depth, Linear Depth, SSAO, Decal, Group Lighting, Shadow,
+  Dir Lighting, Copy For Fur, Fur Blur, SSAO Composite, Fog, Copy For Volume Fog, Volume Fog, Bomb Sphere, Depth Of
+  Field, Transparent, Effect Particle, Copy For Distortion, Effect Distortion, Post Effect, Tanda, Glitch Noise,
+  Composite, "OEFT" (sic). The `PerfTags_*` strings (0x140ce4268..) are the same list.
+
+### 2.4 The pass interface (`tp::rs::RenderPass`, vtable 0x140ce4a80, 14 slots)
+
+| Slot | Name given | Base | Meaning (read unless marked) |
+|---|---|---|---|
+| 0 | DeletingDestructor | 0x1407e5230 | scalar deleting destructor |
+| 1 | IsEnabled | return true (ICF 0x14003ea60) | the pass runs this frame |
+| 2 | Prepare | empty | per-frame setup before resources are allocated (6 classes override it) |
+| 3 | CollectResourceDescs | empty | adds the pass's transient-resource descriptors (`+0xA0`, `+0xA8`, or own) |
+| 4 | Execute(commandList) | empty | records the pass |
+| 5 / 6 | ExecuteAsyncPrev / ExecuteAsyncPost | empty | graphics work around an async-compute part (only PassShadowVolumeTexture overrides them) |
+| 7 / 8 / 9 | ResetDrawCount_maybe / GetDrawCount_maybe / GetDispatchCount_maybe | +0x90 / +0x94 | counters; meaning inferred |
+| 10 | GetPassId | -1 | a pass class id (table in section 5) |
+| 11 | SetupCommandLists | 0x14089fb80 | name, queue type, 2 command lists, 2 fences "%s_fence", 2 "_PostGfx" lists for compute passes |
+| 12 | ReleaseCommandLists | 0x14089ff60 | |
+| 13 | AdvanceFrame | 0x1408a0050 | `frame_index = (frame_index + 1) & 1` |
+
+Measured with `rtti_vtables.py`: 39 classes derive from `RenderPass` (38 `Pass*` + `GroupRenderPass`); every pass
+overrides slots 0 and 4 except PassAlbedo, which keeps the base slot 4; 24 more post-effect classes derive from
+`tp::gx::PfxPassBase` (LumaPass, VelocityPass, TaaPass, CopyPass, FxaaPass, DofPass, BloomPass, FeedbackBlurPass,
+LensBlurPass, LensGhostPass, LightStreakPass, ColorFilterPass, LightShaftPass, KawaseBloomPass, DisplayMapPass,
+UpscalePass, BrightnessPass, DepthUpsamplePass, MotionBlurPass, SsaoPass, CalibrationPass, GlitchPass,
+DiffusionFilterPass, HeatShimmerPass; 13 slots each) - the post-effect chain behind PassPostProcess / PassDOF /
+PassSSAOComposite (inferred: their Execute functions name no shaders of their own).
+
+---
+
+## 3. `tp::rs` passes - what each one reads, writes and runs
+
+Per pass: the System offset, constructor, `Initialize` (called once by `CreatePasses`), `Execute` (slot 4) and the
+id from slot 10 (read: vtables, `System::System` 0x1407e30c0, `CreatePasses`).
+
+| Class | vtable | System + | ctor | Initialize | Execute | PassId |
+|---|---|---|---|---|---|---|
+| `PassClear` | `0x140cff738` | +0x64A0 | 0x1408bbdc0 | 0x1408bbf80 | 0x1408bbff0 | 0 |
+| `PassEffectPreZ` | `0x140cf6ca8` | +0x66F0 | 0x1408a2140 | 0x1408a2400 | 0x1408a2450 | 1 |
+| `PassPreZ` | `0x140cf7138` | +0x6930 | 0x1408a3180 | 0x1408a3440 | 0x1408a3490 | 2 |
+| `PassTextureSky` | `0x140d04408` | +0x6B70 | 0x1408c6580 | 0x1408c69a0 | 0x1408c70b0 | 4 |
+| `PassShadowBlur` | `0x140d049e8` | +0x7088 | 0x1408c7e10 | 0x1408c81f0 | 0x1408c8710 | 20 |
+| `PassAlbedo` | `0x140d001f0` | +0x7658 | 0x1408bdce0 | - | (base) | -1 |
+| `PassGBuffer` | `0x140cf7700` | +0x76F8 | 0x1408a3df0 | 0x1408a4420 | 0x1408a44f0 | 7 |
+| `PassEffectMeshGBuffer` | `0x140d01298` | +0x7D40 | 0x1408c01c0 | 0x1408c0510 | 0x1408c0910 | 9 |
+| `PassEffectGBuffer` | `0x140cf7cc8` | +0x82F0 | 0x1408a4900 | 0x1408a4c60 | 0x1408a4f90 | 10 |
+| `PassEffectParticle` | `0x140cf8a18` | +0x8950 | 0x1408a6230 | 0x1408a6520 | 0x1408a67f0 | 32 |
+| `PassEffectDistortion` | `0x140d019c0` | +0x8D98 | 0x1408c0f00 | 0x1408c13c0 | 0x1408c1960 | 34 |
+| `PassEffectDistortionTransparent` | `0x140d02090` | +0x94E8 | 0x1408c20e0 | 0x1408c2520 | 0x1408c28a0 | 35 |
+| `PassLinearDepthCompute` (x2) | `0x140cf8f18` | +0x9C38, +0xA018 | 0x1408a7360 | 0x1408a7670 | 0x1408a77c0 | 12 |
+| `PassDecal` | `0x140cfad48` | +0xA3F8 | 0x1408abb40 | 0x1408abfb0 | 0x1408accb0 | 17 |
+| `PassGroupLighting` | `0x140cfe8c0` | +0xAA28 | 0x1408b7d00 | 0x1408b8270 | 0x1408b84b0 | 18 |
+| `PassShadow` | `0x140cfe298` | +0xB100 | 0x1408b3a80 | 0x1408b6200 | 0x1408b6580 | 19 |
+| `PassLighting` | `0x140cff2f8` | +0xC7A8 | 0x1408b9dc0 | 0x1408bae20 | 0x1408bb880 | 21 |
+| `PassPseudoLightAccumBuffer` | `0x140d04f80` | +0xD848 | 0x1408c8ce0 | 0x1408c9070 | 0x1408c9300 | 38 |
+| `PassSSAOComposite` | `0x140cf9348` | +0xDD70 | 0x1408a7b60 | 0x1408a7d60 | 0x1408a7dc0 | 24 |
+| `PassSsaoCompute` | `0x140cf98d0` | +0xE050 | 0x1408a7ed0 | 0x1408a8300 | 0x1408a8500 | 15 |
+| `PassSsrCompute` | `0x140cfa548` | +0xE488 | 0x1408aa900 | 0x1408aacb0 | 0x1408aae90 | 16 |
+| `PassSsrComposite` | `0x140cfa000` | +0xEA10 | 0x1408a8f60 | 0x1408a9540 | 0x1408a9af0 | 25 |
+| `PassShadowVolumeTexture` | `0x140d05558` | +0xF1F0 | 0x1408c96d0 | 0x1408c9bd0 | 0x1408c9dc0 | -1 |
+| `PassFurBlur` | `0x140cfb370` | +0xF378 | 0x1408ad860 | 0x1408adc70 | 0x1408ae1e0 | 23 |
+| `PassVolumeFog` | `0x140cffe18` | +0xFCA8 | 0x1408bc1d0 | 0x1408bc5a0 | 0x1408bcea0 | -1 |
+| `PassFog` | `0x140cfbb20` | +0x107A8 | 0x1408aea30 | 0x1408aef60 | 0x1408afaf0 | 37 |
+| `PassBombCylinder` | `0x140cfc120` | +0x10E68 | 0x1408b0ae0 | 0x1408b0ec0 | 0x1408b1310 | 27 |
+| `PassTransparent` | `0x140cf83c0` | +0x11248 | 0x1408a53e0 | 0x1408a57a0 | 0x1408a5c90 | 29 |
+| `PassDistortion` | `0x140d02890` | +0x11628 | 0x1408c2de0 | 0x1408c32c0 | 0x1408c3ac0 | 30 |
+| `PassDistortionTransparent` | `0x140d02f50` | +0x11D78 | 0x1408c3fc0 | 0x1408c4310 | 0x1408c4680 | 31 |
+| `PassDepthOutDistortion` | `0x140d03748` | +0x12270 | 0x1408c4a40 | 0x1408c4f20 | 0x1408c5710 | 26 |
+| `PassDepthOutTransparent` | `0x140d03d80` | +0x129C0 | 0x1408c5c10 | 0x1408c5f80 | 0x1408c6280 | 29 |
+| `PassDOF` | `0x140cfc550` | +0x12D70 | 0x1408b18e0 | 0x1408b1ae0 | 0x1408b1b40 | 28 |
+| `PassPostProcess` | `0x140cfc990` | +0x13050 | 0x1408b1c80 | 0x1408b1e70 | 0x1408b1f00 | 38 |
+| `PassTanda` | `0x140cfcdd8` | +0x135E0 | 0x1408b21b0 | 0x1408b2370 | 0x1408b23c0 | 39 |
+| `PassGlitchNoise` | `0x140d006e8` | +0x13818 | 0x1408bddc0 | 0x1408be080 | 0x1408be350 | -1 |
+| `PassComposite` | `0x140cfd5f8` | +0x13D50 | 0x1408b25c0 | 0x1408b2710 | 0x1408b2760 | 41 |
+| `PassOETF` | `0x140cfdbc8` | +0x13E30 | 0x1408b2770 | 0x1408b2c20 | 0x1408b2f50 | 42 |
+
+What each pass reads and runs - the strings its functions (vtable slots 1-6 and `Initialize`) reference: PIX markers,
+draw lumps, constant buffers, bound texture names and `.shbin` shaders (measured: `rtti_vtables.py` strings + a scan of
+rip-relative `lea`s per function; the binding names are the shaders' own register names, so they say what is read):
+
+| Pass | Reads (bound names) | Shaders | Notes |
+|---|---|---|---|
+| PassClear | - | - | marker ClearPass |
+| PassPreZ / PassEffectPreZ | - | material shaders (pass program "pre_z_pass") | lumps `prez_lump`, `effect_prez_lump` |
+| PassTextureSky | texColor, texSrc | rs_sky_vv, rs_sky_sphere_p, rs_sky_panorama_p, rs_sky_box_p, rs_quad_vv, pfx_vv, copy_buffer_p | sky sphere / panorama / box, then "CopyForSkyFog" for the sky-texture fog; default_sky_sphere.bc.rtex |
+| PassGBuffer | - (SystemCbRimLight) | material shaders ("gbuffer_pass") | `gbuffer_lump`; six render-target descriptors from System slot 8 (read: 0x1408a4562..) |
+| PassEffectMeshGBuffer / PassEffectGBuffer | - | effect material shaders | `effectmesh_gbuffer_lump`, `effect_gbuffer_lump` |
+| PassLinearDepthCompute | (depth) | linear_depth_c, linear_depth_with_half_reso_c | compute; twice in the frame |
+| PassDecal | texLinearDepth, texEmissive, texBaseColor, texNormal, texORM, texProbeIndirection, texProbeCoeffR/G/B, texIrradiance, texDirection | rs_decal_vv, rs_gi_decal_0..4_p | decal_lump0..4; GI probes (SystemCbLightProbe) |
+| PassSsaoCompute | - | gen_ssao_mask_default_c, ssao_cross_bilateral_blur_h_c / _v_c | async compute |
+| PassSsrCompute | - | ssr_compute_q0..q3_c, ssr_ray_resolve_c | async compute; four quality levels |
+| PassShadow | - | material shaders ("shadow_pass", "dp_shadow_pass") | "Clear Shadow Map", "SpotShadow" (`shadow_spot_lump`), "Barrier Shadow Map", dummy_shadow_tex |
+| PassShadowBlur | (shadow maps) | rs_shadow_projection_p.%d, bilateral_blur_2d_c | screen-space shadow mask + compute blur |
+| PassShadowVolumeTexture | texShadow0..3, srcTexShadowVolume | shadow_volume_generate_c, shadow_volume_blur_c | writes rwtexShadowVolume; async compute; uses ExecuteAsyncPrev/Post |
+| PassGroupLighting | texGBuffer0, 1, 3, 4, texLinearDepth, texSkinLUT, rLightBuffer, texLightAccumRead | rs_tile_based_deferred_c, rs_tile_based_deferred_add_c, snow_clear_group_light_c | writes rwFinal; tiled deferred for light groups; preintegrated_skin_lut.rtex |
+| PassLighting | (G-buffer) | rs_df_lighting_p.%d, rs_quad_vv, rs_single_point_light_vv/_p/_s_p, rs_single_spot_light_vv/_p/_s_p | directional full-screen + single point / spot volumes ("Draw PointLight", "Draw SpotLight") |
+| PassPseudoLightAccumBuffer | sceneMap, depthMap, texGBuffer0, texGBuffer1 | pseudo_light_accum_buffer_p, rs_quad_vv | |
+| PassFurBlur | texSrc, texGBuffer0, texGBuffer3, texLighting, texVelocity | rs_fur_velocity_p, rs_fur_blur_p, copy_buffer_p, pfx_vv | "Extract Fur Velocity", "Fur Blur" |
+| PassSsrComposite | ssrRayMap, ssrPrevMap, sceneMap, srcMap, ssrMap, texGBuffer0, 1, 3 | ssr_composite_p, rs_quad_vv | writes outSsrMap / outMap; "SsrRayResolve", "SsrRayBilateral" (history) |
+| PassSSAOComposite | - | - | marker only; inferred to drive tp::gx::SsaoPass |
+| PassFog | texLinearDepth, texSky, texCubemap | full_screen_post1_vv, apply_height_fog_p, %s.shbin, copy_buffer_for_skytex_p | CbFog, CbHeightFog, CbSkyTextureFog, CbCubemapFog; "PassFogDownscale" |
+| PassBombCylinder | texLinearDepth | rs_bomb_cylinder_vv/_p, rs_bomb_sphere_vv/_p | "BombPrecast"; Replicant's magic-bomb volumes (inferred) |
+| PassDepthOutDistortion / PassDepthOutTransparent | texSrc | copy_buffer_p, pfx_vv | `depthout_dist_lump`, `depthout_transparent_lump` |
+| PassVolumeFog | texLinearDepth, texShadow0..3, texColor, colorMap0 | rs_vfog_simple_vv, rs_vfog_simple_%d_p, rs_bilateral_filter_p, pfx_composite_blur_copy_p | "Ray March", "Bilateral Filter X/Y", "Upscale Blur" |
+| PassDOF | - | - | marker "Depth Of Field"; inferred to drive tp::gx::DofPass |
+| PassDistortion / PassDistortionTransparent | texSrc | copy_buffer_p, pfx_vv + material shaders ("distortion_pass", "distortion_tr_pass") | copies the scene first ("CopyForDistortion") |
+| PassTransparent | texColor0, texColor1, bufParticles | material shaders ("tr_pass") | CbBarrage - the bullet-hell projectiles (inferred) |
+| PassEffectParticle / PassEffectDistortion / PassEffectDistortionTransparent | texSrc | copy_buffer_p, pfx_vv | `effect_particle_lump`, `effect_dist_lump`, `effect_dist_trans_lump` |
+| PassPostProcess | - | - | marker "PostProcess"; the gx Pfx chain (inferred) |
+| PassTanda | - | - | "Tanda", "Movie and Tanda", "Movie": UI and Media Foundation movies |
+| PassGlitchNoise | texSrc | copy_buffer_p, pfx_vv | "CopyForGlitch" |
+| PassOETF | texSrc, tex_Color | pfx_manual_apply_oetf_p.%d, draw_constant_color_p, copy_buffer_p, pfx_vv | the output transfer function to the back buffer |
+
+Not read per pass: the exact targets each pass writes and their formats (except the G-buffer PSO formats in
+section 7), and what the transient descriptors at +0xA0 / +0xA8 contain.
+
+---
+
+## 4. `tp::rhi` on Direct3D 11
+
+### 4.1 The shape
+
+- The interfaces are thin. `ICommandList` has **4** vtable slots, `IDevice` **33**, `IDescriptorSet` 14, most views 3-6
+  (measured: `rtti_vtables.py`). The recording API is **not virtual**: `tp::rhi::CommandList::Draw`,
+  `SetPipelineState` ... are plain functions (read). The concrete classes (`tp::rhi::CommandList`, `Fence`, `Texture`,
+  ...) are the only implementations in the image, so the `I*` interfaces exist for the D3D12-style design, not for a
+  second backend on PC (inferred).
+- Every object is reference counted (`+0x08`, interlocked) and lives on the device's child lists (`IDeviceChild` with
+  `DeathListKey` / `ChildListKey` list nodes in its RTTI bases; measured).
+- **Object creation** is on the device, one function per class, laid out alphabetically 0x140799e10..0x14079bcd0:
+  CreateBuffer, CreateBufferView, CreateCommandList, CreateCommandQueue, CreateConstantBufferView,
+  CreateDepthStencilView, CreateDescriptorSet, CreateDescriptorSetLayout, CreateDrawLump, CreateFence,
+  CreateIndexBufferView, CreateIndirectCommand, CreateQuery, CreateRenderTargetView, CreateSampler, CreateShader,
+  CreateSwapchain, CreateTexture, CreateTextureView, CreateUnorderedAccessView (two), CreateVertexBufferView (read:
+  each writes its class's vtable; names from the class).
+
+### 4.2 How a command list is recorded
+
+A `tp::rhi::CommandList` owns a bump allocator (`+0x90` base, `+0x98` cursor) and an intrusive list of nodes (`+0xA0`).
+Each recording call allocates a node `{3 list links, replay function, data pointer, payload}` and appends it (read: `tp::rhi::CommandList::BeginEvent` 0x14079cae0). `Reset` 0x14079c1d0 rewinds the
+allocator. The replay functions are 16-byte thunks 0x14079d830..0x14079d9c0 that jump to executors working on a
+`tp::rhi::StateCache` (read). The map, recorder -> executor -> Direct3D 11 (read; D3D11 slots from
+`ID3D11DeviceContext`'s vtable order):
+
+| Recorder | Executor | Direct3D 11 |
+|---|---|---|
+| CopyBuffer_maybe 0x14079c310 / CopyTexture_maybe 0x14079c370 | 0x1407a68d0 / 0x1407a6920 | CopyResource |
+| CopyTextureRegion 0x14079c3d0 | 0x1407a6970 | CopySubresourceRegion |
+| Dispatch 0x14079c560 | 0x1407a6a30 | flush compute state, Dispatch |
+| DrawIndexed 0x14079c5d0 | 0x1407a6a70 | FlushGraphicsState, DrawIndexed / DrawIndexedInstanced |
+| Draw 0x14079c650 | 0x1407a6b10 | FlushGraphicsState, Draw / DrawInstanced |
+| ExecuteIndirect 0x14079c800 | 0x1407a6be0 | DrawInstancedIndirect / DrawIndexedInstancedIndirect / DispatchIndirect |
+| BeginEvent 0x14079cae0 / EndEvent 0x14079ca80 | 0x1407a6d70 / 0x1407a6d60 | annotation BeginEvent / EndEvent |
+| BeginRenderPass 0x14079c220 / EndRenderPass 0x14079c6c0 | 0x1407a6f30 -> StateCache::SetRenderTargets 0x1407a7a40 | CSSetUnorderedAccessViews(null), OMSetRenderTargets |
+| SetPipelineState 0x14079d310 | 0x1407a6f20 -> StateCache::SetPipelineState 0x1407a76c0 | compute PSO: CSSetShader at once; graphics: deferred to FlushGraphicsState |
+| SetDescriptorSet_maybe 0x14079cf90 (and ResetDescriptorBindings_maybe 0x14079cca0) | CBV 0x1407a6e70, SRV 0x1407a6e90, UAV 0x1407a7040, sampler 0x1407a70c0 | the stage's *SetConstantBuffers / *SetShaderResources / UAVs / *SetSamplers |
+| SetIndexBuffer 0x14079d250 | 0x1407a6eb0 | IASetIndexBuffer (cached) |
+| SetVertexBuffers 0x14079d470 | 0x1407a7100 | IASetVertexBuffers |
+| SetViewports 0x14079d660 | 0x1407a71b0 | RSSetViewports (24-byte D3D11_VIEWPORT entries) |
+| SetScissorRects 0x14079d370 | 0x1407a6ff0 | RSSetScissorRects |
+| SetStencilRef 0x14079d420 | 0x1407a7020 | stored in the StateCache (+0x2534), applied by the flush |
+| UpdateBuffer_maybe 0x14079cbb0 | 0x1407a1f10 | Map, memcpy, Unmap |
+| ResolveQuery_maybe 0x14079cf10, 0x14079c7a0, 0x14079c8a0, 0x14079cc50 | 0x14079f250 / 0x1407a6ba0 / 0x1407a6d20 / 0x1407a6e20 | query End / GetData (not read in full) |
+
+**Descriptor sets -> D3D11 bindings.** A descriptor set layout is a list of elements `{register, count, stage mask}`
+typed 1 SRV, 2 UAV, 3 CBV, 4 sampler; binding a set records one bind command per element, and bit 0x20 of the stage
+mask selects the compute path (read: 0x14079cca0, executors 0x1407a6e70 / 0x1407a6e90). The set's elements are kept in
+`DescriptorSetLayoutElement` maps keyed by a 64-bit value and resource names in `DescriptorResourceInfo` maps keyed by a
+`HashText<16>` (measured: RTTI names) - so shader reflection names ("texGBuffer0", "CbScene") are how passes bind
+(inferred).
+
+**Pipeline states -> D3D11 states.** `StateCache::FlushGraphicsState` 0x1407a7730 applies, when dirty: OMSetBlendState,
+OMSetDepthStencilState, RSSetState, VS / PS / GS / DS / HS SetShader, IASetInputLayout, IASetPrimitiveTopology (read).
+The **PSO cache** is `tp::rhi::PipelineStateManager` (vtable 0x140cd68d0) holding a map of `PipelineStateEntity`
+keyed by a 64-bit value (measured: RTTI `MapBase<unsigned __int64, PipelineStateEntity, ...>`); its functions
+(0x1407bc780..0x1407bd710) were not read.
+
+### 4.3 How it is executed
+
+- `Device::ExecuteCommandList` / `Signal` / `Wait` (vtable slots 24 / 25 / 26: 0x1407aaf30 / 0x1407aaf20 / 0x1407aaf60)
+  **drop the queue index** and forward to the one `tp::rhi::CommandQueue` at Device +0xA0 (read). The queue keeps a ring
+  of 24-byte items `{0 execute | 1 signal | 2 wait, object}` under a mutex (read: 0x1407a0490, 0x1407a03b0, 0x1407a0570).
+- `CommandQueue::Kick` 0x14079f4e0 hands the ring to the **CommandExecuteThread** (`ExecuteThreadMain` 0x14079f840).
+  It replays each list's nodes in order through the StateCache onto the immediate context. Signal and Wait items only
+  drop their reference: with one immediate context the order is already right, so **fences cost nothing on D3D11**
+  (read).
+- When the submitted lists hold **2,000 commands or more** (sum of each list's `+0xD0` count; read: `0x7D0`
+  compare), the execute thread hands a range to the **CommandDeferredThread**, which records it on a deferred context;
+  the execute thread replays its own range on the immediate context and then calls `ExecuteCommandList` with the
+  deferred context's command list in order (read: context slot 58, +0x1D0). The thread is created with the deferred
+  one at 0x14079ff1d..0x14079ffa7 (read).
+- `CommandQueue::WaitIdle` 0x1407a0650 waits for the execute thread, then spins `GetData` on an end-of-frame query with
+  `Sleep(1)` (read).
+- **Resource-state transitions are empty on D3D11.** `PassShadowVolumeTexture::ExecuteAsyncPrev` 0x1408c9b10 calls a
+  transition with `(list, resource, before 9 or 1, after 6)` - and the call target is 0x14003cc50, the identical-code
+  folded `ret` (read). The states are in the code; the D3D11 build never needed them.
+- Async compute is serialized: the three "Async" groups run on the same immediate context as everything else (read:
+  dropped queue index). The design is a D3D12 one; on PC it runs as a single queue.
+
+### 4.4 Device vtable (0x140cd68f8), what is read
+
+Slot 0 deleting destructor 0x1407a9d10; 13-15 return the queue (+0xA0); 16-21 return members (+0x258, +0x260,
++0x268, +0x280); 24 ExecuteCommandList, 25 Signal, 26 Wait, 27 KickQueue_maybe 0x1407aa270, 28 WaitIdle_maybe 0x1407aaf80,
+29 / 30 the queue's two GPU timestamps (+0x768 / +0x770) that feed dynamic resolution. The rest is not read.
+
+---
+
+## 5. Pass ids
+
+Slot 10 returns (read: each `mov eax, imm; ret`): Clear 0, EffectPreZ 1, PreZ 2, TextureSky 4, GBuffer 7, EffectMeshGBuffer
+9, EffectGBuffer 10, LinearDepthCompute 12, SsaoCompute 15, SsrCompute 16, Decal 17, GroupLighting 18, Shadow 19,
+ShadowBlur 20, Lighting 21, FurBlur 23, SSAOComposite 24, SsrComposite 25, DepthOutDistortion 26, BombCylinder 27,
+DOF 28, Transparent 29, DepthOutTransparent 29, Distortion 30, DistortionTransparent 31, EffectParticle 32,
+EffectDistortion 34, EffectDistortionTransparent 35, Fog 37, PostProcess 38, PseudoLightAccumBuffer 38, Tanda 39,
+Composite 41, OETF 42; -1 for Albedo, VolumeFog, GlitchNoise, ShadowVolumeTexture; a group returns its kind (+0xB8).
+What uses the id is not read.
+
+---
+
+## 6. Dynamic resolution
+
+- **Where**: `tp::rs::DynamicResolutionController` at System +0x14220 with a `DefaultDynamicResolutionFrameDeltaTimeErrorEvaluator`
+  at +0x14268 (read: `System::System`). Two settings records at +0x14200 / +0x14210 `{enabled, min 0.75, max 1.0, target
+  60.0}` (read: constructor stores 0x3F400000, 0x3F800000, 0x42700000).
+- **What it measures**: `System::SampleFrameTime` 0x1407edb10 pushes one sample a frame `{GPU frame time from the two
+  device timestamps, CPU frame delta from QueryPerformanceCounter, 1.0, target fps}`; the target is the setting clamped
+  to 30..60 and + 0.5 (read). The ring holds 32 samples (read: `Initialize` desc 0x20 at 0x1407e5fe8).
+- **The rule** (`Update` 0x1408ca710 with `Evaluate` 0x1408ca5a0): error_ms = (gpu_us - 1e6 / target_fps) / 1000. If
+  error > 0 the controller scale goes **straight to 0**; otherwise it rises by **0.5 / target_fps** per frame, clamped
+  to [0, 1] (read). At a 60 fps target that is 0.5 / 60.5 a frame, so 121 frames - about two seconds - from minimum
+  back to full resolution.
+- **What it changes**: `UpdateSystemBuffer` 0x1407edd40 sets the render resolution scale = min + (max - min) * scale
+  with min clamped to >= 0.1 and max to <= 1 (read: 0x1407eea08..0x1407eeaa9), passed to the resolution object at System
+  +0x20 (`sub_140897170`). Disabled, both are 1.0. Shaders see it through the **CbDynamicResolution** constant buffer
+  (string bound by Decal, FurBlur, SSR, sky, volume fog, pseudo light; measured).
+- **Limits**: 0.75 .. 1.0 of the output resolution by default; debug globals (0x1451a770a / 0x1451a7721) can force 0.75
+  or 1.0 (read). Who writes the settings at run time (`System` slot 26 region 0x1407eaca5) is not read.
+
+---
+
+## 7. Materials and shaders
+
+- **Which passes a material joins** - the seven `tp::rs::*PassInitializer` classes (vtables 0x140ce4c80..0x140ce4da0,
+  5 slots: destructor, flag, IsTarget, SetShaderVariants, BuildPipelineDesc) registered through
+  `tp::gx::MaterialPipelineInitializerCreator<T>` (read):
+  - Pre-Z and G-buffer: blend mode byte (+4) < 2 (`PreZPassInitializer::IsTarget` 0x1408a1020, shared);
+  - transparent: blend mode >= 2 (0x1408a1030);
+  - shadow and dual-paraboloid shadow: blend mode <= 1 and the cast-shadow byte (+0) set (0x1408a1000, shared);
+  - distortion and distortion-transparent: the distortion byte (+1) set (0x1408a0ff0, shared).
+  The pass-program names the materials use are `pre_z_pass`, `gbuffer_pass`, `shadow_pass`, `dp_shadow_pass`,
+  `tr_pass`, `distortion_pass`, `distortion_tr_pass` (strings 0x140ce3dd0..; measured).
+- **Variants**: `GBufferPassInitializer::SetShaderVariants` 0x1408a1040 sets `TPSVAR_ENABLE_ENLIGHTEN`; the strings
+  `TPV_ALPHA_TEST` and `TPV_ZPRE_ENABLE` sit next to the pass names (measured). How a variant set becomes one of the
+  33,366 numbered `.shbin` files is not read.
+- **The PSO a material gets** - `GBufferPassInitializer::BuildPipelineDesc` 0x1408a1800 (read): VS and PS from the
+  material's pass program (+0x30 / +0x38, each through `tp::gx::ResShader::GetShader`); depth-stencil from one of two
+  presets chosen by material byte +2; blend states for 8 targets and the rasterizer from presets; topology 4 (triangle
+  list); render-target format codes **29, 28, 13, 41, 28**. If the codes are DXGI (inferred - the translation table was
+  not read): R8G8B8A8_UNORM_SRGB, R8G8B8A8_UNORM, R16G16B16A16_SNORM, R32_FLOAT, R8G8B8A8_UNORM - five G-buffer targets,
+  which fits PassGroupLighting reading texGBuffer0, 1, 3, 4 (inferred).
+- **Shader objects**: `tp::gx::ResShader::GetShader` 0x1407f27e0 creates the `tp::rhi::Shader` from the resource's
+  bytecode (+0x90 pointer, +0x98 size) on first use, under the resource's mutex, via `Device::CreateShader_maybe`
+  0x14079b2f0, and caches it at +0x110 (read). The engine's own shaders are loaded by name (`tanda_2d_vv.shbin` ...,
+  `TaskAppRender::OnInitialize_maybe`; `linear_depth_c.shbin` ... in pass `Initialize` functions; measured strings).
+- **Texture binding** is by name: passes and materials bind `tex*` names that the shader reflection resolves
+  (`DescriptorResourceInfo` keyed by `HashText<16>`; inferred). Material texture binding itself (AssetMaterialV2's 29
+  slots, `AssetTextureSet`) was not read.
+
+---
+
+## 8. Not established yet
+
+- `SceneTraverse` and `UpdateSystemBuffer` in detail; most of the System vtable (42 slots, about 8 read).
+- `SetupPassResource` (`sub_14089EF60`): whether transient targets alias memory.
+- The targets each pass writes and their formats; whether `tp::rhi` format codes are DXGI codes.
+- How scene meshes become draws: the draw lumps ("gbuffer_lump" ...) and the gx scene pass pipeline
+  (0x140906dc0..0x140907c60) - the path from a material to `CommandList::DrawIndexed`.
+- The PSO cache (`PipelineStateManager`, `PipelineStateEntity`) and the descriptor-set layout builder.
+- The CommandDeferredThread split in detail; the GPU timestamp queries.
+- How a TPSB `.shbin` is chosen from a material's variant flags (the numbered files).
+- The post-effect chain (`tp::gx::PfxSystem`, 25 slots, and its 24 Pfx passes) and `tp::tanda`'s renderer.
+- What slot 7-9 counters and the pass ids are used for.

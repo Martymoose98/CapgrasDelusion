@@ -1,0 +1,34 @@
+# Nothing from the game belongs in this repository.
+*.arc
+*.pack
+*.bxon
+*.header
+*.bin
+*.dds
+*.rtex
+*.rmesh
+*.wmv
+*.pck
+*.wem
+*.bnk
+*.exe
+*.dll
+
+# Disassembler databases
+*.i64
+*.idb
+*.id0
+*.id1
+*.id2
+*.nam
+*.til
+
+# Tool output
+/out/
+/textures/
+/movies/
+/data/
+*.csv
+*.tsv
+__pycache__/
+*.pyc

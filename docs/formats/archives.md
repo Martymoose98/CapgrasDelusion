@@ -1,0 +1,69 @@
+# info.arc and the .arc archives
+
+Tool: `tools/replicant_arc.py` (`list`, `extract`, `stats`, `hash`). Reader: `tools/replicant_fmt.py` `ArchiveIndex`.
+Status: **complete for reading** - every one of the 19,162 base-game files and 473 DLC files extracts and parses as a
+PACK (measured, `replicant_pack.py census`).
+
+## The files
+
+| File | Size | What it is |
+|---|---|---|
+| `data/info.arc` | 707,443 | the index: one zstd frame -> a BXON `tpArchiveFileParam` (1,790,323 bytes) |
+| `data/common.arc` | 9.7 MB | archive 2, **whole**: read and decompressed in one piece at boot; 11,779 small files |
+| `data/lang1.arc`, `lang2.arc` | 592 / 816 | archives 0 and 1, on demand: the per-language font/text PACK lists |
+| `data/param.arc` | 504 MB | archive 3, on demand: 250 parameter PACKs |
+| `data/init.arc` | 8.4 GB | archive 4, on demand: 3,533 files |
+| `data/stream.arc` | 12.8 GB | archive 5, **streamed**: 3,593 files |
+| `dlc/dlc01/info.arc` + `dlc01.arc` | 13 KB / 1.3 GB | the DLC's own index (one archive, 473 files) |
+| `data/movie/*.arc` | | not archives - see `audio_movies_text.md` (MARC-wrapped WMV) |
+
+The engine side (read): `sub_1408ED1F0` builds `<data>/info.arc`, loads it through `sub_1408ED730` (read the file,
+`ZSTD_getFrameContentSize`, decompress with a 0x40000 stream buffer), checks the BXON with `sub_14086F4C0`
+(version 3, type id `0x276C7934`), then loads an optional `directory.arc` (a second BXON checked by `sub_14086F4A0`;
+not shipped) and opens each archive by its load kind: 0 -> `sub_1408ED730` (load whole), 1 -> `sub_1408ED8F0` (open for
+reads). Each archive slot is 304 bytes (`tp::fnd::Text<256>` path + kind + handle).
+
+## tpArchiveFileParam (the BXON payload of info.arc)
+
+All pointers are libtp relative pointers: an `s32` counted from the field's own address, 0 = null.
+
+```
+payload:
+  +0x00 u32  archive count (6)
+  +0x04 rel  -> archive entries (12 bytes each)
+  +0x08 u32  file count (19,162)
+  +0x0C rel  -> file entries (28 bytes each), sorted by hash
+
+archive entry (12):
+  +0x00 rel  -> name ("common.arc"), relative to the index's folder
+  +0x04 u32  4 (always; meaning unknown)
+  +0x08 u8   load kind: 0 = whole (loaded at boot), 1 = on demand, 2 = streamed
+  +0x09 u8[3] padding ('@')
+
+file entry (28):
+  +0x00 u32  FNV-1 hash of the name
+  +0x04 rel  -> name, no extension ("chara/boss/tkh/tkh020/msh_tkh020")
+  +0x08 u32  offset / 16 (in the archive file; for a whole archive, in its DECOMPRESSED bytes)
+  +0x0C u32  compressed size (= the size when not compressed)
+  +0x10 u32  the PACK's header-part size (decompressed)
+  +0x14 u32  the PACK's data-part size (decompressed; 0 for files without GPU data)
+  +0x18 u8   archive index
+  +0x19 u8   1 = a zstd frame in the archive; 0 = stored in a whole archive (common.arc)
+  +0x1A u8[2] padding ('@')
+```
+
+**Name hash: 32-bit FNV-1** (multiply by 0x01000193, then xor the byte; basis 0x811C9DC5) over the UTF-8 path
+(measured: matches every shipped entry). `replicant_arc.py hash <name>` computes it; `ArchiveIndex.find` binary-searches
+like the engine.
+
+**Offsets are in 16-byte units.** The archives are 12.8 GB at most, so `u32 * 16` reaches 64 GB. Frames in
+`init.arc` / `stream.arc` start on 16-byte boundaries (the 4-byte zstd magic `28 B5 2F FD` is at `offset16 * 16`).
+
+**common.arc is different**: it is many zstd frames back to back, decompressed in one go into one blob; its entries
+(flag 0) are slices of that blob at `offset16 * 16`, `compressed size` bytes long.
+
+## Decompressed size
+
+`header part + data part` = the PACK's total size (checked: `tex_fishs030` 1,944 + 437,040 = 438,984, the size in the
+PACK header). `replicant_fmt.ArchiveIndex.read_header_part` decompresses only the header part, which is how the
+census reads 21 GB of archives in minutes.
