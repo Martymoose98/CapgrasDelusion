@@ -32,3 +32,8 @@
 *.tsv
 __pycache__/
 *.pyc
+
+# Local notes
+CLAUDE.md
+CLAUDE.local.md
+/.claude/
