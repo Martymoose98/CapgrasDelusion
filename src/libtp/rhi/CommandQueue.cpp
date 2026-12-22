@@ -1,7 +1,10 @@
 #include "libtp/rhi/CommandQueue.h"
 
+#include <chrono>
+
 #include "capgras/Log.h"
 #include "libtp/rhi/Device.h"
+#include "libtp/rhi/EventTimer.h"
 
 namespace tp::rhi
 {
@@ -120,6 +123,17 @@ void CommandQueue::WaitIdle(void)
     const bool HasTimes = ReadTime(*m_BeginQuery.Get(), Begin) && ReadTime(*m_EndQuery.Get(), End);
     const bool IsSteady = Answer.Frequency != 0 && !Answer.Disjoint && End >= Begin;
     m_GpuTimeUs = HasTimes && IsSteady ? static_cast<int64_t>((End - Begin) * kUsPerSecond / Answer.Frequency) : 0;
+
+    if (m_pTimer != nullptr)
+    {
+        m_pTimer->ReadFrame(HasTimes && IsSteady ? Answer.Frequency : 0, static_cast<double>(m_GpuTimeUs));
+    }
+}
+
+void CommandQueue::SetEventTimer(EventTimer* Timer) noexcept
+{
+    m_pTimer = Timer;
+    m_Cache.SetTimer(Timer);
 }
 
 void CommandQueue::ExecuteThreadEntry(void* Argument)
@@ -172,6 +186,13 @@ void CommandQueue::ReplayBatch(void)
         capgras::NotBuilt(0x14079F2F0, "CommandDeferredThread, which shares the replay of a frame with 2,000 commands or more");
     }
 
+    const auto Start = std::chrono::steady_clock::now();
+
+    if (m_pTimer != nullptr)
+    {
+        m_pTimer->StartFrame();
+    }
+
     // In retail the frame's first and last list have a command for the times.
     m_pContext->Begin(m_FrameQuery.Get());
     m_pContext->End(m_BeginQuery.Get());
@@ -184,6 +205,12 @@ void CommandQueue::ReplayBatch(void)
 
     m_pContext->End(m_EndQuery.Get());
     m_pContext->End(m_FrameQuery.Get());
+
+    if (m_pTimer != nullptr)
+    {
+        m_pTimer->EndFrame(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - Start).count());
+    }
+
     m_Batch.clear();
 }
 

@@ -337,6 +337,8 @@ add_library(libtp STATIC
     src/libtp/rhi/DescriptorSet.h
     src/libtp/rhi/Device.cpp
     src/libtp/rhi/Device.h
+    src/libtp/rhi/EventTimer.cpp
+    src/libtp/rhi/EventTimer.h
     src/libtp/rhi/Format.cpp
     src/libtp/rhi/Format.h
     src/libtp/rhi/PipelineState.cpp
@@ -741,6 +743,8 @@ add_executable(capgras WIN32
     programs/capgras/capgras.manifest
     programs/capgras/Capture.cpp
     programs/capgras/Capture.h
+    programs/capgras/GpuTimes.cpp
+    programs/capgras/GpuTimes.h
     programs/capgras/main.cpp
     programs/capgras/LevelViewTask.cpp
     programs/capgras/LevelViewTask.h

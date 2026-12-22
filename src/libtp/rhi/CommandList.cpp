@@ -261,12 +261,12 @@ struct BeginEventCommand // 0x1407A6D70
 {
     const wchar_t* m_Name;
 
-    void Replay(StateCache& Cache) const { Cache.GetAnnotation().BeginEvent(m_Name); }
+    void Replay(StateCache& Cache) const { Cache.BeginEvent(m_Name); }
 };
 
 struct EndEventCommand // 0x1407A6D60
 {
-    void Replay(StateCache& Cache) const { Cache.GetAnnotation().EndEvent(); }
+    void Replay(StateCache& Cache) const { Cache.EndEvent(); }
 };
 
 // ---- Recording -----------------------------------------------------------------------------------------------------

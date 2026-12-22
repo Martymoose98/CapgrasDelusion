@@ -14,6 +14,7 @@
 #include <timeapi.h>
 
 #include "Capture.h"
+#include "GpuTimes.h"
 #include "LevelViewTask.h"
 #include "MapLoadTask.h"
 #include "Options.h"
@@ -188,7 +189,7 @@ public:
 
     bool HasFailed(void) const noexcept
     {
-        return m_bCaptureFailed || m_View.HasFailed() || m_Maps.HasFailed() || m_Level.HasFailed() || m_Title.HasFailed();
+        return m_bCaptureFailed || m_bTimesFailed || m_View.HasFailed() || m_Maps.HasFailed() || m_Level.HasFailed() || m_Title.HasFailed();
     }
 
 protected:
@@ -302,6 +303,11 @@ protected:
             m_bCaptureFailed = !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), m_Options.m_CapturePath.c_str());
         }
 
+        if (!m_Options.m_GpuTimesPath.empty())
+        {
+            MeasureFrames(DrawnFrames);
+        }
+
         if (m_Options.m_FrameCount != 0 && DrawnFrames >= m_Options.m_FrameCount)
         {
             RequestClose();
@@ -309,11 +315,34 @@ protected:
     }
 
 private:
+    /** @brief The first half of the frames is for the shaders to be made and for the exposure to settle. */
+    void MeasureFrames(uint64_t DrawnFrames)
+    {
+        tp::rhi::Device& Device = tp::gx::GxRenderSystem::GetInstance().GetDevice();
+
+        if (!m_bIsMeasuring && !m_bHasMeasured && DrawnFrames >= m_Options.m_FrameCount / 2)
+        {
+            m_bIsMeasuring = m_Timer.Initialize(Device);
+            Device.SetEventTimer(&m_Timer);
+        }
+        else if (m_bIsMeasuring && DrawnFrames >= m_Options.m_FrameCount)
+        {
+            Device.SetEventTimer(nullptr);
+            m_bIsMeasuring = false;
+            m_bHasMeasured = true;
+            m_bTimesFailed = !WriteGpuTimes(m_Timer, m_Options.m_GpuTimesPath.c_str());
+        }
+    }
+
     Options m_Options;
     TextureViewTask m_View;
     MapLoadTask m_Maps;
     LevelViewTask m_Level;
     TitleScreen m_Title;
+    tp::rhi::EventTimer m_Timer;
+    bool m_bIsMeasuring = false;
+    bool m_bHasMeasured = false;
+    bool m_bTimesFailed = false;
     bool m_bCaptureFailed = false;
     bool m_bIsClosing = false;
 };
