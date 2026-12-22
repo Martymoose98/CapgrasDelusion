@@ -20,6 +20,30 @@ Level-of-detail meshes are separate files: `lod1.rmesh` 308, `lod2.rmesh` 233, `
 `NIER029_0406_02`) read by `tp::mot::ResCJF` / `CjfBinder`, and physics-bone files (`.pbc` = `tpMotPhyBoneCollision`,
 `.pbs` = raw `CTFi`).
 
+## The model: its levels of detail and when each is drawn
+
+The PACK's `.xap` asset holds one embedded object, the model (type hash 0x8DDAB24E):
+
+```
++0x00 u32 type | +0x04 float size on the screen below which nothing is drawn (0: never) | +0x08 u32 count, +0x0C rel -> levels
+level (24): u32 hash of its name | rel -> name of its .rmesh | float distance | float size on the screen | u32 count, rel -> materials
+```
+
+Read: `sub_1407D76D0`, which copies them. Retail turns every size into a distance, for the view that is drawn
+(`sub_1407D5C30`; `sub_140868010` for each place of a mesh that is drawn many times):
+
+`distance = sqrt(pi * R * R * |P00 * P11| / (2 * (Scale * Size)^2))`
+
+with R the length of the half diagonal of its box in the world and P the projection. The level drawn is the last one whose distance is not
+greater than the depth of the box's middle in view space (`sub_1407D5200`, `sub_140868EB0`); the first has size 0 and is always the one to
+start from. The whole mesh is left out when its middle is farther away, as a length, than the distance of the model's own size.
+Scale is an option of the player's: 1, 0.8 or 0.5, and a fourth choice always draws the first level (`sub_1403B3DC0`). The fixed distances
+of the file are 0 everywhere, and only used in a mode that `sub_1407D76D0` does not set.
+
+Measured over the 3,085 PACKs named `msh_`, one of which has no model in it: 2,776 have one level, 75 two, 177 three and
+56 four; 82 have a size below which they are not drawn, 0.01 to 0.2. The usual sizes are 0.85 and 0.5, 1, 0.6 and 0.3, or
+0.2 and 0.05 for characters, and 0.1 alone or 0.5 and 0.1 for levels.
+
 ## tpGxMeshHead payload
 
 ```

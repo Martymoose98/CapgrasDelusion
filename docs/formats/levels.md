@@ -112,6 +112,18 @@ not 1 and it does not fade (0x1400F30D0, 0x14061B870, read; that the table is th
 `BgManager::StaticMesh`, and its **id is the key** under which `<level>_gi` keeps its part of the bounced light (0x1400F19B0, 0x14018FD70,
 read).
 
+**The kind of a mesh** (+64) says what it has to do with the bounced light (measured in the 43 levels that have a `<level>_gi`, without an
+exception; what it means for the light is inferred):
+
+| kind | meshes | in the `.uvlmap` of `<level>_gi` | so, inferred |
+|---|---|---|---|
+| 1 | 1,186 | yes, with an entry filled in | has a lightmap; never one of many |
+| 2 | 1,296 | yes, with an empty entry | gives light back, but gets its own from the probes |
+| 3 | 27,510 | no | probes only |
+| 0 | 34 | no | probes only |
+
+Retail only asks whether it is 1, and does not keep it (0x1400F30D0, read): 0, 2 and 3 are placed and drawn alike.
+
 **A mesh that fades** (kind of fade +68) is there from the far distance on and gone at the near one, in between in a straight line; the
 camera counts only when it is within the half height of the mesh's middle (0x1400EF720, read).
 
@@ -129,7 +141,7 @@ emulator). The pattern is a number of `<LEVEL>_env.bxon`, below (inferred: the n
 |---|---|---|
 | the level | `level/<part>/<level>` | imported by `snow/bg/<level>` |
 | meshes, their levels of detail | the PACKs that records of type 8 name | `.rmesh`, `.lod1.rmesh` to `.lod3.rmesh` ([meshes_materials.md](meshes_materials.md)) |
-| distances for the levels of detail | `param/common/mesh_asset_param`, `mesh_lod_param.bxon` | 8 presets of 4 distances; which mesh uses which is not known |
+| when a level of detail is drawn | the mesh's own PACK | sizes on the screen, in its `.xap` asset ([meshes_materials.md](meshes_materials.md)); the 8 presets of `mesh_lod_param.bxon` are left over from the tools: nothing in retail names them |
 | materials, textures, shaders | imports of the mesh's PACK | as in the title |
 | lights | records 6, 10, 11 | groups; all are on when a map starts |
 | the sun, sky light, fogs, exposure, bloom, sky texture | `param/common/environment_common_param`, `stage_base_environment.bxon` | one record of 1,456 bytes a stage, by the number of the level's name in the table 0x1413060E0 |
@@ -168,7 +180,7 @@ material.
 
 ## 4. Not settled
 
-- The mesh's fields +44 and +66, and its kinds 0, 2 and 3.
-- How the renderer picks a level of detail, and which of the presets belongs to a mesh.
+- The mesh's fields +44 and +66.
+- 1,105 entries of the `.uvlmap` files name no mesh of their level; 97 of them have the id of a moved gimmick.
 - The fields of the environment records as a whole.
 - Where the game waits for the meshes: `CGameTask` was not seen asking for them.

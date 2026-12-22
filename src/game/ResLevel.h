@@ -90,7 +90,7 @@ struct LevelStaticMesh : LevelRecord
     float m_Unknown44[3];  // kept with the mesh; what for was not seen
     LevelMeshFade m_CameraFade;
     uint8_t m_Unknown60[4]; // not used
-    uint8_t m_Kind_maybe;   // 0 to 3; with 1 the mesh is never drawn as one of many
+    uint8_t m_Kind_maybe;   // 1: has a lightmap, never one of many; 2: in Enlighten without one; 0 and 3: not in it
     uint8_t m_Unknown65;    // not used
     uint8_t m_Unknown66;    // given to the mesh (0x1403D0E60)
     uint8_t m_bFades_maybe; // on the list of the meshes that go away, but m_CameraFade counts only with the next one
