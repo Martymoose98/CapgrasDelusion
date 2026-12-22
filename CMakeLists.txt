@@ -169,6 +169,8 @@ add_library(libtp STATIC
     src/libtp/gx/SceneSpotLight.h
     src/libtp/gx/SceneMesh.cpp
     src/libtp/gx/SceneMesh.h
+    src/libtp/gx/Skylight.cpp
+    src/libtp/gx/Skylight.h
     src/libtp/gx/TaaPass.cpp
     src/libtp/gx/TaaPass.h
     src/libtp/gx/TexHead.cpp
@@ -396,6 +398,8 @@ target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 add_library(game STATIC
     src/game/ActorTask.cpp
     src/game/ActorTask.h
+    src/game/AppSceneEnvironmentManager.cpp
+    src/game/AppSceneEnvironmentManager.h
     src/game/AssetManager.cpp
     src/game/AssetManager.h
     src/game/BgManager.cpp

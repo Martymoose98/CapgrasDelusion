@@ -48,6 +48,7 @@ public:
 
         rhi::RefPtr<rhi::TextureView> m_EnvironmentBrdf; // env_brdf
         rhi::RefPtr<rhi::TextureView> m_SkyReflection;   // texSpecularLD
+        rhi::RefPtr<rhi::TextureView> m_SecondSkyReflection; // of the second sky: only for water, which is drawn later
         rhi::RefPtr<rhi::ConstantBufferView> m_LocalReflection;
         rhi::RefPtr<rhi::TextureView> m_LocalReflectionCube;
 

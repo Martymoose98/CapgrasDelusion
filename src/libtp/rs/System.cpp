@@ -225,9 +225,10 @@ gx::PassBindings System::MakeEffectBindings(const PassLighting::Inputs& Light, u
 
     Bindings.AddTexture("texSceneDepth", Light.m_LinearDepth, PassSampler::PointClamp);
     Bindings.AddTexture("texSpecularLD", Light.m_SkyReflection, PassSampler::LinearClamp);
+    Bindings.AddTexture("texSpecularLD", Light.m_SecondSkyReflection, PassSampler::LinearClamp, kWater);
     Bindings.AddTexture("texLocalSpecularLD0", Light.m_LocalReflectionCube, PassSampler::LinearClamp);
     Bindings.AddTexture("texSkinLUT", Light.m_SkinTable, PassSampler::LinearClamp);
-    Bindings.AddTexture("texEnvBRDF", FindResidentTexture("env_brdf.rtex"), PassSampler::LinearClamp);
+    Bindings.AddTexture("texEnvBRDF", Light.m_EnvironmentBrdf, PassSampler::LinearClamp);
 
     return Bindings;
 }
@@ -251,6 +252,18 @@ void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const g
     m_Distortion.Record(Commands, m_Effects, Sources, Lists.m_Distorting, GetLight());
     PassDistortionTransparent::Record(Commands, Sources, Lists.m_Distorting);
     PassTransparent::Record(Commands, Sources, Lists.m_Transparent);
+}
+
+/** @brief A picture that is missing becomes the resident one. In SceneTraverse, 0x1407E9FC1 and 0x1407EA402 (read). */
+void System::SetSkyInputs(PassLighting::Inputs& Light, const SceneLights& Lights) const
+{
+    const rhi::RefPtr<rhi::TextureView> Default = FindResidentTexture("default.skylight.s.rtex");
+    const auto GetReflection = [&Default](const auto* Sky) { return Sky != nullptr && Sky->m_Specular ? Sky->m_Specular : Default; };
+
+    Light.m_bHasSky = Lights.m_pSky != nullptr;
+    Light.m_SkyReflection = GetReflection(Lights.m_pSky);
+    Light.m_SecondSkyReflection = GetReflection(Lights.m_pSecondSky != nullptr ? Lights.m_pSecondSky : Lights.m_pSky);
+    Light.m_LocalReflectionCube = GetReflection(Lights.m_pLocalSky);
 }
 
 bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneLights& Lights,
@@ -340,6 +353,8 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     Light.m_LocalReflection = m_Constants.GetLocalIbl(FrameSlot);
     Light.m_SpotLights = Lights.m_SpotLights;
     Light.m_bHasSun = HasSun;
+    Light.m_EnvironmentBrdf = FindResidentTexture("env_brdf.rtex");
+    SetSkyInputs(Light, Lights);
 
     if (HasSun)
     {

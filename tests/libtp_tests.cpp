@@ -4075,6 +4075,14 @@ static void TestStageEnvironment(void)
     Area.m_Shadows.m_FadeEnd = 50.0f;
     Area.m_NearClip = 9.0f; // not switched on
 
+    const char SkyName[] = "bg/skylight/some_sky"; // near the record, since its pointer has 32 bits
+    SetRelPtr(Stage.m_SkyLight.m_PackName.m_Text, SkyName);
+    Stage.m_SkyLight.m_SpecularIntensity = 8000.0f;
+    Stage.m_SkyLight.m_ReferenceEv = 15.0f;
+    Stage.m_SkyLight.m_bHasReferenceEv = 1;
+    Area.m_SkyLight.m_SpecularIntensity = 4000.0f;
+    Area.m_bHasSky = 1;
+
     // Retail gives the contrast the length of the middle, and leaves the length at 0.4.
     tp::gx::DisplayMapSetting Maps[2];
     Maps[1].m_Kind = tp::gx::DisplayMapKind::GranTurismo;
@@ -4094,6 +4102,9 @@ static void TestStageEnvironment(void)
     Manager.Update(1.0f);
     CHECK(Settings.m_Sun.m_Intensity == 1000.0f && Settings.m_Sun.m_Color[2] == 1.0f && Settings.m_ManualEv == 12.0f);
 
+    CHECK(Settings.m_SkyLight.m_bHasReferenceEv && Settings.m_SkyLight.m_ReferenceEv == 15.0f);
+    CHECK(strcmp(Settings.m_SkyLight.m_PackName, SkyName) == 0 && Settings.m_SecondSkyLight.m_PackName == nullptr);
+
     const tp::rs::SunLight Sun = MakeSunLight(Settings);
     CHECK(Sun.m_Intensity == 1000.0f && Sun.m_Shadows.m_CascadeCount == 3 && Sun.m_Shadows.m_FadeEnd == 100.0f);
 
@@ -4106,6 +4117,8 @@ static void TestStageEnvironment(void)
     CHECK(Settings.m_DisplayMap.m_Contrast == 0.4f + (0.75f - 0.4f) * 0.25f);
     CHECK(Settings.m_Gradient.m_bEnabled == 1 && Settings.m_Gradient.m_Offset == 0.5f && Settings.m_Gradient.m_Direction[0] == 1.0f);
 
+    CHECK(Settings.m_SkyLight.m_SpecularIntensity == 7000.0f && !Settings.m_SkyLight.m_bHasReferenceEv);
+
     // The switch at once, and with it the limits, which a fixed exposure does not have.
     CHECK(!MakeExposureSettings(Settings).m_bIsAutomatic && Settings.m_Exposure.m_LeastEv == 5.0f);
 
@@ -4117,6 +4130,28 @@ static void TestStageEnvironment(void)
     CHECK(Settings.m_Sun.m_Intensity == 1000.0f && Settings.m_Shadows.m_FadeEnd == 100.0f);
 
     CHECK(Manager.ChangeTo(3, 0.0f) && Settings.m_Sun.m_Intensity == 3000.0f);
+}
+
+/** @brief The box and the place of a room's picture, for a record that is turned by a quarter about y. */
+static void TestLocalSkyLight(void)
+{
+    const float Half = std::numbers::sqrt2_v<float> / 2.0f;
+    const auto IsNear = [](const tp::K_MATH::CVector& Value, float X, float Y, float Z)
+    { return std::abs(Value.m_X - X) + std::abs(Value.m_Y - Y) + std::abs(Value.m_Z - Z) < 1e-5f; };
+
+    LevelLocalSkyLight Record = {};
+    Record.m_Position = { 10.0f, 0.0f, 0.0f };
+    Record.m_Rotation = { 0.0f, Half, 0.0f, Half };
+    Record.m_Intensity = 256.0f;
+    Record.m_bCorrectsParallax = 1;
+    Record.m_CaptureOffset = { 0.0f, 2.0f, 0.0f };
+    Record.m_Box = { { 1.0f, 0.0f, 0.0f }, { 0.0f, Half, 0.0f, Half }, { 4.0f, 3.0f, 2.0f } };
+
+    // x becomes -z, so the box lies there. Turned twice, it is the half turn.
+    const tp::gx::SceneLocalSkyLight Light = MakeLocalSkyLight(Record);
+    CHECK(Light.m_Intensity == 256.0f && Light.m_bCorrectsParallax);
+    CHECK(IsNear(Light.m_BoxPosition, 10.0f, 0.0f, -1.0f) && IsNear(Light.m_CaptureOffset, 0.0f, 2.0f, 1.0f));
+    CHECK(IsNear(Rotate(Light.m_BoxRotation, { 1.0f, 0.0f, 0.0f }), -1.0f, 0.0f, 0.0f) && Light.m_BoxHalfSize.m_X == 4.0f);
 }
 
 /** @brief A fixed exposure, one that follows the pictures, its limits, and one that has no pictures yet. */
@@ -4217,6 +4252,7 @@ int main(void)
     TestSunDirection();
     TestSpotLight();
     TestStageEnvironment();
+    TestLocalSkyLight();
     TestSceneExposure();
 
     printf("libtp_tests: %d failures\n", s_Failures);

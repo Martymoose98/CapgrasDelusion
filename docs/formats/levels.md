@@ -91,7 +91,7 @@ lengths.
 12 effect             +08 position  +14 quaternion  +24 scale  +28 number  +2C group, 0 to 7 or -1
 13 sound              +08 position  +14 not used  +24 number  +28 1
 15 clip boxes         +08 not used  +14 quaternion  +24 middle  +30 half size  +3C count  +40 rel -> boxes (middle, quaternion, half size)
-16 local sky light    +08 position  +14 quaternion  +24 PACK name  +2C 256  +30 u8  +34 place of the picture  +40 middle of the box
+16 local sky light    +08 position  +14 quaternion  +24 PACK name  +2C brightness  +30 moves reflections  +34 place of the picture  +40 middle of the box
                       +4C quaternion of the box  +5C half size
 17 gimmick            +08 position  +14 angles  +20 scale  +2C name
 18 moved gimmick      +08 position  +14 quaternion  +24 scale  +28 name  +30 number  +34 three bytes  +37 kind; only 1 is taken
