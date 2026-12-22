@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <numbers>
+#include <numeric>
 #include <set>
 #include <string>
 #include <vector>
@@ -45,11 +46,17 @@
 #include "wwise/AkVorbisDecoder.h"
 #include "wwise/CAkAction.h"
 #include "wwise/CAkAudioLibIndex.h"
+#include "wwise/CAkCompressorFX.h"
 #include "wwise/CAkContainers.h"
+#include "wwise/CAkDelayFX.h"
 #include "wwise/CAkEvent.h"
+#include "wwise/CAkGuitarDistortionFX.h"
 #include "wwise/CAkLEngine.h"
+#include "wwise/CAkMeterFX.h"
 #include "wwise/CAkMusicRenderer.h"
 #include "wwise/CAkPBI.h"
+#include "wwise/CAkParameterEQFX.h"
+#include "wwise/CAkPeakLimiterFX.h"
 #include "wwise/CAkPlayingMgr.h"
 #include "wwise/CAkRTPCMgr.h"
 #include "wwise/CAkStateMgr.h"
@@ -1405,6 +1412,209 @@ static bool IsWithin(float Value, float Expected, float Tolerance = 0.0001f)
     return fabsf(Value - Expected) < Tolerance;
 }
 
+/** @brief The settings of an effect as a bank has them: the values one after the other. */
+template <typename... T>
+static std::vector<uint8_t> MakeEffectSettings(T... Values)
+{
+    std::vector<uint8_t> Bytes;
+
+    const auto Append = [&Bytes](const auto& Value)
+    {
+        const auto* const First = reinterpret_cast<const uint8_t*>(&Value);
+        Bytes.insert(Bytes.end(), First, First + sizeof(Value));
+    };
+
+    (Append(Values), ...);
+
+    return Bytes;
+}
+
+/** @brief Two channels of a sine through an effect, or of silence behind its end; what comes out of the first is kept. */
+class EffectRun
+{
+public:
+    static constexpr uint32_t kRate = 48000;
+    static constexpr uint32_t kBlock = 1024;
+
+    EffectRun(CAkEffect& Effect, const std::vector<uint8_t>& Settings) : m_Effect(Effect)
+    {
+        CHECK(Effect.SetParamsBlock(Settings) && !Effect.SetParamsBlock({ Settings.data(), Settings.size() - 1 }));
+        CHECK(Effect.SetParamsBlock(Settings));
+        Effect.Init(2, kRate);
+    }
+
+    /** @brief The left side, by its frame; the right one is silent. Returns what the effect said last. */
+    template <typename Function>
+    bool Play(uint32_t BlockCount, bool HasInput, Function GetSample)
+    {
+        bool GoesOn = false;
+
+        for (uint32_t Block = 0; Block < BlockCount; ++Block)
+        {
+            std::vector<float> Left(kBlock);
+            std::vector<float> Right(kBlock);
+
+            for (float& Sample : Left)
+            {
+                Sample = HasInput ? GetSample(m_Frame) : 0.0f;
+                ++m_Frame;
+            }
+
+            float* const Channels[] = { Left.data(), Right.data() };
+            GoesOn = m_Effect.Execute(Channels, kBlock, HasInput);
+            m_Output.insert(m_Output.end(), Left.begin(), Left.end());
+        }
+
+        return GoesOn;
+    }
+
+    bool PlaySine(uint32_t BlockCount, float Frequency, float Amplitude)
+    {
+        const double Step = 2.0 * std::numbers::pi * Frequency / kRate;
+
+        return Play(BlockCount, true, [=](uint32_t Frame) { return Amplitude * static_cast<float>(std::sin(Step * Frame)); });
+    }
+
+    bool PlaySilence(uint32_t BlockCount)
+    {
+        return Play(BlockCount, false, [](uint32_t) { return 0.0f; });
+    }
+
+    /** @brief How loud the last blocks are at their peak, in decibels. */
+    float GetPeakDb(uint32_t BlockCount) const
+    {
+        float Peak = 0.0f;
+
+        for (size_t Frame = m_Output.size() - size_t{ BlockCount } * kBlock; Frame < m_Output.size(); ++Frame)
+        {
+            Peak = std::max(Peak, std::abs(m_Output[Frame]));
+        }
+
+        return 20.0f * std::log10(Peak);
+    }
+
+    std::vector<float> m_Output;
+
+private:
+    CAkEffect& m_Effect;
+    uint32_t m_Frame = 0;
+};
+
+/** @brief What each of the smaller effects has to do by its settings, whatever it does it with. */
+static void TestSoundEffects(void)
+{
+    static constexpr uint8_t kOff = 0;
+    static constexpr uint8_t kOn = 1;
+    static constexpr float kToleranceDb = 0.05f;
+
+    // The equaliser's filters, alone. Low pass and high pass are 3 dB down at their frequency, a shelf is half up.
+    struct Response
+    {
+        uint32_t m_Filter;
+        float m_GainDb;
+        float m_AtHertz;
+        float m_ExpectedDb;
+    };
+
+    static constexpr Response kResponses[] = {
+        { 0, 0.0f, 1000.0f, -3.01f }, { 0, 0.0f, 50.0f, 0.0f },   { 1, 0.0f, 1000.0f, -3.01f },   { 1, 0.0f, 9990.0f, 0.0f },
+        { 2, 0.0f, 1000.0f, 0.0f },   { 4, 6.0f, 1000.0f, 3.0f }, { 4, 6.0f, 20.0f, 6.0f },       { 5, 6.0f, 1000.0f, 3.0f },
+        { 5, 6.0f, 19990.0f, 6.0f },  { 6, 6.0f, 1000.0f, 6.0f }, { 6, -12.0f, 1000.0f, -12.0f }, { 6, 6.0f, 19990.0f, 0.0f },
+    };
+
+    for (const Response& Wanted : kResponses)
+    {
+        const std::vector<uint8_t> Settings =
+            MakeEffectSettings(Wanted.m_Filter, Wanted.m_GainDb, 1000.0f, 1.0f, kOn, 0u, 0.0f, 100.0f, 1.0f, kOff, 0u, 0.0f, 100.0f, 1.0f,
+                               kOff, -6.0f, kOn);
+        CAkParameterEQFX Equaliser;
+        EffectRun Run(Equaliser, Settings);
+        CHECK(Run.PlaySine(20, Wanted.m_AtHertz, 0.5f));
+        CHECK(IsWithin(Run.GetPeakDb(10) + 6.02f + 6.0f, Wanted.m_ExpectedDb, kToleranceDb));
+        CHECK(!Run.PlaySilence(1));
+    }
+
+    // An echo after 100 ms, half as loud every time, mixed half and half. It ends when ten of them are 60 dB down.
+    CAkDelayFX Delay;
+    EffectRun Echo(Delay, MakeEffectSettings(0.1f, 50.0f, 50.0f, 0.0f, kOn, kOn));
+    CHECK(Echo.Play(1, true, [](uint32_t Frame) { return Frame == 10 ? 1.0f : 0.0f; }));
+    CHECK(Echo.PlaySilence(46) && !Echo.PlaySilence(1));
+    CHECK(Echo.m_Output[10] == 0.5f && Echo.m_Output[4810] == 0.5f && Echo.m_Output[9610] == 0.25f && Echo.m_Output[14410] == 0.125f);
+    CHECK(std::count(Echo.m_Output.begin(), Echo.m_Output.begin() + 14411, 0.0f) == 14411 - 4);
+
+    // A sine has its power 3 dB below its peak: 17 dB above the threshold, of which a ratio of four leaves a quarter.
+    CAkCompressorFX Compressor;
+    EffectRun Compressed(Compressor, MakeEffectSettings(-20.0f, 4.0f, 0.01f, 0.1f, 6.0f, kOn, kOff));
+    CHECK(Compressed.PlaySine(50, 1000.0f, 1.0f));
+    CHECK(IsWithin(Compressed.GetPeakDb(5), -16.99f * 0.75f + 6.0f, 0.2f));
+    CHECK(Compressed.PlaySine(50, 1000.0f, 0.05f));
+    CHECK(IsWithin(Compressed.GetPeakDb(5), -26.02f + 6.0f, kToleranceDb) && !Compressed.PlaySilence(1));
+
+    // Nothing gets past the limiter, not even the first peak of a sudden sound; it is late by the look-ahead for that.
+    CAkPeakLimiterFX Limiter;
+    EffectRun Limited(Limiter, MakeEffectSettings(-12.0f, 1000.0f, 0.01f, 0.1f, 0.0f, kOn, kOn));
+    CHECK(Limited.PlaySine(3, 1000.0f, 0.1f) && Limited.PlaySine(20, 1000.0f, 1.0f));
+    CHECK(Limited.m_Output[480] == 0.0f && IsWithin(Limited.m_Output[492], 0.1f, 0.001f));
+    CHECK(Limited.GetPeakDb(23) < -11.7f && IsWithin(Limited.GetPeakDb(5), -12.0f, kToleranceDb));
+    CHECK(!Limited.PlaySilence(1));
+
+    // The meter: half of full scale, held for half a second and then 10 dB down in every second, to the lowest value.
+    float Value = 0.0f;
+    uint32_t ValueId = 0;
+    static constexpr uint32_t kMeterId = 1234;
+    static constexpr uint32_t kBlocksPerHalfSecond = 24;
+    static constexpr float kBlockDb = 10.0f * EffectRun::kBlock / EffectRun::kRate;
+
+    {
+        CAkMeterFX Meter(
+            [&](uint32_t ParamId, float NewValue)
+            {
+                ValueId = ParamId;
+                Value = NewValue;
+            });
+        EffectRun Measured(Meter, MakeEffectSettings(0.0f, 1.0f, -48.0f, 0.0f, 0.5f, kOff, kOff, kOff, kMeterId));
+        CHECK(Value == -48.0f && ValueId == kMeterId);
+        CHECK(Measured.PlaySine(5, 1000.0f, 0.5f) && IsWithin(Value, -6.02f, kToleranceDb));
+        CHECK(Measured.PlaySilence(kBlocksPerHalfSecond - 1) && Value > -6.02f - 2.0f * kBlockDb);
+        const float Held = Value;
+        CHECK(Measured.PlaySilence(100) && IsWithin(Held - Value, 100.0f * kBlockDb, 2.5f * kBlockDb));
+        CHECK(!Measured.PlaySilence(120) && Value == -48.0f);
+        Meter.SetParam(CAkMeterFX::Param_Mode, 1.0f);
+        CHECK(Measured.PlaySine(30, 1000.0f, 0.5f) && IsWithin(Value, -9.03f, kToleranceDb));
+    }
+
+    CHECK(IsWithin(Value, -48.0f, kToleranceDb));
+
+    // The distortion: without filters and all of it the plain sound, it is that sound but for what lies below 40 Hz; the fuzz stays within
+    // its bounds, makes a quiet sound loud and leaves nothing at 0 Hz, though its curve is lopsided.
+    const auto MakeDistortion = [](float WetDryMix)
+    {
+        std::vector<uint8_t> Settings;
+
+        for (uint32_t Band = 0; Band < 6; ++Band)
+        {
+            const std::vector<uint8_t> Bytes = MakeEffectSettings(0u, 0.0f, 1000.0f, 1.0f, kOff);
+            Settings.insert(Settings.end(), Bytes.begin(), Bytes.end());
+        }
+
+        const std::vector<uint8_t> Bytes = MakeEffectSettings(3u, 50.0f, 50.0f, 0.0f, 0.0f, WetDryMix);
+        Settings.insert(Settings.end(), Bytes.begin(), Bytes.end());
+
+        return Settings;
+    };
+
+    CAkGuitarDistortionFX Clean;
+    EffectRun Unchanged(Clean, MakeDistortion(0.0f));
+    CHECK(Unchanged.PlaySine(20, 1000.0f, 0.5f) && IsWithin(Unchanged.GetPeakDb(5), -6.02f, kToleranceDb));
+
+    CAkGuitarDistortionFX Fuzz;
+    EffectRun Distorted(Fuzz, MakeDistortion(100.0f));
+    CHECK(Distorted.PlaySine(75, 1000.0f, 0.1f) && !Distorted.PlaySilence(1));
+    const auto LastSecond = Distorted.m_Output.end() - EffectRun::kBlock - EffectRun::kRate;
+    const double Sum = std::accumulate(LastSecond, LastSecond + EffectRun::kRate, 0.0);
+    CHECK(std::abs(Sum / EffectRun::kRate) < 0.0005 && Distorted.GetPeakDb(30) < 0.0f && Distorted.GetPeakDb(30) > -20.0f);
+}
+
 static void TestTitleCamera(void)
 {
     static constexpr float kAspect = 16.0f / 9.0f;
@@ -2371,6 +2581,7 @@ int main(void)
     TestActorManager();
     TestCTaskManager();
     TestPartGroups();
+    TestSoundEffects();
     TestTitleCamera();
     TestRotations();
     TestEmtPlayer();
