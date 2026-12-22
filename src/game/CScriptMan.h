@@ -8,6 +8,7 @@
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptManager.h"
 #include "game/ScriptTable.h"
+#include "game/TitleMenu.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/res/ResourcePack.h"
 
@@ -111,7 +112,18 @@ public:
         Pause_Timers = 0x20, // of the scripts, _Wait among them
     };
 
+    /** @brief What the commands ask of the player's settings, which stand in front of all save files (SystemSaveData). */
+    struct Settings
+    {
+        uint32_t m_Endings = 0; // EndingFlag
+        TextLanguage m_Language = TextLanguage::English;
+        bool m_bHasOtherMusic = false; // that of the later game
+    };
+
     static CScriptMan& GetInstance(void);
+
+    void SetSettings(const Settings& New) noexcept { m_Settings = New; }
+    const Settings& GetSettings(void) const noexcept { return m_Settings; }
 
     /** @brief Asks for a script with its tables. Most levels have one of their own name. 0x140415610 (read). */
     void Load(const char* pName);
@@ -130,6 +142,12 @@ public:
     /** @brief The next map, for the script of this one. 0x14041EA70 (read). */
     void ChangeMap(const char* pName, int32_t Entrance);
 
+    /** @brief The same map from its beginning. 0x14041EAE0 (read). */
+    void RestartPhase(void);
+
+    /** @brief The script that a save goes on with; the map that is there stays. 0x1406FE790 (read). */
+    void SetNextPhase(const char* pName, int32_t Entrance) noexcept;
+
     /** @brief One frame of the scripts; CGameTask's comes behind it. */
     void Update(float DeltaSeconds);
 
@@ -143,13 +161,16 @@ public:
     PhaseScriptManager& GetPhase(void) noexcept { return m_Phase; }
     const char* GetPhaseName(void) const noexcept { return m_Name.c_str(); }
 
-    int32_t GetEntrance(void) const noexcept { return m_Entrance; }
+    int32_t GetEntrance(void) const noexcept;
     float GetDeltaSeconds(void) const noexcept { return m_Frame.m_DeltaSeconds; }
     const ScriptCallbacks::Frame& GetFrame(void) const noexcept { return m_Frame; }
 
     /** @brief 0x1403B1370 and 0x1403B05A0 (read), which belong to an object that also has much else in it. */
     void SetPause(uint32_t Bits) noexcept { m_Pause = Bits; }
     uint32_t GetPause(void) const noexcept { return m_Pause; }
+
+    /** @brief Whether this map is on its way out, because its script has asked for the next one. Ours. */
+    bool IsChangingMap(void) const noexcept { return !m_NextName.empty(); }
 
     /** @brief Ours: whether maps come and go by their scripts. */
     bool IsRunningPhases(void) const noexcept { return m_bRunsPhases; }
@@ -158,7 +179,7 @@ public:
     bool HasFailed(void) const noexcept { return m_bHasFailed; }
 
     /** @brief Ours, for a program that runs a script without the rest of the game. */
-    void SetFrame(const ScriptCallbacks::Frame& Frame, int32_t Entrance) noexcept;
+    void SetFrame(const ScriptCallbacks::Frame& Frame) noexcept { m_Frame = Frame; }
 
 private:
     std::span<const uint8_t> GetPackage(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Pack, const std::string& Name) const;
@@ -168,8 +189,8 @@ private:
     std::string m_Name;                                     // the phase's +0x172C, in capitals
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack;    // the phase's +0x1917B0
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Library; // +0x1D6CF8
-    std::string m_NextName;                                 // 0x144374A24
-    int32_t m_Entrance = 0;                                 // 0x144374A44
+    std::string m_NextName; // of the script that comes when this map has gone; empty for none
+    Settings m_Settings;
     ScriptCallbacks::Frame m_Frame;
     uint32_t m_Pause = 0; // 0x14435AF84
     bool m_bRunsPhases = false;

@@ -503,6 +503,8 @@ add_library(wwise STATIC
 target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 
 add_library(game STATIC
+    src/game/ActionTargets.cpp
+    src/game/ActionTargets.h
     src/game/ActorMan.cpp
     src/game/ActorMan.h
     src/game/ActorMotion.cpp
@@ -548,8 +550,10 @@ add_library(game STATIC
     src/game/GameApplication.h
     src/game/GameSaveDataManager.cpp
     src/game/GameSaveDataManager.h
-    src/game/GameFlags.cpp
-    src/game/GameFlags.h
+    src/game/GameProgress.cpp
+    src/game/GameProgress.h
+    src/game/GameSaveData.cpp
+    src/game/GameSaveData.h
     src/game/InfoWindow.cpp
     src/game/InfoWindow.h
     src/game/InputManager.cpp
@@ -569,10 +573,14 @@ add_library(game STATIC
     src/game/SceneBoot.h
     src/game/SceneSurroundings.cpp
     src/game/SceneSurroundings.h
+    src/game/ScreenFade.cpp
+    src/game/ScreenFade.h
     src/game/ScriptCallbacks.cpp
     src/game/ScriptCallbacks.h
-    src/game/ScriptCommands.cpp
     src/game/ScriptCommands.h
+    src/game/ScriptCommandsFlow.cpp
+    src/game/ScriptCommandsProgress.cpp
+    src/game/ScriptCommandsWorld.cpp
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
     src/game/ScriptState.cpp

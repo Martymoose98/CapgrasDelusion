@@ -118,6 +118,7 @@ static bool ParsePlace(const char* Value, ModelChoice& Model)
 
     ViewPoint& Point = Model.m_Place;
     int Read = 0;
+    Model.m_bMovesPlayer = true; // with --scripts
     Model.m_bIsOnFloor =
         sscanf_s(Value, "%f,,%f,%f,%f", &Point.m_Position.m_X, &Point.m_Position.m_Z, &Point.m_Yaw, &Point.m_Pitch) >= kSides;
 
@@ -148,7 +149,8 @@ const char* Options::GetUsage(void) noexcept
            "a character (snow/chara/nier010), which stands in the map if there is a --view as well, on its floor when --place\n"
            "leaves the height out; the space bar takes its next motion. --entrance brings the player into the map, at that\n"
            "point of the map's script (1 is where most are entered): nierB, or the --player nierT, nierY, nierF or kaineE.\n"
-           "With --scripts the map's own script brings the map and runs in it, as far as its commands are built.\n"
+           "With --scripts the map's own script brings the map and runs in it, as far as its commands are built; --place then\n"
+           "says where the player goes when it is ready, and Enter uses what is there. A script can bring the next map.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>]\n"

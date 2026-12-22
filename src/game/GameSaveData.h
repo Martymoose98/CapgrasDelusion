@@ -1,0 +1,107 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+/**
+ * @brief One save file: all that the game remembers of the player's way through it. The game works in this block itself (0x144374A20), and
+ * saving writes it as it is. It has no type information; the names are ours, from the commands of the scripts that use them, and what
+ * nothing that was read uses is called by its place.
+ */
+struct GameSaveData
+{
+    static constexpr uint32_t kVersion = 200;
+    static constexpr int32_t kNone = -1;
+    static constexpr size_t kItemCount = 768;
+    static constexpr size_t kMagicSlotCount = 4;
+    static constexpr size_t kWeaponCount = 64;
+    static constexpr size_t kFlagWords = 32;
+    static constexpr size_t kCounterCount = 256;
+
+    uint32_t m_Version;                          // +0x0000
+    char m_Phase[32];                            // +0x0004: the script of the map, or of the next one
+    int32_t m_Entrance;                          // +0x0024: the point where the player comes in
+    int32_t m_PlayerModel;                       // +0x0028
+    char m_PlayerName[32];                       // +0x002C
+    int32_t m_Unread4C[3];                       // 100
+    uint8_t m_Unread58[48];                      //
+    int32_t m_Weapon;                            // +0x0088
+    int32_t m_Unread8C[5];                       // none
+    int32_t m_MagicSlots[kMagicSlotCount];       // +0x00A0
+    uint8_t m_Magic[12];                         // +0x00B0: which are learned, by their number, 1 to 10
+    int32_t m_Money;                             // +0x00BC
+    uint8_t m_Items[kItemCount];                 // +0x00C0: how many of each
+    uint64_t m_SeenItems[kItemCount / 64];       // +0x03C0
+    int32_t m_Unread420[32];                     // none
+    double m_PlaySeconds;                        // +0x04A0
+    uint8_t m_Unread4A8[4];                      //
+    int8_t m_WeaponLevels[kWeaponCount];         // +0x04AC: 0 to 3, or none
+    uint8_t m_Unread4EC[4];                      //
+    int32_t m_Unread4F0[4];                      // none
+    uint64_t m_Flags[kFlagWords];                // +0x0500
+    uint8_t m_Counters[kCounterCount];           // +0x0600
+    int32_t m_Unread700;                         //
+    int32_t m_Unread704;                         // none
+    int32_t m_Unread708;                         //
+    int32_t m_MediatedQuest;                     // +0x070C
+    float m_QuestPlace[2];                       // +0x0710: x and z of the mark on the map
+    int32_t m_Unread718[8];                      // none
+    uint8_t m_Unread738[16];                     //
+    int32_t m_Unread748[41];                     // none
+    uint8_t m_Unread7EC[20];                     //
+    int32_t m_Unread800[4];                      // none
+    uint32_t m_LoadingMessages;                  // +0x0810: a bit for each that may be shown while a map loads
+    int32_t m_FishingLevel;                      // +0x0814
+    double m_Unread818[48];                      // -1: times, by their neighbours (inferred)
+
+    struct Unread998
+    {
+        uint8_t m_Kind; // 255 for none
+        uint8_t m_Unread01[23];
+    } m_Unread998[15];
+
+    uint8_t m_bHasWhiteBook;                     // +0x0B00
+    uint8_t m_UnreadB01[167];                    //
+    int32_t m_UnreadBA8;                         // none
+    uint8_t m_UnreadBAC[132];                    // the first two are 0xFF and 0x1F
+
+    // What the new version added.
+    uint64_t m_SnowFlags[kFlagWords];            // +0x0C30
+    uint8_t m_SnowCounters[kCounterCount];       // +0x0D30
+    int32_t m_bIsKaineStory;                     // +0x0E30: on the way to ending E, with items and magic of her own
+    int32_t m_UnreadE34;                         // 100
+    float m_UnreadE38;                           // 50
+    int32_t m_UnreadE3C[2];                      //
+    uint8_t m_KaineItems[kItemCount];            // +0x0E44
+    int32_t m_KaineMagicSlots[kMagicSlotCount];  // +0x1144
+    uint8_t m_KaineMagic[16];                    // +0x1154: by number, 0 to 12
+    uint8_t m_Unread1164[26];                    //
+    uint8_t m_Unread117E[7];                     // 255
+    uint8_t m_Unread1185[3];                     //
+    int32_t m_KaineMagicSlots2_maybe[kMagicSlotCount]; // +0x1188
+
+    struct Unread1198
+    {
+        int32_t m_Seconds_maybe; // a day
+        int32_t m_Unread04;
+        int32_t m_Unread08; // none
+    } m_Unread1198[12];
+
+    int32_t m_Unread1228[8];                     // none
+    uint64_t m_SnowLoadingMessages;              // +0x1248
+    uint8_t m_Unread1250[0x8000];                //
+    uint32_t m_Checksum;                         // +0x9250: the sum of the bytes before the additions, 0xC20 of them
+    uint8_t m_Unread9254[12];                    //
+
+    /** @brief A new game. 0x1403BC6F0 and 0x1403BC080 (read, and compared with what they leave behind). */
+    void Reset(void) noexcept;
+};
+
+static_assert(sizeof(GameSaveData) == 37472);
+static_assert(offsetof(GameSaveData, m_Weapon) == 0x88 && offsetof(GameSaveData, m_MagicSlots) == 0xA0);
+static_assert(offsetof(GameSaveData, m_Items) == 0xC0 && offsetof(GameSaveData, m_PlaySeconds) == 0x4A0);
+static_assert(offsetof(GameSaveData, m_WeaponLevels) == 0x4AC && offsetof(GameSaveData, m_Flags) == 0x500);
+static_assert(offsetof(GameSaveData, m_MediatedQuest) == 0x70C && offsetof(GameSaveData, m_LoadingMessages) == 0x810);
+static_assert(offsetof(GameSaveData, m_bHasWhiteBook) == 0xB00 && offsetof(GameSaveData, m_SnowFlags) == 0xC30);
+static_assert(offsetof(GameSaveData, m_KaineItems) == 0xE44 && offsetof(GameSaveData, m_KaineMagic) == 0x1154);
+static_assert(offsetof(GameSaveData, m_Unread1198) == 0x1198 && offsetof(GameSaveData, m_Checksum) == 0x9250);

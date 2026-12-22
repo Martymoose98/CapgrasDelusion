@@ -19,6 +19,7 @@
 #include "Options.h"
 #include "TextureViewTask.h"
 #include "capgras/Log.h"
+#include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
 #include "game/GameApplication.h"
 #include "game/GameSaveDataManager.h"
@@ -148,6 +149,18 @@ static void ApplyPictureSettings(const Options& Chosen, const GameSaveDataManage
     tp::rs::System::ForceResolution(Chosen.m_ResolutionScale);
 }
 
+/** @brief What scripts ask about the player: the endings of all saves, the language, whose music it is to be. */
+static void ApplyScriptSettings(const Options& Chosen, const GameSaveDataManager& Saves)
+{
+    const SystemSaveData* const pSystem = Saves.GetSystemData();
+    CScriptMan::Settings New;
+    New.m_Language = ChooseLanguage(Chosen, Saves);
+    New.m_Endings = pSystem != nullptr ? pSystem->m_Endings : 0;
+    New.m_bHasOtherMusic = pSystem != nullptr && pSystem->m_HasTitleMusic != 0;
+
+    CScriptMan::GetInstance().SetSettings(New);
+}
+
 /** @brief The save's, but for the ending that the command line asks for, with its music and its 3D scene. */
 static TitleSaveInfo GetTitleInfo(const Options& Chosen, const GameSaveDataManager& Saves)
 {
@@ -177,6 +190,7 @@ public:
         m_Level.SetDetail(Chosen.m_Detail);
         ApplyInputSettings(Saves);
         ApplySoundSettings(Saves);
+        ApplyScriptSettings(Chosen, Saves);
         ApplyPictureSettings(Chosen, Saves);
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);

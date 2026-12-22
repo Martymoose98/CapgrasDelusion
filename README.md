@@ -18,7 +18,7 @@ your copy of the game, through the rebuilt engine.
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices, 3D sound |
 | the menu's 3D scene, with the same renderer as the maps | the petals that fly round the weapons |
 | every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, an exposure that follows the picture, the light that surfaces pass on, the sky | the light round characters; people, enemies, effects and sounds in it |
-| the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua | most of what they call: people, doors, talks, cameras |
+| the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map | most of what they call: people, doors, talks, cameras |
 | characters and their motions, compared with the game bone by bone; the player stands where a map begins | walking, a camera that follows; hair and cloth that swing |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
@@ -125,7 +125,12 @@ capgras --game "<game folder>" --view a_mount_field_01 --camera 60,45,120,60,-15
 ```
 
 With `--entrance 1` the player stands where the game puts him when he comes in there, and the camera behind him. With `--scripts` as well
-the map is brought by its own script, which then runs in it.
+the map is brought by its own script, which then runs in it. Nobody walks yet, but `--place` puts the player somewhere else as soon as the
+script is ready, and Enter uses what is there. This one goes through the way out of the map, into the next:
+
+```
+capgras --game "<game folder>" --view a_desert_field_02 --entrance 1 --scripts --place -86.3,,-89.5
+```
 
 Or a character with its motions; the space bar goes on to the next one. With `--view` it stands in the map, at `--place`:
 
@@ -155,7 +160,8 @@ capgras_files verify  "<game folder>"
 
 `levels` reads the 69 levels, counts what stands in them and looks for everything they name.
 
-`scripts` runs the scripts of all 94 maps until their map would be set up, and says which of their commands are not built yet.
+`scripts` runs the scripts of all 94 maps until their map would be set up, and says which of their commands are not built yet. With
+`--walk` it goes to every place of every map and lists the 115 ways that lead to another one.
 
 `verify` opens every file and counts what is in them: 19,162 files and 107,735 entries in the base game, 473 files in the DLC. It
 unpacks only the part that holds the tables and documents. With `--full` it unpacks every byte, which takes as long as reading the

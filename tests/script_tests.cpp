@@ -3,6 +3,7 @@
  * its line; the exit code is the number of failures.
  */
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -13,8 +14,10 @@
 #include <utility>
 #include <vector>
 
+#include "game/ActionTargets.h"
 #include "game/CScriptMan.h"
-#include "game/GameFlags.h"
+#include "game/GameProgress.h"
+#include "game/ScreenFade.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptManager.h"
 #include "game/ScriptTable.h"
@@ -402,17 +405,17 @@ static void TestPhase(void)
                                                                  "    _GameCounterInc(0)\n"
                                                                  "    if _GetGameCounter(0) == 3 then _RemoveCallbackFromId(1) end\n"
                                                                  "end\n");
-    GameFlags& Flags = GameFlags::GetInstance();
+    GameProgress& Progress = GameProgress::GetInstance();
     CScriptMan& Scripts = CScriptMan::GetInstance();
     PhaseScriptManager& Phase = Scripts.GetPhase();
-    Flags.Clear();
+    Progress.StartNewGame();
 
     ScriptCallbacks::Frame Frame;
     Frame.m_DeltaSeconds = 0.1f;
-    Scripts.SetFrame(Frame, 1);
+    Scripts.SetFrame(Frame);
     CHECK(!Phase.Open("OTHER", Package, Library) && Phase.Open("TEST", Package, Library));
 
-    const auto IsOn = [&Flags](int32_t Flag) { return Flags.IsOn(GameFlags::Set::Game, Flag); };
+    const auto IsOn = [&Progress](int32_t Flag) { return Progress.IsFlagOn(GameProgress::Set::Game, Flag); };
     const auto Step = [&](int32_t Frames, bool HasMapBegun)
     {
         for (int32_t Index = 0; Index < Frames; ++Index)
@@ -436,13 +439,146 @@ static void TestPhase(void)
     CHECK(IsOn(3) && Phase.GetStep() > PhaseScriptManager::Step::StartRuns);
 
     Step(20, true);
-    CHECK(Flags.GetCounter(GameFlags::Set::Game, 0) == 3 && ScriptCallbacks::GetInstance().GetCount() == 0);
+    CHECK(Progress.GetCounter(GameProgress::Set::Game, 0) == 3 && ScriptCallbacks::GetInstance().GetCount() == 0);
 
     Phase.RequestEnd();
     Step(3, true);
     CHECK(Phase.HasEnded());
     Phase.Close();
     ScriptCallbacks::GetInstance().Clear();
+}
+
+static void TestActionTargets(void)
+{
+    ActionTargets& Targets = ActionTargets::GetInstance();
+    ScriptCallbacks& Waiting = ScriptCallbacks::GetInstance();
+    Waiting.Clear();
+
+    // A door at 10 metres along z that looks back at the player, who has to look at it.
+    ActionTarget Door;
+    Door.m_Id = 1;
+    Door.m_Place = tp::K_MATH::MakeRotationY(std::numbers::pi_v<float>);
+    Door.m_Place.SetColumn(tp::K_MATH::kTranslationColumn, { 0.0f, 0.0f, 10.0f });
+    Door.m_Reach = 1.5f;
+    Door.m_ReachUp = 2.0f;
+    Door.m_LeastPlayerFacing = 0.0f;
+    Door.m_LeastFacing = 0.5f;
+    Targets.Add(Door);
+
+    ActionTarget Sign = Door; // nearer, but from behind
+    Sign.m_Id = 2;
+    Sign.m_Place = {};
+    Sign.m_Place.SetColumn(tp::K_MATH::kTranslationColumn, { 0.0f, 0.0f, 9.5f });
+    Targets.Add(Sign);
+
+    ScriptCallbacks::Frame Frame;
+    Waiting.Add("door", 1, Kind::ActionTarget, Mode::Once, {}, Frame);
+
+    const auto StandAt = [&Targets](float X, float Y, float Z, float Angle)
+    {
+        tp::K_MATH::CMatrix Player = tp::K_MATH::MakeRotationY(Angle);
+        Player.SetColumn(tp::K_MATH::kTranslationColumn, { X, Y, Z });
+        Targets.Update(&Player, 0.5f, false);
+
+        return Targets.GetCurrent() != nullptr ? Targets.GetCurrent()->m_Id : 0;
+    };
+
+    CHECK(StandAt(0.0f, 0.0f, 8.1f, 0.0f) == 1 && StandAt(0.0f, 0.0f, 7.9f, 0.0f) == 0);
+    CHECK(StandAt(0.0f, 2.1f, 8.5f, 0.0f) == 0 && StandAt(0.0f, 0.0f, 8.5f, std::numbers::pi_v<float>) == 0);
+    CHECK(StandAt(1.5f, 0.0f, 9.8f, -1.5f) == 0 && !Targets.Press()); // too far to the side of the door
+
+    CHECK(StandAt(0.0f, 0.0f, 8.5f, 0.0f) == 1 && Targets.Press());
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "door " && Targets.GetTargets().size() == 1 && StandAt(0.0f, 0.0f, 8.5f, 0.0f) == 0);
+
+    // What the script takes back goes with its place.
+    Waiting.Add("sign", 2, Kind::ActionTarget, Mode::Always, {}, Frame);
+    Waiting.Remove("sign");
+    CHECK(Targets.GetTargets().empty());
+    Waiting.Clear();
+}
+
+static void TestProgress(void)
+{
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.StartNewGame();
+    using Set = GameProgress::Set;
+
+    Progress.SetFlag(Set::Game, 2047, true);
+    Progress.SetFlag(Set::Snow, 64, true);
+    Progress.SetFlag(Set::Game, 2048, true);
+    CHECK(Progress.IsFlagOn(Set::Game, 2047) && !Progress.IsFlagOn(Set::Snow, 2047) && Progress.IsFlagOn(Set::Snow, 64));
+    CHECK(!Progress.IsFlagOn(Set::Game, 2048) && !Progress.IsFlagOn(Set::Game, -1));
+    CHECK(Progress.GetData().m_Flags[31] == 1ull << 63 && Progress.GetData().m_SnowFlags[1] == 1);
+
+    Progress.SetCounter(Set::Snow, 255, 257);
+    CHECK(Progress.GetCounter(Set::Snow, 255) == 1 && Progress.GetCounter(Set::Snow, 256) == 0);
+
+    Progress.AddMoney(500);
+    Progress.AddMoney(-700);
+    CHECK(Progress.GetData().m_Money == 0);
+    Progress.AddMoney(20000000);
+    CHECK(Progress.GetData().m_Money == 9999999);
+
+    // A restart takes back what was found since, but neither the time nor what is in the player's hands.
+    Progress.SetItemCount(3, 5);
+    Progress.SetMagic(1, true);
+    Progress.SetMagic(2, true);
+    Progress.Backup();
+    Progress.SetItemCount(3, 9);
+    Progress.SetMagic(4, true);
+    Progress.GetData().m_PlaySeconds = 77.0;
+    Progress.GetData().m_MagicSlots[0] = 1; // had it then
+    Progress.GetData().m_MagicSlots[1] = 4; // did not
+    Progress.GetData().m_Weapon = 13;
+    Progress.Restore();
+    CHECK(Progress.GetItemCount(3) == 5 && Progress.HasMagic(2) && !Progress.HasMagic(4));
+    CHECK(Progress.GetData().m_PlaySeconds == 77.0 && Progress.GetData().m_Weapon == 13);
+    CHECK(Progress.GetData().m_MagicSlots[0] == 1 && Progress.GetData().m_MagicSlots[1] == 3);
+
+    // Kaine has things of her own.
+    Progress.GetData().m_bIsKaineStory = 1;
+    CHECK(Progress.GetItemCount(3) == 0 && Progress.HasMagic(11) && Progress.HasMagic(2) && !Progress.HasMagic(3));
+    Progress.StartNewGame();
+}
+
+static void TestFade(void)
+{
+    ScreenFade Fade;
+    const auto Pass = [&Fade](int32_t Frames)
+    {
+        for (int32_t Index = 0; Index < Frames; ++Index)
+        {
+            Fade.Update(0.125f);
+        }
+    };
+
+    CHECK(Fade.IsDone() && Fade.GetCover() == 0.0f);
+
+    Fade.HidePicture(ScreenFade::Colour::Black, 1.0f);
+    CHECK(!Fade.IsDone());
+    Pass(4);
+    CHECK(fabsf(Fade.GetCover() - 0.5f) < 1e-3f);
+    Pass(4);
+    CHECK(Fade.GetCover() == 1.0f && !Fade.IsDone());
+    Pass(4); // one to end, two to wait
+    CHECK(Fade.IsDone());
+
+    // The other way it waits first. Turned round half way, it needs half as long.
+    Fade.ShowPicture(ScreenFade::Colour::Black, 1.0f);
+    Pass(2);
+    CHECK(Fade.GetCover() == 1.0f);
+    Pass(4);
+    CHECK(fabsf(Fade.GetCover() - 0.5f) < 1e-3f);
+    Fade.HidePicture(ScreenFade::Colour::Black, 1.0f);
+    Pass(4);
+    CHECK(Fade.GetCover() == 1.0f);
+
+    // Another colour begins at its own start, and no time at all is at once.
+    Fade.HidePicture(ScreenFade::Colour::White, 0.0f);
+    CHECK(Fade.GetCover() == 1.0f && Fade.IsWhite());
+    Fade.HidePicture(ScreenFade::Colour::Black, 1.0f);
+    CHECK(Fade.GetCover() == 0.0f);
 }
 
 int main(void)
@@ -454,6 +590,9 @@ int main(void)
     TestAreas();
     TestCallbacks();
     TestPhase();
+    TestActionTargets();
+    TestProgress();
+    TestFade();
 
     printf(s_Failures == 0 ? "all script checks passed\n" : "%d script checks failed\n", s_Failures);
 

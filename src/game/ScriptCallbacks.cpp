@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/ActionTargets.h"
 #include "game/ScriptTable.h"
 
 using tp::K_MATH::CMatrix;
@@ -49,6 +50,7 @@ ScriptCallbacks& ScriptCallbacks::GetInstance(void)
 void ScriptCallbacks::Clear(void)
 {
     ClearCallbacks();
+    ActionTargets::GetInstance().Clear();
     m_Tables.clear();
     m_LevelAreas.clear();
 }
@@ -58,6 +60,7 @@ void ScriptCallbacks::ClearCallbacks(void)
     m_Callbacks.clear();
     m_Requests.clear();
     m_Messages = {};
+    m_Used.clear();
     m_DisabledAreas.clear();
     m_bHasOverflowed = false;
 }
@@ -131,11 +134,16 @@ void ScriptCallbacks::Add(const char* pFunction, int32_t Id, Kind What, Mode Rep
     m_Callbacks.push_back(std::move(New));
 }
 
-void ScriptCallbacks::ForgetMessage(const Callback& Waiting) noexcept
+/** @brief What goes with a callback that the script takes back. */
+void ScriptCallbacks::Forget(const Callback& Waiting)
 {
     if (Waiting.m_Kind == Kind::Message && Waiting.m_Number >= 0 && Waiting.m_Number < kMessageCount)
     {
         m_Messages[Waiting.m_Number] = false;
+    }
+    else if (Waiting.m_Kind == Kind::ActionTarget)
+    {
+        ActionTargets::GetInstance().Remove(Waiting.m_Id);
     }
 }
 
@@ -149,7 +157,7 @@ void ScriptCallbacks::Remove(int32_t Id)
                           return false;
                       }
 
-                      ForgetMessage(Waiting);
+                      Forget(Waiting);
 
                       return true;
                   });
@@ -171,7 +179,7 @@ void ScriptCallbacks::Remove(const char* pFunction)
                           return false;
                       }
 
-                      ForgetMessage(Waiting);
+                      Forget(Waiting);
 
                       return true;
                   });
@@ -269,6 +277,10 @@ void ScriptCallbacks::UpdateOne(Callback& Waiting, const Frame& Now)
             m_Messages[Waiting.m_Number] = false;
         }
 
+        break;
+
+    case Kind::ActionTarget:
+        Waiting.m_bHasHappened = std::erase(m_Used, Waiting.m_Id) != 0;
         break;
 
     default:

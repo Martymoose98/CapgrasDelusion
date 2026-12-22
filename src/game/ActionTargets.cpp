@@ -1,0 +1,117 @@
+#include "game/ActionTargets.h"
+
+#include <cmath>
+
+#include "game/ScriptCallbacks.h"
+
+using tp::K_MATH::CMatrix;
+using tp::K_MATH::CVector;
+
+static constexpr int kForwardColumn = 2;
+
+/** @brief The way from one to the other on the ground. */
+static CVector GetFlatWay(const CMatrix& From, const CMatrix& To) noexcept
+{
+    CVector Way = To.GetColumn(tp::K_MATH::kTranslationColumn) - From.GetColumn(tp::K_MATH::kTranslationColumn);
+    Way.m_Y = 0.0f;
+
+    return Way;
+}
+
+static float GetFlatLength(const CVector& Way) noexcept
+{
+    return sqrtf(Way.m_X * Way.m_X + Way.m_Z * Way.m_Z);
+}
+
+bool ActionTarget::IsInReach(const CMatrix& Player, float PlayerRadius) const noexcept
+{
+    const CVector Way = GetFlatWay(Player, m_Place);
+    const float Distance = GetFlatLength(Way);
+    const CVector Direction = Distance > 0.0f ? Way * (1.0f / Distance) : Way;
+
+    const CVector PlayerForward = Player.GetColumn(kForwardColumn);
+    const CVector Forward = m_Place.GetColumn(kForwardColumn);
+    const float PlayerFacing = PlayerForward.m_X * Direction.m_X + PlayerForward.m_Z * Direction.m_Z;
+    const float Facing = -(Forward.m_X * Direction.m_X + Forward.m_Z * Direction.m_Z);
+
+    const float Height = fabsf(m_Place.GetColumn(tp::K_MATH::kTranslationColumn).m_Y -
+                               Player.GetColumn(tp::K_MATH::kTranslationColumn).m_Y);
+    const float Reach = m_Reach + PlayerRadius;
+
+    return PlayerFacing >= m_LeastPlayerFacing && Facing >= m_LeastFacing && (Reach < 0.0f || Reach >= Distance) &&
+           (m_ReachUp < 0.0f || m_ReachUp >= Height);
+}
+
+ActionTargets& ActionTargets::GetInstance(void)
+{
+    static ActionTargets s_Instance;
+
+    return s_Instance;
+}
+
+void ActionTargets::Add(const ActionTarget& New)
+{
+    if (m_Targets.size() < kCapacity)
+    {
+        m_Targets.push_back(New);
+    }
+}
+
+void ActionTargets::Remove(int32_t Id)
+{
+    std::erase_if(m_Targets, [Id](const ActionTarget& Target) { return Target.m_Id == Id; });
+    m_Current = kNone; // Update finds the next
+}
+
+void ActionTargets::Clear(void) noexcept
+{
+    m_Targets.clear();
+    m_Current = kNone;
+}
+
+void ActionTargets::Update(const CMatrix* pPlayer, float PlayerRadius, bool IsPaused) noexcept
+{
+    float Nearest = 0.0f;
+    m_Current = kNone;
+
+    if (pPlayer == nullptr || IsPaused)
+    {
+        return;
+    }
+
+    for (size_t Index = 0; Index < m_Targets.size(); ++Index)
+    {
+        const float Distance = GetFlatLength(GetFlatWay(*pPlayer, m_Targets[Index].m_Place));
+
+        if ((m_Current == kNone || Distance < Nearest) && m_Targets[Index].IsInReach(*pPlayer, PlayerRadius))
+        {
+            m_Current = Index;
+            Nearest = Distance;
+        }
+    }
+}
+
+const ActionTarget* ActionTargets::GetCurrent(void) const noexcept
+{
+    return m_Current != kNone ? &m_Targets[m_Current] : nullptr;
+}
+
+bool ActionTargets::Press(void)
+{
+    if (m_Current == kNone)
+    {
+        return false;
+    }
+
+    const ActionTarget Used = m_Targets[m_Current];
+    ScriptCallbacks::GetInstance().AnnounceUse(Used.m_Id);
+
+    if (!Used.m_bStaysAfterUse)
+    {
+        m_Targets.erase(m_Targets.begin() + static_cast<ptrdiff_t>(m_Current));
+    }
+
+    m_Current = kNone;
+
+    return true;
+}
