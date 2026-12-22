@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "libtp/rhi/BindingAudit.h"
 #include "libtp/rhi/Device.h"
 #include "libtp/rhi/EventTimer.h"
 
@@ -21,12 +22,14 @@ void StateCache::Reset(void)
     ID3D11DeviceContext* Context = m_pContext;
     ID3DUserDefinedAnnotation* Annotation = m_pAnnotation;
     EventTimer* Timer = m_pTimer;
+    BindingAudit* Audit = m_pAudit;
 
     Context->ClearState();
     *this = StateCache();
     m_pContext = Context;
     m_pAnnotation = Annotation;
     m_pTimer = Timer;
+    m_pAudit = Audit;
 }
 
 void StateCache::BeginEvent(const wchar_t* Name)
@@ -37,6 +40,11 @@ void StateCache::BeginEvent(const wchar_t* Name)
     {
         m_pTimer->Begin(Name);
     }
+
+    if (m_pAudit != nullptr)
+    {
+        m_pAudit->BeginEvent(Name);
+    }
 }
 
 void StateCache::EndEvent(void)
@@ -46,7 +54,20 @@ void StateCache::EndEvent(void)
         m_pTimer->End();
     }
 
+    if (m_pAudit != nullptr)
+    {
+        m_pAudit->EndEvent();
+    }
+
     m_pAnnotation->EndEvent();
+}
+
+void StateCache::NoteEmptySlot(uint32_t Slot)
+{
+    if (m_pAudit != nullptr)
+    {
+        m_pAudit->NoteEmptySlot(Slot);
+    }
 }
 
 void StateCache::BeginReadBack(void)
@@ -148,6 +169,7 @@ void StateCache::SetPipelineState(const PipelineState& State)
     }
 
     ID3D11ComputeShader* Program = State.GetShader(StageMask_Compute)->GetComputeShader();
+    m_pComputeState = &State;
 
     if (Program != m_pComputeShader)
     {
@@ -189,6 +211,11 @@ void StateCache::SetConstantBuffer(Buffer* Source, uint32_t Version, uint32_t Re
     if (Source != nullptr)
     {
         Source->FlushVersion(*m_pContext, Version);
+
+        if (m_pAudit != nullptr)
+        {
+            m_pAudit->NoteConstants(*Source, Version);
+        }
     }
 
     SetStages(m_Constants, Stages, Register, Source != nullptr ? Source->GetBuffer() : nullptr);
@@ -260,6 +287,11 @@ void StateCache::FlushForDraw(void)
     // What a compute shader has read may be a target now, and has to leave its register first: see StopReading.
     Flush(m_Resources[kComputeStage], &ID3D11DeviceContext::CSSetShaderResources);
     FlushTargets();
+
+    if (m_pAudit != nullptr && m_pState != nullptr)
+    {
+        m_pAudit->Check(*m_pContext, *m_pState);
+    }
 }
 
 void StateCache::FlushForDispatch(void)
@@ -278,6 +310,11 @@ void StateCache::FlushForDispatch(void)
 
     FlushComputeOutputs();
     FlushStage(kComputeStage);
+
+    if (m_pAudit != nullptr && m_pComputeState != nullptr)
+    {
+        m_pAudit->Check(*m_pContext, *m_pComputeState);
+    }
 }
 
 /** @brief 0x1407A7730 (read). Retail compares the parts of the two states one by one; ours sets all of a new one. */

@@ -384,6 +384,13 @@ std::unique_ptr<gx::ScenePassPipeline> MaterialPSOInitializer::Create(rhi::Devic
     }
 
     const gx::tpGxPassProgram::Entry* Entry = Program->FindEntry(ChooseVariants(*Program, Material, Variation));
+
+    if (Entry == nullptr)
+    {
+        capgras::Log("%s has no shader for the switches of a material of %s: it is not drawn there", GetPassName(),
+                     Material.GetMasterName());
+    }
+
     const gx::AssetPassProgram::Shaders Shaders = Entry != nullptr ? Program->GetShaders(*Entry) : gx::AssetPassProgram::Shaders();
     auto Pipeline = std::make_unique<gx::ScenePassPipeline>();
 

@@ -12,6 +12,7 @@ namespace tp::rhi
 
 class Buffer;
 class Device;
+class BindingAudit;
 class EventTimer;
 class PipelineState;
 class ShaderResourceView;
@@ -66,6 +67,10 @@ public:
 
     /** @brief Null for none. Ours. */
     void SetTimer(EventTimer* Timer) noexcept { m_pTimer = Timer; }
+    void SetAudit(BindingAudit* Audit) noexcept { m_pAudit = Audit; }
+
+    /** @brief The next draw has no vertices for this slot, for the audit. Ours. */
+    void NoteEmptySlot(uint32_t Slot);
 
     ID3D11DeviceContext& GetContext(void) const noexcept { return *m_pContext; }
 
@@ -113,10 +118,12 @@ private:
     ID3D11DeviceContext* m_pContext = nullptr;
     ID3DUserDefinedAnnotation* m_pAnnotation = nullptr;
     EventTimer* m_pTimer = nullptr;
+    BindingAudit* m_pAudit = nullptr;
 
     const PipelineState* m_pState = nullptr;     // +0x30
     const PipelineState* m_pNextState = nullptr; // +0x38
     ID3D11ComputeShader* m_pComputeShader = nullptr;
+    const PipelineState* m_pComputeState = nullptr; // for the audit alone
     uint8_t m_StencilReference = 0; // +0x2534
     bool m_bStencilReferenceDirty = false;
 

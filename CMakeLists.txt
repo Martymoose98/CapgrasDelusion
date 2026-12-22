@@ -374,6 +374,8 @@ add_library(libtp STATIC
     src/libtp/res/ResourceLoader.h
     src/libtp/res/ResourcePack.cpp
     src/libtp/res/ResourcePack.h
+    src/libtp/rhi/BindingAudit.cpp
+    src/libtp/rhi/BindingAudit.h
     src/libtp/rhi/CommandList.cpp
     src/libtp/rhi/CommandList.h
     src/libtp/rhi/CommandQueue.cpp
@@ -1161,6 +1163,8 @@ add_executable(capgras_files
     programs/capgras_files/Levels.cpp
     programs/capgras_files/Levels.h
     programs/capgras_files/main.cpp
+    programs/capgras_files/Materials.cpp
+    programs/capgras_files/Materials.h
     programs/capgras_files/Scripts.cpp
     programs/capgras_files/Scripts.h
     programs/capgras_files/Verify.cpp
@@ -1192,6 +1196,8 @@ add_executable(capgras WIN32
     ${CMAKE_CURRENT_BINARY_DIR}/capgras.rc
     $<$<BOOL:${CAPGRAS_GAME_PROGRAM}>:${CMAKE_CURRENT_BINARY_DIR}/game.ico>
     programs/capgras/capgras.manifest
+    programs/capgras/BindingReport.cpp
+    programs/capgras/BindingReport.h
     programs/capgras/Capture.cpp
     programs/capgras/Capture.h
     programs/capgras/GpuTimes.cpp

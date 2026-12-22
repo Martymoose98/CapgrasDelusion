@@ -351,6 +351,7 @@ const char* Options::GetUsage(void) noexcept
            "           [--flags <number>,...]: flags of the story that are on before a map with --scripts begins\n"
            "           [--things <number>[:<count>],...], what the player has in a map with --view; from 1000 on they are weapons\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
+           "           [--check-bindings <out.csv>]: what the shaders of each pass ask for and do not get, over --frames\n"
            "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
            "           [--capture-scene <seconds of a scene>,...]: a picture at each, numbered from 1, and then it ends\n"
            "           [--scenes all[,<seconds>[,<name of the first>]]]: every scene in turn, to its end or for so long; with\n"
@@ -711,6 +712,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--gpu-times")
     {
         m_GpuTimesPath = Value;
+    }
+    else if (Name == "--check-bindings")
+    {
+        m_BindingsPath = Value;
     }
     else if (Name == "--capture-frame")
     {

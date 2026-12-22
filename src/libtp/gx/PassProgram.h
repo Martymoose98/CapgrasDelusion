@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -97,8 +98,14 @@ public:
     /** @brief The entry's shaders, made at their first use. */
     Shaders GetShaders(const tpGxPassProgram::Entry& Entry) const;
 
+    /** @brief The files of the entry's two shaders, the vertices' first; null for one that is not in the PACK. */
+    std::array<ResShader*, 2> FindFiles(const tpGxPassProgram::Entry& Entry) const;
+
+    /** @brief The PACK's name without its folder, "gbuffer_pass_rs_standard". */
+    const std::string& GetFileName(void) const noexcept { return m_FileName; }
+
 private:
-    rhi::RefPtr<rhi::Shader> FindShader(const char* Format, uint32_t Number) const;
+    ResShader* FindFile(const char* Format, uint32_t Number) const;
 
     const res::ResourcePack* m_pPack = nullptr;
     const tpGxPassProgram* m_pProgram = nullptr;

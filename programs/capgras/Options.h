@@ -65,6 +65,7 @@ struct Options
     uint64_t m_FrameCount = 0;    // 0: until the window is closed
     std::vector<float> m_FrameTimes; // seconds that the frames count, over and over; empty: by the clock
     std::string m_GpuTimesPath;   // empty: nothing is measured
+    std::string m_BindingsPath;   // empty: nobody looks at what the shaders miss
     std::vector<KeyPress> m_Keys; // empty: the player's own devices
     std::string m_TypedText; // into the question for a name
     bool m_bDebugLayer = false;

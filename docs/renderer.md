@@ -998,7 +998,60 @@ The rows make up 92 to 94 % of the work; the rest is what lies between the range
 
 ---
 
-## 12. Not established yet
+## 12. What the shaders ask for, and what they get
+
+The shaders are the game's own, and their reflection names all that they read. So what is missing in the renderer can be counted instead of looked for. Two checks do
+it; both are ours:
+
+- `capgras_files materials <game folder>` chooses the shaders for **every material of the game in every pass**, as the renderer does, and lists what they want that
+  the material does not bring itself. 6,133 materials of 31 master materials, in two seconds, without a graphics card.
+- `capgras ... --frames N --check-bindings <out.csv>` looks at **every draw and dispatch of a run**, right before it goes to Direct3D: textures, buffers, samplers,
+  constant buffers, outputs and vertex streams that a shader reads and that are not bound, and numbers in constant buffers that a shader uses and that were 0 in
+  every draw. It covers the whole frame, also what no material is behind.
+
+**By pass** (measured on 2026-12-22; "wanted" is what the renderer has to give, by name, vertices left out):
+
+| Pass | Materials | Wanted | Not given |
+|---|---|---|---|
+| `pre_z_pass` | 5,668 | 5 | 0 |
+| `gbuffer_pass` | 5,668 | 14 | 0 |
+| `shadow_pass` | 5,000 | 6 | 0 |
+| `dp_shadow_pass` | 5,000 | 6 | the pass itself: shadows of point lights, which no level has |
+| `tr_pass` | 336 | 14 | 2, for meshes at many places: `gInstanceTransforms` and `gInstanceIndices`. Retail does not have the names either |
+| `distortion_pass` | 128 | 29 | 4, the probes, for water with a lightmap |
+| `distortion_tr_pass` | 100 | 15 | 2, as `tr_pass` |
+
+No material is without a shader in a pass that has a program for it. 919 materials want second texture coordinates, and some shapes do not have them.
+
+**Switches of the shaders that nobody sets.** 0x140046390 (read), which makes a mesh of the game, sets them from a record that its owner fills, and the numbers that belong to
+them are parameters of the mesh's own materials:
+
+| Switch | Programs | Parameters |
+|---|---|---|
+| `TPSVAR_ENABLE_DITHER` | 31 | `gAppDitherAlpha` |
+| `TPSVAR_ENABLE_ALPHA_DISSOLVE` | 30 | `gAppAlpha`, `gDissolve...` (eight), `gAppDissolveSphere...` |
+| `TPSVAR_ENABLE_COLOR_MATRIX` | 31 | `gAppColorMatrixRow0` to `2` |
+| `TPSVAR_ENABLE_FLASH_EMISSIVE` | 18 | `gAppFlashEmissive` |
+| `TPSVAR_ENABLE_RIM_EMISSIVE` | 16 | `gAppRimColor` |
+| `TPSVAR_ENABLE_SCANLINE` | 29 | `gAppScanlineParam` |
+| `TPSVAR_VERTEX_GLITCHING` | 61 | `gVertexSmallGlitch...`, `gVertexBigGlitch...` |
+| `TPSVAR_ENABLE_WORLD_OVERRIDE` | 4 | `gAppWorldRow0` to `2` |
+
+`TPUVAR_ENABLE_WETNESS` is a switch of the materials, which the same record can set as well (`gWetness`).
+
+**In a run** (measured: the plains with people, a harbour, a library, a desert, and the title after ending D; 1.4 million draws and dispatches). What is left:
+
+| Where | What | Why |
+|---|---|---|
+| Distortion | the probes of water | see above |
+| Shadow Volume Texture | the four shadow maps | in the first frame, and in a scene without a sun; retail has a white picture there (inferred) |
+| UI | `tex_alpha`, `cbScreen` of `tanda_2d_p` | not looked into yet |
+| shadow maps | slope and normal offset are 0 | so say the stages' records |
+| fogs, sky, bloom, local sky | single numbers | the stage has them at 0 |
+
+---
+
+## 13. Not established yet
 
 - The rest of `SceneTraverse` (lists of nodes, shadow maps); most of the System vtable (42 slots, about 14 read).
 - `SetupPassResource` (`sub_14089EF60`): whether transient targets alias memory.

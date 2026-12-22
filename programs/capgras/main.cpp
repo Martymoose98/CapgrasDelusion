@@ -18,6 +18,7 @@
 #include <Windows.h>
 #include <timeapi.h>
 
+#include "BindingReport.h"
 #include "Capture.h"
 #include "GpuTimes.h"
 #include "LevelViewTask.h"
@@ -230,7 +231,7 @@ public:
         : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this), m_Maps(Chosen.m_MapNames),
           m_Level(Chosen.m_ViewedMap, Chosen.m_ViewPoint, Chosen.GetShownPicture(), Chosen.m_Ev, Chosen.m_Stage, Chosen.m_Model),
           m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves)),
-          m_GpuTimes(Chosen.m_GpuTimesPath, Chosen.m_FrameCount)
+          m_GpuTimes(Chosen.m_GpuTimesPath, Chosen.m_FrameCount), m_Bindings(Chosen.m_BindingsPath, Chosen.m_FrameCount)
     {
         m_Level.SetDetail(Chosen.m_Detail);
         SetLanguages(ChooseLanguage(Chosen, Saves));
@@ -283,8 +284,8 @@ public:
 
     bool HasFailed(void) const noexcept
     {
-        return m_bCaptureFailed || m_GpuTimes.HasFailed() || m_View.HasFailed() || m_Maps.HasFailed() || m_Level.HasFailed() ||
-               m_Title.HasFailed() || m_Scenes.HasFailed();
+        return m_bCaptureFailed || m_GpuTimes.HasFailed() || m_Bindings.HasFailed() || m_View.HasFailed() || m_Maps.HasFailed() ||
+               m_Level.HasFailed() || m_Title.HasFailed() || m_Scenes.HasFailed();
     }
 
 protected:
@@ -621,6 +622,7 @@ protected:
         }
 
         m_GpuTimes.Update(tp::gx::GxRenderSystem::GetInstance().GetDevice(), m_ShownFrames);
+        m_Bindings.Update(tp::gx::GxRenderSystem::GetInstance().GetDevice(), m_ShownFrames);
 
         if (m_Options.m_FrameCount != 0 && m_ShownFrames >= m_Options.m_FrameCount)
         {
@@ -689,6 +691,7 @@ private:
     uint64_t m_KeyFramesLeft = 0;
     uint64_t m_ListeningFrames = 0;
     GpuTimes m_GpuTimes;
+    BindingReport m_Bindings;
     bool m_bCaptureFailed = false;
     size_t m_CapturedTimes = 0; // of --capture-scene
     bool m_bIsClosing = false;

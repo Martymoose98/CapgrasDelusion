@@ -138,16 +138,23 @@ const tpGxPassProgram::Entry* AssetPassProgram::FindEntry(const VariantValues& V
 
 AssetPassProgram::Shaders AssetPassProgram::GetShaders(const tpGxPassProgram::Entry& Entry) const
 {
-    return { FindShader("%s_vv.%u.shbin", Entry.m_VertexShader), FindShader("%s_p.%u.shbin", Entry.m_PixelShader) };
+    const auto Make = [](ResShader* File) { return File != nullptr ? File->GetShader() : rhi::RefPtr<rhi::Shader>(); };
+    const std::array<ResShader*, 2> Files = FindFiles(Entry);
+
+    return { Make(Files[0]), Make(Files[1]) };
 }
 
-rhi::RefPtr<rhi::Shader> AssetPassProgram::FindShader(const char* Format, uint32_t Number) const
+std::array<ResShader*, 2> AssetPassProgram::FindFiles(const tpGxPassProgram::Entry& Entry) const
+{
+    return { FindFile("%s_vv.%u.shbin", Entry.m_VertexShader), FindFile("%s_p.%u.shbin", Entry.m_PixelShader) };
+}
+
+ResShader* AssetPassProgram::FindFile(const char* Format, uint32_t Number) const
 {
     char Name[128];
     snprintf(Name, sizeof(Name), Format, m_FileName.c_str(), Number);
-    auto* File = dynamic_cast<ResShader*>(m_pPack->Find(fnd::HashTextPtr(Name)));
 
-    return File != nullptr ? File->GetShader() : rhi::RefPtr<rhi::Shader>();
+    return dynamic_cast<ResShader*>(m_pPack->Find(fnd::HashTextPtr(Name)));
 }
 
 } // namespace tp::gx
