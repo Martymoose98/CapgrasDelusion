@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <optional>
 #include <span>
 
@@ -64,7 +63,7 @@ static_assert(sizeof(CharacterLight) == 92);
 struct SceneLights
 {
     std::span<const GroupLight> m_Lamps;
-    std::span<const std::unique_ptr<gx::SceneSpotLight>> m_SpotLights; // those with a shadow; they are not among the lamps
+    std::span<const gx::SceneSpotLight* const> m_SpotLights; // those with a shadow; they are not among the lamps
     SunLight m_Sun;
     float m_Ev = 0.0f;
     const gx::SceneSkyLight* m_pSky = nullptr;

@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "MovingModel.h"
-#include "game/CLightMan.h"
+#include "game/BackgroundScene.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "libtp/fwk/GameLoopTask.h"
@@ -61,9 +61,6 @@ private:
     static constexpr uint32_t kFinishedPicture = kPictureCount; // behind the post effects, as the game shows it
 
     bool Prepare(void);
-    void CollectMeshes(void);
-    void CollectLights(void);
-    void AddShadowLight(const SpotLight& Source);
     void CreateModel(void);
     void UpdateEnvironment(float DeltaSeconds);
     void MoveCamera(float DeltaSeconds);
@@ -92,9 +89,7 @@ private:
     uint64_t m_DrawnFrames = 0;
 
     tp::rs::System m_Renderer;
-    std::vector<std::unique_ptr<tp::gx::SceneMesh>> m_Meshes;
-    std::vector<tp::rs::GroupLight> m_Lights;
-    std::vector<std::unique_ptr<tp::gx::SceneSpotLight>> m_SpotLights; // those with a shadow
+    BackgroundScene m_Background;
     std::array<tp::rhi::RefPtr<tp::rhi::CommandList>, kFramesInFlight> m_Lists;
     std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, kPictureCount> m_Pictures;
     tp::rhi::RefPtr<tp::rhi::Sampler> m_Sampler;

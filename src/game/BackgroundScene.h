@@ -1,0 +1,69 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <vector>
+
+#include "game/BgManager.h"
+#include "game/CLightMan.h"
+#include "libtp/gx/SceneMesh.h"
+#include "libtp/gx/SceneSpotLight.h"
+#include "libtp/rs/PassGroupLighting.h"
+#include "libtp/rs/SceneLights.h"
+
+/**
+ * @brief The level that is loaded, as the renderer takes it: its meshes with their lightmaps, and its lamps. Ours: in retail BgManager and
+ * CLightMan make the nodes of the scene themselves (0x14070F310 and 0x1403F5130, read).
+ */
+class BackgroundScene
+{
+public:
+    /** @brief Makes everything for the level that BgManager has now. Once it is loaded, and again only after a Clear. */
+    void Collect(void);
+
+    /** @brief Takes over the parts and the groups of lamps that were switched since. Once a frame, before the picture is recorded. */
+    void Update(void);
+
+    /** @brief Lets go of everything; before BgManager lets go of the level, and with the render system idle. */
+    void Clear(void);
+
+    std::span<const std::unique_ptr<tp::gx::SceneMesh>> GetMeshes(void) const noexcept { return m_Meshes; }
+
+    /** @brief The box round all of them. */
+    const tp::K_MATH::BoundingBox& GetBox(void) const noexcept { return m_Box; }
+
+    /** @brief The lamps that are on. They stay where they are until the next Update. */
+    void SetLamps(tp::rs::SceneLights& Lights) const noexcept;
+
+private:
+    /** @brief A mesh whose parts can be switched. */
+    struct SwitchedMesh
+    {
+        tp::gx::SceneMesh* m_pMesh = nullptr;
+        const BgManager::StaticMesh* m_pSource = nullptr;
+        size_t m_SwitchCount = 0; // that it has seen
+    };
+
+    struct ShadowLight
+    {
+        std::unique_ptr<tp::gx::SceneSpotLight> m_Light;
+        uint8_t m_Group = 0;
+    };
+
+    tp::gx::SceneMesh* AddMesh(const tp::res::ResourcePack& Pack, std::span<const tp::K_MATH::CMatrix> Worlds,
+                               tp::gx::SceneMesh::Kind MeshKind, const tp::gx::MeshLightmap* Lightmap);
+    void AddShadowLight(const SpotLight& Source);
+    void CollectMeshes(void);
+
+    /** @brief The lamps of the groups that are on. */
+    void CollectLamps(void);
+
+    std::vector<std::unique_ptr<tp::gx::SceneMesh>> m_Meshes;
+    std::vector<SwitchedMesh> m_SwitchedMeshes;
+    tp::K_MATH::BoundingBox m_Box;
+    std::vector<ShadowLight> m_ShadowLights;
+    std::vector<const tp::gx::SceneSpotLight*> m_SpotLights; // of them those that are on
+    std::vector<tp::rs::GroupLight> m_Lamps;
+    uint16_t m_GroupsOn = 0;
+};
