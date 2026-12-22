@@ -70,8 +70,8 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 191 to 195, 200 | change the camera for a while (section 6) |
 | 168, 169, 170, 171 | leads the book to a place (**BookForceChaseParam**), and no longer; which side it is on (**BookLocationType**); how far it goes with its place along each of three axes (**BookDeltaLimitAxis**) |
 
-Reached by walking and jumping, not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 109 FootIKType, 131 DamageHitStatus, 142 and
-147 Sound, 149 CameraBlur, 188 the camera's shaking, by a name.
+Reached by walking and jumping, not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 109 FootIKType, 131 DamageHitStatus, 149
+CameraBlur, 188 the camera's shaking, by a name.
 
 **The motions' names do not fit the character.** The lists say `NIER020_run_lp` for all of them. The game compares only what follows the
 first `_`, in small letters, and takes the character's own (0x140674ED0, 0x140676030, read): the first Nier's `NIER013_run_lp`.
@@ -102,6 +102,12 @@ has to go bears nothing more, and fades. The number at +04 is for command 140.
 
 **The ground.** Command 139 names a set instead of an effect, `nier010_foot_eff_land` for example. `ground_material_app.bxon` has 37 of them
 with a look for each of 15 materials (0x14063C980, read): smoke on stone, sand, grass, splashes in water, snow.
+
+**Sounds.** 142 starts one by its name (+64), 147 the one that a set (+74) has for the ground (0x14067DD90, 0x14067BF30, read). Number and
+end are at +04 and +08 as for effects. The byte at +09 is where it is heard: 0 at the actor, 1 at the weapon, 2 at the head, everything else
+at the waist; these four go with the actor (0x1406C6F20, read). The place in the command does not count, but for finding the ground. 173 is
+the same for the book (0x1406788B0, read). Most names are not those of sounds but of actions, `CCL_run_f_default_1`: what is worn and
+carried makes a noise of its own in each of them. The shared file of the players has 281 of 142 and 91 of 147 (measured).
 
 **Steps.** Command 108 has the frame at which a foot comes down, the last frame at which that still counts, the foot, and sets for effect,
 sound and print. When the motion is there, a ray from half a metre over the foot finds the ground (0x1406C3100, 0x140556700, read). The

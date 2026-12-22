@@ -610,6 +610,8 @@ add_library(game STATIC
     src/game/ActionEffects.cpp
     src/game/ActionEffects.h
     src/game/ActionStateController.h
+    src/game/ActionSounds.cpp
+    src/game/ActionSounds.h
     src/game/ActionTargets.cpp
     src/game/ActionTargets.h
     src/game/ActorActionBody.cpp
@@ -703,6 +705,8 @@ add_library(game STATIC
     src/game/CScriptMan.h
     src/game/CSnowCamera.cpp
     src/game/CSnowCamera.h
+    src/game/CStateEventTalk.cpp
+    src/game/CStateEventTalk.h
     src/game/CStateMachine.h
     src/game/CStateScript.cpp
     src/game/CStateScript.h
@@ -850,6 +854,7 @@ add_library(game STATIC
     src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp
     src/game/ScriptCommandsSaving.cpp
+    src/game/ScriptCommandsShops.cpp
     src/game/ScriptCommandsSound.cpp
     src/game/ScriptCommandsTalk.cpp
     src/game/ScriptCommandsUpper.cpp
@@ -870,6 +875,8 @@ add_library(game STATIC
     src/game/ScriptState.h
     src/game/ScriptTable.cpp
     src/game/ScriptTable.h
+    src/game/ShopRegister.cpp
+    src/game/ShopRegister.h
     src/game/SnowBonePhysicsBinder.cpp
     src/game/SnowBonePhysicsBinder.h
     src/game/SkipMan.cpp
@@ -941,6 +948,8 @@ add_library(game STATIC
     src/game/UiFont.h
     src/game/VariableGauge.cpp
     src/game/VariableGauge.h
+    src/game/ViewCone.cpp
+    src/game/ViewCone.h
     src/game/WeaponMan.cpp
     src/game/WeaponMan.h
     src/game/WeaponSpec.h

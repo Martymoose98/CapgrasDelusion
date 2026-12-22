@@ -60,6 +60,6 @@ Scripts do, mostly through two functions of the common one: `LIB_SET_OPEN_2D_GAU
 ## 5. Not built
 
 - The digital world's set; the gauges of single enemies, of friends and of fish.
-- The magic's value (0x1400B6410), and the marks on it that say what the chosen magic costs (0x1400B7930): the gauge is always full.
+- The marks on the magic's gauge that say what the chosen magic costs (0x1400B7930), and what one in preparation has reserved.
 - How much life a boss has left: its gauge is full until there are fights.
 - The player's setting that hides all of this.
