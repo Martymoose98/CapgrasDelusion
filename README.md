@@ -126,10 +126,10 @@ capgras --game "<game folder>" --texture chara/boss/tkh/tkh020/tex_tkh020
 
 And it shows a map with its lamps, its sky, its sun and their shadows, so far without whoever lives there. W, A, S, D and the
 arrows or a pad fly through it, Page Up and Page Down lift the camera, Shift is faster; 1 to 6 show the parts of the G-buffer, 8 the
-finished picture, 0 a lamp of ours:
+finished picture, with which it begins, 0 a lamp of ours:
 
 ```
-capgras --game "<game folder>" --view a_mount_field_01 --camera 60,45,120,60,-15 --stage 36 --ev 13.5 --show 8
+capgras --game "<game folder>" --view a_mount_field_01 --camera 60,45,120,60,-15 --stage 36 --ev 13.5
 ```
 
 With `--entrance` a map is played, from the point where the game lets the player in, 1 in most of them: W, A, S, D or the left stick
@@ -157,7 +157,7 @@ capgras --game "<game folder>" --model snow/chara/nier010
 `--effect` starts one of the game's effects at `--place`, by the number that its scripts use, and again whenever it is over:
 
 ```
-capgras --game "<game folder>" --view a_mount_field_01 --camera -29,72,-49 --show 8 --effect 173 --place -29,71,-56
+capgras --game "<game folder>" --view a_mount_field_01 --camera -29,72,-49 --effect 173 --place -29,71,-56
 ```
 
 Or it loads maps, one after the other, and says what is in them:
