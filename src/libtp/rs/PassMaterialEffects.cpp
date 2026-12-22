@@ -108,6 +108,14 @@ void PassDistortion::Record(rhi::CommandList& Commands, gx::PfxSystem& Effects, 
         return;
     }
 
+    gx::PassBindings Bindings = *Sources.m_pBindings;
+    Bindings.AddTexture("texSceneColor", CopyLight(Commands, Effects, Light), PassSampler::LinearClamp);
+    DrawPass(Commands, Sources, Meshes, MaterialPass::Distortion, Bindings, L"Distortion");
+}
+
+const rhi::RefPtr<rhi::TextureView>& PassDistortion::CopyLight(rhi::CommandList& Commands, gx::PfxSystem& Effects,
+                                                               const rhi::RefPtr<rhi::TextureView>& Light)
+{
     const rhi::RefPtr<rhi::DescriptorSet> Set = m_Copy.CreateSet();
     Set->SetTexture("texSrc", Light, gx::GxCentral::GetInstance().GetSampler(PassSampler::LinearClamp));
 
@@ -117,9 +125,7 @@ void PassDistortion::Record(rhi::CommandList& Commands, gx::PfxSystem& Effects, 
     Commands.EndRenderPass();
     Commands.EndEvent();
 
-    gx::PassBindings Bindings = *Sources.m_pBindings;
-    Bindings.AddTexture("texSceneColor", m_CopyTarget.m_View, PassSampler::LinearClamp);
-    DrawPass(Commands, Sources, Meshes, MaterialPass::Distortion, Bindings, L"Distortion");
+    return m_CopyTarget.m_View;
 }
 
 } // namespace tp::rs

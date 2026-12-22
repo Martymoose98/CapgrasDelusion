@@ -17,6 +17,7 @@
 #include "game/EnvironmentAreas.h"
 #include "game/InputManager.h"
 #include "game/PlayableManager.h"
+#include "game/SnowEffectMan.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gi/GiManager.h"
 #include "libtp/gx/GxCentral.h"
@@ -482,9 +483,16 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     m_Surroundings.SetLights(Lights, m_Ev);
     m_Background.SetLamps(Lights);
 
-    m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()));
-
     const tp::rs::SceneCamera Camera = MakeCamera();
+    SnowEffectMan& Effects = SnowEffectMan::GetInstance();
+    Effects.Draw(Camera, static_cast<float>(Window.m_Width) / static_cast<float>(Window.m_Height));
+    m_Renderer.SetEffects(&Effects.GetDrawLists(), &Effects.GetTextures());
+    m_EffectMeshes.Update(Effects, Meshes);
+
+    // Ours: the solver gets the lamps of the level alone, since those of the effects flicker. What retail's gets was not looked at.
+    m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()));
+    Effects.AddLamps(Lights);
+
     m_Renderer.SetClipBoxes(BgManager::GetInstance().FindHiddenBoxes(
         tp::K_MATH::Inverse(Camera.m_View).GetColumn(tp::K_MATH::kTranslationColumn)));
 
@@ -514,6 +522,8 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 bool LevelViewTask::OnFinalize(void)
 {
     m_Background.Clear();
+    m_EffectMeshes.Clear();
+    SnowEffectMan::GetInstance().Clear();
     ActorMan::GetInstance().DeleteAll();
     m_ModelPack.Reset();
     tp::gi::GiManager::GetInstance().Finalize();

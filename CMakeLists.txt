@@ -119,8 +119,30 @@ target_link_libraries(enlighten PRIVATE capgras_log capgras_options)
 
 add_library(libtp STATIC
     src/capgras/ByteRange.h
+    src/libtp/effect_lib/CEffect.cpp
+    src/libtp/effect_lib/CEffect.h
+    src/libtp/effect_lib/CEffectMan.cpp
+    src/libtp/effect_lib/CEffectMan.h
+    src/libtp/effect_lib/CEffectPartsBase.cpp
+    src/libtp/effect_lib/CEffectPartsBase.h
+    src/libtp/effect_lib/CEffectPartsDraw.cpp
+    src/libtp/effect_lib/CParticleStatus.h
+    src/libtp/effect_lib/EffectCurve.cpp
+    src/libtp/effect_lib/EffectCurve.h
+    src/libtp/effect_lib/EffectDrawList.cpp
+    src/libtp/effect_lib/EffectDrawList.h
+    src/libtp/effect_lib/EffectMath.cpp
+    src/libtp/effect_lib/EffectMath.h
+    src/libtp/effect_lib/EffectRandom.h
+    src/libtp/effect_lib/EffectShaders.cpp
+    src/libtp/effect_lib/EffectShaders.h
+    src/libtp/effect_lib/EffectTextures.cpp
+    src/libtp/effect_lib/EffectTextures.h
     src/libtp/effect_lib/EmtPlayer.cpp
     src/libtp/effect_lib/EmtPlayer.h
+    src/libtp/effect_lib/SimplexNoise.cpp
+    src/libtp/effect_lib/SimplexNoise.h
+    src/libtp/eft/EfdRecords.h
     src/libtp/eft/ResEfd.cpp
     src/libtp/eft/ResEfd.h
     src/libtp/fnd/Hash.cpp
@@ -319,6 +341,8 @@ add_library(libtp STATIC
     src/libtp/rs/MaterialPassInitializers.h
     src/libtp/rs/PassBombCylinder.cpp
     src/libtp/rs/PassBombCylinder.h
+    src/libtp/rs/PassEffectParticle.cpp
+    src/libtp/rs/PassEffectParticle.h
     src/libtp/rs/PassFog.cpp
     src/libtp/rs/PassFog.h
     src/libtp/rs/PassFurBlur.cpp
@@ -542,6 +566,8 @@ add_library(game STATIC
     src/game/CTitleTask.h
     src/game/CollisionWorld.cpp
     src/game/CollisionWorld.h
+    src/game/EffectMeshes.cpp
+    src/game/EffectMeshes.h
     src/game/EnvironmentAreas.cpp
     src/game/EnvironmentAreas.h
     src/game/GameApplication.cpp
@@ -579,6 +605,8 @@ add_library(game STATIC
     src/game/ScriptState.h
     src/game/ScriptTable.cpp
     src/game/ScriptTable.h
+    src/game/SnowEffectMan.cpp
+    src/game/SnowEffectMan.h
     src/game/SoundMap.cpp
     src/game/SoundMap.h
     src/game/StageEnvironment.cpp
@@ -597,8 +625,6 @@ add_library(game STATIC
     src/game/TextTable.h
     src/game/TitleBG.cpp
     src/game/TitleBG.h
-    src/game/TitleEffects.cpp
-    src/game/TitleEffects.h
     src/game/TitleMenu.cpp
     src/game/TitleMenu.h
     src/game/TitleScene.cpp
@@ -664,6 +690,10 @@ add_executable(capgras WIN32
 target_link_libraries(capgras PRIVATE game capgras_options d3dcompiler winmm)
 
 enable_testing()
+add_executable(effect_tests tests/effect_tests.cpp)
+target_link_libraries(effect_tests PRIVATE libtp capgras_options)
+add_test(NAME effect_tests COMMAND effect_tests)
+
 add_executable(enlighten_tests tests/enlighten_tests.cpp)
 target_link_libraries(enlighten_tests PRIVATE libtp capgras_options)
 add_test(NAME enlighten_tests COMMAND enlighten_tests)
@@ -685,7 +715,8 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT capgras_files)
 set_target_properties(lua zstd_decoder PROPERTIES FOLDER third_party)
 
-foreach(TARGET_NAME enlighten libtp wwise game capgras_files icon_from_game enlighten_tests libtp_tests rhi_tests script_tests)
+foreach(TARGET_NAME enlighten libtp wwise game capgras_files icon_from_game effect_tests enlighten_tests libtp_tests rhi_tests
+        script_tests)
     get_target_property(TARGET_SOURCES ${TARGET_NAME} SOURCES)
     source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${TARGET_SOURCES})
 endforeach()

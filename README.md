@@ -47,6 +47,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/pack_bxon.md](docs/formats/pack_bxon.md) | PACK containers and BXON documents |
 | [docs/atlas.md](docs/atlas.md) | what the 43,183 functions of the program belong to, and how much of each part is rebuilt |
 | [docs/formats/levels.md](docs/formats/levels.md) | levels, how a map is loaded, and what it takes to draw one |
+| [docs/formats/effects.md](docs/formats/effects.md) | `.efd` effects: emitters, particles, and what the levels use of them |
 | [docs/formats/stage_environment.md](docs/formats/stage_environment.md) | sun, shadows, fog and exposure of every map and its areas |
 | [docs/formats/kpk.md](docs/formats/kpk.md) | the packages of the older engine: models, motions, collision, scripts |
 | [docs/formats/collision.md](docs/formats/collision.md) | collision, the older engine's: the files and how the game asks what is in the way |

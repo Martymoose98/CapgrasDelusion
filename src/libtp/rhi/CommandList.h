@@ -75,7 +75,7 @@ public:
     /** @brief 0x14079C5D0 (read at its replay, 0x1407A6A70). */
     void DrawIndexed(uint32_t IndexCount, uint32_t FirstIndex = 0, int32_t BaseVertex = 0, uint32_t InstanceCount = 1);
 
-    /** @brief The first target and the depth of a pass, before its draws. Ours: retail clears by drawing. */
+    /** @brief All targets, or the depth, of a pass, before its draws. Ours: retail clears by drawing. */
     void ClearTarget(const DrawLump& Targets, const float (&Color)[4]);
     void ClearDepth(const DrawLump& Targets, float Depth);
 

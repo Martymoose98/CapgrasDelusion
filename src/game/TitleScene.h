@@ -41,9 +41,6 @@ public:
 
     const CameraState& GetCamera(void) const { return CameraManager::GetInstance().GetState(); }
 
-    /** @brief The meshes of the title's effect. They come after the level; from then on their number stays, and they move. */
-    std::span<const EffectModel> GetEffectModels(void) const noexcept { return CTitleTask::GetInstance().GetEffectModels(); }
-
 private:
     bool m_bInitialized = false;
 };

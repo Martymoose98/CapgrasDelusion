@@ -4,63 +4,12 @@
 
 #include "capgras/ByteRange.h"
 #include "libtp/effect_lib/EmtPlayer.h"
+#include "libtp/eft/EfdRecords.h"
 #include "libtp/res/Kpk.h"
 #include "libtp/res/Resource.h"
 
 namespace tp::eft
 {
-
-/** @brief The start of a table in the file, which is a KPK: "CTFd", then the records. */
-struct EffectTableHeader
-{
-    char m_Magic[4];
-    uint32_t m_Unknown0;
-    uint32_t m_Count;
-    uint32_t m_Unknown1;
-};
-
-/** @brief An effect: up to 16 emitters. Ours only knows what the title's flower needs (docs/title_scene.md). */
-struct EffectRecord
-{
-    static constexpr uint32_t kEmitterCount = 16;
-
-    uint32_t m_Index;
-    int32_t m_Emitters[kEmitterCount]; // -1 for none
-    uint8_t m_Unknown[172];
-};
-
-static_assert(sizeof(EffectRecord) == 240);
-
-/** @brief An emitter: when, where and how many particles come. Its place in the table is also that of its ParticleRecord. */
-struct EmitterRecord
-{
-    uint8_t m_Unknown0[984];
-    int32_t m_Animation;         // +0x3D8, moves the emitter, by the number of the EMT file; -1 for none (0x1408186A9, read)
-    int32_t m_BirthAnimation;    // +0x3DC, places the particles (0x1408D0BA3, read)
-    uint8_t m_Unknown1[32];
-};
-
-static_assert(sizeof(EmitterRecord) == 1024);
-
-/** @brief What a particle looks like. */
-struct ParticleRecord
-{
-    static constexpr uint32_t kKindModel = 3; // a CModelParticle (inferred: these have a mesh)
-    static constexpr uint32_t kNameSize = 32;
-
-    uint32_t m_Kind;
-    uint8_t m_Unknown0[16];
-    char m_MeshName[kNameSize]; // +0x14, of a PACK that the effect's PACK needs (0x1407FCB0A, read)
-    uint8_t m_Unknown1[164];
-    int32_t m_ChildEffect_maybe; // +0xD8
-    uint8_t m_Unknown2[108];
-    float m_Size[3];             // +0x148; that it scales the mesh was checked against the level's flower (measured)
-    uint8_t m_Unknown3[108];
-};
-
-static_assert(offsetof(ParticleRecord, m_ChildEffect_maybe) == 0xD8);
-static_assert(offsetof(ParticleRecord, m_Size) == 0x148);
-static_assert(sizeof(ParticleRecord) == 448);
 
 /** @brief An .efd of a loaded PACK: the effects of an area, still in the tables of the older game. Class name from RTTI. */
 class ResEfd final : public res::Resource
@@ -73,9 +22,21 @@ public:
     /** @brief By the name in the file, for example "efG_title_flower01"; null for none. */
     const EffectRecord* FindEffect(const char* Name) const noexcept;
 
+    /** @brief The number of that effect, -1 for none. 0x14084BDC0 (read at its caller 0x1407E1590). */
+    int32_t FindEffectIndex(const char* Name) const noexcept;
+
     /** @brief Null for a number that is not in the file. */
-    const EmitterRecord* GetEmitter(int32_t Index) const noexcept;
-    const ParticleRecord* GetParticle(int32_t Index) const noexcept;
+    const EffectRecord* GetEffect(int32_t Index) const noexcept { return m_Effects.Get(Index); }
+    const EmitterRecord* GetEmitter(int32_t Index) const noexcept { return m_Emitters.Get(Index); }
+    const ParticleRecord* GetParticle(int32_t Index) const noexcept { return m_Particles.Get(Index); }
+    const CurveRecord* GetCurve(int32_t Index) const noexcept { return m_Curves.Get(Index); }
+    const ColorRecord* GetColors(int32_t Index) const noexcept { return m_Colors.Get(Index); }
+
+    /** @brief The name of a texture of the same PACK, without its ending; null for none. */
+    const char* GetTextureName(int32_t Index) const noexcept;
+
+    uint32_t GetEffectCount(void) const noexcept { return m_Effects.m_Count; }
+    uint32_t GetTextureCount(void) const noexcept { return m_Textures.m_Count; }
 
     /** @brief A player without an animation for a number that is not in the file. */
     effect_lib::CEmtPlayer GetAnimation(int32_t Index) const noexcept;
@@ -98,12 +59,26 @@ private:
         char m_Text[ParticleRecord::kNameSize];
     };
 
+    struct TextureNameRecord
+    {
+        static constexpr uint32_t kSize = 64;
+
+        char m_Text[kSize];
+    };
+
     template <typename Record>
     Table<Record> FindTable(const uint8_t* Part) const noexcept;
+
+    /** @brief The tables of names have no head but their number. */
+    template <typename Record>
+    Table<Record> FindNames(const uint8_t* Part) const noexcept;
 
     Table<EffectRecord> m_Effects;
     Table<EmitterRecord> m_Emitters;
     Table<ParticleRecord> m_Particles;
+    Table<CurveRecord> m_Curves;
+    Table<ColorRecord> m_Colors;
+    Table<TextureNameRecord> m_Textures;
     Table<NameRecord> m_Names; // of the effects, in their order
     res::Kpk m_Animations;
 };
