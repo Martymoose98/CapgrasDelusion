@@ -43,6 +43,7 @@ public:
     void ShowText(const InfoWindowText& Text) override;
     void SetMarked(int32_t Choice, bool IsMarked) override;
     void HideChoices(void) override;
+    void ShowWaitIcon(void) override;
     void CloseWindow(void) override;
     void HideWindow(void) override;
     int32_t FindChoiceAt(float X, float Y) const override;

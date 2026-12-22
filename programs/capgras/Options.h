@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -21,8 +22,10 @@ struct Options
 
     std::string m_GameFolder; // empty, or ending in a slash; empty is retail's way, the working folder
     TitleMenuRootSequence::StartMode m_StartMode = TitleMenuRootSequence::StartMode::Logos;
-    TextLanguage m_Language = GetUserTextLanguage();
-    uint32_t m_Endings = 0; // EndingFlag; none, as for a new player: no music and no 3D scene
+    std::optional<TextLanguage> m_Language; // none: the save's, or without one that of the Windows user
+    uint32_t m_Endings = 0;                 // EndingFlag; none: those of the save
+    std::string m_SavePath;                 // empty: the player's own file, which is only read
+    bool m_bUsesSave = true;
 
     bool m_bShowsTextures = false;
     std::string m_PackName;

@@ -174,14 +174,13 @@ void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mou
     m_MenuInput.m_MouseLeft = GetMouseBits(m_Mouse, tp::hid::MOUSE_LEFT);
     m_MenuInput.m_MouseRight = GetMouseBits(m_Mouse, tp::hid::MOUSE_RIGHT);
 
-    // A decides and B cancels: what a new system save has at 0x1411FE00E (0x1403B3840, read). The other way round is a setting.
     m_MenuInput.m_PadUp = GetPadBits(PlayerPad, tp::hid::PAD_UP);
     m_MenuInput.m_PadDown = GetPadBits(PlayerPad, tp::hid::PAD_DOWN);
     m_MenuInput.m_PadLeft = GetPadBits(PlayerPad, tp::hid::PAD_LEFT);
     m_MenuInput.m_PadRight = GetPadBits(PlayerPad, tp::hid::PAD_RIGHT);
     m_MenuInput.m_PadStart = GetPadBits(PlayerPad, tp::hid::PAD_START);
-    m_MenuInput.m_PadDecide = GetPadBits(PlayerPad, tp::hid::PAD_A);
-    m_MenuInput.m_PadCancel = GetPadBits(PlayerPad, tp::hid::PAD_B);
+    m_MenuInput.m_PadDecide = GetPadBits(PlayerPad, m_bDecidesWithA ? tp::hid::PAD_A : tp::hid::PAD_B);
+    m_MenuInput.m_PadCancel = GetPadBits(PlayerPad, m_bDecidesWithA ? tp::hid::PAD_B : tp::hid::PAD_A);
     m_MenuInput.m_StickUp = GetStickBits(Before, Now, STICK_UP);
     m_MenuInput.m_StickDown = GetStickBits(Before, Now, STICK_DOWN);
     m_MenuInput.m_StickLeft = GetStickBits(Before, Now, STICK_LEFT);

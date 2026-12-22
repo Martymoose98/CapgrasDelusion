@@ -174,6 +174,8 @@ add_library(game STATIC
     src/game/CTitleTask.h
     src/game/GameApplication.cpp
     src/game/GameApplication.h
+    src/game/GameSaveDataManager.cpp
+    src/game/GameSaveDataManager.h
     src/game/InfoWindow.cpp
     src/game/InfoWindow.h
     src/game/InputManager.cpp

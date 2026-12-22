@@ -201,6 +201,14 @@ void InfoWindow::Update(const MenuInput& Input, float DeltaSeconds)
     case State::Choices:
         UpdateChoices(Input, DeltaSeconds);
         break;
+    case State::Waiting:
+        // 0x14045FE20 with 0x140077F70
+        if (Input.IsDecidePressed() || Input.IsClicked() || Input.IsCancelPressed() || Input.IsStartPressed())
+        {
+            Close();
+        }
+
+        break;
     case State::Closing:
         // 0x14045E830: the window's own closing is cut short after one frame.
         m_View.HideWindow();
@@ -221,8 +229,8 @@ void InfoWindow::UpdateText(float DeltaSeconds)
 
     if (m_Text.m_Choices.empty())
     {
-        capgras::NotBuilt(0x14045FE20, "an information window without choices, which waits for a button");
-        Choose(0);
+        m_State = State::Waiting;
+        m_View.ShowWaitIcon(); // 0x14045E8D0
         return;
     }
 
@@ -240,7 +248,9 @@ void InfoWindow::UpdateChoices(const MenuInput& Input, float DeltaSeconds)
     if (Input.IsDecidePressed() || Input.IsStartPressed() || (Input.IsClicked() && Hovered == m_Selection.GetSelection()))
     {
         m_View.PlaySe(InfoWindowSound::Decide);
-        Choose(m_Selection.GetSelection());
+        m_Choice = m_Selection.GetSelection();
+        m_View.HideChoices();
+        Close();
         return;
     }
 
@@ -267,11 +277,9 @@ void InfoWindow::UpdateChoices(const MenuInput& Input, float DeltaSeconds)
     m_MarkedChoice = Selected;
 }
 
-/** @brief The end of 0x14045FF10 and 0x14045E8D0, which follows it in the same frame (read). */
-void InfoWindow::Choose(int32_t Choice)
+/** @brief 0x14045E8D0 (read), in the same frame as the button. */
+void InfoWindow::Close(void)
 {
-    m_Choice = Choice;
-    m_View.HideChoices();
     m_View.CloseWindow();
     m_View.PlaySe(InfoWindowSound::Close);
     m_State = State::Closing;

@@ -4,7 +4,6 @@
 #include <memory>
 #include <string>
 
-#include "game/CTitleTask.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/TextDataMan.h"
@@ -27,8 +26,8 @@ public:
     /** @brief The size every composition of the UI is made for. */
     static constexpr tp::tanda::Vector2 kCanvasSize = { 1920.0f, 1080.0f };
 
-    /** @param Endings EndingFlag, as if the system save had them: with ending D or E the 3D scene is seen behind the menu. */
-    TitleScreen(const InputManager& Input, TitleMenuRootSequence::StartMode Mode, TextLanguage Language, uint32_t Endings);
+    /** @param Saves what the system save says: after ending D or E the 3D scene is seen behind the menu. */
+    TitleScreen(const InputManager& Input, TitleMenuRootSequence::StartMode Mode, TextLanguage Language, const TitleSaveInfo& Saves);
 
     bool HasFailed(void) const noexcept { return m_bFailed; }
 
@@ -52,13 +51,16 @@ public:
     void StopBgm(float Seconds) override;
     void OpenDialog(TitleDialog Dialog) override;
     DialogAnswer GetDialogAnswer(TitleDialog Dialog) override;
+    void OpenMessage(TitleMessage Message) override;
+    bool IsMessageOpen(void) const override { return m_bShowsMessage && m_Window.IsOpen(); }
 
 private:
     static constexpr size_t kFramesInFlight = 2; // one is recorded while the other is replayed
 
     bool FailWith(const std::string& Reason);
     bool CreateNodes(void);
-    bool HasScene(void) const noexcept { return (m_Endings & (kEndingD | kEndingE)) != 0; }
+    bool HasScene(void) const noexcept { return m_Saves.m_bShowsScene; }
+    void OpenWindow(uint32_t TextNumber);
 
     /** @brief The copyright line; the texts are looked up in the PACKs that OnInitialize has loaded. */
     void SetTexts(void);
@@ -72,7 +74,7 @@ private:
     const InputManager& m_Input;
     TitleMenuRootSequence::StartMode m_StartMode;
     TextLanguage m_Language;
-    uint32_t m_Endings;
+    TitleSaveInfo m_Saves;
     std::map<std::string, tp::fnd::SharedHandle<tp::res::ResourcePack>> m_Packs;
     std::map<std::string, std::unique_ptr<tp::tanda::CompositionNode>> m_Roots; // by PACK
     std::map<TitleNode, tp::tanda::CompositionNode*> m_Nodes;
@@ -81,6 +83,7 @@ private:
     InfoWindowTexts m_WindowTexts;
     WindowInfoWidget m_WindowWidget;
     InfoWindow m_Window;
+    bool m_bShowsMessage = false; // in the window, not a question
     tp::fwk::tanda::RenderProcessDefault m_Renderer;
     TitleScene m_Scene;
     TitleSceneView m_SceneView;

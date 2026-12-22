@@ -72,6 +72,9 @@ public:
     /** @brief The mark beside a choice. */
     virtual void SetMarked(int32_t Choice, bool IsMarked) = 0;
     virtual void HideChoices(void) = 0;
+
+    /** @brief The sign that the window waits for a button. */
+    virtual void ShowWaitIcon(void) = 0;
     virtual void CloseWindow(void) = 0;
     virtual void HideWindow(void) = 0;
 
@@ -82,7 +85,7 @@ public:
 
 /**
  * @brief The window that asks the player something, without its pictures: retail's object at 0x144B24AA0, which has no class name; its
- * files are called InfoWindow. Built for one text with choices; docs/title_screen.md describes it.
+ * files are called InfoWindow. Built for one text, with choices or without; docs/title_screen.md describes it.
  */
 class InfoWindow
 {
@@ -97,7 +100,10 @@ public:
     /** @brief One frame. 0x14045F590 with 0x140460640 (read). */
     void Update(const MenuInput& Input, float DeltaSeconds);
 
-    /** @brief The number of the choice, from the moment it is made until the next Open; kNoChoice before. 0x14045F630 (read). */
+    /**
+     * @brief The number of the choice, from the moment it is made until the next Open; kNoChoice before, and always for a text without
+     * choices. 0x14045F630 (read).
+     */
     int32_t GetChoice(void) const noexcept { return m_Choice; }
     bool IsOpen(void) const noexcept { return m_State != State::Closed; }
 
@@ -110,12 +116,13 @@ private:
         Opening,
         Text,
         Choices,
+        Waiting,
         Closing,
     };
 
     void UpdateText(float DeltaSeconds);
     void UpdateChoices(const MenuInput& Input, float DeltaSeconds);
-    void Choose(int32_t Choice);
+    void Close(void);
 
     InfoWindowView& m_View;
     InfoWindowText m_Text;

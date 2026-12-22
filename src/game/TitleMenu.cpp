@@ -14,7 +14,7 @@ static constexpr float kMovieAfterSeconds = 30.0f; // 0x1404F12A0
 static constexpr float kFirstRepeatSeconds = 0.2f; // 0x1404EEF50
 static constexpr float kNextRepeatSeconds = 0.09f; // 0x1404EEF50
 
-static constexpr uint32_t kBrokenSaveMessage = 47; // 0x1404F1020
+static constexpr uint32_t kNoSaveLanguage = 10;    // 0x1404F14A0, besides 0
 static constexpr int32_t kPressAnyButtonIndex = 1; // the text is on the second of the four buttons
 static constexpr uint32_t kLanguageCount = 9;
 static constexpr uint32_t kTextCount = 9;
@@ -181,6 +181,11 @@ DialogAnswer TitleMenuView::GetDialogAnswer(TitleDialog Dialog)
     return Dialog == TitleDialog::Quit ? DialogAnswer::Yes : DialogAnswer::No;
 }
 
+void TitleMenuView::OpenMessage(TitleMessage Message)
+{
+    capgras::Log("a message that is not shown: number %u", static_cast<uint32_t>(Message));
+}
+
 void TitleMenuView::StartMovie(const char*)
 {
     capgras::NotBuilt(0x1403D4F60, "movies: the title's attract movie ends at once");
@@ -325,8 +330,8 @@ void TitleMenuRootSequence::Update(const MenuInput& Input, float DeltaSeconds)
 }
 
 /**
- * @brief The last ending seen has its own music, except for one, which is silent; a new player hears nothing. 0x1404EF4A7 (read). That a
- * setting can turn it off (0x1411FE0A1) is not built.
+ * @brief The last ending seen has its own music, except for one, which is silent; a new player hears nothing, and neither does one who has
+ * the setting off. 0x1404EF4A7 (read).
  */
 void TitleMenuRootSequence::UpdateMusic(void)
 {
@@ -341,7 +346,7 @@ void TitleMenuRootSequence::UpdateMusic(void)
 
     for (const EndingMusic& Entry : kMusic)
     {
-        if ((m_Saves.m_Endings & Entry.m_Flag) != 0)
+        if (m_Saves.m_bHasMusic && (m_Saves.m_Endings & Entry.m_Flag) != 0)
         {
             Wanted = Entry.m_Number;
             break;
@@ -537,12 +542,20 @@ void TitleMenuRootSequence::UpdatePressAnyButton(const MenuInput& Input, float D
 }
 
 /**
- * @brief 0x1404F14A0 (read): loads the system save or makes one. Ours has none and goes the way retail goes when that went well and
- * the DLC is as it was.
+ * @brief 0x1404F14A0 (read): loads the system save or makes one. Ours was read when the program started, is never written, and goes the
+ * way retail goes when that went well and the DLC is as it was.
  */
 void TitleMenuRootSequence::UpdateLoadSettings(void)
 {
-    capgras::NotBuilt(0x1403D6130, "loading the system save");
+    const uint32_t LastLanguage = m_Saves.m_LastSaveLanguage;
+
+    // The player's name was written with another language's letters.
+    if (m_Saves.m_bHasSave && !m_Saves.m_bIsNewGameLocked && LastLanguage != 0 && LastLanguage != kNoSaveLanguage &&
+        LastLanguage != static_cast<uint32_t>(m_Language))
+    {
+        capgras::NotBuilt(0x1404F09E0, "asking for new names in the save files after a change of language");
+    }
+
     EnterMenu(State::MainMenu);
 }
 
@@ -561,7 +574,7 @@ void TitleMenuRootSequence::FinishEnterMenu(void)
 
     if (m_State == State::MainMenu)
     {
-        const int32_t Selection = m_Saves.m_bHasSave || m_Saves.m_bHasBrokenSave ? 1 : 0;
+        const int32_t Selection = m_Saves.m_bHasSave ? 1 : 0;
         SetButtons({ TitleText::NewGame, TitleText::LoadGame, TitleText::Settings, TitleText::Quit }, Selection);
     }
     else
@@ -584,6 +597,11 @@ void TitleMenuRootSequence::UpdateMainMenu(const MenuInput& Input, float DeltaSe
         ENTRY_QUIT = 3,
     };
 
+    if (m_View.IsMessageOpen())
+    {
+        return;
+    }
+
     if (m_bWaitsForDialog)
     {
         UpdateDialog();
@@ -600,10 +618,9 @@ void TitleMenuRootSequence::UpdateMainMenu(const MenuInput& Input, float DeltaSe
         switch (m_Selection)
         {
         case ENTRY_NEW_GAME:
-            if (m_Saves.m_bHasBrokenSave)
+            if (m_Saves.m_bIsNewGameLocked)
             {
-                capgras::NotBuilt(0x1403F2090, "system messages; here number 47, a save file is broken");
-                capgras::Log("title: system message %u", kBrokenSaveMessage);
+                m_View.OpenMessage(TitleMessage::NewGameLocked);
             }
             else
             {

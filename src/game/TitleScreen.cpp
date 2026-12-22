@@ -98,8 +98,9 @@ static const ResFontSdf* FindFont(const tp::res::ResourcePack& Pack)
     return nullptr;
 }
 
-TitleScreen::TitleScreen(const InputManager& Input, TitleMenuRootSequence::StartMode Mode, TextLanguage Language, uint32_t Endings)
-    : m_Input(Input), m_StartMode(Mode), m_Language(Language), m_Endings(Endings),
+TitleScreen::TitleScreen(const InputManager& Input, TitleMenuRootSequence::StartMode Mode, TextLanguage Language,
+                         const TitleSaveInfo& Saves)
+    : m_Input(Input), m_StartMode(Mode), m_Language(Language), m_Saves(Saves),
       m_WindowWidget([this](InfoWindowSound Sound) { PlaySe(static_cast<TitleSound>(Sound)); }), m_Window(m_WindowWidget)
 {
 }
@@ -136,7 +137,7 @@ bool TitleScreen::OnInitialize(State)
             Pack = tp::fwk::ResourceManager::GetInstance().Load(Name.c_str());
         }
 
-        if (HasScene() && (!m_Scene.Initialize(m_Endings) || !m_SceneView.Initialize(m_Scene)))
+        if (HasScene() && (!m_Scene.Initialize(m_Saves.m_Endings) || !m_SceneView.Initialize(m_Scene)))
         {
             return FailWith("its 3D scene cannot be drawn");
         }
@@ -185,10 +186,7 @@ bool TitleScreen::OnInitialize(State)
         List = Device.CreateCommandList(kListMemorySize);
     }
 
-    TitleSaveInfo Saves;
-    Saves.m_bShowsScene = HasScene();
-    Saves.m_Endings = m_Endings;
-    m_Menu = std::make_unique<TitleMenuRootSequence>(*this, m_Language, Saves);
+    m_Menu = std::make_unique<TitleMenuRootSequence>(*this, m_Language, m_Saves);
     m_Menu->Start(m_StartMode);
 
     return true;
@@ -349,9 +347,9 @@ void TitleScreen::StopBgm(float Seconds)
     TaskSound::GetInstance().StopBgm(Seconds);
 }
 
-void TitleScreen::OpenDialog(TitleDialog Dialog)
+void TitleScreen::OpenWindow(uint32_t TextNumber)
 {
-    const std::optional<InfoWindowText> Text = m_WindowTexts.Find(static_cast<uint32_t>(Dialog));
+    const std::optional<InfoWindowText> Text = m_WindowTexts.Find(TextNumber);
 
     if (Text.has_value())
     {
@@ -359,7 +357,19 @@ void TitleScreen::OpenDialog(TitleDialog Dialog)
         return;
     }
 
-    capgras::Log("the information window %u has no text", static_cast<uint32_t>(Dialog));
+    capgras::Log("the information window %u has no text", TextNumber);
+}
+
+void TitleScreen::OpenDialog(TitleDialog Dialog)
+{
+    m_bShowsMessage = false;
+    OpenWindow(static_cast<uint32_t>(Dialog));
+}
+
+void TitleScreen::OpenMessage(TitleMessage Message)
+{
+    m_bShowsMessage = true;
+    OpenWindow(static_cast<uint32_t>(Message));
 }
 
 /** @brief 0x1404EF770 (read). A window that cannot be shown is answered as the player mostly would. */

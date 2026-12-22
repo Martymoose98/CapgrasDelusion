@@ -15,7 +15,9 @@
 #include "Options.h"
 #include "TextureViewTask.h"
 #include "capgras/Log.h"
+#include "game/CTitleTask.h"
 #include "game/GameApplication.h"
+#include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
 #include "game/TitleScreen.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
@@ -51,16 +53,75 @@ static void ChooseWindowSize(tp::fwk::Win32::LaunchParams& Params)
     }
 }
 
+/** @brief Reads the save file that the command line asks for. A file that cannot be used counts as none, as for a new player. */
+static void LoadSave(const Options& Chosen, GameSaveDataManager& Saves)
+{
+    if (!Chosen.m_bUsesSave || Chosen.m_bShowsTextures)
+    {
+        return;
+    }
+
+    // Never the path: it has the player's name and number in it.
+    switch (Saves.Load(Chosen.m_SavePath.empty() ? GameSaveDataManager::FindPlayersFile() : std::filesystem::path(Chosen.m_SavePath)))
+    {
+    case GameSaveDataManager::LoadResult::Loaded:
+        capgras::Log("the save file has been read");
+        break;
+    case GameSaveDataManager::LoadResult::NoFile:
+        capgras::Log("there is no save file: the title is a new player's");
+        break;
+    case GameSaveDataManager::LoadResult::Damaged:
+        capgras::Log("the save file cannot be used and is left alone: the title is a new player's");
+        break;
+    }
+}
+
+/** @brief The command line's, else the save's, else the Windows user's. */
+static TextLanguage ChooseLanguage(const Options& Chosen, const GameSaveDataManager& Saves)
+{
+    const SystemSaveData* System = Saves.GetSystemData();
+
+    if (Chosen.m_Language.has_value())
+    {
+        return *Chosen.m_Language;
+    }
+
+    if (System != nullptr && System->m_TextLanguage >= static_cast<uint32_t>(TextLanguage::Japanese) &&
+        System->m_TextLanguage <= static_cast<uint32_t>(TextLanguage::Korean))
+    {
+        return static_cast<TextLanguage>(System->m_TextLanguage);
+    }
+
+    return GetUserTextLanguage();
+}
+
+/** @brief The save's, but for the ending that the command line asks for, with its music and its 3D scene. */
+static TitleSaveInfo GetTitleInfo(const Options& Chosen, const GameSaveDataManager& Saves)
+{
+    TitleSaveInfo Info = Saves.GetTitleInfo();
+
+    if (Chosen.m_Endings != 0)
+    {
+        Info.m_Endings = Chosen.m_Endings;
+        Info.m_bShowsScene = (Chosen.m_Endings & (kEndingD | kEndingE)) != 0;
+        Info.m_bHasMusic = true;
+    }
+
+    return Info;
+}
+
 /**
  * @brief The game's application with the title screen, or the texture view, in the place of the scenes that follow the boot. Ours.
  */
 class CapgrasApplication final : public GameApplication
 {
 public:
-    explicit CapgrasApplication(const Options& Chosen)
+    CapgrasApplication(const Options& Chosen, const GameSaveDataManager& Saves)
         : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this),
-          m_Title(InputManager::GetInstance(), Chosen.m_StartMode, Chosen.m_Language, Chosen.m_Endings)
+          m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves))
     {
+        const SystemSaveData* System = Saves.GetSystemData();
+        InputManager::GetInstance().SetDecidesWithA(System == nullptr || System->m_DecidesWithA != 0);
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
         SetSound(Chosen.m_bHasSound);
@@ -198,7 +259,9 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
     Params.m_hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(kIconNumber));
     Params.m_ShowCommand = Chosen.m_bTakeFocus ? ShowCommand : SW_SHOWNOACTIVATE;
 
-    const auto Application = std::make_unique<CapgrasApplication>(Chosen);
+    GameSaveDataManager Saves;
+    LoadSave(Chosen, Saves);
+    const auto Application = std::make_unique<CapgrasApplication>(Chosen, Saves);
 
     timeBeginPeriod(kTimerPeriodMs);
     const int32_t Result = Application->Run(Params);

@@ -1,0 +1,80 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <vector>
+
+#include "game/TitleMenu.h"
+
+/**
+ * @brief The start of the save file: the settings, and what the game keeps across its save files. Retail works with a copy at 0x1411FDF80.
+ * Only the fields that the title reads are named; docs/formats/save_data.md lists more.
+ */
+struct SystemSaveData
+{
+    static constexpr uint32_t kVersion = 110; // 0x1403B3C30
+
+    uint32_t m_Version;          // +0x00
+    uint32_t m_Endings;          // +0x04, EndingFlag
+    uint8_t m_Unread08[0x20];
+    uint32_t m_Difficulty;       // +0x28
+    uint8_t m_Unread2C[0x40];
+    uint8_t m_SlotBits;          // +0x6C, one for every save file that is there
+    uint8_t m_Unread6D[3];
+    uint32_t m_LastSaveLanguage; // +0x70, TextLanguage of the last save; 0 before the first
+    uint32_t m_TextLanguage;     // +0x74, TextLanguage
+    uint32_t m_VoiceLanguage;    // +0x78
+    uint8_t m_Unread7C[0x12];
+    uint8_t m_DecidesWithA;      // +0x8E, 0 when A and B are exchanged
+    uint8_t m_Unread8F[0x92];
+    uint8_t m_HasTitleMusic;     // +0x121, the setting for the title's music after an ending
+    uint8_t m_Unread122[0x8032];
+    uint32_t m_Checksum;         // +0x8154, the sum of all bytes before it
+};
+
+static_assert(offsetof(SystemSaveData, m_SlotBits) == 0x6C && offsetof(SystemSaveData, m_TextLanguage) == 0x74);
+static_assert(offsetof(SystemSaveData, m_DecidesWithA) == 0x8E && offsetof(SystemSaveData, m_HasTitleMusic) == 0x121);
+static_assert(offsetof(SystemSaveData, m_Checksum) == 0x8154 && sizeof(SystemSaveData) == 0x8158);
+
+/**
+ * @brief Reads the player's save file. Class name from RTTI. Ours only ever reads: it opens the file for reading, leaves it to others at the
+ * same time, and has no code that writes one.
+ */
+class GameSaveDataManager
+{
+public:
+    static constexpr int32_t kSlotCount = 7;
+
+    /** @brief What came of loading. The numbers are retail's (0x14007BB40, read). */
+    enum class LoadResult : uint8_t
+    {
+        Loaded = 0,
+        NoFile = 8,
+        Damaged = 17,
+    };
+
+    /** @brief 0x14007BB40 (read), without the file versions before the current one: those count as damaged here. */
+    LoadResult Load(const std::filesystem::path& Path);
+
+    /**
+     * @brief The player's file, or an empty path: My Games\NieR Replicant ver.1.22474487139\Steam\<player>\GAMEDATA in the documents.
+     * Retail asks Steam who the player is (0x14007B740, read); without Steam ours takes the file that was written last.
+     */
+    static std::filesystem::path FindPlayersFile(void);
+
+    /** @brief Null when nothing is loaded. */
+    const SystemSaveData* GetSystemData(void) const noexcept;
+
+    /** @brief Whether the system data says that there is a save file in this place, 0 to 6. 0x1403BE800 (read). */
+    bool HasSlot(int32_t Slot) const noexcept;
+
+    /** @brief Whether that save file is whole. 0x1403BD7B0 (read). */
+    bool IsSlotValid(int32_t Slot) const noexcept;
+
+    /** @brief What the title has to know; a new player's when nothing is loaded. */
+    TitleSaveInfo GetTitleInfo(void) const noexcept;
+
+private:
+    std::vector<uint8_t> m_File; // empty, or a whole file that has been checked
+};

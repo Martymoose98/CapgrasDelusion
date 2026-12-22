@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <numbers>
@@ -21,6 +23,7 @@
 #include "game/CHandleMan.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
+#include "game/GameSaveDataManager.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/TextTable.h"
@@ -1016,6 +1019,8 @@ public:
     void PlaySe(TitleSound Sound) override { m_Sounds.push_back(Sound); }
     void OpenDialog(TitleDialog Dialog) override { m_Dialogs.push_back(Dialog); }
     DialogAnswer GetDialogAnswer(TitleDialog) override { return m_Answer; }
+    void OpenMessage(TitleMessage Message) override { m_Messages.push_back(Message); }
+    bool IsMessageOpen(void) const override { return m_bIsMessageOpen; }
     void StartMovie(const char* Name) override { m_Movies.push_back(Name); }
 
     void Advance(float DeltaSeconds)
@@ -1052,7 +1057,9 @@ public:
     std::set<std::string> m_Visible;
     std::vector<TitleSound> m_Sounds;
     std::vector<TitleDialog> m_Dialogs;
+    std::vector<TitleMessage> m_Messages;
     std::vector<std::string> m_Movies;
+    bool m_bIsMessageOpen = false;
     DialogAnswer m_Answer = DialogAnswer::Pending;
 
 private:
@@ -1267,6 +1274,7 @@ public:
     void ShowText(const InfoWindowText&) override { m_Order += 'T'; }
     void SetMarked(int32_t Choice, bool IsMarked) override { m_Order += static_cast<char>((IsMarked ? '0' : 'a') + Choice); }
     void HideChoices(void) override { m_Order += 'H'; }
+    void ShowWaitIcon(void) override { m_Order += 'W'; }
     void CloseWindow(void) override { m_Order += 'C'; }
     void HideWindow(void) override { m_Order += 'X'; }
     int32_t FindChoiceAt(float X, float) const override { return static_cast<int32_t>(X); }
@@ -1281,12 +1289,12 @@ struct InfoWindowBench
 {
     static constexpr float kFrame = 0.016f;
 
-    /** @brief Opens a window with two choices and waits for them. */
-    InfoWindowBench(void)
+    /** @brief Opens a window, of itself with two choices, and waits for them. */
+    explicit InfoWindowBench(const char* Text = "Sure?\n\n<ALT=-1>Aye</ALT>\n<@ALT=-1>Nay</ALT>\n<CANCEL=1>")
     {
         static constexpr int32_t kFramesToChoices = 19; // one to open, one for the text, 16 of 16 ms for 0.25 seconds, one for the mark
 
-        m_Window.Open(ParseInfoWindowText("", "Sure?\n\n<ALT=-1>Aye</ALT>\n<@ALT=-1>Nay</ALT>\n<CANCEL=1>"));
+        m_Window.Open(ParseInfoWindowText("", Text));
 
         for (int32_t Frame = 0; Frame < kFramesToChoices; ++Frame)
         {
@@ -1385,6 +1393,131 @@ static void TestInfoWindow(void)
     }
 
     CHECK(Fourth.m_View.m_Order == "OT01a");
+
+    // Without choices any of the menu's buttons closes it, and there is no answer.
+    InfoWindowBench Message("Told.");
+    CHECK(Message.m_View.m_Order == "OTW");
+    Message.Press(&MenuInput::m_PadDown);
+    CHECK(Message.m_View.m_Order == "OTW");
+    Message.Press(&MenuInput::m_PadCancel);
+    Message.m_Window.Update({}, InfoWindowBench::kFrame);
+    CHECK(Message.m_View.m_Order == "OTWCX" && Message.m_Window.GetChoice() == InfoWindow::kNoChoice);
+}
+
+/** @brief A save file made here: the fields the title reads, save files in the places of SlotBits, and the checksums. */
+static std::vector<uint8_t> MakeSaveFile(uint32_t Endings, uint8_t SlotBits)
+{
+    static constexpr size_t kFileSize = 295424;
+    static constexpr size_t kSlotsStart = 33120;
+    static constexpr size_t kSlotSize = 37472;
+    static constexpr size_t kSlotSummedSize = 3104;
+    static constexpr size_t kSlotChecksumStart = 37456;
+    static constexpr uint32_t kSlotVersion = 200;
+
+    std::vector<uint8_t> File(kFileSize);
+    auto& System = *reinterpret_cast<SystemSaveData*>(File.data());
+    System.m_Version = SystemSaveData::kVersion;
+    System.m_Endings = Endings;
+    System.m_SlotBits = SlotBits;
+    System.m_LastSaveLanguage = 3;
+    System.m_TextLanguage = 4;
+    System.m_DecidesWithA = 1;
+    System.m_HasTitleMusic = 1;
+
+    const auto Sum = [](const uint8_t* Data, size_t Size)
+    {
+        uint32_t Result = 0;
+
+        for (size_t Index = 0; Index < Size; ++Index)
+        {
+            Result += Data[Index];
+        }
+
+        return Result;
+    };
+
+    System.m_Checksum = Sum(File.data(), offsetof(SystemSaveData, m_Checksum));
+
+    for (int32_t Slot = 0; Slot < GameSaveDataManager::kSlotCount; ++Slot)
+    {
+        uint8_t* Data = File.data() + kSlotsStart + static_cast<size_t>(Slot) * kSlotSize;
+
+        if (((SlotBits >> Slot) & 1) != 0)
+        {
+            memset(Data, Slot + 1, kSlotSize);
+            memcpy(Data, &kSlotVersion, sizeof(kSlotVersion));
+            const uint32_t Checksum = Sum(Data, kSlotSummedSize);
+            memcpy(Data + kSlotChecksumStart, &Checksum, sizeof(Checksum));
+        }
+    }
+
+    return File;
+}
+
+static void TestSaveData(void)
+{
+    using Result = GameSaveDataManager::LoadResult;
+
+    const std::filesystem::path Path = std::filesystem::temp_directory_path() / "libtp_tests_save.bin";
+    GameSaveDataManager Saves;
+
+    const auto Load = [&Saves, &Path](const std::vector<uint8_t>& File)
+    {
+        std::ofstream(Path, std::ios::binary).write(reinterpret_cast<const char*>(File.data()), static_cast<std::streamsize>(File.size()));
+        return Saves.Load(Path);
+    };
+
+    // The first and the third file, the third damaged.
+    std::vector<uint8_t> File = MakeSaveFile(1, 0x05);
+    File[33120 + 2 * 37472 + 100] ^= 1;
+    CHECK(Load(File) == Result::Loaded);
+    CHECK(Saves.HasSlot(0) && !Saves.HasSlot(1) && Saves.HasSlot(2) && !Saves.HasSlot(7) && !Saves.HasSlot(-1));
+    CHECK(Saves.IsSlotValid(0) && !Saves.IsSlotValid(1) && !Saves.IsSlotValid(2));
+    TitleSaveInfo Info = Saves.GetTitleInfo();
+    CHECK(Info.m_bHasSave && !Info.m_bIsNewGameLocked && !Info.m_bShowsScene && Info.m_bHasMusic);
+    CHECK(Info.m_Endings == 1 && Info.m_LastSaveLanguage == 3 && Saves.GetSystemData()->m_TextLanguage == 4);
+
+    // The way to ending E: a file of the second three, and the game's own seventh, which alone is no save for the menu.
+    CHECK(Load(MakeSaveFile(8, 0x48)) == Result::Loaded);
+    Info = Saves.GetTitleInfo();
+    CHECK(Info.m_bHasSave && Info.m_bIsNewGameLocked && Info.m_bShowsScene);
+    CHECK(Load(MakeSaveFile(0, 0x40)) == Result::Loaded && !Saves.GetTitleInfo().m_bHasSave);
+
+    // One wrong byte, another version, another size, no file: nothing is loaded.
+    File = MakeSaveFile(0x20, 1);
+    File[200] ^= 1;
+    CHECK(Load(File) == Result::Damaged && Saves.GetSystemData() == nullptr && !Saves.GetTitleInfo().m_bHasSave);
+    File = MakeSaveFile(0x20, 1);
+    File[0] -= 1;
+    File[8] += 1;
+    CHECK(Load(File) == Result::Damaged);
+    File.pop_back();
+    CHECK(Load(File) == Result::Damaged);
+    std::filesystem::remove(Path);
+    CHECK(Saves.Load(Path) == Result::NoFile && Saves.Load({}) == Result::NoFile && Saves.GetSystemData() == nullptr);
+}
+
+/** @brief On the way to ending E there is no new game, and a message says so. */
+static void TestTitleLocked(void)
+{
+    using Title = TitleMenuRootSequence;
+
+    TitleSaveInfo Saves;
+    Saves.m_bHasSave = true;
+    Saves.m_bIsNewGameLocked = true;
+    TitleBench Bench(TextLanguage::English, Saves);
+    Bench.GoToMainMenu();
+    Bench.Press(&MenuInput::m_PadUp);
+    Bench.Press(&MenuInput::m_PadDecide);
+    CHECK((Bench.m_View.m_Messages == std::vector<TitleMessage>{ TitleMessage::NewGameLocked }));
+    CHECK(Bench.m_Title.GetState() == Title::State::MainMenu);
+
+    Bench.m_View.m_bIsMessageOpen = true;
+    Bench.Press(&MenuInput::m_PadDown);
+    CHECK(Bench.m_Title.GetSelection() == 0);
+    Bench.m_View.m_bIsMessageOpen = false;
+    Bench.Press(&MenuInput::m_PadDown);
+    CHECK(Bench.m_Title.GetSelection() == 1);
 }
 
 static void TestTitleRepeat(void)
@@ -1613,9 +1746,11 @@ int main(void)
     TestTitleLogos();
     TestTitleFlow();
     TestTitleWindows();
+    TestTitleLocked();
     TestTitleRepeat();
     TestInfoWindowText();
     TestInfoWindow();
+    TestSaveData();
     TestInput();
     TestFont();
     TestZstdVersion();

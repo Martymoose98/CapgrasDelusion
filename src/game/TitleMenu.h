@@ -94,6 +94,12 @@ enum class TitleDialog : uint32_t
     Quit = 2751,
 };
 
+/** @brief The messages of the title, by their numbers among the information windows' texts (0x140BA0860, read). */
+enum class TitleMessage : uint32_t
+{
+    NewGameLocked = 2290, // system message 47
+};
+
 enum class DialogAnswer : uint32_t
 {
     Yes = 0,
@@ -143,6 +149,10 @@ public:
     virtual void OpenDialog(TitleDialog Dialog);
     virtual DialogAnswer GetDialogAnswer(TitleDialog Dialog);
 
+    /** @brief A window that only tells something; the menu waits until it is gone. */
+    virtual void OpenMessage(TitleMessage Message);
+    virtual bool IsMessageOpen(void) const { return false; }
+
     virtual void StartMovie(const char* Name);
     virtual void SkipMovie(void) {}
     virtual bool IsMoviePlaying(void) const { return false; }
@@ -151,10 +161,12 @@ public:
 /** @brief What the title has to know about the save files. Ours; retail reads flags in its system save (0x1411FDFEC). */
 struct TitleSaveInfo
 {
-    bool m_bHasSave = false;
-    bool m_bHasBrokenSave = false;
-    bool m_bShowsScene = false; // flag 8 or 32: the 3D scene is seen behind the menu (0x1404EF6C0)
-    uint32_t m_Endings = 0;     // the flags of the endings seen, which choose the music (0x1404EF4A7)
+    bool m_bHasSave = false;         // any of its six save files (0x1404EF2B0)
+    bool m_bIsNewGameLocked = false; // there are save files of the way to ending E, which has to be finished first (0x1404F1020)
+    bool m_bShowsScene = false;      // flag 8 or 32: the 3D scene is seen behind the menu (0x1404EF6C0)
+    bool m_bHasMusic = false;        // the setting for the music that follows an ending (0x1404EF4B2)
+    uint32_t m_Endings = 0;          // EndingFlag; they choose the music (0x1404EF4A7)
+    uint32_t m_LastSaveLanguage = 0; // TextLanguage; 0 when the game was never saved
 };
 
 /**

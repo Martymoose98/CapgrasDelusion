@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 
 #include "game/CTitleTask.h"
 
@@ -23,6 +24,8 @@ static constexpr NamedValue<TitleMenuRootSequence::StartMode> kStartModes[] = {
 static constexpr NamedValue<uint32_t> kEndings[] = {
     { "a", kEndingA_maybe }, { "b", kEndingB_maybe }, { "c", kEndingC_maybe }, { "d", kEndingD }, { "e", kEndingE },
 };
+
+static constexpr const char* kNoSave = "none";
 
 static constexpr NamedValue<TextLanguage> kLanguages[] = {
     { "jp", TextLanguage::Japanese },
@@ -87,11 +90,12 @@ static bool ParseKeys(const std::string& Text, std::vector<KeyPress>& Result)
 const char* Options::GetUsage(void) noexcept
 {
     return "capgras [--game <game folder>] [--start logos|title|menu] [--language jp|en|fr|de|it|es|cs|ct|kr]\n"
-           "        [--ending a|b|c|d|e]\n"
+           "        [--ending a|b|c|d|e] [--save <file>|none]\n"
            "capgras [--game <game folder>] --textures | --texture <PACK> [--first <texture>]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
+           "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape,...]";
 }
@@ -155,7 +159,7 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
 
     if (Name == "--language")
     {
-        return ParseName(kLanguages, Value, m_Language);
+        return ParseName(kLanguages, Value, m_Language.emplace());
     }
 
     if (Name == "--ending")
@@ -168,7 +172,12 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
         return ParseKeys(Value, m_Keys);
     }
 
-    if (Name == "--game")
+    if (Name == "--save")
+    {
+        m_bUsesSave = strcmp(Value, kNoSave) != 0;
+        m_SavePath = m_bUsesSave ? Value : "";
+    }
+    else if (Name == "--game")
     {
         m_GameFolder = std::string(Value) + "/";
     }

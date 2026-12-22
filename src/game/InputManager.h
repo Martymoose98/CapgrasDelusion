@@ -37,6 +37,9 @@ public:
     void Update(const tp::hid::Keyboard::KeySet& Keys, const tp::hid::MouseRawState& Mouse,
                 const std::array<tp::hid::PadRawState, tp::hid::kPadCount>& Pads, bool IsActive);
 
+    /** @brief The setting that exchanges A and B, 0x1411FE00E: true in a new system save. */
+    void SetDecidesWithA(bool Value) noexcept { m_bDecidesWithA = Value; }
+
     /** @brief 0x140075F30 (read). */
     const MenuInput& GetMenuInput(void) const noexcept { return m_MenuInput; }
 
@@ -54,5 +57,6 @@ private:
     std::array<uint8_t, tp::hid::kPadCount> m_StickDirections = {};
     uint32_t m_PlayerPad = 0;                                    // 0x14443E488
     bool m_bWasInactive = true;                                  // +0x674
+    bool m_bDecidesWithA = true;
     MenuInput m_MenuInput;                                       // +0x13F8
 };

@@ -146,6 +146,16 @@ void WindowInfoWidget::HideChoices(void)
     }
 }
 
+/** @brief 0x14045DA40 (read). */
+void WindowInfoWidget::ShowWaitIcon(void)
+{
+    if (CompositionNode* Icon = m_Root ? m_Root->FindComposition("wait_icon") : nullptr)
+    {
+        Icon->SetVisible(true);
+        Icon->PlayMarker("open");
+    }
+}
+
 void WindowInfoWidget::CloseWindow(void)
 {
     if (m_Root)
