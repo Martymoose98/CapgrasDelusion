@@ -9,6 +9,7 @@
 #include <span>
 #include <thread>
 
+#include "Illumination.h"
 #include "cgl/collision/CgoData.h"
 #include "libtp/gx/TexHead.h"
 #include "libtp/mot/Cjf.h"
@@ -35,6 +36,7 @@ struct Counts
     uint64_t m_Skeletons = 0;
     uint64_t m_Collisions = 0; // CGOL files
     uint64_t m_CollisionMeshes = 0;
+    IlluminationCounts m_Illumination;
     uint64_t m_UnpackedBytes = 0;
     uint64_t m_Failures = 0;
 
@@ -51,6 +53,7 @@ struct Counts
         m_Skeletons += Other.m_Skeletons;
         m_Collisions += Other.m_Collisions;
         m_CollisionMeshes += Other.m_CollisionMeshes;
+        m_Illumination.Add(Other.m_Illumination);
         m_UnpackedBytes += Other.m_UnpackedBytes;
         m_Failures += Other.m_Failures;
     }
@@ -173,6 +176,12 @@ static const char* CheckPack(const tp::res::ResourcePack& Pack, const tpArchiveF
 
         const tp::xon::BxonHeader* Bxon = tp::res::ResourcePack::GetBxon(File.m_Document.Get(), File.m_DocumentSize);
 
+        if (Bxon == nullptr)
+        {
+            const char* Fault = CheckIllumination({ File.m_Document.Get(), File.m_DocumentSize }, Counted.m_Illumination);
+            Problem = Fault != nullptr ? Fault : Problem;
+        }
+
         if (Bxon == nullptr || Bxon->m_TypeId != tp::gx::tpGxTexHead::kTypeId)
         {
             continue;
@@ -291,6 +300,10 @@ bool Verify(const Game& Installed, bool Full)
         printf("  old packages             %8llu  (%llu parts)\n", Total.m_Packages, Total.m_PackageParts);
         printf("  motions                  %8llu  (%llu skeletons)\n", Total.m_Motions, Total.m_Skeletons);
         printf("  collision                %8llu  (%llu meshes)\n", Total.m_Collisions, Total.m_CollisionMeshes);
+        printf("  lighting: systems        %8llu  (%llu with a lightmap)\n", Total.m_Illumination.m_Systems,
+               Total.m_Illumination.m_Lightmaps);
+        printf("  lighting: probe sets     %8llu  (%llu probes)\n", Total.m_Illumination.m_ProbeSets, Total.m_Illumination.m_Probes);
+        printf("  lighting: UVs, albedo    %8llu, %llu\n", Total.m_Illumination.m_UvMaps, Total.m_Illumination.m_AlbedoMaps);
         printf("  failures                 %8llu\n", Total.m_Failures);
         printf("  unpacked %llu bytes (%s) in %.1f s\n", Total.m_UnpackedBytes, Full ? "whole files" : "header parts", Seconds.count());
 

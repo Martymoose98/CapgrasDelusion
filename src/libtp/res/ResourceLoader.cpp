@@ -237,12 +237,16 @@ bool ResourceLoader::AdvanceWaiting(ResourcePack& Pack)
 {
     for (const ResourcePack::Depend& Needed : Pack.GetDepends())
     {
-        if (Needed.m_Pack && Needed.m_Pack->IsReady())
+        // Differs from retail on purpose: 0x1407B93D0 reads the state twice, first whether it is Ready and then whether it is below that. When
+        // the setup thread makes it Ready in between, the pack counts as failed, and all that need it. Ours reads it once.
+        const State Now = Needed.m_Pack ? Needed.m_Pack->GetState() : State::ErrorNotFound;
+
+        if (Now == State::Ready)
         {
             continue;
         }
 
-        if (Needed.m_Pack && Needed.m_Pack->IsLoading())
+        if (Now < State::Ready)
         {
             return true;
         }
