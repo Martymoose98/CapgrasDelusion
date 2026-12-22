@@ -59,6 +59,14 @@ void CActor::ExecuteFirst(float Seconds)
 
 CVector CActor::GetWaist(void) const noexcept { return tp::K_MATH::Transform(m_Matrix, m_WaistOffset); }
 
+CMatrix CActor::GetWaistMatrix(void) const noexcept
+{
+    CMatrix Place = m_Matrix;
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, tp::K_MATH::Transform(m_Matrix, m_WaistOffset));
+
+    return Place;
+}
+
 bool CActor::IsTouching(const CVector& Center, float Radius) const noexcept
 {
     const float Own = GetRadius();
@@ -144,9 +152,9 @@ bool CActor::MeetHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
 
     m_LastBlows[static_cast<size_t>(Hit.m_Kind)] = Hit.m_Blow;
 
-    if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer(); pPlayer != nullptr)
+    if (const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
     {
-        capgras::NotBuilt(0x1400E34B0, "more or less life for a hit, by the kind of weapon and of enemy");
+        Hit.m_pRates = pPlayer->GetHitRates(*this, Hit);
     }
 
     return TakeHit(Hit, Result, Ball);

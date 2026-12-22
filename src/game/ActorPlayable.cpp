@@ -12,6 +12,7 @@
 #include "game/CPlayerParam.h"
 #include "game/CScriptMan.h"
 #include "game/DamageInfo.h"
+#include "game/GameProgress.h"
 #include "game/PartPlace.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
@@ -47,6 +48,7 @@ void ActorPlayable::SetSeed(const PlayerSeed& Seed)
     m_HeadBone = FindBone("HEAD");
     m_Neck.SetSpec(&GetRunnerSpec().m_Neck);
     m_Neck.Reset(true);
+    GetPhysics().SetMotionShare(FindBone("RightSheathe"), 1.0f, 0.0f); // until the first action lets it swing
     OnWeaponChange();
     capgras::NotBuilt(0x1406C40A0, "feet that find the ground");
 }
@@ -119,9 +121,27 @@ CMatrix ActorPlayable::GetPartPlace(int32_t Number) const noexcept
     return GetPlaceOfPart(Place, *pPart);
 }
 
+void ActorPlayable::SetWeaponBones(const char* InHand, const char* Away)
+{
+    m_WeaponBones = { InHand != nullptr ? InHand : "", Away != nullptr ? Away : "" };
+}
+
+/** @brief The bone that an action wants for the weapon, or else the part of the player. The start of 0x1406BBF20 (read). */
+CMatrix ActorPlayable::GetWeaponBase(void) const noexcept
+{
+    if (!m_WeaponBones)
+    {
+        return GetPartPlace(m_bHasWeaponInHand ? PlayerPart::Number_Hand : PlayerPart::Number_Sheathe);
+    }
+
+    const std::string& Bone = (*m_WeaponBones)[m_bHasWeaponInHand ? 0 : 1];
+
+    return Bone.empty() ? GetMatrix() : GetBonePlace(FindBone(Bone.c_str()));
+}
+
 CMatrix ActorPlayable::GetWeaponPlace(void) const noexcept
 {
-    CMatrix Place = GetPartPlace(m_bHasWeaponInHand ? PlayerPart::Number_Hand : PlayerPart::Number_Sheathe);
+    CMatrix Place = GetWeaponBase();
 
     // 0x1406BC8E0. Not built: how it follows the back in the clothes of the android, while doors are pulled or pushed open (0x1406C4430).
     if (const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen()))
@@ -152,6 +172,15 @@ uint8_t ActorPlayable::GetWeaponKind(void) const noexcept
     const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen());
 
     return pSpec != nullptr ? static_cast<uint8_t>(pSpec->m_Kind) : 0;
+}
+
+float ActorPlayable::GetWeaponEffectSize(void) const noexcept
+{
+    static constexpr float kWithoutWeapon = 1.5f;
+
+    const WeaponStrength* const pLevel = WeaponMan::GetInstance().FindChosenStrength();
+
+    return pLevel != nullptr ? pLevel->m_EffectSize : kWithoutWeapon;
 }
 
 uint8_t ActorPlayable::GetWeaponInHand(void) const noexcept { return m_bHasWeaponInHand ? static_cast<uint8_t>(GetWeaponKind() + 1) : 0; }
@@ -195,9 +224,7 @@ CMatrix ActorPlayable::GetHeadPlace(void) const noexcept
 
 void ActorPlayable::AdjustPose(float Seconds)
 {
-    CMatrix* const pHead = GetMotion().ChangeLocalMatrix(m_HeadBone);
-
-    if (pHead == nullptr)
+    if (m_HeadBone < 0)
     {
         return;
     }
@@ -212,8 +239,7 @@ void ActorPlayable::AdjustPose(float Seconds)
 
     if (m_Neck.IsTurned())
     {
-        // 0x1401599E0 (read): down about the bone's z axis, then to the side about its x axis.
-        *pHead = *pHead * tp::K_MATH::MakeRotationZ(m_Neck.GetPitch()) * tp::K_MATH::MakeRotationX(m_Neck.GetYaw());
+        TurnHead(m_Neck.GetYaw(), m_Neck.GetPitch());
     }
 }
 
@@ -231,6 +257,7 @@ void ActorPlayable::OnActionStart(const char* Name) noexcept
 {
     ActorActionBody::OnActionStart(Name);
     m_Neck.SetLooksAtBook(false);
+    m_WeaponBones.reset();
 
     if (ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook())
     {
@@ -350,7 +377,7 @@ void ActorPlayable::PrepareExecute(float Seconds)
     m_Hands = AreHandsFree() && !IsStatusReserved() ? m_Input : PlayerInput();
 
     SetRawStick(m_Hands.m_Move);
-    SetStick(TurnByCamera(CameraManager::GetInstance().GetMatrix(), m_Hands.m_Move));
+    SetStick(GetForcedStick(TurnByCamera(CameraManager::GetInstance().GetMatrix(), m_Hands.m_Move)));
     ActorActionBody::PrepareExecute(Seconds);
 }
 

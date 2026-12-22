@@ -12,6 +12,7 @@
 #include "game/CLightMan.h"
 #include "game/CScriptMan.h"
 #include "game/GameProgress.h"
+#include "game/GroundMaterials.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptEffects.h"
@@ -71,6 +72,21 @@ static void SwitchEffects(ScriptCall& Call)
     {
         Effects.StopGroup(Group);
     }
+}
+
+/** @brief How high the surface of the map's water is. 0x140706600 (read). */
+static void SetWaterHeight(ScriptCall& Call) { snow::GroundMaterials::GetInstance().GetSettings().m_WaterHeight = Call.GetFloat(0); }
+
+/** @brief Splashes are to be on the floor under the water. 0x1406FC3A0 (read). */
+static void SetIgnoreWaterHeight(ScriptCall& Call)
+{
+    snow::GroundMaterials::GetInstance().GetSettings().m_bIgnoresWater = Call.GetInt(0) > 0;
+}
+
+/** @brief 0x1406FF590 (read). */
+static void SetPlayerFootEffectEnable(ScriptCall& Call)
+{
+    snow::GroundMaterials::GetInstance().GetSettings().m_bHidesFootEffects = Call.GetInt(0) <= 0;
 }
 
 /** @brief 0x1406F4B20 (read): the wind of another area, within some seconds. */
@@ -328,25 +344,6 @@ static void SetPlayerPositionToPoint(ScriptCall& Call)
     }
 }
 
-/** @brief Whether somebody is in a place that the scripts watch. 0x1406ED2F0 (read). -1 is the player. */
-static void IsActorInArea(ScriptCall& Call)
-{
-    static constexpr int32_t kPlayer = -1; // 0x140419730
-    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
-
-    if (Call.GetInt(0) != kPlayer)
-    {
-        capgras::NotBuilt(0x14014B700, "actors by the numbers that the scripts give them");
-        Call.Answer(0);
-        return;
-    }
-
-    const bool IsThere = pPlayer != nullptr && ScriptCallbacks::GetInstance().IsInArea(Call.GetInt(1), pPlayer->GetPosition(),
-                                                                                       pPlayer->GetPosition());
-
-    Call.Answer(IsThere ? 1 : 0);
-}
-
 // ---- the picture ---------------------------------------------------------------------------------------------------------------------
 
 /** @brief The picture comes out of a colour, or goes into it. 0x1406E8F40 and 0x1406E9160 (read), which know three of them. */
@@ -417,6 +414,9 @@ static constexpr ScriptCommand kWorldCommands[] = {
     { "_RemoveCollision", &RemoveWalls },
     { "_RemoveCollisionAll", &RemoveAllWalls },
     { "_SetActiveArea", &SetWindArea },
+    { "_SetIgnoreWaterHeight", &SetIgnoreWaterHeight },
+    { "_SetPlayerFootEffectEnable", &SetPlayerFootEffectEnable },
+    { "_SetWaterHeight", &SetWaterHeight },
     { "_SnowCreateEnvironmentEffect", &SwitchEffects<true> },
     { "_SnowRemoveEnvironmentEffect", &SwitchEffects<false> },
     { "_TerrainPartsInvisible", &ShowParts<false> },
@@ -431,7 +431,6 @@ static constexpr ScriptCommand kWorldCommands[] = {
     { "_GetPlayerLifeRate", &GetPlayerLifeRate },
     { "_GetPlayerMaxLife", &GetPlayerMaxLife },
     { "_GetPlayerRotationY", &GetPlayerRotationY },
-    { "_IsInScriptAreaUniqueActor", &IsActorInArea },
     { "_SetPlayerLife", &SetPlayerLife },
     { "_SetPlayerLifeRate", &SetPlayerLifeRate },
     { "_SetPlayerPosition", &SetPlayerPosition },

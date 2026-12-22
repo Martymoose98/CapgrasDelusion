@@ -45,13 +45,29 @@ An `.mdvl` is packages in packages:
 ```
 0 model     0 mesh       'MESH', 'NODT', 'HEAP', one without a mark, one always empty
             1 collision  'CGOL', up to 6                             in 243 files
-            2 'CCF', settings of bones (inferred)                    in 544
+            2 'CCF', places with a number, see below                 in 544
             3 'COMB'                                                 in 16
 1 motions   0 'CJF', the skeleton                                    in 655
             1 motions, 'CMF' of version 2                            in 639
             2 tables, 'CTF', up to 3                                 in 76
 2 UV motions, one 'CUF'                                              in 6
 ```
+
+**`CCF`, the places of a model** (read: 0x1401547D0, 0x1403FD890, 0x140151F80). The code asks for them by number: where the head is, where a
+hand holds something, where a sword begins and ends.
+
+```
+0x00 char[4]  "CCF" and 1
+0x04 u32      count
+0x08 u32      -> places, 108 bytes each: three points
+0x0C u16[2]   for each place its number, and 0
+```
+
+A point is 36 bytes: `s16[4]` bones of the skeleton (below 0: none), `f32[4]` their weights, `f32[3]` where it is in the model at rest. The
+bones move the three points as they move a vertex. The first is the place, its z axis goes to the second, and its y axis more or less to
+the third. In the five models that were looked at (measured) 0 and 1 are the grip and the end of the weapon that the bone `RIGHTWEAPON`
+carries, 4 and 5 the right and the left foot, 40 the head between the eyes, 200 and 201 the left and the right hand. Players have none:
+theirs are in a table ([companions.md](../companions.md#1-the-weapon)). In C++: `src/game/ModelParts.*`.
 
 What is drawn comes from the new engine's `.rmesh` files. The old meshes are still loaded with every map: `BgManager` gives the level's
 `.mdvl` to an object that is an actor by its shape (0x1400F0BB0, read).

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 #include "capgras/Log.h"
 #include "game/ActorCrowd.h"
@@ -98,6 +99,9 @@ void ActorActionBody::SetStick(const CVector& Direction) noexcept
 void ActorActionBody::OnActionStart(const char* Name) noexcept
 {
     ActorActionModel::OnActionStart(Name);
+    m_pForcedInput = nullptr;
+    EndActionPushes(command::OuterPower::Scope::Action);
+    m_ActionCamera.EndAction();
 
     if (m_WeaponAfterAction)
     {
@@ -111,6 +115,9 @@ void ActorActionBody::OnActionStart(const char* Name) noexcept
         pNeck->SetSpeed(1.0f);
     }
 
+    m_Hits.EndAction();
+    m_Controller.m_Cancel.EndAction();
+    m_Controller.m_bOutOfJump = false;
     m_Controller.m_bIsBeginning = false;
     m_Controller.m_Setting = m_bActionSetsMove ? MoveSetting::ByStick : m_Controller.m_Setting;
     m_Controller.m_bMayNotJump = m_Controller.m_bMayNotJump && !m_bActionForbidsJump;
@@ -264,9 +271,10 @@ bool ActorActionBody::ExecuteThird(float Seconds)
     }
 
     m_GlobalState.Update(Seconds);
-    capgras::NotBuilt(0x1406CDEC0, "what the other buttons ask of the player: attack, dodge, magic");
+    DecideWishes();
     AddControlledWay(Seconds);
     AddRootWay(m_WeightedStick);
+    AddPushes(Seconds);
 
     return true;
 }
@@ -281,6 +289,13 @@ void ActorActionBody::LastUpdate(float Seconds)
     {
         m_pState->LastUpdate(Seconds);
     }
+
+    m_Hits.Update(*this, Seconds);
+
+    if (m_AirTime <= 0.0f && m_Controller.m_Mode != MoveMode::SecondJump)
+    {
+        m_Controller.m_AirCounts = {};
+    }
 }
 
 void ActorActionBody::ChangeState(void)
@@ -288,9 +303,114 @@ void ActorActionBody::ChangeState(void)
     m_pState->OnEnd();
     m_pState = std::move(m_pNextState);
     OnStateChange();
+    EndActionPushes(command::OuterPower::Scope::State);
+    m_ActionCamera.EndState();
+    m_Hits.EndState();
+    KeepWishes(false);
+    ForgetWishes();
     m_Controller.ResetForState();
     m_pState->OnStart();
     m_Controller.m_GoOnAfter = GoOn::AsItWas;
+}
+
+CVector ActorActionBody::GetDirectionAt(float Angle) const noexcept
+{
+    const CMatrix Turned = m_Matrix * tp::K_MATH::MakeRotationY(WrapAngle(Angle));
+
+    return Turned.GetColumn(tp::K_MATH::kForwardColumn);
+}
+
+CVector ActorActionBody::GetForcedStick(const CVector& Stick) const noexcept
+{
+    if (m_pForcedInput == nullptr || (m_pForcedInput->m_bOnlyWithoutStick != 0 && tp::K_MATH::DotProduct(Stick, Stick) > 0.0f))
+    {
+        return Stick;
+    }
+
+    return GetDirectionAt(m_pForcedInput->m_Angle) * m_pForcedInput->m_Length;
+}
+
+void ActorActionBody::Push(const CVector& Speed, float Rate, int32_t Group)
+{
+    static constexpr size_t kMost = 8; // +0x5FE20
+
+    if (m_Pushes.size() == kMost)
+    {
+        m_Pushes.erase(m_Pushes.begin());
+    }
+
+    PushEntry Entry;
+    Entry.m_Speed.m_Value = Speed;
+    Entry.m_Speed.m_Rate = Rate;
+    Entry.m_Group = Group;
+    m_Pushes.push_back(Entry);
+}
+
+void ActorActionBody::RemovePushes(int32_t Group) noexcept
+{
+    std::erase_if(m_Pushes, [Group](const PushEntry& Entry) { return Entry.m_Group == Group; });
+}
+
+/** @brief The group of the pushes that come from actions. In 0x140562460. */
+static constexpr int32_t kPushedByAction = 2;
+
+void ActorActionBody::PushByAction(const command::OuterPower& Command, const CVector& Direction)
+{
+    using Scope = command::OuterPower::Scope;
+
+    if (Command.m_Scope > Scope::None)
+    {
+        return;
+    }
+
+    if (Command.m_Scope != Scope::None)
+    {
+        m_bEndsPushes[static_cast<size_t>(Command.m_Scope)] = true;
+    }
+
+    if (Command.m_bReplaces != 0)
+    {
+        RemovePushes(kPushedByAction);
+    }
+
+    Push(Direction * Command.m_Speed, Command.m_Rate, kPushedByAction);
+}
+
+void ActorActionBody::EndActionPushes(command::OuterPower::Scope Scope) noexcept
+{
+    if (std::exchange(m_bEndsPushes[static_cast<size_t>(Scope)], false))
+    {
+        RemovePushes(kPushedByAction);
+    }
+}
+
+void ActorActionBody::AddPushes(float Seconds) noexcept
+{
+    static constexpr float kNothing = 0.0005f; // 0x14066F480, squared
+    static constexpr float kHalf = 0.5f;       // the numbers are for thirty frames in a second
+
+    std::erase_if(m_Pushes,
+                  [](const PushEntry& Entry) { return tp::K_MATH::DotProduct(Entry.m_Speed.m_Value, Entry.m_Speed.m_Value) <= kNothing; });
+
+    if (m_Pushes.empty())
+    {
+        return;
+    }
+
+    const float Frames = GetRate(Rate::Time) * Seconds * kFramesPerSecond;
+    CVector Sum;
+
+    for (PushEntry& Entry : m_Pushes)
+    {
+        Sum = Sum + Entry.m_Speed.m_Value;
+
+        if (std::exchange(Entry.m_bFades, !Entry.m_bFades))
+        {
+            Entry.m_Speed.Step(Frames);
+        }
+    }
+
+    AddWay(Sum * (GetRate(Rate::Push) * Frames * kHalf));
 }
 
 void ActorActionBody::SetYaw(float Yaw) noexcept
@@ -300,6 +420,8 @@ void ActorActionBody::SetYaw(float Yaw) noexcept
     Matrix.SetColumn(tp::K_MATH::kTranslationColumn, Place);
     SetMatrix(Matrix);
 }
+
+bool ActorActionBody::IsJustMoving(void) const noexcept { return dynamic_cast<const StateActionMove*>(m_pState.get()) != nullptr; }
 
 float ActorActionBody::GetYaw(void) const noexcept
 {
@@ -364,7 +486,8 @@ CVector ActorActionBody::UpdateSpeed(float Seconds) noexcept
     const AirStage& Air = GetAirStage();
     const MoveStage* const pAsked = GetMoveStage(false);
     const MoveStage* const pStage = GetMoveStage(true);
-    const float TopSpeed = (IsOverFloor ? Air.m_SpeedRate : 1.0f) * (pAsked != nullptr ? pAsked->m_Speed : 0.0f) * GetRate(Rate::TopSpeed) * m_LastingSpeedRate;
+    const float TopSpeed = (IsOverFloor ? Air.m_SpeedRate : 1.0f) * (pAsked != nullptr ? pAsked->m_Speed : 0.0f) * GetRate(Rate::TopSpeed) *
+                           m_LastingSpeedRate;
     const float Before = GetLength(m_Speed);
     const float OwnAcceleration = IsOverFloor ? Air.m_Acceleration : pStage != nullptr ? pStage->m_Acceleration : 0.0f;
     const float Added = GetRate(Rate::Acceleration) * OwnAcceleration * GetRate(Rate::Stick) * Seconds;
@@ -979,7 +1102,7 @@ static float GetEntry(const CVector& Center, float Radius, const CVector& From, 
  */
 void ActorActionBody::GoRoundActors(float Seconds)
 {
-    static constexpr float kLeastPart = 0.2f;            // 0x140ABEBE4, of the way that is left against a lighter one,
+    static constexpr float kLeastPart = 0.2f;               // 0x140ABEBE4, of the way that is left against a lighter one,
     static constexpr float kPartPerKilogram_maybe = 0.015f; // and by how much heavier than that one it is
 
     ActorCrowd Crowd = ActorCrowd::Find(GetPosition() + m_Way, *this);

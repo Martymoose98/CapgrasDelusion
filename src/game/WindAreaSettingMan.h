@@ -48,8 +48,8 @@ static_assert(sizeof(WindEnvironmentSettings) == 8);
 class WindAreaSettingMan
 {
 public:
-    /** @brief Retail has as many again for events. */
     static constexpr uint32_t kNumberCount = 64;
+    static constexpr uint32_t kEventNumberCount = 64; // behind them: those of a scene
 
     static WindAreaSettingMan& GetInstance(void);
 
@@ -61,11 +61,15 @@ public:
     /** @brief The winds of a map, and at once that of its first area. 0x140711460 with 0x1406609A0 (read). False without a file. */
     bool SetStageOfMap(const char* MapName);
 
+    /** @brief The winds of a scene, behind those of the map. 0x1406609A0 with its last argument (read). False without a file. */
+    bool AddEventStage(const char* EventName);
+
     /** @brief 0x1406609A0 (read). Areas without a record have no wind. */
     void SetStage(std::span<const WindAreaRecord> Areas) noexcept;
 
     /** @brief Goes to the wind of an area, at once or within some seconds. 0x1406613D0 (read). False for a number there is not. */
     bool ChangeTo(uint32_t Number, float Seconds) noexcept;
+    uint32_t GetNumber(void) const noexcept { return static_cast<uint32_t>(m_Number); }
 
     /** @brief 0x1406608E0 (read). */
     void Update(float Seconds) noexcept;
@@ -77,6 +81,9 @@ public:
 private:
     static constexpr int32_t kNoNumber = -1;
 
+    std::span<const WindAreaRecord> FindAreas(const char* StageName) const;
+    void SetWinds(uint32_t First, uint32_t Count, std::span<const WindAreaRecord> Areas) noexcept;
+
     struct Wind
     {
         tp::K_MATH::CVector m_Angles; // radians, for z always 0
@@ -86,8 +93,8 @@ private:
     Wind m_Now;                             // +0x10
     Wind m_From;                            // +0x30
     Wind m_To;                              // +0x50
-    std::array<Wind, kNumberCount> m_Winds; // +0x70
-    bool m_bHasWinds = false;               //
+    std::array<Wind, kNumberCount + kEventNumberCount> m_Winds; // +0x70
+    uint32_t m_NumberCount = 0;             // how many of them there are
     float m_Seconds = 0.0f;                 // +0x78
     float m_Passed = 0.0f;                  // +0x7C
     int32_t m_Number = kNoNumber;           // +0x80

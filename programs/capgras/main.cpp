@@ -21,6 +21,8 @@
 #include "Options.h"
 #include "TextureViewTask.h"
 #include "capgras/Log.h"
+#include "game/ButtonSigns.h"
+#include "game/CEventMan.h"
 #include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
 #include "game/GameApplication.h"
@@ -145,6 +147,13 @@ static void ApplyInputSettings(const GameSaveDataManager& Saves)
 
     const uint8_t(&Keys)[4] = System->m_WalkKeys;
     InputManager::GetInstance().SetDecidesWithA(System->m_DecidesWithA != 0);
+
+    ButtonSigns::Settings Signs;
+    std::copy(std::begin(System->m_ActionButtons), std::end(System->m_ActionButtons), Signs.m_PadButtons.begin());
+    std::copy(std::begin(System->m_ActionKeys), std::end(System->m_ActionKeys), Signs.m_Keys.begin());
+    const auto Others = std::copy(std::begin(System->m_WalkKeys), std::end(System->m_WalkKeys), Signs.m_OtherKeys.begin());
+    std::copy(std::begin(System->m_OtherKeys), std::end(System->m_OtherKeys), Others);
+    ButtonSigns::GetInstance().SetSettings(Signs);
 
     // A number that is no key would be damage the checksum did not find.
     if (std::all_of(std::begin(Keys), std::end(Keys), [](uint8_t Key) { return Key <= tp::hid::kLastKeyCode; }))
@@ -288,6 +297,12 @@ public:
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
         SetSound(Chosen.m_bHasSound);
+
+        if (!Chosen.m_bHasScenes)
+        {
+            CEventMan::GetInstance().SetOff();
+        }
+
         SetFrameTimes(Chosen.m_FrameTimes);
         TaskSound::GetInstance().SetOutputFile(Chosen.m_SoundFile);
     }

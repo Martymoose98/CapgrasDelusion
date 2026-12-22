@@ -4,6 +4,9 @@
 #include <cmath>
 #include <numbers>
 
+#include "game/CPathCamera.h"
+#include "game/ScriptEventItem.h"
+
 using namespace tp::K_MATH;
 
 CMatrix CCamera::MakeOrbit(const CVector& Point, float Yaw, float Pitch, float Roll, float Distance) noexcept
@@ -93,6 +96,13 @@ void CameraManager::SetActive(CCamera& Camera, const LerpOption& Option, CameraB
     const bool IsSame = m_pActive == &Camera;
 
     if (IsSame && Seconds <= 0.0f)
+    {
+        return;
+    }
+
+    const CPathCamera& OfScene = CPathCamera::GetInstance();
+
+    if (ScriptEventItem::GetInstance().IsWaiting() && !OfScene.HasEnded() && &Camera != &OfScene)
     {
         return;
     }

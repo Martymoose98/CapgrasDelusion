@@ -140,6 +140,13 @@ public:
     void SetSettings(const Settings& New) noexcept { m_Settings = New; }
     const Settings& GetSettings(void) const noexcept { return m_Settings; }
 
+    /**
+     * @brief Ours, for what does not come from a script: a name from the command line, or that of a level that is looked at alone. The
+     * archives tell small letters from capitals, and nearly all scripts have capitals only: what is not there as it is typed is asked for
+     * in capitals.
+     */
+    static std::string FindName(const std::string& Typed);
+
     /** @brief Asks for a script with its tables. Most levels have one of their own name. 0x140415610 (read). */
     void Load(const char* pName);
     bool IsLoading(void) const noexcept;

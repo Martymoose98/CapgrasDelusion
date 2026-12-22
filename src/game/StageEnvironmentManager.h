@@ -100,8 +100,11 @@ struct StageSettings
 class StageEnvironmentManager
 {
 public:
-    /** @brief Numbers of areas; 0 is the stage itself. Retail has as many again for events (0x140362D60, read). */
+    /** @brief Numbers of areas; 0 is the stage itself. */
     static constexpr uint32_t kNumberCount = 64;
+
+    /** @brief Behind them, those of the areas that a scene brings. */
+    static constexpr uint32_t kEventNumberCount = 64;
 
     static StageEnvironmentManager& GetInstance(void);
 
@@ -114,6 +117,12 @@ public:
 
     /** @brief The surroundings of a map, with those of its areas. 0x140711460 (read). False without the files. */
     bool SetStageOfMap(const char* MapName);
+
+    /**
+     * @brief The areas of a scene, behind those of the map. What they do not say is as in the map's stage. 0x140362D60 with its last
+     * argument (read). False when the scene has none.
+     */
+    bool AddEventStage(const char* EventName);
 
     /** @brief Those of any stage, without areas, which belong to a map. Ours, for looking at a map in another light. */
     bool SetStage(StageId Stage);
@@ -135,12 +144,16 @@ public:
     bool HasStage(void) const noexcept { return !m_Numbers.empty(); }
     bool HasNumber(void) const noexcept { return m_Number != kNoNumber; }
     bool IsAt(uint32_t Number) const noexcept { return m_Number == Number; }
+    uint32_t GetNumber(void) const noexcept { return m_Number; }
     const StageSettings& GetSettings(void) const noexcept { return m_Current; }
 
 private:
     static constexpr uint32_t kNoNumber = UINT32_MAX;
 
+    void ApplyAreas(uint32_t First, uint32_t Count, std::span<const StageAreaRecord> Areas, const StageSettingTables& Tables);
+
     StageEnvironmentFiles m_Files;
+    StageSettings m_Base; // of the stage, before any area
     std::vector<StageSettings> m_Numbers;
     uint32_t m_Number = kNoNumber;
     StageSettings m_From;

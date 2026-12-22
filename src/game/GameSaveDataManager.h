@@ -42,9 +42,12 @@ struct SystemSaveData
     int32_t m_VoiceVolume;       // +0x118
     uint8_t m_Unread11C[5];
     uint8_t m_HasTitleMusic;     // +0x121, the setting for the title's music after an ending
-    uint8_t m_Unread122[0x21];
+    uint8_t m_Unread122[3];
+    uint8_t m_ActionButtons[15]; // +0x125, which button of the pad does what
+    uint8_t m_ActionKeys[15];    // +0x134, KeyCode: the same for the keyboard
     uint8_t m_WalkKeys[4];       // +0x143, KeyCode: forward, back, left, right
-    uint8_t m_Unread147[0x800D];
+    uint8_t m_OtherKeys[7];      // +0x147, KeyCode
+    uint8_t m_Unread14E[0x8006];
     uint32_t m_Checksum;         // +0x8154, the sum of all bytes before it
 
     /** @brief A new player's. 0x1403B3030 (read, and compared with what it leaves behind), 0x1403B35B0 for the picture (read). */
@@ -55,6 +58,7 @@ static_assert(offsetof(SystemSaveData, m_SlotBits) == 0x6C && offsetof(SystemSav
 static_assert(offsetof(SystemSaveData, m_DecidesWithA) == 0x8E && offsetof(SystemSaveData, m_HasTitleMusic) == 0x121);
 static_assert(offsetof(SystemSaveData, m_HasDynamicResolution) == 0xF9);
 static_assert(offsetof(SystemSaveData, m_WalkKeys) == 0x143 && offsetof(SystemSaveData, m_MusicVolume) == 0x10C);
+static_assert(offsetof(SystemSaveData, m_ActionButtons) == 0x125 && offsetof(SystemSaveData, m_ActionKeys) == 0x134);
 static_assert(offsetof(SystemSaveData, m_Checksum) == 0x8154 && sizeof(SystemSaveData) == 0x8158);
 
 /**

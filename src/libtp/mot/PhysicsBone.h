@@ -43,6 +43,7 @@ public:
 
     /** @brief How much of the motion shows: 0 the swinging alone, 1 the motion alone. +0x1C0. */
     CLinearNoSec<float>& GetMotionShare(void) noexcept { return m_MotionShare; }
+    const CLinearNoSec<float>& GetMotionShare(void) const noexcept { return m_MotionShare; }
 
     /** @brief 0x1408440F0 (read). */
     void SetWindResponse(float Response) noexcept { m_WindResponse = Response; }

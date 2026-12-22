@@ -28,6 +28,7 @@
 #include <Windows.h>
 #include <ShlObj.h>
 
+#include "ActionFile.h"
 #include "cgl/collision/CgoData.h"
 #include "cgl/collision/CollisionManager.h"
 #include "cgl/collision/Volumes.h"
@@ -38,6 +39,7 @@
 #include "game/ActorPlayable.h"
 #include "game/BgManager.h"
 #include "game/CActor.h"
+#include "game/CActorModelBase.h"
 #include "game/CCamera.h"
 #include "game/CHandleMan.h"
 #include "game/CModelMotionManager.h"
@@ -47,6 +49,7 @@
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
 #include "game/GameSaveDataManager.h"
+#include "game/GroundMaterials.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/LerpParameter.h"
@@ -5382,6 +5385,48 @@ static bool IsNear(const tp::K_MATH::CVector& Left, const tp::K_MATH::CVector& R
     return fabsf(Left.m_X - Right.m_X) < kTolerance && fabsf(Left.m_Y - Right.m_Y) < kTolerance && fabsf(Left.m_Z - Right.m_Z) < kTolerance;
 }
 
+/** @brief An effect at an actor: along the actor's axes, on the floor if it is to be there, and turned with it. */
+static void TestEffectPlace(void)
+{
+    static constexpr float kQuarter = std::numbers::pi_v<float> / 2.0f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Square = World.Load(MakeCollisionFile(20.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    PlacedCollision Floor;
+    World.PlaceMovable(Square, CollisionGroup::Floor, {}, Floor);
+
+    // It stands half a metre over the floor and looks along x.
+    CActorModelBase Actor;
+    tp::K_MATH::CMatrix Place = tp::K_MATH::MakeRotationY(kQuarter);
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, { 1.0f, 0.5f, 2.0f });
+    Actor.SetMatrix(Place);
+
+    alignas(4) uint8_t Bytes[sizeof(snow::EffectPlace)] = {};
+    auto& Wanted = *reinterpret_cast<snow::EffectPlace*>(Bytes);
+    Wanted.m_Offset[2] = 3.0f;
+    Wanted.m_Angles[1] = 90.0f;
+    tp::K_MATH::CMatrix Found = Actor.GetEffects().FindPlace(Wanted);
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kTranslationColumn), { 4.0f, 0.5f, 2.0f }));
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kForwardColumn), { 0.0f, 0.0f, -1.0f }));
+
+    Wanted.m_bOnFloor = 1;
+    Wanted.m_FloorAbove = 1.0f;
+    Wanted.m_FloorDepth = 2.0f;
+    Found = Actor.GetEffects().FindPlace(Wanted);
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kTranslationColumn), { 4.0f, 0.0f, 2.0f }));
+
+    // The floor is half a metre under it, but only a quarter is looked at.
+    Wanted.m_FloorDepth = 1.25f;
+    Found = Actor.GetEffects().FindPlace(Wanted);
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kTranslationColumn), { 4.0f, 0.5f, 2.0f }));
+
+    World.Remove(Floor);
+    World.Unload(Square);
+
+    CHECK(snow::GroundMaterials::ToMaterial(-1) == snow::GroundMaterial::Stone);
+    CHECK(snow::GroundMaterials::ToMaterial(99) == snow::GroundMaterial::Pipe);
+}
+
 static void TestCollisionWorld(void)
 {
     static constexpr uint32_t kFloor = ToMask(CollisionGroup::Floor);
@@ -5711,114 +5756,25 @@ static void TestActorMan(void)
     CHECK(CActor::Find(Second) == nullptr && Actors.GetActors().empty());
 }
 
-/** @brief A .bact file, put together from lists of commands. Its texts, lists and commands lie one behind the other. */
-class ActionFile
-{
-public:
-    using Command = std::vector<uint8_t>;
-
-    /** @brief The bytes of a command's fields; a text becomes a pointer to one. */
-    template <typename... T>
-    static Command Make(uint32_t Type, T... Fields)
-    {
-        Command Bytes(sizeof(Type));
-        memcpy(Bytes.data(), &Type, sizeof(Type));
-        (Append(Bytes, &Fields, sizeof(Fields)), ...);
-
-        return Bytes;
-    }
-
-    void Add(const char* Name, std::vector<Command> Commands) { m_Lists[tp::fnd::HashText(Name)] = { Name, std::move(Commands) }; }
-
-    std::vector<uint8_t> Write(void) const
-    {
-        static constexpr uint32_t kHeaderSize = 20;
-        static constexpr uint32_t kVersion = 3;
-
-        std::vector<uint8_t> File = { 'B', 'X', 'O', 'N' };
-        const auto Put = [&File](auto Value) { Append(File, &Value, sizeof(Value)); };
-        const auto Point = [&File](size_t From) // from there to the end
-        {
-            const int32_t Way = static_cast<int32_t>(File.size() - From);
-            memcpy(File.data() + From, &Way, sizeof(Way));
-        };
-
-        Put(kVersion);
-        Put(tp::fwk::ActionCommandParam::kTypeId);
-        Put(uint32_t{});
-        Put(static_cast<int32_t>(kHeaderSize - 16 + sizeof(uint32_t))); // over the type's name, which is empty
-        Point(12);
-        Put(uint32_t{});
-        Put(static_cast<uint32_t>(m_Lists.size()));
-        Put(static_cast<int32_t>(sizeof(int32_t)));
-
-        const size_t First = File.size();
-        File.resize(First + m_Lists.size() * sizeof(tp::fwk::ActionCommandList));
-        size_t At = First;
-
-        for (const auto& [Hash, List] : m_Lists)
-        {
-            const uint32_t Count = static_cast<uint32_t>(List.m_Commands.size());
-            memcpy(File.data() + At, &Hash, sizeof(Hash));
-            memcpy(File.data() + At + 16, &Count, sizeof(Count));
-            Point(At + 4);
-            Append(File, List.m_Name.c_str(), List.m_Name.size() + 1);
-            Point(At + 20);
-
-            const size_t Pointers = File.size();
-            File.resize(Pointers + Count * sizeof(int32_t));
-
-            for (uint32_t Index = 0; Index < Count; ++Index)
-            {
-                Point(Pointers + Index * sizeof(int32_t));
-                Append(File, List.m_Commands[Index].data(), List.m_Commands[Index].size());
-            }
-
-            At += sizeof(tp::fwk::ActionCommandList);
-        }
-
-        return File;
-    }
-
-private:
-    struct List
-    {
-        std::string m_Name;
-        std::vector<Command> m_Commands;
-    };
-
-    static void Append(std::vector<uint8_t>& Bytes, const void* pBytes, size_t Count)
-    {
-        Bytes.insert(Bytes.end(), static_cast<const uint8_t*>(pBytes), static_cast<const uint8_t*>(pBytes) + Count);
-    }
-
-    std::map<uint32_t, List> m_Lists;
-};
-
-/** @brief Commands for a test: write down a number, call a list, wait for so long. */
+/** @brief Commands for a test: write down a number, call a list, wait in two ways, begin again. */
 enum TestCommand : uint32_t
 {
     TestCommand_Note,
     TestCommand_Call,
     TestCommand_Wait,
+    TestCommand_WaitFromHere,
+    TestCommand_Restart,
     kTestCommands,
 };
 
 static std::vector<uint32_t> s_Notes;
 
-static std::unique_ptr<tp::fwk::ResActionCommand> LoadActions(const std::vector<uint8_t>& File)
-{
-    auto Loaded = std::make_unique<tp::fwk::ResActionCommand>();
-    Loaded->SetHeader(tp::fnd::HashTextPtr("test.bact"), File);
-    Loaded->Init();
-
-    return Loaded;
-}
-
 static void TestActionCommands(void)
 {
     using tp::fwk::ActionCommand;
     using tp::fwk::ActionCommandExecutorBase;
+
+    static constexpr size_t kNotesOfLoop = 6;
 
     static const ActionCommandExecutorBase::Handler kHandlers[kTestCommands] = {
         [](ActionCommandExecutorBase&, const ActionCommand& Command) { s_Notes.push_back((&Command.m_Type)[1]); },
@@ -5828,6 +5784,15 @@ static void TestActionCommands(void)
             if (Executor.GetListTime() < Command.As<std::pair<uint32_t, float>>().second)
             {
                 Executor.Wait();
+            }
+        },
+        [](ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+        { Executor.WaitFor(Command.As<std::pair<uint32_t, float>>().second); },
+        [](ActionCommandExecutorBase& Executor, const ActionCommand&)
+        {
+            if (s_Notes.size() < kNotesOfLoop)
+            {
+                Executor.Restart();
             }
         },
     };
@@ -5863,6 +5828,24 @@ static void TestActionCommands(void)
     s_Notes.clear();
     CHECK(Executor.Play("run") && s_Notes == std::vector<uint32_t>({ 1, 7, 4 }));
     CHECK(Executor.Play("endless") && !Executor.IsPlaying() && s_Notes.back() == 9);
+
+    // Two waits from where they stand follow each other; a list that begins again does so at once, and its time with it.
+    ActionFile Waits;
+    const ActionFile::Command WaitFromHere = ActionFile::Make(TestCommand_WaitFromHere, 0.5f);
+    const ActionFile::Command Again = ActionFile::Make(TestCommand_Restart);
+    Waits.Add("waits", { Note(1), WaitFromHere, Note(2), WaitFromHere, Note(3) });
+    Waits.Add("loop", { Note(1), WaitFromHere, Note(2), Again });
+    const std::vector<uint8_t> WaitBytes = Waits.Write();
+    const auto WaitFile = LoadActions(WaitBytes);
+    Executor.RemoveFiles();
+    Executor.AddFile(*WaitFile);
+    s_Notes.clear();
+    CHECK(Executor.Play("waits") && !Executor.Update(0.25f) && s_Notes.size() == 1);
+    CHECK(!Executor.Update(0.25f) && s_Notes.size() == 2 && !Executor.Update(0.25f) && s_Notes.size() == 2);
+    CHECK(Executor.Update(0.25f) && s_Notes == std::vector<uint32_t>({ 1, 2, 3 }));
+    s_Notes.clear();
+    CHECK(Executor.Play("loop") && !Executor.Update(0.5f) && s_Notes == std::vector<uint32_t>({ 1, 2, 1 }));
+    CHECK(!Executor.Update(0.25f) && s_Notes.size() == 3 && !Executor.Update(0.25f) && s_Notes.size() == 5 && Executor.Update(0.5f));
 
     // Damaged: cut off anywhere, the file has nothing, or at least nothing that reaches past its end.
     for (size_t Size = 0; Size < CommonBytes.size(); Size += 4)
@@ -6406,7 +6389,7 @@ static void TestScriptMode(void)
     {
         for (int32_t Frame = 0; Frame < Frames; ++Frame)
         {
-            Who->SetInput(Held);
+            Who->SetInput(Held, kSeconds);
             Who->PrepareExecute(kSeconds);
             Who->Execute(kSeconds);
             Who->UpdateModel(kSeconds);
@@ -6493,6 +6476,124 @@ static void TestScriptMode(void)
     World.Unload(Water);
 }
 
+/** @brief Pushes that fade and a stick that an action holds. The way is a sum that the test makes for itself, in thirtieths of a second. */
+static void TestActionPushes(void)
+{
+    static constexpr float kSpeed = 0.6f;
+    static constexpr float kRate = 0.18f;
+    static constexpr float kNothing = 0.0005f; // squared
+    static constexpr float kQuarterTurn = 0.5f * std::numbers::pi_v<float>;
+
+    using Power = snow::command::OuterPower;
+    using Input = snow::command::ForceInputDirection;
+
+    ActionFile Lists;
+    const auto Wait = [](int32_t Frames) { return ActionFile::Make(snow::command::WaitTime::kType, Frames); };
+    const auto Push = [](float Angle, uint8_t Replaces, Power::Scope Scope)
+    { return ActionFile::Make(snow::command::OuterPowerByAngle::kType, kSpeed, kRate, Replaces, Scope, uint16_t{ 0 }, Angle); };
+    const auto Hold = [](uint8_t IsOn, uint8_t OnlyWithoutStick, uint8_t MovesAtOnce)
+    { return ActionFile::Make(Input::kType, kQuarterTurn, 0.5f, IsOn, OnlyWithoutStick, MovesAtOnce, uint8_t{ 0 }); };
+
+    Lists.Add("blow", { Push(0.0f, 1, Power::Scope::Action), Wait(120) });
+    Lists.Add("blow_twice", { Push(0.0f, 1, Power::Scope::None), Push(kQuarterTurn, 1, Power::Scope::None), Wait(120) });
+    Lists.Add("hold", { Hold(1, 0, 0), Wait(5), Hold(0, 0, 1), Wait(120) });
+    Lists.Add("hold_if_free", { Hold(1, 1, 0), Wait(120) });
+    Lists.Add("bow", { Wait(120) });
+    const std::vector<uint8_t> Bytes = Lists.Write();
+    const auto Actions = LoadActions(Bytes);
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(200.0f, 0x0001, cgl::collision::CgoMesh::kNone));
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+    const std::unique_ptr<snow::RunnerSpec> Spec = MakeRunnerSpec();
+    float Wanted = 0.0f;
+
+    for (float Speed = kSpeed; Speed * Speed > kNothing; Speed *= 1.0f - kRate)
+    {
+        Wanted += Speed;
+    }
+
+    const auto Begin = [&](void)
+    {
+        auto Who = std::make_unique<snow::ActorPlayable>();
+        Who->SetRunnerSpec(*Spec);
+        Who->AddActions(*Actions);
+        Who->PlaceAt({}, true);
+
+        return Who;
+    };
+
+    const auto Go = [](snow::ActorPlayable& Who, const PlayerInput& Held, int32_t Frames, float Seconds)
+    {
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            Who.SetInput(Held, Seconds);
+            Who.PrepareExecute(Seconds);
+            Who.Execute(Seconds);
+            Who.UpdateModel(Seconds);
+            Who.LastUpdate(Seconds);
+        }
+    };
+
+    // It goes as far at any length of a frame, but for what a step is long.
+    for (const int32_t FramesPerSecond : { 60, 30, 120 })
+    {
+        static constexpr float kNear = 0.06f;
+
+        const float Seconds = 1.0f / static_cast<float>(FramesPerSecond);
+        const auto Who = Begin();
+        Who->DoForScript({ .m_Kind = snow::ScriptAction::Kind::Stand });
+        Go(*Who, {}, 2, Seconds);
+        Who->PlayAction("blow");
+        Go(*Who, {}, FramesPerSecond * 3 / 2, Seconds);
+        const tp::K_MATH::CVector Place = Who->GetPosition();
+        CHECK(std::fabs(Place.m_Z / Wanted - 1.0f) < (FramesPerSecond == 60 ? 0.001f : kNear) && IsWithin(Place.m_X, 0.0f));
+    }
+
+    static constexpr float kSixtieth = 1.0f / 60.0f;
+
+    // The next action takes a push away that belongs to the one before, and a second push the first.
+    const auto Who = Begin();
+    Who->DoForScript({ .m_Kind = snow::ScriptAction::Kind::Stand });
+    Go(*Who, {}, 2, kSixtieth);
+    Who->PlayAction("blow");
+    Go(*Who, {}, 3, kSixtieth);
+    const float Way = Who->GetPosition().m_Z;
+    CHECK(Way > 0.0f);
+    Who->PlayAction("bow");
+    Go(*Who, {}, 20, kSixtieth);
+    CHECK(IsWithin(Who->GetPosition().m_Z, Way));
+    Who->PlayAction("blow_twice");
+    Go(*Who, {}, 3, kSixtieth);
+    Who->PlayAction("bow");
+    Go(*Who, {}, 90, kSixtieth);
+    CHECK(IsWithin(Who->GetPosition().m_Z, Way) && std::fabs(Who->GetPosition().m_X / Wanted - 1.0f) < 0.001f);
+
+    // The stick: what the action says, or only while the player lets it go. It goes by where the body looks, which turns after it.
+    const auto GetHeld = [](const snow::ActorPlayable& Of) -> tp::K_MATH::CVector
+    {
+        const float Yaw = Of.GetYaw() + kQuarterTurn;
+
+        return { 0.5f * std::sin(Yaw), 0.0f, 0.5f * std::cos(Yaw) };
+    };
+
+    PlayerInput Ahead;
+    Ahead.m_Move = { 0.0f, 1.0f };
+    Who->PlayAction("hold");
+    Go(*Who, Ahead, 2, kSixtieth);
+    CHECK(std::fabs(Who->GetYaw()) > 0.0f && IsNear(Who->GetForcedStick({ 0.0f, 0.0f, 1.0f }), GetHeld(*Who)));
+    Go(*Who, Ahead, 10, kSixtieth);
+    CHECK(IsNear(Who->GetForcedStick({ 0.0f, 0.0f, 1.0f }), { 0.0f, 0.0f, 1.0f }));
+    Who->PlayAction("hold_if_free");
+    Go(*Who, {}, 2, kSixtieth);
+    CHECK(IsNear(Who->GetForcedStick({ 0.0f, 0.0f, 1.0f }), { 0.0f, 0.0f, 1.0f }) && IsNear(Who->GetForcedStick({}), GetHeld(*Who)));
+    Who->PlayAction("bow");
+    CHECK(IsNear(Who->GetForcedStick({}), {}));
+
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
 int main(void)
 {
     TestHash();
@@ -6568,6 +6669,7 @@ int main(void)
     TestSunDirection();
     TestCollisionFile();
     TestCollisionWorld();
+    TestEffectPlace();
     TestCollisionGrid();
     TestCollisionVolumes();
     TestAbandonedPack();
@@ -6588,6 +6690,7 @@ int main(void)
     TestPlayerDashes();
     TestActorCrowd();
     TestScriptMode();
+    TestActionPushes();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 

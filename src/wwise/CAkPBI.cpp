@@ -68,6 +68,18 @@ float CAkFileSource::GetDuration(void)
            static_cast<float>(Format.m_SampleRate);
 }
 
+AkSourcePosition CAkFileSource::GetPosition(void)
+{
+    if (!Open())
+    {
+        return {};
+    }
+
+    const AkMediaFormat& Format = m_Reader->GetFormat();
+
+    return { static_cast<uint32_t>(m_Position), 1.0f, static_cast<uint32_t>(Format.m_FrameCount), Format.m_SampleRate };
+}
+
 void CAkFileSource::Restart(void)
 {
     m_PlaysLeft = m_PlayCount;
@@ -379,6 +391,12 @@ bool CAkPBI::Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values,
 
     if (m_bIsPaused || IsMusicPaused)
     {
+        // Ours; what retail tells of a paused sound was not read.
+        if (m_SourcePosition)
+        {
+            m_SourcePosition->m_Rate = 0.0f;
+        }
+
         return true;
     }
 
@@ -434,6 +452,11 @@ bool CAkPBI::Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values,
 
     Gain = IsVirtual ? 0.0f : Gain;
     const float LastGain = m_LastGain.value_or(Gain);
+
+    if (m_bIsPositionWanted)
+    {
+        m_SourcePosition = m_Source->GetPosition();
+    }
 
     const uint32_t StartFrame = std::min(m_StartFrame, EndFrame);
     const uint32_t FrameCount = EndFrame - StartFrame;

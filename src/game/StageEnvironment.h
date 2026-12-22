@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 
 #include "game/StageFogs.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -17,6 +18,9 @@ enum class StageId : uint32_t
     None = 0,  // "None": what a map without surroundings gets
     Title = 1, // "TITLE"
 };
+
+/** @brief The name as the files of the stages have it: in capitals. The scenes' are as the scripts write them. */
+std::string MakeStageName(const char* MapName);
 
 /** @brief The stage with a map's name in capitals, or None. 0x140366D40 and 0x1400713C0 (read). */
 StageId FindStageOfMap(const char* MapName);
@@ -389,8 +393,8 @@ public:
     /** @brief The record of a stage, or null without the file. 0x1400713C0 (read), which takes the stage's name. */
     const StageEnvironmentRecord* FindStage(StageId Stage) const;
 
-    /** @brief What is different in the areas of a map's stage; empty without the file. 0x140071EE0 (read). */
-    std::span<const StageAreaRecord> FindAreas(const char* MapName) const;
+    /** @brief What is different in the areas of a stage, or of a scene; empty without the file. 0x140071EE0 (read). */
+    std::span<const StageAreaRecord> FindAreas(const char* StageName) const;
 
     /** @brief A record, or null without the file or behind its end. 0x140071460 and 0x140071830 (read). */
     const tp::gx::BloomSetting* FindBloomSetting(uint32_t Index) const;

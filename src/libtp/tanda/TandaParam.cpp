@@ -77,6 +77,15 @@ static bool IsLayerInside(const Layer& Value, const capgras::ByteRange& Bytes) n
         {
             return false;
         }
+
+        const auto* const pOverlay = reinterpret_cast<const ColorOverlay*>(Effect.Get());
+
+        if (static_cast<EffectType>(*Effect.Get()) == EffectType::ColorOverlay &&
+            (!Bytes.Contains(pOverlay, sizeof(ColorOverlay)) || !pOverlay->m_BlendMode.IsInside(Bytes) ||
+             !pOverlay->m_Color.IsInside(Bytes) || !pOverlay->m_Strength.IsInside(Bytes)))
+        {
+            return false;
+        }
     }
 
     return IsSourceInside(Value, Bytes) && Properties->m_Anchor.IsInside(Bytes) && Properties->m_Position.IsInside(Bytes) &&
@@ -172,6 +181,14 @@ static float Interpolate(Interpolation Mode, float T, float From, float ControlO
 static bool IsMoving(Interpolation Mode) noexcept
 {
     return Mode == Interpolation::Linear || Mode == Interpolation::Bezier;
+}
+
+uint8_t Evaluate(const Table<ModeKey>& Track, float Time) noexcept
+{
+    const ModeKey* Next = nullptr;
+    const ModeKey* const pKey = FindKeys(Track.Get(), Time, Next);
+
+    return pKey != nullptr ? pKey->m_Mode : 0;
 }
 
 float Evaluate(const Table<ScalarKey>& Track, float Time) noexcept

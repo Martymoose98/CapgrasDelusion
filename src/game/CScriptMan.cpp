@@ -17,8 +17,11 @@
 #include "game/ScriptActors.h"
 #include "game/ScriptCommands.h"
 #include "game/ScriptEffects.h"
+#include "game/ScriptEventItem.h"
 #include "game/ScriptScenes.h"
 #include "game/ScriptShapes.h"
+#include "libtp/fnd/Hash.h"
+#include "libtp/fwk/ResourceManager.h"
 #include "libtp/gi/GiManager.h"
 #include "libtp/res/Kpk.h"
 #include "libtp/res/ResFile.h"
@@ -72,6 +75,7 @@ bool PhaseScriptManager::Open(const char* pName, std::span<const uint8_t> Packag
     m_Machine.Register(GetSavingCommands());
     m_Machine.Register(GetSoundCommands());
     m_Machine.Register(GetTalkCommands());
+    m_Machine.Register(GetGaugeCommands());
     m_Machine.Register(GetWorldCommands());
     m_Machine.Register(GetCameraCommands()); // after the people: the player plays motions for scripts, too
 
@@ -249,6 +253,19 @@ CScriptMan& CScriptMan::GetInstance(void)
     static CScriptMan s_Instance;
 
     return s_Instance;
+}
+
+std::string CScriptMan::FindName(const std::string& Typed)
+{
+    const std::string Path = "snow/script/" + Typed;
+    std::string Name = Typed;
+
+    if (tp::fwk::ResourceManager::GetInstance().GetLoader().GetArchives().Find(tp::fnd::HashTextPtr(Path.c_str())).m_pFile == nullptr)
+    {
+        std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(toupper(Letter)); });
+    }
+
+    return Name;
 }
 
 void CScriptMan::Load(const char* pName)
@@ -431,6 +448,7 @@ void CScriptMan::UpdatePhase(void)
     const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
     ActionTargets::GetInstance().Update(pPlayer != nullptr ? &pPlayer->GetMatrix() : nullptr,
                                         pPlayer != nullptr ? pPlayer->GetRadius() : 0.0f, GetPause() != 0);
+    ScriptEventItem::GetInstance().Update();
     m_Phase.Update(m_Frame, IsMapShown(), (GetPause() & Pause_Scripts) != 0);
 }
 
@@ -443,6 +461,7 @@ void CScriptMan::Update(float DeltaSeconds)
 
     ScreenFade::GetInstance().Update(DeltaSeconds);
     CSaveDataMan::GetInstance().Update();
+    ScreenFade::GetSceneInstance().Update(DeltaSeconds);
     LookAtPlayer(DeltaSeconds);
 
     if (m_pTop->IsWanted())
@@ -472,6 +491,7 @@ void CScriptMan::Unload(void) noexcept
     ScriptShapes::GetInstance().Clear();
     ScriptEffects::GetInstance().Clear();
     ScriptActors::GetInstance().Clear();
+    ScriptEventItem::GetInstance().Clear();
     m_Phase.Close();
     ScriptCallbacks::GetInstance().Clear();
     m_Pack.Reset();

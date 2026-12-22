@@ -4,7 +4,10 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <vector>
 
+#include "game/ActionCamera.h"
+#include "game/ActionDamage.h"
 #include "game/ActorActionModel.h"
 #include "game/PlayerInput.h"
 #include "game/PlayerSpec.h"
@@ -32,7 +35,18 @@ enum class Rate : uint8_t
     TurnAcceleration = 10,
     TurnBraking = 11,
     Gravity = 12,
+    Push = 13, // of the ways that others and actions add
     JumpSpeed = 14,
+};
+
+/** @brief What the blows of somebody are worth before the action's own numbers. 357 to 360. */
+struct AttackStrength
+{
+    int32_t m_Life = 0;
+    int32_t m_Endurance = 0;
+    int32_t m_Guard = 0;
+    int32_t m_LeastEndurance = 0;
+    uint32_t m_Flags = 0; // DamageFlag
 };
 
 /**
@@ -59,6 +73,26 @@ public:
 
     /** @brief The stick as a state holds it, whatever the action makes of its length. In 0x140590790 (read). */
     void ForceStick(const tp::K_MATH::CVector& Direction) noexcept;
+
+    /** @brief The stick as an action wants it, instead of the player's. In 0x1406BCB40 (read). The command has to stay. */
+    void SetForcedInput(const command::ForceInputDirection* pCommand) noexcept { m_pForcedInput = pCommand; }
+    tp::K_MATH::CVector GetForcedStick(const tp::K_MATH::CVector& Stick) const noexcept;
+
+    /**
+     * @brief 424 and 425: a push that fades, 0x14066DEA0 and 0x140673EB0 (read).
+     * @param Speed metres in a thirtieth of a second. @param Rate the share of it that goes in the same time.
+     */
+    void Push(const tp::K_MATH::CVector& Speed, float Rate, int32_t Group);
+    void RemovePushes(int32_t Group) noexcept; // 422: 0x140670D10 (read)
+    void PushByAction(const command::OuterPower& Command, const tp::K_MATH::CVector& Direction);
+
+    /** @brief A direction by its angle to where the body looks. */
+    tp::K_MATH::CVector GetDirectionAt(float Angle) const noexcept;
+
+    /** @brief The waist of the one that it aims at. Nobody is, here: whoever fights says who. */
+    virtual std::optional<tp::K_MATH::CVector> GetTargetPlace(void) const noexcept { return std::nullopt; }
+
+    ActionCamera& GetActionCamera(void) noexcept { return m_ActionCamera; }
 
     /** @brief The same as the player holds it, before the camera turns it. +0x140 of the controller. */
     void SetRawStick(const StickInput& Stick) noexcept { m_RawStick = Stick; }
@@ -154,6 +188,29 @@ public:
     virtual std::string GetFallAction(MoveKind /*From*/) const { return {}; }
     virtual std::string GetLandAction(MoveKind /*From*/, int32_t /*Side*/, bool /*GoesOn*/) const { return {}; }
 
+    // Fighting.
+
+    /** @brief What its action strikes with now. */
+    ActionDamageList& GetHits(void) noexcept { return m_Hits; }
+
+    virtual AttackStrength GetAttackStrength(void) const { return {}; }
+
+    /** @brief How easily it swings its weapon, 0 to 9. */
+    virtual size_t GetSwingLevel(void) const noexcept { return 0; }
+
+    /** @brief Whether every blow is the first of a combo. A bit of +0x6B754. */
+    virtual bool IsComboForbidden(void) const noexcept { return false; }
+
+    /** @brief Whether a button that was pressed waits until it can be used. +0x300 of the controller. */
+    virtual void KeepWishes(bool /*Value*/) noexcept {}
+    virtual void ForgetWishes(void) noexcept {}
+
+    /** @brief What the state that is on was asked for by. 466: 0x1406BB530 (read). */
+    Wish GetCurrentWish(void) const noexcept { return m_pState->GetWish(); }
+
+    /** @brief Whether it moves about and does nothing else. */
+    bool IsJustMoving(void) const noexcept;
+
     // For the commands.
 
     /** @brief Who it is of the five that can be played, and what it has in its hand: 0 nothing, 1 to 3 the kinds of weapons. */
@@ -169,6 +226,12 @@ public:
     virtual void SetWeaponInHand(bool /*Value*/) noexcept {}
     virtual void MoveWeapon(float /*Seconds*/) noexcept {}
     virtual bool MayDraw(void) const noexcept { return true; }
+
+    /** @brief During this action the weapon hangs on other bones; an empty name stands for the place of the actor. */
+    virtual void SetWeaponBones(const char* /*InHand*/, const char* /*Away*/) {}
+
+    /** @brief Whether it keeps an eye on somebody, whom the player has chosen. 0x1406BFB40 (read). Not built: whom. */
+    virtual bool IsLockedOn(void) const noexcept { return false; }
 
     /** @brief What turns its head, or null. */
     virtual player_neck_controller* GetNeck(void) noexcept { return nullptr; }
@@ -251,12 +314,29 @@ protected:
     /** @brief 165: 0x1400E2590 is empty for a player (inferred). */
     void OnLanding(const CollisionHit& /*Floor*/) override {}
 
+    /** @brief 448: what is asked of it beside moving; a new state may come of it. */
+    virtual void DecideWishes(void) {}
+
     StateActionBase* GetState(void) const noexcept { return m_pState.get(); }
 
     /** @brief The next state takes the place of the one that is on. 0x140599440 (read). */
     void ChangeState(void);
 
 private:
+    /** @brief An entry of the list at +0x5FE20: a CDampNo on its way to nothing. */
+    struct PushEntry
+    {
+        tp::mot::CDampNo<tp::K_MATH::CVector> m_Speed;
+        int32_t m_Group = 0;   // +0x40
+        bool m_bFades = false; // +0x49, in every second step
+    };
+
+    /** @brief 432 and 453: 0x14066F480 and 0x140672C50 (read), but for the flag at +0x48, which nothing here sets. */
+    void AddPushes(float Seconds) noexcept;
+
+    /** @brief What the commands of the action, or of the state, have left behind goes. */
+    void EndActionPushes(command::OuterPower::Scope Scope) noexcept;
+
     static constexpr size_t kRateCount = 15;
 
     /**
@@ -294,6 +374,7 @@ private:
     bool m_bStaysInPlace = false;                                // +0x5FE19
     float m_LastingSpeedRate = 1.0f;                             // +0x60300, the part of Rate::TopSpeed that scripts set
     bool m_bBrakesAtOnce = false;                                // +0x60780
+    ActionDamageList m_Hits;                                     // +0x607B8
     std::optional<bool> m_WeaponAfterAction;                     // +0xC34 of the flags that the action has raised
     bool m_bActionForbidsJump = false;                           // +0xC54 of the executor: goes back when the action is over,
     bool m_bActionSetsMove = false;                              // and so does this
@@ -310,6 +391,12 @@ private:
     tp::mot::CDampRad m_LeanTurn;                                // +0x62AF8, the turn that the lean sees
     tp::mot::CDampRad m_Lean;                                    // +0x62B48, radians about the axis ahead
     CollisionHit m_LastWall;                                     // +0x62BA0
+
+    /** @brief What commands have left behind, until the action or the state is over. */
+    const command::ForceInputDirection* m_pForcedInput = nullptr;
+    std::vector<PushEntry> m_Pushes;
+    bool m_bEndsPushes[2] = {}; // with the action, with the state
+    ActionCamera m_ActionCamera;
 };
 
 } // namespace snow

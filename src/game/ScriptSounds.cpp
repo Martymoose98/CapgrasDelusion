@@ -69,12 +69,23 @@ void ScriptSounds::Update(const tp::K_MATH::CVector& Listener)
 
 void ScriptSounds::PlaySe(uint32_t Number, size_t Slot, float Volume, float Seconds, const tp::K_MATH::CVector* pPosition)
 {
-    if (Slot >= kSlots)
+    if (Slot < kSlots)
     {
-        return;
+        Keep(CAudioMan::GetInstance().PlaySe(Number, pPosition, Volume, Seconds), Slot);
     }
+}
 
-    if (const SoundHandle Sound = CAudioMan::GetInstance().PlaySe(Number, pPosition, Volume, Seconds))
+void ScriptSounds::PlayScene(const char* Name, size_t Slot, float Volume, float Seconds)
+{
+    if (Slot < kSlots)
+    {
+        Keep(CAudioMan::GetInstance().PlayScene(Name, Volume, Seconds), Slot);
+    }
+}
+
+void ScriptSounds::Keep(SoundHandle Sound, size_t Slot)
+{
+    if (Sound)
     {
         std::erase_if(m_Slots[Slot], [](SoundHandle Old) { return !CAudioMan::GetInstance().IsPlaying(Old); });
         m_Slots[Slot].push_back(Sound);

@@ -1,6 +1,6 @@
 # Fighting: how a blow becomes a hit, and a hit damage
 
-Status: the numbers and the hits are built (sections 2 and 3), the blows, enemies and magic are not (the plan is section 5). How sure each claim is:
+Status: the numbers, the hits and the player's blows are built (sections 2, 3 and 5), guarding, evading, enemies and magic are not (the plan is section 6). How sure each claim is:
 [README](../../README.md#how-to-read-the-notes).
 The addresses are read unless it says otherwise; the names of functions are ours, those of classes from RTTI.
 
@@ -30,7 +30,7 @@ the rest is behaviour: 42 classes `StateAction...` of the player, and 49 classes
 | +0x58, +0x5C | kind, 1 to 3 (3 is magic); whom it is tried on: 0 only who is meant, 1 and 3 all, 2 those near by |
 | +0x60 | the number of the blow, counted for each kind by itself (0x1411AF340) |
 | +0x64, +0x68, +0x6C | strength against life, endurance, guard |
-| +0x70, +0x74 | how far it was charged; the same for the chance of more |
+| +0x70, +0x74 | how hard it throws, with the flags 0x80 and 0x100; a bonus. Both up to 1 |
 | +0x80, +0x90 | the middle, always in the world; where it pushes, by flag 0x20 |
 | +0xA0, +0xA4 | flags; whom it can meet, a bit for each kind of actor (slot 48) |
 | +0xA8, +0xB0, +0xC0 | size; half of each axis as a part of it; thickness of a ring, below 0 for none |
@@ -75,10 +75,10 @@ and every kind of enemy has its own function for that. The small shade with the 
 
 ```
 steps  = whole part of (defence / attack * 100)
-damage = attack * f ^ steps  -  attack * 0.1 * chance  +  attack * 0.1 * charge^2 * chance
+damage = attack * f ^ steps  -  attack * 0.1 * chance  +  attack * 0.1 * bonus^2 * chance
 ```
 
-- `f` is 0.984. It is 0.987 and 0.99 for hits with the flags 4 and 8, and 0.98 to 0.99 by the charge for those with 0x80 or 0x100.
+- `f` is 0.984. It is 0.987 and 0.99 for hits with the flags 4 and 8, and 0.98 to 0.99 by the force for those that throw somebody off the feet (0x80 or 0x100).
 - `chance` is a new random number from 0 to 1 each time. The result is a whole number, at least 1, then times a factor of the one who is hit.
 - Flag 0x10: no defence. Flag 1: the second defence, against magic (inferred).
 - Guard and endurance lose their number as it is, at least 1. The guard counts only when slot 298 says so, for the side the hit comes from. As long as
@@ -151,19 +151,57 @@ sword, and the leader. So **`CActorMachomanLeader` comes first**, then `CActorSm
 Nearly all common enemies take a hit in the same function (0x14019A230), and share 75 KB of `CActorVehicle` and `CActorHuman`. The small shade has 67 KB of its
 own and with its family.
 
-## 5. The plan
+## 5. The player's blows
+
+**Which one.** Slot 448 (0x1406CDEC0) looks at the buttons once a frame: magic, the light blow, the heavy one, the finisher, evading, guarding; the first that
+the action lets in wins, and only then comes moving. What the four shoulder buttons do is in the save. A blow is eight numbers, and together they are the name of
+a list in the action files (0x1405385C0):
+
+```
+sws _ spd _ trg _ def _ g _ c01  _begin
+ |     |     |     |    |    |
+ |     |     |     |    |    step of the combo
+ |     |     |     |    g on the ground, a in the air
+ |     |     |     def usual, dsh out of a dash, ddgf and ddgb out of a dodge, jup and jdg at a jump, jgd out of a guard at the right moment
+ |     |     trg pressed, hld held (16 frames), crg charged
+ |     spd light, hvy heavy, and ten kinds of magic
+ sws one-handed, swl two-handed, spr spear
+```
+
+The next press leads to the next step if the weapon, the button and the way of pressing are the same. What the player has no list for becomes simpler: no variant, a dash
+instead of a dodge, then the usual one (0x1406ABC10).
+
+**When.** A new state lets nothing in. Command 105 (`snow::command::ActionCancel`) opens and shuts 16 things, each pressed or held, for the action or for the
+whole state. Flags 50 and 51 keep a button that came too early until it can be used.
+
+**The hit.** Command 126 (`DamageHit`) starts a hit and 130 ends it: a place (the actor, its middle, a bone or a part, with an offset, and one in lengths of the
+weapon), what it is worth as parts of the player's own strength, shape, flags. Hits of one group are one blow, so whoever is touched by the hand's ball and by the
+blade's is hit once.
+
+**How fast.** The level's power (level row +0x68) by the weapon's weight (+0x14 of its strength) gives one of ten steps (`weapon_swing_app.bxon`), and command 61
+has a speed for each of them. At level 1 the pipe of 27 is step 4 of 0 to 9.
+
+**Hit stop.** When a blow has cost life, actors and camera stand still or go slowly for the time that the blow says, times two factors by the kind of weapon
+(0x1406A8B00; `player_spec_app.bxon`). The same place has the factor on life of 0x1400E34B0.
+
+**Whether there is a fight** (0x14065D630, `battle_status_app.bxon`): an enemy in a ball before the camera and in sight, 16 m round a point 12 m ahead for "near", 8 m round
+one 6 m ahead for "fight", or one that has hit or was hit. It ends 5 s after the last one. Command 26 picks a list by it.
+
+*Measured* in a run on the game's data: the pipe's first light blow makes 1, 3, 6 and again 1 hits a frame from its frame 7 on, its second and third step follow
+the button, and the motion takes the player along. Not measured: any of it beside the game itself.
+
+## 6. The plan
 
 1. **Numbers** (built): the tables of weapons, levels, magic and difficulty, an enemy's 40 numbers, and the four functions of section 3, equal to the game's own.
 2. **Hits** (built): `DamageMan`, the shapes, whom a hit meets, once per blow, the times when nobody can be hit. How somebody is pushed back and reels belongs to
    the states of 3 and 4: an enemy only writes down what has happened and sends itself an event (0x14019B5B0), and its state moves it; the player's blow moves the
    player by three numbers of the action (length, time, angle; slot 409).
-3. **The player's blows**. The one-handed sword has 27 lists, which reach 218 lists by the names in their fields and 82 types of commands (measured); 56 of these types do nothing here
-   yet. Most are for the camera, sounds, effects and the weapon. Fighting needs 126, its neighbours 130 to 135 (`DamageHitStatus` is one of them) and
-   105, what may cut an action short; and the states Attack, Guard, JustGuard, Dodge, RoundDodge and Damage.
+3. **The player's blows** (built, section 5). The one-handed sword has 27 lists, which reach 218 lists by the names in their fields and 82 types of commands (measured).
+   Still to come: whom a blow turns to (`RotateToActionTarget`) and the lock on, then the states Guard, JustGuard, Dodge, RoundDodge and Damage.
 4. **The large shade** (`CActorMachomanLeader`), which the story begins with, then the small one with the sword.
 5. **Magic**: `snow::ActionMagicBlackBullet` and the player's bullets, `BulletMan`.
 6. With 2 and 3: the blurs, the glitch and the loss of colour ([renderer.md](../renderer.md), section 9.9), which hits and little life ask for.
 
 Not settled: what slot 119 does with the difficulty (it says how much life the electric hits of some bosses take, numbers 257 and 258);
-hit stop, which is in none of the parts that were read so far; what `snow_enemy_spec.bxon` (104 KB) says beside the numbers above; how the enemies find each other
+what `snow_enemy_spec.bxon` (104 KB) says beside the numbers above; how the enemies find each other
 and take turns; what a hit does with the flags above 0x200.

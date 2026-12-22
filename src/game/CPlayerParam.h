@@ -60,6 +60,9 @@ public:
     int32_t GetAttack(void) const override;
     int32_t GetGuardAttack(void) const override;
     int32_t GetEnduranceAttack(void) const override;
+
+    /** @brief For how heavy a weapon it is strong enough. 0x140407D10 (read), but for the words on weapons, which add percents. */
+    int32_t GetPower(void) const noexcept;
     int32_t GetDefence(void) const override;
     int32_t GetMagicDefence_maybe(void) const override;
 

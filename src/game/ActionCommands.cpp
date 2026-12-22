@@ -3,14 +3,20 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <span>
 
 #include "capgras/Log.h"
+#include "game/ActionEffects.h"
 #include "game/ActorActionBody.h"
+#include "game/BattleStatus.h"
 #include "game/CCamera.h"
+#include "game/FightCommands.h"
+#include "game/FootSteps.h"
 #include "game/GameProgress.h"
 #include "game/PlayableManager.h"
 #include "game/PlayerNeckController.h"
+#include "game/ScreenFade.h"
 #include "game/WeaponMan.h"
 
 namespace snow
@@ -60,10 +66,15 @@ static void CallForWeaponNumber(ActionCommandExecutorBase& Executor, const Actio
     Executor.Call(Found != Entries.end() ? Found->m_List.Get() : Lists.m_Default.Get());
 }
 
-/** @brief Nobody fights yet: 0x14065D5C0 is not built. */
 static void CallForBattle(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
-    Executor.Call(Command.As<command::CallListByBattle>().m_None.Get());
+    const auto& Lists = Command.As<command::CallListByBattle>();
+    const BattleStatus::State State = BattleStatus::GetInstance().GetState();
+
+    Executor.Call((State == BattleStatus::State::Battle ? Lists.m_Battle
+                   : State == BattleStatus::State::Near ? Lists.m_Near
+                                                        : Lists.m_None)
+                      .Get());
 }
 
 /** @brief Not built: what a fight, an event and a load on the shoulders say to it (0x1406BF9C0). */
@@ -172,6 +183,12 @@ static void LeaveMessage(ActionCommandExecutorBase& Executor, const ActionComman
 
 static void PlayMotion(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
+    const auto& Motion = Command.As<command::PlayMotion>();
+    GetActor(Executor).PlayActionMotion(Motion.m_Motion.Get(), Motion.m_StartFrame, Motion.m_BlendFrames, Motion.m_BlendCurve);
+}
+
+static void PlayMotionOfHand(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
     const auto& Motion = Command.As<command::PlayMotionByWeapon>();
     ActorActionBody& Actor = GetActor(Executor);
     Actor.PlayActionMotion(Motion.m_Motions[Actor.GetWeaponInHand()].Get(), Motion.m_StartFrame, Motion.m_BlendFrames, Motion.m_BlendCurve);
@@ -205,11 +222,54 @@ static void SetNeckSpeed(ActionCommandExecutorBase& Executor, const ActionComman
     }
 }
 
+static void SetMotionShare(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Rate = Command.As<command::SetBonePhysicsRate>();
+
+    if (Rate.m_Scope <= static_cast<uint8_t>(ActorActionModel::Scope::State))
+    {
+        GetActor(Executor).SetMotionShare(Rate.m_Joint.Get(), Rate.m_MotionShare, Rate.m_Seconds,
+                                          static_cast<ActorActionModel::Scope>(Rate.m_Scope));
+    }
+}
+
+static void AttachWeapon(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Bones = Command.As<command::ChangeWeaponAttach>();
+    GetActor(Executor).SetWeaponBones(Bones.m_InHand.Get(), Bones.m_Away.Get());
+}
+
 static void SetNeckToBook(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
     if (player_neck_controller* const pNeck = GetActor(Executor).GetNeck())
     {
         pNeck->SetLooksAtBook(Command.As<command::NeckRotationToWhiteBook>().m_bActive != 0);
+    }
+}
+
+static void CallForLockOn(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Lists = Command.As<command::CallListByLockOn>();
+    Executor.Call(GetActor(Executor).IsLockedOn() ? Lists.m_Locked.Get() : Lists.m_Not.Get());
+}
+
+static void CallForFade(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Lists = Command.As<command::CallListByFade>();
+    const ScreenFade& Fade = ScreenFade::GetInstance();
+
+    if (Fade.GetCover() >= 1.0f && Fade.HasSettled())
+    {
+        Executor.Call(Lists.m_Covered.Get());
+    }
+    else if (!Fade.IsMoving() && (Fade.GetCover() == 0.0f || !Fade.HasSettled()))
+    {
+        Executor.Call(Lists.m_Clear.Get());
+    }
+    else
+    {
+        const float ToCome = Fade.GetCoverToCome();
+        Executor.Call(ToCome >= 1.0f ? Lists.m_Covers.Get() : ToCome > 0.0f ? Lists.m_Clear.Get() : Lists.m_Clears.Get());
     }
 }
 
@@ -345,6 +405,13 @@ static void SetBlends(ActionCommandExecutorBase& Executor, const ActionCommand& 
 
 static void WaitForever(ActionCommandExecutorBase& Executor, const ActionCommand&) { Executor.Wait(); }
 
+static void RestartList(ActionCommandExecutorBase& Executor, const ActionCommand&) { Executor.Restart(); }
+
+static void WaitFromHere(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    Executor.WaitFor(static_cast<float>(Command.As<command::WaitFromHere>().m_Frames) / kFramesPerSecond);
+}
+
 static void WaitTime(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
     if (Executor.GetListTime() < static_cast<float>(Command.As<command::WaitTime>().m_Frames) / kFramesPerSecond)
@@ -442,6 +509,75 @@ static void SetSpeedDirection(ActionCommandExecutorBase& Executor, const ActionC
     }
 }
 
+static void ForceInputDirection(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Force = Command.As<command::ForceInputDirection>();
+    ActorActionBody& Actor = GetActor(Executor);
+    Actor.SetForcedInput(Force.m_bIsOn != 0 ? &Force : nullptr);
+
+    if (Force.m_bIsOn == 0 && Force.m_bMovesAtOnce != 0)
+    {
+        Actor.GetController().m_bNextKindIsOld = true;
+    }
+}
+
+static void PushAlong(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Power = Command.As<command::OuterPowerByAngle>();
+    ActorActionBody& Actor = GetActor(Executor);
+    Actor.PushByAction(Power, Actor.GetDirectionAt(Power.m_Angle));
+}
+
+static void PushToTarget(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Power = Command.As<command::OuterPowerToTarget>();
+    ActorActionBody& Actor = GetActor(Executor);
+    const std::optional<tp::K_MATH::CVector> Target = Actor.GetTargetPlace();
+    tp::K_MATH::CVector Direction = Actor.GetDirectionAt(0.0f);
+
+    if (Target)
+    {
+        const tp::K_MATH::CVector Way = *Target - static_cast<const CActor&>(Actor).GetWaist();
+        const tp::K_MATH::CVector Over = { Way.m_X, Power.m_bLevel != 0 ? 0.0f : Way.m_Y, Way.m_Z };
+        Direction = tp::K_MATH::GetLength(Over) > 0.0f ? tp::K_MATH::GetDirection(Over) : tp::K_MATH::CVector{ 0.0f, 0.0f, 1.0f };
+    }
+
+    Actor.PushByAction(Power, Direction);
+}
+
+/** @brief A command that ends in an empty function of the game: 0x14003CC50, or the player's slot 225, 0x14003EA60 (read). */
+static void DoAsLittle(ActionCommandExecutorBase&, const ActionCommand&) {}
+
+/** @brief One of the commands with a number for a layer of the camera. */
+template <typename T, ActionLayer Layer, float T::* Value>
+static void SetCameraLayer(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const T& Set = Command.As<T>();
+    bool Adds = false;
+
+    if constexpr (requires { Set.m_bAdds; })
+    {
+        Adds = Set.m_bAdds == 1;
+    }
+
+    GetActor(Executor).GetActionCamera().Apply(Set, Layer, { Set.*Value, 0.0f, 0.0f }, Adds, Set.m_bEndsByHand != 0);
+}
+
+static void SetCameraOffset(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Set = Command.As<command::CameraTargetPosOffset>();
+    GetActor(Executor).GetActionCamera().Apply(Set, ActionLayer::Offset, { Set.m_Offset[0], Set.m_Offset[1], Set.m_Offset[2] },
+                                               Set.m_bAdds == 1, Set.m_bEndsByHand != 0);
+}
+
+static void SetCameraPitch(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Set = Command.As<command::CameraAnglePitch>();
+    ActorActionBody& Actor = GetActor(Executor);
+    const float OfBody = Set.m_bInWorld != 0 ? 0.0f : CCamera::GetPitchOf(Actor.GetMatrix().GetColumn(tp::K_MATH::kForwardColumn));
+    Actor.GetActionCamera().Apply(Set, ActionLayer::Pitch, { Set.m_Pitch + OfBody, 0.0f, 0.0f }, false, false);
+}
+
 static void ForceMove(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
     GetActor(Executor).SetMoveSetting(static_cast<MoveSetting>(Command.As<command::ForceMoveType>().m_MoveType));
@@ -510,6 +646,11 @@ static void RaiseFlag(ActionCommandExecutorBase& Executor, const ActionCommand& 
         break;
 
     default:
+        if (RaiseFightFlag(Actor, Raised))
+        {
+            break;
+        }
+
         Actor.RaiseFlag(Raised);
 
         if (Raised.m_Flag >= Flags::kPlainFlags)
@@ -530,16 +671,10 @@ static void DoNothing(ActionCommandExecutorBase&, const ActionCommand&)
 
 // The words in brackets are the classes that the commands leave behind, from RTTI.
 static constexpr char kMagicSpeed[] = "slower motions while magic is held (MotionSpeedOnMagicCharge)";
-static constexpr char kInputDirection[] = "actions that hold the stick's direction (ForceInputDirection)";
-static constexpr char kCancel[] = "what may cut an action short, beside walking (ActionCancel)";
-static constexpr char kFootSteps[] = "steps and what they leave behind (FootStepReserve)";
 static constexpr char kFeet[] = "feet that find the ground (FootIKType)";
-static constexpr char kBones[] = "how cloth and hair swing during an action (SetBonePhysicsRate)";
 static constexpr char kDamage[] = "whether the player can be hurt during an action (DamageHitStatus)";
-static constexpr char kEffect[] = "effects of an action (Effect)";
 static constexpr char kSound[] = "sounds of an action (Sound)";
 static constexpr char kBlur[] = "a blurred picture during an action (CameraBlur)";
-static constexpr char kCamera[] = "what an action does to the camera (CameraDistanceOffset, CameraAnglePitch and others)";
 
 static std::array<Handler, kCommandTypes> MakeHandlers(void)
 {
@@ -547,6 +682,8 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
 
     Handlers[command::CallList::kType] = &CallListNamed;
     Handlers[command::WaitForever::kType] = &WaitForever;
+    Handlers[command::RestartList::kType] = &RestartList;
+    Handlers[command::WaitFromHere::kType] = &WaitFromHere;
     Handlers[command::WaitTime::kType] = &WaitTime;
     Handlers[command::CallListByPlayer::kType] = &CallForPlayer;
     Handlers[command::CallListByWeaponKind::kType] = &CallForWeaponKind;
@@ -563,10 +700,15 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::CallListByMessage::kTypeOfStateBefore] = &CallForMessage;
     Handlers[command::ReserveCallCommandList::kType] = &LeaveMessage;
     Handlers[command::ReserveCallCommandList::kTypeForNextState] = &LeaveMessage;
-    Handlers[command::PlayMotionByWeapon::kType] = &PlayMotion;
+    Handlers[command::PlayMotion::kType] = &PlayMotion;
+    Handlers[command::PlayMotionByWeapon::kType] = &PlayMotionOfHand;
     Handlers[command::PlayMotionByWeaponKind::kType] = &PlayMotionOfKind;
     Handlers[command::NeckRotationActive::kType] = &SetNeckActive;
     Handlers[command::NeckRotationSpeedRate::kType] = &SetNeckSpeed;
+    Handlers[command::CallListByLockOn::kType] = &CallForLockOn;
+    Handlers[command::CallListByFade::kType] = &CallForFade;
+    Handlers[command::SetBonePhysicsRate::kType] = &SetMotionShare;
+    Handlers[command::ChangeWeaponAttach::kType] = &AttachWeapon;
     Handlers[command::CallListByMagic::kType] = &CallForMagic;
     Handlers[command::CallListBySideOfBook::kType] = &CallForSideOfBook;
     Handlers[command::NeckRotationToWhiteBook::kType] = &SetNeckToBook;
@@ -588,23 +730,40 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::RunnerMoveType::kType] = &SetSpeedDirection;
     Handlers[command::ForceMoveType::kType] = &ForceMove;
     Handlers[command::RaiseFlag::kType] = &RaiseFlag;
+    Handlers[command::ForceInputDirection::kType] = &ForceInputDirection;
+    Handlers[command::OuterPowerByAngle::kType] = &PushAlong;
+    Handlers[command::OuterPowerToTarget::kType] = &PushToTarget;
+
+    // 0x14067A660, 0x14067AB80 and 0x14067A520
+    for (const uint32_t Type : { 181u, 183u, 186u })
+    {
+        Handlers[Type] = &DoAsLittle;
+    }
+
+    using enum ActionLayer;
+    Handlers[command::CameraFov::kType] = &SetCameraLayer<command::CameraFov, View, &command::CameraFov::m_Degrees>;
+    Handlers[command::CameraDistanceOffset::kType] =
+        &SetCameraLayer<command::CameraDistanceOffset, Distance, &command::CameraDistanceOffset::m_Metres>;
+    Handlers[command::CameraTargetLerpRate::kType] =
+        &SetCameraLayer<command::CameraTargetLerpRate, FollowRate, &command::CameraTargetLerpRate::m_Rate>;
+    Handlers[command::CameraTargetYLerpRate::kType] =
+        &SetCameraLayer<command::CameraTargetYLerpRate, HeightRate, &command::CameraTargetYLerpRate::m_Rate>;
+    Handlers[command::CameraTargetPosOffset::kType] = &SetCameraOffset;
+    Handlers[command::CameraAnglePitch::kType] = &SetCameraPitch;
+
+    // Those with files of their own.
+    AddEffectCommands(Handlers);
+    AddFootStepCommands(Handlers);
 
     // What standing, walking and jumping ask for beside. The numbers are the types.
     Handlers[59] = &DoNothing<0x14067CED0, kMagicSpeed>;
-    Handlers[87] = &DoNothing<0x14067BA10, kInputDirection>;
-    Handlers[105] = &DoNothing<0x140677BD0, kCancel>;
-    Handlers[108] = &DoNothing<0x14067B8B0, kFootSteps>;
     Handlers[109] = &DoNothing<0x14067B7D0, kFeet>;
-    Handlers[118] = &DoNothing<0x14067EB70, kBones>;
     Handlers[131] = &DoNothing<0x14067B360, kDamage>;
-    Handlers[139] = &DoNothing<0x14067BDC0, kEffect>;
     Handlers[142] = &DoNothing<0x14067DD90, kSound>;
     Handlers[147] = &DoNothing<0x14067BF30, kSound>;
     Handlers[149] = &DoNothing<0x14067A5E0, kBlur>;
-    Handlers[192] = &DoNothing<0x14067A6B0, kCamera>;
-    Handlers[194] = &DoNothing<0x14067AC20, kCamera>;
-    Handlers[195] = &DoNothing<0x14067ABD0, kCamera>;
-    Handlers[200] = &DoNothing<0x14067A430, kCamera>;
+
+    AddFightHandlers(Handlers);
 
     return Handlers;
 }

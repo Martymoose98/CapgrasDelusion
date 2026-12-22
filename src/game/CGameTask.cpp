@@ -8,8 +8,10 @@
 #include "game/ActionTargets.h"
 #include "game/ActorMan.h"
 #include "game/AssetManager.h"
+#include "game/BattleStatus.h"
 #include "game/BgManager.h"
 #include "game/CAudioMan.h"
+#include "game/CEventMan.h"
 #include "game/CLightMan.h"
 #include "game/CSaveDataMan.h"
 #include "game/CScriptMan.h"
@@ -20,13 +22,17 @@
 #include "game/GameDifficult.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
+#include "game/HitStop.h"
+#include "game/InputManager.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/LevelCameras.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptSounds.h"
+#include "game/SkipMan.h"
 #include "game/SnowEffectMan.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/StageWind.h"
+#include "game/StateMessages.h"
 #include "game/WeaponMan.h"
 #include "game/WindAreaSettingMan.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -103,7 +109,7 @@ void CGameTask::Update(float DeltaSeconds)
 
             if (!CScriptMan::GetInstance().IsRunningPhases())
             {
-                CScriptMan::GetInstance().Load(m_MapName.c_str());
+                CScriptMan::GetInstance().Load(CScriptMan::FindName(m_MapName).c_str());
             }
         }
 
@@ -176,13 +182,14 @@ void CGameTask::Update(float DeltaSeconds)
     case Step::MapLeft:
         capgras::NotBuilt(0x14070D9B0, "CGameTask::Update: all of a frame of the game but its actors");
 
-        // Whatever is paused, the player's hands are tied: a talk, for one. 0x1406BCB40 (read); that the camera's are too is inferred.
-        if (CScriptMan::GetInstance().GetPause() != 0)
+        // Whatever is paused, the player's hands are tied: a talk or a scene, for one. 0x1406BCB40 (read); that the camera's are too is
+        // inferred.
+        if (CScriptMan::GetInstance().GetPause() != 0 || CEventMan::GetInstance().IsRunning())
         {
             m_PlayerInput = {};
         }
 
-        Players.SetInput(m_PlayerInput);
+        Players.SetInput(m_PlayerInput, DeltaSeconds);
         FlagPoints::GetInstance().Update(DeltaSeconds);
 
         // Retail's player does this in 0x1406B3280 (read), and not while it does something that must not be interrupted.
@@ -195,9 +202,13 @@ void CGameTask::Update(float DeltaSeconds)
             capgras::Log("the player uses what is there");
         }
 
-        UpdateActors(DeltaSeconds);
+        SkipMan::GetInstance().Update(DeltaSeconds, InputManager::GetInstance().GetSkipInput());
+
+        // Everything else goes by the clock of the scene while there is one.
+        DeltaSeconds = CEventMan::GetInstance().Execute(DeltaSeconds);
+
+        UpdateFight(DeltaSeconds);
         SnowEffectMan::GetInstance().Update(DeltaSeconds);
-        UpdateCamera(DeltaSeconds);
         ScriptSounds::GetInstance().Update(CAudioMan::GetInstance().GetListenerPosition());
 
         if (m_bIsEndRequested)
@@ -289,6 +300,7 @@ void CGameTask::BeginMap(void)
 
     BgManager::GetInstance().PlaceCollision();
     CLightMan::GetInstance().SetAllGroupsOn();
+    SkipMan::GetInstance().SetAllowed(true);
     SnowEffectMan::GetInstance().StartUngrouped();
 
     if (m_Entrance)
@@ -347,8 +359,28 @@ void CGameTask::UpdateCamera(float DeltaSeconds)
     {
         CSnowCamera::GetInstance().SetInput(m_PlayerInput);
         LevelCameras::GetInstance().Update();
-        CameraManager::GetInstance().Update(DeltaSeconds);
     }
+
+    CameraManager::GetInstance().Update(DeltaSeconds);
+}
+
+/** @brief Actors and camera, whose time a blow that has met stops or slows. Part of 0x14070D9B0 (read). */
+void CGameTask::UpdateFight(float DeltaSeconds)
+{
+    snow::HitStop& Stop = snow::HitStop::GetInstance();
+    const float Rate = Stop.GetRate();
+    Stop.Update(DeltaSeconds);
+
+    if (Rate <= 0.0f)
+    {
+        return;
+    }
+
+    const snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
+
+    snow::BattleStatus::GetInstance().Update(Players.FindBattleSetting(), Players.GetPlayer(), DeltaSeconds * Rate);
+    UpdateActors(DeltaSeconds * Rate);
+    UpdateCamera(DeltaSeconds * Rate);
 }
 
 void CGameTask::UpdateActors(float DeltaSeconds)
@@ -359,6 +391,7 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     snow::WindAreaSettingMan::GetInstance().Update(DeltaSeconds);
     DamageMan::GetInstance().Clear();
     Actors.DeleteRemoved();
+    StateMessages::GetInstance().Update(DeltaSeconds);
     Actors.PrepareExecute(DeltaSeconds);
     Players.Update(DeltaSeconds);
     Players.UpdateModel(DeltaSeconds);
@@ -369,12 +402,19 @@ void CGameTask::UpdateActors(float DeltaSeconds)
 
     for (const std::unique_ptr<CActor>& Actor : Actors.GetActors())
     {
+        Actor->UpdateEffects();
         Actor->UpdateSound();
     }
 
     if (snow::ActorPlayable* const pPlayer = Players.GetPlayer())
     {
+        pPlayer->UpdateEffects();
         pPlayer->UpdateSound();
+    }
+
+    if (snow::ActorWhiteBook* const pBook = Players.GetBook())
+    {
+        pBook->UpdateEffects();
     }
 }
 
@@ -387,6 +427,7 @@ void CGameTask::Draw(void)
 /** @brief The part of 0x1407103A0 (read) that has to do with the level. */
 void CGameTask::ReleaseMap(void)
 {
+    CEventMan::GetInstance().Release(0);
     FlagPoints::GetInstance().EndMap();
     ScriptSounds::GetInstance().EndMap();
     CAudioMan::GetInstance().EndMap();
@@ -394,7 +435,10 @@ void CGameTask::ReleaseMap(void)
     // Retail keeps the player for the next map unless somebody else is played there.
     snow::PlayableManager::GetInstance().RemovePlayer();
     CameraManager::GetInstance().Remove(CSnowCamera::GetInstance());
+    StateMessages::GetInstance().Clear();
     DamageMan::GetInstance().Clear();
+    snow::HitStop::GetInstance().Clear();
+    snow::BattleStatus::GetInstance().Clear();
     LevelCameras::GetInstance().Unload();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
@@ -403,6 +447,7 @@ void CGameTask::ReleaseMap(void)
     StageWind::GetInstance().Clear();
     EnvironmentAreas::GetInstance().Clear();
     SnowEffectMan::GetInstance().Clear();
+    snow::GroundMaterials::GetInstance().EndMap();
     BgManager::GetInstance().Unload();
     AssetManager::GetInstance().ReleaseMap();
 
