@@ -47,6 +47,7 @@
 #include "wwise/CAkAudioLibIndex.h"
 #include "wwise/CAkContainers.h"
 #include "wwise/CAkEvent.h"
+#include "wwise/CAkFDNReverbFX.h"
 #include "wwise/CAkLEngine.h"
 #include "wwise/CAkMusicRenderer.h"
 #include "wwise/CAkPBI.h"
@@ -826,6 +827,135 @@ static void TestSoundSource(void)
     CAkSrcLpHpFilter HighPass;
     HighPass.Process(Steady.data(), 1, kBlock, 0.0f, 60.0f);
     CHECK(std::abs(Steady.back()) < 0.001f);
+}
+
+/** @brief The bytes of a value behind those that are there, as a bank has settings. */
+template <typename T>
+static void Append(std::vector<uint8_t>& Bytes, T Value)
+{
+    const auto* First = reinterpret_cast<const uint8_t*>(&Value);
+    Bytes.insert(Bytes.end(), First, First + sizeof(T));
+}
+
+/** @brief What an effect makes of a click in every channel, one channel behind the other, until it says that it is over. */
+struct EffectResponse
+{
+    static constexpr uint32_t kBlockLength = 1024;
+    static constexpr uint32_t kChannelCount = 2;
+
+    std::vector<float> m_Channels[kChannelCount];
+    bool m_bEnded = false;
+
+    void Run(CAkEffect& Effect, uint32_t BlockCount)
+    {
+        for (uint32_t Block = 0; Block < BlockCount && !m_bEnded; ++Block)
+        {
+            float* Channels[kChannelCount];
+
+            for (uint32_t Channel = 0; Channel < kChannelCount; ++Channel)
+            {
+                m_Channels[Channel].resize(size_t{ Block + 1 } * kBlockLength);
+                Channels[Channel] = m_Channels[Channel].data() + size_t{ Block } * kBlockLength;
+                Channels[Channel][0] = Block == 0 ? 1.0f : 0.0f;
+            }
+
+            m_bEnded = !Effect.Execute(Channels, kBlockLength, Block == 0);
+        }
+    }
+
+    /** @brief In decibels, of all channels, from a time on for a tenth of a second. */
+    double GetLevel(double Seconds) const
+    {
+        const auto First = static_cast<size_t>(Seconds * kAkSampleRate);
+        double Energy = 0.0;
+
+        for (const std::vector<float>& Channel : m_Channels)
+        {
+            for (size_t Frame = First; Frame < std::min<size_t>(First + kAkSampleRate / 10, Channel.size()); ++Frame)
+            {
+                Energy += double{ Channel[Frame] } * Channel[Frame];
+            }
+        }
+
+        return 10.0 * std::log10(Energy);
+    }
+
+    size_t GetFirstSound(size_t From) const
+    {
+        size_t Frame = From;
+
+        while (Frame < m_Channels[0].size() && m_Channels[0][Frame] == 0.0f)
+        {
+            ++Frame;
+        }
+
+        return Frame;
+    }
+};
+
+static std::vector<uint8_t> MakeMatrixReverb(float DecayTime, float HighFrequencyRatio, float DryDb, float WetDb, float PreDelay)
+{
+    std::vector<uint8_t> Bytes;
+    Append(Bytes, DecayTime);
+    Append(Bytes, HighFrequencyRatio);
+    Append(Bytes, CAkFDNReverbFX::kLineCount);
+    Append(Bytes, DryDb);
+    Append(Bytes, WetDb);
+    Append(Bytes, PreDelay);
+    Append(Bytes, uint8_t{ 1 });
+    Append(Bytes, uint32_t{ 0 });
+
+    return Bytes;
+}
+
+/** @brief What reverbs must do whatever their inside: begin when they should, die away in the time that was asked for, and end. */
+static void TestReverbs(void)
+{
+    static constexpr float kDecayTime = 1.0f;
+    static constexpr float kPreDelay = 0.1f;
+    static constexpr float kSilentDb = -96.0f;
+    static constexpr uint32_t kBlockCount = 100;
+
+    CAkFDNReverbFX Matrix;
+    CHECK(!Matrix.SetParamsBlock({}));
+    CHECK(Matrix.SetParamsBlock(MakeMatrixReverb(kDecayTime, 1.0f, kSilentDb, -6.0f, kPreDelay)));
+    Matrix.Init(EffectResponse::kChannelCount, kAkSampleRate);
+    EffectResponse Response;
+    Response.Run(Matrix, kBlockCount);
+
+    // The lines' lengths have no common divisor, and the first echo comes out of the shortest one, behind the delay of the whole.
+    uint32_t DivisibleCount = 0;
+
+    for (const uint32_t Length : Matrix.GetLineLengths())
+    {
+        for (uint32_t Divisor = 2; Divisor * Divisor <= Length; ++Divisor)
+        {
+            DivisibleCount += Length % Divisor == 0 ? 1 : 0;
+        }
+    }
+
+    CHECK(DivisibleCount == 0 && std::is_sorted(Matrix.GetLineLengths().begin(), Matrix.GetLineLengths().end()));
+    CHECK(Response.GetFirstSound(1) == static_cast<size_t>(kPreDelay * kAkSampleRate) + Matrix.GetLineLengths()[0]);
+
+    // 60 dB in the decay time are 30 dB in half of it. The end comes that time after the input's, to the block.
+    CHECK(std::abs(Response.GetLevel(0.2) - Response.GetLevel(0.2 + kDecayTime / 2) - 30.0) < 1.5);
+    CHECK(Response.m_bEnded && Response.m_Channels[0].size() / EffectResponse::kBlockLength == 1 + kAkSampleRate / 1024 + 1);
+
+    // A ratio of the decay times above 1 takes the high frequencies away sooner, so less is left later.
+    CAkFDNReverbFX Dull;
+    CHECK(Dull.SetParamsBlock(MakeMatrixReverb(kDecayTime, 4.0f, kSilentDb, -6.0f, kPreDelay)));
+    Dull.Init(EffectResponse::kChannelCount, kAkSampleRate);
+    EffectResponse DullResponse;
+    DullResponse.Run(Dull, kBlockCount);
+    CHECK(DullResponse.GetLevel(0.2) - DullResponse.GetLevel(0.7) > 33.0);
+
+    // Without the reverb's own sound the input comes through at its level.
+    CAkFDNReverbFX Dry;
+    CHECK(Dry.SetParamsBlock(MakeMatrixReverb(kDecayTime, 1.0f, -20.0f, kSilentDb, kPreDelay)));
+    Dry.Init(EffectResponse::kChannelCount, kAkSampleRate);
+    EffectResponse DryResponse;
+    DryResponse.Run(Dry, 1);
+    CHECK(std::abs(DryResponse.m_Channels[1][0] - 0.1f) < 0.0001f);
 }
 
 /** @brief Records as a bank has them, and how objects are held. */
@@ -2379,6 +2509,7 @@ int main(void)
     TestVorbisCodebook();
     TestMusic();
     TestSoundSource();
+    TestReverbs();
     TestSoundObjects();
     TestSoundFades();
     TestSoundValues();
