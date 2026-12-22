@@ -90,6 +90,9 @@ public:
     /** @brief 180: hears something. What the answer means depends on the message; 0 if it does not care. */
     virtual int32_t HandleMessage(const ActorMessage& /*Message*/) { return 0; }
 
+    /** @brief 181: what a script tells it: a number, and a value that belongs to it. 0x1400E23B0 (read) knows two of them. */
+    virtual int32_t HandleScriptMessage(int32_t Number, int32_t Value);
+
     // Its place.
 
     const tp::K_MATH::CMatrix& GetMatrix(void) const noexcept { return m_Matrix; }

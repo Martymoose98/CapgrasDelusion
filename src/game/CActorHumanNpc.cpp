@@ -81,6 +81,15 @@ void CActorHumanNpc::PlayForScript(int32_t Motion, int32_t Count, const char* pF
     }
 }
 
+void CActorHumanNpc::SetScriptMode(bool IsOn)
+{
+    if (std::exchange(m_bIsInScriptMode, IsOn) && !IsOn && m_Standing != tp::mot::MotionPackages::kNoMotion)
+    {
+        m_bWaitsForEnd = false;
+        PlayOnce(*this, m_Standing, true);
+    }
+}
+
 bool CActorHumanNpc::ExecuteThird(float /*Seconds*/)
 {
     if (!m_bWaitsForEnd || (m_ScriptMotion != tp::mot::MotionPackages::kNoMotion && !GetMotion().GetChannel(0)->HasEnded()))

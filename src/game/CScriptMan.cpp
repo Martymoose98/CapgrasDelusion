@@ -64,6 +64,7 @@ bool PhaseScriptManager::Open(const char* pName, std::span<const uint8_t> Packag
     }
 
     m_Machine.Register(GetCompanionCommands());
+    m_Machine.Register(GetEventCommands());
     m_Machine.Register(GetFlowCommands());
     m_Machine.Register(GetPeopleCommands());
     m_Machine.Register(GetProgressCommands());
@@ -250,8 +251,7 @@ CScriptMan& CScriptMan::GetInstance(void)
 void CScriptMan::Load(const char* pName)
 {
     Unload();
-    m_Name = pName;
-    std::transform(m_Name.begin(), m_Name.end(), m_Name.begin(), [](unsigned char Letter) { return static_cast<char>(toupper(Letter)); });
+    m_Name = pName; // as it is, like retail: three names have small letters in them, and the archives tell the two apart
     m_Pack = AssetManager::GetInstance().Load(AssetManager::Owner::Script, ("snow/script/" + m_Name).c_str());
 }
 

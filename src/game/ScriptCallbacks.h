@@ -40,8 +40,8 @@ public:
         None = -1,
         Timer = 0,      // stands still while the scripts are paused
         RealTimer = 1,  // does not
-        ActorsDead = 2, // so many of one group of enemies
-        GroupsDead = 3,
+        ActorsDead = 2, // no more than so many are left of those with one number of the script's
+        GroupsDead = 3, // the same of those with the numbers from one to another
         EnterArea = 4,
         LeaveArea = 5,
         PlayerInBox = 6,
@@ -151,6 +151,8 @@ private:
         std::string m_Function;        // +0x0C
         bool m_bHasHappened = false;   // +0x4C
         int32_t m_Number = 0;          // +0x50
+        int32_t m_LastNumber = 0;      // of a row of groups; they keep their numbers at +0x54 to +0x5C
+        int32_t m_MostLeft = 0;        // of the groups
         bool m_bWasInside = false;     // +0x54
         float m_Seconds = 0.0f;        // +0x60
         float m_SecondsLeft = 0.0f;    // +0x64

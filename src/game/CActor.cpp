@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 #include "capgras/Log.h"
 #include "game/TaskSound.h"
@@ -511,6 +512,14 @@ uint32_t CActor::GetWallGroups(void) const noexcept
 uint32_t CActor::GetCeilingGroups(void) const noexcept
 {
     return ToMask(CollisionGroup::Wall) | ToMask(CollisionGroup::CharacterWall) | ToMask(CollisionGroup::ComputerWall);
+}
+
+int32_t CActor::HandleScriptMessage(int32_t Number, int32_t /*Value*/)
+{
+    capgras::NotBuilt(0x1400E23B0 + static_cast<uint64_t>(Number),
+                      ("what a script tells an actor: message " + std::to_string(Number)).c_str());
+
+    return 0;
 }
 
 void CActor::Die(void) noexcept

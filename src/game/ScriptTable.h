@@ -48,7 +48,7 @@ struct ScriptArea
     float m_HalfHeight;
     float m_HalfDepth; // of a line how far it reaches up and down
     float m_Angle;     // radians, to the left; of a line not 0 if the gate is in the floor
-    char m_Name[32]; // not used
+    char m_Name[32]; // by which the sheet "enemy_group" asks
     int32_t m_Number;
     uint32_t m_Flags;
     uint32_t m_Filler[6];
@@ -110,6 +110,9 @@ public:
     bool IsValid(void) const noexcept { return !m_File.empty(); }
     std::span<const ScriptSheet> GetSheets(void) const noexcept { return m_Sheets; }
     std::span<const ScriptArea> GetAreas(void) const noexcept { return m_Areas; }
+
+    /** @brief A place by its name, or null: the groups of enemies ask so. 0x14042A6E0 and 0x14042A640 (read). */
+    const ScriptArea* FindArea(std::string_view Name) const noexcept;
 
     /** @brief A sheet's number, or kNotFound. 0x14042A9C0 (read). */
     int32_t FindSheet(std::string_view Name) const noexcept;

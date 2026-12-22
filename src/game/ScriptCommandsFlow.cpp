@@ -162,6 +162,17 @@ static void SetEnterAreaFromOutside(ScriptCall& Call)
     AddCallback(Call, Callbacks::Kind::EnterArea, { Call.GetFloat(3), 1.0f, 0.0f, 0.0f });
 }
 
+/** @brief When no more than so many are left of a group, or of all groups from one to another. 0x1406F4D60 and 0x1406F4F20 (read). */
+static void SetGroupCallback(ScriptCall& Call)
+{
+    AddCallback(Call, Callbacks::Kind::ActorsDead, { 0.0f, Call.GetFloat(3), Call.GetFloat(4), 0.0f });
+}
+
+static void SetGroupsCallback(ScriptCall& Call)
+{
+    AddCallback(Call, Callbacks::Kind::GroupsDead, { 0.0f, Call.GetFloat(3), Call.GetFloat(4), Call.GetFloat(5) });
+}
+
 /** @brief Degrees from straight ahead into the cosine that ActionTarget wants; a negative angle allows all. */
 static float GetLeastFacing(float Degrees) noexcept
 {
@@ -347,6 +358,8 @@ static constexpr ScriptCommand kFlowCommands[] = {
     { "_RemoveInvalidTrapAreaNo", &EnableArea },
     { "_SetActionTargetToPointCallback", &SetActionTargetAtPoint },
     { "_SetActionTargetToWorldCallback", &SetActionTarget },
+    { "_SetActorCallback", &SetGroupCallback },
+    { "_SetActorGroupCallback", &SetGroupsCallback },
     { "_SetCallbackArgs1", &SetCallbackArguments },
     { "_SetCallbackArgs2", &SetCallbackArguments },
     { "_SetCallbackArgs3", &SetCallbackArguments },

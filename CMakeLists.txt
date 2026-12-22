@@ -658,6 +658,8 @@ add_library(game STATIC
     src/game/EffectMeshes.h
     src/game/EffectNumbers.cpp
     src/game/EffectNumbers.h
+    src/game/EnemyGroups.cpp
+    src/game/EnemyGroups.h
     src/game/EnvironmentAreas.cpp
     src/game/EnvironmentAreas.h
     src/game/GameApplication.cpp
@@ -731,6 +733,7 @@ add_library(game STATIC
     src/game/ScriptCallbacks.h
     src/game/ScriptCommands.h
     src/game/ScriptCommandsCompanions.cpp
+    src/game/ScriptCommandsEvents.cpp
     src/game/ScriptCommandsFlow.cpp
     src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp

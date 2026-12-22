@@ -105,6 +105,11 @@ gives each a second number, which several may share, and speaks of them by it: m
 keeps the number of the tables. A few numbers are always somebody: -1 is the player, -2 and -3 are the two who go along (0x140419730,
 read).
 
+**Enemies come in groups** (0x140425BA0, read). The map's table says for a group which kinds, how many of each and in which of its places.
+The place is cut into cells, at least four for each enemy; the cells are shuffled, and everybody gets the middle of one, on the nearest
+floor (0x140423EB0 and 0x14041ED60, read). All of them get the group's number, and a script waits until no more than so many of it are left:
+that is how a fight ends. Who loses the last life does not count any more, even while they still fall (0x1401990B0, read).
+
 What people do by themselves is a small program in their model's PACK, in another language (tagscript). A script can take over: then a
 person does one motion after the other, and the script goes on when one is at its end.
 
@@ -125,6 +130,10 @@ up as a part of one of eight groups, and takes the group away again.
 A script can lock a door, open and close it, at once or with its motion, and hide it. When the player opens one or it has closed, the door
 calls `PlayerActionDoor` or `PlayerCloseDoor` in the script, with its number and the side on which the player stands. That is how a door
 leads to another map.
+
+**Scenes of the story** are asked for with a number and the name of a function, which is called when the scene is over (0x140428470, read).
+None is built yet: each is over at once, and the script goes on with that function. So the story goes from the first scene to the first
+fight without a picture of what happens between.
 
 **Walls that nobody sees**: boxes, capsules and spheres in eight groups, in the way of the player, of those whom the computer moves, or of
 all (0x1406E6680, read).
@@ -184,12 +193,13 @@ one script too: with no flag of the story set, it calls a function that does not
 Compared in the same way (measured):
 
 - the places that scripts watch: 9,366 random points round 669 of them, no difference;
+- the places of the enemies in a group: 9,956 in 819 areas of the maps, each with one to 24 of them, no difference;
 - the fades: 11,673 steps, no difference;
 - the memory of a new game: of its 37,472 bytes 2 differ, which the game itself leaves as they were.
 
 The places with a button were only read, not compared.
 
-Up to the end of `start` the maps' scripts reach **272** different commands, and **134** of them are built, which make nine of ten calls
+Up to the end of `start` the maps' scripts reach **272** different commands, and **148** of them are built, which make nine of ten calls
 there. That is the measure of progress; the tool prints it, together with what the scripts do in the ten seconds after that.
 
 ## 8. tagscript, the language of the actors
