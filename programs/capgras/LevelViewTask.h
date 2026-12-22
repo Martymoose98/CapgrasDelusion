@@ -70,6 +70,9 @@ public:
     LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, std::optional<float> Ev,
                   std::optional<StageId> Stage, ModelChoice Model);
 
+    /** @brief Shows whatever map the game brings, instead of one of its own: this is then the game's picture, and not a viewer. */
+    void FollowGame(void) noexcept { m_bFollowsGame = true; }
+
     void SetDetail(const tp::gx::LodOption& Detail) noexcept { m_Renderer.SetLodOption(Detail); }
 
     /** @brief Of what is said and written. */
@@ -103,6 +106,7 @@ private:
     static constexpr uint32_t kPictureCount = 8;
     static constexpr uint32_t kFinishedPicture = kPictureCount; // behind the post effects, as the game shows it
 
+    bool HasMap(void) const noexcept { return m_bFollowsGame || !m_MapName.empty(); }
     bool Prepare(void);
     void PutModelOnFloor(void);
     void CreateModel(void);
@@ -150,6 +154,7 @@ private:
     std::vector<int32_t> m_Info; // empty: none
     std::optional<int32_t> m_Caption;
     ModelChoice m_ModelChoice;
+    bool m_bFollowsGame = false;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_ModelPack;
     float m_PlayedSeconds = 0.0f;
     size_t m_Hand = 0;      // the step in m_Hands that goes on

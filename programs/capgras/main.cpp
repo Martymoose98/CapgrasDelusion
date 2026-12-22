@@ -1,6 +1,6 @@
 /**
- * @brief capgras: the reconstruction of the game's own program. It starts and boots as retail does (WinMain, 0x1400B1310, read) and
- * comes to the title screen. On request it shows textures or loads maps instead.
+ * @brief capgras: the reconstruction of the game's own program. It starts and boots as retail does (WinMain, 0x1400B1310, read), comes to
+ * the title screen and from there into the game. On request it shows textures or loads maps instead.
  */
 #include <algorithm>
 #include <cfloat>
@@ -23,8 +23,10 @@
 #include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
 #include "game/GameApplication.h"
+#include "game/GameMenus.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
+#include "game/LoadingScreen.h"
 #include "game/ScriptSounds.h"
 #include "game/TaskSound.h"
 #include "game/TitleScreen.h"
@@ -38,6 +40,7 @@ static constexpr int32_t kExitUsage = 2;
 static constexpr UINT kTimerPeriodMs = 1;
 static constexpr uint32_t kIconNumber = 101;          // retail's; there only when the build was given the game's program
 static constexpr int32_t kViewPriority = 122;       // that of TaskAppRender, whose place it takes
+static constexpr int32_t kLoadingPriority = 101;    // behind everything else that draws, so that it lies over it
 static constexpr uint64_t kKeyFrames = 8;           // how long a scripted key is held
 static constexpr const char* kDlcFolder = "dlc/dlc01/";
 
@@ -180,8 +183,23 @@ static TitleSaveInfo GetTitleInfo(const Options& Chosen, const GameSaveDataManag
     return Info;
 }
 
+/** @brief Where the way through the game begins. */
+static CScriptMan::NextPart GetFirstPart(TitleMenuRootSequence::StartMode Mode) noexcept
+{
+    switch (Mode)
+    {
+    case TitleMenuRootSequence::StartMode::PressAnyButton:
+        return CScriptMan::NextPart::Title;
+    case TitleMenuRootSequence::StartMode::MainMenu:
+        return CScriptMan::NextPart::TitleMenu;
+    default:
+        return CScriptMan::NextPart::TitleWithLogos;
+    }
+}
+
 /**
- * @brief The game's application with the title screen, or the texture view, in the place of the scenes that follow the boot. Ours.
+ * @brief The game's application with the title and the maps, or with what is to be looked at, in the place of the scenes that follow the
+ * boot. Ours.
  */
 class CapgrasApplication final : public GameApplication
 {
@@ -267,26 +285,31 @@ protected:
 
     void AddRenderTask(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Resident) override
     {
+        using tp::fwk::GameLoopTask;
+        tp::fwk::GameLoopTaskManager& Tasks = tp::fwk::GameLoopTaskManager::GetInstance();
+
         if (!m_Options.m_MapNames.empty())
         {
-            tp::fwk::GameLoopTaskManager::GetInstance().Add(m_Maps, kViewPriority, true, tp::fwk::GameLoopTask::Group::Game);
+            Tasks.Add(m_Maps, kViewPriority, true, GameLoopTask::Group::Game);
             return;
         }
 
-        if (!m_Options.m_ViewedMap.empty() || !m_Options.m_Model.m_PackName.empty())
-        {
-            tp::fwk::GameLoopTaskManager::GetInstance().Add(m_Level, kViewPriority, true, tp::fwk::GameLoopTask::Group::Game);
-            return;
-        }
-
-        // Only a task that runs gives its packs back before the resource manager ends.
         if (m_Options.m_bShowsTextures)
         {
-            m_View.SetResidentPack(Resident);
+            m_View.SetResidentPack(Resident); // only a task that runs gives its packs back before the resource manager ends
+            Tasks.Add(m_View, kViewPriority, true, GameLoopTask::Group::Game);
+            return;
         }
 
-        tp::fwk::GameLoopTask& Shown = m_Options.m_bShowsTextures ? static_cast<tp::fwk::GameLoopTask&>(m_View) : m_Title;
-        tp::fwk::GameLoopTaskManager::GetInstance().Add(Shown, kViewPriority, true, tp::fwk::GameLoopTask::Group::Game);
+        Tasks.Add(m_Level, kViewPriority, true, GameLoopTask::Group::Game);
+        Tasks.Add(LoadingScreen::GetInstance(), kLoadingPriority, true, GameLoopTask::Group::Game);
+
+        if (IsPlayed())
+        {
+            m_Level.FollowGame();
+            GameMenus::GetInstance().SetTitle(m_Title);
+            CScriptMan::GetInstance().StartGame(GetFirstPart(m_Options.m_StartMode));
+        }
     }
 
     /** @brief The keys of the command line, if there are any: they count without the focus, so that tests need not take it. */
@@ -298,7 +321,7 @@ protected:
             return;
         }
 
-        const uint64_t Frame = m_Title.GetDrawnFrames() + m_Level.GetDrawnFrames();
+        const uint64_t Frame = GetDrawnFrames();
         tp::hid::Keyboard::KeySet Keys;
 
         for (const KeyPress& Press : m_Options.m_Keys)
@@ -317,15 +340,15 @@ protected:
             RequestClose();
         }
 
-        const uint64_t DrawnFrames = m_View.GetDrawnFrames() + m_Level.GetDrawnFrames() + m_Title.GetDrawnFrames();
+        const uint64_t DrawnFrames = GetDrawnFrames();
         const TitleMenuRootSequence* Menu = m_Title.GetMenu();
 
-        const bool IsOver = m_Title.HasFailed() || (Menu != nullptr && (Menu->IsQuitRequested() || Menu->IsDone()));
+        const bool IsOver = m_Title.HasFailed() || (Menu != nullptr && Menu->IsQuitRequested());
 
         if (IsOver && !m_bIsClosing)
         {
             m_bIsClosing = true; // a few frames may still follow
-            capgras::Log(m_Title.HasFailed() ? "there is no title screen" : "the title is over; the game behind it is not built yet");
+            capgras::Log(m_Title.HasFailed() ? "there is no title screen" : "the player has left the game");
             RequestClose();
         }
 
@@ -344,6 +367,19 @@ protected:
     }
 
 private:
+    /** @brief Whether this is the game from its title on, and not something to look at. */
+    bool IsPlayed(void) const noexcept
+    {
+        return !m_Options.m_bShowsTextures && m_Options.m_MapNames.empty() && m_Options.m_ViewedMap.empty() &&
+               m_Options.m_Model.m_PackName.empty();
+    }
+
+    uint64_t GetDrawnFrames(void) const noexcept
+    {
+        return m_View.GetDrawnFrames() + m_Level.GetDrawnFrames() + m_Title.GetDrawnFrames() +
+               LoadingScreen::GetInstance().GetDrawnFrames();
+    }
+
     Options m_Options;
     TextureViewTask m_View;
     MapLoadTask m_Maps;

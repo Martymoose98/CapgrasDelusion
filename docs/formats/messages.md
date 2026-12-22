@@ -72,8 +72,8 @@ scenes.
 | 5 | name of the voice |
 | 6, 7 | two floats, empty but for one row; 7 is the size of the letters, usually 28 |
 | 8, 9 | calls to the script at the start and at the end of the sentence |
-| 10 | whether the talk turns the two actors to each other: -1 no, 0 yes, 2 back again; 1 not read |
-| 11, 12 | the numbers of two actors, who listens and who speaks |
+| 10 | whether the two look at each other, with their heads (0x14019C900): -1 no change, 0 yes, 2 no longer; 1 not read |
+| 11, 12 | the numbers of two actors, who listens and who speaks; -1 and 1025 are the player, 1025 for the book that is with them (0x14014B700; the book inferred from the names) |
 | 13 | 1: the sentence is left out, unless a flag of the save says otherwise |
 | 14 | number of the speaker's name |
 | 15 | the text |
@@ -188,8 +188,8 @@ button that was for the text chooses nothing.
 **The calls** of a row are made when its sentence begins (column 8) and when it is over (column 9). Those of the last sentence wait until
 the window closes (0x1404E17D0, 0x1404E1790). The function gets the number of the actor who speaks first, then what the text says.
 
-**Two talks belong to a person** (`_SetEventActionTalk`). The first is the one for the button. The second is a number of the **radio**: when
-the player comes into their view, it is said with a chance of one in five each time they look, and only once (0x1402FE7A0).
+**Two talks belong to a person** (`_SetEventActionTalk`). The first is the one for the button. The second is a number of the **radio**: each
+time the player comes into their view, it is said with a chance of one in five, and then never again (0x140195131, 0x1402FE7A0).
 
 ## 5. Information windows
 

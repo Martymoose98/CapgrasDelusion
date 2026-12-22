@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "game/CModelMotionManager.h"
@@ -30,6 +31,12 @@ public:
     bool IsNew(void) const noexcept { return m_Manager != nullptr; }
 
     const tp::mot::MotionPackages& GetMotions(void) const noexcept;
+
+    /**
+     * @brief A motion by its name, whatever the case, or MotionPackages::kNoMotion. A name that begins with "_" is only the end of one:
+     * what stands behind the model, from the first "_" on. 0x1403F8D70 (read).
+     */
+    int32_t Find(std::string_view Name) const;
     const tp::mot::MotionChannel* GetChannel(int32_t Channel) const noexcept;
     tp::mot::MotionChannel* GetChannel(int32_t Channel) noexcept;
     bool Play(int32_t Channel, const tp::mot::MotionOrder& Order);

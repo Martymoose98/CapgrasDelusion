@@ -1,0 +1,80 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "game/CActor.h"
+#include "libtp/fnd/SharedHandle.h"
+#include "libtp/math/KMath.h"
+#include "libtp/res/ResourcePack.h"
+
+/**
+ * @brief The small scenes of a map that its script puts up and takes away: doors, flags and mill wheels, effects, sounds and lamps, each
+ * a node of an EMT file (`<map>_emt<number>.emtl`). In retail a part of CScriptMan with its CSceneEmt and ScriptEmtActor (from RTTI); the
+ * name is ours. Built: the actors in them, which all stand still (measured). Doors are CActorDoor, everything else CActorEvent.
+ */
+class ScriptScenes
+{
+public:
+    static constexpr int32_t kGroupCount = 8;
+
+    /** @brief What a node is, by the beginning of its name; also what the script asks for, 0 for everything. */
+    enum class Kind : int32_t
+    {
+        None = 0,
+        Actor = 1,
+        Effect = 2,
+        Sound = 3,
+        Light = 4,
+    };
+
+    /** @brief The parts of a node's name: `actor_<model>_<number>`. */
+    struct NodeName
+    {
+        Kind m_What = Kind::None;
+        std::string m_Text;   // the model, or the number of an effect or a sound
+        int32_t m_Number = 0; // the script's
+    };
+
+    static ScriptScenes& GetInstance(void);
+
+    /** @brief 0x140418BD0 (read). */
+    static NodeName ReadName(const char* pName);
+
+    /** @brief Asks for the file of all scenes, before the map's script runs. */
+    void LoadFiles(void);
+    bool IsLoading(void) const noexcept { return m_File && m_File->IsLoading(); }
+
+    /** @brief Asks for the models in a scene of this map. 0x140419B20 and 0x14041B6F0 (read). */
+    void Load(int32_t Scene);
+
+    /** @brief Puts a scene up, as a part of a group. 0x14041C860 and 0x1404278D0 (read). */
+    void Set(int32_t Scene, int32_t Group, Kind Only);
+
+    /** @brief Takes all of a group away. A part of 0x14041C4F0 (read). */
+    void RemoveGroup(int32_t Group);
+
+    /** @brief Somebody or something of a scene by the script's number. 0x140429840 (read). */
+    CActor* Find(int32_t Number) const noexcept;
+
+    void Clear(void) noexcept;
+    void Finalize(void) noexcept;
+
+private:
+    struct Item
+    {
+        int32_t m_Number = 0;
+        CActor::Handle m_Actor;
+    };
+
+    void PutActor(const NodeName& Name, int32_t Group, const tp::K_MATH::CMatrix& Place);
+
+    /** @brief The bytes of a scene's file, or none. */
+    std::span<const uint8_t> FindScene(int32_t Scene) const;
+
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_File;
+    std::array<std::vector<Item>, kGroupCount> m_Groups; // +0x1D77B8, 0x2040 bytes each
+};

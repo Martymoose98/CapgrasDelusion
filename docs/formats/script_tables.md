@@ -67,3 +67,16 @@ Among them are the **entrances**: `_ChangeMap("<NAME>", entrance)` names the nex
 in, and 0 counts as 1 (0x140414AE0, read). 156 of the 157 tables have a point 1 (measured). The player is put on the floor there: the
 nearest one from 5 cm above the point to 500 m below it (0x1400E4A90, read). Without a level's collision there is no floor, and the player
 stands at the point itself.
+
+**People, animals and enemies.** A script says who is to stand where by a number, and the tables say what that means:
+
+| Sheet | Where | Column 0 | Column 1 |
+|---|---|---|---|
+| `npc_entry` | the map's table | the number of a person who may come there | the name of an area, or empty |
+| `npc`, `enemy` | the map's table | the number by which the script asks | a name of the sheet below |
+| `unique_npc_base` | the table of all maps, in `__game__` | the number of a person, everywhere the same | the name of the model |
+| `common_npc_base`, `enemy_base` | the same | the name of the model | |
+
+Before a map begins it asks for the models of all that the first three sheets name (0x14041B8D0, read). Of the 18 columns of
+`unique_npc_base` these are known (0x14041F8F0, read): 10 is how near the player has to be to speak to that person, 11 the motion in which
+they stand, 12 and 13 two more that go with talking. Motions are named without the model with which their full names begin.

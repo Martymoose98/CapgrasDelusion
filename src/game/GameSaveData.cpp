@@ -18,7 +18,7 @@ void GameSaveData::Reset(void) noexcept
     m_Version = kVersion;
     m_Entrance = 1;
     strcpy_s(m_PlayerName, "NIER");
-    std::fill(std::begin(m_Unread4C), std::end(m_Unread4C), kHundred);
+    std::fill(std::begin(m_Life), std::end(m_Life), kHundred);
     std::fill(std::begin(m_Unread8C), std::end(m_Unread8C), kNone);
     std::copy(std::begin(kFirstMagicSlots), std::end(kFirstMagicSlots), m_MagicSlots);
 
@@ -49,8 +49,8 @@ void GameSaveData::Reset(void) noexcept
     m_UnreadBAC[0] = 0xFF;
     m_UnreadBAC[1] = 0x1F;
 
-    m_UnreadE34 = kHundred;
-    m_UnreadE38 = 50.0f;
+    m_KaineLife = kHundred;
+    m_KaineMagicPower = 50.0f;
     std::copy(std::begin(kKaineMagicSlots), std::end(kKaineMagicSlots), m_KaineMagicSlots);
     std::copy(std::begin(kKaineMagicSlots), std::end(kKaineMagicSlots), m_KaineMagicSlots2_maybe);
 

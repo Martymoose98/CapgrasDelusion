@@ -2590,7 +2590,9 @@ static std::vector<uint32_t> MakeEmt(void)
     static constexpr uint32_t kCurves = kTable + kCurveCount;
     static constexpr uint32_t kSamples = kCurves + kCurveCount * kCurveWords;
 
-    std::vector<uint32_t> File(kSamples + 6);
+    static constexpr uint32_t kNames = kSamples + 6;
+
+    std::vector<uint32_t> File(kNames + 5);
     const auto SetFloat = [&File](uint32_t Word, float Value) { memcpy(&File[Word], &Value, sizeof(Value)); };
     const auto Point = [&File](uint32_t Word, uint32_t Target) { File[Word] = (Target - Word) * sizeof(uint32_t); };
 
@@ -2600,7 +2602,13 @@ static std::vector<uint32_t> MakeEmt(void)
     Point(4, kNodes);
     File[kLength] = 2;
     File[kNodes] = 1;
+    Point(kNodes + 1, kNames);
     Point(kNodes + 2, kTable);
+
+    Point(kNames, kNames + 2); // the one name begins 1 letter into the text
+    Point(kNames + 1, kNames + 3);
+    File[kNames + 2] = 1;
+    memcpy(&File[kNames + 3], "-node", 6);
 
     for (uint32_t Index = 0; Index < kCurveCount; ++Index)
     {
@@ -2642,10 +2650,16 @@ static void TestEmtPlayer(void)
     CHECK(Player.GetMatrix(0.25f, Matrix) && Matrix.m_Rows[0][3] == 0.5f);
     CHECK(!Player.GetMatrix(1.0f, Matrix));
 
-    // A file that ends too early has no animation, wherever it ends.
+    const capgras::ByteRange Whole(File.data(), Size);
+    CHECK(CEmtPlayer::GetNodeCount(Whole, Header) == 1 && strcmp(CEmtPlayer::GetNodeName(Whole, Header, 0), "node") == 0);
+    CHECK(*CEmtPlayer::GetNodeName(Whole, Header, 1) == '\0' && CEmtPlayer(Whole, Header, 1).GetLength() == 0.0f);
+    CHECK(*CEmtPlayer::GetNodeName(capgras::ByteRange(File.data(), Size - sizeof(uint32_t)), Header, 0) == '\0');
+
+    // A file that ends too early has no animation, wherever it ends; only the names stand behind the rest.
+    static constexpr size_t kNameBytes = 5 * sizeof(uint32_t);
     bool IsRefused = !CEmtPlayer().GetMatrix(0.0f, Matrix);
 
-    for (size_t Shorter = 0; Shorter + sizeof(uint32_t) <= Size; Shorter += sizeof(uint32_t))
+    for (size_t Shorter = 0; Shorter + kNameBytes <= Size - sizeof(uint32_t); Shorter += sizeof(uint32_t))
     {
         IsRefused = IsRefused && CEmtPlayer(capgras::ByteRange(File.data(), Shorter), Header).GetLength() == 0.0f;
     }

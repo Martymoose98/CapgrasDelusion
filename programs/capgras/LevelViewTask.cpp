@@ -487,9 +487,9 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
                            GameWindows::GetInstance().IsLoading() ||
                            snow::app_physics_bone_manager::GetInstance().IsLoading();
 
-    if (!m_bIsCollected && (m_MapName.empty() || Game.IsMapRunning()) && !IsLoading && !CScriptMan::GetInstance().IsChangingMap())
+    if (!m_bIsCollected && (!HasMap() || Game.IsMapRunning()) && !IsLoading && !CScriptMan::GetInstance().IsChangingMap())
     {
-        if (!m_MapName.empty())
+        if (HasMap())
         {
             m_Background.Collect();
             const tp::K_MATH::BoundingBox& Whole = m_Background.GetBox(); // to begin in the middle of it
@@ -532,19 +532,25 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         }
     }
 
-    ChoosePicture();
+    if (!m_bFollowsGame)
+    {
+        ChoosePicture();
+    }
 
     if (IsPlaying())
     {
         Game.SetPlayerInput(GetHands(Frame.m_DeltaSeconds));
         m_View.m_Position = snow::PlayableManager::GetInstance().GetPlayer()->GetPosition(); // whose surroundings count
     }
-    else
+    else if (!m_bFollowsGame)
     {
         MoveCamera(Frame.m_DeltaSeconds);
     }
 
-    UpdateListener();
+    if (!m_bFollowsGame || IsPlaying())
+    {
+        UpdateListener();
+    }
 
     if (m_bIsCollected && m_ModelChoice.m_Effect)
     {
@@ -579,7 +585,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 
     // Without a map the game stands still, but a character alone shall move.
-    if (m_MapName.empty())
+    if (!HasMap())
     {
         CGameTask::UpdateActors(Frame.m_DeltaSeconds);
     }

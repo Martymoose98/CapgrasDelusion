@@ -10,6 +10,7 @@
 #include "game/CTalkWindow.h"
 #include "game/InputManager.h"
 #include "game/MapInfoWindow.h"
+#include "game/PeopleTalks.h"
 #include "game/QuestTable.h"
 #include "game/RadioWindow.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -166,6 +167,7 @@ void GameWindows::Update(float DeltaSeconds, const char* pPhase)
     // The information window lies over a talk and takes its buttons; that the talk waits meanwhile is inferred.
     if (!HasInfo)
     {
+        PeopleTalks::GetInstance().Update();
         CTalkWindow::GetInstance().Update(Input, DeltaSeconds);
     }
 
@@ -184,6 +186,7 @@ void GameWindows::Update(float DeltaSeconds, const char* pPhase)
 
 void GameWindows::CloseAll(void)
 {
+    PeopleTalks::GetInstance().Clear();
     ScriptCaptions::GetInstance().Close(true);
     MapInfoWindow::GetInstance().Close();
     CTalkWindow::GetInstance().Close(true);

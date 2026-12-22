@@ -4,11 +4,13 @@
 #include <iterator>
 
 #include "capgras/Log.h"
+#include "game/CActorHumanNpc.h"
 #include "game/CCaptionText.h"
 #include "game/CTalkWindow.h"
 #include "game/GameProgress.h"
 #include "game/MapInfoWindow.h"
 #include "game/RadioWindow.h"
+#include "game/ScriptActors.h"
 
 /** @brief What retail's command does too: nothing at all (0x1406E5E80 and 0x14003CC50, read). */
 static void DoNothing(ScriptCall&) {}
@@ -111,6 +113,33 @@ static bool StartTalk(ScriptCall& Call)
     }
 
     return CTalkWindow::GetInstance().IsOpen();
+}
+
+/**
+ * @brief What somebody says: their number, which of their two talks (1 is a number of the radio, for when the player comes by), and the talk;
+ * a negative one takes it away. 0x1406F9270 (read).
+ */
+static void SetEventActionTalk(ScriptCall& Call)
+{
+    CActorHumanNpc* const pPerson = ScriptActors::GetInstance().FindPerson(Call.GetInt(0));
+    const int32_t Slot = Call.GetInt(1);
+    const int32_t Talk = Call.GetInt(2);
+
+    if (pPerson == nullptr || Slot < 0 || Slot >= CActorHumanNpc::kTalkCount)
+    {
+        return;
+    }
+
+    const bool IsFar = CTalkWindow::GetInstance().GetReach(Talk) == TalkRecord::Reach::Far;
+    pPerson->SetTalk(Slot, Talk, IsFar ? CActorHumanNpc::kFarShowDistance : CActorHumanNpc::kShowDistance);
+
+    // For whoever looks for somebody to talk to.
+    if (Talk >= 0)
+    {
+        const tp::K_MATH::CVector Place = pPerson->GetPosition();
+        capgras::Log("person %d at (%.2f %.2f %.2f) says %s %d", Call.GetInt(0), Place.m_X, Place.m_Y, Place.m_Z,
+                     Slot == 0 ? "talk" : "radio", Talk);
+    }
 }
 
 /** @brief 0x1407021C0 (read): the scripts have numbers of their own for the kinds of the window. */
@@ -290,6 +319,7 @@ static constexpr auto kCommands = std::to_array<ScriptCommand>({
     { "_Set2DInfo", &Set2DInfo },
     { "_SetCaption", &SetCaption },
     { "_SetCaptionBoardVisible", &ChangeCaptionBoard },
+    { "_SetEventActionTalk", &SetEventActionTalk },
     { "_SetQSTTextId", &SetQstTextId },
     { "_SetQSTTextItem", &SetQstTextItem },
     { "_SetRadio", &SetRadio },
