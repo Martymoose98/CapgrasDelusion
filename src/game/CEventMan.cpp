@@ -8,11 +8,13 @@
 #include "capgras/Log.h"
 #include "game/AssetManager.h"
 #include "game/CCamera.h"
+#include "game/CCaptionText.h"
 #include "game/CPathCamera.h"
 #include "game/CSnowCamera.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptSounds.h"
+#include "game/SkipMan.h"
 #include "game/SnowEffectMan.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/WindAreaSettingMan.h"
@@ -45,6 +47,12 @@ void CEventMan::Load(const char* pName)
     ReleaseNow();
     m_Name = pName;
     m_SoundName.clear();
+
+    if (m_bIsOff)
+    {
+        m_LoadStep = LoadStep::Failed;
+        return;
+    }
 
     SnowEffectMan::GetInstance().LoadPack(pName);
 
@@ -174,7 +182,7 @@ bool CEventMan::Start(const StartValues& Values)
     m_Cut = 0;
     m_SceneTime = m_TimeInCut = m_WholeTimeInCut = 0.0;
     m_bIsRunning = true;
-    m_bIsSkipped = m_bIsSkipWanted = false;
+    m_bIsSkipped = false;
     m_FramesToRelease = 0;
     m_Clock = {};
     m_SoundName = MakeLower(m_SoundName.empty() ? "ma_" + m_Name : m_SoundName);
@@ -198,6 +206,8 @@ bool CEventMan::Start(const StartValues& Values)
     Camera.MoveTo(static_cast<float>(m_Text.m_Cuts[0].m_Camera.m_Start));
     BeginBlock(m_Text.m_Scene);
     BeginBlock(m_Text.m_Cuts[0]);
+    ScriptCaptions::GetInstance().GetBoard().Open(false);
+    SkipMan::GetInstance().Reset();
     capgras::Log("%s begins", m_Name.c_str());
 
     return true;
@@ -258,13 +268,13 @@ bool CEventMan::UpdateSkip(void)
 
     ScreenFade& Fade = ScreenFade::GetSceneInstance();
 
-    if (!m_bIsSkipWanted)
-    {
-        return false;
-    }
-
     if (!m_bIsSkipped)
     {
+        if (!SkipMan::GetInstance().IsWanted())
+        {
+            return false;
+        }
+
         // As long as the cut goes on if that is nearly as long, and never beyond the end of the scene.
         const EventCamera& Camera = m_Text.m_Cuts[m_Cut].m_Camera;
         const float ToEnd = m_Text.m_Length - static_cast<float>(m_SceneTime);
@@ -279,6 +289,7 @@ bool CEventMan::UpdateSkip(void)
         }
 
         m_bIsSkipped = true;
+        SkipMan::GetInstance().Reset();
         Fade.HidePicture(kColour, Seconds);
         ScriptSounds::GetInstance().StopSe(kSoundSlot, Seconds);
 
@@ -426,6 +437,12 @@ void CEventMan::Finish(bool IsSkipped)
     {
         pPlayer->SetShown(m_bWasPlayerShown);
     }
+
+    // Retail can be told to leave the board once (+0x271960, read); by whom was not seen.
+    ScriptCaptions& Captions = ScriptCaptions::GetInstance();
+    Captions.GetBoard().Close(false);
+    Captions.GetBoard().HideSkipNote();
+    Captions.ClosePicture();
 
     capgras::Log("%s is over after %.2f s, in cut %d%s", m_Name.c_str(), m_SceneTime, m_Cut + 1, IsSkipped ? "; it was skipped" : "");
 }

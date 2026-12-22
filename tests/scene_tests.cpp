@@ -1,7 +1,8 @@
 /**
- * @brief Checks of the scenes of the story, without game files: their text, the camera's file, the clock, and where a sound is. Ours: the
+ * @brief Checks of the scenes of the story, without game files: their text, the camera's file, the clock, skipping, and where a sound is. Ours: the
  * scene and the files in here are written for the test. A failed check prints its line; the exit code is the number of failures.
  */
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -18,9 +19,12 @@
 #include "game/CPathCamera.h"
 #include "game/CSnowCamera.h"
 #include "game/EventSceneText.h"
+#include "game/InputManager.h"
+#include "game/PlayerInput.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptEventItem.h"
+#include "game/SkipMan.h"
 #include "libtp/effect_lib/EmtPlayer.h"
 #include "wwise/CAkPositionRepository.h"
 
@@ -244,10 +248,17 @@ static void TestClock(void)
     Item.Begin(1, "Skipped", {});
     Item.Update();
     CHECK(Scenes.GetCut() == 1 && IsNear(Scenes.GetSceneTime(), 0.1));
-    Scenes.Skip();
+    // Anything brings the note, at first Escape too; then that skips, but not in the first fifth of a second.
+    static constexpr int32_t kEarly = 5;
+    static constexpr int32_t kLater = 20;
+    static constexpr SkipInput kEscape = { true, true };
+    SkipMan& Skip = SkipMan::GetInstance();
 
     for (Frames = 0; Item.IsWaiting() && Frames < kTooMany; ++Frames)
     {
+        const bool IsPressed = Frames == 0 || Frames == kEarly || Frames == kLater;
+        Skip.Update(kFrame, IsPressed ? kEscape : SkipInput());
+        CHECK(Skip.IsWanted() == (Frames == kLater));
         Item.Update();
         Scenes.Execute(kFrame);
         ScreenFade::GetSceneInstance().Update(kFrame);
@@ -262,6 +273,50 @@ static void TestClock(void)
     Call = Callbacks.TakeNext(false);
     CHECK(Call && Call->m_Function == "Skipped" && Call->m_Arguments[0].GetInt() == (Scenes.HasBeenSkipped() ? 1 : 0));
     CHECK(Scenes.HasBeenSkipped());
+}
+
+/** @brief What brings the note and what skips, from a pad and from the keyboard. */
+static void TestSkipInput(void)
+{
+    struct Row
+    {
+        uint32_t m_PadButtons;
+        tp::hid::KeyCode m_Key;
+        bool m_bHasAny;
+        bool m_bSkips;
+    };
+
+    static constexpr Row kRows[] = {
+        { tp::hid::PAD_START, tp::hid::KeyCode::None, true, true },
+        { tp::hid::PAD_A, tp::hid::KeyCode::None, true, false },
+        { tp::hid::PAD_LEFT_STICK_X, tp::hid::KeyCode::None, true, false },
+        { tp::hid::PAD_LEFT_TRIGGER | tp::hid::PAD_RIGHT_THUMB, tp::hid::KeyCode::None, false, false },
+        { 0, tp::hid::KeyCode::Escape, true, true },
+        { 0, tp::hid::KeyCode::Space, true, false },
+    };
+
+    InputManager& Input = InputManager::GetInstance();
+
+    for (const Row& Wanted : kRows)
+    {
+        tp::hid::Keyboard::KeySet Keys;
+        std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads = {};
+        Pads[0].m_bIsConnected = true;
+        Input.Update(Keys, {}, Pads, true);
+        Input.Update(Keys, {}, Pads, true);
+        CHECK(!Input.GetSkipInput().m_bHasAny && !Input.GetSkipInput().m_bSkips);
+
+        Keys.set(static_cast<size_t>(Wanted.m_Key), Wanted.m_Key != tp::hid::KeyCode::None);
+        Pads[0].m_Buttons = Wanted.m_PadButtons;
+        Input.Update(Keys, {}, Pads, true);
+        CHECK(Input.GetSkipInput().m_bHasAny == Wanted.m_bHasAny && Input.GetSkipInput().m_bSkips == Wanted.m_bSkips);
+
+        // Holding Start or Escape is not enough.
+        Input.Update(Keys, {}, Pads, true);
+        CHECK(!Input.GetSkipInput().m_bSkips);
+    }
+
+    Input.Update({}, {}, {}, false);
 }
 
 static void TestPosition(void)
@@ -297,6 +352,7 @@ int main(void)
     TestText();
     TestCamera();
     TestClock();
+    TestSkipInput();
     TestPosition();
 
     printf("scene_tests: %d failures\n", s_Failures);

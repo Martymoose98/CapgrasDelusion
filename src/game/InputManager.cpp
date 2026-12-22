@@ -145,6 +145,7 @@ void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mou
     m_bWasInactive = !IsActive;
     m_MenuInput = MenuInput();
     m_PlayerInput = PlayerInput();
+    m_SkipInput = SkipInput();
 
     if (!IsCounting)
     {
@@ -211,6 +212,12 @@ void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mou
     {
         m_bIsPadInUse = false;
     }
+
+    // Of the pad all but the triggers and pressing the sticks. A key or a button of the mouse counts for as long as it is held.
+    static constexpr uint32_t kAnyButtonOfScenes = 0xFFFF;
+    const uint32_t PadPressed = PlayerPad.GetPressed();
+    m_SkipInput.m_bHasAny = (PadPressed & kAnyButtonOfScenes) != 0 || m_Mouse.GetHeld() != 0 || m_Keyboard.IsAnyHeld();
+    m_SkipInput.m_bSkips = (PadPressed & tp::hid::PAD_START) != 0 || m_Keyboard.IsPressed(KeyCode::Escape);
 
     UpdatePlayerInput();
 }

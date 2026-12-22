@@ -262,6 +262,7 @@ const char* Options::GetUsage(void) noexcept
            "it saves only if there is a --save-folder.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
            "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
+           "           [--no-scenes]: those of the story are over as soon as a script starts them\n"
            "           [--radio <number>] [--talk <number>[,<kind of window>]] [--info <number>[,<number for a tag>]...]\n"
            "           [--caption <number>], as soon as a map with --view is there\n"
            "           [--flags <number>,...]: flags of the story that are on before a map with --scripts begins\n"
@@ -314,6 +315,10 @@ bool Options::ParseFlag(const std::string& Name)
     else if (Name == "--no-sound")
     {
         m_bHasSound = false;
+    }
+    else if (Name == "--no-scenes")
+    {
+        m_bHasScenes = false;
     }
     else if (Name == "--scripts")
     {
