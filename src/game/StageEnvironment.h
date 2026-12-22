@@ -5,7 +5,6 @@
 #include <span>
 
 #include "libtp/fwk/ResourceManager.h"
-#include "libtp/gx/KawaseBloomPass.h"
 #include "libtp/gx/PfxSettings.h"
 #include "libtp/math/KMath.h"
 #include "libtp/rs/SceneLights.h"
@@ -41,7 +40,7 @@ struct StageExposure
     uint8_t m_bIsAutomatic;
     uint8_t m_Filler11[3];
     uint32_t m_CurveIndex; // in exposure_offset_curve_setting.bxon; 0 in every stage and area, and that curve is empty (measured)
-    float m_Measure[6];    // for what measures the picture: 0.5, 0.5, 0.75, 1.5, -1, -1 in most; not taken apart
+    float m_Measure[6];    // how the picture is measured: tp::gx::LuminanceMeasure without its switch
 };
 
 static_assert(offsetof(StageExposure, m_bIsAutomatic) == 16);

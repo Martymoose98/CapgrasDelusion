@@ -184,6 +184,24 @@ void Texture::Unmap(void) noexcept
     }
 }
 
+void Texture::CopyRows(const SubresourceLayout& Layout, const D3D11_MAPPED_SUBRESOURCE& Mapped, bool IsUpload)
+{
+    const size_t RowSize = std::min<size_t>(static_cast<size_t>(Layout.m_RowPitch), Mapped.RowPitch);
+
+    for (uint32_t Slice = 0; Slice < Layout.m_Depth; ++Slice)
+    {
+        uint8_t* Ours = m_Memory.data() + Layout.m_Offset + Layout.m_SlicePitch * Slice;
+        uint8_t* Theirs = static_cast<uint8_t*>(Mapped.pData) + size_t{ Mapped.DepthPitch } * Slice;
+
+        for (uint32_t Row = 0; Row < Layout.m_RowCount; ++Row)
+        {
+            memcpy(IsUpload ? Theirs : Ours, IsUpload ? Ours : Theirs, RowSize);
+            Ours += Layout.m_RowPitch;
+            Theirs += Mapped.RowPitch;
+        }
+    }
+}
+
 void Texture::FlushMapped(ID3D11DeviceContext& Context)
 {
     if (!m_bDirty)
@@ -202,22 +220,23 @@ void Texture::FlushMapped(ID3D11DeviceContext& Context)
             return;
         }
 
-        const SubresourceLayout& Layout = m_Layouts[Index];
-        const size_t RowSize = std::min<size_t>(static_cast<size_t>(Layout.m_RowPitch), Mapped.RowPitch);
+        CopyRows(m_Layouts[Index], Mapped, true);
+        Context.Unmap(m_Resource.Get(), Index);
+    }
+}
 
-        for (uint32_t Slice = 0; Slice < Layout.m_Depth; ++Slice)
+void Texture::ReadBack(ID3D11DeviceContext& Context)
+{
+    for (uint32_t Index = 0; Index < GetSubresourceCount() && m_Desc.m_Usage == TextureUsage::Readback; ++Index)
+    {
+        D3D11_MAPPED_SUBRESOURCE Mapped = {};
+
+        if (!Check(Context.Map(m_Resource.Get(), Index, D3D11_MAP_READ, 0, &Mapped), "to read a texture"))
         {
-            const uint8_t* Source = m_Memory.data() + Layout.m_Offset + Layout.m_SlicePitch * Slice;
-            uint8_t* Target = static_cast<uint8_t*>(Mapped.pData) + size_t{ Mapped.DepthPitch } * Slice;
-
-            for (uint32_t Row = 0; Row < Layout.m_RowCount; ++Row)
-            {
-                memcpy(Target, Source, RowSize);
-                Source += Layout.m_RowPitch;
-                Target += Mapped.RowPitch;
-            }
+            return;
         }
 
+        CopyRows(m_Layouts[Index], Mapped, false);
         Context.Unmap(m_Resource.Get(), Index);
     }
 }

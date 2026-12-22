@@ -86,6 +86,7 @@ private:
     bool m_bIsPrepared = false;
     bool m_bIsCollected = false;
     bool m_bHasFailed = false;
+    bool m_bHasMeasured = false;
     uint64_t m_DrawnFrames = 0;
 
     tp::rs::System m_Renderer;

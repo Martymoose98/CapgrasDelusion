@@ -170,7 +170,7 @@ bool StageEnvironmentManager::SetStageOfMap(const char* MapName)
     }
 
     const std::span<const StageAreaRecord> Areas = m_Files.FindAreas(MapName);
-    SetStage(*Record, Areas, m_Files.GetDisplayMapSettings());
+    SetStage(*Record, Areas, m_Files.GetDisplayMapSettings(), m_Files.FindBloomSetting(Record->m_BloomIndex));
     capgras::Log("%s: surroundings %u, %zu records for its areas", MapName, static_cast<uint32_t>(Stage), Areas.size());
 
     return ChangeTo(EnvironmentAreas::kMapPattern, 0.0f);
@@ -185,15 +185,22 @@ bool StageEnvironmentManager::SetStage(StageId Stage)
         return false;
     }
 
-    SetStage(*Record, {}, m_Files.GetDisplayMapSettings());
+    SetStage(*Record, {}, m_Files.GetDisplayMapSettings(), m_Files.FindBloomSetting(Record->m_BloomIndex));
 
     return ChangeTo(EnvironmentAreas::kMapPattern, 0.0f);
 }
 
 void StageEnvironmentManager::SetStage(const StageEnvironmentRecord& Stage, std::span<const StageAreaRecord> Areas,
-                                       std::span<const tp::gx::DisplayMapSetting> DisplayMaps)
+                                       std::span<const tp::gx::DisplayMapSetting> DisplayMaps, const tp::gx::BloomSetting* Bloom)
 {
-    m_Numbers.assign(kNumberCount, MakeSettings(Stage, DisplayMaps));
+    StageSettings Whole = MakeSettings(Stage, DisplayMaps);
+
+    if (Bloom != nullptr)
+    {
+        Whole.m_Bloom = *Bloom;
+    }
+
+    m_Numbers.assign(kNumberCount, Whole);
     m_Number = kNoNumber;
 
     for (const StageAreaRecord& Area : Areas)
@@ -401,4 +408,12 @@ tp::gx::ExposureSettings MakeExposureSettings(const StageSettings& Settings) noe
     return {
         Source.m_bIsAutomatic != 0, Source.m_LeastEv, Source.m_GreatestEv, Source.m_Compensation, Source.m_Speed, Settings.m_ManualEv
     };
+}
+
+tp::gx::LuminanceMeasure MakeLuminanceMeasure(const StageSettings& Settings) noexcept
+{
+    const StageExposure& Source = Settings.m_Exposure;
+    const auto& [CenterX, CenterY, Area, CenterWeight, PixelLimit, SkyEv] = Source.m_Measure;
+
+    return { Source.m_bIsAutomatic != 0, { CenterX, CenterY }, Area, CenterWeight, PixelLimit, SkyEv };
 }

@@ -14,6 +14,7 @@
 #include "capgras/Log.h"
 #include "game/TitleSceneShaders.h"
 #include "libtp/gx/GxRenderSystem.h"
+#include "libtp/gx/PfxSystem.h"
 #include "libtp/gx/ResTexture.h"
 #include "libtp/res/ResXonAssetParam.h"
 
@@ -111,7 +112,7 @@ bool TitleSceneView::Initialize(const TitleScene& Scene)
 {
     m_pScene = &Scene;
     m_EnvironmentFiles.Load();
-    m_BloomShaders = tp::fwk::ResourceManager::GetInstance().Load(tp::gx::KawaseBloomPass::kShaderPackName);
+    m_BloomShaders = tp::fwk::ResourceManager::GetInstance().Load(tp::gx::PfxSystem::kShaderPackName);
 
     if (!CreatePipelines())
     {

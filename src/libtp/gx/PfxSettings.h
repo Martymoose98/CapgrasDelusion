@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "libtp/math/KMath.h"
+
 namespace tp::gx
 {
 
@@ -84,6 +86,79 @@ struct ScreenGradientSetting
 
 static_assert(sizeof(ScreenGradientSetting) == 40);
 
+/** @brief Which pass answers to a BloomSetting. 0x1408F8180 and 0x1408FEB20 (read). */
+enum class BloomKind : uint8_t
+{
+    None = 0,
+    Bloom = 1,  // tp::gx::BloomPass, which no record of the game's asks for (measured): not built
+    Kawase = 3, // tp::gx::KawaseBloomPass
+};
+
+/**
+ * @brief A record of bloom_setting.bxon, in the order in which the renderer's settings hold it from +108 on (read). The fields are named
+ * after the shaders' constants that they end up in.
+ */
+struct BloomSetting
+{
+    float m_Intensity = 1.0f;
+    float m_Unknown4 = 0.0f; // the Kawase bloom does not read it
+    float m_Threshold = 0.0f;
+    float m_UpperLimit = 0.0f;
+    float m_Deviation = 1.0f;   // of the Gauss curve, in pixels of the largest step; the smaller ones have twice of it
+    float m_BlurRate = 1.0f;    // how much of the blurred picture is added
+    float m_BaseRate = 1.0f;    // how much of the picture itself stays
+    float m_LevelWeight = 1.0f; // how much more each smaller picture counts than the one before
+    BloomKind m_Kind = BloomKind::None;
+    uint8_t m_Quality = 1; // 0 to 3: how far the light spreads, and with how many samples
+    uint8_t m_Padding22[2] = {};
+};
+
+static_assert(sizeof(BloomSetting) == 36);
+
+/** @brief The smoothing of edges over time: the picture is mixed with the last one, as far as that one still fits. */
+struct TaaSetting
+{
+    bool m_bEnabled = true;    // +100
+    uint8_t m_Quality = 0;     // +101: 0 to 3. 0x1407EF169 writes a 0 over what the player's settings say (read)
+    float m_Gamma = 0.8f;      // +92: how far, in standard deviations of the pixels round it, a colour of the last picture may be off
+    float m_LerpFactor = 0.5f; // +96: the part of the last picture
+};
+
+/** @brief The smoothing of edges by the finished picture alone. */
+struct FxaaSetting
+{
+    bool m_bEnabled = true; // +104
+    uint8_t m_Quality = 1;  // +105: 0 to 3
+};
+
+/**
+ * @brief How the brightness of the picture is measured, which an automatic exposure follows. A stage's record has the six numbers; the
+ * initial values are those of a scene without a tp::gx::SceneExposure (0x1407E90EA, read).
+ */
+struct LuminanceMeasure
+{
+    bool m_bEnabled = false;            // +1448
+    float m_Center[2] = { 0.5f, 0.5f }; // +1452: where the samples are closest to each other, in parts of the picture
+    float m_Area = 1.0f;                // +1460: how much of the picture they cover
+    float m_CenterWeight = 1.0f;        // +1464: above 1 there are more of them near the centre
+    float m_PixelLimit = -1.0f;         // no pixel counts for more than this; below 0: without a limit
+    float m_SkyEv = -1.0f;              // the exposure value that the sky counts for, whatever it looks like; below 0: as it looks
+};
+
+/**
+ * @brief The camera of this frame and the last, with the layout of CbVelocity in pfx_velocity_p: the rows of a matrix lie in the registers.
+ * Retail has the matrices one by one at +1108 to +1331 and multiplies them in 0x1408F36E0 (read).
+ */
+struct PfxCamera
+{
+    K_MATH::CMatrix m_InverseViewProjection;
+    K_MATH::CMatrix m_PreviousViewProjection;
+    float m_ProjectionOffset[2] = {}; // +1332: a part of a pixel by which the camera is shifted; retail never does it (inferred)
+    float m_PreviousProjectionOffset[2] = {};
+};
+
+static_assert(sizeof(PfxCamera) == 144);
+
 /**
  * @brief What the post effects are set to: the part of retail's 1,472 bytes that is built. 0x1407EDD40 fills them from
  * tp::fwk::GraphicsSettings once a frame (read); the initial values are those of 0x140896760 (read).
@@ -92,10 +167,15 @@ struct PfxSettings
 {
     bool m_bEnabled = true;                       // +0: without it the picture is only copied
     DisplayOutput m_Output = DisplayOutput::Srgb; // +1
-    float m_UserGamma = 1.0f;                     // +8; who writes it is not read
+    float m_UserGamma = 1.0f;                     // +8: the player's brightness, 1.5 to 0.5 in steps of 0.1 (0x1403B3E30, read)
     DisplayMapSetting m_DisplayMap;               // +12
-    ScreenGradientSetting m_Gradient;             // +1052
+    TaaSetting m_Taa;
+    FxaaSetting m_Fxaa;
+    BloomSetting m_Bloom;             // +108
+    ScreenGradientSetting m_Gradient; // +1052
+    PfxCamera m_Camera;
     bool m_bCalibrates = false; // +1432: the screens on which the player sets up the display; the last pass leaves them as they are
+    LuminanceMeasure m_Measure;
 };
 
 } // namespace tp::gx

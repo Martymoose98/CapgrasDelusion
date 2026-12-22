@@ -321,15 +321,22 @@ void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
     const StageSettings& Surroundings = Environment.GetSettings();
     const tp::gx::ExposureSettings Settings = MakeExposureSettings(Surroundings);
 
-    if (Settings.m_bIsAutomatic)
+    const std::optional<float> Measured = m_Renderer.GetMeasuredEv();
+    m_Exposure.SetSettings(Settings);
+    m_Exposure.Update(Measured, DeltaSeconds);
+
+    if (!m_bHasMeasured && Measured && Settings.m_bIsAutomatic)
     {
-        capgras::NotBuilt(0x1407DFE40, "the brightness of the picture, which an automatic exposure follows");
+        m_bHasMeasured = true;
+        capgras::Log("the picture asks for an exposure of %.2f; the stage allows %.2f to %.2f", *Measured, Settings.m_LeastEv,
+                     Settings.m_GreatestEv);
     }
 
-    m_Exposure.SetSettings(Settings);
-    m_Exposure.Update(std::nullopt, DeltaSeconds);
-    m_Renderer.GetPfxSettings().m_DisplayMap = Surroundings.m_DisplayMap;
-    m_Renderer.GetPfxSettings().m_Gradient = Surroundings.m_Gradient;
+    tp::gx::PfxSettings& Effects = m_Renderer.GetPfxSettings();
+    Effects.m_DisplayMap = Surroundings.m_DisplayMap;
+    Effects.m_Gradient = Surroundings.m_Gradient;
+    Effects.m_Bloom = Surroundings.m_Bloom;
+    Effects.m_Measure = MakeLuminanceMeasure(Surroundings);
 }
 
 void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)

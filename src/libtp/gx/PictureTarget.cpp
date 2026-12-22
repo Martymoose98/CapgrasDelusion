@@ -19,16 +19,16 @@ bool PictureTarget::Initialize(rhi::Device& Device, const char* Name, rhi::Forma
     Desc.m_Height = std::max(Height, 1u);
     Desc.m_Format = Format;
 
-    const rhi::RefPtr<rhi::Texture> Texture = Device.CreateTexture(Name, Desc);
+    m_Texture = Device.CreateTexture(Name, Desc);
     const rhi::RefPtr<rhi::RenderTargetView> Target =
-        Texture ? Device.CreateRenderTargetView(*Texture) : rhi::RefPtr<rhi::RenderTargetView>();
+        m_Texture ? Device.CreateRenderTargetView(*m_Texture) : rhi::RefPtr<rhi::RenderTargetView>();
 
     if (!Target)
     {
         return false;
     }
 
-    m_View = Device.CreateTextureView(*Texture);
+    m_View = Device.CreateTextureView(*m_Texture);
     m_Lump = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({ &Target, 1 }));
     m_Width = Desc.m_Width;
     m_Height = Desc.m_Height;

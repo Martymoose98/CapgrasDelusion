@@ -109,10 +109,14 @@ add_library(libtp STATIC
     src/libtp/gi/LightmapUvMap.h
     src/libtp/gi/ResEnlightenLightmapUV.cpp
     src/libtp/gi/ResEnlightenLightmapUV.h
+    src/libtp/gx/BrightnessPass.cpp
+    src/libtp/gx/BrightnessPass.h
     src/libtp/gx/CopyPass.cpp
     src/libtp/gx/CopyPass.h
     src/libtp/gx/DisplayMapPass.cpp
     src/libtp/gx/DisplayMapPass.h
+    src/libtp/gx/FxaaPass.cpp
+    src/libtp/gx/FxaaPass.h
     src/libtp/gx/GxCentral.cpp
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
@@ -121,6 +125,8 @@ add_library(libtp STATIC
     src/libtp/gx/IPfxPass.h
     src/libtp/gx/KawaseBloomPass.cpp
     src/libtp/gx/KawaseBloomPass.h
+    src/libtp/gx/LumaPass.cpp
+    src/libtp/gx/LumaPass.h
     src/libtp/gx/Material.cpp
     src/libtp/gx/Material.h
     src/libtp/gx/MaterialInstance.cpp
@@ -129,6 +135,7 @@ add_library(libtp STATIC
     src/libtp/gx/MaterialPipeline.h
     src/libtp/gx/MeshHead.cpp
     src/libtp/gx/MeshHead.h
+    src/libtp/gx/PassConstants.h
     src/libtp/gx/PassProgram.cpp
     src/libtp/gx/PassProgram.h
     src/libtp/gx/PfxSettings.h
@@ -148,8 +155,12 @@ add_library(libtp STATIC
     src/libtp/gx/SceneLight.h
     src/libtp/gx/SceneMesh.cpp
     src/libtp/gx/SceneMesh.h
+    src/libtp/gx/TaaPass.cpp
+    src/libtp/gx/TaaPass.h
     src/libtp/gx/TexHead.cpp
     src/libtp/gx/TexHead.h
+    src/libtp/gx/VelocityPass.cpp
+    src/libtp/gx/VelocityPass.h
     src/libtp/hid/Keyboard.cpp
     src/libtp/hid/Keyboard.h
     src/libtp/hid/Mouse.cpp
@@ -238,6 +249,8 @@ add_library(libtp STATIC
     src/libtp/rs/PassOETF.h
     src/libtp/rs/PassPostProcess.cpp
     src/libtp/rs/PassPostProcess.h
+    src/libtp/rs/PassPseudoLightAccumBuffer.cpp
+    src/libtp/rs/PassPseudoLightAccumBuffer.h
     src/libtp/rs/PassShadow.cpp
     src/libtp/rs/PassShadow.h
     src/libtp/rs/PassShadowBlur.cpp
@@ -423,6 +436,8 @@ add_library(game STATIC
     src/game/TextTable.h
     src/game/TitleBG.cpp
     src/game/TitleBG.h
+    src/game/TitleBloom.cpp
+    src/game/TitleBloom.h
     src/game/TitleEffects.cpp
     src/game/TitleEffects.h
     src/game/TitleMenu.cpp
