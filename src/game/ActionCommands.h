@@ -913,6 +913,7 @@ struct RaiseFlag
         Flag_Magic135 = 135, // these five go to the magic that waits for them, 0x14053C590
         Flag_MagicShoots = 136,
         Flag_Magic137 = 137,
+        Flag_ChargeMayTurn = 138, // the pose with a charged magic: from here on its feet step round with the body
         Flag_LanceFlies = 139,
         Flag_Magic140 = 140,
     };

@@ -266,6 +266,13 @@ public:
     /** @brief It aims at whoever has struck against its guard, until it is told null. */
     virtual void AimAtGuarded(const CActor* /*pWhom*/) noexcept {}
 
+    /** @brief The hands of the book join, or strike: commands 119 and 120. */
+    virtual void TellMagic(const command::JoinHands& /*How*/) {}
+    virtual void TellMagic(const command::StrikeWithHand& /*How*/) {}
+
+    /** @brief How fast the body turned in the last frame, radians a second, to the left above 0. +0x5FE04. */
+    float GetTurnRate(void) const noexcept { return m_TurnRate; }
+
     /** @brief A flag that only the state understands. */
     void TellState(uint8_t Flag);
 
@@ -516,6 +523,7 @@ private:
     bool m_bDashesByItself = false;                              // 0x1411FE0EF
     float m_TurnStep = 0.0f;                                     // +0x5FDE4, of this frame
     float m_TurnSpeed = 0.0f;                                    // +0x5FE00
+    float m_TurnRate = 0.0f;                                     // +0x5FE04
     float m_AngleToGo = 0.0f;                                    // +0x5FE08
     float m_AirTime = 0.0f;                                      // +0x5FE0C
     float m_FallDepth = 0.0f;                                    // +0x5FE10

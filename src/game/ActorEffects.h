@@ -82,6 +82,15 @@ struct EffectLook
 
 static_assert(offsetof(EffectLook, m_bByBlow) == 0x3C && sizeof(EffectLook) == 72);
 
+/** @brief Both in one: what a table has of an effect of an actor. */
+struct EffectOfActor
+{
+    EffectLook m_Look;
+    EffectPlace m_Place;
+};
+
+static_assert(sizeof(EffectOfActor) == 160);
+
 /** @brief The turn of what stands on a slope and looks ahead as far as the slope allows. 0x1406DBAA0 (read). */
 tp::K_MATH::CMatrix StandOn(const tp::K_MATH::CVector& Normal, const tp::K_MATH::CVector& Forward) noexcept;
 
@@ -100,6 +109,9 @@ public:
 
     /** @brief 132: 0x1401532D0 (read). @return names nothing if there is no such effect. */
     tp::effect_lib::CEffectHandle Start(const EffectLook& Look, const EffectPlace& Place);
+
+    /** @brief 133: 0x1400EA8C0 (read). */
+    tp::effect_lib::CEffectHandle Start(const EffectOfActor& Which) { return Start(Which.m_Look, Which.m_Place); }
 
     /** @brief 130: 0x140153660 (read), in the world: it stays there, and neither the weapon nor the model makes it larger. */
     tp::effect_lib::CEffectHandle StartAt(const EffectLook& Look, const tp::K_MATH::CMatrix& Place);

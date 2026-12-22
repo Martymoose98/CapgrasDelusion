@@ -66,6 +66,7 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 114, 115 | whether the head may turn, and how fast (**NeckRotationActive**, **NeckRotationSpeedRate**; [companions.md](../companions.md)) |
 | 116 | whether the head turns to the book (**NeckRotationToWhiteBook**) |
 | 118 | how much of the motion a swinging joint keeps, in how many seconds, until the end of the action or of the state (**SetBonePhysicsRate**; [swinging_bones.md](swinging_bones.md)) |
+| 119, 120 | the hands that the book has made become one; that one strikes, with hits of its own ([magic.md](../magic.md), section 2) |
 | 121 | two other bones for the weapon while the action lasts, for when it is away and when it is in the hand (**ChangeWeaponAttach**) |
 | 134, 135 | lets the edges of the player, the weapon or the book light up, by a name, until the end of the action or of the state, or for good (**ModelRimFlash**); ends that by a number |
 | 137, 139, 172 | starts an effect: by its name; the one that a set has for the ground; for the book that flies along (**Effect**; section 4) |

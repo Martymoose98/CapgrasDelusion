@@ -641,6 +641,8 @@ add_library(game STATIC
     src/game/ActionStateController.h
     src/game/ActionMagic.cpp
     src/game/ActionMagic.h
+    src/game/ActionMagicBlackHand.cpp
+    src/game/ActionMagicBlackHand.h
     src/game/ActionMagicController.cpp
     src/game/ActionMagicController.h
     src/game/ActionSounds.cpp
@@ -669,6 +671,10 @@ add_library(game STATIC
     src/game/ActorPlayable.h
     src/game/ActorTask.cpp
     src/game/ActorTask.h
+    src/game/ActorBlackHand.cpp
+    src/game/ActorBlackHand.h
+    src/game/ActorSnowModel.cpp
+    src/game/ActorSnowModel.h
     src/game/ActorWhiteBook.cpp
     src/game/ActorWhiteBook.h
     src/game/AppDecalManager.cpp
@@ -895,6 +901,8 @@ add_library(game STATIC
     src/game/HitBlood.cpp
     src/game/HitBlood.h
     src/game/HitStatus.h
+    src/game/HitEffects.cpp
+    src/game/HitEffects.h
     src/game/HitStop.cpp
     src/game/HitStop.h
     src/game/InfoWindow.cpp
@@ -915,6 +923,8 @@ add_library(game STATIC
     src/game/LoadingScreen.cpp
     src/game/LoadingScreen.h
     src/game/LookDirection.h
+    src/game/MagicMarker.cpp
+    src/game/MagicMarker.h
     src/game/MagicSpec.cpp
     src/game/MagicSpec.h
     src/game/MapInfoWindow.cpp
@@ -1096,6 +1106,8 @@ add_library(game STATIC
     src/game/StateActionGuard.h
     src/game/StateActionLadder.cpp
     src/game/StateActionLadder.h
+    src/game/StateActionMagicCharge.cpp
+    src/game/StateActionMagicCharge.h
     src/game/StateActionMove.cpp
     src/game/StateActionMove.h
     src/game/StateActionOpenDoor.cpp

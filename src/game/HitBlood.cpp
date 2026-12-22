@@ -301,7 +301,7 @@ void HitBlood::StainGround(const CActorVehicle& Who, const DamageResult& Result,
         if (IsAimed)
         {
             const CVector Way = tp::K_MATH::Normalize(pAttacker->GetWaist() - Waist);
-            const CMatrix Turn = tp::K_MATH::MakeRotationY(DrawStainAngle(Hit.m_pSpec->m_SwingAngles[2]));
+            const CMatrix Turn = tp::K_MATH::MakeRotationY(DrawStainAngle(Hit.m_pSpec->m_SoftEffect.m_Angles[2]));
             Point = Point + tp::K_MATH::Transform(Turn, Way) * Radius;
         }
         else

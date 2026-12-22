@@ -6,6 +6,7 @@
 #include <string>
 
 #include "game/ActionMagicController.h"
+#include "game/MagicMarker.h"
 #include "game/ActorActionBody.h"
 #include "game/LerpParameter.h"
 #include "game/PlayerNeckController.h"
@@ -202,8 +203,14 @@ public:
     void KeepWishes(bool Value) noexcept override { m_bKeepsWishes = Value; }
     void ForgetWishes(void) noexcept override { m_KeptButtons = {}; }
     void TellMagic(uint8_t Flag, float Number) override { m_Magic.OnMessage(Flag, Number); }
+    void TellMagic(const command::JoinHands& How) override { m_Magic.OnJoin(How); }
+    void TellMagic(const command::StrikeWithHand& How) override { m_Magic.OnStrike(How); }
     void OnMagicAction(Wish Which, bool Begins) override { m_Magic.OnAction(Which, Begins); }
     const ActionMagicController& GetMagic(void) const noexcept { return m_Magic; }
+    MagicMarker& GetMagicMarker(void) noexcept { return m_MagicMarker; }
+
+    /** @brief What a magic is called in the names of actions. 0x1412FB370 (read). */
+    static const char* GetWordOfMagic(Wish Which) noexcept;
 
     /** @brief At the start of the story there are only quick blows, on both buttons. +0x6B774, _SetPlayerLimitMode. */
     void SetLimited(bool Value) noexcept { m_bIsLimited = Value; }
@@ -412,6 +419,9 @@ private:
     /** @brief The book says that there is not enough power for a magic. 0x1406CA720 (read), but for the picture as a whole. */
     void RefuseMagic(void);
 
+    /** @brief Stands there and charges, if nothing else is asked for: at 0x1406CF346 in 0x1406CDEC0 (read). */
+    bool PoseWithMagic(void);
+
     const PlayerPart* FindPart(int32_t Number) const noexcept;
 
     tp::K_MATH::CMatrix GetWeaponBase(void) const noexcept;
@@ -424,6 +434,7 @@ private:
 
     PlayerRecovery m_Recovery;                   // +0x60788
     ActionMagicController m_Magic{ *this };      // +0x67CA0
+    MagicMarker m_MagicMarker;                   // +0x6DA20
     bool m_bMagicStaysFull = false;              // +0x6B780
     float m_RefusedSeconds = 0.0f;               // +0x6B714; retail has one for each button
     PlayerInput m_Input;                         // +0x15CE8 and on

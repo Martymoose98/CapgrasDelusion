@@ -139,7 +139,7 @@ public:
 
     /**
      * @brief To which side of the line to the attacker a stain goes: the one to which the blade has swung. In 0x1401920A0 (read).
-     * @param Swing radians, DamageHitSpec::m_SwingAngles[2]
+     * @param Swing radians, the third angle of DamageHitSpec::m_SoftEffect
      * @return radians
      */
     static float DrawStainAngle(float Swing) noexcept;

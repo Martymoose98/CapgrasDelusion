@@ -241,6 +241,12 @@ has a speed for each of them. At level 1 the pipe of 27 is step 4 of 0 to 9.
 **Hit stop.** When a blow has cost life, actors and camera stand still or go slowly for the time that the blow says, times two factors by the kind of weapon
 (0x1406A8B00; `player_spec_app.bxon`). The same place has the factor on life of 0x1400E34B0.
 
+**What is seen and heard where it meets** (0x1406A6D60, read). Only of a hit that costs life, and nothing of it when a guard has held. The hit's own
+record has three effects and three sounds: for anybody (+0xB0, +0x224), for a soft body (+0x12C, +0x228) and for a hard one (+0x1A8, +0x22C; slot 218 of
+who is hit), and at +0x20 the shake of the camera. They are on the skin of the ball that was hit, towards the middle of the hit, and look to whoever has
+struck. An effect is 124 bytes: offset, angles, by how much both may differ by chance, and then a look as in [actions.md](actions.md#4-effects-and-steps).
+The factors by weapon and enemy change size and speed. What a hand of the book hits goes the same way.
+
 **Whom it is meant for** (0x1405469D0, the part of the player at +0x64038). Every hit ball of everybody that the player can strike is a candidate, if it is within 12 m of a point
 9 m before the camera and nothing stands between. The best one wins:
 
@@ -303,7 +309,7 @@ the button, and the motion takes the player along. Not measured: any of it besid
    Reeling and dying are built, too (section 4), evading and guarding. Still to come: RoundDodge, which goes round an enemy.
 4. **The large shade** (`CActorMachomanLeader`), which the story begins with: it comes to the player, strikes, is hit and killed. Not built: the attack in which it rolls, going round the player
    between two blows, and the bullets of two of its blows. Then the small one with the sword.
-5. **Magic**: `snow::ActionMagicBlackBullet` and the player's bullets, `BulletMan`.
+5. **Magic**: `snow::ActionMagicBlackBullet` and the player's bullets, `BulletMan` (built, [magic.md](../magic.md)).
 6. With 2 and 3: the blurs, the glitch and the loss of colour ([renderer.md](../renderer.md), section 9.9), which hits and little life ask for.
 
 Not settled: what slot 119 does with the difficulty (it says how much life the electric hits of some bosses take, numbers 257 and 258);

@@ -24,8 +24,6 @@ using tp::K_MATH::kForwardColumn;
 using tp::K_MATH::kLeftColumn;
 using tp::K_MATH::kTranslationColumn;
 using tp::K_MATH::kUpColumn;
-using tp::mot::MotionChannel;
-using tp::mot::MotionPlayer;
 
 namespace snow
 {
@@ -223,10 +221,11 @@ const BookLocationSet* ActorWhiteBook::FindSet(const char* Name) const noexcept
     return Found != Sets.end() ? &*Found : nullptr;
 }
 
-void ActorWhiteBook::SetPlaceOfMagic(const char* SetName, const CVector& Direction) noexcept
+void ActorWhiteBook::SetPlaceOfMagic(const char* SetName, const CVector& Direction, const CVector& Offset) noexcept
 {
     m_pSetOfMagic = SetName != nullptr ? FindSet(SetName) : nullptr;
     m_WayOfMagic = { Direction.m_X, 0.0f, Direction.m_Z };
+    m_OffsetOfMagic = Offset;
 }
 
 void ActorWhiteBook::ChooseSet(const char* Name) noexcept
@@ -277,108 +276,6 @@ void ActorWhiteBook::LimitWay(const CMatrix& Axes, const CVector& Rates) noexcep
     }
 }
 
-/** @brief What follows the character's name in that of a motion. */
-static const char* GetEndOf(const char* Name) noexcept
-{
-    const char* const pMark = strchr(Name, '_');
-
-    return pMark != nullptr ? pMark : Name;
-}
-
-bool ActorWhiteBook::PlayMotion(const char* Name, bool Loops, bool OnlyIfOther, float BlendFrames, float StartFrame)
-{
-    static constexpr float kSecondsPerFrame = 1.0f / kFramesPerSecond;
-
-    m_NextMotion.reset();
-    const MotionChannel* const pChannel = GetMotion().GetChannel(0);
-
-    if (pChannel == nullptr || Name == nullptr)
-    {
-        return false;
-    }
-
-    const tp::mot::MotionPackages& Motions = GetMotion().GetMotions();
-
-    for (int32_t Index = 0; Index < Motions.GetCount(); ++Index)
-    {
-        const std::string Known = Motions.GetName(Index);
-
-        if (Known.empty() || (_stricmp(Name, Known.c_str()) != 0 && _stricmp(GetEndOf(Name), GetEndOf(Known.c_str())) != 0))
-        {
-            continue;
-        }
-
-        if (const MotionPlayer* const pNow = pChannel->GetCurrent(); OnlyIfOther && pNow != nullptr && pNow->GetMotion() == Index)
-        {
-            return true;
-        }
-
-        tp::mot::MotionOrder Order;
-        Order.m_Motion = Index;
-        Order.m_BlendTime = BlendFrames * kSecondsPerFrame;
-        Order.m_bLoops = Loops || Motions.Get(Index).Loops();
-        Order.m_Frame = StartFrame;
-
-        return Play(0, Order);
-    }
-
-    return false;
-}
-
-void ActorWhiteBook::QueueMotion(const char* Name, float BlendFrames, float BlendCurve)
-{
-    m_NextMotion = QueuedMotion{ Name, BlendFrames, BlendCurve };
-}
-
-void ActorWhiteBook::PlayQueuedMotion(void)
-{
-    if (!m_NextMotion || !HasMotionEnded())
-    {
-        return;
-    }
-
-    const QueuedMotion Next = *m_NextMotion;
-    PlayMotion(Next.m_Name.c_str(), true, false, Next.m_BlendFrames, 0.0f);
-    SetMotionSpeed(1.0f);
-
-    // For the motions after this one.
-    if (MotionChannel* const pChannel = GetMotion().GetChannel(0))
-    {
-        pChannel->SetFadeCurve(Next.m_BlendCurve);
-    }
-}
-
-void ActorWhiteBook::SetMotionSpeed(float Speed) noexcept
-{
-    if (MotionChannel* const pChannel = GetMotion().GetChannel(0))
-    {
-        pChannel->SetSpeed(Speed);
-    }
-}
-
-bool ActorWhiteBook::HasMotionEnded(void) const noexcept
-{
-    const MotionChannel* const pChannel = GetMotion().GetChannel(0);
-
-    return pChannel != nullptr && pChannel->HasEnded();
-}
-
-bool ActorWhiteBook::IsMotionAt(float Frame) const noexcept
-{
-    const MotionChannel* const pChannel = GetMotion().GetChannel(0);
-    const MotionPlayer* const pPlayer = pChannel != nullptr ? pChannel->GetCurrent() : nullptr;
-
-    return pPlayer != nullptr && (pPlayer->GetFrame() >= Frame || pChannel->HasEnded());
-}
-
-bool ActorWhiteBook::IsMotionLooping(void) const noexcept
-{
-    const MotionChannel* const pChannel = GetMotion().GetChannel(0);
-    const MotionPlayer* const pPlayer = pChannel != nullptr ? pChannel->GetCurrent() : nullptr;
-
-    return pPlayer != nullptr && pPlayer->IsLooping();
-}
-
 CVector ActorWhiteBook::GetLookPlace(void) const noexcept { return GetBonePlace(FindBone("base")).GetColumn(kTranslationColumn); }
 
 void ActorWhiteBook::PrepareExecute(float Seconds)
@@ -395,7 +292,7 @@ void ActorWhiteBook::PrepareExecute(float Seconds)
         PlayQueuedMotion();
     }
 
-    CActorModelBase::PrepareExecute(Seconds);
+    ActorSnowModel::PrepareExecute(Seconds);
 }
 
 bool ActorWhiteBook::ExecuteSecond(float /*Seconds*/)
@@ -421,7 +318,7 @@ void ActorWhiteBook::UpdateModel(float Seconds)
     }
 
     Fly(Seconds);
-    CActorModelBase::UpdateModel(Seconds);
+    ActorSnowModel::UpdateModel(Seconds);
 
     if (const char* const pEffect = m_pEffect != nullptr ? m_pEffect->m_Name.Get() : nullptr)
     {
@@ -654,7 +551,9 @@ void ActorWhiteBook::Fly(float Seconds)
         m_IdleTime = m_Side != Before ? 0.0f : m_IdleTime;
     }
 
-    const CVector Way = GetWayTo(*pLocation, GetSide());
+    const CVector WayToPlace = GetWayTo(*pLocation, GetSide());
+    const CVector Way = WayToPlace + (pLocation != m_pLedPlace && m_pSetOfMagic != nullptr ? m_OffsetOfMagic : CVector{});
+    m_HeightOfPlace = tp::K_MATH::Transform(Base, WayToPlace).m_Y;
     m_Place = Base * (m_Mode == Mode::Acts && m_pLedPlace != nullptr ? m_LedTurn : CMatrix());
     m_Place.SetColumn(kTranslationColumn, tp::K_MATH::Transform(Base, Way));
 
