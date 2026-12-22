@@ -80,6 +80,9 @@ public:
     /** @brief The pack called Name, on its way if it was not there. 0x14086D5B0 with 0x14086D5E0 (read). */
     fnd::SharedHandle<ResourcePack> Load(const fnd::HashTextPtr& Name) override;
 
+    /** @brief The same for a pack of which only the name's hash is known: the archives' index has the name. Ours. */
+    fnd::SharedHandle<ResourcePack> LoadByHash(uint32_t NameHash);
+
     /** @brief 0x14086DEF0 (read): the pack goes away three updates later, unless somebody asks for it again. */
     void RequestRelease(ResourcePack& Pack) override;
 

@@ -54,6 +54,12 @@ public:
         uint8_t m_BlendMode = 0;
     };
 
+    /**
+     * @brief What of a flat area is inside a mask, both given by the corners around. DELIBERATE DIFFERENCE: retail's shader leaves out the
+     * points outside (its flags 0x20 and 0x40); with straight edges and no dents in the mask it is the same picture.
+     */
+    static std::vector<Vertex> Cut(const std::vector<Vertex>& Area, const std::vector<tp::tanda::Vector2>& Mask);
+
     /** @brief The pipelines and buffers. 0x140055C30 (read in part: the decompiler fails on it). */
     bool Initialize(rhi::Device& Device, const res::ResourcePack& Shaders);
     void Finalize(void);
@@ -94,6 +100,8 @@ private:
         uint32_t m_QuadCount;
     };
 
+    /** @brief Into the buffer, as it is. */
+    void Write(const Quad& Picture);
     void AddSprite(const tp::tanda::SpriteNode& Node);
     void AddSpriteShape(const tp::tanda::SpriteShapeNode& Node);
     void AddShape(const tp::tanda::ShapeNode& Node);
@@ -116,6 +124,7 @@ private:
     rhi::RefPtr<rhi::Texture> m_WhiteUpload;
     rhi::RefPtr<rhi::TextureView> m_WhiteView;
     std::map<const rhi::TextureView*, rhi::RefPtr<rhi::DescriptorSet>> m_Descriptors[kFramesInFlight];
+    std::vector<std::vector<tp::tanda::Vector2>> m_Masks; // of the layers around what is added now, in the picture's coordinates
     std::vector<Batch> m_Batches;
     uint32_t m_FrameSlot = 0;
     uint32_t m_QuadCount = 0;

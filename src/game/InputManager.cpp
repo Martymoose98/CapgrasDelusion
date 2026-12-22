@@ -183,6 +183,8 @@ void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mou
     m_MenuInput.m_PadLeft = GetPadBits(PlayerPad, tp::hid::PAD_LEFT);
     m_MenuInput.m_PadRight = GetPadBits(PlayerPad, tp::hid::PAD_RIGHT);
     m_MenuInput.m_PadStart = GetPadBits(PlayerPad, tp::hid::PAD_START);
+    m_MenuInput.m_Menu = GetPadBits(PlayerPad, tp::hid::PAD_START) | GetKeyBits(m_Keyboard, m_MenuKeys.m_Menu); // the pad's: 0x1403D1B60
+    m_MenuInput.m_Map = GetPadBits(PlayerPad, tp::hid::PAD_BACK) | GetKeyBits(m_Keyboard, m_MenuKeys.m_Map);
     m_MenuInput.m_PadDecide = GetPadBits(PlayerPad, m_bDecidesWithA ? tp::hid::PAD_A : tp::hid::PAD_B);
     m_MenuInput.m_PadCancel = GetPadBits(PlayerPad, m_bDecidesWithA ? tp::hid::PAD_B : tp::hid::PAD_A);
     m_MenuInput.m_StickUp = GetStickBits(Before, Now, STICK_UP);

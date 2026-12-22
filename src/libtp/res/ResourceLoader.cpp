@@ -146,6 +146,19 @@ LoadTimes ResourceLoader::GetTimes(void)
     return m_Times;
 }
 
+fnd::SharedHandle<ResourcePack> ResourceLoader::LoadByHash(uint32_t NameHash)
+{
+    const char* const pName = m_Archives.FindName(NameHash);
+
+    if (pName == nullptr)
+    {
+        capgras::Log("no archive has a file with the hash 0x%08X", NameHash);
+        return {};
+    }
+
+    return Load(fnd::HashTextPtr(NameHash, pName));
+}
+
 fnd::SharedHandle<ResourcePack> ResourceLoader::Load(const fnd::HashTextPtr& Name)
 {
     if (Name.GetText() == nullptr || m_bFinalizing)
