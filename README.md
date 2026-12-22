@@ -5,7 +5,7 @@ game, and the notes behind it: how its engine, renderer, start-up and file forma
 
 > *Capgras delusion: the belief that someone has been replaced by an identical double.*
 
-**Status: it reaches the main menu.** The program starts the way the game does, runs the game's own boot scene, plays the start-up
+**Status: it reaches the main menu, and a free camera flies through its levels.** The program starts the way the game does, runs the game's own boot scene, plays the start-up
 logos and comes to the main menu, with its animation, texts, sounds, music and 3D scene. Every picture, text, mesh and sound comes out of
 your copy of the game, through the rebuilt engine.
 
@@ -17,10 +17,11 @@ your copy of the game, through the rebuilt engine.
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices, 3D sound |
 | the menu's 3D scene: meshes, materials, lights, water | the game's full renderer; the scene has a small one of its own |
-| loading every map: meshes, lights, areas, ladders; drawing its meshes into the G-buffer | light, shadows and sky; the characters, effects and sounds in it |
+| every map: meshes, materials, its lamps, the sun and its shadows, with the game's own shaders | the sky and its light, light that surfaces pass on, fog; the characters, effects and sounds in it |
+| skeletons and motions, compared with the game bone by bone | characters in sight, hair and cloth that swing |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
-**There are no game files in this repository.** You need your own copy of the game, and the programs only read it.
+**There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.
 
 ## What we know so far
 
@@ -35,6 +36,7 @@ your copy of the game, through the rebuilt engine.
 
 | Read this | For |
 |---|---|
+| [docs/journal.md](docs/journal.md) | what works, with pictures, in the order in which it began to |
 | [docs/engine_comparison.md](docs/engine_comparison.md) | Replicant's engine beside NieR:Automata's: what is shared (very little) and what is not |
 | [docs/renderer.md](docs/renderer.md) | a frame from start to finish: threads, pass order, what each pass reads, dynamic resolution, materials |
 | [docs/startup_and_entities.md](docs/startup_and_entities.md) | from `WinMain` to the first frame, the two entity systems, middleware versions |

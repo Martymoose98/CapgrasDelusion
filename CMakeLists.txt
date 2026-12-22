@@ -107,11 +107,16 @@ add_library(libtp STATIC
     src/libtp/gi/EnlightenAssets.h
     src/libtp/gi/LightmapUvMap.cpp
     src/libtp/gi/LightmapUvMap.h
+    src/libtp/gx/CopyPass.cpp
+    src/libtp/gx/CopyPass.h
+    src/libtp/gx/DisplayMapPass.cpp
+    src/libtp/gx/DisplayMapPass.h
     src/libtp/gx/GxCentral.cpp
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
     src/libtp/gx/GxRenderSystem.h
     src/libtp/gx/IMotionBinder.h
+    src/libtp/gx/IPfxPass.h
     src/libtp/gx/KawaseBloomPass.cpp
     src/libtp/gx/KawaseBloomPass.h
     src/libtp/gx/Material.cpp
@@ -124,6 +129,11 @@ add_library(libtp STATIC
     src/libtp/gx/MeshHead.h
     src/libtp/gx/PassProgram.cpp
     src/libtp/gx/PassProgram.h
+    src/libtp/gx/PfxSettings.h
+    src/libtp/gx/PfxSystem.cpp
+    src/libtp/gx/PfxSystem.h
+    src/libtp/gx/PictureTarget.cpp
+    src/libtp/gx/PictureTarget.h
     src/libtp/gx/ResMesh.cpp
     src/libtp/gx/ResMesh.h
     src/libtp/gx/ResShader.cpp
@@ -219,6 +229,10 @@ add_library(libtp STATIC
     src/libtp/rs/PassLighting.h
     src/libtp/rs/PassLinearDepthCompute.cpp
     src/libtp/rs/PassLinearDepthCompute.h
+    src/libtp/rs/PassOETF.cpp
+    src/libtp/rs/PassOETF.h
+    src/libtp/rs/PassPostProcess.cpp
+    src/libtp/rs/PassPostProcess.h
     src/libtp/rs/PassShadow.cpp
     src/libtp/rs/PassShadow.h
     src/libtp/rs/PassShadowBlur.cpp

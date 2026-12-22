@@ -5,6 +5,7 @@
 
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/KawaseBloomPass.h"
+#include "libtp/gx/PfxSettings.h"
 #include "libtp/math/KMath.h"
 #include "libtp/rs/SceneLights.h"
 
@@ -72,25 +73,6 @@ tp::K_MATH::CVector GetSunDirection(const StageEnvironmentRecord& Stage) noexcep
 /** @brief A stage's sun with its shadows. The settings go through 0x140362D60, 0x1403617D0 and 0x1407EDD40 (read). */
 tp::rs::SunLight GetSun(const StageEnvironmentRecord& Stage) noexcept;
 
-/** @brief Which curve pfx_displaymap_p applies. The numbers are read from 0x140900090, the names from the shaders' code. */
-enum class DisplayMapKind : uint8_t
-{
-    None = 0, // what is brighter than 1 is cut off
-    GranTurismo = 1,
-    Inui = 2,
-    Unknown3 = 3,
-};
-
-/** @brief A record of display_map_setting.bxon. */
-struct DisplayMapSetting
-{
-    float m_Unknown0[2];
-    DisplayMapKind m_Kind;
-    uint8_t m_Unknown1[71];
-};
-
-static_assert(sizeof(DisplayMapSetting) == 80);
-
 /** @brief The parameter files of the stages' surroundings. What retail calls the object that holds them is not known; the name is ours. */
 class StageEnvironmentFiles
 {
@@ -104,7 +86,7 @@ public:
 
     /** @brief A record, or null without the file or behind its end. 0x140071460 and 0x140071830 (read). */
     const tp::gx::BloomSetting* FindBloomSetting(uint32_t Index) const;
-    const DisplayMapSetting* FindDisplayMapSetting(uint32_t Index) const;
+    const tp::gx::DisplayMapSetting* FindDisplayMapSetting(uint32_t Index) const;
 
 private:
     template <typename Table>
