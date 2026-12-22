@@ -76,6 +76,23 @@ public:
     virtual bool HasTurningEyes(void) const noexcept { return m_LeftEye >= 0 || m_RightEye >= 0 || (GetKind() & Kind_Event) != 0; }
 
     /**
+     * @brief 236: whether it can vanish little by little, along a noise that its materials have for that. 0x1400EA7F0 (read) says no.
+     * Things that scripts place, people, enemies, animals and the player can (measured in the vtables), companions, weapons and the book not.
+     */
+    virtual bool CanDissolve(void) const noexcept { return (GetKind() & Kind_Event) != 0; }
+
+    /** @brief How much of it is there, if it can dissolve: 0 to 1. +0x14F0, 0x1401591C0 (read). */
+    void SetOpacity(float Value) noexcept { m_Opacity = Value; }
+
+    /** @brief The same as the fourth number of its colour, which counts while the first is 1. +0x8E4C, 0x140158E20 (read). */
+    void SetColorAlpha(float Value) noexcept { m_ColorAlpha = Value; }
+    float GetColorAlpha(void) const noexcept { return m_ColorAlpha; }
+
+    /** @brief 232: it is fainter in this frame, by a pattern that leaves out some of its pixels. 0x140156EE0 (read). */
+    void AddDither(float Share) noexcept { m_NextDither *= Share; }
+    float GetDither(void) const noexcept { return m_Dither; }
+
+    /**
      * @brief 195 and 194: whether the model has a place with a number, and where it is, or else the actor. 0x140156B80 and 0x140154630
      * (read), but for the numbers below 0.
      */
@@ -104,6 +121,9 @@ public:
 
     /** @brief 158: 0x14015A4A0 (read). */
     void UpdateModel(float Seconds) override;
+
+    /** @brief 159: 0x1400E2590 (read), with 233, 0x140159290. */
+    void LastUpdate(float Seconds) override;
 
     /** @brief The model of an actor that a scene of the story moves: nothing else has a say in it. Ours. */
     void AdvanceInScene(float Seconds) { CActorModelBase::PrepareExecute(Seconds); }
@@ -136,6 +156,16 @@ protected:
      */
     virtual void AdjustPose(float /*Seconds*/) {}
 
+    /**
+     * @brief 217: who gets into the camera's way fades away. 0x140152310 (read), for companions, enemies and people. Not built: a few large
+     * models have shapes of their own for that (0x14015CC90 with the file "camera_dither_collision"), and people of a crowd fade away when
+     * they are small in the picture.
+     */
+    virtual void FadeNearCamera(void);
+
+    /** @brief How much is seen of who is so far from the camera. The same in 0x140152310 and 0x1406B57C0 (read). */
+    static float GetShareSeen(float Distance, bool IsPlayer) noexcept;
+
 private:
     static constexpr int32_t kPlacedCount = 8; // by group; 6 is not used
 
@@ -147,6 +177,8 @@ private:
 
     /** @brief 282: 0x14015BA60 (read). */
     void TurnEyes(void) noexcept;
+
+    void ApplyFading(void) noexcept;
 
     int32_t m_ChannelCount;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack; // +0x8C70
@@ -162,5 +194,9 @@ private:
     std::array<PlacedCollision, kPlacedCount> m_PlacedCollision; // +0x8DC0
     tp::K_MATH::CVector m_ModelScale = { 1.0f, 1.0f, 1.0f };     // +0x8E20
     tp::K_MATH::CVector m_ModelOffset;                           // +0x8E30
+    float m_Opacity = 1.0f;                                      // +0x14F0
+    float m_ColorAlpha = 1.0f;                                   // +0x8E4C
+    float m_NextDither = 1.0f;                                   // the product of the numbers at +0x14FC, up to 32
+    float m_Dither = 1.0f;                                       // +0x1580
     snow::ActorEffects m_Effects{ *this };                       // +0x288 and +0xC820
 };

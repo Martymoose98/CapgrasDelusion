@@ -326,13 +326,14 @@ void WeaponMan::Execute(float Seconds)
     }
 }
 
-void WeaponMan::UpdateModel(float Seconds)
+void WeaponMan::UpdateModel(float Seconds, float Dither)
 {
     for (const Slot& Next : m_Slots)
     {
         if (Next.m_Actor)
         {
             Next.m_Actor->UpdateModel(Seconds);
+            Next.m_Actor->AddDither(Dither);
             Next.m_Actor->LastUpdate(Seconds);
         }
     }

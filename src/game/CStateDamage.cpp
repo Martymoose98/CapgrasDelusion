@@ -219,7 +219,7 @@ bool CStateDead_Human::Execute(CActorVehicle& Who, float Seconds)
     }
 
     m_FadeLeft -= Seconds;
-    Who.Fade(std::clamp(m_FadeLeft / kFadeSeconds, 0.0f, 1.0f));
+    Who.SetColorAlpha(std::clamp(m_FadeLeft / kFadeSeconds, 0.0f, 1.0f));
 
     if (m_FadeLeft <= 0.0f)
     {

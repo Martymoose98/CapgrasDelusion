@@ -330,6 +330,8 @@ void ActorActionBody::LastUpdate(float Seconds)
     {
         m_Controller.m_AirCounts = {};
     }
+
+    ActorActionModel::LastUpdate(Seconds);
 }
 
 void ActorActionBody::ChangeState(void)

@@ -34,6 +34,9 @@ public:
     /** @brief 243: always. */
     bool HasTurningEyes(void) const noexcept override { return true; }
 
+    /** @brief 236: always. */
+    bool CanDissolve(void) const noexcept override { return true; }
+
     /** @brief One more file of actions, for a model that is set. The file has to stay. Part of 0x1406CC840 (read). */
     void AddActions(const tp::fwk::ResActionCommand& File) { m_Commands.AddFile(File); }
     void RemoveActions(void) noexcept { m_Commands.RemoveFiles(); }

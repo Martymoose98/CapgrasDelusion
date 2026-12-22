@@ -175,8 +175,15 @@ public:
     /** @brief Whether the motion of the whole body is at its end: in 0x1401A6270 (read). */
     bool HasMotionEnded(void);
 
-    /** @brief How much of it can be seen, 0 to 1. */
-    void Fade(float Opacity) noexcept;
+    /** @brief 236: always. */
+    bool CanDissolve(void) const noexcept override { return true; }
+
+    /**
+     * @brief Comes out of nothing, instead of being there at once: +0x143C0 and +0x143C4, which 0x14041F300 sets (read).
+     * @param Seconds so long nobody sees it, nothing hits it, and it does nothing
+     * @param Fades then it takes shape little by little: 404, 0x140194160 (read)
+     */
+    void ComeForth(float Seconds, bool Fades) noexcept;
 
     /** @brief It is done with everything: the next frame is without it. +0x14FDC. */
     void Vanish(void) noexcept { m_bHasVanished = true; }
@@ -210,11 +217,11 @@ public:
     void SetScriptMode(bool IsOn);
 
     /**
-     * @brief 43 and 47, and 40 to 42, which set them: 0x14019F980 and 0x14019F870, 0x14019FF20 to 0x14019FF60 (read). Not built: some
-     * enemies are not there for the others while they appear out of nothing (+0x143C0).
+     * @brief 43 and 47, and 40 to 42, which set them: 0x14019F980 and 0x14019F870, 0x14019FF20 to 0x14019FF60 (read). Who has yet to come
+     * forth is not there for the others.
      */
-    bool IsSolid(void) const noexcept override { return m_bIsSolid; }
-    bool KeepsOthersOut(void) const noexcept override { return m_bKeepsOthersOut; }
+    bool IsSolid(void) const noexcept override { return m_bIsSolid && !IsToCome(); }
+    bool KeepsOthersOut(void) const noexcept override { return m_bKeepsOthersOut && !IsToCome(); }
     void SetSolid(bool Value) noexcept { m_bIsSolid = Value; }
     void SetKeepsOthersOut(bool Value) noexcept { m_bKeepsOthersOut = Value; }
 
@@ -253,6 +260,9 @@ public:
     tp::K_MATH::CVector GetHome(const tp::K_MATH::CVector& Start) const;
 
 protected:
+    /** @brief Whether it has yet to come forth. */
+    bool IsToCome(void) const noexcept { return m_SecondsToCome > 0.0f; }
+
     /** @brief 166: 0x140199400 (read): the states hear of it. */
     void OnWall(const CollisionHit& Wall) override;
 
@@ -273,6 +283,9 @@ private:
     int32_t m_MoveArea = -1;
     void RaiseHitFlags(const DamageInfo& Hit, const DamageResult& Result) noexcept;
 
+    void TakeShape(void) noexcept;
+    void UpdateComing(float Seconds) noexcept;
+
     std::array<std::optional<int32_t>, static_cast<size_t>(MotionNumber::Count)> m_MotionsByNumber; // looked for once
     std::optional<MotionNumber> m_PlayingNumber; // +0x8CC0
     CAttacker m_Attacker;
@@ -284,6 +297,9 @@ private:
     uint32_t m_HitFlags = 0;     // +0x15888
     bool m_bIsLying = false;     // +0x15905
     bool m_bHasVanished = false; // +0x14FDC
+    bool m_bTakesShape = false;  // +0x143C4
+    float m_SecondsToCome = 0.0f;  // +0x143C0
+    float m_SecondsToShape = 0.0f; // +0x143C8
     CParamSetForVehicle m_Numbers;          // +0x150E8
     CRunner m_Runner;                       // +0x15400
     CStateMachine<CActorVehicle> m_Steering; // +0x15898

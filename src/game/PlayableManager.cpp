@@ -435,7 +435,7 @@ void PlayableManager::UpdateModel(float Seconds)
         }
 
         PlaceWeapon();
-        WeaponMan::GetInstance().UpdateModel(Seconds);
+        WeaponMan::GetInstance().UpdateModel(Seconds, m_Player->IsMovedByScene() ? 1.0f : m_Player->GetDither());
     }
 
     if (m_Player && m_Book)

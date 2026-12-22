@@ -159,7 +159,10 @@ int32_t CActorShade::HandleMessage(const ActorMessage& Message)
 
 bool CActorShade::ExecuteFourth(float Seconds)
 {
-    m_Wishes.Execute(Seconds);
+    if (!IsToCome())
+    {
+        m_Wishes.Execute(Seconds);
+    }
 
     return CActorHuman::ExecuteFourth(Seconds) && !HasVanished();
 }

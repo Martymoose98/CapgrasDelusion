@@ -74,26 +74,16 @@ static void PutAtPoint(ScriptCall& Call)
     }
 }
 
-/** @brief A group of the map's table. 0x1406EFE80 (read): its second argument lets them come out of the ground, or however they come. */
+/** @brief A group of the map's table. 0x1406EFE80 (read): its second argument lets them take shape little by little. */
 static void PutEnemyGroup(ScriptCall& Call)
 {
-    if (Call.GetInt(1) != 0)
-    {
-        capgras::NotBuilt(0x1401A8D60, "how enemies come forth: they are there at once");
-    }
-
-    ScriptActors::GetInstance().PutGroup(Call.GetInt(0));
+    ScriptActors::GetInstance().PutGroup(Call.GetInt(0), Call.GetInt(1) != 0, 0.0f);
 }
 
 /** @brief The same one after the other, within so many seconds. 0x1406EFED0 (read). */
 static void PutEnemyGroupSlowly(ScriptCall& Call)
 {
-    if (Call.GetFloat(2) > 0.0f)
-    {
-        capgras::NotBuilt(0x1406EFED0, "enemies that come one after the other: they all come at once");
-    }
-
-    PutEnemyGroup(Call);
+    ScriptActors::GetInstance().PutGroup(Call.GetInt(0), Call.GetInt(1) != 0, Call.GetFloat(2));
 }
 
 /** @brief 0x1406E9C30 (read). */

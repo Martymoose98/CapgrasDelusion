@@ -371,6 +371,17 @@ void ActorPlayable::AdjustPose(float Seconds)
 
 void ActorPlayable::OnWall(const CollisionHit& Wall) { ScriptWallLights::GetInstance().Touch(Wall); }
 
+void ActorPlayable::FadeNearCamera(void)
+{
+    const CVector Camera = CameraManager::GetInstance().GetMatrix().GetColumn(tp::K_MATH::kTranslationColumn);
+    const CVector Feet = GetPosition();
+    const CVector Up = GetEyePlace(false).GetColumn(tp::K_MATH::kTranslationColumn) - Feet;
+    const float Square = tp::K_MATH::DotProduct(Up, Up);
+    const float Share = Square > 0.0f ? std::clamp(tp::K_MATH::DotProduct(Camera - Feet, Up) / Square, 0.0f, 1.0f) : 0.0f;
+
+    AddDither(GetShareSeen(tp::K_MATH::GetLength(Camera - Feet - Up * Share), true));
+}
+
 void ActorPlayable::LastUpdate(float Seconds)
 {
     ActorActionBody::LastUpdate(Seconds);

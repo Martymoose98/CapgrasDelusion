@@ -928,6 +928,37 @@ static void TestLargeShade(void)
     World.Unload(Floor);
 }
 
+/** @brief Who comes forth late is not there at first, then takes shape within a second, however long a picture lasts. */
+static void TestComingForth(void)
+{
+    static constexpr float kWait = 0.5f; // seconds
+    static constexpr float kShape = 1.0f;
+    static constexpr float kNear = 0.03f;
+
+    for (const float FrameRate : { 60.0f, 240.0f })
+    {
+        const float Seconds = 1.0f / FrameRate;
+        CActorVehicle Somebody(1);
+        const auto Go = [&](float Time)
+        {
+            for (int32_t Frame = 0; Frame < static_cast<int32_t>(Time * FrameRate); ++Frame)
+            {
+                Somebody.UpdateModel(Seconds);
+            }
+        };
+
+        Somebody.ComeForth(kWait, true);
+        CHECK(!Somebody.IsShown() && !Somebody.IsSolid() && !Somebody.KeepsOthersOut() && Somebody.GetHitBallCount() == 0);
+
+        Go(kWait + kShape / 2.0f);
+        CHECK(Somebody.IsShown() && Somebody.IsSolid() && Somebody.GetHitBallCount() == 0);
+        CHECK(std::fabs(Somebody.GetColorAlpha() - 0.5f) < kNear);
+
+        Go(kShape / 2.0f + kNear);
+        CHECK(Somebody.IsShown() && Somebody.GetHitBallCount() == 1 && Somebody.GetColorAlpha() == 1.0f);
+    }
+}
+
 /** @brief Whom the player aims at: the numbers are like the game's, but rounder. */
 static void TestTargetFinder(void)
 {
@@ -1537,6 +1568,7 @@ int main(void)
     TestBattleStatus();
     TestTargetFinder();
     TestLargeShade();
+    TestComingForth();
     TestLadderNumbers();
     TestLadder();
     TestDoor();

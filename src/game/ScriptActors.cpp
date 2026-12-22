@@ -475,7 +475,7 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
     return pActor;
 }
 
-void ScriptActors::PutGroup(int32_t Group)
+void ScriptActors::PutGroup(int32_t Group, bool Fades, float Seconds)
 {
     const CScriptMan& Scripts = CScriptMan::GetInstance();
     const ScriptTable& Map = Scripts.GetTable(CScriptMan::Table_Map);
@@ -487,6 +487,7 @@ void ScriptActors::PutGroup(int32_t Group)
         if (auto* const pFighter = dynamic_cast<CActorVehicle*>(pEnemy))
         {
             pFighter->SetMoveArea(Somebody.m_MoveArea);
+            pFighter->ComeForth(Seconds * Somebody.m_Turn, Fades);
         }
 
         if (pEnemy != nullptr)

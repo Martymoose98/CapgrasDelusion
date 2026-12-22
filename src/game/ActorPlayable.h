@@ -401,6 +401,9 @@ private:
     /** @brief Whether the player goes to a ladder: in 0x1406C6F20 (read), but for riding and for what is carried. */
     void LookForLadder(void);
 
+    /** @brief 217: 0x1406B57C0 (read): by the way from the camera to the line between its feet and its eyes. */
+    void FadeNearCamera(void) override;
+
     void DecideMoving(void);
 
     const PlayerPart* FindPart(int32_t Number) const noexcept;
