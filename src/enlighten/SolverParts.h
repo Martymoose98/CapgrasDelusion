@@ -18,6 +18,27 @@ inline constexpr size_t kClustersAtOnce = 16;
 /** @brief Turns the stored scale of a cluster, times the square of a stored root, into a weight from 0 to 1. 0x140CCA8BC (read). */
 inline constexpr float kClusterWeightScale = 1.0f / (15.0f * 15.0f * 65535.0f);
 
+/** @brief Denormal numbers count as 0 while this lives, as in retail's solvers (0x140762B40, read). */
+class DenormalsAreZero
+{
+public:
+    DenormalsAreZero(void) noexcept : m_Before(_mm_getcsr())
+    {
+        static constexpr uint32_t kFlushResults = 0x8000;
+        static constexpr uint32_t kFlushOperands = 0x0040;
+
+        _mm_setcsr(m_Before | kFlushResults | kFlushOperands);
+    }
+
+    ~DenormalsAreZero(void) { _mm_setcsr(m_Before); }
+
+    DenormalsAreZero(const DenormalsAreZero&) = delete;
+    DenormalsAreZero& operator=(const DenormalsAreZero&) = delete;
+
+private:
+    uint32_t m_Before;
+};
+
 inline constexpr size_t kSolverDirectionCount = 256;
 
 /** @brief The directions that a byte can stand for: none at all, and 255 points spread evenly over the unit sphere. */
