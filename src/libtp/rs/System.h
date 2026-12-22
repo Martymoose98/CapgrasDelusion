@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <utility>
 
 #include "libtp/gx/PfxSystem.h"
 #include "libtp/gx/SceneMesh.h"
@@ -13,7 +14,9 @@
 #include "libtp/rs/FogConstants.h"
 #include "libtp/rs/FrameConstants.h"
 #include "libtp/rs/MaterialPassInitializers.h"
+#include "libtp/rs/ColorGradingTextureUpdater.h"
 #include "libtp/rs/PassBombCylinder.h"
+#include "libtp/rs/PassDOF.h"
 #include "libtp/rs/PassEffectParticle.h"
 #include "libtp/rs/PassFog.h"
 #include "libtp/rs/PassFurBlur.h"
@@ -99,6 +102,9 @@ public:
 
     /** @brief What the post effects go by from the next Record on: a stage's settings. */
     gx::PfxSettings& GetPfxSettings(void) noexcept { return m_Effects.GetSettings(); }
+
+    /** @brief The picture that goes with PfxSettings::m_Gradation; null for the renderer's own. */
+    void SetGradationMap(rhi::RefPtr<rhi::TextureView> Map) noexcept { m_GradationMap = std::move(Map); }
 
     /**
      * @brief The exposure value that the brightness of the picture asks for, for a tp::gx::SceneExposure (System +0x5140; 0x1407E8FAB,
@@ -212,6 +218,8 @@ private:
     PassVolumeFog m_VolumeFog;
     PassShadowVolumeTexture m_ShadowVolume;
     gx::PfxSystem m_Effects; // slot 7
+    ColorGradingTextureUpdater m_ColorGrading;
+    rhi::RefPtr<rhi::TextureView> m_GradationMap;
     PassPostProcess m_PostProcess;
     PassGlitchNoise m_GlitchNoise;
     PassOETF m_Oetf;

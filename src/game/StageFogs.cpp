@@ -16,6 +16,13 @@ static void Mix(float (&Target)[Count], const float (&From)[Count], const float 
     std::transform(std::begin(From), std::end(From), std::begin(To), Target, [Share](float A, float B) { return Mix(A, B, Share); });
 }
 
+const char* StageFogs::CubemapFog::GetPackNameInFile(void) const noexcept
+{
+    static_assert(sizeof(tp::xon::hash_utf8_ptr) == sizeof(m_PackName));
+
+    return reinterpret_cast<const tp::xon::hash_utf8_ptr*>(m_PackName)->m_Text.Get();
+}
+
 StageFogs BlendFogs(const StageFogs& From, const StageFogs& To, float Share) noexcept
 {
     StageFogs Result = To; // the switches and the texture

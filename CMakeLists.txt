@@ -193,6 +193,8 @@ add_library(libtp STATIC
     src/libtp/gi/RuntimeManager.h
     src/libtp/gx/BrightnessPass.cpp
     src/libtp/gx/BrightnessPass.h
+    src/libtp/gx/ColorFilterPass.cpp
+    src/libtp/gx/ColorFilterPass.h
     src/libtp/gx/ConeShape.cpp
     src/libtp/gx/ConeShape.h
     src/libtp/gx/CopyPass.cpp
@@ -203,6 +205,8 @@ add_library(libtp STATIC
     src/libtp/gx/DepthUpsamplePass.h
     src/libtp/gx/DisplayMapPass.cpp
     src/libtp/gx/DisplayMapPass.h
+    src/libtp/gx/DofPass.cpp
+    src/libtp/gx/DofPass.h
     src/libtp/gx/FxaaPass.cpp
     src/libtp/gx/FxaaPass.h
     src/libtp/gx/GlitchPass.cpp
@@ -211,12 +215,18 @@ add_library(libtp STATIC
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
     src/libtp/gx/GxRenderSystem.h
+    src/libtp/gx/HeatShimmerPass.cpp
+    src/libtp/gx/HeatShimmerPass.h
     src/libtp/gx/IcosahedronShape.cpp
     src/libtp/gx/IcosahedronShape.h
     src/libtp/gx/IMotionBinder.h
     src/libtp/gx/IPfxPass.h
     src/libtp/gx/KawaseBloomPass.cpp
     src/libtp/gx/KawaseBloomPass.h
+    src/libtp/gx/LightShaftPass.cpp
+    src/libtp/gx/LightShaftPass.h
+    src/libtp/gx/LightStreakPass.cpp
+    src/libtp/gx/LightStreakPass.h
     src/libtp/gx/LumaPass.cpp
     src/libtp/gx/LumaPass.h
     src/libtp/gx/Material.cpp
@@ -275,6 +285,8 @@ add_library(libtp STATIC
     src/libtp/math/BoundingBox.h
     src/libtp/math/Frustum.cpp
     src/libtp/math/Frustum.h
+    src/libtp/math/KeyCurve.cpp
+    src/libtp/math/KeyCurve.h
     src/libtp/math/KMath.cpp
     src/libtp/math/KMath.h
     src/libtp/mot/BonePose.cpp
@@ -338,6 +350,8 @@ add_library(libtp STATIC
     src/libtp/rhi/StateCache.h
     src/libtp/rhi/Swapchain.cpp
     src/libtp/rhi/Swapchain.h
+    src/libtp/rs/ColorGradingTextureUpdater.cpp
+    src/libtp/rs/ColorGradingTextureUpdater.h
     src/libtp/rs/ComputePass.cpp
     src/libtp/rs/ComputePass.h
     src/libtp/rs/DynamicResolution.cpp
@@ -351,6 +365,8 @@ add_library(libtp STATIC
     src/libtp/rs/MaterialPassInitializers.h
     src/libtp/rs/PassBombCylinder.cpp
     src/libtp/rs/PassBombCylinder.h
+    src/libtp/rs/PassDOF.cpp
+    src/libtp/rs/PassDOF.h
     src/libtp/rs/PassEffectParticle.cpp
     src/libtp/rs/PassEffectParticle.h
     src/libtp/rs/PassFog.cpp
