@@ -98,6 +98,9 @@ private:
     void AddSpriteShape(const tp::tanda::SpriteShapeNode& Node);
     void AddShape(const tp::tanda::ShapeNode& Node);
     void AddText(const tp::tanda::TextNode& Node);
+
+    /** @brief A picture inside a text, white, with the text's opacity. 0x140059690 (read). */
+    void AddTextPicture(const tp::tanda::Letter& Part, const tp::tanda::TextNode& Node);
     rhi::DescriptorSet& GetDescriptors(const rhi::RefPtr<rhi::TextureView>& Texture);
 
     rhi::Device* m_pDevice = nullptr;

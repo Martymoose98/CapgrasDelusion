@@ -264,7 +264,9 @@ struct Sprite
     float m_Top;
     float m_Right;
     float m_Bottom;
-    uint32_t m_Unknown[3];
+    float m_Advance;                  // these three for a picture inside a text: how far the pen goes (0x14005BD90, read)
+    float m_OriginX;                  // and which point of the picture lies on the line, at the pen (0x140059690, read)
+    float m_OriginY;
     uint16_t m_Width;
     uint16_t m_Height;
 };

@@ -362,6 +362,36 @@ void RenderProcessDefault::AddShape(const tp::tanda::ShapeNode& Node)
 }
 
 /** @brief The plain letters of 0x140058FC0, as 0x1400669C0 writes them (read). Not here yet: glow, shadow and the second outline. */
+void RenderProcessDefault::AddTextPicture(const tp::tanda::Letter& Part, const tp::tanda::TextNode& Node)
+{
+    if (Part.m_Picture.m_pSprite == nullptr || Part.m_Picture.m_pTexture == nullptr || !Part.m_Picture.m_pTexture->GetTextureView())
+    {
+        return;
+    }
+
+    const tp::tanda::Sprite& Source = *Part.m_Picture.m_pSprite;
+    Quad Picture = {};
+    Picture.m_pTexture = &Part.m_Picture.m_pTexture->GetTextureView();
+    Picture.m_BlendMode = Node.GetLayer()->m_BlendMode;
+
+    for (uint32_t Index = 0; Index < kCornersPerQuad; ++Index)
+    {
+        const bool IsRight = (Index & 1) != 0;
+        const bool IsBottom = (Index & 2) != 0;
+        const Vector2 Position = Node.GetWorld().Apply({ IsRight ? Part.m_Right : Part.m_Left, IsBottom ? Part.m_Bottom : Part.m_Top });
+
+        Vertex& Corner = Picture.m_Corners[Index];
+        Corner.m_Position[0] = Position.m_X;
+        Corner.m_Position[1] = Position.m_Y;
+        Corner.m_TexCoord[0] = IsRight ? Source.m_Right : Source.m_Left;
+        Corner.m_TexCoord[1] = IsBottom ? Source.m_Bottom : Source.m_Top;
+        std::fill_n(Corner.m_Color, 3, 1.0f);
+        Corner.m_Color[3] = Node.GetOpacity();
+    }
+
+    Add(Picture);
+}
+
 void RenderProcessDefault::AddText(const tp::tanda::TextNode& Node)
 {
     const auto& Source = Node.GetLayer()->GetSource<tp::tanda::TextSource>();
@@ -369,6 +399,12 @@ void RenderProcessDefault::AddText(const tp::tanda::TextNode& Node)
 
     for (const tp::tanda::Letter& Part : Node.GetLetters())
     {
+        if (Part.m_pGlyph == nullptr)
+        {
+            AddTextPicture(Part, Node);
+            continue;
+        }
+
         const tp::tanda::FontGlyph& Glyph = *Part.m_pGlyph;
         const gx::ResTexture* Texture = Node.GetTexture(Glyph);
 

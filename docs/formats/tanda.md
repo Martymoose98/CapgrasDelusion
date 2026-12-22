@@ -16,7 +16,7 @@ the file name of its texture. A sprite whose name has a dot, such as `loading_yo
 
 composition: u32 hash, rel name | float start, float end | u16 width, height | table -> markers | table -> rel -> layers
 marker (20): u32 hash, rel name | u32 hash, rel name of the marker that follows | float time
-sprite (48): u32 hash, rel name | u32 hash, rel name of the texture file | float u0, v0, u1, v1 | u32[3] 0 | u16 width, height
+sprite (48): u32 hash, rel name | u32 hash, rel name of the texture file | float u0, v0, u1, v1 | float advance, float[2] origin | u16 width, height
 ```
 
 Layer (48 bytes, then what it shows). The first layer of a composition is the topmost.
@@ -50,6 +50,9 @@ mode key    (8): float time, u8 mode
 
 Interpolation 0 and 3 hold the value until the next key, 1 is a straight line, 2 a cubic Bezier curve whose inner points are this key's
 "control after" and the next one's "control before" (0x140064130, 0x1408DEB60). Colours only hold or go straight (0x140063F30).
+
+A sprite's advance and origin are for pictures inside a text: how far the pen goes on, and which point of the picture lies on the line at
+the pen (0x14005BD90 and 0x140059690, read). They are 0 in all others. A pad's button is 40 by 40, with 38 and (0, 28) (measured).
 
 **Effects.** Their numbers are in the game's own type information (0x14003A640, read), as those of the layers are:
 
@@ -97,5 +100,5 @@ the sRGB formats of the atlases). Ours draws through an sRGB view of the back bu
 
 ## Open
 
-- The `u32` before the properties, the three `u32` in a sprite.
+- The `u32` before the properties.
 - The records of the effects that are not built, and the functions that look for them (0x14083A580 to 0x14083AA80).

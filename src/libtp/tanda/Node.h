@@ -26,6 +26,9 @@ class CompositionNode;
  */
 void SetCommonPack(const res::ResourcePack* pPack) noexcept;
 
+/** @brief A picture of that PACK, by the hash of its name; none if there is no such picture, or no PACK. */
+TextPictures::Picture FindCommonPicture(uint32_t NameHash);
+
 /** @brief Rotation, scale and movement in the plane: x' = m[0][0] x + m[0][1] y + m[0][2]. Retail uses 4 x 4 matrices. */
 struct Affine
 {
@@ -168,6 +171,9 @@ public:
      */
     void SetText(const std::string& Text, const ResFontSdf& Font, const res::ResourcePack& FontPack);
 
+    /** @brief Pictures inside the text may be others than before: a button of the pad or a key. */
+    void Update(float DeltaSeconds) override;
+
     /** @brief The lines that a text would have in this node's box. */
     std::vector<std::string_view> BreakText(std::string_view Text, const ResFontSdf& Font, LineBreak Kind) const;
 
@@ -184,6 +190,10 @@ public:
     float GetOutlineWidth(void) const noexcept { return m_OutlineWidth; }
 
 private:
+    std::string m_Text;
+    const ResFontSdf* m_pFont = nullptr;
+    const res::ResourcePack* m_pFontPack = nullptr;
+    uint32_t m_PictureRevision = 0;
     std::vector<Letter> m_Letters;
     std::vector<const gx::ResTexture*> m_Textures;
     std::optional<std::array<float, 3>> m_Color;

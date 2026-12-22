@@ -51,6 +51,7 @@ public:
 
     /** @brief The setting that exchanges A and B, 0x1411FE00E: true in a new system save. */
     void SetDecidesWithA(bool Value) noexcept { m_bDecidesWithA = Value; }
+    bool DecidesWithA(void) const noexcept { return m_bDecidesWithA; }
 
     /** @brief 0x140075F30 (read). */
     const MenuInput& GetMenuInput(void) const noexcept { return m_MenuInput; }
@@ -63,8 +64,8 @@ public:
     const tp::hid::PadRawState& GetPadState(void) const noexcept { return m_Pads[m_PlayerPad].GetState(); }
 
     /**
-     * @brief Whether the player last used a pad, for texts that name buttons. 0x14443E48C, which stays as it is while nothing is used (that
-     * it means this is inferred from who reads it).
+     * @brief Whether the player last used a pad, for texts that name buttons. 0x14443E48C (read where it is used: the signs of 0x14008EC00
+     * and the shaking of 0x1400760B0); what sets it was not found, so when it changes is ours.
      */
     bool IsPadInUse(void) const noexcept { return m_bIsPadInUse; }
 

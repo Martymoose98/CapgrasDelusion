@@ -460,6 +460,7 @@ add_library(libtp STATIC
     src/libtp/tanda/TandaParam.h
     src/libtp/tanda/TextLayout.cpp
     src/libtp/tanda/TextLayout.h
+    src/libtp/tanda/TextPictures.h
     src/libtp/thread/Thread.cpp
     src/libtp/thread/Thread.h
     src/libtp/xon/Bxon.h
@@ -633,6 +634,8 @@ add_library(game STATIC
     src/game/BattleGauges.h
     src/game/ButtonSelectionController.cpp
     src/game/ButtonSelectionController.h
+    src/game/ButtonSigns.cpp
+    src/game/ButtonSigns.h
     src/game/CActorBodyBase.cpp
     src/game/CActorBodyBase.h
     src/game/CAudioMan.cpp

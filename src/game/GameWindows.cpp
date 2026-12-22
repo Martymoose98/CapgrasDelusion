@@ -6,6 +6,7 @@
 
 #include "capgras/Log.h"
 #include "game/BattleGauges.h"
+#include "game/ButtonSigns.h"
 #include "game/CCaptionText.h"
 #include "game/CItemDatabase.h"
 #include "game/CTalkWindow.h"
@@ -45,7 +46,7 @@ void GameWindows::Load(TextLanguage Language)
                                             WindowInfoWidget::kPackName, WindowInfoWidget::kMarkPackName,
                                             CTextDataMan::kCommonPackName, CItemDatabase::kPackName, QuestTable::kPackName,
                                             CaptionTexts::kPackName, CaptionWidget::kPackName, EventCaptionBoardWidget::kPackName,
-                                            BattleGaugeWidget::kPackName };
+                                            BattleGaugeWidget::kPackName, ButtonSigns::kPackName, ButtonSigns::kKeysPackName };
 
     for (size_t Index = 0; Index < Pack_Count; ++Index)
     {
@@ -91,6 +92,7 @@ void GameWindows::TakeFiles(void)
                                            m_Font);
 
     BattleGauges::GetInstance().SetFiles(*m_Packs[Pack_Battle]);
+    ButtonSigns::GetInstance().SetFiles(*m_Packs[Pack_Signs], *m_Packs[Pack_Keys]);
 
     WindowInfoWidget::Files Info;
     Info.m_pWindow = &*m_Packs[Pack_InfoPicture];
@@ -135,6 +137,7 @@ void GameWindows::Finalize(void)
     if (m_bIsReady)
     {
         BattleGauges::GetInstance().Finalize();
+        ButtonSigns::GetInstance().Finalize();
         ScriptCaptions::GetInstance().Finalize();
         MapInfoWindow::GetInstance().Finalize();
         CTextDataMan::GetInstance().Clear();

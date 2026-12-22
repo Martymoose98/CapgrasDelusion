@@ -171,7 +171,11 @@ void TextNode::SetText(const std::string& Text, const ResFontSdf& Font, const re
     static constexpr float kWidestOutline = 0.8f;
 
     const TextSource& Source = GetLayer()->GetSource<TextSource>();
-    m_Letters = LayOutText(Text, Source, Font);
+    m_Text = Text;
+    m_pFont = &Font;
+    m_pFontPack = &FontPack;
+    m_PictureRevision = GetTextPictures() != nullptr ? GetTextPictures()->GetRevision() : 0;
+    m_Letters = LayOutText(m_Text, Source, Font);
     m_Textures.clear();
 
     if (Font.GetParam() == nullptr)
@@ -191,6 +195,19 @@ void TextNode::SetText(const std::string& Text, const ResFontSdf& Font, const re
     const float Pixels = static_cast<float>(Source.m_OutlineWidth) * 0.5f * static_cast<float>(Param.m_Size);
     const float Width = Pixels / (static_cast<float>(Source.m_Size) * Param.m_DistanceSize);
     m_OutlineWidth = std::clamp(Width, 0.0f, kWidestOutline) * 0.5f;
+}
+
+void TextNode::Update(float /*DeltaSeconds*/)
+{
+    const auto IsPicture = [](const Letter& Part) { return Part.m_pGlyph == nullptr; };
+
+    if (GetTextPictures() == nullptr || GetTextPictures()->GetRevision() == m_PictureRevision ||
+        std::none_of(m_Letters.begin(), m_Letters.end(), IsPicture))
+    {
+        return;
+    }
+
+    SetText(std::string(m_Text), *m_pFont, *m_pFontPack);
 }
 
 std::array<float, 3> TextNode::GetColor(void) const noexcept
@@ -219,9 +236,44 @@ static uint32_t GetDepth(const CompositionNode* Node) noexcept
 
 static const res::ResourcePack* s_pCommonPack = nullptr;
 
+static const TextPictures* s_pTextPictures = nullptr;
+
+void SetTextPictures(const TextPictures* pPictures) noexcept
+{
+    s_pTextPictures = pPictures;
+}
+
+const TextPictures* GetTextPictures(void) noexcept
+{
+    return s_pTextPictures;
+}
+
 void SetCommonPack(const res::ResourcePack* pPack) noexcept
 {
     s_pCommonPack = pPack;
+}
+
+TextPictures::Picture FindCommonPicture(uint32_t NameHash)
+{
+    TextPictures::Picture Found;
+
+    if (s_pCommonPack == nullptr)
+    {
+        return Found;
+    }
+
+    for (const auto& File : s_pCommonPack->GetResources())
+    {
+        const auto* const pDocument = dynamic_cast<const ResTanda*>(File.get());
+        Found.m_pSprite = pDocument != nullptr && Found.m_pSprite == nullptr ? pDocument->FindSprite(NameHash) : Found.m_pSprite;
+    }
+
+    if (Found.m_pSprite != nullptr)
+    {
+        Found.m_pTexture = dynamic_cast<const gx::ResTexture*>(s_pCommonPack->Find(Found.m_pSprite->m_TextureName.Get()));
+    }
+
+    return Found;
 }
 
 /** @brief A sprite of this document, or of one that lends them to all. */
