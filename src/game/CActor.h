@@ -138,8 +138,31 @@ public:
     /** @brief 203: where others look: 0x1400E0C50 for one without a head. */
     virtual tp::K_MATH::CVector GetLookPlace(void) const noexcept;
 
-    /** @brief 208: how large that sphere is. 0x1400F06F0. */
+    /** @brief 207: how large that sphere is. 0x1400F06F0. */
     virtual float GetRadius(void) const noexcept { return m_Radius; }
+
+    // What it is to the others: the same sphere, with a weight.
+
+    /** @brief 43: whether others have to go round it. Nobody has to for CActor's own (0x14005E910); classes of people and enemies say yes. */
+    virtual bool IsSolid(void) const noexcept { return false; }
+
+    /** @brief 47: whether it keeps those outside that run into it and are lighter. 0x14003EA60. */
+    virtual bool KeepsOthersOut(void) const noexcept { return true; }
+
+    /** @brief 46: the lighter one gives way. 0x1400F0BA0; in kilograms, it seems: 70 for the player, 55 to 500 for others. */
+    virtual float GetWeight(void) const noexcept { return m_Weight; }
+
+    /** @brief 167: somebody has run into it, or it into somebody. 0x14003CC50. */
+    virtual void OnTouch(CActor& /*Other*/) {}
+
+    /** @brief 210: whether another sphere is in its own. 0x1400EA570 (read). */
+    bool IsTouching(const tp::K_MATH::CVector& Center, float Radius) const noexcept;
+
+    /**
+     * @brief 211: puts the middle of another sphere outside of its own, on request only over the ground. False if it is not in it.
+     * 0x1400E15E0 (read).
+     */
+    bool PushOut(tp::K_MATH::CVector& Center, float Radius, bool OverGround) const noexcept;
 
     /** @brief 12 and 10: whether the level is there for it at all, and whether walls are not. */
     virtual bool CollidesWithLevel(void) const noexcept { return true; }
@@ -166,6 +189,14 @@ public:
     /** @brief How it goes on in this frame. +0x190, valid while +0x1D0 is set. */
     void SetWay(const tp::K_MATH::CVector& Way) noexcept;
     void AddWay(const tp::K_MATH::CVector& Way) noexcept { SetWay(m_Way + Way); }
+    bool HasWay(void) const noexcept { return m_bHasWay; }
+
+    /** @brief It stays where it is. In 0x14014E240 (read). */
+    void DropWay(void) noexcept
+    {
+        m_Way = {};
+        m_bHasWay = false;
+    }
     const tp::K_MATH::CVector& GetWay(void) const noexcept { return m_Way; }
 
     /** @brief The way of the frame before. +0x1A0. */
@@ -308,6 +339,7 @@ protected:
     float m_FallenWay = 0.0f;                          // +0x1444, metres down since the last floor
     tp::K_MATH::CVector m_WaistOffset;                 // +0x1C0
     float m_Radius = 0.0f;                             // +0x14B0
+    float m_Weight = 0.0f;                             // +0x14C0
     CollisionHit m_Floor;                              // +0x1450, what it stands on
     float m_HitRadius = 0.0f;                          // +0x14B4
     bool m_bHasHitBall = true;                         // +0x13E7

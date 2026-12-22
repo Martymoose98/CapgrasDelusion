@@ -2,17 +2,24 @@
 
 #include <algorithm>
 #include <iterator>
+#include <memory>
 #include <numbers>
 #include <span>
+#include <utility>
 
 #include "capgras/Log.h"
 #include "game/CCamera.h"
 #include "game/CPlayerParam.h"
+#include "game/CScriptMan.h"
 #include "game/DamageInfo.h"
 #include "game/PartPlace.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
 #include "game/PlayerSpec.h"
+#include "game/ScriptCallbacks.h"
+#include "game/StateActionDrawn.h"
+#include "game/StateActionEvent.h"
+#include "game/StateActionMove.h"
 #include "game/WeaponMan.h"
 
 namespace snow
@@ -21,9 +28,16 @@ namespace snow
 using tp::K_MATH::CMatrix;
 using tp::K_MATH::CVector;
 
+static constexpr uint32_t kEverything = ~0u; // of Forbidden
 static constexpr const char* kSides[] = { "f", "b", "l", "r" };
 
-ActorPlayable::ActorPlayable(void) { SetKind(Kind_Player); }
+ActorPlayable::ActorPlayable(void)
+{
+    static constexpr float kKilograms = 70.0f; // in 0x1406CC840
+
+    SetKind(Kind_Player);
+    m_Weight = kKilograms;
+}
 
 void ActorPlayable::SetSeed(const PlayerSeed& Seed)
 {
@@ -258,11 +272,198 @@ bool ActorPlayable::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
 
 void ActorPlayable::OnDeath(void) { capgras::NotBuilt(0x1400FC210, "the end of the player: the fall and the game over"); }
 
+bool ActorPlayable::AreHandsFree(void) const noexcept
+{
+    static constexpr uint32_t kPaused = 0x1;
+
+    return !IsLedByScript() && (CScriptMan::GetInstance().GetPause() & kPaused) == 0;
+}
+
+void ActorPlayable::ResetStatus(void)
+{
+    m_Reserved = StatusReserve::None;
+    m_WaitingAction.reset();
+    m_ScriptAction = {};
+    m_NoJumpSeconds = 0.0f;
+
+    // Down to the ground if it is not there.
+    if (IsInAir())
+    {
+        CMatrix Place = GetMatrix();
+        Place.SetColumn(tp::K_MATH::kTranslationColumn, m_FloorPoint);
+        PlaceAt(Place, true);
+    }
+
+    StandStill();
+    GetController() = {};
+    RequestState(std::make_unique<StateActionMove>(*this));
+    ChangeState();
+    m_ForbiddenNow = kEverything;
+}
+
+void ActorPlayable::UpdateReserved(void)
+{
+    static constexpr int32_t kMessage = 215; // to the map's script
+
+    if (!IsStatusReserved())
+    {
+        return;
+    }
+
+    const bool Stands = dynamic_cast<const StateActionMove*>(GetState()) != nullptr && GetController().m_Mode == MoveMode::Stand;
+    m_ForbiddenNow = kEverything;
+
+    if (IsInAir() || (!Stands && !IsLedByScript()))
+    {
+        return;
+    }
+
+    ScriptAction GoesOn = std::move(m_ScriptAction);
+    ResetStatus();
+
+    if (GoesOn.m_Kind != ScriptAction::Kind::None)
+    {
+        DoForScript(std::move(GoesOn));
+    }
+
+    ScriptCallbacks::GetInstance().AnnounceMessage(kMessage);
+}
+
+/** @brief With the first part of 0x1406C66D0 (read): while its reset is reserved it does not go where its own way leads. */
+bool ActorPlayable::ExecuteThird(float Seconds)
+{
+    const bool GoesOn = ActorActionBody::ExecuteThird(Seconds);
+
+    if (m_Reserved == StatusReserve::NoWay || (m_Reserved == StatusReserve::NoWayInAir && IsInAir()))
+    {
+        SetWay({ 0.0f, m_Way.m_Y, 0.0f });
+    }
+
+    return GoesOn;
+}
+
 void ActorPlayable::PrepareExecute(float Seconds)
 {
-    SetRawStick(m_Input.m_Move);
-    SetStick(TurnByCamera(CameraManager::GetInstance().GetMatrix(), m_Input.m_Move));
+    m_NoJumpSeconds = std::max(m_NoJumpSeconds - Seconds, 0.0f);
+    m_ForbiddenNow = m_ForbiddenByScript | (m_NoJumpSeconds > 0.0f ? Forbidden_Jump | Forbidden_SecondJump : 0u);
+    UpdateReserved();
+    m_Hands = AreHandsFree() && !IsStatusReserved() ? m_Input : PlayerInput();
+
+    SetRawStick(m_Hands.m_Move);
+    SetStick(TurnByCamera(CameraManager::GetInstance().GetMatrix(), m_Hands.m_Move));
     ActorActionBody::PrepareExecute(Seconds);
+}
+
+void ActorPlayable::UpdateModel(float Seconds)
+{
+    if (m_bIsForcedToStay)
+    {
+        DropWay();
+    }
+
+    ActorActionBody::UpdateModel(Seconds);
+}
+
+void ActorPlayable::SetForbiddenByScript(uint32_t Actions, bool IsForbidden) noexcept
+{
+    m_ForbiddenByScript = IsForbidden ? m_ForbiddenByScript | Actions : m_ForbiddenByScript & ~Actions;
+}
+
+bool ActorPlayable::CanJumpAgain(void) const noexcept
+{
+    return !IsForbidden(Forbidden_Jump | Forbidden_SecondJump) && ActorActionBody::CanJumpAgain();
+}
+
+std::optional<int32_t> ActorPlayable::GetScriptSpeedMode(void) const noexcept
+{
+    return IsLedByScript() ? std::optional(m_ScriptAction.m_SpeedMode) : std::nullopt;
+}
+
+void ActorPlayable::DoForScript(ScriptAction Action)
+{
+    static constexpr float kNoJumpSeconds = 0.3f; // the button that ends a talk must not make the player jump
+
+    if (dynamic_cast<const StateActionDrawn*>(GetState()) != nullptr)
+    {
+        return;
+    }
+
+    m_NoJumpSeconds = Action.m_Kind == ScriptAction::Kind::None && IsLedByScript() ? kNoJumpSeconds : m_NoJumpSeconds;
+    Action.m_SpeedMode = m_NextSpeedMode != 0 ? m_NextSpeedMode : Action.m_SpeedMode;
+    Action.m_Arrival = m_NextArrival != ScriptAction::Arrival::OnTheSpot ? m_NextArrival : Action.m_Arrival;
+    Action.m_Ignored = m_NextIgnored >= 0.0f ? m_NextIgnored : Action.m_Ignored;
+    m_NextSpeedMode = 0;
+    m_NextArrival = ScriptAction::Arrival::OnTheSpot;
+    m_NextIgnored = -1.0f;
+
+    if (m_ScriptAction.m_Kind == ScriptAction::Kind::Look && Action.m_Kind != ScriptAction::Kind::Look &&
+        Action.m_Kind != ScriptAction::Kind::None)
+    {
+        m_WaitingAction = std::move(Action);
+        return;
+    }
+
+    m_ScriptAction = std::move(Action);
+
+    if (!IsLedByScript() || IsStatusReserved())
+    {
+        return;
+    }
+
+    if (auto* const pEvent = dynamic_cast<StateActionEvent*>(GetState()))
+    {
+        pEvent->Begin();
+        return;
+    }
+
+    RequestState(std::make_unique<StateActionEvent>(*this));
+    ChangeState();
+}
+
+void ActorPlayable::EndScriptMode(void) noexcept
+{
+    DoForScript({});
+    m_WaitingAction.reset();
+}
+
+/** @brief 0x1406B75E0 (read). */
+bool ActorPlayable::TakeNextScriptAction(void)
+{
+    if (!m_WaitingAction.has_value())
+    {
+        return false;
+    }
+
+    m_ScriptAction = std::move(*m_WaitingAction);
+    m_WaitingAction.reset();
+
+    return true;
+}
+
+/** @brief Tells the script, once. What it asks for then may already be the next action. */
+void ActorPlayable::FinishScriptAction(void)
+{
+    if (const std::function<void(void)> OnDone = std::exchange(m_ScriptAction.m_OnDone, nullptr))
+    {
+        OnDone();
+    }
+}
+
+float ActorPlayable::GetDeadlyFall(void) const noexcept
+{
+    static constexpr float kDeadlyFall = 80.0f;
+
+    return kDeadlyFall;
+}
+
+void ActorPlayable::OnDeadlyFall(void) { capgras::NotBuilt(0x1406CB040, "a player who has fallen too deep: StateActionDamage 9"); }
+
+void ActorPlayable::OnDeadlyGround(const CollisionHit& Ground)
+{
+    if (dynamic_cast<const StateActionDrawn*>(GetState()) == nullptr && CScriptMan::GetInstance().GetPause() == 0)
+    {
+        RequestState(std::make_unique<StateActionDrawn>(*this, Ground));
+    }
 }
 
 std::string ActorPlayable::GetDash(void) const { return IsFastDash() ? "dash2_" : "dash_"; }

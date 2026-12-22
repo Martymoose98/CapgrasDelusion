@@ -266,6 +266,7 @@ public:
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
         SetSound(Chosen.m_bHasSound);
+        SetFrameTimes(Chosen.m_FrameTimes);
         TaskSound::GetInstance().SetOutputFile(Chosen.m_SoundFile);
     }
 

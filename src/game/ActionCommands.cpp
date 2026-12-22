@@ -138,10 +138,12 @@ static void CallForDirection(ActionCommandExecutorBase& Executor, const ActionCo
     }
 }
 
-/** @brief Not built: scripts that let the player walk. */
 static void CallForScript(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
-    Executor.Call(Command.As<command::CallListByScript>().m_Free.Get());
+    const auto& Lists = Command.As<command::CallListByScript>();
+    const std::optional<int32_t> SpeedMode = GetActor(Executor).GetScriptSpeedMode();
+
+    Executor.Call(SpeedMode.has_value() ? Lists.m_ByScript[*SpeedMode == 1 ? 1 : 0].Get() : Lists.m_Free.Get());
 }
 
 /** @brief Not built: the lists for some maps, of which the library is one. */
