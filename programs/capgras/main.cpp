@@ -159,7 +159,7 @@ public:
     CapgrasApplication(const Options& Chosen, const GameSaveDataManager& Saves)
         : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this), m_Maps(Chosen.m_MapNames),
           m_Level(Chosen.m_ViewedMap, Chosen.m_ViewPoint, Chosen.m_ShownPicture, Chosen.m_Ev,
-                  static_cast<StageId>(Chosen.m_Stage)),
+                  static_cast<StageId>(Chosen.m_Stage), Chosen.m_Model),
           m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves))
     {
         ApplyInputSettings(Saves);
@@ -225,7 +225,7 @@ protected:
             return;
         }
 
-        if (!m_Options.m_ViewedMap.empty())
+        if (!m_Options.m_ViewedMap.empty() || !m_Options.m_Model.m_PackName.empty())
         {
             tp::fwk::GameLoopTaskManager::GetInstance().Add(m_Level, kViewPriority, true, tp::fwk::GameLoopTask::Group::Game);
             return;

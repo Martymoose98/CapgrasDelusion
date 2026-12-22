@@ -5,7 +5,7 @@ game, and the notes behind it: how its engine, renderer, start-up and file forma
 
 > *Capgras delusion: the belief that someone has been replaced by an identical double.*
 
-**Status: it reaches the main menu.** The program starts the way the game does, runs the game's own boot scene, plays the start-up
+**Status: it reaches the main menu, and a free camera flies through its levels.** The program starts the way the game does, runs the game's own boot scene, plays the start-up
 logos and comes to the main menu, with its animation, texts, sounds, music and 3D scene. Every picture, text, mesh and sound comes out of
 your copy of the game, through the rebuilt engine.
 
@@ -17,10 +17,11 @@ your copy of the game, through the rebuilt engine.
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices, 3D sound |
 | the menu's 3D scene: meshes, materials, lights, water | the game's full renderer; the scene has a small one of its own |
-| loading every map: meshes, lights, areas, ladders; drawing its meshes into the G-buffer | light, shadows and sky; the characters, effects and sounds in it |
+| every map: meshes, materials, its lamps, the sun and its shadows, with the game's own shaders | the sky and its light, light that surfaces pass on, fog; the characters, effects and sounds in it |
+| characters and their motions, compared with the game bone by bone | hair and cloth that swing |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
-**There are no game files in this repository.** You need your own copy of the game, and the programs only read it.
+**There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.
 
 ## What we know so far
 
@@ -35,6 +36,7 @@ your copy of the game, through the rebuilt engine.
 
 | Read this | For |
 |---|---|
+| [docs/journal.md](docs/journal.md) | what works, with pictures, in the order in which it began to |
 | [docs/engine_comparison.md](docs/engine_comparison.md) | Replicant's engine beside NieR:Automata's: what is shared (very little) and what is not |
 | [docs/renderer.md](docs/renderer.md) | a frame from start to finish: threads, pass order, what each pass reads, dynamic resolution, materials |
 | [docs/startup_and_entities.md](docs/startup_and_entities.md) | from `WinMain` to the first frame, the two entity systems, middleware versions |
@@ -52,6 +54,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/meshes_materials.md](docs/formats/meshes_materials.md) | `.rmesh` meshes and materials |
 | [docs/formats/asset_catalogue.md](docs/formats/asset_catalogue.md) | every file type in the game, with counts |
 | [docs/formats/sound_banks.md](docs/formats/sound_banks.md) | sound packages, banks and Wwise's Vorbis |
+| [docs/formats/global_illumination.md](docs/formats/global_illumination.md) | Enlighten's systems and probe sets, lightmap UVs, albedo; how a lightmap is solved |
 | [docs/formats/audio_movies_text.md](docs/formats/audio_movies_text.md) | sound, movies and text |
 
 ## Building
@@ -104,12 +107,18 @@ capgras --game "<game folder>" --textures
 capgras --game "<game folder>" --texture chara/boss/tkh/tkh020/tex_tkh020
 ```
 
-And it shows a map, so far without its lights, its sky and whoever lives there: the depth and the G-buffer passes of the game's renderer,
-with the game's own shaders. W, A, S, D and the arrows or a pad fly through it, Page Up and Page Down lift the camera, Shift is faster, and
-0 to 6 show the parts of the G-buffer:
+And it shows a map with its lamps, the sun of a stage and its shadows, so far without the sky and whoever lives there. W, A, S, D and the
+arrows or a pad fly through it, Page Up and Page Down lift the camera, Shift is faster; 1 to 6 show the parts of the G-buffer, 8 the
+finished picture, 0 a lamp of ours:
 
 ```
-capgras --game "<game folder>" --view a_stone_field_02 --camera 3,149.5,-14,12,-3
+capgras --game "<game folder>" --view a_mount_field_01 --camera 60,45,120,60,-15 --stage 36 --ev 13.5 --show 8
+```
+
+Or a character with its motions; the space bar goes on to the next one. With `--view` it stands in the map, at `--place`:
+
+```
+capgras --game "<game folder>" --model snow/chara/nier010
 ```
 
 Or it loads maps, one after the other, and says what is in them:
@@ -144,6 +153,7 @@ whole game from the disk.
 | `src/libtp/` | the engine's code, rebuilt; the folders follow its namespaces |
 | `src/game/` | the game's own classes |
 | `src/wwise/` | the sound engine the game licenses, rebuilt from the game's own program |
+| `src/enlighten/` | the global illumination the game licenses, rebuilt the same way; so far it reads its files and solves lightmaps |
 | `src/capgras/` | our own helpers |
 | `programs/capgras/` | the game's program |
 | `programs/capgras_files/` | the file tool |

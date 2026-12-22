@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "MovingModel.h"
 #include "game/StageEnvironment.h"
 #include "libtp/fwk/GameLoopTask.h"
 #include "libtp/gx/SceneMesh.h"
@@ -21,14 +22,23 @@ struct ViewPoint
     float m_Pitch = 0.0f;
 };
 
+/** @brief A character to show, and where. */
+struct ModelChoice
+{
+    std::string m_PackName; // empty: none
+    std::string m_Motion;   // its name or number; empty: the first
+    ViewPoint m_Place;
+};
+
 /**
- * @brief Loads a map and shows what tp::rs draws of it, with a camera that flies. Ours: W, A, S, D and the arrows or a pad's sticks move
- * and turn it, Page Up and Page Down lift it, Shift makes it faster, 0 to 8 choose what is shown.
+ * @brief Loads a map, or a character, or both, and shows what tp::rs draws of it, with a camera that flies. Ours: W, A, S, D and the arrows
+ * or a pad's sticks move and turn it, Page Up and Page Down lift it, Shift makes it faster, the space bar takes the character's next motion,
+ * 0 to 8 choose what is shown.
  */
 class LevelViewTask final : public tp::fwk::GameLoopTask
 {
 public:
-    LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, float Ev, StageId Stage);
+    LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, float Ev, StageId Stage, ModelChoice Model);
 
     void OnUpdate(const tp::fwk::FrameInfo& Frame) override;
     void OnDrawUpdate(const tp::fwk::FrameInfo& Frame) override;
@@ -45,6 +55,7 @@ private:
     bool Prepare(void);
     void CollectMeshes(void);
     void CollectLights(void);
+    void CreateModel(void);
     void MoveCamera(float DeltaSeconds);
     tp::rs::SceneCamera MakeCamera(void) const;
 
@@ -57,6 +68,8 @@ private:
     uint32_t m_Shown = 0;
     float m_Ev = 0.0f; // the exposure; retail takes it from the map's record or from the picture
     StageId m_Stage;
+    ModelChoice m_ModelChoice;
+    MovingModel m_Model;
     StageEnvironmentFiles m_Environment;
     float m_Seconds = 0.0f;
     float m_DeltaSeconds = 0.0f;
