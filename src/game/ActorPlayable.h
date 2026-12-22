@@ -247,6 +247,9 @@ protected:
     /** @brief 448: 0x1406CDEC0 (read), but for magic, the finisher and changing the weapon. */
     void DecideWishes(void) override;
 
+    /** @brief 166: 0x1406C3F60 (read), but for other actors that are walls. */
+    void OnWall(const CollisionHit& Wall) override;
+
     /** @brief 171: 0x1406C7B90 (read in parts): the numbers, and the time without hits. */
     bool TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball) override;
     void OnDeath(void) override;

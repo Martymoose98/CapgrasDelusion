@@ -159,7 +159,8 @@ matrix of nine numbers and a place. An enemy of such a scene stays when it is ov
 0x1404259C0, read). That is how the giant of the first map comes. The scenes themselves are not built.
 
 **Walls that nobody sees**: boxes, capsules and spheres in eight groups, in the way of the player, of those whom the computer moves, or of
-all (0x1406E6680, read).
+all (0x1406E6680, read). When a script says so, the air ripples where the player runs into one, an effect for each wall that goes out as
+soon as nobody touches it (0x1406F4CD0 and 0x1406C3F60, read).
 
 ## 6. How much there is
 
@@ -225,7 +226,7 @@ Compared in the same way (measured):
 
 The places with a button were only read, not compared.
 
-Up to the end of `start` the maps' scripts reach **276** different commands, and **200** of them are built, which make 96 of 100 calls
+Up to the end of `start` the maps' scripts reach **276** different commands, and **201** of them are built, which make 96 of 100 calls
 there. That is the measure of progress; the tool prints it, together with what the scripts do in the ten seconds after that.
 
 ## 8. tagscript, the language of the actors

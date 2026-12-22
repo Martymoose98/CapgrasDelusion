@@ -18,6 +18,7 @@
 #include "game/ScreenFade.h"
 #include "game/ScriptEffects.h"
 #include "game/ScriptShapes.h"
+#include "game/ScriptWallLights.h"
 #include "game/SnowEffectMan.h"
 #include "game/WindAreaSettingMan.h"
 
@@ -250,6 +251,9 @@ static void RemoveAllWalls(ScriptCall&)
     ScriptShapes::GetInstance().Clear();
 }
 
+/** @brief Whether they light up where the player runs into them. 0x1406F4CD0 (read). */
+static void SetWallLights(ScriptCall& Call) { ScriptWallLights::GetInstance().SetOn(Call.GetInt(0) != 0); }
+
 // ---- the player -------------------------------------------------------------------------------------------------------------------------
 
 /** @brief One of the three numbers of the player's place; 0 without a player. 0x1406EBBA0 (read) and the two like it. */
@@ -422,6 +426,7 @@ static constexpr ScriptCommand kWorldCommands[] = {
     { "_RemoveCollision", &RemoveWalls },
     { "_RemoveCollisionAll", &RemoveAllWalls },
     { "_SetActiveArea", &SetWindArea },
+    { "_SetActiveScriptCollisionHitEffect", &SetWallLights },
     { "_SetIgnoreWaterHeight", &SetIgnoreWaterHeight },
     { "_SetPlayerFootEffectEnable", &SetPlayerFootEffectEnable },
     { "_SetWaterHeight", &SetWaterHeight },
