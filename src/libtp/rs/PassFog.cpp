@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <iterator>
 
-#include "capgras/Log.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/PictureTarget.h"
 
@@ -124,11 +123,6 @@ void PassFog::Record(rhi::CommandList& Commands, const Inputs& Sources, const rh
     const FogConstants& Constants = *Sources.m_pConstants;
     const bool HasSkyFog = Fogs.m_SkyTextureFog.m_bIsVisible && Sources.m_Sky;
     const bool HasCubemapFog = Fogs.m_CubemapFog.m_bIsVisible && Fogs.m_CubemapFog.m_Texture;
-
-    if (Fogs.m_CubemapFog.m_bIsVisible && !HasCubemapFog)
-    {
-        capgras::NotBuilt(0x140073A80, "the picture for the fog of a cube map");
-    }
 
     if (!Fogs.m_Fog.m_bIsVisible && !Fogs.m_HeightFog.m_bIsVisible && !HasSkyFog && !HasCubemapFog)
     {

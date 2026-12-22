@@ -8,6 +8,7 @@
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/PfxSettings.h"
 #include "libtp/math/KMath.h"
+#include "libtp/math/KeyCurve.h"
 #include "libtp/rs/SceneLights.h"
 
 /** @brief The stages in the order of the executable's table of names, 0x1413060E0 (read). There are 76; only those that code asks for. */
@@ -111,6 +112,31 @@ struct StageGradient
 
 static_assert(sizeof(StageGradient) == 36);
 
+/** @brief A record of gradation_map_setting.bxon: a picture whose colours take the place of the brightnesses. */
+struct GradationMapRecord
+{
+    tp::gx::GradationMapSetting m_Setting;
+    tp::xon::hash_utf8_ptr m_PackName;
+};
+
+static_assert(sizeof(GradationMapRecord) == 28);
+
+/** @brief A record of color_grading_setting.bxon: curves from the light that comes in to the light that goes out, both from 0 to 1. */
+struct ColorGradingPreset
+{
+    static constexpr uint32_t kColorCount = 3;
+
+    float m_MaxRange;              // see tp::gx::ColorGradingSetting
+    float m_MasterEnds[2];         // 0 and 1 in every record; what follows is the same for the colours
+    tp::K_MATH::KeyCurve m_Master; // for all three colours, before their own; without points it changes nothing
+    float m_ColorEnds[2];
+    tp::K_MATH::KeyCurve m_Colors[kColorCount];
+};
+
+static_assert(offsetof(ColorGradingPreset, m_Master) == 12);
+static_assert(offsetof(ColorGradingPreset, m_Colors) == 32);
+static_assert(sizeof(ColorGradingPreset) == 68);
+
 /** @brief The shadows of the sun (0x1403617D0 and 0x1407EDD40, read). */
 struct StageShadows
 {
@@ -152,17 +178,19 @@ struct StageEnvironmentRecord
     float m_ManualEv; // for an exposure that is not automatic
     float m_NearClip;
     float m_FarClip;
-    uint8_t m_UnknownF0[72];
+    tp::gx::ColorFilterSetting m_ColorFilter;
+    uint32_t m_ColorGradingIndex;
     uint32_t m_SsaoIndex;
     uint32_t m_BloomIndex;
-    uint8_t m_Unknown140[28];
+    tp::gx::DofSetting m_Dof;
     StageExposure m_Exposure;
     uint32_t m_DisplayMapIndex;
-    uint8_t m_Unknown190[4];
+    uint32_t m_GradationMapIndex;
     StageGradient m_Gradient;
-    uint8_t m_Unknown1B8[8];
+    uint32_t m_LightStreakIndex;
+    uint32_t m_LightShaftIndex;
     tp::gx::SsrSetting m_Reflections;
-    uint8_t m_Unknown1E8[44];
+    tp::gx::HeatShimmerSetting m_HeatShimmer;
     StageShadows m_Shadows;
     StageFogs m_Fogs;
     uint8_t m_Unknown34C[400];
@@ -180,11 +208,17 @@ static_assert(offsetof(StageEnvironmentRecord, m_SkyLight) == 32);
 static_assert(offsetof(StageEnvironmentRecord, m_BouncedLight) == 88);
 static_assert(offsetof(StageEnvironmentRecord, m_CharacterLight) == 136);
 static_assert(offsetof(StageEnvironmentRecord, m_ManualEv) == 228);
+static_assert(offsetof(StageEnvironmentRecord, m_ColorFilter) == 240);
+static_assert(offsetof(StageEnvironmentRecord, m_ColorGradingIndex) == 308);
 static_assert(offsetof(StageEnvironmentRecord, m_BloomIndex) == 316);
+static_assert(offsetof(StageEnvironmentRecord, m_Dof) == 320);
 static_assert(offsetof(StageEnvironmentRecord, m_Exposure) == 348);
 static_assert(offsetof(StageEnvironmentRecord, m_DisplayMapIndex) == 396);
+static_assert(offsetof(StageEnvironmentRecord, m_GradationMapIndex) == 400);
 static_assert(offsetof(StageEnvironmentRecord, m_Gradient) == 404);
+static_assert(offsetof(StageEnvironmentRecord, m_LightShaftIndex) == 444);
 static_assert(offsetof(StageEnvironmentRecord, m_Reflections) == 448);
+static_assert(offsetof(StageEnvironmentRecord, m_HeatShimmer) == 488);
 static_assert(offsetof(StageEnvironmentRecord, m_Shadows) == 532);
 static_assert(offsetof(StageEnvironmentRecord, m_Fogs) == 628);
 static_assert(offsetof(StageEnvironmentRecord, m_Sky) == 1244);
@@ -211,17 +245,19 @@ struct StageAreaRecord
     float m_NearClip;
     float m_FarClip;
     float m_ManualEv;
-    uint8_t m_UnknownFC[72];
+    tp::gx::ColorFilterSetting m_ColorFilter;
+    uint32_t m_ColorGradingIndex;
     uint32_t m_SsaoIndex;
     uint32_t m_BloomIndex;
-    uint8_t m_Unknown14C[28];
+    tp::gx::DofSetting m_Dof;
     StageExposure m_Exposure;
     uint32_t m_DisplayMapIndex;
-    uint8_t m_Unknown19C[4];
+    uint32_t m_GradationMapIndex;
     StageGradient m_Gradient;
-    uint8_t m_Unknown1C4[8];
+    uint32_t m_LightStreakIndex;
+    uint32_t m_LightShaftIndex;
     tp::gx::SsrSetting m_Reflections;
-    uint8_t m_Unknown1F4[44];
+    tp::gx::HeatShimmerSetting m_HeatShimmer;
     StageShadows m_Shadows;
     StageFogs m_Fogs;
     StageSky m_Sky;
@@ -242,16 +278,20 @@ struct StageAreaRecord
     uint8_t m_bHasVolumeFog;
     uint8_t m_bHasSkyTextureFog;
     uint8_t m_bHasCubemapFog;
-    uint8_t m_Unknown43F[2];
+    uint8_t m_bHasColorFilter;
+    uint8_t m_bHasColorGrading;
     uint8_t m_bHasGradient;
     uint8_t m_bHasSsao;
     uint8_t m_bHasBloom;
-    uint8_t m_Unknown444;
+    uint8_t m_bHasDof;
     uint8_t m_bHasExposure;
     uint8_t m_bHasDisplayMap;
-    uint8_t m_Unknown447[3];
+    uint8_t m_bHasGradationMap;
+    uint8_t m_bHasLightStreak;
+    uint8_t m_bHasLightShaft;
     uint8_t m_bHasReflections;
-    uint8_t m_Unknown44B[2];
+    uint8_t m_bHasHeatShimmer;
+    uint8_t m_Unknown44C;
     uint8_t m_bHasSkyPicture;
     uint8_t m_Unknown44E[2];
 
@@ -264,17 +304,22 @@ static_assert(offsetof(StageAreaRecord, m_SkyLight) == 52);
 static_assert(offsetof(StageAreaRecord, m_BouncedLight) == 100);
 static_assert(offsetof(StageAreaRecord, m_CharacterLight) == 148);
 static_assert(offsetof(StageAreaRecord, m_ManualEv) == 248);
+static_assert(offsetof(StageAreaRecord, m_ColorFilter) == 252);
 static_assert(offsetof(StageAreaRecord, m_SsaoIndex) == 324);
+static_assert(offsetof(StageAreaRecord, m_Dof) == 332);
 static_assert(offsetof(StageAreaRecord, m_Exposure) == 360);
 static_assert(offsetof(StageAreaRecord, m_DisplayMapIndex) == 408);
 static_assert(offsetof(StageAreaRecord, m_Gradient) == 416);
 static_assert(offsetof(StageAreaRecord, m_Reflections) == 460);
+static_assert(offsetof(StageAreaRecord, m_HeatShimmer) == 500);
 static_assert(offsetof(StageAreaRecord, m_Shadows) == 544);
 static_assert(offsetof(StageAreaRecord, m_Fogs) == 640);
 static_assert(offsetof(StageAreaRecord, m_bHasSun) == 1071);
+static_assert(offsetof(StageAreaRecord, m_bHasColorFilter) == 1087);
 static_assert(offsetof(StageAreaRecord, m_bHasGradient) == 1089);
 static_assert(offsetof(StageAreaRecord, m_bHasFog) == 1082);
 static_assert(offsetof(StageAreaRecord, m_bHasSsao) == 1090);
+static_assert(offsetof(StageAreaRecord, m_bHasDof) == 1092);
 static_assert(offsetof(StageAreaRecord, m_bHasExposure) == 1093);
 static_assert(offsetof(StageAreaRecord, m_bHasDisplayMap) == 1094);
 static_assert(offsetof(StageAreaRecord, m_bHasReflections) == 1098);
@@ -285,12 +330,16 @@ static_assert(sizeof(StageAreaRecord) == 1104);
 /** @brief The way the sun's light goes. AppSceneEnvironmentManager, 0x140072670 (read). */
 tp::K_MATH::CVector GetSunDirection(const StageSun& Sun) noexcept;
 
-/** @brief What the records of the stages and of their areas name by number: all records of three files. */
+/** @brief What the records of the stages and of their areas name by number: all records of these files. */
 struct StageSettingTables
 {
     std::span<const tp::gx::DisplayMapSetting> m_DisplayMaps; // display_map_setting.bxon
     std::span<const tp::gx::BloomSetting> m_Blooms;           // bloom_setting.bxon
     std::span<const tp::gx::SsaoSetting> m_Occlusions;        // ssao_setting.bxon
+    std::span<const ColorGradingPreset> m_Gradings;           // color_grading_setting.bxon
+    std::span<const GradationMapRecord> m_GradationMaps;      // gradation_map_setting.bxon
+    std::span<const tp::gx::LightStreakSetting> m_Streaks;    // light_streak_setting.bxon
+    std::span<const tp::gx::LightShaftSetting> m_Shafts;      // light_shaft_setting.bxon
 };
 
 /** @brief The parameter files of the stages' surroundings. What retail calls the object that holds them is not known; the name is ours. */
