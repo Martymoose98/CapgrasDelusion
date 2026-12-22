@@ -459,7 +459,7 @@ static StageSettings Blend(const StageSettings& From, const StageSettings& To, f
     Bounced.m_RectangleLights = Blend(BouncedFrom.m_RectangleLights, BouncedTo.m_RectangleLights, Share);
     Blend(Bounced.m_SkyColor, BouncedFrom.m_SkyColor, BouncedTo.m_SkyColor, Share);
     Bounced.m_SkyIntensity = Blend(BouncedFrom.m_SkyIntensity, BouncedTo.m_SkyIntensity, Share);
-    Bounced.m_ProbeDistance_maybe = Blend(BouncedFrom.m_ProbeDistance_maybe, BouncedTo.m_ProbeDistance_maybe, Share);
+    Bounced.m_ProbeDistance = Blend(BouncedFrom.m_ProbeDistance, BouncedTo.m_ProbeDistance, Share);
 
     BlendPictureEffects(Result, From, To, Share);
     Result.m_Fogs = BlendFogs(From.m_Fogs, To.m_Fogs, Share);
@@ -575,6 +575,7 @@ tp::gi::GiSettings MakeGiSettings(const StageSettings& Settings) noexcept
     std::copy_n(Source.m_SkyColor, std::size(Result.m_SkyColor), Result.m_SkyColor);
     Result.m_SkyIntensity = Source.m_SkyIntensity;
     Result.m_bSky = Source.m_bSky != 0;
+    Result.m_ProbeDistance = Source.m_ProbeDistance;
 
     return Result;
 }

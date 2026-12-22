@@ -8,15 +8,16 @@
 #include "libtp/gi/EnlightenAssets.h"
 #include "libtp/gi/ResEnlightenAlbedo.h"
 #include "libtp/gi/ResEnlightenLightmapUV.h"
+#include "libtp/gi/ResEnlightenProbe.h"
 #include "libtp/gi/ResEnlightenSystem.h"
 #include "libtp/res/ResXonAssetParam.h"
 
 namespace tp::gi
 {
 
-// libtp's numbers for the two formats, from the table that 0x1407222E0 looks them up in (read).
-static constexpr auto kIrradianceFormat = static_cast<rhi::Format>(13); // R16G16B16A16_FLOAT
-static constexpr auto kDirectionFormat = static_cast<rhi::Format>(28);  // R8G8B8A8_UNORM
+// libtp's numbers for the two formats, from the tables that 0x1407222E0 and 0x140722850 look them up in (read).
+static constexpr auto kIrradianceFormat = static_cast<rhi::Format>(13); // R16G16B16A16_FLOAT, also for the probes' light
+static constexpr auto kDirectionFormat = static_cast<rhi::Format>(28);  // R8G8B8A8_UNORM, also for the probes' indirection
 
 GiManager& GiManager::GetInstance(void)
 {
@@ -29,7 +30,7 @@ bool GiManager::Initialize(rhi::Device& Device)
 {
     m_pDevice = &Device;
 
-    return m_Runtime.Initialize();
+    return CreateProbeTextures() && m_Runtime.Initialize();
 }
 
 void GiManager::Finalize(void)
@@ -37,18 +38,20 @@ void GiManager::Finalize(void)
     m_Runtime.Finalize();
     m_Lightmaps.clear();
     m_LightmapOfMesh.clear();
+    m_bHasProbes = false;
+    m_LightProbes = {};
+    m_ProbeIndirection = {};
+    m_ProbeAtlas = {};
+    m_ProbeConstantViews = {};
+    m_ProbeConstants.Reset();
     m_pDevice = nullptr;
 }
 
 // ---- the textures --------------------------------------------------------------------------------------------------
 
-/** @brief 0x1407222E0 (read). */
-bool GiManager::EnlTexture::Initialize(rhi::Device& Device, const char* Name, rhi::Format Format, uint32_t Width, uint32_t Height)
+/** @brief 0x1407222E0 and, for a volume, 0x140722850 (read). */
+bool GiManager::EnlTexture::Initialize(rhi::Device& Device, const char* Name, rhi::TextureDesc Desc)
 {
-    rhi::TextureDesc Desc;
-    Desc.m_Width = Width;
-    Desc.m_Height = Height;
-    Desc.m_Format = Format;
     m_Texture = Device.CreateTexture(Name, Desc);
     m_View = m_Texture ? Device.CreateTextureView(*m_Texture) : rhi::RefPtr<rhi::TextureView>();
 
@@ -65,19 +68,114 @@ bool GiManager::EnlTexture::Initialize(rhi::Device& Device, const char* Name, rh
     return bIsWhole;
 }
 
-void GiManager::EnlTexture::Write(size_t Copy, const void* Pixels, size_t RowSize)
+void GiManager::EnlTexture::Write(size_t Copy, const void* Pixels, size_t RowSize, uint32_t FirstSlice, uint32_t EndSlice)
 {
     rhi::Texture& Target = *m_Copies[Copy];
     const rhi::SubresourceLayout& Layout = Target.GetSubresourceLayout(0);
     const auto* Source = static_cast<const uint8_t*>(Pixels);
     uint8_t* Memory = Target.Map();
 
-    for (uint32_t Row = 0; Row < Layout.m_RowCount; ++Row)
+    for (uint32_t Row = FirstSlice * Layout.m_RowCount; Row < EndSlice * Layout.m_RowCount; ++Row)
     {
-        memcpy(Memory + Layout.m_Offset + Row * Layout.m_RowPitch, Source + Row * RowSize, RowSize);
+        const uint32_t Slice = Row / Layout.m_RowCount;
+        uint8_t* Place = Memory + Layout.m_Offset + Slice * Layout.m_SlicePitch + Row % Layout.m_RowCount * Layout.m_RowPitch;
+        memcpy(Place, Source + Row * RowSize, RowSize);
     }
 
     Target.Unmap();
+}
+
+/** @brief 0x140719FB0 (read). */
+bool GiManager::CreateProbeTextures(void)
+{
+    static constexpr const char* kAtlasNames[] = { "enl_pppi_ShAtlas_R", "enl_pppi_ShAtlas_G", "enl_pppi_ShAtlas_B" };
+    static constexpr auto kWindowSize = static_cast<uint32_t>(Enlighten::PppiManager::kWindowSize);
+
+    rhi::TextureDesc Desc;
+    Desc.m_Type = rhi::TextureType::Texture3D;
+    Desc.m_Width = kWindowSize;
+    Desc.m_Height = kWindowSize;
+    Desc.m_DepthOrArraySize = kWindowSize * static_cast<uint32_t>(Enlighten::PppiManager::kWindowCount);
+    Desc.m_Format = kDirectionFormat;
+    bool bIsWhole = m_ProbeIndirection.m_Volume.Initialize(*m_pDevice, "enl_pppi_Indirection", Desc);
+    m_LightProbes.m_Indirection = m_ProbeIndirection.m_Volume.m_View;
+
+    Desc.m_Width = Desc.m_Height = Desc.m_DepthOrArraySize = static_cast<uint32_t>(Enlighten::PppiManager::kAtlasSize);
+    Desc.m_Format = kIrradianceFormat;
+
+    for (size_t Colour = 0; Colour < m_ProbeAtlas.size(); ++Colour)
+    {
+        bIsWhole = bIsWhole && m_ProbeAtlas[Colour].m_Volume.Initialize(*m_pDevice, kAtlasNames[Colour], Desc);
+        m_LightProbes.m_Coefficients[Colour] = m_ProbeAtlas[Colour].m_Volume.m_View;
+    }
+
+    m_ProbeConstants = m_pDevice->CreateBuffer({ rhi::BufferFlag_Constant, sizeof(rs::SystemCbLightProbe), kCopyCount });
+
+    for (uint32_t Version = 0; m_ProbeConstants && Version < kCopyCount; ++Version)
+    {
+        m_ProbeConstantViews[Version] = m_pDevice->CreateConstantBufferView(*m_ProbeConstants, Version);
+    }
+
+    return bIsWhole && m_ProbeConstants;
+}
+
+void GiManager::ProbeTexture::Record(rhi::CommandList& Commands, const void* Texels, size_t TexelSize, const Enlighten::GridBox& Change)
+{
+    if (Change.IsEmpty())
+    {
+        return;
+    }
+
+    for (Enlighten::GridBox& Missing : m_Changes)
+    {
+        Missing.Add(Change);
+    }
+
+    const size_t RowSize = m_Volume.m_Texture->GetDesc().m_Width * TexelSize;
+    Enlighten::GridBox& Missing = m_Changes[m_NextCopy];
+    m_Volume.Write(m_NextCopy, Texels, RowSize, static_cast<uint32_t>(Missing.m_Min.m_Z), static_cast<uint32_t>(Missing.m_Max.m_Z));
+    Commands.CopyTextureRegion(*m_Volume.m_Texture, 0, *m_Volume.m_Copies[m_NextCopy], 0);
+
+    Missing = {};
+    m_NextCopy = (m_NextCopy + 1) % kCopyCount;
+}
+
+/** @brief The end of 0x14071CD10 (read). */
+void GiManager::RecordProbes(rhi::CommandList& Commands)
+{
+    const auto Record = [this, &Commands](const Enlighten::PppiManager& Probes, const rs::SystemCbLightProbe& Constants)
+    {
+        m_bHasProbes = Probes.GetProbeSetCount() != 0;
+
+        if (!m_bHasProbes)
+        {
+            return;
+        }
+
+        Enlighten::GridBox Changed;
+
+        for (size_t Window = 0; Window < static_cast<size_t>(Enlighten::PppiManager::kWindowCount); ++Window)
+        {
+            Changed.Add(Probes.GetChangedWindow(Window));
+        }
+
+        m_ProbeIndirection.Record(Commands, Probes.GetIndirection().data(), sizeof(Enlighten::PppiManager::BlockReference), Changed);
+
+        for (size_t Colour = 0; Colour < m_ProbeAtlas.size(); ++Colour)
+        {
+            m_ProbeAtlas[Colour].Record(Commands, Probes.GetAtlas(Colour).data(), sizeof(Enlighten::HalfColour), Probes.GetChangedAtlas());
+        }
+
+        if (!m_LightProbes.m_Constants || memcmp(&m_LastProbeConstants, &Constants, sizeof(Constants)) != 0)
+        {
+            memcpy(m_ProbeConstants->GetMemory(static_cast<uint32_t>(m_NextProbeConstants)), &Constants, sizeof(Constants));
+            m_LastProbeConstants = Constants;
+            m_LightProbes.m_Constants = m_ProbeConstantViews[m_NextProbeConstants];
+            m_NextProbeConstants = (m_NextProbeConstants + 1) % kCopyCount;
+        }
+    };
+
+    m_Runtime.ReadProbes(Record);
 }
 
 /**
@@ -103,6 +201,8 @@ void GiManager::RecordTextures(rhi::CommandList& Commands)
 
         Textures.m_Version = m_Runtime.ReadLightmap(Index, Textures.m_Version, Upload);
     }
+
+    RecordProbes(Commands);
 }
 
 bool GiManager::Find(const Geo::GeoGuid& Mesh, rhi::RefPtr<rhi::TextureView>& Irradiance,
@@ -175,6 +275,7 @@ bool GiManager::AddAsset(const res::ResourcePack& Lighting)
 
     const auto Begin = std::chrono::steady_clock::now();
     size_t SystemCount = 0;
+    size_t ProbeSetCount = 0;
 
     for (const std::unique_ptr<res::Resource>& File : Lighting.GetResources())
     {
@@ -182,20 +283,29 @@ bool GiManager::AddAsset(const res::ResourcePack& Lighting)
         {
             SystemCount += m_Runtime.AddSystem(System->GetHeader(), System->GetName()) ? 1 : 0;
         }
+
+        if (const auto* Probes = dynamic_cast<const ResEnlightenProbe*>(File.get()); Probes != nullptr)
+        {
+            ProbeSetCount += m_Runtime.AddProbeSet(Probes->GetHeader(), Probes->GetName()) ? 1 : 0;
+        }
     }
 
     AddAlbedo(Lighting);
 
     for (size_t Index = m_Lightmaps.size(); Index < m_Runtime.GetLightmapCount(); ++Index)
     {
-        const auto Width = static_cast<uint32_t>(m_Runtime.GetLightmapWidth(Index));
-        const auto Height = static_cast<uint32_t>(m_Runtime.GetLightmapHeight(Index));
+        rhi::TextureDesc Desc;
+        Desc.m_Width = static_cast<uint32_t>(m_Runtime.GetLightmapWidth(Index));
+        Desc.m_Height = static_cast<uint32_t>(m_Runtime.GetLightmapHeight(Index));
+        Desc.m_Format = kIrradianceFormat;
+        rhi::TextureDesc DirectionDesc = Desc;
+        DirectionDesc.m_Format = kDirectionFormat;
         LightmapTextures& Textures = m_Lightmaps.emplace_back();
 
-        if (!Textures.m_Irradiance.Initialize(*m_pDevice, "enl_irradiance", kIrradianceFormat, Width, Height) ||
-            !Textures.m_Direction.Initialize(*m_pDevice, "enl_direction", kDirectionFormat, Width, Height))
+        if (!Textures.m_Irradiance.Initialize(*m_pDevice, "enl_irradiance", Desc) ||
+            !Textures.m_Direction.Initialize(*m_pDevice, "enl_direction", DirectionDesc))
         {
-            capgras::Log("a lightmap of %u x %u cannot be created", Width, Height);
+            capgras::Log("a lightmap of %u x %u cannot be created", Desc.m_Width, Desc.m_Height);
             RemoveAsset();
             return false;
         }
@@ -222,8 +332,8 @@ bool GiManager::AddAsset(const res::ResourcePack& Lighting)
     }
 
     const std::chrono::duration<double, std::milli> Passed = std::chrono::steady_clock::now() - Begin;
-    capgras::Log("%s: %zu systems, %zu lightmaps for %zu meshes, taken in within %.0f ms", Lighting.GetName().GetText(), SystemCount,
-                 m_Lightmaps.size(), m_LightmapOfMesh.size(), Passed.count());
+    capgras::Log("%s: %zu systems, %zu lightmaps for %zu meshes, %zu sets of probes, taken in within %.0f ms", Lighting.GetName().GetText(),
+                 SystemCount, m_Lightmaps.size(), m_LightmapOfMesh.size(), ProbeSetCount, Passed.count());
 
     return SystemCount != 0;
 }
@@ -233,6 +343,7 @@ void GiManager::RemoveAsset(void)
     m_Runtime.RemoveAll();
     m_Lightmaps.clear();
     m_LightmapOfMesh.clear();
+    m_bHasProbes = false;
 }
 
 } // namespace tp::gi

@@ -207,7 +207,8 @@ void BackgroundScene::SetLamps(tp::rs::SceneLights& Lights) const noexcept
     Lights.m_SpotLights = m_SpotLights;
 }
 
-void BackgroundScene::LightSurfaces(tp::rhi::CommandList& Commands, tp::rs::SceneLights& Lights, const tp::gi::GiSettings& Settings)
+void BackgroundScene::LightSurfaces(tp::rhi::CommandList& Commands, tp::rs::SceneLights& Lights, const tp::gi::GiSettings& Settings,
+                                    const tp::K_MATH::CMatrix& View)
 {
     tp::gi::GiManager& Surfaces = tp::gi::GiManager::GetInstance();
     tp::gi::RuntimeManager& Solver = Surfaces.GetRuntime();
@@ -217,6 +218,7 @@ void BackgroundScene::LightSurfaces(tp::rhi::CommandList& Commands, tp::rs::Scen
     Lights.m_GiLightEvaluateScale = Solver.GetLightEvaluateScale();
     Surfaces.RecordTextures(Commands);
     Lights.m_pLightmaps = &Surfaces;
+    Lights.m_pLightProbes = Surfaces.GetLightProbes();
 
     if (!Solver.BeginLights())
     {
@@ -284,6 +286,6 @@ void BackgroundScene::LightSurfaces(tp::rhi::CommandList& Commands, tp::rs::Scen
         Solver.AddLight(Lamp);
     }
 
-    Solver.EndLights();
+    Solver.EndLights(View);
     ++m_LightPasses;
 }

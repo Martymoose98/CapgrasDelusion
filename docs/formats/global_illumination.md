@@ -3,8 +3,8 @@
 The light that surfaces throw on each other. The game works it out while it runs, with Geomerics' Enlighten under `tp::gi`, from data made
 beforehand: which part of the level sees which. In C++: `src/enlighten/` (`SystemDataBlock.h`, `RadProbeSetCore.h`, `RadDataBlock.h`) and
 `src/libtp/gi/`. Status: **all five kinds are read to their last byte**, every file of the game (measured; `capgras_files verify` repeats
-it). Fields whose meaning is not known are called `m_Unknown..` in the C++. The solver is built, and the lightmaps reach the picture
-(`GiManager.h`); the probes' textures are not built yet, so what has no lightmap gets no light from other surfaces.
+it). Fields whose meaning is not known are called `m_Unknown..` in the C++. The solver is built, and its light reaches the picture
+(`GiManager.h`): as lightmaps on the large parts of a level, and as textures of probes on everything else.
 
 | File | In the game | Bytes | What it is | Class (RTTI) |
 |---|---|---|---|---|
@@ -50,14 +50,15 @@ It also knows 10, 18 and 19, which no file has. The game's files are ready for t
 | 27 | `GERD` 2 | system, core | how the lightmap goes back onto the clusters | 154 |
 | 4 | `GEIW`, with `GEDG` 12 in it | system, input | samples, clusters and the tree over them | 364 |
 | 15 | | system, input | "projected points": always empty | 0 |
-| 22, 23 | none | system, input | 16 and 32 bytes for each cluster | 364 |
+| 22 | none | system, input | 16 bytes for each cluster | 364 |
+| 23 | none | system, input | a place and a normal for each cluster: where to look for probes | 364 |
 | none | `GEVS` 5 | system | "precomputed visibility": which clusters the sun reaches, for 875 places of the sun | 364 |
 | 6 | none | system, material | the material and the place in the albedo texture of each sample | 364 |
 | 8 | none | system, material | the meshes of the system and their materials | 364 |
 | 5 | `GESH` 40 | probe set | clusters for each probe | 21,399 |
 | 24 | `GESH` 40 | probe set | clusters for a group of near probes | 21,399 |
 | 17 | `GEPO` 40 | probe set | the octree | 21,399 |
-| 20 | `GEPV` 40 | probe set | 96 bytes for each node of it | 21,399 |
+| 20 | `GEPV` 40 | probe set | for each node of it, which probes see each other | 21,399 |
 | 26 | `GEPD` 40 | probe set | a number from 0 to 1 for each probe, for debugging | 21,399 |
 
 No other version occurs. The game leaves types 5 and 26 in the file (0x14071B5B0 asks for the rest), which is 62 % of all bytes of the probe
@@ -154,8 +155,25 @@ length`.
 ```
 
 Type 24 is type 1 over again for probes: 142,497 groups of up to 205, with their own list of clusters. Each probe is in exactly one group
-(measured, all files). Type 17 has for each node of the octree the 27 probes of its corners and middles and eight children; a cell with few
-probes has no node, only the 27 of the root.
+(measured, all files).
+
+Type 17 is an octree. All cells of a level have the same edge: 12.8, 32 or 64 m; they lie side by side, never two at one place, with their
+corners on multiples of the edge (measured, all files).
+
+```
+header (76):  "GEPO", u32 40, u16 nodes, u16 sky values for each probe, s32 probes, s32[7] probes of each level,
+              s32 virtual probes, s32[7] virtual probes of each level
+f32 for each probe and virtual probe: how much of the sky it sees; filled up to a multiple of 4
+node (128):   u32[27] probes, x first, all bits set for none; half a byte for each eighth: its level, 15 for one without a meaning of
+              its own; u16[8] how many nodes further on each eighth is, 0xFFFF for none
+s32, s32 for each virtual probe: the two that it lies between
+```
+
+10,452 of the 21,399 cells have no node (measured). In place of the nodes they have 27 numbers, of which only 0, 1, 3, 4, 9, 10, 12 and 13
+count: the corners of the cell.
+
+Type 20 has 12 bytes for each eighth of each node: a bit for each pair of its corners that see each other (0 and 1, 0 and 2, .. 6 and 7),
+and for each corner how far round it nothing is in the way, of 255 steps along the longest way through the eighth (0x140765140, read).
 
 ## .uvlmap and .albedo
 
@@ -230,8 +248,9 @@ into every pass; an unchanged list costs next to nothing.
 - **The sky** is one colour from all sides, from the stage (0x14071D110, 0x14071FC70). The sky that is seen has no part in it.
 
 A pass (0x14078E5E0): the sky, the shadows of the sun if it has moved, the light on every system, then every lightmap whose light has not
-settled, each with its bounce for the next pass. After 0.2 s it stops and goes on there the next time. In the viewer two levels settle after
-7 and 9 passes, the first of which takes 5 and 23 ms, and a pass with nothing to do 0.1 ms (measured).
+settled, each with its bounce for the next pass, and every probe set in the same way. After 0.2 s it stops and goes on there the next
+time. In the viewer the first pass takes 8 ms on a level with 280 sets of probes, 26 ms in the library and 83 ms in the village, which has
+2,016 sets; the later ones less than 20 ms, and one with nothing to do 0.4 ms (measured).
 
 ## The sun's shadows (GEVS)
 
@@ -281,7 +300,8 @@ lamps, albedo and skies at random).
    9/16, 3/16, 3/16 and 1/16 of the four next to a pixel.
 6. **The bounce** (`BounceResampling.h`, 0x14073D340): each cluster takes the colour of its pixel, for the groups that were solved. With
    it the sum of step 3 changes, and the next solve has the light one bounce further. When the sum hardly changes any more, a system
-   rests: after 2 to 7 passes on two levels with a sun, nine lamps and a sky (measured).
+   rests: after 2 to 11 passes in tests on three levels, and in the viewer after 7 in one level, 9 in another and 54 in the village
+   (measured; the game's own functions, given the same lamps and places of the camera, take as many).
 
 The sun's part of step 1 is dimmed by its shadow (`DirectionalVisibility.h`, 0x1407395F0).
 
@@ -302,10 +322,46 @@ u8 for each probe and cluster: the direction            s32 for each probe, on a
 A group whose light has changed by less than 1 % is left alone, as with the lightmaps. A **virtual probe** is the mean of two others. The
 octree has the pairs: 890,673, and 609,575 of them name a virtual one, always one that comes before (measured), so the order matters.
 
-A quirk of the game that is kept: when only the sun reaches a cluster of a system that other lamps reach too, the last one to three of its
+## How the probes reach the picture
+
+`PppiManager.h`; PPPI is retail's word, for "per-pixel probe interpolation". Every pixel without a lightmap finds the probes round it by
+itself, in four volumes (0x140719FB0, 0x1407201B0, read):
+
+| Volume | Size | Format | |
+|---|---|---|---|
+| `enl_pppi_ShAtlas_R`, `_G`, `_B` | 96 x 96 x 96 | R16G16B16A16_FLOAT | the four coefficients of a probe |
+| `enl_pppi_Indirection` | 64 x 64 x 448 | R8G8B8A8_UNORM | which block of the atlas a place is in, and how wide that node is |
+
+- **The atlas** is made of blocks of 3 x 3 x 3 texels, one for each node of an octree, so that the texture unit can blend between the
+  probes. The same probe is in several blocks. The fullest level needs 13,251 nodes and has room for 32,768 (measured).
+- **Voxels**: a cell is 32 of them wide, and the smallest node 2. Above the cells the tree goes on: each cell is also an eighth of a node of
+  64 voxels, whose block has the corners of its cells.
+- **The indirection** is seven grids of 64 x 64 x 64, one behind the other. The first has a texel for each voxel, each one after it a texel
+  for twice the width. They lie round a point near the camera, in steps of 32 voxels. When it moves, a grid stays where it is, and the places
+  that come in on one side take the texels of those that leave on the other. The point is 10 m from the camera along the z axis of its view
+  (the stage can say otherwise). The camera looks along -z, so that is behind it (read).
+- **Seams**: where cells meet, both have a probe at the same place. One of them gives its light to all texels of the place. A node can have
+  places without a probe. Their texels take the nearest one of the block, and where two cells have the same gap, both take the same one.
+- **When**: the light of a cell goes into the atlas after every solve that has changed it.
+- **Left over**: when the camera jumps so far that a grid has no place in common with where it was, the texels of places without probes keep
+  what they had (measured, with the game's own functions). Ours does the same.
+
+Retail also notes how much of the sky each texel's probe sees, in memory that nothing reads (inferred), and can show coarser nodes far away,
+which a setting turns off (0x14130B9DC).
+
+## What the probes give back
+
+A system without a lightmap (210 of the 364) has no pixels to take its bounce from. It asks the probes instead (`ProbeBounce.h`,
+0x14073C0B0, read): each cluster has a place and a normal in type 23. The smallest eighth of the octree round the place gives up to eight
+probes, each with its share. If something stands between them (type 20), only those count that the nearest one sees. Their light,
+taken along the normal, is the light that comes back to the cluster. In the next pass it is part of what the cluster shines with.
+
+## A quirk
+
+It is kept as it is: when only the sun reaches a cluster of a system that other lamps reach too, the last one to three of its
 fours take the normals of the next cluster's samples as well.
 
 ## Not known yet
 
-- What types 20, 22 and 23 say, and the second u16 for each system in a group of type 1.
+- What type 22 says, and the second u16 for each system in a group of type 1.
 - What sets the numbers of 31 bits of the probe sets. Two sets of one level have the same.

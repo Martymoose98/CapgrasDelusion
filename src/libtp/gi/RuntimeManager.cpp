@@ -4,7 +4,9 @@
 #include <chrono>
 #include <cmath>
 #include <iterator>
+#include <limits>
 #include <numbers>
+#include <utility>
 
 #include "capgras/Log.h"
 #include "libtp/rs/PassGroupLighting.h"
@@ -197,6 +199,21 @@ bool RuntimeManager::AddSystem(std::span<const uint8_t> File, const char* Name)
     return true;
 }
 
+bool RuntimeManager::AddProbeSet(std::span<const uint8_t> File, const char* Name)
+{
+    WaitUntilIdle();
+
+    Geo::GeoMemoryStream Stream(File);
+    const char* Fault = m_Worker.AddProbeSet(Stream);
+
+    if (Fault != nullptr)
+    {
+        capgras::Log("%s: %s", Name, Fault);
+    }
+
+    return Fault == nullptr;
+}
+
 bool RuntimeManager::AddAlbedo(const AlbedoMap& Map)
 {
     WaitUntilIdle();
@@ -208,7 +225,13 @@ void RuntimeManager::RemoveAll(void)
 {
     WaitUntilIdle();
 
-    m_Worker.RemoveAllSystems();
+    for (size_t Index = 0; Index < m_ProbeVersions.size(); ++Index)
+    {
+        m_Probes.RemoveProbeSet(m_Worker.GetProbes(Index).m_ProbeSet);
+    }
+
+    m_ProbeVersions.clear();
+    m_Worker.RemoveAll();
     m_Worker.RemoveEnvironment();
     m_EnvironmentScale = -1.0f;
     m_Finished.clear();
@@ -248,7 +271,7 @@ void RuntimeManager::Finalize(void)
 
 bool RuntimeManager::BeginLights(void)
 {
-    if (!m_bIsRunning || m_Worker.GetSystemCount() == 0)
+    if (!m_bIsRunning || (m_Worker.GetSystemCount() == 0 && m_Worker.GetProbeSetCount() == 0))
     {
         return false;
     }
@@ -267,10 +290,19 @@ bool RuntimeManager::BeginLights(void)
     return true;
 }
 
-void RuntimeManager::EndLights(void)
+void RuntimeManager::EndLights(const K_MATH::CMatrix& View)
 {
+    static constexpr int kZAxis = 2;
+
     UpdateEnvironment();
     m_Worker.SetLights(m_Lights);
+
+    // The camera looks along -z, so this is behind it; but so it is read.
+    const K_MATH::CMatrix Camera = Inverse(View);
+    const K_MATH::CVector Center = Camera.GetColumn(K_MATH::kTranslationColumn) + Camera.GetColumn(kZAxis) * m_Settings.m_ProbeDistance;
+    m_ProbeCenter[0] = Center.m_X;
+    m_ProbeCenter[1] = Center.m_Y;
+    m_ProbeCenter[2] = Center.m_Z;
 
     m_Mutex.Lock();
     m_bHasWork = true;
@@ -299,6 +331,71 @@ bool RuntimeManager::HasSettled(void)
     return bHasSettled;
 }
 
+/** @brief Where the shaders find the light in the probes' textures. In 0x1407201B0 (read). */
+static rs::SystemCbLightProbe MakeProbeConstants(const Enlighten::PppiManager& Probes) noexcept
+{
+    static constexpr auto kWindowSize = static_cast<float>(Enlighten::PppiManager::kWindowSize);
+    static constexpr float kBlockSize = 3.0f; // probes to a side
+    const float Scale = 1.0f / (kWindowSize * Probes.GetVoxelSize());
+    const Enlighten::GridPoint& Center = Probes.GetCenter();
+
+    rs::SystemCbLightProbe Result;
+    Result.m_IndirectionClipmapScale = { Scale, Scale, Scale };
+    Result.m_IndirectionClipmapOrigin = { static_cast<float>(Center.m_X) / kWindowSize, static_cast<float>(Center.m_Y) / kWindowSize,
+                                          static_cast<float>(Center.m_Z) / kWindowSize };
+    std::ranges::fill(Result.m_IndirectionTextureSize, kWindowSize);
+    std::ranges::fill(Result.m_AtlasBlockScale, kBlockSize / static_cast<float>(Enlighten::PppiManager::kAtlasSize));
+
+    // A setting can have the shaders take larger nodes from some distance on; the game leaves it off (0x14130B9DC).
+    Result.m_LodDistance = std::numeric_limits<float>::max();
+
+    return Result;
+}
+
+/**
+ * @brief The probes' textures. The second half of 0x1407201B0 (read). Retail skips the sets that the camera does not see; that changes
+ * nothing in the textures, since it only does so when the light of a set is in them already.
+ */
+void RuntimeManager::UpdateProbes(void)
+{
+    const size_t Count = m_Worker.GetProbeSetCount();
+
+    if (Count == 0)
+    {
+        return;
+    }
+
+    m_ProbeMutex.Lock();
+    m_Probes.UpdateIndirection(m_ProbeCenter);
+
+    // New sets come in here and not with their file, since it takes a while.
+    while (m_ProbeVersions.size() < Count)
+    {
+        const Enlighten::SolvedProbes Solved = m_Worker.GetProbes(m_ProbeVersions.size());
+
+        if (const char* Fault = m_Probes.AddProbeSet(Solved.m_ProbeSet); Fault != nullptr)
+        {
+            capgras::Log("probe set %016llX is left out: %s", Solved.m_ProbeSet.m_MetaData.m_ProbeSetId.m_Low, Fault);
+        }
+
+        m_ProbeVersions.push_back(Solved.m_Version);
+    }
+
+    for (size_t Index = 0; Index < Count; ++Index)
+    {
+        const Enlighten::SolvedProbes Solved = m_Worker.GetProbes(Index);
+        const bool bIsNew = std::exchange(m_ProbeVersions[Index], Solved.m_Version) != Solved.m_Version;
+        m_Probes.UpdateAtlas(Solved.m_ProbeSet, Solved.m_Light, bIsNew);
+    }
+
+    if (m_Probes.GetProbeSetCount() != 0)
+    {
+        m_ProbeConstants = MakeProbeConstants(m_Probes);
+    }
+
+    m_ProbeMutex.Unlock();
+}
+
 /** @brief One pass, or as much of it as there is time for. What it has finished goes to where the renderer can fetch it. */
 void RuntimeManager::RunPass(void)
 {
@@ -315,6 +412,7 @@ void RuntimeManager::RunPass(void)
     }
 
     m_FinishedMutex.Unlock();
+    UpdateProbes();
 
     m_Mutex.Lock();
     m_bHasSettled = bHasSettled;

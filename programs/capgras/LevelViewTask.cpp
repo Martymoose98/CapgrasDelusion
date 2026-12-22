@@ -457,9 +457,10 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     m_Surroundings.SetLights(Lights, m_Ev);
     m_Background.SetLamps(Lights);
 
-    m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()));
+    const tp::rs::SceneCamera Camera = MakeCamera();
+    m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()), Camera.m_View);
 
-    if (m_Renderer.Record(List, Meshes, Lights, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
+    if (m_Renderer.Record(List, Meshes, Lights, Camera, m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {
         if (m_Shown == kFinishedPicture)
         {

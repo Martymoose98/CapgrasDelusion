@@ -5,6 +5,7 @@
 #include <iterator>
 
 #include "libtp/fwk/ResourceManager.h"
+#include "libtp/gi/LightProbes.h"
 #include "libtp/gx/ResTexture.h"
 #include "libtp/rs/LightUnits.h"
 
@@ -31,7 +32,7 @@ bool System::Initialize(rhi::Device& Device)
         m_SceneViews[Slot] = Device.CreateConstantBufferView(*m_SceneConstants, Slot);
     }
 
-    m_LightProbe = Device.CreateConstantBufferView(*Probes, 0);
+    m_NoLightProbe = Device.CreateConstantBufferView(*Probes, 0);
 
     fwk::ResourceManager& Resources = fwk::ResourceManager::GetInstance();
     m_ResidentShaders = Resources.Load("system/graphic/libtp/resident_shader");
@@ -165,13 +166,24 @@ void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Li
     m_Fogs.Update(Fogs, Camera.m_Far, FrameSlot);
 }
 
-/** @brief In 0x1408A40F0 (read). The probes of a map are not built yet. */
+/** @brief In 0x1408A40F0 (read). */
 void System::UpdateIndirectLight(const SceneLights& Lights)
 {
     m_IndirectLight.m_pLightmaps = Lights.m_pLightmaps;
     m_IndirectLight.m_Black = FindResidentTexture("black.bc.rtex");
-    m_IndirectLight.m_ProbeIndirection = FindResidentTexture("black_volume.rtex");
-    m_IndirectLight.m_ProbeCoefficients.fill(m_IndirectLight.m_ProbeIndirection);
+
+    if (Lights.m_pLightProbes != nullptr)
+    {
+        m_IndirectLight.m_ProbeIndirection = Lights.m_pLightProbes->m_Indirection;
+        m_IndirectLight.m_ProbeCoefficients = Lights.m_pLightProbes->m_Coefficients;
+        m_LightProbe = Lights.m_pLightProbes->m_Constants;
+    }
+    else
+    {
+        m_IndirectLight.m_ProbeIndirection = FindResidentTexture("black_volume.rtex");
+        m_IndirectLight.m_ProbeCoefficients.fill(m_IndirectLight.m_ProbeIndirection);
+        m_LightProbe = m_NoLightProbe;
+    }
 }
 
 std::optional<float> System::GetMeasuredEv(void) const noexcept

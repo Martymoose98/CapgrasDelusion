@@ -87,7 +87,7 @@ public:
     const char* Load(Geo::IGeoInputStream& Stream, uint32_t Parts = kProbeSetPartsOfTheGame);
 
     /** @brief Holds every loaded block against its layout and the meta data. Ours. @return null, or what is wrong. */
-    const char* FindFault(void) const noexcept;
+    const char* FindFault(void) const;
 
     const RadProbeSetCore& GetCore(void) const noexcept { return m_Core; }
 

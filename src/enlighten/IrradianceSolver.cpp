@@ -282,27 +282,6 @@ static void FillDirections(const RadiosityHeader& Radiosity, const Float4* Quads
 
 // ---- the whole lightmap --------------------------------------------------------------------------------------------
 
-/** @brief Denormal numbers count as 0 while this lives, as in retail's solvers (0x140762B40, read). */
-class DenormalsAreZero
-{
-public:
-    DenormalsAreZero(void) noexcept : m_Before(_mm_getcsr())
-    {
-        static constexpr uint32_t kFlushResults = 0x8000;
-        static constexpr uint32_t kFlushOperands = 0x0040;
-
-        _mm_setcsr(m_Before | kFlushResults | kFlushOperands);
-    }
-
-    ~DenormalsAreZero(void) { _mm_setcsr(m_Before); }
-
-    DenormalsAreZero(const DenormalsAreZero&) = delete;
-    DenormalsAreZero& operator=(const DenormalsAreZero&) = delete;
-
-private:
-    uint32_t m_Before;
-};
-
 /** @brief Whether the history is of these systems and this scale; it is brought up to date. 0x14075FFB0 and in 0x140751FA0 (read). */
 static bool DoesHistoryHold(const RadiosityHeader& Radiosity, const InputLightingBuffer* const* Inputs, float Scale,
                             std::span<float> History) noexcept

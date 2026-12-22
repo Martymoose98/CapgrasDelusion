@@ -66,8 +66,12 @@ add_library(enlighten STATIC
     src/enlighten/LightList.h
     src/enlighten/MaterialBuffers.cpp
     src/enlighten/MaterialBuffers.h
+    src/enlighten/PppiManager.cpp
+    src/enlighten/PppiManager.h
     src/enlighten/PreparedLight.cpp
     src/enlighten/PreparedLight.h
+    src/enlighten/ProbeBounce.cpp
+    src/enlighten/ProbeBounce.h
     src/enlighten/ProbeSolver.cpp
     src/enlighten/ProbeSolver.h
     src/enlighten/RadDataBlock.cpp
@@ -119,9 +123,11 @@ add_library(libtp STATIC
     src/libtp/gi/GiManager.h
     src/libtp/gi/LightmapUvMap.cpp
     src/libtp/gi/LightmapUvMap.h
+    src/libtp/gi/LightProbes.h
     src/libtp/gi/ResEnlightenAlbedo.h
     src/libtp/gi/ResEnlightenLightmapUV.cpp
     src/libtp/gi/ResEnlightenLightmapUV.h
+    src/libtp/gi/ResEnlightenProbe.h
     src/libtp/gi/ResEnlightenSystem.h
     src/libtp/gi/RuntimeManager.cpp
     src/libtp/gi/RuntimeManager.h
