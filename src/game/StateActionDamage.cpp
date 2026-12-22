@@ -8,8 +8,8 @@
 #include "game/ActionCommands.h"
 #include "game/ActorActionBody.h"
 #include "game/CCamera.h"
-#include "game/CaviaRandom.h"
 #include "game/DamageInfo.h"
+#include "game/GameRandom.h"
 #include "game/ScriptCallbacks.h"
 
 namespace snow
@@ -145,7 +145,7 @@ void StateActionDamage::BeginThrow(const char* What, float RiseSpeed)
     static constexpr float kMostDraw = 0.6f;          // a quarter more
 
     const float Force = m_Hit.m_bGuardEmpty ? kForceWithoutGuard : m_Hit.m_ThrowForce;
-    m_FlySpeed = DrawBetween(kLeastDraw, kMostDraw) * Force * kSpeed;
+    m_FlySpeed = GameRandom::GetFloat(kLeastDraw, kMostDraw) * Force * kSpeed;
     m_Actor.SetRiseSpeed(RiseSpeed);
 
     const std::string Name = MakeName(((m_Hit.m_bGuardEmpty ? "guard_break_" : "") + std::string(What)).c_str(), m_FrontOrBack);

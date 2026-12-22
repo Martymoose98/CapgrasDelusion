@@ -6,8 +6,8 @@
 #include "game/ActionTargets.h"
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
-#include "game/CaviaRandom.h"
 #include "game/GameProgress.h"
+#include "game/GameRandom.h"
 
 /** @brief Commands about the script itself: what it waits for, how long, and which script comes next. */
 
@@ -80,16 +80,16 @@ static void GetRandI(ScriptCall& Call)
     const int32_t First = Call.GetInt(0);
     const int32_t Count = Call.GetInt(1) - First + 1;
 
-    Call.Answer(Count != 0 ? First + GetCaviaRandom() % Count : First);
+    Call.Answer(Count != 0 ? First + GameRandom::Get() % Count : First);
 }
 
 /** @brief A number from the first to the last, both included. 0x1406EBDC0 (read). */
 static void GetRandF(ScriptCall& Call)
 {
-    static constexpr float kScale = 1.0f / static_cast<float>(kHighestCaviaRandom); // 0x140ABEBE0
+    static constexpr float kScale = 1.0f / static_cast<float>(GameRandom::kGreatest); // 0x140ABEBE0
     const float First = Call.GetFloat(0);
 
-    Call.Answer(static_cast<float>(GetCaviaRandom()) * (Call.GetFloat(1) - First) * kScale + First);
+    Call.Answer(static_cast<float>(GameRandom::Get()) * (Call.GetFloat(1) - First) * kScale + First);
 }
 
 // ---- pauses -----------------------------------------------------------------------------------------------------------------------------

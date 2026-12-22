@@ -19,6 +19,8 @@ int32_t GameRandom::Get(void) noexcept
     return static_cast<int32_t>((m_State >> kDroppedBits) & kGreatest);
 }
 
+float GameRandom::GetShare(void) noexcept { return static_cast<float>(Get()) * kPartOfGreatest; }
+
 float GameRandom::GetFloat(float Least, float Greatest) noexcept
 {
     return static_cast<float>(Get()) * (Greatest - Least) * kPartOfGreatest + Least;

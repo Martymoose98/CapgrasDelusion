@@ -7,8 +7,8 @@
 #include "capgras/Log.h"
 #include "game/CCamera.h"
 #include "game/CSteeringState.h"
-#include "game/CaviaRandom.h"
 #include "game/CollisionWorld.h"
+#include "game/GameRandom.h"
 
 using tp::K_MATH::CVector;
 using MotionNumber = CActorVehicle::MotionNumber;
@@ -21,7 +21,7 @@ struct Range
     float m_Least;
     float m_Most;
 
-    float Draw(void) const noexcept { return DrawBetween(m_Least, m_Most); }
+    float Draw(void) const noexcept { return GameRandom::GetFloat(m_Least, m_Most); }
 };
 
 static constexpr Range kPauseSeconds = { 1.0f, 2.0f };
@@ -124,7 +124,7 @@ void CStateBattle_MML::PrepareAttack(CActorVehicle& Who, const CActor& Target)
     {
         Begin(Who, Deed::Approach, kApproachSeconds.Draw());
         m_Reach = Numbers.GetAttackReach() * kApproachReach.Draw();
-        m_bRuns = std::max(Who.GetHabits().m_Eagerness, 1.0f) >= DrawBetween(0.0f, kPercent);
+        m_bRuns = std::max(Who.GetHabits().m_Eagerness, 1.0f) >= GameRandom::GetFloat(0.0f, kPercent);
         Follow(Who, Target, m_bRuns);
 
         return;
@@ -138,7 +138,7 @@ void CStateBattle_MML::PrepareAttack(CActorVehicle& Who, const CActor& Target)
     }
 
     // 0x1401E56E0 (read): it goes on turning for a moment.
-    const int32_t Blow = GetCaviaRandom() % (Who.GetVariant() == 1 ? kBlowsOfFirst : kBlows);
+    const int32_t Blow = GameRandom::Get() % (Who.GetVariant() == 1 ? kBlowsOfFirst : kBlows);
     Begin(Who, Deed::Attack, 0.0f);
     m_TurnSeconds = kAimSeconds.Draw();
     Who.GetSteering().Stop();

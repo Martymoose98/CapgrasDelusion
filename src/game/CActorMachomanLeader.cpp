@@ -4,9 +4,9 @@
 
 #include "game/CStateBattle.h"
 #include "game/CStateDamage.h"
-#include "game/CaviaRandom.h"
 #include "game/CStateScript.h"
 #include "game/DamageInfo.h"
+#include "game/GameRandom.h"
 
 /**
  * @brief Does nothing. Class name from RTTI (CStateBattleEmpty_Human<CActorMachomanLeader>, 0x1401A7B70 and 0x1401A55F0): what an enemy
@@ -118,7 +118,7 @@ bool CActorMachomanLeader::GetAttackHits(CAttacker::Hits& Hits, MotionNumber Mot
 
     Hit.m_Life = pNumbers->GetAttack();
     Hit.m_Guard = pNumbers->GetGuardAttack();
-    Hit.m_ThrowForce = DrawBetween(0.5f, 0.75f);
+    Hit.m_ThrowForce = GameRandom::GetFloat(0.5f, 0.75f);
     Hit.m_FirstPart = kGrip;
     Hit.m_LastPart = kEnd;
     Hit.m_BallCount = kBalls;

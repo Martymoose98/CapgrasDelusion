@@ -10,8 +10,8 @@
 #include "game/CScriptMan.h"
 #include "game/CStateSeekByPath.h"
 #include "game/CSteeringState.h"
-#include "game/CaviaRandom.h"
 #include "game/CollisionWorld.h"
+#include "game/GameRandom.h"
 #include "game/MapPaths.h"
 
 using tp::K_MATH::CMatrix;
@@ -28,7 +28,7 @@ static float DrawPause(void) noexcept
     static constexpr float kLeast = 3.0f;
     static constexpr float kRange = 2.0f;
 
-    return kLeast + GetCaviaShare() * kRange;
+    return kLeast + GameRandom::GetShare() * kRange;
 }
 
 static CVector GetDirection(float Yaw) noexcept { return { std::sin(Yaw), 0.0f, std::cos(Yaw) }; }
@@ -58,7 +58,7 @@ uint32_t LifePlan::GetGoal(void) noexcept
     if (m_Goal == kNoGoal)
     {
         const auto [First, Second] = GetEnds(m_Place);
-        m_Goal = GetCaviaShare() <= kFirst ? First : Second;
+        m_Goal = GameRandom::GetShare() <= kFirst ? First : Second;
     }
 
     return m_Goal;
@@ -291,9 +291,9 @@ void CStateLiveWander_Human::Choose(CActorVehicle& Who)
 {
     static constexpr float kPercent = 100.0f;
     static constexpr float kLeast = 5.0f; // percent for each second of the interval, up to twice as many
-    const float WalksBelow = (kLeast + GetCaviaShare() * kLeast) * GetInterval();
+    const float WalksBelow = (kLeast + GameRandom::GetShare() * kLeast) * GetInterval();
 
-    Begin(Who, WalksBelow < GetCaviaShare() * kPercent ? Doing::Stands : Doing::Walks);
+    Begin(Who, WalksBelow < GameRandom::GetShare() * kPercent ? Doing::Stands : Doing::Walks);
 }
 
 void CStateLiveWander_Human::Begin(CActorVehicle& Who, Doing What)
@@ -321,7 +321,7 @@ void CStateLiveWander_Human::Begin(CActorVehicle& Who, Doing What)
         static constexpr float kRange = 4.0f;
         CSteeringSeek_Human& Seek = Who.GetSteering().Change<CSteeringSeek_Human>(Who.GetHome(m_Plan.m_Home), false);
         Seek.m_Near = 1.0f;
-        Seek.m_TimeLimit = kLeast + GetCaviaShare() * kRange;
+        Seek.m_TimeLimit = kLeast + GameRandom::GetShare() * kRange;
         break;
     }
 
@@ -383,7 +383,7 @@ bool CStateLiveWander_Human::Execute(CActorVehicle& Who, float Seconds)
         {
             m_WalkSeconds -= Seconds;
         }
-        else if (GetCaviaShare() <= kStops * Seconds)
+        else if (GameRandom::GetShare() <= kStops * Seconds)
         {
             Begin(Who, Doing::Stands);
         }

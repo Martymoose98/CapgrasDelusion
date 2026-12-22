@@ -1,10 +1,10 @@
 #include "game/Shake.h"
+#include "game/GameRandom.h"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 
-#include "game/CaviaRandom.h"
 
 using tp::K_MATH::CVector;
 
@@ -23,7 +23,7 @@ void Shake::Start(const ShakeParam& Param, float Strength) noexcept
 
     if (!WentOn)
     {
-        m_Sign = (GetCaviaRandom() & 1) != 0 ? -1.0f : 1.0f;
+        m_Sign = (GameRandom::Get() & 1) != 0 ? -1.0f : 1.0f;
         m_Phases = {};
     }
 }
@@ -101,7 +101,7 @@ std::optional<Shake::Step> Shake::Update(float Seconds) noexcept
 
     const auto Advance = [&](float Phase)
     {
-        const float Chance = static_cast<float>(GetCaviaRandom()) / static_cast<float>(kHighestCaviaRandom);
+        const float Chance = static_cast<float>(GameRandom::Get()) / static_cast<float>(GameRandom::kGreatest);
         const float Next = Phase + (kFastest - kSlowest) * m_Speed * Chance * Seconds * m_Sign + kSlowest * m_Speed * Seconds * m_Sign;
 
         // Those that go backwards are left to grow, as in retail.

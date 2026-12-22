@@ -5,8 +5,8 @@
 
 #include "game/CActorVehicle.h"
 #include "game/CSteeringState.h"
-#include "game/CaviaRandom.h"
 #include "game/CollisionWorld.h"
+#include "game/GameRandom.h"
 
 using tp::K_MATH::CVector;
 
@@ -252,13 +252,13 @@ void CStateSeekByPath_Human::Enter(CActorVehicle& Who)
     static constexpr float kLeastPause = 1.0f;
     static constexpr float kPauseRange = 3.0f;
 
-    if (GetCaviaShare() <= kAtOnce)
+    if (GameRandom::GetShare() <= kAtOnce)
     {
         Begin(Who, Doing::Plans);
     }
     else
     {
-        Begin(Who, Doing::Stands, kLeastPause + GetCaviaShare() * kPauseRange);
+        Begin(Who, Doing::Stands, kLeastPause + GameRandom::GetShare() * kPauseRange);
     }
 }
 

@@ -6,10 +6,10 @@
 #include "capgras/Log.h"
 #include "game/CActorVehicle.h"
 #include "game/CCamera.h"
-#include "game/CaviaRandom.h"
 #include "game/CollisionWorld.h"
 #include "game/DamageInfo.h"
 #include "game/GameDifficult.h"
+#include "game/GameRandom.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
 #include "game/StateMessages.h"
@@ -155,7 +155,7 @@ bool CActorVehicle::WantsToAttack(void) const noexcept
 
     const snow::DifficultParam& Difficulty = snow::GameDifficult::GetInstance().Get();
     const float Wish = (std::max(m_Habits.m_Eagerness, 1.0f) + m_Habits.m_AttackWish) * Difficulty.m_AttackWish;
-    const float Dice = DrawBetween(0.0f, kPercent);
+    const float Dice = GameRandom::GetFloat(0.0f, kPercent);
 
     return std::max(Wish, Difficulty.m_AttackWishLeast) >= Dice;
 }
