@@ -151,7 +151,8 @@ const char* Options::GetUsage(void) noexcept
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>]\n"
-           "           [--capture-frame <number>] [--d3d-debug] [--keys <frame>:up|down|left|right|enter|escape,...]";
+           "           [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
+           "           [--keys <frame>:up|down|left|right|enter|escape,...]";
 }
 
 bool Options::Parse(int32_t Count, char** Arguments)
@@ -288,6 +289,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--stage")
     {
         m_Stage = static_cast<StageId>(strtoul(Value, nullptr, kDecimal));
+    }
+    else if (Name == "--resolution")
+    {
+        m_ResolutionScale = strtof(Value, nullptr);
     }
     else if (Name == "--detail")
     {

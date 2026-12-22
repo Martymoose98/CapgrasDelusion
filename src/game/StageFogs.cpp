@@ -40,8 +40,13 @@ StageFogs BlendFogs(const StageFogs& From, const StageFogs& To, float Share) noe
         Layer.m_MaxOpacity = Mix(LayerFrom.m_MaxOpacity, LayerTo.m_MaxOpacity, Share);
     }
 
-    Mix(Result.m_VolumeFog.m_Color, From.m_VolumeFog.m_Color, To.m_VolumeFog.m_Color, Share);
-    Mix(Result.m_VolumeFog.m_Unknown10, From.m_VolumeFog.m_Unknown10, To.m_VolumeFog.m_Unknown10, Share);
+    const tp::gx::VolumeFogSetting& VolumeFrom = From.m_VolumeFog;
+    const tp::gx::VolumeFogSetting& VolumeTo = To.m_VolumeFog;
+    Mix(Result.m_VolumeFog.m_Color, VolumeFrom.m_Color, VolumeTo.m_Color, Share);
+    Result.m_VolumeFog.m_Range = Mix(VolumeFrom.m_Range, VolumeTo.m_Range, Share);
+    Result.m_VolumeFog.m_Anisotropy = Mix(VolumeFrom.m_Anisotropy, VolumeTo.m_Anisotropy, Share);
+    Result.m_VolumeFog.m_Scattering = Mix(VolumeFrom.m_Scattering, VolumeTo.m_Scattering, Share);
+    Result.m_VolumeFog.m_Sharpness = Mix(VolumeFrom.m_Sharpness, VolumeTo.m_Sharpness, Share);
 
     const StageFogs::SkyTextureFog& SkyFrom = From.m_SkyTextureFog;
     const StageFogs::SkyTextureFog& SkyTo = To.m_SkyTextureFog;
@@ -121,6 +126,7 @@ tp::gx::SceneFogs MakeSceneFogs(const StageFogs& Settings) noexcept
     CubeFog.m_Density = Settings.m_CubemapFog.m_Density;
     CubeFog.m_LightFalloff = Settings.m_CubemapFog.m_LightFalloff;
     CubeFog.m_Rotation = MakeTurn(Settings.m_CubemapFog.m_Angles);
+    Result.m_VolumeFog = Settings.m_VolumeFog;
 
     return Result;
 }

@@ -10,6 +10,7 @@
 #include "libtp/gx/SceneLight.h"
 #include "libtp/gx/SceneSpotLight.h"
 #include "libtp/math/KMath.h"
+#include "libtp/rs/SceneBomb.h"
 #include "libtp/rs/ShadowCascades.h"
 
 namespace tp::rs
@@ -74,6 +75,8 @@ struct SceneLights
     const SceneSkySphere* m_pSkySphere = nullptr; // the picture of the sky
     CharacterLight m_CharacterLight;
     gx::SceneFogs m_Fogs;
+    std::span<const SceneBomb> m_BombCylinders; // no light either, but retail has them in the same lists
+    std::span<const SceneBomb> m_BombSpheres;
     const gx::ILightmapSource* m_pLightmaps = nullptr;
     float m_GiLightEvaluateScale = 1.0f; // what brings the light between surfaces back to its own size (0x1407EE634, read)
     std::optional<float> m_MeasuredEv; // see SkyAdaptation; without it a sky reflects as bright as it is

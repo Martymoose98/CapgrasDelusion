@@ -171,6 +171,13 @@ struct SystemCbLightProbe
 static_assert(offsetof(SystemCbLightProbe, m_AtlasBlockScale) == 48);
 static_assert(sizeof(SystemCbLightProbe) == 64);
 
+/** @brief A part of the frame's targets, from the upper left corner on. */
+struct RenderSize
+{
+    uint32_t m_Width = 0;
+    uint32_t m_Height = 0;
+};
+
 /** @brief How much of the targets the frame fills. */
 struct CbDynamicResolution
 {
@@ -181,6 +188,8 @@ struct CbDynamicResolution
 
     /** @brief 0x140897170 (read): whole pixels, and the scale that they are of the whole. */
     static CbDynamicResolution Make(uint32_t Width, uint32_t Height, float Scale) noexcept;
+
+    RenderSize GetSize(void) const noexcept { return { static_cast<uint32_t>(m_DynamicSize[0]), static_cast<uint32_t>(m_DynamicSize[1]) }; }
 };
 
 static_assert(sizeof(CbDynamicResolution) == 32);

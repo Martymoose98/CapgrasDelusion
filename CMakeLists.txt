@@ -131,14 +131,22 @@ add_library(libtp STATIC
     src/libtp/gx/ConeShape.h
     src/libtp/gx/CopyPass.cpp
     src/libtp/gx/CopyPass.h
+    src/libtp/gx/CylinderShape.cpp
+    src/libtp/gx/CylinderShape.h
+    src/libtp/gx/DepthUpsamplePass.cpp
+    src/libtp/gx/DepthUpsamplePass.h
     src/libtp/gx/DisplayMapPass.cpp
     src/libtp/gx/DisplayMapPass.h
     src/libtp/gx/FxaaPass.cpp
     src/libtp/gx/FxaaPass.h
+    src/libtp/gx/GlitchPass.cpp
+    src/libtp/gx/GlitchPass.h
     src/libtp/gx/GxCentral.cpp
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
     src/libtp/gx/GxRenderSystem.h
+    src/libtp/gx/IcosahedronShape.cpp
+    src/libtp/gx/IcosahedronShape.h
     src/libtp/gx/IMotionBinder.h
     src/libtp/gx/IPfxPass.h
     src/libtp/gx/KawaseBloomPass.cpp
@@ -266,6 +274,8 @@ add_library(libtp STATIC
     src/libtp/rhi/Swapchain.h
     src/libtp/rs/ComputePass.cpp
     src/libtp/rs/ComputePass.h
+    src/libtp/rs/DynamicResolution.cpp
+    src/libtp/rs/DynamicResolution.h
     src/libtp/rs/FogConstants.cpp
     src/libtp/rs/FogConstants.h
     src/libtp/rs/FrameConstants.cpp
@@ -273,8 +283,14 @@ add_library(libtp STATIC
     src/libtp/rs/LightUnits.h
     src/libtp/rs/MaterialPassInitializers.cpp
     src/libtp/rs/MaterialPassInitializers.h
+    src/libtp/rs/PassBombCylinder.cpp
+    src/libtp/rs/PassBombCylinder.h
     src/libtp/rs/PassFog.cpp
     src/libtp/rs/PassFog.h
+    src/libtp/rs/PassFurBlur.cpp
+    src/libtp/rs/PassFurBlur.h
+    src/libtp/rs/PassGlitchNoise.cpp
+    src/libtp/rs/PassGlitchNoise.h
     src/libtp/rs/PassGroupLighting.cpp
     src/libtp/rs/PassGroupLighting.h
     src/libtp/rs/PassLighting.cpp
@@ -295,6 +311,8 @@ add_library(libtp STATIC
     src/libtp/rs/PassShadow.h
     src/libtp/rs/PassShadowBlur.cpp
     src/libtp/rs/PassShadowBlur.h
+    src/libtp/rs/PassShadowVolumeTexture.cpp
+    src/libtp/rs/PassShadowVolumeTexture.h
     src/libtp/rs/PassSsaoCompute.cpp
     src/libtp/rs/PassSsaoCompute.h
     src/libtp/rs/PassSsrComposite.cpp
@@ -303,11 +321,15 @@ add_library(libtp STATIC
     src/libtp/rs/PassSsrCompute.h
     src/libtp/rs/PassTextureSky.cpp
     src/libtp/rs/PassTextureSky.h
+    src/libtp/rs/PassVolumeFog.cpp
+    src/libtp/rs/PassVolumeFog.h
+    src/libtp/rs/SceneBomb.h
     src/libtp/rs/SceneLights.h
     src/libtp/rs/ScreenPass.cpp
     src/libtp/rs/ScreenPass.h
     src/libtp/rs/ShadowCascades.cpp
     src/libtp/rs/ShadowCascades.h
+    src/libtp/rs/SunShadowViews.h
     src/libtp/rs/System.cpp
     src/libtp/rs/System.h
     src/libtp/rs/SystemBuffers.cpp
