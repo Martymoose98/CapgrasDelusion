@@ -98,7 +98,7 @@ scenes.
 
 Number, place (section 6), size of the letters, colour, four times (start and end for the Japanese voices, then for the English), seconds of
 fading in and out, 1 for a sentence that is left out, the text. The files of the event scenes have the same columns, their first row the
-scene's version.
+scene's version; place, size and colour stand only there and hold for all rows (0x1400B9E20, read).
 
 ### Tags
 

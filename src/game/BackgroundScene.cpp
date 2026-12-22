@@ -82,7 +82,7 @@ void BackgroundScene::CollectMeshes(void)
                  CountOf(tp::rs::MaterialPass::Distortion));
 }
 
-void BackgroundScene::AddShadowLight(const SpotLight& Source)
+static tp::gx::SpotLightDescription Describe(const SpotLight& Source)
 {
     tp::gx::SpotLightDescription Description;
     Description.m_Position = Source.m_Position;
@@ -98,11 +98,90 @@ void BackgroundScene::AddShadowLight(const SpotLight& Source)
     Description.m_CameraBias = Source.m_CameraBias;
     Description.m_MapSize = Source.m_ShadowMapSize;
 
+    return Description;
+}
+
+void BackgroundScene::AddShadowLight(const SpotLight& Source)
+{
     auto Light = std::make_unique<tp::gx::SceneSpotLight>();
 
-    if (Light->Initialize(tp::gx::GxRenderSystem::GetInstance().GetDevice(), Description))
+    if (Light->Initialize(tp::gx::GxRenderSystem::GetInstance().GetDevice(), Describe(Source)))
     {
         m_ShadowLights.push_back({ std::move(Light), Source.m_Group });
+    }
+}
+
+/** @brief A lamp as the pass for all lamps without a shadow takes it. */
+static tp::rs::GroupLight MakeLamp(const PointLight& Source)
+{
+    tp::rs::GroupLight Lamp;
+    Lamp.m_Position = Source.m_Position;
+    std::copy_n(Source.m_Color, std::size(Lamp.m_Color), Lamp.m_Color);
+    Lamp.m_Range = Source.m_Range;
+    Lamp.m_Intensity = Source.m_Intensity;
+
+    return Lamp;
+}
+
+static tp::rs::GroupLight MakeLamp(const SpotLight& Source)
+{
+    tp::rs::GroupLight Lamp;
+    Lamp.m_Position = Source.m_Position;
+    Lamp.m_Direction = Source.m_Direction;
+    std::copy_n(Source.m_Color, std::size(Lamp.m_Color), Lamp.m_Color);
+    Lamp.m_Range = Source.m_Range;
+    Lamp.m_Intensity = Source.m_Intensity;
+    Lamp.m_InnerAngle = Source.m_InnerAngle;
+    Lamp.m_OuterAngle = Source.m_OuterAngle;
+    Lamp.m_bIsSpot = true;
+
+    return Lamp;
+}
+
+/** @brief A lamp for a scene: one that is there, unused and with a map of the right size, or a new one. Null when none can be made. */
+tp::gx::SceneSpotLight* BackgroundScene::TakeSceneLight(const tp::gx::SpotLightDescription& Description)
+{
+    const auto Fits = [&Description](const SceneLight& Light)
+    { return !Light.m_bIsUsed && Light.m_Light->GetDescription().m_MapSize == Description.m_MapSize; };
+    const auto Found = std::ranges::find_if(m_SceneShadowLights, Fits);
+
+    if (Found != m_SceneShadowLights.end())
+    {
+        Found->m_bIsUsed = true;
+        Found->m_Light->Update(Description);
+
+        return Found->m_Light.get();
+    }
+
+    auto New = std::make_unique<tp::gx::SceneSpotLight>();
+
+    if (!New->Initialize(tp::gx::GxRenderSystem::GetInstance().GetDevice(), Description))
+    {
+        return nullptr;
+    }
+
+    return m_SceneShadowLights.emplace_back(std::move(New), true).m_Light.get();
+}
+
+void BackgroundScene::CollectSceneLights(void)
+{
+    const CLightMan& Lights = CLightMan::GetInstance();
+    m_ShownLamps = m_Lamps;
+    m_ShownSpotLights = m_SpotLights;
+    std::ranges::for_each(m_SceneShadowLights, [](SceneLight& Light) { Light.m_bIsUsed = false; });
+    std::ranges::transform(Lights.GetScenePointLights(), std::back_inserter(m_ShownLamps),
+                           [](const PointLight& Source) { return MakeLamp(Source); });
+
+    for (const SpotLight& Source : Lights.GetSceneSpotLights())
+    {
+        if (!Source.m_bCastsShadow)
+        {
+            m_ShownLamps.push_back(MakeLamp(Source));
+        }
+        else if (const tp::gx::SceneSpotLight* const pLight = TakeSceneLight(Describe(Source)))
+        {
+            m_ShownSpotLights.push_back(pLight);
+        }
     }
 }
 
@@ -120,11 +199,7 @@ void BackgroundScene::CollectLamps(void)
             continue;
         }
 
-        tp::rs::GroupLight& Lamp = m_Lamps.emplace_back();
-        Lamp.m_Position = Source.m_Position;
-        std::copy_n(Source.m_Color, std::size(Lamp.m_Color), Lamp.m_Color);
-        Lamp.m_Range = Source.m_Range;
-        Lamp.m_Intensity = Source.m_Intensity;
+        m_Lamps.push_back(MakeLamp(Source));
     }
 
     for (const SpotLight& Source : Lights.GetSpotLights())
@@ -134,15 +209,7 @@ void BackgroundScene::CollectLamps(void)
             continue;
         }
 
-        tp::rs::GroupLight& Lamp = m_Lamps.emplace_back();
-        Lamp.m_Position = Source.m_Position;
-        Lamp.m_Direction = Source.m_Direction;
-        std::copy_n(Source.m_Color, std::size(Lamp.m_Color), Lamp.m_Color);
-        Lamp.m_Range = Source.m_Range;
-        Lamp.m_Intensity = Source.m_Intensity;
-        Lamp.m_InnerAngle = Source.m_InnerAngle;
-        Lamp.m_OuterAngle = Source.m_OuterAngle;
-        Lamp.m_bIsSpot = true;
+        m_Lamps.push_back(MakeLamp(Source));
     }
 
     for (const ShadowLight& Light : m_ShadowLights)
@@ -194,6 +261,8 @@ void BackgroundScene::Update(void)
     {
         CollectLamps();
     }
+
+    CollectSceneLights();
 }
 
 void BackgroundScene::Clear(void)
@@ -203,6 +272,9 @@ void BackgroundScene::Clear(void)
     m_SpotLights.clear();
     m_ShadowLights.clear();
     m_Lamps.clear();
+    m_ShownLamps.clear();
+    m_ShownSpotLights.clear();
+    m_SceneShadowLights.clear();
     m_Box = {};
     m_LightPasses = 0;
     m_bHasSettled = false;
@@ -211,8 +283,8 @@ void BackgroundScene::Clear(void)
 
 void BackgroundScene::SetLamps(tp::rs::SceneLights& Lights) const noexcept
 {
-    Lights.m_Lamps = m_Lamps;
-    Lights.m_SpotLights = m_SpotLights;
+    Lights.m_Lamps = m_ShownLamps;
+    Lights.m_SpotLights = m_ShownSpotLights;
 }
 
 void BackgroundScene::LightSurfaces(tp::rhi::CommandList& Commands, tp::rs::SceneLights& Lights, const tp::gi::GiSettings& Settings,

@@ -13,8 +13,13 @@ using tp::tanda::NodeBase;
 
 bool CCaptionText::Start(int32_t Number)
 {
+    return Start(m_Texts.Find(Number));
+}
+
+bool CCaptionText::Start(const CaptionRecord* pRecord)
+{
     Close(true);
-    m_pRecord = m_Texts.Find(Number);
+    m_pRecord = pRecord;
     m_Seconds = 0.0f;
     StartSentence(0);
 
@@ -163,12 +168,16 @@ void ScriptCaptions::SetFiles(const tp::res::ResourcePack& Picture, const tp::re
     m_Widget.SetFiles(Picture, Font);
     m_Board.SetFiles(Board, Font);
     m_Texts.Load(Texts, "caption_script", Font.m_Language);
+    m_pTextPack = &Texts;
+    m_Language = Font.m_Language;
 }
 
 void ScriptCaptions::Finalize(void)
 {
-    m_Clock.Close(true);
+    CloseAll();
     m_Texts.Clear();
+    m_SceneTexts.Clear();
+    m_pTextPack = nullptr;
     m_Widget = {};
     m_Board = {};
 }
@@ -186,6 +195,26 @@ void ScriptCaptions::Start(int32_t Number)
     m_Clock.SetVoices(TaskSound::GetInstance().HasEnglishVoices() ? 1 : 0);
     const bool IsThere = m_Clock.Start(Number);
     capgras::Log(IsThere ? "caption %d" : "caption %d is not there", Number);
+}
+
+void ScriptCaptions::StartScene(const std::string& Name)
+{
+    m_SceneClock.Close(false);
+    m_SceneTexts.Clear();
+
+    if (m_pTextPack != nullptr)
+    {
+        m_SceneTexts.Load(*m_pTextPack, Name.c_str(), m_Language);
+    }
+
+    m_SceneClock.SetVoices(TaskSound::GetInstance().HasEnglishVoices() ? 1 : 0);
+    m_SceneClock.Start(m_SceneTexts.GetFirst());
+}
+
+void ScriptCaptions::CloseAll(void)
+{
+    m_Clock.Close(true);
+    m_SceneClock.Close(true);
 }
 
 void ScriptCaptions::Update(float DeltaSeconds)

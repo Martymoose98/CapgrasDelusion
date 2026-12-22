@@ -592,6 +592,12 @@ static void TestCaptions(void)
     CCaptionText Clock(View, Texts);
     CHECK(Texts.Read(kTexts) && Texts.Find(7)->m_Sentences.size() == 3);
 
+    // The files of scenes say the place only in the first row.
+    CaptionTexts OfScene;
+    CHECK(OfScene.Read("0\t2\t26\t1\t1\t2\t1\t2\t\t\t\tOne\r\n\t\t\t\t3\t4\t3\t5\t\t\t\tTwo\r\n"));
+    const std::vector<CaptionSentence>& Said = OfScene.GetFirst()->m_Sentences;
+    CHECK(Said.size() == 2 && Said[1].m_Place == CaptionSentence::Place::Board && Said[1].m_Ends[1] == 5.0f && Said[1].m_Text == "Two");
+
     // What has happened at the end of a time, in quarters of a second.
     static constexpr float kStep = 0.25f;
     const auto RunTo = [&](float& Now, float End)

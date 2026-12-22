@@ -71,6 +71,14 @@ public:
     /** @brief A light that is only seen where it is thrown back: for Enlighten, not for the lighting pass. 0x1403F4840 (read). */
     void AddBounced(const PointLight& Light);
 
+    /**
+     * @brief Those that shine only in this frame: a scene's, which come anew with each. 0x1403F4650 and 0x1403F4630 (read), and for those
+     * with a shadow 0x1403F6890, which finds the one of the frame before again. They always shine, whatever group they are in.
+     */
+    void SetSceneLights(std::vector<PointLight> Points, std::vector<SpotLight> Spots);
+    const std::vector<PointLight>& GetScenePointLights(void) const noexcept { return m_ScenePointLights; }
+    const std::vector<SpotLight>& GetSceneSpotLights(void) const noexcept { return m_SceneSpotLights; }
+
     /** @brief One bit a group. 0x1403F4440 and 0x1403F58D0 (read). */
     void SetGroupOn(uint8_t Group, bool IsOn) noexcept;
 
@@ -95,5 +103,7 @@ private:
     std::vector<SpotLight> m_SpotLights;           // ReserveStaticSpotLight
     std::vector<RectangleLight> m_RectangleLights; // +0x6470, ReserveRectangleLight
     std::vector<PointLight> m_BouncedPointLights;  // ReserveStaticGIPointLight
+    std::vector<PointLight> m_ScenePointLights;
+    std::vector<SpotLight> m_SceneSpotLights;
     uint16_t m_GroupsOn = 0; // +0x6468
 };
