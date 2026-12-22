@@ -78,12 +78,30 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     // What swings is hung up in the pose at rest.
     m_Motion.Update(0.0f, GetScaledPlace());
     m_Physics.Create(*m_Pack, m_Motion);
+    m_Head = FindBone("HEAD");
     PrepareExecute(0.0f);
 
     return true;
 }
 
 bool CActorModelBase::Play(int32_t Channel, const tp::mot::MotionOrder& Order) { return m_Motion.Play(Channel, Order); }
+
+int32_t CActorModelBase::FindBone(const char* Name) const noexcept
+{
+    return m_Motion.GetSkeleton() != nullptr ? m_Motion.GetSkeleton()->FindBone(Name) : tp::mot::Cjf::kNoBone;
+}
+
+tp::K_MATH::CVector CActorModelBase::GetLookPlace(void) const noexcept
+{
+    return m_Head >= 0 ? GetBonePlace(m_Head).GetColumn(tp::K_MATH::kTranslationColumn) : CActor::GetLookPlace();
+}
+
+CMatrix CActorModelBase::GetBonePlace(int32_t Bone) const noexcept
+{
+    const tp::mot::Cjf* const pSkeleton = m_Motion.GetSkeleton();
+
+    return pSkeleton != nullptr && Bone >= 0 && Bone < pSkeleton->GetBoneCount() ? m_Motion.GetBoneMatrix(Bone) : GetMatrix();
+}
 
 /** @brief The first three places once more, in a group of their own: what asks for moving things only finds them there. */
 void CActorModelBase::PlaceCollision(void)
@@ -164,6 +182,12 @@ CMatrix CActorModelBase::GetScaledPlace(void) const noexcept
 void CActorModelBase::PrepareExecute(float Seconds)
 {
     m_Motion.Update(Seconds, GetScaledPlace());
+
+    if (!m_Motion.IsNew())
+    {
+        AdjustPose(Seconds);
+    }
+
     m_Physics.UpdateOld(Seconds, GetMatrix(), GetLastWay());
 }
 
@@ -175,6 +199,12 @@ void CActorModelBase::UpdateModel(float Seconds)
     const CMatrix Place = GetScaledPlace();
     m_Motion.MoveTo(Place);
     m_Physics.UpdateNew(Seconds, GetPosition());
+
+    if (m_Motion.IsNew())
+    {
+        AdjustPose(Seconds);
+    }
+
     MoveCollision(Place);
 }
 

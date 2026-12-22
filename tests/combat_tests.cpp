@@ -182,11 +182,16 @@ static void TestPlayerNumbers(void)
     CHECK(Save->m_Level[0] == 2 && Save->m_Life[0] == 200 && Numbers.GetAttack() == 30);
     CHECK(Numbers.AddExperience(1000) == false || Save->m_Level[0] == 3);
 
-    WeaponStrength Weapon;
-    Weapon.m_Attack = 150;
+    // The weapon counts by its level in the save.
+    snow::WeaponSpec Weapon = {};
+    Weapon.m_Number = 5;
+    Weapon.m_Strength.m_Attack = 150;
+    Weapon.m_Upgrades[0].m_Strength.m_Attack = 200;
     Numbers.SetLevel(0, true, true);
-    Numbers.SetWeapon(Weapon);
+    Numbers.SetWeapon(&Weapon);
     CHECK(Numbers.GetAttack() == 15 && Save->m_Experience[0] == 0);
+    Save->m_WeaponLevels[5] = 1;
+    CHECK(Numbers.GetAttack() == 20);
 
     // On the way to ending E it is somebody else's life.
     Save->m_bIsKaineStory = 1;

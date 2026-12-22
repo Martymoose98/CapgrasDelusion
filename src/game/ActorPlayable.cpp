@@ -1,13 +1,25 @@
 #include "game/ActorPlayable.h"
 
+#include <algorithm>
+#include <iterator>
+#include <numbers>
+#include <span>
+
 #include "capgras/Log.h"
 #include "game/CCamera.h"
+#include "game/CPlayerParam.h"
 #include "game/DamageInfo.h"
+#include "game/PartPlace.h"
+#include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
 #include "game/PlayerSpec.h"
+#include "game/WeaponMan.h"
 
 namespace snow
 {
+
+using tp::K_MATH::CMatrix;
+using tp::K_MATH::CVector;
 
 static constexpr const char* kSides[] = { "f", "b", "l", "r" };
 
@@ -17,7 +29,183 @@ void ActorPlayable::SetSeed(const PlayerSeed& Seed)
 {
     m_PlayerNumber = Seed.m_Number;
     GetMotionWork().CollectNames();
-    capgras::NotBuilt(0x1406C40A0, "the book, weapons, feet that find the ground");
+    m_HeadBone = FindBone("HEAD");
+    m_Neck.SetSpec(&GetRunnerSpec().m_Neck);
+    m_Neck.Reset(true);
+    OnWeaponChange();
+    capgras::NotBuilt(0x1406C40A0, "the book, feet that find the ground");
+}
+
+void ActorPlayable::SetParts(const PlayerParts* pOfClothes, const PlayerParts* pCommon) noexcept
+{
+    m_pPartsOfClothes = pOfClothes;
+    m_pParts = pCommon;
+}
+
+/** @brief 0x1406B9110 (read). */
+const PlayerPart* ActorPlayable::FindPart(int32_t Number) const noexcept
+{
+    for (const PlayerParts* const pParts : { m_pPartsOfClothes, m_pParts })
+    {
+        if (pParts == nullptr)
+        {
+            continue;
+        }
+
+        const std::span<const PlayerPart> Parts(pParts->m_Parts.Get(), static_cast<size_t>(pParts->m_Count));
+        const auto Found = std::find_if(Parts.begin(), Parts.end(), [Number](const PlayerPart& Next) { return Next.m_Number == Number; });
+
+        if (Found != Parts.end())
+        {
+            return &*Found;
+        }
+    }
+
+    return nullptr;
+}
+
+CMatrix ActorPlayable::GetPartPlace(int32_t Number) const noexcept
+{
+    const PlayerPart* const pPart = FindPart(Number);
+
+    if (pPart == nullptr)
+    {
+        return GetMatrix();
+    }
+
+    const CActorModelBase* pOwner = this;
+
+    if (pPart->m_Owner == PlayerPart::Owner::Weapon)
+    {
+        pOwner = WeaponMan::GetInstance().GetCurrent();
+    }
+
+    pOwner = pOwner != nullptr ? pOwner : this;
+    CMatrix Place = pOwner->GetMatrix();
+
+    if (const char* const pBone = pPart->m_Bone.Get(); pBone != nullptr && *pBone != '\0')
+    {
+        const CMatrix Bone = pOwner->GetBonePlace(pOwner->FindBone(pBone));
+
+        if (pPart->m_bUpright != 0)
+        {
+            Place.SetColumn(tp::K_MATH::kTranslationColumn, Bone.GetColumn(tp::K_MATH::kTranslationColumn));
+        }
+        else
+        {
+            Place = Bone;
+        }
+    }
+
+    return GetPlaceOfPart(Place, *pPart);
+}
+
+CMatrix ActorPlayable::GetWeaponPlace(void) const noexcept
+{
+    CMatrix Place = GetPartPlace(m_bHasWeaponInHand ? PlayerPart::Number_Hand : PlayerPart::Number_Sheathe);
+
+    // 0x1406BC8E0. Not built: how it follows the back in the clothes of the android, while doors are pulled or pushed open (0x1406C4430).
+    if (const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen()))
+    {
+        const bool IsBoy = m_PlayerNumber == PlayerSeed::kBoy;
+        const WeaponSpec::Offset& Offset =
+            m_bHasWeaponInHand ? (IsBoy ? pSpec->m_InBoysHand : pSpec->m_InHand) : (IsBoy ? pSpec->m_OnBoysBack : pSpec->m_OnBack);
+        const CVector Grip = { Offset.m_Place[0], Offset.m_Place[1], Offset.m_Place[2] };
+        Place.SetColumn(tp::K_MATH::kTranslationColumn, tp::K_MATH::Transform(Place, Grip));
+    }
+
+    return m_WeaponWay.IsGoing() ? BlendPlaces(m_WeaponFrom, Place, m_WeaponWay.Get()) : Place;
+}
+
+void ActorPlayable::MoveWeapon(float Seconds) noexcept
+{
+    static constexpr float kCurve = 0.25f;
+    static constexpr float kHandOver = 0.95f;
+
+    LerpOption Option = LerpOption::InTime(Seconds, kCurve);
+    Option.m_HandOver = kHandOver;
+    m_WeaponFrom = GetWeaponPlace();
+    m_WeaponWay.Start(0.0f, 1.0f, Option);
+}
+
+uint8_t ActorPlayable::GetWeaponKind(void) const noexcept
+{
+    const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen());
+
+    return pSpec != nullptr ? static_cast<uint8_t>(pSpec->m_Kind) : 0;
+}
+
+uint8_t ActorPlayable::GetWeaponInHand(void) const noexcept { return m_bHasWeaponInHand ? static_cast<uint8_t>(GetWeaponKind() + 1) : 0; }
+
+void ActorPlayable::OnWeaponChange(void)
+{
+    CPlayerParam::Get(0).SetWeapon(WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen()));
+
+    static constexpr const char* kSheathes[] = { "right_sheathe_sws", "right_sheathe_swl", "right_sheathe_spr" };
+    static constexpr const char* kBone = "RightSheathe";
+
+    const physics_bone_param_package* const pValues = app_physics_bone_manager::GetInstance().GetValues();
+    tp::mot::CMotionManagerBase* const pManager = GetMotion().GetManager();
+    const uint8_t Kind = GetWeaponKind();
+
+    if (pValues == nullptr || pManager == nullptr || Kind >= std::size(kSheathes))
+    {
+        return;
+    }
+
+    if (const physics_bone_param_package::Sheathe* const pSheathe = pValues->FindSheathe(kSheathes[Kind]))
+    {
+        pManager->GetPhysicsBones().Replace(pSheathe->MakeBone(kBone), *pManager);
+    }
+}
+
+bool ActorPlayable::ExecuteSecond(float Seconds)
+{
+    m_WeaponWay.Update(Seconds);
+
+    return ActorActionBody::ExecuteSecond(Seconds);
+}
+
+CMatrix ActorPlayable::GetHeadPlace(void) const noexcept
+{
+    static constexpr float kQuarterTurn = 0.5f * std::numbers::pi_v<float>;
+
+    // A bone of the neck points along its own x axis.
+    return GetBonePlace(m_HeadBone) * MakeTurnXyz({ -kQuarterTurn, -kQuarterTurn, 0.0f });
+}
+
+void ActorPlayable::AdjustPose(float Seconds)
+{
+    CMatrix* const pHead = GetMotion().ChangeLocalMatrix(m_HeadBone);
+
+    if (pHead == nullptr)
+    {
+        return;
+    }
+
+    if (m_bProhibitsNeck)
+    {
+        m_Neck.Reset(false);
+    }
+
+    const MoveMode Mode = GetController().m_Mode;
+    m_Neck.Update(Seconds, GetHeadPlace(), Mode == MoveMode::Walk || Mode == MoveMode::Run || IsDashing());
+
+    if (m_Neck.IsTurned())
+    {
+        // 0x1401599E0 (read): down about the bone's z axis, then to the side about its x axis.
+        *pHead = *pHead * tp::K_MATH::MakeRotationZ(m_Neck.GetPitch()) * tp::K_MATH::MakeRotationX(m_Neck.GetYaw());
+    }
+}
+
+void ActorPlayable::LastUpdate(float Seconds)
+{
+    ActorActionBody::LastUpdate(Seconds);
+
+    if (m_HeadBone >= 0 && !m_bProhibitsNeck)
+    {
+        m_Neck.Choose(Seconds, *this, GetHeadPlace());
+    }
 }
 
 bool ActorPlayable::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)

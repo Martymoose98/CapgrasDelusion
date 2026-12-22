@@ -154,6 +154,37 @@ static uint32_t GetDepth(const CompositionNode* Node) noexcept
     return Depth;
 }
 
+static const res::ResourcePack* s_pCommonPack = nullptr;
+
+void SetCommonPack(const res::ResourcePack* pPack) noexcept
+{
+    s_pCommonPack = pPack;
+}
+
+/** @brief A sprite of this document, or of one that lends them to all. */
+static std::unique_ptr<NodeBase> CreateSpriteNode(const Layer& Source, CompositionNode& Owner, const ResTanda& Document,
+                                                  const res::ResourcePack& Pack)
+{
+    const uint32_t Name = Source.GetSource<NamedSource>().m_Hash;
+    const res::ResourcePack* pHolder = &Pack;
+    const Sprite* Picture = Document.FindSprite(Name);
+
+    if (Picture == nullptr && s_pCommonPack != nullptr)
+    {
+        pHolder = s_pCommonPack;
+
+        for (const auto& File : s_pCommonPack->GetResources())
+        {
+            const auto* const pDocument = dynamic_cast<const ResTanda*>(File.get());
+            Picture = pDocument != nullptr && Picture == nullptr ? pDocument->FindSprite(Name) : Picture;
+        }
+    }
+
+    const res::Resource* const pFile = Picture != nullptr ? pHolder->Find(Picture->m_TextureName.Get()) : nullptr;
+
+    return std::make_unique<SpriteNode>(&Source, &Owner, Picture, dynamic_cast<const gx::ResTexture*>(pFile));
+}
+
 /** @brief The node for a layer; for a kind or a source that is not known, a plain one that draws nothing. */
 static std::unique_ptr<NodeBase> CreateNode(const Layer& Source, CompositionNode& Owner, const ResTanda& Document,
                                             const res::ResourcePack& Pack)
@@ -169,12 +200,7 @@ static std::unique_ptr<NodeBase> CreateNode(const Layer& Source, CompositionNode
     switch (Source.m_Type)
     {
     case LayerType::Sprite:
-    {
-        const Sprite* Picture = Document.FindSprite(Source.GetSource<NamedSource>().m_Hash);
-        const res::Resource* File = Picture != nullptr ? Pack.Find(Picture->m_TextureName.Get()) : nullptr;
-
-        return std::make_unique<SpriteNode>(&Source, &Owner, Picture, dynamic_cast<const gx::ResTexture*>(File));
-    }
+        return CreateSpriteNode(Source, Owner, Document, Pack);
     case LayerType::Composition:
     {
         const Composition* Shown = Document.FindComposition(Source.GetSource<NamedSource>().m_Hash);

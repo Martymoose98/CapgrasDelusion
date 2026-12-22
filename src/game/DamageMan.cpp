@@ -76,7 +76,7 @@ void DamageMan::Execute(void)
  */
 void DamageMan::Collect(const DamageInfo& Hit, std::vector<CActor*>& Others)
 {
-    static constexpr uint32_t kFriends = CActor::Kind_Player | CActor::Kind_Partner;
+    static constexpr uint32_t kFriends = CActor::Kind_Player | CActor::Kind_Companion;
 
     CActor* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
     const bool OnlyFriends = (Hit.m_Teams & ~kFriends) == 0;

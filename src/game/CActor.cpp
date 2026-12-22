@@ -58,6 +58,13 @@ void CActor::ExecuteFirst(float Seconds)
 
 CVector CActor::GetWaist(void) const noexcept { return tp::K_MATH::Transform(m_Matrix, m_WaistOffset); }
 
+CVector CActor::GetLookPlace(void) const noexcept
+{
+    static constexpr float kHeight = 1.5f; // 0x140AD7900: of the waist's
+
+    return GetPosition() + m_WaistOffset * kHeight;
+}
+
 CVector CActor::GetShin(void) const noexcept
 {
     static constexpr CVector kShin = { 0.0f, 0.25f, 0.0f };
@@ -278,7 +285,7 @@ void CActor::FindFloor(Touched& Told, float Seconds)
     static constexpr float kOverWaist = 0.1f;
     static constexpr float kLeastAbove = 0.4f;
     static constexpr float kDepth = 2.5f;
-    static constexpr float kDepthOfKind20 = 1.0f;
+    static constexpr float kDepthOfPeople = 1.0f;
     static constexpr float kNoFloor = 10.0f;     // on top of the depth
     static constexpr float kSnap = 0.05f;        // metres in a sixtieth of a second
     static constexpr float kSnapToFloor = 0.25f; // for who is kept on it
@@ -294,7 +301,7 @@ void CActor::FindFloor(Touched& Told, float Seconds)
     const float WayUp = m_Way.m_Y;
     const float OverFeet = std::max(m_WaistOffset.m_Y + GetRadius() + kOverWaist, kLeastAbove);
     const float Above = std::max(From.m_Y - To.m_Y + OverFeet, OverFeet);
-    const float Depth = (GetKind() & Kind_Unknown20) != 0 ? kDepthOfKind20 : kDepth;
+    const float Depth = (GetKind() & Kind_Person) != 0 ? kDepthOfPeople : kDepth;
     const CollisionHit Below = CollisionWorld::GetInstance().CheckFloor(To, Above, Above + Depth);
 
     if (!Below.m_bHit)
@@ -366,7 +373,7 @@ void CActor::FindDeadlyGround(void)
 {
     static constexpr CVector kOver = { 0.0f, 1.0f, 0.0f };
 
-    if ((GetKind() & Kind_Unknown20) != 0 || !IsAlive())
+    if ((GetKind() & Kind_Person) != 0 || !IsAlive())
     {
         return;
     }

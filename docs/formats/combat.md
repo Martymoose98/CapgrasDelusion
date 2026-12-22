@@ -141,9 +141,12 @@ maps have enemies, 1,196 rows (measured); 470 of them are boxes to break. A row 
 | `CActorAnimal` | 38 | 13 | animals |
 | `CActorBossBaseModel` | 37 | 19 | parts of the great bosses |
 
-**The first of the story**: prologue (`A_TOKYO_FIELD_01`): small shades with sword, bow and magic, `MachomanLeader`, `GiantCycrops`, `Priest`. The plains in the north
+**The first of the story**: prologue (`A_TOKYO_FIELD_01`): `MachomanLeader`, small shades with sword, bow and magic, `GiantCycrops`, `Priest`.
+A script asks for a row of `enemy_group`, which names rows of `enemy` and how many of each. The game's own reader (0x140423530), run in an emulator on the
+map's table, says that the first group is **three large shades** (`MML011`, level 25, 2,000 of life before the difficulty). The small shades begin with group 10,
+twenty at once. The plains in the north
 (`A_NORTH_FIELD_01`): the small shades and the leader, a boar, sheep. The first temple (`A_STONE_TEMPLE_01`): four more models of the small shade with the
-sword, and the leader. So **`CActorSmallmanSword` comes first**, then `MachomanLeader`: with these two the first hours stand.
+sword, and the leader. So **`CActorMachomanLeader` comes first**, then `CActorSmallmanSword`: with these two the first hours stand.
 
 Nearly all common enemies take a hit in the same function (0x14019A230), and share 75 KB of `CActorVehicle` and `CActorHuman`. The small shade has 67 KB of its
 own and with its family.
@@ -157,7 +160,7 @@ own and with its family.
 3. **The player's blows**. The one-handed sword has 27 lists, which reach 218 lists by the names in their fields and 82 types of commands (measured); 56 of these types do nothing here
    yet. Most are for the camera, sounds, effects and the weapon. Fighting needs 126, its neighbours 130 to 135 (`DamageHitStatus` is one of them) and
    105, what may cut an action short; and the states Attack, Guard, JustGuard, Dodge, RoundDodge and Damage.
-4. **The small shade with the sword**, then the leader.
+4. **The large shade** (`CActorMachomanLeader`), which the story begins with, then the small one with the sword.
 5. **Magic**: `snow::ActionMagicBlackBullet` and the player's bullets, `BulletMan`.
 6. With 2 and 3: the blurs, the glitch and the loss of colour ([renderer.md](../renderer.md), section 9.9), which hits and little life ask for.
 

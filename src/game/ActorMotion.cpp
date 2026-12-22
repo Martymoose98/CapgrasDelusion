@@ -148,6 +148,28 @@ void ActorMotion::MoveTo(const CMatrix& Place)
     }
 }
 
+const Cjf* ActorMotion::GetSkeleton(void) const noexcept
+{
+    return m_Manager ? m_Manager->GetSkeleton() : m_OldManager ? m_OldManager->GetSkeleton() : nullptr;
+}
+
+CMatrix ActorMotion::GetBoneMatrix(int32_t Bone) const noexcept
+{
+    return m_Manager ? m_Manager->GetBoneMatrix(Bone) : m_OldManager ? m_OldManager->GetBoneMatrix(Bone) : CMatrix();
+}
+
+CMatrix* ActorMotion::ChangeLocalMatrix(int32_t Bone) noexcept
+{
+    const size_t Count = m_Manager ? m_Manager->GetLocalMatrices().size() : m_OldManager ? m_OldManager->GetLocalMatrices().size() : 0;
+
+    if (Bone < 0 || static_cast<size_t>(Bone) >= Count)
+    {
+        return nullptr;
+    }
+
+    return m_Manager ? &m_Manager->ChangeLocalMatrix(Bone) : &m_OldManager->ChangeLocalMatrix(Bone);
+}
+
 CMatrix ActorMotion::GetRootStep(int32_t Channel) const noexcept
 {
     return m_Manager ? m_Manager->GetRootStep(Channel) : m_OldManager ? m_OldManager->GetRootStep(Channel) : CMatrix();

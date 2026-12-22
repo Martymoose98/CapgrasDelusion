@@ -5,15 +5,6 @@
 #include "game/GameDifficult.h"
 #include "game/GameProgress.h"
 
-static constexpr float kPerCent = 0.0099999998f;     // 0x140D4F030
-static constexpr float kRoundUp = 0.00000011920929f; // 0x140AC7310, so that 100 percent of a whole number are not one less
-
-/** @brief A part of a number, in percent, as retail counts it. */
-static int32_t TakePart(int32_t Value, int32_t PerCent) noexcept
-{
-    return static_cast<int32_t>((static_cast<float>(PerCent) * kPerCent + kRoundUp) * static_cast<float>(Value));
-}
-
 CPlayerParam::CPlayerParam(int32_t Who, GameSaveData& Save) noexcept : m_Who(Who), m_Save(Save)
 {
     SetLevel(GetLevel(), false, false);
@@ -38,14 +29,36 @@ CPlayerParam::Record CPlayerParam::GetRecord(void) const noexcept
     return { m_Save.m_Life[m_Who], m_Save.m_MagicPower[m_Who], m_Save.m_Level[m_Who], m_Save.m_Experience[m_Who] };
 }
 
+int32_t CPlayerParam::TakePart(int32_t Value, int32_t snow::WeaponStrength::*Percentage) const noexcept
+{
+    static constexpr float kPerCent = 0.0099999998f;     // 0x140D4F030
+    static constexpr float kRoundUp = 0.00000011920929f; // 0x140AC7310, so that 100 percent of a whole number are not one less
+
+    if (m_pWeapon == nullptr || m_pWeapon->m_Number < 0 || static_cast<size_t>(m_pWeapon->m_Number) >= GameSaveData::kWeaponCount)
+    {
+        return Value;
+    }
+
+    const snow::WeaponStrength* const pStrength = m_pWeapon->GetStrength(m_Save.m_WeaponLevels[m_pWeapon->m_Number]);
+
+    if (pStrength == nullptr)
+    {
+        return Value;
+    }
+
+    return static_cast<int32_t>((static_cast<float>(pStrength->*Percentage) * kPerCent + kRoundUp) * static_cast<float>(Value));
+}
+
 float CPlayerParam::GetMagic(void) const noexcept
 {
     return GetRecord().m_Magic;
 }
+
 int32_t CPlayerParam::GetLevel(void) const
 {
     return GetRecord().m_Level;
 }
+
 int32_t CPlayerParam::GetLife(void) const
 {
     return GetRecord().m_Life;
@@ -160,32 +173,34 @@ void CPlayerParam::SetMagic(float Value) noexcept
 
 int32_t CPlayerParam::GetMagicAttack_maybe(void) const
 {
-    return m_Who == 0 ? TakePart(m_Attack, m_Weapon.m_Magic) : m_Attack;
+    return m_Who == 0 ? TakePart(m_Attack, &snow::WeaponStrength::m_Magic) : m_Attack;
 }
 
 int32_t CPlayerParam::GetAttack(void) const
 {
-    return m_Who == 0 ? TakePart(m_Attack, m_Weapon.m_Attack) : m_Attack;
+    return m_Who == 0 ? TakePart(m_Attack, &snow::WeaponStrength::m_Attack) : m_Attack;
 }
 
 int32_t CPlayerParam::GetGuardAttack(void) const
 {
-    return TakePart(m_GuardAttack, m_Weapon.m_Guard);
+    return TakePart(m_GuardAttack, &snow::WeaponStrength::m_Guard);
 }
 
 int32_t CPlayerParam::GetEnduranceAttack(void) const
 {
-    return TakePart(m_EnduranceAttack, m_Weapon.m_Endurance);
+    return TakePart(m_EnduranceAttack, &snow::WeaponStrength::m_Endurance);
 }
 
 int32_t CPlayerParam::GetDefence(void) const
 {
     return m_Defence;
 }
+
 int32_t CPlayerParam::GetMagicDefence_maybe(void) const
 {
     return m_MagicDefence;
 }
+
 int32_t CPlayerParam::GetMaxGuard(void) const
 {
     return m_MaxGuard;

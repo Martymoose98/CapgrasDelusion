@@ -6,15 +6,7 @@
 #include "game/GameSaveData.h"
 #include "game/ParameterSet.h"
 #include "game/StatusSpec.h"
-
-/** @brief What the weapon in the hand adds, in percent, at the level that it has. */
-struct WeaponStrength
-{
-    int32_t m_Attack = 100;
-    int32_t m_Magic = 100;
-    int32_t m_Guard = 100;
-    int32_t m_Endurance = 100;
-};
+#include "game/WeaponSpec.h"
 
 /**
  * @brief The numbers of the player and of the two who fight with them. Class name from RTTI (vtable 0x140BA4088). There are three, from
@@ -49,8 +41,8 @@ public:
     /** @brief How many levels up the experience leads; each fills life and magic. 0x140407070 (read), slot 27. */
     bool LevelUp(void) noexcept;
 
-    /** @brief What the weapon in the hand is worth; without one 100 percent. */
-    void SetWeapon(const WeaponStrength& Value) noexcept { m_Weapon = Value; }
+    /** @brief The weapon that is chosen; its level is in the save. Without one the numbers stay as they are. */
+    void SetWeapon(const snow::WeaponSpec* pWeapon) noexcept { m_pWeapon = pWeapon; }
 
     /**
      * @brief The parts of the full guard between which a hit is stopped: CPlayerParam +0x34 and +0x38. 0 for none, as SetSpec leaves
@@ -102,6 +94,9 @@ private:
     };
 
     Record GetRecord(void) const noexcept;
+
+    /** @brief A number of its own by one of the weapon's percentages. */
+    int32_t TakePart(int32_t Value, int32_t snow::WeaponStrength::*Percentage) const noexcept;
     const snow::StatusSpecLevel* FindLevel(int32_t Level) const noexcept;
 
     int32_t m_Who; // +0x10
@@ -119,5 +114,5 @@ private:
     int32_t m_Defence = 0;                     // +0x4C
     int32_t m_MagicDefence = 0;                // +0x50
     const snow::StatusSpec* m_pSpec = nullptr; // +0x58
-    WeaponStrength m_Weapon;
+    const snow::WeaponSpec* m_pWeapon = nullptr;
 };

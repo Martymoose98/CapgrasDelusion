@@ -631,6 +631,8 @@ add_library(game STATIC
     src/game/CActorHumanNpc.h
     src/game/CActorModelBase.cpp
     src/game/CActorModelBase.h
+    src/game/CActorWeapon.cpp
+    src/game/CActorWeapon.h
     src/game/CCamera.cpp
     src/game/CCamera.h
     src/game/CChainCollision.cpp
@@ -704,6 +706,8 @@ add_library(game STATIC
     src/game/MotionWork.h
     src/game/ParameterSet.cpp
     src/game/ParameterSet.h
+    src/game/PartPlace.cpp
+    src/game/PartPlace.h
     src/game/PathSounds.cpp
     src/game/PathSounds.h
     src/game/PhysicalChainTables.cpp
@@ -716,6 +720,8 @@ add_library(game STATIC
     src/game/PlayableManager.h
     src/game/PlayerInput.cpp
     src/game/PlayerInput.h
+    src/game/PlayerNeckController.cpp
+    src/game/PlayerNeckController.h
     src/game/PlayerSpec.h
     src/game/RadioPlayer.cpp
     src/game/RadioPlayer.h
@@ -740,6 +746,7 @@ add_library(game STATIC
     src/game/ScriptCallbacks.cpp
     src/game/ScriptCallbacks.h
     src/game/ScriptCommands.h
+    src/game/ScriptCommandsCompanions.cpp
     src/game/ScriptCommandsFlow.cpp
     src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp
@@ -810,6 +817,9 @@ add_library(game STATIC
     src/game/TitleScreen.cpp
     src/game/TitleScreen.h
     src/game/UiFont.h
+    src/game/WeaponMan.cpp
+    src/game/WeaponMan.h
+    src/game/WeaponSpec.h
     src/game/WindAreaSettingMan.cpp
     src/game/WindAreaSettingMan.h
     src/game/WindowInfoWidget.cpp
@@ -876,9 +886,15 @@ enable_testing()
 add_executable(bones_tests tests/bones_tests.cpp)
 target_link_libraries(bones_tests PRIVATE game capgras_options)
 add_test(NAME bones_tests COMMAND bones_tests)
+
 add_executable(combat_tests tests/combat_tests.cpp)
 target_link_libraries(combat_tests PRIVATE game capgras_options)
 add_test(NAME combat_tests COMMAND combat_tests)
+
+add_executable(companion_tests tests/companion_tests.cpp)
+target_link_libraries(companion_tests PRIVATE game capgras_options)
+add_test(NAME companion_tests COMMAND companion_tests)
+
 add_executable(effect_tests tests/effect_tests.cpp)
 target_link_libraries(effect_tests PRIVATE libtp capgras_options)
 add_test(NAME effect_tests COMMAND effect_tests)

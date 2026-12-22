@@ -42,8 +42,17 @@ public:
     /** @brief The sampler for the textures of a pass that have none of their own. 0x1407D0360 and 0x1407D0380 (read). */
     const rhi::RefPtr<rhi::Sampler>& GetSampler(MaterialPipelineInitializerBase::PassSampler Wanted) const noexcept;
 
-    /** @brief Records the noted copies. Call it once a frame. Retail keeps them in a list of its own, InitCommands (RTTI). */
+    /**
+     * @brief Records the copies that were noted and are not recorded yet. Every task calls it that draws; the first one of a frame gets them.
+     * Retail keeps them in a list of its own, InitCommands (RTTI).
+     */
     void RecordInitCommands(rhi::CommandList& Commands);
+
+    /** @brief Lets go of what the last replay has copied. Once a frame, when that replay is over and this frame's has not begun. Ours. */
+    void ReadyToNextFrame(void);
+
+    /** @brief How many textures wait for a replay to copy them. For tests. */
+    size_t GetUploadCount(void) const noexcept;
 
 private:
     static constexpr size_t kFramesInFlight = 2; // one is recorded while the other is replayed

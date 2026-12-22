@@ -8,6 +8,7 @@
 #include "capgras/Log.h"
 #include "game/AssetManager.h"
 #include "game/CPlayerParam.h"
+#include "game/WeaponMan.h"
 #include "libtp/fnd/Hash.h"
 #include "libtp/fwk/ResActionCommand.h"
 #include "libtp/xon/ResXon.h"
@@ -127,6 +128,44 @@ static const char* GetModelName(const PlayerSeed& Seed, uint32_t Clothes) noexce
     return pName != nullptr && *pName != '\0' ? pName : Seed.m_Models[0].Get();
 }
 
+std::array<const PlayerParts*, 2> PlayableManager::FindParts(const PlayerSeed& Seed) const noexcept
+{
+    capgras::ByteRange Bytes(nullptr, 0);
+    const auto* const pPackage = FindPayload<PlayerSpecPackage>(kSpecFile, Bytes);
+    const PlayerSetup* const pSetup =
+        pPackage != nullptr ? FindRow(pPackage->m_Setups.Get(), pPackage->m_SetupCount, Seed.m_Setup.Get(), Bytes) : nullptr;
+
+    if (pSetup == nullptr)
+    {
+        return {};
+    }
+
+    const auto Find = [&](const char* Name) -> const PlayerParts*
+    {
+        const PlayerParts* const pFound = FindRow(pPackage->m_Parts.Get(), pPackage->m_PartsCount, Name, Bytes);
+
+        return pFound != nullptr && pFound->m_Count > 0 && Bytes.ContainsArray(pFound->m_Parts.Get(), static_cast<uint32_t>(pFound->m_Count))
+                   ? pFound
+                   : nullptr;
+    };
+
+    const PlayerClothes* const pFirst = pSetup->m_PartsOfClothes.Get();
+    const char* const pModel = GetModelName(Seed, m_Clothes);
+    const PlayerParts* pOfClothes = nullptr;
+
+    if (pModel != nullptr && Bytes.ContainsArray(pFirst, pSetup->m_PartsOfClothesCount))
+    {
+        const std::span<const PlayerClothes> Clothes(pFirst, pSetup->m_PartsOfClothesCount);
+        const uint32_t Hash = tp::fnd::HashText(pModel);
+        const auto Found =
+            std::find_if(Clothes.begin(), Clothes.end(), [Hash](const PlayerClothes& Next) { return Next.m_Model.m_Hash == Hash; });
+
+        pOfClothes = Found != Clothes.end() ? Find(Found->m_Row.Get()) : nullptr;
+    }
+
+    return { pOfClothes, Find(pSetup->m_Parts.Get()) };
+}
+
 bool PlayableManager::LoadPlayer(void)
 {
     const PlayerSeed* const pSeed = FindSeed(m_Name.c_str());
@@ -192,8 +231,6 @@ static void GiveNumbers(ActorPlayable& Player, const StatusSpec* pSpec) noexcept
     }
 
     Player.SetParameters(&Numbers);
-    capgras::Log("the player: level %d, life %d of %d, attack %d", Numbers.GetLevel() + 1, Numbers.GetLife(), Numbers.GetMaxLife(),
-                 Numbers.GetAttack());
 }
 
 bool PlayableManager::CreatePlayer(void)
@@ -227,7 +264,14 @@ bool PlayableManager::CreatePlayer(void)
         AddActions(*Made, Pack);
     }
 
+    const auto [pOfClothes, pCommon] = FindParts(*pSeed);
+    Made->SetParts(pOfClothes, pCommon);
     Made->SetSeed(*pSeed);
+
+    const CPlayerParam& Numbers = CPlayerParam::Get(0);
+    capgras::Log("the player: level %d, life %d of %d, attack %d, %d against a guard, %d against endurance", Numbers.GetLevel() + 1,
+                 Numbers.GetLife(), Numbers.GetMaxLife(), Numbers.GetAttack(), Numbers.GetGuardAttack(), Numbers.GetEnduranceAttack());
+
     Made->SetDashesByItself(m_bDashesByItself);
     m_Player = std::move(Made);
 
@@ -258,6 +302,8 @@ void PlayableManager::Update(float Seconds)
     {
         m_Player->PrepareExecute(Seconds * m_Player->GetSpeed());
         m_Player->Execute(Seconds * m_Player->GetSpeed());
+        WeaponMan::GetInstance().PrepareExecute(Seconds);
+        WeaponMan::GetInstance().Execute(Seconds);
     }
 }
 
@@ -267,6 +313,10 @@ void PlayableManager::UpdateModel(float Seconds)
     {
         m_Player->UpdateModel(Seconds * m_Player->GetSpeed());
         m_Player->LastUpdate(Seconds * m_Player->GetSpeed());
+
+        // 0x14063D700, but for a script that hangs the weapon on somebody else.
+        WeaponMan::GetInstance().Place(m_Player->GetWeaponPlace(), m_Player->IsShown() && m_Player->IsWeaponShown());
+        WeaponMan::GetInstance().UpdateModel(Seconds);
     }
 }
 
@@ -275,6 +325,7 @@ void PlayableManager::Draw(void)
     if (m_Player && m_Player->IsShown())
     {
         m_Player->Draw();
+        WeaponMan::GetInstance().Draw();
     }
 }
 

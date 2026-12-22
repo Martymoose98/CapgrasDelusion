@@ -70,7 +70,8 @@ means (read); `src/game/GameSaveData.h` has all of it, with what a new game puts
 | 0x058 | f32 × 3 | 0 | magic power |
 | 0x064 | i32 × 3 | 0 | level, 0 for the first |
 | 0x070 | i32 × 3 | 0 | experience |
-| 0x088 | i32 | 0 | the weapon in hand |
+| 0x088 | i32 | 0 | the weapon that is chosen |
+| 0x08C | i32 × 4 | -1 | the one of each kind that was chosen last: swords, large swords, spears, and the first Nier's |
 | 0x0A0 | i32 × 4 | 0, 3, 1, 2 | the magic on the four buttons |
 | 0x0B0 | u8[12] | 0 | which magic is learned, by number |
 | 0x0BC | i32 | 0 | money |
