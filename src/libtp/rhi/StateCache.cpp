@@ -93,11 +93,11 @@ void StateCache::SetRenderTargets(std::span<ID3D11RenderTargetView* const> Targe
  * Differs from retail on purpose: there Direct3D unbinds such a picture by itself, behind the back of the arrays, and it would be taken for
  * bound when the next shader wants to read it. That retail has no other cure is inferred.
  */
-void StateCache::StopReading(ID3D11View* Target)
+bool StateCache::StopReading(ID3D11View* Target, uint32_t StageCount)
 {
     if (Target == nullptr)
     {
-        return;
+        return false;
     }
 
     const auto IsOf = [](ID3D11View* View, const Microsoft::WRL::ComPtr<ID3D11Resource>& Wanted)
@@ -114,9 +114,12 @@ void StateCache::StopReading(ID3D11View* Target)
 
     Microsoft::WRL::ComPtr<ID3D11Resource> Written;
     Target->GetResource(&Written);
+    bool bWasRead = false;
 
-    for (auto& Stage : m_Resources)
+    for (uint32_t Number = 0; Number < StageCount; ++Number)
     {
+        auto& Stage = m_Resources[Number];
+
         for (uint32_t Register = 0; Register < Stage.m_Wanted.size(); ++Register)
         {
             if (IsOf(Stage.m_Wanted[Register], Written))
@@ -128,9 +131,12 @@ void StateCache::StopReading(ID3D11View* Target)
             if (IsOf(Stage.m_Bound[Register], Written))
             {
                 Stage.m_bDirty = true;
+                bWasRead = true;
             }
         }
     }
+
+    return bWasRead;
 }
 
 void StateCache::SetPipelineState(const PipelineState& State)
@@ -251,11 +257,25 @@ void StateCache::FlushForDraw(void)
         FlushStage(Stage);
     }
 
+    // What a compute shader has read may be a target now, and has to leave its register first: see StopReading.
+    Flush(m_Resources[kComputeStage], &ID3D11DeviceContext::CSSetShaderResources);
     FlushTargets();
 }
 
 void StateCache::FlushForDispatch(void)
 {
+    // The other way round: what a draw has read may be written now.
+    for (ID3D11UnorderedAccessView* Output : m_ComputeOutputs.m_Wanted)
+    {
+        if (m_ComputeOutputs.m_bDirty && StopReading(Output, kGraphicsStageCount))
+        {
+            for (uint32_t Stage = 0; Stage < kGraphicsStageCount; ++Stage)
+            {
+                FlushStage(Stage);
+            }
+        }
+    }
+
     FlushComputeOutputs();
     FlushStage(kComputeStage);
 }

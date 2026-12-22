@@ -155,7 +155,7 @@ Or a character with its motions; the space bar goes on to the next one. With `--
 capgras --game "<game folder>" --model snow/chara/nier010
 ```
 
-`--effect` starts one of the game's effects at `--place`, by the number that its scripts use, and again whenever it is over:
+`--effect` starts one of the game's effects at `--place`, by its number or its name, and again whenever it is over:
 
 ```
 capgras --game "<game folder>" --view a_mount_field_01 --camera -29,72,-49 --effect 173 --place -29,71,-56

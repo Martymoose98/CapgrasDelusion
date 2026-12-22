@@ -196,6 +196,83 @@ static void TestCompute(Device& Owner, CommandList& List)
     CHECK(Result[0] == 75 && Result[15] == 16 * 75 && Result[16] == 17 * 3);
 }
 
+static constexpr char kExchangeShaders[] = R"(
+RWTexture2D<float> rwShown : register(u0);
+[numthreads(1, 1, 1)] void WriteQuarter(void) { rwShown[uint2(0, 0)] = 0.25; }
+[numthreads(1, 1, 1)] void WriteHalf(void) { rwShown[uint2(0, 0)] = 0.5; }
+
+Texture2D<float> texShown : register(t3);
+float4 Cover(uint Id : SV_VertexID) : SV_Position { return float4(Id == 1 ? 3 : -1, Id == 2 ? 3 : -1, 0.25, 1); }
+float4 Show(float4 Position : SV_Position) : SV_Target { return texShown.Load(int3(0, 0, 0)); }
+)";
+
+/** @brief A draw reads what a compute shader has written, twice in one list and by the same view. */
+static void TestExchange(Device& Owner, CommandList& List)
+{
+    static constexpr uint32_t kSize = 8;
+    static constexpr Format kR32Float = static_cast<Format>(10);
+    const auto MakeSet = [&](const RefPtr<PipelineState>& Pipeline)
+    { return RefPtr<DescriptorSet>::Adopt(new DescriptorSet(RefPtr<DescriptorSetLayout>::Adopt(new DescriptorSetLayout(*Pipeline)))); };
+
+    TextureDesc Picture;
+    Picture.m_Width = kSize;
+    Picture.m_Height = kSize;
+    Picture.m_DepthOrArraySize = 1;
+    Picture.m_MipCount = 1;
+    Picture.m_Format = kR32Float;
+    Picture.m_Flags = TextureFlag_ShaderResource | TextureFlag_UnorderedAccess;
+    const RefPtr<Texture> Shown = Owner.CreateTexture("shown", Picture);
+    Picture.m_DepthOrArraySize = 3;
+    Picture.m_Flags = TextureFlag_ShaderResource | TextureFlag_RenderTarget;
+    const RefPtr<Texture> Target = Owner.CreateTexture("target", Picture);
+    const ViewRange Layer = { 0, 1, 1, 1 };
+    const RefPtr<RenderTargetView> Colour = Owner.CreateRenderTargetView(*Target, Format::Unknown, Layer);
+    const auto Lump = RefPtr<DrawLump>::Adopt(new DrawLump({ &Colour, 1 }, {}));
+    const auto Nothing = RefPtr<DrawLump>::Adopt(new DrawLump({}, {}));
+    const RefPtr<Buffer> Seen =
+        Owner.CreateBuffer({ BufferFlag_UnorderedAccess, 2 * sizeof(uint32_t), 1, nullptr, sizeof(uint32_t), BufferMemory::Default });
+
+    PipelineDesc Desc;
+    Desc.m_VertexShader = Compile(Owner, StageMask_Vertex, kExchangeShaders, "Cover");
+    Desc.m_PixelShader = Compile(Owner, StageMask_Pixel, kExchangeShaders, "Show");
+    const RefPtr<PipelineState> Show = Owner.CreatePipelineState(Desc);
+    const RefPtr<PipelineState> Quarter = Owner.CreatePipelineState(Compile(Owner, StageMask_Compute, kExchangeShaders, "WriteQuarter"));
+    const RefPtr<PipelineState> Half = Owner.CreatePipelineState(Compile(Owner, StageMask_Compute, kExchangeShaders, "WriteHalf"));
+    const RefPtr<PipelineState> Look = Owner.CreatePipelineState(Compile(Owner, StageMask_Compute, kComputeShaders, "Look"));
+
+    const RefPtr<DescriptorSet> Reads = MakeSet(Show);
+    const RefPtr<DescriptorSet> Writes = MakeSet(Quarter);
+    const RefPtr<DescriptorSet> Looks = MakeSet(Look);
+    CHECK(Reads->SetTexture("texShown", Owner.CreateTextureView(*Shown)));
+    CHECK(Writes->SetOutput("rwShown", Owner.CreateUnorderedAccessView(*Shown)));
+    CHECK(Looks->SetTexture("texPicture", Owner.CreateTextureView(*Target, Layer)));
+    CHECK(Looks->SetOutput("rwOutput", Owner.CreateUnorderedAccessView(*Seen)));
+
+    const D3D11_VIEWPORT Viewport = { 0.0f, 0.0f, kSize, kSize, 0.0f, 1.0f };
+
+    for (const RefPtr<PipelineState>& Write : { Quarter, Half })
+    {
+        List.SetPipelineState(*Write);
+        List.SetDescriptorSet(*Writes);
+        List.Dispatch(1, 1, 1);
+        List.ResetDescriptorSet(*Writes);
+
+        List.BeginRenderPass(*Lump);
+        List.SetPipelineState(*Show);
+        List.SetDescriptorSet(*Reads);
+        List.SetViewports({ &Viewport, 1 });
+        List.Draw(3);
+        List.EndRenderPass();
+        List.BeginRenderPass(*Nothing);
+        List.EndRenderPass();
+    }
+
+    List.SetPipelineState(*Look);
+    List.SetDescriptorSet(*Looks);
+    List.Dispatch(1, 1, 1);
+    CHECK(ReadNumbers(Owner, List, *Seen)[0] == 500); // in thousandths
+}
+
 static constexpr char kLongShader[] = R"(
 RWStructuredBuffer<uint> rwOutput : register(u1);
 [numthreads(64, 1, 1)]
@@ -450,8 +527,28 @@ static void TestDraw(Device& Owner, CommandList& List)
         List.SetDescriptorSet(*Set);
         List.Dispatch(1, 1, 1);
 
-        const std::vector<uint32_t> Result = ReadNumbers(Owner, List, *Seen);
+        std::vector<uint32_t> Result = ReadNumbers(Owner, List, *Seen);
         CHECK(Result[0] == (IsDepth ? 250u : 500u) && Result[1] == (IsDepth ? 1000u : 0u));
+
+        // Read, drawn into right behind that, and read by the same view: Direct3D must not take the view away unnoticed.
+        const D3D11_RECT Whole = { 0, 0, kSize / 2, kSize / 2 };
+        List.SetPipelineState(*LookPipeline);
+        List.SetDescriptorSet(*Set);
+        List.Dispatch(1, 1, 1);
+        List.ResetDescriptorSet(*Set);
+        List.BeginRenderPass(*Lump);
+        List.SetPipelineState(IsDepth ? *Deepen : *Paint);
+        List.SetViewports({ &Viewport, 1 });
+        List.SetScissorRects({ &Whole, 1 });
+        List.Draw(3);
+        List.EndRenderPass();
+        List.BeginRenderPass(*Nothing);
+        List.EndRenderPass();
+        List.SetPipelineState(*LookPipeline);
+        List.SetDescriptorSet(*Set);
+        List.Dispatch(1, 1, 1);
+        Result = ReadNumbers(Owner, List, *Seen);
+        CHECK(Result[0] == (IsDepth ? 250u : 500u) && Result[1] == Result[0]);
     }
 }
 
@@ -3816,6 +3913,7 @@ int main(int Count, char** Arguments)
     const RefPtr<CommandList> List = Owner.CreateCommandList(kListSize);
     TestCompute(Owner, *List);
     TestDraw(Owner, *List);
+    TestExchange(Owner, *List);
     TestGpuTime(Owner, *List);
     TestEventTimer(Owner, *List);
     TestDynamicResolution();

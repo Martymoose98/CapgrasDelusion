@@ -3,6 +3,7 @@
  * whose particles go where a sheet of paper says. Ours. A failed check prints its line; the exit code is the number of failures.
  */
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -385,7 +386,7 @@ static void TestSprite(void)
     CHECK(IsNear(RightAbove.m_Position.m_X, 6.0f) && IsNear(RightAbove.m_Position.m_Y, 2.0f));
     CHECK(IsNear(LeftBelow.m_Texture[0], 0.0f) && IsNear(LeftBelow.m_Texture[1], 0.5f) && IsNear(RightAbove.m_Texture[0], 0.25f));
     CHECK(IsNear(RightAbove.m_Texture[1], 0.0f) && IsNear(LeftBelow.m_Color.m_X, 1.0f) && IsNear(LeftBelow.m_Color.m_Z, 2.0f));
-    CHECK(Blended.GetRuns()[0].m_Kind.m_Texture == 0 && Blended.GetRuns()[0].m_QuadCount == 1);
+    CHECK(Blended.GetRuns()[0].m_Kind.m_Textures[0] == 0 && Blended.GetRuns()[0].m_QuadCount == 1);
 
     // After five seconds it shows the second picture of the second row.
     Test.Run(50, 0.1f);
@@ -490,6 +491,20 @@ static void TestModel(void)
     Aside.LookFrom({ 1000.0f, 0.0f, 10.0f });
     Aside.Run(1, 0.1f);
     CHECK(Aside.GetEffect() != nullptr && !Aside.GetEffect()->IsSeen() && Aside.Draw().m_Models.size() == 1);
+
+    // Drawing bears a mesh that faces the camera, if it is due and the last frame came too early for it; one that stands in space waits.
+    File.m_Effect.m_OutOfView = EffectRecord::Unseen_Drawn;
+    File.m_Emitter.m_Delay = 0.15f;
+
+    for (const bool bFacesCamera : { true, false })
+    {
+        File.m_Particle.m_Facing = bFacesCamera ? ParticleRecord::Facing_Camera : ParticleRecord::Facing_Space;
+        Stage Due(File);
+        Due.Run(3, 0.1f);
+        CHECK(Due.GetParticles().empty() && Due.Draw().m_Models.size() == (bFacesCamera ? 1u : 0u));
+    }
+
+    File.m_Emitter.m_Delay = 0.0f;
 
     // Without a mesh it is not even born.
     File.m_Particle.m_MeshName[0] = '\0';
@@ -632,6 +647,147 @@ static void TestLitFacing(void)
     }
 }
 
+/** @brief A sprite about its own axis keeps that upright, and shows its face however the effect was turned about it. */
+static void TestAxisFacing(void)
+{
+    SmallFile File;
+    File.m_Particle.m_Facing = ParticleRecord::Facing_SpaceAxis;
+
+    for (const float Angle : { -2.0f, 0.0f, 0.7f, 3.0f })
+    {
+        // An effect whose z looks up.
+        K_MATH::CMatrix Upright;
+        Upright.SetColumn(0, { std::cos(Angle), 0.0f, -std::sin(Angle) });
+        Upright.SetColumn(1, { -std::sin(Angle), 0.0f, -std::cos(Angle) });
+        Upright.SetColumn(2, { 0.0f, 1.0f, 0.0f });
+
+        Stage Test(File, Upright);
+        Test.Run(1, 0.1f);
+        const std::span<const EffectVertex> Corners = Test.Draw().m_Blended.GetVertices();
+        CHECK(Corners.size() == effect_lib::EffectDrawList::kCornerCount);
+
+        if (Corners.size() == effect_lib::EffectDrawList::kCornerCount)
+        {
+            const effect_lib::Vector4 Up = Corners[1].m_Position - Corners[0].m_Position;
+            const effect_lib::Vector4 Side = Corners[2].m_Position - Corners[0].m_Position;
+            CHECK(IsNear(std::fabs(Up.m_Y), 4.0f) && IsNear(Up.m_X, 0.0f) && IsNear(Up.m_Z, 0.0f));
+            CHECK(IsNear(std::fabs(Side.m_X), 2.0f) && IsNear(Side.m_Y, 0.0f) && IsNear(Side.m_Z, 0.0f));
+        }
+    }
+}
+
+/** @brief Births that are due more often than there are frames: all at once along the way of the emitter, or one a frame. */
+static void TestSpreadBirths(void)
+{
+    SmallFile File;
+    File.m_Emitter.m_Interval = 0.02f;
+    File.m_Particle.m_bWorld = 1;
+
+    for (const bool bSpreads : { false, true })
+    {
+        File.m_Emitter.m_bSpreadBirths = bSpreads ? 1 : 0;
+        Stage Test(File);
+        Test.Run(1, 0.1f);
+
+        K_MATH::CMatrix Moved;
+        Moved.SetColumn(K_MATH::kTranslationColumn, { 4.0f, 0.0f, 0.0f });
+        Test.GetEffect()->SetTransform(Moved);
+        const size_t Before = Test.GetParticles().size();
+        Test.Run(1, 0.1f);
+        std::vector<float> Places;
+
+        for (const CParticleStatus& Particle : Test.GetParticles())
+        {
+            Places.push_back(Particle.m_Transform.m_Rows[0][3]);
+        }
+
+        // Late by 0.08 seconds, which is four intervals: five of them, from the last place to the new one.
+        const size_t Born = Places.size() - Before;
+        CHECK(bSpreads ? Born >= 4 && Born <= 5 : Born == 1);
+        CHECK(IsNear(*std::max_element(Places.begin(), Places.end()), 4.0f));
+        CHECK(!bSpreads || std::count_if(Places.begin(), Places.end(), [](float Place) { return Place > 0.5f && Place < 3.5f; }) >= 2);
+    }
+}
+
+/** @brief Which of the five lists a sprite goes to. What fades is no longer solid, but a surface of the G-buffer stays one. */
+static void TestLists(void)
+{
+    struct Case
+    {
+        effect_lib::EffectShader m_Shader;
+        int32_t m_Blend;
+        float m_Opacity; // of the effect
+        effect_lib::EffectDrawList EffectDrawLists::*m_List;
+    };
+
+    using effect_lib::EffectShader;
+    static constexpr Case kCases[] = {
+        { EffectShader::Plain, ParticleRecord::Blend_None, 1.0f, &EffectDrawLists::m_Solid },
+        { EffectShader::Plain, ParticleRecord::Blend_None, 0.5f, &EffectDrawLists::m_Blended },
+        { EffectShader::Plain, ParticleRecord::Blend_DepthOnly, 1.0f, &EffectDrawLists::m_DepthOnly },
+        { EffectShader::Distortion, ParticleRecord::Blend_Alpha, 1.0f, &EffectDrawLists::m_Distortion },
+        { EffectShader::Solid, ParticleRecord::Blend_None, 0.5f, &EffectDrawLists::m_GBuffer },
+    };
+
+    for (const Case& Next : kCases)
+    {
+        SmallFile File;
+        File.m_Particle.m_Shader = static_cast<uint32_t>(Next.m_Shader);
+        File.m_Particle.m_Blend = Next.m_Blend;
+
+        Stage Test(File);
+        Test.GetEffect()->SetColor({ 1.0f, 1.0f, 1.0f, Next.m_Opacity });
+        Test.Run(1, 0.1f);
+        const EffectDrawLists& Lists = Test.Draw();
+        size_t Quads = 0;
+
+        for (const auto* List : { &Lists.m_DepthOnly, &Lists.m_Solid, &Lists.m_Blended, &Lists.m_Distortion, &Lists.m_GBuffer })
+        {
+            Quads += List->GetVertices().size() / effect_lib::EffectDrawList::kCornerCount;
+        }
+
+        CHECK(Quads == 1 && (Lists.*Next.m_List).GetRuns().size() == 1);
+    }
+}
+
+/** @brief A sprite for the G-buffer has four textures, the kind of its surface, and tangents that stand at right angles to its normals. */
+static void TestSurface(void)
+{
+    SmallFile File;
+    File.m_Particle.m_Shader = static_cast<uint32_t>(effect_lib::EffectShader::Solid);
+    File.m_Particle.m_Blend = ParticleRecord::Blend_None;
+    File.m_Particle.m_NormalX = std::asin(0.6f);
+    File.m_Emitter.m_Surface = 1;
+
+    for (int32_t Index = 0; Index < 4; ++Index)
+    {
+        File.m_Emitter.m_Textures[Index] = Index;
+    }
+
+    for (size_t Index = 4; Index < std::size(File.m_Emitter.m_Textures); ++Index)
+    {
+        File.m_Emitter.m_Textures[Index] = -1;
+    }
+
+    Stage Test(File);
+    Test.Run(1, 0.1f);
+    const effect_lib::EffectDrawList& Surfaces = Test.Draw().m_GBuffer;
+    CHECK(Surfaces.GetVertices().size() == effect_lib::EffectDrawList::kCornerCount && Surfaces.GetRuns().size() == 1);
+
+    if (Surfaces.GetRuns().size() == 1)
+    {
+        CHECK((Surfaces.GetRuns()[0].m_Kind.m_Textures == std::array<int32_t, 4>{ 0, 1, 2, 3 }));
+    }
+
+    for (const EffectVertex& Corner : Surfaces.GetVertices())
+    {
+        const float(&Normal)[3] = Corner.m_Detail;
+        const float(&Tangent)[3] = Corner.m_Tangent;
+        CHECK(Corner.m_Middle.m_X == 11.0f && IsNear(Normal[2], 0.8f) && Tangent[0] > 0.0f);
+        CHECK(IsNear(Normal[0] * Tangent[0] + Normal[1] * Tangent[1] + Normal[2] * Tangent[2], 0.0f));
+    }
+}
+
 int main(void)
 {
     TestRandom();
@@ -648,6 +804,10 @@ int main(void)
     TestHarmonics();
     TestLitSprite();
     TestLitFacing();
+    TestAxisFacing();
+    TestSpreadBirths();
+    TestLists();
+    TestSurface();
 
     printf("effect_tests: %d failures\n", s_Failures);
 
