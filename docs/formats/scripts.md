@@ -5,7 +5,7 @@ In C++: `src/game/ScriptManager.h` (the machine), `src/game/ScriptState.h` (what
 story), `src/game/ScriptCommands.h` (the commands).
 Tool: `capgras_files scripts <game folder>` runs every script until its map is set up and says what is not built yet; with `--walk` it
 goes through every place of every map and lists the ways out.
-Status: **the machine is complete, the commands are a beginning** (section 6). How sure each claim is:
+Status: **the machine is complete, the commands are a beginning** (section 7). How sure each claim is:
 [README](../../README.md#how-to-read-the-notes).
 
 Everything that happens in a map apart from fights is decided by its script: who stands where, which doors open, what is said, when the
@@ -98,7 +98,38 @@ the story, which is the save file's block ([save_data.md](save_data.md)).
 
 The other maps are probably reached, or left, only when the story has come that far (inferred).
 
-## 5. How much there is
+## 5. What a script puts into a map
+
+**People, animals and enemies** come by a number of the tables ([script_tables.md](script_tables.md), section 2) and a place. The script
+gives each a second number, which several may share, and speaks of them by it: move all with the number 100, take them away. A person also
+keeps the number of the tables. A few numbers are always somebody: -1 is the player, -2 and -3 are the two who go along (0x140419730,
+read).
+
+What people do by themselves is a small program in their model's PACK, in another language (tagscript). A script can take over: then a
+person does one motion after the other, and the script goes on when one is at its end.
+
+**Small scenes** hold what is always in the same place. They are `EVMT` files in one PACK, `snow/scene/emt_all`, 314 in all, named
+`<map>_emt<number>.emtl`. A scene is a list of nodes, and a node's name says what stands there: `actor_<model>_<number>`,
+`effect_<number>_...`, `sound_<number>_...` or `light_...` (0x14041C860, read). Measured: 2,601 effects, 1,189 sounds and 636 actors, none
+of which moves. 489 of the actors are doors; the rest are flags, mill wheels, gears, curtains and the like. A script loads a scene, puts it
+up as a part of one of eight groups, and takes the group away again.
+
+**Doors** (0x14010C9D0, 0x14010C2D0, 0x14010D250, read). The last letter of the model's name says how one opens:
+
+| Letter | |
+|---|---|
+| a | one leaf, by the player's hand from 0.9 m; it closes by itself |
+| b | the same with two leaves |
+| others | by itself, when the player is nearer than 6.5 m, and it closes at 20 m |
+
+A script can lock a door, open and close it, at once or with its motion, and hide it. When the player opens one or it has closed, the door
+calls `PlayerActionDoor` or `PlayerCloseDoor` in the script, with its number and the side on which the player stands. That is how a door
+leads to another map.
+
+**Walls that nobody sees**: boxes, capsules and spheres in eight groups, in the way of the player, of those whom the computer moves, or of
+all (0x1406E6680, read).
+
+## 6. How much there is
 
 Measured over the 98 files that the game loads:
 
@@ -143,7 +174,7 @@ The groups were made from the commands' names, so their borders are rough.
 **A leftover:** the game's files also have an older state of 85 scripts, packed another way. Only one of them is the same as today's, and
 one belongs to a map that is gone (measured). Nothing that was read loads them.
 
-## 6. How far the rebuilt one is
+## 7. How far the rebuilt one is
 
 **The machine was compared with the game's own** (measured): the game's Lua ran in an emulator, with the scripts of all 94 maps, each from
 `load` to the end of `start`. A hundred commands ran there as the game's own code (waits, flags, counters, items, fades, pauses, chance), and
@@ -158,7 +189,7 @@ Compared in the same way (measured):
 
 The places with a button were only read, not compared.
 
-Up to the end of `start` the maps' scripts reach **272** different commands, and **95** of them are built, which make five of six calls
+Up to the end of `start` the maps' scripts reach **272** different commands, and **129** of them are built, which make nine of ten calls
 there. That is the measure of progress; the tool prints it, together with what the scripts do in the ten seconds after that.
 
 ## Not known yet

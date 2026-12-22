@@ -80,7 +80,8 @@ files after a change of the language.
 
 Built: the two scripts run as they are, with the title, the difficulty, a new game, the maps one after the other, and the way back to the
 title. The question for the name takes what is typed, also what Windows' own input methods write; the game's window for those and
-Steam's keyboard for pads are not built. The menus for the save files and the options are not built and lead back to the title. The loading screen has its first page, always with Yona, without the bar below; the diary is missing.
+Steam's keyboard for pads are not built. The menus for the save files and the options are not built and lead back to the title. The loading
+screen has its first page, always with Yona, without the bar below; the diary is missing.
 
 Checked by playing it with written-down keys (measured): from the title's menu over "New Game" and the difficulty into the first map of the
 story, whose script runs; from there back to the title, by setting the number as the game's menus would; and from the village into two of

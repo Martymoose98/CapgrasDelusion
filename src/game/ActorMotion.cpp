@@ -1,5 +1,8 @@
 #include "game/ActorMotion.h"
 
+#include <cstring>
+#include <string>
+
 #include "game/MotionBinder.h"
 #include "game/ResCJFS.h"
 #include "game/ResKpk.h"
@@ -145,6 +148,28 @@ void ActorMotion::MoveTo(const CMatrix& Place)
     }
 }
 
+const Cjf* ActorMotion::GetSkeleton(void) const noexcept
+{
+    return m_Manager ? m_Manager->GetSkeleton() : m_OldManager ? m_OldManager->GetSkeleton() : nullptr;
+}
+
+CMatrix ActorMotion::GetBoneMatrix(int32_t Bone) const noexcept
+{
+    return m_Manager ? m_Manager->GetBoneMatrix(Bone) : m_OldManager ? m_OldManager->GetBoneMatrix(Bone) : CMatrix();
+}
+
+CMatrix* ActorMotion::ChangeLocalMatrix(int32_t Bone) noexcept
+{
+    const size_t Count = m_Manager ? m_Manager->GetLocalMatrices().size() : m_OldManager ? m_OldManager->GetLocalMatrices().size() : 0;
+
+    if (Bone < 0 || static_cast<size_t>(Bone) >= Count)
+    {
+        return nullptr;
+    }
+
+    return m_Manager ? &m_Manager->ChangeLocalMatrix(Bone) : &m_OldManager->ChangeLocalMatrix(Bone);
+}
+
 CMatrix ActorMotion::GetRootStep(int32_t Channel) const noexcept
 {
     return m_Manager ? m_Manager->GetRootStep(Channel) : m_OldManager ? m_OldManager->GetRootStep(Channel) : CMatrix();
@@ -153,4 +178,30 @@ CMatrix ActorMotion::GetRootStep(int32_t Channel) const noexcept
 std::vector<CMatrix> ActorMotion::GetSkinMatrices(void)
 {
     return m_Manager ? m_Manager->GetSkinMatrices() : m_OldManager ? m_OldManager->GetSkinMatrices() : std::vector<CMatrix>();
+}
+
+int32_t ActorMotion::Find(std::string_view Name) const
+{
+    static constexpr char kMark = '_';
+    const tp::mot::MotionPackages& Motions = GetMotions();
+    const bool IsEnd = Name.starts_with(kMark);
+
+    if (Name.empty())
+    {
+        return tp::mot::MotionPackages::kNoMotion;
+    }
+
+    for (int32_t Index = 0; Index < Motions.GetCount(); ++Index)
+    {
+        const std::string Whole = Motions.GetName(Index);
+        const size_t Mark = IsEnd ? Whole.find(kMark) : 0;
+
+        if (Mark != std::string::npos && Whole.size() - Mark == Name.size() &&
+            _strnicmp(Whole.data() + Mark, Name.data(), Name.size()) == 0)
+        {
+            return Index;
+        }
+    }
+
+    return tp::mot::MotionPackages::kNoMotion;
 }

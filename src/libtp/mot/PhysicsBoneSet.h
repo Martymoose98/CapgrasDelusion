@@ -20,6 +20,15 @@ public:
     void Bind(std::span<const PbsBone> Records, const CMotionManagerBase& Manager);
     void Clear(void) noexcept { m_Bones.clear(); }
 
+    /**
+     * @brief Another record for a bone that is there, which begins anew with it. The axis stays when the record names none. 0x140623FB0
+     * (read). False when no bone hangs on that joint.
+     */
+    bool Replace(const PbsBone& Record, const CMotionManagerBase& Manager) noexcept;
+
+    /** @brief Whether the floor under the model holds the bones. */
+    void SetHasFloor(bool Value) noexcept;
+
     /** @brief The shapes first, then every bone in the file's order: one that hangs on another is stepped after it. 0x140843E70 (read). */
     void Update(float Seconds, CMotionManagerBase& Manager, CPhysicalBoneCollision* Collision);
 

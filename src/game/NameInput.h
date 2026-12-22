@@ -69,7 +69,7 @@ public:
     /** @brief Shows the empty field. */
     void Start(void);
 
-    /** @brief What was typed since the last frame, in UTF-16; a backspace takes the last letter away. Does nothing while a window is open. */
+    /** @brief What was typed since the last frame, in UTF-16; a backspace takes the last letter away. Nothing counts behind a window. */
     void Type(std::u16string_view Letters);
 
     /** @brief One frame. 0x14047E750 with 0x14047E8A0 (read). */

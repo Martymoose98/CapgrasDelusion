@@ -3,14 +3,18 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <numbers>
+#include <utility>
 
 #include "capgras/Log.h"
 #include "game/BgManager.h"
 #include "game/CLightMan.h"
 #include "game/CScriptMan.h"
+#include "game/GameProgress.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
+#include "game/ScriptShapes.h"
 #include "game/SnowEffectMan.h"
 #include "game/WindAreaSettingMan.h"
 
@@ -74,6 +78,77 @@ static void SetWindArea(ScriptCall& Call)
     snow::WindAreaSettingMan::GetInstance().ChangeTo(static_cast<uint32_t>(Call.GetInt(0)), Call.GetFloat(1));
 }
 
+// ---- walls that nobody sees -------------------------------------------------------------------------------------------------------------
+
+/** @brief What a wall is there for, by the scripts' number. The table at 0x1406E68BC (read). */
+static CollisionGroup GetWallGroup(int32_t Number) noexcept
+{
+    static constexpr CollisionGroup kGroups[] = { CollisionGroup::CharacterWall, CollisionGroup::Wall,    CollisionGroup::Floor,
+                                                  CollisionGroup::Solid,         CollisionGroup::Trigger, CollisionGroup::Box,
+                                                  CollisionGroup::ComputerWall };
+
+    return static_cast<uint32_t>(Number) < std::size(kGroups) ? kGroups[Number] : CollisionGroup::CharacterWall;
+}
+
+/** @brief The group by which it is taken away, what it is for, then its middle: all three begin like this. */
+static CVector GetWallCenter(const ScriptCall& Call) noexcept
+{
+    static constexpr size_t kCenter = 2;
+
+    return { Call.GetFloat(kCenter), Call.GetFloat(kCenter + 1), Call.GetFloat(kCenter + 2) };
+}
+
+static constexpr size_t kWallSize = 5;
+
+/** @brief The whole size, and degrees to the left. 0x1406E6680 with 0x1404273C0 (read). */
+static void CreateWallBox(ScriptCall& Call)
+{
+    static constexpr size_t kAngle = 8;
+
+    cgl::collision::TurnedBox Box;
+    Box.m_Rotation = tp::K_MATH::MakeRotation({ 0.0f, Call.GetFloat(kAngle) * kRadiansPerDegree, 0.0f });
+    Box.m_Center = GetWallCenter(Call);
+    Box.m_HalfSize = CVector{ Call.GetFloat(kWallSize), Call.GetFloat(kWallSize + 1), Call.GetFloat(kWallSize + 2) } * 0.5f;
+
+    cgl::collision::ShapeSet Shape;
+    Shape.AddBox(Box, 0);
+    ScriptShapes::GetInstance().Add(Call.GetInt(0), GetWallGroup(Call.GetInt(1)), std::move(Shape));
+}
+
+/** @brief Upright, with its height without the ends, and its radius. 0x1406E6AE0 with 0x140427630 (read). */
+static void CreateWallCapsule(ScriptCall& Call)
+{
+    const CVector Center = GetWallCenter(Call);
+    const CVector Half = { 0.0f, Call.GetFloat(kWallSize) * 0.5f, 0.0f };
+
+    cgl::collision::Capsule Capsule;
+    static_cast<cgl::collision::Segment&>(Capsule) = cgl::collision::MakeSegment(Center + Half, Center - Half);
+    Capsule.m_Radius = Call.GetFloat(kWallSize + 1);
+
+    cgl::collision::ShapeSet Shape;
+    Shape.AddCapsule(Capsule, 0);
+    ScriptShapes::GetInstance().Add(Call.GetInt(0), GetWallGroup(Call.GetInt(1)), std::move(Shape));
+}
+
+/** @brief 0x1406E6E30 with 0x140427F60 (read). */
+static void CreateWallSphere(ScriptCall& Call)
+{
+    cgl::collision::ShapeSet Shape;
+    Shape.AddSphere({ GetWallCenter(Call), Call.GetFloat(kWallSize) }, 0);
+    ScriptShapes::GetInstance().Add(Call.GetInt(0), GetWallGroup(Call.GetInt(1)), std::move(Shape));
+}
+
+/** @brief 0x1406F1720 and 0x1406F1750 (read). */
+static void RemoveWalls(ScriptCall& Call)
+{
+    ScriptShapes::GetInstance().RemoveGroup(Call.GetInt(0));
+}
+
+static void RemoveAllWalls(ScriptCall&)
+{
+    ScriptShapes::GetInstance().Clear();
+}
+
 // ---- the player -------------------------------------------------------------------------------------------------------------------------
 
 /** @brief One of the three numbers of the player's place; 0 without a player. 0x1406EBBA0 (read) and the two like it. */
@@ -99,6 +174,51 @@ static void GetPlayerRotationY(ScriptCall& Call)
     const CVector Forwards = pPlayer->GetMatrix().GetColumn(kForwardColumn);
 
     Call.Answer(atan2f(Forwards.m_X, Forwards.m_Z) / kRadiansPerDegree);
+}
+
+// Of the life commands retail answers 0 without a player, and the ones that set it do nothing then.
+
+static bool HasPlayer(void) noexcept
+{
+    return snow::PlayableManager::GetInstance().GetPlayer() != nullptr;
+}
+
+/** @brief 0x1406EBA70, 0x1406EBB50 and 0x1406EBAC0 (read). */
+static void GetPlayerLife(ScriptCall& Call)
+{
+    Call.Answer(HasPlayer() ? GameProgress::GetInstance().GetLife() : 0);
+}
+
+static void GetPlayerMaxLife(ScriptCall& Call)
+{
+    Call.Answer(HasPlayer() ? GameProgress::GetInstance().GetMaxLife() : 0);
+}
+
+static void GetPlayerLifeRate(ScriptCall& Call)
+{
+    const GameProgress& Progress = GameProgress::GetInstance();
+
+    Call.Answer(HasPlayer() ? static_cast<float>(Progress.GetLife()) / static_cast<float>(Progress.GetMaxLife()) : 0.0f);
+}
+
+/** @brief 0x1406FF960 and 0x1406FFAE0 (read), but for a player who cannot die, who would keep 1. */
+static void SetPlayerLife(ScriptCall& Call)
+{
+    if (HasPlayer())
+    {
+        GameProgress::GetInstance().SetLife(Call.GetInt(0));
+        capgras::Log("the player's life is %d now", GameProgress::GetInstance().GetLife());
+    }
+}
+
+static void SetPlayerLifeRate(ScriptCall& Call)
+{
+    if (HasPlayer())
+    {
+        GameProgress& Progress = GameProgress::GetInstance();
+        Progress.SetLife(static_cast<int32_t>(static_cast<float>(Progress.GetMaxLife()) * Call.GetFloat(0)));
+        capgras::Log("the player's life is %d now", Progress.GetLife());
+    }
 }
 
 /** @brief The player at another place, on the floor there. 0x140700000 (read). */
@@ -193,6 +313,11 @@ static bool WaitForFade(ScriptCall&)
 static constexpr ScriptCommand kWorldCommands[] = {
     { "_ActivateLightWithGroup", &SwitchLights<true> },
     { "_DeactivateLightWithGroup", &SwitchLights<false> },
+    { "_CreateCollisionBox", &CreateWallBox },
+    { "_CreateCollisionCapsule", &CreateWallCapsule },
+    { "_CreateCollisionSphere", &CreateWallSphere },
+    { "_RemoveCollision", &RemoveWalls },
+    { "_RemoveCollisionAll", &RemoveAllWalls },
     { "_SetActiveArea", &SetWindArea },
     { "_SnowCreateEnvironmentEffect", &SwitchEffects<true> },
     { "_SnowRemoveEnvironmentEffect", &SwitchEffects<false> },
@@ -204,8 +329,13 @@ static constexpr ScriptCommand kWorldCommands[] = {
     { "_FadeWait", &WaitForFade },
     { "_WaitGITrans", &WaitForSurfaceLight },
 
+    { "_GetPlayerLife", &GetPlayerLife },
+    { "_GetPlayerLifeRate", &GetPlayerLifeRate },
+    { "_GetPlayerMaxLife", &GetPlayerMaxLife },
     { "_GetPlayerRotationY", &GetPlayerRotationY },
     { "_IsInScriptAreaUniqueActor", &IsActorInArea },
+    { "_SetPlayerLife", &SetPlayerLife },
+    { "_SetPlayerLifeRate", &SetPlayerLifeRate },
     { "_SetPlayerPosition", &SetPlayerPosition },
     { "_SetPlayerPositionToPoint", &SetPlayerPositionToPoint },
     { "_GetPlayerPosX", &GetPlayerPosition<&tp::K_MATH::CVector::m_X> },

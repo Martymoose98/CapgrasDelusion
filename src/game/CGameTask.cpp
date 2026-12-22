@@ -22,6 +22,7 @@
 #include "game/SnowEffectMan.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/StageWind.h"
+#include "game/WeaponMan.h"
 #include "game/WindAreaSettingMan.h"
 
 static constexpr int32_t kFirstEntrance = 1; // 0x140414AE0: also for 0
@@ -45,7 +46,8 @@ void CGameTask::LoadMap(const char* Name, std::optional<int32_t> Entrance)
 static bool AreFilesLoading(void)
 {
     return StageEnvironmentManager::GetInstance().IsLoading() || snow::WindAreaSettingMan::GetInstance().IsLoading() ||
-           snow::app_physics_bone_manager::GetInstance().IsLoading() || CSnowCamera::GetInstance().AreFilesLoading();
+           snow::app_physics_bone_manager::GetInstance().IsLoading() || CSnowCamera::GetInstance().AreFilesLoading() ||
+           WeaponMan::GetInstance().AreFilesLoading();
 }
 
 void CGameTask::Update(float DeltaSeconds)
@@ -82,6 +84,7 @@ void CGameTask::Update(float DeltaSeconds)
             snow::PlayableManager::GetInstance().LoadFiles();
             CSnowCamera::GetInstance().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
+            WeaponMan::GetInstance().LoadFiles();
 
             if (!CScriptMan::GetInstance().IsRunningPhases())
             {
@@ -119,14 +122,14 @@ void CGameTask::Update(float DeltaSeconds)
             Background.CreateFromLevel();
 
             capgras::NotBuilt(0x1403F5130, "making scene nodes of CLightMan's lights");
-            capgras::NotBuilt(0x14041AEF0, "CScriptMan's part of loading a map: characters and objects");
-            capgras::NotBuilt(0x14070F8A0, "loading the weapons");
+            capgras::NotBuilt(0x14041AEF0, "CScriptMan's part of loading a map: objects and effects");
             SnowEffectMan::GetInstance().Load(m_MapName.c_str());
 
             if (m_Entrance)
             {
                 ChoosePlayer();
                 Players.LoadPlayer();
+                WeaponMan::GetInstance().Load();
                 SnowEffectMan::GetInstance().LoadCommon();
             }
 
@@ -138,7 +141,7 @@ void CGameTask::Update(float DeltaSeconds)
     case Step::MeshesLoaded:
         // Where retail waits for the meshes was not seen; it does without those that are not there.
         if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading() &&
-            !SnowEffectMan::GetInstance().IsLoading() && !ScriptSounds::GetInstance().IsLoading())
+            !SnowEffectMan::GetInstance().IsLoading() && !ScriptSounds::GetInstance().IsLoading() && !WeaponMan::GetInstance().IsLoading())
         {
             BeginMap();
             m_Step = Step::MapLeft;
@@ -151,7 +154,7 @@ void CGameTask::Update(float DeltaSeconds)
         Players.SetInput(m_PlayerInput);
 
         // Retail's player does this in 0x1406B3280 (read), and not while it does something that must not be interrupted.
-        if (m_PlayerInput.m_bUsePressed && ActionTargets::GetInstance().Press())
+        if (m_PlayerInput.m_bUsePressed && ActionTargets::GetInstance().Press(Players.GetPlayer()))
         {
             capgras::Log("the player uses what is there");
         }

@@ -9,6 +9,18 @@
 #include "game/CollisionWorld.h"
 #include "libtp/math/KMath.h"
 
+class CActor;
+
+/** @brief What one actor, or a script, tells another one. The name is ours; retail passes the parts one by one. */
+struct ActorMessage
+{
+    static constexpr int32_t kUsed = 0x11; // the player has pressed the button there: 0x14035CA50 (read)
+
+    int32_t m_Number = 0;
+    CActor* m_pFrom = nullptr;
+    int32_t m_Value = 0;
+};
+
 /**
  * @brief Whoever or whatever acts in a map: people, enemies, things, the level's old model. Class name from RTTI (vtable 0x140ADB180 with
  * 234 functions; 141 classes come from it). Built so far: its place, its way through a frame and the floor under it. The functions' names
@@ -25,7 +37,9 @@ public:
     enum Kind : uint32_t
     {
         Kind_Player = 0x002,    // 0x1406C40A0
-        Kind_Unknown20 = 0x020, // no fall is deep to it: 0x1400DC360
+        Kind_Companion = 0x004, // 0x14016F630
+        Kind_Enemy = 0x008,     // 0x1405B4D20 and many more
+        Kind_Person = 0x020,    // of a map: 0x14019DF50. No fall is deep to them: 0x1400DC360
         Kind_Level = 0x080,     // 0x1400F0BB0
         Kind_Default = 0x200,   // 0x1401189D0
     };
@@ -73,6 +87,9 @@ public:
     /** @brief 160: hands over what is to be drawn. */
     virtual void Draw(void) {}
 
+    /** @brief 180: hears something. What the answer means depends on the message; 0 if it does not care. */
+    virtual int32_t HandleMessage(const ActorMessage& /*Message*/) { return 0; }
+
     // Its place.
 
     const tp::K_MATH::CMatrix& GetMatrix(void) const noexcept { return m_Matrix; }
@@ -107,6 +124,9 @@ public:
 
     /** @brief 192: a place over its feet. 0x1400EA450. */
     virtual tp::K_MATH::CVector GetShin(void) const noexcept;
+
+    /** @brief 203: where others look: 0x1400E0C50 for one without a head. */
+    virtual tp::K_MATH::CVector GetLookPlace(void) const noexcept;
 
     /** @brief 208: how large that sphere is. 0x1400F06F0. */
     virtual float GetRadius(void) const noexcept { return m_Radius; }

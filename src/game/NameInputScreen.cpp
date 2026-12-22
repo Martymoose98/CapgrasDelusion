@@ -175,8 +175,10 @@ bool NameInputScreen::HasLetters(const std::string& Name) const
     std::wstring Letters(static_cast<size_t>(MultiByteToWideChar(CP_UTF8, 0, Name.data(), Length, nullptr, 0)), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, Name.data(), Length, Letters.data(), static_cast<int>(Letters.size()));
 
-    return std::all_of(Letters.begin(), Letters.end(),
-                       [this](wchar_t Letter) { return Letter == L' ' || m_Font.m_pFont->FindGlyph(static_cast<uint32_t>(Letter)) != nullptr; });
+    const auto HasLetter = [this](wchar_t Letter)
+    { return Letter == L' ' || m_Font.m_pFont->FindGlyph(static_cast<uint32_t>(Letter)) != nullptr; };
+
+    return std::all_of(Letters.begin(), Letters.end(), HasLetter);
 }
 
 void NameInputScreen::OpenWindow(const std::string& Text, bool HasChoices)
