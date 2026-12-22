@@ -32,4 +32,11 @@ std::unique_ptr<Resource> ResourceFactory::Create(const char* FileName) const
     return Found != m_Creators.end() ? Found->second() : nullptr;
 }
 
+std::unique_ptr<Asset> ResourceFactory::CreateAsset(uint32_t TypeId) const
+{
+    const auto Found = m_AssetCreators.find(TypeId);
+
+    return Found != m_AssetCreators.end() ? Found->second() : nullptr;
+}
+
 } // namespace tp::res

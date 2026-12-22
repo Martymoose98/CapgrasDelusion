@@ -33,7 +33,7 @@ struct PipelineDesc
     RefPtr<Shader> m_DomainShader;   // +0x20
     RefPtr<Shader> m_HullShader;     // +0x28
 
-    std::span<const D3D11_INPUT_ELEMENT_DESC> m_InputElements; // +0x1A8; read during the call only
+    std::span<const D3D11_INPUT_ELEMENT_DESC> m_InputElements; // count +0x1A8, elements +0x1B0; read during the call only
 
     BlendMode m_Blend = BlendMode::Opaque;                           // of all targets, unless m_TargetCount says otherwise
     uint32_t m_BlendTargetCount = 0;                                 // how many of these are set, each for its own target
@@ -59,6 +59,9 @@ struct PipelineDesc
     bool m_bScissor = false;                       // retail's is always on, and every pass records its rectangles
 
     D3D11_PRIMITIVE_TOPOLOGY m_Topology = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST; // +0x1B8
+
+    // Behind it retail names the targets' formats, as Direct3D 12 wants them: how many +0x1C8, eight of them +0x1CC, the depth's +0x1EC.
+    // Direct3D 11 has no use for them.
 
 private:
     static constexpr D3D11_DEPTH_STENCILOP_DESC kNoStencil = { D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP,

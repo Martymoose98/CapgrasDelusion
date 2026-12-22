@@ -2,6 +2,8 @@
 
 #include "capgras/Log.h"
 #include "libtp/eft/ResEfd.h"
+#include "libtp/gx/Material.h"
+#include "libtp/gx/PassProgram.h"
 #include "libtp/gx/ResMesh.h"
 #include "libtp/gx/ResShader.h"
 #include "libtp/gx/ResTexture.h"
@@ -65,6 +67,10 @@ void ResourceManager::RegisterKinds(void)
 
     // The information windows' texts: ResINW (0x140C86FA0).
     m_Factory.Register("inw", [](void) { return std::make_unique<res::ResFile>(); });
+
+    m_Factory.RegisterAsset<gx::AssetPassProgram>(gx::tpGxPassProgram::kTypeId);
+    m_Factory.RegisterAsset<gx::AssetMaterialV2>(gx::tpGxMaterialV2::kTypeId);
+    m_Factory.RegisterAsset<gx::AssetMaterialInstanceV2>(gx::tpGxMaterialInstanceV2::kTypeId);
 
     for (const UnbuiltKind& Kind : kUnbuiltKinds)
     {

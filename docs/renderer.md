@@ -293,10 +293,10 @@ allocator. The replay functions are 16-byte thunks 0x14079d830..0x14079d9c0 that
 | ReadBuffer_maybe 0x14079cbb0 | 0x1407a1f10 | Map for reading, memcpy into the buffer's own memory, Unmap |
 | ResolveQuery_maybe 0x14079cf10, 0x14079c7a0, 0x14079c8a0, 0x14079cc50 | 0x14079f250 / 0x1407a6ba0 / 0x1407a6d20 / 0x1407a6e20 | query End / GetData (not read in full) |
 
-**Descriptor sets -> D3D11 bindings.** A descriptor set layout is a list of elements `{register, count, stage mask}`
-typed 1 CBV, 2 UAV, 3 SRV, 4 sampler (read: the binder behind type 1 fills the 14 registers that
-`VSSetConstantBuffers` gets); binding a set records one bind command per element, and bit 0x20 of the stage
-mask selects the compute path (read: 0x14079cca0, executors 0x1407a6e70 / 0x1407a6e90). The set's elements are kept in
+**Descriptor sets -> D3D11 bindings.** A descriptor set layout is a list of elements `{register, sampler register, stage mask}`
+typed 1 constants, 2 a texture together with the sampler that reads it, 3 a buffer, 4 an output (UAV) (read: 0x14079cf90 and the
+binders behind it, which fill the registers of `VSSetConstantBuffers` and its siblings); binding a set records one bind command per
+element, and bit 0x20 of the stage mask selects the compute path (read: 0x14079cca0, 0x14079cf90). The set's elements are kept in
 `DescriptorSetLayoutElement` maps keyed by a 64-bit value and resource names in `DescriptorResourceInfo` maps keyed by a
 `HashText<16>` (measured: RTTI names) - so shader reflection names ("texGBuffer0", "CbScene") are how passes bind
 (inferred).
@@ -399,9 +399,31 @@ What uses the id is not read.
   - distortion and distortion-transparent: the distortion byte (+1) set (0x1408a0ff0, shared).
   The pass-program names the materials use are `pre_z_pass`, `gbuffer_pass`, `shadow_pass`, `dp_shadow_pass`,
   `tr_pass`, `distortion_pass`, `distortion_tr_pass` (strings 0x140ce3dd0..; measured).
-- **Variants**: `GBufferPassInitializer::SetShaderVariants` 0x1408a1040 sets `TPSVAR_ENABLE_ENLIGHTEN`; the strings
-  `TPV_ALPHA_TEST` and `TPV_ZPRE_ENABLE` sit next to the pass names (measured). How a variant set becomes one of the
-  33,366 numbered `.shbin` files is not read.
+- **The shaders** (read: 0x1408a0920 with 0x14084dd30, 0x14084dc90 and 0x14084cc50). A pass program lists its switches and the values there
+  are shaders for. Each switch gets a value: the program's default, then the material's setting of the same name, then the mesh's
+  (instancing); a value there is no shader for becomes the default again. Then come the switches that follow from other things: the number
+  of bones a vertex hangs on, alpha test (blend mode 1), depth output, distortion, and `TPSVAR_ENABLE_ENLIGHTEN` in the G-buffer. The key is
+  the **FNV-1a hash over all values as 32-bit numbers**, and the entry with that key names `<program>_vv.<number>.shbin` and
+  `<program>_p.<number>.shbin`. Measured: for the standard material's pre-Z program (14 switches, 3,840 entries) and its G-buffer program (15
+  switches, 245,760 entries) all combinations of the values give exactly the keys in the file, and every shader named is there.
+- **The vertices** (read: 0x14084cc50, 0x140878760): one stream for each input of the vertex shader, in the shader's order. Positions are three
+  floats, normals and tangents R8G8B8A8_SNORM, colours UNORM, bone numbers UINT, texture coordinates two halves, or two floats when byte
+  +0x29 of the mesh's header is set, and one float fewer of weights than there are bones.
+- **The seven states** (read: slot 4 of each class). All cull back faces unless the material is two-sided.
+
+  | Pass | Targets | Depth | Pixel shader |
+  |---|---|---|---|
+  | pre_z_pass | none written | less or equal, written | only with alpha test, depth output, or the program's dither, scan line or dissolve switch |
+  | gbuffer_pass | five, opaque | equal, not written | always |
+  | shadow_pass | none written, D16 | **greater**, written, no depth clip | as pre-Z, without scan lines |
+  | dp_shadow_pass | none written, D16 | greater, written | always |
+  | tr_pass | one, R16G16B16A16_FLOAT, by the blend mode | less or equal, written if the material says so | always |
+  | distortion_pass | one, by the master's name: glass premultiplied, water alpha, else opaque | less or equal, written by the solid ones | always |
+  | distortion_tr_pass | one, added | less or equal, not written | always |
+
+- **A draw** (read: 0x140906ea0 for instanced meshes, 0x140907690 for others): the pass's pipeline of the material, the scene's constants, the
+  instance's or the mesh's, one texture for the bone matrices, a callback of the pass, the descriptor set, one vertex buffer a stream, the
+  indices, `DrawIndexed`. Neighbouring parts of a mesh with the same shape and material become one draw.
 - **The PSO a material gets** - `GBufferPassInitializer::BuildPipelineDesc` 0x1408a1800 (read): VS and PS from the
   material's pass program (+0x30 / +0x38, each through `tp::gx::ResShader::GetShader`); the rasterizer from one of two
   presets chosen by material byte +2: 0x14152BD10 culls back faces, 0x14152BCD0 (two-sided) none, clockwise is front in both;
@@ -427,10 +449,7 @@ What uses the id is not read.
 - `SceneTraverse` and `UpdateSystemBuffer` in detail; most of the System vtable (42 slots, about 8 read).
 - `SetupPassResource` (`sub_14089EF60`): whether transient targets alias memory.
 - The targets each pass writes and their formats, but for the G-buffer's.
-- How scene meshes become draws: the draw lumps ("gbuffer_lump" ...) and the gx scene pass pipeline
-  (0x140906dc0..0x140907c60) - the path from a material to `CommandList::DrawIndexed`.
 - The PSO cache (`PipelineStateManager`, `PipelineStateEntity`) and the descriptor-set layout builder.
 - The CommandDeferredThread split in detail; the GPU timestamp queries.
-- How a TPSB `.shbin` is chosen from a material's variant flags (the numbered files).
 - The post-effect chain (`tp::gx::PfxSystem`, 25 slots, and its 24 Pfx passes) and `tp::tanda`'s renderer.
 - What slot 7-9 counters and the pass ids are used for.

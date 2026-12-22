@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cstring>
 
+#include "capgras/Log.h"
+#include "libtp/res/ResXonAssetParam.h"
+
 namespace tp::res
 {
 
@@ -40,7 +43,8 @@ void ResourcePack::CreateResources(const ResourceFactory& Factory)
     if (!GetAssets().empty())
     {
         const PackHeader::Asset& Asset = GetAssets().front();
-        Add(Asset.m_Name, Asset.m_Document.Get(), Asset.m_DocumentSize);
+        const auto* Document = dynamic_cast<ResXonAssetParam*>(Add(Asset.m_Name, Asset.m_Document.Get(), Asset.m_DocumentSize));
+        m_Asset = Document != nullptr ? Factory.CreateAsset(Document->GetFirstTypeId()) : nullptr;
     }
 
     for (const PackHeader::File& File : GetFiles())
@@ -68,6 +72,12 @@ void ResourcePack::InitResources(void)
     {
         Part->Init();
     }
+
+    if (m_Asset != nullptr && !m_Asset->Init(*this))
+    {
+        capgras::Log("%s: damaged, or something it needs is missing", m_Key.GetText());
+        m_Asset.reset();
+    }
 }
 
 void ResourcePack::ReleaseResources(void)
@@ -77,6 +87,7 @@ void ResourcePack::ReleaseResources(void)
         Part->Release();
     }
 
+    m_Asset.reset();
     m_Resources.clear();
     m_Depends.clear();
 }

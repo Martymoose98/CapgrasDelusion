@@ -88,9 +88,8 @@ A material PACK has no files: the `.xap` asset's `tpXonAssetHeader` carries one 
                               parameter (36): name ("gUVScale") | float[4] value | 12 bytes, 0
 +0x14 u32 count  +0x18 rel -> textures (20): name of the register ("texBaseColor") | name of the file ("wall.rtex") | u8 | pad
 +0x1C u32 count  +0x20 rel -> variants (20): name ("TPUVAR_ENABLE_EMISSIVE_MAP") | u32 value | u32 0 | u32 0
-+0x24 u8[8] not decoded
-+0x2C u8 two-sided (inferred)
-+0x2D u8 blend mode: 0 opaque, 1 alpha test, 2 to 5 transparent
++0x24 five pairs of bytes: is it set here, and to what (0x140871AC0, read): casts a shadow, distorts, two-sided, writes depth though
+      transparent, blend mode: 0 opaque, 1 alpha test, 2 alpha, 3 add, 4 subtract, 5 multiply (0x1408A1E00, read)
 (a "name" is a u32 FNV-1 hash and a rel -> text)
 ```
 
@@ -98,6 +97,28 @@ The values override the master's, found by name; a texture is found by its file 
 all 5,770 materials in `common.arc` are the FNV-1 of their texts (measured). The blend mode: from 2 on a material leaves the
 G-buffer for the transparent pass (read, `docs/renderer.md` 7); of the 1,160 with a 1, 1,046 have a `gAlphaThreshold` above 0, of the
 other 4,610 one has (measured).
+
+**A master material** is a `tpGxMaterialV2` (id `0x14C0245D`), read by the methods of `tp::gx::AssetMaterialV2`. It has every setting there is,
+with its default, and says where the numbers go in the shader's constants:
+
+```
++0x00 u32 0x14C0245D   +0x04 rel -> "rs_standard"
++0x08 u32 count  +0x0C rel -> pass programs (16): name of the pass ("gbuffer_pass") | name of the PACK ("material/program/...")
++0x10 u32 count  +0x14 rel -> constant buffers (20): name | u32 size in bytes | u32 count | rel -> parameters
+                              parameter (36): name | float[4] default | u32 how many numbers | u32 offset | u8 0 float, 1 and 2 integer | pad
++0x18 u32 count  +0x1C rel -> textures, as above, with the default's file name
++0x20 u32 count  +0x24 rel -> variants, as above
++0x28 u8[5] casts a shadow, distorts, two-sided, writes depth though transparent, blend mode
+```
+
+**A pass program** is a `tpGxPassProgram` (id `0x09C6E2AC`): the table that leads from the switches to the shaders (0x1408726E0, 0x1408731D0,
+read). `docs/renderer.md` 7 says how it is used.
+
+```
++0x00 u32 0x09C6E2AC   +0x04 name
++0x0C u32 count  +0x10 rel -> switches (20): name ("TPSVAR_ENABLE_INSTANCING") | i32 default | i32 count | rel -> the values there are
++0x14 u32 count  +0x18 rel -> entries (12): u32 key | u32 number of the vertex shader | u32 number of the pixel shader
+```
 
 199 PACKs sit under `material/`, holding 32,857 precompiled shader blobs (`TPSB`, `.shbin`, most named by a 32-bit number) for the
 master materials (census). The masters `master_rs_standard`, `master_rs_opaque_water` and `master_rs_xlu_tex` are the three that the

@@ -608,7 +608,7 @@ bool TitleSceneView::DescribeMaterial(const tp::K_MATH::CMatrix& World, const tp
     }
     else
     {
-        if (Material.m_Blend >= tp::gx::MaterialBlend::Transparent_maybe)
+        if (Material.m_BlendMode.m_Value >= tp::gx::MaterialBlend::Transparent_maybe)
         {
             Item.m_Kind = Kind::Transparent;
             Slots = kTransparentSlots;
@@ -620,7 +620,7 @@ bool TitleSceneView::DescribeMaterial(const tp::K_MATH::CMatrix& World, const tp
         CopyParameter(Material, "gColorScale", Constants.m_ColorScale, 4);
         CopyParameter(Material, "gEmissiveIntensity", &Constants.m_EmissiveIntensity, 1);
 
-        if (Material.m_Blend == tp::gx::MaterialBlend::AlphaTest)
+        if (Material.m_BlendMode.m_Value == tp::gx::MaterialBlend::AlphaTest)
         {
             CopyParameter(Material, "gAlphaThreshold", &Constants.m_AlphaThreshold, 1);
         }
@@ -628,7 +628,7 @@ bool TitleSceneView::DescribeMaterial(const tp::K_MATH::CMatrix& World, const tp
 
     tp::rhi::Device& Device = GxRenderSystem::GetInstance().GetDevice();
     const bool IsMoving = Item.m_pMover != nullptr;
-    Item.m_bTwoSided = Material.m_bTwoSided_maybe != 0;
+    Item.m_bTwoSided = Material.m_TwoSided.m_bIsSet != 0 && Material.m_TwoSided.m_Value != 0;
 
     tp::rhi::BufferDesc Desc;
     Desc.m_Size = sizeof(Constants);

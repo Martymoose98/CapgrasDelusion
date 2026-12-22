@@ -39,6 +39,7 @@
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/gx/MaterialInstance.h"
 #include "libtp/gx/MeshHead.h"
+#include "libtp/gx/PassProgram.h"
 #include "libtp/gx/TexHead.h"
 #include "libtp/res/ResXonAssetParam.h"
 #include "libtp/res/ResourcePack.h"
@@ -358,7 +359,7 @@ static void TestMaterial(void)
 
     if (Material != nullptr)
     {
-        CHECK(Material->m_Blend == tp::gx::MaterialBlend::AlphaTest && Material->m_bTwoSided_maybe == 1);
+        CHECK(Material->m_BlendMode.m_Value == tp::gx::MaterialBlend::AlphaTest && Material->m_BlendMode.m_bIsSet == 1);
         CHECK(Material->FindParameter("abc") != nullptr && Material->FindParameter("abc")[0] == 0.5f);
         CHECK(Material->FindTexture("abc") != nullptr && strcmp(Material->FindTexture("abc")->m_File.m_Text.Get(), "abc") == 0);
         CHECK(Material->FindParameter("abd") == nullptr && Material->FindTexture("abd") == nullptr);
@@ -366,6 +367,105 @@ static void TestMaterial(void)
 
     Image[kMaterial] = 1; // another type
     CHECK(Asset.FindObject<tp::gx::tpGxMaterialInstanceV2>() == nullptr);
+}
+
+static void TestPassProgram(void)
+{
+    // A PACK with one asset, "a.b": a pass program with two switches, "a.b" of 0 or 1 and "def" of 2 or 5, and one entry, for 1 and 5.
+    static const uint32_t kFirstName = tp::fnd::HashText("a.b");
+    static const uint32_t kSecondName = tp::fnd::HashText("def");
+    const uint32_t Key = tp::gx::AssetPassProgram::MakeKey({ 1, 5 });
+    uint32_t Image[] = {
+        0x4B434150, 4, 0, 0, 0, 0, 0, 1, 4, 0, 0,  // the PACK: one asset, its table behind the header
+        kFirstName, 0, 0, 0, 0,                    // 11: the asset
+        0x4E4F5842, 3, 0x38FB29F0, 0, 8,           // 16: BXON
+        0x00622E61, 0x00666564, 1, 4, 0, 0,        // 21: the two names; 23: one object, no references
+        4,                                         // 27: its pointer
+        0x09C6E2AC, kFirstName, 0, 2, 0, 1, 0,     // 28: the program
+        kFirstName, 0, 0, 2, 0,                    // 35: its switches
+        kSecondName, 0, 2, 2, 0,                   // 40
+        0, 1, 2, 5,                                // 45: their values
+        Key, 7, 8,                                 // 49: its entry
+    };
+
+    static constexpr size_t kPackSizes = 2;
+    static constexpr size_t kAsset = 11;
+    static constexpr size_t kDocument = 16;
+    static constexpr size_t kNames = 21;
+    static constexpr size_t kHeader = 23;
+    static constexpr size_t kObject = 27;
+    static constexpr size_t kProgram = 28;
+    static constexpr size_t kSwitches = 35;
+    static constexpr size_t kValues = 45;
+    static constexpr size_t kEntry = 49;
+    const auto Point = [&Image](size_t From, size_t To)
+    { Image[From] = static_cast<uint32_t>((static_cast<int64_t>(To) - static_cast<int64_t>(From)) * 4); };
+    Image[kPackSizes] = sizeof(Image);
+    Image[kPackSizes + 1] = sizeof(Image);
+    Point(8, kAsset);
+    Point(kAsset + 1, kNames);
+    Image[kAsset + 2] = sizeof(Image) - kDocument * 4;
+    Point(kAsset + 3, kDocument);
+    Point(kDocument + 3, kNames);
+    Point(kDocument + 4, kHeader);
+    Point(kHeader + 1, kObject);
+    Point(kObject, kProgram);
+    Point(kProgram + 2, kNames);
+    Point(kProgram + 4, kSwitches);
+    Point(kProgram + 6, kEntry);
+    Point(kSwitches + 1, kNames);
+    Point(kSwitches + 4, kValues);
+    Point(kSwitches + 6, kNames + 1);
+    Point(kSwitches + 9, kValues + 2);
+
+    tp::res::ResourceFactory Factory;
+    Factory.Register("b", [](void) { return std::make_unique<tp::res::ResXonAssetParam>(); });
+    Factory.RegisterAsset<tp::gx::AssetPassProgram>(tp::gx::tpGxPassProgram::kTypeId);
+    CHECK(Factory.CreateAsset(tp::gx::tpGxPassProgram::kTypeId) != nullptr && Factory.CreateAsset(1) == nullptr);
+
+    const auto Load = [&Factory, &Image](tp::res::ResourcePack& Pack)
+    {
+        const uint8_t* const Bytes = reinterpret_cast<const uint8_t*>(Image);
+        std::string Error;
+        CHECK(Pack.Load({ Bytes, Bytes + sizeof(Image) }, Error));
+        Pack.CreateResources(Factory);
+        Pack.InitResources();
+
+        return Pack.GetAsset<tp::gx::AssetPassProgram>();
+    };
+
+    tp::res::ResourcePack Pack(tp::fnd::HashTextPtr("pass"));
+    const tp::gx::AssetPassProgram* Program = Load(Pack);
+    CHECK(Program != nullptr);
+
+    if (Program != nullptr)
+    {
+        tp::gx::VariantValues Values = Program->GetDefaults();
+        CHECK((Values == tp::gx::VariantValues{ 0, 2 }) && Program->FindEntry(Values) == nullptr);
+        CHECK(Program->HasVariant("def") && !Program->HasVariant("deg"));
+
+        // 3 is not a value of the second switch, which goes back to its default; an unknown switch changes nothing.
+        Program->SetVariant(Values, "a.b", 1);
+        Program->SetVariant(Values, "def", 5);
+        CHECK(Program->FindEntry(Values) != nullptr && Program->FindEntry(Values)->m_PixelShader == 8);
+        Program->SetVariant(Values, "deg", 5);
+        Program->SetVariant(Values, "def", 3);
+        CHECK((Values == tp::gx::VariantValues{ 1, 2 }));
+
+        Values = { 7, 5 };
+        Program->Correct(Values);
+        CHECK((Values == tp::gx::VariantValues{ 0, 5 }));
+
+        // Its shaders are not in the PACK.
+        CHECK(!Program->GetShaders(*Program->FindEntry({ 1, 5 })).m_Vertex);
+    }
+
+    // FNV-1a over four zero bytes: the offset basis times the prime to the fourth.
+    CHECK(tp::gx::AssetPassProgram::MakeKey({}) == 0x811C9DC5 && tp::gx::AssetPassProgram::MakeKey({ 0 }) == 0x4B95F515);
+
+    Image[kProgram + 3] = 1000; // more switches than there is room for
+    tp::res::ResourcePack Damaged(tp::fnd::HashTextPtr("damaged"));
+    CHECK(Load(Damaged) == nullptr);
 }
 
 /**
@@ -3276,6 +3376,7 @@ int main(void)
     TestTexHead();
     TestMeshHead();
     TestMaterial();
+    TestPassProgram();
     TestTaskManager();
     TestSafeHandle();
     TestCHandleMan();

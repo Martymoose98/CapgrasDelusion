@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include "capgras/ByteRange.h"
 #include "libtp/fnd/RelPtr.h"
@@ -44,6 +45,8 @@ struct tpGxMaterialInstanceV2
         uint32_t m_Unknown08;
         uint32_t m_ParameterCount;
         fnd::RelPtr<Parameter> m_Parameters;
+
+        std::span<const Parameter> GetParameters(void) const noexcept { return { m_Parameters.Get(), m_ParameterCount }; }
     };
 
     /** @brief A texture register of the shaders ("texBaseColor") and the file that goes there. */
@@ -63,6 +66,14 @@ struct tpGxMaterialInstanceV2
         uint32_t m_Unknown10;
     };
 
+    /** @brief One of the master's flags, and whether this material has a value of its own for it. 0x140871AC0 (read). */
+    template <typename T>
+    struct Override
+    {
+        uint8_t m_bIsSet;
+        T m_Value;
+    };
+
     uint32_t m_TypeId;
     xon::hash_utf8_ptr m_Master;
     uint32_t m_ConstantBufferCount;
@@ -71,10 +82,14 @@ struct tpGxMaterialInstanceV2
     fnd::RelPtr<Texture> m_Textures;
     uint32_t m_VariantCount;
     fnd::RelPtr<Variant> m_Variants;
-    uint8_t m_Unknown24[8];
-    uint8_t m_bTwoSided_maybe; // inferred: set for the title's walls and for the alpha-tested material seen, not for solid ones
-    MaterialBlend m_Blend;
+    Override<uint8_t> m_CastsShadow;
+    Override<uint8_t> m_Distortion;
+    Override<uint8_t> m_TwoSided;
+    Override<uint8_t> m_WritesDepth;
+    Override<MaterialBlend> m_BlendMode;
     uint8_t m_Padding[2];
+
+    std::span<const ConstantBuffer> GetConstantBuffers(void) const noexcept { return { m_ConstantBuffers.Get(), m_ConstantBufferCount }; }
 
     /** @brief The file for a texture register, or null. Ours; needs a document that IsIntact. */
     const Texture* FindTexture(const char* Register) const noexcept;
@@ -90,7 +105,7 @@ static_assert(sizeof(tpGxMaterialInstanceV2::Parameter) == 36);
 static_assert(sizeof(tpGxMaterialInstanceV2::ConstantBuffer) == 20);
 static_assert(sizeof(tpGxMaterialInstanceV2::Texture) == 20);
 static_assert(sizeof(tpGxMaterialInstanceV2::Variant) == 20);
-static_assert(offsetof(tpGxMaterialInstanceV2, m_Blend) == 0x2D);
+static_assert(offsetof(tpGxMaterialInstanceV2, m_BlendMode) == 0x2C);
 static_assert(sizeof(tpGxMaterialInstanceV2) == 0x30);
 
 } // namespace tp::gx

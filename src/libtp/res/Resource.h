@@ -8,6 +8,7 @@
 
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/Text.h"
+#include "libtp/res/Asset.h"
 
 namespace tp::res
 {
@@ -63,8 +64,18 @@ public:
     /** @brief Null for a file nobody registered; the pack then goes without it, as in retail. */
     std::unique_ptr<Resource> Create(const char* FileName) const;
 
+    /** @brief The asset for a type of document. Retail keeps these in a map of their own (looked up in 0x1408705C0, read). */
+    template <typename AssetClass>
+    void RegisterAsset(uint32_t TypeId)
+    {
+        m_AssetCreators[TypeId] = [](void) -> std::unique_ptr<Asset> { return std::make_unique<AssetClass>(); };
+    }
+
+    std::unique_ptr<Asset> CreateAsset(uint32_t TypeId) const;
+
 private:
     std::map<uint32_t, Creator> m_Creators; // by the hash of the extension
+    std::map<uint32_t, std::function<std::unique_ptr<Asset>(void)>> m_AssetCreators;
 };
 
 } // namespace tp::res

@@ -43,8 +43,16 @@ public:
         uint32_t m_Count;
     };
 
+    /** @brief What a vertex shader takes from a vertex buffer. */
+    struct Input
+    {
+        std::string m_Semantic; // "TEXCOORD"
+        uint32_t m_SemanticIndex;
+    };
+
     bool Initialize(std::span<const uint8_t> Bytecode);
 
+    std::vector<Input> m_Inputs; // without those that Direct3D makes itself
     std::vector<ConstantBuffer> m_ConstantBuffers;
     std::vector<Binding> m_Resources;
     std::vector<Binding> m_Outputs; // unordered access

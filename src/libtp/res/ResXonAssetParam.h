@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/res/Resource.h"
@@ -30,8 +31,7 @@ struct tpXonAssetHeader
 static_assert(sizeof(tpXonAssetHeader) == 16);
 
 /**
- * @brief A .xap of a loaded PACK. Class name and base from RTTI (vtable 0x140CEC398). Retail's Init, 0x1408705C0, also makes an
- * object of the asset's class (a tp::res::Asset) out of it (inferred); ours only hands out the document.
+ * @brief A .xap of a loaded PACK. Class name and base from RTTI (vtable 0x140CEC398). The PACK makes its tp::res::Asset out of it.
  */
 class ResXonAssetParam final : public Resource
 {
@@ -45,22 +45,9 @@ public:
     {
         const capgras::ByteRange Bytes(GetHeader().data(), GetHeader().size());
 
-        if (!xon::IsBxon(Bytes, GetHeader().data(), sizeof(tpXonAssetHeader)))
+        for (const fnd::RelPtr<uint32_t>& Pointer : GetObjects())
         {
-            return nullptr;
-        }
-
-        const auto* Header = reinterpret_cast<const xon::BxonHeader*>(GetHeader().data())->GetPayload<tpXonAssetHeader>();
-        const uint32_t Count = Header != nullptr ? Header->m_ObjectCount : 0;
-
-        if (Count == 0 || !Bytes.ContainsArray(Header->m_Objects.Get(), Count))
-        {
-            return nullptr;
-        }
-
-        for (uint32_t Index = 0; Index < Count; ++Index)
-        {
-            const uint32_t* TypeId = Header->m_Objects.Get()[Index].Get();
+            const uint32_t* TypeId = Pointer.Get();
 
             if (Bytes.Contains(TypeId, sizeof(T)) && *TypeId == T::kTypeId)
             {
@@ -71,6 +58,36 @@ public:
         }
 
         return nullptr;
+    }
+
+    /** @brief The type of the first object, which decides the PACK's asset; 0 without one. 0x1408705C0 (read). */
+    uint32_t GetFirstTypeId(void) const noexcept
+    {
+        const std::span<const fnd::RelPtr<uint32_t>> Objects = GetObjects();
+        const uint32_t* TypeId = !Objects.empty() ? Objects.front().Get() : nullptr;
+
+        return capgras::ByteRange(GetHeader().data(), GetHeader().size()).Contains(TypeId, sizeof(uint32_t)) ? *TypeId : 0;
+    }
+
+private:
+    /** @brief The table of the objects; empty for a damaged file. Ours. */
+    std::span<const fnd::RelPtr<uint32_t>> GetObjects(void) const noexcept
+    {
+        const capgras::ByteRange Bytes(GetHeader().data(), GetHeader().size());
+
+        if (!xon::IsBxon(Bytes, GetHeader().data(), sizeof(tpXonAssetHeader)))
+        {
+            return {};
+        }
+
+        const auto* Header = reinterpret_cast<const xon::BxonHeader*>(GetHeader().data())->GetPayload<tpXonAssetHeader>();
+
+        if (Header == nullptr || !Bytes.ContainsArray(Header->m_Objects.Get(), Header->m_ObjectCount))
+        {
+            return {};
+        }
+
+        return { Header->m_Objects.Get(), Header->m_ObjectCount };
     }
 };
 

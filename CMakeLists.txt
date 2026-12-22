@@ -67,10 +67,14 @@ add_library(libtp STATIC
     src/libtp/gx/GxRenderSystem.h
     src/libtp/gx/KawaseBloomPass.cpp
     src/libtp/gx/KawaseBloomPass.h
+    src/libtp/gx/Material.cpp
+    src/libtp/gx/Material.h
     src/libtp/gx/MaterialInstance.cpp
     src/libtp/gx/MaterialInstance.h
     src/libtp/gx/MeshHead.cpp
     src/libtp/gx/MeshHead.h
+    src/libtp/gx/PassProgram.cpp
+    src/libtp/gx/PassProgram.h
     src/libtp/gx/ResMesh.cpp
     src/libtp/gx/ResMesh.h
     src/libtp/gx/ResShader.cpp
@@ -88,6 +92,7 @@ add_library(libtp STATIC
     src/libtp/math/KMath.cpp
     src/libtp/math/KMath.h
     src/libtp/res/ArchiveFileParam.h
+    src/libtp/res/Asset.h
     src/libtp/res/AssetArchive.cpp
     src/libtp/res/AssetArchive.h
     src/libtp/res/AssetArchiveContainer.cpp
@@ -123,6 +128,8 @@ add_library(libtp STATIC
     src/libtp/rhi/StateCache.h
     src/libtp/rhi/Swapchain.cpp
     src/libtp/rhi/Swapchain.h
+    src/libtp/rs/MaterialPassInitializers.cpp
+    src/libtp/rs/MaterialPassInitializers.h
     src/libtp/tanda/Node.cpp
     src/libtp/tanda/Node.h
     src/libtp/tanda/ResFontSdf.cpp

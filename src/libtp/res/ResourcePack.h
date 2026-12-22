@@ -188,6 +188,13 @@ public:
     Resource* Find(const fnd::HashTextPtr& Name) const;
 
     const std::vector<std::unique_ptr<Resource>>& GetResources(void) const noexcept { return m_Resources; }
+
+    /** @brief What the pack is for as a T, once it is ready; null when it is something else. */
+    template <typename T>
+    const T* GetAsset(void) const noexcept
+    {
+        return dynamic_cast<const T*>(m_Asset.get());
+    }
     std::vector<Depend>& GetDepends(void) noexcept { return m_Depends; }
     const std::vector<Depend>& GetDepends(void) const noexcept { return m_Depends; }
 
@@ -214,6 +221,7 @@ private:
     std::atomic<int32_t> m_HandleCount = 0;
     std::atomic<State> m_State = State::Newborn;
     std::vector<std::unique_ptr<Resource>> m_Resources;
+    std::unique_ptr<Asset> m_Asset;
     std::vector<Depend> m_Depends;
 };
 

@@ -83,6 +83,17 @@ bool ShaderReflection::Initialize(std::span<const uint8_t> Bytecode)
         }
     }
 
+    for (UINT Index = 0; Index < Desc.InputParameters; ++Index)
+    {
+        D3D11_SIGNATURE_PARAMETER_DESC Parameter = {};
+        Reflector->GetInputParameterDesc(Index, &Parameter);
+
+        if (Parameter.SystemValueType == D3D_NAME_UNDEFINED)
+        {
+            m_Inputs.push_back({ Parameter.SemanticName, Parameter.SemanticIndex });
+        }
+    }
+
     Reflector->GetThreadGroupSize(&m_ThreadGroupSize[0], &m_ThreadGroupSize[1], &m_ThreadGroupSize[2]);
 
     return true;
