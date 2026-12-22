@@ -16,6 +16,7 @@ namespace tp::rhi
 
 class CommandList;
 class Device;
+class EventTimer;
 
 /**
  * @brief Collects command lists while the last batch is replayed on the thread "CommandExecuteThread". Class name from RTTI. There
@@ -49,6 +50,9 @@ public:
      */
     int64_t GetGpuTimeUs(void) const noexcept { return m_GpuTimeUs; }
 
+    /** @brief Measures the named ranges of the next batches as well, until it is null again. Only while the queue is idle. Ours. */
+    void SetEventTimer(EventTimer* Timer) noexcept;
+
 private:
     static void ExecuteThreadEntry(void* Argument);
     void ExecuteThreadMain(void);
@@ -60,6 +64,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Query> m_BeginQuery; // +0x80
     Microsoft::WRL::ComPtr<ID3D11Query> m_EndQuery;   // +0x88
     int64_t m_GpuTimeUs = 0;
+    EventTimer* m_pTimer = nullptr;
     StateCache m_Cache;
     uint32_t m_Capacity = 0;
 

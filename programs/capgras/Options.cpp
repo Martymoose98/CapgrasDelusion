@@ -198,6 +198,8 @@ const char* Options::GetUsage(void) noexcept
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
            "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
+           "           [--radio <number>], which is said as soon as a map with --view is there\n"
+           "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape,...]";
 }
@@ -349,6 +351,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     {
         m_Stage = static_cast<StageId>(strtoul(Value, nullptr, kDecimal));
     }
+    else if (Name == "--radio")
+    {
+        m_Radio = static_cast<int32_t>(strtol(Value, nullptr, kDecimal));
+    }
     else if (Name == "--resolution")
     {
         m_ResolutionScale = strtof(Value, nullptr);
@@ -371,6 +377,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--capture")
     {
         m_CapturePath = Value;
+    }
+    else if (Name == "--gpu-times")
+    {
+        m_GpuTimesPath = Value;
     }
     else if (Name == "--capture-frame")
     {

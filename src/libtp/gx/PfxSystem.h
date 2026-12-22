@@ -3,9 +3,11 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "libtp/gx/DisplayMapPass.h"
+#include "libtp/gx/DofPass.h"
 #include "libtp/gx/IPfxPass.h"
 #include "libtp/gx/LumaPass.h"
 #include "libtp/gx/PfxSettings.h"
@@ -22,8 +24,9 @@ namespace tp::gx
  * LightStreak, LensBlur, LightShaft, LensGhost, ColorFilter, MotionBlur, FeedbackBlur, Fxaa, DisplayMap. Outside of it stand Upscale, Ssao,
  * Dof, Calibration, Glitch and two CopyPasses.
  *
- * Built are those that run with the settings as they come: DepthUpsample, Velocity, Taa, Luma, Brightness, KawaseBloom, Fxaa, DisplayMap and the copy.
- * The others wait for a setting of a stage or a script that PfxSettings does not have yet.
+ * Built are those that a stage or one of its areas switches on: DepthUpsample, Velocity, Taa, HeatShimmer, Luma, Brightness, KawaseBloom,
+ * LightStreak, LightShaft, ColorFilter, Fxaa, DisplayMap, the copy and Dof. MotionBlur, LensBlur and LensGhost are never on: no code writes
+ * their switches (measured). DiffusionFilter and FeedbackBlur wait for the code of the game that sets them.
  */
 class PfxSystem
 {
@@ -41,6 +44,9 @@ public:
         PictureTarget m_MeasuredColor;                     // half the size, for LumaPass: settings +1360. Without it nothing is measured
         rhi::RefPtr<rhi::ConstantBufferView> m_Resolution; // CbDynamicResolution: settings +1400
         float m_ResolutionScale = 1.0f;                    // settings +1408: the part of the width that m_Color and m_Depth fill
+        float m_DeltaSeconds = 0.0f;
+        float m_NearClip = 0.0f; // settings +1348 and +1352
+        float m_FarClip = 0.0f;
     };
 
     /** @brief 0x1408960D0 (read). The PACKs, kShaderPackName and resident_shader, have to outlive the object. */
@@ -57,12 +63,30 @@ public:
     /** @brief Every pass that is on, in order. No pass may be open, and none is afterwards. Slot 7, 0x1408953C0 (read). */
     void Render(rhi::CommandList& Commands, const Inputs& Sources, const PictureTarget& Output, uint32_t FrameSlot);
 
+    /** @brief The depth of field, which is not in the chain: over a picture that is still being drawn. Slot 11, 0x1408957B0 (read). */
+    void RenderDepthOfField(rhi::CommandList& Commands, const DofPass::Inputs& Sources, uint32_t FrameSlot);
+
+    /** @brief The table that goes with PfxSettings::m_Grading, for ColorFilterPass. Slot 24, 0x140896E20 (read). */
+    void SetGradingTable(rhi::RefPtr<rhi::TextureView> Table) noexcept { m_GradingTable = std::move(Table); }
+
+    /**
+     * @brief The row of colours that goes with PfxSettings::m_Gradation. Slot 22, 0x140896E70 (read). For none retail has one of its own,
+     * "gradation_map.rtex" of the resident textures; here System hands that over.
+     */
+    void SetGradationMap(rhi::RefPtr<rhi::TextureView> Map) noexcept { m_GradationMap = std::move(Map); }
+
+    /** @brief The waves of the heat shimmer, "shimmer_distortion.rtex". In retail the pass finds them itself (0x140906731, read). */
+    void SetShimmerWaves(rhi::RefPtr<rhi::TextureView> Waves) noexcept { m_ShimmerWaves = std::move(Waves); }
+
     // For the passes, during Initialize and Render.
     rhi::Device& GetDevice(void) const noexcept { return *m_pDevice; }
     const rs::ScreenTriangle& GetTriangle(void) const noexcept { return m_Triangle; }
     const PictureTarget& GetOutput(void) const noexcept { return *m_pOutput; }
     const Inputs& GetSources(void) const noexcept { return *m_pSources; }
     uint32_t GetFrameSlot(void) const noexcept { return m_FrameSlot; }
+    const rhi::RefPtr<rhi::TextureView>& GetGradingTable(void) const noexcept { return m_GradingTable; } // 0x140895F60 (read)
+    const rhi::RefPtr<rhi::TextureView>& GetGradationMap(void) const noexcept { return m_GradationMap; } // 0x140895FA0 (read)
+    const rhi::RefPtr<rhi::TextureView>& GetShimmerWaves(void) const noexcept { return m_ShimmerWaves; }
 
     /** @brief Those of the last Render: +0xBC8, which slot 2, 0x140895B40, fills (read). */
     const PfxSettings& GetPreviousSettings(void) const noexcept { return m_PreviousSettings; }
@@ -90,6 +114,9 @@ private:
 
     void RenderChain(rhi::CommandList& Commands);
 
+    /** @brief The size that the pool's targets are parts of; those for another one are let go. */
+    void SetPoolSize(const PictureTarget& Picture);
+
     rhi::Device* m_pDevice = nullptr;
     const res::ResourcePack* m_pShaders = nullptr;
     const res::ResourcePack* m_pResidentShaders = nullptr;
@@ -101,6 +128,10 @@ private:
     std::unique_ptr<IPfxPass> m_Copy; // +0x4418
     std::vector<std::unique_ptr<IPfxPass>> m_Chain;
     const LumaPass* m_pLuma = nullptr; // one of the chain
+    DofPass m_Dof;                     // +0x3480
+    rhi::RefPtr<rhi::TextureView> m_GradingTable;
+    rhi::RefPtr<rhi::TextureView> m_GradationMap;
+    rhi::RefPtr<rhi::TextureView> m_ShimmerWaves;
     std::vector<PooledTarget> m_Pool;
     uint32_t m_PoolWidth = 0; // of the picture that its targets are parts of
     uint32_t m_PoolHeight = 0;

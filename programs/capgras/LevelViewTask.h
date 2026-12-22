@@ -14,6 +14,7 @@
 #include "game/SceneSurroundings.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
+#include "game/TextLanguage.h"
 #include "libtp/fwk/GameLoopTask.h"
 #include "libtp/gx/PassConstants.h"
 #include "libtp/gx/SceneMesh.h"
@@ -69,6 +70,12 @@ public:
 
     void SetDetail(const tp::gx::LodOption& Detail) noexcept { m_Renderer.SetLodOption(Detail); }
 
+    /** @brief Of what is said and written. */
+    void SetLanguage(TextLanguage Language) noexcept { m_Language = Language; }
+
+    /** @brief A number of the radio that is heard as soon as the map is there, to try one without its script. */
+    void SetRadio(int32_t Number) noexcept { m_Radio = Number; }
+
     void OnUpdate(const tp::fwk::FrameInfo& Frame) override;
     void OnDrawUpdate(const tp::fwk::FrameInfo& Frame) override;
     bool OnFinalize(void) override;
@@ -119,6 +126,8 @@ private:
     uint32_t m_Shown = 0;
     std::optional<float> m_Ev;
     std::optional<StageId> m_Stage;
+    TextLanguage m_Language = TextLanguage::English;
+    std::optional<int32_t> m_Radio;
     ModelChoice m_ModelChoice;
     bool m_bFollowsGame = false;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_ModelPack;

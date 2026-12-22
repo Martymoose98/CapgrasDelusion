@@ -15,6 +15,7 @@
 #include <timeapi.h>
 
 #include "Capture.h"
+#include "GpuTimes.h"
 #include "LevelViewTask.h"
 #include "MapLoadTask.h"
 #include "Options.h"
@@ -207,9 +208,17 @@ public:
     CapgrasApplication(const Options& Chosen, const GameSaveDataManager& Saves)
         : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this), m_Maps(Chosen.m_MapNames),
           m_Level(Chosen.m_ViewedMap, Chosen.m_ViewPoint, Chosen.m_ShownPicture, Chosen.m_Ev, Chosen.m_Stage, Chosen.m_Model),
-          m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves))
+          m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves)),
+          m_GpuTimes(Chosen.m_GpuTimesPath, Chosen.m_FrameCount)
     {
         m_Level.SetDetail(Chosen.m_Detail);
+        m_Level.SetLanguage(ChooseLanguage(Chosen, Saves));
+
+        if (Chosen.m_Radio)
+        {
+            m_Level.SetRadio(*Chosen.m_Radio);
+        }
+
         ApplyInputSettings(Saves);
         ApplySoundSettings(Saves);
         ApplyScriptSettings(Chosen, Saves);
@@ -222,7 +231,8 @@ public:
 
     bool HasFailed(void) const noexcept
     {
-        return m_bCaptureFailed || m_View.HasFailed() || m_Maps.HasFailed() || m_Level.HasFailed() || m_Title.HasFailed();
+        return m_bCaptureFailed || m_GpuTimes.HasFailed() || m_View.HasFailed() || m_Maps.HasFailed() || m_Level.HasFailed() ||
+               m_Title.HasFailed();
     }
 
 protected:
@@ -343,6 +353,8 @@ protected:
             m_bCaptureFailed = !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), m_Options.m_CapturePath.c_str());
         }
 
+        m_GpuTimes.Update(tp::gx::GxRenderSystem::GetInstance().GetDevice(), m_ShownFrames);
+
         if (m_Options.m_FrameCount != 0 && m_ShownFrames >= m_Options.m_FrameCount)
         {
             RequestClose();
@@ -370,6 +382,7 @@ private:
     TitleScreen m_Title;
     uint64_t m_DrawnLayers = 0;
     uint64_t m_ShownFrames = 0;
+    GpuTimes m_GpuTimes;
     bool m_bCaptureFailed = false;
     bool m_bIsClosing = false;
 };

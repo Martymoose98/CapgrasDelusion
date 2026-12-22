@@ -5,7 +5,7 @@ In C++: `src/libtp/mot/` (the formats, the channels, `tp::mot::CMotionManagerBas
 `src/game/MotionBinder.h` (the older engine's side), `src/game/ResCJFS.h`.
 Status: **the two formats are complete but for a flag and three floats, and poses are worked out as in retail.** All 919 skeletons and
 26,840 motions of the base game read to the last track (measured). Poses were compared with the game's own code, bone by bone: section 6.
-Not built: the swinging bones, and the foot that holds a model on the ground.
+What swings is in [swinging_bones.md](swinging_bones.md), and why no foot ever holds a model on the ground.
 
 Both formats come from Cavia's engine and are raw files without type information. Every place in them is counted from the start of the file.
 
@@ -30,7 +30,7 @@ in the game asks for it (measured, read), so it is not built.
 0x26 u16      flags: 1 = a bone's size makes its children larger, too (7 files)
 0x28 u32      -> bounds: float[3] box min | float[3] box max | float[3] centre of a sphere | float its radius
 0x2C u32      -> names, 36 bytes each: u32 number | char[32] name
-0x30 u32      -> a radius for each bone
+0x30 u32      -> float: the length of each bone, which is the way to its first child; 0 or less stands for 0.25
 0x34 u32      -> s16: every bone's parent, then every bone's first child, then every bone's next sibling; -1 for none
 0x38 u32      -> rest matrices, float[4][4] each: from the bone to the model
 0x3C u32      -> their inverses

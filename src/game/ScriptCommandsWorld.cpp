@@ -12,6 +12,7 @@
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
 #include "game/SnowEffectMan.h"
+#include "game/WindAreaSettingMan.h"
 
 /** @brief Commands about the level, those who are in it, and the picture of it. */
 
@@ -65,6 +66,12 @@ static void SwitchEffects(ScriptCall& Call)
     {
         Effects.StopGroup(Group);
     }
+}
+
+/** @brief 0x1406F4B20 (read): the wind of another area, within some seconds. */
+static void SetWindArea(ScriptCall& Call)
+{
+    snow::WindAreaSettingMan::GetInstance().ChangeTo(static_cast<uint32_t>(Call.GetInt(0)), Call.GetFloat(1));
 }
 
 // ---- the player -------------------------------------------------------------------------------------------------------------------------
@@ -186,6 +193,7 @@ static bool WaitForFade(ScriptCall&)
 static constexpr ScriptCommand kWorldCommands[] = {
     { "_ActivateLightWithGroup", &SwitchLights<true> },
     { "_DeactivateLightWithGroup", &SwitchLights<false> },
+    { "_SetActiveArea", &SetWindArea },
     { "_SnowCreateEnvironmentEffect", &SwitchEffects<true> },
     { "_SnowRemoveEnvironmentEffect", &SwitchEffects<false> },
     { "_TerrainPartsInvisible", &ShowParts<false> },

@@ -107,6 +107,13 @@ Device::~Device(void)
     }
 }
 
+std::wstring Device::GetAdapterName(void) const
+{
+    DXGI_ADAPTER_DESC Desc = {};
+
+    return m_Adapter && SUCCEEDED(m_Adapter->GetDesc(&Desc)) ? Desc.Description : L"an unknown GPU";
+}
+
 void Device::SetDebugName(ID3D11DeviceChild& Object, const ObjectName& Name) const
 {
     Object.SetPrivateData(WKPDID_D3DDebugObjectName, static_cast<UINT>(strlen(Name.Get())), Name.Get());

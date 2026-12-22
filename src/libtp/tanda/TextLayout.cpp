@@ -1,6 +1,7 @@
 #include "libtp/tanda/TextLayout.h"
 
 #include <algorithm>
+#include <string_view>
 
 #include "capgras/Log.h"
 
@@ -106,6 +107,20 @@ static float GetFirstBaseline(const TextSource& Style, const tpTandaFontSdfParam
     }
 }
 
+/** @brief A glyph as the text shows it; null for what has none. */
+static const FontGlyph* FindShownGlyph(const ResFontSdf& Font, uint32_t Code) noexcept
+{
+    return Code > kLastFormatCode && Code != kCarriageReturn ? Font.FindGlyph(Code == kNoBreakSpace ? ' ' : Code) : nullptr;
+}
+
+/** @brief The letters' pens of a text's size and tracking: how far one goes for a unit of the font. 0x14005BD90 (read). */
+static float GetSpacing(const TextSource& Style, const tpTandaFontSdfParam& Param) noexcept
+{
+    const float Scale = static_cast<float>(Style.m_Size) / static_cast<float>(Param.m_Size);
+
+    return Scale * (1.0f + static_cast<float>(Style.m_Tracking) * kTrackingUnit);
+}
+
 std::vector<Letter> LayOutText(std::string_view Text, const TextSource& Style, const ResFontSdf& Font)
 {
     std::vector<Letter> Letters;
@@ -117,7 +132,7 @@ std::vector<Letter> LayOutText(std::string_view Text, const TextSource& Style, c
 
     const tpTandaFontSdfParam& Param = *Font.GetParam();
     const float Scale = static_cast<float>(Style.m_Size) / static_cast<float>(Param.m_Size);
-    const float Spacing = Scale * (1.0f + static_cast<float>(Style.m_Tracking) * kTrackingUnit);
+    const float Spacing = GetSpacing(Style, Param);
     std::vector<Line> Lines(1);
     bool IsLineStart = true;
 
@@ -140,7 +155,7 @@ std::vector<Letter> LayOutText(std::string_view Text, const TextSource& Style, c
         }
 
         // The game's texts end their lines with both; retail puts them into one (0x14005CEE0).
-        const FontGlyph* Glyph = Code != kCarriageReturn ? Font.FindGlyph(Code == kNoBreakSpace ? ' ' : Code) : nullptr;
+        const FontGlyph* Glyph = FindShownGlyph(Font, Code);
 
         if (Glyph == nullptr)
         {
@@ -191,6 +206,116 @@ std::vector<Letter> LayOutText(std::string_view Text, const TextSource& Style, c
     std::erase_if(Letters, [](const Letter& Value) { return Value.m_pGlyph->m_Width == 0 && Value.m_pGlyph->m_Height == 0; });
 
     return Letters;
+}
+
+// ---- Breaking lines --------------------------------------------------------------------------------------------------------------
+
+/** @brief Signs that do not begin a line, and those that do not end one: the texts at 0x1412F3B58 and 0x1412F3B60. */
+static constexpr std::u32string_view kNotAtStart = U"、，。．・：；？！－…ゝゞ々）」]』】ぁぃぅぇぉっゃゅょゎんァィゥェォッャュョヮン";
+static constexpr std::u32string_view kNotAtEnd = U"（「[『【";
+
+/** @brief How many bytes of a line fit into the box; all of them if it is short enough. */
+static size_t GetFittingSize(std::string_view Line, const TextSource& Style, const ResFontSdf& Font)
+{
+    const float Spacing = GetSpacing(Style, *Font.GetParam());
+    float Pen = 0.0f;
+    bool IsFirst = true;
+
+    for (std::string_view Rest = Line; !Rest.empty();)
+    {
+        const size_t Position = Line.size() - Rest.size();
+        const FontGlyph* const pGlyph = FindShownGlyph(Font, TakeCharacter(Rest));
+
+        if (pGlyph == nullptr)
+        {
+            continue;
+        }
+
+        Pen = IsFirst ? -pGlyph->m_OffsetX * Spacing : Pen;
+        IsFirst = false;
+        Pen += pGlyph->m_Advance * Spacing;
+
+        if (Pen > Style.m_BoxWidth)
+        {
+            return Position;
+        }
+    }
+
+    return Line.size();
+}
+
+/** @brief Whether a byte of UTF-8 belongs to a character that has begun before it. */
+static bool IsTail(char Byte) noexcept
+{
+    static constexpr uint8_t kKindMask = 0xC0;
+    static constexpr uint8_t kTail = 0x80;
+
+    return (static_cast<uint8_t>(Byte) & kKindMask) == kTail;
+}
+
+/** @brief Moves the end of a line by one sign if the two signs there may not be parted. */
+static size_t MoveLineEnd(std::string_view Line, size_t End) noexcept
+{
+    std::string_view Rest = Line.substr(End);
+    const uint32_t Next = TakeCharacter(Rest);
+
+    if (kNotAtStart.find(static_cast<char32_t>(Next)) != std::u32string_view::npos)
+    {
+        return Line.size() - Rest.size();
+    }
+
+    size_t Last = End - 1;
+
+    while (Last > 0 && IsTail(Line[Last]))
+    {
+        --Last;
+    }
+
+    std::string_view Before = Line.substr(Last);
+
+    return Last > 0 && kNotAtEnd.find(static_cast<char32_t>(TakeCharacter(Before))) != std::u32string_view::npos ? Last : End;
+}
+
+std::vector<std::string_view> BreakText(std::string_view Text, const TextSource& Style, const ResFontSdf& Font, LineBreak Kind)
+{
+    std::vector<std::string_view> Lines;
+
+    while (!Text.empty())
+    {
+        const size_t LineEnd = Text.find('\n');
+        std::string_view Line = Text.substr(0, LineEnd);
+        Text.remove_prefix(LineEnd != std::string_view::npos ? LineEnd + 1 : Text.size());
+
+        while (true)
+        {
+            size_t End = Style.m_bHasBox && Font.GetParam() != nullptr ? GetFittingSize(Line, Style, Font) : Line.size();
+
+            if (End == 0 || End == Line.size())
+            {
+                break;
+            }
+
+            size_t Next = End;
+
+            if (Kind == LineBreak::Characters)
+            {
+                End = MoveLineEnd(Line, End);
+                Next = End;
+            }
+            else if (const size_t Space = Line.rfind(' ', End); Space != std::string_view::npos && Space > 0)
+            {
+                End = Space;
+                Next = Space + 1;
+            }
+
+            Lines.push_back(Line.substr(0, End));
+            Line.remove_prefix(Next);
+        }
+
+        Lines.push_back(Line);
+    }
+
+    return Lines;
 }
 
 } // namespace tp::tanda

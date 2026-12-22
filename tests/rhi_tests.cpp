@@ -23,13 +23,20 @@
 #include <DirectXPackedVector.h>
 #include <d3dcompiler.h>
 
+#include "libtp/gx/ColorFilterPass.h"
+#include "libtp/gx/DofPass.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
 #include "libtp/gx/KawaseBloomPass.h"
+#include "libtp/gx/LightShaftPass.h"
+#include "libtp/gx/LightStreakPass.h"
 #include "libtp/gx/PfxSystem.h"
 #include "libtp/gx/ResShader.h"
+#include "libtp/math/KeyCurve.h"
 #include "libtp/res/AssetArchive.h"
 #include "libtp/rhi/Device.h"
+#include "libtp/rhi/EventTimer.h"
+#include "libtp/rs/ColorGradingTextureUpdater.h"
 #include "libtp/rs/LightUnits.h"
 #include "libtp/rs/DynamicResolution.h"
 #include "libtp/rs/PassBombCylinder.h"
@@ -238,6 +245,98 @@ static void TestGpuTime(Device& Owner, CommandList& List)
     const int64_t Work = Measure(kGroupCount);
     printf("the GPU's clock: %lld us for nothing, %lld us for work\n", static_cast<long long>(Nothing), static_cast<long long>(Work));
     CHECK(Nothing >= 0 && Work > Nothing && Work < kUsPerSecond);
+}
+
+/** @brief The times of named ranges: twice the work takes twice as long, and a range is as long as what is in it. */
+static void TestEventTimer(Device& Owner, CommandList& List)
+{
+    static constexpr uint32_t kGroupCount = 200;
+    static constexpr uint32_t kFrameCount = 9;
+    static constexpr double kClose = 0.25; // of what is wanted
+
+    const RefPtr<PipelineState> Pipeline = Owner.CreatePipelineState(Compile(Owner, StageMask_Compute, kLongShader, "Spin"));
+    const RefPtr<Buffer> Output = Owner.CreateBuffer(
+        { BufferFlag_ShaderResource | BufferFlag_UnorderedAccess, kNumberBytes, 1, nullptr, sizeof(uint32_t), BufferMemory::Default });
+    const auto Set = RefPtr<DescriptorSet>::Adopt(new DescriptorSet());
+    Set->SetOutput(1, StageMask_Compute, Owner.CreateUnorderedAccessView(*Output));
+    const RefPtr<Buffer> Result = Owner.CreateBuffer({ 0, kNumberBytes, 1, nullptr, 0, BufferMemory::Readback });
+
+    const auto Work = [&](const wchar_t* Name, uint32_t GroupCount)
+    {
+        List.BeginEvent(Name);
+        List.Dispatch(GroupCount, 1, 1);
+        List.EndEvent();
+    };
+
+    const auto Run = [&](void)
+    {
+        List.BeginEvent(L"All");
+        List.SetPipelineState(*Pipeline);
+        List.SetDescriptorSet(*Set);
+        Work(L"One", kGroupCount);
+        Work(L"Two", kGroupCount);
+        List.CopyBuffer(*Result, *Output);
+        List.ReadBuffer(*Result); // waits for the GPU, which counts for nobody
+        Work(L"Two", kGroupCount);
+        List.ResetDescriptorSet(*Set);
+        List.EndEvent();
+
+        Owner.ExecuteCommandList(List);
+        Owner.KickQueue();
+        Owner.WaitIdle();
+        List.Reset();
+    };
+
+    EventTimer Timer;
+    CHECK(Timer.Initialize(Owner, EventTimer::Kind::Work));
+    Run(); // nobody measures yet
+    Owner.SetEventTimer(&Timer);
+
+    for (uint32_t Frame = 0; Frame < kFrameCount; ++Frame)
+    {
+        Run();
+        Owner.WaitIdle(); // a second look at the same frame does not count
+    }
+
+    Owner.SetEventTimer(nullptr);
+    Run();
+
+    EventTimer Plain;
+    CHECK(Plain.Initialize(Owner, EventTimer::Kind::AsRun));
+    Owner.SetEventTimer(&Plain);
+    Run();
+    Run();
+    Owner.SetEventTimer(nullptr);
+
+    const std::vector<EventTimer::Range>& Ranges = Timer.GetRanges();
+    CHECK(Ranges.size() == 3 && Timer.GetFrameTimes().size() == kFrameCount && Timer.GetReplayTimes().size() == kFrameCount);
+
+    if (Ranges.size() != 3)
+    {
+        return;
+    }
+
+    const auto GetMedian = [](std::vector<double> Times)
+    {
+        std::nth_element(Times.begin(), Times.begin() + static_cast<ptrdiff_t>(Times.size() / 2), Times.end());
+
+        return Times[Times.size() / 2];
+    };
+
+    const double All = GetMedian(Ranges[0].m_FrameTimes);
+    const double One = GetMedian(Ranges[1].m_FrameTimes);
+    const double Two = GetMedian(Ranges[2].m_FrameTimes);
+    printf("the times of ranges: %.0f us for one piece of work, %.0f us for two, %.0f us for all, %.0f us for the frame\n", One, Two, All,
+           GetMedian(Timer.GetFrameTimes()));
+
+    CHECK(Ranges[0].m_Name == L"All" && Ranges[0].m_Depth == 0 && Ranges[0].m_CallCount == 1);
+    CHECK(Ranges[1].m_Name == L"One" && Ranges[1].m_Parent == 0 && Ranges[1].m_Depth == 1 && Ranges[1].m_CallCount == 1);
+    CHECK(Ranges[2].m_Name == L"Two" && Ranges[2].m_Parent == 0 && Ranges[2].m_CallCount == 2);
+    CHECK(One > 0.0 && std::abs(Two / One - 2.0) < 2.0 * kClose && std::abs(All / (One + Two) - 1.0) < kClose);
+    CHECK(GetMedian(Timer.GetFrameTimes()) >= All - 1.0); // the frame's time is in whole microseconds
+    CHECK(GetMedian(Timer.GetHeadStartTimes()) > 0.0 && GetMedian(Timer.GetPauseTimes()) > GetMedian(Timer.GetHeadStartTimes()) / 2.0);
+    CHECK(Plain.GetRanges().size() == Ranges.size() && GetMedian(Plain.GetFrameTimes()) > (One + Two) * (1.0 - kClose));
+    CHECK(GetMedian(Plain.GetHeadStartTimes()) < GetMedian(Timer.GetHeadStartTimes()) / 10.0);
 }
 
 /** @brief One late frame takes the resolution down at once, and it needs two seconds to come back. */
@@ -574,6 +673,7 @@ static void TestPicturePlace(void)
 // ---- Pictures that the CPU has made --------------------------------------------------------------------------------
 
 static constexpr auto kRgba32Float = static_cast<Format>(1);
+static constexpr auto kR32Float = static_cast<Format>(10);
 
 using Pixel = std::array<float, 4>;
 
@@ -645,6 +745,18 @@ public:
         return Result;
     }
 
+    /** @brief The same into another format, by way of a draw: a depth has to have one that a sampler can compare with. */
+    tp::gx::PictureTarget Upload(const TestPicture& Source, Format Wanted)
+    {
+        const tp::gx::PictureTarget Whole = Upload(Source);
+        tp::gx::PictureTarget Result;
+        CHECK(Result.Initialize(m_Owner, "converted", Wanted, Source.m_Width, Source.m_Height));
+        Draw(Whole.m_View, Result);
+        Run();
+
+        return Result;
+    }
+
     /** @brief The same. The picture has 32 bits a colour. */
     TestPicture Fetch(const tp::gx::PictureTarget& Source)
     {
@@ -669,15 +781,7 @@ public:
     {
         tp::gx::PictureTarget Copy;
         CHECK(Copy.Initialize(m_Owner, "copy", kRgba32Float, Width, Height));
-        const auto Set = RefPtr<DescriptorSet>::Adopt(new DescriptorSet());
-        Set->SetTexture(0, StageMask_Pixel, Source);
-
-        Copy.Begin(m_List);
-        m_List.SetPipelineState(*m_Copy);
-        m_List.SetDescriptorSet(*Set);
-        m_List.Draw(3);
-        m_List.EndRenderPass();
-        m_List.ResetDescriptorSet(*Set);
+        Draw(Source, Copy);
 
         return Fetch(Copy);
     }
@@ -691,6 +795,19 @@ public:
     }
 
 private:
+    void Draw(const RefPtr<TextureView>& Source, const tp::gx::PictureTarget& Into)
+    {
+        const auto Set = RefPtr<DescriptorSet>::Adopt(new DescriptorSet());
+        Set->SetTexture(0, StageMask_Pixel, Source);
+
+        Into.Begin(m_List);
+        m_List.SetPipelineState(*m_Copy);
+        m_List.SetDescriptorSet(*Set);
+        m_List.Draw(3);
+        m_List.EndRenderPass();
+        m_List.ResetDescriptorSet(*Set);
+    }
+
     Device& m_Owner;
     CommandList& m_List;
     RefPtr<PipelineState> m_Copy;
@@ -1123,6 +1240,15 @@ public:
     tp::gx::PfxSystem& GetEffects(void) noexcept { return m_Effects; }
     PictureExchange& GetExchange(void) noexcept { return m_Exchange; }
 
+    /** @brief What the next pictures know about distances: one everywhere, from the near plane (0) to the far one (1). */
+    void SetDistance(uint32_t Width, uint32_t Height, float Distance, float Near, float Far)
+    {
+        const float LinearDepth = (Distance - Near) / (Far - Near); // the shaders turn it round
+        m_LinearDepth = m_Exchange.Upload(TestPicture(Width, Height, [&](uint32_t, uint32_t) { return Pixel{ LinearDepth }; }));
+        m_Near = Near;
+        m_Far = Far;
+    }
+
     /** @param Scale the part of Color's width and height that is the picture; the rest is not to be seen. */
     TestPicture Run(const TestPicture& Color, const TestPicture* Depth = nullptr, float Scale = 1.0f)
     {
@@ -1133,10 +1259,13 @@ public:
 
         tp::gx::PfxSystem::Inputs Sources;
         Sources.m_Color = m_Exchange.Upload(Color);
-        Sources.m_Depth = Depth != nullptr ? m_Exchange.Upload(*Depth) : tp::gx::PictureTarget();
+        Sources.m_Depth = Depth != nullptr ? m_Exchange.Upload(*Depth, kR32Float) : tp::gx::PictureTarget();
         Sources.m_MeasuredColor = Sources.m_Color;
         Sources.m_Resolution = m_Owner.CreateConstantBufferView(*Constants, 0);
         Sources.m_ResolutionScale = Resolution.m_Downscale[0];
+        Sources.m_LinearDepth = m_LinearDepth;
+        Sources.m_NearClip = m_Near;
+        Sources.m_FarClip = m_Far;
         m_Effects.Render(m_List, Sources, Result, m_Frame++ % tp::gx::PfxSystem::kFramesInFlight);
 
         return m_Exchange.Fetch(Result);
@@ -1146,6 +1275,9 @@ private:
     Device& m_Owner;
     CommandList& m_List;
     PictureExchange m_Exchange;
+    tp::gx::PictureTarget m_LinearDepth;
+    float m_Near = 0.0f;
+    float m_Far = 0.0f;
     tp::gx::PfxSystem m_Effects;
     uint32_t m_Frame = 0;
 };
@@ -1820,6 +1952,81 @@ static float GetTransmittance(const tp::gx::SceneHeightFog::Layer& Layer, const 
 }
 
 /** @brief Each fog by itself and both together, over the floor and the wall; and nothing where nothing has been drawn. */
+/** @brief A cube map whose six sides have a colour each, in the order +x, -x, +y, -y, +z, -z. */
+struct ColoredCube
+{
+    static constexpr uint32_t kSideCount = 6;
+    static constexpr float kColors[kSideCount][4] = { { 0.9f, 0.1f, 0.2f, 1.0f }, { 0.1f, 0.8f, 0.3f, 1.0f }, { 0.2f, 0.3f, 1.0f, 1.0f },
+                                                      { 0.7f, 0.7f, 0.1f, 1.0f }, { 0.1f, 0.6f, 0.7f, 1.0f }, { 0.6f, 0.2f, 0.8f, 1.0f } };
+
+    RefPtr<Texture> m_Texture;
+    RefPtr<TextureView> m_View;
+
+    ColoredCube(Device& Owner, CommandList& List, PictureExchange& Exchange)
+    {
+        static constexpr uint32_t kSize = 64;
+
+        TextureDesc Desc;
+        Desc.m_Type = TextureType::Cube;
+        Desc.m_Width = kSize;
+        Desc.m_Height = kSize;
+        Desc.m_Format = kRgba32Float;
+        m_Texture = Owner.CreateTexture("cube", Desc);
+        m_View = Owner.CreateTextureView(*m_Texture);
+
+        Desc.m_Flags = 0;
+        Desc.m_Usage = TextureUsage::Upload;
+        const RefPtr<Texture> Copy = Owner.CreateTexture("cube upload", Desc);
+        uint8_t* Memory = Copy->Map();
+
+        for (uint32_t Side = 0; Side < kSideCount; ++Side)
+        {
+            const SubresourceLayout& Layout = Copy->GetSubresourceLayout(Side);
+
+            for (uint32_t Texel = 0; Texel < kSize * kSize; ++Texel)
+            {
+                memcpy(Memory + Layout.m_Offset + Texel / kSize * Layout.m_RowPitch + Texel % kSize * sizeof(Pixel), kColors[Side],
+                       sizeof(Pixel));
+            }
+
+            List.CopyTextureRegion(*m_Texture, Side, *Copy, Side);
+        }
+
+        Copy->Unmap();
+        Exchange.Run();
+    }
+
+    /** @brief The side that a direction meets; none so close to an edge that the neighbour is mixed in. */
+    static std::optional<uint32_t> FindSide(const float (&Direction)[3])
+    {
+        static constexpr float kEdge = 0.95f;
+
+        const float Lengths[] = { std::abs(Direction[0]), std::abs(Direction[1]), std::abs(Direction[2]) };
+        const auto Axis = static_cast<uint32_t>(std::max_element(std::begin(Lengths), std::end(Lengths)) - std::begin(Lengths));
+        const float Second = std::max(Lengths[(Axis + 1) % 3], Lengths[(Axis + 2) % 3]);
+
+        return Second < kEdge * Lengths[Axis] ? std::optional(2 * Axis + (Direction[Axis] < 0.0f ? 1 : 0)) : std::nullopt;
+    }
+};
+
+/** @brief How much of the fog of a cube map covers a point: apply_cubemap_fog_*, from the shaders' code. */
+static float GetCubemapFogShare(const tp::gx::SceneCubemapFog& Fog, float Away, float Height)
+{
+    const float Way = std::max((Away - Fog.m_StartDistance) / (Fog.m_EndDistance - Fog.m_StartDistance), 0.0f);
+    const float Dense = Way * Fog.m_Density;
+    const float Turned = Fog.m_LightFalloff * (0.5f - 0.5f * Height); // the light comes straight from above, as in the game
+
+    switch (Fog.m_Mode)
+    {
+    case tp::gx::FogMode::Linear:
+        return std::min(Way, 1.0f) * Fog.m_Density * std::exp(-Turned * Turned);
+    case tp::gx::FogMode::Exponential:
+        return (1.0f - std::exp(-Dense)) * std::exp(-Turned * Turned);
+    default:
+        return (1.0f - std::exp(-Dense * Dense)) * std::exp(-Turned * Turned);
+    }
+}
+
 static void TestFogs(Device& Owner, CommandList& List, PictureExchange& Exchange, const tp::res::ResourcePack& ResidentShaders,
                      const tp::res::ResourcePack& EffectShaders)
 {
@@ -1982,6 +2189,56 @@ static void TestFogs(Device& Owner, CommandList& List, PictureExchange& Exchange
 
     printf("the fog of the sky: up to %.2f of it, at most %.5f beside the formula\n", GreatestShare, WorstSky);
     CHECK(WorstSky < 0.002f && GreatestShare > 0.3f);
+
+    // The fog of a cube map, which is turned; so everybody looks at more than one of its sides.
+    const ColoredCube Cube(Owner, List, Exchange);
+    const tp::K_MATH::CQuaternion Turn = tp::K_MATH::MakeRotationYxz({ 0.6f, 0.9f, 0.2f });
+    const tp::K_MATH::CVector Axes[] = { tp::K_MATH::Rotate(Turn, { 1.0f, 0.0f, 0.0f }), tp::K_MATH::Rotate(Turn, { 0.0f, 1.0f, 0.0f }),
+                                         tp::K_MATH::Rotate(Turn, { 0.0f, 0.0f, 1.0f }) };
+    float WorstCube = 0.0f;
+    std::array<uint32_t, ColoredCube::kSideCount> SideCounts = {};
+
+    for (const tp::gx::FogMode Mode : { tp::gx::FogMode::Linear, tp::gx::FogMode::Exponential, tp::gx::FogMode::ExponentialSquared })
+    {
+        tp::gx::SceneFogs CubeFogs;
+        CubeFogs.m_CubemapFog = { true, Mode, 1.0f, 3.5f, 0.8f, 0.7f, {}, Turn, Cube.m_View };
+        const TestPicture Seen = Run(CubeFogs, kSeen);
+
+        for (uint32_t Y = 0; Y < RoomTest::kHeight; ++Y)
+        {
+            for (uint32_t X = 0; X < RoomTest::kWidth; ++X)
+            {
+                const float Side = (2.0f * (static_cast<float>(X) + 0.5f) / static_cast<float>(RoomTest::kWidth) - 1.0f) /
+                                   Room.m_Scene.m_Projection.m_Rows[0][0];
+                const float Fall = RoomTest::GetFall(Y, RoomTest::kHeight);
+                const float Length = std::sqrt(Side * Side + Fall * Fall + 1.0f);
+                const tp::K_MATH::CVector Way = { Side / Length, -Fall / Length, -1.0f / Length };
+                const auto GetPart = [&Way](const tp::K_MATH::CVector& Axis)
+                { return Way.m_X * Axis.m_X + Way.m_Y * Axis.m_Y + Way.m_Z * Axis.m_Z; };
+                const float InCube[] = { GetPart(Axes[0]), GetPart(Axes[1]), GetPart(Axes[2]) };
+                const std::optional<uint32_t> Met = ColoredCube::FindSide(InCube);
+
+                if (!Met)
+                {
+                    continue;
+                }
+
+                ++SideCounts[*Met];
+                const float Share = GetCubemapFogShare(CubeFogs.m_CubemapFog, RoomTest::GetDistance(Y, RoomTest::kHeight), Way.m_Y);
+                const Pixel& Below = Scene.At(static_cast<int32_t>(X), static_cast<int32_t>(Y));
+
+                for (uint32_t Channel = 0; Channel < 3; ++Channel)
+                {
+                    const float Wanted = std::lerp(Below[Channel], ColoredCube::kColors[*Met][Channel], Share);
+                    WorstCube = std::max(WorstCube, std::abs(Seen.At(static_cast<int32_t>(X), static_cast<int32_t>(Y))[Channel] - Wanted));
+                }
+            }
+        }
+    }
+
+    const auto SeenSides = std::count_if(SideCounts.begin(), SideCounts.end(), [](uint32_t Pixels) { return Pixels > 1000; });
+    printf("the fog of a cube map: %d of its sides, at most %.5f beside the formula\n", static_cast<int>(SeenSides), WorstCube);
+    CHECK(WorstCube < 0.0005f && SeenSides > 1);
 
     // What materials get: all of it at once, and the second branch without any.
     Fogs.m_Fog.m_bIsVisible = true;
@@ -2377,6 +2634,859 @@ static void TestFurBlur(Device& Owner, CommandList& List, PictureExchange& Excha
     CHECK(std::abs(Constants.m_FovScale - std::numbers::pi_v<float> / 4.0f) < 1e-5f && Constants.m_MaxFurLength == 5.0f);
 }
 
+// ---- What changes the colours, and the depth of field -----------------------------------------------------------------
+
+/** @brief The numbers that are wanted come from the game's own code, 0x1407CD690, run on the same points. */
+static void TestKeyCurve(void)
+{
+    static constexpr uint32_t kMostKeys = 5;
+    static constexpr float kStep = std::numeric_limits<float>::max(); // a direction that stands for a step at the point itself
+    static constexpr float kTolerance = 1e-6f;
+
+    /** @brief As in a file: the points right behind the curve. */
+    struct FileCurve
+    {
+        uint8_t m_Kinds[4] = { 0, 0, 1, 0 };
+        int32_t m_KeyCount = 0;
+        int32_t m_Offset = sizeof(int32_t);
+        float m_Keys[kMostKeys][6] = {};
+    };
+    static_assert(offsetof(FileCurve, m_Keys) == sizeof(tp::K_MATH::KeyCurve));
+
+    const auto Evaluate = [](const FileCurve& Curve, float Time)
+    { return reinterpret_cast<const tp::K_MATH::KeyCurve*>(&Curve)->Evaluate(Time); };
+
+    const FileCurve Steps = { .m_KeyCount = 5,
+                              .m_Keys = { { 0.1f, 0.2f, 0.0f, 0.0f, 0.5f, 0.25f },
+                                          { 0.4f, 0.6f, 0.5f, -0.25f, 0.0f, 0.0f },
+                                          { 0.6f, 0.3f, 0.0f, 0.0f, kStep, kStep },
+                                          { 0.8f, 0.9f, 0.3f, 0.6f, 0.0f, 0.4f },
+                                          { 1.0f, 0.5f, 1.0f, 2.0f, 0.0f, 0.0f } } };
+    static constexpr float kStepValues[][2] = { { 0.0f, 0.2f },  { 0.1f, 0.2f }, { 0.25f, 0.4375f }, { 0.4f, 0.6f },
+                                                { 0.5f, 0.6f },  { 0.6f, 0.3f }, { 0.7f, 0.9f },     { 0.8f, 0.9f },
+                                                { 0.9f, 0.65f }, { 1.0f, 0.5f }, { 1.5f, 0.5f } };
+
+    for (const auto& [Time, Wanted] : kStepValues)
+    {
+        CHECK(std::abs(Evaluate(Steps, Time) - Wanted) < kTolerance);
+    }
+
+    const FileCurve Bent = { .m_KeyCount = 2,
+                             .m_Keys = { { 0.0f, 0.1f, 0.0f, 0.0f, 0.7f, 0.2f }, { 0.8f, 0.7f, 0.3f, 0.9f, 0.0f, 0.0f } } };
+    CHECK(std::abs(Evaluate(Bent, 0.3f) - 0.11238842f) < kTolerance);
+    CHECK(std::abs(Evaluate(Bent, 0.77f) - 0.61446494f) < kTolerance);
+    CHECK(Evaluate(FileCurve(), 0.5f) == 0.0f);
+}
+
+/** @brief The same way: what 0x1408FBEE0 makes of numbers that are all different, with both of retail's mistakes in it. */
+static void TestColorMatrix(void)
+{
+    static constexpr float kTolerance = 1e-5f;
+
+    /** @brief Some settings and the three rows that the game makes of them. */
+    struct Known
+    {
+        tp::gx::ColorFilterSetting m_Setting;
+        float m_Rows[3][4];
+    };
+
+    static const Known kKnown[] = {
+        { {}, { { 1.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f, 0.0f } } },
+        { { 0.2f, 30.0f, 0.6f, 1.5f, 0.25f, 0.4f, 4500.0f, 7000.0f, { 0.01f, -0.02f, 0.03f }, { 1.1f, 0.9f, 0.8f }, 0.01f, -0.015f, 1, 0 },
+          { { 0.6731081f, 0.6910339f, 0.3555408f, -0.08928382f },
+            { 0.2976742f, 1.208563f, 0.04370716f, -0.1102079f },
+            { 0.02227726f, 0.3117643f, 0.2653878f, -0.02246587f } } },
+        { { -0.3f, -75.0f, 1.4f, 0.7f, 0.0f, 0.1f, 3500.0f, 9000.0f, { 0.0f, 0.0f, 0.05f }, { 1.0f, 1.0f, 1.2f }, -0.02f, 0.05f, 1, 1 },
+          { { -11.60874f, -20.97852f, 17.18747f, 27.25857f },
+            { 0.00808465f, -0.1953922f, -0.122072f, 0.5592205f },
+            { -0.1673295f, -0.1184994f, -0.04196988f, 0.2789681f } } },
+    };
+
+    for (const Known& Case : kKnown)
+    {
+        const tp::K_MATH::CMatrix Seen = tp::gx::ColorFilterPass::MakeMatrix(Case.m_Setting);
+        float Greatest = 0.0f;
+        float Worst = 0.0f;
+
+        for (uint32_t Row = 0; Row < std::size(Case.m_Rows); ++Row)
+        {
+            for (uint32_t Column = 0; Column < std::size(Case.m_Rows[Row]); ++Column)
+            {
+                Greatest = std::max(Greatest, std::abs(Case.m_Rows[Row][Column]));
+                Worst = std::max(Worst, std::abs(Seen.m_Rows[Row][Column] - Case.m_Rows[Row][Column]));
+            }
+        }
+
+        CHECK(Worst < kTolerance * Greatest);
+    }
+}
+
+/** @brief The weights that 0x1408F5350 gives, and those of the disk add up to 1. */
+static void TestFocusConstants(void)
+{
+    static constexpr float kTolerance = 1e-6f;
+    static constexpr float kWanted[][5] = { { 0.1f, 0.5f, 0.0f, 0.0f, 0.0f },
+                                            { 1.0f, 0.35207665f, 0.12952176f, 0.017528864f, 0.00087271078f },
+                                            { 5.0f, 0.13757664f, 0.13218218f, 0.12201954f, 0.10822162f } };
+
+    for (const auto& Row : kWanted)
+    {
+        const tp::gx::CbDofGauss Seen = tp::gx::DofPass::MakeGauss(Row[0]);
+
+        for (uint32_t Pair = 0; Pair < tp::gx::CbDofGauss::kPairCount; ++Pair)
+        {
+            CHECK(std::abs(Seen.m_Weights[Pair] - Row[Pair + 1]) < kTolerance);
+        }
+    }
+
+    float Sums[3] = {};
+
+    for (const auto& Sample : tp::gx::DofPass::MakeDisk(100, 50).m_Samples)
+    {
+        for (uint32_t Index = 0; Index < std::size(Sums); ++Index)
+        {
+            Sums[Index] += Sample[Index];
+        }
+    }
+
+    CHECK(std::abs(Sums[0]) < kTolerance && std::abs(Sums[1]) < kTolerance && std::abs(Sums[2] - 1.0f) < 2.0f * kTolerance);
+}
+
+/** @brief pfx_color_filter_p.19 on the CPU, from the shader's code: the matrix, the row of colours, the curves. */
+static Pixel FilterColor(const Pixel& In, const tp::gx::PfxSettings& Settings, const TestPicture& Map)
+{
+    static constexpr double kM1 = 0.1593017578125; // the code of HDR10, SMPTE ST 2084
+    static constexpr double kM2 = 78.84375;
+    static constexpr double kC1 = 0.8359375;
+    static constexpr double kC2 = 18.8515625;
+    static constexpr double kC3 = 18.6875;
+
+    const tp::K_MATH::CMatrix Matrix = tp::gx::ColorFilterPass::MakeMatrix(Settings.m_ColorFilter);
+    Pixel Color = {};
+
+    for (uint32_t Row = 0; Row < 3; ++Row)
+    {
+        const float (&Factors)[4] = Matrix.m_Rows[Row];
+        Color[Row] = std::max(Factors[0] * In[0] + Factors[1] * In[1] + Factors[2] * In[2] + Factors[3] * In[3], 0.0f);
+    }
+
+    const tp::gx::GradationMapSetting& Gradation = Settings.m_Gradation;
+    const float Luma =
+        std::clamp(0.299f * Color[0] + 0.587f * Color[1] + 0.114f * Color[2], Gradation.m_LeastLuma, Gradation.m_GreatestLuma);
+    const float U = std::min(std::pow(Luma, Gradation.m_Gamma) / Gradation.m_GreatestLuma, 1.0f);
+    const float Place = U * static_cast<float>(Map.m_Width) - 0.5f;
+    const auto Left = static_cast<int32_t>(std::floor(Place));
+    const float Part = Place - static_cast<float>(Left);
+
+    for (uint32_t Channel = 0; Channel < 3; ++Channel)
+    {
+        const float Painted = std::lerp(Map.At(Left, 0)[Channel], Map.At(Left + 1, 0)[Channel], Part);
+        const float Mixed = std::lerp(Color[Channel], Painted, Gradation.m_BlendFactor);
+
+        const double Power = std::pow(Mixed / Settings.m_Grading.m_MaxRange, kM1);
+        const double Code = std::pow((kC1 + kC2 * Power) / (1.0 + kC3 * Power), kM2);
+        const double Step = Code * (tp::gx::ColorGradingSetting::kSampleCount - 1);
+        const auto Index = static_cast<uint32_t>(Step);
+        const uint32_t Next = std::min(Index + 1, tp::gx::ColorGradingSetting::kSampleCount - 1);
+        const double Graded =
+            std::lerp<double>(Settings.m_Grading.m_Samples[Index][Channel], Settings.m_Grading.m_Samples[Next][Channel], Step - Index);
+        const double Root = std::pow(Graded, 1.0 / kM2);
+        Color[Channel] =
+            static_cast<float>(std::pow(std::max(Root - kC1, 0.0) / (kC2 - kC3 * Root), 1.0 / kM1) * Settings.m_Grading.m_MaxRange);
+    }
+
+    return Color;
+}
+
+static void TestColorFilter(ChainTest& Chain, Device& Owner, CommandList& List)
+{
+    static constexpr uint32_t kSize = 32;
+    static constexpr uint32_t kMapWidth = 256;
+    static constexpr float kTolerance = 0.012f; // the sampler of a table has 8 bits between two entries, and the code is steep at its end
+
+    tp::gx::PfxSettings& Settings = Chain.GetSettings();
+    const TestPicture Source(kSize, kSize, MakeNoise);
+    CHECK(ComparePictures(Chain.Run(Source), Source) < kHalfFloatStep);
+
+    Settings.m_ColorFilter = { 0.2f, 30.0f, 0.6f, 1.5f, 0.1f, 0.2f, 5500.0f, 7000.0f, { 0.01f, 0.0f, 0.03f }, { 1.1f, 0.9f, 0.8f } };
+    Settings.m_ColorFilter.m_bEnabled = 1;
+
+    // The numbers that do nothing, but the part of the shader runs.
+    Settings.m_Gradation = { 1.0f, 0.0f, 0.0f, 1.0f, 1 };
+    const auto MakeCurves = [&Settings](const std::function<float(float, uint32_t)>& Curve)
+    {
+        for (uint32_t Sample = 0; Sample < tp::gx::ColorGradingSetting::kSampleCount; ++Sample)
+        {
+            for (uint32_t Channel = 0; Channel < 3; ++Channel)
+            {
+                Settings.m_Grading.m_Samples[Sample][Channel] =
+                    Curve(static_cast<float>(Sample) / (tp::gx::ColorGradingSetting::kSampleCount - 1), Channel);
+            }
+        }
+    };
+    Settings.m_Grading.m_bEnabled = true;
+    MakeCurves([](float In, uint32_t) { return In; });
+
+    const TestPicture Map(kMapWidth, 1,
+                          [](uint32_t X, uint32_t) -> Pixel
+                          {
+                              const float U = (static_cast<float>(X) + 0.5f) / kMapWidth;
+
+                              return { U * U, 1.0f - U, 0.5f + 0.5f * std::sin(9.0f * U), 1.0f };
+                          });
+    const tp::gx::PictureTarget MapPicture = Chain.GetExchange().Upload(Map);
+    Chain.GetEffects().SetGradationMap(MapPicture.m_View);
+
+    tp::rs::ColorGradingTextureUpdater Updater;
+    const auto Compare = [&]
+    {
+        Chain.GetEffects().SetGradingTable(Updater.Record(Owner, List, Settings.m_Grading, 0));
+        const TestPicture Wanted(kSize, kSize, [&](uint32_t X, uint32_t Y)
+                                 { return FilterColor(Source.At(static_cast<int32_t>(X), static_cast<int32_t>(Y)), Settings, Map); });
+
+        return ComparePictures(Chain.Run(Source), Wanted);
+    };
+
+    const float WorstMatrix = Compare();
+    Settings.m_Gradation = { 0.8f, 0.05f, 0.4f, 1.3f, 1 };
+    MakeCurves([](float In, uint32_t Channel) { return std::pow(In, 1.0f + 0.2f * static_cast<float>(Channel)); });
+    const float WorstAll = Compare();
+    printf("colour filter: at most %.5f beside the formula with straight curves, %.5f with bent ones and a row of colours\n", WorstMatrix,
+           WorstAll);
+    CHECK(WorstMatrix < kTolerance && WorstAll < kTolerance);
+
+    // The test can tell: without the curves the picture is another.
+    Settings.m_Grading.m_bEnabled = false;
+    const TestPicture WithoutCurves = Chain.Run(Source);
+    Settings.m_Grading.m_bEnabled = true;
+    CHECK(ComparePictures(WithoutCurves, Chain.Run(Source)) > 0.05f);
+
+    Chain.GetEffects().SetGradingTable({});
+    Chain.GetEffects().SetGradationMap({});
+    Settings.m_ColorFilter = {};
+    Settings.m_Gradation = {};
+    Settings.m_Grading = {};
+}
+
+/** @brief The shaders of the depth of field on the CPU, from their code. The scene fills the whole picture. */
+class FocusFormula
+{
+public:
+    static constexpr float kNear = 0.1f;
+    static constexpr float kFar = 1000.0f;
+
+    FocusFormula(const TestPicture& Color, const TestPicture& Depth, const tp::gx::DofSetting& Setting)
+        : m_Color(Color), m_Depth(Depth), m_Setting(Setting), m_Sides{ MakeSide(false), MakeSide(true) }
+    {}
+
+    static float GetDepth(float Distance) noexcept { return (kNear * kFar / Distance - kFar) / (kNear - kFar); }
+
+    Pixel GetColor(uint32_t X, uint32_t Y) const
+    {
+        static constexpr float kSharpPart = 0.25f; // of the way to the complete blur, in which the sharp picture still shows
+        static constexpr float kFrontWeight = 5.0f;
+
+        const Pixel& Sharp = m_Color.At(static_cast<int32_t>(X), static_cast<int32_t>(Y));
+        Pixel Result = Sharp;
+
+        if (m_Setting.m_Sides != tp::gx::DofSides::Front)
+        {
+            const Pixel Behind = SampleHalf(m_Sides[0], X, Y);
+            const float Blurred = GetBlur(false, static_cast<int32_t>(X), static_cast<int32_t>(Y));
+            const float Kept = std::max((kSharpPart - Blurred) / kSharpPart, 0.0f);
+            const float Weight = Behind[3] * (3.0f - 2.0f * std::sqrt(Behind[3]));
+            Result = Mix(Result, Divide(Behind, Sharp), Weight);
+            Result = Mix(Result, Sharp, Kept * Kept);
+        }
+
+        if (m_Setting.m_Sides != tp::gx::DofSides::Back)
+        {
+            const Pixel Before = SampleHalf(m_Sides[1], X, Y);
+            Result = Mix(Result, Divide(Before, Sharp), std::min(kFrontWeight * Before[3], 1.0f));
+        }
+
+        return Result;
+    }
+
+private:
+    static Pixel Mix(const Pixel& From, const Pixel& To, float Part) noexcept
+    {
+        Pixel Result = {};
+        std::transform(From.begin(), From.end(), To.begin(), Result.begin(), [Part](float A, float B) { return A + Part * (B - A); });
+
+        return Result;
+    }
+
+    /** @brief The colour without its weight. */
+    static Pixel Divide(const Pixel& Weighted, const Pixel& Sharp) noexcept
+    {
+        static constexpr float kLeast = 0.0001f;
+
+        Pixel Result = {};
+        std::transform(Weighted.begin(), Weighted.end(), Sharp.begin(), Result.begin(),
+                       [&Weighted](float Value, float Other) { return (Value + kLeast * Other) / (Weighted[3] + kLeast); });
+
+        return Result;
+    }
+
+    static Pixel SampleHalf(const TestPicture& Half, uint32_t X, uint32_t Y)
+    {
+        return Sample(Half, 0.5f * (static_cast<float>(X) + 0.5f), 0.5f * (static_cast<float>(Y) + 0.5f));
+    }
+
+    /** @brief At a place in pixels, between the four nearest. */
+    static Pixel Sample(const TestPicture& Source, float X, float Y)
+    {
+        const float Left = std::floor(X - 0.5f);
+        const float Top = std::floor(Y - 0.5f);
+        const float PartX = X - 0.5f - Left;
+        const float PartY = Y - 0.5f - Top;
+        const auto At = [&](int32_t StepX, int32_t StepY) -> const Pixel&
+        { return Source.At(static_cast<int32_t>(Left) + StepX, static_cast<int32_t>(Top) + StepY); };
+
+        return Mix(Mix(At(0, 0), At(1, 0), PartX), Mix(At(0, 1), At(1, 1), PartX), PartY);
+    }
+
+    float GetBlur(bool IsFront, int32_t X, int32_t Y) const
+    {
+        const float Distance = kNear * kFar / (m_Depth.At(X, Y)[0] * (kNear - kFar) + kFar);
+        const float Middle = 0.5f * m_Setting.m_FocalRange;
+        const float Beyond = IsFront ? (m_Setting.m_FocalDistance - Middle - Distance) / m_Setting.m_FrontRange
+                                     : (Distance - m_Setting.m_FocalDistance - Middle) / m_Setting.m_BackRange;
+
+        return std::clamp(Beyond, 0.0f, 1.0f);
+    }
+
+    /** @brief One pixel of half the size: four colours, each a pixel further right and down than the depth that it goes with. */
+    Pixel Split(bool IsFront, int32_t X, int32_t Y) const
+    {
+        Pixel Colors[4];
+        float Weights[4];
+        std::array<float, 4> Lumas;
+
+        for (int32_t Index = 0; Index < 4; ++Index)
+        {
+            const int32_t StepX = Index % 2;
+            const int32_t StepY = Index / 2;
+            Colors[Index] = m_Color.At(2 * X + 1 + StepX, 2 * Y + 1 + StepY);
+            Weights[Index] = GetBlur(IsFront, 2 * X + StepX, 2 * Y + StepY);
+            Limit(Colors[Index], m_Setting.m_LuminanceLimit);
+            Lumas[Index] = GetLuma(Colors[Index]);
+        }
+
+        std::sort(Lumas.begin(), Lumas.end());
+        Pixel Sum = {};
+
+        for (uint32_t Index = 0; Index < 4; ++Index)
+        {
+            Limit(Colors[Index], Lumas[2]);
+            Colors[Index][3] = 1.0f;
+
+            for (uint32_t Channel = 0; Channel < 4; ++Channel)
+            {
+                Sum[Channel] += 0.25f * Weights[Index] * Colors[Index][Channel];
+            }
+        }
+
+        return Sum;
+    }
+
+    static float GetLuma(const Pixel& Color) noexcept { return 0.2126f * Color[0] + 0.7152f * Color[1] + 0.0722f * Color[2]; }
+
+    static void Limit(Pixel& Color, float Greatest) noexcept
+    {
+        const float Factor = std::min(Greatest / GetLuma(Color), 1.0f);
+        std::for_each(Color.begin(), Color.begin() + 3, [Factor](float& Channel) { Channel *= Factor; });
+    }
+
+    /** @brief All of one side, blurred and back at half the size. */
+    TestPicture MakeSide(bool IsFront) const
+    {
+        const uint32_t HalfWidth = m_Color.m_Width / 2;
+        const uint32_t HalfHeight = m_Color.m_Height / 2;
+        const TestPicture Half(HalfWidth, HalfHeight,
+                               [&](uint32_t X, uint32_t Y) { return Split(IsFront, static_cast<int32_t>(X), static_cast<int32_t>(Y)); });
+        const TestPicture Quarter(HalfWidth / 2, HalfHeight / 2, [&Half](uint32_t X, uint32_t Y)
+                                  { return Sample(Half, 2.0f * static_cast<float>(X) + 1.0f, 2.0f * static_cast<float>(Y) + 1.0f); });
+        const TestPicture Blurred =
+            m_Setting.m_Kind == tp::gx::DofKind::Disk ? BlurDisk(Quarter) : BlurGauss(BlurGauss(Quarter, 1.0f, 0.0f), 0.0f, 1.0f);
+
+        return TestPicture(HalfWidth, HalfHeight,
+                           [&Blurred](uint32_t X, uint32_t Y)
+                           {
+                               const float PlaceX = 0.5f * (static_cast<float>(X) + 0.5f);
+                               const float PlaceY = 0.5f * (static_cast<float>(Y) + 0.5f);
+                               const Pixel Top =
+                                   Mix(Sample(Blurred, PlaceX - 0.5f, PlaceY - 0.5f), Sample(Blurred, PlaceX + 0.5f, PlaceY - 0.5f), 0.5f);
+                               const Pixel Bottom =
+                                   Mix(Sample(Blurred, PlaceX - 0.5f, PlaceY + 0.5f), Sample(Blurred, PlaceX + 0.5f, PlaceY + 0.5f), 0.5f);
+
+                               return Mix(Top, Bottom, 0.5f);
+                           });
+    }
+
+    TestPicture BlurGauss(const TestPicture& Source, float StepX, float StepY) const
+    {
+        const tp::gx::CbDofGauss Gauss = tp::gx::DofPass::MakeGauss(m_Setting.m_Deviation);
+
+        return Gather(Source,
+                      [&](const std::function<void(float, float, float)>& Add)
+                      {
+                          for (uint32_t Pair = 0; Pair < tp::gx::CbDofGauss::kPairCount; ++Pair)
+                          {
+                              const float Way = static_cast<float>(Pair) + 0.5f;
+                              Add(StepX * Way, StepY * Way, Gauss.m_Weights[Pair]);
+                              Add(-StepX * Way, -StepY * Way, Gauss.m_Weights[Pair]);
+                          }
+                      });
+    }
+
+    TestPicture BlurDisk(const TestPicture& Source) const
+    {
+        const tp::gx::CbDofDisk Disk = tp::gx::DofPass::MakeDisk(m_Color.m_Width, m_Color.m_Height);
+
+        return Gather(Source,
+                      [&](const std::function<void(float, float, float)>& Add)
+                      {
+                          for (const auto& Sample : Disk.m_Samples)
+                          {
+                              Add(Sample[0] * static_cast<float>(Source.m_Width), Sample[1] * static_cast<float>(Source.m_Height),
+                                  Sample[2]);
+                          }
+                      });
+    }
+
+    /** @param Visit tells of every sample: the way to it in pixels, and its weight. */
+    static TestPicture Gather(const TestPicture& Source, const std::function<void(const std::function<void(float, float, float)>&)>& Visit)
+    {
+        return TestPicture(Source.m_Width, Source.m_Height,
+                           [&](uint32_t X, uint32_t Y)
+                           {
+                               Pixel Sum = {};
+                               Visit(
+                                   [&](float WayX, float WayY, float Weight)
+                                   {
+                                       const Pixel Here =
+                                           Sample(Source, static_cast<float>(X) + 0.5f + WayX, static_cast<float>(Y) + 0.5f + WayY);
+                                       std::transform(Sum.begin(), Sum.end(), Here.begin(), Sum.begin(),
+                                                      [Weight](float Value, float Added) { return Value + Weight * Added; });
+                                   });
+
+                               return Sum;
+                           });
+    }
+
+    const TestPicture& m_Color;
+    const TestPicture& m_Depth;
+    const tp::gx::DofSetting m_Setting;
+    const TestPicture m_Sides[2]; // behind the focus, before it
+};
+
+static void TestDepthOfField(ChainTest& Chain, Device& Owner, CommandList& List)
+{
+    using tp::gx::DofKind;
+    using tp::gx::DofSides;
+
+    static constexpr uint32_t kWidth = 64;
+    static constexpr uint32_t kHeight = 48;
+    static constexpr float kTolerance = 0.01f; // a sampler has 8 bits between two pixels
+    static constexpr float kSmaller = 0.5f;
+
+    PictureExchange& Exchange = Chain.GetExchange();
+    tp::gx::DofSetting& Setting = Chain.GetSettings().m_Dof;
+    uint32_t Frame = 0;
+
+    // From 1 metre at the left to 60 at the right, and a single light that is much too bright.
+    const TestPicture Color(kWidth, kHeight, [](uint32_t X, uint32_t Y)
+                            { return X == 50 && Y == 20 ? Pixel{ 40.0f, 30.0f, 20.0f, 1.0f } : MakeNoise(X, Y); });
+    const TestPicture Depth(kWidth, kHeight,
+                            [](uint32_t X, uint32_t Y) -> Pixel
+                            {
+                                const float Distance = 1.0f + 59.0f * static_cast<float>(X) / kWidth + 0.1f * static_cast<float>(Y);
+
+                                return { FocusFormula::GetDepth(Distance), 0.0f, 0.0f, 1.0f };
+                            });
+
+    const auto Run = [&](float Scale)
+    {
+        const tp::rs::CbDynamicResolution Resolution = tp::rs::CbDynamicResolution::Make(kWidth, kHeight, Scale);
+        const RefPtr<Buffer> Constants = Owner.CreateBuffer({ BufferFlag_Constant, sizeof(Resolution), 1, &Resolution });
+        const tp::gx::PictureTarget DepthPicture = Exchange.Upload(Depth);
+        tp::gx::DofPass::Inputs Sources;
+        Sources.m_Color = Exchange.Upload(Color);
+        Sources.m_Depth = DepthPicture.m_View;
+        Sources.m_Resolution = Owner.CreateConstantBufferView(*Constants, 0);
+        Sources.m_Viewport = { 0.0f, 0.0f, Scale * kWidth, Scale * kHeight, 0.0f, 1.0f };
+        Sources.m_NearClip = FocusFormula::kNear;
+        Sources.m_FarClip = FocusFormula::kFar;
+        Chain.GetEffects().RenderDepthOfField(List, Sources, Frame++ % tp::gx::PfxSystem::kFramesInFlight);
+
+        return Exchange.Fetch(Sources.m_Color);
+    };
+
+    // The picture's own brightest light must not hide how far the others are off.
+    const auto Compare = [](const TestPicture& Seen, const TestPicture& Wanted)
+    {
+        float Worst = 0.0f;
+
+        for (size_t Index = 0; Index < Wanted.m_Pixels.size(); ++Index)
+        {
+            for (uint32_t Channel = 0; Channel < 3; ++Channel)
+            {
+                const float Value = Wanted.m_Pixels[Index][Channel];
+                const float Difference = std::abs(Seen.m_Pixels[Index][Channel] - Value) / std::max(Value, 1.0f);
+                Worst = std::max(Worst, std::isnan(Difference) ? std::numeric_limits<float>::infinity() : Difference);
+            }
+        }
+
+        return Worst;
+    };
+
+    Setting = {};
+    CHECK(Compare(Run(1.0f), Color) == 0.0f); // off
+
+    Setting = { 25.0f, 10.0f, 10.0f, 20.0f, 1.0f, 100.0f, 1 };
+    float Worst = 0.0f;
+
+    for (const DofKind Kind : { DofKind::Gauss, DofKind::Disk })
+    {
+        for (const DofSides Sides : { DofSides::Both, DofSides::Front, DofSides::Back })
+        {
+            Setting.m_Kind = Kind;
+            Setting.m_Sides = Sides;
+            const FocusFormula Formula(Color, Depth, Setting);
+            const TestPicture Wanted(kWidth, kHeight, [&Formula](uint32_t X, uint32_t Y) { return Formula.GetColor(X, Y); });
+            const TestPicture Seen = Run(1.0f);
+            const float Difference = Compare(Seen, Wanted);
+            printf("depth of field, kind %u, sides %u: at most %.5f beside the formula\n", static_cast<uint32_t>(Kind),
+                   static_cast<uint32_t>(Sides), Difference);
+            Worst = std::max(Worst, Difference);
+            CHECK(Compare(Seen, Color) > 0.1f);
+        }
+    }
+
+    CHECK(Worst < kTolerance);
+
+    // Everything in focus, at half the size: the scene's part stays as it was, and so does what lies beside it. But drawing the edge out
+    // takes the last row and column from the border to the ones before them.
+    static constexpr uint32_t kDrawnWidth = kWidth / 2;
+    static constexpr uint32_t kDrawnHeight = kHeight / 2;
+
+    const TestPicture Stretched(kWidth, kHeight,
+                                [&Color](uint32_t X, uint32_t Y)
+                                {
+                                    const auto Column = static_cast<int32_t>(X);
+                                    const auto Row = static_cast<int32_t>(Y);
+                                    const int32_t StepX = X == kDrawnWidth - 1 && Y < kDrawnHeight ? 1 : 0;
+                                    const int32_t StepY = Y == kDrawnHeight - 1 && X < kDrawnWidth ? 1 : 0;
+                                    Pixel Sum = {};
+
+                                    for (const Pixel& Part : { Color.At(Column, Row), Color.At(Column - StepX, Row),
+                                                               Color.At(Column, Row - StepY), Color.At(Column - StepX, Row - StepY) })
+                                    {
+                                        std::transform(Sum.begin(), Sum.end(), Part.begin(), Sum.begin(),
+                                                       [](float Value, float Added) { return Value + 0.25f * Added; });
+                                    }
+
+                                    return Sum;
+                                });
+    Setting = { 500.0f, 999.0f, 1.0f, 1.0f, 1.0f, 100.0f, 1 };
+    CHECK(Compare(Run(kSmaller), Stretched) < 2.0f * kHalfFloatStep);
+    Setting = {};
+}
+
+/** @brief Whether numbers are those that the game's own code gives, as closely as a float has them. */
+static bool IsClose(float Seen, float Wanted)
+{
+    static constexpr float kTolerance = 2e-5f;
+
+    return std::abs(Seen - Wanted) <= kTolerance * std::max(std::abs(Wanted), 0.01f);
+}
+
+/** @brief The numbers come from the game's own code, 0x1408FD860 and 0x1408FACB0, run with the same settings on 1920 x 1080 pixels. */
+static void TestLightConstants(void)
+{
+    using tp::gx::LightShaftPass;
+    using tp::gx::LightStreakPass;
+
+    static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
+    static constexpr float kFieldOfView = 45.0f * kRadiansPerDegree;
+    static constexpr float kAspect = 16.0f / 9.0f;
+
+    /** @brief A camera, a light, and where the game finds it. */
+    struct KnownPlace
+    {
+        float m_Yaw;
+        float m_Pitch;
+        float m_Zenith;
+        float m_Azimuth;
+        float m_Center[2];
+        float m_Strength;
+    };
+
+    static constexpr KnownPlace kPlaces[] = { { 55.0f, 35.0f, 40.0f, -39.0f, { -0.21775854f, -0.58601487f }, 1.0f },
+                                              { -150.0f, 20.0f, 60.0f, 30.0f, { -0.050837278f, 2.1426802f }, 0.34142873f },
+                                              { 110.0f, -15.0f, 110.0f, -10.0f, { 0.61278045f, 0.61163032f }, 1.0f },
+                                              { 25.0f, -10.0f, 95.0f, 120.0f, { 1.458879f, 0.47202897f }, 1.0f } };
+    const tp::K_MATH::CMatrix Projection = tp::K_MATH::MakeProjection(kFieldOfView, kAspect, 0.1f, 5000.0f);
+    tp::gx::LightShaftSetting Shaft;
+    LightShaftPass::Place Light;
+
+    const auto GetPlace = [&](const KnownPlace& Known)
+    {
+        const tp::K_MATH::CMatrix Camera =
+            tp::K_MATH::MakeRotationY(Known.m_Yaw * kRadiansPerDegree) * tp::K_MATH::MakeRotationX(Known.m_Pitch * kRadiansPerDegree);
+        Shaft.m_Zenith = Known.m_Zenith;
+        Shaft.m_Azimuth = Known.m_Azimuth;
+
+        return LightShaftPass::Locate(Shaft, tp::K_MATH::Inverse(Camera), Projection);
+    };
+
+    for (const KnownPlace& Known : kPlaces)
+    {
+        Light = GetPlace(Known);
+        CHECK(IsClose(Light.m_Center[0], Known.m_Center[0]) && IsClose(Light.m_Center[1], Known.m_Center[1]) &&
+              IsClose(Light.m_Strength, Known.m_Strength));
+    }
+
+    // From the side there is no place for it on the screen.
+    CHECK(GetPlace({ 0.0f, 0.0f, 90.0f, 0.0f, {}, 0.0f }).m_Strength == 0.0f);
+
+    Light = GetPlace(kPlaces[1]);
+    Shaft.m_Intensity = 1.1f;
+    Shaft.m_Radius = 2.0f;
+    Shaft.m_Decay = 0.9f;
+    const tp::gx::CbLightShaftBlur First = LightShaftPass::MakeBlur(0, Shaft, Light, 240, 135);
+    const tp::gx::CbLightShaftBlur Third = LightShaftPass::MakeBlur(2, Shaft, Light, 240, 135);
+    CHECK(IsClose(First.m_SquaredRadius, 0.00027777781f) && IsClose(First.m_Aspect, 1.7777778f) && IsClose(First.m_Samples[0][3], 1.1f));
+    CHECK(IsClose(First.m_Samples[0][2], 0.17558253f) && IsClose(First.m_Samples[1][0], 0.0074074073f));
+    CHECK(IsClose(First.m_Samples[7][1], 0.05185185f) && IsClose(First.m_Samples[7][2], 0.083980568f));
+    CHECK(IsClose(Third.m_Samples[1][1], 0.11851852f) && IsClose(Third.m_Samples[1][2], 0.15096535f));
+
+    /** @brief A pass of a line, and what the game gives its samples. */
+    struct KnownStreak
+    {
+        tp::gx::LightStreakSetting m_Setting;
+        uint32_t m_Line;
+        uint32_t m_Pass;
+        uint32_t m_Width;
+        uint32_t m_Height;
+        float m_Third[3]; // the way and the weight of the third sample
+        float m_SecondColor[3];
+        float m_FourthColor[3];
+    };
+
+    static constexpr KnownStreak kStreaks[] = { { { 4, 0.6f, 0.45f, 1, 3 },
+                                                  1,
+                                                  1,
+                                                  768,
+                                                  432,
+                                                  { -0.0090210969f, -0.0092592631f, 0.016796166f },
+                                                  { 0.666125f, 0.559875f, 0.559875f },
+                                                  { 0.602375f, 0.538625f, 0.623625f } },
+                                                { { 2, 0.9f, 0.01f, 1, 1 },
+                                                  0,
+                                                  1,
+                                                  480,
+                                                  270,
+                                                  { -0.016666668f, 0.0f, 0.43046713f },
+                                                  { 0.515f, 0.515f, 0.74f },
+                                                  { 0.415f, 0.415f, 0.715f } },
+                                                { { 5, 0.8f, 0.2f, 1, 2 },
+                                                  1,
+                                                  1,
+                                                  480,
+                                                  270,
+                                                  { -0.015225758f, -0.012051458f, 0.16777217f },
+                                                  { 0.666125f, 0.559875f, 0.559875f },
+                                                  { 0.602375f, 0.538625f, 0.623625f } } };
+
+    for (const KnownStreak& Known : kStreaks)
+    {
+        const tp::gx::CbLightStreak Seen =
+            LightStreakPass::MakeConstants(Known.m_Setting, Known.m_Line, Known.m_Pass, Known.m_Width, Known.m_Height);
+
+        for (uint32_t Index = 0; Index < std::size(Known.m_Third); ++Index)
+        {
+            CHECK(IsClose(Seen.m_Before[2][Index], Known.m_Third[Index]) && IsClose(Seen.m_Colors[1][Index], Known.m_SecondColor[Index]) &&
+                  IsClose(Seen.m_Colors[3][Index], Known.m_FourthColor[Index]));
+        }
+
+        CHECK(Seen.m_Behind[2][0] == -Seen.m_Before[2][0] && Seen.m_Behind[2][2] == Seen.m_Before[2][2]);
+    }
+}
+
+/** @brief Mean of a channel over a part of a picture. */
+static float GetMean(const TestPicture& Source, uint32_t Channel, uint32_t Left, uint32_t Top, uint32_t Width, uint32_t Height)
+{
+    float Sum = 0.0f;
+
+    for (uint32_t Y = Top; Y < Top + Height; ++Y)
+    {
+        for (uint32_t X = Left; X < Left + Width; ++X)
+        {
+            Sum += Source.At(static_cast<int32_t>(X), static_cast<int32_t>(Y))[Channel];
+        }
+    }
+
+    return Sum / static_cast<float>(Width * Height);
+}
+
+/**
+ * @brief A plain sky on the left, something near on the right, and the light straight ahead. The mask multiplies the light by chance with 0
+ * to the setting's number, so what comes out can only be compared as a mean.
+ */
+static void TestLightShafts(ChainTest& Chain)
+{
+    static constexpr uint32_t kSize = 128;
+    static constexpr uint32_t kPart = 32;
+    static constexpr float kSky = 0.5f;
+    static constexpr float kTolerance = 0.05f;
+
+    tp::gx::PfxSettings& Settings = Chain.GetSettings();
+    Settings.m_Bloom.m_UpperLimit = 100.0f;
+    Settings.m_LightShaft = { 90.0f, 90.0f, 1.0f, 0.9f, 0.0f, 0.5f, 2.0f, 1, 3 };
+    Settings.m_View = {};
+    Settings.m_Projection = tp::K_MATH::MakeProjection(1.0f, 1.0f, 0.1f, 100.0f);
+
+    const TestPicture Color(kSize, kSize, [](uint32_t, uint32_t) { return Pixel{ kSky, 0.5f * kSky, 0.0f, 1.0f }; });
+    const TestPicture Depth(kSize, kSize, [](uint32_t X, uint32_t) { return Pixel{ X < kSize / 2 ? 1.0f : 0.5f, 0.0f, 0.0f, 1.0f }; });
+    const TestPicture Seen = Chain.Run(Color, &Depth);
+
+    // Each of the four blurs multiplies the light with the intensity, and the chance is half of its greatest number in the mean.
+    const float Wanted = kSky * std::pow(Settings.m_LightShaft.m_Intensity, static_cast<float>(tp::gx::LightShaftPass::kBlurCount));
+    const float Added = GetMean(Seen, 0, kPart / 2, kSize / 4, kPart, kSize / 2) - kSky;
+    const float AddedGreen = GetMean(Seen, 1, kPart / 2, kSize / 4, kPart, kSize / 2) - 0.5f * kSky;
+    const float Behind = GetMean(Seen, 0, kSize - kPart, kSize / 4, kPart, kSize / 2) - kSky;
+    printf("light shafts: %.4f added where the sky is, %.4f wanted, %.4f where it is not\n", Added, Wanted, Behind);
+    CHECK(std::abs(Added - Wanted) < kTolerance * Wanted && std::abs(AddedGreen - 0.5f * Wanted) < kTolerance * Wanted);
+    CHECK(std::abs(Behind) < 0.01f * Wanted);
+
+    // The light from the side changes nothing.
+    Settings.m_LightShaft.m_Azimuth = 0.0f;
+    CHECK(ComparePictures(Chain.Run(Color, &Depth), Color) < kHalfFloatStep);
+    Settings.m_LightShaft = {};
+    Settings.m_Bloom = {};
+}
+
+/** @brief In a plain picture every sample finds the same light, so the lines add up to a number; round a light they show their angles. */
+static void TestLightStreaks(ChainTest& Chain)
+{
+    static constexpr uint32_t kSize = 160;
+    static constexpr uint32_t kPart = 8;
+    static constexpr float kPlain = 0.25f;
+
+    tp::gx::PfxSettings& Settings = Chain.GetSettings();
+    Settings.m_Bloom.m_UpperLimit = 100.0f;
+
+    for (const uint8_t Quality : { uint8_t(1), uint8_t(3) })
+    {
+        Settings.m_LightStreak = { 4, 0.2f, 0.4f, 1, Quality };
+        const TestPicture Plain(kSize, kSize, [](uint32_t, uint32_t) { return Pixel{ kPlain, kPlain, kPlain, 1.0f }; });
+        const TestPicture Seen = Chain.Run(Plain);
+        const uint32_t PassCount = tp::gx::LightStreakPass::GetPassCount(Settings.m_LightStreak);
+        float Wanted[3] = { kPlain, kPlain, kPlain };
+
+        for (uint32_t Pass = 0; Pass < PassCount; ++Pass)
+        {
+            const tp::gx::CbLightStreak Constants = tp::gx::LightStreakPass::MakeConstants(Settings.m_LightStreak, 0, Pass, kSize, kSize);
+            float Sums[3] = {};
+
+            for (uint32_t Sample = 0; Sample < tp::gx::CbLightStreak::kSampleCount; ++Sample)
+            {
+                for (uint32_t Channel = 0; Channel < std::size(Sums); ++Channel)
+                {
+                    Sums[Channel] += 2.0f * Constants.m_Before[Sample][2] * Constants.m_Colors[Sample][Channel];
+                }
+            }
+
+            std::transform(std::begin(Wanted), std::end(Wanted), std::begin(Sums), std::begin(Wanted),
+                           [&Constants](float Value, float Sum) { return Value * Sum * Constants.m_Exposure; });
+        }
+
+        const uint32_t Middle = (kSize - kPart) / 2;
+        float Worst = 0.0f;
+
+        for (uint32_t Channel = 0; Channel < std::size(Wanted); ++Channel)
+        {
+            const float Added = GetMean(Seen, Channel, Middle, Middle, kPart, kPart) - kPlain;
+            Worst = std::max(Worst, std::abs(Added - 2.0f * Wanted[Channel]));
+        }
+
+        printf("light streaks of quality %u: %.4f added to a plain picture, at most %.5f beside the formula\n", Quality, 2.0f * Wanted[0],
+               Worst);
+        CHECK(Worst < 0.001f && Wanted[0] > 0.001f);
+    }
+
+    // Two lines through the light, at 120 and 210 degrees to the right and down, and nothing halfway between them.
+    static constexpr float kAngles[] = { 120.0f, 210.0f, 300.0f, 30.0f };
+    static constexpr float kWay = 40.0f; // pixels
+    static constexpr int32_t kReach = 6;
+
+    Settings.m_LightStreak = { 4, 0.95f, 0.5f, 1, 3 };
+    const TestPicture Light(kSize, kSize,
+                            [](uint32_t X, uint32_t Y)
+                            {
+                                const bool IsLight = X - (kSize / 2 - kReach) < 2 * kReach && Y - (kSize / 2 - kReach) < 2 * kReach;
+
+                                return IsLight ? Pixel{ 10.0f, 10.0f, 10.0f, 1.0f } : Pixel{ 0.0f, 0.0f, 0.0f, 1.0f };
+                            });
+    const TestPicture Star = Chain.Run(Light);
+    const auto GetAt = [&Star](float Degrees)
+    {
+        const float Angle = Degrees * std::numbers::pi_v<float> / 180.0f;
+
+        return Star.At(static_cast<int32_t>(kSize / 2 + kWay * std::cos(Angle)),
+                       static_cast<int32_t>(kSize / 2 + kWay * std::sin(Angle)))[0];
+    };
+
+    for (const float Angle : kAngles)
+    {
+        CHECK(GetAt(Angle) > 0.05f && GetAt(Angle + 45.0f) < 0.01f * GetAt(Angle));
+    }
+
+    Settings.m_LightStreak = {};
+    Settings.m_LightStreak.m_bEnabled = 0;
+    Settings.m_Bloom = {};
+}
+
+/** @brief Waves that are the same everywhere move the whole picture, by a part of the strength that goes by the distance. */
+static void TestHeatShimmer(ChainTest& Chain)
+{
+    static constexpr uint32_t kSize = 64;
+    static constexpr float kNear = 0.1f;
+    static constexpr float kFar = 100.0f;
+    static constexpr float kWave = 0.75f;              // the way is twice of it less one: a half
+    static constexpr float kPixels[] = { 8.0f, 4.0f }; // to the right and down, times that half and the distance's part
+
+    tp::gx::PfxSettings& Settings = Chain.GetSettings();
+    const TestPicture Source(kSize, kSize, MakeNoise);
+    const tp::gx::PictureTarget Waves = Chain.GetExchange().Upload(TestPicture(4, 4, [](uint32_t, uint32_t) { return Pixel{ kWave }; }));
+    Chain.GetEffects().SetShimmerWaves(Waves.m_View);
+
+    Settings.m_HeatShimmer = {
+        { 1.0f, 2.0f }, { 3.0f, 1.0f }, { 0.1f, 0.2f }, { kPixels[0] / kSize, kPixels[1] / kSize }, 20.0f, 40.0f, 1
+    };
+
+    // Half of the way to where it is as strong as it gets, then all of it, then closer than its start.
+    const std::pair<float, float> kParts[] = { { 40.0f, 0.5f }, { 80.0f, 1.0f }, { 15.0f, 0.0f } };
+
+    for (const auto& [Distance, Part] : kParts)
+    {
+        Chain.SetDistance(kSize, kSize, Distance, kNear, kFar);
+        const auto StepX = static_cast<int32_t>(kPixels[0] * 0.5f * Part);
+        const auto StepY = static_cast<int32_t>(kPixels[1] * 0.5f * Part);
+        const TestPicture Moved(kSize, kSize, [&](uint32_t X, uint32_t Y)
+                                { return Source.At(static_cast<int32_t>(X) + StepX, static_cast<int32_t>(Y) + StepY); });
+        const float Difference = ComparePictures(Chain.Run(Source), Moved);
+        printf("heat shimmer at %.0f m: at most %.5f beside the moved picture\n", Distance, Difference);
+        CHECK(Difference < 0.002f);
+    }
+
+    Settings.m_HeatShimmer = {};
+    Chain.GetEffects().SetShimmerWaves({});
+}
+
 /** @brief Off, at 0 and at work. */
 static void TestGlitch(ChainTest& Chain, Device& Owner, CommandList& List)
 {
@@ -2580,6 +3690,11 @@ static void TestWithGame(const char* GameFolder)
                 TestBombs(Graphics.GetDevice(), *List, Chain.GetExchange(), *Renderer);
                 TestFurBlur(Graphics.GetDevice(), *List, Chain.GetExchange(), *Renderer, *Effects, *Resident);
                 TestGlitch(Chain, Graphics.GetDevice(), *List);
+                TestColorFilter(Chain, Graphics.GetDevice(), *List);
+                TestDepthOfField(Chain, Graphics.GetDevice(), *List);
+                TestLightShafts(Chain);
+                TestLightStreaks(Chain);
+                TestHeatShimmer(Chain);
             }
 
             tp::gx::GxCentral::GetInstance().Finalize();
@@ -2608,6 +3723,7 @@ int main(int Count, char** Arguments)
     TestCompute(Owner, *List);
     TestDraw(Owner, *List);
     TestGpuTime(Owner, *List);
+    TestEventTimer(Owner, *List);
     TestDynamicResolution();
     TestLamps();
     TestLightingVariants(Owner);
@@ -2618,6 +3734,10 @@ int main(int Count, char** Arguments)
     TestTextures(Owner, *List);
     TestTextureBoxes(Owner, *List);
     TestEffectConstants();
+    TestKeyCurve();
+    TestColorMatrix();
+    TestFocusConstants();
+    TestLightConstants();
     CHECK(Owner.ReportDebugMessages() == 0);
 
     if (Count > 1)
