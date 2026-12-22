@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <type_traits>
 
 #include "libtp/math/KMath.h"
@@ -68,6 +69,43 @@ private:
             // goes too far.
             m_Value = Step == Length ? m_Target : m_Value + Left * Step;
         }
+    }
+};
+
+/** @brief The same for an angle, which goes the shorter way round. Class name from RTTI (0x140136570, read). */
+class CDampRad
+{
+public:
+    float m_Value = 0.0f;  // +0x10, from -pi to pi
+    float m_Target = 0.0f; // +0x18
+    float m_Rate = 0.0f;
+    float m_Least = 0.0f;
+    float m_Most = CDampNo<float>::kNoLimit;
+
+    void Update(float Frames) noexcept
+    {
+        if (m_Rate >= 1.0f)
+        {
+            m_Value = Wrap(m_Target);
+
+            return;
+        }
+
+        const float Left = Wrap(m_Target - m_Value);
+        const float Length = std::fabs(Left);
+        const float Step = std::min(std::clamp(std::min(m_Rate * Frames, 1.0f) * Length, m_Least * Frames, m_Most * Frames), Length);
+        m_Value = Wrap(m_Value + std::copysign(Step, Left));
+    }
+
+private:
+    static float Wrap(float Angle) noexcept
+    {
+        static constexpr float kPi = std::numbers::pi_v<float>;
+        static constexpr float kTurn = 2.0f * kPi;
+
+        const float Rest = std::fmod(Angle, kTurn);
+
+        return Rest > kPi ? Rest - kTurn : Rest < -kPi ? Rest + kTurn : Rest;
     }
 };
 

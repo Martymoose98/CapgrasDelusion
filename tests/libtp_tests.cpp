@@ -30,6 +30,7 @@
 #include "game/ActorMan.h"
 #include "game/BgManager.h"
 #include "game/CActor.h"
+#include "game/CCamera.h"
 #include "game/CHandleMan.h"
 #include "game/CModelMotionManager.h"
 #include "game/CTask.h"
@@ -45,6 +46,7 @@
 #include "game/ScriptTable.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
+#include "game/StateActionMove.h"
 #include "game/TextTable.h"
 #include "game/TitleMenu.h"
 #include "libtp/effect_lib/EmtPlayer.h"
@@ -5214,6 +5216,189 @@ static void TestLayeredValue(void)
     CHECK(Value.Get() == 4.0f);
 }
 
+/** @brief The stick thrown to the other side: through the middle, quickly enough, by somebody who runs. */
+static void TestStickHistory(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+    static constexpr float kRunning = 6.0f;
+
+    snow::RunStage Stage;
+    memset(&Stage, 0, sizeof(Stage));
+    Stage.m_TurnRoundSpeed = 4.0f;
+    Stage.m_TurnRoundAngle = 1.2217f;
+    Stage.m_TurnRoundTime = 0.16f;
+
+    const auto Throw = [&](float Speed, std::initializer_list<StickInput> Sticks)
+    {
+        snow::StickHistory History;
+
+        for (int32_t Frame = 0; Frame < 70; ++Frame)
+        {
+            History.Add({ 0.0f, 1.0f }, Speed, true, kSeconds);
+        }
+
+        for (const StickInput& Stick : Sticks)
+        {
+            History.Add(Stick, Speed, true, kSeconds);
+        }
+
+        return History;
+    };
+
+    const auto Straight = Throw(kRunning, { { 0.1f, 0.0f }, { 0.0f, -0.9f } }).Find(Stage, 0.7f);
+    CHECK(Straight.has_value() && Straight->m_From.m_Y == 1.0f && Straight->m_To.m_Y == -0.9f);
+    CHECK(!Throw(kRunning, {}).Find(Stage, 0.0f).has_value());
+
+    // Not out far enough yet, round the edge, too slow a runner, and too slow a hand.
+    const snow::StickHistory Half = Throw(kRunning, { { 0.0f, -0.5f } });
+    CHECK(Half.Find(Stage, 0.0f).has_value() && !Half.Find(Stage, 0.7f).has_value());
+    CHECK(!Throw(kRunning, { { 1.0f, 0.0f }, { 0.0f, -1.0f } }).Find(Stage, 0.7f).has_value());
+    CHECK(!Throw(3.0f, { { 0.0f, -1.0f } }).Find(Stage, 0.7f).has_value());
+    const StickInput Middle = {};
+    CHECK(!Throw(kRunning, { Middle, Middle, Middle, Middle, Middle, Middle, Middle, Middle, Middle, Middle, { 0.0f, -1.0f } })
+               .Find(Stage, 0.7f)
+               .has_value());
+}
+
+/** @brief Turning round on the run, the dash, and leaning into a turn. */
+static void TestPlayerDashes(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+    static constexpr uint32_t kTurnFrames = 8;
+
+    class Runner final : public snow::ActorActionBody
+    {
+    public:
+        std::string GetRunAction(int32_t, bool) const override { return "run"; }
+
+        void Hold(float X, float Y)
+        {
+            SetRawStick({ X, Y });
+            SetStick(snow::TurnByCamera(CameraManager::GetInstance().GetMatrix(), { X, Y }));
+        }
+
+        void Go(int32_t Frames)
+        {
+            for (int32_t Frame = 0; Frame < Frames; ++Frame)
+            {
+                PrepareExecute(kSeconds);
+                Execute(kSeconds);
+                UpdateModel(kSeconds);
+                LastUpdate(kSeconds);
+            }
+        }
+
+        float GetSpeedNow(void) const { return tp::K_MATH::GetLength(GetSpeedVector()); }
+        float GetAhead(const tp::K_MATH::CVector& Direction) const
+        {
+            return tp::K_MATH::DotProduct(GetMatrix().GetColumn(tp::K_MATH::kForwardColumn), Direction);
+        }
+
+        /** @brief How far the body leans to its left. */
+        float GetLean(void) const
+        {
+            return tp::K_MATH::DotProduct(GetModelPlace().GetColumn(tp::K_MATH::kUpColumn), GetMatrix().GetColumn(tp::K_MATH::kLeftColumn));
+        }
+    };
+
+    using Flags = snow::command::RaiseFlag;
+    const auto Raise = [](uint32_t Flag, float Number) { return ActionFile::Make(Flags::kType, Flag, 0, Number, 0u, 0); };
+    const auto Wait = [](int32_t Frames) { return ActionFile::Make(snow::command::WaitTime::kType, Frames); };
+
+    const auto SetFactor = [](snow::Rate Which, float Factor)
+    {
+        const uint32_t Kind = static_cast<uint32_t>(Which) - static_cast<uint32_t>(snow::Rate::TopSpeed);
+
+        return ActionFile::Make(snow::command::SpeedControl::kType, Factor, Kind);
+    };
+
+    // As the game's: the stick does nothing until the body is round.
+    ActionFile Lists;
+    Lists.Add("run", { Raise(Flags::Flag_DashMayBegin, 0.0f), Wait(4) });
+    Lists.Add("run_turn_begin",
+              { SetFactor(snow::Rate::Stick, 0.0f), SetFactor(snow::Rate::TurnSpeed, 0.0f),
+                Raise(Flags::Flag_TurnRound, static_cast<float>(kTurnFrames)), Wait(kTurnFrames + 1), SetFactor(snow::Rate::Stick, 1.0f),
+                SetFactor(snow::Rate::TurnSpeed, 1.0f), Wait(20), Raise(Flags::Flag_Over, 0.0f) });
+    const std::vector<uint8_t> Bytes = Lists.Write();
+    const auto Actions = LoadActions(Bytes);
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(200.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+
+    const std::unique_ptr<snow::RunnerSpec> Spec = MakeRunnerSpec();
+    Spec->m_Run.m_TurnRoundSpeed = 4.0f;
+    Spec->m_Run.m_TurnRoundAngle = 1.2217f;
+    Spec->m_Run.m_TurnRoundTime = 0.16f;
+    Spec->m_Run.m_TurnRoundStick = 0.7f;
+    Spec->m_Run.m_LeanFrom = 1.0f;
+    Spec->m_Run.m_LeanTo = 5.0f;
+    Spec->m_Run.m_LeanAngle = 0.25f;
+    Spec->m_Run.m_LeanFullAngle = 0.25f;
+    Spec->m_Run.m_LeanRate = 0.1f;
+    Spec->m_Run.m_LeanLeastSpeed = 2.0f;
+    Spec->m_LeanEndRate = 0.08f;
+    Spec->m_LeanTurnRate = 1.0f;
+    static_cast<snow::MoveStage&>(Spec->m_Dash) = Spec->m_Run;
+    Spec->m_Dash.m_Speed = 7.2f;
+    Spec->m_FastDash = Spec->m_Dash;
+    Spec->m_FastDash.m_Speed = 8.4f;
+    Spec->m_DashTime = 0.5f;
+    Spec->m_FastDashTime = 1.0f;
+
+    auto Who = std::make_unique<Runner>();
+    Who->SetRunnerSpec(*Spec);
+    Who->AddActions(*Actions);
+    Who->PlaceAt({}, true);
+    Who->Hold(0.0f, 1.0f);
+    Who->Go(30);
+    const tp::K_MATH::CVector First = Who->GetMatrix().GetColumn(tp::K_MATH::kForwardColumn);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Run && IsWithin(Who->GetSpeedNow(), 6.0f));
+
+    // The stick to the other side: it turns round in the time that the action says, and runs on when that is over.
+    Who->Hold(0.0f, -1.0f);
+    Who->Go(1);
+    CHECK(Who->GetController().m_BodyUse == snow::BodyUse::State && Who->GetAhead(First) > 0.99f && !Who->CanJump());
+    Who->Go(kTurnFrames / 2);
+    CHECK(std::fabs(Who->GetAhead(First)) < 0.5f);
+    Who->Go(kTurnFrames / 2 + 1);
+    CHECK(Who->GetAhead(First) < -0.999f && Who->GetController().m_BodyUse == snow::BodyUse::State);
+    Who->Go(20);
+    CHECK(Who->GetController().m_BodyUse == snow::BodyUse::Mode && Who->GetController().m_Mode == snow::MoveMode::Run && Who->CanJump());
+    CHECK(Who->GetAhead(First) < -0.999f && IsWithin(Who->GetSpeedNow(), 6.0f));
+
+    // Into a turn it leans to the inside, and comes upright again; the actor itself does not lean.
+    Who->Go(60);
+    CHECK(std::fabs(Who->GetLean()) < 0.001f);
+    const tp::K_MATH::CVector Left = Who->GetMatrix().GetColumn(tp::K_MATH::kLeftColumn);
+    Who->Hold(1.0f, -1.0f);
+    Who->Go(5);
+    const float Lean = Who->GetLean();
+    CHECK(std::fabs(Lean) > 0.02f && std::fabs(Lean) < 0.25f && (Lean > 0.0f) == (Who->GetAhead(Left) > 0.0f));
+    CHECK(IsWithin(Who->GetMatrix().GetColumn(tp::K_MATH::kUpColumn).m_Y, 1.0f));
+    Who->Go(90);
+    CHECK(std::fabs(Who->GetLean()) < 0.001f);
+
+    // A run goes on as a run unless the option says otherwise. Then it becomes a dash, later a fast one, until the stick is let go.
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Run && Who->GetController().m_RunTime == 0.0f);
+    Who->SetDashesByItself(true);
+    Who->Go(25);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Run);
+    Who->Go(20);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Dash && !Who->IsFastDash() && IsWithin(Who->GetSpeedNow(), 7.2f));
+    Who->Go(60);
+    CHECK(Who->IsFastDash() && IsWithin(Who->GetSpeedNow(), 8.4f));
+    Who->Hold(0.0f, 0.0f);
+    Who->Go(4);
+    CHECK(Who->IsDashing());
+    Who->Go(3);
+    CHECK(!Who->IsDashing() && !Who->GetController().m_bDashes && !Who->IsFastDash());
+
+    Who.reset();
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
 int main(void)
 {
     TestHash();
@@ -5295,6 +5480,8 @@ int main(void)
     TestSceneExposure();
     TestLerpParameter();
     TestLayeredValue();
+    TestStickHistory();
+    TestPlayerDashes();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 

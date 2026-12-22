@@ -300,17 +300,34 @@ struct RaiseFlag
     /** @brief The numbers below 41 only wait to be asked for. Named are those that somebody asks for here. */
     enum Flag : uint8_t
     {
+        // For the parts of a chain (StateActionSequential). m_Value is the number of the part that comes next.
+        Flag_ToExec = 2,
+        Flag_ToEnd = 3,
+        Flag_Over = 4,          // the state is
+        Flag_StickOutExec = 14, // the next part when the stick is out by m_Number or more, or
+        Flag_StickInExec = 15,  // when it is no further out
+        Flag_StickOutEnd = 26,  // the same with the last part
+        Flag_StickInEnd = 27,
         Flag_MoveMayBegin = 34, // braking and landing may be cut short by walking
         Flag_MoveMayGoOn = 35,  // the same of landing while running
+        Flag_TurnRound = 36,    // the body turns to where the stick was thrown, in m_Number frames
         kPlainFlags = 41,
         Flag_StopRise = 44,
         Flag_MayJump = 45,
         Flag_MayNotJump = 46, // until the action is over
+        Flag_NoDash = 49,
+        Flag_MayLean = 79,
+        Flag_MayNotLean = 80, // with an m_Value the body is upright at once
+        Flag_Upright = 81,
+        Flag_DashMayBegin = 127, // a foot is where a run can go over into a dash
     };
 
     uint32_t m_Type;
     uint8_t m_Flag;
-    int32_t m_Scope;
+    int32_t m_Value;
+    float m_Number;
+    uint8_t m_Unknown10[4];
+    int32_t m_PartCount; // of further conditions for the stick
 };
 
 } // namespace command

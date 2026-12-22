@@ -44,6 +44,7 @@ struct ModelChoice
     std::string m_Player;              // who that is; empty: whom the game begins with
     std::vector<HandStep> m_Hands;     // instead of the devices
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
+    bool m_bDashesByItself = false;    // whoever runs for some seconds
 };
 
 /**

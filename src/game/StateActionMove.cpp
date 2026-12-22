@@ -1,435 +1,177 @@
 #include "game/StateActionMove.h"
 
+#include <algorithm>
+#include <cmath>
+#include <memory>
+
 #include "capgras/Log.h"
 #include "game/ActorActionBody.h"
 
 namespace snow
 {
 
-using Flags = command::RaiseFlag;
-
-static constexpr uint16_t ToBit(MoveMode Mode) noexcept { return static_cast<uint16_t>(1u << static_cast<int32_t>(Mode)); }
-
-void StateActionMove::Start(void)
+void StickHistory::Add(const StickInput& Stick, float Speed, bool Counts, float Seconds)
 {
-    m_bHasBegun = false;
-    m_Actor.GetController().m_Side = ActionStateController::kFront;
+    if (m_Samples.size() == kSamples)
+    {
+        m_Samples.pop_back();
+    }
+
+    m_Time += Seconds;
+    m_Samples.push_front({ Stick, m_Time, Speed, Counts });
 }
 
-void StateActionMove::SetMode(MoveMode Mode) noexcept
+/** @brief The angle between two directions of the stick, or nothing when one of them is none. */
+static std::optional<float> GetAngle(const StickInput& Left, const StickInput& Right) noexcept
+{
+    const float Lengths = std::hypot(Left.m_X, Left.m_Y) * std::hypot(Right.m_X, Right.m_Y);
+
+    if (Lengths <= 0.0f)
+    {
+        return std::nullopt;
+    }
+
+    return std::acos(std::clamp((Left.m_X * Right.m_X + Left.m_Y * Right.m_Y) / Lengths, -1.0f, 1.0f));
+}
+
+std::optional<StickThrow> StickHistory::Find(const RunStage& Stage, float LeastLength) const noexcept
+{
+    if (m_Samples.empty() || std::hypot(m_Samples.front().m_Stick.m_X, m_Samples.front().m_Stick.m_Y) <= LeastLength)
+    {
+        return std::nullopt;
+    }
+
+    const StickInput& Now = m_Samples.front().m_Stick;
+
+    for (size_t Index = 1; Index < m_Samples.size() && m_Time - m_Samples[Index].m_Time <= Stage.m_TurnRoundTime; ++Index)
+    {
+        const Sample& Before = m_Samples[Index];
+        const StickInput& From = Before.m_Stick;
+
+        if (!Before.m_bCounts || Before.m_Speed < Stage.m_TurnRoundSpeed || From.m_X * Now.m_X + From.m_Y * Now.m_Y >= 0.0f)
+        {
+            continue;
+        }
+
+        // All that came after it has to lie on the way through the middle.
+        const StickInput Back = { -From.m_X, -From.m_Y };
+        const auto IsOnWay = [&](const Sample& Each)
+        {
+            const std::optional<float> Angle = GetAngle(Back, { Each.m_Stick.m_X - From.m_X, Each.m_Stick.m_Y - From.m_Y });
+
+            return Angle.has_value() && *Angle <= Stage.m_TurnRoundAngle * 0.5f;
+        };
+
+        if (std::all_of(m_Samples.begin(), m_Samples.begin() + static_cast<ptrdiff_t>(Index), IsOnWay))
+        {
+            return StickThrow{ From, Now };
+        }
+    }
+
+    return std::nullopt;
+}
+
+void StateActionMove::OnStart(void)
 {
     ActionStateController& Controller = m_Actor.GetController();
+    Controller.m_BodyUse = BodyUse::Mode;
+    Controller.m_bBeginsAgain = true;
+    m_bShowsFast = m_Actor.IsFastDash();
 
-    if (Controller.m_Mode != Mode)
+    if (Controller.m_Side != ActionStateController::kFront && Controller.m_Mode == MoveMode::Brake)
     {
+        Controller.m_PreviousMode = MoveMode::Brake;
+        Controller.m_Mode = MoveMode::Stand;
         Controller.m_ModeTime = 0.0f;
-        Controller.m_PreviousMode = Controller.m_Mode;
     }
 
-    Controller.m_Mode = Mode;
+    Controller.m_Side = ActionStateController::kFront;
+    Controller.m_GoOn = Controller.m_GoOnAfter;
 }
 
-void StateActionMove::Play(const std::string& Name)
-{
-    if (!Name.empty() && !m_Actor.PlayAction(Name.c_str()))
-    {
-        capgras::Log("the player has no action %s", Name.c_str());
-    }
-}
-
-void StateActionMove::StartStand(bool Anew)
+void StateActionMove::OnEnd(void)
 {
     ActionStateController& Controller = m_Actor.GetController();
-    const std::string Name = m_Actor.GetStandAction();
-
-    if (Anew || Controller.m_Mode != MoveMode::Stand || (!m_Actor.IsActionPlaying(Name.c_str()) && !m_Actor.IsActionPlaying()))
-    {
-        Play(Name);
-    }
-
-    Controller.m_bHasJumpedTwice = false;
-    Controller.m_bFallsDeep = false;
-    Controller.m_bLandsGoingOn = false;
-    Controller.m_bIsBeginning = false;
-    SetMode(MoveMode::Stand);
+    Controller.m_GoOnAfter = GoOn::Anew;
+    Controller.m_RunTime = 0.0f;
 }
 
-void StateActionMove::StartWalk(int32_t Side, bool Begins)
+template <typename Turn>
+void StateActionMove::LookForTurn(StickHistory& History, const RunStage& Stage, bool IsMoving, bool IsOn, float Seconds)
 {
-    ActionStateController& Controller = m_Actor.GetController();
-    const bool WasMoving = Controller.m_Mode == MoveMode::Walk || Controller.m_Mode == MoveMode::Run;
-    const bool GoesOn =
-        WasMoving && !Begins && m_Actor.IsActionPlaying() && Controller.m_Mode == MoveMode::Walk && Controller.m_Side == Side;
-
-    if (!GoesOn)
+    if (Stage.m_TurnRoundSpeed <= 0.0f || Stage.m_TurnRoundTime <= 0.0f)
     {
-        Play(m_Actor.GetWalkAction(Side, Begins));
-        Controller.m_bIsBeginning = Begins;
-    }
-
-    Controller.m_bHasJumpedTwice = false;
-    Controller.m_bFallsDeep = false;
-    Controller.m_bLandsGoingOn = false;
-    SetMode(MoveMode::Walk);
-    Controller.m_Side = Side;
-}
-
-void StateActionMove::StartRun(int32_t Side, bool Begins)
-{
-    ActionStateController& Controller = m_Actor.GetController();
-    const bool GoesOn = Controller.m_Mode == MoveMode::Run && !Begins && m_Actor.IsActionPlaying() && Controller.m_Side == Side;
-
-    if (!GoesOn)
-    {
-        Play(m_Actor.GetRunAction(Side, Begins));
-        Controller.m_bIsBeginning = Begins;
-    }
-
-    Controller.m_bHasJumpedTwice = false;
-    Controller.m_bFallsDeep = false;
-    Controller.m_bLandsGoingOn = false;
-    SetMode(MoveMode::Run);
-    Controller.m_Side = Side;
-}
-
-void StateActionMove::StartBrake(bool Anew)
-{
-    ActionStateController& Controller = m_Actor.GetController();
-
-    if (Anew || Controller.m_Mode != MoveMode::Brake)
-    {
-        Controller.m_bMoveMayBegin = false;
-        Controller.m_MayBeCut &= ~ToBit(MoveMode::Brake);
-        Play(m_Actor.GetBrakeAction(Controller.m_Side));
-    }
-
-    Controller.m_bHasJumpedTwice = false;
-    Controller.m_bFallsDeep = false;
-    Controller.m_bLandsGoingOn = false;
-    Controller.m_bIsBeginning = false;
-    SetMode(MoveMode::Brake);
-}
-
-void StateActionMove::StartJump(bool Begins, bool Anew)
-{
-    ActionStateController& Controller = m_Actor.GetController();
-    const bool IsFirst = !Anew && Controller.m_Mode != MoveMode::Jump;
-
-    if (Anew || Controller.m_Mode != MoveMode::Jump)
-    {
-        const MoveKind From = m_Actor.GetMoveKind(false);
-        Play(m_Actor.GetJumpAction(From, Begins));
-        Controller.m_JumpedFrom = From;
-    }
-
-    if (IsFirst)
-    {
-        Controller.m_JumpSpeed = m_Actor.GetRunnerSpec().m_Jump.m_JumpSpeed;
-    }
-
-    Controller.m_bJumpBegins = Begins;
-    Controller.m_bHasJumpedTwice = false;
-    Controller.m_bFallsDeep = false;
-    Controller.m_bLandsGoingOn = false;
-    Controller.m_bIsBeginning = false;
-    SetMode(MoveMode::Jump);
-}
-
-void StateActionMove::StartSecondJump(void)
-{
-    ActionStateController& Controller = m_Actor.GetController();
-    const MoveKind From = m_Actor.GetMoveKind(false);
-    Play(m_Actor.GetSecondJumpAction(From));
-    Controller.m_JumpedFrom = From;
-    Controller.m_JumpSpeed = m_Actor.GetRunnerSpec().m_SecondJump.m_JumpSpeed;
-    Controller.m_bJumpBegins = true;
-    Controller.m_bHasJumpedTwice = true;
-    Controller.m_bFallsDeep = false;
-    Controller.m_bLandsGoingOn = false;
-    Controller.m_bIsBeginning = false;
-    SetMode(MoveMode::SecondJump);
-}
-
-void StateActionMove::StartFall(bool Anew)
-{
-    ActionStateController& Controller = m_Actor.GetController();
-    const bool FallsDeep = m_Actor.GetFallDepth() >= m_Actor.GetRunnerSpec().m_HighFall;
-    const bool HasChanged = FallsDeep != Controller.m_bFallsDeep;
-    Controller.m_bFallsDeep = FallsDeep;
-
-    if (Anew || HasChanged || Controller.m_Mode != MoveMode::Fall)
-    {
-        const MoveKind From = Controller.m_JumpedFrom != MoveKind::Unknown ? Controller.m_JumpedFrom : m_Actor.GetMoveKind(false);
-        Play(m_Actor.GetFallAction(From));
-        Controller.m_JumpedFrom = From;
-    }
-
-    Controller.m_bLandsGoingOn = false;
-    Controller.m_bIsBeginning = false;
-    SetMode(MoveMode::Fall);
-}
-
-void StateActionMove::StartLand(bool Anew)
-{
-    ActionStateController& Controller = m_Actor.GetController();
-    bool GoesOn = Controller.m_Mode == MoveMode::Land && Controller.m_bLandsGoingOn;
-
-    if (Anew || Controller.m_Mode != MoveMode::Land)
-    {
-        Controller.m_bMoveMayBegin = false;
-        Controller.m_MayBeCut &= ~ToBit(MoveMode::Land);
-
-        // Whoever comes down from high up stands still, whatever the stick says.
-        if (!Controller.m_bFallsDeep)
-        {
-            const MoveKind Asked = m_Actor.GetMoveKind(false);
-
-            if (Controller.m_JumpedFrom == MoveKind::Unknown)
-            {
-                Controller.m_JumpedFrom = Asked;
-                GoesOn = GoesOn && Asked != MoveKind::None;
-            }
-            else if (Asked != MoveKind::None)
-            {
-                Controller.m_JumpedFrom = Asked;
-                GoesOn = true;
-            }
-        }
-
-        // The name asks whether the fall was a deep one, so that is forgotten afterwards.
-        Play(m_Actor.GetLandAction(Controller.m_JumpedFrom, ActionStateController::kFront, GoesOn));
-    }
-
-    Controller.m_bLandsGoingOn = GoesOn;
-    Controller.m_bHasJumpedTwice = false;
-    Controller.m_bFallsDeep = false;
-    Controller.m_bIsBeginning = false;
-    SetMode(MoveMode::Land);
-}
-
-bool StateActionMove::UpdateJump(void)
-{
-    ActionStateController& Controller = m_Actor.GetController();
-    bool HasBegun = false;
-
-    const auto LeaveGround = [&](void)
-    {
-        if (Controller.m_JumpSpeed > 0.0f)
-        {
-            m_Actor.SetRiseSpeed(m_Actor.GetRate(Rate::JumpSpeed) * Controller.m_JumpSpeed);
-        }
-    };
-
-    if (Controller.m_Mode == MoveMode::Jump)
-    {
-        if (Controller.m_bJumpBegins && !m_Actor.IsActionPlaying())
-        {
-            LeaveGround();
-            StartJump(false, true);
-            HasBegun = true;
-        }
-    }
-    else if (Controller.m_Mode == MoveMode::SecondJump)
-    {
-        if (Controller.m_bJumpBegins)
-        {
-            LeaveGround();
-            Controller.m_bJumpBegins = false;
-            HasBegun = true;
-        }
-    }
-    else if (Controller.m_Mode != MoveMode::Fall)
-    {
-        Controller.m_JumpCount = 0;
-
-        if (Controller.m_Mode != MoveMode::Land)
-        {
-            Controller.m_JumpedFrom = MoveKind::Unknown;
-        }
-    }
-
-    bool HasJumped = false;
-
-    if (m_Actor.CanJump())
-    {
-        if (m_Actor.IsJumpPressed())
-        {
-            StartJump(true, false);
-            HasJumped = true;
-        }
-    }
-    else if (m_Actor.CanJumpAgain() && (m_Actor.IsJumpPressed() || m_bKeepsJump))
-    {
-        StartSecondJump();
-        HasJumped = true;
-    }
-
-    if (HasJumped)
-    {
-        ++Controller.m_JumpCount;
-        HasBegun = true;
-    }
-
-    m_bKeepsJump = !HasJumped && m_Actor.CanKeepJump() && (m_bKeepsJump || m_Actor.IsJumpPressed());
-
-    return HasBegun;
-}
-
-/** @brief The stick is let go. */
-void StateActionMove::StopMoving(bool MayBrake)
-{
-    ActionStateController& Controller = m_Actor.GetController();
-    const bool HasStopped = Controller.m_KindTime >= m_Actor.GetRunnerSpec().m_StopTime;
-
-    switch (Controller.m_Mode)
-    {
-    case MoveMode::Stand:
-        StartStand(false);
-        break;
-
-    case MoveMode::Walk:
-    case MoveMode::Run:
-        if (Controller.m_bIsBeginning || HasStopped)
-        {
-            m_Actor.SetFlag(Flags::Flag_MoveMayBegin, false);
-            StartBrake(false);
-        }
-
-        break;
-
-    case MoveMode::Brake:
-    case MoveMode::Land:
-        if (Controller.m_Mode == MoveMode::Land && MayBrake && Controller.m_bLandsGoingOn)
-        {
-            if (HasStopped)
-            {
-                StartBrake(false);
-            }
-        }
-        else if ((Controller.m_MayBeCut & ToBit(Controller.m_Mode)) != 0 || !m_Actor.IsActionPlaying())
-        {
-            if (Controller.m_Mode == MoveMode::Land && Controller.m_bLandsGoingOn)
-            {
-                StartBrake(false);
-            }
-            else
-            {
-                m_Actor.SetFlag(Flags::Flag_MoveMayBegin, false);
-                StartStand(false);
-            }
-        }
-
-        break;
-
-    default:
-        break;
-    }
-}
-
-void StateActionMove::UpdateMode(float Seconds)
-{
-    ActionStateController& Controller = m_Actor.GetController();
-    const MoveMode Mode = Controller.m_Mode;
-    const MoveKind Asked = m_Actor.GetMoveKind(false);
-
-    if (Controller.m_Kind != Asked)
-    {
-        Controller.m_Kind = Asked;
-        Controller.m_KindTime = 0.0f;
-    }
-
-    if ((Mode == MoveMode::Brake || Mode == MoveMode::Land) && m_Actor.HasFlag(Flags::Flag_MoveMayBegin))
-    {
-        Controller.m_bMoveMayBegin = true;
-    }
-
-    const bool MayGoOn = Mode == MoveMode::Land && m_Actor.HasFlag(Flags::Flag_MoveMayGoOn);
-    const float KindTime = Controller.m_KindTime;
-
-    if (Asked == MoveKind::None)
-    {
-        StopMoving(MayGoOn);
-        Controller.m_KindTime += Seconds;
         return;
     }
 
-    bool MayMove = Mode <= MoveMode::Dash;
-
-    if (Mode == MoveMode::Brake || Mode == MoveMode::Land)
+    if (!IsMoving && !IsOn)
     {
-        if (MayGoOn && Asked == MoveKind::Walk)
-        {
-            Controller.m_MayBeCut |= ToBit(MoveMode::Land);
-        }
+        History.Clear();
 
-        const bool MayBeCut = (Controller.m_MayBeCut & ToBit(Mode)) != 0;
-        Controller.m_MayBeCut &= ~ToBit(Mode);
-        MayMove = MayBeCut || Controller.m_bMoveMayBegin || !m_Actor.IsActionPlaying();
+        return;
     }
 
-    if (MayMove)
-    {
-        const bool Runs = Controller.m_Setting == MoveSetting::ByStick ? m_Actor.GetMoveKind(true) == MoveKind::Run
-                                                                       : Controller.m_Setting == MoveSetting::Run && m_Actor.CanRun();
+    History.Add(m_Actor.GetRawStick(), tp::K_MATH::GetLength(m_Actor.GetSpeedVector()), IsMoving, Seconds);
 
-        if (Runs)
-        {
-            m_Actor.SetFlag(Flags::Flag_MoveMayBegin, false);
-            StartRun(ActionStateController::kFront, Mode != MoveMode::Run && !Controller.m_bLandsGoingOn);
-        }
-        else if (Controller.m_Setting != MoveSetting::ByStick || Mode != MoveMode::Run || KindTime >= m_Actor.GetRunnerSpec().m_StopTime)
-        {
-            m_Actor.SetFlag(Flags::Flag_MoveMayBegin, false);
-            StartWalk(ActionStateController::kFront, Mode == MoveMode::Stand || (Mode == MoveMode::Land && !Controller.m_bLandsGoingOn));
-        }
+    if (!History.Find(Stage, 0.0f).has_value())
+    {
+        return;
     }
 
-    Controller.m_KindTime += Seconds;
+    // It is on its way to the other side: until it is out far enough, the actor does not follow it.
+    m_Actor.SetRateForFrame(Rate::Stick, 0.0f);
+
+    if (const std::optional<StickThrow> Throw = History.Find(Stage, Stage.m_TurnRoundStick))
+    {
+        m_Actor.RequestState(std::make_unique<Turn>(m_Actor, *Throw));
+    }
 }
 
-void StateActionMove::Update(float Seconds)
+bool StateActionMove::Update(float Seconds)
 {
-    static constexpr float kStep = 0.4f; // metres down that are no fall yet
-
     ActionStateController& Controller = m_Actor.GetController();
-    capgras::NotBuilt(0x1406A34C0, "turning round on the spot while running");
+    const MoveMode Mode = Controller.m_Mode;
+    const RunnerSpec& Spec = m_Actor.GetRunnerSpec();
+    const bool Brakes = Mode == MoveMode::Brake;
 
-    if (!m_bHasBegun)
+    LookForTurn<StateActionRunTurn>(m_RunHistory, Spec.m_Run, Mode == MoveMode::Run || Mode == MoveMode::Land, Brakes, Seconds);
+    LookForTurn<StateActionDashTurn>(m_DashHistory, m_Actor.GetDashStage(),
+                                     Mode == MoveMode::Dash || (Controller.m_bDashes && Mode == MoveMode::Land),
+                                     Controller.m_bDashes && Brakes, Seconds);
+
+    // Retail also asks whether it may at all: not in some scenes, nor while magic is held.
+    if (m_Actor.DashesByItself() && Mode == MoveMode::Run)
     {
-        StartStand(true);
-        m_bHasBegun = true;
+        Controller.m_RunTime += Seconds;
+    }
+    else
+    {
+        Controller.m_RunTime = 0.0f;
+        Controller.m_bDashMayBegin = false;
     }
 
-    if (!UpdateJump())
-    {
-        const bool Rises = Controller.m_Mode == MoveMode::Jump || Controller.m_Mode == MoveMode::SecondJump;
+    return false;
+}
 
-        if (m_Actor.GetAirTime() <= 0.0f)
-        {
-            if ((Rises || Controller.m_Mode == MoveMode::Fall) && m_Actor.HasLanded())
-            {
-                StartLand(false);
-            }
-            else if ((Rises || Controller.m_Mode == MoveMode::Fall) && !Controller.m_bJumpBegins)
-            {
-                StartStand(false);
-            }
-            else
-            {
-                UpdateMode(Seconds);
-            }
-        }
-        else if (Rises ? m_Actor.IsActionPlaying() : m_Actor.GetFallDepth() <= kStep)
-        {
-            UpdateMode(Seconds);
-        }
-        else
-        {
-            StartFall(false);
-        }
+void StateActionMove::LastUpdate(float /*Seconds*/)
+{
+    ActionStateController& Controller = m_Actor.GetController();
+    const RunnerSpec& Spec = m_Actor.GetRunnerSpec();
+
+    if (m_Actor.IsFastDash() != m_bShowsFast)
+    {
+        m_bShowsFast = !m_bShowsFast;
+        capgras::NotBuilt(0x1406A2D10, "what is seen and heard of a fast dash");
+    }
+    else if (Spec.m_DashTime > 0.0f && Controller.m_bDashMayBegin && Controller.m_RunTime >= Spec.m_DashTime)
+    {
+        Controller.m_bDashes = true;
+        Controller.m_RunTime = 0.0f;
+        Controller.m_DashTime = 0.0f;
+        capgras::NotBuilt(0x1406A2A10, "what is seen and heard when a run becomes a dash");
     }
 
-    Controller.m_ModeTime += Seconds;
+    Controller.m_bDashMayBegin = false;
 }
 
 } // namespace snow

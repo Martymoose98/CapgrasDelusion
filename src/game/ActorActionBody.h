@@ -2,10 +2,15 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 
 #include "game/ActorActionModel.h"
+#include "game/PlayerInput.h"
 #include "game/PlayerSpec.h"
-#include "game/StateActionMove.h"
+#include "game/StateActionBase.h"
+#include "game/StateActionGlobal.h"
+#include "game/StateActionTurn.h"
+#include "libtp/mot/Interpolators.h"
 
 namespace snow
 {
@@ -27,8 +32,8 @@ enum class Rate : uint8_t
 
 /**
  * @brief An actor that acts and moves by itself: its speed follows the stick, it turns to where it goes, jumps, falls, and stays off walls
- * and on floors. Class name from RTTI (vtable 0x140C89000). The numbers come from a RunnerSpec. Not built: other actors in the way, the
- * way another actor pushes it, and that it leans into a turn.
+ * and on floors. Class name from RTTI (vtable 0x140C89000). The numbers come from a RunnerSpec. Not built: other actors in the way, and the
+ * way another actor pushes it.
  */
 class ActorActionBody : public ActorActionModel
 {
@@ -36,7 +41,7 @@ public:
     ActorActionBody(void);
 
     /** @brief 369: 0x140674010 (read). The row has to stay. */
-    void SetRunnerSpec(const RunnerSpec& Spec) noexcept { m_pSpec = &Spec; }
+    void SetRunnerSpec(const RunnerSpec& Spec) noexcept;
     const RunnerSpec& GetRunnerSpec(void) const noexcept { return *m_pSpec; }
 
     ActionStateController& GetController(void) noexcept { return m_Controller; }
@@ -47,8 +52,20 @@ public:
     const tp::K_MATH::CVector& GetStick(void) const noexcept { return m_Stick; }
     const tp::K_MATH::CVector& GetWeightedStick(void) const noexcept { return m_WeightedStick; }
 
+    /** @brief The same as the player holds it, before the camera turns it. +0x140 of the controller. */
+    void SetRawStick(const StickInput& Stick) noexcept { m_RawStick = Stick; }
+    const StickInput& GetRawStick(void) const noexcept { return m_RawStick; }
+
     /** @brief How it goes over the ground of itself, in metres a second. +0x5FDF4. */
     const tp::K_MATH::CVector& GetSpeedVector(void) const noexcept { return m_Speed; }
+    void SetSpeedVector(const tp::K_MATH::CVector& Speed) noexcept { m_Speed = Speed; }
+
+    /** @brief 417 and 419: 0x14066FD60 and 0x140673920 (read), the angle about the axis that points up. */
+    float GetYaw(void) const noexcept;
+    void SetYaw(float Yaw) noexcept;
+
+    /** @brief The state for the next frame. The one that is on stays until the end of this one. */
+    void RequestState(std::unique_ptr<StateActionBase> pState) noexcept { m_pNextState = std::move(pState); }
 
     /** @brief Metres a second, up is positive. +0x1F4. */
     float GetRiseSpeed(void) const noexcept { return m_RiseSpeed; }
@@ -71,9 +88,28 @@ public:
     /** @brief 374: 0x1406712B0 (read). */
     bool IsDashing(void) const noexcept { return m_Controller.m_Mode == MoveMode::Dash; }
 
+    /** @brief After some time a dash is a fast one. 0x14069F400 (read). */
+    bool IsFastDash(void) const noexcept;
+
+    /** @brief 412: 0x140670800 (read). */
+    const RunStage& GetDashStage(void) const noexcept { return IsFastDash() ? m_pSpec->m_FastDash : m_pSpec->m_Dash; }
+
+    /** @brief 378: 0x140671310 (read). */
+    bool IsTurningDash(void) const noexcept { return dynamic_cast<const StateActionDashTurn*>(m_pState.get()) != nullptr; }
+
+    /** @brief 0x140671460 (read). */
+    bool IsStickOutForDash(void) const noexcept;
+
+    /** @brief The option of the settings menu: a run that goes on for some seconds becomes a dash. Off in a new save (0x1411FE0EF). */
+    void SetDashesByItself(bool Value) noexcept { m_bDashesByItself = Value; }
+    bool DashesByItself(void) const noexcept { return m_bDashesByItself; }
+
     /** @brief 380 and 381, whether it may walk and run; 383 and 384, whether it may jump, and once more in the air. */
     virtual bool CanMove(void) const noexcept { return true; }
     virtual bool CanRun(void) const noexcept { return true; }
+
+    /** @brief 385: 0x1406B5FA0 (read), but for the scenes that do not allow it. */
+    virtual bool CanDash(void) const noexcept { return CanRun(); }
     virtual bool CanJump(void) const noexcept;
     virtual bool CanJumpAgain(void) const noexcept;
 
@@ -87,6 +123,7 @@ public:
     virtual std::string GetStandAction(void) const { return {}; }
     virtual std::string GetWalkAction(int32_t /*Side*/, bool /*Begins*/) const { return {}; }
     virtual std::string GetRunAction(int32_t /*Side*/, bool /*Begins*/) const { return {}; }
+    virtual std::string GetDashAction(int32_t /*Side*/, bool /*Begins*/) const { return {}; }
     virtual std::string GetBrakeAction(int32_t /*Side*/) const { return {}; }
     virtual std::string GetJumpAction(MoveKind /*From*/, bool /*Begins*/) const { return {}; }
     virtual std::string GetSecondJumpAction(MoveKind /*From*/) const { return {}; }
@@ -101,12 +138,23 @@ public:
 
     /** @brief The part of a factor that belongs to the action. 0x140676460 (read). */
     void SetRate(Rate Which, float Value) noexcept { m_Rates[static_cast<size_t>(Which)] = Value; }
-    float GetRate(Rate Which) const noexcept { return m_Rates[static_cast<size_t>(Which)]; }
+
+    /** @brief A part that is 1 again at the beginning of the next frame (0x140672AF0). */
+    void SetRateForFrame(Rate Which, float Value) noexcept { m_FrameRates[static_cast<size_t>(Which)] = Value; }
+
+    float GetRate(Rate Which) const noexcept { return m_Rates[static_cast<size_t>(Which)] * m_FrameRates[static_cast<size_t>(Which)]; }
     void SetBrakesAtOnce(bool Value) noexcept { m_bBrakesAtOnce = Value; }
 
     void SetGroundDirection(SpeedDirection Value) noexcept { m_GroundDirection = Value; }
     void SetAirDirection(SpeedDirection Value) noexcept { m_AirDirection = Value; }
-    void SetMayJump(bool Value) noexcept { m_bMayJump = Value; }
+
+    /** @brief Until the action is over. */
+    void SetMayJump(bool Value) noexcept;
+    void SetMoveSetting(MoveSetting Value) noexcept;
+
+    /** @brief Whether it leans into its turns, and how it stops doing so: 0x140673560 (read). */
+    void SetMayLean(bool Value) noexcept { m_bMayLean = Value; }
+    void StandUpright(bool AtOnce) noexcept;
 
     void OnActionStart(const char* Name) noexcept override;
 
@@ -117,6 +165,12 @@ public:
 
     /** @brief 310, then the model. 0x140671680 (read) without the other actors, and 0x140668FA0. */
     void UpdateModel(float Seconds) override;
+
+    /** @brief 324: 0x14066E9B0 (read). The model leans about the actor's feet. */
+    tp::K_MATH::CMatrix GetModelPlace(void) const noexcept override;
+
+    /** @brief 311: the state looks once more, or gives way to the next one. 0x140674690 (read). */
+    void LastUpdate(float Seconds) override;
 
     /** @brief 13 and 14: 0x14066FDC0, 0x1401BB660 (read). */
     uint32_t GetWallGroups(void) const noexcept override;
@@ -156,12 +210,17 @@ protected:
 private:
     static constexpr size_t kRateCount = 15;
 
+    /** @brief The next state takes the place of the one that is on. 0x140599440 (read). */
+    void ChangeState(void);
+
     /** @brief 450: 0x1406742F0 (read). */
     void AddControlledWay(float Seconds) noexcept;
 
-    /** @brief 417 and 0x140670700 (read). */
-    float GetYaw(void) const noexcept;
+    /** @brief 0x140670700 (read). */
     float GetTurnSpeed(void) const noexcept;
+
+    /** @brief 454: 0x1406735C0 (read). */
+    void UpdateLean(float Seconds) noexcept;
 
     void StopAtWall(const CollisionHit& Wall, const tp::K_MATH::CVector& Direction, float Length, float Radius,
                     tp::K_MATH::CVector& Next) const noexcept;
@@ -169,8 +228,12 @@ private:
 
     const RunnerSpec* m_pSpec = nullptr;                         // +0x62D70
     ActionStateController m_Controller;                          // +0x15CB8
-    StateActionMove m_MoveState;                                 // the state at +0x16200, the only one that is built
-    std::array<float, kRateCount> m_Rates;                       // +0x601E0, there with twelve parts each
+    StateActionGlobal m_GlobalState;                             // +0x161F8
+    std::unique_ptr<StateActionBase> m_pState;                   // +0x16200, and the next one
+    std::unique_ptr<StateActionBase> m_pNextState;               // +0x16208
+    std::array<float, kRateCount> m_Rates;                       // +0x601E0, there with twelve parts each: the one of the action,
+    std::array<float, kRateCount> m_FrameRates;                  // and those of a frame
+    StickInput m_RawStick;                                       // +0x15DF8
     tp::K_MATH::CVector m_Stick;                                 // +0x15FC8
     tp::K_MATH::CVector m_WeightedStick;                         // +0x15FD4
     tp::K_MATH::CVector m_LastStick;                             // +0x5FDE8, its last direction
@@ -178,7 +241,9 @@ private:
     SpeedDirection m_GroundDirection = SpeedDirection::ByFacing; // +0x5FDC2
     SpeedDirection m_AirDirection = SpeedDirection::OfStage;     // +0x5FDC3
     bool m_bBrakesAtOnce = false;                                // +0x60780
-    bool m_bMayJump = true;                                      // +0x16068, the other way round
+    bool m_bActionForbidsJump = false;                           // +0xC54 of the executor: goes back when the action is over,
+    bool m_bActionSetsMove = false;                              // and so does this
+    bool m_bDashesByItself = false;                              // 0x1411FE0EF
     float m_TurnStep = 0.0f;                                     // +0x5FDE4, of this frame
     float m_TurnSpeed = 0.0f;                                    // +0x5FE00
     float m_AngleToGo = 0.0f;                                    // +0x5FE08
@@ -186,6 +251,10 @@ private:
     float m_FallDepth = 0.0f;                                    // +0x5FE10
     float m_StuckTime = 0.0f;                                    // +0x5FE14
     bool m_bHasLanded = false;                                   // +0x5FE18
+    bool m_bMayLean = true;                                      // +0x1606E, the other way round
+    tp::mot::CDampNo<float> m_SideStep;                          // +0x62AD0, metres to the left
+    tp::mot::CDampRad m_LeanTurn;                                // +0x62AF8, the turn that the lean sees
+    tp::mot::CDampRad m_Lean;                                    // +0x62B48, radians about the axis ahead
     CollisionHit m_LastWall;                                     // +0x62BA0
 };
 

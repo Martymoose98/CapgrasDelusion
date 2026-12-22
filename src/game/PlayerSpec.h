@@ -32,10 +32,13 @@ struct MoveStage
     float m_LeanFrom; // the turning speed from which the body leans (0x1406735C0, read), and up to which it leans more
     float m_LeanTo;
     float m_LeanAngle;
-    float m_Lean2C[4];
-    float m_LeanLeastSpeed; // +0x3C
-    float m_Unknown40;
-    uint8_t m_Lean44;
+    float m_LeanRate;          // +0x2C, of the way there in a sixtieth of a second, and
+    float m_LeanFullAngle;     // from none to this angle
+    float m_LeanFurtherRate;   // so much is added on the way out,
+    float m_LeanBackRate;      // or taken off on the way back
+    float m_LeanLeastSpeed;    // +0x3C
+    float m_LeanSideStep;      // how far the body goes to the side with it
+    uint8_t m_bLeanBackEvenly; // the way back does not slow down with the angle
     uint8_t m_Filler45[3];
     float m_StickLength; // from which the stick asks for it
 };
@@ -45,11 +48,12 @@ static_assert(sizeof(MoveStage) == 76);
 /** @brief The same for what can turn round on the spot: running and dashing. */
 struct RunStage : MoveStage
 {
-    float m_Unknown4C;
-    float m_StopBraking; // +0x50, 0x14066EE70: instead of m_Braking when a dash is called off
-    float m_TurnAngle_maybe;
-    float m_Unknown58;
-    float m_Unknown5C;
+    // For turning round (0x1406A34C0, 0x1406A2670, 0x1406AAEE0, read).
+    float m_TurnRoundSpeed; // +0x4C, so fast it has to be; 0: it never turns round
+    float m_StopBraking;    // +0x50, 0x14066EE70: instead of m_Braking while a dash turns round
+    float m_TurnRoundAngle; // the stick goes straight to the other side: no further off than half of this
+    float m_TurnRoundTime;  // and in this time
+    float m_TurnRoundStick; // until it is out so far
 };
 
 static_assert(sizeof(RunStage) == 96);
@@ -86,8 +90,13 @@ struct RunnerSpec
     float m_Gravity;               // +0x0C, in times of the earth's
     float m_StopTime;              // +0x10, how long the stick has to be let go
     float m_CameraTurnSpeed_maybe; // +0x14, 0x14066E0A0 for one that turns with the camera
-    float m_LeanTime;              // +0x18
-    float m_Unknown1C[5];
+    float m_LeanEndRate;           // +0x18, how the body comes upright when it does not turn
+    float m_LeanSideRate;          // +0x1C, how it follows the lean to the side
+    float m_LeanTurnRate;          // +0x20, how fast the lean sees the turning
+    float m_FastDashTime;          // +0x24, after so long a dash is a fast one (0x14069F400)
+    float m_DashTime;              // +0x28, after so long a run becomes a dash (0x14069F340)
+    uint8_t m_bNoDashArmed;        // +0x2C, but not with a weapon in the hand
+    uint8_t m_Filler2D[3];
     MoveStage m_Walk;              // +0x30
     MoveStage m_WalkCarrying[4];   // +0x7C
     MoveStage m_WalkHolding_maybe; // +0x1AC

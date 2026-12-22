@@ -357,6 +357,8 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
                 snow::PlayableManager::GetInstance().Choose(m_ModelChoice.m_Player, 0);
             }
 
+            snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
+
             if (m_ModelChoice.m_bRunsScript)
             {
                 CScriptMan::GetInstance().StartPhase(m_MapName.c_str(), m_ModelChoice.m_Entrance.value_or(0));

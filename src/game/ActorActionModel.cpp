@@ -51,7 +51,7 @@ void ActorActionModel::OnActionStart(const char* Name) noexcept
         m_pNextBlends = nullptr;
     }
 
-    m_Flags.reset();
+    m_Flags.fill(nullptr);
     m_ActionMessages.clear();
     m_RootWayRate = 0.0f;
     m_RootTurnRate = 0.0f;
@@ -60,7 +60,7 @@ void ActorActionModel::OnActionStart(const char* Name) noexcept
 
 void ActorActionModel::OnStateChange(void) noexcept
 {
-    m_Flags.reset();
+    m_Flags.fill(nullptr);
     m_ActionMessages.clear();
     m_StateMessages.clear();
     m_StateNumber = (m_StateNumber + 1) % m_NextStateMessages.size();

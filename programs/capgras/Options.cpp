@@ -175,6 +175,7 @@ const char* Options::GetUsage(void) noexcept
            "capgras [--game <game folder>] --map <name>,...\n"
            "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 8] [--ev <exposure>]\n"
            "        [--stage <number>] [--entrance <number>] [--player <name>] [--detail 1|0.8|0.5|full] [--scripts]\n"
+           "        [--auto-dash]\n"
            "capgras [--game <game folder>] --model <PACK> [--motion <name or number>] [--place <x>,[<y>],<z>[,<left>,<up>]]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
@@ -188,6 +189,7 @@ const char* Options::GetUsage(void) noexcept
            "point of the map's script (1 is where most are entered): nierB, or the --player nierT, nierY, nierF or kaineE.\n"
            "Then the game's camera follows, and it is played: W, A, S, D or the left stick walk, Alt slowly, the space bar or A\n"
            "jumps, twice, the mouse, the arrows or the right stick turn the camera. With --camera the view stays.\n"
+           "With --auto-dash whoever runs for three seconds dashes: an option of the game's settings, off in a new save.\n"
            "With --scripts the map's own script brings the map and runs in it, as far as its commands are built.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
@@ -240,6 +242,10 @@ bool Options::ParseFlag(const std::string& Name)
     else if (Name == "--scripts")
     {
         m_Model.m_bRunsScript = true;
+    }
+    else if (Name == "--auto-dash")
+    {
+        m_Model.m_bDashesByItself = true;
     }
     else if (Name == "--textures")
     {
