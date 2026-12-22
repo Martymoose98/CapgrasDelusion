@@ -192,7 +192,7 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
 const char* Options::GetUsage(void) noexcept
 {
     return "capgras [--game <game folder>] [--start logos|title|menu] [--language jp|en|fr|de|it|es|cs|ct|kr]\n"
-           "        [--ending a|b|c|d|e] [--save <file>|none]\n"
+           "        [--ending a|b|c|d|e] [--save <file>|none] [--save-folder <folder>]\n"
            "capgras [--game <game folder>] --textures | --texture <PACK> [--first <texture>]\n"
            "capgras [--game <game folder>] --map <name>,...\n"
            "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 8] [--ev <exposure>]\n"
@@ -220,7 +220,9 @@ const char* Options::GetUsage(void) noexcept
            "--effect starts one of the game's effects at --place, by the number or the name that it has, whenever it is over;\n"
            "without a PACK (A_MOUNT_ROBOT) it is one of those that characters share.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
-           "--save reads another save file than the player's own, or none. No save file is ever written.\n"
+           "--save reads another save file than the last one, or none. The game saves into a folder of this program's own\n"
+           "(CapgrasDelusion\\save in the player's local data) or into --save-folder, never into the game's; with --save none\n"
+           "it saves only if there is a --save-folder.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
            "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
            "           [--radio <number>] [--talk <number>[,<kind of window>]] [--info <number>[,<number for a tag>]...]\n"
@@ -353,6 +355,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     {
         m_bUsesSave = strcmp(Value, kNoSave) != 0;
         m_SavePath = m_bUsesSave ? Value : "";
+    }
+    else if (Name == "--save-folder")
+    {
+        m_SaveFolder = Value;
     }
     else if (Name == "--game")
     {

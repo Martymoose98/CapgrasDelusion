@@ -11,10 +11,12 @@
 #include "game/BgManager.h"
 #include "game/CAudioMan.h"
 #include "game/CLightMan.h"
+#include "game/CSaveDataMan.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
+#include "game/FlagPoints.h"
 #include "game/GameDifficult.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
@@ -49,7 +51,7 @@ static bool AreFilesLoading(void)
 {
     return StageEnvironmentManager::GetInstance().IsLoading() || snow::WindAreaSettingMan::GetInstance().IsLoading() ||
            snow::app_physics_bone_manager::GetInstance().IsLoading() || CSnowCamera::GetInstance().AreFilesLoading() ||
-           WeaponMan::GetInstance().AreFilesLoading();
+           WeaponMan::GetInstance().AreFilesLoading() || FlagPoints::GetInstance().IsLoading();
 }
 
 void CGameTask::Update(float DeltaSeconds)
@@ -94,6 +96,7 @@ void CGameTask::Update(float DeltaSeconds)
             CSnowCamera::GetInstance().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
+            FlagPoints::GetInstance().LoadFiles();
 
             if (!CScriptMan::GetInstance().IsRunningPhases())
             {
@@ -174,9 +177,14 @@ void CGameTask::Update(float DeltaSeconds)
         }
 
         Players.SetInput(m_PlayerInput);
+        FlagPoints::GetInstance().Update(DeltaSeconds);
 
         // Retail's player does this in 0x1406B3280 (read), and not while it does something that must not be interrupted.
-        if (m_PlayerInput.m_bUsePressed && ActionTargets::GetInstance().Press(Players.GetPlayer()))
+        if (m_PlayerInput.m_bUsePressed && UseMailBox())
+        {
+            capgras::Log("the player opens the mail box");
+        }
+        else if (m_PlayerInput.m_bUsePressed && ActionTargets::GetInstance().Press(Players.GetPlayer()))
         {
             capgras::Log("the player uses what is there");
         }
@@ -197,6 +205,21 @@ void CGameTask::Update(float DeltaSeconds)
         m_Step = Step::MapNamed;
         break;
     }
+}
+
+/** @brief A mail box in reach opens the menu for saving: 0x1403B92E0, which retail's target calls, and 0x1406CC420 (read). */
+bool CGameTask::UseMailBox(void)
+{
+    FlagPoints& Points = FlagPoints::GetInstance();
+    const std::optional<int32_t> SavePoint = Points.FindUsable();
+
+    if (SavePoint)
+    {
+        CSaveDataMan::GetInstance().BeginSave(*SavePoint);
+        Points.Rest();
+    }
+
+    return SavePoint.has_value();
 }
 
 /**
@@ -251,6 +274,7 @@ void CGameTask::BeginMap(void)
 
     if (m_Entrance)
     {
+        FlagPoints::GetInstance().BeginMap(m_MapName);
         PlacePlayer();
     }
 
@@ -278,7 +302,11 @@ void CGameTask::PlacePlayer(void)
 
     tp::K_MATH::CMatrix Place;
 
-    if (!Scripts.FindPoint(std::max(*m_Entrance, kFirstEntrance), Place))
+    if (const std::optional<tp::K_MATH::CMatrix> MailBox = FlagPoints::GetInstance().FindPlayerPlace(*m_Entrance))
+    {
+        Place = *MailBox;
+    }
+    else if (!Scripts.FindPoint(std::max(*m_Entrance, kFirstEntrance), Place))
     {
         capgras::Log("%s has no entrance %d", m_MapName.c_str(), *m_Entrance);
     }
@@ -347,6 +375,7 @@ void CGameTask::Draw(void)
 /** @brief The part of 0x1407103A0 (read) that has to do with the level. */
 void CGameTask::ReleaseMap(void)
 {
+    FlagPoints::GetInstance().EndMap();
     ScriptSounds::GetInstance().EndMap();
     CAudioMan::GetInstance().EndMap();
 
