@@ -19,7 +19,7 @@ your copy of the game, through the rebuilt engine.
 | the menu's 3D scene, with the same renderer as the maps | |
 | every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, colour curves, depth of field, shafts of light, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky, flames, spray and dust | enemies in it |
 | how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction | steps, blows, and all else that needs the game to run |
-| "New Game", by the game's own scripts: from the title into the first map of the story | the player's name, "Continue", saving, options, the diary while a map loads |
+| "New Game", by the game's own scripts: from the title over the player's name into the first map of the story | "Continue", saving, options, the diary while a map loads |
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, bring people, animals, groups of enemies, things and doors into them, and take life from the player who falls | what people and enemies do by themselves, talks, fights, quests, the scenes of the story |
 | characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand; the player walks, runs, dashes, turns round, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging; the camera of fights and scenes |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
