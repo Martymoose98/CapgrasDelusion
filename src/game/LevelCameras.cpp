@@ -1,5 +1,6 @@
 #include "game/LevelCameras.h"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <numbers>
@@ -36,6 +37,7 @@ void LevelCameras::Unload(void) noexcept
     CameraManager::GetInstance().Remove(CFixPositionCamera::GetInstance());
     m_Files.Reset();
     m_Number = kNone;
+    m_Path.reset();
 }
 
 const CameraStatus& LevelCameras::GetStatus(int32_t Number) const noexcept
@@ -144,6 +146,7 @@ void LevelCameras::ChangeStatus(int32_t Number, const LerpOption& Option, Camera
     CSnowCamera& Free = CSnowCamera::GetInstance();
     const CameraStatus& Status = GetStatus(Number);
     m_Number = Number;
+    m_Path.reset();
 
     if (Status.m_Kind != CameraStatus::Kind::Free)
     {
@@ -151,12 +154,12 @@ void LevelCameras::ChangeStatus(int32_t Number, const LerpOption& Option, Camera
     }
     else if (Cameras.IsActive(Free))
     {
-        Free.UseStatus(Status, Option);
+        Free.UseStatus(Status, Option, Option);
     }
     else
     {
         // The way there is the blend's; the camera itself is there at once.
-        Free.UseStatus(Status, CameraManager::MakeOption(0.0f));
+        Free.UseStatus(Status, CameraManager::MakeOption(0.0f), CameraManager::MakeOption(0.0f));
         Cameras.SetActive(Free, Option, Blend);
     }
 
@@ -164,6 +167,57 @@ void LevelCameras::ChangeStatus(int32_t Number, const LerpOption& Option, Camera
     {
         Free.BeginAgain();
     }
+}
+
+void LevelCameras::SetPath(int32_t From, int32_t To, const tp::K_MATH::CVector& Begin, const tp::K_MATH::CVector& End) noexcept
+{
+    m_Path = { From, To, Begin, End };
+}
+
+void LevelCameras::Update(void)
+{
+    static constexpr float kRate = 0.1f;
+    static constexpr float kLimitRate = 0.06f;
+    static constexpr float kNoLimit = 180.0f;
+    static constexpr float kMiddle = 0.5f;
+
+    CSnowCamera& Free = CSnowCamera::GetInstance();
+    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+
+    if (!m_Path.has_value() || pPlayer == nullptr || !CameraManager::GetInstance().IsActive(Free))
+    {
+        return;
+    }
+
+    const tp::K_MATH::CVector Way = m_Path->m_End - m_Path->m_Begin;
+    const float Squared = tp::K_MATH::DotProduct(Way, Way);
+    const float Part =
+        Squared > 0.0f ? std::clamp(tp::K_MATH::DotProduct(Way, pPlayer->GetPosition() - m_Path->m_Begin) / Squared, 0.0f, 1.0f) : 0.0f;
+
+    const CameraStatus& From = GetStatus(m_Path->m_From);
+    const CameraStatus& To = GetStatus(m_Path->m_To);
+
+    // An angle without a limit does not count: then the other row's is the middle.
+    const auto Turn = [Part](float RangeFrom, float AngleFrom, float RangeTo, float AngleTo)
+    {
+        const float Between = AngleFrom + std::remainder(AngleTo - AngleFrom, 2.0f * kNoLimit) * Part;
+
+        return RangeFrom >= kNoLimit ? AngleTo : RangeTo >= kNoLimit ? AngleFrom : Between;
+    };
+
+    CameraStatus Between = Part > kMiddle ? To : From;
+    Between.m_PitchRange = std::lerp(From.m_PitchRange, To.m_PitchRange, Part);
+    Between.m_YawRange = std::lerp(From.m_YawRange, To.m_YawRange, Part);
+    Between.m_Pitch = Turn(From.m_PitchRange, From.m_Pitch, To.m_PitchRange, To.m_Pitch);
+    Between.m_Yaw = Turn(From.m_YawRange, From.m_Yaw, To.m_YawRange, To.m_Yaw);
+    Between.m_Distance = std::lerp(From.m_Distance, To.m_Distance, Part);
+    Between.m_View = std::lerp(From.m_View, To.m_View, Part);
+
+    // Retail takes the height for an angle here and turns it into radians, so that hardly any of it is left. As in retail.
+    Between.m_TargetHeight = std::lerp(From.m_TargetHeight, To.m_TargetHeight, Part) * kRadiansPerDegree;
+
+    Free.UseStatus(Between, LerpOption::ByRate(kRate), LerpOption::ByRate(kLimitRate));
+    m_Number = Part > kMiddle ? m_Path->m_To : m_Path->m_From;
 }
 
 void LevelCameras::SetFreeDirection(int32_t Number, float Seconds, bool Turns, bool ToNearerSide)

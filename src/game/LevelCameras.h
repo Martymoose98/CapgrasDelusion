@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 #include "game/CCamera.h"
 #include "game/CameraStatus.h"
@@ -56,13 +57,32 @@ public:
      */
     void SetFreeDirection(int32_t Number, float Seconds, bool Turns, bool ToNearerSide);
 
+    /**
+     * @brief From now on between two rows, by where the player is on the way from one place to the other. _SetCameraStatusPathWithPosition,
+     * 0x1406F79C0 with 0x140347580 (read).
+     */
+    void SetPath(int32_t From, int32_t To, const tp::K_MATH::CVector& Begin, const tp::K_MATH::CVector& End) noexcept;
+    void ResetPath(void) noexcept { m_Path.reset(); }
+
+    /** @brief Once a frame, before the cameras. 0x140347810 (read), but for ways along a rail. */
+    void Update(void);
+
 private:
+    struct Path
+    {
+        int32_t m_From;
+        int32_t m_To;
+        tp::K_MATH::CVector m_Begin; // +0x340 of the manager
+        tp::K_MATH::CVector m_End;   // +0x350
+    };
+
     /** @brief The camera that a number stands for, ready to be shown; null for one that is not built. */
     CCamera* Prepare(Which Camera) const;
     void UseFixed(const CameraStatus& Status, const LerpOption& Option, CameraBlend Blend);
 
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;
-    int32_t m_Number = kNone; // +0x370 of the manager
+    int32_t m_Number = kNone;   // +0x370 of the manager
+    std::optional<Path> m_Path; // +0x36C says which kind
 
     static constexpr int32_t kNone = -1;
 };

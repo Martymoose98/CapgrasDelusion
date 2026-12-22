@@ -26,6 +26,7 @@
 #include "game/PlayableManager.h"
 #include "game/RadioWindow.h"
 #include "game/ScreenFade.h"
+#include "game/ScriptCallbacks.h"
 #include "game/SnowEffectMan.h"
 #include "game/WeaponMan.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -423,6 +424,12 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
         pPlayer->PlaceAt(Place, true);
         CSnowCamera::GetInstance().Follow(*pPlayer, pPlayer->GetPlayerNumber() == snow::PlayerSeed::kBoy);
         CameraManager::GetInstance().Update(0.0f);
+    }
+
+    if (!m_ModelChoice.m_Call.empty() && HasStarted && pPlayer != nullptr)
+    {
+        ScriptCallbacks::GetInstance().Request(m_ModelChoice.m_Call.c_str());
+        m_ModelChoice.m_Call.clear();
     }
 
     // What the first script says would be lost if the texts were not there.

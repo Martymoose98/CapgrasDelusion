@@ -222,6 +222,7 @@ const char* Options::GetUsage(void) noexcept
            "           [--radio <number>], which is said as soon as a map with --view is there\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
+           "           [--call <function of the map's script>], as soon as that runs\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape,...]\n"
            "Keys come one after the other, none before its frame, and wait until the title listens. With --view the frames\n"
@@ -367,6 +368,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--entrance")
     {
         m_Model.m_Entrance = strtol(Value, nullptr, kDecimal);
+    }
+    else if (Name == "--call")
+    {
+        m_Model.m_Call = Value;
     }
     else if (Name == "--hands")
     {

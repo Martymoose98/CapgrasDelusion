@@ -76,6 +76,30 @@ static void SetFixedCamera(ScriptCall& Call)
     Camera.LookAtPlace({ Call.GetFloat(3), Call.GetFloat(4), Call.GetFloat(5) });
 }
 
+/** @brief From a place at the player, or at one of the script's actors, so high over their feet. 0x1406F9A40 and 0x1406F95A0 (read). */
+template <bool IsPlayer>
+static void SetFixedCameraToActor(ScriptCall& Call)
+{
+    const CActor* const pActor =
+        IsPlayer ? ScriptActors::GetInstance().FindUnique(ScriptActors::kPlayer) : ScriptActors::GetInstance().Find(Call.GetInt(3));
+
+    if (pActor != nullptr)
+    {
+        CFixPositionCamera& Camera = CFixPositionCamera::GetInstance();
+        Camera.SetPlace({ Call.GetFloat(0), Call.GetFloat(1), Call.GetFloat(2) });
+        Camera.LookAt(*pActor, Call.GetFloat(IsPlayer ? 3 : 4));
+    }
+}
+
+/** @brief 0x1406F79C0 (read). */
+static void SetPath(ScriptCall& Call)
+{
+    LevelCameras::GetInstance().SetPath(Call.GetInt(0), Call.GetInt(1), { Call.GetFloat(2), Call.GetFloat(3), Call.GetFloat(4) },
+                                        { Call.GetFloat(5), Call.GetFloat(6), Call.GetFloat(7) });
+}
+
+static void ResetPath(ScriptCall&) { LevelCameras::GetInstance().ResetPath(); }
+
 /** @brief 0x1406F20B0 (read). */
 static void ResetFreeCamera(ScriptCall&) { CSnowCamera::GetInstance().BeginAgain(); }
 
@@ -372,10 +396,14 @@ std::span<const ScriptCommand> GetCameraCommands(void) noexcept
         { "_ChangeCameraStatusWithLerpParam", &ChangeStatusWithOption },
         { "_ChangeCameraWithLerpParam", &ChangeCameraWithOption },
         { "_FitPreCamera", &GoOnFromCameraBefore },
+        { "_ResetCameraStatusPath", &ResetPath },
         { "_ResetFreeCamera", &ResetFreeCamera },
         { "_ResetFreeCameraWithAngleOffset", &ResetFreeCameraWithAngles },
         { "_SetCameraLeverMode", &SetLeverMode },
+        { "_SetCameraStatusPathWithPosition", &SetPath },
         { "_SetFixedCamera", &SetFixedCamera },
+        { "_SetFixedCameraToActor", &SetFixedCameraToActor<false> },
+        { "_SetFixedCameraToPlayer", &SetFixedCameraToActor<true> },
         { "_SetFreeCameraDirection", &SetFreeCameraDirection },
 
         { "_CancelPlayerDefaultStatusReserve", &CancelReservedStatus },
@@ -393,6 +421,7 @@ std::span<const ScriptCommand> GetCameraCommands(void) noexcept
         { "_PlayerRunDisable", &Forbid<snow::Forbidden_Run, true> },
         { "_PlayerRunEnable", &Forbid<snow::Forbidden_Run, false> },
         { "_SetPlayerDefaultStatus", &ResetStatus },
+        { "_SetPlayerDefaultStatusNoClearTarget", &ResetStatus }, // no target is built that it could leave
         { "_SetPlayerDefaultStatusReserve", &ReserveStatus<0> },
         { "_SetPlayerDefaultStatusReserveNoMove", &ReserveStatus<1> },
         { "_SetPlayerDefaultStatusReserveOption", &ReserveStatusWithOption },

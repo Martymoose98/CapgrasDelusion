@@ -264,7 +264,7 @@ public:
      * @brief How far it is, how much it sees, and how far the hands may turn it: a row of the map's, for a script. For the first kind of
      * 0x140346B30 (read).
      */
-    void UseStatus(const CameraStatus& Status, const LerpOption& Option) noexcept;
+    void UseStatus(const CameraStatus& Status, const LerpOption& Option, const LerpOption& LimitOption) noexcept;
 
 private:
     using Vector = tp::K_MATH::CVector;

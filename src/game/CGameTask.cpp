@@ -279,6 +279,7 @@ void CGameTask::UpdateCamera(float DeltaSeconds)
     if (snow::PlayableManager::GetInstance().GetPlayer() != nullptr)
     {
         CSnowCamera::GetInstance().SetInput(m_PlayerInput);
+        LevelCameras::GetInstance().Update();
         CameraManager::GetInstance().Update(DeltaSeconds);
     }
 }

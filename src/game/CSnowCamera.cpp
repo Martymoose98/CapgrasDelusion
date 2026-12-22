@@ -340,7 +340,7 @@ static bool IsLimit(float Degrees) noexcept
     return std::fabs(Degrees) < kNoLimit;
 }
 
-void CSnowCamera::UseStatus(const CameraStatus& Status, const LerpOption& Option) noexcept
+void CSnowCamera::UseStatus(const CameraStatus& Status, const LerpOption& Option, const LerpOption& LimitOption) noexcept
 {
     static constexpr float kNoLimit = 180.0f;
 
@@ -363,7 +363,7 @@ void CSnowCamera::UseStatus(const CameraStatus& Status, const LerpOption& Option
         m_YawMiddle = Status.m_Yaw * kRadiansPerDegree;
         const float Range = Status.m_YawRange * kRadiansPerDegree;
         const float Now = std::fabs(WrapAngle(m_Yaw - m_YawMiddle));
-        m_YawRange.Start(std::max(Now, Range), Range, Now > Range ? Option : LerpOption::InTime(0.0f, 0.0f));
+        m_YawRange.Start(std::max(Now, Range), Range, Now > Range ? LimitOption : LerpOption::InTime(0.0f, 0.0f));
     }
 
     const float Lowest = Status.m_Pitch - Status.m_PitchRange;
@@ -372,8 +372,8 @@ void CSnowCamera::UseStatus(const CameraStatus& Status, const LerpOption& Option
     const float LowestNow = std::max(m_LowestPitch.Get(), GetStage().m_LowestPitch);
     const float HighestNow = std::min(m_HighestPitch.Get(), GetStage().m_HighestPitch);
 
-    m_LowestPitch.Start(LowestNow, IsLimit(Lowest) ? Lowest : -kNoLimit, IsLimit(Lowest) && Lowest > LowestNow ? Option : AtOnce);
-    m_HighestPitch.Start(HighestNow, IsLimit(Highest) ? Highest : kNoLimit, IsLimit(Highest) && Highest < HighestNow ? Option : AtOnce);
+    m_LowestPitch.Start(LowestNow, IsLimit(Lowest) ? Lowest : -kNoLimit, IsLimit(Lowest) && Lowest > LowestNow ? LimitOption : AtOnce);
+    m_HighestPitch.Start(HighestNow, IsLimit(Highest) ? Highest : kNoLimit, IsLimit(Highest) && Highest < HighestNow ? LimitOption : AtOnce);
 }
 
 /** @brief The first half and the end of 0x14064BA70 (read), for one of its six ranges. */
