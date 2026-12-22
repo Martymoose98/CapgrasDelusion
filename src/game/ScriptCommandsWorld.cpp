@@ -11,6 +11,7 @@
 #include "game/CScriptMan.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
+#include "game/SnowEffectMan.h"
 
 /** @brief Commands about the level, those who are in it, and the picture of it. */
 
@@ -46,6 +47,23 @@ static void SwitchLights(ScriptCall& Call)
     if (Group >= 0 && static_cast<size_t>(Group) < CLightMan::kGroupCount)
     {
         CLightMan::GetInstance().SetGroupOn(static_cast<uint8_t>(Group), IsOn);
+    }
+}
+
+/** @brief A group of the level's effects. 0x140706EF0 and 0x140707140 (read). */
+template <bool IsOn>
+static void SwitchEffects(ScriptCall& Call)
+{
+    const uint32_t Group = static_cast<uint32_t>(Call.GetInt(0)); // a negative one is too large, as in retail
+    SnowEffectMan& Effects = SnowEffectMan::GetInstance();
+
+    if constexpr (IsOn)
+    {
+        Effects.StartGroup(Group);
+    }
+    else
+    {
+        Effects.StopGroup(Group);
     }
 }
 
@@ -168,6 +186,8 @@ static bool WaitForFade(ScriptCall&)
 static constexpr ScriptCommand kWorldCommands[] = {
     { "_ActivateLightWithGroup", &SwitchLights<true> },
     { "_DeactivateLightWithGroup", &SwitchLights<false> },
+    { "_SnowCreateEnvironmentEffect", &SwitchEffects<true> },
+    { "_SnowRemoveEnvironmentEffect", &SwitchEffects<false> },
     { "_TerrainPartsInvisible", &ShowParts<false> },
     { "_TerrainPartsVisible", &ShowParts<true> },
     { "_FadeIn", &Fade<&ScreenFade::ShowPicture> },

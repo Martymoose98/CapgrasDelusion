@@ -2,6 +2,7 @@
 
 #include "capgras/Log.h"
 #include "libtp/eft/ResEfd.h"
+#include "libtp/fwk/ResActionCommand.h"
 #include "libtp/gi/ResEnlightenAlbedo.h"
 #include "libtp/gi/ResEnlightenLightmapUV.h"
 #include "libtp/gi/ResEnlightenSystem.h"
@@ -34,7 +35,7 @@ struct UnbuiltKind
 static constexpr UnbuiltKind kUnbuiltKinds[] = {
     { "rskl", 0x1451EC2B0 },
     { "cta", 0x1451EC250 },    { "pbs", 0x1451EBB00 },    { "pbc", 0x1451EBB60 },
-    { "cuf", 0x1451EC310 },    { "bact", 0x1415561D0 },
+    { "cuf", 0x1451EC310 },
     { "ps_sse", 0x14513FDE0 },     { "msp", 0x14176F320 },
     { "timl", 0x14512D300 },   { "ctf", 0x14512D000 },
     { "ctfl", 0x14512D000 },       { "scrl", 0x14512FB80 },   { "act", 0x14512D0C0 },    { "emt", 0x14512D060 },
@@ -62,6 +63,7 @@ void ResourceManager::RegisterKinds(void)
     m_Factory.Register("efd", [](void) { return std::make_unique<eft::ResEfd>(); });
     m_Factory.Register("cjf", [](void) { return std::make_unique<mot::ResCJF>(); });
     m_Factory.Register("cmfl", [](void) { return std::make_unique<mot::ResMotionPack>(); });
+    m_Factory.Register("bact", [](void) { return std::make_unique<ResActionCommand>(); });
     m_Factory.Register("bxon", [](void) { return std::make_unique<xon::ResXon>(); });
     m_Factory.Register("xap", [](void) { return std::make_unique<res::ResXonAssetParam>(); });
     m_Factory.Register("rmesh", [](void) { return std::make_unique<gx::ResMesh>(); });

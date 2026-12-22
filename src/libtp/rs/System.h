@@ -14,6 +14,7 @@
 #include "libtp/rs/FrameConstants.h"
 #include "libtp/rs/MaterialPassInitializers.h"
 #include "libtp/rs/PassBombCylinder.h"
+#include "libtp/rs/PassEffectParticle.h"
 #include "libtp/rs/PassFog.h"
 #include "libtp/rs/PassFurBlur.h"
 #include "libtp/rs/PassGlitchNoise.h"
@@ -53,7 +54,7 @@ struct SceneCamera
  * scene's constants, PassClear, PassPreZ, PassTextureSky, PassGBuffer, PassLinearDepthCompute, PassShadow, PassShadowBlur,
  * PassGroupLighting and PassLighting: the lamps, the sun and the light of the sky; PassPseudoLightAccumBuffer; PassSsaoCompute,
  * PassSsrCompute and the passes that lay their results over the light; PassFog; PassDistortion, PassDistortionTransparent and
- * PassTransparent; then PassPostProcess and PassOETF.
+ * PassTransparent; PassEffectParticle; then PassPostProcess and PassOETF.
  */
 class System
 {
@@ -78,6 +79,13 @@ public:
     /** @brief The passes that are built, in retail's order. False when the targets cannot be made or the shaders are not there yet. */
     bool Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> Meshes, const SceneLights& Lights,
                 const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t Width, uint32_t Height);
+
+    /** @brief The particles of the pictures from the next Record on. Both have to stay; null for none. */
+    void SetEffects(const effect_lib::EffectDrawLists* pSprites, const effect_lib::EffectTextures* pTextures) noexcept
+    {
+        m_pSprites = pSprites;
+        m_pSpriteTextures = pTextures;
+    }
 
     /** @brief A target of the last Record, for a shader to read; null before it. */
     const rhi::RefPtr<rhi::TextureView>& GetGBuffer(uint32_t Index) const noexcept { return m_GBufferViews[Index]; }
@@ -172,7 +180,12 @@ private:
     static std::optional<float> s_ForcedScale;
     static inline const DefaultDynamicResolutionFrameDeltaTimeErrorEvaluator s_ResolutionEvaluator; // +0x14268
 
+    /** @brief The sprites, behind everything else that is seen through. */
+    void RecordParticles(rhi::CommandList& Commands, const SceneCamera& Camera, uint32_t FrameSlot);
+
     rhi::Device* m_pDevice = nullptr;
+    const effect_lib::EffectDrawLists* m_pSprites = nullptr;
+    const effect_lib::EffectTextures* m_pSpriteTextures = nullptr;
     fnd::SharedHandle<res::ResourcePack> m_ResidentShaders; // system/graphic/libtp/resident_shader
     fnd::SharedHandle<res::ResourcePack> m_Shaders;         // system/graphic/libtp/rs_shader
     fnd::SharedHandle<res::ResourcePack> m_EffectShaders;   // system/graphic/libtp/pfx_shader
@@ -186,6 +199,8 @@ private:
     PassGroupLighting m_GroupLighting;
     PassLighting m_Lighting;
     PassDistortion m_Distortion;
+    PassEffectParticle m_Particles;
+    PassEffectParticle m_BendingParticles; // PassEffectDistortion
     PassPseudoLightAccumBuffer m_PseudoLight;
     PassSsaoCompute m_Ssao;
     PassSSAOComposite m_SsaoComposite;

@@ -321,8 +321,6 @@ void CScriptMan::LookAtPlayer(float DeltaSeconds)
 
 void CScriptMan::Update(float DeltaSeconds)
 {
-    static constexpr float kPlayerRadius_maybe = 0.3f; // CActor's slot 207 has it: +0x14B0
-
     if (!m_bRunsPhases || m_bHasFailed || IsLoading())
     {
         return;
@@ -355,7 +353,8 @@ void CScriptMan::Update(float DeltaSeconds)
     }
 
     const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
-    ActionTargets::GetInstance().Update(pPlayer != nullptr ? &pPlayer->GetMatrix() : nullptr, kPlayerRadius_maybe, m_Pause != 0);
+    ActionTargets::GetInstance().Update(pPlayer != nullptr ? &pPlayer->GetMatrix() : nullptr, pPlayer != nullptr ? pPlayer->GetRadius() : 0.0f,
+                                        m_Pause != 0);
     m_Phase.Update(m_Frame, CGameTask::GetInstance().IsMapRunning(), (m_Pause & Pause_Scripts) != 0);
 }
 

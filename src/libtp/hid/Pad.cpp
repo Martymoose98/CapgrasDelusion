@@ -96,6 +96,16 @@ float Pad::GetLeftStickY(void) const noexcept
     return GetStickValue(m_State.m_LeftStickY, m_State.m_LeftStickX);
 }
 
+float Pad::GetRightStickX(void) const noexcept
+{
+    return GetStickValue(m_State.m_RightStickX, m_State.m_RightStickY);
+}
+
+float Pad::GetRightStickY(void) const noexcept
+{
+    return GetStickValue(m_State.m_RightStickY, m_State.m_RightStickX);
+}
+
 /** @brief Class name from RTTI (vtable 0x140CDFF20, in an unnamed namespace there). */
 class PadRawDeviceWin32 final : public Pad::RawDevice
 {

@@ -21,11 +21,6 @@ static CVector Cross(const CVector& Left, const CVector& Right) noexcept
              Left.m_X * Right.m_Y - Left.m_Y * Right.m_X };
 }
 
-static float GetLength(const CVector& Vector) noexcept
-{
-    return sqrtf(Dot(Vector, Vector));
-}
-
 /** @brief Whether every cell of the sheet is inside the file, and every text ends in it. */
 static bool IsIntact(std::span<const uint8_t> File, const ScriptSheet& Sheet) noexcept
 {
@@ -54,7 +49,7 @@ static bool IsLineCrossed(const ScriptArea& Area, const CVector& Now, const CVec
 
     const CVector End = { Area.m_Unknown0C, Area.m_HalfWidth, Area.m_HalfHeight };
     const CVector Along = End - Area.m_Center;
-    const float Length = GetLength(Along);
+    const float Length = tp::K_MATH::GetLength(Along);
 
     if (Length == 0.0f)
     {
@@ -63,7 +58,7 @@ static bool IsLineCrossed(const ScriptArea& Area, const CVector& Now, const CVec
 
     const CVector Direction = Along * (1.0f / Length);
     const CVector Side = Cross(Direction, kUp);
-    const float SideLength = GetLength(Side);
+    const float SideLength = tp::K_MATH::GetLength(Side);
 
     if (SideLength == 0.0f)
     {

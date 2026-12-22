@@ -1,0 +1,186 @@
+#include "game/ActorActionModel.h"
+
+#include <cmath>
+#include <cstring>
+#include <span>
+
+#include "libtp/fnd/Hash.h"
+
+namespace snow
+{
+
+using tp::K_MATH::CMatrix;
+using tp::K_MATH::CVector;
+
+bool ActorActionModel::IsActionPlaying(const char* Name) const noexcept
+{
+    if (!m_Commands.IsPlaying() || Name == nullptr || *Name == '\0')
+    {
+        return m_Commands.IsPlaying();
+    }
+
+    const char* const pList = m_Commands.GetListName();
+
+    return pList != nullptr && strcmp(pList, Name) == 0;
+}
+
+void ActorActionModel::OnActionStart(const char* Name) noexcept
+{
+    m_pBlend = nullptr;
+
+    if (m_pNextBlends != nullptr)
+    {
+        static constexpr uint32_t kHashOfNoName = 0x811C9DC5;
+
+        const uint32_t Hash = tp::fnd::HashText(Name);
+        const command::SetBlends::Entry* pForOthers = nullptr;
+
+        for (const command::SetBlends::Entry& Entry : std::span(m_pNextBlends->m_Entries.Get(), m_pNextBlends->m_Count))
+        {
+            if (Entry.m_Action.m_Hash == Hash)
+            {
+                m_pBlend = &Entry;
+            }
+            else if (Entry.m_Action.m_Hash == kHashOfNoName)
+            {
+                pForOthers = &Entry;
+            }
+        }
+
+        m_pBlend = m_pBlend != nullptr ? m_pBlend : pForOthers;
+        m_pNextBlends = nullptr;
+    }
+
+    m_Flags.reset();
+    m_ActionMessages.clear();
+    m_RootWayRate = 0.0f;
+    m_RootTurnRate = 0.0f;
+    m_bRootAlongStick = false;
+}
+
+void ActorActionModel::OnStateChange(void) noexcept
+{
+    m_Flags.reset();
+    m_ActionMessages.clear();
+    m_StateMessages.clear();
+    m_StateNumber = (m_StateNumber + 1) % m_NextStateMessages.size();
+    m_NextStateMessages[m_StateNumber].clear();
+}
+
+void ActorActionModel::PlayActionMotion(const char* Name, float StartFrame, float BlendFrames, float BlendCurve)
+{
+    if (Name == nullptr || *Name == '\0')
+    {
+        return;
+    }
+
+    if (m_pBlend != nullptr)
+    {
+        const char* const pOnly = m_pBlend->m_Motion.Get();
+        const bool IsNamed = pOnly != nullptr && *pOnly != '\0';
+
+        if (!IsNamed || (m_MotionWork.Find(Name) == m_MotionWork.Find(pOnly)) == (m_pBlend->m_bNotThatMotion == 0))
+        {
+            BlendFrames = m_pBlend->m_BlendFrames;
+            BlendCurve = m_pBlend->m_BlendCurve;
+        }
+
+        m_pBlend = nullptr;
+    }
+
+    m_MotionWork.Play(Name, BlendFrames, BlendCurve, StartFrame);
+}
+
+void ActorActionModel::SetRootWayRate(float Rate, bool AlongStick) noexcept
+{
+    m_RootWayRate = Rate;
+    m_bRootAlongStick = AlongStick;
+}
+
+void ActorActionModel::AddRootWay(const CVector& Stick) noexcept
+{
+    if (m_RootWayRate == 0.0f && m_RootTurnRate == 0.0f)
+    {
+        return;
+    }
+
+    const CMatrix Step = GetMotion().GetRootStep(MotionWork::Layer_WholeBody);
+    CVector Way = Step.GetColumn(tp::K_MATH::kTranslationColumn);
+    const float StickLength = tp::K_MATH::GetLength(Stick);
+
+    if (m_bRootAlongStick && StickLength > 0.0f)
+    {
+        Way = Stick * (1.0f / StickLength) * tp::K_MATH::GetLength(Way);
+    }
+
+    if (m_RootTurnRate != 0.0f)
+    {
+        // Retail turns the whole matrix by the step, or by a part of it, and keeps of that only the way it then looks.
+        const CVector Forward = Step.GetColumn(tp::K_MATH::kForwardColumn);
+        const CMatrix Turned = tp::K_MATH::MakeRotationY(std::atan2(Forward.m_X, Forward.m_Z) * m_RootTurnRate) * m_Matrix;
+        const CVector Ahead = Turned.GetColumn(tp::K_MATH::kForwardColumn);
+        CMatrix Upright = tp::K_MATH::MakeRotationY(std::atan2(Ahead.m_X, Ahead.m_Z));
+        Upright.SetColumn(tp::K_MATH::kTranslationColumn, GetPosition());
+        SetMatrix(Upright);
+    }
+
+    AddWay(Way * m_RootWayRate);
+}
+
+const command::ReserveCallCommandList* ActorActionModel::Take(MessageMap& Messages, uint32_t Hash, bool Forget)
+{
+    const auto Found = Messages.find(Hash);
+
+    if (Found == Messages.end())
+    {
+        return nullptr;
+    }
+
+    const command::ReserveCallCommandList* const pCommand = Found->second;
+
+    if (Forget)
+    {
+        Messages.erase(Found);
+    }
+
+    return pCommand;
+}
+
+const command::ReserveCallCommandList* ActorActionModel::FindMessage(const char* Name, bool Forget)
+{
+    const uint32_t Hash = tp::fnd::HashText(Name);
+    const command::ReserveCallCommandList* const pOfAction = Take(m_ActionMessages, Hash, Forget);
+
+    return pOfAction != nullptr ? pOfAction : Take(m_StateMessages, Hash, Forget);
+}
+
+const command::ReserveCallCommandList* ActorActionModel::FindMessageOfStateBefore(const char* Name, bool Forget)
+{
+    return Take(m_NextStateMessages[(m_StateNumber + 1) % m_NextStateMessages.size()], tp::fnd::HashText(Name), Forget);
+}
+
+void ActorActionModel::LeaveMessage(const command::ReserveCallCommandList& Command, bool ForNextState)
+{
+    MessageMap& Messages = ForNextState                                                       ? m_NextStateMessages[m_StateNumber]
+                           : Command.m_Scope == command::ReserveCallCommandList::Scope::State ? m_StateMessages
+                                                                                              : m_ActionMessages;
+    const char* const pList = Command.m_List.Get();
+    const bool HasList = pList != nullptr && *pList != '\0';
+    const char* const pName = Command.m_Message.Get() != nullptr && *Command.m_Message.Get() != '\0' ? Command.m_Message.Get() : pList;
+
+    if (pName == nullptr)
+    {
+        return;
+    }
+
+    if (HasList)
+    {
+        Messages[tp::fnd::HashText(pName)] = &Command;
+    }
+    else
+    {
+        Messages.erase(tp::fnd::HashText(pName));
+    }
+}
+
+} // namespace snow

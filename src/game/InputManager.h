@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "game/MenuInput.h"
+#include "game/PlayerInput.h"
 #include "libtp/fwk/Win32Application.h"
 #include "libtp/hid/Keyboard.h"
 #include "libtp/hid/Mouse.h"
@@ -54,6 +55,9 @@ public:
     /** @brief 0x140075F30 (read). */
     const MenuInput& GetMenuInput(void) const noexcept { return m_MenuInput; }
 
+    /** @brief The sticks and buttons of the game itself. Nothing while the window is not the active one. Part of 0x1406BCB40 (read). */
+    const PlayerInput& GetPlayerInput(void) const noexcept { return m_PlayerInput; }
+
     /** @brief The devices as this frame sees them; of the pads the player's. Ours, for the camera that looks at a map. */
     const tp::hid::Keyboard& GetKeyboard(void) const noexcept { return m_Keyboard; }
     const tp::hid::PadRawState& GetPadState(void) const noexcept { return m_Pads[m_PlayerPad].GetState(); }
@@ -62,6 +66,8 @@ public:
     UnitPoint ToUnitPoint(int32_t X, int32_t Y) const;
 
 private:
+    void UpdatePlayerInput(void) noexcept;
+
     std::atomic<HWND> m_hWindow = nullptr; // set last, when the devices are there
     tp::hid::Keyboard::RawDevice* m_KeyboardDevice = nullptr;
     tp::hid::Mouse::RawDevice* m_MouseDevice = nullptr;
@@ -75,4 +81,5 @@ private:
     bool m_bDecidesWithA = true;
     WalkKeys m_WalkKeys;
     MenuInput m_MenuInput;                                       // +0x13F8
+    PlayerInput m_PlayerInput;
 };

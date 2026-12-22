@@ -598,6 +598,11 @@ Behind the lighting, onto the lit picture, in this order (read):
 
 In C++: `src/libtp/rs/PassMaterialEffects.*`, `src/libtp/gx/PassBindings.*`.
 
+**The particles** come last. PassEffectParticle 0x1408a67f0 draws meshes among them, then the sprites of the whole frame from one vertex buffer, in
+runs with the same shader, blend, depth test and texture (0x14081f5d0). PassEffectDistortion 0x1408c1960 does the same with the sprites that bend a
+copy of the picture. Who gets into the buffer, and in which order: [effects.md](formats/effects.md), section 8. In C++:
+`src/libtp/rs/PassEffectParticle.*`, `src/libtp/effect_lib/EffectDrawList.*` and `EffectShaders.*`.
+
 ## 8. The way to the screen
 
 ### 8.1 The frame's targets

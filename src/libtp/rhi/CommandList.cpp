@@ -469,7 +469,10 @@ void CommandList::DrawIndexed(uint32_t IndexCount, uint32_t FirstIndex, int32_t 
 
 void CommandList::ClearTarget(const DrawLump& Targets, const float (&Color)[4])
 {
-    Record(ClearTargetCommand{ Targets.GetTargets().front()->GetView(), { Color[0], Color[1], Color[2], Color[3] } });
+    for (const RefPtr<RenderTargetView>& Target : Targets.GetTargets())
+    {
+        Record(ClearTargetCommand{ Target->GetView(), { Color[0], Color[1], Color[2], Color[3] } });
+    }
 }
 
 void CommandList::ClearDepth(const DrawLump& Targets, float Depth)

@@ -76,6 +76,9 @@ public:
     float GetWeight(void) const noexcept { return m_Weight; }
     bool IsLooping(void) const noexcept { return m_bLoops; }
 
+    /** @brief Whether it still becomes more or less. Inlined in 0x140675280 (read). */
+    bool IsFading(void) const noexcept { return m_Weight != m_FadeTo; }
+
     /** @brief Whether the last step reached the end, or in a loop went over it. */
     bool HasEnded(void) const noexcept { return m_bEnded; }
 

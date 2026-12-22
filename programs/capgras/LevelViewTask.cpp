@@ -9,16 +9,18 @@
 #include <d3dcompiler.h>
 
 #include "capgras/Log.h"
-#include "game/ActionTargets.h"
 #include "game/ActorMan.h"
 #include "game/BgManager.h"
+#include "game/CCamera.h"
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
+#include "game/CSnowCamera.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/InputManager.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
+#include "game/SnowEffectMan.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gi/GiManager.h"
 #include "libtp/gx/GxCentral.h"
@@ -226,28 +228,51 @@ void LevelViewTask::CreateModel(void)
     }
 }
 
-void LevelViewTask::LookOverPlayer(void)
+bool LevelViewTask::IsPlaying(void) const noexcept
 {
-    static constexpr tp::K_MATH::CVector kBehind = { 0.0f, 1.9f, -4.0f }; // seen from the player, who looks along z
-    static constexpr float kHalfTurn = 180.0f;
-    static constexpr float kDown = -8.0f;
+    return !m_Start && snow::PlayableManager::GetInstance().GetPlayer() != nullptr;
+}
 
-    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
+{
+    const std::vector<HandStep>& Hands = m_ModelChoice.m_Hands;
 
-    if (pPlayer == nullptr)
+    if (Hands.empty())
     {
-        return;
+        return InputManager::GetInstance().GetPlayerInput();
     }
 
-    const tp::K_MATH::CMatrix& Place = pPlayer->GetMatrix();
-    const tp::K_MATH::CVector Ahead = Place.GetColumn(2);
-    const tp::K_MATH::CVector Feet = pPlayer->GetPosition();
-    capgras::Log("the player stands at (%.2f %.2f %.2f), %s", Feet.m_X, Feet.m_Y, Feet.m_Z,
-                 pPlayer->GetFloor().m_bHit ? "on the floor" : "without a floor");
+    PlayerInput Input;
+    m_PlayedSeconds += DeltaSeconds;
 
-    if (!m_Start)
+    if (m_Hand < Hands.size() && Hands[m_Hand].m_Seconds <= m_PlayedSeconds)
     {
-        m_View = { tp::K_MATH::Transform(Place, kBehind), atan2f(Ahead.m_X, Ahead.m_Z) / kRadiansPerDegree + kHalfTurn, kDown };
+        Input = Hands[m_Hand++].m_Input;
+        const snow::ActorPlayable& Player = *snow::PlayableManager::GetInstance().GetPlayer();
+        const tp::K_MATH::CVector Place = Player.GetPosition();
+        capgras::Log("%.2f s: the player is at (%.2f %.2f %.2f), in mode %d", m_PlayedSeconds, Place.m_X, Place.m_Y, Place.m_Z,
+                     static_cast<int32_t>(Player.GetController().m_Mode));
+    }
+    else if (m_Hand > 0)
+    {
+        Input = Hands[m_Hand - 1].m_Input;
+        Input.m_bJumpPressed = false;
+        Input.m_bUsePressed = false;
+    }
+
+    return Input;
+}
+
+void LevelViewTask::ChoosePicture(void) noexcept
+{
+    const tp::hid::Keyboard& Keys = InputManager::GetInstance().GetKeyboard();
+
+    for (uint32_t Index = 0; Index <= kFinishedPicture; ++Index)
+    {
+        if (Keys.IsPressed(static_cast<KeyCode>(static_cast<uint32_t>(KeyCode::Digit0) + Index)))
+        {
+            m_Shown = Index;
+        }
     }
 }
 
@@ -287,14 +312,6 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
     {
         PlayMotion(m_Motion + 1);
     }
-
-    for (uint32_t Index = 0; Index <= kFinishedPicture; ++Index)
-    {
-        if (Keys.IsPressed(static_cast<KeyCode>(static_cast<uint32_t>(KeyCode::Digit0) + Index)))
-        {
-            m_Shown = Index;
-        }
-    }
 }
 
 tp::rs::SceneCamera LevelViewTask::MakeCamera(void) const
@@ -303,10 +320,18 @@ tp::rs::SceneCamera LevelViewTask::MakeCamera(void) const
 
     const StageSettings& Surroundings = StageEnvironmentManager::GetInstance().GetSettings();
 
+    if (IsPlaying())
+    {
+        const CameraState& Camera = CameraManager::GetInstance().GetState();
+
+        return { Camera.m_View, Camera.m_VerticalFieldOfView, Surroundings.m_NearClip, Surroundings.m_FarClip };
+    }
+
     return { tp::K_MATH::Inverse(MakePlace(m_View)), kFieldOfView, Surroundings.m_NearClip, Surroundings.m_FarClip };
 }
 
-/** @brief Retail asks for the player's place and lets a script change the surroundings (LIB_SNOW_ENV_CB_ADD); here it is the camera's. */
+/** @brief Retail asks for the player's place and lets a script change the surroundings (LIB_SNOW_ENV_CB_ADD); without a player it is the
+ * camera's here. */
 void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
 {
     StageEnvironmentManager& Environment = StageEnvironmentManager::GetInstance();
@@ -336,19 +361,15 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
     snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
     const bool HasStarted = Scripts.GetPhase().GetStep() > PhaseScriptManager::Step::StartRuns && !Scripts.GetPhase().HasEnded();
 
-    // Nobody walks yet: --place says where the player goes as soon as the script is ready.
-    if (m_ModelChoice.m_bMovesPlayer && HasStarted && pPlayer != nullptr)
+    // For a short way to a place: --place says where the player goes as soon as the script is ready.
+    if (m_ModelChoice.m_bMovesPlayer && m_ModelChoice.m_PackName.empty() && HasStarted && pPlayer != nullptr)
     {
         m_ModelChoice.m_bMovesPlayer = false;
         tp::K_MATH::CMatrix Place = tp::K_MATH::MakeRotationY(m_ModelChoice.m_Place.m_Yaw * kRadiansPerDegree);
         Place.SetColumn(tp::K_MATH::kTranslationColumn, m_ModelChoice.m_Place.m_Position);
         pPlayer->PlaceAt(Place, true);
-        LookOverPlayer();
-    }
-
-    if (HasStarted && InputManager::GetInstance().GetMenuInput().IsDecidePressed() && ActionTargets::GetInstance().Press())
-    {
-        capgras::Log("the player uses what is there");
+        CSnowCamera::GetInstance().Follow(*pPlayer, pPlayer->GetPlayerNumber() == snow::PlayerSeed::kBoy);
+        CameraManager::GetInstance().Update();
     }
 
     Scripts.Update(DeltaSeconds);
@@ -417,11 +438,20 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         }
 
         CreateModel();
-        LookOverPlayer();
         m_bIsCollected = true;
     }
 
-    MoveCamera(Frame.m_DeltaSeconds);
+    ChoosePicture();
+
+    if (IsPlaying())
+    {
+        Game.SetPlayerInput(GetHands(Frame.m_DeltaSeconds));
+        m_View.m_Position = snow::PlayableManager::GetInstance().GetPlayer()->GetPosition(); // whose surroundings count
+    }
+    else
+    {
+        MoveCamera(Frame.m_DeltaSeconds);
+    }
 
     if (m_bIsCollected && StageEnvironmentManager::GetInstance().HasStage())
     {
@@ -435,6 +465,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     if (m_bIsCollected && CScriptMan::GetInstance().IsChangingMap())
     {
         GxRenderSystem::GetInstance().GetDevice().WaitIdle();
+        m_EffectMeshes.Clear();
         m_Background.Clear();
         m_bIsCollected = false;
     }
@@ -547,9 +578,16 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     m_Surroundings.SetLights(Lights, m_Ev);
     m_Background.SetLamps(Lights);
 
-    m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()));
-
     const tp::rs::SceneCamera Camera = MakeCamera();
+    SnowEffectMan& Effects = SnowEffectMan::GetInstance();
+    Effects.Draw(Camera, static_cast<float>(Window.m_Width) / static_cast<float>(Window.m_Height));
+    m_Renderer.SetEffects(&Effects.GetDrawLists(), &Effects.GetTextures());
+    m_EffectMeshes.Update(Effects, Meshes);
+
+    // Ours: the solver gets the lamps of the level alone, since those of the effects flicker. What retail's gets was not looked at.
+    m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()));
+    Effects.AddLamps(Lights);
+
     m_Renderer.SetClipBoxes(BgManager::GetInstance().FindHiddenBoxes(
         tp::K_MATH::Inverse(Camera.m_View).GetColumn(tp::K_MATH::kTranslationColumn)));
 
@@ -581,6 +619,8 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 bool LevelViewTask::OnFinalize(void)
 {
     m_Background.Clear();
+    m_EffectMeshes.Clear();
+    SnowEffectMan::GetInstance().Clear();
     ActorMan::GetInstance().DeleteAll();
     m_ModelPack.Reset();
     tp::gi::GiManager::GetInstance().Finalize();

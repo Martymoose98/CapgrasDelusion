@@ -25,9 +25,21 @@ CVector operator*(const CVector& Left, float Factor) noexcept
     return { Left.m_X * Factor, Left.m_Y * Factor, Left.m_Z * Factor };
 }
 
-static float Dot(const CVector& Left, const CVector& Right) noexcept
+float DotProduct(const CVector& Left, const CVector& Right) noexcept
 {
     return Left.m_X * Right.m_X + Left.m_Y * Right.m_Y + Left.m_Z * Right.m_Z;
+}
+
+float GetLength(const CVector& Vector) noexcept
+{
+    return std::sqrt(DotProduct(Vector, Vector));
+}
+
+CVector GetDirection(const CVector& Vector) noexcept
+{
+    const float Length = GetLength(Vector);
+
+    return Length > 0.0f ? Vector * (1.0f / Length) : Vector;
 }
 
 static CVector Cross(const CVector& Left, const CVector& Right) noexcept
@@ -109,11 +121,6 @@ CMatrix ScaleAxes(const CMatrix& Matrix, const CVector& Scale) noexcept
     Result.SetColumn(2, Matrix.GetColumn(2) * Scale.m_Z);
 
     return Result;
-}
-
-static float GetLength(const CVector& Vector) noexcept
-{
-    return sqrtf(Dot(Vector, Vector));
 }
 
 CVector GetScale(const CMatrix& Matrix) noexcept
@@ -279,7 +286,7 @@ CMatrix Inverse(const CMatrix& Matrix) noexcept
     const CVector Y = Matrix.GetColumn(1);
     const CVector Z = Matrix.GetColumn(2);
     const CVector Position = Matrix.GetColumn(kTranslationColumn);
-    const float Determinant = Dot(X, Cross(Y, Z));
+    const float Determinant = DotProduct(X, Cross(Y, Z));
 
     if (fabsf(Determinant) < kSmallestDeterminant)
     {
@@ -295,7 +302,7 @@ CMatrix Inverse(const CMatrix& Matrix) noexcept
         Result.m_Rows[Row][0] = Scaled.m_X;
         Result.m_Rows[Row][1] = Scaled.m_Y;
         Result.m_Rows[Row][2] = Scaled.m_Z;
-        Result.m_Rows[Row][kTranslationColumn] = -Dot(Scaled, Position);
+        Result.m_Rows[Row][kTranslationColumn] = -DotProduct(Scaled, Position);
     }
 
     return Result;

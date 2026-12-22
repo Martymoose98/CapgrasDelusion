@@ -59,6 +59,7 @@ private:
     static bool TakesPart(const CActor& Actor) noexcept;
 
     std::vector<std::unique_ptr<CActor>> m_Actors;  // +0x00
+    uint32_t m_Frame = 0;                           // retail asks the game's clock: 0x144B1D358
     std::vector<std::unique_ptr<CActor>> m_Removed; // +0x66078
     uint32_t m_NextNumber = 0;                      // +0x67BA4
 };
