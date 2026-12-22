@@ -15,6 +15,7 @@ enum class KeyCode : uint8_t
     None = 0,
     A = 1,
     D = 4,
+    F = 6,
     S = 19,
     W = 23,
     Digit0 = 27,

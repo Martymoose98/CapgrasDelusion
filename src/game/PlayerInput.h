@@ -16,6 +16,7 @@ struct PlayerInput
     StickInput m_Look;           // of the stick and the arrow keys
     StickInput m_LookMouse;      // how far the mouse has moved, in pixels
     bool m_bJumpPressed = false; // logical button 0x2000009
+    bool m_bUsePressed = false;  // logical button 0x2000011: a door, somebody to talk to
     bool m_bResetsView = false;  // the right stick is pressed
 };
 
