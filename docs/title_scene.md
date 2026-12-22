@@ -4,7 +4,7 @@ What stands behind the title menu, where it stands, and when it is there. Read f
 the files it names; nothing was run. How sure each claim is, and which executable the addresses belong to:
 [README](../README.md#how-to-read-the-notes).
 
-In C++: `src/game/TitleScene.h` (the whole scene for whoever draws it), `TitleBG.h`, `BgManager.h`, `ResLevel.h`, `LightManager.h`,
+In C++: `src/game/TitleScene.h` (the whole scene for whoever draws it), `TitleBG.h`, `BgManager.h`, `ResLevel.h`, `CLightMan.h`,
 `CTitleTask.h`, `CCamera.h`, `CTask.h`.
 
 ## 1. The short version
@@ -63,7 +63,7 @@ record        u32 type, u32 id, then by type
 ```
 
 A table of 31 functions takes the records by type (0x140661580). `BgManager` can refuse a whole layer (0x1400F2810). Types 8, 10 and 11
-are read here; 6, 12, 13, 15 to 18 and 23 to 30 have a function too, the others are ignored.
+are read here; all of them are in [levels.md](formats/levels.md).
 
 **Type 8, a mesh** (0x1400F30D0):
 

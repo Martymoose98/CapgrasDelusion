@@ -87,13 +87,30 @@ static bool ParseKeys(const std::string& Text, std::vector<KeyPress>& Result)
     return !Result.empty();
 }
 
+/** @brief "a_mount_field_01,a_desert_field_02". */
+static std::vector<std::string> SplitNames(const std::string& Text)
+{
+    std::vector<std::string> Names;
+
+    for (size_t Start = 0; Start < Text.size();)
+    {
+        const size_t End = std::min(Text.find(',', Start), Text.size());
+        Names.push_back(Text.substr(Start, End - Start));
+        Start = End + 1;
+    }
+
+    return Names;
+}
+
 const char* Options::GetUsage(void) noexcept
 {
     return "capgras [--game <game folder>] [--start logos|title|menu] [--language jp|en|fr|de|it|es|cs|ct|kr]\n"
            "        [--ending a|b|c|d|e] [--save <file>|none]\n"
            "capgras [--game <game folder>] --textures | --texture <PACK> [--first <texture>]\n"
+           "capgras [--game <game folder>] --map <name>,...\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
+           "The third loads maps, one after the other, says what is in them and ends; nothing draws a map yet.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug]\n"
@@ -185,6 +202,11 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     {
         m_PackName = Value;
         m_bShowsTextures = true;
+    }
+    else if (Name == "--map")
+    {
+        m_MapNames = SplitNames(Value);
+        return !m_MapNames.empty();
     }
     else if (Name == "--first")
     {

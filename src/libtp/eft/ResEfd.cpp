@@ -7,11 +7,10 @@
 namespace tp::eft
 {
 
-static constexpr char kKpkMagic[4] = { 'K', 'P', 'K', '\x7F' };
 static constexpr char kTableMagic[4] = { 'C', 'T', 'F', 'd' };
 
 /** @brief The parts of an .efd (measured in the title's; what the others hold is in docs/title_scene.md). */
-enum EfdPart : uint32_t
+enum EfdPart : int32_t
 {
     EfdPart_Effects = 0,
     EfdPart_Emitters = 1,
@@ -19,20 +18,6 @@ enum EfdPart : uint32_t
     EfdPart_Animations = 6, // a KPK of its own
     EfdPart_Names = 7,
 };
-
-/** @brief A part of a KPK, or null. */
-static const uint8_t* FindPart(const capgras::ByteRange& Bytes, const uint8_t* File, uint32_t Index) noexcept
-{
-    const auto* Header = reinterpret_cast<const KpkHeader*>(File);
-
-    if (!Bytes.Contains(Header, sizeof(KpkHeader)) || memcmp(Header->m_Magic, kKpkMagic, sizeof(kKpkMagic)) != 0 ||
-        Index >= Header->m_Count || !Bytes.ContainsArray(Header->m_Offsets, Header->m_Count) || Header->m_Offsets[Index] == 0)
-    {
-        return nullptr;
-    }
-
-    return File + Header->m_Offsets[Index];
-}
 
 template <typename Record>
 ResEfd::Table<Record> ResEfd::FindTable(const uint8_t* Part) const noexcept
@@ -53,15 +38,15 @@ ResEfd::Table<Record> ResEfd::FindTable(const uint8_t* Part) const noexcept
 void ResEfd::Init(void)
 {
     const capgras::ByteRange Bytes(GetHeader().data(), GetHeader().size());
-    const uint8_t* File = GetHeader().data();
+    const res::Kpk File(GetHeader());
 
-    m_Effects = FindTable<EffectRecord>(FindPart(Bytes, File, EfdPart_Effects));
-    m_Emitters = FindTable<EmitterRecord>(FindPart(Bytes, File, EfdPart_Emitters));
-    m_Particles = FindTable<ParticleRecord>(FindPart(Bytes, File, EfdPart_Particles));
-    m_pAnimations = FindPart(Bytes, File, EfdPart_Animations);
+    m_Effects = FindTable<EffectRecord>(File.GetPart(EfdPart_Effects));
+    m_Emitters = FindTable<EmitterRecord>(File.GetPart(EfdPart_Emitters));
+    m_Particles = FindTable<ParticleRecord>(File.GetPart(EfdPart_Particles));
+    m_Animations = res::Kpk(File.GetBytes(EfdPart_Animations));
 
     // The names have no head but their number.
-    const auto* NameCount = reinterpret_cast<const uint32_t*>(FindPart(Bytes, File, EfdPart_Names));
+    const auto* NameCount = reinterpret_cast<const uint32_t*>(File.GetPart(EfdPart_Names));
 
     if (Bytes.Contains(NameCount, sizeof(uint32_t)) &&
         Bytes.ContainsArray(reinterpret_cast<const NameRecord*>(NameCount + 1), *NameCount))
@@ -101,9 +86,8 @@ const ParticleRecord* ResEfd::GetParticle(int32_t Index) const noexcept
 effect_lib::CEmtPlayer ResEfd::GetAnimation(int32_t Index) const noexcept
 {
     const capgras::ByteRange Bytes(GetHeader().data(), GetHeader().size());
-    const uint8_t* File = Index >= 0 ? FindPart(Bytes, m_pAnimations, static_cast<uint32_t>(Index)) : nullptr;
 
-    return effect_lib::CEmtPlayer(Bytes, reinterpret_cast<const effect_lib::EmtHeader*>(File));
+    return effect_lib::CEmtPlayer(Bytes, reinterpret_cast<const effect_lib::EmtHeader*>(m_Animations.GetPart(Index)));
 }
 
 } // namespace tp::eft

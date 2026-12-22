@@ -31,6 +31,8 @@ struct Options
     std::string m_PackName;
     std::string m_TextureName;
 
+    std::vector<std::string> m_MapNames; // empty: the title
+
     std::string m_CapturePath;
     uint64_t m_CaptureFrame = kFirstShownFrame;
     uint64_t m_FrameCount = 0;    // 0: until the window is closed

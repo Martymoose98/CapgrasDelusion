@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <span>
 #include <string>
@@ -25,8 +27,9 @@ struct PartVisibility
 void ApplyPartGroup(const char* PartName, uint32_t Group, bool Shows, PartVisibility& Part);
 
 /**
- * @brief The background: the level's meshes, lights and gimmicks. Class name, StaticMesh and the singleton are retail's (RTTI). Built so
- * far: what the title's level needs, meshes and lights.
+ * @brief The background: takes a level apart and keeps its meshes, local sky lights, ladders and gimmicks; lights and areas go to those who
+ * have to do with them. One level at a time. Class name, StaticMesh, LocalSkylightData, GimmickData, EMTGimmickInfo and the singleton are
+ * retail's (RTTI).
  */
 class BgManager
 {
@@ -40,11 +43,18 @@ public:
         /** @brief What the groups switched so far make of a part. Ours: retail writes it into the mesh's parts. */
         PartVisibility GetPart(const char* PartName) const;
 
+        /** @brief How much of it is there for a camera at this place: 0 for nothing, 1 for all. 0x1400EF720 (read). */
+        float GetCameraFade(const tp::K_MATH::CVector& Camera) const noexcept;
+
         tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack; // +0x08
         float m_Scale = 1.0f;                                // +0x10
         tp::K_MATH::CQuaternion m_Rotation;                  // +0x14
         tp::K_MATH::CVector m_Position;                      // +0x24
-        uint32_t m_Id = 0;                                   // +0x75E0
+        uint32_t m_Id = 0;                                   // +0x75E0, by which the level's _gi PACK knows the mesh (0x1400F19B0, read)
+        uint8_t m_Unknown66 = 0;                             // +0x75E4
+        bool m_bFades_maybe = false;                         // +0x75E5
+        bool m_bCameraFade = false;                          // +0x75F4
+        LevelMeshFade m_CameraFade = {};                     // +0x75F8
         tp::K_MATH::CMatrix m_World;
 
         struct GroupSwitch
@@ -56,14 +66,71 @@ public:
         std::vector<GroupSwitch> m_Switches;
     };
 
+    /** @brief All places of one mesh, drawn together: plants, rocks. 0x14061B130 (read); the name is ours. */
+    struct InstancedMesh
+    {
+        static constexpr size_t kMaxInstances = 2048; // 0x14061E390: the ones behind are left out
+
+        struct Instance
+        {
+            tp::K_MATH::CMatrix m_World;
+            uint8_t m_Unknown66 = 0;
+        };
+
+        tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack;
+        std::vector<Instance> m_Instances;
+    };
+
+    /** @brief A picture of the surroundings, taken inside the level, and the box in which it is used. Name from RTTI. */
+    struct LocalSkylightData
+    {
+        tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack;
+        const LevelLocalSkyLight* m_pRecord = nullptr;
+    };
+
+    /** @brief An object that is there from the start. Name from RTTI. */
+    struct GimmickData
+    {
+        std::string m_Name;
+        tp::K_MATH::CVector m_Position;
+        tp::K_MATH::CVector m_Angles; // degrees
+        tp::K_MATH::CVector m_Scale;
+    };
+
+    /** @brief An object that an animation of an event moves. Name from RTTI. */
+    struct EMTGimmickInfo
+    {
+        const char* m_Name; // without the folder; the bytes are the level's
+        int32_t m_Number;
+        uint32_t m_Id;
+    };
+
+    /** @brief 0x140408E30 (read). */
+    struct Ladder
+    {
+        tp::K_MATH::CVector m_Lower;
+        tp::K_MATH::CVector m_Upper;
+        tp::K_MATH::CVector m_Forward; // from the turn of the first of the two ends
+        int32_t m_Number = 0;
+    };
+
     /** @brief 0x140119900 (read). */
     static BgManager& GetInstance(void);
 
     /** @brief Asks for the PACK snow/bg/<Level>. 0x1400F2DC0 (read). */
     void Load(const char* Level);
 
+    /**
+     * @brief Leaves a layer out of the next level: the scripts' _AddProhibitedWorkId. 0x1400EF590 and 0x1406E4330 (read).
+     * @return false for one that is left out already.
+     */
+    bool AddProhibitedLayer(xp::LevelWorkID Layer);
+
+    /** @brief 0x1400F2810 (read). */
+    bool IsProhibitedLayer(xp::LevelWorkID Layer) const noexcept;
+
     /** @brief Whether that PACK is there. */
-    bool IsLevelReady(void) const noexcept { return m_Level && m_Level->IsReady(); }
+    bool IsLevelReady(void) const noexcept { return m_Level && m_Level->IsReady() && !(m_MeshParam && m_MeshParam->IsLoading()); }
     bool HasLevel(void) const noexcept { return static_cast<bool>(m_Level); }
 
     /** @brief Whether a PACK of the level could not be loaded. Ours: retail would wait for ever. */
@@ -75,18 +142,56 @@ public:
     /** @brief 0x1400F2760 (read). */
     bool AreMeshesReady(void) const noexcept;
 
+    /** @brief Whether a PACK of the level is still on its way. Ours. */
+    bool IsLoading(void) const noexcept;
+
     /** @brief Shows or hides a group of parts of every mesh. The loops of 0x14042CE60 over 0x14015A050 (read). */
     void SetPartGroupShown(uint32_t Group, bool Shows);
 
-    /** @brief 0x1400F2C10 (read). */
+    /** @brief 0x1400F2C10 and 0x1400EFFB0 (read), which lets go of the meshes a little later. */
     void Unload(void) noexcept;
+
+    /** @brief Forgets the layers to leave out. 0x1400F2460 (read), called once, when the game itself starts. */
+    void ClearProhibitedLayers(void) noexcept { m_ProhibitedLayers.clear(); }
 
     std::span<const std::unique_ptr<StaticMesh>> GetStaticMeshes(void) const noexcept { return m_StaticMeshes; }
 
-private:
-    void AddRecord(uint8_t Group, const LevelRecord& Record);
-    void AddStaticMesh(const LevelStaticMesh& Record);
+    /** @brief By the hash of the PACK's name. */
+    const std::map<uint32_t, InstancedMesh>& GetInstancedMeshes(void) const noexcept { return m_InstancedMeshes; }
 
-    tp::fnd::SharedHandle<tp::res::ResourcePack> m_Level;    // +0x177A0
-    std::vector<std::unique_ptr<StaticMesh>> m_StaticMeshes; // +0x177D0
+    std::span<const LocalSkylightData> GetLocalSkyLights(void) const noexcept { return m_LocalSkyLights; }
+    std::span<const LevelClipBoxes* const> GetClipBoxes(void) const noexcept { return m_ClipBoxes; }
+    std::span<const GimmickData> GetGimmicks(void) const noexcept { return m_Gimmicks; }
+    std::span<const EMTGimmickInfo> GetEmtGimmicks(void) const noexcept { return m_EmtGimmicks; }
+
+    /** @brief Pairs up the ends of the ladders. 0x1400F1150 (read). */
+    std::vector<Ladder> MakeLadders(void) const;
+
+    /** @brief The level that is there, or null. Ours, for those who are not built yet and need its records. */
+    const LevelData* GetLevel(void) const noexcept;
+
+private:
+    struct LadderEnd
+    {
+        int32_t m_Number;
+        tp::K_MATH::CVector m_Position;
+        tp::K_MATH::CVector m_Angles;
+    };
+
+    void AddRecord(uint8_t Group, const LevelRecord& Record);
+    void AddLight(uint8_t Group, const LevelRecord& Record);
+    void AddStaticMesh(const LevelStaticMesh& Record);
+    void AddInstance(const LevelStaticMesh& Record);
+    bool CanBeInstanced(const LevelStaticMesh& Record) const noexcept;
+
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_Level;     // +0x177A0
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_MeshParam; // +0x84E10 is its table
+    std::vector<std::unique_ptr<StaticMesh>> m_StaticMeshes;  // +0x177D0
+    std::map<uint32_t, InstancedMesh> m_InstancedMeshes;      // +0x84E30
+    std::vector<GimmickData> m_Gimmicks;                      // +0xCD090
+    std::vector<EMTGimmickInfo> m_EmtGimmicks;                // +0x1152C0
+    std::vector<LadderEnd> m_LadderEnds;                      // +0x117848
+    std::vector<LocalSkylightData> m_LocalSkyLights;          // +0x117F50
+    std::vector<xp::LevelWorkID> m_ProhibitedLayers;          // +0x1180D0
+    std::vector<const LevelClipBoxes*> m_ClipBoxes;           // +0x122D18
 };

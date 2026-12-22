@@ -6,10 +6,13 @@
 
 using capgras::ByteRange;
 
-static size_t GetRecordSize(LevelRecordType Type) noexcept
+size_t GetRecordSize(LevelRecordType Type) noexcept
 {
     switch (Type)
     {
+    case LevelRecordType::RectangleLight:
+        return sizeof(LevelRectangleLight);
+
     case LevelRecordType::StaticMesh:
         return sizeof(LevelStaticMesh);
 
@@ -18,20 +21,120 @@ static size_t GetRecordSize(LevelRecordType Type) noexcept
 
     case LevelRecordType::SpotLight:
         return sizeof(LevelSpotLight);
+
+    case LevelRecordType::Effect:
+        return sizeof(LevelEffect);
+
+    case LevelRecordType::Sound:
+        return sizeof(LevelSound);
+
+    case LevelRecordType::ClipBoxes:
+        return sizeof(LevelClipBoxes);
+
+    case LevelRecordType::LocalSkyLight:
+        return sizeof(LevelLocalSkyLight);
+
+    case LevelRecordType::Gimmick:
+        return sizeof(LevelGimmick);
+
+    case LevelRecordType::EmtGimmick:
+        return sizeof(LevelEmtGimmick);
+
+    case LevelRecordType::GrayBoxCube:
+    case LevelRecordType::GrayBoxCylinder:
+    case LevelRecordType::GrayBoxStair:
+        return sizeof(LevelGrayBox);
+
+    case LevelRecordType::LadderEnd:
+        return sizeof(LevelLadderEnd);
+
+    case LevelRecordType::EventBox:
+        return sizeof(LevelEventBox);
+
+    case LevelRecordType::EventCylinder:
+        return sizeof(LevelEventCylinder);
+
+    case LevelRecordType::EnvironmentArea:
+        return sizeof(LevelEnvironmentArea);
+
+    case LevelRecordType::Character:
+        return sizeof(LevelCharacter);
+
+    case LevelRecordType::Object:
+        return sizeof(LevelObject);
+
+    case LevelRecordType::ActorPointLight:
+        return sizeof(LevelActorPointLight);
+
+    case LevelRecordType::ActorSpotLight:
+        return sizeof(LevelActorSpotLight);
     }
 
-    return sizeof(LevelRecord);
+    return 0;
+}
+
+const char* GetRecordName(const LevelRecord& Record) noexcept
+{
+    switch (Record.m_Type)
+    {
+    case LevelRecordType::StaticMesh:
+        return static_cast<const LevelStaticMesh&>(Record).m_PackName.m_Text.Get();
+
+    case LevelRecordType::LocalSkyLight:
+        return static_cast<const LevelLocalSkyLight&>(Record).m_PackName.m_Text.Get();
+
+    case LevelRecordType::Gimmick:
+        return static_cast<const LevelGimmick&>(Record).m_Name.m_Text.Get();
+
+    case LevelRecordType::EmtGimmick:
+        return static_cast<const LevelEmtGimmick&>(Record).m_Name.m_Text.Get();
+
+    case LevelRecordType::GrayBoxCube:
+    case LevelRecordType::GrayBoxCylinder:
+    case LevelRecordType::GrayBoxStair:
+        return static_cast<const LevelGrayBox&>(Record).m_Name.m_Text.Get();
+
+    case LevelRecordType::Character:
+        return static_cast<const LevelCharacter&>(Record).m_Name.m_Text.Get();
+
+    case LevelRecordType::Object:
+        return static_cast<const LevelObject&>(Record).m_Name.m_Text.Get();
+
+    case LevelRecordType::ActorPointLight:
+        return static_cast<const LevelActorPointLight&>(Record).m_Name.Get();
+
+    case LevelRecordType::ActorSpotLight:
+        return static_cast<const LevelActorSpotLight&>(Record).m_Name.Get();
+
+    default:
+        return nullptr;
+    }
 }
 
 static bool IsIntact(const ByteRange& Bytes, const LevelRecord* Record) noexcept
 {
-    if (!Bytes.Contains(Record, sizeof(LevelRecord)) || !Bytes.Contains(Record, GetRecordSize(Record->m_Type)))
+    if (!Bytes.Contains(Record, sizeof(LevelRecord)))
     {
         return false;
     }
 
-    return Record->m_Type != LevelRecordType::StaticMesh ||
-           Bytes.ContainsText(static_cast<const LevelStaticMesh*>(Record)->m_PackName.Get());
+    const size_t Size = GetRecordSize(Record->m_Type);
+
+    if (!Bytes.Contains(Record, Size != 0 ? Size : sizeof(LevelRecord)))
+    {
+        return false;
+    }
+
+    if (Record->m_Type == LevelRecordType::ClipBoxes)
+    {
+        const auto& Clip = static_cast<const LevelClipBoxes&>(*Record);
+
+        return Clip.m_BoxCount <= LevelClipBoxes::kMaxBoxes && Bytes.ContainsArray(Clip.m_Boxes.Get(), Clip.m_BoxCount);
+    }
+
+    const char* Name = GetRecordName(*Record);
+
+    return Name == nullptr ? Record->m_Type != LevelRecordType::StaticMesh : Bytes.ContainsText(Name);
 }
 
 /** @brief Whether everything the three tables name lies inside the document. Ours: retail trusts it. */

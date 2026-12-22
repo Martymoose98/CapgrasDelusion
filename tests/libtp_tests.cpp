@@ -25,9 +25,11 @@
 #include "game/CHandleMan.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
+#include "game/EnvironmentAreas.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
+#include "game/LevelWorkID.h"
 #include "game/TextTable.h"
 #include "game/TitleMenu.h"
 #include "libtp/effect_lib/EmtPlayer.h"
@@ -41,6 +43,7 @@
 #include "libtp/gx/MeshHead.h"
 #include "libtp/gx/PassProgram.h"
 #include "libtp/gx/TexHead.h"
+#include "libtp/res/Kpk.h"
 #include "libtp/res/ResXonAssetParam.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/tanda/Node.h"
@@ -2107,7 +2110,7 @@ static void TestLevel(void)
     if (Level != nullptr)
     {
         const LevelRecord* Record = Level->m_Layers.Get()->m_Groups.Get()->m_Records.Get()->Get();
-        CHECK(Level->m_Layers.Get()->m_Id == 12 && Level->m_Layers.Get()->m_Groups.Get()->m_Id == 6);
+        CHECK(Level->m_Layers.Get()->m_Id == xp::LevelWorkID::Lighting && Level->m_Layers.Get()->m_Groups.Get()->m_Id == 6);
         CHECK(Record->m_Type == LevelRecordType::PointLight);
         CHECK(static_cast<const LevelPointLight*>(Record)->m_Intensity == 2.0f);
     }
@@ -3366,6 +3369,116 @@ static void TestSoundEffects(void)
     CHECK(std::abs(Sum / EffectRun::kRate) < 0.0005 && Distorted.GetPeakDb(30) < 0.0f && Distorted.GetPeakDb(30) > -20.0f);
 }
 
+/** @brief A package of three parts, the second empty: "one" with the bytes 1 2 3, and "THREE" with 4 5. */
+static std::vector<uint8_t> MakeKpk(bool IsWide, bool SwapsSizes)
+{
+    constexpr uint32_t kParts = 3;
+    constexpr uint32_t kNameLength = 8;
+    constexpr uint32_t kNarrowOffsets = 12;
+    constexpr uint32_t kWideOffsets = 16;
+
+    const uint32_t OffsetSize = IsWide ? sizeof(uint64_t) : sizeof(uint32_t);
+    const uint32_t OffsetsStart = IsWide ? kWideOffsets : kNarrowOffsets;
+    const uint32_t SizesStart = OffsetsStart + kParts * OffsetSize;
+    const uint32_t NamesStart = SizesStart + kParts * sizeof(uint32_t);
+    const uint32_t PartsStart = NamesStart + sizeof(uint32_t) + kParts * kNameLength;
+
+    std::vector<uint8_t> File(PartsStart + 6);
+    const auto Put = [&File](uint32_t Offset, uint32_t Value) { memcpy(File.data() + Offset, &Value, sizeof(Value)); };
+    const auto PutSize = [&](uint32_t Part, uint32_t Size)
+    { Put(SizesStart + Part * sizeof(uint32_t), SwapsSizes ? _byteswap_ulong(Size) : Size); };
+
+    memcpy(File.data(), IsWide ? "KP2y" : "KPKy", 4);
+    Put(4, kParts);
+    Put(OffsetsStart, PartsStart);
+    Put(OffsetsStart + 2 * OffsetSize, PartsStart + 4);
+    PutSize(0, 3);
+    PutSize(2, 2);
+    Put(NamesStart, kNameLength);
+    memcpy(File.data() + NamesStart + sizeof(uint32_t), "one", 4);
+    memcpy(File.data() + NamesStart + sizeof(uint32_t) + 2 * kNameLength, "THREE", 6);
+
+    const uint8_t Parts[] = { 1, 2, 3, 0, 4, 5 };
+    std::copy(std::begin(Parts), std::end(Parts), File.begin() + PartsStart);
+
+    return File;
+}
+
+static void TestKpk(void)
+{
+    using tp::res::Kpk;
+
+    for (const bool IsWide : { false, true })
+    {
+        for (const bool SwapsSizes : { false, true })
+        {
+            const std::vector<uint8_t> File = MakeKpk(IsWide, SwapsSizes);
+            const Kpk Package(File);
+
+            CHECK(Package.IsValid() && Package.GetCount() == 3 && Package.GetKind() == 'y');
+            CHECK(Package.GetBytes(0).size() == 3 && Package.GetBytes(0)[2] == 3);
+            CHECK(Package.GetPart(1) == nullptr && Package.GetBytes(1).empty());
+            CHECK(Package.GetSize(2) == 2 && Package.GetPart(2)[1] == 5);
+            CHECK(Package.GetPart(-1) == nullptr && Package.GetPart(3) == nullptr);
+            CHECK(Package.Find("ONE") == 0 && Package.Find("three") == 2 && Package.Find("two") == Kpk::kNotFound);
+        }
+    }
+
+    // One byte short, the last part is cut off; without its tables it is no package, and neither is another file.
+    std::vector<uint8_t> File = MakeKpk(false, false);
+    CHECK(!Kpk({ File.data(), File.size() - 1 }).IsValid());
+    CHECK(!Kpk({ File.data(), 20 }).IsValid() && !Kpk().IsValid());
+    File[1] = 'Q';
+    CHECK(!Kpk::IsKpk(File) && Kpk(File).GetCount() == 0);
+}
+
+static void TestLevelRecords(void)
+{
+    // The names by which scripts call the layers.
+    CHECK(xp::FindLevelWorkID("Efect1") == xp::LevelWorkID::Efect1 && xp::FindLevelWorkID("Sound2") == xp::LevelWorkID::Sound2);
+    CHECK(xp::FindLevelWorkID("Effect") == xp::LevelWorkID::Max && xp::GetName(xp::LevelWorkID::Max) == nullptr);
+    CHECK(strcmp(xp::GetName(xp::LevelWorkID::ObjDisable), "ObjDisable") == 0);
+
+    BgManager Background;
+    CHECK(Background.AddProhibitedLayer(xp::LevelWorkID::Event) && !Background.AddProhibitedLayer(xp::LevelWorkID::Event));
+    CHECK(Background.IsProhibitedLayer(xp::LevelWorkID::Event) && !Background.IsProhibitedLayer(xp::LevelWorkID::Enemy));
+    Background.ClearProhibitedLayers();
+    CHECK(!Background.IsProhibitedLayer(xp::LevelWorkID::Event));
+
+    // A mesh that goes away between 3 and 1 metres from the camera, whose middle is a metre above its place.
+    BgManager::StaticMesh Mesh;
+    Mesh.m_CameraFade = { 1.0f, 3.0f, 1.0f, 5.0f };
+    CHECK(Mesh.GetCameraFade({ 0.0f, 1.0f, 0.0f }) == 1.0f);
+    Mesh.m_bCameraFade = true;
+    CHECK(Mesh.GetCameraFade({ 0.0f, 1.0f, 0.5f }) == 0.0f && Mesh.GetCameraFade({ 2.0f, 1.0f, 0.0f }) == 0.5f);
+    CHECK(Mesh.GetCameraFade({ 0.0f, 1.0f, 4.0f }) == 1.0f && Mesh.GetCameraFade({ 0.0f, 6.5f, 0.0f }) == 1.0f);
+}
+
+static void TestEnvironmentAreas(void)
+{
+    constexpr float kHalfPi = std::numbers::pi_v<float> / 2.0f;
+
+    // Long in x, and turned so that it is long in z.
+    EnvironmentAreas Areas;
+    Areas.Add({ { 10.0f, 0.0f, 0.0f }, {}, { 100.0f, 100.0f, 100.0f }, EnvironmentAreas::kMapPattern, 1.0f });
+    Areas.Add({ { 10.0f, 0.0f, 0.0f }, { 0.0f, kHalfPi, 0.0f }, { 4.0f, 1.0f, 1.0f }, 2, 1.0f });
+    Areas.Add({ { 10.0f, 0.0f, 0.0f }, {}, { 2.0f, 2.0f, 2.0f }, 3, 1.0f });
+
+    const auto GetPattern = [&Areas](const tp::K_MATH::CVector& Point)
+    {
+        const EnvironmentArea* Area = Areas.Find(Point);
+        return Area != nullptr ? Area->m_Pattern : EnvironmentAreas::kMapPattern;
+    };
+
+    CHECK(GetPattern({ 10.0f, 0.0f, 3.5f }) == 2 && GetPattern({ 10.0f, 0.0f, 0.5f }) == 2);
+    CHECK(GetPattern({ 11.5f, 0.0f, 0.0f }) == 3 && GetPattern({ 13.5f, 0.0f, 0.0f }) == EnvironmentAreas::kMapPattern);
+
+    // About y first, then x: the long side ends up in y. The other way round it would lie in z.
+    Areas.Clear();
+    Areas.Add({ {}, { kHalfPi, kHalfPi, 0.0f }, { 4.0f, 1.0f, 1.0f }, 1, 1.0f });
+    CHECK(GetPattern({ 0.0f, 3.5f, 0.0f }) == 1 && GetPattern({ 0.0f, 0.0f, 3.5f }) == EnvironmentAreas::kMapPattern);
+}
+
 int main(void)
 {
     TestHash();
@@ -3417,6 +3530,9 @@ int main(void)
     TestInput();
     TestFont();
     TestZstdVersion();
+    TestKpk();
+    TestLevelRecords();
+    TestEnvironmentAreas();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 

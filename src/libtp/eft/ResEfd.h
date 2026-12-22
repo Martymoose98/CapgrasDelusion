@@ -4,24 +4,13 @@
 
 #include "capgras/ByteRange.h"
 #include "libtp/effect_lib/EmtPlayer.h"
+#include "libtp/res/Kpk.h"
 #include "libtp/res/Resource.h"
 
 namespace tp::eft
 {
 
-/**
- * @brief The start of a KPK, a file made of numbered parts. The offsets count from the start of the file; as many sizes follow them. Read
- * in 0x140818360, which also knows a kind with 64-bit offsets. The names are ours.
- */
-struct KpkHeader
-{
-    char m_Magic[4];
-    uint32_t m_Count;
-    uint32_t m_Version_maybe;
-    uint32_t m_Offsets[1];
-};
-
-/** @brief The start of a table in it: "CTFd", then the records. */
+/** @brief The start of a table in the file, which is a KPK: "CTFd", then the records. */
 struct EffectTableHeader
 {
     char m_Magic[4];
@@ -116,7 +105,7 @@ private:
     Table<EmitterRecord> m_Emitters;
     Table<ParticleRecord> m_Particles;
     Table<NameRecord> m_Names; // of the effects, in their order
-    const uint8_t* m_pAnimations = nullptr;
+    res::Kpk m_Animations;
 };
 
 } // namespace tp::eft
