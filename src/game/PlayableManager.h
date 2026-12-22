@@ -8,6 +8,7 @@
 
 #include "capgras/ByteRange.h"
 #include "game/ActorPlayable.h"
+#include "game/ActorWhiteBook.h"
 #include "game/BattleStatus.h"
 #include "game/PlayerSpec.h"
 #include "game/StatusSpec.h"
@@ -50,7 +51,7 @@ struct PlayerSeedPackage
 
 /**
  * @brief Makes the player and takes it through every frame, apart from the other actors. Class name and singleton from RTTI (vtable
- * 0x140AC6588). Not built: the book, and the companions.
+ * 0x140AC6588). Not built: the companions.
  */
 class PlayableManager
 {
@@ -71,10 +72,16 @@ public:
 
     /** @brief 0x14063BD40 (read). */
     bool CreatePlayer(void);
-    void RemovePlayer(void) noexcept { m_Player.reset(); }
+    void RemovePlayer(void) noexcept;
 
     /** @brief 0x14063C440 (read). Null until a map has started. */
     ActorPlayable* GetPlayer(void) const noexcept { return m_Player.get(); }
+
+    /** @brief 0x14063C560 (read): the book that flies along, also while it is not to be seen. Null if its model is not there. */
+    ActorWhiteBook* GetBook(void) const noexcept { return m_Book.get(); }
+
+    /** @brief The player is where the map begins, and the book beside it. Part of 0x14063CD50 (read). */
+    void Begin(void);
 
     /** @brief The row for a name, or null. 0x14063C650 (read). */
     const PlayerSeed* FindSeed(const char* Name) const noexcept;
@@ -113,6 +120,8 @@ public:
     void Finalize(void) noexcept;
 
 private:
+    void CreateBook(void); // 0x14063BEE0 (read)
+
     /** @brief The rows that belong together. */
     const PlayerSetup* FindSetup(const PlayerSeed& Seed, const PlayerSpecPackage*& pPackage, capgras::ByteRange& Bytes) const noexcept;
 
@@ -126,7 +135,9 @@ private:
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Model;
     std::vector<tp::fnd::SharedHandle<tp::res::ResourcePack>> m_Actions;
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_BookModel;
     std::unique_ptr<ActorPlayable> m_Player; // +0x10B0
+    std::unique_ptr<ActorWhiteBook> m_Book;  // +0x10B8
 };
 
 } // namespace snow

@@ -6,6 +6,7 @@
 
 #include "game/ActorActionBody.h"
 #include "game/CCamera.h"
+#include "game/CameraStatus.h"
 #include "game/LerpParameter.h"
 #include "game/PlayerInput.h"
 #include "libtp/fnd/RelPtr.h"
@@ -236,16 +237,34 @@ public:
     /** @brief 53: back behind the player at once. 0x140654AF0 (read) without the way there. */
     void LookFromBehind(void) noexcept;
 
+    /** @brief The same with everything else: nothing of what a script or a fight has made of it is left. 0x140648D80 (read). */
+    void BeginAgain(void);
+
+    /** @brief So far to the left of behind the player, and lower than usual; radians. 0x140654D80 (read). */
+    void TurnFromBehind(float Yaw, float Pitch, const LerpOption& Option) noexcept;
+
+    /** @brief To an angle about the axis that points up. 0x140349C90 (read). */
+    void TurnTo(float Yaw, const LerpOption& Option) noexcept;
+
+    /** @brief It goes on from where another camera is. 0x140647E90 (read), but for a scene's camera. */
+    void GoOnFrom(const CCamera& Other) noexcept;
+
     /** @brief What the player's hands do in this frame. */
     void SetInput(const PlayerInput& Input) noexcept;
 
     /** @brief 7 to 11: 0x140647D30, 0x1406491A0, 0x140649190 and 0x140647970, then 0x1403426F0 (read). */
     void Calculate(bool IsActive, float Seconds) override;
 
-    float GetYaw(void) const noexcept { return m_Yaw; }
-    float GetPitch(void) const noexcept { return m_Pitch; }
-    float GetDistance(void) const noexcept { return m_EyeDistance; }
-    const tp::K_MATH::CVector& GetTarget(void) const noexcept { return m_Target; }
+    float GetYaw(void) const noexcept override { return m_Yaw; }
+    float GetPitch(void) const noexcept override { return m_Pitch; }
+    float GetDistance(void) const noexcept override { return m_EyeDistance; }
+    tp::K_MATH::CVector GetTarget(void) const noexcept override { return m_Target; }
+
+    /**
+     * @brief How far it is, how much it sees, and how far the hands may turn it: a row of the map's, for a script. For the first kind of
+     * 0x140346B30 (read).
+     */
+    void UseStatus(const CameraStatus& Status, const LerpOption& Option, const LerpOption& LimitOption) noexcept;
 
 private:
     using Vector = tp::K_MATH::CVector;
@@ -325,6 +344,7 @@ private:
     void EndSwing(Swing& Which, Rotator& Turner) noexcept;
     void SwingAxis(Swing& Which, Rotator& Turner, const CameraSwingParam& Param, float Angle, float Target, bool IsYaw,
                    float Seconds) noexcept;
+    void LimitYaw(float Before, float Seconds) noexcept;
     void UpdateAngles(const snow::ActorActionBody& Actor, float Seconds) noexcept; // 0x140658900, 0x14064BA70 (read)
     void FollowTarget(float Seconds) noexcept;                                     // 0x14064EE80 (read)
     void LimitLag(void) noexcept;                                                  // 0x140654290 (read)
@@ -373,6 +393,13 @@ private:
     Swing m_PitchSwing;             // +0xC820
     Rotator m_YawRotator;           // +0x8640, the first of the nine
     Rotator m_PitchRotator;         // +0x8798
+
+    bool m_bIsYawLimited = false;                                          // +0xAB30, the first of six
+    float m_YawMiddle = 0.0f;                                              // +0xAB34, radians
+    lerp_parameter<float> m_YawRange = { 0.0f, 0.1f, 1e-4f, 1e-4f };  // +0xAB38, radians to either side
+    lerp_parameter<float> m_YawIntoRange = { 0.0f, 0.1f, 1e-4f, 1e-4f };   // +0x9E70
+    lerp_parameter<float> m_LowestPitch = { -180.0f, 0.1f, 1e-3f, 1e-3f }; // +0xAF20, degrees, the first of six: a script's
+    lerp_parameter<float> m_HighestPitch = { 180.0f, 0.1f, 1e-3f, 1e-3f }; // +0xB348
 
     float m_EyeDistance = 0.0f;                                            // +0x3E0
     bool m_bIsMouse = false;                                               // the mouse was what turned it last

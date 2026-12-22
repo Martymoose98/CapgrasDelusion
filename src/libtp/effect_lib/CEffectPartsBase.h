@@ -239,6 +239,8 @@ private:
 
     /** @brief The opacity of the emitter by its own time. */
     float GetEmitterOpacity(void) const noexcept;
+    /** @brief How much of a cycle has passed for a texture that flows, from 0 to 1. 0x1408D0790 (read). */
+    float GetFlowPhase(const CParticleStatus& Particle) const noexcept;
     void DrawSprite(CParticleStatus& Particle, const Vector4& EffectColor, EffectRunKind Kind, EffectDrawList& List);
     CMatrix GetSpriteTransform(const CParticleStatus& Particle, bool bBillboard) const;
 

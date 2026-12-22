@@ -125,6 +125,29 @@ ActorPlayable::ButtonState ActorPlayable::GetButton(Wish Which, bool Always) con
     return Result;
 }
 
+/** @brief The bits of +0x6B754 that forbid a wish. */
+static uint32_t GetForbidding(Wish Which) noexcept
+{
+    switch (Which)
+    {
+    case Wish::Heavy:
+        return Forbidden_Attack | Forbidden_Heavy;
+
+    case Wish::Light:
+    case Wish::Finisher:
+        return Forbidden_Attack;
+
+    case Wish::Dodge:
+        return Forbidden_Dodge;
+
+    case Wish::Guard:
+        return Forbidden_Guard;
+
+    default:
+        return Forbidden_Magic;
+    }
+}
+
 bool ActorPlayable::CanDo(Wish Which, bool Always) const noexcept
 {
     const ActionStateController& Controller = GetController();
@@ -132,6 +155,13 @@ bool ActorPlayable::CanDo(Wish Which, bool Always) const noexcept
     const int32_t AirCount = Controller.m_AirCounts[static_cast<size_t>(Which)];
 
     if (!IsAlive() || (!Always && !Controller.m_Cancel.AllowsPressed(Which) && !Controller.m_Cancel.AllowsHeld(Which)))
+    {
+        return false;
+    }
+
+    const bool IsAttack = Which != Wish::Dodge && Which != Wish::Guard;
+
+    if (IsForbidden(GetForbidding(Which)) || (IsAttack && IsOverFloor && IsForbidden(Forbidden_AttackInAir)))
     {
         return false;
     }
@@ -273,6 +303,13 @@ void ActorPlayable::DecideMoving(void)
 
 void ActorPlayable::DecideWishes(void)
 {
+    if (!AreHandsFree() || IsStatusReserved())
+    {
+        DecideMoving();
+
+        return;
+    }
+
     // The first one that is let in wins. Not built: magic goes before all of these, and after the blows the finisher.
     for (const Wish Which : { Wish::Light, Wish::Heavy })
     {
@@ -321,29 +358,9 @@ AttackStrength ActorPlayable::GetAttackStrength(void) const
     return Strength;
 }
 
-/** @brief What the weapon that is chosen can do at its level; null for none. */
-static const WeaponStrength* FindStrength(void) noexcept
-{
-    const int32_t Weapon = WeaponMan::GetChosen();
-    const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(Weapon);
-    const auto& Levels = GameProgress::GetInstance().GetData().m_WeaponLevels;
-    const bool HasLevel = pSpec != nullptr && Weapon >= 0 && static_cast<size_t>(Weapon) < std::size(Levels);
-
-    return HasLevel ? pSpec->GetStrength(Levels[Weapon]) : nullptr;
-}
-
-float ActorPlayable::GetWeaponLength(void) const noexcept
-{
-    static constexpr float kUsual = 1.5f; // 0x140ABF804
-
-    const WeaponStrength* const pStrength = FindStrength();
-
-    return pStrength != nullptr ? pStrength->m_Length : kUsual;
-}
-
 size_t ActorPlayable::GetSwingLevel(void) const noexcept
 {
-    const WeaponStrength* const pStrength = FindStrength();
+    const WeaponStrength* const pStrength = WeaponMan::GetInstance().FindChosenStrength();
 
     return pStrength != nullptr ? WeaponMan::GetInstance().GetSwingLevel(CPlayerParam::Get(0).GetPower(), pStrength->m_Weight) : 0;
 }

@@ -29,6 +29,9 @@ public:
     /** @brief The row of a weapon by its number, or null. 0x140408640 (read). */
     const snow::WeaponSpec* FindSpec(int32_t Weapon) const noexcept;
 
+    /** @brief What the weapon that is chosen can do at the level that the save has for it; null for none. */
+    const snow::WeaponStrength* FindChosenStrength(void) const noexcept;
+
     /** @brief How easily somebody with this power swings a weapon of this weight, 0 to 9. 0x1406B4A70 (read). */
     size_t GetSwingLevel(int32_t Power, int32_t Weight) const noexcept;
 

@@ -25,8 +25,8 @@ struct WeaponStrength
     int32_t m_Magic;
     int32_t m_Guard;     // against a guard
     int32_t m_Endurance; // against endurance
-    float m_Length;      // metres, no percentage: 0x14066DFF0
-    int32_t m_Weight;    // no percentage either: 0x140407850
+    float m_EffectSize; // about its length in metres: a factor for the places of its hits and effects (0x14066DFF0)
+    int32_t m_Weight;   // against StatusSpecLevel::m_Power: 0x140407850
     float m_Unknown18[2];
 };
 

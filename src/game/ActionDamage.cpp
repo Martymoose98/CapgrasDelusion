@@ -49,7 +49,7 @@ CMatrix GetActionPlace(const ActorActionBody& Actor, const ActionPlace& Place) n
         capgras::NotBuilt(0x140619A00, "places of an action that stay behind, or that are on the floor");
     }
 
-    const float Length = Actor.GetWeaponLength();
+    const float Length = Actor.GetWeaponEffectSize();
     const CVector Offset = { Place.m_Offset[0] + Place.m_WeaponOffset[0] * Length, Place.m_Offset[1] + Place.m_WeaponOffset[1] * Length,
                              Place.m_Offset[2] + Place.m_WeaponOffset[2] * Length };
     Matrix.SetColumn(tp::K_MATH::kTranslationColumn, tp::K_MATH::Transform(Matrix, Offset));

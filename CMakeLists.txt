@@ -602,6 +602,8 @@ add_library(game STATIC
     src/game/ActionCommands.h
     src/game/ActionDamage.cpp
     src/game/ActionDamage.h
+    src/game/ActionEffects.cpp
+    src/game/ActionEffects.h
     src/game/ActionStateController.h
     src/game/ActionTargets.cpp
     src/game/ActionTargets.h
@@ -609,6 +611,10 @@ add_library(game STATIC
     src/game/ActorActionBody.h
     src/game/ActorActionModel.cpp
     src/game/ActorActionModel.h
+    src/game/ActorCrowd.cpp
+    src/game/ActorCrowd.h
+    src/game/ActorEffects.cpp
+    src/game/ActorEffects.h
     src/game/ActorMan.cpp
     src/game/ActorMan.h
     src/game/ActorMotion.cpp
@@ -619,6 +625,8 @@ add_library(game STATIC
     src/game/ActorPlayable.h
     src/game/ActorTask.cpp
     src/game/ActorTask.h
+    src/game/ActorWhiteBook.cpp
+    src/game/ActorWhiteBook.h
     src/game/AppSceneEnvironmentManager.cpp
     src/game/AppSceneEnvironmentManager.h
     src/game/AssetManager.cpp
@@ -651,9 +659,15 @@ add_library(game STATIC
     src/game/CCamera.h
     src/game/CChainCollision.cpp
     src/game/CChainCollision.h
+    src/game/CFixPositionCamera.cpp
+    src/game/CFixPositionCamera.h
     src/game/CGameTask.cpp
     src/game/CGameTask.h
     src/game/CHandleMan.h
+    src/game/CCaptionText.cpp
+    src/game/CCaptionText.h
+    src/game/CItemDatabase.cpp
+    src/game/CItemDatabase.h
     src/game/CLightMan.cpp
     src/game/CLightMan.h
     src/game/CModelMotionManager.cpp
@@ -670,8 +684,13 @@ add_library(game STATIC
     src/game/CSnowCamera.h
     src/game/CTask.cpp
     src/game/CTask.h
+    src/game/CTalkWindow.cpp
+    src/game/CTalkWindow.h
     src/game/CTitleTask.cpp
     src/game/CTitleTask.h
+    src/game/CameraStatus.h
+    src/game/CaptionTexts.cpp
+    src/game/CaptionTexts.h
     src/game/CollisionWorld.cpp
     src/game/CollisionWorld.h
     src/game/DamageInfo.cpp
@@ -682,12 +701,16 @@ add_library(game STATIC
     src/game/EffectMeshes.h
     src/game/EffectNumbers.cpp
     src/game/EffectNumbers.h
+    src/game/EnemyGroups.cpp
+    src/game/EnemyGroups.h
     src/game/EnemyParam.cpp
     src/game/EnemyParam.h
     src/game/EnvironmentAreas.cpp
     src/game/EnvironmentAreas.h
     src/game/FightCommands.cpp
     src/game/FightCommands.h
+    src/game/FootSteps.cpp
+    src/game/FootSteps.h
     src/game/GameApplication.cpp
     src/game/GameApplication.h
     src/game/GameDifficult.cpp
@@ -713,10 +736,14 @@ add_library(game STATIC
     src/game/InputManager.cpp
     src/game/InputManager.h
     src/game/LerpParameter.h
+    src/game/LevelCameras.cpp
+    src/game/LevelCameras.h
     src/game/LevelWorkID.cpp
     src/game/LevelWorkID.h
     src/game/LoadingScreen.cpp
     src/game/LoadingScreen.h
+    src/game/MapInfoWindow.cpp
+    src/game/MapInfoWindow.h
     src/game/MenuInput.h
     src/game/MotionBinder.cpp
     src/game/MotionBinder.h
@@ -734,6 +761,8 @@ add_library(game STATIC
     src/game/PathSounds.h
     src/game/PhysicalChainTables.cpp
     src/game/PhysicalChainTables.h
+    src/game/PeopleTalks.cpp
+    src/game/PeopleTalks.h
     src/game/PhysicsBoneManager.cpp
     src/game/PhysicsBoneManager.h
     src/game/PhysicsBoneParam.cpp
@@ -746,6 +775,8 @@ add_library(game STATIC
     src/game/PlayerNeckController.h
     src/game/PlayerSpec.h
     src/game/PlayerWishes.cpp
+    src/game/QuestTable.cpp
+    src/game/QuestTable.h
     src/game/RadioPlayer.cpp
     src/game/RadioPlayer.h
     src/game/RadioTexts.cpp
@@ -753,6 +784,7 @@ add_library(game STATIC
     src/game/RadioWindow.cpp
     src/game/RadioWindow.h
     src/game/ResCJFS.h
+    src/game/ResCTFL.h
     src/game/ResKpk.h
     src/game/ResLevel.cpp
     src/game/ResLevel.h
@@ -769,7 +801,9 @@ add_library(game STATIC
     src/game/ScriptCallbacks.cpp
     src/game/ScriptCallbacks.h
     src/game/ScriptCommands.h
+    src/game/ScriptCommandsCamera.cpp
     src/game/ScriptCommandsCompanions.cpp
+    src/game/ScriptCommandsEvents.cpp
     src/game/ScriptCommandsFlow.cpp
     src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp
@@ -777,6 +811,8 @@ add_library(game STATIC
     src/game/ScriptCommandsTalk.cpp
     src/game/ScriptCommandsUpper.cpp
     src/game/ScriptCommandsWorld.cpp
+    src/game/ScriptEffects.cpp
+    src/game/ScriptEffects.h
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
     src/game/ScriptScenes.cpp
@@ -808,6 +844,10 @@ add_library(game STATIC
     src/game/StateActionAttack.cpp
     src/game/StateActionAttack.h
     src/game/StateActionBase.h
+    src/game/StateActionDrawn.cpp
+    src/game/StateActionDrawn.h
+    src/game/StateActionEvent.cpp
+    src/game/StateActionEvent.h
     src/game/StateActionGlobal.cpp
     src/game/StateActionGlobal.h
     src/game/StateActionMove.cpp
@@ -817,6 +857,12 @@ add_library(game STATIC
     src/game/StateActionTurn.cpp
     src/game/StateActionTurn.h
     src/game/StatusSpec.h
+    src/game/TalkPages.cpp
+    src/game/TalkPages.h
+    src/game/TalkPlayer.cpp
+    src/game/TalkPlayer.h
+    src/game/TalkTexts.cpp
+    src/game/TalkTexts.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TaskSound.cpp
@@ -852,7 +898,9 @@ add_library(game STATIC
     src/game/WindowInfoWidget.cpp
     src/game/WindowInfoWidget.h
     src/game/WindowRadioWidget.cpp
-    src/game/WindowRadioWidget.h)
+    src/game/WindowRadioWidget.h
+    src/game/WindowTalkWidget.cpp
+    src/game/WindowTalkWidget.h)
 target_link_libraries(game PUBLIC cgl libtp wwise d3dcompiler PRIVATE capgras_options lua)
 
 add_executable(capgras_files

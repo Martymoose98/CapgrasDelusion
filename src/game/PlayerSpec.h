@@ -115,7 +115,7 @@ struct RunnerSpec
 
     float m_WaistHeight; // +0x00, the middle of the sphere that keeps it off the walls
     float m_Radius;      // +0x04, of that sphere
-    float m_Unknown08;
+    float m_ActorRadius; // +0x08, of the same sphere for other actors
     float m_Gravity;               // +0x0C, in times of the earth's
     float m_StopTime;              // +0x10, how long the stick has to be let go
     float m_CameraTurnSpeed_maybe; // +0x14, 0x14066E0A0 for one that turns with the camera
@@ -143,7 +143,9 @@ struct RunnerSpec
     AirStage m_SecondDashJump;     // +0x678
     AirStage m_SecondFastDashJump; // +0x69C
     AirStage m_Unknown6C0[3];      // of those who carry something
-    uint8_t m_Unknown72C[292];     // the feet that find the ground, from +0x788 on
+    uint8_t m_Unknown72C[96];      // the feet that find the ground, from +0x788 on
+    float m_FootDepth_maybe;       // +0x78C, how far under a foot the ground is looked for
+    uint8_t m_Unknown790[192];     //
     NeckSpec m_Neck;               // +0x850
 };
 

@@ -6,6 +6,7 @@
 
 #include "capgras/Log.h"
 #include "game/CActorDoor.h"
+#include "game/CActorHumanNpc.h"
 #include "game/CActorModelBase.h"
 #include "game/CScriptMan.h"
 #include "game/ScriptActors.h"
@@ -55,6 +56,34 @@ static void PutAtPoint(ScriptCall& Call)
     {
         ScriptActors::GetInstance().Put(What, Call.GetInt(0), Call.GetInt(1), Place);
     }
+}
+
+/** @brief A group of the map's table. 0x1406EFE80 (read): its second argument lets them come out of the ground, or however they come. */
+static void PutEnemyGroup(ScriptCall& Call)
+{
+    if (Call.GetInt(1) != 0)
+    {
+        capgras::NotBuilt(0x1401A8D60, "how enemies come forth: they are there at once");
+    }
+
+    ScriptActors::GetInstance().PutGroup(Call.GetInt(0));
+}
+
+/** @brief The same one after the other, within so many seconds. 0x1406EFED0 (read). */
+static void PutEnemyGroupSlowly(ScriptCall& Call)
+{
+    if (Call.GetFloat(2) > 0.0f)
+    {
+        capgras::NotBuilt(0x1406EFED0, "enemies that come one after the other: they all come at once");
+    }
+
+    PutEnemyGroup(Call);
+}
+
+/** @brief 0x1406E9C30 (read). */
+static void GetActorCount(ScriptCall& Call)
+{
+    Call.Answer(ScriptActors::GetInstance().Count(Call.GetInt(0)));
 }
 
 /** @brief A thing by its model, the script's number for it, and where. 0x1406F0DD0 and 0x1406F0D10 (read). */
@@ -141,12 +170,23 @@ static void SetPositionToPoint(ScriptCall& Call)
     }
 }
 
-/** @brief Who, the motion, how often, and what the script does then. 0x140705350 (read). */
-static void PlayMotion(ScriptCall& Call)
+/** @brief Whom, the number of the message, and its value. 0x1406F3D00 (read). */
+static void SendMessageToPerson(ScriptCall& Call)
 {
-    if (!ScriptActors::GetInstance().PlayMotion(Call.GetInt(0), Call.GetText(1), Call.GetInt(2), Call.GetText(3)))
+    if (CActor* const pActor = FindActor<true>(Call))
     {
-        capgras::NotBuilt(0x140705350, "motions that a script asks of the player and of those who go along");
+        pActor->HandleScriptMessage(Call.GetInt(1), Call.GetInt(2));
+    }
+}
+
+/** @brief The same to all with this number. 0x1406F3C80 (read). */
+static void SendMessageToActors(ScriptCall& Call)
+{
+    const ScriptActors& Actors = ScriptActors::GetInstance();
+
+    for (size_t Index = 0; CActor* const pActor = Actors.Find(Call.GetInt(0), Index); ++Index)
+    {
+        pActor->HandleScriptMessage(Call.GetInt(1), Call.GetInt(2));
     }
 }
 
@@ -192,21 +232,10 @@ static void SetScene(ScriptCall& Call)
     ScriptScenes::GetInstance().Set(Call.GetInt(0), Call.GetInt(1), static_cast<ScriptScenes::Kind>(Call.GetInt(2)));
 }
 
-/** @brief A group, and what of it: 0 for all. 0x1406F1840 with 0x14041C4F0 (read). */
+/** @brief A group, and what of it: 0 for all. 0x1406F1840 (read). */
 static void RemoveScene(ScriptCall& Call)
 {
-    static constexpr int32_t kAll = 0;
-    static constexpr int32_t kActors = 1;
-
-    if (Call.GetInt(1) == kAll || Call.GetInt(1) == kActors)
-    {
-        ScriptScenes::GetInstance().RemoveGroup(Call.GetInt(0));
-    }
-
-    if (Call.GetInt(1) != kActors)
-    {
-        capgras::NotBuilt(0x14041C4F0, "taking away the effects, sounds and lamps of a scene");
-    }
+    ScriptScenes::GetInstance().RemoveGroup(Call.GetInt(0), static_cast<ScriptScenes::Kind>(Call.GetInt(1)));
 }
 
 /** @brief What to do with a door, and how. 0x1406E5F90 (read). */
@@ -252,6 +281,7 @@ static constexpr ScriptCommand kPeopleCommands[] = {
 
     { "_ActivateUniqueActor", &SetActive<true> },
     { "_DisactivateUniqueActor", &SetActive<false> },
+    { "_GetActorCount", &GetActorCount },
     { "_GetActorPosX", &GetPosition<false, &CVector::m_X> },
     { "_GetActorPosY", &GetPosition<false, &CVector::m_Y> },
     { "_GetActorPosZ", &GetPosition<false, &CVector::m_Z> },
@@ -261,6 +291,8 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_GetUniqueActorRotY", &GetRotationY<true> },
     { "_LoadChara", &LoadModel },
     { "_LoadCharaFromScript", &LoadModelsOfTable },
+    { "_PutActorEnemy", &PutEnemyGroup },
+    { "_PutActorEnemyDelay", &PutEnemyGroupSlowly },
     { "_PutActorEnemyToPoint", &PutAtPoint<Kind::Enemy> },
     { "_PutActorEnemyToWorld", &PutAtPlace<Kind::Enemy> },
     { "_PutActorNpcToPoint", &PutAtPoint<Kind::Common> },
@@ -271,11 +303,12 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_PutUniqueActorToWorld", &PutAtPlace<Kind::Unique> },
     { "_RemoveActor", &RemoveActors },
     { "_RemoveActorGroups", &RemoveActorRange },
+    { "_SendActorMessage", &SendMessageToActors },
+    { "_SendUniqueActorMessage", &SendMessageToPerson },
     { "_SetActorPosition", &SetActorsPosition },
     { "_SetModelMotion", &SetActorsMotion },
     { "_SetUniqueActorPosition", &SetPosition },
     { "_SetUniqueActorPositionToPoint", &SetPositionToPoint },
-    { "_SetUniqueActorScriptActionSetMotion", &PlayMotion },
 };
 
 std::span<const ScriptCommand> GetPeopleCommands(void) noexcept

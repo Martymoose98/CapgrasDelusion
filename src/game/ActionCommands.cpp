@@ -6,9 +6,14 @@
 #include <span>
 
 #include "capgras/Log.h"
+#include "game/ActionEffects.h"
 #include "game/ActorActionBody.h"
 #include "game/BattleStatus.h"
+#include "game/CCamera.h"
 #include "game/FightCommands.h"
+#include "game/FootSteps.h"
+#include "game/GameProgress.h"
+#include "game/PlayableManager.h"
 #include "game/PlayerNeckController.h"
 #include "game/WeaponMan.h"
 
@@ -142,10 +147,12 @@ static void CallForDirection(ActionCommandExecutorBase& Executor, const ActionCo
     }
 }
 
-/** @brief Not built: scripts that let the player walk. */
 static void CallForScript(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
-    Executor.Call(Command.As<command::CallListByScript>().m_Free.Get());
+    const auto& Lists = Command.As<command::CallListByScript>();
+    const std::optional<int32_t> SpeedMode = GetActor(Executor).GetScriptSpeedMode();
+
+    Executor.Call(SpeedMode.has_value() ? Lists.m_ByScript[*SpeedMode == 1 ? 1 : 0].Get() : Lists.m_Free.Get());
 }
 
 /** @brief Not built: the lists for some maps, of which the library is one. */
@@ -211,6 +218,134 @@ static void SetNeckSpeed(ActionCommandExecutorBase& Executor, const ActionComman
     {
         pNeck->SetSpeed(Command.As<command::NeckRotationSpeedRate>().m_Rate);
     }
+}
+
+static void SetNeckToBook(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    if (player_neck_controller* const pNeck = GetActor(Executor).GetNeck())
+    {
+        pNeck->SetLooksAtBook(Command.As<command::NeckRotationToWhiteBook>().m_bActive != 0);
+    }
+}
+
+static void CallForMagic(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    static constexpr int32_t kMagicCount = 11;
+
+    const auto& Lists = Command.As<command::CallListByMagic>();
+    const ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook();
+    bool HasMagic = false;
+
+    for (int32_t Magic = 0; pBook != nullptr && pBook->IsPresent() && Magic < kMagicCount; ++Magic)
+    {
+        HasMagic = HasMagic || GameProgress::GetInstance().HasMagic(Magic);
+    }
+
+    Executor.Call(HasMagic ? Lists.m_WithMagic.Get() : Lists.m_Without.Get());
+}
+
+static void CallForSideOfBook(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    if (const ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook())
+    {
+        const auto& Lists = Command.As<command::CallListBySideOfBook>();
+        const ActorWhiteBook::Side Where = pBook->GetSide();
+        Executor.Call(Where == ActorWhiteBook::Side::Right   ? Lists.m_Right.Get()
+                      : Where == ActorWhiteBook::Side::Above ? Lists.m_Above.Get()
+                                                             : Lists.m_Left.Get());
+    }
+}
+
+/** @brief The book while an action leads it, or null. */
+static ActorWhiteBook* FindLedBook(void) noexcept
+{
+    ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook();
+
+    return pBook != nullptr && pBook->IsPresent() && pBook->GetMode() == ActorWhiteBook::Mode::Acts ? pBook : nullptr;
+}
+
+static void PlayMotionOfBook(ActionCommandExecutorBase& /*Executor*/, const ActionCommand& Command)
+{
+    if (ActorWhiteBook* const pBook = FindLedBook())
+    {
+        const auto& Motion = Command.As<command::PlayMotionOfBook>();
+        pBook->PlayMotion(Motion.m_Motion.Get(), Motion.m_bLoops != 0, Motion.m_bOnlyIfOther != 0, Motion.m_BlendFrames,
+                          Motion.m_StartFrame);
+        pBook->SetMotionSpeed(Motion.m_Speed);
+    }
+}
+
+static void WaitForMotionOfBook(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    if (const ActorWhiteBook* const pBook = FindLedBook();
+        pBook != nullptr && !pBook->IsMotionAt(Command.As<command::WaitForMotionOfBook>().m_Frame))
+    {
+        Executor.Wait();
+    }
+}
+
+static void WaitForMotionEndOfBook(ActionCommandExecutorBase& Executor, const ActionCommand& /*Command*/)
+{
+    if (const ActorWhiteBook* const pBook = FindLedBook(); pBook != nullptr && !pBook->HasMotionEnded())
+    {
+        Executor.Wait();
+    }
+}
+
+static void LeadBook(ActionCommandExecutorBase& /*Executor*/, const ActionCommand& Command)
+{
+    if (ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook())
+    {
+        const auto& Lead = Command.As<command::BookForceChaseParam>();
+        pBook->Lead(&Lead.m_Location, { Lead.m_Angles[0], Lead.m_Angles[1], Lead.m_Angles[2] });
+    }
+}
+
+static void StopLeadingBook(ActionCommandExecutorBase& /*Executor*/, const ActionCommand& /*Command*/)
+{
+    if (ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook())
+    {
+        pBook->Lead(nullptr, {});
+    }
+}
+
+static void SetSideOfBook(ActionCommandExecutorBase& /*Executor*/, const ActionCommand& Command)
+{
+    const auto& Location = Command.As<command::BookLocationType>();
+    ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook();
+
+    if (pBook == nullptr)
+    {
+        return;
+    }
+
+    if (Location.m_bGoesBack == 0 || Location.m_Scope == command::BookLocationType::kForGood)
+    {
+        pBook->SetSide(static_cast<ActorWhiteBook::Side>(Location.m_Side));
+    }
+    else
+    {
+        pBook->SetSideOfAction(static_cast<ActorWhiteBook::Side>(Location.m_Side));
+    }
+}
+
+static void LimitWayOfBook(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Limit = Command.As<command::BookDeltaLimitAxis>();
+    ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook();
+
+    if (pBook == nullptr)
+    {
+        return;
+    }
+
+    using Axes = command::BookDeltaLimitAxis::Axes;
+    const tp::K_MATH::CMatrix Whose = Limit.m_Axes == Axes::Book     ? pBook->GetMatrix()
+                                      : Limit.m_Axes == Axes::Place  ? pBook->GetPlace()
+                                      : Limit.m_Axes == Axes::Player ? GetActor(Executor).GetMatrix()
+                                      : Limit.m_Axes == Axes::Camera ? CameraManager::GetInstance().GetMatrix()
+                                                                     : tp::K_MATH::CMatrix();
+    pBook->LimitWay(Whose, { Limit.m_Rates[0], Limit.m_Rates[1], Limit.m_Rates[2] });
 }
 
 static void SetMotionSpeed(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
@@ -423,11 +558,9 @@ static void DoNothing(ActionCommandExecutorBase&, const ActionCommand&)
 // The words in brackets are the classes that the commands leave behind, from RTTI.
 static constexpr char kMagicSpeed[] = "slower motions while magic is held (MotionSpeedOnMagicCharge)";
 static constexpr char kInputDirection[] = "actions that hold the stick's direction (ForceInputDirection)";
-static constexpr char kFootSteps[] = "steps and what they leave behind (FootStepReserve)";
 static constexpr char kFeet[] = "feet that find the ground (FootIKType)";
 static constexpr char kBones[] = "how cloth and hair swing during an action (SetBonePhysicsRate)";
 static constexpr char kDamage[] = "whether the player can be hurt during an action (DamageHitStatus)";
-static constexpr char kEffect[] = "effects of an action (Effect)";
 static constexpr char kSound[] = "sounds of an action (Sound)";
 static constexpr char kBlur[] = "a blurred picture during an action (CameraBlur)";
 static constexpr char kCamera[] = "what an action does to the camera (CameraDistanceOffset, CameraAnglePitch and others)";
@@ -461,6 +594,16 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::PlayMotionByWeaponKind::kType] = &PlayMotionOfKind;
     Handlers[command::NeckRotationActive::kType] = &SetNeckActive;
     Handlers[command::NeckRotationSpeedRate::kType] = &SetNeckSpeed;
+    Handlers[command::CallListByMagic::kType] = &CallForMagic;
+    Handlers[command::CallListBySideOfBook::kType] = &CallForSideOfBook;
+    Handlers[command::NeckRotationToWhiteBook::kType] = &SetNeckToBook;
+    Handlers[command::PlayMotionOfBook::kType] = &PlayMotionOfBook;
+    Handlers[command::WaitForMotionOfBook::kType] = &WaitForMotionOfBook;
+    Handlers[command::WaitForMotionOfBook::kTypeForEnd] = &WaitForMotionEndOfBook;
+    Handlers[command::BookForceChaseParam::kType] = &LeadBook;
+    Handlers[command::BookForceChaseParam::kTypeOfEnd] = &StopLeadingBook;
+    Handlers[command::BookLocationType::kType] = &SetSideOfBook;
+    Handlers[command::BookDeltaLimitAxis::kType] = &LimitWayOfBook;
     Handlers[command::MotionSpeed::kType] = &SetMotionSpeed;
     Handlers[command::SetBlends::kType] = &SetBlends;
     Handlers[command::WaitForFrame::kType] = &WaitForFrame;
@@ -473,14 +616,16 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::ForceMoveType::kType] = &ForceMove;
     Handlers[command::RaiseFlag::kType] = &RaiseFlag;
 
+    // Those with files of their own.
+    AddEffectCommands(Handlers);
+    AddFootStepCommands(Handlers);
+
     // What standing, walking and jumping ask for beside. The numbers are the types.
     Handlers[59] = &DoNothing<0x14067CED0, kMagicSpeed>;
     Handlers[87] = &DoNothing<0x14067BA10, kInputDirection>;
-    Handlers[108] = &DoNothing<0x14067B8B0, kFootSteps>;
     Handlers[109] = &DoNothing<0x14067B7D0, kFeet>;
     Handlers[118] = &DoNothing<0x14067EB70, kBones>;
     Handlers[131] = &DoNothing<0x14067B360, kDamage>;
-    Handlers[139] = &DoNothing<0x14067BDC0, kEffect>;
     Handlers[142] = &DoNothing<0x14067DD90, kSound>;
     Handlers[147] = &DoNothing<0x14067BF30, kSound>;
     Handlers[149] = &DoNothing<0x14067A5E0, kBlur>;

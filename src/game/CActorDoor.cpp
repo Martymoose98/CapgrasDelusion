@@ -129,6 +129,9 @@ void CActorDoor::Open(bool AtOnce)
     m_bIsOpen = true;
     m_Side = GetSideOf(*pPlayer);
 
+    // Ours: the walls of such a door do not turn with it. Retail's player is moved through them by the motion of the hand, message 0x29.
+    SetCollisionEnabled(m_Way == Way::Near);
+
     if (AtOnce)
     {
         PlayNumber(m_Way == Way::Near ? NearMotion_Opened : GetHandMotion(HandMotion_Opened), true, 0.0f);
@@ -152,6 +155,7 @@ void CActorDoor::Close(bool AtOnce)
     }
 
     m_bIsOpen = false;
+    SetCollisionEnabled(true);
 
     if (m_Way != Way::Near)
     {

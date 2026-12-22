@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 #include "capgras/Log.h"
 #include "game/DamageInfo.h"
@@ -57,6 +58,46 @@ void CActor::ExecuteFirst(float Seconds)
 }
 
 CVector CActor::GetWaist(void) const noexcept { return tp::K_MATH::Transform(m_Matrix, m_WaistOffset); }
+
+CMatrix CActor::GetWaistMatrix(void) const noexcept
+{
+    CMatrix Place = m_Matrix;
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, tp::K_MATH::Transform(m_Matrix, m_WaistOffset));
+
+    return Place;
+}
+
+bool CActor::IsTouching(const CVector& Center, float Radius) const noexcept
+{
+    const float Own = GetRadius();
+    const float Distance = Own + Radius;
+    const CVector Between = GetWaist() - Center;
+
+    return Own > 0.0f && Distance * Distance >= tp::K_MATH::DotProduct(Between, Between);
+}
+
+bool CActor::PushOut(CVector& Center, float Radius, bool OverGround) const noexcept
+{
+    const float Distance = GetRadius() + Radius;
+    const CVector Waist = GetWaist();
+
+    if (!KeepsOthersOut() || tp::K_MATH::GetLength(Center - Waist) > Distance)
+    {
+        return false;
+    }
+
+    // Over the ground it moves on its own height, on the circle that the sphere has there. 0x1400E0F30 (read).
+    const CVector Middle = OverGround ? CVector{ Waist.m_X, Center.m_Y, Waist.m_Z } : Waist;
+    const float Height = Waist.m_Y - Middle.m_Y;
+    const float Squared = (Distance + kGap) * (Distance + kGap) - Height * Height;
+
+    if (Squared >= 0.0f)
+    {
+        Center = Middle + tp::K_MATH::GetDirection(Center - Middle) * std::sqrt(Squared);
+    }
+
+    return true;
+}
 
 CVector CActor::GetLookPlace(void) const noexcept
 {
@@ -546,6 +587,14 @@ uint32_t CActor::GetWallGroups(void) const noexcept
 uint32_t CActor::GetCeilingGroups(void) const noexcept
 {
     return ToMask(CollisionGroup::Wall) | ToMask(CollisionGroup::CharacterWall) | ToMask(CollisionGroup::ComputerWall);
+}
+
+int32_t CActor::HandleScriptMessage(int32_t Number, int32_t /*Value*/)
+{
+    capgras::NotBuilt(0x1400E23B0 + static_cast<uint64_t>(Number),
+                      ("what a script tells an actor: message " + std::to_string(Number)).c_str());
+
+    return 0;
 }
 
 void CActor::Die(void) noexcept
