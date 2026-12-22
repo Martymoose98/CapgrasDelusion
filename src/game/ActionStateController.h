@@ -66,6 +66,7 @@ struct ActionStateController
     MoveKind m_Kind = MoveKind::None;             // +0x3A0, what the stick asks for, and
     float m_KindTime = 0.0f;                      // +0x3A8, for how long
     bool m_bMayNotJump = false;                   // +0x3B0
+    bool m_bStaysInPlace = false;                 // +0x3B1, neither the stick nor gravity moves it
     bool m_bIsBeginning = false;                  // +0x3B3, the first action of walking or running goes on
     MoveSetting m_Setting = MoveSetting::ByStick; // +0x3D0
     uint16_t m_MayBeCut = 0;                      // +0x3D4, a bit for each mode
@@ -103,6 +104,7 @@ struct ActionStateController
         m_Kind = MoveKind::None;
         m_KindTime = 0.0f;
         m_bMayNotJump = false;
+        m_bStaysInPlace = false;
         m_bIsBeginning = false;
         m_Setting = MoveSetting::ByStick;
         m_MayBeCut = 0;

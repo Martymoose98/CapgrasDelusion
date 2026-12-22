@@ -84,15 +84,15 @@ struct CallListByWeaponNumber
     tp::fnd::RelPtr<Entry> m_Entries;
 };
 
-/** @brief By whether there is a fight: none, one, or one with a boss (inferred). 0x140678D50 (read). */
+/** @brief By whether there is a fight, or an enemy near by: BattleStatus. 0x140678D50 (read). */
 struct CallListByBattle
 {
     static constexpr uint32_t kType = 26;
 
     uint32_t m_Type;
     tp::fnd::RelPtr<char> m_None;
+    tp::fnd::RelPtr<char> m_Near;
     tp::fnd::RelPtr<char> m_Battle;
-    tp::fnd::RelPtr<char> m_OtherBattle;
 };
 
 /** @brief By whether the weapon may be drawn and put away by itself; a script may forbid it. 0x140678EF0 (read). */
@@ -161,7 +161,7 @@ struct CallListByDirection
     Choice m_Choice;
 };
 
-/** @brief While a script lets the player walk, or not. 0x140679940 (read). */
+/** @brief While a script leads the player, by ScriptAction::m_SpeedMode: 1 has the second list. 0x140679940 (read). */
 struct CallListByScript
 {
     static constexpr uint32_t kType = 41;

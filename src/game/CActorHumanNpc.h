@@ -57,6 +57,13 @@ public:
     /** @brief ScriptActors::PlayMotion with the number of the motion; without one it is over at once. */
     void PlayForScript(int32_t Motion, int32_t Count, const char* pFunction);
 
+    /**
+     * @brief Between the two the script says what they do, thing after thing, and they do nothing by themselves. Retail tells their state
+     * machine so, with 0x1D and 0x14: 0x14070B2B0 and 0x1406E8BC0 (read). At the end they stand again as they did (inferred).
+     */
+    void SetScriptMode(bool IsOn);
+    bool IsInScriptMode(void) const noexcept { return m_bIsInScriptMode; }
+
     /** @brief From how near the player can speak to them. +0x16DDC, which slot 417 (0x1401EE220) gives. */
     void SetTalkDistance(float Distance) noexcept { m_TalkDistance = Distance; }
 
@@ -81,6 +88,7 @@ private:
     bool m_bIsBusy = false;
     float m_TalkDistance = 0.0f;                                    // +0x16DDC
     bool m_bIsSpokenTo = false;
+    bool m_bIsInScriptMode = false;
     HeadLook m_HeadLook;                                            // +0x15720
 
     int32_t m_Standing = tp::mot::MotionPackages::kNoMotion;

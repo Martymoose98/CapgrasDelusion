@@ -249,7 +249,10 @@ static void GetMediatedQuest(ScriptCall& Call)
     Call.Answer(GameProgress::GetInstance().GetData().m_MediatedQuest);
 }
 
-/** @brief What the PC version always says yes to: 0x1406ED050 and 0x1406ECE60 (read) ask 0x14003EA60, which is `return true`. */
+/**
+ * @brief What the PC version always says yes to: 0x1406ED050 and 0x1406ECE60 (read) ask 0x14003EA60, which is `return true`; 0x1406ED3E0
+ * (read) answers 1 itself. By that one the first map knows that the story begins.
+ */
 static void AnswerYes(ScriptCall& Call)
 {
     Call.Answer(1);
@@ -277,6 +280,7 @@ static constexpr ScriptCommand kProgressCommands[] = {
     { "_SnowGameFlagsOn", &SetFlags<Set::Snow, true> },
 
     { "_GetGameRegion", &AnswerYes },
+    { "_IsInTitleScript", &AnswerYes },
     { "_GetMediateQuestId", &GetMediatedQuest },
     { "_SetWord", &LearnWord },
     { "_BackupSaveData", &BackupProgress },

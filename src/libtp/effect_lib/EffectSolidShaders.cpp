@@ -106,15 +106,6 @@ float GetDepthBehind(float4 Screen)
     return texData4.Sample(texData4_s, GetPlace(Screen, 0.0)).x;
 }
 
-/** 0 at a surface behind it and far in front of one. */
-float GetBand(float SceneDepth, float4 Screen)
-{
-    float Distance = SceneDepth - Screen.z;
-    float Band = max(min(Distance * zAlphaRevStart, 1.0) * (1.0 - min(abs(Distance) * zAlphaRevEnd, 1.0)), 0.0);
-
-    return Band * Band;
-}
-
 /** What is left of a texture's opacity: nothing below what the colour lacks. */
 void CutAway(float TextureOpacity, float Opacity)
 {

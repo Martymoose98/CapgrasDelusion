@@ -309,7 +309,7 @@ them. There are 1,046 in all files, each with three switches (measured): +0x2C4 
 others look the same at every exposure, reach as far as they say, and fall off with the number 4 (0x140837D56, read). +0x2C6 would give it
 to the light between surfaces, and +0x2C2 leave it out below a quality setting; both are 0 everywhere.
 
-**The shaders** are not files: twenty sets of three lie in the executable. What the five in use do (read in their code): all let the
+**The shaders** are not files: twenty sets of three lie in the executable. What those in use do (read in their code): all let the
 opacity go down to 0.02 of itself between two distances that the stage sets: 1 and 50 km in 74 stages, 0 and 90 m in two (measured).
 
 | Shader | |
@@ -319,9 +319,24 @@ opacity go down to 0.02 of itself between two distances that the stage sets: 1 a
 | 10 | the same, with two pictures of the texture that go over into each other |
 | 2 | bends what is behind it: red and green of the texture say how far, its opacity how much |
 | 4 | like 6, but lit |
+| 3 | like 4, but not soft |
+| 1 | like 4, with the normals of a second texture |
+| 11 | like 4, with the two pictures of 10 |
+| 7 | like 4, and only seen in front of a surface, neither at it nor far away from it |
+| 8 | the same for 0 |
+| 13 | like 10, but not soft |
+| 12 | the texture flows, as a second one says |
+| 9 | like 12, and soft |
 | 15 | a surface for the G-buffer, with holes where the opacity of the texture is below what the colour lacks: the blood of a hit, among 147 effects |
 | 17 | the same, and near a surface behind it holes in a pattern: the black magic, among 55 effects |
 | 14, 16, 18, 19 | the same with other holes; seven emitters in all |
+
+No file uses 5. All of them were compared with retail's own shaders, run on the same corners: no difference above 5e-7.
+
+**A texture that flows** (shaders 9 and 12): red and green of the second texture say where to, its opacity how much is seen. The texture is
+stretched that way for a cycle, by the strength at +0x64 of the particle, and a second picture half a cycle later covers the jump back. A
+cycle lasts +0x5C seconds, a little more or less for each particle if +0x60 says so; without a length it is the particle's life
+(0x1408D0790, read).
 
 **Five lists** (0x14081B560, read) take the sprites, by blend and shader: those that only hide, those of the shaders 14 to 19, the solid
 ones (blend 0), the blended ones, and those of shader 2. PassEffectParticle draws the first, the third and the fourth, one after the other:
@@ -345,4 +360,4 @@ sides ([stage_environment.md](stage_environment.md)), and without it the sun's c
 ## 9. Not settled
 
 - The emitter's +10.
-- What the shaders 1, 3, 5, 7 to 9 and 11 to 13 do.
+- What shader 5 does, which no file uses.

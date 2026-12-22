@@ -44,8 +44,8 @@ The bone on the back, `RightSheathe`, is one of those that swing. How it does de
 `physics_bone_param.bxon` take the place of the bone's own values when another weapon is chosen (0x1406C2AC0, 0x140623FB0).
 
 **In the hand or on the back** is one byte of the player, and the actions change it: a list draws the weapon at a frame of its motion.
-Outside a fight the lists put it away again, the one for walking after two seconds, the one for standing when its motion has gone round
-once, which takes twelve. A flag of the list says what the action is about, so that a drawing that is cut short leaves the weapon in the
+While no enemy is near the lists put it away again, the one for walking after two seconds, the one for standing when its motion has gone
+round once, which takes twelve; most make no difference between an enemy near by and a fight (measured: 22 of 25). A flag of the list says what the action is about, so that a drawing that is cut short leaves the weapon in the
 hand, and one for putting it away on the back (0x1405542B0). From one place to the other it can take some time (command 164, flag 77): then
 its place is worked out between the two, in a straight line and with each of three angles the shorter way round, slowly at first and at the
 end (`lerp_parameter<float>`, 0x14015CB00).
@@ -86,9 +86,9 @@ feet that find the ground (0x1406C02A0) and the first Nier's collar, which gives
 
 **The heads of people** (`HeadLook`, +0x15720 of a person) are another thing, without a class name. Somebody whom a talk or a script leads
 looks at the other one or at a point; everybody else looks at whom they notice, and after a talk for 0.3 s and on at whom they spoke with,
-until they do not see them, if the head is let go in the same frame (0x1401989D0, 0x14019C720). What is more than 100 degrees to the side or 80 up or down is not looked at, unless
-the head is led. The turn ends at 55 degrees to the side; up and down at 50, and at 10 for what is 40 degrees to the side or more
-(0x1401EE540, 0x1401EC5E0). In each sixtieth of a second it goes a tenth of the way (0x14015F550). The way is measured from the head as it is
+until they do not see them, if the head is let go in the same frame (0x1401989D0, 0x14019C720). What is more than 100 degrees to the side or
+80 up or down is not looked at, unless the head is led. The turn ends at 55 degrees to the side; up and down at 50, and at 10 for what is 40
+degrees to the side or more (0x1401EE540, 0x1401EC5E0). In each sixtieth of a second it goes a tenth of the way (0x14015F550). The way is measured from the head as it is
 already turned (0x140197710, 0x140151F80), so it comes to rest half-way there: at somebody 60 degrees to the side a head turns by 30.
 
 Compared with the game's own code (measured): 7,500 steps in five runs, with random heads, places, ranks and rates. The greatest difference is

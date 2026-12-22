@@ -3,6 +3,7 @@
 #include <array>
 #include <memory>
 
+#include "game/ActorEffects.h"
 #include "game/ActorMotion.h"
 #include "game/ActorPhysics.h"
 #include "game/CActor.h"
@@ -39,6 +40,13 @@ public:
 
     /** @brief Its hair, belts and cloth. */
     ActorPhysics& GetPhysics(void) noexcept { return m_Physics; }
+
+    /** @brief The effects that go with it. */
+    snow::ActorEffects& GetEffects(void) noexcept { return m_Effects; }
+    void UpdateEffects(void) override { m_Effects.Update(); }
+
+    /** @brief 283: how large its weapon makes the effects of its blows. 0x1400E9ED0 (read): 1 for all but players. */
+    virtual float GetWeaponEffectSize(void) const noexcept { return 1.0f; }
 
     /** @brief A bone by its name in capitals or not, or -1. 196: 0x140154540 (read). */
     int32_t FindBone(const char* Name) const noexcept;
@@ -80,9 +88,13 @@ public:
 
     /** @brief How large the model is, and how far from the actor's place. +0x8E20 and +0x8E30. */
     void SetModelScale(const tp::K_MATH::CVector& Scale) noexcept { m_ModelScale = Scale; }
+    const tp::K_MATH::CVector& GetModelScale(void) const noexcept { return m_ModelScale; }
     void SetModelOffset(const tp::K_MATH::CVector& Offset) noexcept { m_ModelOffset = Offset; }
 
 protected:
+    /** @brief Whether its own walls and floors are in the way. 0x140353150 for each (read). */
+    void SetCollisionEnabled(bool IsEnabled) noexcept;
+
     /** @brief 255: what a class does to the pose of the motions before it is seen. Swinging bones feel it in the next step. */
     virtual void AdjustPose(float /*Seconds*/) {}
 
@@ -105,4 +117,5 @@ private:
     std::array<PlacedCollision, kPlacedCount> m_PlacedCollision; // +0x8DC0
     tp::K_MATH::CVector m_ModelScale = { 1.0f, 1.0f, 1.0f };     // +0x8E20
     tp::K_MATH::CVector m_ModelOffset;                           // +0x8E30
+    snow::ActorEffects m_Effects{ *this };                       // +0x288 and +0xC820
 };

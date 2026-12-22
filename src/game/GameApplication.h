@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "game/ActorTask.h"
 #include "game/TaskResource.h"
@@ -29,6 +30,9 @@ public:
 
     /** @brief Ours, for tests; set it before Run. */
     void SetSound(bool IsOn) noexcept { m_bHasSound = IsOn; }
+
+    /** @brief How many seconds each frame counts, one after the other and from the front again, and not the clock. Ours, for tests. */
+    void SetFrameTimes(std::vector<float> Seconds) { m_FrameTimes = std::move(Seconds); }
 
 protected:
     /** @brief Slot 0, 0x140069040 (read): Steam, the data folder, 1920 x 1080 and the title. */
@@ -72,5 +76,7 @@ private:
     bool m_bDebugLayer = false;
     bool m_bHasSound = true;
     int64_t m_LastTime = 0;
+    std::vector<float> m_FrameTimes; // empty: by the clock
+    size_t m_FrameTimesUsed = 0;
     tp::fwk::FrameInfo m_Frame;
 };

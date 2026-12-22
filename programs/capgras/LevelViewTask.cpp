@@ -29,6 +29,7 @@
 #include "game/PlayableManager.h"
 #include "game/RadioWindow.h"
 #include "game/ScreenFade.h"
+#include "game/ScriptCallbacks.h"
 #include "game/SnowEffectMan.h"
 #include "game/WeaponMan.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -432,6 +433,12 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
         CameraManager::GetInstance().Update(0.0f);
     }
 
+    if (!m_ModelChoice.m_Call.empty() && HasStarted && pPlayer != nullptr)
+    {
+        ScriptCallbacks::GetInstance().Request(m_ModelChoice.m_Call.c_str());
+        m_ModelChoice.m_Call.clear();
+    }
+
     // What the first script says would be lost if the texts were not there.
     if (!GameWindows::GetInstance().IsLoading())
     {
@@ -475,7 +482,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
             if (m_ModelChoice.m_bRunsScript)
             {
-                CScriptMan::GetInstance().StartPhase(m_MapName.c_str(), m_ModelChoice.m_Entrance.value_or(0));
+                CScriptMan::GetInstance().StartPhase(CScriptMan::FindName(m_MapName).c_str(), m_ModelChoice.m_Entrance.value_or(0));
             }
             else
             {

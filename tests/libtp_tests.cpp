@@ -28,9 +28,12 @@
 #include "cgl/collision/CollisionManager.h"
 #include "cgl/collision/Volumes.h"
 #include "game/ActorActionBody.h"
+#include "game/ActorCrowd.h"
 #include "game/ActorMan.h"
+#include "game/ActorPlayable.h"
 #include "game/BgManager.h"
 #include "game/CActor.h"
+#include "game/CActorModelBase.h"
 #include "game/CCamera.h"
 #include "game/CHandleMan.h"
 #include "game/CModelMotionManager.h"
@@ -39,6 +42,7 @@
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/GameSaveDataManager.h"
+#include "game/GroundMaterials.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/LerpParameter.h"
@@ -46,6 +50,7 @@
 #include "game/NameInput.h"
 #include "game/PlayerInput.h"
 #include "game/PathSounds.h"
+#include "game/ScriptCallbacks.h"
 #include "game/ScriptCommands.h"
 #include "game/ScriptTable.h"
 #include "game/StageEnvironment.h"
@@ -4953,6 +4958,48 @@ static bool IsNear(const tp::K_MATH::CVector& Left, const tp::K_MATH::CVector& R
     return fabsf(Left.m_X - Right.m_X) < kTolerance && fabsf(Left.m_Y - Right.m_Y) < kTolerance && fabsf(Left.m_Z - Right.m_Z) < kTolerance;
 }
 
+/** @brief An effect at an actor: along the actor's axes, on the floor if it is to be there, and turned with it. */
+static void TestEffectPlace(void)
+{
+    static constexpr float kQuarter = std::numbers::pi_v<float> / 2.0f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Square = World.Load(MakeCollisionFile(20.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    PlacedCollision Floor;
+    World.PlaceMovable(Square, CollisionGroup::Floor, {}, Floor);
+
+    // It stands half a metre over the floor and looks along x.
+    CActorModelBase Actor;
+    tp::K_MATH::CMatrix Place = tp::K_MATH::MakeRotationY(kQuarter);
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, { 1.0f, 0.5f, 2.0f });
+    Actor.SetMatrix(Place);
+
+    alignas(4) uint8_t Bytes[sizeof(snow::EffectPlace)] = {};
+    auto& Wanted = *reinterpret_cast<snow::EffectPlace*>(Bytes);
+    Wanted.m_Offset[2] = 3.0f;
+    Wanted.m_Angles[1] = 90.0f;
+    tp::K_MATH::CMatrix Found = Actor.GetEffects().FindPlace(Wanted);
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kTranslationColumn), { 4.0f, 0.5f, 2.0f }));
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kForwardColumn), { 0.0f, 0.0f, -1.0f }));
+
+    Wanted.m_bOnFloor = 1;
+    Wanted.m_FloorAbove = 1.0f;
+    Wanted.m_FloorDepth = 2.0f;
+    Found = Actor.GetEffects().FindPlace(Wanted);
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kTranslationColumn), { 4.0f, 0.0f, 2.0f }));
+
+    // The floor is half a metre under it, but only a quarter is looked at.
+    Wanted.m_FloorDepth = 1.25f;
+    Found = Actor.GetEffects().FindPlace(Wanted);
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kTranslationColumn), { 4.0f, 0.5f, 2.0f }));
+
+    World.Remove(Floor);
+    World.Unload(Square);
+
+    CHECK(snow::GroundMaterials::ToMaterial(-1) == snow::GroundMaterial::Stone);
+    CHECK(snow::GroundMaterials::ToMaterial(99) == snow::GroundMaterial::Pipe);
+}
+
 static void TestCollisionWorld(void)
 {
     static constexpr uint32_t kFloor = ToMask(CollisionGroup::Floor);
@@ -5886,6 +5933,184 @@ static void TestPlayerDashes(void)
     World.Unload(Floor);
 }
 
+/** @brief Actors as spheres: the heavier one stays where it is, the lighter one is pushed, and nobody goes through anybody. */
+static void TestActorCrowd(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+
+    class Person final : public CActor
+    {
+    public:
+        Person(float X, float Z, float Weight)
+        {
+            m_WaistOffset = { 0.0f, 1.0f, 0.0f };
+            m_Radius = 0.35f;
+            m_Weight = Weight;
+            m_Matrix.SetColumn(tp::K_MATH::kTranslationColumn, { X, 0.0f, Z });
+        }
+
+        bool IsSolid(void) const noexcept override { return true; }
+        void OnTouch(CActor&) override { ++m_Touched; }
+
+        int32_t m_Touched = 0;
+    };
+
+    const auto GetDistance = [](const CActor& Left, const CActor& Right)
+    { return tp::K_MATH::GetLength(Left.GetPosition() + Left.GetWay() - Right.GetPosition() - Right.GetWay()); };
+
+    Person Mover(0.0f, 0.0f, 70.0f);
+    Person Heavy(0.0f, 0.75f, 200.0f);
+    CHECK(!Heavy.IsTouching(Mover.GetWaist(), Mover.GetRadius()) && Heavy.IsTouching({ 0.0f, 1.0f, 0.1f }, Mover.GetRadius()));
+
+    // Pushed out of the heavier one over the ground: to where the two just do not touch, on its own height.
+    tp::K_MATH::CVector Center = { 0.1f, 1.2f, 0.25f };
+    CHECK(Heavy.PushOut(Center, Mover.GetRadius(), true) && Center.m_Y == 1.2f);
+    CHECK(IsWithin(tp::K_MATH::GetLength(Center - Heavy.GetWaist()), 0.71f));
+    CHECK(!Heavy.PushOut(Center, Mover.GetRadius(), true));
+
+    // The list of the actor manager: a light one with a heavy one behind it cannot give way, a light one alone can.
+    ActorMan& Actors = ActorMan::GetInstance();
+    Actors.DeleteAll();
+    CHECK(ActorCrowd::Find({}, Mover).IsEmpty());
+
+    Mover.SetWay({ 0.0f, 0.0f, 0.2f });
+    Person Light(0.0f, 0.75f, 50.0f);
+    CHECK(ActorCrowd({ &Light }).MakeRoom(Mover) && Light.HasWay() && Light.GetWay().m_Z > 0.1f);
+    CHECK(IsWithin(Mover.GetWay().m_Z, 0.2f) && GetDistance(Mover, Light) >= 0.7f);
+
+    Person Behind(0.0f, 1.46f, 200.0f);
+    Light.DropWay();
+    Mover.SetWay({ 0.0f, 0.0f, 0.2f });
+    CHECK(!ActorCrowd({ &Light, &Behind }).MakeRoom(Mover) && !Behind.HasWay());
+    CHECK(GetDistance(Mover, Light) >= 0.7f && Mover.GetWay().m_Z < 0.05f);
+
+    ActorCrowd Pushed({ &Light });
+    Light.SetWay({ 1.0f, 0.0f, 0.0f });
+    CollisionWorld::GetInstance().RemoveAll();
+    Pushed.MovePushed(kSeconds, 0);
+    CHECK(!Light.HasWay());
+}
+
+/** @brief What scripts make the player do: walk to a place, look round, play an action; then the hands count again. */
+static void TestScriptMode(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+
+    using Action = snow::ScriptAction;
+
+    ActionFile Lists;
+    const auto Wait = [](int32_t Frames) { return ActionFile::Make(snow::command::WaitTime::kType, Frames); };
+    Lists.Add("bow", { Wait(10) });
+    Lists.Add("stay_rotate_l", { Wait(12) });
+    const std::vector<uint8_t> Bytes = Lists.Write();
+    const auto Actions = LoadActions(Bytes);
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(200.0f, 0x0001, cgl::collision::CgoMesh::kNone));
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+    const std::unique_ptr<snow::RunnerSpec> Spec = MakeRunnerSpec();
+
+    auto Who = std::make_unique<snow::ActorPlayable>();
+    Who->SetRunnerSpec(*Spec);
+    Who->AddActions(*Actions);
+    Who->PlaceAt({}, true);
+
+    PlayerInput Held;
+    Held.m_Move = { 0.0f, 1.0f };
+    Held.m_bJumpPressed = true;
+    int32_t Done = 0;
+
+    const auto Go = [&](int32_t Frames)
+    {
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            Who->SetInput(Held);
+            Who->PrepareExecute(kSeconds);
+            Who->Execute(kSeconds);
+            Who->UpdateModel(kSeconds);
+            Who->LastUpdate(kSeconds);
+        }
+    };
+
+    // It stands still although the stick is out and the button is pressed.
+    Who->DoForScript({ .m_Kind = Action::Kind::Stand });
+    Go(20);
+    CHECK(Who->IsLedByScript() && !Who->AreHandsFree() && IsNear(Who->GetPosition(), {}) && !Who->IsInAir());
+
+    // Running it lets the stick go in time to stop, and slides the last bit; it tells the script once.
+    const auto OnDone = [&Done](void) { ++Done; };
+    Who->DoForScript({ .m_Kind = Action::Kind::Seek, .m_bRuns = true, .m_Goal = { 3.0f, 0.0f, 4.0f }, .m_OnDone = OnDone });
+    Go(20);
+    CHECK(Done == 0 && Who->GetController().m_Mode == snow::MoveMode::Run);
+    Go(120);
+    CHECK(Done == 1 && IsNear(Who->GetPosition(), { 3.0f, 0.0f, 4.0f }) && Who->GetController().m_Mode == snow::MoveMode::Stand);
+
+    // Walking is all that is allowed when the script says so, and a place that is near enough is not walked to.
+    Who->DoForScript({ .m_Kind = Action::Kind::Seek, .m_Goal = { 3.0f, 0.0f, 6.0f }, .m_OnDone = OnDone });
+    Go(30);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Walk);
+    Go(120);
+    CHECK(Done == 2 && IsNear(Who->GetPosition(), { 3.0f, 0.0f, 6.0f }));
+    Who->SetNextScriptIgnored(1.0f);
+    Who->DoForScript({ .m_Kind = Action::Kind::Seek, .m_Goal = { 3.0f, 0.0f, 6.5f }, .m_OnDone = OnDone });
+    Go(3);
+    CHECK(Done == 3 && IsNear(Who->GetPosition(), { 3.0f, 0.0f, 6.0f }));
+
+    // An action of the script's. What is asked for while it looks round waits; after the last look it is free.
+    Who->DoForScript({ .m_Kind = Action::Kind::PlayMotion, .m_Count = 1, .m_Motion = "bow", .m_OnDone = OnDone });
+    Go(5);
+    CHECK(Done == 3 && Who->IsActionPlaying("bow") && Who->GetController().m_BodyUse == snow::BodyUse::State);
+    Go(10);
+    CHECK(Done == 4 && Who->GetController().m_BodyUse == snow::BodyUse::Mode && Who->IsLedByScript());
+
+    const float Yaw = Who->GetYaw() + 1.0f;
+    Who->DoForScript({ .m_Kind = Action::Kind::Look, .m_Yaw = Yaw, .m_OnDone = OnDone });
+    Who->DoForScript({ .m_Kind = Action::Kind::Look, .m_Yaw = Yaw + 0.05f, .m_OnDone = OnDone });
+    Who->DoForScript({ .m_Kind = Action::Kind::Stand });
+    CHECK(Who->GetScriptAction().m_Kind == Action::Kind::Look);
+    Go(20);
+    CHECK(Who->GetScriptAction().m_Kind == Action::Kind::Stand);
+
+    const PlayerInput AsHeld = std::exchange(Held, PlayerInput());
+    Who->DoForScript({ .m_Kind = Action::Kind::Look, .m_Yaw = Yaw, .m_OnDone = OnDone });
+    Go(40);
+    CHECK(IsWithin(std::remainder(Who->GetYaw() - Yaw, 2.0f * std::numbers::pi_v<float>), 0.0f));
+    Held = AsHeld;
+    Go(5);
+    CHECK(!Who->IsLedByScript() && Who->AreHandsFree() && Who->GetController().m_Mode != snow::MoveMode::Stand);
+
+    // Forbidden by a script until it is allowed again.
+    Who->SetForbiddenByScript(snow::Forbidden_Run, true);
+    Held.m_bJumpPressed = false;
+    Go(60);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Walk);
+    Who->SetForbiddenByScript(snow::Forbidden_Run, false);
+    Go(30);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Run);
+
+    // Water: a square of another group with a number, which says to the map's script what it was.
+    static constexpr uint16_t kWater = 0x0305;
+
+    ScriptCallbacks::GetInstance().Clear();
+    CollisionMeshes Water = World.Load(MakeCollisionFile(200.0f, kWater, cgl::collision::CgoMesh::kNone));
+    World.PlaceFixed(Water, CollisionGroup::Trigger, {}, nullptr);
+    Go(2);
+    const tp::K_MATH::CVector Under = Who->GetPosition();
+    CHECK(Who->GetController().m_BodyUse == snow::BodyUse::State);
+    const std::optional<ScriptCallbacks::Call> Told = ScriptCallbacks::GetInstance().TakeNext(false);
+    CHECK(Told.has_value() && Told->m_Function == "PlayerDrawnCallback" && Told->m_Arguments[0].GetInt() == 5);
+    Go(30);
+    CHECK(IsNear(Who->GetPosition(), Under) && !Who->IsLedByScript());
+    Who->DoForScript({ .m_Kind = Action::Kind::Stand });
+    CHECK(!Who->IsLedByScript());
+
+    ScriptCallbacks::GetInstance().Clear();
+    Who.reset();
+    World.RemoveAll();
+    World.Unload(Floor);
+    World.Unload(Water);
+}
+
 int main(void)
 {
     TestHash();
@@ -5957,6 +6182,7 @@ int main(void)
     TestSunDirection();
     TestCollisionFile();
     TestCollisionWorld();
+    TestEffectPlace();
     TestCollisionGrid();
     TestCollisionVolumes();
     TestAbandonedPack();
@@ -5975,6 +6201,8 @@ int main(void)
     TestLayeredValue();
     TestStickHistory();
     TestPlayerDashes();
+    TestActorCrowd();
+    TestScriptMode();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 

@@ -18,11 +18,11 @@ your copy of the game, through the rebuilt engine.
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings; lines that people say while the game goes on, with voice and subtitle | |
 | the menu's 3D scene, with the same renderer as the maps | |
 | every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, colour curves, depth of field, shafts of light, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky, flames, spray and dust | enemies in it |
-| how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction | steps, blows, and all else that needs the game to run |
+| how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction; steps, by the ground they fall on | blows, and all else that needs fights |
 | "New Game", by the game's own scripts: from the title over the player's name into the first map of the story | "Continue", saving, options, the diary while a map loads |
 | talking to people, with voices, choices and what follows from them; information windows, captions | shops, the way people look at each other |
-| the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, bring people, animals, things and doors into them, and take life from the player who falls | what people do by themselves, fights, quests |
-| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand; the player walks, runs, dashes, turns round, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging; the camera of fights and scenes |
+| the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, bring people, animals, groups of enemies, things and doors into them, and take life from the player who falls | what people and enemies do by themselves, fights, quests, the scenes of the story |
+| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand, the book that flies along; the player walks, runs, dashes, turns round, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging; the camera of fights and scenes |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.
@@ -51,6 +51,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/pack_bxon.md](docs/formats/pack_bxon.md) | PACK containers and BXON documents |
 | [docs/atlas.md](docs/atlas.md) | what the 43,183 functions of the program belong to, and how much of each part is rebuilt |
 | [docs/formats/levels.md](docs/formats/levels.md) | levels, how a map is loaded, and what it takes to draw one |
+| [docs/formats/level_cameras.md](docs/formats/level_cameras.md) | the camera rows of every map |
 | [docs/formats/effects.md](docs/formats/effects.md) | `.efd` effects: emitters, particles, and what the levels use of them |
 | [docs/formats/stage_environment.md](docs/formats/stage_environment.md) | sun, shadows, fog and exposure of every map and its areas |
 | [docs/formats/kpk.md](docs/formats/kpk.md) | the packages of the older engine: models, motions, collision, scripts |

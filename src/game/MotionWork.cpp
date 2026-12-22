@@ -67,7 +67,7 @@ bool MotionWork::Play(const char* Name, float BlendFrames, float Curve, float St
 
     Order.m_BlendTime = BlendFrames * kSecondsPerFrame;
     Order.m_bLoops = m_Motion.GetMotions().Get(Order.m_Motion).Loops();
-    Order.m_Speed = m_Speed;
+    Order.m_Speed = m_Speed * m_LastingSpeed;
     Order.m_Frame = StartFrame;
 
     pChannel->SetFadeCurve(Curve);
@@ -114,7 +114,21 @@ void MotionWork::SetSpeed(float Speed) noexcept
 
     if (MotionChannel* const pChannel = m_Motion.GetChannel(Layer_WholeBody))
     {
-        pChannel->SetSpeed(Speed);
+        pChannel->SetSpeed(m_Speed * m_LastingSpeed);
+    }
+}
+
+void MotionWork::SetLastingSpeed(float Speed) noexcept
+{
+    m_LastingSpeed = Speed;
+    SetSpeed(m_Speed);
+}
+
+void MotionWork::SetLoop(bool Loops) noexcept
+{
+    if (MotionChannel* const pChannel = m_Motion.GetChannel(Layer_WholeBody))
+    {
+        pChannel->SetLoop(Loops);
     }
 }
 

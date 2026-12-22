@@ -70,9 +70,9 @@ is not, so x changes its sign on the way (0x1407CB020).
 
 ## 5. Steps
 
-A motion's command `FootStepReserve` names a set, `nier010_foot_se_walk` for example, and the floor under the foot one of 15 materials.
+An action's command `FootStepReserve` names a set, `nier010_foot_se_walk` for example, and the floor under the foot one of 15 materials.
 `param/xon/player_param` has a table with a sound for both (`ground_material_app.bxon`, 0x14063CA60, read): a hash, a name and 15 names
-of sounds, 68 bytes. `GroundMaterials::PlayStep` does that; nothing calls it until motions carry out their commands.
+of sounds, 68 bytes. The same command brings the dust ([actions.md](formats/actions.md), section 4).
 
 ## 6. Voices
 

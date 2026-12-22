@@ -6,8 +6,10 @@
 #include <span>
 
 #include "capgras/Log.h"
+#include "game/ActionEffects.h"
 #include "game/ActorActionBody.h"
 #include "game/CCamera.h"
+#include "game/FootSteps.h"
 #include "game/GameProgress.h"
 #include "game/PlayableManager.h"
 #include "game/PlayerNeckController.h"
@@ -139,10 +141,12 @@ static void CallForDirection(ActionCommandExecutorBase& Executor, const ActionCo
     }
 }
 
-/** @brief Not built: scripts that let the player walk. */
 static void CallForScript(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
-    Executor.Call(Command.As<command::CallListByScript>().m_Free.Get());
+    const auto& Lists = Command.As<command::CallListByScript>();
+    const std::optional<int32_t> SpeedMode = GetActor(Executor).GetScriptSpeedMode();
+
+    Executor.Call(SpeedMode.has_value() ? Lists.m_ByScript[*SpeedMode == 1 ? 1 : 0].Get() : Lists.m_Free.Get());
 }
 
 /** @brief Not built: the lists for some maps, of which the library is one. */
@@ -574,10 +578,8 @@ static void DoNothing(ActionCommandExecutorBase&, const ActionCommand&)
 static constexpr char kMagicSpeed[] = "slower motions while magic is held (MotionSpeedOnMagicCharge)";
 static constexpr char kInputDirection[] = "actions that hold the stick's direction (ForceInputDirection)";
 static constexpr char kCancel[] = "what may cut an action short, beside walking (ActionCancel)";
-static constexpr char kFootSteps[] = "steps and what they leave behind (FootStepReserve)";
 static constexpr char kFeet[] = "feet that find the ground (FootIKType)";
 static constexpr char kDamage[] = "whether the player can be hurt during an action (DamageHitStatus)";
-static constexpr char kEffect[] = "effects of an action (Effect)";
 static constexpr char kSound[] = "sounds of an action (Sound)";
 static constexpr char kBlur[] = "a blurred picture during an action (CameraBlur)";
 static constexpr char kCamera[] = "what an action does to the camera (CameraDistanceOffset, CameraAnglePitch and others)";
@@ -634,14 +636,16 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::ForceMoveType::kType] = &ForceMove;
     Handlers[command::RaiseFlag::kType] = &RaiseFlag;
 
+    // Those with files of their own.
+    AddEffectCommands(Handlers);
+    AddFootStepCommands(Handlers);
+
     // What standing, walking and jumping ask for beside. The numbers are the types.
     Handlers[59] = &DoNothing<0x14067CED0, kMagicSpeed>;
     Handlers[87] = &DoNothing<0x14067BA10, kInputDirection>;
     Handlers[105] = &DoNothing<0x140677BD0, kCancel>;
-    Handlers[108] = &DoNothing<0x14067B8B0, kFootSteps>;
     Handlers[109] = &DoNothing<0x14067B7D0, kFeet>;
     Handlers[131] = &DoNothing<0x14067B360, kDamage>;
-    Handlers[139] = &DoNothing<0x14067BDC0, kEffect>;
     Handlers[142] = &DoNothing<0x14067DD90, kSound>;
     Handlers[147] = &DoNothing<0x14067BF30, kSound>;
     Handlers[149] = &DoNothing<0x14067A5E0, kBlur>;

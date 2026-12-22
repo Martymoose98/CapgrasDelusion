@@ -12,8 +12,10 @@
 #include "game/CLightMan.h"
 #include "game/CScriptMan.h"
 #include "game/GameProgress.h"
+#include "game/GroundMaterials.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
+#include "game/ScriptEffects.h"
 #include "game/ScriptShapes.h"
 #include "game/SnowEffectMan.h"
 #include "game/WindAreaSettingMan.h"
@@ -72,10 +74,108 @@ static void SwitchEffects(ScriptCall& Call)
     }
 }
 
+/** @brief How high the surface of the map's water is. 0x140706600 (read). */
+static void SetWaterHeight(ScriptCall& Call) { snow::GroundMaterials::GetInstance().GetSettings().m_WaterHeight = Call.GetFloat(0); }
+
+/** @brief Splashes are to be on the floor under the water. 0x1406FC3A0 (read). */
+static void SetIgnoreWaterHeight(ScriptCall& Call)
+{
+    snow::GroundMaterials::GetInstance().GetSettings().m_bIgnoresWater = Call.GetInt(0) > 0;
+}
+
+/** @brief 0x1406FF590 (read). */
+static void SetPlayerFootEffectEnable(ScriptCall& Call)
+{
+    snow::GroundMaterials::GetInstance().GetSettings().m_bHidesFootEffects = Call.GetInt(0) <= 0;
+}
+
 /** @brief 0x1406F4B20 (read): the wind of another area, within some seconds. */
 static void SetWindArea(ScriptCall& Call)
 {
     snow::WindAreaSettingMan::GetInstance().ChangeTo(static_cast<uint32_t>(Call.GetInt(0)), Call.GetFloat(1));
+}
+
+// ---- effects ----------------------------------------------------------------------------------------------------------------------------
+
+/** @brief One more PACK of them. 0x1406EDEA0 (read). */
+static void LoadEffects(ScriptCall& Call)
+{
+    SnowEffectMan::GetInstance().LoadPack(Call.GetText(0));
+}
+
+/** @brief The first two arguments are the effect's number, then the place that it takes, or the group. */
+template <bool IsSingle>
+static void StartEffect(const ScriptCall& Call, const CMatrix& Where)
+{
+    if constexpr (IsSingle)
+    {
+        ScriptEffects::GetInstance().Start(Call.GetInt(1), Call.GetInt(0), Where);
+    }
+    else
+    {
+        ScriptEffects::GetInstance().StartInGroup(Call.GetInt(1), Call.GetInt(0), Where);
+    }
+}
+
+/** @brief Where, and degrees to the left. 0x1406E8030 and 0x1406E75C0 (read). */
+template <bool IsSingle>
+static void CreateEffectAtPlace(ScriptCall& Call)
+{
+    static constexpr size_t kPlace = 2;
+    static constexpr size_t kAngle = 5;
+
+    CMatrix Where = tp::K_MATH::MakeRotationY(Call.GetFloat(kAngle) * kRadiansPerDegree);
+    Where.SetColumn(tp::K_MATH::kTranslationColumn, { Call.GetFloat(kPlace), Call.GetFloat(kPlace + 1), Call.GetFloat(kPlace + 2) });
+    StartEffect<IsSingle>(Call, Where);
+}
+
+/** @brief At a point of the map's table. 0x1406E7CD0 and 0x1406E7130 (read). */
+template <bool IsSingle>
+static void CreateEffectAtPoint(ScriptCall& Call)
+{
+    if (CMatrix Where; CScriptMan::GetInstance().FindPoint(Call.GetInt(2), Where))
+    {
+        StartEffect<IsSingle>(Call, Where);
+    }
+}
+
+/** @brief 0x1406F19F0, 0x1406F1760 and 0x1406F1790 (read). */
+static void RemoveEffect(ScriptCall& Call)
+{
+    ScriptEffects::GetInstance().Stop(Call.GetInt(0));
+}
+
+static void RemoveEffectGroup(ScriptCall& Call)
+{
+    ScriptEffects::GetInstance().StopGroup(Call.GetInt(0));
+}
+
+static void RemoveEffectGroups(ScriptCall&)
+{
+    for (int32_t Group = 0; Group < ScriptEffects::kGroupCount; ++Group)
+    {
+        ScriptEffects::GetInstance().StopGroup(Group);
+    }
+}
+
+/** @brief 0x140706450 (read). */
+static void SetEffectScale(ScriptCall& Call)
+{
+    ScriptEffects::GetInstance().SetScale(Call.GetInt(0), Call.GetFloat(1));
+}
+
+/** @brief Where it is, and degrees to the left; four zeros when it is over. 0x1406EC840 (read). */
+static void GetEffectPosition(ScriptCall& Call)
+{
+    CMatrix Where;
+    const bool IsThere = ScriptEffects::GetInstance().GetPlace(Call.GetInt(0), Where);
+    const CVector Position = Where.GetColumn(tp::K_MATH::kTranslationColumn);
+    const CVector Forward = Where.GetColumn(kForwardColumn);
+
+    Call.Answer(Position.m_X);
+    Call.m_Answers.Add(Position.m_Y);
+    Call.m_Answers.Add(Position.m_Z);
+    Call.m_Answers.Add(IsThere ? atan2f(Forward.m_X, Forward.m_Z) / kRadiansPerDegree : 0.0f);
 }
 
 // ---- walls that nobody sees -------------------------------------------------------------------------------------------------------------
@@ -317,12 +417,25 @@ static bool WaitForFade(ScriptCall&)
 static constexpr ScriptCommand kWorldCommands[] = {
     { "_ActivateLightWithGroup", &SwitchLights<true> },
     { "_DeactivateLightWithGroup", &SwitchLights<false> },
+    { "_CreateEffect", &CreateEffectAtPoint<false> },
+    { "_CreateEffectToWorld", &CreateEffectAtPlace<false> },
+    { "_CreateUniqueEffect", &CreateEffectAtPoint<true> },
+    { "_CreateUniqueEffectToWorld", &CreateEffectAtPlace<true> },
+    { "_GetUniqueEffectPosition", &GetEffectPosition },
+    { "_LoadEffectData", &LoadEffects },
+    { "_RemoveEffect", &RemoveEffectGroup },
+    { "_RemoveEffectAll", &RemoveEffectGroups },
+    { "_RemoveUniqueEffect", &RemoveEffect },
+    { "_SetUniqueEffectScale", &SetEffectScale },
     { "_CreateCollisionBox", &CreateWallBox },
     { "_CreateCollisionCapsule", &CreateWallCapsule },
     { "_CreateCollisionSphere", &CreateWallSphere },
     { "_RemoveCollision", &RemoveWalls },
     { "_RemoveCollisionAll", &RemoveAllWalls },
     { "_SetActiveArea", &SetWindArea },
+    { "_SetIgnoreWaterHeight", &SetIgnoreWaterHeight },
+    { "_SetPlayerFootEffectEnable", &SetPlayerFootEffectEnable },
+    { "_SetWaterHeight", &SetWaterHeight },
     { "_SnowCreateEnvironmentEffect", &SwitchEffects<true> },
     { "_SnowRemoveEnvironmentEffect", &SwitchEffects<false> },
     { "_TerrainPartsInvisible", &ShowParts<false> },

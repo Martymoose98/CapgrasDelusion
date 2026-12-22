@@ -6,7 +6,9 @@
 #include <vector>
 
 #include "game/ActionCommands.h"
+#include "game/ActionEffects.h"
 #include "game/CActorBodyBase.h"
+#include "game/FootSteps.h"
 #include "game/MotionWork.h"
 
 namespace snow
@@ -28,6 +30,9 @@ public:
 
     /** @brief Slot 2 of the actions: 0x140677310 (read). False without such an action; the one before then goes on. */
     bool PlayAction(const char* Name) { return m_Commands.Play(Name); }
+
+    /** @brief Slot 4 of the actions: 0x1406775D0 (read at its callers). The motion goes on until another one begins. */
+    void StopAction(void) noexcept { m_Commands.Stop(); }
 
     /** @brief Slot 5 of the actions: 0x140677230 (read). Whether one goes on, or a list of that name does. */
     bool IsActionPlaying(const char* Name = nullptr) const noexcept;
@@ -74,6 +79,13 @@ public:
     /** @brief How much of the motion a joint keeps. Of two for the same joint the first counts. 0x14067EB70 and 0x140565C00 (read). */
     void SetMotionShare(const char* Joint, float Share, float Seconds, Scope Until);
 
+    /** @brief The effects that go with the action, or with the state. */
+    EffectWork& GetEffectWork(bool OfState) noexcept { return OfState ? m_StateEffects : m_ActionEffects; }
+    FootStepWork& GetFootStepWork(bool OfState) noexcept { return OfState ? m_StateSteps : m_ActionSteps; }
+
+    /** @brief And when the action is at its end, too: 0x140669460 (read). */
+    void UpdateEffects(void) override;
+
     /** @brief 320: 0x140669320 (read), before an action begins. What the one before has changed goes back. */
     virtual void OnActionStart(const char* Name) noexcept;
 
@@ -82,7 +94,7 @@ protected:
     void AddRootWay(const tp::K_MATH::CVector& Stick) noexcept;
 
     /** @brief One step of the actions, before the motions go on. 0x140669510 (read). */
-    void UpdateActions(float Seconds) { m_Commands.Update(Seconds); }
+    void UpdateActions(float Seconds);
 
     /** @brief 317: a new state begins. Its messages are now those of the state before. 0x1406C2C50 (read). */
     void OnStateChange(void) noexcept;
@@ -99,6 +111,10 @@ private:
     std::array<const command::RaiseFlag*, kFlagCount> m_Flags = {}; // retail has a list for each in the executor's map, at +0xB08
     MessageMap m_ActionMessages;                                    // of the action, in the executor's map at +0xAF8
     MessageMap m_StateMessages;                                     // of the state, in the one at +0xB28
+    EffectWork m_ActionEffects;                                     // in the map at +0xAF8 too, and the next one in that at +0xB28
+    EffectWork m_StateEffects;                                      //
+    FootStepWork m_ActionSteps;                                     // and the steps
+    FootStepWork m_StateSteps;                                      //
     std::array<MessageMap, 2> m_NextStateMessages;       // +0x143E8: the state before has left the one, this one leaves the other
     size_t m_StateNumber = 0;                            // +0x14448
     const command::SetBlends* m_pNextBlends = nullptr;   // +0x3BAE0
