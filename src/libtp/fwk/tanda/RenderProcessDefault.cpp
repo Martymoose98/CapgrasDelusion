@@ -1,6 +1,7 @@
 #include "libtp/fwk/tanda/RenderProcessDefault.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <functional>
@@ -440,6 +441,30 @@ void RenderProcessDefault::AddText(const tp::tanda::TextNode& Node)
     }
 }
 
+/**
+ * @brief The matrices of 0x140473A30 with 0x140471C70 (read), multiplied out for a point of the canvas: the camera is 1000 pixels away from
+ * its target, sees one radian from top to bottom and shows the target in the middle.
+ */
+Vector2 RenderProcessDefault::PageCamera::Project(const Vector2& Point) const noexcept
+{
+    static constexpr float kDistance = 1000.0f;
+    static constexpr float kHalfView = 0.5f; // radians
+    static constexpr Vector2 kMiddle = { 960.0f, 540.0f };
+
+    const Vector2 Way = { Point.m_X - m_Target.m_X, Point.m_Y - m_Target.m_Y };
+    const float Depth = kDistance + sinf(m_Pitch) * Way.m_Y;
+    const float Scale = kMiddle.m_Y / tanf(kHalfView) / Depth;
+
+    return { kMiddle.m_X + Scale * Way.m_X, kMiddle.m_Y + Scale * cosf(m_Pitch) * Way.m_Y };
+}
+
+void RenderProcessDefault::Add(const tp::tanda::CompositionNode& Root, const PageCamera& Camera)
+{
+    m_pCamera = &Camera;
+    Add(Root);
+    m_pCamera = nullptr;
+}
+
 void RenderProcessDefault::Add(const Quad& Picture)
 {
     if (m_QuadCount == kMaxQuads || m_pDevice == nullptr)
@@ -447,8 +472,20 @@ void RenderProcessDefault::Add(const Quad& Picture)
         return;
     }
 
-    memcpy(m_Vertices->GetMemory(m_FrameSlot) + size_t{ m_QuadCount } * sizeof(Picture.m_Corners), Picture.m_Corners,
-           sizeof(Picture.m_Corners));
+    Vertex Corners[kCornersPerQuad];
+    std::copy(std::begin(Picture.m_Corners), std::end(Picture.m_Corners), Corners);
+
+    if (m_pCamera != nullptr)
+    {
+        for (Vertex& Corner : Corners)
+        {
+            const Vector2 Seen = m_pCamera->Project({ Corner.m_Position[0], Corner.m_Position[1] });
+            Corner.m_Position[0] = Seen.m_X;
+            Corner.m_Position[1] = Seen.m_Y;
+        }
+    }
+
+    memcpy(m_Vertices->GetMemory(m_FrameSlot) + size_t{ m_QuadCount } * sizeof(Corners), Corners, sizeof(Corners));
 
     const uint32_t Blend = GetPipelineIndex(Picture.m_BlendMode);
     const bool IsSimple = Picture.m_Corners[0].m_Flags == 0;

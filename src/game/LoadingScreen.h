@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 
+#include "game/TextDataMan.h"
 #include "game/TextLanguage.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/fwk/GameLoopTask.h"
@@ -17,7 +18,8 @@
  * 0x14277D5C0 and has no type information; the name is ours. It lies over everything else, and is black (or white, as the fade before it
  * was) until its files are there.
  *
- * Not built: the page of a diary, which comes every second time in retail and in two towns (0x1400C4720), and the bar.
+ * Every second time it is the page of a diary, and once, when a script asks for it, that of a black book. Not built: the picture in which
+ * the world of the new ending loads (loading_digital), and the companions in Yona's place.
  */
 class LoadingScreen final : public tp::fwk::GameLoopTask
 {
@@ -32,6 +34,15 @@ public:
     /** @brief 0x1400CD290 and 0x1400CC840 (read): both are requests, which the next Update sees. */
     void Show(void) noexcept;
     void Hide(void) noexcept;
+
+    /** @brief For the title: nobody is seen but a sign, and the story begins with somebody again. +0xC49, set in 0x14070AE10 (read). */
+    void ShowForTitle(void) noexcept;
+
+    /** @brief The very first screen of a game is the diary if it is for one of two towns; later ones do not care. 0x1400CDC10 (read). */
+    void SetFirstPage(bool IsDiary) noexcept { m_bBeginsWithDiary = IsDiary; }
+
+    /** @brief The next screen is the black book. 0x1406F1B40 (read), a command of the scripts. */
+    void RequestSeriousDiary(void) noexcept { m_bIsSeriousAsked = true; }
 
     /** @brief Whether anything of it is seen, or will be. 0x1400C44B0 (read). */
     bool IsVisible(void) const noexcept { return m_Phase != Phase::Off || m_bIsShowAsked; }
@@ -49,8 +60,25 @@ private:
     {
         Off,
         Shown,
+        Fills, // the bar goes to its end, and a diary waits for whoever reads
         Closes,
     };
+
+    enum class Page : int32_t
+    {
+        Character,
+        Diary,
+        SeriousDiary,
+    };
+
+    /** @brief A book and its texts, which lie on its page. */
+    struct Book
+    {
+        std::unique_ptr<tp::tanda::CompositionNode> m_Texts;
+        tp::fwk::tanda::RenderProcessDefault::PageCamera m_Camera;
+    };
+
+    static constexpr size_t kBookCount = 2; // the diary and the black one
 
     /** @brief What the character does, by retail's numbers (0x140472230, read). */
     enum class Motion : int32_t
@@ -82,8 +110,22 @@ private:
     /** @brief One of the ways to move, in the colour that can be seen. 0x140472D80 with 0x1404731E0 (read). */
     void ChooseLetters(bool IsWhite);
 
-    /** @brief A new picture: who is seen, and whether they move. The part of 0x1400C5480 (read) for this page. */
+    bool CreateBooks(void);
+
+    /** @brief A new picture. 0x1400C5480 (read). */
     void Choose(void);
+    Page ChoosePage(void) noexcept;
+    void ShowLayer(const char* Layer, bool IsShown) const;
+
+    /** @brief One of the texts that the story allows by now, but not the last one again. 0x1400C4720 (read). */
+    void ChooseText(void);
+
+    /** @brief What the bar shows, 0 to 1. It says nothing about the files: retail's does not either. In 0x1400C5960 (read). */
+    void UpdateBar(void);
+
+    /** @brief The screen was asked to go: whether it can by now. 0x1400C3CE0 (read). */
+    bool IsReadyToClose(float DeltaSeconds);
+    void Close(void);
 
     /** @brief 0x140472230 (read). */
     void Play(Motion Wanted);
@@ -100,11 +142,24 @@ private:
     float m_MotionSeconds = 0.0f; // +0x0C
     float m_ClearColour = 0.0f;
 
+    Page m_Page = Page::Character;   // +0x10
+    bool m_bHasStarted = false;      // +0x20: there was one before
+    bool m_bHasPageBefore = false;   // +0xC38
+    bool m_bWasDiary = false;        // +0xC34
+    bool m_bBeginsWithDiary = false; // +0x14
+    bool m_bIsForTitle = false;      // +0xC49
+    bool m_bIsSeriousAsked = false;  // +0xC4A
+    float m_Progress = 0.0f;         // +0xC30
+    float m_FullSeconds = 0.0f;      // +0xC40: a diary waits with a full bar
+    int32_t m_LastText = 0;          // +0x8C
+
     TextLanguage m_Language = TextLanguage::English;
     std::array<tp::fnd::SharedHandle<tp::res::ResourcePack>, Pack_Count> m_Packs;
     std::unique_ptr<tp::tanda::CompositionNode> m_Root;
     tp::tanda::CompositionNode* m_pCharacter = nullptr;
     std::array<tp::tanda::CompositionNode*, static_cast<size_t>(Motion::Count)> m_Motions = {};
+    std::array<Book, kBookCount> m_Books;
+    CTextDataMan m_Texts;
     tp::fwk::tanda::RenderProcessDefault m_Renderer;
     bool m_bIsPrepared = false;
 

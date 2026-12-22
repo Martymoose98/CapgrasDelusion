@@ -74,6 +74,7 @@
 #include "libtp/fwk/ActionCommandExecutor.h"
 #include "libtp/fwk/ActorManager.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
+#include "libtp/fwk/tanda/RenderProcessDefault.h"
 #include "libtp/gx/MaterialInstance.h"
 #include "libtp/gx/MeshAsset.h"
 #include "libtp/gx/MeshHead.h"
@@ -3404,6 +3405,45 @@ static void TestPieceStreams(void)
     Budget.GiveBack(PieceBudget::kBytes);
 }
 
+/** @brief The page camera against the matrices as the game makes them: 0x140473A30 with 0x140471C70 (read). */
+static void TestPageCamera(void)
+{
+    using tp::K_MATH::CVector;
+    using PageCamera = tp::fwk::tanda::RenderProcessDefault::PageCamera;
+
+    static constexpr float kPitch = -0.17453292f;
+    static constexpr float kTargetX = 1200.0f;
+    static constexpr float kTargetY = 536.0f;
+    static constexpr float kPoints[][2] = { { 0.0f, 0.0f }, { 1200.0f, 536.0f }, { 1920.0f, 1080.0f }, { 700.0f, 900.0f } };
+
+    const PageCamera Camera = { { kTargetX, kTargetY }, kPitch };
+    const auto Dot = [](const CVector& A, const CVector& B) { return A.m_X * B.m_X + A.m_Y * B.m_Y + A.m_Z * B.m_Z; };
+
+    // From the eye: its own axes, of which the last looks away from the target; what is above has a smaller y.
+    const CVector Target = { kTargetX, kTargetY, 0.0f };
+    const CVector Eye = { Target.m_X, Target.m_Y + sinf(kPitch) * -1000.0f, cosf(kPitch) * -1000.0f };
+    const CVector Back = (Eye - Target) * (1.0f / sqrtf(Dot(Eye - Target, Eye - Target)));
+    const CVector Right = CVector{ -Back.m_Z, 0.0f, 0.0f } * (1.0f / fabsf(Back.m_Z)); // (0, -1, 0) x Back
+    const CVector Up = { 0.0f, -Right.m_X * Back.m_Z * -1.0f, -Right.m_X * Back.m_Y };  // Back x Right
+    const float View = 1.0f / tanf(0.5f);
+
+    for (const float(&Point)[2] : kPoints)
+    {
+        const CVector Way = CVector{ Point[0], Point[1], 0.0f } - Eye;
+        const float Depth = -Dot(Back, Way);
+        const float X = Dot(Right, Way) * View * 0.5625f / Depth;
+        const float Y = Dot(Up, Way) * View / Depth;
+        const tp::tanda::Vector2 Seen = Camera.Project({ Point[0], Point[1] });
+
+        CHECK(fabsf(Seen.m_X - (960.0f + 960.0f * X)) < 0.01f && fabsf(Seen.m_Y - (540.0f - 540.0f * Y)) < 0.01f);
+    }
+
+    // The target is in the middle, and what is lower is nearer, so it is wider.
+    const tp::tanda::Vector2 Middle = Camera.Project({ kTargetX, kTargetY });
+    CHECK(fabsf(Middle.m_X - 960.0f) < 0.01f && fabsf(Middle.m_Y - 540.0f) < 0.01f);
+    CHECK(Camera.Project({ 1300.0f, 900.0f }).m_X > Camera.Project({ 1300.0f, 200.0f }).m_X);
+}
+
 /** @brief A save file made here: the fields the title reads, save files in the places of SlotBits, and the checksums. */
 static std::vector<uint8_t> MakeSaveFile(uint32_t Endings, uint8_t SlotBits)
 {
@@ -6652,6 +6692,7 @@ int main(void)
     TestTitleRepeat();
     TestInfoWindowText();
     TestInfoWindow();
+    TestPageCamera();
     TestPieceStreams();
     TestSaveData();
     TestSaveFolder();

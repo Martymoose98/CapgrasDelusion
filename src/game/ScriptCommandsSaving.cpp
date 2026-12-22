@@ -3,8 +3,9 @@
 #include "capgras/Log.h"
 #include "game/CSaveDataMan.h"
 #include "game/FlagPoints.h"
+#include "game/LoadingScreen.h"
 
-/** @brief Commands about saving, and the mail boxes and places of travelling where it is done. */
+/** @brief Commands about saving, the mail boxes and places of travelling where it is done, and what is seen while a map loads. */
 
 /** @brief 0x1406F4D30 (read). In spite of its name the scripts also open the mail boxes with it. */
 static void SetActiveWarpPoint(ScriptCall& Call)
@@ -65,7 +66,21 @@ static bool StartSaveAfterD(ScriptCall&)
     return false;
 }
 
+/** @brief 0x1406F1B40 (read). */
+static void RequestSeriousDiary(ScriptCall&)
+{
+    LoadingScreen::GetInstance().RequestSeriousDiary();
+}
+
+/** @brief 0x1406F1B10 (read): the next map is loaded by a world that is made of numbers. */
+static void RequestDigitalLoading(ScriptCall&)
+{
+    capgras::NotBuilt(0x1406F1B10, "the loading screen of the new ending");
+}
+
 static constexpr ScriptCommand kSavingCommands[] = {
+    { "_RequestSeriousDiaryLoading", &RequestSeriousDiary },
+    { "_RequestDigitalizeLoading", &RequestDigitalLoading },
     { "_SetActiveWarpPoint", &SetActiveWarpPoint },
     { "_SetDisactiveWarpPoint", &SetInactiveWarpPoint },
     { "_SetActiveFlagPoint", &SetActiveFlagPoint },

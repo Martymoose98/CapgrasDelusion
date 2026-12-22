@@ -46,6 +46,19 @@ public:
 
     static constexpr uint32_t kChannelShift = 22;
 
+    /**
+     * @brief A camera that looks at the canvas from the front and a little from above or below, so that a composition lies in space like
+     * the page of an open book. Retail gives the renderer such a matrix by number (0x1407DA8D0, read), and the vertex shader applies it;
+     * ours moves the corners of each picture, which is the same but for the inside of a letter.
+     */
+    struct PageCamera
+    {
+        tp::tanda::Vector2 m_Target; // the point in the middle of the picture
+        float m_Pitch = 0.0f;        // radians; below 0 the lower edge is nearer
+
+        tp::tanda::Vector2 Project(const tp::tanda::Vector2& Point) const noexcept;
+    };
+
     /** @brief A picture to draw, for nodes that are not sprites: a letter of a text. */
     struct Quad
     {
@@ -63,6 +76,7 @@ public:
 
     /** @brief Adds a composition, its lowest layer first. The order is that of 0x140057110 (read). */
     void Add(const tp::tanda::CompositionNode& Root);
+    void Add(const tp::tanda::CompositionNode& Root, const PageCamera& Camera);
     void Add(const Quad& Picture);
 
     /** @brief With the colour that lies over its layer. 0x140060830 and 0x14005AA09 (read). */
@@ -117,6 +131,7 @@ private:
     rhi::RefPtr<rhi::TextureView> m_WhiteView;
     std::map<const rhi::TextureView*, rhi::RefPtr<rhi::DescriptorSet>> m_Descriptors[kFramesInFlight];
     std::vector<Batch> m_Batches;
+    const PageCamera* m_pCamera = nullptr; // only while a composition is added with one
     uint32_t m_FrameSlot = 0;
     uint32_t m_QuadCount = 0;
     bool m_bWhiteCopied = false;

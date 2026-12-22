@@ -19,7 +19,7 @@ your copy of the game, through the rebuilt engine.
 | the menu's 3D scene, with the same renderer as the maps | |
 | every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, colour curves, depth of field, shafts of light, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky, flames, spray and dust | enemies in it |
 | how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction; steps, by the ground they fall on | blows, and all else that needs fights |
-| "New Game", by the game's own scripts: from the title over the player's name into the first map of the story; saving at the mail boxes, and "Continue" | options, the diary while a map loads |
+| "New Game", by the game's own scripts: from the title over the player's name into the first map of the story; saving at the mail boxes, and "Continue" | options, what follows when the player dies |
 | talking to people, with voices, choices and what follows from them; information windows, captions | shops, the way people look at each other |
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, bring people, animals, groups of enemies, things and doors into them, and take life from the player who falls | what people and enemies do by themselves, fights, quests, the scenes of the story |
 | characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand, the book that flies along; the player walks, runs, dashes, turns round, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging; the camera of fights and scenes |
@@ -73,8 +73,6 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/global_illumination.md](docs/formats/global_illumination.md) | Enlighten's systems and probe sets, lightmap UVs, albedo; how lightmaps and probes are solved |
 | [docs/gauges.md](docs/gauges.md) | the bars for life and magic: their picture, what they show and how they move |
 | [docs/formats/event_scenes.md](docs/formats/event_scenes.md) | the scenes of the story: how many, their files, the clock they run by, and the plan to show them |
-| [docs/formats/event_scenes.md](docs/formats/event_scenes.md) | the scenes of the story: how many, their files, the clock they run by, and the plan to show them |
-| [docs/gauges.md](docs/gauges.md) | the bars for life and magic: their picture, what they show and how they move |
 | [docs/formats/messages.md](docs/formats/messages.md) | talks, radio, information windows and captions: how much there is, the files of their texts, and how each of them goes |
 | [docs/formats/audio_movies_text.md](docs/formats/audio_movies_text.md) | sound, movies and text |
 
