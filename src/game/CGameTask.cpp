@@ -296,11 +296,13 @@ void CGameTask::UpdateActors(float DeltaSeconds)
 
     for (const std::unique_ptr<CActor>& Actor : Actors.GetActors())
     {
+        Actor->UpdateEffects();
         Actor->UpdateSound();
     }
 
     if (snow::ActorPlayable* const pPlayer = Players.GetPlayer())
     {
+        pPlayer->UpdateEffects();
         pPlayer->UpdateSound();
     }
 }
@@ -327,6 +329,7 @@ void CGameTask::ReleaseMap(void)
     StageWind::GetInstance().Clear();
     EnvironmentAreas::GetInstance().Clear();
     SnowEffectMan::GetInstance().Clear();
+    snow::GroundMaterials::GetInstance().EndMap();
     BgManager::GetInstance().Unload();
     AssetManager::GetInstance().ReleaseMap();
 

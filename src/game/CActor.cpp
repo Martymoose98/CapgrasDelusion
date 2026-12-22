@@ -56,6 +56,14 @@ void CActor::ExecuteFirst(float Seconds)
 
 CVector CActor::GetWaist(void) const noexcept { return tp::K_MATH::Transform(m_Matrix, m_WaistOffset); }
 
+CMatrix CActor::GetWaistMatrix(void) const noexcept
+{
+    CMatrix Place = m_Matrix;
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, tp::K_MATH::Transform(m_Matrix, m_WaistOffset));
+
+    return Place;
+}
+
 CVector CActor::GetLookPlace(void) const noexcept
 {
     static constexpr float kHeight = 1.5f; // 0x140AD7900: of the waist's

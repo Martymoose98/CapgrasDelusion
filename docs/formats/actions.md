@@ -52,12 +52,47 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 82 | a factor for top speed, acceleration, braking, the stick, turning, and how turning grows and shrinks (**SpeedControl**) |
 | 91 | whether the speed goes where the character looks or where the stick points, on the ground and in the air (**RunnerMoveType**) |
 | 92 | walks, runs or dashes whatever the stick says (**ForceMoveType**) |
+| 108 | a foot comes down at a frame: dust or a splash, a sound, and a print, by the ground under it (**FootStepReserve**; section 4) |
 | 114, 115 | whether the head may turn, and how fast (**NeckRotationActive**, **NeckRotationSpeedRate**; [companions.md](../companions.md)) |
+| 137, 139, 172 | starts an effect: by its name; the one that a set has for the ground; for the book that flies along (**Effect**; section 4) |
+| 140 | ends effects by the number that the command before gave them, or all |
 | 164 | raises a flag; two numbers go with some of them. 34 and 35: from now on walking may cut the action short; 45 and 46: jumping is allowed, is not; 127: a run may become a dash here, 49: no dash; 80 and 79: no leaning, leaning again; 81: upright. In a chain of actions 2 leads on to the next `_exec`, 3 to the `_end`, 26 and 27 to the `_end` when the stick is out by so much, or is not, 14 and 15 the same to the `_exec`, 4 ends the state, and 36 turns the body round in so many frames. 73 and 74: the action draws the weapon, puts it away, also when it is cut short; 75 and 76: that is done now; 77: the weapon goes to its other place within a time |
 
 Reached by walking and jumping, not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 87 ForceInputDirection, 105 what may cut the
-action short beside walking, 108 FootStepReserve, 109 FootIKType, 118 SetBonePhysicsRate, 131 DamageHitStatus, 139 Effect, 142 and 147
-Sound, 149 CameraBlur, 192 CameraDistanceOffset, 194 CameraTargetYLerpRate, 195 CameraTargetPosOffset, 200 CameraAnglePitch.
+action short beside walking, 109 FootIKType, 118 SetBonePhysicsRate, 131 DamageHitStatus, 142 and 147 Sound, 149 CameraBlur, 192
+CameraDistanceOffset, 194 CameraTargetYLerpRate, 195 CameraTargetPosOffset, 200 CameraAnglePitch.
 
 **The motions' names do not fit the character.** The lists say `NIER020_run_lp` for all of them. The game compares only what follows the
 first `_`, in small letters, and takes the character's own (0x140674ED0, 0x140676030, read): the first Nier's `NIER013_run_lp`.
+
+## 4. Effects and steps
+
+**Where an effect is** (88 bytes in 137, 139 and 172; read in 0x140619A00, and 1,800 made-up places compared with it: no difference above
+1e-6). A place and a turn, each from a base of its own: the actor, its waist, or a bone by its name. Both follow the base or stay as they
+began.
+
+| Offset | |
+|---|---|
+| +00, +0C | metres along the axes of the base; the same for players, times the size that the weapon gives to effects |
+| +18, +20, +21 | the bone; 1: the place stays; the base: 0 actor, 1 waist, 2 bone |
+| +24, +28, +2C | the floor counts instead of the base's height: from so far above, so far down; 1: yes |
+| +2D, +2E | 1: on the water, whose height the map's script says (`_SetWaterHeight`); 1: where there is no floor, the last height does not stay |
+| +30 | degrees about x, y and z |
+| +3C to +3E | take pitch, yaw or roll of the base away |
+| +40, +48, +49 | the same three as at +18, for the turn |
+| +4C, +50, +54 | the turn follows the slope of the floor |
+
+**What it looks like** (72 bytes in 137 and 172, and in `ground_material_app.bxon`; read in 0x1401532D0): +04 the effect's name, +08
+colour and opacity, +18 speed, +20 size along the three axes, +2C what the size of the weapon's effects does to them if +3E is set. All
+the colours in the players' files are white (measured).
+
+**Its end.** The byte at +08 of the command says whether it goes with the action (0), with the state (1) or by itself (2). An effect that
+has to go bears nothing more, and fades. The number at +04 is for command 140.
+
+**The ground.** Command 139 names a set instead of an effect, `nier010_foot_eff_land` for example. `ground_material_app.bxon` has 37 of them
+with a look for each of 15 materials (0x14063C980, read): smoke on stone, sand, grass, splashes in water, snow.
+
+**Steps.** Command 108 has the frame at which a foot comes down, the last frame at which that still counts, the foot, and sets for effect,
+sound and print. When the motion is there, a ray from half a metre over the foot finds the ground (0x1406C3100, 0x140556700, read). The
+players' files have 838 of them (measured). Prints are not built. `_SetPlayerFootEffectEnable` switches the effects off, but for those
+commands that say otherwise.
