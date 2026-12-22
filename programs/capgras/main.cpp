@@ -158,8 +158,7 @@ class CapgrasApplication final : public GameApplication
 public:
     CapgrasApplication(const Options& Chosen, const GameSaveDataManager& Saves)
         : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this), m_Maps(Chosen.m_MapNames),
-          m_Level(Chosen.m_ViewedMap, Chosen.m_ViewPoint, Chosen.m_ShownPicture, Chosen.m_Ev,
-                  static_cast<StageId>(Chosen.m_Stage)),
+          m_Level(Chosen.m_ViewedMap, Chosen.m_ViewPoint, Chosen.m_ShownPicture, Chosen.m_Ev, Chosen.m_Stage),
           m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves))
     {
         ApplyInputSettings(Saves);

@@ -8,6 +8,7 @@
 #include "game/ResKpk.h"
 #include "game/ResLevel.h"
 #include "game/SceneBoot.h"
+#include "game/StageEnvironmentManager.h"
 #include "game/TaskSound.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -212,6 +213,7 @@ void GameApplication::OnFinalize(void)
     }
 
     BgManager::GetInstance().Finalize();
+    StageEnvironmentManager::GetInstance().Finalize();
     AssetManager::GetInstance().Finalize();
     ResourceManager::GetInstance().Finalize();
     GxCentral::GetInstance().Finalize();

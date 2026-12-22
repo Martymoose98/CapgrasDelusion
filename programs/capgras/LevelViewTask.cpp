@@ -12,6 +12,7 @@
 #include "game/BgManager.h"
 #include "game/CGameTask.h"
 #include "game/CLightMan.h"
+#include "game/EnvironmentAreas.h"
 #include "game/InputManager.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -55,7 +56,8 @@ float4 LitPs(float4 Position : SV_Position) : SV_Target { return float4(Encode(t
 float4 DepthPs(float4 Position : SV_Position) : SV_Target { return pow(texDepth.Load(int3(Position.xy, 0)), 200).xxxx; }
 )hlsl";
 
-LevelViewTask::LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, float Ev, StageId Stage)
+LevelViewTask::LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, std::optional<float> Ev,
+                             std::optional<StageId> Stage)
     : m_MapName(std::move(MapName)), m_Start(Start), m_Shown(std::min(Shown, kPictureCount - 1)), m_Ev(Ev), m_Stage(Stage)
 {}
 
@@ -99,8 +101,6 @@ bool LevelViewTask::Prepare(void)
     {
         List = Device.CreateCommandList(kListMemorySize);
     }
-
-    m_Environment.Load();
 
     return m_Renderer.Initialize(Device);
 }
@@ -236,14 +236,47 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
 tp::rs::SceneCamera LevelViewTask::MakeCamera(void) const
 {
     static constexpr float kFieldOfView = 50.0f * kRadiansPerDegree;
-    static constexpr float kNear = 0.1f;
-    static constexpr float kFar = 3000.0f;
 
     tp::K_MATH::CMatrix World =
         tp::K_MATH::MakeRotationY(m_View.m_Yaw * kRadiansPerDegree) * tp::K_MATH::MakeRotationX(m_View.m_Pitch * kRadiansPerDegree);
     World.SetColumn(tp::K_MATH::kTranslationColumn, m_View.m_Position);
 
-    return { tp::K_MATH::Inverse(World), kFieldOfView, kNear, kFar };
+    const StageSettings& Surroundings = StageEnvironmentManager::GetInstance().GetSettings();
+
+    return { tp::K_MATH::Inverse(World), kFieldOfView, Surroundings.m_NearClip, Surroundings.m_FarClip };
+}
+
+/** @brief Retail asks for the player's place and lets a script change the surroundings (LIB_SNOW_ENV_CB_ADD); here it is the camera's. */
+void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
+{
+    StageEnvironmentManager& Environment = StageEnvironmentManager::GetInstance();
+    const EnvironmentArea* Area = EnvironmentAreas::GetInstance().Find(m_View.m_Position);
+    const uint32_t Number = Area != nullptr ? Area->m_Pattern : EnvironmentAreas::kMapPattern;
+
+    if (!Environment.IsAt(Number))
+    {
+        // Out of an area the way takes as long as it took into it. The camera starts where it is, without a way.
+        m_BlendSeconds = Area != nullptr ? Area->m_BlendSeconds_maybe : m_BlendSeconds;
+        const float Seconds = m_bIsPlaced ? m_BlendSeconds : 0.0f;
+
+        if (Environment.ChangeTo(Number, Seconds))
+        {
+            capgras::Log("surroundings of area %u, within %.1f s", Number, Seconds);
+        }
+    }
+
+    m_bIsPlaced = true;
+    Environment.Update(DeltaSeconds);
+
+    const tp::gx::ExposureSettings Settings = MakeExposureSettings(Environment.GetSettings());
+
+    if (Settings.m_bIsAutomatic)
+    {
+        capgras::NotBuilt(0x1407DFE40, "the brightness of the picture, which an automatic exposure follows");
+    }
+
+    m_Exposure.SetSettings(Settings);
+    m_Exposure.Update(std::nullopt, DeltaSeconds);
 }
 
 void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
@@ -270,10 +303,22 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     {
         CollectMeshes();
         CollectLights();
+
+        if (m_Stage && !StageEnvironmentManager::GetInstance().SetStage(*m_Stage))
+        {
+            capgras::Log("there is no stage %u", static_cast<uint32_t>(*m_Stage));
+        }
+
         m_bIsCollected = true;
     }
 
     MoveCamera(Frame.m_DeltaSeconds);
+
+    if (m_bIsCollected)
+    {
+        UpdateEnvironment(Frame.m_DeltaSeconds);
+    }
+
     Game.Update(Frame.m_DeltaSeconds);
 }
 
@@ -293,13 +338,13 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     List.Reset();
     tp::gx::GxCentral::GetInstance().RecordInitCommands(List);
 
-    tp::rs::SceneLights Lights = { m_Lights, {}, m_Ev };
-    const StageEnvironmentRecord* Stage = m_Environment.FindStage(m_Stage);
-
-    if (Stage != nullptr && static_cast<uint32_t>(m_Stage) != 0)
-    {
-        Lights.m_Sun = GetSun(*Stage);
-    }
+    const StageSettings& Surroundings = StageEnvironmentManager::GetInstance().GetSettings();
+    tp::rs::SceneLights Lights;
+    Lights.m_Lamps = m_Lights;
+    Lights.m_Sun = MakeSunLight(Surroundings);
+    Lights.m_Ev = m_Ev.value_or(m_Exposure.GetEv());
+    Lights.m_CharacterLight = Surroundings.m_CharacterLight;
+    Lights.m_MeasuredEv = m_Exposure.GetMeasuredEv();
 
     if (m_Renderer.Record(List, Meshes, Lights, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {
@@ -331,7 +376,6 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 bool LevelViewTask::OnFinalize(void)
 {
     m_Meshes.clear();
-    m_Environment.Finalize();
     m_Renderer.Finalize();
     m_Lists = {};
     m_Pictures = {};

@@ -113,8 +113,9 @@ const char* Options::GetUsage(void) noexcept
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
            "The third loads maps, one after the other, says what is in them and ends. The fourth draws one, without the\n"
-           "sky yet and with the sun of --stage: W, A, S, D and the arrows or a pad fly through it, Shift is faster, 1 to 6\n"
-           "show the parts of the G-buffer, 7 what the map's lamps and the sun light, 0 a lamp of ours.\n"
+           "sky yet: W, A, S, D and the arrows or a pad fly through it, Shift is faster, 1 to 6 show the parts of the\n"
+           "G-buffer, 7 what the map's lamps and the sun light, 0 a lamp of ours. Sun, shadows and exposure are those of\n"
+           "the map's stage, unless --stage names another or --ev says how bright.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>]\n"
@@ -238,7 +239,7 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     }
     else if (Name == "--stage")
     {
-        m_Stage = strtoul(Value, nullptr, kDecimal);
+        m_Stage = static_cast<StageId>(strtoul(Value, nullptr, kDecimal));
     }
     else if (Name == "--first")
     {
