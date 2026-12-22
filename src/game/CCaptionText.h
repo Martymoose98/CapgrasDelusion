@@ -33,6 +33,7 @@ public:
 
     /** @brief 0x1400BA810 (read). @return false when there is no such caption */
     bool Start(int32_t Number);
+    bool Start(const CaptionRecord* pRecord);
 
     /** @brief One frame. 0x1400BA4B0 (read). */
     void Update(float DeltaSeconds);
@@ -101,6 +102,17 @@ public:
     bool IsPlaying(void) const noexcept { return m_Clock.IsPlaying(); }
     void Close(bool IsAtOnce) { m_Clock.Close(IsAtOnce); }
 
+    // Those of a scene of the story have a clock of their own, which goes with the scene. +0x1CF10 of retail's object.
+
+    /** @brief Those out of the file with the scene's name, if there is one: 129 scenes have some. 0x1400B9920 and 0x1400B9850 (read). */
+    void StartScene(const std::string& Name);
+
+    /** @brief 0x1400B9790 (read). */
+    void UpdateScene(float Seconds) { m_SceneClock.Update(Seconds); }
+
+    /** @brief Whatever is said, of a scene or not, is over. 0x1400B9B20 (read). */
+    void CloseAll(void);
+
     /** @brief Only what is over the whole picture goes; its time goes on. 0x140451820 (read). */
     void ClosePicture(void) { m_Widget.Close(false); }
     void Update(float DeltaSeconds);
@@ -112,7 +124,7 @@ public:
     EventCaptionBoardWidget& GetBoard(void) noexcept { return m_Board; }
 
 private:
-    ScriptCaptions(void) : m_Clock(*this, m_Texts) {}
+    ScriptCaptions(void) : m_Clock(*this, m_Texts), m_SceneClock(*this, m_SceneTexts) {}
 
     void OpenCaption(CaptionSentence::Place Place, const std::string& Text) override;
     void CloseCaption(bool IsAtOnce) override;
@@ -122,4 +134,8 @@ private:
     CaptionWidget m_Widget;
     EventCaptionBoardWidget m_Board;
     CCaptionText m_Clock;
+    const tp::res::ResourcePack* m_pTextPack = nullptr;
+    TextLanguage m_Language = TextLanguage::English;
+    CaptionTexts m_SceneTexts;
+    CCaptionText m_SceneClock;
 };

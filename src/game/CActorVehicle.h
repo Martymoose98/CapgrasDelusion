@@ -33,7 +33,49 @@ public:
         PersonStand = 6, // who has a number in the scripts' table stands like this, if they can
         PersonRotateLeft = 7,
         PersonTurnLeft = 8,
-        Count = 9,
+        Land = 9,
+        FirstAttack = 10, // to 15
+        GuardStand = 16,
+        GuardWalkAhead = 17,
+        GuardWalkLeft = 18,
+        GuardHeld = 19,
+        GuardBroken = 20,
+        GuardRotateLeft = 21,
+        GuardTurnLeft = 22,
+
+        // Being hit, by the side it came from; of those to the left and right there are two each.
+        DamageSmallBehind = 23,
+        DamageSmallLeft = 24,
+        DamageSmallRight = 26,
+        DamageMiddleBehind = 28,
+        DamageMiddleLeft = 29,
+        DamageMiddleRight = 31,
+        FallFromFront = 33,
+        LieFromFront = 34,
+        RiseFromFront = 35,
+        DieFromFront = 36, // on the ground
+        FallFromBehind = 37,
+        LieFromBehind = 38,
+        RiseFromBehind = 39,
+        DieFromBehind = 40,
+        FirstBlown = 41, // to 50, through the air
+        Die = 51,
+        DieOther = 52,
+        Count = 53,
+    };
+
+    /** @brief What the hits of this frame have done to it. The bits of +0x15888; the names are ours. */
+    enum class HitFlag : uint32_t
+    {
+        GuardHeld = 0x2,
+        GuardBroken = 0x4,
+        Staggers = 0x8,
+        Thrown = 0x10,
+        ThrownFar = 0x20,
+        Middle = 0x40,
+        Heavy = 0x80,
+        Crushed = 0x200,
+        LifeKept = 0x400,
     };
 
     /** @brief How a motion begins. */
@@ -57,6 +99,29 @@ public:
 
     /** @brief Life, attack and the rest. They count only for who has been given them, with SetParameters: enemies. +0x150E8. */
     CParamSetForVehicle& GetNumbers(void) noexcept { return m_Numbers; }
+
+    /** @brief With its model, its place and its numbers it begins to do something. A part of 162 (0x1400E2170). */
+    virtual void Begin(void) {}
+
+    bool HasHitFlag(HitFlag Which) const noexcept { return (m_HitFlags & static_cast<uint32_t>(Which)) != 0; }
+
+    /** @brief 366 and 367: how much life a hit has to cost until it flinches, or falls down. 0x14019F240 and 0x14019F200 (read). */
+    int32_t GetLifeToFlinch(void) const noexcept;
+    int32_t GetLifeToFall(void) const noexcept;
+
+    /** @brief 111 and 112: on the ground after a fall. +0x15905. */
+    bool IsLying(void) const noexcept { return m_bIsLying; }
+    void SetLying(bool Value) noexcept { m_bIsLying = Value; }
+
+    /** @brief Whether the motion of the whole body is at its end: in 0x1401A6270 (read). */
+    bool HasMotionEnded(void);
+
+    /** @brief How much of it can be seen, 0 to 1. */
+    void Fade(float Opacity) noexcept;
+
+    /** @brief It is done with everything: the next frame is without it. +0x14FDC. */
+    void Vanish(void) noexcept { m_bHasVanished = true; }
+    bool HasVanished(void) const noexcept { return m_bHasVanished; }
 
     /** @brief 372: 0x14005E910 (read) hears nothing. @return whether the message was for it */
     virtual bool HandleStateMessage(const StateMessage& /*Message*/) { return false; }
@@ -114,14 +179,25 @@ public:
     void UpdateModel(float Seconds) override;
 
 protected:
+    /** @brief 171: 0x14019A230 with 374, 0x14019B5B0 (read), but for shields of magic and sparks. */
+    bool TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball) override;
+
+    /** @brief 174: 0x1401990B0 (read): from now on nobody counts it, and nothing hits it. */
+    void OnDeath(void) override;
+
     static constexpr int32_t kChannels = 2;
 
     int32_t FindNumber(MotionNumber Number);
 
 private:
+    void RaiseHitFlags(const DamageInfo& Hit, const DamageResult& Result) noexcept;
+
     std::array<std::optional<int32_t>, static_cast<size_t>(MotionNumber::Count)> m_MotionsByNumber; // looked for once
     bool m_bIsSolid = true;                 // +0x150C4
     bool m_bKeepsOthersOut = true;          // +0x150C5
+    uint32_t m_HitFlags = 0;     // +0x15888
+    bool m_bIsLying = false;     // +0x15905
+    bool m_bHasVanished = false; // +0x14FDC
     CParamSetForVehicle m_Numbers;          // +0x150E8
     CRunner m_Runner;                       // +0x15400
     CStateMachine<CActorVehicle> m_Steering; // +0x15898
