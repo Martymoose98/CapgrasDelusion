@@ -10,10 +10,13 @@
 #include "libtp/math/KMath.h"
 
 class CActor;
+struct DamageInfo;
+struct DamageResult;
 
 /** @brief What one actor, or a script, tells another one. The name is ours; retail passes the parts one by one. */
 struct ActorMessage
 {
+    static constexpr int32_t kKilled = 3;  // a hit of its own was the last for m_pFrom: 0x1400FC610 (read)
     static constexpr int32_t kUsed = 0x11; // the player has pressed the button there: 0x14035CA50 (read)
 
     int32_t m_Number = 0;
@@ -30,18 +33,22 @@ class CActor
 {
 public:
     static constexpr uint32_t kMaxActors = 4096;
+    static constexpr size_t kHitKinds = 4; // 1 to 3, and none
     using Handle = CHandle<CActor>;
     using HandleMan = CHandleMan<CActor, kMaxActors>;
 
     /** @brief What an actor is to the others, one bit each: they ask for some and leave others out. Only what was read has a name. */
     enum Kind : uint32_t
     {
+        Kind_Unknown001 = 0x001, // the player strikes it
         Kind_Player = 0x002,    // 0x1406C40A0
         Kind_Companion = 0x004, // 0x14016F630
         Kind_Enemy = 0x008,     // 0x1405B4D20 and many more
+        Kind_Unknown10 = 0x010, // enemies strike it, the player does not
         Kind_Person = 0x020,    // of a map: 0x14019DF50. No fall is deep to them: 0x1400DC360
         Kind_Level = 0x080,     // 0x1400F0BB0
         Kind_Default = 0x200,   // 0x1401189D0
+        Kind_Unknown800 = 0x800, // everybody strikes it
     };
 
     /** @brief 0x1401189D0 and 0x1400EDAA0 (read). */
@@ -90,6 +97,9 @@ public:
     /** @brief 180: hears something. What the answer means depends on the message; 0 if it does not care. */
     virtual int32_t HandleMessage(const ActorMessage& /*Message*/) { return 0; }
 
+    /** @brief 181: what a script tells it: a number, and a value that belongs to it. 0x1400E23B0 (read) knows two of them. */
+    virtual int32_t HandleScriptMessage(int32_t Number, int32_t Value);
+
     // Its place.
 
     const tp::K_MATH::CMatrix& GetMatrix(void) const noexcept { return m_Matrix; }
@@ -122,6 +132,9 @@ public:
     /** @brief 191: the middle of the sphere that keeps it off walls. 0x1400BEB70. */
     virtual tp::K_MATH::CVector GetWaist(void) const noexcept;
 
+    /** @brief And from its feet to there, along its own axes. +0x1C0. */
+    const tp::K_MATH::CVector& GetWaistOffset(void) const noexcept { return m_WaistOffset; }
+
     /** @brief 192: a place over its feet. 0x1400EA450. */
     virtual tp::K_MATH::CVector GetShin(void) const noexcept;
 
@@ -131,8 +144,31 @@ public:
     /** @brief What a gauge shows of its life, 0 to 1. Slot 299 of those that can be fought; the others never lose any here. */
     virtual float GetLifeShare(void) const noexcept { return 1.0f; }
 
-    /** @brief 208: how large that sphere is. 0x1400F06F0. */
+    /** @brief 207: how large that sphere is. 0x1400F06F0. */
     virtual float GetRadius(void) const noexcept { return m_Radius; }
+
+    // What it is to the others: the same sphere, with a weight.
+
+    /** @brief 43: whether others have to go round it. Nobody has to for CActor's own (0x14005E910); classes of people and enemies say yes. */
+    virtual bool IsSolid(void) const noexcept { return false; }
+
+    /** @brief 47: whether it keeps those outside that run into it and are lighter. 0x14003EA60. */
+    virtual bool KeepsOthersOut(void) const noexcept { return true; }
+
+    /** @brief 46: the lighter one gives way. 0x1400F0BA0; in kilograms, it seems: 70 for the player, 55 to 500 for others. */
+    virtual float GetWeight(void) const noexcept { return m_Weight; }
+
+    /** @brief 167: somebody has run into it, or it into somebody. 0x14003CC50. */
+    virtual void OnTouch(CActor& /*Other*/) {}
+
+    /** @brief 210: whether another sphere is in its own. 0x1400EA570 (read). */
+    bool IsTouching(const tp::K_MATH::CVector& Center, float Radius) const noexcept;
+
+    /**
+     * @brief 211: puts the middle of another sphere outside of its own, on request only over the ground. False if it is not in it.
+     * 0x1400E15E0 (read).
+     */
+    bool PushOut(tp::K_MATH::CVector& Center, float Radius, bool OverGround) const noexcept;
 
     /** @brief 12 and 10: whether the level is there for it at all, and whether walls are not. */
     virtual bool CollidesWithLevel(void) const noexcept { return true; }
@@ -145,8 +181,10 @@ public:
     virtual bool LandsAlways(void) const noexcept { return false; }
     virtual bool KeepsToFloor(void) const noexcept { return false; }
 
-    /** @brief 68 and 59: whether falls and water are the end of it, and from how many metres on. 0x1400E9EC0. */
-    virtual bool CanFallToDeath_maybe(void) const noexcept { return true; }
+    /** @brief 68: what has no life has always one, and falls and water are the end of it. */
+    virtual bool IsAlive(void) const noexcept { return true; }
+
+    /** @brief 59: from how many metres on a fall is the end. 0x1400E9EC0. */
     virtual float GetDeadlyFall(void) const noexcept;
 
     /** @brief 105 to 107: whether it flies; whether it goes up a wall; whether a way down is a fall. 0x1400EA270. */
@@ -157,6 +195,14 @@ public:
     /** @brief How it goes on in this frame. +0x190, valid while +0x1D0 is set. */
     void SetWay(const tp::K_MATH::CVector& Way) noexcept;
     void AddWay(const tp::K_MATH::CVector& Way) noexcept { SetWay(m_Way + Way); }
+    bool HasWay(void) const noexcept { return m_bHasWay; }
+
+    /** @brief It stays where it is. In 0x14014E240 (read). */
+    void DropWay(void) noexcept
+    {
+        m_Way = {};
+        m_bHasWay = false;
+    }
     const tp::K_MATH::CVector& GetWay(void) const noexcept { return m_Way; }
 
     /** @brief The way of the frame before. +0x1A0. */
@@ -199,6 +245,41 @@ public:
     /** @brief 222: whether its time goes on as it is while the game's stands still or slows down. 0x1400EA810 (read). */
     virtual bool HasOwnTime(void) const noexcept { return m_bHasOwnTime; }
 
+    // What it is to hits: DamageMan asks. CActor's own answers, all read; classes have others.
+
+    /** @brief 70: whom its own hits can meet, by GetKind. 0x1400E9F10. */
+    virtual uint32_t GetTargets(void) const noexcept { return Kind_Player | Kind_Companion | Kind_Unknown10; }
+
+    /** @brief 78: for whom it strikes: hits spare that one, and a wall of theirs does not shield anybody. 0x140043790. */
+    virtual const CActor* GetMaster(void) const noexcept { return this; }
+
+    /** @brief 39: whether a hit can meet it. 0x1400E9E70. */
+    virtual bool CanBeHit(void) const noexcept { return !IsDead(); }
+
+    /** @brief 18: whether walls shield it. 0x14003EA60. */
+    virtual bool IsShieldedByWalls(void) const noexcept { return true; }
+
+    /** @brief 82 to 84: the balls that a hit has to touch. One round the waist: 0x1400E9FA0, 0x1400E9FC0 and 0x1400E9FD0. */
+    virtual int32_t GetHitBallCount(void) const noexcept { return m_bHasHitBall && m_bIsShown ? 1 : 0; }
+    virtual float GetHitBallRadius(int32_t /*Ball*/) const noexcept { return m_HitRadius; }
+    virtual tp::K_MATH::CVector GetHitBallCenter(int32_t /*Ball*/) const noexcept { return GetWaist(); }
+
+    /** @brief 215: a last word before the hit counts. 0x14003EA60. */
+    virtual bool AcceptsHit(const DamageInfo& /*Hit*/) const noexcept { return true; }
+
+    /** @brief 186: not twice by one blow, and not so soon after another. 0x1400E1460 (read). */
+    virtual bool IsNewHit(const DamageInfo& Hit) const noexcept;
+
+    /** @brief 187: remembers the blow, then takes the hit. 0x1400E34B0 (read). @return whether it has done anything */
+    bool MeetHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball);
+
+    /** @brief 173: what became of a hit of its own, also when nothing did. */
+    virtual void OnOwnHit(CActor& /*Target*/, const DamageResult& /*Result*/, const DamageInfo& /*Hit*/) {}
+
+    /** @brief For how long nothing hits it. +0x270. */
+    void SetUnhittableTime(float Seconds) noexcept { m_UnhittableTime = Seconds; }
+    float GetUnhittableTime(void) const noexcept { return m_UnhittableTime; }
+
     // What is heard of it.
 
     /** @brief A sound of its own, by the event's name: it goes where the actor goes. 0x1400DE9B0 (read). */
@@ -218,6 +299,9 @@ public:
     void Die(void) noexcept;
 
 protected:
+    /** @brief 171: 0x14005E910 (read): nothing hurts what is only an actor. @return whether the hit has done anything */
+    virtual bool TakeHit(DamageInfo& /*Hit*/, DamageResult& /*Result*/, int32_t /*Ball*/) { return false; }
+
     /** @brief 154: 0x1400DBF10 (read). */
     virtual void ExecuteFirst(float Seconds);
 
@@ -254,14 +338,17 @@ protected:
     bool m_bHasWay = false;                            // +0x1D0
     float m_RiseSpeed = 0.0f;                          // +0x1F4
     float m_OtherRiseSpeed_maybe = 0.0f;               // +0x244, the higher of the two counts
-    float m_StopTime_maybe = 0.0f;                     // +0x270, only counted down
+    float m_UnhittableTime = 0.0f;                     // +0x270, after a hit
     tp::K_MATH::CVector m_FloorPoint;                  // +0x1420, the floor under it, also while it is in the air
     tp::K_MATH::CVector m_FloorNormal;                 // +0x1430
     float m_FloorDistance = 0.0f;                      // +0x1440
     float m_FallenWay = 0.0f;                          // +0x1444, metres down since the last floor
     tp::K_MATH::CVector m_WaistOffset;                 // +0x1C0
     float m_Radius = 0.0f;                             // +0x14B0
+    float m_Weight = 0.0f;                             // +0x14C0
     CollisionHit m_Floor;                              // +0x1450, what it stands on
+    float m_HitRadius = 0.0f;                          // +0x14B4
+    bool m_bHasHitBall = true;                         // +0x13E7
 
 private:
     /** @brief Whom slots 165 and 166 have been told about in this frame: once each. */
@@ -280,6 +367,7 @@ private:
     static constexpr int32_t kFramesAtWall = 3;
 
     int32_t m_WallFrames = 0;       // +0x1418
+    std::array<uint32_t, kHitKinds> m_LastBlows = {}; // +0x274, by DamageInfo::m_Kind
     Handle m_Handle;                // +0xD0
     uint32_t m_Kind = Kind_Default; // +0x1D4
     int32_t m_ClassNumber = 0;      // +0x1DC

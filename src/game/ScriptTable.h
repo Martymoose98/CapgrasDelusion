@@ -48,7 +48,7 @@ struct ScriptArea
     float m_HalfHeight;
     float m_HalfDepth; // of a line how far it reaches up and down
     float m_Angle;     // radians, to the left; of a line not 0 if the gate is in the floor
-    char m_Name[32]; // not used
+    char m_Name[32]; // by which the sheet "enemy_group" asks
     int32_t m_Number;
     uint32_t m_Flags;
     uint32_t m_Filler[6];
@@ -111,6 +111,9 @@ public:
     std::span<const ScriptSheet> GetSheets(void) const noexcept { return m_Sheets; }
     std::span<const ScriptArea> GetAreas(void) const noexcept { return m_Areas; }
 
+    /** @brief A place by its name, or null: the groups of enemies ask so. 0x14042A6E0 and 0x14042A640 (read). */
+    const ScriptArea* FindArea(std::string_view Name) const noexcept;
+
     /** @brief A sheet's number, or kNotFound. 0x14042A9C0 (read). */
     int32_t FindSheet(std::string_view Name) const noexcept;
 
@@ -119,6 +122,9 @@ public:
 
     /** @brief The cell's value as it is, whatever its kind; 0 for one that is not there. 0x14042A820 (read). */
     int32_t GetInt(int32_t Sheet, int32_t Row, int32_t Column) const noexcept;
+
+    /** @brief Whether nothing was written there, or it is not there. 0x14042A770 (read) answers the kind of the cell. */
+    bool IsEmpty(int32_t Sheet, int32_t Row, int32_t Column) const noexcept;
 
     /** @brief The same bits as a float. 0x14042A7D0 (read). */
     float GetFloat(int32_t Sheet, int32_t Row, int32_t Column) const noexcept;

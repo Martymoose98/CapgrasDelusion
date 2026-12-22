@@ -29,6 +29,7 @@
 #include "game/PlayableManager.h"
 #include "game/RadioWindow.h"
 #include "game/ScreenFade.h"
+#include "game/ScriptCallbacks.h"
 #include "game/SnowEffectMan.h"
 #include "game/WeaponMan.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -178,18 +179,22 @@ void LevelViewTask::KeepEffect(void)
         return;
     }
 
-    const uint32_t Number = *m_ModelChoice.m_Effect;
-    m_ChosenEffect = Effects.CreateByNumber(Number, MakePlace(m_ModelChoice.m_Place));
+    static constexpr int kDecimal = 10;
+    const std::string Name = m_ModelChoice.m_Effect;
+    const tp::K_MATH::CMatrix Place = MakePlace(m_ModelChoice.m_Place);
+    const bool bIsNumber = Name.find_first_not_of("0123456789") == std::string::npos;
+    m_ChosenEffect = bIsNumber ? Effects.CreateByNumber(static_cast<uint32_t>(strtoul(Name.c_str(), nullptr, kDecimal)), Place)
+                               : Effects.Create(Name.c_str(), Place);
 
     if (!Effects.IsPlaying(m_ChosenEffect))
     {
-        capgras::Log("there is no effect %u", Number);
-        m_ModelChoice.m_Effect.reset();
+        capgras::Log("there is no effect %s", Name.c_str());
+        m_ModelChoice.m_Effect.clear();
     }
     else if (!m_bHasShownEffect)
     {
         m_bHasShownEffect = true;
-        capgras::Log("effect %u begins after %.1f seconds", Number, m_Seconds);
+        capgras::Log("effect %s begins after %.1f seconds", Name.c_str(), m_Seconds);
     }
 }
 
@@ -418,6 +423,23 @@ void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
     m_Surroundings.Update(m_Renderer, DeltaSeconds);
 }
 
+/**
+ * @brief The script that is meant by a name from the command line. The archives tell small letters from capitals, and nearly all scripts
+ * have capitals only: what is not there as it was typed is asked for in capitals.
+ */
+static std::string FindScriptName(const std::string& Typed)
+{
+    const std::string Path = "snow/script/" + Typed;
+    std::string Name = Typed;
+
+    if (tp::fwk::ResourceManager::GetInstance().GetLoader().GetArchives().Find(tp::fnd::HashTextPtr(Path.c_str())).m_pFile == nullptr)
+    {
+        std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(toupper(Letter)); });
+    }
+
+    return Name;
+}
+
 void LevelViewTask::UpdateScripts(float DeltaSeconds)
 {
     CScriptMan& Scripts = CScriptMan::GetInstance();
@@ -433,6 +455,12 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
         pPlayer->PlaceAt(Place, true);
         CSnowCamera::GetInstance().Follow(*pPlayer, pPlayer->GetPlayerNumber() == snow::PlayerSeed::kBoy);
         CameraManager::GetInstance().Update(0.0f);
+    }
+
+    if (!m_ModelChoice.m_Call.empty() && HasStarted && pPlayer != nullptr)
+    {
+        ScriptCallbacks::GetInstance().Request(m_ModelChoice.m_Call.c_str());
+        m_ModelChoice.m_Call.clear();
     }
 
     // What the first script says would be lost if the texts were not there.
@@ -468,6 +496,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
             GameSaveData& Data = GameProgress::GetInstance().GetData();
             Data.m_Weapon = m_ModelChoice.m_Weapon.value_or(Data.m_Weapon);
+            Data.m_bHasWhiteBook = m_ModelChoice.m_bHasBook ? 1 : Data.m_bHasWhiteBook;
             snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
 
             for (const int32_t Flag : m_Flags)
@@ -477,7 +506,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
             if (m_ModelChoice.m_bRunsScript)
             {
-                CScriptMan::GetInstance().StartPhase(m_MapName.c_str(), m_ModelChoice.m_Entrance.value_or(0));
+                CScriptMan::GetInstance().StartPhase(FindScriptName(m_MapName).c_str(), m_ModelChoice.m_Entrance.value_or(0));
             }
             else
             {
@@ -485,7 +514,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             }
         }
 
-        if (m_ModelChoice.m_Effect)
+        if (!m_ModelChoice.m_Effect.empty())
         {
             SnowEffectMan::GetInstance().LoadCommon();
         }
@@ -585,7 +614,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         UpdateListener();
     }
 
-    if (m_bIsCollected && m_ModelChoice.m_Effect)
+    if (m_bIsCollected && !m_ModelChoice.m_Effect.empty())
     {
         KeepEffect();
     }
@@ -704,6 +733,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     CGameTask::GetInstance().Draw();
     AddActor(snow::PlayableManager::GetInstance().GetPlayer());
     AddActor(WeaponMan::GetInstance().GetCurrent());
+    AddActor(snow::PlayableManager::GetInstance().GetBook());
 
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
     {

@@ -24,6 +24,9 @@ public:
     virtual void OnStart(void) {}
     virtual void OnEnd(void) {}
 
+    /** @brief 6: for a state that moves the actor without anybody's hands. */
+    virtual void HoldStick(void) {}
+
     /** @brief 7. True when it is over; then the actor moves again. */
     virtual bool Update(float Seconds) = 0;
 

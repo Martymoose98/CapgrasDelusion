@@ -5,6 +5,7 @@
 #include <wrl/client.h>
 
 #include "capgras/Log.h"
+#include "libtp/effect_lib/EffectSolidShaders.h"
 
 namespace tp::effect_lib
 {
@@ -165,6 +166,13 @@ cbuffer SystemCbScene : register(b4)
     float2 gUVToView;
     float gNearClip;
     float gFarClip;
+    float3 gCameraPos;
+    float gCameraFov;
+    float4 SceneUnread1;
+    float3 gFrustumCorner;
+    float gExposureNormalizeFactor;
+    float gLeafDiffuseAlgorithmMix;
+    float gGiLightEvaluateScale;
 };
 
 Texture2D texShadow0 : register(t0);
@@ -401,7 +409,7 @@ float4 LitMain(LitCorner Source) : SV_Target
 
 static const std::string& GetSource(void)
 {
-    static const std::string s_Source = std::string(kSource) + kLitSource + kLitPixelSource;
+    static const std::string s_Source = std::string(kSource) + kLitSource + kLitPixelSource + GetSolidShaderSource();
 
     return s_Source;
 }
@@ -426,6 +434,7 @@ static rhi::RefPtr<rhi::Shader> Compile(rhi::Device& Device, rhi::StageMask Stag
 EffectProgram BuildEffectProgram(rhi::Device& Device, EffectShader Shader)
 {
     const bool bIsLit = Shader == EffectShader::Lit;
+    const bool bIsSolid = IsSolidShader(static_cast<uint32_t>(Shader));
     const char* PixelEntry = nullptr;
 
     switch (Shader)
@@ -445,13 +454,33 @@ EffectProgram BuildEffectProgram(rhi::Device& Device, EffectShader Shader)
     case EffectShader::SoftBlended:
         PixelEntry = "SoftBlendedMain";
         break;
+    case EffectShader::SolidDithered:
+        PixelEntry = "SolidDitheredMain";
+        break;
+    case EffectShader::Solid:
+        PixelEntry = "SolidMain";
+        break;
+    case EffectShader::SolidSoftDithered:
+        PixelEntry = "SolidSoftDitheredMain";
+        break;
+    case EffectShader::SolidSoft:
+        PixelEntry = "SolidSoftMain";
+        break;
+    case EffectShader::SolidBandDithered:
+        PixelEntry = "SolidBandDitheredMain";
+        break;
+    case EffectShader::SolidBand:
+        PixelEntry = "SolidBandMain";
+        break;
     default:
         return {};
     }
 
     EffectProgram Program;
-    Program.m_Vertex = Compile(Device, rhi::StageMask_Vertex, bIsLit ? "LitVertexMain" : "VertexMain", "vs_5_0");
-    Program.m_Geometry = Compile(Device, rhi::StageMask_Geometry, bIsLit ? "LitGeometryMain" : "GeometryMain", "gs_5_0");
+    Program.m_Vertex =
+        Compile(Device, rhi::StageMask_Vertex, bIsSolid ? "SolidVertexMain" : (bIsLit ? "LitVertexMain" : "VertexMain"), "vs_5_0");
+    Program.m_Geometry =
+        Compile(Device, rhi::StageMask_Geometry, bIsSolid ? "SolidGeometryMain" : (bIsLit ? "LitGeometryMain" : "GeometryMain"), "gs_5_0");
     Program.m_Pixel = Compile(Device, rhi::StageMask_Pixel, PixelEntry, "ps_5_0");
 
     return Program;

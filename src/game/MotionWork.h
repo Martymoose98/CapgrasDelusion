@@ -60,10 +60,17 @@ public:
     /** @brief How fast the motion goes that plays, and the next ones. Part of slot 334 of the actor, 0x14066DAE0 (read). */
     void SetSpeed(float Speed) noexcept;
 
+    /** @brief A second factor of the same, which no action changes: for scripts. */
+    void SetLastingSpeed(float Speed) noexcept;
+
+    /** @brief 337 of the actor: 0x140667C80. Whether the motion that plays begins again at its end, whatever its file says. */
+    void SetLoop(bool Loops) noexcept;
+
 private:
     ActorMotion& m_Motion;                         // +0x10
     std::unordered_map<uint32_t, int32_t> m_Names; // +0xB8, by the hash of the name's end in small letters
     float m_Speed = 1.0f;                          // +0x18
+    float m_LastingSpeed = 1.0f;
 };
 
 } // namespace snow

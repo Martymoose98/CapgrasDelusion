@@ -13,10 +13,13 @@
 #include "game/CLightMan.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
+#include "game/GameDifficult.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
 #include "game/PhysicsBoneManager.h"
+#include "game/LevelCameras.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptSounds.h"
 #include "game/SnowEffectMan.h"
@@ -37,8 +40,7 @@ CGameTask& CGameTask::GetInstance(void)
 void CGameTask::LoadMap(const char* Name, std::optional<int32_t> Entrance)
 {
     m_Entrance = Entrance;
-    m_NextMapName = Name != nullptr ? Name : "";
-    m_NextMapName.resize(std::min(m_NextMapName.size(), kMaxNameLength));
+    m_NextMapName = std::string(Name != nullptr ? Name : "").substr(0, kMaxNameLength);
     m_bHasFailed = false;
 }
 
@@ -66,15 +68,21 @@ void CGameTask::Update(float DeltaSeconds)
         [[fallthrough]];
 
     case Step::MapNamed:
-        if (m_NextMapName.empty())
+        if (!m_NextMapName)
         {
             break;
         }
 
-        // 0x140711660
-        m_MapName = std::exchange(m_NextMapName, {});
+        // 0x140711660. Four scripts name no level, those that show only texts. Retail looks for it all the same (read) and does without
+        // (inferred).
+        m_MapName = *std::exchange(m_NextMapName, std::nullopt);
         m_bIsEndRequested = false;
-        Background.Load(m_MapName.c_str());
+
+        if (!m_MapName.empty())
+        {
+            Background.Load(m_MapName.c_str());
+        }
+
         StageEnvironmentManager::GetInstance().LoadFiles();
         snow::WindAreaSettingMan::GetInstance().LoadFiles();
         snow::app_physics_bone_manager::GetInstance().LoadFiles();
@@ -82,6 +90,7 @@ void CGameTask::Update(float DeltaSeconds)
         if (m_Entrance)
         {
             snow::PlayableManager::GetInstance().LoadFiles();
+            snow::GameDifficult::GetInstance().LoadFiles();
             CSnowCamera::GetInstance().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
@@ -106,24 +115,29 @@ void CGameTask::Update(float DeltaSeconds)
             m_bHasFailed = true;
             ReleaseMap();
         }
-        else if (Background.IsLevelReady() && !AreFilesLoading() && !Players.AreFilesLoading())
+        else if ((m_MapName.empty() || Background.IsLevelReady()) && !AreFilesLoading() && !Players.AreFilesLoading() &&
+                 !snow::GameDifficult::GetInstance().AreFilesLoading())
         {
             // 0x140711460
-            if (!StageEnvironmentManager::GetInstance().SetStageOfMap(m_MapName.c_str()))
+            if (!m_MapName.empty())
             {
-                capgras::Log("%s: there are no surroundings", m_MapName.c_str());
-            }
+                if (!StageEnvironmentManager::GetInstance().SetStageOfMap(m_MapName.c_str()))
+                {
+                    capgras::Log("%s: there are no surroundings", m_MapName.c_str());
+                }
 
-            if (!snow::WindAreaSettingMan::GetInstance().SetStageOfMap(m_MapName.c_str()))
-            {
-                capgras::Log("%s: there is no wind", m_MapName.c_str());
-            }
+                if (!snow::WindAreaSettingMan::GetInstance().SetStageOfMap(m_MapName.c_str()))
+                {
+                    capgras::Log("%s: there is no wind", m_MapName.c_str());
+                }
 
-            Background.CreateFromLevel();
+                Background.CreateFromLevel();
+                SnowEffectMan::GetInstance().Load(m_MapName.c_str());
+                LevelCameras::GetInstance().Load(m_MapName.c_str());
+            }
 
             capgras::NotBuilt(0x1403F5130, "making scene nodes of CLightMan's lights");
             capgras::NotBuilt(0x14041AEF0, "CScriptMan's part of loading a map: objects and effects");
-            SnowEffectMan::GetInstance().Load(m_MapName.c_str());
 
             if (m_Entrance)
             {
@@ -141,7 +155,8 @@ void CGameTask::Update(float DeltaSeconds)
     case Step::MeshesLoaded:
         // Where retail waits for the meshes was not seen; it does without those that are not there.
         if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading() &&
-            !SnowEffectMan::GetInstance().IsLoading() && !ScriptSounds::GetInstance().IsLoading() && !WeaponMan::GetInstance().IsLoading())
+            !SnowEffectMan::GetInstance().IsLoading() && !LevelCameras::GetInstance().IsLoading() &&
+            !ScriptSounds::GetInstance().IsLoading() && !WeaponMan::GetInstance().IsLoading())
         {
             BeginMap();
             m_Step = Step::MapLeft;
@@ -269,6 +284,7 @@ void CGameTask::PlacePlayer(void)
     }
 
     Players.GetPlayer()->PlaceAt(Place, true);
+    Players.Begin();
 
     CSnowCamera& Camera = CSnowCamera::GetInstance();
     Camera.Follow(*Players.GetPlayer(), Players.GetPlayer()->GetPlayerNumber() == snow::PlayerSeed::kBoy);
@@ -283,6 +299,7 @@ void CGameTask::UpdateCamera(float DeltaSeconds)
     if (snow::PlayableManager::GetInstance().GetPlayer() != nullptr)
     {
         CSnowCamera::GetInstance().SetInput(m_PlayerInput);
+        LevelCameras::GetInstance().Update();
         CameraManager::GetInstance().Update(DeltaSeconds);
     }
 }
@@ -293,11 +310,13 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
 
     snow::WindAreaSettingMan::GetInstance().Update(DeltaSeconds);
+    DamageMan::GetInstance().Clear();
     Actors.DeleteRemoved();
     Actors.PrepareExecute(DeltaSeconds);
     Players.Update(DeltaSeconds);
     Players.UpdateModel(DeltaSeconds);
     Actors.Execute(DeltaSeconds);
+    DamageMan::GetInstance().Execute();
     Actors.Update(DeltaSeconds);
     StageWind::GetInstance().Update(DeltaSeconds);
 
@@ -327,6 +346,8 @@ void CGameTask::ReleaseMap(void)
     // Retail keeps the player for the next map unless somebody else is played there.
     snow::PlayableManager::GetInstance().RemovePlayer();
     CameraManager::GetInstance().Remove(CSnowCamera::GetInstance());
+    DamageMan::GetInstance().Clear();
+    LevelCameras::GetInstance().Unload();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     CollisionWorld::GetInstance().RemoveAll();

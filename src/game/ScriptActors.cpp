@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <utility>
 
 #include "capgras/Log.h"
@@ -9,6 +10,8 @@
 #include "game/AssetManager.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CScriptMan.h"
+#include "game/CollisionWorld.h"
+#include "game/EnemyGroups.h"
 #include "game/PlayableManager.h"
 #include "libtp/fwk/ResourceManager.h"
 
@@ -249,12 +252,57 @@ static int32_t PlayStanding(CActorModelBase& Actor, std::string_view Motion)
     return Standing;
 }
 
+/** @brief The same place on the nearest floor over it or under it, if there is one. The first part of 0x14041ED60 (read). */
+static tp::K_MATH::CMatrix FindNearestFloor(const tp::K_MATH::CMatrix& Place)
+{
+    static constexpr float kReach = 100.0f; // 0x140D4F0B8
+    static constexpr float kUnder = 0.01f;  // 0x140D4F030
+    static constexpr float kAbove = 0.1f;   // 0x140D4F044
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    const tp::K_MATH::CVector Position = Place.GetColumn(tp::K_MATH::kTranslationColumn);
+    CollisionHit Nearest;
+
+    // Each question begins a little under the floor that the last one has found, until there is none left above.
+    for (float Start = kReach; Start > kUnder;)
+    {
+        const CollisionHit Next = World.CheckFloor(Position, Start, Start);
+
+        if (!Next.m_bHit)
+        {
+            break;
+        }
+
+        Nearest = Next;
+        Start = Next.m_Point.m_Y - Position.m_Y - kUnder;
+    }
+
+    const CollisionHit Below = World.CheckFloor(Position, kAbove, kReach);
+
+    if (Below.m_bHit &&
+        (!Nearest.m_bHit || fabsf(Position.m_Y - Below.m_Point.m_Y) <= fabsf(Position.m_Y - Nearest.m_Point.m_Y)))
+    {
+        Nearest = Below;
+    }
+
+    tp::K_MATH::CMatrix Result = Place;
+
+    if (Nearest.m_bHit)
+    {
+        Result.SetColumn(tp::K_MATH::kTranslationColumn, Nearest.m_Point);
+    }
+
+    return Result;
+}
+
 CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const tp::K_MATH::CMatrix& Place)
 {
     const bool IsPerson = What == Kind::Unique;
     const Entry Somebody = FindEntry(What, Number);
-    CActorModelBase* const pActor =
-        Make(Somebody.m_Name, IsPerson ? ActorMan::ClassNumber::HumanNpc : ActorMan::ClassNumber::Event, Place);
+
+    // Retail asks the actor whether it climbs or flies. Without classes for the animals, birds are Common, so that sheet is left out.
+    CActorModelBase* const pActor = Make(Somebody.m_Name, IsPerson ? ActorMan::ClassNumber::HumanNpc : ActorMan::ClassNumber::Event,
+                                         What == Kind::Common ? Place : FindNearestFloor(Place));
 
     if (pActor == nullptr)
     {
@@ -264,12 +312,15 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
     capgras::NotBuilt(0x1401EE540, "what people, animals and enemies do by themselves: here they only stand");
     const int32_t Standing = PlayStanding(*pActor, Somebody.m_Motion);
 
-    // Ours: whoever stands on the ground would fall the last bit by themselves, and birds would not.
-    static constexpr float kDepth = 3.0f;
-    static constexpr float kAbove = 1.0f;
-    pActor->PutOnFloor(kDepth, false, kAbove);
+    // Ours for animals: who stands on the ground would fall the last bit by themselves, and birds would not.
+    static constexpr float kAnimalDepth = 3.0f;
+    static constexpr float kAnimalAbove = 1.0f;
+    static constexpr float kDepth = 0.1f;  // 0x14041ED60
+    static constexpr float kAbove = 0.05f; // 0x140ABE628
+    const bool IsAnimal = What == Kind::Common;
+    pActor->PutOnFloor(IsAnimal ? kAnimalDepth : kDepth, false, IsAnimal ? kAnimalAbove : kAbove);
 
-    m_Placed.push_back({ pActor->GetHandle(), IsPerson ? Number : kNone, Id });
+    Add(*pActor, Id, IsPerson ? Number : kNone);
 
     if (IsPerson)
     {
@@ -284,6 +335,23 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
     return pActor;
 }
 
+void ScriptActors::PutGroup(int32_t Group)
+{
+    const CScriptMan& Scripts = CScriptMan::GetInstance();
+    const ScriptTable& Map = Scripts.GetTable(CScriptMan::Table_Map);
+
+    for (const EnemyPlace& Somebody : EnemyGroups::Spread(EnemyGroups::Find(Map, Scripts.GetGameTable(), Group)))
+    {
+        const CActorModelBase* const pEnemy = Put(Kind::Enemy, Somebody.m_Enemy, Group, Somebody.m_Place);
+
+        if (pEnemy != nullptr)
+        {
+            const tp::K_MATH::CVector Position = pEnemy->GetPosition();
+            capgras::Log("enemy %d of group %d is at (%.2f %.2f %.2f)", Somebody.m_Enemy, Group, Position.m_X, Position.m_Y, Position.m_Z);
+        }
+    }
+}
+
 CActorModelBase* ScriptActors::PutThing(std::string_view Name, int32_t Id, const tp::K_MATH::CMatrix& Place)
 {
     CActorModelBase* const pActor = Make(Name, ActorMan::ClassNumber::Event, Place);
@@ -291,7 +359,7 @@ CActorModelBase* ScriptActors::PutThing(std::string_view Name, int32_t Id, const
     if (pActor != nullptr)
     {
         PlayStanding(*pActor, {});
-        m_Placed.push_back({ pActor->GetHandle(), kNone, Id });
+        Add(*pActor, Id);
     }
 
     return pActor;
@@ -338,6 +406,11 @@ void ScriptActors::PlayThingMotion(int32_t Id, std::string_view Motion, bool Loo
     }
 }
 
+void ScriptActors::Add(const CActor& Actor, int32_t Id, int32_t Unique)
+{
+    m_Placed.push_back({ Actor.GetHandle(), Unique, Id });
+}
+
 CActor* ScriptActors::FindUnique(int32_t Number) const noexcept
 {
     if (Number == kPlayer)
@@ -377,6 +450,29 @@ CActor* ScriptActors::Find(int32_t Id, size_t Index) const noexcept
     }
 
     return nullptr;
+}
+
+int32_t ScriptActors::Count(int32_t Id) const noexcept
+{
+    return static_cast<int32_t>(std::count_if(m_Placed.begin(), m_Placed.end(),
+                                              [Id](const Placed& Somebody)
+                                              {
+                                                  const CActor* const pActor =
+                                                      Somebody.m_Id == Id && Id != kNone ? CActor::Find(Somebody.m_Actor) : nullptr;
+
+                                                  return pActor != nullptr && !pActor->IsDead();
+                                              }));
+}
+
+void ScriptActors::Forget(const CActor& Actor) noexcept
+{
+    for (Placed& Somebody : m_Placed)
+    {
+        if (CActor::Find(Somebody.m_Actor) == &Actor)
+        {
+            Somebody.m_Id = kNone;
+        }
+    }
 }
 
 void ScriptActors::Remove(int32_t Id)

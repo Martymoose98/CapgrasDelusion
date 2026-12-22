@@ -10,7 +10,7 @@
 #include "libtp/hid/Keyboard.h"
 
 /** @brief A key that is pressed for a moment at a frame of the title, for tests. */
-struct KeyPress
+struct KeyPress // in the menus
 {
     uint64_t m_Frame;
     tp::hid::KeyCode m_Key;
@@ -51,8 +51,10 @@ struct Options
     std::string m_CapturePath;
     uint64_t m_CaptureFrame = kFirstShownFrame;
     uint64_t m_FrameCount = 0;    // 0: until the window is closed
+    std::vector<float> m_FrameTimes; // seconds that the frames count, over and over; empty: by the clock
     std::string m_GpuTimesPath;   // empty: nothing is measured
     std::vector<KeyPress> m_Keys; // empty: the player's own devices
+    std::string m_TypedText; // into the question for a name
     bool m_bDebugLayer = false;
     bool m_bTakeFocus = true;
     bool m_bIsHidden = false; // the window is never shown, but everything is drawn

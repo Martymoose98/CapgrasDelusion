@@ -14,6 +14,8 @@
 #include "game/CActorDoor.h"
 #include "game/CGameTask.h"
 #include "game/ScriptActors.h"
+#include "game/ScriptEffects.h"
+#include "game/SnowEffectMan.h"
 #include "libtp/effect_lib/EmtPlayer.h"
 #include "libtp/res/ResFile.h"
 
@@ -100,6 +102,9 @@ void ScriptScenes::Set(int32_t Scene, int32_t Group, Kind Only)
     const capgras::ByteRange Bytes(File.data(), File.size());
     const auto* const pHeader = reinterpret_cast<const EmtHeader*>(File.data());
 
+    int32_t EffectCount = 0;
+    int32_t StartedCount = 0;
+
     if (Group < 0 || Group >= kGroupCount)
     {
         return;
@@ -124,7 +129,13 @@ void ScriptScenes::Set(int32_t Scene, int32_t Group, Kind Only)
             break;
 
         case Kind::Effect:
-            capgras::NotBuilt(0x140428260, "the effects in the scenes of a map");
+            if (const int32_t Number = atoi(Name.m_Text.c_str()); Number > 0)
+            {
+                m_Effects[static_cast<size_t>(Group)].push_back(ScriptEffects::Make(Number, Place));
+                StartedCount += SnowEffectMan::GetInstance().Find(m_Effects[static_cast<size_t>(Group)].back()) != nullptr ? 1 : 0;
+                ++EffectCount;
+            }
+
             break;
 
         case Kind::Sound:
@@ -135,6 +146,11 @@ void ScriptScenes::Set(int32_t Scene, int32_t Group, Kind Only)
             capgras::NotBuilt(0x14041F6E0, "the lamps in the scenes of a map");
             break;
         }
+    }
+
+    if (EffectCount != 0)
+    {
+        capgras::Log("scene %d: %d of its %d effects have started", Scene, StartedCount, EffectCount);
     }
 }
 
@@ -163,22 +179,43 @@ void ScriptScenes::PutActor(const NodeName& Name, int32_t Group, const tp::K_MAT
     m_Groups[static_cast<size_t>(Group)].push_back({ Name.m_Number, pActor->GetHandle() });
 }
 
-void ScriptScenes::RemoveGroup(int32_t Group)
+void ScriptScenes::RemoveGroup(int32_t Group, Kind Only)
 {
     if (Group < 0 || Group >= kGroupCount)
     {
         return;
     }
 
-    for (const Item& Old : m_Groups[static_cast<size_t>(Group)])
+    std::vector<Item>& Actors = m_Groups[static_cast<size_t>(Group)];
+    std::vector<tp::effect_lib::CEffectHandle>& Effects = m_Effects[static_cast<size_t>(Group)];
+
+    if (Only == Kind::None || Only == Kind::Actor)
     {
-        if (CActor* const pActor = CActor::Find(Old.m_Actor))
+        for (const Item& Old : Actors)
         {
-            ActorMan::GetInstance().Remove(*pActor);
+            if (CActor* const pActor = CActor::Find(Old.m_Actor))
+            {
+                ActorMan::GetInstance().Remove(*pActor);
+            }
         }
+
+        Actors.clear();
     }
 
-    m_Groups[static_cast<size_t>(Group)].clear();
+    if (Only == Kind::None || Only == Kind::Effect)
+    {
+        for (const tp::effect_lib::CEffectHandle Effect : Effects)
+        {
+            SnowEffectMan::GetInstance().Stop(Effect, false);
+        }
+
+        Effects.clear();
+    }
+
+    if (Only != Kind::Actor && Only != Kind::Effect)
+    {
+        capgras::NotBuilt(0x14041C4F0, "taking away the sounds and lamps of a scene");
+    }
 }
 
 CActor* ScriptScenes::Find(int32_t Number) const noexcept
@@ -199,6 +236,11 @@ CActor* ScriptScenes::Find(int32_t Number) const noexcept
 void ScriptScenes::Clear(void) noexcept
 {
     for (std::vector<Item>& Group : m_Groups)
+    {
+        Group.clear();
+    }
+
+    for (std::vector<tp::effect_lib::CEffectHandle>& Group : m_Effects)
     {
         Group.clear();
     }

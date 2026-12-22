@@ -17,6 +17,8 @@
 #include "libtp/rs/ColorGradingTextureUpdater.h"
 #include "libtp/rs/PassBombCylinder.h"
 #include "libtp/rs/PassDOF.h"
+#include "libtp/rs/EffectSpriteDrawer.h"
+#include "libtp/rs/PassEffectGBuffer.h"
 #include "libtp/rs/PassEffectParticle.h"
 #include "libtp/rs/PassFog.h"
 #include "libtp/rs/PassFurBlur.h"
@@ -186,6 +188,11 @@ private:
     static std::optional<float> s_ForcedScale;
     static inline const DefaultDynamicResolutionFrameDeltaTimeErrorEvaluator s_ResolutionEvaluator; // +0x14268
 
+    EffectSpriteDrawer::Frame MakeSpriteFrame(const SceneCamera& Camera) const;
+
+    /** @brief The sprites that are surfaces, behind the meshes in the G-buffer, and the linear depth once more if there are some. */
+    void RecordSolidSprites(rhi::CommandList& Commands, const SceneCamera& Camera, uint32_t FrameSlot);
+
     /** @brief The sprites, behind everything else that is seen through. */
     void RecordParticles(rhi::CommandList& Commands, const SceneLights& Lights, const SceneCamera& Camera, uint32_t FrameSlot);
 
@@ -207,6 +214,7 @@ private:
     PassDistortion m_Distortion;
     PassEffectParticle m_Particles;
     PassEffectParticle m_BendingParticles; // PassEffectDistortion
+    PassEffectGBuffer m_SolidParticles;
     PassPseudoLightAccumBuffer m_PseudoLight;
     PassSsaoCompute m_Ssao;
     PassSSAOComposite m_SsaoComposite;

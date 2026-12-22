@@ -73,10 +73,7 @@ public:
     /** @brief The player's own. 0x1403BBEC0 (read). */
     int32_t GetLife(void) const noexcept;
 
-    /**
-     * @brief What it can be at the player's level. CPlayerParam's 0x1403F2060 takes it out of a table of the levels that was not found:
-     * here it stays what a new game begins with (inferred that this is all of it).
-     */
+    /** @brief What it can be at the player's level: CPlayerParam's. */
     int32_t GetMaxLife(void) const noexcept;
 
     /** @brief Between nothing and the most. 0x140408410 (read). */

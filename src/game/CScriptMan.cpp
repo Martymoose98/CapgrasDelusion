@@ -15,6 +15,7 @@
 #include "game/ScreenFade.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptCommands.h"
+#include "game/ScriptEffects.h"
 #include "game/ScriptScenes.h"
 #include "game/ScriptShapes.h"
 #include "libtp/gi/GiManager.h"
@@ -63,6 +64,7 @@ bool PhaseScriptManager::Open(const char* pName, std::span<const uint8_t> Packag
     }
 
     m_Machine.Register(GetCompanionCommands());
+    m_Machine.Register(GetEventCommands());
     m_Machine.Register(GetFlowCommands());
     m_Machine.Register(GetPeopleCommands());
     m_Machine.Register(GetProgressCommands());
@@ -70,6 +72,7 @@ bool PhaseScriptManager::Open(const char* pName, std::span<const uint8_t> Packag
     m_Machine.Register(GetTalkCommands());
     m_Machine.Register(GetGaugeCommands());
     m_Machine.Register(GetWorldCommands());
+    m_Machine.Register(GetCameraCommands()); // after the people: the player plays motions for scripts, too
 
     if (!m_Machine.RunChunk(Parts.GetBytes(Script), pName))
     {
@@ -250,8 +253,7 @@ CScriptMan& CScriptMan::GetInstance(void)
 void CScriptMan::Load(const char* pName)
 {
     Unload();
-    m_Name = pName;
-    std::transform(m_Name.begin(), m_Name.end(), m_Name.begin(), [](unsigned char Letter) { return static_cast<char>(toupper(Letter)); });
+    m_Name = pName; // as it is, like retail: three names have small letters in them, and the archives tell the two apart
     m_Pack = AssetManager::GetInstance().Load(AssetManager::Owner::Script, ("snow/script/" + m_Name).c_str());
 }
 
@@ -331,6 +333,12 @@ bool CScriptMan::OpenPhase(void)
 
     m_Phase.Start();
     capgras::Log("the script of %s, entrance %d", m_Name.c_str(), GetEntrance());
+
+    // One script names no map at all and only shows a film. Retail keeps the name of the last map (inferred); ours goes on without a level.
+    if (CGameTask& Game = CGameTask::GetInstance(); Game.IsWithoutMap())
+    {
+        Game.LoadMap("", GetEntrance());
+    }
 
     return true;
 }
@@ -460,6 +468,7 @@ void CScriptMan::Unload(void) noexcept
 {
     ScriptScenes::GetInstance().Clear();
     ScriptShapes::GetInstance().Clear();
+    ScriptEffects::GetInstance().Clear();
     ScriptActors::GetInstance().Clear();
     m_Phase.Close();
     ScriptCallbacks::GetInstance().Clear();

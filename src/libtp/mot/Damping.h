@@ -110,6 +110,22 @@ private:
     }
 };
 
+/** @brief A value that goes the same way in each step until it is there. Class name from RTTI (vtable 0x140ACE9B0, step 0x1400C1630, read). */
+class CLinearNo
+{
+public:
+    /** @brief Frames of 1/60 s. */
+    void Step(float Frames) noexcept
+    {
+        const float Most = m_Step * Frames;
+        m_Value += std::max(std::min(m_Goal - m_Value, Most), -Most);
+    }
+
+    float m_Value = 0.0f; // +0x10
+    float m_Goal = 0.0f;  // +0x18
+    float m_Step = 0.0f;  // +0x1C
+};
+
 /** @brief A value on its way to another at an even speed. Class name from RTTI (vtable 0x140AF4D80, step 0x14004B9B0, read). */
 template <typename T>
 class CLinearNoSec

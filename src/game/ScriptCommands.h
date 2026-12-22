@@ -8,7 +8,9 @@
  * @brief The commands that are built, for the script of a map, in eight groups. Retail's table is at 0x1413069A0; it has 965 names. What is
  * missing here says so when a script calls it.
  */
+std::span<const ScriptCommand> GetCameraCommands(void) noexcept;
 std::span<const ScriptCommand> GetCompanionCommands(void) noexcept;
+std::span<const ScriptCommand> GetEventCommands(void) noexcept;
 std::span<const ScriptCommand> GetFlowCommands(void) noexcept;
 std::span<const ScriptCommand> GetGaugeCommands(void) noexcept;
 std::span<const ScriptCommand> GetPeopleCommands(void) noexcept;

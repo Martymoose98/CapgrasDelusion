@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "capgras/Log.h"
+#include "game/CPlayerParam.h"
 
 static constexpr int32_t kFlagsPerWord = 64;
 
@@ -168,17 +169,7 @@ int32_t GameProgress::GetLife(void) const noexcept
     return m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineLife : m_Data.m_Life[0];
 }
 
-int32_t GameProgress::GetMaxLife(void) const noexcept
-{
-    static constexpr int32_t kFirstLevel = 100;
-
-    if (GetLevel() != 0)
-    {
-        capgras::NotBuilt(0x140407AD0, "how much life the player has at a higher level");
-    }
-
-    return kFirstLevel;
-}
+int32_t GameProgress::GetMaxLife(void) const noexcept { return CPlayerParam::Get(0).GetMaxLife(); }
 
 void GameProgress::SetLife(int32_t Value) noexcept
 {

@@ -105,11 +105,16 @@ gives each a second number, which several may share, and speaks of them by it: m
 keeps the number of the tables. A few numbers are always somebody: -1 is the player, -2 and -3 are the two who go along (0x140419730,
 read).
 
+**Enemies come in groups** (0x140425BA0, read). The map's table says for a group which kinds, how many of each and in which of its places.
+The place is cut into cells, at least four for each enemy; the cells are shuffled, and everybody gets the middle of one, on the nearest
+floor (0x140423EB0 and 0x14041ED60, read). All of them get the group's number, and a script waits until no more than so many of it are left:
+that is how a fight ends. Who loses the last life does not count any more, even while they still fall (0x1401990B0, read).
+
 What people do by themselves is a small program in their model's PACK, in another language (tagscript). A script can take over: then a
 person does one motion after the other, and the script goes on when one is at its end.
 
-**Small scenes** hold what is always in the same place. They are `EVMT` files in one PACK, `snow/scene/emt_all`, 314 in all, named
-`<map>_emt<number>.emtl`. A scene is a list of nodes, and a node's name says what stands there: `actor_<model>_<number>`,
+**Small scenes** hold what is always in the same place. They are `EVMT` files in one PACK, `snow/scene/emt_all`, 315 in all, most of them
+named `<map>_emt<number>.emtl`. A scene is a list of nodes, and a node's name says what stands there: `actor_<model>_<number>`,
 `effect_<number>_...`, `sound_<number>_...` or `light_...` (0x14041C860, read). Measured: 2,601 effects, 1,189 sounds and 636 actors, none
 of which moves. 489 of the actors are doors; the rest are flags, mill wheels, gears, curtains and the like. A script loads a scene, puts it
 up as a part of one of eight groups, and takes the group away again.
@@ -125,6 +130,10 @@ up as a part of one of eight groups, and takes the group away again.
 A script can lock a door, open and close it, at once or with its motion, and hide it. When the player opens one or it has closed, the door
 calls `PlayerActionDoor` or `PlayerCloseDoor` in the script, with its number and the side on which the player stands. That is how a door
 leads to another map.
+
+**Scenes of the story** are asked for with a number and the name of a function, which is called when the scene is over (0x140428470, read).
+None is built yet: each is over at once, and the script goes on with that function. So the story goes from the first scene to the first
+fight without a picture of what happens between.
 
 **Walls that nobody sees**: boxes, capsules and spheres in eight groups, in the way of the player, of those whom the computer moves, or of
 all (0x1406E6680, read).
@@ -177,22 +186,49 @@ one belongs to a map that is gone (measured). Nothing that was read loads them.
 ## 7. How far the rebuilt one is
 
 **The machine was compared with the game's own** (measured): the game's Lua ran in an emulator, with the scripts of all 94 maps, each from
-`load` to the end of `start`. A hundred commands ran there as the game's own code (waits, flags, counters, items, fades, pauses, chance), and
-the others answered 0. The rebuilt machine makes the same 16,858 calls in the same order with the same arguments. That goes for a mistake in
-one script too: with no flag of the story set, it calls a function that does not exist, and its `start` ends there in both.
+`load` to the end of `start`. A hundred commands ran there as the game's own code (waits, flags, counters, items, fades, pauses, chance),
+and the others answered 0. The rebuilt machine makes the same 16,897 calls in the same order with the same arguments. That goes for a
+mistake in one script too: with no flag of the story set, it calls a function that does not exist, and its `start` ends there in both.
 
 Compared in the same way (measured):
 
 - the places that scripts watch: 9,366 random points round 669 of them, no difference;
+- the places of the enemies in a group: 9,956 in 819 areas of the maps, each with one to 24 of them, no difference;
 - the fades: 11,673 steps, no difference;
 - the memory of a new game: of its 37,472 bytes 2 differ, which the game itself leaves as they were.
 
 The places with a button were only read, not compared.
 
-Up to the end of `start` the maps' scripts reach **272** different commands, and **129** of them are built, which make nine of ten calls
+Up to the end of `start` the maps' scripts reach **276** different commands, and **153** of them are built, which make nine of ten calls
 there. That is the measure of progress; the tool prints it, together with what the scripts do in the ten seconds after that.
+
+## 8. tagscript, the language of the actors
+
+People, animals, enemies and bullets have programs of their own, in a language of Cavia's that the program calls `tagscript`
+(`tagscript::Machine` in RTTI, a part of `CActorHasScript`). Nothing of it is rebuilt yet; this is what it is.
+
+**The file** is a `.binl` in a PACK beside the bullets', one for each model that has a program. It is made of chunks: a mark of four
+letters, the number of bytes, the bytes. The whole is `sall`; in it are `strd` (names and programs), `dstd`, `extd`, `info`, and `sary`,
+the list of the programs with 12 bytes each, sorted by name (0x140116C80, read). A program has its code (`sone`), a list of functions with
+20 bytes each (`smtb`), names (`dict`) and what a debugger wants (`debg`) (0x14010F340, read).
+
+**The machine** (0x1400FD210, read) has a stack of 4-byte values, floats as a rule, and 56 instructions. Each is two bytes for what it is,
+two for the length of what follows, then that. One of them (0x24) calls a function of the program by its number, and gives it values off
+the stack.
+
+Measured over the 85 files:
+
+| What | Count |
+|---|---|
+| programs | 390 |
+| functions in them | 23,016 |
+| instructions | 700,286, in 5,699,824 bytes, all of which can be read this way |
+| calls of the game | 81,302, of 610 different functions |
+
+The functions that they call are in four places of the program with 115,000 bytes of code between them (0x14011A440, 0x1401277A0,
+0x140330FA0 and 0x140104E50, read). Simple programs need few: that of an animal between 57 and 88 different ones, the one called `none` 46.
 
 ## Not known yet
 
 - What most of the pause bits stop.
-- `tagscript`, Cavia's second language, which actors use.
+- Which program somebody without one of their own has, and what most of the 610 functions do.

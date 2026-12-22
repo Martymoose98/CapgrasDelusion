@@ -126,6 +126,8 @@ public:
     int32_t GetChoice(void) const noexcept { return m_Choice; }
     bool IsOpen(void) const noexcept { return m_State != State::Closed; }
 
+    /** @brief Whether a button would count now. */
+    bool IsWaiting(void) const noexcept { return m_State == State::Choices || m_State == State::Waiting; }
     /** @brief Takes it away without an answer. */
     void Reset(void);
 

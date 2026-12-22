@@ -20,7 +20,7 @@ void CEffectCrossParts::DrawParticles(const Vector4& EffectColor, const EffectRu
             Color.m_W *= GetFacingOpacity(World);
 
             EffectRunKind Own = Kind;
-            Own.m_Texture = GetTexture(Particle);
+            Own.m_Textures = GetTextures(Particle);
 
             const Vector4 Sides[] = { { Width, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, Width, 0.0f } };
             const Vector4 Up = { 0.0f, Height, 0.0f, 0.0f };

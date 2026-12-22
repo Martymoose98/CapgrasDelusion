@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "game/CActor.h"
+#include "libtp/effect_lib/CParticleStatus.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/math/KMath.h"
 #include "libtp/res/ResourcePack.h"
@@ -14,7 +15,7 @@
 /**
  * @brief The small scenes of a map that its script puts up and takes away: doors, flags and mill wheels, effects, sounds and lamps, each
  * a node of an EMT file (`<map>_emt<number>.emtl`). In retail a part of CScriptMan with its CSceneEmt and ScriptEmtActor (from RTTI); the
- * name is ours. Built: the actors in them, which all stand still (measured). Doors are CActorDoor, everything else CActorEvent.
+ * name is ours. Built: the effects, and the actors, which all stand still (measured). Doors are CActorDoor, everything else CActorEvent.
  */
 class ScriptScenes
 {
@@ -54,8 +55,8 @@ public:
     /** @brief Puts a scene up, as a part of a group. 0x14041C860 and 0x1404278D0 (read). */
     void Set(int32_t Scene, int32_t Group, Kind Only);
 
-    /** @brief Takes all of a group away. A part of 0x14041C4F0 (read). */
-    void RemoveGroup(int32_t Group);
+    /** @brief Takes something of a group away, or all of it. 0x14041C4F0 (read). */
+    void RemoveGroup(int32_t Group, Kind Only);
 
     /** @brief Somebody or something of a scene by the script's number. 0x140429840 (read). */
     CActor* Find(int32_t Number) const noexcept;
@@ -77,4 +78,5 @@ private:
 
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_File;
     std::array<std::vector<Item>, kGroupCount> m_Groups; // +0x1D77B8, 0x2040 bytes each
+    std::array<std::vector<tp::effect_lib::CEffectHandle>, kGroupCount> m_Effects;
 };

@@ -1,7 +1,7 @@
 #include "game/BattleGauges.h"
 
 #include "capgras/Log.h"
-#include "game/GameProgress.h"
+#include "game/CPlayerParam.h"
 
 BattleGauges& BattleGauges::GetInstance(void)
 {
@@ -26,7 +26,6 @@ void BattleGauges::Finalize(void) noexcept
 
 void BattleGauges::OpenPlayerMagic(void)
 {
-    capgras::NotBuilt(0x1400B6410, "how much magic power is left: the gauge is full");
     capgras::NotBuilt(0x1400B7930, "the marks on the magic's gauge: what the chosen magic costs");
     m_PlayerMagic.Open();
 }
@@ -48,13 +47,16 @@ void BattleGauges::Update(float DeltaSeconds)
     static constexpr float kFullShare = 1.0f;
     static constexpr float kLastLevel = 98.0f; // +0x8A of the player's gauges: with it the bar has its full length
 
-    const GameProgress& Progress = GameProgress::GetInstance();
-    const float LevelShare = static_cast<float>(Progress.GetLevel()) / kLastLevel;
-    const float LifeShare = static_cast<float>(Progress.GetLife()) / static_cast<float>(Progress.GetMaxLife());
+    const CPlayerParam& Player = CPlayerParam::Get(0);
+    const float LevelShare = static_cast<float>(Player.GetLevel()) / kLastLevel;
+    const float LifeShare = static_cast<float>(Player.GetLife()) / static_cast<float>(Player.GetMaxLife());
     const CActor* const pBoss = CActor::Find(m_Boss);
 
+    // What a magic in preparation has reserved goes off here in retail (0x1400B6410, read).
+    const float MagicShare = Player.GetMaxMagic() > 0.0f ? Player.GetMagic() / Player.GetMaxMagic() : 0.0f;
+
     m_PlayerLife.Update(DeltaSeconds, LifeShare, LevelShare);
-    m_PlayerMagic.Update(DeltaSeconds, kFullShare, LevelShare);
+    m_PlayerMagic.Update(DeltaSeconds, MagicShare, LevelShare);
     m_BossLife.Update(DeltaSeconds, pBoss != nullptr ? pBoss->GetLifeShare() : kFullShare, kFullShare);
 }
 
