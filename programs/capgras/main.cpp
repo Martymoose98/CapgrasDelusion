@@ -189,7 +189,8 @@ public:
     CapgrasApplication(const Options& Chosen, const GameSaveDataManager& Saves)
         : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this), m_Maps(Chosen.m_MapNames),
           m_Level(Chosen.m_ViewedMap, Chosen.m_ViewPoint, Chosen.m_ShownPicture, Chosen.m_Ev, Chosen.m_Stage, Chosen.m_Model),
-          m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves))
+          m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves)),
+          m_GpuTimes(Chosen.m_GpuTimesPath, Chosen.m_FrameCount)
     {
         m_Level.SetDetail(Chosen.m_Detail);
         ApplyInputSettings(Saves);
@@ -204,7 +205,8 @@ public:
 
     bool HasFailed(void) const noexcept
     {
-        return m_bCaptureFailed || m_bTimesFailed || m_View.HasFailed() || m_Maps.HasFailed() || m_Level.HasFailed() || m_Title.HasFailed();
+        return m_bCaptureFailed || m_GpuTimes.HasFailed() || m_View.HasFailed() || m_Maps.HasFailed() || m_Level.HasFailed() ||
+               m_Title.HasFailed();
     }
 
 protected:
@@ -318,10 +320,7 @@ protected:
             m_bCaptureFailed = !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), m_Options.m_CapturePath.c_str());
         }
 
-        if (!m_Options.m_GpuTimesPath.empty())
-        {
-            MeasureFrames(DrawnFrames);
-        }
+        m_GpuTimes.Update(tp::gx::GxRenderSystem::GetInstance().GetDevice(), DrawnFrames);
 
         if (m_Options.m_FrameCount != 0 && DrawnFrames >= m_Options.m_FrameCount)
         {
@@ -330,48 +329,12 @@ protected:
     }
 
 private:
-    /** @brief The first quarter of the frames is for the shaders to be made and for the exposure to settle, the second for whole frames. */
-    void MeasureFrames(uint64_t DrawnFrames)
-    {
-        tp::rhi::Device& Device = tp::gx::GxRenderSystem::GetInstance().GetDevice();
-        const uint64_t FirstWhole = m_Options.m_FrameCount / 4;
-        const uint64_t FirstTimed = m_Options.m_FrameCount / 2;
-
-        if (m_bHasMeasured || DrawnFrames < FirstWhole)
-        {
-            return;
-        }
-
-        if (DrawnFrames < FirstTimed)
-        {
-            m_UsualFrameTimes.push_back(static_cast<double>(Device.GetGpuTimeUs()));
-        }
-        else if (!m_bIsMeasuring)
-        {
-            m_bIsMeasuring = m_Timer.Initialize(Device);
-            m_bHasMeasured = !m_bIsMeasuring;
-            m_bTimesFailed = !m_bIsMeasuring;
-            Device.SetEventTimer(m_bIsMeasuring ? &m_Timer : nullptr);
-        }
-        else if (DrawnFrames >= m_Options.m_FrameCount)
-        {
-            Device.SetEventTimer(nullptr);
-            m_bHasMeasured = true;
-            m_bTimesFailed = !WriteGpuTimes(m_Timer, m_UsualFrameTimes, m_Options.m_GpuTimesPath.c_str());
-            m_Timer = {}; // before the device is gone
-        }
-    }
-
     Options m_Options;
     TextureViewTask m_View;
     MapLoadTask m_Maps;
     LevelViewTask m_Level;
     TitleScreen m_Title;
-    tp::rhi::EventTimer m_Timer;
-    std::vector<double> m_UsualFrameTimes; // microseconds
-    bool m_bIsMeasuring = false;
-    bool m_bHasMeasured = false;
-    bool m_bTimesFailed = false;
+    GpuTimes m_GpuTimes;
     bool m_bCaptureFailed = false;
     bool m_bIsClosing = false;
 };

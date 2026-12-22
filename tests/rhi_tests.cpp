@@ -288,7 +288,7 @@ static void TestEventTimer(Device& Owner, CommandList& List)
     };
 
     EventTimer Timer;
-    CHECK(Timer.Initialize(Owner));
+    CHECK(Timer.Initialize(Owner, EventTimer::Kind::Work));
     Run(); // nobody measures yet
     Owner.SetEventTimer(&Timer);
 
@@ -300,6 +300,13 @@ static void TestEventTimer(Device& Owner, CommandList& List)
 
     Owner.SetEventTimer(nullptr);
     Run();
+
+    EventTimer Plain;
+    CHECK(Plain.Initialize(Owner, EventTimer::Kind::AsRun));
+    Owner.SetEventTimer(&Plain);
+    Run();
+    Run();
+    Owner.SetEventTimer(nullptr);
 
     const std::vector<EventTimer::Range>& Ranges = Timer.GetRanges();
     CHECK(Ranges.size() == 3 && Timer.GetFrameTimes().size() == kFrameCount && Timer.GetReplayTimes().size() == kFrameCount);
@@ -328,6 +335,8 @@ static void TestEventTimer(Device& Owner, CommandList& List)
     CHECK(One > 0.0 && std::abs(Two / One - 2.0) < 2.0 * kClose && std::abs(All / (One + Two) - 1.0) < kClose);
     CHECK(GetMedian(Timer.GetFrameTimes()) >= All - 1.0); // the frame's time is in whole microseconds
     CHECK(GetMedian(Timer.GetHeadStartTimes()) > 0.0 && GetMedian(Timer.GetPauseTimes()) > GetMedian(Timer.GetHeadStartTimes()) / 2.0);
+    CHECK(Plain.GetRanges().size() == Ranges.size() && GetMedian(Plain.GetFrameTimes()) > (One + Two) * (1.0 - kClose));
+    CHECK(GetMedian(Plain.GetHeadStartTimes()) < GetMedian(Timer.GetHeadStartTimes()) / 10.0);
 }
 
 /** @brief One late frame takes the resolution down at once, and it needs two seconds to come back. */

@@ -35,16 +35,23 @@ public:
         std::vector<double> m_FrameTimes; // microseconds, one per frame
     };
 
+    /** @brief What the times are of. */
+    enum class Kind
+    {
+        Work, // with the copies, and without what the GPU waits for
+        AsRun // no copies, and everything counts
+    };
+
     static constexpr size_t kNoParent = static_cast<size_t>(-1);
 
-    bool Initialize(Device& Owner);
+    bool Initialize(Device& Owner, Kind What);
 
     /** @brief On the thread that replays: the copies in front of a frame, and the ranges in it. */
     void StartFrame(void);
     void Begin(const wchar_t* Name);
     void End(void);
 
-    /** @brief What lies between counts for no range: a readback, and the copies that follow it. */
+    /** @brief A readback, and the copies that follow it. It is no part of the work. */
     void BeginPause(void);
     void EndPause(void);
 
@@ -82,6 +89,7 @@ private:
     bool ReadTime(size_t Query, uint64_t& Time) const;
     double ReadSpan(const Mark& Span, uint64_t Frequency) const;
 
+    Kind m_Kind = Kind::Work;
     ID3D11Device* m_pDevice = nullptr;
     ID3D11DeviceContext* m_pContext = nullptr;
     std::vector<Microsoft::WRL::ComPtr<ID3D11Query>> m_Queries; // as many as a frame has needed so far

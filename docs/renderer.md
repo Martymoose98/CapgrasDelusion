@@ -1,6 +1,6 @@
 # NieR Replicant ver.1.22474487139 - the renderer (libtp `tp::rhi` + `tp::rs`)
 
-Read from the PC version's code on 2026-12-21. Nothing was run.
+Read from the PC version's code from 2026-12-21 on. The game itself was not run; section 11 measures our program.
 How sure each claim is, the exe the addresses belong to and the naming rules: [README](../README.md#how-to-read-the-notes).
 
 Tools (in `tools/`):
@@ -930,7 +930,7 @@ Ours does the same, so that the pictures are the same. When options are built, t
 | the fogs' switches, section 9.3 | are read by nobody | a stage that switches its fog off |
 | the colour filter's switch | on the way to the renderer another byte takes its place (0x14036A843), which is 1 for every stage and 0 only without one (0x140366B62): the filter is on in every stage | records that have numbers and the switch off |
 | the motion blur, section 9.9 | actions ask for it, and the number goes nowhere | actions with command 152 |
-| `LumaPass`, section 8.4 | copies the brightness and reads it back at once (0x1408F3134 and 0x1408F3180), and the replay maps it without a choice (0x14079EB00): the CPU waits for the GPU, and then the GPU for the CPU | every frame; section 12 has what it costs |
+| `LumaPass`, section 8.4 | copies the brightness and reads it back at once (0x1408F3134 and 0x1408F3180), and the replay maps it without a choice (0x14079EB00): the CPU waits for the GPU, and then the GPU for the CPU | every frame of a stage with automatic exposure; section 11 has what it costs |
 | the display map, [stage_environment.md](formats/stage_environment.md) | writes the contrast twice and the length of the middle never | no record of the game uses either |
 | `DofPass`, section 9.8 | takes the colours a pixel further right and down than the depths that it weighs them with; the disk is laid out in pixels of the whole picture, but used on a quarter of it, so it reaches one pixel far | always; hardly visible |
 | the same | `copy_buffer_edge_p` mixes the last drawn column and row with the ones before them, half and half | the scene is drawn smaller |
@@ -940,7 +940,54 @@ Ours does the same, so that the pictures are the same. When options are built, t
 
 ---
 
-## 11. Not established yet
+## 11. What a frame costs the GPU
+
+Measured with `capgras --view <map> --show 8 --frames 900 --gpu-times <out.csv>` on a desktop card of the RDNA 2 generation at 1920 x 1080: our program, not the game. Two
+timestamps stand round every named range of a frame (`tp::rhi::EventTimer`). Medians of 225 frames in milliseconds, the mean of two runs; for no range
+above 0.02 ms were the two runs more than 2.5 % apart. The Direct3D debug layer was on, nobody stood in the maps, and the card's clock was not recorded.
+
+| Pass | village, `a_center_village_01` | harbour, `a_seaside_town_01` | desert, `a_desert_field_01` | library, `a_south_mansion_02` |
+|---|---|---|---|---|
+| Pre-Z | 0.005 | 0.133 | 0.033 | 0.011 |
+| G-Buffer | 0.099 | 0.297 | 0.098 | 0.119 |
+| Linear Depth, twice | 0.066 | 0.064 | 0.062 | 0.064 |
+| SsaoCompute, SSAOComposite | 0.091 | 0.087 | 0.064 | 0.218 |
+| SsrCompute, SsrRayResolve, SsrRayBilateral, SsrComposite | | | | 0.154 |
+| DirectionalShadow, ShadowProjection | 0.041 | 0.033 | 0.076 | 0.002 |
+| Shadow Volume Texture | 0.022 | 0.012 | 0.021 | 0.011 |
+| Group Lighting: which lamp reaches which tile | 0.084 | 0.082 | 0.067 | 0.120 |
+| Lighting | 0.072 | 0.058 | 0.029 | 0.085 |
+| PseudoLightAccum: for the exposure | 0.033 | 0.029 | 0.022 | 0.045 |
+| Texture Sky and its copy | 0.030 | 0.025 | 0.026 | 0.024 |
+| Fog | 0.064 | 0.050 | 0.051 | 0.026 |
+| Volume Fog: the light in the air | 0.109 | 0.097 | 0.106 | |
+| Distortion: the water, with its copy | | 0.232 | 0.022 | |
+| Effect Particle | 0.001 | | 0.059 | |
+| VelocityPass, TaaPass | 0.120 | 0.094 | 0.075 | 0.119 |
+| Heat Shimmer | | | 0.038 | |
+| LumaPass, BrightnessPass, KawaseBloomPass | 0.155 | 0.145 | 0.119 | 0.089 |
+| LightShaftPass | 0.053 | 0.053 | 0.045 | |
+| ColorFilterPass | 0.039 | 0.039 | 0.039 | 0.040 |
+| FxaaPass, DisplayMap, OETF | 0.085 | 0.081 | 0.066 | 0.085 |
+| **all the work** | **1.26** | **1.71** | **1.22** | **1.30** |
+| **from the first command to the last, with waits** | **2.6 to 2.9** | **6.0 to 6.3** | **3.6 to 4.0** | **1.2 to 1.5** |
+
+The rows make up 92 to 94 % of the work; the rest is what lies between the ranges, and passes under 0.01 ms. The depth of field is off in these views.
+
+- **Work and time are two things.** The first numbers said 1.3 ms for `OETF`, a single draw over the picture that takes 0.03. The GPU was faster than the
+  thread that replays the commands, and the time it spent waiting counted for whatever range was open. So the timer gives the replay a head start: 40 copies
+  of 64 MB in front of each frame, 4.4 ms that count for nobody.
+- **The largest wait is retail's own.** `LumaPass` reads the brightness back in the frame that made it (section 10). The CPU stops until the GPU is done; then the
+  GPU has nothing to do for 0.3 ms, and another 1.3 to 1.4 ms go by in `OETF`. The library has a fixed exposure, so nothing is read back, and neither wait is
+  there. That the second one belongs to the readback is inferred from that. The result is used two frames later anyway, so it could be read then
+  (inferred, not tried).
+- **The rest of the waiting is for the CPU.** In the harbour the replay takes 5.4 to 5.8 ms, with the debug layer, and the pre-Z and the G-buffer wait 1.4 and
+  1.6 ms for their draws. Retail has a second thread for the replay, but only from 2,000 commands on (`CommandDeferredThread`, 0x14079F2F0, not
+  built yet), and none of these views has as many (measured).
+
+---
+
+## 12. Not established yet
 
 - The rest of `SceneTraverse` (lists of nodes, shadow maps); most of the System vtable (42 slots, about 14 read).
 - `SetupPassResource` (`sub_14089EF60`): whether transient targets alias memory.

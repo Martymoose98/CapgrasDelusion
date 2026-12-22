@@ -10,8 +10,9 @@ namespace tp::rhi
 
 static constexpr size_t kNoQuery = static_cast<size_t>(-1);
 
-bool EventTimer::Initialize(Device& Owner)
+bool EventTimer::Initialize(Device& Owner, Kind What)
 {
+    m_Kind = What;
     m_pDevice = &Owner.GetDirect3D();
     m_pContext = &Owner.GetImmediateContext();
 
@@ -47,6 +48,11 @@ void EventTimer::StartFrame(void)
 void EventTimer::KeepBusy(void)
 {
     static constexpr uint32_t kCopyCount = 40;
+
+    if (m_Kind == Kind::AsRun)
+    {
+        return;
+    }
 
     for (uint32_t Copy = 0; Copy < kCopyCount; ++Copy)
     {
@@ -203,7 +209,7 @@ void EventTimer::ReadFrame(uint64_t Frequency, double FrameTimeUs)
 
         for (const size_t Interrupted : Each.m_OpenMarks)
         {
-            Interruptions[Interrupted] += Time;
+            Interruptions[Interrupted] += m_Kind == Kind::Work ? Time : 0.0;
         }
     }
 
@@ -221,7 +227,7 @@ void EventTimer::ReadFrame(uint64_t Frequency, double FrameTimeUs)
 
     m_PauseTimes.push_back(PauseTime);
     m_HeadStartTimes.push_back(std::max(ReadSpan(m_HeadStart, Frequency), 0.0));
-    m_FrameTimes.push_back(FrameTimeUs - PauseTime);
+    m_FrameTimes.push_back(m_Kind == Kind::Work ? FrameTimeUs - PauseTime : FrameTimeUs);
     m_ReplayTimes.push_back(m_ReplayTimeUs);
 }
 
