@@ -138,6 +138,10 @@ private:
     bool Prepare(void);
     void PutModelOnFloor(void);
     void CreateModel(void);
+
+    /** @brief Puts the camera so far before the model that all of it is in the picture, as soon as its bones stand somewhere. */
+    void FrameModel(void) noexcept;
+
     CActorModelBase* GetModel(void) const noexcept { return static_cast<CActorModelBase*>(CActor::Find(m_Model)); }
 
     /** @brief The motion with a number, or the next one behind it that has more than one frame. */
@@ -207,6 +211,7 @@ private:
     std::string m_MapName;
     std::optional<ViewPoint> m_Start;
     ViewPoint m_View;
+    bool m_bFramesModel = false; // still to be done
     uint32_t m_Shown = 0;
     std::optional<float> m_Ev;
     std::optional<StageId> m_Stage;

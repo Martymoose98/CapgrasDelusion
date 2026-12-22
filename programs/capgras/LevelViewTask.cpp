@@ -57,6 +57,7 @@ using tp::rhi::RefPtr;
 static constexpr uint32_t kListMemorySize = 0x800000;
 static constexpr uint32_t kFullScreenVertices = 3;
 static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
+static constexpr float kFieldOfView = 50.0f * kRadiansPerDegree; // of our own camera, from top to bottom
 
 /** @brief Shows a target of the G-buffer. Ours: nothing lights it yet. Which value is where is read in the game's shaders. */
 static constexpr char kShaderSource[] = R"hlsl(
@@ -294,6 +295,28 @@ void LevelViewTask::CreateModel(void)
     }
 
     m_View = m_Start.value_or(ViewPoint{ m_ModelChoice.m_Place.m_Position + kBefore });
+    m_bFramesModel = !m_Start;
+}
+
+void LevelViewTask::FrameModel(void) noexcept
+{
+    static constexpr float kPitch = -12.0f; // degrees, a little from above
+
+    const CActorModelBase* const pModel = GetModel();
+
+    if (pModel == nullptr || pModel->GetMesh() == nullptr || pModel->GetMesh()->GetWorldBox().IsEmpty())
+    {
+        return;
+    }
+
+    const tp::K_MATH::BoundingBox& Box = pModel->GetMesh()->GetWorldBox();
+    const tp::K_MATH::CVector Middle = (Box.m_Min + Box.m_Max) * 0.5f;
+    const float Radius = tp::K_MATH::GetLength(Box.m_Max - Box.m_Min) * 0.5f;
+    const float Distance = Radius / sinf(kFieldOfView * 0.5f);
+
+    m_View = { Middle, 0.0f, kPitch };
+    m_View.m_Position = Middle + MakePlace(m_View).GetColumn(2) * Distance;
+    m_bFramesModel = false;
 }
 
 bool LevelViewTask::IsPlaying(void) const noexcept
@@ -513,6 +536,11 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
     static constexpr float kStickEnd = 32768.0f;
     static constexpr float kStickDeadZone = 0.2f;
 
+    if (m_bFramesModel)
+    {
+        FrameModel();
+    }
+
     const tp::hid::Keyboard& Keys = InputManager::GetInstance().GetKeyboard();
     const tp::hid::PadRawState& Pad = InputManager::GetInstance().GetPadState();
     const auto GetAxis = [&Keys](KeyCode Plus, KeyCode Minus)
@@ -544,8 +572,6 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
 
 tp::rs::SceneCamera LevelViewTask::MakeCamera(void) const
 {
-    static constexpr float kFieldOfView = 50.0f * kRadiansPerDegree;
-
     const StageSettings& Surroundings = StageEnvironmentManager::GetInstance().GetSettings();
 
     if (HasGameCamera())

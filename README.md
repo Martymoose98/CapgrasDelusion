@@ -173,12 +173,12 @@ capgras --game "<game folder>" --view a_desert_field_02 --entrance 1 --scripts
 capgras --game "<game folder>" --view a_center_village_01 --entrance 1 --scripts --place -2,,-110
 ```
 
-Or a character with its motions; the space bar goes on to the next one, and `--camera` begins nearer to a small one. With `--view` it
-stands in the map, at `--place`:
+Or a character with its motions, all of it in the picture; the space bar goes on to the next motion. With `--view` it stands in the map,
+at `--place`:
 
 ```
 capgras --game "<game folder>" --model snow/chara/nier010
-capgras --game "<game folder>" --model snow/chara/cat010 --camera 0,0.35,1,0,-15
+capgras --game "<game folder>" --model snow/chara/cat010
 ```
 
 `--effect` starts one of the game's effects at `--place`, by its number or its name, and again whenever it is over:
