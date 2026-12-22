@@ -52,6 +52,7 @@ static constexpr NamedValue<tp::hid::KeyCode> kKeyNames[] = {
     { "enter", tp::hid::KeyCode::Enter },
     { "escape", tp::hid::KeyCode::Escape },
     { "space", tp::hid::KeyCode::Space },
+    { "f9", static_cast<tp::hid::KeyCode>(static_cast<uint32_t>(tp::hid::KeyCode::F1) + 8) },
     { "pageup", tp::hid::KeyCode::PageUp },
     { "pagedown", tp::hid::KeyCode::PageDown },
 };

@@ -5,10 +5,12 @@
 #include <algorithm>
 #include <array>
 #include <cfloat>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <memory>
+#include <numbers>
 #include <string>
 #include <utility>
 #include <vector>
@@ -31,6 +33,7 @@
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
+#include "game/CollisionWorld.h"
 #include "game/GameApplication.h"
 #include "game/GameDifficult.h"
 #include "game/GameMenus.h"
@@ -434,6 +437,37 @@ protected:
         capgras::Log("here: %s, the player at %.2f,%.2f,%.2f, the camera at %.2f,%.2f,%.2f, which looks to %.2f,%.2f,%.2f",
                      CGameTask::GetInstance().GetMapName(), Feet.m_X, Feet.m_Y, Feet.m_Z, Camera.m_Eye.m_X, Camera.m_Eye.m_Y,
                      Camera.m_Eye.m_Z, Camera.m_Forward.m_X, Camera.m_Forward.m_Y, Camera.m_Forward.m_Z);
+        LogWallsRound(Feet);
+    }
+
+    /** @brief What stands round a place, as far as somebody can reach, and in which group of the collision it is. */
+    static void LogWallsRound(const tp::K_MATH::CVector& Feet)
+    {
+        static constexpr uint32_t kDirections = 16;
+        static constexpr float kReach = 2.0f;
+        static constexpr float kHeights[] = { 0.4f, 1.0f };
+        static constexpr CollisionGroup kGroups[] = { CollisionGroup::Wall, CollisionGroup::CharacterWall, CollisionGroup::Box,
+                                                      CollisionGroup::Moving };
+
+        for (uint32_t Index = 0; Index < kDirections; ++Index)
+        {
+            const float Angle = 2.0f * std::numbers::pi_v<float> * static_cast<float>(Index) / static_cast<float>(kDirections);
+            const tp::K_MATH::CVector Way = { sinf(Angle) * kReach, 0.0f, cosf(Angle) * kReach };
+
+            for (const float Height : kHeights)
+            {
+                const tp::K_MATH::CVector From = Feet + tp::K_MATH::CVector{ 0.0f, Height, 0.0f };
+
+                for (const CollisionGroup Group : kGroups)
+                {
+                    if (const CollisionHit Hit = CollisionWorld::GetInstance().CheckLine(From, From + Way, ToMask(Group)); Hit.m_bHit)
+                    {
+                        capgras::Log("  %.1f up, towards %.1f,%.1f: group %d at %.2f,%.2f,%.2f, instance 0x%08X", Height, Way.m_X, Way.m_Z,
+                                     static_cast<int32_t>(Group), Hit.m_Point.m_X, Hit.m_Point.m_Y, Hit.m_Point.m_Z, Hit.m_Instance);
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -475,6 +509,7 @@ protected:
         }
 
         InputManager::GetInstance().Update(Keys, tp::hid::MouseRawState(), Pads, true);
+        LogPlace();
     }
 
     void Capture(const std::string& Path)

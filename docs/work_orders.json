@@ -13,9 +13,8 @@
   ],
   "groups": ["The way through the story", "Fighting", "People and animals", "Menus", "Picture", "Sound", "Engine and files", "Checks"],
   "orders": [
-    { "group": "The way through the story", "status": "doing", "title": "Ladders", "detail": "Climbing, sliding, jumping off, and catching one out of the air." },
     { "group": "Fighting", "status": "doing", "title": "Commands that the player's actions still miss", "detail": "About 35 kinds. One of them is the motion of walking on guard." },
-    { "group": "Engine and files", "status": "doing", "title": "A viewer for the scenes", "detail": "All 136 in a list, with a free camera. The game has nothing like it; this is an extra." },
+    { "group": "The way through the story", "status": "doing", "title": "All 136 scenes in the viewer", "detail": "Four play from beginning to end. The others are gone through one by one." },
 
     { "group": "Fighting", "status": "todo", "title": "The first boss", "detail": "It ends the first map. No boss is built yet, so this one shows how they all work." },
     { "group": "Fighting", "status": "todo", "title": "The other spells", "detail": "The dark hand first: it is the first one that the story gives." },
@@ -35,6 +34,8 @@
     { "group": "Engine and files", "status": "todo", "title": "Vibration, and pads that only DirectInput knows", "detail": "" },
     { "group": "Checks", "status": "todo", "title": "Side by side with the original", "detail": "The same places and moments in both, picture against picture." },
 
+    { "group": "Engine and files", "status": "done", "commit": "39b655c", "title": "A viewer for the scenes", "detail": "A list, pause, steps, cuts and a free camera. The game has nothing like it; this is an extra." },
+    { "group": "The way through the story", "status": "done", "commit": "eaf2838", "title": "Ladders", "detail": "Up, sliding down, jumping off, and catching one in a fall. Some are kept in the older model of a map." },
     { "group": "Fighting", "status": "done", "commit": "968e4da", "title": "No more flying", "detail": "A blow during a jump carried the player up for as long as blows went on. Found by playing." },
     { "group": "The way through the story", "status": "done", "commit": "69547e1", "title": "Scenes that run along a path", "detail": "So the first boss comes in. His fight is still open." },
     { "group": "Fighting", "status": "done", "commit": "6f1ae3b", "title": "Guarding, and a camera that keeps an eye on the enemy", "detail": "A guard just in time costs nothing. The camera is within 0.0007 m of the game's own code." },
