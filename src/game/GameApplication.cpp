@@ -196,6 +196,11 @@ void GameApplication::RunFrame(void)
     m_Frame.m_DeltaSeconds = std::min(static_cast<float>(Elapsed) / static_cast<float>(Frequency.QuadPart), kLongestFrame);
     m_LastTime = Now.QuadPart;
 
+    if (!m_FrameTimes.empty())
+    {
+        m_Frame.m_DeltaSeconds = std::min(m_FrameTimes[m_FrameTimesUsed++ % m_FrameTimes.size()], kLongestFrame);
+    }
+
     GameLoopTaskManager& Tasks = GameLoopTaskManager::GetInstance();
     Tasks.SystemUpdate();
     Tasks.RunOnBeginFrame(m_Frame);

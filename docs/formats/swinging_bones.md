@@ -220,7 +220,8 @@ angles run ahead of it, because each step begins where the last one ended (read:
 
 What blows is that direction with 0.4 of a random one added, times twice the strength, times 0.2 to 1.8 by chance, times a gust. The gust
 changes about twice a minute: mostly 0.6 to 1.4, seldom 0.05 to 0.15 or 5 to 8 (read: 0x1403C15C0). Swinging bones get 0.02 of it, and half
-of that at the root (read: 0x1403C1850, 0x140158270). Winds that blow out of a point, from effects and bullets, are not built.
+of that at the root (read: 0x1403C1850, 0x140158270); particles take all of it ([effects.md](effects.md)). Winds that blow out of a point,
+from effects and bullets, are not built.
 
 ## 9. What was checked
 

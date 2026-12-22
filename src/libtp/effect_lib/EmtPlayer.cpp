@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cstring>
 
-#include "capgras/Log.h"
-
 namespace tp::effect_lib
 {
 
@@ -28,7 +26,13 @@ static uint32_t GetSampleSize(const Curve& Values) noexcept
     }
 }
 
-/** @brief Whether a curve lies inside the file and is of a kind that ours can play. */
+static bool HasTable(const capgras::ByteRange& Bytes, const uint32_t* Table, uint32_t ItemSize) noexcept
+{
+    return Bytes.Contains(Table, sizeof(uint32_t)) && *Table != 0 &&
+           Bytes.Contains(Table, sizeof(uint32_t) + uint64_t{ *Table } * ItemSize);
+}
+
+/** @brief Whether a curve lies inside the file. */
 static bool IsPlayable(const capgras::ByteRange& Bytes, const Curve* Values, uint32_t FrameCount) noexcept
 {
     if (!Bytes.Contains(Values, sizeof(Curve)))
@@ -41,17 +45,48 @@ static bool IsPlayable(const capgras::ByteRange& Bytes, const Curve* Values, uin
         return true;
     }
 
-    if ((Values->m_Flags & (Curve::Sparse | Curve::Jumps)) != 0)
+    const uint32_t SampleSize = GetSampleSize(*Values);
+    const uint32_t* const Count = Values->m_Values.Get();
+
+    if (SampleSize == 0 || !HasTable(Bytes, Count, SampleSize))
     {
-        capgras::NotBuilt(0x1403CE290, "EMT curves with a table of keys; the title has none");
         return false;
     }
 
-    const uint32_t SampleSize = GetSampleSize(*Values);
-    const uint32_t* Count = Values->m_Values.Get();
+    const uint32_t Jumps = Values->m_Flags & Curve::Jumps;
 
-    return SampleSize != 0 && Bytes.Contains(Count, sizeof(uint32_t)) && *Count >= FrameCount &&
-           Bytes.Contains(Count, sizeof(uint32_t) + uint64_t{ *Count } * SampleSize);
+    if (Jumps != 0 && !HasTable(Bytes, Values->m_Jumps.Get(), Jumps == Curve::JumpsByte ? sizeof(uint8_t) : sizeof(uint16_t)))
+    {
+        return false;
+    }
+
+    const uint32_t Sparse = Values->m_Flags & Curve::Sparse;
+    const uint32_t* const Keys = Values->m_Keys.Get();
+
+    if (Sparse == 0)
+    {
+        return *Count >= FrameCount;
+    }
+
+    return HasTable(Bytes, Keys, Sparse == Curve::SparseByte ? sizeof(uint8_t) : sizeof(uint16_t)) && *Count >= *Keys;
+}
+
+/** @brief The place of the last number that is not above Value, or the first place. 0x1403CE290 for bytes, 0x1403CE2E0 for two (read). */
+static uint32_t FindPlace(const uint32_t* Table, bool bBytes, uint32_t Value) noexcept
+{
+    const auto Find = [Table, Value](const auto* First) -> uint32_t
+    {
+        const auto* const Above = std::upper_bound(First, First + *Table, Value);
+
+        return Above == First ? 0 : static_cast<uint32_t>(Above - First) - 1;
+    };
+
+    return bBytes ? Find(reinterpret_cast<const uint8_t*>(Table + 1)) : Find(reinterpret_cast<const uint16_t*>(Table + 1));
+}
+
+static uint32_t ReadNumber(const uint32_t* Table, bool bBytes, uint32_t Place) noexcept
+{
+    return bBytes ? reinterpret_cast<const uint8_t*>(Table + 1)[Place] : reinterpret_cast<const uint16_t*>(Table + 1)[Place];
 }
 
 static float ReadSample(const Curve& Values, uint32_t Index) noexcept
@@ -75,27 +110,39 @@ static float ReadSample(const Curve& Values, uint32_t Index) noexcept
     return (Values.m_Flags & Curve::Scaled) != 0 ? Result * Values.m_Factor + Values.m_Offset : Result;
 }
 
-CEmtPlayer::CEmtPlayer(const capgras::ByteRange& Bytes, const EmtHeader* Header) noexcept
+uint32_t CEmtPlayer::GetNodeCount(const capgras::ByteRange& Bytes, const EmtHeader* Header) noexcept
 {
     if (!Bytes.Contains(Header, sizeof(EmtHeader)) || memcmp(Header->m_Magic, kMagic, sizeof(kMagic)) != 0)
     {
-        return;
+        return 0;
     }
 
-    const EmtHeader::Length* Length = Header->m_Length.Get();
-    const EmtHeader::Nodes* Nodes = Header->m_Nodes.Get();
+    const EmtHeader::Length* const Length = Header->m_Length.Get();
+    const EmtHeader::Nodes* const Nodes = Header->m_Nodes.Get();
 
     if (Header->m_CurvesPerNode < CurveIndex_Count || !Bytes.Contains(Length, sizeof(*Length)) || !Bytes.Contains(Nodes, sizeof(*Nodes)) ||
-        Nodes->m_Count == 0 || Length->m_FrameCount == 0 || !Bytes.ContainsArray(Nodes->m_Curves.Get(), CurveIndex_Count))
+        Length->m_FrameCount == 0 || !Bytes.ContainsArray(Nodes->m_Curves.Get(), uint64_t{ Nodes->m_Count } * Header->m_CurvesPerNode))
+    {
+        return 0;
+    }
+
+    return Nodes->m_Count;
+}
+
+CEmtPlayer::CEmtPlayer(const capgras::ByteRange& Bytes, const EmtHeader* Header, uint32_t Node) noexcept
+{
+    if (Node >= GetNodeCount(Bytes, Header))
     {
         return;
     }
 
+    const EmtHeader::Length* const Length = Header->m_Length.Get();
+    const auto* const Curves = Header->m_Nodes.Get()->m_Curves.Get() + size_t{ Node } * Header->m_CurvesPerNode;
     const Curve* Found[CurveIndex_Count] = {};
 
     for (int Index = 0; Index < CurveIndex_Count; ++Index)
     {
-        Found[Index] = Nodes->m_Curves.Get()[Index].Get();
+        Found[Index] = Curves[Index].Get();
 
         if (!IsPlayable(Bytes, Found[Index], Length->m_FrameCount))
         {
@@ -121,11 +168,22 @@ void CEmtPlayer::GetSamples(int Index, float Frame, float& Now, float& Next) con
     }
 
     const uint32_t Last = m_FrameCount - 1;
-    const uint32_t First = std::min(static_cast<uint32_t>(std::max(Frame, 0.0f)), Last);
+    const uint32_t Whole = static_cast<uint32_t>(std::max(Frame, 0.0f));
+    const uint32_t Sparse = Values.m_Flags & Curve::Sparse;
+    const uint32_t First = Sparse != 0 ? FindPlace(Values.m_Keys.Get(), Sparse == Curve::SparseByte, Whole) : std::min(Whole, Last);
 
-    // Nothing comes after the last frame.
+    // Nothing comes after the last frame. From a sample with a frame of its own it goes on as if the next one had the next frame.
+    bool bHolds = Whole >= Last || First + 1 >= *Values.m_Values.Get();
+
+    if (const uint32_t Jumps = Values.m_Flags & Curve::Jumps; Jumps != 0)
+    {
+        const uint32_t* const Table = Values.m_Jumps.Get();
+        const bool bBytes = Jumps == Curve::JumpsByte;
+        bHolds = bHolds || ReadNumber(Table, bBytes, FindPlace(Table, bBytes, First)) == First;
+    }
+
     Now = ReadSample(Values, First);
-    Next = First < Last ? ReadSample(Values, First + 1) : Now;
+    Next = bHolds ? Now : ReadSample(Values, First + 1);
 }
 
 float CEmtPlayer::GetValue(int Index, float Frame) const noexcept
@@ -156,11 +214,7 @@ bool CEmtPlayer::GetMatrix(float Frame, K_MATH::CMatrix& Result) const noexcept
     const float Passed = Frame - static_cast<float>(static_cast<int>(Frame));
     const K_MATH::CQuaternion Rotation = K_MATH::Slerp(K_MATH::MakeRotation(Now), K_MATH::MakeRotation(Next), Passed);
 
-    const K_MATH::CVector Scale = GetVector(CurveIndex_Scale);
     Result = K_MATH::MakeTransform(GetVector(CurveIndex_Position), Rotation, 1.0f);
-    Result.SetColumn(0, Result.GetColumn(0) * Scale.m_X);
-    Result.SetColumn(1, Result.GetColumn(1) * Scale.m_Y);
-    Result.SetColumn(2, Result.GetColumn(2) * Scale.m_Z);
 
     return true;
 }

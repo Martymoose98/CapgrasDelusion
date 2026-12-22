@@ -102,6 +102,20 @@ static std::vector<std::string> SplitNames(const std::string& Text)
     return Names;
 }
 
+/** @brief "35" or "6403,A_MOUNT_ROBOT": a number, and the PACK it is in. */
+static void ParseEffect(const char* Value, ModelChoice& Model)
+{
+    static constexpr int32_t kDecimal = 10;
+
+    char* pEnd = nullptr;
+    Model.m_Effect = strtoul(Value, &pEnd, kDecimal);
+
+    if (*pEnd == ',')
+    {
+        Model.m_EffectPack = pEnd + 1;
+    }
+}
+
 /** @brief Three numbers for a place, and if there are more, the degrees to the left and up. */
 static bool ParsePoint(const char* Value, ViewPoint& Point)
 {
@@ -180,6 +194,7 @@ const char* Options::GetUsage(void) noexcept
            "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 8] [--ev <exposure>]\n"
            "        [--stage <number>] [--entrance <number>] [--player <name>] [--detail 1|0.8|0.5|full] [--scripts]\n"
            "        [--auto-dash]\n"
+           "        [--effect <number>[,<PACK>] --place <x>,[<y>],<z>]\n"
            "capgras [--game <game folder>] --model <PACK> [--motion <name or number>] [--place <x>,[<y>],<z>[,<left>,<up>]]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
@@ -196,10 +211,15 @@ const char* Options::GetUsage(void) noexcept
            "With --auto-dash whoever runs for three seconds dashes: an option of the game's settings, off in a new save.\n"
            "With --scripts the map's own script brings the map and runs in it, as far as its commands are built. It also brings\n"
            "the next one, through a way out or with F or B at a door. --place says where the player goes when it is ready.\n"
+           "--effect starts one of the game's effects at --place, by the number that its scripts use, whenever it is over;\n"
+           "without a PACK (A_MOUNT_ROBOT) it is one of those that characters share.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
            "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
+           "           [--radio <number>], which is said as soon as a map with --view is there\n"
+           "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
+           "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape,...]";
 }
@@ -343,6 +363,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     {
         return ParsePlace(Value, m_Model);
     }
+    else if (Name == "--effect")
+    {
+        ParseEffect(Value, m_Model);
+    }
     else if (Name == "--show")
     {
         m_ShownPicture = strtoul(Value, nullptr, kDecimal);
@@ -354,6 +378,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--stage")
     {
         m_Stage = static_cast<StageId>(strtoul(Value, nullptr, kDecimal));
+    }
+    else if (Name == "--radio")
+    {
+        m_Radio = static_cast<int32_t>(strtol(Value, nullptr, kDecimal));
     }
     else if (Name == "--resolution")
     {
@@ -374,9 +402,24 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     {
         m_FrameCount = strtoull(Value, nullptr, kDecimal);
     }
+    else if (Name == "--frame-times")
+    {
+        static constexpr float kMillisecondsPerSecond = 1000.0f;
+
+        for (const std::string& Milliseconds : SplitNames(Value))
+        {
+            m_FrameTimes.push_back(strtof(Milliseconds.c_str(), nullptr) / kMillisecondsPerSecond);
+        }
+
+        return !m_FrameTimes.empty();
+    }
     else if (Name == "--capture")
     {
         m_CapturePath = Value;
+    }
+    else if (Name == "--gpu-times")
+    {
+        m_GpuTimesPath = Value;
     }
     else if (Name == "--capture-frame")
     {

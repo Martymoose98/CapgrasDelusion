@@ -161,6 +161,13 @@ void TaskSound::StopEvent(uint32_t EventId, AkGameObjectId ObjectId, AkPlayingId
     }
 }
 
+float TaskSound::GetDuration(AkPlayingId PlayingId) const
+{
+    const std::optional<CAkPlayingMgr::Entry> Entry = m_Engine.GetPlayingMgr().Find(PlayingId);
+
+    return Entry ? Entry->m_Duration / static_cast<float>(kAkMillisecondsPerSecond) : 0.0f;
+}
+
 void TaskSound::SetValue(const char* Name, float Value, float Seconds, AkGameObjectId ObjectId)
 {
     if (m_bIsRunning)

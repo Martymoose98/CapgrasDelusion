@@ -4,10 +4,12 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <numbers>
 
 #include "capgras/Log.h"
 #include "game/AppSceneEnvironmentManager.h"
 #include "game/EnvironmentAreas.h"
+#include "libtp/rs/LightUnits.h"
 
 static constexpr float kFullChannel = 255.0f;
 
@@ -122,6 +124,31 @@ static SkySettings MakeSky(const StageSky& Source) noexcept
     return Result;
 }
 
+/** @brief A channel becomes a byte, cut off and not rounded. */
+static uint8_t ToByte(float Channel) noexcept
+{
+    return static_cast<uint8_t>(std::clamp(Channel, 0.0f, 1.0f) * kFullChannel);
+}
+
+static ParticleLightSettings::Color ToBytes(const float (&Color)[4]) noexcept
+{
+    return { ToByte(Color[0]), ToByte(Color[1]), ToByte(Color[2]), ToByte(Color[3]) };
+}
+
+static ParticleLightSettings MakeParticleLight(const StageParticleLight& Source) noexcept
+{
+    ParticleLightSettings Result;
+    Result.m_AmbientColor = ToBytes(Source.m_AmbientColor);
+    Result.m_AmbientIntensity = Source.m_AmbientIntensity;
+    Result.m_SunShare = Source.m_SunShare;
+    Result.m_bHasOwnLight = Source.m_bHasOwnLight != 0;
+    std::transform(std::begin(Source.m_Sides), std::end(Source.m_Sides), Result.m_Sides.begin(),
+                   [](const StageParticleLight::Side& Side) -> ParticleLightSettings::Side
+                   { return { ToBytes(Side.m_Color), Side.m_Intensity, Side.m_AngleX, Side.m_AngleY }; });
+
+    return Result;
+}
+
 static StageSettings MakeSettings(const StageEnvironmentRecord& Stage, const StageSettingTables& Tables) noexcept
 {
     StageSettings Result;
@@ -158,12 +185,13 @@ static StageSettings MakeSettings(const StageEnvironmentRecord& Stage, const Sta
     for (size_t Channel = 0; Channel < std::size(Result.m_ParticleColor); ++Channel)
     {
         // On its way through the settings it is a colour of four bytes.
-        const auto Byte = static_cast<uint8_t>(std::clamp(Stage.m_ParticleColor[Channel], 0.0f, 1.0f) * kFullChannel);
-        Result.m_ParticleColor[Channel] = static_cast<float>(Byte) / kFullChannel * Stage.m_ParticleBrightness;
+        const auto Byte = static_cast<float>(ToByte(Stage.m_ParticleColor[Channel]));
+        Result.m_ParticleColor[Channel] = Byte / kFullChannel * Stage.m_ParticleBrightness;
     }
 
     Result.m_ParticleFadeStart = Stage.m_ParticleFadeStart;
     Result.m_ParticleFadeEnd = std::max(Stage.m_ParticleFadeStart, Stage.m_ParticleFadeEnd);
+    Result.m_ParticleLight = MakeParticleLight(Stage.m_ParticleLight);
 
     return Result;
 }
@@ -313,6 +341,11 @@ static void ApplyArea(StageSettings& Target, const StageAreaRecord& Area, const 
     if (Area.m_bHasReflections != 0)
     {
         Target.m_Reflections = Area.m_Reflections;
+    }
+
+    if (Area.m_bHasParticleLight != 0)
+    {
+        Target.m_ParticleLight = MakeParticleLight(Area.m_ParticleLight);
     }
 
     if (Area.m_bHasDof != 0)
@@ -589,6 +622,31 @@ static void Blend(SkySettings& Target, const SkySettings& From, const SkySetting
     Blend(Target.m_AddedColor, From.m_AddedColor, To.m_AddedColor, Share);
 }
 
+static void Blend(ParticleLightSettings::Color& Target, const ParticleLightSettings::Color& From, const ParticleLightSettings::Color& To,
+                  float Share) noexcept
+{
+    std::transform(From.begin(), From.end(), To.begin(), Target.begin(), [Share](uint8_t Left, uint8_t Right)
+                   { return static_cast<uint8_t>(Blend(static_cast<float>(Left), static_cast<float>(Right), Share)); });
+}
+
+/** @brief Retail leaves the angles out, so the lights jump to their new sides when the way ends (measured: 0x1403674E0 in an emulator). */
+static void Blend(ParticleLightSettings& Target, const ParticleLightSettings& From, const ParticleLightSettings& To, float Share) noexcept
+{
+    Blend(Target.m_AmbientColor, From.m_AmbientColor, To.m_AmbientColor, Share);
+    Target.m_AmbientIntensity = Blend(From.m_AmbientIntensity, To.m_AmbientIntensity, Share);
+    Target.m_SunShare = Blend(From.m_SunShare, To.m_SunShare, Share);
+
+    for (size_t Index = 0; Index < Target.m_Sides.size(); ++Index)
+    {
+        const ParticleLightSettings::Side& SideFrom = From.m_Sides[Index];
+        ParticleLightSettings::Side& Side = Target.m_Sides[Index];
+        Blend(Side.m_Color, SideFrom.m_Color, To.m_Sides[Index].m_Color, Share);
+        Side.m_Intensity = Blend(SideFrom.m_Intensity, To.m_Sides[Index].m_Intensity, Share);
+        Side.m_AngleX = SideFrom.m_AngleX;
+        Side.m_AngleY = SideFrom.m_AngleY;
+    }
+}
+
 static StageSettings Blend(const StageSettings& From, const StageSettings& To, float Share) noexcept
 {
     // What is not named below, the switches and whole numbers, is the target's from the start.
@@ -666,6 +724,7 @@ static StageSettings Blend(const StageSettings& From, const StageSettings& To, f
     std::copy(std::begin(To.m_ParticleColor), std::end(To.m_ParticleColor), Result.m_ParticleColor);
     Result.m_ParticleFadeStart = To.m_ParticleFadeStart;
     Result.m_ParticleFadeEnd = To.m_ParticleFadeEnd;
+    Blend(Result.m_ParticleLight, From.m_ParticleLight, To.m_ParticleLight, Share);
 
     return Result;
 }
@@ -782,6 +841,51 @@ tp::gi::GiSettings MakeGiSettings(const StageSettings& Settings) noexcept
     Result.m_SkyIntensity = Source.m_SkyIntensity;
     Result.m_bSky = Source.m_bSky != 0;
     Result.m_ProbeDistance = Source.m_ProbeDistance;
+
+    return Result;
+}
+
+static tp::effect_lib::Vector4 GetLight(const float (&Color)[4], float Intensity) noexcept
+{
+    return { tp::rs::ToLinear(Color[0]) * Intensity, tp::rs::ToLinear(Color[1]) * Intensity, tp::rs::ToLinear(Color[2]) * Intensity, 1.0f };
+}
+
+static tp::effect_lib::Vector4 GetLight(const ParticleLightSettings::Color& Color, float Intensity) noexcept
+{
+    const float Channels[] = { static_cast<float>(Color[0]) / kFullChannel, static_cast<float>(Color[1]) / kFullChannel,
+                               static_cast<float>(Color[2]) / kFullChannel, 1.0f };
+
+    return GetLight(Channels, Intensity);
+}
+
+tp::effect_lib::EffectLighting MakeParticleLighting(const StageSettings& Settings) noexcept
+{
+    using tp::effect_lib::EffectHarmonics;
+    static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
+
+    const ParticleLightSettings& Source = Settings.m_ParticleLight;
+    const tp::K_MATH::CVector SunWay = GetSunDirection(Settings.m_Sun);
+
+    tp::effect_lib::EffectLighting Result;
+    Result.m_SunWay = { SunWay.m_X, SunWay.m_Y, SunWay.m_Z, 0.0f };
+    Result.m_SunColor = GetLight(Settings.m_Sun.m_Color, Settings.m_Sun.m_Intensity * Source.m_SunShare);
+
+    if (!Source.m_bHasOwnLight)
+    {
+        Result.m_Ambient = EffectHarmonics::MakeConstant(GetLight(Settings.m_Sun.m_Color, Settings.m_SkyLight.m_SpecularIntensity));
+        return Result;
+    }
+
+    Result.m_Ambient = EffectHarmonics::MakeConstant(GetLight(Source.m_AmbientColor, Source.m_AmbientIntensity));
+
+    for (const ParticleLightSettings::Side& Side : Source.m_Sides)
+    {
+        // The z axis after a turn about x and then about y (0x140367330, read).
+        const float X = Side.m_AngleX * kRadiansPerDegree;
+        const float Y = Side.m_AngleY * kRadiansPerDegree;
+        const tp::effect_lib::Vector4 ToLight = { std::sin(Y) * std::cos(X), -std::sin(X), std::cos(Y) * std::cos(X), 0.0f };
+        Result.m_Ambient.Add(EffectHarmonics::MakeDirectional(ToLight, GetLight(Side.m_Color, Side.m_Intensity)));
+    }
 
     return Result;
 }

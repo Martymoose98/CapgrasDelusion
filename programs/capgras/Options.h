@@ -40,11 +40,14 @@ struct Options
     std::optional<StageId> m_Stage; // whose surroundings a map gets; none: its own
     tp::gx::LodOption m_Detail;     // how near a mesh has to be for its finest level of detail
     ModelChoice m_Model;
+    std::optional<int32_t> m_Radio; // a number of the radio that is heard over the viewed map
     std::optional<float> m_ResolutionScale; // none: what the save says, and how fast the GPU is
 
     std::string m_CapturePath;
     uint64_t m_CaptureFrame = kFirstShownFrame;
     uint64_t m_FrameCount = 0;    // 0: until the window is closed
+    std::vector<float> m_FrameTimes; // seconds that the frames count, over and over; empty: by the clock
+    std::string m_GpuTimesPath;   // empty: nothing is measured
     std::vector<KeyPress> m_Keys; // empty: the player's own devices
     bool m_bDebugLayer = false;
     bool m_bTakeFocus = true;

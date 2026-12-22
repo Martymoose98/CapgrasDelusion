@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <utility>
 
 #include <d3d11_1.h>
@@ -79,11 +80,15 @@ public:
     void KickQueue(void) { m_Queue->Kick(); }
     void WaitIdle(void) { m_Queue->WaitIdle(); }
     int64_t GetGpuTimeUs(void) const noexcept { return m_Queue->GetGpuTimeUs(); }
+    void SetEventTimer(EventTimer* Timer) noexcept { m_Queue->SetEventTimer(Timer); }
 
     ID3D11Device& GetDirect3D(void) const noexcept { return *m_Device.Get(); }
     ID3D11DeviceContext& GetImmediateContext(void) const noexcept { return *m_ImmediateContext.Get(); }
     ID3DUserDefinedAnnotation* GetAnnotation(void) const noexcept { return m_Annotation.Get(); }
     IDXGIFactory& GetFactory(void) const noexcept { return *m_Factory.Get(); }
+
+    /** @brief The graphics card, for people. Ours. */
+    std::wstring GetAdapterName(void) const;
 
     /** @brief The name Direct3D shows in its messages and in frame captures. */
     void SetDebugName(ID3D11DeviceChild& Object, const ObjectName& Name) const;

@@ -70,7 +70,7 @@ bool PassEffectParticle::Initialize(rhi::Device& Device)
         { rhi::BufferFlag_Vertex, kMaxQuads * EffectDrawList::kCornerCount * sizeof(EffectVertex), kFramesInFlight });
     m_Constants = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(effect_lib::EffectFrameConstants), kFramesInFlight });
 
-    if (!m_Vertices || !m_Constants)
+    if (!m_Vertices || !m_Constants || !m_SunLight.Initialize(Device) || !m_OtherLight.Initialize(Device) || !m_NoShadow.Initialize(Device))
     {
         return false;
     }
@@ -90,7 +90,8 @@ const PassEffectParticle::Pipeline& PassEffectParticle::FindPipeline(const Effec
         { "POSITION", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(EffectVertex, m_Position), D3D11_INPUT_PER_VERTEX_DATA, 0 },
         { "COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(EffectVertex, m_Color), D3D11_INPUT_PER_VERTEX_DATA, 0 },
         { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(EffectVertex, m_Texture), D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "TEXCOORD", 1, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(EffectVertex, m_NextTexture), D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "TEXCOORD", 1, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(EffectVertex, m_Detail), D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "TEXCOORD", 2, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(EffectVertex, m_Middle), D3D11_INPUT_PER_VERTEX_DATA, 0 },
     };
 
     const auto [Place, bIsNew] = m_Pipelines.try_emplace({ Kind.m_Shader, Kind.m_Blend, Kind.m_DepthTest });
@@ -146,6 +147,31 @@ void PassEffectParticle::UpdateConstants(const Inputs& Sources, uint32_t FrameSl
     memcpy(m_Constants->GetMemory(FrameSlot), &Constants, sizeof(Constants));
 }
 
+void PassEffectParticle::SetLight(rhi::DescriptorSet& Set, const Inputs& Sources, uint32_t FrameSlot) const
+{
+    using effect_lib::EffectHarmonicConstants;
+    using effect_lib::EffectHarmonics;
+    using PassSampler = gx::MaterialPipelineInitializerBase::PassSampler;
+    static constexpr const char* kShadowNames[] = { "texShadow0", "texShadow1", "texShadow2", "texShadow3" };
+
+    const gx::GxCentral& Central = gx::GxCentral::GetInstance();
+    const effect_lib::EffectLighting& Light = Sources.m_Lighting;
+    const EffectHarmonics Sun = EffectHarmonics::MakeDirectional(Light.m_SunWay * -1.0f, Light.m_SunColor);
+
+    Set.SetConstants("cbChangesEveryEffect", m_SunLight.Write(FrameSlot, EffectHarmonicConstants::Make(Sun, Sources.m_Exposure)));
+    Set.SetConstants("cbShadowShLightHandle",
+                     m_OtherLight.Write(FrameSlot, EffectHarmonicConstants::Make(Light.m_Ambient, Sources.m_Exposure)));
+    Set.SetConstants("SystemCbScene", Sources.m_Scene);
+    Set.SetConstants("CbShadow", Sources.m_Shadow.m_Constants ? Sources.m_Shadow.m_Constants : m_NoShadow.Write(FrameSlot, {}));
+    Set.SetConstants("CbShadowVolumeTexture", Sources.m_ShadowVolumeConstants);
+    Set.SetTexture("texShadowVolume", Sources.m_ShadowVolume, Central.GetSampler(PassSampler::LinearClamp));
+
+    for (size_t Cascade = 0; Cascade < std::size(kShadowNames); ++Cascade)
+    {
+        Set.SetTexture(kShadowNames[Cascade], Sources.m_Shadow.m_Maps[Cascade], Central.GetSampler(PassSampler::ReverseShadow));
+    }
+}
+
 void PassEffectParticle::Record(rhi::CommandList& Commands, const Inputs& Sources, uint32_t FrameSlot)
 {
     using PassSampler = gx::MaterialPipelineInitializerBase::PassSampler;
@@ -189,6 +215,11 @@ void PassEffectParticle::Record(rhi::CommandList& Commands, const Inputs& Source
         if (bBends)
         {
             Set->SetTexture("texData2", Sources.m_Picture, Central.GetSampler(PassSampler::LinearClamp));
+        }
+
+        if (Run.m_Kind.m_Shader == static_cast<uint32_t>(effect_lib::EffectShader::Lit))
+        {
+            SetLight(*Set, Sources, FrameSlot);
         }
 
         Commands.SetPipelineState(*Program.m_State);

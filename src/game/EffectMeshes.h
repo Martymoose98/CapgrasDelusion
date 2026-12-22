@@ -17,8 +17,11 @@ class SnowEffectMan;
 class EffectMeshes
 {
 public:
-    /** @brief Puts the meshes of the last SnowEffectMan::Draw in their places and adds them to Seen. They stay until the next Update. */
-    void Update(const SnowEffectMan& Effects, std::vector<tp::gx::SceneMesh*>& Seen);
+    /**
+     * @brief Puts the meshes of the last SnowEffectMan::Draw in their places and adds them to Seen. They stay until the next Update.
+     * @param Seconds the scene's time, by which materials move.
+     */
+    void Update(const SnowEffectMan& Effects, float Seconds, std::vector<tp::gx::SceneMesh*>& Seen);
 
     /** @brief With the render system idle, and before the PACK of the effects goes. */
     void Clear(void) { m_Meshes.clear(); }

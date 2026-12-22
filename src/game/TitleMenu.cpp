@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <iterator>
 
-#include <Windows.h>
-
 #include "capgras/Log.h"
 
 static constexpr float kShortLogoSeconds = 2.0f;   // 0x1404EFAB0, for the two warnings
@@ -58,33 +56,6 @@ static constexpr LanguageLayer kRubyLayers[] = {
     { TextLanguage::TraditionalChinese, "rubi_09ct" },
     { TextLanguage::Korean, "rubi_10ha" },
 };
-
-/** @brief 0x1407C2190 numbers the Windows languages, 0x1403B1AB0 turns those numbers into the game's (read). */
-TextLanguage GetUserTextLanguage(void) noexcept
-{
-    const LANGID User = LANGIDFROMLCID(GetUserDefaultLCID());
-    const bool IsTraditional = SUBLANGID(User) == SUBLANG_CHINESE_TRADITIONAL || SUBLANGID(User) == SUBLANG_CHINESE_HONGKONG;
-
-    switch (PRIMARYLANGID(User))
-    {
-    case LANG_JAPANESE:
-        return TextLanguage::Japanese;
-    case LANG_FRENCH:
-        return TextLanguage::French;
-    case LANG_GERMAN:
-        return TextLanguage::German;
-    case LANG_ITALIAN:
-        return TextLanguage::Italian;
-    case LANG_SPANISH:
-        return TextLanguage::Spanish;
-    case LANG_CHINESE:
-        return IsTraditional ? TextLanguage::TraditionalChinese : TextLanguage::SimplifiedChinese;
-    case LANG_KOREAN:
-        return TextLanguage::Korean;
-    default:
-        return TextLanguage::English;
-    }
-}
 
 const char* GetTitleMarkerName(TitleMarker Marker) noexcept
 {

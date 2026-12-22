@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <string>
 
 #include "libtp/rs/LightUnits.h"
 #include "libtp/rs/MaterialPassInitializers.h"
@@ -114,6 +113,8 @@ void PassShadow::Record(rhi::CommandList& Commands, rhi::Device& Device, std::sp
     static constexpr float kSide = static_cast<float>(kMapSize);
     static constexpr D3D11_VIEWPORT kViewport = { 0.0f, 0.0f, kSide, kSide, 0.0f, 1.0f };
     static constexpr D3D11_RECT kScissor = { 0, 0, static_cast<LONG>(kMapSize), static_cast<LONG>(kMapSize) };
+    static constexpr const wchar_t* kMapEvents[kMaxCascades] = { L"CascadeShadowMap0", L"CascadeShadowMap1", L"CascadeShadowMap2",
+                                                                 L"CascadeShadowMap3" };
 
     K_MATH::BoundingBox Whole;
 
@@ -140,7 +141,7 @@ void PassShadow::Record(rhi::CommandList& Commands, rhi::Device& Device, std::sp
         Context.m_pShadow = Target.m_Constants[FrameSlot].Get();
         Context.m_View = View.m_Index;
 
-        Commands.BeginEvent((L"CascadeShadowMap" + std::to_wstring(Cascade)).c_str());
+        Commands.BeginEvent(kMapEvents[Cascade]);
         Commands.ClearDepth(*Target.m_Lump, kNothingNear);
         Commands.BeginRenderPass(*Target.m_Lump);
         Commands.SetViewports({ &kViewport, 1 });

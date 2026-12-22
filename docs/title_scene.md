@@ -259,7 +259,8 @@ Parts 0 to 4 begin with `CTFd`, 0, the count, 0. The record layouts are read whe
 the flower bobs by 7 centimetres and leans a little, once in eight seconds. That the numbers 14901 and 14902 are the effects named after
 the flower and the swords is inferred.
 
-- An `EVMT` has ten curves a node: scale, angles, position, visibility. The angles turn about x first, then y, then z, and go from frame to
+- An `EVMT` has ten curves a node: scale, angles, position, visibility. The scale is read, but the position
+  takes its place before it is used. The angles turn about x first, then y, then z, and go from frame to
   frame as quaternions; everything else goes in a straight line (0x1408CCE30, 0x1408CBC00, 0x1408CBE00, read).
 - A check: the level's own flower, 100 metres below, is the same mesh. Fitting one to the other gives a size of 5.00001 and the place
   (-3.118, -1.579); the animation, turned by 180 degrees, has (-3.118, -1.579) (measured).

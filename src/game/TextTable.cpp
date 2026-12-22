@@ -1,5 +1,6 @@
 #include "game/TextTable.h"
 
+#include <algorithm>
 #include <charconv>
 
 static constexpr std::string_view kLineEnd = "\r\n";
@@ -34,4 +35,15 @@ bool TakeTextRow(std::string_view& Rest, TextRow& Row)
 std::string_view TakeTextColumn(std::string_view& Columns)
 {
     return TakeTextUntil(Columns, kColumnEnd);
+}
+
+size_t CountCharacters(std::string_view Text) noexcept
+{
+    static constexpr uint8_t kKindMask = 0xC0;
+    static constexpr uint8_t kTail = 0x80;
+
+    // Every character has one byte that is not the tail of one.
+    const auto IsStart = [](char Byte) { return (static_cast<uint8_t>(Byte) & kKindMask) != kTail; };
+
+    return static_cast<size_t>(std::count_if(Text.begin(), Text.end(), IsStart));
 }
