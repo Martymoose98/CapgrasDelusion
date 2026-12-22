@@ -110,6 +110,7 @@ angles degrees, colours four floats from 0 to 1, and a text is an offset from it
 | 216, effect | 552 | +4 name, +8 number, +16 first and +20 last frame, +24 `EVMT`, +28 frames by which that is ahead, +36 size, +48 offset, +60 angles |
 | 215, area | 290 | +4 number as in the text, +8 first frame, +12 frames |
 | 218, card | 8 | +4 name, +8 first and +12 last frame, as a line `SCREEN` |
+| 228, shader | 43 | +4 model, +8 number, +12 first frame, +16 frames that it takes, +20 seconds, +24 whether the model is seen. Its shader then goes by the time since (0x140397930, read in parts) |
 | 234, material | 2,197 | +4 model, +8 number, +12 material, +20 last frame, +24 name of the number, +28 four numbers, +48 kind (3 by name, 2 the reflector's scale, 1 the rim light's) |
 
 A light shines down its own y axis. One whose fading ends before it begins comes instead of going (0x140397930, read).
@@ -260,7 +261,7 @@ the ruins with written cards, without actors; the other nine have the player, th
 **The last scene of the first map, `EID_0050_a0050`**, has 11 cuts and 162 seconds. In two of them an `EVMT` moves the sister, and the names
 of the makers are cards out of the lists (218). Missing in it is what comes over her skin: models of their own, `sick_yonah_...`, which the
 lists bring in and move (213, `EventCutModel`), and which become visible by a number of their shader within some seconds (228,
-`EventCutDrawShader`, not read). The book that floats beside the player (`DRAW_WHITE_BOOK`) is missing, too.
+`EventCutDrawShader`). The book that floats beside the player (`DRAW_WHITE_BOOK`) is missing, too.
 
 The blur of one cut and the shaking of the controller are missing. No other first scene
 needs a time curve. What the others add: messages to actors of the map, the book as an actor (`DRAW_WHITE_BOOK`), radial blur, single shaders.

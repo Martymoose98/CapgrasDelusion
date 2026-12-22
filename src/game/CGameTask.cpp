@@ -421,7 +421,7 @@ void CGameTask::UpdateFight(float DeltaSeconds)
     ScriptPathScenes& PathScenes = ScriptPathScenes::GetInstance();
     const float Slowed = DeltaSeconds * Rate * PathScenes.GetTimeSpeed();
 
-    if ((CScriptMan::GetInstance().GetPause() & CScriptMan::Pause_Fight) == 0)
+    if ((CScriptMan::GetInstance().GetPause() & (CScriptMan::Pause_Fight | CScriptMan::Pause_World)) == 0)
     {
         PathScenes.Update(Slowed);
     }

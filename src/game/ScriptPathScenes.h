@@ -27,8 +27,8 @@ class ActorPlayable;
  * @brief The short scenes that a script plays in the map itself, such as the coming of the giant in the first one: the camera, the player
  * and others go ways out of a file "CPF" (PathFile). Six of the game's scripts do so, 74 times (measured).
  *
- * Retail has the ways in an object without a name at 0x1447C3890, and for the script a ScriptPathItem (RTTI, vtable 0x140BA9600) each;
- * here both are one. Not built: the camera's shake, the blur, and the pad, which no file of the game asks for.
+ * Retail has the ways in its PathPointMan (its name is in a marker of the program) at 0x1447C3890, and for the script a ScriptPathItem
+ * (RTTI, vtable 0x140BA9600) each; here both are one. Not built: the camera's shake, the blur, and the pad, which no file of the game asks for.
  */
 class ScriptPathScenes
 {

@@ -7,7 +7,7 @@ Status: they play, with camera, player, enemies, effects and sounds. The blur an
 
 Besides the scenes of the story ([event_scenes.md](event_scenes.md)) the game has a smaller kind, which a script plays in the running map:
 the camera flies through a temple, or the giant of the first map comes down. No timeline, no captions: a few ways, and at the points of each
-way what begins there.
+way what begins there. Retail's part for it is called `PathPointMan` in a marker of the program (0x1447C3890).
 
 ## 1. How many
 
