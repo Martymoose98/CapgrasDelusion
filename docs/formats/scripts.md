@@ -111,7 +111,21 @@ floor (0x140423EB0 and 0x14041ED60, read). All of them get the group's number, a
 that is how a fight ends. Who loses the last life does not count any more, even while they still fall (0x1401990B0, read).
 
 What people and common enemies do by themselves is not in any script: they are state machines in C++ (`CStateMachine<CActorVehicle>` and
-the like, from RTTI). One says what they want, such as to stay, to wander or to talk, another how they move for it. A script can take over:
+the like, from RTTI). One says what they want, such as to stay, to wander or to talk, another how they move for it. What a person wants
+is in the table of people (0x1401EFDC0, read):
+
+- **Staying**: one motion, each time a little faster or slower and from another place in it, so that neighbours do not move alike. Whoever
+  has been turned away turns back to where the script had them look.
+- **Wandering**: they stand for 3 to 5 seconds, or walk for some more, by chance. The way is Reynolds' wandering: a goal on a small
+  circle far ahead, moved a little in each frame. Every 16 frames they feel for walls and drops with three lines, one of 2.5 m ahead and
+  two of 1.25 m to the sides, and step aside. A script can give them an area, and once outside they go home (`_SetUniqueActorMoveArea`).
+- **Going between two places** on a net of paths: the shortest way, A* (0x1402ACBC0, read), from the nearest stretch that they can see. In
+  the net's points they cut the corner, and more than 2 m beside the line they go back to it. There they turn round. Four levels have such a
+  net, `<level>_ai_path001.scrl` ([sound_in_maps.md](../sound_in_maps.md) has the format). Both places of all who walk in the village or at
+  the seaside hang together in the net of their own town (measured), which confirms how the number is read.
+- **Circling** round a point of the map, always at the same distance: two children in the village.
+
+A script can take over:
 then somebody is in the state `CStateScript`, walks where they are told, turns round, plays a motion, and the script goes on when that is
 done (0x1401D1340 and 0x1401A69A0, read). Who has not arrived after twice the time that the way takes is put there.
 
@@ -198,11 +212,13 @@ Compared in the same way (measured):
 - the places of the enemies in a group: 9,956 in 819 areas of the maps, each with one to 24 of them, no difference;
 - the fades: 11,673 steps, no difference;
 - how people turn, arrive and slow down when a script leads them: 3,000 and twice 4,000 cases, no difference over 0.000001;
+- how they wander: 3,000 steps with the game's own random numbers, no difference over 0.000001;
+- the ways through the four nets of paths: 240 from places by chance, all the same;
 - the memory of a new game: of its 37,472 bytes 2 differ, which the game itself leaves as they were.
 
 The places with a button were only read, not compared.
 
-Up to the end of `start` the maps' scripts reach **276** different commands, and **191** of them are built, which make 95 of 100 calls
+Up to the end of `start` the maps' scripts reach **276** different commands, and **195** of them are built, which make 96 of 100 calls
 there. That is the measure of progress; the tool prints it, together with what the scripts do in the ten seconds after that.
 
 ## 8. tagscript, the language of the actors
@@ -222,8 +238,8 @@ two for the length of what follows, then that. One of them (0x24) calls a functi
 the stack.
 
 The files are there in two sets, which have 39 of 46 names in common, but no file with the same content. The game loads those of
-`conv_resource`: it asks for one PACK, `snow/bullet/actor_script` (its name is in the program), which has no program itself and names 39 files
-of that set that it needs (measured). Measured, too, all 5,699,824 bytes of code can be read this way:
+`conv_resource`: it asks for one PACK, `snow/bullet/actor_script` (its name is in the program), which has no program itself and names 39
+files of that set that it needs (measured). Measured, too, all 5,699,824 bytes of code can be read this way:
 
 | What | `conv_resource` | `old_resource` |
 |---|---|---|

@@ -11,6 +11,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <Windows.h>
 #include <timeapi.h>
@@ -488,6 +489,35 @@ protected:
         m_bCaptureFailed |= !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), Path.c_str());
     }
 
+    /** @brief "out.bmp" becomes "out_2.bmp". */
+    void CaptureNumber(size_t Number)
+    {
+        std::string Path = m_Options.m_CapturePath;
+        Path.insert(std::min(Path.rfind('.'), Path.size()), "_" + std::to_string(Number));
+        Capture(Path);
+    }
+
+    /** @brief --capture-frame. The first picture has the name given there, those after it have their number in it. */
+    void CaptureFrame(void)
+    {
+        const std::vector<uint64_t>& Wanted = m_Options.m_CaptureFrames;
+        const auto Found = std::find(Wanted.begin(), Wanted.end(), m_ShownFrames);
+
+        if (m_Options.m_CapturePath.empty() || Found == Wanted.end())
+        {
+            return;
+        }
+
+        if (Found == Wanted.begin())
+        {
+            Capture(m_Options.m_CapturePath);
+        }
+        else
+        {
+            CaptureNumber(static_cast<size_t>(Found - Wanted.begin()) + 1);
+        }
+    }
+
     /** @brief --capture-scene: "out.bmp" becomes "out_1.bmp" for the first time, and so on. */
     void CaptureScene(void)
     {
@@ -499,9 +529,7 @@ protected:
             return;
         }
 
-        std::string Path = m_Options.m_CapturePath;
-        Path.insert(std::min(Path.rfind('.'), Path.size()), "_" + std::to_string(++m_CapturedTimes));
-        Capture(Path);
+        CaptureNumber(++m_CapturedTimes);
 
         if (m_CapturedTimes == Times.size())
         {
@@ -535,9 +563,9 @@ protected:
         {
             CaptureScene();
         }
-        else if (!m_Options.m_CapturePath.empty() && m_ShownFrames == m_Options.m_CaptureFrame)
+        else
         {
-            Capture(m_Options.m_CapturePath);
+            CaptureFrame();
         }
 
         m_GpuTimes.Update(tp::gx::GxRenderSystem::GetInstance().GetDevice(), m_ShownFrames);

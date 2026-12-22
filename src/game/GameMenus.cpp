@@ -144,6 +144,13 @@ void GameMenus::UpdateLargeMap(const MenuInput& Input)
     }
 }
 
+bool GameMenus::IsPlayersMenuOpen(void) const
+{
+    const UIManager& Menus = UIManager::GetInstance();
+
+    return Menus.IsOpen(Menu::Home) || Menus.IsOpen(Menu::Quick) || Menus.IsOpen(Menu::LargeMap);
+}
+
 void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
 {
     m_bHasLostFocus = !IsWindowActive && (m_bHasLostFocus || m_bWasWindowActive);

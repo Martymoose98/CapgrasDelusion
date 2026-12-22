@@ -174,12 +174,24 @@ static void GetRotationY(ScriptCall& Call)
     Call.Answer(atan2f(Forwards.m_X, Forwards.m_Z) / kRadiansPerDegree);
 }
 
+/** @brief A person who is somewhere else looks another way at home, too. */
+static void PlaceSomebody(CActor& Who, const CMatrix& Place)
+{
+    Who.PlaceAt(Place, false);
+
+    if (auto* const pPerson = dynamic_cast<CActorHumanNpc*>(&Who))
+    {
+        const CVector Ahead = Place.GetColumn(kForwardColumn);
+        pPerson->SetHomeYaw(atan2f(Ahead.m_X, Ahead.m_Z));
+    }
+}
+
 /** @brief To a place as high as the script says, not down to the floor. 0x1407039C0 (read). */
 static void SetPosition(ScriptCall& Call)
 {
     if (CActor* const pActor = FindActor<true>(Call))
     {
-        pActor->PlaceAt(GetPlace(Call, 1), false);
+        PlaceSomebody(*pActor, GetPlace(Call, 1));
     }
 }
 
@@ -191,7 +203,30 @@ static void SetPositionToPoint(ScriptCall& Call)
 
     if (pActor != nullptr && CScriptMan::GetInstance().FindPoint(Call.GetInt(1), Place))
     {
-        pActor->PlaceAt(Place, false);
+        PlaceSomebody(*pActor, Place);
+    }
+}
+
+/** @brief The area that a person does not leave, or below 0 for none. 0x140703480 (read). */
+static void SetPersonsArea(ScriptCall& Call)
+{
+    if (auto* const pWho = dynamic_cast<CActorVehicle*>(FindActor<true>(Call)))
+    {
+        pWho->SetMoveArea(Call.GetInt(1));
+    }
+}
+
+/** @brief The same for all with this number. 0x1406F5620 (read). */
+static void SetActorsArea(ScriptCall& Call)
+{
+    const ScriptActors& Actors = ScriptActors::GetInstance();
+
+    for (size_t Index = 0; CActor* const pActor = Actors.Find(Call.GetInt(0), Index); ++Index)
+    {
+        if (auto* const pWho = dynamic_cast<CActorVehicle*>(pActor))
+        {
+            pWho->SetMoveArea(Call.GetInt(1));
+        }
     }
 }
 
@@ -332,8 +367,10 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_RemoveActorGroups", &RemoveActorRange },
     { "_SendActorMessage", &SendMessageToActors },
     { "_SendUniqueActorMessage", &SendMessageToPerson },
+    { "_SetActorMoveArea", &SetActorsArea },
     { "_SetActorPosition", &SetActorsPosition },
     { "_SetModelMotion", &SetActorsMotion },
+    { "_SetUniqueActorMoveArea", &SetPersonsArea },
     { "_SetUniqueActorPosition", &SetPosition },
     { "_SetUniqueActorPositionToPoint", &SetPositionToPoint },
 };

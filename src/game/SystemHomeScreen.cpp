@@ -62,7 +62,7 @@ enum HomeText : int32_t
     HomeText_ShadowOfWeapons = 10022700,
 };
 
-/** @brief What stands faint and large behind a button: the same word, or an English one in the four languages with other letters (measured). */
+/** @brief What stands faint behind a button: the same word, or an English one in the four languages with other letters (measured). */
 static HomeText GetShadowOf(HomeEntry Entry) noexcept
 {
     switch (Entry)

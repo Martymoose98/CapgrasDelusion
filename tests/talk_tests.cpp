@@ -27,6 +27,7 @@
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/ItemUse.h"
+#include "game/LargeMapScreen.h"
 #include "game/MenuScreen.h"
 #include "game/RadioPlayer.h"
 #include "game/RadioTexts.h"
@@ -1058,8 +1059,9 @@ static void TestHomeWithoutFocus(void)
     Game.UpdateHome({}, false);
     CHECK(!Menus.IsOpen(Menu::Home));
 
+    CHECK(!Game.IsPlayersMenuOpen());
     Leave();
-    CHECK(Menus.IsOpen(Menu::Home));
+    CHECK(Menus.IsOpen(Menu::Home) && Game.IsPlayersMenuOpen());
 
     // Once for each time.
     Menus.Close(Menu::Home);
@@ -1075,6 +1077,21 @@ static void TestHomeWithoutFocus(void)
     Game.SetOpensWithoutFocus(false);
     Leave();
     CHECK(!Menus.IsOpen(Menu::Home));
+
+    // The large map holds the game too; a pause that a script has made does not count as a menu.
+    static LargeMapScreen s_Map(InputManager::GetInstance());
+    Menus.Register(Menu::LargeMap, s_Map);
+    CHECK(!Game.IsPlayersMenuOpen());
+    MenuInput Map;
+    Map.m_bIsActive = true;
+    Map.m_Map = BUTTON_PRESSED;
+    Game.UpdateLargeMap(Map);
+    CHECK(Menus.IsOpen(Menu::LargeMap) && Game.IsPlayersMenuOpen());
+    Menus.Close(Menu::LargeMap);
+
+    CScriptMan::GetInstance().SetPause(CScriptMan::Pause_Players | CScriptMan::Pause_Others);
+    CHECK(!Game.IsPlayersMenuOpen());
+    CScriptMan::GetInstance().SetPause(0);
 }
 
 /** @brief The quick menu: twelve rows, of which ten are seen. */

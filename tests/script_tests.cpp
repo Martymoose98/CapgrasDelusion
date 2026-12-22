@@ -740,23 +740,27 @@ static void TestLeading(void)
     Person.SetScriptMode(false);
     CHECK(!Person.HandleStateMessage({ .m_Number = StateMessage::kScriptStay }));
 
-    // Who is not led does it at once, and without a motion for it stands.
+    // Who is not led lives on. Without motions nobody counts as standing, and then a talk leaves it to their state how they move.
     CHECK(!Person.HandleStateMessage({ .m_Number = StateMessage::kTalkMotion, .m_pDetails = &NoMotion }));
+    Run(2.0f * kFrame);
+    const auto* const pLiving = Person.GetSteering().GetCurrent();
     Person.HandleMessage({ ActorMessage::kTalksWith, &Person, 1 });
     Run(kFrame);
-    CHECK(Person.GetSteering().GetCurrent() == nullptr);
+    CHECK(pLiving != nullptr && Person.GetSteering().GetCurrent() == pLiving);
     CHECK(Person.GetHeadLook().IsLed());
     Person.HandleMessage({ ActorMessage::kTalkIsOver, &Person });
     CHECK(Person.GetHeadLook().GetLast() == &Person && Person.GetHeadLook().IsLed());
     Person.HandleMessage({ ActorMessage::kTalkEnds });
     CHECK(Person.GetHeadLook().GetLast() == &Person && !Person.GetHeadLook().IsLed());
     Run(kFrame);
-    CHECK(Person.GetSteering().GetCurrent() != nullptr);
+    CHECK(Person.GetSteering().GetCurrent() == pLiving);
 
     // Spoken to from behind they turn round first, half a circle a second, and the game waits as long. The talk itself is not there here.
+    // Afterwards they would turn back, but here they look that way at home.
     CScriptMan& Scripts = CScriptMan::GetInstance();
     auto& Other = static_cast<CActorHumanNpc&>(*Actors.Create(ActorMan::ClassNumber::HumanNpc, {}));
     const CVector Before = Person.GetMatrix().GetColumn(2);
+    Person.SetHomeYaw(std::atan2(-Before.m_X, -Before.m_Z));
     tp::K_MATH::CMatrix Behind;
     Behind.SetColumn(tp::K_MATH::kTranslationColumn, Person.GetPosition() - Before * 5.0f);
     Other.SetMatrix(Behind);
@@ -775,6 +779,68 @@ static void TestLeading(void)
     CHECK((Scripts.GetPause() & CScriptMan::Pause_Timers) == 0 && tp::K_MATH::DotProduct(Person.GetMatrix().GetColumn(2), Before) < -0.99f);
 
     CHECK(CRunner::StepAngle(3.0f, -3.0f, 0.1f) > 3.05f && CRunner::StepAngle(0.1f, -0.1f, 0.5f) == -0.1f);
+    Actors.DeleteAll();
+}
+
+/** @brief What people do by themselves, as far as it goes without a map: where to, and that they look home again. */
+static void TestLives(void)
+{
+    static constexpr float kFrame = 1.0f / 60.0f;
+    static constexpr float kQuarter = std::numbers::pi_v<float> / 2.0f;
+
+    // Two points in one number, and from the one to the other.
+    LifePlan Plan = { .m_Kind = LifePlan::Kind::GoesBetween, .m_Place = 712 };
+    const uint32_t First = Plan.GetGoal();
+    CHECK((First == 7 || First == 12) && Plan.GetGoal() == First);
+    Plan.TurnRound();
+    CHECK(Plan.GetGoal() == (First == 7 ? 12u : 7u));
+    Plan.TurnRound();
+    CHECK(Plan.GetGoal() == First);
+
+    ActorMan& Actors = ActorMan::GetInstance();
+    auto& Person = static_cast<CActorHumanNpc&>(*Actors.Create(ActorMan::ClassNumber::HumanNpc, {}));
+    Person.GetRunner().SetSpeeds({ 1.0f, 4.0f, std::numbers::pi_v<float>, 0.0f });
+
+    const auto Run = [&Person](float Seconds)
+    {
+        for (float Time = 0.0f; Time < Seconds; Time += kFrame)
+        {
+            Person.Execute(kFrame);
+            Person.UpdateModel(kFrame);
+        }
+    };
+
+    const auto LooksTo = [&Person](float X, float Z)
+    {
+        const CVector Ahead = Person.GetMatrix().GetColumn(2);
+        return std::fabs(Ahead.m_X - X) < 0.001f && std::fabs(Ahead.m_Z - Z) < 0.001f;
+    };
+
+    // Half a second for a quarter turn. Without a net, a plan to walk between two of its points ends in staying.
+    Person.Live({ .m_Kind = LifePlan::Kind::GoesBetween, .m_Place = 712, .m_Yaw = kQuarter });
+    Run(0.25f);
+    CHECK(!LooksTo(1.0f, 0.0f) && Person.GetPlan().m_Kind == LifePlan::Kind::Stays);
+    Run(1.0f);
+    CHECK(LooksTo(1.0f, 0.0f));
+
+    // Who sits does not turn step by step.
+    Person.SetTurnsToTalk(false);
+    Person.SetHomeYaw(-kQuarter);
+    Run(2.0f * kFrame);
+    CHECK(LooksTo(-1.0f, 0.0f));
+    Person.SetTurnsToTalk(true);
+
+    // A script turns them, and when it lets go they turn back.
+    Person.SetScriptMode(true);
+    CHECK(Person.IsLed());
+    Person.DoForScript({ .m_Kind = snow::ScriptAction::Kind::Look, .m_Yaw = 0.0f });
+    Run(1.0f);
+    CHECK(LooksTo(0.0f, 1.0f));
+    Person.SetScriptMode(false);
+    CHECK(!Person.IsLed());
+    Run(1.0f);
+    CHECK(LooksTo(-1.0f, 0.0f));
+
     Actors.DeleteAll();
 }
 
@@ -945,6 +1011,7 @@ int main(void)
     TestActionTargets();
     TestTalk();
     TestLeading();
+    TestLives();
     TestGroupCallbacks();
     TestSceneNames();
     TestProgress();

@@ -53,6 +53,9 @@ public:
     /** @brief Number 10, by a button of its own. In 0x14070D9B0 (read). */
     void UpdateLargeMap(const MenuInput& Input);
 
+    /** @brief Whether the home menu, one of its lists or the large map is there: the menus under which the whole game stands still. */
+    bool IsPlayersMenuOpen(void) const;
+
     /** @brief Whether the home menu opens by itself when the player turns to another window. Ours: retail always does it. */
     void SetOpensWithoutFocus(bool Value) noexcept { m_bOpensWithoutFocus = Value; }
 
