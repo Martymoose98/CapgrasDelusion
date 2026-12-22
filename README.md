@@ -1,17 +1,24 @@
 # CapgrasDelusion
 
-Taking **NieR Replicant ver.1.22474487139** (Toylogic / Square Enix, PC, 2021) apart to understand how it works: its
-engine, its renderer, its start-up and its file formats, with tools that open its archives. The long-term aim is a C++
-reconstruction that runs on your own copy of the game.
+A C++ reconstruction of **NieR Replicant ver.1.22474487139** (Toylogic / Square Enix, PC, 2021) that runs on your own copy of the
+game, and the notes behind it: how its engine, renderer, start-up and file formats work, with tools that open its archives.
 
 > *Capgras delusion: the belief that someone has been replaced by an identical double.*
 
-**Status: it reaches the main menu.** The program starts the way the game does, runs the game's own boot scene, shows the start-up
-logos and "press any button", and comes to the main menu, which you can walk through with keyboard, mouse or pad. All of it is drawn
-from your copy of the game, by the rebuilt engine: archives, resource loader, UI animation and the Direct3D 11 layer. New Game does
-not lead anywhere yet.
+**Status: it reaches the main menu.** The program starts the way the game does, runs the game's own boot scene, plays the start-up
+logos and comes to the main menu, with its animation, texts, sounds, music and 3D scene. Every picture, text, mesh and sound comes out of
+your copy of the game, through the rebuilt engine.
 
-**There are no game files in this repository.** You need your own copy of the game to use the tools.
+| Works | Not yet |
+|---|---|
+| start-up, boot scene, archives, resource loader | the game behind the menu: a choice there ends the program |
+| logos, "press any button", main menu, difficulty, in nine languages | saves, options, the attract movie |
+| the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
+| effects and music, looped on the frame | voices, volume settings, 3D sound |
+| the menu's 3D scene: meshes, materials, lights, water | the game's full renderer; the scene has a small one of its own |
+| keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
+
+**There are no game files in this repository.** You need your own copy of the game, and the programs only read it.
 
 ## What we know so far
 
@@ -20,6 +27,9 @@ not lead anywhere yet.
 - The renderer is **deferred**: 39 pass objects in 21 submission entries, recorded on several threads.
 - Its graphics layer is shaped like Direct3D 12 but replays everything on **Direct3D 11**.
 - All **19,162** resource packs of the base game open with the readers here, and all 18,220 textures have a known format.
+- The menus are animated compositions of layers, in the manner of After Effects, drawn by a system called **tanda**.
+- Sound is **Wwise 2019.2**. One switch object holds all of the game's music, and an event only tells it where the game stands.
+- The main menu changes with the endings you have seen: a new player gets black and silence, the last two endings a 3D scene.
 
 | Read this | For |
 |---|---|
@@ -52,27 +62,29 @@ The first line writes `build/CapgrasDelusion.slnx`, which opens in Visual Studio
 `"-DCAPGRAS_GAME_PROGRAM=<the game's .exe>"` to it and your build of `capgras` gets the game's icon, taken from your copy. Keep such a
 build to yourself.
 
+The game's folder, as the programs want it, is the one with the game's `.exe` and `data` in it.
+
 ## Using it
 
-`capgras_files` reads your own copy of the game and never writes to it.
+### `capgras`, the game's own program in the making
 
-```
-capgras_files list    "<game folder>" "chara/boss/*"
-capgras_files info    "<game folder>" chara/boss/tkh/tkh020/tex_tkh020
-capgras_files extract "<game folder>" chara/boss/tkh/tkh020/tex_tkh020 tex_tkh020.pack
-capgras_files verify  "<game folder>"
-```
-
-`capgras` is the game's own program in the making. It plays the start-up logos and comes to the main menu; any button skips a logo.
-`--start menu` goes straight there, and `--language` takes another one than Windows has (jp, en, fr, de, it, es, cs, ct, kr):
+It plays the start-up logos and comes to the main menu; any button skips a logo. `--start menu` goes straight there, and `--language`
+takes another one than Windows has (jp, en, fr, de, it, es, cs, ct, kr):
 
 ```
 capgras --game "<game folder>"
 capgras --game "<game folder>" --start menu --language jp
 ```
 
+| | Keyboard | Pad | Mouse |
+|---|---|---|---|
+| choose | up and down, W and S | D-pad, left stick | point at it |
+| decide | Enter | A | left button |
+| back | Escape | B | right button |
+
 A new player's menu is on black and has no music, as in the game. `--ending a` to `--ending e` show it as a save sees it that has
-reached that ending: each has its music, and D and E a 3D scene behind the menu ([docs/title_scene.md](docs/title_scene.md)).
+reached that ending: A, B, C and E have their music, and D and E a 3D scene behind the menu
+([docs/title_scene.md](docs/title_scene.md)).
 
 It also shows textures: those the boot has loaded, or those of any PACK. The arrows choose one, Enter shows it alone or all of them,
 Escape closes the window:
@@ -82,11 +94,23 @@ capgras --game "<game folder>" --textures
 capgras --game "<game folder>" --texture chara/boss/tkh/tkh020/tex_tkh020
 ```
 
-What it reaches and does not have yet, it says once: `not built yet: <address in the game> <what>`.
+What it reaches and does not have yet, it says once: `not built yet: <address in the game> <what>`. `capgras --help` lists the options
+for tests.
+
+### `capgras_files`, the file tool
+
+```
+capgras_files list    "<game folder>" "chara/boss/*"
+capgras_files info    "<game folder>" chara/boss/tkh/tkh020/tex_tkh020
+capgras_files extract "<game folder>" chara/boss/tkh/tkh020/tex_tkh020 tex_tkh020.pack
+capgras_files verify  "<game folder>"
+```
 
 `verify` opens every file and counts what is in them: 19,162 files and 107,735 entries in the base game, 473 files in the DLC. It
 unpacks only the part that holds the tables and documents. With `--full` it unpacks every byte, which takes as long as reading the
 whole game from the disk.
+
+### What is where
 
 | Folder | What it holds |
 |---|---|
@@ -96,6 +120,7 @@ whole game from the disk.
 | `src/capgras/` | our own helpers |
 | `programs/capgras/` | the game's program |
 | `programs/capgras_files/` | the file tool |
+| `programs/icon_from_game/` | takes the icon out of the game's program when you build |
 | `tests/` | checks that need no game files |
 
 ## Tools
