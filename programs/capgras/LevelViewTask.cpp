@@ -438,6 +438,12 @@ PlayerInput LevelViewTask::Hunt(void) const noexcept
     }
 
     PlayerInput Input;
+    const bool IsPlace = !Nearest && m_ModelChoice.m_Hands[m_Hand - 1].m_AfterHunt.has_value();
+
+    if (IsPlace)
+    {
+        Nearest = *m_ModelChoice.m_Hands[m_Hand - 1].m_AfterHunt - Player.GetPosition();
+    }
 
     if (!Nearest)
     {
@@ -453,7 +459,7 @@ PlayerInput LevelViewTask::Hunt(void) const noexcept
         const float Length = tp::K_MATH::GetLength(*Nearest);
         Input.m_Move = { tp::K_MATH::DotProduct(*Nearest, Right) / Length, tp::K_MATH::DotProduct(*Nearest, Ahead) / Length };
     }
-    else if (std::fmod(m_PlayedSeconds, kBlowSeconds) < kPressSeconds)
+    else if (!IsPlace && std::fmod(m_PlayedSeconds, kBlowSeconds) < kPressSeconds)
     {
         Input.m_FightHeld = 1u << static_cast<uint32_t>(FightButton::Light);
     }

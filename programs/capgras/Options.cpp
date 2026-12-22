@@ -225,6 +225,7 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
     static constexpr const char* kUse = ",use";
     static constexpr const char* kLife = ",life=";
     static constexpr const char* kHunt = ",hunt";
+    static constexpr int kPlaceValues = 2;
 
     while (*Value != '\0')
     {
@@ -262,6 +263,14 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
         {
             Step.m_bHunts = true;
             Value += strlen(kHunt);
+            tp::K_MATH::CVector After;
+            Read = 0;
+
+            if (sscanf_s(Value, ":%f,%f%n", &After.m_X, &After.m_Z, &Read) == kPlaceValues)
+            {
+                Step.m_AfterHunt = After;
+                Value += Read;
+            }
         }
 
         Steps.push_back(Step);
@@ -326,7 +335,8 @@ const char* Options::GetUsage(void) noexcept
            "                    far away they are, every two seconds\n"
            "           [--people]: the log says every ten seconds how the people of the map get on\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
-           "                    [,slot1 to ,slot4][,lock][,hunt: goes to the nearest enemy and strikes]_...]\n"
+           "                    [,slot1 to ,slot4][,lock][,hunt[:<x>,<z>]: goes to the nearest enemy and strikes, and\n"
+           "                    to a place when there is none]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape|pad,...] [--type <the player's name>]\n"
            "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";
