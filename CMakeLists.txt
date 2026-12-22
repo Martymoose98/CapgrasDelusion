@@ -95,6 +95,8 @@ add_library(libtp STATIC
     src/libtp/hid/Mouse.h
     src/libtp/hid/Pad.cpp
     src/libtp/hid/Pad.h
+    src/libtp/math/BoundingBox.cpp
+    src/libtp/math/BoundingBox.h
     src/libtp/math/KMath.cpp
     src/libtp/math/KMath.h
     src/libtp/mot/BonePose.cpp
@@ -171,9 +173,15 @@ add_library(libtp STATIC
     src/libtp/rs/PassLighting.h
     src/libtp/rs/PassLinearDepthCompute.cpp
     src/libtp/rs/PassLinearDepthCompute.h
+    src/libtp/rs/PassShadow.cpp
+    src/libtp/rs/PassShadow.h
+    src/libtp/rs/PassShadowBlur.cpp
+    src/libtp/rs/PassShadowBlur.h
     src/libtp/rs/SceneLights.h
     src/libtp/rs/ScreenPass.cpp
     src/libtp/rs/ScreenPass.h
+    src/libtp/rs/ShadowCascades.cpp
+    src/libtp/rs/ShadowCascades.h
     src/libtp/rs/System.cpp
     src/libtp/rs/System.h
     src/libtp/rs/SystemBuffers.cpp

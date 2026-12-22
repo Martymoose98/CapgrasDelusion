@@ -12,6 +12,8 @@
 #include "libtp/rs/PassGroupLighting.h"
 #include "libtp/rs/PassLighting.h"
 #include "libtp/rs/PassLinearDepthCompute.h"
+#include "libtp/rs/PassShadow.h"
+#include "libtp/rs/PassShadowBlur.h"
 #include "libtp/rs/SceneLights.h"
 #include "libtp/rs/SystemBuffers.h"
 
@@ -29,8 +31,8 @@ struct SceneCamera
 
 /**
  * @brief The renderer of the scene. Class name from RTTI (tp::rs::System, a singleton with 39 passes; docs/renderer.md). Built so far: the
- * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute, PassGroupLighting and PassLighting: the lamps and the sun,
- * but not the light of the sky, and no shadows.
+ * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute, PassShadow, PassShadowBlur,
+ * PassGroupLighting and PassLighting: the lamps and the sun with its shadows, but not the light of the sky.
  */
 class System
 {
@@ -72,6 +74,8 @@ private:
     fnd::SharedHandle<res::ResourcePack> m_Textures;        // system/graphic/libtp/resident_texture
     bool m_bHasPasses = false;
     PassLinearDepthCompute m_LinearDepth;
+    PassShadow m_Shadow;
+    PassShadowBlur m_ShadowBlur;
     PassGroupLighting m_GroupLighting;
     PassLighting m_Lighting;
     uint32_t m_Width = 0;

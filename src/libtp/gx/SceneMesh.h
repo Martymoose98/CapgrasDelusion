@@ -8,6 +8,7 @@
 
 #include "libtp/gx/MaterialPipeline.h"
 #include "libtp/gx/ResMesh.h"
+#include "libtp/math/BoundingBox.h"
 #include "libtp/math/KMath.h"
 
 namespace tp::gx
@@ -21,6 +22,7 @@ struct MeshPassContext
     const rhi::ConstantBufferView* m_pScene = nullptr;      // SystemCbScene
     const rhi::ConstantBufferView* m_pLightProbe = nullptr; // SystemCbLightProbe
     const rhi::ConstantBufferView* m_pRimLight = nullptr;   // SystemCbRimLight
+    const rhi::ConstantBufferView* m_pShadow = nullptr;     // SystemCbShadowGenerate, for the shadow passes
 };
 
 /**
@@ -43,6 +45,9 @@ public:
     size_t GetPartCount(uint32_t Pass) const noexcept;
 
     const tpGxMeshHead& GetHead(void) const noexcept { return *m_pMesh->GetMeshHead(); }
+
+    /** @brief The box round it at all its places. */
+    const K_MATH::BoundingBox& GetWorldBox(void) const noexcept { return m_WorldBox; }
 
 private:
     /** @brief A material with its numbers on the GPU. tp::gx::SceneMaterialParameterV2 (RTTI), 0x14084CE90 (read). */
@@ -75,6 +80,7 @@ private:
     const ResMesh* m_pMesh = nullptr;
     bool m_bIsInstanced = false;
     uint32_t m_InstanceCount = 1;
+    K_MATH::BoundingBox m_WorldBox;
     rhi::RefPtr<rhi::ConstantBufferView> m_MeshConstants;  // SystemCbMesh
     rhi::RefPtr<rhi::BufferView> m_InstanceTransforms;     // SystemBuffInstanceTrans
     rhi::RefPtr<rhi::BufferView> m_InstanceIndices;        // SystemBuffInstanceIndex
