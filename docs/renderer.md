@@ -1074,8 +1074,9 @@ power, and two commands of the scripts. Not built: the new weapon's (0x1406C4D50
 
 **Dissolving** (read: 0x1400FCFB0, 0x140158E20). An enemy that comes out of nothing takes shape within a second, and one that is dead vanishes within three, along the noise of
 its materials (`gAppAlpha`). A group can also come one after the other. In some scenes of the story models
-dissolve in a ball that grows, with an edge that glows (`gAppDissolveSphere...`, 0x140049760, read; [event_scenes.md](formats/event_scenes.md)). Not built: what is seen and heard beside
-an enemy that comes or goes.
+dissolve in a ball that grows, with an edge that glows (`gAppDissolveSphere...`, 0x140049760, read; [event_scenes.md](formats/event_scenes.md)). Black smoke (effect 158, or 598 for the
+largest) stands where an enemy takes shape, 0.4 times as large for the small ones, and both its coming and its going are heard (0x140194160, 0x1401940E0, 0x140196CA0
+and 0x140197030, read). Not built: that in the places where enemies look like data, which have other sizes and sounds.
 
 **The eyes** are built. Their shaders bend what lies behind the cornea by the way the eyeball looks, and take that way from the mesh's own matrix, which for somebody with
 bones is no way at all. With the switch on they have a matrix for each eyeball: its bone, turned by (0, -90, 180) degrees (0x14015BA60 and 0x140151410, read). Who has

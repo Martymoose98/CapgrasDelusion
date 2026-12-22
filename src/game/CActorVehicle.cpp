@@ -5,9 +5,11 @@
 
 #include "capgras/Log.h"
 #include "game/ActorMotion.h"
+#include "game/CAudioMan.h"
 #include "game/GameRandom.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptTable.h"
+#include "game/SnowEffectMan.h"
 
 using tp::K_MATH::CVector;
 using tp::mot::MotionPackages;
@@ -198,7 +200,7 @@ bool CActorVehicle::ExecuteFourth(float Seconds)
     return CActorBodyBase::ExecuteFourth(Seconds);
 }
 
-void CActorVehicle::ComeForth(float Seconds, bool Fades) noexcept
+void CActorVehicle::ComeForth(float Seconds, bool Fades)
 {
     m_SecondsToCome = Seconds;
     m_bTakesShape = Fades;
@@ -213,18 +215,47 @@ void CActorVehicle::ComeForth(float Seconds, bool Fades) noexcept
     }
 }
 
-void CActorVehicle::TakeShape(void) noexcept
+/** @brief 0x140197030 (read) for 28 and 29, but for those of one place whose enemies sound otherwise. */
+void CActorVehicle::PlayBulkSound(uint32_t Small) const
+{
+    static constexpr uint32_t kMore[] = { 0, 2000, 3996 }; // for each bulk
+
+    const CVector Place = GetPosition();
+    CAudioMan::GetInstance().PlaySe(Small + kMore[static_cast<size_t>(m_Bulk)], &Place);
+}
+
+void CActorVehicle::TakeShape(void)
 {
     static constexpr float kShapeSeconds = 1.0f; // 0x1401942CD
+    static constexpr uint32_t kSound = 6066;
+    static constexpr uint32_t kEffect = 158; // 0x140196CA0 (read), as the next
+    static constexpr uint32_t kEffectOfLarge = 598;
+    static constexpr float kSizeOfSmall = 0.4f; // 0x140AD78F0
 
-    capgras::NotBuilt(0x140194160, "what is seen and heard when an enemy comes out of nothing, beside its shape");
+    SnowEffectMan& Effects = SnowEffectMan::GetInstance();
+    const uint32_t Number = m_Bulk == Bulk::Large ? kEffectOfLarge : kEffect;
+    tp::effect_lib::CEffect* const pEffect = Effects.Find(Effects.CreateByNumber(Number, GetMatrix()));
+
+    if (pEffect != nullptr && m_Bulk == Bulk::Small)
+    {
+        pEffect->SetScale({ kSizeOfSmall, kSizeOfSmall, kSizeOfSmall, kSizeOfSmall });
+    }
+
+    PlayBulkSound(kSound);
     m_SecondsToShape = kShapeSeconds;
     m_bHasHitBall = false;
     SetShown(false);
 }
 
+void CActorVehicle::FadeAway(void) const
+{
+    static constexpr uint32_t kSound = 6067;
+
+    PlayBulkSound(kSound);
+}
+
 /** @brief The start of 0x1400FCFB0 (read), and the state in which it waits: 0x1401A5AB0 and 0x1401A8D60 (read). */
-void CActorVehicle::UpdateComing(float Seconds) noexcept
+void CActorVehicle::UpdateComing(float Seconds)
 {
     if (IsToCome())
     {
