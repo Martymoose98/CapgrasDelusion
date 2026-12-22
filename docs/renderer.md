@@ -603,9 +603,13 @@ In C++: `src/libtp/rs/PassMaterialEffects.*`, `src/libtp/gx/PassBindings.*`.
 
 **The particles** come last, behind the depth of field, the distorting and the transparent meshes (the order of `CreatePasses`, measured).
 PassEffectParticle 0x1408a67f0 draws meshes among them, then the sprites of the whole frame from one vertex buffer, in runs with the same
-shader, blend, depth test and texture (0x14081f5d0). PassEffectDistortion 0x1408c1960 does the same with the sprites that bend a copy of the
-picture. Who gets into the buffer, and in which order: [effects.md](formats/effects.md), section 8. In C++:
-`src/libtp/rs/PassEffectParticle.*`, `src/libtp/effect_lib/EffectDrawList.*` and `EffectShaders.*`.
+shader, blend, depth test and texture (0x14081f5d0): first those that hide what is behind them, then the blended ones. PassEffectDistortion
+0x1408c1960 does the same with the sprites that bend a copy of the picture. PassEffectGBuffer 0x1408a4f90 stands much earlier, behind the
+meshes of the G-buffer: its sprites are surfaces, and read the linear depth of what was drawn before them. After it retail makes the linear
+depth once more. Who gets into which buffer, and in which order: [effects.md](formats/effects.md), section 8. In C++:
+`src/libtp/rs/PassEffectParticle.*`, `PassEffectGBuffer.*`, `EffectSpriteDrawer.*`, `src/libtp/effect_lib/EffectDrawList.*`,
+`EffectShaders.*` and `EffectSolidShaders.*`. Not built: `tp::eft::SimpleMassiveParticleMan`, which draws right behind the particles
+(0x1408da670) and has nothing to do with the effect files.
 
 ## 8. The way to the screen
 

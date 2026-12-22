@@ -352,7 +352,7 @@ void CEffectTraceParts::DrawParticles(const Vector4& EffectColor, const EffectRu
         [&](const CParticleStatus& Particle)
         {
             EffectRunKind Own = Kind;
-            Own.m_Texture = GetTexture(Particle);
+            Own.m_Textures = GetTextures(Particle);
             DrawStripe(Particle, GetParticleColor(Particle, Particle.GetCurvePlace()) * EffectColor, Own, List);
         });
 }

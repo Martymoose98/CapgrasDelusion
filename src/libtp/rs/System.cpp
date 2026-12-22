@@ -65,7 +65,8 @@ bool System::CreatePasses(void)
                        m_Shadow.Initialize(*m_pDevice) && m_ShadowBlur.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
                        m_Effects.Initialize(*m_pDevice, *m_EffectShaders, *m_ResidentShaders) && m_Oetf.Initialize(*m_pDevice, m_Effects) &&
                        m_Distortion.Initialize(m_Effects) && m_Particles.Initialize(*m_pDevice) &&
-                       m_BendingParticles.Initialize(*m_pDevice) && m_Ssao.Initialize(*m_pDevice, *m_ResidentShaders) &&
+                       m_BendingParticles.Initialize(*m_pDevice) &&
+                       m_SolidParticles.Initialize(*m_pDevice, kGBufferCount) && m_Ssao.Initialize(*m_pDevice, *m_ResidentShaders) &&
                        m_SsaoComposite.Initialize(*m_pDevice, m_Effects) && m_Ssr.Initialize(*m_pDevice, *m_ResidentShaders) &&
                        m_SsrComposite.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
                        m_FurBlur.Initialize(*m_pDevice, *m_Shaders, *m_EffectShaders, *m_ResidentShaders) &&
@@ -397,32 +398,75 @@ void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const g
     PassTransparent::Record(Commands, Sources, Lists.m_Transparent);
 }
 
+EffectSpriteDrawer::Frame System::MakeSpriteFrame(const SceneCamera& Camera) const
+{
+    EffectSpriteDrawer::Frame Frame;
+    Frame.m_pTextures = m_pSpriteTextures;
+    Frame.m_ViewProjection = m_Scene.m_ViewProjection;
+    Frame.m_Far = Camera.m_Far;
+    Frame.m_FadeStart = m_pSprites->m_FadeStart;
+    Frame.m_FadeEnd = m_pSprites->m_FadeEnd;
+    Frame.m_Resolution = m_Resolution;
+    Frame.m_Viewport = GetViewport();
+    Frame.m_Scissor = GetScissor();
+
+    return Frame;
+}
+
+void System::RecordSolidSprites(rhi::CommandList& Commands, const SceneCamera& Camera, uint32_t FrameSlot)
+{
+    if (m_pSprites == nullptr)
+    {
+        return;
+    }
+
+    PassEffectGBuffer::Inputs Sources;
+    Sources.m_pSprites = &m_pSprites->m_GBuffer;
+    Sources.m_Frame = MakeSpriteFrame(Camera);
+    Sources.m_pTarget = m_GBufferLump.Get();
+    Sources.m_LinearDepth = m_LinearDepth.GetResult();
+    Sources.m_Scene = m_SceneViews[FrameSlot];
+    Sources.m_LightProbe = m_LightProbe;
+    Sources.m_pIndirectLight = &m_IndirectLight;
+
+    if (!m_SolidParticles.Record(Commands, Sources, FrameSlot))
+    {
+        return;
+    }
+
+    // The sprites have moved the depth. Retail makes its linear depth twice for that: before them, and behind the decals.
+    Commands.BeginRenderPass(*m_NoTargets);
+    Commands.EndRenderPass();
+    m_LinearDepth.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, m_Resolution.GetSize(), FrameSlot);
+}
+
 void System::RecordParticles(rhi::CommandList& Commands, const SceneLights& Lights, const SceneCamera& Camera, uint32_t FrameSlot)
 {
+    if (m_pSprites == nullptr)
+    {
+        return;
+    }
+
+    const effect_lib::EffectDrawList* const Shown[PassEffectParticle::kListCount] = { &m_pSprites->m_DepthOnly, &m_pSprites->m_Solid,
+                                                                                      &m_pSprites->m_Blended };
     PassEffectParticle::Inputs Sources;
-    Sources.m_pSprites = m_pSprites != nullptr ? &m_pSprites->m_Blended : nullptr;
-    Sources.m_pTextures = m_pSpriteTextures;
+    Sources.m_Lists = Shown;
+    Sources.m_Frame = MakeSpriteFrame(Camera);
     Sources.m_pTarget = m_LightingLump.Get();
     Sources.m_LinearDepth = m_LinearDepth.GetResult();
-    Sources.m_ViewProjection = m_Scene.m_ViewProjection;
-    Sources.m_Far = Camera.m_Far;
-    Sources.m_FadeStart = m_pSprites != nullptr ? m_pSprites->m_FadeStart : 0.0f;
-    Sources.m_FadeEnd = m_pSprites != nullptr ? m_pSprites->m_FadeEnd : 1.0f;
-    Sources.m_Lighting = m_pSprites != nullptr ? m_pSprites->m_Lighting : effect_lib::EffectLighting();
+    Sources.m_Lighting = m_pSprites->m_Lighting;
     Sources.m_Exposure = GetExposure(Lights.m_Ev);
     Sources.m_Scene = m_SceneViews[FrameSlot];
     Sources.m_Shadow = GetSunShadows(Lights.m_Sun);
     Sources.m_ShadowVolume = m_ShadowVolume.GetResult();
     Sources.m_ShadowVolumeConstants = m_ShadowVolume.GetConstants();
-    Sources.m_Resolution = m_Resolution;
-    Sources.m_Viewport = GetViewport();
-    Sources.m_Scissor = GetScissor();
 
     m_Particles.Record(Commands, Sources, FrameSlot);
 
-    if (m_pSprites != nullptr && !m_pSprites->m_Distortion.GetRuns().empty())
+    if (!m_pSprites->m_Distortion.GetRuns().empty())
     {
-        Sources.m_pSprites = &m_pSprites->m_Distortion;
+        const effect_lib::EffectDrawList* const Bending = &m_pSprites->m_Distortion;
+        Sources.m_Lists = { &Bending, 1 };
         Sources.m_Picture = m_Distortion.CopyLight(Commands, m_Effects, GetLight());
         m_BendingParticles.Record(Commands, Sources, FrameSlot);
     }
@@ -538,6 +582,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> 
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();
     m_LinearDepth.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, Size, FrameSlot);
+    RecordSolidSprites(Commands, Camera, FrameSlot);
 
     // Retail's second one stands behind the decals, which are not built.
     m_LinearDepthAndHalf.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, Size, FrameSlot);
