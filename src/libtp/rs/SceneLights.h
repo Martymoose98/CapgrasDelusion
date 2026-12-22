@@ -6,6 +6,7 @@
 #include <span>
 
 #include "libtp/gx/MeshLightmap.h"
+#include "libtp/gx/SceneFog.h"
 #include "libtp/gx/SceneLight.h"
 #include "libtp/gx/SceneSpotLight.h"
 #include "libtp/math/KMath.h"
@@ -72,6 +73,7 @@ struct SceneLights
     const gx::SceneLocalSkyLight* m_pLocalSky = nullptr;
     const SceneSkySphere* m_pSkySphere = nullptr; // the picture of the sky
     CharacterLight m_CharacterLight;
+    gx::SceneFogs m_Fogs;
     const gx::ILightmapSource* m_pLightmaps = nullptr;
     std::optional<float> m_MeasuredEv; // see SkyAdaptation; without it a sky reflects as bright as it is
 };

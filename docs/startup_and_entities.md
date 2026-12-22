@@ -204,6 +204,17 @@ dynamic-resolution code clamps its target to 30..60 fps (`renderer.md` section 6
 - **Creation** (0x1401495E0, read): `ActorMan` makes an actor from an **object number** (0x14018E750, read at its caller), gives it a
   running number, its position, slot 4, its matrix (slot 199), slot 162, and puts it at the end of its list. The caller then gives it its
   model (0x140155BE0) and calls slot 175; an actor without a model is removed again (0x1401474B0).
+- **The object numbers** (0x14018E750, read): 2 to 5 are the companions, 141 to 149 things with a class of their own (a cart, a ship, a
+  door, a hatch, lights that move), 161 a model that a script or an event places, 163 to 166 stand-ins for blows, 170 to 190 boxes, floors,
+  gears and what else moves by itself. Enemies and people are made elsewhere.
+- **The steps of a frame** (read). A model's motion goes on in slot 150 (with 151 and 152 behind it); 154 takes a push from outside as the
+  way of this frame; 155 to 157 decide; 158 brings the model and its collision to the actor's place; 9 takes the way against the level and
+  204 goes it; 160 draws.
+- **The player is not one of ActorMan's.** `snow::PlayableManager` (0x140086870) makes a `snow::ActorPlayable` from a row of
+  `player_seed_app.bxon` in `param/xon/player_param` (0x14063BD40): five rows, each with a model for every kind of clothes, the book's model
+  and the names of its tables. It has slots 150 to 159 called by itself, in front of the others (0x14063C120, 0x14063D500). Where it stands
+  when a map starts comes from the script's table ([script_tables.md](formats/script_tables.md)). In C++: `src/game/PlayableManager.h`,
+  `ActorPlayable.h`, `ActorMan.h`, `CActor.h`, `CActorModelBase.h`.
 - **Removal** (0x1400E2870, read): slots 163 and 183, a counter at +0x1E8 set to 5, and the list of those to be deleted; while the counter
   is above 0 the actor is skipped everywhere. Or deleted at once (0x14014C120).
 - **Storage**: one global manager object, `g_ActorMan` (0x142ca6e00, more than 0x67000 bytes): a linked list of all actors, 1,024
@@ -275,8 +286,6 @@ different generations; Direct3D 11, DirectInput 8 and the Visual Studio 2017 too
 
 ## 6. Not established yet
 
-- What the object numbers of `CActor`s are (0x14018E750 itself was not read), and what slots 152 to 159 do in the classes that override
-  them: only their place in the frame is known.
 - `tp::fwk::ActorLocator`: how an actor's place follows the one it hangs on (0x140050CB0, 0x1400408C0).
 - Who holds a `CTask` back through the number at +0x2C, and who calls its slot 2.
 - Replicant's frame clock and frame pacing.

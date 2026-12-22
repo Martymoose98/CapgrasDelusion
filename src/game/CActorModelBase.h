@@ -1,0 +1,78 @@
+#pragma once
+
+#include <array>
+#include <memory>
+
+#include "game/ActorMotion.h"
+#include "game/CActor.h"
+#include "libtp/fnd/SharedHandle.h"
+#include "libtp/gx/SceneMesh.h"
+#include "libtp/res/ResourcePack.h"
+
+/**
+ * @brief An actor with a model: mesh, motions and collision out of one PACK. Class name from RTTI (vtable 0x140AF4308, 294 functions).
+ * Retail's actors are CActorModel<channels, players, collisions> below it, which only bring the room for that; here the two numbers go to
+ * the constructor. Not built: swinging bones, the older engine's materials, lights and effects that hang on bones.
+ */
+class CActorModelBase : public CActor
+{
+public:
+    /** @brief Three motions may blend into each other on one channel: CModelMotionManager's 0x140045A80 (read). */
+    static constexpr int32_t kPlayersPerChannel = 3;
+
+    explicit CActorModelBase(int32_t ChannelCount = 1) noexcept : m_ChannelCount(ChannelCount) {}
+    ~CActorModelBase(void) override;
+
+    /**
+     * @brief Takes the model of a PACK that is ready. False when it has neither mesh nor skeleton. 0x140155BE0 and 0x140151910 (read).
+     * Without a device, as in tests, there is no mesh to draw.
+     */
+    bool SetModel(tp::fnd::SharedHandle<tp::res::ResourcePack> Pack);
+    bool HasModel(void) const noexcept { return static_cast<bool>(m_Pack); }
+
+    /** @brief Plays a motion of the model on a channel. 0x140159860 (read), but for its table of blend times. */
+    bool Play(int32_t Channel, const tp::mot::MotionOrder& Order);
+    ActorMotion& GetMotion(void) noexcept { return m_Motion; }
+
+    /** @brief What is drawn of it, or null. */
+    const tp::gx::SceneMesh* GetMesh(void) const noexcept { return m_Mesh.get(); }
+
+    /** @brief 150: 0x1401571C0, 0x140157350 and 0x140157A50 (read), here one after the other and not on other threads. */
+    void PrepareExecute(float Seconds) override;
+
+    /** @brief 158: 0x14015A4A0 (read). */
+    void UpdateModel(float Seconds) override;
+
+    /** @brief 160: 0x140156C60 (read). */
+    void Draw(void) override;
+
+    /** @brief 19: its own collision is not in the way. 0x140151BE0 (read). */
+    bool PutOnFloor(float Depth, bool Always, float Above) override;
+
+    /** @brief 200: 0x14015C010 (read). */
+    void PlaceAt(const tp::K_MATH::CMatrix& Matrix, bool OnFloor) override;
+
+    /** @brief 201: where the model stands, if not where the actor is. 0x1400EA2E0 (read), but for actors that ride on others. */
+    virtual tp::K_MATH::CMatrix GetModelPlace(void) const noexcept { return GetMatrix(); }
+
+    /** @brief How large the model is, and how far from the actor's place. +0x8E20 and +0x8E30. */
+    void SetModelScale(const tp::K_MATH::CVector& Scale) noexcept { m_ModelScale = Scale; }
+    void SetModelOffset(const tp::K_MATH::CVector& Offset) noexcept { m_ModelOffset = Offset; }
+
+private:
+    static constexpr int32_t kPlacedCount = 8; // by group; 6 is not used
+
+    void PlaceCollision(void);
+    void RemoveCollision(void) noexcept;
+    void MoveCollision(const tp::K_MATH::CMatrix& Place);
+    tp::K_MATH::CMatrix GetScaledPlace(void) const noexcept;
+
+    int32_t m_ChannelCount;
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack; // +0x8C70
+    ActorMotion m_Motion;                                // +0x8B50
+    std::unique_ptr<tp::gx::SceneMesh> m_Mesh;           // +0x1590
+    std::array<CollisionMeshes, CollisionWorld::kPlaces> m_CollisionMeshes;
+    std::array<PlacedCollision, kPlacedCount> m_PlacedCollision; // +0x8DC0
+    tp::K_MATH::CVector m_ModelScale = { 1.0f, 1.0f, 1.0f };     // +0x8E20
+    tp::K_MATH::CVector m_ModelOffset;                           // +0x8E30
+};

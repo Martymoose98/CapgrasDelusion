@@ -17,9 +17,6 @@ class PfxSystem;
  */
 using BorrowedTarget = std::shared_ptr<const PictureTarget>;
 
-/** @brief R16G16B16A16_FLOAT: what the chain keeps its pictures in, PfxSystem +0x20 (read). */
-static constexpr auto kPictureFormat = static_cast<rhi::Format>(13);
-
 /** @brief What the passes of the chain hand on to each other. The numbers are read in 0x1408953C0 and in the passes' constructors. */
 enum class PfxSlot : uint32_t
 {

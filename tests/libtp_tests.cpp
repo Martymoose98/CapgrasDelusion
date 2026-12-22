@@ -4,6 +4,7 @@
  */
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -22,16 +23,23 @@
 #define ZSTD_STATIC_LINKING_ONLY // ZSTD_estimateDStreamSize
 #include <zstd.h>
 
+#include "cgl/collision/CgoData.h"
+#include "cgl/collision/CollisionManager.h"
+#include "cgl/collision/Volumes.h"
+#include "game/ActorMan.h"
 #include "game/BgManager.h"
+#include "game/CActor.h"
 #include "game/CHandleMan.h"
 #include "game/CModelMotionManager.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
+#include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/LevelWorkID.h"
+#include "game/ScriptTable.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/TextTable.h"
@@ -4176,8 +4184,23 @@ static void TestStageEnvironment(void)
     Area.m_Gradient.m_bEnabled = 1;
     Area.m_bHasGradient = 1;
 
+    // Fogs: another distance and colour. A brighter bloom, and the second record of the occlusion.
+    tp::gx::BloomSetting Blooms[2];
+    Blooms[1].m_Intensity = 3.0f;
+    tp::gx::SsaoSetting Occlusions[2];
+    Occlusions[1].m_Radius = 5.032f;
+    Area.m_BloomIndex = 1;
+    Area.m_bHasBloom = 1;
+    Area.m_SsaoIndex = 1;
+    Area.m_bHasSsao = 1;
+    Stage.m_Fogs.m_Fog.m_EndDistance = 100.0f;
+    Stage.m_Fogs.m_Fog.m_ClipDistance = -1.0f;
+    Area.m_Fogs.m_Fog = { 10.0f, 500.0f, -1.0f, 0.5f, { 1.0f, 0.5f, 0.0f, 1.0f }, 0, tp::gx::FogMode::ExponentialSquared, {} };
+    Area.m_bHasFog = 1;
+    Area.m_Fogs.m_SkyTextureFog.m_bEnabled = 1; // not switched on
+
     StageEnvironmentManager Manager;
-    Manager.SetStage(Stage, { &Area, 1 }, Maps);
+    Manager.SetStage(Stage, { &Area, 1 }, { Maps, Blooms, Occlusions });
     CHECK(Manager.HasStage() && !Manager.HasNumber() && !Manager.ChangeTo(StageEnvironmentManager::kNumberCount, 0.0f));
 
     const StageSettings& Settings = Manager.GetSettings();
@@ -4201,6 +4224,13 @@ static void TestStageEnvironment(void)
     CHECK(Settings.m_Gradient.m_bEnabled == 1 && Settings.m_Gradient.m_Offset == 0.5f && Settings.m_Gradient.m_Direction[0] == 1.0f);
 
     CHECK(Settings.m_Sky.m_MultipliedColor[2] == 750.0f && Settings.m_Sky.m_AddedColor[1] == 25.0f);
+    CHECK(Settings.m_Bloom.m_Intensity == 1.5f && std::abs(Settings.m_Ssao.m_Radius - 2.032f) < 1e-5f);
+
+    // The fog changes its kind at once, its numbers bit by bit. It is there whether its switch is on or not.
+    const tp::gx::SceneFogs Fogs = MakeSceneFogs(Settings.m_Fogs);
+    CHECK(Fogs.m_Fog.m_bIsVisible && Fogs.m_Fog.m_Mode == tp::gx::FogMode::ExponentialSquared && !Fogs.m_SkyTextureFog.m_bIsVisible);
+    CHECK(Fogs.m_Fog.m_StartDistance == 2.5f && Fogs.m_Fog.m_EndDistance == 200.0f && Fogs.m_Fog.m_Density == 0.125f);
+    CHECK(Fogs.m_Fog.m_Color[0] == 63.0f / 255.0f && Fogs.m_Fog.m_ClipDistance == -1.0f);
     CHECK(Settings.m_SkyLight.m_SpecularIntensity == 7000.0f && !Settings.m_SkyLight.m_bHasReferenceEv);
 
     // The switch at once, and with it the limits, which a fixed exposure does not have.
@@ -4274,6 +4304,393 @@ static void TestSceneExposure(void)
     CHECK(Exposure.GetEv() == 13.0f && IsNear(*Exposure.GetMeasuredEv(), 12.0f));
 }
 
+/** @brief A CGOL file with one mesh: a flat square of Size metres round 0, its front up, of one material. */
+static std::vector<uint8_t> MakeCollisionFile(float Size, uint16_t Surface, uint16_t PartGroup)
+{
+    using namespace cgl::collision;
+
+    static constexpr uint32_t kCorners = 4;
+    static constexpr uint32_t kMeshOffset = sizeof(CgoHeader) + sizeof(uint32_t);
+    const float Half = Size / 2.0f;
+    const tp::K_MATH::CVector Corners[kCorners] = {
+        { -Half, 0.0f, -Half }, { -Half, 0.0f, Half }, { Half, 0.0f, Half }, { Half, 0.0f, -Half }
+    };
+    const CgoTriangle Triangles[] = { { { 0, 1, 2 }, Surface },
+                                      { { 0, 2, 3 }, Surface },
+                                      { { 0, 1, 1 }, Surface } }; // the last has no area
+    const char Name[CgoHeader::kNameSize] = "square";
+
+    CgoHeader Header = {};
+    memcpy(Header.m_Magic, CgoHeader::kMagic, sizeof(Header.m_Magic));
+    Header.m_HeaderSize = sizeof(CgoHeader);
+    Header.m_MeshCount = 1;
+    Header.m_MeshesOffset = sizeof(CgoHeader);
+    Header.m_NameCount = 1;
+    Header.m_NamesOffset = kMeshOffset + sizeof(CgoMesh) + sizeof(Corners) + sizeof(Triangles);
+
+    CgoMesh Record = {};
+    Record.m_VerticesOffset = kMeshOffset + sizeof(CgoMesh);
+    Record.m_TrianglesOffset = Record.m_VerticesOffset + sizeof(Corners);
+    Record.m_VertexCount = kCorners;
+    Record.m_TriangleCount = static_cast<uint16_t>(std::size(Triangles));
+    Record.m_Bone = CgoMesh::kNone;
+    Record.m_PartGroup = PartGroup;
+
+    std::vector<uint8_t> File;
+    const auto Append = [&File](const void* pBytes, size_t Count)
+    { File.insert(File.end(), static_cast<const uint8_t*>(pBytes), static_cast<const uint8_t*>(pBytes) + Count); };
+
+    Append(&Header, sizeof(Header));
+    Append(&kMeshOffset, sizeof(kMeshOffset));
+    Append(&Record, sizeof(Record));
+    Append(Corners, sizeof(Corners));
+    Append(Triangles, sizeof(Triangles));
+    Append(Name, sizeof(Name));
+
+    return File;
+}
+
+static void TestCollisionFile(void)
+{
+    using cgl::collision::CgoData;
+    using cgl::collision::CgoMesh;
+
+    std::vector<uint8_t> File = MakeCollisionFile(2.0f, 0x0301, CgoMesh::kNone);
+    const CgoData Data(File);
+    CHECK(Data.IsValid() && Data.GetMeshCount() == 1 && Data.GetUsedSize() == File.size());
+
+    const cgl::collision::MeshView Mesh = Data.GetMesh(0);
+    CHECK(strcmp(Mesh.m_pName, "square") == 0 && Mesh.m_Triangles.size() == 3 && Mesh.m_VertexCount == 4);
+    CHECK(Mesh.GetPosition(2).m_X == 1.0f && Mesh.GetPosition(2).m_Z == 1.0f && Data.GetMesh(1).m_Triangles.empty());
+
+    // One byte short the name is cut off; a corner that is not there would be read from somewhere else.
+    CHECK(!CgoData({ File.data(), File.size() - 1 }).IsValid() && !CgoData().IsValid());
+    const size_t FirstCorner = File.size() - cgl::collision::CgoHeader::kNameSize - 3 * sizeof(cgl::collision::CgoTriangle);
+    File[FirstCorner] = 4;
+    CHECK(!CgoData(File).IsValid());
+}
+
+static bool IsNear(const tp::K_MATH::CVector& Left, const tp::K_MATH::CVector& Right)
+{
+    static constexpr float kTolerance = 0.0001f;
+
+    return fabsf(Left.m_X - Right.m_X) < kTolerance && fabsf(Left.m_Y - Right.m_Y) < kTolerance && fabsf(Left.m_Z - Right.m_Z) < kTolerance;
+}
+
+static void TestCollisionWorld(void)
+{
+    static constexpr uint32_t kFloor = ToMask(CollisionGroup::Floor);
+    static constexpr uint32_t kBox = ToMask(CollisionGroup::Box);
+    static constexpr uint32_t kPartGroup = 5;
+    const tp::K_MATH::CVector Up = { 0.0f, 1.0f, 0.0f };
+    CollisionWorld World;
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(20.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    World.PlaceFixed(Floor, CollisionGroup::Floor, { 3, 7 }, nullptr);
+
+    // From above, and only from above; the triangle without an area is gone.
+    const CollisionHit Below = World.CheckFloor({ 4.0f, 0.5f, -3.0f }, 1.0f, 3.0f);
+    CHECK(Below.m_bHit && IsNear(Below.m_Point, { 4.0f, 0.0f, -3.0f }) && IsNear(Below.m_Normal, Up));
+    CHECK(Below.m_Material == 3 && Below.m_Number == 1 && Below.m_Group == 0 && Below.m_Owner.m_Index == 3 && Below.m_Owner.m_Serial == 7);
+    CHECK(World.GetManager().GetMesh(Floor.m_Entries[0].m_Mesh)->m_Triangles.size() == 2);
+    CHECK(!World.CheckLine({ 4.0f, -1.0f, -3.0f }, { 4.0f, 1.0f, -3.0f }, kFloor).m_bHit);
+    CHECK(!World.CheckFloor({ 4.0f, 0.5f, -3.0f }, 1.0f, 1.4f).m_bHit && !World.CheckFloor({ 14.0f, 0.5f, 0.0f }, 1.0f, 3.0f).m_bHit);
+    CHECK(!World.CheckLine({ 4.0f, 1.0f, 0.0f }, { 4.0f, -1.0f, 0.0f }, ToMask(CollisionGroup::Wall)).m_bHit);
+    CHECK(!World.CheckLine({ 4.0f, 1.0f, 0.0f }, { 4.0f, 1.0f, 0.0f }, kFloor).m_bHit);
+
+    // Over the edge a sphere touches it sideways: from (13, 4) to the edge at 10 it is 5 metres.
+    const CollisionHit Edge = World.CheckSphere({ 13.0f, 4.0f, 0.0f }, 5.5f, kFloor);
+    CHECK(Edge.m_bHit && IsNear(Edge.m_Point, { 10.0f, 0.0f, 0.0f }) && IsNear(Edge.m_Normal, { 0.6f, 0.8f, 0.0f }));
+    CHECK(!World.CheckSphere({ 13.0f, 4.0f, 0.0f }, 4.5f, kFloor).m_bHit);
+
+    const CollisionHit Swept = World.CheckCapsule({ -30.0f, 2.0f, 1.0f }, { 0.0f, 0.5f, 1.0f }, 0.75f, kFloor);
+    CHECK(Swept.m_bHit && IsNear(Swept.m_Point, { 0.0f, 0.0f, 1.0f }) && IsNear(Swept.m_Normal, Up));
+
+    // A thing that is moved: five metres up and stood on its edge, so that its front looks along -x. Its point goes with it.
+    CollisionMeshes Door = World.Load(MakeCollisionFile(2.0f, 0xFFFF, kPartGroup));
+    PlacedCollision Placed;
+    World.PlaceMovable(Door, CollisionGroup::Box, {}, Placed);
+    World.Move(Placed,
+               { { { 0.0f, -1.0f, 0.0f, 1.0f }, { 1.0f, 0.0f, 0.0f, 5.0f }, { 0.0f, 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 1.0f } } });
+
+    const CollisionHit Front = World.CheckLine({ -5.0f, 5.5f, 0.5f }, { 5.0f, 5.5f, 0.5f }, kFloor | kBox);
+    CHECK(Front.m_bHit && Front.m_Group == static_cast<int32_t>(CollisionGroup::Box) && IsNear(Front.m_Point, { 1.0f, 5.5f, 0.5f }));
+    CHECK(IsNear(Front.m_Normal, { -1.0f, 0.0f, 0.0f }) && IsNear(World.GetPointNow(Front), Front.m_Point));
+
+    World.Move(Placed,
+               { { { 1.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f, 9.0f }, { 0.0f, 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 1.0f } } });
+    CHECK(IsNear(World.GetPointNow(Front), { 0.5f, 9.0f, 0.5f }));
+    CHECK(World.CheckRay({ 0.5f, 12.0f, 0.5f }, { 0.0f, -1.0f, 0.0f }, 20.0f, kFloor | kBox).m_Instance == Front.m_Instance);
+
+    World.SetPartGroupEnabled(Placed, kPartGroup + 1, false);
+    CHECK(World.CheckRay({ 0.5f, 12.0f, 0.5f }, { 0.0f, -1.0f, 0.0f }, 20.0f, kBox).m_bHit);
+    World.SetPartGroupEnabled(Placed, kPartGroup, false);
+    CHECK(!World.CheckRay({ 0.5f, 12.0f, 0.5f }, { 0.0f, -1.0f, 0.0f }, 20.0f, kBox).m_bHit);
+    World.SetEnabled(Placed, true);
+    CHECK(World.CheckRay({ 0.5f, 12.0f, 0.5f }, { 0.0f, -1.0f, 0.0f }, 20.0f, kBox).m_bHit);
+
+    World.Remove(Placed);
+    CHECK(!World.CheckRay({ 0.5f, 12.0f, 0.5f }, { 0.0f, -1.0f, 0.0f }, 20.0f, kBox).m_bHit);
+    World.RemoveAll();
+    CHECK(!World.CheckFloor({ 4.0f, 0.5f, -3.0f }, 1.0f, 3.0f).m_bHit);
+}
+
+/** @brief The grid must not lose anything: what a world with many things finds is the nearest of what each of them alone gives. */
+static void TestCollisionGrid(void)
+{
+    using namespace cgl::collision;
+
+    static constexpr int kThings = 300;
+    static constexpr int kQuestions = 400;
+    static constexpr float kWide = 900.0f;
+    uint32_t State = 1;
+    const auto Random = [&State](float Low, float High)
+    {
+        State = State * 1664525u + 1013904223u; // a common pair for a generator of this kind
+
+        return Low + (High - Low) * static_cast<float>(State >> 8) / static_cast<float>(1u << 24);
+    };
+
+    struct Thing
+    {
+        ShapeSet m_Set;
+        CollisionManager m_Alone;
+    };
+
+    CollisionManager All;
+    std::vector<std::unique_ptr<Thing>> Things;
+
+    for (int Index = 0; Index < kThings; ++Index)
+    {
+        auto New = std::make_unique<Thing>();
+        const float Size = powf(2.0f, Random(-2.0f, 10.0f)); // from centimetres to more than the largest cells
+        const Sphere Ball = { { Random(-kWide, kWide), Random(-20.0f, 20.0f), Random(-kWide, kWide) }, Size * 0.25f };
+        New->m_Set.AddSphere(Ball, static_cast<uint16_t>(Index));
+        All.Place(All.AddShapes(New->m_Set), 1);
+        New->m_Alone.Place(New->m_Alone.AddShapes(New->m_Set), 1);
+        Things.push_back(std::move(New));
+    }
+
+    int Hits = 0;
+    int Wrong = 0;
+
+    for (int Index = 0; Index < kQuestions; ++Index)
+    {
+        const CVector From = { Random(-kWide, kWide), Random(-30.0f, 300.0f), Random(-kWide, kWide) };
+        const Segment Ray = MakeSegment(From, From + CVector{ Random(-400.0f, 400.0f), Random(-200.0f, 0.0f), Random(-400.0f, 400.0f) });
+        const Sphere Ball = { From, Random(0.1f, 60.0f) };
+        float NearestCut = FLT_MAX;
+        float NearestTouch = FLT_MAX;
+
+        for (const std::unique_ptr<Thing>& Other : Things)
+        {
+            NearestCut = std::min(NearestCut, Other->m_Alone.Cast(Ray, 0).m_Distance);
+            NearestTouch = std::min(NearestTouch, Other->m_Alone.Touch(Ball, 0).m_Distance);
+        }
+
+        Hits += NearestCut < FLT_MAX ? 1 : 0;
+        Wrong += All.Cast(Ray, 0).m_Distance != NearestCut ? 1 : 0;
+        Wrong += All.Touch(Ball, 0).m_Distance != NearestTouch ? 1 : 0;
+    }
+
+    CHECK(Wrong == 0 && Hits > kQuestions / 10 && Hits < kQuestions);
+}
+
+static void TestCollisionVolumes(void)
+{
+    using namespace cgl::collision;
+
+    // A flat ring and one point over it: the smallest sphere goes through the ring's two farthest points only if the third is inside.
+    const CVector Points[] = {
+        { 3.0f, 0.0f, 0.0f }, { -3.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 3.0f }, { 0.0f, 1.0f, 0.0f }, { 1.0f, 0.0f, 1.0f }
+    };
+    const Sphere Smallest = MakeSmallestSphere(Points);
+    CHECK(IsNear(Smallest.m_Center, {}) && fabsf(Smallest.m_Radius - 3.0f) < 0.0001f);
+    CHECK(MakeQuickSphere(Points).m_Radius > Smallest.m_Radius);
+
+    const AxisBox Box = MakeAxisBox(Points);
+    CHECK(IsNear(Box.m_Min, { -3.0f, 0.0f, 0.0f }) && IsNear(Box.m_Max, { 3.0f, 1.0f, 3.0f }));
+
+    // Whatever way the turned box lies, every point is in it.
+    const TurnedBox Turned = MakeTurnedBox(Points);
+
+    for (const CVector& Point : Points)
+    {
+        const CVector Inside = Absolute(Turn(Invert(Turned.m_Rotation), Point - Turned.m_Center));
+        CHECK(Inside.m_X <= Turned.m_HalfSize.m_X + 0.001f && Inside.m_Y <= Turned.m_HalfSize.m_Y + 0.001f &&
+              Inside.m_Z <= Turned.m_HalfSize.m_Z + 0.001f);
+    }
+}
+
+/** @brief Handles may outlive the loader: the last of them then takes the pack along. */
+static void TestAbandonedPack(void)
+{
+    struct WatchedPack final : public tp::res::ResourcePack
+    {
+        explicit WatchedPack(int32_t& Count) noexcept : ResourcePack(tp::fnd::HashTextPtr("watched")), m_Count(Count) { ++m_Count; }
+        ~WatchedPack(void) override { --m_Count; }
+
+        int32_t& m_Count;
+    };
+
+    int32_t Count = 0;
+    auto Pack = std::make_unique<WatchedPack>(Count);
+    tp::fnd::SharedHandle<tp::res::ResourcePack> First(Pack.get());
+    tp::fnd::SharedHandle<tp::res::ResourcePack> Second = First;
+
+    tp::res::ResourcePack::Abandon(std::move(Pack));
+    First.Reset();
+    CHECK(Count == 1);
+
+    Second.Reset();
+    CHECK(Count == 0);
+
+    tp::res::ResourcePack::Abandon(std::make_unique<WatchedPack>(Count));
+    CHECK(Count == 0);
+}
+
+/** @brief A table with one sheet "point" of two rows: number 7 looks along x, number 9 has no angle. */
+static std::vector<uint8_t> MakePointTable(void)
+{
+    static constexpr uint32_t kColumns = 6;
+    static constexpr char kFirstName[] = "door";
+    using Kind = ScriptCell::Kind;
+
+    const auto Number = [](uint32_t Value) { return ScriptCell{ Kind::Number, Value }; };
+    const auto Float = [](float Value) { return ScriptCell{ Kind::Float, std::bit_cast<uint32_t>(Value) }; };
+    const uint32_t CellsOffset = sizeof(ScriptTableHeader) + sizeof(ScriptSheet);
+    const uint32_t TextOffset = CellsOffset + 2 * kColumns * sizeof(ScriptCell);
+    const ScriptCell Cells[2 * kColumns] = {
+        { Kind::Text, TextOffset }, Number(7), Float(1.0f), Float(2.0f), Float(3.0f), Float(90.0f), //
+        { Kind::Empty, 0 },         Number(9), Float(4.0f), Float(5.0f), Float(6.0f), { Kind::Empty, 0 },
+    };
+
+    ScriptTableHeader Header = {};
+    memcpy(Header.m_Magic, ScriptTableHeader::kMagic, sizeof(Header.m_Magic));
+    Header.m_SheetCount = 1;
+    Header.m_SheetsOffset = sizeof(ScriptTableHeader);
+
+    ScriptSheet Sheet = {};
+    memcpy(Sheet.m_Name, "point", sizeof("point"));
+    Sheet.m_RowCount = 2;
+    Sheet.m_ColumnCount = kColumns;
+    Sheet.m_CellsOffset = CellsOffset;
+
+    std::vector<uint8_t> File;
+    const auto Append = [&File](const void* pBytes, size_t Count)
+    { File.insert(File.end(), static_cast<const uint8_t*>(pBytes), static_cast<const uint8_t*>(pBytes) + Count); };
+
+    Append(&Header, sizeof(Header));
+    Append(&Sheet, sizeof(Sheet));
+    Append(Cells, sizeof(Cells));
+    Append(kFirstName, sizeof(kFirstName));
+
+    return File;
+}
+
+static void TestScriptTable(void)
+{
+    const std::vector<uint8_t> File = MakePointTable();
+    const ScriptTable Table(File);
+    CHECK(Table.IsValid() && Table.FindSheet("point") == 0 && Table.FindSheet("poin") == ScriptTable::kNotFound);
+    CHECK(Table.GetRowCount(0) == 2 && Table.GetText(0, 0, 0) == "door" && Table.GetText(0, 1, 0).empty());
+    CHECK(Table.GetInt(0, 1, 1) == 9 && Table.GetFloat(0, 1, 4) == 6.0f && Table.GetInt(0, 2, 1) == 0 && Table.GetInt(0, 0, 6) == 0);
+
+    tp::K_MATH::CMatrix Point;
+    CHECK(Table.FindPoint(7, Point) && IsNear(Point.GetColumn(tp::K_MATH::kTranslationColumn), { 1.0f, 2.0f, 3.0f }));
+    CHECK(IsNear(Point.GetColumn(2), { 1.0f, 0.0f, 0.0f }) && !Table.FindPoint(8, Point));
+
+    // A text without an end, and cells that are cut off.
+    CHECK(!ScriptTable({ File.data(), File.size() - 1 }).IsValid());
+    CHECK(!ScriptTable({ File.data(), sizeof(ScriptTableHeader) + sizeof(ScriptSheet) + 8 }).IsValid() && !ScriptTable().IsValid());
+}
+
+/** @brief Counts what is asked of it, goes one metre a frame, and wants to be removed in its third. */
+class WalkingActor final : public CActor
+{
+public:
+    int32_t m_Frames = 0;
+    int32_t m_Landings = 0;
+
+protected:
+    bool ExecuteSecond(float) override
+    {
+        AddWay({ 1.0f, 0.0f, 0.0f });
+
+        return ++m_Frames < 3;
+    }
+
+    void OnLanding(const CollisionHit&) override { ++m_Landings; }
+};
+
+static void TestActor(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(20.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+
+    auto Walker = std::make_unique<WalkingActor>();
+    const CActor::Handle Which = Walker->GetHandle();
+    CHECK(CActor::Find(Which) == Walker.get() && Walker->GetOwner().m_Serial == Which.m_Serial);
+
+    // Put into the air it only knows how far the floor is; put on it from there, it lands.
+    tp::K_MATH::CMatrix Place;
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, { 2.0f, 3.0f, 0.0f });
+    Walker->PlaceAt(Place, false);
+    CHECK(Walker->IsInAir() && !Walker->GetFloor().m_bHit && Walker->GetPosition().m_Y == 3.0f);
+    Walker->PlaceAt(Place, true);
+    CHECK(!Walker->IsInAir() && Walker->GetFloor().m_bHit && IsNear(Walker->GetPosition(), { 2.0f, 0.0f, 0.0f }));
+    CHECK(Walker->m_Landings == 1);
+
+    Walker->ApplyWay();
+    const float Start = Walker->GetPosition().m_X;
+    CHECK(Walker->Execute(kSeconds) && Walker->GetWay().m_X == 1.0f);
+    Walker->ApplyWay();
+    CHECK(Walker->GetPosition().m_X == Start + 1.0f && Walker->GetWay().m_X == 0.0f && Walker->GetLastWay().m_X == 1.0f);
+
+    // A push from outside counts in the next frame, together with its own way.
+    Walker->SetNextWay({ 0.0f, 0.0f, 2.0f });
+    CHECK(Walker->Execute(kSeconds) && IsNear(Walker->GetWay(), { 1.0f, 0.0f, 2.0f }) && !Walker->Execute(kSeconds));
+
+    // Over the edge there is no floor, and it stays where it is.
+    Walker->SetPosition({ 30.0f, 1.0f, 0.0f });
+    CHECK(!Walker->PutOnFloor(5.0f, false, 0.1f) && Walker->GetPosition().m_Y == 1.0f);
+
+    Walker.reset();
+    CHECK(CActor::Find(Which) == nullptr);
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
+static void TestActorMan(void)
+{
+    static constexpr int32_t kFramesUntilDeleted = 5;
+
+    ActorMan& Actors = ActorMan::GetInstance();
+    CActor* const pFirst = Actors.Create(ActorMan::ClassNumber::Event, {});
+    CActor* const pSecond = Actors.Create(ActorMan::ClassNumber::Event, {});
+    const CActor::Handle First = pFirst->GetHandle();
+    const CActor::Handle Second = pSecond->GetHandle();
+    CHECK(Actors.GetActors().size() == 2 && pSecond->GetNumber() == pFirst->GetNumber() + 1);
+
+    // Removed, it takes no more part, but its handle finds it for some frames.
+    Actors.Remove(*pFirst);
+    CHECK(Actors.GetActors().size() == 1 && CActor::Find(First) == pFirst && pFirst->IsDead());
+
+    for (int32_t Frame = 1; Frame < kFramesUntilDeleted; ++Frame)
+    {
+        Actors.DeleteRemoved();
+    }
+
+    CHECK(CActor::Find(First) != nullptr);
+    Actors.DeleteRemoved();
+    CHECK(CActor::Find(First) == nullptr);
+
+    Actors.Remove(*pSecond, true);
+    CHECK(CActor::Find(Second) == nullptr && Actors.GetActors().empty());
+}
+
 int main(void)
 {
     TestHash();
@@ -4335,6 +4752,14 @@ int main(void)
     TestMotionFiles();
     TestMotionManagers();
     TestSunDirection();
+    TestCollisionFile();
+    TestCollisionWorld();
+    TestCollisionGrid();
+    TestCollisionVolumes();
+    TestAbandonedPack();
+    TestScriptTable();
+    TestActor();
+    TestActorMan();
     TestSpotLight();
     TestStageEnvironment();
     TestLocalSkyLight();

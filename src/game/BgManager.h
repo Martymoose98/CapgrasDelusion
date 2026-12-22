@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -8,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "game/CollisionWorld.h"
 #include "game/ResLevel.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/gx/SceneLight.h"
@@ -148,7 +150,16 @@ public:
     /** @brief Whether a PACK of the level is still on its way. Ours. */
     bool IsLoading(void) const noexcept;
 
-    /** @brief Shows or hides a group of parts of every mesh. The loops of 0x14042CE60 over 0x14015A050 (read). */
+    /**
+     * @brief Puts the level's collision into the world, where nothing of it moves. 0x1400F0BB0 with 0x140151910 (read): the level's old
+     * model is an actor there. The .cgol file counts; the collision in the .mdvl only does if there is none (0x1403F9100, read).
+     */
+    void PlaceCollision(void);
+
+    /** @brief What of the level's collision is loaded, by its place in the file. */
+    const std::array<CollisionMeshes, CollisionWorld::kPlaces>& GetCollisionMeshes(void) const noexcept { return m_CollisionMeshes; }
+
+    /** @brief Shows or hides a group of parts of every mesh, and its collision. The loops of 0x14042CE60 over 0x14015A050 (read). */
     void SetPartGroupShown(uint32_t Group, bool Shows);
 
     /** @brief 0x1400F2C10 and 0x1400EFFB0 (read), which lets go of the meshes a little later. */
@@ -211,6 +222,8 @@ private:
     std::vector<tp::gx::SceneLocalSkyLight> m_SceneLocalSkyLights; // +0x118020
     std::vector<xp::LevelWorkID> m_ProhibitedLayers;          // +0x1180D0
     std::vector<const LevelClipBoxes*> m_ClipBoxes;           // +0x122D18
+    std::array<CollisionMeshes, CollisionWorld::kPlaces> m_CollisionMeshes;
+    std::array<PlacedCollision, CollisionWorld::kPlaces> m_PlacedCollision; // only what belongs to a part group
 };
 
 /**

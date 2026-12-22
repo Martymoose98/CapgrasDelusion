@@ -8,6 +8,9 @@
 namespace tp::gx
 {
 
+/** @brief R16G16B16A16_FLOAT: what light is kept in on its way to the screen; PfxSystem +0x20 and target 2 of the frame (read). */
+static constexpr auto kPictureFormat = static_cast<rhi::Format>(13);
+
 /** @brief A picture that one pass draws and the next one reads. Either side may be missing, for one that comes from or goes elsewhere. */
 struct PictureTarget
 {

@@ -1,0 +1,64 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+#include "game/CActor.h"
+
+/**
+ * @brief Makes the actors of a map, takes them through every frame and lets go of them. The name is that of the original's markers
+ * ("ActorMan.Execute"); there is one, at 0x142CA6E00. The player and the player's book are not among its actors: they belong to
+ * snow::PlayableManager.
+ */
+class ActorMan
+{
+public:
+    /** @brief The classes that 0x14018E750 (read) makes, by number. Enemies and people of the maps have numbers of their own elsewhere. */
+    enum class ClassNumber : int32_t
+    {
+        Event = 161, // CActorEvent: a model that a script or an event places
+    };
+
+    static ActorMan& GetInstance(void);
+
+    /**
+     * @brief A new actor at a place; null for a class that is not built. 0x1401495E0 (read). It stays where it is put: who wants it on the
+     * floor calls PlaceAt.
+     */
+    CActor* Create(ClassNumber Number, const tp::K_MATH::CMatrix& Place);
+
+    /** @brief The actor is gone for everybody at once, and deleted some frames later, or now. 0x1400E2870 and 0x14014D780 (read). */
+    void Remove(CActor& Actor, bool Now = false);
+
+    /** @brief The actors that were removed a while ago. 0x14014D590 (read), at the start of a frame. */
+    void DeleteRemoved(void);
+
+    /** @brief At the end of a map. 0x14014C2A0 for each (read). */
+    void DeleteAll(void) noexcept;
+
+    /**
+     * @brief The motions go on. 0x14014BB70, 0x14014BC30 and 0x14014BD90 (read), which spread it over the job threads and sort the actors
+     * by their distance from the camera first.
+     */
+    void PrepareExecute(float Seconds);
+
+    /** @brief The actors decide what to do; one that is done with everything is removed. 0x14014B490 (read). */
+    void Execute(float Seconds);
+
+    /** @brief The models follow, then the actors go their way against the level. 0x14014D890 and 0x14014DAC0 (read). */
+    void Update(float Seconds);
+
+    /** @brief The name is the marker's in CGameTask::Draw (0x14070CBD0). */
+    void Draw(void);
+
+    /** @brief Those that are there, the oldest first. */
+    const std::vector<std::unique_ptr<CActor>>& GetActors(void) const noexcept { return m_Actors; }
+
+private:
+    static bool TakesPart(const CActor& Actor) noexcept;
+
+    std::vector<std::unique_ptr<CActor>> m_Actors;  // +0x00
+    std::vector<std::unique_ptr<CActor>> m_Removed; // +0x66078
+    uint32_t m_NextNumber = 0;                      // +0x67BA4
+};

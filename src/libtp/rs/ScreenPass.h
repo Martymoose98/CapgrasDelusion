@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 #include "libtp/res/ResourcePack.h"
 #include "libtp/rhi/CommandList.h"
@@ -15,6 +16,13 @@ class ScreenTriangle
 {
 public:
     bool Initialize(rhi::Device& Device);
+
+    /** @brief The other one, GxCentral's: four numbers a corner, for full_screen_post1_vv, which passes the depth on. 0x1407D0370. */
+    bool InitializeAtFarPlane(rhi::Device& Device);
+
+    /** @brief What a pipeline needs for that one. */
+    static std::span<const D3D11_INPUT_ELEMENT_DESC> GetFarPlaneElements(void) noexcept;
+
     void Draw(rhi::CommandList& Commands) const;
 
 private:
@@ -33,6 +41,7 @@ struct ScreenProgram
     /**
      * @brief The rest of State is taken as it is given. False when the PACK does not have the shader.
      * @param State its vertex shader, when there is one, has to take the triangle's corners: pfx_vv does; without one it is rs_quad_vv.
+     * Its input elements are those of the common triangle unless it has others.
      */
     bool Initialize(rhi::Device& Device, const res::ResourcePack& Shaders, const char* FileName, rhi::PipelineDesc State);
 

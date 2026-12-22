@@ -50,6 +50,7 @@ struct SettingTable
 
 using BloomSettings = SettingTable<tp::gx::BloomSetting, 0x1E81A29C>;
 using DisplayMapPreset = SettingTable<tp::gx::DisplayMapSetting, 0x861EC02D>;
+using SSAOSettings = SettingTable<tp::gx::SsaoSetting, 0x31E016CC>;
 using ExEnvironmentSettings = SettingTable<StageAreaRecord, 0xB1ABDF2E>;
 
 static const tp::xon::ResXon* FindFile(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Pack, const char* Name)
@@ -142,17 +143,20 @@ const tp::gx::BloomSetting* StageEnvironmentFiles::FindBloomSetting(uint32_t Ind
     return FindRecord<BloomSettings>(FindFile(m_Pack, "bloom_setting.bxon"), Index);
 }
 
-std::span<const tp::gx::DisplayMapSetting> StageEnvironmentFiles::GetDisplayMapSettings(void) const
+/** @brief All records of a file; empty when it is not there or a record is beyond its end. */
+template <typename Table>
+static auto GetRecords(const tp::xon::ResXon* File)
 {
-    const tp::xon::ResXon* File = FindFile(m_Pack, "display_map_setting.bxon");
-    const tp::gx::DisplayMapSetting* First = FindRecord<DisplayMapPreset>(File, 0);
+    const auto* First = FindRecord<Table>(File, 0);
 
-    if (First == nullptr)
-    {
-        return {};
-    }
+    return First != nullptr ? std::span(First, File->GetPayload<Table>()->m_Count) : std::span(First, 0);
+}
 
-    return { First, File->GetPayload<DisplayMapPreset>()->m_Count };
+StageSettingTables StageEnvironmentFiles::GetTables(void) const
+{
+    return { GetRecords<DisplayMapPreset>(FindFile(m_Pack, "display_map_setting.bxon")),
+             GetRecords<BloomSettings>(FindFile(m_Pack, "bloom_setting.bxon")),
+             GetRecords<SSAOSettings>(FindFile(m_Pack, "ssao_setting.bxon")) };
 }
 
 const tp::gx::DisplayMapSetting* StageEnvironmentFiles::FindDisplayMapSetting(uint32_t Index) const

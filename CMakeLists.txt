@@ -167,6 +167,7 @@ add_library(libtp STATIC
     src/libtp/gx/ResTexture.h
     src/libtp/gx/SceneExposure.cpp
     src/libtp/gx/SceneExposure.h
+    src/libtp/gx/SceneFog.h
     src/libtp/gx/SceneLight.h
     src/libtp/gx/SceneSpotLight.cpp
     src/libtp/gx/SceneSpotLight.h
@@ -253,11 +254,15 @@ add_library(libtp STATIC
     src/libtp/rhi/Swapchain.h
     src/libtp/rs/ComputePass.cpp
     src/libtp/rs/ComputePass.h
+    src/libtp/rs/FogConstants.cpp
+    src/libtp/rs/FogConstants.h
     src/libtp/rs/FrameConstants.cpp
     src/libtp/rs/FrameConstants.h
     src/libtp/rs/LightUnits.h
     src/libtp/rs/MaterialPassInitializers.cpp
     src/libtp/rs/MaterialPassInitializers.h
+    src/libtp/rs/PassFog.cpp
+    src/libtp/rs/PassFog.h
     src/libtp/rs/PassGroupLighting.cpp
     src/libtp/rs/PassGroupLighting.h
     src/libtp/rs/PassLighting.cpp
@@ -272,10 +277,18 @@ add_library(libtp STATIC
     src/libtp/rs/PassPostProcess.h
     src/libtp/rs/PassPseudoLightAccumBuffer.cpp
     src/libtp/rs/PassPseudoLightAccumBuffer.h
+    src/libtp/rs/PassSSAOComposite.cpp
+    src/libtp/rs/PassSSAOComposite.h
     src/libtp/rs/PassShadow.cpp
     src/libtp/rs/PassShadow.h
     src/libtp/rs/PassShadowBlur.cpp
     src/libtp/rs/PassShadowBlur.h
+    src/libtp/rs/PassSsaoCompute.cpp
+    src/libtp/rs/PassSsaoCompute.h
+    src/libtp/rs/PassSsrComposite.cpp
+    src/libtp/rs/PassSsrComposite.h
+    src/libtp/rs/PassSsrCompute.cpp
+    src/libtp/rs/PassSsrCompute.h
     src/libtp/rs/PassTextureSky.cpp
     src/libtp/rs/PassTextureSky.h
     src/libtp/rs/SceneLights.h
@@ -304,6 +317,27 @@ add_library(libtp STATIC
 target_include_directories(libtp PUBLIC src)
 target_compile_definitions(libtp PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_link_libraries(libtp PUBLIC capgras_log enlighten zstd_decoder d3d11 d3dcompiler dinput8 dxgi dxguid xinput9_1_0 PRIVATE capgras_options)
+
+# The collision of the older engine: what of its library cgl is not in the game's own classes.
+add_library(cgl STATIC
+    src/cgl/collision/BoxTests.cpp
+    src/cgl/collision/BoxTests.h
+    src/cgl/collision/CgoData.cpp
+    src/cgl/collision/CgoData.h
+    src/cgl/collision/CollisionManager.cpp
+    src/cgl/collision/CollisionManager.h
+    src/cgl/collision/Contacts.h
+    src/cgl/collision/MeshContacts.cpp
+    src/cgl/collision/PlaceGrid.cpp
+    src/cgl/collision/PlaceGrid.h
+    src/cgl/collision/ShapeContacts.cpp
+    src/cgl/collision/TriangleTests.cpp
+    src/cgl/collision/TriangleTests.h
+    src/cgl/collision/VectorMath.cpp
+    src/cgl/collision/VectorMath.h
+    src/cgl/collision/Volumes.cpp
+    src/cgl/collision/Volumes.h)
+target_link_libraries(cgl PUBLIC libtp PRIVATE capgras_options)
 
 # Stands for the parts of Audiokinetic's Wwise that the game links: our own code, from the public Vorbis specification and the game's files.
 add_library(wwise STATIC
@@ -401,6 +435,12 @@ add_library(wwise STATIC
 target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 
 add_library(game STATIC
+    src/game/ActorMan.cpp
+    src/game/ActorMan.h
+    src/game/ActorMotion.cpp
+    src/game/ActorMotion.h
+    src/game/ActorPlayable.cpp
+    src/game/ActorPlayable.h
     src/game/ActorTask.cpp
     src/game/ActorTask.h
     src/game/AppSceneEnvironmentManager.cpp
@@ -413,6 +453,10 @@ add_library(game STATIC
     src/game/BgManager.h
     src/game/ButtonSelectionController.cpp
     src/game/ButtonSelectionController.h
+    src/game/CActor.cpp
+    src/game/CActor.h
+    src/game/CActorModelBase.cpp
+    src/game/CActorModelBase.h
     src/game/CCamera.cpp
     src/game/CCamera.h
     src/game/CGameTask.cpp
@@ -422,10 +466,14 @@ add_library(game STATIC
     src/game/CLightMan.h
     src/game/CModelMotionManager.cpp
     src/game/CModelMotionManager.h
+    src/game/CScriptMan.cpp
+    src/game/CScriptMan.h
     src/game/CTask.cpp
     src/game/CTask.h
     src/game/CTitleTask.cpp
     src/game/CTitleTask.h
+    src/game/CollisionWorld.cpp
+    src/game/CollisionWorld.h
     src/game/EnvironmentAreas.cpp
     src/game/EnvironmentAreas.h
     src/game/GameApplication.cpp
@@ -441,18 +489,26 @@ add_library(game STATIC
     src/game/MenuInput.h
     src/game/MotionBinder.cpp
     src/game/MotionBinder.h
+    src/game/PlayableManager.cpp
+    src/game/PlayableManager.h
     src/game/ResCJFS.h
     src/game/ResKpk.h
     src/game/ResLevel.cpp
     src/game/ResLevel.h
     src/game/SceneBoot.cpp
     src/game/SceneBoot.h
+    src/game/SceneSurroundings.cpp
+    src/game/SceneSurroundings.h
+    src/game/ScriptTable.cpp
+    src/game/ScriptTable.h
     src/game/SoundMap.cpp
     src/game/SoundMap.h
     src/game/StageEnvironment.cpp
     src/game/StageEnvironment.h
     src/game/StageEnvironmentManager.cpp
     src/game/StageEnvironmentManager.h
+    src/game/StageFogs.cpp
+    src/game/StageFogs.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TaskSound.cpp
@@ -463,22 +519,19 @@ add_library(game STATIC
     src/game/TextTable.h
     src/game/TitleBG.cpp
     src/game/TitleBG.h
-    src/game/TitleBloom.cpp
-    src/game/TitleBloom.h
     src/game/TitleEffects.cpp
     src/game/TitleEffects.h
     src/game/TitleMenu.cpp
     src/game/TitleMenu.h
     src/game/TitleScene.cpp
     src/game/TitleScene.h
-    src/game/TitleSceneShaders.h
     src/game/TitleSceneView.cpp
     src/game/TitleSceneView.h
     src/game/TitleScreen.cpp
     src/game/TitleScreen.h
     src/game/WindowInfoWidget.cpp
     src/game/WindowInfoWidget.h)
-target_link_libraries(game PUBLIC libtp wwise d3dcompiler PRIVATE capgras_options)
+target_link_libraries(game PUBLIC cgl libtp wwise d3dcompiler PRIVATE capgras_options)
 
 add_executable(capgras_files
     programs/capgras_files/Game.cpp
@@ -524,8 +577,6 @@ add_executable(capgras WIN32
     programs/capgras/LevelViewTask.h
     programs/capgras/MapLoadTask.cpp
     programs/capgras/MapLoadTask.h
-    programs/capgras/MovingModel.cpp
-    programs/capgras/MovingModel.h
     programs/capgras/Options.cpp
     programs/capgras/Options.h
     programs/capgras/TextureViewTask.cpp

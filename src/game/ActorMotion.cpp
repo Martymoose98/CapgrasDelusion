@@ -1,0 +1,139 @@
+#include "game/ActorMotion.h"
+
+#include "game/MotionBinder.h"
+#include "game/ResCJFS.h"
+#include "game/ResKpk.h"
+#include "libtp/mot/CjfBinder.h"
+#include "libtp/mot/ResCJF.h"
+#include "libtp/mot/ResMotionPack.h"
+
+using tp::K_MATH::CMatrix;
+using tp::mot::Cjf;
+using tp::mot::MotionChannel;
+using tp::res::Kpk;
+
+struct ActorMotion::Parts
+{
+    const Cjf* m_pSkeleton = nullptr;    // .cjf
+    const Cjf* m_pOldSkeleton = nullptr; // .cjfs, or without one that of the .mdvl
+    std::vector<Kpk> m_Motions;          // .cmfl
+    std::vector<Kpk> m_OldMotions;       // the .mdvl's own first, then those of .cmpl files
+};
+
+void ActorMotion::Collect(const tp::res::ResourcePack& Pack, Parts& Found)
+{
+    for (const std::unique_ptr<tp::res::Resource>& File : Pack.GetResources())
+    {
+        if (const auto* pSkeleton = dynamic_cast<const tp::mot::ResCJF*>(File.get()))
+        {
+            Found.m_pSkeleton = &pSkeleton->GetSkeleton();
+        }
+        else if (const auto* pOldSkeleton = dynamic_cast<const ResCJFS*>(File.get()))
+        {
+            Found.m_pOldSkeleton = &pOldSkeleton->GetSkeleton();
+        }
+        else if (const auto* pMotions = dynamic_cast<const tp::mot::ResMotionPack*>(File.get()))
+        {
+            Found.m_Motions.push_back(pMotions->GetPackage());
+        }
+        else if (const auto* pOldMotions = dynamic_cast<const ResCMPL*>(File.get()))
+        {
+            Found.m_OldMotions.push_back(pOldMotions->GetFile());
+        }
+        else if (const auto* pModel = dynamic_cast<const ResMDVL*>(File.get()))
+        {
+            const Kpk MotionPart(pModel->GetFile().GetBytes(MdvlPart_Motion));
+            m_ModelSkeleton = Cjf(MotionPart.GetBytes(MdvlMotionPart_Skeleton));
+            Found.m_OldMotions.insert(Found.m_OldMotions.begin(), Kpk(MotionPart.GetBytes(MdvlMotionPart_Motions)));
+        }
+    }
+
+    for (const tp::res::ResourcePack::Depend& Needed : Pack.GetDepends())
+    {
+        if (Needed.m_Pack)
+        {
+            Collect(*Needed.m_Pack, Found);
+        }
+    }
+}
+
+bool ActorMotion::Create(const tp::res::ResourcePack& Pack, int32_t ChannelCount, int32_t PlayersPerChannel)
+{
+    m_Binder.reset();
+    m_Manager.reset();
+    m_OldManager.reset();
+    m_ModelSkeleton = {};
+
+    Parts Found;
+    Collect(Pack, Found);
+
+    // Every channel but the lowest lies over the ones below it.
+    const auto SetUp = [&](auto& Manager, const Cjf* pSkeleton, const std::vector<Kpk>& Packages)
+    {
+        for (int32_t Channel = 0; Channel < ChannelCount; ++Channel)
+        {
+            Manager.AddChannel(PlayersPerChannel, MotionChannel::Mode::Replace);
+        }
+
+        Manager.SetSkeleton(pSkeleton);
+
+        for (const Kpk& Package : Packages)
+        {
+            Manager.AddMotions(Package);
+        }
+    };
+
+    if (Found.m_pSkeleton != nullptr)
+    {
+        m_Manager = std::make_unique<tp::mot::CMotionManagerBase>();
+        SetUp(*m_Manager, Found.m_pSkeleton, Found.m_Motions);
+        m_Binder = std::make_unique<tp::mot::CjfBinder>(*m_Manager);
+    }
+    else if (Found.m_pOldSkeleton != nullptr || m_ModelSkeleton.IsValid())
+    {
+        m_OldManager = std::make_unique<CModelMotionManager>();
+        SetUp(*m_OldManager, Found.m_pOldSkeleton != nullptr ? Found.m_pOldSkeleton : &m_ModelSkeleton, Found.m_OldMotions);
+        m_Binder = std::make_unique<MotionBinder>(*m_OldManager);
+    }
+
+    return IsCreated();
+}
+
+const tp::mot::MotionPackages& ActorMotion::GetMotions(void) const noexcept
+{
+    static const tp::mot::MotionPackages kNone;
+
+    return m_Manager ? m_Manager->GetMotions() : m_OldManager ? m_OldManager->GetMotions() : kNone;
+}
+
+const MotionChannel* ActorMotion::GetChannel(int32_t Channel) const noexcept
+{
+    return m_Manager ? m_Manager->GetChannel(Channel) : m_OldManager ? m_OldManager->GetChannel(Channel) : nullptr;
+}
+
+bool ActorMotion::Play(int32_t Channel, const tp::mot::MotionOrder& Order)
+{
+    return m_Manager ? m_Manager->Play(Channel, Order) : m_OldManager && m_OldManager->Play(Channel, Order);
+}
+
+void ActorMotion::Update(float Seconds, const CMatrix& Place)
+{
+    if (m_Manager)
+    {
+        m_Manager->Update(Seconds, Place);
+    }
+    else if (m_OldManager)
+    {
+        m_OldManager->Update(Seconds, Place);
+    }
+}
+
+CMatrix ActorMotion::GetRootStep(int32_t Channel) const noexcept
+{
+    return m_Manager ? m_Manager->GetRootStep(Channel) : m_OldManager ? m_OldManager->GetRootStep(Channel) : CMatrix();
+}
+
+std::vector<CMatrix> ActorMotion::GetSkinMatrices(void)
+{
+    return m_Manager ? m_Manager->GetSkinMatrices() : m_OldManager ? m_OldManager->GetSkinMatrices() : std::vector<CMatrix>();
+}

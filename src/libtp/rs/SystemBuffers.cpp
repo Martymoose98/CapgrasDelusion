@@ -52,6 +52,14 @@ Matrix3x4::Matrix3x4(const K_MATH::CMatrix& Source) noexcept
     memcpy(m_Rows, Source.m_Rows, sizeof(m_Rows));
 }
 
+K_MATH::CMatrix Matrix3x4::Expand(void) const noexcept
+{
+    K_MATH::CMatrix Result;
+    memcpy(Result.m_Rows, m_Rows, sizeof(m_Rows));
+
+    return Result;
+}
+
 void SystemCbScene::SetCamera(const K_MATH::CMatrix& View, const K_MATH::CMatrix& Projection, float Near, float Far, bool IsFirst) noexcept
 {
     const auto KeepLast = [this](void)
