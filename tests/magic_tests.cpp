@@ -9,9 +9,11 @@
 #include <numbers>
 
 #include "game/ActionMagic.h"
+#include "game/ActionMagicBlackHand.h"
 #include "game/BulletMan.h"
 #include "game/CNormalBullet.h"
 #include "game/DamageMan.h"
+#include "game/HitEffects.h"
 
 using tp::K_MATH::CMatrix;
 using tp::K_MATH::CVector;
@@ -346,6 +348,59 @@ static void TestLance(void)
     }
 }
 
+/** @brief The hands of the book: how high it has to rise for them, how they come and go, and where a blow shows. */
+static void TestHands(void)
+{
+    using Hand = snow::ActionMagicBlackHand;
+
+    snow::BlackHandSpec::Size Size = {};
+    Size.m_Height = 2.8f;
+    Size.m_MostRise = 3.0f;
+    CHECK(IsNear(Hand::GetRise(Size, 5.0f, 4.0f), 1.8f));
+    CHECK(Hand::GetRise(Size, 9.0f, 4.0f) == 0.0f);            // high enough
+    CHECK(IsNear(Hand::GetRise(Size, 1.0f, 4.0f), 3.0f));      // no further than that
+
+    snow::MaterialFader Fader;
+    CHECK(Fader.GetShare() == 1.0f);
+    Fader.Go(0.0f, 0.0f);
+    CHECK(Fader.GetShare() == 0.0f);
+    Fader.Go(1.0f, 30.0f);
+    CHECK(Fader.GetShare() == 0.0f);
+
+    for (const float FramesPerSecond : { 60.0f, 240.0f })
+    {
+        snow::MaterialFader Copy = Fader;
+
+        for (float Time = 0.0f; Time < 0.2499f; Time += 1.0f / FramesPerSecond)
+        {
+            Copy.Update(1.0f / FramesPerSecond);
+        }
+
+        CHECK(IsNear(Copy.GetShare(), 0.5f, 0.01f));
+        Copy.Update(1.0f);
+        CHECK(Copy.GetShare() == 1.0f);
+    }
+}
+
+static void TestHitEffects(void)
+{
+    static constexpr CVector kAway = { 0.0f, 0.0f, 1.0f };
+
+    DamageInfo Hit;
+    Hit.m_Size = 2.0f;
+
+    // The middle of the blow is in the ball: on its skin that way, or against the push when both are in one place.
+    Hit.m_Point = { 0.5f, 1.0f, 0.0f };
+    CHECK(IsNear(snow::HitEffects::FindPoint({ 0.0f, 1.0f, 0.0f }, 1.0f, Hit, kAway), { 1.0f, 1.0f, 0.0f }));
+    CHECK(IsNear(snow::HitEffects::FindPoint(Hit.m_Point, 1.0f, Hit, kAway), { 0.5f, 1.0f, -1.0f }));
+
+    // Outside of it: a part of the way, by how large the blow is, and never further than to its middle.
+    Hit.m_Point = { 2.0f, 0.0f, 0.0f };
+    CHECK(IsNear(snow::HitEffects::FindPoint({}, 1.0f, Hit, kAway), { 0.5f, 0.0f, 0.0f }));
+    Hit.m_Size = 0.1f;
+    CHECK(IsNear(snow::HitEffects::FindPoint({}, 1.0f, Hit, kAway), { 2.0f, 0.0f, 0.0f }));
+}
+
 int main(void)
 {
     TestFlight();
@@ -353,6 +408,8 @@ int main(void)
     TestShots();
     TestBlast();
     TestLance();
+    TestHands();
+    TestHitEffects();
 
     printf(s_Failures == 0 ? "all magic checks passed\n" : "%d magic checks failed\n", s_Failures);
 

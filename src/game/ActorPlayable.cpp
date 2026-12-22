@@ -423,6 +423,7 @@ void ActorPlayable::LastUpdate(float Seconds)
 {
     ActorActionBody::LastUpdate(Seconds);
     m_Magic.LastUpdate();
+    m_MagicMarker.Update(*this, Seconds);
     m_RefusedSeconds = std::max(0.0f, m_RefusedSeconds - Seconds);
     ScriptWallLights::GetInstance().Update();
 

@@ -272,7 +272,7 @@ void ActionMagicBlackBullet::Update(float Seconds)
             break;
         }
 
-        Aim();
+        Aim(Seconds);
 
         if (!m_bHasShot)
         {
@@ -293,7 +293,7 @@ void ActionMagicBlackBullet::Update(float Seconds)
         break;
 
     case State::Shoots:
-        Aim();
+        Aim(Seconds);
 
         if (!m_bHasShot && GetSteps() > 0)
         {
@@ -363,7 +363,7 @@ static CVector FindPointInPicture(const CVector& From, const float (&Reticle)[2]
     return Point;
 }
 
-void ActionMagicBlackBullet::Aim(void)
+void ActionMagicBlackBullet::Aim(float Seconds)
 {
     const ActorWhiteBook& Book = *PlayableManager::GetInstance().GetBook();
     const CVector From = Book.GetPlace().GetColumn(tp::K_MATH::kTranslationColumn);
@@ -406,8 +406,9 @@ void ActionMagicBlackBullet::Aim(void)
         m_bHasAimed = true;
     }
 
-    m_Pitch.Step(1.0f);
-    m_Yaw.Step(1.0f);
+    // Retail takes one step in every frame, however short that is; here it goes by the time (a difference on purpose).
+    m_Pitch.Step(Seconds * kFramesPerSecond);
+    m_Yaw.Step(Seconds * kFramesPerSecond);
 
     m_Muzzle = tp::K_MATH::MakeRotationY(m_Yaw.m_Value) * tp::K_MATH::MakeRotationX(m_Pitch.m_Value);
     m_Muzzle.SetColumn(tp::K_MATH::kTranslationColumn, From);
@@ -530,7 +531,7 @@ void ActionMagicBlackLance::MoveCircle(void)
     m_Circle.SetColumn(tp::K_MATH::kTranslationColumn, tp::K_MATH::Transform(pBook->GetMatrix(), { Center[0], Center[1], Center[2] }));
 }
 
-void ActionMagicBlackLance::Aim(void)
+void ActionMagicBlackLance::Aim(float Seconds)
 {
     static constexpr float kMiddle[] = { 0.0f, 0.0f };
 
@@ -570,8 +571,9 @@ void ActionMagicBlackLance::Aim(void)
         m_bHasAimed = true;
     }
 
-    m_Pitch.Step(1.0f);
-    m_Yaw.Step(1.0f);
+    // Retail takes one step in every frame, however short that is; here it goes by the time (a difference on purpose).
+    m_Pitch.Step(Seconds * kFramesPerSecond);
+    m_Yaw.Step(Seconds * kFramesPerSecond);
 }
 
 void ActionMagicBlackLance::AddLance(void)
@@ -674,7 +676,7 @@ void ActionMagicBlackLance::SetState(State Next)
         }
 
         MoveCircle();
-        Aim();
+        Aim(kSecondsPerFrame);
         MoveCircle();
 
         if (!IsPausing())
@@ -761,12 +763,12 @@ void ActionMagicBlackLance::Update(float Seconds)
     switch (GetState())
     {
     case State::Held:
-        Aim();
+        Aim(Seconds);
         PlaceLances();
         break;
 
     case State::LetGo:
-        Aim();
+        Aim(Seconds);
         PlaceLances();
 
         if (m_bFly && m_Lances.empty())

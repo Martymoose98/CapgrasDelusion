@@ -10,12 +10,14 @@
 #include "game/CSnowCamera.h"
 #include "game/FightCommands.h"
 #include "game/GameProgress.h"
+#include "game/HitEffects.h"
 #include "game/HitStop.h"
 #include "game/PlayableManager.h"
 #include "game/PlayerSpec.h"
 #include "game/StateActionAttack.h"
 #include "game/StateActionDodge.h"
 #include "game/StateActionGuard.h"
+#include "game/StateActionMagicCharge.h"
 #include "game/StateActionMove.h"
 #include "game/WeaponMan.h"
 
@@ -361,6 +363,33 @@ static AttackKey::Kind GetKindOfMagic(Wish Which) noexcept
     return static_cast<AttackKey::Kind>(kKinds[std::clamp(Index, 0, static_cast<int32_t>(std::size(kKinds)) - 1)]);
 }
 
+const char* ActorPlayable::GetWordOfMagic(Wish Which) noexcept
+{
+    static constexpr const char* kWords[] = { "bbullet", "blance", "bhand", "bzslash", "bglance", "bwall", "bround", "bdrain" };
+
+    const int32_t Index = static_cast<int32_t>(Which) - static_cast<int32_t>(Wish::FirstMagic);
+
+    return kWords[std::clamp(Index, 0, static_cast<int32_t>(std::size(kWords)) - 1)];
+}
+
+bool ActorPlayable::PoseWithMagic(void)
+{
+    const ActionStateController& Controller = GetController();
+    const MoveMode Mode = Controller.m_Mode;
+    const bool Stands = Mode == MoveMode::Stand || Mode == MoveMode::Brake || Mode == MoveMode::Land;
+    const ActionMagicBase* const pMagic = m_Magic.FindHeld();
+
+    if (!Stands || pMagic == nullptr || !pMagic->ChangesStance() || pMagic->IsQuick() || tp::K_MATH::GetLength(GetStick()) > 0.0f ||
+        !Controller.m_Cancel.Allows(ActionCancel::What::Charge) || dynamic_cast<const StateActionMagicCharge*>(GetState()) != nullptr)
+    {
+        return false;
+    }
+
+    RequestState(std::make_unique<StateActionMagicCharge>(*this, pMagic->GetWish()));
+
+    return true;
+}
+
 bool ActorPlayable::LetMagicGo(Wish Which, AttackKey::Press How)
 {
     using Situation = AttackKey::Situation;
@@ -419,11 +448,6 @@ bool ActorPlayable::DecideMagic(Wish Which)
     {
         if (!pMagic->IsHasty() && !Button.m_bReleased && Button.m_bHeld)
         {
-            if (pMagic->ChangesStance())
-            {
-                capgras::NotBuilt(0x1406CF3BE, "the pose of the player while a charge is held (StateActionMagicCharge)");
-            }
-
             return false;
         }
 
@@ -538,7 +562,10 @@ void ActorPlayable::DecideWishes(void)
         }
     }
 
-    DecideMoving();
+    if (!PoseWithMagic())
+    {
+        DecideMoving();
+    }
 }
 
 void ActorPlayable::UpdateLockOn(void) noexcept
@@ -693,11 +720,15 @@ void ActorPlayable::OnOwnHit(CActor& Target, const DamageResult& Result, const D
         pState->OnOwnHit(Target, Result, Hit);
     }
 
-    // 0x1406A6D60 (read in parts). Not built: the pad that shakes, the camera that does, the sparks, and the blur away from the place of a hit
-    // that takes a combo to its next grade: length, strength and seconds are +0x24, +0x28 and +0x30 of its rates, which nothing here uses yet.
+    // Not built: the blur away from the place of a hit that takes a combo to its next grade (HitRates::m_BlurLength).
     if (Result.Has(DamageResult_Life) && Hit.m_pSpec != nullptr)
     {
         HitStop::GetInstance().Start(Hit.m_pSpec->m_Stop, Hit.m_pRates);
+    }
+
+    if (auto* const pAttacker = dynamic_cast<CActorModelBase*>(CActor::Find(Hit.m_Attacker)))
+    {
+        HitEffects::Show(*pAttacker, Target, Result, Hit);
     }
 }
 

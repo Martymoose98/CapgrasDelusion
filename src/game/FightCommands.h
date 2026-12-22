@@ -5,6 +5,7 @@
 #include <span>
 
 #include "game/ActionCommands.h"
+#include "game/ActorEffects.h"
 #include "game/DamageInfo.h"
 #include "game/HitStop.h"
 #include "game/WeaponSpec.h"
@@ -138,7 +139,21 @@ struct ActionPlace
 
 static_assert(offsetof(ActionPlace, m_Bone) == 0x18 && offsetof(ActionPlace, m_Angles) == 0x30 && sizeof(ActionPlace) == 88);
 
-/** @brief What a blow does to whom it meets. The names are ours; read in 0x140371D40, 0x140537470 and 0x14036F9B0. */
+/** @brief An effect where a blow has met, seen from there to whoever has struck. The names are ours; read in 0x1406A3E50. */
+struct HitEffect
+{
+    float m_Offset[3];       // metres, along the axes of the place
+    float m_Angles[3];       // +0x0C, radians
+    float m_OffsetSpread[3]; // +0x18, by chance so much more or less
+    float m_AngleSpread[3];  // +0x24
+    uint8_t m_bByAttacker;   // +0x30, turned as the attacker is, instead
+    uint8_t m_Filler31[3];
+    EffectLook m_Look;
+};
+
+static_assert(offsetof(HitEffect, m_Look) == 0x34 && sizeof(HitEffect) == 124);
+
+/** @brief What a blow does to whom it meets. The names are ours; read in 0x140371D40, 0x140537470, 0x14036F9B0 and 0x1406A6D60. */
 struct DamageHitSpec
 {
     enum class Kind : uint8_t
@@ -154,7 +169,8 @@ struct DamageHitSpec
     float m_EnduranceRate;
     float m_GuardRate;
     LeastDamage m_Least; // +0x14
-    uint8_t m_Unknown20[8];
+    tp::fnd::RelPtr<char> m_Shake; // +0x20, of the camera, when it meets
+    tp::fnd::RelPtr<char> m_Pad;   // +0x24
     float m_BloodAngles[3];      // +0x28, radians: how the blood that spurts out is turned, mostly like the blade
     float m_BloodAngleSpread[3]; // +0x34, by chance so much more or less
     uint8_t m_bOneBlow; // +0x40, however long it lasts
@@ -186,14 +202,22 @@ struct DamageHitSpec
     uint8_t m_Throw;        // +0x94, 1 or 2: DamageFlag_Throws, DamageFlag_ThrowsFar
     uint8_t m_Filler95[3];
     HitStopSpec m_Stop; // +0x98
-    uint8_t m_UnknownB0[0x88];
-    float m_SwingAngles[3]; // +0x138, radians: the third says to which side the ground is stained
+
+    // What is seen and heard where it meets: in any case, on somebody of flesh, and on a hard body.
+    HitEffect m_AnyEffect;               // +0xB0
+    HitEffect m_SoftEffect;              // +0x12C, the third of its angles also says to which side the ground is stained
+    HitEffect m_HardEffect;              // +0x1A8
+    tp::fnd::RelPtr<char> m_AnySound;    // +0x224
+    tp::fnd::RelPtr<char> m_SoftSound;   // +0x228
+    tp::fnd::RelPtr<char> m_HardSound;   // +0x22C
+    float m_Unknown230[3];
 };
 
 static_assert(offsetof(DamageHitSpec, m_bOneBlow) == 0x40 && offsetof(DamageHitSpec, m_Bullets) == 0x49);
 static_assert(offsetof(DamageHitSpec, m_Size) == 0x50 && offsetof(DamageHitSpec, m_Bonus) == 0x68);
 static_assert(offsetof(DamageHitSpec, m_BloodAngles) == 0x28 && offsetof(DamageHitSpec, m_bBleeds) == 0x46);
-static_assert(offsetof(DamageHitSpec, m_SwingAngles) == 0x138);
+static_assert(offsetof(DamageHitSpec, m_SoftEffect) == 0x12C && offsetof(DamageHitSpec, m_AnySound) == 0x224);
+static_assert(sizeof(DamageHitSpec) == 0x23C);
 static_assert(offsetof(DamageHitSpec, m_ThrowForce) == 0x80 && offsetof(DamageHitSpec, m_Stop) == 0x98);
 
 /** @brief One hit of a blow, from now on. Class name from RTTI; 0x14067B1D0 (read). */
@@ -231,6 +255,48 @@ struct ReserveGroundBlood
 };
 
 static_assert(offsetof(ReserveGroundBlood, m_bAround) == 0x20 && sizeof(ReserveGroundBlood) == 36);
+
+/** @brief One hit of a hand that the book has made, while it strikes. The names are ours; read in 0x1406277B0. */
+struct HandHit
+{
+    float m_From; // frames of the hand's motion; below 0 at once
+    float m_To;   // below 0 up to its end
+    DamageHitSpec m_Spec;
+    ActionPlace m_Place;
+};
+
+static_assert(sizeof(HandHit) == 668);
+
+/** @brief The hands of the book become one, the last one first. Tells the magic: 0x140677FB0 (read). Our name. */
+struct JoinHands
+{
+    static constexpr uint32_t kType = 119;
+
+    uint32_t m_Type;
+    float m_Speed; // of their motions
+};
+
+/** @brief And that one strikes. Tells the magic: 0x140677EF0 (read). Our name. */
+struct StrikeWithHand
+{
+    static constexpr uint32_t kType = 120;
+    static constexpr int32_t kMostHits = 4;
+
+    uint32_t m_Type;
+    float m_Speed;
+    float m_Unknown08; // 4 in all, and the next one 13
+    float m_Unknown0C;
+    tp::fnd::RelPtr<char> m_Shake; // +0x10, of the camera,
+    float m_ShakeFrame;            // +0x14, from this frame of the motion on
+    tp::fnd::RelPtr<char> m_Pad;
+    float m_PadFrame;
+    uint8_t m_Kind; // +0x20, which blow: a BlackHandSpec::Strike
+    uint8_t m_Filler21[3];
+    int32_t m_HitCount; // +0x24
+    tp::fnd::RelPtr<HandHit> m_Hits;
+};
+
+static_assert(offsetof(StrikeWithHand, m_Kind) == 0x20 && sizeof(StrikeWithHand) == 44);
 
 /** @brief The end of the hits with an id, or of all. 0x14067B310 and 0x140561D30 (read). */
 struct EndDamageHit

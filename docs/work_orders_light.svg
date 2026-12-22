@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 236" width="840" height="236" role="img" aria-label="24 % of the game's code is rebuilt: 4,086 of 43,183 functions" font-family="Palatino Linotype, Book Antiqua, Palatino, Georgia, serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 236" width="840" height="236" role="img" aria-label="24 % of the game's code is rebuilt: 4,208 of 43,183 functions" font-family="Palatino Linotype, Book Antiqua, Palatino, Georgia, serif">
 <rect width="840" height="236" fill="#e9ebe9"/>
 <text x="28" y="42" font-size="24" fill="#17191b">Work orders</text>
 <text x="28" y="84" font-size="17" fill="#5a6063"><tspan font-size="34" fill="#17191b">24 %</tspan>  of the game's code is rebuilt</text>
-<text x="812" y="84" font-size="16" text-anchor="end" fill="#5a6063">4,086 of 43,183 functions</text>
+<text x="812" y="84" font-size="16" text-anchor="end" fill="#5a6063">4,208 of 43,183 functions</text>
 <rect x="28" y="104" width="784" height="22" fill="#d3d7d4"/>
-<rect x="28" y="104" width="185.7" height="22" fill="#2c7d5b"/>
+<rect x="28" y="104" width="189.6" height="22" fill="#2c7d5b"/>
 <path d="M19 104H821M19 126H821M28 95V135M812 95V135" stroke="#17191b" stroke-width="2" fill="none"/>
-<text x="28" y="159" font-size="16" fill="#17191b"><tspan fill="#5a6063">In work  </tspan>The rest of the picture</text>
+<text x="28" y="159" font-size="16" fill="#17191b"><tspan fill="#5a6063">In work  </tspan>The first boss</text>
 <text x="812" y="159" font-size="16" text-anchor="end" fill="#5a6063"><tspan fill="#17191b">1</tspan> in work</text>
-<text x="812" y="183" font-size="16" text-anchor="end" fill="#5a6063"><tspan fill="#17191b">16</tspan> open</text>
-<text x="812" y="207" font-size="16" text-anchor="end" fill="#5a6063"><tspan fill="#17191b">46</tspan> done</text>
+<text x="812" y="183" font-size="16" text-anchor="end" fill="#5a6063"><tspan fill="#17191b">14</tspan> open</text>
+<text x="812" y="207" font-size="16" text-anchor="end" fill="#5a6063"><tspan fill="#17191b">48</tspan> done</text>
 </svg>

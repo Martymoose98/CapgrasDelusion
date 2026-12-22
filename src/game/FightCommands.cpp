@@ -97,6 +97,18 @@ static void SetGameSpeed(Executor& /*Executor*/, const ActionCommand& Command)
     }
 }
 
+/** @brief 0x140677FB0 (read). */
+static void JoinHands(Executor& Runs, const ActionCommand& Command)
+{
+    GetActor(Runs).TellMagic(Command.As<command::JoinHands>());
+}
+
+/** @brief 0x140677EF0 (read). */
+static void StrikeWithHand(Executor& Runs, const ActionCommand& Command)
+{
+    GetActor(Runs).TellMagic(Command.As<command::StrikeWithHand>());
+}
+
 void AddFightHandlers(std::span<Executor::Handler> Handlers) noexcept
 {
     Handlers[command::MotionSpeedBySwingLevel::kType] = &SetSpeedBySwingLevel;
@@ -109,6 +121,8 @@ void AddFightHandlers(std::span<Executor::Handler> Handlers) noexcept
     Handlers[command::EndDamageHit::kType] = &EndHit;
     Handlers[command::StopForHit::kType] = &StopForHit;
     Handlers[command::SetGameSpeed::kType] = &SetGameSpeed;
+    Handlers[command::JoinHands::kType] = &JoinHands;
+    Handlers[command::StrikeWithHand::kType] = &StrikeWithHand;
 }
 
 bool RaiseFightFlag(ActorActionBody& Actor, const command::RaiseFlag& Raised) noexcept
@@ -189,6 +203,10 @@ bool RaiseFightFlag(ActorActionBody& Actor, const command::RaiseFlag& Raised) no
     case Flags::Flag_LanceFlies:
     case Flags::Flag_Magic140:
         Actor.TellMagic(Raised.m_Flag, Raised.m_Number);
+        break;
+
+    case Flags::Flag_ChargeMayTurn:
+        Actor.TellState(Raised.m_Flag);
         break;
 
     default:

@@ -3,8 +3,8 @@
 #include <optional>
 #include <string>
 
+#include "game/ActorSnowModel.h"
 #include "game/BookSpec.h"
-#include "game/CActorModelBase.h"
 #include "libtp/mot/Damping.h"
 
 namespace snow
@@ -15,7 +15,7 @@ namespace snow
  * functions; made by 0x140636F40). It keeps to a place beside the player, on whichever side there is room, and turns where the player
  * turns. Not built: spells that put it somewhere else, and the flight of a book that cannot any more (0x14063B600).
  */
-class ActorWhiteBook : public CActorModelBase
+class ActorWhiteBook : public ActorSnowModel
 {
 public:
     /** @brief What it does. +0x15040. */
@@ -93,9 +93,11 @@ public:
 
     /**
      * @brief While a magic goes on, the book has other places, and they go by where that aims instead of where the body looks. 0x14063B3C0
-     * (read); until ReturnToPlayer.
+     * and 0x14063B2F0 (read); until ReturnToPlayer.
+     * @param Direction none: where the body looks
+     * @param Offset along the axes of the player
      */
-    void SetPlaceOfMagic(const char* SetName, const tp::K_MATH::CVector& Direction) noexcept;
+    void SetPlaceOfMagic(const char* SetName, const tp::K_MATH::CVector& Direction, const tp::K_MATH::CVector& Offset = {}) noexcept;
 
     /** @brief 0x1406BBF10 (read): one of BookLocationSet::m_ByShooting. */
     void SetShootingMode(uint8_t Mode) noexcept { m_ShootingMode = Mode; }
@@ -110,22 +112,11 @@ public:
     void LimitWay(const tp::K_MATH::CMatrix& Axes, const tp::K_MATH::CVector& Rates) noexcept;
     void EndLimit(void) noexcept { m_WayRates = { 1.0f, 1.0f, 1.0f }; }
 
-    /** @brief A motion of its own, by the end of its name. False if it has none. 0x14062F380 and 0x14062E670 (read). */
-    bool PlayMotion(const char* Name, bool Loops, bool OnlyIfOther, float BlendFrames, float StartFrame);
-
-    /** @brief And one for after its end. 0x14062F470 (read). */
-    void QueueMotion(const char* Name, float BlendFrames, float BlendCurve);
-
-    /** @brief How fast the motion goes. 0x14062F550 (read). */
-    void SetMotionSpeed(float Speed) noexcept;
-
-    /** @brief 0x14062EC30 and 0x14062EC90 (read). */
-    bool HasMotionEnded(void) const noexcept;
-    bool IsMotionAt(float Frame) const noexcept; // 0x14062EBA0, its end counts, too
-    bool IsMotionLooping(void) const noexcept;
-
     /** @brief Where it should be. +0x15244. */
     const tp::K_MATH::CMatrix& GetPlace(void) const noexcept { return m_Place; }
+
+    /** @brief The height at which it would be without the offset of a magic. In +0x15274. */
+    float GetHeightOfPlace(void) const noexcept { return m_HeightOfPlace; }
 
     /** @brief Whether the player stands about, so that it may do something by itself. 0x140639120 (read), but for what is not built. */
     void SetMayIdle(bool Value) noexcept { m_bMayIdle = Value; }
@@ -155,8 +146,6 @@ protected:
     virtual bool IsInTheWay(const tp::K_MATH::CVector& Waist, const tp::K_MATH::CVector& Place) const noexcept;
 
 private:
-    static constexpr float kFramesPerSecond = 60.0f;
-
     /** @brief The middle of a frame: 303, 0x140639450 (read). */
     void Fly(float Seconds);
 
@@ -181,7 +170,6 @@ private:
     void Appear(void);                                               // 0x140638B20 (read)
     void IdleAbout(float Seconds);                                   // 0x14063B780 (read)
     void PlaceAtGoal(void) noexcept;
-    void PlayQueuedMotion(void); // 0x14062F070 (read)
 
     const WhiteBookSpecPackage* m_pSpec = nullptr;
     CActor::Handle m_Owner;                    // +0x1509C
@@ -202,27 +190,19 @@ private:
     const BookLocationSet* m_pSet = nullptr;   // +0x15350
     const BookLocationSet* m_pSetOfMagic = nullptr; // +0x15358
     tp::K_MATH::CVector m_WayOfMagic;          // +0x15360, over the ground
+    tp::K_MATH::CVector m_OffsetOfMagic;       // +0x153B8
     const BookLocation* m_pLedPlace = nullptr; // of the work of a BookForceChaseParam
     tp::K_MATH::CMatrix m_LedTurn;
     tp::K_MATH::CMatrix m_LimitAxes;                          // +0x15320, of the work of a BookDeltaLimitAxis
     tp::K_MATH::CVector m_WayRates = { 1.0f, 1.0f, 1.0f };    // and there, too
     tp::K_MATH::CMatrix m_Place;                              // +0x15244, where it should be
+    float m_HeightOfPlace = 0.0f;                             // +0x15290
     tp::mot::CDampNo<tp::K_MATH::CVector> m_Way{ 0.1f };      // +0x152E0, from the waist: so it goes round the player to the other side
     tp::mot::CDampNo<tp::K_MATH::CVector> m_Goal{ 0.1f };     // +0x150C0, after that
     tp::mot::CDampNo<tp::K_MATH::CVector> m_Position{ 0.1f }; // +0x15100, after the goal
     tp::mot::CDampRad m_Yaw;                                  // +0x15140
     tp::mot::CDampNo<float> m_Eagerness;                      // +0x15190, a factor for the rates
     tp::mot::CLinearNo m_RigidRate;                           // +0x153C8
-
-    /** @brief +0x14FE8 to +0x15038. */
-    struct QueuedMotion
-    {
-        std::string m_Name;
-        float m_BlendFrames;
-        float m_BlendCurve;
-    };
-
-    std::optional<QueuedMotion> m_NextMotion;
 };
 
 } // namespace snow

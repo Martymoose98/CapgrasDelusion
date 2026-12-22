@@ -14,12 +14,15 @@ struct AttackStrength;
 class ActionDamageObject
 {
 public:
-    explicit ActionDamageObject(const command::DamageHit& Command) noexcept : m_pCommand(&Command) {}
+    /** @param Spec and Place have to stay */
+    ActionDamageObject(const command::DamageHitSpec& Spec, const command::ActionPlace& Place) noexcept : m_pSpec(&Spec), m_pPlace(&Place) {}
 
-    const command::DamageHit& GetCommand(void) const noexcept { return *m_pCommand; }
-
-    /** @brief A new hit for this frame. 0x140537470 (read). @param SharedBlow the number of its group's blow, 0 for none yet */
-    void Update(const ActorActionBody& Attacker, uint32_t SharedBlow, float Seconds);
+    /**
+     * @brief A new hit for this frame. 0x140537470 (read).
+     * @param SharedBlow the number of its group's blow, 0 for none yet
+     * @param Number DamageInfo::m_Number
+     */
+    void Update(const CActorModelBase& Attacker, const AttackStrength& Strength, uint32_t SharedBlow, float Seconds, int32_t Number = 0);
 
     uint32_t GetBlow(void) const noexcept { return m_Blow; }
 
@@ -27,7 +30,8 @@ public:
     static DamageInfo MakeHit(const command::DamageHitSpec& Spec, const AttackStrength& Strength) noexcept;
 
 private:
-    const command::DamageHit* m_pCommand; // +0x20 to +0x30; the file stays
+    const command::DamageHitSpec* m_pSpec; // +0x28; the file stays
+    const command::ActionPlace* m_pPlace;
     uint32_t m_Blow = 0;                  // +0x9C
     float m_TimeBefore = 0.0f;            // +0xA4
     float m_Time = 0.0f;                  // +0xA8
@@ -38,7 +42,7 @@ class ActionDamageList
 {
 public:
     /** @brief 0x140537B50 (read). */
-    void Add(const command::DamageHit& Command) { m_Hits.emplace_back(Command); }
+    void Add(const command::DamageHit& Command) { m_Hits.push_back({ &Command, { Command.m_Spec, Command.m_Place } }); }
 
     /** @brief All when it is not above 0. 0x140561D30 (read). */
     void End(int32_t Id) noexcept;
@@ -59,11 +63,17 @@ private:
         uint32_t m_Blow;
     };
 
-    std::vector<ActionDamageObject> m_Hits;
+    struct Entry
+    {
+        const command::DamageHit* m_pCommand;
+        ActionDamageObject m_Object;
+    };
+
+    std::vector<Entry> m_Hits;
     std::vector<Group> m_Groups; // +0x2068
 };
 
 /** @brief Where the place of an action is now. 0x140619A00 (read), but for its floor and for what stays where it was. */
-tp::K_MATH::CMatrix GetActionPlace(const ActorActionBody& Actor, const command::ActionPlace& Place) noexcept;
+tp::K_MATH::CMatrix GetActionPlace(const CActorModelBase& Actor, const command::ActionPlace& Place) noexcept;
 
 } // namespace snow

@@ -3,6 +3,14 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-22 - The dark hand
+
+![A huge fist of black and glowing red comes out of the book and strikes at an enemy](journal/2026_12_22_dark_hand.jpg)
+
+- The third spell is there, the first that the story gives: a hand out of the book. Held longer it brings more of them, which melt into one
+  that is larger and strikes harder.
+- A blow that costs life flashes and sounds where it meets, and shakes the camera; it draws blood, which stays on the ground for a while.
+
 ## 2026-12-22 - Enemies that dissolve, blurs, and lights that move
 
 ![An enemy of black and yellow letters bends over the player, and falls apart after the fight](journal/2026_12_22_dissolving.jpg)

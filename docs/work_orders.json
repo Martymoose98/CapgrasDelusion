@@ -10,14 +10,14 @@
     { "at": "2026-12-22T09:30", "functions": 3646, "bytes": 2253475 },
     { "at": "2026-12-22T11:30", "functions": 3801, "bytes": 2405754 },
     { "at": "2026-12-22T12:49", "functions": 4000, "bytes": 2551206 },
-    { "at": "2026-12-22T14:38", "functions": 4086, "bytes": 2585819 }
+    { "at": "2026-12-22T14:38", "functions": 4086, "bytes": 2585819 },
+    { "at": "2026-12-22T18:03", "functions": 4208, "bytes": 2639997 }
   ],
   "groups": ["The way through the story", "Fighting", "People and animals", "Menus", "Picture", "Sound", "Engine and files", "Checks"],
   "orders": [
-    { "group": "Picture", "status": "doing", "title": "The rest of the picture", "detail": "What materials ask for and do not get, blurs, which lamp lights whom in a scene, glows and shadows in the menus." },
+    { "group": "Fighting", "status": "doing", "title": "The first boss", "detail": "It ends the first map. No boss is built yet, so this one shows how they all work." },
 
-    { "group": "Fighting", "status": "todo", "title": "The first boss", "detail": "It ends the first map. No boss is built yet, so this one shows how they all work." },
-    { "group": "Fighting", "status": "todo", "title": "The other spells", "detail": "The dark hand first: it is the first one that the story gives." },
+    { "group": "Fighting", "status": "todo", "title": "The other spells", "detail": "The execution next; then the others, as the story gives them." },
     { "group": "Fighting", "status": "todo", "title": "All the other enemies", "detail": "The largest part of the game that is hardly begun." },
     { "group": "Fighting", "status": "todo", "title": "Companions who fight", "detail": "Kaine goes along already, but leaves the fighting to the player." },
     { "group": "The way through the story", "status": "todo", "title": "The other scenes of the story", "detail": "The first ones play, with people, light, voices and lips." },
@@ -29,10 +29,11 @@
     { "group": "People and animals", "status": "todo", "title": "Feet that find the ground", "detail": "On stairs and slopes. About two thirds are read." },
     { "group": "Menus", "status": "todo", "title": "The book: maps, notes and words", "detail": "Its frame is drafted." },
     { "group": "Menus", "status": "todo", "title": "Brightness, resolution and keys of one's own", "detail": "" },
-    { "group": "Sound", "status": "todo", "title": "What a blow sounds like when it meets", "detail": "" },
     { "group": "Engine and files", "status": "todo", "title": "Vibration, and pads that only DirectInput knows", "detail": "" },
     { "group": "Checks", "status": "todo", "title": "Side by side with the original", "detail": "The same places and moments in both, picture against picture." },
 
+    { "group": "Fighting", "status": "done", "commit": "059e179", "title": "The dark hand", "detail": "With the flash, the sound and the blood of a blow that meets." },
+    { "group": "Picture", "status": "done", "commit": "b6ede8b", "title": "The rest of the picture", "detail": "Eyes, blurs, dissolving, lights that move, glows and shadows of texts. All 39 passes have their place." },
     { "group": "Menus", "status": "done", "commit": "329ab3b", "title": "The pictures of the weapons", "detail": "In the list of weapons. The book and the information window still want them." },
     { "group": "Picture", "status": "done", "commit": "2b680d5", "title": "Hair that was not drawn", "detail": "Parts of a mesh that lacked something their shader asks for were left out." },
     { "group": "Fighting", "status": "done", "title": "Walking on guard, and doors by hand", "detail": "With most of the commands that the player's actions still missed.", "commit": "4b8d760" },

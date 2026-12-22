@@ -3,6 +3,8 @@
 #include <algorithm>
 
 #include "capgras/Log.h"
+#include "game/ActionMagicBlackHand.h"
+#include "game/ActorMan.h"
 
 namespace snow
 {
@@ -33,8 +35,12 @@ bool ActionMagicController::IsMagicFree(void) const noexcept
         return true;
     }
 
-    return std::ranges::none_of(
-        m_Magics, [](const auto& Magic) { return Magic->GetState() == State::Held || Magic->GetState() == State::LetGo; });
+    return !IsAnyHeld();
+}
+
+bool ActionMagicController::IsAnyHeld(void) const noexcept
+{
+    return std::ranges::any_of(m_Magics, [](const auto& Magic) { return Magic->GetState() <= ActionMagicBase::State::LetGo; });
 }
 
 bool ActionMagicController::Begin(Wish Which, bool InAttack)
@@ -48,7 +54,7 @@ bool ActionMagicController::Begin(Wish Which, bool InAttack)
             return false;
         }
 
-        pBefore->SetState(State::Ends);
+        pBefore->OnInterrupt();
         pBefore->End();
         std::erase_if(m_Magics, [pBefore](const auto& Magic) { return Magic.get() == pBefore; });
     }
@@ -77,9 +83,13 @@ bool ActionMagicController::Begin(Wish Which, bool InAttack)
     {
         Made = std::make_unique<ActionMagicBlackLance>(m_Player);
     }
+    else if (Which == ActionMagicBlackHand::kWish)
+    {
+        Made = std::make_unique<ActionMagicBlackHand>(m_Player);
+    }
     else
     {
-        capgras::NotBuilt(0x14053D860, "the magics beside the dark blast and the dark lance");
+        capgras::NotBuilt(0x14053D860, "the magics beside the dark blast, the dark lance and the dark hand");
     }
 
     if (Made == nullptr || !Made->Begin())
@@ -127,6 +137,22 @@ void ActionMagicController::OnMessage(uint8_t Message, float Value)
     }
 }
 
+void ActionMagicController::OnJoin(const command::JoinHands& How)
+{
+    for (const std::unique_ptr<ActionMagicBase>& Magic : m_Magics)
+    {
+        Magic->OnJoin(How);
+    }
+}
+
+void ActionMagicController::OnStrike(const command::StrikeWithHand& How)
+{
+    for (const std::unique_ptr<ActionMagicBase>& Magic : m_Magics)
+    {
+        Magic->OnStrike(How);
+    }
+}
+
 void ActionMagicController::OnAction(Wish Which, bool Begins)
 {
     using State = ActionMagicBase::State;
@@ -147,6 +173,24 @@ void ActionMagicController::Clear(void)
     }
 
     m_Magics.clear();
+
+    // And the hands that were left to themselves; retail has a list of them (+0xD8).
+    ActorMan& Actors = ActorMan::GetInstance();
+    std::vector<ActorBlackHand*> Hands;
+
+    for (const std::unique_ptr<CActor>& Actor : Actors.GetActors())
+    {
+        if (auto* const pHand = dynamic_cast<ActorBlackHand*>(Actor.get()))
+        {
+            Hands.push_back(pHand);
+        }
+    }
+
+    for (ActorBlackHand* const pHand : Hands)
+    {
+        pHand->GetEffects().StopAll();
+        Actors.Remove(*pHand);
+    }
 }
 
 } // namespace snow

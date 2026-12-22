@@ -107,6 +107,9 @@ public:
     /** @brief The numbers of the magics; null without the file. +0x1138. */
     const MagicSpecPackage* FindMagicSpec(void) const noexcept;
 
+    /** @brief A hand of the book; retail has the files among those of every map (inferred). In 0x1405716F0. */
+    const tp::fnd::SharedHandle<tp::res::ResourcePack>& GetHandModel(bool IsRight) const noexcept { return m_HandModels[IsRight ? 1 : 0]; }
+
     /** @brief The option that makes a long run a dash, for whoever is played. */
     void SetDashesByItself(bool Value) noexcept;
 
@@ -155,6 +158,7 @@ private:
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Model;
     std::vector<tp::fnd::SharedHandle<tp::res::ResourcePack>> m_Actions;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_BookModel;
+    std::array<tp::fnd::SharedHandle<tp::res::ResourcePack>, 2> m_HandModels; // a left one and a right one
     std::unique_ptr<ActorPlayable> m_Player; // +0x10B0
     std::unique_ptr<ActorWhiteBook> m_Book;  // +0x10B8
     CActor::Handle m_WeaponCarrier;          // +0x115C

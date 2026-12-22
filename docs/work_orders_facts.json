@@ -6,7 +6,7 @@
    "layer": "game",
    "part": "menus",
    "bytes": 1214199,
-   "built": 300,
+   "built": 304,
    "share": 15.0
   },
   {
@@ -27,14 +27,14 @@
    "layer": "game",
    "part": "actors (base, objects, people)",
    "bytes": 340860,
-   "built": 140,
-   "share": 46.0
+   "built": 158,
+   "share": 50.0
   },
   {
    "layer": "game",
    "part": "script commands",
    "bytes": 181528,
-   "built": 373,
+   "built": 378,
    "share": 37.0
   },
   {
@@ -104,8 +104,8 @@
    "layer": "game",
    "part": "effects",
    "bytes": 21474,
-   "built": 8,
-   "share": 18.0
+   "built": 9,
+   "share": 28.0
   },
   {
    "layer": "game",
@@ -153,15 +153,15 @@
    "layer": "game",
    "part": "unknown",
    "bytes": 1176926,
-   "built": 653,
-   "share": 40.0
+   "built": 692,
+   "share": 41.0
   },
   {
    "layer": "snow",
    "part": "player and partners",
    "bytes": 410315,
-   "built": 306,
-   "share": 44.0
+   "built": 318,
+   "share": 46.0
   },
   {
    "layer": "snow",
@@ -174,14 +174,14 @@
    "layer": "snow",
    "part": "combat (bullets, magic, damage)",
    "bytes": 168602,
-   "built": 40,
-   "share": 18.0
+   "built": 62,
+   "share": 23.0
   },
   {
    "layer": "snow",
    "part": "action commands",
    "bytes": 166140,
-   "built": 84,
+   "built": 92,
    "share": 14.0
   },
   {
@@ -230,8 +230,8 @@
    "layer": "snow",
    "part": "unknown",
    "bytes": 81467,
-   "built": 32,
-   "share": 24.0
+   "built": 34,
+   "share": 25.0
   },
   {
    "layer": "libtp",
@@ -244,8 +244,8 @@
    "layer": "libtp",
    "part": "tp::gx",
    "bytes": 281130,
-   "built": 135,
-   "share": 32.0
+   "built": 137,
+   "share": 33.0
   },
   {
    "layer": "libtp",
@@ -279,8 +279,8 @@
    "layer": "libtp",
    "part": "tp::tanda",
    "bytes": 28343,
-   "built": 35,
-   "share": 29.0
+   "built": 38,
+   "share": 31.0
   },
   {
    "layer": "libtp",
@@ -356,7 +356,7 @@
    "layer": "libtp",
    "part": "unknown",
    "bytes": 368797,
-   "built": 186,
+   "built": 187,
    "share": 25.0
   },
   {
@@ -412,18 +412,20 @@
    "layer": "unknown",
    "part": "folded (identical code of unrelated classes)",
    "bytes": 50619,
-   "built": 63,
+   "built": 65,
    "share": 27.0
   },
   {
    "layer": "unknown",
    "part": "unknown",
    "bytes": 413715,
-   "built": 234,
+   "built": 237,
    "share": 31.0
   }
  ],
  "dates": {
+  "059e179": "2026-12-22",
+  "b6ede8b": "2026-12-22",
   "329ab3b": "2026-12-22",
   "2b680d5": "2026-12-22",
   "4b8d760": "2026-12-22",

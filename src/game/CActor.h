@@ -300,6 +300,12 @@ public:
     virtual float GetHitBallRadius(int32_t /*Ball*/) const noexcept { return m_HitRadius; }
     virtual tp::K_MATH::CVector GetHitBallCenter(int32_t /*Ball*/) const noexcept { return GetWaist(); }
 
+    /**
+     * @brief 218: whether blows sound and spark on it as on metal. 0x140041470 (read) says no; who has armour and machines say yes, which
+     * is not built (0x14019F6C0).
+     */
+    virtual bool IsHard(void) const noexcept { return false; }
+
     /** @brief 215: a last word before the hit counts. 0x14003EA60. */
     virtual bool AcceptsHit(const DamageInfo& /*Hit*/) const noexcept { return true; }
 

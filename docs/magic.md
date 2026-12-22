@@ -1,8 +1,8 @@
 # The magic of the book
 
 What the player does with the four shoulder buttons beside guarding and evading. Built so far: which magic lies on which button, magic
-power that is spent and comes back, bullets, the dark blast and the dark lance (section 5 has what comes next). How sure each claim is:
-*measured* (counted or computed, can be done again), *read* (seen in the code, at the address), *inferred*.
+power that is spent and comes back, bullets, the dark blast, the dark lance and the dark hand (section 5 has what comes next). How sure
+each claim is: *measured* (counted or computed, can be done again), *read* (seen in the code, at the address), *inferred*.
 
 ## 1. Which there are
 
@@ -56,6 +56,26 @@ metre round a middle by the book, the first behind it and looking ahead. The fla
 a full one in 1.1 s, and each lance flies when it has come to the front, 140 m/s for 0.3 s, through everybody up to a wall. Their hits are
 blows like those of a weapon, by the row at +0x1A8 of their part of the spec, with the attack for magic. Where they wait is the same as in
 the game's own code in an emulator (measured).
+
+**The dark hand** (0x1405713F0, 0x140571D40, 0x1406277B0, read). One hand comes out of the book when the button is held for longer than a touch,
+and one more with each step, five at most. Each is an actor with a model of its own (`snow/obj/blackhand020` for the right side of the player,
+`030` for the left) and stands where the book is. The rest is in the action that begins when the button is let go:
+
+| Command | What happens |
+|---|---|
+| 119 | the last hand is drawn into the one before it, and so on until one is left. Its size is 1.2, 1.4, 1.6 and 1.8 for two to five, and the game stops for 0.12 s each time |
+| 120 | that one strikes: which of nine blows it is, how fast, and up to four hits with the frames in which they count, each as command 126 has it |
+
+A blow of a hand is one of the player's hits: magic, worth 3 to 9 times the attack with magic by how many there were, and one that breaks it off
+lets the hand vanish. Somebody who is hit twice in a row by hands sees the second one come from the other side. In the air the book rises until
+the hand has 2.8 m or more over the floor. How a hand comes and goes is in its materials: each has a number that goes from one end to the
+other (`gAlphaThreshold` or `gColorScale`, 0x1406A5310). As long as it is held an arrow in front of the book shows where it will go (0x1406B8570).
+
+**The pose** (`StateActionMagicCharge`, 0x1405969D0, 0x140596AA0, read). Whoever stands and charges plays `bhand_charge_begin`, then `_stay`, and
+`_rotate_l` or `_r` while the body turns by more than 0.1 radians a second; for the lance the names begin with `blance`.
+
+*Seen* in runs: touched, held, in the air, with two hands, at 60 and at 240 pictures a second. Not seen: more than two hands, for which the first
+level has not enough power.
 
 ## 3. Bullets
 
@@ -114,18 +134,17 @@ Not built: the words on weapons that make it come back faster; what a charge has
 
 ## 5. What comes next
 
-In the order in which the story needs it: the hand, the execution; then the others.
+In the order in which the story needs it: the execution; then the others.
 
 **Not built of bullets**: the other ways to fly (9 and 13 jump off walls), the patterns 1, 2, 5 and 6, a player's shot that is turned to an
 enemy ahead (+0x10 of the row, 0x140314060), marks and shaken cameras (0x14031D520), effects on the ground, bullets that heal, barriers that
 others put up, hits that destroy bullets (0x14036F9B0), and the player among those whom a shot finds by itself.
 
-**Not built of the player's magics**: the pose while a charge is held (`StateActionMagicCharge`, 0x1406CF3BE), the marks in the picture and whom
-they find (0x140542E20), maps that are seen from above or from the side (+0x6B775), the book's light, the sound of charging (5101), what is
-said when there is no power (0x1406CA720), and that a lance gets shorter in a wall (0x140577700).
+**Not built of the player's magics**: the marks in the picture and whom they find (0x140542E20), maps that are seen from above or from the side (+0x6B775), the book's light, the sound of charging (5101), what is
+said when there is no power (0x1406CA720), that a lance gets shorter in a wall (0x140577700), and that hands destroy bullets.
 
 **Inferred**: how the book is turned while it aims; that a lance aims over the ground when that is nearer than +0x30 of its part, 8 m; what
 +0x28 of an order (1 to 3 for the blast's shots) is for is not known.
 
-To try them: `capgras --view A_NORTH_FIELD_01 --entrance 1 --scripts --magic 3,6 --enemies 100 --place -24,,47,180,0`, and then Q and E. In
+To try them: `capgras --view A_NORTH_FIELD_01 --entrance 1 --scripts --magic 3,6,5 --enemies 100 --place -24,,47,180,0`, and then Q and E. In
 the prologue the map's own script takes the magics away again.

@@ -223,6 +223,14 @@ bool PlayableManager::LoadPlayer(void)
                       ? AssetManager::GetInstance().Load(AssetManager::Owner::Always, (std::string(kModelFolder) + pBook).c_str())
                       : tp::fnd::SharedHandle<tp::res::ResourcePack>();
 
+    static constexpr const char* kHandModels[] = { "snow/obj/blackhand030", "snow/obj/blackhand020" };
+
+    for (size_t Index = 0; Index < m_HandModels.size(); ++Index)
+    {
+        m_HandModels[Index] = m_BookModel ? AssetManager::GetInstance().Load(AssetManager::Owner::Always, kHandModels[Index])
+                                          : tp::fnd::SharedHandle<tp::res::ResourcePack>();
+    }
+
     m_Actions.clear();
 
     for (const tp::fnd::RelPtr<char>& File : std::span(pSeed->m_ActionFiles.Get(), pSeed->m_ActionCount))
@@ -236,8 +244,10 @@ bool PlayableManager::LoadPlayer(void)
 
 bool PlayableManager::IsLoading(void) const noexcept
 {
-    return (m_Model && m_Model->IsLoading()) || (m_BookModel && m_BookModel->IsLoading()) ||
-           std::any_of(m_Actions.begin(), m_Actions.end(), [](const auto& Pack) { return Pack && Pack->IsLoading(); });
+    const auto IsStillLoading = [](const auto& Pack) { return Pack && Pack->IsLoading(); };
+
+    return IsStillLoading(m_Model) || IsStillLoading(m_BookModel) || std::ranges::any_of(m_HandModels, IsStillLoading) ||
+           std::ranges::any_of(m_Actions, IsStillLoading);
 }
 
 /** @brief The files of actions in a PACK. */
@@ -469,6 +479,7 @@ void PlayableManager::Finalize(void) noexcept
     m_Actions.clear();
     m_Model.Reset();
     m_BookModel.Reset();
+    m_HandModels = {};
     m_Files.Reset();
 }
 

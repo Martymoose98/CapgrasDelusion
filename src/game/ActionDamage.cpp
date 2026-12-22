@@ -18,7 +18,7 @@ using tp::K_MATH::CVector;
 
 static constexpr float kSecondsPerFrame = 0.016666668f;
 
-CMatrix GetActionPlace(const ActorActionBody& Actor, const ActionPlace& Place) noexcept
+CMatrix GetActionPlace(const CActorModelBase& Actor, const ActionPlace& Place) noexcept
 {
     CMatrix Matrix = Actor.GetMatrix();
 
@@ -101,11 +101,12 @@ DamageInfo ActionDamageObject::MakeHit(const DamageHitSpec& Spec, const AttackSt
     return Hit;
 }
 
-void ActionDamageObject::Update(const ActorActionBody& Attacker, uint32_t SharedBlow, float Seconds)
+void ActionDamageObject::Update(const CActorModelBase& Attacker, const AttackStrength& Strength, uint32_t SharedBlow, float Seconds,
+                                int32_t Number)
 {
     static constexpr uint8_t kAimsAtTarget = 1;
 
-    const DamageHitSpec& Spec = m_pCommand->m_Spec;
+    const DamageHitSpec& Spec = *m_pSpec;
     const float Interval = Spec.m_Interval * kSecondsPerFrame;
     const float Before = m_Time;
     m_Time += Seconds;
@@ -127,8 +128,9 @@ void ActionDamageObject::Update(const ActorActionBody& Attacker, uint32_t Shared
         capgras::NotBuilt(0x140537470, "blows that ask first for whom the player aims at");
     }
 
-    DamageInfo Hit = MakeHit(Spec, Attacker.GetAttackStrength());
-    Hit.m_Matrix = GetActionPlace(Attacker, m_pCommand->m_Place);
+    DamageInfo Hit = MakeHit(Spec, Strength);
+    Hit.m_Number = Number;
+    Hit.m_Matrix = GetActionPlace(Attacker, *m_pPlace);
     Hit.m_Attacker = Attacker.GetHandle();
     Hit.m_Reach = Spec.m_AimsAt == kAimsAtTarget ? DamageInfo::Reach::Target : DamageInfo::Reach::Near;
     Hit.m_Blow = m_Blow;
@@ -136,7 +138,7 @@ void ActionDamageObject::Update(const ActorActionBody& Attacker, uint32_t Shared
     Hit.m_Direction = Attacker.GetMatrix().GetColumn(tp::K_MATH::kForwardColumn);
     Hit.m_Teams = Spec.m_bNoTeams != 0 ? 0 : Attacker.GetTargets();
 
-    const auto& Angles = m_pCommand->m_Place.m_Angles;
+    const auto& Angles = m_pPlace->m_Angles;
 
     if (!Hit.IsBall() && std::any_of(std::begin(Angles), std::end(Angles), [](float Angle) { return Angle != 0.0f; }))
     {
@@ -148,12 +150,12 @@ void ActionDamageObject::Update(const ActorActionBody& Attacker, uint32_t Shared
 
 void ActionDamageList::End(int32_t Id) noexcept
 {
-    std::erase_if(m_Hits, [Id](const ActionDamageObject& Hit) { return Id <= 0 || Hit.GetCommand().m_Id == Id; });
+    std::erase_if(m_Hits, [Id](const Entry& Hit) { return Id <= 0 || Hit.m_pCommand->m_Id == Id; });
 }
 
 void ActionDamageList::EndAction(void) noexcept
 {
-    std::erase_if(m_Hits, [](const ActionDamageObject& Hit) { return Hit.GetCommand().m_bForState == 0; });
+    std::erase_if(m_Hits, [](const Entry& Hit) { return Hit.m_pCommand->m_bForState == 0; });
     m_Groups.clear();
 }
 
@@ -165,19 +167,21 @@ void ActionDamageList::EndState(void) noexcept
 
 void ActionDamageList::Update(const ActorActionBody& Attacker, float Seconds)
 {
-    for (ActionDamageObject& Hit : m_Hits)
+    const AttackStrength Strength = Attacker.GetAttackStrength();
+
+    for (Entry& Hit : m_Hits)
     {
-        const command::DamageHit& Command = Hit.GetCommand();
+        const command::DamageHit& Command = *Hit.m_pCommand;
         const auto IsOfGroup = [&Command](const Group& Known)
         { return Known.m_Kind == Command.m_Spec.m_Kind && Known.m_Number == Command.m_Group; };
         const auto Found = std::find_if(m_Groups.begin(), m_Groups.end(), IsOfGroup);
         const bool IsKnown = Command.m_Group > 0 && Found != m_Groups.end();
 
-        Hit.Update(Attacker, IsKnown ? Found->m_Blow : 0, Seconds);
+        Hit.m_Object.Update(Attacker, Strength, IsKnown ? Found->m_Blow : 0, Seconds);
 
         if (Command.m_Group > 0 && !IsKnown)
         {
-            m_Groups.push_back({ Command.m_Spec.m_Kind, Command.m_Group, Hit.GetBlow() });
+            m_Groups.push_back({ Command.m_Spec.m_Kind, Command.m_Group, Hit.m_Object.GetBlow() });
         }
     }
 }

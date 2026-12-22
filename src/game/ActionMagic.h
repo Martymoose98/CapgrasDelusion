@@ -14,6 +14,12 @@ namespace snow
 
 class ActorPlayable;
 
+namespace command
+{
+struct JoinHands;
+struct StrikeWithHand;
+}
+
 /**
  * @brief A magic of the book, from when its button goes down until its last shot is over. Class name from RTTI (vtable 0x140C19E70, 22
  * functions); the number behind a function is its place in the vtable, the names are ours.
@@ -67,6 +73,13 @@ public:
     /** @brief 11: 0x140567110 (read). */
     virtual void OnMessage(uint8_t Message, float Value);
 
+    /** @brief The same function, for the commands that only the hands know. */
+    virtual void OnJoin(const command::JoinHands& /*How*/) {}
+    virtual void OnStrike(const command::StrikeWithHand& /*How*/) {}
+
+    /** @brief 3: another one begins, or the action is cut short. 0x140566B80 (read). */
+    virtual void OnInterrupt(void) { SetState(State::Ends); }
+
     /** @brief 12: how far it is charged. 0x140566DD0 (read). */
     int32_t GetSteps(void) const noexcept { return CountSteps(m_pHead, m_ChargeSeconds, m_MostSteps); }
     static int32_t CountSteps(const MagicHead* pHead, float Seconds, int32_t Most) noexcept;
@@ -95,6 +108,7 @@ public:
 
 protected:
     static constexpr float kFramesPerSecond = 60.0f;
+    static constexpr float kSecondsPerFrame = 1.0f / kFramesPerSecond;
 
     bool IsPausing(void) const noexcept { return m_bIsPausing; }
 
@@ -158,7 +172,7 @@ private:
     };
 
     /** @brief 0x140568C90 (read), but for the map seen from above or from the side, and whom it finds instead of the ground. */
-    void Aim(void);
+    void Aim(float Seconds);
 
     void Shoot(bool IsFirst);  // 0x140568450 (read), but for those maps
     void ShootCharged(void);   // 0x140568030 (read), but for those maps
@@ -213,7 +227,7 @@ private:
     static BlackLance* Find(const Waiting& Which) noexcept;
 
     void MoveCircle(void); // 0x140577E70 (read)
-    void Aim(void);        // 0x140572D00 (read), but for the same as with the blast
+    void Aim(float Seconds); // 0x140572D00 (read), but for the same as with the blast
     void AddLance(void);   // 0x140574B80 (read)
     void PlaceLances(void); // 0x1405779F0 (read)
     void DropLances(void); // 0x1405764B0 (read)

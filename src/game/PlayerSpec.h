@@ -258,9 +258,18 @@ struct HitRates
     float m_Life;
     float m_StopRate; // of HitStopSpec: how fast the time goes, and
     float m_StopTime; // for how long
-    float m_Unknown10[2];
+    float m_EffectSize;  // +0x10, of what is seen where it meets, and
+    float m_EffectSpeed; // how fast it goes
     float m_BloodSize; // +0x18, of what spurts out: 0x1401920A0
-    float m_Unknown1C[9];
+    tp::fnd::RelPtr<char> m_Shake; // of the camera, instead of the one that the blow has
+    tp::fnd::RelPtr<char> m_Pad;
+    float m_BlurLength; // +0x24, away from the place of the hit
+    float m_BlurStrength;
+    float m_Unknown2C;
+    float m_BlurSeconds; // +0x30
+    float m_Unknown34;
+    tp::fnd::RelPtr<char> m_SoftSound; // +0x38
+    tp::fnd::RelPtr<char> m_HardSound;
 };
 
 static_assert(offsetof(HitRates, m_BloodSize) == 0x18 && sizeof(HitRates) == 64);

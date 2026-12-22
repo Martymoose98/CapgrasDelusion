@@ -642,6 +642,8 @@ float ActorActionBody::UpdateTurn(float Seconds) noexcept
     static constexpr float kSlowPart = 0.2f;
     static constexpr float kFastPart = 0.1f;
 
+    m_TurnRate = 0.0f;
+
     if (Seconds <= 0.0f)
     {
         return 0.0f;
@@ -715,7 +717,10 @@ float ActorActionBody::UpdateTurn(float Seconds) noexcept
     const float Left = WrapAngle(Goal - Yaw);
     const float Next = Left > Step ? Yaw + Step : Left < -Step ? Yaw - Step : Goal;
 
-    return WrapByRemainder(WrapAngle(Next) - Yaw);
+    const float Turned = WrapByRemainder(WrapAngle(Next) - Yaw);
+    m_TurnRate = Turned / Seconds;
+
+    return Turned;
 }
 
 uint32_t ActorActionBody::GetWallGroups(void) const noexcept
