@@ -3,7 +3,7 @@
 The whole user interface is made of these: compositions of layers whose properties change over time, in the manner of After Effects.
 146 files under `ui/` (census). In C++: `src/libtp/tanda/TandaParam.h` (the file), `Node.h` (the playback),
 `src/libtp/fwk/tanda/RenderProcessDefault.h` (the drawing). Status: **sprites, shapes, compositions, markers and tracks are decoded**
-(measured on `title_menu`, `logo` and `filter`, read in the functions named below); texts too, effects in part.
+(measured on `title_menu`, `logo` and `filter`, read in the functions named below); texts too, and all effects that the files have.
 
 A PACK holds one `.tanda` file, often the `.rtex` atlas its sprites are cut from, and nothing says so but the names: a sprite carries
 the file name of its texture. A sprite whose name has a dot, such as `loading_yona.anim_yo_run_01`, is in the document of that name in
@@ -59,11 +59,13 @@ the pen (0x14005BD90 and 0x140059690, read). They are 0 in all others. A pad's b
 | Kind | Name | Built |
 |---|---|---|
 | 1 | Mask: outline keys, the layer is cut along them | yes, along straight edges |
-| 2 | HueSaturation | no |
+| 2 | HueSaturation | no file has one |
 | 3 | ColorOverlay: tables of mode keys, colour keys and number keys, the last for its strength | yes |
-| 4 | OuterGlow | no |
-| 5 | Gradient | no |
-| 6 | DropShadow | no |
+| 4 | OuterGlow: tables of mode keys, number keys for its strength, colour keys, number keys for spread and size | yes, only texts have it: 36 |
+| 5 | Gradient | no file has one |
+| 6 | DropShadow: the same, then distance and angle | yes, only texts have it: 230 |
+
+(Counted in all files under `ui/tanda`.)
 
 A colour overlay lies over the layer's picture; if the layer is a composition, over the pictures right in it, and none further in
 (0x14083A420). Mode 4 at its full strength multiplies the picture by the colour. In every other case the colour covers the picture by its
@@ -73,7 +75,14 @@ strength, whatever the mode (0x140060830, read). The bars of the [gauges](../gau
 in the colour of the overlay, blended by its mode (0x140058FC0 with 0x140065C10, read). So a file can have a text that is dark on one
 marker and white on another. When the program gives a text a colour, the overlay takes that one too (0x14083C640 with 0x140091250, read).
 Such colours have names, in `font_color_set.bxon` of the PACK `param/xon/font_color_set`: seven records of 40 bytes with the hash and the
-name, then red, green, blue and alpha for the letters and for their outline, to be raised to the power of 2.2 (`src/game/UiColors.h`).
+name, then red, green, blue and alpha for the letters and for their shadow (0x14048B110, 0x140091130, read), to be raised to the power of 2.2
+(`src/game/UiColors.h`).
+
+Shadow and glow are the letters themselves once more, with flag 0x10: in the distance field, where 0.5 is the edge of a letter, there is
+nothing outside of `(1 - (outline + size) / r) / 2`, `r` being the pixels that the distances reach over (+0x14 of the font), and a smooth step
+from there to where it is whole. That is for a glow the outer edge of the outline, for a shadow 0.7, so well inside the letter; a spread above 0 moves
+it towards the outside. A shadow goes by its distance away from the angle at which the light stands, 120 degrees in all files: to the right and
+down (0x140065C10, 0x1400669C0 and the bytecode of `tanda_2d_p`, read).
 
 A mask goes for everything in the layer, also for compositions further in (inferred). Its corners are in the layer's own coordinates, as in the
 frame of the small map (measured). Retail's shader leaves the points outside away; ours cuts the pictures along the edges before they are drawn.
@@ -101,8 +110,8 @@ copies. What they do was read in their bytecode:
 
 - `tanda_2d_vv` applies a matrix and passes everything on.
 - `tanda_simple_2d_p`: texture times vertex colour, nothing where alpha is 0. For pictures without effects.
-- `tanda_2d_p` takes flags from the vertex: 2 the vertex colour instead of the texture's, 4 hue, saturation and lightness, 0x20 and 0x40
-  masks, 0x20000 to 0x200000 distance fields for texts, their outlines and glows.
+- `tanda_2d_p` takes flags from the vertex: 2 the vertex colour instead of the texture's, 4 hue, saturation and lightness, 0x10 the soft
+  edge of shadows and glows, 0x20 and 0x40 masks (0x20 reads `tex_alpha` at the pixel's place on the screen, which is `cbScreen`), 0x20000 to 0x200000 distance fields for texts, their outlines and glows.
 
 Colours are linear: the UI is drawn into a linear picture, which PassOETF encodes at the end (inferred from the order of the passes and
 the sRGB formats of the atlases). Ours draws through an sRGB view of the back buffer.
@@ -110,4 +119,3 @@ the sRGB formats of the atlases). Ours draws through an sRGB view of the back bu
 ## Open
 
 - The `u32` before the properties.
-- The records of the effects that are not built, and the functions that look for them (0x14083A580 to 0x14083AA80).

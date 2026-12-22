@@ -4627,6 +4627,88 @@ static void TestFont(void)
     CHECK(Letters[0].m_Top == 7.0f && Letters[1].m_Top == 32.0f);
 }
 
+/** @brief The soft letters below a text: a shadow and a glow whose edges can be worked out by hand, for an outline of one pixel. */
+static void TestSoftLetters(void)
+{
+    using namespace tp::tanda;
+
+    struct Document
+    {
+        Layer m_Layer = {};
+        TextSource m_Source = {}; // has to follow the layer
+        tp::fnd::RelPtr<uint32_t> m_Effects[2] = {};
+        DropShadow m_Shadow = {};
+        OuterGlow m_Glow = {};
+        ModeKey m_Mode = {};
+        ColorKey m_Color = {};
+        ScalarKey m_Strength = {};
+        ScalarKey m_Nothing = {};
+        ScalarKey m_Half = {};
+        ScalarKey m_Size = {};
+        ScalarKey m_Distance = {};
+        ScalarKey m_Angle = {};
+    } Data;
+
+    const auto SetTable = [](auto& Track, const auto& First, uint32_t Count = 1)
+    {
+        Track.m_Count = Count;
+        SetRelPtr(Track.m_First, &First);
+    };
+
+    Data.m_Layer.m_Type = LayerType::Text;
+    Data.m_Source.m_Size = 20;
+    Data.m_Source.m_OutlineWidth = 1;
+    Data.m_Shadow.m_Type = EffectType::DropShadow;
+    Data.m_Glow.m_Type = EffectType::OuterGlow;
+    Data.m_Color.m_Value[1] = 0.5f;
+    Data.m_Strength.m_Value = 0.75f;
+    Data.m_Half.m_Value = 0.5f;
+    Data.m_Size.m_Value = 1.0f;
+    Data.m_Distance.m_Value = 2.0f;
+    Data.m_Angle.m_Value = 120.0f;
+    SetTable(Data.m_Layer.m_Effects, Data.m_Effects[0], 2);
+    SetRelPtr(Data.m_Effects[0], &Data.m_Glow);
+    SetRelPtr(Data.m_Effects[1], &Data.m_Shadow);
+
+    const auto SetBoth = [&Data, &SetTable](auto& Effect, const ScalarKey& Spread)
+    {
+        SetTable(Effect.m_BlendMode, Data.m_Mode);
+        SetTable(Effect.m_Color, Data.m_Color);
+        SetTable(Effect.m_Strength, Data.m_Strength);
+        SetTable(Effect.m_Spread, Spread);
+        SetTable(Effect.m_Size, Data.m_Size);
+    };
+
+    SetBoth(Data.m_Shadow, Data.m_Nothing);
+    SetBoth(Data.m_Glow, Data.m_Half);
+    SetTable(Data.m_Shadow.m_Distance, Data.m_Distance);
+    SetTable(Data.m_Shadow.m_Angle, Data.m_Angle);
+
+    const std::vector<uint8_t> FontDocument = MakeFontDocument();
+    ResFontSdf Font;
+    Font.SetHeader(tp::fnd::HashTextPtr("font.bfnt"), FontDocument);
+    Font.Init();
+
+    const tp::res::ResourcePack Pack(tp::fnd::HashTextPtr("fonts"));
+    TextNode Node(&Data.m_Layer, nullptr);
+    Node.SetText("A", Font, Pack);
+
+    // The distances reach over 4 pixels, of which the outline and the edge take 2.
+    static constexpr float kNear = 1.0e-5f;
+    const std::optional<TextNode::SoftLetters> Shadow = Node.GetShadow();
+    CHECK(Shadow && Shadow->m_Strength == 0.75f && Shadow->m_Color[1] == 0.5f);
+    CHECK(Shadow && std::abs(Shadow->m_Outside - 0.25f) < kNear && std::abs(Shadow->m_Inside - 0.7f) < kNear);
+
+    // The light comes from the left above, so it falls to the right and down.
+    CHECK(Shadow && std::abs(Shadow->m_Offset.m_X - 1.0f) < kNear && std::abs(Shadow->m_Offset.m_Y - std::sqrt(3.0f)) < kNear);
+
+    const std::optional<TextNode::SoftLetters> Glow = Node.GetGlow();
+    CHECK(Glow && std::abs(Glow->m_Outside - 0.25f) < kNear && std::abs(Glow->m_Inside - 0.359375f) < kNear && Glow->m_Offset.m_X == 0.0f);
+
+    Node.SetColor(std::nullopt, std::array{ 1.0f, 0.0f, 0.0f });
+    CHECK(Node.GetShadow()->m_Color[0] == 1.0f && Node.GetGlow()->m_Color[0] == 0.0f);
+}
+
 /** @brief The bytes of a value behind those that are there, as a bank has settings. */
 template <typename T>
 static void Append(std::vector<uint8_t>& Bytes, T Value)
@@ -7565,6 +7647,7 @@ int main(void)
     TestInput();
     TestHeldPointer();
     TestFont();
+    TestSoftLetters();
     TestZstdVersion();
     TestKpk();
     TestLevelRecords();

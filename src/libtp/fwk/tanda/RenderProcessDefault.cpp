@@ -427,13 +427,26 @@ void RenderProcessDefault::AddText(const tp::tanda::TextNode& Node)
 {
     static constexpr float kLeastStrength = 0.01f;
 
-    AddLetters(Node, nullptr);
+    AddSoftLetters(Node, Node.GetShadow());
+    AddSoftLetters(Node, Node.GetGlow());
+
+    LetterPass Letters = { .m_BlendMode = Node.GetLayer()->m_BlendMode, .m_bHasPictures = true };
+    std::ranges::copy(Node.GetColor(), Letters.m_Color);
+    std::ranges::copy(Node.GetLayer()->GetSource<tp::tanda::TextSource>().m_OutlineColor, Letters.m_Color1);
+    Letters.m_Color[3] = Node.GetOpacity();
+    AddLetters(Node, Letters);
 
     const std::optional<tp::tanda::NodeBase::Overlay> Cover = Node.GetOverlay();
 
     if (Cover && Cover->m_Strength > kLeastStrength)
     {
-        AddLetters(Node, &*Cover);
+        LetterPass Over = Letters;
+        Over.m_BlendMode = Cover->m_BlendMode;
+        Over.m_Flags = VertexFlag_Tint;
+        Over.m_bHasPictures = false;
+        std::ranges::copy(Cover->m_Color, Over.m_Color);
+        Over.m_Color[3] = Cover->m_Strength * Node.GetOpacity();
+        AddLetters(Node, Over);
     }
 }
 
@@ -441,17 +454,13 @@ void RenderProcessDefault::AddText(const tp::tanda::TextNode& Node)
  * @brief One pass of 0x140065C10 (read): without a cover the letters as they are, with one all in its colour. Pictures between the letters
  * are only in the first.
  */
-void RenderProcessDefault::AddLetters(const tp::tanda::TextNode& Node, const tp::tanda::NodeBase::Overlay* pCover)
+void RenderProcessDefault::AddLetters(const tp::tanda::TextNode& Node, const LetterPass& Pass)
 {
-    const auto& Source = Node.GetLayer()->GetSource<tp::tanda::TextSource>();
-    const std::array<float, 3> Color = pCover != nullptr ? std::to_array(pCover->m_Color) : Node.GetColor();
-    const float Opacity = pCover != nullptr ? pCover->m_Strength * Node.GetOpacity() : Node.GetOpacity();
-
     for (const tp::tanda::Letter& Part : Node.GetLetters())
     {
         if (Part.m_pGlyph == nullptr)
         {
-            if (pCover == nullptr)
+            if (Pass.m_bHasPictures)
             {
                 AddTextPicture(Part, Node);
             }
@@ -469,29 +478,46 @@ void RenderProcessDefault::AddLetters(const tp::tanda::TextNode& Node, const tp:
 
         Quad Picture = {};
         Picture.m_pTexture = &Texture->GetTextureView();
-        Picture.m_BlendMode = pCover != nullptr ? pCover->m_BlendMode : Node.GetLayer()->m_BlendMode;
+        Picture.m_BlendMode = Pass.m_BlendMode;
 
         for (uint32_t Index = 0; Index < kCornersPerQuad; ++Index)
         {
             const bool IsRight = (Index & 1) != 0;
             const bool IsBottom = (Index & 2) != 0;
-            const Vector2 Position = Node.GetWorld().Apply({ IsRight ? Part.m_Right : Part.m_Left, IsBottom ? Part.m_Bottom : Part.m_Top });
+            const Vector2 Place = { (IsRight ? Part.m_Right : Part.m_Left) + Pass.m_Offset.m_X,
+                                    (IsBottom ? Part.m_Bottom : Part.m_Top) + Pass.m_Offset.m_Y };
+            const Vector2 Position = Node.GetWorld().Apply(Place);
 
             Vertex& Corner = Picture.m_Corners[Index];
             Corner.m_Position[0] = Position.m_X;
             Corner.m_Position[1] = Position.m_Y;
             Corner.m_TexCoord[0] = IsRight ? Glyph.m_Right : Glyph.m_Left;
             Corner.m_TexCoord[1] = IsBottom ? Glyph.m_Bottom : Glyph.m_Top;
-            std::copy(Color.begin(), Color.end(), Corner.m_Color);
-            Corner.m_Color[3] = Opacity;
-            std::copy(std::begin(Source.m_OutlineColor), std::end(Source.m_OutlineColor), Corner.m_Color1);
+            std::ranges::copy(Pass.m_Color, Corner.m_Color);
+            std::ranges::copy(Pass.m_Color1, Corner.m_Color1);
             Corner.m_Color2[1] = Node.GetOutlineWidth();
-            Corner.m_Flags = VertexFlag_DistanceField | (uint32_t{ Glyph.m_Channel } << kChannelShift) |
-                             (Glyph.m_UsesMedian != 0 ? VertexFlag_DistanceFieldRgb : 0u) | (pCover != nullptr ? VertexFlag_Tint : 0u);
+            Corner.m_Flags = Pass.m_Flags | VertexFlag_DistanceField | (uint32_t{ Glyph.m_Channel } << kChannelShift) |
+                             (Glyph.m_UsesMedian != 0 ? VertexFlag_DistanceFieldRgb : 0u);
         }
 
         Add(Picture);
     }
+}
+
+void RenderProcessDefault::AddSoftLetters(const tp::tanda::TextNode& Node, const std::optional<tp::tanda::TextNode::SoftLetters>& Soft)
+{
+    if (!Soft || Soft->m_Strength <= 0.0f)
+    {
+        return;
+    }
+
+    LetterPass Pass = { .m_BlendMode = Soft->m_BlendMode,
+                        .m_Color1 = { Soft->m_Outside, Soft->m_Inside },
+                        .m_Flags = VertexFlag_SoftEdge,
+                        .m_Offset = Soft->m_Offset };
+    std::ranges::copy(Soft->m_Color, Pass.m_Color);
+    Pass.m_Color[3] = Soft->m_Strength * Node.GetOpacity();
+    AddLetters(Node, Pass);
 }
 
 void RenderProcessDefault::AddText(std::string_view Text, const tp::tanda::TextSource& Style, const tp::tanda::ResFontSdf& Font,
@@ -689,8 +715,18 @@ void RenderProcessDefault::Add(const Quad& Picture)
 /** @brief A mask lies on the canvas, so the camera comes after the cut. */
 void RenderProcessDefault::Write(const Quad& Picture)
 {
-    if (m_QuadCount == kMaxQuads || m_pDevice == nullptr)
+    if (m_pDevice == nullptr)
     {
+        return;
+    }
+
+    if (m_QuadCount == kMaxQuads)
+    {
+        if (!std::exchange(m_bWasFull, true))
+        {
+            capgras::Log("the UI has more than %u pictures, and the last ones are missing", kMaxQuads);
+        }
+
         return;
     }
 

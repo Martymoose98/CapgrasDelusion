@@ -14,6 +14,7 @@
 #include "game/MenuScreen.h"
 #include "game/OptionMenu.h"
 #include "game/TextDataMan.h"
+#include "game/UiColors.h"
 #include "game/UiFont.h"
 #include "game/WindowInfoWidget.h"
 #include "libtp/fwk/tanda/RenderProcessDefault.h"
@@ -150,7 +151,7 @@ private:
     std::unique_ptr<tp::tanda::CompositionNode> m_Root;
     std::array<List, 3> m_Lists; // the title's own, the pages, the settings
     std::optional<size_t> m_ShownList;
-    std::optional<std::array<float, 3>> m_Grey;
+    std::optional<ui_colors::TextColor> m_Grey;
     ButtonHelp m_Help;
     WindowInfoWidget m_WindowWidget;
     InfoWindow m_Window;

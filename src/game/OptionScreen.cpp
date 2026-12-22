@@ -11,7 +11,6 @@
 #include "game/SystemSettings.h"
 #include "game/TaskSound.h"
 #include "game/UIManager.h"
-#include "game/UiColors.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -674,7 +673,8 @@ void OptionScreen::SetRowText(const CompositionNode& Place, const char* Layer, c
 
     if (auto* const pText = dynamic_cast<tp::tanda::TextNode*>(Place.Find(Layer)))
     {
-        pText->SetColor(IsUsable ? std::nullopt : m_Grey);
+        const bool IsGrey = !IsUsable && m_Grey;
+        pText->SetColor(IsGrey ? std::optional(m_Grey->m_Letters) : std::nullopt, IsGrey ? std::optional(m_Grey->m_Shadow) : std::nullopt);
     }
 }
 

@@ -1076,7 +1076,7 @@ pupil's place, the further the more somebody faced away from one side of the wor
 | Where | What | Why |
 |---|---|---|
 | Shadow Volume Texture | the four shadow maps | in the first frame, and in a scene without a sun; retail has a white picture there (inferred) |
-| UI | `tex_alpha`, `cbScreen` of `tanda_2d_p` | not looked into yet |
+| UI | `tex_alpha`, `cbScreen` of `tanda_2d_p` | only read for retail's masks; ours cuts the pictures instead ([tanda.md](formats/tanda.md)) |
 | shadow maps | slope and normal offset are 0 | so say the stages' records |
 | fogs, sky, bloom, local sky | single numbers | the stage has them at 0 |
 
