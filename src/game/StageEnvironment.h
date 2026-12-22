@@ -45,7 +45,7 @@ struct StageBouncedLight
     float m_RectangleLights;
     float m_SkyColor[4];
     float m_SkyIntensity;
-    float m_ProbeDistance_maybe; // from the camera, for the probes' textures: RuntimeManager +0x818
+    float m_ProbeDistance; // from the camera to the middle of the probes' grids, along the z axis of its view
     uint8_t m_bSky;
     uint8_t m_Filler2D[3];
 };
