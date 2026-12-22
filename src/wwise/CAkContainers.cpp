@@ -403,10 +403,12 @@ AkPlayParams CAkContinuation::MakeParams(void)
         Params.m_FadeTime = m_Outer.m_FadeTime;
         Params.m_FadeCurve = m_Outer.m_FadeCurve;
         Params.m_RunningFade = m_Outer.m_RunningFade;
+        Params.m_bStartsModulators = m_Outer.m_bStartsModulators;
     }
     else
     {
         Params.m_Cause.m_LaunchFrame = 0;
+        Params.m_bStartsModulators = false; // +0xC5 of the action, 0x1409F2FF0 (read)
     }
 
     return Params;

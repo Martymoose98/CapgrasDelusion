@@ -146,6 +146,29 @@ Checked: the title's music is the same to the bit for 230 s as when it was put t
 lie on the frame that the bank's numbers give, with both fades as the rules say and nothing else in the mix; all 187 states and those of the
 smaller switch objects were gone through.
 
+## Modulators
+
+A modulator is a value between 0 and 1 that moves by itself once a sound sets it off, and a property can follow it by a curve as it
+follows a value of the game. The records (types 19, 20, 22) are settings only: a count, their numbers, then their values. The game has 26,
+with 64 curves over them (measured): 43 on the volume, 14 on the pitch, 7 on the two filters.
+
+| Type | Settings (number) | In the game |
+|---|---|---|
+| 19, a slow wave (0x1409e1110) | depth 2, swelling up 3, frequency 4, shape 5, smoothing 6 | 12: sines and steps by chance, 0.1 to 1.5 Hz |
+| 20, an envelope (0x1409e0920) | attack 9, how high it is in the middle of it 10, decay 11, what stays 12, release 14 | 12 |
+| 22, the time (0x1409e1960) | duration 16, repetitions 17, speed 18 | 2 of 3 s |
+
+- Setting 0 says who shares a running one: every sound its own (0), all sounds of an event on an object (1; all but one), an object (2), or
+  everything (3). A sound that follows another one in a container that plays on sets nothing off, but shares what is still running.
+- A volume that follows a wave or an envelope is a factor on the samples, moving in a line over the tick, or worked out for every frame when
+  the attack or the decay takes less than two ticks (0x1409e50a0, 0x140a00c50). The factor lies on the line between the curve's first two
+  points as volumes, not as decibels. All else is taken once a tick.
+- The smoothing of a wave is a filter laid out for one value per frame, but one value per tick goes through it (0x1409e3740, 0x1409e4b50):
+  the steps by chance glide into each other for a second or so.
+
+Checked: retail's own functions, run in an emulator, give the same numbers to the last bit for all 26, and for 140 with settings by chance but for one overflow of retail that the game never meets;
+six events of the game played with and without them differ as the settings say.
+
 ## From a file to the speakers
 
 The game has 28,937 sound files (measured, both languages): 26,244 of one channel, 1,026 of those at 32 kHz, 2,552 of two and 141 of six;
@@ -154,10 +177,11 @@ and a few sine tones; their settings are in an object of type 17.
 
 1. Read, with loops: property 58 says how often, 0 forever. The last time goes on behind the loop.
 2. Rate and pitch: straight lines between two samples, in steps of 1/65536 (0x140a11ee0). A new pitch is reached over 1024 frames.
-3. A low and a high pass filter of two poles each (Butterworth; 0x1409f7b10, 0x1409f7690). Settings go from 0 to 100: below 30 the low pass
+3. Modulators of the volume, then the sound's own effects.
+4. A low and a high pass filter of two poles each (Butterworth; 0x1409f7b10, 0x1409f7690). Settings go from 0 to 100: below 30 the low pass
    lies at 7000 + 433.3 (30 - x) Hz, above at 16.8 * 10^(0.0374 (100 - x)), at most at 21.6 kHz (0x140a18620); the high pass is the same
    counted from the other end. A new setting is reached in eight steps over one tick.
-4. Volume, moving evenly over the tick, and the mix: one channel goes to both sides at -3 dB; of six the middle one too, the rear ones each
+5. Volume, moving evenly over the tick, and the mix: one channel goes to both sides at -3 dB; of six the middle one too, the rear ones each
    to its side, and the one for the deepest tones is left out (table at 0x140d28750).
 
 ## Buses
@@ -225,7 +249,7 @@ Checked: five of the title's files decode to the same samples as ffmpeg makes of
 
 ## Open
 
-- Modulators.
+- Modulators: other shapes of waves, envelopes that end, settings that change. The game's banks have none.
 - Reading long files piece by piece: ours has a whole file in memory while it is heard, and decodes it bit by bit.
 - Music: segments that lead from one piece to another, short pieces on a trigger, playlists by chance. The game's banks have none.
 - 3D positions, attenuation and panning.

@@ -207,7 +207,8 @@ void CAkPBI::Resume(uint32_t Milliseconds, AkCurveInterpolation Curve, bool IsMa
 
 AkSoundParams CAkPBI::GetParams(uint32_t Tick, const CAkRTPCMgr& Values) const
 {
-    AkSoundParams Params = m_Node.GetAudioParameters({ Values, m_pObject ? m_pObject->GetId() : kAkInvalidGameObject, Tick });
+    const AkGameObjectId ObjectId = m_pObject ? m_pObject->GetId() : kAkInvalidGameObject;
+    AkSoundParams Params = m_Node.GetAudioParameters({ Values, ObjectId, Tick, &m_Modulation });
     Params.m_VolumeDb += m_Extra.m_VolumeDb;
     Params.m_PitchCents += m_Extra.m_PitchCents;
     Params.m_LowPass += m_Extra.m_LowPass;
@@ -319,7 +320,7 @@ bool CAkPBI::Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values)
     static constexpr float kThresholdDb = -80.0f; // the bank's global setting
     bool IsVirtual = m_bIsVirtual;
 
-    if (AkGainToDecibels(Gain) <= kThresholdDb && !m_MusicSound)
+    if (AkGainToDecibels(Gain * m_Modulation.GetPeakGain()) <= kThresholdDb && !m_MusicSound)
     {
         AkBelowThresholdBehavior Behavior = m_Node.GetVirtualSettings().m_BelowThresholdBehavior;
 
@@ -368,9 +369,10 @@ bool CAkPBI::Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values)
         m_Resampler = CAkResampler();
     }
 
-    // The source, its rate and pitch, its effects and filters, then its volume on the way into the bus.
+    // The source, its rate and pitch, modulators, its effects and filters, then its volume on the way into the bus.
     m_Samples.assign(size_t{ FrameCount } * m_ChannelCount, 0.0f);
     uint32_t Count = m_Resampler.Process(*m_Source, m_Samples.data(), FrameCount, Params.m_PitchCents);
+    m_Modulation.ApplyGains(m_Samples.data(), m_ChannelCount, StartFrame, Count);
     const bool IsEffectOver = m_Effects.empty() || !ApplyEffects(FrameCount, Count != 0);
     Count = IsEffectOver ? Count : FrameCount;
 

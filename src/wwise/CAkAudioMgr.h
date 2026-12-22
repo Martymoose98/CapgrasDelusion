@@ -221,6 +221,9 @@ private:
     /** @brief A sound with the effects of its node. */
     CAkPBI& StartSound(const CAkParameterNodeBase& Node, std::unique_ptr<CAkVPLSrc> Source, const AkPlayParams& Params);
 
+    /** @brief Sets off, or shares, what a new sound follows. 0x1409EA990 (read). */
+    void StartModulators(CAkPBI& Sound, const AkPlayParams& Params);
+
     /** @brief For a sound that has just begun: lets the next one of its run fade in when it comes to its end. 0x140A0F3F0 (read). */
     void PrepareCrossFade(CAkPBI& Sound);
     void Post(Message Content);
@@ -270,6 +273,7 @@ private:
     CAkBankMgr m_Banks{ m_Index, m_StateMgr, m_RTPCMgr };
     CAkMediaCache m_Media{ m_Banks, m_Codebooks };
     CAkRegistryMgr m_Registry;
+    CAkModulatorMgr m_Modulators;
     CAkPlayingMgr m_PlayingMgr;
     CAkURenderer m_Renderer{ m_PlayingMgr };
     CAkLEngine m_LEngine{ [this](const AkFxSlot& Slot) { return CreateEffect(Slot); } };

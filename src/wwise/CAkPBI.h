@@ -10,6 +10,7 @@
 #include "wwise/CAkAction.h"
 #include "wwise/CAkContainers.h"
 #include "wwise/CAkLEngine.h"
+#include "wwise/CAkModulator.h"
 #include "wwise/CAkParameterNodeBase.h"
 #include "wwise/CAkResampler.h"
 #include "wwise/CAkSrcLpHpFilter.h"
@@ -133,6 +134,18 @@ public:
     /** @brief Takes back one pause, or all of them. */
     void Resume(uint32_t Milliseconds, AkCurveInterpolation Curve, bool IsMaster, uint32_t Tick) noexcept;
 
+    /** @brief The envelopes and slow waves that it and the nodes above it follow. */
+    void SetModulation(AkSoundModulation Modulation) noexcept { m_Modulation = std::move(Modulation); }
+
+    /** @brief They go on while it is there to be heard, but not while it is paused. */
+    void WantModulators(void) const
+    {
+        if (m_PauseCount == 0 && m_Source->IsReady())
+        {
+            m_Modulation.Want();
+        }
+    }
+
     /** @brief The effects of its node, at work on this sound alone. */
     void SetEffects(std::vector<std::unique_ptr<CAkEffect>> Effects) noexcept { m_Effects = std::move(Effects); }
 
@@ -186,6 +199,7 @@ private:
     AkPlayingId m_PlayingId;
     std::unique_ptr<CAkVPLSrc> m_Source;
     CAkResampler m_Resampler;
+    AkSoundModulation m_Modulation;
     std::vector<std::unique_ptr<CAkEffect>> m_Effects;
     uint32_t m_ChannelCount = 0; // from the moment its source is there
     CAkSrcLpHpFilter m_Filter;

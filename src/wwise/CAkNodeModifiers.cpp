@@ -4,6 +4,8 @@
 #include <cmath>
 
 #include "capgras/Log.h"
+#include "wwise/CAkIndexable.h"
+#include "wwise/CAkModulator.h"
 #include "wwise/CAkRTPCMgr.h"
 #include "wwise/CAkStateMgr.h"
 
@@ -30,9 +32,9 @@ std::vector<AkRtpcSubscription> ReadRtpcList(AkRecordReader& Record)
             Point = Record.Read<AkRtpcPoint>();
         }
 
-        if (Curve.m_Type != AkRtpcSubscription::kGameValue)
+        if (Curve.m_Type != AkRtpcSubscription::kGameValue && Curve.m_Type != AkRtpcSubscription::kModulator)
         {
-            capgras::NotBuilt(0x14098D540, "sounds that follow a modulator: envelopes and slow waves");
+            capgras::NotBuilt(0x140984450, "sounds that follow a value of MIDI");
         }
     }
 
@@ -42,6 +44,21 @@ std::vector<AkRtpcSubscription> ReadRtpcList(AkRecordReader& Record)
 void CAkNodeModifiers::ReadRtpcs(AkRecordReader& Record)
 {
     m_Rtpcs = ReadRtpcList(Record);
+}
+
+void CAkNodeModifiers::ResolveModulators(const CAkIndexItem<CAkModulator>& Modulators)
+{
+    for (AkRtpcSubscription& Curve : m_Rtpcs)
+    {
+        const bool IsVolume = Curve.m_ParamId == AkParamId_Volume || Curve.m_ParamId == AkParamId_MakeUpGain;
+        CAkModulator* Modulator = Curve.m_Type == AkRtpcSubscription::kModulator ? Modulators.Find(Curve.m_RtpcId) : nullptr;
+
+        if (IsVolume && Modulator != nullptr && Modulator->CanMoveGain())
+        {
+            Curve.m_bIsGain = true;
+            Modulator->SetMovesGain();
+        }
+    }
 }
 
 void CAkNodeModifiers::ReadStateChunk(AkRecordReader& Record)
@@ -141,9 +158,21 @@ float CAkNodeModifiers::Sum(AkPropId Prop, AkParamId Param, const AkParamContext
 
     for (const AkRtpcSubscription& Curve : m_Rtpcs)
     {
-        if (Curve.m_ParamId == Param && Curve.m_Type == AkRtpcSubscription::kGameValue)
+        if (Curve.m_ParamId != Param)
+        {
+            continue;
+        }
+
+        if (Curve.m_Type == AkRtpcSubscription::kGameValue)
         {
             Value += Curve.Evaluate(Context.m_Values.GetValue(Curve.m_RtpcId, Context.m_ObjectId, Context.m_Tick));
+        }
+        else if (Curve.m_Type == AkRtpcSubscription::kModulator)
+        {
+            // 0x1409A9740 (read): what is done to the samples counts here as if the modulator were at its highest.
+            static constexpr float kHighest = 1.0f;
+            const float Moving = Context.m_pModulation != nullptr ? Context.m_pModulation->GetValue(Curve.m_RtpcId) : 0.0f;
+            Value += Curve.Evaluate(Curve.m_bIsGain ? kHighest : Moving);
         }
     }
 

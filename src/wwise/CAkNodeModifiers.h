@@ -8,8 +8,12 @@
 #include "wwise/AkTypes.h"
 #include "wwise/CAkTransition.h"
 
+class CAkModulator;
 class CAkRTPCMgr;
 class CAkState;
+
+template <typename T>
+class CAkIndexItem;
 
 /** @brief A curve point of an RTPC: from a game value to a property. */
 struct AkRtpcPoint
@@ -42,7 +46,8 @@ enum AkParamId : uint32_t
 /** @brief A property that follows a value of the game. */
 struct AkRtpcSubscription
 {
-    static constexpr uint8_t kGameValue = 0; // m_Type; else a value of MIDI or of a modulator
+    static constexpr uint8_t kGameValue = 0; // m_Type
+    static constexpr uint8_t kModulator = 2; // m_RtpcId is one; 1 is a value of MIDI
 
     uint32_t m_RtpcId;
     uint8_t m_Type;
@@ -51,6 +56,7 @@ struct AkRtpcSubscription
     uint32_t m_CurveId;
     uint8_t m_Scaling;
     std::vector<AkRtpcPoint> m_Points;
+    bool m_bIsGain = false; // a volume that follows a modulator frame by frame, and not here
 
     /** @brief The curve's height at Value, scaled. 0x140981080 (read). */
     float Evaluate(float Value) const noexcept;
@@ -68,12 +74,15 @@ struct AkStateGroupChunk
     std::map<uint32_t, CAkTransition> m_Current;         // by AkParamId: what the group adds now
 };
 
+class AkSoundModulation;
+
 /** @brief For whom and when a property is asked for. */
 struct AkParamContext
 {
     const CAkRTPCMgr& m_Values;
     AkGameObjectId m_ObjectId;
     uint32_t m_Tick;
+    const AkSoundModulation* m_pModulation = nullptr; // of the sound that asks
 };
 
 /** @brief What is done to a sound on the way out of a bus that mixes, or into the first one. */
@@ -109,6 +118,10 @@ public:
     /** @brief The two lists at the end of every node's and bus's record: RTPCs. 0x1409D4490 and 0x14099BAD0 (read). */
     void ReadRtpcs(AkRecordReader& Record);
     void ReadStateChunk(AkRecordReader& Record);
+
+    /** @brief Tells the curves apart that a modulator moves frame by frame, and tells the modulator. 0x14098D630 (read). */
+    void ResolveModulators(const CAkIndexItem<CAkModulator>& Modulators);
+    const std::vector<AkRtpcSubscription>& GetRtpcs(void) const noexcept { return m_Rtpcs; }
 
     /** @param ObjectId kAkInvalidGameObject for everything */
     void SetAkProp(AkPropId Prop, AkGameObjectId ObjectId, AkValueMeaning Meaning, float Value, uint32_t Milliseconds,

@@ -189,6 +189,8 @@ add_library(wwise STATIC
     src/wwise/CAkMediaCache.h
     src/wwise/CAkMeterFX.cpp
     src/wwise/CAkMeterFX.h
+    src/wwise/CAkModulator.cpp
+    src/wwise/CAkModulator.h
     src/wwise/CAkMusicCtx.cpp
     src/wwise/CAkMusicCtx.h
     src/wwise/CAkMusicNode.cpp

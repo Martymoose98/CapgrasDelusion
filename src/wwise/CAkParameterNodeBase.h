@@ -35,6 +35,10 @@ enum class AkHircType : uint8_t
     FxShareSet = 16,
     FxCustom = 17,
     AuxBus = 18,
+    LfoModulator = 19,
+    EnvelopeModulator = 20,
+    AudioDevice = 21,
+    TimeModulator = 22,
 };
 
 struct AkFxSlot
@@ -121,6 +125,7 @@ public:
 
     /** @brief What actions change while the game runs. */
     CAkNodeModifiers& GetModifiers(void) noexcept { return m_Modifiers; }
+    const CAkNodeModifiers& GetModifiers(void) const noexcept { return m_Modifiers; }
     const AkPositioning& GetPositioning(void) const noexcept { return m_Positioning; }
 
     /** @brief Volume and make-up gain of this node, of all above it and of the buses, in decibels. RTPCs and states are not in it yet. */

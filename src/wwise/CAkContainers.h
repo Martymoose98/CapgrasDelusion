@@ -21,6 +21,7 @@ struct AkPlayParams
     AkCurveInterpolation m_FadeCurve = AkCurveInterpolation::Linear;
     std::optional<CAkTransition> m_RunningFade;       // the rest of a fade of the sound before it; instead of m_FadeTime
     std::shared_ptr<CAkContinuation> m_Continuation; // what comes when this is over
+    bool m_bStartsModulators = true;                 // else it only shares what is still running
 };
 
 /** @brief Where a sequence stands. 0x1409C2D90 and 0x1409C1960 (read). */

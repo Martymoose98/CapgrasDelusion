@@ -55,6 +55,7 @@
 #include "wwise/CAkGuitarDistortionFX.h"
 #include "wwise/CAkLEngine.h"
 #include "wwise/CAkMeterFX.h"
+#include "wwise/CAkModulator.h"
 #include "wwise/CAkMusicRenderer.h"
 #include "wwise/CAkPBI.h"
 #include "wwise/CAkParameterEQFX.h"
@@ -1339,6 +1340,130 @@ static void TestSoundCrossFades(void)
     const auto PlainRun = std::make_shared<CAkContinuation>(*PlainNode, AkPlayParams());
     PlainRun->AddUser();
     CHECK(!CAkContinuation::TakeCrossFade(PlainRun) && !CAkContinuation::TakeCrossFade(nullptr));
+}
+
+/** @brief Envelopes, slow waves and time, who shares them, and a volume that follows one. */
+static void TestSoundModulators(void)
+{
+    static constexpr float kTolerance = 0.0001f;
+    static constexpr float kTickSeconds = 1024.0f / 48000.0f;
+    using Kind = CAkModulator::Kind;
+    using Scope = AkModulatorScope;
+
+    // The settings that differ from their defaults, then nothing by chance and no values of the game.
+    const auto Create = [](uint32_t Id, Kind Type, Scope Shared, std::initializer_list<std::pair<AkModulatorPropId, float>> Settings)
+    {
+        SoundRecord Record;
+        Record.Put(static_cast<uint8_t>(Settings.size() + 2)).Put(AkModulatorPropId_Scope).Put(AkModulatorPropId_StopsPlayback);
+
+        for (const auto& Setting : Settings)
+        {
+            Record.Put(Setting.first);
+        }
+
+        Record.Put(Shared).Put(0);
+
+        for (const auto& Setting : Settings)
+        {
+            Record.Put(Setting.second);
+        }
+
+        Record.Put<uint8_t>(0).Put<uint16_t>(0);
+        AkRecordReader Reader(Record.GetBytes());
+        auto Modulator = std::make_unique<CAkModulator>(Id, Type);
+        CHECK(Modulator->SetInitialValues(Reader));
+
+        return Modulator;
+    };
+
+    const auto Run = [](CAkModulatorCtx& Ctx, uint32_t TickCount)
+    {
+        std::vector<float> Values;
+
+        for (uint32_t Tick = 0; Tick < TickCount; ++Tick)
+        {
+            Ctx.Move();
+            Values.push_back(Ctx.GetValue());
+        }
+
+        return Values;
+    };
+
+    const auto IsNear = [](const std::vector<float>& Values, const std::vector<float>& Expected)
+    {
+        return std::equal(Values.begin(), Values.end(), Expected.begin(), Expected.end(),
+                          [](float Value, float Wanted) { return std::abs(Value - Wanted) < kTolerance; });
+    };
+
+    // Up in four ticks, by a quarter in the first half; down to 60 % in two.
+    const auto Envelope = Create(1, Kind::Envelope, Scope::Note,
+                                 { { AkModulatorPropId_EnvelopeAttack, 4 * kTickSeconds },
+                                   { AkModulatorPropId_EnvelopeAttackCurve, 25.0f },
+                                   { AkModulatorPropId_EnvelopeDecay, 2 * kTickSeconds },
+                                   { AkModulatorPropId_EnvelopeSustain, 60.0f } });
+    const std::shared_ptr<CAkModulatorCtx> Slow = CAkModulatorCtx::Create(*Envelope);
+    Slow->Start(0);
+    CHECK(IsNear(Run(*Slow, 7), { 0.125f, 0.25f, 0.625f, 1.0f, 0.8f, 0.6f, 0.6f }) && Slow->GetSamples().empty());
+
+    // A short one is worked out for every frame, from the frame on which its sound starts.
+    const auto Short = Create(2, Kind::Envelope, Scope::Note,
+                              { { AkModulatorPropId_EnvelopeAttack, kTickSeconds / 2 },
+                                { AkModulatorPropId_EnvelopeAttackCurve, 50.0f },
+                                { AkModulatorPropId_EnvelopeDecay, 0.0f },
+                                { AkModulatorPropId_EnvelopeSustain, 100.0f } });
+    Short->SetMovesGain();
+    const std::shared_ptr<CAkModulatorCtx> Quick = CAkModulatorCtx::Create(*Short);
+    Quick->Start(256);
+    Quick->Move();
+    const std::vector<float> Samples = Quick->GetSamples();
+    CHECK(Samples.size() == 1024 && Samples[255] == 0.0f && std::abs(Samples[512] - 0.5f) < kTolerance && Samples[800] == 1.0f);
+
+    // A quarter turn per tick, 40 % deep.
+    const auto Wave = Create(3, Kind::Lfo, Scope::Global,
+                             { { AkModulatorPropId_LfoDepth, 40.0f },
+                               { AkModulatorPropId_LfoAttack, 0.0f },
+                               { AkModulatorPropId_LfoFrequency, 48000.0f / 4096.0f } });
+    const std::shared_ptr<CAkModulatorCtx> Turning = CAkModulatorCtx::Create(*Wave);
+    Turning->Start(0);
+    CHECK(IsNear(Run(*Turning, 5), { 0.4f, 0.2f, 0.0f, 0.2f, 0.4f }));
+
+    // Seconds since the start, up to two and a half ticks.
+    const auto Time = Create(4, Kind::Time, Scope::Voice, { { AkModulatorPropId_TimeDuration, 2.5f * kTickSeconds } });
+    const std::shared_ptr<CAkModulatorCtx> Clock = CAkModulatorCtx::Create(*Time);
+    Clock->Start(0);
+    CHECK(IsNear(Run(*Clock, 4), { 0.0f, kTickSeconds, 2 * kTickSeconds, 2.5f * kTickSeconds }));
+
+    // The sounds of one event share an envelope, and a new event has its own. What only follows another sound sets nothing off.
+    CAkModulatorMgr Manager;
+    std::shared_ptr<CAkModulatorCtx> First = Manager.Start(*Envelope, { 7, 1, 1, true, 0 });
+    CHECK(Manager.Start(*Envelope, { 7, 1, 2, false, 0 }) == First && Manager.Start(*Envelope, { 7, 2, 3, true, 0 }) != First);
+    CHECK(!Manager.Start(*Envelope, { 7, 3, 4, false, 0 }));
+    CHECK(Manager.Start(*Time, { 7, 1, 1, true, 0 }) != Manager.Start(*Time, { 7, 1, 2, true, 0 }));
+    const std::shared_ptr<CAkModulatorCtx> Common = Manager.Start(*Wave, { 7, 1, 1, true, 0 });
+    CHECK(Manager.Start(*Wave, { 8, 2, 5, true, 0 }) == Common && Manager.GetCount() == 5);
+
+    // It moves while a sound wants it to, and the one for everything always does. What nobody holds is let go of.
+    First->Want();
+    Manager.Move();
+    Manager.Move();
+    CHECK(std::abs(First->GetValue() - 0.125f) < kTolerance && std::abs(Common->GetValue() - 0.2f) < kTolerance && Manager.GetCount() == 2);
+
+    // Volume from silence at 0 to unchanged at 1: the samples follow in a line from the last value to this one.
+    AkRtpcSubscription Curve = {};
+    Curve.m_RtpcId = 1;
+    Curve.m_Type = AkRtpcSubscription::kModulator;
+    Curve.m_Scaling = 2;
+    Curve.m_Points = { { 0.0f, -1.0f, 4 }, { 1.0f, 0.0f, 4 } };
+    AkSoundModulation Modulation;
+    Modulation.Add(1, First);
+    Modulation.AddGain(First, Curve);
+    Modulation.Want();
+    Manager.Move();
+    std::vector<float> Block(2 * 512, 1.0f);
+    Modulation.ApplyGains(Block.data(), 2, 512, 512);
+    CHECK(std::abs(Block[0] - 0.1875f) < kTolerance && Block[1] == Block[0] && std::abs(Block[2 * 511] - 0.25f) < 0.001f);
+    CHECK(std::abs(Modulation.GetPeakGain() - 0.25f) < kTolerance && Modulation.GetValue(1) == First->GetValue());
+    CHECK(Modulation.GetValue(9) == 0.0f);
 }
 
 /** @brief An event is over when neither an action nor a sound of it is left, and that is told once. */
@@ -3176,6 +3301,7 @@ int main(void)
     TestSoundValues();
     TestSoundContainers();
     TestSoundCrossFades();
+    TestSoundModulators();
     TestPlayingIds();
     TestTandaTracks();
     TestTandaMarkers();

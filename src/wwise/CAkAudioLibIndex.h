@@ -4,6 +4,7 @@
 #include "wwise/CAkEvent.h"
 #include "wwise/CAkFxBase.h"
 #include "wwise/CAkIndexable.h"
+#include "wwise/CAkModulator.h"
 #include "wwise/CAkParameterNodeBase.h"
 #include "wwise/CAkStateMgr.h"
 
@@ -18,6 +19,7 @@ public:
     CAkIndexItem<CAkState> m_States;
     CAkIndexItem<CAkFxBase> m_ShareSets; // plug-ins that several nodes can use
     CAkIndexItem<CAkFxBase> m_CustomFx;  // plug-ins of one node
+    CAkIndexItem<CAkModulator> m_Modulators;
     CAkIndexItem<CAkBus> m_Buses;
     CAkIndexItem<CAkParameterNodeBase> m_Nodes;
     CAkIndexItem<CAkEvent> m_Events;

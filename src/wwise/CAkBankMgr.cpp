@@ -357,6 +357,18 @@ bool CAkBankMgr::ProcessObject(AkHircType Type, uint32_t Id, std::span<const uin
                              auto Fx = std::make_unique<CAkFxBase>(Id);
                              return Fx->SetInitialValues(Record) ? std::move(Fx) : nullptr;
                          });
+    case AkHircType::LfoModulator:
+    case AkHircType::EnvelopeModulator:
+    case AkHircType::TimeModulator:
+        return AddObject(m_Index.m_Modulators, Id, Slot,
+                         [Id, Type, &Record](void)
+                         {
+                             const auto Kind = Type == AkHircType::LfoModulator        ? CAkModulator::Kind::Lfo
+                                               : Type == AkHircType::EnvelopeModulator ? CAkModulator::Kind::Envelope
+                                                                                       : CAkModulator::Kind::Time;
+                             auto Modulator = std::make_unique<CAkModulator>(Id, Kind);
+                             return Modulator->SetInitialValues(Record) ? std::move(Modulator) : nullptr;
+                         });
     case AkHircType::Event:
         return AddObject(m_Index.m_Events, Id, Slot,
                          [Id, &Record](void)
@@ -396,10 +408,11 @@ bool CAkBankMgr::ProcessObject(AkHircType Type, uint32_t Id, std::span<const uin
                              std::unique_ptr<CAkParameterNodeBase> Node = CreateNode(Type, Id);
                              const bool IsFine = Node->SetInitialValues(Record, m_Index);
                              NoteStates(Node->GetModifiers(), false);
+                             Node->GetModifiers().ResolveModulators(m_Index.m_Modulators);
                              return IsFine ? std::move(Node) : nullptr;
                          });
     default:
-        capgras::NotBuilt(0x1409BCC90, "Wwise's attenuations, modulators and output devices");
+        capgras::NotBuilt(0x1409BCC90, "Wwise's attenuations and output devices");
         return true;
     }
 }
@@ -418,6 +431,7 @@ void CAkBankMgr::ReleaseItems(CAkUsageSlot& Slot)
             CAkIndexItem<CAkFxBase>& Table = m_Index.m_ShareSets.Find(Fx->GetId()) == Fx ? m_Index.m_ShareSets : m_Index.m_CustomFx;
             Table.Release(Fx);
         }
+        void operator()(CAkModulator* Modulator) const { m_Index.m_Modulators.Release(Modulator); }
         void operator()(CAkBus* Bus) const { m_Index.m_Buses.Release(Bus); }
         void operator()(CAkParameterNodeBase* Node) const { m_Index.m_Nodes.Release(Node); }
         void operator()(CAkEvent* Event) const { m_Index.m_Events.Release(Event); }

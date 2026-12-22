@@ -38,6 +38,7 @@ void CAkAudioMgr::Term(void)
     m_Paused.clear();
     m_Music.Clear();
     m_Renderer.Clear();
+    m_Modulators.Clear();
     m_LEngine.Clear();
 }
 
@@ -175,6 +176,13 @@ void CAkAudioMgr::Perform(float* Output)
     ProcessPending();
     m_FadeTick = m_Tick + 1;
     m_Music.PerformNextFrame();
+
+    for (const std::unique_ptr<CAkPBI>& Sound : m_Renderer.GetSounds())
+    {
+        Sound->WantModulators();
+    }
+
+    m_Modulators.Move();
     m_Renderer.UpdateVirtual();
 
     for (CAkBus* Bus : m_DuckingBuses)
@@ -559,6 +567,7 @@ bool CAkAudioMgr::PlaySound(const CAkSound& Sound, const AkPlayParams& Params)
     Playing.SetPriority(Priority);
     Playing.SetVirtual(Admitted == CAkURenderer::Admission::PlayVirtual);
     Playing.FadeIn(Params.m_FadeTime, Params.m_FadeCurve, m_Tick);
+    StartModulators(Playing, Params);
 
     if (Params.m_Continuation)
     {
@@ -566,6 +575,41 @@ bool CAkAudioMgr::PlaySound(const CAkSound& Sound, const AkPlayParams& Params)
     }
 
     return true;
+}
+
+void CAkAudioMgr::StartModulators(CAkPBI& Sound, const AkPlayParams& Params)
+{
+    CAkModulatorMgr::Trigger Cause;
+    Cause.m_ObjectId = Params.m_Cause.GetObjectId();
+    Cause.m_PlayingId = Params.m_Cause.m_PlayingId;
+    Cause.m_SoundNumber = Sound.GetNumber();
+    Cause.m_bIsFirst = Params.m_bStartsModulators;
+    Cause.m_StartFrame = Params.m_Cause.m_LaunchFrame;
+    AkSoundModulation Modulation;
+
+    for (const CAkParameterNodeBase* Node = &Sound.GetNode(); Node != nullptr; Node = Node->GetParent())
+    {
+        for (const AkRtpcSubscription& Curve : Node->GetModifiers().GetRtpcs())
+        {
+            const bool IsMoved = Curve.m_Type == AkRtpcSubscription::kModulator;
+            const CAkModulator* Modulator = IsMoved ? m_Index.m_Modulators.Find(Curve.m_RtpcId) : nullptr;
+            const std::shared_ptr<CAkModulatorCtx> Ctx = Modulator != nullptr ? m_Modulators.Start(*Modulator, Cause) : nullptr;
+
+            if (!Ctx)
+            {
+                continue;
+            }
+
+            Modulation.Add(Curve.m_RtpcId, Ctx);
+
+            if (Curve.m_bIsGain)
+            {
+                Modulation.AddGain(Ctx, Curve);
+            }
+        }
+    }
+
+    Sound.SetModulation(std::move(Modulation));
 }
 
 void CAkAudioMgr::PrepareCrossFade(CAkPBI& Sound)
