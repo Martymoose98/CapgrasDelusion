@@ -27,6 +27,7 @@
 #include "game/CSnowCamera.h"
 #include "game/CTalkWindow.h"
 #include "game/CollisionWorld.h"
+#include "game/CPlayerParam.h"
 #include "game/CompanionMan.h"
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
@@ -385,6 +386,14 @@ void LevelViewTask::LogDeeds(void) noexcept
         m_PlayerLife = Life;
     }
 
+    const auto* const pNumbers = dynamic_cast<const CPlayerParam*>(Player.GetParameters());
+
+    if (const int32_t Magic = pNumbers != nullptr ? static_cast<int32_t>(pNumbers->GetMagic()) : 0; Magic != m_PlayerMagic)
+    {
+        capgras::Log("%.2f s: magic power of the player: %d", m_PlayedSeconds, Magic);
+        m_PlayerMagic = Magic;
+    }
+
     if (HitCount != m_HitCount)
     {
         capgras::Log("%.2f s: %zu hits in the world", m_PlayedSeconds, HitCount);
@@ -671,6 +680,19 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
         pPlayer->PlaceAt(Place, true);
         CSnowCamera::GetInstance().Follow(*pPlayer, pPlayer->GetPlayerNumber() == snow::PlayerSeed::kBoy);
         CameraManager::GetInstance().Update(0.0f);
+    }
+
+    // The map's script has taken book and magic away by now, if the story has not come so far.
+    if ((HasStarted || !m_ModelChoice.m_bRunsScript) && pPlayer != nullptr)
+    {
+        const std::vector<int32_t> Magics = std::exchange(m_ModelChoice.m_Magics, {});
+
+        for (size_t Slot = 0; Slot < Magics.size(); ++Slot)
+        {
+            GameProgress::GetInstance().GetData().m_bHasWhiteBook = 1;
+            GameProgress::GetInstance().SetMagicSlot(static_cast<int32_t>(Slot), Magics[Slot]);
+            GameProgress::GetInstance().SetMagic(Magics[Slot], true);
+        }
     }
 
     if (HasStarted && pPlayer != nullptr)

@@ -172,6 +172,7 @@ void ActorWhiteBook::ReturnToPlayer(void)
     if (m_Mode != Mode::Away && m_Mode != Mode::Follows)
     {
         SetMode(Mode::Follows, false);
+        m_pSetOfMagic = nullptr;
     }
 }
 
@@ -187,6 +188,12 @@ const BookLocationSet* ActorWhiteBook::FindSet(const char* Name) const noexcept
     const auto Found = std::find_if(Sets.begin(), Sets.end(), [Hash](const BookLocationSet& Set) { return Set.m_Name.m_Hash == Hash; });
 
     return Found != Sets.end() ? &*Found : nullptr;
+}
+
+void ActorWhiteBook::SetPlaceOfMagic(const char* SetName, const CVector& Direction) noexcept
+{
+    m_pSetOfMagic = SetName != nullptr ? FindSet(SetName) : nullptr;
+    m_WayOfMagic = { Direction.m_X, 0.0f, Direction.m_Z };
 }
 
 void ActorWhiteBook::ChooseSet(const char* Name) noexcept
@@ -207,7 +214,7 @@ const BookLocation* ActorWhiteBook::FindLocation(void) const noexcept
         return m_pLedPlace;
     }
 
-    const BookLocationSet* const pSet = m_pSet != nullptr ? m_pSet : FindSet(m_pSpec != nullptr ? m_pSpec->m_DefaultSet.Get() : nullptr);
+    const BookLocationSet* const pSet = m_pSetOfMagic != nullptr ? m_pSetOfMagic : m_pSet != nullptr ? m_pSet : FindSet(m_pSpec != nullptr ? m_pSpec->m_DefaultSet.Get() : nullptr);
 
     return pSet != nullptr ? &pSet->m_ByShooting[std::min<size_t>(m_ShootingMode, BookLocationSet::kShootingModes - 1)] : nullptr;
 }
@@ -394,7 +401,14 @@ void ActorWhiteBook::UpdateModel(float Seconds)
 CMatrix ActorWhiteBook::GetBase(const CActor& Owner) const noexcept
 {
     CMatrix Base = Owner.GetMatrix();
-    Base.SetColumn(kTranslationColumn, tp::K_MATH::Transform(Base, Owner.GetWaistOffset()));
+    const CVector Waist = tp::K_MATH::Transform(Base, Owner.GetWaistOffset());
+
+    if (m_pSetOfMagic != nullptr && tp::K_MATH::GetLength(m_WayOfMagic) > 0.0f)
+    {
+        Base = tp::K_MATH::MakeRotationY(std::atan2(m_WayOfMagic.m_X, m_WayOfMagic.m_Z));
+    }
+
+    Base.SetColumn(kTranslationColumn, Waist);
 
     return Base;
 }

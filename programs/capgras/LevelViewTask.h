@@ -63,6 +63,7 @@ struct ModelChoice
     bool m_bDashesByItself = false;    // whoever runs for some seconds
     std::string m_Call;                // a function of the map's script, called once when that is ready; empty: none
     float m_SecondsToCall = 0.0f;      // and has run for so long
+    std::vector<int32_t> m_Magics;      // on the four buttons, by the numbers of the save
     std::vector<int32_t> m_EnemyGroups; // of the map's table, put there at the same time
     bool m_bWatchesPeople = false;     // the log says how the people of the map get on
     bool m_bMovesPlayer = false;       // then m_Place is where the player goes when the script is ready
@@ -243,6 +244,7 @@ private:
     int32_t m_PlayerLife = 0;      // the player's, when it was last told
     bool m_bLogsEnemies = false;   // and how far away they are, every
     float m_NextPlaces = 0.0f;     // few seconds
+    int32_t m_PlayerMagic = -1;    // whole magic power of the player
     std::string m_Lives;           // and what life was left to the enemies
     CActor::Handle m_Model; // the character that is shown, one of ActorMan's
     int32_t m_Motion = -1;  // what it does

@@ -32,6 +32,16 @@ static Wish GetWishOfMagic(int32_t Magic) noexcept
     return Index >= 0 && Index < static_cast<int32_t>(std::size(kWishes)) ? static_cast<Wish>(kWishes[Index]) : Wish::None;
 }
 
+/** @brief And the other way round. 0x14063DB30 (read). */
+static int32_t GetMagicOfWish(Wish Which) noexcept
+{
+    static constexpr int32_t kMagics[] = { 3, 6, 5, 4, 10, 9, 7, 8 };
+
+    const int32_t Index = static_cast<int32_t>(Which) - static_cast<int32_t>(Wish::FirstMagic);
+
+    return Index >= 0 && Index < static_cast<int32_t>(std::size(kMagics)) ? kMagics[Index] : 0;
+}
+
 void ActorPlayable::SetInput(const PlayerInput& Input, float Seconds) noexcept
 {
     static constexpr float kFramesPerSecond = 60.0f;
@@ -194,8 +204,31 @@ bool ActorPlayable::CanDo(Wish Which, bool Always) const noexcept
         return true;
 
     default:
+        break;
+    }
+
+    if (Which < Wish::FirstMagic || Which > Wish::LastMagic)
+    {
         return false;
     }
+
+    const PlayableManager& Players = PlayableManager::GetInstance();
+    const auto* const pNumbers = dynamic_cast<const CPlayerParam*>(GetParameters());
+
+    if (pNumbers == nullptr || Players.GetBook() == nullptr || !Players.GetBook()->IsPresent())
+    {
+        return false;
+    }
+
+    if (const ActionMagicBase* const pMagic = m_Magic.Find(Which); pMagic != nullptr && pMagic->GetState() == ActionMagicBase::State::Held)
+    {
+        return true;
+    }
+
+    const MagicSpecPackage* const pSpec = Players.FindMagicSpec();
+
+    return pSpec != nullptr && GameProgress::GetInstance().HasMagic(GetMagicOfWish(Which)) &&
+           pNumbers->GetMagic() >= pSpec->GetHead(Which).m_Cost;
 }
 
 bool ActorPlayable::IsAskedFor(Wish Which) const noexcept
@@ -308,8 +341,143 @@ void ActorPlayable::DecideMoving(void)
     }
 }
 
+bool ActorPlayable::IsInAttack(void) const noexcept
+{
+    return dynamic_cast<const StateActionAttack*>(GetState()) != nullptr && !GetController().m_bMagicAsUsual;
+}
+
+/** @brief What a magic is called in the names of actions. 0x14063DA90 (read). */
+static AttackKey::Kind GetKindOfMagic(Wish Which) noexcept
+{
+    static constexpr int32_t kKinds[] = { 2, 3, 4, 5, 6, 7, 8, 9 };
+
+    const int32_t Index = static_cast<int32_t>(Which) - static_cast<int32_t>(Wish::FirstMagic);
+
+    return static_cast<AttackKey::Kind>(kKinds[std::clamp(Index, 0, static_cast<int32_t>(std::size(kKinds)) - 1)]);
+}
+
+bool ActorPlayable::LetMagicGo(Wish Which, AttackKey::Press How)
+{
+    using Situation = AttackKey::Situation;
+
+    const ActionStateController& Controller = GetController();
+    const AttackKey& Last = Controller.m_LastAttack;
+
+    AttackKey Key;
+    Key.m_Step = 1;
+    Key.m_Press = How;
+    Key.m_Place = GetAirTime() > 0.0f ? AttackKey::Place::Air : AttackKey::Place::Ground;
+    Key.m_Kind = GetKindOfMagic(Which);
+    Key.m_Situation = Situation::Usual;
+    Key.m_DodgeSide = AttackKey::kNoSide;
+
+    if (IsInAttack())
+    {
+        const bool IsAfterBlow = Last.IsValid() && (Last.m_Kind == AttackKey::Kind::Light || Last.m_Kind == AttackKey::Kind::Heavy);
+        Key.m_Situation = IsAfterBlow ? Situation::InAttack : Situation::JustGuard;
+    }
+    else if (Controller.m_bOutOfJump)
+    {
+        Key.m_Situation = Situation::Jump;
+    }
+    else if (Controller.m_bDashes)
+    {
+        Key.m_Situation = Situation::Dash;
+    }
+    else if (Controller.m_bOutOfDodge)
+    {
+        Key.m_Situation = Situation::Dodge;
+        Key.m_DodgeSide = Controller.m_DodgeSide;
+    }
+
+    if (!Key.Resolve(*this))
+    {
+        return false;
+    }
+
+    RequestState(std::make_unique<StateActionAttack>(*this, Key, Which));
+
+    return true;
+}
+
+bool ActorPlayable::DecideMagic(Wish Which)
+{
+    using State = ActionMagicBase::State;
+    using Press = AttackKey::Press;
+
+    ActionMagicBase* const pMagic = m_Magic.Find(Which);
+    const WishButton Button = GetWishButton(Which, true);
+    const bool IsBlast = Which == Wish::FirstMagic;
+
+    // The blast is let go whatever the player does, the others when the action lets them in.
+    if (pMagic != nullptr && pMagic->GetState() == State::Held && CanDo(Which, IsBlast))
+    {
+        if (!pMagic->IsHasty() && !Button.m_bReleased && Button.m_bHeld)
+        {
+            if (pMagic->ChangesStance())
+            {
+                capgras::NotBuilt(0x1406CF3BE, "the pose of the player while a charge is held (StateActionMagicCharge)");
+            }
+
+            return false;
+        }
+
+        if (!IsBlast)
+        {
+            if (LetMagicGo(Which, pMagic->IsQuick() ? Press::Pressed : Press::Charged))
+            {
+                return true;
+            }
+
+            pMagic->SetState(State::Ends);
+
+            return false;
+        }
+
+        if (IsInAttack() && GetController().m_Cancel.AllowsPressed(Which))
+        {
+            if (LetMagicGo(Which, pMagic->GetSteps() > 0 ? Press::Charged : Press::Pressed))
+            {
+                return true;
+            }
+
+            pMagic->SetState(State::Shoots);
+        }
+        else if (!pMagic->IsHasty())
+        {
+            pMagic->SetState(State::Shoots);
+        }
+
+        return false;
+    }
+
+    if (GetController().m_bIsMagicAction)
+    {
+        return false;
+    }
+
+    // While another one is held the button has to go down for this one.
+    const bool IsAsked = m_Magic.FindHeld() != nullptr ? Button.m_bPressed : Button.m_bHeld;
+
+    if (IsAsked && CanDo(Which, true))
+    {
+        m_Magic.Begin(Which, IsInAttack());
+    }
+    else if (IsAsked && Button.m_bPressed && GameProgress::GetInstance().HasMagic(GetMagicOfWish(Which)))
+    {
+        capgras::NotBuilt(0x1406CA720, "what is said when there is not enough power for a magic");
+    }
+
+    return false;
+}
+
 void ActorPlayable::DecideWishes(void)
 {
+    if (IsForbidden(Forbidden_Magic) && !m_Magic.IsEmpty())
+    {
+        m_Magic.Clear();
+    }
+
     if (!AreHandsFree() || IsStatusReserved())
     {
         DecideMoving();
@@ -317,7 +485,19 @@ void ActorPlayable::DecideWishes(void)
         return;
     }
 
-    // The first one that is let in wins. Not built: magic goes before all of these, and after the blows the finisher.
+    // In the order of the buttons; two of them can lie on one magic only when a script wants it.
+    for (const FightButton Button : { FightButton::Slot1, FightButton::Slot2, FightButton::Slot3, FightButton::Slot4 })
+    {
+        if (const Wish Which = GetWishOf(Button); Which >= Wish::FirstMagic && Which <= Wish::LastMagic)
+        {
+            if (DecideMagic(Which))
+            {
+                return;
+            }
+        }
+    }
+
+    // The first one that is let in wins. Not built: after the blows the finisher.
     for (const Wish Which : { Wish::Light, Wish::Heavy })
     {
         if (DecideBlow(Which))

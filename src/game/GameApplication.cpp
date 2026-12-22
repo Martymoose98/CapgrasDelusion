@@ -9,6 +9,7 @@
 #include "game/AppSceneEnvironmentManager.h"
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
+#include "game/BulletMan.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
 #include "game/CameraShaker.h"
@@ -250,6 +251,7 @@ void GameApplication::OnFinalize(void)
     snow::PlayableManager::GetInstance().Finalize();
     snow::GameDifficult::GetInstance().Finalize();
     WeaponMan::GetInstance().Finalize();
+    BulletMan::GetInstance().Finalize();
     FlagPoints::GetInstance().Finalize();
     CSnowCamera::GetInstance().Finalize();
     AppDecalManager::GetInstance().Finalize();

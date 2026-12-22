@@ -76,6 +76,8 @@ struct ActionStateController
     bool m_bIsBeginning = false;                  // +0x3B3, the first action of walking or running goes on
     MoveSetting m_Setting = MoveSetting::ByStick; // +0x3D0
     bool m_bOutOfJump = false;                    // +0x3B2, the next blow is AttackKey::Situation::Jump
+    bool m_bIsMagicAction = false;                // +0x41E, the action belongs to a magic
+    bool m_bMagicAsUsual = false;                 // +0x3C0, in a blow, from its RaiseFlag::Flag_MagicAsUsual on
     bool m_bOutOfDodge = false;                   // +0x3C3, or Situation::Dodge
     int32_t m_DodgeSide = 0;                      // +0x3C4
     uint16_t m_MayBeCut = 0;                      // +0x3D4, a bit for each mode

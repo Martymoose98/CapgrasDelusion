@@ -19,6 +19,7 @@
 #include "game/CSnowCamera.h"
 #include "game/CameraShaker.h"
 #include "game/CompanionMan.h"
+#include "game/BulletMan.h"
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
@@ -126,6 +127,7 @@ void CGameTask::Update(float DeltaSeconds)
             snow::FootStepPrinter::GetInstance().LoadFiles();
             AppDecalManager::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
+            BulletMan::GetInstance().LoadFiles();
             CompanionMan::GetInstance().Load();
             FlagPoints::GetInstance().LoadFiles();
 
@@ -451,6 +453,7 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     Players.UpdateModel(DeltaSeconds);
     snow::FootStepPrinter::GetInstance().Update(DeltaSeconds);
     Actors.Execute(DeltaSeconds);
+    BulletMan::GetInstance().Execute(DeltaSeconds);
     DamageMan::GetInstance().Execute();
     Actors.Update(DeltaSeconds);
     StageWind::GetInstance().Update(DeltaSeconds);
@@ -492,6 +495,7 @@ void CGameTask::ReleaseMap(void)
     snow::PlayableManager::GetInstance().RemovePlayer();
     CameraManager::GetInstance().Remove(CSnowCamera::GetInstance());
     StateMessages::GetInstance().Clear();
+    BulletMan::GetInstance().Clear();
     DamageMan::GetInstance().Clear();
     snow::HitStop::GetInstance().Clear();
     snow::BattleStatus::GetInstance().Clear();

@@ -1,8 +1,8 @@
 # The magic of the book
 
-What the player does with the four shoulder buttons beside guarding and evading. Built so far: which magic lies on which button, and magic
-power that comes back. The magics themselves are not (section 5 has the order). How sure each claim is: *measured* (counted or computed, can
-be done again), *read* (seen in the code, at the address), *inferred*.
+What the player does with the four shoulder buttons beside guarding and evading. Built so far: which magic lies on which button, magic
+power that is spent and comes back, bullets, the dark blast and the dark lance (section 5 has what comes next). How sure each claim is:
+*measured* (counted or computed, can be done again), *read* (seen in the code, at the address), *inferred*.
 
 ## 1. Which there are
 
@@ -41,7 +41,21 @@ library's script teaches the blast, the lance and the hand, and events in other 
 | 2 | it shoots |
 | 3 | it ends, and the book goes back to the player's side |
 
-The blast shoots in state 0, too, one shot after the other for as long as the button is held.
+The blast shoots in state 0, too, one shot after the other for as long as the button is held. It needs no action of the player: let go, it
+goes to state 2 at once, and there a charged one goes off. The others ask for an action when the button is let go and what the player is
+doing lets them in: "blance_trg_def_g_c01_begin" for a button that was only touched, less than +0x08 of the head (0.25 s), "crg" for one that
+was held (0x1406CDEC0, read). When that action begins the magic is in state 1, and when it ends in state 2 (0x140587580, 0x140587430, read).
+
+What a charge costs is set aside while the button is held (0x1405673C0, 0x1405670D0) and paid when it is let go (0x140566B90, read). The blast
+pays for each shot: 2 for the first, 1 for the others, 15 for the charged one. While it is held magic power comes back as if nothing were
+held (0x14053BFB0, read). The flag that stands for "nothing is left" (+0x2C of the recovery) is asked for, but the only place that writes
+it by its address is the constructor (measured): whoever has no power left goes on shooting with what comes back.
+
+**The dark lance** (0x140574870, 0x140575F40, 0x140574270, read). A lance for the start and one for each second, eight at most, wait in half a circle a
+metre round a middle by the book, the first behind it and looking ahead. The flag 139 of the player's action lets them fly: the circle turns,
+a full one in 1.1 s, and each lance flies when it has come to the front, 140 m/s for 0.3 s, through everybody up to a wall. Their hits are
+blows like those of a weapon, by the row at +0x1A8 of their part of the spec, with the attack for magic. Where they wait is the same as in
+the game's own code in an emulator (measured).
 
 ## 3. Bullets
 
@@ -58,6 +72,23 @@ in three tables of `snow/struct2bin/struct_2_bin` (measured):
 | `ShootAbilityOrigin` | 231 of 60 bytes | how many, how long after each other, in which pattern, at whom, and which bullet |
 | `BulletAbilityOrigin` | 222 of 236 bytes | what one is: how it flies, how large and fast it is, how long it lasts, its effects |
 | `BulletAbilityEffectOrigin` | 224 of 544 bytes | how it looks |
+
+**Shots** (0x140312C90, read). A row of `ShootAbility` says whom the bullets may hit (+0x30, unless who shoots says it), at whom they are
+aimed if nobody is given (+0x28: 1 by chance, 2 the nearest, within +0x34 metres and a cone of +0x38 degrees), and in which pattern (+0x08).
+Of the patterns one like the other (0) and the fan (3, 4) are built: +0x14 degrees from one to the next, the middle first, then left and
+right in turn. +0x0C turns all of them up, +0x24 is the time between them. The blast's charged one is a fan of five.
+
+**A bullet's frame** (0x140317640, 0x14031AF80, read): its time goes on, its flight says where it wants to go, a ray from its last place to
+the next one asks the collision (walls, floors, boxes), then it goes there and puts a hit into DamageMan, as the attacker; whom it
+strikes for is its shooter. All of its hits have one number, so nobody is hit twice before +0x44 of its row is over. The first one who is hit
+ends it, but for +0x1C more. When it ends it hits once more where it is, and goes three frames later.
+
+**To an aim** (flight 5, 0x140320DA0, read): in each 1/60 s the direction goes +0x10 of the way to the aim, after +0x0C seconds, for +0x08 seconds
+or for ever. While it turns sharply it is slower, down to 0.3. Speeds are in km/h. Where bullets 110 and 112 are after up to 60 frames is
+the same as in the game's own code in an emulator, within 0.0001 m, and so is the hit that they make (measured).
+
+In C++: `BulletMan`, `CBulletCtrl`, `CNormalBullet`, `BulletAims`, `BulletAbility.h`. For an enemy's shot: `BulletMan::Make` with a `BulletShot`, from
+a state while the actors decide.
 
 ## 4. Magic power
 
@@ -81,34 +112,20 @@ Commands: `_SetMagicSlot` puts one on a button, and with that it is learned; `_L
 
 Not built: the words on weapons that make it come back faster; what a charge has set aside, and its marks on the gauge.
 
-## 5. What comes next, and how far it is read
+## 5. What comes next
 
-In the order in which the story needs it: the manager of the bullets and the maker, straight flight first; the controller, the states and
-the blast, tapped, held and charged, with what it costs; then the hand, the execution and the lance. Nothing of it is built. What follows is
-read, unless it says otherwise.
+In the order in which the story needs it: the hand, the execution; then the others.
 
-**The maker** (0x140312C90) takes the number of a row, a factor for the strength, the handle of who shoots, a place with its direction, and
-what may be left out: a list of up to 64 aims, one target, a mask of the kinds that it may hit, and an order of 72 bytes (a kind, an
-attribute, a speed and a life of its own, or -1). Without a mask the row's +0x30 says whom it is for. It draws nothing and flies nothing: it
-chooses the pattern and calls the function that makes one bullet, as often as the row says.
+**Not built of bullets**: the other ways to fly (9 and 13 jump off walls), the patterns 1, 2, 5 and 6, a player's shot that is turned to an
+enemy ahead (+0x10 of the row, 0x140314060), marks and shaken cameras (0x14031D520), effects on the ground, bullets that heal, barriers that
+others put up, hits that destroy bullets (0x14036F9B0), and the player among those whom a shot finds by itself.
 
-| Row of `ShootAbilityOrigin` | |
-|---|---|
-| +0x00, +0x04 | its number, the number of the bullet |
-| +0x08 | the pattern, 0 to 6: 0 one like the other (0x14031E6D0), 1 and 2 (0x14031DE60), 3 and 4 (0x14031E560), 5 directions worked out before (0x14031E040), 6 (0x14031CD00) |
-| +0x0C | turned about its way, in degrees |
-| +0x10 | above 0: a player's shot is turned up or down to who is aimed at, or along the ground |
-| +0x20, +0x24 | how many, and the seconds between them |
-| +0x28, +0x2C, +0x34, +0x38 | how the aims are looked for if none are given (0x1403138E0, inferred) |
+**Not built of the player's magics**: the pose while a charge is held (`StateActionMagicCharge`, 0x1406CF3BE), the marks in the picture and whom
+they find (0x140542E20), maps that are seen from above or from the side (+0x6B775), the book's light, the sound of charging (5101), what is
+said when there is no power (0x1406CA720), and that a lance gets shorter in a wall (0x140577700).
 
-**The manager** (0x141164D80): 0x140317640 goes through the list, begins the bullets that are new (slot 162), looks whether the two that a
-bullet knows are still there (shooter and target, inferred), and moves the bullets; 0x140318D70 calls slot 239 of each at the end of the
-frame. `CNormalBullet` (vtable 0x140B78780) has 12 functions that are neither `CActor`'s nor `CBulletCtrl`'s. Not read: those functions, the
-ways to fly, and how a bullet finds whom it hits.
+**Inferred**: how the book is turned while it aims; that a lance aims over the ground when that is nearer than +0x30 of its part, 8 m; what
++0x28 of an order (1 to 3 for the blast's shots) is for is not known.
 
-**The blast**: 0x140567F60 begins it, 0x140567790 is its frame, 0x140568450 a shot, 0x140568030 the charged one, 0x140568C90 aims. Its
-numbers are the first part of the spec: the first shot comes at once, the second after +0x3C (0.22 s), the others every +0x40 (0.105 s); the
-charged one uses row +0x30 (112) and lasts +0x0C (1 s). Rows 113 and 114 (+0x24, +0x28) are the shots while it is held (inferred). It pays
-for each shot, 2, and for the charged one +0x38, 15, by slot 33 of `CPlayerParam`. Other magics set their cost aside while they are held,
-when they begin (0x1405673C0) and at each step (0x1405670D0): `CPlayerParam` +0x20, +0x60 and +0x64. Not read: the shots and the aiming in
-full, the controller's frame (0x14053E560), and who lets go of a magic.
+To try them: `capgras --view A_NORTH_FIELD_01 --entrance 1 --scripts --magic 3,6 --enemies 100 --place -24,,47,180,0`, and then Q and E. In
+the prologue the map's own script takes the magics away again.

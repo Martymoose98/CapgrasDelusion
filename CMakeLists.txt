@@ -631,6 +631,10 @@ add_library(game STATIC
     src/game/ActionEffects.cpp
     src/game/ActionEffects.h
     src/game/ActionStateController.h
+    src/game/ActionMagic.cpp
+    src/game/ActionMagic.h
+    src/game/ActionMagicController.cpp
+    src/game/ActionMagicController.h
     src/game/ActionSounds.cpp
     src/game/ActionSounds.h
     src/game/ActionTargets.cpp
@@ -683,6 +687,13 @@ add_library(game STATIC
     src/game/BattleGauges.h
     src/game/ButtonSelectionController.cpp
     src/game/ButtonSelectionController.h
+    src/game/BlackLance.cpp
+    src/game/BlackLance.h
+    src/game/BulletAbility.h
+    src/game/BulletAims.cpp
+    src/game/BulletAims.h
+    src/game/BulletMan.cpp
+    src/game/BulletMan.h
     src/game/ButtonHelp.cpp
     src/game/ButtonHelp.h
     src/game/ButtonSigns.cpp
@@ -721,6 +732,8 @@ add_library(game STATIC
     src/game/CActorVehicleHits.cpp
     src/game/CActorWeapon.cpp
     src/game/CActorWeapon.h
+    src/game/CBulletCtrl.cpp
+    src/game/CBulletCtrl.h
     src/game/CCamera.cpp
     src/game/CCamera.h
     src/game/CChainCollision.cpp
@@ -740,6 +753,8 @@ add_library(game STATIC
     src/game/CLightMan.h
     src/game/CModelMotionManager.cpp
     src/game/CModelMotionManager.h
+    src/game/CNormalBullet.cpp
+    src/game/CNormalBullet.h
     src/game/CParamSetForVehicle.cpp
     src/game/CParamSetForVehicle.h
     src/game/CPathCamera.cpp
@@ -867,6 +882,8 @@ add_library(game STATIC
     src/game/LoadingScreen.cpp
     src/game/LoadingScreen.h
     src/game/LookDirection.h
+    src/game/MagicSpec.cpp
+    src/game/MagicSpec.h
     src/game/MapInfoWindow.cpp
     src/game/MapInfoWindow.h
     src/game/MapPaths.cpp
@@ -1172,6 +1189,10 @@ add_executable(combat_tests tests/combat_tests.cpp)
 target_link_libraries(combat_tests PRIVATE game capgras_options)
 add_test(NAME combat_tests COMMAND combat_tests)
 
+add_executable(magic_tests tests/magic_tests.cpp)
+target_link_libraries(magic_tests PRIVATE game capgras_options)
+add_test(NAME magic_tests COMMAND magic_tests)
+
 add_executable(companion_tests tests/companion_tests.cpp)
 target_link_libraries(companion_tests PRIVATE game capgras_options)
 add_test(NAME companion_tests COMMAND companion_tests)
@@ -1209,7 +1230,7 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT capgras_files)
 set_target_properties(lua zstd_decoder PROPERTIES FOLDER third_party)
 
-foreach(TARGET_NAME bones_tests enlighten libtp wwise game capgras_files combat_tests icon_from_game effect_tests enlighten_tests libtp_tests
+foreach(TARGET_NAME bones_tests enlighten libtp wwise game capgras_files combat_tests magic_tests icon_from_game effect_tests enlighten_tests libtp_tests
         rhi_tests scene_tests script_tests talk_tests)
     get_target_property(TARGET_SOURCES ${TARGET_NAME} SOURCES)
     source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${TARGET_SOURCES})

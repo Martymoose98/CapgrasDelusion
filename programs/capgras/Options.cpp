@@ -298,6 +298,7 @@ const char* Options::GetUsage(void) noexcept
            "point of the map's script (1 is where most are entered): nierB, or the --player nierT, nierY, nierF or kaineE.\n"
            "--weapon <number>[,drawn] gives the player another weapon than the save's, 0 to 50, at first in the hand if wanted;\n"
            "--book the book that flies along, --kaine lets her go along.\n"
+           "--magic <number>,... puts magic on the buttons slot1 to slot4: 3 the dark blast, 6 the dark lance, 1 to guard, 2 to evade.\n"
            "Then the game's camera follows, and it is played: W, A, S, D or the left stick walk, Alt slowly, the space bar or A\n"
            "jumps, twice, the mouse, the arrows or the right stick turn the camera. With --camera the view stays.\n"
            "With --auto-dash whoever runs for three seconds dashes: an option of the game's settings, off in a new save.\n"
@@ -577,6 +578,12 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--enemies")
     {
         return ParseNumbers(Value, m_Model.m_EnemyGroups);
+    }
+    else if (Name == "--magic")
+    {
+        m_Model.m_bHasBook = true;
+
+        return ParseNumbers(Value, m_Model.m_Magics) && m_Model.m_Magics.size() <= GameSaveData::kMagicSlotCount;
     }
     else if (Name == "--flags")
     {
