@@ -597,8 +597,17 @@ uint32_t CActor::GetCeilingGroups(void) const noexcept
     return ToMask(CollisionGroup::Wall) | ToMask(CollisionGroup::CharacterWall) | ToMask(CollisionGroup::ComputerWall);
 }
 
-int32_t CActor::HandleScriptMessage(int32_t Number, int32_t /*Value*/)
+int32_t CActor::HandleScriptMessage(int32_t Number, int32_t Value)
 {
+    static constexpr int32_t kIsInWay = 208;
+
+    if (Number == kIsInWay)
+    {
+        SetInWay(Value != 0);
+
+        return 0;
+    }
+
     capgras::NotBuilt(0x1400E23B0 + static_cast<uint64_t>(Number),
                       ("what a script tells an actor: message " + std::to_string(Number)).c_str());
 

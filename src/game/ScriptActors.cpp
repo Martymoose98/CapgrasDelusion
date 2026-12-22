@@ -404,6 +404,7 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
     if (!IsPerson && pKind == nullptr)
     {
         capgras::NotBuilt(0x14014AE40, "what animals and most enemies do by themselves: here they only stand");
+        pActor->SetKind(CActor::Kind_Default); // these are no things, only their classes are not built
     }
 
     const int32_t Standing = PlayStanding(*pActor, Somebody.m_Motion);

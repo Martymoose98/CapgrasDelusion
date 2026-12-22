@@ -7,6 +7,7 @@
 #include "game/CSteeringState.h"
 #include "game/CaviaRandom.h"
 #include "game/CollisionWorld.h"
+#include "game/StateMessages.h"
 
 using tp::K_MATH::CVector;
 
@@ -270,6 +271,16 @@ bool CStateSeekByPath_Human::Execute(CActorVehicle& Who, float Seconds)
     const bool IsDone = Who.GetSteering().IsDone();
     m_Frames = Seconds * kFramesPerSecond;
 
+    if (m_ThroughSeconds > 0.0f)
+    {
+        m_ThroughSeconds -= Seconds;
+
+        if (m_ThroughSeconds <= 0.0f)
+        {
+            Who.SetInWay(true);
+        }
+    }
+
     switch (m_Doing)
     {
     case Doing::Plans:
@@ -379,3 +390,29 @@ bool CStateSeekByPath_Human::Execute(CActorVehicle& Who, float Seconds)
 }
 
 void CStateSeekByPath_Human::LastUpdate(CActorVehicle& /*Who*/) { m_Ahead.Step(m_Frames); }
+
+void CStateSeekByPath_Human::Exit(CActorVehicle& Who) { Who.SetInWay(true); }
+
+bool CStateSeekByPath_Human::HandleMessage(CActorVehicle& Who, const StateMessage& Message)
+{
+    static constexpr float kThroughSeconds = 3.0f;
+
+    const CActor* const pOther = Message.m_Number == StateMessage::kTouched ? CActor::Find(Message.m_From) : nullptr;
+
+    if (pOther == nullptr || GetQuarter(Who, pOther->GetPosition()) != Quarter::Ahead)
+    {
+        return false;
+    }
+
+    if (!m_Way.empty() && (pOther->GetKind() & CActor::Kind_Player) == 0)
+    {
+        Who.SetInWay(false);
+        m_ThroughSeconds = kThroughSeconds;
+    }
+    else
+    {
+        Begin(Who, Doing::Stands);
+    }
+
+    return true;
+}

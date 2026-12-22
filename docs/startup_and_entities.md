@@ -299,9 +299,22 @@ result does not lead through a wall; if it does, there is no way at all.
 falls for seven without getting anywhere goes back to the last one.
 
 **Others in the way** (0x140671680, 0x14014E240, 0x140148EF0; `src/game/ActorCrowd.h`): to each other actors are spheres with a weight, 70 for
-the player, 200 for a person, 10 to 500 for the rest. Whoever would end inside a heavier one is moved out of it over the ground, and pushes
-the lighter ones aside, with those that they run into. If one of them cannot give way the player stops where the two touch; somebody ahead
-is slid along once, and a second one ends the way.
+the player, 200 for a person, 10 to 500 for the rest, and a size: 0.8 m for the player and 0.5 m for a person, so these two stay 1.3 m
+apart. Whoever would end inside a heavier one is moved out of it over the ground, and pushes the lighter ones aside, with those that they
+run into. If one of them cannot give way the player stops where the two touch; somebody ahead is slid along once, and a second one ends the
+way.
+
+**The others among themselves** (0x14014D890, 0x14014DAC0, 0x14014B7A0; `src/game/ActorMovement.h`): people and enemies go their way one after
+the other, the 16 nearest to the player first. Each looks for the first one ahead that its new place would be inside of: the player,
+wherever that is, then its neighbours in this list, 12 up and 12 down, in the village 6. It goes on beside that one, no further than it
+wanted to go, and if somebody is there, too, it stops. Weight does not count here, and nobody is pushed: only the player pushes. After 80
+ways in a frame the rest have to wait; the things that scripts place are of a kind (0x100) that takes no turn, or the walkers of a full town
+would never get one. These numbers are a table's, a row for each of 19 maps and one for all others
+(`actor_movement_param.bxon`). Who is turned aside or stopped hears of it (message 0x3E), and so does whom the player runs into.
+
+Who is in the way at all is up to each: people and enemies have two switches, to be gone round and to go round others, and lose them when
+they die or ride. Who walks a path and has somebody else in front goes through everybody for three seconds, but stops for the player
+(0x1401EF0C0). The player loses the switches at doors and on ladders, and for 0.13 s after a script has let go.
 
 **Water and sand** (0x14066BE20, its end): a trigger with a number under the player, or closer than half a step, ends in
 `StateActionDrawn`: the action `drawn_water` or `drawn_sand`, and the script's own `PlayerDrawnCallback` with the number, which decides what
@@ -353,7 +366,8 @@ code in an emulator and here: no difference beyond the last digit. And both came
 same player on the same levels: 3,000 frames of standing, walking, turning by stick and by mouse agree to a hundredth of a millimetre, near
 walls to a fifth of one; with rows of a map in between, too, but for a pitch limit that follows another one, which retail heeds a frame
 later. 800 random groups of up to 20 actors round the player push each other as in the game's code, to the last bit, and the two ways between
-cameras agree in 60 random cases. Not built: locking on to an enemy and making room for a group of them, the rails, and the cameras that look
+cameras agree in 60 random cases. So do 180 lists of up to 40 people that go their way at once, 2,487 in all, a quarter of them in
+somebody's way. Not built: locking on to an enemy and making room for a group of them, the rails, and the cameras that look
 at an enemy.
 
 ### 4.4 What differs, in one table

@@ -21,7 +21,6 @@ struct StateMessage
     static constexpr int32_t kEndScript = 0x14;      // 0x1406E8BC0 and 0x1406E8840
     static constexpr int32_t kStartScript = 0x1D; // 0x14070B2B0 and 0x1407073E0
     static constexpr int32_t kAtWall = 0x23;      // with the CollisionHit: 0x140199400
-    static constexpr int32_t kTouched = 0x3E;     // by whom it is from: 0x140199300
     static constexpr int32_t kOutside = 0x3F;     // has left the area where it may go: 0x14019B090
 
     // The player speaks to somebody, with a SpokenTo; and it is over, whatever is still to be said. 0x1402FE7A0 and 0x1402FE720.
@@ -32,6 +31,9 @@ struct StateMessage
     // Somebody says a page, and is done with it; with the number of the motion for it (int32_t). 0x1401EF2D0.
     static constexpr int32_t kTalkMotion = 0x50;
     static constexpr int32_t kStandMotion = 0x51;
+
+    // From somebody who is in the way, or into whom it has run; with a TouchDetails. 0x140199300 and 0x14019B050.
+    static constexpr int32_t kTouched = 0x3E;
 
     // While a script leads, with a snow::ScriptAction.
     static constexpr int32_t kScriptStay = 0x55;
@@ -44,6 +46,12 @@ struct StateMessage
     int32_t m_Number = 0;             // +0x10
     float m_Delay = 0.0f;             // +0x14
     const void* m_pDetails = nullptr; // +0x18, only until it is handled; one with a delay has none
+};
+
+/** @brief The details of StateMessage::kTouched. */
+struct TouchDetails
+{
+    bool m_bStops = false; // else it goes on beside the other one
 };
 
 /** @brief The details of StateMessage::kSpokenTo. */

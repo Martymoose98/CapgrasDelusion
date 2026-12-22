@@ -308,6 +308,8 @@ void ActorPlayable::ResetStatus(void)
     m_WaitingAction.reset();
     m_ScriptAction = {};
     m_NoJumpSeconds = 0.0f;
+    m_PassingSeconds = 0.0f;
+    SetInWay(true);
 
     // Down to the ground if it is not there.
     if (IsInAir())
@@ -368,6 +370,7 @@ bool ActorPlayable::ExecuteThird(float Seconds)
 void ActorPlayable::PrepareExecute(float Seconds)
 {
     m_NoJumpSeconds = std::max(m_NoJumpSeconds - Seconds, 0.0f);
+    m_PassingSeconds = std::max(m_PassingSeconds - Seconds, 0.0f);
     m_ForbiddenNow = m_ForbiddenByScript | (m_NoJumpSeconds > 0.0f ? Forbidden_Jump | Forbidden_SecondJump : 0u);
     UpdateReserved();
     m_Hands = AreHandsFree() && !IsStatusReserved() ? m_Input : PlayerInput();

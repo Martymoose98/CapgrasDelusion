@@ -67,6 +67,25 @@ public:
     /** @brief 370: how it takes hits. 0x140673FF0 (read). The row has to stay. */
     void SetDamageSpec(const DamageSpec& Spec) noexcept { m_pDamageSpec = &Spec; }
 
+    /**
+     * @brief 43 and 47: whether it goes round others, and they round it: 0x1406BE720 (read). Not built: in the boat it does not while it is
+     * in the air (+0x6B778), if a script says so.
+     */
+    bool IsSolid(void) const noexcept override
+    {
+        return m_bIsSolid && m_bIsInWay && CollidesWithLevel() && m_PassingSeconds <= 0.0f;
+    }
+    bool KeepsOthersOut(void) const noexcept override { return IsSolid(); }
+
+    /** @brief 506: what its states say, 0x1406CC360 (read): at a door, on a ladder and the like it goes through others. */
+    void SetSolid(bool Value) noexcept { m_bIsSolid = Value; }
+
+    /** @brief 40: 0x1406CC2D0 (read). */
+    void SetInWay(bool Value) noexcept override { m_bIsInWay = Value; }
+
+    /** @brief For so long it goes through others. +0x6B94C. */
+    void SetPassingSeconds(float Seconds) noexcept { m_PassingSeconds = Seconds; }
+
     /** @brief The next hit throws it over, however weak it is. For a script. */
     void SetThrownByNextHit(bool Value) noexcept { m_bIsThrownByNextHit = Value; }
 
@@ -327,6 +346,9 @@ private:
     uint32_t m_ForbiddenNow = 0;      // +0x6B754
     uint32_t m_ForbiddenByScript = 0; // +0x6B75C
     float m_NoJumpSeconds = 0.0f;     // +0x6B954
+    float m_PassingSeconds = 0.0f;    // +0x6B94C
+    bool m_bIsSolid = true;           // +0x6B750
+    bool m_bIsInWay = true;           // +0x6B751
     bool m_bIsForcedToStay = false;   // +0x5FE1A
 
     uint8_t m_PlayerNumber = 0;                                         // PlayerSeed::m_Number

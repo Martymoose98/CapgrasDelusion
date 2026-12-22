@@ -144,7 +144,19 @@ float CActorVehicle::GetLifeShare(void) const noexcept
     return Most > 0 ? static_cast<float>(m_Numbers.GetLife()) / static_cast<float>(Most) : 1.0f;
 }
 
-void CActorVehicle::OnTouch(CActor& Other) { StateMessages::GetInstance().Send(StateMessage::kTouched, Other, *this); }
+void CActorVehicle::OnTouch(CActor& Other)
+{
+    static constexpr TouchDetails kStops = { true };
+
+    StateMessages::GetInstance().Send(StateMessage::kTouched, Other, *this, &kStops);
+}
+
+void CActorVehicle::OnBlocked(CActor& Other)
+{
+    static constexpr TouchDetails kGoesOn = { false };
+
+    StateMessages::GetInstance().Send(StateMessage::kTouched, Other, *this, &kGoesOn);
+}
 
 bool CActorVehicle::IsInMoveArea(void) const
 {

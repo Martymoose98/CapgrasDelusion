@@ -63,8 +63,8 @@ static bool AreFilesLoading(void)
 {
     return StageEnvironmentManager::GetInstance().IsLoading() || snow::WindAreaSettingMan::GetInstance().IsLoading() ||
            snow::app_physics_bone_manager::GetInstance().IsLoading() || CSnowCamera::GetInstance().AreFilesLoading() ||
-           camera_shaker::GetInstance().AreFilesLoading() || WeaponMan::GetInstance().AreFilesLoading() ||
-           CompanionMan::GetInstance().IsLoading() || FlagPoints::GetInstance().IsLoading();
+           camera_shaker::GetInstance().AreFilesLoading() || ActorMan::GetInstance().GetMovement().AreFilesLoading() ||
+           WeaponMan::GetInstance().AreFilesLoading() || CompanionMan::GetInstance().IsLoading() || FlagPoints::GetInstance().IsLoading();
 }
 
 void CGameTask::Update(float DeltaSeconds)
@@ -110,6 +110,7 @@ void CGameTask::Update(float DeltaSeconds)
             snow::GameDifficult::GetInstance().LoadFiles();
             CSnowCamera::GetInstance().LoadFiles();
             camera_shaker::GetInstance().LoadFiles();
+            ActorMan::GetInstance().GetMovement().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
             CompanionMan::GetInstance().Load();
@@ -323,6 +324,7 @@ void CGameTask::BeginMap(void)
 
     if (m_Entrance)
     {
+        ActorMan::GetInstance().GetMovement().BeginMap(m_MapName);
         FlagPoints::GetInstance().BeginMap(m_MapName);
         PlacePlayer();
     }

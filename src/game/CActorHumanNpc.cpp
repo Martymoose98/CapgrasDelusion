@@ -131,11 +131,13 @@ private:
 
 CActorHumanNpc::CActorHumanNpc(void) : m_Wishes(*this)
 {
+    static constexpr float kKilograms = 200.0f; // 0x1401EE540. The player has 70, so nobody is pushed off his place
+
     SetKind(Kind_Person);
     m_Radius = 0.5f;
     m_HitRadius = 0.5f;
+    m_Weight = kKilograms;
     m_WaistOffset = { 0.0f, 1.0f, 0.0f };
-    m_Weight = 200.0f; // the player, with 70, does not push them away
     m_Wishes.SetGlobal(std::make_unique<CGlobalState_H_NPC>(m_Wishes, m_Plan));
 }
 

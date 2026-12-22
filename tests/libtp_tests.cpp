@@ -36,13 +36,16 @@
 #include "game/ActorActionBody.h"
 #include "game/ActorCrowd.h"
 #include "game/ActorMan.h"
+#include "game/ActorMovement.h"
 #include "game/ActorPlayable.h"
 #include "game/BgManager.h"
 #include "game/CActor.h"
+#include "game/CActorHumanNpc.h"
 #include "game/CActorModelBase.h"
 #include "game/CCamera.h"
 #include "game/CHandleMan.h"
 #include "game/CModelMotionManager.h"
+#include "game/CStateSeekByPath.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
 #include "game/CameraShakes.h"
@@ -66,6 +69,7 @@
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/StateActionMove.h"
+#include "game/StateMessages.h"
 #include "game/TextTable.h"
 #include "game/TitleMenu.h"
 #include "libtp/effect_lib/EmtPlayer.h"
@@ -6505,6 +6509,155 @@ static void TestActorCrowd(void)
     CHECK(!Light.HasWay());
 }
 
+/** @brief Who walks by itself gives way to the player and to others, stops when somebody else is there, too, and pushes nobody. */
+static void TestActorMovement(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+
+    class Person final : public CActor
+    {
+    public:
+        Person(float X, float Z)
+        {
+            m_WaistOffset = { 0.0f, 1.0f, 0.0f };
+            m_Radius = 0.5f;
+            m_Matrix.SetColumn(tp::K_MATH::kTranslationColumn, { X, 0.0f, Z });
+        }
+
+        bool IsSolid(void) const noexcept override { return m_bIsSolid; }
+        bool KeepsOthersOut(void) const noexcept override { return m_bKeepsOthersOut; }
+        bool CollidesWithLevel(void) const noexcept override { return false; }
+        void OnTouch(CActor&) override { ++m_Touched; }
+        void OnBlocked(CActor&) override { ++m_Blocked; }
+
+        bool m_bIsSolid = true;
+        bool m_bKeepsOthersOut = true;
+        int32_t m_Touched = 0;
+        int32_t m_Blocked = 0;
+    };
+
+    ActorMovement Movement;
+    const auto Go = [&Movement](Person& Who, const tp::K_MATH::CVector& Way, std::vector<CActor*> All)
+    {
+        Who.SetWay(Way);
+        Movement.Begin(std::move(All), {});
+        const std::vector<CActor*>& List = Movement.GetActors();
+        Movement.Move(static_cast<size_t>(std::find(List.begin(), List.end(), &Who) - List.begin()), kSeconds, 0);
+    };
+
+    // The nearest to the player come first.
+    Person Far(0.0f, 9.0f);
+    Person Near(0.0f, 2.0f);
+    Movement.Begin({ &Far, &Near }, {});
+    CHECK(Movement.GetActors() == std::vector<CActor*>({ &Near, &Far }));
+    Movement.Forget(Near);
+    CHECK(Movement.GetActors()[0] == nullptr);
+
+    // Alone it goes where it wants to.
+    Person Walker(0.0f, 0.0f);
+    Go(Walker, { 0.0f, 0.0f, 0.1f }, { &Walker, &Far });
+    CHECK(IsWithin(Walker.GetPosition().m_Z, 0.1f) && Walker.m_Blocked == 0);
+
+    // Past somebody who stands a little to the side, no further than it wanted, and that one stays where it is.
+    Person Aside(0.3f, 1.05f);
+    Go(Walker, { 0.0f, 0.0f, 0.1f }, { &Walker, &Aside });
+    CHECK(Walker.GetPosition().m_X < 0.0f && Walker.m_Blocked == 1 && Walker.m_Touched == 0);
+    CHECK(tp::K_MATH::GetLength(Walker.GetLastWay()) <= 0.1001f && Aside.GetPosition().m_X == 0.3f && !Aside.HasWay());
+    CHECK(tp::K_MATH::GetLength(Walker.GetPosition() - Aside.GetPosition()) >= 1.0f);
+
+    // Between two it stops. Of whom goes away nobody takes notice.
+    Person Middle(0.0f, 0.0f);
+    Person Left(-0.45f, 0.95f);
+    Person Right(0.45f, 0.95f);
+    Go(Middle, { 0.0f, 0.0f, 0.1f }, { &Middle, &Left, &Right });
+    CHECK(Middle.GetPosition().m_Z == 0.0f && Middle.m_Blocked == 2 && Middle.m_Touched == 1);
+    Go(Middle, { 0.0f, 0.0f, -0.1f }, { &Middle, &Left, &Right });
+    CHECK(IsWithin(Middle.GetPosition().m_Z, -0.1f));
+
+    // One that keeps nobody out goes through all, but hears of the first.
+    Middle.m_bKeepsOthersOut = false;
+    Middle.m_Touched = 0;
+    Go(Middle, { 0.0f, 0.0f, 0.2f }, { &Middle, &Left, &Right });
+    CHECK(IsWithin(Middle.GetPosition().m_Z, 0.1f) && Middle.m_Touched == 1);
+
+    // Those that are not solid are not there. After the last way of a frame nobody moves any more.
+    Middle.m_bKeepsOthersOut = true;
+    Left.m_bIsSolid = Right.m_bIsSolid = false;
+    Go(Middle, { 0.0f, 0.0f, 0.2f }, { &Middle, &Left, &Right });
+    CHECK(IsWithin(Middle.GetPosition().m_Z, 0.3f));
+
+    ActorStageMoveParam Row = {};
+    Movement.TakeRow(Row);
+    Go(Middle, { 0.0f, 0.0f, 0.2f }, { &Middle });
+    CHECK(IsWithin(Middle.GetPosition().m_Z, 0.3f) && !Middle.HasWay());
+
+    // People are in the way unless they are told not to be, and heavier than the player.
+    CActorHumanNpc Villager;
+    CHECK(Villager.IsSolid() && Villager.KeepsOthersOut() && Villager.GetWeight() == 200.0f);
+    Villager.HandleScriptMessage(208, 0);
+    CHECK(!Villager.IsSolid() && !Villager.KeepsOthersOut());
+}
+
+/** @brief Whoever walks a path stops for the player and goes through anybody else for three seconds, but only if they are in front. */
+static void TestWalkersInWay(void)
+{
+    static constexpr float kSeconds = 0.5f;
+    static constexpr uint32_t kPointCount = 2;
+    static constexpr int32_t kThroughSteps = 6; // three seconds
+
+    std::vector<uint8_t> File(2 * sizeof(uint32_t) + kPointCount * sizeof(uint32_t));
+    memcpy(File.data(), "CPFd", 4);
+    memcpy(File.data() + sizeof(uint32_t), &kPointCount, sizeof(kPointCount));
+    AppendPathPoint(File, 0, { 0.0f, 0.0f, 0.0f }, 1, { 1 });
+    AppendPathPoint(File, 1, { 0.0f, 0.0f, 30.0f }, 0, { 0 });
+    const PathGraph Net = PathGraph::Read(File);
+
+    CActorHumanNpc Walker;
+    CActorHumanNpc Ahead;
+    CActorHumanNpc Behind;
+    Ahead.SetPosition({ 0.0f, 0.0f, 1.0f });
+    Behind.SetPosition({ 0.0f, 0.0f, -1.0f });
+
+    const auto Touch = [&Walker](CStateSeekByPath_Human& Way, const CActor& Other)
+    { return Way.HandleMessage(Walker, { Other.GetHandle(), Walker.GetHandle(), StateMessage::kTouched, 0.0f, nullptr }); };
+
+    // Without a way yet they only stop.
+    CStateSeekByPath_Human Way(Net, 1, false);
+    CHECK(Touch(Way, Ahead) && Walker.IsSolid());
+
+    // The first steps may stand a while; then there is a way.
+    CollisionWorld::GetInstance().RemoveAll();
+    Way.Enter(Walker);
+
+    for (int32_t Step = 0; Step < 20; ++Step)
+    {
+        Walker.GetSteering().LastUpdate(kSeconds);
+        Walker.GetSteering().Execute(kSeconds);
+        Way.Execute(Walker, kSeconds);
+    }
+
+    CHECK(!Touch(Way, Behind) && Walker.IsSolid());
+    CHECK(Touch(Way, Ahead) && !Walker.IsSolid() && !Walker.KeepsOthersOut());
+
+    for (int32_t Step = 0; Step < kThroughSteps; ++Step)
+    {
+        CHECK(!Walker.IsSolid());
+        Way.Execute(Walker, kSeconds);
+    }
+
+    CHECK(Walker.IsSolid() && Walker.KeepsOthersOut());
+
+    // The player is not gone through.
+    Ahead.SetKind(CActor::Kind_Player);
+    CHECK(Touch(Way, Ahead) && Walker.IsSolid());
+
+    // Whoever stops walking is in the way again.
+    Ahead.SetKind(CActor::Kind_Person);
+    CHECK(Touch(Way, Ahead) && !Walker.IsSolid());
+    Way.Exit(Walker);
+    CHECK(Walker.IsSolid());
+}
+
 /** @brief What scripts make the player do: walk to a place, look round, play an action; then the hands count again. */
 static void TestScriptMode(void)
 {
@@ -6901,6 +7054,8 @@ int main(void)
     TestStickHistory();
     TestPlayerDashes();
     TestActorCrowd();
+    TestActorMovement();
+    TestWalkersInWay();
     TestScriptMode();
     TestActionPushes();
     TestCameraShakes();

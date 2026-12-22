@@ -89,10 +89,13 @@ private:
 CActorMachomanLeader::CActorMachomanLeader(void) : m_Wishes(*this)
 {
     static constexpr float kWaistHeight = 1.3f; // 0x140B2C2E0
+    static constexpr float kKilograms = 100.0f; // 0x1401FD120
 
     SetKind(Kind_Enemy);
     m_WaistOffset = { 0.0f, kWaistHeight, 0.0f };
+    m_Radius = 1.0f;
     m_HitRadius = 1.0f;
+    m_Weight = kKilograms;
 
     // 0x1401FBD30 (read).
     GetNumbers().SetDistances({ .m_AttackReach = 4.0f, .m_Roll_maybe = 8.0f, .m_Dash = 10.0f, .m_Far = 40.0f });

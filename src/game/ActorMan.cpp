@@ -4,12 +4,14 @@
 #include <iterator>
 
 #include "capgras/Log.h"
+#include "game/ActorPlayable.h"
 #include "game/CActorDoor.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CActorMachomanLeader.h"
 #include "game/CActorModelBase.h"
 #include "game/CActorPartner.h"
 #include "game/CScriptMan.h"
+#include "game/PlayableManager.h"
 
 ActorMan& ActorMan::GetInstance(void)
 {
@@ -25,7 +27,12 @@ static std::unique_ptr<CActor> CreateByNumber(ActorMan::ClassNumber Number)
     switch (Number)
     {
     case ActorMan::ClassNumber::Event:
-        return std::make_unique<CActorModelBase>(kEventChannels);
+    {
+        auto Thing = std::make_unique<CActorModelBase>(kEventChannels);
+        Thing->SetKind(CActor::Kind_Event);
+
+        return Thing;
+    }
 
     case ActorMan::ClassNumber::Kaine:
         return std::make_unique<CActorKaine>();
@@ -71,6 +78,7 @@ void ActorMan::Remove(CActor& Actor, bool Now)
         return;
     }
 
+    m_Movement.Forget(Actor);
     std::unique_ptr<CActor> Owned = std::move(*Found);
     m_Actors.erase(Found);
     Owned->OnRemove();
@@ -89,6 +97,7 @@ void ActorMan::DeleteRemoved(void)
 
 void ActorMan::DeleteAll(void) noexcept
 {
+    m_Movement.Clear();
     m_Actors.clear();
     m_Removed.clear();
 }
@@ -131,7 +140,6 @@ void ActorMan::Execute(float Seconds)
     }
 }
 
-/** @brief Not built: actors push each other out of the way (0x140148C50 and 0x14014B7A0). */
 void ActorMan::Update(float Seconds)
 {
     if ((CScriptMan::GetInstance().GetPause() & (CScriptMan::Pause_Actors | CScriptMan::Pause_Fight)) != 0)
@@ -139,10 +147,20 @@ void ActorMan::Update(float Seconds)
         return;
     }
 
+    static constexpr uint32_t kMovesAlone = CActor::Kind_Player | CActor::Kind_Level | CActor::Kind_Event;
+
+    std::vector<CActor*> Together;
+
     for (const std::unique_ptr<CActor>& Actor : m_Actors)
     {
         if (!TakesPart(*Actor))
         {
+            continue;
+        }
+
+        if ((Actor->GetKind() & kMovesAlone) == 0)
+        {
+            Together.push_back(Actor.get());
             continue;
         }
 
@@ -156,6 +174,26 @@ void ActorMan::Update(float Seconds)
         }
 
         Actor->LastUpdate(Own);
+    }
+
+    const CActor* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+    m_Movement.Begin(std::move(Together), pPlayer != nullptr ? pPlayer->GetPosition() : tp::K_MATH::CVector{});
+
+    for (size_t Index = 0; Index < m_Movement.GetActors().size(); ++Index)
+    {
+        // Another one may have had it removed.
+        if (CActor* const pActor = m_Movement.GetActors()[Index]; pActor != nullptr)
+        {
+            const float Own = Seconds * pActor->GetSpeed();
+            pActor->UpdateModel(Own);
+
+            if (!pActor->IsMovedByScene())
+            {
+                m_Movement.Move(Index, Seconds, m_Frame);
+            }
+
+            pActor->LastUpdate(Own);
+        }
     }
 
     ++m_Frame;

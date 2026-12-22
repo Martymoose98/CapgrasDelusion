@@ -34,13 +34,13 @@ ActorCrowd ActorCrowd::Find(const CVector& Place, const CActor& Except)
     return Crowd;
 }
 
-/** @brief The end of 0x140148EF0: over the ground for those who stand, and any way for those who fly. */
+/** @brief The end of 0x140148EF0: over the ground, and any way for those who hold on to a wall. */
 static CVector GetPlaceOutside(const CActor& Pushed, const CVector& Center, float Distance) noexcept
 {
     const CVector Waist = Pushed.GetWaist();
     CVector Away = Waist - Center;
 
-    if (Pushed.IsFlying_maybe())
+    if (Pushed.IsClimbing_maybe())
     {
         return Center + tp::K_MATH::GetDirection(Away) * (Distance + kGap);
     }
