@@ -900,6 +900,8 @@ add_library(game STATIC
     src/game/ScriptEventItem.h
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
+    src/game/ScriptPathScenes.cpp
+    src/game/ScriptPathScenes.h
     src/game/ScriptScenes.cpp
     src/game/ScriptScenes.h
     src/game/ScriptShapes.cpp

@@ -98,6 +98,9 @@ public:
     /** @brief How it moves. +0x15898. */
     CStateMachine<CActorVehicle>& GetSteering(void) noexcept { return m_Steering; }
 
+    /** @brief The part of its life that it still has; all of it for who has no numbers. 0x1400B5890 (read at its callers). */
+    float GetLifeShare(void) const noexcept override;
+
     /** @brief Life, attack and the rest. They count only for who has been given them, with SetParameters: enemies. +0x150E8. */
     CParamSetForVehicle& GetNumbers(void) noexcept { return m_Numbers; }
 
@@ -144,6 +147,9 @@ public:
      * led does not hear it, and then the script is told at once that it is done, which is ours.
      */
     void DoForScript(const snow::ScriptAction& Action);
+
+    /** @brief Whether a script leads it. */
+    virtual bool IsLed(void) const noexcept { return false; }
 
     /** @brief Whether a script leads from now on. 0x1406E8840 and 0x1407073E0 (read). */
     void SetScriptMode(bool IsOn);

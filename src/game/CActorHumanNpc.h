@@ -84,8 +84,7 @@ public:
     /** @brief 372: 0x1401EE3A0 (read). */
     bool HandleStateMessage(const StateMessage& Message) override { return m_Wishes.HandleMessage(Message); }
 
-    /** @brief Whether a script leads them. */
-    bool IsLed(void) const noexcept { return dynamic_cast<const CStateScript_Human*>(m_Wishes.GetCurrent()) != nullptr; }
+    bool IsLed(void) const noexcept override { return dynamic_cast<const CStateScript_Human*>(m_Wishes.GetCurrent()) != nullptr; }
 
     /** @brief Like others with a number of their own, if the model can: in 0x140311500 (read). */
     MotionNumber GetStandNumber(void) override

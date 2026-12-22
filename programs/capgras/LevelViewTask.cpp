@@ -841,21 +841,21 @@ void LevelViewTask::LogPeople(float Seconds, double Milliseconds)
 }
 
 /**
- * @brief For tests, with --call: how whoever a script leads gets on. Their feet do not slide if the lower one of the two stays where it is
- * while they go on.
+ * @brief For tests, with --call or --people: how whoever a script leads gets on. Their feet do not slide if the lower one of the two stays
+ * where it is while they go on.
  */
 void LevelViewTask::LogLedPeople(float Seconds)
 {
     static constexpr float kInterval = 0.5f;
 
-    if (!m_bLogsLedPeople)
+    if (!m_bLogsLedPeople && !m_ModelChoice.m_bWatchesPeople)
     {
         return;
     }
 
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
     {
-        auto* const pPerson = dynamic_cast<CActorHumanNpc*>(Actor.get());
+        auto* const pPerson = dynamic_cast<CActorVehicle*>(Actor.get());
 
         if (pPerson == nullptr || !pPerson->IsLed() || !pPerson->GetMotion().IsCreated())
         {

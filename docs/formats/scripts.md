@@ -127,7 +127,8 @@ is in the table of people (0x1401EFDC0, read):
 
 A script can take over:
 then somebody is in the state `CStateScript`, walks where they are told, turns round, plays a motion, and the script goes on when that is
-done (0x1401D1340 and 0x1401A69A0, read). Who has not arrived after twice the time that the way takes is put there.
+done (0x1401D1340 and 0x1401A69A0, read). Who has not arrived after twice the time that the way takes is put there. For enemies there
+are commands of the same kind, which take the first one with the script's number (0x1407073E0, read).
 
 **Small scenes** hold what is always in the same place. They are `EVMT` files in one PACK, `snow/scene/emt_all`, 315 in all, most of them
 named `<map>_emt<number>.emtl`. A scene is a list of nodes, and a node's name says what stands there: `actor_<model>_<number>`,
@@ -150,6 +151,12 @@ leads to another map.
 **Scenes of the story** are asked for with a number and the name of a function, which is called when the scene is over (0x140428470, read).
 None is built yet: each is over at once, and the script goes on with that function. So the story goes from the first scene to the first
 fight without a picture of what happens between.
+
+**Scenes along a path** are short ones in the map itself: `snow/path/<level>_path000_scrl`, one file each. It begins with `CPF`, a byte 2, the
+number of nodes and where each begins. A node is a camera, the player or a model; it has the number of an enemy at +0x24 (below 0 for
+none), the model's name at +0x28, the number of its keys at +0x68, and from +0x6C on the keys with 176 bytes each, which begin with a
+matrix of nine numbers and a place. An enemy of such a scene stays when it is over, and the script knows it as 1001 (0x14040C5F0 and
+0x1404259C0, read). That is how the giant of the first map comes. The scenes themselves are not built.
 
 **Walls that nobody sees**: boxes, capsules and spheres in eight groups, in the way of the player, of those whom the computer moves, or of
 all (0x1406E6680, read).
@@ -218,7 +225,7 @@ Compared in the same way (measured):
 
 The places with a button were only read, not compared.
 
-Up to the end of `start` the maps' scripts reach **276** different commands, and **195** of them are built, which make 96 of 100 calls
+Up to the end of `start` the maps' scripts reach **276** different commands, and **200** of them are built, which make 96 of 100 calls
 there. That is the measure of progress; the tool prints it, together with what the scripts do in the ten seconds after that.
 
 ## 8. tagscript, the language of the actors

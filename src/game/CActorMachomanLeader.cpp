@@ -51,7 +51,7 @@ public:
             return true;
 
         case StateMessage::kStartScript:
-            m_Machine.Change<CStateScript_Human>();
+            m_Machine.SetCurrent(std::make_unique<CStateScript_Human>()); // at once: what it shall do follows in the same frame
 
             return true;
 
@@ -96,6 +96,11 @@ void CActorMachomanLeader::Begin(void)
 {
     m_Wishes.SetGlobal(std::make_unique<CStateGlobal_MML>(m_Wishes));
     m_Wishes.SetCurrent(std::make_unique<CStateBattleEmpty_Human>());
+}
+
+bool CActorMachomanLeader::IsLed(void) const noexcept
+{
+    return dynamic_cast<const CStateScript_Human*>(m_Wishes.GetCurrent()) != nullptr;
 }
 
 bool CActorMachomanLeader::ExecuteFourth(float Seconds)

@@ -29,6 +29,7 @@
 #include "game/LevelCameras.h"
 #include "game/MapPaths.h"
 #include "game/PlayableManager.h"
+#include "game/ScriptPathScenes.h"
 #include "game/ScriptSounds.h"
 #include "game/SkipMan.h"
 #include "game/SnowEffectMan.h"
@@ -118,6 +119,7 @@ void CGameTask::Update(float DeltaSeconds)
         }
 
         MapPaths::GetInstance().LoadFiles();
+        ScriptPathScenes::GetInstance().LoadFiles(m_MapName);
 
         capgras::NotBuilt(0x1400720C0, "AppSceneEnvironmentManager's part of loading a map: sky and clouds");
         m_Step = Step::LevelLoaded;
@@ -173,7 +175,7 @@ void CGameTask::Update(float DeltaSeconds)
         // Where retail waits for the meshes was not seen; it does without those that are not there.
         if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading() &&
             !SnowEffectMan::GetInstance().IsLoading() && !LevelCameras::GetInstance().IsLoading() &&
-            !MapPaths::GetInstance().IsLoading() && !WeaponMan::GetInstance().IsLoading())
+            !MapPaths::GetInstance().IsLoading() && !ScriptPathScenes::GetInstance().IsLoading() && !WeaponMan::GetInstance().IsLoading())
         {
             m_FilesSeconds = m_MapWatch.GetSeconds();
             BeginMap();

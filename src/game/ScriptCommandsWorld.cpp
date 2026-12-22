@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/BattleStatus.h"
 #include "game/BgManager.h"
 #include "game/CLightMan.h"
 #include "game/CScriptMan.h"
@@ -395,6 +396,12 @@ static bool WaitForFade(ScriptCall&)
     return !ScreenFade::GetInstance().IsDone();
 }
 
+/** @brief 0x1406F6DB0 (read). */
+static void SetBattleField(ScriptCall& Call)
+{
+    snow::BattleStatus::GetInstance().SetForced(Call.GetInt(0) != 0, snow::PlayableManager::GetInstance().FindBattleSetting());
+}
+
 static constexpr ScriptCommand kWorldCommands[] = {
     { "_ActivateLightWithGroup", &SwitchLights<true> },
     { "_DeactivateLightWithGroup", &SwitchLights<false> },
@@ -404,6 +411,7 @@ static constexpr ScriptCommand kWorldCommands[] = {
     { "_CreateUniqueEffectToWorld", &CreateEffectAtPlace<true> },
     { "_GetUniqueEffectPosition", &GetEffectPosition },
     { "_LoadEffectData", &LoadEffects },
+    { "_SetBattleField", &SetBattleField },
     { "_RemoveEffect", &RemoveEffectGroup },
     { "_RemoveEffectAll", &RemoveEffectGroups },
     { "_RemoveUniqueEffect", &RemoveEffect },

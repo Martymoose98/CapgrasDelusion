@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -65,6 +66,19 @@ public:
         Once = 0,
         Always = 1,
     };
+
+    /** @brief How a value is compared with that of a script. The numbers are retail's (0x140412690, read). */
+    enum class Comparison : int32_t
+    {
+        Equal = 0,
+        Other = 1,
+        AtLeast = 2,
+        Above = 3,
+        AtMost = 4,
+        Below = 5,
+    };
+
+    static bool Compare(Comparison How, float Left, float Right) noexcept;
 
     /** @brief What happens round the scripts in a frame. */
     struct Frame
@@ -134,6 +148,9 @@ public:
     /** @brief Looks what has happened. 0x140412690 (read). */
     void Update(const Frame& Now);
 
+    /** @brief What calls a function of the script later, by Request; nothing for an empty name. 0x140411C20 (read at its callers). */
+    static std::function<void(void)> MakeRequest(std::string Function);
+
     /** @brief The next function to call, if there is one. 0x140413260 (read). */
     std::optional<Call> TakeNext(bool TimersPaused);
 
@@ -157,6 +174,8 @@ private:
         int32_t m_Number = 0;          // +0x50
         int32_t m_LastNumber = 0;      // of a row of groups; they keep their numbers at +0x54 to +0x5C
         int32_t m_MostLeft = 0;        // of the groups
+        Comparison m_Comparison = Comparison::Equal; // of a life with m_Value
+        float m_Value = 0.0f;                        // the same place as m_Seconds
         bool m_bWasInside = false;     // +0x54
         float m_Seconds = 0.0f;        // +0x60
         float m_SecondsLeft = 0.0f;    // +0x64

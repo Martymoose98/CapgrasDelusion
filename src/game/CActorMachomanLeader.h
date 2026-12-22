@@ -19,6 +19,8 @@ public:
     /** @brief 372: 0x1401FCFB0 (read). */
     bool HandleStateMessage(const StateMessage& Message) override { return m_Wishes.HandleMessage(Message); }
 
+    bool IsLed(void) const noexcept override;
+
     /** @brief 157 and 158: 0x1401FE930 and 0x1401FFA60 (read): first what it wants, then how it moves. */
     bool ExecuteFourth(float Seconds) override;
     void UpdateModel(float Seconds) override;

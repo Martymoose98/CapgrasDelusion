@@ -18,6 +18,7 @@
 #include "game/ScriptCommands.h"
 #include "game/ScriptEffects.h"
 #include "game/ScriptEventItem.h"
+#include "game/ScriptPathScenes.h"
 #include "game/ScriptScenes.h"
 #include "game/ScriptShapes.h"
 #include "libtp/fnd/Hash.h"
@@ -491,6 +492,7 @@ void CScriptMan::Update(float DeltaSeconds)
 void CScriptMan::Unload(void) noexcept
 {
     ScriptScenes::GetInstance().Clear();
+    ScriptPathScenes::GetInstance().Clear();
     ScriptShapes::GetInstance().Clear();
     ScriptEffects::GetInstance().Clear();
     ScriptActors::GetInstance().Clear();
