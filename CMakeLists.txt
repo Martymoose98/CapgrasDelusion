@@ -31,10 +31,12 @@ add_library(capgras_options INTERFACE)
 target_compile_options(capgras_options INTERFACE /W4 /WX /permissive- /utf-8 /Zc:__cplusplus)
 
 add_library(libtp STATIC
+    src/capgras/ByteRange.h
     src/libtp/fnd/Hash.cpp
     src/libtp/fnd/Hash.h
     src/libtp/fnd/RelPtr.h
-    src/libtp/fnd/Text.h)
+    src/libtp/fnd/Text.h
+    src/libtp/xon/Bxon.h)
 target_include_directories(libtp PUBLIC src)
 target_link_libraries(libtp PUBLIC zstd_decoder PRIVATE capgras_options)
 

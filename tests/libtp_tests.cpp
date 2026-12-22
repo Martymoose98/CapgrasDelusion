@@ -8,6 +8,7 @@
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/Text.h"
+#include "libtp/xon/Bxon.h"
 
 static int32_t s_Failures = 0;
 
@@ -65,11 +66,40 @@ static void TestText(void)
     CHECK(strcmp(Path.Get(), "data/info.arc") == 0);
 }
 
+static void TestBxon(void)
+{
+    struct Payload
+    {
+        static constexpr uint32_t kTypeId = 0x1234;
+        uint32_t m_Value;
+    };
+
+    struct OtherPayload
+    {
+        static constexpr uint32_t kTypeId = 0x1235;
+    };
+
+    // Header, the type name "abc" at +20, the payload at +24.
+    static uint32_t Image[] = { 0x4E4F5842, 3, 0x1234, 8, 8, 0x00636261, 77 };
+    const tp::xon::BxonHeader& Header = *reinterpret_cast<const tp::xon::BxonHeader*>(Image);
+    const capgras::ByteRange Bytes(Image, sizeof(Image));
+
+    CHECK(tp::xon::IsBxon(Bytes, Image, sizeof(Payload)));
+    CHECK(!tp::xon::IsBxon(Bytes, Image, sizeof(Payload) + 1));
+    CHECK(strcmp(Header.m_TypeName.Get(), "abc") == 0);
+    CHECK(Header.GetPayload<Payload>() != nullptr && Header.GetPayload<Payload>()->m_Value == 77);
+    CHECK(Header.GetPayload<OtherPayload>() == nullptr);
+
+    Image[1] = 2;
+    CHECK(Header.GetPayload<Payload>() == nullptr);
+}
+
 int main(void)
 {
     TestHash();
     TestRelPtr();
     TestText();
+    TestBxon();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 
