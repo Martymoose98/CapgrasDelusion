@@ -197,34 +197,52 @@ add_library(libtp STATIC
     src/libtp/math/BoundingBox.h
     src/libtp/math/KMath.cpp
     src/libtp/math/KMath.h
+    src/libtp/math/VectorMath.h
+    src/libtp/math/XorShift128.h
+    src/libtp/mot/AimAxis.cpp
+    src/libtp/mot/AimAxis.h
     src/libtp/mot/BonePose.cpp
     src/libtp/mot/BonePose.h
     src/libtp/mot/CMotionManagerBase.cpp
     src/libtp/mot/CMotionManagerBase.h
+    src/libtp/mot/CPhysicalBoneCollision.cpp
+    src/libtp/mot/CPhysicalBoneCollision.h
     src/libtp/mot/Cjf.cpp
     src/libtp/mot/Cjf.h
     src/libtp/mot/CjfBinder.cpp
     src/libtp/mot/CjfBinder.h
     src/libtp/mot/Cmf.cpp
     src/libtp/mot/Cmf.h
+    src/libtp/mot/Damping.h
     src/libtp/mot/MotionChannel.cpp
     src/libtp/mot/MotionChannel.h
     src/libtp/mot/MotionPackages.cpp
     src/libtp/mot/MotionPackages.h
     src/libtp/mot/MotionPlayer.cpp
     src/libtp/mot/MotionPlayer.h
+    src/libtp/mot/Pbc.cpp
+    src/libtp/mot/Pbc.h
+    src/libtp/mot/Pbs.cpp
+    src/libtp/mot/Pbs.h
+    src/libtp/mot/PhysicsBone.cpp
+    src/libtp/mot/PhysicsBone.h
+    src/libtp/mot/PhysicsBoneSet.cpp
+    src/libtp/mot/PhysicsBoneSet.h
     src/libtp/mot/PoseInertia.cpp
     src/libtp/mot/PoseInertia.h
     src/libtp/mot/ResCJF.cpp
     src/libtp/mot/ResCJF.h
     src/libtp/mot/ResMotionPack.cpp
     src/libtp/mot/ResMotionPack.h
+    src/libtp/mot/ResPBC.h
+    src/libtp/mot/ResPBS.h
     src/libtp/res/ArchiveFileParam.h
     src/libtp/res/Asset.h
     src/libtp/res/AssetArchive.cpp
     src/libtp/res/AssetArchive.h
     src/libtp/res/AssetArchiveContainer.cpp
     src/libtp/res/AssetArchiveContainer.h
+    src/libtp/res/CtfTable.h
     src/libtp/res/DecompressZstd.cpp
     src/libtp/res/DecompressZstd.h
     src/libtp/res/Kpk.cpp
@@ -463,6 +481,8 @@ add_library(game STATIC
     src/game/CActorModelBase.h
     src/game/CCamera.cpp
     src/game/CCamera.h
+    src/game/CChainCollision.cpp
+    src/game/CChainCollision.h
     src/game/CGameTask.cpp
     src/game/CGameTask.h
     src/game/CHandleMan.h
@@ -470,6 +490,8 @@ add_library(game STATIC
     src/game/CLightMan.h
     src/game/CModelMotionManager.cpp
     src/game/CModelMotionManager.h
+    src/game/CPhysicalChainModelBase.cpp
+    src/game/CPhysicalChainModelBase.h
     src/game/CScriptMan.cpp
     src/game/CScriptMan.h
     src/game/CTask.cpp
@@ -482,6 +504,8 @@ add_library(game STATIC
     src/game/EnvironmentAreas.h
     src/game/GameApplication.cpp
     src/game/GameApplication.h
+    src/game/GameRandom.cpp
+    src/game/GameRandom.h
     src/game/GameSaveDataManager.cpp
     src/game/GameSaveDataManager.h
     src/game/InfoWindow.cpp
@@ -493,6 +517,10 @@ add_library(game STATIC
     src/game/MenuInput.h
     src/game/MotionBinder.cpp
     src/game/MotionBinder.h
+    src/game/PhysicalChainTables.cpp
+    src/game/PhysicalChainTables.h
+    src/game/PhysicsBoneParam.cpp
+    src/game/PhysicsBoneParam.h
     src/game/PlayableManager.cpp
     src/game/PlayableManager.h
     src/game/ResCJFS.h
@@ -505,6 +533,8 @@ add_library(game STATIC
     src/game/SceneSurroundings.h
     src/game/ScriptTable.cpp
     src/game/ScriptTable.h
+    src/game/SnowBonePhysicsBinder.cpp
+    src/game/SnowBonePhysicsBinder.h
     src/game/SoundMap.cpp
     src/game/SoundMap.h
     src/game/StageEnvironment.cpp
@@ -588,6 +618,10 @@ add_executable(capgras WIN32
 target_link_libraries(capgras PRIVATE game capgras_options d3dcompiler winmm)
 
 enable_testing()
+add_executable(bones_tests tests/bones_tests.cpp)
+target_link_libraries(bones_tests PRIVATE game capgras_options)
+add_test(NAME bones_tests COMMAND bones_tests)
+
 add_executable(enlighten_tests tests/enlighten_tests.cpp)
 target_link_libraries(enlighten_tests PRIVATE libtp capgras_options)
 add_test(NAME enlighten_tests COMMAND enlighten_tests)
@@ -605,7 +639,7 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT capgras_files)
 set_target_properties(zstd_decoder PROPERTIES FOLDER third_party)
 
-foreach(TARGET_NAME enlighten libtp wwise game capgras_files icon_from_game enlighten_tests libtp_tests rhi_tests)
+foreach(TARGET_NAME bones_tests enlighten libtp wwise game capgras_files icon_from_game enlighten_tests libtp_tests rhi_tests)
     get_target_property(TARGET_SOURCES ${TARGET_NAME} SOURCES)
     source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${TARGET_SOURCES})
 endforeach()

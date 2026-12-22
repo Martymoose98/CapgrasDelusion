@@ -47,6 +47,7 @@ CVector operator+(const CVector& Left, const CVector& Right) noexcept;
 CVector operator-(const CVector& Left, const CVector& Right) noexcept;
 CVector operator*(const CVector& Left, float Factor) noexcept;
 
+/** @brief 0x1400E5B70 and, for the older engine, 0x140054730 (read). */
 CMatrix operator*(const CMatrix& Left, const CMatrix& Right) noexcept;
 
 /** @brief The turn of Right, then that of Left. Inlined in 0x140844AD0 (read). */

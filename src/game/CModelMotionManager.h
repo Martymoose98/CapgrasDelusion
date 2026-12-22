@@ -48,6 +48,15 @@ public:
     /** @brief After the last step: every bone seen from its parent, the root from the world. 0x140400570 (read). */
     std::span<const tp::K_MATH::CMatrix> GetLocalMatrices(void) const noexcept { return m_Local; }
 
+    /** @brief A bone's matrix, to be changed. All that hangs on it follows. */
+    tp::K_MATH::CMatrix& ChangeLocalMatrix(int32_t Bone) noexcept;
+
+    /** @brief The pose of the motions once more, without what swings; for steps without time in between. 0x140400570 (read). */
+    void RestorePose(void);
+
+    /** @brief One bone in the world, worked out from the bones above it. 0x140400A00 (read). */
+    tp::K_MATH::CMatrix GetBoneMatrix(int32_t Bone) const noexcept;
+
     /** @brief After the last step: every bone in the world. 0x140400B60 and 0x140401F40 (read). */
     std::span<const tp::K_MATH::CMatrix> GetMatrices(void);
 

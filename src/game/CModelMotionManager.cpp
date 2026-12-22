@@ -140,6 +140,34 @@ void CModelMotionManager::MakeLocalMatrices(void)
     }
 }
 
+CMatrix& CModelMotionManager::ChangeLocalMatrix(int32_t Bone) noexcept
+{
+    m_bHasMatrices = false;
+
+    return m_Local[static_cast<size_t>(Bone)];
+}
+
+void CModelMotionManager::RestorePose(void)
+{
+    if (m_pSkeleton != nullptr)
+    {
+        MakeLocalMatrices();
+        m_bHasMatrices = false;
+    }
+}
+
+CMatrix CModelMotionManager::GetBoneMatrix(int32_t Bone) const noexcept
+{
+    CMatrix Result = m_Local[static_cast<size_t>(Bone)];
+
+    for (int32_t Parent = m_pSkeleton->GetParent(Bone); Parent >= 0; Parent = m_pSkeleton->GetParent(Parent))
+    {
+        Result = m_Local[static_cast<size_t>(Parent)] * Result;
+    }
+
+    return Result;
+}
+
 std::span<const CMatrix> CModelMotionManager::GetMatrices(void)
 {
     if (m_bHasMatrices || m_Local.empty())

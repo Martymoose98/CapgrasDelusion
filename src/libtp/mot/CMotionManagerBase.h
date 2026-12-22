@@ -2,12 +2,15 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
+#include "libtp/mot/CPhysicalBoneCollision.h"
 #include "libtp/mot/Cjf.h"
 #include "libtp/mot/MotionChannel.h"
 #include "libtp/mot/MotionPackages.h"
+#include "libtp/mot/PhysicsBoneSet.h"
 
 namespace tp::mot
 {
@@ -15,8 +18,8 @@ namespace tp::mot
 /**
  * @brief Moves one model: its skeleton, the packages its motions come from, and up to eight channels of motions laid over each other. Class
  * name from RTTI, as the base of SnowBonePhyMotionMan (vtable 0x140AF4D90); it has one virtual function, the destructor. Constructor
- * 0x140844340 (read). Not built: the swinging bones (from +0x228 and +0x240 on), the feet that hold the model on the ground (+0x270), and
- * the sizes that the game gives to single bones (+0x380).
+ * 0x140844340 (read). Not built: the feet that hold the model on the ground (+0x270), and the sizes that the game gives to single bones
+ * (+0x380).
  */
 class CMotionManagerBase
 {
@@ -55,8 +58,28 @@ public:
 
     MotionChannel* GetChannel(int32_t Channel) noexcept;
 
-    /** @brief One step of time, and the place of the model in the world. 0x140845D30 and 0x140846910 (read). */
+    /** @brief One step of time, and the model's place in the world. The swinging bones go with it. 0x140845D30 and 0x140846910 (read). */
     void Update(float Seconds, const K_MATH::CMatrix& Root);
+
+    /** @brief The place of the model as the last Update had it. 0x140846470 (read). */
+    const K_MATH::CMatrix& GetRoot(void) const noexcept { return m_Root; }
+
+    /** @brief The bones of the skeleton that swing, and what keeps them out. 0x1408447C0, 0x1408447A0 and 0x140846C70 (read). */
+    void SetPhysicsBones(std::span<const PbsBone> Bones, const tpMotPhyBoneCollision* Collision);
+    PhysicsBoneSet& GetPhysicsBones(void) noexcept { return m_PhysicsBones; }
+
+    /** @brief Whether the bones swing. +0x232. */
+    void SetPhysicsEnabled(bool Enabled) noexcept { m_bPhysicsEnabled = Enabled; }
+    bool HasPhysics(void) const noexcept { return m_bPhysicsEnabled && m_PhysicsBones.GetCount() > 0; }
+
+    /** @brief The pose of the motions once more, without the swinging bones; for steps without time in between. 0x140845360 (read). */
+    void RestorePose(void);
+
+    /** @brief One step of the swinging bones alone. 0x140846010 (read). */
+    void UpdatePhysics(float Seconds);
+
+    /** @brief They hang still where the pose has them, and it follows them. 0x1408468D0 (read). */
+    void ResetAndUpdatePhysics(void);
 
     /** @brief Whether the first track moves the root, too; without it the root stays at the model's place. +0x231. */
     void SetRootMoves(bool Moves) noexcept { m_bRootMoves = Moves; }
@@ -67,8 +90,17 @@ public:
     /** @brief After the last step: every bone seen from its parent, the root from the world. 0x140845360 (read). */
     std::span<const K_MATH::CMatrix> GetLocalMatrices(void) const noexcept { return m_Local; }
 
-    /** @brief After the last step: every bone in the world. 0x140845980 (read), 0x140845780 for a single one. */
+    /** @brief A pose that somebody else has made, for the bones that both have. Ours: retail's binder writes into the buffer itself. */
+    void SetLocalMatrices(std::span<const K_MATH::CMatrix> Matrices, const K_MATH::CMatrix& Root);
+
+    /** @brief A bone's matrix, to be changed. All that hangs on it follows. */
+    K_MATH::CMatrix& ChangeLocalMatrix(int32_t Bone) noexcept;
+
+    /** @brief After the last step: every bone in the world. 0x140845980 (read). */
     std::span<const K_MATH::CMatrix> GetMatrices(void);
+
+    /** @brief One bone in the world, worked out from the bones above it. 0x140845780 (read). */
+    K_MATH::CMatrix GetBoneMatrix(int32_t Bone) const noexcept;
 
     /** @brief What takes a vertex of the model at rest to its place in the world, for each bone. 0x140844810 (read). */
     std::vector<K_MATH::CMatrix> GetSkinMatrices(void);
@@ -86,24 +118,35 @@ private:
         bool m_bWaits = false;
     };
 
+    /** @brief A bone in the world, and without the sizes that its children do not take over. */
+    struct WorldBone
+    {
+        K_MATH::CMatrix m_Matrix;
+        K_MATH::CMatrix m_Turn;
+    };
+
     void SetWithScale(bool WithScale) noexcept;
+    WorldBone MakeWorldBone(int32_t Bone, const WorldBone* Parent, const K_MATH::CVector& RootScale) const noexcept;
     void MakePose(void);
     void MakeLocalMatrices(void);
     void MakeMatrices(void);
 
-    bool m_bWithScale = false;                              // +0x000: a motion with sizes plays
-    K_MATH::CMatrix m_Root;                                 // +0x010
-    std::vector<K_MATH::CMatrix> m_Local;                   // +0x090, one buffer for both in retail, with a state at +0x0A0
-    std::vector<K_MATH::CMatrix> m_Matrices;                //
-    bool m_bHasMatrices = false;                            //
-    std::vector<std::unique_ptr<MotionChannel>> m_Channels; // +0x0A4
-    MotionPackages m_Motions;                               // +0x0E8
-    const Cjf* m_pSkeleton = nullptr;                       // +0x220
-    bool m_bAllowsScale = true;                             // +0x230
-    bool m_bRootMoves = false;                              // +0x231
-    Waiting m_Next[kMaxChannels];                           // +0x2B8
-    std::vector<BonePose> m_Pose;                           // on the stack in retail
-    std::vector<BonePose> m_ChannelPose;                    // on the stack in retail
+    bool m_bWithScale = false;                                // +0x000: a motion with sizes plays
+    K_MATH::CMatrix m_Root;                                   // +0x010
+    std::vector<K_MATH::CMatrix> m_Local;                     // +0x090, one buffer for both in retail, with a state at +0x0A0
+    std::vector<K_MATH::CMatrix> m_Matrices;                  //
+    bool m_bHasMatrices = false;                              //
+    std::vector<std::unique_ptr<MotionChannel>> m_Channels;   // +0x0A4
+    MotionPackages m_Motions;                                 // +0x0E8
+    const Cjf* m_pSkeleton = nullptr;                         // +0x220
+    bool m_bAllowsScale = true;                               // +0x230
+    bool m_bRootMoves = false;                                // +0x231
+    bool m_bPhysicsEnabled = true;                            // +0x232, together with +0x233, which nothing sets otherwise
+    PhysicsBoneSet m_PhysicsBones;                            // +0x240
+    std::optional<CPhysicalBoneCollision> m_PhysicsCollision; // +0x260
+    Waiting m_Next[kMaxChannels];                             // +0x2B8
+    std::vector<BonePose> m_Pose;                             // on the stack in retail
+    std::vector<BonePose> m_ChannelPose;                      // on the stack in retail
 };
 
 } // namespace tp::mot

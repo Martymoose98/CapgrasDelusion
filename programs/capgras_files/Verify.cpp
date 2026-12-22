@@ -11,9 +11,13 @@
 
 #include "Illumination.h"
 #include "cgl/collision/CgoData.h"
+#include "game/PhysicalChainTables.h"
+#include "game/PhysicsBoneParam.h"
 #include "libtp/gx/TexHead.h"
 #include "libtp/mot/Cjf.h"
 #include "libtp/mot/Cmf.h"
+#include "libtp/mot/Pbc.h"
+#include "libtp/mot/Pbs.h"
 #include "libtp/res/Kpk.h"
 #include "libtp/res/ResourcePack.h"
 
@@ -36,6 +40,13 @@ struct Counts
     uint64_t m_Skeletons = 0;
     uint64_t m_Collisions = 0; // CGOL files
     uint64_t m_CollisionMeshes = 0;
+    uint64_t m_BoneFiles = 0; // .pbs
+    uint64_t m_SwingingBones = 0;
+    uint64_t m_BoneShapeFiles = 0; // .pbc
+    uint64_t m_BoneShapes = 0;
+    uint64_t m_ChainModels = 0;
+    uint64_t m_Chains = 0;
+    uint64_t m_ChainShapes = 0;
     IlluminationCounts m_Illumination;
     uint64_t m_UnpackedBytes = 0;
     uint64_t m_Failures = 0;
@@ -53,6 +64,13 @@ struct Counts
         m_Skeletons += Other.m_Skeletons;
         m_Collisions += Other.m_Collisions;
         m_CollisionMeshes += Other.m_CollisionMeshes;
+        m_BoneFiles += Other.m_BoneFiles;
+        m_SwingingBones += Other.m_SwingingBones;
+        m_BoneShapeFiles += Other.m_BoneShapeFiles;
+        m_BoneShapes += Other.m_BoneShapes;
+        m_ChainModels += Other.m_ChainModels;
+        m_Chains += Other.m_Chains;
+        m_ChainShapes += Other.m_ChainShapes;
         m_Illumination.Add(Other.m_Illumination);
         m_UnpackedBytes += Other.m_UnpackedBytes;
         m_Failures += Other.m_Failures;
@@ -94,6 +112,47 @@ static bool CheckOldFile(std::span<const uint8_t> Bytes, Counts& Counted)
     }
 
     return true;
+}
+
+/** @brief Whether the bones that swing can be read: a .pbs, a .pbc, the chains in an .mdvl and the table that overwrites their values. */
+static bool CheckSwingingBones(const char* Name, std::span<const uint8_t> Bytes, Counts& Counted)
+{
+    const char* Dot = strrchr(Name, '.');
+    const std::string Extension = Dot != nullptr ? Dot : "";
+
+    if (Extension == ".pbs")
+    {
+        const size_t Count = tp::mot::ReadPbs(Bytes).size();
+        ++Counted.m_BoneFiles;
+        Counted.m_SwingingBones += Count;
+
+        return Count > 0;
+    }
+
+    if (Extension == ".pbc")
+    {
+        const tp::mot::tpMotPhyBoneCollision* Data = tp::mot::ReadPbc(Bytes);
+        ++Counted.m_BoneShapeFiles;
+        Counted.m_BoneShapes += Data != nullptr ? static_cast<uint64_t>(Data->m_ShapeCount) : 0;
+
+        return Data != nullptr;
+    }
+
+    if (Extension == ".mdvl")
+    {
+        const tp::res::Kpk Model(Bytes);
+        const PhysicalChainTables Tables = PhysicalChainTables::Read(Model);
+        Counted.m_ChainModels += Tables.m_Chains.empty() ? 0 : 1;
+        Counted.m_Chains += Tables.m_Chains.size();
+        Counted.m_ChainShapes += Tables.m_Shapes.size();
+
+        return PhysicalChainTables::CountDamaged(Model) == 0;
+    }
+
+    const tp::xon::BxonHeader* Bxon = tp::res::ResourcePack::GetBxon(Bytes.data(), static_cast<uint32_t>(Bytes.size()));
+    const auto* Values = Bxon != nullptr ? Bxon->GetPayload<snow::physics_bone_param_package>() : nullptr;
+
+    return Values == nullptr || Values->IsIntact(Bytes);
 }
 
 /** @brief Whether a KPK and every KPK in it can be read, and its last part ends where the file does. */
@@ -173,6 +232,7 @@ static const char* CheckPack(const tp::res::ResourcePack& Pack, const tpArchiveF
         }
 
         Problem = CheckOldFile(Document, Counted) ? Problem : "a skeleton, a motion or collision is damaged";
+        Problem = CheckSwingingBones(File.m_Name.m_Text.Get(), Document, Counted) ? Problem : "a file of swinging bones is damaged";
 
         const tp::xon::BxonHeader* Bxon = tp::res::ResourcePack::GetBxon(File.m_Document.Get(), File.m_DocumentSize);
 
@@ -300,6 +360,9 @@ bool Verify(const Game& Installed, bool Full)
         printf("  old packages             %8llu  (%llu parts)\n", Total.m_Packages, Total.m_PackageParts);
         printf("  motions                  %8llu  (%llu skeletons)\n", Total.m_Motions, Total.m_Skeletons);
         printf("  collision                %8llu  (%llu meshes)\n", Total.m_Collisions, Total.m_CollisionMeshes);
+        printf("  swinging bones           %8llu  (%llu files; %llu shapes in %llu)\n", Total.m_SwingingBones, Total.m_BoneFiles,
+               Total.m_BoneShapes, Total.m_BoneShapeFiles);
+        printf("  swinging chains          %8llu  (%llu models; %llu shapes)\n", Total.m_Chains, Total.m_ChainModels, Total.m_ChainShapes);
         printf("  lighting: systems        %8llu  (%llu with a lightmap)\n", Total.m_Illumination.m_Systems,
                Total.m_Illumination.m_Lightmaps);
         printf("  lighting: probe sets     %8llu  (%llu probes)\n", Total.m_Illumination.m_ProbeSets, Total.m_Illumination.m_Probes);
