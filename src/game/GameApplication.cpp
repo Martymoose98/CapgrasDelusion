@@ -20,6 +20,7 @@
 #include "game/GameDifficult.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
+#include "game/HitBlood.h"
 #include "game/InputManager.h"
 #include "game/MapPaths.h"
 #include "game/PhysicsBoneManager.h"
@@ -256,6 +257,7 @@ void GameApplication::OnFinalize(void)
     BulletMan::GetInstance().Finalize();
     FlagPoints::GetInstance().Finalize();
     CSnowCamera::GetInstance().Finalize();
+    snow::HitBlood::GetInstance().Finalize();
     AppDecalManager::GetInstance().Finalize();
     snow::FootStepPrinter::GetInstance().Finalize();
     snow::ModelRimFlashFile::GetInstance().Finalize();

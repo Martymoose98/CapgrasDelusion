@@ -32,6 +32,7 @@
 #include "game/GameProgress.h"
 #include "game/GameSpeed.h"
 #include "game/GroundMaterials.h"
+#include "game/HitBlood.h"
 #include "game/HitStop.h"
 #include "game/InputManager.h"
 #include "game/PhysicsBoneManager.h"
@@ -134,6 +135,7 @@ void CGameTask::Update(float DeltaSeconds)
             snow::CurveManager::GetInstance().LoadFiles();
             snow::CrisisPicture::GetInstance().LoadFiles();
             AppDecalManager::GetInstance().LoadFiles();
+            snow::HitBlood::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
             BulletMan::GetInstance().LoadFiles();
             CompanionMan::GetInstance().Load();
@@ -253,6 +255,7 @@ void CGameTask::Update(float DeltaSeconds)
 
         UpdateFight(DeltaSeconds);
         SnowEffectMan::GetInstance().Update(DeltaSeconds * ScriptPathScenes::GetInstance().GetTimeSpeed());
+        snow::HitBlood::GetInstance().Update(DeltaSeconds);
         AppDecalManager::GetInstance().Update(DeltaSeconds);
         UpdateCamera(DeltaSeconds);
         ScriptSounds::GetInstance().Update(CAudioMan::GetInstance().GetListenerPosition());
@@ -539,6 +542,7 @@ void CGameTask::ReleaseMap(void)
     StageWind::GetInstance().Clear();
     EnvironmentAreas::GetInstance().Clear();
     SnowEffectMan::GetInstance().Clear();
+    snow::HitBlood::GetInstance().Clear();
     AppDecalManager::GetInstance().Clear();
     snow::FootStepPrinter::GetInstance().EndMap();
     snow::GroundMaterials::GetInstance().EndMap();

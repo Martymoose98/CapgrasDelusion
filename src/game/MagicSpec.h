@@ -78,7 +78,7 @@ struct BlackLanceSpec
     float m_Spread;       // +0x74, radians from the first to the last of a full charge, to the side of the book
     uint8_t m_Unknown78[304];
     command::DamageHitSpec m_Hit; // +0x1A8
-    uint8_t m_Unknown258[568];
+    uint8_t m_Unknown2EC[420];
 };
 
 static_assert(offsetof(BlackLanceSpec, m_Range) == 0x34 && offsetof(BlackLanceSpec, m_Center) == 0x60);

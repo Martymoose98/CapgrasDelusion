@@ -835,7 +835,6 @@ static void DoNothing(ActionCommandExecutorBase&, const ActionCommand&)
 static constexpr char kMagicSpeed[] = "slower motions while magic is held (MotionSpeedOnMagicCharge)";
 static constexpr char kFeet[] = "feet that find the ground (FootIKType)";
 static constexpr char kFace[] = "the face that belongs to an action (ActionFacialType)";
-static constexpr char kGroundBlood[] = "blood on the ground that an action asks for (ReserveGroundBloodParam)";
 static constexpr char kGlitch[] = "a picture that breaks up during an action";
 static constexpr char kPad[] = "a pad that shakes (PadVibration)";
 static constexpr char kYaw[] = "a camera that an action turns aside (CameraAngleYaw)";
@@ -941,7 +940,6 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[14] = &DoAsLittle;
     Handlers[152] = &DoAsLittle; // 0x14067C5B0 asks for a motion blur, which retail never draws (docs/renderer.md, section 9.9)
     Handlers[123] = &DoNothing<0x140677C50, kFace>;
-    Handlers[129] = &DoNothing<0x14067E2C0, kGroundBlood>;
     Handlers[150] = &DoNothing<0x14067E080, kGlitch>;
     Handlers[157] = &DoNothing<0x14067DC80, kPad>;
     Handlers[199] = &DoNothing<0x14067A4D0, kYaw>;

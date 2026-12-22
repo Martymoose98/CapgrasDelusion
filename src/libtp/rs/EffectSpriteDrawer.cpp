@@ -100,6 +100,21 @@ bool EffectSpriteDrawer::Initialize(rhi::Device& Device, uint32_t TargetCount)
     return true;
 }
 
+rhi::PipelineDesc EffectSpriteDrawer::MakeState(const EffectRunKind& Kind, uint32_t TargetCount)
+{
+    rhi::PipelineDesc Desc;
+    Desc.m_BlendTargetCount = TargetCount;
+    std::fill_n(Desc.m_BlendTargets, TargetCount, GetBlend(Kind.m_Blend));
+    Desc.m_bDepthTest = true;
+    Desc.m_bDepthWrite = WritesDepth(Kind.m_Blend);
+    Desc.m_DepthFunction = GetDepthFunction(Kind.m_DepthTest);
+    Desc.m_bFrontCounterClockwise = true; // 0x14081E5B0 (read): the shaders 14 to 19 turn the normal by it, and nothing is culled
+    Desc.m_Topology = D3D11_PRIMITIVE_TOPOLOGY_LINELIST_ADJ;
+    Desc.m_bScissor = true;
+
+    return Desc;
+}
+
 const EffectSpriteDrawer::Pipeline& EffectSpriteDrawer::FindPipeline(const EffectRunKind& Kind)
 {
     static constexpr D3D11_INPUT_ELEMENT_DESC kElements[] = {
@@ -127,18 +142,11 @@ const EffectSpriteDrawer::Pipeline& EffectSpriteDrawer::FindPipeline(const Effec
         return Found;
     }
 
-    rhi::PipelineDesc Desc;
+    rhi::PipelineDesc Desc = MakeState(Kind, m_TargetCount);
     Desc.m_VertexShader = Program.m_Vertex;
     Desc.m_GeometryShader = Program.m_Geometry;
     Desc.m_PixelShader = Program.m_Pixel;
     Desc.m_InputElements = kElements;
-    Desc.m_BlendTargetCount = m_TargetCount;
-    std::fill_n(Desc.m_BlendTargets, m_TargetCount, GetBlend(Kind.m_Blend));
-    Desc.m_bDepthTest = true;
-    Desc.m_bDepthWrite = WritesDepth(Kind.m_Blend);
-    Desc.m_DepthFunction = GetDepthFunction(Kind.m_DepthTest);
-    Desc.m_Topology = D3D11_PRIMITIVE_TOPOLOGY_LINELIST_ADJ;
-    Desc.m_bScissor = true;
     Found.m_State = m_pDevice->CreatePipelineState(Desc);
 
     if (Found.m_State)

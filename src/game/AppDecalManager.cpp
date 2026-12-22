@@ -100,7 +100,7 @@ const AppDecalManager::Decal* AppDecalManager::Find(Id Decal) const noexcept
     return Decal != 0 && Found != m_Decals.end() ? &*Found : nullptr;
 }
 
-AppDecalManager::Id AppDecalManager::Create(int32_t Kind, const CMatrix& Place, float Delay, uint32_t Options)
+AppDecalManager::Id AppDecalManager::Create(int32_t Kind, const CMatrix& Place, float Delay, uint32_t Options, float Size)
 {
     static constexpr float kPerCent = 0.01f;
 
@@ -123,7 +123,7 @@ AppDecalManager::Id AppDecalManager::Create(int32_t Kind, const CMatrix& Place, 
     }
 
     // One chance for the size, and one for each angle, in this order. Part of 0x14006CDB0.
-    const float Size = GameRandom::GetFloat(-Param.m_SizeSpread, Param.m_SizeSpread) * kPerCent + 1.0f;
+    const float Spread = GameRandom::GetFloat(-Param.m_SizeSpread, Param.m_SizeSpread) * kPerCent + 1.0f;
     CVector Angles;
     Angles.m_X = Param.m_Angles[0] + GameRandom::GetFloat(-Param.m_AngleSpread[0], Param.m_AngleSpread[0]);
     Angles.m_Y = Param.m_Angles[1] + GameRandom::GetFloat(-Param.m_AngleSpread[1], Param.m_AngleSpread[1]);
@@ -134,7 +134,7 @@ AppDecalManager::Id AppDecalManager::Create(int32_t Kind, const CMatrix& Place, 
     New.m_Id = ++m_LastId;
     New.m_List = Param.m_List;
     New.m_pParam = &Param;
-    New.m_Size = { Param.m_Width * Size, Param.m_Height, Param.m_Length * Size };
+    New.m_Size = CVector{ Param.m_Width * Spread, Param.m_Height, Param.m_Length * Spread } * Size;
     New.m_Delay = Delay;
     New.m_SecondsLeft = static_cast<float>(Param.m_LifeFrames) / kFramesPerSecond;
 

@@ -39,6 +39,9 @@ public:
     /** @brief Whether the captions of scenes are to be seen. 0x1411FDFFC in retail. */
     bool HasSubtitles(void) const noexcept { return m_bHasSubtitles; }
 
+    /** @brief Whether the player bleeds. The blood of enemies does not ask. 0x1411FDFE4 in retail. */
+    bool HasBlood(void) const noexcept { return m_bHasBlood; }
+
     /** @brief What lies over the map; one switch turns all of it off. */
     bool ShowsPlayerGauges(void) const noexcept { return m_bShowsPlayerGauges; }
     bool ShowsBossGauge(void) const noexcept { return m_bShowsBossGauge; }
@@ -53,6 +56,7 @@ private:
 
     std::function<void(TextLanguage)> m_LanguageListener;
     bool m_bHasSubtitles = true;
+    bool m_bHasBlood = true;
     bool m_bPlaysWithoutFocus = false;
     bool m_bSoundsWithoutFocus = false; // 0x1411FE0A0
     bool m_bIsSilent = false;

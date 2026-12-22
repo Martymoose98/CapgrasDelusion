@@ -19,6 +19,7 @@
 #include "libtp/effect_lib/SimplexNoise.h"
 #include "libtp/eft/ResEfd.h"
 #include "libtp/res/Kpk.h"
+#include "libtp/rs/EffectSpriteDrawer.h"
 
 using namespace tp;
 using effect_lib::CEffect;
@@ -688,6 +689,36 @@ static void TestLitPictures(void)
     }
 }
 
+/** @brief A solid sprite is lit on the side that one sees, whichever it is: SolidMain turns the normal of what counts as the front. */
+static void TestSolidFaces(void)
+{
+    SmallFile File;
+    File.m_Particle.m_Shader = static_cast<uint32_t>(effect_lib::EffectShader::Solid);
+    File.m_Particle.m_Facing = ParticleRecord::Facing_Space;
+
+    Stage Test(File);
+    Test.Run(1, 0.1f);
+    const auto Corners = Test.Draw().m_GBuffer.GetVertices();
+    CHECK(Corners.size() == effect_lib::EffectDrawList::kCornerCount);
+
+    if (Corners.size() != effect_lib::EffectDrawList::kCornerCount)
+    {
+        return;
+    }
+
+    const effect_lib::Vector4 Turning = effect_lib::Cross(Corners[1].m_Position - Corners[0].m_Position,
+                                                          Corners[2].m_Position - Corners[0].m_Position);
+    const bool FrontIsCounterClockwise = rs::EffectSpriteDrawer::MakeState({}, 1).m_bFrontCounterClockwise;
+
+    for (const float Viewer : { 1.0f, -1.0f })
+    {
+        const bool IsCounterClockwise = Turning.m_Z * Viewer > 0.0f;
+        const bool IsFront = IsCounterClockwise == FrontIsCounterClockwise;
+        const float Normal = Corners[0].m_Detail[2] * (IsFront ? -1.0f : 1.0f);
+        CHECK(Normal * Viewer > 0.0f);
+    }
+}
+
 /** @brief The cushion turns with the sprite on the screen; only that of Facing_CameraLit stands as the particle does. */
 static void TestLitFacing(void)
 {
@@ -1027,6 +1058,7 @@ int main(void)
     TestLitSprite();
     TestFlow();
     TestLitPictures();
+    TestSolidFaces();
     TestLitFacing();
     TestAxisFacing();
     TestSpreadBirths();

@@ -6,6 +6,7 @@
 #include "game/CStateScript.h"
 #include "game/GameRandom.h"
 #include "game/DamageInfo.h"
+#include "game/HitBlood.h"
 
 /**
  * @brief Does nothing. Class name from RTTI (CStateBattleEmpty_Human<CActorMachomanLeader>, 0x1401A7B70 and 0x1401A55F0): what an enemy
@@ -64,6 +65,9 @@ public:
         switch (Message.m_Number)
         {
         case StateMessage::kHurt:
+            snow::HitBlood::GetInstance().OnEnemyHurt(Who, *static_cast<const DamageResult*>(Message.m_pDetails));
+            [[fallthrough]];
+
         case StateMessage::kGuardHeld:
         case StateMessage::kGuardBroken:
             TakeBlow(Who, Message.m_Number, *static_cast<const DamageResult*>(Message.m_pDetails));

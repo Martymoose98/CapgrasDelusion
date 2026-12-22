@@ -77,10 +77,11 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 165, 166, 167 | plays a motion of the book's; waits for one of its frames; for its end |
 | 181, 183, 186 | nothing in this version: their handlers end in empty functions (**CameraDistance**, **CameraTargetOffset**) |
 | 188 | shakes the camera, by the name of a row ([camera_shake.md](camera_shake.md)) |
+| 129 | how the blows of the action stain the ground with blood (**ReserveGroundBloodParam**; [effects.md](effects.md), section 9) |
 | 191 to 195, 200 | change the camera for a while (section 6) |
 | 168, 169, 170, 171 | leads the book to a place (**BookForceChaseParam**), and no longer; which side it is on (**BookLocationType**); how far it goes with its place along each of three axes (**BookDeltaLimitAxis**) |
 
-Not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 109 FootIKType, 123 ActionFacialType, 129 ReserveGroundBloodParam,
+Not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 109 FootIKType, 123 ActionFacialType,
 157 PadVibration, 199 CameraAngleYaw, 207 TargetCamera; and 150, a picture that breaks up, and 151, a blur away from a place. 14 is a text for debugging: its handler is empty.
 
 **The motions' names do not fit the character.** The lists say `NIER020_run_lp` for all of them. The game compares only what follows the

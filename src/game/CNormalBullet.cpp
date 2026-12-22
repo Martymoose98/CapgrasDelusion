@@ -6,35 +6,14 @@
 #include "capgras/Log.h"
 #include "game/CollisionWorld.h"
 #include "game/DamageMan.h"
+#include "game/PlaceMath.h"
 #include "game/SnowEffectMan.h"
-#include "libtp/effect_lib/EffectMath.h"
 #include "libtp/math/VectorMath.h"
 
 using tp::K_MATH::CMatrix;
 using tp::K_MATH::CVector;
 
 static constexpr CVector kUp = { 0.0f, 1.0f, 0.0f };
-
-/** @brief Looks along a direction from a place. 0x1400DFFC0 (read). */
-static CMatrix LookAlong(const CVector& Direction, const CVector& Up, const CVector& Place) noexcept
-{
-    using tp::effect_lib::Vector4;
-
-    CMatrix Matrix = tp::effect_lib::LookAlong(Vector4{ Direction.m_X, Direction.m_Y, Direction.m_Z }, Vector4{ Up.m_X, Up.m_Y, Up.m_Z });
-    Matrix.SetColumn(tp::K_MATH::kTranslationColumn, Place);
-
-    return Matrix;
-}
-
-/** @brief Stands on a wall or a floor, y along its normal. 0x140127000 (read). */
-static CMatrix StandOn(const CVector& Normal, const CVector& Place) noexcept
-{
-    static constexpr CVector kHint = { 0.0f, 0.0f, 1.0f }; // 0x140D4F0F0
-
-    const CVector Side = tp::K_MATH::Cross(tp::K_MATH::Normalize(Normal), kHint);
-
-    return LookAlong(tp::K_MATH::Cross(tp::K_MATH::HasLength(Side) ? tp::K_MATH::Normalize(Side) : kUp, Normal), Normal, Place);
-}
 
 CNormalBullet::CNormalBullet(const BulletAbility& Row, const BulletLook& Look, float Strength, bool HitsBullets) noexcept
     : m_Row(Row), m_Look(Look), m_Strength(Strength), m_Flags(DamageFlag_Magic_maybe), m_MoreTargets(Row.m_MoreTargets),
@@ -357,7 +336,7 @@ void CNormalBullet::OnMeetLevel(const CollisionHit& Hit)
     }
 
     const CVector Place = Hit.m_Point + Hit.m_Normal * kOffWall;
-    const CMatrix Shown = m_Look.m_LevelByNormal != 0 ? StandOn(Hit.m_Normal, Place)
+    const CMatrix Shown = m_Look.m_LevelByNormal != 0 ? StandAt(Hit.m_Normal, Place)
                                                       : LookAlong(m_Matrix.GetColumn(tp::K_MATH::kForwardColumn), kUp, Place);
 
     ShowEffect(m_Look.m_LevelNumber, m_Look.m_LevelScale, m_Look.m_LevelColor, Shown);

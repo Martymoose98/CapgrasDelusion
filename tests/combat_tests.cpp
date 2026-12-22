@@ -2,10 +2,12 @@
  * @brief Checks of hits, damage and the numbers behind them, without game files. Ours. A failed check prints its line; the exit code is the
  * number of failures.
  */
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <memory>
 #include <numbers>
 #include <span>
@@ -30,6 +32,7 @@
 #include "game/GameSaveData.h"
 #include "game/GameSpeed.h"
 #include "game/GuardWalk.h"
+#include "game/HitBlood.h"
 #include "game/HitStop.h"
 #include "game/Ladders.h"
 #include "game/ParameterSet.h"
@@ -1609,6 +1612,93 @@ static void TestTurnAtAnyFrameRate(void)
     World.Unload(Floor);
 }
 
+/** @brief Who bleeds from what, and where the blood falls. The numbers are those of 0x140186410, 0x1406C7B90 and 0x1401920A0. */
+static void TestBlood(void)
+{
+    static constexpr int32_t kDraws = 2000;
+    static constexpr float kRadians = std::numbers::pi_v<float> / 180.0f;
+    static constexpr float kLittle = 0.0001f;
+
+    using snow::HitBlood;
+
+    snow::command::DamageHitSpec Spec = {};
+    DamageInfo Hit;
+    CHECK(HitBlood::Bleeds(Hit));
+    Hit.m_Number = 7;
+    CHECK(!HitBlood::Bleeds(Hit));
+    Hit.m_Number = 9;
+    CHECK(HitBlood::Bleeds(Hit));
+    Hit.m_Flags = DamageFlag_Magic_maybe;
+    CHECK(!HitBlood::Bleeds(Hit));
+
+    // A blow out of an action says it itself, whatever else it is.
+    Hit.m_pSpec = &Spec;
+    CHECK(!HitBlood::Bleeds(Hit));
+    Spec.m_bBleeds = 1;
+    CHECK(HitBlood::Bleeds(Hit));
+
+    int32_t Dry[3] = {};
+    int32_t Least[3] = { 99, 99, 99 };
+    int32_t Most[3] = {};
+    static constexpr uint32_t kStrengths[3] = { 0, DamageFlag_Middle, DamageFlag_Heavy };
+
+    for (int32_t Draw = 0; Draw < kDraws; ++Draw)
+    {
+        for (size_t Strength = 0; Strength < std::size(kStrengths); ++Strength)
+        {
+            Hit.m_Flags = kStrengths[Strength];
+            const int32_t Count = HitBlood::DrawStainCount(Hit);
+
+            if (Count == 0)
+            {
+                ++Dry[Strength];
+                continue;
+            }
+
+            Least[Strength] = std::min(Least[Strength], Count);
+            Most[Strength] = std::max(Most[Strength], Count);
+        }
+
+        const float Left = HitBlood::DrawStainAngle(1.0f) / kRadians;
+        const float Right = HitBlood::DrawStainAngle(-1.0f) / kRadians;
+        const float Around = HitBlood::DrawStainAngle(3.752f) / kRadians; // more than half a turn: it is to the other side
+        const float Ahead = HitBlood::DrawStainAngle(0.0f) / kRadians;
+        CHECK(Left >= 20.0f - kLittle && Left <= 90.0f + kLittle);
+        CHECK(Right <= -20.0f + kLittle && Right >= -90.0f - kLittle);
+        CHECK(Around <= -20.0f + kLittle);
+        CHECK(std::fabs(Ahead) <= 20.0f + kLittle);
+    }
+
+    CHECK(Least[0] == 2 && Most[0] == 3);
+    CHECK(Least[1] == 2 && Most[1] == 4);
+    CHECK(Least[2] == 3 && Most[2] == 5);
+    CHECK(Dry[2] == 0);
+    CHECK(std::abs(Dry[0] - kDraws * 7 / 10) < kDraws / 20);
+    CHECK(std::abs(Dry[1] - kDraws * 4 / 10) < kDraws / 20);
+
+    // An action may stain the ground so often and no more.
+    snow::command::ReserveGroundBlood Command = {};
+    snow::GroundBloodWish Wish;
+    CHECK(Wish.HasLeft());
+    Command.m_Limit = 1;
+    Wish.Set(Command);
+    CHECK(Wish.HasLeft());
+    Wish.CountOne();
+    CHECK(!Wish.HasLeft());
+    Wish.Set(Command);
+    CHECK(!Wish.HasLeft());
+    Command.m_bBeginsAnew = 1;
+    Wish.Set(Command);
+    CHECK(Wish.HasLeft());
+    Wish.CountOne();
+    Wish.End();
+    CHECK(Wish.HasLeft() && Wish.GetCommand() == nullptr);
+    Command.m_Limit = -1;
+    Wish.Set(Command);
+    Wish.CountOne();
+    CHECK(Wish.HasLeft());
+}
+
 int main(void)
 {
     TestFormula();
@@ -1635,6 +1725,7 @@ int main(void)
     TestDoor();
     TestGuardWalk();
     TestTurnAtAnyFrameRate();
+    TestBlood();
 
     printf("combat_tests: %d failures\n", s_Failures);
 

@@ -365,7 +365,8 @@ becomes blended.
 **The shaders 14 to 19** (read; compared with retail's own, no difference above 5e-7) write a surface into the G-buffer (0x1408A4F90),
 behind the meshes, and the lamps, the sun and its shadows light it with them. They take four textures: colour and opacity; occlusion,
 roughness and metal; normals; light of its own, which alone takes the particle's colour. From the probes of the map they add the light from
-everywhere. The corners' normals are bent like those of shader 4; a stripe is flat between two of its points. The patterns repeat every four
+everywhere. The normal is turned round on what counts as the front, and that is the side from which the corners run counter-clockwise
+(0x14081E5B0): so a sprite is lit on the side that one sees. The corners' normals are bent like those of shader 4; a stripe is flat between two of its points. The patterns repeat every four
 pixels.
 
 **The light of shader 4** (read; compared with retail's own shader, no difference) is the sun and everything else, each as nine functions on
@@ -390,6 +391,25 @@ Some of it is no effect but a **decal**: a box, along whose y axis a picture is 
 
 Kinds 0, 6, 7, 10, 11 and 13 are blood, the first of them yellow, 9 is a round shadow, 15 a film on the ground (seen). The numbers of
 kinds that an actor uses are in `actor_decal_setting.bxon`.
+
+**What makes them bleed** (0x1401920A0 for enemies, read; the finishing blows have ways of their own, which are not built):
+
+- An action says of each of its blows whether it draws blood (+46 of the part of `DamageHit` that begins at +68), whether widely (+47, 82 of
+  430 blows in one of the player's files, measured), how the spray is turned (+28 and +34, mostly as the blade was), and to which side it went (+140). A hit
+  without that draws blood unless it is magic, or of the numbers 6 to 8.
+- `snow_enemy_blood_offset.bxon` has a row for each of 43 models: 216 bytes, from +10 on five sets of 40. A set says from where it spurts,
+  standing and lying (metres from the waist to where the blow came from, and up); then the least and the most of the stains' size (+08), the
+  spray's (+10), how far from the waist the stains fall (+18) and how many (+20). Set 0 is for most blows, 3 for the wide ones, 4 for the
+  deadly one. Behind the number of rows stands how fast the sprays play, 0.9.
+- The effects are 148 where the blow has met, 150 for the spray (`efC_hitBlood06` for the wide ones), and 149 or 252 more when it was deadly.
+  The kind of the weapon and of the enemy makes the spray larger (+18 of the rates in `player_spec_app.bxon`).
+- A stain falls towards the attacker, 20 to 90 degrees to the side to which the blade went, on the ground of the level and on nothing that
+  moves: a decal of kind 7 or 12, seen after 0.17 s, and the effect 213.
+- The command 129 (`ReserveGroundBloodParam`, 36 bytes, 0x14067E2C0) lets an action say it instead: how many stains (+04), how large (+0C),
+  how far (+14), each as the least and the most or below 0 for the table's; how many in all (+1C); to all sides (+20).
+- The player bleeds with effect 202, and stains the ground when standing on it (0x1406B7820): 3 to 5 small ones for a heavy blow, 2 to 4 in
+  six of ten middle ones, 2 or 3 in three of ten light ones, a tenth of a second apart. A byte of the save turns that off
+  ([save_data.md](save_data.md), +64).
 
 **Feet** that come down in blood leave prints ([actions.md](actions.md), section 4): in that of effect 379 (0x14063F3D0) and of three
 kinds of decals, 6, 7 and 12 (0x14063F1E0, read).

@@ -130,6 +130,7 @@ void ActorActionBody::OnActionStart(const char* Name) noexcept
     m_pForcedInput = nullptr;
     EndActionPushes(command::OuterPower::Scope::Action);
     m_ActionCamera.EndAction();
+    m_GroundBlood.End();
     GameSpeed::GetInstance().End(GameSpeed::Until::Action);
 
     if (m_WeaponAfterAction)

@@ -36,7 +36,9 @@ struct SystemSaveData
     uint32_t m_Difficulty;       // +0x28
     uint8_t m_Unread2C[4];
     uint32_t m_Clothes[3];       // +0x30: of the player before and after the years between, and of Kaine
-    uint8_t m_Unread3C[0x2C];
+    uint8_t m_Unread3C[0x28];
+    uint8_t m_HasBlood;          // +0x64, of the player: no menu has it, but 0x1406C7B90 and nine more places ask for it
+    uint8_t m_Unread65[3];
     uint32_t m_LayoutVersion;    // +0x68
     uint8_t m_SlotBits;          // +0x6C, one for every save file that is there
     uint8_t m_Unread6D[3];
@@ -122,6 +124,7 @@ struct SystemSaveData
 
 static_assert(offsetof(SystemSaveData, m_SlotBits) == 0x6C && offsetof(SystemSaveData, m_TextLanguage) == 0x74);
 static_assert(offsetof(SystemSaveData, m_DecidesWithA) == 0x8E && offsetof(SystemSaveData, m_HasTitleMusic) == 0x121);
+static_assert(offsetof(SystemSaveData, m_HasBlood) == 0x64);
 static_assert(offsetof(SystemSaveData, m_HasSubtitles) == 0x7C && offsetof(SystemSaveData, m_InvertsCameraYaw) == 0xA0);
 static_assert(offsetof(SystemSaveData, m_CameraShakes) == 0xDC && offsetof(SystemSaveData, m_Brightness) == 0xE0);
 static_assert(offsetof(SystemSaveData, m_HasDynamicResolution) == 0xF9 && offsetof(SystemSaveData, m_Detail) == 0xFC);
