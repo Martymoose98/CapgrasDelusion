@@ -9,12 +9,15 @@
 #include <d3dcompiler.h>
 
 #include "capgras/Log.h"
+#include "game/ActorMan.h"
 #include "game/BgManager.h"
 #include "game/CGameTask.h"
 #include "game/CLightMan.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/InputManager.h"
+#include "game/PlayableManager.h"
+#include "libtp/fwk/ResourceManager.h"
 #include "libtp/gi/ResEnlightenLightmapUV.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -227,22 +230,71 @@ static tp::K_MATH::CMatrix MakePlace(const ViewPoint& Point) noexcept
     return Place;
 }
 
+bool LevelViewTask::PlayMotion(int32_t Motion)
+{
+    static constexpr int32_t kShortest = 2;
+    static constexpr float kBlendSeconds = 0.25f;
+
+    CActorModelBase& Actor = *GetModel();
+    const tp::mot::MotionPackages& Motions = Actor.GetMotion().GetMotions();
+    const int32_t Count = Motions.GetCount();
+
+    for (int32_t Step = 0; Step < Count; ++Step)
+    {
+        const int32_t Wanted = (Motion + Step) % Count;
+        const tp::mot::Cmf Data = Motions.Get(Wanted);
+
+        if (!Data.IsValid() || Data.GetFrameCount() < kShortest)
+        {
+            continue;
+        }
+
+        tp::mot::MotionOrder Order;
+        Order.m_Motion = Wanted;
+        Order.m_BlendTime = m_Motion < 0 ? 0.0f : kBlendSeconds;
+        Order.m_bLoops = true;
+        m_Motion = Wanted;
+        capgras::Log("motion %d: %s, %d frames", Wanted, Data.GetName(), static_cast<int32_t>(Data.GetFrameCount()));
+
+        return Actor.Play(0, Order);
+    }
+
+    return false;
+}
+
 void LevelViewTask::CreateModel(void)
 {
     static constexpr tp::K_MATH::CVector kBefore = { 0.0f, 1.0f, 2.8f }; // from a character's feet to a camera that sees all of it
     static constexpr int kDecimal = 10;
 
-    if (m_ModelChoice.m_PackName.empty() || !m_Model.Create(GxRenderSystem::GetInstance().GetDevice()))
+    if (m_ModelChoice.m_PackName.empty())
     {
         return;
     }
+
+    auto* const pActor =
+        static_cast<CActorModelBase*>(ActorMan::GetInstance().Create(ActorMan::ClassNumber::Event, MakePlace(m_ModelChoice.m_Place)));
+
+    if (!pActor->SetModel(m_ModelPack))
+    {
+        capgras::Log("%s has no model", m_ModelChoice.m_PackName.c_str());
+        ActorMan::GetInstance().Remove(*pActor);
+        return;
+    }
+
+    m_Model = pActor->GetHandle();
+    capgras::Log("%s: %s skeleton, %d motions, %s", m_ModelChoice.m_PackName.c_str(),
+                 pActor->GetMotion().IsNew() ? "libtp's" : "the older engine's", pActor->GetMotion().GetMotions().GetCount(),
+                 pActor->GetMesh() != nullptr ? "a mesh" : "no mesh that can be drawn");
 
     const std::string& Motion = m_ModelChoice.m_Motion;
     char* End = nullptr;
     const long Number = strtol(Motion.c_str(), &End, kDecimal);
     const bool IsNumber = End != Motion.c_str() && *End == '\0';
+    const int32_t Wanted = IsNumber ? static_cast<int32_t>(Number) : pActor->GetMotion().GetMotions().Find(Motion.c_str());
 
-    if (!Motion.empty() && !(IsNumber ? m_Model.Play(static_cast<int32_t>(Number)) : m_Model.Play(Motion)))
+    if (!PlayMotion(Motion.empty() || Wanted == tp::mot::MotionPackages::kNoMotion ? 0 : Wanted) ||
+        (!Motion.empty() && Wanted == tp::mot::MotionPackages::kNoMotion))
     {
         capgras::Log("no motion %s", Motion.c_str());
     }
@@ -250,6 +302,31 @@ void LevelViewTask::CreateModel(void)
     if (!m_Start)
     {
         m_View = { m_ModelChoice.m_Place.m_Position + kBefore };
+    }
+}
+
+void LevelViewTask::LookOverPlayer(void)
+{
+    static constexpr tp::K_MATH::CVector kBehind = { 0.0f, 1.9f, -4.0f }; // seen from the player, who looks along z
+    static constexpr float kHalfTurn = 180.0f;
+    static constexpr float kDown = -8.0f;
+
+    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+
+    if (pPlayer == nullptr)
+    {
+        return;
+    }
+
+    const tp::K_MATH::CMatrix& Place = pPlayer->GetMatrix();
+    const tp::K_MATH::CVector Ahead = Place.GetColumn(2);
+    const tp::K_MATH::CVector Feet = pPlayer->GetPosition();
+    capgras::Log("the player stands at (%.2f %.2f %.2f), %s", Feet.m_X, Feet.m_Y, Feet.m_Z,
+                 pPlayer->GetFloor().m_bHit ? "on the floor" : "without a floor");
+
+    if (!m_Start)
+    {
+        m_View = { tp::K_MATH::Transform(Place, kBehind), atan2f(Ahead.m_X, Ahead.m_Z) / kRadiansPerDegree + kHalfTurn, kDown };
     }
 }
 
@@ -285,9 +362,9 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
     m_View.m_Position = m_View.m_Position + Turned.GetColumn(2) * (-Forward * Speed) + Turned.GetColumn(0) * (Side * Speed);
     m_View.m_Position.m_Y += GetAxis(KeyCode::PageUp, KeyCode::PageDown) * Speed;
 
-    if (Keys.IsPressed(KeyCode::Space) && m_Model.GetMesh() != nullptr)
+    if (Keys.IsPressed(KeyCode::Space) && GetModel() != nullptr)
     {
-        m_Model.PlayNext();
+        PlayMotion(m_Motion + 1);
     }
 
     for (uint32_t Index = 0; Index <= kFinishedPicture; ++Index)
@@ -357,12 +434,17 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
         if (!m_MapName.empty())
         {
-            Game.LoadMap(m_MapName.c_str());
+            if (!m_ModelChoice.m_Player.empty())
+            {
+                snow::PlayableManager::GetInstance().Choose(m_ModelChoice.m_Player, 0);
+            }
+
+            Game.LoadMap(m_MapName.c_str(), m_ModelChoice.m_Entrance);
         }
 
         if (!m_ModelChoice.m_PackName.empty())
         {
-            m_Model.Load(m_ModelChoice.m_PackName);
+            m_ModelPack = tp::fwk::ResourceManager::GetInstance().Load(m_ModelChoice.m_PackName.c_str());
         }
     }
 
@@ -373,7 +455,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         return;
     }
 
-    const bool IsLoading = m_Model.IsLoading() || StageEnvironmentManager::GetInstance().IsLoading();
+    const bool IsLoading = (m_ModelPack && m_ModelPack->IsLoading()) || StageEnvironmentManager::GetInstance().IsLoading();
 
     if (!m_bIsCollected && (m_MapName.empty() || Game.IsMapRunning()) && !IsLoading)
     {
@@ -394,10 +476,9 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         }
 
         CreateModel();
+        LookOverPlayer();
         m_bIsCollected = true;
     }
-
-    m_Model.Update(Frame.m_DeltaSeconds, MakePlace(m_ModelChoice.m_Place));
 
     MoveCamera(Frame.m_DeltaSeconds);
 
@@ -407,6 +488,12 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 
     Game.Update(Frame.m_DeltaSeconds);
+
+    // Without a map the game stands still, but a character alone shall move.
+    if (m_MapName.empty())
+    {
+        CGameTask::UpdateActors(Frame.m_DeltaSeconds);
+    }
 }
 
 void LevelViewTask::RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window)
@@ -444,9 +531,22 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     std::vector<const tp::gx::SceneMesh*> Meshes;
     std::transform(m_Meshes.begin(), m_Meshes.end(), std::back_inserter(Meshes), [](const auto& Mesh) { return Mesh.get(); });
 
-    if (m_Model.GetMesh() != nullptr)
+    const auto AddActor = [&Meshes](const CActor* pActor)
     {
-        Meshes.push_back(m_Model.GetMesh());
+        const auto* const pWithModel = dynamic_cast<const CActorModelBase*>(pActor);
+
+        if (pWithModel != nullptr && pWithModel->GetMesh() != nullptr)
+        {
+            Meshes.push_back(pWithModel->GetMesh());
+        }
+    };
+
+    CGameTask::GetInstance().Draw();
+    AddActor(snow::PlayableManager::GetInstance().GetPlayer());
+
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        AddActor(Actor.get());
     }
 
     List.Reset();
@@ -482,7 +582,8 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 bool LevelViewTask::OnFinalize(void)
 {
     m_Meshes.clear();
-    m_Model.Finalize();
+    ActorMan::GetInstance().DeleteAll();
+    m_ModelPack.Reset();
     m_Renderer.Finalize();
     m_Lists = {};
     m_Pictures = {};

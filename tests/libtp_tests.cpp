@@ -4,6 +4,7 @@
  */
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -24,7 +25,9 @@
 #include "cgl/collision/CgoData.h"
 #include "cgl/collision/CollisionManager.h"
 #include "cgl/collision/Volumes.h"
+#include "game/ActorMan.h"
 #include "game/BgManager.h"
+#include "game/CActor.h"
 #include "game/CHandleMan.h"
 #include "game/CModelMotionManager.h"
 #include "game/CTask.h"
@@ -35,6 +38,7 @@
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/LevelWorkID.h"
+#include "game/ScriptTable.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/TextTable.h"
@@ -4294,6 +4298,149 @@ static void TestAbandonedPack(void)
     CHECK(Count == 0);
 }
 
+/** @brief A table with one sheet "point" of two rows: number 7 looks along x, number 9 has no angle. */
+static std::vector<uint8_t> MakePointTable(void)
+{
+    static constexpr uint32_t kColumns = 6;
+    static constexpr char kFirstName[] = "door";
+    using Kind = ScriptCell::Kind;
+
+    const auto Number = [](uint32_t Value) { return ScriptCell{ Kind::Number, Value }; };
+    const auto Float = [](float Value) { return ScriptCell{ Kind::Float, std::bit_cast<uint32_t>(Value) }; };
+    const uint32_t CellsOffset = sizeof(ScriptTableHeader) + sizeof(ScriptSheet);
+    const uint32_t TextOffset = CellsOffset + 2 * kColumns * sizeof(ScriptCell);
+    const ScriptCell Cells[2 * kColumns] = {
+        { Kind::Text, TextOffset }, Number(7), Float(1.0f), Float(2.0f), Float(3.0f), Float(90.0f), //
+        { Kind::Empty, 0 },         Number(9), Float(4.0f), Float(5.0f), Float(6.0f), { Kind::Empty, 0 },
+    };
+
+    ScriptTableHeader Header = {};
+    memcpy(Header.m_Magic, ScriptTableHeader::kMagic, sizeof(Header.m_Magic));
+    Header.m_SheetCount = 1;
+    Header.m_SheetsOffset = sizeof(ScriptTableHeader);
+
+    ScriptSheet Sheet = {};
+    memcpy(Sheet.m_Name, "point", sizeof("point"));
+    Sheet.m_RowCount = 2;
+    Sheet.m_ColumnCount = kColumns;
+    Sheet.m_CellsOffset = CellsOffset;
+
+    std::vector<uint8_t> File;
+    const auto Append = [&File](const void* pBytes, size_t Count)
+    { File.insert(File.end(), static_cast<const uint8_t*>(pBytes), static_cast<const uint8_t*>(pBytes) + Count); };
+
+    Append(&Header, sizeof(Header));
+    Append(&Sheet, sizeof(Sheet));
+    Append(Cells, sizeof(Cells));
+    Append(kFirstName, sizeof(kFirstName));
+
+    return File;
+}
+
+static void TestScriptTable(void)
+{
+    const std::vector<uint8_t> File = MakePointTable();
+    const ScriptTable Table(File);
+    CHECK(Table.IsValid() && Table.FindSheet("point") == 0 && Table.FindSheet("poin") == ScriptTable::kNotFound);
+    CHECK(Table.GetRowCount(0) == 2 && Table.GetText(0, 0, 0) == "door" && Table.GetText(0, 1, 0).empty());
+    CHECK(Table.GetInt(0, 1, 1) == 9 && Table.GetFloat(0, 1, 4) == 6.0f && Table.GetInt(0, 2, 1) == 0 && Table.GetInt(0, 0, 6) == 0);
+
+    tp::K_MATH::CMatrix Point;
+    CHECK(Table.FindPoint(7, Point) && IsNear(Point.GetColumn(tp::K_MATH::kTranslationColumn), { 1.0f, 2.0f, 3.0f }));
+    CHECK(IsNear(Point.GetColumn(2), { 1.0f, 0.0f, 0.0f }) && !Table.FindPoint(8, Point));
+
+    // A text without an end, and cells that are cut off.
+    CHECK(!ScriptTable({ File.data(), File.size() - 1 }).IsValid());
+    CHECK(!ScriptTable({ File.data(), sizeof(ScriptTableHeader) + sizeof(ScriptSheet) + 8 }).IsValid() && !ScriptTable().IsValid());
+}
+
+/** @brief Counts what is asked of it, goes one metre a frame, and wants to be removed in its third. */
+class WalkingActor final : public CActor
+{
+public:
+    int32_t m_Frames = 0;
+    int32_t m_Landings = 0;
+
+protected:
+    bool ExecuteSecond(float) override
+    {
+        AddWay({ 1.0f, 0.0f, 0.0f });
+
+        return ++m_Frames < 3;
+    }
+
+    void OnLanding(const CollisionHit&) override { ++m_Landings; }
+};
+
+static void TestActor(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(20.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+
+    auto Walker = std::make_unique<WalkingActor>();
+    const CActor::Handle Which = Walker->GetHandle();
+    CHECK(CActor::Find(Which) == Walker.get() && Walker->GetOwner().m_Serial == Which.m_Serial);
+
+    // Put into the air it only knows how far the floor is; put on it from there, it lands.
+    tp::K_MATH::CMatrix Place;
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, { 2.0f, 3.0f, 0.0f });
+    Walker->PlaceAt(Place, false);
+    CHECK(Walker->IsInAir() && !Walker->GetFloor().m_bHit && Walker->GetPosition().m_Y == 3.0f);
+    Walker->PlaceAt(Place, true);
+    CHECK(!Walker->IsInAir() && Walker->GetFloor().m_bHit && IsNear(Walker->GetPosition(), { 2.0f, 0.0f, 0.0f }));
+    CHECK(Walker->m_Landings == 1);
+
+    Walker->ApplyWay();
+    const float Start = Walker->GetPosition().m_X;
+    CHECK(Walker->Execute(kSeconds) && Walker->GetWay().m_X == 1.0f);
+    Walker->ApplyWay();
+    CHECK(Walker->GetPosition().m_X == Start + 1.0f && Walker->GetWay().m_X == 0.0f && Walker->GetLastWay().m_X == 1.0f);
+
+    // A push from outside counts in the next frame, together with its own way.
+    Walker->SetNextWay({ 0.0f, 0.0f, 2.0f });
+    CHECK(Walker->Execute(kSeconds) && IsNear(Walker->GetWay(), { 1.0f, 0.0f, 2.0f }) && !Walker->Execute(kSeconds));
+
+    // Over the edge there is no floor, and it stays where it is.
+    Walker->SetPosition({ 30.0f, 1.0f, 0.0f });
+    CHECK(!Walker->PutOnFloor(5.0f, false, 0.1f) && Walker->GetPosition().m_Y == 1.0f);
+
+    Walker.reset();
+    CHECK(CActor::Find(Which) == nullptr);
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
+static void TestActorMan(void)
+{
+    static constexpr int32_t kFramesUntilDeleted = 5;
+
+    ActorMan& Actors = ActorMan::GetInstance();
+    CActor* const pFirst = Actors.Create(ActorMan::ClassNumber::Event, {});
+    CActor* const pSecond = Actors.Create(ActorMan::ClassNumber::Event, {});
+    const CActor::Handle First = pFirst->GetHandle();
+    const CActor::Handle Second = pSecond->GetHandle();
+    CHECK(Actors.GetActors().size() == 2 && pSecond->GetNumber() == pFirst->GetNumber() + 1);
+
+    // Removed, it takes no more part, but its handle finds it for some frames.
+    Actors.Remove(*pFirst);
+    CHECK(Actors.GetActors().size() == 1 && CActor::Find(First) == pFirst && pFirst->IsDead());
+
+    for (int32_t Frame = 1; Frame < kFramesUntilDeleted; ++Frame)
+    {
+        Actors.DeleteRemoved();
+    }
+
+    CHECK(CActor::Find(First) != nullptr);
+    Actors.DeleteRemoved();
+    CHECK(CActor::Find(First) == nullptr);
+
+    Actors.Remove(*pSecond, true);
+    CHECK(CActor::Find(Second) == nullptr && Actors.GetActors().empty());
+}
+
 int main(void)
 {
     TestHash();
@@ -4359,6 +4506,9 @@ int main(void)
     TestCollisionGrid();
     TestCollisionVolumes();
     TestAbandonedPack();
+    TestScriptTable();
+    TestActor();
+    TestActorMan();
     TestStageEnvironment();
     TestSceneExposure();
 

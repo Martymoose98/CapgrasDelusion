@@ -2,6 +2,8 @@
 
 #include <cstring>
 
+#include "libtp/res/ResFile.h"
+
 namespace tp::res
 {
 
@@ -21,15 +23,9 @@ std::unique_ptr<Resource> ResourceFactory::Create(const char* FileName) const
 {
     const char* Slash = strrchr(FileName, '/');
     const char* Dot = strrchr(Slash != nullptr ? Slash : FileName, '.');
+    const auto Found = Dot != nullptr ? m_Creators.find(fnd::HashText(Dot + 1)) : m_Creators.end();
 
-    if (Dot == nullptr)
-    {
-        return nullptr;
-    }
-
-    const auto Found = m_Creators.find(fnd::HashText(Dot + 1));
-
-    return Found != m_Creators.end() ? Found->second() : nullptr;
+    return Found != m_Creators.end() ? Found->second() : std::make_unique<ResFile>();
 }
 
 std::unique_ptr<Asset> ResourceFactory::CreateAsset(uint32_t TypeId) const

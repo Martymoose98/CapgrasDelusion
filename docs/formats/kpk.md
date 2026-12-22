@@ -35,7 +35,7 @@ retail never reads the sizes of those. In 85 `.pakl` files the length of a name 
 | `.cmpl` | 566 | `y` | `ResCMPL` | motions: 7,203 `CMF` of version 2 |
 | `.efd` | 186 | 0x7F | `tp::eft::ResEfd` | 8, see [title_scene.md](../title_scene.md), section 8 |
 | `.cgol` | 107 | `y` | `ResCGOL` | up to 6 `CGOL`, [collision.md](collision.md) |
-| `.pak` | 98 | `y` | - | named: `<MAP>.lub`, Lua 5.0 bytecode; `.settbll` and `_CAMERA.settbl`, tables marked `STBL` |
+| `.pak` | 98 | `y` | - | named: `<MAP>.lub`, Lua 5.0 bytecode; `.settbll` and `_CAMERA.settbl`, tables marked `STBL` ([script_tables.md](script_tables.md)) |
 | `.pakl` | 86 | `y` | `ResPAKL` | 85 as `.pak`; one has 14 `EVMT` animations |
 | `.ps3l` | 4 | `y` | - | 2 or 3, two of them with a font (`TNOF`) |
 | `.binl`, `.wepl` | 1 each | `y` | - | 13 parts; a weapon table (`WET`, `WED`) |

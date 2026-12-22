@@ -7,6 +7,7 @@
 #include "cgl/collision/CollisionManager.h"
 #include "libtp/math/KMath.h"
 #include "libtp/res/Kpk.h"
+#include "libtp/res/ResourcePack.h"
 
 /**
  * @brief What a thing is there for. A thing is in one group; a question is asked of several at once, as a mask of 1 << group. The first
@@ -70,6 +71,12 @@ struct PlacedCollision
     std::vector<Entry> m_Entries;
     CollisionGroup m_Group = CollisionGroup::Floor;
 };
+
+/**
+ * @brief The package with the collision of a model: a .cgol of the PACK or of one that it needs, or else what an .mdvl brings along.
+ * Without parts when there is none. Part of 0x1403F9100 (read), where a .cgol wins, too.
+ */
+tp::res::Kpk FindCollision(const tp::res::ResourcePack& Pack);
 
 /**
  * @brief The game's side of the collision: it loads and places what belongs to actors and levels, and asks what is in the way. Retail has

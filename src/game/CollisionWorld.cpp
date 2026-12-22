@@ -4,6 +4,8 @@
 #include <bit>
 #include <cmath>
 
+#include "game/ResKpk.h"
+
 using cgl::collision::CgoData;
 using cgl::collision::CollisionManager;
 using cgl::collision::Contact;
@@ -16,6 +18,42 @@ static constexpr uint32_t kFileGroups = 0xFFFF; // 0x1403521B0: a mesh can only 
 static constexpr int32_t kMaterialShift = 8;
 static constexpr int32_t kNumberMask = 0xFF;
 static constexpr int32_t kLargestGroup = 8; // 0x140351AA0
+
+/** @brief The first resource that is a T, in the PACK itself or in those that it needs. */
+template <typename T>
+static const T* FindResource(const tp::res::ResourcePack& Pack)
+{
+    for (const std::unique_ptr<tp::res::Resource>& Resource : Pack.GetResources())
+    {
+        if (const auto* pFound = dynamic_cast<const T*>(Resource.get()))
+        {
+            return pFound;
+        }
+    }
+
+    for (const tp::res::ResourcePack::Depend& Needed : Pack.GetDepends())
+    {
+        if (const T* pFound = Needed.m_Pack ? FindResource<T>(*Needed.m_Pack) : nullptr)
+        {
+            return pFound;
+        }
+    }
+
+    return nullptr;
+}
+
+tp::res::Kpk FindCollision(const tp::res::ResourcePack& Pack)
+{
+    if (const auto* pCollision = FindResource<ResCGOL>(Pack))
+    {
+        return pCollision->GetFile();
+    }
+
+    const auto* const pModel = FindResource<ResMDVL>(Pack);
+
+    return pModel != nullptr ? tp::res::Kpk(tp::res::Kpk(pModel->GetFile().GetBytes(MdvlPart_Model)).GetBytes(MdvlModelPart_Collision))
+                             : tp::res::Kpk();
+}
 
 CollisionWorld& CollisionWorld::GetInstance(void)
 {

@@ -1,9 +1,12 @@
 #include "game/GameApplication.h"
 
 #include "capgras/Log.h"
+#include "game/ActorMan.h"
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
+#include "game/CScriptMan.h"
 #include "game/InputManager.h"
+#include "game/PlayableManager.h"
 #include "game/ResCJFS.h"
 #include "game/ResKpk.h"
 #include "game/ResLevel.h"
@@ -212,6 +215,9 @@ void GameApplication::OnFinalize(void)
         capgras::Log("a task did not end in time");
     }
 
+    snow::PlayableManager::GetInstance().Finalize();
+    ActorMan::GetInstance().DeleteAll();
+    CScriptMan::GetInstance().Unload();
     BgManager::GetInstance().Finalize();
     StageEnvironmentManager::GetInstance().Finalize();
     AssetManager::GetInstance().Finalize();

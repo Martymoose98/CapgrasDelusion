@@ -386,6 +386,12 @@ add_library(wwise STATIC
 target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 
 add_library(game STATIC
+    src/game/ActorMan.cpp
+    src/game/ActorMan.h
+    src/game/ActorMotion.cpp
+    src/game/ActorMotion.h
+    src/game/ActorPlayable.cpp
+    src/game/ActorPlayable.h
     src/game/ActorTask.cpp
     src/game/ActorTask.h
     src/game/AssetManager.cpp
@@ -394,6 +400,10 @@ add_library(game STATIC
     src/game/BgManager.h
     src/game/ButtonSelectionController.cpp
     src/game/ButtonSelectionController.h
+    src/game/CActor.cpp
+    src/game/CActor.h
+    src/game/CActorModelBase.cpp
+    src/game/CActorModelBase.h
     src/game/CCamera.cpp
     src/game/CCamera.h
     src/game/CGameTask.cpp
@@ -403,6 +413,8 @@ add_library(game STATIC
     src/game/CLightMan.h
     src/game/CModelMotionManager.cpp
     src/game/CModelMotionManager.h
+    src/game/CScriptMan.cpp
+    src/game/CScriptMan.h
     src/game/CTask.cpp
     src/game/CTask.h
     src/game/CTitleTask.cpp
@@ -424,12 +436,16 @@ add_library(game STATIC
     src/game/MenuInput.h
     src/game/MotionBinder.cpp
     src/game/MotionBinder.h
+    src/game/PlayableManager.cpp
+    src/game/PlayableManager.h
     src/game/ResCJFS.h
     src/game/ResKpk.h
     src/game/ResLevel.cpp
     src/game/ResLevel.h
     src/game/SceneBoot.cpp
     src/game/SceneBoot.h
+    src/game/ScriptTable.cpp
+    src/game/ScriptTable.h
     src/game/SoundMap.cpp
     src/game/SoundMap.h
     src/game/StageEnvironment.cpp
@@ -505,8 +521,6 @@ add_executable(capgras WIN32
     programs/capgras/LevelViewTask.h
     programs/capgras/MapLoadTask.cpp
     programs/capgras/MapLoadTask.h
-    programs/capgras/MovingModel.cpp
-    programs/capgras/MovingModel.h
     programs/capgras/Options.cpp
     programs/capgras/Options.h
     programs/capgras/TextureViewTask.cpp
