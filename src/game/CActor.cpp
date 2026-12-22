@@ -4,6 +4,8 @@
 #include <cmath>
 
 #include "capgras/Log.h"
+#include "game/DamageInfo.h"
+#include "game/PlayableManager.h"
 #include "game/TaskSound.h"
 
 using tp::K_MATH::CMatrix;
@@ -43,7 +45,7 @@ bool CActor::Execute(float Seconds)
 /** @brief Not built: the two lists of values on their way somewhere, at +0x1F8 and +0x210. */
 void CActor::ExecuteFirst(float Seconds)
 {
-    m_StopTime_maybe = std::max(0.0f, m_StopTime_maybe - Seconds);
+    m_UnhittableTime = std::max(0.0f, m_UnhittableTime - Seconds);
     m_Way = kNowhere;
     m_bHasWay = false;
 
@@ -82,6 +84,39 @@ bool CActor::LooksForWalls(uint32_t Frame) const noexcept
     static constexpr uint32_t kEveryEighth = 7;
 
     return m_WallFrames > 0 || ((Frame ^ m_Number) & kEveryEighth) == 0;
+}
+
+/** @brief Not built: a switch of the game's (0x14435AECD) that keeps all hits from enemies. */
+bool CActor::IsNewHit(const DamageInfo& Hit) const noexcept
+{
+    static constexpr uint32_t kWindow = 0xFFFF;
+
+    const uint32_t Last = m_LastBlows[static_cast<size_t>(Hit.m_Kind)];
+
+    // An older blow than the last one counts only once the numbers have started again.
+    if (Hit.m_Blow <= Last && Last - Hit.m_Blow < kWindow)
+    {
+        return false;
+    }
+
+    return Hit.Has(DamageFlag_Unknown1000000 | DamageFlag_HitsAlways) || m_UnhittableTime <= 0.0f;
+}
+
+bool CActor::MeetHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
+{
+    if (!IsNewHit(Hit))
+    {
+        return false;
+    }
+
+    m_LastBlows[static_cast<size_t>(Hit.m_Kind)] = Hit.m_Blow;
+
+    if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer(); pPlayer != nullptr)
+    {
+        capgras::NotBuilt(0x1400E34B0, "more or less life for a hit, by the kind of weapon and of enemy");
+    }
+
+    return TakeHit(Hit, Result, Ball);
 }
 
 void CActor::OnDeadlyGround(const CollisionHit& /*Ground*/)
@@ -282,7 +317,7 @@ void CActor::FindFloor(Touched& Told, float Seconds)
 
         m_FallenWay -= WayUp;
 
-        if (CanFallToDeath_maybe() && m_FallenWay > GetDeadlyFall() * kFallsForever)
+        if (IsAlive() && m_FallenWay > GetDeadlyFall() * kFallsForever)
         {
             OnDeadlyFall();
         }
@@ -312,7 +347,7 @@ void CActor::FindFloor(Touched& Told, float Seconds)
     SetWay(Below.m_Point - From);
     m_Floor = Below;
 
-    if (WayUp <= kGoesUp && CanFallToDeath_maybe() && m_FallenWay > GetDeadlyFall())
+    if (WayUp <= kGoesUp && IsAlive() && m_FallenWay > GetDeadlyFall())
     {
         OnDeadlyFall();
     }
@@ -323,7 +358,7 @@ void CActor::FindFloor(Touched& Told, float Seconds)
         m_FloorDistance = 0.0f;
     }
 
-    if (Find({ Below.m_Owner.m_Index, Below.m_Owner.m_Serial }) == nullptr && IsDeadly(Below) && CanFallToDeath_maybe())
+    if (Find({ Below.m_Owner.m_Index, Below.m_Owner.m_Serial }) == nullptr && IsDeadly(Below) && IsAlive())
     {
         OnDeadlyGround(Below);
     }
@@ -338,7 +373,7 @@ void CActor::FindDeadlyGround(void)
 {
     static constexpr CVector kOver = { 0.0f, 1.0f, 0.0f };
 
-    if ((GetKind() & Kind_Person) != 0 || !CanFallToDeath_maybe())
+    if ((GetKind() & Kind_Person) != 0 || !IsAlive())
     {
         return;
     }

@@ -11,13 +11,19 @@
 #include <utility>
 #include <vector>
 
+#include "game/CCaptionText.h"
+#include "game/CaptionTexts.h"
 #include "game/GameProgress.h"
+#include "game/InfoWindow.h"
 #include "game/RadioPlayer.h"
 #include "game/RadioTexts.h"
 #include "game/RadioWindow.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptCommands.h"
 #include "game/ScriptManager.h"
+#include "game/TalkPages.h"
+#include "game/TalkPlayer.h"
+#include "game/TalkTexts.h"
 #include "game/TextTable.h"
 #include "game/TextTags.h"
 
@@ -303,6 +309,17 @@ static void TestTags(void)
     CHECK(ExpandTextTags("1 < 2") == "1 < 2");
     CHECK(ExpandTextTags("").empty());
     CHECK(CountCharacters("a\xC3\xA9\xE3\x81\x82") == 3);
+
+    // The numbers go to the tags in the order of the text. There is no table of things in a test.
+    static constexpr int32_t kNumbers[] = { 12, 1234, 900 };
+    CHECK(ReplaceTextTags("<NUM> of <DEC_1><ALT=-1>x</ALT> <NIER> 1 < 2", kNumbers) == "12 of 12.34<ALT=-1>x</ALT> NIER 1 < 2");
+    CHECK(ReplaceTextTags("<ITEM>", kNumbers) == "<ERROR UNDEFINED ITEM ID = 12>");
+    CHECK(ReplaceTextTags("<NUM>", {}) == "<NUM>");
+
+    const InfoWindowText Asked = ParseInfoWindowText("", "Sure?\n<ALT=-1,<CB=Yes,1>>Aye</ALT>\n<@ALT=205>Nay</ALT>\n");
+    CHECK(Asked.m_Text == "Sure?\n" && Asked.m_Choices == std::vector<std::string>({ "Aye", "Nay" }));
+    CHECK(Asked.m_Results.size() == 2 && Asked.m_Results[0].m_Calls == "<CB=Yes,1>" && Asked.m_Results[0].m_Next == -1);
+    CHECK(Asked.m_Results[1].m_Calls.empty() && Asked.m_Results[1].m_Next == 205);
 }
 
 /** @brief A script says one number and waits for it, then another, and goes on. The texts call it back. */
@@ -350,6 +367,215 @@ static void TestCommands(void)
     CHECK(Call && Call->m_Function == "Over");
 }
 
+/** @brief The parts of a text: pages, stops, waits and choices; a bar ends a line here. */
+static void TestTalkPages(void)
+{
+    const auto Break = [](const std::string& Text) { return FakeView().BreakText(Text); };
+
+    const std::vector<TalkPage> Plain = MakeTalkPages("one|two|three", 2, Break);
+    CHECK(Plain.size() == 2 && Plain[0].m_Pieces[0].m_Text == "one\ntwo" && Plain[1].m_Pieces[0].m_Text == "three");
+    CHECK(Plain[0].m_Pieces[0].m_Stop == TalkStop::Page);
+
+    const std::vector<TalkPage> Tags = MakeTalkPages("a<STOP>|b<WAIT=1.5>c<PAGE>\nd|<LIST=7>yes</LIST>\n<LIST>no</LIST>", 5, Break);
+    CHECK(Tags.size() == 2 && Tags[0].m_Pieces.size() == 3 && Tags[1].m_Pieces.size() == 1);
+    CHECK(Tags[0].m_Pieces[0].m_Text == "a" && Tags[0].m_Pieces[0].m_Stop == TalkStop::Button);
+    CHECK(Tags[0].m_Pieces[1].m_Text == "a\nb" && Tags[0].m_Pieces[1].m_Seconds == 1.5f);
+    CHECK(Tags[0].m_Pieces[2].m_Text == "a\nbc" && Tags[1].m_Pieces[0].m_Text == "d");
+    CHECK(Tags[1].m_Pieces[0].m_Stop == TalkStop::Choice && Tags[1].m_Choices.size() == 2);
+    CHECK(Tags[1].m_Choices[0].m_Talk == 7 && Tags[1].m_Choices[0].m_Text == "yes" && Tags[1].m_Choices[1].m_Talk == TalkChoice::kEnds);
+
+    CHECK(MakeTalkPages("", 5, Break).size() == 1);
+}
+
+/** @brief A window for talks that writes down what it is told. */
+class FakeTalkView final : public TalkView
+{
+public:
+    void OpenWindow(TalkWindowKind Kind, bool) override
+    {
+        m_bIsOpen = true;
+        m_Log += "open" + std::to_string(static_cast<int32_t>(Kind)) + " ";
+    }
+
+    void CloseWindow(bool IsAtOnce) override
+    {
+        m_bIsOpen = false;
+        m_Log += IsAtOnce ? "hide " : "close ";
+    }
+
+    bool IsWindowReady(void) const override { return m_bIsOpen; }
+    bool IsWindowOpen(void) const override { return m_bIsOpen; }
+    void ShowTalker(int32_t Talker) override { m_Talker = Talker; }
+    void ShowText(const std::string& Text) override { m_Log += Text.empty() ? "" : "[" + Text + "] "; }
+    std::vector<std::string> BreakText(const std::string& Text) const override { return FakeView().BreakText(Text); }
+    void SetWaitIcon(bool IsShown) override { m_bWaits = IsShown; }
+    void ShowChoices(const std::vector<TalkChoice>& Choices) override { m_ChoiceCount = Choices.size(); }
+    void SetMarked(int32_t Choice) override { m_Marked = Choice; }
+    int32_t FindChoiceAt(float, float) const override { return -1; }
+    void PlaySe(TalkSound) override {}
+
+    void RunCalls(const std::string& Calls, int32_t Speaker) override
+    {
+        m_Log += Calls.empty() ? "" : Calls + std::to_string(Speaker) + " ";
+    }
+
+    SoundHandle PlayVoice(const std::string& Line) override
+    {
+        m_Log += "voice:" + Line + " ";
+        m_bIsPlaying = true;
+
+        return { 1 };
+    }
+
+    void StopVoice(SoundHandle) override { m_bIsPlaying = false; }
+    bool IsVoicePlaying(SoundHandle) const override { return m_bIsPlaying; }
+    void AnswerScript(int32_t Place) override { m_Log += "place" + std::to_string(Place) + " "; }
+    void ShowSpeaking(const TalkSentence*) override {}
+    void HoldGame(bool IsHeld) override { m_Log += IsHeld ? "hold " : "free "; }
+
+    std::string TakeLog(void) { return std::exchange(m_Log, {}); }
+
+    int32_t m_Talker = -1;
+    int32_t m_Marked = -1;
+    size_t m_ChoiceCount = 0;
+    bool m_bWaits = false;
+    bool m_bIsPlaying = false;
+
+private:
+    std::string m_Log;
+    bool m_bIsOpen = false;
+};
+
+/** @brief A talk with two sentences and choices, one that keeps its text, one that goes on alone, and one with its voice. */
+static void TestTalk(void)
+{
+    static constexpr const char* kTexts =
+        "1\t2\t0\t2\t0\tv1\t\t\tS1:\tE1:\t0\t50\t60\t0\t3\tone<STOP>|more\r\n"
+        "\t\t\t\t\t\t\t\tS2:\tE2:\t-1\t0\t61\t0\t4\ttwo\r\n"
+        "2\t\t0\t1\t0\t\t\t\tS3:\tE3:\t-1\t0\t0\t0\t5\task|<LIST=3>yes</LIST>\n<LIST=99>no</LIST>\r\n"
+        "3\t\t2\t1\t0\tv3\t\t\tS4:\tE4:\t-1\t0\t0\t0\t5\t\r\n"
+        "4\t\t1\t1\t0\t\t\t\t\t\t-1\t0\t0\t0\t5\tup\r\n"
+        "\t\t\t\t\t\t\t\t\t\t-1\t0\t0\t0\t5\tdown\r\n"
+        "5\t\t3\t1\t0\tv5\t\t\t\t\t-1\t0\t0\t0\t5\talone\r\n"
+        "6\t\t0\t1\t0\t\t\t\t\t\t-1\t0\t0\t0\t-1\twhich\n<SCRIPT=0>a</SCRIPT>\n<SCRIPT=1>b</SCRIPT>\r\n";
+    TalkTexts Texts;
+    FakeTalkView View;
+    TalkPlayer Player(View, Texts);
+    CHECK(Texts.Read(kTexts) && Texts.GetCount() == 6);
+    CHECK(Texts.Find(1)->m_Reach == TalkRecord::Reach::Far && Texts.Find(1)->m_Sentences[0].m_Listener == 50);
+
+    MenuInput None;
+    None.m_bIsActive = true;
+    MenuInput Next = None;
+    Next.m_PadDecide = BUTTON_PRESSED;
+    MenuInput Down = None;
+    Down.m_PadDown = BUTTON_PRESSED;
+
+    const auto Run = [&](const MenuInput& First, int32_t Frames = 5)
+    {
+        Player.Update(First, kFrame);
+
+        for (int32_t Count = 1; Count < Frames; ++Count)
+        {
+            Player.Update(None, kFrame);
+        }
+
+        return View.TakeLog();
+    };
+
+    CHECK(!Player.Start(99) && !Player.IsOpen());
+    Player.SetWindowKind(5);
+    CHECK(Player.Start(1) && Player.IsOpen());
+    CHECK(Run(None, 200) == "S1:60 hold open5 voice:v1 [one] " && View.m_bWaits && View.m_Talker == 3);
+    CHECK(Run(Next) == "[one\nmore] " && View.m_bWaits && View.m_bIsPlaying);
+    CHECK(Run(Next) == "E1:60 S2:61 [two] " && !View.m_bIsPlaying && View.m_Talker == 4);
+
+    // The number behind it, in the same window. The button chooses nothing before something is marked.
+    CHECK(Run(Next) == "E2:61 S3:0 [ask] " && View.m_ChoiceCount == 2 && !View.m_bWaits);
+    CHECK(Run(Next).empty() && View.m_Marked == -1);
+    CHECK(Run(Down).empty() && View.m_Marked == 0);
+
+    // The talk that was chosen has only a call, which comes when the window goes.
+    CHECK(Run(Next, 20) == "E3:0 S4:0 voice:v3 E4:0 close free " && !Player.IsOpen() && View.m_ChoiceCount == 0);
+
+    CHECK(Player.Start(4));
+    Run(None);
+    CHECK(Run(Next) == "[up\ndown] ");
+    Player.Close(true);
+    CHECK(View.TakeLog() == "hide free " && !Player.IsOpen());
+
+    // It goes on when the voice is over.
+    CHECK(Player.Start(5));
+    Run(None, 100);
+    CHECK(Player.IsOpen());
+    View.m_bIsPlaying = false;
+    CHECK(Run(None) == "close free " && !Player.IsOpen());
+
+    // A list that a script has made: it hears which place was chosen.
+    CHECK(Player.Start(6));
+    Run(None);
+    Run(Down);
+    Run(Down);
+    CHECK(View.m_Marked == 1 && Run(Next) == "place1 close free " && !Player.IsOpen());
+}
+
+/** @brief Writes down when captions come and go. */
+class FakeCaptionView final : public CaptionView
+{
+public:
+    void OpenCaption(CaptionSentence::Place Place, const std::string& Text) override
+    {
+        m_Log += "open" + std::to_string(static_cast<int32_t>(Place)) + ":" + Text + " ";
+    }
+
+    void CloseCaption(bool IsAtOnce) override { m_Log += IsAtOnce ? "hide " : "close "; }
+
+    std::string TakeLog(void) { return std::exchange(m_Log, {}); }
+
+private:
+    std::string m_Log;
+};
+
+/** @brief The times count from the beginning of the caption, and there are two pairs of them. */
+static void TestCaptions(void)
+{
+    static constexpr const char* kTexts = "7\t3\t26\t4294967295\t0\t2\t1\t4\t0.5\t0.5\t0\tone\r\n"
+                                          "\t1\t26\t4294967295\t1\t2\t1\t2\t0.5\t0.5\t1\tnever\r\n"
+                                          "\t1\t26\t4294967295\t3\t5\t6\t7\t0.5\t1\t0\ttwo\r\n";
+    CaptionTexts Texts;
+    FakeCaptionView View;
+    CCaptionText Clock(View, Texts);
+    CHECK(Texts.Read(kTexts) && Texts.Find(7)->m_Sentences.size() == 3);
+
+    // What has happened at the end of a time, in quarters of a second.
+    static constexpr float kStep = 0.25f;
+    const auto RunTo = [&](float& Now, float End)
+    {
+        for (; Now < End; Now += kStep)
+        {
+            Clock.Update(kStep);
+        }
+
+        return View.TakeLog();
+    };
+
+    float Now = 0.0f;
+    CHECK(!Clock.Start(8) && Clock.Start(7) && Clock.IsPlaying());
+    View.TakeLog();
+    CHECK(RunTo(Now, 1.75f) == "open3:one " && RunTo(Now, 2.0f) == "close " && RunTo(Now, 2.75f).empty());
+    CHECK(RunTo(Now, 3.0f) == "open1:two " && RunTo(Now, 5.0f) == "close " && Clock.IsPlaying());
+    RunTo(Now, 6.0f);
+    CHECK(!Clock.IsPlaying());
+
+    Now = 0.0f;
+    Clock.SetVoices(1);
+    Clock.Start(7);
+    View.TakeLog();
+    CHECK(RunTo(Now, 0.75f).empty() && RunTo(Now, 1.0f) == "open3:one " && RunTo(Now, 4.0f) == "close ");
+    Clock.Close(true);
+    CHECK(View.TakeLog() == "hide " && !Clock.IsPlaying());
+}
+
 int main(void)
 {
     TestTexts();
@@ -360,6 +586,9 @@ int main(void)
     TestClose();
     TestTags();
     TestCommands();
+    TestTalkPages();
+    TestTalk();
+    TestCaptions();
 
     printf("talk_tests: %d failures\n", s_Failures);
 

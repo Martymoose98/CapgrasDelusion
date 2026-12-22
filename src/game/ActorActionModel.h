@@ -5,7 +5,7 @@
 #include <string>
 
 #include "game/ActionCommands.h"
-#include "game/CActorModelBase.h"
+#include "game/CActorBodyBase.h"
 #include "game/MotionWork.h"
 
 namespace snow
@@ -13,10 +13,10 @@ namespace snow
 
 /**
  * @brief An actor whose doing comes from action files: lists of commands that play motions, wait for them, and change numbers. Class name
- * from RTTI (its functions at 0x140C88478 and, for the actions, at 0x140C88F90), where CActorBodyBase is between it and CActorModelBase.
+ * from RTTI (its functions at 0x140C88478 and, for the actions, at 0x140C88F90).
  * Retail can carry out two actions at once, the second for the upper body; that is not built.
  */
-class ActorActionModel : public CActorModelBase
+class ActorActionModel : public CActorBodyBase
 {
 public:
     explicit ActorActionModel(ActorActionBody& Self) noexcept : m_MotionWork(GetMotion()), m_Commands(Self) {}

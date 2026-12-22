@@ -10,6 +10,7 @@
 #include "game/ActorPlayable.h"
 #include "game/ActorWhiteBook.h"
 #include "game/PlayerSpec.h"
+#include "game/StatusSpec.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/res/ResourcePack.h"
@@ -87,6 +88,12 @@ public:
     /** @brief The numbers it moves by, or null. Part of 0x1406CCE20 (read). */
     const RunnerSpec* FindRunnerSpec(const PlayerSeed& Seed) const noexcept;
 
+    /** @brief How it takes hits, or null. The same part of it. */
+    const DamageSpec* FindDamageSpec(const PlayerSeed& Seed) const noexcept;
+
+    /** @brief The numbers of its levels, or null. 0x14063C8E0 (read). */
+    const StatusSpec* FindStatusSpec(const PlayerSeed& Seed) const noexcept;
+
     /** @brief The places on a player for weapons and more, those of its clothes first; null for none. Part of 0x1406CCE20 (read). */
     std::array<const PlayerParts*, 2> FindParts(const PlayerSeed& Seed) const noexcept;
 
@@ -109,6 +116,9 @@ public:
 
 private:
     void CreateBook(void); // 0x14063BEE0 (read)
+
+    /** @brief The rows that belong together. */
+    const PlayerSetup* FindSetup(const PlayerSeed& Seed, const PlayerSpecPackage*& pPackage, capgras::ByteRange& Bytes) const noexcept;
 
     /** @brief The payload of a file of the param PACK, with the bytes that it has to lie in. */
     template <typename T>

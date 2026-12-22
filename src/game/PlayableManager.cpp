@@ -7,6 +7,7 @@
 
 #include "capgras/Log.h"
 #include "game/AssetManager.h"
+#include "game/CPlayerParam.h"
 #include "game/WeaponMan.h"
 #include "libtp/fnd/Hash.h"
 #include "libtp/fwk/ResActionCommand.h"
@@ -19,6 +20,7 @@ static constexpr const char* kParamPack = "param/xon/player_param"; // 0x1412FDF
 static constexpr const char* kSeedFile = "player_seed_app.bxon";    // 0x1412FE000
 static constexpr const char* kSpecFile = "player_spec_app.bxon";
 static constexpr const char* kBookFile = "book_spec_app.bxon";
+static constexpr const char* kStatusFile = "status_spec.bxon";
 static constexpr const char* kActionFolder = "param/action/";
 static constexpr const char* kModelFolder = "snow/chara/";
 
@@ -83,14 +85,41 @@ const PlayerSeed* PlayableManager::FindSeed(const char* Name) const noexcept
     return pPackage != nullptr ? FindRow(pPackage->m_Seeds.Get(), pPackage->m_Count, Name, Bytes) : nullptr;
 }
 
+const PlayerSetup* PlayableManager::FindSetup(const PlayerSeed& Seed, const PlayerSpecPackage*& pPackage,
+                                               capgras::ByteRange& Bytes) const noexcept
+{
+    pPackage = FindPayload<PlayerSpecPackage>(kSpecFile, Bytes);
+
+    return pPackage != nullptr ? FindRow(pPackage->m_Setups.Get(), pPackage->m_SetupCount, Seed.m_Setup.Get(), Bytes) : nullptr;
+}
+
 const RunnerSpec* PlayableManager::FindRunnerSpec(const PlayerSeed& Seed) const noexcept
 {
     capgras::ByteRange Bytes(nullptr, 0);
-    const auto* const pPackage = FindPayload<PlayerSpecPackage>(kSpecFile, Bytes);
-    const PlayerSetup* const pSetup =
-        pPackage != nullptr ? FindRow(pPackage->m_Setups.Get(), pPackage->m_SetupCount, Seed.m_Setup.Get(), Bytes) : nullptr;
+    const PlayerSpecPackage* pPackage = nullptr;
+    const PlayerSetup* const pSetup = FindSetup(Seed, pPackage, Bytes);
 
     return pSetup != nullptr ? FindRow(pPackage->m_Runners.Get(), pPackage->m_RunnerCount, pSetup->m_Runner.Get(), Bytes) : nullptr;
+}
+
+const DamageSpec* PlayableManager::FindDamageSpec(const PlayerSeed& Seed) const noexcept
+{
+    capgras::ByteRange Bytes(nullptr, 0);
+    const PlayerSpecPackage* pPackage = nullptr;
+    const PlayerSetup* const pSetup = FindSetup(Seed, pPackage, Bytes);
+
+    return pSetup != nullptr ? FindRow(pPackage->m_Damages.Get(), pPackage->m_DamageCount, pSetup->m_Damage.Get(), Bytes) : nullptr;
+}
+
+const StatusSpec* PlayableManager::FindStatusSpec(const PlayerSeed& Seed) const noexcept
+{
+    static constexpr uint8_t kWithOwnSpec = 4;
+
+    capgras::ByteRange Bytes(nullptr, 0);
+    const auto* const pPackage = FindPayload<StatusSpecPackage>(kStatusFile, Bytes);
+    const StatusSpec* const pSpec = pPackage != nullptr ? &pPackage->m_Specs[Seed.m_Number == kWithOwnSpec ? 1 : 0] : nullptr;
+
+    return pSpec != nullptr && Bytes.ContainsArray(pSpec->m_Levels.Get(), pSpec->m_Count) ? pSpec : nullptr;
 }
 
 /** @brief The model for the clothes; those that a player does not have look like the first. */
@@ -193,6 +222,26 @@ static void AddActions(ActorPlayable& Player, const tp::fnd::SharedHandle<tp::re
     }
 }
 
+/**
+ * @brief Deliberate difference from retail: there the player goes on from map to map and gets the numbers once, which fills life and magic
+ * up (0x140407A70). Ours is a new actor in each map, and keeps what it had.
+ */
+static void GiveNumbers(ActorPlayable& Player, const StatusSpec* pSpec) noexcept
+{
+    CPlayerParam& Numbers = CPlayerParam::Get(0);
+
+    if (Numbers.GetSpec() != pSpec)
+    {
+        Numbers.SetSpec(pSpec);
+    }
+    else
+    {
+        Numbers.SetLevel(Numbers.GetLevel(), false, false);
+    }
+
+    Player.SetParameters(&Numbers);
+}
+
 bool PlayableManager::CreatePlayer(void)
 {
     const PlayerSeed* const pSeed = FindSeed(m_Name.c_str());
@@ -212,6 +261,13 @@ bool PlayableManager::CreatePlayer(void)
         capgras::Log("no numbers say how %s moves", m_Name.c_str());
     }
 
+    if (const DamageSpec* const pSpec = FindDamageSpec(*pSeed))
+    {
+        Made->SetDamageSpec(*pSpec);
+    }
+
+    GiveNumbers(*Made, FindStatusSpec(*pSeed));
+
     for (const auto& Pack : m_Actions)
     {
         AddActions(*Made, Pack);
@@ -220,6 +276,11 @@ bool PlayableManager::CreatePlayer(void)
     const auto [pOfClothes, pCommon] = FindParts(*pSeed);
     Made->SetParts(pOfClothes, pCommon);
     Made->SetSeed(*pSeed);
+
+    const CPlayerParam& Numbers = CPlayerParam::Get(0);
+    capgras::Log("the player: level %d, life %d of %d, attack %d, %d against a guard, %d against endurance", Numbers.GetLevel() + 1,
+                 Numbers.GetLife(), Numbers.GetMaxLife(), Numbers.GetAttack(), Numbers.GetGuardAttack(), Numbers.GetEnduranceAttack());
+
     Made->SetDashesByItself(m_bDashesByItself);
     m_Player = std::move(Made);
     CreateBook();

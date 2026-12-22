@@ -92,6 +92,7 @@ private:
     };
 
     void AddSprite(const tp::tanda::SpriteNode& Node);
+    void AddSpriteShape(const tp::tanda::SpriteShapeNode& Node);
     void AddShape(const tp::tanda::ShapeNode& Node);
     void AddText(const tp::tanda::TextNode& Node);
     rhi::DescriptorSet& GetDescriptors(const rhi::RefPtr<rhi::TextureView>& Texture);
