@@ -52,7 +52,6 @@ bool PassTextureSky::CreateTargets(rhi::Device& Device, const rhi::RefPtr<rhi::R
     static constexpr uint32_t kCopyDivisor = 4; // a factor of 0.25, 0x140D4F060
 
     m_Target = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({ &Light, 1 }));
-    m_Viewport = { 0.0f, 0.0f, static_cast<float>(Width), static_cast<float>(Height), 0.0f, 1.0f };
 
     return m_Copy.Initialize(Device, "CopyForSkyFog", kCopyFormat, std::max(Width / kCopyDivisor, 1u), std::max(Height / kCopyDivisor, 1u));
 }
@@ -72,7 +71,7 @@ CbSky PassTextureSky::MakeConstants(const SceneSkySphere& Sky, float Ev) noexcep
 }
 
 void PassTextureSky::Record(rhi::CommandList& Commands, const SceneSkySphere& Sky, const rhi::RefPtr<rhi::ConstantBufferView>& Scene,
-                            const rhi::RefPtr<rhi::TextureView>& LightView, float Ev, uint32_t FrameSlot)
+                            const rhi::RefPtr<rhi::TextureView>& LightView, float Ev, const D3D11_VIEWPORT& Viewport, uint32_t FrameSlot)
 {
     const gx::GxCentral& Central = gx::GxCentral::GetInstance();
     const gx::tpGxMeshHead* Head = Sky.m_pDome != nullptr ? Sky.m_pDome->GetMeshHead() : nullptr;
@@ -89,7 +88,7 @@ void PassTextureSky::Record(rhi::CommandList& Commands, const SceneSkySphere& Sk
 
     Commands.BeginEvent(L"Texture Sky");
     Commands.BeginRenderPass(*m_Target);
-    Commands.SetViewports({ &m_Viewport, 1 });
+    Commands.SetViewports({ &Viewport, 1 });
     Commands.SetPipelineState(*m_State);
     Commands.SetDescriptorSet(*Set);
 

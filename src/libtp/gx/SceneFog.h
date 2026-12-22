@@ -80,6 +80,24 @@ struct SceneCubemapFog
     rhi::RefPtr<rhi::TextureView> m_Texture; // +0xF8; without it nothing is drawn
 };
 
+/**
+ * @brief Light that the air scatters where the sun reaches it, for tp::rs::PassVolumeFog. Not a node: a part of what the game sets for a
+ * frame (tp::fwk::GraphicsSettings +0x47C, read in 0x1407EF344), and with the same layout in the records of the stages (inferred from the
+ * order and the values there). The initial values are the pass's own, but for the switch, which is on there.
+ */
+struct VolumeFogSetting
+{
+    float m_Color[4] = { 0.1f, 0.1f, 0.1f, 1.0f }; // as light, already exposed
+    float m_Range = 50.0f;                         // metres along the ray
+    float m_Anisotropy = 0.5f;                     // 0: the same to all sides; towards 1: only when looking to the sun
+    float m_Scattering = 0.8f;                     // for each metre
+    float m_Sharpness = 2.0f;                      // of the blur; does nothing, see PassVolumeFog
+    uint8_t m_bEnabled = 0;
+    uint8_t m_Filler21[3] = {};
+};
+
+static_assert(sizeof(VolumeFogSetting) == 36);
+
 /** @brief One of each: System only looks at the first (0x1407EA6BF, read). */
 struct SceneFogs
 {
@@ -87,6 +105,7 @@ struct SceneFogs
     SceneHeightFog m_HeightFog;
     SceneSkyTextureFog m_SkyTextureFog;
     SceneCubemapFog m_CubemapFog;
+    VolumeFogSetting m_VolumeFog;
 };
 
 } // namespace tp::gx

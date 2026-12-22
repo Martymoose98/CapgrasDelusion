@@ -198,6 +198,23 @@ struct PfxCamera
 
 static_assert(sizeof(PfxCamera) == 144);
 
+/** @brief How much the finished picture is disturbed, each from 0 to 1; for GlitchPass. */
+struct GlitchSetting
+{
+    float m_BlockStrength = 0.0f;
+    float m_BlockStrengthSub = 0.0f;
+    float m_Shake = 0.0f;
+    float m_Drift = 0.0f;
+    float m_Jitter = 0.0f;
+    float m_Jump = 0.0f;
+    float m_BlockSize = 16.0f; // pixels
+    float m_BlockSizeSub = 16.0f;
+    uint8_t m_bEnabled = 0;
+    uint8_t m_Filler21[3] = {};
+};
+
+static_assert(sizeof(GlitchSetting) == 36);
+
 /**
  * @brief What the post effects are set to: the part of retail's 1,472 bytes that is built. 0x1407EDD40 fills them from
  * tp::fwk::GraphicsSettings once a frame (read); the initial values are those of 0x140896760 (read).
@@ -213,6 +230,7 @@ struct PfxSettings
     BloomSetting m_Bloom;             // +108
     SsaoSetting m_Ssao;               // +328
     SsrSetting m_Ssr;                 // +352
+    GlitchSetting m_Glitch;           // +440
     ScreenGradientSetting m_Gradient; // +1052
     PfxCamera m_Camera;
     bool m_bCalibrates = false; // +1432: the screens on which the player sets up the display; the last pass leaves them as they are

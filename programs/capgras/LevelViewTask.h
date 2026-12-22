@@ -34,6 +34,7 @@ struct ModelChoice
     bool m_bIsOnFloor = false; // the height of m_Place is then found when the map is there
     std::optional<int32_t> m_Entrance; // of the map, for the player
     std::string m_Player;              // who that is; empty: whom the game begins with
+    bool m_bRunsScript = false;        // the map comes by its script, as in the game
 };
 
 /**

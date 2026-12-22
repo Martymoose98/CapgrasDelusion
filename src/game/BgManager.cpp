@@ -14,6 +14,7 @@
 #include "game/CAudioMan.h"
 #include "game/CLightMan.h"
 #include "game/EnvironmentAreas.h"
+#include "game/ScriptCallbacks.h"
 #include "libtp/fnd/Text.h"
 #include "libtp/gx/Skylight.h"
 #include "libtp/xon/ResXon.h"
@@ -344,9 +345,25 @@ void BgManager::AddRecord(uint8_t Group, const LevelRecord& Record)
     }
 
     case LevelRecordType::EventBox:
-    case LevelRecordType::EventCylinder:
-        capgras::NotBuilt(0x140411E10, "the places in a level that the scripts watch");
+    {
+        // 0x140662F10 (read)
+        const auto& Source = static_cast<const LevelEventBox&>(Record);
+        ScriptCallbacks::GetInstance().AddLevelArea({ static_cast<int32_t>(Source.m_Number), false, Source.m_bHeightCounts != 0,
+                                                      Source.m_Position, Source.m_Angles * kDegreeToRadian, Source.m_HalfSize });
+
         break;
+    }
+
+    case LevelRecordType::EventCylinder:
+    {
+        // 0x1406630E0 (read)
+        const auto& Source = static_cast<const LevelEventCylinder&>(Record);
+        ScriptCallbacks::GetInstance().AddLevelArea({ static_cast<int32_t>(Source.m_Number), true, Source.m_bHeightCounts != 0,
+                                                      Source.m_Position, Source.m_Angles * kDegreeToRadian,
+                                                      { Source.m_Radius, Source.m_HalfHeight, 0.0f } });
+
+        break;
+    }
 
     case LevelRecordType::Character:
     case LevelRecordType::Object:

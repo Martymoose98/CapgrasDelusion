@@ -48,14 +48,14 @@ which every number was different, and with one switch at a time. Most groups lie
 | only the two distances of the shadows | +620 | +632 | 1081 |
 | fog: start, end, clip distance, density, colour, switch, mode | +628 | +640 | 1082 |
 | height fog: two layers of 40 bytes, a switch for both, one for each | +664 | +676 | 1083 |
-| volume fog: colour, four numbers, switch | +748 | +760 | 1084 |
+| volume fog: colour, range in metres, anisotropy, scattering for each metre, sharpness of the blur, switch | +748 | +760 | 1084 |
 | fog of the sky's picture: start, end, clip distance, density, switch, mode | +784 | +796 | 1085 |
 | fog of a cube map: PACK, start, end, falloff away from the light, three angles in degrees, density, switch, mode | +804 | +816 | 1086 |
 | picture of the sky: PACK, scale, angles, two colours and how bright | +1244 | +856 | 1101 |
 
 The names of the groups are read from where the values go (0x14035A120, 0x1403617D0); for the fogs also in
-AppSceneEnvironmentManager's update, 0x140073A80, and in CGameTask::Draw, 0x14070CC20. That the volume fog's numbers belong to
-`PassVolumeFog` is inferred. The formulas of the fogs are in `docs/renderer.md`, section 9.3.
+AppSceneEnvironmentManager's update, 0x140073A80, and in CGameTask::Draw, 0x14070CC20. The volume fog's
+numbers are those of `PassVolumeFog` by their order and values (inferred). The formulas of the fogs are in `docs/renderer.md`, section 9.3.
 
 **Exposure:** least and greatest EV, what is taken off (more of it is brighter), speed, a byte that switches it on, the number of a curve
 in `exposure_offset_curve_setting.bxon`, and six numbers for the measuring of the picture. 42 stages have it on; their limits are at

@@ -5012,8 +5012,13 @@ static void TestScriptTable(void)
     CHECK(IsNear(Point.GetColumn(2), { 1.0f, 0.0f, 0.0f }) && !Table.FindPoint(8, Point));
 
     // A text without an end, and cells that are cut off.
-    CHECK(!ScriptTable({ File.data(), File.size() - 1 }).IsValid());
+    CHECK(Table.GetAreas().empty() && !ScriptTable({ File.data(), File.size() - 1 }).IsValid());
     CHECK(!ScriptTable({ File.data(), sizeof(ScriptTableHeader) + sizeof(ScriptSheet) + 8 }).IsValid() && !ScriptTable().IsValid());
+
+    // More places than the file has room for.
+    std::vector<uint8_t> Damaged = File;
+    reinterpret_cast<ScriptTableHeader*>(Damaged.data())->m_AreaCount = 100;
+    CHECK(!ScriptTable(Damaged).IsValid());
 }
 
 /** @brief Counts what is asked of it, goes one metre a frame, and wants to be removed in its third. */

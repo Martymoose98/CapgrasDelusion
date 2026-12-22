@@ -70,7 +70,7 @@ relative pointer.
 | 18 | gimmick that an event moves | 148 | 23 | `BgManager`, only 33 of them |
 | 19, 20, 21 | gray boxes: cube, cylinder, stairs | 208, 4, 5 | 3 | nobody |
 | 23 | one end of a ladder | 26 | 3 | `BgManager` |
-| 24, 25 | event box, event cylinder | 308, 12 | 27, 3 | the places that scripts watch |
+| 24, 25 | event box, event cylinder | 308, 12 | 27, 3 | the places that scripts watch, beside those of [their tables](script_tables.md) |
 | 26 | environment area | 183 | 43 | the same object, and from there the stage's surroundings |
 | 27, 28 | character, object | 303, 51 | 14, 10 | `CScriptMan`, as places where the script may put one |
 | 29, 30 | point and spot light that are actors | 0 | 0 | `ActorMan` |
@@ -97,8 +97,9 @@ lengths.
 18 moved gimmick      +08 position  +14 quaternion  +24 scale  +28 name  +30 number  +34 three bytes  +37 kind; only 1 is taken
 19 to 21 gray boxes   +08 position  +14 angles  +20 size  +2C name
 23 end of a ladder    +08 position  +14 angles  +20 the ladder's number  +24 not used
-24 event box          +08 number  +0C position  +18 angles  +24 half size  +30 a colour for debugging  +40 u8
-25 event cylinder     +08 number  +0C position  +18 angles  +24 radius  +28 half height  +2C colour  +3C u8
+24 event box          +08 number  +0C position  +18 angles  +24 half size  +30 a colour for debugging
+                      +40 u8: the height counts, else it reaches up and down for ever
+25 event cylinder     +08 number  +0C position  +18 angles  +24 radius  +28 half height  +2C colour  +3C u8: the same
 26 environment area   +08 position  +14 angles  +20 half size  +2C colour  +3C pattern  +40 seconds  +44 u8
 27 character          +08 position  +14 quaternion  +24 name  +2C group  +30 number  +34 u8: whatever the group
 28 object             +08 position  +14 quaternion  +24 name  +2C group  +30 number

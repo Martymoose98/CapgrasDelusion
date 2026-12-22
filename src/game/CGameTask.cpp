@@ -64,7 +64,11 @@ void CGameTask::Update(float DeltaSeconds)
         {
             snow::PlayableManager::GetInstance().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
-            CScriptMan::GetInstance().Load(m_MapName.c_str());
+
+            if (!CScriptMan::GetInstance().IsRunningPhases())
+            {
+                CScriptMan::GetInstance().Load(m_MapName.c_str());
+            }
         }
 
         ScriptSounds::GetInstance().LoadFiles();
@@ -162,7 +166,11 @@ void CGameTask::PlacePlayer(void)
 {
     snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
     CScriptMan& Scripts = CScriptMan::GetInstance();
-    Scripts.OpenTables();
+
+    if (!Scripts.IsRunningPhases())
+    {
+        Scripts.OpenTables();
+    }
 
     if (!Players.CreatePlayer())
     {
