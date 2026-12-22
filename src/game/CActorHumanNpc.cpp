@@ -8,6 +8,7 @@
 #include "game/ActionTargets.h"
 #include "game/ActorMan.h"
 #include "game/CCamera.h"
+#include "game/CStateEventTalk.h"
 #include "game/CSteeringState.h"
 #include "game/CollisionWorld.h"
 #include "game/ScriptCallbacks.h"
@@ -89,7 +90,7 @@ bool CActorHumanNpc::TakeSpokenTo(void) noexcept
 
 /**
  * @brief What is there beside all their states: it hears that a script takes over, and that it lets go. Class name from RTTI (vtable
- * 0x140B27FF8, its messages in 0x1402FE7A0, read in parts). Not built: talks and the messages of who comes near.
+ * 0x140B27FF8, its messages in 0x1402FE7A0, read in parts). Not built: the messages of who comes near.
  */
 class CGlobalState_H_NPC final : public CState<CActorVehicle>
 {
@@ -105,6 +106,14 @@ public:
         case StateMessage::kStartScript:
             m_Wishes.SetCurrent(std::make_unique<CStateScript_Human>());
             return true;
+
+        case StateMessage::kSpokenTo:
+        {
+            const auto& Given = *static_cast<const SpokenTo*>(Message.m_pDetails);
+            m_Wishes.SetCurrent(std::make_unique<CStateEventTalk_Human>(Message.m_From, Given.m_Talk, Given.m_bTurns));
+
+            return true;
+        }
 
         case StateMessage::kEndScript:
             capgras::NotBuilt(0x1401EE980, "what people do by themselves: they stand");
@@ -127,6 +136,12 @@ CActorHumanNpc::CActorHumanNpc(void) : m_Wishes(*this)
     m_HitRadius = 0.5f;
     m_WaistOffset = { 0.0f, 1.0f, 0.0f };
     m_Wishes.SetGlobal(std::make_unique<CGlobalState_H_NPC>(m_Wishes));
+}
+
+void CActorHumanNpc::SpeakTo(const CActor& Player, int32_t Talk)
+{
+    const SpokenTo Given = { .m_Talk = Talk, .m_bTurns = m_bTurnsToTalk };
+    StateMessages::GetInstance().Send(StateMessage::kSpokenTo, Player, *this, &Given);
 }
 
 void CActorHumanNpc::StandIdly(void)

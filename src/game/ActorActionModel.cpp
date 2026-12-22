@@ -55,6 +55,7 @@ void ActorActionModel::OnActionStart(const char* Name) noexcept
     m_Flags.fill(nullptr);
     m_ActionMessages.clear();
     m_ActionEffects.StopAll();
+    m_ActionSounds.StopAll();
     m_ActionSteps.Clear();
     m_RootWayRate = 0.0f;
     m_RootTurnRate = 0.0f;
@@ -101,10 +102,25 @@ void ActorActionModel::UpdateEffects(void)
     if (!m_Commands.IsPlaying())
     {
         m_ActionEffects.StopAll();
+        m_ActionSounds.StopAll();
         m_ActionSteps.Clear();
     }
 
     CActorModelBase::UpdateEffects();
+    m_SoundSources.Update(*this);
+}
+
+tp::K_MATH::CVector ActorActionModel::GetSoundPlace(command::SoundSource Source) const noexcept
+{
+    switch (Source)
+    {
+    case command::SoundSource::Actor:
+        return GetPosition();
+    case command::SoundSource::Head:
+        return GetLookPlace();
+    default:
+        return GetWaist();
+    }
 }
 
 void ActorActionModel::OnStateChange(void) noexcept
@@ -112,9 +128,11 @@ void ActorActionModel::OnStateChange(void) noexcept
     m_Flags.fill(nullptr);
     m_ActionMessages.clear();
     m_ActionEffects.StopAll();
+    m_ActionSounds.StopAll();
     m_ActionSteps.Clear();
     m_StateMessages.clear();
     m_StateEffects.StopAll();
+    m_StateSounds.StopAll();
     m_StateSteps.Clear();
     m_StateNumber = (m_StateNumber + 1) % m_NextStateMessages.size();
     m_NextStateMessages[m_StateNumber].clear();

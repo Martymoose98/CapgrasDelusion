@@ -79,6 +79,7 @@ public:
 
     /** @brief Where its weapon is now, in the hand or on the back. 0x1406BBF20 (read). */
     tp::K_MATH::CMatrix GetWeaponPlace(void) const noexcept;
+    tp::K_MATH::CVector GetSoundPlace(command::SoundSource Source) const noexcept override;
 
     /** @brief Takes the weapon in the hand or puts it away. +0x6BA51. */
     void SetWeaponInHand(bool Value) noexcept override { m_bHasWeaponInHand = Value; }

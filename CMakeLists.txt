@@ -608,6 +608,8 @@ add_library(game STATIC
     src/game/ActionEffects.cpp
     src/game/ActionEffects.h
     src/game/ActionStateController.h
+    src/game/ActionSounds.cpp
+    src/game/ActionSounds.h
     src/game/ActionTargets.cpp
     src/game/ActionTargets.h
     src/game/ActorActionBody.cpp
@@ -701,6 +703,8 @@ add_library(game STATIC
     src/game/CScriptMan.h
     src/game/CSnowCamera.cpp
     src/game/CSnowCamera.h
+    src/game/CStateEventTalk.cpp
+    src/game/CStateEventTalk.h
     src/game/CStateMachine.h
     src/game/CStateScript.cpp
     src/game/CStateScript.h

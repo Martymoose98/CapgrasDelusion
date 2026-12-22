@@ -226,6 +226,11 @@ In the place of a number a script can give a function of its own (`_SetEventActi
 function, two values for it; 0x1406F9170, read). It gets the person's number and the two values. From then on the script is busy with that
 person, and nobody can speak to them, until it says that it is over. The shopkeepers work that way (measured).
 
+**When the player speaks to them** they get into a state of their own, `CStateEventTalk_Human` (0x1402FE7A0, 0x1402FE4F0, read). The game
+stands still, and if the player is more than 15 degrees to the side they turn round first, for five seconds at most; then the talk begins.
+Column 14 of the table says who does not turn: 75 of 450, those who sit, lie or lean (measured). The state ends with the talk, or with the
+message 0x4E.
+
 **While they talk.** With each sentence its two actors, columns 11 and 12, are told that they talk with each other, and the two from before
 that it is over (messages 39 and 40, 0x1404E1B60, read). A person then plays the motion in column 12 of `unique_npc_base`, and on the
 channel above the one for the lips, `_facial_lip_ad`, a difference; afterwards the motion in which they stand, column 11 (0x1401EF2D0). Who

@@ -7,6 +7,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActionEffects.h"
+#include "game/ActionSounds.h"
 #include "game/ActorActionBody.h"
 #include "game/BattleStatus.h"
 #include "game/CCamera.h"
@@ -604,7 +605,6 @@ static constexpr char kMagicSpeed[] = "slower motions while magic is held (Motio
 static constexpr char kInputDirection[] = "actions that hold the stick's direction (ForceInputDirection)";
 static constexpr char kFeet[] = "feet that find the ground (FootIKType)";
 static constexpr char kDamage[] = "whether the player can be hurt during an action (DamageHitStatus)";
-static constexpr char kSound[] = "sounds of an action (Sound)";
 static constexpr char kBlur[] = "a blurred picture during an action (CameraBlur)";
 static constexpr char kCamera[] = "what an action does to the camera (CameraDistanceOffset, CameraAnglePitch and others)";
 
@@ -665,6 +665,7 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
 
     // Those with files of their own.
     AddEffectCommands(Handlers);
+    AddSoundCommands(Handlers);
     AddFootStepCommands(Handlers);
 
     // What standing, walking and jumping ask for beside. The numbers are the types.
@@ -672,8 +673,6 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[87] = &DoNothing<0x14067BA10, kInputDirection>;
     Handlers[109] = &DoNothing<0x14067B7D0, kFeet>;
     Handlers[131] = &DoNothing<0x14067B360, kDamage>;
-    Handlers[142] = &DoNothing<0x14067DD90, kSound>;
-    Handlers[147] = &DoNothing<0x14067BF30, kSound>;
     Handlers[149] = &DoNothing<0x14067A5E0, kBlur>;
     Handlers[192] = &DoNothing<0x14067A6B0, kCamera>;
     Handlers[194] = &DoNothing<0x14067AC20, kCamera>;

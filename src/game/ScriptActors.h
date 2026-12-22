@@ -128,6 +128,7 @@ private:
         ViewCone m_InnerView;
         ViewCone m_OuterView;
         float m_TalkDistance = 0.0f;
+        bool m_bTurnsToTalk = true;
     };
 
     Entry FindEntry(Kind What, int32_t Number) const noexcept;

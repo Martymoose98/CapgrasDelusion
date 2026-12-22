@@ -16,7 +16,7 @@ public:
     void Update(void);
 
 private:
-    void Speak(CActorHumanNpc& Person);
+    void Speak(CActorHumanNpc& Person, const snow::ActorPlayable& Player);
     static void SayInPassing(CActorHumanNpc& Person, const snow::ActorPlayable& Player);
     static bool HasAnything(const CActorHumanNpc& Person, int32_t Slot) noexcept;
     static bool CallScript(CActorHumanNpc& Person, int32_t Slot);

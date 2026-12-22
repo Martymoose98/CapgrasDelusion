@@ -65,6 +65,12 @@ public:
     void SetStanding(int32_t Motion) noexcept { m_Standing = Motion; }
     void SetTalking(int32_t Motion) noexcept { m_Talking = Motion; }
 
+    /** @brief Speaks to them: they turn to the player if they are one who turns, then the talk begins. 0x1402FE7A0 (read). */
+    void SpeakTo(const CActor& Player, int32_t Talk);
+
+    /** @brief Who sits, lies or leans stays like that when they are spoken to: column 14 of the table, +0x16DF8. */
+    void SetTurnsToTalk(bool Value) noexcept { m_bTurnsToTalk = Value; }
+
     /**
      * @brief How they see: they notice in the inner one, and lose out of the outer one. 0x14019D1C0 (read).
      * @param FarDistance of the outer one; retail adds both (0x1402AFFD0, read)
@@ -126,6 +132,7 @@ private:
     bool m_bIsBusy = false;
     float m_TalkDistance = 0.0f;                                    // +0x16DDC
     bool m_bIsSpokenTo = false;
+    bool m_bTurnsToTalk = true;
     HeadLook m_HeadLook;        // +0x15720
     uint32_t m_LookFrames = 0;  // retail has one count for all, and their numbers set them apart
     ViewCone m_InnerView;       // +0x15550

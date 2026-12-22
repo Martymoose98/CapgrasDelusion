@@ -40,7 +40,7 @@ void PeopleTalks::Update(void)
 
         if (pPerson->TakeSpokenTo() && !pPerson->IsBusy() && !CTalkWindow::GetInstance().IsOpen())
         {
-            Speak(*pPerson);
+            Speak(*pPerson, *pPlayer);
         }
 
         if (HasAnything(*pPerson, kInPassing) && !pPerson->IsBusy())
@@ -70,11 +70,11 @@ bool PeopleTalks::CallScript(CActorHumanNpc& Person, int32_t Slot)
     return true;
 }
 
-void PeopleTalks::Speak(CActorHumanNpc& Person)
+void PeopleTalks::Speak(CActorHumanNpc& Person, const snow::ActorPlayable& Player)
 {
     if (!CallScript(Person, kByButton) && Person.GetTalk(kByButton) >= 0)
     {
-        CTalkWindow::GetInstance().Start(Person.GetTalk(kByButton));
+        Person.SpeakTo(Player, Person.GetTalk(kByButton));
     }
 }
 

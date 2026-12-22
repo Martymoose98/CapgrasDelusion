@@ -163,6 +163,12 @@ CMatrix ActorPlayable::GetWeaponBase(void) const noexcept
     return Bone.empty() ? GetMatrix() : GetBonePlace(FindBone(Bone.c_str()));
 }
 
+CVector ActorPlayable::GetSoundPlace(command::SoundSource Source) const noexcept
+{
+    return Source == command::SoundSource::Weapon ? GetWeaponPlace().GetColumn(tp::K_MATH::kTranslationColumn)
+                                                  : ActorActionBody::GetSoundPlace(Source);
+}
+
 CMatrix ActorPlayable::GetWeaponPlace(void) const noexcept
 {
     CMatrix Place = GetWeaponBase();

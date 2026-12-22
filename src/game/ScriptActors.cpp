@@ -39,6 +39,7 @@ static constexpr int32_t kOuterViewColumn = 8;
 static constexpr int32_t kTalkDistanceColumn = 10;
 static constexpr int32_t kStandMotionColumn = 11;
 static constexpr int32_t kTalkMotionColumn = 12;
+static constexpr int32_t kNoTurnColumn = 14;
 
 /** @brief Two columns: as wide to the sides as up and down. 0x14019D1C0 (read). */
 static ViewCone ReadView(const ScriptTable& Table, int32_t Sheet, int32_t Row, int32_t Column) noexcept
@@ -168,6 +169,7 @@ ScriptActors::Entry ScriptActors::FindEntry(Kind What, int32_t Number) const noe
     {
         Found.m_Motion = Table.GetText(Sheet, Row, kStandMotionColumn);
         Found.m_TalkMotion = Table.GetText(Sheet, Row, kTalkMotionColumn);
+        Found.m_bTurnsToTalk = Table.GetInt(Sheet, Row, kNoTurnColumn) == 0;
         Found.m_TalkDistance = Table.GetFloat(Sheet, Row, kTalkDistanceColumn);
         Found.m_InnerView = ReadView(Table, Sheet, Row, kInnerViewColumn);
         Found.m_OuterView = ReadView(Table, Sheet, Row, kOuterViewColumn);
@@ -372,6 +374,7 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
         Person.SetStanding(Standing);
         Person.SetTalking(Person.GetMotion().IsCreated() && !Somebody.m_TalkMotion.empty() ? Person.GetMotion().Find(Somebody.m_TalkMotion)
                                                                                            : tp::mot::MotionPackages::kNoMotion);
+        Person.SetTurnsToTalk(Somebody.m_bTurnsToTalk);
         Person.SetViews(Somebody.m_InnerView, Somebody.m_OuterView);
         Person.GetRunner().SetSpeeds(GetSpeedsOfPeople(Somebody.m_Name));
         const tp::K_MATH::CVector Position = pActor->GetPosition();
