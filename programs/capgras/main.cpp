@@ -23,8 +23,11 @@
 #include "Options.h"
 #include "TextureViewTask.h"
 #include "capgras/Log.h"
+#include "game/ActorPlayable.h"
 #include "game/ButtonSigns.h"
+#include "game/CCamera.h"
 #include "game/CEventMan.h"
+#include "game/CGameTask.h"
 #include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
 #include "game/GameApplication.h"
@@ -38,6 +41,7 @@
 #include "game/MapInfoWindow.h"
 #include "game/NameInputScreen.h"
 #include "game/OptionScreen.h"
+#include "game/PlayableManager.h"
 #include "game/SaveMenuScreen.h"
 #include "game/ScriptSounds.h"
 #include "game/ShopScreen.h"
@@ -398,6 +402,26 @@ protected:
         return m_Name.IsClosed() ? !IsPlayed() || CScriptMan::GetInstance().GetGame().IsRunning() : m_Name.IsListening();
     }
 
+    /** @brief Ours, for whoever plays and finds something odd: F9 writes into the log where that is. */
+    static void LogPlace(void)
+    {
+        static constexpr uint32_t kF9AfterF1 = 8;
+        static constexpr auto kKey = static_cast<tp::hid::KeyCode>(static_cast<uint32_t>(tp::hid::KeyCode::F1) + kF9AfterF1);
+
+        const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+
+        if (!InputManager::GetInstance().GetKeyboard().IsPressed(kKey) || pPlayer == nullptr)
+        {
+            return;
+        }
+
+        const tp::K_MATH::CVector& Feet = pPlayer->GetPosition();
+        const CameraState& Camera = CameraManager::GetInstance().GetState();
+        capgras::Log("here: %s, the player at %.2f,%.2f,%.2f, the camera at %.2f,%.2f,%.2f, which looks to %.2f,%.2f,%.2f",
+                     CGameTask::GetInstance().GetMapName(), Feet.m_X, Feet.m_Y, Feet.m_Z, Camera.m_Eye.m_X, Camera.m_Eye.m_Y,
+                     Camera.m_Eye.m_Z, Camera.m_Forward.m_X, Camera.m_Forward.m_Y, Camera.m_Forward.m_Z);
+    }
+
     /**
      * @brief The keys of the command line, if there are any: they count without the focus, so that tests need not take it. They come one
      * after the other, none before its frame, and wait for the title.
@@ -407,6 +431,8 @@ protected:
         if (m_Options.m_Keys.empty())
         {
             GameApplication::UpdateInput(DeltaSeconds);
+            LogPlace();
+
             return;
         }
 
