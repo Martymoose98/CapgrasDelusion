@@ -8,6 +8,7 @@
 #include "game/CStateScript.h"
 #include "game/HeadLook.h"
 #include "game/ScriptState.h"
+#include "game/ViewCone.h"
 
 /**
  * @brief Somebody who lives in a map and can be spoken to. Class name from RTTI (vtable 0x140B27238), made by 0x140146D30 (read). Not
@@ -54,8 +55,33 @@ public:
 
     int32_t HandleMessage(const ActorMessage& Message) override;
 
-    /** @brief The motion in which they stand when nothing else is asked of them. */
+    /**
+     * @brief As high as between their eyes and with the axes of the head, but over their feet. 0x140197710 (read). Retail takes the head's
+     * bone if a model of the new kind has no such place.
+     */
+    tp::K_MATH::CMatrix GetSightPlace(void) const noexcept override;
+
+    /** @brief The motion in which they stand when nothing else is asked of them, and the one in which they talk. */
     void SetStanding(int32_t Motion) noexcept { m_Standing = Motion; }
+    void SetTalking(int32_t Motion) noexcept { m_Talking = Motion; }
+
+    /** @brief Speaks to them: they turn to the player if they are one who turns, then the talk begins. 0x1402FE7A0 (read). */
+    void SpeakTo(const CActor& Player, int32_t Talk);
+
+    /** @brief Who sits, lies or leans stays like that when they are spoken to: column 14 of the table, +0x16DF8. */
+    void SetTurnsToTalk(bool Value) noexcept { m_bTurnsToTalk = Value; }
+
+    /**
+     * @brief How they see: they notice in the inner one, and lose out of the outer one. 0x14019D1C0 (read).
+     * @param FarDistance of the outer one; retail adds both (0x1402AFFD0, read)
+     */
+    void SetViews(const ViewCone& Inner, const ViewCone& Outer) noexcept;
+
+    /**
+     * @brief Looks for the player, once a frame. True when they have just been noticed: that is once until they have been lost again, and
+     * only if they came through the outer view. 0x140195131 (read).
+     */
+    bool LookFor(const CActor& Player);
 
     /** @brief 372: 0x1401EE3A0 (read). */
     bool HandleStateMessage(const StateMessage& Message) override { return m_Wishes.HandleMessage(Message); }
@@ -90,16 +116,32 @@ protected:
     void OnRemove(void) override;
 
 private:
+    static constexpr int32_t kFaceChannel = 1;
+
     void HangTarget(float ShowDistance);
+    bool Sees(const CActor& Other, const ViewCone& View) const;
+    void LookAround(void);
+    const CActor* FindNearestSeen(uint32_t Kinds, const ViewCone& View) const;
+    void PlayTalkMotion(int32_t Number, int32_t Motion);
+    bool IsStanding(void);
+    void MoveLips(void);
+    void StopLips(void);
 
     std::array<int32_t, kTalkCount> m_Talks = { kNoTalk, kNoTalk }; // +0x15A48, 0x768 bytes apart
     std::array<TalkCallback, kTalkCount> m_TalkCallbacks;           // +0x15A50 of the same
     bool m_bIsBusy = false;
     float m_TalkDistance = 0.0f;                                    // +0x16DDC
     bool m_bIsSpokenTo = false;
-    HeadLook m_HeadLook;                                            // +0x15720
+    bool m_bTurnsToTalk = true;
+    HeadLook m_HeadLook;        // +0x15720
+    uint32_t m_LookFrames = 0;  // retail has one count for all, and their numbers set them apart
+    ViewCone m_InnerView;       // +0x15550
+    ViewCone m_OuterView;       // +0x1555C
+    bool m_bHasNoticed = false; // +0x16918
+    bool m_bIsAware = false;    // +0x1691C
 
-    int32_t m_Standing = tp::mot::MotionPackages::kNoMotion;
+    int32_t m_Standing = tp::mot::MotionPackages::kNoMotion; // +0x16DE0, by its name
+    int32_t m_Talking = tp::mot::MotionPackages::kNoMotion;  // +0x16DE8, the same
 
     CStateMachine<CActorVehicle> m_Wishes; // +0x16E20, what they want
 };

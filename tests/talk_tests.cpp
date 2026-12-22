@@ -5,28 +5,41 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
+#include <numbers>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "game/ButtonSigns.h"
+#include "game/CItemDatabase.h"
+#include "game/CPlayerParam.h"
 #include "game/CCaptionText.h"
 #include "game/CaptionTexts.h"
 #include "game/GameProgress.h"
 #include "game/InfoWindow.h"
+#include "game/InputManager.h"
+#include "game/ItemUse.h"
+#include "game/MenuScreen.h"
 #include "game/RadioPlayer.h"
 #include "game/RadioTexts.h"
 #include "game/RadioWindow.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptCommands.h"
 #include "game/ScriptManager.h"
+#include "game/ShopRegister.h"
 #include "game/TalkPages.h"
 #include "game/TalkPlayer.h"
 #include "game/TalkTexts.h"
 #include "game/TextTable.h"
 #include "game/TextTags.h"
+#include "game/UIManager.h"
 #include "game/VariableGauge.h"
+#include "game/ViewCone.h"
+#include "libtp/fwk/GameLoopTaskManager.h"
 
 static int32_t s_Failures = 0;
 
@@ -55,15 +68,17 @@ public:
 
     void CloseWindow(bool IsAtOnce) override
     {
-        if (m_bIsOpen)
+        if (IsWindowOpen())
         {
             m_Log += IsAtOnce ? "hide " : "close ";
         }
 
+        m_GoneAt = m_bIsOpen && !IsAtOnce ? m_Seconds + m_ClosingSeconds : m_GoneAt;
         m_bIsOpen = false;
     }
 
-    bool IsWindowOpen(void) const override { return m_bIsOpen; }
+    bool IsWindowOpen(void) const override { return m_bIsOpen || m_Seconds < m_GoneAt; }
+    bool IsWindowReady(void) const override { return m_bIsOpen; }
     void ShowText(int32_t, const std::string& Text) override { m_Log += "[" + Text + "] "; }
 
     std::vector<std::string> BreakText(const std::string& Text) const override
@@ -96,6 +111,8 @@ public:
     std::string TakeLog(void) { return std::exchange(m_Log, {}); }
 
     float m_Seconds = 0.0f;
+    float m_ClosingSeconds = 0.0f; // how long its picture of closing takes
+    float m_GoneAt = 0.0f;
     float m_VoiceSeconds = 0.0f;
 
 private:
@@ -300,6 +317,33 @@ static void TestClose(void)
     Test.m_Player.Close(true);
     CHECK(Test.TakeAll() == "E1 S2 E2 hide " && !Test.m_Player.IsOpen());
     CHECK(Test.RunUntil("[three]") <= 13);
+
+    // A window that needs some frames to close is told so only once.
+    Test.m_Player.CloseAll();
+    Test.Run(3);
+    Test.TakeAll();
+    Test.m_View.m_ClosingSeconds = 0.25f;
+    Test.m_Player.Ask(1);
+    Test.RunUntil("close");
+    Test.Run(ToFrames(0.5f));
+    const std::string All = Test.TakeAll();
+    CHECK(All.find("close") != std::string::npos && All.find("close") == All.rfind("close") && !Test.m_Player.IsOpen());
+}
+
+/** @brief What is on sale: nine shops, a thing only once, and no goods where weapons are made better. */
+static void TestShops(void)
+{
+    ShopRegister& Shops = ShopRegister::GetInstance();
+    Shops.Clear();
+    CHECK(Shops.Find(0) == nullptr && !Shops.AddItem(0, 5, 1.0f));
+    CHECK(Shops.Set(0, ShopRegister::Kind::Items, 1) && !Shops.Set(9, ShopRegister::Kind::Items, 1));
+    CHECK(Shops.AddItem(0, 5, 1.0f) && Shops.AddItem(0, 6, -1.0f) && Shops.AddItem(0, 5, 0.8f));
+    CHECK(Shops.Find(0)->m_Items.size() == 2 && Shops.Find(0)->m_Items[0].m_PriceRate == 0.8f && Shops.Find(0)->m_Items[1].m_PriceRate == 0.0f);
+
+    Shops.SetTitle(0, 11);
+    CHECK(Shops.Find(0)->m_Title == 1);
+    CHECK(Shops.Set(1, ShopRegister::Kind::Weapons, 1) && !Shops.AddItem(1, 5, 1.0f) && !Shops.Set(0, ShopRegister::Kind::Weapons, 1));
+    CHECK(Shops.Set(0, ShopRegister::Kind::Items, 1) && Shops.Find(0)->m_Items.empty());
 }
 
 static void TestTags(void)
@@ -640,6 +684,171 @@ static void TestTutorials(void)
     CHECK(Data.m_Tutorials[0] == 1 && Data.m_Tutorials[1] == 1ull << 10);
 }
 
+/** @brief The same number in a text is a key or a button of the pad, by what was used last. */
+static void TestSigns(void)
+{
+    static constexpr uint32_t kFirstKey = 244;
+    static constexpr uint32_t kPadA = 100;
+    static constexpr uint32_t kNoSign = 124;
+
+    ButtonSigns& Signs = ButtonSigns::GetInstance();
+    InputManager& Input = InputManager::GetInstance();
+    ButtonSigns::Settings Settings;
+    Settings.m_PadButtons = { 5, 0xFF };
+    Settings.m_Keys = { static_cast<uint8_t>(tp::hid::KeyCode::F), 200 };
+    Signs.SetSettings(Settings);
+
+    const auto Use = [&Input](bool HasKey, bool HasButton)
+    {
+        tp::hid::Keyboard::KeySet Keys;
+        std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads;
+        Pads[0].m_bIsConnected = true;
+        Input.Update(Keys, {}, Pads, true);
+        Input.Update(Keys, {}, Pads, true);
+        Keys.set(static_cast<size_t>(tp::hid::KeyCode::W), HasKey);
+        Pads[0].m_Buttons = HasButton ? tp::hid::PAD_A : 0;
+        Input.Update(Keys, {}, Pads, true);
+    };
+
+    Use(true, false);
+    CHECK(!Input.IsPadInUse() && Signs.GetSignOfAction(0) == kFirstKey + static_cast<uint32_t>(tp::hid::KeyCode::F));
+    const uint32_t Revision = Signs.GetRevision();
+
+    // Nothing pressed changes nothing.
+    Use(false, false);
+    CHECK(!Input.IsPadInUse() && Signs.GetRevision() == Revision);
+
+    Use(false, true);
+    CHECK(Input.IsPadInUse() && Signs.GetSignOfAction(0) == kPadA && Signs.GetSignOfAction(1) == kNoSign);
+    CHECK(Signs.GetRevision() != Revision);
+
+    Use(true, false);
+    CHECK(!Input.IsPadInUse());
+    CHECK(Signs.FindName(kPadA) == nullptr); // without the game's files there are no names
+}
+
+/** @brief A head that looks along z, from a height of two metres. */
+static void TestView(void)
+{
+    static constexpr float kQuarter = 0.25f * std::numbers::pi_v<float>;
+
+    const ViewCone View = { 10.0f, kQuarter, 0.5f * kQuarter };
+    tp::K_MATH::CMatrix Head = tp::K_MATH::MakeRotationY(0.0f);
+    Head.SetColumn(tp::K_MATH::kTranslationColumn, { 1.0f, 2.0f, 3.0f });
+
+    CHECK(View.Contains(Head, { 1.0f, 2.0f, 12.9f }) && !View.Contains(Head, { 1.0f, 2.0f, 13.1f }));
+    CHECK(View.Contains(Head, { 5.9f, 2.0f, 8.0f }) && !View.Contains(Head, { 6.1f, 2.0f, 8.0f }));
+    CHECK(View.Contains(Head, { 1.0f, 4.0f, 8.0f }) && !View.Contains(Head, { 1.0f, 4.2f, 8.0f }));
+    CHECK(!View.Contains(Head, { 1.0f, 2.0f, 1.0f }) && !View.Contains(Head, { 1.0f, 5.0f, 3.0f }));
+}
+
+/** @brief A file of three things, made up: one that heals half, one that is there once, and one that does something not built. */
+static void TestItems(void)
+{
+    static constexpr int32_t kHead[] = { 0x445449, 20091028, 32, 0, 3, 0, 0, 0 };
+    static constexpr ItemRecord kRecords[] = {
+        { 5, ItemRecord::Flag_Usable, 0, 1, 2, 10, 100, 1, { { ItemEffect::Kind::LifePercent, 50.0f } } },
+        { 6, 0x20, 0, 1, 2, -1, -1, 0, {} },
+        { 7, ItemRecord::Flag_Usable, 0, 1, 2, 10, 100, 2, { { ItemEffect::Kind::Attack, 200.0f }, { ItemEffect::Kind::Seconds, 30.0f } } },
+    };
+    std::vector<uint8_t> Bytes(sizeof(kHead) + sizeof(kRecords));
+    memcpy(Bytes.data(), kHead, sizeof(kHead));
+    memcpy(Bytes.data() + sizeof(kHead), kRecords, sizeof(kRecords));
+
+    CItemDatabase& Items = CItemDatabase::GetInstance();
+    CHECK(!Items.Load(std::span(Bytes).first(Bytes.size() - 1)) && Items.Find(5) == nullptr);
+    CHECK(Items.Load(Bytes) && Items.Find(5) != nullptr && Items.Find(4) == nullptr);
+    CHECK(Items.Find(5)->GetMostCount() == 10 && Items.Find(6)->GetMostCount() == 1);
+    CHECK(Items.Find(7)->GetEffectKinds() == 0x44 && Items.Find(7)->GetEffect(ItemEffect::Kind::Seconds) == 30.0f);
+    CHECK(Items.Find(7)->GetEffect(ItemEffect::Kind::Life) == 0.0f && !ItemUse::IsUsable(*Items.Find(6)));
+
+    // It heals only who is hurt, and then there is one less.
+    GameProgress& Progress = GameProgress::GetInstance();
+    CPlayerParam& Player = CPlayerParam::Get(0);
+    Player.SetMaxLife(100);
+    Player.SetLife(20);
+    CHECK(!ItemUse::Use(5));
+    Progress.SetItemCount(5, 3);
+    Progress.SetItemCount(7, 1);
+    CHECK(ItemUse::Use(5) && Player.GetLife() == 70 && Progress.GetItemCount(5) == 2);
+    CHECK(ItemUse::Use(5) && Player.GetLife() == 100 && Progress.GetItemCount(5) == 1);
+    CHECK(!ItemUse::Use(5) && Progress.GetItemCount(5) == 1 && !ItemUse::Use(7) && Progress.GetItemCount(7) == 1);
+
+    Progress.SetItemCount(5, 0);
+    Progress.SetItemCount(7, 0);
+    Items.Clear();
+}
+
+/** @brief A menu that is there at once, and over when it is told so. */
+class FakeMenu final : public MenuScreen
+{
+public:
+    bool IsReady(void) const noexcept override { return m_bIsThere; }
+    bool IsDone(void) const noexcept override { return m_bIsDone; }
+    bool IsClosed(void) const noexcept override { return !m_bIsThere; }
+
+    bool OnInitialize(State /*Next*/) override
+    {
+        m_bIsThere = true;
+        ++m_OpenCount;
+
+        return true;
+    }
+
+    bool OnFinalize(void) override
+    {
+        m_bIsThere = false;
+
+        return true;
+    }
+
+    bool m_bIsThere = false;
+    bool m_bIsDone = false;
+    int32_t m_OpenCount = 0;
+};
+
+/** @brief Menus by their number: one opens once, and one that nobody has holds nobody up. */
+static void TestMenus(void)
+{
+    using Menu = UIManager::Menu;
+
+    UIManager& Menus = UIManager::GetInstance();
+    tp::fwk::GameLoopTaskManager& Tasks = tp::fwk::GameLoopTaskManager::GetInstance();
+    static FakeMenu s_Home; // it has to stay
+
+    Menus.Open(Menu::Book);
+    CHECK(!Menus.IsOpen(Menu::Book) && Menus.IsReady(Menu::Book) && Menus.IsDone(Menu::Book) && !Menus.IsAnyOpen());
+
+    Menus.Register(Menu::Home, s_Home);
+    CHECK(!Menus.IsOpen(Menu::Home) && !Menus.IsReady(Menu::Home) && Menus.CanPlayerOpen());
+    Menus.Open(Menu::Home);
+    Menus.Open(Menu::Home);
+    CHECK(Menus.IsOpen(Menu::Home) && Menus.IsAnyOpen() && !Menus.CanPlayerOpen());
+
+    Tasks.SystemUpdate();
+    Tasks.SystemUpdate();
+    CHECK(s_Home.m_OpenCount == 1 && Menus.IsReady(Menu::Home) && !Menus.IsDone(Menu::Home));
+
+    // It is open until nothing of it is left.
+    Menus.Close(Menu::Home);
+    CHECK(Menus.IsOpen(Menu::Home));
+    Tasks.SystemUpdate();
+    Tasks.SystemUpdate();
+    CHECK(!Menus.IsOpen(Menu::Home) && Menus.CanPlayerOpen());
+
+    // The scripts' switches.
+    static constexpr UIManager::Switch kOne = UIManager::Switch::Book;
+    ScriptManager Machine;
+    const auto Run = [&Machine](std::string_view Script)
+    { return Machine.RunChunk({ reinterpret_cast<const uint8_t*>(Script.data()), Script.size() }, "menus"); };
+
+    CHECK(Machine.Open());
+    Machine.Register(GetMenuCommands());
+    CHECK(Run("_SnowMenuDisactive(4) _SystemMenuDisactive()") && !Menus.IsAllowed(kOne));
+    CHECK(Menus.IsAllowed(UIManager::Switch::Magic) && !Menus.CanPlayerOpen());
+    CHECK(Run("_SnowMenuActive(4) _SystemMenuActive()") && Menus.IsAllowed(kOne) && Menus.CanPlayerOpen());
+}
+
 int main(void)
 {
     TestTexts();
@@ -655,6 +864,11 @@ int main(void)
     TestCaptions();
     TestGauge();
     TestTutorials();
+    TestShops();
+    TestItems();
+    TestMenus();
+    TestSigns();
+    TestView();
 
     printf("talk_tests: %d failures\n", s_Failures);
 

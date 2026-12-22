@@ -23,6 +23,9 @@ public:
     /** @brief Whether anything of the window is still there. */
     virtual bool IsWindowOpen(void) const = 0;
 
+    /** @brief Open, and neither coming nor going. */
+    virtual bool IsWindowReady(void) const = 0;
+
     /** @brief The text and who says it. An empty text hides the window without closing it. */
     virtual void ShowText(int32_t Talker, const std::string& Text) = 0;
 

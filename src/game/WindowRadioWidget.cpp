@@ -52,6 +52,11 @@ bool WindowRadioWidget::IsOpen(void) const noexcept
     return m_Root && !m_Root->IsAtMarker("hide");
 }
 
+bool WindowRadioWidget::IsReady(void) const noexcept
+{
+    return m_Root && m_Root->IsAtMarker("show");
+}
+
 void WindowRadioWidget::SetTexts(const std::string& Talker, const std::string& Message)
 {
     if (m_Root && (!m_Font.SetText(*m_Root, kMessageLayer, Message) || !m_Font.SetText(*m_Root, kTalkerLayer, Talker)))

@@ -7,6 +7,7 @@
 
 #include "game/CTitleTask.h"
 #include "game/GameSaveData.h"
+#include "libtp/hid/Pad.h"
 
 static constexpr int32_t kDecimal = 10; // for strtol and its like
 
@@ -52,6 +53,9 @@ static constexpr NamedValue<tp::hid::KeyCode> kKeyNames[] = {
     { "escape", tp::hid::KeyCode::Escape },
 };
 
+/** @brief Beside the keys: from then on a pad is what the player has used last. */
+static constexpr const char* kPadName = "pad";
+
 template <typename T, size_t Count>
 static bool ParseName(const NamedValue<T> (&Known)[Count], const std::string& Text, T& Result)
 {
@@ -76,7 +80,13 @@ static bool ParseKeys(const std::string& Text, std::vector<KeyPress>& Result)
         const size_t Colon = Text.find(':', Start);
         KeyPress Press = {};
 
-        if (Colon >= End || !ParseName(kKeyNames, Text.substr(Colon + 1, End - Colon - 1), Press.m_Key))
+        const std::string Key = Colon < End ? Text.substr(Colon + 1, End - Colon - 1) : "";
+
+        if (Key == kPadName)
+        {
+            Press.m_PadButtons = tp::hid::PAD_LEFT_THUMB; // which does nothing in a menu
+        }
+        else if (!ParseName(kKeyNames, Key, Press.m_Key))
         {
             return false;
         }
@@ -271,7 +281,7 @@ const char* Options::GetUsage(void) noexcept
            "           [--call <function of the map's script>], as soon as that runs\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
            "                    [,slot1 to ,slot4]_...]\n"
-           "           [--keys <frame>:up|down|left|right|enter|escape,...] [--type <the player's name>]\n"
+           "           [--keys <frame>:up|down|left|right|enter|escape|pad,...] [--type <the player's name>]\n"
            "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";
 }

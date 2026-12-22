@@ -126,6 +126,30 @@ void ActorPlayable::SetWeaponBones(const char* InHand, const char* Away)
     m_WeaponBones = { InHand != nullptr ? InHand : "", Away != nullptr ? Away : "" };
 }
 
+int32_t ActorPlayable::HandleMessage(const ActorMessage& Message)
+{
+    switch (Message.m_Number)
+    {
+    case ActorMessage::kTalksWith:
+        m_Neck.SetPartner(Message.m_pFrom);
+
+        if (Message.m_Value == 0)
+        {
+            capgras::NotBuilt(0x140548E60, "what the player does with their hands while they speak");
+        }
+
+        return 1;
+
+    case ActorMessage::kTalkEnds:
+        m_Neck.SetPartner(nullptr);
+
+        return 1;
+
+    default:
+        return ActorActionBody::HandleMessage(Message);
+    }
+}
+
 /** @brief The bone that an action wants for the weapon, or else the part of the player. The start of 0x1406BBF20 (read). */
 CMatrix ActorPlayable::GetWeaponBase(void) const noexcept
 {
@@ -137,6 +161,12 @@ CMatrix ActorPlayable::GetWeaponBase(void) const noexcept
     const std::string& Bone = (*m_WeaponBones)[m_bHasWeaponInHand ? 0 : 1];
 
     return Bone.empty() ? GetMatrix() : GetBonePlace(FindBone(Bone.c_str()));
+}
+
+CVector ActorPlayable::GetSoundPlace(command::SoundSource Source) const noexcept
+{
+    return Source == command::SoundSource::Weapon ? GetWeaponPlace().GetColumn(tp::K_MATH::kTranslationColumn)
+                                                  : ActorActionBody::GetSoundPlace(Source);
 }
 
 CMatrix ActorPlayable::GetWeaponPlace(void) const noexcept
@@ -212,14 +242,6 @@ bool ActorPlayable::ExecuteSecond(float Seconds)
     m_WeaponWay.Update(Seconds);
 
     return ActorActionBody::ExecuteSecond(Seconds);
-}
-
-CMatrix ActorPlayable::GetHeadPlace(void) const noexcept
-{
-    static constexpr float kQuarterTurn = 0.5f * std::numbers::pi_v<float>;
-
-    // A bone of the neck points along its own x axis.
-    return GetBonePlace(m_HeadBone) * MakeTurnXyz({ -kQuarterTurn, -kQuarterTurn, 0.0f });
 }
 
 void ActorPlayable::AdjustPose(float Seconds)

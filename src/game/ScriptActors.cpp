@@ -34,8 +34,22 @@ static constexpr int32_t kNumberColumn = 0;
 static constexpr int32_t kNameColumn = 1;
 
 // Of unique_npc_base, by the way from its columns (0x14041F8F0) into the actor's own copy (0x1402A4490, read).
+static constexpr int32_t kInnerViewColumn = 6; // how far and, as a full angle in degrees, how wide they see
+static constexpr int32_t kOuterViewColumn = 8;
 static constexpr int32_t kTalkDistanceColumn = 10;
-static constexpr int32_t kStandMotionColumn = 11; // behind it those for talking and for after it
+static constexpr int32_t kStandMotionColumn = 11;
+static constexpr int32_t kTalkMotionColumn = 12;
+static constexpr int32_t kNoTurnColumn = 14;
+
+/** @brief Two columns: as wide to the sides as up and down. 0x14019D1C0 (read). */
+static ViewCone ReadView(const ScriptTable& Table, int32_t Sheet, int32_t Row, int32_t Column) noexcept
+{
+    static constexpr float kHalfRadiansPerDegree = 0.5f * std::numbers::pi_v<float> / 180.0f;
+
+    const float HalfAngle = Table.GetFloat(Sheet, Row, Column + 1) * kHalfRadiansPerDegree;
+
+    return { Table.GetFloat(Sheet, Row, Column), HalfAngle, HalfAngle };
+}
 
 static bool IsSameName(std::string_view Left, std::string_view Right) noexcept
 {
@@ -154,7 +168,11 @@ ScriptActors::Entry ScriptActors::FindEntry(Kind What, int32_t Number) const noe
     if (What == Kind::Unique)
     {
         Found.m_Motion = Table.GetText(Sheet, Row, kStandMotionColumn);
+        Found.m_TalkMotion = Table.GetText(Sheet, Row, kTalkMotionColumn);
+        Found.m_bTurnsToTalk = Table.GetInt(Sheet, Row, kNoTurnColumn) == 0;
         Found.m_TalkDistance = Table.GetFloat(Sheet, Row, kTalkDistanceColumn);
+        Found.m_InnerView = ReadView(Table, Sheet, Row, kInnerViewColumn);
+        Found.m_OuterView = ReadView(Table, Sheet, Row, kOuterViewColumn);
     }
 
     return Found;
@@ -354,6 +372,10 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
         auto& Person = static_cast<CActorHumanNpc&>(*pActor);
         Person.SetTalkDistance(Somebody.m_TalkDistance);
         Person.SetStanding(Standing);
+        Person.SetTalking(Person.GetMotion().IsCreated() && !Somebody.m_TalkMotion.empty() ? Person.GetMotion().Find(Somebody.m_TalkMotion)
+                                                                                           : tp::mot::MotionPackages::kNoMotion);
+        Person.SetTurnsToTalk(Somebody.m_bTurnsToTalk);
+        Person.SetViews(Somebody.m_InnerView, Somebody.m_OuterView);
         Person.GetRunner().SetSpeeds(GetSpeedsOfPeople(Somebody.m_Name));
         const tp::K_MATH::CVector Position = pActor->GetPosition();
         capgras::Log("%s, number %d, is at (%.2f %.2f %.2f)", std::string(Somebody.m_Name).c_str(), Number, Position.m_X, Position.m_Y,

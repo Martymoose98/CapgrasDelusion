@@ -85,7 +85,9 @@
 #include "libtp/gx/TexHead.h"
 #include "libtp/mot/CMotionManagerBase.h"
 #include "libtp/res/Kpk.h"
+#include "libtp/res/PieceStream.h"
 #include "libtp/res/ResXonAssetParam.h"
+#include "libtp/res/ResourceLoader.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/rs/LightUnits.h"
 #include "libtp/rs/SystemBuffers.h"
@@ -3339,6 +3341,68 @@ static void TestInfoWindow(void)
     Message.Press(&MenuInput::m_PadCancel);
     Message.m_Window.Update({}, InfoWindowBench::kFrame);
     CHECK(Message.m_View.m_Order == "OTWCX" && Message.m_Window.GetChoice() == InfoWindow::kNoChoice);
+}
+
+/**
+ * @brief One thread reads, three unpack: every file comes out whole and in its order, although all of them together are many times what may
+ * wait in between, and whoever stops waits for nobody.
+ */
+static void TestPieceStreams(void)
+{
+    using tp::res::PieceBudget;
+    using tp::res::PieceStream;
+
+    static constexpr size_t kFiles = 60;
+    static constexpr size_t kPieces = 5; // of the largest size: 150 MB in all
+    static constexpr size_t kThreads = 3;
+
+    PieceBudget Budget;
+    std::array<std::vector<uint8_t>, kFiles> Orders;
+    std::array<size_t, kFiles> Sizes = {};
+
+    {
+        tp::res::JobThreads Unpackers;
+        CHECK(Unpackers.Start("Test", kThreads));
+
+        for (size_t File = 0; File < kFiles; ++File)
+        {
+            const auto Stream = std::make_shared<PieceStream>(Budget);
+
+            Unpackers.Push(
+                [Stream, &Order = Orders[File], &Size = Sizes[File]](void)
+                {
+                    for (PieceStream::Piece Next = Stream->Take(); !Next.empty(); Next = Stream->Take())
+                    {
+                        Order.push_back(Next.front());
+                        Size += Next.size();
+                    }
+                });
+
+            // Each file has another number of pieces, some have none; the last piece is a small one.
+            const size_t Count = File % (kPieces + 1);
+
+            for (size_t Piece = 0; Piece < Count; ++Piece)
+            {
+                const size_t Size = Piece + 1 < Count ? PieceBudget::kLargestPiece : File + 1;
+                Stream->Put(PieceStream::Piece(Size, static_cast<uint8_t>(Piece)));
+            }
+
+            Stream->End();
+        }
+    } // finishes the jobs
+
+    bool AreWhole = true;
+
+    for (size_t File = 0; File < kFiles; ++File)
+    {
+        const size_t Count = File % (kPieces + 1);
+        const size_t Wanted = Count > 0 ? (Count - 1) * PieceBudget::kLargestPiece + File + 1 : 0;
+        AreWhole &= Orders[File].size() == Count && std::is_sorted(Orders[File].begin(), Orders[File].end()) && Sizes[File] == Wanted;
+    }
+
+    CHECK(AreWhole);
+    Budget.Take(PieceBudget::kBytes); // all of it is free again, or this would wait for ever
+    Budget.GiveBack(PieceBudget::kBytes);
 }
 
 /** @brief A save file made here: the fields the title reads, save files in the places of SlotBits, and the checksums. */
@@ -6650,6 +6714,7 @@ int main(void)
     TestTitleRepeat();
     TestInfoWindowText();
     TestInfoWindow();
+    TestPieceStreams();
     TestSaveData();
     TestSaveFolder();
     TestSaveMenu();

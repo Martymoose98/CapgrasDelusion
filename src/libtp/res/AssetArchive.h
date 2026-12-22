@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -52,10 +53,18 @@ public:
         return uint64_t{ File.m_OffsetInUnits } << GetArchive(File.m_Archive).m_OffsetShift;
     }
 
+    /** @brief Whether a file is packed for itself, so that ReadStored can be used. The others lie unpacked in the memory: ReadFile. */
+    bool IsPacked(const tpArchiveFileParam::File& File) const noexcept;
+
     /**
-     * @brief Reads one file and unpacks it: a whole PACK. Several threads may call it at once. 0x14086D960 (read) does the same in
-     * blocks that the threads "ResDecompress" unpack while the next ones are read; ours takes the file in one piece.
+     * @brief Reads what is stored of a packed file, piece by piece, for somebody else to unpack. The part of 0x14086D960 (read) that runs
+     * on "ResLoad".
+     * @param TakePiece gets each piece; false when it needs no more.
      */
+    bool ReadStored(const tpArchiveFileParam::File& File, size_t PieceSize, const std::function<bool(std::vector<uint8_t>&&)>& TakePiece,
+                    std::string& Error);
+
+    /** @brief Reads one file and unpacks it: a whole PACK. Several threads may call it at once. */
     bool ReadFile(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error);
 
     /** @brief ReadFile for the PACK's header part alone, which costs no more than reading that much. */
