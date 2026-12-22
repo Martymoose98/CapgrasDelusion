@@ -439,6 +439,23 @@ void LevelViewTask::StartScene(void)
     }
 }
 
+/**
+ * @brief The script that is meant by a name from the command line. The archives tell small letters from capitals, and nearly all scripts
+ * have capitals only: what is not there as it was typed is asked for in capitals.
+ */
+static std::string FindScriptName(const std::string& Typed)
+{
+    const std::string Path = "snow/script/" + Typed;
+    std::string Name = Typed;
+
+    if (tp::fwk::ResourceManager::GetInstance().GetLoader().GetArchives().Find(tp::fnd::HashTextPtr(Path.c_str())).m_pFile == nullptr)
+    {
+        std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(toupper(Letter)); });
+    }
+
+    return Name;
+}
+
 void LevelViewTask::UpdateScripts(float DeltaSeconds)
 {
     if (m_bIsCollected && !m_ModelChoice.m_Scene.empty())
@@ -516,7 +533,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
             if (m_ModelChoice.m_bRunsScript)
             {
-                CScriptMan::GetInstance().StartPhase(m_MapName.c_str(), m_ModelChoice.m_Entrance.value_or(0));
+                CScriptMan::GetInstance().StartPhase(FindScriptName(m_MapName).c_str(), m_ModelChoice.m_Entrance.value_or(0));
             }
             else
             {

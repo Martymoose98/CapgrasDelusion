@@ -77,6 +77,20 @@ stands at the point itself.
 | `unique_npc_base` | the table of all maps, in `__game__` | the number of a person, everywhere the same | the name of the model |
 | `common_npc_base`, `enemy_base` | the same | the name of the model | |
 
+**`enemy_group`: how many enemies come where** (0x140423530, read). 1,176 rows in all (measured).
+
+| Column | What |
+|---|---|
+| 0 | the number of the group; several rows may have the same |
+| 1 | the name of an area of this table, in which they stand |
+| 2 | the name of another area, or empty: probably the one that they do not leave (inferred) |
+| 3 | which enemy, by its number in `enemy` |
+| 4 | how many, as a text |
+| 5 | how they stand: 0 by chance, else in lines, squares or rings. No table asks for anything but 0 (measured) |
+| 6 | how far they are turned to the left, in degrees |
+
+Rows of a group that follow each other and name the same area share its places, so that nobody stands in somebody else.
+
 Before a map begins it asks for the models of all that the first three sheets name (0x14041B8D0, read). Of the 18 columns of
 `unique_npc_base` these are known (0x14041F8F0, read): 10 is how near the player has to be to speak to that person, 11 the motion in which
 they stand, 12 and 13 two more that go with talking. Motions are named without the model with which their full names begin.

@@ -695,6 +695,8 @@ add_library(game STATIC
     src/game/EffectMeshes.h
     src/game/EffectNumbers.cpp
     src/game/EffectNumbers.h
+    src/game/EnemyGroups.cpp
+    src/game/EnemyGroups.h
     src/game/EnemyParam.cpp
     src/game/EnemyParam.h
     src/game/EnvironmentAreas.cpp
