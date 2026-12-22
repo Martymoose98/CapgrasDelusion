@@ -246,10 +246,18 @@ add_library(libtp STATIC
     src/libtp/rs/PassPostProcess.h
     src/libtp/rs/PassPseudoLightAccumBuffer.cpp
     src/libtp/rs/PassPseudoLightAccumBuffer.h
+    src/libtp/rs/PassSSAOComposite.cpp
+    src/libtp/rs/PassSSAOComposite.h
     src/libtp/rs/PassShadow.cpp
     src/libtp/rs/PassShadow.h
     src/libtp/rs/PassShadowBlur.cpp
     src/libtp/rs/PassShadowBlur.h
+    src/libtp/rs/PassSsaoCompute.cpp
+    src/libtp/rs/PassSsaoCompute.h
+    src/libtp/rs/PassSsrComposite.cpp
+    src/libtp/rs/PassSsrComposite.h
+    src/libtp/rs/PassSsrCompute.cpp
+    src/libtp/rs/PassSsrCompute.h
     src/libtp/rs/SceneLights.h
     src/libtp/rs/ScreenPass.cpp
     src/libtp/rs/ScreenPass.h

@@ -17,8 +17,12 @@
 #include "libtp/rs/PassOETF.h"
 #include "libtp/rs/PassPostProcess.h"
 #include "libtp/rs/PassPseudoLightAccumBuffer.h"
+#include "libtp/rs/PassSSAOComposite.h"
 #include "libtp/rs/PassShadow.h"
 #include "libtp/rs/PassShadowBlur.h"
+#include "libtp/rs/PassSsaoCompute.h"
+#include "libtp/rs/PassSsrComposite.h"
+#include "libtp/rs/PassSsrCompute.h"
 #include "libtp/rs/SceneLights.h"
 #include "libtp/rs/SystemBuffers.h"
 
@@ -38,7 +42,7 @@ struct SceneCamera
  * @brief The renderer of the scene. Class name from RTTI (tp::rs::System, a singleton with 39 passes; docs/renderer.md). Built so far: the
  * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute, PassShadow, PassShadowBlur,
  * PassGroupLighting and PassLighting: the lamps and the sun with its shadows, but not the light of the sky; PassPseudoLightAccumBuffer;
- * then PassPostProcess and PassOETF.
+ * PassSsaoCompute, PassSsrCompute and the passes that lay their results over the light; then PassPostProcess and PassOETF.
  */
 class System
 {
@@ -87,6 +91,9 @@ private:
     /** @brief The camera of this frame and the last, and the light. 0x1407EDD40 (read), and what 0x1407E8710 fills. */
     void UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Lights, float Seconds, float DeltaSeconds, uint32_t FrameSlot);
 
+    /** @brief What the passes of the group "Lighting" behind PassLighting lay over the light, in retail's order. */
+    void RecordOverLight(rhi::CommandList& Commands, uint32_t FrameSlot);
+
     /** @brief One of the renderer's fixed textures ("env_brdf.rtex"). Slot 11, 0x1407E5AB0 (read). */
     rhi::RefPtr<rhi::TextureView> FindResidentTexture(const char* FileName) const;
     void DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, MaterialPass Pass, uint32_t FrameSlot) const;
@@ -104,6 +111,10 @@ private:
     PassGroupLighting m_GroupLighting;
     PassLighting m_Lighting;
     PassPseudoLightAccumBuffer m_PseudoLight;
+    PassSsaoCompute m_Ssao;
+    PassSSAOComposite m_SsaoComposite;
+    PassSsrCompute m_Ssr;
+    PassSsrComposite m_SsrComposite;
     gx::PfxSystem m_Effects; // slot 7
     PassPostProcess m_PostProcess;
     PassOETF m_Oetf;
@@ -123,6 +134,7 @@ private:
     rhi::RefPtr<rhi::DrawLump> m_PreZLump;    // "prez_lump"
     rhi::RefPtr<rhi::DrawLump> m_GBufferLump; // "gbuffer_lump"
     rhi::RefPtr<rhi::DrawLump> m_LightingLump; // "lighting_lump"
+    rhi::RefPtr<rhi::DrawLump> m_LightLump;    // the same without the depth
 };
 
 } // namespace tp::rs

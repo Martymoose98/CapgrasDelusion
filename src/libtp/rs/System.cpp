@@ -57,7 +57,10 @@ bool System::CreatePasses(void)
                        m_PseudoLight.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
                        m_GroupLighting.Initialize(*m_pDevice, *m_Shaders) && m_Lighting.Initialize(*m_pDevice, m_Shaders) &&
                        m_Shadow.Initialize(*m_pDevice) && m_ShadowBlur.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
-                       m_Effects.Initialize(*m_pDevice, *m_EffectShaders, *m_ResidentShaders) && m_Oetf.Initialize(*m_pDevice, m_Effects);
+                       m_Effects.Initialize(*m_pDevice, *m_EffectShaders, *m_ResidentShaders) && m_Oetf.Initialize(*m_pDevice, m_Effects) &&
+                       m_Ssao.Initialize(*m_pDevice, *m_ResidentShaders) && m_SsaoComposite.Initialize(*m_pDevice, m_Effects) &&
+                       m_Ssr.Initialize(*m_pDevice, *m_ResidentShaders) &&
+                       m_SsrComposite.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders);
     }
 
     return m_bHasPasses;
@@ -109,12 +112,15 @@ bool System::CreateTargets(uint32_t Width, uint32_t Height)
 
     if (!m_LinearDepth.CreateTargets(*m_pDevice, Width, Height) || !m_GroupLighting.CreateTargets(*m_pDevice, Width, Height) ||
         !m_LinearDepthAndHalf.CreateTargets(*m_pDevice, Width, Height) || !m_PseudoLight.CreateTargets(*m_pDevice, Width, Height) ||
-        !m_ShadowBlur.CreateTargets(*m_pDevice, Width, Height) || !m_PostProcess.CreateTargets(*m_pDevice, Width, Height))
+        !m_Ssao.CreateTargets(*m_pDevice, Width, Height) || !m_Ssr.CreateTargets(*m_pDevice, Width, Height) ||
+        !m_SsrComposite.CreateTargets(*m_pDevice, Width, Height) || !m_ShadowBlur.CreateTargets(*m_pDevice, Width, Height) ||
+        !m_PostProcess.CreateTargets(*m_pDevice, Width, Height))
     {
         return false;
     }
 
     m_LightingLump = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({ &m_GroupLighting.GetTarget(), 1 }, DepthTarget));
+    m_LightLump = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({ &m_GroupLighting.GetTarget(), 1 }));
 
     return true;
 }
@@ -168,6 +174,28 @@ void System::DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMes
     }
 }
 
+void System::RecordOverLight(rhi::CommandList& Commands, uint32_t FrameSlot)
+{
+    const gx::PfxSettings& Effects = m_Effects.GetSettings();
+    const rhi::RefPtr<rhi::ConstantBufferView> Resolution = m_Constants.GetResolution(FrameSlot);
+
+    if (Effects.m_Ssr.m_bEnabled != 0)
+    {
+        const PassSsrComposite::Inputs Sources = { &m_Scene,          Resolution,        GetLight(),       m_Ssr.GetResult(),
+                                                   m_GBufferViews[0], m_GBufferViews[1], m_GBufferViews[3] };
+        m_SsrComposite.Record(Commands, Sources, *m_LightLump, Effects.m_Ssr, FrameSlot);
+    }
+    else
+    {
+        m_SsrComposite.ForgetHistory();
+    }
+
+    if (Effects.m_Ssao.m_bEnabled != 0)
+    {
+        m_SsaoComposite.Record(Commands, m_Ssao.GetResult(), Resolution, *m_LightLump, m_Width, m_Height);
+    }
+}
+
 bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneLights& Lights,
                     const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t Width, uint32_t Height)
 {
@@ -216,8 +244,22 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     // Retail's second one stands behind the decals, which are not built.
     m_LinearDepthAndHalf.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, FrameSlot);
 
-    const bool HasSun = Lights.m_Sun.m_Intensity > 0.0f;
     const rhi::RefPtr<rhi::ConstantBufferView> Resolution = m_Constants.GetResolution(FrameSlot);
+    const gx::PfxSettings& Effects = m_Effects.GetSettings();
+
+    if (Effects.m_Ssao.m_bEnabled != 0)
+    {
+        const PassSsaoCompute::Inputs Sources = { m_LinearDepthAndHalf.GetHalf(), { m_Scene.m_UvToView[0], m_Scene.m_UvToView[1] },
+                                                  m_Scene.m_Projection.m_Rows[1][1], Camera.m_Near, Camera.m_Far };
+        m_Ssao.Record(Commands, Sources, Effects.m_Ssao, FrameSlot);
+    }
+
+    if (Effects.m_Ssr.m_bEnabled != 0)
+    {
+        m_Ssr.Record(Commands, { &m_Scene, Resolution, m_LinearDepthAndHalf.GetHalf(), m_GBufferViews[3] }, Effects.m_Ssr, FrameSlot);
+    }
+
+    const bool HasSun = Lights.m_Sun.m_Intensity > 0.0f;
 
     if (HasSun)
     {
@@ -262,7 +304,12 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     Commands.EndRenderPass();
 
     m_PseudoLight.Record(Commands, { GetLight(), m_LinearDepthAndHalf.GetHalf(), m_GBufferViews[0], m_GBufferViews[1], Resolution },
-                         m_Effects.GetSettings().m_Measure, GetExposure(Lights.m_Ev), FrameSlot);
+                         Effects.m_Measure, GetExposure(Lights.m_Ev), FrameSlot);
+    Commands.BeginRenderPass(*m_NoTargets);
+    Commands.EndRenderPass();
+
+    RecordOverLight(Commands, FrameSlot);
+
     m_PostProcess.Record(Commands, m_Effects, { GetLight(), m_DepthView, m_LinearDepth.GetResult(), m_PseudoLight.GetResult(), Resolution },
                          FrameSlot);
 

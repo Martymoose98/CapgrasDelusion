@@ -33,6 +33,10 @@
 #include "libtp/rs/PassLighting.h"
 #include "libtp/rs/PassOETF.h"
 #include "libtp/rs/PassPseudoLightAccumBuffer.h"
+#include "libtp/rs/PassSSAOComposite.h"
+#include "libtp/rs/PassSsaoCompute.h"
+#include "libtp/rs/PassSsrComposite.h"
+#include "libtp/rs/PassSsrCompute.h"
 #include "libtp/rs/ShadowCascades.h"
 #include "libtp/rs/SystemBuffers.h"
 
@@ -480,11 +484,23 @@ struct TestPicture
     }
 };
 
-/** @brief Brings pictures to the GPU and back. What it has made lives as long as it does. */
+static constexpr char kCopyShaders[] = R"(
+float4 Cover(uint Id : SV_VertexID) : SV_Position { return float4(Id == 1 ? 3 : -1, Id == 2 ? 3 : -1, 0.25, 1); }
+Texture2D<float4> texPicture : register(t0);
+float4 Copy(float4 Position : SV_Position) : SV_Target { return texPicture.Load(int3(Position.xy, 0)); }
+)";
+
+/** @brief Brings pictures to the GPU and back. */
 class PictureExchange
 {
 public:
-    PictureExchange(Device& Owner, CommandList& List) : m_Owner(Owner), m_List(List) {}
+    PictureExchange(Device& Owner, CommandList& List) : m_Owner(Owner), m_List(List)
+    {
+        PipelineDesc Desc;
+        Desc.m_VertexShader = Compile(Owner, StageMask_Vertex, kCopyShaders, "Cover");
+        Desc.m_PixelShader = Compile(Owner, StageMask_Pixel, kCopyShaders, "Copy");
+        m_Copy = Owner.CreatePipelineState(Desc);
+    }
 
     /** @brief Runs what is recorded, too. */
     tp::gx::PictureTarget Upload(const TestPicture& Source)
@@ -526,6 +542,24 @@ public:
         return Result;
     }
 
+    /** @brief The same for a picture of any format, by way of a draw. */
+    TestPicture Fetch(const RefPtr<TextureView>& Source, uint32_t Width, uint32_t Height)
+    {
+        tp::gx::PictureTarget Copy;
+        CHECK(Copy.Initialize(m_Owner, "copy", kRgba32Float, Width, Height));
+        const auto Set = RefPtr<DescriptorSet>::Adopt(new DescriptorSet());
+        Set->SetTexture(0, StageMask_Pixel, Source);
+
+        Copy.Begin(m_List);
+        m_List.SetPipelineState(*m_Copy);
+        m_List.SetDescriptorSet(*Set);
+        m_List.Draw(3);
+        m_List.EndRenderPass();
+        m_List.ResetDescriptorSet(*Set);
+
+        return Fetch(Copy);
+    }
+
     void Run(void)
     {
         m_Owner.ExecuteCommandList(m_List);
@@ -537,6 +571,7 @@ public:
 private:
     Device& m_Owner;
     CommandList& m_List;
+    RefPtr<PipelineState> m_Copy;
 };
 
 /** @brief The greatest difference of a colour, as a part of the brightest colour that is wanted. */
@@ -1233,6 +1268,240 @@ static void TestPseudoLight(Device& Owner, CommandList& List, PictureExchange& E
     CHECK(std::abs(Capped[kCaseCount - 1] - 0.3f) < 0.005f);
 }
 
+/** @brief A floor one metre below the camera and a wall three metres in front of it, as the G-buffer has them. The camera looks along -z. */
+struct RoomTest
+{
+    static constexpr uint32_t kWidth = 256;
+    static constexpr uint32_t kHeight = 144;
+    static constexpr float kNear = 0.1f;
+    static constexpr float kFar = 100.0f;
+    static constexpr float kWall = 3.0f;
+    static constexpr float kFloor = 1.0f;
+    static constexpr float kFieldOfView = 1.0f;
+
+    tp::rs::SystemCbScene m_Scene;
+
+    RoomTest(void)
+    {
+        const float Aspect = static_cast<float>(kWidth) / static_cast<float>(kHeight);
+        const tp::K_MATH::CMatrix Projection = tp::K_MATH::MakeProjection(kFieldOfView, Aspect, kNear, kFar);
+        m_Scene.SetCamera({}, Projection, kNear, kFar, true);
+    }
+
+    /** @brief How much a ray falls for every metre that it goes forward. */
+    static float GetFall(uint32_t Y, uint32_t Height)
+    {
+        const float Place = (static_cast<float>(Y) + 0.5f) / static_cast<float>(Height); // from the upper edge
+
+        return (2.0f * Place - 1.0f) * std::tan(kFieldOfView / 2.0f);
+    }
+
+    static float GetDistance(uint32_t Y, uint32_t Height)
+    {
+        const float Fall = GetFall(Y, Height);
+
+        return Fall > 0.0f ? std::min(kFloor / Fall, kWall) : kWall;
+    }
+
+    static bool IsFloor(uint32_t Y, uint32_t Height) { return GetDistance(Y, Height) < kWall; }
+
+    static TestPicture MakeDepth(void)
+    {
+        return TestPicture(kWidth / 2, kHeight / 2, [](uint32_t, uint32_t Y) { return Pixel{ GetDistance(Y, kHeight / 2) / kFar }; });
+    }
+
+    static TestPicture MakeNormal(void)
+    {
+        return TestPicture(kWidth, kHeight, [](uint32_t, uint32_t Y)
+                           { return IsFloor(Y, kHeight) ? Pixel{ 0.5f, 1.0f, 0.5f, 1.0f } : Pixel{ 0.5f, 0.5f, 1.0f, 1.0f }; });
+    }
+};
+
+/** @brief The corner between floor and wall is darker than what is far from it, and a wall alone is not dark at all. */
+static void TestOcclusion(Device& Owner, CommandList& List, PictureExchange& Exchange, const tp::gx::PfxSystem& Effects,
+                          const tp::res::ResourcePack& ResidentShaders)
+{
+    static constexpr uint32_t kWidth = RoomTest::kWidth / 2;
+    static constexpr uint32_t kHeight = RoomTest::kHeight / 2;
+
+    const RoomTest Room;
+    tp::rs::PassSsaoCompute Pass;
+    CHECK(Pass.Initialize(Owner, ResidentShaders) && Pass.CreateTargets(Owner, RoomTest::kWidth, RoomTest::kHeight));
+    tp::gx::SsaoSetting Setting;
+    Setting.m_Radius = 1.0f;
+
+    const auto Run = [&](const TestPicture& Depth)
+    {
+        static uint32_t s_Frame = 0;
+        const tp::gx::PictureTarget Uploaded = Exchange.Upload(Depth);
+        const tp::rs::PassSsaoCompute::Inputs Sources = { Uploaded.m_View,
+                                                          { Room.m_Scene.m_UvToView[0], Room.m_Scene.m_UvToView[1] },
+                                                          Room.m_Scene.m_Projection.m_Rows[1][1],
+                                                          RoomTest::kNear,
+                                                          RoomTest::kFar };
+        Pass.Record(List, Sources, Setting, s_Frame++ % 2);
+
+        return Exchange.Fetch(Pass.GetResult(), kWidth, kHeight);
+    };
+
+    const TestPicture Wall = Run(TestPicture(kWidth, kHeight, [](uint32_t, uint32_t) { return Pixel{ 0.1f }; }));
+    const TestPicture Seen = Run(RoomTest::MakeDepth());
+    std::array<float, kHeight> Rows = {}; // the mean of the middle part of each
+    float DarkestWall = 1.0f;
+
+    for (uint32_t Y = 0; Y < kHeight; ++Y)
+    {
+        for (uint32_t X = kWidth / 4; X < 3 * kWidth / 4; ++X)
+        {
+            Rows[Y] += Seen.At(static_cast<int32_t>(X), static_cast<int32_t>(Y))[0] / static_cast<float>(kWidth / 2);
+            const bool IsInside = Y > kHeight / 4 && Y < 3 * kHeight / 4;
+            DarkestWall = IsInside ? std::min(DarkestWall, Wall.At(static_cast<int32_t>(X), static_cast<int32_t>(Y))[0]) : DarkestWall;
+        }
+    }
+
+    // The wall ends where a ray falls by a third.
+    const auto CornerRow = static_cast<uint32_t>((RoomTest::kFloor / RoomTest::kWall / std::tan(RoomTest::kFieldOfView / 2.0f) + 1.0f) /
+                                                 2.0f * static_cast<float>(kHeight));
+    printf("occlusion: a wall alone %.3f, far up the wall %.3f, in the corner %.3f, near the camera %.3f\n", DarkestWall, Rows[4],
+           Rows[CornerRow], Rows[kHeight - 6]);
+    CHECK(DarkestWall > 0.99f && Rows[4] > 0.99f && Rows[kHeight - 6] > 0.9f);
+    CHECK(Rows[CornerRow] < 0.8f && Rows[CornerRow] < Rows[CornerRow - 6] && Rows[CornerRow] < Rows[CornerRow + 6]);
+
+    // Laid over a light of 2, it is that times the mask.
+    const tp::rs::CbDynamicResolution Resolution = tp::rs::CbDynamicResolution::Make(kWidth, kHeight, 1.0f);
+    const RefPtr<Buffer> Constants = Owner.CreateBuffer({ BufferFlag_Constant, sizeof(Resolution), 1, &Resolution });
+    const tp::gx::PictureTarget Light =
+        Exchange.Upload(TestPicture(kWidth, kHeight, [](uint32_t, uint32_t) { return Pixel{ 2.0f, 2.0f, 2.0f, 1.0f }; }));
+    tp::rs::PassSSAOComposite Composite;
+    CHECK(Composite.Initialize(Owner, Effects));
+    Composite.Record(List, Pass.GetResult(), Owner.CreateConstantBufferView(*Constants, 0), *Light.m_Lump, kWidth, kHeight);
+    const TestPicture Wanted(kWidth, kHeight,
+                             [&Seen](uint32_t X, uint32_t Y) -> Pixel
+                             {
+                                 const float Light = 2.0f * Seen.At(static_cast<int32_t>(X), static_cast<int32_t>(Y))[0];
+
+                                 return { Light, Light, Light, 1.0f };
+                             });
+    CHECK(ComparePictures(Exchange.Fetch(Light), Wanted) < 0.001f);
+}
+
+/** @brief A floor that mirrors the wall: where the rays end is known, and so is the colour that is there. */
+static void TestReflections(Device& Owner, CommandList& List, PictureExchange& Exchange, const tp::res::ResourcePack& Shaders,
+                            const tp::res::ResourcePack& ResidentShaders)
+{
+    static constexpr uint32_t kHalfWidth = RoomTest::kWidth / 2;
+    static constexpr uint32_t kHalfHeight = RoomTest::kHeight / 2;
+    static constexpr float kBaseColor = 0.5f;
+
+    const RoomTest Room;
+    const tp::rs::CbDynamicResolution Resolution = tp::rs::CbDynamicResolution::Make(RoomTest::kWidth, RoomTest::kHeight, 1.0f);
+    const RefPtr<Buffer> Constants = Owner.CreateBuffer({ BufferFlag_Constant, sizeof(Resolution), 1, &Resolution });
+    const RefPtr<ConstantBufferView> ResolutionView = Owner.CreateConstantBufferView(*Constants, 0);
+    const tp::gx::PictureTarget Depth = Exchange.Upload(RoomTest::MakeDepth());
+    const tp::gx::PictureTarget Normal = Exchange.Upload(RoomTest::MakeNormal());
+    const auto MakeFlat = [&Exchange](const Pixel& Color)
+    { return Exchange.Upload(TestPicture(RoomTest::kWidth, RoomTest::kHeight, [&Color](uint32_t, uint32_t) { return Color; })); };
+    const tp::gx::PictureTarget Base = MakeFlat({ kBaseColor, kBaseColor, kBaseColor, 1.0f });
+    const tp::gx::PictureTarget Metal = MakeFlat({ 0.0f, 0.0f, 1.0f, 1.0f }); // smooth metal
+
+    // Every place has a colour of its own.
+    const TestPicture Scene(
+        RoomTest::kWidth, RoomTest::kHeight, [](uint32_t X, uint32_t Y) -> Pixel
+        { return { static_cast<float>(X) / RoomTest::kWidth, static_cast<float>(Y) / RoomTest::kHeight, 0.5f, 1.0f }; });
+    const tp::gx::PictureTarget Light = Exchange.Upload(Scene);
+
+    tp::rs::PassSsrCompute Rays;
+    tp::rs::PassSsrComposite Composite;
+    CHECK(Rays.Initialize(Owner, ResidentShaders) && Rays.CreateTargets(Owner, RoomTest::kWidth, RoomTest::kHeight));
+    CHECK(Composite.Initialize(Owner, Shaders, ResidentShaders) && Composite.CreateTargets(Owner, RoomTest::kWidth, RoomTest::kHeight));
+
+    for (int32_t Quality = 0; Quality < 4; ++Quality)
+    {
+        tp::gx::SsrSetting Setting;
+        Setting.m_Quality = Quality;
+        Setting.m_RayStridePixel = 4;
+        Setting.m_MinThickness = 0.5f;
+        Setting.m_MaxThickness = 0.5f;
+        Rays.Record(List, { &Room.m_Scene, ResolutionView, Depth.m_View, Normal.m_View }, Setting, static_cast<uint32_t>(Quality) % 2);
+        const TestPicture Seen = Exchange.Fetch(Rays.GetResult(), kHalfWidth, kHalfHeight);
+        uint32_t WantedCount = 0;
+        uint32_t HitCount = 0;
+        float Worst = 0.0f;
+
+        for (uint32_t Y = 0; Y < kHalfHeight; ++Y)
+        {
+            const float Distance = RoomTest::GetDistance(Y, kHalfHeight);
+
+            // The mirrored ray climbs as fast as the other one falls, and is one metre below the camera where it starts.
+            const float Climb = (RoomTest::kWall - Distance) * RoomTest::GetFall(Y, kHalfHeight) - RoomTest::kFloor;
+            const float Place = 0.5f - 0.5f * Climb / RoomTest::kWall / std::tan(RoomTest::kFieldOfView / 2.0f);
+
+            // Every second ray ends where it starts: its first look goes back by the pixel that its start is off, onto itself. That is
+            // retail's shader with retail's depth of half the size (read). The others start half a step further on.
+            for (uint32_t X = kHalfWidth / 4; X < 3 * kHalfWidth / 4 && Distance < RoomTest::kWall - 0.2f; ++X)
+            {
+                if ((X + Y) % 2 == 0)
+                {
+                    continue;
+                }
+
+                const Pixel& Ray = Seen.At(static_cast<int32_t>(X), static_cast<int32_t>(Y));
+                ++WantedCount;
+
+                if (Ray[2] > 0.0f)
+                {
+                    ++HitCount;
+                    const float WantedX = (static_cast<float>(X) + 0.5f) / static_cast<float>(kHalfWidth);
+                    Worst = std::max({ Worst, std::abs(Ray[1] - Place) * kHalfHeight, std::abs(Ray[0] - WantedX) * kHalfWidth });
+                }
+            }
+        }
+
+        printf("reflections of quality %d: %u of %u rays hit, at most %.2f pixels beside the place\n", Quality, HitCount, WantedCount,
+               Worst);
+        CHECK(Worst < 4.0f && (Quality == 0 ? HitCount >= WantedCount / 2 : HitCount == WantedCount));
+    }
+
+    // There was no last picture to mix it with: what is found is darker than what is there.
+    const tp::rs::PassSsrComposite::Inputs Sources = { &Room.m_Scene, ResolutionView, Light.m_View, Rays.GetResult(),
+                                                       Base.m_View,   Metal.m_View,   Normal.m_View };
+    Composite.Record(List, Sources, *Light.m_Lump, tp::gx::SsrSetting(), 0);
+    const TestPicture Found = Exchange.Fetch(Composite.GetResult(), kHalfWidth, kHalfHeight);
+    const TestPicture Mixed = Exchange.Fetch(Light);
+    float Worst = 0.0f;
+    float Greatest = 0.0f;
+
+    // What is added: the light that was found, between the pixels, times the mirror's colour by Schlick's formula, times the intensity.
+    for (uint32_t Y = RoomTest::kHeight * 7 / 8; Y < RoomTest::kHeight - 2; ++Y)
+    {
+        const uint32_t X = RoomTest::kWidth / 2;
+        const float Fall = RoomTest::GetFall(Y, RoomTest::kHeight);
+        const float Side = 1.0f / static_cast<float>(RoomTest::kWidth) / Room.m_Scene.m_Projection.m_Rows[0][0];
+        const float Facing = Fall / std::sqrt(1.0f + Fall * Fall + Side * Side);
+        const float Mirror = kBaseColor + (1.0f - kBaseColor) * std::pow(1.0f - Facing, 5.0f);
+        const float PlaceX = (static_cast<float>(X) + 0.5f) / 2.0f - 0.5f;
+        const float PlaceY = (static_cast<float>(Y) + 0.5f) / 2.0f - 0.5f;
+        const auto Left = static_cast<int32_t>(PlaceX);
+        const auto Top = static_cast<int32_t>(PlaceY);
+        const float PartX = PlaceX - static_cast<float>(Left);
+        const float PartY = PlaceY - static_cast<float>(Top);
+
+        for (uint32_t Channel = 0; Channel < 3; ++Channel)
+        {
+            const auto Mix = [&](int32_t Row)
+            { return Found.At(Left, Row)[Channel] * (1.0f - PartX) + Found.At(Left + 1, Row)[Channel] * PartX; };
+            const float Wanted = (Mix(Top) * (1.0f - PartY) + Mix(Top + 1) * PartY) * Mirror * tp::gx::SsrSetting().m_Intensity;
+            const float Added = Mixed.At(static_cast<int32_t>(X), static_cast<int32_t>(Y))[Channel] -
+                                Scene.At(static_cast<int32_t>(X), static_cast<int32_t>(Y))[Channel];
+            Worst = std::max(Worst, std::abs(Added - Wanted));
+            Greatest = std::max(Greatest, Wanted);
+        }
+    }
+
+    printf("reflected light: up to %.3f added, at most %.4f beside the formula\n", Greatest, Worst);
+    CHECK(Greatest > 0.1f && Worst < 0.02f * Greatest);
+}
+
 /** @brief A PACK of the game's with its shaders and nothing else. */
 static std::unique_ptr<tp::res::ResourcePack> LoadShaders(tp::res::AssetArchive& Archive, const char* Name)
 {
@@ -1300,6 +1569,8 @@ static void TestWithGame(const char* GameFolder)
                 TestBloom(Chain);
                 TestLuminance(Chain);
                 TestPseudoLight(Graphics.GetDevice(), *List, Chain.GetExchange(), *Renderer, *Resident);
+                TestOcclusion(Graphics.GetDevice(), *List, Chain.GetExchange(), Chain.GetEffects(), *Resident);
+                TestReflections(Graphics.GetDevice(), *List, Chain.GetExchange(), *Renderer, *Resident);
             }
 
             tp::gx::GxCentral::GetInstance().Finalize();
