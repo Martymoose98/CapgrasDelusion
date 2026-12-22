@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 #include "game/ButtonSigns.h"
 #include "game/CSnowCamera.h"
@@ -24,6 +25,8 @@ void SystemSettings::Apply(const SystemSaveData& Settings)
 {
     const bool HasHud = Settings.m_HidesHud == 0;
     m_bHasSubtitles = Settings.m_HasSubtitles != 0;
+    m_bPlaysWithoutFocus = Settings.m_PlaysWithoutFocus != 0;
+    m_bSoundsWithoutFocus = Settings.m_SoundsWithoutFocus != 0;
     m_bShowsPlayerGauges = HasHud && Settings.m_ShowsPlayerGauges != 0;
     m_bShowsBossGauge = HasHud && Settings.m_ShowsBossGauge != 0;
     m_bShowsSmallMap = HasHud && Settings.m_ShowsSmallMap != 0;
@@ -37,6 +40,16 @@ void SystemSettings::Apply(const SystemSaveData& Settings)
     ApplyInput(Settings);
     ApplyCamera(Settings);
     ApplyPicture(Settings);
+}
+
+void SystemSettings::FollowWindow(bool IsActive)
+{
+    const bool IsSilent = !IsActive && !m_bSoundsWithoutFocus;
+
+    if (std::exchange(m_bIsSilent, IsSilent) != IsSilent)
+    {
+        TaskSound::GetInstance().SetAllMuted(IsSilent);
+    }
 }
 
 /** @brief 0x1403B3E30 (read). */

@@ -233,6 +233,14 @@ void TaskSound::SetVolumes(float Music, float Effects, float System, float Voice
     }
 }
 
+void TaskSound::SetAllMuted(bool IsMuted)
+{
+    if (m_bIsReady)
+    {
+        m_Engine.PostEvent(AkGetIdFromString(IsMuted ? "system_mute_all" : "system_unmute_all"), kEffectObject);
+    }
+}
+
 void TaskSound::PlaySe(uint32_t Number)
 {
     if (const uint32_t EventId = FindEffect(Number); EventId != 0)

@@ -27,6 +27,15 @@ public:
     void ApplyTextLanguage(const SystemSaveData& Settings);
     void ApplyDifficulty(const SystemSaveData& Settings);
 
+    /**
+     * @brief Once a frame: while another window is in front the game is silent, unless the player wants to hear it. 0x140068E50 and
+     * 0x140068D80 (read). Retail does it when the window's message comes; ours in the next frame, on the thread that owns the sound.
+     */
+    void FollowWindow(bool IsActive);
+
+    /** @brief Whether the game goes on while another window is in front; if not, the home menu opens. 0x1411FE00C in retail. */
+    bool PlaysWithoutFocus(void) const noexcept { return m_bPlaysWithoutFocus; }
+
     /** @brief Whether the captions of scenes are to be seen. 0x1411FDFFC in retail. */
     bool HasSubtitles(void) const noexcept { return m_bHasSubtitles; }
 
@@ -44,6 +53,9 @@ private:
 
     std::function<void(TextLanguage)> m_LanguageListener;
     bool m_bHasSubtitles = true;
+    bool m_bPlaysWithoutFocus = false;
+    bool m_bSoundsWithoutFocus = false; // 0x1411FE0A0
+    bool m_bIsSilent = false;
     bool m_bShowsPlayerGauges = true;
     bool m_bShowsBossGauge = true;
     bool m_bShowsSmallMap = true;

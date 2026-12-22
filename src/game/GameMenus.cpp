@@ -11,6 +11,7 @@
 #include "game/SaveMenuScreen.h"
 #include "game/ShopScreen.h"
 #include "game/SystemHomeScreen.h"
+#include "game/SystemSettings.h"
 #include "game/SystemShortScreen.h"
 #include "game/TitleScreen.h"
 #include "game/UIManager.h"
@@ -213,7 +214,8 @@ void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
 
     if (!Menus.IsOpen(Menu::Home))
     {
-        const bool IsAsked = Input.IsMenuPressed() || Input.IsKeyCancelPressed() || (m_bOpensWithoutFocus && m_bHasLostFocus);
+        const bool IsAsked = Input.IsMenuPressed() || Input.IsKeyCancelPressed() || (m_bOpensWithoutFocus && m_bHasLostFocus &&
+                                                                                        !SystemSettings::GetInstance().PlaysWithoutFocus());
 
         if (IsAsked && Menus.CanPlayerOpen())
         {

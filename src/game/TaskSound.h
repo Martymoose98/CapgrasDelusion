@@ -33,6 +33,9 @@ public:
     /** @brief The player's settings, 0 to 1. What tp::fwk::SoundVolumeController does (0x14005E060 to 0x14005E200, read). */
     void SetVolumes(float Music, float Effects, float System, float Voices);
 
+    /** @brief All silent, or as before: "system_mute_all" and "system_unmute_all". 0x1403C7E20 and 0x1403C7E30 (read). */
+    void SetAllMuted(bool IsMuted);
+
     /** @brief A sound effect by its number, from nowhere. 0x1403CAA30 (read). CAudioMan has the ones that come from a place. */
     void PlaySe(uint32_t Number);
 

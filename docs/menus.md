@@ -204,10 +204,10 @@ seven values at once, and changing one of them makes it the player's own (0x1404
 | Page | Counts | Has no effect yet |
 |---|---|---|
 | language | voices, texts, subtitles | the layout of the keyboard |
-| game | the whole display, the player's gauges, the boss's gauge, the small map, dashing by itself, the button to decide | vibration, the enemies' gauges, the log of texts, the counter of blows, the mark on the target, playing in the background, the quick change of weapons |
+| game | the whole display, the player's gauges, the boss's gauge, the small map, dashing by itself, the button to decide, playing in the background | vibration, the enemies' gauges, the log of texts, the counter of blows, the mark on the target, the quick change of weapons |
 | camera | both directions, the distance, both speeds, both rates of the turning by itself and of the following, the speed and the moment of the swing, shaking, the pull | the distance in fights, both speeds with magic, the speeds for bosses, for looking and for the locked target, the exchange of the sticks |
 | screen | the changing resolution | everything else |
-| sound | the four volumes, the other music | the speakers, sound in the background |
+| sound | the four volumes, the other music, sound in the background | the speakers |
 | automatic fighting | - | everything |
 
 The difficulty counts at once.

@@ -550,9 +550,14 @@ void LevelViewTask::ChoosePicture(void) noexcept
 {
     const tp::hid::Keyboard& Keys = InputManager::GetInstance().GetKeyboard();
 
-    for (uint32_t Index = 0; Index <= kFinishedPicture; ++Index)
+    // Whoever plays hits a digit by mistake, and the light is gone: then it is F1 to F8.
+    const bool IsPlayed = IsPlaying();
+    const uint32_t First = IsPlayed ? 1 : 0;
+    const uint32_t FirstKey = static_cast<uint32_t>(IsPlayed ? KeyCode::F1 : KeyCode::Digit0);
+
+    for (uint32_t Index = First; Index <= kFinishedPicture; ++Index)
     {
-        if (Keys.IsPressed(static_cast<KeyCode>(static_cast<uint32_t>(KeyCode::Digit0) + Index)))
+        if (Keys.IsPressed(static_cast<KeyCode>(FirstKey + Index - First)))
         {
             m_Shown = Index;
         }

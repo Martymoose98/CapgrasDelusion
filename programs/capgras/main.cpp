@@ -481,6 +481,12 @@ protected:
             GameApplication::UpdateInput(DeltaSeconds);
             LogPlace();
 
+            // A test whose window is never shown is not to be silent.
+            if (!m_Options.m_bIsHidden)
+            {
+                SystemSettings::GetInstance().FollowWindow(InputManager::GetInstance().IsWindowActive());
+            }
+
             return;
         }
 
