@@ -337,9 +337,9 @@ itself, in four volumes (0x140719FB0, 0x1407201B0, read):
 - **Voxels**: a cell is 32 of them wide, and the smallest node 2. Above the cells the tree goes on: each cell is also an eighth of a node of
   64 voxels, whose block has the corners of its cells.
 - **The indirection** is seven grids of 64 x 64 x 64, one behind the other. The first has a texel for each voxel, each one after it a texel
-  for twice the width. They lie round a point near the camera, in steps of 32 voxels. When it moves, a grid stays where it is, and the places
-  that come in on one side take the texels of those that leave on the other. The point is 10 m from the camera along the z axis of its view
-  (the stage can say otherwise). The camera looks along -z, so that is behind it (read).
+  for twice the width. They lie round a point near the camera, in steps of 32 voxels. When it moves, a grid stays where it is, and the
+  places that come in on one side take the texels of those that leave on the other. The point is 10 m from the camera along the z axis of
+  its view (the stage can say otherwise). The camera looks along -z, so that is behind it (read).
 - **Seams**: where cells meet, both have a probe at the same place. One of them gives its light to all texels of the place. A node can have
   places without a probe. Their texels take the nearest one of the block, and where two cells have the same gap, both take the same one.
 - **When**: the light of a cell goes into the atlas after every solve that has changed it.
