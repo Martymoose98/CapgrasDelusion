@@ -31,6 +31,15 @@ static void SetUniqueActorLevel(ScriptCall& Call)
                  Numbers.GetAttack());
 }
 
+/** @brief 0x1406FFE40 (read). */
+static void SetPlayerMpFullMode(ScriptCall& Call)
+{
+    if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
+    {
+        pPlayer->SetMagicStaysFull(Call.GetInt(0) != 0);
+    }
+}
+
 /** @brief 0x1406FF670 (read). */
 static void SetPlayerForceNextDamageTumble(ScriptCall& Call)
 {
@@ -42,6 +51,7 @@ static void SetPlayerForceNextDamageTumble(ScriptCall& Call)
 
 static constexpr ScriptCommand kFightCommands[] = {
     { "_SetPlayerForceNextDamageTumble", &SetPlayerForceNextDamageTumble },
+    { "_SetPlayerMpFullMode", &SetPlayerMpFullMode },
     { "_SetUniqueActorLevel", &SetUniqueActorLevel },
 };
 

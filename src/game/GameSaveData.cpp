@@ -20,7 +20,6 @@ void GameSaveData::Reset(void) noexcept
 {
     static constexpr int32_t kDaySeconds = 24 * 60 * 60;
     static constexpr int32_t kHundred = 100; // of what was not read
-    static constexpr int32_t kFirstMagicSlots[kMagicSlotCount] = { 0, 3, 1, 2 };
     static constexpr int32_t kKaineMagicSlots[kMagicSlotCount] = { 11, 12, 1, 2 };
     static constexpr size_t kGivenWeapons[] = { 0, 13 };
     static constexpr uint8_t kNoByte = 0xFF;
@@ -65,7 +64,7 @@ void GameSaveData::Reset(void) noexcept
     m_KaineLife = kHundred;
     m_KaineMagicPower = 50.0f;
     std::copy(std::begin(kKaineMagicSlots), std::end(kKaineMagicSlots), m_KaineMagicSlots);
-    std::copy(std::begin(kKaineMagicSlots), std::end(kKaineMagicSlots), m_KaineMagicSlots2_maybe);
+    std::copy(std::begin(kKaineMagicSlots), std::end(kKaineMagicSlots), m_MagicSlotsKept);
 
     for (const int32_t Magic : kKaineMagicSlots)
     {

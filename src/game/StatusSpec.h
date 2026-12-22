@@ -8,15 +8,26 @@
 namespace snow
 {
 
+/** @brief How one of the three gauges comes back: Rate * (Upper - share) ^ Exponent a second. In 0x140544150 (read). */
+struct StatusRecovery
+{
+    float m_Rate;
+    float m_Upper;
+    float m_Exponent;
+    float m_Pause; // seconds before it begins
+    float m_LeastRate;
+};
+
 /** @brief What somebody who fights on the player's side is worth at one level. The names are ours, by where CPlayerParam puts them. */
 struct StatusSpecLevel
 {
     int32_t m_Life;
-    int32_t m_Unknown04[5];
+    StatusRecovery m_LifeRecovery; // +0x04, with a rate of 0 for all
     float m_Magic; // +0x18
-    int32_t m_Unknown1C[6];
+    StatusRecovery m_MagicRecovery; // +0x1C
+    float m_Unknown30;
     int32_t m_Guard; // +0x34
-    int32_t m_Unknown38[5];
+    StatusRecovery m_GuardRecovery; // +0x38
     int32_t m_Attack;          // +0x4C
     int32_t m_MagicAttack;     // +0x50
     int32_t m_GuardAttack;     // +0x54
@@ -26,7 +37,7 @@ struct StatusSpecLevel
     int32_t m_MagicDefence_maybe; // +0x64
     int32_t m_Power;     // +0x68, against a weapon's weight: 0x140407D10
     int32_t m_NextLevel; // +0x6C: the experience, counted from the start, that leads to the next one
-    int32_t m_Unknown70;
+    float m_MagicShareAfterSpent; // +0x70: who has used all of it cannot shoot before so much is there again
 };
 
 static_assert(offsetof(StatusSpecLevel, m_Guard) == 0x34 && offsetof(StatusSpecLevel, m_Defence) == 0x60);

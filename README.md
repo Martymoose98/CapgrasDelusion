@@ -77,6 +77,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/event_scenes.md](docs/formats/event_scenes.md) | the scenes of the story: how many, their files, the clock they run by, and the plan to show them |
 | [docs/formats/event_scenes.md](docs/formats/event_scenes.md) | the scenes of the story: how many, their files, the clock they run by, and the plan to show them |
 | [docs/gauges.md](docs/gauges.md) | the bars for life and magic: their picture, what they show and how they move |
+| [docs/magic.md](docs/magic.md) | the magic of the book: which there are, how bullets are made, and magic power |
 | [docs/menus.md](docs/menus.md) | the menus by number, the home menu, and the table of things that the player can have |
 | [docs/formats/messages.md](docs/formats/messages.md) | talks, radio, information windows and captions: how much there is, the files of their texts, and how each of them goes |
 | [docs/formats/audio_movies_text.md](docs/formats/audio_movies_text.md) | sound, movies and text |

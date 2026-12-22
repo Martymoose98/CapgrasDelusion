@@ -19,9 +19,11 @@
 #include "game/PlayableManager.h"
 #include "game/PlayerSpec.h"
 #include "game/ScriptCallbacks.h"
+#include "game/StateActionDamage.h"
 #include "game/StateActionDrawn.h"
 #include "game/StateActionEvent.h"
 #include "game/StateActionMove.h"
+#include "game/StatusSpec.h"
 #include "game/WeaponMan.h"
 
 namespace snow
@@ -243,6 +245,25 @@ bool ActorPlayable::ExecuteSecond(float Seconds)
     m_WeaponWay.Update(Seconds);
 
     return ActorActionBody::ExecuteSecond(Seconds);
+}
+
+void ActorPlayable::Recover(float Seconds)
+{
+    auto* const pNumbers = dynamic_cast<CPlayerParam*>(GetParameters());
+    const StatusSpecLevel* const pLevel = pNumbers != nullptr ? pNumbers->GetLevelSpec() : nullptr;
+
+    if (pLevel == nullptr)
+    {
+        return;
+    }
+
+    const auto* const pDamage = dynamic_cast<const StateActionDamage*>(GetState());
+    m_Recovery.Update(Seconds, *pNumbers, *pLevel, IsAlive() && (pDamage == nullptr || !pDamage->IsDead()), true);
+
+    if (m_bMagicStaysFull)
+    {
+        pNumbers->SetMagic(pNumbers->GetMaxMagic());
+    }
 }
 
 void ActorPlayable::AdjustPose(float Seconds)

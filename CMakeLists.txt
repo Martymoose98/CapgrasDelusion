@@ -866,6 +866,8 @@ add_library(game STATIC
     src/game/PlayerInput.h
     src/game/PlayerNeckController.cpp
     src/game/PlayerNeckController.h
+    src/game/PlayerRecovery.cpp
+    src/game/PlayerRecovery.h
     src/game/PlayerSpec.h
     src/game/PlayerWishes.cpp
     src/game/QuestTable.cpp

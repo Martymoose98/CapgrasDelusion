@@ -274,6 +274,7 @@ bool ActorActionBody::ExecuteThird(float Seconds)
     m_HitStatus.Update(Seconds);
     m_GlobalState.Update(Seconds);
     DecideWishes();
+    Recover(Seconds);
     AddControlledWay(Seconds);
     AddRootWay(m_WeightedStick);
     AddPushes(Seconds);
