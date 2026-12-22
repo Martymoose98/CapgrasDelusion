@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <vector>
 
 #define ZSTD_STATIC_LINKING_ONLY // ZSTD_estimateDStreamSize
 #include <zstd.h>
@@ -11,15 +13,16 @@
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/Text.h"
+#include "libtp/res/ResourcePack.h"
 #include "libtp/xon/Bxon.h"
 
 static int32_t s_Failures = 0;
 
 #define CHECK(Condition) Check((Condition), #Condition, __LINE__)
 
-static void Check(bool bPassed, const char* Condition, int32_t Line)
+static void Check(bool Passed, const char* Condition, int32_t Line)
 {
-    if (!bPassed)
+    if (!Passed)
     {
         printf("line %d: %s\n", Line, Condition);
         ++s_Failures;
@@ -97,6 +100,71 @@ static void TestBxon(void)
     CHECK(Header.GetPayload<SamplePayload>() == nullptr);
 }
 
+/**
+ * @brief Loads a PACK and, if it is taken, follows everything in it. Returns the bytes of its names and data, 0 if it was refused.
+ */
+static size_t WalkPack(const std::vector<uint8_t>& Image)
+{
+    tp::res::ResourcePack Pack{ tp::fnd::HashTextPtr("test") };
+    std::string Error;
+
+    if (!Pack.Load(Image, Error))
+    {
+        return 0;
+    }
+
+    size_t Sum = 0;
+
+    for (const tp::res::PackHeader::Import& Import : Pack.GetImports())
+    {
+        Sum += strlen(Import.m_Name.m_Text.Get());
+    }
+
+    for (const tp::res::PackHeader::File& File : Pack.GetFiles())
+    {
+        const tp::xon::BxonHeader* Bxon = tp::res::ResourcePack::GetBxon(File.m_Document.Get(), File.m_DocumentSize);
+        Sum += strlen(File.m_Name.m_Text.Get()) + Pack.GetData(File).size() + (Bxon != nullptr ? strlen(Bxon->m_TypeName.Get()) : 0);
+    }
+
+    return Sum;
+}
+
+static void TestPack(void)
+{
+    // One import called "abc", one file called "abc" with a BXON and four bytes in the data part.
+    static const uint32_t Words[] = {
+        0x4B434150, 4,          112, 108, 4,            // PACK: the magic, the version, the sizes
+        1,          20,         0,   0,   1,  16,       // +0x14: one import at +0x2C, no assets, one file at +0x38
+        0,          28,         0,                      // +0x2C: the import; its name is at +0x4C
+        0,          16,         28,  12,  0x80000000,   // +0x38: the file; its name is at +0x4C, its document at +0x50
+        0x00636261,                                     // +0x4C: "abc"
+        0x4E4F5842, 3,          1,   8,   8,  0x00636261, 77, // +0x50: BXON, the type name "abc", the payload
+        0x12345678,                                     // +0x6C: the data part
+    };
+
+    std::vector<uint8_t> Image(sizeof(Words));
+    memcpy(Image.data(), Words, sizeof(Words));
+
+    CHECK(WalkPack(Image) == 13); // three texts and the data: 3 + 3 + 3 + 4
+
+    // Damage: no single wrong byte and no cut may lead outside the image. A crash is the failure here.
+    static constexpr size_t kHeaderPartSize = 108;
+    static constexpr uint8_t kDamage[] = { 0x00, 0x7F, 0x80, 0xFF };
+
+    for (size_t Index = 0; Index < Image.size(); ++Index)
+    {
+        for (const uint8_t Value : kDamage)
+        {
+            std::vector<uint8_t> Damaged = Image;
+            Damaged[Index] = Value;
+            WalkPack(Damaged);
+        }
+
+        const std::vector<uint8_t> Cut(Image.begin(), Image.begin() + static_cast<ptrdiff_t>(Index));
+        CHECK((WalkPack(Cut) != 0) == (Index == kHeaderPartSize));
+    }
+}
+
 static void TestZstdVersion(void)
 {
     // Retail's copy of zstd has this size built in: 2 * 80132 bytes for a window of 0 (read at 0x14090AB60).
@@ -110,6 +178,7 @@ int main(void)
     TestRelPtr();
     TestText();
     TestBxon();
+    TestPack();
     TestZstdVersion();
 
     printf("libtp_tests: %d failures\n", s_Failures);

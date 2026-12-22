@@ -52,6 +52,9 @@ public:
      */
     bool ReadFile(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error) const;
 
+    /** @brief ReadFile for the PACK's header part alone, which costs no more than reading that much. */
+    bool ReadHeaderPart(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error) const;
+
 private:
     /** @brief One archive. Retail's is 304 bytes with the same fields. */
     struct Slot
@@ -65,6 +68,7 @@ private:
 
     bool LoadWhole(const char* Path, std::vector<uint8_t>& Unpacked, std::string& Error) const;
     bool OpenOnDemand(Slot& Archive) const;
+    bool ReadBegin(const tpArchiveFileParam::File& File, uint64_t WantedSize, std::vector<uint8_t>& Unpacked, std::string& Error) const;
     bool IsParamIntact(void) const noexcept;
 
     fnd::Text<64> m_Root;

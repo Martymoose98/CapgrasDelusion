@@ -10,6 +10,7 @@ namespace tp::res
 {
 
 static constexpr int32_t kMaxPath = 256;
+static constexpr uint64_t kSmallestRead = 0x10000; // ours: less than this is not worth a second trip to the disk
 
 /**
  * @brief The payload of the BXON that fills Bytes, or null. Retail's three tests (big enough, right type, payload not null) and our
@@ -143,15 +144,15 @@ bool AssetArchive::LoadWhole(const char* Path, std::vector<uint8_t>& Unpacked, s
  */
 bool AssetArchive::OpenOnDemand(Slot& Archive) const
 {
-    auto pFile = std::make_unique<fs::File>();
-    pFile->SetRoot(m_Root.Get());
+    auto Candidate = std::make_unique<fs::File>();
+    Candidate->SetRoot(m_Root.Get());
 
-    if (!pFile->Open(Archive.m_Path.Get()))
+    if (!Candidate->Open(Archive.m_Path.Get()))
     {
         return false;
     }
 
-    Archive.m_pFile = std::move(pFile);
+    Archive.m_pFile = std::move(Candidate);
 
     return true;
 }
@@ -193,17 +194,17 @@ bool AssetArchive::IsParamIntact(void) const noexcept
 const tpArchiveFileParam::File* AssetArchive::Find(const char* Name) const noexcept
 {
     const uint32_t Hash = fnd::HashText(Name);
-    const tpArchiveFileParam::File* pBegin = m_pParam->m_Files.Get();
-    const tpArchiveFileParam::File* pEnd = pBegin + m_pParam->m_FileCount;
+    const tpArchiveFileParam::File* Begin = m_pParam->m_Files.Get();
+    const tpArchiveFileParam::File* End = Begin + m_pParam->m_FileCount;
 
     const auto IsBefore = [](const tpArchiveFileParam::File& File, uint32_t Wanted) { return File.m_Name.m_Hash < Wanted; };
-    const tpArchiveFileParam::File* pFile = std::lower_bound(pBegin, pEnd, Hash, IsBefore);
+    const tpArchiveFileParam::File* Candidate = std::lower_bound(Begin, End, Hash, IsBefore);
 
-    for (; pFile != pEnd && pFile->m_Name.m_Hash == Hash; ++pFile)
+    for (; Candidate != End && Candidate->m_Name.m_Hash == Hash; ++Candidate)
     {
-        if (strcmp(pFile->m_Name.m_Text.Get(), Name) == 0)
+        if (strcmp(Candidate->m_Name.m_Text.Get(), Name) == 0)
         {
-            return pFile;
+            return Candidate;
         }
     }
 
@@ -212,20 +213,35 @@ const tpArchiveFileParam::File* AssetArchive::Find(const char* Name) const noexc
 
 bool AssetArchive::ReadFile(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error) const
 {
+    return ReadBegin(File, File.GetUnpackedSize(), Unpacked, Error);
+}
+
+bool AssetArchive::ReadHeaderPart(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error) const
+{
+    return ReadBegin(File, File.m_HeaderPartSize, Unpacked, Error);
+}
+
+/**
+ * @brief Unpacks the first WantedSize bytes of a file, reading no more of the archive than that takes. Ours.
+ */
+bool AssetArchive::ReadBegin(const tpArchiveFileParam::File& File, uint64_t WantedSize, std::vector<uint8_t>& Unpacked,
+                             std::string& Error) const
+{
     const Slot& Archive = m_Slots[File.m_Archive];
 
     if (Archive.m_LoadKind == ArchiveLoadKind::Whole)
     {
         const uint64_t Offset = File.GetOffset();
 
-        if (File.m_bCompressed != 0 || Offset > Archive.m_Whole.size() || File.m_StoredSize > Archive.m_Whole.size() - Offset)
+        if (File.m_bCompressed != 0 || File.m_StoredSize != File.GetUnpackedSize() || Offset > Archive.m_Whole.size() ||
+            WantedSize > Archive.m_Whole.size() - Offset)
         {
             Error = "the file is not inside its archive";
             return false;
         }
 
-        const uint8_t* pStored = Archive.m_Whole.data() + Offset;
-        Unpacked.assign(pStored, pStored + File.m_StoredSize);
+        const uint8_t* Stored = Archive.m_Whole.data() + Offset;
+        Unpacked.assign(Stored, Stored + WantedSize);
 
         return true;
     }
@@ -242,26 +258,37 @@ bool AssetArchive::ReadFile(const tpArchiveFileParam::File& File, std::vector<ui
         return false;
     }
 
-    std::vector<uint8_t> Packed(File.m_StoredSize);
-
-    {
-        const std::lock_guard<std::mutex> Guard(m_ReadLock);
-
-        if (!Archive.m_pFile->Seek(static_cast<int64_t>(File.GetOffset())) ||
-            Archive.m_pFile->Read(Packed.data(), Packed.size()) != Packed.size())
-        {
-            Error = std::string("cannot read from ") + Archive.m_Path.Get();
-            return false;
-        }
-    }
-
-    Unpacked.resize(static_cast<size_t>(File.GetUnpackedSize()));
+    Unpacked.resize(static_cast<size_t>(WantedSize));
 
     DecompressZstd Stream;
     Stream.Allocate(DecompressZstd::kWorkspaceSize);
     Stream.Begin(Unpacked.data(), Unpacked.size());
 
-    if (!Stream.Write(Packed.data(), Packed.size()) || !Stream.IsComplete())
+    const uint64_t PieceSize = std::max(WantedSize, kSmallestRead);
+    std::vector<uint8_t> Packed;
+
+    for (uint64_t Done = 0; Done < File.m_StoredSize && !Stream.IsComplete(); Done += Packed.size())
+    {
+        Packed.resize(static_cast<size_t>(std::min(PieceSize, File.m_StoredSize - Done)));
+
+        {
+            const std::lock_guard<std::mutex> Guard(m_ReadLock);
+
+            if (!Archive.m_pFile->Seek(static_cast<int64_t>(File.GetOffset() + Done)) ||
+                Archive.m_pFile->Read(Packed.data(), Packed.size()) != Packed.size())
+            {
+                Error = std::string("cannot read from ") + Archive.m_Path.Get();
+                return false;
+            }
+        }
+
+        if (!Stream.Write(Packed.data(), Packed.size()))
+        {
+            break;
+        }
+    }
+
+    if (!Stream.IsComplete())
     {
         Error = "damaged zstd frame";
         return false;

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game.h"
+#include "libtp/res/ResourcePack.h"
 
 static constexpr int32_t kExitFailure = 1;
 static constexpr int32_t kExitUsage = 2;
@@ -17,6 +18,7 @@ static constexpr int32_t kExitUsage = 2;
 static int32_t PrintUsage(void)
 {
     puts("capgras_files list    <game folder> [pattern]     the files; * and ? work in the pattern\n"
+         "capgras_files info    <game folder> <name>        what is in one file\n"
          "capgras_files extract <game folder> <name> <out>  one file, unpacked, as a PACK");
 
     return kExitUsage;
@@ -27,25 +29,25 @@ static int32_t PrintUsage(void)
  */
 static bool MatchesPattern(const char* Text, const char* Pattern)
 {
-    const char* pStar = nullptr;
-    const char* pRetry = nullptr;
+    const char* Star = nullptr;
+    const char* Retry = nullptr;
 
     while (*Text != '\0')
     {
         if (*Pattern == '*')
         {
-            pStar = ++Pattern;
-            pRetry = Text;
+            Star = ++Pattern;
+            Retry = Text;
         }
         else if (*Pattern == '?' || *Pattern == *Text)
         {
             ++Pattern;
             ++Text;
         }
-        else if (pStar != nullptr)
+        else if (Star != nullptr)
         {
-            Pattern = pStar;
-            Text = ++pRetry;
+            Pattern = Star;
+            Text = ++Retry;
         }
         else
         {
@@ -72,12 +74,12 @@ static int32_t List(const Game& Installed, const char* Pattern)
         for (uint32_t Index = 0; Index < Archive.GetFileCount(); ++Index)
         {
             const tp::res::tpArchiveFileParam::File& File = Archive.GetFile(Index);
-            const char* pName = File.m_Name.m_Text.Get();
+            const char* Name = File.m_Name.m_Text.Get();
 
-            if (MatchesPattern(pName, Pattern))
+            if (MatchesPattern(Name, Pattern))
             {
                 printf("%-12s %12llu %10u %10u %10u  %s\n", Archive.GetArchive(File.m_Archive).m_Name.Get(), File.GetOffset(),
-                       File.m_StoredSize, File.m_HeaderPartSize, File.m_DataPartSize, pName);
+                       File.m_StoredSize, File.m_HeaderPartSize, File.m_DataPartSize, Name);
             }
         }
     }
@@ -118,24 +120,79 @@ static int32_t Extract(const Game& Installed, const char* Name, const char* OutP
         return kExitFailure;
     }
 
-    FILE* pOut = nullptr;
+    FILE* Out = nullptr;
 
-    if (fopen_s(&pOut, OutPath, "wb") != 0)
+    if (fopen_s(&Out, OutPath, "wb") != 0)
     {
         fprintf(stderr, "cannot write %s\n", OutPath);
         return kExitFailure;
     }
 
-    const bool bWritten = fwrite(Unpacked.data(), 1, Unpacked.size(), pOut) == Unpacked.size();
-    const bool bClosed = fclose(pOut) == 0;
+    const bool Written = fwrite(Unpacked.data(), 1, Unpacked.size(), Out) == Unpacked.size();
+    const bool Closed = fclose(Out) == 0;
 
-    if (!bWritten || !bClosed)
+    if (!Written || !Closed)
     {
         fprintf(stderr, "cannot write all of %s\n", OutPath);
         return kExitFailure;
     }
 
     printf("%zu bytes\n", Unpacked.size());
+
+    return 0;
+}
+
+static void PrintEntry(const char* Kind, const char* Name, const uint8_t* Document, uint32_t DocumentSize)
+{
+    const tp::xon::BxonHeader* Bxon = tp::res::ResourcePack::GetBxon(Document, DocumentSize);
+
+    printf("  %-7s %-40s %8u  %s", Kind, Name, DocumentSize, Bxon != nullptr ? Bxon->m_TypeName.Get() : "a raw older format");
+}
+
+static int32_t Info(const Game& Installed, const char* Name)
+{
+    std::vector<uint8_t> Unpacked;
+
+    if (!ReadByName(Installed, Name, Unpacked))
+    {
+        return kExitFailure;
+    }
+
+    tp::res::ResourcePack Pack{ tp::fnd::HashTextPtr(Name) };
+    std::string Error;
+
+    if (!Pack.Load(std::move(Unpacked), Error))
+    {
+        fprintf(stderr, "%s: %s\n", Name, Error.c_str());
+        return kExitFailure;
+    }
+
+    const tp::res::PackHeader& Header = Pack.GetHeader();
+    printf("%s: PACK v%u, header part %u bytes, data part %u bytes\n", Pack.GetName().GetText(), Header.m_Version, Header.m_HeaderPartSize,
+           Header.m_DataPartSize);
+
+    for (const tp::res::PackHeader::Import& Import : Pack.GetImports())
+    {
+        printf("  %-7s %s\n", "import", Import.m_Name.m_Text.Get());
+    }
+
+    for (const tp::res::PackHeader::Asset& Asset : Pack.GetAssets())
+    {
+        PrintEntry("asset", Asset.m_Name.m_Text.Get(), Asset.m_Document.Get(), Asset.m_DocumentSize);
+        putchar('\n');
+    }
+
+    for (const tp::res::PackHeader::File& File : Pack.GetFiles())
+    {
+        PrintEntry("file", File.m_Name.m_Text.Get(), File.m_Document.Get(), File.m_DocumentSize);
+
+        if (File.HasData())
+        {
+            printf(", data +0x%X, %zu bytes", File.GetDataOffset(), Pack.GetData(File).size());
+        }
+
+        putchar('\n');
+    }
 
     return 0;
 }
@@ -147,11 +204,12 @@ static int32_t Run(int32_t ArgumentCount, char** Arguments)
         return PrintUsage();
     }
 
-    const char* pCommand = Arguments[1];
-    const bool bList = strcmp(pCommand, "list") == 0 && ArgumentCount <= 4;
-    const bool bExtract = strcmp(pCommand, "extract") == 0 && ArgumentCount == 5;
+    const char* Command = Arguments[1];
+    const bool IsList = strcmp(Command, "list") == 0 && ArgumentCount <= 4;
+    const bool IsInfo = strcmp(Command, "info") == 0 && ArgumentCount == 4;
+    const bool IsExtract = strcmp(Command, "extract") == 0 && ArgumentCount == 5;
 
-    if (!bList && !bExtract)
+    if (!IsList && !IsInfo && !IsExtract)
     {
         return PrintUsage();
     }
@@ -163,9 +221,14 @@ static int32_t Run(int32_t ArgumentCount, char** Arguments)
         return kExitFailure;
     }
 
-    if (bList)
+    if (IsList)
     {
         return List(Installed, ArgumentCount == 4 ? Arguments[3] : "*");
+    }
+
+    if (IsInfo)
+    {
+        return Info(Installed, Arguments[3]);
     }
 
     return Extract(Installed, Arguments[3], Arguments[4]);

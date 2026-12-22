@@ -43,6 +43,8 @@ add_library(libtp STATIC
     src/libtp/res/AssetArchive.h
     src/libtp/res/DecompressZstd.cpp
     src/libtp/res/DecompressZstd.h
+    src/libtp/res/ResourcePack.cpp
+    src/libtp/res/ResourcePack.h
     src/libtp/xon/Bxon.h)
 target_include_directories(libtp PUBLIC src)
 target_link_libraries(libtp PUBLIC zstd_decoder PRIVATE capgras_options)

@@ -58,11 +58,11 @@ Game::FoundFile Game::Find(const char* Name) const
 {
     for (const Part& GamePart : m_Parts)
     {
-        const tp::res::tpArchiveFileParam::File* pFile = GamePart.m_pArchive->Find(Name);
+        const tp::res::tpArchiveFileParam::File* File = GamePart.m_pArchive->Find(Name);
 
-        if (pFile != nullptr)
+        if (File != nullptr)
         {
-            return { GamePart.m_pArchive.get(), pFile };
+            return { GamePart.m_pArchive.get(), File };
         }
     }
 
@@ -71,16 +71,16 @@ Game::FoundFile Game::Find(const char* Name) const
 
 bool Game::AddPart(const std::string& Name, const std::string& Folder)
 {
-    auto pArchive = std::make_unique<tp::res::AssetArchive>();
+    auto Archive = std::make_unique<tp::res::AssetArchive>();
     std::string Error;
 
-    if (!pArchive->Open(Folder.c_str(), nullptr, Error))
+    if (!Archive->Open(Folder.c_str(), nullptr, Error))
     {
         fprintf(stderr, "%s: %s\n", Name.c_str(), Error.c_str());
         return false;
     }
 
-    m_Parts.push_back({ Name, std::move(pArchive) });
+    m_Parts.push_back({ Name, std::move(Archive) });
 
     return true;
 }

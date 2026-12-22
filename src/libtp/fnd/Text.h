@@ -62,10 +62,10 @@ public:
     {
         va_list Arguments;
         va_start(Arguments, Pattern);
-        const bool bFits = FormatList(Pattern, Arguments);
+        const bool Fits = FormatList(Pattern, Arguments);
         va_end(Arguments);
 
-        return bFits;
+        return Fits;
     }
 
 protected:
