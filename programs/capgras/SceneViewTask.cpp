@@ -208,7 +208,15 @@ void SceneViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     case Step::MapComes:
         if (IsMapThere())
         {
-            LoadScene();
+            // Whoever left while a map was coming, and has chosen a scene of another one since then, gets that map first.
+            if (GetScene().m_Phase == CScriptMan::GetInstance().GetPhaseName())
+            {
+                LoadScene();
+            }
+            else
+            {
+                BringMap();
+            }
         }
         else if (CScriptMan::GetInstance().HasFailed() || CGameTask::GetInstance().HasFailed())
         {
@@ -429,8 +437,6 @@ static int32_t FindPlayerModel(std::string_view Phase) noexcept
 
 void SceneViewTask::Choose(size_t Scene)
 {
-    static constexpr int32_t kEntrance = 1;
-
     m_Scene = Scene;
     m_Message.clear();
     const SceneEntry& Chosen = GetScene();
@@ -445,7 +451,7 @@ void SceneViewTask::Choose(size_t Scene)
                  Chosen.m_bIsPhaseGuessed ? ", which is a guess: no script names it, and that is the map of the scene before it" : "",
                  Chosen.GetState().c_str());
 
-    CScriptMan& Scripts = CScriptMan::GetInstance();
+    const CScriptMan& Scripts = CScriptMan::GetInstance();
     const bool HasMap = IsMapThere();
     m_Level.SetHeld(false);
 
@@ -455,17 +461,34 @@ void SceneViewTask::Choose(size_t Scene)
         return;
     }
 
-    GameProgress::GetInstance().GetData().m_PlayerModel = FindPlayerModel(Chosen.m_Phase);
-
-    if (HasMap)
+    // A map that is still coming has to come to its end first.
+    if (!HasMap && m_bHasMapBegun && !Scripts.HasFailed() && !CGameTask::GetInstance().HasFailed())
     {
-        Scripts.ChangeMap(Chosen.m_Phase.c_str(), kEntrance);
+        SetStep(Step::MapComes);
+        return;
+    }
+
+    BringMap();
+}
+
+void SceneViewTask::BringMap(void)
+{
+    static constexpr int32_t kEntrance = 1;
+
+    const std::string& Phase = GetScene().m_Phase;
+    CScriptMan& Scripts = CScriptMan::GetInstance();
+    GameProgress::GetInstance().GetData().m_PlayerModel = FindPlayerModel(Phase);
+
+    if (IsMapThere())
+    {
+        Scripts.ChangeMap(Phase.c_str(), kEntrance);
     }
     else
     {
-        Scripts.StartPhase(Chosen.m_Phase.c_str(), kEntrance);
+        Scripts.StartPhase(Phase.c_str(), kEntrance);
     }
 
+    m_bHasMapBegun = true;
     SetStep(Step::MapComes);
 }
 

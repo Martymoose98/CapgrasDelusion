@@ -90,6 +90,9 @@ private:
     // From the list to the scene, and back.
 
     void Choose(size_t Scene);
+
+    /** @brief The map of the chosen scene, in the place of the one that is there or as the first. */
+    void BringMap(void);
     bool IsMapThere(void) const;
     void LoadScene(void);
 
@@ -146,6 +149,7 @@ private:
     std::string m_Message; // what became of the last scene
 
     size_t m_Scene = 0; // the one that is played, or was
+    bool m_bHasMapBegun = false; // so there is one, or one comes
     bool m_bIsPaused = false;
     bool m_bNeedsSound = false; // it was gone back or on during the pause
     bool m_bShowsKeys = true;
