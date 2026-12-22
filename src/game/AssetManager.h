@@ -22,6 +22,7 @@ public:
         Level = 2,         // the level and its meshes: 0x1400F2DC0, 0x1400F30D0
         InstancedMesh = 3, // 0x14061B130
         Script = 5,        // 0x140415610
+        EventScene = 6,    // 0x140395BC0
         Count = 7,
     };
 
@@ -33,6 +34,12 @@ public:
 
     /** @brief Null when no list has it. 0x140664160 (read). */
     const tp::fnd::SharedHandle<tp::res::ResourcePack>* Find(const char* Name) const noexcept;
+
+    /** @brief Whether anything of a list is not there yet. For the scenes' list 0x140663D80 (read at its callers). */
+    bool IsLoading(Owner List) const noexcept;
+
+    /** @brief Lets go of all in one list. 0x1406649F0 (read at its callers). */
+    void Release(Owner List) noexcept { m_Lists[static_cast<size_t>(List)].clear(); }
 
     /** @brief Lets go of what belongs to the map. 0x140664400 (read). */
     void ReleaseMap(void) noexcept;

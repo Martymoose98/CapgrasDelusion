@@ -3,6 +3,15 @@
 #include <cstdint>
 #include <vector>
 
+/** @brief Where a sound was in its source when a step of the engine began. The four numbers that 0x140A20B30 (read) hands on. */
+struct AkSourcePosition
+{
+    uint32_t m_Frame = 0;
+    float m_Rate = 1.0f;       // how fast it goes on from there; 1 is its own speed
+    uint32_t m_FrameCount = 0; // of the whole source
+    uint32_t m_SampleRate = 0; // 0: not known
+};
+
 /** @brief Where a playing sound's samples come from: frames of one float per channel at the source's own rate. */
 class CAkVPLSrc
 {
@@ -27,6 +36,9 @@ public:
 
     /** @brief How long it is with all its repetitions, in milliseconds; 0 when it has no end, or none that is known. */
     virtual float GetDuration(void) { return 0.0f; }
+
+    /** @brief Where the next Read goes on. Not known for music, whose parts have a clock of their own. */
+    virtual AkSourcePosition GetPosition(void) { return {}; }
 };
 
 /**

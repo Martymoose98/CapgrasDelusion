@@ -111,6 +111,18 @@ static void ParseEffect(const std::string& Value, ModelChoice& Model)
     Model.m_EffectPack = Value.substr(std::min(End + 1, Value.size()));
 }
 
+/** @brief The name of a scene, and the number of the cut where it begins, from 1 on. */
+static void ParseScene(const std::string& Value, ModelChoice& Model)
+{
+    const size_t Comma = Value.find(',');
+    Model.m_Scene = Value.substr(0, Comma);
+
+    if (Comma != std::string::npos)
+    {
+        Model.m_SceneCut = strtol(Value.c_str() + Comma + 1, nullptr, kDecimal) - 1;
+    }
+}
+
 /** @brief Three numbers for a place, and if there are more, the degrees to the left and up. */
 static bool ParsePoint(const char* Value, ViewPoint& Point)
 {
@@ -197,7 +209,7 @@ const char* Options::GetUsage(void) noexcept
            "capgras [--game <game folder>] --map <name>,...\n"
            "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 8] [--ev <exposure>]\n"
            "        [--stage <number>] [--entrance <number>] [--player <name>] [--detail 1|0.8|0.5|full] [--scripts]\n"
-           "        [--effect <number or name>[,<PACK>] --place <x>,[<y>],<z>]\n"
+           "        [--effect <number or name>[,<PACK>] --place <x>,[<y>],<z>] [--scene <name>[,<cut>]]\n"
            "        [--auto-dash]\n"
            "capgras [--game <game folder>] --model <PACK> [--motion <name or number>] [--place <x>,[<y>],<z>[,<left>,<up>]]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
@@ -219,6 +231,7 @@ const char* Options::GetUsage(void) noexcept
            "the next one, through a way out or with F or B at a door. --place says where the player goes when it is ready.\n"
            "--effect starts one of the game's effects at --place, by the number or the name that it has, whenever it is over;\n"
            "without a PACK (A_MOUNT_ROBOT) it is one of those that characters share.\n"
+           "--scene plays a scene of the story in the map, from its beginning with its sound, or from a cut on without it.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the last one, or none. The game saves into a folder of this program's own\n"
            "(CapgrasDelusion\\save in the player's local data) or into --save-folder, never into the game's; with --save none\n"
@@ -426,6 +439,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--effect")
     {
         ParseEffect(Value, m_Model);
+    }
+    else if (Name == "--scene")
+    {
+        ParseScene(Value, m_Model);
     }
     else if (Name == "--show")
     {

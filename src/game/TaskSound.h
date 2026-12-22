@@ -76,7 +76,7 @@ public:
     void PlaceListener(const tp::K_MATH::CVector& Position, const tp::K_MATH::CVector& Front, const tp::K_MATH::CVector& Up);
 
     /** @brief 0x1407CA140 (read). */
-    AkPlayingId PostEvent(uint32_t EventId, AkGameObjectId ObjectId);
+    AkPlayingId PostEvent(uint32_t EventId, AkGameObjectId ObjectId, bool KeepsPosition = false);
     void PostGlobalEvent(const char* Name); // 0x140053390 (read)
 
     /** @brief 0x1407CB3E0 (read). */
@@ -85,6 +85,12 @@ public:
 
     /** @brief How long a sound that plays is, in seconds; 0 while the engine has not come to it yet, and for one without an end. */
     float GetDuration(AkPlayingId PlayingId) const; // 0x1407C8960 (read)
+
+    /**
+     * @brief How far a sound has come, in seconds, at this very moment; 0 until it is heard, and when it was not posted to keep its
+     * position. 0x1407C8A80 (read), with the seconds of its callers.
+     */
+    double GetSourcePosition(AkPlayingId PlayingId) const;
 
     /** @brief A value that sounds follow, by name; for everything, or for one object. 0x1407CB1E0 (read). */
     void SetValue(const char* Name, float Value, float Seconds, AkGameObjectId ObjectId = kAkInvalidGameObject);

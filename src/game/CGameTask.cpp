@@ -10,6 +10,7 @@
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
 #include "game/CAudioMan.h"
+#include "game/CEventMan.h"
 #include "game/CLightMan.h"
 #include "game/CSaveDataMan.h"
 #include "game/CScriptMan.h"
@@ -170,8 +171,9 @@ void CGameTask::Update(float DeltaSeconds)
     case Step::MapLeft:
         capgras::NotBuilt(0x14070D9B0, "CGameTask::Update: all of a frame of the game but its actors");
 
-        // Whatever is paused, the player's hands are tied: a talk, for one. 0x1406BCB40 (read); that the camera's are too is inferred.
-        if (CScriptMan::GetInstance().GetPause() != 0)
+        // Whatever is paused, the player's hands are tied: a talk or a scene, for one. 0x1406BCB40 (read); that the camera's are too is
+        // inferred.
+        if (CScriptMan::GetInstance().GetPause() != 0 || CEventMan::GetInstance().IsRunning())
         {
             m_PlayerInput = {};
         }
@@ -188,6 +190,9 @@ void CGameTask::Update(float DeltaSeconds)
         {
             capgras::Log("the player uses what is there");
         }
+
+        // Everything else goes by the clock of the scene while there is one.
+        DeltaSeconds = CEventMan::GetInstance().Execute(DeltaSeconds);
 
         UpdateActors(DeltaSeconds);
         SnowEffectMan::GetInstance().Update(DeltaSeconds);
@@ -328,8 +333,9 @@ void CGameTask::UpdateCamera(float DeltaSeconds)
     {
         CSnowCamera::GetInstance().SetInput(m_PlayerInput);
         LevelCameras::GetInstance().Update();
-        CameraManager::GetInstance().Update(DeltaSeconds);
     }
+
+    CameraManager::GetInstance().Update(DeltaSeconds);
 }
 
 void CGameTask::UpdateActors(float DeltaSeconds)
@@ -375,6 +381,7 @@ void CGameTask::Draw(void)
 /** @brief The part of 0x1407103A0 (read) that has to do with the level. */
 void CGameTask::ReleaseMap(void)
 {
+    CEventMan::GetInstance().Release(0);
     FlagPoints::GetInstance().EndMap();
     ScriptSounds::GetInstance().EndMap();
     CAudioMan::GetInstance().EndMap();

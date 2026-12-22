@@ -17,6 +17,7 @@
 #include "game/ScriptActors.h"
 #include "game/ScriptCommands.h"
 #include "game/ScriptEffects.h"
+#include "game/ScriptEventItem.h"
 #include "game/ScriptScenes.h"
 #include "game/ScriptShapes.h"
 #include "libtp/fnd/Hash.h"
@@ -447,6 +448,7 @@ void CScriptMan::UpdatePhase(void)
     const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
     ActionTargets::GetInstance().Update(pPlayer != nullptr ? &pPlayer->GetMatrix() : nullptr,
                                         pPlayer != nullptr ? pPlayer->GetRadius() : 0.0f, GetPause() != 0);
+    ScriptEventItem::GetInstance().Update();
     m_Phase.Update(m_Frame, IsMapShown(), (GetPause() & Pause_Scripts) != 0);
 }
 
@@ -459,6 +461,7 @@ void CScriptMan::Update(float DeltaSeconds)
 
     ScreenFade::GetInstance().Update(DeltaSeconds);
     CSaveDataMan::GetInstance().Update();
+    ScreenFade::GetSceneInstance().Update(DeltaSeconds);
     LookAtPlayer(DeltaSeconds);
 
     if (m_pTop->IsWanted())
@@ -488,6 +491,7 @@ void CScriptMan::Unload(void) noexcept
     ScriptShapes::GetInstance().Clear();
     ScriptEffects::GetInstance().Clear();
     ScriptActors::GetInstance().Clear();
+    ScriptEventItem::GetInstance().Clear();
     m_Phase.Close();
     ScriptCallbacks::GetInstance().Clear();
     m_Pack.Reset();
