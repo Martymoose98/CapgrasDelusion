@@ -47,7 +47,7 @@ static bool IsNear(double Left, double Right) noexcept
     return std::abs(Left - Right) < kEnough;
 }
 
-/** @brief Two cuts of 6 and 12 frames, and something of every kind of line that is built. */
+/** @brief Two cuts of 6 and 132 frames, and something of every kind of line that is built. */
 static constexpr std::string_view kScene = "// a comment\r\n"
                                            "FADE_OUT=5,12,18\r\n"
                                            "$\r\n"
@@ -64,7 +64,7 @@ static constexpr std::string_view kScene = "// a comment\r\n"
                                            "OFFSET=9,9,9\r\n"
                                            "$\r\n"
                                            "$\r\n"
-                                           "CAMERA=Second_cam.emt,2,14,0.5,0,0,0,0,0\r\n"
+                                           "CAMERA=Second_cam.emt,2,134,0.5,0,0,0,0,0\r\n"
                                            "END_CUT=\r\n"
                                            "$\r\n";
 
@@ -91,8 +91,8 @@ static void TestText(void)
     CHECK(First.m_Areas[2].m_Number == 0 && First.m_Areas[2].m_WindNumber == 4);
 
     const EventBlock& Second = Scene.m_Cuts[1];
-    CHECK(IsNear(Second.m_Camera.m_Start, 2.0 / 60.0) && IsNear(Second.m_Camera.m_Length, 0.2) && IsNear(Second.m_Beginning, 0.1));
-    CHECK(Second.m_Camera.m_Place.m_Offset.m_X == 0.5f && Second.m_bIsLast && IsNear(Scene.m_Length, 0.3));
+    CHECK(IsNear(Second.m_Camera.m_Start, 2.0 / 60.0) && IsNear(Second.m_Camera.m_Length, 2.2) && IsNear(Second.m_Beginning, 0.1));
+    CHECK(Second.m_Camera.m_Place.m_Offset.m_X == 0.5f && Second.m_bIsLast && IsNear(Scene.m_Length, 2.3));
 
     const EventSceneLine Line(" KEY = 0x10, text ,-2.5e1;7");
     CHECK(Line.GetKey() == "KEY" && Line.GetCount() == 4 && Line.GetInt(0) == 16 && Line.GetInt(1, 5) == 5);
@@ -199,10 +199,10 @@ static CEventMan& PrepareScene(const std::vector<uint32_t>& First, const std::ve
 static void TestClock(void)
 {
     static constexpr float kFrame = 1.0f / 60.0f;
-    static constexpr int32_t kTooMany = 100;
+    static constexpr int32_t kTooMany = 400;
 
     const std::vector<uint32_t> First = MakeCamera(6, 6);
-    const std::vector<uint32_t> Second = MakeCamera(20, 20);
+    const std::vector<uint32_t> Second = MakeCamera(140, 140);
     CEventMan& Scenes = PrepareScene(First, Second);
     ScriptEventItem& Item = ScriptEventItem::GetInstance();
     ScriptCallbacks& Callbacks = ScriptCallbacks::GetInstance();
@@ -222,7 +222,7 @@ static void TestClock(void)
     }
 
     // The first camera is at its last sample a frame before its cut is over, the second goes on behind its cut; either is seen a frame later.
-    CHECK(FirstOfSecondCut == 5 && Frames == 19 && Scenes.GetCut() == 1);
+    CHECK(FirstOfSecondCut == 5 && Frames == 139 && Scenes.GetCut() == 1);
     CHECK(!Callbacks.TakeNext(false));
 
     for (Frames = 0; Item.IsWaiting() && Frames < kTooMany; ++Frames)
