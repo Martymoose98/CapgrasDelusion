@@ -813,6 +813,7 @@ add_library(game STATIC
     src/game/MapInfoWindow.h
     src/game/MapPaths.cpp
     src/game/MapPaths.h
+    src/game/MenuParts.h
     src/game/MenuScreen.h
     src/game/MenuInput.h
     src/game/ModelParts.cpp
@@ -967,6 +968,14 @@ add_library(game STATIC
     src/game/TargetTurn.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
+    src/game/SystemHome.cpp
+    src/game/SystemHome.h
+    src/game/SystemHomeScreen.cpp
+    src/game/SystemHomeScreen.h
+    src/game/SystemShort.cpp
+    src/game/SystemShort.h
+    src/game/SystemShortScreen.cpp
+    src/game/SystemShortScreen.h
     src/game/TaskSound.cpp
     src/game/TaskSound.h
     src/game/TextCalls.cpp

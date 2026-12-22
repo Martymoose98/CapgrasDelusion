@@ -393,7 +393,7 @@ void CActorHumanNpc::StopLips(void)
 {
     if (tp::mot::MotionChannel* const pFace = GetMotion().GetChannel(kFaceChannel))
     {
-        pFace->Reset();
+        pFace->Stop();
     }
 }
 
