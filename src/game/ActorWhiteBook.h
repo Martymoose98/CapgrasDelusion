@@ -133,6 +133,9 @@ public:
     /** @brief 203: its middle; 0x140622280 asks for that of the book. */
     tp::K_MATH::CVector GetLookPlace(void) const noexcept override;
 
+    /** @brief 241: always. */
+    bool HasRimLight(void) const noexcept override { return true; }
+
     /** @brief 150: 0x14018FC00 with 0x14063ACA0 (read). */
     void PrepareExecute(float Seconds) override;
 

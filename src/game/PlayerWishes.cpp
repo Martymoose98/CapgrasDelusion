@@ -470,7 +470,7 @@ bool ActorPlayable::DecideMagic(Wish Which)
     }
     else if (IsAsked && Button.m_bPressed && GameProgress::GetInstance().HasMagic(GetMagicOfWish(Which)))
     {
-        capgras::NotBuilt(0x1406CA720, "what is said when there is not enough power for a magic");
+        RefuseMagic();
     }
 
     return false;

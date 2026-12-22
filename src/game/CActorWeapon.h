@@ -11,6 +11,9 @@ class CActorWeapon final : public CActorModelBase
 public:
     CActorWeapon(void) = default;
 
+    /** @brief 241: always. */
+    bool HasRimLight(void) const noexcept override { return true; }
+
     /** @brief 158: 0x1403C0390 (read). The place is only known now, so the motion of an old model goes on here. */
     void UpdateModel(float Seconds) override;
 

@@ -86,6 +86,23 @@ static void PutEnemyGroupSlowly(ScriptCall& Call)
     ScriptActors::GetInstance().PutGroup(Call.GetInt(0), Call.GetInt(1) != 0, Call.GetFloat(2));
 }
 
+/** @brief Somebody's edges light up, by a name of the game's list, or stop. 0x1406EF5F0 and 0x14070B8C0 (read). */
+static void PlayRimFlash(ScriptCall& Call)
+{
+    if (auto* const pModel = dynamic_cast<CActorModelBase*>(FindActor<true>(Call)))
+    {
+        pModel->PlayRimFlash(Call.GetText(1), snow::ModelRimFlashes::kScript);
+    }
+}
+
+static void StopRimFlash(ScriptCall& Call)
+{
+    if (auto* const pModel = dynamic_cast<CActorModelBase*>(FindActor<true>(Call)))
+    {
+        pModel->GetRimFlashes().Stop(snow::ModelRimFlashes::kScript, false);
+    }
+}
+
 /** @brief 0x1406E9C30 (read). */
 static void GetActorCount(ScriptCall& Call)
 {
@@ -477,6 +494,7 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_IsInScriptAreaUniqueActor", &IsPersonInArea },
     { "_LoadChara", &LoadModel },
     { "_LoadCharaFromScript", &LoadModelsOfTable },
+    { "_PlayUniqueActorRimFlash", &PlayRimFlash },
     { "_PutActorEnemy", &PutEnemyGroup },
     { "_PutActorEnemyDelay", &PutEnemyGroupSlowly },
     { "_PutActorEnemyToPoint", &PutAtPoint<Kind::Enemy> },
@@ -504,6 +522,7 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_SetUniqueActorPositionToPoint", &SetPositionToPoint },
     { "_StartActorScriptMode", &SetActorScriptMode<true, false> },
     { "_StartActorScriptModeGroupAll", &SetActorScriptMode<true, true> },
+    { "_StopUniqueActorRimFlash", &StopRimFlash },
 };
 
 std::span<const ScriptCommand> GetPeopleCommands(void) noexcept

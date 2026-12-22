@@ -1032,7 +1032,7 @@ that belong to them are parameters of the mesh's own materials. An actor answers
 | `TPSVAR_ENABLE_ALPHA_DISSOLVE` | 30 | `gAppAlpha`, `gDissolve...` (eight), `gAppDissolveSphere...` | people, enemies, animals, the player, actors of scenes | `gAppAlpha` |
 | `TPSVAR_ENABLE_COLOR_MATRIX` | 31 | `gAppColorMatrixRow0` to `2` | who has a flag for it | no |
 | `TPSVAR_ENABLE_FLASH_EMISSIVE` | 18 | `gAppFlashEmissive` | one kind of enemy | no |
-| `TPSVAR_ENABLE_RIM_EMISSIVE` | 16 | `gAppRimColor` | everybody with a life, weapons, the book | no |
+| `TPSVAR_ENABLE_RIM_EMISSIVE` | 16 | `gAppRimColor` | everybody with a life, weapons, the book | yes |
 | `TPSVAR_ENABLE_SCANLINE` | 29 | `gAppScanlineParam` | who has a flag for it | no |
 | `TPSVAR_VERTEX_GLITCHING` | 61 | `gVertexSmallGlitch...`, `gVertexBigGlitch...` | who has a flag for it | no |
 | `TPSVAR_ENABLE_WORLD_OVERRIDE` | 4, those of the eyes | `gAppWorldRow0` to `2`, `gApp1WorldRow0` to `2` | who has eyes | yes |
@@ -1043,6 +1043,12 @@ that belong to them are parameters of the mesh's own materials. An actor answers
 says how near: companions, enemies and people are whole from 1.5 m on and gone at 0.5 m, by the way to the place where they stand; the player is whole from 0.5 m on and
 gone at 0.4 m, by the way to the line between feet and eyes. The weapon goes with the player. While a scene plays nobody fades. Not built: a few large models, which have
 shapes of their own for that in `camera_dither_collision` (0x14015CC90), pieces of the level (0x1400F3740), and people of a crowd, who also fade when they are small in the picture.
+
+**Edges that light up** (read: 0x140156FE0, 0x1406A7760, 0x1406A56E0, 0x1406A5B40, 0x140156C60). `model_rim_flash` has 45 flashes by name (measured): for how long or until
+somebody ends it, a colour, a strength and how close to the edge it stays, each between two ends on a wave of rise, hold, fall and rest, and seconds for coming and going. A
+model can have several; the one with the higher rank covers the others, and while it comes or goes they shine through. The colour goes to the power of 2.2, times the strength.
+Who asks: the commands 134 and 135 of an action ([actions.md](formats/actions.md)) for a blow that is charged, somebody who uses a thing, a magic for which there is not enough
+power, and two commands of the scripts. Not built: the new weapon's (0x1406C4D50), those of what a magic drains, and of whom one attack of the companion has marked.
 
 **Dissolving** (read: 0x1400FCFB0, 0x140158E20). An enemy that comes out of nothing takes shape within a second, and one that is dead vanishes within three, along the noise of
 its materials (`gAppAlpha`). A group can also come one after the other. Not built: what is seen and heard beside it, and the ball in which some things dissolve.

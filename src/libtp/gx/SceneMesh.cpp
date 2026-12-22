@@ -610,6 +610,7 @@ static std::vector<VariantOverride> MakeOverrides(const MeshSwitches& Switches, 
         { "TPSVAR_ENABLE_LIGHTMAP", HasLightmap && !IsInstanced },
         { "TPSVAR_ENABLE_DITHER", Switches.m_bDithers },
         { "TPSVAR_ENABLE_ALPHA_DISSOLVE", Switches.m_bDissolves },
+        { "TPSVAR_ENABLE_RIM_EMISSIVE", Switches.m_bHasRimLight },
         { "TPSVAR_ENABLE_WORLD_OVERRIDE", Switches.m_bHasOwnWorlds },
     };
     std::vector<VariantOverride> Overrides;

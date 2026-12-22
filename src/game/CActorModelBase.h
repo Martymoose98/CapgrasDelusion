@@ -11,6 +11,7 @@
 #include "game/ActorPhysics.h"
 #include "game/CActor.h"
 #include "game/ModelParts.h"
+#include "game/ModelRimFlash.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/gx/SceneMesh.h"
 #include "libtp/res/ResourcePack.h"
@@ -91,6 +92,13 @@ public:
     /** @brief 232: it is fainter in this frame, by a pattern that leaves out some of its pixels. 0x140156EE0 (read). */
     void AddDither(float Share) noexcept { m_NextDither *= Share; }
     float GetDither(void) const noexcept { return m_Dither; }
+
+    /** @brief 241: whether its edges can light up. 0x1400EA7F0 (read) says no; everybody with a life, weapons and the book can (measured). */
+    virtual bool HasRimLight(void) const noexcept { return false; }
+
+    /** @brief Lets them, by a name of the game's list. False for one that there is not. 0x140156FE0 (read). @param Id for the end */
+    bool PlayRimFlash(const char* Name, int32_t Id);
+    snow::ModelRimFlashes& GetRimFlashes(void) noexcept { return m_RimFlashes; }
 
     /**
      * @brief 195 and 194: whether the model has a place with a number, and where it is, or else the actor. 0x140156B80 and 0x140154630
@@ -179,6 +187,7 @@ private:
     void TurnEyes(void) noexcept;
 
     void ApplyFading(void) noexcept;
+    void ApplyRimLight(void) noexcept;
 
     int32_t m_ChannelCount;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack; // +0x8C70
@@ -198,5 +207,6 @@ private:
     float m_ColorAlpha = 1.0f;                                   // +0x8E4C
     float m_NextDither = 1.0f;                                   // the product of the numbers at +0x14FC, up to 32
     float m_Dither = 1.0f;                                       // +0x1580
+    snow::ModelRimFlashes m_RimFlashes;                          // +0x13D48
     snow::ActorEffects m_Effects{ *this };                       // +0x288 and +0xC820
 };

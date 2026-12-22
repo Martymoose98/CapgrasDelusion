@@ -959,6 +959,66 @@ static void TestComingForth(void)
     }
 }
 
+/** @brief Edges that light up: the wave, what covers what, and the end, at any frame rate. */
+static void TestRimFlashes(void)
+{
+    static constexpr float kExact = 1.0e-4f;
+    static constexpr float kNear = 0.02f;
+    static constexpr int32_t kLoop = 1;
+    static constexpr int32_t kOnce = 2;
+
+    static constexpr snow::FlashWave kWave = { .m_Rise = 1.0f, .m_High = 0.5f, .m_Fall = 0.25f, .m_Low = 0.25f, .m_Power = 1.0f };
+    CHECK(std::fabs(kWave.Get(0.5, 2.0f, 4.0f) - 3.0f) < kExact && kWave.Get(1.25, 2.0f, 4.0f) == 4.0f && kWave.Get(1.9, 2.0f, 4.0f) == 2.0f);
+    CHECK(std::fabs(kWave.Get(1.625, 2.0f, 4.0f) - 3.0f) < kExact && std::fabs(kWave.Get(4.5, 2.0f, 4.0f) - 3.0f) < kExact);
+
+    static constexpr snow::FlashWave kSteady = { .m_High = 1.0f };
+    static constexpr snow::ModelRimFlashParam kLoops = { .m_Seconds = -1.0f,
+                                                         .m_Rank = 1,
+                                                         .m_FadeOutWhenStopped = 0.5f,
+                                                         .m_HighColor = { 1.0f, 0.0f, 0.0f, 1.0f },
+                                                         .m_Narrowness = { .m_High = 2.0f },
+                                                         .m_Strength = { .m_High = 10.0f },
+                                                         .m_Wave = kSteady };
+    static constexpr snow::ModelRimFlashParam kShort = { .m_Seconds = 1.0f,
+                                                         .m_Rank = 2,
+                                                         .m_FadeOut = 0.5f,
+                                                         .m_HighColor = { 0.0f, 1.0f, 0.0f, 1.0f },
+                                                         .m_Narrowness = { .m_High = 4.0f },
+                                                         .m_Strength = { .m_High = 20.0f },
+                                                         .m_Wave = kSteady };
+
+    for (const float FrameRate : { 60.0f, 240.0f })
+    {
+        snow::ModelRimFlashes Flashes;
+        const auto Go = [&](float Seconds)
+        {
+            for (int32_t Frame = 0; Frame < static_cast<int32_t>(Seconds * FrameRate); ++Frame)
+            {
+                Flashes.Update(1.0f / FrameRate);
+            }
+        };
+
+        CHECK(!Flashes.Get());
+        Flashes.Play(kLoops, kLoop);
+        Flashes.Play(kShort, kOnce);
+        CHECK(Flashes.Get()->m_Color.m_Y == 20.0f && Flashes.Get()->m_Color.m_X == 0.0f && Flashes.Get()->m_Narrowness == 4.0f);
+
+        // Half of the way out the one under it is half there.
+        Go(0.75f);
+        CHECK(std::fabs(Flashes.Get()->m_Narrowness - 3.0f) < 2.0f * kNear);
+
+        Go(0.3f);
+        CHECK(Flashes.Get()->m_Color.m_X == 10.0f && Flashes.Get()->m_Color.m_Y == 0.0f && Flashes.Get()->m_Narrowness == 2.0f);
+
+        Flashes.Stop(kLoop, false);
+        Go(0.25f);
+        CHECK(std::fabs(Flashes.Get()->m_Narrowness - 1.5f) < kNear);
+
+        Go(0.3f);
+        CHECK(!Flashes.Get());
+    }
+}
+
 /** @brief Whom the player aims at: the numbers are like the game's, but rounder. */
 static void TestTargetFinder(void)
 {
@@ -1569,6 +1629,7 @@ int main(void)
     TestTargetFinder();
     TestLargeShade();
     TestComingForth();
+    TestRimFlashes();
     TestLadderNumbers();
     TestLadder();
     TestDoor();

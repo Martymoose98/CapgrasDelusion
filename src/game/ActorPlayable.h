@@ -94,6 +94,9 @@ public:
     /** @brief The next hit throws it over, however weak it is. For a script. */
     void SetThrownByNextHit(bool Value) noexcept { m_bIsThrownByNextHit = Value; }
 
+    /** @brief Has used a thing. 0x1406C9890 (read). @param Benefit what the thing does, a number of ItemUse's */
+    void LightUpAfterItem(size_t Benefit);
+
     /** @brief _SetPlayerMpFullMode: no magic costs anything, as long as it is on. +0x6B780. */
     void SetMagicStaysFull(bool Value) noexcept { m_bMagicStaysFull = Value; }
 
@@ -406,6 +409,9 @@ private:
 
     void DecideMoving(void);
 
+    /** @brief The book says that there is not enough power for a magic. 0x1406CA720 (read), but for the picture as a whole. */
+    void RefuseMagic(void);
+
     const PlayerPart* FindPart(int32_t Number) const noexcept;
 
     tp::K_MATH::CMatrix GetWeaponBase(void) const noexcept;
@@ -419,6 +425,7 @@ private:
     PlayerRecovery m_Recovery;                   // +0x60788
     ActionMagicController m_Magic{ *this };      // +0x67CA0
     bool m_bMagicStaysFull = false;              // +0x6B780
+    float m_RefusedSeconds = 0.0f;               // +0x6B714; retail has one for each button
     PlayerInput m_Input;                         // +0x15CE8 and on
     ButtonStates m_Buttons;                      // +0x15CD8
     ButtonStates m_KeptButtons;                  // +0x15E48

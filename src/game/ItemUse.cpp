@@ -147,10 +147,10 @@ bool ItemUse::Use(int32_t Item)
     CPlayerParam& Player = CPlayerParam::Get(0);
     Player.SetLife(Player.GetLife() + Given.m_Value);
 
-    if (const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
+    if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
     {
         SnowEffectMan::GetInstance().CreateByNumber(kHealEffect, pPlayer->GetPartPlace(kHealPlace));
-        capgras::NotBuilt(0x1406C9890, "what the player says when they have used a thing");
+        pPlayer->LightUpAfterItem(static_cast<size_t>(Given.m_Benefit));
     }
 
     TaskSound::GetInstance().PlaySe(kUseSound);

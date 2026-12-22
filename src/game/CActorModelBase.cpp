@@ -29,6 +29,7 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     RemoveCollision();
     m_Mesh.reset();
     m_ShownParts.clear();
+    m_RimFlashes.Clear();
     m_Physics.Clear();
     m_Parts = {};
     m_Pack = {};
@@ -54,6 +55,7 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
         tp::gx::MeshSwitches Switches;
         Switches.m_bDithers = true; // 238: 0x1400EA810 for every actor with a model (measured)
         Switches.m_bDissolves = CanDissolve();
+        Switches.m_bHasRimLight = HasRimLight();
         Switches.m_bHasOwnWorlds = HasTurningEyes();
 
         if (!m_Mesh->Initialize(Graphics.GetDevice(), *pMeshPack, { &kHere, 1 }, tp::gx::SceneMesh::Kind::Moving, nullptr, Switches))
@@ -297,6 +299,7 @@ void CActorModelBase::UpdateModel(float Seconds)
     }
 
     m_Physics.UpdateShares(Seconds);
+    m_RimFlashes.Update(Seconds);
     MoveCollision(Place);
 }
 
@@ -345,6 +348,25 @@ void CActorModelBase::ApplyFading(void) noexcept
     }
 }
 
+bool CActorModelBase::PlayRimFlash(const char* Name, int32_t Id)
+{
+    const snow::ModelRimFlashParam* const pFlash = snow::ModelRimFlashFile::GetInstance().Find(Name);
+
+    if (pFlash != nullptr)
+    {
+        m_RimFlashes.Play(*pFlash, Id);
+    }
+
+    return pFlash != nullptr;
+}
+
+/** @brief In 0x14015A4A0 and 0x140156C60 (read). */
+void CActorModelBase::ApplyRimLight(void) noexcept
+{
+    const snow::ModelRimFlashes::Light Light = m_RimFlashes.Get().value_or(snow::ModelRimFlashes::Light());
+    m_Mesh->SetMaterialValue("gAppRimColor", std::array{ Light.m_Color.m_X, Light.m_Color.m_Y, Light.m_Color.m_Z, Light.m_Narrowness });
+}
+
 void CActorModelBase::TurnEyes(void) noexcept
 {
     static constexpr const char* kRows[][3] = { { "gAppWorldRow0", "gAppWorldRow1", "gAppWorldRow2" },
@@ -371,6 +393,12 @@ void CActorModelBase::Draw(void)
         }
 
         ApplyFading();
+
+        if (HasRimLight())
+        {
+            ApplyRimLight();
+        }
+
         m_Mesh->UpdateBones(*m_Motion.GetBinder());
     }
 }

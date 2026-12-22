@@ -12,6 +12,7 @@ struct MeshSwitches
 {
     bool m_bDithers = false;   // +0x3, TPSVAR_ENABLE_DITHER: leaves out more and more of its pixels, gAppDitherAlpha
     bool m_bDissolves = false; // +0x4, TPSVAR_ENABLE_ALPHA_DISSOLVE: vanishes along a noise of its materials, gAppAlpha
+    bool m_bHasRimLight = false;  // +0x7, TPSVAR_ENABLE_RIM_EMISSIVE: its edges light up, gAppRimColor
     bool m_bHasOwnWorlds = false; // +0xB, TPSVAR_ENABLE_WORLD_OVERRIDE: eyeballs that turn, gAppWorldRow0 to 2 and gApp1WorldRow0 to 2
 };
 
