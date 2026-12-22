@@ -348,6 +348,8 @@ add_library(libtp STATIC
     src/libtp/res/DecompressZstd.h
     src/libtp/res/Kpk.cpp
     src/libtp/res/Kpk.h
+    src/libtp/res/PieceStream.cpp
+    src/libtp/res/PieceStream.h
     src/libtp/res/ResFile.h
     src/libtp/res/ResXonAssetParam.h
     src/libtp/res/Resource.cpp

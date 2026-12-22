@@ -1,26 +1,39 @@
 #include "libtp/res/ResourceLoader.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "capgras/Log.h"
 #include "capgras/Stopwatch.h"
+#include "libtp/res/DecompressZstd.h"
 
 namespace tp::res
 {
 
 using State = ResourcePack::State;
 
-// ---- JobThread -----------------------------------------------------------------------------------------------------
+// ---- JobThreads ----------------------------------------------------------------------------------------------------
 
-bool JobThread::Start(const char* Name)
+bool JobThreads::Start(const char* Name, size_t Count)
 {
     m_bStopping = false;
-    m_bRunning = m_Thread.Start(&ThreadEntry, this, Name);
 
-    return m_bRunning;
+    while (m_Threads.size() < Count)
+    {
+        auto New = std::make_unique<thread::Thread>();
+
+        if (!New->Start(&ThreadEntry, this, Name))
+        {
+            return false;
+        }
+
+        m_Threads.push_back(std::move(New));
+    }
+
+    return true;
 }
 
-void JobThread::Push(std::function<void(void)> Job)
+void JobThreads::Push(std::function<void(void)> Job)
 {
     m_Lock.Lock();
     m_Jobs.push_back(std::move(Job));
@@ -28,28 +41,27 @@ void JobThread::Push(std::function<void(void)> Job)
     m_Wake.NotifyOne();
 }
 
-void JobThread::Stop(void)
+void JobThreads::Stop(void)
 {
-    if (!m_bRunning)
-    {
-        return;
-    }
-
     m_Lock.Lock();
     m_bStopping = true;
     m_Lock.Unlock();
-    m_Wake.NotifyOne();
+    m_Wake.NotifyAll();
 
-    m_Thread.Join();
-    m_bRunning = false;
+    for (const std::unique_ptr<thread::Thread>& Running : m_Threads)
+    {
+        Running->Join();
+    }
+
+    m_Threads.clear();
 }
 
-void JobThread::ThreadEntry(void* Argument)
+void JobThreads::ThreadEntry(void* Argument)
 {
-    static_cast<JobThread*>(Argument)->ThreadMain();
+    static_cast<JobThreads*>(Argument)->ThreadMain();
 }
 
-void JobThread::ThreadMain(void)
+void JobThreads::ThreadMain(void)
 {
     while (true)
     {
@@ -76,9 +88,10 @@ void JobThread::ThreadMain(void)
 
 LoadTimes LoadTimes::operator-(const LoadTimes& Before) const noexcept
 {
-    return { m_PackCount - Before.m_PackCount,         m_Bytes - Before.m_Bytes,
-             m_ReadSeconds - Before.m_ReadSeconds,     m_UnpackSeconds - Before.m_UnpackSeconds,
-             m_CreateSeconds - Before.m_CreateSeconds, m_SetupSeconds - Before.m_SetupSeconds };
+    return { m_PackCount - Before.m_PackCount,         m_StoredBytes - Before.m_StoredBytes,
+             m_Bytes - Before.m_Bytes,                 m_ReadSeconds - Before.m_ReadSeconds,
+             m_UnpackSeconds - Before.m_UnpackSeconds, m_CreateSeconds - Before.m_CreateSeconds,
+             m_SetupSeconds - Before.m_SetupSeconds };
 }
 
 // ---- ResourceLoader ------------------------------------------------------------------------------------------------
@@ -94,14 +107,17 @@ bool ResourceLoader::Initialize(const ResourceFactory& Factory, const char* Data
     m_LooseFolder = LooseFolder;
     m_bFinalizing = false;
 
+    static constexpr size_t kUnpackThreads = 3; // 0x14086D30C
+
     return m_Archives.OpenBase(DataFolder, Error) && m_LoadThread.Start("ResLoad") && m_SetupThread.Start("ResSetup") &&
-           m_ReleaseThread.Start("ResRelease");
+           m_ReleaseThread.Start("ResRelease") && m_UnpackThreads.Start("ResDecompress", kUnpackThreads);
 }
 
 void ResourceLoader::Finalize(void)
 {
     m_bFinalizing = true;
     m_LoadThread.Stop();
+    m_UnpackThreads.Stop();
     m_SetupThread.Stop();
     m_ReleaseThread.Stop();
 
@@ -156,7 +172,7 @@ fnd::SharedHandle<ResourcePack> ResourceLoader::Load(const fnd::HashTextPtr& Nam
 
     if (IsNew)
     {
-        m_LoadThread.Push([this, Pack = Handle.Get()](void) { LoadPack(*Pack); });
+        m_LoadThread.Push([this, Pack = Handle.Get()](void) { ReadPack(*Pack); });
     }
 
     return Handle;
@@ -183,50 +199,140 @@ void ResourceLoader::RequestRelease(ResourcePack& Pack)
     m_Unused[m_UnusedIndex].push_back(&Pack);
 }
 
-/** @brief The bytes of a pack: from the developer's folder (0x14086D720, read), or from the archives (0x14086D960, read). */
-bool ResourceLoader::ReadPack(ResourcePack& Pack, std::vector<uint8_t>& Bytes, std::string& Error, ReadTimes& Times)
+/** @brief A single file in the developer's folder. 0x14086D720 (read). */
+bool ResourceLoader::ReadLoose(ResourcePack& Pack, std::vector<uint8_t>& Bytes) const
 {
     fs::File Loose;
 
-    if (!m_LooseFolder.empty() && Loose.Open((m_LooseFolder + Pack.GetName().GetText()).c_str()))
+    if (m_LooseFolder.empty() || !Loose.Open((m_LooseFolder + Pack.GetName().GetText()).c_str()))
     {
-        Bytes.resize(static_cast<size_t>(Loose.GetSize()));
-
-        return Loose.Read(Bytes.data(), Bytes.size()) == Bytes.size();
-    }
-
-    const AssetArchiveContainer::FoundFile Found = m_Archives.Find(Pack.GetName());
-
-    if (Found.m_pFile == nullptr)
-    {
-        Error = "not in any archive";
         return false;
     }
 
-    return Found.m_pArchive->ReadFile(*Found.m_pFile, Bytes, Error, &Times);
+    Bytes.resize(static_cast<size_t>(Loose.GetSize()));
+    Bytes.resize(Loose.Read(Bytes.data(), Bytes.size()));
+
+    return true;
 }
 
-/** @brief On the thread "ResLoad". */
-void ResourceLoader::LoadPack(ResourcePack& Pack)
+/** @brief On the thread "ResLoad", in the order in which the packs were asked for: 0x14086D960 with 0x14086C6B0 (read). */
+void ResourceLoader::ReadPack(ResourcePack& Pack)
 {
+    const auto [pArchive, pFile] = m_Archives.Find(Pack.GetName());
     std::vector<uint8_t> Bytes;
     std::string Error;
     Pack.SetState(State::LoadFile);
 
-    ReadTimes Times;
-    const bool IsRead = ReadPack(Pack, Bytes, Error, Times);
+    if (m_bFinalizing)
+    {
+        CreatePack(Pack, {}, "the program ends", 0.0);
+        return;
+    }
+
+    const bool IsLoose = ReadLoose(Pack, Bytes);
+
+    if (!IsLoose && pFile != nullptr && pArchive->IsPacked(*pFile))
+    {
+        ReadPieces(Pack, *pArchive, *pFile);
+        return;
+    }
+
+    if (!IsLoose && pFile == nullptr)
+    {
+        Error = "not in any archive";
+    }
+    else if (!IsLoose)
+    {
+        pArchive->ReadFile(*pFile, Bytes, Error);
+    }
+
+    m_UnpackThreads.Push([this, &Pack, Read = std::make_shared<std::vector<uint8_t>>(std::move(Bytes)), Error](void)
+                         { CreatePack(Pack, std::move(*Read), Error, 0.0); });
+}
+
+/** @brief The job for "ResDecompress" is there before the first piece is. */
+void ResourceLoader::ReadPieces(ResourcePack& Pack, AssetArchive& Archive, const tpArchiveFileParam::File& File)
+{
+    struct Transfer
+    {
+        explicit Transfer(PieceBudget& Budget) noexcept : m_Stream(Budget) {}
+
+        PieceStream m_Stream;
+        std::string m_ReadError; // written before the end of the stream, and read after it
+    };
+
+    const auto Shared = std::make_shared<Transfer>(m_PieceBudget);
+    m_UnpackThreads.Push([this, &Pack, Size = File.GetUnpackedSize(), Shared](void)
+                         { UnpackPack(Pack, Size, Shared->m_Stream, Shared->m_ReadError); });
+
+    double Seconds = 0.0;
+    capgras::Stopwatch Watch;
+
+    const auto PassOn = [&Shared, &Seconds, &Watch](PieceStream::Piece&& Piece)
+    {
+        Seconds += Watch.GetSeconds();
+        Shared->m_Stream.Put(std::move(Piece)); // may wait for those who unpack
+        Watch.Restart();
+
+        return true;
+    };
+
+    Archive.ReadStored(File, PieceBudget::kLargestPiece, PassOn, Shared->m_ReadError);
+    Shared->m_Stream.End();
+
+    const std::lock_guard<std::mutex> Guard(m_TimesLock);
+    m_Times.m_ReadSeconds += Seconds;
+    m_Times.m_StoredBytes += File.m_StoredSize;
+}
+
+/** @brief On a thread "ResDecompress", while the rest of the file is still read. 0x14086BF00 (read). */
+void ResourceLoader::UnpackPack(ResourcePack& Pack, uint64_t Size, PieceStream& Stream, const std::string& ReadError)
+{
+    std::vector<uint8_t> Bytes(static_cast<size_t>(Size));
+    DecompressZstd Unpacker;
+    Unpacker.Allocate(DecompressZstd::kWorkspaceSize);
+    Unpacker.Begin(Bytes.data(), Bytes.size());
+
+    double Seconds = 0.0;
+    bool IsIntact = true;
+
+    // To the end in any case: whoever reads waits for the pieces to be free again.
+    for (PieceStream::Piece Next = Stream.Take(); !Next.empty(); Next = Stream.Take())
+    {
+        const capgras::Stopwatch Watch;
+        IsIntact = IsIntact && Unpacker.Write(Next.data(), Next.size());
+        Seconds += Watch.GetSeconds();
+    }
+
+    std::string Error = ReadError;
+
+    if (Error.empty() && (!IsIntact || !Unpacker.IsComplete()))
+    {
+        Error = "damaged zstd frame";
+    }
+
+    CreatePack(Pack, std::move(Bytes), std::move(Error), Seconds);
+}
+
+/** @brief On a thread "ResDecompress": the pack is taken apart and counts as loaded. 0x14086DE50 (read). */
+void ResourceLoader::CreatePack(ResourcePack& Pack, std::vector<uint8_t>&& Bytes, std::string Error, double UnpackSeconds)
+{
     const size_t Size = Bytes.size();
     const capgras::Stopwatch Watch;
     Pack.SetState(State::CreateAsset);
 
-    if (IsRead && Pack.Load(std::move(Bytes), Error))
+    if (Error.empty() && Pack.Load(std::move(Bytes), Error))
     {
         Pack.CreateResources(*m_pFactory);
         Pack.SetState(State::Loaded);
     }
     else
     {
-        capgras::Log("%s: %s", Pack.GetName().GetText(), Error.c_str());
+        if (!m_bFinalizing)
+        {
+            capgras::Log("%s: %s", Pack.GetName().GetText(), Error.c_str());
+        }
+
         Pack.SetState(State::LoadFailed);
     }
 
@@ -234,8 +340,7 @@ void ResourceLoader::LoadPack(ResourcePack& Pack)
         const std::lock_guard<std::mutex> Guard(m_TimesLock);
         ++m_Times.m_PackCount;
         m_Times.m_Bytes += Size;
-        m_Times.m_ReadSeconds += Times.m_ReadSeconds;
-        m_Times.m_UnpackSeconds += Times.m_UnpackSeconds;
+        m_Times.m_UnpackSeconds += UnpackSeconds;
         m_Times.m_CreateSeconds += Watch.GetSeconds();
     }
 

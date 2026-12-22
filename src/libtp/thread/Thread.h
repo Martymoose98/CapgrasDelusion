@@ -32,6 +32,7 @@ public:
     /** @brief Gives Held up while it waits. It may wake for nothing: test the condition again. */
     void Wait(Mutex& Held) noexcept { SleepConditionVariableCS(&m_Variable, &Held.m_Section, INFINITE); }
     void NotifyOne(void) noexcept { WakeConditionVariable(&m_Variable); }
+    void NotifyAll(void) noexcept { WakeAllConditionVariable(&m_Variable); } // ours
 
 private:
     CONDITION_VARIABLE m_Variable = CONDITION_VARIABLE_INIT;

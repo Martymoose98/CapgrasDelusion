@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "libtp/res/AssetArchiveContainer.h"
+#include "libtp/res/PieceStream.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/thread/Thread.h"
 
@@ -21,6 +22,7 @@ namespace tp::res
 struct LoadTimes
 {
     uint32_t m_PackCount = 0;
+    uint64_t m_StoredBytes = 0;   // read from the archives
     uint64_t m_Bytes = 0;         // unpacked
     double m_ReadSeconds = 0.0;
     double m_UnpackSeconds = 0.0;
@@ -31,16 +33,16 @@ struct LoadTimes
     LoadTimes operator-(const LoadTimes& Before) const noexcept;
 };
 
-/** @brief A thread that does jobs in the order they come. Ours; retail has the same loop in each of its threads. */
-class JobThread
+/** @brief Threads that do jobs in the order they come. Ours; retail has the same loop in each of its threads (0x140053F50). */
+class JobThreads
 {
 public:
-    ~JobThread(void) { Stop(); }
+    ~JobThreads(void) { Stop(); }
 
-    bool Start(const char* Name);
+    bool Start(const char* Name, size_t Count = 1);
     void Push(std::function<void(void)> Job);
 
-    /** @brief Finishes the jobs that are there and ends the thread. */
+    /** @brief Finishes the jobs that are there and ends the threads. */
     void Stop(void);
 
 private:
@@ -51,14 +53,14 @@ private:
     thread::ConditionVariable m_Wake;
     std::deque<std::function<void(void)>> m_Jobs;
     bool m_bStopping = false;
-    bool m_bRunning = false;
-    thread::Thread m_Thread;
+    std::vector<std::unique_ptr<thread::Thread>> m_Threads;
 };
 
 /**
- * @brief Brings PACKs from the archives to "Ready" on three threads of its own, together with the packs they depend on. Class name
- * and virtual functions from RTTI, the threads' names from its constructor 0x14086D010. Retail unpacks on further threads
- * ("ResDecompress"); ours unpacks on "ResLoad".
+ * @brief Brings PACKs from the archives to "Ready" on six threads of its own, together with the packs they depend on. Class name
+ * and virtual functions from RTTI, the threads' names and numbers from its constructor 0x14086D010 (read): "ResLoad" reads one file after
+ * the other, and meanwhile three "ResDecompress" unpack them and take them apart. A pack counts as loaded in the order in which that is
+ * done; "ResSetup" then initialises one after the other, each once all that it depends on is ready.
  */
 class ResourceLoader final : public IResourceLoader
 {
@@ -92,8 +94,11 @@ private:
 
     using PackList = std::vector<ResourcePack*>;
 
-    void LoadPack(ResourcePack& Pack);
-    bool ReadPack(ResourcePack& Pack, std::vector<uint8_t>& Bytes, std::string& Error, ReadTimes& Times);
+    void ReadPack(ResourcePack& Pack);
+    void ReadPieces(ResourcePack& Pack, AssetArchive& Archive, const tpArchiveFileParam::File& File);
+    bool ReadLoose(ResourcePack& Pack, std::vector<uint8_t>& Bytes) const;
+    void UnpackPack(ResourcePack& Pack, uint64_t Size, PieceStream& Stream, const std::string& ReadError);
+    void CreatePack(ResourcePack& Pack, std::vector<uint8_t>&& Bytes, std::string Error, double UnpackSeconds);
     void FinishLoading(ResourcePack& Pack);
     bool AdvanceWaiting(ResourcePack& Pack);
     void ReleaseUnused(void);
@@ -115,9 +120,11 @@ private:
     LoadTimes m_Times;
 
     std::atomic<bool> m_bFinalizing = false;
-    JobThread m_LoadThread;
-    JobThread m_SetupThread;
-    JobThread m_ReleaseThread;
+    PieceBudget m_PieceBudget;
+    JobThreads m_LoadThread;
+    JobThreads m_UnpackThreads;
+    JobThreads m_SetupThread;
+    JobThreads m_ReleaseThread;
 };
 
 } // namespace tp::res

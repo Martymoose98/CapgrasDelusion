@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -12,13 +13,6 @@
 
 namespace tp::res
 {
-
-/** @brief How long the reading of a file took, and its unpacking. */
-struct ReadTimes
-{
-    double m_ReadSeconds = 0.0;
-    double m_UnpackSeconds = 0.0;
-};
 
 /**
  * @brief An index (info.arc) and the archives it names. The class name, the virtual destructor and the order of the fields are
@@ -59,11 +53,19 @@ public:
         return uint64_t{ File.m_OffsetInUnits } << GetArchive(File.m_Archive).m_OffsetShift;
     }
 
+    /** @brief Whether a file is packed for itself, so that ReadStored can be used. The others lie unpacked in the memory: ReadFile. */
+    bool IsPacked(const tpArchiveFileParam::File& File) const noexcept;
+
     /**
-     * @brief Reads one file and unpacks it: a whole PACK. Several threads may call it at once. 0x14086D960 (read) does the same in
-     * blocks that the threads "ResDecompress" unpack while the next ones are read; ours takes the file in one piece.
+     * @brief Reads what is stored of a packed file, piece by piece, for somebody else to unpack. The part of 0x14086D960 (read) that runs
+     * on "ResLoad".
+     * @param TakePiece gets each piece; false when it needs no more.
      */
-    bool ReadFile(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error, ReadTimes* pTimes = nullptr);
+    bool ReadStored(const tpArchiveFileParam::File& File, size_t PieceSize, const std::function<bool(std::vector<uint8_t>&&)>& TakePiece,
+                    std::string& Error);
+
+    /** @brief Reads one file and unpacks it: a whole PACK. Several threads may call it at once. */
+    bool ReadFile(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error);
 
     /** @brief ReadFile for the PACK's header part alone, which costs no more than reading that much. */
     bool ReadHeaderPart(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error);
@@ -81,8 +83,7 @@ private:
 
     bool LoadWhole(const char* Path, std::vector<uint8_t>& Unpacked, std::string& Error) const;
     bool OpenOnDemand(Slot& Archive) const;
-    bool ReadBegin(const tpArchiveFileParam::File& File, uint64_t WantedSize, std::vector<uint8_t>& Unpacked, std::string& Error,
-                   ReadTimes* pTimes = nullptr);
+    bool ReadBegin(const tpArchiveFileParam::File& File, uint64_t WantedSize, std::vector<uint8_t>& Unpacked, std::string& Error);
     bool IsParamIntact(void) const noexcept;
 
     fnd::Text<64> m_Root;
