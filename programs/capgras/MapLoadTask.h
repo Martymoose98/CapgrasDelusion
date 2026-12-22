@@ -24,6 +24,9 @@ public:
 private:
     void Report(void) const;
 
+    /** @brief How many meshes each group has, and whether the level's places for characters and objects have a floor under them. */
+    static void ReportCollision(void);
+
     /** @brief Makes the pipelines of all materials of the map for all passes, and says for how many there is none. */
     static void ReportMaterials(void);
 

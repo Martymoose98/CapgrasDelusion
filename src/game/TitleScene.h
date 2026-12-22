@@ -2,35 +2,14 @@
 
 #include <cstdint>
 #include <span>
-#include <string>
-#include <vector>
 
 #include "game/BgManager.h"
 #include "game/CCamera.h"
 #include "game/CTitleTask.h"
-#include "game/CLightMan.h"
-
-/** @brief A mesh to draw: which one, where, and whether at all. */
-struct MeshInstance
-{
-    std::string m_PackName;
-    tp::K_MATH::CMatrix m_World; // rows of floats, for column vectors: the translation is in the fourth column
-    bool m_bVisible = false;
-    const BgManager::StaticMesh* m_pMesh = nullptr;
-
-    /** @brief Whether a part of the mesh is shown, by the name of its node. */
-    PartVisibility GetPart(const char* PartName) const { return m_pMesh->GetPart(PartName); }
-};
-
-/** @brief The lights that are on. */
-struct LightState
-{
-    std::vector<PointLight> m_PointLights;
-    std::vector<SpotLight> m_SpotLights;
-};
+#include "game/TitleBG.h"
 
 /**
- * @brief The main menu's 3D scene for whoever draws it: what is there, where, the lights and the camera. Ours. It stands in for the parts
+ * @brief The main menu's 3D scene for whoever draws it: its level is that of BgManager, its lamps are those of CLightMan. Ours. It stands in for the parts
  * of retail that are not built, the title's sequence (0x14070AE10) and the Cavia part of the frame (0x140406210), and runs retail's
  * classes the way those do: TitleBG, BgManager, CTitleTask and TitleCamera.
  */
@@ -57,18 +36,14 @@ public:
     /** @brief Once a frame, on the game's thread. */
     void Update(float DeltaSeconds);
 
-    std::span<const MeshInstance> GetMeshes(void) const noexcept { return m_Meshes; }
+    /** @brief Without an ending that has a scene it never is. */
+    bool IsShown(void) const { return snow::TitleBG::GetInstance().IsShown(); }
+
     const CameraState& GetCamera(void) const { return CameraManager::GetInstance().GetState(); }
-    const LightState& GetLight(void) const noexcept { return m_Light; }
 
     /** @brief The meshes of the title's effect. They come after the level; from then on their number stays, and they move. */
     std::span<const EffectModel> GetEffectModels(void) const noexcept { return CTitleTask::GetInstance().GetEffectModels(); }
 
 private:
-    void CollectScene(void);
-
-    std::vector<MeshInstance> m_Meshes;
-    LightState m_Light;
     bool m_bInitialized = false;
-    bool m_bCollected = false;
 };

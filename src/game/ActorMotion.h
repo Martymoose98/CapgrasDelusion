@@ -1,0 +1,57 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <vector>
+
+#include "game/CModelMotionManager.h"
+#include "libtp/gx/IMotionBinder.h"
+#include "libtp/mot/CMotionManagerBase.h"
+#include "libtp/res/ResourcePack.h"
+
+/**
+ * @brief What moves an actor's model: libtp's motion manager for one with a .cjf skeleton, the older engine's for the others. Ours: retail
+ * has the older one in every actor (+0x8B50), makes the other beside it (0x1403D05D0) and asks at every use which it is (0x1403D09B0).
+ */
+class ActorMotion
+{
+public:
+    ActorMotion(void) = default;
+    ActorMotion(const ActorMotion&) = delete;
+    ActorMotion& operator=(const ActorMotion&) = delete;
+
+    /** @brief Looks for skeleton and motions in the PACK and in all that it needs; the PACK has to stay. False without a skeleton. */
+    bool Create(const tp::res::ResourcePack& Pack, int32_t ChannelCount, int32_t PlayersPerChannel);
+
+    bool IsCreated(void) const noexcept { return m_Manager || m_OldManager; }
+
+    /** @brief Whether libtp's manager moves it. 0x1403D09B0 (read). */
+    bool IsNew(void) const noexcept { return m_Manager != nullptr; }
+
+    const tp::mot::MotionPackages& GetMotions(void) const noexcept;
+    const tp::mot::MotionChannel* GetChannel(int32_t Channel) const noexcept;
+    bool Play(int32_t Channel, const tp::mot::MotionOrder& Order);
+
+    /** @brief One step of time at a place in the world. */
+    void Update(float Seconds, const tp::K_MATH::CMatrix& Place);
+
+    /** @brief How far the motion of a channel went in the last step, turned into the world. */
+    tp::K_MATH::CMatrix GetRootStep(int32_t Channel) const noexcept;
+
+    /** @brief The matrices for the collision and the skin, for each bone. */
+    std::vector<tp::K_MATH::CMatrix> GetSkinMatrices(void);
+
+    /** @brief What brings the pose to a mesh; null until there is a skeleton. */
+    tp::gx::IMotionBinder* GetBinder(void) const noexcept { return m_Binder.get(); }
+
+private:
+    struct Parts;
+
+    void Collect(const tp::res::ResourcePack& Pack, Parts& Found);
+
+    tp::mot::Cjf m_ModelSkeleton; // out of an .mdvl
+    std::unique_ptr<tp::mot::CMotionManagerBase> m_Manager;
+    std::unique_ptr<CModelMotionManager> m_OldManager;
+    std::unique_ptr<tp::gx::IMotionBinder> m_Binder;
+};

@@ -9,13 +9,14 @@
 #include <d3dcompiler.h>
 
 #include "capgras/Log.h"
-#include "game/AppSceneEnvironmentManager.h"
+#include "game/ActorMan.h"
 #include "game/BgManager.h"
 #include "game/CGameTask.h"
-#include "game/CLightMan.h"
+#include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/InputManager.h"
-#include "libtp/gi/ResEnlightenLightmapUV.h"
+#include "game/PlayableManager.h"
+#include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
 
@@ -112,6 +113,19 @@ bool LevelViewTask::Prepare(void)
     return m_Renderer.Initialize(Device);
 }
 
+/** @brief The highest floor at the model's place: under a roof or a bridge the height has to be given. */
+void LevelViewTask::PutModelOnFloor(void)
+{
+    const tp::K_MATH::BoundingBox& Whole = m_Background.GetBox();
+    tp::K_MATH::CVector& Place = m_ModelChoice.m_Place.m_Position;
+    Place.m_Y = Whole.m_Max.m_Y;
+
+    const CollisionHit Floor = CollisionWorld::GetInstance().CheckFloor(Place, 0.0f, Whole.m_Max.m_Y - Whole.m_Min.m_Y);
+    Place.m_Y = Floor.m_bHit ? Floor.m_Point.m_Y : 0.0f;
+    capgras::Log(Floor.m_bHit ? "the floor at (%.1f %.1f) is at %.2f" : "no floor at (%.1f %.1f), so the model stands at %.2f", Place.m_X,
+                 Place.m_Z, Place.m_Y);
+}
+
 static tp::K_MATH::CMatrix MakePlace(const ViewPoint& Point) noexcept
 {
     tp::K_MATH::CMatrix Place =
@@ -121,22 +135,71 @@ static tp::K_MATH::CMatrix MakePlace(const ViewPoint& Point) noexcept
     return Place;
 }
 
+bool LevelViewTask::PlayMotion(int32_t Motion)
+{
+    static constexpr int32_t kShortest = 2;
+    static constexpr float kBlendSeconds = 0.25f;
+
+    CActorModelBase& Actor = *GetModel();
+    const tp::mot::MotionPackages& Motions = Actor.GetMotion().GetMotions();
+    const int32_t Count = Motions.GetCount();
+
+    for (int32_t Step = 0; Step < Count; ++Step)
+    {
+        const int32_t Wanted = (Motion + Step) % Count;
+        const tp::mot::Cmf Data = Motions.Get(Wanted);
+
+        if (!Data.IsValid() || Data.GetFrameCount() < kShortest)
+        {
+            continue;
+        }
+
+        tp::mot::MotionOrder Order;
+        Order.m_Motion = Wanted;
+        Order.m_BlendTime = m_Motion < 0 ? 0.0f : kBlendSeconds;
+        Order.m_bLoops = true;
+        m_Motion = Wanted;
+        capgras::Log("motion %d: %s, %d frames", Wanted, Data.GetName(), static_cast<int32_t>(Data.GetFrameCount()));
+
+        return Actor.Play(0, Order);
+    }
+
+    return false;
+}
+
 void LevelViewTask::CreateModel(void)
 {
     static constexpr tp::K_MATH::CVector kBefore = { 0.0f, 1.0f, 2.8f }; // from a character's feet to a camera that sees all of it
     static constexpr int kDecimal = 10;
 
-    if (m_ModelChoice.m_PackName.empty() || !m_Model.Create(GxRenderSystem::GetInstance().GetDevice()))
+    if (m_ModelChoice.m_PackName.empty())
     {
         return;
     }
+
+    auto* const pActor =
+        static_cast<CActorModelBase*>(ActorMan::GetInstance().Create(ActorMan::ClassNumber::Event, MakePlace(m_ModelChoice.m_Place)));
+
+    if (!pActor->SetModel(m_ModelPack))
+    {
+        capgras::Log("%s has no model", m_ModelChoice.m_PackName.c_str());
+        ActorMan::GetInstance().Remove(*pActor);
+        return;
+    }
+
+    m_Model = pActor->GetHandle();
+    capgras::Log("%s: %s skeleton, %d motions, %s", m_ModelChoice.m_PackName.c_str(),
+                 pActor->GetMotion().IsNew() ? "libtp's" : "the older engine's", pActor->GetMotion().GetMotions().GetCount(),
+                 pActor->GetMesh() != nullptr ? "a mesh" : "no mesh that can be drawn");
 
     const std::string& Motion = m_ModelChoice.m_Motion;
     char* End = nullptr;
     const long Number = strtol(Motion.c_str(), &End, kDecimal);
     const bool IsNumber = End != Motion.c_str() && *End == '\0';
+    const int32_t Wanted = IsNumber ? static_cast<int32_t>(Number) : pActor->GetMotion().GetMotions().Find(Motion.c_str());
 
-    if (!Motion.empty() && !(IsNumber ? m_Model.Play(static_cast<int32_t>(Number)) : m_Model.Play(Motion)))
+    if (!PlayMotion(Motion.empty() || Wanted == tp::mot::MotionPackages::kNoMotion ? 0 : Wanted) ||
+        (!Motion.empty() && Wanted == tp::mot::MotionPackages::kNoMotion))
     {
         capgras::Log("no motion %s", Motion.c_str());
     }
@@ -144,6 +207,31 @@ void LevelViewTask::CreateModel(void)
     if (!m_Start)
     {
         m_View = { m_ModelChoice.m_Place.m_Position + kBefore };
+    }
+}
+
+void LevelViewTask::LookOverPlayer(void)
+{
+    static constexpr tp::K_MATH::CVector kBehind = { 0.0f, 1.9f, -4.0f }; // seen from the player, who looks along z
+    static constexpr float kHalfTurn = 180.0f;
+    static constexpr float kDown = -8.0f;
+
+    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+
+    if (pPlayer == nullptr)
+    {
+        return;
+    }
+
+    const tp::K_MATH::CMatrix& Place = pPlayer->GetMatrix();
+    const tp::K_MATH::CVector Ahead = Place.GetColumn(2);
+    const tp::K_MATH::CVector Feet = pPlayer->GetPosition();
+    capgras::Log("the player stands at (%.2f %.2f %.2f), %s", Feet.m_X, Feet.m_Y, Feet.m_Z,
+                 pPlayer->GetFloor().m_bHit ? "on the floor" : "without a floor");
+
+    if (!m_Start)
+    {
+        m_View = { tp::K_MATH::Transform(Place, kBehind), atan2f(Ahead.m_X, Ahead.m_Z) / kRadiansPerDegree + kHalfTurn, kDown };
     }
 }
 
@@ -179,9 +267,9 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
     m_View.m_Position = m_View.m_Position + Turned.GetColumn(2) * (-Forward * Speed) + Turned.GetColumn(0) * (Side * Speed);
     m_View.m_Position.m_Y += GetAxis(KeyCode::PageUp, KeyCode::PageDown) * Speed;
 
-    if (Keys.IsPressed(KeyCode::Space) && m_Model.GetMesh() != nullptr)
+    if (Keys.IsPressed(KeyCode::Space) && GetModel() != nullptr)
     {
-        m_Model.PlayNext();
+        PlayMotion(m_Motion + 1);
     }
 
     for (uint32_t Index = 0; Index <= kFinishedPicture; ++Index)
@@ -223,29 +311,7 @@ void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
 
     m_bIsPlaced = true;
     Environment.Update(DeltaSeconds);
-    AppSceneEnvironmentManager::GetInstance().Update(Environment.GetSettings());
-
-    const StageSettings& Surroundings = Environment.GetSettings();
-    const tp::gx::ExposureSettings Settings = MakeExposureSettings(Surroundings);
-
-    const std::optional<float> Measured = m_Renderer.GetMeasuredEv();
-    m_Exposure.SetSettings(Settings);
-    m_Exposure.Update(Measured, DeltaSeconds);
-
-    if (!m_bHasMeasured && Measured && Settings.m_bIsAutomatic)
-    {
-        m_bHasMeasured = true;
-        capgras::Log("the picture asks for an exposure of %.2f; the stage allows %.2f to %.2f", *Measured, Settings.m_LeastEv,
-                     Settings.m_GreatestEv);
-    }
-
-    tp::gx::PfxSettings& Effects = m_Renderer.GetPfxSettings();
-    Effects.m_DisplayMap = Surroundings.m_DisplayMap;
-    Effects.m_Gradient = Surroundings.m_Gradient;
-    Effects.m_Bloom = Surroundings.m_Bloom;
-    Effects.m_Ssao = Surroundings.m_Ssao;
-    Effects.m_Ssr = Surroundings.m_Reflections;
-    Effects.m_Measure = MakeLuminanceMeasure(Surroundings);
+    m_Surroundings.Update(m_Renderer, DeltaSeconds);
 }
 
 void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
@@ -261,12 +327,17 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
         if (!m_MapName.empty())
         {
-            Game.LoadMap(m_MapName.c_str());
+            if (!m_ModelChoice.m_Player.empty())
+            {
+                snow::PlayableManager::GetInstance().Choose(m_ModelChoice.m_Player, 0);
+            }
+
+            Game.LoadMap(m_MapName.c_str(), m_ModelChoice.m_Entrance);
         }
 
         if (!m_ModelChoice.m_PackName.empty())
         {
-            m_Model.Load(m_ModelChoice.m_PackName);
+            m_ModelPack = tp::fwk::ResourceManager::GetInstance().Load(m_ModelChoice.m_PackName.c_str());
         }
     }
 
@@ -277,7 +348,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         return;
     }
 
-    const bool IsLoading = m_Model.IsLoading() || StageEnvironmentManager::GetInstance().IsLoading();
+    const bool IsLoading = (m_ModelPack && m_ModelPack->IsLoading()) || StageEnvironmentManager::GetInstance().IsLoading();
 
     if (!m_bIsCollected && (m_MapName.empty() || Game.IsMapRunning()) && !IsLoading)
     {
@@ -286,6 +357,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             m_Background.Collect();
             const tp::K_MATH::BoundingBox& Whole = m_Background.GetBox(); // to begin in the middle of it
             m_View = m_Start.value_or(ViewPoint{ (Whole.m_Min + Whole.m_Max) * 0.5f });
+
+            if (m_ModelChoice.m_bIsOnFloor)
+            {
+                PutModelOnFloor();
+            }
         }
 
         if (m_Stage && !StageEnvironmentManager::GetInstance().SetStage(*m_Stage))
@@ -294,10 +370,9 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         }
 
         CreateModel();
+        LookOverPlayer();
         m_bIsCollected = true;
     }
-
-    m_Model.Update(Frame.m_DeltaSeconds, MakePlace(m_ModelChoice.m_Place));
 
     MoveCamera(Frame.m_DeltaSeconds);
 
@@ -311,6 +386,12 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     if (m_bIsCollected)
     {
         m_Background.Update();
+    }
+
+    // Without a map the game stands still, but a character alone shall move.
+    if (m_MapName.empty())
+    {
+        CGameTask::UpdateActors(Frame.m_DeltaSeconds);
     }
 }
 
@@ -350,34 +431,30 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     const std::span<const std::unique_ptr<tp::gx::SceneMesh>> Background = m_Background.GetMeshes();
     std::transform(Background.begin(), Background.end(), std::back_inserter(Meshes), [](const auto& Mesh) { return Mesh.get(); });
 
-    if (m_Model.GetMesh() != nullptr)
+    const auto AddActor = [&Meshes](const CActor* pActor)
     {
-        Meshes.push_back(m_Model.GetMesh());
+        const auto* const pWithModel = dynamic_cast<const CActorModelBase*>(pActor);
+
+        if (pWithModel != nullptr && pWithModel->GetMesh() != nullptr)
+        {
+            Meshes.push_back(pWithModel->GetMesh());
+        }
+    };
+
+    CGameTask::GetInstance().Draw();
+    AddActor(snow::PlayableManager::GetInstance().GetPlayer());
+
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        AddActor(Actor.get());
     }
 
     List.Reset();
     tp::gx::GxCentral::GetInstance().RecordInitCommands(List);
 
-    const StageEnvironmentManager& Environment = StageEnvironmentManager::GetInstance();
-    const StageSettings& Surroundings = Environment.GetSettings();
     tp::rs::SceneLights Lights;
+    m_Surroundings.SetLights(Lights, m_Ev);
     m_Background.SetLamps(Lights);
-    Lights.m_Sun = MakeSunLight(Surroundings);
-    Lights.m_Ev = m_Ev.value_or(Environment.HasStage() ? m_Exposure.GetEv() : 0.0f);
-    Lights.m_CharacterLight = Surroundings.m_CharacterLight;
-
-    if (Environment.HasStage())
-    {
-        Lights.m_Fogs = MakeSceneFogs(Surroundings.m_Fogs);
-    }
-
-    // An automatic exposure ends where the picture's brightness less the compensation is, so without a measurement that is the best guess.
-    Lights.m_MeasuredEv = m_Exposure.GetMeasuredEv().value_or(Lights.m_Ev + Surroundings.m_Exposure.m_Compensation);
-    Lights.m_pSky = AppSceneEnvironmentManager::GetInstance().GetSkyLight();
-    Lights.m_pSecondSky = AppSceneEnvironmentManager::GetInstance().GetSecondSkyLight();
-
-    const std::span<const tp::gx::SceneLocalSkyLight> LocalSkies = BgManager::GetInstance().GetSceneLocalSkyLights();
-    Lights.m_pLocalSky = !LocalSkies.empty() ? &LocalSkies.front() : nullptr;
 
     if (m_Renderer.Record(List, Meshes, Lights, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {
@@ -400,7 +477,8 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 bool LevelViewTask::OnFinalize(void)
 {
     m_Background.Clear();
-    m_Model.Finalize();
+    ActorMan::GetInstance().DeleteAll();
+    m_ModelPack.Reset();
     m_Renderer.Finalize();
     m_Lists = {};
     m_Pictures = {};

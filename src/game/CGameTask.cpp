@@ -4,11 +4,16 @@
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/ActorMan.h"
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
 #include "game/CLightMan.h"
+#include "game/CScriptMan.h"
 #include "game/EnvironmentAreas.h"
+#include "game/PlayableManager.h"
 #include "game/StageEnvironmentManager.h"
+
+static constexpr int32_t kFirstEntrance = 1; // 0x140414AE0: also for 0
 
 CGameTask& CGameTask::GetInstance(void)
 {
@@ -17,16 +22,18 @@ CGameTask& CGameTask::GetInstance(void)
     return s_Instance;
 }
 
-void CGameTask::LoadMap(const char* Name)
+void CGameTask::LoadMap(const char* Name, std::optional<int32_t> Entrance)
 {
+    m_Entrance = Entrance;
     m_NextMapName = Name != nullptr ? Name : "";
     m_NextMapName.resize(std::min(m_NextMapName.size(), kMaxNameLength));
     m_bHasFailed = false;
 }
 
-void CGameTask::Update(float)
+void CGameTask::Update(float DeltaSeconds)
 {
     BgManager& Background = BgManager::GetInstance();
+    snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
 
     switch (m_Step)
     {
@@ -49,6 +56,13 @@ void CGameTask::Update(float)
         m_bIsEndRequested = false;
         Background.Load(m_MapName.c_str());
         StageEnvironmentManager::GetInstance().LoadFiles();
+
+        if (m_Entrance)
+        {
+            snow::PlayableManager::GetInstance().LoadFiles();
+            CScriptMan::GetInstance().Load(m_MapName.c_str());
+        }
+
         capgras::NotBuilt(0x1400720C0, "AppSceneEnvironmentManager's part of loading a map: sky and clouds");
         m_Step = Step::LevelLoaded;
 
@@ -61,7 +75,7 @@ void CGameTask::Update(float)
             m_bHasFailed = true;
             ReleaseMap();
         }
-        else if (Background.IsLevelReady() && !StageEnvironmentManager::GetInstance().IsLoading())
+        else if (Background.IsLevelReady() && !StageEnvironmentManager::GetInstance().IsLoading() && !Players.AreFilesLoading())
         {
             // 0x140711460
             if (!StageEnvironmentManager::GetInstance().SetStageOfMap(m_MapName.c_str()))
@@ -74,7 +88,13 @@ void CGameTask::Update(float)
 
             capgras::NotBuilt(0x1403F5130, "making scene nodes of CLightMan's lights");
             capgras::NotBuilt(0x14041AEF0, "CScriptMan's part of loading a map: characters and objects");
-            capgras::NotBuilt(0x14070F8A0, "loading the player, the weapons and the map's effects");
+            capgras::NotBuilt(0x14070F8A0, "loading the weapons and the map's effects");
+
+            if (m_Entrance)
+            {
+                Players.LoadPlayer();
+            }
+
             m_Step = Step::MeshesLoaded;
         }
 
@@ -82,7 +102,7 @@ void CGameTask::Update(float)
 
     case Step::MeshesLoaded:
         // Where retail waits for the meshes was not seen; it does without those that are not there.
-        if (!Background.IsLoading())
+        if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading())
         {
             BeginMap();
             m_Step = Step::MapLeft;
@@ -91,7 +111,8 @@ void CGameTask::Update(float)
         break;
 
     case Step::MapLeft:
-        capgras::NotBuilt(0x14070D9B0, "CGameTask::Update: a frame of the game");
+        capgras::NotBuilt(0x14070D9B0, "CGameTask::Update: all of a frame of the game but its actors");
+        UpdateActors(DeltaSeconds);
 
         if (m_bIsEndRequested)
         {
@@ -111,14 +132,67 @@ void CGameTask::BeginMap(void)
 {
     capgras::NotBuilt(0x1400F19B0, "putting the level's meshes into the scene, each with its part of Enlighten's light");
     BgManager::GetInstance().CreateLocalSkyLights();
-    capgras::NotBuilt(0x14070F310, "cameras, player and characters at the start of a map");
+    capgras::NotBuilt(0x14070F310, "cameras and characters at the start of a map");
 
+    BgManager::GetInstance().PlaceCollision();
     CLightMan::GetInstance().SetAllGroupsOn();
+
+    if (m_Entrance)
+    {
+        PlacePlayer();
+    }
+}
+
+/** @brief What 0x14070F310, 0x140414AE0 and 0x14070FDE0 (read) do for the player. */
+void CGameTask::PlacePlayer(void)
+{
+    snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
+    CScriptMan& Scripts = CScriptMan::GetInstance();
+    Scripts.OpenTables();
+
+    if (!Players.CreatePlayer())
+    {
+        capgras::Log("there is no player");
+        return;
+    }
+
+    tp::K_MATH::CMatrix Place;
+
+    if (!Scripts.FindPoint(std::max(*m_Entrance, kFirstEntrance), Place))
+    {
+        capgras::Log("%s has no entrance %d", m_MapName.c_str(), *m_Entrance);
+    }
+
+    Players.GetPlayer()->PlaceAt(Place, true);
+}
+
+void CGameTask::UpdateActors(float DeltaSeconds)
+{
+    ActorMan& Actors = ActorMan::GetInstance();
+    snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
+
+    Actors.DeleteRemoved();
+    Actors.PrepareExecute(DeltaSeconds);
+    Players.Update(DeltaSeconds);
+    Players.UpdateModel(DeltaSeconds);
+    Actors.Execute(DeltaSeconds);
+    Actors.Update(DeltaSeconds);
+}
+
+void CGameTask::Draw(void)
+{
+    snow::PlayableManager::GetInstance().Draw();
+    ActorMan::GetInstance().Draw();
 }
 
 /** @brief The part of 0x1407103A0 (read) that has to do with the level. */
 void CGameTask::ReleaseMap(void)
 {
+    // Retail keeps the player for the next map unless somebody else is played there.
+    snow::PlayableManager::GetInstance().RemovePlayer();
+    ActorMan::GetInstance().DeleteAll();
+    CScriptMan::GetInstance().Unload();
+    CollisionWorld::GetInstance().RemoveAll();
     CLightMan::GetInstance().Clear();
     EnvironmentAreas::GetInstance().Clear();
     BgManager::GetInstance().Unload();

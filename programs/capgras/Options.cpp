@@ -111,6 +111,24 @@ static bool ParsePoint(const char* Value, ViewPoint& Point)
                     &Point.m_Pitch) >= kPlaceOnly;
 }
 
+/** @brief A place without its height, "x,z" or "x,,z,left,up": the character then stands on the floor there. */
+static bool ParsePlace(const char* Value, ModelChoice& Model)
+{
+    static constexpr int kSides = 2;
+
+    ViewPoint& Point = Model.m_Place;
+    int Read = 0;
+    Model.m_bIsOnFloor =
+        sscanf_s(Value, "%f,,%f,%f,%f", &Point.m_Position.m_X, &Point.m_Position.m_Z, &Point.m_Yaw, &Point.m_Pitch) >= kSides;
+
+    if (!Model.m_bIsOnFloor && sscanf_s(Value, "%f,%f%n", &Point.m_Position.m_X, &Point.m_Position.m_Z, &Read) == kSides)
+    {
+        Model.m_bIsOnFloor = Value[Read] == '\0';
+    }
+
+    return Model.m_bIsOnFloor || ParsePoint(Value, Point);
+}
+
 const char* Options::GetUsage(void) noexcept
 {
     return "capgras [--game <game folder>] [--start logos|title|menu] [--language jp|en|fr|de|it|es|cs|ct|kr]\n"
@@ -118,16 +136,17 @@ const char* Options::GetUsage(void) noexcept
            "capgras [--game <game folder>] --textures | --texture <PACK> [--first <texture>]\n"
            "capgras [--game <game folder>] --map <name>,...\n"
            "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 8] [--ev <exposure>]\n"
-           "        [--stage <number>]\n"
-           "capgras [--game <game folder>] --model <PACK> [--motion <name or number>] [--place <x>,<y>,<z>[,<left>,<up>]]\n"
+           "        [--stage <number>] [--entrance <number>] [--player <name>]\n"
+           "capgras [--game <game folder>] --model <PACK> [--motion <name or number>] [--place <x>,[<y>],<z>[,<left>,<up>]]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
            "The third loads maps, one after the other, says what is in them and ends. The fourth draws one, without the\n"
            "sky yet: W, A, S, D and the arrows or a pad fly through it, Shift is faster, 1 to 6 show the parts of the\n"
            "G-buffer, 7 what the map's lamps and the sun light, 8 that as the game shows it, 0 a lamp of ours. Sun, shadows\n"
            "and exposure are those of the map's stage, unless --stage names another or --ev says how bright. The fifth draws\n"
-           "a character (snow/chara/nier010), which stands in the map if there is a --view as well; the space bar takes its\n"
-           "next motion.\n"
+           "a character (snow/chara/nier010), which stands in the map if there is a --view as well, on its floor when --place\n"
+           "leaves the height out; the space bar takes its next motion. --entrance brings the player into the map, at that\n"
+           "point of the map's script (1 is where most are entered): nierB, or the --player nierT, nierY, nierF or kaineE.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>]\n"
@@ -245,9 +264,17 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     {
         m_Model.m_Motion = Value;
     }
+    else if (Name == "--player")
+    {
+        m_Model.m_Player = Value;
+    }
+    else if (Name == "--entrance")
+    {
+        m_Model.m_Entrance = strtol(Value, nullptr, kDecimal);
+    }
     else if (Name == "--place")
     {
-        return ParsePoint(Value, m_Model.m_Place);
+        return ParsePlace(Value, m_Model);
     }
     else if (Name == "--show")
     {

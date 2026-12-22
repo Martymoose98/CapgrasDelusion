@@ -61,7 +61,7 @@ public:
 
     void Register(const char* Extension, Creator Function);
 
-    /** @brief Null for a file nobody registered; the pack then goes without it, as in retail. */
+    /** @brief A ResFile for a kind that nobody has registered, and for a name without one. */
     std::unique_ptr<Resource> Create(const char* FileName) const;
 
     /** @brief The asset for a type of document. Retail keeps these in a map of their own (looked up in 0x1408705C0, read). */

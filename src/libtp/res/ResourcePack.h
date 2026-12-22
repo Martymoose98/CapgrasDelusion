@@ -210,6 +210,9 @@ public:
     void ReleaseHandle(void) noexcept;
     int32_t GetHandleCount(void) const noexcept { return m_HandleCount; }
 
+    /** @brief For a loader that ends: the pack goes now, or with its last handle if somebody still holds one. Ours. */
+    static void Abandon(std::unique_ptr<ResourcePack> Pack) noexcept;
+
 private:
     bool IsIntact(std::string& Error) const;
     Resource* FindOwnResource(uint32_t Hash) const noexcept;
@@ -219,6 +222,7 @@ private:
     std::vector<uint8_t> m_Bytes;
     IResourceLoader* m_pLoader;
     std::atomic<int32_t> m_HandleCount = 0;
+    bool m_bIsAbandoned = false; // it belongs to its handles
     std::atomic<State> m_State = State::Newborn;
     std::vector<std::unique_ptr<Resource>> m_Resources;
     std::unique_ptr<Asset> m_Asset;

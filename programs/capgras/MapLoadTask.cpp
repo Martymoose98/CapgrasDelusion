@@ -9,6 +9,7 @@
 #include "game/BgManager.h"
 #include "game/CGameTask.h"
 #include "game/CLightMan.h"
+#include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "libtp/gx/GxRenderSystem.h"
 #include "libtp/gx/Material.h"
@@ -31,6 +32,7 @@ void MapLoadTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     if (Game.IsMapRunning())
     {
         Report();
+        ReportCollision();
         ReportMaterials();
         Game.RequestMapEnd();
     }
@@ -70,6 +72,44 @@ void MapLoadTask::Report(void) const
                  Lights.GetPointLights().size(), Lights.GetSpotLights().size(), Lights.GetBouncedPointLights().size(),
                  EnvironmentAreas::GetInstance().GetAreas().size(), Background.GetClipBoxes().size(), Background.GetLocalSkyLights().size(),
                  Background.MakeLadders().size());
+}
+
+void MapLoadTask::ReportCollision(void)
+{
+    static constexpr float kAbove = 1.0f; // a place may be a little under the floor
+    static constexpr float kDepth = 3.0f;
+    const BgManager& Background = BgManager::GetInstance();
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    const auto& Meshes = Background.GetCollisionMeshes();
+    int32_t Places = 0;
+    int32_t WithFloor = 0;
+
+    const auto Look = [&](const tp::K_MATH::CVector& Position)
+    {
+        ++Places;
+        WithFloor += World.CheckFloor(Position, kAbove, kDepth).m_bHit ? 1 : 0;
+    };
+
+    if (const LevelData* Level = Background.GetLevel())
+    {
+        Level->ForEachRecord(
+            [&Look](const LevelData::Layer&, const LevelData::Group&, const LevelRecord& Record)
+            {
+                if (Record.m_Type == LevelRecordType::Character)
+                {
+                    Look(static_cast<const LevelCharacter&>(Record).m_Position);
+                }
+                else if (Record.m_Type == LevelRecordType::Object)
+                {
+                    Look(static_cast<const LevelObject&>(Record).m_Position);
+                }
+            });
+    }
+
+    capgras::Log("collision: %zu floors, %zu walls, %zu for walkers, %zu for all else, %zu triggers, %zu for the computer; "
+                 "floor under %d of %d places",
+                 Meshes[0].m_Entries.size(), Meshes[1].m_Entries.size(), Meshes[2].m_Entries.size(), Meshes[3].m_Entries.size(),
+                 Meshes[4].m_Entries.size(), Meshes[5].m_Entries.size(), WithFloor, Places);
 }
 
 void MapLoadTask::ReportMaterials(void)

@@ -1,0 +1,94 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <string>
+
+#include "game/ActorPlayable.h"
+#include "libtp/fnd/RelPtr.h"
+#include "libtp/fnd/SharedHandle.h"
+#include "libtp/res/ResourcePack.h"
+#include "libtp/xon/Bxon.h"
+
+namespace snow
+{
+
+/** @brief Who can be played, and as what. A row of player_seed_app.bxon in param/xon/player_param, read in 0x14063BD40 and 0x14063BEE0. */
+struct PlayerSeed
+{
+    static constexpr uint32_t kClothes = 5;
+
+    tp::xon::hash_utf8_ptr m_Name;            // "nierB", "nierT", "nierY", "nierF" or "kaineE"
+    uint32_t m_Unknown08[2];                  // 0
+    tp::fnd::RelPtr<char> m_Models[kClothes]; // +0x10, "nier014"; empty: the first
+    tp::fnd::RelPtr<char> m_Book;             // +0x24, the model of the book that flies along
+    tp::fnd::RelPtr<char> m_Actions_maybe;    // +0x28, "nier011"
+    tp::fnd::RelPtr<char> m_Spec;             // +0x2C, its row in player_spec_app.bxon: "PlayerDefault"
+    uint8_t m_Unknown30;                      // names one more model of 0x14130B800
+    uint8_t m_Filler[3];
+    uint32_t m_UnknownCount;
+    tp::fnd::RelPtr<uint8_t> m_Unknown38;
+};
+
+static_assert(sizeof(PlayerSeed) == 60);
+
+/** @brief The payload of player_seed_app.bxon. The type name and id are the file's. */
+struct PlayerSeedPackage
+{
+    static constexpr uint32_t kTypeId = 0xBDA723B6;
+
+    uint32_t m_Count;
+    tp::fnd::RelPtr<PlayerSeed> m_Seeds; // by hash
+};
+
+/**
+ * @brief Makes the player and takes it through every frame, apart from the other actors. Class name and singleton from RTTI (vtable
+ * 0x140AC6588). Not built: the book, and the companions.
+ */
+class PlayableManager
+{
+public:
+    /** @brief 0x140086870 (read). */
+    static PlayableManager& GetInstance(void);
+
+    /** @brief Who is to be played from the next map on. Retail asks the save (0x1403B0440 and 0x1403B04A0). */
+    void Choose(std::string Name, uint32_t Clothes);
+
+    /** @brief The table of the seeds. */
+    void LoadFiles(void);
+    bool AreFilesLoading(void) const noexcept { return m_Files && m_Files->IsLoading(); }
+
+    /** @brief Asks for the model, once the files are there. False for a name that is not in them. Part of 0x14070F8A0 (read). */
+    bool LoadPlayer(void);
+    bool IsLoading(void) const noexcept { return m_Model && m_Model->IsLoading(); }
+
+    /** @brief 0x14063BD40 (read). */
+    bool CreatePlayer(void);
+    void RemovePlayer(void) noexcept { m_Player.reset(); }
+
+    /** @brief 0x14063C440 (read). Null until a map has started. */
+    ActorPlayable* GetPlayer(void) const noexcept { return m_Player.get(); }
+
+    /** @brief The row for a name, or null. 0x14063C650 (read). */
+    const PlayerSeed* FindSeed(const char* Name) const noexcept;
+
+    /** @brief 0x14063C120 (read), "PlayableManager::Update": the motion goes on, and the player decides. */
+    void Update(float Seconds);
+
+    /** @brief 0x14063D500 (read), "PlayerMan.Update": the model follows. */
+    void UpdateModel(float Seconds);
+
+    void Draw(void);
+
+    /** @brief Lets go of everything, before the PACKs themselves go. Ours. */
+    void Finalize(void) noexcept;
+
+private:
+    std::string m_Name = "nierB"; // whom the first village knows
+    uint32_t m_Clothes = 0;
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_Model;
+    std::unique_ptr<ActorPlayable> m_Player; // +0x10B0
+};
+
+} // namespace snow
