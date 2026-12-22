@@ -1,0 +1,190 @@
+# Event scenes (`EID_...`)
+
+How sure each claim is and the naming rules: [README](../../README.md#how-to-read-the-notes).
+Status: counted, the files and the way a scene runs are read; nothing of it is built yet. Section 7 is the plan, section 8 what is open.
+
+## 1. Played by the engine, not films
+
+The scenes of the story are played by the engine: actors, motions, cameras, lights and effects in the map that is loaded, all on one clock,
+which is the scene's sound. A film replaces them in few places (measured; films and scripts are counted over the whole game):
+
+| | How many |
+|---|---|
+| scenes with files of their own, one folder each in `snow/event/` | 136 |
+| ... with a text `event.scrl`, the older engine's timeline | 111, with 1,273 cuts |
+| ... without: only lists of commands, the newer way (two chapters that are new in this version, and a test) | 25, with 186 cuts |
+| all 136 together | 146 minutes; the longest has 6 |
+| calls by which a map's script lets the player skip a scene that it acts out itself, with talks and paths; they have `EID` names too | 20, in 17 scripts |
+| films that a script plays with `_PlayMovie` | 7, and 2 of the title that run when nobody touches it |
+
+The first film comes at the end of the story's first half. **Everything in the first hours is played by the engine:**
+
+| Where, in the order of the story | Scenes | Cuts | Seconds |
+|---|---|---|---|
+| the ruins, where a new game begins | 4 | 54 | 496 |
+| the village and its library | 2 | 4 | 50 |
+| the way to the temple, and the temple | 6 | 48 | 205 |
+| the village at the cliff | 11 | 119 | 584 |
+
+## 2. The files of a scene
+
+| File | What |
+|---|---|
+| `event_scrl`, a PACK | the timeline: `event.scrl`, three lists of commands `event.bact`, `event_light.bact`, `event_effect.bact`, each with its source `.act` in XML beside it, and in 39 scenes `event_curve.bxon` |
+| `<scene>_cNN_cam_emtl` and others | the camera of a cut, an `EVMT` (section 4) |
+| `emt_*`, `eff_*` | places over time for actors and effects, also `EVMT` |
+| `eventmodel/<model>_cmpl` | motions of an actor for this scene ([motion.md](motion.md)), of version 2 |
+| `eventmodel/<model>_f_jp_cmpl`, `_f_en_cmpl` | motions with the face, by the language of the voices, in 107 and 23 scenes. The end of the name is misleading: the file in it is a `.cmfl` |
+| `eventmodel/<model>` | models that only the scene has |
+
+Outside of the folder there are, by the scene's name: its effects (`effect/<scene>`, 101 scenes), its captions ([messages.md](messages.md),
+114 scenes), the pictures of ten scenes with written cards (`ui/tanda/rich/rich_<scene>`), the areas of its light (section 5), and its sound
+(section 3). All measured.
+
+### `event.scrl`
+
+Text in Shift-JIS, `//` for a comment, a line `KEY=value,value,...`; a line `$` ends a block. The first block holds for the whole scene,
+each further one is a cut. Times are frames, 60 a second, counted from the beginning of the cut, and in the first block from that of the
+scene (read: 0x140380470 reads the text, 0x140391A20 runs it).
+
+What a line does is inferred from its name and its numbers, unless something else is said; the counts are measured.
+
+| Line | Count | What |
+|---|---|---|
+| `CAMERA=file,first,length` | 1,273 | one a cut: its camera and with it the length of the cut. 4 have more numbers |
+| `<MODEL>=motion,-1,0` | 5,324 | an actor of this cut; the same model again is its number 1, 2 and so on. 110 names |
+| `OFFSET`, `ROTATE`, `SCALE` | 6,374 each | belong to the actor or the effect in the line before |
+| `MOTION=model,number,motion,first,loop,blend,speed,...` | 4,184 | what the actor plays from a frame on; `ADD_MOTION` (53) adds one on top |
+| `DRAW=model,number,on,frame` | 15,938 | seen or not; also `DRAW_PARTS` (973), `DRAW_EFFECT` (219), `DRAW_WHITE_BOOK` (58) |
+| `AREA=number,first,frames` | 1,722 | light and picture of the cut (section 5); -1 goes back to the one before |
+| `EFFECT=number,index,path,first,last` | 913 | an effect that is moved by an `EVMT`; `G_EFFECT` (148) |
+| `FADE_IN`, `FADE_OUT` | 55, 98 | colour, first and last frame |
+| `SCREEN=name,first,last` | 17 | a written card |
+| `CAMERA_BLUR`, `RADIAL_BLUR`, `DIRECTION_BLUR`, `CROSS_FADE` | 50, 18, 8, 3 | picture effects |
+| `TIME_CURVE` | 10 | makes the scene's own time slower or faster |
+| `Z_NEAR`, `EFFECT_SPEED`, `TRANSLUCENT_SORT`, `CUT_NAME` | 1,273 each | one a cut |
+| `CHARA_LIGHT_INDEX`, `CHARA_BONE_EXEC` | 5,322 each | one an actor; not read |
+| `OBJ_MESSAGE` | 56 | a message to an actor of the map |
+| `APP_VALUE_CURVE`, `CAMERA_BLUR_CURVE`, `GRID_LIGHT_INDEX`, `LIGHT`, `END_CUT`, `DRAW_EVENT_END` | 14 in all | |
+
+The program knows ten more keys that no scene uses. There is none for the depth of field: that comes with the area.
+
+### The lists of commands
+
+BXON documents of the type `ActionCommandParam` ([actions.md](actions.md)). The list `cut_00` is for the whole scene, `cut_01` for the first
+cut. These commands are not carried out one after the other: each has its first and last frame (measured in the XML). Their types were found
+by counting them in the `.bact` and in the XML of each file. The two agree in every file, once the commands with `rejection_command="true"`
+are left out: those have been switched off, and are not in the `.bact` (measured, 405 files).
+
+| Type | Name in the XML | Count | Type | Name in the XML | Count |
+|---|---|---|---|---|---|
+| 211 | EventCutBase | 186 | 226 | EventCutBGPartsVisible | 296 |
+| 212 | EventCutCamera | 186 | 227 | EventCutLight | 4,886 |
+| 213 | EventCutModel | 1,226 | 228 | EventCutDrawShader | 43 |
+| 214 | EventCutEnd | 25 | 229 | EventCutPadViveration | 326 |
+| 215 | EventAreaParam | 327 | 232 | EventObjectMessage | 99 |
+| 216 | EventCutEffect | 742 | 234 | EventCutMaterial | 2,258 |
+| 217 | EventCutFade | 27 | 236 | EventCutSnowRadialBlur | 15 |
+| 218 | EventCutScreen | 8 | 237 | EventCutDrawBGLight | 204 |
+| 221 | EventCutFilterCameraBlur | 27 | 238 | EventCutSetEffectLightPowerRate | 8 |
+| 223 | EventCutFilterRadialBlur_02 | 6 | 239 | EventCutDrawWhiteBook | 4 |
+| 224 | EventCutFilterDirectionBlur | 2 | 240 | EventCutCreateBloodParticle | 2 |
+
+The lights are the bulk of it: spotlights at fixed places, with colour, radius, angles, shadow and their own frames, for one cut each.
+
+## 3. The clock
+
+**A scene goes by its sound.** Each has one event in the sound banks, `MA_` and the scene's name (130 of the 136, measured). In 119 of them
+it starts two streams: music and noises in six channels, and the voices, Japanese or English by the language that is chosen. The longer of the
+two is in 101 scenes at least as long as all cuts together, in 20 up to a seventh of a second shorter, in 9 more than that (measured).
+
+In each frame (0x140391A20, read):
+
+1. The step is how far the sound has come since the last frame, never less than nothing (0x1403CB4F0 asks Wwise for the position). Without a
+   sound it is the time of the frame.
+2. A time curve multiplies it, if the cut has one. The game's clock gets the same step.
+3. The time in the cut grows by it, but not beyond the cut's length. The scene's time is the cut's beginning and that.
+4. The camera is put where it is at that time.
+5. What lies between the last time and this one is carried out, first of the block for the whole scene, then of the cut (0x140397930).
+6. At the end of a cut the next one begins with what is left over; after the last one the scene is finished.
+
+Captions and written cards go by the scene's time as well. The caption file has two pairs of times, for the Japanese and the English voices.
+Other music is not in the scene: the script around it starts and stops it with timers.
+
+**Skipping:** the picture fades out over the time that is left, at most a fixed one, then the scene is finished with "skipped", which the
+script's function gets as its argument (read).
+
+## 4. The camera
+
+An `EVMT` as for the small scenes of a map ([title_scene.md](../title_scene.md), section 8), but with a second table: its header has at +20
+the number of curves of a camera and at +24 the cameras, where +12 and +16 have those of the nodes (0x1403CEA00, 0x1403D01F0, read). From
+version 1.2 on each has its own length.
+
+| Curve | What |
+|---|---|
+| 0, 1, 2 | angles about x, y, z in radians, in that order; they go from frame to frame as quaternions |
+| 3, 4, 5 | place |
+| 6 | field of view in radians |
+| 7 to 12 | in the newer files; the player of the camera does not read them |
+
+(0x1403CEEC0, read.) The place and the field of view go in a straight line between two frames. **A second has 60 frames whatever the file
+says**: 0x1403D01F0 sets it, and many files say 30. The camera looks against its third axis: 0x140341810 turns it half round about y before
+it goes to the renderer (read).
+
+## 5. Light and picture
+
+A scene stays in its map, but brings areas of its own: `<SCENE>_env.bxon` in the file of the surroundings
+([stage_environment.md](stage_environment.md)), 134 of them with 1,867 of the 2,038 numbers of the whole game. The record of the map's stage
+stays below them, and they are put behind the map's own numbers, from 64 on (0x140362D60, read). `AREA` and `EventAreaParam` choose one,
+usually one a cut. **Depth of field, exposure, fog and colours of a scene are all in there**: 132 scenes set the depth of field so
+(measured).
+
+## 6. How a script plays one, and what runs it
+
+`_LoadEventScene(name)` loads, `_ReadyMa(sound)` gets the sound ready, `_WaitLoadEvent` and `_WaitReadyMa` wait, `_StartEventScene(...)`
+starts, `_PlayMa(sound, layer, volume, fade)` starts the sound. When the scene is over the script's function with the name that was given is
+called (`ScriptEventItem`, 0x140429440, read).
+
+`CEventMan` (its name is in a marker of the program) at 0x143782CA0 does the rest:
+
+| Address | What |
+|---|---|
+| 0x140395810 | loads: effects, captions, cards, areas and wind, then the timeline |
+| 0x140380470, 0x140389F40 | make one row of numbers out of the text, and out of the lists |
+| 0x140378370 | makes the actors, lights, effects and all else out of that row |
+| 0x14039C7A0 | starts the first cut |
+| 0x140391A20 | each frame |
+| 0x14039C2E0, 0x14039D030 | begin and end a cut |
+| 0x14039D4B0 | finishes the scene: camera, actors of the map, clock, captions and effects are as before |
+
+An actor's motions for the scene are added to its own, `<model>` and then `<model>_f` (0x140378370, 0x140151D40, read), so a line finds a
+motion by its name in either.
+
+## 7. The plan
+
+The smallest set that shows the first scene of the game, `EID_0050_a0010`, from beginning to end: 19 cuts, 161 seconds. The first ten are
+the ruins with written cards, without actors; the other nine have the player, the book, the weapon and three enemies.
+
+| | Part | What is there already |
+|---|---|---|
+| 1 | reader of `event.scrl` and of the lists | BXON and PACK |
+| 2 | `CEventMan`: load, cuts, clock, end and the script's function; the commands of the scripts | the script machine |
+| 3 | `CEmtCameraPlayer`, and a camera of the game that follows it | the reader of `EVMT` nodes; the camera manager |
+| 4 | the position of a sound in our Wwise, and `MA_` events | streams and events |
+| 5 | the scene's areas from 64 on | areas and the way between them |
+| 6 | actors of a scene: made and removed by the cut, placed, shown, their motions added by name | models, motions of all versions, swinging bones |
+| 7 | the lights of the cuts | spotlights with shadows |
+| 8 | the scene's effects, by number and moved by an `EVMT` | effects by name and by number |
+| 9 | captions by the scene's clock, and the written cards | captions of scripts, compositions |
+| 10 | fades | `ScreenFade` |
+
+With 1 to 5 the first ten cuts play, 67 of the 161 seconds, though without their cards; 6 and 7 bring the actors; 8 to 10 the rest. The blur
+of one cut, changes of materials and the shaking of the controller can follow later without a hole in it. No other first scene needs a time
+curve. What the others add: messages to actors of the map, the book as an actor (`DRAW_WHITE_BOOK`), radial blur, single shaders.
+
+## 8. Not settled
+
+- What the last fields of `MOTION` and the two `CHARA_` lines mean, and the fields of the commands in the `.bact`; the XML names them.
+- Which area comes back at the end of a scene, and what else of it stays.
+- The 7th to 12th curve of a camera.
+- How far a scene may run ahead of its sound when the sound is not there yet.
