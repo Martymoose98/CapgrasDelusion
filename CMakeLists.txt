@@ -575,6 +575,8 @@ add_library(wwise STATIC
     src/wwise/CAkPeakLimiterFX.h
     src/wwise/CAkPlayingMgr.cpp
     src/wwise/CAkPlayingMgr.h
+    src/wwise/CAkPositionRepository.cpp
+    src/wwise/CAkPositionRepository.h
     src/wwise/CAkRTPCMgr.cpp
     src/wwise/CAkRTPCMgr.h
     src/wwise/CAkRegistryMgr.h
@@ -642,6 +644,8 @@ add_library(game STATIC
     src/game/ButtonSigns.h
     src/game/CActorBodyBase.cpp
     src/game/CActorBodyBase.h
+    src/game/CActorVehicle.cpp
+    src/game/CActorVehicle.h
     src/game/CAudioMan.cpp
     src/game/CAudioMan.h
     src/game/CActor.cpp
@@ -658,6 +662,8 @@ add_library(game STATIC
     src/game/CCamera.h
     src/game/CChainCollision.cpp
     src/game/CChainCollision.h
+    src/game/CEventMan.cpp
+    src/game/CEventMan.h
     src/game/CFixPositionCamera.cpp
     src/game/CFixPositionCamera.h
     src/game/CGameTask.cpp
@@ -673,14 +679,25 @@ add_library(game STATIC
     src/game/CModelMotionManager.h
     src/game/CParamSetForVehicle.cpp
     src/game/CParamSetForVehicle.h
+    src/game/CPathCamera.cpp
+    src/game/CPathCamera.h
     src/game/CPhysicalChainModelBase.cpp
     src/game/CPhysicalChainModelBase.h
     src/game/CPlayerParam.cpp
     src/game/CPlayerParam.h
+    src/game/CRunner.cpp
+    src/game/CRunner.h
+    src/game/CSaveDataMan.cpp
+    src/game/CSaveDataMan.h
     src/game/CScriptMan.cpp
     src/game/CScriptMan.h
     src/game/CSnowCamera.cpp
     src/game/CSnowCamera.h
+    src/game/CStateMachine.h
+    src/game/CStateScript.cpp
+    src/game/CStateScript.h
+    src/game/CSteeringState.cpp
+    src/game/CSteeringState.h
     src/game/CTask.cpp
     src/game/CTask.h
     src/game/CTalkWindow.cpp
@@ -708,6 +725,10 @@ add_library(game STATIC
     src/game/EnvironmentAreas.h
     src/game/EventCaptionBoardWidget.cpp
     src/game/EventCaptionBoardWidget.h
+    src/game/EventSceneText.cpp
+    src/game/EventSceneText.h
+    src/game/FlagPoints.cpp
+    src/game/FlagPoints.h
     src/game/FootSteps.cpp
     src/game/FootSteps.h
     src/game/GameApplication.cpp
@@ -791,6 +812,10 @@ add_library(game STATIC
     src/game/ResLevel.h
     src/game/RootScriptManager.cpp
     src/game/RootScriptManager.h
+    src/game/SaveMenu.cpp
+    src/game/SaveMenu.h
+    src/game/SaveMenuScreen.cpp
+    src/game/SaveMenuScreen.h
     src/game/SceneBoot.cpp
     src/game/SceneBoot.h
     src/game/SceneSurroundings.cpp
@@ -809,12 +834,15 @@ add_library(game STATIC
     src/game/ScriptCommandsGauges.cpp
     src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp
+    src/game/ScriptCommandsSaving.cpp
     src/game/ScriptCommandsSound.cpp
     src/game/ScriptCommandsTalk.cpp
     src/game/ScriptCommandsUpper.cpp
     src/game/ScriptCommandsWorld.cpp
     src/game/ScriptEffects.cpp
     src/game/ScriptEffects.h
+    src/game/ScriptEventItem.cpp
+    src/game/ScriptEventItem.h
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
     src/game/ScriptScenes.cpp
@@ -856,6 +884,8 @@ add_library(game STATIC
     src/game/StateActionSequential.h
     src/game/StateActionTurn.cpp
     src/game/StateActionTurn.h
+    src/game/StateMessages.cpp
+    src/game/StateMessages.h
     src/game/StatusSpec.h
     src/game/TalkPages.cpp
     src/game/TalkPages.h
@@ -988,6 +1018,10 @@ add_executable(rhi_tests tests/rhi_tests.cpp)
 target_link_libraries(rhi_tests PRIVATE libtp capgras_options d3dcompiler)
 add_test(NAME rhi_tests COMMAND rhi_tests)
 
+add_executable(scene_tests tests/scene_tests.cpp)
+target_link_libraries(scene_tests PRIVATE game capgras_options)
+add_test(NAME scene_tests COMMAND scene_tests)
+
 add_executable(script_tests tests/script_tests.cpp)
 target_link_libraries(script_tests PRIVATE game capgras_options)
 add_test(NAME script_tests COMMAND script_tests)
@@ -1002,7 +1036,7 @@ set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT capgras_files)
 set_target_properties(lua zstd_decoder PROPERTIES FOLDER third_party)
 
 foreach(TARGET_NAME bones_tests enlighten libtp wwise game capgras_files combat_tests icon_from_game effect_tests enlighten_tests libtp_tests
-        rhi_tests script_tests talk_tests)
+        rhi_tests scene_tests script_tests talk_tests)
     get_target_property(TARGET_SOURCES ${TARGET_NAME} SOURCES)
     source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${TARGET_SOURCES})
 endforeach()

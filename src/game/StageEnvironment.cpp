@@ -70,7 +70,7 @@ static auto FindRecord(const tp::xon::ResXon* File, uint32_t Index) -> decltype(
     return Records != nullptr ? Records->Find(capgras::ByteRange(File->GetHeader().data(), File->GetHeader().size()), Index) : nullptr;
 }
 
-static std::string MakeStageName(const char* MapName)
+std::string MakeStageName(const char* MapName)
 {
     std::string Name = MapName;
     std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(std::toupper(Letter)); });
@@ -115,9 +115,9 @@ const StageEnvironmentRecord* StageEnvironmentFiles::FindStage(StageId Stage) co
     return Settings != nullptr && Index < kStageCount ? &Settings->m_Stages[Index] : nullptr;
 }
 
-std::span<const StageAreaRecord> StageEnvironmentFiles::FindAreas(const char* MapName) const
+std::span<const StageAreaRecord> StageEnvironmentFiles::FindAreas(const char* StageName) const
 {
-    const tp::xon::ResXon* File = FindFile(m_Pack, (MakeStageName(MapName) + "_env.bxon").c_str());
+    const tp::xon::ResXon* File = FindFile(m_Pack, (std::string(StageName) + "_env.bxon").c_str());
     const auto* Areas = File != nullptr ? File->GetPayload<ExEnvironmentSettings>() : nullptr;
 
     if (Areas == nullptr || Areas->m_Count == 0)
@@ -135,7 +135,7 @@ std::span<const StageAreaRecord> StageEnvironmentFiles::FindAreas(const char* Ma
 
     if (First == nullptr || !std::all_of(First, First + Areas->m_Count, IsWhole))
     {
-        capgras::Log("%s: the areas of its stage are damaged", MapName);
+        capgras::Log("%s: the areas of its stage are damaged", StageName);
         return {};
     }
 

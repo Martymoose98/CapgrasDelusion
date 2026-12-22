@@ -10,6 +10,7 @@
 #include "game/CActorModelBase.h"
 #include "game/CScriptMan.h"
 #include "game/ScriptActors.h"
+#include "game/ScriptCallbacks.h"
 #include "game/ScriptScenes.h"
 
 /** @brief Commands about the people, animals, enemies, things and doors of a map. */
@@ -28,6 +29,15 @@ static CMatrix GetPlace(const ScriptCall& Call, size_t First) noexcept
     Place.SetColumn(tp::K_MATH::kTranslationColumn, { Call.GetFloat(First), Call.GetFloat(First + 1), Call.GetFloat(First + 2) });
 
     return Place;
+}
+
+/** @brief Whom the first argument means: a person by their own number, or the first with a number of the script's. */
+template <bool IsUnique>
+static CActor* FindActor(const ScriptCall& Call) noexcept
+{
+    const ScriptActors& Actors = ScriptActors::GetInstance();
+
+    return IsUnique ? Actors.FindUnique(Call.GetInt(0)) : Actors.Find(Call.GetInt(0));
 }
 
 /** @brief 0x1406EDE30 and 0x1406EDE60 (read). They count while the map loads. */
@@ -86,6 +96,30 @@ static void GetActorCount(ScriptCall& Call)
     Call.Answer(ScriptActors::GetInstance().Count(Call.GetInt(0)));
 }
 
+/** @brief How many with this number are in one of the places that the scripts watch. 0x1406EA150 (read). */
+static void CountActorsInArea(ScriptCall& Call)
+{
+    const ScriptActors& Actors = ScriptActors::GetInstance();
+    int32_t Inside = 0;
+
+    for (size_t Index = 0; const CActor* const pActor = Actors.Find(Call.GetInt(0), Index); ++Index)
+    {
+        const CVector Position = pActor->GetPosition();
+        Inside += ScriptCallbacks::GetInstance().IsInArea(Call.GetInt(1), Position, Position) ? 1 : 0;
+    }
+
+    Call.Answer(Inside);
+}
+
+/** @brief Whether a person, or the player, is in such a place. 0x1406ED2F0 (read). */
+static void IsPersonInArea(ScriptCall& Call)
+{
+    const CActor* const pActor = FindActor<true>(Call);
+    const CVector Position = pActor != nullptr ? pActor->GetPosition() : CVector();
+
+    Call.Answer(pActor != nullptr && ScriptCallbacks::GetInstance().IsInArea(Call.GetInt(1), Position, Position) ? 1 : 0);
+}
+
 /** @brief A thing by its model, the script's number for it, and where. 0x1406F0DD0 and 0x1406F0D10 (read). */
 static void PutThingAtPlace(ScriptCall& Call)
 {
@@ -119,15 +153,6 @@ static void RemoveActorRange(ScriptCall& Call)
             ScriptActors::GetInstance().Remove(Id);
         }
     }
-}
-
-/** @brief Whom the first argument means: a person by their own number, or the first with a number of the script's. */
-template <bool IsUnique>
-static CActor* FindActor(const ScriptCall& Call) noexcept
-{
-    const ScriptActors& Actors = ScriptActors::GetInstance();
-
-    return IsUnique ? Actors.FindUnique(Call.GetInt(0)) : Actors.Find(Call.GetInt(0));
 }
 
 /** @brief One of the three numbers of their place, 0 if they are not there. 0x1406EC630, 0x1406EA2B0 (read) and those like them. */
@@ -282,6 +307,7 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_ActivateUniqueActor", &SetActive<true> },
     { "_DisactivateUniqueActor", &SetActive<false> },
     { "_GetActorCount", &GetActorCount },
+    { "_GetActorNumInScriptArea", &CountActorsInArea },
     { "_GetActorPosX", &GetPosition<false, &CVector::m_X> },
     { "_GetActorPosY", &GetPosition<false, &CVector::m_Y> },
     { "_GetActorPosZ", &GetPosition<false, &CVector::m_Z> },
@@ -289,6 +315,7 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_GetUniqueActorPosY", &GetPosition<true, &CVector::m_Y> },
     { "_GetUniqueActorPosZ", &GetPosition<true, &CVector::m_Z> },
     { "_GetUniqueActorRotY", &GetRotationY<true> },
+    { "_IsInScriptAreaUniqueActor", &IsPersonInArea },
     { "_LoadChara", &LoadModel },
     { "_LoadCharaFromScript", &LoadModelsOfTable },
     { "_PutActorEnemy", &PutEnemyGroup },

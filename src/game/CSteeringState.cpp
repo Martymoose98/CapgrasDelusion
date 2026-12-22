@@ -1,0 +1,169 @@
+#include "game/CSteeringState.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "capgras/Log.h"
+#include "game/CActorVehicle.h"
+
+using tp::K_MATH::CVector;
+using Number = CActorVehicle::MotionNumber;
+
+static constexpr int kForwardColumn = 2;
+
+/** @brief On the ground from one place to another. */
+static CVector GetFlatWay(const CVector& From, const CVector& To) noexcept { return { To.m_X - From.m_X, 0.0f, To.m_Z - From.m_Z }; }
+
+/** @brief The same with a length of 1, or along z if there is no way. 0x1402B1AB0 (read). */
+static CVector GetFlatDirection(const CVector& From, const CVector& To) noexcept
+{
+    const CVector Way = GetFlatWay(From, To);
+
+    return tp::K_MATH::GetLength(Way) > 0.0f ? tp::K_MATH::GetDirection(Way) : CVector{ 0.0f, 0.0f, 1.0f };
+}
+
+// ---- standing ----------------------------------------------------------------------------------------------------------
+
+void CSteeringStay_Human::Enter(CActorVehicle& Who)
+{
+    Who.PlayNumber(Who.GetStandNumber(), { .m_Speed = m_MotionSpeed, .m_BlendSeconds = m_BlendSeconds, .m_bAnew = m_bAtOnce });
+}
+
+bool CSteeringStay_Human::Execute(CActorVehicle& /*Who*/, float /*Seconds*/) { return IsTimeOver(); }
+
+// ---- turning -----------------------------------------------------------------------------------------------------------
+
+/** @brief Above 0 if the goal is to the left. */
+static float GetSide(const CActorVehicle& Who, const CVector& Direction) noexcept
+{
+    const CVector Ahead = Who.GetMatrix().GetColumn(kForwardColumn);
+
+    return Ahead.m_Z * Direction.m_X - Ahead.m_X * Direction.m_Z;
+}
+
+void CSteeringTurn_Human::Enter(CActorVehicle& Who)
+{
+    const CVector Direction = GetFlatDirection(Who.GetPosition(), m_Goal);
+    m_LastSide = GetSide(Who, Direction);
+
+    Who.GetRunner().Stand(false);
+    Who.GetRunner().TurnTo(Direction, m_TurnRate, false);
+
+    // There is only a motion for the turn to the left; to the right it runs backwards.
+    if (Who.HasMotion(Number::RotateLeft))
+    {
+        const float Speed = m_LastSide >= 0.0f ? m_MotionSpeed : -m_MotionSpeed;
+        Who.PlayNumber(Number::RotateLeft, { .m_Speed = Speed, .m_BlendSeconds = m_BlendSeconds });
+    }
+
+    capgras::NotBuilt(0x1403086C0, "the motions for a turn by half a circle: people turn step by step");
+}
+
+bool CSteeringTurn_Human::Execute(CActorVehicle& Who, float /*Seconds*/)
+{
+    static constexpr float kNearEnough = 0.99f; // 0x140AF4CC8, a cosine
+
+    const CVector Direction = GetFlatDirection(Who.GetPosition(), m_Goal);
+    const float Side = GetSide(Who, Direction);
+    const float Cosine = tp::K_MATH::DotProduct(Who.GetMatrix().GetColumn(kForwardColumn), Direction);
+    const bool IsPast = Cosine > 0.0f && Side * m_LastSide < 0.0f;
+    m_LastSide = Side;
+    Who.GetRunner().SetWanted(Direction);
+
+    if (Cosine < kNearEnough && !IsPast)
+    {
+        return IsTimeOver();
+    }
+
+    // The last bit at once.
+    tp::K_MATH::CMatrix Turned = tp::K_MATH::MakeRotationY(std::atan2(Direction.m_X, Direction.m_Z));
+    Turned.SetColumn(tp::K_MATH::kTranslationColumn, Who.GetPosition());
+    Who.SetMatrix(Turned);
+    Who.GetRunner().Stand(true);
+    Who.GetRunner().StopTurning();
+    Who.PlayNumber(Who.GetStandNumber(), { .m_BlendSeconds = m_BlendSeconds });
+
+    return true;
+}
+
+// ---- going somewhere --------------------------------------------------------------------------------------------------
+
+void CSteeringSeek_Human::Begin(CActorVehicle& Who)
+{
+    Who.GetRunner().GoByMotion(m_GoRate, m_bAtOnce);
+    Who.GetRunner().TurnTo(GetFlatDirection(Who.GetPosition(), m_Goal), m_TurnRate, m_bAtOnce);
+    Who.PlayNumber(m_bRuns ? Number::Dash : Number::Walk,
+                   { .m_Speed = m_MotionSpeed, .m_BlendSeconds = m_BlendSeconds, .m_bAnew = m_bAtOnce });
+}
+
+void CSteeringSeek_Human::Enter(CActorVehicle& Who)
+{
+    static constexpr float kPatience = 2.0f;
+
+    if (m_bLimitsTime)
+    {
+        const RunnerSpeeds& Speeds = Who.GetRunner().GetSpeeds();
+        const float Speed = m_bRuns ? Speeds.m_Run : Speeds.m_Walk;
+        m_TimeLimit = Speed > 0.0f ? kPatience * tp::K_MATH::GetLength(GetFlatWay(Who.GetPosition(), m_Goal)) / Speed : m_TimeLimit;
+    }
+
+    m_Before = Who.GetPosition();
+    Begin(Who);
+}
+
+bool CSteeringSeek_Human::IsThere(const CActorVehicle& Who) const noexcept
+{
+    static constexpr float kPastRadii = 2.0f;
+    static constexpr float kStillAhead = 0.5f; // 0x140D4F070, a cosine
+
+    const float Distance = tp::K_MATH::GetLength(GetFlatWay(Who.GetPosition(), m_Goal));
+
+    if (m_Near < 0.0f || Distance <= m_Near)
+    {
+        return m_Near >= 0.0f;
+    }
+
+    // Has it gone past? Then the goal lies in another direction than a frame ago. Here the height counts, unlike in the distance.
+    return Distance <= kPastRadii * Who.GetRadius() &&
+           tp::K_MATH::DotProduct(tp::K_MATH::GetDirection(m_Goal - m_Before), tp::K_MATH::GetDirection(m_Goal - Who.GetPosition())) <=
+               kStillAhead;
+}
+
+void CSteeringSeek_Human::SlowDown(CActorVehicle& Who)
+{
+    static constexpr float kNearRadii = 3.0f;
+    static constexpr float kLeastRate = 0.1f;     // 0x140D4F044
+    static constexpr float kFastestTurn = 3.0f;   // looking the other way it turns five times as fast
+    static constexpr float kWalksInstead = 0.3f;  // 0x140ACE430
+
+    if (tp::K_MATH::GetLength(GetFlatWay(Who.GetPosition(), m_Goal)) > kNearRadii * Who.GetRadius())
+    {
+        return;
+    }
+
+    const float Cosine =
+        tp::K_MATH::DotProduct(Who.GetMatrix().GetColumn(kForwardColumn), GetFlatDirection(Who.GetPosition(), m_Goal));
+    Who.GetRunner().SetGoRate(std::clamp(Cosine, kLeastRate, 1.0f) * m_GoRate, false);
+    Who.GetRunner().SetTurnRate(std::max(kFastestTurn - 2.0f * Cosine, 1.0f) * m_TurnRate, false);
+
+    if (m_bRuns && Cosine <= kWalksInstead)
+    {
+        m_bRuns = false;
+        Begin(Who);
+    }
+}
+
+bool CSteeringSeek_Human::Execute(CActorVehicle& Who, float /*Seconds*/)
+{
+    Who.GetRunner().SetWanted(GetFlatDirection(Who.GetPosition(), m_Goal));
+
+    if (IsTimeOver() || IsThere(Who))
+    {
+        return true;
+    }
+
+    SlowDown(Who);
+    m_Before = Who.GetPosition();
+
+    return false;
+}

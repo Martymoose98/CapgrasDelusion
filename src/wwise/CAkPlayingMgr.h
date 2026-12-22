@@ -6,10 +6,13 @@
 
 #include "wwise/AkTypes.h"
 
-/** @brief What a caller of PostEvent wants to hear about; the numbers are Wwise's. Only the end is told so far. */
+/** @brief What a caller of PostEvent wants to hear about; the numbers are Wwise's. */
 enum AkCallbackType : uint32_t
 {
     AkCallback_EndOfEvent = 1 << 0,
+
+    /** @brief No call: GetSourcePlayPosition knows its sounds. */
+    AkCallback_EnableGetSourcePlayPosition = 1 << 20,
 };
 
 struct AkEventCallbackInfo

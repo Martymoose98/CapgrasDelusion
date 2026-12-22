@@ -10,9 +10,11 @@
 
 #include "game/BackgroundScene.h"
 #include "game/CActorModelBase.h"
+#include "game/CEventMan.h"
 #include "game/EffectMeshes.h"
 #include "game/PlayerInput.h"
 #include "game/SceneSurroundings.h"
+#include "game/ScreenFade.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/TextLanguage.h"
@@ -58,6 +60,8 @@ struct ModelChoice
     bool m_bMovesPlayer = false;       // then m_Place is where the player goes when the script is ready
     std::string m_Effect;              // its number or name; it is at m_Place, again and again
     std::string m_EffectPack;          // where it is; empty: with those of the characters
+    std::string m_Scene;               // of the story, played as soon as the map is there; empty: none
+    int32_t m_SceneCut = 0;            // where it begins
 };
 
 /**
@@ -130,12 +134,18 @@ private:
     /** @brief Whether the game's camera follows a player: with a --camera of its own the view stays where it is. */
     bool IsPlaying(void) const noexcept;
 
+    /** @brief Whether the picture is that of the game's cameras. */
+    bool HasGameCamera(void) const noexcept { return IsPlaying() || CEventMan::GetInstance().HasCamera(); }
+
     /** @brief The devices, or what a test has written down for this moment. */
     PlayerInput GetHands(float DeltaSeconds) noexcept;
     void ChoosePicture(void) noexcept;
     void UpdateEnvironment(float DeltaSeconds);
     void MoveCamera(float DeltaSeconds);
     tp::rs::SceneCamera MakeCamera(void) const;
+
+    /** @brief Plays the chosen scene, with its sound if it is seen from its beginning. */
+    void StartScene(void);
 
     /** @brief The map's script, and what the player does for it. */
     void UpdateScripts(float DeltaSeconds);
@@ -146,9 +156,28 @@ private:
     /** @brief Says once how much of the map is drawn. */
     void LogCounts(void) const;
 
+    /** @brief Somebody whom a script leads, since the last line about them. */
+    struct LedPerson
+    {
+        const CActor* m_pWho = nullptr;
+        tp::K_MATH::CVector m_Last;
+        float m_Seconds = 0.0f;
+        float m_Way = 0.0f;       // metres on the ground
+        float m_MotionWay = 0.0f; // the same out of the motion
+        float m_FootWay = 0.0f;   // of the lower foot, which should stay where it is
+        std::array<tp::K_MATH::CVector, 2> m_Feet;
+    };
+
+    void LogLedPeople(float Seconds);
+
     /** @brief One of the renderer's pictures by itself, over the whole window. */
     void RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window);
-    void RecordFade(tp::rhi::CommandList& List, const tp::gx::PictureTarget& Picture, uint32_t FrameSlot);
+
+    /** @brief Red, green, blue, and how much of it. */
+    using FadeConstants = tp::gx::PassConstants<std::array<float, 4>>;
+
+    void RecordFade(tp::rhi::CommandList& List, const tp::gx::PictureTarget& Picture, const ScreenFade& Fade, FadeConstants& Constants,
+                    uint32_t FrameSlot);
 
     std::string m_MapName;
     std::optional<ViewPoint> m_Start;
@@ -167,6 +196,8 @@ private:
     bool m_bFollowsGame = false;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_ModelPack;
     float m_PlayedSeconds = 0.0f;
+    bool m_bLogsLedPeople = false; // from --call on
+    std::vector<LedPerson> m_LedPeople;
     size_t m_Hand = 0;      // the step in m_Hands that goes on
     CActor::Handle m_Model; // the character that is shown, one of ActorMan's
     int32_t m_Motion = -1;  // what it does
@@ -188,6 +219,7 @@ private:
     std::array<tp::rhi::RefPtr<tp::rhi::CommandList>, kFramesInFlight> m_Lists;
     std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, kPictureCount> m_Pictures;
     tp::rhi::RefPtr<tp::rhi::PipelineState> m_FadePicture;
-    tp::gx::PassConstants<std::array<float, 4>> m_FadeColour; // red, green, blue, and how much of it
+    FadeConstants m_FadeColour; // of the scripts
+    FadeConstants m_SceneFadeColour;
     tp::rhi::RefPtr<tp::rhi::Sampler> m_Sampler;
 };

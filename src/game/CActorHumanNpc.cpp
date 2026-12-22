@@ -1,14 +1,16 @@
 #include "game/CActorHumanNpc.h"
 
+#include <memory>
 #include <utility>
 
+#include "capgras/Log.h"
 #include "game/ActionTargets.h"
 #include "game/ScriptCallbacks.h"
 
 void CActorHumanNpc::OnRemove(void)
 {
     ActionTargets::GetInstance().RemoveOf(GetHandle());
-    CActorModelBase::OnRemove();
+    CActorHuman::OnRemove();
 }
 
 /** @brief The place where the button works goes with them. A part of 0x14019C600 and 0x14019C3E0 (read). */
@@ -80,70 +82,70 @@ bool CActorHumanNpc::TakeSpokenTo(void) noexcept
     return std::exchange(m_bIsSpokenTo, false);
 }
 
-/** @brief One motion from its beginning. */
-static void PlayOnce(CActorModelBase& Actor, int32_t Motion, bool Loops)
+/**
+ * @brief What is there beside all their states: it hears that a script takes over, and that it lets go. Class name from RTTI (vtable
+ * 0x140B27FF8, its messages in 0x1402FE7A0, read in parts). Not built: talks and the messages of who comes near.
+ */
+class CGlobalState_H_NPC final : public CState<CActorVehicle>
 {
-    static constexpr float kBlendSeconds = 0.25f; // ours
+public:
+    explicit CGlobalState_H_NPC(CStateMachine<CActorVehicle>& Wishes) noexcept : m_Wishes(Wishes) {}
 
-    tp::mot::MotionOrder Order;
-    Order.m_Motion = Motion;
-    Order.m_bLoops = Loops;
-    Order.m_BlendTime = kBlendSeconds;
-    Actor.Play(0, Order);
+    bool Execute(CActorVehicle& /*Who*/, float /*Seconds*/) override { return false; }
+
+    bool HandleMessage(CActorVehicle& /*Who*/, const StateMessage& Message) override
+    {
+        switch (Message.m_Number)
+        {
+        case StateMessage::kStartScript:
+            m_Wishes.SetCurrent(std::make_unique<CStateScript_Human>());
+            return true;
+
+        case StateMessage::kEndScript:
+            capgras::NotBuilt(0x1401EE980, "what people do by themselves: they stand");
+            m_Wishes.SetCurrent(nullptr);
+            return true;
+
+        default:
+            return false;
+        }
+    }
+
+private:
+    CStateMachine<CActorVehicle>& m_Wishes;
+};
+
+CActorHumanNpc::CActorHumanNpc(void) : m_Wishes(*this)
+{
+    SetKind(Kind_Person);
+    m_Radius = 0.5f;
+    m_HitRadius = 0.5f;
+    m_WaistOffset = { 0.0f, 1.0f, 0.0f };
+    m_Wishes.SetGlobal(std::make_unique<CGlobalState_H_NPC>(m_Wishes));
 }
 
-void CActorHumanNpc::PlayForScript(int32_t Motion, int32_t Count, const char* pFunction)
+void CActorHumanNpc::StandIdly(void)
 {
-    m_ScriptMotion = Motion;
-    m_ScriptCount = Count;
-    m_ScriptFunction = pFunction;
-    m_bWaitsForEnd = Count != 0;
-
-    if (Motion != tp::mot::MotionPackages::kNoMotion)
+    if (!PlayIndexAndStop(m_Standing, {}))
     {
-        PlayOnce(*this, Motion, Count == 0);
+        CActorHuman::StandIdly();
     }
 }
 
-void CActorHumanNpc::SetScriptMode(bool IsOn)
+bool CActorHumanNpc::ExecuteFourth(float Seconds)
 {
-    if (std::exchange(m_bIsInScriptMode, IsOn) && !IsOn && m_Standing != tp::mot::MotionPackages::kNoMotion)
-    {
-        m_bWaitsForEnd = false;
-        PlayOnce(*this, m_Standing, true);
-    }
-}
+    m_Wishes.Execute(Seconds);
 
-bool CActorHumanNpc::ExecuteThird(float Seconds)
-{
+    const bool Stays = CActorHuman::ExecuteFourth(Seconds);
     m_HeadLook.Choose(Seconds, GetPartPlace(ModelParts::Number_Head));
 
-    if (!m_bWaitsForEnd || (m_ScriptMotion != tp::mot::MotionPackages::kNoMotion && !GetMotion().GetChannel(0)->HasEnded()))
-    {
-        return true;
-    }
+    return Stays;
+}
 
-    if (m_ScriptCount > 1 && m_ScriptMotion != tp::mot::MotionPackages::kNoMotion)
-    {
-        --m_ScriptCount;
-        PlayOnce(*this, m_ScriptMotion, false);
-
-        return true;
-    }
-
-    m_bWaitsForEnd = false;
-
-    if (m_ScriptCount > 0 && m_Standing != tp::mot::MotionPackages::kNoMotion)
-    {
-        PlayOnce(*this, m_Standing, true);
-    }
-
-    if (!m_ScriptFunction.empty())
-    {
-        ScriptCallbacks::GetInstance().Request(m_ScriptFunction.c_str());
-    }
-
-    return true;
+void CActorHumanNpc::UpdateModel(float Seconds)
+{
+    m_Wishes.LastUpdate(Seconds);
+    CActorHuman::UpdateModel(Seconds);
 }
 
 int32_t CActorHumanNpc::HandleMessage(const ActorMessage& Message)
@@ -154,5 +156,5 @@ int32_t CActorHumanNpc::HandleMessage(const ActorMessage& Message)
         return 1;
     }
 
-    return CActorModelBase::HandleMessage(Message);
+    return CActorHuman::HandleMessage(Message);
 }

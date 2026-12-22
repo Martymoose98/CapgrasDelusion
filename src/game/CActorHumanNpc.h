@@ -4,21 +4,24 @@
 #include <cstdint>
 #include <string>
 
-#include "game/CActorModelBase.h"
+#include "game/CActorVehicle.h"
+#include "game/CStateScript.h"
 #include "game/HeadLook.h"
 #include "game/ScriptState.h"
 
 /**
  * @brief Somebody who lives in a map and can be spoken to. Class name from RTTI (vtable 0x140B27238), made by 0x140146D30 (read). Not
- * built: what they do by themselves, which a small program in their PACK says (tagscript).
+ * built: what they do by themselves. Their own states say so: CStateLive_Human, with staying, wandering and circling in it, and
+ * CStateSeekByPath_Human.
  */
-class CActorHumanNpc final : public CActorModelBase
+class CActorHumanNpc final : public CActorHuman
 {
 public:
     static constexpr int32_t kTalkCount = 2; // what the script calls 0 and 1
     static constexpr int32_t kNoTalk = -1;
 
-    CActorHumanNpc(void) noexcept : CActorModelBase(kChannels) { SetKind(Kind_Person); }
+    /** @brief The sizes are of 0x1401EE540 (read). */
+    CActorHumanNpc(void);
 
     /**
      * @brief What is said when the player speaks to them; kNoTalk takes it away. With the first one there the button can be used.
@@ -54,15 +57,24 @@ public:
     /** @brief The motion in which they stand when nothing else is asked of them. */
     void SetStanding(int32_t Motion) noexcept { m_Standing = Motion; }
 
-    /** @brief ScriptActors::PlayMotion with the number of the motion; without one it is over at once. */
-    void PlayForScript(int32_t Motion, int32_t Count, const char* pFunction);
+    /** @brief 372: 0x1401EE3A0 (read). */
+    bool HandleStateMessage(const StateMessage& Message) override { return m_Wishes.HandleMessage(Message); }
 
-    /**
-     * @brief Between the two the script says what they do, thing after thing, and they do nothing by themselves. Retail tells their state
-     * machine so, with 0x1D and 0x14: 0x14070B2B0 and 0x1406E8BC0 (read). At the end they stand again as they did (inferred).
-     */
-    void SetScriptMode(bool IsOn);
-    bool IsInScriptMode(void) const noexcept { return m_bIsInScriptMode; }
+    /** @brief Whether a script leads them. */
+    bool IsLed(void) const noexcept { return dynamic_cast<const CStateScript_Human*>(m_Wishes.GetCurrent()) != nullptr; }
+
+    /** @brief Like others with a number of their own, if the model can: in 0x140311500 (read). */
+    MotionNumber GetStandNumber(void) override
+    {
+        return HasMotion(MotionNumber::PersonStand) ? MotionNumber::PersonStand : MotionNumber::Stand;
+    }
+
+    /** @brief 386: 0x1401EFCE0 (read), but for those who speak. */
+    void StandIdly(void) override;
+
+    /** @brief 157 and 158: 0x1401EFA80 and 0x1401F0D00 (read): first what they want, then how they move. */
+    bool ExecuteFourth(float Seconds) override;
+    void UpdateModel(float Seconds) override;
 
     /** @brief From how near the player can speak to them. +0x16DDC, which slot 417 (0x1401EE220) gives. */
     void SetTalkDistance(float Distance) noexcept { m_TalkDistance = Distance; }
@@ -74,13 +86,10 @@ public:
     static constexpr float kFarShowDistance = 30.0f;  // 0x140D4F0B0, for a talk of the kind 2 (0x1404DFAC0)
 
 protected:
-    bool ExecuteThird(float Seconds) override;
     void AdjustPose(float Seconds) override { m_HeadLook.Turn(Seconds, *this); }
     void OnRemove(void) override;
 
 private:
-    static constexpr int32_t kChannels = 2;
-
     void HangTarget(float ShowDistance);
 
     std::array<int32_t, kTalkCount> m_Talks = { kNoTalk, kNoTalk }; // +0x15A48, 0x768 bytes apart
@@ -88,12 +97,9 @@ private:
     bool m_bIsBusy = false;
     float m_TalkDistance = 0.0f;                                    // +0x16DDC
     bool m_bIsSpokenTo = false;
-    bool m_bIsInScriptMode = false;
     HeadLook m_HeadLook;                                            // +0x15720
 
     int32_t m_Standing = tp::mot::MotionPackages::kNoMotion;
-    int32_t m_ScriptMotion = tp::mot::MotionPackages::kNoMotion;
-    int32_t m_ScriptCount = 0;     // how often it still plays
-    bool m_bWaitsForEnd = false;   // of a motion that a script has asked for
-    std::string m_ScriptFunction;  // called then
+
+    CStateMachine<CActorVehicle> m_Wishes; // +0x16E20, what they want
 };

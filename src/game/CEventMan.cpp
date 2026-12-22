@@ -1,0 +1,491 @@
+#include "game/CEventMan.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+#include "capgras/ByteRange.h"
+#include "capgras/Log.h"
+#include "game/AssetManager.h"
+#include "game/CCamera.h"
+#include "game/CPathCamera.h"
+#include "game/CSnowCamera.h"
+#include "game/PlayableManager.h"
+#include "game/ScreenFade.h"
+#include "game/ScriptSounds.h"
+#include "game/SnowEffectMan.h"
+#include "game/StageEnvironmentManager.h"
+#include "game/WindAreaSettingMan.h"
+#include "libtp/res/ResFile.h"
+
+using tp::effect_lib::CEmtCameraPlayer;
+using tp::effect_lib::EmtHeader;
+
+static constexpr float kFramesPerSecond = 60.0f;
+static constexpr float kSecondsPerFrame = 1.0f / kFramesPerSecond; // 0x140ABDC14
+
+static std::string MakeLower(std::string Text)
+{
+    std::transform(Text.begin(), Text.end(), Text.begin(), [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
+
+    return Text;
+}
+
+CEventMan& CEventMan::GetInstance(void)
+{
+    static CEventMan s_Instance;
+
+    return s_Instance;
+}
+
+// ---- Loading ----------------------------------------------------------------------------------------------------------------------------
+
+void CEventMan::Load(const char* pName)
+{
+    ReleaseNow();
+    m_Name = pName;
+    m_SoundName.clear();
+
+    SnowEffectMan::GetInstance().LoadPack(pName);
+
+    const std::string Pack = MakeLower("snow/event/" + m_Name + "/event_scrl");
+    m_TextPack = AssetManager::GetInstance().Load(AssetManager::Owner::EventScene, Pack.c_str());
+    m_LoadStep = m_TextPack ? LoadStep::Text : LoadStep::Failed;
+}
+
+void CEventMan::LoadParts(void)
+{
+    const auto* const pText = dynamic_cast<const tp::res::ResFile*>(m_TextPack->Find(tp::fnd::HashTextPtr("event.scrl")));
+
+    if (pText == nullptr)
+    {
+        capgras::NotBuilt(0x140394520, "scenes that have only lists of commands and no text");
+        return;
+    }
+
+    m_Text = ReadEventSceneText(pText->GetHeader());
+
+    for (const EventBlock& Cut : m_Text.m_Cuts)
+    {
+        const std::string Pack = MakeLower("snow/event/" + m_Name + "/" + Cut.m_Camera.m_File + "_emtl");
+        m_CameraPacks.try_emplace(Cut.m_Camera.m_File, AssetManager::GetInstance().Load(AssetManager::Owner::EventScene, Pack.c_str()));
+    }
+
+    if (!StageEnvironmentManager::GetInstance().AddEventStage(m_Name.c_str()))
+    {
+        capgras::Log("%s: there are no surroundings", m_Name.c_str());
+    }
+
+    snow::WindAreaSettingMan::GetInstance().AddEventStage(m_Name.c_str());
+}
+
+/** @brief The animation is the only file of its PACK, whatever its name. */
+std::map<std::string, CEmtCameraPlayer> CEventMan::FindCameras(void) const
+{
+    std::map<std::string, CEmtCameraPlayer> Cameras;
+
+    for (const auto& [Name, Pack] : m_CameraPacks)
+    {
+        const tp::res::ResFile* pFile = nullptr;
+
+        for (size_t Index = 0; Pack && Pack->IsReady() && pFile == nullptr && Index < Pack->GetResources().size(); ++Index)
+        {
+            pFile = dynamic_cast<const tp::res::ResFile*>(Pack->GetResources()[Index].get());
+        }
+
+        if (pFile == nullptr)
+        {
+            capgras::Log("%s: there is no camera %s", m_Name.c_str(), Name.c_str());
+            continue;
+        }
+
+        const std::span<const uint8_t> File = pFile->GetHeader();
+        const auto* const pHeader = reinterpret_cast<const EmtHeader*>(File.data());
+        Cameras.insert_or_assign(Name, CEmtCameraPlayer(capgras::ByteRange(File.data(), File.size()), pHeader));
+    }
+
+    return Cameras;
+}
+
+void CEventMan::SetScene(EventSceneText Text, std::map<std::string, CEmtCameraPlayer> Cameras)
+{
+    m_Text = std::move(Text);
+    m_Cameras = std::move(Cameras);
+    m_LoadStep = !m_Text.m_Cuts.empty() ? LoadStep::Done : LoadStep::Failed;
+    capgras::Log("%s: %zu cuts, %.2f s", m_Name.c_str(), m_Text.m_Cuts.size(), m_Text.m_Length);
+}
+
+void CEventMan::UpdateLoading(void)
+{
+    if (m_LoadStep == LoadStep::Text && !m_TextPack->IsLoading())
+    {
+        m_LoadStep = m_TextPack->IsReady() ? LoadStep::Parts : LoadStep::Failed;
+
+        if (m_LoadStep == LoadStep::Parts)
+        {
+            LoadParts();
+        }
+    }
+
+    if (m_LoadStep == LoadStep::Parts && !AssetManager::GetInstance().IsLoading(AssetManager::Owner::EventScene) &&
+        !SnowEffectMan::GetInstance().IsLoading())
+    {
+        SetScene(std::move(m_Text), FindCameras());
+    }
+}
+
+// ---- The beginning ----------------------------------------------------------------------------------------------------------------------
+
+void CEventMan::SetCamera(const EventBlock& Cut)
+{
+    CPathCamera& Camera = CPathCamera::GetInstance();
+    const auto Path = m_Cameras.find(Cut.m_Camera.m_File);
+
+    if (Path == m_Cameras.end() || !Camera.SetPath(Path->second))
+    {
+        capgras::Log("%s: cut %d has no camera", m_Name.c_str(), m_Cut + 1);
+    }
+
+    Camera.SetPlace(Cut.m_Camera.m_Place.GetMatrix());
+    Camera.Start(static_cast<float>(Cut.m_Camera.m_Start), static_cast<float>(Cut.m_Camera.m_Start + Cut.m_Camera.m_Length));
+}
+
+/** @brief 0x14039C2E0 (read), as far as it is built. */
+void CEventMan::BeginBlock(const EventBlock& Block)
+{
+    static constexpr float kFar = 2500.0f;
+
+    if (&Block != &m_Text.m_Scene)
+    {
+        CameraManager::GetInstance().SetClipPlanes(Block.m_NearClip, kFar);
+    }
+
+    Run(Block, 0.0f, -1.0f, true);
+}
+
+bool CEventMan::Start(const StartValues& Values)
+{
+    if (!IsLoaded())
+    {
+        return false;
+    }
+
+    m_Values = Values;
+    m_Cut = 0;
+    m_SceneTime = m_TimeInCut = m_WholeTimeInCut = 0.0;
+    m_bIsRunning = true;
+    m_bIsSkipped = m_bIsSkipWanted = false;
+    m_FramesToRelease = 0;
+    m_Clock = {};
+    m_SoundName = MakeLower(m_SoundName.empty() ? "ma_" + m_Name : m_SoundName);
+    m_AreaBefore = StageEnvironmentManager::GetInstance().GetNumber();
+    m_WindBefore = snow::WindAreaSettingMan::GetInstance().GetNumber();
+
+    CameraManager& Cameras = CameraManager::GetInstance();
+    CPathCamera& Camera = CPathCamera::GetInstance();
+    Cameras.Remove(Camera);
+    Cameras.Add(Camera);
+    Cameras.SetActive(Camera, Values.m_CameraBlendIn, CameraBlend::FromPicture);
+
+    // Whoever is played is not there, unless a cut takes them for one of its actors.
+    if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
+    {
+        m_bWasPlayerShown = pPlayer->IsShown();
+        pPlayer->SetShown(false);
+    }
+
+    SetCamera(m_Text.m_Cuts[0]);
+    Camera.MoveTo(static_cast<float>(m_Text.m_Cuts[0].m_Camera.m_Start));
+    BeginBlock(m_Text.m_Scene);
+    BeginBlock(m_Text.m_Cuts[0]);
+    capgras::Log("%s begins", m_Name.c_str());
+
+    return true;
+}
+
+void CEventMan::JumpTo(int32_t Cut)
+{
+    if (Cut < 0 || Cut >= static_cast<int32_t>(m_Text.m_Cuts.size()))
+    {
+        return;
+    }
+
+    const EventBlock& Next = m_Text.m_Cuts[Cut];
+    m_Cut = Cut;
+    m_TimeInCut = m_WholeTimeInCut = 0.0;
+    m_SceneTime = Next.m_Beginning;
+    SetCamera(Next);
+    BeginBlock(Next);
+}
+
+// ---- The clock --------------------------------------------------------------------------------------------------------------------------
+
+double CEventMan::GetStep(double DeltaSeconds)
+{
+    CAudioMan& Audio = CAudioMan::GetInstance();
+
+    if (!Audio.IsPlaying(m_Clock.m_Sound))
+    {
+        m_Clock.m_Sound = Audio.FindScene(m_SoundName.c_str());
+    }
+
+    const bool IsPlaying = Audio.IsPlaying(m_Clock.m_Sound);
+
+    if (!m_Clock.m_bWasAsked || IsPlaying != m_Clock.m_bWasPlaying)
+    {
+        capgras::Log("%s, %.2f s: its clock is %s", m_Name.c_str(), m_SceneTime, IsPlaying ? "the sound" : "the time of the frames");
+        m_Clock.m_bWasAsked = true;
+        m_Clock.m_bWasPlaying = IsPlaying;
+    }
+
+    if (!IsPlaying)
+    {
+        return DeltaSeconds;
+    }
+
+    const double Step = std::max(Audio.GetPosition(m_Clock.m_Sound) - m_Clock.m_Position, 0.0);
+    m_Clock.m_Position += Step;
+
+    return Step;
+}
+
+bool CEventMan::UpdateSkip(void)
+{
+    static constexpr float kMostSeconds = 1.0f;  // +0x27190C
+    static constexpr float kNearlyThere = 0.8f;  // 0x140D4F088
+    static constexpr size_t kSoundSlot = 7;      // the one of _PlayMa in the scripts
+    static constexpr auto kColour = ScreenFade::Colour::Black; // +0x271908
+
+    ScreenFade& Fade = ScreenFade::GetSceneInstance();
+
+    if (!m_bIsSkipWanted)
+    {
+        return false;
+    }
+
+    if (!m_bIsSkipped)
+    {
+        // As long as the cut goes on if that is nearly as long, and never beyond the end of the scene.
+        const EventCamera& Camera = m_Text.m_Cuts[m_Cut].m_Camera;
+        const float ToEnd = m_Text.m_Length - static_cast<float>(m_SceneTime);
+        const auto ToCutEnd = static_cast<float>(Camera.m_Length - m_TimeInCut);
+        const float Share = ToCutEnd / kMostSeconds;
+        const float Wanted = Share < 1.0f && Share > kNearlyThere ? ToCutEnd : kMostSeconds;
+        float Seconds = kMostSeconds > ToEnd ? ToEnd - kSecondsPerFrame : kMostSeconds;
+
+        if (Seconds > Wanted)
+        {
+            Seconds = Wanted - kSecondsPerFrame;
+        }
+
+        m_bIsSkipped = true;
+        Fade.HidePicture(kColour, Seconds);
+        ScriptSounds::GetInstance().StopSe(kSoundSlot, Seconds);
+
+        return false;
+    }
+
+    if (!Fade.IsDone())
+    {
+        return false;
+    }
+
+    Finish(true);
+
+    return true;
+}
+
+void CEventMan::NextCut(double TimeInCut)
+{
+    ++m_Cut;
+    m_TimeInCut = m_WholeTimeInCut = TimeInCut;
+
+    const EventBlock& Next = m_Text.m_Cuts[m_Cut];
+    SetCamera(Next);
+    CPathCamera::GetInstance().MoveTo(static_cast<float>(Next.m_Camera.m_Start));
+    BeginBlock(Next);
+}
+
+float CEventMan::Execute(float DeltaSeconds)
+{
+    static constexpr double kAlmostOne = 0.9999989867210388; // 0x140B86198
+    static constexpr double kOne = 1.0;
+
+    UpdateLoading();
+
+    if (m_FramesToRelease > 0)
+    {
+        if (--m_FramesToRelease == 0)
+        {
+            ReleaseNow();
+        }
+
+        return DeltaSeconds;
+    }
+
+    if (!m_bIsRunning)
+    {
+        return DeltaSeconds;
+    }
+
+    const double Step = GetStep(DeltaSeconds);
+
+    if (UpdateSkip())
+    {
+        return DeltaSeconds;
+    }
+
+    const double SceneBefore = m_SceneTime;
+    double Before = m_TimeInCut;
+    const EventBlock* pCut = &m_Text.m_Cuts[m_Cut];
+
+    m_WholeTimeInCut += Step;
+    m_TimeInCut = std::min(m_TimeInCut + Step, pCut->m_Camera.m_Length);
+    m_SceneTime = pCut->m_Beginning + m_TimeInCut;
+
+    if (CPathCamera::GetInstance().HasEnded())
+    {
+        if (m_Cut + 1 >= static_cast<int32_t>(m_Text.m_Cuts.size()) || pCut->m_bIsLast)
+        {
+            Finish(false);
+
+            return DeltaSeconds;
+        }
+
+        const auto Path = m_Cameras.find(pCut->m_Camera.m_File);
+        const double PathLength = Path != m_Cameras.end() ? Path->second.GetLength() - pCut->m_Camera.m_Start : 0.0;
+
+        NextCut(static_cast<float>(std::max(m_WholeTimeInCut - std::min(PathLength, pCut->m_Camera.m_Length), 0.0)));
+        pCut = &m_Text.m_Cuts[m_Cut];
+        Before = 0.0;
+    }
+
+    const float Passed = static_cast<float>(std::max(m_TimeInCut - Before, 0.0));
+
+    // The last frame of a cut is not left any more, so that nothing behind it is seen for a moment.
+    const auto LastFrame = static_cast<int32_t>((pCut->m_Camera.m_Length + kAlmostOne - kOne) * kFramesPerSecond);
+    const float Last = static_cast<float>(LastFrame) * kSecondsPerFrame;
+
+    Run(m_Text.m_Scene, static_cast<float>(m_SceneTime), static_cast<float>(SceneBefore), false);
+    Run(*pCut, std::min(static_cast<float>(m_TimeInCut), Last), std::min(static_cast<float>(Before), Last), false);
+    CPathCamera::GetInstance().MoveTo(static_cast<float>(pCut->m_Camera.m_Start + m_TimeInCut));
+
+    return Passed;
+}
+
+/** @brief Whether something begins now: at the start of a block what stands at its beginning, later what lies between the two times. */
+static bool IsDue(float Start, float Now, float Before, bool IsFirst) noexcept
+{
+    static constexpr float kBeginning = 1.1920929e-07f; // 0x140AC7310
+
+    return (IsFirst && Start <= kBeginning) || (Start > Before && Start <= Now);
+}
+
+void CEventMan::Run(const EventBlock& Block, float Now, float Before, bool IsFirst)
+{
+    for (const EventAreaChange& Change : Block.m_Areas)
+    {
+        if (IsDue(Change.m_Start, Now, Before, IsFirst))
+        {
+            StageEnvironmentManager::GetInstance().ChangeTo(Change.m_Number, Change.m_Seconds);
+            snow::WindAreaSettingMan::GetInstance().ChangeTo(Change.m_WindNumber, Change.m_Seconds);
+        }
+    }
+
+    // The one of a skipped scene must not be disturbed.
+    if (m_bIsSkipped)
+    {
+        return;
+    }
+
+    for (const EventFade& Fade : Block.m_Fades)
+    {
+        if (IsDue(Fade.m_Start, Now, Before, IsFirst))
+        {
+            ScreenFade& Picture = ScreenFade::GetSceneInstance();
+            const auto Colour = static_cast<ScreenFade::Colour>(Fade.m_Colour);
+            const float Seconds = Fade.m_End - Fade.m_Start;
+            Fade.m_bShowsPicture ? Picture.ShowPicture(Colour, Seconds) : Picture.HidePicture(Colour, Seconds);
+        }
+    }
+}
+
+// ---- The end ----------------------------------------------------------------------------------------------------------------------------
+
+void CEventMan::Finish(bool IsSkipped)
+{
+    if (!m_bIsRunning)
+    {
+        return;
+    }
+
+    m_bIsRunning = false;
+    CPathCamera::GetInstance().Stop();
+
+    if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
+    {
+        pPlayer->SetShown(m_bWasPlayerShown);
+    }
+
+    capgras::Log("%s is over after %.2f s, in cut %d%s", m_Name.c_str(), m_SceneTime, m_Cut + 1, IsSkipped ? "; it was skipped" : "");
+}
+
+void CEventMan::Release(int32_t Frames)
+{
+    Finish(false);
+    m_FramesToRelease = Frames;
+
+    if (Frames <= 0)
+    {
+        ReleaseNow();
+    }
+}
+
+void CEventMan::ReleaseNow(void)
+{
+    static constexpr float kSecondsBack = 1.0f;
+    static constexpr float kDelay = 0.3f;
+
+    CameraManager& Cameras = CameraManager::GetInstance();
+
+    if (IsLoaded() && Cameras.IsActive(CPathCamera::GetInstance()))
+    {
+        Cameras.ResetClipPlanes();
+        Cameras.SetActive(CSnowCamera::GetInstance(), m_Values.m_CameraBlendOut, CameraBlend::FromPicture);
+
+        if (snow::PlayableManager::GetInstance().GetPlayer() != nullptr)
+        {
+            CSnowCamera::GetInstance().LookFromBehind();
+        }
+
+        if (m_Values.m_bRestoresArea)
+        {
+            // At once behind a fade, where nobody sees it.
+            const float Seconds = ScreenFade::GetSceneInstance().GetCover() > 0.0f || ScreenFade::GetInstance().GetCover() > 0.0f
+                                      ? 0.0f
+                                      : kSecondsBack;
+            StageEnvironmentManager::GetInstance().ChangeTo(m_AreaBefore, Seconds);
+            snow::WindAreaSettingMan::GetInstance().ChangeTo(m_WindBefore, Seconds);
+        }
+
+        if (m_Values.m_bShowsPicture)
+        {
+            for (ScreenFade* const pFade : { &ScreenFade::GetSceneInstance(), &ScreenFade::GetInstance() })
+            {
+                if (pFade->GetCover() > 0.0f)
+                {
+                    pFade->ShowPictureLater(kSecondsBack, kDelay);
+                }
+            }
+        }
+    }
+
+    m_bIsRunning = false;
+    m_FramesToRelease = 0;
+    m_LoadStep = LoadStep::Nothing;
+    m_Text = {};
+    m_Cameras.clear();
+    m_CameraPacks.clear();
+    m_TextPack.Reset();
+    AssetManager::GetInstance().Release(AssetManager::Owner::EventScene);
+}
