@@ -226,7 +226,7 @@ Compared in the same way (measured):
 
 The places with a button were only read, not compared.
 
-Up to the end of `start` the maps' scripts reach **276** different commands, and **201** of them are built, which make 96 of 100 calls
+Up to the end of `start` the maps' scripts reach **276** different commands, and **204** of them are built, which make 96 of 100 calls
 there. That is the measure of progress; the tool prints it, together with what the scripts do in the ten seconds after that.
 
 ## 8. tagscript, the language of the actors

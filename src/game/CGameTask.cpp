@@ -17,6 +17,7 @@
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
 #include "game/CameraShaker.h"
+#include "game/CompanionMan.h"
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
@@ -62,8 +63,8 @@ static bool AreFilesLoading(void)
 {
     return StageEnvironmentManager::GetInstance().IsLoading() || snow::WindAreaSettingMan::GetInstance().IsLoading() ||
            snow::app_physics_bone_manager::GetInstance().IsLoading() || CSnowCamera::GetInstance().AreFilesLoading() ||
-           camera_shaker::GetInstance().AreFilesLoading() ||
-           WeaponMan::GetInstance().AreFilesLoading() || FlagPoints::GetInstance().IsLoading();
+           camera_shaker::GetInstance().AreFilesLoading() || WeaponMan::GetInstance().AreFilesLoading() ||
+           CompanionMan::GetInstance().IsLoading() || FlagPoints::GetInstance().IsLoading();
 }
 
 void CGameTask::Update(float DeltaSeconds)
@@ -111,6 +112,7 @@ void CGameTask::Update(float DeltaSeconds)
             camera_shaker::GetInstance().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
+            CompanionMan::GetInstance().Load();
             FlagPoints::GetInstance().LoadFiles();
 
             if (!CScriptMan::GetInstance().IsRunningPhases())
@@ -209,6 +211,7 @@ void CGameTask::Update(float DeltaSeconds)
             capgras::Log("the player uses what is there");
         }
 
+        GameMenus::GetInstance().UpdateShop();
         GameMenus::GetInstance().UpdateLargeMap(InputManager::GetInstance().GetMenuInput());
         GameMenus::GetInstance().UpdateHome(InputManager::GetInstance().GetMenuInput(), InputManager::GetInstance().IsWindowActive());
         SkipMan::GetInstance().Update(DeltaSeconds, InputManager::GetInstance().GetSkipInput());
@@ -359,6 +362,7 @@ void CGameTask::PlacePlayer(void)
 
     Players.GetPlayer()->PlaceAt(Place, true);
     Players.Begin();
+    CompanionMan::GetInstance().BeginMap(*Players.GetPlayer());
 
     CSnowCamera& Camera = CSnowCamera::GetInstance();
     Camera.Follow(*Players.GetPlayer(), Players.GetPlayer()->GetPlayerNumber() == snow::PlayerSeed::kBoy);
@@ -406,6 +410,13 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     snow::WindAreaSettingMan::GetInstance().Update(DeltaSeconds);
     DamageMan::GetInstance().Clear();
     Actors.DeleteRemoved();
+
+    // Behind an information window, for one, everybody stands still.
+    if ((CScriptMan::GetInstance().GetPause() & CScriptMan::Pause_Fight) != 0)
+    {
+        return;
+    }
+
     StateMessages::GetInstance().Update(DeltaSeconds);
     Actors.PrepareExecute(DeltaSeconds);
     Players.Update(DeltaSeconds);
@@ -457,6 +468,7 @@ void CGameTask::ReleaseMap(void)
     snow::BattleStatus::GetInstance().Clear();
     LevelCameras::GetInstance().Unload();
     CameraManager::GetInstance().GetShakes().StopAll(); // in 0x140346320 (read); that it is called here is inferred
+    CompanionMan::GetInstance().EndMap();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     CollisionWorld::GetInstance().RemoveAll();

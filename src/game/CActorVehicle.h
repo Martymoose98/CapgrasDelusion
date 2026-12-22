@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "game/CActorBodyBase.h"
+#include "game/CAttacker.h"
 #include "game/CParamSetForVehicle.h"
 #include "game/CRunner.h"
 #include "game/CStateMachine.h"
@@ -107,6 +108,40 @@ public:
     /** @brief With its model, its place and its numbers it begins to do something. A part of 162 (0x1400E2170). */
     virtual void Begin(void) {}
 
+    /** @brief How an enemy behaves, out of its row in the tables: EnemyParam. At +0x16DB0. */
+    struct Habits
+    {
+        float m_SightDistance = 0.0f; // metres
+        float m_SightAngle = 0.0f;    // degrees, all of it (inferred)
+        float m_Eagerness = -1.0f;    // percent
+        float m_AttackWish = 0.0f;
+    };
+
+    /** @param Variant the last digit of its model's name, by which classes tell their models apart. +0x150B0 */
+    void SetHabits(const Habits& New, int32_t Variant) noexcept;
+    const Habits& GetHabits(void) const noexcept { return m_Habits; }
+    int32_t GetVariant(void) const noexcept { return m_Variant; }
+
+    /** @brief Whoever it is after, as long as they live. In the place of the list at +0x15568, which was not read: ours knows only the
+     * player, whom it sees or who has hit it. */
+    const CActor* FindTarget(void);
+
+    /** @brief A throw of the dice. 0x1402A41F0 (read), but for its timer 3 (slot 114), with which the wish is a quarter greater: who starts
+     * that one was not read. */
+    bool WantsToAttack(void) const noexcept;
+
+    CAttacker& GetAttacker(void) noexcept { return m_Attacker; }
+
+    /**
+     * @brief 331: what it strikes with in this frame of a motion.
+     * @return false for nothing. Then the next hit is a new blow.
+     */
+    virtual bool GetAttackHits(CAttacker::Hits& /*Hits*/, MotionNumber /*Motion*/, float /*Frame*/) const { return false; }
+
+    /** @brief The number of the motion that plays, if it was begun by one, and how far it is. +0x8CC0. */
+    std::optional<MotionNumber> GetPlayingNumber(void) const noexcept { return m_PlayingNumber; }
+    float GetMotionFrame(void);
+
     bool HasHitFlag(HitFlag Which) const noexcept { return (m_HitFlags & static_cast<uint32_t>(Which)) != 0; }
 
     /** @brief 366 and 367: how much life a hit has to cost until it flinches, or falls down. 0x14019F240 and 0x14019F200 (read). */
@@ -200,6 +235,11 @@ private:
     void RaiseHitFlags(const DamageInfo& Hit, const DamageResult& Result) noexcept;
 
     std::array<std::optional<int32_t>, static_cast<size_t>(MotionNumber::Count)> m_MotionsByNumber; // looked for once
+    std::optional<MotionNumber> m_PlayingNumber; // +0x8CC0
+    CAttacker m_Attacker;
+    Habits m_Habits;
+    int32_t m_Variant = 0;       // +0x150B0
+    Handle m_Target;
     uint32_t m_HitFlags = 0;     // +0x15888
     bool m_bIsLying = false;     // +0x15905
     bool m_bHasVanished = false; // +0x14FDC

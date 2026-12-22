@@ -7,6 +7,7 @@
 #include "capgras/Log.h"
 #include "game/ActorPlayable.h"
 #include "game/CActorHumanNpc.h"
+#include "game/CActorPartner.h"
 #include "game/CFixPositionCamera.h"
 #include "game/CSnowCamera.h"
 #include "game/CScriptMan.h"
@@ -257,6 +258,12 @@ static void Act(ScriptCall& Call, ScriptAction Action)
         return;
     }
 
+    if (auto* const pPartner = dynamic_cast<CActorPartner*>(pActor))
+    {
+        pPartner->DoForScript(std::move(Action));
+        return;
+    }
+
     if (pActor != nullptr && Action.m_OnDone)
     {
         Action.m_OnDone();
@@ -287,6 +294,10 @@ static void EndScriptMode(ScriptCall& Call)
     else if (auto* const pPerson = dynamic_cast<CActorHumanNpc*>(pActor))
     {
         pPerson->SetScriptMode(false);
+    }
+    else if (auto* const pPartner = dynamic_cast<CActorPartner*>(pActor))
+    {
+        pPartner->DoForScript({});
     }
 }
 
@@ -334,7 +345,9 @@ static void TurnTo(ScriptCall& Call)
 template <size_t StartFrame, size_t BlendFrames, size_t Function>
 static void PlayMotion(ScriptCall& Call)
 {
-    if (dynamic_cast<ActorPlayable*>(ScriptActors::GetInstance().FindUnique(Call.GetInt(0))) == nullptr)
+    const CActor* const pActor = ScriptActors::GetInstance().FindUnique(Call.GetInt(0));
+
+    if (dynamic_cast<const ActorPlayable*>(pActor) == nullptr && dynamic_cast<const CActorPartner*>(pActor) == nullptr)
     {
         ScriptActors::GetInstance().PlayMotion(Call.GetInt(0), Call.GetText(1), Call.GetInt(2), Call.GetText(Function));
         return;

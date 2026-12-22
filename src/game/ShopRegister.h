@@ -7,7 +7,7 @@
 
 /**
  * @brief What the scripts of a map have put on sale. A part of the object at 0x14277EE50, whose name is not known; the name is ours. The
- * menu in which it is bought is not built.
+ * menu in which it is bought is ShopMenuRootSequence.
  */
 class ShopRegister
 {

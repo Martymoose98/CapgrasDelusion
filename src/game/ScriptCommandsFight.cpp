@@ -3,6 +3,7 @@
 #include "capgras/Log.h"
 #include "game/CActorVehicle.h"
 #include "game/CPlayerParam.h"
+#include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
 
 /** @brief Commands about fighting. */
@@ -30,7 +31,17 @@ static void SetUniqueActorLevel(ScriptCall& Call)
                  Numbers.GetAttack());
 }
 
+/** @brief 0x1406FF670 (read). */
+static void SetPlayerForceNextDamageTumble(ScriptCall& Call)
+{
+    if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
+    {
+        pPlayer->SetThrownByNextHit(Call.GetInt(0) != 0);
+    }
+}
+
 static constexpr ScriptCommand kFightCommands[] = {
+    { "_SetPlayerForceNextDamageTumble", &SetPlayerForceNextDamageTumble },
     { "_SetUniqueActorLevel", &SetUniqueActorLevel },
 };
 

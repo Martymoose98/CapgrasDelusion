@@ -9,6 +9,7 @@
 #include "game/LerpParameter.h"
 #include "game/PlayerNeckController.h"
 #include "game/PlayerInput.h"
+#include "game/PlayerSpec.h"
 #include "game/ScriptAction.h"
 #include "game/TargetFinder.h"
 #include "game/TargetTurn.h"
@@ -16,10 +17,8 @@
 namespace snow
 {
 
-struct DamageSpec;
-struct HitRates;
-struct PlayerCommonSpec;
 struct PlayerSeed;
+enum class Reeling : int32_t;
 
 /** @brief Retail's bits for what the player may not do. The names are ours. */
 enum Forbidden : uint32_t
@@ -68,6 +67,9 @@ public:
     /** @brief 370: how it takes hits. 0x140673FF0 (read). The row has to stay. */
     void SetDamageSpec(const DamageSpec& Spec) noexcept { m_pDamageSpec = &Spec; }
 
+    /** @brief The next hit throws it over, however weak it is. For a script. */
+    void SetThrownByNextHit(bool Value) noexcept { m_bIsThrownByNextHit = Value; }
+
     /** @brief Whom its blows are meant for. +0x64038. */
     TargetFinder& GetTargetFinder(void) noexcept { return m_Targets; }
     const TargetFinder& GetTargetFinder(void) const noexcept { return m_Targets; }
@@ -80,8 +82,11 @@ public:
     /** @brief 70: enemies and what can be broken, and one more that is not known. 0x1400F88D0 (read). */
     uint32_t GetTargets(void) const noexcept override { return Kind_Unknown001 | Kind_Enemy | Kind_Unknown800; }
 
-    /** @brief 82 to 84: a ball at each of some bones, out of a table that is not built: 0x1406BBAE0. So it is one round the waist. */
-    float GetHitBallRadius(int32_t /*Ball*/) const noexcept override { return GetRadius(); }
+    /** @brief 82 to 84: a ball at each of some bones, for 0x1406BBAE0, 0x1406BBB10 and 0x1406BBA50 (read). Not built: that an action has
+     * others (DamageCollisionOverride, 0x14067AF80). */
+    int32_t GetHitBallCount(void) const noexcept override;
+    float GetHitBallRadius(int32_t Ball) const noexcept override;
+    tp::K_MATH::CVector GetHitBallCenter(int32_t Ball) const noexcept override;
 
     /** @brief The places on it for weapons and more: those of its clothes, which go first, and the others. Part of 0x1406CCE20 (read). */
     void SetParts(const PlayerParts* pOfClothes, const PlayerParts* pCommon) noexcept;
@@ -250,9 +255,8 @@ protected:
     /** @brief 166: 0x1406C3F60 (read), but for other actors that are walls. */
     void OnWall(const CollisionHit& Wall) override;
 
-    /** @brief 171: 0x1406C7B90 (read in parts): the numbers, and the time without hits. */
+    /** @brief 171: 0x1406C7B90 (read), but for the guard and for riding. In PlayerHits.cpp. */
     bool TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball) override;
-    void OnDeath(void) override;
 
     bool ExecuteThird(float Seconds) override;
 
@@ -280,6 +284,12 @@ private:
 
     bool DecideBlow(Wish Which);
 
+    // A hit, in PlayerHits.cpp.
+    const DamageSpec::HitBall* FindHitBall(int32_t Ball) const noexcept;
+    Reeling ChooseReeling(DamageInfo& Hit, uint32_t& Answers) const noexcept;
+    void Bleed(void);
+    void PushByHit(const DamageInfo& Hit);
+
     /** @brief The button that locks on to somebody, lets go again, or turns the camera behind the player. 0x1406B5B20 (read), but for going
      * from one to the next. */
     void UpdateLockOn(void) noexcept;
@@ -301,6 +311,7 @@ private:
     ButtonStates m_KeptButtons;                  // +0x15E48
     bool m_bKeepsWishes = false;                 // +0x15FB8
     bool m_bIsLimited = false;                   // +0x6B774
+    bool m_bIsThrownByNextHit = false;           // +0x6B749
     const PlayerCommonSpec* m_pCommon = nullptr; // +0x64008
     TargetFinder m_Targets;                      // +0x64038
     TargetTurn m_TargetTurn;

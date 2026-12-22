@@ -69,6 +69,9 @@ void BattleGaugeWidget::SetFiles(const tp::res::ResourcePack& Pack, const Layers
     }
 
     m_Root->PlayMarker("hide");
+
+    // Without a marker all of it would repeat, with the flash of a recovery every ten seconds.
+    m_pRecovery->PlayMarker("none");
 }
 
 void BattleGaugeWidget::Finalize(void) noexcept

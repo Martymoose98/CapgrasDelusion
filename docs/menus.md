@@ -18,7 +18,7 @@ the type information.
 | 4, 5 | `LostWhiteBookSequence`, `ResurrectWhiteBookSequence` | the book goes and comes back | - |
 | 6 | `RecordBookRootSequence` | letters and records | - |
 | 7, 8 | `SaveloadMenuRootSequence`, `SystemSaveloadMenuRootSequence` | save files; without the look of the book | 7 |
-| 9 | `ShopMenuRootSequence` | shop | - |
+| 9 | `ShopMenuRootSequence` | shop, and the smith | yes, but for details |
 | 10 | `LargeMapRootSequence` | the map of the place | yes, but for some signs |
 | 11 | `DebolMapRootSequence` | the map of the world | - |
 | 12 | `NameInputRootSequence` | the player's name | yes |
@@ -122,3 +122,28 @@ cuts out. It is there when nothing is paused, nobody speaks, no menu is open and
 from near (16) or from afar (17), by the reach of their talk; the place to save, the ways out and the names of the places behind them. Not
 built: the goal of a quest and who gave it (13, 16), shops (5 to 12), animals (19), ways across the water (2), wells (15), and names that
 change with the story.
+
+## 5. Shops
+
+A script puts things on sale with `_SetShopInfo`, `_SetShopTitle` and `_AddShopItem`, and opens the menu with `_StartShop`, which waits
+until the player has left. `src/game/ShopMenu.h` is what the menu does, `src/game/ShopScreen.h` its picture. All of the game stands still
+meanwhile.
+
+**Buying and selling** (0x1404C0CB0 and the functions of its states, read). Three buttons: buy, sell, leave. The list shows eight things at
+a time. Up and down choose one, left and right how many. The count goes round: beyond the most it is none again, and below none the most
+that fits into the bag and can be paid. Then a question, and only its "yes" moves money and things.
+
+- A price is the thing's own times the share that the script gave, without what is behind the point (0x1400CFCC0, read). When the player
+sells something that the shop sells too, the same share counts; for anything else it is 1 (0x1400D0880, read).
+
+- Not on sale are recipes, keys, documents and weapons that the player has already (0x1400D0B70, read). Nobody buys recipes and keys.
+
+- Weapons are things with numbers from 1000 on, a hundred more for each level. Their prices and texts are in the weapon's own row
+(0x1403B6C22, read).
+
+**The smith** (0x1404C0ED0, 0x1404C21D0, read) is a shop of the other kind. The list has all of the player's weapons that have a level
+left. It takes the price and up to three materials of the next level, and only a weapon for which all of them are there can be chosen
+(0x1403B4ED0, read).
+
+Not built: the pictures of the kinds of things, the bar beside the list, the colour of a value that goes down, the window that says that a
+weapon is better now, and the two other buttons for the count.

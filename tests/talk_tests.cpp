@@ -35,6 +35,7 @@
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptCommands.h"
 #include "game/ScriptManager.h"
+#include "game/ShopMenu.h"
 #include "game/ShopRegister.h"
 #include "game/SystemHome.h"
 #include "game/SystemHomeScreen.h"
@@ -888,6 +889,191 @@ public:
     HomeSound m_LastSound = HomeSound::Close;
 };
 
+/** @brief A shop that is there and gone at once, and writes down what it is asked to show. */
+class FakeShop final : public ShopMenuView
+{
+public:
+    void Open(int32_t Title, bool MakesWeapons) override
+    {
+        m_Title = Title;
+        m_bMakesWeapons = MakesWeapons;
+        m_bIsShown = true;
+    }
+
+    void Close(void) override { m_bIsShown = false; }
+    bool IsOpened(void) const override { return m_bIsShown; }
+    bool IsGone(void) const override { return !m_bIsShown; }
+    void ShowButtons(std::optional<int32_t> Marked) override { m_Button = Marked; }
+    void OpenList(ShopMode) override { m_bHasList = true; }
+    void CloseList(void) override { m_bHasList = false; }
+
+    void ShowRows(ShopMode, std::span<const ShopRow> Rows, int32_t First, int32_t Marked, int32_t Sum) override
+    {
+        m_Rows.assign(Rows.begin(), Rows.end());
+        m_First = First;
+        m_Marked = Marked;
+        m_Sum = Sum;
+    }
+
+    void ShowRefusal(void) override {}
+    void ShowQuestion(ShopMode, std::optional<int32_t> Marked) override { m_Answer = Marked; }
+    int32_t FindButtonAt(float, float) const override { return -1; }
+    int32_t FindPlaceAt(float, float) const override { return -1; }
+    int32_t FindAnswerAt(float, float) const override { return -1; }
+    bool IsConfirmAt(float, float) const override { return false; }
+    void PlaySe(ShopSound Sound) override { m_LastSound = Sound; }
+
+    int32_t m_Title = -1;
+    bool m_bMakesWeapons = false;
+    bool m_bIsShown = false;
+    bool m_bHasList = false;
+    std::optional<int32_t> m_Button;
+    std::optional<int32_t> m_Answer;
+    std::vector<ShopRow> m_Rows;
+    int32_t m_First = 0;
+    int32_t m_Marked = 0;
+    int32_t m_Sum = 0;
+    ShopSound m_LastSound = ShopSound::Back;
+};
+
+/** @brief Buying and selling: what is offered, how many, and for how much. */
+static void TestShop(void)
+{
+    static constexpr float kStepSeconds = 1.0f / 60.0f;
+    static constexpr int32_t kFramesUntilList = 20; // more than the 0.28 seconds
+    static constexpr int32_t kHead[] = { 0x445449, 20091028, 32, 0, 4, 0, 0, 0 };
+    static constexpr ItemRecord kRecords[] = {
+        { 5, ItemRecord::Flag_Usable, 0, 1, 2, 10, 100, 0, {} },
+        { 6, 0x20, 0, 1, 2, -1, 500, 0, {} },
+        { 7, 0x08, 0, 1, 2, 30, 90, 0, {} },
+        { 8, 0x20, 0, 1, 2, 40, 80, 0, {} },
+    };
+    std::vector<uint8_t> Bytes(sizeof(kHead) + sizeof(kRecords));
+    memcpy(Bytes.data(), kHead, sizeof(kHead));
+    memcpy(Bytes.data() + sizeof(kHead), kRecords, sizeof(kRecords));
+    CHECK(CItemDatabase::GetInstance().Load(Bytes));
+
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.AddMoney(1000 - Progress.GetData().m_Money);
+    Progress.SetItemCount(5, 8);
+    Progress.SetItemCount(7, 4);
+    Progress.SetItemCount(8, 1);
+
+    ShopRegister::Shop Shop;
+    Shop.m_bIsThere = true;
+    Shop.m_Title = 3;
+    Shop.m_Items = { { 5, 1.5f }, { 6, 1.0f }, { 8, 1.0f }, { 99, 1.0f } };
+
+    // A key that the player has is not on sale again, and none is bought back; the rate goes for both ways.
+    const std::vector<ShopRow> ToBuy = ShopMenuRootSequence::MakeRowsToBuy(Shop);
+    CHECK(ToBuy.size() == 2 && ToBuy[0].m_Item == 5 && ToBuy[0].m_Price == 150 && ToBuy[0].m_Owned == 8 && ToBuy[0].m_Most == 2);
+    CHECK(ToBuy[1].m_Item == 6 && ToBuy[1].m_Price == 500 && ToBuy[1].m_Most == 1);
+
+    const std::vector<ShopRow> ToSell = ShopMenuRootSequence::MakeRowsToSell(Shop);
+    CHECK(ToSell.size() == 2 && ToSell[0].m_Item == 5 && ToSell[0].m_Price == 15 && ToSell[0].m_Most == 8);
+    CHECK(ToSell[1].m_Item == 7 && ToSell[1].m_Price == 30);
+
+    FakeShop View;
+    ShopMenuRootSequence Menu(View);
+    const auto Press = [&Menu](uint8_t MenuInput::*pButton)
+    {
+        MenuInput Input;
+        Input.m_bIsActive = true;
+        Input.*pButton = BUTTON_PRESSED;
+        Menu.Update(Input, kStepSeconds);
+    };
+    const auto Wait = [&Menu](int32_t Frames)
+    {
+        MenuInput Nothing;
+        Nothing.m_bIsActive = true;
+
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            Menu.Update(Nothing, kStepSeconds);
+        }
+    };
+
+    Menu.Start(Shop);
+    Wait(1);
+    CHECK(View.m_Title == 3 && View.m_Button == 0 && Menu.IsListening());
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(View.m_bHasList && !View.m_Button && View.m_Rows.size() == 2 && !Menu.IsListening());
+    Wait(kFramesUntilList);
+    CHECK(Menu.IsListening());
+
+    // Nothing chosen: nothing to ask. Two fit into the bag; one more and it is none again, one less and it is the most.
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(!View.m_Answer && View.m_LastSound == ShopSound::Refused);
+    Press(&MenuInput::m_KeyRight);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Sum == 300 && View.m_LastSound == ShopSound::Count);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Sum == 0 && View.m_LastSound == ShopSound::Count);
+    Press(&MenuInput::m_KeyLeft);
+    CHECK(View.m_Sum == 300);
+
+    // 500 more can be paid.
+    Press(&MenuInput::m_KeyDown);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Marked == 1 && View.m_Sum == 800);
+
+    // "No" changes nothing but the counts.
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(View.m_Answer == 0);
+    Press(&MenuInput::m_KeyRight);
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(!View.m_Answer && View.m_Sum == 0 && Progress.GetData().m_Money == 1000 && Progress.GetItemCount(6) == 0);
+
+    Press(&MenuInput::m_KeyRight);
+    Press(&MenuInput::m_KeyDecide);
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(Progress.GetData().m_Money == 500 && Progress.GetItemCount(6) == 1 && View.m_Rows.size() == 1);
+
+    // What costs more than there is cannot be chosen.
+    Progress.AddMoney(-400);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Sum == 0 && View.m_LastSound == ShopSound::Refused);
+
+    // Selling, with the button beside it.
+    Press(&MenuInput::m_KeyCancel);
+    CHECK(!View.m_bHasList && View.m_Button == 0);
+    Press(&MenuInput::m_KeyRight);
+    Press(&MenuInput::m_KeyDecide);
+    Wait(kFramesUntilList);
+    Press(&MenuInput::m_KeyRight);
+    Press(&MenuInput::m_KeyDown);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Sum == 45);
+    Press(&MenuInput::m_KeyDecide);
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(Progress.GetData().m_Money == 145 && Progress.GetItemCount(5) == 7 && Progress.GetItemCount(7) == 3);
+
+    Press(&MenuInput::m_KeyCancel);
+    Press(&MenuInput::m_KeyCancel);
+    Wait(1);
+    CHECK(Menu.IsDone() && !View.m_bIsShown);
+
+    // Where weapons are made better there are two buttons, with a gap between them, and without the weapons' file nothing to do.
+    Shop.m_Kind = ShopRegister::Kind::Weapons;
+    Menu.Start(Shop);
+    Wait(1);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_bMakesWeapons && View.m_Button == 2);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Button == 0);
+    Press(&MenuInput::m_KeyLeft);
+    Press(&MenuInput::m_KeyLeft);
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(View.m_bHasList && View.m_Rows.empty());
+
+    for (const ItemRecord& Record : kRecords)
+    {
+        Progress.SetItemCount(Record.m_Number, 0);
+    }
+
+    CItemDatabase::GetInstance().Clear();
+}
+
 /** @brief Where things are on the maps, and that a sign points on the picture where somebody goes in the world. */
 static void TestAreaMaps(void)
 {
@@ -1089,7 +1275,7 @@ static void TestHomeWithoutFocus(void)
     CHECK(Menus.IsOpen(Menu::LargeMap) && Game.IsPlayersMenuOpen());
     Menus.Close(Menu::LargeMap);
 
-    CScriptMan::GetInstance().SetPause(CScriptMan::Pause_Players | CScriptMan::Pause_Others);
+    CScriptMan::GetInstance().SetPause(CScriptMan::Pause_Actors | CScriptMan::Pause_Fight);
     CHECK(!Game.IsPlayersMenuOpen());
     CScriptMan::GetInstance().SetPause(0);
 }
@@ -1198,6 +1384,7 @@ int main(void)
     TestMenus();
     TestHome();
     TestQuickMenu();
+    TestShop();
     TestAreaMaps();
     TestMask();
     TestHomeWithoutFocus(); // the last one: it leaves its menu registered

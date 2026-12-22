@@ -295,38 +295,6 @@ void ActorPlayable::OnActionStart(const char* Name) noexcept
     }
 }
 
-bool ActorPlayable::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
-{
-    static constexpr float kWithoutGuard = 0.1f; // 0x140D4F044
-
-    if (Find(Hit.m_Attacker) == nullptr)
-    {
-        return false;
-    }
-
-    if (Hit.Has(DamageFlag_Unknown1000000) && IsAlive())
-    {
-        CActorBodyBase::TakeHit(Hit, Result, Ball);
-        return true;
-    }
-
-    capgras::NotBuilt(0x1406C7B90, "how the player guards, evades and reels");
-
-    if (!CActorBodyBase::TakeHit(Hit, Result, Ball))
-    {
-        return false;
-    }
-
-    if (Result.Has(DamageResult_Life) && m_pDamageSpec != nullptr && !Hit.IsElectric())
-    {
-        SetUnhittableTime(m_pDamageSpec->m_UnhittableTime * (Result.Has(DamageResult_GuardEmpty) ? kWithoutGuard : 1.0f));
-    }
-
-    return true;
-}
-
-void ActorPlayable::OnDeath(void) { capgras::NotBuilt(0x1400FC210, "the end of the player: the fall and the game over"); }
-
 bool ActorPlayable::AreHandsFree(void) const noexcept
 {
     static constexpr uint32_t kPaused = 0x1;

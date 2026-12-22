@@ -57,6 +57,7 @@ struct ModelChoice
     std::optional<int32_t> m_Weapon;   // the number of the player's; none: the one of the save
     bool m_bDrawsWeapon = false;       // it begins in the hand
     bool m_bHasBook = false;           // the one that flies along, also if the save has none
+    bool m_bHasKaine = false;          // who goes along
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
     bool m_bDashesByItself = false;    // whoever runs for some seconds
     std::string m_Call;                // a function of the map's script, called once when that is ready; empty: none
@@ -101,7 +102,11 @@ public:
     void SetFlags(std::vector<int32_t> Flags) noexcept { m_Flags = std::move(Flags); }
 
     /** @brief What the player has in the map: numbers of things or weapons, and how many. */
-    void SetThings(std::vector<std::pair<int32_t, int32_t>> Things) noexcept { m_Things = std::move(Things); }
+    void SetThings(std::vector<std::pair<int32_t, int32_t>> Things, int32_t Money) noexcept
+    {
+        m_Things = std::move(Things);
+        m_Money = Money;
+    }
 
     /** @brief The same for a caption. */
     void SetCaption(std::optional<int32_t> Number) noexcept { m_Caption = Number; }
@@ -210,6 +215,7 @@ private:
     std::optional<int32_t> m_Caption;
     std::vector<int32_t> m_Flags;
     std::vector<std::pair<int32_t, int32_t>> m_Things;
+    int32_t m_Money = 0;
     ModelChoice m_ModelChoice;
     bool m_bFollowsGame = false;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_ModelPack;
@@ -226,6 +232,7 @@ private:
     size_t m_Hand = 0;      // the step in m_Hands that goes on
     const char* m_pDeed = nullptr; // what the player did in the frame before, with m_Hands
     size_t m_HitCount = 0;         // and how many hits there were
+    int32_t m_PlayerLife = 0;      // the player's, when it was last told
     std::string m_Lives;           // and what life was left to the enemies
     CActor::Handle m_Model; // the character that is shown, one of ActorMan's
     int32_t m_Motion = -1;  // what it does

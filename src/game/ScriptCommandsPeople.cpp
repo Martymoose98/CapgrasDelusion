@@ -8,6 +8,7 @@
 #include "game/CActorDoor.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CActorModelBase.h"
+#include "game/CompanionMan.h"
 #include "game/CScriptMan.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptCallbacks.h"
@@ -303,16 +304,7 @@ static void StartPathScene(ScriptCall& Call)
     ScriptPathScenes::GetInstance().Start(Call.GetInt(0), ScriptCallbacks::MakeRequest(Call.GetText(3)));
 }
 
-/** @brief The area that a person does not leave, or below 0 for none. 0x140703480 (read). */
-static void SetPersonsArea(ScriptCall& Call)
-{
-    if (auto* const pWho = dynamic_cast<CActorVehicle*>(FindActor<true>(Call)))
-    {
-        pWho->SetMoveArea(Call.GetInt(1));
-    }
-}
-
-/** @brief The same for all with this number. 0x1406F5620 (read). */
+/** @brief The area that all with this number do not leave, or below 0 for none. 0x1406F5620 (read). */
 static void SetActorsArea(ScriptCall& Call)
 {
     const ScriptActors& Actors = ScriptActors::GetInstance();
@@ -367,6 +359,13 @@ static void SetActorsMotion(ScriptCall& Call)
 template <bool IsActive>
 static void SetActive(ScriptCall& Call)
 {
+    CompanionMan::GetInstance().SetPresent(static_cast<CompanionMan::Who>(Call.GetInt(0)), IsActive);
+
+    if (ScriptActors::GetInstance().FindPartner(Call.GetInt(0)) != nullptr)
+    {
+        return;
+    }
+
     if (CActor* const pActor = FindActor<true>(Call))
     {
         pActor->SetActive(IsActive);
@@ -476,7 +475,6 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_SetActorScriptActionStay", &LetActorStay },
     { "_SetActorScriptActionTurn", &LetActorTurn },
     { "_SetModelMotion", &SetActorsMotion },
-    { "_SetUniqueActorMoveArea", &SetPersonsArea },
     { "_SetUniqueActorPosition", &SetPosition },
     { "_SetUniqueActorPositionToPoint", &SetPositionToPoint },
     { "_StartActorScriptMode", &SetActorScriptMode<true, false> },

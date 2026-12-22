@@ -24,6 +24,7 @@
 #include "game/CSnowCamera.h"
 #include "game/CTalkWindow.h"
 #include "game/CollisionWorld.h"
+#include "game/CompanionMan.h"
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/GameProgress.h"
@@ -316,6 +317,14 @@ void LevelViewTask::LogDeeds(void) noexcept
         m_Lives = Lives;
     }
 
+    const int32_t Life = Player.GetParameters() != nullptr ? Player.GetParameters()->GetLife() : 0;
+
+    if (Life != m_PlayerLife)
+    {
+        capgras::Log("%.2f s: life of the player: %d", m_PlayedSeconds, Life);
+        m_PlayerLife = Life;
+    }
+
     if (HitCount != m_HitCount)
     {
         capgras::Log("%.2f s: %zu hits in the world", m_PlayedSeconds, HitCount);
@@ -389,7 +398,14 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
 
         if (Step.m_Life)
         {
+            static constexpr int32_t kPlayerDied = 210; // to the map's script, which the game's own end of the player will send
+
             GameProgress::GetInstance().SetLife(*Step.m_Life);
+
+            if (*Step.m_Life <= 0)
+            {
+                ScriptCallbacks::GetInstance().AnnounceMessage(kPlayerDied);
+            }
         }
 
         const snow::ActorPlayable& Player = *snow::PlayableManager::GetInstance().GetPlayer();
@@ -609,12 +625,20 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             GameSaveData& Data = GameProgress::GetInstance().GetData();
             Data.m_Weapon = m_ModelChoice.m_Weapon.value_or(Data.m_Weapon);
             Data.m_bHasWhiteBook = m_ModelChoice.m_bHasBook ? 1 : Data.m_bHasWhiteBook;
+
+            if (m_ModelChoice.m_bHasKaine)
+            {
+                CompanionMan::GetInstance().SetPresent(CompanionMan::Who::Kaine, true);
+            }
+
             snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
 
             for (const int32_t Flag : m_Flags)
             {
                 GameProgress::GetInstance().SetFlag(GameProgress::Set::Game, Flag, true);
             }
+
+            GameProgress::GetInstance().AddMoney(m_Money);
 
             for (const auto& [Thing, Count] : m_Things)
             {

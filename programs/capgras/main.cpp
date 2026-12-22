@@ -30,6 +30,7 @@
 #include "game/GameApplication.h"
 #include "game/GameDifficult.h"
 #include "game/GameMenus.h"
+#include "game/GameOverScreen.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
 #include "game/LargeMapScreen.h"
@@ -37,6 +38,7 @@
 #include "game/NameInputScreen.h"
 #include "game/SaveMenuScreen.h"
 #include "game/ScriptSounds.h"
+#include "game/ShopScreen.h"
 #include "game/SystemHomeScreen.h"
 #include "game/SystemShortScreen.h"
 #include "game/TaskSound.h"
@@ -284,9 +286,11 @@ public:
         LoadingScreen::GetInstance().SetLanguage(ChooseLanguage(Chosen, Saves));
         m_Name.SetLanguage(ChooseLanguage(Chosen, Saves));
         m_SaveMenu.SetLanguage(ChooseLanguage(Chosen, Saves));
+        m_GameOver.SetLanguage(ChooseLanguage(Chosen, Saves));
         m_Home.SetLanguage(ChooseLanguage(Chosen, Saves));
         m_Quick.SetLanguage(ChooseLanguage(Chosen, Saves));
         m_LargeMap.SetLanguage(ChooseLanguage(Chosen, Saves));
+        m_Shop.SetLanguage(ChooseLanguage(Chosen, Saves));
         m_Name.SetTypedText({ Chosen.m_TypedText.begin(), Chosen.m_TypedText.end() });
 
         if (const SystemSaveData* const pSystem = Saves.GetSystemData())
@@ -301,7 +305,7 @@ public:
 
         m_Level.SetInfo(Chosen.m_Info);
         m_Level.SetFlags(Chosen.m_Flags);
-        m_Level.SetThings(Chosen.m_Things);
+        m_Level.SetThings(Chosen.m_Things, Chosen.m_Money);
         m_Level.SetCaption(Chosen.m_Caption);
 
         if (Chosen.m_Talk)
@@ -398,11 +402,13 @@ protected:
         Tasks.Add(m_Level, kViewPriority, true, GameLoopTask::Group::Game);
         Tasks.Add(LoadingScreen::GetInstance(), kLoadingPriority, true, GameLoopTask::Group::Game);
 
-        // The mail boxes are also in a map that is only looked at, and so is the player's own menu.
+        // One can also save and die in a map that is only looked at, and open the player's own menu.
         UIManager::GetInstance().Register(UIManager::Menu::Saveload, m_SaveMenu);
+        UIManager::GetInstance().Register(UIManager::Menu::GameOver, m_GameOver);
         UIManager::GetInstance().Register(UIManager::Menu::Home, m_Home);
         UIManager::GetInstance().Register(UIManager::Menu::Quick, m_Quick);
         UIManager::GetInstance().Register(UIManager::Menu::LargeMap, m_LargeMap);
+        UIManager::GetInstance().Register(UIManager::Menu::Shop, m_Shop);
 
         if (IsPlayed())
         {
@@ -426,9 +432,19 @@ protected:
             return m_SaveMenu.IsListening();
         }
 
+        if (!m_GameOver.IsClosed())
+        {
+            return m_GameOver.IsListening();
+        }
+
         if (!m_Quick.IsClosed())
         {
             return m_Quick.IsListening();
+        }
+
+        if (!m_Shop.IsClosed())
+        {
+            return m_Shop.IsListening();
         }
 
         if (!m_LargeMap.IsClosed())
@@ -597,9 +613,11 @@ private:
     TitleScreen m_Title;
     NameInputScreen m_Name{ InputManager::GetInstance() };
     SaveMenuScreen m_SaveMenu{ InputManager::GetInstance() };
+    GameOverScreen m_GameOver{ InputManager::GetInstance() };
     SystemHomeScreen m_Home{ InputManager::GetInstance() };
     SystemShortScreen m_Quick{ InputManager::GetInstance() };
     LargeMapScreen m_LargeMap{ InputManager::GetInstance() };
+    ShopScreen m_Shop{ InputManager::GetInstance() };
     uint64_t m_DrawnLayers = 0;
     uint64_t m_ShownFrames = 0;
     size_t m_NextKey = 0; // of the command line

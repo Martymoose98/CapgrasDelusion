@@ -16,6 +16,22 @@ public:
     /** @brief 0x1402A6600 (read). @param FillUp also makes life, guard and endurance full, and takes the level. */
     void Set(const EnemyParam& Source, bool FillUp) noexcept;
 
+    /** @brief From how near an enemy does what; metres. Its class sets them when it is made. +0x5C to +0x68. */
+    struct Distances
+    {
+        float m_AttackReach = 0.0f;
+        float m_Roll_maybe = 0.0f; // of the large shade: an attack from further away
+        float m_Dash = 0.0f;
+        float m_Far = 0.0f; // whoever is further away does not matter
+    };
+
+    void SetDistances(const Distances& New) noexcept { m_Distances = New; }
+
+    /** @brief 0x1402A5F20, 0x1402A5EA0 and 0x1402A5CA0 (read). */
+    float GetAttackReach(void) const noexcept { return m_Distances.m_AttackReach; }
+    float GetRollDistance(void) const noexcept { return m_Distances.m_Roll_maybe; }
+    float GetFarDistance(void) const noexcept { return m_Distances.m_Far; }
+
     int32_t GetMagicAttack_maybe(void) const override { return Get(Value::MagicAttack); }
     int32_t GetAttack(void) const override { return Get(Value::Attack); }
     int32_t GetGuardAttack(void) const override { return Get(Value::GuardAttack); }
@@ -58,6 +74,7 @@ private:
     int32_t& At(Value Which) noexcept { return m_Values[static_cast<size_t>(Which)]; }
 
     std::array<int32_t, static_cast<size_t>(Value::Count)> m_Values = {}; // +0x10
+    Distances m_Distances;                                                // +0x5C
     int32_t m_Level = 0;                                                  // +0x2E8
     int32_t m_Life = 0;                                                   // +0x2EC
     int32_t m_Guard = 0;                                                  // +0x2F0

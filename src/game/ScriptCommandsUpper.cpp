@@ -99,7 +99,7 @@ static bool StartTitle(ScriptCall& Call)
     {
         const int32_t Mode = Call.GetInt(0);
         Menus.OpenTitle(Mode == 1 ? StartMode::PressAnyButton : Mode == 2 ? StartMode::MainMenu : StartMode::Logos);
-        LoadingScreen::GetInstance().Show();
+        LoadingScreen::GetInstance().ShowForTitle();
         Call.m_State.m_Step = kTitleAwaited;
     }
 
