@@ -84,10 +84,11 @@ public:
     bool HasFailed(void) const noexcept { return m_bHasFailed; }
     uint64_t GetDrawnFrames(void) const noexcept { return m_DrawnFrames; }
 
-private:
-    static constexpr uint32_t kFramesInFlight = tp::gx::SceneMesh::kFramesInFlight;
     static constexpr uint32_t kPictureCount = 8;
     static constexpr uint32_t kFinishedPicture = kPictureCount; // behind the post effects, as the game shows it
+
+private:
+    static constexpr uint32_t kFramesInFlight = tp::gx::SceneMesh::kFramesInFlight;
 
     bool Prepare(void);
     void PutModelOnFloor(void);
