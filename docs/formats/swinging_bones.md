@@ -5,8 +5,8 @@ In C++: `src/libtp/mot/` (`Pbs`, `Pbc`, `PhysicsBone`, `PhysicsBoneSet`, `CPhysi
 `src/game/PhysicalChainTables.*`, `CPhysicalChainModelBase.*`, `CChainCollision.*` for the older engine's chains;
 `src/game/SnowBonePhysicsBinder.*`, which lets the first kind swing on a model that the older engine moves; `src/game/ActorPhysics.*`,
 which decides in every actor when they swing; `src/game/PhysicsBoneParam.*`; `src/game/WindAreaSettingMan.*` and `StageWind.*`.
-Status: **the files are complete but for one number that is 1 everywhere and the records for sheathed weapons. Both systems step as in
-retail**, compared with the game's own code: section 9.
+Status: **the files are complete but for one number that is 1 everywhere. Both systems step as in retail**, compared with the game's own
+code: section 9.
 
 Hair, coats, belts, straps and tails are not in the motions. The game has two systems for them, one for each of its engines, and a table
 that corrects both.
@@ -115,7 +115,8 @@ with the hash and the name of a model in small letters, or of a joint or a motio
 - **Models with chains** (32 bytes): shapes of 48 bytes, which take the place of the model's own with the same number; chains by their
   first joint, 40 bytes, with pull, spring, bounce and wind (below 0 for the model's own) and four shapes; motions.
 - **Models with a `.pbs`** (24 bytes): how much a joint, and below it always the first child, answers to the wind, 12 bytes; motions.
-- **Sheathed weapons** (72 bytes): three records for the three kinds of weapon at the player's side. Not taken apart.
+- **Sheathed weapons** (72 bytes): three records, for a sword, a large one and a spear on the player's back. The one of the chosen weapon
+  takes the place of the `.pbs` record of the bone `RightSheathe`, but for its axis (read: 0x1406C2AC0, 0x140623FB0).
 
 An entry for a motion, 44 bytes, says how strongly the bones swing while it plays, for the model or joint by joint. One model has some.
 `src/game/PhysicsBoneParam.h` has all fields.
@@ -199,7 +200,7 @@ A new chain hangs straight down, even one that rests in the motion's pose, until
 as the motion has them. A chain that hangs straight down is not taken along, though it is asked for:
 the place it would go to is worked out from where it is (read: 0x1403FD810, 0x1403FC8A0).
 
-Not built: how strongly they swing during single motions (0x1406212D0, one model), and the weapon at the player's side (0x1406C0120).
+Not built: how strongly they swing during single motions (0x1406212D0, one model).
 
 ## 8. The wind
 
