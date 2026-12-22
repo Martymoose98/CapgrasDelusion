@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <span>
 
 #include "capgras/ByteRange.h"
 #include "libtp/res/DecompressZstd.h"
@@ -193,20 +194,33 @@ bool AssetArchive::IsParamIntact(void) const noexcept
     return true;
 }
 
-const tpArchiveFileParam::File* AssetArchive::Find(const fnd::HashTextPtr& Name) const noexcept
+/** @brief The files with that hash; the index is sorted by it. */
+static std::span<const tpArchiveFileParam::File> FindAll(const tpArchiveFileParam& Param, uint32_t Hash) noexcept
 {
-    const uint32_t Hash = Name.GetHash();
-    const tpArchiveFileParam::File* Begin = m_pParam->m_Files.Get();
-    const tpArchiveFileParam::File* End = Begin + m_pParam->m_FileCount;
+    const tpArchiveFileParam::File* const pBegin = Param.m_Files.Get();
+    const tpArchiveFileParam::File* const pEnd = pBegin + Param.m_FileCount;
 
     const auto IsBefore = [](const tpArchiveFileParam::File& File, uint32_t Wanted) { return File.m_Name.m_Hash < Wanted; };
-    const tpArchiveFileParam::File* Candidate = std::lower_bound(Begin, End, Hash, IsBefore);
+    const auto IsOther = [Hash](const tpArchiveFileParam::File& File) { return File.m_Name.m_Hash != Hash; };
+    const tpArchiveFileParam::File* const pFirst = std::lower_bound(pBegin, pEnd, Hash, IsBefore);
 
-    for (; Candidate != End && Candidate->m_Name.m_Hash == Hash; ++Candidate)
+    return { pFirst, std::find_if(pFirst, pEnd, IsOther) };
+}
+
+const char* AssetArchive::FindName(uint32_t Hash) const noexcept
+{
+    const std::span<const tpArchiveFileParam::File> Found = FindAll(*m_pParam, Hash);
+
+    return !Found.empty() ? Found.front().m_Name.m_Text.Get() : nullptr;
+}
+
+const tpArchiveFileParam::File* AssetArchive::Find(const fnd::HashTextPtr& Name) const noexcept
+{
+    for (const tpArchiveFileParam::File& Candidate : FindAll(*m_pParam, Name.GetHash()))
     {
-        if (strcmp(Candidate->m_Name.m_Text.Get(), Name.GetText()) == 0)
+        if (strcmp(Candidate.m_Name.m_Text.Get(), Name.GetText()) == 0)
         {
-            return Candidate;
+            return &Candidate;
         }
     }
 

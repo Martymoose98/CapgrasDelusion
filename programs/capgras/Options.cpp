@@ -51,6 +51,7 @@ static constexpr NamedValue<tp::hid::KeyCode> kKeyNames[] = {
     { "right", tp::hid::KeyCode::Right },
     { "enter", tp::hid::KeyCode::Enter },
     { "escape", tp::hid::KeyCode::Escape },
+    { "m", tp::hid::KeyCode::M },
 };
 
 /** @brief Beside the keys: from then on a pad is what the player has used last. */

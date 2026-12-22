@@ -35,6 +35,9 @@ public:
     /** @brief Looks in the base first, then in the others in the order they came. 0x1408ED140 (read). */
     FoundFile Find(const fnd::HashTextPtr& Name);
 
+    /** @brief The name of a file by its hash, in the same order; null when there is none. Ours. */
+    const char* FindName(uint32_t Hash);
+
 private:
     struct AddedArchive
     {

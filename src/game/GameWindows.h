@@ -62,7 +62,8 @@ private:
         Pack_CaptionTexts,
         Pack_CaptionPicture,
         Pack_CaptionBoard,
-        Pack_Battle, // the gauges
+        Pack_Battle, // the gauges and the small map's frame
+        Pack_MapIcons,
         Pack_Signs,  // of buttons and keys, inside texts
         Pack_Keys,
         Pack_Count,

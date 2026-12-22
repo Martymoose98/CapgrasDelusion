@@ -33,6 +33,9 @@ public:
     /** @brief 0x14003DE00 (read). */
     fnd::SharedHandle<res::ResourcePack> Load(const char* Name) { return m_Loader.Load(fnd::HashTextPtr(Name)); }
 
+    /** @brief By the hash of the name, for tables that only keep that. Ours. */
+    fnd::SharedHandle<res::ResourcePack> LoadByHash(uint32_t NameHash) { return m_Loader.LoadByHash(NameHash); }
+
     /** @brief 0x14003DDB0 (read): once a frame, from TaskResource. */
     void Update(void) { m_Loader.Update(); }
 
