@@ -222,7 +222,9 @@ const char* Options::GetUsage(void) noexcept
            "           [--radio <number>], which is said as soon as a map with --view is there\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use]_...]\n"
-           "           [--keys <frame>:up|down|left|right|enter|escape,...]";
+           "           [--keys <frame>:up|down|left|right|enter|escape,...]\n"
+           "Keys come one after the other, none before its frame, and wait until the title listens. With --view the frames\n"
+           "count from when the map can be seen.";
 }
 
 bool Options::Parse(int32_t Count, char** Arguments)

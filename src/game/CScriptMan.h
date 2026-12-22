@@ -5,6 +5,8 @@
 #include <span>
 #include <string>
 
+#include "game/CGameTask.h"
+#include "game/RootScriptManager.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptManager.h"
 #include "game/ScriptTable.h"
@@ -14,8 +16,7 @@
 
 /**
  * @brief The script of a map ("phase" in the scripts' own words). Class name from RTTI (vtable 0x140BA68D0); it is a ScriptBase<0x190000>,
- * where the number is the memory for Lua. Two more of the kind stand above it in retail, RootScriptManager for the way from the title to
- * the game and GameScriptManager for the way from map to map; both are small and not built, and CScriptMan does their part.
+ * where the number is the memory for Lua. Two more of the kind stand above it: RootScriptManager and GameScriptManager.
  *
  * Only one function of the script runs at a time. The first is `load`, which names the level; when the map is there comes `start`; from
  * then on those that the script itself has asked for (ScriptCallbacks), one after the other.
@@ -116,7 +117,22 @@ public:
     struct Settings
     {
         uint32_t m_Endings = 0; // EndingFlag
+        std::array<uint32_t, 3> m_Clothes = {}; // SystemSaveData::m_Clothes
         TextLanguage m_Language = TextLanguage::English;
+    };
+
+    /** @brief The part of the game that comes next. The numbers are those of the script `__root__`; the names are ours. */
+    enum class NextPart : int32_t
+    {
+        None = 0,
+        TitleWithLogos = 1,
+        Title = 2, // from "press any button" on
+        Options = 3,
+        NewGame = 4,
+        LoadGame = 5,
+        Game = 6,
+        TitleMenu = 8,
+        End = 9,
     };
 
     static CScriptMan& GetInstance(void);
@@ -131,18 +147,42 @@ public:
     /** @brief The tables alone, for a map without its script. */
     void OpenTables(void);
 
+    /** @brief Begins with the script above all others, and so with the title. In 0x140415CC0 and 0x140415E10 (read). */
+    void StartGame(NextPart First = NextPart::TitleWithLogos);
+
+    /** @brief What the script above all others is to do next. 0x14484CF80. */
+    NextPart GetNextPart(void) const noexcept { return m_NextPart; }
+    void SetNextPart(NextPart Part) noexcept { m_NextPart = Part; }
+
     /**
-     * @brief Brings a map the way the game does: by its script, which then says what level it wants. What GameScriptManager and the
-     * command that it waits in do (0x140414AE0 and 0x140709BE0, read), as far as it is about the script.
+     * @brief Begins with a map: the script of the game runs without the one above it. Ours, for tests.
      * @param Entrance the number of the point where the player comes in; 0 counts as 1
      */
     void StartPhase(const char* pName, int32_t Entrance);
+
+    /** @brief Asks for the script of a map, which then says what level it wants. 0x14041EB10 (read). */
+    void SetPhase(const char* pName);
+
+    /** @brief What GameScriptManager needs for that: whether there is one to bring, its files, its start, and its part of a frame. */
+    bool IsPhaseWanted(void) const noexcept { return !m_WantedName.empty(); }
+    void LoadPhase(void);
+    bool OpenPhase(void);
+    void UpdatePhase(void);
+
+    /** @brief Nothing more of the map's script runs, and the map goes. */
+    void EndPhase(CGameTask::MapEnd Why) noexcept;
+
+    GameScriptManager& GetGame(void) noexcept { return m_Game; }
+
+    /** @brief 0x14435AEA8. */
+    const char* GetRealNextPhase(void) const noexcept { return m_RealNextPhase.c_str(); }
+    void SetRealNextPhase(const char* pName) { m_RealNextPhase = pName; }
 
     /** @brief The next map, for the script of this one. 0x14041EA70 (read). */
     void ChangeMap(const char* pName, int32_t Entrance);
 
     /** @brief The same map from its beginning. 0x14041EAE0 (read). */
-    void RestartPhase(void);
+    void RestartPhase(bool IsQuick);
 
     /** @brief The script that a save goes on with; the map that is there stays. 0x1406FE790 (read). */
     void SetNextPhase(const char* pName, int32_t Entrance) noexcept;
@@ -169,7 +209,7 @@ public:
     uint32_t GetPause(void) const noexcept { return m_Pause; }
 
     /** @brief Whether this map is on its way out, because its script has asked for the next one. Ours. */
-    bool IsChangingMap(void) const noexcept { return !m_NextName.empty(); }
+    bool IsChangingMap(void) const noexcept { return m_bIsMapEnding; }
 
     /** @brief Ours: whether maps come and go by their scripts. */
     bool IsRunningPhases(void) const noexcept { return m_bRunsPhases; }
@@ -183,15 +223,23 @@ public:
 private:
     std::span<const uint8_t> GetPackage(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Pack, const std::string& Name) const;
     void LookAtPlayer(float DeltaSeconds);
+    void Begin(UpperScript& Top, const char* pScript, const char* pFunction);
+    bool IsMapShown(void);
 
+    RootScriptManager m_Root;                               // +0x002308
+    GameScriptManager m_Game;                               // +0x023B10
+    UpperScript* m_pTop = nullptr;                          // the one of them that stands above everything
     PhaseScriptManager m_Phase;                             // +0x0454A0
     std::string m_Name;                                     // the phase's +0x172C, in capitals
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack;    // the phase's +0x1917B0
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Library; // +0x1D6CF8
-    std::string m_NextName; // of the script that comes when this map has gone; empty for none
+    std::string m_WantedName;    // of the script that was asked for and is not there yet; empty for none
+    std::string m_RealNextPhase; // 0x14435AEA8
+    NextPart m_NextPart = NextPart::None; // +0x60
     Settings m_Settings;
     ScriptCallbacks::Frame m_Frame;
     uint32_t m_Pause = 0; // 0x14435AF84
     bool m_bRunsPhases = false;
+    bool m_bIsMapEnding = false;
     bool m_bHasFailed = false;
 };

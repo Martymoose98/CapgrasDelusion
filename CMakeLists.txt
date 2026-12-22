@@ -658,6 +658,8 @@ add_library(game STATIC
     src/game/EnvironmentAreas.h
     src/game/GameApplication.cpp
     src/game/GameApplication.h
+    src/game/GameMenus.cpp
+    src/game/GameMenus.h
     src/game/GameProgress.cpp
     src/game/GameProgress.h
     src/game/GameRandom.cpp
@@ -677,6 +679,8 @@ add_library(game STATIC
     src/game/LerpParameter.h
     src/game/LevelWorkID.cpp
     src/game/LevelWorkID.h
+    src/game/LoadingScreen.cpp
+    src/game/LoadingScreen.h
     src/game/MenuInput.h
     src/game/MotionBinder.cpp
     src/game/MotionBinder.h
@@ -709,6 +713,8 @@ add_library(game STATIC
     src/game/ResKpk.h
     src/game/ResLevel.cpp
     src/game/ResLevel.h
+    src/game/RootScriptManager.cpp
+    src/game/RootScriptManager.h
     src/game/SceneBoot.cpp
     src/game/SceneBoot.h
     src/game/SceneSurroundings.cpp
@@ -723,6 +729,7 @@ add_library(game STATIC
     src/game/ScriptCommandsProgress.cpp
     src/game/ScriptCommandsSound.cpp
     src/game/ScriptCommandsTalk.cpp
+    src/game/ScriptCommandsUpper.cpp
     src/game/ScriptCommandsWorld.cpp
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h

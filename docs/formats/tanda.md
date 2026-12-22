@@ -6,7 +6,8 @@ The whole user interface is made of these: compositions of layers whose properti
 (measured on `title_menu`, `logo` and `filter`, read in the functions named below); texts too, effects in part, masks not.
 
 A PACK holds one `.tanda` file, often the `.rtex` atlas its sprites are cut from, and nothing says so but the names: a sprite carries
-the file name of its texture. All pointers are relative to their own address; "table" is `u32 count, rel -> first`.
+the file name of its texture. A sprite whose name has a dot, such as `loading_yona.anim_yo_run_01`, is in the document of that name in
+`ui/system` (measured for the loading screen; how the game finds it was not read). All pointers are relative to their own address; "table" is `u32 count, rel -> first`.
 
 ## Payload
 

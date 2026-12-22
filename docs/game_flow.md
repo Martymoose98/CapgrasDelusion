@@ -1,0 +1,74 @@
+# From the title into the game and back
+
+How sure each claim is and the naming rules: [README](../README.md#how-to-read-the-notes).
+In C++: `src/game/RootScriptManager.h` (the two scripts above a map), `src/game/ScriptCommandsUpper.cpp` (their commands),
+`src/game/GameMenus.h`, `src/game/LoadingScreen.h`.
+
+## 1. Two scripts above the maps
+
+The way through the game is itself written in Lua, in two small scripts beside those of the maps ([scripts.md](formats/scripts.md)).
+`CScriptMan` runs the upper one, that one's command `_StartGame` runs the lower one, and that one's `_StartPhase` the script of a map. Each
+waits in its command until the one below has ended (read).
+
+**The upper script** is one loop over a number, which says what comes next (0x14484CF80, read):
+
+| Number | What | Command | What it leaves behind |
+|---|---|---|---|
+| 1 | the title with the logos; so the game begins (0x140415CC0) | `_StartTitle(0)` | 4, 5, 3, by what the player chooses, else 2 |
+| 2 | the title at "press any button" | `_StartTitle(1)` | the same |
+| 8 | the title's menu | `_StartTitle(2)` | the same |
+| 3 | the options | `_StartOption` | 2 |
+| 4 | a new game: the player's name | `_StartInputPlayerName` | 6, or 2 if the player goes back |
+| 5 | a new game's memory, then the menu with the save files | `_InitSaveData`, `_StartLoad` | 6 if one was loaded, else 2 |
+| 6 | the game | `_StartGame` | what was asked for meanwhile, else 2 |
+| 9 | the end of the loop | | |
+
+Whoever sets the number while the game runs ends the game with it: that is how one gets back to the title (0x140707EF0, read). Other numbers
+start the title. The title clears the memory of the game before, whatever the player chooses in it (0x1404F0EA4, 0x1404EF427, read). Two
+arguments, which nothing that was read sets, would start one of two trial versions of 2010.
+
+**The lower script** asks for the script of the next map, which stands in the save file's block ([save_data.md](formats/save_data.md)). If
+there is none, a new game begins, and the first map of the story comes. When a map has ended it asks why (0x1407118F0, read): 2 is the next
+map, 3 and 4 the same one again; it treats these two alike.
+
+## 2. A change of map
+
+What happens in which order (0x140414AE0, 0x140709BE0, 0x140415710, 0x140710980, read):
+
+1. The script of the map names the next script and a point there, and runs no further.
+2. The map goes, with all that belongs to it.
+3. The loading screen comes. What is said over the radio is said to its end first.
+4. The script of the new map is loaded and runs its `load`, which names the level.
+5. The level comes, then the meshes, then the player at the point. Who that is, the script has written into the save file's block as a
+   number: 0 `nierB`, 1 `nierT`, 2 `nierY`, 3 `nierF`, 4 `kaineE` (0x1403B0540, read). The first map's writes 1. A script whose name
+   begins with X has `nierF`, whatever the number is.
+6. The light between the surfaces gets six passes after its last change (0x14071A2F0, 0x1407202F8).
+7. The loading screen goes, and only when it is gone does `start` run.
+
+If there is no such script the game says so in a window and goes back to the title.
+
+## 3. The loading screen
+
+It has two pages (0x1400C5480, read), which take turns, but for two towns, where the second one always comes:
+
+- **Somebody who walks.** Yona, or later one of those who go with the player, and somebody else on the way to ending E. Three times in ten
+  the character stands. Else it walks or runs for 3 to 50 seconds, stumbles, and goes on (0x1400C5960). Beside it are the words for "now
+  loading" in the player's language, letter by letter, which move in one of three ways.
+- **A page of a diary** with one of 72 texts. Which of them may come is in the save file: 23 of the old game and 49 of the new one
+  (0x1400C4720).
+
+It is there for two seconds at least: one to fade in, by the picture's own marks, and one to fade out. When the map is ready the bar has to
+fill first, and it does not move before the picture has faded in (0x1400C3CE0, 0x1400C5960, read).
+
+The ground is black, or white if the fade before it was white. The picture is `ui/tanda/load/loading`; the characters are in `ui/system`,
+whose documents lend their sprites to all others.
+
+## 4. How far the rebuilt one is
+
+Built: the two scripts run as they are, with the title, the difficulty, a new game, the maps one after the other, and the way back to the
+title. The menus for the name, the save files and the options are not built: a new game takes the usual name, and the other two lead back
+to the title. The loading screen has its first page, always with Yona, without the bar below; the diary is missing.
+
+Checked by playing it with written-down keys (measured): from the title's menu over "New Game" and the difficulty into the first map of the
+story, whose script runs; from there back to the title, by setting the number as the game's menus would; and from the village into two of
+the fields round it.

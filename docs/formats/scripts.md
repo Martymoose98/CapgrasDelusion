@@ -38,7 +38,8 @@ The scripts keep to that: `math` is all they use (measured).
 ## 2. How a script runs
 
 Three machines stand above each other (RTTI): `RootScriptManager` has the way from the title to the game, `GameScriptManager` the way from
-map to map, `PhaseScriptManager` the script of the map that is there. Each upper one waits in a command until the one below it has ended.
+map to map, `PhaseScriptManager` the script of the map that is there. Each upper one waits in a command until the one below it has ended. The
+upper two: [game_flow.md](../game_flow.md).
 
 One function of a script runs at a time, as a coroutine (0x1403F04E0, 0x1403EFF30). A command is one of two kinds:
 
