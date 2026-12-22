@@ -15,7 +15,8 @@ static constexpr const char* kUpperBlackBelt = "bg_bl_01"; // UPPER_BLACK_BELT_T
 static constexpr const char* kUnderBlackBelt = "bg_bl_02";
 static constexpr const char* kTextLayer = "talk_txt";      // SUB_TITLES
 static constexpr const char* kSkipNote = "skip";
-static constexpr const char* kDarkSkipText = "skip_bl_txt";
+static constexpr const char* kSkipText = "skip_txt";       // SKIP
+static constexpr const char* kDarkSkipText = "skip_bl_txt"; // SKIP_BLACK
 
 void EventCaptionBoardWidget::SetFiles(const tp::res::ResourcePack& Pack, const UiFont& Font)
 {
@@ -88,6 +89,16 @@ void EventCaptionBoardWidget::SetText(const std::string& Text)
     if (m_Root && !m_Font.SetText(*m_Root, kTextLayer, Text))
     {
         capgras::Log("the board below the picture has no place for its text, or no font");
+    }
+}
+
+void EventCaptionBoardWidget::SetSkipText(const std::string& Text)
+{
+    const CompositionNode* const pNote = m_Root ? m_Root->FindComposition(kSkipNote) : nullptr;
+
+    if (pNote != nullptr && !(m_Font.SetText(*pNote, kSkipText, Text) && m_Font.SetText(*pNote, kDarkSkipText, Text)))
+    {
+        capgras::Log("the note about skipping has no place for its text, or no font");
     }
 }
 

@@ -7,6 +7,7 @@
 #include "game/CEventMan.h"
 #include "game/ScriptEventItem.h"
 #include "game/ScriptSounds.h"
+#include "game/SkipMan.h"
 
 /** @brief Commands about the scenes of the story, which CEventMan plays, and their sounds. */
 
@@ -75,6 +76,24 @@ static void IsInEventScene(ScriptCall& Call)
     Call.Answer(ScriptEventItem::GetInstance().IsWaiting() ? 1 : 0);
 }
 
+/** @brief 0x1406F6C20 (read). */
+static void SetAutoEventSkip(ScriptCall& Call)
+{
+    SkipMan::GetInstance().SetAllowed(Call.GetInt(0) != 0);
+}
+
+/** @brief 0x1406F89F0 (read). */
+static void SetDisableAutoEventSkipText(ScriptCall& Call)
+{
+    SkipMan::GetInstance().SetRefusalText(Call.GetInt(0));
+}
+
+/** @brief 0x1406F9350 (read). */
+static void SetEventSkipEnable(ScriptCall& Call)
+{
+    Call.GetInt(0) != 0 ? SkipMan::GetInstance().Begin() : SkipMan::GetInstance().Reset();
+}
+
 // ---- its sound --------------------------------------------------------------------------------------------------------------------------
 
 /** @brief Retail gets the sound into memory with these, 0x1406F1350 and 0x1406E5C00 (read); ours plays it from the file. */
@@ -89,6 +108,11 @@ static bool IsNotReady(ScriptCall&)
 /** @brief Name, one of eight slots, volume and seconds. 0x1406EEE40 (read). */
 static void PlayMa(ScriptCall& Call)
 {
+    if (CEventMan::GetInstance().IsOff())
+    {
+        return;
+    }
+
     std::string Name = Call.GetText(0);
 
     for (char& Letter : Name)
@@ -106,7 +130,10 @@ static constexpr ScriptCommand kEventCommands[] = {
     { "_LoadEventScene", &LoadEventScene },
     { "_PlayMa", &PlayMa },
     { "_ReadyMa", &DoNothing },
+    { "_SetAutoEventSkip", &SetAutoEventSkip },
+    { "_SetDisableAutoEventSkipText", &SetDisableAutoEventSkipText },
     { "_SetEventMaName", &SetEventMaName },
+    { "_SetEventSkipEnable", &SetEventSkipEnable },
     { "_StartEventScene", &StartEventScene },
     { "_StartEventScene2", &StartEventScene2 },
     { "_StartEventScene3", &StartEventScene3 },

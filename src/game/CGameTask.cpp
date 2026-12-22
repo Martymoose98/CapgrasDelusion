@@ -19,10 +19,12 @@
 #include "game/GameDifficult.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
+#include "game/InputManager.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/LevelCameras.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptSounds.h"
+#include "game/SkipMan.h"
 #include "game/SnowEffectMan.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/StageWind.h"
@@ -183,6 +185,8 @@ void CGameTask::Update(float DeltaSeconds)
             capgras::Log("the player uses what is there");
         }
 
+        SkipMan::GetInstance().Update(DeltaSeconds, InputManager::GetInstance().GetSkipInput());
+
         // Everything else goes by the clock of the scene while there is one.
         DeltaSeconds = CEventMan::GetInstance().Execute(DeltaSeconds);
 
@@ -252,6 +256,7 @@ void CGameTask::BeginMap(void)
 
     BgManager::GetInstance().PlaceCollision();
     CLightMan::GetInstance().SetAllGroupsOn();
+    SkipMan::GetInstance().SetAllowed(true);
     SnowEffectMan::GetInstance().StartUngrouped();
 
     if (m_Entrance)

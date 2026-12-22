@@ -22,6 +22,7 @@
 #include "TextureViewTask.h"
 #include "capgras/Log.h"
 #include "game/ButtonSigns.h"
+#include "game/CEventMan.h"
 #include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
 #include "game/GameApplication.h"
@@ -274,6 +275,12 @@ public:
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
         SetSound(Chosen.m_bHasSound);
+
+        if (!Chosen.m_bHasScenes)
+        {
+            CEventMan::GetInstance().SetOff();
+        }
+
         SetFrameTimes(Chosen.m_FrameTimes);
         TaskSound::GetInstance().SetOutputFile(Chosen.m_SoundFile);
     }

@@ -834,6 +834,8 @@ add_library(game STATIC
     src/game/ScriptTable.h
     src/game/SnowBonePhysicsBinder.cpp
     src/game/SnowBonePhysicsBinder.h
+    src/game/SkipMan.cpp
+    src/game/SkipMan.h
     src/game/SnowEffectMan.cpp
     src/game/SnowEffectMan.h
     src/game/SoundGameObject.cpp
