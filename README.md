@@ -15,11 +15,12 @@ your copy of the game, through the rebuilt engine.
 | logos, "press any button", main menu, difficulty, questions and messages, in nine languages | options, the attract movie |
 | your save file: its settings and what it says about the title (read only) | loading and saving a game |
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
-| effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices, 3D sound |
-| the menu's 3D scene, with the same renderer as the maps | the petals that fly round the weapons |
-| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, an exposure that follows the picture, the light that surfaces pass on, the sky | the light round characters; people, enemies, effects and sounds in it |
-| the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua | most of what they call: people, doors, talks, cameras |
-| characters and their motions, compared with the game bone by bone; the player walks, runs, dashes, turns round, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging, doors; the finer movements of the camera; hair and cloth that swing |
+| effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices |
+| the menu's 3D scene, with the same renderer as the maps | |
+| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, colour curves, depth of field, shafts of light, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky, flames, spray and dust | people and enemies in it |
+| how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction | steps, blows, and all else that needs the game to run |
+| the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map | most of what they call: people, doors, talks, cameras |
+| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the player walks, runs, dashes, turns round, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging, doors; the finer movements of the camera |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.
@@ -47,6 +48,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/pack_bxon.md](docs/formats/pack_bxon.md) | PACK containers and BXON documents |
 | [docs/atlas.md](docs/atlas.md) | what the 43,183 functions of the program belong to, and how much of each part is rebuilt |
 | [docs/formats/levels.md](docs/formats/levels.md) | levels, how a map is loaded, and what it takes to draw one |
+| [docs/formats/effects.md](docs/formats/effects.md) | `.efd` effects: emitters, particles, and what the levels use of them |
 | [docs/formats/stage_environment.md](docs/formats/stage_environment.md) | sun, shadows, fog and exposure of every map and its areas |
 | [docs/formats/kpk.md](docs/formats/kpk.md) | the packages of the older engine: models, motions, collision, scripts |
 | [docs/formats/collision.md](docs/formats/collision.md) | collision, the older engine's: the files and how the game asks what is in the way |
@@ -54,12 +56,14 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/scripts.md](docs/formats/scripts.md) | the scripts: which Lua, how a map's script runs, what it waits for, how much there is |
 | [docs/formats/script_tables.md](docs/formats/script_tables.md) | the tables that come with the scripts: points, entrances, places, people, enemies |
 | [docs/formats/motion.md](docs/formats/motion.md) | skeletons and motions, and how they are played |
+| [docs/formats/swinging_bones.md](docs/formats/swinging_bones.md) | hair, cloth, belts and tails: what swings, and how |
 | [docs/formats/textures.md](docs/formats/textures.md) | `.rtex` textures and their DDS conversion |
 | [docs/formats/tanda.md](docs/formats/tanda.md) | `.tanda` compositions, the user interface |
 | [docs/formats/save_data.md](docs/formats/save_data.md) | the save file, as far as the title reads it |
 | [docs/formats/meshes_materials.md](docs/formats/meshes_materials.md) | `.rmesh` meshes and materials |
 | [docs/formats/asset_catalogue.md](docs/formats/asset_catalogue.md) | every file type in the game, with counts |
-| [docs/formats/sound_banks.md](docs/formats/sound_banks.md) | sound packages, banks and Wwise's Vorbis |
+| [docs/formats/sound_banks.md](docs/formats/sound_banks.md) | sound packages, banks, sound in space and Wwise's Vorbis |
+| [docs/sound_in_maps.md](docs/sound_in_maps.md) | what a map asks the sound engine for, and from where it is heard |
 | [docs/formats/global_illumination.md](docs/formats/global_illumination.md) | Enlighten's systems and probe sets, lightmap UVs, albedo; how lightmaps and probes are solved |
 | [docs/formats/audio_movies_text.md](docs/formats/audio_movies_text.md) | sound, movies and text |
 
@@ -133,7 +137,13 @@ walk, Alt slowly, the space bar or A jumps, once more in the air, and the mouse,
 capgras --game "<game folder>" --view a_center_village_01 --entrance 1
 ```
 
-With `--scripts` as well the map is brought by its own script, which then runs in it.
+With `--scripts` as well the map is brought by its own script, which then runs in it, and the game goes from map to map: through the ways
+out, or with F or B at a door. `--place` puts the player somewhere else as soon as the script is ready, here in front of the way out:
+
+```
+capgras --game "<game folder>" --view a_desert_field_02 --entrance 1 --scripts
+capgras --game "<game folder>" --view a_center_village_01 --entrance 1 --scripts --place -2,,-110
+```
 
 Or a character with its motions; the space bar goes on to the next one. With `--view` it stands in the map, at `--place`:
 
@@ -163,7 +173,8 @@ capgras_files verify  "<game folder>"
 
 `levels` reads the 69 levels, counts what stands in them and looks for everything they name.
 
-`scripts` runs the scripts of all 94 maps until their map would be set up, and says which of their commands are not built yet.
+`scripts` runs the scripts of all 94 maps until their map would be set up, and says which of their commands are not built yet. With
+`--walk` it goes to every place of every map and lists the 115 ways that lead to another one.
 
 `verify` opens every file and counts what is in them: 19,162 files and 107,735 entries in the base game, 473 files in the DLC. It
 unpacks only the part that holds the tables and documents. With `--full` it unpacks every byte, which takes as long as reading the
@@ -176,7 +187,7 @@ whole game from the disk.
 | `src/libtp/` | the engine's code, rebuilt; the folders follow its namespaces |
 | `src/game/` | the game's own classes |
 | `src/wwise/` | the sound engine the game licenses, rebuilt from the game's own program |
-| `src/enlighten/` | the global illumination the game licenses, rebuilt the same way: it reads its files and solves lightmaps and probes; the probes do not reach the picture yet |
+| `src/enlighten/` | the global illumination the game licenses, rebuilt the same way: it solves lightmaps and probes while the game runs |
 | `src/capgras/` | our own helpers |
 | `programs/capgras/` | the game's program |
 | `programs/capgras_files/` | the file tool |

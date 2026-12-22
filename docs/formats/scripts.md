@@ -1,9 +1,11 @@
 # The game's scripts (.lub)
 
 In C++: `src/game/ScriptManager.h` (the machine), `src/game/ScriptState.h` (what goes in and out of a command), `src/game/CScriptMan.h`
-(a map's script), `src/game/ScriptCallbacks.h` (what scripts wait for), `src/game/ScriptCommands.cpp` (the commands).
-Tool: `capgras_files scripts <game folder>` runs every script until its map is set up and says what is not built yet.
-Status: **the machine is complete, the commands are a beginning** (section 5). How sure each claim is:
+(a map's script), `src/game/ScriptCallbacks.h` and `ActionTargets.h` (what scripts wait for), `src/game/GameProgress.h` (the memory of the
+story), `src/game/ScriptCommands.h` (the commands).
+Tool: `capgras_files scripts <game folder>` runs every script until its map is set up and says what is not built yet; with `--walk` it
+goes through every place of every map and lists the ways out.
+Status: **the machine is complete, the commands are a beginning** (section 6). How sure each claim is:
 [README](../../README.md#how-to-read-the-notes).
 
 Everything that happens in a map apart from fights is decided by its script: who stands where, which doors open, what is said, when the
@@ -69,14 +71,33 @@ a frame until none is left. While a function runs nothing new counts, unless the
 | 9, 10, 14, 15, 18 | the player dies or moves; the life or level of somebody | |
 | 12 | a button is pressed | |
 | 16 | another part of the game sends a message, one of 1,024 numbers | yes |
-| 17 | the player presses the button at a place that offers it | |
+| 17 | the player presses the button at a place that offers it | yes |
 | 20 | so many of an item are there | |
 
 If several have come true, the kind with the higher number is served first.
 
 The places are in the tables ([script_tables.md](script_tables.md), section 1) and in the levels ([levels.md](levels.md)), known by number.
 
-## 4. How much there is
+A place with a button (0x14035CF90, 0x14035FB20, read) has a point, a reach and a height, and may want the player to look at it. Of all that
+can be used at the moment the nearest one is offered.
+
+## 4. From map to map
+
+A map is left through its script. The player comes to a place or uses a door, the function that waited for it lets the picture go dark and
+names the next script and one of its points, and the next map comes up there (0x140414AE0, read). What is kept in between is the memory of
+the story, which is the save file's block ([save_data.md](save_data.md)).
+
+`--walk` goes to every place of every map and uses everything that can be used, each time in a new game. Measured that way:
+
+| What | Count |
+|---|---|
+| ways from one map to another | 115: 94 through a place, 21 by the button |
+| pairs of a map and the one it leads to | 88, between 58 maps |
+| ... for which there is a way back as well | 72 |
+
+The other maps are probably reached, or left, only when the story has come that far (inferred).
+
+## 5. How much there is
 
 Measured over the 98 files that the game loads:
 
@@ -121,17 +142,23 @@ The groups were made from the commands' names, so their borders are rough.
 **A leftover:** the game's files also have an older state of 85 scripts, packed another way. Only one of them is the same as today's, and
 one belongs to a map that is gone (measured). Nothing that was read loads them.
 
-## 5. How far the rebuilt one is
+## 6. How far the rebuilt one is
 
 **The machine was compared with the game's own** (measured): the game's Lua ran in an emulator, with the scripts of all 94 maps, each from
-`load` to the end of `start`. 30 commands ran there as the game's own code (waits, flags, counters, pauses and chance), and all others
-answered 0. The rebuilt machine makes the same 16,844 calls in the same order with the same arguments. That goes for a mistake in one script
-too: with no flag of the story set, it calls a function that does not exist, and its `start` ends there in both.
+`load` to the end of `start`. A hundred commands ran there as the game's own code (waits, flags, counters, items, fades, pauses, chance), and
+the others answered 0. The rebuilt machine makes the same 16,858 calls in the same order with the same arguments. That goes for a mistake in
+one script too: with no flag of the story set, it calls a function that does not exist, and its `start` ends there in both.
 
-The places that scripts watch were compared in the same way: 9,366 random points round 669 of them, no difference.
+Compared in the same way (measured):
 
-Up to the end of `start` the maps' scripts reach **272** different commands. How many of them are built is the measure of progress; the tool
-prints it, together with what the scripts do in the ten seconds after that.
+- the places that scripts watch: 9,366 random points round 669 of them, no difference;
+- the fades: 11,673 steps, no difference;
+- the memory of a new game: of its 37,472 bytes 2 differ, which the game itself leaves as they were.
+
+The places with a button were only read, not compared.
+
+Up to the end of `start` the maps' scripts reach **272** different commands, and **95** of them are built, which make five of six calls
+there. That is the measure of progress; the tool prints it, together with what the scripts do in the ten seconds after that.
 
 ## Not known yet
 

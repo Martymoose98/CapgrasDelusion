@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <type_traits>
 
-#include "libtp/mot/Interpolators.h"
+#include "libtp/mot/Damping.h"
 
 /** @brief How a value goes to its target. 28 bytes in retail, whose code fills them in place; the names are ours. */
 struct LerpOption
@@ -58,7 +58,10 @@ public:
     /** @param Epsilon this near it has arrived. */
     lerp_parameter(const T& Value, float Rate, float Least, float Epsilon) noexcept : m_LastRate(Rate), m_Epsilon(Epsilon)
     {
-        m_Damp = { Value, Value, Rate, Least };
+        m_Damp.m_Value = Value;
+        m_Damp.m_Goal = Value;
+        m_Damp.m_Rate = Rate;
+        m_Damp.m_MinStep = Least;
         m_Previous = Value;
     }
 
@@ -72,20 +75,20 @@ public:
         if (!Option.TakesTime())
         {
             m_Damp.m_Value = To;
-            m_Damp.m_Target = To;
+            m_Damp.m_Goal = To;
 
             return;
         }
 
         SetRate(Option.m_Rate);
-        m_Damp.m_Least = Option.m_Least >= 0.0f ? Option.m_Least : m_Damp.m_Least;
-        m_Damp.m_Most = Option.m_Most >= 0.0f ? Option.m_Most : m_Damp.m_Most;
+        m_Damp.m_MinStep = Option.m_Least >= 0.0f ? Option.m_Least : m_Damp.m_MinStep;
+        m_Damp.m_MaxStep = Option.m_Most >= 0.0f ? Option.m_Most : m_Damp.m_MaxStep;
         m_Damp.m_Value = From;
         m_Previous = From;
 
         if (Option.m_bByRate)
         {
-            m_Damp.m_Target = To;
+            m_Damp.m_Goal = To;
         }
         else
         {
@@ -106,28 +109,28 @@ public:
 
         if (!m_bIsTimed)
         {
-            m_Damp.Update(Seconds * kSixtieths);
+            m_Damp.Step(Seconds * kSixtieths);
 
             if (!IsAway())
             {
-                Set(m_Damp.m_Target);
+                Set(m_Damp.m_Goal);
             }
 
             return;
         }
 
-        m_Atan.Update(Seconds);
+        m_Atan.Step(Seconds);
         m_Damp.m_Value = m_Atan.m_Value;
-        m_Damp.m_Target = m_Atan.m_Value;
+        m_Damp.m_Goal = m_Atan.m_Value;
 
         if (m_Atan.m_Time >= m_Atan.m_Duration)
         {
-            Set(m_Atan.m_Target);
+            Set(m_Atan.m_Goal);
         }
         else if (m_Option.m_HandOver > 0.0f && m_Atan.m_Time / m_Atan.m_Duration >= m_Option.m_HandOver)
         {
             const T Previous = m_Previous;
-            Start(m_Damp.m_Value, m_Atan.m_Target, LerpOption::ByRate(m_Option.m_Rate));
+            Start(m_Damp.m_Value, m_Atan.m_Goal, LerpOption::ByRate(m_Option.m_Rate));
             m_Previous = Previous;
             m_bIsHandedOver = true;
         }
@@ -152,7 +155,7 @@ public:
     bool IsTimed(void) const noexcept { return m_bIsTimed || m_bIsHandedOver; }
 
     const T& Get(void) const noexcept { return m_Damp.m_Value; }
-    const T& GetTarget(void) const noexcept { return m_bIsTimed ? m_Atan.m_Target : m_Damp.m_Target; }
+    const T& GetTarget(void) const noexcept { return m_bIsTimed ? m_Atan.m_Goal : m_Damp.m_Goal; }
 
     /** @brief Slot 0, 0x14015D910 (read): how far it has gone in the last step. */
     T GetStep(void) const noexcept { return m_Damp.m_Value - m_Previous; }
@@ -163,14 +166,14 @@ public:
         m_bIsTimed = false;
         m_bIsHandedOver = false;
         m_Damp.m_Value = Value;
-        m_Damp.m_Target = Value;
+        m_Damp.m_Goal = Value;
     }
 
     /** @brief Another target on the way. Of both ways of going: +0x28 and +0x5C. */
     void SetTarget(const T& Target) noexcept
     {
-        m_Damp.m_Target = Target;
-        m_Atan.m_Target = Target;
+        m_Damp.m_Goal = Target;
+        m_Atan.m_Goal = Target;
     }
 
     void SetValue(const T& Value) noexcept { m_Damp.m_Value = Value; }
@@ -183,14 +186,14 @@ public:
     }
 
 private:
-    bool m_bIsTimed = false;       // +0x08
-    tp::mot::CDampNo<T> m_Damp;    // +0x10
-    tp::mot::CAtanNoSec<T> m_Atan; // +0x38
-    T m_Previous = {};             // +0x68
-    float m_LastRate = 0.0f;       // +0x8C
-    float m_Epsilon = 0.0f;        // +0x6C
-    LerpOption m_Option;           // +0x70
-    bool m_bIsHandedOver = false;  // +0x90
+    bool m_bIsTimed = false;          // +0x08
+    tp::mot::CDampNo<T, true> m_Damp; // +0x10
+    tp::mot::CAtanNoSec<T> m_Atan;    // +0x38
+    T m_Previous = {};                // +0x68
+    float m_LastRate = 0.0f;          // +0x8C
+    float m_Epsilon = 0.0f;           // +0x6C
+    LerpOption m_Option;              // +0x70
+    bool m_bIsHandedOver = false;     // +0x90
 };
 
 /**

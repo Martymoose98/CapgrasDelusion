@@ -223,15 +223,18 @@ struct CopyTextureRegionCommand // 0x1407A6970
 {
     Texture* m_pTarget;
     uint32_t m_TargetSubresource;
+    TexelOffset m_TargetPlace;
     Texture* m_pSource;
     uint32_t m_SourceSubresource;
+    bool m_bIsWhole; // ours
+    D3D11_BOX m_Box; // if it is not
 
     void Replay(StateCache& Cache) const
     {
         ID3D11DeviceContext& Context = Cache.GetContext();
         m_pSource->FlushMapped(Context);
-        Context.CopySubresourceRegion(m_pTarget->GetResource(), m_TargetSubresource, 0, 0, 0, m_pSource->GetResource(), m_SourceSubresource,
-                                      nullptr);
+        Context.CopySubresourceRegion(m_pTarget->GetResource(), m_TargetSubresource, m_TargetPlace.m_X, m_TargetPlace.m_Y,
+                                      m_TargetPlace.m_Z, m_pSource->GetResource(), m_SourceSubresource, m_bIsWhole ? nullptr : &m_Box);
     }
 };
 
@@ -469,7 +472,10 @@ void CommandList::DrawIndexed(uint32_t IndexCount, uint32_t FirstIndex, int32_t 
 
 void CommandList::ClearTarget(const DrawLump& Targets, const float (&Color)[4])
 {
-    Record(ClearTargetCommand{ Targets.GetTargets().front()->GetView(), { Color[0], Color[1], Color[2], Color[3] } });
+    for (const RefPtr<RenderTargetView>& Target : Targets.GetTargets())
+    {
+        Record(ClearTargetCommand{ Target->GetView(), { Color[0], Color[1], Color[2], Color[3] } });
+    }
 }
 
 void CommandList::ClearDepth(const DrawLump& Targets, float Depth)
@@ -482,7 +488,23 @@ void CommandList::ClearDepth(const DrawLump& Targets, float Depth)
 
 void CommandList::CopyTextureRegion(Texture& Target, uint32_t TargetSubresource, Texture& Source, uint32_t SourceSubresource)
 {
-    Record(CopyTextureRegionCommand{ &Target, TargetSubresource, &Source, SourceSubresource });
+    Record(CopyTextureRegionCommand{ &Target, TargetSubresource, {}, &Source, SourceSubresource, true, {} });
+}
+
+void CommandList::CopyTextureRegion(Texture& Target, uint32_t TargetSubresource, const TexelOffset& TargetPlace, Texture& Source,
+                                    uint32_t SourceSubresource, const TexelOffset& SourcePlace, const TexelExtent& Size)
+{
+    const uint32_t Least = GetFormatLayout(GetDxgiFormat(Source.GetDesc().m_Format)).m_BlockSize;
+
+    D3D11_BOX Box;
+    Box.left = SourcePlace.m_X;
+    Box.top = SourcePlace.m_Y;
+    Box.front = SourcePlace.m_Z;
+    Box.right = SourcePlace.m_X + std::max(Size.m_Width, Least);
+    Box.bottom = SourcePlace.m_Y + std::max(Size.m_Height, Least);
+    Box.back = SourcePlace.m_Z + Size.m_Depth;
+
+    Record(CopyTextureRegionCommand{ &Target, TargetSubresource, TargetPlace, &Source, SourceSubresource, false, Box });
 }
 
 void CommandList::CopyBuffer(Buffer& Target, Buffer& Source)

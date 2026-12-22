@@ -822,11 +822,11 @@ void CSnowCamera::UpdateAngles(const snow::ActorActionBody& Actor, float Seconds
 
 void CSnowCamera::FollowTarget(float Seconds) noexcept
 {
-    tp::mot::CDampNo<CVector> Damp;
+    tp::mot::CDampNo<CVector, true> Damp;
     Damp.m_Value = m_Target;
-    Damp.m_Target = m_Wanted;
+    Damp.m_Goal = m_Wanted;
     Damp.m_Rate = m_FollowRate.Get() * GetOption(m_pParam->m_Options.m_FollowRate, m_Settings.m_FollowRate);
-    Damp.Update(Seconds * kFramesPerSecond);
+    Damp.Step(Seconds * kFramesPerSecond);
     m_Target = Damp.m_Value;
     m_Height.Update(Seconds);
 }

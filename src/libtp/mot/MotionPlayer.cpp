@@ -88,7 +88,8 @@ void MotionPlayer::Advance(float Seconds) noexcept
         AdvanceFade(Seconds);
     }
 
-    if (m_Weight <= 0.0f)
+    // One that is only just coming in has no weight either while no time passes, and the older engine steps its models without time, too.
+    if (m_Weight <= 0.0f && m_FadeTo <= 0.0f)
     {
         Stop();
         return;

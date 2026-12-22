@@ -9,14 +9,18 @@
 #include "game/BgManager.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/GroundMaterials.h"
 #include "game/InputManager.h"
+#include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
 #include "game/ResCJFS.h"
 #include "game/ResKpk.h"
 #include "game/ResLevel.h"
 #include "game/SceneBoot.h"
+#include "game/ScriptSounds.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/TaskSound.h"
+#include "game/WindAreaSettingMan.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/fwk/Scene.h"
@@ -227,11 +231,15 @@ void GameApplication::OnFinalize(void)
 
     snow::PlayableManager::GetInstance().Finalize();
     CSnowCamera::GetInstance().Finalize();
+    snow::GroundMaterials::GetInstance().Finalize();
+    ScriptSounds::GetInstance().Finalize();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     BgManager::GetInstance().Finalize();
     AppSceneEnvironmentManager::GetInstance().Finalize();
     StageEnvironmentManager::GetInstance().Finalize();
+    snow::WindAreaSettingMan::GetInstance().Finalize();
+    snow::app_physics_bone_manager::GetInstance().Finalize();
     AssetManager::GetInstance().Finalize();
     ResourceManager::GetInstance().Finalize();
     GxCentral::GetInstance().Finalize();

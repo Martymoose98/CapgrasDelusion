@@ -10,7 +10,7 @@
 #include "game/StateActionBase.h"
 #include "game/StateActionGlobal.h"
 #include "game/StateActionTurn.h"
-#include "libtp/mot/Interpolators.h"
+#include "libtp/mot/Damping.h"
 
 namespace snow
 {

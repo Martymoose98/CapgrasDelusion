@@ -4,6 +4,7 @@
 
 #include "game/BgManager.h"
 #include "game/CLightMan.h"
+#include "game/SnowEffectMan.h"
 #include "game/TitleBG.h"
 
 using snow::TitleBG;
@@ -21,6 +22,11 @@ static constexpr uint32_t kFlowerParts = 1;
 static constexpr uint32_t kWeaponParts = 2;
 static constexpr uint8_t kFlowerLights = 6;
 static constexpr uint8_t kWeaponLights = 7;
+
+// 0x14042CE60 asks for the numbers 14901 and 14902 (read). That they are these two effects is inferred from their names.
+static constexpr const char* kEffectPack = "TITLE";
+static constexpr const char* kFlowerEffect = "efG_title_flower01";
+static constexpr const char* kWeaponEffect = "efG_title_sword01";
 
 static constexpr float kEffectYaw = std::numbers::pi_v<float>; // the effects stand at the origin, turned by 180 degrees: 0x140BAB270
 
@@ -40,14 +46,15 @@ CTitleTask& CTitleTask::GetInstance(void)
 void CTitleTask::OnStart(int32_t)
 {
     m_bMenuReady = false;
-    m_Effects.Load();
+    SnowEffectMan::GetInstance().Load(kEffectPack);
     CameraManager::GetInstance().Add(m_Camera);
     CameraManager::GetInstance().SetActive(m_Camera);
 }
 
 void CTitleTask::OnEnd(int32_t)
 {
-    m_Effects.Finalize();
+    SnowEffectMan::GetInstance().Clear();
+    m_Effect = {};
     CLightMan::GetInstance().Clear();
     CameraManager::GetInstance().Remove(m_Camera);
     TitleBG::GetInstance().Release();
@@ -82,9 +89,15 @@ void CTitleTask::Update(float DeltaSeconds)
 
     if (TitleBG::GetInstance().IsShown())
     {
-        const TitleEffects::Number Effect = (m_Endings & kEndingE) != 0 ? TitleEffects::Number::Swords : TitleEffects::Number::Flower;
-        m_Effects.Create(Effect, tp::K_MATH::MakeRotationY(kEffectYaw));
-        m_Effects.Update(DeltaSeconds);
+        SnowEffectMan& Effects = SnowEffectMan::GetInstance();
+
+        if (!Effects.IsPlaying(m_Effect))
+        {
+            const char* const Name = (m_Endings & kEndingE) != 0 ? kWeaponEffect : kFlowerEffect;
+            m_Effect = Effects.Create(Name, tp::K_MATH::MakeRotationY(kEffectYaw));
+        }
+
+        Effects.Update(DeltaSeconds);
     }
 
     CameraManager::GetInstance().Update(DeltaSeconds);

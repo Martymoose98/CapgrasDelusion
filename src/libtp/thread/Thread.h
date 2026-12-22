@@ -16,6 +16,7 @@ public:
     Mutex& operator=(const Mutex&) = delete;
 
     void Lock(void) noexcept { EnterCriticalSection(&m_Section); }
+    bool TryLock(void) noexcept { return TryEnterCriticalSection(&m_Section) != FALSE; } // 0x1407B17A0 (inferred from its callers)
     void Unlock(void) noexcept { LeaveCriticalSection(&m_Section); }
 
 private:

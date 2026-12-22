@@ -75,11 +75,18 @@ public:
     /** @brief 0x14079C5D0 (read at its replay, 0x1407A6A70). */
     void DrawIndexed(uint32_t IndexCount, uint32_t FirstIndex = 0, int32_t BaseVertex = 0, uint32_t InstanceCount = 1);
 
-    /** @brief The first target and the depth of a pass, before its draws. Ours: retail clears by drawing. */
+    /** @brief All targets, or the depth, of a pass, before its draws. Ours: retail clears by drawing. */
     void ClearTarget(const DrawLump& Targets, const float (&Color)[4]);
     void ClearDepth(const DrawLump& Targets, float Depth);
 
-    /** @brief A whole subresource. 0x14079C3D0 (read); retail also takes a target position and a source box. */
+    /**
+     * @brief A box of a subresource, to a place in another one. In a block format it is at least one block wide and high. 0x14079C3D0
+     * (read). From an upload texture, everything that was written into it since the last copy goes to Direct3D first, not the box alone.
+     */
+    void CopyTextureRegion(Texture& Target, uint32_t TargetSubresource, const TexelOffset& TargetPlace, Texture& Source,
+                           uint32_t SourceSubresource, const TexelOffset& SourcePlace, const TexelExtent& Size);
+
+    /** @brief A whole subresource, into one of the same size. Ours: retail gives the size. */
     void CopyTextureRegion(Texture& Target, uint32_t TargetSubresource, Texture& Source, uint32_t SourceSubresource);
 
     /** @brief A whole buffer or a whole texture, into one of the same kind and size. 0x14079C310 and 0x14079C370 (read). */

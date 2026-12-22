@@ -9,6 +9,8 @@
 #include "game/AppSceneEnvironmentManager.h"
 #include "game/EnvironmentAreas.h"
 
+static constexpr float kFullChannel = 255.0f;
+
 // ---- What a stage and its areas set --------------------------------------------------------------------------------
 
 static void SetClamped(float (&Target)[4], const float (&Source)[4]) noexcept
@@ -57,6 +59,51 @@ static tp::gx::ScreenGradientSetting MakeGradient(const StageGradient& Source) n
     return Result;
 }
 
+/** @brief Every colour goes through the curve for all of them first, then through its own. In 0x140362D60, from 0x140364145 on (read). */
+static void SetGrading(tp::gx::ColorGradingSetting& Target, std::span<const ColorGradingPreset> Presets, uint32_t Index)
+{
+    static constexpr float kLastSample = tp::gx::ColorGradingSetting::kSampleCount - 1;
+
+    if (Index >= Presets.size())
+    {
+        return;
+    }
+
+    const ColorGradingPreset& Preset = Presets[Index];
+    Target.m_bEnabled = true; // retail's node is always there, whatever the curves are
+    Target.m_MaxRange = Preset.m_MaxRange;
+
+    for (uint32_t Sample = 0; Sample < tp::gx::ColorGradingSetting::kSampleCount; ++Sample)
+    {
+        const float Place = static_cast<float>(Sample) / kLastSample;
+        const float In = Preset.m_Master.m_KeyCount != 0 ? Preset.m_Master.Evaluate(Place) : Place;
+
+        for (uint32_t Color = 0; Color < ColorGradingPreset::kColorCount; ++Color)
+        {
+            Target.m_Samples[Sample][Color] = std::clamp(Preset.m_Colors[Color].Evaluate(In), 0.0f, 1.0f);
+        }
+    }
+}
+
+/**
+ * @brief The filter of the colours is on wherever there is a stage, whatever its record says: 0x1403674E0 takes the switch from another byte
+ * of the settings (0x14036A843, read; measured by running it), which 0x140361D10 sets to 1 and no record changes.
+ */
+static void SetColorFilter(tp::gx::ColorFilterSetting& Target, const tp::gx::ColorFilterSetting& Source) noexcept
+{
+    Target = Source;
+    Target.m_bEnabled = 1;
+}
+
+static void SetGradation(StageSettings& Target, std::span<const GradationMapRecord> Records, uint32_t Index)
+{
+    if (Index < Records.size())
+    {
+        Target.m_Gradation = Records[Index].m_Setting;
+        Target.m_GradationMapName = Records[Index].m_PackName.m_Text.Get();
+    }
+}
+
 static SkyLightSettings MakeSkyLight(const StageSkyLight& Source) noexcept
 {
     return { Source.m_DiffuseIntensity, Source.m_SpecularIntensity, Source.m_bHasReferenceEv != 0, Source.m_ReferenceEv,
@@ -98,14 +145,33 @@ static StageSettings MakeSettings(const StageEnvironmentRecord& Stage, const Sta
     SetRecord(Result.m_Ssao, Tables.m_Occlusions, Stage.m_SsaoIndex);
     Result.m_Gradient = MakeGradient(Stage.m_Gradient);
     Result.m_Reflections = Stage.m_Reflections;
+    Result.m_Dof = Stage.m_Dof;
+    SetColorFilter(Result.m_ColorFilter, Stage.m_ColorFilter);
+    SetGrading(Result.m_Grading, Tables.m_Gradings, Stage.m_ColorGradingIndex);
+    SetGradation(Result, Tables.m_GradationMaps, Stage.m_GradationMapIndex);
+    SetRecord(Result.m_LightStreak, Tables.m_Streaks, Stage.m_LightStreakIndex);
+    SetRecord(Result.m_LightShaft, Tables.m_Shafts, Stage.m_LightShaftIndex);
+    Result.m_HeatShimmer = Stage.m_HeatShimmer;
     Result.m_Fogs = Stage.m_Fogs;
+    Result.m_CubemapFogName = Stage.m_Fogs.m_CubemapFog.GetPackNameInFile();
+
+    for (size_t Channel = 0; Channel < std::size(Result.m_ParticleColor); ++Channel)
+    {
+        // On its way through the settings it is a colour of four bytes.
+        const auto Byte = static_cast<uint8_t>(std::clamp(Stage.m_ParticleColor[Channel], 0.0f, 1.0f) * kFullChannel);
+        Result.m_ParticleColor[Channel] = static_cast<float>(Byte) / kFullChannel * Stage.m_ParticleBrightness;
+    }
+
+    Result.m_ParticleFadeStart = Stage.m_ParticleFadeStart;
+    Result.m_ParticleFadeEnd = std::max(Stage.m_ParticleFadeStart, Stage.m_ParticleFadeEnd);
 
     return Result;
 }
 
-static void ApplyAreaFogs(StageFogs& Target, const StageAreaRecord& Area) noexcept
+static void ApplyAreaFogs(StageSettings& Settings, const StageAreaRecord& Area) noexcept
 {
     const StageFogs& Source = Area.m_Fogs;
+    StageFogs& Target = Settings.m_Fogs;
 
     if (Area.m_bHasFog != 0)
     {
@@ -132,6 +198,7 @@ static void ApplyAreaFogs(StageFogs& Target, const StageAreaRecord& Area) noexce
     if (Area.m_bHasCubemapFog != 0)
     {
         Target.m_CubemapFog = Source.m_CubemapFog;
+        Settings.m_CubemapFogName = Source.m_CubemapFog.GetPackNameInFile();
     }
 }
 
@@ -248,7 +315,42 @@ static void ApplyArea(StageSettings& Target, const StageAreaRecord& Area, const 
         Target.m_Reflections = Area.m_Reflections;
     }
 
-    ApplyAreaFogs(Target.m_Fogs, Area);
+    if (Area.m_bHasDof != 0)
+    {
+        Target.m_Dof = Area.m_Dof;
+    }
+
+    if (Area.m_bHasColorFilter != 0)
+    {
+        SetColorFilter(Target.m_ColorFilter, Area.m_ColorFilter);
+    }
+
+    if (Area.m_bHasColorGrading != 0)
+    {
+        SetGrading(Target.m_Grading, Tables.m_Gradings, Area.m_ColorGradingIndex);
+    }
+
+    if (Area.m_bHasGradationMap != 0)
+    {
+        SetGradation(Target, Tables.m_GradationMaps, Area.m_GradationMapIndex);
+    }
+
+    if (Area.m_bHasLightStreak != 0)
+    {
+        SetRecord(Target.m_LightStreak, Tables.m_Streaks, Area.m_LightStreakIndex);
+    }
+
+    if (Area.m_bHasLightShaft != 0)
+    {
+        SetRecord(Target.m_LightShaft, Tables.m_Shafts, Area.m_LightShaftIndex);
+    }
+
+    if (Area.m_bHasHeatShimmer != 0)
+    {
+        Target.m_HeatShimmer = Area.m_HeatShimmer;
+    }
+
+    ApplyAreaFogs(Target, Area);
 }
 
 StageEnvironmentManager& StageEnvironmentManager::GetInstance(void)
@@ -407,6 +509,71 @@ static void BlendPictureEffects(StageSettings& Target, const StageSettings& From
     Rays.m_Intensity = Blend(RaysFrom.m_Intensity, RaysTo.m_Intensity, Share);
 }
 
+/** @brief The same for the depth of field, for what changes the colours, and for the effects that few stages have. */
+static void BlendLesserEffects(StageSettings& Target, const StageSettings& From, const StageSettings& To, float Share) noexcept
+{
+    Target.m_Dof.m_FocalDistance = Blend(From.m_Dof.m_FocalDistance, To.m_Dof.m_FocalDistance, Share);
+    Target.m_Dof.m_FocalRange = Blend(From.m_Dof.m_FocalRange, To.m_Dof.m_FocalRange, Share);
+    Target.m_Dof.m_FrontRange = Blend(From.m_Dof.m_FrontRange, To.m_Dof.m_FrontRange, Share);
+    Target.m_Dof.m_BackRange = Blend(From.m_Dof.m_BackRange, To.m_Dof.m_BackRange, Share);
+    Target.m_Dof.m_Deviation = Blend(From.m_Dof.m_Deviation, To.m_Dof.m_Deviation, Share);
+    Target.m_Dof.m_LuminanceLimit = Blend(From.m_Dof.m_LuminanceLimit, To.m_Dof.m_LuminanceLimit, Share);
+
+    const tp::gx::ColorFilterSetting& FilterFrom = From.m_ColorFilter;
+    const tp::gx::ColorFilterSetting& FilterTo = To.m_ColorFilter;
+    tp::gx::ColorFilterSetting& Filter = Target.m_ColorFilter;
+    Filter.m_Contrast = Blend(FilterFrom.m_Contrast, FilterTo.m_Contrast, Share);
+    Filter.m_Hue = Blend(FilterFrom.m_Hue, FilterTo.m_Hue, Share);
+    Filter.m_Saturation = Blend(FilterFrom.m_Saturation, FilterTo.m_Saturation, Share);
+    Filter.m_Gain = Blend(FilterFrom.m_Gain, FilterTo.m_Gain, Share);
+    Filter.m_Grayscale = Blend(FilterFrom.m_Grayscale, FilterTo.m_Grayscale, Share);
+    Filter.m_Sepia = Blend(FilterFrom.m_Sepia, FilterTo.m_Sepia, Share);
+    Filter.m_Temperature = Blend(FilterFrom.m_Temperature, FilterTo.m_Temperature, Share);
+    Filter.m_NeutralTemperature = Blend(FilterFrom.m_NeutralTemperature, FilterTo.m_NeutralTemperature, Share);
+    Blend(Filter.m_Offset, FilterFrom.m_Offset, FilterTo.m_Offset, Share);
+    Blend(Filter.m_Scale, FilterFrom.m_Scale, FilterTo.m_Scale, Share);
+    Filter.m_Tint = Blend(FilterFrom.m_Tint, FilterTo.m_Tint, Share);
+    Filter.m_NeutralTint = Blend(FilterFrom.m_NeutralTint, FilterTo.m_NeutralTint, Share);
+
+    const tp::gx::GradationMapSetting& MapFrom = From.m_Gradation;
+    const tp::gx::GradationMapSetting& MapTo = To.m_Gradation;
+    Target.m_Gradation.m_GreatestLuma = Blend(MapFrom.m_GreatestLuma, MapTo.m_GreatestLuma, Share);
+    Target.m_Gradation.m_LeastLuma = Blend(MapFrom.m_LeastLuma, MapTo.m_LeastLuma, Share);
+    Target.m_Gradation.m_BlendFactor = Blend(MapFrom.m_BlendFactor, MapTo.m_BlendFactor, Share);
+    Target.m_Gradation.m_Gamma = Blend(MapFrom.m_Gamma, MapTo.m_Gamma, Share);
+
+    Target.m_LightStreak.m_Decay = Blend(From.m_LightStreak.m_Decay, To.m_LightStreak.m_Decay, Share);
+    Target.m_LightStreak.m_Exposure = Blend(From.m_LightStreak.m_Exposure, To.m_LightStreak.m_Exposure, Share);
+
+    const tp::gx::LightShaftSetting& ShaftFrom = From.m_LightShaft;
+    const tp::gx::LightShaftSetting& ShaftTo = To.m_LightShaft;
+    tp::gx::LightShaftSetting& Shaft = Target.m_LightShaft;
+    Shaft.m_Zenith = Blend(ShaftFrom.m_Zenith, ShaftTo.m_Zenith, Share);
+    Shaft.m_Azimuth = Blend(ShaftFrom.m_Azimuth, ShaftTo.m_Azimuth, Share);
+    Shaft.m_DepthThreshold = Blend(ShaftFrom.m_DepthThreshold, ShaftTo.m_DepthThreshold, Share);
+    Shaft.m_Intensity = Blend(ShaftFrom.m_Intensity, ShaftTo.m_Intensity, Share);
+    Shaft.m_Radius = Blend(ShaftFrom.m_Radius, ShaftTo.m_Radius, Share);
+    Shaft.m_Decay = Blend(ShaftFrom.m_Decay, ShaftTo.m_Decay, Share);
+    Shaft.m_NoiseFrequency = Blend(ShaftFrom.m_NoiseFrequency, ShaftTo.m_NoiseFrequency, Share);
+
+    const tp::gx::HeatShimmerSetting& AirFrom = From.m_HeatShimmer;
+    const tp::gx::HeatShimmerSetting& AirTo = To.m_HeatShimmer;
+    tp::gx::HeatShimmerSetting& Air = Target.m_HeatShimmer;
+    Blend(Air.m_Scale0, AirFrom.m_Scale0, AirTo.m_Scale0, Share);
+    Blend(Air.m_Scale1, AirFrom.m_Scale1, AirTo.m_Scale1, Share);
+    Blend(Air.m_Speed, AirFrom.m_Speed, AirTo.m_Speed, Share);
+    Blend(Air.m_Strength, AirFrom.m_Strength, AirTo.m_Strength, Share);
+    Air.m_StartDistance = Blend(AirFrom.m_StartDistance, AirTo.m_StartDistance, Share);
+    Air.m_InterpolateDistance = Blend(AirFrom.m_InterpolateDistance, AirTo.m_InterpolateDistance, Share);
+
+    Target.m_Grading.m_MaxRange = Blend(From.m_Grading.m_MaxRange, To.m_Grading.m_MaxRange, Share);
+
+    for (uint32_t Sample = 0; Sample < tp::gx::ColorGradingSetting::kSampleCount; ++Sample)
+    {
+        Blend(Target.m_Grading.m_Samples[Sample], From.m_Grading.m_Samples[Sample], To.m_Grading.m_Samples[Sample], Share);
+    }
+}
+
 /** @brief The reference EV changes at once, like the picture that it belongs to. */
 static void Blend(SkyLightSettings& Target, const SkyLightSettings& From, const SkyLightSettings& To, float Share) noexcept
 {
@@ -491,10 +658,14 @@ static StageSettings Blend(const StageSettings& From, const StageSettings& To, f
     Bounced.m_RectangleLights = Blend(BouncedFrom.m_RectangleLights, BouncedTo.m_RectangleLights, Share);
     Blend(Bounced.m_SkyColor, BouncedFrom.m_SkyColor, BouncedTo.m_SkyColor, Share);
     Bounced.m_SkyIntensity = Blend(BouncedFrom.m_SkyIntensity, BouncedTo.m_SkyIntensity, Share);
-    Bounced.m_ProbeDistance_maybe = Blend(BouncedFrom.m_ProbeDistance_maybe, BouncedTo.m_ProbeDistance_maybe, Share);
+    Bounced.m_ProbeDistance = Blend(BouncedFrom.m_ProbeDistance, BouncedTo.m_ProbeDistance, Share);
 
     BlendPictureEffects(Result, From, To, Share);
+    BlendLesserEffects(Result, From, To, Share);
     Result.m_Fogs = BlendFogs(From.m_Fogs, To.m_Fogs, Share);
+    std::copy(std::begin(To.m_ParticleColor), std::end(To.m_ParticleColor), Result.m_ParticleColor);
+    Result.m_ParticleFadeStart = To.m_ParticleFadeStart;
+    Result.m_ParticleFadeEnd = To.m_ParticleFadeEnd;
 
     return Result;
 }
@@ -508,12 +679,14 @@ bool StageEnvironmentManager::ChangeTo(uint32_t Number, float Seconds)
 
     m_From = m_Number != kNoNumber ? m_Current : m_Numbers[Number];
     m_To = m_Numbers[Number];
-    // The pictures of the skies change when they are loaded, whatever the seconds say.
+    // The pictures change when they are loaded, whatever the seconds say.
     if (m_Files.HasFiles())
     {
         AppSceneEnvironmentManager::GetInstance().SetSkyLight(m_To.m_SkyLight.m_PackName);
         AppSceneEnvironmentManager::GetInstance().SetSecondSkyLight(m_To.m_SecondSkyLight.m_PackName);
         AppSceneEnvironmentManager::GetInstance().SetSkyTexture(m_To.m_Sky.m_PackName);
+        AppSceneEnvironmentManager::GetInstance().SetGradationMap(m_To.m_GradationMapName);
+        AppSceneEnvironmentManager::GetInstance().SetCubemapFog(m_To.m_CubemapFogName);
     }
 
     m_Number = Number;
@@ -608,6 +781,7 @@ tp::gi::GiSettings MakeGiSettings(const StageSettings& Settings) noexcept
     std::copy_n(Source.m_SkyColor, std::size(Result.m_SkyColor), Result.m_SkyColor);
     Result.m_SkyIntensity = Source.m_SkyIntensity;
     Result.m_bSky = Source.m_bSky != 0;
+    Result.m_ProbeDistance = Source.m_ProbeDistance;
 
     return Result;
 }

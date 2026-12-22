@@ -72,6 +72,10 @@ public:
     void Record(rhi::CommandList& Commands, gx::PfxSystem& Effects, const MaterialEffectInputs& Sources,
                 std::span<const gx::SceneMesh* const> Meshes, const rhi::RefPtr<rhi::TextureView>& Light);
 
+    /** @brief Copies the lit picture as it is now. @return the copy, which the next one replaces. */
+    const rhi::RefPtr<rhi::TextureView>& CopyLight(rhi::CommandList& Commands, gx::PfxSystem& Effects,
+                                                   const rhi::RefPtr<rhi::TextureView>& Light);
+
 private:
     ScreenProgram m_Copy;
     gx::PictureTarget m_CopyTarget; // target 9 of the frame

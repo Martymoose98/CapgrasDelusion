@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "game/ActorMotion.h"
+#include "game/ActorPhysics.h"
 #include "game/CActor.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/gx/SceneMesh.h"
@@ -12,7 +13,7 @@
 /**
  * @brief An actor with a model: mesh, motions and collision out of one PACK. Class name from RTTI (vtable 0x140AF4308, 294 functions).
  * Retail's actors are CActorModel<channels, players, collisions> below it, which only bring the room for that; here the two numbers go to
- * the constructor. Not built: swinging bones, the older engine's materials, lights and effects that hang on bones.
+ * the constructor. Not built: the older engine's materials, lights and effects that hang on bones.
  */
 class CActorModelBase : public CActor
 {
@@ -33,6 +34,9 @@ public:
     /** @brief Plays a motion of the model on a channel. 0x140159860 (read), but for its table of blend times. */
     bool Play(int32_t Channel, const tp::mot::MotionOrder& Order);
     ActorMotion& GetMotion(void) noexcept { return m_Motion; }
+
+    /** @brief Its hair, belts and cloth. */
+    ActorPhysics& GetPhysics(void) noexcept { return m_Physics; }
 
     /** @brief What is drawn of it, or null. */
     tp::gx::SceneMesh* GetMesh(void) const noexcept { return m_Mesh.get(); }
@@ -70,6 +74,7 @@ private:
     int32_t m_ChannelCount;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack; // +0x8C70
     ActorMotion m_Motion;                                // +0x8B50
+    ActorPhysics m_Physics;                              // +0x8C98, needs the two above
     std::unique_ptr<tp::gx::SceneMesh> m_Mesh;           // +0x1590
     std::array<CollisionMeshes, CollisionWorld::kPlaces> m_CollisionMeshes;
     std::array<PlacedCollision, kPlacedCount> m_PlacedCollision; // +0x8DC0

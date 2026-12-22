@@ -44,13 +44,13 @@ Cjf::Cjf(std::span<const uint8_t> File)
     const uint32_t Count = Header->m_BoneCount;
 
     m_pNames = At<CjfHeader::BoneName>(File, Header->m_BoneNames);
-    m_pRadii = At<float>(File, Header->m_Radii);
+    m_pLengths = At<float>(File, Header->m_Lengths);
     m_pParents = At<int16_t>(File, Header->m_Hierarchy);
     m_pInverseRestMatrices = At<float>(File, Header->m_InverseRestMatrices);
     m_pRestPose = At<BonePose>(File, Header->m_RestPose);
 
-    const bool Fits = Bytes.ContainsText(Header->m_Name) && Bytes.ContainsArray(m_pNames, Count) && Bytes.ContainsArray(m_pRadii, Count) &&
-                      Bytes.ContainsArray(m_pParents, Count * kHierarchyTables) &&
+    const bool Fits = Bytes.ContainsText(Header->m_Name) && Bytes.ContainsArray(m_pNames, Count) &&
+                      Bytes.ContainsArray(m_pLengths, Count) && Bytes.ContainsArray(m_pParents, Count * kHierarchyTables) &&
                       Bytes.ContainsArray(m_pInverseRestMatrices, Count * kFloatsPerMatrix) && Bytes.ContainsArray(m_pRestPose, Count);
 
     if (Fits && HasWholeNames(m_pNames, Count) && FindOrder(static_cast<int32_t>(Count)))
@@ -120,10 +120,7 @@ std::vector<int32_t> Cjf::GetBranch(int32_t Bone) const
     return Branch;
 }
 
-std::span<const BonePose> Cjf::GetRestPose(void) const noexcept
-{
-    return { m_pRestPose, static_cast<size_t>(GetBoneCount()) };
-}
+std::span<const BonePose> Cjf::GetRestPose(void) const noexcept { return { m_pRestPose, static_cast<size_t>(GetBoneCount()) }; }
 
 K_MATH::CMatrix Cjf::GetInverseRestMatrix(int32_t Bone) const noexcept
 {

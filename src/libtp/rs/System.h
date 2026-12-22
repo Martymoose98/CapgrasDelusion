@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <utility>
 
 #include "libtp/gx/PfxSystem.h"
 #include "libtp/gx/SceneMesh.h"
@@ -13,7 +14,10 @@
 #include "libtp/rs/FogConstants.h"
 #include "libtp/rs/FrameConstants.h"
 #include "libtp/rs/MaterialPassInitializers.h"
+#include "libtp/rs/ColorGradingTextureUpdater.h"
 #include "libtp/rs/PassBombCylinder.h"
+#include "libtp/rs/PassDOF.h"
+#include "libtp/rs/PassEffectParticle.h"
 #include "libtp/rs/PassFog.h"
 #include "libtp/rs/PassFurBlur.h"
 #include "libtp/rs/PassGlitchNoise.h"
@@ -53,7 +57,7 @@ struct SceneCamera
  * scene's constants, PassClear, PassPreZ, PassTextureSky, PassGBuffer, PassLinearDepthCompute, PassShadow, PassShadowBlur,
  * PassGroupLighting and PassLighting: the lamps, the sun and the light of the sky; PassPseudoLightAccumBuffer; PassSsaoCompute,
  * PassSsrCompute and the passes that lay their results over the light; PassFog; PassDistortion, PassDistortionTransparent and
- * PassTransparent; then PassPostProcess and PassOETF.
+ * PassTransparent; PassEffectParticle; then PassPostProcess and PassOETF.
  */
 class System
 {
@@ -79,6 +83,13 @@ public:
     bool Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> Meshes, const SceneLights& Lights,
                 const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t Width, uint32_t Height);
 
+    /** @brief The particles of the pictures from the next Record on. Both have to stay; null for none. */
+    void SetEffects(const effect_lib::EffectDrawLists* pSprites, const effect_lib::EffectTextures* pTextures) noexcept
+    {
+        m_pSprites = pSprites;
+        m_pSpriteTextures = pTextures;
+    }
+
     /** @brief A target of the last Record, for a shader to read; null before it. */
     const rhi::RefPtr<rhi::TextureView>& GetGBuffer(uint32_t Index) const noexcept { return m_GBufferViews[Index]; }
     const rhi::RefPtr<rhi::TextureView>& GetDepth(void) const noexcept { return m_DepthView; }
@@ -91,6 +102,9 @@ public:
 
     /** @brief What the post effects go by from the next Record on: a stage's settings. */
     gx::PfxSettings& GetPfxSettings(void) noexcept { return m_Effects.GetSettings(); }
+
+    /** @brief The picture that goes with PfxSettings::m_Gradation; null for the renderer's own. */
+    void SetGradationMap(rhi::RefPtr<rhi::TextureView> Map) noexcept { m_GradationMap = std::move(Map); }
 
     /**
      * @brief The exposure value that the brightness of the picture asks for, for a tp::gx::SceneExposure (System +0x5140; 0x1407E8FAB,
@@ -172,7 +186,12 @@ private:
     static std::optional<float> s_ForcedScale;
     static inline const DefaultDynamicResolutionFrameDeltaTimeErrorEvaluator s_ResolutionEvaluator; // +0x14268
 
+    /** @brief The sprites, behind everything else that is seen through. */
+    void RecordParticles(rhi::CommandList& Commands, const SceneCamera& Camera, uint32_t FrameSlot);
+
     rhi::Device* m_pDevice = nullptr;
+    const effect_lib::EffectDrawLists* m_pSprites = nullptr;
+    const effect_lib::EffectTextures* m_pSpriteTextures = nullptr;
     fnd::SharedHandle<res::ResourcePack> m_ResidentShaders; // system/graphic/libtp/resident_shader
     fnd::SharedHandle<res::ResourcePack> m_Shaders;         // system/graphic/libtp/rs_shader
     fnd::SharedHandle<res::ResourcePack> m_EffectShaders;   // system/graphic/libtp/pfx_shader
@@ -186,6 +205,8 @@ private:
     PassGroupLighting m_GroupLighting;
     PassLighting m_Lighting;
     PassDistortion m_Distortion;
+    PassEffectParticle m_Particles;
+    PassEffectParticle m_BendingParticles; // PassEffectDistortion
     PassPseudoLightAccumBuffer m_PseudoLight;
     PassSsaoCompute m_Ssao;
     PassSSAOComposite m_SsaoComposite;
@@ -197,6 +218,8 @@ private:
     PassVolumeFog m_VolumeFog;
     PassShadowVolumeTexture m_ShadowVolume;
     gx::PfxSystem m_Effects; // slot 7
+    ColorGradingTextureUpdater m_ColorGrading;
+    rhi::RefPtr<rhi::TextureView> m_GradationMap;
     PassPostProcess m_PostProcess;
     PassGlitchNoise m_GlitchNoise;
     PassOETF m_Oetf;
@@ -217,6 +240,7 @@ private:
     SystemCbScene m_Scene;
     rhi::RefPtr<rhi::Buffer> m_SceneConstants;
     std::array<rhi::RefPtr<rhi::ConstantBufferView>, kFramesInFlight> m_SceneViews;
+    rhi::RefPtr<rhi::ConstantBufferView> m_NoLightProbe; // for a map without probes
     rhi::RefPtr<rhi::ConstantBufferView> m_LightProbe;
     std::array<rhi::RefPtr<rhi::TextureView>, kGBufferCount> m_GBufferViews;
     rhi::RefPtr<rhi::TextureView> m_DepthView;

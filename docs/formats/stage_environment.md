@@ -35,23 +35,33 @@ which every number was different, and with one switch at a time. Most groups lie
 | eyes of characters | +196 | +208 | 1077 |
 | fixed exposure | +228 | +248 | 1078 |
 | near and far plane | +232 | +240 | 1079 |
-| depth of field | +240 | +252 | 1087 |
+| colour filter: contrast, hue in degrees, saturation, gain, grey, sepia, two temperatures in kelvin, a sum and a factor for each colour, two tints, switch, negative | +240 | +252 | 1087 |
+| number of the table of colours (`color_grading_setting.bxon`, 41 records of 68 bytes) | +308 | +320 | 1088 |
 | number of the occlusion setting (`ssao_setting.bxon`, 784 records of 24 bytes) | +312 | +324 | 1090 |
 | number of the bloom setting | +316 | +328 | 1091 |
-| not named | +320 | +332 | 1092 |
+| depth of field: distance of the focus, how much round it is sharp, the ways to the complete blur before and behind it, all in metres; width of the blur, limit of the brightness, switch, kind, which sides | +320 | +332 | 1092 |
 | automatic exposure | +348 | +360 | 1093 |
 | number of the display map | +396 | +408 | 1094 |
+| number of the row of colours (`gradation_map_setting.bxon`, 20 records of 28 bytes) | +400 | +412 | 1095 |
 | gradient over the screen: angle in radians, offset, width, exponent, colour, two switches | +404 | +416 | 1089 |
+| number of the light streaks (`light_streak_setting.bxon`, 3 records of 16 bytes) | +440 | +452 | 1096 |
+| number of the light shafts (`light_shaft_setting.bxon`, 24 records of 32 bytes) | +444 | +456 | 1097 |
 | screen space reflections | +448 | +460 | 1098 |
-| not named | +488 | +500 | 1099 |
+| heat shimmer | +488 | +500 | 1099 |
 | shadows of the sun | +532 | +544 | 1080 |
 | only the two distances of the shadows | +620 | +632 | 1081 |
 | fog: start, end, clip distance, density, colour, switch, mode | +628 | +640 | 1082 |
 | height fog: two layers of 40 bytes, a switch for both, one for each | +664 | +676 | 1083 |
 | volume fog: colour, range in metres, anisotropy, scattering for each metre, sharpness of the blur, switch | +748 | +760 | 1084 |
 | fog of the sky's picture: start, end, clip distance, density, switch, mode | +784 | +796 | 1085 |
+| opacity of particles by distance: start, end, a second pair that counts if it is not below 0 | +1328 | +940 | 1068 |
+| colour of particles that are not lit, and a factor | +1428 | +1040 | 1070 |
 | fog of a cube map: PACK, start, end, falloff away from the light, three angles in degrees, density, switch, mode | +804 | +816 | 1086 |
 | picture of the sky: PACK, scale, angles, two colours and how bright | +1244 | +856 | 1101 |
+
+What the picture effects do with their numbers is in [renderer.md](../renderer.md), sections 8.2, 8.3 and 9.8, with how many stages and areas
+switch each of them on. The pictures of two groups are PACKs of their own, `bg/cubemap_fog/*` and those that `gradation_map_setting.bxon` names;
+they are loaded when an area is entered, like the skies (0x140072530, 0x1400727F0, read).
 
 The names of the groups are read from where the values go (0x14035A120, 0x1403617D0); for the fogs also in
 AppSceneEnvironmentManager's update, 0x140073A80, and in CGameTask::Draw, 0x14070CC20. The volume fog's
@@ -80,7 +90,8 @@ same:
 - The offset along the normal of the shadows is left out, so it jumps when the way ends (0x14036BB03).
 
 Ours was compared with retail's code on all 76 stages with their own areas: all numbers, and twelve ways with changing steps in each. All
-1,183,500 values agree (measured).
+1,183,500 values agree (measured). The depth of field, the colours, the light streaks and shafts and the heat shimmer came later: that they
+go the same way is read, not compared.
 
 ## 4. The exposure
 
@@ -132,5 +143,5 @@ on.
 
 ## 7. Not settled
 
-- The groups without a name, and the numbers at the end of the records (wind and rain are among them, inferred).
+- The numbers at the end of the records (wind and rain are among them, inferred).
 - The six numbers for the measuring of the picture, one by one.

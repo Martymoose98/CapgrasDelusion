@@ -9,11 +9,13 @@
 
 #include "game/BackgroundScene.h"
 #include "game/CActorModelBase.h"
+#include "game/EffectMeshes.h"
 #include "game/PlayerInput.h"
 #include "game/SceneSurroundings.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "libtp/fwk/GameLoopTask.h"
+#include "libtp/gx/PassConstants.h"
 #include "libtp/gx/SceneMesh.h"
 #include "libtp/rhi/Device.h"
 #include "libtp/rs/System.h"
@@ -45,6 +47,7 @@ struct ModelChoice
     std::vector<HandStep> m_Hands;     // instead of the devices
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
     bool m_bDashesByItself = false;    // whoever runs for some seconds
+    bool m_bMovesPlayer = false;       // then m_Place is where the player goes when the script is ready
 };
 
 /**
@@ -94,11 +97,18 @@ private:
     void MoveCamera(float DeltaSeconds);
     tp::rs::SceneCamera MakeCamera(void) const;
 
+    /** @brief The map's script, and what the player does for it. */
+    void UpdateScripts(float DeltaSeconds);
+
+    /** @brief What is heard is heard from the camera. */
+    void UpdateListener(void) const;
+
     /** @brief Says once how much of the map is drawn. */
     void LogCounts(void) const;
 
     /** @brief One of the renderer's pictures by itself, over the whole window. */
     void RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window);
+    void RecordFade(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window, uint32_t FrameSlot);
 
     std::string m_MapName;
     std::optional<ViewPoint> m_Start;
@@ -124,7 +134,10 @@ private:
 
     tp::rs::System m_Renderer;
     BackgroundScene m_Background;
+    EffectMeshes m_EffectMeshes;
     std::array<tp::rhi::RefPtr<tp::rhi::CommandList>, kFramesInFlight> m_Lists;
     std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, kPictureCount> m_Pictures;
+    tp::rhi::RefPtr<tp::rhi::PipelineState> m_FadePicture;
+    tp::gx::PassConstants<std::array<float, 4>> m_FadeColour; // red, green, blue, and how much of it
     tp::rhi::RefPtr<tp::rhi::Sampler> m_Sampler;
 };

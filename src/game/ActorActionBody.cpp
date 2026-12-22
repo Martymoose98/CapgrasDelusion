@@ -791,9 +791,9 @@ static float GetPart(float Value, float From, float To) noexcept
 
 void ActorActionBody::StandUpright(bool AtOnce) noexcept
 {
-    m_SideStep.m_Target = 0.0f;
-    m_LeanTurn.m_Target = 0.0f;
-    m_Lean.m_Target = 0.0f;
+    m_SideStep.m_Goal = 0.0f;
+    m_LeanTurn.m_Goal = 0.0f;
+    m_Lean.m_Goal = 0.0f;
 
     if (AtOnce)
     {
@@ -816,7 +816,7 @@ void ActorActionBody::UpdateLean(float Seconds) noexcept
     }
     else
     {
-        m_LeanTurn.m_Target = m_TurnStep;
+        m_LeanTurn.m_Goal = m_TurnStep;
 
         // It leans to the inside of the turn, the more the faster it turns.
         const float Part = GetPart(std::fabs(m_LeanTurn.m_Value), pStage->m_LeanFrom * Seconds, pStage->m_LeanTo * Seconds);
@@ -825,18 +825,18 @@ void ActorActionBody::UpdateLean(float Seconds) noexcept
         const bool GoesBack = Lean * Goal >= 0.0f ? std::fabs(Lean) > std::fabs(Goal) : Part <= 0.0f;
         const float ByAngle = GetPart(std::fabs(Lean), 0.0f, pStage->m_LeanFullAngle);
         const float Back = pStage->m_LeanBackRate * (pStage->m_bLeanBackEvenly != 0 ? 1.0f : ByAngle);
-        m_Lean.m_Target = Goal;
+        m_Lean.m_Goal = Goal;
         m_Lean.m_Rate = std::max(pStage->m_LeanRate + (GoesBack ? -Back : pStage->m_LeanFurtherRate * ByAngle), kLeastRate);
 
         const float SideStep = GetPart(std::fabs(Lean), 0.0f, pStage->m_LeanAngle) * pStage->m_LeanSideStep;
         m_SideStep.m_Value = Lean < 0.0f ? -SideStep : SideStep;
-        m_SideStep.m_Target = m_SideStep.m_Value;
+        m_SideStep.m_Goal = m_SideStep.m_Value;
     }
 
     const float Frames = Seconds * kFramesPerSecond;
-    m_SideStep.Update(Frames);
-    m_LeanTurn.Update(Frames);
-    m_Lean.Update(Frames);
+    m_SideStep.Step(Frames);
+    m_LeanTurn.Step(Frames);
+    m_Lean.Step(Frames);
 }
 
 CMatrix ActorActionBody::GetModelPlace(void) const noexcept

@@ -5,6 +5,7 @@
 #include <iterator>
 
 #include "libtp/fwk/ResourceManager.h"
+#include "libtp/gi/LightProbes.h"
 #include "libtp/gx/ResTexture.h"
 #include "libtp/rs/LightUnits.h"
 
@@ -34,7 +35,7 @@ bool System::Initialize(rhi::Device& Device)
         m_SceneViews[Slot] = Device.CreateConstantBufferView(*m_SceneConstants, Slot);
     }
 
-    m_LightProbe = Device.CreateConstantBufferView(*Probes, 0);
+    m_NoLightProbe = Device.CreateConstantBufferView(*Probes, 0);
 
     fwk::ResourceManager& Resources = fwk::ResourceManager::GetInstance();
     m_ResidentShaders = Resources.Load("system/graphic/libtp/resident_shader");
@@ -63,7 +64,8 @@ bool System::CreatePasses(void)
                        m_GroupLighting.Initialize(*m_pDevice, *m_Shaders) && m_Lighting.Initialize(*m_pDevice, m_Shaders) &&
                        m_Shadow.Initialize(*m_pDevice) && m_ShadowBlur.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
                        m_Effects.Initialize(*m_pDevice, *m_EffectShaders, *m_ResidentShaders) && m_Oetf.Initialize(*m_pDevice, m_Effects) &&
-                       m_Distortion.Initialize(m_Effects) && m_Ssao.Initialize(*m_pDevice, *m_ResidentShaders) &&
+                       m_Distortion.Initialize(m_Effects) && m_Particles.Initialize(*m_pDevice) &&
+                       m_BendingParticles.Initialize(*m_pDevice) && m_Ssao.Initialize(*m_pDevice, *m_ResidentShaders) &&
                        m_SsaoComposite.Initialize(*m_pDevice, m_Effects) && m_Ssr.Initialize(*m_pDevice, *m_ResidentShaders) &&
                        m_SsrComposite.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
                        m_FurBlur.Initialize(*m_pDevice, *m_Shaders, *m_EffectShaders, *m_ResidentShaders) &&
@@ -195,6 +197,8 @@ void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Li
     gx::PfxCamera& EffectCamera = m_Effects.GetSettings().m_Camera;
     EffectCamera.m_InverseViewProjection = m_Scene.m_InverseViewProjection;
     EffectCamera.m_PreviousViewProjection = m_Scene.m_PreviousViewProjection;
+    m_Effects.GetSettings().m_View = Camera.m_View;
+    m_Effects.GetSettings().m_Projection = m_Scene.m_Projection;
 
     memcpy(m_SceneConstants->GetMemory(FrameSlot), &m_Scene, sizeof(m_Scene));
     m_Constants.Update(Lights, DeltaSeconds, m_Resolution, FrameSlot);
@@ -206,13 +210,24 @@ void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Li
     m_Fogs.Update(Fogs, Camera.m_Far, FrameSlot);
 }
 
-/** @brief In 0x1408A40F0 (read). The probes of a map are not built yet. */
+/** @brief In 0x1408A40F0 (read). */
 void System::UpdateIndirectLight(const SceneLights& Lights)
 {
     m_IndirectLight.m_pLightmaps = Lights.m_pLightmaps;
     m_IndirectLight.m_Black = FindResidentTexture("black.bc.rtex");
-    m_IndirectLight.m_ProbeIndirection = FindResidentTexture("black_volume.rtex");
-    m_IndirectLight.m_ProbeCoefficients.fill(m_IndirectLight.m_ProbeIndirection);
+
+    if (Lights.m_pLightProbes != nullptr)
+    {
+        m_IndirectLight.m_ProbeIndirection = Lights.m_pLightProbes->m_Indirection;
+        m_IndirectLight.m_ProbeCoefficients = Lights.m_pLightProbes->m_Coefficients;
+        m_LightProbe = Lights.m_pLightProbes->m_Constants;
+    }
+    else
+    {
+        m_IndirectLight.m_ProbeIndirection = FindResidentTexture("black_volume.rtex");
+        m_IndirectLight.m_ProbeCoefficients.fill(m_IndirectLight.m_ProbeIndirection);
+        m_LightProbe = m_NoLightProbe;
+    }
 }
 
 std::optional<float> System::GetMeasuredEv(void) const noexcept
@@ -349,7 +364,7 @@ void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const g
     Sources.m_Viewport = GetViewport();
     Sources.m_Scissor = GetScissor();
 
-    // The order in which retail hands the lists over: docs/renderer.md, section 3. The depth of field will come behind the volume fog.
+    // The order in which retail hands the lists over: docs/renderer.md, section 3.
     m_Distortion.Record(Commands, m_Effects, Sources, Lists.m_DistortingDepthOut, GetLight());
     PassTransparent::Record(Commands, Sources, Lists.m_TransparentDepthOut);
 
@@ -362,6 +377,15 @@ void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const g
                                         m_Resolution.GetSize() };
     m_VolumeFog.Record(Commands, Air, Lights.m_Fogs.m_VolumeFog, *m_LightLump, FrameSlot);
 
+    gx::DofPass::Inputs Focus;
+    Focus.m_Color = { GetLight(), m_LightLump, m_Width, m_Height };
+    Focus.m_Depth = m_DepthView;
+    Focus.m_Resolution = Light.m_Resolution;
+    Focus.m_Viewport = GetViewport();
+    Focus.m_NearClip = m_Scene.m_NearClip;
+    Focus.m_FarClip = m_Scene.m_FarClip;
+    PassDOF::Record(Commands, m_Effects, Focus, FrameSlot);
+
     m_Distortion.Record(Commands, m_Effects, Sources, Lists.m_Distorting, GetLight());
 
     // What is added on top of the bent picture brings no fog of its own.
@@ -371,6 +395,31 @@ void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const g
     TopSources.m_pBindings = &WithoutFogs;
     PassDistortionTransparent::Record(Commands, TopSources, Lists.m_Distorting);
     PassTransparent::Record(Commands, Sources, Lists.m_Transparent);
+}
+
+void System::RecordParticles(rhi::CommandList& Commands, const SceneCamera& Camera, uint32_t FrameSlot)
+{
+    PassEffectParticle::Inputs Sources;
+    Sources.m_pSprites = m_pSprites != nullptr ? &m_pSprites->m_Blended : nullptr;
+    Sources.m_pTextures = m_pSpriteTextures;
+    Sources.m_pTarget = m_LightingLump.Get();
+    Sources.m_LinearDepth = m_LinearDepth.GetResult();
+    Sources.m_ViewProjection = m_Scene.m_ViewProjection;
+    Sources.m_Far = Camera.m_Far;
+    Sources.m_FadeStart = m_pSprites != nullptr ? m_pSprites->m_FadeStart : 0.0f;
+    Sources.m_FadeEnd = m_pSprites != nullptr ? m_pSprites->m_FadeEnd : 1.0f;
+    Sources.m_Resolution = m_Resolution;
+    Sources.m_Viewport = GetViewport();
+    Sources.m_Scissor = GetScissor();
+
+    m_Particles.Record(Commands, Sources, FrameSlot);
+
+    if (m_pSprites != nullptr && !m_pSprites->m_Distortion.GetRuns().empty())
+    {
+        Sources.m_pSprites = &m_pSprites->m_Distortion;
+        Sources.m_Picture = m_Distortion.CopyLight(Commands, m_Effects, GetLight());
+        m_BendingParticles.Record(Commands, Sources, FrameSlot);
+    }
 }
 
 /** @brief A picture that is missing becomes the resident one. In SceneTraverse, 0x1407E9FC1 and 0x1407EA402 (read). */
@@ -575,14 +624,23 @@ bool System::Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> 
 
     RecordOverLight(Commands, Lights, FrameSlot);
     RecordMaterialEffects(Commands, Seen, Lights, Camera, Light, FrameSlot);
+    RecordParticles(Commands, Camera, FrameSlot);
 
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();
 
-    m_PostProcess.Record(
-        Commands, m_Effects,
-        { GetLight(), m_DepthView, m_LinearDepth.GetResult(), m_PseudoLight.GetResult(), Resolution, m_Resolution.m_Downscale[0] },
-        FrameSlot);
+    m_Effects.SetGradingTable(m_ColorGrading.Record(*m_pDevice, Commands, m_Effects.GetSettings().m_Grading, FrameSlot));
+    m_Effects.SetGradationMap(m_GradationMap ? m_GradationMap : FindResidentTexture("gradation_map.rtex"));
+    m_Effects.SetShimmerWaves(FindResidentTexture("shimmer_distortion.rtex"));
+
+    const PassPostProcess::Inputs Finished = { &m_Scene,
+                                               GetLight(),
+                                               m_DepthView,
+                                               m_LinearDepth.GetResult(),
+                                               m_PseudoLight.GetResult(),
+                                               Resolution,
+                                               m_Resolution.m_Downscale[0] };
+    m_PostProcess.Record(Commands, m_Effects, Finished, FrameSlot);
 
     return true;
 }

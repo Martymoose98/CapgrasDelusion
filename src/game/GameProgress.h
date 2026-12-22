@@ -1,0 +1,75 @@
+#pragma once
+
+#include <cstdint>
+
+#include "game/GameSaveData.h"
+
+/**
+ * @brief The player's way through the game, as it stands, and the copy to which a restart of the map goes back. In retail the two blocks
+ * (0x144374A20 and 0x14437DC80) are part of a bigger object without type information; the name is ours.
+ */
+class GameProgress
+{
+public:
+    /** @brief The scripts have two sets of flags and counters: the one of 2010, and one for what the new version added. */
+    enum class Set : uint8_t
+    {
+        Game,
+        Snow,
+    };
+
+    static constexpr int32_t kFlagCount = 2048;
+
+    static GameProgress& GetInstance(void);
+
+    /** @brief 0x1403BC5B0 (read). */
+    void StartNewGame(void) noexcept;
+
+    /** @brief 0x1403BBC10 (read). */
+    void Backup(void) noexcept { m_Backup = m_Data; }
+
+    /**
+     * @brief Goes back to the copy. 0x1403BDB70 (read): what the player has in hand stays, as far as they already had it then, and so does
+     * the time played.
+     */
+    void Restore(void) noexcept;
+
+    const GameSaveData& GetData(void) const noexcept { return m_Data; }
+    GameSaveData& GetData(void) noexcept { return m_Data; }
+
+    /** @brief A number that is too high is never on. 0x1403B0B90 and 0x1403B0CF0 (read). */
+    bool IsFlagOn(Set Which, int32_t Flag) const noexcept;
+
+    /**
+     * @brief 0x1403B0240, 0x1403B1CC0, 0x1403B0210 and 0x1403B1C90 (read). When a flag goes on that was off, retail also looks whether a
+     * quest goes on with it (0x1403B9930), which is not built.
+     */
+    void SetFlag(Set Which, int32_t Flag, bool IsOn) noexcept;
+
+    /** @brief 0 for a number that is too high. 0x1403B03F0 and 0x1403B06A0 (read). */
+    int32_t GetCounter(Set Which, int32_t Counter) const noexcept;
+
+    /** @brief One byte each: 256 is 0 again. 0x1403B1270 and 0x1403B18D0 (read). */
+    void SetCounter(Set Which, int32_t Counter, int32_t Value) noexcept;
+
+    /** @brief Whether a magic is learned, by its number; Kaine has other ones than her friend. Inlined in 0x1403BDB70 (read). */
+    bool HasMagic(int32_t Magic) const noexcept;
+
+    /** @brief 0x1403BD940 (read). */
+    void SetMagic(int32_t Magic, bool IsLearned) noexcept;
+
+    /** @brief How many of an item there are. 0x1403BBDA0 (read). Numbers from 1000 on are weapons, which are not built. */
+    int32_t GetItemCount(int32_t Item) const noexcept;
+
+    /** @brief 0x1403BE1A0 (read), without the limit of each kind of item, which is in a table that is not built (0x1403B68C0). */
+    void SetItemCount(int32_t Item, int32_t Count) noexcept;
+
+    /** @brief 0x1403BBA80 (read): between nothing and 9,999,999. */
+    void AddMoney(int32_t Amount) noexcept;
+
+private:
+    GameProgress(void) noexcept { StartNewGame(); }
+
+    GameSaveData m_Data;
+    GameSaveData m_Backup;
+};

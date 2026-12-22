@@ -1,6 +1,7 @@
 #include "libtp/mot/CMotionManagerBase.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace tp::mot
@@ -32,6 +33,8 @@ void CMotionManagerBase::Reset(void) noexcept
     m_bHasMatrices = false;
     m_bAllowsScale = true;
     m_bRootMoves = false;
+    m_PhysicsBones.Clear();
+    m_PhysicsCollision.reset();
 
     for (Waiting& Next : m_Next)
     {
@@ -118,6 +121,68 @@ void CMotionManagerBase::Update(float Seconds, const K_MATH::CMatrix& Root)
     MakePose();
     MakeLocalMatrices();
     m_bHasMatrices = false;
+
+    if (m_bPhysicsEnabled)
+    {
+        UpdatePhysics(Seconds);
+    }
+}
+
+void CMotionManagerBase::SetPhysicsBones(std::span<const PbsBone> Bones, const tpMotPhyBoneCollision* Collision)
+{
+    m_PhysicsCollision.reset();
+
+    if (Collision != nullptr && m_pSkeleton != nullptr)
+    {
+        m_PhysicsCollision.emplace(*Collision, *m_pSkeleton);
+    }
+
+    m_PhysicsBones.Bind(Bones, *this);
+}
+
+void CMotionManagerBase::RestorePose(void)
+{
+    if (m_pSkeleton != nullptr)
+    {
+        MakeLocalMatrices();
+        m_bHasMatrices = false;
+    }
+}
+
+void CMotionManagerBase::UpdatePhysics(float Seconds)
+{
+    if (!m_Local.empty())
+    {
+        m_PhysicsBones.Update(Seconds, *this, m_PhysicsCollision ? &*m_PhysicsCollision : nullptr);
+    }
+}
+
+void CMotionManagerBase::ResetAndUpdatePhysics(void)
+{
+    if (!m_Local.empty())
+    {
+        m_PhysicsBones.ResetAndUpdate(*this, m_PhysicsCollision ? &*m_PhysicsCollision : nullptr);
+    }
+}
+
+void CMotionManagerBase::SetLocalMatrices(std::span<const K_MATH::CMatrix> Matrices, const K_MATH::CMatrix& Root)
+{
+    m_Local.resize(m_pSkeleton != nullptr ? static_cast<size_t>(m_pSkeleton->GetBoneCount()) : 0);
+    std::copy_n(Matrices.begin(), std::min(Matrices.size(), m_Local.size()), m_Local.begin());
+    m_Root = Root;
+    m_bHasMatrices = false;
+
+    if (!m_Local.empty())
+    {
+        m_Local[0] = Root;
+    }
+}
+
+K_MATH::CMatrix& CMotionManagerBase::ChangeLocalMatrix(int32_t Bone) noexcept
+{
+    m_bHasMatrices = false;
+
+    return m_Local[static_cast<size_t>(Bone)];
 }
 
 /** @brief The channels laid over each other, each where its motion and its mask have a bone. 0x140844AD0 (read). */
@@ -197,43 +262,71 @@ static bool HasScale(const K_MATH::CMatrix& Matrix) noexcept
 }
 
 /**
- * @brief From the parents' spaces to the world. A bone's size moves its children away but does not make them larger, unless the skeleton
- * says so; the size of the root counts for all. 0x14083D610 and 0x140841220 (read).
+ * @brief From a parent's space to the world. A bone's size moves its children away but does not make them larger, unless the skeleton says
+ * so; the size of the root counts for all. 0x14083D610 and 0x140841220 (read).
  */
+CMotionManagerBase::WorldBone CMotionManagerBase::MakeWorldBone(int32_t Bone, const WorldBone* Parent,
+                                                                const K_MATH::CVector& RootScale) const noexcept
+{
+    const K_MATH::CMatrix& Local = m_Local[static_cast<size_t>(Bone)];
+    const bool Removes = m_bWithScale && !m_pSkeleton->InheritsScale() ? HasScale(Local) : Bone == 0;
+
+    WorldBone Made = { Bone > 0 ? K_MATH::ScaleAxes(Local, RootScale) : Local, Removes ? K_MATH::RemoveScale(Local) : Local };
+
+    if (Parent != nullptr)
+    {
+        const K_MATH::CVector Position = K_MATH::Transform(Parent->m_Matrix, Made.m_Matrix.GetColumn(K_MATH::kTranslationColumn));
+
+        Made.m_Turn = Parent->m_Turn * Made.m_Turn;
+        Made.m_Matrix = Parent->m_Turn * Made.m_Matrix;
+        Made.m_Matrix.SetColumn(K_MATH::kTranslationColumn, Position);
+    }
+
+    return Made;
+}
+
 void CMotionManagerBase::MakeMatrices(void)
 {
     const K_MATH::CVector RootScale = K_MATH::GetScale(m_Root);
-    const bool RemovesScale = m_bWithScale && !m_pSkeleton->InheritsScale();
-    std::vector<K_MATH::CMatrix> Turns = m_Local; // the same without the sizes that children do not take over
+    std::vector<WorldBone> Bones(m_Local.size());
 
-    m_Matrices = m_Local;
-
-    for (size_t Bone = 0; Bone < m_Local.size(); ++Bone)
-    {
-        const bool Removes = RemovesScale ? HasScale(m_Local[Bone]) : Bone == 0;
-
-        Turns[Bone] = Removes ? K_MATH::RemoveScale(m_Local[Bone]) : m_Local[Bone];
-        m_Matrices[Bone] = Bone > 0 ? K_MATH::ScaleAxes(m_Local[Bone], RootScale) : m_Local[Bone];
-    }
+    m_Matrices.resize(m_Local.size());
 
     for (const uint8_t Bone : m_pSkeleton->GetOrder())
     {
         const int32_t Parent = m_pSkeleton->GetParent(Bone);
 
-        if (Parent < 0)
-        {
-            continue;
-        }
-
-        const K_MATH::CVector Place = m_Matrices[Bone].GetColumn(K_MATH::kTranslationColumn);
-        const K_MATH::CVector Position = K_MATH::Transform(m_Matrices[static_cast<size_t>(Parent)], Place);
-
-        Turns[Bone] = Turns[static_cast<size_t>(Parent)] * Turns[Bone];
-        m_Matrices[Bone] = Turns[static_cast<size_t>(Parent)] * m_Matrices[Bone];
-        m_Matrices[Bone].SetColumn(K_MATH::kTranslationColumn, Position);
+        Bones[Bone] = MakeWorldBone(Bone, Parent >= 0 ? &Bones[static_cast<size_t>(Parent)] : nullptr, RootScale);
+        m_Matrices[Bone] = Bones[Bone].m_Matrix;
     }
 
     m_bHasMatrices = true;
+}
+
+K_MATH::CMatrix CMotionManagerBase::GetBoneMatrix(int32_t Bone) const noexcept
+{
+    if (m_bHasMatrices)
+    {
+        return m_Matrices[static_cast<size_t>(Bone)];
+    }
+
+    const K_MATH::CVector RootScale = K_MATH::GetScale(m_Root);
+    std::array<uint8_t, Cjf::kMaxBones> Above;
+    size_t Count = 0;
+
+    for (int32_t Next = Bone; Next >= 0; Next = m_pSkeleton->GetParent(Next))
+    {
+        Above[Count++] = static_cast<uint8_t>(Next);
+    }
+
+    WorldBone Made = MakeWorldBone(Above[--Count], nullptr, RootScale);
+
+    while (Count > 0)
+    {
+        Made = MakeWorldBone(Above[--Count], &Made, RootScale);
+    }
+
+    return Made.m_Matrix;
 }
 
 std::span<const K_MATH::CMatrix> CMotionManagerBase::GetMatrices(void)

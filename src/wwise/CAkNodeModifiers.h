@@ -26,6 +26,18 @@ struct AkRtpcPoint
 /** @brief The curve's height at Value, before it and behind it as at its ends. 0x140981080 (read). */
 float AkEvaluateCurve(const std::vector<AkRtpcPoint>& Points, float Value) noexcept;
 
+/** @brief What a curve's height stands for. */
+enum AkCurveScaling : uint8_t
+{
+    AkCurveScaling_None = 0,
+    AkCurveScaling_Volume = 2, // -1 to 0 to 1: from silence to unchanged to as loud as can be
+    AkCurveScaling_PowerOfTen = 3,
+    AkCurveScaling_Decibels = 4,
+};
+
+/** @brief The height as what it stands for. The other half of 0x140981080 (read). */
+float AkScaleCurveHeight(float Height, uint8_t Scaling) noexcept;
+
 /** @brief The numbers of the properties that game values and states change; not the same as AkPropId (0x140D2A6E0, measured). */
 enum AkParamId : uint32_t
 {
