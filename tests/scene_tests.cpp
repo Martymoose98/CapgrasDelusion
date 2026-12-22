@@ -24,11 +24,13 @@
 #include "game/CPathCamera.h"
 #include "game/CLightMan.h"
 #include "game/CSnowCamera.h"
+#include "game/EventCurves.h"
 #include "game/EventLights.h"
 #include "game/EventSceneText.h"
 #include "game/InputManager.h"
 #include "game/PathFile.h"
 #include "game/PlayerInput.h"
+#include "game/ScreenEffects.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptEventItem.h"
@@ -396,6 +398,136 @@ static void TestPast(void)
     Scenes.Release(0);
 }
 
+/** @brief The four kinds of lines, as the scenes write them, with other numbers. */
+static void TestBlurLines(void)
+{
+    static constexpr std::string_view kBlurs = "$\nCAMERA=one.emt,0,120\nCAMERA_BLUR=0.50,0.10,30,60\n"
+                                               "RADIAL_BLUR=8.0,-9.0,2.5,0.40,0.50,0,60,120\nRADIAL_BLUR=0.25,0.75,1.00,0.80,0,90,120\n"
+                                               "DIRECTION_BLUR=0.00,0.30,1.00,1,0,120\nCROSS_FADE=60,120\n$\n";
+    using Kind = EventBlur::Kind;
+
+    const EventSceneText Scene = ReadEventSceneText(GetBytes(kBlurs));
+    CHECK(Scene.m_UnbuiltLines.empty() && Scene.m_Cuts.size() == 1 && Scene.m_Cuts[0].m_Blurs.size() == 5);
+
+    if (Scene.m_Cuts.size() != 1 || Scene.m_Cuts[0].m_Blurs.size() != 5)
+    {
+        return;
+    }
+
+    const std::vector<EventBlur>& Blurs = Scene.m_Cuts[0].m_Blurs;
+    CHECK(Blurs[0].m_Kind == Kind::Camera && Blurs[0].m_Strength == 0.5f && Blurs[0].m_Decay == 0.1f && Blurs[0].m_Start == 0.5f &&
+          Blurs[0].m_End == 1.0f);
+    CHECK(Blurs[1].m_Kind == Kind::Radial && !Blurs[1].m_bIsOnScreen && Blurs[1].m_Place.m_Z == 2.5f && Blurs[1].m_Length == 0.4f &&
+          Blurs[1].m_Strength == 0.5f && Blurs[1].m_Start == 1.0f);
+    CHECK(Blurs[2].m_bIsOnScreen && Blurs[2].m_Place.m_Y == 0.75f && Blurs[2].m_Length == 1.0f && Blurs[2].m_Strength == 0.8f &&
+          std::fabs(Blurs[2].m_Start - 1.5f) < 1.0e-5f);
+    CHECK(Blurs[3].m_Kind == Kind::Direction && Blurs[3].m_Length == 0.3f && Blurs[3].m_Strength == 1.0f && Blurs[3].m_End == 2.0f);
+    CHECK(Blurs[4].m_Kind == Kind::CrossFade && Blurs[4].m_Start == 1.0f && Blurs[4].m_End == 2.0f);
+}
+
+/** @brief What is asked for, and what becomes of it over time, at any frame rate. */
+static void TestScreenEffects(void)
+{
+    static constexpr float kNear = 0.02f;
+    static constexpr float kNearBetweenFrames = 0.06f; // the last whole frame before it gets less counts as one
+
+    snow::ScreenEffects& Picture = snow::ScreenEffects::GetInstance();
+
+    for (const float FrameRate : { 60.0f, 240.0f })
+    {
+        const auto Go = [&](float Seconds)
+        {
+            for (int32_t Frame = 0; Frame < static_cast<int32_t>(Seconds * FrameRate + 0.5f); ++Frame)
+            {
+                Picture.Update(1.0f / FrameRate);
+            }
+        };
+        const auto Get = [&Picture](void)
+        {
+            tp::gx::PfxSettings Settings;
+            Picture.Fill(Settings);
+
+            return Settings;
+        };
+
+        // The camera's blur stays, then loses a tenth in every sixtieth of a second.
+        Picture.Reset();
+        CHECK(Get().m_FeedbackBlur.m_bEnabled == 0 && Get().m_RadialBlur.m_bEnabled == 0 && Get().m_Diffusion.m_bEnabled == 0);
+        Picture.SetCameraBlur(0.5f, 0.8f, 0.1f);
+        Go(0.4f);
+        CHECK(Get().m_FeedbackBlur.m_bEnabled == 1 && Get().m_FeedbackBlur.m_Strength == 0.8f);
+        Go(0.2f);
+        CHECK(std::fabs(Get().m_FeedbackBlur.m_Strength - 0.8f * std::pow(0.9f, 6.0f)) < kNearBetweenFrames);
+        Go(1.0f);
+        CHECK(Get().m_FeedbackBlur.m_bEnabled == 0);
+
+        // A cross-fade falls in a straight line, and no camera's blur disturbs it.
+        Picture.SetCrossFade(1.0f);
+        Picture.SetCameraBlur(1.0f, 0.1f, 0.1f);
+        Go(0.25f);
+        CHECK(std::fabs(Get().m_FeedbackBlur.m_Strength - 0.75f) < kNear);
+        Go(0.8f);
+        CHECK(Get().m_FeedbackBlur.m_bEnabled == 0);
+
+        Picture.SetRadialBlurOnScreen(0.25f, 0.75f, { 0.2f, 1.0f, 2.0f }, 1.0f);
+        Go(0.5f);
+        CHECK(Get().m_RadialBlur.m_Center[1] == 0.75f && Get().m_RadialBlur.m_Length == 0.2f && Get().m_RadialBlur.m_bIsDirection == 0);
+        CHECK(Get().m_RadialBlur.m_DistancePower == 2.0f && std::fabs(Get().m_RadialBlur.m_BlendFactor - 0.5f) < kNear);
+        Go(0.6f);
+        CHECK(Get().m_RadialBlur.m_bEnabled == 0);
+
+        Picture.SetSteadyBlur(1.0f, 0.0f, { 0.1f, 0.5f, 1.0f }, true);
+        Go(2.0f);
+        CHECK(Get().m_RadialBlur.m_bIsDirection == 1 && Get().m_RadialBlur.m_BlendFactor == 0.5f);
+
+        Picture.SetDiffusion({ 1.0f, 1.0f, 1.0f, 1.0f }, { 8.0f, 0.0f, 2.0f, 1.0f });
+        Go(0.5f);
+        CHECK(std::fabs(Get().m_Diffusion.m_BlendFactor - 0.5f) < kNear && Get().m_Diffusion.m_Variance == 8.0f);
+        Go(2.0f);
+        CHECK(std::fabs(Get().m_Diffusion.m_BlendFactor - 0.5f) < kNear && std::fabs(Get().m_Diffusion.m_Variance - 4.0f) < 8.0f * kNear);
+    }
+
+    // A place in the world, seen by a camera at the origin that looks along -z; then one behind it.
+    tp::gx::PfxSettings Settings;
+    Settings.m_Projection = tp::K_MATH::MakeProjection(std::numbers::pi_v<float> / 2.0f, 1.0f, 0.1f, 100.0f);
+    Settings.m_ColorFilter.m_Saturation = 0.5f;
+    Settings.m_ColorFilter.m_bEnabled = 1;
+    Picture.SetRadialBlur({ 1.0f, 2.0f, -4.0f }, { 1.0f, 1.0f }, 1.0f);
+    Picture.SetLessColor(true, 0.5f);
+    Picture.Fill(Settings);
+    CHECK(std::fabs(Settings.m_RadialBlur.m_Center[0] - 0.625f) < 1.0e-5f && std::fabs(Settings.m_RadialBlur.m_Center[1] - 0.25f) < 1.0e-5f);
+    CHECK(Settings.m_ColorFilter.m_Saturation == 0.25f);
+    Picture.SetRadialBlur({ 1.0f, 2.0f, 4.0f }, { 1.0f, 1.0f }, 1.0f);
+    Picture.Fill(Settings);
+    CHECK(Settings.m_RadialBlur.m_bEnabled == 0);
+
+    Picture.Reset();
+}
+
+/** @brief Between two points the line goes by their slopes; before the first and behind the last it stays. */
+static void TestEventCurve(void)
+{
+    struct File
+    {
+        EventCurve m_Curve;
+        EventCurve::Key m_Keys[3];
+    };
+
+    static constexpr int32_t kKeysOffset = offsetof(File, m_Keys) - offsetof(EventCurve, m_Keys);
+
+    // The first way is a straight line, the second one starts and ends flat.
+    File Data = {};
+    Data.m_Curve.m_Count = 3;
+    memcpy(&Data.m_Curve.m_Keys, &kKeysOffset, sizeof(kKeysOffset));
+    Data.m_Keys[0] = { 10.0f, 1.0f, { 1.0f, 0.0f }, { 1.0f, 0.5f } };
+    Data.m_Keys[1] = { 20.0f, 6.0f, { 2.0f, 1.0f }, { 1.0f, 0.0f } };
+    Data.m_Keys[2] = { 30.0f, 2.0f, { 1.0f, 0.0f }, { 1.0f, 0.0f } };
+
+    CHECK(Data.m_Curve.Get(0.0f) == 1.0f && Data.m_Curve.Get(10.0f) == 1.0f && Data.m_Curve.Get(40.0f) == 2.0f);
+    CHECK(std::fabs(Data.m_Curve.Get(14.0f) - 3.0f) < 1.0e-5f && std::fabs(Data.m_Curve.Get(25.0f) - 4.0f) < 1.0e-5f);
+    CHECK(std::fabs(Data.m_Curve.Get(22.5f) - 5.375f) < 1.0e-5f);
+}
+
 /** @brief The same for a scene that has no text: what its lists say of an actor becomes the lines that a text would have. */
 static void TestLists(void)
 {
@@ -660,6 +792,9 @@ int main(void)
     TestClock();
     TestPast();
     TestLists();
+    TestBlurLines();
+    TestScreenEffects();
+    TestEventCurve();
     TestLights();
     TestSkipInput();
     TestPosition();

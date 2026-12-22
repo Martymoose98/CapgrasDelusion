@@ -4,6 +4,7 @@
 #include <iterator>
 
 #include "libtp/gx/GxCentral.h"
+#include "libtp/gx/KeptShare.h"
 
 namespace tp::rs
 {
@@ -65,7 +66,7 @@ void PassShadowVolumeTexture::Record(rhi::CommandList& Commands, const rhi::RefP
     Constants.m_Resolution[2] = kDepth;
     std::transform(std::begin(Constants.m_Resolution), std::end(Constants.m_Resolution), Constants.m_InverseResolution,
                    [](uint32_t Size) { return 1.0f / static_cast<float>(Size); });
-    Constants.m_TemporalRate = m_bHasHistory ? kTemporalRate : 0.0f;
+    Constants.m_TemporalRate = m_bHasHistory ? gx::GetKeptShare(kTemporalRate, Scene.m_DeltaTime) : 0.0f;
     std::copy(std::begin(Scene.m_FrustumCorner), std::end(Scene.m_FrustumCorner), Constants.m_FrustumCorner);
     std::copy(std::begin(Scene.m_FrustumCorner), std::end(Scene.m_FrustumCorner), Constants.m_PreviousFrustumCorner);
     Constants.m_NearDistance = Constants.m_PreviousNearDistance = kNearDistance;

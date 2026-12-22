@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "libtp/gx/GxCentral.h"
+#include "libtp/gx/KeptShare.h"
 #include "libtp/gx/PictureTarget.h"
 
 namespace tp::rs
@@ -82,7 +83,7 @@ void PassSsrComposite::Record(rhi::CommandList& Commands, const Inputs& Sources,
     WriteSize(Resolve.m_InSize, m_Width, m_Height);
     Resolve.m_FarClip = Scene.m_FarClip;
     Resolve.m_NearClip = Scene.m_NearClip;
-    Resolve.m_TemporalRate = Setting.m_TemporalRate;
+    Resolve.m_TemporalRate = gx::GetKeptShare(Setting.m_TemporalRate, Scene.m_DeltaTime);
 
     Commands.BeginEvent(L"SsrRayResolve");
     const rhi::RefPtr<rhi::DescriptorSet> ResolveSet = m_Resolve.CreateSet();

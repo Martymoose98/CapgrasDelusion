@@ -1,5 +1,6 @@
 #include "libtp/gx/ColorFilterPass.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <iterator>
@@ -16,10 +17,10 @@ enum ColorFilterPart : uint32_t
 {
     ColorFilterPart_Grading = 1 << 0,
     ColorFilterPart_Matrix = 1 << 1,
-    ColorFilterPart_ChromaticAberration = 1 << 2, // not built, like the next
+    ColorFilterPart_ChromaticAberration = 1 << 2, // not built
     ColorFilterPart_RadialBlur = 1 << 3,
     ColorFilterPart_Gradation = 1 << 4,
-    ColorFilterPart_Built = ColorFilterPart_Grading | ColorFilterPart_Matrix | ColorFilterPart_Gradation,
+    ColorFilterPart_Built = ColorFilterPart_Grading | ColorFilterPart_Matrix | ColorFilterPart_RadialBlur | ColorFilterPart_Gradation,
 };
 
 static uint32_t GetParts(const PfxSystem& Owner) noexcept
@@ -28,6 +29,7 @@ static uint32_t GetParts(const PfxSystem& Owner) noexcept
     uint32_t Parts = 0;
     Parts |= Settings.m_Grading.m_bEnabled && Owner.GetGradingTable() ? ColorFilterPart_Grading : 0;
     Parts |= Settings.m_ColorFilter.m_bEnabled != 0 ? ColorFilterPart_Matrix : 0;
+    Parts |= Settings.m_RadialBlur.m_bEnabled != 0 ? ColorFilterPart_RadialBlur : 0;
 
     // Retail draws without looking whether the row of colours has been loaded.
     Parts |= Settings.m_Gradation.m_bEnabled != 0 && Owner.GetGradationMap() ? ColorFilterPart_Gradation : 0;
@@ -40,7 +42,8 @@ bool ColorFilterPass::Initialize(PfxSystem& Owner)
     static constexpr size_t kNameSize = 32;
 
     rhi::Device& Device = Owner.GetDevice();
-    bool IsComplete = m_Matrix.Initialize(Device) && m_Gradation.Initialize(Device) && m_Grading.Initialize(Device);
+    bool IsComplete = m_Matrix.Initialize(Device) && m_RadialBlur.Initialize(Device) && m_Gradation.Initialize(Device) &&
+                      m_Grading.Initialize(Device);
 
     for (uint32_t Parts = 1; Parts < kProgramCount; ++Parts)
     {
@@ -59,6 +62,7 @@ void ColorFilterPass::Finalize(void)
 {
     m_Programs = {};
     m_Matrix = {};
+    m_RadialBlur = {};
     m_Gradation = {};
     m_Grading = {};
     m_Outputs = {};
@@ -89,6 +93,20 @@ void ColorFilterPass::Execute(PfxSystem& Owner, rhi::CommandList& Commands)
     const rs::ScreenProgram& Program = m_Programs[Parts];
     const rhi::RefPtr<rhi::DescriptorSet> Set = Program.CreateSet();
     Set->SetTexture("tex_Color", m_Inputs[0]->m_View, Central.GetSampler(PassSampler::LinearWrap));
+
+    if ((Parts & ColorFilterPart_RadialBlur) != 0)
+    {
+        const RadialBlurSetting& Blur = Settings.m_RadialBlur;
+        CbRadialBlur Constants;
+        Constants.m_Center[0] = std::clamp(Blur.m_Center[0], 0.0f, 1.0f);
+        Constants.m_Center[1] = std::clamp(Blur.m_Center[1], 0.0f, 1.0f);
+        Constants.m_Length = Blur.m_Length;
+        Constants.m_AspectRatio = static_cast<float>(m_Outputs[0]->m_Width) / static_cast<float>(m_Outputs[0]->m_Height);
+        Constants.m_IsRadial = Blur.m_bIsDirection != 0 ? 0.0f : 1.0f;
+        Constants.m_DistancePower = Blur.m_DistancePower;
+        Constants.m_BlendFactor = Blur.m_BlendFactor;
+        Set->SetConstants("CbRadialBlur", m_RadialBlur.Write(FrameSlot, Constants));
+    }
 
     if ((Parts & ColorFilterPart_Matrix) != 0)
     {

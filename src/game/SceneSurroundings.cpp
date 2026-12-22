@@ -5,6 +5,7 @@
 #include "capgras/Log.h"
 #include "game/AppSceneEnvironmentManager.h"
 #include "game/BgManager.h"
+#include "game/ScreenEffects.h"
 #include "game/StageEnvironmentManager.h"
 
 void SceneSurroundings::Update(tp::rs::System& Renderer, float DeltaSeconds)
@@ -37,6 +38,8 @@ void SceneSurroundings::Update(tp::rs::System& Renderer, float DeltaSeconds)
     Effects.m_LightStreak = Settings.m_LightStreak;
     Effects.m_LightShaft = Settings.m_LightShaft;
     Effects.m_HeatShimmer = Settings.m_HeatShimmer;
+    snow::ScreenEffects::GetInstance().Update(DeltaSeconds);
+    snow::ScreenEffects::GetInstance().Fill(Effects);
     Renderer.SetGradationMap(AppSceneEnvironmentManager::GetInstance().GetGradationMap());
     Effects.m_Measure = MakeLuminanceMeasure(Settings);
 }

@@ -4,6 +4,9 @@
 #include <cctype>
 #include <cstdio>
 #include <iterator>
+#include <map>
+#include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -145,6 +148,30 @@ bool SceneViewTask::IsTooLate(void) const noexcept
     return std::chrono::steady_clock::now() - m_StepSince > kLongest;
 }
 
+/** @brief How many scenes play as a whole, and how many lack what. */
+static void LogLacks(std::span<const SceneEntry> Scenes)
+{
+    std::map<std::string, int32_t> Counts; // sorted
+
+    for (const SceneEntry& Scene : Scenes)
+    {
+        if (Scene.IsPlayable() && Scene.m_Lacks.empty())
+        {
+            ++Counts["nothing that we know of"];
+        }
+
+        for (const std::string& Lack : Scene.m_Lacks)
+        {
+            ++Counts[Lack];
+        }
+    }
+
+    for (const auto& [Lack, Count] : Counts)
+    {
+        capgras::Log("  %d lack %s", Count, Lack.c_str());
+    }
+}
+
 void SceneViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 {
     if (m_bHasFailed)
@@ -167,6 +194,7 @@ void SceneViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             const auto IsPlayable = [](const SceneEntry& Scene) { return Scene.IsPlayable(); };
             capgras::Log("%zu scenes, of which %td can be played", m_Scenes.GetScenes().size(),
                          std::ranges::count_if(m_Scenes.GetScenes(), IsPlayable));
+            LogLacks(m_Scenes.GetScenes());
             ApplyFilter();
             SetStep(Step::List);
         }

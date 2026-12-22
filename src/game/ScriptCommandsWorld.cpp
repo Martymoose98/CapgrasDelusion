@@ -16,6 +16,7 @@
 #include "game/GroundMaterials.h"
 #include "game/Ladders.h"
 #include "game/PlayableManager.h"
+#include "game/ScreenEffects.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptEffects.h"
 #include "game/ScriptShapes.h"
@@ -418,6 +419,26 @@ static void SwitchLadder(ScriptCall& Call)
     Ladders::GetInstance().SetEnabled(Call.GetInt(0), IsOn);
 }
 
+/** @brief A place, how long the way is, how strong it is, and for how many seconds. 0x140700C60 (read). */
+static void SetRadialBlur(ScriptCall& Call)
+{
+    const snow::ScreenEffects::Blur Look = { Call.GetFloat(3) * snow::ScreenEffects::kLengthScale, Call.GetFloat(4) };
+    snow::ScreenEffects::GetInstance().SetRadialBlur({ Call.GetFloat(0), Call.GetFloat(1), Call.GetFloat(2) }, Look, Call.GetFloat(5));
+}
+
+/** @brief The same, with the length as it is, and how it grows with the way from the place. 0x140700DA0 (read). */
+static void SetRadialBlurWithPower(ScriptCall& Call)
+{
+    const snow::ScreenEffects::Blur Look = { Call.GetFloat(3), Call.GetFloat(4), Call.GetFloat(6) };
+    snow::ScreenEffects::GetInstance().SetRadialBlur({ Call.GetFloat(0), Call.GetFloat(1), Call.GetFloat(2) }, Look, Call.GetFloat(5));
+}
+
+/** @brief 0x1406F87D0 (read). */
+static void SetCrossFade(ScriptCall& Call)
+{
+    snow::ScreenEffects::GetInstance().SetCrossFade(Call.GetFloat(0));
+}
+
 static constexpr ScriptCommand kWorldCommands[] = {
     { "_ActivateLightWithGroup", &SwitchLights<true> },
     { "_DeactivateLightWithGroup", &SwitchLights<false> },
@@ -428,8 +449,11 @@ static constexpr ScriptCommand kWorldCommands[] = {
     { "_GetUniqueEffectPosition", &GetEffectPosition },
     { "_LoadEffectData", &LoadEffects },
     { "_SetBattleField", &SetBattleField },
+    { "_SetCrossFade", &SetCrossFade },
     { "_SetDisableLadder", &SwitchLadder<false> },
     { "_SetEnableLadder", &SwitchLadder<true> },
+    { "_SetRadialBlur", &SetRadialBlur },
+    { "_SetRadialBlurSnow", &SetRadialBlurWithPower },
     { "_RemoveEffect", &RemoveEffectGroup },
     { "_RemoveEffectAll", &RemoveEffectGroups },
     { "_RemoveUniqueEffect", &RemoveEffect },

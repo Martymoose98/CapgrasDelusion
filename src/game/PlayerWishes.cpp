@@ -693,7 +693,8 @@ void ActorPlayable::OnOwnHit(CActor& Target, const DamageResult& Result, const D
         pState->OnOwnHit(Target, Result, Hit);
     }
 
-    // 0x1406A6D60 (read in parts). Not built: the pad that shakes, the camera that does, and the sparks.
+    // 0x1406A6D60 (read in parts). Not built: the pad that shakes, the camera that does, the sparks, and the blur away from the place of a hit
+    // that takes a combo to its next grade: length, strength and seconds are +0x24, +0x28 and +0x30 of its rates, which nothing here uses yet.
     if (Result.Has(DamageResult_Life) && Hit.m_pSpec != nullptr)
     {
         HitStop::GetInstance().Start(Hit.m_pSpec->m_Stop, Hit.m_pRates);

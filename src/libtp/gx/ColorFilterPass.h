@@ -28,13 +28,29 @@ struct CbGradationMap
     float m_Gamma = 0.0f;
 };
 
+/** @brief Those for the blur that runs away from a place. */
+struct CbRadialBlur
+{
+    float m_Center[2] = {};
+    float m_Unused08 = 0.0f;
+    float m_Length = 0.0f;
+    float m_UvOffset[2] = {}; // where the picture lies in its texture
+    float m_UvScale[2] = { 1.0f, 1.0f };
+    float m_AspectRatio = 1.0f; // the shader does not read it
+    float m_IsRadial = 1.0f;    // 0: the place is a direction
+    float m_DistancePower = 1.0f;
+    float m_BlendFactor = 0.0f;
+};
+
+static_assert(sizeof(CbRadialBlur) == 48);
+
 /**
  * @brief What changes the colours of the picture, in one draw: a matrix, then a row of colours by the brightness, then a table of curves.
  * Class name from RTTI (vtable 0x140D0A478).
  *
- * The shader comes in 32 kinds, one for every choice of five things. Two of them are not built: a blur that runs away from a place on the
- * screen, which code of the game switches on (settings +144 to +167, set in 0x14035A120), and colours that drift apart towards the edges
- * (+284 to +295), which nothing in the game does: nobody writes that setting (measured).
+ * The shader comes in 32 kinds, one for every choice of five things. A blur that runs away from a place on the screen is one of them: code
+ * of the game asks for it. One is not built: colours that drift apart towards the edges (+284 to +295), which nothing in the game does.
+ * Nobody writes that setting (measured).
  */
 class ColorFilterPass final : public PfxPassBase<1, 1>
 {
@@ -55,6 +71,7 @@ private:
 
     std::array<rs::ScreenProgram, kProgramCount> m_Programs; // +0x70: only those that are built
     PassConstants<K_MATH::CMatrix> m_Matrix;                 // +0x370
+    PassConstants<CbRadialBlur> m_RadialBlur;                // +0x3B0
     PassConstants<CbGradationMap> m_Gradation;               // +0x3D0
     PassConstants<CbColorGrading> m_Grading;                 // +0x3F0
 };

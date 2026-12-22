@@ -15,10 +15,12 @@
 #include "game/CEventMan.h"
 #include "game/CLightMan.h"
 #include "game/CSaveDataMan.h"
+#include "game/CPlayerParam.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
 #include "game/CameraShaker.h"
 #include "game/CompanionMan.h"
+#include "game/CrisisPicture.h"
 #include "game/BulletMan.h"
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
@@ -35,6 +37,7 @@
 #include "game/LevelCameras.h"
 #include "game/MapPaths.h"
 #include "game/PlayableManager.h"
+#include "game/ScreenEffects.h"
 #include "game/ScriptPathScenes.h"
 #include "game/ScriptSounds.h"
 #include "game/SkipMan.h"
@@ -127,6 +130,7 @@ void CGameTask::Update(float DeltaSeconds)
             snow::GroundMaterials::GetInstance().LoadFiles();
             snow::FootStepPrinter::GetInstance().LoadFiles();
             snow::ModelRimFlashFile::GetInstance().LoadFiles();
+            snow::CrisisPicture::GetInstance().LoadFiles();
             AppDecalManager::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
             BulletMan::GetInstance().LoadFiles();
@@ -413,6 +417,13 @@ void CGameTask::UpdateCamera(float DeltaSeconds)
 /** @brief Actors and camera, whose time a blow that has met stops or slows. Part of 0x14070D9B0 (read). */
 void CGameTask::UpdateFight(float DeltaSeconds)
 {
+    if (snow::PlayableManager::GetInstance().GetPlayer() != nullptr)
+    {
+        const CPlayerParam& Numbers = CPlayerParam::Get(0);
+        const auto Most = static_cast<float>(std::max(Numbers.GetMaxLife(), 1));
+        snow::CrisisPicture::GetInstance().Update(DeltaSeconds, static_cast<float>(Numbers.GetLife()) / Most);
+    }
+
     snow::HitStop& Stop = snow::HitStop::GetInstance();
     const float Rate = Stop.GetRate();
     Stop.Update(DeltaSeconds);
@@ -513,6 +524,7 @@ void CGameTask::ReleaseMap(void)
     BulletMan::GetInstance().Clear();
     DamageMan::GetInstance().Clear();
     snow::HitStop::GetInstance().Clear();
+    snow::ScreenEffects::GetInstance().Reset();
     snow::GameSpeed::GetInstance().End(snow::GameSpeed::Until::State);
     snow::BattleStatus::GetInstance().Clear();
     LevelCameras::GetInstance().Unload();

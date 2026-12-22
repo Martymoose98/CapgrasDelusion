@@ -121,6 +121,64 @@ struct EventCutFade
 
 static_assert(sizeof(EventCutFade) == 16);
 
+/** @brief SnAct_EventCutFilterCameraBlur. 27, of which a few were compared. */
+struct EventCutCameraBlur
+{
+    static constexpr uint32_t kType = 221;
+
+    uint32_t m_Type;
+    float m_Strength;
+    float m_Decay;
+    int32_t m_StartFrame;
+    int32_t m_EndFrame;
+};
+
+/** @brief SnAct_EventCutFilterRadialBlur_02: away from a place on the screen. All 6 compared. */
+struct EventCutRadialBlur
+{
+    static constexpr uint32_t kType = 223;
+
+    uint32_t m_Type;
+    float m_Place[2];
+    float m_Length;
+    float m_Strength;
+    int32_t m_StartFrame;
+    int32_t m_EndFrame;
+};
+
+/** @brief SnAct_EventCutFilterDirectionBlur. Both compared, which are switched off by their numbers. */
+struct EventCutDirectionBlur
+{
+    static constexpr uint32_t kType = 224;
+
+    uint32_t m_Type;
+    float m_Angle; // degrees in the XML
+    float m_Length;
+    float m_Strength;
+    int32_t m_StartFrame;
+    int32_t m_EndFrame;
+};
+
+/** @brief SnAct_EventCutSnowRadialBlur. All 15 compared. */
+struct EventCutSteadyBlur
+{
+    static constexpr uint32_t kType = 236;
+
+    uint32_t m_Type;
+    float m_StartFrame;
+    float m_EndFrame;
+    float m_DistancePower;
+    float m_Strength;
+    float m_Place[2];
+    float m_Length;
+    tp::fnd::RelPtr<char> m_Curves; // their name, which is empty without
+    uint8_t m_bIsDirection;
+    uint8_t m_bHasCurves;
+    uint8_t m_Padding26[2];
+};
+
+static_assert(sizeof(EventCutSteadyBlur) == 40);
+
 /** @brief SnAct_EventCutBGPartsVisible. 296 compared. */
 struct EventCutMapParts
 {

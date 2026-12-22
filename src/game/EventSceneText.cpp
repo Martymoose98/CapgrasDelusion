@@ -336,11 +336,64 @@ static EventEffect ReadEffect(const EventSceneLine& Line)
     return Effect;
 }
 
+/**
+ * @brief The lines about blurs, for 0x140378370; nothing for another key. Their words are inferred from how many there are, from their size
+ * and from the order in which 0x140397930 hands them on (read).
+ */
+static std::optional<EventBlur> ReadBlur(const std::string& Key, const EventSceneLine& Line)
+{
+    static constexpr size_t kWordsInWorld = 8; // a place in the world has a word more than one on the screen
+
+    EventBlur Blur;
+    size_t Word = 0;
+
+    if (Key == "CAMERA_BLUR")
+    {
+        Blur.m_Kind = EventBlur::Kind::Camera;
+        Blur.m_Strength = Line.GetFloat(Word++);
+        Blur.m_Decay = Line.GetFloat(Word++);
+    }
+    else if (Key == "RADIAL_BLUR" || Key == "DIRECTION_BLUR")
+    {
+        const bool IsRadial = Key == "RADIAL_BLUR";
+        Blur.m_Kind = IsRadial ? EventBlur::Kind::Radial : EventBlur::Kind::Direction;
+        Blur.m_bIsOnScreen = IsRadial && Line.GetCount() < kWordsInWorld;
+
+        if (IsRadial)
+        {
+            Blur.m_Place.m_X = Line.GetFloat(Word++);
+            Blur.m_Place.m_Y = Line.GetFloat(Word++);
+            Blur.m_Place.m_Z = Blur.m_bIsOnScreen ? 0.0f : Line.GetFloat(Word++);
+        }
+        else
+        {
+            Blur.m_Angle = Line.GetFloat(Word++);
+        }
+
+        Blur.m_Length = Line.GetFloat(Word++);
+        Blur.m_Strength = Line.GetFloat(Word++);
+        ++Word; // "blend" in the newer way to write it; nobody reads what becomes of it
+    }
+    else if (Key == "CROSS_FADE")
+    {
+        Blur.m_Kind = EventBlur::Kind::CrossFade;
+    }
+    else
+    {
+        return std::nullopt;
+    }
+
+    Blur.m_Start = Line.GetSeconds(Word);
+    Blur.m_End = Line.GetSeconds(Word + 1);
+
+    return Blur;
+}
+
 /** @brief Whether the program knows a line by this name: any other name is that of a model. In 0x140380470 (read). */
 static bool IsKnownKey(std::string_view Key) noexcept
 {
     static constexpr std::string_view kKeys[] = {
-        "CAMERA_BLUR",       "RADIAL_BLUR",     "DIRECTION_BLUR", "CROSS_FADE",      "TIME_CURVE",
+        "TIME_CURVE",
         "DRAW_EVENT_END", "OBJ_MESSAGE",     "CHARA_LIGHT_INDEX",
         "APP_VALUE_CURVE",   "LIGHT",           "CAMERA_BLUR_CURVE", "GRID_LIGHT_INDEX",
     };
@@ -414,6 +467,10 @@ void TextReader::Read(const EventSceneLine& Line)
     else if (Key == "FADE_IN" || Key == "FADE_OUT")
     {
         m_Block.m_Fades.push_back({ Line.GetInt(0), Key == "FADE_IN", Line.GetSeconds(1), Line.GetSeconds(2) });
+    }
+    else if (const std::optional<EventBlur> Blur = ReadBlur(Key, Line))
+    {
+        m_Block.m_Blurs.push_back(*Blur);
     }
     else if (Key == "MOTION" || Key == "ADD_MOTION")
     {

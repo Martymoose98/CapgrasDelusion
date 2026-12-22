@@ -11,6 +11,7 @@
 #include "game/CPointPathCamera.h"
 #include "game/CSnowCamera.h"
 #include "game/PlayableManager.h"
+#include "game/ScreenEffects.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptActors.h"
 #include "game/SnowEffectMan.h"
@@ -434,8 +435,13 @@ void ScriptPathScenes::ChangePicture(const PathFile::Key& Key)
 
     case CpfKey::Picture::BlursByFirstKind:
     case CpfKey::Picture::BlursBySecondKind:
-        capgras::NotBuilt(0x1403598E0, "the blur away from the middle of the picture");
+    {
+        // 0x1403598E0 takes pixels, and the callers say the middle; the two kinds differ in a byte that nobody reads.
+        static constexpr float kMiddle = 0.5f;
+        const float Length = Key.m_Data.m_Values[CpfKey::Value_BlurPower] * snow::ScreenEffects::kLengthScale;
+        snow::ScreenEffects::GetInstance().SetRadialBlurOnScreen(kMiddle, kMiddle, { Length, 1.0f, 1.0f }, Seconds);
         break;
+    }
 
     case CpfKey::Picture::TurnsBlack:
         ScreenFade::GetSceneInstance().HidePicture(ScreenFade::Colour::Black, Seconds);

@@ -737,6 +737,19 @@ struct ChangeWeaponAttach
     tp::fnd::RelPtr<char> m_InHand;
 };
 
+/** @brief The last pictures shine through while the body moves fast. Class name from RTTI; 0x14067A5E0, its end 0x140553CC0 (read). */
+struct CameraBlur
+{
+    static constexpr uint32_t kType = 149;
+    static constexpr uint8_t kForGood = 2;
+
+    uint32_t m_Type;
+    float m_Seconds; // before it gets less
+    float m_Strength;
+    float m_Decay;
+    uint8_t m_Scope; // ActorActionModel::Scope: it ends with that, or goes on
+};
+
 /** @brief The part that all commands about a layer of the camera share. 0x140564AD0 (read). */
 struct CameraLayer
 {

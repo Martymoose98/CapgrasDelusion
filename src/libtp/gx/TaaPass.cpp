@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "libtp/gx/GxCentral.h"
+#include "libtp/gx/KeptShare.h"
 #include "libtp/gx/PfxSystem.h"
 
 namespace tp::gx
@@ -94,7 +95,8 @@ void TaaPass::Execute(PfxSystem& Owner, rhi::CommandList& Commands)
 
     const float Width = static_cast<float>(Output.m_Width);
     const float Height = static_cast<float>(Output.m_Height);
-    const CbTaa Constants = { Setting.m_Gamma, Setting.m_LerpFactor, { Width, Height }, { 1.0f / Width, 1.0f / Height } };
+    const float Kept = GetKeptShare(Setting.m_LerpFactor, Owner.GetSources().m_DeltaSeconds);
+    const CbTaa Constants = { Setting.m_Gamma, Kept, { Width, Height }, { 1.0f / Width, 1.0f / Height } };
     const rs::ScreenProgram& Program = m_Programs[Quality];
     const GxCentral& Central = GxCentral::GetInstance();
     const rhi::RefPtr<rhi::DescriptorSet> Set = Program.CreateSet();

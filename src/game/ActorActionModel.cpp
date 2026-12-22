@@ -4,7 +4,9 @@
 #include <cmath>
 #include <cstring>
 #include <span>
+#include <utility>
 
+#include "game/ScreenEffects.h"
 #include "libtp/fnd/Hash.h"
 
 namespace snow
@@ -58,6 +60,7 @@ void ActorActionModel::OnActionStart(const char* Name) noexcept
     m_ActionEffects.StopAll();
     m_ActionSounds.StopAll();
     m_ActionFlashes.StopAll();
+    EndCameraBlur(Scope::Action);
     m_ActionSteps.Clear();
     m_RootWayRate = 0.0f;
     m_RootTurnRate = 0.0f;
@@ -91,6 +94,14 @@ void ActorActionModel::EndMotionShares(Scope Until) noexcept
     Joints.clear();
 }
 
+void ActorActionModel::EndCameraBlur(Scope Until) noexcept
+{
+    if (std::exchange(m_KeepsCameraBlur[static_cast<size_t>(Until)], false))
+    {
+        ScreenEffects::GetInstance().SetCameraBlur(0.0f, 0.0f, 1.0f);
+    }
+}
+
 void ActorActionModel::UpdateActions(float Seconds)
 {
     m_Commands.Update(Seconds);
@@ -107,6 +118,7 @@ void ActorActionModel::UpdateEffects(void)
         m_ActionEffects.StopAll();
         m_ActionSounds.StopAll();
         m_ActionFlashes.StopAll();
+        EndCameraBlur(Scope::Action);
         m_ActionSteps.Clear();
     }
 
@@ -134,12 +146,14 @@ void ActorActionModel::OnStateChange(void) noexcept
     m_ActionEffects.StopAll();
     m_ActionSounds.StopAll();
     m_ActionFlashes.StopAll();
+    EndCameraBlur(Scope::Action);
     m_ActionSteps.Clear();
     m_StateMessages.clear();
     m_ReservedMotions.fill({});
     m_StateEffects.StopAll();
     m_StateSounds.StopAll();
     m_StateFlashes.StopAll();
+    EndCameraBlur(Scope::State);
     m_StateSteps.Clear();
     m_StateNumber = (m_StateNumber + 1) % m_NextStateMessages.size();
     m_NextStateMessages[m_StateNumber].clear();

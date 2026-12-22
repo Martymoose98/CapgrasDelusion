@@ -277,6 +277,37 @@ struct ColorFilterSetting
 static_assert(offsetof(ColorFilterSetting, m_bEnabled) == 64);
 static_assert(sizeof(ColorFilterSetting) == 68);
 
+/** @brief The picture runs away from a place, or along a direction. PfxSystem's settings from +144 on (read), for ColorFilterPass. */
+struct RadialBlurSetting
+{
+    float m_Center[2] = {};       // on the screen, 0 to 1; or the direction
+    float m_Length = 0.0f;        // of the way, in parts of the screen
+    float m_DistancePower = 1.0f; // how it grows with the way from the place: 0 for the same everywhere
+    float m_BlendFactor = 0.0f;   // how much of it is mixed in
+    uint8_t m_bEnabled = 0;       // +164
+    uint8_t m_bIsDirection = 0;   // +165
+    uint8_t m_Padding22[2] = {};
+};
+
+static_assert(sizeof(RadialBlurSetting) == 24);
+
+/** @brief The last picture shines through this one. PfxSystem's settings from +244 on (read). */
+struct FeedbackBlurSetting
+{
+    float m_Strength = 0.0f; // the part of the last picture, for a sixtieth of a second
+    uint8_t m_bEnabled = 0;
+    uint8_t m_Padding05[3] = {};
+};
+
+/** @brief A soft picture over the sharp one. PfxSystem's settings from +476 on (read). */
+struct DiffusionSetting
+{
+    float m_Variance = 0.0f; // of the curve, in pixels of half the picture's size, squared
+    float m_BlendFactor = 0.0f;
+    uint8_t m_bEnabled = 0;
+    uint8_t m_Padding09[3] = {};
+};
+
 /** @brief Lines through what is very bright: a record of light_streak_setting.bxon. PfxSystem's settings from +268 on (read). */
 struct LightStreakSetting
 {
@@ -369,7 +400,9 @@ struct PfxSettings
     TaaSetting m_Taa;
     FxaaSetting m_Fxaa;
     BloomSetting m_Bloom;             // +108
+    RadialBlurSetting m_RadialBlur;   // +144
     ColorFilterSetting m_ColorFilter; // +168
+    FeedbackBlurSetting m_FeedbackBlur; // +244
     LightStreakSetting m_LightStreak; // +268
     LightShaftSetting m_LightShaft;   // +296
     SsaoSetting m_Ssao;               // +328
@@ -377,6 +410,7 @@ struct PfxSettings
     DofSetting m_Dof;                 // +392
     GradationMapSetting m_Gradation;  // +420
     GlitchSetting m_Glitch;           // +440
+    DiffusionSetting m_Diffusion;     // +476
     HeatShimmerSetting m_HeatShimmer; // +488
     ColorGradingSetting m_Grading;    // +532
     ScreenGradientSetting m_Gradient; // +1052

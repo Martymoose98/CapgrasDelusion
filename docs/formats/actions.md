@@ -70,6 +70,8 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 134, 135 | lets the edges of the player, the weapon or the book light up, by a name, until the end of the action or of the state, or for good (**ModelRimFlash**); ends that by a number |
 | 137, 139, 172 | starts an effect: by its name; the one that a set has for the ground; for the book that flies along (**Effect**; section 4) |
 | 140 | ends effects by the number that the command before gave them, or all |
+| 149 | lets the last pictures shine through: seconds, strength and how fast that fades, until the end of the action or of the state, or for good (**CameraBlur**; [renderer.md](../renderer.md), 9.9) |
+| 152 | nothing that is seen: it asks for a motion blur that the game does not draw |
 | 153, 154 | the game stops for a moment, as if a blow had met; goes slower or faster within a time (**GameSpeed**), until the action is over |
 | 164 | raises a flag; two numbers go with some of them. 34 and 35: from now on walking may cut the action short; 45 and 46: jumping is allowed, is not; 127: a run may become a dash here, 49: no dash; 80 and 79: no leaning, leaning again; 81: upright. In a chain of actions 2 leads on to the next `_exec`, 3 to the `_end`, 26 and 27 to the `_end` when the stick is out by so much, or is not, 14 and 15 the same to the `_exec`, 4 ends the state, and 36 turns the body round in so many frames. 73 and 74: the action draws the weapon, puts it away, also when it is cut short; 75 and 76: that is done now; 77: the weapon goes to its other place within a time |
 | 165, 166, 167 | plays a motion of the book's; waits for one of its frames; for its end |
@@ -78,8 +80,8 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 191 to 195, 200 | change the camera for a while (section 6) |
 | 168, 169, 170, 171 | leads the book to a place (**BookForceChaseParam**), and no longer; which side it is on (**BookLocationType**); how far it goes with its place along each of three axes (**BookDeltaLimitAxis**) |
 
-Not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 109 FootIKType, 123 ActionFacialType, 129 ReserveGroundBloodParam, 149
-CameraBlur, 157 PadVibration, 199 CameraAngleYaw, 207 TargetCamera; and one without a class, 150, next to the blur. 14 is a text for debugging: its handler is empty.
+Not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 109 FootIKType, 123 ActionFacialType, 129 ReserveGroundBloodParam,
+157 PadVibration, 199 CameraAngleYaw, 207 TargetCamera; and 150, a picture that breaks up, and 151, a blur away from a place. 14 is a text for debugging: its handler is empty.
 
 **The motions' names do not fit the character.** The lists say `NIER020_run_lp` for all of them. The game compares only what follows the
 first `_`, in small letters, and takes the character's own (0x140674ED0, 0x140676030, read): the first Nier's `NIER013_run_lp`.
