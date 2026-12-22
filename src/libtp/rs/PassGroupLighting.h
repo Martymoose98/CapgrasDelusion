@@ -60,6 +60,7 @@ public:
         rhi::RefPtr<rhi::ConstantBufferView> m_Scene;
         std::array<rhi::RefPtr<rhi::TextureView>, 5> m_GBuffer; // 2 is the light that is there already
         rhi::RefPtr<rhi::TextureView> m_LinearDepth;
+        rhi::RefPtr<rhi::TextureView> m_SkinTable; // preintegrated_skin_lut
     };
 
     /** @brief 0x1408B8270. */
@@ -75,6 +76,9 @@ public:
 
     /** @brief The light of all lamps, on top of what was there. */
     const rhi::RefPtr<rhi::TextureView>& GetResult(void) const noexcept { return m_Target.m_View; }
+
+    /** @brief The same picture as a target, for the passes that add to it. */
+    const rhi::RefPtr<rhi::RenderTargetView>& GetTarget(void) const noexcept { return m_Target.m_Target; }
 
 private:
     ComputeProgram m_Program;

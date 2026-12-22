@@ -449,6 +449,14 @@ What uses the id is not read.
   1 / range squared, direction, cosine of half the outer angle and one over the difference of the two cosines. The sphere round a cone of half
   angle a and range r: up to 45 degrees at r / (2 cos a) with that radius, else at r cos a with r sin a (0x1408940b0). The light is added to
   what the third target of the G-buffer holds, which is the light that surfaces give off themselves.
+- **The sun and the sky** (read: `PassLighting` 0x1408ba550, 0x1408bb880, 0x1408bae20). One triangle over the picture is added to the light
+  that the lamps gave, only where something was drawn (it lies at the far plane, the depth test is "greater"). Which of the 128 shaders
+  `rs_df_lighting_p.%d` runs is a sum: 1 added to the target instead of reading the G-buffer's light (always, 0x1407eb1c0), 2 the sky's light
+  goes through the map's probes, 4 its soft light from a texture (nothing sets it), 8 the lamps' light from a texture (never), 16 the sun
+  has shadows, 32 there is a sky light, 64 there is a sun. The sun of a stage: colour +4, lux +20, and two angles, from straight up +24 and
+  round it +28; its light goes to (sin a cos b, -cos a, sin a sin b) (0x140072670).
+- **The fixed samplers** (read: 0x1407d1120), by the number that passes ask for: 0 point and 1 linear, both wrapping; 2 anisotropic, wrapping;
+  3, 4, 5 the same, clamped; 6 shadow (less or equal, white border) and 7 the same for reversed depth (greater or equal, black border).
 - **The linear depth** (read in `linear_depth_c`): near / (depth * (near - far) + far), so 1 at the far plane. `gUVToView` is what a place
   on the screen, from -1 to 1, is multiplied by together with it: the far plane's half size (read in the shaders that use it).
 - **Exposure by stage** (measured in `stage_base_environment.bxon`; that these are the limits is inferred): the least and the greatest EV at

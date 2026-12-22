@@ -32,7 +32,7 @@ Texture2D<float4> texGBuffer2 : register(t2); // light that does not come from l
 Texture2D<float4> texGBuffer3 : register(t3); // normal, halved and moved to between 0 and 1
 Texture2D<float4> texGBuffer4 : register(t4);
 Texture2D<float> texDepth : register(t5);
-Texture2D<float4> texLight : register(t6); // of all lamps
+Texture2D<float4> texLight : register(t6); // of the lamps and the sun
 
 float4 ScreenVs(uint Id : SV_VertexID) : SV_Position { return float4(Id == 1 ? 3 : -1, Id == 2 ? 3 : -1, 0, 1); }
 
@@ -55,8 +55,8 @@ float4 LitPs(float4 Position : SV_Position) : SV_Target { return float4(Encode(t
 float4 DepthPs(float4 Position : SV_Position) : SV_Target { return pow(texDepth.Load(int3(Position.xy, 0)), 200).xxxx; }
 )hlsl";
 
-LevelViewTask::LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, float Ev)
-    : m_MapName(std::move(MapName)), m_Start(Start), m_Shown(std::min(Shown, kPictureCount - 1)), m_Ev(Ev)
+LevelViewTask::LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, float Ev, StageId Stage)
+    : m_MapName(std::move(MapName)), m_Start(Start), m_Shown(std::min(Shown, kPictureCount - 1)), m_Ev(Ev), m_Stage(Stage)
 {}
 
 static RefPtr<tp::rhi::Shader> Compile(tp::rhi::Device& Device, tp::rhi::StageMask Stage, const char* Entry)
@@ -99,6 +99,8 @@ bool LevelViewTask::Prepare(void)
     {
         List = Device.CreateCommandList(kListMemorySize);
     }
+
+    m_Environment.Load();
 
     return m_Renderer.Initialize(Device);
 }
@@ -321,7 +323,17 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     List.Reset();
     tp::gx::GxCentral::GetInstance().RecordInitCommands(List);
 
-    if (m_Renderer.Record(List, Meshes, m_Lights, m_Ev, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
+    tp::rs::SceneLights Lights = { m_Lights, {}, m_Ev };
+    const StageEnvironmentRecord* Stage = m_Environment.FindStage(m_Stage);
+
+    if (Stage != nullptr && static_cast<uint32_t>(m_Stage) != 0)
+    {
+        std::copy_n(Stage->m_SunColor, std::size(Lights.m_Sun.m_Color), Lights.m_Sun.m_Color);
+        Lights.m_Sun.m_Intensity = Stage->m_SunIntensity;
+        Lights.m_Sun.m_Direction = GetSunDirection(*Stage);
+    }
+
+    if (m_Renderer.Record(List, Meshes, Lights, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {
         const auto Set = RefPtr<tp::rhi::DescriptorSet>::Adopt(new tp::rhi::DescriptorSet());
 
@@ -351,6 +363,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 bool LevelViewTask::OnFinalize(void)
 {
     m_Meshes.clear();
+    m_Environment.Finalize();
     m_Renderer.Finalize();
     m_Lists = {};
     m_Pictures = {};

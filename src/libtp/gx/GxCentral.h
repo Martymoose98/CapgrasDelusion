@@ -53,9 +53,10 @@ private:
     std::vector<ResTexture*> m_Pending;
     std::array<std::vector<rhi::RefPtr<rhi::Texture>>, kFramesInFlight> m_Uploads; // kept until their copies have been replayed
     size_t m_Frame = 0;
-    rhi::RefPtr<rhi::Sampler> m_PointWrap;       // +0x1D8, the first of six in a row
-    rhi::RefPtr<rhi::Sampler> m_LinearWrap;      // +0x1E0
-    rhi::RefPtr<rhi::Sampler> m_AnisotropicWrap; // +0x218: the player's setting for the filtering of textures
+
+    using PassSampler = MaterialPipelineInitializerBase::PassSampler;
+    std::array<rhi::RefPtr<rhi::Sampler>, static_cast<size_t>(PassSampler::Count)> m_Samplers; // +0x1D8 to +0x210
+    rhi::RefPtr<rhi::Sampler> m_TextureSampler; // +0x218: the player's setting for the filtering of textures
 };
 
 } // namespace tp::gx

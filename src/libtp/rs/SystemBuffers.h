@@ -64,4 +64,36 @@ static_assert(offsetof(SystemCbScene, m_CameraUp) == 880);
 static_assert(offsetof(SystemCbScene, m_CameraSide) == 896);
 static_assert(sizeof(SystemCbScene) == 912);
 
+/** @brief The sun and the sky, as the shaders name and lay them out (their reflection). */
+struct SystemCbLight
+{
+    static constexpr uint32_t kHarmonicCount = 9;
+
+    float m_SunColor[3] = {}; // linear
+    float m_SunIntensity = 0.0f; // lux times the exposure
+    float m_SunDirection[3] = {}; // the way the light goes
+    float m_Padding1C = 0.0f;
+    float m_SkyDiffuseIntensity[4] = {};
+    float m_SkySpecularIntensity[4] = {};
+    float m_GroupLightUvScale[2] = { 1.0f, 1.0f };
+    float m_Padding48[2] = {};
+    float m_SkyHarmonics[kHarmonicCount][4] = {}; // the sky's soft light by direction
+    Matrix3x4 m_SkyTurnBack;
+};
+
+static_assert(offsetof(SystemCbLight, m_SkyHarmonics) == 80);
+static_assert(offsetof(SystemCbLight, m_SkyTurnBack) == 224);
+static_assert(sizeof(SystemCbLight) == 272);
+
+/** @brief The size of the picture, and of the part of it that a frame with fewer pixels fills. By the shaders' reflection. */
+struct CbDynamicResolution
+{
+    float m_DynamicSize[2] = {};
+    float m_StaticSize[2] = {};
+    float m_Downscale[2] = { 1.0f, 1.0f };
+    float m_InverseDownscale[2] = { 1.0f, 1.0f };
+};
+
+static_assert(sizeof(CbDynamicResolution) == 32);
+
 } // namespace tp::rs

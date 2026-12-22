@@ -73,12 +73,19 @@ bool DescriptorSetLayout::Has(const char* Name) const noexcept
     return std::any_of(m_Elements.begin(), m_Elements.end(), [Name](const Element& Known) { return Known.m_Name == Name; });
 }
 
-const char* DescriptorSetLayout::GetSamplerName(const char* Texture) const noexcept
+std::string DescriptorSetLayout::GetSamplerName(const char* Texture) const
 {
     const auto IsIt = [Texture](const auto& Pair) { return Pair.first == Texture; };
     const auto Found = std::find_if(m_SamplerNames.begin(), m_SamplerNames.end(), IsIt);
 
-    return Found != m_SamplerNames.end() ? Found->second.c_str() : "";
+    if (Found != m_SamplerNames.end())
+    {
+        return Found->second;
+    }
+
+    const std::string Usual = std::string(Texture) + "_s";
+
+    return Has(Usual.c_str()) ? Usual : std::string();
 }
 
 // ---- What is in them -----------------------------------------------------------------------------------------------
@@ -172,7 +179,7 @@ bool DescriptorSet::SetTexture(const char* Name, RefPtr<ShaderResourceView> View
         return false;
     }
 
-    SetSampler(m_Layout->GetSamplerName(Name), std::move(State));
+    SetSampler(m_Layout->GetSamplerName(Name).c_str(), std::move(State));
 
     return true;
 }

@@ -17,6 +17,7 @@
 
 #include "libtp/rhi/Device.h"
 #include "libtp/rs/PassGroupLighting.h"
+#include "libtp/rs/PassLighting.h"
 
 using namespace tp::rhi;
 
@@ -97,7 +98,7 @@ static void TestCompute(Device& Owner, CommandList& List)
     CHECK(Names.m_ConstantBuffers[0].FindVariable("Nothing") == nullptr && Names.m_ConstantBuffers[0].m_Size == 32);
 
     const auto Layout = RefPtr<DescriptorSetLayout>::Adopt(new DescriptorSetLayout(*Pipeline));
-    CHECK(Layout->Has("rInput") && Layout->Has("rwOutput") && !Layout->Has("texPicture") && Layout->GetSamplerName("rInput")[0] == '\0');
+    CHECK(Layout->Has("rInput") && Layout->Has("rwOutput") && !Layout->Has("texPicture") && Layout->GetSamplerName("rInput").empty());
 
     // One buffer that the CPU writes, two that only the GPU sees, and the constants in two versions.
     const RefPtr<Buffer> Input = Owner.CreateBuffer({ BufferFlag_ShaderResource, kNumberBytes, 1, nullptr, sizeof(uint32_t) });
@@ -172,7 +173,7 @@ static void TestDraw(Device& Owner, CommandList& List)
     const auto LookLayout = RefPtr<DescriptorSetLayout>::Adopt(new DescriptorSetLayout(*LookPipeline));
     const RefPtr<Buffer> Seen =
         Owner.CreateBuffer({ BufferFlag_UnorderedAccess, 2 * sizeof(uint32_t), 1, nullptr, sizeof(uint32_t), BufferMemory::Default });
-    CHECK(LookPipeline && std::string(LookLayout->GetSamplerName("texPicture")) == "texPicture_s");
+    CHECK(LookPipeline && LookLayout->GetSamplerName("texPicture") == "texPicture_s");
 
     PipelineDesc Desc;
     Desc.m_VertexShader = Compile(Owner, StageMask_Vertex, kDrawShaders, "Cover");
@@ -262,6 +263,28 @@ static void TestLamps(void)
     CHECK(IsNear(Light.m_Center[1], 0.5f) && IsNear(Light.m_Radius, 1.5f * Root));
 }
 
+/** @brief Which lighting shader a frame gets, by what it has. */
+static void TestLightingVariants(Device& Owner)
+{
+    using tp::rs::PassLighting;
+
+    PassLighting::Inputs Sources;
+    CHECK(PassLighting::ChooseVariant(Sources) == 1);
+
+    Sources.m_bHasSun = true;
+    CHECK(PassLighting::ChooseVariant(Sources) == 65);
+
+    static constexpr Format kR32Float = static_cast<Format>(10);
+
+    tp::rhi::TextureDesc Desc;
+    Desc.m_Format = kR32Float;
+    const RefPtr<tp::rhi::Texture> Mask = Owner.CreateTexture("mask", Desc);
+    Sources.m_ShadowMask = Owner.CreateTextureView(*Mask);
+    Sources.m_bHasSky = true;
+    Sources.m_bHasProbes = true;
+    CHECK(PassLighting::ChooseVariant(Sources) == 64 + 32 + 16 + 2 + 1);
+}
+
 int main(void)
 {
     Device Owner;
@@ -276,6 +299,7 @@ int main(void)
     TestCompute(Owner, *List);
     TestDraw(Owner, *List);
     TestLamps();
+    TestLightingVariants(Owner);
     CHECK(Owner.ReportDebugMessages() == 0);
     printf("rhi_tests: %u failures\n", s_FailureCount);
 

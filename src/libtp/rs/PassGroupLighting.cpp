@@ -8,12 +8,12 @@
 #include <numbers>
 
 #include "libtp/gx/GxCentral.h"
+#include "libtp/rs/LightUnits.h"
 
 namespace tp::rs
 {
 
 static constexpr uint32_t kConstantSize = 32;
-static constexpr float kColorGamma = 2.2f;
 
 bool PassGroupLighting::Initialize(rhi::Device& Device, const res::ResourcePack& Shaders)
 {
@@ -71,10 +71,9 @@ static void MakeConeSphere(const GroupLight& Source, float Range, PointSpotLight
 
 PointSpotLight PassGroupLighting::MakeLight(const GroupLight& Source, float Ev) noexcept
 {
-    static constexpr float kExposureBase = 1.2f;    // 0x1408933F0 (read)
     static constexpr float kCutOffLuminance = 0.5f; // 0x140893510 with 0x14151DA34 (read)
 
-    const float Intensity = Source.m_Intensity / (kExposureBase * std::exp2(Ev));
+    const float Intensity = Source.m_Intensity * GetExposure(Ev);
 
     // It ends where it is too dark to be seen, if that is nearer. 0x140893380 (read).
     const float Range = std::min(Source.m_Range, std::sqrt(Intensity / kCutOffLuminance));
@@ -89,7 +88,7 @@ PointSpotLight PassGroupLighting::MakeLight(const GroupLight& Source, float Ev) 
 
     for (size_t Channel = 0; Channel < std::size(Light.m_Color); ++Channel)
     {
-        Light.m_Color[Channel] = std::pow(Source.m_Color[Channel], kColorGamma) * Intensity;
+        Light.m_Color[Channel] = ToLinear(Source.m_Color[Channel]) * Intensity;
     }
 
     Light.m_Range = Range;
@@ -136,10 +135,8 @@ void PassGroupLighting::Record(rhi::CommandList& Commands, rhi::Device& Device, 
     Set->SetTexture("rLightBuffer", m_LightViews[FrameSlot]);
     Set->SetTexture("texLinearDepth", Sources.m_LinearDepth);
 
-    // Only for skin: the resident texture "preintegrated_skin_lut" is not brought yet.
     using PassSampler = gx::MaterialPipelineInitializerBase::PassSampler;
-    Set->SetTexture("texSkinLUT", {});
-    Set->SetSampler("texSkinLUT_s", gx::GxCentral::GetInstance().GetSampler(PassSampler::LinearWrap));
+    Set->SetTexture("texSkinLUT", Sources.m_SkinTable, gx::GxCentral::GetInstance().GetSampler(PassSampler::LinearClamp));
 
     Set->SetOutput("rwFinal", m_Target.m_Output);
 

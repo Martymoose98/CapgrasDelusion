@@ -5,6 +5,7 @@
 
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/KawaseBloomPass.h"
+#include "libtp/math/KMath.h"
 
 /** @brief The stages in the order of the executable's table of names, 0x1413060E0 (read). Only the title so far; there are 76. */
 enum class StageId : uint32_t
@@ -18,7 +19,12 @@ enum class StageId : uint32_t
  */
 struct StageEnvironmentRecord
 {
-    uint8_t m_Unknown0[228];
+    uint32_t m_Unknown0;
+    float m_SunColor[4];
+    float m_SunIntensity;    // lux
+    float m_SunZenith;       // degrees between straight up and the sun
+    float m_SunAzimuth;      // degrees round the vertical
+    uint8_t m_Unknown20[196];
     float m_ManualEv;
     uint8_t m_Unknown1[84];
     uint32_t m_BloomIndex;
@@ -32,6 +38,7 @@ struct StageEnvironmentRecord
     uint8_t m_Unknown5[971];
 };
 
+static_assert(offsetof(StageEnvironmentRecord, m_SunIntensity) == 20);
 static_assert(offsetof(StageEnvironmentRecord, m_ManualEv) == 228);
 static_assert(offsetof(StageEnvironmentRecord, m_BloomIndex) == 316);
 static_assert(offsetof(StageEnvironmentRecord, m_bAutomaticExposure) == 364);
@@ -39,6 +46,9 @@ static_assert(offsetof(StageEnvironmentRecord, m_DisplayMapIndex) == 396);
 static_assert(offsetof(StageEnvironmentRecord, m_ReflectionIntensity) == 480);
 static_assert(offsetof(StageEnvironmentRecord, m_bReflections) == 484);
 static_assert(sizeof(StageEnvironmentRecord) == 1456);
+
+/** @brief The way the sun's light goes. AppSceneEnvironmentManager, 0x140072670 (read). */
+tp::K_MATH::CVector GetSunDirection(const StageEnvironmentRecord& Stage) noexcept;
 
 /** @brief Which curve pfx_displaymap_p applies. The numbers are read from 0x140900090, the names from the shaders' code. */
 enum class DisplayMapKind : uint8_t

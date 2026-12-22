@@ -1,9 +1,13 @@
 #include "libtp/rs/System.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 
 #include "libtp/fwk/ResourceManager.h"
+#include "libtp/gx/ResTexture.h"
+#include "libtp/rs/LightUnits.h"
 
 namespace tp::rs
 {
@@ -18,7 +22,10 @@ bool System::Initialize(rhi::Device& Device)
     m_SceneConstants = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(SystemCbScene), kFramesInFlight });
     const rhi::RefPtr<rhi::Buffer> Probes = Device.CreateBuffer({ rhi::BufferFlag_Constant, kLightProbeSize, 1, kNoProbes });
 
-    if (!m_SceneConstants || !Probes)
+    m_LightConstants = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(SystemCbLight), kFramesInFlight });
+    m_ResolutionConstants = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(CbDynamicResolution), kFramesInFlight });
+
+    if (!m_SceneConstants || !Probes || !m_LightConstants || !m_ResolutionConstants)
     {
         return false;
     }
@@ -33,6 +40,7 @@ bool System::Initialize(rhi::Device& Device)
     fwk::ResourceManager& Resources = fwk::ResourceManager::GetInstance();
     m_ResidentShaders = Resources.Load("system/graphic/libtp/resident_shader");
     m_Shaders = Resources.Load("system/graphic/libtp/rs_shader");
+    m_Textures = Resources.Load("system/graphic/libtp/resident_texture");
 
     return true;
 }
@@ -45,9 +53,12 @@ void System::Finalize(void)
 /** @brief 0x1407EB1C0 does this for all 39 (read). */
 bool System::CreatePasses(void)
 {
-    if (!m_bHasPasses && m_ResidentShaders && m_ResidentShaders->IsReady() && m_Shaders && m_Shaders->IsReady())
+    const auto IsHere = [](const fnd::SharedHandle<res::ResourcePack>& Pack) { return Pack && Pack->IsReady(); };
+
+    if (!m_bHasPasses && IsHere(m_ResidentShaders) && IsHere(m_Shaders) && IsHere(m_Textures))
     {
-        m_bHasPasses = m_LinearDepth.Initialize(*m_pDevice, *m_ResidentShaders) && m_GroupLighting.Initialize(*m_pDevice, *m_Shaders);
+        m_bHasPasses = m_LinearDepth.Initialize(*m_pDevice, *m_ResidentShaders) && m_GroupLighting.Initialize(*m_pDevice, *m_Shaders) &&
+                       m_Lighting.Initialize(*m_pDevice, m_Shaders);
     }
 
     return m_bHasPasses;
@@ -97,7 +108,38 @@ bool System::CreateTargets(uint32_t Width, uint32_t Height)
     m_Width = Width;
     m_Height = Height;
 
-    return m_LinearDepth.CreateTargets(*m_pDevice, Width, Height) && m_GroupLighting.CreateTargets(*m_pDevice, Width, Height);
+    if (!m_LinearDepth.CreateTargets(*m_pDevice, Width, Height) || !m_GroupLighting.CreateTargets(*m_pDevice, Width, Height))
+    {
+        return false;
+    }
+
+    m_LightingLump = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({ &m_GroupLighting.GetTarget(), 1 }, DepthTarget));
+
+    return true;
+}
+
+rhi::RefPtr<rhi::TextureView> System::FindResidentTexture(const char* FileName) const
+{
+    const auto* File = dynamic_cast<const gx::ResTexture*>(m_Textures->Find(fnd::HashTextPtr(FileName)));
+
+    return File != nullptr ? File->GetTextureView() : rhi::RefPtr<rhi::TextureView>();
+}
+
+/** @brief Part of 0x1407EDD40. That the sun's colour becomes light like a lamp's is inferred. */
+void System::UpdateLightBuffer(const SceneLights& Lights, uint32_t FrameSlot)
+{
+    SystemCbLight Light;
+    std::transform(std::begin(Lights.m_Sun.m_Color), std::end(Lights.m_Sun.m_Color), Light.m_SunColor, ToLinear);
+    Light.m_SunIntensity = Lights.m_Sun.m_Intensity * GetExposure(Lights.m_Ev);
+    Light.m_SunDirection[0] = Lights.m_Sun.m_Direction.m_X;
+    Light.m_SunDirection[1] = Lights.m_Sun.m_Direction.m_Y;
+    Light.m_SunDirection[2] = Lights.m_Sun.m_Direction.m_Z;
+    memcpy(m_LightConstants->GetMemory(FrameSlot), &Light, sizeof(Light));
+
+    CbDynamicResolution Resolution;
+    Resolution.m_DynamicSize[0] = Resolution.m_StaticSize[0] = static_cast<float>(m_Width);
+    Resolution.m_DynamicSize[1] = Resolution.m_StaticSize[1] = static_cast<float>(m_Height);
+    memcpy(m_ResolutionConstants->GetMemory(FrameSlot), &Resolution, sizeof(Resolution));
 }
 
 void System::UpdateSystemBuffer(const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t FrameSlot)
@@ -169,7 +211,7 @@ void System::DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMes
     }
 }
 
-bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, std::span<const GroupLight> Lights, float Ev,
+bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneLights& Lights,
                     const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t Width, uint32_t Height)
 {
     static constexpr float kNothing[4] = {};
@@ -185,6 +227,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     const D3D11_RECT Scissor = { 0, 0, static_cast<LONG>(Width), static_cast<LONG>(Height) };
 
     UpdateSystemBuffer(Camera, Seconds, DeltaSeconds, FrameSlot);
+    UpdateLightBuffer(Lights, FrameSlot);
     ++m_Frame;
 
     Commands.BeginEvent(L"ClearPass");
@@ -212,8 +255,22 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     Commands.EndRenderPass();
     m_LinearDepth.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, FrameSlot);
 
-    const PassGroupLighting::Inputs Sources = { m_SceneViews[FrameSlot], m_GBufferViews, m_LinearDepth.GetResult() };
-    m_GroupLighting.Record(Commands, *m_pDevice, Sources, Lights, Ev, FrameSlot);
+    const rhi::RefPtr<rhi::TextureView> SkinTable = FindResidentTexture("preintegrated_skin_lut.rtex");
+    const PassGroupLighting::Inputs Sources = { m_SceneViews[FrameSlot], m_GBufferViews, m_LinearDepth.GetResult(), SkinTable };
+    m_GroupLighting.Record(Commands, *m_pDevice, Sources, Lights.m_Lamps, Lights.m_Ev, FrameSlot);
+
+    PassLighting::Inputs Light;
+    Light.m_Scene = m_SceneViews[FrameSlot];
+    Light.m_Resolution = m_pDevice->CreateConstantBufferView(*m_ResolutionConstants, FrameSlot);
+    Light.m_Light = m_pDevice->CreateConstantBufferView(*m_LightConstants, FrameSlot);
+    Light.m_GBuffer = m_GBufferViews;
+    Light.m_LinearDepth = m_LinearDepth.GetResult();
+    Light.m_SkinTable = SkinTable;
+    Light.m_bHasSun = Lights.m_Sun.m_Intensity > 0.0f;
+    m_Lighting.Record(Commands, *m_LightingLump, Light);
+
+    Commands.BeginRenderPass(*m_NoTargets);
+    Commands.EndRenderPass();
 
     return true;
 }

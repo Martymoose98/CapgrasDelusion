@@ -27,10 +27,11 @@ struct ComputeProgram
     static constexpr uint32_t kGroupSize = 16;
 };
 
-/** @brief A picture that a compute shader writes and other shaders read. */
+/** @brief A picture that a compute shader writes, and others read or draw into. */
 struct ComputeTarget
 {
     rhi::RefPtr<rhi::UnorderedAccessView> m_Output;
+    rhi::RefPtr<rhi::RenderTargetView> m_Target;
     rhi::RefPtr<rhi::TextureView> m_View;
 
     bool Initialize(rhi::Device& Device, const char* Name, rhi::Format Format, uint32_t Width, uint32_t Height);

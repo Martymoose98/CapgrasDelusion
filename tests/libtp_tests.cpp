@@ -31,6 +31,7 @@
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/LevelWorkID.h"
+#include "game/StageEnvironment.h"
 #include "game/TextTable.h"
 #include "game/TitleMenu.h"
 #include "libtp/effect_lib/EmtPlayer.h"
@@ -3790,6 +3791,22 @@ static void TestMotionManagers(void)
     CHECK(IsWithin(Manager.GetMatrices()[2].m_Rows[1][0], 2.0f));
 }
 
+/** @brief The way the light of the sun goes, from the two angles of a stage's record. */
+static void TestSunDirection(void)
+{
+    const auto IsNear = [](const tp::K_MATH::CVector& Value, float X, float Y, float Z)
+    { return std::abs(Value.m_X - X) + std::abs(Value.m_Y - Y) + std::abs(Value.m_Z - Z) < 1e-6f; };
+
+    StageEnvironmentRecord Stage = {};
+    CHECK(IsNear(GetSunDirection(Stage), 0.0f, -1.0f, 0.0f)); // noon
+
+    Stage.m_SunZenith = 90.0f;
+    CHECK(IsNear(GetSunDirection(Stage), 1.0f, 0.0f, 0.0f)); // on the horizon
+
+    Stage.m_SunAzimuth = 90.0f;
+    CHECK(IsNear(GetSunDirection(Stage), 0.0f, 0.0f, 1.0f));
+}
+
 int main(void)
 {
     TestHash();
@@ -3847,6 +3864,7 @@ int main(void)
     TestEnvironmentAreas();
     TestMotionFiles();
     TestMotionManagers();
+    TestSunDirection();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 
