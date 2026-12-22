@@ -5,6 +5,7 @@
 #include <string>
 
 #include "game/CActorModelBase.h"
+#include "game/ScriptState.h"
 
 /**
  * @brief Somebody who lives in a map and can be spoken to. Class name from RTTI (vtable 0x140B27238), made by 0x140146D30 (read). Not
@@ -16,7 +17,7 @@ public:
     static constexpr int32_t kTalkCount = 2; // what the script calls 0 and 1
     static constexpr int32_t kNoTalk = -1;
 
-    CActorHumanNpc(void) noexcept : CActorModelBase(kChannels) {}
+    CActorHumanNpc(void) noexcept : CActorModelBase(kChannels) { SetKind(Kind_Person); }
 
     /**
      * @brief What is said when the player speaks to them; kNoTalk takes it away. With the first one there the button can be used.
@@ -25,6 +26,24 @@ public:
      */
     void SetTalk(int32_t Slot, int32_t Talk, float ShowDistance = kShowDistance);
     int32_t GetTalk(int32_t Slot) const noexcept;
+
+    /** @brief A function of the script in the place of a talk, for the same occasions. 0x14019C3E0 (read). */
+    struct TalkCallback
+    {
+        std::string m_Function; // empty: none
+        ScriptValues m_Arguments;
+    };
+
+    /** @brief Takes the talk of that slot away; a new talk takes the function away. */
+    void SetTalkCallback(int32_t Slot, const TalkCallback& New, float ShowDistance = kShowDistance);
+    const TalkCallback& GetTalkCallback(int32_t Slot) const noexcept { return m_TalkCallbacks[static_cast<size_t>(Slot)]; }
+
+    /**
+     * @brief Whether the script is busy with them: from the call of its function until it says that it is over, nobody can speak to them.
+     * Retail has a state for it (CStateEventTalk_Human), which the messages 0x4E and 0x4F end.
+     */
+    void SetBusy(bool IsBusy) noexcept { m_bIsBusy = IsBusy; }
+    bool IsBusy(void) const noexcept { return m_bIsBusy; }
 
     /** @brief True once after the player has spoken to them. Ours: retail begins the talk where the message arrives. */
     bool TakeSpokenTo(void) noexcept;
@@ -50,7 +69,11 @@ protected:
 private:
     static constexpr int32_t kChannels = 2;
 
+    void HangTarget(float ShowDistance);
+
     std::array<int32_t, kTalkCount> m_Talks = { kNoTalk, kNoTalk }; // +0x15A48, 0x768 bytes apart
+    std::array<TalkCallback, kTalkCount> m_TalkCallbacks;           // +0x15A50 of the same
+    bool m_bIsBusy = false;
     float m_TalkDistance = 0.0f;                                    // +0x16DDC
     bool m_bIsSpokenTo = false;
 

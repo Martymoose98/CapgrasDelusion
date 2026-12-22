@@ -13,7 +13,9 @@
 #include "game/CLightMan.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
+#include "game/GameDifficult.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
 #include "game/PhysicsBoneManager.h"
@@ -82,6 +84,7 @@ void CGameTask::Update(float DeltaSeconds)
         if (m_Entrance)
         {
             snow::PlayableManager::GetInstance().LoadFiles();
+            snow::GameDifficult::GetInstance().LoadFiles();
             CSnowCamera::GetInstance().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
@@ -106,7 +109,8 @@ void CGameTask::Update(float DeltaSeconds)
             m_bHasFailed = true;
             ReleaseMap();
         }
-        else if (Background.IsLevelReady() && !AreFilesLoading() && !Players.AreFilesLoading())
+        else if (Background.IsLevelReady() && !AreFilesLoading() && !Players.AreFilesLoading() &&
+                 !snow::GameDifficult::GetInstance().AreFilesLoading())
         {
             // 0x140711460
             if (!StageEnvironmentManager::GetInstance().SetStageOfMap(m_MapName.c_str()))
@@ -151,6 +155,13 @@ void CGameTask::Update(float DeltaSeconds)
 
     case Step::MapLeft:
         capgras::NotBuilt(0x14070D9B0, "CGameTask::Update: all of a frame of the game but its actors");
+
+        // Whatever is paused, the player's hands are tied: a talk, for one. 0x1406BCB40 (read); that the camera's are too is inferred.
+        if (CScriptMan::GetInstance().GetPause() != 0)
+        {
+            m_PlayerInput = {};
+        }
+
         Players.SetInput(m_PlayerInput);
 
         // Retail's player does this in 0x1406B3280 (read), and not while it does something that must not be interrupted.
@@ -262,6 +273,7 @@ void CGameTask::PlacePlayer(void)
     }
 
     Players.GetPlayer()->PlaceAt(Place, true);
+    Players.Begin();
 
     CSnowCamera& Camera = CSnowCamera::GetInstance();
     Camera.Follow(*Players.GetPlayer(), Players.GetPlayer()->GetPlayerNumber() == snow::PlayerSeed::kBoy);
@@ -286,11 +298,13 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
 
     snow::WindAreaSettingMan::GetInstance().Update(DeltaSeconds);
+    DamageMan::GetInstance().Clear();
     Actors.DeleteRemoved();
     Actors.PrepareExecute(DeltaSeconds);
     Players.Update(DeltaSeconds);
     Players.UpdateModel(DeltaSeconds);
     Actors.Execute(DeltaSeconds);
+    DamageMan::GetInstance().Execute();
     Actors.Update(DeltaSeconds);
     StageWind::GetInstance().Update(DeltaSeconds);
 
@@ -304,6 +318,11 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     {
         pPlayer->UpdateEffects();
         pPlayer->UpdateSound();
+    }
+
+    if (snow::ActorWhiteBook* const pBook = Players.GetBook())
+    {
+        pBook->UpdateEffects();
     }
 }
 
@@ -322,6 +341,7 @@ void CGameTask::ReleaseMap(void)
     // Retail keeps the player for the next map unless somebody else is played there.
     snow::PlayableManager::GetInstance().RemovePlayer();
     CameraManager::GetInstance().Remove(CSnowCamera::GetInstance());
+    DamageMan::GetInstance().Clear();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     CollisionWorld::GetInstance().RemoveAll();

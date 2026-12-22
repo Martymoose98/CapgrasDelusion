@@ -18,6 +18,35 @@ enum class WeaponKind : uint8_t
     Spear = 2,
 };
 
+/** @brief How a weapon fights at one level, in percent of the player's own numbers. Read in 0x140407ED0 and those next to it. */
+struct WeaponStrength
+{
+    int32_t m_Attack;
+    int32_t m_Magic;
+    int32_t m_Guard;     // against a guard
+    int32_t m_Endurance; // against endurance
+    float m_EffectSize; // about its length in metres: a factor for the effects of its blows (0x14066DFF0)
+    float m_Unknown14[3];
+};
+
+static_assert(sizeof(WeaponStrength) == 32);
+
+/** @brief A later level, and what the smith wants for it. */
+struct WeaponUpgrade
+{
+    struct Need
+    {
+        int32_t m_Item; // -1 for none
+        int32_t m_Count;
+    };
+
+    WeaponStrength m_Strength;
+    int32_t m_Price;
+    Need m_Needs[3];
+};
+
+static_assert(sizeof(WeaponUpgrade) == 60);
+
 /** @brief A weapon: a row of weapon_spec.bxon. Its places are those behind the name, as in the code. The names of the fields are ours. */
 struct WeaponSpec
 {
@@ -39,9 +68,23 @@ struct WeaponSpec
     Offset m_OnBoysBack;           // +0x60
     Offset m_InHand;               // +0x6C
     Offset m_InBoysHand;           // +0x78
-    uint8_t m_Unknown84[232];      // for each level, how it fights
+    uint8_t m_Unknown84[16];       //
+    WeaponStrength m_Strength;     // +0x94, at the first level
+    WeaponUpgrade m_Upgrades[kLevels - 1]; // +0xB4
+    uint8_t m_Unknown168[4];               //
     WeaponKind m_Kind;             // +0x16C
     uint8_t m_Unknown16D[7];       //
+
+    /** @brief One that nobody has has the first level (-1); null past the last one. */
+    const WeaponStrength* GetStrength(int32_t Level) const noexcept
+    {
+        if (Level >= static_cast<int32_t>(kLevels))
+        {
+            return nullptr;
+        }
+
+        return Level <= 0 ? &m_Strength : &m_Upgrades[Level - 1].m_Strength;
+    }
 };
 
 static_assert(offsetof(WeaponSpec, m_Number) == 0x18 && offsetof(WeaponSpec, m_OnBack) == 0x5C);

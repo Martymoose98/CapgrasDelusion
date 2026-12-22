@@ -7,9 +7,13 @@
 
 #include "capgras/Log.h"
 #include "game/CCamera.h"
+#include "game/CPlayerParam.h"
+#include "game/DamageInfo.h"
+#include "game/GameProgress.h"
 #include "game/PartPlace.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
+#include "game/PlayerSpec.h"
 #include "game/WeaponMan.h"
 
 namespace snow
@@ -26,11 +30,12 @@ void ActorPlayable::SetSeed(const PlayerSeed& Seed)
 {
     m_PlayerNumber = Seed.m_Number;
     GetMotionWork().CollectNames();
+    m_WaistOffset = { 0.0f, GetRunnerSpec().m_WaistHeight, 0.0f };
     m_HeadBone = FindBone("HEAD");
     m_Neck.SetSpec(&GetRunnerSpec().m_Neck);
     m_Neck.Reset(true);
     OnWeaponChange();
-    capgras::NotBuilt(0x1406C40A0, "the book, feet that find the ground");
+    capgras::NotBuilt(0x1406C40A0, "feet that find the ground");
 }
 
 void ActorPlayable::SetParts(const PlayerParts* pOfClothes, const PlayerParts* pCommon) noexcept
@@ -75,6 +80,10 @@ CMatrix ActorPlayable::GetPartPlace(int32_t Number) const noexcept
     if (pPart->m_Owner == PlayerPart::Owner::Weapon)
     {
         pOwner = WeaponMan::GetInstance().GetCurrent();
+    }
+    else if (pPart->m_Owner == PlayerPart::Owner::Book)
+    {
+        pOwner = PlayableManager::GetInstance().GetBook();
     }
 
     pOwner = pOwner != nullptr ? pOwner : this;
@@ -132,10 +141,28 @@ uint8_t ActorPlayable::GetWeaponKind(void) const noexcept
     return pSpec != nullptr ? static_cast<uint8_t>(pSpec->m_Kind) : 0;
 }
 
+float ActorPlayable::GetWeaponEffectSize(void) const noexcept
+{
+    static constexpr float kWithoutWeapon = 1.5f;
+
+    const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen());
+
+    if (pSpec == nullptr || pSpec->m_Number < 0 || static_cast<size_t>(pSpec->m_Number) >= GameSaveData::kWeaponCount)
+    {
+        return kWithoutWeapon;
+    }
+
+    const WeaponStrength* const pLevel = pSpec->GetStrength(GameProgress::GetInstance().GetData().m_WeaponLevels[pSpec->m_Number]);
+
+    return pLevel != nullptr ? pLevel->m_EffectSize : kWithoutWeapon;
+}
+
 uint8_t ActorPlayable::GetWeaponInHand(void) const noexcept { return m_bHasWeaponInHand ? static_cast<uint8_t>(GetWeaponKind() + 1) : 0; }
 
 void ActorPlayable::OnWeaponChange(void)
 {
+    CPlayerParam::Get(0).SetWeapon(WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen()));
+
     static constexpr const char* kSheathes[] = { "right_sheathe_sws", "right_sheathe_swl", "right_sheathe_spr" };
     static constexpr const char* kBone = "RightSheathe";
 
@@ -202,6 +229,51 @@ void ActorPlayable::LastUpdate(float Seconds)
         m_Neck.Choose(Seconds, *this, GetHeadPlace());
     }
 }
+
+void ActorPlayable::OnActionStart(const char* Name) noexcept
+{
+    ActorActionBody::OnActionStart(Name);
+    m_Neck.SetLooksAtBook(false);
+
+    if (ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook())
+    {
+        pBook->Lead(nullptr, {});
+        pBook->SetSideOfAction(std::nullopt);
+        pBook->EndLimit();
+    }
+}
+
+bool ActorPlayable::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
+{
+    static constexpr float kWithoutGuard = 0.1f; // 0x140D4F044
+
+    if (Find(Hit.m_Attacker) == nullptr)
+    {
+        return false;
+    }
+
+    if (Hit.Has(DamageFlag_Unknown1000000) && IsAlive())
+    {
+        CActorBodyBase::TakeHit(Hit, Result, Ball);
+        return true;
+    }
+
+    capgras::NotBuilt(0x1406C7B90, "how the player guards, evades and reels");
+
+    if (!CActorBodyBase::TakeHit(Hit, Result, Ball))
+    {
+        return false;
+    }
+
+    if (Result.Has(DamageResult_Life) && m_pDamageSpec != nullptr && !Hit.IsElectric())
+    {
+        SetUnhittableTime(m_pDamageSpec->m_UnhittableTime * (Result.Has(DamageResult_GuardEmpty) ? kWithoutGuard : 1.0f));
+    }
+
+    return true;
+}
+
+void ActorPlayable::OnDeath(void) { capgras::NotBuilt(0x1400FC210, "the end of the player: the fall and the game over"); }
 
 void ActorPlayable::PrepareExecute(float Seconds)
 {

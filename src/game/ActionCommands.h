@@ -4,6 +4,7 @@
 #include <span>
 #include <unordered_map>
 
+#include "game/BookSpec.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fwk/ActionCommandExecutor.h"
 #include "libtp/xon/Bxon.h"
@@ -372,6 +373,110 @@ struct NeckRotationSpeedRate
 
     uint32_t m_Type;
     float m_Rate;
+    uint8_t m_Scope;
+};
+
+/** @brief By whether the book is there and has learned any magic. 0x140679FE0 (read). */
+struct CallListByMagic
+{
+    static constexpr uint32_t kType = 39;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_WithMagic;
+    tp::fnd::RelPtr<char> m_Without;
+};
+
+/** @brief By the side on which the book is; it goes by the last one, also when there is none to be seen. 0x14067A0B0 (read). */
+struct CallListBySideOfBook
+{
+    static constexpr uint32_t kType = 40;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Left; // and for one that has not chosen yet
+    tp::fnd::RelPtr<char> m_Right;
+    tp::fnd::RelPtr<char> m_Above;
+};
+
+/** @brief Whether the head turns to the book. Class name from RTTI; 0x14067D310 (read). */
+struct NeckRotationToWhiteBook
+{
+    static constexpr uint32_t kType = 116;
+
+    uint32_t m_Type;
+    uint8_t m_bActive;
+    uint8_t m_Scope;
+};
+
+/** @brief A motion of the book's, while an action leads it. 0x140678820 (read). */
+struct PlayMotionOfBook
+{
+    static constexpr uint32_t kType = 165;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Motion;
+    float m_Speed;
+    float m_StartFrame;
+    float m_BlendFrames;
+    uint8_t m_bLoops;
+    uint8_t m_bOnlyIfOther;
+};
+
+/** @brief Waits for a frame of that motion, or with the other number for its end. 0x140678B80 and 0x140678B10 (read). */
+struct WaitForMotionOfBook
+{
+    static constexpr uint32_t kType = 166;
+    static constexpr uint32_t kTypeForEnd = 167;
+
+    uint32_t m_Type;
+    float m_Frame;
+};
+
+/** @brief Leads the book to a place by the player, turned by some angles. Class name from RTTI; 0x140678700 (read). */
+struct BookForceChaseParam
+{
+    static constexpr uint32_t kType = 168;
+    static constexpr uint32_t kTypeOfEnd = 169; // and no longer: 0x140698970 (read)
+
+    uint32_t m_Type;
+    float m_Angles[3]; // radians, about x first, then y, then z
+    float m_Unknown10;
+    uint8_t m_Scope;
+    uint8_t m_Filler[3];
+    BookLocation m_Location;
+};
+
+static_assert(sizeof(BookForceChaseParam) == 80);
+
+/** @brief Which side the book is on. Class name from RTTI; 0x140678790 (read). */
+struct BookLocationType
+{
+    static constexpr uint32_t kType = 170;
+    static constexpr uint8_t kForGood = 2;
+
+    uint32_t m_Type;
+    uint8_t m_Side; // ActorWhiteBook::Side
+    uint8_t m_bGoesBack;
+    uint8_t m_Scope;
+};
+
+/** @brief The book goes with its place along three axes more or less. Class name from RTTI; 0x140678480 and 0x140560F90 (read). */
+struct BookDeltaLimitAxis
+{
+    static constexpr uint32_t kType = 171;
+
+    /** @brief Whose the axes are. */
+    enum class Axes : uint8_t
+    {
+        Book = 0,
+        Place = 1,
+        Player = 2,
+        Camera = 3,
+    };
+
+    uint32_t m_Type;
+    float m_Rates[3];
+    Axes m_Axes;
+    uint8_t m_Unknown11;
     uint8_t m_Scope;
 };
 

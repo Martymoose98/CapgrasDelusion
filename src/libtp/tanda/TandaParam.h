@@ -85,10 +85,11 @@ struct Transform
 
 static_assert(sizeof(Transform) == 60);
 
-/** @brief The kinds measured in the title's files; what a 2 is has not been seen. */
+/** @brief The kinds measured in the files. */
 enum class LayerType : uint32_t
 {
     Sprite = 1,
+    SpriteShape = 2, // that this kind is the class of that name is inferred: it is the one that is left
     Text = 3,
     Composition = 4,
     Shape = 5,
@@ -120,6 +121,24 @@ static_assert(sizeof(Layer) == 48);
 
 /** @brief Behind a sprite's and a composition's layer: its name in this file. */
 using NamedSource = xon::hash_utf8_ptr;
+
+/** @brief The corners round what is seen of a picture, at a time. */
+struct SpriteShapeKey
+{
+    float m_Time;
+    Table<float[2]> m_Points;
+};
+
+static_assert(sizeof(SpriteShapeKey) == 12);
+
+/** @brief Behind a sprite shape's layer: a picture and an outline that moves over it. Measured in decision_line. */
+struct SpriteShapeSource
+{
+    xon::hash_utf8_ptr m_SpriteName;
+    Table<SpriteShapeKey> m_Path;
+};
+
+static_assert(sizeof(SpriteShapeSource) == 16);
 
 /** @brief The corners of a shape at a time. */
 struct PathKey

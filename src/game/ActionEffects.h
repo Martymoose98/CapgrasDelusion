@@ -22,11 +22,10 @@ enum class EffectLife : uint8_t
     Own = 2,
 };
 
-/** @brief Starts an effect. 0x14067B520 (read). */
+/** @brief Starts an effect: 0x14067B520 (read). */
 struct Effect
 {
     static constexpr uint32_t kType = 137;
-    static constexpr uint32_t kTypeForBook = 172; // 0x1406785D0 (read): the book starts it, with more fields
 
     uint32_t m_Type;
     int32_t m_Tag; // for StopEffect
@@ -37,6 +36,23 @@ struct Effect
 };
 
 static_assert(offsetof(Effect, m_Look) == 100);
+
+/** @brief The same for the book, which the action leads. 0x1406785D0 (read). */
+struct EffectOfBook
+{
+    static constexpr uint32_t kType = 172;
+
+    uint32_t m_Type;
+    int32_t m_Tag;
+    EffectLife m_Life;
+    uint8_t m_Unused09[3];
+    EffectPlace m_Place;
+    uint8_t m_bAlways; // +0x64, also when the action does not lead it
+    uint8_t m_Unused65[3];
+    EffectLook m_Look;
+};
+
+static_assert(offsetof(EffectOfBook, m_Look) == 104);
 
 /** @brief Starts the effect that a set has for the ground: dust, splashes, grass. 0x14067BDC0 and 0x140668B10 (read). */
 struct EffectOfGround

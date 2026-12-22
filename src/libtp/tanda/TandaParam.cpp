@@ -1,5 +1,6 @@
 #include "libtp/tanda/TandaParam.h"
 
+#include <algorithm>
 #include <iterator>
 
 namespace tp::tanda
@@ -25,6 +26,15 @@ static bool IsSourceInside(const Layer& Value, const capgras::ByteRange& Bytes) 
         const TextSource& Source = Value.GetSource<TextSource>();
 
         return Bytes.Contains(&Source, sizeof(Source)) && Bytes.ContainsText(Source.m_Text.Get());
+    }
+
+    if (Value.m_Type == LayerType::SpriteShape)
+    {
+        const SpriteShapeSource& Source = Value.GetSource<SpriteShapeSource>();
+        const auto IsKeyInside = [&Bytes](const SpriteShapeKey& Key) { return Key.m_Points.IsInside(Bytes); };
+
+        return Bytes.Contains(&Source, sizeof(Source)) && IsNameInside(Source.m_SpriteName, Bytes) && Source.m_Path.IsInside(Bytes) &&
+               std::all_of(Source.m_Path.Get().begin(), Source.m_Path.Get().end(), IsKeyInside);
     }
 
     if (Value.m_Type != LayerType::Shape)

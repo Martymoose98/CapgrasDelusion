@@ -2,11 +2,12 @@
 
 #include <algorithm>
 
-#include "capgras/Log.h"
 #include "game/ActionCommands.h"
 #include "game/ActorActionBody.h"
+#include "game/ActorWhiteBook.h"
 #include "game/CollisionWorld.h"
 #include "game/GroundMaterials.h"
+#include "game/PlayableManager.h"
 #include "game/SnowEffectMan.h"
 
 namespace snow
@@ -139,15 +140,22 @@ static void StopEffect(ActionCommandExecutorBase& Executor, const ActionCommand&
     Actor.GetEffectWork(true).Stop(Tag);
 }
 
-static void StartEffectOfBook(ActionCommandExecutorBase&, const ActionCommand&)
+static void StartEffectOfBook(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
-    capgras::NotBuilt(0x1406785D0, "effects of the book, which an action of the player starts");
+    const command::EffectOfBook& Wanted = Command.As<command::EffectOfBook>();
+    ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook();
+    const bool IsLed = pBook != nullptr && pBook->GetMode() == ActorWhiteBook::Mode::Acts;
+
+    if (pBook != nullptr && (IsLed || Wanted.m_bAlways != 0) && Wanted.m_Life <= EffectLife::Own)
+    {
+        Keep(GetActor(Executor), Wanted.m_Life, Wanted.m_Tag, pBook->GetEffects().Start(Wanted.m_Look, Wanted.m_Place));
+    }
 }
 
 void AddEffectCommands(std::span<ActionCommandExecutorBase::Handler> Handlers) noexcept
 {
     Handlers[command::Effect::kType] = &StartEffect;
-    Handlers[command::Effect::kTypeForBook] = &StartEffectOfBook;
+    Handlers[command::EffectOfBook::kType] = &StartEffectOfBook;
     Handlers[command::EffectOfGround::kType] = &StartEffectOfGround;
     Handlers[command::StopEffect::kType] = &StopEffect;
 }

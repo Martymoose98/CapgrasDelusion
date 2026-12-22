@@ -120,6 +120,9 @@ public:
     /** @brief The cell's value as it is, whatever its kind; 0 for one that is not there. 0x14042A820 (read). */
     int32_t GetInt(int32_t Sheet, int32_t Row, int32_t Column) const noexcept;
 
+    /** @brief Whether nothing was written there, or it is not there. 0x14042A770 (read) answers the kind of the cell. */
+    bool IsEmpty(int32_t Sheet, int32_t Row, int32_t Column) const noexcept;
+
     /** @brief The same bits as a float. 0x14042A7D0 (read). */
     float GetFloat(int32_t Sheet, int32_t Row, int32_t Column) const noexcept;
 

@@ -8,7 +8,10 @@
 #include "capgras/Log.h"
 #include "game/ActionEffects.h"
 #include "game/ActorActionBody.h"
+#include "game/CCamera.h"
 #include "game/FootSteps.h"
+#include "game/GameProgress.h"
+#include "game/PlayableManager.h"
 #include "game/PlayerNeckController.h"
 #include "game/WeaponMan.h"
 
@@ -200,6 +203,134 @@ static void SetNeckSpeed(ActionCommandExecutorBase& Executor, const ActionComman
     {
         pNeck->SetSpeed(Command.As<command::NeckRotationSpeedRate>().m_Rate);
     }
+}
+
+static void SetNeckToBook(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    if (player_neck_controller* const pNeck = GetActor(Executor).GetNeck())
+    {
+        pNeck->SetLooksAtBook(Command.As<command::NeckRotationToWhiteBook>().m_bActive != 0);
+    }
+}
+
+static void CallForMagic(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    static constexpr int32_t kMagicCount = 11;
+
+    const auto& Lists = Command.As<command::CallListByMagic>();
+    const ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook();
+    bool HasMagic = false;
+
+    for (int32_t Magic = 0; pBook != nullptr && pBook->IsPresent() && Magic < kMagicCount; ++Magic)
+    {
+        HasMagic = HasMagic || GameProgress::GetInstance().HasMagic(Magic);
+    }
+
+    Executor.Call(HasMagic ? Lists.m_WithMagic.Get() : Lists.m_Without.Get());
+}
+
+static void CallForSideOfBook(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    if (const ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook())
+    {
+        const auto& Lists = Command.As<command::CallListBySideOfBook>();
+        const ActorWhiteBook::Side Where = pBook->GetSide();
+        Executor.Call(Where == ActorWhiteBook::Side::Right   ? Lists.m_Right.Get()
+                      : Where == ActorWhiteBook::Side::Above ? Lists.m_Above.Get()
+                                                             : Lists.m_Left.Get());
+    }
+}
+
+/** @brief The book while an action leads it, or null. */
+static ActorWhiteBook* FindLedBook(void) noexcept
+{
+    ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook();
+
+    return pBook != nullptr && pBook->IsPresent() && pBook->GetMode() == ActorWhiteBook::Mode::Acts ? pBook : nullptr;
+}
+
+static void PlayMotionOfBook(ActionCommandExecutorBase& /*Executor*/, const ActionCommand& Command)
+{
+    if (ActorWhiteBook* const pBook = FindLedBook())
+    {
+        const auto& Motion = Command.As<command::PlayMotionOfBook>();
+        pBook->PlayMotion(Motion.m_Motion.Get(), Motion.m_bLoops != 0, Motion.m_bOnlyIfOther != 0, Motion.m_BlendFrames,
+                          Motion.m_StartFrame);
+        pBook->SetMotionSpeed(Motion.m_Speed);
+    }
+}
+
+static void WaitForMotionOfBook(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    if (const ActorWhiteBook* const pBook = FindLedBook();
+        pBook != nullptr && !pBook->IsMotionAt(Command.As<command::WaitForMotionOfBook>().m_Frame))
+    {
+        Executor.Wait();
+    }
+}
+
+static void WaitForMotionEndOfBook(ActionCommandExecutorBase& Executor, const ActionCommand& /*Command*/)
+{
+    if (const ActorWhiteBook* const pBook = FindLedBook(); pBook != nullptr && !pBook->HasMotionEnded())
+    {
+        Executor.Wait();
+    }
+}
+
+static void LeadBook(ActionCommandExecutorBase& /*Executor*/, const ActionCommand& Command)
+{
+    if (ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook())
+    {
+        const auto& Lead = Command.As<command::BookForceChaseParam>();
+        pBook->Lead(&Lead.m_Location, { Lead.m_Angles[0], Lead.m_Angles[1], Lead.m_Angles[2] });
+    }
+}
+
+static void StopLeadingBook(ActionCommandExecutorBase& /*Executor*/, const ActionCommand& /*Command*/)
+{
+    if (ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook())
+    {
+        pBook->Lead(nullptr, {});
+    }
+}
+
+static void SetSideOfBook(ActionCommandExecutorBase& /*Executor*/, const ActionCommand& Command)
+{
+    const auto& Location = Command.As<command::BookLocationType>();
+    ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook();
+
+    if (pBook == nullptr)
+    {
+        return;
+    }
+
+    if (Location.m_bGoesBack == 0 || Location.m_Scope == command::BookLocationType::kForGood)
+    {
+        pBook->SetSide(static_cast<ActorWhiteBook::Side>(Location.m_Side));
+    }
+    else
+    {
+        pBook->SetSideOfAction(static_cast<ActorWhiteBook::Side>(Location.m_Side));
+    }
+}
+
+static void LimitWayOfBook(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Limit = Command.As<command::BookDeltaLimitAxis>();
+    ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook();
+
+    if (pBook == nullptr)
+    {
+        return;
+    }
+
+    using Axes = command::BookDeltaLimitAxis::Axes;
+    const tp::K_MATH::CMatrix Whose = Limit.m_Axes == Axes::Book     ? pBook->GetMatrix()
+                                      : Limit.m_Axes == Axes::Place  ? pBook->GetPlace()
+                                      : Limit.m_Axes == Axes::Player ? GetActor(Executor).GetMatrix()
+                                      : Limit.m_Axes == Axes::Camera ? CameraManager::GetInstance().GetMatrix()
+                                                                     : tp::K_MATH::CMatrix();
+    pBook->LimitWay(Whose, { Limit.m_Rates[0], Limit.m_Rates[1], Limit.m_Rates[2] });
 }
 
 static void SetMotionSpeed(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
@@ -434,6 +565,16 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::PlayMotionByWeaponKind::kType] = &PlayMotionOfKind;
     Handlers[command::NeckRotationActive::kType] = &SetNeckActive;
     Handlers[command::NeckRotationSpeedRate::kType] = &SetNeckSpeed;
+    Handlers[command::CallListByMagic::kType] = &CallForMagic;
+    Handlers[command::CallListBySideOfBook::kType] = &CallForSideOfBook;
+    Handlers[command::NeckRotationToWhiteBook::kType] = &SetNeckToBook;
+    Handlers[command::PlayMotionOfBook::kType] = &PlayMotionOfBook;
+    Handlers[command::WaitForMotionOfBook::kType] = &WaitForMotionOfBook;
+    Handlers[command::WaitForMotionOfBook::kTypeForEnd] = &WaitForMotionEndOfBook;
+    Handlers[command::BookForceChaseParam::kType] = &LeadBook;
+    Handlers[command::BookForceChaseParam::kTypeOfEnd] = &StopLeadingBook;
+    Handlers[command::BookLocationType::kType] = &SetSideOfBook;
+    Handlers[command::BookDeltaLimitAxis::kType] = &LimitWayOfBook;
     Handlers[command::MotionSpeed::kType] = &SetMotionSpeed;
     Handlers[command::SetBlends::kType] = &SetBlends;
     Handlers[command::WaitForFrame::kType] = &WaitForFrame;

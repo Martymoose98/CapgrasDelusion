@@ -35,6 +35,7 @@ public:
     /** @brief Plays a motion of the model on a channel. 0x140159860 (read), but for its table of blend times. */
     bool Play(int32_t Channel, const tp::mot::MotionOrder& Order);
     ActorMotion& GetMotion(void) noexcept { return m_Motion; }
+    const ActorMotion& GetMotion(void) const noexcept { return m_Motion; }
 
     /** @brief Its hair, belts and cloth. */
     ActorPhysics& GetPhysics(void) noexcept { return m_Physics; }
