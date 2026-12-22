@@ -19,6 +19,7 @@ In C++: `src/game/TitleMenu.h` (the logic), `src/game/InputManager.h` (the input
 | The 3D scene behind it (level, effects, camera) | `CTitleTask`, `snow::TitleBG` | vtable 0x140baafb8; not read further |
 
 `CTitleTask` has nothing to do with the menu: it loads the level "TITLE" and `effect/TITLE` (0x14042cbf0) and draws them (read).
+
 **A new player sees the menu on plain black.** The sequence puts the black picture up before anything else (`black`, at once), at the
 lowest place of the drawing order (0x1404eeb60). It is taken away (`black_close`) only when the system save has flag 8 or 32
 (0x1404ef6c0, read), which is also what makes `CTitleTask` choose one of its two scenes (0x14042ce60). That the flags are two of the

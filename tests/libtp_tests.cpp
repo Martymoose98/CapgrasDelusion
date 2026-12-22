@@ -4,12 +4,15 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
 #define ZSTD_STATIC_LINKING_ONLY // ZSTD_estimateDStreamSize
 #include <zstd.h>
 
+#include "game/TitleMenu.h"
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/Text.h"
@@ -252,6 +255,339 @@ static void TestZstdVersion(void)
     CHECK(ZSTD_estimateDStreamSize(0) == 160264);
 }
 
+/**
+ * @brief Plays the title's markers without pictures. The seconds are those of the game's .tanda files, a marker's time to the next one.
+ */
+class FakeTitleView final : public TitleMenuView
+{
+public:
+    void PlayMarker(TitleNode Node, TitleMarker Marker, bool IsForced) override
+    {
+        const auto Found = m_Markers.find(Node);
+
+        if (IsForced || Found == m_Markers.end() || Found->second.m_Marker != Marker)
+        {
+            m_Markers[Node] = { Marker, 0.0f, true };
+        }
+
+        if (Marker == TitleMarker::In)
+        {
+            m_Order += Node == TitleNode::Warning2 ? 'w' : Node == TitleNode::SquareEnix ? 's' : Node == TitleNode::Toylogic ? 't' : 'b';
+        }
+    }
+
+    bool IsAtMarker(TitleNode Node, TitleMarker Marker) const override
+    {
+        const auto Found = m_Markers.find(Node);
+
+        return Found != m_Markers.end() && Found->second.m_bIsAtMarker && Found->second.m_Marker == Marker;
+    }
+
+    void SetLayerVisible(TitleNode Node, const char* Layer, bool IsVisible) override
+    {
+        const std::string Name = std::to_string(static_cast<uint32_t>(Node)) + ":" + Layer;
+
+        if (IsVisible)
+        {
+            m_Visible.insert(Name);
+        }
+        else
+        {
+            m_Visible.erase(Name);
+        }
+    }
+
+    int32_t FindButtonAt(float, float Y) const override { return static_cast<int32_t>(Y); }
+    void PlaySe(TitleSound Sound) override { m_Sounds.push_back(Sound); }
+    void OpenDialog(TitleDialog Dialog) override { m_Dialogs.push_back(Dialog); }
+    DialogAnswer GetDialogAnswer(TitleDialog) override { return m_Answer; }
+    void StartMovie(const char* Name) override { m_Movies.push_back(Name); }
+
+    void Advance(float DeltaSeconds)
+    {
+        for (auto& [Node, State] : m_Markers)
+        {
+            State.m_Seconds += DeltaSeconds;
+            const bool IsList = Node == TitleNode::MenuList;
+
+            switch (State.m_Marker)
+            {
+            case TitleMarker::Open:
+                GoOn(State, IsList ? 0.833f : 2.0f, TitleMarker::Show);
+                break;
+            case TitleMarker::Close:
+                GoOn(State, IsList ? 0.833f : 0.984f, TitleMarker::Hide);
+                break;
+            case TitleMarker::In:
+                GoOn(State, 0.634f, TitleMarker::Show);
+                break;
+            case TitleMarker::Out:
+                GoOn(State, 0.367f, TitleMarker::Hide);
+                break;
+            case TitleMarker::Enter:
+                State.m_bIsAtMarker = State.m_Seconds < 0.667f; // goes on to one the title does not know
+                break;
+            default:
+                break;
+            }
+        }
+    }
+
+    std::string m_Order;
+    std::set<std::string> m_Visible;
+    std::vector<TitleSound> m_Sounds;
+    std::vector<TitleDialog> m_Dialogs;
+    std::vector<std::string> m_Movies;
+    DialogAnswer m_Answer = DialogAnswer::Pending;
+
+private:
+    struct NodeState
+    {
+        TitleMarker m_Marker = TitleMarker::Hide;
+        float m_Seconds = 0.0f;
+        bool m_bIsAtMarker = false;
+    };
+
+    static void GoOn(NodeState& State, float Seconds, TitleMarker Next)
+    {
+        if (State.m_Seconds >= Seconds)
+        {
+            State.m_Marker = Next;
+            State.m_Seconds = 0.0f;
+        }
+    }
+
+    std::map<TitleNode, NodeState> m_Markers;
+};
+
+/** @brief A title and its view, stepped together. The frame time is chosen so that no wait ends exactly on a frame. */
+struct TitleBench
+{
+    using Title = TitleMenuRootSequence;
+
+    static constexpr float kFrame = 0.016f;
+
+    explicit TitleBench(TextLanguage Language, const TitleSaveInfo& Saves = {}) : m_Title(m_View, Language, Saves) {}
+
+    void Step(const MenuInput& Input = {})
+    {
+        m_Title.Update(Input, kFrame);
+        m_View.Advance(kFrame);
+    }
+
+    /** @return the seconds it took. */
+    float RunUntil(Title::State State, float MostSeconds = 60.0f)
+    {
+        float Seconds = 0.0f;
+
+        while ((m_Title.GetState() != State || m_Title.IsInTransition()) && Seconds < MostSeconds)
+        {
+            Step();
+            Seconds += kFrame;
+        }
+
+        return Seconds;
+    }
+
+    /** @brief Lets every transition end, and those that begin when it has ended. */
+    void Settle(void)
+    {
+        static constexpr int32_t kQuietFrames = 3;
+
+        for (int32_t Quiet = 0; Quiet < kQuietFrames; ++Quiet)
+        {
+            Step();
+
+            if (m_Title.IsInTransition())
+            {
+                Quiet = -1;
+            }
+        }
+    }
+
+    void Press(uint8_t MenuInput::*Button)
+    {
+        MenuInput Input;
+        Input.m_bIsActive = true;
+        Input.*Button = BUTTON_PRESSED | BUTTON_HELD;
+        Step(Input);
+        Settle();
+    }
+
+    void PressAny(void)
+    {
+        MenuInput Input;
+        Input.m_bHasAnyButton = true;
+        Step(Input);
+    }
+
+    void GoToMainMenu(void)
+    {
+        m_Title.Start(Title::StartMode::PressAnyButton);
+        Settle();
+        PressAny();
+        RunUntil(Title::State::MainMenu);
+        Settle();
+        m_View.m_Sounds.clear();
+    }
+
+    FakeTitleView m_View;
+    Title m_Title;
+};
+
+static void TestTitleLogos(void)
+{
+    using Title = TitleMenuRootSequence;
+
+    TitleBench English(TextLanguage::English);
+    English.m_Title.Start(Title::StartMode::Logos);
+    const float Seconds = English.RunUntil(Title::State::PressAnyButton);
+
+    // Two logos of 0.634 + 5 + 0.367 seconds, 1 second, and the title's 2 seconds of opening.
+    CHECK(English.m_View.m_Order == "sbt");
+    CHECK(Seconds > 15.0f && Seconds < 15.3f);
+
+    TitleBench Japanese(TextLanguage::Japanese);
+    Japanese.m_Title.Start(Title::StartMode::Logos);
+    Japanese.RunUntil(Title::State::PressAnyButton);
+    CHECK(Japanese.m_View.m_Order == "wbst");
+    CHECK(Japanese.m_View.m_Visible.count("0:rubi_01jp") == 1 && Japanese.m_View.m_Visible.count("0:mark_r") == 1);
+    CHECK(Japanese.m_View.m_Visible.count("0:mark_tm") == 0);
+
+    // A button during each logo leaves only the transitions and the last second.
+    TitleBench Skipped(TextLanguage::English);
+    Skipped.m_Title.Start(Title::StartMode::Logos);
+    float SkippedSeconds = 0.0f;
+
+    while (Skipped.m_Title.GetState() == Title::State::Logos && SkippedSeconds < 60.0f)
+    {
+        Skipped.PressAny();
+        Skipped.Step();
+        SkippedSeconds += 2 * TitleBench::kFrame;
+    }
+
+    CHECK(SkippedSeconds > 3.0f && SkippedSeconds < 3.3f);
+}
+
+static void TestTitleFlow(void)
+{
+    using Title = TitleMenuRootSequence;
+
+    TitleBench Bench(TextLanguage::English);
+    const Title& Menu = Bench.m_Title;
+    Bench.GoToMainMenu();
+    CHECK(Menu.GetState() == Title::State::MainMenu && Menu.GetSelection() == 0);
+    CHECK(Menu.GetButtonText(0) == TitleText::NewGame && Menu.GetButtonText(3) == TitleText::Quit);
+    CHECK(Menu.IsButtonEnabled(1)); // Load Game without a save
+
+    // One picture in each of the three layers of each button, and nothing for the other texts and languages.
+    CHECK(Bench.m_View.m_Visible.count("2:off_txtimg/off_newgame_02en") == 1);
+    CHECK(Bench.m_View.m_Visible.count("5:enter_txtimg/on_quit_02en") == 1);
+    CHECK(Bench.m_View.m_Visible.size() == 3 * 4 + 1); // and mark_tm
+
+    Bench.Press(&MenuInput::m_PadUp);
+    CHECK(Menu.GetSelection() == 3 && Bench.m_View.IsAtMarker(TitleNode::Button4, TitleMarker::Select));
+    CHECK(Bench.m_View.IsAtMarker(TitleNode::Button1, TitleMarker::Normal));
+    Bench.Press(&MenuInput::m_KeyDown);
+    CHECK(Menu.GetSelection() == 0);
+    CHECK((Bench.m_View.m_Sounds == std::vector<TitleSound>{ TitleSound::Cursor, TitleSound::Cursor }));
+
+    Bench.Press(&MenuInput::m_KeyDecide);
+    CHECK(Menu.GetState() == Title::State::Difficulty && Menu.GetSelection() == 1);
+    CHECK(Menu.GetButtonText(1) == TitleText::Normal && !Menu.IsButtonEnabled(3));
+
+    Bench.Press(&MenuInput::m_PadUp);
+    Bench.Press(&MenuInput::m_PadUp);
+    CHECK(Menu.GetSelection() == 2); // over the empty button
+
+    Bench.Press(&MenuInput::m_PadCancel);
+    CHECK(Menu.GetState() == Title::State::MainMenu && Menu.GetSelection() == 0);
+    Bench.Press(&MenuInput::m_KeyDecide);
+    Bench.Press(&MenuInput::m_StickDown);
+    Bench.Press(&MenuInput::m_PadDecide);
+    CHECK(Menu.IsDone() && Menu.GetResult() == Title::Result::NewGame && Menu.GetDifficulty() == Title::Difficulty::Hard);
+    CHECK(Bench.m_View.IsAtMarker(TitleNode::Title, TitleMarker::Hide));
+}
+
+static void TestTitleWindows(void)
+{
+    using Title = TitleMenuRootSequence;
+
+    TitleSaveInfo Saves;
+    Saves.m_bHasSave = true;
+    TitleBench Bench(TextLanguage::French, Saves);
+    Bench.GoToMainMenu();
+    CHECK(Bench.m_Title.GetSelection() == 1); // Load Game
+
+    // The window of "quit": nothing else counts while it is open.
+    Bench.Press(&MenuInput::m_PadDown);
+    Bench.Press(&MenuInput::m_PadDown);
+    Bench.Press(&MenuInput::m_PadDecide);
+    CHECK((Bench.m_View.m_Dialogs == std::vector<TitleDialog>{ TitleDialog::Quit }));
+    Bench.Press(&MenuInput::m_PadDown);
+    CHECK(Bench.m_Title.GetSelection() == 3);
+
+    Bench.m_View.m_Answer = DialogAnswer::No;
+    Bench.Settle();
+    CHECK(!Bench.m_Title.IsQuitRequested() && Bench.m_Title.GetState() == Title::State::MainMenu);
+    Bench.m_View.m_Answer = DialogAnswer::Yes;
+    Bench.Press(&MenuInput::m_PadDecide);
+    CHECK(Bench.m_Title.IsQuitRequested());
+
+    // Cancel, then nothing for 30 seconds: a movie, and the title comes back.
+    Bench.Press(&MenuInput::m_KeyCancel);
+    CHECK(Bench.m_Title.GetState() == Title::State::PressAnyButton && !Bench.m_Title.IsButtonEnabled(0));
+    const float Seconds = Bench.RunUntil(Title::State::Movie);
+    CHECK(Seconds > 29.0f && Seconds < 31.1f);
+    Bench.RunUntil(Title::State::PressAnyButton);
+    CHECK((Bench.m_View.m_Movies == std::vector<std::string>{ "MOVIE_ATRACT_REPLICANT" }));
+    CHECK(Bench.m_View.IsAtMarker(TitleNode::Title, TitleMarker::Show));
+}
+
+static void TestTitleRepeat(void)
+{
+    TitleBench Bench(TextLanguage::English);
+    Bench.GoToMainMenu();
+
+    MenuInput Input;
+    Input.m_bIsActive = true;
+    Input.m_PadDown = BUTTON_PRESSED | BUTTON_HELD;
+    Bench.Step(Input);
+    Input.m_PadDown = BUTTON_HELD;
+
+    // 13 frames of 16 ms pass 0.2 seconds, then 6 frames pass 0.09.
+    static constexpr int32_t kFirstFrames = 13;
+    static constexpr int32_t kNextFrames = 6;
+
+    for (int32_t Frame = 0; Frame < kFirstFrames - 1; ++Frame)
+    {
+        Bench.Step(Input);
+    }
+
+    CHECK(Bench.m_View.m_Sounds.size() == 1);
+
+    for (int32_t Frame = 0; Frame < 1 + 3 * kNextFrames; ++Frame)
+    {
+        Bench.Step(Input);
+    }
+
+    CHECK(Bench.m_View.m_Sounds.size() == 5);
+
+    // The mouse only counts when it moves, and nothing counts in a window that is not active.
+    MenuInput Mouse;
+    Mouse.m_bIsActive = true;
+    Mouse.m_MouseY = 2.0f;
+    Bench.Step(Mouse);
+    CHECK(Bench.m_Title.GetSelection() == 1);
+    Mouse.m_bHasMouseMoved = true;
+    Bench.Step(Mouse);
+    CHECK(Bench.m_Title.GetSelection() == 2);
+    Mouse.m_bIsActive = false;
+    Mouse.m_MouseY = 0.0f;
+    Bench.Step(Mouse);
+    CHECK(Bench.m_Title.GetSelection() == 2);
+}
+
 int main(void)
 {
     TestHash();
@@ -261,6 +597,10 @@ int main(void)
     TestPack();
     TestTexHead();
     TestTaskManager();
+    TestTitleLogos();
+    TestTitleFlow();
+    TestTitleWindows();
+    TestTitleRepeat();
     TestZstdVersion();
 
     printf("libtp_tests: %d failures\n", s_Failures);

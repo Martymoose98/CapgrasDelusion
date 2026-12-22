@@ -97,10 +97,13 @@ target_link_libraries(libtp PUBLIC zstd_decoder d3d11 dxgi dxguid PRIVATE capgra
 add_library(game STATIC
     src/game/GameApplication.cpp
     src/game/GameApplication.h
+    src/game/MenuInput.h
     src/game/SceneBoot.cpp
     src/game/SceneBoot.h
     src/game/TaskResource.cpp
-    src/game/TaskResource.h)
+    src/game/TaskResource.h
+    src/game/TitleMenu.cpp
+    src/game/TitleMenu.h)
 target_link_libraries(game PUBLIC libtp PRIVATE capgras_options)
 
 add_executable(capgras_files
@@ -121,7 +124,7 @@ target_link_libraries(capgras PRIVATE game capgras_options d3dcompiler winmm)
 
 enable_testing()
 add_executable(libtp_tests tests/libtp_tests.cpp)
-target_link_libraries(libtp_tests PRIVATE libtp capgras_options)
+target_link_libraries(libtp_tests PRIVATE game capgras_options)
 add_test(NAME libtp_tests COMMAND libtp_tests)
 
 # ---- how the solution looks in Visual Studio -----------------------------------------------------------------------
