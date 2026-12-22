@@ -392,7 +392,7 @@ bool TitleSceneView::CreatePictureDescriptors(void)
     Constants.m_SceneFactor = m_Bloom.GetBaseFactor();
 
     tp::rhi::Device& Device = GxRenderSystem::GetInstance().GetDevice();
-    const RefPtr<tp::rhi::Buffer> Buffer = Device.CreateBuffer({ tp::rhi::BufferKind::Constant, sizeof(Constants), 1, &Constants });
+    const RefPtr<tp::rhi::Buffer> Buffer = Device.CreateBuffer({ tp::rhi::BufferFlag_Constant, sizeof(Constants), 1, &Constants });
     const RefPtr<tp::rhi::ConstantBufferView> View = Buffer ? Device.CreateConstantBufferView(*Buffer, 0)
                                                             : RefPtr<tp::rhi::ConstantBufferView>();
 

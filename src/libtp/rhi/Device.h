@@ -36,12 +36,21 @@ public:
     bool Initialize(bool Debug);
 
     RefPtr<Texture> CreateTexture(const char* Name, const TextureDesc& Desc) { return Create<Texture>(ObjectName(Name), Desc); }
-    RefPtr<TextureView> CreateTextureView(Texture& Source) { return Create<TextureView>(Source); }
-    RefPtr<RenderTargetView> CreateRenderTargetView(Texture& Target, Format ViewFormat = Format::Unknown)
+    RefPtr<TextureView> CreateTextureView(Texture& Source, const ViewRange& Range = {}) { return Create<TextureView>(Source, Range); }
+    RefPtr<RenderTargetView> CreateRenderTargetView(Texture& Target, Format ViewFormat = Format::Unknown, const ViewRange& Range = {})
     {
-        return Create<RenderTargetView>(Target, ViewFormat);
+        return Create<RenderTargetView>(Target, ViewFormat, Range);
     }
-    RefPtr<DepthStencilView> CreateDepthStencilView(Texture& Target) { return Create<DepthStencilView>(Target); }
+    RefPtr<DepthStencilView> CreateDepthStencilView(Texture& Target, const ViewRange& Range = {})
+    {
+        return Create<DepthStencilView>(Target, Range);
+    }
+    RefPtr<UnorderedAccessView> CreateUnorderedAccessView(Texture& Target, uint32_t Mip = 0)
+    {
+        return Create<UnorderedAccessView>(Target, Mip);
+    }
+    RefPtr<UnorderedAccessView> CreateUnorderedAccessView(Buffer& Target) { return Create<UnorderedAccessView>(Target); }
+    RefPtr<BufferView> CreateBufferView(Buffer& Source) { return Create<BufferView>(Source); }
     RefPtr<Buffer> CreateBuffer(const BufferDesc& Desc) { return Create<Buffer>(Desc); }
     RefPtr<ConstantBufferView> CreateConstantBufferView(Buffer& Source, uint32_t Version)
     {
@@ -56,8 +65,12 @@ public:
         return Create<IndexBufferView>(Source, Version, IndexSize);
     }
     RefPtr<Sampler> CreateSampler(const SamplerDesc& Desc) { return Create<Sampler>(Desc); }
-    RefPtr<Shader> CreateShader(StageMask Stage, std::span<const uint8_t> Bytecode) { return Create<Shader>(Stage, Bytecode); }
+    RefPtr<Shader> CreateShader(StageMask Stage, std::span<const uint8_t> Bytecode, Shader::SamplerNames Samplers = {})
+    {
+        return Create<Shader>(Stage, Bytecode, std::move(Samplers));
+    }
     RefPtr<PipelineState> CreatePipelineState(const PipelineDesc& Desc) { return Create<PipelineState>(Desc); }
+    RefPtr<PipelineState> CreatePipelineState(RefPtr<Shader> ComputeShader) { return Create<PipelineState>(std::move(ComputeShader)); }
     RefPtr<CommandList> CreateCommandList(uint32_t MemorySize) { return RefPtr<CommandList>::Adopt(new CommandList(MemorySize)); }
     RefPtr<Swapchain> CreateSwapchain(const char* Name, const SwapchainDesc& Desc) { return Create<Swapchain>(ObjectName(Name), Desc); }
 

@@ -240,7 +240,7 @@ bool TextureViewTask::AddTexture(const tp::gx::ResTexture& Texture)
     Shown->m_pTexture = &Texture;
     Shown->m_Flags |= tp::rhi::IsSrgbFormat(Format) ? ShaderFlag_EncodeSrgb : 0;
     Shown->m_Flags |= Format == DXGI_FORMAT_R8_UNORM || Format == DXGI_FORMAT_BC4_UNORM ? ShaderFlag_OneChannel : 0;
-    Shown->m_Constants = Device.CreateBuffer({ tp::rhi::BufferKind::Constant, sizeof(Constants), kFramesInFlight });
+    Shown->m_Constants = Device.CreateBuffer({ tp::rhi::BufferFlag_Constant, sizeof(Constants), kFramesInFlight });
 
     if (!Shown->m_Constants)
     {

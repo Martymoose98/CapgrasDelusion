@@ -118,21 +118,17 @@ private:
     bool m_bDirty = false;
 };
 
-/** @brief A shader's view of a whole texture. Class name from RTTI. Retail also takes a range of mips and layers. */
-class TextureView final : public ReferenceObject
+/** @brief The part of a texture that a view shows. Retail's description of a view, 20 bytes (0x1407A2FB0, read). */
+struct ViewRange
 {
-public:
-    /** @brief 0x1407A2FB0 (read). */
-    bool Initialize(Device& Owner, Texture& Source);
-
-    ID3D11ShaderResourceView* GetView(void) const noexcept { return m_View.Get(); }
-
-private:
-    RefPtr<Texture> m_Texture;
-    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_View;
+    uint32_t m_FirstMip = 0;
+    uint32_t m_MipCount = 0; // 0: all from the first one on
+    uint32_t m_FirstLayer = 0;
+    uint32_t m_LayerCount = 0; // the same; the faces of a cube count one by one for a target, but not for a shader
+    bool m_bStencil = false;   // the stencil of a depth texture instead of the depth
 };
 
-/** @brief A 2D texture's first mip as a target. Class name from RTTI. Retail also handles the other types and single layers. */
+/** @brief One mip of a texture as a target, one layer or several. Class name from RTTI. */
 class RenderTargetView final : public ReferenceObject
 {
 public:
@@ -140,7 +136,7 @@ public:
      * @brief 0x1407A2DB0 (read).
      * @param ViewFormat another format of the same family, such as the sRGB form of a back buffer; Unknown for the texture's own.
      */
-    bool Initialize(Device& Owner, Texture& Target, Format ViewFormat = Format::Unknown);
+    bool Initialize(Device& Owner, Texture& Target, Format ViewFormat = Format::Unknown, const ViewRange& Range = {});
 
     ID3D11RenderTargetView* GetView(void) const noexcept { return m_View.Get(); }
 
@@ -149,12 +145,12 @@ private:
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_View;
 };
 
-/** @brief A 2D texture's first mip as the depth of a pass. Class name from RTTI. */
+/** @brief One mip of a texture as the depth of a pass, one layer or several. Class name from RTTI. */
 class DepthStencilView final : public ReferenceObject
 {
 public:
-    /** @brief Made by 0x14079A580 (read at its callers). */
-    bool Initialize(Device& Owner, Texture& Target);
+    /** @brief 0x1407A2B40 (read). */
+    bool Initialize(Device& Owner, Texture& Target, const ViewRange& Range = {});
 
     ID3D11DepthStencilView* GetView(void) const noexcept { return m_View.Get(); }
 
@@ -163,52 +159,121 @@ private:
     Microsoft::WRL::ComPtr<ID3D11DepthStencilView> m_View;
 };
 
-/** @brief What a buffer is for. Ours: retail has a mask of uses in its description. */
-enum class BufferKind : uint32_t
+/** @brief The bits of BufferDesc::m_Flags (0x1407A1AE0, read). A buffer is only one of vertices, indices and constants. */
+enum BufferFlag : uint32_t
 {
-    Constant,
-    Vertex,
-    Index,
+    BufferFlag_UnorderedAccess = 4,
+    BufferFlag_Vertex = 8,
+    BufferFlag_Index = 0x10,
+    BufferFlag_Constant = 0x20,
+    BufferFlag_Indirect = 0x40, // holds the arguments of draws or dispatches
+    BufferFlag_ShaderResource = 0x80,
 };
 
-/** @brief The part of retail's description that ours needs. The names are ours. */
+/** @brief Who writes a buffer and who reads it (0x140CD6000, read). */
+enum class BufferMemory : uint32_t
+{
+    Default = 0, // the GPU both
+    Dynamic = 1, // the CPU writes
+    Readback = 2, // the CPU reads what was copied into it
+};
+
+/** @brief Retail's description of a buffer, 64 bytes (at Buffer +0x90). The names are ours, and so are the initial values. */
 struct BufferDesc
 {
-    BufferKind m_Kind = BufferKind::Constant;
-    uint32_t m_Size = 0;                 // of one version; a multiple of 16 for constants
-    uint32_t m_VersionCount = 1;         // copies that can be written while others are still replayed
+    uint32_t m_Flags = BufferFlag_Constant;
+    uint32_t m_Size = 0;                  // of one version; rounded up to 16 for constants
+    uint32_t m_VersionCount = 1;          // copies that can be written while others are still replayed
     const void* m_pInitialData = nullptr; // given: the buffer never changes and has no versions
+    uint32_t m_Stride = 0;                // of one element of a structured buffer; 0 for plain bytes
+    BufferMemory m_Memory = BufferMemory::Dynamic;
 };
 
 /**
- * @brief Constants, vertices or indices, several versions of them behind one Direct3D buffer. Class name from RTTI. A version is
- * written as ordinary memory while commands are recorded; the replay copies it into Direct3D's buffer when it is bound
- * (0x1407A1A10, read).
+ * @brief Constants, vertices, indices or anything a shader reads and writes; several versions of them behind one Direct3D buffer. Class
+ * name from RTTI. A version is written as ordinary memory while commands are recorded; the replay copies it into Direct3D's buffer when
+ * it is bound (0x1407A1A10, read).
  */
 class Buffer final : public ReferenceObject
 {
 public:
+    /** @brief 0x1407A1AE0 (read). */
     bool Initialize(Device& Owner, const BufferDesc& Desc);
 
-    /** @brief Null for a buffer that never changes. */
-    uint8_t* GetMemory(uint32_t Version) noexcept
-    {
-        return m_Memory.empty() ? nullptr : m_Memory.data() + size_t{ m_Size } * Version;
-    }
+    /** @brief A version to write into: the next time it is bound, it is copied. Null for a buffer without memory of its own. */
+    uint8_t* GetMemory(uint32_t Version) noexcept;
 
     uint32_t GetSize(void) const noexcept { return m_Size; }
+    uint32_t GetStride(void) const noexcept { return m_Stride; }
+
+    /** @brief 0 for plain bytes, which shaders see as 32-bit numbers. */
+    uint32_t GetElementCount(void) const noexcept { return m_Stride != 0 ? m_Size / m_Stride : 0; }
     ID3D11Buffer* GetBuffer(void) const noexcept { return m_Buffer.Get(); }
 
-    /**
-     * @brief Copies a version into Direct3D's buffer; nothing to do for a buffer that never changes. Retail skips it when that
-     * version is there already.
-     */
+    /** @brief Copies a version into Direct3D's buffer, unless it is there already. On the replaying thread. */
     void FlushVersion(ID3D11DeviceContext& Context, uint32_t Version);
 
+    /** @brief Copies what the GPU has written into the first version; for BufferMemory::Readback. 0x1407A1F10 (read). */
+    void ReadBack(ID3D11DeviceContext& Context);
+
 private:
+    static constexpr uint32_t kNoVersion = 0xFFFFFFFF;
+
     uint32_t m_Size = 0;
+    uint32_t m_Stride = 0;
+    uint32_t m_BoundVersion = kNoVersion; // +0xDC: which one Direct3D's buffer holds
     std::vector<uint8_t> m_Memory;
+    std::vector<uint8_t> m_Dirty; // by version; retail has one flag for all, +0xE1
     Microsoft::WRL::ComPtr<ID3D11Buffer> m_Buffer;
+};
+
+/** @brief What a shader reads: a texture or a buffer. Ours, so that a descriptor set can hold either. */
+class ShaderResourceView : public ReferenceObject
+{
+public:
+    ID3D11ShaderResourceView* GetView(void) const noexcept { return m_View.Get(); }
+
+    /** @brief The buffer behind it, whose memory has to be copied over before it is read; null for a texture. */
+    Buffer* GetBuffer(void) const noexcept { return m_Buffer.Get(); }
+
+protected:
+    RefPtr<Texture> m_Texture;
+    RefPtr<Buffer> m_Buffer;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_View;
+};
+
+/** @brief A shader's view of a texture. Class name from RTTI. */
+class TextureView final : public ShaderResourceView
+{
+public:
+    /** @brief 0x1407A2FB0 (read). A depth format is read as the plain format of the same size. */
+    bool Initialize(Device& Owner, Texture& Source, const ViewRange& Range = {});
+};
+
+/** @brief A shader's view of a whole buffer: structures, or plain bytes. Class name from RTTI. */
+class BufferView final : public ShaderResourceView
+{
+public:
+    /** @brief 0x1407A2960 (read). */
+    bool Initialize(Device& Owner, Buffer& Source);
+};
+
+/** @brief What a shader writes: one mip of a texture, or a buffer. Class name from RTTI. */
+class UnorderedAccessView final : public ReferenceObject
+{
+public:
+    /** @brief 0x1407A33B0 (read). */
+    bool Initialize(Device& Owner, Texture& Target, uint32_t Mip = 0);
+
+    /** @brief 0x1407A3240 (read). */
+    bool Initialize(Device& Owner, Buffer& Target);
+
+    ID3D11UnorderedAccessView* GetView(void) const noexcept { return m_View.Get(); }
+
+private:
+    RefPtr<Texture> m_Texture;
+    RefPtr<Buffer> m_Buffer;
+    Microsoft::WRL::ComPtr<ID3D11UnorderedAccessView> m_View;
 };
 
 /** @brief One version of a buffer, for a shader. Class name from RTTI; the version is at +0x80 (0x1407A7580, read). */
@@ -289,112 +354,6 @@ public:
 
 private:
     Microsoft::WRL::ComPtr<ID3D11SamplerState> m_State;
-};
-
-/** @brief A vertex or pixel shader. Class name from RTTI. Retail reads its own container (TPSB); ours takes the DXBC itself. */
-class Shader final : public ReferenceObject
-{
-public:
-    bool Initialize(Device& Owner, StageMask Stage, std::span<const uint8_t> Bytecode);
-
-    ID3D11VertexShader* GetVertexShader(void) const noexcept { return m_VertexShader.Get(); }
-    ID3D11PixelShader* GetPixelShader(void) const noexcept { return m_PixelShader.Get(); }
-
-    /** @brief What an input layout is checked against; empty for a pixel shader. */
-    std::span<const uint8_t> GetBytecode(void) const noexcept { return m_Bytecode; }
-
-private:
-    std::vector<uint8_t> m_Bytecode;
-    Microsoft::WRL::ComPtr<ID3D11VertexShader> m_VertexShader;
-    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_PixelShader;
-};
-
-/** @brief How a draw mixes with what is there. The four mixing ones are the UI's (0x1400642D0 to 0x140064370, read). */
-enum class BlendMode : uint32_t
-{
-    Opaque,
-    Alpha,
-    Multiply,
-    Add,
-    Subtract,
-};
-
-/** @brief What a pipeline is made of. Ours: a short form of retail's description, with Direct3D's own types where they do. */
-struct PipelineDesc
-{
-    RefPtr<Shader> m_VertexShader;
-    RefPtr<Shader> m_PixelShader;
-    std::span<const D3D11_INPUT_ELEMENT_DESC> m_InputElements; // read during the call only
-    BlendMode m_Blend = BlendMode::Opaque;
-    bool m_bDepthTest = false;
-    bool m_bDepthWrite = false;
-    D3D11_COMPARISON_FUNC m_DepthFunction = D3D11_COMPARISON_LESS_EQUAL;
-    D3D11_CULL_MODE m_CullMode = D3D11_CULL_NONE;
-    bool m_bFrontCounterClockwise = false;
-    D3D11_PRIMITIVE_TOPOLOGY m_Topology = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
-};
-
-/**
- * @brief Shaders and fixed state for a draw. Class name from RTTI. Retail shares the state objects of equal descriptions through
- * PipelineStateManager; Direct3D does the same underneath.
- */
-class PipelineState final : public ReferenceObject
-{
-public:
-    bool Initialize(Device& Owner, const PipelineDesc& Desc);
-
-    ID3D11BlendState* GetBlendState(void) const noexcept { return m_BlendState.Get(); }
-    ID3D11DepthStencilState* GetDepthStencilState(void) const noexcept { return m_DepthStencilState.Get(); }
-    ID3D11RasterizerState* GetRasterizerState(void) const noexcept { return m_RasterizerState.Get(); }
-    const Shader& GetVertexShader(void) const noexcept { return *m_VertexShader; }
-    const Shader& GetPixelShader(void) const noexcept { return *m_PixelShader; }
-    ID3D11InputLayout* GetInputLayout(void) const noexcept { return m_InputLayout.Get(); }
-    D3D11_PRIMITIVE_TOPOLOGY GetTopology(void) const noexcept { return m_Topology; }
-
-private:
-    RefPtr<Shader> m_VertexShader;
-    RefPtr<Shader> m_PixelShader;
-    Microsoft::WRL::ComPtr<ID3D11BlendState> m_BlendState;
-    Microsoft::WRL::ComPtr<ID3D11DepthStencilState> m_DepthStencilState;
-    Microsoft::WRL::ComPtr<ID3D11RasterizerState> m_RasterizerState;
-    Microsoft::WRL::ComPtr<ID3D11InputLayout> m_InputLayout;
-    D3D11_PRIMITIVE_TOPOLOGY m_Topology = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
-};
-
-/** @brief The kinds of a descriptor set's elements. The numbers are read in 0x14079CF90; what they mean, in the binders. */
-enum class DescriptorType : uint8_t
-{
-    ConstantBuffer = 1,
-    UnorderedAccess = 2,
-    ShaderResource = 3,
-    Sampler = 4,
-};
-
-/**
- * @brief The resources a pipeline reads. Class name from RTTI. Retail splits it into a layout {register, count, stages} and the
- * objects; ours keeps both in one list and has no unordered access yet.
- */
-class DescriptorSet final : public ReferenceObject
-{
-public:
-    struct Element
-    {
-        DescriptorType m_Type;
-        uint32_t m_Register;
-        uint32_t m_Stages;
-        RefPtr<TextureView> m_View;
-        RefPtr<Sampler> m_Sampler;
-        RefPtr<ConstantBufferView> m_Constants;
-    };
-
-    void SetConstants(uint32_t Register, uint32_t Stages, RefPtr<ConstantBufferView> View);
-    void SetTexture(uint32_t Register, uint32_t Stages, RefPtr<TextureView> View);
-    void SetSampler(uint32_t Register, uint32_t Stages, RefPtr<Sampler> State);
-
-    const std::vector<Element>& GetElements(void) const noexcept { return m_Elements; }
-
-private:
-    std::vector<Element> m_Elements;
 };
 
 /**

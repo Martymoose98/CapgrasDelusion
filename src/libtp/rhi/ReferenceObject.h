@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <type_traits>
 #include <utility>
 
 #include "libtp/fnd/Text.h"
@@ -49,6 +50,16 @@ class RefPtr
 public:
     RefPtr(void) = default;
     RefPtr(const RefPtr& Other) noexcept : m_pObject(Other.m_pObject)
+    {
+        if (m_pObject != nullptr)
+        {
+            m_pObject->AddRef();
+        }
+    }
+    /** @brief A pointer to a derived class. */
+    template <typename U>
+        requires std::is_convertible_v<U*, T*>
+    RefPtr(const RefPtr<U>& Other) noexcept : m_pObject(Other.Get())
     {
         if (m_pObject != nullptr)
         {

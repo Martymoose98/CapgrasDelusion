@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 
@@ -11,10 +13,11 @@ namespace tp::rhi
 class Buffer;
 class Device;
 class PipelineState;
+class ShaderResourceView;
 
 /**
- * @brief What the replayed commands set, handed to Direct3D 11 only when a draw needs it and only where it changed. Class name from
- * RTTI. Retail also keeps unordered access views, vertex and index buffers and the other stages; ours sets the buffers directly.
+ * @brief What the replayed commands set, handed to Direct3D 11 only when a draw or a dispatch needs it and only where it changed. Class
+ * name from RTTI; the six stages lie in the order of StageMask's bits, as in retail's arrays.
  */
 class StateCache
 {
@@ -28,49 +31,90 @@ public:
     /** @brief 0x1407A7A40 (read). */
     void SetRenderTargets(std::span<ID3D11RenderTargetView* const> Targets, ID3D11DepthStencilView* Depth);
 
-    /** @brief 0x1407A76C0 (read). */
-    void SetPipelineState(const PipelineState& State) noexcept { m_pNextState = &State; }
+    /** @brief A pipeline for draws waits for the next one, a compute shader is set at once. 0x1407A76C0 (read). */
+    void SetPipelineState(const PipelineState& State);
 
-    /** @brief 0x1407A7440 (read). */
-    void SetShaderResource(ID3D11ShaderResourceView* View, uint32_t Register, uint32_t Stages) noexcept;
+    /** @brief The reference of the stencil test. 0x1407A7020 (read). */
+    void SetStencilReference(uint8_t Value) noexcept;
 
-    /** @brief Fills the buffer with one of its versions and binds it. 0x1407A7580 (read); retail binds with the next draw. */
-    void SetConstantBuffer(Buffer& Source, uint32_t Version, uint32_t Register, uint32_t Stages);
+    /** @brief Null unbinds. Buffers: 0x1407A7440, and 0x1407A7510 for compute; textures: 0x1407A7DA0 and 0x1407A7E30 (read). */
+    void SetShaderResource(const ShaderResourceView* View, uint32_t Register, uint32_t Stages);
 
-    /** @brief 0x1407A7ED0 (read at its caller 0x1407A70C0, which knows only the pixel and compute stages). */
-    void SetSampler(ID3D11SamplerState* State, uint32_t Register, uint32_t Stages);
+    /** @brief Fills the buffer with one of its versions. Null unbinds. 0x1407A7580, and 0x1407A7650 for compute (read). */
+    void SetConstantBuffer(Buffer* Source, uint32_t Version, uint32_t Register, uint32_t Stages);
+
+    /** @brief 0x1407A7CE0, and 0x1407A7D70 for compute (read). */
+    void SetSampler(ID3D11SamplerState* State, uint32_t Register, uint32_t Stages) noexcept;
+
+    /** @brief For compute shaders 0x1407A7E60, for pixel shaders 0x1407A7ED0 (read). */
+    void SetUnorderedAccess(ID3D11UnorderedAccessView* View, uint32_t Register, uint32_t Stages) noexcept;
 
     /** @brief 0x1407A7730, 0x1407A8260 and 0x1407A7B90 (read): pipeline, resources, targets. */
     void FlushForDraw(void);
+
+    /** @brief 0x1407A7F50 (read). */
+    void FlushForDispatch(void);
 
     ID3D11DeviceContext& GetContext(void) const noexcept { return *m_pContext; }
     ID3DUserDefinedAnnotation& GetAnnotation(void) const noexcept { return *m_pAnnotation; }
 
 private:
-    static constexpr uint32_t kShaderResourceCount = 32; // a stage's registers in retail's arrays
+    static constexpr uint32_t kStageCount = 6;
+    static constexpr uint32_t kComputeStage = 5;
+    static constexpr uint32_t kGraphicsStageCount = 5;
 
-    /** @brief One stage's resources: what is wanted and what Direct3D has. */
-    struct StageResources
+    /** @brief The registers of one kind and stage: what is wanted and what Direct3D has. */
+    template <typename T, size_t Count>
+    struct Registers
     {
-        ID3D11ShaderResourceView* m_Wanted[kShaderResourceCount] = {};
-        ID3D11ShaderResourceView* m_Bound[kShaderResourceCount] = {};
+        std::array<T*, Count> m_Wanted = {};
+        std::array<T*, Count> m_Bound = {};
+        bool m_bDirty = false;
+
+        void Set(uint32_t Register, T* Object) noexcept
+        {
+            if (Register < Count)
+            {
+                m_Wanted[Register] = Object;
+                m_bDirty = true;
+            }
+        }
     };
 
-    using SetShaderResources = void (STDMETHODCALLTYPE ID3D11DeviceContext::*)(UINT, UINT, ID3D11ShaderResourceView* const*);
+    template <typename T>
+    using SetFunction = void (STDMETHODCALLTYPE ID3D11DeviceContext::*)(UINT, UINT, T* const*);
 
     void FlushPipelineState(void);
-    void FlushStage(StageResources& Stage, SetShaderResources Function);
+    void FlushStage(uint32_t Stage);
+    void FlushComputeOutputs(void);
+    void FlushTargets(void);
+
+    /** @brief One call per register that changed, as 0x1407A8260 does (read). */
+    template <typename T, size_t Count>
+    void Flush(Registers<T, Count>& Table, SetFunction<T> Function);
+
+    template <typename T, size_t Count>
+    static void SetStages(std::array<Registers<T, Count>, kStageCount>& Tables, uint32_t Stages, uint32_t Register, T* Object) noexcept;
 
     ID3D11DeviceContext* m_pContext = nullptr;
     ID3DUserDefinedAnnotation* m_pAnnotation = nullptr;
-    const PipelineState* m_pState = nullptr;
-    const PipelineState* m_pNextState = nullptr;
-    StageResources m_Vertex;
-    StageResources m_Pixel;
-    ID3D11RenderTargetView* m_Targets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
-    uint32_t m_TargetCount = 0;
-    ID3D11DepthStencilView* m_pDepth = nullptr;
-    bool m_bTargetsDirty = false;
+
+    const PipelineState* m_pState = nullptr;     // +0x30
+    const PipelineState* m_pNextState = nullptr; // +0x38
+    ID3D11ComputeShader* m_pComputeShader = nullptr;
+    uint8_t m_StencilReference = 0; // +0x2534
+    bool m_bStencilReferenceDirty = false;
+
+    std::array<Registers<ID3D11Buffer, D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT>, kStageCount> m_Constants; // +0x70
+    std::array<Registers<ID3D11ShaderResourceView, 32>, kStageCount> m_Resources;                                    // +0x5B8
+    std::array<Registers<ID3D11SamplerState, D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT>, kStageCount> m_Samplers;        // +0x1DC8
+    Registers<ID3D11UnorderedAccessView, D3D11_PS_CS_UAV_REGISTER_COUNT> m_ComputeOutputs;                           // +0x16C0, 32 of them
+    Registers<ID3D11UnorderedAccessView, D3D11_PS_CS_UAV_REGISTER_COUNT> m_PixelOutputs;                             // +0x18C0
+
+    ID3D11RenderTargetView* m_Targets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {}; // +0x24D8
+    uint32_t m_TargetCount = 0;                                                      // +0x2520
+    ID3D11DepthStencilView* m_pDepth = nullptr;                                      // +0x2518
+    bool m_bTargetsDirty = false;                                                    // +0x253D
 };
 
 } // namespace tp::rhi

@@ -166,8 +166,8 @@ with 64 curves over them (measured): 43 on the volume, 14 on the pitch, 7 on the
 - The smoothing of a wave is a filter laid out for one value per frame, but one value per tick goes through it (0x1409e3740, 0x1409e4b50):
   the steps by chance glide into each other for a second or so.
 
-Checked: retail's own functions, run in an emulator, give the same numbers to the last bit for all 26, and for 140 with settings by chance but for one overflow of retail that the game never meets;
-six events of the game played with and without them differ as the settings say.
+Checked: retail's own functions, run in an emulator, give the same numbers to the last bit for all 26, and for 140 with settings by chance
+but for one overflow of retail that the game never meets; six events of the game played with and without them differ as the settings say.
 
 ## From a file to the speakers
 

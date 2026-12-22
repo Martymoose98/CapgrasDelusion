@@ -1,6 +1,7 @@
 #include "libtp/rhi/Resources.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 
 #include "capgras/Log.h"
@@ -28,6 +29,24 @@ static uint32_t GetLayerCount(const TextureDesc& Desc)
 }
 
 // ---- Texture -------------------------------------------------------------------------------------------------------
+
+/** @brief A depth texture is made without saying what its bits mean, so that it can be read as well. In 0x14079E400 (read). */
+static DXGI_FORMAT GetTypelessFormat(DXGI_FORMAT Value)
+{
+    switch (Value)
+    {
+    case DXGI_FORMAT_D32_FLOAT_S8X24_UINT:
+        return DXGI_FORMAT_R32G8X24_TYPELESS;
+    case DXGI_FORMAT_D32_FLOAT:
+        return DXGI_FORMAT_R32_TYPELESS;
+    case DXGI_FORMAT_D24_UNORM_S8_UINT:
+        return DXGI_FORMAT_R24G8_TYPELESS;
+    case DXGI_FORMAT_D16_UNORM:
+        return DXGI_FORMAT_R16_TYPELESS;
+    default:
+        return Value;
+    }
+}
 
 bool Texture::Initialize(Device& Owner, const ObjectName& Name, const TextureDesc& Desc)
 {
@@ -58,7 +77,7 @@ bool Texture::Initialize(Device& Owner, const ObjectName& Name, const TextureDes
     }
 
     const D3D11_USAGE Usage = Desc.m_Usage == TextureUsage::Default ? D3D11_USAGE_DEFAULT : D3D11_USAGE_STAGING;
-    const DXGI_FORMAT DxgiFormat = GetDxgiFormat(Desc.m_Format);
+    const DXGI_FORMAT DxgiFormat = IsDepth ? GetTypelessFormat(GetDxgiFormat(Desc.m_Format)) : GetDxgiFormat(Desc.m_Format);
     ID3D11Device& Direct3D = Owner.GetDirect3D();
     HRESULT Result = E_INVALIDARG;
 
@@ -99,9 +118,13 @@ bool Texture::Initialize(Device& Owner, const ObjectName& Name, const TextureDes
         Result = Direct3D.CreateTexture3D(&Texture3D, nullptr, &Created);
         m_Resource = Created;
     }
-    else
+    else if (Desc.m_Type == TextureType::Texture1D)
     {
-        capgras::NotBuilt(0x14079E400, "1D textures");
+        const CD3D11_TEXTURE1D_DESC Texture1D(DxgiFormat, Desc.m_Width, Desc.m_DepthOrArraySize, Desc.m_MipCount, BindFlags, Usage,
+                                              CpuFlags);
+        Microsoft::WRL::ComPtr<ID3D11Texture1D> Created;
+        Result = Direct3D.CreateTexture1D(&Texture1D, nullptr, &Created);
+        m_Resource = Created;
     }
 
     if (!Check(Result, Name.Get()))
@@ -232,106 +255,242 @@ void Texture::ComputeLayouts(void)
     }
 }
 
-// ---- Views ---------------------------------------------------------------------------------------------------------
+// ---- Views of textures ---------------------------------------------------------------------------------------------
 
-bool TextureView::Initialize(Device& Owner, Texture& Source)
+/** @brief The numbers of a range's end: what is asked for, but no more than there is. */
+static uint32_t ClampCount(uint32_t First, uint32_t Count, uint32_t Total)
+{
+    const uint32_t Left = Total - First;
+
+    return Count != 0 ? std::min(Count, Left) : Left;
+}
+
+/** @brief What a shader reads a format as: the two planes of a depth texture are formats of their own. 0x1407A2FB0 (read). */
+static DXGI_FORMAT GetReadableFormat(DXGI_FORMAT Value, bool IsStencil)
+{
+    switch (Value)
+    {
+    case DXGI_FORMAT_D32_FLOAT_S8X24_UINT:
+        return IsStencil ? DXGI_FORMAT_X32_TYPELESS_G8X24_UINT : DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+    case DXGI_FORMAT_D32_FLOAT:
+        return IsStencil ? DXGI_FORMAT_UNKNOWN : DXGI_FORMAT_R32_FLOAT;
+    case DXGI_FORMAT_D24_UNORM_S8_UINT:
+        return IsStencil ? DXGI_FORMAT_X24_TYPELESS_G8_UINT : DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+    case DXGI_FORMAT_D16_UNORM:
+        return IsStencil ? DXGI_FORMAT_UNKNOWN : DXGI_FORMAT_R16_UNORM;
+    default:
+        return Value;
+    }
+}
+
+static RefPtr<Texture> Hold(Texture& Source)
+{
+    Source.AddRef();
+
+    return RefPtr<Texture>::Adopt(&Source);
+}
+
+static RefPtr<Buffer> Hold(Buffer& Source)
+{
+    Source.AddRef();
+
+    return RefPtr<Buffer>::Adopt(&Source);
+}
+
+bool TextureView::Initialize(Device& Owner, Texture& Source, const ViewRange& Range)
 {
     const TextureDesc& Desc = Source.GetDesc();
+    const UINT Mip = std::min(Range.m_FirstMip, Desc.m_MipCount - 1);
+    const UINT MipCount = ClampCount(Mip, Range.m_MipCount, Desc.m_MipCount);
+    const UINT Layer = std::min(Range.m_FirstLayer, Desc.m_DepthOrArraySize - 1);
+    const UINT LayerCount = ClampCount(Layer, Range.m_LayerCount, Desc.m_DepthOrArraySize);
+    const DXGI_FORMAT Readable = GetReadableFormat(GetDxgiFormat(Desc.m_Format), Range.m_bStencil);
+    const bool IsArray = Desc.m_DepthOrArraySize != 1;
+    const bool HasSamples = Desc.m_SampleCount > 1;
+    CD3D11_SHADER_RESOURCE_VIEW_DESC View;
 
-    D3D11_SHADER_RESOURCE_VIEW_DESC View = {};
-    View.Format = GetDxgiFormat(Desc.m_Format);
-
-    if (Desc.m_Type == TextureType::Texture2D && Desc.m_SampleCount > 1)
+    switch (Desc.m_Type)
     {
-        View.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS;
-    }
-    else if (Desc.m_Type == TextureType::Texture2D && Desc.m_DepthOrArraySize == 1)
-    {
-        View.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-        View.Texture2D.MipLevels = Desc.m_MipCount;
-    }
-    else if (Desc.m_Type == TextureType::Texture2D)
-    {
-        View.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
-        View.Texture2DArray.MipLevels = Desc.m_MipCount;
-        View.Texture2DArray.ArraySize = Desc.m_DepthOrArraySize;
-    }
-    else if (Desc.m_Type == TextureType::Cube)
-    {
-        View.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
-        View.TextureCube.MipLevels = Desc.m_MipCount;
-    }
-    else
-    {
-        View.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE3D;
-        View.Texture3D.MipLevels = Desc.m_MipCount;
-    }
-
-    if (!Check(Owner.GetDirect3D().CreateShaderResourceView(Source.GetResource(), &View, &m_View), "a texture view"))
-    {
-        return false;
+    case TextureType::Texture1D:
+        View = CD3D11_SHADER_RESOURCE_VIEW_DESC(IsArray ? D3D11_SRV_DIMENSION_TEXTURE1DARRAY : D3D11_SRV_DIMENSION_TEXTURE1D, Readable, Mip,
+                                                MipCount, Layer, LayerCount);
+        break;
+    case TextureType::Texture2D:
+        View =
+            CD3D11_SHADER_RESOURCE_VIEW_DESC(HasSamples ? (IsArray ? D3D11_SRV_DIMENSION_TEXTURE2DMSARRAY : D3D11_SRV_DIMENSION_TEXTURE2DMS)
+                                                        : (IsArray ? D3D11_SRV_DIMENSION_TEXTURE2DARRAY : D3D11_SRV_DIMENSION_TEXTURE2D),
+                                             Readable, Mip, MipCount, Layer, LayerCount);
+        break;
+    case TextureType::Cube:
+        // Retail makes a view of one cube even where the texture has several.
+        View = CD3D11_SHADER_RESOURCE_VIEW_DESC(IsArray ? D3D11_SRV_DIMENSION_TEXTURECUBEARRAY : D3D11_SRV_DIMENSION_TEXTURECUBE, Readable,
+                                                Mip, MipCount, Layer * kCubeFaces, LayerCount);
+        break;
+    default:
+        View = CD3D11_SHADER_RESOURCE_VIEW_DESC(D3D11_SRV_DIMENSION_TEXTURE3D, Readable, Mip, MipCount);
+        break;
     }
 
-    Source.AddRef();
-    m_Texture = RefPtr<Texture>::Adopt(&Source);
+    m_Texture = Hold(Source);
 
-    return true;
+    return Check(Owner.GetDirect3D().CreateShaderResourceView(Source.GetResource(), &View, &m_View), "a texture view");
 }
 
-bool RenderTargetView::Initialize(Device& Owner, Texture& Target, Format ViewFormat)
+/** @brief A mip and some layers of a texture as a target. For those the faces of a cube are layers like any other. */
+struct TargetRange
 {
-    D3D11_RENDER_TARGET_VIEW_DESC View = {};
-    View.Format = GetDxgiFormat(ViewFormat == Format::Unknown ? Target.GetDesc().m_Format : ViewFormat);
-    View.ViewDimension = Target.GetDesc().m_SampleCount > 1 ? D3D11_RTV_DIMENSION_TEXTURE2DMS : D3D11_RTV_DIMENSION_TEXTURE2D;
+    UINT m_Mip;
+    UINT m_Layer;
+    UINT m_LayerCount;
+    bool m_bIsArray;
 
-    if (!Check(Owner.GetDirect3D().CreateRenderTargetView(Target.GetResource(), &View, &m_View), "a render target view"))
+    TargetRange(const TextureDesc& Desc, const ViewRange& Range) noexcept
     {
-        return false;
+        const uint32_t Total = GetLayerCount(Desc);
+        m_Mip = std::min(Range.m_FirstMip, Desc.m_MipCount - 1);
+        m_Layer = std::min(Range.m_FirstLayer, Total - 1);
+        m_LayerCount = ClampCount(m_Layer, Range.m_LayerCount, Total);
+        m_bIsArray = Total != 1;
+    }
+};
+
+bool RenderTargetView::Initialize(Device& Owner, Texture& Target, Format ViewFormat, const ViewRange& Range)
+{
+    const TextureDesc& Desc = Target.GetDesc();
+    const TargetRange Part(Desc, Range);
+    const bool HasSamples = Desc.m_SampleCount > 1;
+    D3D11_RTV_DIMENSION Dimension = D3D11_RTV_DIMENSION_TEXTURE3D;
+
+    if (Desc.m_Type == TextureType::Texture1D)
+    {
+        Dimension = Part.m_bIsArray ? D3D11_RTV_DIMENSION_TEXTURE1DARRAY : D3D11_RTV_DIMENSION_TEXTURE1D;
+    }
+    else if (Desc.m_Type != TextureType::Texture3D)
+    {
+        Dimension = HasSamples ? (Part.m_bIsArray ? D3D11_RTV_DIMENSION_TEXTURE2DMSARRAY : D3D11_RTV_DIMENSION_TEXTURE2DMS)
+                               : (Part.m_bIsArray ? D3D11_RTV_DIMENSION_TEXTURE2DARRAY : D3D11_RTV_DIMENSION_TEXTURE2D);
     }
 
-    Target.AddRef();
-    m_Texture = RefPtr<Texture>::Adopt(&Target);
+    const CD3D11_RENDER_TARGET_VIEW_DESC View(Dimension, GetDxgiFormat(ViewFormat == Format::Unknown ? Desc.m_Format : ViewFormat),
+                                              Part.m_Mip, Part.m_Layer, Part.m_LayerCount);
+    m_Texture = Hold(Target);
 
-    return true;
+    return Check(Owner.GetDirect3D().CreateRenderTargetView(Target.GetResource(), &View, &m_View), "a render target view");
 }
 
-bool DepthStencilView::Initialize(Device& Owner, Texture& Target)
+bool DepthStencilView::Initialize(Device& Owner, Texture& Target, const ViewRange& Range)
 {
-    D3D11_DEPTH_STENCIL_VIEW_DESC View = {};
-    View.Format = GetDxgiFormat(Target.GetDesc().m_Format);
-    View.ViewDimension = Target.GetDesc().m_SampleCount > 1 ? D3D11_DSV_DIMENSION_TEXTURE2DMS : D3D11_DSV_DIMENSION_TEXTURE2D;
+    const TextureDesc& Desc = Target.GetDesc();
+    const TargetRange Part(Desc, Range);
+    const bool HasSamples = Desc.m_SampleCount > 1;
+    const D3D11_DSV_DIMENSION Dimension = HasSamples
+                                              ? (Part.m_bIsArray ? D3D11_DSV_DIMENSION_TEXTURE2DMSARRAY : D3D11_DSV_DIMENSION_TEXTURE2DMS)
+                                              : (Part.m_bIsArray ? D3D11_DSV_DIMENSION_TEXTURE2DARRAY : D3D11_DSV_DIMENSION_TEXTURE2D);
+    const CD3D11_DEPTH_STENCIL_VIEW_DESC View(Dimension, GetDxgiFormat(Desc.m_Format), Part.m_Mip, Part.m_Layer, Part.m_LayerCount);
+    m_Texture = Hold(Target);
 
-    if (!Check(Owner.GetDirect3D().CreateDepthStencilView(Target.GetResource(), &View, &m_View), "a depth view"))
+    return Check(Owner.GetDirect3D().CreateDepthStencilView(Target.GetResource(), &View, &m_View), "a depth view");
+}
+
+bool UnorderedAccessView::Initialize(Device& Owner, Texture& Target, uint32_t Mip)
+{
+    const TextureDesc& Desc = Target.GetDesc();
+    const TargetRange Part(Desc, { Mip });
+    D3D11_UAV_DIMENSION Dimension = D3D11_UAV_DIMENSION_TEXTURE3D;
+
+    if (Desc.m_SampleCount > 1)
     {
         return false;
     }
 
-    Target.AddRef();
-    m_Texture = RefPtr<Texture>::Adopt(&Target);
+    if (Desc.m_Type == TextureType::Texture1D)
+    {
+        Dimension = Part.m_bIsArray ? D3D11_UAV_DIMENSION_TEXTURE1DARRAY : D3D11_UAV_DIMENSION_TEXTURE1D;
+    }
+    else if (Desc.m_Type != TextureType::Texture3D)
+    {
+        Dimension = Part.m_bIsArray ? D3D11_UAV_DIMENSION_TEXTURE2DARRAY : D3D11_UAV_DIMENSION_TEXTURE2D;
+    }
 
-    return true;
+    const CD3D11_UNORDERED_ACCESS_VIEW_DESC View(Dimension, GetDxgiFormat(Desc.m_Format), Part.m_Mip, Part.m_Layer, Part.m_LayerCount);
+    m_Texture = Hold(Target);
+
+    return Check(Owner.GetDirect3D().CreateUnorderedAccessView(Target.GetResource(), &View, &m_View), "an unordered access view");
 }
 
 // ---- Buffer --------------------------------------------------------------------------------------------------------
 
 bool Buffer::Initialize(Device& Owner, const BufferDesc& Desc)
 {
-    static constexpr UINT kBindFlags[] = { D3D11_BIND_CONSTANT_BUFFER, D3D11_BIND_VERTEX_BUFFER, D3D11_BIND_INDEX_BUFFER };
+    static constexpr uint32_t kConstantAlignment = 16;
+    static constexpr uint32_t kExclusiveFlags = BufferFlag_Vertex | BufferFlag_Index | BufferFlag_Constant;
+
+    if (std::popcount(Desc.m_Flags & kExclusiveFlags) > 1)
+    {
+        return false;
+    }
 
     const bool IsFixed = Desc.m_pInitialData != nullptr;
-    const CD3D11_BUFFER_DESC Direct3DDesc(Desc.m_Size, kBindFlags[static_cast<uint32_t>(Desc.m_Kind)],
-                                          IsFixed ? D3D11_USAGE_IMMUTABLE : D3D11_USAGE_DYNAMIC, IsFixed ? 0 : D3D11_CPU_ACCESS_WRITE);
-    const D3D11_SUBRESOURCE_DATA Initial = { Desc.m_pInitialData, 0, 0 };
+    const bool IsShaderData = (Desc.m_Flags & (BufferFlag_ShaderResource | BufferFlag_UnorderedAccess)) != 0;
+    const bool IsStructured = IsShaderData && Desc.m_Stride != 0 && (Desc.m_Flags & kExclusiveFlags) == 0;
+    m_Size = (Desc.m_Flags & BufferFlag_Constant) != 0 ? (Desc.m_Size + kConstantAlignment - 1) / kConstantAlignment * kConstantAlignment
+                                                       : Desc.m_Size;
+    m_Stride = Desc.m_Stride;
 
-    m_Size = Desc.m_Size;
-    m_Memory.assign(IsFixed ? 0 : size_t{ Desc.m_Size } * Desc.m_VersionCount, 0);
+    D3D11_BUFFER_DESC Direct3DDesc = {};
+    Direct3DDesc.ByteWidth = m_Size;
+    Direct3DDesc.StructureByteStride = IsStructured ? Desc.m_Stride : 0;
+    Direct3DDesc.BindFlags |= (Desc.m_Flags & BufferFlag_Vertex) != 0 ? D3D11_BIND_VERTEX_BUFFER : 0;
+    Direct3DDesc.BindFlags |= (Desc.m_Flags & BufferFlag_Index) != 0 ? D3D11_BIND_INDEX_BUFFER : 0;
+    Direct3DDesc.BindFlags |= (Desc.m_Flags & BufferFlag_Constant) != 0 ? D3D11_BIND_CONSTANT_BUFFER : 0;
+    Direct3DDesc.BindFlags |= (Desc.m_Flags & BufferFlag_ShaderResource) != 0 ? D3D11_BIND_SHADER_RESOURCE : 0;
+    Direct3DDesc.BindFlags |= (Desc.m_Flags & BufferFlag_UnorderedAccess) != 0 ? D3D11_BIND_UNORDERED_ACCESS : 0;
+    Direct3DDesc.MiscFlags |=
+        IsShaderData ? (IsStructured ? D3D11_RESOURCE_MISC_BUFFER_STRUCTURED : D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS) : 0;
+    Direct3DDesc.MiscFlags |= (Desc.m_Flags & BufferFlag_Indirect) != 0 ? D3D11_RESOURCE_MISC_DRAWINDIRECT_ARGS : 0;
+
+    if (IsFixed)
+    {
+        // Ours: retail writes the data into a dynamic buffer once. Direct3D wants something that reads an immutable one.
+        const bool CanChange = (Desc.m_Flags & BufferFlag_UnorderedAccess) != 0 || Direct3DDesc.BindFlags == 0;
+        Direct3DDesc.Usage = CanChange ? D3D11_USAGE_DEFAULT : D3D11_USAGE_IMMUTABLE;
+    }
+    else if (Desc.m_Memory == BufferMemory::Dynamic)
+    {
+        Direct3DDesc.Usage = D3D11_USAGE_DYNAMIC;
+        Direct3DDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    }
+    else if (Desc.m_Memory == BufferMemory::Readback)
+    {
+        Direct3DDesc.Usage = D3D11_USAGE_STAGING;
+        Direct3DDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        Direct3DDesc.BindFlags = 0;
+        Direct3DDesc.MiscFlags = 0;
+    }
+
+    const bool HasMemory = !IsFixed && Desc.m_Memory != BufferMemory::Default;
+    const D3D11_SUBRESOURCE_DATA Initial = { Desc.m_pInitialData, 0, 0 };
+    m_Memory.assign(HasMemory ? size_t{ m_Size } * Desc.m_VersionCount : 0, 0);
+    m_Dirty.assign(HasMemory ? Desc.m_VersionCount : 0, 1);
 
     return Check(Owner.GetDirect3D().CreateBuffer(&Direct3DDesc, IsFixed ? &Initial : nullptr, &m_Buffer), "a buffer");
 }
 
+uint8_t* Buffer::GetMemory(uint32_t Version) noexcept
+{
+    if (Version >= m_Dirty.size())
+    {
+        return nullptr;
+    }
+
+    m_Dirty[Version] = 1;
+
+    return m_Memory.data() + size_t{ m_Size } * Version;
+}
+
 void Buffer::FlushVersion(ID3D11DeviceContext& Context, uint32_t Version)
 {
-    if (m_Memory.empty())
+    if (Version >= m_Dirty.size() || (m_BoundVersion == Version && m_Dirty[Version] == 0))
     {
         return;
     }
@@ -340,9 +499,56 @@ void Buffer::FlushVersion(ID3D11DeviceContext& Context, uint32_t Version)
 
     if (Check(Context.Map(m_Buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped), "to map a buffer"))
     {
-        memcpy(Mapped.pData, GetMemory(Version), m_Size);
+        m_Dirty[Version] = 0;
+        m_BoundVersion = Version;
+        memcpy(Mapped.pData, m_Memory.data() + size_t{ m_Size } * Version, m_Size);
         Context.Unmap(m_Buffer.Get(), 0);
     }
+}
+
+void Buffer::ReadBack(ID3D11DeviceContext& Context)
+{
+    D3D11_MAPPED_SUBRESOURCE Mapped = {};
+
+    if (!m_Memory.empty() && Check(Context.Map(m_Buffer.Get(), 0, D3D11_MAP_READ, 0, &Mapped), "to read a buffer"))
+    {
+        memcpy(m_Memory.data(), Mapped.pData, m_Size);
+        Context.Unmap(m_Buffer.Get(), 0);
+    }
+}
+
+/** @brief How shaders see a buffer: element by element, or as 32-bit numbers. 0x1407A2960 and 0x1407A3240 (read). */
+struct BufferRange
+{
+    DXGI_FORMAT m_Format;
+    UINT m_ElementCount;
+    bool m_bIsRaw;
+
+    explicit BufferRange(const Buffer& Source) noexcept
+        : m_Format(Source.GetElementCount() != 0 ? DXGI_FORMAT_UNKNOWN : DXGI_FORMAT_R32_TYPELESS),
+          m_ElementCount(Source.GetElementCount() != 0 ? Source.GetElementCount() : Source.GetSize() / static_cast<UINT>(sizeof(uint32_t))),
+          m_bIsRaw(Source.GetElementCount() == 0)
+    {}
+};
+
+bool BufferView::Initialize(Device& Owner, Buffer& Source)
+{
+    const BufferRange Part(Source);
+    const CD3D11_SHADER_RESOURCE_VIEW_DESC View(Source.GetBuffer(), Part.m_Format, 0, Part.m_ElementCount,
+                                                Part.m_bIsRaw ? D3D11_BUFFEREX_SRV_FLAG_RAW : 0);
+    m_Buffer = Hold(Source);
+
+    return Check(Owner.GetDirect3D().CreateShaderResourceView(Source.GetBuffer(), &View, &m_View), "a buffer view");
+}
+
+bool UnorderedAccessView::Initialize(Device& Owner, Buffer& Target)
+{
+    const BufferRange Part(Target);
+    const CD3D11_UNORDERED_ACCESS_VIEW_DESC View(Target.GetBuffer(), Part.m_Format, 0, Part.m_ElementCount,
+                                                 Part.m_bIsRaw ? D3D11_BUFFER_UAV_FLAG_RAW : 0);
+    m_Buffer = Hold(Target);
+
+    return Check(Owner.GetDirect3D().CreateUnorderedAccessView(Target.GetBuffer(), &View, &m_View), "an unordered access view");
 }
 
 bool ConstantBufferView::Initialize(Device&, Buffer& Source, uint32_t Version)
@@ -378,25 +584,26 @@ bool IndexBufferView::Initialize(Device&, Buffer& Source, uint32_t Version, uint
 
 bool Sampler::Initialize(Device& Owner, const SamplerDesc& Desc)
 {
-    static constexpr D3D11_COMPARISON_FUNC kCompareFunctions[] = { // 0x140CD6040 and 0x140CD6060
+    static constexpr D3D11_COMPARISON_FUNC kCompareFunctions[] = {
+        // 0x140CD6040 and 0x140CD6060
         D3D11_COMPARISON_NEVER,      D3D11_COMPARISON_EQUAL,   D3D11_COMPARISON_NOT_EQUAL,     D3D11_COMPARISON_LESS,
         D3D11_COMPARISON_LESS_EQUAL, D3D11_COMPARISON_GREATER, D3D11_COMPARISON_GREATER_EQUAL, D3D11_COMPARISON_ALWAYS,
     };
-    static constexpr D3D11_TEXTURE_ADDRESS_MODE kAddressModes[] = { // 0x140CD6050
+    static constexpr D3D11_TEXTURE_ADDRESS_MODE kAddressModes[] = {
+        // 0x140CD6050
         D3D11_TEXTURE_ADDRESS_WRAP,   D3D11_TEXTURE_ADDRESS_MIRROR,      D3D11_TEXTURE_ADDRESS_CLAMP,
         D3D11_TEXTURE_ADDRESS_BORDER, D3D11_TEXTURE_ADDRESS_MIRROR_ONCE,
     };
     static constexpr float kBorderColors[][4] = { { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 1.0f }, { 1.0f, 1.0f, 1.0f, 1.0f } };
 
     const auto GetFilter = [](uint32_t IsLinear) { return IsLinear != 0 ? D3D11_FILTER_TYPE_LINEAR : D3D11_FILTER_TYPE_POINT; };
-    const D3D11_FILTER_REDUCTION_TYPE Reduction = Desc.m_bCompare ? D3D11_FILTER_REDUCTION_TYPE_COMPARISON
-                                                                  : D3D11_FILTER_REDUCTION_TYPE_STANDARD;
+    const D3D11_FILTER_REDUCTION_TYPE Reduction =
+        Desc.m_bCompare ? D3D11_FILTER_REDUCTION_TYPE_COMPARISON : D3D11_FILTER_REDUCTION_TYPE_STANDARD;
 
     D3D11_SAMPLER_DESC State = {};
-    State.Filter = Desc.m_MaxAnisotropy != 0
-                       ? D3D11_ENCODE_ANISOTROPIC_FILTER(Reduction)
-                       : D3D11_ENCODE_BASIC_FILTER(GetFilter(Desc.m_bMinLinear), GetFilter(Desc.m_bMagLinear),
-                                                   GetFilter(Desc.m_bMipLinear), Reduction);
+    State.Filter = Desc.m_MaxAnisotropy != 0 ? D3D11_ENCODE_ANISOTROPIC_FILTER(Reduction)
+                                             : D3D11_ENCODE_BASIC_FILTER(GetFilter(Desc.m_bMinLinear), GetFilter(Desc.m_bMagLinear),
+                                                                         GetFilter(Desc.m_bMipLinear), Reduction);
     State.AddressU = kAddressModes[Desc.m_AddressU];
     State.AddressV = kAddressModes[Desc.m_AddressV];
     State.AddressW = kAddressModes[Desc.m_AddressW];
@@ -408,125 +615,6 @@ bool Sampler::Initialize(Device& Owner, const SamplerDesc& Desc)
     State.MaxLOD = Desc.m_MaxLod;
 
     return Check(Owner.GetDirect3D().CreateSamplerState(&State, &m_State), "a sampler");
-}
-
-// ---- Shader and pipeline -------------------------------------------------------------------------------------------
-
-bool Shader::Initialize(Device& Owner, StageMask Stage, std::span<const uint8_t> Bytecode)
-{
-    ID3D11Device& Direct3D = Owner.GetDirect3D();
-
-    if (Stage == StageMask_Vertex)
-    {
-        m_Bytecode.assign(Bytecode.begin(), Bytecode.end());
-
-        return Check(Direct3D.CreateVertexShader(Bytecode.data(), Bytecode.size(), nullptr, &m_VertexShader), "a vertex shader");
-    }
-
-    if (Stage == StageMask_Pixel)
-    {
-        return Check(Direct3D.CreatePixelShader(Bytecode.data(), Bytecode.size(), nullptr, &m_PixelShader), "a pixel shader");
-    }
-
-    capgras::NotBuilt(0x1407A45E0, "geometry, hull, domain and compute shaders");
-
-    return false;
-}
-
-/** @brief The UI's modes with retail's factors (read); that its factor 6 is the target's colour is inferred. */
-static D3D11_RENDER_TARGET_BLEND_DESC GetBlendDesc(BlendMode Mode)
-{
-    D3D11_RENDER_TARGET_BLEND_DESC Blend = {};
-    Blend.BlendEnable = Mode != BlendMode::Opaque;
-    Blend.SrcBlend = D3D11_BLEND_SRC_ALPHA;
-    Blend.DestBlend = D3D11_BLEND_ONE;
-    Blend.BlendOp = D3D11_BLEND_OP_ADD;
-    Blend.SrcBlendAlpha = D3D11_BLEND_ONE;
-    Blend.DestBlendAlpha = D3D11_BLEND_ZERO;
-    Blend.BlendOpAlpha = D3D11_BLEND_OP_ADD;
-    Blend.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-
-    switch (Mode)
-    {
-    case BlendMode::Opaque:
-        Blend.SrcBlend = D3D11_BLEND_ONE;
-        Blend.DestBlend = D3D11_BLEND_ZERO;
-        break;
-    case BlendMode::Alpha: // 0x1400642D0
-        Blend.DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
-        break;
-    case BlendMode::Multiply: // 0x140064300
-        Blend.SrcBlend = D3D11_BLEND_DEST_COLOR;
-        Blend.DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
-        Blend.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
-        break;
-    case BlendMode::Add: // 0x140064340
-        break;
-    case BlendMode::Subtract: // 0x140064370
-        Blend.BlendOp = D3D11_BLEND_OP_REV_SUBTRACT;
-        break;
-    }
-
-    return Blend;
-}
-
-bool PipelineState::Initialize(Device& Owner, const PipelineDesc& Desc)
-{
-    if (!Desc.m_VertexShader || !Desc.m_PixelShader)
-    {
-        return false;
-    }
-
-    m_VertexShader = Desc.m_VertexShader;
-    m_PixelShader = Desc.m_PixelShader;
-    m_Topology = Desc.m_Topology;
-
-    D3D11_BLEND_DESC Blend = {};
-    Blend.RenderTarget[0] = GetBlendDesc(Desc.m_Blend);
-
-    CD3D11_DEPTH_STENCIL_DESC DepthStencil(D3D11_DEFAULT);
-    DepthStencil.DepthEnable = Desc.m_bDepthTest || Desc.m_bDepthWrite;
-    DepthStencil.DepthWriteMask = Desc.m_bDepthWrite ? D3D11_DEPTH_WRITE_MASK_ALL : D3D11_DEPTH_WRITE_MASK_ZERO;
-    DepthStencil.DepthFunc = Desc.m_bDepthTest ? Desc.m_DepthFunction : D3D11_COMPARISON_ALWAYS;
-
-    CD3D11_RASTERIZER_DESC Rasterizer(D3D11_DEFAULT);
-    Rasterizer.CullMode = Desc.m_CullMode;
-    Rasterizer.FrontCounterClockwise = Desc.m_bFrontCounterClockwise;
-
-    ID3D11Device& Direct3D = Owner.GetDirect3D();
-
-    if (!Desc.m_InputElements.empty())
-    {
-        const std::span<const uint8_t> Bytecode = m_VertexShader->GetBytecode();
-        const HRESULT Result = Direct3D.CreateInputLayout(Desc.m_InputElements.data(), static_cast<UINT>(Desc.m_InputElements.size()),
-                                                          Bytecode.data(), Bytecode.size(), &m_InputLayout);
-
-        if (!Check(Result, "an input layout"))
-        {
-            return false;
-        }
-    }
-
-    return Check(Direct3D.CreateBlendState(&Blend, &m_BlendState), "a blend state") &&
-           Check(Direct3D.CreateDepthStencilState(&DepthStencil, &m_DepthStencilState), "a depth state") &&
-           Check(Direct3D.CreateRasterizerState(&Rasterizer, &m_RasterizerState), "a rasterizer state");
-}
-
-// ---- DescriptorSet -------------------------------------------------------------------------------------------------
-
-void DescriptorSet::SetTexture(uint32_t Register, uint32_t Stages, RefPtr<TextureView> View)
-{
-    m_Elements.push_back({ DescriptorType::ShaderResource, Register, Stages, std::move(View), {}, {} });
-}
-
-void DescriptorSet::SetSampler(uint32_t Register, uint32_t Stages, RefPtr<Sampler> State)
-{
-    m_Elements.push_back({ DescriptorType::Sampler, Register, Stages, {}, std::move(State), {} });
-}
-
-void DescriptorSet::SetConstants(uint32_t Register, uint32_t Stages, RefPtr<ConstantBufferView> View)
-{
-    m_Elements.push_back({ DescriptorType::ConstantBuffer, Register, Stages, {}, {}, std::move(View) });
 }
 
 } // namespace tp::rhi

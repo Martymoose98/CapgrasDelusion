@@ -130,7 +130,7 @@ bool KawaseBloomPass::Initialize(rhi::Device& Device, const res::ResourcePack& S
     m_UpscalePipeline = CreatePipeline("pfx_bloom_weighted_composite_p.shbin", rhi::BlendMode::Add);
     m_Sampler = Device.CreateSampler(rhi::SamplerDesc());
 
-    const auto Vertices = Device.CreateBuffer({ rhi::BufferKind::Vertex, sizeof(kTriangle), 1, kTriangle });
+    const auto Vertices = Device.CreateBuffer({ rhi::BufferFlag_Vertex, sizeof(kTriangle), 1, kTriangle });
     m_Triangle = Vertices ? Device.CreateVertexBufferView(*Vertices, 0, sizeof(ScreenVertex)) : rhi::RefPtr<rhi::VertexBufferView>();
 
     return m_BrightnessPipeline && m_GaussPipeline && m_UpscalePipeline && m_Sampler && m_Triangle;
@@ -177,7 +177,7 @@ bool KawaseBloomPass::CreateTarget(Target& Result, uint32_t Width, uint32_t Heig
 bool KawaseBloomPass::AddStep(const Target& Into, const rhi::PipelineState& Pipeline, const rhi::RefPtr<rhi::TextureView>& Source,
                               const void* Constants, uint32_t ConstantSize)
 {
-    const auto Buffer = m_pDevice->CreateBuffer({ rhi::BufferKind::Constant, ConstantSize, 1, Constants });
+    const auto Buffer = m_pDevice->CreateBuffer({ rhi::BufferFlag_Constant, ConstantSize, 1, Constants });
     const auto View = Buffer ? m_pDevice->CreateConstantBufferView(*Buffer, 0) : rhi::RefPtr<rhi::ConstantBufferView>();
 
     if (!View)

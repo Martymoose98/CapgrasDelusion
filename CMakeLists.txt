@@ -106,13 +106,19 @@ add_library(libtp STATIC
     src/libtp/rhi/CommandList.h
     src/libtp/rhi/CommandQueue.cpp
     src/libtp/rhi/CommandQueue.h
+    src/libtp/rhi/DescriptorSet.cpp
+    src/libtp/rhi/DescriptorSet.h
     src/libtp/rhi/Device.cpp
     src/libtp/rhi/Device.h
     src/libtp/rhi/Format.cpp
     src/libtp/rhi/Format.h
+    src/libtp/rhi/PipelineState.cpp
+    src/libtp/rhi/PipelineState.h
     src/libtp/rhi/ReferenceObject.h
     src/libtp/rhi/Resources.cpp
     src/libtp/rhi/Resources.h
+    src/libtp/rhi/Shader.cpp
+    src/libtp/rhi/Shader.h
     src/libtp/rhi/StateCache.cpp
     src/libtp/rhi/StateCache.h
     src/libtp/rhi/Swapchain.cpp
@@ -133,7 +139,7 @@ add_library(libtp STATIC
     src/libtp/xon/ResXon.h)
 target_include_directories(libtp PUBLIC src)
 target_compile_definitions(libtp PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-target_link_libraries(libtp PUBLIC zstd_decoder d3d11 dinput8 dxgi dxguid xinput9_1_0 PRIVATE capgras_options)
+target_link_libraries(libtp PUBLIC zstd_decoder d3d11 d3dcompiler dinput8 dxgi dxguid xinput9_1_0 PRIVATE capgras_options)
 
 # Stands for the parts of Audiokinetic's Wwise that the game links: our own code, from the public Vorbis specification and the game's files.
 add_library(wwise STATIC
@@ -335,12 +341,16 @@ add_executable(libtp_tests tests/libtp_tests.cpp)
 target_link_libraries(libtp_tests PRIVATE game capgras_options)
 add_test(NAME libtp_tests COMMAND libtp_tests)
 
+add_executable(rhi_tests tests/rhi_tests.cpp)
+target_link_libraries(rhi_tests PRIVATE libtp capgras_options d3dcompiler)
+add_test(NAME rhi_tests COMMAND rhi_tests)
+
 # ---- how the solution looks in Visual Studio -----------------------------------------------------------------------
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT capgras_files)
 set_target_properties(zstd_decoder PROPERTIES FOLDER third_party)
 
-foreach(TARGET_NAME libtp wwise game capgras_files icon_from_game libtp_tests)
+foreach(TARGET_NAME libtp wwise game capgras_files icon_from_game libtp_tests rhi_tests)
     get_target_property(TARGET_SOURCES ${TARGET_NAME} SOURCES)
     source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${TARGET_SOURCES})
 endforeach()

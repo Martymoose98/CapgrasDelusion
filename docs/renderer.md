@@ -284,7 +284,7 @@ allocator. The replay functions are 16-byte thunks 0x14079d830..0x14079d9c0 that
 | BeginEvent 0x14079cae0 / EndEvent 0x14079ca80 | 0x1407a6d70 / 0x1407a6d60 | annotation BeginEvent / EndEvent |
 | BeginRenderPass 0x14079c220 / EndRenderPass 0x14079c6c0 | 0x1407a6f30 -> StateCache::SetRenderTargets 0x1407a7a40 | CSSetUnorderedAccessViews(null), OMSetRenderTargets |
 | SetPipelineState 0x14079d310 | 0x1407a6f20 -> StateCache::SetPipelineState 0x1407a76c0 | compute PSO: CSSetShader at once; graphics: deferred to FlushGraphicsState |
-| SetDescriptorSet_maybe 0x14079cf90 (and ResetDescriptorBindings_maybe 0x14079cca0) | SRV 0x1407a6e70, CBV 0x1407a6e90, UAV 0x1407a7040, sampler 0x1407a70c0 | the stage's *SetConstantBuffers / *SetShaderResources / UAVs / *SetSamplers |
+| SetDescriptorSet_maybe 0x14079cf90 (and ResetDescriptorBindings_maybe 0x14079cca0) | by the element's kind: 1 constants 0x1407a6e90, 2 a texture with its sampler 0x1407a7040, 3 a buffer 0x1407a6e70, 4 an output (UAV) 0x1407a70c0 | the stage's *SetConstantBuffers / *SetShaderResources / *SetSamplers / UAVs |
 | SetIndexBuffer 0x14079d250 | 0x1407a6eb0 | IASetIndexBuffer (cached) |
 | SetVertexBuffers 0x14079d470 | 0x1407a7100 | IASetVertexBuffers |
 | SetViewports 0x14079d660 | 0x1407a71b0 | RSSetViewports (24-byte D3D11_VIEWPORT entries) |
@@ -409,6 +409,9 @@ What uses the id is not read.
   list); render-target format codes **29, 28, 13, 41, 28** and depth **49**. They are `tp::rhi` formats (read: the table of
   0x14079E270): R8G8B8A8_UNORM_SRGB, R8G8B8A8_UNORM, R16G16B16A16_FLOAT, R10G10B10A2_UNORM, R8G8B8A8_UNORM and D32_FLOAT - five
   G-buffer targets, which fits PassGroupLighting reading texGBuffer0, 1, 3, 4 (inferred).
+- **The container**: `TPSB`, `i32` count, `i32` offset of the DXBC, then that many pairs of texts: the name of a texture and the name of the
+  sampler that reads it (0x1407a42b0, read). The DXBC still has its reflection part, so every constant buffer, texture and output is known by
+  name and place (measured on three packs, 660 shaders).
 - **Shader objects**: `tp::gx::ResShader::GetShader` 0x1407f27e0 creates the `tp::rhi::Shader` from the resource's
   bytecode (+0x90 pointer, +0x98 size) on first use, under the resource's mutex, via `Device::CreateShader_maybe`
   0x14079b2f0, and caches it at +0x110 (read). The engine's own shaders are loaded by name (`tanda_2d_vv.shbin` ...,

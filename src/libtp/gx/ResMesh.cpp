@@ -74,7 +74,7 @@ bool ResMesh::CreateShape(rhi::Device& Device, const tpGxMeshHead::Shape& Source
     for (const tpGxMeshHead::Stream& Stream : tpGxMeshHead::GetStreams(Source))
     {
         rhi::BufferDesc Desc;
-        Desc.m_Kind = rhi::BufferKind::Vertex;
+        Desc.m_Flags = rhi::BufferFlag_Vertex;
         Desc.m_Size = Source.m_VertexCount * Stream.m_Stride;
         Desc.m_pInitialData = Vertices + Stream.m_Offset;
 
@@ -94,7 +94,7 @@ bool ResMesh::CreateShape(rhi::Device& Device, const tpGxMeshHead::Shape& Source
     }
 
     rhi::BufferDesc Desc;
-    Desc.m_Kind = rhi::BufferKind::Index;
+    Desc.m_Flags = rhi::BufferFlag_Index;
     Desc.m_Size = Source.m_IndexCount * Source.m_IndexSize;
     Desc.m_pInitialData = Indices + Source.m_IndexOffset;
 

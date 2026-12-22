@@ -1,6 +1,10 @@
 #include "libtp/gx/ResShader.h"
 
+#include <algorithm>
 #include <cstring>
+#include <iterator>
+#include <string>
+#include <utility>
 
 #include "capgras/ByteRange.h"
 #include "capgras/Log.h"
@@ -9,11 +13,14 @@
 namespace tp::gx
 {
 
-/** @brief The start of a .shbin file (measured on the files). The names are ours; the rest of its 128 bytes is 0. */
+/**
+ * @brief The start of a .shbin file. Behind it come pairs of texts, each ended by a 0: the name of a texture and that of the sampler which
+ * reads it. 0x1407A42B0 (read); the names are ours.
+ */
 struct ShaderFileHeader
 {
     char m_Magic[4]; // "TPSB"
-    uint32_t m_Unknown;
+    int32_t m_PairCount;
     uint32_t m_BytecodeOffset;
 };
 
@@ -39,10 +46,14 @@ static constexpr char kShaderFileMagic[4] = { 'T', 'P', 'S', 'B' };
 static constexpr char kDxbcMagic[4] = { 'D', 'X', 'B', 'C' };
 static constexpr char kProgramPartNames[][4] = { { 'S', 'H', 'E', 'X' }, { 'S', 'H', 'D', 'R' } };
 static constexpr uint32_t kProgramTypeShift = 16; // in the version; below it are the shader model's two numbers
-static constexpr uint32_t kProgramTypePixel = 0;
-static constexpr uint32_t kProgramTypeVertex = 1;
 
-/** @brief Which stage the bytecode is for; 0 for one that ours has no use for yet or for a damaged file. */
+/** @brief The stages in the order in which Direct3D numbers them. */
+static constexpr uint32_t kStageOfProgramType[] = {
+    rhi::StageMask_Pixel, rhi::StageMask_Vertex, rhi::StageMask_Geometry,
+    rhi::StageMask_Hull,  rhi::StageMask_Domain, rhi::StageMask_Compute,
+};
+
+/** @brief Which stage the bytecode is for; 0 for a damaged file. */
 static uint32_t GetStage(std::span<const uint8_t> Bytecode)
 {
     const capgras::ByteRange Bytes(Bytecode.data(), Bytecode.size());
@@ -69,12 +80,36 @@ static uint32_t GetStage(std::span<const uint8_t> Bytecode)
             {
                 const uint32_t Type = Part->m_ProgramVersion >> kProgramTypeShift;
 
-                return Type == kProgramTypeVertex ? rhi::StageMask_Vertex : Type == kProgramTypePixel ? rhi::StageMask_Pixel : 0;
+                return Type < std::size(kStageOfProgramType) ? kStageOfProgramType[Type] : 0;
             }
         }
     }
 
     return 0;
+}
+
+/** @brief The pairs behind the header; what does not end inside the file is left out. */
+static rhi::Shader::SamplerNames ReadSamplerNames(std::span<const uint8_t> File, int32_t PairCount)
+{
+    const char* const End = reinterpret_cast<const char*>(File.data() + File.size());
+    const char* Next = reinterpret_cast<const char*>(File.data() + sizeof(ShaderFileHeader));
+    rhi::Shader::SamplerNames Names;
+
+    const auto ReadText = [&Next, End](std::string& Text)
+    {
+        const char* const Stop = std::find(Next, End, '\0');
+        Text.assign(Next, Stop);
+        Next = Stop != End ? Stop + 1 : End;
+
+        return Stop != End;
+    };
+
+    for (std::pair<std::string, std::string> Pair; PairCount > 0 && ReadText(Pair.first) && ReadText(Pair.second); --PairCount)
+    {
+        Names.push_back(Pair);
+    }
+
+    return Names;
 }
 
 const rhi::RefPtr<rhi::Shader>& ResShader::GetShader(void)
@@ -104,11 +139,12 @@ const rhi::RefPtr<rhi::Shader>& ResShader::GetShader(void)
 
     if (Stage != 0)
     {
-        m_Shader = GxRenderSystem::GetInstance().GetDevice().CreateShader(static_cast<rhi::StageMask>(Stage), Bytecode);
+        m_Shader = GxRenderSystem::GetInstance().GetDevice().CreateShader(static_cast<rhi::StageMask>(Stage), Bytecode,
+                                                                          ReadSamplerNames(File, Header->m_PairCount));
     }
     else
     {
-        capgras::Log("%s: no vertex or pixel shader in it", GetName());
+        capgras::Log("%s: no shader in it", GetName());
     }
 
     return m_Shader;

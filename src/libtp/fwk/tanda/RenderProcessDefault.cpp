@@ -98,9 +98,9 @@ bool RenderProcessDefault::Initialize(rhi::Device& Device, const res::ResourcePa
     }
 
     const uint32_t IndexBytes = static_cast<uint32_t>(Indices.size() * sizeof(uint16_t));
-    const auto IndexBuffer = Device.CreateBuffer({ rhi::BufferKind::Index, IndexBytes, 1, Indices.data() });
-    m_Vertices = Device.CreateBuffer({ rhi::BufferKind::Vertex, kMaxQuads * kCornersPerQuad * sizeof(Vertex), kFramesInFlight });
-    m_Constants = Device.CreateBuffer({ rhi::BufferKind::Constant, sizeof(SceneConstants), kFramesInFlight });
+    const auto IndexBuffer = Device.CreateBuffer({ rhi::BufferFlag_Index, IndexBytes, 1, Indices.data() });
+    m_Vertices = Device.CreateBuffer({ rhi::BufferFlag_Vertex, kMaxQuads * kCornersPerQuad * sizeof(Vertex), kFramesInFlight });
+    m_Constants = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(SceneConstants), kFramesInFlight });
     m_Sampler = Device.CreateSampler(rhi::SamplerDesc());
 
     if (!IndexBuffer || !m_Vertices || !m_Constants || !m_Sampler)
