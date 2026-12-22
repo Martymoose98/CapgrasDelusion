@@ -103,6 +103,12 @@ void ResourceLoader::Finalize(void)
         Pack->ReleaseResources();
     }
 
+    // Singletons still hold some, like the level's, and let go only when the process ends.
+    for (auto& [Hash, Pack] : m_Packs)
+    {
+        ResourcePack::Abandon(std::move(Pack));
+    }
+
     m_Packs.clear();
     m_Finished.clear();
     m_Waiting.clear();

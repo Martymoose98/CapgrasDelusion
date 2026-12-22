@@ -4151,6 +4151,33 @@ static void TestCollisionVolumes(void)
     }
 }
 
+/** @brief Handles may outlive the loader: the last of them then takes the pack along. */
+static void TestAbandonedPack(void)
+{
+    struct WatchedPack final : public tp::res::ResourcePack
+    {
+        explicit WatchedPack(int32_t& Count) noexcept : ResourcePack(tp::fnd::HashTextPtr("watched")), m_Count(Count) { ++m_Count; }
+        ~WatchedPack(void) override { --m_Count; }
+
+        int32_t& m_Count;
+    };
+
+    int32_t Count = 0;
+    auto Pack = std::make_unique<WatchedPack>(Count);
+    tp::fnd::SharedHandle<tp::res::ResourcePack> First(Pack.get());
+    tp::fnd::SharedHandle<tp::res::ResourcePack> Second = First;
+
+    tp::res::ResourcePack::Abandon(std::move(Pack));
+    First.Reset();
+    CHECK(Count == 1);
+
+    Second.Reset();
+    CHECK(Count == 0);
+
+    tp::res::ResourcePack::Abandon(std::make_unique<WatchedPack>(Count));
+    CHECK(Count == 0);
+}
+
 int main(void)
 {
     TestHash();
@@ -4211,6 +4238,11 @@ int main(void)
     TestMotionFiles();
     TestMotionManagers();
     TestSunDirection();
+    TestCollisionFile();
+    TestCollisionWorld();
+    TestCollisionGrid();
+    TestCollisionVolumes();
+    TestAbandonedPack();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 
