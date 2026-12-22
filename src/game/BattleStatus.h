@@ -52,8 +52,11 @@ public:
     /** @brief An enemy that the player has hit, or was hit by, counts wherever the balls reach. 0x14065D240 (read). */
     void Meet(const CActor& Enemy, const BattleStatusSetting* pSetting);
 
-    /** @brief At the end of a map. 0x14065D5E0 (read). */
-    void Clear(void) noexcept { *this = {}; }
+    /** @brief _SetBattleField: a fight, whoever is there, until a script takes it back. 0x1406F6DB0 with 0x14065D460 (read). */
+    void SetForced(bool IsForced, const BattleStatusSetting* pSetting);
+
+    /** @brief At the end of a map. What a script has forced stays. 0x14065D5E0 (read). */
+    void Clear(void) noexcept;
 
     /** @brief 0x14065D5C0 (read). */
     State GetState(void) const noexcept { return m_State; }
@@ -61,6 +64,7 @@ public:
 private:
     void Change(State New, const BattleStatusSetting& Setting);
 
+    bool m_bIsForced = false;          // 0x144358618
     State m_State = State::None;       // +0x08
     float m_HoldSeconds = 0.0f;        // +0x0C
     float m_CalmSeconds = 0.0f;        // +0x10
