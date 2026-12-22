@@ -1,7 +1,9 @@
 #include "game/GameMenus.h"
 
 #include "game/GameProgress.h"
+#include "game/GameSaveDataManager.h"
 #include "game/NameInputScreen.h"
+#include "game/SaveMenuScreen.h"
 #include "game/TitleScreen.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 
@@ -19,6 +21,7 @@ void GameMenus::OpenTitle(TitleMenuRootSequence::StartMode Mode)
     if (m_pTitle != nullptr)
     {
         m_pTitle->SetStartMode(Mode);
+        m_pTitle->UpdateSaves(GameSaveDataManager::GetInstance().GetTitleInfo());
         tp::fwk::GameLoopTaskManager::GetInstance().Add(*m_pTitle, kMenuPriority, true, tp::fwk::GameLoopTask::Group::Game);
     }
 }
@@ -38,6 +41,14 @@ std::optional<TitleMenuRootSequence::Result> GameMenus::GetTitleChoice(void) con
     const TitleMenuRootSequence* const pMenu = m_pTitle->GetMenu();
 
     return pMenu != nullptr && pMenu->IsDone() ? std::optional(pMenu->GetResult()) : std::nullopt;
+}
+
+uint32_t GameMenus::GetTitleDifficulty(void) const
+{
+    const TitleMenuRootSequence* const pMenu = m_pTitle != nullptr ? m_pTitle->GetMenu() : nullptr;
+    const auto Difficulty = pMenu != nullptr ? pMenu->GetDifficulty() : TitleMenuRootSequence::Difficulty::Normal;
+
+    return static_cast<uint32_t>(Difficulty);
 }
 
 void GameMenus::CloseTitle(void)
@@ -89,4 +100,36 @@ void GameMenus::CloseNameInput(void)
 bool GameMenus::IsNameInputClosed(void) const
 {
     return m_pName == nullptr || m_pName->IsClosed();
+}
+
+void GameMenus::OpenSaveMenu(SaveloadMenuRootSequence::Mode Purpose, int32_t SavePoint)
+{
+    if (m_pSaves != nullptr)
+    {
+        m_pSaves->SetPurpose(Purpose, SavePoint);
+        tp::fwk::GameLoopTaskManager::GetInstance().Add(*m_pSaves, kMenuPriority, true, tp::fwk::GameLoopTask::Group::Game);
+    }
+}
+
+bool GameMenus::IsSaveMenuDone(void) const
+{
+    return m_pSaves == nullptr || m_pSaves->IsDone();
+}
+
+int32_t GameMenus::GetSaveSlot(void) const
+{
+    return m_pSaves != nullptr ? m_pSaves->GetSlot() : SaveloadMenuRootSequence::kNoSlot;
+}
+
+void GameMenus::CloseSaveMenu(void)
+{
+    if (m_pSaves != nullptr)
+    {
+        tp::fwk::GameLoopTaskManager::GetInstance().RequestFinalize(*m_pSaves);
+    }
+}
+
+bool GameMenus::IsSaveMenuClosed(void) const
+{
+    return m_pSaves == nullptr || m_pSaves->IsClosed();
 }

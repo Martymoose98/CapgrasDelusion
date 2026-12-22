@@ -140,6 +140,13 @@ public:
     void SetSettings(const Settings& New) noexcept { m_Settings = New; }
     const Settings& GetSettings(void) const noexcept { return m_Settings; }
 
+    /**
+     * @brief Ours, for what does not come from a script: a name from the command line, or that of a level that is looked at alone. The
+     * archives tell small letters from capitals, and nearly all scripts have capitals only: what is not there as it is typed is asked for
+     * in capitals.
+     */
+    static std::string FindName(const std::string& Typed);
+
     /** @brief Asks for a script with its tables. Most levels have one of their own name. 0x140415610 (read). */
     void Load(const char* pName);
     bool IsLoading(void) const noexcept;
@@ -212,7 +219,10 @@ public:
 
     /** @brief 0x1403B1370 and 0x1403B05A0 (read), which belong to an object that also has much else in it. */
     void SetPause(uint32_t Bits) noexcept { m_Pause = Bits; }
-    uint32_t GetPause(void) const noexcept { return m_Pause; }
+    uint32_t GetPause(void) const noexcept { return m_Pause | m_MenuPause; }
+
+    /** @brief What stands still for a menu over the map, whatever the scripts want. 0x1403B1900 (read). */
+    void SetMenuPause(uint32_t Bits) noexcept { m_MenuPause = Bits; }
 
     /** @brief Whether this map is on its way out, because its script has asked for the next one. Ours. */
     bool IsChangingMap(void) const noexcept { return m_bIsMapEnding; }
@@ -246,7 +256,8 @@ private:
     NextPart m_NextPart = NextPart::None; // +0x60
     Settings m_Settings;
     ScriptCallbacks::Frame m_Frame;
-    uint32_t m_Pause = 0; // 0x14435AF84
+    uint32_t m_Pause = 0;     // 0x14435AF84
+    uint32_t m_MenuPause = 0; // 0x14435AF8C
     bool m_bRunsPhases = false;
     bool m_bIsMapEnding = false;
     bool m_bHasFailed = false;

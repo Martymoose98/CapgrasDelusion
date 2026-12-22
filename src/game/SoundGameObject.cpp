@@ -30,9 +30,9 @@ void GameObject::SetValue(const char* Name, float Value, float Seconds)
     }
 }
 
-AkPlayingId GameObject::PostEvent(uint32_t EventId)
+AkPlayingId GameObject::PostEvent(uint32_t EventId, bool KeepsPosition)
 {
-    return m_Id != kAkInvalidGameObject ? TaskSound::GetInstance().PostEvent(EventId, m_Id) : kAkInvalidPlayingId;
+    return m_Id != kAkInvalidGameObject ? TaskSound::GetInstance().PostEvent(EventId, m_Id, KeepsPosition) : kAkInvalidPlayingId;
 }
 
 } // namespace tp::sound

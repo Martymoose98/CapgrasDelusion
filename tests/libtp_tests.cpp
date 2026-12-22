@@ -15,6 +15,7 @@
 #include <memory>
 #include <numbers>
 #include <numeric>
+#include <optional>
 #include <random>
 #include <set>
 #include <string>
@@ -24,15 +25,20 @@
 #define ZSTD_STATIC_LINKING_ONLY // ZSTD_estimateDStreamSize
 #include <zstd.h>
 
+#include <Windows.h>
+#include <ShlObj.h>
+
 #include "cgl/collision/CgoData.h"
 #include "cgl/collision/CollisionManager.h"
 #include "cgl/collision/Volumes.h"
+#include "game/ActionTargets.h"
 #include "game/ActorActionBody.h"
 #include "game/ActorCrowd.h"
 #include "game/ActorMan.h"
 #include "game/ActorPlayable.h"
 #include "game/BgManager.h"
 #include "game/CActor.h"
+#include "game/CActorModelBase.h"
 #include "game/CCamera.h"
 #include "game/CHandleMan.h"
 #include "game/CModelMotionManager.h"
@@ -40,7 +46,9 @@
 #include "game/CTitleTask.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
+#include "game/FlagPoints.h"
 #include "game/GameSaveDataManager.h"
+#include "game/GroundMaterials.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/LerpParameter.h"
@@ -48,6 +56,7 @@
 #include "game/NameInput.h"
 #include "game/PlayerInput.h"
 #include "game/PathSounds.h"
+#include "game/SaveMenu.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptCommands.h"
 #include "game/ScriptTable.h"
@@ -3425,6 +3434,361 @@ static void TestSaveData(void)
     CHECK(Saves.Load(Path) == Result::NoFile && Saves.Load({}) == Result::NoFile && Saves.GetSystemData() == nullptr);
 }
 
+/** @brief Whatever is stored comes back, from the file as well, and nothing is written where the game has its own. */
+static void TestSaveFolder(void)
+{
+    using Result = GameSaveDataManager::WriteResult;
+
+    static constexpr int32_t kSlot = 1;
+    static constexpr int32_t kSavePoint = 13001;
+    static constexpr uint32_t kLanguage = 3;
+    static constexpr GameSaveDate kDate = { 2010, 4, 22, 13, 5, 9, 4 };
+
+    const std::filesystem::path Folder = std::filesystem::temp_directory_path() / "libtp_tests_saves" / "new";
+    std::filesystem::remove_all(Folder.parent_path());
+
+    const auto Block = std::make_unique<GameSaveData>();
+    Block->Reset();
+    strcpy_s(Block->m_PlayerName, "Somebody");
+    strcpy_s(Block->m_Phase, "A_MAP_01");
+    Block->m_Money = 1234;
+    Block->m_KaineLevel = 7;
+
+    GameSaveDataManager Saves;
+    CHECK(Saves.GetSystemData() == nullptr && Saves.GetFilePath().empty() && Saves.Write() == Result::NoFolder);
+    Saves.ChangeSettings(kLanguage).m_Difficulty = 2;
+    Saves.StoreSlot(kSlot, *Block, kSavePoint, kLanguage, kDate);
+    CHECK(Saves.HasSlot(kSlot) && Saves.IsSlotValid(kSlot) && !Saves.HasSlot(0) && Saves.GetSlot(0) == nullptr);
+    CHECK(Block->m_Entrance == kSavePoint && Saves.Write() == Result::NoFolder);
+
+    // The folder is made, and the file before the last stays as it was.
+    Saves.SetFolder(Folder);
+    CHECK(Saves.Write() == Result::Written && std::filesystem::file_size(Saves.GetFilePath()) == 295424);
+    CHECK(!std::filesystem::exists(Folder / "GAMEDATA.old"));
+    Block->m_Money = 5;
+    Saves.StoreSlot(kSlot, *Block, kSavePoint, kLanguage, kDate);
+    CHECK(Saves.Write() == Result::Written && !std::filesystem::exists(Folder / "GAMEDATA.new"));
+
+    const auto Loaded = std::make_unique<GameSaveData>();
+    const auto LoadMoney = [&Loaded](const std::filesystem::path& File)
+    {
+        GameSaveDataManager Other;
+        const bool IsLoaded = Other.Load(File) == GameSaveDataManager::LoadResult::Loaded && Other.IsSlotValid(kSlot);
+
+        return IsLoaded && Other.LoadSlot(kSlot, *Loaded) ? Loaded->m_Money : -1;
+    };
+
+    CHECK(LoadMoney(Folder / "GAMEDATA.old") == 1234 && LoadMoney(Folder / "GAMEDATA") == 5);
+    Block->m_Checksum = Loaded->m_Checksum; // the file has it, the game's own block does not
+    CHECK(memcmp(Block.get(), Loaded.get(), sizeof(GameSaveData)) == 0);
+
+    GameSaveDataManager Other;
+    CHECK(Other.Load(Folder / "GAMEDATA") == GameSaveDataManager::LoadResult::Loaded);
+    CHECK(Other.GetSystemData()->m_Difficulty == 2 && Other.GetSystemData()->m_LastSaveLanguage == kLanguage);
+    CHECK(Other.GetTitleInfo().m_bHasSave && !Other.GetTitleInfo().m_bIsNewGameLocked && !Other.LoadSlot(0, *Loaded));
+
+    // An old save file has no additions: they are a new game's.
+    static constexpr uint32_t kOldVersion = 132;
+    const_cast<GameSaveData*>(Other.GetSlot(kSlot))->m_Version = kOldVersion;
+    CHECK(Other.LoadSlot(kSlot, *Loaded) && Loaded->m_Money == 5 && Loaded->m_KaineLevel == 0);
+
+    // The game's folders, by where they lie, by their name, and by what is in them. The real ones are only asked about: this test must not
+    // write there either if the answer should be wrong one day. Writing is tried in folders that only look like them.
+    PWSTR Documents = nullptr;
+    CHECK(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, KF_FLAG_DEFAULT, nullptr, &Documents)));
+    const std::filesystem::path Games = std::filesystem::path(Documents) / "My Games";
+    CoTaskMemFree(Documents);
+
+    const std::filesystem::path Installed = Folder / "installed";
+    std::filesystem::create_directories(Installed / "data");
+    std::ofstream(Installed / "data" / "info.arc") << "x";
+
+    CHECK(GameSaveDataManager::IsGamesFolder(Games) && GameSaveDataManager::IsGamesFolder(Games / "Another"));
+    CHECK(GameSaveDataManager::IsGamesFolder(Games / "NieR Replicant ver.1.22474487139" / "Steam" / "1"));
+
+    const std::filesystem::path Refused[] = { Folder / ".." / "NieR Replicant ver.1.22474487139" / "saves",
+                                              Folder / "nier.replicant.copy",
+                                              Installed,
+                                              Installed / "saves" };
+
+    for (const std::filesystem::path& Path : Refused)
+    {
+        const bool WasThere = std::filesystem::exists(Path);
+        Saves.SetFolder(Path);
+        CHECK(GameSaveDataManager::IsGamesFolder(Path) && Saves.Write() == Result::GamesFolder);
+        CHECK(std::filesystem::exists(Path) == WasThere && !std::filesystem::exists(Path / "GAMEDATA"));
+    }
+
+    CHECK(!GameSaveDataManager::IsGamesFolder(Folder) && !GameSaveDataManager::IsGamesFolder(GameSaveDataManager::GetDefaultFolder()));
+    std::filesystem::remove_all(Folder.parent_path());
+}
+
+/** @brief The menu of the save files without its pictures: what it asks for, and three files whose dates can be set. */
+class FakeSaveView final : public SaveMenuView
+{
+public:
+    static constexpr size_t kSlotCount = 6;
+
+    const GameSaveData* GetFile(int32_t Slot) const override { return m_Files[static_cast<size_t>(Slot)].get(); }
+    bool IsFileValid(int32_t Slot) const override { return Slot != m_DamagedSlot; }
+
+    bool Save(int32_t Slot) override
+    {
+        m_Log += "S" + std::to_string(Slot);
+
+        if (m_bCanSave)
+        {
+            AddFile(Slot, 2020);
+        }
+
+        return m_bCanSave;
+    }
+
+    void Load(int32_t Slot) override { m_Log += "L" + std::to_string(Slot); }
+    void ShowRow(int32_t, const GameSaveData*) override { ++m_ShownRows; }
+
+    void SetRowLook(int32_t Row, bool IsChosen, bool IsUsable) override
+    {
+        m_Chosen = IsChosen ? Row : m_Chosen;
+        m_Usable[static_cast<size_t>(Row)] = IsUsable;
+    }
+
+    int32_t FindRowAt(float, float Y) const override { return static_cast<int32_t>(Y); }
+
+    void OpenMessage(SystemMessage Message) override
+    {
+        m_Messages.push_back(Message);
+        m_bIsMessageOpen = GetSystemMessageText(Message).m_bIsAnswered;
+    }
+
+    bool IsMessageOpen(void) const override { return m_bIsMessageOpen; }
+    bool HasSaidYes(void) const override { return m_bSaysYes; }
+    void PlaySe(SaveMenuSound Sound) override { m_Sounds.push_back(Sound); }
+    void Close(void) override { m_bIsClosed = true; }
+    bool IsGone(void) const override { return m_bIsClosed; }
+
+    void AddFile(int32_t Slot, int16_t Year)
+    {
+        auto File = std::make_unique<GameSaveData>();
+        File->Reset();
+        File->m_Date = { Year, 1, 1, 0, 0, 0, 0 };
+        m_Files[static_cast<size_t>(Slot)] = std::move(File);
+    }
+
+    std::array<std::unique_ptr<GameSaveData>, kSlotCount> m_Files;
+    std::array<bool, SaveloadMenuRootSequence::kRowCount> m_Usable = {};
+    std::vector<SystemMessage> m_Messages;
+    std::vector<SaveMenuSound> m_Sounds;
+    std::string m_Log;
+    int32_t m_DamagedSlot = -1;
+    int32_t m_Chosen = -1;
+    int32_t m_ShownRows = 0;
+    bool m_bCanSave = true;
+    bool m_bIsMessageOpen = false;
+    bool m_bSaysYes = true;
+    bool m_bIsClosed = false;
+};
+
+struct SaveMenuBench
+{
+    static constexpr float kFrame = 1.0f / 60.0f;
+
+    SaveMenuBench(SaveloadMenuRootSequence::Mode Purpose, int32_t FirstSlot) : m_Menu(m_View, Purpose, { FirstSlot, FirstSlot != 0 }) {}
+
+    void Step(const MenuInput& Input = {}) { m_Menu.Update(Input, kFrame); }
+
+    void Press(uint8_t MenuInput::*Button)
+    {
+        MenuInput Input;
+        Input.m_bIsActive = true;
+        Input.*Button = BUTTON_PRESSED | BUTTON_HELD;
+        Step(Input);
+        Step();
+    }
+
+    /** @brief The player answers the message, and whatever follows by itself does. */
+    void Answer(bool SaysYes)
+    {
+        static constexpr int32_t kSecond = 60;
+
+        m_View.m_bSaysYes = SaysYes;
+        m_View.m_bIsMessageOpen = false;
+
+        for (int32_t Frame = 0; Frame < kSecond && !m_View.m_bIsMessageOpen; ++Frame)
+        {
+            Step();
+        }
+    }
+
+    FakeSaveView m_View;
+    SaveloadMenuRootSequence m_Menu;
+};
+
+static void TestSaveMenu(void)
+{
+    using Menu = SaveloadMenuRootSequence;
+    using Message = SystemMessage;
+    using Messages = std::vector<SystemMessage>;
+
+    // Saving begins at the newest file. Yes replaces it, after three quarters of a second, and the menu stays.
+    SaveMenuBench Saving(Menu::Mode::Save, 0);
+    Saving.m_View.AddFile(0, 2011);
+    Saving.m_View.AddFile(2, 2012);
+    Saving.m_Menu.Start();
+    CHECK(Saving.m_Menu.GetSelection() == 2 && Saving.m_View.m_ShownRows == 3 && Saving.m_View.m_Messages.empty());
+    Saving.Press(&MenuInput::m_PadDown); // it does not go round
+    CHECK(Saving.m_Menu.GetSelection() == 2);
+    Saving.Press(&MenuInput::m_PadDecide);
+    CHECK((Saving.m_View.m_Messages == Messages{ Message::Overwrite }) && !Saving.m_Menu.IsChoosing());
+    Saving.m_View.m_bIsMessageOpen = false;
+    Saving.Step();
+    Saving.Step();
+    static constexpr int32_t kFramesBefore = 44; // of 0.75 seconds
+
+    for (int32_t Frame = 0; Frame < kFramesBefore; ++Frame)
+    {
+        Saving.Step();
+    }
+
+    CHECK(Saving.m_View.m_Log.empty() && Saving.m_View.m_Messages.back() == Message::Saving);
+    Saving.Answer(true);
+    CHECK(Saving.m_View.m_Log == "S2" && Saving.m_View.m_Messages.back() == Message::Done && Saving.m_Menu.GetSlot() == 2);
+    CHECK(Saving.m_View.m_ShownRows == 4);
+
+    // An empty place asks something else. No leaves everything as it was, and so does a file that cannot be written.
+    Saving.m_View.m_bIsMessageOpen = false;
+    Saving.Press(&MenuInput::m_PadUp);
+    Saving.Press(&MenuInput::m_PadDecide);
+    CHECK(Saving.m_View.m_Messages.back() == Message::MakeNewFile);
+    Saving.Answer(false);
+    CHECK(Saving.m_View.m_Log == "S2" && Saving.m_Menu.IsChoosing());
+    Saving.m_View.m_bCanSave = false;
+    Saving.Press(&MenuInput::m_KeyDecide);
+    Saving.Answer(true);
+    CHECK(Saving.m_View.m_Log == "S2S1" && Saving.m_View.m_Messages.back() == Message::SaveFailed && Saving.m_Menu.GetSlot() == 2);
+    Saving.m_View.m_bIsMessageOpen = false;
+    Saving.Press(&MenuInput::m_PadCancel);
+    CHECK(Saving.m_Menu.IsDone() && Saving.m_View.m_Sounds.back() == SaveMenuSound::Close);
+
+    // Loading steps over what is not there, and a damaged file is not loaded.
+    SaveMenuBench Loading(Menu::Mode::Load, 0);
+    Loading.m_View.AddFile(0, 2012);
+    Loading.m_View.AddFile(2, 2011);
+    Loading.m_View.m_DamagedSlot = 2;
+    Loading.m_Menu.Start();
+    CHECK(Loading.m_Menu.GetSelection() == 0 && Loading.m_View.m_Usable[0] && !Loading.m_View.m_Usable[1]);
+    Loading.Press(&MenuInput::m_StickDown);
+    CHECK(Loading.m_Menu.GetSelection() == 2 && Loading.m_View.m_Chosen == 2);
+    Loading.Press(&MenuInput::m_PadDecide);
+    Loading.Answer(true);
+    CHECK((Loading.m_View.m_Messages == Messages{ Message::LoadThis, Message::Loading, Message::CannotBeLoaded }));
+    Loading.m_View.m_bIsMessageOpen = false;
+
+    MenuInput Mouse;
+    Mouse.m_bIsActive = true;
+    Mouse.m_bHasMouseMoved = true;
+    Mouse.m_MouseY = 1.0f; // the empty one
+    Loading.Step(Mouse);
+    CHECK(Loading.m_Menu.GetSelection() == 2);
+    Mouse.m_MouseY = 0.0f;
+    Mouse.m_MouseLeft = BUTTON_PRESSED;
+    Loading.Step(Mouse);
+    CHECK(Loading.m_View.m_Messages.back() == Message::LoadThis);
+    Loading.Answer(true);
+    CHECK(Loading.m_View.m_Log == "L0" && !Loading.m_Menu.IsDone());
+    Loading.Answer(true);
+    CHECK(Loading.m_Menu.IsDone() && Loading.m_Menu.GetSlot() == 0);
+
+    // The other three files, and leaving without one.
+    SaveMenuBench Other(Menu::Mode::Load, 3);
+    Other.m_View.AddFile(4, 2015);
+    Other.m_Menu.Start();
+    CHECK((Other.m_View.m_Messages == Messages{ Message::HasOtherFiles }) && Other.m_Menu.GetSelection() == 1);
+    Other.m_View.m_bIsMessageOpen = false;
+    Other.Press(&MenuInput::m_KeyCancel);
+    CHECK(Other.m_Menu.IsDone() && Other.m_Menu.GetSlot() == Menu::kNoSlot);
+
+    // What the rows say.
+    static constexpr GameSaveDate kDate = { 2021, 4, 23, 7, 8, 9, 5 };
+    CHECK(MakeDateText(kDate, TextLanguage::English) == "04/23/2021 07:08:09");
+    CHECK(MakeDateText(kDate, TextLanguage::German) == "23/04/2021 07:08:09");
+    CHECK(MakeDateText(kDate, TextLanguage::Korean) == "2021/04/23 07:08:09");
+    CHECK(MakePlayTimeText(3661.9) == "01:01:01" && MakePlayTimeText(1.0e9) == "99:59:59" && MakePlayTimeText(-1.0) == "00:00:00");
+}
+
+/** @brief A mail box can be used on its map once the script says so, by whoever stands before it and looks at it. */
+static void TestFlagPoints(void)
+{
+    static constexpr float kFrame = 1.0f / 60.0f;
+
+    FlagPoint Box = {};
+    Box.m_Number = 13001;
+    Box.m_NameText = 7;
+    strcpy_s(Box.m_Map, "a_map_01");
+    Box.m_Place[0] = 10.0f;
+    Box.m_PlayerPlace[0] = 10.0f;
+    Box.m_PlayerPlace[2] = -1.0f;
+    Box.m_AngleDegrees = 90.0f;
+    FlagPoint Elsewhere = Box;
+    Elsewhere.m_Number = 13002;
+    strcpy_s(Elsewhere.m_Map, "a_map_02");
+    FlagPoint Boat = Box;
+    Boat.m_Number = 1;
+    Boat.m_Kind = 1;
+    const FlagPoint Points[] = { Box, Elsewhere, Boat };
+
+    FlagPoints Boxes;
+    ActionTargets& Targets = ActionTargets::GetInstance();
+    Targets.Clear();
+    Boxes.SetPoints(Points);
+    Boxes.BeginMap("A_MAP_01");
+
+    // The box looks to the right, so the player stands there and looks to the left. The turn is 90 degrees about the vertical axis.
+    const std::optional<tp::K_MATH::CMatrix> Start = Boxes.FindPlayerPlace(13001);
+    CHECK(Start && fabsf(Start->GetColumn(2).m_X - 1.0f) < 1.0e-5f && Start->GetColumn(3).m_X == 10.0f && Start->GetColumn(3).m_Z == -1.0f);
+    CHECK(!Boxes.FindPlayerPlace(1) && !Boxes.FindPlayerPlace(13009) && Boxes.Find(1) != nullptr);
+
+    tp::K_MATH::CMatrix Player = tp::K_MATH::MakeRotationY(std::numbers::pi_v<float> / 2.0f);
+    Player.SetColumn(tp::K_MATH::kTranslationColumn, { 9.0f, 0.0f, 0.0f });
+    const auto FindAt = [&](const tp::K_MATH::CMatrix& Place)
+    {
+        Targets.Update(&Place, 0.0f, false);
+        return Boxes.FindUsable();
+    };
+
+    CHECK(!FindAt(Player));
+    Boxes.SetActive(13002, true);
+    CHECK(!FindAt(Player));
+    Boxes.SetActive(13001, true);
+    CHECK(FindAt(Player) == 13001 && Targets.GetTargets().size() == 1);
+    Boxes.SetActive(13001, true); // twice is once
+    CHECK(Targets.GetTargets().size() == 1 && Targets.GetTargets()[0].m_Id == 43000);
+
+    tp::K_MATH::CMatrix Away = tp::K_MATH::MakeRotationY(-std::numbers::pi_v<float> / 2.0f);
+    Away.SetColumn(tp::K_MATH::kTranslationColumn, { 9.0f, 0.0f, 0.0f });
+    CHECK(!FindAt(Away));
+    Away = Player;
+    Away.SetColumn(tp::K_MATH::kTranslationColumn, { 8.0f, 0.0f, 0.0f });
+    CHECK(!FindAt(Away));
+
+    // After it was used it rests for 1.2 seconds.
+    Boxes.Rest();
+    CHECK(!FindAt(Player));
+    static constexpr int32_t kRestFrames = 73;
+
+    for (int32_t Frame = 0; Frame < kRestFrames; ++Frame)
+    {
+        Boxes.Update(kFrame);
+    }
+
+    CHECK(FindAt(Player) == 13001);
+    Boxes.SetActive(13001, false);
+    CHECK(!FindAt(Player) && Targets.GetTargets().empty());
+    Boxes.SetActive(13001, true);
+    Boxes.EndMap();
+    CHECK(!FindAt(Player) && Targets.GetTargets().empty());
+}
+
 /** @brief On the way to ending E there is no new game, and a message says so. */
 static void TestTitleLocked(void)
 {
@@ -4956,6 +5320,48 @@ static bool IsNear(const tp::K_MATH::CVector& Left, const tp::K_MATH::CVector& R
     return fabsf(Left.m_X - Right.m_X) < kTolerance && fabsf(Left.m_Y - Right.m_Y) < kTolerance && fabsf(Left.m_Z - Right.m_Z) < kTolerance;
 }
 
+/** @brief An effect at an actor: along the actor's axes, on the floor if it is to be there, and turned with it. */
+static void TestEffectPlace(void)
+{
+    static constexpr float kQuarter = std::numbers::pi_v<float> / 2.0f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Square = World.Load(MakeCollisionFile(20.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    PlacedCollision Floor;
+    World.PlaceMovable(Square, CollisionGroup::Floor, {}, Floor);
+
+    // It stands half a metre over the floor and looks along x.
+    CActorModelBase Actor;
+    tp::K_MATH::CMatrix Place = tp::K_MATH::MakeRotationY(kQuarter);
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, { 1.0f, 0.5f, 2.0f });
+    Actor.SetMatrix(Place);
+
+    alignas(4) uint8_t Bytes[sizeof(snow::EffectPlace)] = {};
+    auto& Wanted = *reinterpret_cast<snow::EffectPlace*>(Bytes);
+    Wanted.m_Offset[2] = 3.0f;
+    Wanted.m_Angles[1] = 90.0f;
+    tp::K_MATH::CMatrix Found = Actor.GetEffects().FindPlace(Wanted);
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kTranslationColumn), { 4.0f, 0.5f, 2.0f }));
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kForwardColumn), { 0.0f, 0.0f, -1.0f }));
+
+    Wanted.m_bOnFloor = 1;
+    Wanted.m_FloorAbove = 1.0f;
+    Wanted.m_FloorDepth = 2.0f;
+    Found = Actor.GetEffects().FindPlace(Wanted);
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kTranslationColumn), { 4.0f, 0.0f, 2.0f }));
+
+    // The floor is half a metre under it, but only a quarter is looked at.
+    Wanted.m_FloorDepth = 1.25f;
+    Found = Actor.GetEffects().FindPlace(Wanted);
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kTranslationColumn), { 4.0f, 0.5f, 2.0f }));
+
+    World.Remove(Floor);
+    World.Unload(Square);
+
+    CHECK(snow::GroundMaterials::ToMaterial(-1) == snow::GroundMaterial::Stone);
+    CHECK(snow::GroundMaterials::ToMaterial(99) == snow::GroundMaterial::Pipe);
+}
+
 static void TestCollisionWorld(void)
 {
     static constexpr uint32_t kFloor = ToMask(CollisionGroup::Floor);
@@ -6244,6 +6650,9 @@ int main(void)
     TestInfoWindowText();
     TestInfoWindow();
     TestSaveData();
+    TestSaveFolder();
+    TestSaveMenu();
+    TestFlagPoints();
     TestInput();
     TestFont();
     TestZstdVersion();
@@ -6256,6 +6665,7 @@ int main(void)
     TestSunDirection();
     TestCollisionFile();
     TestCollisionWorld();
+    TestEffectPlace();
     TestCollisionGrid();
     TestCollisionVolumes();
     TestAbandonedPack();

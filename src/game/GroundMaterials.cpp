@@ -5,7 +5,6 @@
 
 #include "capgras/ByteRange.h"
 #include "game/AssetManager.h"
-#include "game/CActor.h"
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/xon/ResXon.h"
@@ -25,13 +24,20 @@ struct GroundMaterialPackage
         tp::fnd::RelPtr<char> m_Sounds[static_cast<size_t>(GroundMaterial::Count)];
     };
 
-    uint32_t m_EffectCount; // sets of effects, which are read elsewhere (0x14063C980)
-    tp::fnd::RelPtr<uint8_t> m_Effects;
+    /** @brief One look for every material. */
+    struct StepEffects
+    {
+        tp::xon::hash_utf8_ptr m_Name;
+        EffectLook m_Looks[static_cast<size_t>(GroundMaterial::Count)];
+    };
+
+    uint32_t m_EffectCount;
+    tp::fnd::RelPtr<StepEffects> m_Effects; // by hash
     uint32_t m_SoundCount;
     tp::fnd::RelPtr<StepSounds> m_Sounds; // by hash
 };
 
-static_assert(sizeof(GroundMaterialPackage::StepSounds) == 68);
+static_assert(sizeof(GroundMaterialPackage::StepEffects) == 1088 && sizeof(GroundMaterialPackage::StepSounds) == 68);
 
 static constexpr const char* kParamPack = "param/xon/player_param";
 static constexpr const char* kMaterialFile = "ground_material_app.bxon";
@@ -51,42 +57,82 @@ void GroundMaterials::LoadFiles(void)
     }
 }
 
-const char* GroundMaterials::FindStepSound(const char* SetName, GroundMaterial Material) const noexcept
+/** @brief The file, while it is there and whole. Ours. */
+struct OpenTable
 {
-    const auto* const pFile =
-        m_Files && m_Files->IsReady() ? dynamic_cast<const tp::xon::ResXon*>(m_Files->Find(tp::fnd::HashTextPtr(kMaterialFile))) : nullptr;
-    const auto* const pPackage = pFile != nullptr ? pFile->GetPayload<GroundMaterialPackage>() : nullptr;
-
-    if (pPackage == nullptr || Material >= GroundMaterial::Count)
+    explicit OpenTable(const tp::res::ResourcePack* pFiles)
     {
-        return nullptr;
+        if (pFiles != nullptr && pFiles->IsReady())
+        {
+            m_pFile = dynamic_cast<const tp::xon::ResXon*>(pFiles->Find(tp::fnd::HashTextPtr(kMaterialFile)));
+            m_pPackage = m_pFile != nullptr ? m_pFile->GetPayload<GroundMaterialPackage>() : nullptr;
+        }
     }
 
-    const capgras::ByteRange Bytes(pFile->GetHeader().data(), pFile->GetHeader().size());
-
-    if (!Bytes.ContainsArray(pPackage->m_Sounds.Get(), pPackage->m_SoundCount))
+    /** @brief One of the Count sets behind First, or null. */
+    template <typename T>
+    const T* FindSet(const T* First, uint32_t Count, const char* Name) const noexcept
     {
-        return nullptr;
+        if (Name == nullptr || !GetBytes().ContainsArray(First, Count))
+        {
+            return nullptr;
+        }
+
+        const std::span<const T> Sets(First, Count);
+        const uint32_t Hash = tp::fnd::HashTextPtr(Name).GetHash();
+        const auto Found = std::find_if(Sets.begin(), Sets.end(), [Hash](const T& Set) { return Set.m_Name.m_Hash == Hash; });
+
+        return Found != Sets.end() ? &*Found : nullptr;
     }
 
-    const std::span<const GroundMaterialPackage::StepSounds> Sets(pPackage->m_Sounds.Get(), pPackage->m_SoundCount);
-    const uint32_t Hash = tp::fnd::HashTextPtr(SetName).GetHash();
-    const auto Found = std::find_if(Sets.begin(), Sets.end(), [Hash](const auto& Set) { return Set.m_Name.m_Hash == Hash; });
-    const char* const Sound = Found != Sets.end() ? Found->m_Sounds[static_cast<size_t>(Material)].Get() : nullptr;
+    /** @brief Whether something can be read there that is no empty text. */
+    bool IsName(const char* Text) const noexcept { return Text != nullptr && GetBytes().ContainsText(Text) && *Text != '\0'; }
 
-    return Sound != nullptr && Bytes.ContainsText(Sound) && *Sound != '\0' ? Sound : nullptr;
+    capgras::ByteRange GetBytes(void) const noexcept { return { m_pFile->GetHeader().data(), m_pFile->GetHeader().size() }; }
+
+    const tp::xon::ResXon* m_pFile = nullptr;
+    const GroundMaterialPackage* m_pPackage = nullptr;
+};
+
+GroundMaterial GroundMaterials::ToMaterial(int32_t Number) noexcept
+{
+    return static_cast<GroundMaterial>(std::clamp(Number, 0, static_cast<int32_t>(GroundMaterial::Count) - 1));
 }
 
-void GroundMaterials::PlayStep(CActor& Actor, const char* SetName) const
+void GroundMaterials::EndMap(void) noexcept
 {
-    static constexpr int32_t kLastMaterial = static_cast<int32_t>(GroundMaterial::Count) - 1;
+    m_Settings.m_bIgnoresWater = false;
+    m_Settings.m_bHidesFootEffects = false;
+}
 
-    const int32_t Material = std::clamp(Actor.GetFloor().m_Material, 0, kLastMaterial);
+const EffectLook* GroundMaterials::FindEffect(const char* SetName, GroundMaterial Material) const noexcept
+{
+    const OpenTable Table(m_Files.Get());
 
-    if (const char* const Sound = FindStepSound(SetName, static_cast<GroundMaterial>(Material)))
+    if (Table.m_pPackage == nullptr || Material >= GroundMaterial::Count)
     {
-        Actor.PlaySe(Sound);
+        return nullptr;
     }
+
+    const auto* const pSet = Table.FindSet(Table.m_pPackage->m_Effects.Get(), Table.m_pPackage->m_EffectCount, SetName);
+    const EffectLook* const pLook = pSet != nullptr ? &pSet->m_Looks[static_cast<size_t>(Material)] : nullptr;
+
+    return pLook != nullptr && Table.IsName(pLook->m_Name.Get()) ? pLook : nullptr;
+}
+
+const char* GroundMaterials::FindStepSound(const char* SetName, GroundMaterial Material) const noexcept
+{
+    const OpenTable Table(m_Files.Get());
+
+    if (Table.m_pPackage == nullptr || Material >= GroundMaterial::Count)
+    {
+        return nullptr;
+    }
+
+    const auto* const pSet = Table.FindSet(Table.m_pPackage->m_Sounds.Get(), Table.m_pPackage->m_SoundCount, SetName);
+    const char* const Sound = pSet != nullptr ? pSet->m_Sounds[static_cast<size_t>(Material)].Get() : nullptr;
+
+    return Table.IsName(Sound) ? Sound : nullptr;
 }
 
 } // namespace snow

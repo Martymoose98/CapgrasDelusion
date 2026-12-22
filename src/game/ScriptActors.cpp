@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <numbers>
 #include <utility>
 
 #include "capgras/Log.h"
@@ -13,6 +14,7 @@
 #include "game/CollisionWorld.h"
 #include "game/EnemyGroups.h"
 #include "game/PlayableManager.h"
+#include "game/ScriptCallbacks.h"
 #include "libtp/fwk/ResourceManager.h"
 
 /** @brief The sheets of a kind and the columns that matter here; read at the addresses in ScriptActors::Put. */
@@ -295,6 +297,31 @@ static tp::K_MATH::CMatrix FindNearestFloor(const tp::K_MATH::CMatrix& Place)
     return Result;
 }
 
+/**
+ * @brief How fast people are. Retail has it by the class of the model (0x14110AC40). All 58 models of the table of people turn alike, half a
+ * circle a second (measured). How fast they walk is in their motions; these numbers only say how long a script waits for them. So ours
+ * goes by the name: most have a letter for their age behind the one for where they live.
+ */
+static RunnerSpeeds GetSpeedsOfPeople(std::string_view Model) noexcept
+{
+    static constexpr float kTurn = std::numbers::pi_v<float>;
+    static constexpr float kSideTurn = 0.17453293f;
+    static constexpr RunnerSpeeds kOthers = { 1.16f, 5.2f, kTurn, kSideTurn };
+    static constexpr RunnerSpeeds kChildren = { 1.04f, 3.32f, kTurn, kSideTurn };
+    static constexpr RunnerSpeeds kOld = { 0.75f, 1.76f, kTurn, kSideTurn };
+    static constexpr size_t kAge = 1;
+    static constexpr size_t kShortNames = 6; // three letters and a number
+
+    if (Model.starts_with("yonah") || Model.starts_with("YONAH"))
+    {
+        return kChildren;
+    }
+
+    const int Age = Model.size() == kShortNames ? tolower(static_cast<unsigned char>(Model[kAge])) : 0;
+
+    return Age == 'c' ? kChildren : Age == 'o' ? kOld : kOthers;
+}
+
 CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const tp::K_MATH::CMatrix& Place)
 {
     const bool IsPerson = What == Kind::Unique;
@@ -327,6 +354,7 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
         auto& Person = static_cast<CActorHumanNpc&>(*pActor);
         Person.SetTalkDistance(Somebody.m_TalkDistance);
         Person.SetStanding(Standing);
+        Person.GetRunner().SetSpeeds(GetSpeedsOfPeople(Somebody.m_Name));
         const tp::K_MATH::CVector Position = pActor->GetPosition();
         capgras::Log("%s, number %d, is at (%.2f %.2f %.2f)", std::string(Somebody.m_Name).c_str(), Number, Position.m_X, Position.m_Y,
                      Position.m_Z);
@@ -381,7 +409,14 @@ bool ScriptActors::PlayMotion(int32_t Number, std::string_view Motion, int32_t C
         capgras::Log("number %d has no motion %s", Number, std::string(Motion).c_str());
     }
 
-    pPerson->PlayForScript(Named, Count, pFunction);
+    snow::ScriptAction Action = { .m_Kind = snow::ScriptAction::Kind::PlayMotion, .m_Count = Count, .m_Motion = std::string(Motion) };
+
+    if (pFunction != nullptr && *pFunction != '\0')
+    {
+        Action.m_OnDone = [Name = std::string(pFunction)](void) { ScriptCallbacks::GetInstance().Request(Name.c_str()); };
+    }
+
+    pPerson->DoForScript(Action);
 
     return true;
 }

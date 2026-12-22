@@ -10,11 +10,14 @@
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
 #include "game/CAudioMan.h"
+#include "game/CEventMan.h"
 #include "game/CLightMan.h"
+#include "game/CSaveDataMan.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
+#include "game/FlagPoints.h"
 #include "game/GameDifficult.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
@@ -25,6 +28,7 @@
 #include "game/SnowEffectMan.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/StageWind.h"
+#include "game/StateMessages.h"
 #include "game/WeaponMan.h"
 #include "game/WindAreaSettingMan.h"
 
@@ -49,7 +53,7 @@ static bool AreFilesLoading(void)
 {
     return StageEnvironmentManager::GetInstance().IsLoading() || snow::WindAreaSettingMan::GetInstance().IsLoading() ||
            snow::app_physics_bone_manager::GetInstance().IsLoading() || CSnowCamera::GetInstance().AreFilesLoading() ||
-           WeaponMan::GetInstance().AreFilesLoading();
+           WeaponMan::GetInstance().AreFilesLoading() || FlagPoints::GetInstance().IsLoading();
 }
 
 void CGameTask::Update(float DeltaSeconds)
@@ -94,10 +98,11 @@ void CGameTask::Update(float DeltaSeconds)
             CSnowCamera::GetInstance().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
+            FlagPoints::GetInstance().LoadFiles();
 
             if (!CScriptMan::GetInstance().IsRunningPhases())
             {
-                CScriptMan::GetInstance().Load(m_MapName.c_str());
+                CScriptMan::GetInstance().Load(CScriptMan::FindName(m_MapName).c_str());
             }
         }
 
@@ -167,19 +172,28 @@ void CGameTask::Update(float DeltaSeconds)
     case Step::MapLeft:
         capgras::NotBuilt(0x14070D9B0, "CGameTask::Update: all of a frame of the game but its actors");
 
-        // Whatever is paused, the player's hands are tied: a talk, for one. 0x1406BCB40 (read); that the camera's are too is inferred.
-        if (CScriptMan::GetInstance().GetPause() != 0)
+        // Whatever is paused, the player's hands are tied: a talk or a scene, for one. 0x1406BCB40 (read); that the camera's are too is
+        // inferred.
+        if (CScriptMan::GetInstance().GetPause() != 0 || CEventMan::GetInstance().IsRunning())
         {
             m_PlayerInput = {};
         }
 
         Players.SetInput(m_PlayerInput);
+        FlagPoints::GetInstance().Update(DeltaSeconds);
 
         // Retail's player does this in 0x1406B3280 (read), and not while it does something that must not be interrupted.
-        if (m_PlayerInput.m_bUsePressed && ActionTargets::GetInstance().Press(Players.GetPlayer()))
+        if (m_PlayerInput.m_bUsePressed && UseMailBox())
+        {
+            capgras::Log("the player opens the mail box");
+        }
+        else if (m_PlayerInput.m_bUsePressed && ActionTargets::GetInstance().Press(Players.GetPlayer()))
         {
             capgras::Log("the player uses what is there");
         }
+
+        // Everything else goes by the clock of the scene while there is one.
+        DeltaSeconds = CEventMan::GetInstance().Execute(DeltaSeconds);
 
         UpdateActors(DeltaSeconds);
         SnowEffectMan::GetInstance().Update(DeltaSeconds);
@@ -197,6 +211,21 @@ void CGameTask::Update(float DeltaSeconds)
         m_Step = Step::MapNamed;
         break;
     }
+}
+
+/** @brief A mail box in reach opens the menu for saving: 0x1403B92E0, which retail's target calls, and 0x1406CC420 (read). */
+bool CGameTask::UseMailBox(void)
+{
+    FlagPoints& Points = FlagPoints::GetInstance();
+    const std::optional<int32_t> SavePoint = Points.FindUsable();
+
+    if (SavePoint)
+    {
+        CSaveDataMan::GetInstance().BeginSave(*SavePoint);
+        Points.Rest();
+    }
+
+    return SavePoint.has_value();
 }
 
 /**
@@ -251,6 +280,7 @@ void CGameTask::BeginMap(void)
 
     if (m_Entrance)
     {
+        FlagPoints::GetInstance().BeginMap(m_MapName);
         PlacePlayer();
     }
 
@@ -278,7 +308,11 @@ void CGameTask::PlacePlayer(void)
 
     tp::K_MATH::CMatrix Place;
 
-    if (!Scripts.FindPoint(std::max(*m_Entrance, kFirstEntrance), Place))
+    if (const std::optional<tp::K_MATH::CMatrix> MailBox = FlagPoints::GetInstance().FindPlayerPlace(*m_Entrance))
+    {
+        Place = *MailBox;
+    }
+    else if (!Scripts.FindPoint(std::max(*m_Entrance, kFirstEntrance), Place))
     {
         capgras::Log("%s has no entrance %d", m_MapName.c_str(), *m_Entrance);
     }
@@ -300,8 +334,9 @@ void CGameTask::UpdateCamera(float DeltaSeconds)
     {
         CSnowCamera::GetInstance().SetInput(m_PlayerInput);
         LevelCameras::GetInstance().Update();
-        CameraManager::GetInstance().Update(DeltaSeconds);
     }
+
+    CameraManager::GetInstance().Update(DeltaSeconds);
 }
 
 void CGameTask::UpdateActors(float DeltaSeconds)
@@ -312,6 +347,7 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     snow::WindAreaSettingMan::GetInstance().Update(DeltaSeconds);
     DamageMan::GetInstance().Clear();
     Actors.DeleteRemoved();
+    StateMessages::GetInstance().Update(DeltaSeconds);
     Actors.PrepareExecute(DeltaSeconds);
     Players.Update(DeltaSeconds);
     Players.UpdateModel(DeltaSeconds);
@@ -322,12 +358,19 @@ void CGameTask::UpdateActors(float DeltaSeconds)
 
     for (const std::unique_ptr<CActor>& Actor : Actors.GetActors())
     {
+        Actor->UpdateEffects();
         Actor->UpdateSound();
     }
 
     if (snow::ActorPlayable* const pPlayer = Players.GetPlayer())
     {
+        pPlayer->UpdateEffects();
         pPlayer->UpdateSound();
+    }
+
+    if (snow::ActorWhiteBook* const pBook = Players.GetBook())
+    {
+        pBook->UpdateEffects();
     }
 }
 
@@ -340,12 +383,15 @@ void CGameTask::Draw(void)
 /** @brief The part of 0x1407103A0 (read) that has to do with the level. */
 void CGameTask::ReleaseMap(void)
 {
+    CEventMan::GetInstance().Release(0);
+    FlagPoints::GetInstance().EndMap();
     ScriptSounds::GetInstance().EndMap();
     CAudioMan::GetInstance().EndMap();
 
     // Retail keeps the player for the next map unless somebody else is played there.
     snow::PlayableManager::GetInstance().RemovePlayer();
     CameraManager::GetInstance().Remove(CSnowCamera::GetInstance());
+    StateMessages::GetInstance().Clear();
     DamageMan::GetInstance().Clear();
     LevelCameras::GetInstance().Unload();
     ActorMan::GetInstance().DeleteAll();
@@ -355,6 +401,7 @@ void CGameTask::ReleaseMap(void)
     StageWind::GetInstance().Clear();
     EnvironmentAreas::GetInstance().Clear();
     SnowEffectMan::GetInstance().Clear();
+    snow::GroundMaterials::GetInstance().EndMap();
     BgManager::GetInstance().Unload();
     AssetManager::GetInstance().ReleaseMap();
 

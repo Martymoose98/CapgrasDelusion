@@ -1,0 +1,242 @@
+#include "game/EventSceneText.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <set>
+#include <string_view>
+
+#include "capgras/Log.h"
+
+using tp::K_MATH::CMatrix;
+using tp::K_MATH::CVector;
+
+static constexpr const char* kSeparators = " \t=,();\r\n\""; // 0x140B84CB8
+static constexpr float kSecondsPerFrame = 1.0f / 60.0f;      // 0x140ABDC14
+
+EventSceneLine::EventSceneLine(const std::string& Line)
+{
+    size_t First = Line.find_first_not_of(kSeparators);
+
+    while (First != std::string::npos)
+    {
+        const size_t End = Line.find_first_of(kSeparators, First);
+        m_Words.push_back(Line.substr(First, End - First));
+        First = Line.find_first_not_of(kSeparators, End);
+    }
+}
+
+float EventSceneLine::GetFloat(size_t Index, float Default) const noexcept
+{
+    const char* const pText = GetText(Index);
+    char* pEnd = nullptr;
+    const double Value = strtod(pText, &pEnd);
+
+    return pEnd != pText ? static_cast<float>(Value) : Default;
+}
+
+int32_t EventSceneLine::GetInt(size_t Index, int32_t Default) const noexcept
+{
+    static constexpr int kDecimal = 10;
+    static constexpr int kByPrefix = 0;
+
+    const std::string_view Text = GetText(Index);
+    char* pEnd = nullptr;
+    const long Value = strtol(Text.data(), &pEnd, Text.starts_with("0x") || Text.starts_with("0X") ? kByPrefix : kDecimal);
+
+    return pEnd != Text.data() ? static_cast<int32_t>(Value) : Default;
+}
+
+float EventSceneLine::GetSeconds(size_t Index) const noexcept
+{
+    return static_cast<float>(GetInt(Index)) * kSecondsPerFrame;
+}
+
+CMatrix EventPlace::GetMatrix(void) const noexcept
+{
+    return tp::K_MATH::MakeTransform(m_Offset, tp::K_MATH::MakeRotation(m_Angles), 1.0f);
+}
+
+static CVector GetVector(const EventSceneLine& Line)
+{
+    return { Line.GetFloat(0), Line.GetFloat(1), Line.GetFloat(2) };
+}
+
+/** @brief The text of a file, line by line, without those that say nothing. */
+static std::vector<EventSceneLine> SplitLines(std::span<const uint8_t> File)
+{
+    static constexpr size_t kLongestLine = 511;
+
+    const std::string_view Text(reinterpret_cast<const char*>(File.data()), File.size());
+    std::vector<EventSceneLine> Lines;
+
+    for (size_t First = 0; First < Text.size();)
+    {
+        const size_t End = std::min(Text.find('\n', First), Text.size());
+        const std::string_view Line = Text.substr(First, std::min(End - First, kLongestLine));
+        First = End + 1;
+
+        if (Line.empty() || Line.front() == '/' || Line.front() == '\r')
+        {
+            continue;
+        }
+
+        if (EventSceneLine Words{ std::string(Line) }; !Words.IsEmpty())
+        {
+            Lines.push_back(std::move(Words));
+        }
+    }
+
+    return Lines;
+}
+
+/** @brief The case 23 of 0x140378370 (read). The third number is the frame at which it ends. */
+static EventCamera ReadCamera(const EventSceneLine& Line)
+{
+    static constexpr std::string_view kEnding = ".emt";
+    static constexpr size_t kPlace = 3;
+
+    EventCamera Camera;
+    Camera.m_File = Line.GetText(0);
+
+    if (const size_t Ending = Camera.m_File.find(kEnding); Ending != std::string::npos)
+    {
+        Camera.m_File.resize(Ending);
+    }
+
+    const int32_t First = Line.GetInt(1);
+    Camera.m_Start = static_cast<float>(First) * kSecondsPerFrame;
+    Camera.m_Length = static_cast<float>(Line.GetInt(2) - First) * kSecondsPerFrame;
+
+    if (Line.GetCount() > kPlace)
+    {
+        const auto Get = [&Line](size_t Index) { return Line.GetFloat(kPlace + Index); };
+        Camera.m_Place.m_Offset = { Get(0), Get(1), Get(2) };
+        Camera.m_Place.m_Angles = { Get(3), Get(4), Get(5) };
+    }
+
+    return Camera;
+}
+
+/** @brief The case 24 of 0x140378370 (read): numbers from 0 on are the scene's own areas, those below 0 the map's. */
+static EventAreaChange ReadArea(const EventSceneLine& Line)
+{
+    static constexpr int32_t kEventNumbers = 64;
+    static constexpr size_t kWind = 4; // behind a switch of which nothing else is known
+    static constexpr size_t kCountWithWind = 5;
+
+    EventAreaChange Change;
+    const int32_t Number = Line.GetInt(0);
+    Change.m_Start = Line.GetSeconds(1);
+    Change.m_Seconds = Line.GetSeconds(2);
+
+    if (Number >= -kEventNumbers && Number <= kEventNumbers)
+    {
+        Change.m_Number = static_cast<uint32_t>(Number < 0 ? -Number : Number + kEventNumbers);
+    }
+
+    const bool HasOwnWind = Line.GetCount() >= kCountWithWind && Line.GetInt(kWind - 1) == 0;
+    Change.m_WindNumber = HasOwnWind ? static_cast<uint32_t>(Line.GetInt(kWind)) : Change.m_Number;
+
+    return Change;
+}
+
+/** @brief Reads line by line; what comes behind an actor, an effect or a camera moves it. */
+class TextReader
+{
+public:
+    void Read(const EventSceneLine& Line);
+
+    EventSceneText m_Result;
+
+private:
+    void EndBlock(void);
+
+    EventBlock m_Block;
+    EventPlace* m_pPlace = nullptr; // 0x143782C98: whom OFFSET, ROTATE and SCALE are about
+    bool m_bIsFirst = true;
+    float m_Length = 0.0f; // of the cuts so far; retail adds them up in a float
+    std::set<std::string> m_Unknown;
+};
+
+/** @brief Opcode 4 (read): a cut without a camera does not count. */
+void TextReader::EndBlock(void)
+{
+    if (m_bIsFirst)
+    {
+        m_Result.m_Scene = std::move(m_Block);
+    }
+    else if (!m_Block.m_Camera.m_File.empty())
+    {
+        m_Block.m_Beginning = m_Length;
+        m_Length = static_cast<float>(m_Length + m_Block.m_Camera.m_Length);
+        m_Result.m_Length = m_Length;
+        m_Result.m_Cuts.push_back(std::move(m_Block));
+    }
+
+    m_Block = {};
+    m_pPlace = nullptr;
+    m_bIsFirst = false;
+}
+
+void TextReader::Read(const EventSceneLine& Line)
+{
+    const std::string& Key = Line.GetKey();
+
+    if (Key.front() == '$')
+    {
+        EndBlock();
+    }
+    else if (Key == "OFFSET" || Key == "ROTATE" || Key == "SCALE")
+    {
+        if (m_pPlace != nullptr)
+        {
+            (Key == "OFFSET" ? m_pPlace->m_Offset : Key == "ROTATE" ? m_pPlace->m_Angles : m_pPlace->m_Scale) = GetVector(Line);
+        }
+    }
+    else if (Key == "CAMERA")
+    {
+        m_Block.m_Camera = ReadCamera(Line);
+        m_pPlace = &m_Block.m_Camera.m_Place;
+    }
+    else if (Key == "AREA")
+    {
+        m_Block.m_Areas.push_back(ReadArea(Line));
+    }
+    else if (Key == "FADE_IN" || Key == "FADE_OUT")
+    {
+        m_Block.m_Fades.push_back({ Line.GetInt(0), Key == "FADE_IN", Line.GetSeconds(1), Line.GetSeconds(2) });
+    }
+    else if (Key == "Z_NEAR")
+    {
+        m_Block.m_NearClip = Line.GetFloat(0);
+    }
+    else if (Key == "EFFECT_SPEED")
+    {
+        m_Block.m_EffectSpeed = Line.GetFloat(0, 1.0f);
+    }
+    else if (Key == "END_CUT")
+    {
+        m_Block.m_bIsLast = true;
+    }
+    else if (Key != "CUT_NAME" && Key != "TRANSLUCENT_SORT")
+    {
+        m_pPlace = nullptr;
+
+        if (m_Unknown.insert(Key).second)
+        {
+            capgras::Log("a scene has lines %s, which are not built", Key.c_str());
+        }
+    }
+}
+
+EventSceneText ReadEventSceneText(std::span<const uint8_t> File)
+{
+    TextReader Reader;
+
+    for (const EventSceneLine& Line : SplitLines(File))
+    {
+        Reader.Read(Line);
+    }
+
+    return std::move(Reader.m_Result);
+}

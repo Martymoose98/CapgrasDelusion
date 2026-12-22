@@ -107,6 +107,30 @@ A text can have tags in angle brackets (measured over the English files): in tal
 in: `<TEXT>`, `<DEC>`, `<ITEM>`, `<NUM>`, `<QUEST>`, `<WORD>`, `<KEYCONF>`. 1,977 rows call a function of the script, `<CB=name>`, before or
 after they are shown.
 
+### Signs for buttons and keys
+
+The character 1 and then a number, as one character, stand for a picture in the line. The number says what is to be done, not which button
+that is (0x14008F9A0, read):
+
+| Number | What it shows |
+|---|---|
+| 100 to 124 | a certain button of the pad, in the order of `ui_keyhelp_param` |
+| 125 to 139 | the button for one of 15 actions |
+| 140 to 150 | the key for walking and for what the pad has no button for |
+| 151 to 162 | the button on which a magic lies: 2, 1, 3, 4 and so on to 12; a crossed sign if on none |
+| 163 to 167 | the mouse |
+| 168 | the menu |
+| 169 to 180 | as 151 to 162, but as the button of the mouse that is held |
+| 181, 182 | the sticks for walking and for looking |
+| 183 to 207 | as 100 to 124, for keyboard and mouse |
+| 244 to 353 | a certain key, by the engine's key numbers |
+
+For an action the player's settings say which button of the pad or which key it is (+0x125 and +0x134 of the
+[system save](save_data.md); 0x14008EC00, read). A flag chooses between the two (0x14443E48C). It also lets the pad shake or not, so it says
+that the player uses a pad, and `_IsUserOperateWithPad` answers it. What sets it was not found: ours goes by what was used last, and a text
+that is open changes with it. The pictures are in `keyhelp_one`, `keyhelp_ps4` and `keyhelp_keyboard` of `ui/system`; their names are in
+`ui/ui_common_param`. Not built: other pictures for some keys of two kinds of keyboards, and the setting that exchanges the sticks.
+
 ## 3. The radio
 
 (All read, unless something else is said. The program has it in `RadioPlayer`, `RadioWindow` and `WindowRadioWidget`.)
@@ -191,6 +215,11 @@ the window closes (0x1404E17D0, 0x1404E1790). The function gets the number of th
 **Two talks belong to a person** (`_SetEventActionTalk`). The first is the one for the button. The second is a number of the **radio**: each
 time the player comes into their view, it is said with a chance of one in five, and then never again (0x140195131, 0x1402FE7A0).
 
+**Their view** is in columns 6 to 9 of the table `unique_npc_base`, twice a distance and a full angle in degrees (0x14041F8F0, 0x14019D1C0,
+read). In the first they notice the player; they lose them out of the second, whose distance is the sum of both. It goes from head to head,
+to the sides as far as up and down, and no wall may be between (0x1402B0020). Whoever has not been in the outer view a frame before is not
+noticed: who appears right in front of somebody hears nothing.
+
 In the place of a number a script can give a function of its own (`_SetEventActionCallback`: the person, which of the two talks, the
 function, two values for it; 0x1406F9170, read). It gets the person's number and the two values. From then on the script is busy with that
 person, and nobody can speak to them, until it says that it is over. The shopkeepers work that way (measured).
@@ -221,8 +250,22 @@ Column 1 is the place (0x1400BA190). Scripts nearly always ask for the third:
 | Place | Composition of `ui/tanda/event/event_caption` | What it is |
 |---|---|---|
 | 1 | `caption_a` for one line, `caption_b` for several | the middle of a black picture |
-| 2 | another widget, not built here | below the picture, with black belts: the subtitles of a scene |
+| 2 | `event` of `ui/tanda/event/event_tile` | below the picture, on a black belt: the subtitles of a scene |
 | 3 | `caption_a` with its stroke | as 1, a stroke below the line |
 | 4, 5 | `caption_a_w`, `caption_b_w` | as 1 and 3, dark on white |
 
 The player's setting for subtitles (+0x7C of the system save) is asked for the second place only: talks and radio always have their text.
+(Read; not built.)
+
+**The board** is what the second place is written on (`EventCaptionBoardWidget`): one belt above and one below the picture. A caption does
+not open it. The script does (`_OpenCaptionBoard`, 0x1404510F0), also where nothing is said and the player only shall not act, and without
+it nothing can be read. The text has no picture of coming and going: it stands there from the start of its sentence until the time of fading
+out is over (0x1400BA190). `_CloseCaptionBoard` closes belts and what is over the whole picture, `_CloseCaptionBoardOnlyBelt` the belts
+alone. There is a second pair of belts, wholly black instead of letting a fifth of the picture through, and a note about skipping at the
+top.
+
+## 7. Pages about playing
+
+They are information windows with numbers from 2000 on. A script opens one with `_Start2DInfo` and says afterwards with `_SetTutorial` that
+it has been there (128 flags at +0x7F0 of the save, 0x1403BE570, read); that the menu lists those pages is inferred. Where a page differs
+between pad and keyboard, the script asks `_IsUserOperateWithPad` and takes another number.

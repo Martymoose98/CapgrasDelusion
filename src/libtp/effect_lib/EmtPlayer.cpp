@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 namespace tp::effect_lib
 {
@@ -110,23 +111,78 @@ static float ReadSample(const Curve& Values, uint32_t Index) noexcept
     return (Values.m_Flags & Curve::Scaled) != 0 ? Result * Values.m_Factor + Values.m_Offset : Result;
 }
 
+static bool IsAnimation(const capgras::ByteRange& Bytes, const EmtHeader* Header) noexcept
+{
+    return Bytes.Contains(Header, sizeof(EmtHeader)) && memcmp(Header->m_Magic, kMagic, sizeof(kMagic)) == 0;
+}
+
+/** @brief How many nodes, or cameras, a table has whose curves are all in the file. */
+static uint32_t CountNodes(const capgras::ByteRange& Bytes, const EmtHeader* Header, const EmtHeader::Nodes* Table, uint32_t PerNode,
+                           uint32_t Needed) noexcept
+{
+    const EmtHeader::Length* const Length = Header->m_Length.Get();
+
+    if (PerNode < Needed || !Bytes.Contains(Length, sizeof(*Length)) || !Bytes.Contains(Table, sizeof(*Table)) ||
+        Length->m_FrameCount == 0 || !Bytes.ContainsArray(Table->m_Curves.Get(), uint64_t{ Table->m_Count } * PerNode))
+    {
+        return 0;
+    }
+
+    return Table->m_Count;
+}
+
+/** @brief A node has a length of its own from version 1.2 on; before, the file has one for all. In 0x1403D01F0 (read). */
+static uint32_t GetFrameCountOf(const capgras::ByteRange& Bytes, const EmtHeader* Header, const EmtHeader::Nodes* Table,
+                                uint32_t Node) noexcept
+{
+    static constexpr uint32_t kMajorBits = 8;
+    static constexpr uint32_t kFirstWithOwnLengths = 0x102;
+
+    const uint32_t Version = uint32_t{ Header->m_VersionMajor } << kMajorBits | Header->m_VersionMinor;
+    const bool HasOwn = Version >= kFirstWithOwnLengths && Bytes.ContainsArray(Table->m_Lengths.Get(), Table->m_Count);
+
+    return HasOwn ? Table->m_Lengths.Get()[Node].m_FrameCount : Header->m_Length.Get()->m_FrameCount;
+}
+
+bool EmtCurves::Set(const capgras::ByteRange& Bytes, const EmtHeader* Header, const EmtHeader::Nodes* Table, uint32_t PerNode, uint32_t Node,
+                    uint32_t Needed)
+{
+    m_Curves.clear();
+    m_FrameCount = 0;
+
+    if (!IsAnimation(Bytes, Header) || Node >= CountNodes(Bytes, Header, Table, PerNode, Needed))
+    {
+        return false;
+    }
+
+    const uint32_t FrameCount = GetFrameCountOf(Bytes, Header, Table, Node);
+    const auto* const Curves = Table->m_Curves.Get() + size_t{ Node } * PerNode;
+    std::vector<const Curve*> Found;
+
+    for (uint32_t Index = 0; Index < Needed; ++Index)
+    {
+        Found.push_back(Curves[Index].Get());
+
+        if (FrameCount == 0 || !IsPlayable(Bytes, Found.back(), FrameCount))
+        {
+            return false;
+        }
+    }
+
+    m_Curves = std::move(Found);
+    m_FrameCount = FrameCount;
+
+    return true;
+}
+
 uint32_t CEmtPlayer::GetNodeCount(const capgras::ByteRange& Bytes, const EmtHeader* Header) noexcept
 {
-    if (!Bytes.Contains(Header, sizeof(EmtHeader)) || memcmp(Header->m_Magic, kMagic, sizeof(kMagic)) != 0)
-    {
-        return 0;
-    }
+    return IsAnimation(Bytes, Header) ? CountNodes(Bytes, Header, Header->m_Nodes.Get(), Header->m_CurvesPerNode, CurveIndex_Count) : 0;
+}
 
-    const EmtHeader::Length* const Length = Header->m_Length.Get();
-    const EmtHeader::Nodes* const Nodes = Header->m_Nodes.Get();
-
-    if (Header->m_CurvesPerNode < CurveIndex_Count || !Bytes.Contains(Length, sizeof(*Length)) || !Bytes.Contains(Nodes, sizeof(*Nodes)) ||
-        Length->m_FrameCount == 0 || !Bytes.ContainsArray(Nodes->m_Curves.Get(), uint64_t{ Nodes->m_Count } * Header->m_CurvesPerNode))
-    {
-        return 0;
-    }
-
-    return Nodes->m_Count;
+uint32_t CEmtCameraPlayer::GetCameraCount(const capgras::ByteRange& Bytes, const EmtHeader* Header) noexcept
+{
+    return IsAnimation(Bytes, Header) ? CountNodes(Bytes, Header, Header->m_Cameras.Get(), Header->m_CurvesPerCamera, CurveIndex_Count) : 0;
 }
 
 const char* CEmtPlayer::GetNodeName(const capgras::ByteRange& Bytes, const EmtHeader* Header, uint32_t Node) noexcept
@@ -152,33 +208,23 @@ const char* CEmtPlayer::GetNodeName(const capgras::ByteRange& Bytes, const EmtHe
 
 CEmtPlayer::CEmtPlayer(const capgras::ByteRange& Bytes, const EmtHeader* Header, uint32_t Node) noexcept
 {
-    if (Node >= GetNodeCount(Bytes, Header))
+    if (IsAnimation(Bytes, Header))
     {
-        return;
+        m_Curves.Set(Bytes, Header, Header->m_Nodes.Get(), Header->m_CurvesPerNode, Node, CurveIndex_Count);
     }
-
-    const EmtHeader::Length* const Length = Header->m_Length.Get();
-    const auto* const Curves = Header->m_Nodes.Get()->m_Curves.Get() + size_t{ Node } * Header->m_CurvesPerNode;
-    const Curve* Found[CurveIndex_Count] = {};
-
-    for (int Index = 0; Index < CurveIndex_Count; ++Index)
-    {
-        Found[Index] = Curves[Index].Get();
-
-        if (!IsPlayable(Bytes, Found[Index], Length->m_FrameCount))
-        {
-            return;
-        }
-    }
-
-    std::copy(std::begin(Found), std::end(Found), std::begin(m_pCurves));
-    m_FrameCount = Length->m_FrameCount;
 }
 
-/** @brief The samples on both sides of a time. 0x1408CBE00 (read). */
-void CEmtPlayer::GetSamples(int Index, float Frame, float& Now, float& Next) const noexcept
+CEmtCameraPlayer::CEmtCameraPlayer(const capgras::ByteRange& Bytes, const EmtHeader* Header, uint32_t Camera)
 {
-    const Curve& Values = *m_pCurves[Index];
+    if (IsAnimation(Bytes, Header))
+    {
+        m_Curves.Set(Bytes, Header, Header->m_Cameras.Get(), Header->m_CurvesPerCamera, Camera, CurveIndex_Count);
+    }
+}
+
+void EmtCurves::GetSamples(uint32_t Index, float Frame, float& Now, float& Next) const noexcept
+{
+    const Curve& Values = *m_Curves[Index];
 
     if ((Values.m_Flags & Curve::Constant) != 0)
     {
@@ -207,37 +253,61 @@ void CEmtPlayer::GetSamples(int Index, float Frame, float& Now, float& Next) con
     Next = bHolds ? Now : ReadSample(Values, First + 1);
 }
 
-float CEmtPlayer::GetValue(int Index, float Frame) const noexcept
+/** @brief How far a time is behind its frame. */
+static float GetFraction(float Frame) noexcept
+{
+    return Frame - static_cast<float>(static_cast<int>(Frame));
+}
+
+float EmtCurves::GetValue(uint32_t Index, float Frame) const noexcept
 {
     float Now = 0.0f;
     float Next = 0.0f;
     GetSamples(Index, Frame, Now, Next);
 
-    return Now + (Next - Now) * (Frame - static_cast<float>(static_cast<int>(Frame)));
+    return Now + (Next - Now) * GetFraction(Frame);
+}
+
+K_MATH::CVector EmtCurves::GetVector(uint32_t First, float Frame) const noexcept
+{
+    return { GetValue(First, Frame), GetValue(First + 1, Frame), GetValue(First + 2, Frame) };
+}
+
+K_MATH::CQuaternion EmtCurves::GetRotation(uint32_t First, float Frame) const noexcept
+{
+    K_MATH::CVector Now;
+    K_MATH::CVector Next;
+    GetSamples(First, Frame, Now.m_X, Next.m_X);
+    GetSamples(First + 1, Frame, Now.m_Y, Next.m_Y);
+    GetSamples(First + 2, Frame, Now.m_Z, Next.m_Z);
+
+    return K_MATH::Slerp(K_MATH::MakeRotation(Now), K_MATH::MakeRotation(Next), GetFraction(Frame));
 }
 
 bool CEmtPlayer::GetMatrix(float Frame, K_MATH::CMatrix& Result) const noexcept
 {
-    if (m_FrameCount == 0 || GetValue(CurveIndex_Visibility, Frame) < kVisible)
+    if (m_Curves.GetFrameCount() == 0 || m_Curves.GetValue(CurveIndex_Visibility, Frame) < kVisible)
     {
         return false;
     }
 
-    const auto GetVector = [this, Frame](int Index) -> K_MATH::CVector
-    { return { GetValue(Index, Frame), GetValue(Index + 1, Frame), GetValue(Index + 2, Frame) }; };
-
-    K_MATH::CVector Now;
-    K_MATH::CVector Next;
-    GetSamples(CurveIndex_Rotation, Frame, Now.m_X, Next.m_X);
-    GetSamples(CurveIndex_Rotation + 1, Frame, Now.m_Y, Next.m_Y);
-    GetSamples(CurveIndex_Rotation + 2, Frame, Now.m_Z, Next.m_Z);
-
-    const float Passed = Frame - static_cast<float>(static_cast<int>(Frame));
-    const K_MATH::CQuaternion Rotation = K_MATH::Slerp(K_MATH::MakeRotation(Now), K_MATH::MakeRotation(Next), Passed);
-
-    Result = K_MATH::MakeTransform(GetVector(CurveIndex_Position), Rotation, 1.0f);
+    Result = K_MATH::MakeTransform(m_Curves.GetVector(CurveIndex_Position, Frame), m_Curves.GetRotation(CurveIndex_Rotation, Frame), 1.0f);
 
     return true;
+}
+
+CEmtCameraPlayer::View CEmtCameraPlayer::GetView(float Seconds) const noexcept
+{
+    if (!IsReady())
+    {
+        return {};
+    }
+
+    const float Frame = Seconds * kFramesPerSecond;
+    const K_MATH::CQuaternion Rotation = m_Curves.GetRotation(CurveIndex_Rotation, Frame);
+
+    return { K_MATH::MakeTransform(m_Curves.GetVector(CurveIndex_Position, Frame), Rotation, 1.0f),
+             m_Curves.GetValue(CurveIndex_FieldOfView, Frame) };
 }
 
 } // namespace tp::effect_lib

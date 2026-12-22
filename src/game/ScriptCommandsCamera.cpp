@@ -20,7 +20,6 @@
 
 using snow::ActorPlayable;
 using snow::ScriptAction;
-using tp::K_MATH::CMatrix;
 using tp::K_MATH::CVector;
 
 static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
@@ -220,7 +219,7 @@ static std::function<void(void)> GetFunction(ScriptCall& Call, size_t Index)
     return [Name = std::move(Name)](void) { ScriptCallbacks::GetInstance().Request(Name.c_str()); };
 }
 
-/** @brief For the player what it says. 0x1406CC460; others have slot 350 for the same (0x1405A1400), which is not built for people. */
+/** @brief For the player what it says: 0x1406CC460. People hear it as a message to their states. Others are done at once, which is ours. */
 static void Act(ScriptCall& Call, ScriptAction Action)
 {
     CActor* const pActor = ScriptActors::GetInstance().FindUnique(Call.GetInt(0));
@@ -231,27 +230,13 @@ static void Act(ScriptCall& Call, ScriptAction Action)
         return;
     }
 
-    if (pActor == nullptr)
+    if (auto* const pVehicle = dynamic_cast<CActorVehicle*>(pActor))
     {
+        pVehicle->DoForScript(Action);
         return;
     }
 
-    // People do not walk yet: they are there at once, so that the script goes on.
-    if (Action.m_Kind == ScriptAction::Kind::Seek || Action.m_Kind == ScriptAction::Kind::Look)
-    {
-        capgras::NotBuilt(0x1405A1400, "people who walk and turn for a script");
-        CMatrix Place = pActor->GetMatrix();
-
-        if (Action.m_Kind == ScriptAction::Kind::Look)
-        {
-            Place = tp::K_MATH::MakeRotationY(Action.m_Yaw);
-        }
-
-        Place.SetColumn(tp::K_MATH::kTranslationColumn, Action.m_Kind == ScriptAction::Kind::Seek ? Action.m_Goal : pActor->GetPosition());
-        pActor->PlaceAt(Place, true);
-    }
-
-    if (Action.m_OnDone)
+    if (pActor != nullptr && Action.m_OnDone)
     {
         Action.m_OnDone();
     }

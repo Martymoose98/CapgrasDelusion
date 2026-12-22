@@ -1,6 +1,7 @@
 #include "LevelViewTask.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <iterator>
 #include <numbers>
@@ -12,6 +13,7 @@
 #include "capgras/Log.h"
 #include "game/ActorMan.h"
 #include "game/BgManager.h"
+#include "game/CActorHumanNpc.h"
 #include "game/CAudioMan.h"
 #include "game/CCaptionText.h"
 #include "game/CCamera.h"
@@ -31,6 +33,8 @@
 #include "game/RadioWindow.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptCallbacks.h"
+#include "game/ScriptEventItem.h"
+#include "game/ScriptSounds.h"
 #include "game/SnowEffectMan.h"
 #include "game/WeaponMan.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -126,7 +130,7 @@ bool LevelViewTask::Prepare(void)
     Desc.m_Blend = tp::rhi::BlendMode::Alpha;
     m_FadePicture = Desc.m_PixelShader ? Device.CreatePipelineState(Desc) : RefPtr<tp::rhi::PipelineState>();
 
-    if (!m_FadePicture || !m_FadeColour.Initialize(Device))
+    if (!m_FadePicture || !m_FadeColour.Initialize(Device) || !m_SceneFadeColour.Initialize(Device))
     {
         return false;
     }
@@ -295,7 +299,14 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
 
     if (m_Hand < Hands.size() && Hands[m_Hand].m_Seconds <= m_PlayedSeconds)
     {
-        Input = Hands[m_Hand++].m_Input;
+        const HandStep& Step = Hands[m_Hand++];
+        Input = Step.m_Input;
+
+        if (Step.m_Life)
+        {
+            GameProgress::GetInstance().SetLife(*Step.m_Life);
+        }
+
         const snow::ActorPlayable& Player = *snow::PlayableManager::GetInstance().GetPlayer();
         const tp::K_MATH::CVector Place = Player.GetPosition();
         capgras::Log("%.2f s: the player is at (%.2f %.2f %.2f), in mode %d", m_PlayedSeconds, Place.m_X, Place.m_Y, Place.m_Z,
@@ -368,11 +379,13 @@ tp::rs::SceneCamera LevelViewTask::MakeCamera(void) const
 
     const StageSettings& Surroundings = StageEnvironmentManager::GetInstance().GetSettings();
 
-    if (IsPlaying())
+    if (HasGameCamera())
     {
         const CameraState& Camera = CameraManager::GetInstance().GetState();
+        const auto [Near, Far] = CameraManager::GetInstance().GetClipPlanes().value_or(
+            std::pair{ Surroundings.m_NearClip, Surroundings.m_FarClip });
 
-        return { Camera.m_View, Camera.m_VerticalFieldOfView, Surroundings.m_NearClip, Surroundings.m_FarClip };
+        return { Camera.m_View, Camera.m_VerticalFieldOfView, Near, Far };
     }
 
     return { tp::K_MATH::Inverse(MakePlace(m_View)), kFieldOfView, Surroundings.m_NearClip, Surroundings.m_FarClip };
@@ -382,11 +395,12 @@ void LevelViewTask::UpdateListener(void) const
 {
     CAudioMan& Sound = CAudioMan::GetInstance();
 
-    if (IsPlaying())
+    if (HasGameCamera())
     {
         const CameraState& Camera = CameraManager::GetInstance().GetState();
-        const tp::K_MATH::CVector Player = snow::PlayableManager::GetInstance().GetPlayer()->GetPosition();
-        Sound.UpdateListener(Camera.m_Eye, Camera.m_Forward, Camera.m_Up, &Player);
+        const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+        const tp::K_MATH::CVector Player = pPlayer != nullptr ? pPlayer->GetPosition() : tp::K_MATH::CVector();
+        Sound.UpdateListener(Camera.m_Eye, Camera.m_Forward, Camera.m_Up, pPlayer != nullptr ? &Player : nullptr);
         return;
     }
 
@@ -402,7 +416,8 @@ void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
     const EnvironmentArea* Area = EnvironmentAreas::GetInstance().Find(m_View.m_Position);
     const uint32_t Number = Area != nullptr ? Area->m_Pattern : EnvironmentAreas::kMapPattern;
 
-    if (!Environment.IsAt(Number))
+    // A scene chooses them itself, cut by cut, and gives them back at its end.
+    if (!Environment.IsAt(Number) && !ScriptEventItem::GetInstance().IsWaiting())
     {
         // Out of an area the way takes as long as it took into it. The camera starts where it is, without a way.
         m_BlendSeconds = Area != nullptr ? Area->m_BlendSeconds_maybe : m_BlendSeconds;
@@ -419,25 +434,35 @@ void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
     m_Surroundings.Update(m_Renderer, DeltaSeconds);
 }
 
-/**
- * @brief The script that is meant by a name from the command line. The archives tell small letters from capitals, and nearly all scripts
- * have capitals only: what is not there as it was typed is asked for in capitals.
- */
-static std::string FindScriptName(const std::string& Typed)
+void LevelViewTask::StartScene(void)
 {
-    const std::string Path = "snow/script/" + Typed;
-    std::string Name = Typed;
+    static constexpr size_t kSoundSlot = 7; // as in the scripts
 
-    if (tp::fwk::ResourceManager::GetInstance().GetLoader().GetArchives().Find(tp::fnd::HashTextPtr(Path.c_str())).m_pFile == nullptr)
+    const std::string Name = std::exchange(m_ModelChoice.m_Scene, {});
+    CEventMan::GetInstance().Load(Name.c_str());
+    ScriptEventItem::GetInstance().Begin(m_ModelChoice.m_SceneCut, "", {});
+
+    if (m_ModelChoice.m_SceneCut == 0)
     {
-        std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(toupper(Letter)); });
+        std::string Sound = "ma_" + Name;
+        std::transform(Sound.begin(), Sound.end(), Sound.begin(), [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
+        ScriptSounds::GetInstance().PlayScene(Sound.c_str(), kSoundSlot, 1.0f, 0.0f);
     }
-
-    return Name;
 }
 
 void LevelViewTask::UpdateScripts(float DeltaSeconds)
 {
+    if (m_bIsCollected && !m_ModelChoice.m_Scene.empty())
+    {
+        StartScene();
+    }
+
+    if (!m_bFollowsGame && !m_ModelChoice.m_bRunsScript)
+    {
+        ScriptEventItem::GetInstance().Update();
+        ScreenFade::GetSceneInstance().Update(DeltaSeconds);
+    }
+
     CScriptMan& Scripts = CScriptMan::GetInstance();
     snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
     const bool HasStarted = Scripts.GetPhase().GetStep() > PhaseScriptManager::Step::StartRuns && !Scripts.GetPhase().HasEnded();
@@ -457,6 +482,7 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
     {
         ScriptCallbacks::GetInstance().Request(m_ModelChoice.m_Call.c_str());
         m_ModelChoice.m_Call.clear();
+        m_bLogsLedPeople = true;
     }
 
     // What the first script says would be lost if the texts were not there.
@@ -502,7 +528,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
             if (m_ModelChoice.m_bRunsScript)
             {
-                CScriptMan::GetInstance().StartPhase(FindScriptName(m_MapName).c_str(), m_ModelChoice.m_Entrance.value_or(0));
+                CScriptMan::GetInstance().StartPhase(CScriptMan::FindName(m_MapName).c_str(), m_ModelChoice.m_Entrance.value_or(0));
             }
             else
             {
@@ -573,7 +599,14 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
         if (m_Caption)
         {
-            ScriptCaptions::GetInstance().Start(*std::exchange(m_Caption, std::nullopt));
+            ScriptCaptions& Captions = ScriptCaptions::GetInstance();
+
+            if (Captions.NeedsBoard(*m_Caption))
+            {
+                Captions.GetBoard().Open(false);
+            }
+
+            Captions.Start(*std::exchange(m_Caption, std::nullopt));
         }
 
         if (!m_Info.empty())
@@ -608,11 +641,6 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         KeepEffect();
     }
 
-    if (m_bIsCollected && StageEnvironmentManager::GetInstance().HasStage())
-    {
-        UpdateEnvironment(Frame.m_DeltaSeconds);
-    }
-
     const char* const pPhase = CScriptMan::GetInstance().GetPhaseName();
     GameWindows::GetInstance().Update(Frame.m_DeltaSeconds, pPhase[0] != '\0' ? pPhase : m_MapName.c_str());
     UpdateScripts(Frame.m_DeltaSeconds);
@@ -629,16 +657,73 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 
     Game.Update(Frame.m_DeltaSeconds);
+    LogLedPeople(Frame.m_DeltaSeconds);
 
     if (m_bIsCollected)
     {
         m_Background.Update();
     }
 
+    // Behind the game, so that the light of a scene's cut comes with its camera.
+    if (m_bIsCollected && StageEnvironmentManager::GetInstance().HasStage())
+    {
+        UpdateEnvironment(Frame.m_DeltaSeconds);
+    }
+
     // Without a map the game stands still, but a character alone shall move.
     if (!HasMap())
     {
         CGameTask::UpdateActors(Frame.m_DeltaSeconds);
+    }
+}
+
+/**
+ * @brief For tests, with --call: how whoever a script leads gets on. Their feet do not slide if the lower one of the two stays where it is
+ * while they go on.
+ */
+void LevelViewTask::LogLedPeople(float Seconds)
+{
+    static constexpr float kInterval = 0.5f;
+
+    if (!m_bLogsLedPeople)
+    {
+        return;
+    }
+
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        auto* const pPerson = dynamic_cast<CActorHumanNpc*>(Actor.get());
+
+        if (pPerson == nullptr || !pPerson->IsLed() || !pPerson->GetMotion().IsCreated())
+        {
+            continue;
+        }
+
+        const tp::K_MATH::CVector Now = pPerson->GetPosition();
+        const tp::K_MATH::CVector Step = pPerson->GetMotion().GetRootStep(0).GetColumn(tp::K_MATH::kTranslationColumn);
+        const auto Known = std::find_if(m_LedPeople.begin(), m_LedPeople.end(),
+                                        [pPerson](const LedPerson& Other) { return Other.m_pWho == pPerson; });
+        const std::array<tp::K_MATH::CVector, 2> Feet = {
+            pPerson->GetBonePlace(pPerson->FindBone("LEFTFOOT")).GetColumn(tp::K_MATH::kTranslationColumn),
+            pPerson->GetBonePlace(pPerson->FindBone("RIGHTFOOT")).GetColumn(tp::K_MATH::kTranslationColumn)
+        };
+        const LedPerson New = { .m_pWho = pPerson, .m_Last = Now, .m_Feet = Feet };
+        LedPerson& One = Known != m_LedPeople.end() ? *Known : m_LedPeople.emplace_back(New);
+        const size_t Lower = Feet[0].m_Y <= Feet[1].m_Y ? 0 : 1;
+
+        One.m_Seconds += Seconds;
+        One.m_Way += std::hypot(Now.m_X - One.m_Last.m_X, Now.m_Z - One.m_Last.m_Z);
+        One.m_MotionWay += std::hypot(Step.m_X, Step.m_Z);
+        One.m_FootWay += std::hypot(Feet[Lower].m_X - One.m_Feet[Lower].m_X, Feet[Lower].m_Z - One.m_Feet[Lower].m_Z);
+        One.m_Last = Now;
+        One.m_Feet = Feet;
+
+        if (One.m_Seconds >= kInterval)
+        {
+            capgras::Log("led: at (%.2f %.2f %.2f), %.3f m in %.2f s, the motion %.3f m, the lower foot %.3f m", Now.m_X, Now.m_Y, Now.m_Z,
+                         One.m_Way, One.m_Seconds, One.m_MotionWay, One.m_FootWay);
+            One = New;
+        }
     }
 }
 
@@ -651,11 +736,10 @@ void LevelViewTask::LogCounts(void) const
                  Counts.m_Casters);
 }
 
-/** @brief The colour over the picture that scripts put there. Retail draws it as a sprite of its user interface, `common_fade`. */
-void LevelViewTask::RecordFade(tp::rhi::CommandList& List, const tp::gx::PictureTarget& Picture, uint32_t FrameSlot)
+/** @brief A colour over the picture that a scene or a script puts there. Retail draws it as a sprite of its user interface, `common_fade`. */
+void LevelViewTask::RecordFade(tp::rhi::CommandList& List, const tp::gx::PictureTarget& Picture, const ScreenFade& Fade,
+                               FadeConstants& Constants, uint32_t FrameSlot)
 {
-    const ScreenFade& Fade = ScreenFade::GetInstance();
-
     if (Fade.GetCover() <= 0.0f)
     {
         return;
@@ -663,7 +747,7 @@ void LevelViewTask::RecordFade(tp::rhi::CommandList& List, const tp::gx::Picture
 
     const float Colour = Fade.IsWhite() ? 1.0f : 0.0f;
     const auto Set = RefPtr<tp::rhi::DescriptorSet>::Adopt(new tp::rhi::DescriptorSet());
-    Set->SetConstants(0, tp::rhi::StageMask_Pixel, m_FadeColour.Write(FrameSlot, { Colour, Colour, Colour, Fade.GetCover() }));
+    Set->SetConstants(0, tp::rhi::StageMask_Pixel, Constants.Write(FrameSlot, { Colour, Colour, Colour, Fade.GetCover() }));
 
     Picture.Begin(List);
     List.SetPipelineState(*m_FadePicture);
@@ -757,16 +841,19 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
             const auto FrameSlot = static_cast<uint32_t>(Frame.m_Index % kFramesInFlight);
             const bool CoversWindows = ScreenFade::GetInstance().CoversWindows();
 
+            // That of a scene has the number 28, below any that a script gives, so its captions stay.
+            RecordFade(List, Picture, ScreenFade::GetSceneInstance(), m_SceneFadeColour, FrameSlot);
+
             if (!CoversWindows)
             {
-                RecordFade(List, Picture, FrameSlot);
+                RecordFade(List, Picture, ScreenFade::GetInstance(), m_FadeColour, FrameSlot);
             }
 
             GameWindows::GetInstance().Record(List, Picture, Frame.m_Index);
 
             if (CoversWindows)
             {
-                RecordFade(List, Picture, FrameSlot);
+                RecordFade(List, Picture, ScreenFade::GetInstance(), m_FadeColour, FrameSlot);
             }
 
             m_Renderer.RecordOutput(List, Graphics.GetBackBufferTargets(), Window.m_Width, Window.m_Height);
@@ -802,6 +889,7 @@ bool LevelViewTask::OnFinalize(void)
     m_Pictures = {};
     m_FadePicture = {};
     m_FadeColour = {};
+    m_SceneFadeColour = {};
     m_Sampler.Reset();
 
     return true;

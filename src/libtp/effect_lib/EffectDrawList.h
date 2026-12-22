@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <iterator>
+#include <initializer_list>
 #include <span>
 #include <vector>
 
@@ -25,8 +25,9 @@ struct EffectVertex
     Vector4 m_Position; // in the world
     Vector4 m_Color;
     float m_Texture[2];
-    float m_Detail[3];  // where the next picture of the texture is, and how much of it is seen; of a lit sprite its normal
-    float m_Tangent[3]; // only for the shaders of PassEffectGBuffer, which have a normal map
+    float m_Detail[3];  // where the next picture of the texture is, and how much of it is seen; of a lit sprite its normal; of one
+                        // whose texture flows the phase and the strength
+    float m_Tangent[3]; // for the shaders with a normal map; for BlendedLit where the next picture is
     Vector4 m_Middle;   // of the four; w says where the sun's shadow comes from: 1 from its maps, -1 from the shadow volume. For
                         // PassEffectGBuffer x is the kind of the surface instead, as the G-buffer counts them
 };
@@ -35,14 +36,22 @@ static_assert(offsetof(EffectVertex, m_Detail) == 40);
 static_assert(offsetof(EffectVertex, m_Tangent) == 52);
 static_assert(sizeof(EffectVertex) == 80);
 
-/** @brief The shaders by ParticleRecord::m_Shader: those that are built. The names are ours. */
+/** @brief The shaders by ParticleRecord::m_Shader: all but 5, which no file uses. The names are ours. */
 enum class EffectShader : uint32_t
 {
     Plain = 0,
+    MappedLit = 1, // like 4, with a texture of normals
     Distortion = 2,
-    Lit = 4, // and soft
-    Soft = 6,
+    HardLit = 3, // like 4, but not soft
+    Lit = 4,     // and soft
+    Soft = 6,    // less near a surface behind it
+    BandLit = 7, // like 4, and nothing far from the surface, either
+    Band = 8,    // like 6, and nothing far from the surface, either
+    SoftFlow = 9,
     SoftBlended = 10, // goes over from one picture of the texture into the next
+    BlendedLit = 11,  // the same, lit
+    Flow = 12,        // the texture flows as a second one says
+    Blended = 13,     // like 10, but not soft
 
     // Surfaces for the G-buffer, with colour, material, normals and light of their own. They differ in what cuts holes into them.
     SolidDithered = 14,     // the opacity, by a pattern
@@ -53,6 +62,24 @@ enum class EffectShader : uint32_t
     SolidBand = 19,         // the same as 17, and far from it
 };
 
+constexpr bool IsAnyOf(uint32_t Shader, std::initializer_list<EffectShader> Wanted) noexcept
+{
+    return std::ranges::any_of(Wanted, [Shader](EffectShader Next) { return static_cast<uint32_t>(Next) == Shader; });
+}
+
+/** @brief Whether PassEffectParticle has to light it. */
+constexpr bool IsLitShader(uint32_t Shader) noexcept
+{
+    return IsAnyOf(Shader, { EffectShader::MappedLit, EffectShader::HardLit, EffectShader::Lit, EffectShader::BandLit,
+                             EffectShader::BlendedLit });
+}
+
+/** @brief Whether it goes over from one picture of its texture into the next. */
+constexpr bool BlendsPictures(uint32_t Shader) noexcept
+{
+    return IsAnyOf(Shader, { EffectShader::SoftBlended, EffectShader::BlendedLit, EffectShader::Blended });
+}
+
 /** @brief Whether PassEffectGBuffer draws it. */
 constexpr bool IsSolidShader(uint32_t Shader) noexcept
 {
@@ -62,14 +89,12 @@ constexpr bool IsSolidShader(uint32_t Shader) noexcept
 /** @brief How many textures belong together. The same three groups as in 0x1408D27D0 (read). */
 constexpr uint32_t GetTexturesPerSet(uint32_t Shader) noexcept
 {
-    constexpr uint32_t kWithTwo[] = { 1, 9, 12 };
-
     if (IsSolidShader(Shader))
     {
         return 4; // colour, material, normals, light of its own
     }
 
-    return std::find(std::begin(kWithTwo), std::end(kWithTwo), Shader) != std::end(kWithTwo) ? 2 : 1;
+    return IsAnyOf(Shader, { EffectShader::MappedLit, EffectShader::SoftFlow, EffectShader::Flow }) ? 2 : 1;
 }
 
 /** @brief What sprites have to share to be drawn at one go. Retail packs it into a key of 64 bits and three bytes. */

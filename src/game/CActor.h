@@ -132,6 +132,9 @@ public:
     /** @brief 191: the middle of the sphere that keeps it off walls. 0x1400BEB70. */
     virtual tp::K_MATH::CVector GetWaist(void) const noexcept;
 
+    /** @brief Its place, moved to that middle: where most of its effects are. 0x1400E0560 (read). */
+    tp::K_MATH::CMatrix GetWaistMatrix(void) const noexcept;
+
     /** @brief And from its feet to there, along its own axes. +0x1C0. */
     const tp::K_MATH::CVector& GetWaistOffset(void) const noexcept { return m_WaistOffset; }
 
@@ -140,6 +143,9 @@ public:
 
     /** @brief 203: where others look: 0x1400E0C50 for one without a head. */
     virtual tp::K_MATH::CVector GetLookPlace(void) const noexcept;
+
+    /** @brief What a gauge shows of its life, 0 to 1. Slot 299 of those that can be fought; the others never lose any here. */
+    virtual float GetLifeShare(void) const noexcept { return 1.0f; }
 
     /** @brief 207: how large that sphere is. 0x1400F06F0. */
     virtual float GetRadius(void) const noexcept { return m_Radius; }
@@ -281,6 +287,9 @@ public:
 
     /** @brief A sound of its own, by the event's name: it goes where the actor goes. 0x1400DE9B0 (read). */
     SoundHandle PlaySe(const char* Name, float Volume = 1.0f, float Seconds = 0.0f);
+
+    /** @brief 147, just before the next one: takes its effects along. */
+    virtual void UpdateEffects(void) {}
 
     /** @brief 148: once a frame, when it is where it will be drawn. The part of 0x1400E4290 (read) that has to do with sound. */
     void UpdateSound(void);

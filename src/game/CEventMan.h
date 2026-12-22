@@ -1,0 +1,142 @@
+#pragma once
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
+
+#include "game/CAudioMan.h"
+#include "game/EventSceneText.h"
+#include "libtp/effect_lib/EmtPlayer.h"
+#include "libtp/fnd/SharedHandle.h"
+#include "libtp/res/ResourcePack.h"
+
+/**
+ * @brief Plays the scenes of the story: a timeline of cuts, each with its camera, whose clock is the scene's sound. The name is in a marker
+ * of the program ("CEventMan::Execute"); the object is at 0x143782CA0. One scene at a time. Built: the cuts and their cameras, the clock,
+ * light and picture, fades; docs/formats/event_scenes.md says what is not.
+ */
+class CEventMan
+{
+public:
+    struct StartValues
+    {
+        float m_CameraBlendIn = 0.0f;  // seconds
+        float m_CameraBlendOut = 0.0f; // +0x160168
+        bool m_bShowsPicture = true;   // +0x271961: what still covers the picture at the end goes away
+        bool m_bRestoresArea = true;   // +0x271962: the map gets its light back
+    };
+
+    static CEventMan& GetInstance(void);
+
+    // Before a scene.
+
+    /** @brief Asks for the files of a scene, in place of those of the one before. 0x140395810 (read). */
+    void Load(const char* pName);
+
+    /** @brief True until all that a scene needs is there, or is known not to come. */
+    bool IsLoading(void) const noexcept { return m_LoadStep == LoadStep::Text || m_LoadStep == LoadStep::Parts; }
+    bool IsLoaded(void) const noexcept { return m_LoadStep == LoadStep::Done; } // +0x160161
+
+    /** @brief What the scene is made of, with which the loading ends. A test brings its own. */
+    void SetScene(EventSceneText Text, std::map<std::string, tp::effect_lib::CEmtCameraPlayer> Cameras);
+
+    /** @brief The sound by which it goes; else it is "MA_" and the scene's name. 0x14039C0C0 (read). */
+    void SetSoundName(const char* pName) { m_SoundName = pName; }
+
+    // While it runs.
+
+    /** @brief 0x14039C7A0 (read). False when there is no scene. */
+    bool Start(const StartValues& Values);
+
+    /** @brief Goes to the beginning of a cut. 0x14039C0E0 (read). Not for the first one, where a scene begins anyway. */
+    void JumpTo(int32_t Cut);
+
+    /**
+     * @brief One frame, before anything else in the map moves. 0x140391A20 (read).
+     * @return the seconds that pass for the rest of the game: while a scene runs, those of the scene
+     */
+    float Execute(float DeltaSeconds);
+
+    /** @brief The player wants to get on; the picture fades out first. 0x141207FE8. */
+    void Skip(void) noexcept { m_bIsSkipWanted = true; }
+
+    bool IsRunning(void) const noexcept { return m_bIsRunning; }     // +0x160160
+    bool HasBeenSkipped(void) const noexcept { return m_bIsSkipped; } // +0x160164
+
+    // After it.
+
+    /** @brief 0x14039D4B0 (read). */
+    void Finish(bool IsSkipped);
+
+    /**
+     * @brief Lets go of the scene; the map's camera and light come back. 0x140396FA0 (read).
+     * @param Frames so many later, and until then the last picture of the scene stays; 0 for at once
+     */
+    void Release(int32_t Frames);
+
+    /** @brief Whether the picture is that of the scene, which stays until it is let go of. */
+    bool HasCamera(void) const noexcept { return m_bIsRunning || m_FramesToRelease > 0; }
+
+    const std::string& GetName(void) const noexcept { return m_Name; }
+    int32_t GetCut(void) const noexcept { return m_Cut; }
+    double GetSceneTime(void) const noexcept { return m_SceneTime; }
+
+private:
+    enum class LoadStep
+    {
+        Nothing,
+        Text,  // event_scrl
+        Parts, // what its text names
+        Done,
+        Failed,
+    };
+
+    /** @brief The clock by the sound. +0x271968 to +0x271981; two switches there, for a pause and for a new start, are not built. */
+    struct SoundClock
+    {
+        SoundHandle m_Sound;
+        double m_Position = 0.0;   // +0x271970: as far as it has been counted
+        bool m_bWasAsked = false;  // ours, for the log: which of the two clocks it was in the frame before
+        bool m_bWasPlaying = false;
+    };
+
+    void ReleaseNow(void);
+    void UpdateLoading(void);
+    void LoadParts(void);
+    std::map<std::string, tp::effect_lib::CEmtCameraPlayer> FindCameras(void) const;
+
+    /** @brief How far the scene goes in this frame, in seconds. */
+    double GetStep(double DeltaSeconds);
+
+    /** @brief Fades the picture out, and finishes the scene when that is done. True when it is over. */
+    bool UpdateSkip(void);
+    void NextCut(double TimeInCut);
+    void SetCamera(const EventBlock& Cut);
+    void BeginBlock(const EventBlock& Block);
+
+    /** @brief What lies between two times. 0x140397930 (read), as far as it is built. */
+    void Run(const EventBlock& Block, float Now, float Before, bool IsFirst);
+
+    std::string m_Name;      // +0x160170
+    std::string m_SoundName; // +0x160190
+    LoadStep m_LoadStep = LoadStep::Nothing;
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_TextPack;                          // +0x299998
+    std::map<std::string, tp::fnd::SharedHandle<tp::res::ResourcePack>> m_CameraPacks; // by the name in the text
+    std::map<std::string, tp::effect_lib::CEmtCameraPlayer> m_Cameras;
+    EventSceneText m_Text;
+
+    StartValues m_Values;
+    SoundClock m_Clock;
+    int32_t m_FramesToRelease = 0;    // +0x2718FC
+    int32_t m_Cut = 0;                // +0x1605B0
+    double m_SceneTime = 0.0;         // +0x2718D0
+    double m_TimeInCut = 0.0;         // +0x2718E0, not beyond its end
+    double m_WholeTimeInCut = 0.0;    // +0x2718E8, beyond it
+    uint32_t m_AreaBefore = 0;        // +0x2718F4
+    uint32_t m_WindBefore = 0;        // +0x2718F8
+    bool m_bWasPlayerShown = false;   // retail keeps it for every actor that a scene uses, in the list at +0xDA40
+    bool m_bIsRunning = false;        // +0x160160
+    bool m_bIsSkipped = false;        // +0x160164
+    bool m_bIsSkipWanted = false;     // 0x141207FE8
+};

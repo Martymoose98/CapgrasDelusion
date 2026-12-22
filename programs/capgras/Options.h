@@ -27,6 +27,7 @@ struct Options
     uint32_t m_Endings = 0;                 // EndingFlag; none: those of the save
     std::string m_SavePath;                 // empty: the player's own file, which is only read
     bool m_bUsesSave = true;
+    std::string m_SaveFolder; // where ours go; empty: the usual folder, or none without the player's saves
 
     bool m_bShowsTextures = false;
     std::string m_PackName;

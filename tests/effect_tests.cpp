@@ -608,6 +608,86 @@ static void TestLitSprite(void)
     }
 }
 
+/** @brief A picture that flows begins again after each of its cycles. */
+static void TestFlow(void)
+{
+    static constexpr float kStep = 0.1f;
+
+    SmallFile File;
+    File.m_Particle.m_Shader = static_cast<uint32_t>(effect_lib::EffectShader::Flow);
+    File.m_Particle.m_CycleLength = 0.4f;
+    File.m_Particle.m_CycleStrength = 0.25f;
+
+    Stage Test(File);
+    Test.Run(1, kStep);
+    float Phase = -1.0f;
+    int32_t Restarts = 0;
+
+    for (int32_t Step = 0; Step < 8; ++Step)
+    {
+        const auto Corners = Test.Draw().m_Blended.GetVertices();
+        CHECK(Corners.size() == effect_lib::EffectDrawList::kCornerCount);
+
+        if (Corners.empty())
+        {
+            return;
+        }
+
+        const float Next = Corners[0].m_Detail[0];
+        CHECK(Next >= 0.0f && Next < 1.0f && IsNear(Corners[3].m_Detail[0], Next) && IsNear(Corners[0].m_Detail[1], 0.25f));
+
+        if (Phase >= 0.0f)
+        {
+            const float Change = Next - Phase;
+            Restarts += Change < 0.0f ? 1 : 0;
+            CHECK(IsNear(Change < 0.0f ? Change + 1.0f : Change, 0.25f));
+        }
+
+        Phase = Next;
+        Test.Run(1, kStep);
+    }
+
+    CHECK(Restarts >= 1);
+}
+
+/** @brief Two pictures in the light need both the normal and the next picture; a texture with normals wants the axes of the sprite. */
+static void TestLitPictures(void)
+{
+    using effect_lib::EffectShader;
+
+    const auto Show = [](EffectShader Shader)
+    {
+        SmallFile File;
+        File.m_Particle.m_Shader = static_cast<uint32_t>(Shader);
+        File.m_Particle.m_Facing = ParticleRecord::Facing_Space;
+        File.m_Particle.m_NormalX = std::asin(0.6f);
+
+        Stage Test(File);
+        Test.Run(1, 0.1f);
+        const auto Corners = Test.Draw().m_Blended.GetVertices();
+
+        return std::vector<EffectVertex>(Corners.begin(), Corners.end());
+    };
+
+    const std::vector<EffectVertex> Blended = Show(EffectShader::SoftBlended);
+    const std::vector<EffectVertex> Lit = Show(EffectShader::Lit);
+    const std::vector<EffectVertex> Both = Show(EffectShader::BlendedLit);
+    const std::vector<EffectVertex> Mapped = Show(EffectShader::MappedLit);
+    CHECK(Blended.size() == effect_lib::EffectDrawList::kCornerCount && Lit.size() == Blended.size() && Both.size() == Blended.size() &&
+          Mapped.size() == Blended.size());
+
+    for (size_t Index = 0; Index < std::min({ Blended.size(), Lit.size(), Both.size(), Mapped.size() }); ++Index)
+    {
+        CHECK(std::ranges::equal(Both[Index].m_Tangent, Blended[Index].m_Detail));
+        CHECK(std::ranges::equal(Both[Index].m_Detail, Lit[Index].m_Detail));
+
+        const float(&Normal)[3] = Mapped[Index].m_Detail;
+        const float(&Tangent)[3] = Mapped[Index].m_Tangent;
+        CHECK(IsNear(Normal[0], 0.0f) && IsNear(Normal[1], 0.0f) && IsNear(Normal[2], 1.0f));
+        CHECK(IsNear(Tangent[0], 1.0f) && IsNear(Tangent[1], 0.0f) && IsNear(Tangent[2], 0.0f));
+    }
+}
+
 /** @brief The cushion turns with the sprite on the screen; only that of Facing_CameraLit stands as the particle does. */
 static void TestLitFacing(void)
 {
@@ -803,6 +883,8 @@ int main(void)
     TestLight();
     TestHarmonics();
     TestLitSprite();
+    TestFlow();
+    TestLitPictures();
     TestLitFacing();
     TestAxisFacing();
     TestSpreadBirths();

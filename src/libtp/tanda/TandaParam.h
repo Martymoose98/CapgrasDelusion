@@ -85,15 +85,47 @@ struct Transform
 
 static_assert(sizeof(Transform) == 60);
 
-/** @brief The kinds measured in the files. */
+/** @brief The kinds of layers, as the game's own type information numbers them (tpTandaLayerSprite and so on, 0x14003A8D7, read). */
 enum class LayerType : uint32_t
 {
     Sprite = 1,
-    SpriteShape = 2, // that this kind is the class of that name is inferred: it is the one that is left
+    SpriteShape = 2,
     Text = 3,
     Composition = 4,
     Shape = 5,
 };
+
+/** @brief What can be done to a layer, numbered in the same place (tpTandaExMask and so on, 0x14003A640, read). */
+enum class EffectType : uint32_t
+{
+    Mask = 1, // cut along an outline that moves
+    HueSaturation = 2,
+    ColorOverlay = 3,
+    OuterGlow = 4,
+    Gradient = 5,
+    DropShadow = 6,
+};
+
+/** @brief A value that jumps from key to key. 0x14005B250 (read). */
+struct ModeKey
+{
+    float m_Time;
+    uint8_t m_Mode;
+    uint8_t m_Padding[3];
+};
+
+static_assert(sizeof(ModeKey) == 8);
+
+/** @brief A colour over the whole layer. */
+struct ColorOverlay
+{
+    EffectType m_Type;
+    Table<ModeKey> m_BlendMode;
+    Table<ColorKey> m_Color;
+    Table<ScalarKey> m_Strength;
+};
+
+static_assert(sizeof(ColorOverlay) == 28);
 
 /** @brief One layer; what it shows follows it, by type. The first layer of a composition is the topmost. */
 struct Layer
@@ -145,10 +177,9 @@ struct PathKey
 {
     float m_Time;
     Table<float[2]> m_Points;
-    uint32_t m_Padding[3];
 };
 
-static_assert(sizeof(PathKey) == 24);
+static_assert(sizeof(PathKey) == 12); // measured where a shape moves; behind a single key comes padding
 
 /** @brief Behind a shape's layer (0x140877050, 0x1408771E0, 0x140876F30, read). It is filled, or outlined when it has no fill. */
 struct ShapeSource
@@ -233,7 +264,9 @@ struct Sprite
     float m_Top;
     float m_Right;
     float m_Bottom;
-    uint32_t m_Unknown[3];
+    float m_Advance;                  // these three for a picture inside a text: how far the pen goes (0x14005BD90, read)
+    float m_OriginX;                  // and which point of the picture lies on the line, at the pen (0x140059690, read)
+    float m_OriginY;
     uint16_t m_Width;
     uint16_t m_Height;
 };
@@ -253,6 +286,9 @@ bool IsIntact(const tpTandaParam& Param, const capgras::ByteRange& Bytes) noexce
 
 /** @brief A track's value at a time: the first key's before it, the last key's after it. 0x140064130 (read); 0 for an empty track. */
 float Evaluate(const Table<ScalarKey>& Track, float Time) noexcept;
+
+/** @brief The mode of the last key that is not after the time, or of the first; 0 without keys. */
+uint8_t Evaluate(const Table<ModeKey>& Track, float Time) noexcept;
 
 /** @brief Red, green and blue at a time. 0x140063F30 (read). */
 void Evaluate(const Table<ColorKey>& Track, float Time, float (&Color)[3]) noexcept;
