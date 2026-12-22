@@ -250,6 +250,13 @@ struct ReadBufferCommand // 0x1407A1F10
     void Replay(StateCache& Cache) const { m_pSource->ReadBack(Cache.GetContext()); }
 };
 
+struct ReadTextureCommand // 0x1407A6E10
+{
+    Texture* m_pSource;
+
+    void Replay(StateCache& Cache) const { m_pSource->ReadBack(Cache.GetContext()); }
+};
+
 struct BeginEventCommand // 0x1407A6D70
 {
     const wchar_t* m_Name;
@@ -491,6 +498,11 @@ void CommandList::CopyTexture(Texture& Target, Texture& Source)
 void CommandList::ReadBuffer(Buffer& Source)
 {
     Record(ReadBufferCommand{ &Source });
+}
+
+void CommandList::ReadTexture(Texture& Source)
+{
+    Record(ReadTextureCommand{ &Source });
 }
 
 void CommandList::BeginEvent(const wchar_t* Name)

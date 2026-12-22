@@ -36,6 +36,7 @@ struct StageSettings
     StageShadows m_Shadows = {};
     tp::gx::DisplayMapSetting m_DisplayMap;
     tp::gx::ScreenGradientSetting m_Gradient;
+    tp::gx::BloomSetting m_Bloom; // the stage's own: what its areas change of it is not built
 };
 
 /**
@@ -66,9 +67,10 @@ public:
     /**
      * @brief The settings of a stage for every number: the stage's own, and over them what its areas change. 0x140362D60 (read).
      * @param DisplayMaps the records of display_map_setting.bxon, which the others name by number.
+     * @param Bloom the stage's record of bloom_setting.bxon, or null.
      */
     void SetStage(const StageEnvironmentRecord& Stage, std::span<const StageAreaRecord> Areas,
-                  std::span<const tp::gx::DisplayMapSetting> DisplayMaps);
+                  std::span<const tp::gx::DisplayMapSetting> DisplayMaps, const tp::gx::BloomSetting* Bloom = nullptr);
 
     /**
      * @brief Goes to the settings of an area, at once or within some seconds. 0x140367100 (read). False for a number there is not. When it
@@ -100,3 +102,4 @@ private:
 /** @brief From the settings of a stage to those of the renderer. 0x14035A120 and 0x1403617D0 (read), then 0x1407EDD40 for the shadows. */
 tp::rs::SunLight MakeSunLight(const StageSettings& Settings) noexcept;
 tp::gx::ExposureSettings MakeExposureSettings(const StageSettings& Settings) noexcept;
+tp::gx::LuminanceMeasure MakeLuminanceMeasure(const StageSettings& Settings) noexcept; // 0x1407EDD40 (read)

@@ -52,9 +52,11 @@ bool System::CreatePasses(void)
 
     if (!m_bHasPasses && IsHere(m_ResidentShaders) && IsHere(m_Shaders) && IsHere(m_EffectShaders) && IsHere(m_Textures))
     {
-        m_bHasPasses = m_LinearDepth.Initialize(*m_pDevice, *m_ResidentShaders) && m_GroupLighting.Initialize(*m_pDevice, *m_Shaders) &&
-                       m_Lighting.Initialize(*m_pDevice, m_Shaders) && m_Shadow.Initialize(*m_pDevice) &&
-                       m_ShadowBlur.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
+        m_bHasPasses = m_LinearDepth.Initialize(*m_pDevice, *m_ResidentShaders) &&
+                       m_LinearDepthAndHalf.Initialize(*m_pDevice, *m_ResidentShaders, true) &&
+                       m_PseudoLight.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
+                       m_GroupLighting.Initialize(*m_pDevice, *m_Shaders) && m_Lighting.Initialize(*m_pDevice, m_Shaders) &&
+                       m_Shadow.Initialize(*m_pDevice) && m_ShadowBlur.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
                        m_Effects.Initialize(*m_pDevice, *m_EffectShaders, *m_ResidentShaders) && m_Oetf.Initialize(*m_pDevice, m_Effects);
     }
 
@@ -106,6 +108,7 @@ bool System::CreateTargets(uint32_t Width, uint32_t Height)
     m_Height = Height;
 
     if (!m_LinearDepth.CreateTargets(*m_pDevice, Width, Height) || !m_GroupLighting.CreateTargets(*m_pDevice, Width, Height) ||
+        !m_LinearDepthAndHalf.CreateTargets(*m_pDevice, Width, Height) || !m_PseudoLight.CreateTargets(*m_pDevice, Width, Height) ||
         !m_ShadowBlur.CreateTargets(*m_pDevice, Width, Height) || !m_PostProcess.CreateTargets(*m_pDevice, Width, Height))
     {
         return false;
@@ -137,6 +140,10 @@ void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Li
     m_Scene.m_ScreenSize[0] = static_cast<float>(m_Width);
     m_Scene.m_ScreenSize[1] = static_cast<float>(m_Height);
 
+    gx::PfxCamera& EffectCamera = m_Effects.GetSettings().m_Camera;
+    EffectCamera.m_InverseViewProjection = m_Scene.m_InverseViewProjection;
+    EffectCamera.m_PreviousViewProjection = m_Scene.m_PreviousViewProjection;
+
     memcpy(m_SceneConstants->GetMemory(FrameSlot), &m_Scene, sizeof(m_Scene));
     m_Constants.Update(Lights, DeltaSeconds, m_Width, m_Height, FrameSlot);
 }
@@ -148,6 +155,14 @@ void System::UpdateIndirectLight(const SceneLights& Lights)
     m_IndirectLight.m_Black = FindResidentTexture("black.bc.rtex");
     m_IndirectLight.m_ProbeIndirection = FindResidentTexture("black_volume.rtex");
     m_IndirectLight.m_ProbeCoefficients.fill(m_IndirectLight.m_ProbeIndirection);
+}
+
+std::optional<float> System::GetMeasuredEv(void) const noexcept
+{
+    const std::optional<float> Luminance = m_Effects.GetMeasuredLuminance();
+
+    // What is measured has been exposed; it is the picture of three frames before the next one.
+    return Luminance ? std::optional<float>(LuminanceToEv(*Luminance / GetExposure(m_Exposures[m_Frame % kKeptExposures]))) : std::nullopt;
 }
 
 void System::DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, MaterialPass Pass,
@@ -196,6 +211,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     UpdateSystemBuffer(Camera, Lights, Seconds, DeltaSeconds, FrameSlot);
     UpdateIndirectLight(Lights);
     m_FrameSlot = FrameSlot;
+    m_Exposures[m_Frame % kKeptExposures] = Lights.m_Ev;
     ++m_Frame;
 
     Commands.BeginEvent(L"ClearPass");
@@ -222,6 +238,9 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();
     m_LinearDepth.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, FrameSlot);
+
+    // Retail's second one stands behind the decals, which are not built.
+    m_LinearDepthAndHalf.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, FrameSlot);
 
     const bool HasSun = Lights.m_Sun.m_Intensity > 0.0f;
     const rhi::RefPtr<rhi::ConstantBufferView> Resolution = m_Constants.GetResolution(FrameSlot);
@@ -270,7 +289,10 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();
 
-    m_PostProcess.Record(Commands, m_Effects, { GetLight(), m_DepthView, m_LinearDepth.GetResult() }, FrameSlot);
+    m_PseudoLight.Record(Commands, { GetLight(), m_LinearDepthAndHalf.GetHalf(), m_GBufferViews[0], m_GBufferViews[1], Resolution },
+                         m_Effects.GetSettings().m_Measure, GetExposure(Lights.m_Ev), FrameSlot);
+    m_PostProcess.Record(Commands, m_Effects, { GetLight(), m_DepthView, m_LinearDepth.GetResult(), m_PseudoLight.GetResult(), Resolution },
+                         FrameSlot);
 
     return true;
 }
