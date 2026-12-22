@@ -881,6 +881,8 @@ add_library(game STATIC
     src/game/UiFont.h
     src/game/VariableGauge.cpp
     src/game/VariableGauge.h
+    src/game/ViewCone.cpp
+    src/game/ViewCone.h
     src/game/WeaponMan.cpp
     src/game/WeaponMan.h
     src/game/WeaponSpec.h

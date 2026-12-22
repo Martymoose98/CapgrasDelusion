@@ -19,6 +19,10 @@ struct ActorMessage
     static constexpr int32_t kKilled = 3;  // a hit of its own was the last for m_pFrom: 0x1400FC610 (read)
     static constexpr int32_t kUsed = 0x11; // the player has pressed the button there: 0x14035CA50 (read)
 
+    // In a talk, to both of the two who have to do with a sentence: 0x1404E1B60 (read). m_pFrom is the other one.
+    static constexpr int32_t kTalksWith = 0x27; // with m_Value 1 only to look at them
+    static constexpr int32_t kTalkIsOver = 0x28;
+
     int32_t m_Number = 0;
     CActor* m_pFrom = nullptr;
     int32_t m_Value = 0;

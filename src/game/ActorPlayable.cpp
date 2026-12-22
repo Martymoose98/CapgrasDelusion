@@ -185,14 +185,6 @@ bool ActorPlayable::ExecuteSecond(float Seconds)
     return ActorActionBody::ExecuteSecond(Seconds);
 }
 
-CMatrix ActorPlayable::GetHeadPlace(void) const noexcept
-{
-    static constexpr float kQuarterTurn = 0.5f * std::numbers::pi_v<float>;
-
-    // A bone of the neck points along its own x axis.
-    return GetBonePlace(m_HeadBone) * MakeTurnXyz({ -kQuarterTurn, -kQuarterTurn, 0.0f });
-}
-
 void ActorPlayable::AdjustPose(float Seconds)
 {
     CMatrix* const pHead = GetMotion().ChangeLocalMatrix(m_HeadBone);

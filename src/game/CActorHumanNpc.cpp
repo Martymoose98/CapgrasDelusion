@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "game/ActionTargets.h"
+#include "game/CollisionWorld.h"
 #include "game/ScriptCallbacks.h"
 
 void CActorHumanNpc::OnRemove(void)
@@ -144,8 +145,90 @@ bool CActorHumanNpc::ExecuteThird(float /*Seconds*/)
     return true;
 }
 
+void CActorHumanNpc::SetViews(const ViewCone& Inner, const ViewCone& Outer) noexcept
+{
+    static constexpr float kLeastMore = 2.0f; // 0x140D4F098
+
+    m_InnerView = Inner;
+    m_OuterView = Outer;
+    m_OuterView.m_Distance = 2.0f * Inner.m_Distance +
+                             (Outer.m_Distance > Inner.m_Distance ? Outer.m_Distance - Inner.m_Distance : kLeastMore);
+}
+
+/** @brief From head to head, and no wall between. 0x1402B0020 (read). */
+bool CActorHumanNpc::Sees(const CActorModelBase& Other, const ViewCone& View) const
+{
+    static constexpr uint32_t kWalls = 2; // of the groups of the level, as 0x140351FE0 asks
+
+    const tp::K_MATH::CMatrix Head = GetHeadPlace();
+    const tp::K_MATH::CVector Place = Other.GetHeadPlace().GetColumn(tp::K_MATH::kTranslationColumn);
+
+    return View.Contains(Head, Place) &&
+           !CollisionWorld::GetInstance().CheckLine(Head.GetColumn(tp::K_MATH::kTranslationColumn), Place, kWalls).m_bHit;
+}
+
+bool CActorHumanNpc::LookFor(const CActorModelBase& Player)
+{
+    bool HasJustNoticed = false;
+
+    if (Sees(Player, m_InnerView))
+    {
+        HasJustNoticed = !m_bHasNoticed && m_bIsAware;
+        m_bHasNoticed = true;
+    }
+
+    m_bIsAware = Sees(Player, m_OuterView);
+    m_bHasNoticed = m_bHasNoticed && m_bIsAware;
+
+    return HasJustNoticed;
+}
+
+/** @brief Its motion for talking, and the lips on the channel above. A part of 0x1401EF2D0 (read). */
+void CActorHumanNpc::TalkWith(void)
+{
+    if (m_Talking != tp::mot::MotionPackages::kNoMotion)
+    {
+        PlayOnce(*this, m_Talking, true);
+    }
+
+    if (const int32_t Lips = GetMotion().Find("_facial_lip_ad"); Lips != tp::mot::MotionPackages::kNoMotion)
+    {
+        tp::mot::MotionOrder Order;
+        Order.m_Motion = Lips;
+        Order.m_bLoops = true;
+        Order.m_Start = tp::mot::MotionOrder::Start::GoOn;
+        Play(kFaceChannel, Order);
+    }
+}
+
+void CActorHumanNpc::StopTalking(void)
+{
+    if (m_Standing != tp::mot::MotionPackages::kNoMotion)
+    {
+        PlayOnce(*this, m_Standing, true);
+    }
+
+    if (tp::mot::MotionChannel* const pFace = GetMotion().GetChannel(kFaceChannel))
+    {
+        pFace->Reset();
+    }
+}
+
 int32_t CActorHumanNpc::HandleMessage(const ActorMessage& Message)
 {
+    // A motion that a script has asked for goes before.
+    if (Message.m_Number == ActorMessage::kTalksWith || Message.m_Number == ActorMessage::kTalkIsOver)
+    {
+        const bool OnlyLooks = Message.m_Value != 0;
+
+        if (!OnlyLooks && !m_bWaitsForEnd)
+        {
+            Message.m_Number == ActorMessage::kTalksWith ? TalkWith() : StopTalking();
+        }
+
+        return 1;
+    }
+
     if (Message.m_Number == ActorMessage::kUsed)
     {
         m_bIsSpokenTo = true;

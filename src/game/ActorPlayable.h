@@ -211,9 +211,6 @@ protected:
 private:
     const PlayerPart* FindPart(int32_t Number) const noexcept;
 
-    /** @brief The head with the axes of an actor. 280: 0x1401552B0 (read). */
-    tp::K_MATH::CMatrix GetHeadPlace(void) const noexcept;
-
     /** @brief How the names of actions begin: of those that dash, and of those in the air. */
     std::string GetDash(void) const;
 

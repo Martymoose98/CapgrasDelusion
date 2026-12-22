@@ -197,7 +197,6 @@ void GameWindows::Update(float DeltaSeconds, const char* pPhase)
 
 void GameWindows::CloseAll(void)
 {
-    PeopleTalks::GetInstance().Clear();
     ScriptCaptions::GetInstance().Close(true);
     MapInfoWindow::GetInstance().Close();
     CTalkWindow::GetInstance().Close(true);

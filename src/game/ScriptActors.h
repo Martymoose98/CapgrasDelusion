@@ -7,6 +7,7 @@
 
 #include "game/ActorMan.h"
 #include "game/CActor.h"
+#include "game/ViewCone.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/res/ResourcePack.h"
 
@@ -123,6 +124,9 @@ private:
     {
         std::string_view m_Name;   // of the model
         std::string_view m_Motion; // in which they stand
+        std::string_view m_TalkMotion;
+        ViewCone m_InnerView;
+        ViewCone m_OuterView;
         float m_TalkDistance = 0.0f;
     };
 

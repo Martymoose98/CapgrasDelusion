@@ -5,16 +5,19 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "game/ButtonSigns.h"
 #include "game/CCaptionText.h"
 #include "game/CaptionTexts.h"
 #include "game/GameProgress.h"
 #include "game/InfoWindow.h"
+#include "game/InputManager.h"
 #include "game/RadioPlayer.h"
 #include "game/RadioTexts.h"
 #include "game/RadioWindow.h"
@@ -27,6 +30,7 @@
 #include "game/TextTable.h"
 #include "game/TextTags.h"
 #include "game/VariableGauge.h"
+#include "game/ViewCone.h"
 
 static int32_t s_Failures = 0;
 
@@ -640,6 +644,64 @@ static void TestTutorials(void)
     CHECK(Data.m_Tutorials[0] == 1 && Data.m_Tutorials[1] == 1ull << 10);
 }
 
+/** @brief The same number in a text is a key or a button of the pad, by what was used last. */
+static void TestSigns(void)
+{
+    static constexpr uint32_t kFirstKey = 244;
+    static constexpr uint32_t kPadA = 100;
+    static constexpr uint32_t kNoSign = 124;
+
+    ButtonSigns& Signs = ButtonSigns::GetInstance();
+    InputManager& Input = InputManager::GetInstance();
+    ButtonSigns::Settings Settings;
+    Settings.m_PadButtons = { 5, 0xFF };
+    Settings.m_Keys = { static_cast<uint8_t>(tp::hid::KeyCode::F), 200 };
+    Signs.SetSettings(Settings);
+
+    const auto Use = [&Input](bool HasKey, bool HasButton)
+    {
+        tp::hid::Keyboard::KeySet Keys;
+        std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads;
+        Pads[0].m_bIsConnected = true;
+        Input.Update(Keys, {}, Pads, true);
+        Input.Update(Keys, {}, Pads, true);
+        Keys.set(static_cast<size_t>(tp::hid::KeyCode::W), HasKey);
+        Pads[0].m_Buttons = HasButton ? tp::hid::PAD_A : 0;
+        Input.Update(Keys, {}, Pads, true);
+    };
+
+    Use(true, false);
+    CHECK(!Input.IsPadInUse() && Signs.GetSignOfAction(0) == kFirstKey + static_cast<uint32_t>(tp::hid::KeyCode::F));
+    const uint32_t Revision = Signs.GetRevision();
+
+    // Nothing pressed changes nothing.
+    Use(false, false);
+    CHECK(!Input.IsPadInUse() && Signs.GetRevision() == Revision);
+
+    Use(false, true);
+    CHECK(Input.IsPadInUse() && Signs.GetSignOfAction(0) == kPadA && Signs.GetSignOfAction(1) == kNoSign);
+    CHECK(Signs.GetRevision() != Revision);
+
+    Use(true, false);
+    CHECK(!Input.IsPadInUse());
+    CHECK(Signs.FindName(kPadA) == nullptr); // without the game's files there are no names
+}
+
+/** @brief A head that looks along z, from a height of two metres. */
+static void TestView(void)
+{
+    static constexpr float kQuarter = 0.25f * std::numbers::pi_v<float>;
+
+    const ViewCone View = { 10.0f, kQuarter, 0.5f * kQuarter };
+    tp::K_MATH::CMatrix Head = tp::K_MATH::MakeRotationY(0.0f);
+    Head.SetColumn(tp::K_MATH::kTranslationColumn, { 1.0f, 2.0f, 3.0f });
+
+    CHECK(View.Contains(Head, { 1.0f, 2.0f, 12.9f }) && !View.Contains(Head, { 1.0f, 2.0f, 13.1f }));
+    CHECK(View.Contains(Head, { 5.9f, 2.0f, 8.0f }) && !View.Contains(Head, { 6.1f, 2.0f, 8.0f }));
+    CHECK(View.Contains(Head, { 1.0f, 4.0f, 8.0f }) && !View.Contains(Head, { 1.0f, 4.2f, 8.0f }));
+    CHECK(!View.Contains(Head, { 1.0f, 2.0f, 1.0f }) && !View.Contains(Head, { 1.0f, 5.0f, 3.0f }));
+}
+
 int main(void)
 {
     TestTexts();
@@ -655,6 +717,8 @@ int main(void)
     TestCaptions();
     TestGauge();
     TestTutorials();
+    TestSigns();
+    TestView();
 
     printf("talk_tests: %d failures\n", s_Failures);
 

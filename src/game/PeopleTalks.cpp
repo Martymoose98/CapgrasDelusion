@@ -1,6 +1,5 @@
 #include "game/PeopleTalks.h"
 
-#include <cmath>
 #include <memory>
 
 #include "game/ActorMan.h"
@@ -46,7 +45,7 @@ void PeopleTalks::Update(void)
 
         if (HasAnything(*pPerson, kInPassing) && !pPerson->IsBusy())
         {
-            SayInPassing(*pPerson, pPlayer->GetPosition());
+            SayInPassing(*pPerson, *pPlayer);
         }
     }
 }
@@ -80,34 +79,21 @@ void PeopleTalks::Speak(CActorHumanNpc& Person)
 }
 
 /**
- * @brief The second talk is a number of the radio. When the player comes into their view, they say it with a chance of one in five, and
- * then never again; else the player has to go away and come back. 0x140195131 and 0x1402FE7A0 (read). How far they see is set for each of
- * them in a place that was not found, so the distance and the angle are ours, and walls do not count yet.
+ * @brief The second talk is a number of the radio. When they notice the player, they say it with a chance of one in five, and then never
+ * again; else the player has to go out of their view and come back. 0x1402FE7A0 (read).
  */
-void PeopleTalks::SayInPassing(CActorHumanNpc& Person, const tp::K_MATH::CVector& Player)
+void PeopleTalks::SayInPassing(CActorHumanNpc& Person, const snow::ActorPlayable& Player)
 {
-    static constexpr float kViewDistance = 7.5f;
-    static constexpr float kLeastFacing = 0.5f; // the cosine of 60 degrees to either side
     static constexpr float kChancePercent = 20.0f;
 
-    const tp::K_MATH::CVector Way = Player - Person.GetPosition();
-    const tp::K_MATH::CVector Ahead = Person.GetMatrix().GetColumn(tp::K_MATH::kForwardColumn);
-    const float Distance = std::hypot(Way.m_X, Way.m_Y, Way.m_Z);
-    const bool IsNear = Distance < kViewDistance;
-    const bool IsSeen = IsNear && Way.m_X * Ahead.m_X + Way.m_Z * Ahead.m_Z >= kLeastFacing * Distance;
-    bool& WasSeen = m_Seen[&Person];
-
-    if (IsSeen && !WasSeen && CallScript(Person, kInPassing))
+    if (!Person.LookFor(Player) || CallScript(Person, kInPassing))
     {
-        WasSeen = true;
         return;
     }
 
-    if (IsSeen && !WasSeen && GameRandom::GetFloat(0.0f, 100.0f) <= kChancePercent)
+    if (GameRandom::GetFloat(0.0f, 100.0f) <= kChancePercent)
     {
         RadioWindow::GetInstance().Set(Person.GetTalk(kInPassing));
         Person.SetTalk(kInPassing, CActorHumanNpc::kNoTalk);
     }
-
-    WasSeen = IsNear && (WasSeen || IsSeen);
 }
