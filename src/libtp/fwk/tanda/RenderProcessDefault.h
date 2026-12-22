@@ -43,6 +43,7 @@ public:
     {
         VertexFlag_Tint = 2,                  // the vertex colour instead of the texture's
         VertexFlag_HueSaturation = 4,
+        VertexFlag_SoftEdge = 0x10,              // coverage grows between two values of the distance field, which are in m_Color1
         VertexFlag_DistanceFieldRgb = 0x200000,  // the distance is the middle one of red, green and blue
         VertexFlag_DistanceField = 0x100000,     // the distance is one channel, chosen by the two bits from bit 22 on
     };
@@ -111,7 +112,7 @@ public:
 
 private:
     static constexpr uint32_t kFramesInFlight = 2;
-    static constexpr uint32_t kMaxQuads = 4096; // ours; the letters of many texts are drawn twice
+    static constexpr uint32_t kMaxQuads = 4096; // ours; the letters of many texts are drawn two or three times, and 900 were the most seen
     static constexpr uint32_t kBlendModeCount = 4;
 
     /** @brief What the vertex shader reads: a row-major matrix at b0. */
@@ -135,7 +136,20 @@ private:
     void AddSpriteShape(const tp::tanda::SpriteShapeNode& Node);
     void AddShape(const tp::tanda::ShapeNode& Node);
     void AddText(const tp::tanda::TextNode& Node);
-    void AddLetters(const tp::tanda::TextNode& Node, const tp::tanda::NodeBase::Overlay* pCover);
+
+    /** @brief How all letters of a text are drawn, of which there can be several one above the other. */
+    struct LetterPass
+    {
+        uint8_t m_BlendMode = 0;
+        float m_Color[4] = {};
+        float m_Color1[3] = {};
+        uint32_t m_Flags = 0;
+        tp::tanda::Vector2 m_Offset;
+        bool m_bHasPictures = false; // those between the letters come with the letters themselves
+    };
+
+    void AddLetters(const tp::tanda::TextNode& Node, const LetterPass& Pass);
+    void AddSoftLetters(const tp::tanda::TextNode& Node, const std::optional<tp::tanda::TextNode::SoftLetters>& Soft);
 
     /** @brief A picture inside a text, white, with the text's opacity. 0x140059690 (read). */
     void AddTextPicture(const tp::tanda::Letter& Part, const tp::tanda::TextNode& Node);
@@ -160,6 +174,7 @@ private:
     uint32_t m_FrameSlot = 0;
     uint32_t m_QuadCount = 0;
     bool m_bWhiteCopied = false;
+    bool m_bWasFull = false; // for one line in the log
 };
 
 } // namespace tp::fwk::tanda

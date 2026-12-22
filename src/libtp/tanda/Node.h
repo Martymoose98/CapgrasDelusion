@@ -111,6 +111,14 @@ public:
     /** @brief The matrix from the one it moves with. 0x14083AE20 (read). */
     void ComputeWorld(const Affine& Parent) noexcept;
 
+protected:
+    /** @brief The time of the composition around it. 0x14083AB30 (read). */
+    float GetOwnerTime(void) const noexcept { return m_OwnerTime; }
+
+    /** @brief The first effect of a kind, or null. 0x14083A580, 0x14083AA80 and their neighbours (read). */
+    template <typename Effect>
+    const Effect* FindEffect(EffectType Kind) const noexcept;
+
 private:
     std::optional<Overlay> GetOwnOverlay(void) const noexcept;
 
@@ -177,8 +185,8 @@ public:
 
     using NodeBase::NodeBase;
 
-    /** @brief The corners around the area. Only shapes with four are built: those the title has. */
-    std::span<const float[2]> GetCorners(void) const noexcept;
+    /** @brief The corners around the area, now. Only shapes with four are built: all that the files have. */
+    std::vector<Vector2> GetCorners(void) const;
 
     /** @brief 0x140876F30 (read). */
     void GetFillColor(float (&Color)[3]) const noexcept;
@@ -204,8 +212,12 @@ public:
 
     const std::vector<Letter>& GetLetters(void) const noexcept { return m_Letters; }
 
-    /** @brief A colour in place of the layer's own, or that one again. 0x1404EE410 (read) for a widget's text. */
-    void SetColor(const std::optional<std::array<float, 3>>& Color) noexcept { m_Color = Color; }
+    /** @brief Colours in place of the layer's own for the letters and for their shadow, or those again. 0x14048B110 (read). */
+    void SetColor(const std::optional<std::array<float, 3>>& Color, const std::optional<std::array<float, 3>>& Shadow = {}) noexcept
+    {
+        m_Color = Color;
+        m_ShadowColor = Shadow;
+    }
     std::array<float, 3> GetColor(void) const noexcept;
 
     /** @brief With a colour from the program, the overlay has that one too. 0x14083C640 with 0x140091250 (read). */
@@ -217,7 +229,25 @@ public:
     /** @brief The width of the outline as the pixel shader wants it: 0 to 0.4 of the distance field. 0x1400669C0 (read). */
     float GetOutlineWidth(void) const noexcept { return m_OutlineWidth; }
 
+    /** @brief The letters once more, below themselves, with an edge that fades. */
+    struct SoftLetters
+    {
+        uint8_t m_BlendMode = 0;
+        float m_Color[3] = {};
+        float m_Strength = 0.0f;
+        float m_Outside = 0.0f; // where in the distance field nothing is left,
+        float m_Inside = 0.0f;  // and from where on it is whole
+        Vector2 m_Offset;       // before the node's matrix
+    };
+
+    /** @brief The glow and the shadow at this moment, for a text that has one. 0x140065C10 and 0x1400669C0 (read). */
+    std::optional<SoftLetters> GetGlow(void) const noexcept;
+    std::optional<SoftLetters> GetShadow(void) const noexcept;
+
 private:
+    /** @brief How far out in the distance field an edge of so many pixels around the outline ends. */
+    float GetEdge(float Pixels) const noexcept;
+
     std::string m_Text;
     const ResFontSdf* m_pFont = nullptr;
     const res::ResourcePack* m_pFontPack = nullptr;
@@ -225,6 +255,7 @@ private:
     std::vector<Letter> m_Letters;
     std::vector<const gx::ResTexture*> m_Textures;
     std::optional<std::array<float, 3>> m_Color;
+    std::optional<std::array<float, 3>> m_ShadowColor;
     float m_OutlineWidth = 0.0f;
 };
 

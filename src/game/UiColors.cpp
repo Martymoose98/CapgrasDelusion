@@ -20,7 +20,7 @@ struct UIFont
     {
         tp::xon::hash_utf8_ptr m_Name;
         float m_Text[4];
-        float m_Outline[4];
+        float m_Shadow[4]; // 0x14048B110 (read)
     };
 
     uint32_t m_Count;
@@ -29,7 +29,7 @@ struct UIFont
 
 static_assert(sizeof(UIFont::Color) == 40 && sizeof(UIFont) == 8);
 
-std::optional<std::array<float, 3>> ui_colors::Find(const tp::res::ResourcePack& Pack, const char* Name)
+std::optional<ui_colors::TextColor> ui_colors::Find(const tp::res::ResourcePack& Pack, const char* Name)
 {
     static constexpr const char* kFileName = "font_color_set.bxon";
     static constexpr float kGamma = 2.2f;
@@ -51,8 +51,13 @@ std::optional<std::array<float, 3>> ui_colors::Find(const tp::res::ResourcePack&
         return std::nullopt;
     }
 
-    std::array<float, 3> Linear = {};
-    std::transform(Found->m_Text, Found->m_Text + Linear.size(), Linear.begin(), [](float Value) { return std::pow(Value, kGamma); });
+    const auto MakeLinear = [](const float (&Source)[4])
+    {
+        std::array<float, 3> Linear = {};
+        std::transform(Source, Source + Linear.size(), Linear.begin(), [](float Value) { return std::pow(Value, kGamma); });
 
-    return Linear;
+        return Linear;
+    };
+
+    return TextColor{ MakeLinear(Found->m_Text), MakeLinear(Found->m_Shadow) };
 }

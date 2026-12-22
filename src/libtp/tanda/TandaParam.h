@@ -127,6 +127,34 @@ struct ColorOverlay
 
 static_assert(sizeof(ColorOverlay) == 28);
 
+/** @brief A soft edge around the letters of a text, below them. In all files only texts have one, as for the shadow (measured). */
+struct OuterGlow
+{
+    EffectType m_Type;
+    Table<ModeKey> m_BlendMode;
+    Table<ScalarKey> m_Strength;
+    Table<ColorKey> m_Color;
+    Table<ScalarKey> m_Spread; // +0x1C, 0 to 1: how much of it is whole before it fades
+    Table<ScalarKey> m_Size;   // +0x24, in the font's own pixels
+};
+
+static_assert(sizeof(OuterGlow) == 44);
+
+/** @brief The same, moved a little. */
+struct DropShadow
+{
+    EffectType m_Type;
+    Table<ModeKey> m_BlendMode;
+    Table<ScalarKey> m_Strength;
+    Table<ColorKey> m_Color;
+    Table<ScalarKey> m_Spread;
+    Table<ScalarKey> m_Size;
+    Table<ScalarKey> m_Distance; // +0x2C
+    Table<ScalarKey> m_Angle;    // +0x34, degrees: where the light comes from
+};
+
+static_assert(sizeof(DropShadow) == 60);
+
 /** @brief One layer; what it shows follows it, by type. The first layer of a composition is the topmost. */
 struct Layer
 {
@@ -154,7 +182,7 @@ static_assert(sizeof(Layer) == 48);
 /** @brief Behind a sprite's and a composition's layer: its name in this file. */
 using NamedSource = xon::hash_utf8_ptr;
 
-/** @brief The corners round what is seen of a picture, at a time. */
+/** @brief The corners round what is seen of a picture, or round a shape, at a time. */
 struct SpriteShapeKey
 {
     float m_Time;
@@ -181,20 +209,14 @@ struct SpriteShapeSource
 
 static_assert(sizeof(SpriteShapeSource) == 16);
 
-/** @brief The corners of a shape at a time. */
-struct PathKey
-{
-    float m_Time;
-    Table<float[2]> m_Points;
-};
-
-static_assert(sizeof(PathKey) == 12); // measured where a shape moves; behind a single key comes padding
-
-/** @brief Behind a shape's layer (0x140877050, 0x1408771E0, 0x140876F30, read). It is filled, or outlined when it has no fill. */
+/**
+ * @brief Behind a shape's layer (0x140877050, 0x1408771E0, 0x140876F30, read). It is filled, or outlined when it has no fill. In all files it
+ * is a filled quadrilateral, and five of them move (measured).
+ */
 struct ShapeSource
 {
     uint32_t m_Kind_maybe;
-    Table<PathKey> m_Path;
+    Table<SpriteShapeKey> m_Path;
     Table<ColorKey> m_OutlineColor;
     Table<ScalarKey> m_OutlineWidth;
     Table<ColorKey> m_FillColor;

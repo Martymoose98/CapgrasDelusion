@@ -50,7 +50,7 @@ static bool IsSourceInside(const Layer& Value, const capgras::ByteRange& Bytes) 
         return false;
     }
 
-    for (const PathKey& Key : Source.m_Path.Get())
+    for (const SpriteShapeKey& Key : Source.m_Path.Get())
     {
         if (!Key.m_Points.IsInside(Bytes))
         {
@@ -59,6 +59,50 @@ static bool IsSourceInside(const Layer& Value, const capgras::ByteRange& Bytes) 
     }
 
     return true;
+}
+
+/** @brief What an overlay, a glow and a shadow have in common. */
+template <typename Effect>
+static bool HasColorInside(const Effect& Value, const capgras::ByteRange& Bytes) noexcept
+{
+    return Bytes.Contains(&Value, sizeof(Value)) && Value.m_BlendMode.IsInside(Bytes) && Value.m_Color.IsInside(Bytes) &&
+           Value.m_Strength.IsInside(Bytes);
+}
+
+/** @brief Those that are read. @param Kind where the effect begins */
+static bool IsEffectInside(const uint32_t& Kind, const capgras::ByteRange& Bytes) noexcept
+{
+    switch (static_cast<EffectType>(Kind))
+    {
+    case EffectType::Mask:
+    {
+        const LayerMask& Mask = *reinterpret_cast<const LayerMask*>(&Kind);
+        const auto IsKeyInside = [&Bytes](const SpriteShapeKey& Key) { return Key.m_Points.IsInside(Bytes); };
+
+        return Bytes.Contains(&Mask, sizeof(Mask)) && Mask.m_Path.IsInside(Bytes) && std::ranges::all_of(Mask.m_Path.Get(), IsKeyInside);
+    }
+
+    case EffectType::ColorOverlay:
+        return HasColorInside(*reinterpret_cast<const ColorOverlay*>(&Kind), Bytes);
+
+    case EffectType::OuterGlow:
+    {
+        const OuterGlow& Glow = *reinterpret_cast<const OuterGlow*>(&Kind);
+
+        return HasColorInside(Glow, Bytes) && Glow.m_Spread.IsInside(Bytes) && Glow.m_Size.IsInside(Bytes);
+    }
+
+    case EffectType::DropShadow:
+    {
+        const DropShadow& Shadow = *reinterpret_cast<const DropShadow*>(&Kind);
+
+        return HasColorInside(Shadow, Bytes) && Shadow.m_Spread.IsInside(Bytes) && Shadow.m_Size.IsInside(Bytes) &&
+               Shadow.m_Distance.IsInside(Bytes) && Shadow.m_Angle.IsInside(Bytes);
+    }
+
+    default:
+        return true;
+    }
 }
 
 static bool IsLayerInside(const Layer& Value, const capgras::ByteRange& Bytes) noexcept
@@ -78,11 +122,7 @@ static bool IsLayerInside(const Layer& Value, const capgras::ByteRange& Bytes) n
             return false;
         }
 
-        const auto* const pOverlay = reinterpret_cast<const ColorOverlay*>(Effect.Get());
-
-        if (static_cast<EffectType>(*Effect.Get()) == EffectType::ColorOverlay &&
-            (!Bytes.Contains(pOverlay, sizeof(ColorOverlay)) || !pOverlay->m_BlendMode.IsInside(Bytes) ||
-             !pOverlay->m_Color.IsInside(Bytes) || !pOverlay->m_Strength.IsInside(Bytes)))
+        if (!IsEffectInside(*Effect.Get(), Bytes))
         {
             return false;
         }

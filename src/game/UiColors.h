@@ -17,7 +17,14 @@ static constexpr const char* kPackName = "param/xon/font_color_set";
 static constexpr const char* kGreyOnPaper = "DISACTIVE_TEXT_COLOR_GRAY";
 static constexpr const char* kGreyOnDark = "SYS_OPTION_INVALID_COLOR";
 
-/** @brief A text's colour, ready for the linear picture: 0x140091250 (read) raises what is in the file to the power of 2.2. */
-std::optional<std::array<float, 3>> Find(const tp::res::ResourcePack& Pack, const char* Name);
+/** @brief The colours of a text and of its shadow, ready for the linear picture. */
+struct TextColor
+{
+    std::array<float, 3> m_Letters;
+    std::array<float, 3> m_Shadow;
+};
+
+/** @brief 0x140091250 and 0x140091130 (read) raise what is in the file to the power of 2.2. */
+std::optional<TextColor> Find(const tp::res::ResourcePack& Pack, const char* Name);
 
 } // namespace ui_colors

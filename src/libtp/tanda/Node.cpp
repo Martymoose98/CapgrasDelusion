@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #include "capgras/Log.h"
 #include "libtp/gx/ResTexture.h"
@@ -9,6 +10,7 @@
 namespace tp::tanda
 {
 
+static constexpr float kLetterEdge = 0.5f; // where a letter ends in a distance field
 static constexpr uint32_t kMaxDepth = 16; // ours: a composition that shows itself would never end
 
 Vector2 Affine::Apply(const Vector2& Point) const noexcept
@@ -59,28 +61,40 @@ void NodeBase::Evaluate(float OwnerTime, float OwnerOpacity, bool OwnerDrawn) no
     m_bDrawn = OwnerDrawn && m_bVisible && IsInTime && m_WorldOpacity > 0.0f && m_Scale.m_X != 0.0f && m_Scale.m_Y != 0.0f;
 }
 
-std::optional<NodeBase::Overlay> NodeBase::GetOwnOverlay(void) const noexcept
+template <typename Effect>
+const Effect* NodeBase::FindEffect(EffectType Kind) const noexcept
 {
     if (m_pLayer == nullptr)
+    {
+        return nullptr;
+    }
+
+    for (const fnd::RelPtr<uint32_t>& Entry : m_pLayer->m_Effects.Get())
+    {
+        if (static_cast<EffectType>(*Entry.Get()) == Kind)
+        {
+            return reinterpret_cast<const Effect*>(Entry.Get());
+        }
+    }
+
+    return nullptr;
+}
+
+std::optional<NodeBase::Overlay> NodeBase::GetOwnOverlay(void) const noexcept
+{
+    const auto* const pSource = FindEffect<ColorOverlay>(EffectType::ColorOverlay);
+
+    if (pSource == nullptr)
     {
         return std::nullopt;
     }
 
-    for (const fnd::RelPtr<uint32_t>& Effect : m_pLayer->m_Effects.Get())
-    {
-        if (static_cast<EffectType>(*Effect.Get()) == EffectType::ColorOverlay)
-        {
-            const auto& Source = *reinterpret_cast<const ColorOverlay*>(Effect.Get());
-            Overlay Found;
-            Found.m_BlendMode = tanda::Evaluate(Source.m_BlendMode, m_OwnerTime);
-            Found.m_Strength = tanda::Evaluate(Source.m_Strength, m_OwnerTime);
-            tanda::Evaluate(Source.m_Color, m_OwnerTime, Found.m_Color);
+    Overlay Found;
+    Found.m_BlendMode = tanda::Evaluate(pSource->m_BlendMode, m_OwnerTime);
+    Found.m_Strength = tanda::Evaluate(pSource->m_Strength, m_OwnerTime);
+    tanda::Evaluate(pSource->m_Color, m_OwnerTime, Found.m_Color);
 
-            return Found;
-        }
-    }
-
-    return std::nullopt;
+    return Found;
 }
 
 std::optional<NodeBase::Overlay> NodeBase::GetOverlay(void) const noexcept
@@ -166,17 +180,18 @@ std::vector<Vector2> SpriteShapeNode::GetCorners(void) const
 
 // ---- ShapeNode -----------------------------------------------------------------------------------------------------
 
-std::span<const float[2]> ShapeNode::GetCorners(void) const noexcept
+std::vector<Vector2> ShapeNode::GetCorners(void) const
 {
     const ShapeSource& Source = GetLayer()->GetSource<ShapeSource>();
+    std::vector<Vector2> Corners = EvaluateOutline(Source.m_Path.Get(), GetOwner()->GetTime());
 
-    if (Source.m_Path.m_Count != 1 || Source.m_FillColor.m_Count == 0 || Source.m_Path.Get().front().m_Points.m_Count != kCornerCount)
+    if (Source.m_FillColor.m_Count == 0 || Corners.size() != kCornerCount)
     {
-        capgras::NotBuilt(0x14005F860, "UI shapes that are not filled quadrilaterals, or that move");
-        return {};
+        capgras::NotBuilt(0x14005F860, "UI shapes that are not filled quadrilaterals");
+        Corners.clear();
     }
 
-    return Source.m_Path.Get().front().m_Points.Get();
+    return Corners;
 }
 
 void ShapeNode::GetFillColor(float (&Color)[3]) const noexcept
@@ -228,6 +243,74 @@ void TextNode::Update(float /*DeltaSeconds*/)
     }
 
     SetText(std::string(m_Text), *m_pFont, *m_pFontPack);
+}
+
+float TextNode::GetEdge(float Pixels) const noexcept
+{
+    const float Reach = m_pFont != nullptr && m_pFont->GetParam() != nullptr ? m_pFont->GetParam()->m_DistanceSize : 0.0f;
+    const float Outline = GetLayer()->GetSource<TextSource>().m_OutlineWidth;
+    const float Share = Reach != 0.0f ? (Outline + Pixels) / Reach : 0.0f;
+
+    return (1.0f - std::clamp(Share, 0.0f, 1.0f)) * kLetterEdge;
+}
+
+/** @brief What a glow and a shadow have in common, but for where they are whole. */
+template <typename Effect>
+static TextNode::SoftLetters EvaluateSoftLetters(const Effect& Source, float Time)
+{
+    TextNode::SoftLetters Found;
+    Found.m_BlendMode = tanda::Evaluate(Source.m_BlendMode, Time);
+    Found.m_Strength = tanda::Evaluate(Source.m_Strength, Time);
+    tanda::Evaluate(Source.m_Color, Time, Found.m_Color);
+
+    return Found;
+}
+
+std::optional<TextNode::SoftLetters> TextNode::GetGlow(void) const noexcept
+{
+    const auto* const pSource = FindEffect<OuterGlow>(EffectType::OuterGlow);
+
+    if (pSource == nullptr)
+    {
+        return std::nullopt;
+    }
+
+    // Whole at the edge of the letters with their outline, or further out by its spread.
+    const float Letters = kLetterEdge - m_OutlineWidth;
+    SoftLetters Found = EvaluateSoftLetters(*pSource, GetOwnerTime());
+    Found.m_Outside = GetEdge(tanda::Evaluate(pSource->m_Size, GetOwnerTime()));
+    Found.m_Inside = Letters + (Found.m_Outside - Letters) * tanda::Evaluate(pSource->m_Spread, GetOwnerTime());
+
+    return Found;
+}
+
+std::optional<TextNode::SoftLetters> TextNode::GetShadow(void) const noexcept
+{
+    static constexpr float kWhole = 0.7f; // inside the letters: the shadow is thinner than they are
+    static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
+
+    const auto* const pSource = FindEffect<DropShadow>(EffectType::DropShadow);
+
+    if (pSource == nullptr)
+    {
+        return std::nullopt;
+    }
+
+    // It falls to the other side of the light; an angle goes against the clock, while y goes down.
+    const float Angle = tanda::Evaluate(pSource->m_Angle, GetOwnerTime()) * kRadiansPerDegree + std::numbers::pi_v<float>;
+    const float Distance = tanda::Evaluate(pSource->m_Distance, GetOwnerTime());
+
+    SoftLetters Found = EvaluateSoftLetters(*pSource, GetOwnerTime());
+    Found.m_Outside = GetEdge(tanda::Evaluate(pSource->m_Size, GetOwnerTime()));
+    Found.m_Inside = kWhole - (kWhole - Found.m_Outside) * tanda::Evaluate(pSource->m_Spread, GetOwnerTime());
+    Found.m_Offset = { std::cos(Angle) * Distance, -std::sin(Angle) * Distance };
+
+    if (m_ShadowColor)
+    {
+        std::ranges::copy(*m_ShadowColor, Found.m_Color);
+    }
+
+    return Found;
 }
 
 std::array<float, 3> TextNode::GetColor(void) const noexcept
@@ -340,9 +423,12 @@ static std::unique_ptr<NodeBase> CreateNode(const Layer& Source, CompositionNode
     {
         const EffectType Kind = static_cast<EffectType>(*Effect.Get());
 
-        if (Kind != EffectType::Mask && Kind != EffectType::ColorOverlay)
+        const bool IsOfText = Kind == EffectType::OuterGlow || Kind == EffectType::DropShadow;
+
+        // No file has any of these (measured), so this never comes with the game's own.
+        if (Kind != EffectType::Mask && Kind != EffectType::ColorOverlay && (!IsOfText || Source.m_Type != LayerType::Text))
         {
-            capgras::NotBuilt(0x14083A630, "most effects of UI layers: gradients, hue and saturation, glows and shadows");
+            capgras::NotBuilt(0x14083A630, "gradients, hue and saturation of UI layers, and glows and shadows of pictures");
         }
     }
 
