@@ -137,6 +137,7 @@ target_link_libraries(libtp PUBLIC zstd_decoder d3d11 dinput8 dxgi dxguid xinput
 
 # Stands for the parts of Audiokinetic's Wwise that the game links: our own code, from the public Vorbis specification and the game's files.
 add_library(wwise STATIC
+    src/wwise/AkMedia.h
     src/wwise/AkPropBundle.cpp
     src/wwise/AkPropBundle.h
     src/wwise/AkRecordReader.h
@@ -158,6 +159,8 @@ add_library(wwise STATIC
     src/wwise/CAkEvent.h
     src/wwise/CAkFilePackage.cpp
     src/wwise/CAkFilePackage.h
+    src/wwise/CAkFxBase.cpp
+    src/wwise/CAkFxBase.h
     src/wwise/CAkIndexable.h
     src/wwise/CAkLEngine.cpp
     src/wwise/CAkLEngine.h
@@ -178,8 +181,12 @@ add_library(wwise STATIC
     src/wwise/CAkRTPCMgr.cpp
     src/wwise/CAkRTPCMgr.h
     src/wwise/CAkRegistryMgr.h
+    src/wwise/CAkResampler.cpp
+    src/wwise/CAkResampler.h
     src/wwise/CAkSinkXAudio2.cpp
     src/wwise/CAkSinkXAudio2.h
+    src/wwise/CAkSrcLpHpFilter.cpp
+    src/wwise/CAkSrcLpHpFilter.h
     src/wwise/CAkStateMgr.cpp
     src/wwise/CAkStateMgr.h
     src/wwise/CAkTransition.cpp

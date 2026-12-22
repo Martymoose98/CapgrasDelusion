@@ -2,32 +2,55 @@
 
 #include <algorithm>
 
-#include "capgras/Log.h"
 #include "wwise/CAkLEngine.h"
 #include "wwise/CAkRTPCMgr.h"
 
-bool CAkFileSource::Mix(float* Output, uint32_t FrameCount, float FromGain, float ToGain)
+bool CAkFileSource::Open(void)
 {
-    const AkPcm& Pcm = m_Media->m_Pcm;
-    const auto Length = static_cast<int64_t>(Pcm.GetFrameCount());
-    const float GainStep = (ToGain - FromGain) / static_cast<float>(FrameCount);
-
-    for (uint32_t Done = 0; Done < FrameCount && Length > 0 && m_PlaysLeft != 0;)
+    if (!m_Reader && !m_bIsOver)
     {
-        const int64_t Count = std::min<int64_t>(FrameCount - Done, Length - m_Position);
-        const float Gain = FromGain + GainStep * static_cast<float>(Done);
-        AkMixInto(Output + size_t{ Done } * kAkOutputChannels, Pcm, m_Position, Count, Gain, GainStep);
-        m_Position += Count;
-        Done += static_cast<uint32_t>(Count);
+        m_Reader = m_Media ? m_Media->Open() : nullptr;
+        m_bIsOver = !m_Reader || m_Reader->GetFormat().m_FrameCount == 0;
+    }
 
-        if (m_Position == Length)
+    return m_Reader != nullptr;
+}
+
+uint32_t CAkFileSource::Read(float* Output, uint32_t FrameCount)
+{
+    if (!Open())
+    {
+        return 0;
+    }
+
+    const AkMediaFormat& Format = m_Reader->GetFormat();
+    uint32_t Done = 0;
+
+    while (Done < FrameCount && !m_bIsOver)
+    {
+        // The last time goes on behind the loop, to the end of the file.
+        const bool IsLastTime = m_PlaysLeft == 1;
+        const uint64_t End = IsLastTime ? Format.m_FrameCount : Format.m_LoopEnd;
+        const auto Count = static_cast<uint32_t>(std::min<uint64_t>(FrameCount - Done, End > m_Position ? End - m_Position : 0));
+
+        m_Reader->Read(Output + size_t{ Done } * Format.m_ChannelCount, Count);
+        Done += Count;
+        m_Position += Count;
+
+        if (m_Position >= End)
         {
-            m_Position = 0;
-            m_PlaysLeft -= m_PlaysLeft > 0 ? 1 : 0;
+            m_bIsOver = IsLastTime;
+
+            if (!IsLastTime)
+            {
+                m_PlaysLeft -= m_PlaysLeft > 0 ? 1 : 0;
+                m_Position = Format.m_LoopStart;
+                m_Reader->Seek(m_Position);
+            }
         }
     }
 
-    return Length > 0 && m_PlaysLeft != 0;
+    return Done;
 }
 
 bool AkActionParams::Matches(const CAkParameterNodeBase* Node, const CAkRegisteredObj* Object, AkPlayingId PlayingId) const noexcept
@@ -99,22 +122,15 @@ void CAkPBI::Resume(uint32_t Milliseconds, AkCurveInterpolation Curve, bool IsMa
     m_PauseResumeFade.StartOrHasten(1.0f, Milliseconds, Curve, Tick);
 }
 
-float CAkPBI::GetGain(uint32_t Tick, const CAkRTPCMgr& Values) const
+AkSoundParams CAkPBI::GetParams(uint32_t Tick, const CAkRTPCMgr& Values) const
 {
-    const AkSoundParams Params = m_Node.GetAudioParameters({ Values, m_pObject ? m_pObject->GetId() : kAkInvalidGameObject, Tick });
+    AkSoundParams Params = m_Node.GetAudioParameters({ Values, m_pObject ? m_pObject->GetId() : kAkInvalidGameObject, Tick });
+    Params.m_VolumeDb += m_Extra.m_VolumeDb;
+    Params.m_PitchCents += m_Extra.m_PitchCents;
+    Params.m_LowPass += m_Extra.m_LowPass;
+    Params.m_HighPass += m_Extra.m_HighPass;
 
-    if (Params.m_PitchCents + m_Extra.m_PitchCents != 0.0f)
-    {
-        capgras::NotBuilt(0x1409ED1C0, "sounds at another pitch than their own");
-    }
-
-    if (Params.m_LowPass + m_Extra.m_LowPass != 0.0f || Params.m_HighPass + m_Extra.m_HighPass != 0.0f)
-    {
-        capgras::NotBuilt(0x1409ED1C0, "low and high pass filters");
-    }
-
-    return AkDecibelsToGain(Params.m_VolumeDb + m_Extra.m_VolumeDb) * Params.m_MuteRatio * m_PlayStopFade.GetValue(Tick) *
-           m_PauseResumeFade.GetValue(Tick);
+    return Params;
 }
 
 bool CAkPBI::Render(float* Output, uint32_t Tick, const CAkRTPCMgr& Values)
@@ -129,11 +145,21 @@ bool CAkPBI::Render(float* Output, uint32_t Tick, const CAkRTPCMgr& Values)
         return true;
     }
 
-    const float Gain = GetGain(Tick, Values);
+    const AkSoundParams Params = GetParams(Tick, Values);
+    const float Gain =
+        AkDecibelsToGain(Params.m_VolumeDb) * Params.m_MuteRatio * m_PlayStopFade.GetValue(Tick) * m_PauseResumeFade.GetValue(Tick);
     const float LastGain = m_LastGain.value_or(Gain);
+
     const uint32_t StartFrame = std::min(m_StartFrame, kAkFramesPerTick - 1);
-    const bool HasMore =
-        m_Source->Mix(Output + size_t{ StartFrame } * kAkOutputChannels, kAkFramesPerTick - StartFrame, LastGain, Gain);
+    const uint32_t FrameCount = kAkFramesPerTick - StartFrame;
+    const uint32_t ChannelCount = m_Source->GetChannelCount();
+    m_Samples.resize(size_t{ FrameCount } * ChannelCount);
+
+    // The source, its rate and pitch, its filters, then its volume on the way into the mix.
+    const uint32_t Count = m_Resampler.Process(*m_Source, m_Samples.data(), FrameCount, Params.m_PitchCents);
+    m_Filter.Process(m_Samples.data(), ChannelCount, Count, Params.m_LowPass, Params.m_HighPass);
+    AkMixInto(Output + size_t{ StartFrame } * kAkOutputChannels, m_Samples.data(), ChannelCount, Count, LastGain,
+              (Gain - LastGain) / static_cast<float>(FrameCount));
 
     m_StartFrame = 0;
     m_LastGain = Gain;
@@ -144,5 +170,5 @@ bool CAkPBI::Render(float* Output, uint32_t Tick, const CAkRTPCMgr& Values)
         m_bIsPaused = true;
     }
 
-    return HasMore && !(m_bIsStopping && !m_PlayStopFade.IsRunning(Tick));
+    return !m_Resampler.IsOver(*m_Source) && !(m_bIsStopping && !m_PlayStopFade.IsRunning(Tick));
 }

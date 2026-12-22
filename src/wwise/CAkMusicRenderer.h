@@ -4,10 +4,11 @@
 #include <memory>
 #include <vector>
 
-#include "wwise/CAkMediaCache.h"
-#include "wwise/CAkPBI.h"
+#include "wwise/AkMedia.h"
+#include "wwise/AkTypes.h"
+#include "wwise/CAkResampler.h"
 
-/** @brief A stretch of a decoded file inside a segment; frames of the output. */
+/** @brief A stretch of a file inside a segment; frames of the output. */
 struct AkMusicClip
 {
     std::shared_ptr<const AkMedia> m_Media;
@@ -41,9 +42,12 @@ class CAkMusicRenderer final : public CAkVPLSrc
 public:
     CAkMusicRenderer(std::vector<AkMusicPart> Parts, AkMusicStep Order);
 
-    /** @brief When all files are decoded, so that no part comes late. */
+    /** @brief When all files are there, so that no part comes late. */
     bool IsReady(void) const override;
-    bool Mix(float* Output, uint32_t FrameCount, float FromGain, float ToGain) override;
+    uint32_t GetChannelCount(void) override { return kAkOutputChannels; }
+    uint32_t GetSampleRate(void) override { return kAkSampleRate; }
+    uint32_t Read(float* Output, uint32_t FrameCount) override;
+    bool IsOver(void) const override { return m_bIsOver && m_Playing.empty(); }
 
 private:
     /** @brief Where the playlist stands on one level of its tree. */
@@ -57,7 +61,8 @@ private:
     struct Instance
     {
         const AkMusicPart* m_pPart;
-        int64_t m_Start; // on the renderer's own clock
+        int64_t m_Start;                                       // on the renderer's own clock
+        std::vector<std::unique_ptr<AkSampleReader>> m_Readers; // one per clip, from the moment it is heard
     };
 
     /** @brief The next part, or null at the end of the playlist. */
@@ -70,4 +75,5 @@ private:
     int64_t m_Clock = 0;
     int64_t m_NextStart = 0;
     bool m_bIsOver = false;
+    std::vector<float> m_Samples; // of one clip
 };

@@ -48,6 +48,7 @@
 #include "wwise/CAkEvent.h"
 #include "wwise/CAkLEngine.h"
 #include "wwise/CAkMusicRenderer.h"
+#include "wwise/CAkPBI.h"
 #include "wwise/CAkPlayingMgr.h"
 #include "wwise/CAkRTPCMgr.h"
 #include "wwise/CAkStateMgr.h"
@@ -476,6 +477,67 @@ static void TestVorbisCodebook(void)
     CHECK(Book.DecodeEntry(Words) == 0);
 }
 
+/** @brief Two channels: the number of the frame, and 1. */
+class CountingReader final : public AkSampleReader
+{
+public:
+    CountingReader(uint64_t FrameCount, uint32_t SampleRate) noexcept
+    {
+        m_Format.m_ChannelCount = 2;
+        m_Format.m_SampleRate = SampleRate;
+        m_Format.m_FrameCount = FrameCount;
+        m_Format.m_LoopEnd = FrameCount;
+    }
+
+    const AkMediaFormat& GetFormat(void) const noexcept override { return m_Format; }
+    void Seek(uint64_t Frame) override { m_Position = Frame; }
+
+    uint32_t Read(float* Output, uint32_t FrameCount) override
+    {
+        uint32_t Done = 0;
+
+        for (; Done < FrameCount && m_Position < m_Format.m_FrameCount; ++Done, ++m_Position)
+        {
+            *Output++ = static_cast<float>(m_Position);
+            *Output++ = 1.0f;
+        }
+
+        return Done;
+    }
+
+    AkMediaFormat m_Format;
+
+private:
+    uint64_t m_Position = 0;
+};
+
+class CountingMedia final : public AkMedia
+{
+public:
+    explicit CountingMedia(uint64_t FrameCount, uint32_t SampleRate = kAkSampleRate) noexcept
+        : m_FrameCount(FrameCount), m_SampleRate(SampleRate)
+    {
+    }
+
+    void Finish(void) noexcept { SetReady(); }
+
+    std::unique_ptr<AkSampleReader> Open(void) const override
+    {
+        auto Reader = std::make_unique<CountingReader>(m_FrameCount, m_SampleRate);
+        Reader->m_Format.m_LoopStart = m_LoopStart;
+        Reader->m_Format.m_LoopEnd = m_LoopEnd != 0 ? m_LoopEnd : m_FrameCount;
+
+        return Reader;
+    }
+
+    uint64_t m_LoopStart = 0;
+    uint64_t m_LoopEnd = 0;
+
+private:
+    uint64_t m_FrameCount;
+    uint32_t m_SampleRate;
+};
+
 /** @brief A part once, then another one forever: every frame has the number of the source's frame that belongs there. */
 static void TestMusicLoop(void)
 {
@@ -483,16 +545,7 @@ static void TestMusicLoop(void)
     static constexpr int64_t kLoop = 1000;
     static constexpr int64_t kTail = 50; // of the second part, over the start of its next round
 
-    auto Media = std::make_shared<AkMedia>();
-    AkPcm* Pcm = &Media->m_Pcm;
-    Pcm->m_ChannelCount = 2;
-    Pcm->m_SampleRate = kAkSampleRate;
-
-    for (int64_t Frame = 0; Frame < kIntro + kLoop + kTail; ++Frame)
-    {
-        Pcm->m_Samples.push_back(static_cast<float>(Frame));
-        Pcm->m_Samples.push_back(1.0f);
-    }
+    const auto Media = std::make_shared<CountingMedia>(kIntro + kLoop + kTail);
 
     std::vector<AkMusicPart> Parts(2);
     Parts[0] = { { { Media, 0, 0, kIntro, 1.0f } }, kIntro };
@@ -502,7 +555,7 @@ static void TestMusicLoop(void)
     CAkMusicRenderer Music(std::move(Parts), std::move(Order));
 
     CHECK(!Music.IsReady());
-    Media->m_bIsReady = true;
+    Media->Finish();
     CHECK(Music.IsReady());
 
     static constexpr uint32_t kBlock = 128;
@@ -511,7 +564,7 @@ static void TestMusicLoop(void)
 
     for (int64_t Frame = 0; Frame < kLength; Frame += kBlock)
     {
-        CHECK(Music.Mix(Output.data() + Frame * kAkOutputChannels, kBlock, 1.0f, 1.0f));
+        CHECK(Music.Read(Output.data() + Frame * kAkOutputChannels, kBlock) == kBlock && !Music.IsOver());
     }
 
     int32_t WrongCount = 0;
@@ -527,6 +580,71 @@ static void TestMusicLoop(void)
     }
 
     CHECK(WrongCount == 0);
+}
+
+/** @brief Loops, another rate, another pitch and the filters of a playing sound. */
+static void TestSoundSource(void)
+{
+    // Frames 0 to 9, a loop from 3 up to 7, twice: 0..6, 3..9.
+    const auto Looped = std::make_shared<CountingMedia>(10);
+    Looped->m_LoopStart = 3;
+    Looped->m_LoopEnd = 7;
+    CAkFileSource Source(Looped, 2);
+    CHECK(!Source.IsReady());
+    Looped->Finish();
+    std::vector<float> Samples(2 * 20);
+    CHECK(Source.IsReady() && Source.GetChannelCount() == 2 && Source.Read(Samples.data(), 20) == 14 && Source.IsOver());
+
+    static constexpr float kExpected[] = { 0, 1, 2, 3, 4, 5, 6, 3, 4, 5, 6, 7, 8, 9 };
+    uint32_t WrongCount = 0;
+
+    for (size_t Frame = 0; Frame < std::size(kExpected); ++Frame)
+    {
+        WrongCount += Samples[Frame * 2] != kExpected[Frame] ? 1 : 0;
+    }
+
+    CHECK(WrongCount == 0);
+
+    // At 32 kHz three frames become out of two. An octave up doubles the steps, after a ramp of 1024 frames.
+    const auto Slow = std::make_shared<CountingMedia>(4000, 32000);
+    Slow->Finish();
+    CAkFileSource SlowSource(Slow, 1);
+    CAkResampler Resampler;
+    static constexpr uint32_t kBlock = 1024;
+    static constexpr float kTwoThirds = 2.0f / 3.0f;
+    static constexpr float kTolerance = 0.02f; // the step is a whole number of 1/65536
+    Samples.resize(2 * kBlock);
+    CHECK(Resampler.Process(SlowSource, Samples.data(), kBlock, 0.0f) == kBlock);
+    CHECK(Samples[0] == 0.0f && std::abs(Samples[2 * 1000] - 1000 * kTwoThirds) < kTolerance && Samples[2 * 1000 + 1] == 1.0f);
+
+    const float Next = kBlock * kTwoThirds;
+    CHECK(Resampler.Process(SlowSource, Samples.data(), kBlock, 1200.0f) == kBlock && std::abs(Samples[0] - Next) < kTolerance);
+    const float AfterRamp = Next + kBlock * kTwoThirds * 1.5f;
+    CHECK(Resampler.Process(SlowSource, Samples.data(), kBlock, 1200.0f) == kBlock);
+    CHECK(std::abs(Samples[0] - AfterRamp) < 1.0f && std::abs(Samples[2 * 500] - Samples[0] - 500 * 2 * kTwoThirds) < kTolerance);
+    CHECK(Resampler.Process(SlowSource, Samples.data(), kBlock, 1200.0f) < kBlock && Resampler.IsOver(SlowSource));
+
+    // The frequencies that the settings stand for, and what the filters leave of a steady level and of the fastest change.
+    CHECK(AkGetLowPassFrequency(0.0f) == 20000.0f && std::abs(AkGetLowPassFrequency(30.0f) - 7000.0f) < 10.0f);
+    CHECK(std::abs(AkGetLowPassFrequency(100.0f) - 16.797f) < 0.01f && AkGetHighPassFrequency(0.0f) == AkGetLowPassFrequency(100.0f));
+
+    std::vector<float> Steady(kBlock, 1.0f);
+    std::vector<float> Fast(kBlock);
+
+    for (uint32_t Frame = 0; Frame < kBlock; ++Frame)
+    {
+        Fast[Frame] = Frame % 2 == 0 ? 1.0f : -1.0f;
+    }
+
+    CAkSrcLpHpFilter LowPass;
+    LowPass.Process(Steady.data(), 1, kBlock, 50.0f, 0.0f);
+    CHECK(std::abs(Steady.back() - 1.0f) < 0.001f);
+    CAkSrcLpHpFilter FastLowPass;
+    FastLowPass.Process(Fast.data(), 1, kBlock, 50.0f, 0.0f);
+    CHECK(std::abs(Fast.back()) < 0.001f);
+    CAkSrcLpHpFilter HighPass;
+    HighPass.Process(Steady.data(), 1, kBlock, 0.0f, 60.0f);
+    CHECK(std::abs(Steady.back()) < 0.001f);
 }
 
 /** @brief Records as a bank has them, and how objects are held. */
@@ -2079,6 +2197,7 @@ int main(void)
     TestVorbisTransform();
     TestVorbisCodebook();
     TestMusicLoop();
+    TestSoundSource();
     TestSoundObjects();
     TestSoundFades();
     TestSoundValues();

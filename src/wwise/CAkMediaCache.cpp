@@ -7,6 +7,28 @@
 
 static constexpr uint32_t kVorbisPlugin = 0x00040001;
 
+/** @brief A .wem file in memory. */
+class CAkMediaCache::File final : public AkMedia
+{
+public:
+    explicit File(const AkVorbisCodebookMgr& Codebooks) noexcept : m_Codebooks(Codebooks) {}
+
+    void SetBytes(std::vector<uint8_t> Bytes)
+    {
+        m_Bytes = std::make_shared<const std::vector<uint8_t>>(std::move(Bytes));
+        SetReady();
+    }
+
+    std::unique_ptr<AkSampleReader> Open(void) const override
+    {
+        return !m_Bytes->empty() ? AkVorbisReader::Open(m_Bytes, m_Codebooks) : nullptr;
+    }
+
+private:
+    const AkVorbisCodebookMgr& m_Codebooks;
+    std::shared_ptr<const std::vector<uint8_t>> m_Bytes;
+};
+
 void CAkMediaCache::StartThread(void)
 {
     m_Thread = std::thread(&CAkMediaCache::Run, this);
@@ -28,21 +50,28 @@ void CAkMediaCache::Stop(void)
 
 std::shared_ptr<const AkMedia> CAkMediaCache::Get(const AkBankSourceData& Source)
 {
-    const auto [Known, IsNew] = m_Media.try_emplace(Source.m_SourceId);
+    std::weak_ptr<File>& Known = m_Files[Source.m_SourceId];
 
-    if (!IsNew)
+    if (std::shared_ptr<File> Loaded = Known.lock())
     {
-        return Known->second;
+        return Loaded;
     }
 
-    Known->second = std::make_shared<AkMedia>();
-    Job Work{ Source, Known->second };
+    auto Loaded = std::make_shared<File>(m_Codebooks);
+    Known = Loaded;
+
+    if (!Source.m_bStreamed)
+    {
+        m_Kept[Source.m_SourceId] = Loaded;
+    }
+
+    Job Work{ Source, Loaded };
 
     if (!m_Thread.joinable())
     {
-        Decode(Work);
+        Load(Work);
 
-        return Known->second;
+        return Loaded;
     }
 
     {
@@ -52,12 +81,12 @@ std::shared_ptr<const AkMedia> CAkMediaCache::Get(const AkBankSourceData& Source
 
     m_HasWork.notify_one();
 
-    return Known->second;
+    return Loaded;
 }
 
 void CAkMediaCache::Run(void)
 {
-    SetThreadDescription(GetCurrentThread(), L"AK::Decoder");
+    SetThreadDescription(GetCurrentThread(), L"AK::Loader");
     std::unique_lock Lock(m_Mutex);
 
     while (!m_bIsEnding)
@@ -71,27 +100,20 @@ void CAkMediaCache::Run(void)
         const Job Work = std::move(m_Jobs.front());
         m_Jobs.pop_front();
         Lock.unlock();
-        Decode(Work);
+        Load(Work);
         Lock.lock();
     }
 }
 
-void CAkMediaCache::Decode(const Job& Work)
+void CAkMediaCache::Load(const Job& Work)
 {
-    AkPcm& Pcm = Work.m_Media->m_Pcm;
-    const std::vector<uint8_t> File = m_Banks.ReadMedia(Work.m_Source);
-    const bool IsDecoded = Work.m_Source.m_PluginId == kVorbisPlugin && !File.empty() && AkDecodeVorbis(File, m_Codebooks, Pcm);
+    const bool IsKnown = Work.m_Source.m_PluginId == kVorbisPlugin;
+    std::vector<uint8_t> Bytes = IsKnown ? m_Banks.ReadMedia(Work.m_Source) : std::vector<uint8_t>();
 
-    if (IsDecoded && Pcm.m_SampleRate != kAkSampleRate)
+    if (Bytes.empty())
     {
-        capgras::Log("not built yet: sounds of another rate than 48 kHz");
+        capgras::Log("sound: there is no file %u, or of a kind that is not known", Work.m_Source.m_SourceId);
     }
 
-    if (!IsDecoded || Pcm.m_SampleRate != kAkSampleRate)
-    {
-        capgras::Log("sound: source %u cannot be played", Work.m_Source.m_SourceId);
-        Pcm = {};
-    }
-
-    Work.m_Media->m_bIsReady = true;
+    Work.m_File->SetBytes(std::move(Bytes));
 }

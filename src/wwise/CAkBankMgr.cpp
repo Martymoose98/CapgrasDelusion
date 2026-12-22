@@ -347,6 +347,14 @@ bool CAkBankMgr::ProcessObject(AkHircType Type, uint32_t Id, std::span<const uin
                              auto State = std::make_unique<CAkState>(Id);
                              return State->SetInitialValues(Record) ? std::move(State) : nullptr;
                          });
+    case AkHircType::FxShareSet:
+    case AkHircType::FxCustom:
+        return AddObject(Type == AkHircType::FxShareSet ? m_Index.m_ShareSets : m_Index.m_CustomFx, Id, Slot,
+                         [Id, &Record](void)
+                         {
+                             auto Fx = std::make_unique<CAkFxBase>(Id);
+                             return Fx->SetInitialValues(Record) ? std::move(Fx) : nullptr;
+                         });
     case AkHircType::Event:
         return AddObject(m_Index.m_Events, Id, Slot,
                          [Id, &Record](void)
@@ -389,7 +397,7 @@ bool CAkBankMgr::ProcessObject(AkHircType Type, uint32_t Id, std::span<const uin
                              return IsFine ? std::move(Node) : nullptr;
                          });
     default:
-        capgras::NotBuilt(0x1409BCC90, "Wwise's attenuations, effects, modulators and output devices");
+        capgras::NotBuilt(0x1409BCC90, "Wwise's attenuations, modulators and output devices");
         return true;
     }
 }
@@ -403,6 +411,11 @@ void CAkBankMgr::ReleaseItems(CAkUsageSlot& Slot)
         CAkAudioLibIndex& m_Index;
 
         void operator()(CAkState* State) const { m_Index.m_States.Release(State); }
+        void operator()(CAkFxBase* Fx) const
+        {
+            CAkIndexItem<CAkFxBase>& Table = m_Index.m_ShareSets.Find(Fx->GetId()) == Fx ? m_Index.m_ShareSets : m_Index.m_CustomFx;
+            Table.Release(Fx);
+        }
         void operator()(CAkBus* Bus) const { m_Index.m_Buses.Release(Bus); }
         void operator()(CAkParameterNodeBase* Node) const { m_Index.m_Nodes.Release(Node); }
         void operator()(CAkEvent* Event) const { m_Index.m_Events.Release(Event); }

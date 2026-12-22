@@ -15,7 +15,7 @@
 /** @brief A loaded bank: how often it was asked for, and what it brought. After Wwise's class of that name (0x1409BA9C0, read). */
 struct CAkUsageSlot
 {
-    using LoadedItem = std::variant<CAkState*, CAkBus*, CAkParameterNodeBase*, CAkEvent*, CAkAction*>;
+    using LoadedItem = std::variant<CAkState*, CAkFxBase*, CAkBus*, CAkParameterNodeBase*, CAkEvent*, CAkAction*>;
 
     uint32_t m_BankId = 0;
     uint32_t m_RefCount = 1;

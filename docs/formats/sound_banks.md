@@ -2,8 +2,8 @@
 
 How a sound's number becomes samples. In C++: `src/game/SoundMap.h` and `TaskSound.h` (the game's side), `src/wwise/` (the sound engine
 rebuilt from the game's program; Audiokinetic's code and headers are not used). Status: **enough for the title** - sounds, music with its
-loop, states, volumes and fades. The loader, the objects, events, actions and fades follow retail's functions; what mixes and what plays
-the music is still ours. The banks are version 134 (Wwise 2019.2). wwiser documents the format far beyond what is here.
+loop, states, volumes and fades. The loader, the objects, events, actions, containers, pitch and filters follow retail's functions; what
+plays the music is still ours. The banks are version 134 (Wwise 2019.2). wwiser documents the format far beyond what is here.
 
 ## From a number to an event
 
@@ -108,6 +108,20 @@ The bank `init` has a chunk `STMG` (0x1409bc690): `f32` volume below which nothi
 - `BGM_Fader` ends the music: the game turns it down frame by frame and then posts `music_stop` (0x1403c7e60).
 - A curve can have the scale "volume": its height h stands for 20 log10(1 + h) decibels below 0, and nothing is left at -1 (0x140981080).
 
+## From a file to the speakers
+
+The game has 28,937 sound files (measured, both languages): 26,244 of one channel, 1,026 of those at 32 kHz, 2,552 of two and 141 of six;
+556 have a loop in a `smpl` chunk (its start at +44, its last frame at +48). 421 sounds are made by the engine: silence of a set length,
+and a few sine tones; their settings are in an object of type 17.
+
+1. Read, with loops: property 58 says how often, 0 forever. The last time goes on behind the loop.
+2. Rate and pitch: straight lines between two samples, in steps of 1/65536 (0x140a11ee0). A new pitch is reached over 1024 frames.
+3. A low and a high pass filter of two poles each (Butterworth; 0x1409f7b10, 0x1409f7690). Settings go from 0 to 100: below 30 the low pass
+   lies at 7000 + 433.3 (30 - x) Hz, above at 16.8 * 10^(0.0374 (100 - x)), at most at 21.6 kHz (0x140a18620); the high pass is the same
+   counted from the other end. A new setting is reached in eight steps over one tick.
+4. Volume, moving evenly over the tick, and the mix: one channel goes to both sides at -3 dB; of six the middle one too, the rear ones each
+   to its side, and the one for the deepest tones is left out (table at 0x140d28750).
+
 ## Vorbis (.wem, format 0xFFFF)
 
 A RIFF file. The `fmt ` chunk has 66 bytes:
@@ -131,12 +145,12 @@ specification:
 - A packet starts with its mode, without the packet type and without the shapes of its neighbours, which follow from their modes.
 
 Checked: five of the title's files decode to the same samples as ffmpeg makes of them once they are rebuilt as ordinary Ogg files, within
-0.0000005 of full scale. A minute and a half of music takes an eighth of a second.
+0.0000005 of full scale. Read in pieces and after jumps, 501 files give the same bits as read whole.
 
 ## Open
 
 - Cross fades between the sounds of a container that plays on (7 in the game), modulators, buses that take back others (5).
-- Retail's own mixer, resampler and streaming: ours decodes a file as a whole before it plays.
+- Reading long files piece by piece: ours has a whole file in memory while it is heard, and decodes it bit by bit.
 - The music system: between pieces ours cuts.
 - 3D positions, limits on the number of voices, effects.
 - The voices' table in `SoundParam`, and the effects' flags.

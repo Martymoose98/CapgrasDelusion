@@ -2,27 +2,17 @@
 
 #include <memory>
 #include <optional>
+#include <vector>
 
+#include "wwise/AkMedia.h"
 #include "wwise/AkTypes.h"
 #include "wwise/CAkAction.h"
 #include "wwise/CAkContainers.h"
-#include "wwise/CAkMediaCache.h"
 #include "wwise/CAkParameterNodeBase.h"
+#include "wwise/CAkResampler.h"
+#include "wwise/CAkSrcLpHpFilter.h"
 
-/** @brief Where a playing sound's samples come from. After Wwise's CAkVPLSrcCbxNode, which also filters them; that is not built. */
-class CAkVPLSrc
-{
-public:
-    virtual ~CAkVPLSrc(void) = default;
-
-    /** @brief A sound that is not ready waits without a break in anything else. */
-    virtual bool IsReady(void) const = 0;
-
-    /** @brief Adds the next frames, two channels, to Output, with a gain that moves evenly. False when nothing is left. */
-    virtual bool Mix(float* Output, uint32_t FrameCount, float FromGain, float ToGain) = 0;
-};
-
-/** @brief One file from its start to its end, once, a number of times, or with 0 forever. */
+/** @brief One file or generator from its start to its end, once, a number of times, or with 0 forever. */
 class CAkFileSource final : public CAkVPLSrc
 {
 public:
@@ -31,15 +21,23 @@ public:
     {
     }
 
-    bool IsReady(void) const override { return m_Media->m_bIsReady; }
-    bool Mix(float* Output, uint32_t FrameCount, float FromGain, float ToGain) override;
+    bool IsReady(void) const override { return m_Media == nullptr || m_Media->IsReady(); }
+    uint32_t GetChannelCount(void) override { return Open() ? m_Reader->GetFormat().m_ChannelCount : 0; }
+    uint32_t GetSampleRate(void) override { return Open() ? m_Reader->GetFormat().m_SampleRate : 0; }
+    uint32_t Read(float* Output, uint32_t FrameCount) override;
+    bool IsOver(void) const override { return m_bIsOver; }
 
 private:
-    std::shared_ptr<const AkMedia> m_Media;
     static constexpr int32_t kForever = -1;
 
-    int64_t m_Position = 0;
+    /** @brief True when there is something to read. */
+    bool Open(void);
+
+    std::shared_ptr<const AkMedia> m_Media;
+    std::unique_ptr<AkSampleReader> m_Reader;
+    uint64_t m_Position = 0;
     int32_t m_PlaysLeft;
+    bool m_bIsOver = false;
 };
 
 /** @brief What to do with running sounds and waiting actions, and with which. After Wwise's ActionParams (0x140A18050, read). */
@@ -91,12 +89,15 @@ public:
     const std::shared_ptr<CAkContinuation>& GetContinuation(void) const noexcept { return m_Continuation; }
 
 private:
-    float GetGain(uint32_t Tick, const CAkRTPCMgr& Values) const;
+    AkSoundParams GetParams(uint32_t Tick, const CAkRTPCMgr& Values) const;
 
     const CAkParameterNodeBase& m_Node;
     std::shared_ptr<CAkRegisteredObj> m_pObject;
     AkPlayingId m_PlayingId;
     std::unique_ptr<CAkVPLSrc> m_Source;
+    CAkResampler m_Resampler;
+    CAkSrcLpHpFilter m_Filter;
+    std::vector<float> m_Samples; // of one tick
     std::shared_ptr<CAkContinuation> m_Continuation;
     AkSoundParams m_Extra;
     uint32_t m_StartFrame; // within the first tick

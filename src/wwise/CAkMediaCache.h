@@ -1,6 +1,5 @@
 #pragma once
 
-#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <memory>
@@ -8,21 +7,15 @@
 #include <thread>
 #include <unordered_map>
 
+#include "wwise/AkMedia.h"
 #include "wwise/AkVorbisDecoder.h"
 #include "wwise/CAkBankMgr.h"
 
-/** @brief The samples of a file. They may be looked at when IsReady says so; a file that cannot be read has none. */
-struct AkMedia
-{
-    std::atomic<bool> m_bIsReady = false;
-    AkPcm m_Pcm;
-};
-
 /**
- * @brief Decodes files, each once and as a whole, on a thread of its own.
+ * @brief Reads sound files into memory on a thread of its own. What was in a bank stays; what was streamed goes when nobody plays it.
  *
- * Ours: retail decodes piece by piece while it plays. That comes with the lower engine; until then this keeps long files from holding up
- * the mix.
+ * Differs from retail on purpose: there the bank's files are loaded with the bank, and long files are read piece by piece while they play
+ * (0x140A20D70 and its neighbours). Ours has a whole file in memory while it is heard.
  */
 class CAkMediaCache
 {
@@ -33,25 +26,30 @@ public:
     CAkMediaCache(const CAkMediaCache&) = delete;
     CAkMediaCache& operator=(const CAkMediaCache&) = delete;
 
-    /** @brief Without this, Get decodes before it returns. */
+    /** @brief Without this, Get reads the file before it returns. */
     void StartThread(void);
     void Stop(void);
 
     std::shared_ptr<const AkMedia> Get(const AkBankSourceData& Source);
 
 private:
+    class File;
+
     struct Job
     {
         AkBankSourceData m_Source;
-        std::shared_ptr<AkMedia> m_Media;
+        std::shared_ptr<File> m_File;
     };
 
     void Run(void);
-    void Decode(const Job& Work);
+    void Load(const Job& Work);
 
     CAkBankMgr& m_Banks;
     const AkVorbisCodebookMgr& m_Codebooks;
-    std::unordered_map<uint32_t, std::shared_ptr<AkMedia>> m_Media; // by source; only the engine's thread looks
+
+    // By source; only the engine's thread looks.
+    std::unordered_map<uint32_t, std::weak_ptr<File>> m_Files;
+    std::unordered_map<uint32_t, std::shared_ptr<File>> m_Kept;
 
     std::thread m_Thread;
     std::mutex m_Mutex;

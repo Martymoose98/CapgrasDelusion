@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "wwise/AkMedia.h"
+
 /**
  * @brief Wwise's Vorbis: the ordinary format (Xiph's Vorbis I specification) with everything taken out that a game does not need. The
  * setup names its codebooks by number out of a library that is part of the engine, packets carry neither their type nor the shapes of
@@ -116,15 +118,45 @@ private:
     std::vector<float> m_Cosine;    // the DCT-IV in the middle
 };
 
-/** @brief A sound's samples, one channel after the other in every frame. */
-struct AkPcm
+class AkVorbisStream;
+
+/** @brief Decodes a .wem file packet by packet, as far as it is asked to. After Wwise's CAkSrcBankVorbis and CAkSrcFileVorbis. */
+class AkVorbisReader final : public AkSampleReader
 {
-    uint32_t m_ChannelCount = 0;
-    uint32_t m_SampleRate = 0;
-    std::vector<float> m_Samples;
+public:
+    /** @brief Null with a line in the log when the file is damaged or of another codec. The reader keeps the file. */
+    static std::unique_ptr<AkVorbisReader> Open(std::shared_ptr<const std::vector<uint8_t>> File, const AkVorbisCodebookMgr& Library);
 
-    uint64_t GetFrameCount(void) const noexcept { return m_ChannelCount != 0 ? m_Samples.size() / m_ChannelCount : 0; }
+    ~AkVorbisReader(void) override;
+
+    const AkMediaFormat& GetFormat(void) const noexcept override { return m_Format; }
+    uint32_t Read(float* Output, uint32_t FrameCount) override;
+    void Seek(uint64_t Frame) override;
+
+private:
+    struct Packet
+    {
+        std::span<const uint8_t> m_Bytes;
+        int64_t m_Middle = 0; // the frame in the middle of its block; the first one's is 0
+        bool m_bLong = false;
+    };
+
+    AkVorbisReader(void) = default;
+
+    bool FindPackets(std::span<const uint8_t> Bytes);
+
+    /** @brief Adds the next block to what is there. */
+    void DecodeNext(void);
+
+    std::shared_ptr<const std::vector<uint8_t>> m_File;
+    AkMediaFormat m_Format;
+    std::unique_ptr<AkVorbisStream> m_Stream;
+    std::vector<Packet> m_Packets;
+    size_t m_NextPacket = 0;
+
+    // Decoded frames from m_FirstFrame on. Those before m_FinishedEnd will not change any more.
+    std::vector<float> m_Decoded;
+    int64_t m_FirstFrame = 0;
+    int64_t m_FinishedEnd = 0;
+    int64_t m_Position = 0;
 };
-
-/** @brief Decodes a whole .wem file. False with a line in the log when it is damaged or of another codec. */
-bool AkDecodeVorbis(std::span<const uint8_t> File, const AkVorbisCodebookMgr& Library, AkPcm& Result);

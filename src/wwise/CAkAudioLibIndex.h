@@ -2,6 +2,7 @@
 
 #include "wwise/CAkAction.h"
 #include "wwise/CAkEvent.h"
+#include "wwise/CAkFxBase.h"
 #include "wwise/CAkIndexable.h"
 #include "wwise/CAkParameterNodeBase.h"
 #include "wwise/CAkStateMgr.h"
@@ -15,6 +16,8 @@ class CAkAudioLibIndex
 public:
     // Destroyed from the last to the first: what points comes after what it points at.
     CAkIndexItem<CAkState> m_States;
+    CAkIndexItem<CAkFxBase> m_ShareSets; // plug-ins that several nodes can use
+    CAkIndexItem<CAkFxBase> m_CustomFx;  // plug-ins of one node
     CAkIndexItem<CAkBus> m_Buses;
     CAkIndexItem<CAkParameterNodeBase> m_Nodes;
     CAkIndexItem<CAkEvent> m_Events;

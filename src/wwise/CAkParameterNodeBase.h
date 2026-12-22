@@ -30,6 +30,8 @@ enum class AkHircType : uint8_t
     MusicTrack = 11,
     MusicSwitchCntr = 12,
     MusicRanSeqCntr = 13,
+    FxShareSet = 16,
+    FxCustom = 17,
     AuxBus = 18,
 };
 

@@ -455,7 +455,23 @@ bool CAkAudioMgr::StartNode(const AkNodeRef& Target, const AkPlayParams& Params)
 
 bool CAkAudioMgr::PlaySound(const CAkSound& Sound, const AkPlayParams& Params)
 {
-    auto Source = std::make_unique<CAkFileSource>(m_Media.Get(Sound.GetSource()), Sound.GetProps().GetInt(AkPropId_Loop, 1));
+    static constexpr uint32_t kPluginKindMask = 0xF;
+    static constexpr uint32_t kSourcePlugin = 2;
+
+    const AkBankSourceData& Data = Sound.GetSource();
+    std::shared_ptr<const AkMedia> Media;
+
+    if ((Data.m_PluginId & kPluginKindMask) == kSourcePlugin)
+    {
+        const CAkFxBase* Fx = m_Index.m_CustomFx.Find(Data.m_SourceId);
+        Media = Fx != nullptr ? Fx->CreateSource() : nullptr;
+    }
+    else
+    {
+        Media = m_Media.Get(Data);
+    }
+
+    auto Source = std::make_unique<CAkFileSource>(std::move(Media), Sound.GetProps().GetInt(AkPropId_Loop, 1));
     CAkPBI& Playing = m_Renderer.Add(std::make_unique<CAkPBI>(Sound, std::move(Source), Sound.ChooseRangedParameters(), Params));
     Playing.FadeIn(Params.m_FadeTime, Params.m_FadeCurve, m_Tick);
 

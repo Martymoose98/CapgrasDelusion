@@ -112,8 +112,14 @@ public:
 
     bool ReadSetup(std::span<const uint8_t> Packet);
 
-    /** @brief Decodes the packets of the "data" chunk one after the other. */
-    bool DecodeAll(std::span<const uint8_t> Packets, AkPcm& Result);
+    /** @brief Decodes one packet. The kinds of its neighbours give the shape of its ends. */
+    bool DecodePacket(std::span<const uint8_t> Packet, bool IsPreviousLong, bool IsNextLong);
+
+    /** @brief What DecodePacket has made: a block of one channel, to be added to its neighbours' where they overlap. */
+    const std::vector<float>& GetBlock(uint32_t Channel) const noexcept { return m_Blocks[Channel]; }
+
+    bool IsLong(std::span<const uint8_t> Packet) const noexcept { return !m_Modes.empty() && m_Modes[PeekMode(Packet)].m_bLong; }
+    uint32_t GetBlockSize(bool IsLong) const noexcept { return m_BlockSizes[IsLong ? 1 : 0]; }
 
 private:
     bool ReadFloor(AkBitReader& Bits);
@@ -122,12 +128,11 @@ private:
     const AkVorbisCodebook* GetBook(uint32_t Number) const noexcept { return Number < m_Books.size() ? m_Books[Number] : nullptr; }
 
     uint32_t PeekMode(std::span<const uint8_t> Packet) const noexcept;
-    bool DecodePacket(std::span<const uint8_t> Packet, bool IsPreviousLong, bool IsNextLong);
     bool DecodeFloor(AkBitReader& Bits, const VorbisFloor& Floor, uint32_t Half, std::vector<float>& Curve);
     void DecodeResidue(AkBitReader& Bits, const VorbisResidue& Residue, uint32_t Half, std::span<float* const> Channels);
     void ApplyWindow(std::vector<float>& Block, bool IsPreviousLong, bool IsNextLong) const;
 
-    const AkVorbisFormat& m_Format;
+    AkVorbisFormat m_Format;
     const AkVorbisCodebookMgr& m_Library;
     uint32_t m_BlockSizes[2];
     AkVorbisMdct m_Transforms[2];
@@ -729,63 +734,6 @@ bool AkVorbisStream::DecodePacket(std::span<const uint8_t> Packet, bool IsPrevio
     return true;
 }
 
-bool AkVorbisStream::DecodeAll(std::span<const uint8_t> Packets, AkPcm& Result)
-{
-    std::vector<std::span<const uint8_t>> List;
-
-    for (size_t Offset = 0; Offset + sizeof(uint16_t) <= Packets.size();)
-    {
-        uint16_t Size = 0;
-        memcpy(&Size, Packets.data() + Offset, sizeof(Size));
-        Offset += sizeof(Size);
-
-        if (Size > Packets.size() - Offset)
-        {
-            return false;
-        }
-
-        List.push_back(Packets.subspan(Offset, Size));
-        Offset += Size;
-    }
-
-    const auto IsLong = [this, &List](size_t Index) { return m_Modes[PeekMode(List[Index])].m_bLong; };
-
-    const uint32_t ChannelCount = m_Format.m_ChannelCount;
-    Result.m_ChannelCount = ChannelCount;
-    Result.m_SampleRate = m_Format.m_SampleRate;
-    Result.m_Samples.assign(size_t{ m_Format.m_FrameCount } * ChannelCount, 0.0f);
-
-    // The middle of the first block is the start of the sound. Each block's middle lies a quarter of both blocks after the last one's.
-    int64_t Middle = 0;
-
-    for (size_t Index = 0; Index < List.size(); ++Index)
-    {
-        const bool IsThisLong = IsLong(Index);
-        const bool IsPreviousLong = Index > 0 ? IsLong(Index - 1) : IsThisLong;
-        const bool IsNextLong = Index + 1 < List.size() ? IsLong(Index + 1) : IsThisLong;
-        const int64_t Size = m_BlockSizes[IsThisLong ? 1 : 0];
-
-        if (!DecodePacket(List[Index], IsPreviousLong, IsNextLong))
-        {
-            return false;
-        }
-
-        Middle += Index > 0 ? (int64_t{ m_BlockSizes[IsPreviousLong ? 1 : 0] } + Size) / 4 : 0;
-
-        for (int64_t Sample = 0; Sample < Size; ++Sample)
-        {
-            const int64_t Frame = Middle - Size / 2 + Sample;
-
-            for (uint32_t Channel = 0; Frame >= 0 && Frame < m_Format.m_FrameCount && Channel < ChannelCount; ++Channel)
-            {
-                Result.m_Samples[static_cast<size_t>(Frame) * ChannelCount + Channel] += m_Blocks[Channel][static_cast<size_t>(Sample)];
-            }
-        }
-    }
-
-    return true;
-}
-
 /** @brief The body of the first chunk of that name; empty when there is none. */
 static std::span<const uint8_t> FindChunk(std::span<const uint8_t> File, const char (&Name)[5])
 {
@@ -809,20 +757,53 @@ static std::span<const uint8_t> FindChunk(std::span<const uint8_t> File, const c
     return {};
 }
 
-bool AkDecodeVorbis(std::span<const uint8_t> File, const AkVorbisCodebookMgr& Library, AkPcm& Result)
+// ---- Reading piece by piece ------------------------------------------------------------------------------------------------------
+
+/** @brief The loop of the file's "smpl" chunk; without one the whole file. */
+static void ReadLoop(std::span<const uint8_t> File, AkMediaFormat& Format)
+{
+    static constexpr size_t kLoopCountOffset = 28;
+    static constexpr size_t kLoopStartOffset = 44;
+    static constexpr size_t kLoopEndOffset = 48; // the last frame of the loop
+
+    const std::span<const uint8_t> Sampler = FindChunk(File, "smpl");
+    uint32_t LoopCount = 0;
+    uint32_t Start = 0;
+    uint32_t Last = 0;
+    Format.m_LoopEnd = Format.m_FrameCount;
+
+    if (Sampler.size() < kLoopEndOffset + sizeof(Last))
+    {
+        return;
+    }
+
+    memcpy(&LoopCount, Sampler.data() + kLoopCountOffset, sizeof(LoopCount));
+    memcpy(&Start, Sampler.data() + kLoopStartOffset, sizeof(Start));
+    memcpy(&Last, Sampler.data() + kLoopEndOffset, sizeof(Last));
+
+    if (LoopCount != 0 && Start < Last && Last < Format.m_FrameCount)
+    {
+        Format.m_LoopStart = Start;
+        Format.m_LoopEnd = uint64_t{ Last } + 1;
+    }
+}
+
+AkVorbisReader::~AkVorbisReader(void) = default;
+
+std::unique_ptr<AkVorbisReader> AkVorbisReader::Open(std::shared_ptr<const std::vector<uint8_t>> File, const AkVorbisCodebookMgr& Library)
 {
     static constexpr uint16_t kVorbisTag = 0xFFFF;
     static constexpr uint8_t kMinBlockBits = 6;
     static constexpr uint8_t kMaxBlockBits = 13;
 
-    const std::span<const uint8_t> FormatBytes = FindChunk(File, "fmt ");
-    const std::span<const uint8_t> Data = FindChunk(File, "data");
+    const std::span<const uint8_t> FormatBytes = FindChunk(*File, "fmt ");
+    const std::span<const uint8_t> Data = FindChunk(*File, "data");
     AkVorbisFormat Format = {};
 
     if (FormatBytes.size() < sizeof(Format))
     {
         capgras::Log("a sound has no Vorbis format chunk");
-        return false;
+        return nullptr;
     }
 
     memcpy(&Format, FormatBytes.data(), sizeof(Format));
@@ -835,17 +816,145 @@ bool AkDecodeVorbis(std::span<const uint8_t> File, const AkVorbisCodebookMgr& Li
         SetupOffset > Format.m_AudioOffset || Format.m_AudioOffset > Data.size())
     {
         capgras::Log("a sound of format 0x%04X with %u channels cannot be decoded", Format.m_FormatTag, Format.m_ChannelCount);
-        return false;
+        return nullptr;
     }
 
-    AkVorbisStream Stream(Format, Library);
+    std::unique_ptr<AkVorbisReader> Reader(new AkVorbisReader());
+    Reader->m_Format.m_ChannelCount = Format.m_ChannelCount;
+    Reader->m_Format.m_SampleRate = Format.m_SampleRate;
+    Reader->m_Format.m_FrameCount = Format.m_FrameCount;
+    ReadLoop(*File, Reader->m_Format);
+    Reader->m_File = std::move(File);
+    Reader->m_Stream = std::make_unique<AkVorbisStream>(Format, Library);
 
-    if (!Stream.ReadSetup(Data.subspan(SetupOffset, Format.m_AudioOffset - SetupOffset)) ||
-        !Stream.DecodeAll(Data.subspan(Format.m_AudioOffset), Result))
+    if (!Reader->m_Stream->ReadSetup(Data.subspan(SetupOffset, Format.m_AudioOffset - SetupOffset)) ||
+        !Reader->FindPackets(Data.subspan(Format.m_AudioOffset)))
     {
         capgras::Log("a sound is damaged");
-        return false;
+        return nullptr;
+    }
+
+    return Reader;
+}
+
+/** @brief Each block's middle lies a quarter of both blocks after the last one's; the middle of the first is the start of the sound. */
+bool AkVorbisReader::FindPackets(std::span<const uint8_t> Bytes)
+{
+    for (size_t Offset = 0; Offset + sizeof(uint16_t) <= Bytes.size();)
+    {
+        uint16_t Size = 0;
+        memcpy(&Size, Bytes.data() + Offset, sizeof(Size));
+        Offset += sizeof(Size);
+
+        if (Size > Bytes.size() - Offset)
+        {
+            return false;
+        }
+
+        Packet Next;
+        Next.m_Bytes = Bytes.subspan(Offset, Size);
+        Next.m_bLong = m_Stream->IsLong(Next.m_Bytes);
+
+        if (!m_Packets.empty())
+        {
+            const Packet& Last = m_Packets.back();
+            Next.m_Middle = Last.m_Middle + (int64_t{ m_Stream->GetBlockSize(Last.m_bLong) } + m_Stream->GetBlockSize(Next.m_bLong)) / 4;
+        }
+
+        m_Packets.push_back(Next);
+        Offset += Size;
     }
 
     return true;
+}
+
+void AkVorbisReader::DecodeNext(void)
+{
+    const Packet& Current = m_Packets[m_NextPacket];
+    const bool IsPreviousLong = m_NextPacket > 0 ? m_Packets[m_NextPacket - 1].m_bLong : Current.m_bLong;
+    const bool IsNextLong = m_NextPacket + 1 < m_Packets.size() ? m_Packets[m_NextPacket + 1].m_bLong : Current.m_bLong;
+    const int64_t Size = m_Stream->GetBlockSize(Current.m_bLong);
+    const int64_t Start = Current.m_Middle - Size / 2;
+    const uint32_t ChannelCount = m_Format.m_ChannelCount;
+
+    // What has been read is not needed any more.
+    const int64_t Used = std::clamp<int64_t>(m_Position - m_FirstFrame, 0, static_cast<int64_t>(m_Decoded.size() / ChannelCount));
+    m_Decoded.erase(m_Decoded.begin(), m_Decoded.begin() + static_cast<ptrdiff_t>(Used * ChannelCount));
+    m_FirstFrame += Used;
+
+    const int64_t End = std::min<int64_t>(Current.m_Middle + Size / 2, static_cast<int64_t>(m_Format.m_FrameCount));
+
+    if (End > m_FirstFrame)
+    {
+        m_Decoded.resize(std::max(m_Decoded.size(), static_cast<size_t>((End - m_FirstFrame) * ChannelCount)), 0.0f);
+    }
+
+    if (m_Stream->DecodePacket(Current.m_Bytes, IsPreviousLong, IsNextLong))
+    {
+        for (int64_t Frame = std::max(Start, m_FirstFrame); Frame < End; ++Frame)
+        {
+            for (uint32_t Channel = 0; Channel < ChannelCount; ++Channel)
+            {
+                m_Decoded[static_cast<size_t>((Frame - m_FirstFrame) * ChannelCount + Channel)] +=
+                    m_Stream->GetBlock(Channel)[static_cast<size_t>(Frame - Start)];
+            }
+        }
+    }
+
+    ++m_NextPacket;
+
+    // The next block is silent up to this one's middle.
+    m_FinishedEnd = m_NextPacket < m_Packets.size() ? Current.m_Middle : static_cast<int64_t>(m_Format.m_FrameCount);
+}
+
+uint32_t AkVorbisReader::Read(float* Output, uint32_t FrameCount)
+{
+    const uint32_t ChannelCount = m_Format.m_ChannelCount;
+    uint32_t Done = 0;
+
+    while (Done < FrameCount && m_Position < static_cast<int64_t>(m_Format.m_FrameCount))
+    {
+        const int64_t Ready = std::min(m_FinishedEnd, static_cast<int64_t>(m_Format.m_FrameCount)) - m_Position;
+
+        if (Ready > 0)
+        {
+            const auto Count = static_cast<uint32_t>(std::min<int64_t>(Ready, FrameCount - Done));
+            const size_t First = static_cast<size_t>((m_Position - m_FirstFrame) * ChannelCount);
+
+            // A file whose packets end too early goes on in silence.
+            const size_t Wanted = size_t{ Count } * ChannelCount;
+            const size_t There = First < m_Decoded.size() ? std::min(Wanted, m_Decoded.size() - First) : 0;
+            std::copy_n(m_Decoded.begin() + static_cast<ptrdiff_t>(std::min(First, m_Decoded.size())), There, Output);
+            std::fill_n(Output + There, Wanted - There, 0.0f);
+
+            Output += Wanted;
+            Done += Count;
+            m_Position += Count;
+            continue;
+        }
+
+        if (m_NextPacket >= m_Packets.size())
+        {
+            m_FinishedEnd = static_cast<int64_t>(m_Format.m_FrameCount);
+            continue;
+        }
+
+        DecodeNext();
+    }
+
+    return Done;
+}
+
+/** @brief Starts again two packets before the place: the block that ends there needs its neighbour's half. */
+void AkVorbisReader::Seek(uint64_t Frame)
+{
+    m_Position = static_cast<int64_t>(std::min(Frame, m_Format.m_FrameCount));
+
+    const auto IsBehind = [this](const Packet& Candidate) { return Candidate.m_Middle > m_Position; };
+    const auto Next = static_cast<size_t>(std::find_if(m_Packets.begin(), m_Packets.end(), IsBehind) - m_Packets.begin());
+
+    m_NextPacket = Next > 0 ? Next - 1 : 0;
+    m_Decoded.clear();
+    m_FirstFrame = m_NextPacket < m_Packets.size() ? std::max<int64_t>(m_Packets[m_NextPacket].m_Middle, 0) : m_Position;
+    m_FinishedEnd = m_FirstFrame;
 }
