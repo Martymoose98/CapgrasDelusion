@@ -123,6 +123,7 @@ target_link_libraries(enlighten PRIVATE capgras_log capgras_options)
 
 add_library(libtp STATIC
     src/capgras/ByteRange.h
+    src/capgras/Stopwatch.h
     src/libtp/effect_lib/CEffect.cpp
     src/libtp/effect_lib/CEffect.h
     src/libtp/effect_lib/CEffectCrossParts.cpp
@@ -347,6 +348,8 @@ add_library(libtp STATIC
     src/libtp/res/DecompressZstd.h
     src/libtp/res/Kpk.cpp
     src/libtp/res/Kpk.h
+    src/libtp/res/PieceStream.cpp
+    src/libtp/res/PieceStream.h
     src/libtp/res/ResFile.h
     src/libtp/res/ResXonAssetParam.h
     src/libtp/res/Resource.cpp
