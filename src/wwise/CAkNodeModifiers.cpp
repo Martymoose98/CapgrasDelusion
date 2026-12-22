@@ -154,12 +154,25 @@ float CAkNodeModifiers::Sum(AkPropId Prop, AkParamId Param, const AkParamContext
 
 void CAkNodeModifiers::AddTo(AkSoundParams& Params, const AkParamContext& Context) const noexcept
 {
-    Params.m_VolumeDb += Sum(AkPropId_Volume, AkParamId_Volume, Context) + Sum(AkPropId_BusVolume, AkParamId_BusVolume, Context) +
-                         Sum(AkPropId_MakeUpGain, AkParamId_MakeUpGain, Context);
+    Params.m_VolumeDb += Sum(AkPropId_Volume, AkParamId_Volume, Context) + Sum(AkPropId_MakeUpGain, AkParamId_MakeUpGain, Context);
     Params.m_PitchCents += Sum(AkPropId_Pitch, AkParamId_Pitch, Context);
     Params.m_LowPass += Sum(AkPropId_LowPass, AkParamId_LowPass, Context);
     Params.m_HighPass += Sum(AkPropId_HighPass, AkParamId_HighPass, Context);
     Params.m_MuteRatio *= GetMuteRatio(Context.m_ObjectId, Context.m_Tick);
+}
+
+void CAkNodeModifiers::AddTo(AkBusOutput& Output, const AkParamContext& Context) const noexcept
+{
+    Output.m_VolumeDb +=
+        Sum(AkPropId_BusVolume, AkParamId_BusVolume, Context) + Sum(AkPropId_OutputBusVolume, AkParamId_OutputBusVolume, Context);
+    Output.m_LowPass += Sum(AkPropId_OutputBusLowPass, AkParamId_OutputBusLowPass, Context);
+    Output.m_HighPass += Sum(AkPropId_OutputBusHighPass, AkParamId_OutputBusHighPass, Context);
+}
+
+float CAkNodeModifiers::GetSendVolumeDb(uint32_t Index, const AkParamContext& Context) const noexcept
+{
+    return Sum(static_cast<AkPropId>(AkPropId_UserAuxSendVolume0 + Index), static_cast<AkParamId>(AkParamId_UserAuxSendVolume0 + Index),
+               Context);
 }
 
 float CAkNodeModifiers::GetInitialDelay(const AkParamContext& Context) const noexcept

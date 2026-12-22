@@ -153,6 +153,19 @@ and a few sine tones; their settings are in an object of type 17.
 4. Volume, moving evenly over the tick, and the mix: one channel goes to both sides at -3 dB; of six the middle one too, the rear ones each
    to its side, and the one for the deepest tones is left out (table at 0x140d28750).
 
+## Buses
+
+135 buses, 8 of them auxiliary (measured). A bus only **mixes** when it is the highest, is an auxiliary one, has effects, sends to
+others or says how many speakers it has (0x14099a1a0). All others are numbers on the way: their volume goes to the sound before the first
+bus that mixes, or to a bus on its way to the next one (0x1409d2e40). What a bus does to every single sound, its filters and its voice
+volume, counts for all sounds below it, whether it mixes or not.
+
+- 45 buses have eight speakers and 3 have six, whatever the player has; the rest have as many as the bus above them. Where a speaker is
+  missing, the back goes to the sides as it is, the sides and the middle to the front at -3 dB, and the deepest tones nowhere (tables from
+  0x140d28750 on).
+- 13 buses send a copy to auxiliary buses, which carry the reverbs, at -6 to -30 dB.
+- 5 buses take back the volume of another one while something plays in them, by up to 96 dB, and for a second after that (0x14099c7d0).
+
 ## Vorbis (.wem, format 0xFFFF)
 
 A RIFF file. The `fmt ` chunk has 66 bytes:
@@ -180,7 +193,7 @@ Checked: five of the title's files decode to the same samples as ffmpeg makes of
 
 ## Open
 
-- Cross fades between the sounds of a container that plays on (7 in the game), modulators, buses that take back others (5).
+- Cross fades between the sounds of a container that plays on (7 in the game), modulators.
 - Reading long files piece by piece: ours has a whole file in memory while it is heard, and decodes it bit by bit.
 - Music: segments that lead from one piece to another, short pieces on a trigger, playlists by chance. The game's banks have none.
 - 3D positions, limits on the number of voices, effects.

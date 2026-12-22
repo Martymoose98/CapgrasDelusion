@@ -32,6 +32,10 @@ enum AkParamId : uint32_t
     AkParamId_BusVolume = 5,
     AkParamId_InitialDelay = 6,
     AkParamId_MakeUpGain = 7,
+    AkParamId_UserAuxSendVolume0 = 39, // and three more
+    AkParamId_OutputBusVolume = 43,
+    AkParamId_OutputBusHighPass = 44,
+    AkParamId_OutputBusLowPass = 45,
 };
 
 /** @brief A property that follows a value of the game. */
@@ -68,6 +72,17 @@ struct AkParamContext
     uint32_t m_Tick;
 };
 
+/** @brief What is done to a sound on the way out of a bus that mixes, or into the first one. */
+struct AkBusOutput
+{
+    float m_VolumeDb = 0.0f;
+    float m_MuteRatio = 1.0f;
+    float m_LowPass = 0.0f; // 0 to 100
+    float m_HighPass = 0.0f;
+};
+
+class CAkBus;
+
 /** @brief What a sound is played with, summed up over all nodes and buses above it. */
 struct AkSoundParams
 {
@@ -76,6 +91,8 @@ struct AkSoundParams
     float m_PitchCents = 0.0f;
     float m_LowPass = 0.0f; // 0 to 100
     float m_HighPass = 0.0f;
+    AkBusOutput m_Output;           // as far as the bus that it is mixed into
+    const CAkBus* m_pBus = nullptr; // that bus; null for the output itself
 };
 
 /**
@@ -100,6 +117,12 @@ public:
 
     /** @brief 0x1409D1570 and 0x1409CF580 (read): the bank's value, the game's values, states and actions, all added up. */
     void AddTo(AkSoundParams& Params, const AkParamContext& Context) const noexcept;
+
+    /** @brief The same for what only holds as far as the next bus that mixes. */
+    void AddTo(AkBusOutput& Output, const AkParamContext& Context) const noexcept;
+
+    /** @brief How loud the part is that a bus sends to another one. */
+    float GetSendVolumeDb(uint32_t Index, const AkParamContext& Context) const noexcept;
     float GetInitialDelay(const AkParamContext& Context) const noexcept;
 
     /** @brief The changes by actions, for everything and for that object together. */

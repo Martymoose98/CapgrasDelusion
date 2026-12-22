@@ -101,3 +101,10 @@ std::shared_ptr<const AkMedia> CAkFxBase::CreateSource(void) const
 
     return nullptr;
 }
+
+std::unique_ptr<CAkEffect> CAkFxBase::CreateEffect(void) const
+{
+    capgras::NotBuilt(0x14099B6B0, "effects on buses and sounds");
+
+    return nullptr;
+}

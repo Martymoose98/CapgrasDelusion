@@ -191,7 +191,37 @@ AkSoundParams CAkPBI::GetParams(uint32_t Tick, const CAkRTPCMgr& Values) const
     return Params;
 }
 
-bool CAkPBI::Render(float* Output, uint32_t Tick, const CAkRTPCMgr& Values)
+bool CAkPBI::ApplyEffects(uint32_t FrameCount, bool HasInput)
+{
+    std::vector<float> Samples(size_t{ FrameCount } * m_ChannelCount);
+    std::vector<float*> Channels;
+
+    for (uint32_t Channel = 0; Channel < m_ChannelCount; ++Channel)
+    {
+        Channels.push_back(Samples.data() + size_t{ Channel } * FrameCount);
+    }
+
+    for (size_t Index = 0; Index < Samples.size(); ++Index)
+    {
+        Samples[Index % m_ChannelCount * FrameCount + Index / m_ChannelCount] = m_Samples[Index];
+    }
+
+    bool HasSound = HasInput;
+
+    for (const std::unique_ptr<CAkEffect>& Effect : m_Effects)
+    {
+        HasSound = Effect->Execute(Channels, FrameCount, HasSound);
+    }
+
+    for (size_t Index = 0; Index < Samples.size(); ++Index)
+    {
+        m_Samples[Index] = Samples[Index % m_ChannelCount * FrameCount + Index / m_ChannelCount];
+    }
+
+    return HasSound;
+}
+
+bool CAkPBI::Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values)
 {
     if (m_bIsStopping && (m_bIsPaused || !m_LastGain))
     {
@@ -231,20 +261,33 @@ bool CAkPBI::Render(float* Output, uint32_t Tick, const CAkRTPCMgr& Values)
 
     const AkSoundParams Params = GetParams(Tick, Values);
     const float MusicGain = m_MusicSound ? (m_MusicSound->m_bFadesOut ? 0.0f : m_MusicSound->m_Gain) : 1.0f;
-    const float Gain = AkDecibelsToGain(Params.m_VolumeDb) * Params.m_MuteRatio * m_PlayStopFade.GetValue(Tick) *
-                       m_PauseResumeFade.GetValue(Tick) * MusicGain;
+    const float Gain = AkDecibelsToGain(Params.m_VolumeDb + Params.m_Output.m_VolumeDb) * Params.m_MuteRatio *
+                       m_PlayStopFade.GetValue(Tick) * m_PauseResumeFade.GetValue(Tick) * MusicGain;
     const float LastGain = m_LastGain.value_or(Gain);
 
     const uint32_t StartFrame = std::min(m_StartFrame, EndFrame);
     const uint32_t FrameCount = EndFrame - StartFrame;
-    const uint32_t ChannelCount = m_Source->GetChannelCount();
-    m_Samples.resize(size_t{ FrameCount } * ChannelCount);
 
-    // The source, its rate and pitch, its filters, then its volume on the way into the mix.
-    const uint32_t Count = m_Resampler.Process(*m_Source, m_Samples.data(), FrameCount, Params.m_PitchCents);
-    m_Filter.Process(m_Samples.data(), ChannelCount, Count, Params.m_LowPass, Params.m_HighPass);
-    AkMixInto(Output + size_t{ StartFrame } * kAkOutputChannels, m_Samples.data(), ChannelCount, Count, LastGain,
-              (Gain - LastGain) / static_cast<float>(std::max(FrameCount, 1u)));
+    if (m_ChannelCount == 0)
+    {
+        m_ChannelCount = m_Source->GetChannelCount();
+
+        for (const std::unique_ptr<CAkEffect>& Effect : m_Effects)
+        {
+            Effect->Init(m_ChannelCount, kAkSampleRate);
+        }
+    }
+
+    // The source, its rate and pitch, its effects and filters, then its volume on the way into the bus.
+    m_Samples.assign(size_t{ FrameCount } * m_ChannelCount, 0.0f);
+    uint32_t Count = m_Resampler.Process(*m_Source, m_Samples.data(), FrameCount, Params.m_PitchCents);
+    const bool IsEffectOver = m_Effects.empty() || !ApplyEffects(FrameCount, Count != 0);
+    Count = IsEffectOver ? Count : FrameCount;
+
+    m_Filter.Process(m_Samples.data(), m_ChannelCount, Count, Params.m_LowPass, Params.m_HighPass);
+    m_OutputFilter.Process(m_Samples.data(), m_ChannelCount, Count, Params.m_Output.m_LowPass, Params.m_Output.m_HighPass);
+    Engine.Mix(Params.m_pBus, m_Samples.data(), AkGetSpeakers(m_ChannelCount), StartFrame, Count, LastGain,
+               (Gain - LastGain) / static_cast<float>(std::max(FrameCount, 1u)));
 
     m_StartFrame = 0;
     m_LastGain = Gain;
@@ -255,5 +298,5 @@ bool CAkPBI::Render(float* Output, uint32_t Tick, const CAkRTPCMgr& Values)
         m_bIsPaused = true;
     }
 
-    return !IsMusicEnding && !m_Resampler.IsOver(*m_Source) && !(m_bIsStopping && !m_PlayStopFade.IsRunning(Tick));
+    return !IsMusicEnding && !(m_Resampler.IsOver(*m_Source) && IsEffectOver) && !(m_bIsStopping && !m_PlayStopFade.IsRunning(Tick));
 }

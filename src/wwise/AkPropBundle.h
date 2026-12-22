@@ -15,11 +15,15 @@ enum AkPropId : uint8_t
     AkPropId_HighPass = 4,
     AkPropId_BusVolume = 5,
     AkPropId_MakeUpGain = 6,
-    AkPropId_DelayTime = 15,      // milliseconds
-    AkPropId_TransitionTime = 16, // milliseconds
-    AkPropId_Probability = 17,    // percent
-    AkPropId_Loop = 58,           // how often a sound is played; 0: forever
-    AkPropId_InitialDelay = 59,   // seconds
+    AkPropId_DelayTime = 15,          // milliseconds
+    AkPropId_TransitionTime = 16,     // milliseconds
+    AkPropId_Probability = 17,        // percent
+    AkPropId_UserAuxSendVolume0 = 19, // and three more
+    AkPropId_OutputBusVolume = 24,
+    AkPropId_OutputBusHighPass = 25,
+    AkPropId_OutputBusLowPass = 26,
+    AkPropId_Loop = 58,               // how often a sound is played; 0: forever
+    AkPropId_InitialDelay = 59,       // seconds
 };
 
 /** @brief How the value of an action is meant. */

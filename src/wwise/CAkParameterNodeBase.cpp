@@ -1,5 +1,7 @@
 #include "wwise/CAkParameterNodeBase.h"
 
+#include <algorithm>
+
 #include "capgras/Log.h"
 #include "wwise/CAkAudioLibIndex.h"
 #include "wwise/CAkAudioMgr.h"
@@ -19,7 +21,7 @@ static void ReadFxSlots(AkRecordReader& Record, std::vector<AkFxSlot>& Slots)
     static constexpr size_t kSlotSize = 7;
 
     Slots.resize(Record.ReadCount<uint8_t>(kSlotSize));
-    Record.Skip(!Slots.empty() ? sizeof(uint8_t) : 0);
+    const uint8_t Bypassed = !Slots.empty() ? Record.Read<uint8_t>() : 0; // one bit each
 
     for (AkFxSlot& Slot : Slots)
     {
@@ -27,6 +29,7 @@ static void ReadFxSlots(AkRecordReader& Record, std::vector<AkFxSlot>& Slots)
         Slot.m_FxId = Record.Read<uint32_t>();
         Slot.m_bIsShareSet = Record.Read<uint8_t>() != 0;
         Slot.m_bIsRendered = Record.Read<uint8_t>() != 0;
+        Slot.m_bIsBypassed = (Bypassed >> Slot.m_Index & 1) != 0;
     }
 }
 
@@ -92,7 +95,7 @@ static AkAuxSends ReadAuxParams(AkRecordReader& Record)
 
 bool CAkParameterNodeBase::SetNodeBaseParams(AkRecordReader& Record, CAkAudioLibIndex& Index)
 {
-    Record.Skip(sizeof(uint8_t)); // whether the effects stand in for the parent's
+    m_bOverridesEffects = Record.Read<uint8_t>() != 0;
     ReadFxSlots(Record, m_Effects);
     m_bOverridesAttachment = (Record.Read<uint8_t>() & 1) != 0;
 
@@ -156,12 +159,31 @@ AkSoundParams CAkParameterNodeBase::GetAudioParameters(const AkParamContext& Con
         Bus = Bus != nullptr ? Bus : Node->m_pBus;
     }
 
+    // What a bus does to its sounds one by one comes from all of them; its own volume only from those before the first one that mixes.
     for (Depth = 0; Bus != nullptr && Depth < kMaxDepth; Bus = Bus->GetParent(), ++Depth)
     {
-        Bus->GetModifiers().AddTo(Params, Context);
+        Bus->AddTo(Params, Context);
+        Params.m_pBus = Params.m_pBus == nullptr && Bus->IsMixing() ? Bus : Params.m_pBus;
+
+        if (Params.m_pBus == nullptr)
+        {
+            Bus->AddTo(Params.m_Output, Context);
+        }
     }
 
     return Params;
+}
+
+const std::vector<AkFxSlot>& CAkParameterNodeBase::GetEffects(void) const noexcept
+{
+    const CAkParameterNodeBase* Node = this;
+
+    for (uint32_t Depth = 0; Node->m_pParent != nullptr && !Node->m_bOverridesEffects && Depth < kMaxDepth; ++Depth)
+    {
+        Node = Node->m_pParent;
+    }
+
+    return Node->m_Effects;
 }
 
 AkSoundParams CAkParameterNodeBase::ChooseRangedParameters(void) const noexcept
@@ -229,7 +251,7 @@ bool CAkBus::SetInitialValues(AkRecordReader& Record, CAkAudioLibIndex& Index)
     m_Modifiers.m_Props.Read(Record);
 
     ReadPositioningParams(Record);
-    ReadAuxParams(Record);
+    m_AuxSends = ReadAuxParams(Record);
     Record.Skip(sizeof(uint8_t)); // what becomes of the oldest sound when there are too many, and whether it is for background music
     m_MaxInstances = Record.Read<uint16_t>();
     m_ChannelConfig = Record.Read<uint32_t>();
@@ -242,6 +264,7 @@ bool CAkBus::SetInitialValues(AkRecordReader& Record, CAkAudioLibIndex& Index)
     for (AkDuckInfo& Duck : m_Ducks)
     {
         Duck.m_TargetBusId = Record.Read<uint32_t>();
+        Duck.m_pTarget = nullptr;
         Duck.m_VolumeDb = Record.Read<float>();
         Duck.m_FadeOutTime = Record.Read<int32_t>();
         Duck.m_FadeInTime = Record.Read<int32_t>();
@@ -254,17 +277,135 @@ bool CAkBus::SetInitialValues(AkRecordReader& Record, CAkAudioLibIndex& Index)
     m_Modifiers.ReadRtpcs(Record);
     m_Modifiers.ReadStateChunk(Record);
 
-    if (!m_Ducks.empty())
-    {
-        capgras::NotBuilt(0x14099BAD0, "a bus that takes back the volume of another");
-    }
-
-    if (!m_Effects.empty())
-    {
-        capgras::NotBuilt(0x14099B6B0, "effects on buses");
-    }
-
     return Record.IsAtEnd();
+}
+
+void CAkBus::ResolveSends(const CAkAudioLibIndex& Index)
+{
+    for (size_t Send = 0; Send < kSendCount; ++Send)
+    {
+        m_SendTargets[Send] = m_AuxSends.m_BusIds[Send] != 0 ? Index.m_Buses.Find(m_AuxSends.m_BusIds[Send]) : nullptr;
+    }
+
+    for (AkDuckInfo& Duck : m_Ducks)
+    {
+        Duck.m_pTarget = Index.m_Buses.Find(Duck.m_TargetBusId);
+    }
+}
+
+uint32_t CAkBus::GetSpeakers(void) const noexcept
+{
+    // Channels in the lowest eight bits, then the kind of arrangement, then the speakers.
+    static constexpr uint32_t kSpeakersShift = 12;
+
+    return m_ChannelConfig >> kSpeakersShift;
+}
+
+bool CAkBus::IsMixing(void) const noexcept
+{
+    const auto IsSending = [](const CAkBus* Target) { return Target != nullptr; };
+
+    return m_pParent == nullptr || m_bIsAuxiliary || m_ChannelConfig != 0 || !m_Effects.empty() ||
+           std::any_of(m_SendTargets.begin(), m_SendTargets.end(), IsSending);
+}
+
+const CAkBus* CAkBus::FindMixingParent(void) const noexcept
+{
+    const CAkBus* Bus = m_pParent;
+
+    while (Bus != nullptr && !Bus->IsMixing())
+    {
+        Bus = Bus->m_pParent;
+    }
+
+    return Bus;
+}
+
+AkBusOutput CAkBus::GetOutput(const AkParamContext& Context) const noexcept
+{
+    AkBusOutput Output;
+    AddTo(Output, Context);
+
+    for (const CAkBus* Bus = m_pParent; Bus != nullptr && !Bus->IsMixing(); Bus = Bus->m_pParent)
+    {
+        Bus->AddTo(Output, Context);
+    }
+
+    return Output;
+}
+
+void CAkBus::AddTo(AkSoundParams& Params, const AkParamContext& Context) const noexcept
+{
+    m_Modifiers.AddTo(Params, Context);
+    Params.m_VolumeDb += GetDuckedVolumeDb(AkPropId_Volume, Context.m_Tick);
+}
+
+void CAkBus::AddTo(AkBusOutput& Output, const AkParamContext& Context) const noexcept
+{
+    m_Modifiers.AddTo(Output, Context);
+    Output.m_VolumeDb += GetDuckedVolumeDb(AkPropId_BusVolume, Context.m_Tick);
+}
+
+float CAkBus::GetDuckedVolumeDb(uint8_t Prop, uint32_t Tick) const noexcept
+{
+    float VolumeDb = 0.0f;
+
+    for (const auto& [Key, Fade] : m_DuckedBy)
+    {
+        VolumeDb += Key.second == Prop ? Fade.GetValue(Tick) : 0.0f;
+    }
+
+    return std::max(VolumeDb, m_MaxDuckVolumeDb);
+}
+
+void CAkBus::UpdateDucking(bool IsPlaying, uint32_t Tick)
+{
+    const DuckState OldState = m_DuckState;
+
+    if (IsPlaying)
+    {
+        m_DuckState = DuckState::Ducking;
+    }
+    else if (m_DuckState == DuckState::Ducking)
+    {
+        m_DuckState = DuckState::Recovering;
+        m_RecoveredTick = Tick + static_cast<uint32_t>(std::max(m_RecoveryTime, 0)) / kAkMillisecondsPerTick;
+    }
+
+    if (m_DuckState == DuckState::Recovering && static_cast<int32_t>(Tick - m_RecoveredTick) >= 0)
+    {
+        m_DuckState = DuckState::None;
+    }
+
+    if (m_DuckState == OldState)
+    {
+        return;
+    }
+
+    for (const AkDuckInfo& Duck : m_Ducks)
+    {
+        if (Duck.m_pTarget == nullptr)
+        {
+            continue;
+        }
+
+        const std::pair Key(GetId(), Duck.m_TargetProp);
+        CAkTransition& Fade = Duck.m_pTarget->m_DuckedBy.try_emplace(Key, 0.0f, CAkTransition::Domain::Decibels).first->second;
+        const auto Curve = static_cast<AkCurveInterpolation>(Duck.m_Curve);
+
+        switch (m_DuckState)
+        {
+        case DuckState::Ducking:
+            Fade.Start(Duck.m_VolumeDb, static_cast<uint32_t>(std::max(Duck.m_FadeOutTime, 0)), Curve, Tick);
+            break;
+        case DuckState::Recovering:
+            Fade.Start(Fade.GetValue(Tick), 0, Curve, Tick); // stays where it is
+            break;
+        case DuckState::None:
+            Fade.Start(0.0f, static_cast<uint32_t>(std::max(Duck.m_FadeInTime, 0)), Curve, Tick);
+            break;
+        }
+    }
 }
 
 float CAkBus::GetTotalVolumeDb(void) const noexcept

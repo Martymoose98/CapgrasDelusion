@@ -602,6 +602,8 @@ public:
         CHECK(Node->SetInitialValues(Record, Index));
     }
 
+    const std::vector<uint8_t>& GetBytes(void) const noexcept { return m_Bytes; }
+
 private:
     std::vector<uint8_t> m_Bytes;
 };
@@ -828,6 +830,139 @@ static void TestSoundSource(void)
     CHECK(std::abs(Steady.back()) < 0.001f);
 }
 
+/** @brief Makes everything twice as loud, and sounds on for one block with ones. */
+class RecordingEffect final : public CAkEffect
+{
+public:
+    bool SetParamsBlock(std::span<const uint8_t>) override { return true; }
+    void SetParam(uint16_t, float) override {}
+    void Init(uint32_t ChannelCount, uint32_t) override { m_ChannelCount = ChannelCount; }
+
+    bool Execute(std::span<float* const> Channels, uint32_t FrameCount, bool HasInput) override
+    {
+        CHECK(Channels.size() == m_ChannelCount);
+
+        for (float* Channel : Channels)
+        {
+            for (uint32_t Frame = 0; Frame < FrameCount; ++Frame)
+            {
+                Channel[Frame] = HasInput ? 2.0f * Channel[Frame] : 1.0f;
+            }
+        }
+
+        return HasInput || m_BlocksLeft-- > 0;
+    }
+
+private:
+    uint32_t m_ChannelCount = 0;
+    int32_t m_BlocksLeft = 1;
+};
+
+/** @brief Speakers, and buses that mix, send and take back each other's volume. */
+static void TestSoundBuses(void)
+{
+    static constexpr float kHalfPower = 0.70710678f;
+    static constexpr float kTolerance = 0.0001f;
+
+    const AkMixMatrix Mono = AkGetMixMatrix(AkSpeakers_Mono, AkSpeakers_Stereo);
+    CHECK(std::abs(Mono.m_Gains[0][0] - kHalfPower) < kTolerance && Mono.m_Gains[0][0] == Mono.m_Gains[0][1]);
+    const AkMixMatrix Middle = AkGetMixMatrix(AkSpeakers_Mono, AkSpeakers_7_1, 0.5f);
+    CHECK(Middle.m_Gains[0][0] == 0.5f && Middle.m_Gains[0][1] == 0.5f && std::abs(Middle.m_Gains[0][2] - kHalfPower) < kTolerance);
+
+    // Front, middle, low, sides: the low one is left out, the sides go to the front, and back as they are.
+    const AkMixMatrix Down = AkGetMixMatrix(AkSpeakers_5_1, AkSpeakers_Stereo);
+    CHECK(Down.m_Gains[0][0] == 1.0f && Down.m_Gains[2][1] > 0.7f && Down.m_Gains[3][0] == 0.0f && Down.m_Gains[4][1] == 0.0f);
+    CHECK(std::abs(Down.m_Gains[4][0] - kHalfPower) < kTolerance && AkGetMixMatrix(AkSpeakers_7_1, AkSpeakers_5_1).m_Gains[4][4] == 1.0f);
+
+    // The master 1 with an effect; below it 2, which only has a volume, and 3, which mixes and sends to the auxiliary bus 4. 2 lowers 3.
+    enum Id : uint32_t
+    {
+        Master = 1,
+        Between = 2,
+        Mixing = 3,
+        Auxiliary = 4,
+        Low = 5,
+    };
+
+    CAkAudioLibIndex Index;
+    const auto AddBus = [&Index](uint32_t BusId, uint32_t ParentId, float VolumeDb, uint32_t SendTo, uint32_t EffectId, uint32_t DuckId)
+    {
+        SoundRecord Record;
+        Record.Put(ParentId);
+
+        if (ParentId == 0)
+        {
+            Record.Put(0u); // its output device
+        }
+
+        Record.Put<uint8_t>(2).Put<uint8_t>(5).Put<uint8_t>(19).Put(VolumeDb).Put(-20.0f).Put<uint8_t>(0);
+        Record.Put<uint8_t>(SendTo != 0 ? 8 : 0);
+
+        for (uint32_t Send = 0; SendTo != 0 && Send < 4; ++Send)
+        {
+            Record.Put(Send == 0 ? SendTo : 0u);
+        }
+
+        Record.Put<uint8_t>(0).Put<uint16_t>(0).Put(0u).Put<uint8_t>(0).Put(42).Put(-9.0f).Put(DuckId != 0 ? 1u : 0u);
+
+        if (DuckId != 0)
+        {
+            Record.Put(DuckId).Put(-12.0f).Put(0).Put(0).Put<uint8_t>(4).Put<uint8_t>(5);
+        }
+
+        Record.Put<uint8_t>(EffectId != 0 ? 1 : 0);
+
+        if (EffectId != 0)
+        {
+            Record.Put<uint8_t>(0).Put<uint8_t>(0).Put(EffectId).Put<uint8_t>(1).Put<uint8_t>(0);
+        }
+
+        const std::vector<uint8_t>& Bytes = Record.Put(0u).Put<uint8_t>(0).Put<uint8_t>(0).Put<uint16_t>(0).Put<uint16_t>(0).GetBytes();
+        AkRecordReader Reader(Bytes);
+        auto* Bus = new CAkBus(BusId, BusId == Auxiliary);
+        Index.m_Buses.Add(Bus);
+        CHECK(Bus->SetInitialValues(Reader, Index));
+    };
+
+    AddBus(Master, 0, 0.0f, 0, 9, 0);
+    AddBus(Between, Master, -6.0206f, 0, 0, Mixing);
+    AddBus(Mixing, Between, 0.0f, Auxiliary, 0, 0);
+    AddBus(Auxiliary, Master, 0.0f, 0, 0, 0);
+    AddBus(Low, Mixing, 0.0f, 0, 0, 0);
+    Index.m_Buses.ForEach([&Index](CAkBus& Bus) { Bus.ResolveSends(Index); });
+
+    const auto Find = [&Index](uint32_t BusId) { return Index.m_Buses.Find(BusId); };
+    CHECK(Find(Master)->IsMixing() && !Find(Between)->IsMixing() && Find(Mixing)->IsMixing() && Find(Auxiliary)->IsMixing());
+    CHECK(Find(Low)->FindMixingParent() == Find(Mixing) && Find(Mixing)->FindMixingParent() == Find(Master));
+
+    const CAkRTPCMgr Values;
+    CAkLEngine Engine([](const AkFxSlot& Slot) { return Slot.m_FxId == 9 ? std::make_unique<RecordingEffect>() : nullptr; });
+    const std::vector<float> Input(kAkFramesPerTick, 1.0f);
+    std::vector<float> Output(size_t{ kAkFramesPerTick } * kAkOutputChannels);
+
+    // At half its volume through 2, a tenth of it through 4, both twice as loud through the master's effect.
+    Engine.Mix(Find(Mixing), Input.data(), AkSpeakers_Mono, 0, kAkFramesPerTick, 1.0f, 0.0f);
+    Engine.Perform(Output.data(), { Values, kAkInvalidGameObject, 0 });
+    CHECK(std::abs(Output[0] - kHalfPower * 1.2f) < kTolerance && Output[0] == Output[2047] && Engine.GetBusCount() == 3);
+
+    // The effect goes on by itself, then everything is gone.
+    Engine.Perform(Output.data(), { Values, kAkInvalidGameObject, 1 });
+    CHECK(Output[0] == 1.0f && Engine.GetBusCount() == 1);
+    Engine.Perform(Output.data(), { Values, kAkInvalidGameObject, 2 });
+    CHECK(Output[0] == 0.0f && Engine.GetBusCount() == 0);
+
+    // 12 dB would be more than the 9 that are allowed; two ticks after the end it is over.
+    const auto GetVolume = [&](uint32_t Tick)
+    { return Find(Mixing)->GetOutput({ Values, kAkInvalidGameObject, Tick }).m_VolumeDb + 6.0206f; };
+    Find(Between)->UpdateDucking(true, 10);
+    CHECK(std::abs(GetVolume(10) + 9.0f) < kTolerance);
+    Find(Between)->UpdateDucking(false, 11);
+    Find(Between)->UpdateDucking(false, 12);
+    CHECK(std::abs(GetVolume(12) + 9.0f) < kTolerance);
+    Find(Between)->UpdateDucking(false, 13);
+    CHECK(std::abs(GetVolume(13)) < kTolerance);
+}
+
 /** @brief Records as a bank has them, and how objects are held. */
 static void TestSoundObjects(void)
 {
@@ -925,9 +1060,9 @@ static void TestSoundValues(void)
     Values.SetDefault(kFader, 1.0f);
     const auto GetVolume = [&Bus, &Values](AkGameObjectId ObjectId, uint32_t Tick)
     {
-        AkSoundParams Params;
-        Bus.AddTo(Params, { Values, ObjectId, Tick });
-        return Params.m_VolumeDb;
+        AkBusOutput Output;
+        Bus.AddTo(Output, { Values, ObjectId, Tick });
+        return Output.m_VolumeDb;
     };
 
     CHECK(GetVolume(1, 0) == 0.0f);
@@ -2379,6 +2514,7 @@ int main(void)
     TestVorbisCodebook();
     TestMusic();
     TestSoundSource();
+    TestSoundBuses();
     TestSoundObjects();
     TestSoundFades();
     TestSoundValues();

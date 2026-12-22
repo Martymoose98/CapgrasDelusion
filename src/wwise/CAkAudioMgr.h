@@ -204,6 +204,12 @@ private:
 
     void Run(void);
     bool Load(void);
+
+    /** @brief Null when it is not in the banks, or not built. */
+    std::unique_ptr<CAkEffect> CreateEffect(const AkFxSlot& Slot) const;
+
+    /** @brief A sound with the effects of its node. */
+    CAkPBI& StartSound(const CAkParameterNodeBase& Node, std::unique_ptr<CAkVPLSrc> Source, const AkPlayParams& Params);
     void Post(Message Content);
 
     /** @brief Everything up to the last RenderAudio. */
@@ -251,6 +257,8 @@ private:
     CAkRegistryMgr m_Registry;
     CAkPlayingMgr m_PlayingMgr;
     CAkURenderer m_Renderer{ m_PlayingMgr };
+    CAkLEngine m_LEngine{ [this](const AkFxSlot& Slot) { return CreateEffect(Slot); } };
+    std::vector<CAkBus*> m_DuckingBuses;
     CAkMusicRenderer m_Music{ *this, m_PlayingMgr };
     CAkSinkXAudio2 m_Sink;
 

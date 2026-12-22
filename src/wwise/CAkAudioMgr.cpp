@@ -37,6 +37,7 @@ void CAkAudioMgr::Term(void)
     m_Paused.clear();
     m_Music.Clear();
     m_Renderer.Clear();
+    m_LEngine.Clear();
 }
 
 bool CAkAudioMgr::Load(void)
@@ -50,7 +51,42 @@ bool CAkAudioMgr::Load(void)
     capgras::Log("sound: %zu banks, %zu events, %zu actions, %zu nodes, %zu buses", m_Banks.GetBankCount(), m_Index.m_Events.GetCount(),
                  m_Index.m_Actions.GetCount(), m_Index.m_Nodes.GetCount(), m_Index.m_Buses.GetCount());
 
+    const auto NoteDucks = [this](CAkBus& Bus)
+    {
+        if (Bus.HasDucks())
+        {
+            m_DuckingBuses.push_back(&Bus);
+        }
+    };
+
+    m_Index.m_Buses.ForEach(NoteDucks);
+
     return true;
+}
+
+std::unique_ptr<CAkEffect> CAkAudioMgr::CreateEffect(const AkFxSlot& Slot) const
+{
+    const CAkFxBase* Fx = (Slot.m_bIsShareSet ? m_Index.m_ShareSets : m_Index.m_CustomFx).Find(Slot.m_FxId);
+
+    return Fx != nullptr && !Slot.m_bIsRendered ? Fx->CreateEffect() : nullptr;
+}
+
+CAkPBI& CAkAudioMgr::StartSound(const CAkParameterNodeBase& Node, std::unique_ptr<CAkVPLSrc> Source, const AkPlayParams& Params)
+{
+    CAkPBI& Playing = m_Renderer.Add(std::make_unique<CAkPBI>(Node, std::move(Source), Node.ChooseRangedParameters(), Params));
+    std::vector<std::unique_ptr<CAkEffect>> Effects;
+
+    for (const AkFxSlot& Slot : Node.GetEffects())
+    {
+        if (std::unique_ptr<CAkEffect> Effect = !Slot.m_bIsBypassed ? CreateEffect(Slot) : nullptr)
+        {
+            Effects.push_back(std::move(Effect));
+        }
+    }
+
+    Playing.SetEffects(std::move(Effects));
+
+    return Playing;
 }
 
 void CAkAudioMgr::Run(void)
@@ -131,7 +167,14 @@ void CAkAudioMgr::Perform(float* Output)
     ProcessMsgQueue();
     ProcessPending();
     m_Music.PerformNextFrame();
-    const std::vector<std::unique_ptr<CAkPBI>> Ended = m_Renderer.Render(Output, m_Tick, m_RTPCMgr);
+
+    for (CAkBus* Bus : m_DuckingBuses)
+    {
+        Bus->UpdateDucking(m_Renderer.IsPlayingIn(*Bus), m_Tick);
+    }
+
+    const std::vector<std::unique_ptr<CAkPBI>> Ended = m_Renderer.Render(m_LEngine, m_Tick, m_RTPCMgr);
+    m_LEngine.Perform(Output, { m_RTPCMgr, kAkInvalidGameObject, m_Tick });
     ++m_Tick;
 
     for (const std::unique_ptr<CAkPBI>& Sound : Ended)
@@ -469,7 +512,7 @@ bool CAkAudioMgr::PlaySound(const CAkSound& Sound, const AkPlayParams& Params)
     }
 
     auto Source = std::make_unique<CAkFileSource>(std::move(Media), Sound.GetProps().GetInt(AkPropId_Loop, 1));
-    CAkPBI& Playing = m_Renderer.Add(std::make_unique<CAkPBI>(Sound, std::move(Source), Sound.ChooseRangedParameters(), Params));
+    CAkPBI& Playing = StartSound(Sound, std::move(Source), Params);
     Playing.FadeIn(Params.m_FadeTime, Params.m_FadeCurve, m_Tick);
 
     if (Params.m_Continuation)
@@ -548,7 +591,5 @@ void CAkAudioMgr::PlayClip(const AkMusicClipStart& Start, const AkPlayParams& Pa
     AkPlayParams Own = Params;
     Own.m_Continuation.reset();
 
-    CAkPBI& Playing =
-        m_Renderer.Add(std::make_unique<CAkPBI>(Start.m_Track, std::move(Source), Start.m_Track.ChooseRangedParameters(), Own));
-    Playing.SetMusicSound(Start.m_Sound, Start.m_Delay);
+    StartSound(Start.m_Track, std::move(Source), Own).SetMusicSound(Start.m_Sound, Start.m_Delay);
 }

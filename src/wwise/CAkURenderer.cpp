@@ -37,17 +37,22 @@ void CAkURenderer::Execute(const AkActionParams& Params, uint32_t Tick)
     }
 }
 
-std::vector<std::unique_ptr<CAkPBI>> CAkURenderer::Render(float* Output, uint32_t Tick, const CAkRTPCMgr& Values)
+std::vector<std::unique_ptr<CAkPBI>> CAkURenderer::Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values)
 {
-    std::fill_n(Output, size_t{ kAkFramesPerTick } * kAkOutputChannels, 0.0f);
-
-    const auto IsPlaying = [Output, Tick, &Values](const std::unique_ptr<CAkPBI>& Sound) { return Sound->Render(Output, Tick, Values); };
+    const auto IsPlaying = [&Engine, Tick, &Values](const std::unique_ptr<CAkPBI>& Sound) { return Sound->Render(Engine, Tick, Values); };
     const auto FirstEnded = std::stable_partition(m_Sounds.begin(), m_Sounds.end(), IsPlaying);
 
     std::vector<std::unique_ptr<CAkPBI>> Ended(std::make_move_iterator(FirstEnded), std::make_move_iterator(m_Sounds.end()));
     m_Sounds.erase(FirstEnded, m_Sounds.end());
 
     return Ended;
+}
+
+bool CAkURenderer::IsPlayingIn(const CAkBus& Bus) const noexcept
+{
+    const auto IsInIt = [&Bus](const std::unique_ptr<CAkPBI>& Sound) { return Sound->GetNode().IsUnder({ Bus.GetId(), true }); };
+
+    return std::any_of(m_Sounds.begin(), m_Sounds.end(), IsInIt);
 }
 
 void CAkURenderer::Clear(void)

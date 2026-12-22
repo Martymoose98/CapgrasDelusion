@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <mutex>
 #include <unordered_map>
+#include <vector>
 
 /**
  * @brief Something out of a bank that is found by its number and lives as long as somebody holds it. In retail the number is at +0x10
@@ -83,6 +84,27 @@ public:
         {
             m_Objects.erase(Object->GetId());
             delete Object;
+        }
+    }
+
+    /** @brief For every object, in no order. None may go away meanwhile. */
+    template <typename Function>
+    void ForEach(const Function& Visit) const
+    {
+        std::vector<T*> Objects;
+
+        {
+            const std::lock_guard Lock(m_Mutex);
+
+            for (const auto& [Id, Object] : m_Objects)
+            {
+                Objects.push_back(Object);
+            }
+        }
+
+        for (T* Object : Objects)
+        {
+            Visit(*Object);
         }
     }
 

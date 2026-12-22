@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <map>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -41,6 +43,7 @@ struct AkFxSlot
     uint32_t m_FxId;
     bool m_bIsShareSet;
     bool m_bIsRendered;
+    bool m_bIsBypassed;
 };
 
 /** @brief How a node stands in space (0x1409D48B0, read). */
@@ -99,6 +102,9 @@ public:
     /** @brief This node, all above it and the buses, as they are now. Slot 42 (0x1409ED1C0, read). */
     AkSoundParams GetAudioParameters(const AkParamContext& Context) const noexcept;
 
+    /** @brief The effects that every sound of this node gets: its own, or those of the next one above that has some to say. 0x1409E9040. */
+    const std::vector<AkFxSlot>& GetEffects(void) const noexcept;
+
     /** @brief The random parts, chosen anew for every sound, of this node and of all above it. */
     AkSoundParams ChooseRangedParameters(void) const noexcept;
 
@@ -126,6 +132,7 @@ private:
     AkHircType m_Type;
     CAkParameterNodeBase* m_pParent = nullptr;
     CAkBus* m_pBus = nullptr;
+    bool m_bOverridesEffects = false;
     bool m_bOverridesAttachment = false;
     uint8_t m_PriorityAndMidiBits = 0;
     std::vector<AkFxSlot> m_Effects;
@@ -136,10 +143,13 @@ private:
     AkAdvancedSettings m_Settings;
 };
 
+class CAkBus;
+
 /** @brief How the sound of a bus takes back the volume of another while it is there. */
 struct AkDuckInfo
 {
     uint32_t m_TargetBusId;
+    CAkBus* m_pTarget;
     float m_VolumeDb;
     int32_t m_FadeOutTime; // milliseconds
     int32_t m_FadeInTime;
@@ -151,16 +161,70 @@ struct AkDuckInfo
 class CAkBus final : public CAkIndexable
 {
 public:
-    using CAkIndexable::CAkIndexable;
+    static constexpr size_t kSendCount = 4;
+
+    CAkBus(uint32_t Id, bool IsAuxiliary) noexcept : CAkIndexable(Id), m_bIsAuxiliary(IsAuxiliary) {}
 
     bool SetInitialValues(AkRecordReader& Record, CAkAudioLibIndex& Index);
+
+    /** @brief Once all buses are there: one can send to another that comes later in the bank. */
+    void ResolveSends(const CAkAudioLibIndex& Index);
+
     float GetTotalVolumeDb(void) const noexcept;
     const CAkBus* GetParent(void) const noexcept { return m_pParent; }
+
+    /** @brief Whether sounds are mixed in it; else it is only a part of their way. 0x14099A1A0 (read). */
+    bool IsMixing(void) const noexcept;
+
+    bool IsAuxiliary(void) const noexcept { return m_bIsAuxiliary; }
+
+    /** @brief The next one above that mixes; null for the highest. */
+    const CAkBus* FindMixingParent(void) const noexcept;
+
+    /** @brief AkSpeaker; 0 for as many as the one above it. */
+    uint32_t GetSpeakers(void) const noexcept;
+    const std::vector<AkFxSlot>& GetEffects(void) const noexcept { return m_Effects; }
+    const std::array<const CAkBus*, kSendCount>& GetSendTargets(void) const noexcept { return m_SendTargets; }
+
+    /** @brief From this one to the next that mixes: its own volume, and those in between. 0x1409D2E40 (read). */
+    AkBusOutput GetOutput(const AkParamContext& Context) const noexcept;
+    float GetSendVolumeDb(size_t Index, const AkParamContext& Context) const noexcept
+    {
+        return m_Modifiers.GetSendVolumeDb(static_cast<uint32_t>(Index), Context);
+    }
+
+    /** @brief What it does to every sound that goes through it, whether it mixes or not. 0x140999300 (read). */
+    void AddTo(AkSoundParams& Params, const AkParamContext& Context) const noexcept;
+
+    /** @brief What it does to what is mixed in it, or before the next bus that mixes. */
+    void AddTo(AkBusOutput& Output, const AkParamContext& Context) const noexcept;
+
+    bool HasDucks(void) const noexcept { return !m_Ducks.empty(); }
+
+    /**
+     * @brief Takes back the volume of its targets while something plays in it, and for a time after that. Once a tick. 0x14099A0A0,
+     * 0x140998670 and 0x14099C7D0 (read).
+     */
+    void UpdateDucking(bool IsPlaying, uint32_t Tick);
+
     CAkNodeModifiers& GetModifiers(void) noexcept { return m_Modifiers; }
     const CAkNodeModifiers& GetModifiers(void) const noexcept { return m_Modifiers; }
 
 private:
+    enum class DuckState : uint8_t
+    {
+        None,
+        Ducking,
+        Recovering, // nothing plays any more, but the others stay as they are for a while
+    };
+
+    /** @brief How much others take back of its volume: the lowest it may get, or all of them together. */
+    float GetDuckedVolumeDb(uint8_t Prop, uint32_t Tick) const noexcept;
+
+    bool m_bIsAuxiliary;
     CAkBus* m_pParent = nullptr;
+    AkAuxSends m_AuxSends;
+    std::array<const CAkBus*, kSendCount> m_SendTargets = {};
     uint32_t m_DeviceShareSetId = 0; // of the highest bus: its output
     CAkNodeModifiers m_Modifiers;
     uint16_t m_MaxInstances = 0;
@@ -168,6 +232,9 @@ private:
     int32_t m_RecoveryTime = 0; // milliseconds, from the end of its sounds to the end of its ducking
     float m_MaxDuckVolumeDb = 0.0f;
     std::vector<AkDuckInfo> m_Ducks;
+    DuckState m_DuckState = DuckState::None; // +0x174
+    uint32_t m_RecoveredTick = 0;
+    std::map<std::pair<uint32_t, uint8_t>, CAkTransition> m_DuckedBy; // by bus and property; +0x110 and +0x138
     std::vector<AkFxSlot> m_Effects;
 };
 

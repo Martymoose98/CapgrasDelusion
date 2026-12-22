@@ -47,6 +47,8 @@ bool CAkBankMgr::LoadAllBanks(void)
         }
     }
 
+    m_Index.m_Buses.ForEach([this](CAkBus& Bus) { Bus.ResolveSends(m_Index); });
+
     return true;
 }
 
@@ -372,9 +374,9 @@ bool CAkBankMgr::ProcessObject(AkHircType Type, uint32_t Id, std::span<const uin
     case AkHircType::Bus:
     case AkHircType::AuxBus:
         return AddObject(m_Index.m_Buses, Id, Slot,
-                         [this, Id, &Record, &NoteStates](void)
+                         [this, Id, Type, &Record, &NoteStates](void)
                          {
-                             auto Bus = std::make_unique<CAkBus>(Id);
+                             auto Bus = std::make_unique<CAkBus>(Id, Type == AkHircType::AuxBus);
                              const bool IsFine = Bus->SetInitialValues(Record, m_Index);
                              NoteStates(Bus->GetModifiers(), true);
                              return IsFine ? std::move(Bus) : nullptr;

@@ -8,6 +8,7 @@
 #include "wwise/AkTypes.h"
 #include "wwise/CAkAction.h"
 #include "wwise/CAkContainers.h"
+#include "wwise/CAkLEngine.h"
 #include "wwise/CAkParameterNodeBase.h"
 #include "wwise/CAkResampler.h"
 #include "wwise/CAkSrcLpHpFilter.h"
@@ -128,8 +129,11 @@ public:
     /** @brief Takes back one pause, or all of them. */
     void Resume(uint32_t Milliseconds, AkCurveInterpolation Curve, bool IsMaster, uint32_t Tick) noexcept;
 
-    /** @brief One tick, added to Output. False when it is over. */
-    bool Render(float* Output, uint32_t Tick, const CAkRTPCMgr& Values);
+    /** @brief The effects of its node, at work on this sound alone. */
+    void SetEffects(std::vector<std::unique_ptr<CAkEffect>> Effects) noexcept { m_Effects = std::move(Effects); }
+
+    /** @brief One tick, into the first bus that mixes. False when it is over. */
+    bool Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values);
 
     const CAkParameterNodeBase& GetNode(void) const noexcept { return m_Node; }
     const CAkRegisteredObj* GetObject(void) const noexcept { return m_pObject.get(); }
@@ -141,6 +145,8 @@ public:
     const std::shared_ptr<CAkContinuation>& GetContinuation(void) const noexcept { return m_Continuation; }
 
 private:
+    /** @brief Goes on for as long as an effect has something left to say. False when there is nothing. */
+    bool ApplyEffects(uint32_t FrameCount, bool HasInput);
     AkSoundParams GetParams(uint32_t Tick, const CAkRTPCMgr& Values) const;
 
     const CAkParameterNodeBase& m_Node;
@@ -148,7 +154,10 @@ private:
     AkPlayingId m_PlayingId;
     std::unique_ptr<CAkVPLSrc> m_Source;
     CAkResampler m_Resampler;
+    std::vector<std::unique_ptr<CAkEffect>> m_Effects;
+    uint32_t m_ChannelCount = 0; // from the moment its source is there
     CAkSrcLpHpFilter m_Filter;
+    CAkSrcLpHpFilter m_OutputFilter; // what the buses ask for before the first one that mixes
     std::vector<float> m_Samples; // of one tick
     std::shared_ptr<CAkContinuation> m_Continuation;
     AkSoundParams m_Extra;

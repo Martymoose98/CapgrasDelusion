@@ -5,6 +5,7 @@
 
 #include "wwise/AkMedia.h"
 #include "wwise/AkRecordReader.h"
+#include "wwise/CAkEffect.h"
 #include "wwise/CAkIndexable.h"
 
 /** @brief The plug-ins that make a sound themselves; the lowest four bits of the number are the kind, 2 for a source. */
@@ -29,6 +30,9 @@ public:
 
     /** @brief The samples of a source plug-in, chosen anew where chance has a part in them; null for others. */
     std::shared_ptr<const AkMedia> CreateSource(void) const;
+
+    /** @brief An effect plug-in with these settings; null for others, and for those that are not built. */
+    std::unique_ptr<CAkEffect> CreateEffect(void) const;
 
 private:
     uint32_t m_PluginId = 0;
