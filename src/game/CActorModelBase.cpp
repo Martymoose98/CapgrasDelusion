@@ -216,21 +216,19 @@ void CActorModelBase::Draw(void)
     }
 }
 
+void CActorModelBase::SetCollisionEnabled(bool IsEnabled) noexcept
+{
+    for (const PlacedCollision& Placed : m_PlacedCollision)
+    {
+        CollisionWorld::GetInstance().SetEnabled(Placed, IsEnabled);
+    }
+}
+
 bool CActorModelBase::PutOnFloor(float Depth, bool Always, float Above)
 {
-    CollisionWorld& World = CollisionWorld::GetInstance();
-
-    for (const PlacedCollision& Placed : m_PlacedCollision)
-    {
-        World.SetEnabled(Placed, false);
-    }
-
+    SetCollisionEnabled(false);
     const bool HasFloor = CActor::PutOnFloor(Depth, Always, Above);
-
-    for (const PlacedCollision& Placed : m_PlacedCollision)
-    {
-        World.SetEnabled(Placed, true);
-    }
+    SetCollisionEnabled(true);
 
     return HasFloor;
 }

@@ -77,7 +77,7 @@ public:
     const char* GetMapName(void) const noexcept { return m_MapName.c_str(); }
 
     /** @brief The map that a script has just named, before the next frame takes it, or else the one that is there. Retail has one name. */
-    const char* GetNamedMap(void) const noexcept { return m_NextMapName.empty() ? m_MapName.c_str() : m_NextMapName.c_str(); }
+    const char* GetNamedMap(void) const noexcept { return m_NextMapName ? m_NextMapName->c_str() : m_MapName.c_str(); }
 
     /** @brief What the player's hands ask for in the next frame. Retail asks the devices itself (0x14443E400). */
     void SetPlayerInput(const PlayerInput& Input) noexcept { m_PlayerInput = Input; }
@@ -88,7 +88,7 @@ public:
     /** @brief No map is there, on its way or being let go. What retail's flags at +0x68 and +0x6B say. */
     bool IsWithoutMap(void) const noexcept
     {
-        return (m_Step == Step::Start || m_Step == Step::MapNamed) && m_NextMapName.empty();
+        return (m_Step == Step::Start || m_Step == Step::MapNamed) && !m_NextMapName;
     }
 
     /** @brief Whether the level could not be loaded. Ours: retail would wait for ever. */
@@ -103,7 +103,7 @@ private:
 
     Step m_Step = Step::Start;      // +0x58
     std::string m_MapName;
-    std::string m_NextMapName;
+    std::optional<std::string> m_NextMapName; // an empty one stands for a script that shows no level
     std::optional<int32_t> m_Entrance; // 0x144374A44
     PlayerInput m_PlayerInput;
     bool m_bKeepsPlayer = false;

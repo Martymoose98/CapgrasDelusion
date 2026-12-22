@@ -23,7 +23,7 @@ enum class ActionLayer : uint8_t
     FollowRate,
     HeightRate,
     Offset,
-    Pitch, // no layer in retail but the sixth of the nine that turn the camera
+    Pitch, // no layer but one of the nine that turn the camera
 };
 
 static constexpr size_t kActionLayers = 6;

@@ -691,6 +691,8 @@ add_library(game STATIC
     src/game/EffectMeshes.h
     src/game/EffectNumbers.cpp
     src/game/EffectNumbers.h
+    src/game/EnemyGroups.cpp
+    src/game/EnemyGroups.h
     src/game/EnemyParam.cpp
     src/game/EnemyParam.h
     src/game/EnvironmentAreas.cpp
@@ -784,6 +786,7 @@ add_library(game STATIC
     src/game/ScriptCommands.h
     src/game/ScriptCommandsCamera.cpp
     src/game/ScriptCommandsCompanions.cpp
+    src/game/ScriptCommandsEvents.cpp
     src/game/ScriptCommandsFlow.cpp
     src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp
@@ -791,6 +794,8 @@ add_library(game STATIC
     src/game/ScriptCommandsTalk.cpp
     src/game/ScriptCommandsUpper.cpp
     src/game/ScriptCommandsWorld.cpp
+    src/game/ScriptEffects.cpp
+    src/game/ScriptEffects.h
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
     src/game/ScriptScenes.cpp

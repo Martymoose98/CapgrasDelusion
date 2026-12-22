@@ -555,7 +555,7 @@ struct CameraLayer
     Way m_Back; // +28
 };
 
-/** @brief How much it sees. The class is one of CameraFov's neighbours; 0x140563A30 (read). */
+/** @brief How much it sees. Class name from RTTI; 0x140563A30 (read). */
 struct CameraFov : CameraLayer
 {
     static constexpr uint32_t kType = 191;
@@ -574,7 +574,7 @@ struct CameraDistanceOffset : CameraLayer
     uint8_t m_bEndsByHand;
 };
 
-/** @brief How fast it comes after the player. 0x140562F00 (read). */
+/** @brief How fast it comes after the player. Class name from RTTI; 0x140562F00 (read). */
 struct CameraTargetLerpRate : CameraLayer
 {
     static constexpr uint32_t kType = 193;

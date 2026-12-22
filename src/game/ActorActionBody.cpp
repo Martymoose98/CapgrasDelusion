@@ -319,6 +319,13 @@ CVector ActorActionBody::GetForcedStick(const CVector& Stick) const noexcept
 
 void ActorActionBody::Push(const CVector& Speed, float Rate, int32_t Group)
 {
+    static constexpr size_t kMost = 8; // +0x5FE20
+
+    if (m_Pushes.size() == kMost)
+    {
+        m_Pushes.erase(m_Pushes.begin());
+    }
+
     PushEntry Entry;
     Entry.m_Speed.m_Value = Speed;
     Entry.m_Speed.m_Rate = Rate;
