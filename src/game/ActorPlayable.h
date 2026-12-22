@@ -107,6 +107,9 @@ public:
     uint8_t GetWeaponInHand(void) const noexcept override;
     uint8_t GetWeaponKind(void) const noexcept override;
 
+    /** @brief 283: 0x14066DFF0 (read). */
+    float GetWeaponEffectSize(void) const noexcept override;
+
     /** @brief 320: what the action before has asked of the book goes back, too. */
     void OnActionStart(const char* Name) noexcept override;
 

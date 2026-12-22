@@ -600,6 +600,8 @@ target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 add_library(game STATIC
     src/game/ActionCommands.cpp
     src/game/ActionCommands.h
+    src/game/ActionEffects.cpp
+    src/game/ActionEffects.h
     src/game/ActionStateController.h
     src/game/ActionTargets.cpp
     src/game/ActionTargets.h
@@ -609,6 +611,8 @@ add_library(game STATIC
     src/game/ActorActionModel.h
     src/game/ActorCrowd.cpp
     src/game/ActorCrowd.h
+    src/game/ActorEffects.cpp
+    src/game/ActorEffects.h
     src/game/ActorMan.cpp
     src/game/ActorMan.h
     src/game/ActorMotion.cpp
@@ -703,6 +707,8 @@ add_library(game STATIC
     src/game/EnvironmentAreas.h
     src/game/EventSceneText.cpp
     src/game/EventSceneText.h
+    src/game/FootSteps.cpp
+    src/game/FootSteps.h
     src/game/GameApplication.cpp
     src/game/GameApplication.h
     src/game/GameDifficult.cpp

@@ -53,16 +53,42 @@ void ActorActionModel::OnActionStart(const char* Name) noexcept
 
     m_Flags.fill(nullptr);
     m_ActionMessages.clear();
+    m_ActionEffects.StopAll();
+    m_ActionSteps.Clear();
     m_RootWayRate = 0.0f;
     m_RootTurnRate = 0.0f;
     m_bRootAlongStick = false;
+}
+
+void ActorActionModel::UpdateActions(float Seconds)
+{
+    m_Commands.Update(Seconds);
+
+    // 0x14069E4F0.
+    m_ActionSteps.Update(m_Commands.GetActor());
+    m_StateSteps.Update(m_Commands.GetActor());
+}
+
+void ActorActionModel::UpdateEffects(void)
+{
+    if (!m_Commands.IsPlaying())
+    {
+        m_ActionEffects.StopAll();
+        m_ActionSteps.Clear();
+    }
+
+    CActorModelBase::UpdateEffects();
 }
 
 void ActorActionModel::OnStateChange(void) noexcept
 {
     m_Flags.fill(nullptr);
     m_ActionMessages.clear();
+    m_ActionEffects.StopAll();
+    m_ActionSteps.Clear();
     m_StateMessages.clear();
+    m_StateEffects.StopAll();
+    m_StateSteps.Clear();
     m_StateNumber = (m_StateNumber + 1) % m_NextStateMessages.size();
     m_NextStateMessages[m_StateNumber].clear();
 }
