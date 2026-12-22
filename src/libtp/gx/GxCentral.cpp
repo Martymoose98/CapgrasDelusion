@@ -16,37 +16,58 @@ GxCentral& GxCentral::GetInstance(void)
 void GxCentral::Initialize(rhi::Device& Device)
 {
     static constexpr uint32_t kBestAnisotropy = 16; // the first of the five settings; the others are 8, 4, 2 and 2 (0x1403B3E30, read)
+    static constexpr uint32_t kFixedAnisotropy = 2;
+    static constexpr uint32_t kWrap = 0;
+    static constexpr uint32_t kClamp = 2;
+    static constexpr uint32_t kBorder = 3;
+    static constexpr uint32_t kLessEqual = 4;
+    static constexpr uint32_t kGreaterEqual = 6;
+    static constexpr uint32_t kBlack = 1;
+    static constexpr uint32_t kWhite = 2;
 
     m_pDevice = &Device;
 
-    rhi::SamplerDesc Desc;
-    Desc.m_AddressU = 0;
-    Desc.m_AddressV = 0;
-    Desc.m_AddressW = 0;
-    m_LinearWrap = Device.CreateSampler(Desc);
+    const auto Make = [&Device](bool IsLinear, uint32_t Address, uint32_t Anisotropy)
+    {
+        rhi::SamplerDesc Desc;
+        Desc.m_bMinLinear = Desc.m_bMagLinear = Desc.m_bMipLinear = IsLinear ? 1u : 0u;
+        Desc.m_AddressU = Desc.m_AddressV = Desc.m_AddressW = Address;
+        Desc.m_MaxAnisotropy = Anisotropy;
 
-    Desc.m_MaxAnisotropy = kBestAnisotropy;
-    m_AnisotropicWrap = Device.CreateSampler(Desc);
+        return Device.CreateSampler(Desc);
+    };
 
-    Desc.m_MaxAnisotropy = 0;
-    Desc.m_bMinLinear = 0;
-    Desc.m_bMagLinear = 0;
-    Desc.m_bMipLinear = 0;
-    m_PointWrap = Device.CreateSampler(Desc);
+    const auto MakeShadow = [&Device](uint32_t CompareFunction, uint32_t BorderColor)
+    {
+        rhi::SamplerDesc Desc;
+        Desc.m_AddressU = Desc.m_AddressV = Desc.m_AddressW = kBorder;
+        Desc.m_bCompare = true;
+        Desc.m_CompareFunction = CompareFunction;
+        Desc.m_BorderColor = BorderColor;
+
+        return Device.CreateSampler(Desc);
+    };
+
+    m_Samplers = { Make(false, kWrap, 0),
+                   Make(true, kWrap, 0),
+                   Make(true, kWrap, kFixedAnisotropy),
+                   Make(false, kClamp, 0),
+                   Make(true, kClamp, 0),
+                   Make(true, kClamp, kFixedAnisotropy),
+                   MakeShadow(kLessEqual, kWhite),
+                   MakeShadow(kGreaterEqual, kBlack) };
+    m_TextureSampler = Make(true, kWrap, kBestAnisotropy);
 }
 
-const rhi::RefPtr<rhi::Sampler>& GxCentral::GetSampler(MaterialPipelineInitializerBase::PassSampler Wanted) const noexcept
+const rhi::RefPtr<rhi::Sampler>& GxCentral::GetSampler(PassSampler Wanted) const noexcept
 {
-    using PassSampler = MaterialPipelineInitializerBase::PassSampler;
-
-    return Wanted == PassSampler::Default ? m_AnisotropicWrap : Wanted == PassSampler::PointWrap ? m_PointWrap : m_LinearWrap;
+    return Wanted == PassSampler::Default ? m_TextureSampler : m_Samplers[static_cast<size_t>(Wanted)];
 }
 
 void GxCentral::Finalize(void)
 {
-    m_PointWrap.Reset();
-    m_LinearWrap.Reset();
-    m_AnisotropicWrap.Reset();
+    m_Samplers = {};
+    m_TextureSampler.Reset();
     m_Pending.clear();
     m_Uploads = {};
     m_pDevice = nullptr;

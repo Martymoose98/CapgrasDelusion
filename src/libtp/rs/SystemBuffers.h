@@ -5,6 +5,7 @@
 
 #include "libtp/gx/SceneLight.h"
 #include "libtp/math/KMath.h"
+#include "libtp/rs/SceneLights.h"
 
 /**
  * @brief The constants of a frame that System hands to its passes and materials. The names and the layouts of the buffers are those of the
@@ -22,36 +23,6 @@ struct Matrix3x4
     Matrix3x4(void) = default;
     explicit Matrix3x4(const K_MATH::CMatrix& Source) noexcept;
 };
-
-/**
- * @brief The light on characters that no lamp gives, and how their eyes catch the light: a part of what the game sets for a frame
- * (tp::fwk::GraphicsSettings +0x4AC, which System gets through its slot 26), with the same layout. The names are those of the constants
- * that they end in.
- */
-struct CharacterLight
-{
-    float m_RimColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-    float m_RimIntensity = 0.0f;
-    float m_RimPower = 0.0f;
-    float m_RimAngleY = 0.0f; // degrees
-    float m_RimAngleX = 0.0f;
-    float m_ReflectorColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-    float m_ReflectorIntensity = 0.0f;
-    float m_ReflectorAngleY = 0.0f;
-    float m_ReflectorAngleX = 0.0f;
-    float m_EyeLightScale = 0.0f;
-    float m_EyeLightFadeDistance[2] = {};
-    float m_EyeEmissiveCubeScale = 0.0f;
-    float m_EyeFixedLightOffset[2] = {};
-    float m_EyeSpecularityScale = 0.0f;
-    uint8_t m_bEyeFixedLight = 0;
-    uint8_t m_Unknown59[3] = {}; // written by the game, not read by System
-};
-
-static_assert(offsetof(CharacterLight, m_ReflectorColor) == 32);
-static_assert(offsetof(CharacterLight, m_EyeLightScale) == 60);
-static_assert(offsetof(CharacterLight, m_bEyeFixedLight) == 88);
-static_assert(sizeof(CharacterLight) == 92);
 
 /**
  * @brief The camera and the settings that every shader may read. A matrix is multiplied by a column: its rows lie in the registers (read in
@@ -136,20 +107,22 @@ struct Float3Padded
 /** @brief The sun and the sky. Without one of them, the numbers it starts with stay (read). */
 struct SystemCbLight
 {
-    float m_DirectionalLightColor[4] = { 1.0f, 1.0f, 1.0f, 0.0f };    // a linear colour; the last is lux times the exposure's factor
-    Float3Padded m_DirectionalLightDirection = { 0.0f, -1.0f, 0.0f }; // the way the light goes
-    float m_SkyLightDiffuseIntensity[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-    float m_SkyLightSpecularIntensity[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    float m_SunColor[3] = { 1.0f, 1.0f, 1.0f };      // linear
+    float m_SunIntensity = 0.0f;                     // lux times the exposure
+    float m_SunDirection[3] = { 0.0f, -1.0f, 0.0f }; // the way the light goes
+    float m_Padding1C = 0.0f;
+    float m_SkyDiffuseIntensity[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    float m_SkySpecularIntensity[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
     float m_GroupLightUvScale[2] = { 1.0f, 1.0f }; // given to System when it starts; 1 is inferred. Only for texGroupLight, which is off
     float m_Padding48[2] = {};
-    Float3Padded m_Harmonics[gx::SceneSkyLight::kHarmonicCount];
-    Matrix3x4 m_IblInverseRotation;
+    Float3Padded m_SkyHarmonics[gx::SceneSkyLight::kHarmonicCount]; // the sky's soft light by direction
+    Matrix3x4 m_SkyTurnBack;
 };
 
-static_assert(offsetof(SystemCbLight, m_SkyLightDiffuseIntensity) == 32);
+static_assert(offsetof(SystemCbLight, m_SkyDiffuseIntensity) == 32);
 static_assert(offsetof(SystemCbLight, m_GroupLightUvScale) == 64);
-static_assert(offsetof(SystemCbLight, m_Harmonics) == 80);
-static_assert(offsetof(SystemCbLight, m_IblInverseRotation) == 224);
+static_assert(offsetof(SystemCbLight, m_SkyHarmonics) == 80);
+static_assert(offsetof(SystemCbLight, m_SkyTurnBack) == 224);
 static_assert(sizeof(SystemCbLight) == 272);
 
 /** @brief The sky that is reflected in one box of the scene. All 0 without one; retail leaves the matrix as it finds it then. */
@@ -200,8 +173,8 @@ struct CbDynamicResolution
 {
     float m_DynamicSize[2] = {};
     float m_StaticSize[2] = {};
-    float m_DownScale[2] = { 1.0f, 1.0f };
-    float m_UpScale[2] = { 1.0f, 1.0f }; // retail writes the one for the width into both
+    float m_Downscale[2] = { 1.0f, 1.0f };
+    float m_InverseDownscale[2] = { 1.0f, 1.0f }; // retail writes the one for the width into both
 
     /** @brief 0x140897170 (read): whole pixels, and the scale that they are of the whole. */
     static CbDynamicResolution Make(uint32_t Width, uint32_t Height, float Scale) noexcept;
@@ -228,8 +201,8 @@ private:
     float m_Ev = 0.0f;          // System +0x515C
 };
 
-/** @param Ev the exposure of the frame. Either light may be null. */
-SystemCbLight MakeLightConstants(const gx::SceneDirectionalLight* Sun, const gx::SceneSkyLight* Sky, float Ev, float SkyFactor) noexcept;
+/** @param Ev the exposure of the frame. A sun without intensity is what retail has without one; the sky may be null. */
+SystemCbLight MakeLightConstants(const SunLight& Sun, const gx::SceneSkyLight* Sky, float Ev, float SkyFactor) noexcept;
 SystemCbLocalIbl MakeLocalIblConstants(const gx::SceneLocalSkyLight* Light, float Ev) noexcept;
 SystemCbRimLight MakeRimLightConstants(const CharacterLight& Light) noexcept;
 

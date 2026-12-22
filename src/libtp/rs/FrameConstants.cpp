@@ -34,22 +34,17 @@ bool FrameConstants::Initialize(rhi::Device& Device)
            m_Resolution.Initialize(Device, sizeof(CbDynamicResolution));
 }
 
-void FrameConstants::Update(const SceneEnvironment& Environment, float Ev, float DeltaSeconds, uint32_t Width, uint32_t Height,
-                            uint32_t FrameSlot)
+void FrameConstants::Update(const SceneLights& Lights, float DeltaSeconds, uint32_t Width, uint32_t Height, uint32_t FrameSlot)
 {
     static constexpr float kWholeResolution = 1.0f; // retail's scale while the option for it is off
 
-    const auto Find = [](const auto& Light) { return Light ? &*Light : nullptr; };
+    const gx::SceneSkyLight* SecondSky = Lights.m_pSecondSky != nullptr ? Lights.m_pSecondSky : Lights.m_pSky;
+    const float SkyFactor = Lights.m_MeasuredEv ? m_SkyAdaptation.Update(Lights.m_pSky, *Lights.m_MeasuredEv, DeltaSeconds, false) : 1.0f;
 
-    const gx::SceneDirectionalLight* Sun = Find(Environment.m_Sun);
-    const gx::SceneSkyLight* Sky = Find(Environment.m_Sky);
-    const gx::SceneSkyLight* SecondSky = Find(Environment.m_SecondSky);
-    const float SkyFactor = Environment.m_MeasuredEv ? m_SkyAdaptation.Update(Sky, *Environment.m_MeasuredEv, DeltaSeconds, false) : 1.0f;
-
-    const SystemCbLight Light = MakeLightConstants(Sun, Sky, Ev, SkyFactor);
-    const SystemCbLight SecondLight = MakeLightConstants(Sun, SecondSky != nullptr ? SecondSky : Sky, Ev, SkyFactor);
-    const SystemCbLocalIbl LocalIbl = MakeLocalIblConstants(Find(Environment.m_LocalSky), Ev);
-    const SystemCbRimLight RimLight = MakeRimLightConstants(Environment.m_CharacterLight);
+    const SystemCbLight Light = MakeLightConstants(Lights.m_Sun, Lights.m_pSky, Lights.m_Ev, SkyFactor);
+    const SystemCbLight SecondLight = MakeLightConstants(Lights.m_Sun, SecondSky, Lights.m_Ev, SkyFactor);
+    const SystemCbLocalIbl LocalIbl = MakeLocalIblConstants(Lights.m_pLocalSky, Lights.m_Ev);
+    const SystemCbRimLight RimLight = MakeRimLightConstants(Lights.m_CharacterLight);
     const CbDynamicResolution Resolution = CbDynamicResolution::Make(Width, Height, kWholeResolution);
 
     m_Light.Write(FrameSlot, &Light, sizeof(Light));

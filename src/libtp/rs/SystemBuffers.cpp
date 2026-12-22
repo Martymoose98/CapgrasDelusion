@@ -6,12 +6,11 @@
 #include <iterator>
 #include <numbers>
 
-#include "libtp/gx/Exposure.h"
+#include "libtp/rs/LightUnits.h"
 
 namespace tp::rs
 {
 
-static constexpr float kColorGamma = 2.2f;
 static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
 static constexpr size_t kColorChannels = 3;
 static constexpr int kAxes = 3;
@@ -131,10 +130,10 @@ CbDynamicResolution CbDynamicResolution::Make(uint32_t Width, uint32_t Height, f
     Result.m_StaticSize[1] = WholeHeight;
     Result.m_DynamicSize[0] = std::floor(WholeWidth * std::min(Scale, 1.0f));
     Result.m_DynamicSize[1] = std::floor(WholeHeight * std::min(Scale, 1.0f));
-    Result.m_DownScale[0] = Result.m_DynamicSize[0] / WholeWidth;
-    Result.m_DownScale[1] = Result.m_DynamicSize[1] / WholeHeight;
-    Result.m_UpScale[0] = 1.0f / Result.m_DownScale[0];
-    Result.m_UpScale[1] = Result.m_UpScale[0];
+    Result.m_Downscale[0] = Result.m_DynamicSize[0] / WholeWidth;
+    Result.m_Downscale[1] = Result.m_DynamicSize[1] / WholeHeight;
+    Result.m_InverseDownscale[0] = 1.0f / Result.m_Downscale[0];
+    Result.m_InverseDownscale[1] = Result.m_InverseDownscale[0];
 
     return Result;
 }
@@ -162,32 +161,29 @@ float SkyAdaptation::Update(const gx::SceneSkyLight* Sky, float MeasuredEv, floa
     return std::pow(2.0f, m_Ev - m_ReferenceEv);
 }
 
-SystemCbLight MakeLightConstants(const gx::SceneDirectionalLight* Sun, const gx::SceneSkyLight* Sky, float Ev, float SkyFactor) noexcept
+SystemCbLight MakeLightConstants(const SunLight& Sun, const gx::SceneSkyLight* Sky, float Ev, float SkyFactor) noexcept
 {
-    const float Exposure = gx::GetExposureNormalizeFactor(Ev);
+    const float Exposure = GetExposure(Ev);
     SystemCbLight Result;
 
-    if (Sun != nullptr)
+    for (size_t Channel = 0; Channel < kColorChannels; ++Channel)
     {
-        for (size_t Channel = 0; Channel < kColorChannels; ++Channel)
-        {
-            Result.m_DirectionalLightColor[Channel] = std::pow(Clamp01(Sun->m_Color[Channel]), kColorGamma);
-        }
-
-        Result.m_DirectionalLightColor[3] = Exposure * Sun->m_Illuminance;
-        Result.m_DirectionalLightDirection = Pad(Sun->m_Direction);
+        Result.m_SunColor[Channel] = ToLinear(Clamp01(Sun.m_Color[Channel]));
     }
+
+    Result.m_SunIntensity = Exposure * Sun.m_Intensity;
+    Store(Sun.m_Direction, Result.m_SunDirection);
 
     if (Sky != nullptr)
     {
         for (size_t Channel = 0; Channel < kColorChannels; ++Channel)
         {
-            Result.m_SkyLightDiffuseIntensity[Channel] = Sky->m_DiffuseColor[Channel] * Sky->m_DiffuseIntensity * Exposure;
-            Result.m_SkyLightSpecularIntensity[Channel] = Sky->m_SpecularColor[Channel] * Sky->m_SpecularIntensity * SkyFactor * Exposure;
+            Result.m_SkyDiffuseIntensity[Channel] = Sky->m_DiffuseColor[Channel] * Sky->m_DiffuseIntensity * Exposure;
+            Result.m_SkySpecularIntensity[Channel] = Sky->m_SpecularColor[Channel] * Sky->m_SpecularIntensity * SkyFactor * Exposure;
         }
 
-        Result.m_SkyLightSpecularIntensity[3] = gx::GetExposureNormalizeFactor(Sky->m_TextureEv);
-        std::transform(std::begin(Sky->m_Harmonics), std::end(Sky->m_Harmonics), Result.m_Harmonics, Pad);
+        Result.m_SkySpecularIntensity[3] = GetExposure(Sky->m_TextureEv);
+        std::transform(std::begin(Sky->m_Harmonics), std::end(Sky->m_Harmonics), Result.m_SkyHarmonics, Pad);
 
         const K_MATH::CMatrix Rotation = K_MATH::MakeTransform({}, Sky->m_Rotation, 1.0f);
 
@@ -195,7 +191,7 @@ SystemCbLight MakeLightConstants(const gx::SceneDirectionalLight* Sun, const gx:
         {
             for (int Column = 0; Column < kAxes; ++Column)
             {
-                Result.m_IblInverseRotation.m_Rows[Row][Column] = Rotation.m_Rows[Column][Row];
+                Result.m_SkyTurnBack.m_Rows[Row][Column] = Rotation.m_Rows[Column][Row];
             }
         }
     }
@@ -212,7 +208,7 @@ SystemCbLocalIbl MakeLocalIblConstants(const gx::SceneLocalSkyLight* Light, floa
         return Result;
     }
 
-    const float Exposure = gx::GetExposureNormalizeFactor(Ev);
+    const float Exposure = GetExposure(Ev);
     const Matrix3x4 Inverse(K_MATH::Inverse(K_MATH::MakeTransform(Light->m_BoxPosition, Light->m_BoxRotation, 1.0f)));
 
     memcpy(Result.m_BoxTransformInverse, Inverse.m_Rows, sizeof(Result.m_BoxTransformInverse));

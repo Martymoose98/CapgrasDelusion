@@ -2,24 +2,13 @@
 
 #include <array>
 #include <cstdint>
-#include <optional>
 
 #include "libtp/rhi/Device.h"
+#include "libtp/rs/SceneLights.h"
 #include "libtp/rs/SystemBuffers.h"
 
 namespace tp::rs
 {
-
-/** @brief The light of a scene that comes from no lamp. Ours: retail takes the first node of each kind in the scene (0x1408BF260, read). */
-struct SceneEnvironment
-{
-    std::optional<gx::SceneDirectionalLight> m_Sun;
-    std::optional<gx::SceneSkyLight> m_Sky;
-    std::optional<gx::SceneSkyLight> m_SecondSky; // a node whose +0x1B0 is 1; without one the first is used for both
-    std::optional<gx::SceneLocalSkyLight> m_LocalSky;
-    CharacterLight m_CharacterLight;
-    std::optional<float> m_MeasuredEv; // see SkyAdaptation; without it a sky reflects as bright as it is
-};
 
 /**
  * @brief The buffers of System that follow from a frame's light and size, two of each, one for every frame that may be under way. Retail
@@ -35,8 +24,7 @@ public:
 
     bool Initialize(rhi::Device& Device);
 
-    /** @param Ev the exposure of the frame. */
-    void Update(const SceneEnvironment& Environment, float Ev, float DeltaSeconds, uint32_t Width, uint32_t Height, uint32_t FrameSlot);
+    void Update(const SceneLights& Lights, float DeltaSeconds, uint32_t Width, uint32_t Height, uint32_t FrameSlot);
 
     const View& GetLight(uint32_t FrameSlot) const noexcept { return m_Light.m_Views[FrameSlot]; }             // SystemCbLight
     const View& GetSecondLight(uint32_t FrameSlot) const noexcept { return m_SecondLight.m_Views[FrameSlot]; } // with the second sky

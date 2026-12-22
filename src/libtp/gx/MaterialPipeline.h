@@ -56,6 +56,13 @@ public:
         Default = -1, // the player's setting for filtering
         PointWrap = 0,
         LinearWrap = 1,
+        AnisotropicWrap = 2,
+        PointClamp = 3,
+        LinearClamp = 4,
+        AnisotropicClamp = 5,
+        Shadow = 6,        // compares: 1 where the depth of the map is not nearer; outside of the map nothing is in the shadow
+        ReverseShadow = 7, // the same for maps in which near is 1
+        Count = 8,
     };
 
     virtual ~MaterialPipelineInitializerBase(void) = default;

@@ -31,6 +31,7 @@
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/LevelWorkID.h"
+#include "game/StageEnvironment.h"
 #include "game/TextTable.h"
 #include "game/TitleMenu.h"
 #include "libtp/effect_lib/EmtPlayer.h"
@@ -40,7 +41,6 @@
 #include "libtp/fnd/Text.h"
 #include "libtp/fwk/ActorManager.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
-#include "libtp/gx/Exposure.h"
 #include "libtp/gx/MaterialInstance.h"
 #include "libtp/gx/MeshHead.h"
 #include "libtp/gx/PassProgram.h"
@@ -49,6 +49,7 @@
 #include "libtp/res/Kpk.h"
 #include "libtp/res/ResXonAssetParam.h"
 #include "libtp/res/ResourcePack.h"
+#include "libtp/rs/LightUnits.h"
 #include "libtp/rs/SystemBuffers.h"
 #include "libtp/tanda/Node.h"
 #include "libtp/xon/Bxon.h"
@@ -620,22 +621,17 @@ static void TestLightConstants(void)
     static constexpr float kEv = 5.0f;
     static constexpr float kHalfRoot = std::numbers::sqrt2_v<float> / 2.0f; // of a quarter turn
 
-    CHECK(IsNear(tp::gx::GetExposureNormalizeFactor(kEv), 1.0f / 38.4f));
-    CHECK(IsNear(tp::gx::LuminanceToEv(1.0f), 3.0f) && IsNear(tp::gx::LuminanceToEv(0.0f), -1.0f));
-    CHECK(IsNear(tp::gx::EvToLuminance(tp::gx::LuminanceToEv(20.0f)), 20.0f));
+    CHECK(IsNear(tp::rs::GetExposure(kEv), 1.0f / 38.4f));
+    CHECK(IsNear(tp::rs::LuminanceToEv(1.0f), 3.0f) && IsNear(tp::rs::LuminanceToEv(0.0f), -1.0f));
+    CHECK(IsNear(tp::rs::EvToLuminance(tp::rs::LuminanceToEv(20.0f)), 20.0f));
 
-    // Straight down from the zenith; and from the horizon, along x.
-    const tp::K_MATH::CVector Down = tp::gx::SceneDirectionalLight::MakeDirection(0.0f, 77.0f);
-    const tp::K_MATH::CVector Flat = tp::gx::SceneDirectionalLight::MakeDirection(90.0f, 0.0f);
-    CHECK(IsNear(Down.m_Y, -1.0f) && IsNear(Down.m_X, 0.0f) && IsNear(Flat.m_X, 1.0f) && IsNear(Flat.m_Y, 0.0f));
+    const tp::rs::SystemCbLight Nothing = tp::rs::MakeLightConstants({}, nullptr, kEv, 1.0f);
+    CHECK(Nothing.m_SunColor[0] == 1.0f && Nothing.m_SunIntensity == 0.0f && Nothing.m_SunDirection[1] == -1.0f);
+    CHECK(Nothing.m_SkyDiffuseIntensity[0] == 1.0f && Nothing.m_SkyHarmonics[0].m_X == 0.0f);
 
-    const tp::rs::SystemCbLight Nothing = tp::rs::MakeLightConstants(nullptr, nullptr, kEv, 1.0f);
-    CHECK(Nothing.m_DirectionalLightColor[3] == 0.0f && Nothing.m_DirectionalLightDirection.m_Y == -1.0f);
-    CHECK(Nothing.m_SkyLightDiffuseIntensity[0] == 1.0f && Nothing.m_Harmonics[0].m_X == 0.0f);
-
-    tp::gx::SceneDirectionalLight Sun;
+    tp::rs::SunLight Sun;
     std::copy_n(std::array{ 1.0f, 0.5f, 0.25f }.data(), 3, Sun.m_Color);
-    Sun.m_Illuminance = 1000.0f;
+    Sun.m_Intensity = 1000.0f;
     Sun.m_Direction = { 0.6f, -0.8f, 0.0f };
 
     tp::gx::SceneSkyLight Sky;
@@ -655,14 +651,14 @@ static void TestLightConstants(void)
     const float Factor = Adaptation.Update(&Sky, 8.0f, 0.1f, false);
     CHECK(IsNear(Factor, std::exp2(1.2f)));
 
-    const tp::rs::SystemCbLight Light = tp::rs::MakeLightConstants(&Sun, &Sky, kEv, Factor);
-    CHECK(AreNear(Light.m_DirectionalLightColor, { 1.0f, 0.21763763f, 0.04736614f, 26.041666f }));
-    CHECK(AreNear(&Light.m_DirectionalLightDirection.m_X, { 0.6f, -0.8f, 0.0f }));
-    CHECK(AreNear(Light.m_SkyLightDiffuseIntensity, { 0.05208333f, 0.02604167f, 0.01302083f, 1.0f }));
-    CHECK(AreNear(Light.m_SkyLightSpecularIntensity, { 0.04487102f, 0.08974204f, 0.17948408f, 0.05208333f }));
-    CHECK(AreNear(&Light.m_Harmonics[8].m_X, { 2.4f, 2.5f, 2.6f, 0.0f }));
-    CHECK(AreNear(Light.m_IblInverseRotation.m_Rows[0], { 0.0f, 0.0f, -1.0f, 0.0f }));
-    CHECK(AreNear(Light.m_IblInverseRotation.m_Rows[2], { 1.0f, 0.0f, 0.0f, 0.0f }));
+    const tp::rs::SystemCbLight Light = tp::rs::MakeLightConstants(Sun, &Sky, kEv, Factor);
+    CHECK(AreNear(Light.m_SunColor, { 1.0f, 0.21763763f, 0.04736614f }) && IsNear(Light.m_SunIntensity, 26.041666f));
+    CHECK(AreNear(Light.m_SunDirection, { 0.6f, -0.8f, 0.0f }));
+    CHECK(AreNear(Light.m_SkyDiffuseIntensity, { 0.05208333f, 0.02604167f, 0.01302083f, 1.0f }));
+    CHECK(AreNear(Light.m_SkySpecularIntensity, { 0.04487102f, 0.08974204f, 0.17948408f, 0.05208333f }));
+    CHECK(AreNear(&Light.m_SkyHarmonics[8].m_X, { 2.4f, 2.5f, 2.6f, 0.0f }));
+    CHECK(AreNear(Light.m_SkyTurnBack.m_Rows[0], { 0.0f, 0.0f, -1.0f, 0.0f }));
+    CHECK(AreNear(Light.m_SkyTurnBack.m_Rows[2], { 1.0f, 0.0f, 0.0f, 0.0f }));
 
     // A cut is followed at once, and a sky that names no exposure is as bright as it is.
     CHECK(IsNear(Adaptation.Update(&Sky, 9.0f, 0.1f, true), 8.0f));
@@ -685,7 +681,7 @@ static void TestLightConstants(void)
 
     // Whole pixels, and never more than there are.
     const auto Half = tp::rs::CbDynamicResolution::Make(1001, 501, 0.5f);
-    CHECK(Half.m_DynamicSize[0] == 500.0f && Half.m_DynamicSize[1] == 250.0f && IsNear(Half.m_DownScale[0], 500.0f / 1001.0f));
+    CHECK(Half.m_DynamicSize[0] == 500.0f && Half.m_DynamicSize[1] == 250.0f && IsNear(Half.m_Downscale[0], 500.0f / 1001.0f));
     CHECK(tp::rs::CbDynamicResolution::Make(1001, 501, 2.0f).m_DynamicSize[0] == 1001.0f);
 }
 
@@ -3918,6 +3914,22 @@ static void TestMotionManagers(void)
     CHECK(IsWithin(Manager.GetMatrices()[2].m_Rows[1][0], 2.0f));
 }
 
+/** @brief The way the light of the sun goes, from the two angles of a stage's record. */
+static void TestSunDirection(void)
+{
+    const auto IsNear = [](const tp::K_MATH::CVector& Value, float X, float Y, float Z)
+    { return std::abs(Value.m_X - X) + std::abs(Value.m_Y - Y) + std::abs(Value.m_Z - Z) < 1e-6f; };
+
+    StageEnvironmentRecord Stage = {};
+    CHECK(IsNear(GetSunDirection(Stage), 0.0f, -1.0f, 0.0f)); // noon
+
+    Stage.m_SunZenith = 90.0f;
+    CHECK(IsNear(GetSunDirection(Stage), 1.0f, 0.0f, 0.0f)); // on the horizon
+
+    Stage.m_SunAzimuth = 90.0f;
+    CHECK(IsNear(GetSunDirection(Stage), 0.0f, 0.0f, 1.0f));
+}
+
 int main(void)
 {
     TestHash();
@@ -3977,6 +3989,7 @@ int main(void)
     TestEnvironmentAreas();
     TestMotionFiles();
     TestMotionManagers();
+    TestSunDirection();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 

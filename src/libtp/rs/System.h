@@ -10,7 +10,9 @@
 #include "libtp/rs/FrameConstants.h"
 #include "libtp/rs/MaterialPassInitializers.h"
 #include "libtp/rs/PassGroupLighting.h"
+#include "libtp/rs/PassLighting.h"
 #include "libtp/rs/PassLinearDepthCompute.h"
+#include "libtp/rs/SceneLights.h"
 #include "libtp/rs/SystemBuffers.h"
 
 namespace tp::rs
@@ -27,8 +29,8 @@ struct SceneCamera
 
 /**
  * @brief The renderer of the scene. Class name from RTTI (tp::rs::System, a singleton with 39 passes; docs/renderer.md). Built so far: the
- * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute and PassGroupLighting: the lamps, but neither the sun nor the
- * light of the sky, and no shadows.
+ * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute, PassGroupLighting and PassLighting: the lamps and the sun,
+ * but not the light of the sky, and no shadows.
  */
 class System
 {
@@ -40,11 +42,8 @@ public:
     bool Initialize(rhi::Device& Device);
     void Finalize(void);
 
-    /** @brief The sun, the sky and what shines on characters, from the next Record on. */
-    void SetEnvironment(const SceneEnvironment& Environment) { m_Environment = Environment; }
-
     /** @brief The passes that are built, in retail's order. False when the targets cannot be made or the shaders are not there yet. */
-    bool Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, std::span<const GroupLight> Lights, float Ev,
+    bool Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneLights& Lights,
                 const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t Width, uint32_t Height);
 
     /** @brief A target of the last Record, for a shader to read; null before it. */
@@ -61,19 +60,23 @@ private:
     bool CreatePasses(void);
 
     /** @brief The camera of this frame and the last, and the light. 0x1407EDD40 (read), and what 0x1407E8710 fills. */
-    void UpdateSystemBuffer(const SceneCamera& Camera, float Ev, float Seconds, float DeltaSeconds, uint32_t FrameSlot);
+    void UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Lights, float Seconds, float DeltaSeconds, uint32_t FrameSlot);
+
+    /** @brief One of the renderer's fixed textures ("env_brdf.rtex"). Slot 11, 0x1407E5AB0 (read). */
+    rhi::RefPtr<rhi::TextureView> FindResidentTexture(const char* FileName) const;
     void DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, MaterialPass Pass, uint32_t FrameSlot) const;
 
     rhi::Device* m_pDevice = nullptr;
     fnd::SharedHandle<res::ResourcePack> m_ResidentShaders; // system/graphic/libtp/resident_shader
     fnd::SharedHandle<res::ResourcePack> m_Shaders;         // system/graphic/libtp/rs_shader
+    fnd::SharedHandle<res::ResourcePack> m_Textures;        // system/graphic/libtp/resident_texture
     bool m_bHasPasses = false;
     PassLinearDepthCompute m_LinearDepth;
     PassGroupLighting m_GroupLighting;
+    PassLighting m_Lighting;
     uint32_t m_Width = 0;
     uint32_t m_Height = 0;
     uint64_t m_Frame = 0;
-    SceneEnvironment m_Environment;
     FrameConstants m_Constants;
     SystemCbScene m_Scene;
     rhi::RefPtr<rhi::Buffer> m_SceneConstants;
@@ -84,6 +87,7 @@ private:
     rhi::RefPtr<rhi::DrawLump> m_NoTargets;
     rhi::RefPtr<rhi::DrawLump> m_PreZLump;    // "prez_lump"
     rhi::RefPtr<rhi::DrawLump> m_GBufferLump; // "gbuffer_lump"
+    rhi::RefPtr<rhi::DrawLump> m_LightingLump; // "lighting_lump"
 };
 
 } // namespace tp::rs
