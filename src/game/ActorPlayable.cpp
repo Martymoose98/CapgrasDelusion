@@ -11,6 +11,7 @@
 #include "game/CCamera.h"
 #include "game/CPlayerParam.h"
 #include "game/CScriptMan.h"
+#include "game/CSnowCamera.h"
 #include "game/DamageInfo.h"
 #include "game/GameProgress.h"
 #include "game/PartPlace.h"
@@ -240,6 +241,7 @@ void ActorPlayable::LastUpdate(float Seconds)
 void ActorPlayable::OnActionStart(const char* Name) noexcept
 {
     ActorActionBody::OnActionStart(Name);
+    m_TargetTurn.Stop();
     m_Neck.SetLooksAtBook(false);
 
     if (ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook())
@@ -361,7 +363,9 @@ void ActorPlayable::PrepareExecute(float Seconds)
 
     SetRawStick(m_Hands.m_Move);
     SetStick(TurnByCamera(CameraManager::GetInstance().GetMatrix(), m_Hands.m_Move));
+    UpdateLockOn();
     ActorActionBody::PrepareExecute(Seconds);
+    m_TargetTurn.Update(*this, m_Targets, Seconds);
 }
 
 void ActorPlayable::UpdateModel(float Seconds)
@@ -372,6 +376,25 @@ void ActorPlayable::UpdateModel(float Seconds)
     }
 
     ActorActionBody::UpdateModel(Seconds);
+    UpdateTargets(Seconds);
+}
+
+/** @brief In 0x1406C2D10 (read): nobody is aimed at in the scenes of scripts, and for a moment after them. */
+void ActorPlayable::UpdateTargets(float Seconds)
+{
+    static constexpr float kPause = 0.5f;
+
+    m_NoTargetSeconds = AreHandsFree() ? std::max(m_NoTargetSeconds - Seconds, 0.0f) : kPause;
+
+    if (m_NoTargetSeconds > 0.0f)
+    {
+        m_Targets.Clear();
+
+        return;
+    }
+
+    const bool IsOwnCamera = CameraManager::GetInstance().IsActive(CSnowCamera::GetInstance());
+    m_Targets.Update({ this, GetStick(), CSnowCamera::GetInstance().GetMatrix(), IsOwnCamera }, Seconds);
 }
 
 void ActorPlayable::SetForbiddenByScript(uint32_t Actions, bool IsForbidden) noexcept

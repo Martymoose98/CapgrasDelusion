@@ -1,6 +1,7 @@
 # Fighting: how a blow becomes a hit, and a hit damage
 
-Status: the numbers, the hits and the player's blows are built (sections 2, 3 and 5), guarding, evading, enemies and magic are not (the plan is section 6). How sure each claim is:
+Status: the numbers, the hits, the player's blows and whom they are meant for are built (sections 2, 3 and 5), and the large shade as far as it stands, is hit and dies
+(section 4). Guarding, evading, what enemies do by themselves and magic are not (the plan is section 6). How sure each claim is:
 [README](../../README.md#how-to-read-the-notes).
 The addresses are read unless it says otherwise; the names of functions are ours, those of classes from RTTI.
 
@@ -148,6 +149,25 @@ twenty at once. The plains in the north
 (`A_NORTH_FIELD_01`): the small shades and the leader, a boar, sheep. The first temple (`A_STONE_TEMPLE_01`): four more models of the small shade with the
 sword, and the leader. So **`CActorMachomanLeader` comes first**, then `CActorSmallmanSword`: with these two the first hours stand.
 
+**Being hit** (0x14019A230 with 0x14019B5B0). The hit's result becomes ten flags at +0x15888 that live for one frame, and a message to the shade's own states: 1 for
+lost life, 2 for a guard that held, 3 for one that broke, 4 for no endurance left. What the states make of it is the same code for all shades with two legs:
+
+| | When | What |
+|---|---|---|
+| nothing to be seen | below 0.7 % of the full life | it only loses life |
+| flinches (`CStateDamageNormal_Human`) | else | a small or a middle motion, from behind, the left or the right |
+| falls (`CStateDamageDown_Human`) | a heavy blow of at least 5 % | falls, lies, gets up; it lies only with half its life or less, then for 1 to 4 s times the difficulty's factor |
+| is thrown (`CStateDamageTumble_Human`) | flag 0x80 or 0x100, or in the air | not built |
+| dies (`CStateDead_Human`) | no life left | the last motion, 0.8 to 1.2 s, then 3 s of fading |
+
+A shade leaves its group's list when it loses its last life (0x1401990B0), not when it is gone, so a script that waits for the end of a group goes on at once.
+
+All shades number their motions alike: 0 to 8 for standing and walking, 10 to 15 for blows, 16 to 22 for the guard, 23 to 52 for being hit and dying (measured on the list that
+0x140005AA0 fills).
+
+*Measured* in a run from the title to the first fight, played by a test: the three large shades lose 2,000 each to 17 blows of the pipe at level 22, flinch, fall down, die, and the
+script goes on and brings three more. Whether that is what the game itself takes from them was not compared; only the formula was (section 3).
+
 Nearly all common enemies take a hit in the same function (0x14019A230), and share 75 KB of `CActorVehicle` and `CActorHuman`. The small shade has 67 KB of its
 own and with its family.
 
@@ -184,6 +204,19 @@ has a speed for each of them. At level 1 the pipe of 27 is step 4 of 0 to 9.
 **Hit stop.** When a blow has cost life, actors and camera stand still or go slowly for the time that the blow says, times two factors by the kind of weapon
 (0x1406A8B00; `player_spec_app.bxon`). The same place has the factor on life of 0x1400E34B0.
 
+**Whom it is meant for** (0x1405469D0, the part of the player at +0x64038). Every hit ball of everybody that the player can strike is a candidate, if it is within 12 m of a point
+9 m before the camera and nothing stands between. The best one wins:
+
+```
+score = ((pitch + side) / 2 + distance) * height + reason
+```
+
+Pitch and side are 1 straight ahead as the camera looks and fall to 0.1, distance is 1.35 up to a metre and 0.1 from 7 m on, height is 0.1 when only one of the two is in the air.
+The reason is worth more than all of them together: 200 for the one that is locked on, 100 for who has just hit the player, 80 for where the stick points, 60 for who was just
+hit, 40 for the one of the last half second. Command 88 (`RotateToActionTarget`) turns the body to the winner while the blow begins, unless the stick points 60 degrees elsewhere.
+
+The right stick, pressed, locks on to the first one or lets go; held for 14 frames it turns the camera behind the player. When the locked one dies, the best one for the body is locked instead.
+
 **Whether there is a fight** (0x14065D630, `battle_status_app.bxon`): an enemy in a ball before the camera and in sight, 16 m round a point 12 m ahead for "near", 8 m round
 one 6 m ahead for "fight", or one that has hit or was hit. It ends 5 s after the last one. Command 26 picks a list by it.
 
@@ -197,8 +230,9 @@ the button, and the motion takes the player along. Not measured: any of it besid
    the states of 3 and 4: an enemy only writes down what has happened and sends itself an event (0x14019B5B0), and its state moves it; the player's blow moves the
    player by three numbers of the action (length, time, angle; slot 409).
 3. **The player's blows** (built, section 5). The one-handed sword has 27 lists, which reach 218 lists by the names in their fields and 82 types of commands (measured).
-   Still to come: whom a blow turns to (`RotateToActionTarget`) and the lock on, then the states Guard, JustGuard, Dodge, RoundDodge and Damage.
-4. **The large shade** (`CActorMachomanLeader`), which the story begins with, then the small one with the sword.
+   Still to come: the states Guard, JustGuard, Dodge, RoundDodge and Damage.
+4. **The large shade** (`CActorMachomanLeader`), which the story begins with: it can be hit and killed. Next its own states, waiting, coming near and striking, then the small one
+   with the sword.
 5. **Magic**: `snow::ActionMagicBlackBullet` and the player's bullets, `BulletMan`.
 6. With 2 and 3: the blurs, the glitch and the loss of colour ([renderer.md](../renderer.md), section 9.9), which hits and little life ask for.
 

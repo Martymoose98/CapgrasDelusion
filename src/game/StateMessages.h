@@ -11,7 +11,14 @@
  */
 struct StateMessage
 {
-    static constexpr int32_t kEndScript = 0x14;   // 0x1406E8BC0 and 0x1406E8840
+    // Of hits, with the DamageResult. 0x14019B5B0.
+    static constexpr int32_t kHurt = 1; // also the last one
+    static constexpr int32_t kGuardHeld = 2;
+    static constexpr int32_t kGuardBroken = 3;
+    static constexpr int32_t kStaggered = 4;
+
+    static constexpr int32_t kBackToOwnState = 0x14; // 0x1401A5B60, when it has got over a hit
+    static constexpr int32_t kEndScript = 0x14;      // 0x1406E8BC0 and 0x1406E8840
     static constexpr int32_t kStartScript = 0x1D; // 0x14070B2B0 and 0x1407073E0
 
     // While a script leads, with a snow::ScriptAction.

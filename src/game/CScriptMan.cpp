@@ -69,6 +69,7 @@ bool PhaseScriptManager::Open(const char* pName, std::span<const uint8_t> Packag
 
     m_Machine.Register(GetCompanionCommands());
     m_Machine.Register(GetEventCommands());
+    m_Machine.Register(GetFightCommands());
     m_Machine.Register(GetFlowCommands());
     m_Machine.Register(GetPeopleCommands());
     m_Machine.Register(GetProgressCommands());

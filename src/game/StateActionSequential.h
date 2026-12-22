@@ -13,8 +13,7 @@ namespace snow
 
 /**
  * @brief A state made of a chain of actions: <name>_begin, <name>_exec_01, _exec_02 and so on, <name>_end_01. Flags of the actions lead on
- * to the next one, or the end of an action does. Class name from RTTI (vtable 0x140C2DC78). Not built: that something else than the stick
- * leads on, such as a button that is held or a blow that has met.
+ * to the next one, or the end of an action does. Class name from RTTI (vtable 0x140C2DC78).
  */
 class StateActionSequential : public StateActionBase
 {
@@ -26,6 +25,9 @@ public:
 
     /** @brief 0x140598000 (read). */
     bool Update(float Seconds) override;
+
+    /** @brief 0x14059A1C0 (read). */
+    void OnOwnHit(const CActor& Target, const DamageResult& Result, const DamageInfo& Hit) override;
 
 protected:
     enum class Part : int32_t
@@ -49,6 +51,12 @@ private:
      * 0x1405997B0 (read). */
     std::optional<Part> FindNextPart(void) noexcept;
 
+    /** @brief Whether what a flag from Flag_MetExec to Flag_ReleasedExec waits for is there. 0x14059AFF0 to 0x14059B510 (read). */
+    bool IsThere(uint8_t Exec, const command::RaiseFlag& Raised) const noexcept;
+
+    /** @brief The same for a flag that may not be up, or may be there to be taken back. */
+    bool HasCondition(uint8_t Exec, uint8_t Flag) noexcept;
+
     /** @brief 0x14059A050 (read), without the conditions for the stick's direction. */
     bool HasStick(uint8_t Flag, bool IsOut) const noexcept;
 
@@ -56,6 +64,8 @@ private:
     Part m_Part = Part::Begin; // +0x400 of the controller
     int32_t m_Number = 0;      // +0xC4, of the action
     int32_t m_NextNumber = 0;  // +0xC8, that a flag has asked for
+    bool m_bHasMet = false;       // +0xD1
+    bool m_bHasMetTarget = false; // +0xD2
 };
 
 } // namespace snow

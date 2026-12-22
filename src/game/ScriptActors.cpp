@@ -7,12 +7,16 @@
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/ActorKinds.h"
 #include "game/ActorMan.h"
 #include "game/AssetManager.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CScriptMan.h"
 #include "game/CollisionWorld.h"
 #include "game/EnemyGroups.h"
+#include "game/EnemyParam.h"
+#include "game/GameDifficult.h"
+#include "game/GameProgress.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptCallbacks.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -322,21 +326,54 @@ static RunnerSpeeds GetSpeedsOfPeople(std::string_view Model) noexcept
     return Age == 'c' ? kChildren : Age == 'o' ? kOld : kOthers;
 }
 
+/** @brief What it is worth here, and then it begins to live. The numbers of 0x140420050 (read), which 0x1404264A0 gives it. */
+static void BeginEnemy(CActorVehicle& Enemy, const ActorKind& Kind, int32_t Number)
+{
+    static constexpr int32_t kLateFlag = 918; // of the story: then the difficulty has other factors
+
+    const CScriptMan& Scripts = CScriptMan::GetInstance();
+    const ScriptTable& Map = Scripts.GetTable(CScriptMan::Table_Map);
+    EnemyParam Base = {};
+
+    if (!EnemyTables::FindBase(Scripts.GetGameTable(), Kind.m_Model, Base))
+    {
+        capgras::Log("no numbers say what %s is worth", std::string(Kind.m_Model).c_str());
+    }
+
+    const bool IsLate = GameProgress::GetInstance().IsFlagOn(GameProgress::Set::Game, kLateFlag);
+    const EnemyParam Numbers =
+        EnemyTables::Make(Base, Map, EnemyTables::FindRow(Map, Number), snow::GameDifficult::GetInstance().Get(), IsLate);
+    Enemy.GetNumbers().Set(Numbers, true);
+    Enemy.SetParameters(&Enemy.GetNumbers());
+    Enemy.GetRunner().SetSpeeds(Kind.m_Speeds);
+    Enemy.Begin();
+    capgras::Log("%s, enemy %d: level %d, life %d", std::string(Kind.m_Model).c_str(), Number, Enemy.GetNumbers().GetLevel(),
+                 Enemy.GetNumbers().GetLife());
+}
+
 CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const tp::K_MATH::CMatrix& Place)
 {
     const bool IsPerson = What == Kind::Unique;
     const Entry Somebody = FindEntry(What, Number);
 
+    const ActorKind* const pKind = What == Kind::Enemy ? FindActorKind(Somebody.m_Name) : nullptr;
+    const ActorMan::ClassNumber Class = IsPerson           ? ActorMan::ClassNumber::HumanNpc
+                                        : pKind != nullptr ? pKind->m_Class
+                                                           : ActorMan::ClassNumber::Event;
+
     // Retail asks the actor whether it climbs or flies. Without classes for the animals, birds are Common, so that sheet is left out.
-    CActorModelBase* const pActor = Make(Somebody.m_Name, IsPerson ? ActorMan::ClassNumber::HumanNpc : ActorMan::ClassNumber::Event,
-                                         What == Kind::Common ? Place : FindNearestFloor(Place));
+    CActorModelBase* const pActor = Make(Somebody.m_Name, Class, What == Kind::Common ? Place : FindNearestFloor(Place));
 
     if (pActor == nullptr)
     {
         return nullptr;
     }
 
-    capgras::NotBuilt(0x1401EE540, "what people, animals and enemies do by themselves: here they only stand");
+    if (pKind == nullptr)
+    {
+        capgras::NotBuilt(0x1401EE540, "what people, animals and most enemies do by themselves: here they only stand");
+    }
+
     const int32_t Standing = PlayStanding(*pActor, Somebody.m_Motion);
 
     // Ours for animals: who stands on the ground would fall the last bit by themselves, and birds would not.
@@ -358,6 +395,11 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
         const tp::K_MATH::CVector Position = pActor->GetPosition();
         capgras::Log("%s, number %d, is at (%.2f %.2f %.2f)", std::string(Somebody.m_Name).c_str(), Number, Position.m_X, Position.m_Y,
                      Position.m_Z);
+    }
+
+    if (pKind != nullptr)
+    {
+        BeginEnemy(static_cast<CActorVehicle&>(*pActor), *pKind, Number);
     }
 
     return pActor;

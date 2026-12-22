@@ -7,6 +7,7 @@
 #include "game/ActorPlayable.h"
 #include "game/BattleStatus.h"
 #include "game/CPlayerParam.h"
+#include "game/CSnowCamera.h"
 #include "game/FightCommands.h"
 #include "game/GameProgress.h"
 #include "game/HitStop.h"
@@ -37,12 +38,13 @@ void ActorPlayable::SetInput(const PlayerInput& Input, float Seconds) noexcept
     m_Input = Input;
 
     const float LongPress = m_pCommon != nullptr ? m_pCommon->m_LongPress : 0.0f;
-    ButtonState Any;
+    const float LongPressView = m_pCommon != nullptr ? m_pCommon->m_LongPressView : 0.0f;
+    WishButton Any;
 
     // 0x1406B2430 (read).
     for (size_t Index = 0; Index < m_Buttons.size(); ++Index)
     {
-        ButtonState& Button = m_Buttons[Index];
+        WishButton& Button = m_Buttons[Index];
         const bool WasHeld = Button.m_bHeld;
         Button.m_bHeld = (Input.m_FightHeld & (1u << Index)) != 0;
         Button.m_bPressed = Button.m_bHeld && !WasHeld;
@@ -55,9 +57,10 @@ void ActorPlayable::SetInput(const PlayerInput& Input, float Seconds) noexcept
         }
         else if (WasHeld)
         {
+            const float Long = Index == static_cast<size_t>(FightButton::LockOn) ? LongPressView : LongPress;
             const float Before = Button.m_Frames;
             Button.m_Frames += Seconds * kFramesPerSecond;
-            Button.m_bLong = Before < LongPress && Button.m_Frames >= LongPress;
+            Button.m_bLong = Before < Long && Button.m_Frames >= Long;
         }
 
         Any.m_bHeld |= Button.m_bHeld;
@@ -74,8 +77,8 @@ void ActorPlayable::SetInput(const PlayerInput& Input, float Seconds) noexcept
     // The latest button takes the place of what was kept: 0x1406BCB40 (read).
     for (size_t Index = 0; Index < m_Buttons.size(); ++Index)
     {
-        const ButtonState& Button = m_Buttons[Index];
-        ButtonState& Kept = m_KeptButtons[Index];
+        const WishButton& Button = m_Buttons[Index];
+        WishButton& Kept = m_KeptButtons[Index];
         Kept.m_bHeld = Any.m_bHeld ? Button.m_bHeld : Kept.m_bHeld;
         Kept.m_bPressed = Any.m_bPressed ? Button.m_bPressed : Kept.m_bPressed;
         Kept.m_bLong = Any.m_bLong ? Button.m_bLong : Kept.m_bLong;
@@ -93,6 +96,9 @@ Wish ActorPlayable::GetWishOf(FightButton Button) const noexcept
     case FightButton::Heavy:
         return m_bIsLimited ? Wish::Light : Wish::Heavy;
 
+    case FightButton::LockOn:
+        return Wish::None;
+
     default:
         break;
     }
@@ -104,10 +110,10 @@ Wish ActorPlayable::GetWishOf(FightButton Button) const noexcept
     return Slot < std::size(Slots) ? GetWishOfMagic(Slots[Slot]) : Wish::None;
 }
 
-ActorPlayable::ButtonState ActorPlayable::GetButton(Wish Which, bool Always) const noexcept
+ActorActionBody::WishButton ActorPlayable::GetWishButton(Wish Which, bool Always) const noexcept
 {
     const ButtonStates& Buttons = m_bKeepsWishes && !Always ? m_KeptButtons : m_Buttons;
-    ButtonState Result;
+    WishButton Result;
 
     for (size_t Index = 0; Index < Buttons.size(); ++Index)
     {
@@ -193,7 +199,7 @@ bool ActorPlayable::CanDo(Wish Which, bool Always) const noexcept
 
 bool ActorPlayable::IsAskedFor(Wish Which) const noexcept
 {
-    return GetController().m_Cancel.AllowsPressed(Which) && GetButton(Which).m_bPressed;
+    return GetController().m_Cancel.AllowsPressed(Which) && GetWishButton(Which).m_bPressed;
 }
 
 bool ActorPlayable::DecideBlow(Wish Which)
@@ -213,7 +219,7 @@ bool ActorPlayable::DecideBlow(Wish Which)
     {
         Key.m_Press = AttackKey::Press::Pressed;
     }
-    else if (Controller.m_Cancel.AllowsHeld(Which) && GetButton(Which).m_bLong)
+    else if (Controller.m_Cancel.AllowsHeld(Which) && GetWishButton(Which).m_bLong)
     {
         Key.m_Press = AttackKey::Press::Held;
     }
@@ -332,6 +338,68 @@ void ActorPlayable::DecideWishes(void)
     DecideMoving();
 }
 
+void ActorPlayable::UpdateLockOn(void) noexcept
+{
+    const WishButton& Button = m_Buttons[static_cast<size_t>(FightButton::LockOn)];
+    CSnowCamera& Camera = CSnowCamera::GetInstance();
+
+    if (!AreHandsFree() || IsStatusReserved())
+    {
+        m_bLockOnWaits = false;
+        m_Targets.Unlock();
+
+        return;
+    }
+
+    m_bLockOnWaits = m_bLockOnWaits || Button.m_bPressed;
+
+    if (m_bLockOnWaits && Button.m_bLong)
+    {
+        m_bLockOnWaits = false;
+        Camera.LookFromBehind();
+    }
+    else if (m_bLockOnWaits && !Button.m_bHeld)
+    {
+        m_bLockOnWaits = false;
+
+        if (m_Targets.IsLocked())
+        {
+            m_Targets.Unlock();
+        }
+        else if (!m_Targets.Lock())
+        {
+            Camera.LookFromBehind();
+        }
+    }
+}
+
+bool ActorPlayable::IsAimingAt(const CActor& Other) const noexcept
+{
+    const TargetFinder::Target* const pTarget = m_Targets.GetBest();
+
+    return pTarget != nullptr && pTarget->m_Actor == Other.GetHandle();
+}
+
+void ActorPlayable::KeepTarget(bool Value) noexcept
+{
+    const TargetFinder::Target* const pTarget = m_Targets.GetBest();
+    const CActor* const pActor = Value && pTarget != nullptr ? CActor::Find(pTarget->m_Actor) : nullptr;
+
+    if (pActor != nullptr)
+    {
+        m_Targets.Remember(*pActor, TargetFinder::Reason::ByAction, pTarget->m_Ball);
+    }
+    else if (!Value)
+    {
+        m_Targets.Forget(TargetFinder::Reason::ByAction);
+    }
+}
+
+void ActorPlayable::StartTargetTurn(const command::RotateToActionTarget& Turn) noexcept
+{
+    m_TargetTurn.Start(Turn, *this, m_Targets, GetStick());
+}
+
 AttackStrength ActorPlayable::GetAttackStrength(void) const
 {
     static constexpr uint32_t kFlagsOfWeapons[] = { DamageFlag_BySword, DamageFlag_ByLargeSword, DamageFlag_BySpear };
@@ -395,6 +463,12 @@ void ActorPlayable::OnOwnHit(CActor& Target, const DamageResult& Result, const D
     if (!Result.Has(DamageResult_None))
     {
         BattleStatus::GetInstance().Meet(Target, PlayableManager::GetInstance().FindBattleSetting());
+        m_Targets.Remember(Target, TargetFinder::Reason::LastHit);
+    }
+
+    if (StateActionBase* const pState = GetState())
+    {
+        pState->OnOwnHit(Target, Result, Hit);
     }
 
     // 0x1406A6D60 (read in parts). Not built: the pad that shakes, the camera that does, and the sparks.

@@ -21,6 +21,30 @@ struct MotionSpeedBySwingLevel
     float m_Speeds[snow::WeaponSwingPackage::kLevels];
 };
 
+/** @brief Calls one of two lists, by whether somebody is locked on. 0x140679260 (read). */
+struct CallListByLockOn
+{
+    static constexpr uint32_t kType = 36;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Locked;
+    tp::fnd::RelPtr<char> m_Free;
+};
+
+/** @brief Turns the body to whom the player aims at. Class name from RTTI; 0x14069CE90 and 0x140555580 (read). */
+struct RotateToActionTarget
+{
+    static constexpr uint32_t kType = 88;
+
+    uint32_t m_Type;
+    float m_Speed;  // radians in a second
+    float m_Frames; // for so long
+    float m_Pitch;  // not when the target is further up or down
+    float m_Reach;  // or further away; below 0 for any
+    uint8_t m_bUnknown14;
+    uint8_t m_bByStick; // or to where the stick points, if that is quite elsewhere
+};
+
 /** @brief How much the actor falls during the action. Class name from RTTI; 0x14067BD00 (read). */
 struct GravityControl
 {

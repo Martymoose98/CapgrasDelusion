@@ -59,10 +59,23 @@ static void SetGravity(Executor& Runs, const ActionCommand& Command)
     GetActor(Runs).SetRate(Rate::Gravity, Command.As<command::GravityControl>().m_Rate);
 }
 
+static void CallForLockOn(Executor& Runs, const ActionCommand& Command)
+{
+    const auto& Lists = Command.As<command::CallListByLockOn>();
+    Runs.Call((GetActor(Runs).IsLockedOn() ? Lists.m_Locked : Lists.m_Free).Get());
+}
+
+static void Rotate(Executor& Runs, const ActionCommand& Command)
+{
+    GetActor(Runs).StartTargetTurn(Command.As<command::RotateToActionTarget>());
+}
+
 void AddFightHandlers(std::span<Executor::Handler> Handlers) noexcept
 {
     Handlers[command::MotionSpeedBySwingLevel::kType] = &SetSpeedBySwingLevel;
     Handlers[command::GravityControl::kType] = &SetGravity;
+    Handlers[command::CallListByLockOn::kType] = &CallForLockOn;
+    Handlers[command::RotateToActionTarget::kType] = &Rotate;
     Handlers[command::SetCancel::kType] = &SetCancel;
     Handlers[command::DamageHit::kType] = &StartHit;
     Handlers[command::EndDamageHit::kType] = &EndHit;
@@ -108,6 +121,11 @@ bool RaiseFightFlag(ActorActionBody& Actor, const command::RaiseFlag& Raised) no
     case Flags::Flag_NotOutOfDodge:
         Controller.m_bOutOfDodge = false;
         Controller.m_DodgeSide = 0;
+        break;
+
+    case Flags::Flag_KeepsTarget:
+    case Flags::Flag_ForgetsTarget:
+        Actor.KeepTarget(Raised.m_Flag == Flags::Flag_KeepsTarget);
         break;
 
     default:

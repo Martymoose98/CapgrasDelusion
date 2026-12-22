@@ -522,9 +522,19 @@ struct RaiseFlag
         Flag_ToExec = 2,
         Flag_ToEnd = 3,
         Flag_Over = 4,          // the state is
+        Flag_MetExec = 5,       // the next part when a blow has met,
+        Flag_MetTargetExec = 6, // or the one whom the player aims at,
+        Flag_RisesExec = 7,     // when it goes up in a jump,
+        Flag_FallsExec = 8,     // when it goes up by less than m_Number, or down,
+        Flag_LandedExec = 9,    // when it stands on the ground,
+        Flag_PressedExec = 10,  // when the button that the state came from is pressed, is held, or is let go
+        Flag_HeldExec = 11,
+        Flag_ReleasedExec = 12,
         Flag_StickOutExec = 14, // the next part when the stick is out by m_Number or more, or
         Flag_StickInExec = 15,  // when it is no further out
-        Flag_StickOutEnd = 26,  // the same with the last part
+        Flag_GuardedExec_maybe = 16, // an event of the state that nobody sends here
+        Flag_MetEnd = 17,       // from here to 28 the same with the last part
+        Flag_StickOutEnd = 26,
         Flag_StickInEnd = 27,
         Flag_MoveMayBegin = 34, // braking and landing may be cut short by walking
         Flag_MoveMayGoOn = 35,  // the same of landing while running
@@ -550,6 +560,8 @@ struct RaiseFlag
         Flag_Upright = 81,
         Flag_OutOfDodge = 87, // AttackKey::Situation::Dodge, with the side in m_Value
         Flag_NotOutOfDodge = 88,
+        Flag_KeepsTarget = 104,  // whoever is aimed at now stays the one until
+        Flag_ForgetsTarget = 105,
         Flag_DashMayBegin = 127, // a foot is where a run can go over into a dash
     };
 
@@ -557,8 +569,8 @@ struct RaiseFlag
     uint8_t m_Flag;
     int32_t m_Value;
     float m_Number;
-    uint8_t m_Unknown10[4];
-    int32_t m_PartCount; // of further conditions for the stick
+    tp::fnd::RelPtr<char> m_Button; // for the three of buttons: another one than the state's own
+    int32_t m_PartCount;            // of further conditions for the stick, or for how long
 };
 
 } // namespace command
