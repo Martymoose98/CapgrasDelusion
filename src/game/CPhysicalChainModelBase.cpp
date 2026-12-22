@@ -308,12 +308,8 @@ CPhysicalChainModelBase::CPhysicalChainModelBase(const ChainRecord& Record, CMod
         Lengths.push_back(Manager.GetSkeleton()->GetLength(Joint));
     }
 
+    // It hangs straight down, even one that rests in the motion's pose, until somebody resets it.
     SetLengths(Lengths, Manager.GetLocalMatrices().empty() ? CVector() : GetRoot());
-
-    if (!Manager.GetLocalMatrices().empty())
-    {
-        Reset();
-    }
 }
 
 CVector CPhysicalChainModelBase::GetRoot(void) const noexcept

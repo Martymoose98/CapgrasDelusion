@@ -8,7 +8,6 @@
 #include "libtp/math/VectorMath.h"
 
 using tp::K_MATH::CMatrix;
-using tp::K_MATH::CVector;
 using tp::res::ResourcePack;
 
 /** @brief The PACK with the mesh: this one or one that it needs. */
@@ -211,14 +210,14 @@ void CActorModelBase::PlaceAt(const CMatrix& Matrix, bool OnFloor)
     static constexpr float kFar = 2.0f;   // 0x140D4F098
     static constexpr float kNear = 0.01f; // 0x140D4F030
 
-    const CVector Before = GetPosition();
-    CActor::PlaceAt(Matrix, OnFloor);
-    const float Way = tp::K_MATH::GetLength(GetPosition() - Before);
+    const float Way = tp::K_MATH::GetLength(Matrix.GetColumn(tp::K_MATH::kTranslationColumn) - GetPosition());
 
     if (Way > kFar)
     {
         m_Physics.RequestReset(false);
     }
+
+    CActor::PlaceAt(Matrix, OnFloor);
 
     if (Way > kNear && !m_Motion.IsNew())
     {

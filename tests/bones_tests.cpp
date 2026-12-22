@@ -761,6 +761,7 @@ static void TestActorPhysicsOld(void)
     const std::vector<uint8_t> PoseModel = MakeModel({ &InPose, 1 });
     Manager.Update(0.0f, CMatrix());
     Physics.Create({ {}, nullptr, tp::res::Kpk(PoseModel) }, nullptr, &Manager, "four", nullptr);
+    Physics.RequestReset(false);
     CHECK(IsNear(Step(0.0f, 0.0f), 1.0f, kHeight, 0.0f));
 
     const auto StepAside = [&](float X)

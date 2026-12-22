@@ -195,7 +195,8 @@ What an actor or a script can ask for: to hang them up anew, and if it wants wit
 (libtp only); to take them along when the model is put somewhere else; to hold chains for some frames; to switch them off. A model that
 is placed more than two metres away has them hung up anew by itself (read: 0x14015C010).
 
-While chains are held the joints stay as the motion has them. A chain that hangs straight down is not taken along, though it is asked for:
+A new chain hangs straight down, even one that rests in the motion's pose, until it is hung up anew. While chains are held the joints stay
+as the motion has them. A chain that hangs straight down is not taken along, though it is asked for:
 the place it would go to is worked out from where it is (read: 0x1403FD810, 0x1403FC8A0).
 
 Not built: how strongly they swing during single motions (0x1406212D0, one model), and the weapon at the player's side (0x1406C0120).
@@ -232,10 +233,11 @@ motions that fade. All measured:
 | libtp's bones | the 16 `.pbs` files that differ, 4,939 steps | 0 to 8e-6 m; 1.5e-5 to 2e-4 m, in two files 7e-4 and 1.1e-3 m |
 | the same on the older engine's skeleton | 5 models | worst 1.2e-4 m |
 | the older chains | all 68 models | 1e-6 m; 65 below 1e-3 m, the others 3e-3, 6e-3 and 1.6e-2 m in one step |
+| the older chains in an actor (section 7), with the overwriting table's values and shapes and the wind | all 11 models with such values, 6,600 steps | not the ends but the joints' matrices: 6e-5 or less; 2e-5 to 6e-2 in single steps |
 | the wind | two stages, 800 frames | the same to the last bit but one: 3e-7 of its strength |
 
 The worst are single steps in which a bone just touches a shape or just does not. They die away, because every bone is pulled back to where
 it rests: no run ended apart from retail's.
 
-Not compared, only read: the rules of section 7, the values of the overwriting table and its shapes. `tests/bones_tests.cpp` checks those
-rules, but from the same reading.
+Not compared, only read: the rules of section 7 for models with a `.pbs`, and what the overwriting table says about their wind.
+`tests/bones_tests.cpp` checks those rules, but from the same reading.
