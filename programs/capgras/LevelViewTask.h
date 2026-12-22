@@ -9,6 +9,7 @@
 
 #include "game/BackgroundScene.h"
 #include "game/CActorModelBase.h"
+#include "game/EffectMeshes.h"
 #include "game/SceneSurroundings.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
@@ -102,6 +103,7 @@ private:
 
     tp::rs::System m_Renderer;
     BackgroundScene m_Background;
+    EffectMeshes m_EffectMeshes;
     std::array<tp::rhi::RefPtr<tp::rhi::CommandList>, kFramesInFlight> m_Lists;
     std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, kPictureCount> m_Pictures;
     tp::rhi::RefPtr<tp::rhi::Sampler> m_Sampler;

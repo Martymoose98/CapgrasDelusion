@@ -1,9 +1,9 @@
 #include "game/TitleSceneView.h"
 
-#include <span>
-#include <utility>
+#include <memory>
 
 #include "capgras/Log.h"
+#include "game/SnowEffectMan.h"
 #include "game/StageEnvironmentManager.h"
 #include "libtp/gx/GxRenderSystem.h"
 
@@ -25,25 +25,14 @@ bool TitleSceneView::IsLoading(void) const
 
 void TitleSceneView::Finalize(void)
 {
-    m_EffectMeshes.clear();
+    m_EffectMeshes.Clear();
     m_Background.Clear();
     m_Renderer.Finalize();
     m_bCollected = false;
     m_pScene = nullptr;
 }
 
-void TitleSceneView::CollectEffect(void)
-{
-    for (const EffectModel& Model : m_pScene->GetEffectModels())
-    {
-        auto Mesh = std::make_unique<SceneMesh>();
-        const bool CanBeDrawn = Mesh->Initialize(GxRenderSystem::GetInstance().GetDevice(), *Model.m_pMeshPack, { &Model.m_World, 1 },
-                                                 SceneMesh::Kind::Placed);
-        m_EffectMeshes.push_back(CanBeDrawn ? std::move(Mesh) : nullptr);
-    }
-}
-
-std::vector<const SceneMesh*> TitleSceneView::Update(void)
+std::vector<const SceneMesh*> TitleSceneView::Update(const tp::rs::SceneCamera& Camera, float Aspect)
 {
     std::vector<const SceneMesh*> Seen;
     m_Background.Update();
@@ -53,21 +42,10 @@ std::vector<const SceneMesh*> TitleSceneView::Update(void)
         Seen.push_back(Mesh.get());
     }
 
-    if (m_EffectMeshes.empty())
-    {
-        CollectEffect();
-    }
-
-    const std::span<const EffectModel> Models = m_pScene->GetEffectModels();
-
-    for (size_t Index = 0; Index < m_EffectMeshes.size(); ++Index)
-    {
-        if (m_EffectMeshes[Index] != nullptr && Models[Index].m_bVisible)
-        {
-            m_EffectMeshes[Index]->SetWorld(Models[Index].m_World);
-            Seen.push_back(m_EffectMeshes[Index].get());
-        }
-    }
+    SnowEffectMan& Effects = SnowEffectMan::GetInstance();
+    Effects.Draw(Camera, Aspect);
+    m_Renderer.SetEffects(&Effects.GetDrawLists(), &Effects.GetTextures());
+    m_EffectMeshes.Update(Effects, Seen);
 
     return Seen;
 }
@@ -103,7 +81,8 @@ void TitleSceneView::Record(tp::rhi::CommandList& Commands, float Seconds, uint3
 
     const CameraState& Camera = m_pScene->GetCamera();
     const tp::rs::SceneCamera Seen = { Camera.m_View, Camera.m_VerticalFieldOfView, Camera.m_Near, Camera.m_Far };
-    const std::vector<const SceneMesh*> Meshes = Update();
+    const std::vector<const SceneMesh*> Meshes = Update(Seen, static_cast<float>(Width) / static_cast<float>(Height));
+    SnowEffectMan::GetInstance().AddLamps(Lights);
 
     if (m_Renderer.Record(Commands, Meshes, Lights, Seen, Seconds, DeltaSeconds, Width, Height))
     {

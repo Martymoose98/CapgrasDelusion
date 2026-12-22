@@ -16,6 +16,7 @@
 #include "game/EnvironmentAreas.h"
 #include "game/InputManager.h"
 #include "game/PlayableManager.h"
+#include "game/SnowEffectMan.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -456,7 +457,14 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     m_Surroundings.SetLights(Lights, m_Ev);
     m_Background.SetLamps(Lights);
 
-    if (m_Renderer.Record(List, Meshes, Lights, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
+    const tp::rs::SceneCamera Camera = MakeCamera();
+    SnowEffectMan& Effects = SnowEffectMan::GetInstance();
+    Effects.Draw(Camera, static_cast<float>(Window.m_Width) / static_cast<float>(Window.m_Height));
+    m_Renderer.SetEffects(&Effects.GetDrawLists(), &Effects.GetTextures());
+    m_EffectMeshes.Update(Effects, Meshes);
+    Effects.AddLamps(Lights);
+
+    if (m_Renderer.Record(List, Meshes, Lights, Camera, m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {
         if (m_Shown == kFinishedPicture)
         {
@@ -477,6 +485,8 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 bool LevelViewTask::OnFinalize(void)
 {
     m_Background.Clear();
+    m_EffectMeshes.Clear();
+    SnowEffectMan::GetInstance().Clear();
     ActorMan::GetInstance().DeleteAll();
     m_ModelPack.Reset();
     m_Renderer.Finalize();

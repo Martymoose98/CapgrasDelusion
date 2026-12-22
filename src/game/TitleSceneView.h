@@ -1,10 +1,10 @@
 #pragma once
 
 #include <cstdint>
-#include <memory>
 #include <vector>
 
 #include "game/BackgroundScene.h"
+#include "game/EffectMeshes.h"
 #include "game/SceneSurroundings.h"
 #include "game/TitleScene.h"
 #include "libtp/gx/SceneMesh.h"
@@ -38,16 +38,13 @@ public:
     void Record(tp::rhi::CommandList& Commands, float Seconds, uint32_t Width, uint32_t Height);
 
 private:
-    /** @brief The meshes that the title's effect moves, once there are any. */
-    void CollectEffect(void);
-
     /** @brief Takes over what has moved, and returns everything that is seen. */
-    std::vector<const tp::gx::SceneMesh*> Update(void);
+    std::vector<const tp::gx::SceneMesh*> Update(const tp::rs::SceneCamera& Camera, float Aspect);
 
     const TitleScene* m_pScene = nullptr;
     tp::rs::System m_Renderer;
     BackgroundScene m_Background;
-    std::vector<std::unique_ptr<tp::gx::SceneMesh>> m_EffectMeshes; // by the effect's models; null for one that cannot be drawn
+    EffectMeshes m_EffectMeshes;
     SceneSurroundings m_Surroundings;
     bool m_bCollected = false;
     float m_LastSeconds = 0.0f;

@@ -11,6 +11,7 @@
 #include "game/CScriptMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/PlayableManager.h"
+#include "game/SnowEffectMan.h"
 #include "game/StageEnvironmentManager.h"
 
 static constexpr int32_t kFirstEntrance = 1; // 0x140414AE0: also for 0
@@ -88,7 +89,8 @@ void CGameTask::Update(float DeltaSeconds)
 
             capgras::NotBuilt(0x1403F5130, "making scene nodes of CLightMan's lights");
             capgras::NotBuilt(0x14041AEF0, "CScriptMan's part of loading a map: characters and objects");
-            capgras::NotBuilt(0x14070F8A0, "loading the weapons and the map's effects");
+            capgras::NotBuilt(0x14070F8A0, "loading the weapons");
+            SnowEffectMan::GetInstance().Load(m_MapName.c_str());
 
             if (m_Entrance)
             {
@@ -102,7 +104,8 @@ void CGameTask::Update(float DeltaSeconds)
 
     case Step::MeshesLoaded:
         // Where retail waits for the meshes was not seen; it does without those that are not there.
-        if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading())
+        if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading() &&
+            !SnowEffectMan::GetInstance().IsLoading())
         {
             BeginMap();
             m_Step = Step::MapLeft;
@@ -113,6 +116,7 @@ void CGameTask::Update(float DeltaSeconds)
     case Step::MapLeft:
         capgras::NotBuilt(0x14070D9B0, "CGameTask::Update: all of a frame of the game but its actors");
         UpdateActors(DeltaSeconds);
+        SnowEffectMan::GetInstance().Update(DeltaSeconds);
 
         if (m_bIsEndRequested)
         {
@@ -136,6 +140,7 @@ void CGameTask::BeginMap(void)
 
     BgManager::GetInstance().PlaceCollision();
     CLightMan::GetInstance().SetAllGroupsOn();
+    SnowEffectMan::GetInstance().StartUngrouped();
 
     if (m_Entrance)
     {
@@ -195,6 +200,7 @@ void CGameTask::ReleaseMap(void)
     CollisionWorld::GetInstance().RemoveAll();
     CLightMan::GetInstance().Clear();
     EnvironmentAreas::GetInstance().Clear();
+    SnowEffectMan::GetInstance().Clear();
     BgManager::GetInstance().Unload();
     AssetManager::GetInstance().ReleaseMap();
 
