@@ -31,6 +31,10 @@ public:
 
     // Before a scene.
 
+    /** @brief For tests, and ours: no scene is loaded, so that each is over as soon as it starts, and its sound is not heard. */
+    void SetOff(void) noexcept { m_bIsOff = true; }
+    bool IsOff(void) const noexcept { return m_bIsOff; }
+
     /** @brief Asks for the files of a scene, in place of those of the one before. 0x140395810 (read). */
     void Load(const char* pName);
 
@@ -57,9 +61,6 @@ public:
      * @return the seconds that pass for the rest of the game: while a scene runs, those of the scene
      */
     float Execute(float DeltaSeconds);
-
-    /** @brief The player wants to get on; the picture fades out first. 0x141207FE8. */
-    void Skip(void) noexcept { m_bIsSkipWanted = true; }
 
     bool IsRunning(void) const noexcept { return m_bIsRunning; }     // +0x160160
     bool HasBeenSkipped(void) const noexcept { return m_bIsSkipped; } // +0x160164
@@ -138,5 +139,5 @@ private:
     bool m_bWasPlayerShown = false;   // retail keeps it for every actor that a scene uses, in the list at +0xDA40
     bool m_bIsRunning = false;        // +0x160160
     bool m_bIsSkipped = false;        // +0x160164
-    bool m_bIsSkipWanted = false;     // 0x141207FE8
+    bool m_bIsOff = false;
 };

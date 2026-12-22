@@ -25,8 +25,9 @@ struct WeaponStrength
     int32_t m_Magic;
     int32_t m_Guard;     // against a guard
     int32_t m_Endurance; // against endurance
-    float m_EffectSize; // about its length in metres: a factor for the effects of its blows (0x14066DFF0)
-    float m_Unknown14[3];
+    float m_EffectSize; // about its length in metres: a factor for the places of its hits and effects (0x14066DFF0)
+    int32_t m_Weight;   // against StatusSpecLevel::m_Power: 0x140407850
+    float m_Unknown18[2];
 };
 
 static_assert(sizeof(WeaponStrength) == 32);
@@ -100,6 +101,18 @@ struct WeaponSpecPackage
 
     /** @brief The rows, or none when they leave the file. Ours. */
     std::span<const WeaponSpec> Get(std::span<const uint8_t> File) const noexcept;
+};
+
+/** @brief The payload of weapon_swing_app.bxon, next to the table above: from which share of power and weight on a level holds. */
+struct WeaponSwingPackage
+{
+    static constexpr uint32_t kTypeId = 0xDB0222BF;
+    static constexpr size_t kLevels = 10;
+
+    float m_Shares[kLevels];
+
+    /** @brief 0 to 9. 0x140408690 (read). */
+    size_t FindLevel(float Share) const noexcept;
 };
 
 } // namespace snow

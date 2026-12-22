@@ -8,6 +8,7 @@
 #include "game/ActionTargets.h"
 #include "game/ActorMan.h"
 #include "game/AssetManager.h"
+#include "game/BattleStatus.h"
 #include "game/BgManager.h"
 #include "game/CAudioMan.h"
 #include "game/CEventMan.h"
@@ -21,10 +22,13 @@
 #include "game/GameDifficult.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
+#include "game/HitStop.h"
+#include "game/InputManager.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/LevelCameras.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptSounds.h"
+#include "game/SkipMan.h"
 #include "game/SnowEffectMan.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/StageWind.h"
@@ -179,7 +183,7 @@ void CGameTask::Update(float DeltaSeconds)
             m_PlayerInput = {};
         }
 
-        Players.SetInput(m_PlayerInput);
+        Players.SetInput(m_PlayerInput, DeltaSeconds);
         FlagPoints::GetInstance().Update(DeltaSeconds);
 
         // Retail's player does this in 0x1406B3280 (read), and not while it does something that must not be interrupted.
@@ -192,12 +196,13 @@ void CGameTask::Update(float DeltaSeconds)
             capgras::Log("the player uses what is there");
         }
 
+        SkipMan::GetInstance().Update(DeltaSeconds, InputManager::GetInstance().GetSkipInput());
+
         // Everything else goes by the clock of the scene while there is one.
         DeltaSeconds = CEventMan::GetInstance().Execute(DeltaSeconds);
 
-        UpdateActors(DeltaSeconds);
+        UpdateFight(DeltaSeconds);
         SnowEffectMan::GetInstance().Update(DeltaSeconds);
-        UpdateCamera(DeltaSeconds);
         ScriptSounds::GetInstance().Update(CAudioMan::GetInstance().GetListenerPosition());
 
         if (m_bIsEndRequested)
@@ -276,6 +281,7 @@ void CGameTask::BeginMap(void)
 
     BgManager::GetInstance().PlaceCollision();
     CLightMan::GetInstance().SetAllGroupsOn();
+    SkipMan::GetInstance().SetAllowed(true);
     SnowEffectMan::GetInstance().StartUngrouped();
 
     if (m_Entrance)
@@ -339,6 +345,25 @@ void CGameTask::UpdateCamera(float DeltaSeconds)
     CameraManager::GetInstance().Update(DeltaSeconds);
 }
 
+/** @brief Actors and camera, whose time a blow that has met stops or slows. Part of 0x14070D9B0 (read). */
+void CGameTask::UpdateFight(float DeltaSeconds)
+{
+    snow::HitStop& Stop = snow::HitStop::GetInstance();
+    const float Rate = Stop.GetRate();
+    Stop.Update(DeltaSeconds);
+
+    if (Rate <= 0.0f)
+    {
+        return;
+    }
+
+    const snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
+
+    snow::BattleStatus::GetInstance().Update(Players.FindBattleSetting(), Players.GetPlayer(), DeltaSeconds * Rate);
+    UpdateActors(DeltaSeconds * Rate);
+    UpdateCamera(DeltaSeconds * Rate);
+}
+
 void CGameTask::UpdateActors(float DeltaSeconds)
 {
     ActorMan& Actors = ActorMan::GetInstance();
@@ -393,6 +418,8 @@ void CGameTask::ReleaseMap(void)
     CameraManager::GetInstance().Remove(CSnowCamera::GetInstance());
     StateMessages::GetInstance().Clear();
     DamageMan::GetInstance().Clear();
+    snow::HitStop::GetInstance().Clear();
+    snow::BattleStatus::GetInstance().Clear();
     LevelCameras::GetInstance().Unload();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();

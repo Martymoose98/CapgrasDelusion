@@ -159,7 +159,8 @@ struct DamageSpec
     float m_UnhittableTime; // +0x00, seconds after a hit: 0x1406C7B90
     float m_Unknown04[3];
     float m_GuardAngle; // +0x10, the whole of it: 0x140670F30
-    float m_Unknown14[25];
+    float m_Unknown14[22];
+    int32_t m_LeastEndurance[3]; // +0x6C, that its blows take, by the kind of weapon: 0x140670BD0
 };
 
 static_assert(sizeof(DamageSpec) == 128);
@@ -228,6 +229,40 @@ struct PlayerSetup
 
 static_assert(sizeof(PlayerSetup) == 208);
 
+/** @brief What a kind of weapon changes about a hit on a kind of enemy. The names are ours, by who asks for them. */
+struct HitRates
+{
+    float m_Unknown00;
+    float m_Life;
+    float m_StopRate; // of HitStopSpec: how fast the time goes, and
+    float m_StopTime; // for how long
+    float m_Unknown10[12];
+};
+
+static_assert(sizeof(HitRates) == 64);
+
+/** @brief What is the same for all who can be played. The names are ours. */
+struct PlayerCommonSpec
+{
+    static constexpr size_t kWeaponKinds = 4; // one more than there are
+
+    /** @brief One set for the usual blow, and one for the blow that makes the combo reach its next grade. */
+    struct RatesOfEnemy
+    {
+        HitRates m_Usual[kWeaponKinds];
+        HitRates m_NextGrade[kWeaponKinds];
+    };
+
+    uint8_t m_Unknown000[0x4C];
+    float m_LongPress;     // +0x4C, frames after which a button counts as held
+    float m_LongPressView; // +0x50, the same of the button for the view
+    uint8_t m_Unknown054[740];
+    RatesOfEnemy m_ToEnemy;  // +0x338
+    RatesOfEnemy m_ToSlot53; // +0x538, for those whose slot 53 says yes
+};
+
+static_assert(offsetof(PlayerCommonSpec, m_ToEnemy) == 0x338 && offsetof(PlayerCommonSpec, m_ToSlot53) == 0x538);
+
 /** @brief The payload of player_spec_app.bxon. The type name and id are the file's. */
 struct PlayerSpecPackage
 {
@@ -243,6 +278,9 @@ struct PlayerSpecPackage
     uint32_t m_Unknown28[6]; // and three more
     uint32_t m_SetupCount;   // +0x40
     tp::fnd::RelPtr<PlayerSetup> m_Setups;
+    PlayerCommonSpec m_Common; // +0x48
 };
+
+static_assert(offsetof(PlayerSpecPackage, m_Common) == 0x48);
 
 } // namespace snow

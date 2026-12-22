@@ -152,9 +152,9 @@ bool CActor::MeetHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
 
     m_LastBlows[static_cast<size_t>(Hit.m_Kind)] = Hit.m_Blow;
 
-    if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer(); pPlayer != nullptr)
+    if (const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
     {
-        capgras::NotBuilt(0x1400E34B0, "more or less life for a hit, by the kind of weapon and of enemy");
+        Hit.m_pRates = pPlayer->GetHitRates(*this, Hit);
     }
 
     return TakeHit(Hit, Result, Ball);

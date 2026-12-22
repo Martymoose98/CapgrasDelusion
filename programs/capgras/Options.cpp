@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 
 #include "game/CTitleTask.h"
 #include "game/GameSaveData.h"
@@ -151,7 +152,28 @@ static bool ParsePlace(const char* Value, ModelChoice& Model)
     return Model.m_bIsOnFloor || ParsePoint(Value, Point);
 }
 
-/** @brief Steps with a "_" between them, each "seconds:right,ahead", then how the camera is turned if it is, then ",jump" or ",use". */
+/** @brief The buttons for fighting that are down in a step: ",light", ",heavy", ",slot1" to ",slot4", as many as there are. */
+static const char* ParseFightButtons(const char* Value, uint8_t& Held)
+{
+    static constexpr const char* kNames[] = { ",light", ",heavy", ",slot1", ",slot2", ",slot3", ",slot4" };
+
+    for (size_t Index = 0; Index < std::size(kNames); ++Index)
+    {
+        if (strncmp(Value, kNames[Index], strlen(kNames[Index])) == 0)
+        {
+            Held |= static_cast<uint8_t>(1u << Index);
+
+            return ParseFightButtons(Value + strlen(kNames[Index]), Held);
+        }
+    }
+
+    return Value;
+}
+
+/**
+ * @brief Steps with a "_" between them, each "seconds:right,ahead", then how the camera is turned if it is, then ",jump" or ",use", then the
+ * buttons for fighting.
+ */
 static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
 {
     static constexpr int kStickValues = 3;
@@ -189,6 +211,8 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
             Step.m_Life = static_cast<int32_t>(strtol(Value + strlen(kLife), &pRest, kDecimal));
             Value = pRest;
         }
+
+        Value = ParseFightButtons(Value, Step.m_Input.m_FightHeld);
 
         Steps.push_back(Step);
 
@@ -238,13 +262,15 @@ const char* Options::GetUsage(void) noexcept
            "it saves only if there is a --save-folder.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
            "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
+           "           [--no-scenes]: those of the story are over as soon as a script starts them\n"
            "           [--radio <number>] [--talk <number>[,<kind of window>]] [--info <number>[,<number for a tag>]...]\n"
            "           [--caption <number>], as soon as a map with --view is there\n"
            "           [--flags <number>,...]: flags of the story that are on before a map with --scripts begins\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
            "           [--call <function of the map's script>], as soon as that runs\n"
-           "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>]_...]\n"
+           "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
+           "                    [,slot1 to ,slot4]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape,...] [--type <the player's name>]\n"
            "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";
@@ -289,6 +315,10 @@ bool Options::ParseFlag(const std::string& Name)
     else if (Name == "--no-sound")
     {
         m_bHasSound = false;
+    }
+    else if (Name == "--no-scenes")
+    {
+        m_bHasScenes = false;
     }
     else if (Name == "--scripts")
     {

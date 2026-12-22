@@ -138,6 +138,8 @@ private:
     bool HasGameCamera(void) const noexcept { return IsPlaying() || CEventMan::GetInstance().HasCamera(); }
 
     /** @brief The devices, or what a test has written down for this moment. */
+    /** @brief For runs with --hands: which list of commands the player carries out, and how many hits there are, when that changes. */
+    void LogDeeds(void) noexcept;
     PlayerInput GetHands(float DeltaSeconds) noexcept;
     void ChoosePicture(void) noexcept;
     void UpdateEnvironment(float DeltaSeconds);
@@ -199,6 +201,8 @@ private:
     bool m_bLogsLedPeople = false; // from --call on
     std::vector<LedPerson> m_LedPeople;
     size_t m_Hand = 0;      // the step in m_Hands that goes on
+    const char* m_pDeed = nullptr; // what the player did in the frame before, with m_Hands
+    size_t m_HitCount = 0;         // and how many hits there were
     CActor::Handle m_Model; // the character that is shown, one of ActorMan's
     int32_t m_Motion = -1;  // what it does
     SceneSurroundings m_Surroundings;

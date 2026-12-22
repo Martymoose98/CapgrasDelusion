@@ -15,7 +15,9 @@ enum class KeyCode : uint8_t
     None = 0,
     A = 1,
     D = 4,
+    E = 5,
     F = 6,
+    Q = 17,
     S = 19,
     W = 23,
     Digit0 = 27,
@@ -108,6 +110,9 @@ public:
 
     /** @brief Whether any key the engine knows went down in this frame. 0x1403D24F0 (read). */
     bool IsAnyPressed(void) const;
+
+    /** @brief Whether any of them is down. 0x1403D2740 (read). */
+    bool IsAnyHeld(void) const;
 
 private:
     KeySet m_Pressed;

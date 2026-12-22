@@ -178,14 +178,7 @@ float ActorPlayable::GetWeaponEffectSize(void) const noexcept
 {
     static constexpr float kWithoutWeapon = 1.5f;
 
-    const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen());
-
-    if (pSpec == nullptr || pSpec->m_Number < 0 || static_cast<size_t>(pSpec->m_Number) >= GameSaveData::kWeaponCount)
-    {
-        return kWithoutWeapon;
-    }
-
-    const WeaponStrength* const pLevel = pSpec->GetStrength(GameProgress::GetInstance().GetData().m_WeaponLevels[pSpec->m_Number]);
+    const WeaponStrength* const pLevel = WeaponMan::GetInstance().FindChosenStrength();
 
     return pLevel != nullptr ? pLevel->m_EffectSize : kWithoutWeapon;
 }

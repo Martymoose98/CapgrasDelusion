@@ -117,8 +117,10 @@ In each frame (0x140391A20, read):
 Captions and written cards go by the scene's time as well. The caption file has two pairs of times, for the Japanese and the English voices.
 Other music is not in the scene: the script around it starts and stops it with timers.
 
-**Skipping:** the picture fades out within a second, or less if the cut or the scene ends before; meanwhile the scene goes on. Then it is
-finished, and the script's function gets a 1 for its argument instead of a 0 (read).
+**Skipping:** a button, a stick, a key or a button of the mouse brings a note into the upper belt, text 11202000, for four seconds. While it is
+there, but not in its first fifth of a second, Start or Escape skips (0x1403BFF40 with 0x1403BFD40, read). The picture fades out within a
+second, or less if the cut or the scene ends before; meanwhile the scene goes on. Then it is finished, and the script's function gets a 1 for
+its argument instead of a 0 (read). `_SetAutoEventSkip` can forbid it, and `_SetDisableAutoEventSkipText` says what the note is then.
 
 Checked (measured): retail's own 0x140391A20 was given the timeline of the first scene in an emulator, with even and with uneven frames, with
 the positions of a sound, and with a skip, and ours the same. In 25,000 frames the cut, the times and the camera's time are the same. The camera
