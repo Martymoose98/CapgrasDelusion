@@ -264,7 +264,7 @@ class ArchiveIndex:
                 with open(self.archive_path(e), 'rb') as f:
                     self._whole[name] = zstd_all_frames(f.read())
             blob = self._whole[name]
-            return blob[e.offset:e.offset + e.header_size]
+            return blob[e.offset:e.offset + e.compressed_size]
         with open(self.archive_path(e), 'rb') as f:
             f.seek(e.offset)
             raw = f.read(e.compressed_size)
@@ -273,7 +273,7 @@ class ArchiveIndex:
     def read_header_part(self, e):
         """Only the PACK's header part (cheap for big streamed files)."""
         if not e.compressed:
-            return self.read(e)
+            return self.read(e)[:e.header_size]
         with open(self.archive_path(e), 'rb') as f:
             f.seek(e.offset)
             # zstd decodes front to back, so the header part never needs more than about its own size of input.
