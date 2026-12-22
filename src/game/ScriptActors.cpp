@@ -163,50 +163,26 @@ const ScriptActors::Model* ScriptActors::FindModel(std::string_view Name) const 
     return Found != m_Models.end() ? &*Found : nullptr;
 }
 
-/** @brief A motion by its name, or by the end of it: scripts and tables leave out the model with which the names begin. */
-static int32_t FindNamed(const tp::mot::MotionPackages& Motions, std::string_view Name)
-{
-    if (Name.empty())
-    {
-        return tp::mot::MotionPackages::kNoMotion;
-    }
-
-    if (const int32_t Whole = Motions.Find(std::string(Name).c_str()); Whole != tp::mot::MotionPackages::kNoMotion)
-    {
-        return Whole;
-    }
-
-    for (int32_t Index = 0; Index < Motions.GetCount(); ++Index)
-    {
-        const std::string Full = Motions.GetName(Index);
-
-        if (Full.size() > Name.size() && IsSameName(std::string_view(Full).substr(Full.size() - Name.size()), Name))
-        {
-            return Index;
-        }
-    }
-
-    return tp::mot::MotionPackages::kNoMotion;
-}
-
 /** @brief The motion with this name, else one in which somebody stands, else the first that is one. */
-static int32_t FindMotion(const tp::mot::MotionPackages& Motions, std::string_view Name)
+static int32_t FindMotion(const ActorMotion& Motion, std::string_view Name)
 {
     static constexpr const char* kStanding[] = { "_01_stay^lo_01", "_01_stay^lo" };
     static constexpr float kShortest = 2.0f;
 
-    if (const int32_t Named = FindNamed(Motions, Name); Named != tp::mot::MotionPackages::kNoMotion)
+    if (const int32_t Named = Motion.Find(Name); Named != tp::mot::MotionPackages::kNoMotion)
     {
         return Named;
     }
 
     for (const char* const pStanding : kStanding)
     {
-        if (const int32_t Usual = FindNamed(Motions, pStanding); Usual != tp::mot::MotionPackages::kNoMotion)
+        if (const int32_t Usual = Motion.Find(pStanding); Usual != tp::mot::MotionPackages::kNoMotion)
         {
             return Usual;
         }
     }
+
+    const tp::mot::MotionPackages& Motions = Motion.GetMotions();
 
     for (int32_t Index = 0; Index < Motions.GetCount(); ++Index)
     {
@@ -260,7 +236,7 @@ static int32_t PlayStanding(CActorModelBase& Actor, std::string_view Motion)
         return tp::mot::MotionPackages::kNoMotion;
     }
 
-    const int32_t Standing = FindMotion(Actor.GetMotion().GetMotions(), Motion);
+    const int32_t Standing = FindMotion(Actor.GetMotion(), Motion);
 
     if (Standing != tp::mot::MotionPackages::kNoMotion)
     {
@@ -330,7 +306,7 @@ bool ScriptActors::PlayMotion(int32_t Number, std::string_view Motion, int32_t C
         return false;
     }
 
-    const int32_t Named = FindNamed(pPerson->GetMotion().GetMotions(), Motion);
+    const int32_t Named = pPerson->GetMotion().Find(Motion);
 
     if (Named == tp::mot::MotionPackages::kNoMotion)
     {
@@ -349,8 +325,7 @@ void ScriptActors::PlayThingMotion(int32_t Id, std::string_view Motion, bool Loo
     for (size_t Index = 0; CActor* const pActor = Find(Id, Index); ++Index)
     {
         auto& Thing = static_cast<CActorModelBase&>(*pActor); // Make has no others
-        const int32_t Named =
-            Thing.GetMotion().IsCreated() ? FindNamed(Thing.GetMotion().GetMotions(), Motion) : tp::mot::MotionPackages::kNoMotion;
+        const int32_t Named = Thing.GetMotion().IsCreated() ? Thing.GetMotion().Find(Motion) : tp::mot::MotionPackages::kNoMotion;
 
         if (Named != tp::mot::MotionPackages::kNoMotion)
         {

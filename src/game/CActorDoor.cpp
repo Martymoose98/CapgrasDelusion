@@ -12,7 +12,16 @@ using tp::K_MATH::CVector;
 
 static constexpr int kForwardColumn = 2;
 
-/** @brief The motions of a door that somebody opens by hand. The boy has his own, for his arms are shorter; the sides are 4 apart. */
+/** @brief The motions of a door, in the order of the list that the program has for the class (its models' +0x48 in 0x141101BC0). */
+static constexpr const char* kMotions[] = {
+    "_CLOSE^LO_01",    "_OPEN^LO_01",    "_CLOSE_01",    "_OPEN_01",    // one that opens by itself
+    "_01_CLOSE^LO_01", "_01_OPEN^LO_01", "_01_CLOSE_01", "_01_OPEN_01", // by hand, from behind
+    "_01_CLOSE^LO_02", "_01_OPEN^LO_02", "_01_CLOSE_02", "_01_OPEN_02", // from the front
+    "_02_CLOSE^LO_01", "_02_OPEN^LO_01", "_02_CLOSE_01", "_02_OPEN_01", // the same by the hand of the boy, whose arms are shorter
+    "_02_CLOSE^LO_02", "_02_OPEN^LO_02", "_02_CLOSE_02", "_02_OPEN_02",
+};
+
+/** @brief The places in that list. */
 enum HandMotion : int32_t
 {
     HandMotion_Closed = 4,
@@ -24,7 +33,6 @@ enum HandMotion : int32_t
     HandMotion_Boy = 8,
 };
 
-/** @brief The motions of a door that opens by itself. */
 enum NearMotion : int32_t
 {
     NearMotion_Closed = 0,
@@ -77,13 +85,15 @@ void CActorDoor::Prepare(std::string_view ModelName)
 
 void CActorDoor::PlayNumber(int32_t Motion, bool Loops, float BlendSeconds)
 {
-    if (!GetMotion().IsCreated() || Motion >= GetMotion().GetMotions().GetCount())
+    const int32_t Named = GetMotion().IsCreated() ? GetMotion().Find(kMotions[Motion]) : tp::mot::MotionPackages::kNoMotion;
+
+    if (Named == tp::mot::MotionPackages::kNoMotion)
     {
         return;
     }
 
     tp::mot::MotionOrder Order;
-    Order.m_Motion = Motion;
+    Order.m_Motion = Named;
     Order.m_bLoops = Loops;
     Order.m_BlendTime = BlendSeconds;
     Play(0, Order);
@@ -281,7 +291,10 @@ bool CActorDoor::ExecuteThird(float /*Seconds*/)
         Open(false);
     }
 
-    const bool ShouldClose = m_Way == Way::Hand ? HasMotionEnded() : Distance >= m_CloseDistance;
+    // Ours: retail's player goes through while the hand is on the door, and it shuts as soon as it was open. Here the player walks through,
+    // so it waits until nobody stands in it.
+    static constexpr float kPassage = 2.0f;
+    const bool ShouldClose = m_Way == Way::Hand ? HasMotionEnded() && Distance > kPassage : Distance >= m_CloseDistance;
 
     if (m_bIsOpen && m_bClosesItself && ShouldClose)
     {

@@ -16,12 +16,12 @@ your copy of the game, through the rebuilt engine.
 | your save file: its settings and what it says about the title (read only) | loading and saving a game |
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices |
-| the menu's 3D scene, with the same renderer as the maps | the petals that fly round the weapons |
-| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky | people, enemies and effects in it |
+| the menu's 3D scene, with the same renderer as the maps | |
+| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, colour curves, depth of field, shafts of light, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky, flames, spray and dust | people and enemies in it |
 | how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction | steps, blows, and all else that needs the game to run |
 | "New Game", by the game's own scripts: from the title into the first map of the story | the player's name, "Continue", saving, options, the pictures while a map loads |
-| the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map | most of what they call: people, doors, talks, cameras |
-| characters and their motions, compared with the game bone by bone; the player walks, runs, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging, doors; the finer movements of the camera; hair and cloth that swing |
+| the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, and bring people, animals, things and doors into them | what people do by themselves, talks, fights, quests |
+| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the player walks, runs, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging, doors; the finer movements of the camera |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.
@@ -58,6 +58,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/scripts.md](docs/formats/scripts.md) | the scripts: which Lua, how a map's script runs, what it waits for, how much there is |
 | [docs/formats/script_tables.md](docs/formats/script_tables.md) | the tables that come with the scripts: points, entrances, places, people, enemies |
 | [docs/formats/motion.md](docs/formats/motion.md) | skeletons and motions, and how they are played |
+| [docs/formats/swinging_bones.md](docs/formats/swinging_bones.md) | hair, cloth, belts and tails: what swings, and how |
 | [docs/formats/textures.md](docs/formats/textures.md) | `.rtex` textures and their DDS conversion |
 | [docs/formats/tanda.md](docs/formats/tanda.md) | `.tanda` compositions, the user interface |
 | [docs/formats/save_data.md](docs/formats/save_data.md) | the save file, as far as the title reads it |

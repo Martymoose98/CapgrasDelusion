@@ -16,6 +16,8 @@
 #include "libtp/gx/Skylight.h"
 #include "libtp/mot/ResCJF.h"
 #include "libtp/mot/ResMotionPack.h"
+#include "libtp/mot/ResPBC.h"
+#include "libtp/mot/ResPBS.h"
 #include "libtp/res/ResFile.h"
 #include "libtp/tanda/ResFontSdf.h"
 #include "libtp/res/ResXonAssetParam.h"
@@ -35,8 +37,7 @@ struct UnbuiltKind
 // The order of 0x14003D990, then of 0x14007CA60, which adds the Cavia formats. The game registers those that are built itself.
 static constexpr UnbuiltKind kUnbuiltKinds[] = {
     { "rskl", 0x1451EC2B0 },
-    { "cta", 0x1451EC250 },    { "pbs", 0x1451EBB00 },    { "pbc", 0x1451EBB60 },
-    { "cuf", 0x1451EC310 },    { "msp", 0x14176F320 },
+    { "cta", 0x1451EC250 },    { "cuf", 0x1451EC310 },    { "msp", 0x14176F320 },
     { "timl", 0x14512D300 },   { "ctf", 0x14512D000 },
     { "ctfl", 0x14512D000 },       { "act", 0x14512D0C0 },    { "emt", 0x14512D060 },
     { "tkd", 0x14512FBE0 },    { "tnd", 0x14512FBE0 },    { "lpdl", 0x14512D180 },
@@ -64,6 +65,8 @@ void ResourceManager::RegisterKinds(void)
     m_Factory.Register("cjf", [](void) { return std::make_unique<mot::ResCJF>(); });
     m_Factory.Register("cmfl", [](void) { return std::make_unique<mot::ResMotionPack>(); });
     m_Factory.Register("bact", [](void) { return std::make_unique<ResActionCommand>(); });
+    m_Factory.Register("pbs", [](void) { return std::make_unique<mot::ResPBS>(); });
+    m_Factory.Register("pbc", [](void) { return std::make_unique<mot::ResPBC>(); });
     m_Factory.Register("bxon", [](void) { return std::make_unique<xon::ResXon>(); });
     m_Factory.Register("xap", [](void) { return std::make_unique<res::ResXonAssetParam>(); });
     m_Factory.Register("rmesh", [](void) { return std::make_unique<gx::ResMesh>(); });

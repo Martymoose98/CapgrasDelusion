@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "game/CModelMotionManager.h"
@@ -30,12 +31,25 @@ public:
     bool IsNew(void) const noexcept { return m_Manager != nullptr; }
 
     const tp::mot::MotionPackages& GetMotions(void) const noexcept;
+
+    /**
+     * @brief A motion by its name, whatever the case, or MotionPackages::kNoMotion. A name that begins with "_" is only the end of one:
+     * what stands behind the model, from the first "_" on. 0x1403F8D70 (read).
+     */
+    int32_t Find(std::string_view Name) const;
     const tp::mot::MotionChannel* GetChannel(int32_t Channel) const noexcept;
     tp::mot::MotionChannel* GetChannel(int32_t Channel) noexcept;
     bool Play(int32_t Channel, const tp::mot::MotionOrder& Order);
 
     /** @brief One step of time at a place in the world. */
     void Update(float Seconds, const tp::K_MATH::CMatrix& Place);
+
+    /** @brief The model somewhere else, as it is. Ours: retail writes the place into the manager. */
+    void MoveTo(const tp::K_MATH::CMatrix& Place);
+
+    /** @brief The one of the two managers that moves the model; the other one is null. */
+    tp::mot::CMotionManagerBase* GetManager(void) const noexcept { return m_Manager.get(); }
+    CModelMotionManager* GetOldManager(void) const noexcept { return m_OldManager.get(); }
 
     /** @brief How far the motion of a channel went in the last step, turned into the world. */
     tp::K_MATH::CMatrix GetRootStep(int32_t Channel) const noexcept;

@@ -7,8 +7,8 @@
 
 /**
  * @brief A door of a map: opens by the player's hand or when somebody comes near, and tells the script about it. Class name from RTTI
- * (vtable 0x140B08C50). Its motions are known by their number. Not built: the player's own hand at the door (message 0x29 to the player),
- * so the door opens at once; its sounds; and that a door which is told to open while it closes goes on from where it is.
+ * (vtable 0x140B08C50). Not built: the player's own hand at the door (message 0x29 to the player), so the door opens at once; its sounds;
+ * and that a door which is told to open while it closes goes on from where it is.
  */
 class CActorDoor final : public CActorModelBase
 {
@@ -56,6 +56,7 @@ private:
 
     void Open(bool AtOnce);
     void Close(bool AtOnce);
+    /** @param Motion its place in the list of a door's motions */
     void PlayNumber(int32_t Motion, bool Loops, float BlendSeconds);
     bool HasMotionEnded(void) noexcept;
     void OfferUse(void);

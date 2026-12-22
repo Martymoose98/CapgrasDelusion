@@ -4091,7 +4091,7 @@ static std::vector<uint8_t> MakeSkeleton(void)
         Append(File, Name);
     }
 
-    Place(Header.m_Radii);
+    Place(Header.m_Lengths);
     File.resize(File.size() + kBones * sizeof(float));
     Place(Header.m_Hierarchy);
 
@@ -4350,6 +4350,35 @@ static void TestMotionManagers(void)
     CHECK(IsAt(Manager.GetMatrices()[1], 1.0f, 2.0f, 0.0f) && IsAt(Older.GetMatrices()[1], 1.0f, 2.0f, 0.0f));
     CHECK(IsWithin(Manager.GetMatrices()[1].m_Rows[1][0], 1.0f) && IsWithin(Older.GetMatrices()[1].m_Rows[1][0], 2.0f));
     CHECK(IsWithin(Manager.GetMatrices()[2].m_Rows[1][0], 2.0f));
+}
+
+/** @brief A step without time, as a model gets one after its actor has moved, must not end a motion that has only just begun to come in. */
+static void TestFadeWithoutTime(void)
+{
+    static constexpr float kFrame = 1.0f / 60.0f;
+
+    const std::vector<uint8_t> SkeletonFile = MakeSkeleton();
+    const std::vector<uint8_t> Package = MakeMotionPackage({ MakeMotion(false), MakeMotion(true) });
+    const tp::mot::Cjf Skeleton{ std::span<const uint8_t>(SkeletonFile) };
+    const tp::K_MATH::CMatrix Origin;
+
+    tp::mot::MotionOrder Order;
+    Order.m_bLoops = true;
+
+    CModelMotionManager Manager;
+    Manager.AddChannel(3, tp::mot::MotionChannel::Mode::Replace);
+    Manager.SetSkeleton(&Skeleton);
+    Manager.AddMotions(tp::res::Kpk(Package));
+    Manager.Play(0, Order);
+    Manager.Update(kFrame, Origin);
+
+    Order.m_Motion = 1;
+    Order.m_BlendTime = 2.0f * kFrame;
+    Manager.Play(0, Order);
+    Manager.Update(0.0f, Origin);
+    Manager.Update(kFrame, Origin);
+    Manager.Update(2.0f * kFrame, Origin);
+    CHECK(Manager.GetChannel(0)->GetCurrent() != nullptr && Manager.GetChannel(0)->GetCurrent()->GetWeight() == 1.0f);
 }
 
 /** @brief The way the light of the sun goes, from the two angles of a stage's record. */
@@ -5465,6 +5494,7 @@ int main(void)
     TestEnvironmentAreas();
     TestMotionFiles();
     TestMotionManagers();
+    TestFadeWithoutTime();
     TestSunDirection();
     TestCollisionFile();
     TestCollisionWorld();

@@ -67,7 +67,7 @@ public:
 
     /**
      * @brief A person does something for the script. 0x140705350 (read), for people; the player and others are not built.
-     * @param Motion its name, or the end of it
+     * @param Motion its name, or only what stands behind the model in it
      * @param Count how often; 0 for without an end, less for once, and then the last pose stays (inferred from the scripts)
      * @param pFunction of the script, called when it is over; may be empty
      * @return whether there is such a person.

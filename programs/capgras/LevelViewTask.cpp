@@ -19,6 +19,7 @@
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/InputManager.h"
+#include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
 #include "game/SnowEffectMan.h"
@@ -127,6 +128,7 @@ bool LevelViewTask::Prepare(void)
 
     // A model alone can be put into the light of a stage too. Without one it is shown as it is, without a curve.
     StageEnvironmentManager::GetInstance().LoadFiles();
+    snow::app_physics_bone_manager::GetInstance().LoadFiles();
     m_Renderer.GetPfxSettings().m_DisplayMap.m_Kind = tp::gx::DisplayMapKind::None;
 
     return tp::gi::GiManager::GetInstance().Initialize(Device) && m_Renderer.Initialize(Device);
@@ -433,7 +435,8 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         return;
     }
 
-    const bool IsLoading = (m_ModelPack && m_ModelPack->IsLoading()) || StageEnvironmentManager::GetInstance().IsLoading();
+    const bool IsLoading = (m_ModelPack && m_ModelPack->IsLoading()) || StageEnvironmentManager::GetInstance().IsLoading() ||
+                           snow::app_physics_bone_manager::GetInstance().IsLoading();
 
     if (!m_bIsCollected && (!HasMap() || Game.IsMapRunning()) && !IsLoading && !CScriptMan::GetInstance().IsChangingMap())
     {

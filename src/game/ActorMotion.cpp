@@ -1,5 +1,8 @@
 #include "game/ActorMotion.h"
 
+#include <cstring>
+#include <string>
+
 #include "game/MotionBinder.h"
 #include "game/ResCJFS.h"
 #include "game/ResKpk.h"
@@ -133,6 +136,18 @@ void ActorMotion::Update(float Seconds, const CMatrix& Place)
     }
 }
 
+void ActorMotion::MoveTo(const CMatrix& Place)
+{
+    if (m_Manager)
+    {
+        m_Manager->Update(0.0f, Place);
+    }
+    else if (m_OldManager)
+    {
+        m_OldManager->MoveTo(Place);
+    }
+}
+
 CMatrix ActorMotion::GetRootStep(int32_t Channel) const noexcept
 {
     return m_Manager ? m_Manager->GetRootStep(Channel) : m_OldManager ? m_OldManager->GetRootStep(Channel) : CMatrix();
@@ -141,4 +156,30 @@ CMatrix ActorMotion::GetRootStep(int32_t Channel) const noexcept
 std::vector<CMatrix> ActorMotion::GetSkinMatrices(void)
 {
     return m_Manager ? m_Manager->GetSkinMatrices() : m_OldManager ? m_OldManager->GetSkinMatrices() : std::vector<CMatrix>();
+}
+
+int32_t ActorMotion::Find(std::string_view Name) const
+{
+    static constexpr char kMark = '_';
+    const tp::mot::MotionPackages& Motions = GetMotions();
+    const bool IsEnd = Name.starts_with(kMark);
+
+    if (Name.empty())
+    {
+        return tp::mot::MotionPackages::kNoMotion;
+    }
+
+    for (int32_t Index = 0; Index < Motions.GetCount(); ++Index)
+    {
+        const std::string Whole = Motions.GetName(Index);
+        const size_t Mark = IsEnd ? Whole.find(kMark) : 0;
+
+        if (Mark != std::string::npos && Whole.size() - Mark == Name.size() &&
+            _strnicmp(Whole.data() + Mark, Name.data(), Name.size()) == 0)
+        {
+            return Index;
+        }
+    }
+
+    return tp::mot::MotionPackages::kNoMotion;
 }
