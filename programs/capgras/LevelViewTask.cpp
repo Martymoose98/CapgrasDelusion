@@ -243,7 +243,10 @@ bool LevelViewTask::PlayMotion(int32_t Motion)
         tp::mot::MotionOrder Order;
         Order.m_Motion = Wanted;
         Order.m_BlendTime = m_Motion < 0 ? 0.0f : kBlendSeconds;
-        Order.m_bLoops = true;
+
+        // A pose is held: its end is not quite its beginning, and a dead dog would twitch.
+        Order.m_bLoops = Motions.GetName(Wanted).find("^pose") == std::string::npos;
+
         m_Motion = Wanted;
         capgras::Log("motion %d: %s, %d frames", Wanted, Data.GetName(), static_cast<int32_t>(Data.GetFrameCount()));
 
