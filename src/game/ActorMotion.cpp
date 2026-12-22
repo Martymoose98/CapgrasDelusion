@@ -86,13 +86,17 @@ bool ActorMotion::Create(const tp::res::ResourcePack& Pack, int32_t ChannelCount
         }
     };
 
-    if (Found.m_pSkeleton != nullptr)
+    // Two models of people have both skeletons, but motions only for the older one. Retail has a manager for each and asks which one is in
+    // use (in 0x1403084E0, read); that the motions decide it is inferred.
+    const bool HasOldModel = Found.m_pOldSkeleton != nullptr || m_ModelSkeleton.IsValid();
+
+    if (Found.m_pSkeleton != nullptr && (!Found.m_Motions.empty() || !HasOldModel))
     {
         m_Manager = std::make_unique<tp::mot::CMotionManagerBase>();
         SetUp(*m_Manager, Found.m_pSkeleton, Found.m_Motions);
         m_Binder = std::make_unique<tp::mot::CjfBinder>(*m_Manager);
     }
-    else if (Found.m_pOldSkeleton != nullptr || m_ModelSkeleton.IsValid())
+    else if (HasOldModel)
     {
         // One table for the motions of the model and of all files that come with it, whatever their kind (0x1403F9950, read).
         Found.m_OldMotions.insert(Found.m_OldMotions.end(), Found.m_Motions.begin(), Found.m_Motions.end());

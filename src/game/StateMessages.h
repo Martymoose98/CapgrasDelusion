@@ -13,10 +13,14 @@ struct StateMessage
 {
     static constexpr int32_t kEndScript = 0x14;   // 0x1406E8BC0 and 0x1406E8840
     static constexpr int32_t kStartScript = 0x1D; // 0x14070B2B0 and 0x1407073E0
+    static constexpr int32_t kAtWall = 0x23;      // with the CollisionHit: 0x140199400
+    static constexpr int32_t kTouched = 0x3E;     // by whom it is from: 0x140199300
+    static constexpr int32_t kOutside = 0x3F;     // has left the area where it may go: 0x14019B090
 
     // The player speaks to somebody, with a SpokenTo; and it is over, whatever is still to be said. 0x1402FE7A0 and 0x1402FE720.
     static constexpr int32_t kSpokenTo = 0x4B;
     static constexpr int32_t kEndTalk = 0x4E;
+    static constexpr int32_t kAfterTalk = 1; // the details of a kEndScript that a talk sends: 0x1402FE230
 
     // Somebody says a page, and is done with it; with the number of the motion for it (int32_t). 0x1401EF2D0.
     static constexpr int32_t kTalkMotion = 0x50;

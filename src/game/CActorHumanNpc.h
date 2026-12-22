@@ -3,18 +3,16 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "game/CActorVehicle.h"
+#include "game/CStateLive.h"
 #include "game/CStateScript.h"
 #include "game/HeadLook.h"
 #include "game/ScriptState.h"
 #include "game/ViewCone.h"
 
-/**
- * @brief Somebody who lives in a map and can be spoken to. Class name from RTTI (vtable 0x140B27238), made by 0x140146D30 (read). Not
- * built: what they do by themselves. Their own states say so: CStateLive_Human, with staying, wandering and circling in it, and
- * CStateSeekByPath_Human.
- */
+/** @brief Somebody who lives in a map and can be spoken to. Class name from RTTI (vtable 0x140B27238), made by 0x140146D30 (read). */
 class CActorHumanNpc final : public CActorHuman
 {
 public:
@@ -98,6 +96,26 @@ public:
     /** @brief 386: 0x1401EFCE0 (read), but for those who speak. */
     void StandIdly(void) override;
 
+    int32_t GetIdleMotion(void) override;
+
+    /** @brief The same who do not turn to talk. In 0x1401ECCB0 (read). */
+    bool IsSitting(void) const noexcept override { return !m_bTurnsToTalk; }
+
+    /** @brief What they do from now on, until a script or a talk wants something else. The end of 0x1401EE540 (read). */
+    void Live(const LifePlan& Plan);
+
+    const LifePlan& GetPlan(void) const noexcept { return m_Plan; }
+
+    /** @brief Where they look when they stand, once a script has put them somewhere else. +0x1692C. */
+    void SetHomeYaw(float Yaw) noexcept { m_Plan.m_Yaw = Yaw; }
+
+    /**
+     * @brief Shows the parts that this one has out of several of a kind, and hides those that the game never shows on some models. The
+     * first part of 0x1401EEBC0 (read).
+     * @param Choice which of the groups 100, 200 to 900 is there: column 2 of the people's sheet; all of them below 0
+     */
+    void ChooseParts(std::string_view Model, int32_t Choice);
+
     /** @brief 157 and 158: 0x1401EFA80 and 0x1401F0D00 (read): first what they want, then how they move. */
     bool ExecuteFourth(float Seconds) override;
     void UpdateModel(float Seconds) override;
@@ -142,6 +160,8 @@ private:
 
     int32_t m_Standing = tp::mot::MotionPackages::kNoMotion; // +0x16DE0, by its name
     int32_t m_Talking = tp::mot::MotionPackages::kNoMotion;  // +0x16DE8, the same
+
+    LifePlan m_Plan; // +0x16920
 
     CStateMachine<CActorVehicle> m_Wishes; // +0x16E20, what they want
 };

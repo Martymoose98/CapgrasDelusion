@@ -7,10 +7,12 @@
 #include <cfloat>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <Windows.h>
 #include <timeapi.h>
@@ -465,11 +467,7 @@ protected:
             RequestClose();
         }
 
-        if (!m_Options.m_CapturePath.empty() && m_ShownFrames == m_Options.m_CaptureFrame)
-        {
-            tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
-            m_bCaptureFailed = !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), m_Options.m_CapturePath.c_str());
-        }
+        Capture();
 
         m_GpuTimes.Update(tp::gx::GxRenderSystem::GetInstance().GetDevice(), m_ShownFrames);
 
@@ -480,6 +478,29 @@ protected:
     }
 
 private:
+    /** @brief The pictures that the command line asks for. The first has the name given there, the next ones out_2.bmp and so on. */
+    void Capture(void)
+    {
+        const std::vector<uint64_t>& Wanted = m_Options.m_CaptureFrames;
+        const auto Found = std::find(Wanted.begin(), Wanted.end(), m_ShownFrames);
+
+        if (m_Options.m_CapturePath.empty() || Found == Wanted.end())
+        {
+            return;
+        }
+
+        std::filesystem::path Path = m_Options.m_CapturePath;
+
+        if (Found != Wanted.begin())
+        {
+            const std::string Number = "_" + std::to_string(Found - Wanted.begin() + 1);
+            Path.replace_filename(Path.stem().string() + Number + Path.extension().string());
+        }
+
+        tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
+        m_bCaptureFailed |= !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), Path.string().c_str());
+    }
+
     /** @brief Whether this is the game from its title on, and not something to look at. */
     bool IsPlayed(void) const noexcept
     {

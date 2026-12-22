@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "capgras/Log.h"
+#include "game/BgManager.h"
 #include "game/CollisionWorld.h"
 #include "libtp/gx/GxRenderSystem.h"
 #include "libtp/gx/ResMesh.h"
@@ -43,6 +44,7 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
 
     RemoveCollision();
     m_Mesh.reset();
+    m_PartGroups.clear();
     m_Physics.Clear();
     m_Parts = {};
     m_Pack = {};
@@ -87,6 +89,30 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     PrepareExecute(0.0f);
 
     return true;
+}
+
+void CActorModelBase::SetPartGroupShown(uint32_t Group, bool Shows)
+{
+    std::erase_if(m_PartGroups, [Group](const std::pair<uint32_t, bool>& Known) { return Known.first == Group; });
+    m_PartGroups.emplace_back(Group, Shows);
+
+    if (m_Mesh == nullptr)
+    {
+        return;
+    }
+
+    m_Mesh->SetPartVisibility(
+        [this](const char* PartName)
+        {
+            tp::gx::PartVisibility Part;
+
+            for (const auto& [Number, IsShown] : m_PartGroups)
+            {
+                ApplyPartGroup(PartName, Number, IsShown, Part);
+            }
+
+            return Part;
+        });
 }
 
 bool CActorModelBase::Play(int32_t Channel, const tp::mot::MotionOrder& Order) { return m_Motion.Play(Channel, Order); }

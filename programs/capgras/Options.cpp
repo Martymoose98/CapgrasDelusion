@@ -271,7 +271,7 @@ const char* Options::GetUsage(void) noexcept
            "(CapgrasDelusion\\save in the player's local data) or into --save-folder, never into the game's; with --save none\n"
            "it saves only if there is a --save-folder.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
-           "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
+           "           [--capture <out.bmp>] [--capture-frame <number>,...] [--d3d-debug] [--resolution <0.1 to 1>]\n"
            "           [--no-scenes]: those of the story are over as soon as a script starts them\n"
            "           [--radio <number>] [--talk <number>[,<kind of window>]] [--info <number>[,<number for a tag>]...]\n"
            "           [--caption <number>], as soon as a map with --view is there\n"
@@ -279,6 +279,7 @@ const char* Options::GetUsage(void) noexcept
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
            "           [--call <function of the map's script>], as soon as that runs\n"
+           "           [--people]: the log says every ten seconds how the people of the map get on\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
            "                    [,slot1 to ,slot4]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape|pad,...] [--type <the player's name>]\n"
@@ -333,6 +334,10 @@ bool Options::ParseFlag(const std::string& Name)
     else if (Name == "--scripts")
     {
         m_Model.m_bRunsScript = true;
+    }
+    else if (Name == "--people")
+    {
+        m_Model.m_bWatchesPeople = true;
     }
     else if (Name == "--book")
     {
@@ -558,7 +563,14 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     }
     else if (Name == "--capture-frame")
     {
-        m_CaptureFrame = strtoull(Value, nullptr, kDecimal);
+        m_CaptureFrames.clear();
+
+        for (const std::string& Number : SplitNames(Value))
+        {
+            m_CaptureFrames.push_back(strtoull(Number.c_str(), nullptr, kDecimal));
+        }
+
+        return !m_CaptureFrames.empty();
     }
     else
     {

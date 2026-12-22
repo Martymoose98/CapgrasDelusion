@@ -51,7 +51,7 @@ struct Options
     std::optional<float> m_ResolutionScale; // none: what the save says, and how fast the GPU is
 
     std::string m_CapturePath;
-    uint64_t m_CaptureFrame = kFirstShownFrame;
+    std::vector<uint64_t> m_CaptureFrames = { kFirstShownFrame }; // the second picture and those after it have their number in the name
     uint64_t m_FrameCount = 0;    // 0: until the window is closed
     std::vector<float> m_FrameTimes; // seconds that the frames count, over and over; empty: by the clock
     std::string m_GpuTimesPath;   // empty: nothing is measured

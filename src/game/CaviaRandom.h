@@ -18,3 +18,11 @@ inline int32_t GetCaviaRandom(void) noexcept
 
     return static_cast<int32_t>(s_State >> kLowBits) & kHighestCaviaRandom;
 }
+
+/** @brief The next one as a part of the highest, from 0 to 1. */
+inline float GetCaviaShare(void) noexcept
+{
+    static constexpr float kPerHighest = 1.0f / static_cast<float>(kHighestCaviaRandom); // 0x140ABEBE0
+
+    return static_cast<float>(GetCaviaRandom()) * kPerHighest;
+}
