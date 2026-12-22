@@ -123,6 +123,7 @@ target_link_libraries(enlighten PRIVATE capgras_log capgras_options)
 
 add_library(libtp STATIC
     src/capgras/ByteRange.h
+    src/capgras/Stopwatch.h
     src/libtp/effect_lib/CEffect.cpp
     src/libtp/effect_lib/CEffect.h
     src/libtp/effect_lib/CEffectCrossParts.cpp
@@ -347,6 +348,8 @@ add_library(libtp STATIC
     src/libtp/res/DecompressZstd.h
     src/libtp/res/Kpk.cpp
     src/libtp/res/Kpk.h
+    src/libtp/res/PieceStream.cpp
+    src/libtp/res/PieceStream.h
     src/libtp/res/ResFile.h
     src/libtp/res/ResXonAssetParam.h
     src/libtp/res/Resource.cpp
@@ -718,6 +721,10 @@ add_library(game STATIC
     src/game/CTalkWindow.h
     src/game/CTitleTask.cpp
     src/game/CTitleTask.h
+    src/game/CameraShaker.cpp
+    src/game/CameraShaker.h
+    src/game/CameraShakes.cpp
+    src/game/CameraShakes.h
     src/game/CameraStatus.h
     src/game/CaptionTexts.cpp
     src/game/CaptionTexts.h
@@ -880,6 +887,8 @@ add_library(game STATIC
     src/game/ScriptState.h
     src/game/ScriptTable.cpp
     src/game/ScriptTable.h
+    src/game/Shake.cpp
+    src/game/Shake.h
     src/game/ShopRegister.cpp
     src/game/ShopRegister.h
     src/game/SnowBonePhysicsBinder.cpp
