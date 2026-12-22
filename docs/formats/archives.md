@@ -1,6 +1,7 @@
 # info.arc and the .arc archives
 
 Tool: `tools/replicant_arc.py` (`list`, `extract`, `stats`, `hash`). Reader: `tools/replicant_fmt.py` `ArchiveIndex`.
+In C++: `src/libtp/res/AssetArchive.h`.
 Status: **complete for reading** - every one of the 19,162 base-game files and 473 DLC files extracts and parses as a
 PACK (measured, `replicant_pack.py census`).
 
@@ -18,10 +19,11 @@ PACK (measured, `replicant_pack.py census`).
 | `data/movie/*.arc` | | not archives - see `audio_movies_text.md` (MARC-wrapped WMV) |
 
 The engine side (read): `sub_1408ED1F0` builds `<data>/info.arc`, loads it through `sub_1408ED730` (read the file,
-`ZSTD_getFrameContentSize`, decompress with a 0x40000 stream buffer), checks the BXON with `sub_14086F4C0`
-(version 3, type id `0x276C7934`), then loads an optional `directory.arc` (a second BXON checked by `sub_14086F4A0`;
-not shipped) and opens each archive by its load kind: 0 -> `sub_1408ED730` (load whole), 1 -> `sub_1408ED8F0` (open for
-reads). Each archive slot is 304 bytes (`tp::fnd::Text<256>` path + kind + handle).
+`ZSTD_getDecompressedSize` of the first frame, decompress in a static workspace of 0x40000 bytes), checks the BXON with `sub_14086F4C0`
+(version 3, type id `0x276C7934`), then loads an optional `directory.arc` (a second BXON checked by `sub_14086F4A0`,
+type id `0x1B7BB062`; not shipped) and opens each archive by its load kind: 0 -> `sub_1408ED730` (load whole), 1 ->
+`sub_1408ED8F0` (open for reads; a failure is ignored), 2 -> nothing yet. Each archive slot is 304 bytes
+(`tp::fnd::Text<256>` path, kind, the entry's word at +0x04, the unpacked bytes, the open file).
 
 ## tpArchiveFileParam (the BXON payload of info.arc)
 
@@ -59,8 +61,9 @@ like the engine.
 **Offsets are in 16-byte units.** The archives are 12.8 GB at most, so `u32 * 16` reaches 64 GB. Frames in
 `init.arc` / `stream.arc` start on 16-byte boundaries (the 4-byte zstd magic `28 B5 2F FD` is at `offset16 * 16`).
 
-**common.arc is different**: it is many zstd frames back to back, decompressed in one go into one blob; its entries
-(flag 0) are slices of that blob at `offset16 * 16`, `compressed size` bytes long.
+**common.arc is different**: it is one zstd frame (measured: 31,652,080 bytes unpacked), decompressed in one go into one
+blob; its entries (flag 0) are slices of that blob at `offset16 * 16`, `compressed size` bytes long. 404 of them have a
+data part too (measured).
 
 ## Decompressed size
 

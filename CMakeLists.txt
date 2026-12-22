@@ -36,11 +36,21 @@ add_library(libtp STATIC
     src/libtp/fnd/Hash.h
     src/libtp/fnd/RelPtr.h
     src/libtp/fnd/Text.h
+    src/libtp/fs/File.cpp
+    src/libtp/fs/File.h
+    src/libtp/res/ArchiveFileParam.h
+    src/libtp/res/AssetArchive.cpp
+    src/libtp/res/AssetArchive.h
+    src/libtp/res/DecompressZstd.cpp
+    src/libtp/res/DecompressZstd.h
     src/libtp/xon/Bxon.h)
 target_include_directories(libtp PUBLIC src)
 target_link_libraries(libtp PUBLIC zstd_decoder PRIVATE capgras_options)
 
-add_executable(capgras_files programs/capgras_files/main.cpp)
+add_executable(capgras_files
+    programs/capgras_files/Game.cpp
+    programs/capgras_files/Game.h
+    programs/capgras_files/main.cpp)
 target_link_libraries(capgras_files PRIVATE libtp capgras_options)
 
 enable_testing()

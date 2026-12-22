@@ -1,0 +1,79 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "libtp/fnd/Text.h"
+#include "libtp/fs/File.h"
+#include "libtp/res/ArchiveFileParam.h"
+
+namespace tp::res
+{
+
+/**
+ * @brief An index (info.arc) and the archives it names. The class name and the virtual destructor are retail's (RTTI); that this is
+ * the object 0x1408ED1F0 fills is inferred.
+ *
+ * Differs from retail on purpose: buffers are std::vector instead of an allocator's memory, and every failure is put into words.
+ */
+class AssetArchive
+{
+public:
+    AssetArchive(void) = default;
+    virtual ~AssetArchive(void) = default;
+
+    AssetArchive(const AssetArchive&) = delete;
+    AssetArchive& operator=(const AssetArchive&) = delete;
+
+    /**
+     * @brief Loads Folder's info.arc, its directory.arc if there is one, and opens every archive by its load kind. 0x1408ED1F0 (read).
+     * @param Folder ends in a slash.
+     * @param Root goes in front of every path, or null.
+     */
+    bool Open(const char* Folder, const char* Root, std::string& Error);
+
+    uint32_t GetArchiveCount(void) const noexcept { return m_pParam->m_ArchiveCount; }
+    const tpArchiveFileParam::Archive& GetArchive(uint32_t Index) const noexcept { return m_pParam->m_Archives.Get()[Index]; }
+    uint32_t GetFileCount(void) const noexcept { return m_pParam->m_FileCount; }
+    const tpArchiveFileParam::File& GetFile(uint32_t Index) const noexcept { return m_pParam->m_Files.Get()[Index]; }
+
+    /**
+     * @brief The file called Name, or null. A binary search over the hashes. Inferred: the files are sorted for one, but retail's
+     * function has not been read.
+     */
+    const tpArchiveFileParam::File* Find(const char* Name) const noexcept;
+
+    /**
+     * @brief Reads one file and unpacks it: a whole PACK. Several threads may call it at once. Ours, from the format: retail reads
+     * through its stream buffers, which are not built yet.
+     */
+    bool ReadFile(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error) const;
+
+private:
+    /** @brief One archive. Retail's is 304 bytes with the same fields. */
+    struct Slot
+    {
+        fnd::Text<256> m_Path;
+        ArchiveLoadKind m_LoadKind = ArchiveLoadKind::None;
+        uint32_t m_Unknown10C = 0;
+        std::vector<uint8_t> m_Whole;
+        std::unique_ptr<fs::File> m_pFile;
+    };
+
+    bool LoadWhole(const char* Path, std::vector<uint8_t>& Unpacked, std::string& Error) const;
+    bool OpenOnDemand(Slot& Archive) const;
+    bool IsParamIntact(void) const noexcept;
+
+    fnd::Text<64> m_Root;
+    std::vector<Slot> m_Slots;
+    std::vector<uint8_t> m_Info;
+    const tpArchiveFileParam* m_pParam = nullptr;
+    std::vector<uint8_t> m_Directory;
+    const ArchiveDirectory_maybe* m_pDirectory = nullptr;
+    mutable std::mutex m_ReadLock; // ours: a seek and its read belong together
+};
+
+} // namespace tp::res

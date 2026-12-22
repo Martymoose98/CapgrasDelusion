@@ -5,6 +5,9 @@
 #include <cstdio>
 #include <cstring>
 
+#define ZSTD_STATIC_LINKING_ONLY // ZSTD_estimateDStreamSize
+#include <zstd.h>
+
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/Text.h"
@@ -94,12 +97,20 @@ static void TestBxon(void)
     CHECK(Header.GetPayload<SamplePayload>() == nullptr);
 }
 
+static void TestZstdVersion(void)
+{
+    // Retail's copy of zstd has this size built in: 2 * 80132 bytes for a window of 0 (read at 0x14090AB60).
+    CHECK(ZSTD_versionNumber() == 10308);
+    CHECK(ZSTD_estimateDStreamSize(0) == 160264);
+}
+
 int main(void)
 {
     TestHash();
     TestRelPtr();
     TestText();
     TestBxon();
+    TestZstdVersion();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 
