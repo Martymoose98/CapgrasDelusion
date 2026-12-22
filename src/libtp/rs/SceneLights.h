@@ -16,6 +16,7 @@ namespace tp::rs
 {
 
 struct GroupLight;
+struct SceneSkySphere;
 
 /** @brief tp::gx::SceneDirectionalLight (RTTI; its description is read in 0x1407DE1E0). */
 struct SunLight
@@ -70,9 +71,11 @@ struct SceneLights
     const gx::SceneSkyLight* m_pSky = nullptr;
     const gx::SceneSkyLight* m_pSecondSky = nullptr; // a node whose +0x1B0 is 1; without one the first is used for both
     const gx::SceneLocalSkyLight* m_pLocalSky = nullptr;
+    const SceneSkySphere* m_pSkySphere = nullptr; // the picture of the sky
     CharacterLight m_CharacterLight;
     gx::SceneFogs m_Fogs;
     const gx::ILightmapSource* m_pLightmaps = nullptr;
+    float m_GiLightEvaluateScale = 1.0f; // what brings the light between surfaces back to its own size (0x1407EE634, read)
     std::optional<float> m_MeasuredEv; // see SkyAdaptation; without it a sky reflects as bright as it is
 };
 

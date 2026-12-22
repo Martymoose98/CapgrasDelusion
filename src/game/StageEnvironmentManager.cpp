@@ -63,21 +63,36 @@ static SkyLightSettings MakeSkyLight(const StageSkyLight& Source) noexcept
              Source.m_PackName.m_Text.Get() };
 }
 
+static SkySettings MakeSky(const StageSky& Source) noexcept
+{
+    const auto Brighten = [](const float (&Color)[4], float Brightness, float (&Target)[4])
+    { std::transform(std::begin(Color), std::end(Color), Target, [Brightness](float Value) { return Value * Brightness; }); };
+
+    SkySettings Result = { Source.m_PackName.m_Text.Get(), Source.m_Scale, Source.m_Angles };
+    Brighten(Source.m_MultipliedColor, Source.m_MultipliedBrightness, Result.m_MultipliedColor);
+    Brighten(Source.m_AddedColor, Source.m_AddedBrightness, Result.m_AddedColor);
+
+    return Result;
+}
+
 static StageSettings MakeSettings(const StageEnvironmentRecord& Stage, const StageSettingTables& Tables) noexcept
 {
     StageSettings Result;
     Result.m_Sun = Stage.m_Sun;
     Result.m_SkyLight = MakeSkyLight(Stage.m_SkyLight);
     Result.m_SecondSkyLight = MakeSkyLight(Stage.m_SecondSkyLight);
+    Result.m_Sky = MakeSky(Stage.m_Sky);
     Result.m_CharacterLight = Stage.m_CharacterLight;
     Result.m_NearClip = Stage.m_NearClip;
     Result.m_FarClip = Stage.m_FarClip;
     Result.m_ManualEv = Stage.m_ManualEv;
     Result.m_Exposure = Stage.m_Exposure;
     Result.m_Shadows = Stage.m_Shadows;
+    Result.m_BouncedLight = Stage.m_BouncedLight;
 
     SetClamped(Result.m_Sun.m_Color, Stage.m_Sun.m_Color);
     SetClamped(Result.m_Shadows.m_Color, Stage.m_Shadows.m_Color);
+    SetClamped(Result.m_BouncedLight.m_SkyColor, Stage.m_BouncedLight.m_SkyColor);
     SetDisplayMap(Result.m_DisplayMap, Tables.m_DisplayMaps, Stage.m_DisplayMapIndex);
     SetRecord(Result.m_Bloom, Tables.m_Blooms, Stage.m_BloomIndex);
     SetRecord(Result.m_Ssao, Tables.m_Occlusions, Stage.m_SsaoIndex);
@@ -140,6 +155,17 @@ static void ApplyArea(StageSettings& Target, const StageAreaRecord& Area, const 
     if (Area.m_bHasSecondSky != 0)
     {
         Target.m_SecondSkyLight = MakeSkyLight(Area.m_SecondSkyLight);
+    }
+
+    if (Area.m_bHasSkyPicture != 0)
+    {
+        Target.m_Sky = MakeSky(Area.m_Sky);
+    }
+
+    if (Area.m_bHasBouncedLight != 0)
+    {
+        Target.m_BouncedLight = Area.m_BouncedLight;
+        SetClamped(Target.m_BouncedLight.m_SkyColor, Area.m_BouncedLight.m_SkyColor);
     }
 
     if (Area.m_bHasRimLight != 0)
@@ -312,6 +338,11 @@ static float Blend(float From, float To, float Share) noexcept
     return std::abs(Value) < kSmallest ? 0.0f : Value;
 }
 
+static tp::K_MATH::CVector Blend(const tp::K_MATH::CVector& From, const tp::K_MATH::CVector& To, float Share) noexcept
+{
+    return { Blend(From.m_X, To.m_X, Share), Blend(From.m_Y, To.m_Y, Share), Blend(From.m_Z, To.m_Z, Share) };
+}
+
 template <size_t Count>
 static void Blend(float (&Target)[Count], const float (&From)[Count], const float (&To)[Count], float Share) noexcept
 {
@@ -383,6 +414,14 @@ static void Blend(SkyLightSettings& Target, const SkyLightSettings& From, const 
     Target.m_SpecularIntensity = Blend(From.m_SpecularIntensity, To.m_SpecularIntensity, Share);
 }
 
+static void Blend(SkySettings& Target, const SkySettings& From, const SkySettings& To, float Share) noexcept
+{
+    Target.m_Scale = Blend(From.m_Scale, To.m_Scale, Share);
+    Target.m_Angles = Blend(From.m_Angles, To.m_Angles, Share);
+    Blend(Target.m_MultipliedColor, From.m_MultipliedColor, To.m_MultipliedColor, Share);
+    Blend(Target.m_AddedColor, From.m_AddedColor, To.m_AddedColor, Share);
+}
+
 static StageSettings Blend(const StageSettings& From, const StageSettings& To, float Share) noexcept
 {
     // What is not named below, the switches and whole numbers, is the target's from the start.
@@ -394,6 +433,7 @@ static StageSettings Blend(const StageSettings& From, const StageSettings& To, f
     Result.m_Sun.m_Azimuth = Blend(From.m_Sun.m_Azimuth, To.m_Sun.m_Azimuth, Share);
     Blend(Result.m_SkyLight, From.m_SkyLight, To.m_SkyLight, Share);
     Blend(Result.m_SecondSkyLight, From.m_SecondSkyLight, To.m_SecondSkyLight, Share);
+    Blend(Result.m_Sky, From.m_Sky, To.m_Sky, Share);
 
     const tp::rs::CharacterLight& LightFrom = From.m_CharacterLight;
     const tp::rs::CharacterLight& LightTo = To.m_CharacterLight;
@@ -441,6 +481,18 @@ static StageSettings Blend(const StageSettings& From, const StageSettings& To, f
     Shadows.m_FadeStart = Blend(ShadowsFrom.m_FadeStart, ShadowsTo.m_FadeStart, Share);
     Shadows.m_FadeEnd = Blend(ShadowsFrom.m_FadeEnd, ShadowsTo.m_FadeEnd, Share);
 
+    const StageBouncedLight& BouncedFrom = From.m_BouncedLight;
+    const StageBouncedLight& BouncedTo = To.m_BouncedLight;
+    StageBouncedLight& Bounced = Result.m_BouncedLight;
+    Bounced.m_Strength = Blend(BouncedFrom.m_Strength, BouncedTo.m_Strength, Share);
+    Bounced.m_Sun = Blend(BouncedFrom.m_Sun, BouncedTo.m_Sun, Share);
+    Bounced.m_SpotLights = Blend(BouncedFrom.m_SpotLights, BouncedTo.m_SpotLights, Share);
+    Bounced.m_PointLights = Blend(BouncedFrom.m_PointLights, BouncedTo.m_PointLights, Share);
+    Bounced.m_RectangleLights = Blend(BouncedFrom.m_RectangleLights, BouncedTo.m_RectangleLights, Share);
+    Blend(Bounced.m_SkyColor, BouncedFrom.m_SkyColor, BouncedTo.m_SkyColor, Share);
+    Bounced.m_SkyIntensity = Blend(BouncedFrom.m_SkyIntensity, BouncedTo.m_SkyIntensity, Share);
+    Bounced.m_ProbeDistance_maybe = Blend(BouncedFrom.m_ProbeDistance_maybe, BouncedTo.m_ProbeDistance_maybe, Share);
+
     BlendPictureEffects(Result, From, To, Share);
     Result.m_Fogs = BlendFogs(From.m_Fogs, To.m_Fogs, Share);
 
@@ -461,6 +513,7 @@ bool StageEnvironmentManager::ChangeTo(uint32_t Number, float Seconds)
     {
         AppSceneEnvironmentManager::GetInstance().SetSkyLight(m_To.m_SkyLight.m_PackName);
         AppSceneEnvironmentManager::GetInstance().SetSecondSkyLight(m_To.m_SecondSkyLight.m_PackName);
+        AppSceneEnvironmentManager::GetInstance().SetSkyTexture(m_To.m_Sky.m_PackName);
     }
 
     m_Number = Number;
@@ -541,4 +594,20 @@ tp::gx::LuminanceMeasure MakeLuminanceMeasure(const StageSettings& Settings) noe
     const auto& [CenterX, CenterY, Area, CenterWeight, PixelLimit, SkyEv] = Source.m_Measure;
 
     return { Source.m_bIsAutomatic != 0, { CenterX, CenterY }, Area, CenterWeight, PixelLimit, SkyEv };
+}
+
+tp::gi::GiSettings MakeGiSettings(const StageSettings& Settings) noexcept
+{
+    const StageBouncedLight& Source = Settings.m_BouncedLight;
+    tp::gi::GiSettings Result;
+    Result.m_Strength = Source.m_Strength;
+    Result.m_SunScale = Source.m_Sun;
+    Result.m_PointLightScale = Source.m_PointLights;
+    Result.m_SpotLightScale = Source.m_SpotLights;
+    Result.m_RectangleLightScale = Source.m_RectangleLights;
+    std::copy_n(Source.m_SkyColor, std::size(Result.m_SkyColor), Result.m_SkyColor);
+    Result.m_SkyIntensity = Source.m_SkyIntensity;
+    Result.m_bSky = Source.m_bSky != 0;
+
+    return Result;
 }

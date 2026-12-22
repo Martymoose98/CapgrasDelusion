@@ -106,9 +106,9 @@ void PassShadow::WriteConstants(const SunShadowSettings& Settings, const ShadowC
     memcpy(m_ReadConstants->GetMemory(FrameSlot), &Read, sizeof(Read));
 }
 
-void PassShadow::Record(rhi::CommandList& Commands, rhi::Device& Device, std::span<const gx::SceneMesh* const> Meshes,
+void PassShadow::Record(rhi::CommandList& Commands, rhi::Device& Device, std::span<gx::SceneMesh* const> Casters,
                         const rhi::ConstantBufferView& Scene, const SunShadowSettings& Settings, const ShadowCamera& Camera,
-                        const K_MATH::CVector& Direction, uint32_t FrameSlot)
+                        const gx::CullView& Seen, const K_MATH::CVector& Direction, uint32_t FrameSlot)
 {
     static constexpr float kNothingNear = 0.0f; // 1 is next to the sun
     static constexpr float kSide = static_cast<float>(kMapSize);
@@ -117,7 +117,7 @@ void PassShadow::Record(rhi::CommandList& Commands, rhi::Device& Device, std::sp
 
     K_MATH::BoundingBox Whole;
 
-    for (const gx::SceneMesh* Mesh : Meshes)
+    for (const gx::SceneMesh* Mesh : Casters)
     {
         Whole.Add(Mesh->GetWorldBox());
     }
@@ -132,12 +132,13 @@ void PassShadow::Record(rhi::CommandList& Commands, rhi::Device& Device, std::sp
     for (uint32_t Cascade = 0; Cascade < m_CascadeCount; ++Cascade)
     {
         const Map& Target = m_Maps[Cascade];
+        const gx::CullView View = gx::MakeCascadeCullView(Seen, Cascades.m_WorldToMap[Cascade], Cascade);
         gx::MeshPassContext Context;
         Context.m_Pass = static_cast<uint32_t>(MaterialPass::Shadow);
         Context.m_FrameSlot = FrameSlot;
-        Context.m_bIsShadowMap = true;
         Context.m_pScene = &Scene;
         Context.m_pShadow = Target.m_Constants[FrameSlot].Get();
+        Context.m_View = View.m_Index;
 
         Commands.BeginEvent((L"CascadeShadowMap" + std::to_wstring(Cascade)).c_str());
         Commands.ClearDepth(*Target.m_Lump, kNothingNear);
@@ -145,9 +146,14 @@ void PassShadow::Record(rhi::CommandList& Commands, rhi::Device& Device, std::sp
         Commands.SetViewports({ &kViewport, 1 });
         Commands.SetScissorRects({ &kScissor, 1 });
 
-        for (const gx::SceneMesh* Mesh : Cascades.m_bIsUsed[Cascade] ? Meshes : std::span<const gx::SceneMesh* const>())
+        for (gx::SceneMesh* Mesh : Cascades.m_bIsUsed[Cascade] ? Casters : std::span<gx::SceneMesh* const>())
         {
-            Mesh->Draw(Commands, Context);
+            Mesh->Cull(Device, View, FrameSlot);
+
+            if (Mesh->IsSeen(View.m_Index))
+            {
+                Mesh->Draw(Commands, Context);
+            }
         }
 
         Commands.EndRenderPass();
@@ -157,7 +163,7 @@ void PassShadow::Record(rhi::CommandList& Commands, rhi::Device& Device, std::sp
     Commands.EndEvent();
 }
 
-void PassShadow::RecordSpotLights(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes,
+void PassShadow::RecordSpotLights(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> Casters,
                                   const rhi::ConstantBufferView& Scene, std::span<const gx::SceneSpotLight* const> Lights,
                                   uint32_t FrameSlot)
 {
@@ -174,7 +180,7 @@ void PassShadow::RecordSpotLights(rhi::CommandList& Commands, std::span<const gx
         gx::MeshPassContext Context;
         Context.m_Pass = static_cast<uint32_t>(MaterialPass::Shadow);
         Context.m_FrameSlot = FrameSlot;
-        Context.m_bIsShadowMap = true;
+        Context.m_View = gx::SceneView::kSpotLamp;
         Context.m_pScene = &Scene;
         Context.m_pShadow = Light->GetShadow().Get();
 
@@ -183,7 +189,7 @@ void PassShadow::RecordSpotLights(rhi::CommandList& Commands, std::span<const gx
         Commands.SetViewports({ &Viewport, 1 });
         Commands.SetScissorRects({ &Scissor, 1 });
 
-        for (const gx::SceneMesh* Mesh : Meshes)
+        for (const gx::SceneMesh* Mesh : Casters)
         {
             if (Light->CanReach(Mesh->GetWorldBox()))
             {

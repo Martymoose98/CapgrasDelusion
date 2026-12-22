@@ -42,7 +42,7 @@ private:
     void CollectEffect(void);
 
     /** @brief Takes over what has moved, and returns everything that is seen. */
-    std::vector<const tp::gx::SceneMesh*> Update(void);
+    std::vector<tp::gx::SceneMesh*> Update(void);
 
     const TitleScene* m_pScene = nullptr;
     tp::rs::System m_Renderer;

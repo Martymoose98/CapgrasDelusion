@@ -51,6 +51,8 @@ public:
     LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, std::optional<float> Ev,
                   std::optional<StageId> Stage, ModelChoice Model);
 
+    void SetDetail(const tp::gx::LodOption& Detail) noexcept { m_Renderer.SetLodOption(Detail); }
+
     void OnUpdate(const tp::fwk::FrameInfo& Frame) override;
     void OnDrawUpdate(const tp::fwk::FrameInfo& Frame) override;
     bool OnFinalize(void) override;
@@ -79,6 +81,9 @@ private:
 
     /** @brief What is heard is heard from the camera. */
     void UpdateListener(void) const;
+
+    /** @brief Says once how much of the map is drawn. */
+    void LogCounts(void) const;
 
     /** @brief One of the renderer's pictures by itself, over the whole window. */
     void RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window);

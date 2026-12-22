@@ -14,6 +14,7 @@
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/gx/SceneLight.h"
 #include "libtp/gx/PartVisibility.h"
+#include "libtp/math/Frustum.h"
 #include "libtp/math/KMath.h"
 #include "libtp/res/ResourcePack.h"
 
@@ -39,7 +40,10 @@ public:
         /** @brief Slot 0. */
         virtual ~StaticMesh(void) = default;
 
-        /** @brief What the groups switched so far make of a part. Ours: retail writes it into the mesh's parts. */
+        /**
+         * @brief What becomes of a part: one with "shadow" in its name only casts one (0x1406DC620, read), then come the groups switched so
+         * far, and nothing casts a shadow when the mesh does not. Ours: retail writes it into the mesh's parts.
+         */
         PartVisibility GetPart(const char* PartName) const;
 
         /** @brief How much of it is there for a camera at this place: 0 for nothing, 1 for all. 0x1400EF720 (read). */
@@ -50,7 +54,7 @@ public:
         tp::K_MATH::CQuaternion m_Rotation;                  // +0x14
         tp::K_MATH::CVector m_Position;                      // +0x24
         uint32_t m_Id = 0;                                   // +0x75E0, by which the level's _gi PACK knows the mesh (0x1400F19B0, read)
-        uint8_t m_Unknown66 = 0;                             // +0x75E4
+        bool m_bCastsShadow = false;                         // +0x75E4
         bool m_bFades_maybe = false;                         // +0x75E5
         bool m_bCameraFade = false;                          // +0x75F4
         LevelMeshFade m_CameraFade = {};                     // +0x75F8
@@ -73,8 +77,11 @@ public:
         struct Instance
         {
             tp::K_MATH::CMatrix m_World;
-            uint8_t m_Unknown66 = 0;
+            bool m_bCastsShadow = false;
         };
+
+        /** @brief What becomes of a part: one with "_shadow" in its name only casts one. At the end of 0x14061CA20 (read). */
+        static PartVisibility GetPart(const char* PartName);
 
         tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack;
         std::vector<Instance> m_Instances;
@@ -179,6 +186,9 @@ public:
     std::span<const tp::gx::SceneLocalSkyLight> GetSceneLocalSkyLights(void) const noexcept { return m_SceneLocalSkyLights; }
 
     std::span<const LevelClipBoxes* const> GetClipBoxes(void) const noexcept { return m_ClipBoxes; }
+
+    /** @brief The boxes in which nothing is to be seen from this place. 0x14061FC50 (read). */
+    std::vector<tp::K_MATH::OrientedBox> FindHiddenBoxes(const tp::K_MATH::CVector& Camera) const;
     std::span<const GimmickData> GetGimmicks(void) const noexcept { return m_Gimmicks; }
     std::span<const EMTGimmickInfo> GetEmtGimmicks(void) const noexcept { return m_EmtGimmicks; }
 

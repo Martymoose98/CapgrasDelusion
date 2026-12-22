@@ -17,7 +17,7 @@ your copy of the game, through the rebuilt engine.
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices |
 | the menu's 3D scene, with the same renderer as the maps | the petals that fly round the weapons |
-| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, dark corners, mirrored light, bloom, an exposure that follows the picture | the sky itself, light that surfaces pass on, light in the air; people, enemies and effects in it |
+| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, dark corners, mirrored light, bloom, an exposure that follows the picture, the light that surfaces pass on, the sky | the light round characters, light in the air; people, enemies and effects in it |
 | how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction | steps, blows, and all else that needs the game to run |
 | characters and their motions, compared with the game bone by bone; the player stands where a map begins | walking, a camera that follows; hair and cloth that swing |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
@@ -59,7 +59,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/asset_catalogue.md](docs/formats/asset_catalogue.md) | every file type in the game, with counts |
 | [docs/formats/sound_banks.md](docs/formats/sound_banks.md) | sound packages, banks, sound in space and Wwise's Vorbis |
 | [docs/sound_in_maps.md](docs/sound_in_maps.md) | what a map asks the sound engine for, and from where it is heard |
-| [docs/formats/global_illumination.md](docs/formats/global_illumination.md) | Enlighten's systems and probe sets, lightmap UVs, albedo; how a lightmap is solved |
+| [docs/formats/global_illumination.md](docs/formats/global_illumination.md) | Enlighten's systems and probe sets, lightmap UVs, albedo; how lightmaps and probes are solved |
 | [docs/formats/audio_movies_text.md](docs/formats/audio_movies_text.md) | sound, movies and text |
 
 ## Building
@@ -114,7 +114,7 @@ capgras --game "<game folder>" --textures
 capgras --game "<game folder>" --texture chara/boss/tkh/tkh020/tex_tkh020
 ```
 
-And it shows a map with its lamps, its sun and their shadows, so far without the sky and whoever lives there. W, A, S, D and the
+And it shows a map with its lamps, its sky, its sun and their shadows, so far without whoever lives there. W, A, S, D and the
 arrows or a pad fly through it, Page Up and Page Down lift the camera, Shift is faster; 1 to 6 show the parts of the G-buffer, 8 the
 finished picture, 0 a lamp of ours:
 
@@ -162,7 +162,7 @@ whole game from the disk.
 | `src/libtp/` | the engine's code, rebuilt; the folders follow its namespaces |
 | `src/game/` | the game's own classes |
 | `src/wwise/` | the sound engine the game licenses, rebuilt from the game's own program |
-| `src/enlighten/` | the global illumination the game licenses, rebuilt the same way; so far it reads its files and solves lightmaps |
+| `src/enlighten/` | the global illumination the game licenses, rebuilt the same way: it reads its files and solves lightmaps and probes; the probes do not reach the picture yet |
 | `src/capgras/` | our own helpers |
 | `programs/capgras/` | the game's program |
 | `programs/capgras_files/` | the file tool |
