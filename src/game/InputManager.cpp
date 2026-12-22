@@ -186,17 +186,16 @@ void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mou
     m_MenuInput.m_StickLeft = GetStickBits(Before, Now, STICK_LEFT);
     m_MenuInput.m_StickRight = GetStickBits(Before, Now, STICK_RIGHT);
 
-    // W, A, S and D are the keys for walking in a new save; the player can change them (0x1403B3240, read).
     m_MenuInput.m_KeyDecide = GetKeyBits(m_Keyboard, KeyCode::Enter);
     m_MenuInput.m_KeyCancel = GetKeyBits(m_Keyboard, KeyCode::Escape);
     m_MenuInput.m_KeyUp = GetKeyBits(m_Keyboard, KeyCode::Up);
     m_MenuInput.m_KeyDown = GetKeyBits(m_Keyboard, KeyCode::Down);
     m_MenuInput.m_KeyLeft = GetKeyBits(m_Keyboard, KeyCode::Left);
     m_MenuInput.m_KeyRight = GetKeyBits(m_Keyboard, KeyCode::Right);
-    m_MenuInput.m_KeyForward = GetKeyBits(m_Keyboard, KeyCode::W);
-    m_MenuInput.m_KeyBack = GetKeyBits(m_Keyboard, KeyCode::S);
-    m_MenuInput.m_KeyWalkLeft = GetKeyBits(m_Keyboard, KeyCode::A);
-    m_MenuInput.m_KeyWalkRight = GetKeyBits(m_Keyboard, KeyCode::D);
+    m_MenuInput.m_KeyForward = GetKeyBits(m_Keyboard, m_WalkKeys.m_Forward);
+    m_MenuInput.m_KeyBack = GetKeyBits(m_Keyboard, m_WalkKeys.m_Back);
+    m_MenuInput.m_KeyWalkLeft = GetKeyBits(m_Keyboard, m_WalkKeys.m_Left);
+    m_MenuInput.m_KeyWalkRight = GetKeyBits(m_Keyboard, m_WalkKeys.m_Right);
 
     m_MenuInput.m_bHasAnyButton = m_MenuInput.m_bHasAnyPadButton || m_Mouse.GetPressed() != 0 || m_Keyboard.IsAnyPressed();
 }

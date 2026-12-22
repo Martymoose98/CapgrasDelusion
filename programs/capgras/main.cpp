@@ -2,9 +2,11 @@
  * @brief capgras: the reconstruction of the game's own program. It starts and boots as retail does (WinMain, 0x1400B1310, read) and
  * comes to the title screen. On request it shows textures instead.
  */
+#include <algorithm>
 #include <cfloat>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <memory>
 #include <string>
 
@@ -95,6 +97,27 @@ static TextLanguage ChooseLanguage(const Options& Chosen, const GameSaveDataMana
     return GetUserTextLanguage();
 }
 
+/** @brief The save's settings of the pad and the keyboard; without a save the input keeps those of a new one. */
+static void ApplyInputSettings(const GameSaveDataManager& Saves)
+{
+    const SystemSaveData* System = Saves.GetSystemData();
+
+    if (System == nullptr)
+    {
+        return;
+    }
+
+    const uint8_t(&Keys)[4] = System->m_WalkKeys;
+    InputManager::GetInstance().SetDecidesWithA(System->m_DecidesWithA != 0);
+
+    // A number that is no key would be damage the checksum did not find.
+    if (std::all_of(std::begin(Keys), std::end(Keys), [](uint8_t Key) { return Key <= tp::hid::kLastKeyCode; }))
+    {
+        InputManager::GetInstance().SetWalkKeys({ static_cast<tp::hid::KeyCode>(Keys[0]), static_cast<tp::hid::KeyCode>(Keys[1]),
+                                                  static_cast<tp::hid::KeyCode>(Keys[2]), static_cast<tp::hid::KeyCode>(Keys[3]) });
+    }
+}
+
 /** @brief The save's, but for the ending that the command line asks for, with its music and its 3D scene. */
 static TitleSaveInfo GetTitleInfo(const Options& Chosen, const GameSaveDataManager& Saves)
 {
@@ -120,8 +143,7 @@ public:
         : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this),
           m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves))
     {
-        const SystemSaveData* System = Saves.GetSystemData();
-        InputManager::GetInstance().SetDecidesWithA(System == nullptr || System->m_DecidesWithA != 0);
+        ApplyInputSettings(Saves);
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
         SetSound(Chosen.m_bHasSound);

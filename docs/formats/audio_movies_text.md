@@ -51,6 +51,22 @@ Sofdec `.usm` instead.
   line: its number, then Japanese, English, French, German, Italian, Spanish, Simplified Chinese, Traditional Chinese and Korean, with
   tabs between them. The class is `CTextDataMan` (0x1400d7bd0; the name is in one of its messages). It puts the player's name in the
   place of `<NIER>`, and gives `<NoText>` for a number it does not have. In C++: `src/game/TextDataMan.h`.
+- **The windows' texts**: `InfoWindow.<language>.inw` in `snow/text/info_all`, one file a language. Rows end in `\r\n`, the 14 columns
+  are separated by tabs, and a line break inside a text is a plain `\n`. Column 0 is the number, column 4 a name, column 12 the title,
+  column 13 the text (0x140460a10). The other columns were not read. Several rows can have one number and are shown one after the
+  other. In C++: `src/game/InfoWindow.h`.
+- A window's text has tags, taken apart by 0x140462bf0 (read; names at 0x1412e2198):
+
+  | Tag | What it does |
+  |---|---|
+  | `<ALT=n>...</ALT>` | a choice. n names the row to go on with, -1 none; instead there can be a call, `<ALT=-1,<CB=name>>` |
+  | `<@ALT=n>...</ALT>` | the same, to be chosen at first |
+  | `<CANCEL=n>` | the choice of the cancel button |
+  | `<LIST=n>...</LIST>`, `<@LIST=n>` | as `ALT`, but in lines of the text (inferred) |
+  | `<SE=n>`, `<WAIT=n>`, `<ICON=n>`, `<FONT ...>...</FONT>` | a sound, a pause, a picture, a colour (from the names) |
+
+  A tag's own line break belongs to it. In the windows with buttons the marks of `<@ALT>` and `<CANCEL>` have no effect
+  ([title_screen.md](../title_screen.md), section 2.5).
 - lehieugch68's NieR Text Tool (README) is a community editor for the game's text; not tested here.
 
 ## Fonts: .bfnt (tpTandaFontSdfParam)

@@ -1423,6 +1423,7 @@ static std::vector<uint8_t> MakeSaveFile(uint32_t Endings, uint8_t SlotBits)
     System.m_TextLanguage = 4;
     System.m_DecidesWithA = 1;
     System.m_HasTitleMusic = 1;
+    File[323] = 23; // the key for walking forward
 
     const auto Sum = [](const uint8_t* Data, size_t Size)
     {
@@ -1476,6 +1477,7 @@ static void TestSaveData(void)
     TitleSaveInfo Info = Saves.GetTitleInfo();
     CHECK(Info.m_bHasSave && !Info.m_bIsNewGameLocked && !Info.m_bShowsScene && Info.m_bHasMusic);
     CHECK(Info.m_Endings == 1 && Info.m_LastSaveLanguage == 3 && Saves.GetSystemData()->m_TextLanguage == 4);
+    CHECK(Saves.GetSystemData()->m_WalkKeys[0] == static_cast<uint8_t>(tp::hid::KeyCode::W));
 
     // The way to ending E: a file of the second three, and the game's own seventh, which alone is no save for the menu.
     CHECK(Load(MakeSaveFile(8, 0x48)) == Result::Loaded);
@@ -1619,6 +1621,21 @@ static void TestInput(void)
     Pads[1].m_LeftStickY = kFarOut;
     Manager.Update(Keys, Mouse, Pads, true);
     CHECK(Input.m_StickUp == (BUTTON_PRESSED | BUTTON_HELD) && Input.m_StickDown == 0 && !Input.m_bHasAnyButton);
+
+    // The settings of the save: B decides, and other keys for walking.
+    InputManager::WalkKeys Walk;
+    Walk.m_Left = KeyCode::Home;
+    Manager.SetDecidesWithA(false);
+    Manager.SetWalkKeys(Walk);
+    Keys.reset();
+    Keys.set(static_cast<size_t>(KeyCode::Home));
+    Keys.set(static_cast<size_t>(KeyCode::D));
+    Pads[1].m_Buttons = tp::hid::PAD_B | tp::hid::PAD_START | tp::hid::PAD_RIGHT;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Input.IsDecidePressed() && !Input.IsCancelPressed() && Input.IsStartPressed());
+    CHECK(Input.m_PadRight == (BUTTON_PRESSED | BUTTON_HELD) && Input.m_PadLeft == 0);
+    CHECK((Input.m_KeyWalkLeft & BUTTON_PRESSED) != 0 && (Input.m_KeyWalkRight & BUTTON_PRESSED) != 0 && Input.m_KeyLeft == 0);
+    Manager.SetDecidesWithA(true);
 
     // Nothing counts without the window.
     Pads[1].m_Buttons = tp::hid::PAD_B;

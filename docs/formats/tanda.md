@@ -58,6 +58,9 @@ Interpolation 0 and 3 hold the value until the next key, 1 is a straight line, 2
     composition around it, not with that of the layer it moves with.
   - Position (0x14083AE20): `parent * translate(position) * rotate * scale * translate(-anchor)`.
 
+- A widget can put a composition of another file into a layer: the files have an empty composition of the same size in that place
+  (`mark` in `select.tanda`, `select_yesno_list` in `info.tanda`). Which file goes where is in the widgets' parameters.
+
 ## Drawing
 
 `tp::fwk::tanda::RenderProcessDefault` (0x140D4EBF0) writes four vertices of 72 bytes per picture (0x140065680) and joins neighbours with

@@ -37,6 +37,17 @@ public:
     void Update(const tp::hid::Keyboard::KeySet& Keys, const tp::hid::MouseRawState& Mouse,
                 const std::array<tp::hid::PadRawState, tp::hid::kPadCount>& Pads, bool IsActive);
 
+    /** @brief The player's keys for walking, which move a selection too: W, S, A and D in a new system save (0x1403B3240, read). */
+    struct WalkKeys
+    {
+        tp::hid::KeyCode m_Forward = tp::hid::KeyCode::W;
+        tp::hid::KeyCode m_Back = tp::hid::KeyCode::S;
+        tp::hid::KeyCode m_Left = tp::hid::KeyCode::A;
+        tp::hid::KeyCode m_Right = tp::hid::KeyCode::D;
+    };
+
+    void SetWalkKeys(const WalkKeys& Value) noexcept { m_WalkKeys = Value; }
+
     /** @brief The setting that exchanges A and B, 0x1411FE00E: true in a new system save. */
     void SetDecidesWithA(bool Value) noexcept { m_bDecidesWithA = Value; }
 
@@ -58,5 +69,6 @@ private:
     uint32_t m_PlayerPad = 0;                                    // 0x14443E488
     bool m_bWasInactive = true;                                  // +0x674
     bool m_bDecidesWithA = true;
+    WalkKeys m_WalkKeys;
     MenuInput m_MenuInput;                                       // +0x13F8
 };

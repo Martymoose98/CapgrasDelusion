@@ -3,7 +3,8 @@
 What the start-up logos and the main menu do, step by step, read from the PC executable on 2026-12-21. Nothing was run. How sure each
 claim is and the naming rules: [README](../README.md#how-to-read-the-notes). Class names are RTTI's; function names are ours.
 
-In C++: `src/game/TitleMenu.h` (the logic), `src/game/InputManager.h` (the input).
+In C++: `src/game/TitleMenu.h` (the logic), `src/game/InfoWindow.h` (the windows), `src/game/InputManager.h` (the input),
+`src/game/GameSaveDataManager.h` (the save, which is only read).
 
 ## 1. Who does what
 
@@ -16,6 +17,7 @@ In C++: `src/game/TitleMenu.h` (the logic), `src/game/InputManager.h` (the input
 | One button `menu_btn` | `TitleMenuButtonWidget` | vtable 0x140c073c0 |
 | The logos | `LogoBaseWidget` | vtable 0x140c07500 |
 | The black picture between the 3D scene and the menu | `CommonFadeWidget` (`ui/tanda/common/filter`) | vtable 0x140bbd210 |
+| The windows that ask or tell something | no class name; `WindowInfo2lineWidget` to `7line` for the pictures | object 0x144b24aa0 |
 | The 3D scene behind it (level, effects, camera) | `CTitleTask`, `snow::TitleBG` | vtable 0x140baafb8; not read further |
 
 `CTitleTask` has nothing to do with the menu: it loads the level "TITLE" and `effect/TITLE` (0x14042cbf0) and draws them (read).
@@ -97,20 +99,22 @@ which ends the current logo a frame later. The last 1 second has its own timer a
 - 30 seconds without: `title` closes, the black picture comes back if it was away, and a movie plays: `MOVIE_ATRACT_REPLICANT` first, then
   `MOVIE_ATRACT_GESTALT`, taking turns. Any pad button or Escape ends it. Back in state 2, `title` opens again.
 
-State 3 loads the system save, or creates one with default settings when there is none; an error shows a message and leads back to
-state 2. The main menu then comes in: `menu_list` closes, its texts change while it is hidden, and it opens again.
+State 3 loads the system save ([formats/save_data.md](formats/save_data.md)), or creates one with default settings when there is none;
+an error shows a message and leads back to state 2. When the last save was made in another text language, message 46 asks for new
+names (state 7). The main menu then comes in: `menu_list` closes, its texts change while it is hidden, and it opens again.
 
 ### 2.3 Main menu
 
 | Button | Text | Decide |
 |---|---|---|
-| 1 | New Game | `enter`; the list closes, the difficulties come in with *Normal* selected (state 6). If one of the save files is broken, a message (47) instead |
+| 1 | New Game | `enter`; the list closes, the difficulties come in with *Normal* selected (state 6). While there are save files of the way to ending E, a message (47) instead: no new game for now |
 | 2 | Load Game | `enter`; `title` closes; result 1 |
 | 3 | Settings | `enter`; `title` closes; result 2 |
-| 4 | Quit | a yes/no window (2751) with *No* preselected. Yes ends the program; No leads back to the menu |
+| 4 | Quit | a yes/no window (2751). Yes ends the program; No leads back to the menu |
 
 - **Nothing is disabled**: *Load Game* can be chosen without a save (0x1404f3230 enables all four; read).
-- The first selection is *Load Game* when there is any save, else *New Game* (0x1404ef34a).
+- The first selection is *Load Game* when any of the save files 1 to 6 is there, else *New Game* (0x1404ef34a).
+- While a message is open the menu stands still.
 - Decide always plays sound 2. The result is handed over after `title` has closed, and the music stops.
 - Cancel: the list turns into "press any button" at once, without closing; sound 7; state 2.
 
@@ -123,6 +127,38 @@ Three buttons: Easy, Normal, Hard; the fourth is empty and disabled.
   black picture comes back, result 0. Yes: the options open on top, at the settings of that mode, and the game starts when they are closed.
 - Cancel: the main menu's texts at once, with *New Game* selected; sound 7; state 5.
 
+### 2.5 The windows
+
+One object shows every window that asks or tells something, by the number of its text (0x14045f640 opens one, 0x14045f630 gives the
+answer: -1, then the number of the choice, 0 for *Yes*). The texts are in [formats/audio_movies_text.md](formats/audio_movies_text.md).
+
+| Step | What happens | Function |
+|---|---|---|
+| 1 | a frame later the window opens, with its choices but without its text; sound 11 | 0x14045e650 |
+| 2 | another frame later the text is there, at once | 0x14045e7d0, 0x140460460 |
+| 3 | after 0.25 seconds the choices count: sound 5, and the first one gets its mark | 0x14045fd60 |
+| 4 | the player chooses; sound 2 | 0x14045ff10 |
+| 5 | in the same frame the choices disappear and the window plays `close`; sound 12 | 0x14045e8d0 |
+| 6 | a frame later it is gone: the rest of `close` is never seen | 0x14045e830 |
+
+- **Yes is chosen at first.** The texts mark *No* for that (`<@ALT>`), and the text's reader notes it, but handing the choices to their
+  list sets the selection to 0 afterwards (0x140460f10, 0x140082a40).
+- **Cancel moves the selection to the second choice**, with sound 5, and the window stays. The texts' `<CANCEL=1>` is read and switched off
+  by the same function.
+- The choices stand side by side: left and right, on the D-pad, the stick, the arrow keys and the keys for walking. A press goes round
+  the end, a held direction stops there (0x1400828f0). Start decides as well (0x140089260).
+- A text without choices waits for decide, cancel, Start or a click, and shows a sign for it in the corner (`wait_icon`; 0x14045fe20).
+  It closes without a sound of its own, only with number 12.
+- **The size**: 2 to 7 lines, by the lines of the text, the choices being one (0x1404606b0). The window of 2 lines has a second place for
+  the choices, in its middle, for texts without a title.
+- **The pictures**: `info_<n>line` in `ui/tanda/window/info`; into its empty layer `select_yesno_list` goes the composition of that name
+  from `ui/tanda/window/select`, and into the layer `mark` of each of its two buttons the ink spot from `ui/tanda/common/decision_mark`.
+  A new mark plays `open`, the old one goes at once.
+
+System messages are numbers from 1 to 50 for windows of this kind (table 0x140ba0860): 46 is text 2718, 47 is text 2290.
+
+Not built: titles, several texts in a row, the colours, sounds and icons inside a text, the look of the digital world.
+
 ## 3. Input
 
 `InputManager` (0x1400772c0) turns the devices into one record per player; the sequence gets the record of the player's pad.
@@ -132,6 +168,7 @@ Each button of the record has three bits: pressed in this frame, held, released 
 |---|---|---|---|
 | Up | D-pad up, left stick above 0.2 | Up, the key for "forward" (W) | |
 | Down | D-pad down, left stick below -0.2 | Down, the key for "back" (S) | |
+| Left, right (windows) | D-pad, left stick | Left, Right, the keys for "left" and "right" (A, D) | |
 | Decide | see below | Enter | left button on the entry |
 | Cancel | see below | Escape | right button |
 
@@ -139,6 +176,7 @@ Each button of the record has three bits: pressed in this frame, held, released 
   32767, is taken off an axis only while the other axis is inside its own (0x1407c17e0).
 - **Decide and cancel on the pad** depend on a setting at 0x1411fe00e: 1 means A decides and B cancels, 0 the other way round. A new
   system save has 1 (0x1403b3840).
+- **The keys for walking** are the player's, from the system save (0x140076e40); W, S, A and D are what a new one has.
 - **Repeat** (0x1404eef50): a step when a direction is pressed, the next after 0.2 seconds, then every 0.09 seconds. The six checks
   run in this order and the first that is held wins: D-pad up, D-pad down, stick up, stick down, keys up, keys down.
 - **Wrap-around**: yes, in both directions, over the disabled entries.
@@ -193,6 +231,8 @@ The numbers are in the event names (`param/xon/sound_list`).
 | 2 | `se000002_core_sys_decide_02` | decide |
 | 5 | `se000005_core_sys_cursor_02` | the selection changed |
 | 7 | `se000007_core_sys_cancel` | cancel |
+| 11 | `se000011_core_sys_open_info` | a window opens (2.5) |
+| 12 | `se000012_core_sys_close_info` | a window closes |
 | 120022 | `se120022_core_sys_gamestart` | "press any button" was answered |
 
 The music 130200, 130210, 130220 or 130230 (`na_title_a` to `na_title_d`) starts in states 2, 5 and 6, and only when a setting
@@ -202,4 +242,5 @@ mean is inferred: the endings seen, 8 being the one that deletes the saves. The 
 ## 6. Not established
 
 - What starts the usual title music, and what `snow::TitleBG` does.
-- The texts of the system messages 46 to 50.
+- What the system messages 48 to 50 are for.
+- Whether the windows look and feel like retail's when it runs: the above was read, not compared.

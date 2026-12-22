@@ -29,17 +29,20 @@ struct SystemSaveData
     uint8_t m_DecidesWithA;      // +0x8E, 0 when A and B are exchanged
     uint8_t m_Unread8F[0x92];
     uint8_t m_HasTitleMusic;     // +0x121, the setting for the title's music after an ending
-    uint8_t m_Unread122[0x8032];
+    uint8_t m_Unread122[0x21];
+    uint8_t m_WalkKeys[4];       // +0x143, KeyCode: forward, back, left, right
+    uint8_t m_Unread147[0x800D];
     uint32_t m_Checksum;         // +0x8154, the sum of all bytes before it
 };
 
 static_assert(offsetof(SystemSaveData, m_SlotBits) == 0x6C && offsetof(SystemSaveData, m_TextLanguage) == 0x74);
 static_assert(offsetof(SystemSaveData, m_DecidesWithA) == 0x8E && offsetof(SystemSaveData, m_HasTitleMusic) == 0x121);
+static_assert(offsetof(SystemSaveData, m_WalkKeys) == 0x143);
 static_assert(offsetof(SystemSaveData, m_Checksum) == 0x8154 && sizeof(SystemSaveData) == 0x8158);
 
 /**
- * @brief Reads the player's save file. Class name from RTTI. Ours only ever reads: it opens the file for reading, leaves it to others at the
- * same time, and has no code that writes one.
+ * @brief Reads the player's save file. Class name from RTTI. Ours only ever reads: it opens the file for reading, leaves it to others at
+ * the same time, and has no code that writes one.
  */
 class GameSaveDataManager
 {

@@ -12,7 +12,8 @@ your copy of the game, through the rebuilt engine.
 | Works | Not yet |
 |---|---|
 | start-up, boot scene, archives, resource loader | the game behind the menu: a choice there ends the program |
-| logos, "press any button", main menu, difficulty, in nine languages | saves, options, the attract movie |
+| logos, "press any button", main menu, difficulty, questions and messages, in nine languages | options, the attract movie |
+| your save file: its settings and what it says about the title (read only) | loading and saving a game |
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music, looped on the frame | voices, volume settings, 3D sound |
 | the menu's 3D scene: meshes, materials, lights, water | the game's full renderer; the scene has a small one of its own |
@@ -42,6 +43,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/pack_bxon.md](docs/formats/pack_bxon.md) | PACK containers and BXON documents |
 | [docs/formats/textures.md](docs/formats/textures.md) | `.rtex` textures and their DDS conversion |
 | [docs/formats/tanda.md](docs/formats/tanda.md) | `.tanda` compositions, the user interface |
+| [docs/formats/save_data.md](docs/formats/save_data.md) | the save file, as far as the title reads it |
 | [docs/formats/meshes_materials.md](docs/formats/meshes_materials.md) | `.rmesh` meshes and materials |
 | [docs/formats/asset_catalogue.md](docs/formats/asset_catalogue.md) | every file type in the game, with counts |
 | [docs/formats/sound_banks.md](docs/formats/sound_banks.md) | sound packages, banks and Wwise's Vorbis |
@@ -69,7 +71,7 @@ The game's folder, as the programs want it, is the one with the game's `.exe` an
 ### `capgras`, the game's own program in the making
 
 It plays the start-up logos and comes to the main menu; any button skips a logo. `--start menu` goes straight there, and `--language`
-takes another one than Windows has (jp, en, fr, de, it, es, cs, ct, kr):
+takes another one than your save or Windows has (jp, en, fr, de, it, es, cs, ct, kr):
 
 ```
 capgras --game "<game folder>"
@@ -78,9 +80,12 @@ capgras --game "<game folder>" --start menu --language jp
 
 | | Keyboard | Pad | Mouse |
 |---|---|---|---|
-| choose | up and down, W and S | D-pad, left stick | point at it |
+| choose | the arrows, W, A, S and D | D-pad, left stick | point at it |
 | decide | Enter | A | left button |
 | back | Escape | B | right button |
+
+If you have played the game on this PC, the title takes the language, the buttons, the keys and the endings from your save. The save
+file is only read, never written; `--save none` leaves it alone.
 
 A new player's menu is on black and has no music, as in the game. `--ending a` to `--ending e` show it as a save sees it that has
 reached that ending: A, B, C and E have their music, and D and E a 3D scene behind the menu
