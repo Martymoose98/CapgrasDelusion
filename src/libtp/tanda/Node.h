@@ -76,12 +76,28 @@ public:
     /** @brief The properties at the owner's time, and whether the layer shows. 0x14083B140 and 0x14083AD20 (read). */
     void Evaluate(float OwnerTime, float OwnerOpacity, bool OwnerDrawn) noexcept;
 
+    /** @brief A colour over a picture, at this moment. */
+    struct Overlay
+    {
+        static constexpr uint8_t kMultiply = 4; // the only mode that is asked for (0x140060854); all others lie over the picture
+
+        uint8_t m_BlendMode = 0;
+        float m_Color[3] = {};
+        float m_Strength = 0.0f;
+    };
+
+    /** @brief The layer's own overlay, or that of the composition it is in; none further out. 0x14083A420 and 0x14083A1D0 (read). */
+    std::optional<Overlay> GetOverlay(void) const noexcept;
+
     /** @brief The matrix from the one it moves with. 0x14083AE20 (read). */
     void ComputeWorld(const Affine& Parent) noexcept;
 
 private:
+    std::optional<Overlay> GetOwnOverlay(void) const noexcept;
+
     const Layer* m_pLayer;
     CompositionNode* m_pOwner;
+    float m_OwnerTime = 0.0f;
     Vector2 m_Anchor;
     Vector2 m_Position;
     Vector2 m_Scale = { 1.0f, 1.0f };
@@ -221,6 +237,12 @@ public:
     void UpdateTree(float DeltaSeconds);
 
     float GetTime(void) const noexcept { return m_Time; }
+
+    /**
+     * @brief Takes its time from outside instead of from the clock: 0 for its beginning, 1 for its end, as the bars of gauges do. Nothing
+     * gives it back to the clock. 0x140437720 (read), where a layer gets an object that is asked for its time.
+     */
+    void SetTimeShare(const std::optional<float>& Share) noexcept { m_TimeShare = Share; }
     const std::vector<std::unique_ptr<NodeBase>>& GetChildren(void) const noexcept { return m_Children; }
 
 private:
@@ -233,6 +255,7 @@ private:
     const Composition& m_Composition;
     const Marker* m_pMarker = nullptr;
     float m_Time = 0.0f;
+    std::optional<float> m_TimeShare;
     std::vector<std::unique_ptr<NodeBase>> m_Children; // the topmost first
     std::vector<const NodeBase*> m_ChildParents;       // the node each child moves with
 };

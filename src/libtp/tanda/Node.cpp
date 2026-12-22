@@ -11,9 +11,6 @@ namespace tp::tanda
 
 static constexpr uint32_t kMaxDepth = 16; // ours: a composition that shows itself would never end
 
-/** @brief A glow or a shadow (inferred from the bit it sets, 0x14083AA80), which 0x140059860 does not ask for with pictures (read). */
-static constexpr uint32_t kTextOnlyEffect_maybe = 3;
-
 Vector2 Affine::Apply(const Vector2& Point) const noexcept
 {
     return { m_Rows[0][0] * Point.m_X + m_Rows[0][1] * Point.m_Y + m_Rows[0][2],
@@ -43,6 +40,8 @@ Affine Affine::operator*(const Affine& Inner) const noexcept
 
 void NodeBase::Evaluate(float OwnerTime, float OwnerOpacity, bool OwnerDrawn) noexcept
 {
+    m_OwnerTime = OwnerTime;
+
     if (m_pLayer != nullptr)
     {
         const Transform& Properties = *m_pLayer->m_Transform.Get();
@@ -58,6 +57,37 @@ void NodeBase::Evaluate(float OwnerTime, float OwnerOpacity, bool OwnerDrawn) no
     const bool IsInTime = m_pLayer == nullptr || (OwnerTime >= m_pLayer->m_Start && OwnerTime <= m_pLayer->m_End);
     m_WorldOpacity = OwnerOpacity * m_Opacity * m_Fade;
     m_bDrawn = OwnerDrawn && m_bVisible && IsInTime && m_WorldOpacity > 0.0f && m_Scale.m_X != 0.0f && m_Scale.m_Y != 0.0f;
+}
+
+std::optional<NodeBase::Overlay> NodeBase::GetOwnOverlay(void) const noexcept
+{
+    if (m_pLayer == nullptr)
+    {
+        return std::nullopt;
+    }
+
+    for (const fnd::RelPtr<uint32_t>& Effect : m_pLayer->m_Effects.Get())
+    {
+        if (static_cast<EffectType>(*Effect.Get()) == EffectType::ColorOverlay)
+        {
+            const auto& Source = *reinterpret_cast<const ColorOverlay*>(Effect.Get());
+            Overlay Found;
+            Found.m_BlendMode = tanda::Evaluate(Source.m_BlendMode, m_OwnerTime);
+            Found.m_Strength = tanda::Evaluate(Source.m_Strength, m_OwnerTime);
+            tanda::Evaluate(Source.m_Color, m_OwnerTime, Found.m_Color);
+
+            return Found;
+        }
+    }
+
+    return std::nullopt;
+}
+
+std::optional<NodeBase::Overlay> NodeBase::GetOverlay(void) const noexcept
+{
+    const std::optional<Overlay> Own = GetOwnOverlay();
+
+    return Own || m_pOwner == nullptr ? Own : static_cast<const NodeBase*>(m_pOwner)->GetOwnOverlay();
 }
 
 void NodeBase::ComputeWorld(const Affine& Parent) noexcept
@@ -224,9 +254,9 @@ static std::unique_ptr<NodeBase> CreateNode(const Layer& Source, CompositionNode
 {
     for (const fnd::RelPtr<uint32_t>& Effect : Source.m_Effects.Get())
     {
-        if (*Effect.Get() != kTextOnlyEffect_maybe)
+        if (static_cast<EffectType>(*Effect.Get()) != EffectType::ColorOverlay || Source.m_Type == LayerType::Text)
         {
-            capgras::NotBuilt(0x14083A1D0, "the effects of UI layers: fill, gradient, hue and saturation");
+            capgras::NotBuilt(0x14083A630, "most effects of UI layers: masks, gradients, hue and saturation, glows and shadows");
         }
     }
 
@@ -345,6 +375,14 @@ bool CompositionNode::IsAtMarker(const char* Name) const noexcept
 
 void CompositionNode::Update(float DeltaSeconds)
 {
+    if (m_TimeShare)
+    {
+        static constexpr float kBeforeEnd = 1.0f / 65536.0f; // 0x140AC0710: the end itself is the beginning again
+
+        m_Time = m_Composition.m_Start + (m_Composition.m_End - kBeforeEnd - m_Composition.m_Start) * *m_TimeShare;
+        return;
+    }
+
     const float Time = m_Time + DeltaSeconds;
 
     if (m_pMarker == nullptr)

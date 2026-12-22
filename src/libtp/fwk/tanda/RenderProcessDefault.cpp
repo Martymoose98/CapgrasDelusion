@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <functional>
+#include <iterator>
+#include <optional>
 
 #include "capgras/Log.h"
 #include "libtp/gx/ResShader.h"
@@ -207,6 +210,45 @@ void RenderProcessDefault::Add(const tp::tanda::CompositionNode& Root)
     }
 }
 
+void RenderProcessDefault::AddWithOverlay(const Quad& Picture, const tp::tanda::NodeBase& Node)
+{
+    using Overlay = tp::tanda::NodeBase::Overlay;
+
+    const std::optional<Overlay> Cover = Node.GetOverlay();
+
+    if (!Cover)
+    {
+        Add(Picture);
+        return;
+    }
+
+    // Only at its full strength it is multiplied; else, whatever the mode, it lies over the picture.
+    if (Cover->m_BlendMode == Overlay::kMultiply && Cover->m_Strength >= 1.0f)
+    {
+        Quad Colored = Picture;
+
+        for (Vertex& Corner : Colored.m_Corners)
+        {
+            std::transform(std::begin(Cover->m_Color), std::end(Cover->m_Color), Corner.m_Color, Corner.m_Color, std::multiplies<float>());
+        }
+
+        Add(Colored);
+        return;
+    }
+
+    Quad Layer = Picture;
+
+    for (Vertex& Corner : Layer.m_Corners)
+    {
+        std::copy(std::begin(Cover->m_Color), std::end(Cover->m_Color), Corner.m_Color);
+        Corner.m_Color[3] *= Cover->m_Strength;
+        Corner.m_Flags |= VertexFlag_Tint;
+    }
+
+    Add(Picture);
+    Add(Layer);
+}
+
 /** @brief 0x140059860 with 0x140065680 (read): the sprite's rectangle through the node's matrix, white, with its opacity. */
 void RenderProcessDefault::AddSprite(const tp::tanda::SpriteNode& Node)
 {
@@ -237,7 +279,7 @@ void RenderProcessDefault::AddSprite(const tp::tanda::SpriteNode& Node)
         Corner.m_Color[3] = Node.GetOpacity();
     }
 
-    Add(Picture);
+    AddWithOverlay(Picture, Node);
 }
 
 /** @brief A picture cut out along its corners: a fan of triangles from the first one, two to a quad. Ours; retail's was not read. */
@@ -280,7 +322,7 @@ void RenderProcessDefault::AddSpriteShape(const tp::tanda::SpriteShapeNode& Node
             New.m_Color[3] = Node.GetOpacity();
         }
 
-        Add(Picture);
+        AddWithOverlay(Picture, Node);
     }
 }
 

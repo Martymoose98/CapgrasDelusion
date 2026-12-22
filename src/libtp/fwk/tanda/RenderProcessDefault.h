@@ -65,6 +65,9 @@ public:
     void Add(const tp::tanda::CompositionNode& Root);
     void Add(const Quad& Picture);
 
+    /** @brief With the colour that lies over its layer. 0x140060830 and 0x14005AA09 (read). */
+    void AddWithOverlay(const Quad& Picture, const tp::tanda::NodeBase& Node);
+
     /** @brief Copies that must happen outside a pass, before Record. */
     void RecordUploads(rhi::CommandList& Commands);
 
