@@ -146,6 +146,12 @@ public:
     virtual void MoveWeapon(float /*Seconds*/) noexcept {}
     virtual bool MayDraw(void) const noexcept { return true; }
 
+    /** @brief During this action the weapon hangs on other bones; an empty name stands for the place of the actor. */
+    virtual void SetWeaponBones(const char* /*InHand*/, const char* /*Away*/) {}
+
+    /** @brief Whether it keeps an eye on somebody, whom the player has chosen. 0x1406BFB40 (read). Not built: whom. */
+    virtual bool IsLockedOn(void) const noexcept { return false; }
+
     /** @brief What turns its head, or null. */
     virtual player_neck_controller* GetNeck(void) noexcept { return nullptr; }
 

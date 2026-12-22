@@ -51,6 +51,10 @@ public:
     /** @brief How much is covered, 0 to 1. */
     float GetCover(void) const noexcept { return m_Cover / kCovered; }
     Colour GetColour(void) const noexcept { return m_Colour; }
+
+    /** @brief The same as it will be, and whether it is on its way there. */
+    float GetCoverToCome(void) const noexcept { return m_Goal / kCovered; }
+    bool IsMoving(void) const noexcept { return m_bIsMoving; }
     bool IsWhite(void) const noexcept { return m_Colour == Colour::White || m_Colour == Colour::OtherWhite; }
 
 private:

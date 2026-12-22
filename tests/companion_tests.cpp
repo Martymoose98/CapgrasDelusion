@@ -12,6 +12,8 @@
 #include "game/ActorWhiteBook.h"
 #include "game/CActor.h"
 #include "game/GameProgress.h"
+#include "game/HeadLook.h"
+#include "game/ModelParts.h"
 #include "game/PlayerNeckController.h"
 #include "game/PartPlace.h"
 #include "game/WeaponMan.h"
@@ -303,8 +305,95 @@ static void TestLinear(void)
     CHECK(IsNear(Value.m_Value, 0.8f));
 }
 
+/** @brief The heads of people. What they turn to is in front of a head at the origin that looks along z. */
+static void TestHeads(void)
+{
+    static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
+    static constexpr CMatrix kHead;
+
+    const auto GetPlace = [](float Degrees)
+    {
+        const float Angle = Degrees * kRadiansPerDegree;
+
+        return CVector{ 2.0f * sinf(Angle), 0.0f, 2.0f * cosf(Angle) };
+    };
+
+    const auto LookFor = [](HeadLook& Look, const CVector& Place, int32_t Frames)
+    {
+        bool Looks = true;
+
+        for (int32_t i = 0; i < Frames; ++i)
+        {
+            Look.Reset(false);
+            Looks = Look.LookAt(Place, HeadLook::Priority::Seen, kHead, false);
+            Look.Update(kFrame);
+        }
+
+        return Looks;
+    };
+
+    HeadLook Look;
+
+    // A tenth of the way in a frame, to the left.
+    CHECK(LookFor(Look, GetPlace(30.0f), 1));
+    CHECK(IsNear(Look.GetYaw(), 3.0f * kRadiansPerDegree));
+
+    // No further than 55 degrees, and not at all for what is more than 100 degrees to the side.
+    CHECK(LookFor(Look, GetPlace(90.0f), 240));
+    CHECK(IsNear(Look.GetYaw(), 55.0f * kRadiansPerDegree));
+    CHECK(!LookFor(Look, GetPlace(110.0f), 240));
+    CHECK(fabsf(Look.GetYaw()) < 0.001f);
+
+    // Who is led turns there all the same.
+    Look.Reset(true);
+    CHECK(Look.LookAt(GetPlace(110.0f), HeadLook::Priority::Script, kHead, true));
+
+    // The more important goes first, in whatever order they come.
+    CHECK(Look.LookAt(GetPlace(-30.0f), HeadLook::Priority::Seen, kHead, false));
+    Look.Update(kFrame);
+    CHECK(Look.GetYaw() > 0.0f && Look.GetPriority() == HeadLook::Priority::Script);
+
+    // Only a led head takes whom it is given.
+    CActor Other;
+    Look.SetTarget(&Other);
+    Look.KeepLooking(1.0f);
+    CHECK(Look.GetLast() == nullptr);
+    Look.SetLed(true);
+    Look.SetTarget(&Other);
+    Look.KeepLooking(1.0f);
+    CHECK(Look.GetLast() == &Other);
+}
+
+/** @brief One place with two bones that share it, and files that are damaged. */
+static void TestModelParts(void)
+{
+    struct
+    {
+        CcfHeader m_Header;
+        CcfHeader::Number m_Number;
+        CcfHeader::Part m_Part;
+    } File = {};
+
+    memcpy(File.m_Header.m_Magic, "CCF\1", sizeof(File.m_Header.m_Magic));
+    File.m_Header.m_Count = 1;
+    File.m_Header.m_Parts = offsetof(decltype(File), m_Part);
+    File.m_Number.m_Number = ModelParts::Number_Head;
+
+    const auto Read = [&File](size_t Size) { return ModelParts({ reinterpret_cast<const uint8_t*>(&File), Size }); };
+
+    CHECK(Read(sizeof(File)).Find(ModelParts::Number_Head) == 0);
+    CHECK(Read(sizeof(File)).Find(ModelParts::Number_LeftHand) == ModelParts::kNone);
+    CHECK(Read(sizeof(File) - 1).GetCount() == 0);
+    CHECK(Read(0).GetCount() == 0);
+
+    File.m_Header.m_Parts = 0xFFFFFFFF;
+    CHECK(Read(sizeof(File)).GetCount() == 0);
+}
+
 int main(void)
 {
+    TestHeads();
+    TestModelParts();
     TestLinear();
     TestBook();
     TestNeck();

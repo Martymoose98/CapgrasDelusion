@@ -105,8 +105,10 @@ void CActorHumanNpc::PlayForScript(int32_t Motion, int32_t Count, const char* pF
     }
 }
 
-bool CActorHumanNpc::ExecuteThird(float /*Seconds*/)
+bool CActorHumanNpc::ExecuteThird(float Seconds)
 {
+    m_HeadLook.Choose(Seconds, GetPartPlace(ModelParts::Number_Head));
+
     if (!m_bWaitsForEnd || (m_ScriptMotion != tp::mot::MotionPackages::kNoMotion && !GetMotion().GetChannel(0)->HasEnded()))
     {
         return true;

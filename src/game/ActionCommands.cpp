@@ -11,6 +11,7 @@
 #include "game/GameProgress.h"
 #include "game/PlayableManager.h"
 #include "game/PlayerNeckController.h"
+#include "game/ScreenFade.h"
 #include "game/WeaponMan.h"
 
 namespace snow
@@ -203,11 +204,54 @@ static void SetNeckSpeed(ActionCommandExecutorBase& Executor, const ActionComman
     }
 }
 
+static void SetMotionShare(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Rate = Command.As<command::SetBonePhysicsRate>();
+
+    if (Rate.m_Scope <= static_cast<uint8_t>(ActorActionModel::Scope::State))
+    {
+        GetActor(Executor).SetMotionShare(Rate.m_Joint.Get(), Rate.m_MotionShare, Rate.m_Seconds,
+                                          static_cast<ActorActionModel::Scope>(Rate.m_Scope));
+    }
+}
+
+static void AttachWeapon(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Bones = Command.As<command::ChangeWeaponAttach>();
+    GetActor(Executor).SetWeaponBones(Bones.m_InHand.Get(), Bones.m_Away.Get());
+}
+
 static void SetNeckToBook(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
     if (player_neck_controller* const pNeck = GetActor(Executor).GetNeck())
     {
         pNeck->SetLooksAtBook(Command.As<command::NeckRotationToWhiteBook>().m_bActive != 0);
+    }
+}
+
+static void CallForLockOn(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Lists = Command.As<command::CallListByLockOn>();
+    Executor.Call(GetActor(Executor).IsLockedOn() ? Lists.m_Locked.Get() : Lists.m_Not.Get());
+}
+
+static void CallForFade(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Lists = Command.As<command::CallListByFade>();
+    const ScreenFade& Fade = ScreenFade::GetInstance();
+
+    if (Fade.GetCover() >= 1.0f && Fade.HasSettled())
+    {
+        Executor.Call(Lists.m_Covered.Get());
+    }
+    else if (!Fade.IsMoving() && (Fade.GetCover() == 0.0f || !Fade.HasSettled()))
+    {
+        Executor.Call(Lists.m_Clear.Get());
+    }
+    else
+    {
+        const float ToCome = Fade.GetCoverToCome();
+        Executor.Call(ToCome >= 1.0f ? Lists.m_Covers.Get() : ToCome > 0.0f ? Lists.m_Clear.Get() : Lists.m_Clears.Get());
     }
 }
 
@@ -532,7 +576,6 @@ static constexpr char kInputDirection[] = "actions that hold the stick's directi
 static constexpr char kCancel[] = "what may cut an action short, beside walking (ActionCancel)";
 static constexpr char kFootSteps[] = "steps and what they leave behind (FootStepReserve)";
 static constexpr char kFeet[] = "feet that find the ground (FootIKType)";
-static constexpr char kBones[] = "how cloth and hair swing during an action (SetBonePhysicsRate)";
 static constexpr char kDamage[] = "whether the player can be hurt during an action (DamageHitStatus)";
 static constexpr char kEffect[] = "effects of an action (Effect)";
 static constexpr char kSound[] = "sounds of an action (Sound)";
@@ -565,6 +608,10 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::PlayMotionByWeaponKind::kType] = &PlayMotionOfKind;
     Handlers[command::NeckRotationActive::kType] = &SetNeckActive;
     Handlers[command::NeckRotationSpeedRate::kType] = &SetNeckSpeed;
+    Handlers[command::CallListByLockOn::kType] = &CallForLockOn;
+    Handlers[command::CallListByFade::kType] = &CallForFade;
+    Handlers[command::SetBonePhysicsRate::kType] = &SetMotionShare;
+    Handlers[command::ChangeWeaponAttach::kType] = &AttachWeapon;
     Handlers[command::CallListByMagic::kType] = &CallForMagic;
     Handlers[command::CallListBySideOfBook::kType] = &CallForSideOfBook;
     Handlers[command::NeckRotationToWhiteBook::kType] = &SetNeckToBook;
@@ -593,7 +640,6 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[105] = &DoNothing<0x140677BD0, kCancel>;
     Handlers[108] = &DoNothing<0x14067B8B0, kFootSteps>;
     Handlers[109] = &DoNothing<0x14067B7D0, kFeet>;
-    Handlers[118] = &DoNothing<0x14067EB70, kBones>;
     Handlers[131] = &DoNothing<0x14067B360, kDamage>;
     Handlers[139] = &DoNothing<0x14067BDC0, kEffect>;
     Handlers[142] = &DoNothing<0x14067DD90, kSound>;

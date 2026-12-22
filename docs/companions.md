@@ -4,7 +4,7 @@ What hangs on the player, what the head turns to, and what flies along. The bone
 [formats/swinging_bones.md](formats/swinging_bones.md), the player's own steps in
 [startup_and_entities.md](startup_and_entities.md#43-the-player), the lists of commands that draw a weapon in
 [formats/actions.md](formats/actions.md). In C++: `src/game/WeaponMan.*`, `CActorWeapon.*`, `WeaponSpec.h`, `PartPlace.*`,
-`PlayerNeckController.*`, `LerpParameter.h`, `ActorWhiteBook.*`, `BookSpec.h`, and `ScriptCommandsCompanions.cpp` for the scripts' commands.
+`PlayerNeckController.*`, `HeadLook.*`, `LerpParameter.h`, `ActorWhiteBook.*`, `BookSpec.h`, and `ScriptCommandsCompanions.cpp` for the scripts' commands.
 How sure each claim is: [README](../README.md#how-to-read-the-notes).
 
 `capgras --view A_CENTER_VILLAGE_01 --entrance 1 --book` shows all three, `--weapon 21,drawn` with another weapon. Not built yet: those
@@ -84,6 +84,19 @@ begins softly. The turn is about two axes of the bone `HEAD`, z for up and down 
 Not built: 2 and 4, for which there are no talks and fights yet; 3; the body that turns after what is locked on to (0x1406C0FF0), the
 feet that find the ground (0x1406C02A0) and the first Nier's collar, which gives way to his head (0x1406C1530).
 
+**The heads of people** (`HeadLook`, +0x15720 of a person) are another thing, without a class name. Somebody whom a talk or a script leads
+looks at the other one or at a point; everybody else looks at whom they notice, and after a talk for 0.3 s and on at whom they spoke with,
+until they do not see them, if the head is let go in the same frame (0x1401989D0, 0x14019C720). What is more than 100 degrees to the side or 80 up or down is not looked at, unless
+the head is led. The turn ends at 55 degrees to the side; up and down at 50, and at 10 for what is 40 degrees to the side or more
+(0x1401EE540, 0x1401EC5E0). In each sixtieth of a second it goes a tenth of the way (0x14015F550). The way is measured from the head as it is
+already turned (0x140197710, 0x140151F80), so it comes to rest half-way there: at somebody 60 degrees to the side a head turns by 30.
+
+Compared with the game's own code (measured): 7,500 steps in five runs, with random heads, places, ranks and rates. The greatest difference is
+1.2e-7 radians, and whether they look at a place at all is the same in every step.
+
+Not built: whom they notice; that they nod (+0x15860); the state in which they turn faster and the angles are measured from the body
+(0x1401F0D60); the kinds of people who never turn (0x1401EE540).
+
 ## 3. The book
 
 `snow::ActorWhiteBook` (vtable 0x140C7EA48, made by 0x140636F40, read) belongs to `PlayableManager`, like the player, and has its turn after
@@ -134,7 +147,8 @@ spells; the places that a scene (0x14063AE30) or a spell (0x14063B2F0) gives; th
 and `_SetWeaponAppearInAir` put the weapon in the hand or away, `_SetWeaponDraw` hides it, `_PlayerWeaponAppearActionEnable` keeps the
 actions from drawing it. For the head: `_SetNeckRotateActive`, `_SetPlayerProhibitNeckControl`, `_SetNeckRotateForcePoint` and
 `_ResetNeckRotateForcePoint` for one point before all else, `_SetNeckRotateTargetPoint`, `_EraseNeckRotateTargetPoint` and
-`_ClearNeckRotateTargetPoint` for the points of a map. `_SetUniqueActorResetPhysicalBone` hangs up anew what swings.
+`_ClearNeckRotateTargetPoint` for the points of a map. `_SetUniqueActorNeckRotateTargetPoint` and `_EraseUniqueActorTargetPoint` give a
+person of the story a point to look at. `_SetUniqueActorResetPhysicalBone` hangs up anew what swings.
 
 For the book: `_SetHaveWhiteBook`, `_ForceActivateMagicBookModel` and `_ResetActivateMagicBookModel` say whether it is there,
 `_SetWhiteBookLocation` and `_SetWhiteBookChangeLocationDisable` on which side and whether it may change it,

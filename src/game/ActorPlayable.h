@@ -1,5 +1,9 @@
 #pragma once
 
+#include <array>
+#include <optional>
+#include <string>
+
 #include "game/ActorActionBody.h"
 #include "game/LerpParameter.h"
 #include "game/PlayerNeckController.h"
@@ -41,7 +45,7 @@ public:
     void SetParts(const PlayerParts* pOfClothes, const PlayerParts* pCommon) noexcept;
 
     /** @brief One of the places in the world; its own for one that there is not. 194: 0x1406BB070 (read). */
-    tp::K_MATH::CMatrix GetPartPlace(int32_t Number) const noexcept;
+    tp::K_MATH::CMatrix GetPartPlace(int32_t Number) const noexcept override;
 
     /** @brief Where its weapon is now, in the hand or on the back. 0x1406BBF20 (read). */
     tp::K_MATH::CMatrix GetWeaponPlace(void) const noexcept;
@@ -49,6 +53,9 @@ public:
     /** @brief Takes the weapon in the hand or puts it away. +0x6BA51. */
     void SetWeaponInHand(bool Value) noexcept override { m_bHasWeaponInHand = Value; }
     bool HasWeaponInHand(void) const noexcept { return m_bHasWeaponInHand; }
+
+    /** @brief 0x14067AE90 (read). */
+    void SetWeaponBones(const char* InHand, const char* Away) override;
 
     /** @brief From where it is now the weapon goes to its other place within some seconds. 0x1406CDDD0 (read). */
     void MoveWeapon(float Seconds) noexcept override;
@@ -115,6 +122,8 @@ protected:
 private:
     const PlayerPart* FindPart(int32_t Number) const noexcept;
 
+    tp::K_MATH::CMatrix GetWeaponBase(void) const noexcept;
+
     /** @brief The head with the axes of an actor. 280: 0x1401552B0 (read). */
     tp::K_MATH::CMatrix GetHeadPlace(void) const noexcept;
 
@@ -127,6 +136,7 @@ private:
     const PlayerParts* m_pPartsOfClothes = nullptr;                     // +0x64020
     const PlayerParts* m_pParts = nullptr;                              // +0x64018
     bool m_bHasWeaponInHand = false;                                    // +0x6BA51
+    std::optional<std::array<std::string, 2>> m_WeaponBones;            // of the work of a ChangeWeaponAttach: in the hand, and away
     bool m_bShowsWeapon = true;                                         // +0x6BA52
     bool m_bMayDraw = true;                                             // +0x6BBF2, the other way round
     bool m_bProhibitsNeck = false;                                      // +0x6BA58

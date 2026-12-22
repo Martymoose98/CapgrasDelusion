@@ -1,5 +1,6 @@
 #include "game/ScriptCommands.h"
 
+#include "game/CActorHumanNpc.h"
 #include "game/GameProgress.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
@@ -246,6 +247,26 @@ static void SetShootingMode(ScriptCall& Call)
     }
 }
 
+// ---- the heads of people ------------------------------------------------------------------------------------------------------------------
+
+/** @brief 0x140703540 (read): a person, a place, and how fast the head turns there. */
+static void LetPersonLook(ScriptCall& Call)
+{
+    if (CActorHumanNpc* const pPerson = ScriptActors::GetInstance().FindPerson(Call.GetInt(0)))
+    {
+        pPerson->GetHeadLook().LookAtPoint({ Call.GetFloat(1), Call.GetFloat(2), Call.GetFloat(3) }, Call.GetFloat(4));
+    }
+}
+
+/** @brief 0x1406E8EE0 (read). */
+static void StopPersonLooking(ScriptCall& Call)
+{
+    if (CActorHumanNpc* const pPerson = ScriptActors::GetInstance().FindPerson(Call.GetInt(0)))
+    {
+        pPerson->GetHeadLook().StopLookingAtPoint();
+    }
+}
+
 // ---- the bones that swing ---------------------------------------------------------------------------------------------------------------
 
 /** @brief 0x140703D60 (read): whose they are, and whether they come to rest before they are seen, with those of the weapon. */
@@ -286,6 +307,8 @@ static constexpr ScriptCommand kCompanionCommands[] = {
     { "_SetNeckRotateTargetPoint", &AddNeckPoint },
     { "_SetPlayerProhibitNeckControl", &ProhibitNeck },
 
+    { "_EraseUniqueActorTargetPoint", &StopPersonLooking },
+    { "_SetUniqueActorNeckRotateTargetPoint", &LetPersonLook },
     { "_SetUniqueActorResetPhysicalBone", &ResetBones },
 
     { "_ForceActivateMagicBookModel", &ForceBook },
