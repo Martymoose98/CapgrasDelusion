@@ -26,7 +26,8 @@ static int32_t PrintUsage(void)
          "capgras_files extract <game folder> <name> <out>  one file, unpacked, as a PACK\n"
          "capgras_files levels  <game folder>               reads every level and looks for all it names\n"
          "capgras_files scripts <game folder> [name]        runs every script, or one, until its map is set up;\n"
-         "                                                  <name> --trace prints every command it calls\n"
+         "                                                  <name> --trace prints every command it calls; --walk goes\n"
+         "                                                  to every place of a map and says which lead to another\n"
          "capgras_files verify  <game folder> [--full]      opens every file and counts; --full unpacks every byte");
 
     return kExitUsage;
@@ -232,8 +233,10 @@ static int32_t Run(int32_t ArgumentCount, char** Arguments)
     const bool IsList = strcmp(Command, "list") == 0 && ArgumentCount <= 4;
     const bool IsInfo = strcmp(Command, "info") == 0 && ArgumentCount == 4;
     const bool IsLevels = strcmp(Command, "levels") == 0 && ArgumentCount == 3;
-    const bool IsTraced = strcmp(Command, "scripts") == 0 && ArgumentCount == 5 && strcmp(Arguments[4], "--trace") == 0;
-    const bool IsScripts = IsTraced || (strcmp(Command, "scripts") == 0 && ArgumentCount <= 4);
+    const char* const LastArgument = Arguments[ArgumentCount - 1];
+    const bool IsTraced = strcmp(Command, "scripts") == 0 && ArgumentCount == 5 && strcmp(LastArgument, "--trace") == 0;
+    const bool IsWalk = strcmp(Command, "scripts") == 0 && ArgumentCount <= 5 && strcmp(LastArgument, "--walk") == 0;
+    const bool IsScripts = IsTraced || IsWalk || (strcmp(Command, "scripts") == 0 && ArgumentCount <= 4);
     const bool IsFullVerify = strcmp(Command, "verify") == 0 && ArgumentCount == 4 && strcmp(Arguments[3], "--full") == 0;
     const bool IsVerify = IsFullVerify || (strcmp(Command, "verify") == 0 && ArgumentCount == 3);
     const bool IsExtract = strcmp(Command, "extract") == 0 && ArgumentCount == 5;
@@ -267,7 +270,10 @@ static int32_t Run(int32_t ArgumentCount, char** Arguments)
 
     if (IsScripts)
     {
-        return CheckScripts(Installed, ArgumentCount >= 4 ? Arguments[3] : "", IsTraced) ? 0 : kExitFailure;
+        const bool HasName = ArgumentCount >= 4 && strncmp(Arguments[3], "--", 2) != 0;
+        const ScriptCheck What = IsWalk ? ScriptCheck::Walk : IsTraced ? ScriptCheck::Trace : ScriptCheck::SetUp;
+
+        return CheckScripts(Installed, HasName ? Arguments[3] : "", What) ? 0 : kExitFailure;
     }
 
     if (IsVerify)

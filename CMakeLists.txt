@@ -550,6 +550,8 @@ target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 add_library(game STATIC
     src/game/ActionCommands.cpp
     src/game/ActionCommands.h
+    src/game/ActionTargets.cpp
+    src/game/ActionTargets.h
     src/game/ActorActionBody.cpp
     src/game/ActorActionBody.h
     src/game/ActorActionModel.cpp
@@ -603,10 +605,12 @@ add_library(game STATIC
     src/game/EnvironmentAreas.h
     src/game/GameApplication.cpp
     src/game/GameApplication.h
+    src/game/GameProgress.cpp
+    src/game/GameProgress.h
+    src/game/GameSaveData.cpp
+    src/game/GameSaveData.h
     src/game/GameSaveDataManager.cpp
     src/game/GameSaveDataManager.h
-    src/game/GameFlags.cpp
-    src/game/GameFlags.h
     src/game/GroundMaterials.cpp
     src/game/GroundMaterials.h
     src/game/InfoWindow.cpp
@@ -635,11 +639,15 @@ add_library(game STATIC
     src/game/SceneBoot.h
     src/game/SceneSurroundings.cpp
     src/game/SceneSurroundings.h
+    src/game/ScreenFade.cpp
+    src/game/ScreenFade.h
     src/game/ScriptCallbacks.cpp
     src/game/ScriptCallbacks.h
-    src/game/ScriptCommands.cpp
     src/game/ScriptCommands.h
+    src/game/ScriptCommandsFlow.cpp
+    src/game/ScriptCommandsProgress.cpp
     src/game/ScriptCommandsSound.cpp
+    src/game/ScriptCommandsWorld.cpp
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
     src/game/ScriptSounds.cpp

@@ -5228,7 +5228,7 @@ static void TestTurnByCamera(void)
     CHECK(IsNear(Down, Up) && IsNear(tp::K_MATH::GetLength(Down), 1.0f) && Down.m_X < 0.0f && Down.m_Z > 0.0f);
 }
 
-/** @brief The sticks and the button of the game, out of the devices. */
+/** @brief The sticks and the buttons of the game, out of the devices. */
 static void TestPlayerInput(void)
 {
     using tp::hid::KeyCode;
@@ -5247,8 +5247,9 @@ static void TestPlayerInput(void)
     CHECK(IsNear(Input.m_Move.m_X, sqrtf(0.5f)) && IsNear(Input.m_Move.m_Y, sqrtf(0.5f)) && Input.m_bJumpPressed);
     Keys.reset(static_cast<size_t>(KeyCode::D));
     Keys.set(static_cast<size_t>(KeyCode::Alt));
+    Keys.set(static_cast<size_t>(KeyCode::F));
     Manager.Update(Keys, {}, Pads, true);
-    CHECK(Input.m_Move.m_X == 0.0f && Input.m_Move.m_Y > 0.1f && Input.m_Move.m_Y < 0.5f && !Input.m_bJumpPressed);
+    CHECK(Input.m_Move.m_X == 0.0f && Input.m_Move.m_Y > 0.1f && Input.m_Move.m_Y < 0.5f && !Input.m_bJumpPressed && Input.m_bUsePressed);
 
     // The pad's stick is all the way out a little before its rim.
     static constexpr int32_t kNearRim = 31000;
@@ -5258,7 +5259,7 @@ static void TestPlayerInput(void)
     Pads[0].m_LeftStickX = -kNearRim;
     Pads[0].m_RightStickX = kNearRim;
     Manager.Update(Keys, {}, Pads, true);
-    CHECK(Input.m_Move.m_X == -1.0f && Input.m_Look.m_X > 0.5f && Input.m_bJumpPressed);
+    CHECK(Input.m_Move.m_X == -1.0f && Input.m_Look.m_X > 0.5f && Input.m_bJumpPressed && !Input.m_bUsePressed);
 
     Manager.Update(Keys, {}, Pads, false);
     CHECK(Input.m_Move.m_X == 0.0f && Input.m_Look.m_X == 0.0f && !Input.m_bJumpPressed);

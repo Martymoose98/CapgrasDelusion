@@ -16,10 +16,10 @@ your copy of the game, through the rebuilt engine.
 | your save file: its settings and what it says about the title (read only) | loading and saving a game |
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices |
-| the menu's 3D scene, with the same renderer as the maps | the petals that fly round the weapons |
-| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky | people, enemies and effects in it |
+| the menu's 3D scene, with the same renderer as the maps | |
+| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky, flames, spray and dust | people and enemies in it |
 | how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction | steps, blows, and all else that needs the game to run |
-| the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua | most of what they call: people, doors, talks, cameras |
+| the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map | most of what they call: people, doors, talks, cameras |
 | characters and their motions, compared with the game bone by bone; the player walks, runs, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging, doors; the finer movements of the camera; hair and cloth that swing |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
@@ -135,7 +135,13 @@ walk, Alt slowly, the space bar or A jumps, once more in the air, and the mouse,
 capgras --game "<game folder>" --view a_center_village_01 --entrance 1
 ```
 
-With `--scripts` as well the map is brought by its own script, which then runs in it.
+With `--scripts` as well the map is brought by its own script, which then runs in it, and the game goes from map to map: through the ways
+out, or with F or B at a door. `--place` puts the player somewhere else as soon as the script is ready, here in front of the way out:
+
+```
+capgras --game "<game folder>" --view a_desert_field_02 --entrance 1 --scripts
+capgras --game "<game folder>" --view a_center_village_01 --entrance 1 --scripts --place -2,,-110
+```
 
 Or a character with its motions; the space bar goes on to the next one. With `--view` it stands in the map, at `--place`:
 
@@ -165,7 +171,8 @@ capgras_files verify  "<game folder>"
 
 `levels` reads the 69 levels, counts what stands in them and looks for everything they name.
 
-`scripts` runs the scripts of all 94 maps until their map would be set up, and says which of their commands are not built yet.
+`scripts` runs the scripts of all 94 maps until their map would be set up, and says which of their commands are not built yet. With
+`--walk` it goes to every place of every map and lists the 115 ways that lead to another one.
 
 `verify` opens every file and counts what is in them: 19,162 files and 107,735 entries in the base game, 473 files in the DLC. It
 unpacks only the part that holds the tables and documents. With `--full` it unpacks every byte, which takes as long as reading the

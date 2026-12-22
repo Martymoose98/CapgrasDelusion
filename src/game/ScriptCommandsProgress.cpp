@@ -1,0 +1,291 @@
+#include "game/ScriptCommands.h"
+
+#include <algorithm>
+#include <iterator>
+
+#include "capgras/Log.h"
+#include "game/CScriptMan.h"
+#include "game/CTitleTask.h"
+#include "game/GameProgress.h"
+
+/** @brief Commands about what goes into a save file: flags, counters, things, magic, the time played. */
+
+using Set = GameProgress::Set;
+
+// ---- flags and counters of the story ----------------------------------------------------------------------------------------------------
+
+/** @brief 0x1406ED0F0 and 0x1406ED9C0 (read). */
+template <Set Which>
+static void IsFlag(ScriptCall& Call)
+{
+    Call.Answer(GameProgress::GetInstance().IsFlagOn(Which, Call.GetInt(0)) ? 1 : 0);
+}
+
+/** @brief 0x1406E9B40, 0x140706FD0 and their opposites (read). */
+template <Set Which, bool IsOn>
+static void SetFlag(ScriptCall& Call)
+{
+    GameProgress::GetInstance().SetFlag(Which, Call.GetInt(0), IsOn);
+}
+
+/** @brief From the first to the last, both included. 0x1406E9B70 (read) and those like it. */
+template <Set Which, bool IsOn>
+static void SetFlags(ScriptCall& Call)
+{
+    for (int32_t Flag = Call.GetInt(0); Flag <= Call.GetInt(1); ++Flag)
+    {
+        GameProgress::GetInstance().SetFlag(Which, Flag, IsOn);
+    }
+}
+
+/** @brief Whether all of them are on, from the first to the last; none at all is no. 0x1406ED150 (read). */
+static void AreGameFlags(ScriptCall& Call)
+{
+    bool AreOn = Call.GetInt(0) <= Call.GetInt(1);
+
+    for (int32_t Flag = Call.GetInt(0); Flag <= Call.GetInt(1); ++Flag)
+    {
+        AreOn = AreOn && GameProgress::GetInstance().IsFlagOn(Set::Game, Flag);
+    }
+
+    Call.Answer(AreOn ? 1 : 0);
+}
+
+template <Set Which>
+static void GetCounter(ScriptCall& Call)
+{
+    Call.Answer(GameProgress::GetInstance().GetCounter(Which, Call.GetInt(0)));
+}
+
+template <Set Which>
+static void SetCounter(ScriptCall& Call)
+{
+    GameProgress::GetInstance().SetCounter(Which, Call.GetInt(0), Call.GetInt(1));
+}
+
+template <Set Which, int32_t Step>
+static void ChangeCounter(ScriptCall& Call)
+{
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.SetCounter(Which, Call.GetInt(0), Progress.GetCounter(Which, Call.GetInt(0)) + Step);
+}
+
+// ---- the save itself --------------------------------------------------------------------------------------------------------------------
+
+/** @brief 0x1406E4490 and 0x1406F34F0 (read): what a restart of the map goes back to. */
+static void BackupProgress(ScriptCall&)
+{
+    GameProgress::GetInstance().Backup();
+}
+
+static void RestoreProgress(ScriptCall&)
+{
+    GameProgress::GetInstance().Restore();
+}
+
+static constexpr int32_t kSecondsPerMinute = 60;
+static constexpr int32_t kSecondsPerHour = 60 * kSecondsPerMinute;
+
+/** @brief All of the time played in seconds, or its hours, minutes and seconds. 0x1406EB6D0, 0x1406EB710 and the two behind it (read). */
+template <int32_t UnitSeconds, int32_t LimitSeconds>
+static void GetPlayTime(ScriptCall& Call)
+{
+    const auto Seconds = static_cast<int32_t>(GameProgress::GetInstance().GetData().m_PlaySeconds);
+
+    Call.Answer((LimitSeconds != 0 ? Seconds % LimitSeconds : Seconds) / UnitSeconds);
+}
+
+/** @brief 0x1406E5C60 (read). */
+static void ClearPlayTime(ScriptCall&)
+{
+    GameProgress::GetInstance().GetData().m_PlaySeconds = 0.0;
+}
+
+/** @brief 0x1406FE9D0 (read): what may be shown while a map loads. The numbers from 23 on belong to the new version. */
+static void AllowLoadingMessage(ScriptCall& Call)
+{
+    static constexpr int32_t kFirstNew = 23;
+    static constexpr int32_t kNewCount = 64;
+    GameSaveData& Data = GameProgress::GetInstance().GetData();
+    const int32_t Number = Call.GetInt(0);
+    const bool IsAllowed = Call.GetInt(1) != 0;
+
+    if (Number < 0 || Number >= kFirstNew + kNewCount)
+    {
+        return;
+    }
+
+    if (Number < kFirstNew)
+    {
+        const uint32_t Bit = 1u << Number;
+        Data.m_LoadingMessages = IsAllowed ? Data.m_LoadingMessages | Bit : Data.m_LoadingMessages & ~Bit;
+    }
+    else
+    {
+        const uint64_t Bit = 1ull << (Number - kFirstNew);
+        Data.m_SnowLoadingMessages = IsAllowed ? Data.m_SnowLoadingMessages | Bit : Data.m_SnowLoadingMessages & ~Bit;
+    }
+}
+
+// ---- what the player has -------------------------------------------------------------------------------------------------------------
+
+/** @brief 0x1406EB1B0 (read). */
+static void GetItemCount(ScriptCall& Call)
+{
+    Call.Answer(GameProgress::GetInstance().GetItemCount(Call.GetInt(0)));
+}
+
+/**
+ * @brief 0x1406FC7B0 and 0x1406E4180 (read). Retail looks in the table of all items how many of one a player can have: 99, 10 or 1. That is
+ * not built, so it is 99 for all.
+ */
+static void ChangeItemCount(int32_t Item, int32_t Count)
+{
+    static constexpr int32_t kMost = 99;
+
+    if (Item >= static_cast<int32_t>(GameSaveData::kItemCount))
+    {
+        capgras::NotBuilt(0x1403BE340, "scripts that give or take weapons");
+        return;
+    }
+
+    capgras::NotBuilt(0x1403B4810, "the table of all items: how many of one a player can have");
+    GameProgress::GetInstance().SetItemCount(Item, std::clamp(Count, 0, kMost));
+}
+
+static void SetItemCount(ScriptCall& Call)
+{
+    ChangeItemCount(Call.GetInt(0), Call.GetInt(1));
+}
+
+static void AddItems(ScriptCall& Call)
+{
+    ChangeItemCount(Call.GetInt(0), GameProgress::GetInstance().GetItemCount(Call.GetInt(0)) + Call.GetInt(1));
+}
+
+/** @brief 0x1406EB3D0 and 0x1406E4260 (read). */
+static void GetMoney(ScriptCall& Call)
+{
+    Call.Answer(GameProgress::GetInstance().GetData().m_Money);
+}
+
+static void AddMoney(ScriptCall& Call)
+{
+    GameProgress::GetInstance().AddMoney(Call.GetInt(0));
+}
+
+/** @brief 0x1406EDCE0 (read). */
+static void LearnMagic(ScriptCall& Call)
+{
+    if (Call.GetInt(0) > 0)
+    {
+        GameProgress::GetInstance().SetMagic(Call.GetInt(0), Call.GetInt(1) != 0);
+    }
+}
+
+/** @brief 0x1406FC0D0 (read): the book that speaks. */
+static void SetHaveWhiteBook(ScriptCall& Call)
+{
+    GameProgress::GetInstance().GetData().m_bHasWhiteBook = Call.GetInt(0) != 0 ? 1 : 0;
+}
+
+/** @brief Who the player is, by the scripts' own numbers. 0x1406FFC50 (read). It counts when the next map makes them. */
+static void SetPlayerModel(ScriptCall& Call)
+{
+    static constexpr int32_t kModels[] = { 1, 0, 2, 3, 4 };
+    const auto Number = static_cast<uint32_t>(Call.GetInt(0));
+
+    if (Number < std::size(kModels))
+    {
+        GameProgress::GetInstance().GetData().m_PlayerModel = kModels[Number];
+    }
+}
+
+/** @brief The mark on the map. 0x140700A60 and 0x1406EBD80 (read), which leave the height out. */
+static void SetQuestPlace(ScriptCall& Call)
+{
+    GameSaveData& Data = GameProgress::GetInstance().GetData();
+    Data.m_QuestPlace[0] = Call.GetFloat(0);
+    Data.m_QuestPlace[1] = Call.GetFloat(2);
+}
+
+template <size_t Axis>
+static void GetQuestPlace(ScriptCall& Call)
+{
+    Call.Answer(GameProgress::GetInstance().GetData().m_QuestPlace[Axis]);
+}
+
+// ---- the player's settings and the program -------------------------------------------------------------------------------------------
+
+/** @brief Whether an ending was reached in any save. 0x1406ECF50 and 0x1406ECFA0 (read). */
+template <EndingFlag Ending>
+static void HasSeenEnding(ScriptCall& Call)
+{
+    Call.Answer((CScriptMan::GetInstance().GetSettings().m_Endings & Ending) != 0 ? 1 : 0);
+}
+
+/** @brief 0 for Japanese, 1 for English and so on. 0x1406EAFC0 (read). */
+static void GetGameLanguage(ScriptCall& Call)
+{
+    Call.Answer(static_cast<int32_t>(CScriptMan::GetInstance().GetSettings().m_Language) - static_cast<int32_t>(TextLanguage::Japanese));
+}
+
+/** @brief What the PC version always says yes to: 0x1406ED050 and 0x1406ECE60 (read) ask 0x14003EA60, which is `return true`. */
+static void AnswerYes(ScriptCall& Call)
+{
+    Call.Answer(1);
+}
+
+static constexpr ScriptCommand kProgressCommands[] = {
+    { "_GameCounterDec", &ChangeCounter<Set::Game, -1> },
+    { "_GameCounterInc", &ChangeCounter<Set::Game, 1> },
+    { "_GameFlagOff", &SetFlag<Set::Game, false> },
+    { "_GameFlagOn", &SetFlag<Set::Game, true> },
+    { "_GameFlagsOff", &SetFlags<Set::Game, false> },
+    { "_GameFlagsOn", &SetFlags<Set::Game, true> },
+    { "_GetGameCounter", &GetCounter<Set::Game> },
+    { "_GetSnowGameCounter", &GetCounter<Set::Snow> },
+    { "_IsGameFlag", &IsFlag<Set::Game> },
+    { "_IsGameFlags", &AreGameFlags },
+    { "_IsSnowGameFlag", &IsFlag<Set::Snow> },
+    { "_SetGameCounter", &SetCounter<Set::Game> },
+    { "_SetSnowGameCounter", &SetCounter<Set::Snow> },
+    { "_SnowGameCounterDec", &ChangeCounter<Set::Snow, -1> },
+    { "_SnowGameCounterInc", &ChangeCounter<Set::Snow, 1> },
+    { "_SnowGameFlagOff", &SetFlag<Set::Snow, false> },
+    { "_SnowGameFlagOn", &SetFlag<Set::Snow, true> },
+    { "_SnowGameFlagsOff", &SetFlags<Set::Snow, false> },
+    { "_SnowGameFlagsOn", &SetFlags<Set::Snow, true> },
+
+    { "_BackupSaveData", &BackupProgress },
+    { "_ClearPlayTime", &ClearPlayTime },
+    { "_GetPlayTime", &GetPlayTime<1, 0> },
+    { "_GetPlayTimeHour", &GetPlayTime<kSecondsPerHour, 0> },
+    { "_GetPlayTimeMin", &GetPlayTime<kSecondsPerMinute, kSecondsPerHour> },
+    { "_GetPlayTimeSec", &GetPlayTime<1, kSecondsPerMinute> },
+    { "_RestoreSaveData", &RestoreProgress },
+    { "_SetOpenLoadingMessage", &AllowLoadingMessage },
+
+    { "_AddItemNum", &AddItems },
+    { "_AddMoney", &AddMoney },
+    { "_GetItemNum", &GetItemCount },
+    { "_GetMoney", &GetMoney },
+    { "_GetQSTDestinationX", &GetQuestPlace<0> },
+    { "_GetQSTDestinationZ", &GetQuestPlace<1> },
+    { "_LearnMagic", &LearnMagic },
+    { "_SetHaveWhiteBook", &SetHaveWhiteBook },
+    { "_SetItemNum", &SetItemCount },
+    { "_SetPlayerModel", &SetPlayerModel },
+    { "_SetQSTDestination", &SetQuestPlace },
+
+    { "_GetGameLanguage", &GetGameLanguage },
+    { "_IsChunkInstalled", &AnswerYes },
+    { "_IsClearDScenario", &HasSeenEnding<kEndingD> },
+    { "_IsClearEScenario", &HasSeenEnding<kEndingE> },
+    { "_IsExistDLC", &AnswerYes },
+};
+
+std::span<const ScriptCommand> GetProgressCommands(void) noexcept
+{
+    return kProgressCommands;
+}

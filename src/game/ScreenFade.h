@@ -1,0 +1,55 @@
+#pragma once
+
+#include <cstdint>
+
+/**
+ * @brief The colour that lies over the whole picture while a map comes or goes. Retail has four of these, 0x180 bytes each from 0x144B1C560
+ * on; the scripts work with the third, at 0x144B1C860. It has no type information; the name is ours.
+ */
+class ScreenFade
+{
+public:
+    /** @brief The numbers are retail's: with the first the picture is black, with the other two white. */
+    enum class Colour : int32_t
+    {
+        None = 0,
+        Black = 1,
+        White = 2,
+        OtherWhite = 5,
+    };
+
+    /** @brief The one of the scripts. */
+    static ScreenFade& GetInstance(void);
+
+    /** @brief The picture comes out. From another colour it starts covered. 0x14042B140 (read). */
+    void ShowPicture(Colour Which, float Seconds) noexcept;
+
+    /** @brief The picture goes away. From another colour it starts uncovered. 0x14042B280 (read). */
+    void HidePicture(Colour Which, float Seconds) noexcept;
+
+    /** @brief 0x14042AEB0 (read). */
+    void Update(float DeltaSeconds) noexcept;
+
+    /** @brief Whether nothing changes any more; retail lets a moment pass before the picture comes, and after it has gone. */
+    bool IsDone(void) const noexcept { return !m_bIsMoving && m_bHasSettled; }
+
+    bool HasSettled(void) const noexcept { return m_bHasSettled; }
+
+    /** @brief How much is covered, 0 to 1. */
+    float GetCover(void) const noexcept { return m_Cover / kCovered; }
+    Colour GetColour(void) const noexcept { return m_Colour; }
+    bool IsWhite(void) const noexcept { return m_Colour == Colour::White || m_Colour == Colour::OtherWhite; }
+
+private:
+    static constexpr float kCovered = 255.0f;
+    static constexpr float kPauseSeconds = 0.2f; // 0x140ABEBE4
+
+    bool m_bMayStart = true;           // +0x131
+    bool m_bHasSettled = true;         // +0x132
+    float m_PausedSeconds = 0.0f;      // +0x134
+    bool m_bIsMoving = false;          // +0x144
+    float m_Cover = 0.0f;              // +0x148
+    float m_Goal = 0.0f;               // +0x14C
+    float m_SecondsLeft = 0.0f;        // +0x150
+    Colour m_Colour = Colour::None;    // +0x154
+};

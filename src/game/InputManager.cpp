@@ -231,6 +231,7 @@ void InputManager::UpdatePlayerInput(void) noexcept
     // In a new system save, from keyconf_param.bxon; the pad's buttons are those of 0x1403D1B60. Retail works the walking key's part of the
     // way out from the two stages of RunnerSpec (0x1403D1C50, read), which gives this for all three rows.
     static constexpr KeyCode kJumpKey = KeyCode::Space;
+    static constexpr KeyCode kUseKey = KeyCode::F;
     static constexpr KeyCode kSlowKey = KeyCode::Alt;
     static constexpr float kSlowWay = 0.2375f;
 
@@ -244,5 +245,6 @@ void InputManager::UpdatePlayerInput(void) noexcept
                              std::clamp(PlayerPad.GetRightStickY() + GetKeyAxis(m_Keyboard, KeyCode::Up, KeyCode::Down), -1.0f, 1.0f) };
     m_PlayerInput.m_LookMouse = { static_cast<float>(Mouse.m_MovedX), static_cast<float>(Mouse.m_MovedY) };
     m_PlayerInput.m_bJumpPressed = (PlayerPad.GetPressed() & tp::hid::PAD_A) != 0 || m_Keyboard.IsPressed(kJumpKey);
+    m_PlayerInput.m_bUsePressed = (PlayerPad.GetPressed() & tp::hid::PAD_B) != 0 || m_Keyboard.IsPressed(kUseKey);
     m_PlayerInput.m_bResetsView = (PlayerPad.GetPressed() & tp::hid::PAD_RIGHT_THUMB) != 0;
 }
