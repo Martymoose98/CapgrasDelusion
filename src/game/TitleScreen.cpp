@@ -1,6 +1,7 @@
 #include "game/TitleScreen.h"
 
 #include <cstring>
+#include <optional>
 
 #include "capgras/Log.h"
 #include "game/TaskSound.h"
@@ -19,6 +20,10 @@ static constexpr uint32_t kListMemorySize = 0x100000;
 static constexpr float kBlack[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 static constexpr char kPathSeparator = '/';
 static constexpr int32_t kCopyrightText = 30300000; // 0x1404F1C00
+
+/** @brief The files of the yes/no windows. Retail has them all the time; here they come with the title. */
+static constexpr const char* kWindowPacks[] = { InfoWindowTexts::kPackName, WindowInfoWidget::kPackName, WindowInfoWidget::kSelectPackName,
+                                                WindowInfoWidget::kMarkPackName };
 
 /** @brief One node of every file the title shows, in the order of drawing: the black picture, the logos, the title. */
 static constexpr TitleNode kDrawOrder[] = { TitleNode::Fade, TitleNode::LogoBackground, TitleNode::Title };
@@ -94,7 +99,8 @@ static const ResFontSdf* FindFont(const tp::res::ResourcePack& Pack)
 }
 
 TitleScreen::TitleScreen(const InputManager& Input, TitleMenuRootSequence::StartMode Mode, TextLanguage Language, uint32_t Endings)
-    : m_Input(Input), m_StartMode(Mode), m_Language(Language), m_Endings(Endings)
+    : m_Input(Input), m_StartMode(Mode), m_Language(Language), m_Endings(Endings),
+      m_WindowWidget([this](InfoWindowSound Sound) { PlaySe(static_cast<TitleSound>(Sound)); }), m_Window(m_WindowWidget)
 {
 }
 
@@ -118,6 +124,11 @@ bool TitleScreen::OnInitialize(State)
         for (const TitleNode Node : kDrawOrder)
         {
             m_Packs[GetTitleNodePath(Node).m_Pack] = {};
+        }
+
+        for (const char* Name : kWindowPacks)
+        {
+            m_Packs[Name] = {};
         }
 
         for (auto& [Name, Pack] : m_Packs)
@@ -167,6 +178,7 @@ bool TitleScreen::OnInitialize(State)
     }
 
     SetTexts();
+    SetWindowFiles();
 
     for (tp::rhi::RefPtr<tp::rhi::CommandList>& List : m_Lists)
     {
@@ -239,6 +251,20 @@ void TitleScreen::SetTexts(void)
     Copyright->SetText(m_Texts.Get(kCopyrightText), *Font, LanguagePack);
 }
 
+void TitleScreen::SetWindowFiles(void)
+{
+    const tp::res::ResourcePack& LanguagePack = *m_Packs[GetLanguagePackName(m_Language)];
+    m_WindowTexts.Load(*m_Packs[InfoWindowTexts::kPackName], m_Language);
+
+    WindowInfoWidget::Files Files;
+    Files.m_pWindow = &*m_Packs[WindowInfoWidget::kPackName];
+    Files.m_pSelect = &*m_Packs[WindowInfoWidget::kSelectPackName];
+    Files.m_pMark = &*m_Packs[WindowInfoWidget::kMarkPackName];
+    Files.m_pFontTextures = &LanguagePack;
+    Files.m_pFont = FindFont(LanguagePack);
+    m_WindowWidget.SetFiles(Files);
+}
+
 /** @brief The render system is idle by now, so nothing recorded is still in use. */
 bool TitleScreen::OnFinalize(void)
 {
@@ -250,6 +276,7 @@ bool TitleScreen::OnFinalize(void)
     m_SceneView.Finalize();
     m_Scene.Finalize();
     m_Menu.reset();
+    m_WindowWidget.HideWindow();
     m_Nodes.clear();
     m_Roots.clear();
     m_Renderer.Finalize();
@@ -296,15 +323,9 @@ int32_t TitleScreen::FindButtonAt(float X, float Y) const
 {
     static constexpr TitleNode kButtons[] = { TitleNode::Button1, TitleNode::Button2, TitleNode::Button3, TitleNode::Button4 };
 
-    const tp::tanda::Vector2 Point = { X * kCanvasSize.m_X, Y * kCanvasSize.m_Y };
-
     for (int32_t Index = 0; Index < static_cast<int32_t>(std::size(kButtons)); ++Index)
     {
-        const CompositionNode& Button = *FindNode(kButtons[Index]);
-        const tp::tanda::Vector2 LeftTop = Button.GetWorld().Apply({});
-        const tp::tanda::Vector2 RightBottom = Button.GetWorld().Apply(Button.GetSize());
-
-        if (Point.m_X >= LeftTop.m_X && Point.m_X < RightBottom.m_X && Point.m_Y >= LeftTop.m_Y && Point.m_Y < RightBottom.m_Y)
+        if (FindNode(kButtons[Index])->Contains({ X * kCanvasSize.m_X, Y * kCanvasSize.m_Y }))
         {
             return Index;
         }
@@ -328,6 +349,30 @@ void TitleScreen::StopBgm(float Seconds)
     TaskSound::GetInstance().StopBgm(Seconds);
 }
 
+void TitleScreen::OpenDialog(TitleDialog Dialog)
+{
+    const std::optional<InfoWindowText> Text = m_WindowTexts.Find(static_cast<uint32_t>(Dialog));
+
+    if (Text.has_value())
+    {
+        m_Window.Open(*Text);
+        return;
+    }
+
+    capgras::Log("the information window %u has no text", static_cast<uint32_t>(Dialog));
+}
+
+/** @brief 0x1404EF770 (read). A window that cannot be shown is answered as the player mostly would. */
+DialogAnswer TitleScreen::GetDialogAnswer(TitleDialog Dialog)
+{
+    if (m_Window.GetChoice() != InfoWindow::kNoChoice)
+    {
+        return static_cast<DialogAnswer>(m_Window.GetChoice());
+    }
+
+    return m_Window.IsOpen() ? DialogAnswer::Pending : TitleMenuView::GetDialogAnswer(Dialog);
+}
+
 void TitleScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
 {
     if (m_bFailed)
@@ -336,12 +381,18 @@ void TitleScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 
     m_Menu->Update(m_Input.GetMenuInput(), Frame.m_DeltaSeconds);
+    m_Window.Update(m_Input.GetMenuInput(), Frame.m_DeltaSeconds);
     m_Scene.Update(Frame.m_DeltaSeconds);
     m_SceneSeconds += Frame.m_DeltaSeconds;
 
     for (const auto& [Name, Root] : m_Roots)
     {
         Root->UpdateTree(Frame.m_DeltaSeconds);
+    }
+
+    if (m_WindowWidget.GetRoot() != nullptr)
+    {
+        m_WindowWidget.GetRoot()->UpdateTree(Frame.m_DeltaSeconds);
     }
 }
 
@@ -362,6 +413,12 @@ void TitleScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     for (const TitleNode Node : kDrawOrder)
     {
         m_Renderer.Add(*m_Roots[GetTitleNodePath(Node).m_Pack]);
+    }
+
+    // Above everything else.
+    if (m_WindowWidget.GetRoot() != nullptr)
+    {
+        m_Renderer.Add(*m_WindowWidget.GetRoot());
     }
 
     List.Reset();

@@ -39,6 +39,8 @@ static constexpr NamedValue<TextLanguage> kLanguages[] = {
 static constexpr NamedValue<tp::hid::KeyCode> kKeyNames[] = {
     { "up", tp::hid::KeyCode::Up },
     { "down", tp::hid::KeyCode::Down },
+    { "left", tp::hid::KeyCode::Left },
+    { "right", tp::hid::KeyCode::Right },
     { "enter", tp::hid::KeyCode::Enter },
     { "escape", tp::hid::KeyCode::Escape },
 };
@@ -91,7 +93,7 @@ const char* Options::GetUsage(void) noexcept
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "For tests: [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug]\n"
-           "           [--keys <frame>:up|down|enter|escape,...]";
+           "           [--keys <frame>:up|down|left|right|enter|escape,...]";
 }
 
 bool Options::Parse(int32_t Count, char** Arguments)

@@ -31,7 +31,7 @@ static constexpr UnbuiltKind kUnbuiltKinds[] = {
     { "ctfl", 0x14512D000 },       { "scrl", 0x14512FB80 },   { "act", 0x14512D0C0 },    { "emt", 0x14512D060 },
     { "emtl", 0x14512D060 },       { "tkd", 0x14512FBE0 },    { "tnd", 0x14512FBE0 },    { "lpdl", 0x14512D180 },
     { "crvl", 0x14512CFA0 },       { "cmpl", 0x14512CEE0 },   { "pakl", 0x14512D240 },   { "raw", 0x14512D2A0 },
-    { "cap", 0x14512CDC0 },        { "inw", 0x14512D120 },    { "cjfs", 0x14512CE80 },
+    { "cap", 0x14512CDC0 },    { "cjfs", 0x14512CE80 },
     { "cpfl", 0x14512CF40 },
 };
 
@@ -60,6 +60,9 @@ void ResourceManager::RegisterKinds(void)
 
     // Retail's class for it is the game's ResTXD (0x140C95078), which does nothing with the bytes either.
     m_Factory.Register("txd", [](void) { return std::make_unique<res::ResFile>(); });
+
+    // The information windows' texts: ResINW (0x140C86FA0).
+    m_Factory.Register("inw", [](void) { return std::make_unique<res::ResFile>(); });
 
     for (const UnbuiltKind& Kind : kUnbuiltKinds)
     {

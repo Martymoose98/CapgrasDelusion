@@ -177,18 +177,27 @@ void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mou
     // A decides and B cancels: what a new system save has at 0x1411FE00E (0x1403B3840, read). The other way round is a setting.
     m_MenuInput.m_PadUp = GetPadBits(PlayerPad, tp::hid::PAD_UP);
     m_MenuInput.m_PadDown = GetPadBits(PlayerPad, tp::hid::PAD_DOWN);
+    m_MenuInput.m_PadLeft = GetPadBits(PlayerPad, tp::hid::PAD_LEFT);
+    m_MenuInput.m_PadRight = GetPadBits(PlayerPad, tp::hid::PAD_RIGHT);
+    m_MenuInput.m_PadStart = GetPadBits(PlayerPad, tp::hid::PAD_START);
     m_MenuInput.m_PadDecide = GetPadBits(PlayerPad, tp::hid::PAD_A);
     m_MenuInput.m_PadCancel = GetPadBits(PlayerPad, tp::hid::PAD_B);
     m_MenuInput.m_StickUp = GetStickBits(Before, Now, STICK_UP);
     m_MenuInput.m_StickDown = GetStickBits(Before, Now, STICK_DOWN);
+    m_MenuInput.m_StickLeft = GetStickBits(Before, Now, STICK_LEFT);
+    m_MenuInput.m_StickRight = GetStickBits(Before, Now, STICK_RIGHT);
 
-    // W and S are the keys for walking in a new save; the player can change them (0x1403B3240, read).
+    // W, A, S and D are the keys for walking in a new save; the player can change them (0x1403B3240, read).
     m_MenuInput.m_KeyDecide = GetKeyBits(m_Keyboard, KeyCode::Enter);
     m_MenuInput.m_KeyCancel = GetKeyBits(m_Keyboard, KeyCode::Escape);
     m_MenuInput.m_KeyUp = GetKeyBits(m_Keyboard, KeyCode::Up);
     m_MenuInput.m_KeyDown = GetKeyBits(m_Keyboard, KeyCode::Down);
+    m_MenuInput.m_KeyLeft = GetKeyBits(m_Keyboard, KeyCode::Left);
+    m_MenuInput.m_KeyRight = GetKeyBits(m_Keyboard, KeyCode::Right);
     m_MenuInput.m_KeyForward = GetKeyBits(m_Keyboard, KeyCode::W);
     m_MenuInput.m_KeyBack = GetKeyBits(m_Keyboard, KeyCode::S);
+    m_MenuInput.m_KeyWalkLeft = GetKeyBits(m_Keyboard, KeyCode::A);
+    m_MenuInput.m_KeyWalkRight = GetKeyBits(m_Keyboard, KeyCode::D);
 
     m_MenuInput.m_bHasAnyButton = m_MenuInput.m_bHasAnyPadButton || m_Mouse.GetPressed() != 0 || m_Keyboard.IsAnyPressed();
 }

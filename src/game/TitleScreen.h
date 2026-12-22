@@ -5,11 +5,13 @@
 #include <string>
 
 #include "game/CTitleTask.h"
+#include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/TextDataMan.h"
 #include "game/TitleMenu.h"
 #include "game/TitleScene.h"
 #include "game/TitleSceneView.h"
+#include "game/WindowInfoWidget.h"
 #include "libtp/fwk/GameLoopTask.h"
 #include "libtp/fwk/tanda/RenderProcessDefault.h"
 #include "libtp/res/ResourcePack.h"
@@ -48,6 +50,8 @@ public:
     void PlaySe(TitleSound Sound) override;
     void PlayBgm(uint32_t Number) override;
     void StopBgm(float Seconds) override;
+    void OpenDialog(TitleDialog Dialog) override;
+    DialogAnswer GetDialogAnswer(TitleDialog Dialog) override;
 
 private:
     static constexpr size_t kFramesInFlight = 2; // one is recorded while the other is replayed
@@ -58,6 +62,9 @@ private:
 
     /** @brief The copyright line; the texts are looked up in the PACKs that OnInitialize has loaded. */
     void SetTexts(void);
+
+    /** @brief What the yes/no windows are made of. */
+    void SetWindowFiles(void);
 
     /** @brief The composition node a TitleNode stands for; null when the file has none. */
     tp::tanda::CompositionNode* FindNode(TitleNode Node) const;
@@ -71,6 +78,9 @@ private:
     std::map<TitleNode, tp::tanda::CompositionNode*> m_Nodes;
     CTextDataMan m_Texts;
     std::unique_ptr<TitleMenuRootSequence> m_Menu;
+    InfoWindowTexts m_WindowTexts;
+    WindowInfoWidget m_WindowWidget;
+    InfoWindow m_Window;
     tp::fwk::tanda::RenderProcessDefault m_Renderer;
     TitleScene m_Scene;
     TitleSceneView m_SceneView;

@@ -339,6 +339,20 @@ CompositionNode* CompositionNode::FindComposition(const char* LayerName) const n
     return dynamic_cast<CompositionNode*>(Find(LayerName));
 }
 
+void CompositionNode::Attach(std::unique_ptr<CompositionNode> Child)
+{
+    m_Children.insert(m_Children.begin(), std::move(Child));
+    m_ChildParents.insert(m_ChildParents.begin(), this);
+}
+
+bool CompositionNode::Contains(const Vector2& Point) const noexcept
+{
+    const Vector2 LeftTop = GetWorld().Apply({});
+    const Vector2 RightBottom = GetWorld().Apply(GetSize());
+
+    return Point.m_X >= LeftTop.m_X && Point.m_X < RightBottom.m_X && Point.m_Y >= LeftTop.m_Y && Point.m_Y < RightBottom.m_Y;
+}
+
 void CompositionNode::UpdateTree(float DeltaSeconds)
 {
     Update(DeltaSeconds);

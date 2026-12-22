@@ -163,6 +163,8 @@ add_library(game STATIC
     src/game/ActorTask.h
     src/game/BgManager.cpp
     src/game/BgManager.h
+    src/game/ButtonSelectionController.cpp
+    src/game/ButtonSelectionController.h
     src/game/CCamera.cpp
     src/game/CCamera.h
     src/game/CHandleMan.h
@@ -172,6 +174,8 @@ add_library(game STATIC
     src/game/CTitleTask.h
     src/game/GameApplication.cpp
     src/game/GameApplication.h
+    src/game/InfoWindow.cpp
+    src/game/InfoWindow.h
     src/game/InputManager.cpp
     src/game/InputManager.h
     src/game/LightManager.cpp
@@ -189,6 +193,8 @@ add_library(game STATIC
     src/game/TaskSound.h
     src/game/TextDataMan.cpp
     src/game/TextDataMan.h
+    src/game/TextTable.cpp
+    src/game/TextTable.h
     src/game/TitleBG.cpp
     src/game/TitleBG.h
     src/game/TitleMenu.cpp
@@ -199,7 +205,9 @@ add_library(game STATIC
     src/game/TitleSceneView.cpp
     src/game/TitleSceneView.h
     src/game/TitleScreen.cpp
-    src/game/TitleScreen.h)
+    src/game/TitleScreen.h
+    src/game/WindowInfoWidget.cpp
+    src/game/WindowInfoWidget.h)
 target_link_libraries(game PUBLIC libtp wwise d3dcompiler PRIVATE capgras_options)
 
 add_executable(capgras_files

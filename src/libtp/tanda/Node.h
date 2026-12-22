@@ -178,6 +178,15 @@ public:
     NodeBase* Find(const char* LayerName) const noexcept;
     CompositionNode* FindComposition(const char* LayerName) const noexcept;
 
+    /**
+     * @brief Puts a composition of another file into this one, above its own layers. The game's files leave empty compositions for this,
+     * which its widgets fill (inferred).
+     */
+    void Attach(std::unique_ptr<CompositionNode> Child);
+
+    /** @brief Whether a point of the root's picture is in the area of this composition. */
+    bool Contains(const Vector2& Point) const noexcept;
+
     /** @brief Everything a frame needs, for the root: time, properties, positions. 0x140838720 (read). */
     void UpdateTree(float DeltaSeconds);
 

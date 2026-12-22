@@ -173,7 +173,7 @@ void TitleMenuView::StopBgm(float) {}
 
 void TitleMenuView::OpenDialog(TitleDialog)
 {
-    capgras::NotBuilt(0x14045F640, "the yes/no window: quit is answered with yes, the automatic battle mode with no");
+    capgras::Log("a yes/no window that is not shown: quit is answered with yes, the automatic battle mode with no");
 }
 
 DialogAnswer TitleMenuView::GetDialogAnswer(TitleDialog Dialog)

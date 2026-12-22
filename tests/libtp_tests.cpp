@@ -21,7 +21,9 @@
 #include "game/CHandleMan.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
+#include "game/InfoWindow.h"
 #include "game/InputManager.h"
+#include "game/TextTable.h"
 #include "game/TitleMenu.h"
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/RelPtr.h"
@@ -1257,6 +1259,134 @@ static void TestTitleWindows(void)
     CHECK(Bench.m_View.IsAtMarker(TitleNode::Title, TitleMarker::Show));
 }
 
+/** @brief Notes what an information window asks for, one letter each. */
+class FakeInfoWindowView final : public InfoWindowView
+{
+public:
+    void OpenWindow(const InfoWindowText&) override { m_Order += 'O'; }
+    void ShowText(const InfoWindowText&) override { m_Order += 'T'; }
+    void SetMarked(int32_t Choice, bool IsMarked) override { m_Order += static_cast<char>((IsMarked ? '0' : 'a') + Choice); }
+    void HideChoices(void) override { m_Order += 'H'; }
+    void CloseWindow(void) override { m_Order += 'C'; }
+    void HideWindow(void) override { m_Order += 'X'; }
+    int32_t FindChoiceAt(float X, float) const override { return static_cast<int32_t>(X); }
+    void PlaySe(InfoWindowSound Sound) override { m_Sounds.push_back(Sound); }
+
+    std::string m_Order;
+    std::vector<InfoWindowSound> m_Sounds;
+};
+
+/** @brief A window and its view, stepped together. */
+struct InfoWindowBench
+{
+    static constexpr float kFrame = 0.016f;
+
+    /** @brief Opens a window with two choices and waits for them. */
+    InfoWindowBench(void)
+    {
+        static constexpr int32_t kFramesToChoices = 19; // one to open, one for the text, 16 of 16 ms for 0.25 seconds, one for the mark
+
+        m_Window.Open(ParseInfoWindowText("", "Sure?\n\n<ALT=-1>Aye</ALT>\n<@ALT=-1>Nay</ALT>\n<CANCEL=1>"));
+
+        for (int32_t Frame = 0; Frame < kFramesToChoices; ++Frame)
+        {
+            m_Window.Update({}, kFrame);
+        }
+    }
+
+    void Press(uint8_t MenuInput::*Button)
+    {
+        MenuInput Input;
+        Input.m_bIsActive = true;
+        Input.*Button = BUTTON_PRESSED | BUTTON_HELD;
+        m_Window.Update(Input, kFrame);
+    }
+
+    FakeInfoWindowView m_View;
+    InfoWindow m_Window{ m_View };
+};
+
+static void TestInfoWindowText(void)
+{
+    const InfoWindowText Text = ParseInfoWindowText("Head", "One <or> two?\nSure?\n\n<ALT=-1>Aye</ALT>\n<@ALT=-1>Nay</ALT>\n<CANCEL=1>");
+    CHECK(Text.m_Title == "Head");
+    CHECK(Text.m_Text == "One <or> two?\nSure?\n\n");
+    CHECK((Text.m_Choices == std::vector<std::string>{ "Aye", "Nay" }));
+    CHECK(Text.m_LineCount == 4); // the choices count as one line
+
+    const InfoWindowText Plain = ParseInfoWindowText("", "One\nTwo\n");
+    CHECK(Plain.m_Choices.empty() && Plain.m_LineCount == 2);
+    CHECK(ParseInfoWindowText("", "").m_LineCount == 0);
+    CHECK((ParseInfoWindowText("", "<ALT=-1>Aye").m_Choices == std::vector<std::string>{ "Aye" })); // cut off
+
+    // The files: rows that end in both characters, tabs between the columns, and some rows without a number.
+    std::string_view Table = "head\tx\r\n12\ta\tb\r\n\r\n7\t\tc\nd";
+    TextRow Row;
+    CHECK(TakeTextRow(Table, Row) && Row.m_Number == 12 && TakeTextColumn(Row.m_Columns) == "a" && TakeTextColumn(Row.m_Columns) == "b");
+    CHECK(TakeTextRow(Table, Row) && Row.m_Number == 7 && TakeTextColumn(Row.m_Columns).empty());
+    CHECK(TakeTextColumn(Row.m_Columns) == "c\nd" && !TakeTextRow(Table, Row));
+}
+
+static void TestInfoWindow(void)
+{
+    using Sound = InfoWindowSound;
+
+    // The first choice is marked, whatever the text asks for. Down and up do nothing, left goes round the end.
+    InfoWindowBench Bench;
+    CHECK(Bench.m_View.m_Order == "OT0");
+    CHECK((Bench.m_View.m_Sounds == std::vector<Sound>{ Sound::Open, Sound::Cursor }));
+    Bench.Press(&MenuInput::m_PadDown);
+    CHECK(Bench.m_View.m_Order == "OT0");
+    Bench.Press(&MenuInput::m_KeyLeft);
+    Bench.Press(&MenuInput::m_PadLeft);
+    CHECK(Bench.m_View.m_Order == "OT01a0b");
+    CHECK(Bench.m_Window.GetChoice() == InfoWindow::kNoChoice);
+
+    // Cancel only goes to the second choice; the window stays.
+    Bench.Press(&MenuInput::m_KeyCancel);
+    CHECK(Bench.m_View.m_Order == "OT01a0b1a" && Bench.m_Window.GetChoice() == InfoWindow::kNoChoice);
+    Bench.Press(&MenuInput::m_KeyCancel);
+    CHECK(Bench.m_View.m_Order == "OT01a0b1a");
+    Bench.m_View.m_Sounds.clear();
+    Bench.Press(&MenuInput::m_KeyDecide);
+    CHECK(Bench.m_Window.GetChoice() == 1 && Bench.m_Window.IsOpen());
+    CHECK((Bench.m_View.m_Sounds == std::vector<Sound>{ Sound::Decide, Sound::Close }));
+    Bench.m_Window.Update({}, InfoWindowBench::kFrame);
+    CHECK(Bench.m_View.m_Order == "OT01a0b1aHCX" && !Bench.m_Window.IsOpen() && Bench.m_Window.GetChoice() == 1);
+
+    // The mouse chooses what it is over when it moves; a click decides only there. Start decides too.
+    InfoWindowBench Second;
+    MenuInput Mouse;
+    Mouse.m_bIsActive = true;
+    Mouse.m_bHasMouseMoved = true;
+    Mouse.m_MouseLeft = BUTTON_PRESSED;
+    Mouse.m_MouseX = -1.0f;
+    Second.m_Window.Update(Mouse, InfoWindowBench::kFrame);
+    CHECK(Second.m_Window.GetChoice() == InfoWindow::kNoChoice);
+    Mouse.m_MouseX = 1.0f;
+    Second.m_Window.Update(Mouse, InfoWindowBench::kFrame);
+    CHECK(Second.m_Window.GetChoice() == 1);
+
+    InfoWindowBench Third;
+    Third.Press(&MenuInput::m_PadStart);
+    CHECK(Third.m_Window.GetChoice() == 0);
+
+    // A direction that is kept stops at the end.
+    InfoWindowBench Fourth;
+    Fourth.Press(&MenuInput::m_StickRight);
+    MenuInput Held;
+    Held.m_bIsActive = true;
+    Held.m_StickRight = BUTTON_HELD;
+    static constexpr int32_t kLongFrames = 60;
+
+    for (int32_t Frame = 0; Frame < kLongFrames; ++Frame)
+    {
+        Fourth.m_Window.Update(Held, InfoWindowBench::kFrame);
+    }
+
+    CHECK(Fourth.m_View.m_Order == "OT01a");
+}
+
 static void TestTitleRepeat(void)
 {
     TitleBench Bench(TextLanguage::English);
@@ -1484,6 +1614,8 @@ int main(void)
     TestTitleFlow();
     TestTitleWindows();
     TestTitleRepeat();
+    TestInfoWindowText();
+    TestInfoWindow();
     TestInput();
     TestFont();
     TestZstdVersion();

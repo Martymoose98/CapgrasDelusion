@@ -20,17 +20,26 @@ struct MenuInput
     float m_MouseY = 0.0f;             // +0x14
     uint8_t m_PadUp = 0;               // +0x1C, D-pad
     uint8_t m_PadDown = 0;             // +0x1D
+    uint8_t m_PadLeft = 0;             // +0x1E
+    uint8_t m_PadRight = 0;            // +0x1F
     uint8_t m_StickUp = 0;             // +0x20, left stick
     uint8_t m_StickDown = 0;           // +0x21
+    uint8_t m_StickLeft = 0;           // +0x22
+    uint8_t m_StickRight = 0;          // +0x23
     uint8_t m_PadDecide = 0;           // +0x24
     uint8_t m_PadCancel = 0;           // +0x25
+    uint8_t m_PadStart = 0;            // +0x2A
     uint8_t m_MouseLeft = 0;           // +0x30
     uint8_t m_MouseRight = 0;          // +0x32
     uint8_t m_KeyDecide = 0;           // +0x33, Enter
     uint8_t m_KeyCancel = 0;           // +0x34, Escape
-    uint8_t m_KeyUp = 0;               // +0x37, the arrow key
+    uint8_t m_KeyLeft = 0;             // +0x35, the arrow key
+    uint8_t m_KeyRight = 0;            // +0x36
+    uint8_t m_KeyUp = 0;               // +0x37
     uint8_t m_KeyDown = 0;             // +0x38
-    uint8_t m_KeyForward = 0;          // +0x3B, the player's key for walking forward
+    uint8_t m_KeyWalkLeft = 0;         // +0x39, the player's key for walking to the left
+    uint8_t m_KeyWalkRight = 0;        // +0x3A
+    uint8_t m_KeyForward = 0;          // +0x3B
     uint8_t m_KeyBack = 0;             // +0x3C
     bool m_bIsActive = false;          // +0x3E, nothing counts without it
     bool m_bHasMouseMoved = false;     // +0x40, moved or clicked
@@ -39,6 +48,9 @@ struct MenuInput
 
     /** @brief 0x1400891A0 without the mouse (read). */
     bool IsDecidePressed(void) const noexcept { return m_bIsActive && ((m_PadDecide | m_KeyDecide) & BUTTON_PRESSED) != 0; }
+
+    /** @brief 0x1400782D0 (read): the windows with a choice take it for "decide" as well. */
+    bool IsStartPressed(void) const noexcept { return m_bIsActive && (m_PadStart & BUTTON_PRESSED) != 0; }
 
     /** @brief 0x140078070 (read). */
     bool IsClicked(void) const noexcept { return m_bIsActive && (m_MouseLeft & BUTTON_PRESSED) != 0; }
