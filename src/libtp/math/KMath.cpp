@@ -58,12 +58,31 @@ CMatrix operator*(const CMatrix& Left, const CMatrix& Right) noexcept
     return Result;
 }
 
+CQuaternion operator*(const CQuaternion& Left, const CQuaternion& Right) noexcept
+{
+    return { Left.m_W * Right.m_X + Left.m_X * Right.m_W + Left.m_Y * Right.m_Z - Left.m_Z * Right.m_Y,
+             Left.m_W * Right.m_Y - Left.m_X * Right.m_Z + Left.m_Y * Right.m_W + Left.m_Z * Right.m_X,
+             Left.m_W * Right.m_Z + Left.m_X * Right.m_Y - Left.m_Y * Right.m_X + Left.m_Z * Right.m_W,
+             Left.m_W * Right.m_W - Left.m_X * Right.m_X - Left.m_Y * Right.m_Y - Left.m_Z * Right.m_Z };
+}
+
+CVector Lerp(const CVector& From, const CVector& To, float Passed) noexcept
+{
+    return From + (To - From) * Passed;
+}
+
 CVector Rotate(const CQuaternion& Rotation, const CVector& Vector) noexcept
 {
     const CVector Axis = { Rotation.m_X, Rotation.m_Y, Rotation.m_Z };
     const CVector Twice = Cross(Axis, Vector) * 2.0f;
 
     return Vector + Twice * Rotation.m_W + Cross(Axis, Twice);
+}
+
+CVector Transform(const CMatrix& Matrix, const CVector& Point) noexcept
+{
+    return Matrix.GetColumn(0) * Point.m_X + Matrix.GetColumn(1) * Point.m_Y + Matrix.GetColumn(2) * Point.m_Z +
+           Matrix.GetColumn(kTranslationColumn);
 }
 
 CMatrix MakeTransform(const CVector& Position, const CQuaternion& Rotation, float Scale) noexcept
@@ -75,6 +94,83 @@ CMatrix MakeTransform(const CVector& Position, const CQuaternion& Rotation, floa
     Result.SetColumn(kTranslationColumn, Position);
 
     return Result;
+}
+
+CMatrix MakeTransform(const CVector& Position, const CQuaternion& Rotation, const CVector& Scale) noexcept
+{
+    return ScaleAxes(MakeTransform(Position, Rotation, 1.0f), Scale);
+}
+
+CMatrix ScaleAxes(const CMatrix& Matrix, const CVector& Scale) noexcept
+{
+    CMatrix Result = Matrix;
+    Result.SetColumn(0, Matrix.GetColumn(0) * Scale.m_X);
+    Result.SetColumn(1, Matrix.GetColumn(1) * Scale.m_Y);
+    Result.SetColumn(2, Matrix.GetColumn(2) * Scale.m_Z);
+
+    return Result;
+}
+
+static float GetLength(const CVector& Vector) noexcept
+{
+    return sqrtf(Dot(Vector, Vector));
+}
+
+CVector GetScale(const CMatrix& Matrix) noexcept
+{
+    return { GetLength(Matrix.GetColumn(0)), GetLength(Matrix.GetColumn(1)), GetLength(Matrix.GetColumn(2)) };
+}
+
+CMatrix RemoveScale(const CMatrix& Matrix) noexcept
+{
+    CMatrix Result;
+    Result.SetColumn(kTranslationColumn, Matrix.GetColumn(kTranslationColumn));
+
+    const CVector Scale = GetScale(Matrix);
+
+    if (Scale.m_X == 0.0f || Scale.m_Y == 0.0f || Scale.m_Z == 0.0f)
+    {
+        return Result;
+    }
+
+    const CVector Z = Matrix.GetColumn(2) * (1.0f / Scale.m_Z);
+    const CVector Side = Cross(Matrix.GetColumn(1), Matrix.GetColumn(2));
+    const CVector X = Side * (1.0f / GetLength(Side));
+
+    Result.SetColumn(0, X);
+    Result.SetColumn(1, Cross(Z, X));
+    Result.SetColumn(2, Z);
+
+    return Result;
+}
+
+CQuaternion GetRotation(const CMatrix& Matrix) noexcept
+{
+    const float(&M)[kRows][kRows] = Matrix.m_Rows;
+    const float Trace = M[0][0] + M[1][1] + M[2][2];
+
+    if (Trace >= 0.0f)
+    {
+        const float Factor = 0.5f / sqrtf(1.0f + Trace);
+
+        return { (M[2][1] - M[1][2]) * Factor, (M[0][2] - M[2][0]) * Factor, (M[1][0] - M[0][1]) * Factor, (1.0f + Trace) * Factor };
+    }
+
+    // The largest part is worked out from the diagonal, so that nothing is divided by a small number.
+    int Largest = M[1][1] > M[0][0] ? 1 : 0;
+    Largest = M[2][2] > M[Largest][Largest] ? 2 : Largest;
+
+    const int Second = (Largest + 1) % kAxes;
+    const int Third = (Largest + 2) % kAxes;
+    const float Sum = 1.0f + M[Largest][Largest] - M[Second][Second] - M[Third][Third];
+    const float Factor = 0.5f / sqrtf(Sum);
+
+    float Parts[kAxes];
+    Parts[Largest] = Sum * Factor;
+    Parts[Second] = (M[Second][Largest] + M[Largest][Second]) * Factor;
+    Parts[Third] = (M[Third][Largest] + M[Largest][Third]) * Factor;
+
+    return { Parts[0], Parts[1], Parts[2], (M[Third][Second] - M[Second][Third]) * Factor };
 }
 
 CQuaternion MakeRotation(const CVector& Angles) noexcept
@@ -90,9 +186,22 @@ CQuaternion MakeRotation(const CVector& Angles) noexcept
              CosineX * CosineY * SineZ - SineX * SineY * CosineZ, CosineX * CosineY * CosineZ + SineX * SineY * SineZ };
 }
 
+float Dot(const CQuaternion& Left, const CQuaternion& Right) noexcept
+{
+    // Added up in retail's order (0x140401E10). For two rotations just half a turn apart the last bit says which way round is the shorter.
+    return (Left.m_X * Right.m_X + Left.m_Z * Right.m_Z) + (Left.m_Y * Right.m_Y + Left.m_W * Right.m_W);
+}
+
+static CQuaternion Normalize(const CQuaternion& Rotation) noexcept
+{
+    const float Factor = 1.0f / sqrtf(Dot(Rotation, Rotation));
+
+    return { Rotation.m_X * Factor, Rotation.m_Y * Factor, Rotation.m_Z * Factor, Rotation.m_W * Factor };
+}
+
 CQuaternion Slerp(const CQuaternion& From, const CQuaternion& To, float Passed) noexcept
 {
-    const float Product = From.m_X * To.m_X + From.m_Y * To.m_Y + From.m_Z * To.m_Z + From.m_W * To.m_W;
+    const float Product = Dot(From, To);
     const float Cosine = fabsf(Product);
     float FromShare = 1.0f - Passed;
     float ToShare = Passed;
@@ -107,11 +216,16 @@ CQuaternion Slerp(const CQuaternion& From, const CQuaternion& To, float Passed) 
 
     FromShare = Product < 0.0f ? -FromShare : FromShare;
 
-    const CQuaternion Sum = { From.m_X * FromShare + To.m_X * ToShare, From.m_Y * FromShare + To.m_Y * ToShare,
-                              From.m_Z * FromShare + To.m_Z * ToShare, From.m_W * FromShare + To.m_W * ToShare };
-    const float Length = sqrtf(Sum.m_X * Sum.m_X + Sum.m_Y * Sum.m_Y + Sum.m_Z * Sum.m_Z + Sum.m_W * Sum.m_W);
+    return Normalize({ From.m_X * FromShare + To.m_X * ToShare, From.m_Y * FromShare + To.m_Y * ToShare,
+                       From.m_Z * FromShare + To.m_Z * ToShare, From.m_W * FromShare + To.m_W * ToShare });
+}
 
-    return { Sum.m_X / Length, Sum.m_Y / Length, Sum.m_Z / Length, Sum.m_W / Length };
+CQuaternion Nlerp(const CQuaternion& From, const CQuaternion& To, float Passed) noexcept
+{
+    const float Sign = Dot(From, To) < 0.0f ? -1.0f : 1.0f;
+
+    return Normalize({ From.m_X + (To.m_X * Sign - From.m_X) * Passed, From.m_Y + (To.m_Y * Sign - From.m_Y) * Passed,
+                       From.m_Z + (To.m_Z * Sign - From.m_Z) * Passed, From.m_W + (To.m_W * Sign - From.m_W) * Passed });
 }
 
 CMatrix MakeRotationX(float Angle) noexcept

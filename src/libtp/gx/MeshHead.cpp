@@ -53,9 +53,18 @@ static bool IsInside(uint64_t Offset, uint32_t Count, uint32_t Size, uint64_t To
 bool tpGxMeshHead::IsIntact(const capgras::ByteRange& Bytes) const noexcept
 {
     if (!Bytes.ContainsArray(m_Bones.Get(), m_BoneCount) || !Bytes.ContainsArray(m_Shapes.Get(), m_ShapeCount) ||
-        !Bytes.ContainsArray(m_Materials.Get(), m_MaterialCount) || !Bytes.ContainsArray(m_SubMeshes.Get(), m_SubMeshCount))
+        !Bytes.ContainsArray(m_Materials.Get(), m_MaterialCount) || !Bytes.ContainsArray(m_SubMeshes.Get(), m_SubMeshCount) ||
+        !Bytes.ContainsArray(m_SkinBones.Get(), m_SkinBoneCount))
     {
         return false;
+    }
+
+    for (const SkinBone& Follower : GetSkinBones())
+    {
+        if (!Bytes.ContainsText(Follower.m_Name.Get()) || Follower.m_Bone >= static_cast<int64_t>(m_BoneCount))
+        {
+            return false;
+        }
     }
 
     for (const Bone& Node : GetBones())

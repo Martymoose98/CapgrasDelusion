@@ -4,11 +4,14 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <span>
 #include <thread>
 
 #include "libtp/gx/TexHead.h"
+#include "libtp/mot/Cjf.h"
+#include "libtp/mot/Cmf.h"
 #include "libtp/res/Kpk.h"
 #include "libtp/res/ResourcePack.h"
 
@@ -27,6 +30,8 @@ struct Counts
     uint64_t m_KnownFormats = 0;
     uint64_t m_Packages = 0;     // KPK files
     uint64_t m_PackageParts = 0; // that are not empty, those of packages in packages too
+    uint64_t m_Motions = 0;
+    uint64_t m_Skeletons = 0;
     uint64_t m_UnpackedBytes = 0;
     uint64_t m_Failures = 0;
 
@@ -39,6 +44,8 @@ struct Counts
         m_KnownFormats += Other.m_KnownFormats;
         m_Packages += Other.m_Packages;
         m_PackageParts += Other.m_PackageParts;
+        m_Motions += Other.m_Motions;
+        m_Skeletons += Other.m_Skeletons;
         m_UnpackedBytes += Other.m_UnpackedBytes;
         m_Failures += Other.m_Failures;
     }
@@ -47,6 +54,28 @@ struct Counts
 static bool HasRightHash(const tp::xon::hash_utf8_ptr& Name)
 {
     return tp::fnd::HashText(Name.m_Text.Get()) == Name.m_Hash;
+}
+
+/** @brief Whether bytes that begin as a motion or a skeleton can be read as one; anything else is not looked at. */
+static bool CheckMotion(std::span<const uint8_t> Bytes, Counts& Counted)
+{
+    static constexpr size_t kMagicLength = 3;
+
+    if (Bytes.size() >= kMagicLength && memcmp(Bytes.data(), "CMF", kMagicLength) == 0)
+    {
+        ++Counted.m_Motions;
+
+        return tp::mot::Cmf(Bytes).IsValid();
+    }
+
+    if (Bytes.size() >= kMagicLength && memcmp(Bytes.data(), "CJF", kMagicLength) == 0)
+    {
+        ++Counted.m_Skeletons;
+
+        return tp::mot::Cjf(Bytes).IsValid();
+    }
+
+    return true;
 }
 
 /** @brief Whether a KPK and every KPK in it can be read, and its last part ends where the file does. */
@@ -73,7 +102,7 @@ static bool CheckPackage(std::span<const uint8_t> File, Counts& Counted)
         ++Counted.m_PackageParts;
         End = Part.data() + Part.size();
 
-        if (tp::res::Kpk::IsKpk(Part) && !CheckPackage(Part, Counted))
+        if ((tp::res::Kpk::IsKpk(Part) && !CheckPackage(Part, Counted)) || !CheckMotion(Part, Counted))
         {
             return false;
         }
@@ -124,6 +153,8 @@ static const char* CheckPack(const tp::res::ResourcePack& Pack, const tpArchiveF
             ++Counted.m_Packages;
             Problem = CheckPackage(Document, Counted) ? Problem : "an old package is damaged";
         }
+
+        Problem = CheckMotion(Document, Counted) ? Problem : "a skeleton or a motion is damaged";
 
         const tp::xon::BxonHeader* Bxon = tp::res::ResourcePack::GetBxon(File.m_Document.Get(), File.m_DocumentSize);
 
@@ -243,6 +274,7 @@ bool Verify(const Game& Installed, bool Full)
                Total.m_Files);
         printf("  textures                 %8llu  (%llu with a known format)\n", Total.m_Textures, Total.m_KnownFormats);
         printf("  old packages             %8llu  (%llu parts)\n", Total.m_Packages, Total.m_PackageParts);
+        printf("  motions                  %8llu  (%llu skeletons)\n", Total.m_Motions, Total.m_Skeletons);
         printf("  failures                 %8llu\n", Total.m_Failures);
         printf("  unpacked %llu bytes (%s) in %.1f s\n", Total.m_UnpackedBytes, Full ? "whole files" : "header parts", Seconds.count());
 

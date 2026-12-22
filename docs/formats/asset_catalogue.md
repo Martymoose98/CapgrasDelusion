@@ -48,7 +48,7 @@ folder and the bytes.
 | `\xEF\xBB\xBF<` | 409 | `.act` 405, `.lvl` 4 | **XML** (UTF-8 BOM): `<xon:Document ...>` event action documents |
 | `UVLM` | 364 | `.uvlmap` | Enlighten lightmap UVs (`tp::gi::ResEnlightenLightmapUV`) |
 | `CPF\x02`, `CPFd`, `//..` | 464 | `.scrl`, `.scrll` | paths / script lists (`CPF` binary, `//` a text form) |
-| `CJF\x01` | 264 | `.cjf` 162, `.cjfs` 102 | skeletons (`tp::mot::ResCJF`, `CjfBinder`) |
+| `CJF\x01` | 264 | `.cjf` 162, `.cjfs` 102 | skeletons (`tp::mot::ResCJF`, `ResCJFS`); [motion.md](motion.md) |
 | `MTMI` | 214 | `.timl` | timing lists with motion names (`SMS010_01_DASH^LO_01`) (`old_resource/timing/`) |
 | `CTF\x01`, `CTFg`, `CTFi`, `[def` | 227 | `.ctfl`, `.ctf`, `.pbs` | `CTFi` = physics-bone settings (`tp::mot::ResPBS`), others not identified |
 | `ALBD` | 154 | `.albedo` | Enlighten albedo (`tp::gi::ResEnlightenAlbedo`) |

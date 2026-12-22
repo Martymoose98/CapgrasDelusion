@@ -49,17 +49,51 @@ CVector operator*(const CVector& Left, float Factor) noexcept;
 
 CMatrix operator*(const CMatrix& Left, const CMatrix& Right) noexcept;
 
+/** @brief The turn of Right, then that of Left. Inlined in 0x140844AD0 (read). */
+CQuaternion operator*(const CQuaternion& Left, const CQuaternion& Right) noexcept;
+
+/** @brief The way from one point to another, Passed from 0 to 1. */
+CVector Lerp(const CVector& From, const CVector& To, float Passed) noexcept;
+
+/** @brief The cosine of half the angle between two rotations; below 0 the other sign of one of them is the shorter way. */
+float Dot(const CQuaternion& Left, const CQuaternion& Right) noexcept;
+
 /** @brief Vector turned by Rotation. 0x14003FDF0 (read). */
 CVector Rotate(const CQuaternion& Rotation, const CVector& Vector) noexcept;
 
+/** @brief A point moved by a matrix whose fourth row is 0 0 0 1. */
+CVector Transform(const CMatrix& Matrix, const CVector& Point) noexcept;
+
 /** @brief Position * Rotation * Scale. Inlined in 0x1400F19B0 (read). */
 CMatrix MakeTransform(const CVector& Position, const CQuaternion& Rotation, float Scale) noexcept;
+
+/** @brief The same with a size for each of the three axes. Inlined in 0x140845360 (read). */
+CMatrix MakeTransform(const CVector& Position, const CQuaternion& Rotation, const CVector& Scale) noexcept;
+
+/** @brief Matrix * a scaling: the three axes become longer, the translation stays. */
+CMatrix ScaleAxes(const CMatrix& Matrix, const CVector& Scale) noexcept;
+
+/** @brief The lengths of the three axes. */
+CVector GetScale(const CMatrix& Matrix) noexcept;
+
+/**
+ * @brief The matrix without its scaling: z keeps its direction, x becomes y cross z, and y follows from the two. 0x1400E6CF0 and
+ * 0x1400E59B0 (read): with an axis of no length only the translation is left. Axes that are only nearly nothing give no number, in retail
+ * too: what hangs from a bone shrunk like that is not drawn.
+ */
+CMatrix RemoveScale(const CMatrix& Matrix) noexcept;
+
+/** @brief The rotation of a matrix without scaling. 0x14010A9D0 (read). */
+CQuaternion GetRotation(const CMatrix& Matrix) noexcept;
 
 /** @brief Turns by the three angles of Euler, in radians: about x first, then y, then z. 0x1408CBC00 (read). */
 CQuaternion MakeRotation(const CVector& Angles) noexcept;
 
 /** @brief From one rotation to another on the shorter way, Passed from 0 to 1. 0x14010ABD0 (read). */
 CQuaternion Slerp(const CQuaternion& From, const CQuaternion& To, float Passed) noexcept;
+
+/** @brief The same on a straight line, brought back to length 1: quicker, and not at an even speed. 0x140401E10 (read). */
+CQuaternion Nlerp(const CQuaternion& From, const CQuaternion& To, float Passed) noexcept;
 
 /** @brief Turns by an angle in radians about one of the three axes. */
 CMatrix MakeRotationX(float Angle) noexcept;

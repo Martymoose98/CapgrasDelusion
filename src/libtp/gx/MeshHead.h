@@ -49,6 +49,21 @@ struct tpGxMeshHead
         float m_Translation[3];
     };
 
+    /**
+     * @brief A bone that vertices follow; their bone indices count these. Read in 0x1408534F0, the matrices measured over 20,632 records of
+     * 314 meshes. A mesh with a skeleton file beside it has the skeleton's bones here in their order, the others have bones of m_Bones.
+     */
+    struct SkinBone
+    {
+        static constexpr int32_t kOfSkeleton = -1;
+
+        fnd::RelPtr<char> m_Name;
+        int32_t m_Bone; // the bone of m_Bones with this name, or kOfSkeleton: the skeleton's bone with this record's number
+        float m_Radius; // the skeleton's, but for a few
+        float m_RestMatrix[16]; // from the bone to the model; if m_Bone is a bone, to the parent, as long as that has a record too
+        float m_InverseRestMatrix[16]; // from the model to the bone; both row after row, the translation in the fourth column
+    };
+
     /** @brief The name of a material PACK without its folder and "mtl_" (measured but for the case of the letters). */
     struct MaterialSlot
     {
@@ -102,7 +117,7 @@ struct tpGxMeshHead
     uint32_t m_BoneCount;
     fnd::RelPtr<Bone> m_Bones;
     uint32_t m_SkinBoneCount;
-    fnd::RelPtr<uint8_t> m_SkinBones; // each begins with a name; matrices follow; not decoded further
+    fnd::RelPtr<SkinBone> m_SkinBones;
     uint32_t m_ShapeCount;
     fnd::RelPtr<Shape> m_Shapes;
     uint32_t m_MaterialCount;
@@ -115,6 +130,7 @@ struct tpGxMeshHead
     uint32_t GetIndexDataOffset(void) const noexcept { return m_IndexDataWord & ~kHasDataBit; }
 
     std::span<const Bone> GetBones(void) const noexcept { return { m_Bones.Get(), m_BoneCount }; }
+    std::span<const SkinBone> GetSkinBones(void) const noexcept { return { m_SkinBones.Get(), m_SkinBoneCount }; }
     std::span<const Shape> GetShapes(void) const noexcept { return { m_Shapes.Get(), m_ShapeCount }; }
     std::span<const MaterialSlot> GetMaterials(void) const noexcept { return { m_Materials.Get(), m_MaterialCount }; }
     std::span<const SubMesh> GetSubMeshes(void) const noexcept { return { m_SubMeshes.Get(), m_SubMeshCount }; }
@@ -131,6 +147,7 @@ struct tpGxMeshHead
 };
 
 static_assert(sizeof(tpGxMeshHead::Bone) == 48);
+static_assert(sizeof(tpGxMeshHead::SkinBone) == 140);
 static_assert(sizeof(tpGxMeshHead::MaterialSlot) == 12);
 static_assert(sizeof(tpGxMeshHead::Stream) == 24);
 static_assert(sizeof(tpGxMeshHead::Shape) == 40);
