@@ -239,6 +239,7 @@ capgras_files list    "<game folder>" "chara/boss/*"
 capgras_files info    "<game folder>" chara/boss/tkh/tkh020/tex_tkh020
 capgras_files extract "<game folder>" chara/boss/tkh/tkh020/tex_tkh020 tex_tkh020.pack
 capgras_files levels  "<game folder>"
+capgras_files materials "<game folder>"
 capgras_files scripts "<game folder>"
 capgras_files verify  "<game folder>"
 ```

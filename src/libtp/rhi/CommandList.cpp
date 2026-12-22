@@ -180,6 +180,7 @@ struct ClearVertexBufferCommand
         ID3D11Buffer* const pNone = nullptr;
         const UINT Nothing = 0;
         Cache.GetContext().IASetVertexBuffers(m_Slot, 1, &pNone, &Nothing, &Nothing);
+        Cache.NoteEmptySlot(m_Slot);
     }
 };
 

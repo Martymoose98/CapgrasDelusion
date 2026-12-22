@@ -53,6 +53,9 @@ public:
     /** @brief Measures the named ranges of the next batches as well, until it is null again. Only while the queue is idle. Ours. */
     void SetEventTimer(EventTimer* Timer) noexcept;
 
+    /** @brief Checks what is bound for each draw of the next batches, until it is null again. Only while the queue is idle. Ours. */
+    void SetBindingAudit(BindingAudit* Audit) noexcept { m_Cache.SetAudit(Audit); }
+
 private:
     static void ExecuteThreadEntry(void* Argument);
     void ExecuteThreadMain(void);

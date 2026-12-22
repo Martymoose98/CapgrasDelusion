@@ -22,6 +22,7 @@ public:
         uint32_t m_Offset;
         uint32_t m_Size;
         bool m_bIsInteger; // or a bool; else a float
+        bool m_bIsUsed;    // by the shader's code; a buffer is declared as a whole
     };
 
     struct ConstantBuffer
@@ -73,6 +74,10 @@ public:
     /** @brief 0x1407A45E0 (read). */
     bool Initialize(Device& Owner, StageMask Stage, std::span<const uint8_t> Bytecode, SamplerNames Samplers = {});
 
+    /** @brief The file that it comes from, for people; empty for one of ours. */
+    void SetName(const char* Name) { m_Name = Name; }
+    const std::string& GetName(void) const noexcept { return m_Name; }
+
     StageMask GetStage(void) const noexcept { return m_Stage; }
     const ShaderReflection& GetReflection(void) const noexcept { return m_Reflection; }
     const SamplerNames& GetSamplerNames(void) const noexcept { return m_SamplerNames; }
@@ -95,6 +100,7 @@ private:
         return m_Stage == Stage ? static_cast<T*>(m_Shader.Get()) : nullptr;
     }
 
+    std::string m_Name;
     StageMask m_Stage = StageMask_Vertex;
     ShaderReflection m_Reflection;
     SamplerNames m_SamplerNames;

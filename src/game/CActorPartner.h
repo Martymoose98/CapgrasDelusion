@@ -40,6 +40,9 @@ public:
 
     CActorPartner(void) noexcept;
 
+    /** @brief 243: always. */
+    bool HasTurningEyes(void) const noexcept override { return true; }
+
     State GetState(void) const noexcept { return m_State; }
     const WayTrail& GetTrail(void) const noexcept { return m_Trail; }
 

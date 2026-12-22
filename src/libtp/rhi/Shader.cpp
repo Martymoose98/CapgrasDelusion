@@ -32,7 +32,8 @@ static ShaderReflection::ConstantBuffer ReadConstantBuffer(ID3D11ShaderReflectio
         if (SUCCEEDED(Variable->GetDesc(&VariableDesc)) && SUCCEEDED(Variable->GetType()->GetDesc(&TypeDesc)))
         {
             const bool IsInteger = TypeDesc.Type == D3D_SVT_INT || TypeDesc.Type == D3D_SVT_UINT || TypeDesc.Type == D3D_SVT_BOOL;
-            Result.m_Variables.push_back({ VariableDesc.Name, VariableDesc.StartOffset, VariableDesc.Size, IsInteger });
+            const bool IsUsed = (VariableDesc.uFlags & D3D_SVF_USED) != 0;
+            Result.m_Variables.push_back({ VariableDesc.Name, VariableDesc.StartOffset, VariableDesc.Size, IsInteger, IsUsed });
         }
     }
 

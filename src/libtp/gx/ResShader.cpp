@@ -112,6 +112,24 @@ static rhi::Shader::SamplerNames ReadSamplerNames(std::span<const uint8_t> File,
     return Names;
 }
 
+std::span<const uint8_t> ResShader::GetBytecode(void) const noexcept
+{
+    const std::span<const uint8_t> File = GetHeader();
+    const capgras::ByteRange Bytes(File.data(), File.size());
+    const auto* Header = reinterpret_cast<const ShaderFileHeader*>(File.data());
+
+    if (!Bytes.Contains(Header, sizeof(ShaderFileHeader)) || memcmp(Header->m_Magic, kShaderFileMagic, sizeof(kShaderFileMagic)) != 0)
+    {
+        return {};
+    }
+
+    const auto* Dxbc = reinterpret_cast<const DxbcHeader*>(File.data() + Header->m_BytecodeOffset);
+    const bool IsWhole = Bytes.Contains(Dxbc, sizeof(DxbcHeader)) && memcmp(Dxbc->m_Magic, kDxbcMagic, sizeof(kDxbcMagic)) == 0 &&
+                         Dxbc->m_Size >= sizeof(DxbcHeader) && Bytes.Contains(Dxbc, Dxbc->m_Size);
+
+    return IsWhole ? std::span(reinterpret_cast<const uint8_t*>(Dxbc), Dxbc->m_Size) : std::span<const uint8_t>();
+}
+
 const rhi::RefPtr<rhi::Shader>& ResShader::GetShader(void)
 {
     if (m_Shader)
@@ -119,28 +137,20 @@ const rhi::RefPtr<rhi::Shader>& ResShader::GetShader(void)
         return m_Shader;
     }
 
-    const std::span<const uint8_t> File = GetHeader();
-    const capgras::ByteRange Bytes(File.data(), File.size());
-    const auto* Header = reinterpret_cast<const ShaderFileHeader*>(File.data());
-    std::span<const uint8_t> Bytecode;
-
-    if (Bytes.Contains(Header, sizeof(ShaderFileHeader)) && memcmp(Header->m_Magic, kShaderFileMagic, sizeof(kShaderFileMagic)) == 0)
-    {
-        const auto* Dxbc = reinterpret_cast<const DxbcHeader*>(File.data() + Header->m_BytecodeOffset);
-
-        if (Bytes.Contains(Dxbc, sizeof(DxbcHeader)) && memcmp(Dxbc->m_Magic, kDxbcMagic, sizeof(kDxbcMagic)) == 0 &&
-            Dxbc->m_Size >= sizeof(DxbcHeader) && Bytes.Contains(Dxbc, Dxbc->m_Size))
-        {
-            Bytecode = { reinterpret_cast<const uint8_t*>(Dxbc), Dxbc->m_Size };
-        }
-    }
-
+    const std::span<const uint8_t> Bytecode = GetBytecode();
     const uint32_t Stage = !Bytecode.empty() ? GetStage(Bytecode) : 0;
 
     if (Stage != 0)
     {
+        const std::span<const uint8_t> File = GetHeader();
+        const auto* Header = reinterpret_cast<const ShaderFileHeader*>(File.data());
         m_Shader = GxRenderSystem::GetInstance().GetDevice().CreateShader(static_cast<rhi::StageMask>(Stage), Bytecode,
                                                                           ReadSamplerNames(File, Header->m_PairCount));
+
+        if (m_Shader)
+        {
+            m_Shader->SetName(GetName());
+        }
     }
     else
     {

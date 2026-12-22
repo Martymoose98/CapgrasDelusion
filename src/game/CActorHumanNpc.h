@@ -51,6 +51,9 @@ public:
     /** @brief True once after the player has spoken to them. Ours: retail begins the talk where the message arrives. */
     bool TakeSpokenTo(void) noexcept;
 
+    /** @brief 243: always. */
+    bool HasTurningEyes(void) const noexcept override { return true; }
+
     int32_t HandleMessage(const ActorMessage& Message) override;
 
     /**

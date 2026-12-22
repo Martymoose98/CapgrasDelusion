@@ -64,6 +64,18 @@ public:
     tp::K_MATH::CMatrix GetHeadPlace(void) const noexcept;
 
     /**
+     * @brief 203 and 278: an eyeball with the axes of an actor. 0x140155120 and 0x1401551C0 (read). A model without a bone for it has the
+     * other eye's, or the head.
+     */
+    tp::K_MATH::CMatrix GetEyePlace(bool IsRight) const noexcept;
+
+    /**
+     * @brief 243: whether the shaders of the eyes are told where each eyeball looks. 0x1400EA830 (read): if there are bones for them. For
+     * people, players, companions and the actors of a scene always (measured in the vtables): without such bones they have the head's.
+     */
+    virtual bool HasTurningEyes(void) const noexcept { return m_LeftEye >= 0 || m_RightEye >= 0 || (GetKind() & Kind_Event) != 0; }
+
+    /**
      * @brief 195 and 194: whether the model has a place with a number, and where it is, or else the actor. 0x140156B80 and 0x140154630
      * (read), but for the numbers below 0.
      */
@@ -133,10 +145,15 @@ private:
     tp::K_MATH::CMatrix GetScaledPlace(void) const noexcept;
     void ApplyShownParts(void);
 
+    /** @brief 282: 0x14015BA60 (read). */
+    void TurnEyes(void) noexcept;
+
     int32_t m_ChannelCount;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack; // +0x8C70
     ActorMotion m_Motion;                                // +0x8B50
-    int32_t m_Head = tp::mot::Cjf::kNoBone;              // +0x8E08
+    int32_t m_Head = tp::mot::Cjf::kNoBone;              // +0x8E04
+    int32_t m_LeftEye = tp::mot::Cjf::kNoBone;           // +0x8E08
+    int32_t m_RightEye = tp::mot::Cjf::kNoBone;          // +0x8E0C
     ModelParts m_Parts;
     ActorPhysics m_Physics;                              // +0x8C98, needs the two above
     std::unique_ptr<tp::gx::SceneMesh> m_Mesh;           // +0x1590

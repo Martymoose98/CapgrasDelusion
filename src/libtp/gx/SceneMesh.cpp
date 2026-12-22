@@ -546,7 +546,7 @@ std::unique_ptr<SceneMesh::PassMaterial> SceneMesh::CreatePass(rhi::Device& Devi
 }
 
 bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPack, std::span<const K_MATH::CMatrix> Worlds,
-                           Kind MeshKind, const MeshLightmap* Lightmap)
+                           Kind MeshKind, const MeshLightmap* Lightmap, const MeshSwitches& Switches)
 {
     const auto* Asset = MeshPack.GetAsset<AssetMeshV2>();
     m_Kind = MeshKind;
@@ -587,7 +587,7 @@ bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPac
 
     for (uint32_t Index = 0; Index < m_Levels.size(); ++Index)
     {
-        CreateLevel(Device, *Asset, Index);
+        CreateLevel(Device, *Asset, Index, Switches);
     }
 
     // Ours: only for a mesh that stays where it is. Retail moves the boxes with the others that are pieces of a level.
@@ -602,13 +602,34 @@ bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPac
     return !m_Levels.front().m_Parts.empty();
 }
 
-void SceneMesh::CreateLevel(rhi::Device& Device, const AssetMeshV2& Asset, uint32_t Index)
+/** @brief The switches of the shaders that follow from the mesh and from its owner. In 0x140046390 (read). */
+static std::vector<VariantOverride> MakeOverrides(const MeshSwitches& Switches, bool IsInstanced, bool HasLightmap)
+{
+    const std::pair<const char*, bool> All[] = {
+        { "TPSVAR_ENABLE_INSTANCING", IsInstanced },
+        { "TPSVAR_ENABLE_LIGHTMAP", HasLightmap && !IsInstanced },
+        { "TPSVAR_ENABLE_WORLD_OVERRIDE", Switches.m_bHasOwnWorlds },
+    };
+    std::vector<VariantOverride> Overrides;
+
+    for (const auto& [Name, bIsOn] : All)
+    {
+        if (bIsOn)
+        {
+            Overrides.push_back({ Name, 1 });
+        }
+    }
+
+    return Overrides;
+}
+
+void SceneMesh::CreateLevel(rhi::Device& Device, const AssetMeshV2& Asset, uint32_t Index, const MeshSwitches& Switches)
 {
     static constexpr uint32_t kFullPrecisionUvBit = 0x100;
-    static constexpr VariantOverride kInstancing[] = { { "TPSVAR_ENABLE_INSTANCING", 1 } };
-    static constexpr VariantOverride kLightmap[] = { { "TPSVAR_ENABLE_LIGHTMAP", 1 } }; // in 0x140046390
 
     Level& Target = m_Levels[Index];
+    const std::vector<VariantOverride> Overrides =
+        MakeOverrides(Switches, m_Kind == Kind::Instanced, !Target.m_LightmapUvs.empty());
     const tpGxMeshHead& Head = *Target.m_pMesh->GetMeshHead();
 
     for (const tpGxMeshHead::MaterialSlot& Slot : Head.GetMaterials())
@@ -652,18 +673,13 @@ void SceneMesh::CreateLevel(rhi::Device& Device, const AssetMeshV2& Asset, uint3
         m_Traits.m_bHasFur |= strcmp(Material.m_pMaterial->GetMasterName(), kFurMaster) == 0;
         m_Traits.m_bCastsShadow |= Flags.m_bCastsShadow != 0;
 
-        MeshVariation Variation;
-
-        if (m_Kind == Kind::Instanced)
-        {
-            Variation.m_Overrides = kInstancing;
-        }
-        else if (!Target.m_LightmapUvs.empty())
+        if (m_Kind != Kind::Instanced && !Target.m_LightmapUvs.empty())
         {
             New.m_LightmapUvs = Target.m_LightmapUvs[Source.m_Shape];
-            Variation.m_Overrides = kLightmap;
         }
 
+        MeshVariation Variation;
+        Variation.m_Overrides = Overrides;
         Variation.m_InfluencesPerVertex = Shape.m_InfluencesPerVertex;
         Variation.m_bFullPrecisionUv = (Head.m_Flags & kFullPrecisionUvBit) != 0;
 

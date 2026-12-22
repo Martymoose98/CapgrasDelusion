@@ -228,6 +228,12 @@ public:
     /** @brief A version to write into: the next time it is bound, it is copied. Null for a buffer without memory of its own. */
     uint8_t* GetMemory(uint32_t Version) noexcept;
 
+    /** @brief The same, only to look at. Ours. */
+    const uint8_t* PeekMemory(uint32_t Version) const noexcept
+    {
+        return Version < m_Dirty.size() ? m_Memory.data() + size_t{ m_Size } * Version : nullptr;
+    }
+
     uint32_t GetSize(void) const noexcept { return m_Size; }
     uint32_t GetStride(void) const noexcept { return m_Stride; }
 
