@@ -46,6 +46,9 @@ struct CMatrix
 };
 
 /** @brief Actors and cameras have their left in the first column and look along the third. */
+/** @brief What the engine takes for 0 when it divides or compares, 0x140D4F018. The float type's own epsilon is a little more. */
+inline constexpr float kEpsilon = 1e-7f;
+
 static constexpr int kLeftColumn = 0;
 static constexpr int kUpColumn = 1;
 static constexpr int kForwardColumn = 2;

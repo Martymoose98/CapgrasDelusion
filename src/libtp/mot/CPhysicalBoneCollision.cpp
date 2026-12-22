@@ -11,7 +11,7 @@ namespace tp::mot
 using K_MATH::CVector;
 using ShapeData = tpMotPhyBoneCollision::Shape;
 
-static constexpr float kSmallestDistance = 0.0000001f; // 0x140D4F018: nearer than that to the middle there is no way out
+static constexpr float kSmallestDistance = tp::K_MATH::kEpsilon; // nearer than that to the middle there is no way out
 static constexpr CVector kAxisZ = { 0.0f, 0.0f, 1.0f };
 
 /** @brief The numbers of joints in a list; one that the skeleton does not have is left out. */

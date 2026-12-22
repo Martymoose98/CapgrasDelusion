@@ -5,21 +5,20 @@
 #include <limits>
 
 #include "capgras/Log.h"
+#include "libtp/math/KMath.h"
 
 namespace tp::K_MATH
 {
 
-static constexpr float kNearlyNothing = 1e-7f;
-
 static float GetSlope(const float (&Direction)[2]) noexcept
 {
-    return std::abs(Direction[0]) > kNearlyNothing ? Direction[1] / Direction[0] : 0.0f;
+    return std::abs(Direction[0]) > kEpsilon ? Direction[1] / Direction[0] : 0.0f;
 }
 
 static float Interpolate(const CurveKey& From, const CurveKey& To, float Time) noexcept
 {
     const auto IsAt = [&From](float Value)
-    { return std::abs(From.m_Out[0] - Value) < kNearlyNothing && std::abs(From.m_Out[1] - Value) < kNearlyNothing; };
+    { return std::abs(From.m_Out[0] - Value) < kEpsilon && std::abs(From.m_Out[1] - Value) < kEpsilon; };
 
     // Two directions stand for a step: none for one at the next point, the greatest number for one at this point.
     if (IsAt(0.0f))

@@ -1133,13 +1133,13 @@ void CEffectPartsBase::BlowParticle(CParticleStatus& Particle, const CurvePlace&
 
 Vector4 CEffectPartsBase::GetPull(const Vector4& Position) const noexcept
 {
-    static constexpr float kNearlyNothing = 1e-5f;
+    static constexpr float kLeastWay = 1e-5f;
 
     const float Range = m_Emitter.m_PullOuterRadius - m_Emitter.m_PullInnerRadius;
     const Vector4 Way = GetTranslation(m_World) + ToVector(m_Emitter.m_PullPlace) - Position;
     const float Distance = GetLength(Way);
 
-    if (Range <= kNearlyNothing || Distance < kNearlyNothing)
+    if (Range <= kLeastWay || Distance < kLeastWay)
     {
         return {};
     }
