@@ -3,8 +3,8 @@
 The light that surfaces throw on each other. The game works it out while it runs, with Geomerics' Enlighten under `tp::gi`, from data made
 beforehand: which part of the level sees which. In C++: `src/enlighten/` (`SystemDataBlock.h`, `RadProbeSetCore.h`, `RadDataBlock.h`) and
 `src/libtp/gi/`. Status: **all five kinds are read to their last byte**, every file of the game (measured; `capgras_files verify` repeats
-it). Fields whose meaning is not known are called `m_Unknown..` in the C++. The solver is built up to the lightmaps; the bounce, the probes
-and their textures are not yet.
+it). Fields whose meaning is not known are called `m_Unknown..` in the C++. The solver is built for the lightmaps; the probes and their
+textures are not yet.
 
 | File | In the game | Bytes | What it is | Class (RTTI) |
 |---|---|---|---|---|
@@ -51,7 +51,7 @@ It also knows 10, 18 and 19, which no file has. The game's files are ready for t
 | 4 | `GEIW`, with `GEDG` 12 in it | system, input | samples, clusters and the tree over them | 364 |
 | 15 | | system, input | "projected points": always empty | 0 |
 | 22, 23 | none | system, input | 16 and 32 bytes for each cluster | 364 |
-| none | `GEVS` 5 | system | "precomputed visibility": how clusters shadow each other (inferred) | 364 |
+| none | `GEVS` 5 | system | "precomputed visibility": which clusters the sun reaches, for 875 places of the sun | 364 |
 | 6 | none | system, material | the material and the place in the albedo texture of each sample | 364 |
 | 8 | none | system, material | the meshes of the system and their materials | 364 |
 | 5 | `GESH` 40 | probe set | clusters for each probe | 21,399 |
@@ -215,6 +215,36 @@ anything calls a function at that place.
 - Interpolating probes is only used for systems without a lightmap, on the processor: it gives them the light that they throw back
   (0x1407790F0, 0x14078E2E0, 0x14073C0B0).
 
+## The sun's shadows (GEVS)
+
+```
+header (576):  "GEVS", u32 5, guid, u32 27, s32 clusters in a byte (4), s32 places of the sun (876), s32 offset of the table (576),
+               u32 bytes of all blocks, u32 offset of the first (1452), s32 blocks (219), s32 places in a block (4),
+               s32 rings (27), s32 places in use (875), u16 first place of each ring, for up to 128, u16 places on each ring
+table:         u32 for each block: where it starts
+block:         packed: a byte below 128 says how many bytes follow as they are; any other, how often the next one is meant, plus 128
+```
+
+A block unpacks to four places, the last one to the three that are left. A place has two bits for a cluster: how much of it the sun reaches,
+from 0 to 3. The rings go from straight up to straight down, the places of a ring from +x by way of -z, -x and +z. For the sun's direction
+the four places next to it are mixed (read in 0x140760B20, 0x140760190 and 0x14075F4F0; every block of all 364 systems unpacks to its size,
+measured).
+
+Only the sun has shadows in the bounced light. The solver can take a bit for each sample from the other lamps, but nothing in the game gives
+it any (read): they shine through walls.
+
+## How the lightmap goes back (type 27)
+
+```
+header (32):   "GERD", u32 2, s32 clusters, s32 groups of pixels and one more, s32 weighted pixels, 12 bytes 0
+u16 for each cluster: how many weighted pixels it has
+weighted pixels (8): u16 x, y, f32 weight; the game's settings do not use them
+single pixels (8):   u16 x, y, u32 cluster: one for each cluster, sorted by the group of pixels that it lies in
+u32 for each group: its first single pixel; at the end their number
+```
+
+Read in 0x1407603E0 and 0x14075E8D0.
+
 ## How a lightmap is solved
 
 What the C++ does today. Each step gives the same as the game's program, to the last bit (measured on the ten systems of two levels, with
@@ -231,6 +261,11 @@ lamps, albedo and skies at random).
 5. **The lightmap** (`IrradianceSolver.h`, 0x140751FA0): groups whose light has hardly changed since they were solved are left alone. For
    the others, the colour of each pixel and, for each square of four, the direction the light comes from, spread over the texture with
    9/16, 3/16, 3/16 and 1/16 of the four next to a pixel.
+6. **The bounce** (`BounceResampling.h`, 0x14073D340): each cluster takes the colour of its pixel, for the groups that were solved. With
+   it the sum of step 3 changes, and the next solve has the light one bounce further. When the sum hardly changes any more, a system
+   rests: after 5 to 12 solves on two levels with a sun and a sky (measured).
+
+The sun's part of step 1 is dimmed by its shadow (`DirectionalVisibility.h`, 0x1407395F0).
 
 A quirk of the game that is kept: when only the sun reaches a cluster of a system that other lamps reach too, the last one to three of its
 fours take the normals of the next cluster's samples as well.

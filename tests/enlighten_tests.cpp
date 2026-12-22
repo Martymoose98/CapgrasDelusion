@@ -14,7 +14,9 @@
 #include <span>
 #include <vector>
 
+#include "enlighten/BounceResampling.h"
 #include "enlighten/DirectInputLighting.h"
+#include "enlighten/DirectionalVisibility.h"
 #include "enlighten/EnvironmentLighting.h"
 #include "enlighten/GeoGuid.h"
 #include "enlighten/GeoHash.h"
@@ -262,33 +264,59 @@ static Writer MakeMaterialGuids(void)
 static Writer MakeResampling(void)
 {
     Writer Out;
-    Out.Add(Enlighten::ResamplingHeader{ Enlighten::kResamplingSignature, Enlighten::kResamplingVersion, 2, 3, 3, {} });
+    Out.Add(Enlighten::ResamplingHeader{ Enlighten::kResamplingSignature, Enlighten::kResamplingVersion, 2, 2, 3, {} });
     Out.Add(uint16_t{ 1 });
     Out.Add(uint16_t{ 2 });
     Out.Align(kBlockAlignment);
     Out.Fill<uint64_t>(3, 0);
     Out.Align(kBlockAlignment);
-    Out.Fill<uint64_t>(2, 0);
+    Out.Add(Enlighten::ResamplingHeader::SinglePixel{ 3, 1, 1 });
+    Out.Add(Enlighten::ResamplingHeader::SinglePixel{ 0, 0, 0 });
     Out.Align(kBlockAlignment);
-    Out.Fill<float>(3, 0.25f);
+    Out.Add(uint32_t{ 0 });
+    Out.Add(uint32_t{ 2 }); // one group of pixels, with both clusters
     Out.Align(kBlockAlignment);
 
     return Out;
 }
 
+// Three rings: straight up, four places around, straight down. Six places make two blocks of four. The two clusters share a byte.
 static Writer MakeVisibility(void)
 {
-    static constexpr uint32_t kSecondPart = 20;
+    static constexpr uint8_t kPlaces[6] = { 0x0F, 0x0F, 0x0C, 0x00, 0x03, 0x00 };
 
     Writer Out;
     Enlighten::VisibilityHeader Header{};
     Header.m_Signature = Enlighten::kVisibilitySignature;
     Header.m_Version = Enlighten::kVisibilityVersion;
     Header.m_SystemId = kSystemId;
-    Header.m_FirstPartSize = sizeof(Header);
-    Header.m_SecondPartSize = kSecondPart;
+    Header.m_ClustersPerByte = 4;
+    Header.m_PlacesPerBlock = 4;
+    Header.m_BlockCount = 2;
+    Header.m_PlaceCount = 8;
+    Header.m_UsedPlaceCount = 6;
+    Header.m_RingCount = 3;
+    Header.m_FirstOfRing[1] = 1;
+    Header.m_FirstOfRing[2] = 5;
+    Header.m_CountOfRing[0] = 1;
+    Header.m_CountOfRing[1] = 4;
+    Header.m_CountOfRing[2] = 1;
+    Header.m_BlockTableOffset = sizeof(Header);
+    Header.m_BlockOffset = sizeof(Header) + 2 * sizeof(uint32_t);
+    Header.m_BlockSize = 9;
     Out.Add(Header);
-    Out.Fill<uint8_t>(kSecondPart, 0);
+    Out.Add(uint32_t{ 0 });
+    Out.Add(uint32_t{ 5 });
+
+    Out.Add(uint8_t{ 128 + 2 }); // the first two are the same
+    Out.Add(kPlaces[0]);
+    Out.Add(uint8_t{ 2 }); // and two as they are
+    Out.Add(kPlaces[2]);
+    Out.Add(kPlaces[3]);
+    Out.Add(uint8_t{ 1 });
+    Out.Add(kPlaces[4]);
+    Out.Add(uint8_t{ 128 + 1 }); // and here it ends: two places of the last block are not in use
+    Out.Add(kPlaces[5]);
     Out.Align(kBlockAlignment);
 
     return Out;
@@ -726,7 +754,7 @@ static void TestLayouts(void)
 
     Writer Resampling = MakeResampling();
     CHECK(Enlighten::FindFault(RadDataType::Resampling, Resampling.GetSpan()) == nullptr);
-    Resampling.Set(offsetof(Enlighten::ResamplingHeader, m_EntryCount), int32_t{ 4 });
+    Resampling.Set(offsetof(Enlighten::ResamplingHeader, m_WeightedPixelCount), int32_t{ 4 });
     CHECK(Enlighten::FindFault(RadDataType::Resampling, Resampling.GetSpan()) != nullptr);
 
     CHECK(Enlighten::FindFault(RadDataType::RegularInterpolation, Input.GetSpan()) != nullptr); // no file has one
@@ -1235,6 +1263,86 @@ static void TestLightmap(void)
     CHECK(Enlighten::SolveIrradiance(Task, { Scratch.data(), Scratch.size() / 2 }, Solved) != nullptr);
 }
 
+static void TestSunShadows(void)
+{
+    const Writer Data = MakeVisibility();
+    Geo::AlignedBytes Memory(Data.size());
+    memcpy(Memory.data(), Data.GetSpan().data(), Data.size());
+    const auto& Header = *reinterpret_cast<const Enlighten::VisibilityHeader*>(Memory.data());
+    CHECK(Enlighten::FindVisibilityFault(Memory.GetSpan()) == nullptr);
+    CHECK(Enlighten::FindVisibilityFault(Header, 2) == nullptr);
+    CHECK(Enlighten::FindVisibilityFault(Header, 5) != nullptr); // five clusters take two bytes
+
+    // A workspace of two clusters: only their number is read.
+    Geo::AlignedBytes InputMemory(sizeof(Enlighten::InputWorkspaceHeader));
+    auto* Input = reinterpret_cast<Enlighten::InputWorkspaceHeader*>(InputMemory.data());
+    *Input = {};
+    Input->m_Signature = Enlighten::kInputWorkspaceSignature;
+    Input->m_ClusterCount = 2;
+    Enlighten::InputWorkspace Workspace{};
+    Workspace.m_InputWorkspacePrecomp = { InputMemory.data(), static_cast<int32_t>(InputMemory.size()),
+                                          Enlighten::RadDataType::InputWorkspace, 0 };
+    Enlighten::PrecomputedVisibilityWorkspace Cache(Header, 2);
+
+    const auto GetLit = [&Workspace, &Cache](float X, float Y, float Z)
+    {
+        std::array<uint8_t, 2> Lit{};
+        const float Direction[4] = { X, Y, Z, 0.0f };
+        CHECK(Enlighten::SetDirectionalVisibility(Workspace, Cache, Direction, Lit));
+
+        return Lit;
+    };
+
+    // The places' bytes are 0F, 0F 0C 00 03, 00: the lower half of a byte is the first cluster with two bits, then the second.
+    CHECK((GetLit(0.0f, -1.0f, 0.0f) == std::array<uint8_t, 2>{ 255, 255 })); // the sun straight above
+    CHECK((GetLit(0.0f, 0.0f, 1.0f) == std::array<uint8_t, 2>{ 0, 255 }));    // from -z: a quarter of the way round
+    CHECK((GetLit(0.0f, 0.0f, -1.0f) == std::array<uint8_t, 2>{ 255, 0 }));   // from +z: three quarters
+
+    // And below. The direction is made to length 1 with an estimate, as in retail, so a trace of the ring above may be left.
+    const auto Below = GetLit(0.0f, 1.0f, 0.0f);
+    CHECK(Below[0] <= 1 && Below[1] <= 1);
+
+    // Half way up between two of them, both count.
+    const auto Between = GetLit(0.0f, -1.0f, 1.0f);
+    CHECK(Between[1] == 255 && abs(Between[0] - 127) <= 1);
+
+    // A packed block never writes past its target.
+    uint8_t Target[2] = { 1, 1 };
+    const uint8_t Packed[] = { 128 + 100, 7, 1, 9 };
+    CHECK(Enlighten::UnpackVisibilityBlock(Packed, std::span<uint8_t>(Target).first(1)) == 101);
+    CHECK(Target[0] == 7 && Target[1] == 1);
+}
+
+static void TestBounce(void)
+{
+    static constexpr auto kPrecision = Enlighten::PrecisionHint::Full;
+    const Writer Block = MakeResampling();
+    Geo::AlignedBytes Data(Block.size());
+    memcpy(Data.data(), Block.GetSpan().data(), Block.size());
+    const auto* Resampling = reinterpret_cast<const Enlighten::ResamplingHeader*>(Data.data());
+
+    std::array<Enlighten::HalfColour, 8> Lightmap{};
+    Lightmap[7] = { { 0x4000, 0, 0, 0 } }; // 2 at x 3, y 1, which is the second cluster's pixel
+    Lightmap[0] = { { 0x3C00, 0, 0, 0 } }; // 1 for the first cluster
+
+    Geo::AlignedBytes Memory(sizeof(Enlighten::IncidentLightingBuffer) + 2 * Enlighten::GetLightValueSize(kPrecision));
+    auto* Bounce = reinterpret_cast<Enlighten::IncidentLightingBuffer*>(Memory.data());
+    *Bounce = { kSystemId, 2, 0, 0, kPrecision };
+    memset(Bounce->GetValues(), 0, 2 * Enlighten::GetLightValueSize(kPrecision));
+    const auto GetRed = [Bounce](size_t Cluster) { return Enlighten::LoadLightValue(Bounce->GetValues(), Cluster, kPrecision).GetX(); };
+
+    std::array<float, 3> History = { 0.5f, 0.0f, 0.0f }; // the group was not solved
+    CHECK(Enlighten::DoResampleBounce({ Resampling, Lightmap.data(), 4, { History }, 2.0f, Bounce }));
+    CHECK(GetRed(0) == 0.0f && GetRed(1) == 0.0f && History[0] == 0.5f);
+
+    History[0] = -1.0f; // now it was
+    CHECK(Enlighten::DoResampleBounce({ Resampling, Lightmap.data(), 4, { History }, 2.0f, Bounce }));
+    CHECK(GetRed(0) == 0.5f && GetRed(1) == 1.0f && History[0] == 0.0f);
+
+    Bounce->m_ClusterCount = 3;
+    CHECK(!Enlighten::DoResampleBounce({ Resampling, Lightmap.data(), 4, { History }, 2.0f, Bounce }));
+}
+
 int main(void)
 {
     TestGuid();
@@ -1253,6 +1361,8 @@ int main(void)
     TestInputSum();
     TestSky();
     TestLightmap();
+    TestSunShadows();
+    TestBounce();
 
     printf(s_Failures == 0 ? "all lighting checks passed\n" : "%d lighting checks failed\n", s_Failures);
 

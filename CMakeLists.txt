@@ -40,8 +40,12 @@ target_link_libraries(capgras_log PRIVATE capgras_options)
 
 # Stands for the parts of Geomerics' Enlighten that the game links: our own code, from the game's program and files.
 add_library(enlighten STATIC
+    src/enlighten/BounceResampling.cpp
+    src/enlighten/BounceResampling.h
     src/enlighten/DirectInputLighting.cpp
     src/enlighten/DirectInputLighting.h
+    src/enlighten/DirectionalVisibility.cpp
+    src/enlighten/DirectionalVisibility.h
     src/enlighten/EnvironmentLighting.cpp
     src/enlighten/EnvironmentLighting.h
     src/enlighten/GeoGuid.h

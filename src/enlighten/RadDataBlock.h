@@ -380,34 +380,86 @@ struct ProbeListHeader
 
 static_assert(sizeof(ProbeListHeader) == 12);
 
-/** @brief How the solved lightmap goes back onto the clusters, for the next bounce. Kind 27. */
+/**
+ * @brief How the solved lightmap goes back onto the clusters, for the next bounce. Kind 27. Behind the header, each list on a multiple of
+ * 16: how many weighted pixels each cluster has (u16), those pixels, a single pixel for each cluster, and the starts. Read in 0x1407603E0
+ * and 0x14075E8D0.
+ */
 struct ResamplingHeader
 {
+    /** @brief One of the pixels that a cluster lies under. The game does not read these: its setting takes the single ones. */
+    struct WeightedPixel
+    {
+        uint16_t m_X;
+        uint16_t m_Y;
+        float m_Weight;
+    };
+
+    /** @brief The pixel that stands for a cluster. */
+    struct SinglePixel
+    {
+        uint16_t m_X;
+        uint16_t m_Y;
+        uint32_t m_Cluster;
+    };
+
     uint32_t m_Signature;
     uint32_t m_Version;
     int32_t m_ClusterCount;
-    int32_t m_FloatCount;
-    int32_t m_EntryCount; // the sum of the clusters' own counts, u16 each, behind the header
+    int32_t m_StartCount; // the groups of pixels of the lightmap and one more
+    int32_t m_WeightedPixelCount;
     uint32_t m_Unknown14[3];
+
+    /** @brief One for each cluster, sorted by the group of pixels that it is in. */
+    std::span<const SinglePixel> GetSinglePixels(void) const noexcept;
+
+    /** @brief For each group of pixels its first single pixel, and at the end their number. */
+    std::span<const uint32_t> GetStarts(void) const noexcept;
 };
 
 static_assert(sizeof(ResamplingHeader) == 32);
 
-/** @brief How the clusters shadow each other. Has no block of its own; the text of retail calls it PrecomputedVisibilityData. */
+/**
+ * @brief How much of each cluster the sun reaches, for 875 places of the sun. Has no block of its own; the text of retail calls it
+ * PrecomputedVisibilityData. The places lie on rings around the vertical, from straight up to straight down. Four neighbouring ones make a
+ * block, which is packed: a byte below 128 says how many bytes follow as they are, any other how often, less 128, the next one is meant.
+ * Read in 0x140760B20, 0x140760190 and 0x14075F4F0.
+ */
 struct VisibilityHeader
 {
+    static constexpr size_t kMaxRings = 128;
+
     uint32_t m_Signature;
     uint32_t m_Version;
     Geo::GeoGuid m_SystemId;
-    uint32_t m_Unknown18[4];
-    uint32_t m_FirstPartSize;
-    uint32_t m_SecondPartSize; // 1452 in all files
+    uint32_t m_Unknown18;       // 27 in all files
+    int32_t m_ClustersPerByte;  // 4 in all files: two bits each, 0 for none of the cluster and 3 for all
+    int32_t m_PlaceCount;       // of the sun, filled up to whole blocks
+    int32_t m_BlockTableOffset; // u32 for each block: where it starts, from m_BlockOffset
+    uint32_t m_BlockSize;       // of all blocks together
+    uint32_t m_BlockOffset;     // 1452 in all files
+    int32_t m_BlockCount;
+    int32_t m_PlacesPerBlock; // 4 in all files
+    int32_t m_RingCount;
+    int32_t m_UsedPlaceCount;
+    uint16_t m_FirstOfRing[kMaxRings];
+    uint16_t m_CountOfRing[kMaxRings];
 
     /** @brief 0x14075FF30 (read). */
-    uint32_t GetSize(void) const noexcept { return m_FirstPartSize + m_SecondPartSize; }
+    uint32_t GetSize(void) const noexcept { return m_BlockSize + m_BlockOffset; }
+
+    /** @brief The packed bytes of a block. */
+    std::span<const uint8_t> GetBlock(int32_t Index) const noexcept;
+
+    /** @brief The bytes that a place takes when it is unpacked. */
+    size_t GetPlaceSize(int32_t ClusterCount) const noexcept
+    {
+        return (static_cast<size_t>(ClusterCount) + static_cast<size_t>(m_ClustersPerByte) - 1) / static_cast<size_t>(m_ClustersPerByte);
+    }
 };
 
-static_assert(sizeof(VisibilityHeader) == 48);
+static_assert(offsetof(VisibilityHeader, m_FirstOfRing) == 0x40);
+static_assert(sizeof(VisibilityHeader) == 576);
 
 /**
  * @brief Holds a block against its kind's layout, to the last byte. Ours: retail compares signature and version and trusts the rest.
@@ -415,7 +467,13 @@ static_assert(sizeof(VisibilityHeader) == 48);
  */
 const char* FindFault(RadDataType Type, std::span<const uint8_t> Block) noexcept;
 
-/** @brief The same for the visibility data. */
+/** @brief The same for the header of the visibility data. */
 const char* FindVisibilityFault(std::span<const uint8_t> Block) noexcept;
+
+/** @brief And for its blocks: each has to unpack to the right size, and the rings have to lie within the places. */
+const char* FindVisibilityFault(const VisibilityHeader& Visibility, int32_t ClusterCount) noexcept;
+
+/** @brief Unpacks a block of visibility data. Inside 0x14075F4F0 (read). @return how many bytes came out; none are written past Target. */
+size_t UnpackVisibilityBlock(std::span<const uint8_t> Packed, std::span<uint8_t> Target) noexcept;
 
 } // namespace Enlighten
