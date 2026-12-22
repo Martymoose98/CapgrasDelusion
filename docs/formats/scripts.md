@@ -108,8 +108,8 @@ read).
 What people do by themselves is a small program in their model's PACK, in another language (tagscript). A script can take over: then a
 person does one motion after the other, and the script goes on when one is at its end.
 
-**Small scenes** hold what is always in the same place. They are `EVMT` files in one PACK, `snow/scene/emt_all`, 314 in all, named
-`<map>_emt<number>.emtl`. A scene is a list of nodes, and a node's name says what stands there: `actor_<model>_<number>`,
+**Small scenes** hold what is always in the same place. They are `EVMT` files in one PACK, `snow/scene/emt_all`, 315 in all, most of them
+named `<map>_emt<number>.emtl`. A scene is a list of nodes, and a node's name says what stands there: `actor_<model>_<number>`,
 `effect_<number>_...`, `sound_<number>_...` or `light_...` (0x14041C860, read). Measured: 2,601 effects, 1,189 sounds and 636 actors, none
 of which moves. 489 of the actors are doors; the rest are flags, mill wheels, gears, curtains and the like. A script loads a scene, puts it
 up as a part of one of eight groups, and takes the group away again.
@@ -189,10 +189,36 @@ Compared in the same way (measured):
 
 The places with a button were only read, not compared.
 
-Up to the end of `start` the maps' scripts reach **272** different commands, and **129** of them are built, which make nine of ten calls
+Up to the end of `start` the maps' scripts reach **272** different commands, and **134** of them are built, which make nine of ten calls
 there. That is the measure of progress; the tool prints it, together with what the scripts do in the ten seconds after that.
+
+## 8. tagscript, the language of the actors
+
+People, animals, enemies and bullets have programs of their own, in a language of Cavia's that the program calls `tagscript`
+(`tagscript::Machine` in RTTI, a part of `CActorHasScript`). Nothing of it is rebuilt yet; this is what it is.
+
+**The file** is a `.binl` in a PACK beside the bullets', one for each model that has a program. It is made of chunks: a mark of four
+letters, the number of bytes, the bytes. The whole is `sall`; in it are `strd` (names and programs), `dstd`, `extd`, `info`, and `sary`,
+the list of the programs with 12 bytes each, sorted by name (0x140116C80, read). A program has its code (`sone`), a list of functions with
+20 bytes each (`smtb`), names (`dict`) and what a debugger wants (`debg`) (0x14010F340, read).
+
+**The machine** (0x1400FD210, read) has a stack of 4-byte values, floats as a rule, and 56 instructions. Each is two bytes for what it is,
+two for the length of what follows, then that. One of them (0x24) calls a function of the program by its number, and gives it values off
+the stack.
+
+Measured over the 85 files:
+
+| What | Count |
+|---|---|
+| programs | 390 |
+| functions in them | 23,016 |
+| instructions | 700,286, in 5,699,824 bytes, all of which can be read this way |
+| calls of the game | 81,302, of 610 different functions |
+
+The functions that they call are in four places of the program with 115,000 bytes of code between them (0x14011A440, 0x1401277A0,
+0x140330FA0 and 0x140104E50, read). Simple programs need few: that of an animal between 57 and 88 different ones, the one called `none` 46.
 
 ## Not known yet
 
 - What most of the pause bits stop.
-- `tagscript`, Cavia's second language, which actors use.
+- Which program somebody without one of their own has, and what most of the 610 functions do.

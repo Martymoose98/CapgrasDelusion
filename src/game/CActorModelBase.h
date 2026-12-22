@@ -73,6 +73,9 @@ public:
     void SetModelOffset(const tp::K_MATH::CVector& Offset) noexcept { m_ModelOffset = Offset; }
 
 protected:
+    /** @brief Whether its own walls and floors are in the way. 0x140353150 for each (read). */
+    void SetCollisionEnabled(bool IsEnabled) noexcept;
+
     /** @brief 255: what a class does to the pose of the motions before it is seen. Swinging bones feel it in the next step. */
     virtual void AdjustPose(float /*Seconds*/) {}
 

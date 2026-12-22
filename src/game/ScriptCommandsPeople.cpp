@@ -192,21 +192,10 @@ static void SetScene(ScriptCall& Call)
     ScriptScenes::GetInstance().Set(Call.GetInt(0), Call.GetInt(1), static_cast<ScriptScenes::Kind>(Call.GetInt(2)));
 }
 
-/** @brief A group, and what of it: 0 for all. 0x1406F1840 with 0x14041C4F0 (read). */
+/** @brief A group, and what of it: 0 for all. 0x1406F1840 (read). */
 static void RemoveScene(ScriptCall& Call)
 {
-    static constexpr int32_t kAll = 0;
-    static constexpr int32_t kActors = 1;
-
-    if (Call.GetInt(1) == kAll || Call.GetInt(1) == kActors)
-    {
-        ScriptScenes::GetInstance().RemoveGroup(Call.GetInt(0));
-    }
-
-    if (Call.GetInt(1) != kActors)
-    {
-        capgras::NotBuilt(0x14041C4F0, "taking away the effects, sounds and lamps of a scene");
-    }
+    ScriptScenes::GetInstance().RemoveGroup(Call.GetInt(0), static_cast<ScriptScenes::Kind>(Call.GetInt(1)));
 }
 
 /** @brief What to do with a door, and how. 0x1406E5F90 (read). */
