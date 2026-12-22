@@ -681,6 +681,8 @@ add_library(game STATIC
     src/game/CActorHumanNpc.h
     src/game/CActorModelBase.cpp
     src/game/CActorModelBase.h
+    src/game/CActorPartner.cpp
+    src/game/CActorPartner.h
     src/game/CActorVehicleHits.cpp
     src/game/CActorWeapon.cpp
     src/game/CActorWeapon.h
@@ -749,6 +751,8 @@ add_library(game STATIC
     src/game/CaptionTexts.h
     src/game/CollisionWorld.cpp
     src/game/CollisionWorld.h
+    src/game/CompanionMan.cpp
+    src/game/CompanionMan.h
     src/game/DamageInfo.cpp
     src/game/DamageInfo.h
     src/game/DamageMan.cpp
@@ -829,6 +833,7 @@ add_library(game STATIC
     src/game/MapPaths.cpp
     src/game/MapPaths.h
     src/game/MenuParts.h
+    src/game/MenuRepeat.h
     src/game/MenuScreen.h
     src/game/MiniMap.cpp
     src/game/MiniMap.h
@@ -920,6 +925,8 @@ add_library(game STATIC
     src/game/ScriptEventItem.h
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
+    src/game/ScriptPathScenes.cpp
+    src/game/ScriptPathScenes.h
     src/game/ScriptScenes.cpp
     src/game/ScriptScenes.h
     src/game/ScriptShapes.cpp
@@ -930,10 +937,16 @@ add_library(game STATIC
     src/game/ScriptState.h
     src/game/ScriptTable.cpp
     src/game/ScriptTable.h
+    src/game/ScriptWallLights.cpp
+    src/game/ScriptWallLights.h
     src/game/Shake.cpp
     src/game/Shake.h
+    src/game/ShopMenu.cpp
+    src/game/ShopMenu.h
     src/game/ShopRegister.cpp
     src/game/ShopRegister.h
+    src/game/ShopScreen.cpp
+    src/game/ShopScreen.h
     src/game/SnowBonePhysicsBinder.cpp
     src/game/SnowBonePhysicsBinder.h
     src/game/SkipMan.cpp
@@ -1024,9 +1037,13 @@ add_library(game STATIC
     src/game/VariableGauge.h
     src/game/ViewCone.cpp
     src/game/ViewCone.h
+    src/game/WayTrail.cpp
+    src/game/WayTrail.h
     src/game/WeaponMan.cpp
     src/game/WeaponMan.h
     src/game/WeaponSpec.h
+    src/game/WeaponTexts.cpp
+    src/game/WeaponTexts.h
     src/game/WindAreaSettingMan.cpp
     src/game/WindAreaSettingMan.h
     src/game/WindowInfoWidget.cpp

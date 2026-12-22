@@ -24,6 +24,7 @@
 #include "game/CSnowCamera.h"
 #include "game/CTalkWindow.h"
 #include "game/CollisionWorld.h"
+#include "game/CompanionMan.h"
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/GameProgress.h"
@@ -624,12 +625,20 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             GameSaveData& Data = GameProgress::GetInstance().GetData();
             Data.m_Weapon = m_ModelChoice.m_Weapon.value_or(Data.m_Weapon);
             Data.m_bHasWhiteBook = m_ModelChoice.m_bHasBook ? 1 : Data.m_bHasWhiteBook;
+
+            if (m_ModelChoice.m_bHasKaine)
+            {
+                CompanionMan::GetInstance().SetPresent(CompanionMan::Who::Kaine, true);
+            }
+
             snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
 
             for (const int32_t Flag : m_Flags)
             {
                 GameProgress::GetInstance().SetFlag(GameProgress::Set::Game, Flag, true);
             }
+
+            GameProgress::GetInstance().AddMoney(m_Money);
 
             for (const auto& [Thing, Count] : m_Things)
             {
@@ -868,21 +877,21 @@ void LevelViewTask::LogPeople(float Seconds, double Milliseconds)
 }
 
 /**
- * @brief For tests, with --call: how whoever a script leads gets on. Their feet do not slide if the lower one of the two stays where it is
- * while they go on.
+ * @brief For tests, with --call or --people: how whoever a script leads gets on. Their feet do not slide if the lower one of the two stays
+ * where it is while they go on.
  */
 void LevelViewTask::LogLedPeople(float Seconds)
 {
     static constexpr float kInterval = 0.5f;
 
-    if (!m_bLogsLedPeople)
+    if (!m_bLogsLedPeople && !m_ModelChoice.m_bWatchesPeople)
     {
         return;
     }
 
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
     {
-        auto* const pPerson = dynamic_cast<CActorHumanNpc*>(Actor.get());
+        auto* const pPerson = dynamic_cast<CActorVehicle*>(Actor.get());
 
         if (pPerson == nullptr || !pPerson->IsLed() || !pPerson->GetMotion().IsCreated())
         {

@@ -241,8 +241,8 @@ for 0.3 seconds, and then for as long as they see the one they have looked at. T
 go. For the player's head whoever they talk with goes before everything else (0x140673BE0, 0x140622B70).
 
 **Shops.** `_SetShopInfo` makes one of nine shops: 0 for things, 1 for making weapons better (`CShopItem`, `CShopCombine`). `_AddShopItem`
-puts a thing on sale with a share of its price, 1.0 in 2,079 calls and 0.8 in 189 (measured), and `_StartShop` opens the menu, which is not
-built (0x1400D16A0, 0x1400D06D0, 0x1400D1870, read).
+puts a thing on sale with a share of its price, 1.0 in 2,079 calls and 0.8 in 189 (measured), and `_StartShop` opens the
+[menu](../menus.md) (0x1400D16A0, 0x1400D06D0, 0x1400D1870, read).
 
 ## 5. Information windows
 

@@ -34,7 +34,20 @@ public:
 
     static constexpr float kRate = 0.1f; // of the way in a sixtieth of a second
 
+    /** @brief How far a head turns, and how far to the side something may be to be looked at, in radians. */
+    struct Limits
+    {
+        float m_Yaw;
+        float m_Pitch;
+        float m_YawReach;        // +0x100
+        float m_PitchReach;      // +0x104
+        bool m_bNarrows = false; // turned to the side it goes less far up and down
+    };
+
+    /** @brief With the limits of people. */
     HeadLook(void) noexcept;
+
+    void SetLimits(const Limits& New) noexcept;
 
     // Whom.
 
@@ -103,7 +116,9 @@ public:
     Priority GetPriority(void) const noexcept { return m_Priority; }
 
 private:
-    void SetLimits(float Yaw) noexcept;
+    void Narrow(float Yaw) noexcept;
+
+    Limits m_Limits;
 
     Priority m_Priority = Priority::None;   // +0x00
     tp::mot::CDampNo<float> m_Yaw;          // +0x20

@@ -1,4 +1,5 @@
 #include "capgras/Log.h"
+#include "game/GameMenus.h"
 #include "game/ScriptCommands.h"
 #include "game/ShopRegister.h"
 
@@ -26,18 +27,27 @@ static void AddShopItem(ScriptCall& Call)
     ShopRegister::GetInstance().AddItem(Call.GetInt(0), Call.GetInt(1), Call.GetFloat(2));
 }
 
-/** @brief 0x14070AA10 (read), which waits until the menu is closed. Here it is over at once. */
-static void StartShop(ScriptCall& Call)
+/** @brief 0x14070AA10 (read), which waits until the menu is closed. */
+static bool StartShop(ScriptCall& Call)
 {
-    const ShopRegister::Shop* const pShop = ShopRegister::GetInstance().Find(Call.GetInt(0));
+    static constexpr int32_t kEndAwaited = 1;
 
-    if (pShop == nullptr)
+    if (Call.m_State.m_Step == ScriptState::kStart)
     {
-        return;
+        const ShopRegister::Shop* const pShop = ShopRegister::GetInstance().Find(Call.GetInt(0));
+        Call.m_State.m_Step = kEndAwaited;
+
+        if (pShop == nullptr)
+        {
+            return false;
+        }
+
+        capgras::Log("shop %d opens with %zu things", Call.GetInt(0), pShop->m_Items.size());
+
+        GameMenus::GetInstance().OpenShop(*pShop);
     }
 
-    capgras::Log("shop %d has %zu things", Call.GetInt(0), pShop->m_Items.size());
-    capgras::NotBuilt(0x1400D1870, "the menu of a shop");
+    return GameMenus::GetInstance().IsShopOpen();
 }
 
 static constexpr ScriptCommand kCommands[] = {

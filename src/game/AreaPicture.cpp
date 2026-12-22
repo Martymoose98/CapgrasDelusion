@@ -11,6 +11,7 @@
 #include "game/GameProgress.h"
 #include "game/PlayableManager.h"
 #include "game/TextDataMan.h"
+#include "game/TextTags.h"
 
 using tp::tanda::CompositionNode;
 using tp::tanda::NodeBase;
@@ -120,7 +121,7 @@ void AreaPicture::WriteNames(const char* LayerPrefix, const char* Composition, c
 
         if (New)
         {
-            m_pFont->SetText(*New, "txt", CTextDataMan::GetInstance().Get(Texts[Index]));
+            m_pFont->SetText(*New, "txt", ExpandTextTags(CTextDataMan::GetInstance().Get(Texts[Index])));
             New->PlayMarker("show");
             pLayer->Attach(std::move(New));
         }

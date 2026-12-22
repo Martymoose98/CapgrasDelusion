@@ -13,6 +13,7 @@
 #include "game/TaskSound.h"
 #include "game/UIManager.h"
 #include "game/WeaponMan.h"
+#include "game/WeaponTexts.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -36,16 +37,8 @@ static constexpr const char* kWeaponLayer = "sta_weapon";
 /** @brief The texts, of those that all maps share. In 0x1404CC970, 0x1404CBF40, 0x1404CCD10 and 0x1400D7280 (read). */
 enum QuickText : int32_t
 {
-    QuickText_Attack = 1200200,
-    QuickText_Weight = 1200300,
     QuickText_Count = 1201600,
-    QuickText_Magic = 1201800,
-    QuickText_Arrow = 1201900,
     QuickText_ThingsKind = 1600000, // and the kinds of weapons behind it, one for every hundred
-    QuickText_Percent = 1601000,
-    QuickText_Plus = 6113000,
-    QuickText_LightestWeight = 6302800, // heavier for every hundred
-    QuickText_NoWeight = 6304100,
     QuickText_Level = 10050000,
 };
 
@@ -294,7 +287,6 @@ void SystemShortScreen::ShowItem(int32_t Item)
 /** @brief Each number of the weapon in the hand beside that of the other one. 0x1404CBF40 and 0x1404CC970 (read). */
 void SystemShortScreen::ShowWeapon(int32_t Weapon)
 {
-    static constexpr int32_t kAllOfIt = 100; // percent
     static constexpr const char* kLineLayers[] = { "sta_txt_01", "sta_txt_02", "sta_txt_03" };
     static constexpr const char* kWordLayers[] = { "content_txt_01", "content_txt_02", "content_txt_03" };
 
@@ -309,33 +301,16 @@ void SystemShortScreen::ShowWeapon(int32_t Weapon)
     const auto GetLevel = [](int32_t Which) -> int32_t
     { return std::max<int32_t>(GameProgress::GetInstance().GetData().m_WeaponLevels[Which], 0); };
 
-    const auto GetValues = [this, &GetLevel](const snow::WeaponSpec* pWeapon) -> std::array<std::string, std::size(kLineLayers)>
-    {
-        const snow::WeaponStrength* const pStrength = pWeapon != nullptr ? pWeapon->GetStrength(GetLevel(pWeapon->m_Number)) : nullptr;
-
-        if (pStrength == nullptr)
-        {
-            return {};
-        }
-
-        const int32_t Class = snow::GetWeightClass(pWeapon->m_Kind, pStrength->m_Weight);
-        const int32_t WeightText = Class > 0 ? QuickText_LightestWeight + (snow::kLightest - Class) * kNextText : QuickText_NoWeight;
-
-        return { std::to_string(pStrength->m_Attack),
-                 m_Texts.Get(QuickText_Plus) + std::to_string(pStrength->m_Magic - kAllOfIt) + m_Texts.Get(QuickText_Percent),
-                 m_Texts.Get(WeightText) };
-    };
-
-    const int32_t Titles[] = { QuickText_Attack, QuickText_Magic, QuickText_Weight };
-    const auto Now = GetValues(WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen()));
-    const auto Then = GetValues(pNew);
+    const snow::WeaponSpec* const pHeld = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen());
+    const auto Now = weapon_texts::GetValues(pHeld, pHeld != nullptr ? GetLevel(pHeld->m_Number) : 0, m_Texts);
+    const auto Then = weapon_texts::GetValues(pNew, GetLevel(Weapon), m_Texts);
 
     for (size_t Line = 0; Line < std::size(kLineLayers); ++Line)
     {
         if (const CompositionNode* const pLine = pPage->FindComposition(kLineLayers[Line]))
         {
-            m_Font.SetText(*pLine, "sta_category_txt", m_Texts.Get(Titles[Line]));
-            m_Font.SetText(*pLine, "sta_arrow_txt", m_Texts.Get(QuickText_Arrow));
+            m_Font.SetText(*pLine, "sta_category_txt", m_Texts.Get(weapon_texts::kTitles[Line]));
+            m_Font.SetText(*pLine, "sta_arrow_txt", m_Texts.Get(weapon_texts::kArrow));
             m_Font.SetText(*pLine, "sta_content_txt_01", Now[Line]);
             m_Font.SetText(*pLine, "sta_content_txt_02", Then[Line]);
         }

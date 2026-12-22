@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "game/CActorModelBase.h"
+#include "game/CEventMan.h"
 #include "game/LookDirection.h"
 
 using tp::K_MATH::CMatrix;
@@ -13,18 +14,24 @@ using tp::K_MATH::CVector;
 
 static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
 
-// 0x14112BE18 to 0x14112BE2C, for people.
-static constexpr float kYawLimit = 55.0f * kRadiansPerDegree;
-static constexpr float kPitchLimit = 50.0f * kRadiansPerDegree;
-static constexpr float kPitchLimitToSide = 10.0f * kRadiansPerDegree; // with the head turned by kSide or more
-static constexpr float kSide = 40.0f * kRadiansPerDegree;
-static constexpr float kYawReach = 100.0f * kRadiansPerDegree;
-static constexpr float kPitchReach = 80.0f * kRadiansPerDegree;
+static constexpr float kPitchToSide = 10.0f * kRadiansPerDegree; // 0x14112BE20, with the head turned by kSide or more
+static constexpr float kSide = 40.0f * kRadiansPerDegree;        // 0x14112BE24
 
 HeadLook::HeadLook(void) noexcept : m_Yaw(kRate), m_Pitch(kRate)
 {
-    m_YawLimit.m_Value = kYawLimit;
-    m_UpLimit.m_Value = m_DownLimit.m_Value = kPitchLimit;
+    // 0x14112BE18, for people.
+    SetLimits({ .m_Yaw = 55.0f * kRadiansPerDegree,
+                .m_Pitch = 50.0f * kRadiansPerDegree,
+                .m_YawReach = 100.0f * kRadiansPerDegree,
+                .m_PitchReach = 80.0f * kRadiansPerDegree,
+                .m_bNarrows = true });
+}
+
+void HeadLook::SetLimits(const Limits& New) noexcept
+{
+    m_Limits = New;
+    m_YawLimit.m_Value = New.m_Yaw;
+    m_UpLimit.m_Value = m_DownLimit.m_Value = New.m_Pitch;
 }
 
 void HeadLook::Reset(bool AtOnce) noexcept
@@ -47,12 +54,17 @@ static float GetYawOf(const CVector& Direction) noexcept
 }
 
 /** @brief The further to the side, the less up and down. Each frame starts the way to the limits anew, so they never quite arrive. */
-void HeadLook::SetLimits(float Yaw) noexcept
+void HeadLook::Narrow(float Yaw) noexcept
 {
     static constexpr float kSeconds = 0.2f;
     static constexpr float kBend = 1.6f;
 
-    const float Pitch = std::lerp(kPitchLimit, kPitchLimitToSide, std::min(fabsf(Yaw) / kSide, 1.0f));
+    if (!m_Limits.m_bNarrows)
+    {
+        return;
+    }
+
+    const float Pitch = std::lerp(m_Limits.m_Pitch, kPitchToSide, std::min(fabsf(Yaw) / kSide, 1.0f));
 
     const auto Start = [](tp::mot::CAtanNoSec<float>& Limit, float Goal)
     {
@@ -63,7 +75,7 @@ void HeadLook::SetLimits(float Yaw) noexcept
         Limit.m_Bend = kBend;
     };
 
-    Start(m_YawLimit, kYawLimit);
+    Start(m_YawLimit, m_Limits.m_Yaw);
     Start(m_UpLimit, Pitch);
     Start(m_DownLimit, Pitch);
 }
@@ -75,9 +87,9 @@ bool HeadLook::LookAt(const CVector& Place, Priority Rank, const CMatrix& Head, 
     const CVector Direction = look::GetDirection(Head, Place);
     float Yaw = GetYawOf(Direction);
     float Pitch = look::GetPitch(Direction);
-    const bool IsWithin = Always || (fabsf(Yaw) <= kYawReach && fabsf(Pitch) <= kPitchReach);
+    const bool IsWithin = Always || (fabsf(Yaw) <= m_Limits.m_YawReach && fabsf(Pitch) <= m_Limits.m_PitchReach);
     Yaw = std::clamp(Yaw, -m_YawLimit.m_Value, m_YawLimit.m_Value);
-    SetLimits(IsWithin ? Yaw : 0.0f);
+    Narrow(IsWithin ? Yaw : 0.0f);
 
     if (m_Priority > Rank)
     {
@@ -143,6 +155,13 @@ void HeadLook::StopLookingAtPoint(void) noexcept
 void HeadLook::Choose(float Seconds, const CMatrix& Head, bool SeesLast) noexcept
 {
     Reset(false);
+
+    // During a scene everybody has something else to do. 0x1403B0BC0 (read).
+    if (CEventMan::GetInstance().IsRunning())
+    {
+        m_Target = m_Last = {};
+        return;
+    }
 
     if (m_bIsLed)
     {

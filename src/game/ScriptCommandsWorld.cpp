@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/BattleStatus.h"
 #include "game/BgManager.h"
 #include "game/CLightMan.h"
 #include "game/CScriptMan.h"
@@ -17,6 +18,7 @@
 #include "game/ScreenFade.h"
 #include "game/ScriptEffects.h"
 #include "game/ScriptShapes.h"
+#include "game/ScriptWallLights.h"
 #include "game/SnowEffectMan.h"
 #include "game/WindAreaSettingMan.h"
 
@@ -249,6 +251,9 @@ static void RemoveAllWalls(ScriptCall&)
     ScriptShapes::GetInstance().Clear();
 }
 
+/** @brief Whether they light up where the player runs into them. 0x1406F4CD0 (read). */
+static void SetWallLights(ScriptCall& Call) { ScriptWallLights::GetInstance().SetOn(Call.GetInt(0) != 0); }
+
 // ---- the player -------------------------------------------------------------------------------------------------------------------------
 
 /** @brief One of the three numbers of the player's place; 0 without a player. 0x1406EBBA0 (read) and the two like it. */
@@ -395,6 +400,12 @@ static bool WaitForFade(ScriptCall&)
     return !ScreenFade::GetInstance().IsDone();
 }
 
+/** @brief 0x1406F6DB0 (read). */
+static void SetBattleField(ScriptCall& Call)
+{
+    snow::BattleStatus::GetInstance().SetForced(Call.GetInt(0) != 0, snow::PlayableManager::GetInstance().FindBattleSetting());
+}
+
 static constexpr ScriptCommand kWorldCommands[] = {
     { "_ActivateLightWithGroup", &SwitchLights<true> },
     { "_DeactivateLightWithGroup", &SwitchLights<false> },
@@ -404,6 +415,7 @@ static constexpr ScriptCommand kWorldCommands[] = {
     { "_CreateUniqueEffectToWorld", &CreateEffectAtPlace<true> },
     { "_GetUniqueEffectPosition", &GetEffectPosition },
     { "_LoadEffectData", &LoadEffects },
+    { "_SetBattleField", &SetBattleField },
     { "_RemoveEffect", &RemoveEffectGroup },
     { "_RemoveEffectAll", &RemoveEffectGroups },
     { "_RemoveUniqueEffect", &RemoveEffect },
@@ -414,6 +426,7 @@ static constexpr ScriptCommand kWorldCommands[] = {
     { "_RemoveCollision", &RemoveWalls },
     { "_RemoveCollisionAll", &RemoveAllWalls },
     { "_SetActiveArea", &SetWindArea },
+    { "_SetActiveScriptCollisionHitEffect", &SetWallLights },
     { "_SetIgnoreWaterHeight", &SetIgnoreWaterHeight },
     { "_SetPlayerFootEffectEnable", &SetPlayerFootEffectEnable },
     { "_SetWaterHeight", &SetWaterHeight },

@@ -18,6 +18,7 @@
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
 #include "game/PlayerSpec.h"
+#include "game/ScriptWallLights.h"
 #include "game/ScriptCallbacks.h"
 #include "game/StateActionDrawn.h"
 #include "game/StateActionEvent.h"
@@ -266,9 +267,12 @@ void ActorPlayable::AdjustPose(float Seconds)
     }
 }
 
+void ActorPlayable::OnWall(const CollisionHit& Wall) { ScriptWallLights::GetInstance().Touch(Wall); }
+
 void ActorPlayable::LastUpdate(float Seconds)
 {
     ActorActionBody::LastUpdate(Seconds);
+    ScriptWallLights::GetInstance().Update();
 
     if (m_HeadBone >= 0 && !m_bProhibitsNeck)
     {

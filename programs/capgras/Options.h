@@ -49,6 +49,7 @@ struct Options
     std::optional<int32_t> m_Caption;
     std::vector<int32_t> m_Flags;   // of the story, for a script
     std::vector<std::pair<int32_t, int32_t>> m_Things; // that the player has: the number and how many
+    int32_t m_Money = 0;                               // more than there is
     std::vector<int32_t> m_Info;    // an information window, and the numbers for the tags in its text
     std::optional<float> m_ResolutionScale; // none: what the save says, and how fast the GPU is
 

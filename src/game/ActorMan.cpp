@@ -8,6 +8,7 @@
 #include "game/CActorHumanNpc.h"
 #include "game/CActorMachomanLeader.h"
 #include "game/CActorModelBase.h"
+#include "game/CActorPartner.h"
 #include "game/CScriptMan.h"
 
 ActorMan& ActorMan::GetInstance(void)
@@ -25,6 +26,9 @@ static std::unique_ptr<CActor> CreateByNumber(ActorMan::ClassNumber Number)
     {
     case ActorMan::ClassNumber::Event:
         return std::make_unique<CActorModelBase>(kEventChannels);
+
+    case ActorMan::ClassNumber::Kaine:
+        return std::make_unique<CActorKaine>();
 
     case ActorMan::ClassNumber::Door:
         return std::make_unique<CActorDoor>();

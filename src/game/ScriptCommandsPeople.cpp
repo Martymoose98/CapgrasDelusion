@@ -8,9 +8,11 @@
 #include "game/CActorDoor.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CActorModelBase.h"
+#include "game/CompanionMan.h"
 #include "game/CScriptMan.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptCallbacks.h"
+#include "game/ScriptPathScenes.h"
 #include "game/ScriptScenes.h"
 
 /** @brief Commands about the people, animals, enemies, things and doors of a map. */
@@ -207,16 +209,102 @@ static void SetPositionToPoint(ScriptCall& Call)
     }
 }
 
-/** @brief The area that a person does not leave, or below 0 for none. 0x140703480 (read). */
-static void SetPersonsArea(ScriptCall& Call)
+// ---- a script leads an animal or an enemy: always the first one with that number ----------------------------------------
+
+/** @brief 0x1407073E0 and 0x1406E8840 (read), and for all with the number 0x1407074B0 and 0x1406E8910 (read). */
+template <bool IsOn, bool IsForAll>
+static void SetActorScriptMode(ScriptCall& Call)
 {
-    if (auto* const pWho = dynamic_cast<CActorVehicle*>(FindActor<true>(Call)))
+    const ScriptActors& Actors = ScriptActors::GetInstance();
+
+    for (size_t Index = 0; CActor* const pActor = Actors.Find(Call.GetInt(0), Index); ++Index)
     {
-        pWho->SetMoveArea(Call.GetInt(1));
+        if (auto* const pWho = dynamic_cast<CActorVehicle*>(pActor))
+        {
+            pWho->SetScriptMode(IsOn);
+        }
+
+        if (!IsForAll)
+        {
+            break;
+        }
     }
 }
 
-/** @brief The same for all with this number. 0x1406F5620 (read). */
+/** @brief Whoever has no states yet is done at once, which is ours; retail leads those with programs of their own another way. */
+static void Lead(ScriptCall& Call, const snow::ScriptAction& Action)
+{
+    CActor* const pActor = ScriptActors::GetInstance().Find(Call.GetInt(0));
+
+    if (auto* const pWho = dynamic_cast<CActorVehicle*>(pActor))
+    {
+        pWho->DoForScript(Action);
+    }
+    else if (pActor != nullptr && Action.m_OnDone)
+    {
+        capgras::NotBuilt(0x140114980, "how a script leads animals and bosses: they are done at once");
+        Action.m_OnDone();
+    }
+}
+
+/** @brief 0x1406F6660 (read). */
+static void LetActorStay(ScriptCall& Call) { Lead(Call, { .m_Kind = snow::ScriptAction::Kind::Stand }); }
+
+/** @brief 0x1406F5C70 (read). */
+static void LetActorSeek(ScriptCall& Call)
+{
+    Lead(Call, { .m_Kind = snow::ScriptAction::Kind::Seek,
+                 .m_bRuns = Call.GetInt(4) != 0,
+                 .m_Goal = { Call.GetFloat(1), Call.GetFloat(2), Call.GetFloat(3) },
+                 .m_OnDone = ScriptCallbacks::MakeRequest(Call.GetText(5)) });
+}
+
+/** @brief 0x1406F5F60 (read). */
+static void LetActorSeekWithSpeed(ScriptCall& Call)
+{
+    snow::ScriptAction Action = { .m_Kind = snow::ScriptAction::Kind::Seek, .m_bRuns = Call.GetInt(4) != 0 };
+    Action.m_Goal = { Call.GetFloat(1), Call.GetFloat(2), Call.GetFloat(3) };
+    Action.m_SpeedRate = Call.GetFloat(5);
+    Action.m_OnDone = ScriptCallbacks::MakeRequest(Call.GetText(6));
+    Lead(Call, Action);
+}
+
+/** @brief To a place on the ground. 0x1406F59C0 (read). */
+static void LetActorLook(ScriptCall& Call)
+{
+    const CActor* const pActor = ScriptActors::GetInstance().Find(Call.GetInt(0));
+    const CVector From = pActor != nullptr ? pActor->GetPosition() : CVector();
+    const float Yaw = atan2f(Call.GetFloat(1) - From.m_X, Call.GetFloat(2) - From.m_Z);
+
+    Lead(Call, { .m_Kind = snow::ScriptAction::Kind::Look, .m_Yaw = Yaw, .m_OnDone = ScriptCallbacks::MakeRequest(Call.GetText(3)) });
+}
+
+/** @brief To an angle in the world, in degrees. 0x1406F6750 (read). */
+static void LetActorTurn(ScriptCall& Call)
+{
+    Lead(Call, { .m_Kind = snow::ScriptAction::Kind::Look,
+                 .m_Yaw = Call.GetFloat(1) * kRadiansPerDegree,
+                 .m_OnDone = ScriptCallbacks::MakeRequest(Call.GetText(2)) });
+}
+
+/** @brief Its name, how often, and a function. 0x1406F6260 (read). */
+static void LetActorPlayMotion(ScriptCall& Call)
+{
+    snow::ScriptAction Action = { .m_Kind = snow::ScriptAction::Kind::PlayMotion, .m_Count = Call.GetInt(2), .m_Motion = Call.GetText(1) };
+    Action.m_OnDone = ScriptCallbacks::MakeRequest(Call.GetText(3));
+    Lead(Call, Action);
+}
+
+/** @brief 0x1406EDFC0 (read). */
+static void LoadPathScene(ScriptCall& Call) { ScriptPathScenes::GetInstance().Want(Call.GetInt(0)); }
+
+/** @brief Which one, and as the fourth value the function for its end; the others wait for the scene itself. 0x140709920 (read). */
+static void StartPathScene(ScriptCall& Call)
+{
+    ScriptPathScenes::GetInstance().Start(Call.GetInt(0), ScriptCallbacks::MakeRequest(Call.GetText(3)));
+}
+
+/** @brief The area that all with this number do not leave, or below 0 for none. 0x1406F5620 (read). */
 static void SetActorsArea(ScriptCall& Call)
 {
     const ScriptActors& Actors = ScriptActors::GetInstance();
@@ -271,6 +359,13 @@ static void SetActorsMotion(ScriptCall& Call)
 template <bool IsActive>
 static void SetActive(ScriptCall& Call)
 {
+    CompanionMan::GetInstance().SetPresent(static_cast<CompanionMan::Who>(Call.GetInt(0)), IsActive);
+
+    if (ScriptActors::GetInstance().FindPartner(Call.GetInt(0)) != nullptr)
+    {
+        return;
+    }
+
     if (CActor* const pActor = FindActor<true>(Call))
     {
         pActor->SetActive(IsActive);
@@ -334,13 +429,17 @@ static void SetSceneActorShown(ScriptCall& Call)
 static constexpr ScriptCommand kPeopleCommands[] = {
     { "_ControlDoor", &ControlDoor },
     { "_LoadEmtScene", &LoadScene },
+    { "_LoadPathScene", &LoadPathScene },
     { "_RemoveScene", &RemoveScene },
     { "_SetEmtScene", &SetScene },
     { "_SetEmtSceneActorVisible", &SetSceneActorShown },
     { "_SetLockDoor", &SetDoorLocked },
+    { "_StartPathScene", &StartPathScene },
 
     { "_ActivateUniqueActor", &SetActive<true> },
     { "_DisactivateUniqueActor", &SetActive<false> },
+    { "_EndActorScriptMode", &SetActorScriptMode<false, false> },
+    { "_EndActorScriptModeGroupAll", &SetActorScriptMode<false, true> },
     { "_GetActorCount", &GetActorCount },
     { "_GetActorNumInScriptArea", &CountActorsInArea },
     { "_GetActorPosX", &GetPosition<false, &CVector::m_X> },
@@ -369,10 +468,17 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_SendUniqueActorMessage", &SendMessageToPerson },
     { "_SetActorMoveArea", &SetActorsArea },
     { "_SetActorPosition", &SetActorsPosition },
+    { "_SetActorScriptActionLook", &LetActorLook },
+    { "_SetActorScriptActionSeek", &LetActorSeek },
+    { "_SetActorScriptActionSeekSetSpeed", &LetActorSeekWithSpeed },
+    { "_SetActorScriptActionSetMotion", &LetActorPlayMotion },
+    { "_SetActorScriptActionStay", &LetActorStay },
+    { "_SetActorScriptActionTurn", &LetActorTurn },
     { "_SetModelMotion", &SetActorsMotion },
-    { "_SetUniqueActorMoveArea", &SetPersonsArea },
     { "_SetUniqueActorPosition", &SetPosition },
     { "_SetUniqueActorPositionToPoint", &SetPositionToPoint },
+    { "_StartActorScriptMode", &SetActorScriptMode<true, false> },
+    { "_StartActorScriptModeGroupAll", &SetActorScriptMode<true, true> },
 };
 
 std::span<const ScriptCommand> GetPeopleCommands(void) noexcept

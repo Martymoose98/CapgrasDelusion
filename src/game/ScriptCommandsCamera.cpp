@@ -7,6 +7,7 @@
 #include "capgras/Log.h"
 #include "game/ActorPlayable.h"
 #include "game/CActorHumanNpc.h"
+#include "game/CActorPartner.h"
 #include "game/CFixPositionCamera.h"
 #include "game/CSnowCamera.h"
 #include "game/CScriptMan.h"
@@ -238,18 +239,7 @@ static bool WaitForStatus(ScriptCall& Call)
     return pPlayer != nullptr && pPlayer->IsStatusReserved() && Left > 0.0f;
 }
 
-/** @brief The function of the script that an argument names, or nothing. 0x140411C20 (read at its callers). */
-static std::function<void(void)> GetFunction(ScriptCall& Call, size_t Index)
-{
-    std::string Name = Call.GetText(Index);
-
-    if (Name.empty())
-    {
-        return {};
-    }
-
-    return [Name = std::move(Name)](void) { ScriptCallbacks::GetInstance().Request(Name.c_str()); };
-}
+static std::function<void(void)> GetFunction(ScriptCall& Call, size_t Index) { return ScriptCallbacks::MakeRequest(Call.GetText(Index)); }
 
 /** @brief For the player what it says: 0x1406CC460. People hear it as a message to their states. Others are done at once, which is ours. */
 static void Act(ScriptCall& Call, ScriptAction Action)
@@ -265,6 +255,12 @@ static void Act(ScriptCall& Call, ScriptAction Action)
     if (auto* const pVehicle = dynamic_cast<CActorVehicle*>(pActor))
     {
         pVehicle->DoForScript(Action);
+        return;
+    }
+
+    if (auto* const pPartner = dynamic_cast<CActorPartner*>(pActor))
+    {
+        pPartner->DoForScript(std::move(Action));
         return;
     }
 
@@ -298,6 +294,10 @@ static void EndScriptMode(ScriptCall& Call)
     else if (auto* const pPerson = dynamic_cast<CActorHumanNpc*>(pActor))
     {
         pPerson->SetScriptMode(false);
+    }
+    else if (auto* const pPartner = dynamic_cast<CActorPartner*>(pActor))
+    {
+        pPartner->DoForScript({});
     }
 }
 
@@ -345,7 +345,9 @@ static void TurnTo(ScriptCall& Call)
 template <size_t StartFrame, size_t BlendFrames, size_t Function>
 static void PlayMotion(ScriptCall& Call)
 {
-    if (dynamic_cast<ActorPlayable*>(ScriptActors::GetInstance().FindUnique(Call.GetInt(0))) == nullptr)
+    const CActor* const pActor = ScriptActors::GetInstance().FindUnique(Call.GetInt(0));
+
+    if (dynamic_cast<const ActorPlayable*>(pActor) == nullptr && dynamic_cast<const CActorPartner*>(pActor) == nullptr)
     {
         ScriptActors::GetInstance().PlayMotion(Call.GetInt(0), Call.GetText(1), Call.GetInt(2), Call.GetText(Function));
         return;

@@ -11,8 +11,10 @@
 #include "game/ActorMan.h"
 #include "game/AssetManager.h"
 #include "game/CActorHumanNpc.h"
+#include "game/CActorPartner.h"
 #include "game/CScriptMan.h"
 #include "game/CollisionWorld.h"
+#include "game/CompanionMan.h"
 #include "game/EnemyGroups.h"
 #include "game/EnemyParam.h"
 #include "game/GameDifficult.h"
@@ -537,6 +539,11 @@ CActor* ScriptActors::FindUnique(int32_t Number) const noexcept
         return snow::PlayableManager::GetInstance().GetPlayer();
     }
 
+    if (CActorPartner* const pPartner = FindPartner(Number))
+    {
+        return pPartner;
+    }
+
     for (const Placed& Somebody : m_Placed)
     {
         if (Somebody.m_Unique == Number && Number != kNone)
@@ -549,6 +556,11 @@ CActor* ScriptActors::FindUnique(int32_t Number) const noexcept
     }
 
     return nullptr;
+}
+
+CActorPartner* ScriptActors::FindPartner(int32_t Number) const noexcept
+{
+    return CompanionMan::GetInstance().Find(static_cast<CompanionMan::Who>(Number));
 }
 
 CActorHumanNpc* ScriptActors::FindPerson(int32_t Number) const noexcept
