@@ -280,7 +280,7 @@ void MaterialPSOInitializer::RegisterAll(void)
 
 /** @brief The semantics in the order of gx::MeshSemantic (0x14151C150 with tp::rhi's own names of them, read). */
 static constexpr const char* kSemantics[] = {
-    "POSITION", "NORMAL", "TANGENT", "COLOR", "TEXCOORD", "BLENDINDICES", "BLENDWEIGHT", "LIGHTMAPUV",
+    "POSITION", "NORMAL", "TANGENT", "COLOR", "TEXCOORD", "BONEINDEX", "BONEWEIGHT", "LIGHTMAPUV",
 };
 
 /** @brief A stream's format as a tp::rhi number. 0x140878760 with the tables at 0x140CF1028 (read). */

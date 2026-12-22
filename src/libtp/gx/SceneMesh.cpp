@@ -90,9 +90,18 @@ static rhi::RefPtr<rhi::BufferView> CreateElements(rhi::Device& Device, const st
 
 bool SceneMesh::CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix> Worlds)
 {
+    const tpGxMeshHead& Head = GetHead();
+    const K_MATH::BoundingBox Box = { { Head.m_BoxMin[0], Head.m_BoxMin[1], Head.m_BoxMin[2] },
+                                      { Head.m_BoxMax[0], Head.m_BoxMax[1], Head.m_BoxMax[2] } };
+
+    for (const K_MATH::CMatrix& World : Worlds)
+    {
+        m_WorldBox.Add(K_MATH::MakeBox(Box.GetCorners(), World));
+    }
+
     m_InstanceCount = static_cast<uint32_t>(Worlds.size());
 
-    if (!m_bIsInstanced)
+    if (m_Kind != Kind::Instanced)
     {
         SystemCbMesh Constants;
         Constants.m_World = rs::Matrix3x4(Worlds.front());
@@ -116,6 +125,59 @@ bool SceneMesh::CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix
     m_InstanceIndices = CreateElements(Device, Indices);
 
     return m_InstanceTransforms && m_InstanceIndices;
+}
+
+bool SceneMesh::CreateBones(rhi::Device& Device)
+{
+    static constexpr SkinMatrix kIdentity = { { { 1.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f, 0.0f } } };
+
+    const size_t BoneCount = GetHead().GetSkinBones().size();
+    m_Bones.resize(BoneCount == 0 ? 0 : m_Kind == Kind::Moving ? kBoneBufferCount : 1);
+
+    for (BoneBuffer& Bones : m_Bones)
+    {
+        const uint32_t Size = static_cast<uint32_t>(BoneCount * sizeof(SkinMatrix));
+        Bones.m_Buffer = Device.CreateBuffer({ rhi::BufferFlag_ShaderResource, Size, 1, nullptr, sizeof(SkinMatrix) });
+
+        if (!Bones.m_Buffer)
+        {
+            return false;
+        }
+
+        std::fill_n(reinterpret_cast<SkinMatrix*>(Bones.m_Buffer->GetMemory(0)), BoneCount, kIdentity);
+        Bones.m_View = Device.CreateBufferView(*Bones.m_Buffer);
+    }
+
+    return true;
+}
+
+void SceneMesh::UpdateBones(IMotionBinder& Binder)
+{
+    if (m_Kind != Kind::Moving || m_Bones.empty())
+    {
+        return;
+    }
+
+    const std::span<const tpGxMeshHead::SkinBone> Records = GetHead().GetSkinBones();
+    m_CurrentBones = (m_CurrentBones + 1) % static_cast<uint32_t>(m_Bones.size());
+    auto* Matrices = reinterpret_cast<SkinMatrix*>(m_Bones[m_CurrentBones].m_Buffer->GetMemory(0));
+    Binder.Update({ Matrices, Records.size() });
+
+    // Round the bones with the radius that each record has. Inferred: what retail makes this box of is not read.
+    m_WorldBox = K_MATH::BoundingBox();
+
+    for (size_t Index = 0; Index < Records.size(); ++Index)
+    {
+        K_MATH::CMatrix ToWorld;
+        K_MATH::CMatrix ToBone;
+        memcpy(ToWorld.m_Rows, Matrices[Index].m_Rows, sizeof(Matrices[Index].m_Rows));
+        memcpy(ToBone.m_Rows, Records[Index].m_InverseRestMatrix, sizeof(ToBone.m_Rows));
+
+        const float Radius = Records[Index].m_Radius;
+        const K_MATH::CVector Place = K_MATH::Transform(ToWorld, K_MATH::Inverse(ToBone).GetColumn(K_MATH::kTranslationColumn));
+        m_WorldBox.Add(Place - K_MATH::CVector{ Radius, Radius, Radius });
+        m_WorldBox.Add(Place + K_MATH::CVector{ Radius, Radius, Radius });
+    }
 }
 
 SceneMesh::MaterialParameters SceneMesh::CreateParameters(rhi::Device& Device, const IAssetMaterialV2& Material) const
@@ -183,7 +245,7 @@ std::unique_ptr<SceneMesh::PassMaterial> SceneMesh::CreatePass(rhi::Device& Devi
             }
         }
 
-        if (m_bIsInstanced)
+        if (m_Kind == Kind::Instanced)
         {
             Set->SetTexture("SystemBuffInstanceTrans", m_InstanceTransforms);
             Set->SetTexture("SystemBuffInstanceIndex", m_InstanceIndices);
@@ -198,15 +260,15 @@ std::unique_ptr<SceneMesh::PassMaterial> SceneMesh::CreatePass(rhi::Device& Devi
 }
 
 bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPack, std::span<const K_MATH::CMatrix> Worlds,
-                           bool bIsInstanced)
+                           Kind MeshKind)
 {
     static constexpr uint32_t kFullPrecisionUvBit = 0x100;
     static constexpr VariantOverride kInstancing[] = { { "TPSVAR_ENABLE_INSTANCING", 1 } };
 
     m_pMesh = FindMesh(MeshPack);
-    m_bIsInstanced = bIsInstanced;
+    m_Kind = MeshKind;
 
-    if (m_pMesh == nullptr || Worlds.empty() || !CreateWorld(Device, Worlds))
+    if (m_pMesh == nullptr || Worlds.empty() || !CreateWorld(Device, Worlds) || !CreateBones(Device))
     {
         return false;
     }
@@ -243,7 +305,12 @@ bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPac
         }
 
         MeshVariation Variation;
-        Variation.m_Overrides = m_bIsInstanced ? std::span<const VariantOverride>(kInstancing) : std::span<const VariantOverride>();
+
+        if (m_Kind == Kind::Instanced)
+        {
+            Variation.m_Overrides = kInstancing;
+        }
+
         Variation.m_InfluencesPerVertex = Shape.m_InfluencesPerVertex;
         Variation.m_bFullPrecisionUv = (Head.m_Flags & kFullPrecisionUvBit) != 0;
 
@@ -309,6 +376,15 @@ void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context)
         rhi::DescriptorSet& Set = *Material->m_Descriptors[Context.m_FrameSlot];
         Set.SetConstants("SystemCbScene", Hold(Context.m_pScene));
         Set.SetConstants("SystemCbLightProbe", Hold(Context.m_pLightProbe));
+        Set.SetConstants("SystemCbShadowGenerate", Hold(Context.m_pShadow));
+        Set.SetConstants("SystemCbRimLight", Hold(Context.m_pRimLight));
+
+        if (!m_Bones.empty())
+        {
+            const uint32_t Count = static_cast<uint32_t>(m_Bones.size());
+            Set.SetTexture("SystemBuffBones", m_Bones[m_CurrentBones].m_View);
+            Set.SetTexture("SystemBuffPrevBones", m_Bones[(m_CurrentBones + Count - 1) % Count].m_View);
+        }
 
         Commands.SetPipelineState(*Pipeline.m_State);
         Commands.SetDescriptorSet(Set);

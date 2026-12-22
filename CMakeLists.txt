@@ -61,11 +61,16 @@ add_library(libtp STATIC
     src/libtp/fwk/Win32Application.h
     src/libtp/fwk/tanda/RenderProcessDefault.cpp
     src/libtp/fwk/tanda/RenderProcessDefault.h
+    src/libtp/gx/CopyPass.cpp
+    src/libtp/gx/CopyPass.h
+    src/libtp/gx/DisplayMapPass.cpp
+    src/libtp/gx/DisplayMapPass.h
     src/libtp/gx/GxCentral.cpp
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
     src/libtp/gx/GxRenderSystem.h
     src/libtp/gx/IMotionBinder.h
+    src/libtp/gx/IPfxPass.h
     src/libtp/gx/KawaseBloomPass.cpp
     src/libtp/gx/KawaseBloomPass.h
     src/libtp/gx/Material.cpp
@@ -78,12 +83,18 @@ add_library(libtp STATIC
     src/libtp/gx/MeshHead.h
     src/libtp/gx/PassProgram.cpp
     src/libtp/gx/PassProgram.h
+    src/libtp/gx/PfxSettings.h
+    src/libtp/gx/PfxSystem.cpp
+    src/libtp/gx/PfxSystem.h
+    src/libtp/gx/PictureTarget.cpp
+    src/libtp/gx/PictureTarget.h
     src/libtp/gx/ResMesh.cpp
     src/libtp/gx/ResMesh.h
     src/libtp/gx/ResShader.cpp
     src/libtp/gx/ResShader.h
     src/libtp/gx/ResTexture.cpp
     src/libtp/gx/ResTexture.h
+    src/libtp/gx/SceneLight.h
     src/libtp/gx/SceneMesh.cpp
     src/libtp/gx/SceneMesh.h
     src/libtp/gx/TexHead.cpp
@@ -94,6 +105,8 @@ add_library(libtp STATIC
     src/libtp/hid/Mouse.h
     src/libtp/hid/Pad.cpp
     src/libtp/hid/Pad.h
+    src/libtp/math/BoundingBox.cpp
+    src/libtp/math/BoundingBox.h
     src/libtp/math/KMath.cpp
     src/libtp/math/KMath.h
     src/libtp/mot/BonePose.cpp
@@ -159,6 +172,8 @@ add_library(libtp STATIC
     src/libtp/rhi/Swapchain.h
     src/libtp/rs/ComputePass.cpp
     src/libtp/rs/ComputePass.h
+    src/libtp/rs/FrameConstants.cpp
+    src/libtp/rs/FrameConstants.h
     src/libtp/rs/LightUnits.h
     src/libtp/rs/MaterialPassInitializers.cpp
     src/libtp/rs/MaterialPassInitializers.h
@@ -168,8 +183,19 @@ add_library(libtp STATIC
     src/libtp/rs/PassLighting.h
     src/libtp/rs/PassLinearDepthCompute.cpp
     src/libtp/rs/PassLinearDepthCompute.h
+    src/libtp/rs/PassOETF.cpp
+    src/libtp/rs/PassOETF.h
+    src/libtp/rs/PassPostProcess.cpp
+    src/libtp/rs/PassPostProcess.h
+    src/libtp/rs/PassShadow.cpp
+    src/libtp/rs/PassShadow.h
+    src/libtp/rs/PassShadowBlur.cpp
+    src/libtp/rs/PassShadowBlur.h
+    src/libtp/rs/SceneLights.h
     src/libtp/rs/ScreenPass.cpp
     src/libtp/rs/ScreenPass.h
+    src/libtp/rs/ShadowCascades.cpp
+    src/libtp/rs/ShadowCascades.h
     src/libtp/rs/System.cpp
     src/libtp/rs/System.h
     src/libtp/rs/SystemBuffers.cpp
@@ -424,6 +450,8 @@ add_executable(capgras WIN32
     programs/capgras/LevelViewTask.h
     programs/capgras/MapLoadTask.cpp
     programs/capgras/MapLoadTask.h
+    programs/capgras/MovingModel.cpp
+    programs/capgras/MovingModel.h
     programs/capgras/Options.cpp
     programs/capgras/Options.h
     programs/capgras/TextureViewTask.cpp

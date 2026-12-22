@@ -6,8 +6,10 @@
 #include <span>
 #include <vector>
 
+#include "libtp/gx/IMotionBinder.h"
 #include "libtp/gx/MaterialPipeline.h"
 #include "libtp/gx/ResMesh.h"
+#include "libtp/math/BoundingBox.h"
 #include "libtp/math/KMath.h"
 
 namespace tp::gx
@@ -20,6 +22,8 @@ struct MeshPassContext
     uint32_t m_FrameSlot = 0;
     const rhi::ConstantBufferView* m_pScene = nullptr;      // SystemCbScene
     const rhi::ConstantBufferView* m_pLightProbe = nullptr; // SystemCbLightProbe
+    const rhi::ConstantBufferView* m_pShadow = nullptr;     // SystemCbShadowGenerate, for the shadow passes
+    const rhi::ConstantBufferView* m_pRimLight = nullptr;   // SystemCbRimLight
 };
 
 /**
@@ -32,8 +36,19 @@ class SceneMesh
 public:
     static constexpr uint32_t kFramesInFlight = 2;
 
-    /** @brief At Worlds.size() places; more than one, or bIsInstanced, uses the shaders for instances. False when nothing can be drawn. */
-    bool Initialize(rhi::Device& Device, const res::ResourcePack& MeshPack, std::span<const K_MATH::CMatrix> Worlds, bool bIsInstanced);
+    enum class Kind : uint8_t
+    {
+        Fixed,     // at one place
+        Instanced, // at any number of places, with the shaders for that
+        Moving,    // its bones get new matrices in every frame; they bring the mesh to its place, so the world is the identity
+    };
+
+    /** @brief At Worlds.size() places. False when nothing can be drawn. */
+    bool Initialize(rhi::Device& Device, const res::ResourcePack& MeshPack, std::span<const K_MATH::CMatrix> Worlds, Kind MeshKind);
+
+    /** @brief For a moving mesh, once a frame and before it is drawn: goes on to its next bones and lets the binder fill them. 0x1407D5800
+     * (read). */
+    void UpdateBones(IMotionBinder& Binder);
 
     /** @brief The parts that take part in the pass. 0x140907690 for one place, 0x140906EA0 for many (read). */
     void Draw(rhi::CommandList& Commands, const MeshPassContext& Context) const;
@@ -42,6 +57,9 @@ public:
     size_t GetPartCount(uint32_t Pass) const noexcept;
 
     const tpGxMeshHead& GetHead(void) const noexcept { return *m_pMesh->GetMeshHead(); }
+
+    /** @brief The box round it at all its places. */
+    const K_MATH::BoundingBox& GetWorldBox(void) const noexcept { return m_WorldBox; }
 
 private:
     /** @brief A material with its numbers on the GPU. tp::gx::SceneMaterialParameterV2 (RTTI), 0x14084CE90 (read). */
@@ -66,17 +84,31 @@ private:
         std::vector<const PassMaterial*> m_Passes; // by the pass's number; null where it has none
     };
 
+    /** @brief The matrices of the mesh's bones for one frame: "bonemtx_<name>". 0x1407D6D60 (read), which fills them with identities. */
+    struct BoneBuffer
+    {
+        rhi::RefPtr<rhi::Buffer> m_Buffer;
+        rhi::RefPtr<rhi::BufferView> m_View;
+    };
+
+    /** @brief How many of them a moving mesh has: one is written while the last two are still drawn with. +0x194 (read). */
+    static constexpr uint32_t kBoneBufferCount = 3;
+
     bool CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix> Worlds);
+    bool CreateBones(rhi::Device& Device);
     MaterialParameters CreateParameters(rhi::Device& Device, const IAssetMaterialV2& Material) const;
     std::unique_ptr<PassMaterial> CreatePass(rhi::Device& Device, const MaterialParameters& Source,
                                              const MaterialPipelineInitializerBase& Pass, const MeshVariation& Variation) const;
 
     const ResMesh* m_pMesh = nullptr;
-    bool m_bIsInstanced = false;
+    Kind m_Kind = Kind::Fixed;
     uint32_t m_InstanceCount = 1;
+    K_MATH::BoundingBox m_WorldBox;
     rhi::RefPtr<rhi::ConstantBufferView> m_MeshConstants;  // SystemCbMesh
     rhi::RefPtr<rhi::BufferView> m_InstanceTransforms;     // SystemBuffInstanceTrans
     rhi::RefPtr<rhi::BufferView> m_InstanceIndices;        // SystemBuffInstanceIndex
+    std::vector<BoneBuffer> m_Bones;                       // +0x188; none for a mesh without a skin, one if it does not move
+    uint32_t m_CurrentBones = 0;                           // +0x190
     std::vector<MaterialParameters> m_Materials;           // by the mesh's slots
     std::vector<std::unique_ptr<PassMaterial>> m_PassMaterials;
     std::vector<Part> m_Parts;

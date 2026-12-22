@@ -37,6 +37,7 @@ struct Options
     std::optional<ViewPoint> m_ViewPoint;
     uint32_t m_ShownPicture = 0;
     float m_Ev = 0.0f;
+    ModelChoice m_Model;
     uint32_t m_Stage = 0; // whose surroundings a map gets; 0: none
 
     std::string m_CapturePath;

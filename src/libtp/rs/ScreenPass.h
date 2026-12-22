@@ -21,13 +21,19 @@ private:
     rhi::RefPtr<rhi::VertexBufferView> m_Vertices;
 };
 
-/** @brief A pixel shader of the renderer that runs over the whole picture, behind rs_quad_vv. Ours; retail's passes each keep these. */
+/** @brief A shader of the PACK by its file's name ("pfx_vv.shbin"); null, with a line in the log, when it is not there. */
+rhi::RefPtr<rhi::Shader> FindShader(const res::ResourcePack& Shaders, const char* FileName);
+
+/** @brief A pixel shader of the renderer that runs over the whole picture. Ours; retail's passes each keep these. */
 struct ScreenProgram
 {
     rhi::RefPtr<rhi::PipelineState> m_State;
     rhi::RefPtr<rhi::DescriptorSetLayout> m_Layout;
 
-    /** @brief The rest of State is taken as it is given. False when the PACK does not have the shader. */
+    /**
+     * @brief The rest of State is taken as it is given. False when the PACK does not have the shader.
+     * @param State its vertex shader, when there is one, has to take the triangle's corners: pfx_vv does; without one it is rs_quad_vv.
+     */
     bool Initialize(rhi::Device& Device, const res::ResourcePack& Shaders, const char* FileName, rhi::PipelineDesc State);
 
     /** @brief A set in which nothing is bound yet. */

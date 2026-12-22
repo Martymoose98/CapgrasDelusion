@@ -1,0 +1,156 @@
+#include "libtp/rs/PassShadow.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <string>
+
+#include "libtp/rs/LightUnits.h"
+#include "libtp/rs/MaterialPassInitializers.h"
+
+namespace tp::rs
+{
+
+bool PassShadow::Initialize(rhi::Device& Device)
+{
+    static constexpr auto kFormat = static_cast<rhi::Format>(51); // 0x1407EB1C0 (read)
+
+    m_WriteConstants =
+        Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(SystemCbShadowGenerate), kFramesInFlight * kMaxCascades });
+    m_ReadConstants = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(CbShadow), kFramesInFlight });
+
+    if (!m_WriteConstants || !m_ReadConstants)
+    {
+        return false;
+    }
+
+    rhi::TextureDesc Desc;
+    Desc.m_Flags = rhi::TextureFlag_ShaderResource | rhi::TextureFlag_DepthStencil;
+    Desc.m_Width = kMapSize;
+    Desc.m_Height = kMapSize;
+    Desc.m_Format = kFormat;
+
+    for (uint32_t Cascade = 0; Cascade < kMaxCascades; ++Cascade)
+    {
+        const rhi::RefPtr<rhi::Texture> Target = Device.CreateTexture(("CascadeShadowMap" + std::to_string(Cascade)).c_str(), Desc);
+
+        if (!Target)
+        {
+            return false;
+        }
+
+        Map& Made = m_Maps[Cascade];
+        Made.m_View = Device.CreateTextureView(*Target);
+        Made.m_Lump = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({}, Device.CreateDepthStencilView(*Target)));
+
+        for (uint32_t Slot = 0; Slot < kFramesInFlight; ++Slot)
+        {
+            Made.m_Constants[Slot] = Device.CreateConstantBufferView(*m_WriteConstants, Slot * kMaxCascades + Cascade);
+        }
+    }
+
+    return true;
+}
+
+/** @brief From the map's -1 to 1 to a texture's 0 to 1, y downwards. 0x140898E70 (read). */
+static K_MATH::CMatrix MakeTextureMatrix(void) noexcept
+{
+    K_MATH::CMatrix Matrix;
+    Matrix.m_Rows[0][0] = 0.5f;
+    Matrix.m_Rows[0][K_MATH::kTranslationColumn] = 0.5f;
+    Matrix.m_Rows[1][1] = -0.5f;
+    Matrix.m_Rows[1][K_MATH::kTranslationColumn] = 0.5f;
+
+    return Matrix;
+}
+
+void PassShadow::WriteConstants(const SunShadowSettings& Settings, const ShadowCamera& Camera, const SunCascades& Cascades,
+                                const K_MATH::CVector& Direction, uint32_t FrameSlot)
+{
+    const K_MATH::CMatrix ToTexture = MakeTextureMatrix();
+
+    CbShadow Read;
+    Read.m_SplitCount = static_cast<int32_t>(Cascades.m_Count);
+    Read.m_ConstantBias0 = Settings.m_ConstantBias[0];
+    Read.m_ConstantBias1 = Settings.m_ConstantBias[1];
+    Read.m_ConstantBias2 = Settings.m_ConstantBias[2];
+    Read.m_ConstantBias3 = Settings.m_ConstantBias[3];
+    Read.m_SlopeScaleBias = Settings.m_SlopeScaleBias;
+    Read.m_NormalOffsetScale = Settings.m_NormalOffsetScale;
+    std::copy(Cascades.m_Splits.begin(), Cascades.m_Splits.end(), Read.m_SplitPosition);
+    std::transform(Settings.m_Color.begin(), Settings.m_Color.end(), Read.m_ShadowColor, ToLinear);
+    Read.m_ShadowColor[3] = 1.0f;
+    Read.m_ShadowLimit[0] = Settings.m_FadeStart;
+    Read.m_ShadowLimit[1] = Settings.m_FadeEnd;
+    Read.m_ShadowMapSize[0] = static_cast<float>(kMapSize);
+    Read.m_ShadowMapSize[1] = static_cast<float>(kMapSize);
+    std::copy(Cascades.m_BlendBands.begin(), Cascades.m_BlendBands.end(), Read.m_BlendBands);
+    std::copy(Settings.m_CameraBias.begin(), Settings.m_CameraBias.end(), Read.m_CameraBias);
+    std::copy_n(Camera.m_View.m_Rows[2], std::size(Read.m_CameraDirection), Read.m_CameraDirection); // the view only turns and moves
+
+    for (uint32_t Cascade = 0; Cascade < kMaxCascades; ++Cascade)
+    {
+        Read.m_WorldToTexture[Cascade] = ToTexture * Cascades.m_WorldToMap[Cascade];
+
+        SystemCbShadowGenerate Write;
+        Write.m_WorldToMap = Cascades.m_WorldToMap[Cascade];
+        Write.m_LightDirection[0] = Direction.m_X;
+        Write.m_LightDirection[1] = Direction.m_Y;
+        Write.m_LightDirection[2] = Direction.m_Z;
+        Write.m_NormalOffsetScale = Settings.m_NormalOffsetScale;
+        Write.m_SlopeScaleBias = Settings.m_SlopeScaleBias;
+        Write.m_ConstantBias = Settings.m_ConstantBias[Cascade];
+        memcpy(m_WriteConstants->GetMemory(FrameSlot * kMaxCascades + Cascade), &Write, sizeof(Write));
+    }
+
+    memcpy(m_ReadConstants->GetMemory(FrameSlot), &Read, sizeof(Read));
+}
+
+void PassShadow::Record(rhi::CommandList& Commands, rhi::Device& Device, std::span<const gx::SceneMesh* const> Meshes,
+                        const rhi::ConstantBufferView& Scene, const SunShadowSettings& Settings, const ShadowCamera& Camera,
+                        const K_MATH::CVector& Direction, uint32_t FrameSlot)
+{
+    static constexpr float kNothingNear = 0.0f; // 1 is next to the sun
+    static constexpr float kSide = static_cast<float>(kMapSize);
+    static constexpr D3D11_VIEWPORT kViewport = { 0.0f, 0.0f, kSide, kSide, 0.0f, 1.0f };
+    static constexpr D3D11_RECT kScissor = { 0, 0, static_cast<LONG>(kMapSize), static_cast<LONG>(kMapSize) };
+
+    K_MATH::BoundingBox Whole;
+
+    for (const gx::SceneMesh* Mesh : Meshes)
+    {
+        Whole.Add(Mesh->GetWorldBox());
+    }
+
+    const SunCascades Cascades = Whole.IsEmpty() ? SunCascades() : MakeSunCascades(Settings, Camera, Direction, Whole, kMapSize);
+    m_CascadeCount = std::max(Cascades.m_Count, 1u);
+    WriteConstants(Settings, Camera, Cascades, Direction, FrameSlot);
+    m_ReadView = Device.CreateConstantBufferView(*m_ReadConstants, FrameSlot);
+
+    Commands.BeginEvent(L"DirectionalShadow");
+
+    for (uint32_t Cascade = 0; Cascade < m_CascadeCount; ++Cascade)
+    {
+        const Map& Target = m_Maps[Cascade];
+        const gx::MeshPassContext Context = { static_cast<uint32_t>(MaterialPass::Shadow), FrameSlot, &Scene, nullptr,
+                                              Target.m_Constants[FrameSlot].Get() };
+
+        Commands.BeginEvent((L"CascadeShadowMap" + std::to_wstring(Cascade)).c_str());
+        Commands.ClearDepth(*Target.m_Lump, kNothingNear);
+        Commands.BeginRenderPass(*Target.m_Lump);
+        Commands.SetViewports({ &kViewport, 1 });
+        Commands.SetScissorRects({ &kScissor, 1 });
+
+        for (const gx::SceneMesh* Mesh : Cascades.m_bIsUsed[Cascade] ? Meshes : std::span<const gx::SceneMesh* const>())
+        {
+            Mesh->Draw(Commands, Context);
+        }
+
+        Commands.EndRenderPass();
+        Commands.EndEvent();
+    }
+
+    Commands.EndEvent();
+}
+
+} // namespace tp::rs

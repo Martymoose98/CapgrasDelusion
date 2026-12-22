@@ -55,8 +55,10 @@ float4 LitPs(float4 Position : SV_Position) : SV_Target { return float4(Encode(t
 float4 DepthPs(float4 Position : SV_Position) : SV_Target { return pow(texDepth.Load(int3(Position.xy, 0)), 200).xxxx; }
 )hlsl";
 
-LevelViewTask::LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, float Ev, StageId Stage)
-    : m_MapName(std::move(MapName)), m_Start(Start), m_Shown(std::min(Shown, kPictureCount - 1)), m_Ev(Ev), m_Stage(Stage)
+LevelViewTask::LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, float Ev, StageId Stage,
+                             ModelChoice Model)
+    : m_MapName(std::move(MapName)), m_Start(Start), m_Shown(std::min(Shown, kFinishedPicture)), m_Ev(Ev), m_Stage(Stage),
+      m_ModelChoice(std::move(Model))
 {}
 
 static RefPtr<tp::rhi::Shader> Compile(tp::rhi::Device& Device, tp::rhi::StageMask Stage, const char* Entry)
@@ -102,47 +104,24 @@ bool LevelViewTask::Prepare(void)
 
     m_Environment.Load();
 
+    // Until a stage says otherwise: all but the first of the table name the display map without a curve (measured).
+    m_Renderer.GetPfxSettings().m_DisplayMap.m_Kind = tp::gx::DisplayMapKind::None;
+
     return m_Renderer.Initialize(Device);
 }
-
-/** @brief The corners of everything, to begin in the middle of it. */
-struct Bounds
-{
-    tp::K_MATH::CVector m_Min = { 1e9f, 1e9f, 1e9f };
-    tp::K_MATH::CVector m_Max = { -1e9f, -1e9f, -1e9f };
-
-    void Add(const tp::K_MATH::CVector& Point) noexcept
-    {
-        m_Min = { std::min(m_Min.m_X, Point.m_X), std::min(m_Min.m_Y, Point.m_Y), std::min(m_Min.m_Z, Point.m_Z) };
-        m_Max = { std::max(m_Max.m_X, Point.m_X), std::max(m_Max.m_Y, Point.m_Y), std::max(m_Max.m_Z, Point.m_Z) };
-    }
-
-    void Add(const tp::gx::tpGxMeshHead& Mesh, const tp::K_MATH::CMatrix& World) noexcept
-    {
-        for (uint32_t Corner = 0; Corner < 8; ++Corner)
-        {
-            const float X = (Corner & 1) != 0 ? Mesh.m_BoxMax[0] : Mesh.m_BoxMin[0];
-            const float Y = (Corner & 2) != 0 ? Mesh.m_BoxMax[1] : Mesh.m_BoxMin[1];
-            const float Z = (Corner & 4) != 0 ? Mesh.m_BoxMax[2] : Mesh.m_BoxMin[2];
-            const auto Row = [&World, X, Y, Z](int Index)
-            { return World.m_Rows[Index][0] * X + World.m_Rows[Index][1] * Y + World.m_Rows[Index][2] * Z + World.m_Rows[Index][3]; };
-            Add({ Row(0), Row(1), Row(2) });
-        }
-    }
-};
 
 void LevelViewTask::CollectMeshes(void)
 {
     tp::rhi::Device& Device = GxRenderSystem::GetInstance().GetDevice();
     const BgManager& Background = BgManager::GetInstance();
     std::vector<size_t> PartCounts(static_cast<size_t>(tp::rs::MaterialPass::Count));
-    Bounds Whole;
+    tp::K_MATH::BoundingBox Whole; // to begin in the middle of it
 
-    const auto Add = [&](const tp::res::ResourcePack& Pack, std::span<const tp::K_MATH::CMatrix> Worlds, bool bIsInstanced)
+    const auto Add = [&](const tp::res::ResourcePack& Pack, std::span<const tp::K_MATH::CMatrix> Worlds, tp::gx::SceneMesh::Kind MeshKind)
     {
         auto Mesh = std::make_unique<tp::gx::SceneMesh>();
 
-        if (!Mesh->Initialize(Device, Pack, Worlds, bIsInstanced))
+        if (!Mesh->Initialize(Device, Pack, Worlds, MeshKind))
         {
             capgras::Log("%s cannot be drawn", Pack.GetName().GetText());
             return;
@@ -153,17 +132,13 @@ void LevelViewTask::CollectMeshes(void)
             PartCounts[Pass] += Mesh->GetPartCount(Pass);
         }
 
-        for (const tp::K_MATH::CMatrix& World : Worlds)
-        {
-            Whole.Add(Mesh->GetHead(), World);
-        }
-
+        Whole.Add(Mesh->GetWorldBox());
         m_Meshes.push_back(std::move(Mesh));
     };
 
     for (const std::unique_ptr<BgManager::StaticMesh>& Source : Background.GetStaticMeshes())
     {
-        Add(*Source->m_Pack, { &Source->m_World, 1 }, false);
+        Add(*Source->m_Pack, { &Source->m_World, 1 }, tp::gx::SceneMesh::Kind::Fixed);
     }
 
     for (const auto& [Hash, Source] : Background.GetInstancedMeshes())
@@ -175,7 +150,7 @@ void LevelViewTask::CollectMeshes(void)
             Worlds.push_back(Place.m_World);
         }
 
-        Add(*Source.m_Pack, Worlds, true);
+        Add(*Source.m_Pack, Worlds, tp::gx::SceneMesh::Kind::Instanced);
     }
 
     m_View = m_Start.value_or(ViewPoint{ (Whole.m_Min + Whole.m_Max) * 0.5f });
@@ -222,6 +197,41 @@ void LevelViewTask::CollectLights(void)
     }
 }
 
+static tp::K_MATH::CMatrix MakePlace(const ViewPoint& Point) noexcept
+{
+    tp::K_MATH::CMatrix Place =
+        tp::K_MATH::MakeRotationY(Point.m_Yaw * kRadiansPerDegree) * tp::K_MATH::MakeRotationX(Point.m_Pitch * kRadiansPerDegree);
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, Point.m_Position);
+
+    return Place;
+}
+
+void LevelViewTask::CreateModel(void)
+{
+    static constexpr tp::K_MATH::CVector kBefore = { 0.0f, 1.0f, 2.8f }; // from a character's feet to a camera that sees all of it
+    static constexpr int kDecimal = 10;
+
+    if (m_ModelChoice.m_PackName.empty() || !m_Model.Create(GxRenderSystem::GetInstance().GetDevice()))
+    {
+        return;
+    }
+
+    const std::string& Motion = m_ModelChoice.m_Motion;
+    char* End = nullptr;
+    const long Number = strtol(Motion.c_str(), &End, kDecimal);
+    const bool IsNumber = End != Motion.c_str() && *End == '\0';
+
+    if (!Motion.empty() && !(IsNumber ? m_Model.Play(static_cast<int32_t>(Number)) : m_Model.Play(Motion)))
+    {
+        capgras::Log("no motion %s", Motion.c_str());
+    }
+
+    if (!m_Start)
+    {
+        m_View = { m_ModelChoice.m_Place.m_Position + kBefore };
+    }
+}
+
 void LevelViewTask::MoveCamera(float DeltaSeconds)
 {
     static constexpr float kWalkSpeed = 4.0f; // metres a second
@@ -254,7 +264,12 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
     m_View.m_Position = m_View.m_Position + Turned.GetColumn(2) * (-Forward * Speed) + Turned.GetColumn(0) * (Side * Speed);
     m_View.m_Position.m_Y += GetAxis(KeyCode::PageUp, KeyCode::PageDown) * Speed;
 
-    for (uint32_t Index = 0; Index < kPictureCount; ++Index)
+    if (Keys.IsPressed(KeyCode::Space) && m_Model.GetMesh() != nullptr)
+    {
+        m_Model.PlayNext();
+    }
+
+    for (uint32_t Index = 0; Index <= kFinishedPicture; ++Index)
     {
         if (Keys.IsPressed(static_cast<KeyCode>(static_cast<uint32_t>(KeyCode::Digit0) + Index)))
         {
@@ -269,11 +284,7 @@ tp::rs::SceneCamera LevelViewTask::MakeCamera(void) const
     static constexpr float kNear = 0.1f;
     static constexpr float kFar = 3000.0f;
 
-    tp::K_MATH::CMatrix World =
-        tp::K_MATH::MakeRotationY(m_View.m_Yaw * kRadiansPerDegree) * tp::K_MATH::MakeRotationX(m_View.m_Pitch * kRadiansPerDegree);
-    World.SetColumn(tp::K_MATH::kTranslationColumn, m_View.m_Position);
-
-    return { tp::K_MATH::Inverse(World), kFieldOfView, kNear, kFar };
+    return { tp::K_MATH::Inverse(MakePlace(m_View)), kFieldOfView, kNear, kFar };
 }
 
 void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
@@ -286,7 +297,16 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     {
         m_bIsPrepared = true;
         m_bHasFailed = !Prepare();
-        Game.LoadMap(m_MapName.c_str());
+
+        if (!m_MapName.empty())
+        {
+            Game.LoadMap(m_MapName.c_str());
+        }
+
+        if (!m_ModelChoice.m_PackName.empty())
+        {
+            m_Model.Load(m_ModelChoice.m_PackName);
+        }
     }
 
     m_bHasFailed = m_bHasFailed || Game.HasFailed();
@@ -296,15 +316,44 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         return;
     }
 
-    if (Game.IsMapRunning() && !m_bIsCollected)
+    if (!m_bIsCollected && (m_MapName.empty() || Game.IsMapRunning()) && !m_Model.IsLoading())
     {
-        CollectMeshes();
-        CollectLights();
+        if (!m_MapName.empty())
+        {
+            CollectMeshes();
+            CollectLights();
+        }
+
+        CreateModel();
         m_bIsCollected = true;
     }
 
+    m_Model.Update(Frame.m_DeltaSeconds, MakePlace(m_ModelChoice.m_Place));
+
     MoveCamera(Frame.m_DeltaSeconds);
     Game.Update(Frame.m_DeltaSeconds);
+}
+
+void LevelViewTask::RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window)
+{
+    const auto Set = RefPtr<tp::rhi::DescriptorSet>::Adopt(new tp::rhi::DescriptorSet());
+
+    for (uint32_t Index = 0; Index < tp::rs::System::kGBufferCount; ++Index)
+    {
+        Set->SetTexture(Index, tp::rhi::StageMask_Pixel, m_Renderer.GetGBuffer(Index));
+    }
+
+    Set->SetTexture(tp::rs::System::kGBufferCount, tp::rhi::StageMask_Pixel, m_Renderer.GetDepth());
+    Set->SetTexture(tp::rs::System::kGBufferCount + 1, tp::rhi::StageMask_Pixel, m_Renderer.GetLight());
+
+    const D3D11_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float>(Window.m_Width), static_cast<float>(Window.m_Height), 0.0f, 1.0f };
+    List.BeginRenderPass(GxRenderSystem::GetInstance().GetBackBufferTargets());
+    List.SetViewports({ &Viewport, 1 });
+    List.SetPipelineState(*m_Pictures[m_Shown]);
+    List.SetDescriptorSet(*Set);
+    List.Draw(kFullScreenVertices);
+    List.EndRenderPass();
+    List.ResetDescriptorSet(*Set);
 }
 
 void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
@@ -320,6 +369,11 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     std::vector<const tp::gx::SceneMesh*> Meshes;
     std::transform(m_Meshes.begin(), m_Meshes.end(), std::back_inserter(Meshes), [](const auto& Mesh) { return Mesh.get(); });
 
+    if (m_Model.GetMesh() != nullptr)
+    {
+        Meshes.push_back(m_Model.GetMesh());
+    }
+
     List.Reset();
     tp::gx::GxCentral::GetInstance().RecordInitCommands(List);
 
@@ -328,31 +382,25 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 
     if (Stage != nullptr && static_cast<uint32_t>(m_Stage) != 0)
     {
-        std::copy_n(Stage->m_SunColor, std::size(Lights.m_Sun.m_Color), Lights.m_Sun.m_Color);
-        Lights.m_Sun.m_Intensity = Stage->m_SunIntensity;
-        Lights.m_Sun.m_Direction = GetSunDirection(*Stage);
+        Lights.m_Sun = GetSun(*Stage);
+
+        if (const tp::gx::DisplayMapSetting* DisplayMap = m_Environment.FindDisplayMapSetting(Stage->m_DisplayMapIndex))
+        {
+            m_Renderer.GetPfxSettings().m_DisplayMap = *DisplayMap;
+        }
     }
 
     if (m_Renderer.Record(List, Meshes, Lights, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {
-        const auto Set = RefPtr<tp::rhi::DescriptorSet>::Adopt(new tp::rhi::DescriptorSet());
-
-        for (uint32_t Index = 0; Index < tp::rs::System::kGBufferCount; ++Index)
+        if (m_Shown == kFinishedPicture)
         {
-            Set->SetTexture(Index, tp::rhi::StageMask_Pixel, m_Renderer.GetGBuffer(Index));
+            m_Renderer.RecordOutput(List, Graphics.GetBackBufferTargets(), Window.m_Width, Window.m_Height);
+        }
+        else
+        {
+            RecordPicture(List, Window);
         }
 
-        Set->SetTexture(tp::rs::System::kGBufferCount, tp::rhi::StageMask_Pixel, m_Renderer.GetDepth());
-        Set->SetTexture(tp::rs::System::kGBufferCount + 1, tp::rhi::StageMask_Pixel, m_Renderer.GetLight());
-
-        const D3D11_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float>(Window.m_Width), static_cast<float>(Window.m_Height), 0.0f, 1.0f };
-        List.BeginRenderPass(Graphics.GetBackBufferTargets());
-        List.SetViewports({ &Viewport, 1 });
-        List.SetPipelineState(*m_Pictures[m_Shown]);
-        List.SetDescriptorSet(*Set);
-        List.Draw(kFullScreenVertices);
-        List.EndRenderPass();
-        List.ResetDescriptorSet(*Set);
         ++m_DrawnFrames;
     }
 
@@ -363,6 +411,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 bool LevelViewTask::OnFinalize(void)
 {
     m_Meshes.clear();
+    m_Model.Finalize();
     m_Environment.Finalize();
     m_Renderer.Finalize();
     m_Lists = {};
