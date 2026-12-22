@@ -10,6 +10,10 @@ its first fights, against enemies that strike back. The maps run by the game's o
 buy things, have your weapons made better, save and continue. The story can't be played through yet: magic, most enemies, the bosses,
 quests and most scenes are missing. Every picture, text, mesh and sound comes out of your copy of the game, through the rebuilt engine.
 
+**Made with AI, checked against the game.** Most of the code is written by Claude (Anthropic), by strict rules, and compared with the original
+program wherever that can be done: motions bone by bone, damage number by number, the save file byte for byte. What does not work yet is in
+the table below.
+
 <a href="https://martymoose98.github.io/CapgrasDelusion/">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/work_orders_dark.svg">
