@@ -5,7 +5,6 @@
 
 #include "capgras/Log.h"
 #include "game/ActionTargets.h"
-#include "game/CStateScript.h"
 #include "game/ScriptCallbacks.h"
 
 void CActorHumanNpc::OnRemove(void)

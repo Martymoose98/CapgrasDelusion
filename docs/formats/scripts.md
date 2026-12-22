@@ -197,11 +197,12 @@ Compared in the same way (measured):
 - the places that scripts watch: 9,366 random points round 669 of them, no difference;
 - the places of the enemies in a group: 9,956 in 819 areas of the maps, each with one to 24 of them, no difference;
 - the fades: 11,673 steps, no difference;
+- how people turn, arrive and slow down when a script leads them: 3,000 and twice 4,000 cases, no difference over 0.000001;
 - the memory of a new game: of its 37,472 bytes 2 differ, which the game itself leaves as they were.
 
 The places with a button were only read, not compared.
 
-Up to the end of `start` the maps' scripts reach **276** different commands, and **153** of them are built, which make nine of ten calls
+Up to the end of `start` the maps' scripts reach **276** different commands, and **170** of them are built, which make nine of ten calls
 there. That is the measure of progress; the tool prints it, together with what the scripts do in the ten seconds after that.
 
 ## 8. tagscript, the language of the actors
