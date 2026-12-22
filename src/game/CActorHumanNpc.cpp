@@ -288,7 +288,7 @@ const CActor* CActorHumanNpc::FindNearestSeen(uint32_t Kinds, const ViewCone& Vi
 
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
     {
-        if ((Actor->GetKind() & Kinds) == 0 || Actor.get() == this)
+        if ((Actor->GetKind() & Kinds) == 0 || !Actor->IsActive() || Actor.get() == this)
         {
             continue;
         }
