@@ -11,6 +11,7 @@
 #include "capgras/Log.h"
 #include "game/BgManager.h"
 #include "game/CGameTask.h"
+#include "game/CLightMan.h"
 #include "game/InputManager.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -31,6 +32,7 @@ Texture2D<float4> texGBuffer2 : register(t2); // light that does not come from l
 Texture2D<float4> texGBuffer3 : register(t3); // normal, halved and moved to between 0 and 1
 Texture2D<float4> texGBuffer4 : register(t4);
 Texture2D<float> texDepth : register(t5);
+Texture2D<float4> texLight : register(t6); // of all lamps
 
 float4 ScreenVs(uint Id : SV_VertexID) : SV_Position { return float4(Id == 1 ? 3 : -1, Id == 2 ? 3 : -1, 0, 1); }
 
@@ -49,11 +51,12 @@ float4 SurfacePs(float4 Position : SV_Position) : SV_Target { return float4(texG
 float4 LightPs(float4 Position : SV_Position) : SV_Target { return float4(Encode(texGBuffer2.Load(int3(Position.xy, 0)).rgb), 1); }
 float4 NormalPs(float4 Position : SV_Position) : SV_Target { return float4(texGBuffer3.Load(int3(Position.xy, 0)).rgb, 1); }
 float4 OtherPs(float4 Position : SV_Position) : SV_Target { return float4(texGBuffer4.Load(int3(Position.xy, 0)).rgb, 1); }
+float4 LitPs(float4 Position : SV_Position) : SV_Target { return float4(Encode(texLight.Load(int3(Position.xy, 0)).rgb), 1); }
 float4 DepthPs(float4 Position : SV_Position) : SV_Target { return pow(texDepth.Load(int3(Position.xy, 0)), 200).xxxx; }
 )hlsl";
 
-LevelViewTask::LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown)
-    : m_MapName(std::move(MapName)), m_Start(Start), m_Shown(std::min(Shown, kPictureCount - 1))
+LevelViewTask::LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, float Ev)
+    : m_MapName(std::move(MapName)), m_Start(Start), m_Shown(std::min(Shown, kPictureCount - 1)), m_Ev(Ev)
 {}
 
 static RefPtr<tp::rhi::Shader> Compile(tp::rhi::Device& Device, tp::rhi::StageMask Stage, const char* Entry)
@@ -75,7 +78,7 @@ static RefPtr<tp::rhi::Shader> Compile(tp::rhi::Device& Device, tp::rhi::StageMa
 bool LevelViewTask::Prepare(void)
 {
     static constexpr const char* kEntries[kPictureCount] = { "LampPs",   "BaseColourPs", "SurfacePs", "LightPs",
-                                                             "NormalPs", "OtherPs",      "DepthPs" };
+                                                             "NormalPs", "OtherPs",      "DepthPs",   "LitPs" };
 
     tp::rhi::Device& Device = GxRenderSystem::GetInstance().GetDevice();
     tp::rhi::PipelineDesc Desc;
@@ -179,6 +182,44 @@ void LevelViewTask::CollectMeshes(void)
                  Whole.m_Max.m_Z, PartCounts[0], PartCounts[1], PartCounts[4]);
 }
 
+void LevelViewTask::CollectLights(void)
+{
+    const CLightMan& Lamps = CLightMan::GetInstance();
+
+    for (const PointLight& Source : Lamps.GetPointLights())
+    {
+        tp::rs::GroupLight& Light = m_Lights.emplace_back();
+        Light.m_Position = Source.m_Position;
+        std::copy_n(Source.m_Color, std::size(Light.m_Color), Light.m_Color);
+        Light.m_Range = Source.m_Range;
+        Light.m_Intensity = Source.m_Intensity;
+    }
+
+    for (const SpotLight& Source : Lamps.GetSpotLights())
+    {
+        tp::rs::GroupLight& Light = m_Lights.emplace_back();
+        Light.m_Position = Source.m_Position;
+        Light.m_Direction = Source.m_Direction;
+        std::copy_n(Source.m_Color, std::size(Light.m_Color), Light.m_Color);
+        Light.m_Range = Source.m_Range;
+        Light.m_Intensity = Source.m_Intensity;
+        Light.m_InnerAngle = Source.m_InnerAngle;
+        Light.m_OuterAngle = Source.m_OuterAngle;
+        Light.m_bIsSpot = true;
+    }
+
+    for (const tp::rs::GroupLight& Light : m_Lights)
+    {
+        capgras::Log("%s light at (%.1f %.1f %.1f), range %.1f, intensity %.1f", Light.m_bIsSpot ? "spot" : "point", Light.m_Position.m_X,
+                     Light.m_Position.m_Y, Light.m_Position.m_Z, Light.m_Range, Light.m_Intensity);
+    }
+
+    if (!Lamps.GetRectangleLights().empty())
+    {
+        capgras::Log("%zu rectangle lights are not drawn yet", Lamps.GetRectangleLights().size());
+    }
+}
+
 void LevelViewTask::MoveCamera(float DeltaSeconds)
 {
     static constexpr float kWalkSpeed = 4.0f; // metres a second
@@ -256,6 +297,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     if (Game.IsMapRunning() && !m_bIsCollected)
     {
         CollectMeshes();
+        CollectLights();
         m_bIsCollected = true;
     }
 
@@ -279,7 +321,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     List.Reset();
     tp::gx::GxCentral::GetInstance().RecordInitCommands(List);
 
-    if (m_Renderer.Record(List, Meshes, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
+    if (m_Renderer.Record(List, Meshes, m_Lights, m_Ev, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {
         const auto Set = RefPtr<tp::rhi::DescriptorSet>::Adopt(new tp::rhi::DescriptorSet());
 
@@ -289,6 +331,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
         }
 
         Set->SetTexture(tp::rs::System::kGBufferCount, tp::rhi::StageMask_Pixel, m_Renderer.GetDepth());
+        Set->SetTexture(tp::rs::System::kGBufferCount + 1, tp::rhi::StageMask_Pixel, m_Renderer.GetLight());
 
         const D3D11_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float>(Window.m_Width), static_cast<float>(Window.m_Height), 0.0f, 1.0f };
         List.BeginRenderPass(Graphics.GetBackBufferTargets());
@@ -298,10 +341,10 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
         List.Draw(kFullScreenVertices);
         List.EndRenderPass();
         List.ResetDescriptorSet(*Set);
+        ++m_DrawnFrames;
     }
 
     Graphics.GetDevice().ExecuteCommandList(List);
-    ++m_DrawnFrames;
 }
 
 /** @brief The render system is idle by now, so nothing recorded is still in use. */

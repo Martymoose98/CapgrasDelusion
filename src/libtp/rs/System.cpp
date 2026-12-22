@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstring>
 
+#include "libtp/fwk/ResourceManager.h"
+
 namespace tp::rs
 {
 
@@ -28,12 +30,27 @@ bool System::Initialize(rhi::Device& Device)
 
     m_LightProbe = Device.CreateConstantBufferView(*Probes, 0);
 
+    fwk::ResourceManager& Resources = fwk::ResourceManager::GetInstance();
+    m_ResidentShaders = Resources.Load("system/graphic/libtp/resident_shader");
+    m_Shaders = Resources.Load("system/graphic/libtp/rs_shader");
+
     return true;
 }
 
 void System::Finalize(void)
 {
     *this = System();
+}
+
+/** @brief 0x1407EB1C0 does this for all 39 (read). */
+bool System::CreatePasses(void)
+{
+    if (!m_bHasPasses && m_ResidentShaders && m_ResidentShaders->IsReady() && m_Shaders && m_Shaders->IsReady())
+    {
+        m_bHasPasses = m_LinearDepth.Initialize(*m_pDevice, *m_ResidentShaders) && m_GroupLighting.Initialize(*m_pDevice, *m_Shaders);
+    }
+
+    return m_bHasPasses;
 }
 
 bool System::CreateTargets(uint32_t Width, uint32_t Height)
@@ -74,12 +91,13 @@ bool System::CreateTargets(uint32_t Width, uint32_t Height)
 
     const rhi::RefPtr<rhi::DepthStencilView> DepthTarget = m_pDevice->CreateDepthStencilView(*Depth);
     m_DepthView = m_pDevice->CreateTextureView(*Depth);
+    m_NoTargets = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({}));
     m_PreZLump = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({}, DepthTarget));
     m_GBufferLump = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump(Targets, DepthTarget));
     m_Width = Width;
     m_Height = Height;
 
-    return true;
+    return m_LinearDepth.CreateTargets(*m_pDevice, Width, Height) && m_GroupLighting.CreateTargets(*m_pDevice, Width, Height);
 }
 
 void System::UpdateSystemBuffer(const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t FrameSlot)
@@ -115,9 +133,9 @@ void System::UpdateSystemBuffer(const SceneCamera& Camera, float Seconds, float 
         Scene.m_PreviousInverseViewProjection = Scene.m_InverseViewProjection;
     }
 
-    // Inferred from the names: retail's own values for these are not read yet.
-    Scene.m_UvToView[0] = HalfHeight * Aspect;
-    Scene.m_UvToView[1] = HalfHeight;
+    // From how the shaders use them: a place on the screen times the linear depth, which is 1 at the far plane. Retail's code is not read.
+    Scene.m_UvToView[0] = HalfHeight * Aspect * Camera.m_Far;
+    Scene.m_UvToView[1] = HalfHeight * Camera.m_Far;
     Scene.m_FrustumCorner[0] = HalfHeight * Aspect * Camera.m_Far;
     Scene.m_FrustumCorner[1] = HalfHeight * Camera.m_Far;
     Scene.m_FrustumCorner[2] = Camera.m_Far;
@@ -151,13 +169,13 @@ void System::DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMes
     }
 }
 
-bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneCamera& Camera, float Seconds,
-                    float DeltaSeconds, uint32_t Width, uint32_t Height)
+bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, std::span<const GroupLight> Lights, float Ev,
+                    const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t Width, uint32_t Height)
 {
     static constexpr float kNothing[4] = {};
     static constexpr float kFarDepth = 1.0f;
 
-    if (Width == 0 || Height == 0 || ((m_Width != Width || m_Height != Height) && !CreateTargets(Width, Height)))
+    if (Width == 0 || Height == 0 || !CreatePasses() || ((m_Width != Width || m_Height != Height) && !CreateTargets(Width, Height)))
     {
         return false;
     }
@@ -188,6 +206,14 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     DrawMeshes(Commands, Meshes, MaterialPass::GBuffer, FrameSlot);
     Commands.EndRenderPass();
     Commands.EndEvent();
+
+    // The targets have to be free before a shader reads them.
+    Commands.BeginRenderPass(*m_NoTargets);
+    Commands.EndRenderPass();
+    m_LinearDepth.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, FrameSlot);
+
+    const PassGroupLighting::Inputs Sources = { m_SceneViews[FrameSlot], m_GBufferViews, m_LinearDepth.GetResult() };
+    m_GroupLighting.Record(Commands, *m_pDevice, Sources, Lights, Ev, FrameSlot);
 
     return true;
 }

@@ -8,6 +8,8 @@
 #include "libtp/math/KMath.h"
 #include "libtp/rhi/Device.h"
 #include "libtp/rs/MaterialPassInitializers.h"
+#include "libtp/rs/PassGroupLighting.h"
+#include "libtp/rs/PassLinearDepthCompute.h"
 #include "libtp/rs/SystemBuffers.h"
 
 namespace tp::rs
@@ -24,8 +26,8 @@ struct SceneCamera
 
 /**
  * @brief The renderer of the scene. Class name from RTTI (tp::rs::System, a singleton with 39 passes; docs/renderer.md). Built so far: the
- * scene's constants, PassClear, PassPreZ and PassGBuffer. The others report nothing yet, because nobody asks for their result: what is
- * shown is one of the G-buffer's targets.
+ * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute and PassGroupLighting: the lamps, but neither the sun nor the
+ * light of the sky, and no shadows.
  */
 class System
 {
@@ -33,28 +35,38 @@ public:
     /** @brief The G-buffer's targets by what the shaders write into them (texGBuffer0 to 4, read in the shaders). */
     static constexpr uint32_t kGBufferCount = 5;
 
+    /** @brief Brings the renderer's own shaders, too: System waits for them in Record. */
     bool Initialize(rhi::Device& Device);
     void Finalize(void);
 
-    /** @brief Clear, Pre-Z and G-Buffer for the meshes. False when the targets cannot be made. */
-    bool Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneCamera& Camera, float Seconds,
-                float DeltaSeconds, uint32_t Width, uint32_t Height);
+    /** @brief The passes that are built, in retail's order. False when the targets cannot be made or the shaders are not there yet. */
+    bool Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, std::span<const GroupLight> Lights, float Ev,
+                const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t Width, uint32_t Height);
 
     /** @brief A target of the last Record, for a shader to read; null before it. */
     const rhi::RefPtr<rhi::TextureView>& GetGBuffer(uint32_t Index) const noexcept { return m_GBufferViews[Index]; }
     const rhi::RefPtr<rhi::TextureView>& GetDepth(void) const noexcept { return m_DepthView; }
+
+    /** @brief The light that comes from everything the camera sees, before the exposure to a screen. */
+    const rhi::RefPtr<rhi::TextureView>& GetLight(void) const noexcept { return m_GroupLighting.GetResult(); }
 
 private:
     static constexpr uint32_t kFramesInFlight = gx::SceneMesh::kFramesInFlight;
     static constexpr uint32_t kLightProbeSize = 64; // SystemCbLightProbe, by the shaders' reflection
 
     bool CreateTargets(uint32_t Width, uint32_t Height);
+    bool CreatePasses(void);
 
     /** @brief The camera of this frame and the last. 0x1407EDD40; what is read of it are the names in the shaders. */
     void UpdateSystemBuffer(const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t FrameSlot);
     void DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, MaterialPass Pass, uint32_t FrameSlot) const;
 
     rhi::Device* m_pDevice = nullptr;
+    fnd::SharedHandle<res::ResourcePack> m_ResidentShaders; // system/graphic/libtp/resident_shader
+    fnd::SharedHandle<res::ResourcePack> m_Shaders;         // system/graphic/libtp/rs_shader
+    bool m_bHasPasses = false;
+    PassLinearDepthCompute m_LinearDepth;
+    PassGroupLighting m_GroupLighting;
     uint32_t m_Width = 0;
     uint32_t m_Height = 0;
     uint64_t m_Frame = 0;
@@ -64,6 +76,7 @@ private:
     rhi::RefPtr<rhi::ConstantBufferView> m_LightProbe;
     std::array<rhi::RefPtr<rhi::TextureView>, kGBufferCount> m_GBufferViews;
     rhi::RefPtr<rhi::TextureView> m_DepthView;
+    rhi::RefPtr<rhi::DrawLump> m_NoTargets;
     rhi::RefPtr<rhi::DrawLump> m_PreZLump;    // "prez_lump"
     rhi::RefPtr<rhi::DrawLump> m_GBufferLump; // "gbuffer_lump"
 };

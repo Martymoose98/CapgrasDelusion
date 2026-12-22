@@ -36,6 +36,7 @@ struct Options
     std::string m_ViewedMap;             // empty: none is shown
     std::optional<ViewPoint> m_ViewPoint;
     uint32_t m_ShownPicture = 0;
+    float m_Ev = 0.0f;
 
     std::string m_CapturePath;
     uint64_t m_CaptureFrame = kFirstShownFrame;

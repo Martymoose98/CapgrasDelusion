@@ -444,6 +444,16 @@ What uses the id is not read.
 
 ---
 
+- **The lamps** (read: 0x1408b84b0 from 0x1408b9330 on, the shader `rs_tile_based_deferred_c`, whose reflection names every field). A lamp is
+  88 bytes: place and "is it a spot", a sphere for the culling, colour to the power of 2.2 times the exposed intensity, range with 1 / range and
+  1 / range squared, direction, cosine of half the outer angle and one over the difference of the two cosines. The sphere round a cone of half
+  angle a and range r: up to 45 degrees at r / (2 cos a) with that radius, else at r cos a with r sin a (0x1408940b0). The light is added to
+  what the third target of the G-buffer holds, which is the light that surfaces give off themselves.
+- **The linear depth** (read in `linear_depth_c`): near / (depth * (near - far) + far), so 1 at the far plane. `gUVToView` is what a place
+  on the screen, from -1 to 1, is multiplied by together with it: the far plane's half size (read in the shaders that use it).
+- **Exposure by stage** (measured in `stage_base_environment.bxon`; that these are the limits is inferred): the least and the greatest EV at
+  +348 and +352, for an indoor stage 9 and 11, for one in the sun 13 to 14.5.
+
 ## 8. Not established yet
 
 - `SceneTraverse` and `UpdateSystemBuffer` in detail; most of the System vtable (42 slots, about 8 read).

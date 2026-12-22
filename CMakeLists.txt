@@ -136,8 +136,14 @@ add_library(libtp STATIC
     src/libtp/rhi/StateCache.h
     src/libtp/rhi/Swapchain.cpp
     src/libtp/rhi/Swapchain.h
+    src/libtp/rs/ComputePass.cpp
+    src/libtp/rs/ComputePass.h
     src/libtp/rs/MaterialPassInitializers.cpp
     src/libtp/rs/MaterialPassInitializers.h
+    src/libtp/rs/PassGroupLighting.cpp
+    src/libtp/rs/PassGroupLighting.h
+    src/libtp/rs/PassLinearDepthCompute.cpp
+    src/libtp/rs/PassLinearDepthCompute.h
     src/libtp/rs/System.cpp
     src/libtp/rs/System.h
     src/libtp/rs/SystemBuffers.cpp

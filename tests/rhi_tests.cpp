@@ -3,16 +3,20 @@
  * files.
  */
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <numbers>
 #include <numeric>
 #include <vector>
 
 #include <d3dcompiler.h>
 
 #include "libtp/rhi/Device.h"
+#include "libtp/rs/PassGroupLighting.h"
 
 using namespace tp::rhi;
 
@@ -227,6 +231,37 @@ static void TestDraw(Device& Owner, CommandList& List)
     }
 }
 
+/** @brief A lamp in the form the tiled lighting reads: where it ends, and the sphere round its cone. */
+static void TestLamps(void)
+{
+    const auto IsNear = [](float Value, float Wanted) { return std::abs(Value - Wanted) <= 1e-4f * std::max(1.0f, std::abs(Wanted)); };
+
+    tp::rs::GroupLight Lamp;
+    Lamp.m_Position = { 1.0f, 2.0f, 3.0f };
+    Lamp.m_Color[0] = 1.0f;
+    Lamp.m_Range = 10.0f;
+    Lamp.m_Intensity = 1.2f * 1024.0f * 8.0f;
+
+    // An EV of 10 leaves 8, which is down to 0.5 after 4 metres.
+    tp::rs::PointSpotLight Light = tp::rs::PassGroupLighting::MakeLight(Lamp, 10.0f);
+    CHECK(IsNear(Light.m_Color[0], 8.0f) && Light.m_Color[1] == 0.0f && Light.m_bIsSpot == 0.0f);
+    CHECK(IsNear(Light.m_Range, 4.0f) && IsNear(Light.m_InverseSquaredRange, 1.0f / 16.0f) && IsNear(Light.m_Radius, 4.0f));
+
+    // The file's range counts when it is shorter. A cone of 60 degrees fits into a sphere of 3 / sqrt(3), a wide one into one round its end.
+    Lamp.m_bIsSpot = true;
+    Lamp.m_Direction = { 0.0f, -1.0f, 0.0f };
+    Lamp.m_Range = 3.0f;
+    Lamp.m_OuterAngle = std::numbers::pi_v<float> / 3.0f;
+    Light = tp::rs::PassGroupLighting::MakeLight(Lamp, 10.0f);
+    const float Root = std::sqrt(3.0f);
+    CHECK(IsNear(Light.m_Range, 3.0f) && IsNear(Light.m_Radius, Root) && IsNear(Light.m_Center[1], 2.0f - Root));
+    CHECK(IsNear(Light.m_CosineOuter, Root / 2.0f) && IsNear(Light.m_InverseCosineRange, 1.0f / (1.0f - Root / 2.0f)));
+
+    Lamp.m_OuterAngle = std::numbers::pi_v<float> * 2.0f / 3.0f;
+    Light = tp::rs::PassGroupLighting::MakeLight(Lamp, 10.0f);
+    CHECK(IsNear(Light.m_Center[1], 0.5f) && IsNear(Light.m_Radius, 1.5f * Root));
+}
+
 int main(void)
 {
     Device Owner;
@@ -240,6 +275,7 @@ int main(void)
     const RefPtr<CommandList> List = Owner.CreateCommandList(kListSize);
     TestCompute(Owner, *List);
     TestDraw(Owner, *List);
+    TestLamps();
     CHECK(Owner.ReportDebugMessages() == 0);
     printf("rhi_tests: %u failures\n", s_FailureCount);
 

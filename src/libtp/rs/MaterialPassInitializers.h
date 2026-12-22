@@ -49,8 +49,8 @@ protected:
     virtual void SetShaderVariants(const gx::AssetPassProgram&, gx::VariantValues&) const {}
 
     /** @brief The fixed state; the shaders are in Desc already. Slot 4. */
-    virtual void BuildPipelineDesc(const gx::MaterialFlags& Flags, const gx::AssetPassProgram& Program, const gx::IAssetMaterialV2& Material,
-                                   rhi::PipelineDesc& Desc) const = 0;
+    virtual void BuildPipelineDesc(const gx::MaterialFlags& Flags, const gx::AssetPassProgram& Program,
+                                   const gx::IAssetMaterialV2& Material, rhi::PipelineDesc& Desc) const = 0;
 };
 
 } // namespace tp::rs

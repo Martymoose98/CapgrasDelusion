@@ -22,12 +22,12 @@ struct ViewPoint
 
 /**
  * @brief Loads a map and shows what tp::rs draws of it, with a camera that flies. Ours: W, A, S, D and the arrows or a pad's sticks move
- * and turn it, Page Up and Page Down lift it, Shift makes it faster, 0 to 6 choose what is shown.
+ * and turn it, Page Up and Page Down lift it, Shift makes it faster, 0 to 7 choose what is shown.
  */
 class LevelViewTask final : public tp::fwk::GameLoopTask
 {
 public:
-    LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown);
+    LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, float Ev);
 
     void OnUpdate(const tp::fwk::FrameInfo& Frame) override;
     void OnDrawUpdate(const tp::fwk::FrameInfo& Frame) override;
@@ -38,10 +38,11 @@ public:
 
 private:
     static constexpr uint32_t kFramesInFlight = tp::gx::SceneMesh::kFramesInFlight;
-    static constexpr uint32_t kPictureCount = 7;
+    static constexpr uint32_t kPictureCount = 8;
 
     bool Prepare(void);
     void CollectMeshes(void);
+    void CollectLights(void);
     void MoveCamera(float DeltaSeconds);
     tp::rs::SceneCamera MakeCamera(void) const;
 
@@ -49,6 +50,7 @@ private:
     std::optional<ViewPoint> m_Start;
     ViewPoint m_View;
     uint32_t m_Shown = 0;
+    float m_Ev = 0.0f; // the exposure; retail takes it from the map's record or from the picture
     float m_Seconds = 0.0f;
     float m_DeltaSeconds = 0.0f;
     bool m_bIsPrepared = false;
@@ -58,6 +60,7 @@ private:
 
     tp::rs::System m_Renderer;
     std::vector<std::unique_ptr<tp::gx::SceneMesh>> m_Meshes;
+    std::vector<tp::rs::GroupLight> m_Lights;
     std::array<tp::rhi::RefPtr<tp::rhi::CommandList>, kFramesInFlight> m_Lists;
     std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, kPictureCount> m_Pictures;
     tp::rhi::RefPtr<tp::rhi::Sampler> m_Sampler;
