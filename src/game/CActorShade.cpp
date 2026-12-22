@@ -132,6 +132,7 @@ CActorShade::CActorShade(const Build& Numbers) : m_Wishes(*this)
     m_Radius = Numbers.m_Radius;
     m_HitRadius = Numbers.m_HitRadius;
     m_Weight = Numbers.m_Weight;
+    SetBulk(Numbers.m_Bulk);
     GetNumbers().SetDistances(Numbers.m_Distances);
 }
 

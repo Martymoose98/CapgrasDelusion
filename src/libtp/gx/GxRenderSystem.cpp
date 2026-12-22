@@ -1,6 +1,5 @@
 #include "libtp/gx/GxRenderSystem.h"
 
-#include "capgras/Log.h"
 #include "libtp/gx/GxCentral.h"
 
 namespace tp::gx
@@ -44,8 +43,8 @@ bool GxRenderSystem::Initialize(const GxRenderSystemDesc& Desc)
     }
 
     m_LinearBackBufferTargets = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({ &LinearView, 1 }));
-    capgras::NotBuilt(0x1408911D0, "the transient render targets, sized for 16:9");
 
+    // Retail makes a pool for its targets here (0x1408911D0, read). Ours are made by rs::System, for each size of the picture.
     return true;
 }
 

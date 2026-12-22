@@ -183,7 +183,18 @@ public:
      * @param Seconds so long nobody sees it, nothing hits it, and it does nothing
      * @param Fades then it takes shape little by little: 404, 0x140194160 (read)
      */
-    void ComeForth(float Seconds, bool Fades) noexcept;
+    void ComeForth(float Seconds, bool Fades);
+
+    /** @brief 405: it begins to fade away, which is heard. 0x1401940E0 (read), but for an effect that only scripts can give it. */
+    void FadeAway(void) const;
+
+    /** @brief What of its sounds and effects goes by how large its kind is. */
+    enum class Bulk : int32_t
+    {
+        Small = 0,
+        Middle = 1,
+        Large = 2,
+    };
 
     /** @brief It is done with everything: the next frame is without it. +0x14FDC. */
     void Vanish(void) noexcept { m_bHasVanished = true; }
@@ -260,6 +271,7 @@ public:
     tp::K_MATH::CVector GetHome(const tp::K_MATH::CVector& Start) const;
 
 protected:
+    void SetBulk(Bulk Value) noexcept { m_Bulk = Value; }
     /** @brief Whether it has yet to come forth. */
     bool IsToCome(void) const noexcept { return m_SecondsToCome > 0.0f; }
 
@@ -283,8 +295,11 @@ private:
     int32_t m_MoveArea = -1;
     void RaiseHitFlags(const DamageInfo& Hit, const DamageResult& Result) noexcept;
 
-    void TakeShape(void) noexcept;
-    void UpdateComing(float Seconds) noexcept;
+    void TakeShape(void);
+
+    /** @brief One of the sounds that every bulk has. @param Small the number of the small ones' */
+    void PlayBulkSound(uint32_t Small) const;
+    void UpdateComing(float Seconds);
 
     std::array<std::optional<int32_t>, static_cast<size_t>(MotionNumber::Count)> m_MotionsByNumber; // looked for once
     std::optional<MotionNumber> m_PlayingNumber; // +0x8CC0
@@ -300,6 +315,7 @@ private:
     bool m_bTakesShape = false;  // +0x143C4
     float m_SecondsToCome = 0.0f;  // +0x143C0
     float m_SecondsToShape = 0.0f; // +0x143C8
+    Bulk m_Bulk = Bulk::Small;     // +0x150B4
     CParamSetForVehicle m_Numbers;          // +0x150E8
     CRunner m_Runner;                       // +0x15400
     CStateMachine<CActorVehicle> m_Steering; // +0x15898

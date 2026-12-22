@@ -215,7 +215,7 @@ bool CStateDead_Human::Execute(CActorVehicle& Who, float Seconds)
 
     if (m_FadeLeft == kFadeSeconds)
     {
-        capgras::NotBuilt(0x1401940E0, "what is seen and heard when a shade fades away");
+        Who.FadeAway();
     }
 
     m_FadeLeft -= Seconds;

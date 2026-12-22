@@ -18,6 +18,7 @@ public:
         float m_HitRadius = 0.0f;   // +0x14B4
         float m_Weight = 0.0f;      // +0x14C0
         CParamSetForVehicle::Distances m_Distances;
+        Bulk m_Bulk = Bulk::Small;
     };
 
     /** @brief 162: with its model and its numbers it begins to do something. */

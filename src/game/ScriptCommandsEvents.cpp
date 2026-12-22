@@ -161,6 +161,7 @@ static constexpr ScriptCommand kEventCommands[] = {
     { "_SetEventMaName", &SetEventMaName },
     { "_SetEventSkipEnable", &SetEventSkipEnable },
     { "_SetForceDofCoc", &DoNothing },
+    { "_SetToneMapValue", &DoNothing }, // 0x140702710 (read) takes its four numbers and forgets them
     { "_SetWeaponPositionInEvent", &SetWeaponPositionInEvent },
     { "_StartEventScene", &StartEventScene },
     { "_StartEventScene2", &StartEventScene2 },

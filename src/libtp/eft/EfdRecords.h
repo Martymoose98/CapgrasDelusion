@@ -81,7 +81,7 @@ struct EffectRecord
     float m_SortOffset;        // +0x50, on the depth by which the effects are drawn one after the other
     int32_t m_bPlaceOnly;      // +0x54, does not take the rotation of what starts it
     uint8_t m_Unknown58[8];
-    Float4 m_CameraShake;      // +0x60
+    Float4 m_Blast;            // +0x60, radius and strength of a push away from it when it starts, and with a third number no push
     int32_t m_OutOfView;       // +0x70, what happens while the sphere is not in the picture
     float m_Radius;            // +0x74, of the sphere
     uint8_t m_Unknown78[8];
@@ -107,7 +107,7 @@ struct EffectRecord
 };
 
 static_assert(offsetof(EffectRecord, m_Length) == 0x44);
-static_assert(offsetof(EffectRecord, m_CameraShake) == 0x60);
+static_assert(offsetof(EffectRecord, m_Blast) == 0x60);
 static_assert(offsetof(EffectRecord, m_Middle) == 0x80);
 static_assert(offsetof(EffectRecord, m_Layer) == 0xA8);
 static_assert(offsetof(EffectRecord, m_Seeds) == 0xB0);

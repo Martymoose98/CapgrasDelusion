@@ -37,9 +37,10 @@ CEffectHandle CEffectMan::Start(const eft::ResEfd& File, int32_t Effect, const C
         return {};
     }
 
-    if (Record->m_CameraShake.m_X > 0.0f && Record->m_CameraShake.m_Z <= 0.0f)
+    // Retail keeps a list of these, and 0x14081B7D0 adds them to the wind that particles and swinging bones feel at a place (read).
+    if (Record->m_Blast.m_X > 0.0f && Record->m_Blast.m_Z <= 0.0f)
     {
-        capgras::NotBuilt(0x1407F7210, "tp::effect_lib: an effect that shakes the camera");
+        capgras::NotBuilt(0x1407F7210, "tp::effect_lib: an effect that blows particles, hair and cloth away, of which effect_com has none");
     }
 
     const uint32_t Index = m_FreeSlots.back();
