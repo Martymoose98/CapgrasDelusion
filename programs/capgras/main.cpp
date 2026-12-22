@@ -28,7 +28,6 @@
 #include "game/CTitleTask.h"
 #include "game/GameApplication.h"
 #include "game/GameDifficult.h"
-#include "game/GameMenus.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
 #include "game/LoadingScreen.h"
@@ -38,6 +37,7 @@
 #include "game/TaskSound.h"
 #include "game/TextInput.h"
 #include "game/TitleScreen.h"
+#include "game/UIManager.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -377,13 +377,14 @@ protected:
         Tasks.Add(m_Level, kViewPriority, true, GameLoopTask::Group::Game);
         Tasks.Add(LoadingScreen::GetInstance(), kLoadingPriority, true, GameLoopTask::Group::Game);
 
-        GameMenus::GetInstance().SetSaveMenu(m_SaveMenu); // the mail boxes are also in a map that is only looked at
+        // The mail boxes are also in a map that is only looked at.
+        UIManager::GetInstance().Register(UIManager::Menu::Saveload, m_SaveMenu);
 
         if (IsPlayed())
         {
             m_Level.FollowGame();
-            GameMenus::GetInstance().SetTitle(m_Title);
-            GameMenus::GetInstance().SetNameInput(m_Name);
+            UIManager::GetInstance().Register(UIManager::Menu::Title, m_Title);
+            UIManager::GetInstance().Register(UIManager::Menu::NameInput, m_Name);
             CScriptMan::GetInstance().StartGame(GetFirstPart(m_Options.m_StartMode));
         }
     }

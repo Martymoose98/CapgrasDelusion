@@ -773,6 +773,8 @@ add_library(game STATIC
     src/game/InfoWindow.h
     src/game/InputManager.cpp
     src/game/InputManager.h
+    src/game/ItemUse.cpp
+    src/game/ItemUse.h
     src/game/LerpParameter.h
     src/game/LevelCameras.cpp
     src/game/LevelCameras.h
@@ -783,6 +785,7 @@ add_library(game STATIC
     src/game/LookDirection.h
     src/game/MapInfoWindow.cpp
     src/game/MapInfoWindow.h
+    src/game/MenuScreen.h
     src/game/MenuInput.h
     src/game/ModelParts.cpp
     src/game/ModelParts.h
@@ -851,6 +854,7 @@ add_library(game STATIC
     src/game/ScriptCommandsEvents.cpp
     src/game/ScriptCommandsFlow.cpp
     src/game/ScriptCommandsGauges.cpp
+    src/game/ScriptCommandsMenus.cpp
     src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp
     src/game/ScriptCommandsSaving.cpp
@@ -945,6 +949,8 @@ add_library(game STATIC
     src/game/TitleSceneView.h
     src/game/TitleScreen.cpp
     src/game/TitleScreen.h
+    src/game/UIManager.cpp
+    src/game/UIManager.h
     src/game/UiFont.h
     src/game/VariableGauge.cpp
     src/game/VariableGauge.h
