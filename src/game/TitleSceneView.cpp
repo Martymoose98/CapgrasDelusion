@@ -146,7 +146,7 @@ bool TitleSceneView::ReadSettings(void)
     }
 
     // The game's own files have neither for the title.
-    if (Stage->m_bAutomaticExposure != 0)
+    if (Stage->m_Exposure.m_bIsAutomatic != 0)
     {
         capgras::NotBuilt(0x1408935E0, "the automatic exposure");
     }

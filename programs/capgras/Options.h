@@ -36,9 +36,9 @@ struct Options
     std::string m_ViewedMap;             // empty: none is shown
     std::optional<ViewPoint> m_ViewPoint;
     uint32_t m_ShownPicture = 0;
-    float m_Ev = 0.0f;
+    std::optional<float> m_Ev;      // none: what the stage and the picture give
+    std::optional<StageId> m_Stage; // whose surroundings a map gets; none: its own
     ModelChoice m_Model;
-    uint32_t m_Stage = 0; // whose surroundings a map gets; 0: none
 
     std::string m_CapturePath;
     uint64_t m_CaptureFrame = kFirstShownFrame;

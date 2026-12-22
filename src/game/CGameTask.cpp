@@ -8,6 +8,7 @@
 #include "game/BgManager.h"
 #include "game/CLightMan.h"
 #include "game/EnvironmentAreas.h"
+#include "game/StageEnvironmentManager.h"
 
 CGameTask& CGameTask::GetInstance(void)
 {
@@ -47,7 +48,8 @@ void CGameTask::Update(float)
         m_MapName = std::exchange(m_NextMapName, {});
         m_bIsEndRequested = false;
         Background.Load(m_MapName.c_str());
-        capgras::NotBuilt(0x1400720C0, "AppSceneEnvironmentManager's part of loading a map: sky, clouds, the tables of the surroundings");
+        StageEnvironmentManager::GetInstance().LoadFiles();
+        capgras::NotBuilt(0x1400720C0, "AppSceneEnvironmentManager's part of loading a map: sky and clouds");
         m_Step = Step::LevelLoaded;
 
         break;
@@ -59,10 +61,15 @@ void CGameTask::Update(float)
             m_bHasFailed = true;
             ReleaseMap();
         }
-        else if (Background.IsLevelReady())
+        else if (Background.IsLevelReady() && !StageEnvironmentManager::GetInstance().IsLoading())
         {
             // 0x140711460
-            capgras::NotBuilt(0x140362D60, "the surroundings of the map's stage, and 0x1406609A0, its wind");
+            if (!StageEnvironmentManager::GetInstance().SetStageOfMap(m_MapName.c_str()))
+            {
+                capgras::Log("%s: there are no surroundings", m_MapName.c_str());
+            }
+
+            capgras::NotBuilt(0x1406609A0, "the wind of the map's stage");
             Background.CreateFromLevel();
 
             capgras::NotBuilt(0x1403F5130, "making scene nodes of CLightMan's lights");

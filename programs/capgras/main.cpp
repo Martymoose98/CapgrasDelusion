@@ -158,8 +158,7 @@ class CapgrasApplication final : public GameApplication
 public:
     CapgrasApplication(const Options& Chosen, const GameSaveDataManager& Saves)
         : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this), m_Maps(Chosen.m_MapNames),
-          m_Level(Chosen.m_ViewedMap, Chosen.m_ViewPoint, Chosen.m_ShownPicture, Chosen.m_Ev,
-                  static_cast<StageId>(Chosen.m_Stage), Chosen.m_Model),
+          m_Level(Chosen.m_ViewedMap, Chosen.m_ViewPoint, Chosen.m_ShownPicture, Chosen.m_Ev, Chosen.m_Stage, Chosen.m_Model),
           m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves))
     {
         ApplyInputSettings(Saves);
@@ -217,8 +216,6 @@ protected:
 
     void AddRenderTask(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Resident) override
     {
-        m_View.SetResidentPack(Resident);
-
         if (!m_Options.m_MapNames.empty())
         {
             tp::fwk::GameLoopTaskManager::GetInstance().Add(m_Maps, kViewPriority, true, tp::fwk::GameLoopTask::Group::Game);
@@ -229,6 +226,12 @@ protected:
         {
             tp::fwk::GameLoopTaskManager::GetInstance().Add(m_Level, kViewPriority, true, tp::fwk::GameLoopTask::Group::Game);
             return;
+        }
+
+        // Only a task that runs gives its packs back before the resource manager ends.
+        if (m_Options.m_bShowsTextures)
+        {
+            m_View.SetResidentPack(Resident);
         }
 
         tp::fwk::GameLoopTask& Shown = m_Options.m_bShowsTextures ? static_cast<tp::fwk::GameLoopTask&>(m_View) : m_Title;

@@ -106,6 +106,14 @@ bool SceneMesh::CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix
         SystemCbMesh Constants;
         Constants.m_World = rs::Matrix3x4(Worlds.front());
         Constants.m_PreviousWorld = Constants.m_World;
+
+        if (!m_LightmapUvs.empty())
+        {
+            const auto Translation = m_LightmapUvTransform.begin() + std::size(Constants.m_LightmapUvLinearTransform);
+            std::copy(m_LightmapUvTransform.begin(), Translation, Constants.m_LightmapUvLinearTransform);
+            std::copy(Translation, m_LightmapUvTransform.end(), Constants.m_LightmapUvTranslation);
+        }
+
         m_MeshConstants = CreateConstants(Device, &Constants, sizeof(Constants));
 
         return static_cast<bool>(m_MeshConstants);
@@ -260,15 +268,17 @@ std::unique_ptr<SceneMesh::PassMaterial> SceneMesh::CreatePass(rhi::Device& Devi
 }
 
 bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPack, std::span<const K_MATH::CMatrix> Worlds,
-                           Kind MeshKind)
+                           Kind MeshKind, const MeshLightmap* Lightmap)
 {
     static constexpr uint32_t kFullPrecisionUvBit = 0x100;
     static constexpr VariantOverride kInstancing[] = { { "TPSVAR_ENABLE_INSTANCING", 1 } };
+    static constexpr VariantOverride kLightmap[] = { { "TPSVAR_ENABLE_LIGHTMAP", 1 } }; // in 0x140046390
 
     m_pMesh = FindMesh(MeshPack);
     m_Kind = MeshKind;
 
-    if (m_pMesh == nullptr || Worlds.empty() || !CreateWorld(Device, Worlds) || !CreateBones(Device))
+    if (m_pMesh == nullptr || Worlds.empty() || (Lightmap != nullptr && !CreateLightmapUvs(Device, *Lightmap)) ||
+        !CreateWorld(Device, Worlds) || !CreateBones(Device))
     {
         return false;
     }
@@ -310,6 +320,11 @@ bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPac
         {
             Variation.m_Overrides = kInstancing;
         }
+        else if (!m_LightmapUvs.empty())
+        {
+            New.m_LightmapUvs = m_LightmapUvs[Source.m_Shape];
+            Variation.m_Overrides = kLightmap;
+        }
 
         Variation.m_InfluencesPerVertex = Shape.m_InfluencesPerVertex;
         Variation.m_bFullPrecisionUv = (Head.m_Flags & kFullPrecisionUvBit) != 0;
@@ -342,6 +357,73 @@ size_t SceneMesh::GetPartCount(uint32_t Pass) const noexcept
         std::count_if(m_Parts.begin(), m_Parts.end(), [Pass](const Part& One) { return One.m_Passes[Pass] != nullptr; }));
 }
 
+bool SceneMesh::CreateLightmapUvs(rhi::Device& Device, const MeshLightmap& Lightmap)
+{
+    const std::span<const tpGxMeshHead::Shape> Shapes = GetHead().GetShapes();
+    const auto IsSame = [](const tpGxMeshHead::Shape& Shape, uint32_t Size) { return Shape.m_VertexCount == Size; };
+
+    // Retail compares the number of all vertices, for each level of detail (0x140046390, read). A mesh that does not fit gets the probes.
+    if (!std::equal(Shapes.begin(), Shapes.end(), Lightmap.m_ShapeSizes.begin(), Lightmap.m_ShapeSizes.end(), IsSame))
+    {
+        capgras::Log("%s does not fit its lightmap", m_pMesh->GetName());
+        return true;
+    }
+
+    const uint8_t* Uvs = Lightmap.m_pUvs;
+
+    for (const tpGxMeshHead::Shape& Shape : Shapes)
+    {
+        const uint32_t Size = Shape.m_VertexCount * MeshLightmap::kUvStride;
+        const rhi::RefPtr<rhi::Buffer> Buffer = Device.CreateBuffer({ rhi::BufferFlag_Vertex, Size, 1, Uvs });
+
+        if (!Buffer)
+        {
+            return false;
+        }
+
+        m_LightmapUvs.push_back(Device.CreateVertexBufferView(*Buffer, 0, MeshLightmap::kUvStride));
+        Uvs += Size;
+    }
+
+    m_LightmapId = Lightmap.m_Id;
+    m_LightmapUvTransform = Lightmap.m_UvTransform;
+
+    return true;
+}
+
+const rhi::VertexBufferView* SceneMesh::FindStream(const Part& Owner, const VertexStream& Stream) noexcept
+{
+    return Stream.m_Semantic == MeshSemantic::LightmapUv ? Owner.m_LightmapUvs.Get()
+                                                         : Owner.m_pShape->Find(Stream.m_Semantic, Stream.m_SemanticIndex);
+}
+
+void SceneMesh::SetIndirectLight(rhi::DescriptorSet& Set, const IndirectLight& Light) const
+{
+    using PassSampler = MaterialPipelineInitializerBase::PassSampler;
+
+    static constexpr const char* kProbeNames[] = { "texProbeCoeffR", "texProbeCoeffG", "texProbeCoeffB" };
+
+    const GxCentral& Central = GxCentral::GetInstance();
+    const rhi::RefPtr<rhi::Sampler>& Smooth = Central.GetSampler(PassSampler::LinearClamp);
+
+    if (!m_LightmapUvs.empty())
+    {
+        rhi::RefPtr<rhi::TextureView> Irradiance;
+        rhi::RefPtr<rhi::TextureView> Direction;
+        const bool HasLight = Light.m_pLightmaps != nullptr && Light.m_pLightmaps->Find(m_LightmapId, Irradiance, Direction);
+        Set.SetTexture("texIrradiance", HasLight ? Irradiance : Light.m_Black, Smooth);
+        Set.SetTexture("texDirection", HasLight ? Direction : Light.m_Black, Smooth);
+        return;
+    }
+
+    Set.SetTexture("texProbeIndirection", Light.m_ProbeIndirection, Central.GetSampler(PassSampler::PointClamp));
+
+    for (size_t Index = 0; Index < std::size(kProbeNames); ++Index)
+    {
+        Set.SetTexture(kProbeNames[Index], Light.m_ProbeCoefficients[Index], Smooth);
+    }
+}
+
 void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context) const
 {
     const auto Hold = [](const rhi::ConstantBufferView* View)
@@ -364,8 +446,7 @@ void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context)
         }
 
         const ScenePassPipeline& Pipeline = *Material->m_Pipeline;
-        const auto HasStream = [&One](const VertexStream& Stream)
-        { return One.m_pShape->Find(Stream.m_Semantic, Stream.m_SemanticIndex) != nullptr; };
+        const auto HasStream = [&One](const VertexStream& Stream) { return FindStream(One, Stream) != nullptr; };
 
         // Retail binds nothing for a stream the shape does not have; ours leaves the part out, so that it is noticed.
         if (!std::all_of(Pipeline.m_Streams.begin(), Pipeline.m_Streams.end(), HasStream))
@@ -379,6 +460,11 @@ void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context)
         Set.SetConstants("SystemCbShadowGenerate", Hold(Context.m_pShadow));
         Set.SetConstants("SystemCbRimLight", Hold(Context.m_pRimLight));
 
+        if (Context.m_pIndirectLight != nullptr)
+        {
+            SetIndirectLight(Set, *Context.m_pIndirectLight);
+        }
+
         if (!m_Bones.empty())
         {
             const uint32_t Count = static_cast<uint32_t>(m_Bones.size());
@@ -391,8 +477,7 @@ void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context)
 
         for (uint32_t Slot = 0; Slot < Pipeline.m_Streams.size(); ++Slot)
         {
-            const VertexStream& Stream = Pipeline.m_Streams[Slot];
-            Commands.SetVertexBuffer(*One.m_pShape->Find(Stream.m_Semantic, Stream.m_SemanticIndex), Slot);
+            Commands.SetVertexBuffer(*FindStream(One, Pipeline.m_Streams[Slot]), Slot);
         }
 
         Commands.SetIndexBuffer(*One.m_pShape->m_Indices);

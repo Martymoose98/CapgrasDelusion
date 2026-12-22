@@ -1,0 +1,92 @@
+# The surroundings of a stage: `stage_base_environment.bxon` and `<STAGE>_env.bxon`
+
+Sun, sky, fog, exposure, shadows and the settings of the picture effects of every map, in `param/common/environment_common_param`. In C++:
+`src/game/StageEnvironment.h` (the records), `StageEnvironmentManager.h` (areas and the way between them),
+`src/libtp/gx/SceneExposure.h`.
+
+How each statement is known: **read** in the code, with the address; **measured** with a tool; **inferred**, which nothing has confirmed.
+
+## 1. Which record a map gets
+
+`stage_base_environment.bxon` (type BaseEnvironmentSettings) is 76 records of 1,456 bytes. The record of a map is the one whose place in the
+executable's table of names (0x1413060E0) has the map's name in capitals (0x140366D40, 0x1400713C0, read). The first is called "None", the
+second is the title's.
+
+`<STAGE>_env.bxon` (type ExEnvironmentSettings) says what is different in some places of the stage. Its payload is a count and a pointer to
+records of 1,104 bytes. Each holds for one or more numbers: a count at +16 and a pointer at +20 to two bytes a number, ones and then tens
+(0x140362D60, read). The numbers are those of the map's environment areas ([levels.md](levels.md)), with 10, 20, 30 or 40 added for the time
+of day and the weather. The game has 2,038 numbers in these files, up to 61 (measured).
+
+Every number starts as a copy of the stage's record. A record of the second file then replaces the groups whose switch is on.
+
+## 2. The groups
+
+Offsets in both records, and the switch in the second. Measured: retail's own code (0x140362D60) was run in an emulator on records in
+which every number was different, and with one switch at a time. Most groups lie 12 bytes further in the second record.
+
+| Group | Stage | Area | Switch |
+|---|---|---|---|
+| sun: colour, lux, two angles in degrees | +4 | +24 | 1071 |
+| sky light: PACK, intensity | +32 | +52 | 1072 |
+| second sky light | +56 | +76 | 1073 |
+| not named | +88 | +100 | 1074 |
+| rim light of characters | +136 | +148 | 1075 |
+| reflector of characters | +168 | +180 | 1076 |
+| eyes of characters | +196 | +208 | 1077 |
+| fixed exposure | +228 | +248 | 1078 |
+| near and far plane | +232 | +240 | 1079 |
+| depth of field | +240 | +252 | 1087 |
+| number of the bloom setting | +316 | +328 | 1091 |
+| not named | +320 | +332 | 1092 |
+| automatic exposure | +348 | +360 | 1093 |
+| number of the display map | +396 | +408 | 1094 |
+| gradient over the screen: angle in radians, offset, width, exponent, colour, two switches | +404 | +416 | 1089 |
+| screen space reflections | +448 | +460 | 1098 |
+| not named | +488 | +500 | 1099 |
+| shadows of the sun | +532 | +544 | 1080 |
+| only the two distances of the shadows | +620 | +632 | 1081 |
+| fogs, five groups | from +628 | from +640 | 1082 to 1086 |
+
+The names of the groups are read from where the values go (0x14035A120, 0x1403617D0); that a group belongs to fog is inferred.
+
+**Exposure:** least and greatest EV, what is taken off (more of it is brighter), speed, a byte that switches it on, the number of a curve
+in `exposure_offset_curve_setting.bxon`, and six numbers for the measuring of the picture. 42 stages have it on; their limits are at
+most 9.5 EV apart, in most stages 2 or less. Every curve number is 0, and that curve is empty (measured).
+
+**Shadows:** colour, four constant biases, the bias by slope, how the parts are cut (1 for even ratios, 0 for even steps), the offset along
+the normal, four given distances in metres, the sharpness of the smoothing, the part of a map that mixes with the next, four biases towards
+the camera, the number of parts less one, the way they are cut (0 one part, 1 at the given distances, 2 worked out), the switch of the
+smoothing, and the distances between which the shadows fade.
+
+## 3. From one area to another
+
+0x140367100 starts a way of some seconds from what is set now to the settings of another number, 0x1403674E0 goes along it: every number on
+a straight line, the sun's angles too; switches and whole numbers change at once (read). Two things are odd in retail, and ours does the
+same:
+
+- From an automatic exposure to a fixed one the limits jump at once.
+- The offset along the normal of the shadows is left out, so it jumps when the way ends (0x14036BB03).
+
+Ours was compared with retail's code on all 76 stages with their own areas: all numbers, and twelve ways with changing steps in each. All
+975,204 values agree (measured).
+
+## 4. The exposure
+
+- **Fixed:** the EV of the record.
+- **Automatic** (0x1408935E0, read): the mean of what the last three pictures ask for, less the compensation, is the goal. A frame goes
+  `1 - exp(-seconds * speed)` of the way, and the limits hold the result; no limit counts beyond -5 and 20.
+- When an area is entered at once while the picture is hidden, the exposure starts at what the picture asks for (0x140367100, 0x14042B3B0).
+- Under a fixed exposure two of the three values of the mean are the fixed one (0x1407DFD70). That matters for the sky's reflections, which
+  follow the mean ([renderer.md](../renderer.md), section 7.1).
+
+4,000 steps with random settings give the same values as retail's code, to the last bit (measured).
+
+**Retail's mistake in the display map:** 0x140362D60 writes the contrast twice, the second time with the length of the middle part, and
+never the length itself (0x140363A5B and 0x140365F5C, read). So the contrast is the file's middle length, and the length stays at 0.4.
+Ours does the same. It does not show: only the "Gran Turismo" curve uses the two, and none of the four records of
+`display_map_setting.bxon` asks for that one (measured).
+
+## 5. Not settled
+
+- The groups without a name, and the numbers at the end of the records (wind and rain are among them, inferred).
+- The six numbers for the measuring of the picture, one by one.

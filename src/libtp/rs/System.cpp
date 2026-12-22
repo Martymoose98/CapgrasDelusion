@@ -154,6 +154,15 @@ void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Li
     m_Constants.Update(Lights, DeltaSeconds, m_Width, m_Height, FrameSlot);
 }
 
+/** @brief In 0x1408A40F0 (read). The probes of a map are not built yet. */
+void System::UpdateIndirectLight(const SceneLights& Lights)
+{
+    m_IndirectLight.m_pLightmaps = Lights.m_pLightmaps;
+    m_IndirectLight.m_Black = FindResidentTexture("black.bc.rtex");
+    m_IndirectLight.m_ProbeIndirection = FindResidentTexture("black_volume.rtex");
+    m_IndirectLight.m_ProbeCoefficients.fill(m_IndirectLight.m_ProbeIndirection);
+}
+
 std::optional<float> System::GetMeasuredEv(void) const noexcept
 {
     const std::optional<float> Luminance = m_Effects.GetMeasuredLuminance();
@@ -165,8 +174,13 @@ std::optional<float> System::GetMeasuredEv(void) const noexcept
 void System::DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, MaterialPass Pass,
                         uint32_t FrameSlot) const
 {
-    const gx::MeshPassContext Context = { static_cast<uint32_t>(Pass), FrameSlot, m_SceneViews[FrameSlot].Get(), m_LightProbe.Get(),
-                                          m_Constants.GetRimLight(FrameSlot).Get() };
+    gx::MeshPassContext Context;
+    Context.m_Pass = static_cast<uint32_t>(Pass);
+    Context.m_FrameSlot = FrameSlot;
+    Context.m_pScene = m_SceneViews[FrameSlot].Get();
+    Context.m_pLightProbe = m_LightProbe.Get();
+    Context.m_pRimLight = m_Constants.GetRimLight(FrameSlot).Get();
+    Context.m_pIndirectLight = &m_IndirectLight;
 
     for (const gx::SceneMesh* Mesh : Meshes)
     {
@@ -212,6 +226,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     const D3D11_RECT Scissor = { 0, 0, static_cast<LONG>(Width), static_cast<LONG>(Height) };
 
     UpdateSystemBuffer(Camera, Lights, Seconds, DeltaSeconds, FrameSlot);
+    UpdateIndirectLight(Lights);
     m_FrameSlot = FrameSlot;
     m_Exposures[m_Frame % kKeptExposures] = Lights.m_Ev;
     ++m_Frame;

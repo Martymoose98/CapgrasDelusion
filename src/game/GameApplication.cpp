@@ -2,11 +2,13 @@
 
 #include "capgras/Log.h"
 #include "game/AssetManager.h"
+#include "game/BgManager.h"
 #include "game/InputManager.h"
 #include "game/ResCJFS.h"
 #include "game/ResKpk.h"
 #include "game/ResLevel.h"
 #include "game/SceneBoot.h"
+#include "game/StageEnvironmentManager.h"
 #include "game/TaskSound.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -210,6 +212,8 @@ void GameApplication::OnFinalize(void)
         capgras::Log("a task did not end in time");
     }
 
+    BgManager::GetInstance().Finalize();
+    StageEnvironmentManager::GetInstance().Finalize();
     AssetManager::GetInstance().Finalize();
     ResourceManager::GetInstance().Finalize();
     GxCentral::GetInstance().Finalize();

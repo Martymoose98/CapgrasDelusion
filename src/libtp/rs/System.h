@@ -96,6 +96,7 @@ private:
 
     /** @brief One of the renderer's fixed textures ("env_brdf.rtex"). Slot 11, 0x1407E5AB0 (read). */
     rhi::RefPtr<rhi::TextureView> FindResidentTexture(const char* FileName) const;
+    void UpdateIndirectLight(const SceneLights& Lights);
     void DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, MaterialPass Pass, uint32_t FrameSlot) const;
 
     rhi::Device* m_pDevice = nullptr;
@@ -124,6 +125,7 @@ private:
     uint32_t m_FrameSlot = 0; // of the last Record
     std::array<float, kKeptExposures> m_Exposures = {}; // +0x514C: the values of the last frames, by m_Frame
     FrameConstants m_Constants;
+    gx::IndirectLight m_IndirectLight;
     SystemCbScene m_Scene;
     rhi::RefPtr<rhi::Buffer> m_SceneConstants;
     std::array<rhi::RefPtr<rhi::ConstantBufferView>, kFramesInFlight> m_SceneViews;
