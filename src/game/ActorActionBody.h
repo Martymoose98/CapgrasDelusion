@@ -42,6 +42,14 @@ enum class Rate : uint8_t
     JumpSpeed = 14,
 };
 
+/** @brief What the body turns to: retail's numbers, +0x15FF8. */
+enum class BodyTurn : uint8_t
+{
+    ByMovement = 0,
+    Stays = 1, // unless somebody gives it a direction (+0x15FFC), which nothing that is built does
+    WithCamera = 2,
+};
+
 /** @brief What the blows of somebody are worth before the action's own numbers. 357 to 360. */
 struct AttackStrength
 {
@@ -324,6 +332,15 @@ public:
 
     void SetBrakesAtOnce(bool Value) noexcept { m_bBrakesAtOnce = Value; }
 
+    /** @brief Until the action is over. With the camera only in a map that is seen as usual. */
+    void SetBodyTurn(BodyTurn Value) noexcept { m_BodyTurn = Value != BodyTurn::WithCamera || HasUsualView() ? Value : m_BodyTurn; }
+
+    /** @brief Whether the map is seen from behind the player, and not from the side or from above. 0x1406BBF10 (read). */
+    virtual bool HasUsualView(void) const noexcept { return true; }
+
+    /** @brief The walk of the state that is on, if that has one of its own. */
+    GuardWalk* GetGuardWalk(void) const noexcept { return m_pState != nullptr ? m_pState->GetGuardWalk() : nullptr; }
+
     void SetGroundDirection(SpeedDirection Value) noexcept { m_GroundDirection = Value; }
     void SetAirDirection(SpeedDirection Value) noexcept { m_AirDirection = Value; }
 
@@ -336,6 +353,12 @@ public:
 
     /** @brief Plays an action of the mode, with the prefix if there is one like that. Slot 400, 0x140670240 (read). */
     bool PlayModeAction(const std::string& Name);
+
+    /**
+     * @brief Whether the state's own action goes on. While one of the mode's has taken its place it does: retail has a list for each, and
+     * the state's waits there for good.
+     */
+    bool IsStateActionPlaying(void) const noexcept { return m_bModeHasTakenOver || IsActionPlaying(); }
 
     /** @brief The name that this plays. */
     std::string GetModeAction(const std::string& Name) const;
@@ -476,6 +499,7 @@ private:
     tp::K_MATH::CVector m_Speed;                                 // +0x5FDF4
     SpeedDirection m_GroundDirection = SpeedDirection::ByFacing; // +0x5FDC2
     SpeedDirection m_AirDirection = SpeedDirection::OfStage;     // +0x5FDC3
+    BodyTurn m_BodyTurn = BodyTurn::ByMovement;                  // +0x15FF8
     bool m_bStaysInPlace = false;                                // +0x5FE19
     bool m_bCollidesWithLevel = true;                            // +0x62C00
     float m_LastingSpeedRate = 1.0f;                             // +0x60300, the part of Rate::TopSpeed that scripts set
@@ -486,6 +510,7 @@ private:
     bool m_bActionSetsMove = false;                              // and so does this
     std::string m_ModePrefix;                                    // of command::ModeActions, in retail with what the state's action keeps
     bool m_bPlaysMode = false;                                   // the action that begins now is the mode's
+    bool m_bModeHasTakenOver = false;                            // and the one that goes on is, too, within a state
     bool m_bDashesByItself = false;                              // 0x1411FE0EF
     float m_TurnStep = 0.0f;                                     // +0x5FDE4, of this frame
     float m_TurnSpeed = 0.0f;                                    // +0x5FE00

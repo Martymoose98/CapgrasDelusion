@@ -12,11 +12,13 @@
 
 #include "ActionFile.h"
 #include "game/ActionCancel.h"
+#include "game/ActionTargets.h"
 #include "game/ActorMan.h"
 #include "game/ActorPlayable.h"
 #include "game/AttackKey.h"
 #include "game/BattleStatus.h"
 #include "game/CActorBodyBase.h"
+#include "game/CActorDoor.h"
 #include "game/CActorVehicle.h"
 #include "game/CCamera.h"
 #include "game/CollisionWorld.h"
@@ -25,6 +27,8 @@
 #include "game/DamageMan.h"
 #include "game/FightCommands.h"
 #include "game/GameSaveData.h"
+#include "game/GameSpeed.h"
+#include "game/GuardWalk.h"
 #include "game/HitStop.h"
 #include "game/Ladders.h"
 #include "game/ParameterSet.h"
@@ -712,7 +716,11 @@ static void TestGuard(void)
 
     ActionFile Lists;
     Lists.Add("stay_guard_begin", { GuardUp, Raise(RaiseFlag::Flag_GuardsInTime), Wait(4), Raise(RaiseFlag::Flag_GuardsTooLate), Wait(2) });
-    Lists.Add("guard_exec_01", { GuardUp, StandAsGuard, ActionFile::Make(WaitForever::kType) });
+    const ActionFile::Command KeepsLooking =
+        ActionFile::Make(snow::command::BodyRotateType::kType, snow::BodyTurn::Stays, uint8_t{ 0 }, uint8_t{ 0 }, uint8_t{ 0 });
+    Lists.Add("guard_exec_01", { GuardUp, StandAsGuard, KeepsLooking, ActionFile::Make(WaitForever::kType) });
+    Lists.Add("guard_walk_f_begin", { ReleasedEnds, Wait(1) }); // over long before the state is
+    Lists.Add("guard_walk_f", { ReleasedEnds, Wait(kLong) });
     Lists.Add("guard_stay", { ReleasedEnds, Wait(kLong) }); // the mode's, while the state goes on
     Lists.Add("stay_guard_end_01", { Raise(RaiseFlag::Flag_GuardDown), Wait(3) });
     Lists.Add("just_guard_begin", { Wait(3) });
@@ -804,6 +812,13 @@ static void TestGuard(void)
     CHECK(IsDoing("guard_hit_s_f") && Save->m_Life[0] == 100 && Numbers.GetGuard() == 80 && Enemy.m_GuardedInTime == 1);
     Go(5);
     CHECK(IsDoing("guard_stay") && Player.GetController().m_bGuardWasHeld);
+
+    // Walking to the side it goes on, and the body looks where it looked.
+    Input.m_Move = { 0.3f, 0.0f };
+    Go(10);
+    CHECK(IsDoing("guard_walk_f") && Player.GetCurrentWish() == snow::Wish::Guard && std::fabs(Player.GetYaw()) < 1.0e-4f);
+    Input.m_Move = {};
+    Go(5);
 
     // From behind it does not help.
     Strike(-1.0f, 20);
@@ -1275,7 +1290,171 @@ static void TestLadder(void)
     CHECK(!Player.IsOnLadder());
 
     Ladders::GetInstance().Clear();
+    World.RemoveAll();
     World.Unload(Floor);
+}
+
+/** @brief The hand at a door: to its place, the leaf in the frame in which the motion begins, no walls, and then everything as before. */
+static void TestDoor(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+    static constexpr int32_t kMost = 200;
+    static constexpr float kExact = 1.0e-4f;
+
+    using snow::command::WaitTime;
+
+    ActionFile Lists;
+    Lists.Add("door_open_ready", { ActionFile::Make(WaitTime::kType, 100) });
+    Lists.Add("door_open_01", { ActionFile::Make(WaitTime::kType, 30) });
+
+    const std::vector<uint8_t> Bytes = Lists.Write();
+    const auto Actions = LoadActions(Bytes);
+
+    const LevelTable Levels;
+    auto Save = std::make_unique<GameSaveData>();
+    Save->Reset();
+    CPlayerParam Numbers(0, *Save);
+    Numbers.SetSpec(Levels.Get());
+
+    snow::RunnerSpec Runner = {};
+    Runner.m_WaistHeight = 0.7f;
+    Runner.m_Radius = 0.3f;
+    Runner.m_Gravity = 1.0f;
+    Runner.m_Walk.m_StickLength = 0.1f; // or it runs without the stick
+    Runner.m_Run.m_StickLength = Runner.m_Dash.m_StickLength = 0.5f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeSquare());
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+
+    const auto IsAt = [](const CVector& Place, const CVector& Wanted) { return tp::K_MATH::GetLength(Place - Wanted) < kExact; };
+
+    // Either side faces the door, which looks along +z here. Two leaves are opened from the middle.
+    CActorDoor Door(1);
+    const tp::K_MATH::CMatrix Behind = Door.GetStandPlace(0);
+    const tp::K_MATH::CMatrix Before = Door.GetStandPlace(1);
+    CHECK(IsAt(Behind.GetColumn(tp::K_MATH::kTranslationColumn), { 0.5f, 0.0f, -0.891957f }));
+    CHECK(IsAt(Before.GetColumn(tp::K_MATH::kTranslationColumn), { 0.5f, 0.0f, 0.891957f }));
+    CHECK(IsAt(Behind.GetColumn(tp::K_MATH::kForwardColumn), { 0.0f, 0.0f, 1.0f }));
+    CHECK(IsAt(Before.GetColumn(tp::K_MATH::kForwardColumn), { 0.0f, 0.0f, -1.0f }));
+
+    CActorDoor Wide(2);
+    Wide.Prepare("door_b");
+    CHECK(Wide.HasTwoLeaves() && IsAt(Wide.GetStandPlace(1).GetColumn(tp::K_MATH::kTranslationColumn), { 0.0f, 0.0f, 0.917869f }));
+
+    snow::ActorPlayable Player;
+    Player.SetRunnerSpec(Runner);
+    Player.SetParameters(&Numbers);
+    Player.AddActions(*Actions);
+    tp::K_MATH::CMatrix Start;
+    Start.SetColumn(tp::K_MATH::kTranslationColumn, { -0.3f, 0.0f, -1.8f });
+    Player.PlaceAt(Start, true);
+
+    const auto Go = [&Player](void)
+    {
+        Player.SetInput({}, kSeconds);
+        Player.PrepareExecute(kSeconds);
+        Player.Execute(kSeconds);
+        Player.UpdateModel(kSeconds);
+        Player.LastUpdate(kSeconds);
+    };
+
+    const ActorMessage Asks = { ActorMessage::kOpensDoor, &Door, 0 };
+    Go();
+    CHECK(Player.HasFreeHands() && Player.HandleMessage(Asks) == 1);
+    Go();
+    CHECK(!Player.HasFreeHands() && !Player.CollidesWithLevel() && !Player.IsSolid());
+    CHECK(Player.IsActionPlaying("door_open_ready") && !Door.IsOpen());
+    CHECK(Player.HandleMessage(Asks) == 0); // the hands are at a door already
+
+    int32_t Frames = 0;
+
+    for (; Frames < kMost && !Player.IsActionPlaying("door_open_01"); ++Frames)
+    {
+        CHECK(!Door.IsOpen());
+        Go();
+    }
+
+    CHECK(Frames > 5 && Frames < 60);
+    CHECK(Door.IsOpen() && IsAt(Player.GetPosition(), { 0.5f, 0.0f, -0.891957f }));
+    CHECK(!Player.CollidesWithLevel() && Player.GetRate(snow::Rate::Stick) == 0.0f);
+
+    // A fight is over at once for whoever goes through, but not while somebody is near.
+    snow::BattleStatusSetting Setting = {};
+    Setting.m_CalmSeconds = 100.0f;
+    Setting.m_Angles[0] = Setting.m_Angles[1] = 0.5f;
+    Setting.m_Heights[0] = Setting.m_Heights[1] = 4.0f;
+    Setting.m_Near = { { 0.0f, 0.0f, 12.0f }, 16.0f, 1.0f };
+    Setting.m_Battle = { { 0.0f, 0.0f, 6.0f }, 8.0f, 1.0f };
+
+    tp::K_MATH::CMatrix Ahead;
+    Ahead.SetColumn(tp::K_MATH::kTranslationColumn, { 0.0f, 0.0f, 20.0f });
+    auto* const pEnemy = static_cast<CActorVehicle*>(ActorMan::GetInstance().Create(ActorMan::ClassNumber::MachomanLeader, Ahead));
+    SetNumbers(pEnemy->GetNumbers(), 100, 0, 30);
+    pEnemy->SetParameters(&pEnemy->GetNumbers());
+
+    snow::BattleStatus& Status = snow::BattleStatus::GetInstance();
+    Status.Clear();
+    Status.Meet(*pEnemy, &Setting);
+    Status.Update(&Setting, &Player, kSeconds);
+    CHECK(Status.GetState() == snow::BattleStatus::State::Battle);
+
+    ActorMan::GetInstance().Remove(*pEnemy, true);
+    Status.Update(&Setting, &Player, kSeconds);
+    CHECK(Status.GetState() == snow::BattleStatus::State::None);
+    Status.Clear();
+
+    for (Frames = 0; Frames < kMost && !Player.HasFreeHands(); ++Frames)
+    {
+        Go();
+    }
+
+    CHECK(Frames >= 28 && Frames <= 32);
+    CHECK(Player.CollidesWithLevel() && Player.IsSolid() && Player.GetRate(snow::Rate::Stick) == 1.0f);
+
+    ActionTargets::GetInstance().RemoveOf(Wide.GetHandle());
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
+/** @brief Which two walks go together, by hand from what was read: shares of the middle, and what counts as there. */
+static void TestGuardWalk(void)
+{
+    using enum snow::WalkWay;
+
+    static constexpr float kDegree = 0.017453293f;
+
+    const auto Is = [](float Degrees, bool HasDiagonals, snow::WalkWay First, snow::WalkWay Second, float SecondShare)
+    {
+        const snow::WalkMix Mix = snow::GuardWalk::Choose(Degrees * kDegree, HasDiagonals);
+
+        return Mix.m_First == First && Mix.m_Second == Second && std::fabs(Mix.m_SecondShare - SecondShare) < 1.0e-4f &&
+               std::fabs(Mix.m_FirstShare + Mix.m_SecondShare - 1.0f) < 1.0e-5f;
+    };
+
+    // Left is positive. With eight ways there are two in between: ahead to the left, and back to the right.
+    CHECK(Is(0.5f, true, Front, FrontLeft, 0.0f) && Is(-0.5f, true, Front, Right, 0.0f));
+    CHECK(Is(-45.0f, true, Front, Right, 0.5f) && Is(-89.5f, true, Front, Right, 1.0f));
+    CHECK(Is(23.0f, true, Front, FrontLeft, 0.5f) && Is(46.0f, true, Front, FrontLeft, 1.0f));
+    CHECK(Is(54.0f, true, LeftFront, Left, 0.0f) && Is(72.0f, true, LeftFront, Left, 0.5f));
+    CHECK(Is(135.0f, true, Left, Back, 0.5f) && Is(179.5f, true, Left, Back, 1.0f));
+    CHECK(Is(-110.5f, true, Right, RightBack, 0.5f) && Is(-134.0f, true, Right, RightBack, 1.0f));
+    CHECK(Is(-136.0f, true, BackRight, Back, 0.0f) && Is(-159.5f, true, BackRight, Back, 0.5f));
+
+    // And with four of them there is none.
+    CHECK(Is(45.0f, false, Front, Left, 0.5f) && Is(-45.0f, false, Front, Right, 0.5f));
+    CHECK(Is(135.0f, false, Left, Back, 0.5f) && Is(-135.0f, false, Right, Back, 0.5f));
+
+    // The pace of the game goes to 0.3 within 0.1 s, evenly, and is as before when the action is over.
+    snow::GameSpeed& Speed = snow::GameSpeed::GetInstance();
+    Speed.Start(0.3f, 0.1f, snow::GameSpeed::Until::State);
+    Speed.Update(0.05f);
+    CHECK(std::fabs(Speed.GetRate() - 0.65f) < 1.0e-5f);
+    Speed.Update(0.05f);
+    Speed.End(snow::GameSpeed::Until::Action);
+    CHECK(Speed.GetRate() == 0.3f);
+    Speed.End(snow::GameSpeed::Until::State);
+    CHECK(Speed.GetRate() == 1.0f);
 }
 
 int main(void)
@@ -1299,6 +1478,8 @@ int main(void)
     TestLargeShade();
     TestLadderNumbers();
     TestLadder();
+    TestDoor();
+    TestGuardWalk();
 
     printf("combat_tests: %d failures\n", s_Failures);
 

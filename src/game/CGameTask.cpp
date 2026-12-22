@@ -27,6 +27,7 @@
 #include "game/GameDifficult.h"
 #include "game/GameMenus.h"
 #include "game/GameProgress.h"
+#include "game/GameSpeed.h"
 #include "game/GroundMaterials.h"
 #include "game/HitStop.h"
 #include "game/InputManager.h"
@@ -219,7 +220,7 @@ void CGameTask::Update(float DeltaSeconds)
         FlagPoints::GetInstance().Update(DeltaSeconds);
 
         // Retail's player does this in 0x1406B3280 (read), and not while it does something that must not be interrupted: 0x1406BE240.
-        if (const bool Uses = m_PlayerInput.m_bUsePressed && (Players.GetPlayer() == nullptr || !Players.GetPlayer()->IsOnLadder());
+        if (const bool Uses = m_PlayerInput.m_bUsePressed && (Players.GetPlayer() == nullptr || Players.GetPlayer()->HasFreeHands());
             Uses && UseMailBox())
         {
             capgras::Log("the player opens the mail box");
@@ -422,7 +423,9 @@ void CGameTask::UpdateFight(float DeltaSeconds)
 
     // A scene along a path slows down everything but the camera, which has a clock of its own (0x144B1D3E4, read).
     ScriptPathScenes& PathScenes = ScriptPathScenes::GetInstance();
-    const float Slowed = DeltaSeconds * Rate * PathScenes.GetTimeSpeed();
+    snow::GameSpeed& Speed = snow::GameSpeed::GetInstance(); // and so does an action
+    const float Slowed = DeltaSeconds * Rate * PathScenes.GetTimeSpeed() * Speed.GetRate();
+    Speed.Update(DeltaSeconds);
 
     if ((CScriptMan::GetInstance().GetPause() & (CScriptMan::Pause_Fight | CScriptMan::Pause_World)) == 0)
     {
@@ -509,6 +512,7 @@ void CGameTask::ReleaseMap(void)
     BulletMan::GetInstance().Clear();
     DamageMan::GetInstance().Clear();
     snow::HitStop::GetInstance().Clear();
+    snow::GameSpeed::GetInstance().End(snow::GameSpeed::Until::State);
     snow::BattleStatus::GetInstance().Clear();
     LevelCameras::GetInstance().Unload();
     CameraManager::GetInstance().GetShakes().StopAll(); // in 0x140346320 (read); that it is called here is inferred

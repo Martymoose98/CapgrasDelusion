@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <utility>
 
 #include "libtp/fnd/Hash.h"
 
@@ -29,6 +30,12 @@ void MotionWork::CollectNames(void)
 {
     const MotionPackages& Motions = m_Motion.GetMotions();
     m_Names.clear();
+
+    if (MotionChannel* const pSecond = m_Motion.GetChannel(Layer_SecondTrack))
+    {
+        pSecond->SetMode(MotionChannel::Mode::Replace);
+        pSecond->SetWeight(0.0f, 0.0f);
+    }
 
     // Of two with the same end the later one counts.
     for (int32_t Index = 0; Index < Motions.GetCount(); ++Index)
@@ -65,6 +72,7 @@ bool MotionWork::Play(const char* Name, float BlendFrames, float Curve, float St
 
     static constexpr float kEvenly = 1.0f;
 
+    EndSecondTrack();
     Order.m_BlendTime = BlendFrames * kSecondsPerFrame;
     Order.m_bLoops = m_Motion.GetMotions().Get(Order.m_Motion).Loops();
     Order.m_Speed = m_Speed * m_LastingSpeed;
@@ -77,9 +85,65 @@ bool MotionWork::Play(const char* Name, float BlendFrames, float Curve, float St
     return HasBegun;
 }
 
-float MotionWork::GetFrame(void) const noexcept
+void MotionWork::EndSecondTrack(void) noexcept
 {
-    const MotionChannel* const pChannel = m_Motion.GetChannel(Layer_WholeBody);
+    static constexpr float kFrames = 24.0f; // 0x1412FC920
+
+    if (std::exchange(m_bHasSecondTrack, false))
+    {
+        SetShareOf(Layer_SecondTrack, 0.0f, kFrames * kSecondsPerFrame);
+    }
+}
+
+void MotionWork::PlayOn(int32_t Track, int32_t Motion, float BlendFrames)
+{
+    if (Motion == MotionPackages::kNoMotion)
+    {
+        return;
+    }
+
+    tp::mot::MotionOrder Order;
+    Order.m_Motion = Motion;
+    Order.m_BlendTime = BlendFrames * kSecondsPerFrame;
+    Order.m_bLoops = m_Motion.GetMotions().Get(Motion).Loops();
+    Order.m_Speed = m_Speed * m_LastingSpeed;
+    m_Motion.Play(Track, Order);
+}
+
+void MotionWork::SetShareOf(int32_t Track, float Share, float Seconds) noexcept
+{
+    if (MotionChannel* const pChannel = m_Motion.GetChannel(Track))
+    {
+        pChannel->SetWeight(Share, Seconds);
+    }
+}
+
+float MotionWork::GetShareOf(int32_t Track) const noexcept
+{
+    const MotionChannel* const pChannel = m_Motion.GetChannel(Track);
+
+    return pChannel != nullptr ? pChannel->GetWeight() : 0.0f;
+}
+
+int32_t MotionWork::GetMotionOf(int32_t Track) const noexcept
+{
+    const MotionChannel* const pChannel = m_Motion.GetChannel(Track);
+    const MotionPlayer* const pPlayer = pChannel != nullptr ? pChannel->GetCurrent() : nullptr;
+
+    return pPlayer != nullptr ? pPlayer->GetMotion() : MotionPackages::kNoMotion;
+}
+
+void MotionWork::SetFrameOf(int32_t Track, float Frame) noexcept
+{
+    if (MotionChannel* const pChannel = m_Motion.GetChannel(Track))
+    {
+        pChannel->SetFrame(Frame);
+    }
+}
+
+float MotionWork::GetFrameOf(int32_t Track) const noexcept
+{
+    const MotionChannel* const pChannel = m_Motion.GetChannel(Track);
     const MotionPlayer* const pPlayer = pChannel != nullptr ? pChannel->GetCurrent() : nullptr;
 
     return pPlayer != nullptr ? pPlayer->GetFrame() : 0.0f;
@@ -112,9 +176,12 @@ void MotionWork::SetSpeed(float Speed) noexcept
 {
     m_Speed = Speed;
 
-    if (MotionChannel* const pChannel = m_Motion.GetChannel(Layer_WholeBody))
+    for (int32_t Track = 0; Track < kTracks; ++Track)
     {
-        pChannel->SetSpeed(m_Speed * m_LastingSpeed);
+        if (MotionChannel* const pChannel = m_Motion.GetChannel(Track))
+        {
+            pChannel->SetSpeed(m_Speed * m_LastingSpeed);
+        }
     }
 }
 

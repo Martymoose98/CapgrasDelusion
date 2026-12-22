@@ -17,6 +17,7 @@
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptPathScenes.h"
 #include "game/ScriptScenes.h"
+#include "game/StateActionOpenDoor.h"
 
 /** @brief Commands about the people, animals, enemies, things and doors of a map. */
 
@@ -452,11 +453,18 @@ static void SetSceneActorShown(ScriptCall& Call)
     }
 }
 
+/** @brief 0x1406F8BA0 (read). */
+static void SetDoorMotionShort(ScriptCall& Call)
+{
+    snow::StateActionOpenDoor::SetShort(Call.GetInt(0) != 0);
+}
+
 static constexpr ScriptCommand kPeopleCommands[] = {
     { "_ControlDoor", &ControlDoor },
     { "_LoadEmtScene", &LoadScene },
     { "_LoadPathScene", &LoadPathScene },
     { "_RemoveScene", &RemoveScene },
+    { "_SetDoorMotionShort", &SetDoorMotionShort },
     { "_SetEmtScene", &SetScene },
     { "_SetEmtSceneActorVisible", &SetSceneActorShown },
     { "_SetLockDoor", &SetDoorLocked },

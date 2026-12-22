@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <cmath>
+#include <numbers>
 
 #include "capgras/Log.h"
 #include "game/ActionTargets.h"
@@ -69,6 +70,7 @@ void CActorDoor::Prepare(std::string_view ModelName)
     const bool IsByHand = Kind == 'a' || Kind == 'b'; // with one leaf, or with two
 
     m_Way = IsByHand ? Way::Hand : Way::Near;
+    m_bHasTwoLeaves = Kind == 'b';
     m_Reach = IsByHand ? kHandReach : kNearReach;
     m_ShowDistance = IsByHand ? kHandShowDistance : 0.0f;
     m_CloseDistance = IsByHand ? 0.0f : kNearCloseDistance;
@@ -83,7 +85,7 @@ void CActorDoor::Prepare(std::string_view ModelName)
                  Position.m_X, Position.m_Y, Position.m_Z, GetMotion().IsCreated() ? GetMotion().GetMotions().GetCount() : 0);
 }
 
-void CActorDoor::PlayNumber(int32_t Motion, bool Loops, float BlendSeconds)
+void CActorDoor::PlayNumber(int32_t Motion, bool Loops, float BlendSeconds, float StartFrame)
 {
     const int32_t Named = GetMotion().IsCreated() ? GetMotion().Find(kMotions[Motion]) : tp::mot::MotionPackages::kNoMotion;
 
@@ -96,6 +98,7 @@ void CActorDoor::PlayNumber(int32_t Motion, bool Loops, float BlendSeconds)
     Order.m_Motion = Named;
     Order.m_bLoops = Loops;
     Order.m_BlendTime = BlendSeconds;
+    Order.m_Frame = StartFrame;
     Play(0, Order);
 }
 
@@ -114,11 +117,54 @@ int32_t CActorDoor::GetSideOf(const CActor& Other) const noexcept
     return Forward.m_X * Way.m_X + Forward.m_Y * Way.m_Y + Forward.m_Z * Way.m_Z > 0.0f ? 1 : 0;
 }
 
-/** @brief 0x14010D530 and 0x14010D700 (read). */
-void CActorDoor::Open(bool AtOnce)
+tp::K_MATH::CMatrix CActorDoor::GetStandPlace(int32_t Side) const noexcept
+{
+    // From the door, by who it is, how many leaves it has and the side: 0x142B62B20, filled by 0x1400059E0.
+    static constexpr CVector kPlaces[] = {
+        { 0.5f, 0.0f, -0.891957f }, { 0.5f, 0.0f, 0.891957f }, { 0.0f, 0.0f, -0.917869f }, { 0.0f, 0.0f, 0.917869f },
+        { 0.5f, 0.0f, -1.0f },      { 0.5f, 0.0f, 1.0f },      { 0.0f, 0.0f, -1.0f },      { 0.0f, 0.0f, 1.0f },
+    };
+
+    const CVector& Offset = kPlaces[(IsBoyPlayed() ? 4 : 0) + (m_bHasTwoLeaves ? 2 : 0) + Side];
+    tp::K_MATH::CMatrix Place = GetMatrix() * tp::K_MATH::MakeRotationY(Side != 0 ? std::numbers::pi_v<float> : 0.0f);
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, tp::K_MATH::Transform(GetMatrix(), Offset));
+
+    return Place;
+}
+
+bool CActorDoor::OpenByHand(snow::ActorPlayable& Player)
+{
+    m_Side = GetSideOf(Player);
+
+    if (Player.HandleMessage({ ActorMessage::kOpensDoor, this, m_bHasTwoLeaves ? 1 : 0 }) == 0)
+    {
+        return false;
+    }
+
+    ActionTargets::GetInstance().RemoveOf(GetHandle());
+    m_FramesToTell = kNothingToTell;
+
+    return true;
+}
+
+void CActorDoor::StartOpening(bool ByHand)
 {
     static constexpr float kBlendSeconds = 0.1f; // 0x140D4F044
+    static constexpr float kPushedFrame = 10.0f; // of two leaves that are pushed: in 0x140585BD0
 
+    m_bIsOpen = true;
+    m_bIsOpenByHand = ByHand;
+
+    // Ours: the walls of such a door do not turn with it. By hand the player's motion leads past them; whoever finds it open walks through.
+    SetCollisionEnabled(m_Way == Way::Near || ByHand);
+
+    const bool IsPushed = ByHand && m_bHasTwoLeaves && m_Side == 1;
+    PlayNumber(m_Way == Way::Near ? NearMotion_Opening : GetHandMotion(HandMotion_Opening) + m_Side * HandMotion_Side, false,
+               kBlendSeconds, IsPushed ? kPushedFrame : 0.0f);
+}
+
+void CActorDoor::Open(bool AtOnce)
+{
     const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
 
     if (m_bIsOpen || pPlayer == nullptr)
@@ -126,20 +172,19 @@ void CActorDoor::Open(bool AtOnce)
         return;
     }
 
-    m_bIsOpen = true;
     m_Side = GetSideOf(*pPlayer);
-
-    // Ours: the walls of such a door do not turn with it. Retail's player is moved through them by the motion of the hand, message 0x29.
-    SetCollisionEnabled(m_Way == Way::Near);
 
     if (AtOnce)
     {
+        m_bIsOpen = true;
+        m_bIsOpenByHand = false;
+        SetCollisionEnabled(m_Way == Way::Near);
         PlayNumber(m_Way == Way::Near ? NearMotion_Opened : GetHandMotion(HandMotion_Opened), true, 0.0f);
+
         return;
     }
 
-    PlayNumber(m_Way == Way::Near ? NearMotion_Opening : GetHandMotion(HandMotion_Opening) + m_Side * HandMotion_Side, false,
-               kBlendSeconds);
+    StartOpening(false);
     ActionTargets::GetInstance().RemoveOf(GetHandle());
     m_FramesToTell = kNothingToTell;
 }
@@ -216,11 +261,15 @@ int32_t CActorDoor::HandleMessage(const ActorMessage& Message)
     switch (Message.m_Number)
     {
     case ActorMessage::kUsed:
-        if (!m_bIsLocked && m_Way != Way::Near && !m_bIsOpen)
+        if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
         {
-            capgras::NotBuilt(0x14010D649, "the player's hand at a door: it opens at once");
-            Open(false);
-            TellScript("PlayerActionDoor");
+            const bool WaitsForHand = !m_bIsLocked && m_Way != Way::Near && !m_bIsOpen;
+
+            // The script hears of a locked door, too, but not of one that stays shut because the player has no hand free.
+            if (!WaitsForHand || OpenByHand(*pPlayer))
+            {
+                TellScript("PlayerActionDoor");
+            }
         }
 
         break;
@@ -295,14 +344,22 @@ bool CActorDoor::ExecuteThird(float /*Seconds*/)
         Open(false);
     }
 
-    // Ours: retail's player goes through while the hand is on the door, and it shuts as soon as it was open. Here the player walks through,
-    // so it waits until nobody stands in it.
+    // It shuts as soon as it was open, for the player's motion has led through it. Ours: one that a script has opened waits until nobody
+    // stands in it.
     static constexpr float kPassage = 2.0f;
-    const bool ShouldClose = m_Way == Way::Hand ? HasMotionEnded() && Distance > kPassage : Distance >= m_CloseDistance;
+    const bool IsFree = m_bIsOpenByHand || Distance > kPassage;
+    const bool ShouldClose = m_Way == Way::Hand ? HasMotionEnded() && IsFree : Distance >= m_CloseDistance;
 
     if (m_bIsOpen && m_bClosesItself && ShouldClose)
     {
         Close(false);
+    }
+
+    // Ours: one that has to stay open is a way for whoever walks, as soon as the hand is done with it.
+    if (m_bIsOpen && m_bIsOpenByHand && HasMotionEnded())
+    {
+        m_bIsOpenByHand = false;
+        SetCollisionEnabled(false);
     }
 
     return true;

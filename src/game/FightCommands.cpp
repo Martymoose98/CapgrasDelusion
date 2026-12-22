@@ -1,6 +1,7 @@
 #include "game/FightCommands.h"
 
 #include "game/ActorActionBody.h"
+#include "game/GameSpeed.h"
 
 namespace snow
 {
@@ -74,6 +75,23 @@ static void Rotate(Executor& Runs, const ActionCommand& Command)
     GetActor(Runs).StartTargetTurn(Command.As<command::RotateToActionTarget>());
 }
 
+static void StopForHit(Executor& /*Executor*/, const ActionCommand& Command)
+{
+    const auto& Stop = Command.As<command::StopForHit>();
+    HitStop::GetInstance().Start({ Stop.m_Seconds, Stop.m_OtherSeconds, Stop.m_Rate, Stop.m_OtherRate, 0.0f, Stop.m_Unknown14, Stop.m_bAlways },
+                                 nullptr);
+}
+
+static void SetGameSpeed(Executor& /*Executor*/, const ActionCommand& Command)
+{
+    const auto& Speed = Command.As<command::SetGameSpeed>();
+
+    if (Speed.m_Until <= static_cast<uint8_t>(GameSpeed::Until::State))
+    {
+        GameSpeed::GetInstance().Start(Speed.m_Rate, Speed.m_Seconds, static_cast<GameSpeed::Until>(Speed.m_Until));
+    }
+}
+
 void AddFightHandlers(std::span<Executor::Handler> Handlers) noexcept
 {
     Handlers[command::MotionSpeedBySwingLevel::kType] = &SetSpeedBySwingLevel;
@@ -83,6 +101,8 @@ void AddFightHandlers(std::span<Executor::Handler> Handlers) noexcept
     Handlers[command::SetCancel::kType] = &SetCancel;
     Handlers[command::DamageHit::kType] = &StartHit;
     Handlers[command::EndDamageHit::kType] = &EndHit;
+    Handlers[command::StopForHit::kType] = &StopForHit;
+    Handlers[command::SetGameSpeed::kType] = &SetGameSpeed;
 }
 
 bool RaiseFightFlag(ActorActionBody& Actor, const command::RaiseFlag& Raised) noexcept

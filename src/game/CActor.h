@@ -26,6 +26,8 @@ struct ActorMessage
     static constexpr int32_t kTalksWith = 0x27;
     static constexpr int32_t kTalkIsOver = 0x28;
 
+    static constexpr int32_t kOpensDoor = 0x29; // from a door to the player, whose hand is asked for; 0 if they cannot: 0x14010D649 (read)
+
     // To everybody in the map: 0x14039BB10 (read).
     static constexpr int32_t kSceneBegins = 1002;
     static constexpr int32_t kSceneIsOver = 1003;

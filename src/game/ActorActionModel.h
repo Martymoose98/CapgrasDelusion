@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -25,7 +26,10 @@ namespace snow
 class ActorActionModel : public CActorBodyBase
 {
 public:
-    explicit ActorActionModel(ActorActionBody& Self) noexcept : m_MotionWork(GetMotion()), m_Commands(Self) {}
+    explicit ActorActionModel(ActorActionBody& Self) noexcept
+        : CActorBodyBase(MotionWork::kTracks), m_MotionWork(GetMotion()), m_Commands(Self)
+    {
+    }
 
     /** @brief One more file of actions, for a model that is set. The file has to stay. Part of 0x1406CC840 (read). */
     void AddActions(const tp::fwk::ResActionCommand& File) { m_Commands.AddFile(File); }
@@ -52,6 +56,15 @@ public:
     /** @brief 0x140677870 (read). The blend of a table that an action before has set wins over the command's own. */
     void PlayActionMotion(const char* Name, float StartFrame, float BlendFrames, float BlendCurve);
     void SetNextBlends(const command::SetBlends& Table) noexcept { m_pNextBlends = &Table; }
+
+    /**
+     * @brief Plays the motion that one of these has left under the same name, for this action or for the state, or else its own.
+     * 0x14067C630 with 0x1406776E0 (read).
+     */
+    void PlayReservedMotion(const command::PlayReservedMotion& Command);
+
+    /** @brief Leaves one, if there is none of the name, or takes back what is there. 0x14069CD40 (read). */
+    void ReserveMotion(const command::ReserveMotion& Command);
 
     /**
      * @brief The next motion of an action begins with this frame and at once, whatever the action says: +0x16470 and +0x16474, which
@@ -129,6 +142,7 @@ private:
     MotionWork m_MotionWork;                                        // +0x163C0
     ActionCommandExecutor m_Commands;                               // +0x14450
     std::array<const command::RaiseFlag*, kFlagCount> m_Flags = {}; // retail has a list for each in the executor's map, at +0xB08
+    std::array<std::map<uint32_t, const command::MotionChoice*>, 2> m_ReservedMotions; // by Scope: of the maps at +0xAF8 and +0xB28
     MessageMap m_ActionMessages;                                    // of the action, in the executor's map at +0xAF8
     MessageMap m_StateMessages;                                     // of the state, in the one at +0xB28
     EffectWork m_ActionEffects;                                     // in the map at +0xAF8 too, and the next one in that at +0xB28

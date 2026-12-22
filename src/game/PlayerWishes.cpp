@@ -483,9 +483,9 @@ void ActorPlayable::DecideWishes(void)
         m_Magic.Clear();
     }
 
-    if (IsOnLadder())
+    if (!HasFreeHands())
     {
-        return; // neither blows nor magic, evading or guarding: the ladder has the buttons
+        return; // neither blows nor magic, evading or guarding: the ladder has the buttons, or the door the hands
     }
 
     if (!AreHandsFree() || IsStatusReserved())

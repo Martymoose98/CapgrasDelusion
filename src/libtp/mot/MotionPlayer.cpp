@@ -70,6 +70,24 @@ void MotionPlayer::AdvanceFade(float Seconds) noexcept
     m_Weight = Way > 1.0f ? m_FadeTo - powf(2.0f - Way, m_FadeCurve) * Half : m_FadeFrom + powf(Way, m_FadeCurve) * Half;
 }
 
+void MotionPlayer::SetFrame(float Frame) noexcept
+{
+    const float LastFrame = static_cast<float>(m_Data.GetFrameCount()) - 1.0f;
+
+    if (m_bLoops)
+    {
+        m_Frame = LastFrame > 0.0f ? fmodf(Frame, LastFrame) : 0.0f;
+        m_Frame = m_Frame < 0.0f ? m_Frame + LastFrame : m_Frame;
+    }
+    else
+    {
+        m_Frame = std::clamp(Frame, 0.0f, std::max(LastFrame, 0.0f));
+    }
+
+    m_PreviousFrame = m_Frame;
+    m_bEnded = false;
+}
+
 void MotionPlayer::Advance(float Seconds) noexcept
 {
     if (!IsPlaying())

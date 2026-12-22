@@ -5,10 +5,16 @@
 
 #include "game/CActorModelBase.h"
 
+namespace snow
+{
+
+class ActorPlayable;
+
+} // namespace snow
+
 /**
  * @brief A door of a map: opens by the player's hand or when somebody comes near, and tells the script about it. Class name from RTTI
- * (vtable 0x140B08C50). Not built: the player's own hand at the door (message 0x29 to the player), so the door opens at once; its sounds;
- * and that a door which is told to open while it closes goes on from where it is.
+ * (vtable 0x140B08C50). Not built: its sounds; and that a door which is told to open while it closes goes on from where it is.
  */
 class CActorDoor final : public CActorModelBase
 {
@@ -35,6 +41,16 @@ public:
     bool IsOpen(void) const noexcept { return m_bIsOpen; }
     bool IsLocked(void) const noexcept { return m_bIsLocked; }
 
+    /** @brief One leaf or two (+0x14D80), and on which side of it the player was at last: 1 in front of it, 0 behind. */
+    bool HasTwoLeaves(void) const noexcept { return m_bHasTwoLeaves; }
+    int32_t GetSide(void) const noexcept { return m_Side; }
+
+    /** @brief Where the player has to stand on that side to lay the hand on it. 0x14010C0E0 (read). */
+    tp::K_MATH::CMatrix GetStandPlace(int32_t Side) const noexcept;
+
+    /** @brief The leaves move. 0x14010D700 (read). @param ByHand the player's motion goes along with it, and past its walls */
+    void StartOpening(bool ByHand);
+
     /** @brief 47: 0x14005E910 (read). Its leaves are part of the level. */
     bool KeepsOthersOut(void) const noexcept override { return false; }
 
@@ -57,10 +73,15 @@ private:
         HandAndNear = 2, // the player opens it, and it closes when the player is far away
     };
 
+    /** @brief By a script, or by itself. 0x14010D530 (read). */
     void Open(bool AtOnce);
+
+    /** @brief The player's hand is asked for. The rest of the same function. @return whether it comes */
+    bool OpenByHand(snow::ActorPlayable& Player);
     void Close(bool AtOnce);
+
     /** @param Motion its place in the list of a door's motions */
-    void PlayNumber(int32_t Motion, bool Loops, float BlendSeconds);
+    void PlayNumber(int32_t Motion, bool Loops, float BlendSeconds, float StartFrame = 0.0f);
     bool HasMotionEnded(void) noexcept;
     void OfferUse(void);
     void TellScript(const char* pFunction) const;
@@ -70,6 +91,8 @@ private:
 
     int32_t m_Number;
     Way m_Way = Way::Hand;          // +0x14D84
+    bool m_bHasTwoLeaves = false;   // +0x14D80
+    bool m_bIsOpenByHand = false;   // ours
     bool m_bIsOpen = false;         // +0x14D8C
     int32_t m_Side = 0;             // +0x14D90
     bool m_bIsLocked = false;       // +0x14D94

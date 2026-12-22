@@ -72,6 +72,9 @@ public:
     /** @brief How fast the current motion goes. Slot 16 of snow::MotionWork, 0x140675D00 (read at its caller). */
     void SetSpeed(float Speed) noexcept;
 
+    /** @brief Where the current motion goes on. 0x140842820 (read). */
+    void SetFrame(float Frame) noexcept;
+
     /** @brief Whether the current motion begins again at its end. */
     void SetLoop(bool Loops) noexcept;
 

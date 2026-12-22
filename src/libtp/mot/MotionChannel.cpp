@@ -332,6 +332,14 @@ bool MotionChannel::HasScales(void) const noexcept
                        [](const MotionPlayer& Player) { return Player.IsPlaying() && Player.GetData().HasScales(); });
 }
 
+void MotionChannel::SetFrame(float Frame) noexcept
+{
+    if (m_Current >= 0)
+    {
+        m_Players[static_cast<size_t>(m_Current)].SetFrame(Frame);
+    }
+}
+
 void MotionChannel::SetSpeed(float Speed) noexcept
 {
     if (m_Current >= 0)

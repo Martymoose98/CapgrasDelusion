@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/CActorDoor.h"
 #include "game/CCamera.h"
 #include "game/CPlayerParam.h"
 #include "game/CScriptMan.h"
@@ -27,6 +28,7 @@
 #include "game/StateActionEvent.h"
 #include "game/StateActionLadder.h"
 #include "game/StateActionMove.h"
+#include "game/StateActionOpenDoor.h"
 #include "game/StatusSpec.h"
 #include "game/WeaponMan.h"
 
@@ -158,6 +160,16 @@ int32_t ActorPlayable::HandleMessage(const ActorMessage& Message)
         m_Neck.SetPartner(nullptr);
 
         return 1;
+
+    case ActorMessage::kOpensDoor:
+        if (const auto* const pDoor = dynamic_cast<const CActorDoor*>(Message.m_pFrom); pDoor != nullptr && CanBeginSpecial())
+        {
+            RequestState(std::make_unique<StateActionOpenDoor>(*this, *pDoor));
+
+            return 1;
+        }
+
+        return 0;
 
     default:
         return ActorActionBody::HandleMessage(Message);
@@ -314,7 +326,7 @@ void ActorPlayable::Recover(float Seconds)
     m_Magic.Update(Seconds);
 
     // In 0x1406C4430: both hands are needed.
-    if (IsOnLadder())
+    if (!HasFreeHands())
     {
         SetWeaponInHand(false);
     }
@@ -382,10 +394,47 @@ bool ActorPlayable::IsHeldByLadder(void) const noexcept
     return pLadder != nullptr && pLadder->IsHolding();
 }
 
+void ActorPlayable::BeginSpecial(void)
+{
+    ActionStateController& Controller = GetController();
+    const MoveMode Before = Controller.m_Mode;
+
+    Controller = {};
+    Controller.m_PreviousMode = Before;
+    Controller.m_BodyUse = BodyUse::State;
+    Controller.m_bMayNotJump = true;
+
+    StopAction();
+    StopMoving();
+    StopRise();
+    RemoveAllPushes();
+    ClearMagic();
+    SetRateOfState(Rate::Stick, 0.0f);
+    SetRateOfState(Rate::TurnSpeed, 0.0f);
+    SetRateOfState(Rate::Gravity, 0.0f);
+}
+
+void ActorPlayable::EndSpecial(void) noexcept
+{
+    SetRootWayRate(0.0f, false);
+    SetRootTurnRate(0.0f);
+    SetRateOfState(Rate::Stick, 1.0f);
+    SetRateOfState(Rate::TurnSpeed, 1.0f);
+    SetRateOfState(Rate::Gravity, 1.0f);
+}
+
+bool ActorPlayable::CanBeginSpecial(void) const noexcept
+{
+    const MoveMode Mode = GetController().m_Mode;
+
+    return IsAlive() && !IsInAir() && !IsLedByScript() && !IsForbidden(Forbidden_Special_maybe) && HasFreeHands() && IsJustMoving() &&
+           (Mode <= MoveMode::Brake || Mode == MoveMode::Land);
+}
+
 void ActorPlayable::LookForLadder(void)
 {
     // That a player who goes under cannot reach for one is ours: retail does not ask.
-    if (IsOnLadder() || IsForbidden(Forbidden_Ladder) || !IsAlive() || dynamic_cast<const StateActionDamage*>(GetState()) != nullptr ||
+    if (!HasFreeHands() || IsForbidden(Forbidden_Ladder) || !IsAlive() || dynamic_cast<const StateActionDamage*>(GetState()) != nullptr ||
         dynamic_cast<const StateActionDrawn*>(GetState()) != nullptr)
     {
         return;

@@ -866,10 +866,14 @@ add_library(game STATIC
     src/game/GameSaveData.h
     src/game/GameSaveDataManager.cpp
     src/game/GameSaveDataManager.h
+    src/game/GameSpeed.cpp
+    src/game/GameSpeed.h
     src/game/GameWindows.cpp
     src/game/GameWindows.h
     src/game/GroundMaterials.cpp
     src/game/GroundMaterials.h
+    src/game/GuardWalk.cpp
+    src/game/GuardWalk.h
     src/game/HeadLook.cpp
     src/game/HeadLook.h
     src/game/HitStatus.h
@@ -1067,6 +1071,8 @@ add_library(game STATIC
     src/game/StateActionLadder.h
     src/game/StateActionMove.cpp
     src/game/StateActionMove.h
+    src/game/StateActionOpenDoor.cpp
+    src/game/StateActionOpenDoor.h
     src/game/StateActionSequential.cpp
     src/game/StateActionSequential.h
     src/game/StateActionTurn.cpp

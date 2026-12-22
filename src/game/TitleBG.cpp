@@ -2,6 +2,7 @@
 
 #include "capgras/Log.h"
 #include "game/BgManager.h"
+#include "game/CollisionWorld.h"
 
 namespace snow
 {
@@ -36,6 +37,7 @@ void TitleBG::Show(void)
 void TitleBG::Release(void)
 {
     m_State = State::Releasing;
+    CollisionWorld::GetInstance().RemoveAll(); // what is placed points to the meshes that go now
     BgManager::GetInstance().Unload();
 }
 

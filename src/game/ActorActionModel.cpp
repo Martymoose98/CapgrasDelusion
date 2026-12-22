@@ -54,6 +54,7 @@ void ActorActionModel::OnActionStart(const char* Name) noexcept
 
     m_Flags.fill(nullptr);
     m_ActionMessages.clear();
+    m_ReservedMotions[static_cast<size_t>(Scope::Action)].clear();
     m_ActionEffects.StopAll();
     m_ActionSounds.StopAll();
     m_ActionSteps.Clear();
@@ -132,6 +133,7 @@ void ActorActionModel::OnStateChange(void) noexcept
     m_ActionSounds.StopAll();
     m_ActionSteps.Clear();
     m_StateMessages.clear();
+    m_ReservedMotions.fill({});
     m_StateEffects.StopAll();
     m_StateSounds.StopAll();
     m_StateSteps.Clear();
@@ -171,6 +173,56 @@ void ActorActionModel::PlayActionMotion(const char* Name, float StartFrame, floa
     m_MotionWork.Play(Name, BlendFrames, BlendCurve, StartFrame);
 }
 
+static uint32_t HashOf(const char* Text) noexcept { return tp::fnd::HashText(Text != nullptr ? Text : ""); }
+
+void ActorActionModel::PlayReservedMotion(const command::PlayReservedMotion& Command)
+{
+    const uint32_t Name = HashOf(Command.m_Name.Get());
+    const command::MotionChoice* pChoice = &Command.m_Otherwise;
+
+    for (auto& Reserved : m_ReservedMotions)
+    {
+        if (const auto Found = Reserved.find(Name); Found != Reserved.end())
+        {
+            pChoice = Found->second;
+
+            if (Command.m_bForgets != 0)
+            {
+                Reserved.erase(Found);
+            }
+
+            break;
+        }
+    }
+
+    PlayActionMotion(pChoice->m_Motion.Get(), pChoice->m_StartFrame, pChoice->m_BlendFrames, pChoice->m_BlendCurve);
+    m_MotionWork.SetSpeed(pChoice->m_Speed);
+}
+
+void ActorActionModel::ReserveMotion(const command::ReserveMotion& Command)
+{
+    if (Command.m_Scope > static_cast<uint8_t>(Scope::State))
+    {
+        return;
+    }
+
+    auto& Reserved = m_ReservedMotions[Command.m_Scope];
+    const char* const pMotion = Command.m_Choice.m_Motion.Get();
+    const char* const pName = Command.m_Name.Get();
+    const uint32_t Name = HashOf(pName != nullptr && *pName != '\0' ? pName : pMotion);
+    const bool HasMotion = pMotion != nullptr && *pMotion != '\0';
+
+    if (!HasMotion || Command.m_bReplaces != 0)
+    {
+        Reserved.erase(Name);
+    }
+
+    if (HasMotion)
+    {
+        Reserved.try_emplace(Name, &Command.m_Choice);
+    }
+}
+
 void ActorActionModel::SetRootWayRate(float Rate, bool AlongStick) noexcept
 {
     m_RootWayRate = Rate;
@@ -186,6 +238,15 @@ void ActorActionModel::AddRootWay(const CVector& Stick) noexcept
 
     const CMatrix Step = GetMotion().GetRootStep(MotionWork::Layer_WholeBody);
     CVector Way = Step.GetColumn(tp::K_MATH::kTranslationColumn);
+
+    // Of two motions at once each takes the body along by its share: 0x140667270 (read in parts).
+    if (m_MotionWork.HasSecondTrack())
+    {
+        const float Share = m_MotionWork.GetShareOf(MotionWork::Layer_SecondTrack);
+        const CVector OfSecond = GetMotion().GetRootStep(MotionWork::Layer_SecondTrack).GetColumn(tp::K_MATH::kTranslationColumn);
+        Way = Way * (1.0f - Share) + OfSecond * Share;
+    }
+
     const float StickLength = tp::K_MATH::GetLength(Stick);
 
     if (m_bRootAlongStick && StickLength > 0.0f)
