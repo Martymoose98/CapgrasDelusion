@@ -3,11 +3,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "enlighten/CpuWorker.h"
+#include "enlighten/PppiManager.h"
 #include "libtp/gi/AlbedoMap.h"
 #include "libtp/math/KMath.h"
+#include "libtp/rs/SystemBuffers.h"
 #include "libtp/thread/Thread.h"
 
 namespace tp::rs
@@ -32,6 +35,7 @@ struct GiSettings
     float m_SkyColor[3] = {}; // the same from all sides
     float m_SkyIntensity = 1.0f;
     bool m_bSky = false;
+    float m_ProbeDistance = 10.0f; // metres from the camera to where the probes are most needed, along the z axis of its view
 };
 
 /** @brief A shining rectangle. What this class reads from a tp::gx::SceneRectangleLight (RTTI); nothing else in retail reads one. */
@@ -66,6 +70,9 @@ public:
     /** @brief The bytes of a .system_sse; Name is for the log. 0x14071B7F0 (read). Waits for a pass that is under way. */
     bool AddSystem(std::span<const uint8_t> File, const char* Name);
 
+    /** @brief The same for a .ps_sse. 0x14071B5B0 (read). */
+    bool AddProbeSet(std::span<const uint8_t> File, const char* Name);
+
     /** @brief The colours of a system that is there. 0x14071A8A0 (read). */
     bool AddAlbedo(const AlbedoMap& Map);
 
@@ -89,8 +96,8 @@ public:
     void AddLight(const rs::GroupLight& Lamp);
     void AddLight(const RectangleLight& Light);
 
-    /** @brief Wakes the thread. 0x140718A20 (read). */
-    void EndLights(void);
+    /** @brief Wakes the thread. View is the camera's: from the world to where it looks. 0x140718A20 (read). */
+    void EndLights(const K_MATH::CMatrix& View);
 
     size_t GetLightmapCount(void) const noexcept { return m_Finished.size(); }
 
@@ -120,6 +127,21 @@ public:
         return Current;
     }
 
+    /**
+     * @brief Hands the probes' textures and their constants to Reader, unless the thread is at work on them; then the next frame will do.
+     * What has changed in them counts as seen afterwards.
+     */
+    template <typename Function>
+    void ReadProbes(Function Reader)
+    {
+        if (m_ProbeMutex.TryLock())
+        {
+            Reader(std::as_const(m_Probes), std::as_const(m_ProbeConstants));
+            m_Probes.ForgetChanges();
+            m_ProbeMutex.Unlock();
+        }
+    }
+
     /** @brief Whether the last pass found nothing to do. */
     bool HasSettled(void);
 
@@ -129,6 +151,7 @@ private:
     void RunPass(void);
     void WaitUntilIdle(void);
     void UpdateEnvironment(void);
+    void UpdateProbes(void);
 
     Enlighten::CpuWorker m_Worker; // the thread's while m_bHasWork, else the callers'
     GiSettings m_Settings;
@@ -139,6 +162,12 @@ private:
 
     std::vector<Enlighten::SolvedLightmap> m_Finished;
     thread::Mutex m_FinishedMutex;
+
+    float m_ProbeCenter[3] = {};
+    Enlighten::PppiManager m_Probes;
+    std::vector<uint32_t> m_ProbeVersions; // of the light in m_Probes, for each of the solver's sets that it was given
+    rs::SystemCbLightProbe m_ProbeConstants;
+    thread::Mutex m_ProbeMutex;
 
     thread::Thread m_Thread;
     thread::Mutex m_Mutex;

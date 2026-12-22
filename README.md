@@ -17,7 +17,7 @@ your copy of the game, through the rebuilt engine.
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices |
 | the menu's 3D scene, with the same renderer as the maps | the petals that fly round the weapons |
-| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, an exposure that follows the picture, the light that surfaces pass on, the sky | the light round characters; people, enemies and effects in it |
+| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky | people, enemies and effects in it |
 | how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction | steps, blows, and all else that needs the game to run |
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua | most of what they call: people, doors, talks, cameras |
 | characters and their motions, compared with the game bone by bone; the player walks, runs, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging, doors; the finer movements of the camera; hair and cloth that swing |
@@ -178,7 +178,7 @@ whole game from the disk.
 | `src/libtp/` | the engine's code, rebuilt; the folders follow its namespaces |
 | `src/game/` | the game's own classes |
 | `src/wwise/` | the sound engine the game licenses, rebuilt from the game's own program |
-| `src/enlighten/` | the global illumination the game licenses, rebuilt the same way: it reads its files and solves lightmaps and probes; the probes do not reach the picture yet |
+| `src/enlighten/` | the global illumination the game licenses, rebuilt the same way: it solves lightmaps and probes while the game runs |
 | `src/capgras/` | our own helpers |
 | `programs/capgras/` | the game's program |
 | `programs/capgras_files/` | the file tool |

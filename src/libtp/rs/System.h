@@ -232,6 +232,7 @@ private:
     SystemCbScene m_Scene;
     rhi::RefPtr<rhi::Buffer> m_SceneConstants;
     std::array<rhi::RefPtr<rhi::ConstantBufferView>, kFramesInFlight> m_SceneViews;
+    rhi::RefPtr<rhi::ConstantBufferView> m_NoLightProbe; // for a map without probes
     rhi::RefPtr<rhi::ConstantBufferView> m_LightProbe;
     std::array<rhi::RefPtr<rhi::TextureView>, kGBufferCount> m_GBufferViews;
     rhi::RefPtr<rhi::TextureView> m_DepthView;

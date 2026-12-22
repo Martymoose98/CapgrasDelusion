@@ -11,8 +11,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <numbers>
 #include <numeric>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -29,6 +31,8 @@
 #include "enlighten/IrradianceSolver.h"
 #include "enlighten/LightList.h"
 #include "enlighten/MaterialBuffers.h"
+#include "enlighten/PppiManager.h"
+#include "enlighten/ProbeBounce.h"
 #include "enlighten/ProbeSolver.h"
 #include "enlighten/RadDataBlock.h"
 #include "enlighten/RadProbeSetCore.h"
@@ -375,7 +379,7 @@ static Writer MakeSystemFile(void)
     Workspace.m_InputWorkspacePrecomp = MakeBlock(RadDataType::InputWorkspace, Input.size());
     Workspace.m_ProjectedPointData = MakeBlock(RadDataType::ProjectedPoints, 0);
     Workspace.m_Unknown30 = MakeBlock(RadDataType::InputUnknown22, List22.size());
-    Workspace.m_Unknown40 = MakeBlock(RadDataType::InputUnknown23, List23.size());
+    Workspace.m_ClusterProbeSampleBounceData = MakeBlock(RadDataType::InputUnknown23, List23.size());
     const Writer InputPart = MakePart(Workspace, { &Input, &List22, &List23 });
 
     const Writer Visibility = MakeVisibility();
@@ -532,7 +536,9 @@ static Writer MakeOctreeBlock(void)
     Header.m_VirtualProbeCount = Header.m_VirtualProbesOfLevel[0] = kVirtualProbes;
     Out.Add(Header);
     Out.Fill<float>(8, 0.5f); // five values, in fours
-    Out.Add(Enlighten::ProbeOctreeHeader::Node{});
+    Enlighten::ProbeOctreeHeader::Node Root{};
+    std::ranges::fill(Root.m_Children, Enlighten::ProbeOctreeHeader::Node::kNoChild);
+    Out.Add(Root);
     Out.Add(Enlighten::ProbeOctreeHeader::VirtualProbe{ 0, 1 });
     Out.Add(Enlighten::ProbeOctreeHeader::VirtualProbe{ 2, kProbes });
 
@@ -1369,6 +1375,345 @@ static void TestProbeLight(void)
     CHECK(!Other.IsFor(Core.m_MetaData) && Solve() != nullptr);
 }
 
+// ---- the probes' textures ----
+
+static constexpr int32_t kSetSize = 32; // voxels, and here metres too
+static constexpr int32_t kProbesPerSide = 3;
+
+/** @brief A probe set for the textures: a node, its first part divided once more if asked for. The light grows evenly along the axes. */
+struct EvenProbeSet
+{
+    Geo::AlignedBytes m_Octree;
+    Enlighten::RadProbeSetCore m_Core{};
+    std::vector<Enlighten::ProbeLight> m_Light;
+
+    /** @brief The light as a whole of the first colour at a place. */
+    static float GetLight(const std::array<float, 3>& Place) { return 100.0f + Place[0] - 0.5f * Place[1] + 0.25f * Place[2]; }
+
+    EvenProbeSet(const Enlighten::GridPoint& Cell, bool bIsDivided)
+    {
+        std::map<std::array<int32_t, 3>, uint32_t> Numbers;
+        const std::array<int32_t, 3> Origin = { Cell.m_X * kSetSize, Cell.m_Y * kSetSize, Cell.m_Z * kSetSize };
+
+        const auto MakeNode = [this, &Numbers, &Origin](int32_t Step)
+        {
+            Enlighten::ProbeOctreeHeader::Node Node{};
+            std::ranges::fill(Node.m_Children, Enlighten::ProbeOctreeHeader::Node::kNoChild);
+
+            for (int32_t Index = 0; Index < static_cast<int32_t>(std::size(Node.m_Probes)); ++Index)
+            {
+                const std::array<int32_t, 3> Place = { Origin[0] + Index % kProbesPerSide * Step,
+                                                       Origin[1] + Index / kProbesPerSide % kProbesPerSide * Step,
+                                                       Origin[2] + Index / (kProbesPerSide * kProbesPerSide) * Step };
+                const auto [Found, bIsNew] = Numbers.emplace(Place, static_cast<uint32_t>(m_Light.size()));
+                Node.m_Probes[Index] = Found->second;
+
+                if (bIsNew)
+                {
+                    m_Light.emplace_back().m_Coefficients[0][0] =
+                        GetLight({ static_cast<float>(Place[0]), static_cast<float>(Place[1]), static_cast<float>(Place[2]) });
+                }
+            }
+
+            return Node;
+        };
+
+        std::vector<Enlighten::ProbeOctreeHeader::Node> Nodes = { MakeNode(kSetSize / 2) };
+
+        if (bIsDivided)
+        {
+            Nodes[0].m_Children[0] = 1;
+            Nodes.push_back(MakeNode(kSetSize / 4));
+        }
+
+        Writer Out;
+        Enlighten::ProbeOctreeHeader Header{};
+        Header.m_Signature = Enlighten::kProbeOctreeSignature;
+        Header.m_Version = Enlighten::kProbeSetVersion;
+        Header.m_NodeCount = static_cast<uint16_t>(Nodes.size());
+        Header.m_ProbeCount = Header.m_ProbesOfLevel[0] = static_cast<int32_t>(m_Light.size());
+        Out.Add(Header);
+
+        for (const Enlighten::ProbeOctreeHeader::Node& Node : Nodes)
+        {
+            Out.Add(Node);
+        }
+
+        m_Octree = Geo::AlignedBytes(Out.size());
+        memcpy(m_Octree.data(), Out.GetSpan().data(), Out.size());
+
+        Enlighten::RadProbeSetMetaData& Meta = m_Core.m_MetaData;
+        Meta.m_NumProbes = Meta.m_NumProbesOutput = Header.m_ProbeCount;
+        Meta.m_CellAxes[0][0] = Meta.m_CellAxes[1][1] = Meta.m_CellAxes[2][2] = static_cast<float>(kSetSize);
+        std::ranges::transform(Origin, Meta.m_Origin, [](int32_t Place) { return static_cast<float>(Place); });
+        m_Core.m_InterpolationData = { m_Octree.data(), static_cast<int32_t>(m_Octree.size()),
+                                       Enlighten::RadDataType::OctreeInterpolation, 1 };
+    }
+};
+
+/** @brief The light at a place as a pixel takes it: the block from a window, then a blend of eight texels. Nothing where no block is. */
+static std::optional<float> SampleProbes(const Enlighten::PppiManager& Probes, int32_t Window, const std::array<float, 3>& Place)
+{
+    static constexpr int32_t kWindowSize = Enlighten::PppiManager::kWindowSize;
+    static constexpr int32_t kAtlasSize = Enlighten::PppiManager::kAtlasSize;
+    const auto GetTexel = [Window](float Axis) { return static_cast<int32_t>(std::floor(Axis)) >> Window & (kWindowSize - 1); };
+    const int32_t Index =
+        GetTexel(Place[0]) + kWindowSize * (GetTexel(Place[1]) + kWindowSize * (GetTexel(Place[2]) + kWindowSize * Window));
+    const Enlighten::PppiManager::BlockReference& Block = Probes.GetIndirection()[static_cast<size_t>(Index)];
+
+    if (Block.m_NodeSize == 0)
+    {
+        return std::nullopt;
+    }
+
+    int32_t First[3];
+    float Share[3];
+
+    for (size_t Axis = 0; Axis < std::size(First); ++Axis)
+    {
+        const float InNode = Place[Axis] / static_cast<float>(Block.m_NodeSize);
+        const float InBlock = (InNode - std::floor(InNode)) * static_cast<float>(kProbesPerSide - 1);
+        First[Axis] = std::min(static_cast<int32_t>(InBlock), kProbesPerSide - 2);
+        Share[Axis] = InBlock - static_cast<float>(First[Axis]);
+        First[Axis] += Block.m_Block[Axis] * kProbesPerSide;
+    }
+
+    float Sum = 0.0f;
+
+    for (int32_t Corner = 0; Corner < 8; ++Corner)
+    {
+        const int32_t Far[3] = { Corner & 1, Corner >> 1 & 1, Corner >> 2 };
+        const int32_t Texel = First[0] + Far[0] + kAtlasSize * (First[1] + Far[1] + kAtlasSize * (First[2] + Far[2]));
+        const auto* Halves = reinterpret_cast<const __m128i*>(&Probes.GetAtlas(0)[static_cast<size_t>(Texel)]);
+        float Weight = 1.0f;
+
+        for (size_t Axis = 0; Axis < std::size(Share); ++Axis)
+        {
+            Weight *= Far[Axis] != 0 ? Share[Axis] : 1.0f - Share[Axis];
+        }
+
+        Sum += Weight * Enlighten::UnpackHalf4(_mm_loadl_epi64(Halves)).GetX();
+    }
+
+    return Sum;
+}
+
+static void TestProbeTextures(void)
+{
+    static constexpr double kTolerance = 0.1; // a half has steps of 1/16 at 100
+    const EvenProbeSet Sets[] = { { { 0, 0, 0 }, true }, { { 1, 0, 0 }, false }, { { -3, 0, 2 }, true } };
+    Enlighten::PppiManager Probes;
+
+    const auto Add = [&Sets](Enlighten::PppiManager& Target)
+    {
+        for (const EvenProbeSet& Set : Sets)
+        {
+            CHECK(Target.AddProbeSet(Set.m_Core) == nullptr);
+        }
+    };
+
+    const auto Update = [&Sets](Enlighten::PppiManager& Target, bool bIsNew)
+    {
+        for (const EvenProbeSet& Set : Sets)
+        {
+            Target.UpdateAtlas(Set.m_Core, Set.m_Light, bIsNew);
+        }
+    };
+
+    // Every place of a set, in all windows, has the light that it should have.
+    const auto CheckLight = [&Probes](const EvenProbeSet& Set, bool bIsThere)
+    {
+        const float* Origin = Set.m_Core.m_MetaData.m_Origin;
+
+        for (const float X : { 0.5f, 7.75f, 8.25f, 15.0f, 16.5f, 31.5f })
+        {
+            for (int32_t Window = 0; Window < Enlighten::PppiManager::kWindowCount; ++Window)
+            {
+                const std::array<float, 3> Place = { Origin[0] + X, Origin[1] + 0.6f * X, Origin[2] + kSetSize - X };
+                const std::optional<float> Light = SampleProbes(Probes, Window, Place);
+                const bool bIsInside = std::ranges::all_of(Place, [Window](float Axis) { return std::abs(Axis) < (32 << Window); });
+
+                // In the last window a set shows only as a part of the block above it, which its neighbours share.
+                if (bIsInside && (bIsThere || Window < Enlighten::PppiManager::kWindowCount - 1))
+                {
+                    CHECK(Light.has_value() == bIsThere && (!bIsThere || IsNear(*Light, EvenProbeSet::GetLight(Place), kTolerance)));
+                }
+            }
+        }
+    };
+
+    Add(Probes);
+    CHECK(Probes.GetVoxelSize() == 1.0f && Probes.AddProbeSet(Sets[0].m_Core) != nullptr); // there already
+    Probes.UpdateIndirection({ 1.0f, 2.0f, 3.0f });
+    Update(Probes, true);
+
+    for (const EvenProbeSet& Set : Sets)
+    {
+        CheckLight(Set, true);
+    }
+
+    // Nothing new, nothing changes.
+    Probes.ForgetChanges();
+    Probes.UpdateIndirection({ -4.0f, 5.0f, 6.0f });
+    Update(Probes, false);
+    CHECK(Probes.GetChangedAtlas().IsEmpty() && Probes.GetChangedWindow(0).IsEmpty());
+
+    // However the grids got to where they are, all places with probes show the same as in new ones.
+    for (const std::array<float, 3> Center : { std::array{ 40.0f, 0.0f, 0.0f }, std::array{ -70.0f, 33.0f, 90.0f },
+                                               std::array{ 5000.0f, 0.0f, 0.0f }, std::array{ -20.0f, -20.0f, 60.0f } })
+    {
+        const float Middle[] = { Center[0], Center[1], Center[2] };
+        Enlighten::PppiManager Fresh;
+        Add(Fresh);
+        Fresh.UpdateIndirection(Middle);
+        Probes.UpdateIndirection(Middle);
+
+        const auto IsRight = [](const Enlighten::PppiManager::BlockReference& Moved, const Enlighten::PppiManager::BlockReference& New)
+        { return New.m_NodeSize == 0 || (std::ranges::equal(Moved.m_Block, New.m_Block) && Moved.m_NodeSize == New.m_NodeSize); };
+        CHECK(std::ranges::equal(Probes.GetIndirection(), Fresh.GetIndirection(), IsRight));
+    }
+
+    // One set goes, the others stay as they are.
+    Enlighten::PppiManager Emptied;
+    Add(Emptied);
+    Emptied.UpdateIndirection({ 0.0f, 0.0f, 0.0f });
+    Update(Emptied, true);
+    Probes.UpdateIndirection({ 0.0f, 0.0f, 0.0f });
+    Probes.RemoveProbeSet(Sets[2].m_Core);
+    CHECK(Probes.GetProbeSetCount() == 2 && !Probes.HasProbeSet(Sets[2].m_Core));
+    Probes.UpdateAtlas(Sets[0].m_Core, Sets[0].m_Light, true);
+    Probes.UpdateAtlas(Sets[1].m_Core, Sets[1].m_Light, true);
+    CheckLight(Sets[0], true);
+    CheckLight(Sets[1], true);
+    CheckLight(Sets[2], false);
+
+    // When all are gone and come back, everything is as it was. In between a few places still name a block that two sets had in common.
+    const std::vector<Enlighten::PppiManager::BlockReference> Before(Emptied.GetIndirection().begin(), Emptied.GetIndirection().end());
+
+    for (const EvenProbeSet& Set : Sets)
+    {
+        Emptied.RemoveProbeSet(Set.m_Core);
+    }
+
+    CHECK(Emptied.GetVoxelSize() == 0.0f && Emptied.GetProbeSetCount() == 0);
+    Add(Emptied);
+    CHECK(std::ranges::equal(Emptied.GetIndirection(), Before, {}, &Enlighten::PppiManager::BlockReference::m_NodeSize,
+                             &Enlighten::PppiManager::BlockReference::m_NodeSize));
+    Probes.RemoveProbeSet(Sets[0].m_Core);
+    Probes.RemoveProbeSet(Sets[1].m_Core);
+
+    // Off the grid, or too far away.
+    EvenProbeSet Wrong({ 0, 0, 0 }, false);
+    Wrong.m_Core.m_MetaData.m_Origin[1] = 5.0f;
+    CHECK(Probes.AddProbeSet(Wrong.m_Core) != nullptr);
+    Wrong.m_Core.m_MetaData.m_Origin[1] = 4096.0f;
+    CHECK(Probes.AddProbeSet(Wrong.m_Core) != nullptr && Probes.GetProbeSetCount() == 0);
+}
+
+/** @brief What a system without a lightmap gets back from the probes round it. */
+static void TestProbeBounce(void)
+{
+    using Octant = Enlighten::ProbeVisibilityHeader::Octant;
+
+    static constexpr double kTolerance = 1.0e-3;
+    static constexpr float kFromX = 8.0f; // more light from +x, red only
+    static constexpr float kSamples[][2][3] = {
+        { { 3.0f, 5.0f, 6.0f }, { 1.0f, 0.0f, 0.0f } },    // in the finer part of the first set; faces +x
+        { { 20.0f, 21.0f, 30.5f }, { -2.0f, 0.0f, 0.0f } }, // in the coarser one; the normal has not the length 1
+        { { 50.0f, 9.0f, 1.0f }, { 0.0f, 1.0f, 0.0f } },   // in the second set
+    };
+
+    EvenProbeSet Sets[] = { { { 0, 0, 0 }, true }, { { 1, 0, 0 }, false } };
+    std::vector<Enlighten::InterpolationInputSet> Inputs;
+
+    for (EvenProbeSet& Set : Sets)
+    {
+        for (Enlighten::ProbeLight& Light : Set.m_Light)
+        {
+            Light.m_Coefficients[0][1] = kFromX;
+            Light.m_Coefficients[2][0] = -1.0f; // less than nothing counts as nothing
+        }
+
+        Inputs.emplace_back(Set.m_Core, Set.m_Light);
+        CHECK(Inputs.back().IsUsable());
+    }
+
+    Writer List;
+    List.Add(Enlighten::ClusterListHeader{ static_cast<uint32_t>(std::size(kSamples)), {} });
+
+    for (const auto& [Place, Normal] : kSamples)
+    {
+        List.Add(std::array{ Place[0], Place[1], Place[2], 1.0f, Normal[0], Normal[1], Normal[2], 0.0f });
+    }
+
+    Geo::AlignedBytes ListMemory(List.size());
+    memcpy(ListMemory.data(), List.GetSpan().data(), List.size());
+    Geo::AlignedBytes InputMemory(sizeof(Enlighten::InputWorkspaceHeader));
+    auto* Input = reinterpret_cast<Enlighten::InputWorkspaceHeader*>(InputMemory.data());
+    *Input = {};
+    Input->m_Signature = Enlighten::kInputWorkspaceSignature;
+    Input->m_ClusterCount = static_cast<int32_t>(std::size(kSamples));
+
+    Enlighten::InputWorkspace System{};
+    System.m_InputWorkspacePrecomp = { InputMemory.data(), static_cast<int32_t>(InputMemory.size()),
+                                       Enlighten::RadDataType::InputWorkspace, 1 };
+    CHECK(!Enlighten::ProbeBounceWorkspace::IsPossible(System));
+    System.m_ClusterProbeSampleBounceData = { ListMemory.data(), static_cast<int32_t>(ListMemory.size()),
+                                              Enlighten::RadDataType::InputUnknown23, 1 };
+    CHECK(Enlighten::ProbeBounceWorkspace::IsPossible(System));
+
+    static constexpr auto kPrecision = Enlighten::PrecisionHint::Full;
+    Geo::AlignedBytes BounceMemory(Enlighten::IncidentLightingBuffer::GetSize(&System, kPrecision));
+    auto* Bounce = Enlighten::IncidentLightingBuffer::Create(BounceMemory.data(), System, kPrecision);
+    Enlighten::ProbeBounceWorkspace Workspace;
+
+    const auto GetColour = [&System, &Inputs, &Workspace, Bounce](size_t Cluster)
+    {
+        Workspace.FindProbes(System, Inputs);
+        Workspace.Update(System, Inputs, *Bounce);
+        std::array<float, 4> Colour;
+        _mm_storeu_ps(Colour.data(), Enlighten::LoadLightValue(Bounce->GetValues(), Cluster, kPrecision));
+
+        return Colour;
+    };
+
+    static constexpr float kFacingX[] = { 1.0f, -1.0f, 0.0f };
+
+    for (size_t Cluster = 0; Cluster < std::size(kSamples); ++Cluster)
+    {
+        const auto& Place = kSamples[Cluster][0];
+        const std::array<float, 4> Colour = GetColour(Cluster);
+        CHECK(IsNear(Colour[0], EvenProbeSet::GetLight({ Place[0], Place[1], Place[2] }) + kFacingX[Cluster] * kFromX, kTolerance));
+        CHECK(Colour[1] == 0.0f && Colour[2] == 0.0f && Colour[3] == 0.0f);
+    }
+
+    // The last place is nearest to the corner at (48, 16, 0). When that sees only its neighbour along x, these two share the light.
+    static constexpr float kCornerX = 48.0f;
+    static constexpr float kCornerY = 16.0f;
+    static constexpr float kPartSize = 16.0f;
+    static constexpr int kOctant = 1; // from 48 to 64 in x, and the lower half in y and z
+    static constexpr int kNearest = 2;
+    static constexpr int kNeighbour = 3;
+    static constexpr int kPairOfThese = 13; // behind the seven pairs with corner 0 and the six with corner 1
+
+    Enlighten::ProbeVisibilityHeader::Node Seen{};
+    std::ranges::fill(Seen.m_Octants, Octant{ Octant::kAllPairs, {} });
+    Seen.m_Octants[kOctant].m_VisiblePairs = 1u << kPairOfThese;
+    CHECK(Seen.m_Octants[kOctant].IsPairVisible(kNearest, kNeighbour) && !Seen.m_Octants[kOctant].IsPairVisible(0, kNearest));
+
+    Writer Visibility;
+    Visibility.Add(Enlighten::ProbeVisibilityHeader{ Enlighten::kProbeVisibilitySignature, Enlighten::kProbeSetVersion, 1 });
+    Visibility.Add(Seen);
+    Geo::AlignedBytes VisibilityMemory(Visibility.size());
+    memcpy(VisibilityMemory.data(), Visibility.GetSpan().data(), Visibility.size());
+    Sets[1].m_Core.m_VisibilityData_maybe = { VisibilityMemory.data(), static_cast<int32_t>(VisibilityMemory.size()),
+                                              Enlighten::RadDataType::ProbeVisibility, 1 };
+
+    const float Share = (kSamples[2][0][0] - kCornerX) / kPartSize;
+    const float Expected = EvenProbeSet::GetLight({ kCornerX + Share * kPartSize, kCornerY, 0.0f });
+    CHECK(IsNear(GetColour(2)[0], Expected, kTolerance));
+}
+
 static void TestWorker(void)
 {
     static constexpr int kMostPasses = 50;
@@ -1381,6 +1726,13 @@ static void TestWorker(void)
     CHECK(Worker.AddSystem(First) == nullptr);
     CHECK(Worker.AddSystem(Second) != nullptr); // there already
     CHECK(Worker.GetSystemCount() == 1 && Worker.GetLightmapCount() == 1);
+
+    const Writer ProbeFile = MakeProbeSetFile();
+    Geo::GeoMemoryStream FirstProbes(ProbeFile.GetSpan());
+    Geo::GeoMemoryStream SecondProbes(ProbeFile.GetSpan());
+    CHECK(Worker.AddProbeSet(FirstProbes) == nullptr && Worker.AddProbeSet(SecondProbes) != nullptr);
+    CHECK(Worker.GetProbeSetCount() == 1 && Worker.GetProbes(0).m_Light.size() == kProbes + kVirtualProbes);
+    const auto GetSkyOfProbe = [&Worker](void) { return Worker.GetProbes(0).m_Light[0].m_Coefficients[0][0]; };
 
     const Enlighten::SolvedLightmap& Lightmap = Worker.GetLightmap(0);
     CHECK(Lightmap.m_SystemId == kSystemId && Lightmap.m_Width == kLightmapWidth && Lightmap.m_Height == kLightmapHeight);
@@ -1408,12 +1760,15 @@ static void TestWorker(void)
     CHECK(Settle() < kMostPasses && GetRed() > 0.0f);
     const float Red = GetRed();
     const uint32_t Version = Lightmap.m_Version;
+    const uint32_t ProbeVersion = Worker.GetProbes(0).m_Version;
+    CHECK(IsNear(GetSkyOfProbe(), 1.0, 1.0e-3)); // the first probe sees nothing but the sky
 
     // Nothing new: nothing is solved. A brighter sky is something new.
-    CHECK(Worker.Update(kNoLimit) && Lightmap.m_Version == Version);
+    CHECK(Worker.Update(kNoLimit) && Lightmap.m_Version == Version && Worker.GetProbes(0).m_Version == ProbeVersion);
     Worker.SetEnvironment(std::vector<Enlighten::Float4>(Enlighten::CpuWorker::kEnvironmentValueCount, Enlighten::Float4::Splat(2.0f)));
     CHECK(!Worker.Update(kNoLimit) && Lightmap.m_Version == Version + 1);
     CHECK(Settle() < kMostPasses && IsNear(GetRed(), 2.0 * Red, 1.0e-3 * Red));
+    CHECK(IsNear(GetSkyOfProbe(), 2.0, 1.0e-3) && Worker.GetProbes(0).m_Version != ProbeVersion);
 
     // Without time a pass goes on where the last one stopped, and still comes to its end.
     Worker.RemoveEnvironment();
@@ -1426,8 +1781,8 @@ static void TestWorker(void)
 
     CHECK(Steps > 1 && Steps < 10 * kMostPasses && GetRed() == 0.0f);
 
-    Worker.RemoveAllSystems();
-    CHECK(Worker.GetSystemCount() == 0 && Worker.GetLightmapCount() == 0 && Worker.Update(kNoLimit));
+    Worker.RemoveAll();
+    CHECK(Worker.GetSystemCount() == 0 && Worker.GetLightmapCount() == 0 && Worker.GetProbeSetCount() == 0 && Worker.Update(kNoLimit));
 }
 
 static void TestSunShadows(void)
@@ -1531,6 +1886,8 @@ int main(void)
     TestProbeLight();
     TestSunShadows();
     TestBounce();
+    TestProbeTextures();
+    TestProbeBounce();
     TestWorker();
 
     printf(s_Failures == 0 ? "all lighting checks passed\n" : "%d lighting checks failed\n", s_Failures);
