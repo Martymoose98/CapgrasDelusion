@@ -568,14 +568,68 @@ void LevelViewTask::SetFreeCamera(bool Value) noexcept
 {
     if (Value && !m_bHasFreeCamera)
     {
-        const CameraState& Camera = CameraManager::GetInstance().GetState();
-        const tp::K_MATH::CVector& Forward = Camera.m_Forward;
-        m_View.m_Position = Camera.m_Eye;
-        m_View.m_Yaw = std::atan2(-Forward.m_X, -Forward.m_Z) / kRadiansPerDegree;
-        m_View.m_Pitch = std::asin(std::clamp(Forward.m_Y, -1.0f, 1.0f)) / kRadiansPerDegree;
+        static constexpr float kNearest = 0.05f; // metres: most scenes begin their picture there, and one can fly up to a face
+
+        const tp::rs::SceneCamera Camera = MakeCamera();
+        const tp::K_MATH::CMatrix Place = tp::K_MATH::Inverse(Camera.m_View);
+        const tp::K_MATH::CVector Back = Place.GetColumn(2);
+        m_View.m_Position = Place.GetColumn(tp::K_MATH::kTranslationColumn);
+        m_View.m_Yaw = std::atan2(Back.m_X, Back.m_Z) / kRadiansPerDegree;
+        m_View.m_Pitch = std::asin(std::clamp(-Back.m_Y, -1.0f, 1.0f)) / kRadiansPerDegree;
+
+        // What is left between that and the camera is its roll.
+        const tp::K_MATH::CVector Right = (tp::K_MATH::Inverse(MakePlace(m_View)) * Place).GetColumn(0);
+        m_FreeRoll = std::atan2(Right.m_Y, Right.m_X) / kRadiansPerDegree;
+        m_FreeFieldOfView = Camera.m_VerticalFieldOfView;
+        m_FreeNearClip = std::min(Camera.m_Near, kNearest);
+        m_FreeFarClip = Camera.m_Far;
     }
 
     m_bHasFreeCamera = Value;
+}
+
+tp::K_MATH::CMatrix LevelViewTask::GetViewPlace(void) const noexcept
+{
+    return m_bHasFreeCamera ? MakePlace(m_View) * tp::K_MATH::MakeRotationZ(m_FreeRoll * kRadiansPerDegree) : MakePlace(m_View);
+}
+
+void LevelViewTask::MoveFreeCamera(float Speed, float DeltaSeconds)
+{
+    static constexpr float kDegreesPerPixel = 0.1f; // of the mouse, with the field of view of our own camera
+    static constexpr float kZoomPerTurn = 0.9f;     // of the wheel
+    static constexpr float kWheelTurn = 120.0f;     // Windows' WHEEL_DELTA
+    static constexpr float kNarrowest = 5.0f * kRadiansPerDegree;
+    static constexpr float kWidest = 100.0f * kRadiansPerDegree;
+    static constexpr float kLevelsInSecond = 90.0f; // degrees
+
+    const InputManager& Input = InputManager::GetInstance();
+    const tp::hid::Keyboard& Keys = Input.GetKeyboard();
+    const uint32_t Pad = Input.GetPad().GetHeld();
+    const StickInput& Mouse = Input.GetPlayerInput().m_LookMouse;
+
+    // Along the edges of the picture, however it lies, and slower the nearer it brings things.
+    const float Turn = kDegreesPerPixel * m_FreeFieldOfView / kFieldOfView;
+    const float Cosine = std::cos(m_FreeRoll * kRadiansPerDegree);
+    const float Sine = std::sin(m_FreeRoll * kRadiansPerDegree);
+    m_View.m_Yaw -= (Mouse.m_X * Cosine + Mouse.m_Y * Sine) * Turn;
+    m_View.m_Pitch -= (Mouse.m_Y * Cosine - Mouse.m_X * Sine) * Turn;
+
+    if (const int32_t Wheel = Input.IsWindowActive() ? Input.GetMouse().GetWheelTurn() : 0; Wheel != 0)
+    {
+        const float Zoom = std::pow(kZoomPerTurn, static_cast<float>(Wheel) / kWheelTurn);
+        m_FreeFieldOfView = std::clamp(m_FreeFieldOfView * Zoom, kNarrowest, kWidest);
+    }
+
+    const float Up = Keys.IsHeld(KeyCode::E) || (Pad & tp::hid::PAD_RIGHT_TRIGGER) != 0 ? 1.0f : 0.0f;
+    const float Down = Keys.IsHeld(KeyCode::Q) || (Pad & tp::hid::PAD_LEFT_TRIGGER) != 0 ? 1.0f : 0.0f;
+    m_View.m_Position.m_Y += (Up - Down) * Speed;
+
+    // C brings the horizon back.
+    if (Keys.IsHeld(tp::hid::GetLetterKey('c')) || (Pad & tp::hid::PAD_LEFT_THUMB) != 0)
+    {
+        const float Step = kLevelsInSecond * DeltaSeconds;
+        m_FreeRoll -= std::clamp(m_FreeRoll, -Step, Step);
+    }
 }
 
 void LevelViewTask::AdvanceGame(float Seconds)
@@ -595,8 +649,7 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
     static constexpr float kWalkSpeed = 4.0f; // metres a second
     static constexpr float kFastFactor = 5.0f;
     static constexpr float kTurnSpeed = 90.0f; // degrees a second
-    static constexpr float kDegreesPerPixel = 0.1f; // of the mouse
-    static constexpr float kSteepest = 89.0f;
+    static constexpr float kSteepest = 90.0f;
     static constexpr float kStickEnd = 32768.0f;
     static constexpr float kStickDeadZone = 0.2f;
 
@@ -616,12 +669,12 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
         return std::abs(Part) > kStickDeadZone ? Part : 0.0f;
     };
 
-    // Over a scene the arrows are for its time, and the mouse turns the camera.
+    const float Speed = kWalkSpeed * DeltaSeconds * (Keys.IsHeld(KeyCode::Shift) || Keys.IsHeld(KeyCode::LeftShift) ? kFastFactor : 1.0f);
+
+    // Over a scene the arrows are for its time.
     if (m_bHasFreeCamera)
     {
-        const StickInput& Mouse = InputManager::GetInstance().GetPlayerInput().m_LookMouse;
-        m_View.m_Yaw -= Mouse.m_X * kDegreesPerPixel;
-        m_View.m_Pitch -= Mouse.m_Y * kDegreesPerPixel;
+        MoveFreeCamera(Speed, DeltaSeconds);
     }
     else
     {
@@ -629,13 +682,11 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
         m_View.m_Pitch += GetAxis(KeyCode::Up, KeyCode::Down) * kTurnSpeed * DeltaSeconds;
     }
 
-    const float Speed = kWalkSpeed * DeltaSeconds * (Keys.IsHeld(KeyCode::Shift) || Keys.IsHeld(KeyCode::LeftShift) ? kFastFactor : 1.0f);
     m_View.m_Yaw -= GetStick(Pad.m_RightStickX) * kTurnSpeed * DeltaSeconds;
     m_View.m_Pitch += GetStick(Pad.m_RightStickY) * kTurnSpeed * DeltaSeconds;
     m_View.m_Pitch = std::clamp(m_View.m_Pitch, -kSteepest, kSteepest);
 
-    const tp::K_MATH::CMatrix Turned =
-        tp::K_MATH::MakeRotationY(m_View.m_Yaw * kRadiansPerDegree) * tp::K_MATH::MakeRotationX(m_View.m_Pitch * kRadiansPerDegree);
+    const tp::K_MATH::CMatrix Turned = GetViewPlace();
     const float Forward = GetAxis(KeyCode::W, KeyCode::S) + GetStick(Pad.m_LeftStickY);
     const float Side = GetAxis(KeyCode::D, KeyCode::A) + GetStick(Pad.m_LeftStickX);
     m_View.m_Position = m_View.m_Position + Turned.GetColumn(2) * (-Forward * Speed) + Turned.GetColumn(0) * (Side * Speed);
@@ -660,6 +711,11 @@ tp::rs::SceneCamera LevelViewTask::MakeCamera(void) const
         return { Camera.m_View, Camera.m_VerticalFieldOfView, Near, Far };
     }
 
+    if (m_bHasFreeCamera)
+    {
+        return { tp::K_MATH::Inverse(GetViewPlace()), m_FreeFieldOfView, m_FreeNearClip, m_FreeFarClip };
+    }
+
     return { tp::K_MATH::Inverse(MakePlace(m_View)), kFieldOfView, Surroundings.m_NearClip, Surroundings.m_FarClip };
 }
 
@@ -676,7 +732,7 @@ void LevelViewTask::UpdateListener(void) const
         return;
     }
 
-    const tp::K_MATH::CMatrix Camera = MakePlace(m_View);
+    const tp::K_MATH::CMatrix Camera = GetViewPlace();
     Sound.UpdateListener(m_View.m_Position, Camera.GetColumn(2) * -1.0f, Camera.GetColumn(1), nullptr);
 }
 
@@ -712,7 +768,7 @@ void LevelViewTask::StartScene(void)
 
     const std::string Name = std::exchange(m_ModelChoice.m_Scene, {});
     CEventMan::GetInstance().Load(Name.c_str());
-    ScriptEventItem::GetInstance().Begin(m_ModelChoice.m_SceneCut, "", {});
+    ScriptEventItem::GetInstance().Begin(0, "", {});
 
     if (m_ModelChoice.m_SceneCut == 0)
     {
@@ -733,6 +789,12 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
     {
         ScriptEventItem::GetInstance().Update();
         ScreenFade::GetSceneInstance().Update(DeltaSeconds);
+
+        // A scene that begins in the middle finds everything as the cuts before leave it.
+        if (CEventMan::GetInstance().IsRunning() && m_ModelChoice.m_SceneCut > 0)
+        {
+            CEventMan::GetInstance().GoToCut(std::exchange(m_ModelChoice.m_SceneCut, 0));
+        }
     }
 
     CScriptMan& Scripts = CScriptMan::GetInstance();

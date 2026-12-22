@@ -131,7 +131,10 @@ public:
     /** @brief The game stands still and its picture stays; only a free camera goes on. */
     void SetHeld(bool Value) noexcept { m_bIsHeld = Value; }
 
-    /** @brief The camera that flies in place of the game's, from where that one is. */
+    /**
+     * @brief The camera that flies in place of the game's. It begins with the very picture of that one, its roll and its field of view too,
+     * but for the depth of field: that would have in focus what the other one looks at.
+     */
     void SetFreeCamera(bool Value) noexcept;
     bool HasFreeCamera(void) const noexcept { return m_bHasFreeCamera; }
 
@@ -193,6 +196,12 @@ private:
     void ChoosePicture(void) noexcept;
     void UpdateEnvironment(float DeltaSeconds);
     void MoveCamera(float DeltaSeconds);
+
+    /** @brief Turns, zooms and lifts it by what else there is than for the camera over a map. */
+    void MoveFreeCamera(float Speed, float DeltaSeconds);
+
+    /** @brief Where our own camera is; it looks against the third axis. */
+    tp::K_MATH::CMatrix GetViewPlace(void) const noexcept;
     tp::rs::SceneCamera MakeCamera(void) const;
 
     /** @brief Plays the chosen scene, with its sound if it is seen from its beginning. */
@@ -252,6 +261,10 @@ private:
     bool m_bOutlivesMaps = false;
     bool m_bIsHeld = false;
     bool m_bHasFreeCamera = false;
+    float m_FreeRoll = 0.0f;         // degrees, as the camera had it that it began with; so are
+    float m_FreeFieldOfView = 0.0f;  // radians
+    float m_FreeNearClip = 0.0f;     // metres
+    float m_FreeFarClip = 0.0f;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_ModelPack;
     float m_PlayedSeconds = 0.0f;
     bool m_bLogsLedPeople = false; // from --call on

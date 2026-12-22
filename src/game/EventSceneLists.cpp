@@ -21,6 +21,14 @@ static std::string ToText(const tp::fnd::RelPtr<char>& Source)
     return Source.Get() != nullptr ? Source.Get() : "";
 }
 
+std::string GetEventModelName(const tp::fnd::RelPtr<char>& Source)
+{
+    std::string Name = ToText(Source);
+    std::ranges::transform(Name, Name.begin(), [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
+
+    return Name;
+}
+
 static tp::K_MATH::CVector ToVector(const float (&Source)[3]) noexcept
 {
     return { Source[0], Source[1], Source[2] };
@@ -29,8 +37,7 @@ static tp::K_MATH::CVector ToVector(const float (&Source)[3]) noexcept
 void AddEventModel(const EventCutModel& Source, EventBlock& Block)
 {
     EventModel Model;
-    Model.m_Name = ToText(Source.m_Model);
-    std::ranges::transform(Model.m_Name, Model.m_Name.begin(), [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
+    Model.m_Name = GetEventModelName(Source.m_Model);
     Model.m_Number = static_cast<int32_t>(std::ranges::count(Block.m_Models, Model.m_Name, &EventModel::m_Name));
     Model.m_PathFile = ToText(Source.m_PathFile);
     Model.m_Group = Source.m_Group;

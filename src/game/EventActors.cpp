@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <memory>
 #include <span>
 
@@ -111,7 +112,9 @@ static bool IsPackThere(const std::string& Name)
 
 static SharedHandle<ResourcePack> LoadIfThere(const std::string& Name)
 {
-    return IsPackThere(Name) ? AssetManager::GetInstance().Load(AssetManager::Owner::EventScene, Name.c_str()) : SharedHandle<ResourcePack>();
+    AssetManager& Assets = AssetManager::GetInstance();
+
+    return IsPackThere(Name) ? Assets.Load(AssetManager::Owner::EventScene, Name.c_str()) : SharedHandle<ResourcePack>();
 }
 
 /** @brief Where a model can be, in the order in which ours looks. */
@@ -462,6 +465,22 @@ void EventActors::Create(const EventSceneText& Text)
     m_Roles.clear();
     CreateBlock(Text.m_Scene);
     std::ranges::for_each(Text.m_Cuts, CreateBlock);
+
+    m_PartsBefore.clear();
+
+    for (const auto& [pBlock, Roles] : m_Roles)
+    {
+        for (const Role& Part : Roles)
+        {
+            const CActorModelBase* const pActor = GetActor(Part);
+            const auto IsIt = [&Part](const auto& Known) { return Known.first == Part.m_Actor; };
+
+            if (pActor != nullptr && std::ranges::none_of(m_PartsBefore, IsIt))
+            {
+                m_PartsBefore.emplace_back(Part.m_Actor, pActor->GetShownParts());
+            }
+        }
+    }
 }
 
 void EventActors::Finish(const EventSceneText& Text, bool IsSkipped)
@@ -574,6 +593,7 @@ void EventActors::Remove(bool IsSkipped)
         }
     }
 
+    m_PartsBefore.clear();
     m_Guests.clear();
     m_Actors.clear();
     m_Roles.clear();
@@ -713,6 +733,133 @@ void EventActors::EndBlock(const EventBlock& Block)
     }
 }
 
+// ---- To another cut, past those between ------------------------------------------------------------------------------------------------
+
+EventActors::Role* EventActors::FindRoleBefore(const EventSceneText& Text, int32_t Cut, const EventActorLine& Who)
+{
+    for (int32_t Index = Cut - 1; Index >= 0; --Index)
+    {
+        if (Role* const pRole = FindRole(Text.m_Cuts[static_cast<size_t>(Index)], Who.m_Model, Who.m_Number))
+        {
+            return pRole;
+        }
+    }
+
+    return FindRole(Text.m_Scene, Who.m_Model, Who.m_Number);
+}
+
+/** @brief Whoever has no motion in the cut goes on with the last one that they began. */
+void EventActors::CatchUpMotions(const EventSceneText& Text, int32_t Cut, const EventPast& Past)
+{
+    static constexpr float kFramesPerSecond = 60.0f;
+
+    std::vector<CActor::Handle> Done;
+
+    for (auto Motion = Past.m_Motions.rbegin(); Motion != Past.m_Motions.rend(); ++Motion)
+    {
+        const Role* const pPart = FindRoleBefore(Text, Cut, *Motion);
+        CActorModelBase* const pActor = pPart != nullptr ? GetActor(*pPart) : nullptr;
+        const bool IsOfLine = Motion->m_pLine == nullptr;
+
+        // Those of the map do not begin a cut with the motion of their line.
+        if (pActor == nullptr || std::ranges::find(Done, pPart->m_Actor) != Done.end() || (IsOfLine && pPart->m_bIsOfMap))
+        {
+            continue;
+        }
+
+        const MotionStart Start = IsOfLine ? MotionStart{ FindMotion(*pActor, Motion->m_Name) } : GetMotionStart(*pPart, *Motion->m_pLine);
+
+        if (Start.m_Motion == MotionPackages::kNoMotion)
+        {
+            continue;
+        }
+
+        tp::mot::MotionOrder Order;
+        Order.m_Motion = Start.m_Motion;
+        Order.m_bLoops = !IsOfLine && Motion->m_pLine->m_bLoops;
+        Order.m_Start = tp::mot::MotionOrder::Start::AnewInPlace;
+        Order.m_Speed = IsOfLine ? 1.0f : Motion->m_pLine->m_Speed;
+
+        // It stays at its last frame, or begins again there.
+        const auto Last = static_cast<float>(std::max(pActor->GetMotion().GetMotions().Get(Start.m_Motion).GetFrameCount() - 1, 0));
+        const float Frame = Start.m_Frame + Motion->m_Seconds * kFramesPerSecond * Order.m_Speed;
+        Order.m_Frame = Order.m_bLoops && Last > 0.0f ? std::fmod(Frame, Last) : std::min(Frame, Last);
+
+        pActor->Play(Channel_Body, Order);
+        pActor->AdvanceInScene(0.0f);
+        Done.push_back(pPart->m_Actor);
+    }
+}
+
+/** @brief Those of the map are seen in cuts that do not name them, too, where the last one has left them. */
+void EventActors::CatchUpGuests(const EventSceneText& Text, int32_t Cut)
+{
+    for (const Guest& Who : m_Guests)
+    {
+        auto* const pActor = dynamic_cast<CActorModelBase*>(CActor::Find(Who.m_Actor));
+        const Role* pLast = nullptr;
+
+        for (int32_t Index = Cut - 1; Index >= 0 && pLast == nullptr; --Index)
+        {
+            const std::vector<Role>& Roles = m_Roles[&Text.m_Cuts[static_cast<size_t>(Index)]];
+            const auto Found = std::ranges::find(Roles, Who.m_Actor, &Role::m_Actor);
+            pLast = Found != Roles.end() ? &*Found : nullptr;
+        }
+
+        if (pActor == nullptr)
+        {
+            continue;
+        }
+
+        pActor->PlaceAt(pLast != nullptr ? pLast->m_End : Who.m_Before, false);
+        pActor->SetShown(pLast != nullptr || !Who.m_bIsKaine || Who.m_bWasPresent);
+    }
+}
+
+void EventActors::CatchUp(const EventSceneText& Text, int32_t Cut, const EventPast& Past)
+{
+    snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
+
+    // Each cut begins as if it had never been.
+    for (auto& [pBlock, Roles] : m_Roles)
+    {
+        for (Role& Part : Roles)
+        {
+            Part.m_Kept = CMatrix();
+            Part.m_bRootMoves = false;
+        }
+    }
+
+    for (const auto& [Which, Parts] : m_PartsBefore)
+    {
+        if (auto* const pActor = dynamic_cast<CActorModelBase*>(CActor::Find(Which)))
+        {
+            pActor->SetShownParts(Parts);
+        }
+    }
+
+    Players.SetWeaponShownByScene(true);
+    Players.SetWeaponCarrier(nullptr, false);
+
+    for (const EventShow& Line : Past.m_Parts)
+    {
+        const Role* const pPart = FindRoleBefore(Text, Cut, Line);
+
+        if (CActorModelBase* const pActor = pPart != nullptr ? GetActor(*pPart) : nullptr)
+        {
+            Show(*pActor, Line);
+        }
+    }
+
+    CatchUpMotions(Text, Cut, Past);
+    CatchUpGuests(Text, Cut);
+
+    for (int32_t Index = 0; Index < Cut; ++Index)
+    {
+        HandWeapon(Text.m_Cuts[static_cast<size_t>(Index)]);
+    }
+}
+
 // ---- While a cut runs -------------------------------------------------------------------------------------------------------------------
 
 /** @brief Its line places it, then where its motion begins; the motion goes on after that. 0x140397930 (read). */
@@ -805,11 +952,28 @@ bool IsEventDue(float Start, float Now, float Before, bool IsFirst) noexcept
     return (IsFirst && Start <= kBeginning) || (Start > Before && Start <= Now);
 }
 
+void EventActors::Show(CActorModelBase& Actor, const EventShow& Line)
+{
+    static constexpr int32_t kWeapon = 0; // of the parts of a player
+
+    if (Line.m_Parts == kWeapon && IsPlayersPart(Line.m_Model))
+    {
+        snow::PlayableManager::GetInstance().SetWeaponShownByScene(Line.m_bIsOn);
+    }
+    else if (Line.m_Parts == EventShow::kWhole)
+    {
+        Actor.SetShown(Line.m_bIsOn);
+    }
+    else
+    {
+        Actor.ShowParts(static_cast<uint32_t>(Line.m_Parts), Line.m_bIsOn);
+    }
+}
+
 void EventActors::Run(const EventBlock& Block, float Now, float Before, bool IsFirst)
 {
     static constexpr float kFramesPerSecond = 60.0f;
     static constexpr float kLate = 0.1f; // 0x140D4F044, of a frame
-    static constexpr int32_t kWeapon = 0; // of the parts of a player
 
     for (Role& Part : m_Roles[&Block])
     {
@@ -823,14 +987,9 @@ void EventActors::Run(const EventBlock& Block, float Now, float Before, bool IsF
     {
         CActorModelBase* const pActor = Line.m_Frame <= Frame ? Find(Block, Line.m_Model, Line.m_Number) : nullptr;
 
-        if (pActor != nullptr && Line.m_Parts == kWeapon && IsPlayersPart(Line.m_Model))
+        if (pActor != nullptr)
         {
-            snow::PlayableManager::GetInstance().SetWeaponShownByScene(Line.m_bIsOn);
-        }
-        else if (pActor != nullptr)
-        {
-            Line.m_Parts == EventShow::kWhole ? pActor->SetShown(Line.m_bIsOn)
-                                              : pActor->ShowParts(static_cast<uint32_t>(Line.m_Parts), Line.m_bIsOn);
+            Show(*pActor, Line);
         }
     }
 

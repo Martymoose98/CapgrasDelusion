@@ -8,6 +8,7 @@
 #include "capgras/ByteRange.h"
 #include "capgras/Log.h"
 #include "game/AssetManager.h"
+#include "libtp/fwk/ResourceManager.h"
 #include "libtp/res/ResFile.h"
 
 /** @brief "A_way.emt" becomes "a_way". */
@@ -28,10 +29,18 @@ void EventPaths::Load(const std::string& Folder, const std::string& File)
     const std::string Name = MakePathName(File);
     const auto [Path, IsNew] = m_Paths.try_emplace(Name);
 
-    if (IsNew)
+    if (!IsNew)
     {
-        Path->second.m_Pack = AssetManager::GetInstance().Load(AssetManager::Owner::EventScene, (Folder + Name + "_emtl").c_str());
+        return;
     }
+
+    // Nearly all have small letters, whatever the scene writes; a few have the capitals that it does. Which retail asks for was not read.
+    tp::res::AssetArchiveContainer& Archives = tp::fwk::ResourceManager::GetInstance().GetLoader().GetArchives();
+    const std::string AsWritten = Folder + File.substr(0, File.find(".emt")) + "_emtl";
+    const bool IsThere = Archives.Find(tp::fnd::HashTextPtr(AsWritten.c_str())).m_pFile != nullptr;
+
+    Path->second.m_Pack = AssetManager::GetInstance().Load(AssetManager::Owner::EventScene,
+                                                           (IsThere ? AsWritten : Folder + Name + "_emtl").c_str());
 }
 
 void EventPaths::Open(void)

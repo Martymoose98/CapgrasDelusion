@@ -88,7 +88,7 @@ bool ActorWhiteBook::IsPresent(void) const noexcept
 {
     if (CEventMan::GetInstance().IsRunning())
     {
-        return false;
+        return m_bIsInScene;
     }
 
     if (m_ForcedPresence)
@@ -99,6 +99,38 @@ bool ActorWhiteBook::IsPresent(void) const noexcept
     const CActor* const pOwner = CActor::Find(m_Owner);
 
     return (pOwner == nullptr || pOwner->IsShown()) && GameProgress::GetInstance().GetData().m_bHasWhiteBook != 0;
+}
+
+void ActorWhiteBook::ShowInScene(const CActor* pWho, Side Where, bool WithEffect)
+{
+    if (!CEventMan::GetInstance().IsRunning())
+    {
+        return;
+    }
+
+    SetMode(Mode::Follows, WithEffect);
+    m_SceneOwner = pWho != nullptr ? pWho->GetHandle() : CActor::Handle();
+    m_Side = Where;
+    m_bIsInScene = true;
+    m_bIsPlacedAnew = true;
+}
+
+void ActorWhiteBook::SetInScene(bool Value) noexcept
+{
+    m_bIsInScene = Value;
+
+    // Else it would be seen for one more frame, in the next cut.
+    if (!Value && CEventMan::GetInstance().IsRunning())
+    {
+        SetShown(false);
+    }
+}
+
+const CActor* ActorWhiteBook::FindOwner(void) const noexcept
+{
+    const CActor* const pInScene = CEventMan::GetInstance().IsRunning() ? CActor::Find(m_SceneOwner) : nullptr;
+
+    return pInScene != nullptr ? pInScene : CActor::Find(m_Owner);
 }
 
 void ActorWhiteBook::ForcePresence(std::optional<bool> Value, bool WithEffect) noexcept
@@ -401,8 +433,10 @@ void ActorWhiteBook::UpdateModel(float Seconds)
 
 CMatrix ActorWhiteBook::GetBase(const CActor& Owner) const noexcept
 {
+    // The waist is that of the player, whoever stands in for them.
+    const CActor* const pPlayer = CActor::Find(m_Owner);
     CMatrix Base = Owner.GetMatrix();
-    const CVector Waist = tp::K_MATH::Transform(Base, Owner.GetWaistOffset());
+    const CVector Waist = tp::K_MATH::Transform(Base, (pPlayer != nullptr ? *pPlayer : Owner).GetWaistOffset());
 
     if (m_pSetOfMagic != nullptr && tp::K_MATH::GetLength(m_WayOfMagic) > 0.0f)
     {
@@ -551,8 +585,16 @@ void ActorWhiteBook::GoAfterPlace(const BookLocation& Location, const CVector& S
 
     const float Distance = tp::K_MATH::GetLength(m_Goal.m_Value - GetPosition());
     const float Eagerness = m_Eagerness.m_Value;
-    const float Greatest = std::max(Location.m_GreatestRate * Eagerness, Location.m_LeastRate);
-    const float Rate = (Greatest - Location.m_LeastRate) * GetShare(Distance, Location.m_Near, Location.m_Far) + Location.m_LeastRate;
+
+    // In a scene it never hurries.
+    static constexpr float kLeastFarInScene = 3.0f; // metres
+    static constexpr float kGreatestRateInScene = 0.2f;
+    const bool IsInScene = CEventMan::GetInstance().IsRunning();
+    const float Far = IsInScene ? std::max(Location.m_Far, kLeastFarInScene) : Location.m_Far;
+    const float Fastest = IsInScene ? std::min(Location.m_GreatestRate, kGreatestRateInScene) : Location.m_GreatestRate;
+
+    const float Greatest = std::max(Fastest * Eagerness, Location.m_LeastRate);
+    const float Rate = (Greatest - Location.m_LeastRate) * GetShare(Distance, Location.m_Near, Far) + Location.m_LeastRate;
 
     m_Position.m_Goal = m_Goal.m_Goal;
     m_Position.m_Rate = Rate * Eagerness;
@@ -575,7 +617,7 @@ void ActorWhiteBook::Turn(const BookLocation& Location, float Seconds) noexcept
 
 void ActorWhiteBook::Fly(float Seconds)
 {
-    const CActor* const pOwner = CActor::Find(m_Owner);
+    const CActor* const pOwner = FindOwner();
 
     if (m_pSpec == nullptr || pOwner == nullptr)
     {
@@ -604,7 +646,8 @@ void ActorWhiteBook::Fly(float Seconds)
         m_Side = tp::K_MATH::GetLength(Right - GetPosition()) < tp::K_MATH::GetLength(Left - GetPosition()) ? Side::Right : Side::Left;
     }
 
-    if (IsPresent() && !m_bKeepsSide && !IsLimited && pLocation->m_bChecks != 0)
+    // In a scene it stays where the line has it (inferred).
+    if (IsPresent() && !m_bIsInScene && !m_bKeepsSide && !IsLimited && pLocation->m_bChecks != 0)
     {
         const Side Before = GetSide();
         m_Side = ChooseSide(Base, *pLocation, Before);
@@ -617,6 +660,13 @@ void ActorWhiteBook::Fly(float Seconds)
 
     m_Way.m_Goal = Way;
     m_Way.Step(Seconds * kFramesPerSecond);
+
+    if (std::exchange(m_bIsPlacedAnew, false))
+    {
+        SetAtRest(m_Way, Way);
+        SetAtRest(m_Goal, m_Place.GetColumn(kTranslationColumn));
+        PlaceAtGoal();
+    }
 
     switch (m_Mode)
     {

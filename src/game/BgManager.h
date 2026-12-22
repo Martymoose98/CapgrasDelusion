@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -154,6 +155,12 @@ public:
 
     /** @brief Shows or hides a group of parts of every mesh, and its collision. The loops of 0x14042CE60 over 0x14015A050 (read). */
     void SetPartGroupShown(uint32_t Group, bool Shows);
+
+    /** @brief How a group was switched last; none if it never was. Ours, as the next one. */
+    std::optional<bool> FindPartGroup(uint32_t Group) const noexcept;
+
+    /** @brief As it was then: with none like the level comes, where its collision is taken to be on (inferred). */
+    void RestorePartGroup(uint32_t Group, std::optional<bool> Before);
 
     /** @brief 0x1400F2C10 and 0x1400EFFB0 (read), which lets go of the meshes a little later. */
     void Unload(void) noexcept;

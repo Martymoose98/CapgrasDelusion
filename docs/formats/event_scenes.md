@@ -1,12 +1,15 @@
 # Event scenes (`EID_...`)
 
 How sure each claim is and the naming rules: [README](../../README.md#how-to-read-the-notes).
-In C++, all in `src/game/`: `CEventMan.h` (a scene from its loading to its end), `EventSceneText.h` (the timeline), `EventActors.h`,
+In C++, all in `src/game/`: `CEventMan.h` (a scene from its loading to its end), `EventSceneText.h` (the timeline), `EventSceneLists.h`
+(the same out of lists of commands), `EventActors.h`,
 `EventLights.h`, `EventEffects.h`, `EventCards.h` (what is in a cut), `EventPaths.h` (what moves it), `CPathCamera.h` with `src/libtp/effect_lib/EmtPlayer.h` (the camera),
 `SkipMan.h` (skipping), `ScriptEventItem.h` and `ScriptCommandsEvents.cpp` (what scripts do with it).
-Status: the four scenes of the first map can be seen from beginning to end, with the actors of the map. Scenes without a text do not
-work yet, nor do blurs and curves. Section 7 is the plan, section 8 what is open. The small scenes in a running map are of another kind:
-[path_scenes.md](path_scenes.md).
+Status: 135 of the 136 can be played from beginning to end, each in its map; the last one is a test that no script names. 48 of them lack
+nothing that we know of, the others mostly blurs, and lights and materials that change. Of each a small picture from its middle was looked at, of
+about fifteen more than that. Only the timeline and the camera were compared with the game itself (section 3), and no picture.
+Section 7 is the plan and what became of it, section 8 how to look at them, section 9 what is open. The small scenes in a running map are
+of another kind: [path_scenes.md](path_scenes.md).
 
 ## 1. Played by the engine, not films
 
@@ -111,7 +114,21 @@ angles degrees, colours four floats from 0 to 1, and a text is an offset from it
 | 215, area | 290 | +4 number as in the text, +8 first frame, +12 frames |
 | 218, card | 8 | +4 name, +8 first and +12 last frame, as a line `SCREEN` |
 | 228, shader | 43 | +4 model, +8 number, +12 first frame, +16 frames that it takes, +20 seconds, +24 whether the model is seen. Its shader then goes by the time since (0x140397930, read in parts) |
+| 211, cut | 186 | +8 where the picture begins, 0.05 if the XML does not say |
+| 212, camera | 186 | +4 file, +8 first and +12 last frame, as a line `CAMERA` |
+| 213, model | 1,214 | +4 model, +8 group of the map's actors or -1, +12 first and +16 last frame, +20 `EVMT`, +24 whether hair and cloth swing, +26 whether they begin anew, +30 shadow of the spotlights, +32 size, +44 offset, +56 angles; then five times a count and an offset: +68 motions, +76 added motions, +84 parts, +92 curves, +100 ways to dissolve |
+| ... a motion of it, 20 bytes | 1,271 | +0 name, +4 always 1, the speed (inferred), +8 first frame, +12 the motion's own frame to begin with, +16 loop, +17 the last number of `MOTION` |
+| ... parts of it, 12 bytes | 53 | +0 group, +8 seen or not |
+| 214, end | 25 | nothing |
+| 217, fade | 27 | +4 first and +8 last frame, +12 out (1) or in, +13 colour: 1 black, 2 white |
+| 226, parts of the map | 296 | +4 group of parts, +8 first frame, +12 seen or not |
+| 232, message | 99 | +4 model, +8 number, +12 first frame, +16 message, +20 its value |
+| 237, the map's lamps | 201 | +8 group, +9 on or off |
+| 239, book | 4 | +4 model beside whom it flies |
 | 234, material | 2,197 | +4 model, +8 number, +12 material, +20 last frame, +24 name of the number, +28 four numbers, +48 kind (3 by name, 2 the reflector's scale, 1 the rim light's) |
+
+A scene without a text has all of its timeline in these lists, one a cut, with the times counted from the beginning of the cut as in the
+text. A model's last frame is the length of its cut in all but a few.
 
 A light shines down its own y axis. One whose fading ends before it begins comes instead of going (0x140397930, read).
 
@@ -231,6 +248,15 @@ name of the last motion says (`_sws_`, `_swl_`, `_spr_`), and an idle motion goe
 own motions instead of the scene's: `_idle_lp` for `_01_stay^lo_01` and, by the kind of the weapon, `_sws_idle_lp` for
 `_01_holdstay^lo_01` (0x140378370, read).
 
+**The book.** `DRAW_WHITE_BOOK=model,number,frame,place,effect` brings the game's own book, which else is not there while a scene runs, and it
+flies beside that actor from then on: 0 at the left, 1 above, 2 at the right (0x14063B040, read). It is where it should be at once, keeps to the
+actor's place and turn with the height of the player's waist (0x140638EA0), and never hurries: at most a fifth of the way a frame
+(0x140638750). With each cut it is gone again (0x140638080, read). Two lines have two words more, which only say whether it is there.
+
+**What else a cut switches** stands in retail in the same table as `DRAW` (0x140397930, read): `DRAW_EFFECT=number,index,on,frame` hides one of
+the cut's effects, which goes on unseen; 237 a group of the map's lamps, until the cut ends (0x1403F6F90); 226 a group of parts of all of the
+map's meshes, which stays so.
+
 **The weapon** goes to whoever plays the player in a cut, unless they do it themselves (0x14063D130). It hangs on the place 201 of the
 model, or 200 in the hand, as `_SetWeaponPositionInEvent` says (0x14063D700, read). `DRAW_PARTS` with the group 0 shows it or hides it,
 for these models.
@@ -260,17 +286,59 @@ the ruins with written cards, without actors; the other nine have the player, th
 
 **The last scene of the first map, `EID_0050_a0050`**, has 11 cuts and 162 seconds. In two of them an `EVMT` moves the sister, and the names
 of the makers are cards out of the lists (218). Missing in it is what comes over her skin: models of their own, `sick_yonah_...`, which the
-lists bring in and move (213, `EventCutModel`), and which become visible by a number of their shader within some seconds (228,
-`EventCutDrawShader`). The book that floats beside the player (`DRAW_WHITE_BOOK`) is missing, too.
+lists bring in and move (213, `EventCutModel`; they are there now), and which become visible by a number of their shader within some seconds (228,
+`EventCutDrawShader`).
 
 The blur of one cut and the shaking of the controller are missing. No other first scene
-needs a time curve. What the others add: messages to actors of the map, the book as an actor (`DRAW_WHITE_BOOK`), radial blur, single shaders.
+needs a time curve. What the others add: messages to actors of the map, radial blur, single shaders.
 
 A test for part 6: the motions in `_cmpl` and `_f_jp_cmpl` have 97 or 177 tracks, the player's model in the first scene has 177 bones. Its
 skeleton is a `.cjfs`, so the older engine's manager moves it, which takes a track by its number. Five motions of both kinds, one of them with
 a second one on top, give the same matrices in retail's own code and in ours, within 0.000004 (measured).
 
-## 8. Not settled
+## 8. The viewer
+
+`capgras --scenes` lists all scenes, plays the one that is chosen, and can go back and on in it; the README says which keys. The game has nothing
+like it, although ten functions of its scripts ask about the names in an "event viewer" (`_IsMatchEventViewerName`, measured), so its makers had one.
+
+**The map of a scene** stands in none of its files. It is that of the script that names the scene as a text of its own: 133 of the 136 are named
+so, 13 of them by two scripts (measured). Of these, 11 are in the script of a trial version as well; one is in two maps of the same place, where
+only the later one fits its light; and one is in the two halves of the story, where the half that has more of the scenes beside it counts. The
+other three are a test, and two that no script names, so that nobody can come to see them (inferred). Those two get the map of the scene before
+them, and the log says that this is a guess.
+
+The script brings its level with `load` and is held before `start`, where it would begin the story. So what a scene's map looks like is
+what a new game has there: doors, people and weather that the story has changed by then are as they were.
+
+**All of them, one after the other** (`--scenes all`, measured on 2026-12-22): 135 play to their end, and Direct3D's debug layer has nothing to say.
+What they lack, by the number of scenes; one can lack several things:
+
+| Scenes | What | Where it comes from |
+|---|---|---|
+| 48 | nothing that we know of | |
+| 48 | blurs | `CAMERA_BLUR`, `RADIAL_BLUR`, `DIRECTION_BLUR` and 221 to 236; the passes for them do not exist yet |
+| 24 | lights that move, or change by a curve | 227 of the kind 3, or with a curve |
+| 19 | messages to actors of the map | `OBJ_MESSAGE`, 232; there is nobody in the viewer's maps who could hear them |
+| 18 | materials that change while a cut runs | 234 with a curve, or not from the first frame on |
+| 9 | shaders that begin at a moment | 228 |
+| 7 | actors that dissolve | the last part of 213 |
+| 4 | slow motion | `TIME_CURVE` |
+| 4 | the map's lamps that belong to no group, off | 237 with the group 0 (0x1403F7090) |
+| 3 each | cross-fades, a light of the text, values on a curve | `CROSS_FADE`; `LIGHT`, `GRID_LIGHT_INDEX`; `APP_VALUE_CURVE` |
+| 1 each | blood, the light of effects, an end of its own, a shadow that is switched | 240, 238, `DRAW_EVENT_END`, `CHANGE_SHADOW_ENABLE` |
+
+What the list cannot know: music that a script starts beside the scene is not heard, and actors who stand in the map in the game are missing, or
+stand still where the scene leaves their motion to them (two models in two scenes). Three models of six scenes bring no skeleton that we find, so
+their motions are not played.
+
+**Going back and on.** A cut does not take back all that it does. Whoever comes to a cut without the ones before has to make up for it
+(`EventPast.h`, ours): the parts of actors and of the map that were switched, the last motion of everybody and how far it has come, where those of
+the map stand, who has the weapon, the last light and the last fade. Effects, lamps, cards, the book, materials and added motions end with their
+cut. Checked: a cut that was gone to shows the same picture as the same cut played to, 5 seconds after its beginning (a difference of 0.07 of 255,
+where the next frame differs by 2.7 to 4.4). Not made up for: the swing of hair and cloth, which begins anew, and the motion that somebody of the
+map had before their first cut.
+
+## 9. Not settled
 
 - What `CHARA_LIGHT_INDEX` does, and the fields of the commands that are not in the table of section 2; the XML names them.
 - The 7th to 12th curve of a camera.

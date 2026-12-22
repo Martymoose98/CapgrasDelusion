@@ -93,6 +93,20 @@ void CActorModelBase::ShowParts(uint32_t Group, bool Shows)
         return;
     }
 
+    ApplyShownParts();
+}
+
+void CActorModelBase::SetShownParts(const std::map<uint32_t, bool>& Parts)
+{
+    if (m_ShownParts != Parts)
+    {
+        m_ShownParts = Parts;
+        ApplyShownParts();
+    }
+}
+
+void CActorModelBase::ApplyShownParts(void)
+{
     if (m_Mesh)
     {
         m_Mesh->SetPartVisibility(

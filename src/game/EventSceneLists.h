@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 #include "game/EventSceneText.h"
 #include "libtp/fnd/RelPtr.h"
@@ -9,8 +10,8 @@
 
 /**
  * @brief The newer way to write a scene down: nothing but lists of commands, one for each cut. What stands in a text's lines is in these
- * commands then. Their fields were found by comparing each command of all scenes with the XML beside its list (measured; the numbers say with
- * how many); in retail 0x140389F40 (read in part) makes the same rows of them as of the lines of a text.
+ * commands then. Their fields were found by comparing each command of all scenes with the XML beside its list (measured; the numbers say
+ * with how many); in retail 0x140389F40 (read in part) makes the same rows of them as of the lines of a text.
  */
 
 /** @brief SnAct_EventCutBase, one a cut. 186 compared. */
@@ -120,8 +121,49 @@ struct EventCutFade
 
 static_assert(sizeof(EventCutFade) == 16);
 
+/** @brief SnAct_EventCutBGPartsVisible. 296 compared. */
+struct EventCutMapParts
+{
+    static constexpr uint32_t kType = 226;
+
+    uint32_t m_Type;
+    int32_t m_Number; // of the group of parts
+    int32_t m_StartFrame;
+    uint8_t m_bIsVisible;
+    uint8_t m_Padding13[3];
+};
+
+static_assert(sizeof(EventCutMapParts) == 16);
+
+/** @brief SnAct_EventCutDrawBGLight. 201 compared. */
+struct EventCutMapLights
+{
+    static constexpr uint32_t kType = 237;
+    static constexpr uint8_t kDefaultGroup = 0; // DEFAULT in the XML, and another case in 0x140397930
+
+    uint32_t m_Type;
+    int32_t m_StartFrame_maybe; // 0 in all
+    uint8_t m_Group;            // CLightMan's
+    uint8_t m_bIsOn;
+    uint8_t m_Padding10[2];
+};
+
+static_assert(sizeof(EventCutMapLights) == 12);
+
+/** @brief SnAct_EventCutDrawWhiteBook: beside whom the book flies, from the beginning of the cut on. 4 compared. */
+struct EventCutBook
+{
+    static constexpr uint32_t kType = 239;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Model; // nothing else is ever given, and so nothing else is known
+};
+
 /** @brief Puts an actor behind those that a cut has already, with its motions and its parts. */
 void AddEventModel(const EventCutModel& Source, EventBlock& Block);
+
+/** @brief The name of a model as the actors of a scene go by it, in small letters. */
+std::string GetEventModelName(const tp::fnd::RelPtr<char>& Source);
 
 /** @brief The cuts of a scene that has no text, with nothing in them yet but their cameras: "cut_01" and so on, as many as have one. */
 EventSceneText ReadEventSceneLists(const tp::res::ResourcePack& Pack);

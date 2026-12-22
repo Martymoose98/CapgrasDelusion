@@ -92,15 +92,19 @@ static std::vector<EventSceneLine> SplitLines(std::span<const uint8_t> File)
 /** @brief The case 23 of 0x140378370 (read). The third number is the frame at which it ends. */
 static EventCamera ReadCamera(const EventSceneLine& Line)
 {
-    static constexpr std::string_view kEnding = ".emt";
+    // One line has the other mark, and so has the name of the PACK, where all of them do.
+    static constexpr std::string_view kEndings[] = { ".emt", "_emt" };
     static constexpr size_t kPlace = 3;
 
     EventCamera Camera;
     Camera.m_File = Line.GetText(0);
 
-    if (const size_t Ending = Camera.m_File.find(kEnding); Ending != std::string::npos)
+    for (const std::string_view Ending : kEndings)
     {
-        Camera.m_File.resize(Ending);
+        if (Camera.m_File.ends_with(Ending))
+        {
+            Camera.m_File.resize(Camera.m_File.size() - Ending.size());
+        }
     }
 
     const int32_t First = Line.GetInt(1);
@@ -219,6 +223,50 @@ static EventShow ReadShow(const EventSceneLine& Line, bool IsForParts)
     return Show;
 }
 
+/** @brief Its fields are read where they are used, in 0x140397930; which word is which is inferred from their order. */
+static EventSwitch ReadEffectSwitch(const EventSceneLine& Line)
+{
+    enum Word : size_t
+    {
+        Word_Number,
+        Word_Index,
+        Word_IsOn,
+        Word_Frame,
+    };
+
+    return { EventSwitch::Kind::Effect, Line.GetInt(Word_Number), Line.GetInt(Word_Index), Line.GetInt(Word_IsOn) != 0,
+             static_cast<float>(Line.GetInt(Word_Frame)) };
+}
+
+/** @brief The same. Two lines have seven words, of which the last two only say whether it is there. */
+static EventBook ReadBook(const EventSceneLine& Line)
+{
+    enum Word : size_t
+    {
+        Word_Model,
+        Word_Number,
+        Word_Start,
+        Word_Place,
+        Word_WithEffect,
+        Word_HasPresence,
+        Word_Presence,
+    };
+
+    EventBook Book;
+    Book.m_Model = MakeLower(Line.GetText(Word_Model));
+    Book.m_Number = Line.GetInt(Word_Number);
+    Book.m_Start = Line.GetSeconds(Word_Start);
+    Book.m_Place = static_cast<EventBook::Place>(Line.GetInt(Word_Place));
+    Book.m_bWithEffect = Line.GetInt(Word_WithEffect) != 0;
+
+    if (Line.GetInt(Word_HasPresence) != 0)
+    {
+        Book.m_OnlyPresence = Line.GetInt(Word_Presence) != 0;
+    }
+
+    return Book;
+}
+
 /** @brief The case 45 of 0x140378370 (read), for an actor above it. Two more words are for the player in certain clothes only. */
 static void ReadSwing(const EventSceneLine& Line, std::vector<EventModel>& Models)
 {
@@ -235,8 +283,8 @@ static void ReadSwing(const EventSceneLine& Line, std::vector<EventModel>& Model
 }
 
 /**
- * @brief The cases 29 and 30 of 0x140378370 (read). The second word only tells lines with one number apart. There are three forms: on an
- * animation, on an actor and at a point (measured in retail's 0x140380470).
+ * @brief The cases 29 and 30 of 0x140378370 (read). The second word tells lines with one number apart, for DRAW_EFFECT. There are three
+ * forms: on an animation, on an actor and at a point (measured in retail's 0x140380470).
  */
 static EventEffect ReadEffect(const EventSceneLine& Line)
 {
@@ -245,7 +293,8 @@ static EventEffect ReadEffect(const EventSceneLine& Line)
     enum Word : size_t
     {
         Word_Number = 0,
-        Word_Where = 2,
+        Word_Index,
+        Word_Where,
 
         Word_PathStart = 3,
         Word_PathEnd,
@@ -264,6 +313,7 @@ static EventEffect ReadEffect(const EventSceneLine& Line)
     const bool IsAtPoint = Where.find_first_not_of("+-.0123456789") == std::string::npos;
 
     Effect.m_Number = Line.GetInt(Word_Number);
+    Effect.m_Index = Line.GetInt(Word_Index);
     Effect.m_Start = Line.GetSeconds(IsOnPath ? Word_PathStart : Word_Start);
     Effect.m_End = Line.GetSeconds(IsOnPath ? Word_PathEnd : Word_End);
 
@@ -291,7 +341,7 @@ static bool IsKnownKey(std::string_view Key) noexcept
 {
     static constexpr std::string_view kKeys[] = {
         "CAMERA_BLUR",       "RADIAL_BLUR",     "DIRECTION_BLUR", "CROSS_FADE",      "TIME_CURVE",
-        "DRAW_EFFECT",       "DRAW_WHITE_BOOK", "DRAW_EVENT_END", "OBJ_MESSAGE",     "CHARA_LIGHT_INDEX",
+        "DRAW_EVENT_END", "OBJ_MESSAGE",     "CHARA_LIGHT_INDEX",
         "APP_VALUE_CURVE",   "LIGHT",           "CAMERA_BLUR_CURVE", "GRID_LIGHT_INDEX",
     };
 
@@ -372,6 +422,14 @@ void TextReader::Read(const EventSceneLine& Line)
     else if (Key == "DRAW" || Key == "DRAW_PARTS")
     {
         m_Block.m_Shows.push_back(ReadShow(Line, Key != "DRAW"));
+    }
+    else if (Key == "DRAW_EFFECT")
+    {
+        m_Block.m_Switches.push_back(ReadEffectSwitch(Line));
+    }
+    else if (Key == "DRAW_WHITE_BOOK")
+    {
+        m_Block.m_Books.push_back(ReadBook(Line));
     }
     else if (Key == "CHARA_BONE_EXEC")
     {

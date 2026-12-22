@@ -73,14 +73,13 @@ static const char* GetMeaning(std::string_view Key) noexcept
         { "DIRECTION_BLUR", "blur" },
         { "CROSS_FADE", "a cross-fade" },
         { "TIME_CURVE", "slow motion" },
-        { "DRAW_EFFECT", "effects that are switched" },
-        { "DRAW_WHITE_BOOK", "the book" },
         { "OBJ_MESSAGE", "messages to the map" },
         { "APP_VALUE_CURVE", "values on a curve" },
         { "LIGHT", "a light" },
         { "GRID_LIGHT_INDEX", "a light" },
         { "CHARA_LIGHT_INDEX", nullptr }, // -1 but for one of 5,322, and so it asks for nothing
         { "DRAW_EVENT_END", "its own end" },
+        { "CHANGE_SHADOW_ENABLE", "a shadow that is switched" },
     };
 
     const auto Found = std::ranges::find(kMeanings, Key, &std::pair<std::string_view, const char*>::first);
@@ -93,11 +92,10 @@ static const char* GetMeaning(uint32_t Command) noexcept
     // The names in the XML beside the lists; see docs/formats/event_scenes.md.
     static constexpr std::pair<uint32_t, const char*> kMeanings[] = {
         { 221, "blur" },                { 223, "blur" },
-        { 224, "blur" },                { 226, "parts of the map that go" },
+        { 224, "blur" },
         { 228, "shaders of their own" }, { 229, nullptr }, // the shaking of the controller, of which nothing is seen
         { 232, "messages to the map" }, { 236, "blur" },
-        { 237, "the map's lights" },    { 238, "the light of effects" },
-        { 239, "the book" },            { 240, "blood" },
+        { 238, "the light of effects" }, { 240, "blood" },
     };
 
     const auto Found = std::ranges::find(kMeanings, Command, &std::pair<uint32_t, const char*>::first);
@@ -121,6 +119,11 @@ static const char* FindSpecialKind(const ActionCommand& Command) noexcept
         const auto& Model = Command.As<EventCutModel>();
 
         return Model.m_CurveCount > 0 || Model.m_DissolveCount > 0 ? "actors that dissolve" : nullptr;
+    }
+
+    if (Command.m_Type == EventCutMapLights::kType)
+    {
+        return Command.As<EventCutMapLights>().m_Group == EventCutMapLights::kDefaultGroup ? "the map's lights" : nullptr;
     }
 
     if (Command.m_Type == EventCutMaterial::kType)
@@ -302,9 +305,16 @@ static std::string_view GetStoryPart(std::string_view Name) noexcept
     return Name.substr(0, Name.rfind('_') + 1);
 }
 
+/** @brief "B_CLIFF_VILLAGE" of "B_CLIFF_VILLAGE_02". */
+static std::string_view GetPlaceName(std::string_view Script) noexcept
+{
+    return Script.substr(0, Script.rfind('_'));
+}
+
 /**
- * @brief A few scenes are named by two scripts, one of them that of a trial version, or a map that comes back in the story's other half.
- * That one counts which has more scenes of the same part of the story, or else more scenes at all.
+ * @brief 13 scenes are named by two scripts (measured). If they are of the same place, the later one was made out of the other, which still
+ * has functions that nothing calls: the light of the only such scene fits the later map alone. Else one is that of the trial version, or
+ * of a map that comes back in the story's other half: that one counts which has more scenes of the same part of the story, or more at all.
  */
 void SceneList::FindPhases(void)
 {
@@ -332,7 +342,9 @@ void SceneList::FindPhases(void)
             const auto IsOfPart = [Part = GetStoryPart(*Found)](const std::string& Name) { return GetStoryPart(Name) == Part; };
             const std::tuple<ptrdiff_t, size_t> Weight = { std::ranges::count_if(Names, IsOfPart), Names.size() };
 
-            if (Weight > Best)
+            const bool IsLaterMap = !Scene.m_Phase.empty() && GetPlaceName(Scene.m_Phase) == GetPlaceName(Script);
+
+            if (IsLaterMap || Weight > Best)
             {
                 Best = Weight;
                 Scene.m_Phase = Script;
@@ -373,7 +385,8 @@ void SceneList::Load(void)
     {
         if (Name.ends_with(kTextPack))
         {
-            m_Files.push_back({ Name.substr(FolderLength, Name.size() - FolderLength - kTextPack.size()), false, Resources.Load(Name.c_str()) });
+            const std::string Scene = Name.substr(FolderLength, Name.size() - FolderLength - kTextPack.size());
+            m_Files.push_back({ Scene, false, Resources.Load(Name.c_str()) });
         }
     }
 

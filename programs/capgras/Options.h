@@ -17,6 +17,20 @@ struct KeyPress // in the menus
     uint64_t m_Frame;
     tp::hid::KeyCode m_Key;
     uint32_t m_PadButtons; // PadButtons, instead of a key
+
+    /** @brief Or what the mouse does in each of its frames, which then lies over the window: pixels, and turns of the wheel. */
+    struct MouseMove
+    {
+        int32_t m_X = 0;
+        int32_t m_Y = 0;
+        int32_t m_Wheel = 0;
+
+        bool IsNone(void) const noexcept { return m_X == 0 && m_Y == 0 && m_Wheel == 0; }
+    };
+
+    MouseMove m_Mouse;
+
+    bool IsKey(void) const noexcept { return m_PadButtons == 0 && m_Mouse.IsNone(); }
 };
 
 /** @brief The command line. Ours: retail takes none. */
