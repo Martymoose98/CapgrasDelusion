@@ -190,6 +190,17 @@ void PhysicsBoneSet::FadeToPhysics(float Seconds, int32_t Joint) noexcept
     }
 }
 
+void PhysicsBoneSet::SetMotionShare(float Share, int32_t Joint) noexcept
+{
+    for (PhysicsBone& Bone : m_Bones)
+    {
+        if (Bone.GetJoint() == Joint)
+        {
+            Bone.GetMotionShare().Start(Share, 0.0f);
+        }
+    }
+}
+
 void PhysicsBoneSet::CopyState(const PhysicsBoneSet& Other) noexcept
 {
     const size_t Count = std::min(m_Bones.size(), Other.m_Bones.size());

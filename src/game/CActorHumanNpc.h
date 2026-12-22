@@ -6,6 +6,7 @@
 
 #include "game/CActorVehicle.h"
 #include "game/CStateScript.h"
+#include "game/HeadLook.h"
 #include "game/ScriptState.h"
 
 /**
@@ -78,10 +79,14 @@ public:
     /** @brief From how near the player can speak to them. +0x16DDC, which slot 417 (0x1401EE220) gives. */
     void SetTalkDistance(float Distance) noexcept { m_TalkDistance = Distance; }
 
+    /** @brief Where they look: a talk leads it (0x1401EF2D0), or a script. */
+    HeadLook& GetHeadLook(void) noexcept { return m_HeadLook; }
+
     static constexpr float kShowDistance = 7.5f;      // 0x140B11738
     static constexpr float kFarShowDistance = 30.0f;  // 0x140D4F0B0, for a talk of the kind 2 (0x1404DFAC0)
 
 protected:
+    void AdjustPose(float Seconds) override { m_HeadLook.Turn(Seconds, *this); }
     void OnRemove(void) override;
 
 private:
@@ -92,6 +97,8 @@ private:
     bool m_bIsBusy = false;
     float m_TalkDistance = 0.0f;                                    // +0x16DDC
     bool m_bIsSpokenTo = false;
+    HeadLook m_HeadLook;                                            // +0x15720
+
     int32_t m_Standing = tp::mot::MotionPackages::kNoMotion;
 
     CStateMachine<CActorVehicle> m_Wishes; // +0x16E20, what they want

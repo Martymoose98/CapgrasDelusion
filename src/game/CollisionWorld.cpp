@@ -55,6 +55,14 @@ tp::res::Kpk FindCollision(const tp::res::ResourcePack& Pack)
                              : tp::res::Kpk();
 }
 
+std::span<const uint8_t> FindModelParts(const tp::res::ResourcePack& Pack)
+{
+    const auto* const pModel = FindResource<ResMDVL>(Pack);
+
+    return pModel != nullptr ? tp::res::Kpk(pModel->GetFile().GetBytes(MdvlPart_Model)).GetBytes(MdvlModelPart_Parts)
+                             : std::span<const uint8_t>();
+}
+
 CollisionWorld& CollisionWorld::GetInstance(void)
 {
     static CollisionWorld s_Instance;

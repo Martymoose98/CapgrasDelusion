@@ -8,6 +8,7 @@
 #include "game/ActorMotion.h"
 #include "game/ActorPhysics.h"
 #include "game/CActor.h"
+#include "game/ModelParts.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/gx/SceneMesh.h"
 #include "libtp/res/ResourcePack.h"
@@ -53,6 +54,14 @@ public:
 
     /** @brief A bone in the world as the model stands now; the actor's own place for a bone that there is not. 198: 0x1401541F0 (read). */
     tp::K_MATH::CMatrix GetBonePlace(int32_t Bone) const noexcept;
+
+    /** @brief 195 and 194: whether the model has a place with a number, and where it is, or else the actor. 0x140156B80 and 0x140154630
+     * (read), but for the numbers below 0. */
+    virtual bool HasPart(int32_t Number) const noexcept { return m_Parts.Find(Number) != ModelParts::kNone; }
+    virtual tp::K_MATH::CMatrix GetPartPlace(int32_t Number) const noexcept;
+
+    /** @brief For AdjustPose(): turns the head down about its bone's z axis, then to the left about its x axis. 0x1401599E0 (read). */
+    void TurnHead(float Yaw, float Pitch) noexcept;
 
     /** @brief 203: 0x140155120 (read): the head, if it has one. */
     tp::K_MATH::CVector GetLookPlace(void) const noexcept override;
@@ -105,6 +114,7 @@ private:
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack; // +0x8C70
     ActorMotion m_Motion;                                // +0x8B50
     int32_t m_Head = tp::mot::Cjf::kNoBone;              // +0x8E08
+    ModelParts m_Parts;
     ActorPhysics m_Physics;                              // +0x8C98, needs the two above
     std::unique_ptr<tp::gx::SceneMesh> m_Mesh;           // +0x1590
     std::map<uint32_t, bool> m_ShownParts;               // by group, those that were switched

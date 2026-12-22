@@ -5,6 +5,7 @@
 
 #include "capgras/Log.h"
 #include "game/BgManager.h"
+#include "game/CollisionWorld.h"
 #include "libtp/gx/GxRenderSystem.h"
 #include "libtp/gx/ResMesh.h"
 #include "libtp/math/VectorMath.h"
@@ -44,6 +45,7 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     m_Mesh.reset();
     m_ShownParts.clear();
     m_Physics.Clear();
+    m_Parts = {};
     m_Pack = {};
 
     if (!Pack || !Pack->IsReady())
@@ -76,6 +78,7 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     }
 
     m_Pack = std::move(Pack);
+    m_Parts = ModelParts(FindModelParts(*m_Pack));
     PlaceCollision();
 
     // What swings is hung up in the pose at rest.
@@ -130,6 +133,21 @@ CMatrix CActorModelBase::GetBonePlace(int32_t Bone) const noexcept
     const tp::mot::Cjf* const pSkeleton = m_Motion.GetSkeleton();
 
     return pSkeleton != nullptr && Bone >= 0 && Bone < pSkeleton->GetBoneCount() ? m_Motion.GetBoneMatrix(Bone) : GetMatrix();
+}
+
+CMatrix CActorModelBase::GetPartPlace(int32_t Number) const noexcept
+{
+    const int32_t Part = m_Parts.Find(Number);
+
+    return Part != ModelParts::kNone ? m_Parts.GetPlace(Part, m_Motion) : GetMatrix();
+}
+
+void CActorModelBase::TurnHead(float Yaw, float Pitch) noexcept
+{
+    if (CMatrix* const pHead = m_Motion.ChangeLocalMatrix(m_Head))
+    {
+        *pHead = *pHead * tp::K_MATH::MakeRotationZ(Pitch) * tp::K_MATH::MakeRotationX(Yaw);
+    }
 }
 
 /** @brief The first three places once more, in a group of their own: what asks for moving things only finds them there. */
@@ -234,6 +252,7 @@ void CActorModelBase::UpdateModel(float Seconds)
         AdjustPose(Seconds);
     }
 
+    m_Physics.UpdateShares(Seconds);
     MoveCollision(Place);
 }
 

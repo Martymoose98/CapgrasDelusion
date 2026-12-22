@@ -73,6 +73,15 @@ public:
     float m_MaxStep = kNoLimit; // +0x38
 };
 
+/** @brief The way between two angles, the shorter one round, with a half turn as retail has it here: 0x140133EA0 (read). */
+inline float GetShorterWay(float Way) noexcept
+{
+    static constexpr float kHalfTurn = 3.141592f;
+    static constexpr float kTurn = 2.0f * kHalfTurn;
+
+    return fabsf(Way) < kHalfTurn ? Way : Way > 0.0f ? Way - kTurn : Way + kTurn;
+}
+
 /** @brief The same for an angle, which goes the shorter way round. Class name from RTTI (vtable 0x140AE7D48, step 0x140136570, read). */
 class CDampRad
 {
@@ -86,7 +95,7 @@ public:
             return;
         }
 
-        const float Way = Wrap(m_Goal - m_Value);
+        const float Way = GetShorterWay(m_Goal - m_Value);
         const float Share = std::min(Frames * m_Rate, 1.0f);
         const float Step = std::min(std::max(Share * fabsf(Way), m_MinStep * Frames), m_MaxStep * Frames);
         m_Value = Wrap(m_Value + copysignf(std::min(Step, fabsf(Way)), Way));
@@ -98,7 +107,6 @@ public:
     float m_MinStep = 0.0f;
     float m_MaxStep = CDampNo<float>::kNoLimit;
 
-private:
     static float Wrap(float Angle) noexcept
     {
         static constexpr float kPi = std::numbers::pi_v<float>;
@@ -170,8 +178,9 @@ public:
 /**
  * @brief A value on its way to another in a given time, slowly at both ends: along an arcus tangent. Class name from RTTI, there for float
  * (step 0x14010FBD0) and math::Vec3 (0x140647980); both read.
+ * @tparam IsAngle as CAtanRadNoSec<float> has it (0x14033F040, read): the shorter way round.
  */
-template <typename T>
+template <typename T, bool IsAngle = false>
 class CAtanNoSec
 {
 public:
@@ -193,7 +202,15 @@ public:
 
         const float Half = atanf(m_Bend * 0.5f);
         const float Part = (atanf((m_Time / m_Duration - 0.5f) * m_Bend) + Half) * (0.5f / Half);
-        m_Value = (m_Goal - m_Start) * Part + m_Start;
+
+        if constexpr (IsAngle)
+        {
+            m_Value = CDampRad::Wrap(GetShorterWay(m_Goal - m_Start) * Part + m_Start);
+        }
+        else
+        {
+            m_Value = (m_Goal - m_Start) * Part + m_Start;
+        }
     }
 
     T m_Value = {};

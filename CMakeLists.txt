@@ -599,6 +599,8 @@ add_library(wwise STATIC
 target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 
 add_library(game STATIC
+    src/game/ActionCamera.cpp
+    src/game/ActionCamera.h
     src/game/ActionCancel.cpp
     src/game/ActionCancel.h
     src/game/ActionCommands.cpp
@@ -767,6 +769,8 @@ add_library(game STATIC
     src/game/GameWindows.h
     src/game/GroundMaterials.cpp
     src/game/GroundMaterials.h
+    src/game/HeadLook.cpp
+    src/game/HeadLook.h
     src/game/HitStop.cpp
     src/game/HitStop.h
     src/game/InfoWindow.cpp
@@ -780,9 +784,12 @@ add_library(game STATIC
     src/game/LevelWorkID.h
     src/game/LoadingScreen.cpp
     src/game/LoadingScreen.h
+    src/game/LookDirection.h
     src/game/MapInfoWindow.cpp
     src/game/MapInfoWindow.h
     src/game/MenuInput.h
+    src/game/ModelParts.cpp
+    src/game/ModelParts.h
     src/game/MotionBinder.cpp
     src/game/MotionBinder.h
     src/game/MotionWork.cpp

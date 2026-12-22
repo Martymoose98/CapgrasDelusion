@@ -136,7 +136,10 @@ bool CActorHumanNpc::ExecuteFourth(float Seconds)
 {
     m_Wishes.Execute(Seconds);
 
-    return CActorHuman::ExecuteFourth(Seconds);
+    const bool Stays = CActorHuman::ExecuteFourth(Seconds);
+    m_HeadLook.Choose(Seconds, GetPartPlace(ModelParts::Number_Head));
+
+    return Stays;
 }
 
 void CActorHumanNpc::UpdateModel(float Seconds)

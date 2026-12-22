@@ -829,6 +829,25 @@ static void TestActorPhysicsNew(void)
     Physics.MoveAlong();
     CHECK(fabsf(Step(101.0f).m_X - Behind - 100.0f) < 0.1f);
 
+    // With all of the motion it does not swing; without a command it does again after a while.
+    const int32_t Joint = Manager.GetPhysicsBones().GetBones()[0].GetJoint();
+    Physics.SetMotionShare(Joint, 1.0f, 0.0f);
+    Physics.UpdateShares(kFrame);
+    Step(101.0f);
+    CHECK(IsNear(Step(105.0f), 106.0f, kHeight, 0.0f, 0.01f));
+
+    Physics.EndMotionShare(Joint);
+    Physics.UpdateShares(kFrame);
+    CHECK(fabsf(Manager.GetPhysicsBones().GetBones()[0].GetMotionShare().m_Value - 0.9f) < 0.001f);
+
+    for (int32_t i = 0; i < 240; ++i)
+    {
+        Physics.UpdateShares(kFrame);
+        Step(105.0f);
+    }
+
+    CHECK(Step(105.0f).m_Y < kHeight - 0.9f);
+
     Physics.SetEnabled(false);
     CHECK(IsNear(Step(101.0f), 102.0f, kHeight, 0.0f));
 }
