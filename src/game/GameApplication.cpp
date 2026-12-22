@@ -3,6 +3,7 @@
 #include "capgras/Log.h"
 #include "game/AssetManager.h"
 #include "game/InputManager.h"
+#include "game/ResCJFS.h"
 #include "game/ResKpk.h"
 #include "game/ResLevel.h"
 #include "game/SceneBoot.h"
@@ -133,6 +134,7 @@ bool GameApplication::InitializeSystems(const LaunchParams& Params)
     Resources.RegisterKind("cgol", &ResCGOL::Create);
     Resources.RegisterKind("mdvl", &ResMDVL::Create);
     Resources.RegisterKind("cmpl", &ResCMPL::Create);
+    Resources.RegisterKind("cjfs", &ResCJFS::Create);
     Resources.RegisterKind("pakl", &ResPAKL::Create);
 
     return Resources.Initialize();

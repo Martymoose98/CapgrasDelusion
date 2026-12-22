@@ -23,6 +23,7 @@
 
 #include "game/BgManager.h"
 #include "game/CHandleMan.h"
+#include "game/CModelMotionManager.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
 #include "game/EnvironmentAreas.h"
@@ -43,6 +44,7 @@
 #include "libtp/gx/MeshHead.h"
 #include "libtp/gx/PassProgram.h"
 #include "libtp/gx/TexHead.h"
+#include "libtp/mot/CMotionManagerBase.h"
 #include "libtp/res/Kpk.h"
 #include "libtp/res/ResXonAssetParam.h"
 #include "libtp/res/ResourcePack.h"
@@ -3498,6 +3500,296 @@ static void TestEnvironmentAreas(void)
     CHECK(GetPattern({ 0.0f, 3.5f, 0.0f }) == 1 && GetPattern({ 0.0f, 0.0f, 3.5f }) == EnvironmentAreas::kMapPattern);
 }
 
+/** @brief A skeleton of three bones in a row, one metre apart along x: "root", "arm" and "hand", with "hand" stored before "arm". */
+static std::vector<uint8_t> MakeSkeleton(void)
+{
+    using tp::mot::BonePose;
+    using tp::mot::CjfHeader;
+
+    static constexpr uint32_t kBones = 3;
+    static constexpr const char* kNames[kBones] = { "root", "hand", "arm" };
+    static constexpr int16_t kHierarchy[] = { -1, 2, 0, 2, -1, 1, -1, -1, -1 }; // parents, first children, next siblings
+    static constexpr float kPlaces[kBones] = { 0.0f, 2.0f, 1.0f };
+    static constexpr size_t kMatrixFloats = 16;
+
+    std::vector<uint8_t> File(sizeof(CjfHeader));
+    CjfHeader Header = {};
+    memcpy(Header.m_Magic, "CJF\x01", sizeof(Header.m_Magic));
+    memcpy(Header.m_Name, "three", 6);
+    Header.m_BoneCount = kBones;
+
+    const auto Place = [&File](uint32_t& Offset) { Offset = static_cast<uint32_t>(File.size()); };
+
+    Place(Header.m_BoneNames);
+
+    for (uint32_t Bone = 0; Bone < kBones; ++Bone)
+    {
+        CjfHeader::BoneName Name = { Bone, {} };
+        memcpy(Name.m_Name, kNames[Bone], strlen(kNames[Bone]));
+        Append(File, Name);
+    }
+
+    Place(Header.m_Radii);
+    File.resize(File.size() + kBones * sizeof(float));
+    Place(Header.m_Hierarchy);
+
+    for (const int16_t Number : kHierarchy)
+    {
+        Append(File, Number);
+    }
+
+    File.resize((File.size() + 3) & ~size_t{ 3 });
+    Place(Header.m_InverseRestMatrices);
+
+    for (uint32_t Bone = 0; Bone < kBones; ++Bone)
+    {
+        for (size_t Index = 0; Index < kMatrixFloats; ++Index)
+        {
+            const float Diagonal = Index % 5 == 0 ? 1.0f : 0.0f;
+            Append(File, Index == 12 ? -kPlaces[Bone] : Diagonal); // the translation is in the last row
+        }
+    }
+
+    Place(Header.m_RestPose);
+
+    for (uint32_t Bone = 0; Bone < kBones; ++Bone)
+    {
+        BonePose Pose;
+        Pose.m_Position.m_X = Bone == 0 ? 0.0f : 1.0f;
+        Append(File, Pose);
+    }
+
+    memcpy(File.data(), &Header, sizeof(Header));
+
+    return File;
+}
+
+/**
+ * @brief A motion of nine frames for that skeleton. "root" goes 8 metres along x, "arm" turns a quarter about z until frame 4 and stays so,
+ * and grows to twice its size if asked for. "hand" has no track, so that "arm" has another number here than in the skeleton.
+ */
+static std::vector<uint8_t> MakeMotion(bool WithScale)
+{
+    using tp::mot::CmfHeader;
+
+    static constexpr uint32_t kTracks = 2; // "root", "arm"
+    static constexpr int16_t kOne = 32767;
+    static constexpr int16_t kHalfOfRoot2 = 23170; // the sine and cosine of an eighth of a turn
+
+    std::vector<uint8_t> File(sizeof(CmfHeader) + sizeof(uint32_t));
+    CmfHeader Header = {};
+    memcpy(Header.m_Magic, "CMF", sizeof(Header.m_Magic));
+    Header.m_Version = CmfHeader::kFirstVersionWithNames;
+    Header.m_FrameCount = 9;
+    Header.m_BoneCount = kTracks;
+    memcpy(Header.m_Name, "walk", 5);
+    memset(Header.m_MovedBones, 0xFF, sizeof(Header.m_MovedBones));
+
+    const auto Put = [&File](const auto& Values)
+    {
+        for (const auto& Value : Values)
+        {
+            Append(File, Value);
+        }
+    };
+    const auto Words = [&Put](std::initializer_list<uint32_t> Values) { Put(Values); };
+    const auto Shorts = [&Put](std::initializer_list<int16_t> Values) { Put(Values); };
+    const auto Floats = [&Put](std::initializer_list<float> Values) { Put(Values); };
+
+    // Each table: the places of its tracks counted from itself, then for each track the count, the frames, a filler, the values.
+    Header.m_Rotations = static_cast<uint32_t>(File.size());
+    Words({ 0, 8 });
+    Shorts({ 3, 0, 4, 8 });
+    Shorts({ 0, 0, 0, kOne, 0, 0, kHalfOfRoot2, kHalfOfRoot2, 0, 0, kHalfOfRoot2, kHalfOfRoot2 });
+
+    Header.m_Positions = static_cast<uint32_t>(File.size());
+    Words({ 8, 40 });
+    Shorts({ 2, 0, 8, 0 });
+    Floats({ 0.0f, 0.0f, 0.0f, 8.0f, 0.0f, 0.0f });
+    Shorts({ 1, 0 });
+    Floats({ 1.0f, 0.0f, 0.0f });
+
+    if (WithScale)
+    {
+        Header.m_Scales = static_cast<uint32_t>(File.size());
+        Words({ 0, 8 });
+        Shorts({ 2, 0, 8, 0 });
+        Floats({ 1.0f, 1.0f, 1.0f, 2.0f, 2.0f, 2.0f });
+    }
+
+    const uint32_t Names = static_cast<uint32_t>(File.size());
+    File.resize(File.size() + size_t{ kTracks } * CmfHeader::kBoneNameSize);
+    memcpy(File.data() + Names, "root", 5);
+    memcpy(File.data() + Names + CmfHeader::kBoneNameSize, "arm", 4);
+    memcpy(File.data() + sizeof(CmfHeader), &Names, sizeof(Names));
+    memcpy(File.data(), &Header, sizeof(Header));
+
+    return File;
+}
+
+static std::vector<uint8_t> MakeMotionPackage(std::initializer_list<std::vector<uint8_t>> Motions)
+{
+    const uint32_t Count = static_cast<uint32_t>(Motions.size());
+    uint32_t Next = static_cast<uint32_t>(sizeof(tp::res::KpkHeader)) + Count * 2 * static_cast<uint32_t>(sizeof(uint32_t));
+    std::vector<uint8_t> File;
+
+    Append(File, std::array<char, 4>{ 'K', 'P', 'K', '\x7F' });
+    Append(File, Count);
+    Append(File, uint32_t{ 0 });
+
+    for (const std::vector<uint8_t>& Motion : Motions)
+    {
+        Append(File, Next);
+        Next += static_cast<uint32_t>(Motion.size());
+    }
+
+    for (const std::vector<uint8_t>& Motion : Motions)
+    {
+        Append(File, static_cast<uint32_t>(Motion.size()));
+    }
+
+    for (const std::vector<uint8_t>& Motion : Motions)
+    {
+        File.insert(File.end(), Motion.begin(), Motion.end());
+    }
+
+    return File;
+}
+
+static bool IsAt(const tp::K_MATH::CMatrix& Matrix, float X, float Y, float Z)
+{
+    const tp::K_MATH::CVector Place = Matrix.GetColumn(tp::K_MATH::kTranslationColumn);
+
+    return IsWithin(Place.m_X, X) && IsWithin(Place.m_Y, Y) && IsWithin(Place.m_Z, Z);
+}
+
+static void TestMotionFiles(void)
+{
+    using tp::mot::Cjf;
+    using tp::mot::Cmf;
+    using tp::mot::Engine;
+
+    const std::vector<uint8_t> SkeletonFile = MakeSkeleton();
+    const Cjf Skeleton{ std::span<const uint8_t>(SkeletonFile) };
+
+    CHECK(Skeleton.GetBoneCount() == 3 && Skeleton.FindBone("HAND") == 1 && Skeleton.FindBone("foot") == Cjf::kNoBone);
+    CHECK(Skeleton.GetBranch(2) == std::vector<int32_t>({ 2, 1 }));
+    CHECK(Skeleton.GetOrder().size() == 3 && Skeleton.GetOrder()[1] == 2 && Skeleton.GetOrder()[2] == 1);
+    CHECK(IsAt(Skeleton.GetInverseRestMatrix(1), -2.0f, 0.0f, 0.0f));
+
+    // The arm hangs from the hand and the hand from the arm.
+    std::vector<uint8_t> Circle = SkeletonFile;
+    const uint32_t Hierarchy = reinterpret_cast<const tp::mot::CjfHeader*>(Circle.data())->m_Hierarchy;
+    reinterpret_cast<int16_t*>(Circle.data() + Hierarchy)[2] = 1;
+    CHECK(!Cjf(Circle).IsValid());
+
+    const std::vector<uint8_t> MotionFile = MakeMotion(true);
+    const Cmf Motion{ std::span<const uint8_t>(MotionFile) };
+    tp::K_MATH::CQuaternion Rotation;
+    tp::K_MATH::CVector Vector;
+
+    CHECK(Motion.IsValid() && Motion.HasScales() && !Motion.Loops() && Motion.GetFrameCount() == 9);
+    CHECK(Motion.FindTrack(0, "root") == 0 && Motion.FindTrack(2, "arm") == 1 && Motion.FindTrack(1, "hand") == Cmf::kNoTrack);
+    CHECK(Motion.GetPosition(0, 2.0f, Vector) && IsWithin(Vector.m_X, 2.0f));
+    CHECK(Motion.GetPosition(1, 5.0f, Vector) && Vector.m_X == 1.0f);
+    CHECK(Motion.GetScale(1, 4.0f, Vector) && IsWithin(Vector.m_Y, 1.5f));
+    CHECK(!Motion.GetRotation(0, 0.0f, Engine::Libtp, Rotation) && !Motion.GetScale(Cmf::kNoTrack, 0.0f, Vector));
+
+    // Half of an eighth turn on the straight line, which by symmetry is the right one.
+    CHECK(Motion.GetRotation(1, 2.0f, Engine::Libtp, Rotation) && IsWithin(Rotation.m_Z, sinf(std::numbers::pi_v<float> / 8.0f)));
+
+    // Files that end too early are refused, wherever they end.
+    bool IsRefused = true;
+
+    for (size_t Size = 0; Size < SkeletonFile.size(); ++Size)
+    {
+        IsRefused = IsRefused && !Cjf(std::span(SkeletonFile).first(Size)).IsValid();
+    }
+
+    for (size_t Size = 0; Size < MotionFile.size(); ++Size)
+    {
+        IsRefused = IsRefused && !Cmf(std::span(MotionFile).first(Size)).IsValid();
+    }
+
+    CHECK(IsRefused);
+}
+
+static void TestMotionManagers(void)
+{
+    using tp::mot::MotionChannel;
+    using tp::mot::MotionOrder;
+
+    static constexpr float kFrame = 1.0f / 60.0f;
+
+    const std::vector<uint8_t> SkeletonFile = MakeSkeleton();
+    const std::vector<uint8_t> Package = MakeMotionPackage({ MakeMotion(false), MakeMotion(true) });
+    const tp::mot::Cjf Skeleton{ std::span<const uint8_t>(SkeletonFile) };
+    const tp::K_MATH::CMatrix Origin;
+
+    const auto Prepare = [&](auto& Manager)
+    {
+        Manager.AddChannel(3, MotionChannel::Mode::Replace);
+        Manager.AddChannel(3, MotionChannel::Mode::Difference);
+        Manager.SetSkeleton(&Skeleton);
+        CHECK(Manager.AddMotions(tp::res::Kpk(Package)) && Manager.GetMotions().GetCount() == 2 && Manager.GetMotions().Find("WALK") == 0);
+    };
+
+    MotionOrder Order;
+    Order.m_bLoops = true;
+    Order.m_Frame = 4.0f;
+
+    // Without a motion the model rests; a motion moves the hand with the arm, but not the root, whose way is the model's.
+    tp::mot::CMotionManagerBase Manager;
+    Prepare(Manager);
+    Manager.Update(kFrame, Origin);
+    CHECK(IsAt(Manager.GetMatrices()[1], 2.0f, 0.0f, 0.0f) && IsAt(Manager.GetSkinMatrices()[1], 0.0f, 0.0f, 0.0f));
+    CHECK(Manager.Play(0, Order) && !Manager.Play(5, Order));
+    Manager.Update(kFrame, Origin);
+    CHECK(IsAt(Manager.GetMatrices()[0], 0.0f, 0.0f, 0.0f) && IsAt(Manager.GetMatrices()[1], 1.0f, 1.0f, 0.0f));
+    CHECK(IsAt(Manager.GetRootStep(0), 1.0f, 0.0f, 0.0f));
+
+    // Round the loop, whose length is 8: from 7.5 over the end to 1.5 are two frames, and so two metres.
+    Manager.Update(2.5f * kFrame, Origin);
+    Manager.Update(2.0f * kFrame, Origin);
+    CHECK(Manager.GetChannel(0)->HasEnded() && IsWithin(Manager.GetChannel(0)->GetCurrent()->GetFrame(), 1.5f));
+    CHECK(IsAt(Manager.GetRootStep(0), 2.0f, 0.0f, 0.0f));
+
+    // A difference on top of a quarter turn makes it half a turn, at half its weight three quarters of that way.
+    Order.m_Frame = 4.0f;
+    Order.m_Speed = 0.0f;
+    Manager.Play(0, Order);
+    Manager.Play(1, Order);
+    Manager.Update(kFrame, Origin);
+    CHECK(IsWithin(Manager.GetMatrices()[1].m_Rows[0][0], -1.0f));
+    Manager.GetChannel(1)->SetWeight(0.5f, 0.0f);
+    Manager.Update(kFrame, Origin);
+    CHECK(IsWithin(Manager.GetMatrices()[1].m_Rows[0][0], -sqrtf(0.5f)));
+
+    // Half way from the arm at rest to the quarter turn, on a passage of ten frames.
+    Order.m_Frame = 0.0f;
+    Manager.SetSkeleton(&Skeleton);
+    Manager.AddMotions(tp::res::Kpk(Package));
+    Manager.Play(0, Order);
+    Order.m_Frame = 4.0f;
+    Order.m_BlendTime = 10.0f * kFrame;
+    Manager.Play(0, Order);
+    Manager.Update(5.0f * kFrame, Origin);
+    CHECK(IsWithin(Manager.GetMatrices()[2].m_Rows[0][0], sqrtf(0.5f)));
+
+    // An arm of twice the size takes the hand twice as far. In the older engine the hand grows, too.
+    Order = { 1, 0.0f, false, MotionOrder::Start::Anew, 0.0f, 8.0f };
+    CModelMotionManager Older;
+    Prepare(Older);
+    Older.SetWithScale(true);
+    Older.Play(0, Order);
+    Older.Update(kFrame, Origin);
+    Manager.Play(0, Order);
+    Manager.Update(kFrame, Origin);
+    CHECK(IsAt(Manager.GetMatrices()[1], 1.0f, 2.0f, 0.0f) && IsAt(Older.GetMatrices()[1], 1.0f, 2.0f, 0.0f));
+    CHECK(IsWithin(Manager.GetMatrices()[1].m_Rows[1][0], 1.0f) && IsWithin(Older.GetMatrices()[1].m_Rows[1][0], 2.0f));
+    CHECK(IsWithin(Manager.GetMatrices()[2].m_Rows[1][0], 2.0f));
+}
+
 int main(void)
 {
     TestHash();
@@ -3553,6 +3845,8 @@ int main(void)
     TestKpk();
     TestLevelRecords();
     TestEnvironmentAreas();
+    TestMotionFiles();
+    TestMotionManagers();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 

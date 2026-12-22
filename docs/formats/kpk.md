@@ -31,7 +31,7 @@ retail never reads the sizes of those. In 85 `.pakl` files the length of a name 
 | File | Files | Kind | Class (type information) | Parts |
 |---|---|---|---|---|
 | `.mdvl` | 813 | `y` | `ResMDVL` | 3: model, motions, UV motions; below |
-| `.cmfl` | 684 | 0x7F | `tp::mot::ResMotionPack` | motions: 2,909 `CMF` of version 1 and 6,592 of version 3 |
+| `.cmfl` | 684 | 0x7F | `tp::mot::ResMotionPack` | motions ([motion.md](motion.md)): 2,909 `CMF` of version 1 and 6,592 of version 3 |
 | `.cmpl` | 566 | `y` | `ResCMPL` | motions: 7,203 `CMF` of version 2 |
 | `.efd` | 186 | 0x7F | `tp::eft::ResEfd` | 8, see [title_scene.md](../title_scene.md), section 8 |
 | `.cgol` | 107 | `y` | `ResCGOL` | up to 6 `CGOL`, collision; each place has a purpose of its own, by its name |

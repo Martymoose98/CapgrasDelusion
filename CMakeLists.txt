@@ -65,6 +65,7 @@ add_library(libtp STATIC
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
     src/libtp/gx/GxRenderSystem.h
+    src/libtp/gx/IMotionBinder.h
     src/libtp/gx/KawaseBloomPass.cpp
     src/libtp/gx/KawaseBloomPass.h
     src/libtp/gx/Material.cpp
@@ -95,6 +96,26 @@ add_library(libtp STATIC
     src/libtp/hid/Pad.h
     src/libtp/math/KMath.cpp
     src/libtp/math/KMath.h
+    src/libtp/mot/BonePose.cpp
+    src/libtp/mot/BonePose.h
+    src/libtp/mot/CMotionManagerBase.cpp
+    src/libtp/mot/CMotionManagerBase.h
+    src/libtp/mot/Cjf.cpp
+    src/libtp/mot/Cjf.h
+    src/libtp/mot/CjfBinder.cpp
+    src/libtp/mot/CjfBinder.h
+    src/libtp/mot/Cmf.cpp
+    src/libtp/mot/Cmf.h
+    src/libtp/mot/MotionChannel.cpp
+    src/libtp/mot/MotionChannel.h
+    src/libtp/mot/MotionPackages.cpp
+    src/libtp/mot/MotionPackages.h
+    src/libtp/mot/MotionPlayer.cpp
+    src/libtp/mot/MotionPlayer.h
+    src/libtp/mot/PoseInertia.cpp
+    src/libtp/mot/PoseInertia.h
+    src/libtp/mot/ResCJF.cpp
+    src/libtp/mot/ResCJF.h
     src/libtp/mot/ResMotionPack.cpp
     src/libtp/mot/ResMotionPack.h
     src/libtp/res/ArchiveFileParam.h
@@ -277,6 +298,8 @@ add_library(game STATIC
     src/game/CHandleMan.h
     src/game/CLightMan.cpp
     src/game/CLightMan.h
+    src/game/CModelMotionManager.cpp
+    src/game/CModelMotionManager.h
     src/game/CTask.cpp
     src/game/CTask.h
     src/game/CTitleTask.cpp
@@ -294,6 +317,9 @@ add_library(game STATIC
     src/game/LevelWorkID.cpp
     src/game/LevelWorkID.h
     src/game/MenuInput.h
+    src/game/MotionBinder.cpp
+    src/game/MotionBinder.h
+    src/game/ResCJFS.h
     src/game/ResKpk.h
     src/game/ResLevel.cpp
     src/game/ResLevel.h

@@ -2,7 +2,7 @@
 
 Tool: `tools/replicant_pack.py info|extract` shows and saves the header document and the raw buffers.
 In C++: `src/libtp/gx/MeshHead.h`, `src/libtp/gx/ResMesh.h`, `src/libtp/gx/MaterialInstance.h`.
-Status: **meshes complete but for the skin's matrices, materials readable** - 74 meshes of 56 PACKs (174 shapes, 478 submeshes;
+Status: **meshes complete, materials readable** - 74 meshes of 56 PACKs (174 shapes, 478 submeshes;
 levels, characters with their levels of detail, weapons, effects) parse with the layouts below and every count adds up (measured);
 all 5,770 materials of `common.arc` do too. For importing models today use WoefulWolf's Replicant2Blender (README, "Existing
 tools").
@@ -31,13 +31,18 @@ Level-of-detail meshes are separate files: `lod1.rmesh` 308, `lod2.rmesh` 233, `
 +0x24 u32       index data word    0x8nnnnnnn: behind the vertices, at a multiple of 256
 +0x28 u32       flags              bit 0: has a skin; bit 16: a piece of a level (29 of the 32 `msh_spl_*`); bit 30: always
 +0x2C u32 count  +0x30 rel -> bones          (48 bytes each)
-+0x34 u32 count  +0x38 rel -> skin bones     (not decoded: a name, then matrices)
++0x34 u32 count  +0x38 rel -> skin bones     (140 bytes each)
 +0x3C u32 count  +0x40 rel -> shapes         (40 bytes each)
 +0x44 u32 count  +0x48 rel -> material slots (12 bytes each)
 +0x4C u32 count  +0x50 rel -> submeshes      (40 bytes each)
 
 bone (48):          rel -> name | s32 parent (-1: root; always before its children) | float[4] rotation (a unit quaternion, x y z w)
                     | float[3] scale | float[3] translation
+skin bone (140):    rel -> name | s32 bone | float radius | float[4][4] rest matrix | float[4][4] its inverse
+                    The vertices' bone indices count these. Beside a .cjf the word is -1 and the record goes with the skeleton's bone of the
+                    same number; else it is the bone of this mesh with the name, and the rest matrix is seen from the parent (5,249 of
+                    5,249 whose parent is in the list too; the others from the model). The transforms in the table of bones can be of
+                    another pose. The inverse always goes from the model to the bone. Row after row, translation in the fourth column.
 material slot (12): rel -> name | rel -> "" | u32 the most influences per vertex of the shapes that use it
                     The name is that of an imported material PACK without its folder and "mtl_", but for the case of the letters.
 shape (40):         u64 offset of its indices (from the first index byte) | u32 bone | u32 vertex count | u32 index count
