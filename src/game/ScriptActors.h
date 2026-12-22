@@ -57,8 +57,10 @@ public:
     /**
      * @brief A group of enemies out of the map's table. Its number is also the one by which the script speaks of all of them.
      * 0x140425BA0 (read).
+     * @param Fades each takes shape little by little
+     * @param Seconds so long it takes until the last one of a line of the table has come
      */
-    void PutGroup(int32_t Group);
+    void PutGroup(int32_t Group, bool Fades, float Seconds);
 
     /** @brief A thing with this model. 0x1406F0DD0 with 0x140147640 (read). */
     CActorModelBase* PutThing(std::string_view Name, int32_t Id, const tp::K_MATH::CMatrix& Place);

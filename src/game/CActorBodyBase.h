@@ -16,6 +16,9 @@ public:
     void SetParameters(Param::ParameterSetAccessor* pParameters) noexcept { m_pParameters = pParameters; }
     Param::ParameterSetAccessor* GetParameters(void) const noexcept { return m_pParameters; }
 
+    /** @brief 241: always. */
+    bool HasRimLight(void) const noexcept override { return true; }
+
     /** @brief 68: 0x1400FC0B0 (read). */
     bool IsAlive(void) const noexcept override
     {

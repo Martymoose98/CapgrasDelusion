@@ -180,6 +180,11 @@ bool CActorVehicle::ExecuteFourth(float Seconds)
 {
     static constexpr float kLooksEach = 1.0f; // second, on average
 
+    if (IsToCome())
+    {
+        return CActorBodyBase::ExecuteFourth(Seconds);
+    }
+
     m_Steering.Execute(Seconds);
 
     if (GameRandom::GetShare() * kLooksEach <= Seconds && !IsInMoveArea() && !IsNearTarget())
@@ -193,12 +198,64 @@ bool CActorVehicle::ExecuteFourth(float Seconds)
     return CActorBodyBase::ExecuteFourth(Seconds);
 }
 
+void CActorVehicle::ComeForth(float Seconds, bool Fades) noexcept
+{
+    m_SecondsToCome = Seconds;
+    m_bTakesShape = Fades;
+
+    if (IsToCome())
+    {
+        SetShown(false);
+    }
+    else if (Fades)
+    {
+        TakeShape();
+    }
+}
+
+void CActorVehicle::TakeShape(void) noexcept
+{
+    static constexpr float kShapeSeconds = 1.0f; // 0x1401942CD
+
+    capgras::NotBuilt(0x140194160, "what is seen and heard when an enemy comes out of nothing, beside its shape");
+    m_SecondsToShape = kShapeSeconds;
+    m_bHasHitBall = false;
+    SetShown(false);
+}
+
+/** @brief The start of 0x1400FCFB0 (read), and the state in which it waits: 0x1401A5AB0 and 0x1401A8D60 (read). */
+void CActorVehicle::UpdateComing(float Seconds) noexcept
+{
+    if (IsToCome())
+    {
+        m_SecondsToCome -= Seconds;
+
+        if (!IsToCome())
+        {
+            SetShown(true);
+
+            if (m_bTakesShape)
+            {
+                TakeShape();
+            }
+        }
+    }
+    else if (m_SecondsToShape > 0.0f)
+    {
+        m_SecondsToShape = std::max(0.0f, m_SecondsToShape - Seconds);
+        m_bHasHitBall = m_SecondsToShape == 0.0f;
+        SetShown(true);
+        SetColorAlpha(1.0f - m_SecondsToShape);
+    }
+}
+
 void CActorVehicle::UpdateModel(float Seconds)
 {
     static constexpr float kFramesPerSecond = 60.0f;
     static constexpr float kGravity = 0.0091000004f; // metres a frame, each frame
     static constexpr float kFastestFall = -1.0f;     // metres a frame
 
+    UpdateComing(Seconds);
     m_Runner.LastUpdate(Seconds);
     m_Steering.LastUpdate(Seconds);
 

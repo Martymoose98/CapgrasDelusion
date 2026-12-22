@@ -72,7 +72,9 @@ public:
 
     void PrepareExecute(float Seconds);
     void Execute(float Seconds);
-    void UpdateModel(float Seconds);
+
+    /** @param Dither how much is seen of whom they belong to: 0x1403C0F30 (read) */
+    void UpdateModel(float Seconds, float Dither);
     void Draw(void);
 
     /** @brief Without the models, for the end of a map. 0x1403C0630 (read). */

@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/ActorWhiteBook.h"
 #include "game/CActorDoor.h"
 #include "game/CCamera.h"
 #include "game/CPlayerParam.h"
@@ -371,10 +372,58 @@ void ActorPlayable::AdjustPose(float Seconds)
 
 void ActorPlayable::OnWall(const CollisionHit& Wall) { ScriptWallLights::GetInstance().Touch(Wall); }
 
+void ActorPlayable::LightUpAfterItem(size_t Benefit)
+{
+    if (m_pCommon == nullptr || Benefit >= std::size(m_pCommon->m_ItemFlashes))
+    {
+        return;
+    }
+
+    const PlayerCommonSpec::ItemFlash& Flash = m_pCommon->m_ItemFlashes[Benefit];
+    PlayRimFlash(Flash.m_AtOnce.Get(), ModelRimFlashes::kItem);
+
+    if (const char* const pLasting = Flash.m_Lasting.Get(); pLasting != nullptr && *pLasting != '\0')
+    {
+        GetRimFlashes().Stop(ModelRimFlashes::kItemLasts, true);
+        PlayRimFlash(pLasting, ModelRimFlashes::kItemLasts);
+    }
+}
+
+void ActorPlayable::RefuseMagic(void)
+{
+    static constexpr float kBlendFrames = 8.0f;
+
+    if (m_pCommon == nullptr || m_RefusedSeconds > 0.0f)
+    {
+        return;
+    }
+
+    m_RefusedSeconds = m_pCommon->m_NoMagicSeconds;
+    PlaySe(m_pCommon->m_NoMagicSound.Get());
+
+    if (ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook())
+    {
+        pBook->PlayRimFlash(m_pCommon->m_NoMagicFlash.Get(), ModelRimFlashes::kNoMagic);
+        pBook->PlayMotion(m_pCommon->m_NoMagicMotion.Get(), false, false, kBlendFrames, 0.0f);
+    }
+}
+
+void ActorPlayable::FadeNearCamera(void)
+{
+    const CVector Camera = CameraManager::GetInstance().GetMatrix().GetColumn(tp::K_MATH::kTranslationColumn);
+    const CVector Feet = GetPosition();
+    const CVector Up = GetEyePlace(false).GetColumn(tp::K_MATH::kTranslationColumn) - Feet;
+    const float Square = tp::K_MATH::DotProduct(Up, Up);
+    const float Share = Square > 0.0f ? std::clamp(tp::K_MATH::DotProduct(Camera - Feet, Up) / Square, 0.0f, 1.0f) : 0.0f;
+
+    AddDither(GetShareSeen(tp::K_MATH::GetLength(Camera - Feet - Up * Share), true));
+}
+
 void ActorPlayable::LastUpdate(float Seconds)
 {
     ActorActionBody::LastUpdate(Seconds);
     m_Magic.LastUpdate();
+    m_RefusedSeconds = std::max(0.0f, m_RefusedSeconds - Seconds);
     ScriptWallLights::GetInstance().Update();
 
     LookForLadder();

@@ -57,6 +57,7 @@ void ActorActionModel::OnActionStart(const char* Name) noexcept
     m_ReservedMotions[static_cast<size_t>(Scope::Action)].clear();
     m_ActionEffects.StopAll();
     m_ActionSounds.StopAll();
+    m_ActionFlashes.StopAll();
     m_ActionSteps.Clear();
     m_RootWayRate = 0.0f;
     m_RootTurnRate = 0.0f;
@@ -105,6 +106,7 @@ void ActorActionModel::UpdateEffects(void)
     {
         m_ActionEffects.StopAll();
         m_ActionSounds.StopAll();
+        m_ActionFlashes.StopAll();
         m_ActionSteps.Clear();
     }
 
@@ -131,11 +133,13 @@ void ActorActionModel::OnStateChange(void) noexcept
     m_ActionMessages.clear();
     m_ActionEffects.StopAll();
     m_ActionSounds.StopAll();
+    m_ActionFlashes.StopAll();
     m_ActionSteps.Clear();
     m_StateMessages.clear();
     m_ReservedMotions.fill({});
     m_StateEffects.StopAll();
     m_StateSounds.StopAll();
+    m_StateFlashes.StopAll();
     m_StateSteps.Clear();
     m_StateNumber = (m_StateNumber + 1) % m_NextStateMessages.size();
     m_NextStateMessages[m_StateNumber].clear();

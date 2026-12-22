@@ -74,26 +74,33 @@ static void PutAtPoint(ScriptCall& Call)
     }
 }
 
-/** @brief A group of the map's table. 0x1406EFE80 (read): its second argument lets them come out of the ground, or however they come. */
+/** @brief A group of the map's table. 0x1406EFE80 (read): its second argument lets them take shape little by little. */
 static void PutEnemyGroup(ScriptCall& Call)
 {
-    if (Call.GetInt(1) != 0)
-    {
-        capgras::NotBuilt(0x1401A8D60, "how enemies come forth: they are there at once");
-    }
-
-    ScriptActors::GetInstance().PutGroup(Call.GetInt(0));
+    ScriptActors::GetInstance().PutGroup(Call.GetInt(0), Call.GetInt(1) != 0, 0.0f);
 }
 
 /** @brief The same one after the other, within so many seconds. 0x1406EFED0 (read). */
 static void PutEnemyGroupSlowly(ScriptCall& Call)
 {
-    if (Call.GetFloat(2) > 0.0f)
-    {
-        capgras::NotBuilt(0x1406EFED0, "enemies that come one after the other: they all come at once");
-    }
+    ScriptActors::GetInstance().PutGroup(Call.GetInt(0), Call.GetInt(1) != 0, Call.GetFloat(2));
+}
 
-    PutEnemyGroup(Call);
+/** @brief Somebody's edges light up, by a name of the game's list, or stop. 0x1406EF5F0 and 0x14070B8C0 (read). */
+static void PlayRimFlash(ScriptCall& Call)
+{
+    if (auto* const pModel = dynamic_cast<CActorModelBase*>(FindActor<true>(Call)))
+    {
+        pModel->PlayRimFlash(Call.GetText(1), snow::ModelRimFlashes::kScript);
+    }
+}
+
+static void StopRimFlash(ScriptCall& Call)
+{
+    if (auto* const pModel = dynamic_cast<CActorModelBase*>(FindActor<true>(Call)))
+    {
+        pModel->GetRimFlashes().Stop(snow::ModelRimFlashes::kScript, false);
+    }
 }
 
 /** @brief 0x1406E9C30 (read). */
@@ -487,6 +494,7 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_IsInScriptAreaUniqueActor", &IsPersonInArea },
     { "_LoadChara", &LoadModel },
     { "_LoadCharaFromScript", &LoadModelsOfTable },
+    { "_PlayUniqueActorRimFlash", &PlayRimFlash },
     { "_PutActorEnemy", &PutEnemyGroup },
     { "_PutActorEnemyDelay", &PutEnemyGroupSlowly },
     { "_PutActorEnemyToPoint", &PutAtPoint<Kind::Enemy> },
@@ -514,6 +522,7 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_SetUniqueActorPositionToPoint", &SetPositionToPoint },
     { "_StartActorScriptMode", &SetActorScriptMode<true, false> },
     { "_StartActorScriptModeGroupAll", &SetActorScriptMode<true, true> },
+    { "_StopUniqueActorRimFlash", &StopRimFlash },
 };
 
 std::span<const ScriptCommand> GetPeopleCommands(void) noexcept

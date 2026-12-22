@@ -126,6 +126,7 @@ void CGameTask::Update(float DeltaSeconds)
             ActorMan::GetInstance().GetMovement().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
             snow::FootStepPrinter::GetInstance().LoadFiles();
+            snow::ModelRimFlashFile::GetInstance().LoadFiles();
             AppDecalManager::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
             BulletMan::GetInstance().LoadFiles();

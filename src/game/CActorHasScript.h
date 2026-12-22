@@ -46,6 +46,9 @@ public:
     /** @brief 181: 0x140113F30 (read), but for the three numbers that it knows itself. */
     int32_t HandleScriptMessage(int32_t Number, int32_t Details) override;
 
+    /** @brief 236: always. */
+    bool CanDissolve(void) const noexcept override { return true; }
+
     // For the frame.
     bool ExecuteThird(float Seconds) override;
     void Draw(void) override;

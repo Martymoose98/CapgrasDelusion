@@ -7,7 +7,9 @@
 
 #include "capgras/Log.h"
 #include "game/BgManager.h"
+#include "game/CCamera.h"
 #include "game/CEventMan.h"
+#include "game/CSnowCamera.h"
 #include "game/CollisionWorld.h"
 #include "game/PartPlace.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -15,6 +17,7 @@
 #include "libtp/math/VectorMath.h"
 
 using tp::K_MATH::CMatrix;
+using tp::K_MATH::CVector;
 using tp::res::ResourcePack;
 
 CActorModelBase::~CActorModelBase(void) { RemoveCollision(); }
@@ -26,6 +29,7 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     RemoveCollision();
     m_Mesh.reset();
     m_ShownParts.clear();
+    m_RimFlashes.Clear();
     m_Physics.Clear();
     m_Parts = {};
     m_Pack = {};
@@ -49,6 +53,9 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     {
         m_Mesh = std::make_unique<tp::gx::SceneMesh>();
         tp::gx::MeshSwitches Switches;
+        Switches.m_bDithers = true; // 238: 0x1400EA810 for every actor with a model (measured)
+        Switches.m_bDissolves = CanDissolve();
+        Switches.m_bHasRimLight = HasRimLight();
         Switches.m_bHasOwnWorlds = HasTurningEyes();
 
         if (!m_Mesh->Initialize(Graphics.GetDevice(), *pMeshPack, { &kHere, 1 }, tp::gx::SceneMesh::Kind::Moving, nullptr, Switches))
@@ -292,7 +299,72 @@ void CActorModelBase::UpdateModel(float Seconds)
     }
 
     m_Physics.UpdateShares(Seconds);
+    m_RimFlashes.Update(Seconds);
     MoveCollision(Place);
+}
+
+float CActorModelBase::GetShareSeen(float Distance, bool IsPlayer) noexcept
+{
+    const GameCameraParam::NearFade* const pFade = CSnowCamera::GetInstance().GetNearFade(IsPlayer);
+
+    if (pFade == nullptr || Distance > pFade->m_Whole || CEventMan::GetInstance().IsRunning())
+    {
+        return 1.0f;
+    }
+
+    const float Range = pFade->m_Whole - pFade->m_Gone;
+
+    return Distance < pFade->m_Gone || Range == 0.0f ? 0.0f : (Distance - pFade->m_Gone) / Range;
+}
+
+void CActorModelBase::FadeNearCamera(void)
+{
+    static constexpr uint32_t kFading = Kind_Companion | Kind_Enemy | Kind_Unknown10 | Kind_Person | Kind_Unknown800;
+
+    if ((GetKind() & kFading) != 0)
+    {
+        const CVector Camera = CameraManager::GetInstance().GetMatrix().GetColumn(tp::K_MATH::kTranslationColumn);
+        AddDither(GetShareSeen(tp::K_MATH::GetLength(GetPosition() - Camera), false));
+    }
+}
+
+void CActorModelBase::LastUpdate(float Seconds)
+{
+    CActor::LastUpdate(Seconds);
+    FadeNearCamera();
+    m_Dither = std::exchange(m_NextDither, 1.0f);
+}
+
+/** @brief In 0x140156C60 (read). Nothing takes who acts in a scene through their last update, so they are there as a whole (ours). */
+void CActorModelBase::ApplyFading(void) noexcept
+{
+    const float Dither = IsMovedByScene() ? 1.0f : m_Dither;
+    m_Mesh->SetMaterialValue("gAppDitherAlpha", { &Dither, 1 });
+
+    if (CanDissolve())
+    {
+        const float Alpha = m_Opacity < 1.0f ? m_Opacity : m_ColorAlpha;
+        m_Mesh->SetMaterialValue("gAppAlpha", { &Alpha, 1 });
+    }
+}
+
+bool CActorModelBase::PlayRimFlash(const char* Name, int32_t Id)
+{
+    const snow::ModelRimFlashParam* const pFlash = snow::ModelRimFlashFile::GetInstance().Find(Name);
+
+    if (pFlash != nullptr)
+    {
+        m_RimFlashes.Play(*pFlash, Id);
+    }
+
+    return pFlash != nullptr;
+}
+
+/** @brief In 0x14015A4A0 and 0x140156C60 (read). */
+void CActorModelBase::ApplyRimLight(void) noexcept
+{
+    const snow::ModelRimFlashes::Light Light = m_RimFlashes.Get().value_or(snow::ModelRimFlashes::Light());
+    m_Mesh->SetMaterialValue("gAppRimColor", std::array{ Light.m_Color.m_X, Light.m_Color.m_Y, Light.m_Color.m_Z, Light.m_Narrowness });
 }
 
 void CActorModelBase::TurnEyes(void) noexcept
@@ -318,6 +390,13 @@ void CActorModelBase::Draw(void)
         if (HasTurningEyes())
         {
             TurnEyes();
+        }
+
+        ApplyFading();
+
+        if (HasRimLight())
+        {
+            ApplyRimLight();
         }
 
         m_Mesh->UpdateBones(*m_Motion.GetBinder());

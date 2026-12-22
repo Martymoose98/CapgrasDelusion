@@ -256,6 +256,7 @@ void GameApplication::OnFinalize(void)
     CSnowCamera::GetInstance().Finalize();
     AppDecalManager::GetInstance().Finalize();
     snow::FootStepPrinter::GetInstance().Finalize();
+    snow::ModelRimFlashFile::GetInstance().Finalize();
     camera_shaker::GetInstance().Finalize();
     snow::GroundMaterials::GetInstance().Finalize();
     MapPaths::GetInstance().Finalize();

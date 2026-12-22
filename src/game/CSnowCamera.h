@@ -179,7 +179,16 @@ struct GameCameraParam
 {
     static constexpr uint32_t kTypeId = 0x482ED3C0;
 
-    uint8_t m_Unknown0000[8208];
+    /** @brief How near the camera may come to somebody before they fade away: whole from the first distance on, gone at the second. */
+    struct NearFade
+    {
+        float m_Whole; // metres
+        float m_Gone;
+    };
+
+    uint8_t m_Unknown0000[8192];
+    NearFade m_PlayerFade; // 0x14014D490 (read) takes both along to ActorMan, +0x67BB8
+    NearFade m_OthersFade;
     float m_Radius;       // of the camera itself. Retail's pointer to all this, 0x1432E82C0, begins here.
     float m_FromWallRate; // +0x04, how it goes back from a wall
     float m_Unknown2018[6];
@@ -232,6 +241,12 @@ public:
     void LoadFiles(void);
     bool AreFilesLoading(void) const noexcept { return m_Files && m_Files->IsLoading(); }
     void Finalize(void) noexcept;
+
+    /** @brief Null before the records are there. In retail ActorMan has them. */
+    const GameCameraParam::NearFade* GetNearFade(bool OfPlayer) const noexcept
+    {
+        return m_pParam == nullptr ? nullptr : OfPlayer ? &m_pParam->m_PlayerFade : &m_pParam->m_OthersFade;
+    }
 
     void SetSettings(const CameraSettings& Settings) noexcept { m_Settings = Settings; }
 

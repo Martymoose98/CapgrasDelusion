@@ -819,7 +819,6 @@ static constexpr char kFeet[] = "feet that find the ground (FootIKType)";
 static constexpr char kBlur[] = "a blurred picture during an action (CameraBlur)";
 static constexpr char kFace[] = "the face that belongs to an action (ActionFacialType)";
 static constexpr char kGroundBlood[] = "blood on the ground that an action asks for (ReserveGroundBloodParam)";
-static constexpr char kToPeople[] = "what an action tells the player, the companion or the book (0x1401586A0)";
 static constexpr char kGlitch[] = "a picture that breaks up during an action";
 static constexpr char kPad[] = "a pad that shakes (PadVibration)";
 static constexpr char kYaw[] = "a camera that an action turns aside (CameraAngleYaw)";
@@ -914,6 +913,7 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     AddEffectCommands(Handlers);
     AddSoundCommands(Handlers);
     AddFootStepCommands(Handlers);
+    AddRimFlashCommands(Handlers);
 
     // What standing, walking and jumping ask for beside. The numbers are the types.
     Handlers[59] = &DoNothing<0x14067CED0, kMagicSpeed>;
@@ -924,7 +924,6 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[14] = &DoAsLittle;
     Handlers[123] = &DoNothing<0x140677C50, kFace>;
     Handlers[129] = &DoNothing<0x14067E2C0, kGroundBlood>;
-    Handlers[135] = &DoNothing<0x14067C440, kToPeople>;
     Handlers[150] = &DoNothing<0x14067E080, kGlitch>;
     Handlers[157] = &DoNothing<0x14067DC80, kPad>;
     Handlers[199] = &DoNothing<0x14067A4D0, kYaw>;

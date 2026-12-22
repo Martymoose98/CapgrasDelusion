@@ -280,7 +280,15 @@ struct PlayerCommonSpec
     float m_LongPressView; // +0x50, the same of the button for the view
     uint8_t m_Unknown054[12];
     float m_DodgeFrontWidth; // +0x60, radians: how far to the side a dodge still counts as one to the front
-    uint8_t m_Unknown064[328];
+    uint8_t m_Unknown064[8];
+
+    // When there is not enough power for a magic: 0x1406CA720.
+    float m_NoMagicSeconds;                // +0x6C, until all this comes again
+    tp::fnd::RelPtr<char> m_NoMagicScreen; // for the whole picture
+    tp::fnd::RelPtr<char> m_NoMagicMotion; // of the book, like the next
+    tp::fnd::RelPtr<char> m_NoMagicFlash;
+    tp::fnd::RelPtr<char> m_NoMagicSound;
+    uint8_t m_Unknown080[300];
 
     /** @brief What is heard besides when a guard has held and no more than this share of it is left. */
     struct GuardLeft
@@ -292,12 +300,23 @@ struct PlayerCommonSpec
     tp::fnd::RelPtr<char> m_GuardSounds[4]; // +0x1AC, of a light, a middle and a heavy blow and of magic: 0x1406C7B90
     int32_t m_GuardLeftCount;               // +0x1BC
     tp::fnd::RelPtr<GuardLeft> m_GuardLeft;
-    uint8_t m_Unknown1C4[372];
+    uint8_t m_Unknown1C4[308];
+
+    /** @brief How the player lights up who has used a thing: at once, and as long as it works. 0x1406C9890 */
+    struct ItemFlash
+    {
+        tp::fnd::RelPtr<char> m_AtOnce;
+        tp::fnd::RelPtr<char> m_Lasting;
+    };
+
+    static constexpr size_t kBenefits = 8;
+
+    ItemFlash m_ItemFlashes[kBenefits]; // +0x2F8, by what the thing does
     RatesOfEnemy m_ToEnemy;  // +0x338
     RatesOfEnemy m_ToSlot53; // +0x538, for those whose slot 53 says yes
 };
 
-static_assert(offsetof(PlayerCommonSpec, m_DodgeFrontWidth) == 0x60 && offsetof(PlayerCommonSpec, m_GuardSounds) == 0x1AC &&
+static_assert(offsetof(PlayerCommonSpec, m_DodgeFrontWidth) == 0x60 && offsetof(PlayerCommonSpec, m_NoMagicSeconds) == 0x6C && offsetof(PlayerCommonSpec, m_GuardSounds) == 0x1AC &&
               offsetof(PlayerCommonSpec, m_ToEnemy) == 0x338 && offsetof(PlayerCommonSpec, m_ToSlot53) == 0x538);
 
 /** @brief A row of the table by which PlayerSetup names it; the file has one. */

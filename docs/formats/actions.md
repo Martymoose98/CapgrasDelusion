@@ -67,6 +67,7 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 116 | whether the head turns to the book (**NeckRotationToWhiteBook**) |
 | 118 | how much of the motion a swinging joint keeps, in how many seconds, until the end of the action or of the state (**SetBonePhysicsRate**; [swinging_bones.md](swinging_bones.md)) |
 | 121 | two other bones for the weapon while the action lasts, for when it is away and when it is in the hand (**ChangeWeaponAttach**) |
+| 134, 135 | lets the edges of the player, the weapon or the book light up, by a name, until the end of the action or of the state, or for good (**ModelRimFlash**); ends that by a number |
 | 137, 139, 172 | starts an effect: by its name; the one that a set has for the ground; for the book that flies along (**Effect**; section 4) |
 | 140 | ends effects by the number that the command before gave them, or all |
 | 153, 154 | the game stops for a moment, as if a blow had met; goes slower or faster within a time (**GameSpeed**), until the action is over |
@@ -78,8 +79,7 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 168, 169, 170, 171 | leads the book to a place (**BookForceChaseParam**), and no longer; which side it is on (**BookLocationType**); how far it goes with its place along each of three axes (**BookDeltaLimitAxis**) |
 
 Not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 109 FootIKType, 123 ActionFacialType, 129 ReserveGroundBloodParam, 149
-CameraBlur, 157 PadVibration, 199 CameraAngleYaw, 207 TargetCamera; and two without a class, 135, which tells something to the player, the
-companion or the book, and 150, next to the blur. 14 is a text for debugging: its handler is empty.
+CameraBlur, 157 PadVibration, 199 CameraAngleYaw, 207 TargetCamera; and one without a class, 150, next to the blur. 14 is a text for debugging: its handler is empty.
 
 **The motions' names do not fit the character.** The lists say `NIER020_run_lp` for all of them. The game compares only what follows the
 first `_`, in small letters, and takes the character's own (0x140674ED0, 0x140676030, read): the first Nier's `NIER013_run_lp`.

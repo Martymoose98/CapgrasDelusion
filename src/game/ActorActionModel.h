@@ -13,6 +13,7 @@
 #include "game/CActorBodyBase.h"
 #include "game/FootStepPrinter.h"
 #include "game/FootSteps.h"
+#include "game/ModelRimFlash.h"
 #include "game/MotionWork.h"
 
 namespace snow
@@ -33,6 +34,9 @@ public:
 
     /** @brief 243: always. */
     bool HasTurningEyes(void) const noexcept override { return true; }
+
+    /** @brief 236: always. */
+    bool CanDissolve(void) const noexcept override { return true; }
 
     /** @brief One more file of actions, for a model that is set. The file has to stay. Part of 0x1406CC840 (read). */
     void AddActions(const tp::fwk::ResActionCommand& File) { m_Commands.AddFile(File); }
@@ -111,6 +115,7 @@ public:
     EffectWork& GetEffectWork(bool OfState) noexcept { return OfState ? m_StateEffects : m_ActionEffects; }
     FootStepWork& GetFootStepWork(bool OfState) noexcept { return OfState ? m_StateSteps : m_ActionSteps; }
     SoundWork& GetSoundWork(bool OfState) noexcept { return OfState ? m_StateSounds : m_ActionSounds; }
+    RimFlashWork& GetRimFlashWork(bool OfState) noexcept { return OfState ? m_StateFlashes : m_ActionFlashes; }
     ActorSoundSources& GetSoundSources(void) noexcept { return m_SoundSources; }
 
     /** @brief Where a sound of its actions comes from. 0x1406C6F20 (read); one without a weapon has it at the waist (ours). */
@@ -155,6 +160,8 @@ private:
     FootStepPrinter::Feet m_Feet;                                   // +0x6D724
     SoundWork m_ActionSounds;                                       // and the sounds
     SoundWork m_StateSounds;                                        //
+    RimFlashWork m_ActionFlashes;                                   // and what lights up
+    RimFlashWork m_StateFlashes;                                    //
     ActorSoundSources m_SoundSources;                               // +0x6E920 of the player
     std::array<MessageMap, 2> m_NextStateMessages;       // +0x143E8: the state before has left the one, this one leaves the other
     size_t m_StateNumber = 0;                            // +0x14448

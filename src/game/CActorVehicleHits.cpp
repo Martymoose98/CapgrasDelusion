@@ -194,8 +194,3 @@ bool CActorVehicle::HasMotionEnded(void)
 {
     return !GetMotion().IsCreated() || GetMotion().GetChannel(0)->HasEnded();
 }
-
-void CActorVehicle::Fade(float /*Opacity*/) noexcept
-{
-    capgras::NotBuilt(0x140158E20, "models that fade away: they are there until they are gone");
-}

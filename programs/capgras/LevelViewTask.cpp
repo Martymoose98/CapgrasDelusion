@@ -830,7 +830,7 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
         for (const int32_t Group : std::exchange(m_ModelChoice.m_EnemyGroups, {}))
         {
             m_bLogsEnemies = true;
-            ScriptActors::GetInstance().PutGroup(Group);
+            ScriptActors::GetInstance().PutGroup(Group, true, 0.0f);
         }
     }
 
