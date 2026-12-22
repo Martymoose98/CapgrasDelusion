@@ -137,10 +137,20 @@ target_link_libraries(libtp PUBLIC zstd_decoder d3d11 dinput8 dxgi dxguid xinput
 
 # Stands for the parts of Audiokinetic's Wwise that the game links: our own code, from the public Vorbis specification and the game's files.
 add_library(wwise STATIC
+    src/wwise/AkERPatterns.cpp
+    src/wwise/AkERPatterns.h
+    src/wwise/AkEqBand.cpp
+    src/wwise/AkEqBand.h
+    src/wwise/AkFXTailHandler.h
+    src/wwise/AkFastMath.h
+    src/wwise/AkGain.cpp
+    src/wwise/AkGain.h
     src/wwise/AkMedia.h
     src/wwise/AkPropBundle.cpp
     src/wwise/AkPropBundle.h
     src/wwise/AkRecordReader.h
+    src/wwise/AkReverbDsp.cpp
+    src/wwise/AkReverbDsp.h
     src/wwise/AkTypes.h
     src/wwise/AkVorbisCodebook.cpp
     src/wwise/AkVorbisDecoder.cpp
@@ -155,20 +165,30 @@ add_library(wwise STATIC
     src/wwise/CAkBankMgr.h
     src/wwise/CAkChainCtx.cpp
     src/wwise/CAkChainCtx.h
+    src/wwise/CAkCompressorFX.cpp
+    src/wwise/CAkCompressorFX.h
     src/wwise/CAkContainers.cpp
     src/wwise/CAkContainers.h
+    src/wwise/CAkDelayFX.cpp
+    src/wwise/CAkDelayFX.h
     src/wwise/CAkEffect.h
     src/wwise/CAkEvent.cpp
     src/wwise/CAkEvent.h
+    src/wwise/CAkFDNReverbFX.cpp
+    src/wwise/CAkFDNReverbFX.h
     src/wwise/CAkFilePackage.cpp
     src/wwise/CAkFilePackage.h
     src/wwise/CAkFxBase.cpp
     src/wwise/CAkFxBase.h
+    src/wwise/CAkGuitarDistortionFX.cpp
+    src/wwise/CAkGuitarDistortionFX.h
     src/wwise/CAkIndexable.h
     src/wwise/CAkLEngine.cpp
     src/wwise/CAkLEngine.h
     src/wwise/CAkMediaCache.cpp
     src/wwise/CAkMediaCache.h
+    src/wwise/CAkMeterFX.cpp
+    src/wwise/CAkMeterFX.h
     src/wwise/CAkMusicCtx.cpp
     src/wwise/CAkMusicCtx.h
     src/wwise/CAkMusicNode.cpp
@@ -181,8 +201,12 @@ add_library(wwise STATIC
     src/wwise/CAkNodeModifiers.h
     src/wwise/CAkPBI.cpp
     src/wwise/CAkPBI.h
+    src/wwise/CAkParameterEQFX.cpp
+    src/wwise/CAkParameterEQFX.h
     src/wwise/CAkParameterNodeBase.cpp
     src/wwise/CAkParameterNodeBase.h
+    src/wwise/CAkPeakLimiterFX.cpp
+    src/wwise/CAkPeakLimiterFX.h
     src/wwise/CAkPlayingMgr.cpp
     src/wwise/CAkPlayingMgr.h
     src/wwise/CAkRTPCMgr.cpp
@@ -190,6 +214,8 @@ add_library(wwise STATIC
     src/wwise/CAkRegistryMgr.h
     src/wwise/CAkResampler.cpp
     src/wwise/CAkResampler.h
+    src/wwise/CAkRoomVerbFX.cpp
+    src/wwise/CAkRoomVerbFX.h
     src/wwise/CAkSinkXAudio2.cpp
     src/wwise/CAkSinkXAudio2.h
     src/wwise/CAkSrcLpHpFilter.cpp

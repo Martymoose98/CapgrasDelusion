@@ -3,6 +3,7 @@
  * number of failures.
  */
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -12,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <numbers>
+#include <numeric>
 #include <set>
 #include <string>
 #include <vector>
@@ -45,14 +47,22 @@
 #include "wwise/AkVorbisDecoder.h"
 #include "wwise/CAkAction.h"
 #include "wwise/CAkAudioLibIndex.h"
+#include "wwise/CAkCompressorFX.h"
 #include "wwise/CAkContainers.h"
+#include "wwise/CAkDelayFX.h"
 #include "wwise/CAkEvent.h"
+#include "wwise/CAkFDNReverbFX.h"
+#include "wwise/CAkGuitarDistortionFX.h"
 #include "wwise/CAkLEngine.h"
+#include "wwise/CAkMeterFX.h"
 #include "wwise/CAkMusicRenderer.h"
 #include "wwise/CAkPBI.h"
+#include "wwise/CAkParameterEQFX.h"
+#include "wwise/CAkPeakLimiterFX.h"
 #include "wwise/CAkPlayingMgr.h"
 #include "wwise/CAkRTPCMgr.h"
 #include "wwise/CAkRegistryMgr.h"
+#include "wwise/CAkRoomVerbFX.h"
 #include "wwise/CAkStateMgr.h"
 #include "wwise/CAkURenderer.h"
 
@@ -2575,6 +2585,487 @@ static void TestFont(void)
     CHECK(Letters[0].m_Top == 7.0f && Letters[1].m_Top == 32.0f);
 }
 
+/** @brief The bytes of a value behind those that are there, as a bank has settings. */
+template <typename T>
+static void Append(std::vector<uint8_t>& Bytes, T Value)
+{
+    const auto* First = reinterpret_cast<const uint8_t*>(&Value);
+    Bytes.insert(Bytes.end(), First, First + sizeof(T));
+}
+
+/** @brief What an effect makes of a click in every channel, one channel behind the other, until it says that it is over. */
+struct EffectResponse
+{
+    static constexpr uint32_t kBlockLength = 1024;
+    static constexpr uint32_t kChannelCount = 2;
+
+    std::vector<float> m_Channels[kChannelCount];
+    bool m_bEnded = false;
+
+    void Run(CAkEffect& Effect, uint32_t BlockCount)
+    {
+        for (uint32_t Block = 0; Block < BlockCount && !m_bEnded; ++Block)
+        {
+            float* Channels[kChannelCount];
+
+            for (uint32_t Channel = 0; Channel < kChannelCount; ++Channel)
+            {
+                m_Channels[Channel].resize(size_t{ Block + 1 } * kBlockLength);
+                Channels[Channel] = m_Channels[Channel].data() + size_t{ Block } * kBlockLength;
+                Channels[Channel][0] = Block == 0 ? 1.0f : 0.0f;
+            }
+
+            m_bEnded = !Effect.Execute(Channels, kBlockLength, Block == 0);
+        }
+    }
+
+    /** @brief In decibels, of all channels, from a time on for a tenth of a second. */
+    double GetLevel(double Seconds) const
+    {
+        const auto First = static_cast<size_t>(Seconds * kAkSampleRate);
+        double Energy = 0.0;
+
+        for (const std::vector<float>& Channel : m_Channels)
+        {
+            for (size_t Frame = First; Frame < std::min<size_t>(First + kAkSampleRate / 10, Channel.size()); ++Frame)
+            {
+                Energy += double{ Channel[Frame] } * Channel[Frame];
+            }
+        }
+
+        return 10.0 * std::log10(Energy);
+    }
+
+    size_t GetFirstSound(size_t From) const
+    {
+        size_t Frame = From;
+
+        while (Frame < m_Channels[0].size() && m_Channels[0][Frame] == 0.0f)
+        {
+            ++Frame;
+        }
+
+        return Frame;
+    }
+};
+
+static std::vector<uint8_t> MakeMatrixReverb(float DecayTime, float HighFrequencyRatio, float DryDb, float WetDb, float PreDelay)
+{
+    std::vector<uint8_t> Bytes;
+    Append(Bytes, DecayTime);
+    Append(Bytes, HighFrequencyRatio);
+    Append(Bytes, CAkFDNReverbFX::kLineCount);
+    Append(Bytes, DryDb);
+    Append(Bytes, WetDb);
+    Append(Bytes, PreDelay);
+    Append(Bytes, uint8_t{ 1 });
+    Append(Bytes, uint32_t{ 0 });
+
+    return Bytes;
+}
+
+/** @brief RoomVerb's 186 bytes, with ordinary values for all that the tests do not ask for. */
+static std::vector<uint8_t> MakeRoomVerb(float DecayTime, float ReflectionsDb, float ReverbDb, float ReverbDelay, float RoomSize,
+                                         uint32_t Pattern)
+{
+    static constexpr float kSilentDb = -96.0f;
+    static constexpr float kFullWidth = 180.0f;
+    static constexpr float kFullDiffusion = 100.0f;
+    static constexpr uint32_t kUnitCount = 8;
+    static constexpr std::array kToneFilters = { 0.0f, 100.0f, 1.0f, 0.0f, 1000.0f, 1.0f, 0.0f, 10000.0f, 1.0f };
+    static constexpr std::array<uint32_t, 6> kToneChoices = { 0, 0, 0, 1, 0, 2 };
+    static constexpr std::array kTunings = { 8.0f, 50.0f, 2.0f, 0.1f, 0.8f, 66.0f, 15.0f, 5.0f, 40.0f, 100.0f, 50.0f };
+
+    std::vector<uint8_t> Bytes;
+    Append(Bytes, DecayTime);
+    Append(Bytes, 1.0f); // the high frequencies last as long as the low ones
+    Append(Bytes, kFullDiffusion);
+    Append(Bytes, kFullWidth);
+    Append(Bytes, kToneFilters);
+
+    for (const float Level : { 0.0f, 0.0f, 0.0f, 0.0f, kSilentDb, ReflectionsDb, ReverbDb })
+    {
+        Append(Bytes, Level);
+    }
+
+    Append(Bytes, uint8_t{ 1 });
+    Append(Bytes, Pattern);
+    Append(Bytes, ReverbDelay);
+    Append(Bytes, RoomSize);
+
+    for (const float Value : { 0.0f, 50.0f, 50.0f }) // between front and rear, density, shape
+    {
+        Append(Bytes, Value);
+    }
+
+    Append(Bytes, kUnitCount);
+    Append(Bytes, uint8_t{ 0 });
+    Append(Bytes, kToneChoices);
+    Append(Bytes, 0.0f);
+    Append(Bytes, 0.0f);
+    Append(Bytes, kTunings);
+
+    return Bytes;
+}
+
+/** @brief The first echoes of a room made for this, and the reverb behind them. */
+static void TestRoomVerb(void)
+{
+    static constexpr float kSilentDb = -96.0f;
+    static constexpr float kDecayTime = 1.0f;
+    static constexpr uint32_t kBlockCount = 100;
+    static constexpr uint32_t kNoPattern = 1;
+    static constexpr float kTolerance = 0.001f;
+    const auto IsClose = [](float Value, float Expected) { return std::abs(Value - Expected) < kTolerance; };
+
+    // 10 ms are 480 frames. Echoes lie on every fourth frame, and the last one of all a step before its place, as in retail.
+    static constexpr uint32_t kGrid = 4;
+    AkERPatternMgr Patterns;
+    CHECK(!Patterns.Load("no_such_program.exe") && Patterns.GetCount() == 0 && Patterns.Find(0) == nullptr);
+    Patterns.Add({ { { 10.0f, 0.5f }, { 20.0f, -0.25f } }, { { 10.0f, 0.5f }, { 30.0f, 0.125f } } });
+
+    CAkRoomVerbFX Echoes(Patterns);
+    CHECK(!Echoes.SetParamsBlock({}));
+    CHECK(Echoes.SetParamsBlock(MakeRoomVerb(kDecayTime, 0.0f, kSilentDb, 0.0f, 0.0f, 0)));
+    Echoes.Init(EffectResponse::kChannelCount, kAkSampleRate);
+    EffectResponse Response;
+    Response.Run(Echoes, 3);
+
+    // The same click in two channels is a click of twice the root of one half in the one that the room hears.
+    const float Click = std::numbers::sqrt2_v<float>;
+    const std::vector<float>& Left = Response.m_Channels[0];
+    const std::vector<float>& Right = Response.m_Channels[1];
+    CHECK(IsClose(Left[480], 0.5f * Click) && IsClose(Left[960], -0.25f * Click));
+    CHECK(IsClose(Right[480], 0.5f * Click) && IsClose(Right[1440 - kGrid], 0.125f * Click));
+    CHECK(std::count_if(Left.begin(), Left.end(), [](float Sample) { return std::abs(Sample) > kTolerance; }) == 2);
+    CHECK(std::count_if(Right.begin(), Right.end(), [](float Sample) { return std::abs(Sample) > kTolerance; }) == 2);
+
+    // A room of size 100 is twice as large.
+    CAkRoomVerbFX Large(Patterns);
+    CHECK(Large.SetParamsBlock(MakeRoomVerb(kDecayTime, 0.0f, kSilentDb, 0.0f, 100.0f, 0)));
+    Large.Init(EffectResponse::kChannelCount, kAkSampleRate);
+    EffectResponse LargeResponse;
+    LargeResponse.Run(Large, 3);
+    CHECK(IsClose(LargeResponse.m_Channels[0][960], 0.5f * Click));
+    CHECK(IsClose(LargeResponse.m_Channels[1][2880 - kGrid], 0.125f * Click));
+
+    // The reverb alone: silent for its delay, 30 dB less after half the decay time, over after the delay and the decay time.
+    static constexpr float kReverbDelay = 100.0f;
+    static constexpr uint32_t kDelayFrames = 4800;
+    CAkRoomVerbFX Reverb(Patterns);
+    CHECK(Reverb.SetParamsBlock(MakeRoomVerb(kDecayTime, kSilentDb, 0.0f, kReverbDelay, 0.0f, kNoPattern)));
+    Reverb.Init(EffectResponse::kChannelCount, kAkSampleRate);
+    EffectResponse ReverbResponse;
+    ReverbResponse.Run(Reverb, kBlockCount);
+    CHECK(ReverbResponse.GetFirstSound(1) >= kDelayFrames);
+    CHECK(std::abs(ReverbResponse.GetLevel(0.4) - ReverbResponse.GetLevel(0.4 + kDecayTime / 2) - 30.0) < 1.5);
+
+    const uint32_t TailFrames = kDelayFrames + static_cast<uint32_t>(kDecayTime * kAkSampleRate);
+    CHECK(ReverbResponse.m_bEnded);
+    CHECK(ReverbResponse.m_Channels[0].size() / EffectResponse::kBlockLength == 1 + TailFrames / EffectResponse::kBlockLength + 1);
+}
+
+/** @brief Both reverbs with every number of channels that a bus can have: something comes out of each, and nothing without bounds. */
+static void TestReverbChannels(void)
+{
+    static constexpr uint32_t kMaxChannelCount = 8;
+    static constexpr uint32_t kBlockLength = 1024;
+    static constexpr uint32_t kBlockCount = 20;
+
+    AkERPatternMgr Patterns;
+    Patterns.Add({ { { 10.0f, 0.5f } }, { { 12.0f, 0.5f } } });
+
+    for (uint32_t ChannelCount = 1; ChannelCount <= kMaxChannelCount; ++ChannelCount)
+    {
+        std::unique_ptr<CAkEffect> Effects[] = { std::make_unique<CAkFDNReverbFX>(), std::make_unique<CAkRoomVerbFX>(Patterns) };
+        CHECK(Effects[0]->SetParamsBlock(MakeMatrixReverb(1.0f, 2.0f, -96.0f, -6.0f, 0.01f)));
+        CHECK(Effects[1]->SetParamsBlock(MakeRoomVerb(1.0f, -6.0f, -6.0f, 10.0f, 0.0f, 0)));
+
+        for (const std::unique_ptr<CAkEffect>& Effect : Effects)
+        {
+            Effect->Init(ChannelCount, kAkSampleRate);
+            std::vector<float> Loudest(ChannelCount);
+
+            for (uint32_t Block = 0; Block < kBlockCount; ++Block)
+            {
+                std::vector<float> Samples(size_t{ ChannelCount } * kBlockLength);
+                std::vector<float*> Channels;
+
+                for (uint32_t Channel = 0; Channel < ChannelCount; ++Channel)
+                {
+                    Channels.push_back(Samples.data() + size_t{ Channel } * kBlockLength);
+                    Channels[Channel][0] = Block == 0 ? 1.0f : 0.0f;
+                }
+
+                CHECK(Effect->Execute(Channels, kBlockLength, true));
+
+                for (size_t Index = 0; Index < Samples.size(); ++Index)
+                {
+                    float& Peak = Loudest[Index / kBlockLength];
+                    Peak = std::isfinite(Samples[Index]) ? std::max(Peak, std::abs(Samples[Index])) : INFINITY;
+                }
+            }
+
+            // The Matrix Reverb adds the channels up as they are, so the same click in all of them counts that often.
+            const auto Bound = static_cast<float>(ChannelCount);
+            CHECK(std::all_of(Loudest.begin(), Loudest.end(), [Bound](float Peak) { return Peak > 0.001f && Peak < Bound; }));
+        }
+    }
+}
+
+/** @brief What reverbs must do whatever their inside: begin when they should, die away in the time that was asked for, and end. */
+static void TestReverbs(void)
+{
+    static constexpr float kDecayTime = 1.0f;
+    static constexpr float kPreDelay = 0.1f;
+    static constexpr float kSilentDb = -96.0f;
+    static constexpr uint32_t kBlockCount = 100;
+
+    CAkFDNReverbFX Matrix;
+    CHECK(!Matrix.SetParamsBlock({}));
+    CHECK(Matrix.SetParamsBlock(MakeMatrixReverb(kDecayTime, 1.0f, kSilentDb, -6.0f, kPreDelay)));
+    Matrix.Init(EffectResponse::kChannelCount, kAkSampleRate);
+    EffectResponse Response;
+    Response.Run(Matrix, kBlockCount);
+
+    // The lines' lengths have no common divisor, and the first echo comes out of the shortest one, behind the delay of the whole.
+    uint32_t DivisibleCount = 0;
+
+    for (const uint32_t Length : Matrix.GetLineLengths())
+    {
+        for (uint32_t Divisor = 2; Divisor * Divisor <= Length; ++Divisor)
+        {
+            DivisibleCount += Length % Divisor == 0 ? 1 : 0;
+        }
+    }
+
+    CHECK(DivisibleCount == 0 && std::is_sorted(Matrix.GetLineLengths().begin(), Matrix.GetLineLengths().end()));
+    CHECK(Response.GetFirstSound(1) == static_cast<size_t>(kPreDelay * kAkSampleRate) + Matrix.GetLineLengths()[0]);
+
+    // 60 dB in the decay time are 30 dB in half of it. The end comes that time after the input's, to the block.
+    CHECK(std::abs(Response.GetLevel(0.2) - Response.GetLevel(0.2 + kDecayTime / 2) - 30.0) < 1.5);
+    CHECK(Response.m_bEnded && Response.m_Channels[0].size() / EffectResponse::kBlockLength == 1 + kAkSampleRate / 1024 + 1);
+
+    // A ratio of the decay times above 1 takes the high frequencies away sooner, so less is left later.
+    CAkFDNReverbFX Dull;
+    CHECK(Dull.SetParamsBlock(MakeMatrixReverb(kDecayTime, 4.0f, kSilentDb, -6.0f, kPreDelay)));
+    Dull.Init(EffectResponse::kChannelCount, kAkSampleRate);
+    EffectResponse DullResponse;
+    DullResponse.Run(Dull, kBlockCount);
+    CHECK(DullResponse.GetLevel(0.2) - DullResponse.GetLevel(0.7) > 33.0);
+
+    // Without the reverb's own sound the input comes through at its level.
+    CAkFDNReverbFX Dry;
+    CHECK(Dry.SetParamsBlock(MakeMatrixReverb(kDecayTime, 1.0f, -20.0f, kSilentDb, kPreDelay)));
+    Dry.Init(EffectResponse::kChannelCount, kAkSampleRate);
+    EffectResponse DryResponse;
+    DryResponse.Run(Dry, 1);
+    CHECK(std::abs(DryResponse.m_Channels[1][0] - 0.1f) < 0.0001f);
+}
+
+/** @brief The settings of an effect as a bank has them: the values one after the other. */
+template <typename... T>
+static std::vector<uint8_t> MakeEffectSettings(T... Values)
+{
+    std::vector<uint8_t> Bytes;
+
+    const auto Append = [&Bytes](const auto& Value)
+    {
+        const auto* const First = reinterpret_cast<const uint8_t*>(&Value);
+        Bytes.insert(Bytes.end(), First, First + sizeof(Value));
+    };
+
+    (Append(Values), ...);
+
+    return Bytes;
+}
+
+/** @brief Two channels of a sine through an effect, or of silence behind its end; what comes out of the first is kept. */
+class EffectRun
+{
+public:
+    static constexpr uint32_t kRate = 48000;
+    static constexpr uint32_t kBlock = 1024;
+
+    EffectRun(CAkEffect& Effect, const std::vector<uint8_t>& Settings) : m_Effect(Effect)
+    {
+        CHECK(Effect.SetParamsBlock(Settings) && !Effect.SetParamsBlock({ Settings.data(), Settings.size() - 1 }));
+        CHECK(Effect.SetParamsBlock(Settings));
+        Effect.Init(2, kRate);
+    }
+
+    /** @brief The left side, by its frame; the right one is silent. Returns what the effect said last. */
+    template <typename Function>
+    bool Play(uint32_t BlockCount, bool HasInput, Function GetSample)
+    {
+        bool GoesOn = false;
+
+        for (uint32_t Block = 0; Block < BlockCount; ++Block)
+        {
+            std::vector<float> Left(kBlock);
+            std::vector<float> Right(kBlock);
+
+            for (float& Sample : Left)
+            {
+                Sample = HasInput ? GetSample(m_Frame) : 0.0f;
+                ++m_Frame;
+            }
+
+            float* const Channels[] = { Left.data(), Right.data() };
+            GoesOn = m_Effect.Execute(Channels, kBlock, HasInput);
+            m_Output.insert(m_Output.end(), Left.begin(), Left.end());
+        }
+
+        return GoesOn;
+    }
+
+    bool PlaySine(uint32_t BlockCount, float Frequency, float Amplitude)
+    {
+        const double Step = 2.0 * std::numbers::pi * Frequency / kRate;
+
+        return Play(BlockCount, true, [=](uint32_t Frame) { return Amplitude * static_cast<float>(std::sin(Step * Frame)); });
+    }
+
+    bool PlaySilence(uint32_t BlockCount)
+    {
+        return Play(BlockCount, false, [](uint32_t) { return 0.0f; });
+    }
+
+    /** @brief How loud the last blocks are at their peak, in decibels. */
+    float GetPeakDb(uint32_t BlockCount) const
+    {
+        float Peak = 0.0f;
+
+        for (size_t Frame = m_Output.size() - size_t{ BlockCount } * kBlock; Frame < m_Output.size(); ++Frame)
+        {
+            Peak = std::max(Peak, std::abs(m_Output[Frame]));
+        }
+
+        return 20.0f * std::log10(Peak);
+    }
+
+    std::vector<float> m_Output;
+
+private:
+    CAkEffect& m_Effect;
+    uint32_t m_Frame = 0;
+};
+
+/** @brief What each of the smaller effects has to do by its settings, whatever it does it with. */
+static void TestSoundEffects(void)
+{
+    static constexpr uint8_t kOff = 0;
+    static constexpr uint8_t kOn = 1;
+    static constexpr float kToleranceDb = 0.05f;
+
+    // The equaliser's filters, alone. Low pass and high pass are 3 dB down at their frequency, a shelf is half up.
+    struct Response
+    {
+        uint32_t m_Filter;
+        float m_GainDb;
+        float m_AtHertz;
+        float m_ExpectedDb;
+    };
+
+    static constexpr Response kResponses[] = {
+        { 0, 0.0f, 1000.0f, -3.01f }, { 0, 0.0f, 50.0f, 0.0f },   { 1, 0.0f, 1000.0f, -3.01f },   { 1, 0.0f, 9990.0f, 0.0f },
+        { 2, 0.0f, 1000.0f, 0.0f },   { 4, 6.0f, 1000.0f, 3.0f }, { 4, 6.0f, 20.0f, 6.0f },       { 5, 6.0f, 1000.0f, 3.0f },
+        { 5, 6.0f, 19990.0f, 6.0f },  { 6, 6.0f, 1000.0f, 6.0f }, { 6, -12.0f, 1000.0f, -12.0f }, { 6, 6.0f, 19990.0f, 0.0f },
+    };
+
+    for (const Response& Wanted : kResponses)
+    {
+        const std::vector<uint8_t> Settings =
+            MakeEffectSettings(Wanted.m_Filter, Wanted.m_GainDb, 1000.0f, 1.0f, kOn, 0u, 0.0f, 100.0f, 1.0f, kOff, 0u, 0.0f, 100.0f, 1.0f,
+                               kOff, -6.0f, kOn);
+        CAkParameterEQFX Equaliser;
+        EffectRun Run(Equaliser, Settings);
+        CHECK(Run.PlaySine(20, Wanted.m_AtHertz, 0.5f));
+        CHECK(IsWithin(Run.GetPeakDb(10) + 6.02f + 6.0f, Wanted.m_ExpectedDb, kToleranceDb));
+        CHECK(!Run.PlaySilence(1));
+    }
+
+    // An echo after 100 ms, half as loud every time, mixed half and half. It ends when ten of them are 60 dB down.
+    CAkDelayFX Delay;
+    EffectRun Echo(Delay, MakeEffectSettings(0.1f, 50.0f, 50.0f, 0.0f, kOn, kOn));
+    CHECK(Echo.Play(1, true, [](uint32_t Frame) { return Frame == 10 ? 1.0f : 0.0f; }));
+    CHECK(Echo.PlaySilence(46) && !Echo.PlaySilence(1));
+    CHECK(Echo.m_Output[10] == 0.5f && Echo.m_Output[4810] == 0.5f && Echo.m_Output[9610] == 0.25f && Echo.m_Output[14410] == 0.125f);
+    CHECK(std::count(Echo.m_Output.begin(), Echo.m_Output.begin() + 14411, 0.0f) == 14411 - 4);
+
+    // A sine has its power 3 dB below its peak: 17 dB above the threshold, of which a ratio of four leaves a quarter.
+    CAkCompressorFX Compressor;
+    EffectRun Compressed(Compressor, MakeEffectSettings(-20.0f, 4.0f, 0.01f, 0.1f, 6.0f, kOn, kOff));
+    CHECK(Compressed.PlaySine(50, 1000.0f, 1.0f));
+    CHECK(IsWithin(Compressed.GetPeakDb(5), -16.99f * 0.75f + 6.0f, 0.2f));
+    CHECK(Compressed.PlaySine(50, 1000.0f, 0.05f));
+    CHECK(IsWithin(Compressed.GetPeakDb(5), -26.02f + 6.0f, kToleranceDb) && !Compressed.PlaySilence(1));
+
+    // Nothing gets past the limiter, not even the first peak of a sudden sound; it is late by the look-ahead for that.
+    CAkPeakLimiterFX Limiter;
+    EffectRun Limited(Limiter, MakeEffectSettings(-12.0f, 1000.0f, 0.01f, 0.1f, 0.0f, kOn, kOn));
+    CHECK(Limited.PlaySine(3, 1000.0f, 0.1f) && Limited.PlaySine(20, 1000.0f, 1.0f));
+    CHECK(Limited.m_Output[480] == 0.0f && IsWithin(Limited.m_Output[492], 0.1f, 0.001f));
+    CHECK(Limited.GetPeakDb(23) < -11.7f && IsWithin(Limited.GetPeakDb(5), -12.0f, kToleranceDb));
+    CHECK(!Limited.PlaySilence(1));
+
+    // The meter: half of full scale, held for half a second and then 10 dB down in every second, to the lowest value.
+    float Value = 0.0f;
+    uint32_t ValueId = 0;
+    static constexpr uint32_t kMeterId = 1234;
+    static constexpr uint32_t kBlocksPerHalfSecond = 24;
+    static constexpr float kBlockDb = 10.0f * EffectRun::kBlock / EffectRun::kRate;
+
+    {
+        CAkMeterFX Meter(
+            [&](uint32_t ParamId, float NewValue)
+            {
+                ValueId = ParamId;
+                Value = NewValue;
+            });
+        EffectRun Measured(Meter, MakeEffectSettings(0.0f, 1.0f, -48.0f, 0.0f, 0.5f, kOff, kOff, kOff, kMeterId));
+        CHECK(Value == -48.0f && ValueId == kMeterId);
+        CHECK(Measured.PlaySine(5, 1000.0f, 0.5f) && IsWithin(Value, -6.02f, kToleranceDb));
+        CHECK(Measured.PlaySilence(kBlocksPerHalfSecond - 1) && Value > -6.02f - 2.0f * kBlockDb);
+        const float Held = Value;
+        CHECK(Measured.PlaySilence(100) && IsWithin(Held - Value, 100.0f * kBlockDb, 2.5f * kBlockDb));
+        CHECK(!Measured.PlaySilence(120) && Value == -48.0f);
+        Meter.SetParam(CAkMeterFX::Param_Mode, 1.0f);
+        CHECK(Measured.PlaySine(30, 1000.0f, 0.5f) && IsWithin(Value, -9.03f, kToleranceDb));
+    }
+
+    CHECK(IsWithin(Value, -48.0f, kToleranceDb));
+
+    // The distortion: without filters and all of it the plain sound, it is that sound but for what lies below 40 Hz; the fuzz stays within
+    // its bounds, makes a quiet sound loud and leaves nothing at 0 Hz, though its curve is lopsided.
+    const auto MakeDistortion = [](float WetDryMix)
+    {
+        std::vector<uint8_t> Settings;
+
+        for (uint32_t Band = 0; Band < 6; ++Band)
+        {
+            const std::vector<uint8_t> Bytes = MakeEffectSettings(0u, 0.0f, 1000.0f, 1.0f, kOff);
+            Settings.insert(Settings.end(), Bytes.begin(), Bytes.end());
+        }
+
+        const std::vector<uint8_t> Bytes = MakeEffectSettings(3u, 50.0f, 50.0f, 0.0f, 0.0f, WetDryMix);
+        Settings.insert(Settings.end(), Bytes.begin(), Bytes.end());
+
+        return Settings;
+    };
+
+    CAkGuitarDistortionFX Clean;
+    EffectRun Unchanged(Clean, MakeDistortion(0.0f));
+    CHECK(Unchanged.PlaySine(20, 1000.0f, 0.5f) && IsWithin(Unchanged.GetPeakDb(5), -6.02f, kToleranceDb));
+
+    CAkGuitarDistortionFX Fuzz;
+    EffectRun Distorted(Fuzz, MakeDistortion(100.0f));
+    CHECK(Distorted.PlaySine(75, 1000.0f, 0.1f) && !Distorted.PlaySilence(1));
+    const auto LastSecond = Distorted.m_Output.end() - EffectRun::kBlock - EffectRun::kRate;
+    const double Sum = std::accumulate(LastSecond, LastSecond + EffectRun::kRate, 0.0);
+    CHECK(std::abs(Sum / EffectRun::kRate) < 0.0005 && Distorted.GetPeakDb(30) < 0.0f && Distorted.GetPeakDb(30) > -20.0f);
+}
+
 int main(void)
 {
     TestHash();
@@ -2601,6 +3092,10 @@ int main(void)
     TestSoundSource();
     TestSoundBuses();
     TestSoundLimits();
+    TestReverbs();
+    TestRoomVerb();
+    TestReverbChannels();
+    TestSoundEffects();
     TestSoundObjects();
     TestSoundFades();
     TestSoundValues();
