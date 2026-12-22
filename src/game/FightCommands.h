@@ -1,0 +1,166 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
+#include "game/ActionCommands.h"
+#include "game/DamageInfo.h"
+#include "game/HitStop.h"
+#include "game/WeaponSpec.h"
+
+namespace snow::command
+{
+
+/** @brief How fast the motions go, by how easy the weapon is for the player: 0x14067CD70 (read). */
+struct MotionSpeedBySwingLevel
+{
+    static constexpr uint32_t kType = 61;
+
+    uint32_t m_Type;
+    float m_Speeds[snow::WeaponSwingPackage::kLevels];
+};
+
+/** @brief How much the actor falls during the action. Class name from RTTI; 0x14067BD00 (read). */
+struct GravityControl
+{
+    static constexpr uint32_t kType = 84;
+
+    uint32_t m_Type;
+    float m_Rate;
+};
+
+/** @brief What may cut the action short, from now on. 0x1406982B0 (read). See snow::ActionCancel. */
+struct SetCancel
+{
+    static constexpr uint32_t kType = 105;
+
+    enum class Scope : uint8_t
+    {
+        Action = 0,
+        State = 1,
+        Nothing = 2, // the command does nothing
+    };
+
+    uint32_t m_Type;
+    uint8_t m_What;
+    uint8_t m_By;
+    uint8_t m_bValue;
+    Scope m_Scope;
+};
+
+/** @brief Where something of an action is: a hit or an effect. The names are ours; read in 0x140619A00. */
+struct ActionPlace
+{
+    enum class Owner : uint8_t
+    {
+        Actor = 0,
+        Waist = 1, // the actor's axes in the middle of its body
+        Bone = 2,
+        Part = 3, // one of the places of a player: PlayerPart
+    };
+
+    float m_Offset[3];       // along the owner's axes
+    float m_WeaponOffset[3]; // the same, but as parts of how long the weapon is
+    tp::fnd::RelPtr<char> m_Bone;
+    int32_t m_Part;
+    uint8_t m_bStays; // where it was in the first frame
+    Owner m_Owner;
+    uint8_t m_Filler22[2];
+    float m_FloorAbove;
+    float m_FloorBelow;
+    uint8_t m_bOnFloor;
+    uint8_t m_Unknown2D[3];
+    float m_Angles[3];
+    uint8_t m_Unknown3C[28];
+};
+
+static_assert(offsetof(ActionPlace, m_Bone) == 0x18 && offsetof(ActionPlace, m_Angles) == 0x30 && sizeof(ActionPlace) == 88);
+
+/** @brief What a blow does to whom it meets. The names are ours; read in 0x140371D40, 0x140537470 and 0x14036F9B0. */
+struct DamageHitSpec
+{
+    enum class Kind : uint8_t
+    {
+        First = 0,
+        Second = 1, // what most blows of a weapon are
+        Magic = 2,
+    };
+
+    float m_Unknown00;
+    float m_Interval; // so many frames later it counts as a new blow
+    float m_LifeRate; // of what the attacker is worth
+    float m_EnduranceRate;
+    float m_GuardRate;
+    LeastDamage m_Least; // +0x14
+    uint8_t m_Unknown20[32];
+    uint8_t m_bOneBlow; // +0x40, however long it lasts
+    uint8_t m_bOnlyOne; // DamageFlag_OnlyOne
+    uint8_t m_Unknown42[2];
+    Kind m_Kind;
+    uint8_t m_Strength; // +0x45, 1 middle, 2 heavy
+    uint8_t m_Unknown46[3];
+    uint8_t m_Bullets; // +0x49, 1 one of them, 2 all
+    uint8_t m_bSparesGuard;
+    uint8_t m_bNoDefence;
+    uint8_t m_bHitsAlways;
+    uint8_t m_bUnknown800; // the flag of that number
+    uint8_t m_AimsAt;      // +0x4E, 1 or 2: whoever the player aims at is asked first or spared; 1 also means that nobody else is asked
+    uint8_t m_bNoTeams;
+    float m_Size; // +0x50
+    float m_Extent[3];
+    float m_Ring; // +0x60
+    uint8_t m_bHasRing;
+    uint8_t m_Filler65[3];
+    float m_Bonus; // +0x68
+    uint8_t m_Unknown6C[8];
+    float m_OwnPush[3]; // +0x74, moves the attacker: metres, seconds, and degrees to either side
+    float m_ThrowForce; // +0x80
+    float m_Unknown84;
+    float m_ThrowAngles[3]; // +0x88, up, how much more or less, and to either side
+    uint8_t m_Throw;        // +0x94, 1 or 2: DamageFlag_Throws, DamageFlag_ThrowsFar
+    uint8_t m_Filler95[3];
+    HitStopSpec m_Stop; // +0x98
+};
+
+static_assert(offsetof(DamageHitSpec, m_bOneBlow) == 0x40 && offsetof(DamageHitSpec, m_Bullets) == 0x49);
+static_assert(offsetof(DamageHitSpec, m_Size) == 0x50 && offsetof(DamageHitSpec, m_Bonus) == 0x68);
+static_assert(offsetof(DamageHitSpec, m_ThrowForce) == 0x80 && offsetof(DamageHitSpec, m_Stop) == 0x98);
+
+/** @brief One hit of a blow, from now on. Class name from RTTI; 0x14067B1D0 (read). */
+struct DamageHit
+{
+    static constexpr uint32_t kType = 126;
+
+    uint32_t m_Type;
+    int32_t m_Id;    // by which EndDamageHit finds it
+    int32_t m_Group; // the hits of one group are one blow; 0 for none
+    uint8_t m_bForState;
+    uint8_t m_Filler0D[3];
+    ActionPlace m_Place;
+    DamageHitSpec m_Spec;
+};
+
+static_assert(offsetof(DamageHit, m_Place) == 0x10 && offsetof(DamageHit, m_Spec) == 0x68);
+
+/** @brief The end of the hits with an id, or of all. 0x14067B310 and 0x140561D30 (read). */
+struct EndDamageHit
+{
+    static constexpr uint32_t kType = 130;
+
+    uint32_t m_Type;
+    int32_t m_Id; // all when it is not above 0
+};
+
+} // namespace snow::command
+
+namespace snow
+{
+
+/** @brief Puts the commands for fighting into the table. */
+void AddFightHandlers(std::span<tp::fwk::ActionCommandExecutorBase::Handler> Handlers) noexcept;
+
+/** @brief Carries out a flag that has to do with fighting. False for any other. Part of 0x14069AAB0 (read). */
+bool RaiseFightFlag(ActorActionBody& Actor, const command::RaiseFlag& Raised) noexcept;
+
+} // namespace snow

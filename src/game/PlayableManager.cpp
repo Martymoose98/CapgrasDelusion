@@ -21,6 +21,7 @@ static constexpr const char* kSeedFile = "player_seed_app.bxon";    // 0x1412FE0
 static constexpr const char* kSpecFile = "player_spec_app.bxon";
 static constexpr const char* kBookFile = "book_spec_app.bxon";
 static constexpr const char* kStatusFile = "status_spec.bxon";
+static constexpr const char* kBattleFile = "battle_status_app.bxon";
 static constexpr const char* kActionFolder = "param/action/";
 static constexpr const char* kModelFolder = "snow/chara/";
 
@@ -128,6 +129,21 @@ static const char* GetModelName(const PlayerSeed& Seed, uint32_t Clothes) noexce
     const char* const pName = Seed.m_Models[Clothes < PlayerSeed::kClothes ? Clothes : 0].Get();
 
     return pName != nullptr && *pName != '\0' ? pName : Seed.m_Models[0].Get();
+}
+
+const PlayerCommonSpec* PlayableManager::FindCommonSpec(void) const noexcept
+{
+    capgras::ByteRange Bytes(nullptr, 0);
+    const auto* const pPackage = FindPayload<PlayerSpecPackage>(kSpecFile, Bytes);
+
+    return pPackage != nullptr ? &pPackage->m_Common : nullptr;
+}
+
+const BattleStatusSetting* PlayableManager::FindBattleSetting(void) const noexcept
+{
+    capgras::ByteRange Bytes(nullptr, 0);
+
+    return FindPayload<BattleStatusSetting>(kBattleFile, Bytes);
 }
 
 std::array<const PlayerParts*, 2> PlayableManager::FindParts(const PlayerSeed& Seed) const noexcept
@@ -266,6 +282,7 @@ bool PlayableManager::CreatePlayer(void)
         Made->SetDamageSpec(*pSpec);
     }
 
+    Made->SetCommonSpec(FindCommonSpec());
     GiveNumbers(*Made, FindStatusSpec(*pSeed));
 
     for (const auto& Pack : m_Actions)
@@ -334,11 +351,11 @@ void PlayableManager::SetDashesByItself(bool Value) noexcept
     }
 }
 
-void PlayableManager::SetInput(const PlayerInput& Input) noexcept
+void PlayableManager::SetInput(const PlayerInput& Input, float Seconds) noexcept
 {
     if (m_Player)
     {
-        m_Player->SetInput(Input);
+        m_Player->SetInput(Input, Seconds);
     }
 }
 

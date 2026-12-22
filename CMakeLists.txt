@@ -599,8 +599,12 @@ add_library(wwise STATIC
 target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 
 add_library(game STATIC
+    src/game/ActionCancel.cpp
+    src/game/ActionCancel.h
     src/game/ActionCommands.cpp
     src/game/ActionCommands.h
+    src/game/ActionDamage.cpp
+    src/game/ActionDamage.h
     src/game/ActionEffects.cpp
     src/game/ActionEffects.h
     src/game/ActionStateController.h
@@ -630,8 +634,12 @@ add_library(game STATIC
     src/game/AppSceneEnvironmentManager.h
     src/game/AssetManager.cpp
     src/game/AssetManager.h
+    src/game/AttackKey.cpp
+    src/game/AttackKey.h
     src/game/BackgroundScene.cpp
     src/game/BackgroundScene.h
+    src/game/BattleStatus.cpp
+    src/game/BattleStatus.h
     src/game/BgManager.cpp
     src/game/BgManager.h
     src/game/BattleGaugeWidget.cpp
@@ -727,6 +735,8 @@ add_library(game STATIC
     src/game/EventCaptionBoardWidget.h
     src/game/EventSceneText.cpp
     src/game/EventSceneText.h
+    src/game/FightCommands.cpp
+    src/game/FightCommands.h
     src/game/FlagPoints.cpp
     src/game/FlagPoints.h
     src/game/FootSteps.cpp
@@ -749,6 +759,8 @@ add_library(game STATIC
     src/game/GameWindows.h
     src/game/GroundMaterials.cpp
     src/game/GroundMaterials.h
+    src/game/HitStop.cpp
+    src/game/HitStop.h
     src/game/InfoWindow.cpp
     src/game/InfoWindow.h
     src/game/InputManager.cpp
@@ -792,6 +804,7 @@ add_library(game STATIC
     src/game/PlayerNeckController.cpp
     src/game/PlayerNeckController.h
     src/game/PlayerSpec.h
+    src/game/PlayerWishes.cpp
     src/game/QuestTable.cpp
     src/game/QuestTable.h
     src/game/RadioPlayer.cpp
@@ -852,6 +865,8 @@ add_library(game STATIC
     src/game/ScriptTable.h
     src/game/SnowBonePhysicsBinder.cpp
     src/game/SnowBonePhysicsBinder.h
+    src/game/SkipMan.cpp
+    src/game/SkipMan.h
     src/game/SnowEffectMan.cpp
     src/game/SnowEffectMan.h
     src/game/SoundGameObject.cpp
@@ -866,6 +881,8 @@ add_library(game STATIC
     src/game/StageFogs.h
     src/game/StageWind.cpp
     src/game/StageWind.h
+    src/game/StateActionAttack.cpp
+    src/game/StateActionAttack.h
     src/game/StateActionBase.h
     src/game/StateActionDrawn.cpp
     src/game/StateActionDrawn.h

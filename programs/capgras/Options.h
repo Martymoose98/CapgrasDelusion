@@ -60,6 +60,7 @@ struct Options
     bool m_bTakeFocus = true;
     bool m_bIsHidden = false; // the window is never shown, but everything is drawn
     bool m_bHasSound = true;
+    bool m_bHasScenes = true;
     std::string m_SoundFile; // in place of the speakers; empty for the speakers
 
     /** @brief What to write when the command line is not understood. */
