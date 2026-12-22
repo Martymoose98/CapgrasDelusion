@@ -431,8 +431,8 @@ private:
 
     bool m_bIsYawLimited = false;                                          // +0xAB30, the first of six
     float m_YawMiddle = 0.0f;                                              // +0xAB34, radians
-    lerp_parameter_rad m_YawRange = { 0.0f, 0.1f, 1e-4f, 1e-4f };          // +0xAB38, radians to either side
-    lerp_parameter_rad m_YawIntoRange = { 0.0f, 0.1f, 1e-4f, 1e-4f };      // +0x9E70
+    lerp_parameter_rad m_YawRange = { 0.0f, 0.1f, 0.0f, 0.0f };            // +0xAB38, radians to either side
+    lerp_parameter_rad m_YawIntoRange = { 0.0f, 0.1f, 0.0f, 0.0f };        // +0x9E70
     lerp_parameter<float> m_LowestPitch = { -180.0f, 0.1f, 1e-3f, 1e-3f }; // +0xAF20, degrees, the first of six: a script's
     lerp_parameter<float> m_HighestPitch = { 180.0f, 0.1f, 1e-3f, 1e-3f }; // +0xB348
 

@@ -782,34 +782,27 @@ void CSnowCamera::StartForAction(snow::ActionLayer Layer, const CVector& Value, 
 
 void CSnowCamera::EndForAction(snow::ActionLayer Layer, const LerpOption& Option) noexcept
 {
-    const auto End = [&Option](auto& Layers, size_t Index)
-    {
-        if (Layers.IsOn(Index))
-        {
-            Layers.End(Index, Option);
-        }
-    };
-
+    // As in retail, a layer that the player's hands have ended goes back once more, from where it was then.
     switch (Layer)
     {
     case snow::ActionLayer::View:
-        End(m_View, View_Action);
+        m_View.End(View_Action, Option);
         break;
 
     case snow::ActionLayer::Distance:
-        End(m_Distance, Distance_Action);
+        m_Distance.End(Distance_Action, Option);
         break;
 
     case snow::ActionLayer::FollowRate:
-        End(m_FollowRate, kRateOfAction);
+        m_FollowRate.End(kRateOfAction, Option);
         break;
 
     case snow::ActionLayer::HeightRate:
-        End(m_HeightRate, kRateOfAction);
+        m_HeightRate.End(kRateOfAction, Option);
         break;
 
     case snow::ActionLayer::Offset:
-        End(m_TargetOffset, Offset_Action);
+        m_TargetOffset.End(Offset_Action, Option);
         break;
 
     case snow::ActionLayer::Pitch:
@@ -1078,7 +1071,10 @@ void CSnowCamera::SwingAfter(const snow::ActorActionBody& Actor, float Seconds) 
     const snow::MoveMode Mode = Actor.GetController().m_Mode;
     const bool Goes = Mode == snow::MoveMode::Walk || Mode == snow::MoveMode::Run || Mode == snow::MoveMode::Dash;
 
-    if (Param.m_Delay <= 0.0f || !Goes || m_bIsTurnedByHand || !IsWithinLimits())
+    const bool IsTurnedByOthers = std::any_of(m_Turners.begin() + Turner_Swing + 1, m_Turners.end(),
+                                              [](const Turner& Each) { return Each.m_Yaw.m_bIsOn || Each.m_Pitch.m_bIsOn; });
+
+    if (Param.m_Delay <= 0.0f || !Goes || m_bIsTurnedByHand || IsTurnedByOthers || !IsWithinLimits())
     {
         EndSwing(m_YawSwing, m_Turners[Turner_Swing].m_Yaw);
         EndSwing(m_PitchSwing, m_Turners[Turner_Swing].m_Pitch);
