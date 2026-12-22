@@ -7,10 +7,13 @@
 #include "game/ActorMan.h"
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
+#include "game/CAudioMan.h"
 #include "game/CLightMan.h"
 #include "game/CScriptMan.h"
 #include "game/EnvironmentAreas.h"
+#include "game/GroundMaterials.h"
 #include "game/PlayableManager.h"
+#include "game/ScriptSounds.h"
 #include "game/StageEnvironmentManager.h"
 
 static constexpr int32_t kFirstEntrance = 1; // 0x140414AE0: also for 0
@@ -60,8 +63,12 @@ void CGameTask::Update(float DeltaSeconds)
         if (m_Entrance)
         {
             snow::PlayableManager::GetInstance().LoadFiles();
+            snow::GroundMaterials::GetInstance().LoadFiles();
             CScriptMan::GetInstance().Load(m_MapName.c_str());
         }
+
+        ScriptSounds::GetInstance().LoadFiles();
+        m_SoundPreview.Load(m_MapName);
 
         capgras::NotBuilt(0x1400720C0, "AppSceneEnvironmentManager's part of loading a map: sky and clouds");
         m_Step = Step::LevelLoaded;
@@ -102,7 +109,8 @@ void CGameTask::Update(float DeltaSeconds)
 
     case Step::MeshesLoaded:
         // Where retail waits for the meshes was not seen; it does without those that are not there.
-        if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading())
+        if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading() &&
+            !ScriptSounds::GetInstance().IsLoading() && !m_SoundPreview.IsLoading())
         {
             BeginMap();
             m_Step = Step::MapLeft;
@@ -113,6 +121,7 @@ void CGameTask::Update(float DeltaSeconds)
     case Step::MapLeft:
         capgras::NotBuilt(0x14070D9B0, "CGameTask::Update: all of a frame of the game but its actors");
         UpdateActors(DeltaSeconds);
+        ScriptSounds::GetInstance().Update(CAudioMan::GetInstance().GetListenerPosition());
 
         if (m_bIsEndRequested)
         {
@@ -141,6 +150,11 @@ void CGameTask::BeginMap(void)
     {
         PlacePlayer();
     }
+
+    // 0x140415710 (read): the level's sounds, then the script.
+    CAudioMan::GetInstance().BeginMap();
+    ScriptSounds::GetInstance().BeginMap(m_MapName);
+    m_SoundPreview.Begin();
 }
 
 /** @brief What 0x14070F310, 0x140414AE0 and 0x14070FDE0 (read) do for the player. */
@@ -177,6 +191,16 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     Players.UpdateModel(DeltaSeconds);
     Actors.Execute(DeltaSeconds);
     Actors.Update(DeltaSeconds);
+
+    for (const std::unique_ptr<CActor>& Actor : Actors.GetActors())
+    {
+        Actor->UpdateSound();
+    }
+
+    if (snow::ActorPlayable* const pPlayer = Players.GetPlayer())
+    {
+        pPlayer->UpdateSound();
+    }
 }
 
 void CGameTask::Draw(void)
@@ -188,6 +212,10 @@ void CGameTask::Draw(void)
 /** @brief The part of 0x1407103A0 (read) that has to do with the level. */
 void CGameTask::ReleaseMap(void)
 {
+    m_SoundPreview.End();
+    ScriptSounds::GetInstance().EndMap();
+    CAudioMan::GetInstance().EndMap();
+
     // Retail keeps the player for the next map unless somebody else is played there.
     snow::PlayableManager::GetInstance().RemovePlayer();
     ActorMan::GetInstance().DeleteAll();

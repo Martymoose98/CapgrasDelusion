@@ -128,6 +128,8 @@ static void ApplySoundSettings(const GameSaveDataManager& Saves)
 
     if (const SystemSaveData* System = Saves.GetSystemData())
     {
+        // 0x140052E98 (read); that the number there is the save's is inferred.
+        TaskSound::GetInstance().SetVoiceLanguage(System->m_VoiceLanguage != 0 ? "english(us)" : "japanese(jp)");
         TaskSound::GetInstance().SetVolumes(static_cast<float>(System->m_MusicVolume) / kFullVolume,
                                             static_cast<float>(System->m_EffectVolume) / kFullVolume,
                                             static_cast<float>(System->m_SystemVolume) / kFullVolume,
@@ -166,6 +168,7 @@ public:
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
         SetSound(Chosen.m_bHasSound);
+        TaskSound::GetInstance().SetOutputFile(Chosen.m_SoundFile);
     }
 
     bool HasFailed(void) const noexcept

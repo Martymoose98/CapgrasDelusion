@@ -4,11 +4,11 @@
 #include <iterator>
 
 #include "capgras/Log.h"
+#include "game/CAudioMan.h"
 #include "libtp/fwk/ResourceManager.h"
 
 static constexpr const char* kSoundFolder = "data/sound/";
 static constexpr const char* kProgramName = "NieR Replicant ver.1.22474487139.exe";
-static constexpr const char* kVoiceLanguage = "english(us)"; // the title has no voices; retail asks its settings
 static constexpr const char* kStartMusicEvent = "music_init";
 static constexpr const char* kStopMusicEvent = "music_stop";
 static constexpr const char* kMusicFader = "BGM_Fader";
@@ -17,7 +17,14 @@ static constexpr const char* kVolumeNames[] = { "BGM_MASTER", "SE_MASTER", "SYS_
 // Retail numbers its objects from 0x10000000 on (0x1407C8B20, read) and takes one from a pool for every effect; ours has one for all.
 static constexpr AkGameObjectId kGlobalObject = 0x10000000;
 static constexpr AkGameObjectId kEffectObject = 0x10000001;
+static constexpr AkGameObjectId kFirstObject = 0x10000002;
+static constexpr AkGameObjectId kListenerObject = 10; // the first of eight; the others are not used by the game's own side (read)
 static constexpr AkGameObjectId kMusicObject = 20;
+
+static uint32_t ToMilliseconds(float Seconds) noexcept
+{
+    return static_cast<uint32_t>(std::max(Seconds, 0.0f) * static_cast<float>(kAkMillisecondsPerSecond));
+}
 
 TaskSound& TaskSound::GetInstance(void)
 {
@@ -36,8 +43,13 @@ bool TaskSound::OnInitialize(State)
         AkInitSettings Settings;
         Settings.m_SoundFolder = m_GameFolder + kSoundFolder;
         Settings.m_ProgramPath = m_GameFolder + kProgramName;
-        Settings.m_Language = kVoiceLanguage;
+        Settings.m_Language = m_VoiceLanguage;
+        Settings.m_OutputFile = m_OutputFile;
         m_Engine.Init(Settings);
+        m_bIsRunning = true;
+        m_NextObject = kFirstObject;
+        m_Engine.RegisterGameObject(kListenerObject, "Listener(Default).0");
+        m_Engine.SetDefaultListener(kListenerObject);
         m_Engine.RegisterGameObject(kGlobalObject, "audio_global_obj");
         m_Engine.RegisterGameObject(kEffectObject, "effects");
         m_Engine.RegisterGameObject(kMusicObject, "BGM ch.0");
@@ -56,8 +68,10 @@ bool TaskSound::OnInitialize(State)
 
 bool TaskSound::OnFinalize(void)
 {
+    CAudioMan::GetInstance().Finalize();
     m_Engine.Term();
     m_List.Reset();
+    m_bIsRunning = false;
     m_bIsReady = false;
 
     return true;
@@ -81,7 +95,76 @@ void TaskSound::OnPostUpdate(const tp::fwk::FrameInfo& Frame)
         }
     }
 
+    CAudioMan::GetInstance().Update();
     m_Engine.RenderAudio();
+}
+
+// ---- Objects and events ----------------------------------------------------------------------------------------------------------
+
+static AkVector ToEngine(const tp::K_MATH::CVector& Vector) noexcept
+{
+    return { -Vector.m_X, Vector.m_Y, Vector.m_Z };
+}
+
+AkGameObjectId TaskSound::CreateObject(const char* Name)
+{
+    if (!m_bIsRunning)
+    {
+        return kAkInvalidGameObject;
+    }
+
+    m_Engine.RegisterGameObject(m_NextObject, Name);
+
+    return m_NextObject++;
+}
+
+void TaskSound::RemoveObject(AkGameObjectId ObjectId)
+{
+    if (m_bIsRunning && ObjectId != kAkInvalidGameObject)
+    {
+        m_Engine.UnregisterGameObject(ObjectId);
+    }
+}
+
+void TaskSound::PlaceObject(AkGameObjectId ObjectId, const tp::K_MATH::CVector& Position, const tp::K_MATH::CVector& Front,
+                            const tp::K_MATH::CVector& Up)
+{
+    if (m_bIsRunning && ObjectId != kAkInvalidGameObject)
+    {
+        m_Engine.SetPosition(ObjectId, { ToEngine(Front), ToEngine(Up), ToEngine(Position) });
+    }
+}
+
+void TaskSound::PlaceListener(const tp::K_MATH::CVector& Position, const tp::K_MATH::CVector& Front, const tp::K_MATH::CVector& Up)
+{
+    PlaceObject(kListenerObject, Position, Front, Up);
+}
+
+AkPlayingId TaskSound::PostEvent(uint32_t EventId, AkGameObjectId ObjectId)
+{
+    return m_bIsRunning ? m_Engine.PostEvent(EventId, ObjectId) : kAkInvalidPlayingId;
+}
+
+void TaskSound::PostGlobalEvent(const char* Name)
+{
+    PostEvent(AkGetIdFromString(Name), kGlobalObject);
+}
+
+void TaskSound::StopEvent(uint32_t EventId, AkGameObjectId ObjectId, AkPlayingId PlayingId, float Seconds)
+{
+    if (m_bIsRunning)
+    {
+        m_Engine.ExecuteActionOnEvent(EventId, AkActionKind::Stop, ObjectId, ToMilliseconds(Seconds), AkCurveInterpolation::Linear,
+                                      PlayingId);
+    }
+}
+
+void TaskSound::SetValue(const char* Name, float Value, float Seconds, AkGameObjectId ObjectId)
+{
+    if (m_bIsRunning)
+    {
+        m_Engine.SetRTPCValue(AkGetIdFromString(Name), Value, ObjectId, ToMilliseconds(Seconds));
+    }
 }
 
 void TaskSound::SetVolumes(float Music, float Effects, float System, float Voices)
@@ -96,9 +179,7 @@ void TaskSound::SetVolumes(float Music, float Effects, float System, float Voice
 
 void TaskSound::PlaySe(uint32_t Number)
 {
-    const uint32_t EventId = m_bIsReady ? m_Numbers.FindEffect(Number) : 0;
-
-    if (EventId != 0)
+    if (const uint32_t EventId = FindEffect(Number); EventId != 0)
     {
         m_Engine.PostEvent(EventId, kEffectObject);
     }

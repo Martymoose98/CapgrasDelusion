@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "capgras/Log.h"
+#include "game/TaskSound.h"
 
 using tp::K_MATH::CMatrix;
 using tp::K_MATH::CVector;
@@ -162,4 +163,33 @@ void CActor::Die(void) noexcept
     static constexpr int32_t kDeadFrames = 5;
 
     m_DeadFrames = kDeadFrames;
+}
+
+// ---- What is heard of it ---------------------------------------------------------------------------------------------------------
+
+SoundHandle CActor::PlaySe(const char* Name, float Volume, float Seconds)
+{
+    if (!TaskSound::GetInstance().IsRunning())
+    {
+        return {};
+    }
+
+    if (!m_pSound)
+    {
+        m_pSound = std::make_unique<tp::sound::GameObject>("ActorSoundObject");
+        UpdateSound();
+    }
+
+    return CAudioMan::GetInstance().PlaySe(Name, *m_pSound, Volume, Seconds);
+}
+
+void CActor::UpdateSound(void)
+{
+    static constexpr int kUpColumn = 1;
+    static constexpr int kFrontColumn = 2;
+
+    if (m_pSound)
+    {
+        m_pSound->SetPosition(GetPosition(), m_Matrix.GetColumn(kFrontColumn), m_Matrix.GetColumn(kUpColumn));
+    }
 }

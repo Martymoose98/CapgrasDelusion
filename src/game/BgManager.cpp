@@ -10,6 +10,7 @@
 #include "capgras/ByteRange.h"
 #include "capgras/Log.h"
 #include "game/AssetManager.h"
+#include "game/CAudioMan.h"
 #include "game/CLightMan.h"
 #include "game/EnvironmentAreas.h"
 #include "libtp/fnd/Text.h"
@@ -314,8 +315,16 @@ void BgManager::AddRecord(uint8_t Group, const LevelRecord& Record)
         break;
 
     case LevelRecordType::Sound:
-        capgras::NotBuilt(0x1403C90A0, "CAudioMan's list of the sounds that come from places in a level");
+    {
+        const auto& Source = static_cast<const LevelSound&>(Record);
+
+        if (!CAudioMan::GetInstance().AddEnvironmentSound(Source.m_Number, Source.m_Position, Source.m_Volume))
+        {
+            capgras::Log("a level has more than %zu sounds in places", CAudioMan::kMaxEnvironmentSounds);
+        }
+
         break;
+    }
 
     case LevelRecordType::EventBox:
     case LevelRecordType::EventCylinder:

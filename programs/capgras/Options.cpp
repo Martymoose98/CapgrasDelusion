@@ -149,8 +149,8 @@ const char* Options::GetUsage(void) noexcept
            "point of the map's script (1 is where most are entered): nierB, or the --player nierT, nierY, nierF or kaineE.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
-           "For tests: [--hidden] [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>]\n"
-           "           [--capture-frame <number>] [--d3d-debug] [--keys <frame>:up|down|left|right|enter|escape,...]";
+           "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
+           "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--keys <frame>:up|down|left|right|enter|escape,...]";
 }
 
 bool Options::Parse(int32_t Count, char** Arguments)
@@ -237,6 +237,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--game")
     {
         m_GameFolder = std::string(Value) + "/";
+    }
+    else if (Name == "--sound-file")
+    {
+        m_SoundFile = Value;
     }
     else if (Name == "--texture")
     {
