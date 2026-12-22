@@ -230,7 +230,7 @@ struct LevelEventBox : LevelRecord
     tp::K_MATH::CVector m_Angles; // degrees
     tp::K_MATH::CVector m_HalfSize;
     float m_DebugColor[4];
-    uint8_t m_Unknown40;
+    uint8_t m_bHeightCounts; // else the place reaches up and down for ever
     uint8_t m_Filler[3];
 };
 
@@ -240,10 +240,10 @@ struct LevelEventCylinder : LevelRecord
     uint32_t m_Number;
     tp::K_MATH::CVector m_Position;
     tp::K_MATH::CVector m_Angles; // degrees
-    float m_Radius_maybe;
-    float m_HalfHeight_maybe;
+    float m_Radius;
+    float m_HalfHeight;
     float m_DebugColor[4];
-    uint8_t m_Unknown3C;
+    uint8_t m_bHeightCounts;
     uint8_t m_Filler[3];
 };
 

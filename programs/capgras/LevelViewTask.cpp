@@ -12,6 +12,7 @@
 #include "game/ActorMan.h"
 #include "game/BgManager.h"
 #include "game/CGameTask.h"
+#include "game/CScriptMan.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/InputManager.h"
@@ -333,7 +334,14 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
                 snow::PlayableManager::GetInstance().Choose(m_ModelChoice.m_Player, 0);
             }
 
-            Game.LoadMap(m_MapName.c_str(), m_ModelChoice.m_Entrance);
+            if (m_ModelChoice.m_bRunsScript)
+            {
+                CScriptMan::GetInstance().StartPhase(m_MapName.c_str(), m_ModelChoice.m_Entrance.value_or(0));
+            }
+            else
+            {
+                Game.LoadMap(m_MapName.c_str(), m_ModelChoice.m_Entrance);
+            }
         }
 
         if (!m_ModelChoice.m_PackName.empty())
@@ -342,7 +350,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         }
     }
 
-    m_bHasFailed = m_bHasFailed || Game.HasFailed();
+    m_bHasFailed = m_bHasFailed || Game.HasFailed() || CScriptMan::GetInstance().HasFailed();
 
     if (m_bHasFailed)
     {
@@ -382,7 +390,15 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         UpdateEnvironment(Frame.m_DeltaSeconds);
     }
 
+    CScriptMan::GetInstance().Update(Frame.m_DeltaSeconds);
     Game.Update(Frame.m_DeltaSeconds);
+
+    // A script has asked for the next map; this one has just gone.
+    if (m_bIsCollected && m_ModelChoice.m_bRunsScript && !Game.IsMapRunning())
+    {
+        m_Background.Clear();
+        m_bIsCollected = false;
+    }
 
     if (m_bIsCollected)
     {
