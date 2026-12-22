@@ -232,7 +232,8 @@ nowhere beyond 300 m.
 
 Checked against the game's own functions in an emulator: the panning of sounds with one, two and six channels on two, six and eight
 speakers, in 840 cases of place, spread and focus, is the same within 0.00004, mostly within 0.000001; what is set by hand, distances and
-angles are equal.
+angles are equal. All 282 attenuations, read and followed by the game's code at 40 distances each, give the same volumes, filters and
+spreads within 0.0000002 of the whole range.
 
 ## Effects
 

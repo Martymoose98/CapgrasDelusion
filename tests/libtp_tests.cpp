@@ -18,6 +18,7 @@
 #include <random>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #define ZSTD_STATIC_LINKING_ONLY // ZSTD_estimateDStreamSize
@@ -31,7 +32,6 @@
 #include "game/CActor.h"
 #include "game/CHandleMan.h"
 #include "game/CModelMotionManager.h"
-#include "game/CScriptMan.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
 #include "game/CollisionWorld.h"
@@ -40,8 +40,8 @@
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/LevelWorkID.h"
-#include "game/LuaProgram.h"
 #include "game/PathSounds.h"
+#include "game/ScriptCommands.h"
 #include "game/ScriptTable.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
@@ -1541,123 +1541,53 @@ static void TestSoundSpace(void)
     CHECK(IsOnRight && Output[1] > 0.0f);
 }
 
-/** @brief Answers a script's calls and writes them down. */
-class RecordingScriptHost final : public LuaRunner::Host
+/** @brief Calls one of the scripts' commands about sound with numbers. */
+static int32_t CallSoundCommand(std::string_view Name, std::initializer_list<double> Numbers)
 {
-public:
-    LuaProgram::Value Call(std::string_view Name, std::span<const LuaProgram::Value> Arguments) override
-    {
-        m_Calls.emplace_back(Name, GetNumber(Arguments, 0, -1.0));
+    const std::span<const ScriptCommand> Commands = GetSoundCommands();
+    const auto Found = std::find_if(Commands.begin(), Commands.end(), [Name](const ScriptCommand& Entry) { return Entry.m_pName == Name; });
 
-        return Name == "_GetFlag" ? m_Flag : 0.0;
+    CHECK(Found != Commands.end());
+
+    if (Found == Commands.end())
+    {
+        return 0;
     }
 
-    std::vector<std::pair<std::string, double>> m_Calls;
-    double m_Flag = 0.0;
-};
+    ScriptCall Call;
 
-/** @brief A program as Lua 5.0 compiles it: "function Set() if _GetFlag(7) == 1 then _A(3) else _B(4) end end". */
-static void TestScriptProgram(void)
+    for (const double Number : Numbers)
+    {
+        Call.m_Arguments.m_Values[Call.m_Arguments.m_Count++].SetNumber(Number);
+    }
+
+    Found->m_pFunction(Call);
+
+    return Call.m_Answers.m_Count != 0 ? Call.m_Answers[0].GetInt() : 0;
+}
+
+/** @brief What scripts are told about the music, which they are told without sound as well. */
+static void TestSoundCommands(void)
 {
-    enum Opcode : uint32_t
-    {
-        LoadConstant = 1,
-        GetGlobal = 5,
-        SetGlobal = 7,
-        NewTable = 10,
-        Jump = 20,
-        Equal = 21,
-        Call = 25,
-        Return = 27,
-        SetList = 31,
-        Closure = 34,
-    };
+    CHECK(CallSoundCommand("_GetPlayBgm", {}) == -1);
+    CallSoundCommand("_PlayBgmSetVolume", { 100026, 0.8, 0, 0, 5, 1, 5, 0, 5, 0, 5 });
+    CHECK(CallSoundCommand("_GetPlayBgm", {}) == 100026);
+    CallSoundCommand("_PlayBgm", { 100120, 1, 0 });
+    CHECK(CallSoundCommand("_GetPlayBgm", {}) == 100120);
+    CallSoundCommand("_StopBgm", { 1 });
+    CHECK(CallSoundCommand("_GetPlayBgm", {}) == -1);
 
-    static constexpr uint32_t kFirstConstant = 250;
-    static constexpr uint32_t kNoJump = 131071;
+    CHECK(CallSoundCommand("_IsAutomataBgmMode", { 0 }) == 0);
+    CallSoundCommand("_SetAutomataBgmMode", { 1 });
+    CHECK(CallSoundCommand("_IsAutomataBgmMode", { 0 }) == 1);
+    CallSoundCommand("_SetAutomataBgmMode", { 0 });
 
-    const auto Three = [](Opcode What, uint32_t A, uint32_t B, uint32_t C) { return What | A << 24 | B << 15 | C << 6; };
-    const auto Two = [](Opcode What, uint32_t A, uint32_t Both) { return What | A << 24 | Both << 6; };
-
-    struct Part
-    {
-        std::vector<LuaProgram::Value> m_Constants;
-        std::vector<uint32_t> m_Code;
-    };
-
-    const Part Inner = { { std::string("_GetFlag"), 7.0, 1.0, std::string("_A"), 3.0, std::string("_B"), 4.0 },
-                         { Two(GetGlobal, 0, 0), Two(LoadConstant, 1, 1), Three(Call, 0, 2, 2), Three(Equal, 0, 0, kFirstConstant + 2),
-                           Two(Jump, 0, kNoJump + 4), Two(GetGlobal, 0, 3), Two(LoadConstant, 1, 4), Three(Call, 0, 2, 1),
-                           Two(Jump, 0, kNoJump + 3), Two(GetGlobal, 0, 5), Two(LoadConstant, 1, 6), Three(Call, 0, 2, 1),
-                           Three(Return, 0, 1, 0) } };
-    // Around it a list of nothing, as the programs of the maps have some.
-    const Part Outer = { { std::string("Set"), std::string("List") },
-                         { Two(NewTable, 0, 0), Two(SetList, 0, 0), Two(SetGlobal, 0, 1), Two(Closure, 0, 0), Two(SetGlobal, 0, 0),
-                           Three(Return, 0, 1, 0) } };
-
-    SoundRecord Bytes;
-
-    for (const uint8_t Byte : std::initializer_list<uint8_t>{ 0x1B, 'L', 'u', 'a', 0x50, 1, 4, 4, 4, 6, 8, 9, 9, 8 })
-    {
-        Bytes.Put(Byte);
-    }
-
-    Bytes.Put(3.14159265358979323846E7);
-
-    const auto PutText = [&Bytes](const std::string& Text)
-    {
-        Bytes.Put(static_cast<uint32_t>(Text.size() + 1));
-        std::for_each(Text.begin(), Text.end(), [&Bytes](char Letter) { Bytes.Put(Letter); });
-        Bytes.Put('\0');
-    };
-
-    const auto PutConstants = [&Bytes, &PutText](const Part& Function)
-    {
-        // No name and line of the source; nothing from outside, no parameters, a few registers; no lines and no names.
-        Bytes.Put(0u).Put(0u).Put<uint8_t>(0).Put<uint8_t>(0).Put<uint8_t>(0).Put<uint8_t>(4).Put(0u).Put(0u).Put(0u);
-        Bytes.Put(static_cast<uint32_t>(Function.m_Constants.size()));
-
-        for (const LuaProgram::Value& Constant : Function.m_Constants)
-        {
-            if (const double* const pNumber = std::get_if<double>(&Constant))
-            {
-                Bytes.Put<uint8_t>(3).Put(*pNumber);
-            }
-            else
-            {
-                Bytes.Put<uint8_t>(4);
-                PutText(std::get<std::string>(Constant));
-            }
-        }
-    };
-
-    const auto PutCode = [&Bytes](const Part& Function)
-    {
-        Bytes.Put(static_cast<uint32_t>(Function.m_Code.size()));
-        std::for_each(Function.m_Code.begin(), Function.m_Code.end(), [&Bytes](uint32_t Instruction) { Bytes.Put(Instruction); });
-    };
-
-    PutConstants(Outer);
-    Bytes.Put(1u);
-    PutConstants(Inner);
-    Bytes.Put(0u);
-    PutCode(Inner);
-    PutCode(Outer);
-
-    const std::optional<LuaProgram> Program = LuaProgram::Read(Bytes.GetBytes());
-    CHECK(Program.has_value() && !LuaProgram::Read(std::span(Bytes.GetBytes()).first(Bytes.GetBytes().size() - 1)));
-
-    if (!Program)
-    {
-        return;
-    }
-
-    RecordingScriptHost Game;
-    LuaRunner Runner(*Program, Game);
-    CHECK(Runner.Start() && Runner.Has("Set") && !Runner.Call("Unset"));
-    CHECK(Runner.Call("Set") && Game.m_Calls.size() == 2 && Game.m_Calls[1] == std::pair(std::string("_B"), 4.0));
-    Game.m_Flag = 1.0;
-    CHECK(Runner.Call("Set") && Game.m_Calls.back() == std::pair(std::string("_A"), 3.0));
+    // Slots and lines that are not there, and nobody who could play them.
+    CallSoundCommand("_PlaySe", { 88001, 8, 1, 0 });
+    CallSoundCommand("_PlaySe3D", { 88001, -1, 1, 0, 1, 2, 3 });
+    CallSoundCommand("_StopSe", { 9, 0 });
+    CallSoundCommand("_StartPathSound", { 1, 88097, 3 });
+    CallSoundCommand("_StopPathSound", { 0, -1 });
 }
 
 /** @brief A point of a file with lines, and the numbers of its neighbours behind it. */
@@ -5142,8 +5072,8 @@ int main(void)
     TestSoundBuses();
     TestSoundLimits();
     TestSoundSpace();
-    TestScriptProgram();
     TestSoundPaths();
+    TestSoundCommands();
     TestReverbs();
     TestRoomVerb();
     TestReverbChannels();

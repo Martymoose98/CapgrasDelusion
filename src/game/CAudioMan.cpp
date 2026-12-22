@@ -127,6 +127,16 @@ void CAudioMan::SetPosition(SoundHandle Which, const CVector& Position)
     }
 }
 
+void CAudioMan::SetVolume(SoundHandle Which, float Volume, float Seconds)
+{
+    const Sound* Found = Find(Which);
+
+    if (Found != nullptr && Found->m_Pooled)
+    {
+        Found->m_Pooled->SetVolume(Volume, Seconds);
+    }
+}
+
 void CAudioMan::Stop(SoundHandle Which, float Seconds)
 {
     if (const Sound* Found = Find(Which))

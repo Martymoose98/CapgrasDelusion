@@ -45,11 +45,17 @@ public:
     /** @brief 0x1403CA720 (read): turns the fader down frame by frame, then stops the music. */
     void StopBgm(float Seconds);
 
+    /** @brief The number of the music, until it has faded out; -1 for none. 0x1403C9EE0 (read). */
+    int32_t GetBgm(void) const noexcept { return m_PlayingBgm != 0 ? static_cast<int32_t>(m_PlayingBgm) : -1; }
+
     /** @brief The event of a voice; 0 without sound, and for a line that nobody speaks. */
     uint32_t FindVoice(const char* Name) const { return m_bIsReady ? m_Numbers.FindVoice(Name) : 0; }
 
     /** @brief The voices as the packages name them: "english(us)" or "japanese(jp)". Before the engine starts. */
     void SetVoiceLanguage(const std::string& Language) { m_VoiceLanguage = Language; }
+
+    /** @brief A group of states and the one that shall be on, by their names. 0x1407CB240 (read). */
+    void SetState(const char* Group, const char* State);
 
     // The engine for tp::sound::GameObject and CAudioMan. All of it does nothing without sound.
 
@@ -78,6 +84,9 @@ public:
     void SetValue(const char* Name, float Value, float Seconds, AkGameObjectId ObjectId = kAkInvalidGameObject);
 
 private:
+    /** @brief The event of the music that shall play, if there is a list to find it in. */
+    void StartBgm(void);
+
     std::string m_GameFolder;
     std::string m_OutputFile;
     std::string m_VoiceLanguage = "english(us)"; // retail starts with it as well (0x1407C8B20, read)
@@ -85,7 +94,7 @@ private:
     snow::SoundMap m_Numbers;
     CAkAudioMgr m_Engine;
     AkGameObjectId m_NextObject = 0; // 0x145146F20
-    uint32_t m_PlayingBgm = 0;
+    uint32_t m_PlayingBgm = 0; // until it has faded out
     bool m_bIsFadingOut = false; // +0x13888
     float m_FadeSeconds = 0.0f;  // +0x13880
     float m_FadeElapsed = 0.0f;  // +0x13884

@@ -100,9 +100,10 @@ float AkEvaluateCurve(const std::vector<AkRtpcPoint>& Points, float Value) noexc
         return 0.0f;
     }
 
-    if (Value <= Points.front().m_From || Value >= Points.back().m_From)
+    // On the first point itself the curve counts already (0x140981080, read), and an S curve begins a little beside its point.
+    if (Value < Points.front().m_From || Value >= Points.back().m_From)
     {
-        return Value <= Points.front().m_From ? Points.front().m_To : Points.back().m_To;
+        return Value < Points.front().m_From ? Points.front().m_To : Points.back().m_To;
     }
 
     const auto IsBeyond = [Value](const AkRtpcPoint& Point) { return Point.m_From > Value; };

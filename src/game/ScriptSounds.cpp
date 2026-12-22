@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <cctype>
 
+#include "capgras/Log.h"
 #include "game/AssetManager.h"
-#include "game/TaskSound.h"
 #include "libtp/res/ResFile.h"
 #include "libtp/res/ResourcePack.h"
 
@@ -55,7 +55,6 @@ void ScriptSounds::EndMap(void)
     m_Slots = {};
     m_PathSounds.clear();
     m_Paths = {};
-    m_Music = 0;
 }
 
 void ScriptSounds::Update(const tp::K_MATH::CVector& Listener)
@@ -77,6 +76,7 @@ void ScriptSounds::PlaySe(uint32_t Number, size_t Slot, float Volume, float Seco
 
     if (const SoundHandle Sound = CAudioMan::GetInstance().PlaySe(Number, pPosition, Volume, Seconds))
     {
+        std::erase_if(m_Slots[Slot], [](SoundHandle Old) { return !CAudioMan::GetInstance().IsPlaying(Old); });
         m_Slots[Slot].push_back(Sound);
     }
 }
@@ -96,16 +96,15 @@ void ScriptSounds::StopSe(size_t Slot, float Seconds)
     m_Slots[Slot].clear();
 }
 
-size_t ScriptSounds::GetPlayingCount(void) const noexcept
+void ScriptSounds::SetSeVolume(size_t Slot, float Volume, float Seconds)
 {
-    size_t Count = 0;
-
-    for (const std::vector<SoundHandle>& Slot : m_Slots)
+    if (Slot < kSlots)
     {
-        Count += Slot.size();
+        for (const SoundHandle Sound : m_Slots[Slot])
+        {
+            CAudioMan::GetInstance().SetVolume(Sound, Volume, Seconds);
+        }
     }
-
-    return Count;
 }
 
 bool ScriptSounds::StartPathSound(int32_t Line, uint32_t FirstNumber, int32_t Count)
@@ -114,9 +113,11 @@ bool ScriptSounds::StartPathSound(int32_t Line, uint32_t FirstNumber, int32_t Co
 
     if (!m_Paths.HasLine(Line) || Count <= 0)
     {
+        capgras::Log("the level has no line %d for sound %u", Line, FirstNumber);
         return false;
     }
 
+    capgras::Log("sound %u lies along line %d of the level", FirstNumber, Line);
     m_PathSounds.emplace_back(Line, FirstNumber, static_cast<size_t>(std::min(Count, kMostEmitters)));
 
     return true;
@@ -136,31 +137,4 @@ void ScriptSounds::StopPathSound(int32_t Line, int32_t FirstNumber)
     }
 
     std::erase_if(m_PathSounds, IsMeant);
-}
-
-// ---- Music -----------------------------------------------------------------------------------------------------------------------
-
-void ScriptSounds::PlayBgm(uint32_t Number)
-{
-    m_Music = Number;
-    TaskSound::GetInstance().PlayBgm(Number);
-}
-
-void ScriptSounds::PlayBgm(uint32_t Number, const Layer& Whole, const std::array<Layer, CAudioMan::kMusicLayers>& Layers)
-{
-    CAudioMan& Audio = CAudioMan::GetInstance();
-
-    PlayBgm(Number);
-    Audio.SetBgmVolume(Whole.m_Volume, Whole.m_Seconds);
-
-    for (uint32_t Index = 0; Index < CAudioMan::kMusicLayers; ++Index)
-    {
-        Audio.SetBgmLayerVolume(Index, Layers[Index].m_Volume, Layers[Index].m_Seconds);
-    }
-}
-
-void ScriptSounds::StopBgm(float Seconds)
-{
-    m_Music = 0;
-    TaskSound::GetInstance().StopBgm(Seconds);
 }

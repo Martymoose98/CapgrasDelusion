@@ -571,10 +571,6 @@ add_library(game STATIC
     src/game/InputManager.h
     src/game/LevelWorkID.cpp
     src/game/LevelWorkID.h
-    src/game/LuaProgram.cpp
-    src/game/LuaProgram.h
-    src/game/MapSoundPreview.cpp
-    src/game/MapSoundPreview.h
     src/game/MenuInput.h
     src/game/MotionBinder.cpp
     src/game/MotionBinder.h
@@ -594,6 +590,7 @@ add_library(game STATIC
     src/game/ScriptCallbacks.h
     src/game/ScriptCommands.cpp
     src/game/ScriptCommands.h
+    src/game/ScriptCommandsSound.cpp
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
     src/game/ScriptSounds.cpp

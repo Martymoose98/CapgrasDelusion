@@ -54,6 +54,9 @@ public:
     /** @brief For one that is on no object of somebody's own. */
     void SetPosition(SoundHandle Sound, const tp::K_MATH::CVector& Position);
 
+    /** @brief 0x1403CBEC0 (read). */
+    void SetVolume(SoundHandle Sound, float Volume, float Seconds);
+
     /** @brief 0x1403CBEE0 (read). */
     void Stop(SoundHandle Sound, float Seconds);
     bool IsPlaying(SoundHandle Sound) const noexcept { return Find(Sound) != nullptr; } // 0x1403CB6D0 (read at its callers)

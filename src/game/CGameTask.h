@@ -5,7 +5,6 @@
 #include <string>
 
 #include "game/CTask.h"
-#include "game/MapSoundPreview.h"
 
 /**
  * @brief The Cavia game itself: brings a map, lets it run and lets go of it when a script asks for another. One map at a time; what lies
@@ -72,6 +71,5 @@ private:
     std::string m_NextMapName;
     std::optional<int32_t> m_Entrance; // 0x144374A44
     bool m_bIsEndRequested = false; // +0x6C
-    MapSoundPreview m_SoundPreview;
     bool m_bHasFailed = false;
 };

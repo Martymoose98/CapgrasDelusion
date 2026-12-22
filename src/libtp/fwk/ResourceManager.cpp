@@ -37,7 +37,7 @@ static constexpr UnbuiltKind kUnbuiltKinds[] = {
     { "cuf", 0x1451EC310 },    { "bact", 0x1415561D0 },
     { "ps_sse", 0x14513FDE0 },     { "msp", 0x14176F320 },
     { "timl", 0x14512D300 },   { "ctf", 0x14512D000 },
-    { "ctfl", 0x14512D000 },       { "scrl", 0x14512FB80 },   { "act", 0x14512D0C0 },    { "emt", 0x14512D060 },
+    { "ctfl", 0x14512D000 },       { "act", 0x14512D0C0 },    { "emt", 0x14512D060 },
     { "emtl", 0x14512D060 },       { "tkd", 0x14512FBE0 },    { "tnd", 0x14512FBE0 },    { "lpdl", 0x14512D180 },
     { "crvl", 0x14512CFA0 },       { "raw", 0x14512D2A0 },
     { "cap", 0x14512CDC0 },
@@ -78,6 +78,9 @@ void ResourceManager::RegisterKinds(void)
 
     // The information windows' texts: ResINW (0x140C86FA0).
     m_Factory.Register("inw", [](void) { return std::make_unique<res::ResFile>(); });
+
+    // Lines and lists of the older engine: ResSCRL (0x140C94F98), which only keeps the file's address.
+    m_Factory.Register("scrl", [](void) { return std::make_unique<res::ResFile>(); });
 
     m_Factory.RegisterAsset<gx::AssetPassProgram>(gx::tpGxPassProgram::kTypeId);
     m_Factory.RegisterAsset<gx::AssetMaterialV2>(gx::tpGxMaterialV2::kTypeId);

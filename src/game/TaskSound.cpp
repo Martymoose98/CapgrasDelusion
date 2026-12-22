@@ -62,6 +62,7 @@ bool TaskSound::OnInitialize(State)
     }
 
     m_bIsReady = m_List && m_List->IsReady() && m_Numbers.Initialize(*m_List);
+    StartBgm(); // that somebody has asked for meanwhile
 
     return true;
 }
@@ -88,6 +89,7 @@ void TaskSound::OnPostUpdate(const tp::fwk::FrameInfo& Frame)
         {
             m_Engine.PostEvent(AkGetIdFromString(kStopMusicEvent), kGlobalObject);
             m_bIsFadingOut = false;
+            m_PlayingBgm = 0;
         }
         else
         {
@@ -187,25 +189,46 @@ void TaskSound::PlaySe(uint32_t Number)
 
 void TaskSound::PlayBgm(uint32_t Number)
 {
-    m_Engine.SetRTPCValue(AkGetIdFromString(kMusicFader), 1.0f);
+    SetValue(kMusicFader, 1.0f, 0.0f);
     m_bIsFadingOut = false;
 
-    const uint32_t EventId = m_bIsReady && Number != m_PlayingBgm ? m_Numbers.FindMusic(Number) : 0;
-
-    if (EventId != 0)
+    if (Number == m_PlayingBgm)
     {
-        m_PlayingBgm = Number;
+        return;
+    }
+
+    // Without sound the number is all there is: scripts ask for it.
+    m_PlayingBgm = Number;
+    StartBgm();
+}
+
+void TaskSound::StartBgm(void)
+{
+    if (const uint32_t EventId = m_bIsReady ? m_Numbers.FindMusic(m_PlayingBgm) : 0; EventId != 0)
+    {
         m_Engine.PostEvent(EventId, kMusicObject);
     }
 }
 
 void TaskSound::StopBgm(float Seconds)
 {
-    if (m_PlayingBgm != 0)
+    if (!m_bIsRunning)
     {
         m_PlayingBgm = 0;
+    }
+
+    if (m_PlayingBgm != 0)
+    {
         m_bIsFadingOut = true;
         m_FadeSeconds = Seconds;
         m_FadeElapsed = 0.0f;
+    }
+}
+
+void TaskSound::SetState(const char* Group, const char* State)
+{
+    if (m_bIsRunning)
+    {
+        m_Engine.SetState(AkGetIdFromString(Group), AkGetIdFromString(State));
     }
 }

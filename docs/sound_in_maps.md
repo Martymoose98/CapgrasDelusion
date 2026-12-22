@@ -2,10 +2,11 @@
 
 What the game asks its sound engine for while it is in a map, and from where all that is heard. The engine itself, banks and curves over
 distance: [formats/sound_banks.md](formats/sound_banks.md). In C++: `src/game/CAudioMan.h`, `ScriptSounds.h`, `PathSounds.h`,
-`GroundMaterials.h`, and `MapSoundPreview.h` for maps whose script does not run. How sure each claim is:
+`GroundMaterials.h`, and `ScriptCommandsSound.cpp` for the scripts' commands. How sure each claim is:
 [README](../README.md#how-to-read-the-notes).
 
-`capgras --view a_center_village_01 --sound-file out.wav` writes what would be heard to a file (32 bit floats) in place of the speakers.
+`capgras --view A_CENTER_VILLAGE_01 --entrance 1 --scripts --sound-file out.wav` writes what would be heard to a file (32 bit floats) in
+place of the speakers. Without `--scripts` only the level's own sounds are there: music and all else comes from the map's script.
 
 ## 1. Who plays
 
@@ -32,15 +33,18 @@ or sends to auxiliary buses (measured: nothing calls those functions).
 
 ## 2. The scripts
 
-`_PlayBgm` and its like are called from two functions, `SET_DEFAULT_BGM` and `Set_Env_Sound` (measured: all maps with sounds of their own
-have both). They ask the story's flags first. As long as no script runs, `capgras` carries out only these two and says that no flag is set,
-which is how a map sounds at the beginning of the story. The programs are Lua 5.0, compiled. These functions need 10 of its 35
-instructions in all 98 scripts (measured), and `LuaProgram` knows only those.
+Music and winds are chosen in two functions, `SET_DEFAULT_BGM` and `Set_Env_Sound` (measured: all maps with sounds of their own have both).
+They ask the story's flags first. How scripts run: [formats/scripts.md](formats/scripts.md).
 
 - **Places.** Much is set off when the player comes into a place that the script watches: the wind on a bridge, the music at a door, a
-  brook. A map whose script does not run has none of that.
+  brook.
 - **Layers.** A piece of music can have up to four voices that are turned up one by one: `_SetBgmLayerVolume` 0 to 3 are the values `OCHE`,
   `RYTHM`, `VOCAL_A` and `VOCAL_B` (0x1403CA450).
+- **Eight slots.** `_PlaySe` puts its sounds into one of eight slots, and `_StopSe` and `_SetSeVolume` mean all of a slot (0x140428C20).
+- **Commands without a sound** (read). `_LoadSoundPack` writes names into a list that nothing is loaded for: all banks are there from the
+  start. `_StartPointSound` makes an object that is over in the next frame. `_SystemBgmEnable` and its opposite are empty. The volume that
+  `_PlayBgm` is given is a value that no music follows (measured).
+- `_SetBattleVolume` keeps ten numbers for the music of a fight. Who reads them was not found, and it is not built.
 
 ## 3. Lines
 
@@ -53,9 +57,10 @@ point: f32 x, y, z   f32 a radius (inferred)   i32 number, by which it is asked 
 
 Of every stretch between two neighbours the point nearest to the listener is taken, and the nearest stretches get a sound each. One that
 has a stretch keeps it, the others change places (0x140420D10, read). The PACK `snow/path/ai_path_all` has up to three such files for a map,
-and sounds take number 2 (0x140421710, read), which is `<map>_ai_path002.scrl` (inferred). Of the maps whose scripts ask for lines of their
-own all but two levels, `B_CLIFF_VILLAGE_21` and `E_NORTH_FIELD_01`, have that file (measured; a function for the village's tavern, which
-ten scripts carry along, asks for one everywhere).
+and sounds take number 2 (0x140421710, read), which is `<map>_ai_path002.scrl` (inferred, but the numbers of the lines
+in it are those that the maps' scripts ask for: 1 and 2 in the eastern field, 1 to 3 in the cliff village). Of the maps whose scripts ask
+for lines of their own all but two levels, `B_CLIFF_VILLAGE_21` and `E_NORTH_FIELD_01`, have that file (measured; a function for the
+village's tavern, which ten scripts carry along, asks for one everywhere).
 
 ## 4. The ears
 
@@ -81,5 +86,4 @@ word of the packages, `english(us)` or `japanese(jp)`, and is set before the ban
 ## Open
 
 - Steps, voices and the sounds of motions and scripts wait for the parts of the game that ask for them.
-- `_StartPointSound`, which some maps call at their start with the numbers 801 and 8.
 - What the flags of an effect in `sound_param.bxon` mean, and `snow::SoundReflection` (0x1403C8BE0).

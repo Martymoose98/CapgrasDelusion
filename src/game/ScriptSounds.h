@@ -45,7 +45,9 @@ public:
 
     /** @brief _StopSe: all of a slot. */
     void StopSe(size_t Slot, float Seconds);
-    size_t GetPlayingCount(void) const noexcept;
+
+    /** @brief _SetSeVolume (0x1407018A0): all of a slot. */
+    void SetSeVolume(size_t Slot, float Volume, float Seconds);
 
     /** @brief _StartPathSound. False when the level has no such line. 0x140421710 (read). */
     bool StartPathSound(int32_t Line, uint32_t FirstNumber, int32_t Count);
@@ -53,25 +55,14 @@ public:
     /** @brief _StopPathSound: at once. @param Line 0 for any @param FirstNumber -1 for any. 0x1404218D0 (read). */
     void StopPathSound(int32_t Line, int32_t FirstNumber);
 
-    /** @brief _PlayBgm (0x1406EE840). The number is remembered for _GetPlayBgm. */
-    void PlayBgm(uint32_t Number);
-    void StopBgm(float Seconds);
-    uint32_t GetBgm(void) const noexcept { return m_Music; }
-
-    /** @brief How loud a layer of the music shall be, and in how many seconds. */
-    struct Layer
-    {
-        float m_Volume = 0.0f;
-        float m_Seconds = 0.0f;
-    };
-
-    /** @brief _PlayBgmSetVolume (0x1406EE980). @param Whole the volume of all layers together */
-    void PlayBgm(uint32_t Number, const Layer& Whole, const std::array<Layer, CAudioMan::kMusicLayers>& Layers);
+    /** @brief Whether the music of NieR:Automata is played where there is some. An option of the game; scripts ask and set it. */
+    bool HasOtherMusic(void) const noexcept { return m_bHasOtherMusic; }
+    void SetOtherMusic(bool HasOther) noexcept { m_bHasOtherMusic = HasOther; }
 
 private:
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_PathFiles;
     PathGraph m_Paths;
     std::vector<PathSound> m_PathSounds;
     std::array<std::vector<SoundHandle>, kSlots> m_Slots; // CScriptMan +0x1D8000
-    uint32_t m_Music = 0;
+    bool m_bHasOtherMusic = false; // 0x1411FE0A1
 };

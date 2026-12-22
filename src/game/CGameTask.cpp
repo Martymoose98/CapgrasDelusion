@@ -72,7 +72,6 @@ void CGameTask::Update(float DeltaSeconds)
         }
 
         ScriptSounds::GetInstance().LoadFiles();
-        m_SoundPreview.Load(m_MapName);
 
         capgras::NotBuilt(0x1400720C0, "AppSceneEnvironmentManager's part of loading a map: sky and clouds");
         m_Step = Step::LevelLoaded;
@@ -114,7 +113,7 @@ void CGameTask::Update(float DeltaSeconds)
     case Step::MeshesLoaded:
         // Where retail waits for the meshes was not seen; it does without those that are not there.
         if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading() &&
-            !ScriptSounds::GetInstance().IsLoading() && !m_SoundPreview.IsLoading())
+            !ScriptSounds::GetInstance().IsLoading())
         {
             BeginMap();
             m_Step = Step::MapLeft;
@@ -155,10 +154,9 @@ void CGameTask::BeginMap(void)
         PlacePlayer();
     }
 
-    // 0x140415710 (read): the level's sounds, then the script.
+    // 0x140415710 (read): the level's sounds, then the script goes on.
     CAudioMan::GetInstance().BeginMap();
     ScriptSounds::GetInstance().BeginMap(m_MapName);
-    m_SoundPreview.Begin();
 }
 
 /** @brief What 0x14070F310, 0x140414AE0 and 0x14070FDE0 (read) do for the player. */
@@ -220,7 +218,6 @@ void CGameTask::Draw(void)
 /** @brief The part of 0x1407103A0 (read) that has to do with the level. */
 void CGameTask::ReleaseMap(void)
 {
-    m_SoundPreview.End();
     ScriptSounds::GetInstance().EndMap();
     CAudioMan::GetInstance().EndMap();
 
