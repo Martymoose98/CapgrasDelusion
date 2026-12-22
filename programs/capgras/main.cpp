@@ -9,6 +9,7 @@
 #include <iterator>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include <Windows.h>
 #include <timeapi.h>
@@ -303,7 +304,7 @@ protected:
             return;
         }
 
-        const uint64_t Frame = GetDrawnFrames();
+        const uint64_t Frame = m_ShownFrames;
         tp::hid::Keyboard::KeySet Keys;
 
         for (const KeyPress& Press : m_Options.m_Keys)
@@ -322,7 +323,9 @@ protected:
             RequestClose();
         }
 
-        const uint64_t DrawnFrames = GetDrawnFrames();
+        // A picture can be made of several layers.
+        const uint64_t DrawnLayers = GetDrawnLayers();
+        m_ShownFrames += DrawnLayers != std::exchange(m_DrawnLayers, DrawnLayers) ? 1 : 0;
         const TitleMenuRootSequence* Menu = m_Title.GetMenu();
 
         const bool IsOver = m_Title.HasFailed() || (Menu != nullptr && Menu->IsQuitRequested());
@@ -334,13 +337,13 @@ protected:
             RequestClose();
         }
 
-        if (!m_Options.m_CapturePath.empty() && DrawnFrames == m_Options.m_CaptureFrame)
+        if (!m_Options.m_CapturePath.empty() && m_ShownFrames == m_Options.m_CaptureFrame)
         {
             tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
             m_bCaptureFailed = !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), m_Options.m_CapturePath.c_str());
         }
 
-        if (m_Options.m_FrameCount != 0 && DrawnFrames >= m_Options.m_FrameCount)
+        if (m_Options.m_FrameCount != 0 && m_ShownFrames >= m_Options.m_FrameCount)
         {
             RequestClose();
         }
@@ -354,7 +357,7 @@ private:
                m_Options.m_Model.m_PackName.empty();
     }
 
-    uint64_t GetDrawnFrames(void) const noexcept
+    uint64_t GetDrawnLayers(void) const noexcept
     {
         return m_View.GetDrawnFrames() + m_Level.GetDrawnFrames() + m_Title.GetDrawnFrames() +
                LoadingScreen::GetInstance().GetDrawnFrames();
@@ -365,6 +368,8 @@ private:
     MapLoadTask m_Maps;
     LevelViewTask m_Level;
     TitleScreen m_Title;
+    uint64_t m_DrawnLayers = 0;
+    uint64_t m_ShownFrames = 0;
     bool m_bCaptureFailed = false;
     bool m_bIsClosing = false;
 };
