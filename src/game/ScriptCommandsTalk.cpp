@@ -161,8 +161,12 @@ static void SetPersonCallback(ScriptCall& Call, size_t FunctionPlace, float Show
     New.m_Arguments.m_Count = 3;
     pPerson->SetTalkCallback(Slot, New, ShowDistance);
 
-    const tp::K_MATH::CVector Place = pPerson->GetPosition();
-    capgras::Log("person %d at (%.2f %.2f %.2f) calls %s", Call.GetInt(0), Place.m_X, Place.m_Y, Place.m_Z, New.m_Function.c_str());
+    // An empty name only takes away what was there.
+    if (!New.m_Function.empty())
+    {
+        const tp::K_MATH::CVector Place = pPerson->GetPosition();
+        capgras::Log("person %d at (%.2f %.2f %.2f) calls %s", Call.GetInt(0), Place.m_X, Place.m_Y, Place.m_Z, New.m_Function.c_str());
+    }
 }
 
 /** @brief A person, which of their two occasions, a function and two values for it. 0x1406F9170 (read). */
