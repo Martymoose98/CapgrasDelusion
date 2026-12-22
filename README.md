@@ -6,7 +6,8 @@ reconstruction that runs on your own copy of the game.
 
 > *Capgras delusion: the belief that someone has been replaced by an identical double.*
 
-**Status: research.** There are notes and tools here, and no game code yet.
+**Status: the first code.** The file layer works: it finds, unpacks and opens every file of the game and its DLC. The rest is
+notes and tools.
 
 **There are no game files in this repository.** You need your own copy of the game to use the tools.
 
@@ -29,6 +30,41 @@ reconstruction that runs on your own copy of the game.
 | [docs/formats/meshes_materials.md](docs/formats/meshes_materials.md) | `.rmesh` meshes and materials (partly decoded) |
 | [docs/formats/asset_catalogue.md](docs/formats/asset_catalogue.md) | every file type in the game, with counts |
 | [docs/formats/audio_movies_text.md](docs/formats/audio_movies_text.md) | sound, movies and text |
+
+## Building
+
+Windows, Visual Studio 2026 with the C++ workload, and CMake 4.2 or newer. The first configure downloads zstd 1.3.8 from its own
+repository.
+
+```
+cmake --preset vs2026
+cmake --build --preset release
+ctest --preset release
+```
+
+The first line writes `build/CapgrasDelusion.slnx`, which opens in Visual Studio.
+
+## Using it
+
+`capgras_files` reads your own copy of the game and never writes to it.
+
+```
+capgras_files list    "<game folder>" "chara/boss/*"
+capgras_files info    "<game folder>" chara/boss/tkh/tkh020/tex_tkh020
+capgras_files extract "<game folder>" chara/boss/tkh/tkh020/tex_tkh020 tex_tkh020.pack
+capgras_files verify  "<game folder>"
+```
+
+`verify` opens every file and counts what is in them: 19,162 files and 107,735 entries in the base game, 473 files in the DLC. It
+unpacks only the part that holds the tables and documents. With `--full` it unpacks every byte, which takes as long as reading the
+whole game from the disk.
+
+| Folder | What it holds |
+|---|---|
+| `src/libtp/` | the engine's code, rebuilt; the folders follow its namespaces |
+| `src/capgras/` | our own helpers |
+| `programs/capgras_files/` | the program |
+| `tests/` | checks that need no game files |
 
 ## Tools
 

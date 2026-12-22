@@ -1,6 +1,7 @@
 # PACK (v4) and BXON (v3)
 
 Tools: `tools/replicant_pack.py` (`info`, `extract`, `census`). Reader: `tools/replicant_fmt.py` `Pack`, `Bxon`.
+In C++: `src/libtp/res/ResourcePack.h`, `src/libtp/xon/Bxon.h`.
 Status: **container layouts complete** - every PACK in the game (19,162 + 473 DLC, 107,735 entries) parses with the
 layouts below and 0 failures (measured, census). Payload schemas: three decoded (`tpArchiveFileParam`, `tpGxTexHead`,
 the list part of `tpXonAssetHeader`), `tpGxMeshHead` in part, the other 89 types not yet.
@@ -10,6 +11,7 @@ Conventions used by both formats (libtp-wide):
 - **Padding** between records is made of `&` (0x26) runs followed by `@` (0x40) runs up to the next alignment; it is
   filler, not data (a debug-friendly fill: it shows up clearly in a hex view).
 - Names are UTF-8, NUL-terminated, placed after the record that points at them.
+- A name's hash is the FNV-1 of its text in every import, asset and file of every PACK (measured, `capgras_files verify`).
 
 ## PACK
 

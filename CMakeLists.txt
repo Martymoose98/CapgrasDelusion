@@ -56,10 +56,22 @@ target_link_libraries(libtp PUBLIC zstd_decoder PRIVATE capgras_options)
 add_executable(capgras_files
     programs/capgras_files/Game.cpp
     programs/capgras_files/Game.h
-    programs/capgras_files/main.cpp)
+    programs/capgras_files/main.cpp
+    programs/capgras_files/Verify.cpp
+    programs/capgras_files/Verify.h)
 target_link_libraries(capgras_files PRIVATE libtp capgras_options)
 
 enable_testing()
 add_executable(libtp_tests tests/libtp_tests.cpp)
 target_link_libraries(libtp_tests PRIVATE libtp capgras_options)
 add_test(NAME libtp_tests COMMAND libtp_tests)
+
+# ---- how the solution looks in Visual Studio -----------------------------------------------------------------------
+set_property(GLOBAL PROPERTY USE_FOLDERS ON)
+set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT capgras_files)
+set_target_properties(zstd_decoder PROPERTIES FOLDER third_party)
+
+foreach(TARGET_NAME libtp capgras_files libtp_tests)
+    get_target_property(TARGET_SOURCES ${TARGET_NAME} SOURCES)
+    source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${TARGET_SOURCES})
+endforeach()

@@ -1,7 +1,7 @@
 # Textures: .rtex (tpGxTexHead)
 
 Tool: `tools/replicant_pack.py extract <tex PACK> <out>` writes every texture as `.dds` (DX10 header).
-Reader: `tools/replicant_fmt.py` `TexHead`. Status: **complete for the shipped formats** - all 18,220 textures in the
+Reader: `tools/replicant_fmt.py` `TexHead`. In C++: `src/libtp/gx/TexHead.h`. Status: **complete for the shipped formats** - all 18,220 textures in the
 census have a known format (measured); the conversion was checked by decoding `tex_fishs030`'s three maps with
 Pillow and looking at them (a carp: base colour, ORM, normal).
 

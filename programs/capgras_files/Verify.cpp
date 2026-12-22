@@ -1,0 +1,204 @@
+#include "Verify.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <mutex>
+#include <thread>
+
+#include "libtp/gx/TexHead.h"
+#include "libtp/res/ResourcePack.h"
+
+using tp::res::PackHeader;
+using tp::res::tpArchiveFileParam;
+
+static constexpr uint32_t kMaxThreads = 8; // the disk is the limit, and every thread may hold a whole file
+static constexpr uint64_t kMaxPrintedFailures = 10;
+
+struct Counts
+{
+    uint64_t m_Opened = 0;
+    uint64_t m_Assets = 0;
+    uint64_t m_Files = 0;
+    uint64_t m_Textures = 0;
+    uint64_t m_KnownFormats = 0;
+    uint64_t m_UnpackedBytes = 0;
+    uint64_t m_Failures = 0;
+
+    void Add(const Counts& Other)
+    {
+        m_Opened += Other.m_Opened;
+        m_Assets += Other.m_Assets;
+        m_Files += Other.m_Files;
+        m_Textures += Other.m_Textures;
+        m_KnownFormats += Other.m_KnownFormats;
+        m_UnpackedBytes += Other.m_UnpackedBytes;
+        m_Failures += Other.m_Failures;
+    }
+};
+
+static bool HasRightHash(const tp::xon::hash_utf8_ptr& Name)
+{
+    return tp::fnd::HashText(Name.m_Text.Get()) == Name.m_Hash;
+}
+
+/**
+ * @brief Counts what is in one opened PACK, and holds it against its index entry and its own hashes.
+ * @return null, or what is wrong.
+ */
+static const char* CheckPack(const tp::res::ResourcePack& Pack, const tpArchiveFileParam::File& Entry, Counts& Counted)
+{
+    const PackHeader& Header = Pack.GetHeader();
+    const char* Problem = nullptr;
+
+    if (Header.m_HeaderPartSize != Entry.m_HeaderPartSize || Header.m_DataPartSize != Entry.m_DataPartSize)
+    {
+        Problem = "the PACK and the index give different sizes";
+    }
+
+    if (!HasRightHash(Entry.m_Name))
+    {
+        Problem = "the index has the wrong hash for its name";
+    }
+
+    for (const PackHeader::Import& Import : Pack.GetImports())
+    {
+        Problem = HasRightHash(Import.m_Name) ? Problem : "an import has the wrong hash";
+    }
+
+    for (const PackHeader::Asset& Asset : Pack.GetAssets())
+    {
+        ++Counted.m_Assets;
+        Problem = HasRightHash(Asset.m_Name) ? Problem : "an asset has the wrong hash";
+    }
+
+    for (const PackHeader::File& File : Pack.GetFiles())
+    {
+        ++Counted.m_Files;
+        Problem = HasRightHash(File.m_Name) ? Problem : "a file has the wrong hash";
+
+        const tp::xon::BxonHeader* Bxon = tp::res::ResourcePack::GetBxon(File.m_Document.Get(), File.m_DocumentSize);
+
+        if (Bxon == nullptr || Bxon->m_TypeId != tp::gx::tpGxTexHead::kTypeId)
+        {
+            continue;
+        }
+
+        ++Counted.m_Textures;
+        const tp::gx::tpGxTexHead* Texture = Pack.GetPayload<tp::gx::tpGxTexHead>(File);
+
+        if (Texture == nullptr || !Texture->IsIntact(Pack.GetHeaderPart()))
+        {
+            Problem = "a texture's header is damaged";
+        }
+        else if (tp::rhi::GetDxgiFormat(Texture->GetFormat()) == DXGI_FORMAT_UNKNOWN)
+        {
+            Problem = "a texture has an unknown format";
+        }
+        else
+        {
+            ++Counted.m_KnownFormats;
+        }
+    }
+
+    return Problem;
+}
+
+static Counts VerifyPart(const Game::Part& Part, bool Full)
+{
+    const tp::res::AssetArchive& Archive = *Part.m_pArchive;
+
+    // In the order they lie on the disk.
+    std::vector<const tpArchiveFileParam::File*> Entries(Archive.GetFileCount());
+
+    for (uint32_t Index = 0; Index < Archive.GetFileCount(); ++Index)
+    {
+        Entries[Index] = &Archive.GetFile(Index);
+    }
+
+    std::sort(Entries.begin(), Entries.end(), [](const tpArchiveFileParam::File* Left, const tpArchiveFileParam::File* Right)
+              { return std::pair(Left->m_Archive, Left->m_OffsetInUnits) < std::pair(Right->m_Archive, Right->m_OffsetInUnits); });
+
+    std::atomic<size_t> Next = 0;
+    std::mutex TotalLock;
+    Counts Total;
+
+    const auto Work = [&](void)
+    {
+        for (size_t Index = Next++; Index < Entries.size(); Index = Next++)
+        {
+            const tpArchiveFileParam::File& Entry = *Entries[Index];
+            tp::res::ResourcePack Pack(Entry.m_Name.Get());
+            Counts Counted;
+            std::string Error;
+
+            try
+            {
+                std::vector<uint8_t> Unpacked;
+                const bool IsRead = Full ? Archive.ReadFile(Entry, Unpacked, Error) : Archive.ReadHeaderPart(Entry, Unpacked, Error);
+                Counted.m_UnpackedBytes = IsRead ? Unpacked.size() : 0;
+
+                if (IsRead && Pack.Load(std::move(Unpacked), Error))
+                {
+                    ++Counted.m_Opened;
+                    const char* Problem = CheckPack(Pack, Entry, Counted);
+                    Error = Problem != nullptr ? Problem : "";
+                }
+            }
+            catch (const std::exception& Failure)
+            {
+                Error = Failure.what();
+            }
+
+            const std::lock_guard<std::mutex> Guard(TotalLock);
+
+            if (!Error.empty())
+            {
+                ++Counted.m_Failures;
+
+                if (Total.m_Failures < kMaxPrintedFailures)
+                {
+                    printf("  FAILED %s: %s\n", Entry.m_Name.m_Text.Get(), Error.c_str());
+                }
+            }
+
+            Total.Add(Counted);
+        }
+    };
+
+    std::vector<std::jthread> Threads;
+
+    for (uint32_t Count = std::clamp(std::thread::hardware_concurrency(), 1u, kMaxThreads); Count > 0; --Count)
+    {
+        Threads.emplace_back(Work);
+    }
+
+    Threads.clear(); // waits for them
+
+    return Total;
+}
+
+bool Verify(const Game& Installed, bool Full)
+{
+    uint64_t Failures = 0;
+
+    for (const Game::Part& Part : Installed.m_Parts)
+    {
+        const auto Start = std::chrono::steady_clock::now();
+        const Counts Total = VerifyPart(Part, Full);
+        const std::chrono::duration<double> Seconds = std::chrono::steady_clock::now() - Start;
+
+        printf("%s\n", Part.m_Name.c_str());
+        printf("  files in the index       %8u\n", Part.m_pArchive->GetFileCount());
+        printf("  opened as a PACK         %8llu\n", Total.m_Opened);
+        printf("  entries in them          %8llu  (%llu assets, %llu files)\n", Total.m_Assets + Total.m_Files, Total.m_Assets, Total.m_Files);
+        printf("  textures                 %8llu  (%llu with a known format)\n", Total.m_Textures, Total.m_KnownFormats);
+        printf("  failures                 %8llu\n", Total.m_Failures);
+        printf("  unpacked %llu bytes (%s) in %.1f s\n", Total.m_UnpackedBytes, Full ? "whole files" : "header parts", Seconds.count());
+
+        Failures += Total.m_Failures;
+    }
+
+    return Failures == 0;
+}

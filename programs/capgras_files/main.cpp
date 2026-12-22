@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game.h"
+#include "Verify.h"
 #include "libtp/gx/TexHead.h"
 #include "libtp/res/ResourcePack.h"
 
@@ -20,7 +21,8 @@ static int32_t PrintUsage(void)
 {
     puts("capgras_files list    <game folder> [pattern]     the files; * and ? work in the pattern\n"
          "capgras_files info    <game folder> <name>        what is in one file\n"
-         "capgras_files extract <game folder> <name> <out>  one file, unpacked, as a PACK");
+         "capgras_files extract <game folder> <name> <out>  one file, unpacked, as a PACK\n"
+         "capgras_files verify  <game folder> [--full]      opens every file and counts; --full unpacks every byte");
 
     return kExitUsage;
 }
@@ -224,9 +226,11 @@ static int32_t Run(int32_t ArgumentCount, char** Arguments)
     const char* Command = Arguments[1];
     const bool IsList = strcmp(Command, "list") == 0 && ArgumentCount <= 4;
     const bool IsInfo = strcmp(Command, "info") == 0 && ArgumentCount == 4;
+    const bool IsFullVerify = strcmp(Command, "verify") == 0 && ArgumentCount == 4 && strcmp(Arguments[3], "--full") == 0;
+    const bool IsVerify = IsFullVerify || (strcmp(Command, "verify") == 0 && ArgumentCount == 3);
     const bool IsExtract = strcmp(Command, "extract") == 0 && ArgumentCount == 5;
 
-    if (!IsList && !IsInfo && !IsExtract)
+    if (!IsList && !IsInfo && !IsExtract && !IsVerify)
     {
         return PrintUsage();
     }
@@ -246,6 +250,11 @@ static int32_t Run(int32_t ArgumentCount, char** Arguments)
     if (IsInfo)
     {
         return Info(Installed, Arguments[3]);
+    }
+
+    if (IsVerify)
+    {
+        return Verify(Installed, IsFullVerify) ? 0 : kExitFailure;
     }
 
     return Extract(Installed, Arguments[3], Arguments[4]);
