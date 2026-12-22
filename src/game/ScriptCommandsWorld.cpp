@@ -270,6 +270,10 @@ template <void (ScreenFade::*Change)(ScreenFade::Colour, float) noexcept>
 static void Fade(ScriptCall& Call)
 {
     const auto Colour = static_cast<ScreenFade::Colour>(Call.GetInt(1));
+    const int32_t Place = Call.GetInt(2);
+    ScreenFade::GetInstance().SetPriority(Place == 1   ? ScreenFade::kBelowWindows
+                                          : Place == 3 ? ScreenFade::kBetween
+                                                       : ScreenFade::kAboveAll);
 
     switch (Colour)
     {

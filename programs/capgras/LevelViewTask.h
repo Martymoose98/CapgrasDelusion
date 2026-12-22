@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "game/BackgroundScene.h"
@@ -82,6 +83,22 @@ public:
     /** @brief A number of the radio that is heard as soon as the map is there, to try one without its script. */
     void SetRadio(int32_t Number) noexcept { m_Radio = Number; }
 
+    /** @brief The same for an information window: its number, and what the tags of its text stand for. */
+    void SetInfo(std::vector<int32_t> Numbers) noexcept { m_Info = std::move(Numbers); }
+
+    /** @brief How far the story has come, for a map with its script: these flags are on. */
+    void SetFlags(std::vector<int32_t> Flags) noexcept { m_Flags = std::move(Flags); }
+
+    /** @brief The same for a caption. */
+    void SetCaption(std::optional<int32_t> Number) noexcept { m_Caption = Number; }
+
+    /** @brief The same for a talk, in a window of that kind (TalkWindowKind). */
+    void SetTalk(int32_t Number, int32_t Kind) noexcept
+    {
+        m_Talk = Number;
+        m_TalkKind = Kind;
+    }
+
     void OnUpdate(const tp::fwk::FrameInfo& Frame) override;
     void OnDrawUpdate(const tp::fwk::FrameInfo& Frame) override;
     bool OnFinalize(void) override;
@@ -128,7 +145,7 @@ private:
 
     /** @brief One of the renderer's pictures by itself, over the whole window. */
     void RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window);
-    void RecordFade(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window, uint32_t FrameSlot);
+    void RecordFade(tp::rhi::CommandList& List, const tp::gx::PictureTarget& Picture, uint32_t FrameSlot);
 
     std::string m_MapName;
     std::optional<ViewPoint> m_Start;
@@ -138,6 +155,11 @@ private:
     std::optional<StageId> m_Stage;
     TextLanguage m_Language = TextLanguage::English;
     std::optional<int32_t> m_Radio;
+    std::optional<int32_t> m_Talk;
+    int32_t m_TalkKind = 0;
+    std::vector<int32_t> m_Info; // empty: none
+    std::optional<int32_t> m_Caption;
+    std::vector<int32_t> m_Flags;
     ModelChoice m_ModelChoice;
     bool m_bFollowsGame = false;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_ModelPack;

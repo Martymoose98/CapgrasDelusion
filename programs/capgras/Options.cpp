@@ -7,6 +7,8 @@
 #include "game/CTitleTask.h"
 #include "game/GameSaveData.h"
 
+static constexpr int32_t kDecimal = 10; // for strtol and its like
+
 /** @brief A word of the command line and what it stands for. */
 template <typename T>
 struct NamedValue
@@ -67,8 +69,6 @@ static bool ParseName(const NamedValue<T> (&Known)[Count], const std::string& Te
 /** @brief "300:down,400:enter". */
 static bool ParseKeys(const std::string& Text, std::vector<KeyPress>& Result)
 {
-    static constexpr int32_t kDecimal = 10;
-
     for (size_t Start = 0; Start < Text.size();)
     {
         const size_t End = std::min(Text.find(',', Start), Text.size());
@@ -213,7 +213,9 @@ const char* Options::GetUsage(void) noexcept
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
            "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
-           "           [--radio <number>], which is said as soon as a map with --view is there\n"
+           "           [--radio <number>] [--talk <number>[,<kind of window>]] [--info <number>[,<number for a tag>]...]\n"
+           "           [--caption <number>], as soon as a map with --view is there\n"
+           "           [--flags <number>,...]: flags of the story that are on before a map with --scripts begins\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape,...] [--type <the player's name>]\n"
@@ -281,10 +283,30 @@ bool Options::ParseFlag(const std::string& Name)
     return true;
 }
 
+/** @brief Whole numbers with commas between them. */
+static bool ParseNumbers(const char* Value, std::vector<int32_t>& Numbers)
+{
+    while (true)
+    {
+        char* pRest = nullptr;
+        Numbers.push_back(static_cast<int32_t>(strtol(Value, &pRest, kDecimal)));
+
+        if (pRest == Value || (*pRest != ',' && *pRest != '\0'))
+        {
+            return false;
+        }
+
+        if (*pRest == '\0')
+        {
+            return true;
+        }
+
+        Value = pRest + 1;
+    }
+}
+
 bool Options::ParseValue(const std::string& Name, const char* Value)
 {
-    static constexpr int32_t kDecimal = 10;
-
     if (Name == "--start")
     {
         return ParseName(kStartModes, Value, m_StartMode);
@@ -394,6 +416,24 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--radio")
     {
         m_Radio = static_cast<int32_t>(strtol(Value, nullptr, kDecimal));
+    }
+    else if (Name == "--talk")
+    {
+        char* pRest = nullptr;
+        m_Talk = static_cast<int32_t>(strtol(Value, &pRest, kDecimal));
+        m_TalkKind = *pRest == ',' ? static_cast<int32_t>(strtol(pRest + 1, nullptr, kDecimal)) : 0;
+    }
+    else if (Name == "--caption")
+    {
+        m_Caption = static_cast<int32_t>(strtol(Value, nullptr, kDecimal));
+    }
+    else if (Name == "--info")
+    {
+        return ParseNumbers(Value, m_Info);
+    }
+    else if (Name == "--flags")
+    {
+        return ParseNumbers(Value, m_Flags);
     }
     else if (Name == "--resolution")
     {

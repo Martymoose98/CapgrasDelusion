@@ -5,6 +5,13 @@
 #include "capgras/Log.h"
 #include "game/TextTable.h"
 
+CTextDataMan& CTextDataMan::GetInstance(void)
+{
+    static CTextDataMan s_Instance;
+
+    return s_Instance;
+}
+
 bool CTextDataMan::Load(const tp::res::ResourcePack& Pack, const char* FileName, TextLanguage Language)
 {
     const tp::res::Resource* File = Pack.Find(tp::fnd::HashTextPtr(FileName));
