@@ -318,8 +318,8 @@ void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context)
         rhi::DescriptorSet& Set = *Material->m_Descriptors[Context.m_FrameSlot];
         Set.SetConstants("SystemCbScene", Hold(Context.m_pScene));
         Set.SetConstants("SystemCbLightProbe", Hold(Context.m_pLightProbe));
-        Set.SetConstants("SystemCbRimLight", Hold(Context.m_pRimLight));
         Set.SetConstants("SystemCbShadowGenerate", Hold(Context.m_pShadow));
+        Set.SetConstants("SystemCbRimLight", Hold(Context.m_pRimLight));
 
         Commands.SetPipelineState(*Pipeline.m_State);
         Commands.SetDescriptorSet(Set);

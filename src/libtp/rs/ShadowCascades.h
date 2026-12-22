@@ -25,7 +25,6 @@ struct SunShadowSettings
     uint32_t m_CascadeCount = 1;                                            // +0x00
     SplitMode m_SplitMode = SplitMode::OneMap;                              // +0x04
     float m_SplitRatio = 0.25f;                                             // +0x08: 1 for even ratios, 0 for even steps
-    float m_Near = 1.0f;                                                    // +0x90
     std::array<float, kMaxCascades> m_ConstantBias = {};                    // +0x98
     std::array<float, kMaxCascades> m_CameraBias = {};                      // +0xA8
     float m_SlopeScaleBias = 0.0f;                                          // +0xB8
@@ -37,12 +36,20 @@ struct SunShadowSettings
     std::array<float, kMaxCascades> m_Splits = { 15.0f, 40.0f, 80.0f, 100.0f }; // +0x17C
 };
 
+/** @brief How PassShadowBlur smooths the mask: its +0x5B4 and +0x5B8. The values are its constructor's (read). */
+struct ShadowBlurSettings
+{
+    bool m_bIsSmooth = false;
+    float m_Sharpness = 1.0f; // how quickly a difference in depth ends the smoothing
+};
+
 /** @brief The camera as the cascades need it. */
 struct ShadowCamera
 {
     K_MATH::CMatrix m_View;
     float m_HalfWidth = 1.0f; // of what it sees, a metre before it
     float m_HalfHeight = 1.0f;
+    float m_Near = 1.0f; // +0x90 and +0x94 of the parameters
     float m_Far = 1000.0f;
 };
 

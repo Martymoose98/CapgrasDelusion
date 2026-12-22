@@ -456,6 +456,14 @@ What uses the id is not read.
   goes through the map's probes, 4 its soft light from a texture (nothing sets it), 8 the lamps' light from a texture (never), 16 the sun
   has shadows, 32 there is a sky light, 64 there is a sun. The sun of a stage: colour +4, lux +20, and two angles, from straight up +24 and
   round it +28; its light goes to (sin a cos b, -cos a, sin a sin b) (0x140072670).
+- **The sun's shadows** (read: `PassShadow` 0x1408b48e0, 0x140897480, 0x140898390, 0x140897b50; `PassShadowBlur` 0x1408c81f0, 0x1408c8710). What
+  the camera sees is cut into up to four parts: at given distances, or between even steps and even ratios (`even * (1 - r) + ratio * r`). Each
+  part gets a map of 2048 x 2048 with 16 bits, in which 1 is next to the sun. A map covers what is in both the part and the box round the
+  scene, both seen from the sun; it moves in steps of 7 pixels and has only sizes of 1/512, so that edges do not swim. The depth of every map
+  reaches over the whole scene. A full-screen pass then writes how much sun a pixel gets and its depth, and a compute shader smooths that
+  where a stage asks for it. Compared with retail's own code on 1,500 random cases (measured): the same parts are used, the matrices agree
+  but for about 8 % that lie one step apart. With numbers that round better these are 0.2 %, so it is rounding: retail works out the corners
+  from the inverse projection in floats, with a near plane at 5 cm.
 - **The fixed samplers** (read: 0x1407d1120), by the number that passes ask for: 0 point and 1 linear, both wrapping; 2 anisotropic, wrapping;
   3, 4, 5 the same, clamped; 6 shadow (less or equal, white border) and 7 the same for reversed depth (greater or equal, black border).
 - **The linear depth** (read in `linear_depth_c`): near / (depth * (near - far) + far), so 1 at the far plane. `gUVToView` is what a place

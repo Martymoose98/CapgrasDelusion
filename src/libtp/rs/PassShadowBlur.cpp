@@ -63,7 +63,7 @@ bool PassShadowBlur::CreateTargets(rhi::Device& Device, uint32_t Width, uint32_t
 }
 
 void PassShadowBlur::Record(rhi::CommandList& Commands, rhi::Device& Device, const PassShadow& Shadows, const Inputs& Sources,
-                            const Settings& Wanted, uint32_t FrameSlot)
+                            const ShadowBlurSettings& Wanted, uint32_t FrameSlot)
 {
     const float Width = static_cast<float>(m_Width);
     const float Height = static_cast<float>(m_Height);

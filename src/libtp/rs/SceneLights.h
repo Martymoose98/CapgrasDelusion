@@ -7,7 +7,6 @@
 
 #include "libtp/gx/SceneLight.h"
 #include "libtp/math/KMath.h"
-#include "libtp/rs/PassShadowBlur.h"
 #include "libtp/rs/ShadowCascades.h"
 
 namespace tp::rs
@@ -22,7 +21,7 @@ struct SunLight
     float m_Intensity = 0.0f;                             // lux; 0: there is none
     K_MATH::CVector m_Direction = { 0.0f, -1.0f, 0.0f }; // the way the light goes
     SunShadowSettings m_Shadows;
-    PassShadowBlur::Settings m_ShadowBlur;
+    ShadowBlurSettings m_ShadowBlur;
 };
 
 /**

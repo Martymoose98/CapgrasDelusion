@@ -21,8 +21,8 @@ struct MeshPassContext
     uint32_t m_FrameSlot = 0;
     const rhi::ConstantBufferView* m_pScene = nullptr;      // SystemCbScene
     const rhi::ConstantBufferView* m_pLightProbe = nullptr; // SystemCbLightProbe
-    const rhi::ConstantBufferView* m_pRimLight = nullptr;   // SystemCbRimLight
     const rhi::ConstantBufferView* m_pShadow = nullptr;     // SystemCbShadowGenerate, for the shadow passes
+    const rhi::ConstantBufferView* m_pRimLight = nullptr;   // SystemCbRimLight
 };
 
 /**

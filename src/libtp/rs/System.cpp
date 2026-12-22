@@ -1,6 +1,5 @@
 #include "libtp/rs/System.h"
 
-#include <cmath>
 #include <cstring>
 
 #include "libtp/fwk/ResourceManager.h"
@@ -196,13 +195,13 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     m_LinearDepth.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, FrameSlot);
 
     const bool HasSun = Lights.m_Sun.m_Intensity > 0.0f;
-    const rhi::RefPtr<rhi::ConstantBufferView>& Resolution = m_Constants.GetResolution(FrameSlot);
+    const rhi::RefPtr<rhi::ConstantBufferView> Resolution = m_Constants.GetResolution(FrameSlot);
 
     if (HasSun)
     {
         const float HalfHeight = std::tan(Camera.m_VerticalFieldOfView / 2.0f);
         const float Aspect = static_cast<float>(Width) / static_cast<float>(Height);
-        const ShadowCamera Seen = { Camera.m_View, HalfHeight * Aspect, HalfHeight, Camera.m_Far };
+        const ShadowCamera Seen = { Camera.m_View, HalfHeight * Aspect, HalfHeight, Camera.m_Near, Camera.m_Far };
         m_Shadow.Record(Commands, *m_pDevice, Meshes, *m_SceneViews[FrameSlot], Lights.m_Sun.m_Shadows, Seen, Lights.m_Sun.m_Direction,
                         FrameSlot);
 

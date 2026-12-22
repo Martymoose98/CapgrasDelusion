@@ -18,6 +18,7 @@
 #include "libtp/rhi/Device.h"
 #include "libtp/rs/PassGroupLighting.h"
 #include "libtp/rs/PassLighting.h"
+#include "libtp/rs/ShadowCascades.h"
 
 using namespace tp::rhi;
 
@@ -263,6 +264,54 @@ static void TestLamps(void)
     CHECK(IsNear(Light.m_Center[1], 0.5f) && IsNear(Light.m_Radius, 1.5f * Root));
 }
 
+/**
+ * @brief The sun's shadow maps for a camera that looks along -z over a field, with the sun straight above: what each part of the picture
+ * sees has to lie in its map, and nearer to the sun has to be a larger depth. Compared with retail's own code outside of this program.
+ */
+static void TestSunCascades(void)
+{
+    static constexpr uint32_t kMapSize = 2048;
+    static constexpr tp::K_MATH::CVector kDown = { 0.0f, -1.0f, 0.0f };
+
+    tp::rs::SunShadowSettings Settings;
+    Settings.m_CascadeCount = 3;
+    Settings.m_SplitMode = tp::rs::SunShadowSettings::SplitMode::Given;
+    Settings.m_Splits = { 10.0f, 30.0f, 90.0f, 0.0f };
+    Settings.m_BlendBand = 0.1f;
+
+    const tp::rs::ShadowCamera Camera = { {}, 1.0f, 0.5f, 0.1f, 500.0f };
+    const tp::K_MATH::BoundingBox Field = { { -200.0f, -5.0f, -200.0f }, { 200.0f, 5.0f, 200.0f } };
+    const tp::rs::SunCascades Cascades = tp::rs::MakeSunCascades(Settings, Camera, kDown, Field, kMapSize);
+
+    CHECK(Cascades.m_Count == 3 && Cascades.m_Splits[1] == 30.0f && std::abs(Cascades.m_BlendBands[1] - 2.0f) < 1e-5f);
+
+    float Begin = 1.0f;
+
+    for (uint32_t Index = 0; Index < Cascades.m_Count; ++Index)
+    {
+        const float End = Cascades.m_Splits[Index];
+        bool IsInside = Cascades.m_bIsUsed[Index];
+
+        for (const float Distance : { Begin, (Begin + End) / 2.0f, End })
+        {
+            for (const float Side : { -1.0f, 0.0f, 1.0f })
+            {
+                const tp::K_MATH::CVector Place = tp::K_MATH::Transform(Cascades.m_WorldToMap[Index], { Side * Distance, 0.0f, -Distance });
+                IsInside = IsInside && std::abs(Place.m_X) <= 1.0f && std::abs(Place.m_Y) <= 1.0f && Place.m_Z > 0.0f && Place.m_Z < 1.0f;
+            }
+        }
+
+        const float Low = tp::K_MATH::Transform(Cascades.m_WorldToMap[Index], { 0.0f, -4.0f, -Begin }).m_Z;
+        const float High = tp::K_MATH::Transform(Cascades.m_WorldToMap[Index], { 0.0f, 4.0f, -Begin }).m_Z;
+        CHECK(IsInside && High > Low);
+        Begin = End;
+    }
+
+    // Behind the camera there is nothing to throw a shadow on.
+    const tp::K_MATH::BoundingBox Behind = { { -5.0f, -5.0f, 10.0f }, { 5.0f, 5.0f, 20.0f } };
+    CHECK(!tp::rs::MakeSunCascades(Settings, Camera, kDown, Behind, kMapSize).m_bIsUsed[0]);
+}
+
 /** @brief Which lighting shader a frame gets, by what it has. */
 static void TestLightingVariants(Device& Owner)
 {
@@ -300,6 +349,7 @@ int main(void)
     TestDraw(Owner, *List);
     TestLamps();
     TestLightingVariants(Owner);
+    TestSunCascades();
     CHECK(Owner.ReportDebugMessages() == 0);
     printf("rhi_tests: %u failures\n", s_FailureCount);
 

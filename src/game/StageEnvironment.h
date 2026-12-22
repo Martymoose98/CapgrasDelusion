@@ -6,6 +6,7 @@
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/KawaseBloomPass.h"
 #include "libtp/math/KMath.h"
+#include "libtp/rs/SceneLights.h"
 
 /** @brief The stages in the order of the executable's table of names, 0x1413060E0 (read). Only the title so far; there are 76. */
 enum class StageId : uint32_t
@@ -35,7 +36,23 @@ struct StageEnvironmentRecord
     uint8_t m_Unknown4[80];
     float m_ReflectionIntensity; // of what the screen space reflections find: cb_intensity of ssr_composite_p
     uint8_t m_bReflections;
-    uint8_t m_Unknown5[971];
+    uint8_t m_Unknown485[47];
+    float m_ShadowColor[4]; // +532, 0x214
+    float m_ShadowConstantBias[4];
+    float m_ShadowSlopeBias;
+    float m_ShadowSplitRatio;
+    float m_ShadowNormalOffset;
+    float m_ShadowSplits[4]; // metres; counts in split mode 1
+    float m_ShadowSharpness; // of the smoothing
+    float m_ShadowBlendBand;
+    float m_ShadowCameraBias[4];
+    uint8_t m_LastShadowCascade; // so 2 for three of them
+    uint8_t m_ShadowSplitMode;
+    uint8_t m_bSmoothShadows;
+    uint8_t m_Unknown619;
+    float m_ShadowFadeStart; // that these two are the limits is inferred
+    float m_ShadowFadeEnd;
+    uint8_t m_Unknown628[828];
 };
 
 static_assert(offsetof(StageEnvironmentRecord, m_SunIntensity) == 20);
@@ -45,10 +62,15 @@ static_assert(offsetof(StageEnvironmentRecord, m_bAutomaticExposure) == 364);
 static_assert(offsetof(StageEnvironmentRecord, m_DisplayMapIndex) == 396);
 static_assert(offsetof(StageEnvironmentRecord, m_ReflectionIntensity) == 480);
 static_assert(offsetof(StageEnvironmentRecord, m_bReflections) == 484);
+static_assert(offsetof(StageEnvironmentRecord, m_ShadowColor) == 532);
+static_assert(offsetof(StageEnvironmentRecord, m_ShadowFadeEnd) == 624);
 static_assert(sizeof(StageEnvironmentRecord) == 1456);
 
 /** @brief The way the sun's light goes. AppSceneEnvironmentManager, 0x140072670 (read). */
 tp::K_MATH::CVector GetSunDirection(const StageEnvironmentRecord& Stage) noexcept;
+
+/** @brief A stage's sun with its shadows. The settings go through 0x140362D60, 0x1403617D0 and 0x1407EDD40 (read). */
+tp::rs::SunLight GetSun(const StageEnvironmentRecord& Stage) noexcept;
 
 /** @brief Which curve pfx_displaymap_p applies. The numbers are read from 0x140900090, the names from the shaders' code. */
 enum class DisplayMapKind : uint8_t

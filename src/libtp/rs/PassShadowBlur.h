@@ -19,13 +19,6 @@ class PassShadowBlur
 public:
     static constexpr uint32_t kFramesInFlight = gx::SceneMesh::kFramesInFlight;
 
-    /** @brief +0x5B4 and +0x5B8 (read): the first value is the constructor's. */
-    struct Settings
-    {
-        bool m_bIsSmooth = false;
-        float m_Sharpness = 1.0f; // how quickly a difference in depth ends the smoothing
-    };
-
     struct Inputs
     {
         rhi::RefPtr<rhi::ConstantBufferView> m_Scene;
@@ -38,8 +31,8 @@ public:
     bool CreateTargets(rhi::Device& Device, uint32_t Width, uint32_t Height);
 
     /** @brief 0x1408C8710 (read in parts). */
-    void Record(rhi::CommandList& Commands, rhi::Device& Device, const PassShadow& Shadows, const Inputs& Sources, const Settings& Wanted,
-                uint32_t FrameSlot);
+    void Record(rhi::CommandList& Commands, rhi::Device& Device, const PassShadow& Shadows, const Inputs& Sources,
+                const ShadowBlurSettings& Wanted, uint32_t FrameSlot);
 
     /** @brief texShadowBlur of the lighting. */
     const rhi::RefPtr<rhi::TextureView>& GetResult(void) const noexcept { return m_bIsSmooth ? m_Smoothed.m_View : m_Mask.m_View; }
