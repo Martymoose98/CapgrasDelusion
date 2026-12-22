@@ -18,6 +18,7 @@
 #include "game/QuestTable.h"
 #include "game/RadioWindow.h"
 #include "game/ShopRegister.h"
+#include "game/UIManager.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxRenderSystem.h"
 #include "libtp/tanda/ResFontSdf.h"
@@ -215,13 +216,17 @@ void GameWindows::CloseAll(void)
 
 void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTarget& Picture, uint64_t Frame)
 {
+    // A shop shows the information window itself, for it is drawn over all of these.
+    const bool HasShop = UIManager::GetInstance().IsOpen(UIManager::Menu::Shop);
+    const tp::tanda::CompositionNode* const pInfo = HasShop ? nullptr : MapInfoWindow::GetInstance().GetRoot();
+
     // From the lowest up; the order is inferred.
     const auto Gauges = BattleGauges::GetInstance().GetRoots();
     const tp::tanda::CompositionNode* const Roots[] = { EventCards::GetInstance().GetRoot(), Gauges[0], Gauges[1], Gauges[2],
                                                         MiniMap::GetInstance().GetRoot(),
                                                         ScriptCaptions::GetInstance().GetBoard().GetRoot(),
                                                         ScriptCaptions::GetInstance().GetRoot(), RadioWindow::GetInstance().GetRoot(),
-                                                        CTalkWindow::GetInstance().GetRoot(), MapInfoWindow::GetInstance().GetRoot() };
+                                                        CTalkWindow::GetInstance().GetRoot(), pInfo };
     const auto IsShown = [](const tp::tanda::CompositionNode* pRoot) { return pRoot != nullptr; };
 
     if (!m_bIsReady || std::none_of(std::begin(Roots), std::end(Roots), IsShown))

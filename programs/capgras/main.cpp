@@ -34,6 +34,7 @@
 #include "game/InputManager.h"
 #include "game/LargeMapScreen.h"
 #include "game/LoadingScreen.h"
+#include "game/MapInfoWindow.h"
 #include "game/NameInputScreen.h"
 #include "game/SaveMenuScreen.h"
 #include "game/ScriptSounds.h"
@@ -436,7 +437,7 @@ protected:
 
         if (!m_Shop.IsClosed())
         {
-            return m_Shop.IsListening();
+            return m_Shop.IsListening() || MapInfoWindow::GetInstance().IsOpen();
         }
 
         if (!m_LargeMap.IsClosed())

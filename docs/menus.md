@@ -145,5 +145,5 @@ sells something that the shop sells too, the same share counts; for anything els
 left. It takes the price and up to three materials of the next level, and only a weapon for which all of them are there can be chosen
 (0x1403B4ED0, read).
 
-Not built: the pictures of the kinds of things, the bar beside the list, the colour of a value that goes down, the window that says that a
-weapon is better now, and the two other buttons for the count.
+Not built: the pictures of the kinds of things, the bar beside the list, the colour of a value that goes down, and the pointer on the arrows
+beside the count.

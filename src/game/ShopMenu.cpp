@@ -2,7 +2,6 @@
 
 #include <algorithm>
 
-#include "capgras/Log.h"
 #include "game/CItemDatabase.h"
 #include "game/GameProgress.h"
 #include "game/WeaponMan.h"
@@ -425,7 +424,7 @@ void ShopMenuRootSequence::Forge(void)
     m_Rows = MakeRows();
     m_Cursor = std::clamp(m_Cursor, 0, std::max(static_cast<int32_t>(m_Rows.size()) - 1, 0));
     m_First = std::clamp(m_First, std::max(m_Cursor - ShopMenuView::kRows + 1, 0), m_Cursor);
-    capgras::NotBuilt(0x1404C00C0, "the window that says that a weapon is better now");
+    m_View.ShowForged(Chosen.m_Item, Chosen.m_Owned + 1);
 }
 
 void ShopMenuRootSequence::LeaveQuestion(void)
@@ -461,6 +460,7 @@ void ShopMenuRootSequence::UpdateQuestion(const MenuInput& Input, float DeltaSec
     {
         m_Mode == ShopMode::Forge ? Forge() : Trade();
         LeaveQuestion();
+        m_State = m_Mode == ShopMode::Forge ? State::Tells : State::Lists;
     }
     else if (IsDecided || Input.IsCancelPressed())
     {
@@ -493,6 +493,10 @@ void ShopMenuRootSequence::Update(const MenuInput& Input, float DeltaSeconds)
 
     case State::Asks:
         UpdateQuestion(Input, DeltaSeconds);
+        break;
+
+    case State::Tells:
+        m_State = m_View.IsForgedShown() ? State::Tells : State::Lists;
         break;
 
     case State::Closes:

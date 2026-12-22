@@ -8,6 +8,7 @@
 #include "capgras/Log.h"
 #include "game/CItemDatabase.h"
 #include "game/GameProgress.h"
+#include "game/MapInfoWindow.h"
 #include "game/MenuParts.h"
 #include "game/TaskSound.h"
 #include "game/UIManager.h"
@@ -278,6 +279,16 @@ void ShopScreen::Close(void) { m_pName->PlayMarker("close"); }
 bool ShopScreen::IsOpened(void) const { return m_pName->IsAtMarker("show"); }
 bool ShopScreen::IsGone(void) const { return m_pName->IsAtMarker("hide") && m_pChoice->IsAtMarker("hide"); }
 void ShopScreen::PlaySe(ShopSound Sound) { TaskSound::GetInstance().PlaySe(static_cast<uint32_t>(Sound)); }
+
+void ShopScreen::ShowForged(int32_t Item, int32_t OldLevel)
+{
+    static constexpr int32_t kForgedInfo = 2606;
+
+    const int32_t Parameters[] = { Item, 1, OldLevel, OldLevel + 1 }; // the thing and how many, then the two levels
+    MapInfoWindow::GetInstance().Open(kForgedInfo, Parameters);
+}
+
+bool ShopScreen::IsForgedShown(void) const { return MapInfoWindow::GetInstance().IsOpen(); }
 
 /** @brief One of three texts, by what the player does. */
 static ShopText Choose(ShopMode Mode, ShopText ToBuy, ShopText ToSell, ShopText ToForge) noexcept
@@ -651,6 +662,12 @@ void ShopScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 
     m_Renderer.BeginFrame(Frame.m_Index);
     m_Renderer.Add(*m_Root);
+
+    // GameWindows leaves it to the menu that is open, which is drawn later.
+    if (const CompositionNode* const pInfo = MapInfoWindow::GetInstance().GetRoot())
+    {
+        m_Renderer.Add(*pInfo);
+    }
 
     List.Reset();
     tp::gx::GxCentral::GetInstance().RecordInitCommands(List);

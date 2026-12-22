@@ -109,6 +109,8 @@ private:
     int32_t FindAnswerAt(float X, float Y) const override;
     bool IsConfirmAt(float X, float Y) const override;
     void PlaySe(ShopSound Sound) override;
+    void ShowForged(int32_t Item, int32_t OldLevel) override;
+    bool IsForgedShown(void) const override;
 
     const InputManager& m_Input;
     ShopRegister::Shop m_Shop;
