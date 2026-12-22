@@ -34,6 +34,38 @@ void PhysicsBoneSet::Bind(std::span<const PbsBone> Records, const CMotionManager
     Reset(Manager);
 }
 
+bool PhysicsBoneSet::Replace(const PbsBone& Record, const CMotionManagerBase& Manager) noexcept
+{
+    const int32_t Joint = Manager.GetSkeleton() != nullptr ? Manager.GetSkeleton()->FindBone(Record.m_Joint) : Cjf::kNoBone;
+    const auto Found = std::find_if(m_Bones.begin(), m_Bones.end(), [Joint](const PhysicsBone& Bone) { return Bone.GetJoint() == Joint; });
+
+    if (Joint < 0 || Found == m_Bones.end())
+    {
+        return false;
+    }
+
+    PbsBone Changed = Record;
+    Changed.m_Axis = Record.m_Axis != 0 ? Record.m_Axis : Found->GetAxisNumber();
+    PhysicsBone Made(Changed, Joint, Record.m_Length > 0.0f ? Record.m_Length : Manager.GetSkeleton()->GetLength(Joint));
+    Made.TakePlaceOf(*Found);
+    *Found = Made;
+
+    if (!Manager.GetLocalMatrices().empty())
+    {
+        Found->Reset(Manager);
+    }
+
+    return true;
+}
+
+void PhysicsBoneSet::SetHasFloor(bool Value) noexcept
+{
+    for (PhysicsBone& Bone : m_Bones)
+    {
+        Bone.SetHasFloor(Value);
+    }
+}
+
 /**
  * @brief Finds the chain of swinging bones above each one. A chain that forks gives its shared bones the length of the branch that comes
  * last in the file. 0x140848070 with 0x14084B480 (read).

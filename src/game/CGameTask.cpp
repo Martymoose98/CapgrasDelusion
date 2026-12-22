@@ -1,6 +1,7 @@
 #include "game/CGameTask.h"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 #include "capgras/Log.h"
@@ -13,6 +14,7 @@
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
 #include "game/EnvironmentAreas.h"
+#include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
@@ -20,6 +22,7 @@
 #include "game/SnowEffectMan.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/StageWind.h"
+#include "game/WeaponMan.h"
 #include "game/WindAreaSettingMan.h"
 
 static constexpr int32_t kFirstEntrance = 1; // 0x140414AE0: also for 0
@@ -43,7 +46,8 @@ void CGameTask::LoadMap(const char* Name, std::optional<int32_t> Entrance)
 static bool AreFilesLoading(void)
 {
     return StageEnvironmentManager::GetInstance().IsLoading() || snow::WindAreaSettingMan::GetInstance().IsLoading() ||
-           snow::app_physics_bone_manager::GetInstance().IsLoading() || CSnowCamera::GetInstance().AreFilesLoading();
+           snow::app_physics_bone_manager::GetInstance().IsLoading() || CSnowCamera::GetInstance().AreFilesLoading() ||
+           WeaponMan::GetInstance().AreFilesLoading();
 }
 
 void CGameTask::Update(float DeltaSeconds)
@@ -80,6 +84,7 @@ void CGameTask::Update(float DeltaSeconds)
             snow::PlayableManager::GetInstance().LoadFiles();
             CSnowCamera::GetInstance().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
+            WeaponMan::GetInstance().LoadFiles();
 
             if (!CScriptMan::GetInstance().IsRunningPhases())
             {
@@ -118,12 +123,13 @@ void CGameTask::Update(float DeltaSeconds)
 
             capgras::NotBuilt(0x1403F5130, "making scene nodes of CLightMan's lights");
             capgras::NotBuilt(0x14041AEF0, "CScriptMan's part of loading a map: objects and effects");
-            capgras::NotBuilt(0x14070F8A0, "loading the weapons");
             SnowEffectMan::GetInstance().Load(m_MapName.c_str());
 
             if (m_Entrance)
             {
+                ChoosePlayer();
                 Players.LoadPlayer();
+                WeaponMan::GetInstance().Load();
                 SnowEffectMan::GetInstance().LoadCommon();
             }
 
@@ -135,7 +141,7 @@ void CGameTask::Update(float DeltaSeconds)
     case Step::MeshesLoaded:
         // Where retail waits for the meshes was not seen; it does without those that are not there.
         if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading() &&
-            !SnowEffectMan::GetInstance().IsLoading() && !ScriptSounds::GetInstance().IsLoading())
+            !SnowEffectMan::GetInstance().IsLoading() && !ScriptSounds::GetInstance().IsLoading() && !WeaponMan::GetInstance().IsLoading())
         {
             BeginMap();
             m_Step = Step::MapLeft;
@@ -169,6 +175,45 @@ void CGameTask::Update(float DeltaSeconds)
         m_Step = Step::MapNamed;
         break;
     }
+}
+
+/**
+ * @brief Who is played, by the number that the scripts write into the save, and in which clothes. 0x1403B0540 and 0x1403B04A0 (read); in
+ * 0x14070F8A0. A map without its script keeps whom the viewer has.
+ */
+void CGameTask::ChoosePlayer(void) const
+{
+    static constexpr const char* kNames[] = { "nierB", "nierT", "nierY", "nierF", "kaineE" }; // 0x140B892A0
+    static constexpr size_t kModern = 1;
+    static constexpr size_t kFather = 3;
+    static constexpr size_t kKaine = 4;
+    static constexpr char kFatherScripts = 'X'; // the first letter of their names
+    static constexpr int32_t kYearsLaterFlags[] = { 556, 918 };
+
+    if (m_bKeepsPlayer || !CScriptMan::GetInstance().IsRunningPhases())
+    {
+        return;
+    }
+
+    const GameProgress& Progress = GameProgress::GetInstance();
+    const bool IsFather = CScriptMan::GetInstance().GetPhaseName()[0] == kFatherScripts;
+    const auto Wanted = static_cast<size_t>(Progress.GetData().m_PlayerModel);
+    const size_t Number = IsFather ? kFather : Wanted < std::size(kNames) ? Wanted : 0;
+    size_t Wardrobe = 0;
+
+    if (Number == kKaine)
+    {
+        Wardrobe = 2;
+    }
+    else if (std::any_of(std::begin(kYearsLaterFlags), std::end(kYearsLaterFlags),
+                         [&Progress](int32_t Flag) { return Progress.IsFlagOn(GameProgress::Set::Game, Flag); }))
+    {
+        Wardrobe = 1;
+    }
+
+    const bool HasOneSuit = IsFather || Number == kModern;
+    snow::PlayableManager::GetInstance().Choose(kNames[Number],
+                                                HasOneSuit ? 0 : CScriptMan::GetInstance().GetSettings().m_Clothes[Wardrobe]);
 }
 
 /** @brief The parts of 0x14070F310 and 0x14070FDE0 (read) that have to do with the level. */

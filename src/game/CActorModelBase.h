@@ -38,6 +38,15 @@ public:
     /** @brief Its hair, belts and cloth. */
     ActorPhysics& GetPhysics(void) noexcept { return m_Physics; }
 
+    /** @brief A bone by its name in capitals or not, or -1. 196: 0x140154540 (read). */
+    int32_t FindBone(const char* Name) const noexcept;
+
+    /** @brief A bone in the world as the model stands now; the actor's own place for a bone that there is not. 198: 0x1401541F0 (read). */
+    tp::K_MATH::CMatrix GetBonePlace(int32_t Bone) const noexcept;
+
+    /** @brief 203: 0x140155120 (read): the head, if it has one. */
+    tp::K_MATH::CVector GetLookPlace(void) const noexcept override;
+
     /** @brief What is drawn of it, or null. */
     tp::gx::SceneMesh* GetMesh(void) const noexcept { return m_Mesh.get(); }
 
@@ -67,6 +76,9 @@ protected:
     /** @brief Whether its own walls and floors are in the way. 0x140353150 for each (read). */
     void SetCollisionEnabled(bool IsEnabled) noexcept;
 
+    /** @brief 255: what a class does to the pose of the motions before it is seen. Swinging bones feel it in the next step. */
+    virtual void AdjustPose(float /*Seconds*/) {}
+
 private:
     static constexpr int32_t kPlacedCount = 8; // by group; 6 is not used
 
@@ -78,6 +90,7 @@ private:
     int32_t m_ChannelCount;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack; // +0x8C70
     ActorMotion m_Motion;                                // +0x8B50
+    int32_t m_Head = tp::mot::Cjf::kNoBone;              // +0x8E08
     ActorPhysics m_Physics;                              // +0x8C98, needs the two above
     std::unique_ptr<tp::gx::SceneMesh> m_Mesh;           // +0x1590
     std::array<CollisionMeshes, CollisionWorld::kPlaces> m_CollisionMeshes;

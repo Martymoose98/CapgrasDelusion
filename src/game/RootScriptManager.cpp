@@ -4,6 +4,7 @@
 #include "game/AssetManager.h"
 #include "game/CScriptMan.h"
 #include "game/LoadingScreen.h"
+#include "game/RadioWindow.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptCommands.h"
 #include "libtp/res/Kpk.h"
@@ -44,6 +45,7 @@ bool UpperScript::Open(void)
     m_Machine.Register(GetFlowCommands());
     m_Machine.Register(GetProgressCommands());
     m_Machine.Register(GetSoundCommands());
+    m_Machine.Register(GetTalkCommands());
     m_Machine.Register(GetWorldCommands());
     m_Machine.Register(GetUpperCommands());
 
@@ -161,8 +163,13 @@ void GameScriptManager::Update(void)
             return;
         }
 
-        // Retail then lets the radio finish its sentence (0x1404AADA0), and has pages of another kind for two towns (0x1400CDC10).
+        // Retail has pages of another kind for two towns (0x1400CDC10).
         LoadingScreen::GetInstance().Show();
+        m_Step = Step::RadioAwaited;
+    }
+
+    if (m_Step == Step::RadioAwaited && !RadioWindow::GetInstance().IsOpen())
+    {
         Scripts.LoadPhase();
         m_Step = Step::PhaseAwaited;
     }

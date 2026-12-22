@@ -54,7 +54,14 @@ public:
         m_ChainLength = Length;
     }
 
+    /** @brief Whether the floor under the model holds it. +0xC4. */
+    void SetHasFloor(bool Value) noexcept { m_bHasFloor = Value; }
+
+    /** @brief What does not come out of a record: its place in the chain, the wind and the floor. */
+    void TakePlaceOf(const PhysicsBone& Other) noexcept;
+
     int32_t GetJoint(void) const noexcept { return m_Joint; }
+    int32_t GetAxisNumber(void) const noexcept { return m_Axis; }
     int32_t GetHoldCount(void) const noexcept { return m_HoldCount; }
 
     /** @brief Where its end is. +0x30. */
@@ -103,6 +110,7 @@ private:
     bool m_bHalfSphere;                        // +0xB8
     float m_Bounce;                            // +0xBC
     float m_ContactTime = 0.0f;                // +0xC0, 1 after a contact, then less by 0.1 a step
+    bool m_bHasFloor = true;                   // +0xC4
     float m_FloorHeight = 0.0f;                // +0xCC, the floor is as high as the model stands
     K_MATH::CMatrix m_JointMatrix;             // +0xD0, without its size
     float m_Scale = 1.0f;                      // +0x134, the size of the joint along the bone

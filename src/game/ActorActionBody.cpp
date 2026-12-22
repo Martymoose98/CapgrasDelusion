@@ -5,6 +5,7 @@
 #include <numbers>
 
 #include "capgras/Log.h"
+#include "game/PlayerNeckController.h"
 #include "game/StateActionMove.h"
 
 namespace snow
@@ -71,6 +72,18 @@ void ActorActionBody::SetStick(const CVector& Direction) noexcept
 void ActorActionBody::OnActionStart(const char* Name) noexcept
 {
     ActorActionModel::OnActionStart(Name);
+
+    if (m_WeaponAfterAction)
+    {
+        SetWeaponInHand(*m_WeaponAfterAction);
+        m_WeaponAfterAction.reset();
+    }
+
+    if (player_neck_controller* const pNeck = GetNeck())
+    {
+        pNeck->SetActive(player_neck_controller::Switch::Action, true, false);
+        pNeck->SetSpeed(1.0f);
+    }
 
     m_Controller.m_bIsBeginning = false;
     m_Controller.m_Setting = m_bActionSetsMove ? MoveSetting::ByStick : m_Controller.m_Setting;

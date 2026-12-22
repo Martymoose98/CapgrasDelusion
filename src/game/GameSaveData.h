@@ -30,7 +30,8 @@ struct GameSaveData
     int32_t m_Experience[kFighterCount];         // +0x0070
     uint8_t m_Unread7C[12];                      //
     int32_t m_Weapon;                            // +0x0088
-    int32_t m_Unread8C[5];                       // none
+    int32_t m_WeaponsOfKinds[4];                 // +0x008C: the one of each kind that was chosen last; the last is the first Nier's
+    int32_t m_Unread9C;                          // none
     int32_t m_MagicSlots[kMagicSlotCount];       // +0x00A0
     uint8_t m_Magic[12];                         // +0x00B0: which are learned, by their number, 1 to 10
     int32_t m_Money;                             // +0x00BC
