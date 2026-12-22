@@ -6,8 +6,8 @@
 #include <unordered_map>
 
 /**
- * @brief Something out of a bank that is found by its number and lives as long as somebody holds it. As in retail the number is at +0x10 and
- * the count at +0x14 (read in 0x1409BCC90); an object that several banks bring exists once.
+ * @brief Something out of a bank that is found by its number and lives as long as somebody holds it. In retail the number is at +0x10
+ * and the count at +0x14 (read in 0x1409BCC90); an object that several banks bring exists once.
  */
 class CAkIndexable
 {

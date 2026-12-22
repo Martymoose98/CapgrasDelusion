@@ -147,7 +147,7 @@ bool CAkBankMgr::ReadBankFile(CAkFilePackage& Package, const AkFileEntry& Entry,
         }
         else if (IsTagged("STMG"))
         {
-            capgras::NotBuilt(0x1409BC690, "Wwise's global settings: voice limits, state transitions, switches and curves of the game's values");
+            capgras::NotBuilt(0x1409BC690, "Wwise's global settings: voice limits, state transitions, switches, RTPC defaults");
         }
         else if (IsTagged("ENVS"))
         {

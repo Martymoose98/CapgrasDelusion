@@ -2,7 +2,8 @@
 
 How a sound's number becomes samples. In C++: `src/game/SoundMap.h` and `TaskSound.h` (the game's side), `src/wwise/` (our stand-in for
 Audiokinetic's Wwise, whose code and headers are not used). Status: **enough for the title** - sounds, music with its loop, states and
-volumes. The loader and the objects follow retail's functions; what plays them is still a small engine of our own. The banks are version 134 (Wwise 2019.2). wwiser documents the format far beyond what is here.
+volumes. The loader and the objects follow retail's functions; what plays them is still a small engine of our own. The banks are version
+134 (Wwise 2019.2). wwiser documents the format far beyond what is here.
 
 ## From a number to an event
 

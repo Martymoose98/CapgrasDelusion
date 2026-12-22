@@ -11,7 +11,7 @@
 #include "wwise/CAkAudioLibIndex.h"
 #include "wwise/CAkFilePackage.h"
 
-/** @brief A loaded bank: how often it was asked for, and what it brought. After Wwise's class of that name (112 bytes, 0x1409BA9C0, read). */
+/** @brief A loaded bank: how often it was asked for, and what it brought. After Wwise's class of that name (0x1409BA9C0, read). */
 struct CAkUsageSlot
 {
     using LoadedItem = std::variant<CAkBus*, CAkParameterNodeBase*, CAkEvent*, CAkAction*>;
@@ -23,11 +23,11 @@ struct CAkUsageSlot
 };
 
 /**
- * @brief Loads banks and keeps them, the objects in the index and the media in a table. After Wwise's class of that name, whose one object is
- * at 0x145227E90 (read).
+ * @brief Loads banks and keeps them, the objects in the index and the media in a table. After Wwise's class of that name, whose one
+ * object is at 0x145227E90 (read).
  *
- * Differs from retail on purpose: retail loads a bank's media into memory. Ours notes where they are in the package and reads a sound when it
- * is played first, which saves 78 MB for one language.
+ * Differs from retail on purpose: retail loads a bank's media into memory. Ours notes where they are in the package and reads a sound
+ * when it is played first, which saves 78 MB for one language.
  */
 class CAkBankMgr
 {

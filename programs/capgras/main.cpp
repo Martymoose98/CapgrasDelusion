@@ -225,8 +225,11 @@ protected:
         const uint64_t DrawnFrames = m_View.GetDrawnFrames() + m_Title.GetDrawnFrames();
         const TitleMenuRootSequence* Menu = m_Title.GetMenu();
 
-        if (m_Title.HasFailed() || (Menu != nullptr && (Menu->IsQuitRequested() || Menu->IsDone())))
+        const bool IsOver = m_Title.HasFailed() || (Menu != nullptr && (Menu->IsQuitRequested() || Menu->IsDone()));
+
+        if (IsOver && !m_bIsClosing)
         {
+            m_bIsClosing = true; // a few frames may still follow
             capgras::Log(m_Title.HasFailed() ? "there is no title screen" : "the title is over; the game behind it is not built yet");
             RequestClose();
         }
@@ -248,6 +251,7 @@ private:
     TextureViewTask m_View;
     TitleScreen m_Title;
     bool m_bCaptureFailed = false;
+    bool m_bIsClosing = false;
 };
 
 /** @brief Lets a program without a console write to the one it was started from. */

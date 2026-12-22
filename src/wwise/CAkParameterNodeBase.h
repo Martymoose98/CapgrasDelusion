@@ -115,8 +115,8 @@ struct AkAdvancedSettings
 };
 
 /**
- * @brief A node of the sound hierarchy: everything between a bus and a sound. After Wwise's class of that name; this is its state as the bank
- * sets it, and not yet what runs on it.
+ * @brief A node of the sound hierarchy: everything between a bus and a sound. After Wwise's class of that name; this is its state as
+ * the bank sets it, and not yet what runs on it.
  */
 class CAkParameterNodeBase : public CAkIndexable
 {
