@@ -11,15 +11,11 @@
 #include "game/ResLevel.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/gx/SceneLight.h"
+#include "libtp/gx/PartVisibility.h"
 #include "libtp/math/KMath.h"
 #include "libtp/res/ResourcePack.h"
 
-/** @brief Whether a part of a mesh is seen, and whether it casts a shadow. */
-struct PartVisibility
-{
-    bool m_bShown = true;
-    bool m_bCastsShadow = true;
-};
+using tp::gx::PartVisibility;
 
 /**
  * @brief What switching a group of parts does to the part called PartName, which has "pg" and the group's number in its name or is not

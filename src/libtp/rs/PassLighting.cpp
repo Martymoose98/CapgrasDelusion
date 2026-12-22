@@ -181,7 +181,7 @@ void PassLighting::Record(rhi::CommandList& Commands, const rhi::DrawLump& Targe
         DrawScreen(Commands, Sources);
     }
 
-    for (const std::unique_ptr<gx::SceneSpotLight>& Light : Sources.m_SpotLights)
+    for (const gx::SceneSpotLight* Light : Sources.m_SpotLights)
     {
         Commands.BeginEvent(L"Draw SpotLight");
         DrawSpotLight(Commands, Sources, *Light);

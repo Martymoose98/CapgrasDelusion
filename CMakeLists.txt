@@ -145,6 +145,7 @@ add_library(libtp STATIC
     src/libtp/gx/MaterialPipeline.h
     src/libtp/gx/MeshHead.cpp
     src/libtp/gx/MeshHead.h
+    src/libtp/gx/PartVisibility.h
     src/libtp/gx/PassBindings.cpp
     src/libtp/gx/PassBindings.h
     src/libtp/gx/PassConstants.h
@@ -404,6 +405,8 @@ add_library(game STATIC
     src/game/AppSceneEnvironmentManager.h
     src/game/AssetManager.cpp
     src/game/AssetManager.h
+    src/game/BackgroundScene.cpp
+    src/game/BackgroundScene.h
     src/game/BgManager.cpp
     src/game/BgManager.h
     src/game/ButtonSelectionController.cpp

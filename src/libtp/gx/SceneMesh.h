@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <vector>
@@ -9,6 +10,7 @@
 #include "libtp/gx/IMotionBinder.h"
 #include "libtp/gx/MaterialPipeline.h"
 #include "libtp/gx/MeshLightmap.h"
+#include "libtp/gx/PartVisibility.h"
 #include "libtp/gx/PassBindings.h"
 #include "libtp/gx/ResMesh.h"
 #include "libtp/math/BoundingBox.h"
@@ -22,6 +24,7 @@ struct MeshPassContext
 {
     uint32_t m_Pass = 0; // its number in GetMaterialPasses
     uint32_t m_FrameSlot = 0;
+    bool m_bIsShadowMap = false; // then the parts that cast a shadow are drawn, seen or not
     const rhi::ConstantBufferView* m_pScene = nullptr;      // SystemCbScene
     const rhi::ConstantBufferView* m_pLightProbe = nullptr; // SystemCbLightProbe
     const rhi::ConstantBufferView* m_pShadow = nullptr;     // SystemCbShadowGenerate, for the shadow passes
@@ -52,6 +55,7 @@ public:
     enum class Kind : uint8_t
     {
         Fixed,     // at one place
+        Placed,    // at one place that can change in every frame
         Instanced, // at any number of places, with the shaders for that
         Moving,    // its bones get new matrices in every frame; they bring the mesh to its place, so the world is the identity
     };
@@ -63,6 +67,12 @@ public:
     /** @brief For a moving mesh, once a frame and before it is drawn: goes on to its next bones and lets the binder fill them. 0x1407D5800
      * (read). */
     void UpdateBones(IMotionBinder& Binder);
+
+    /** @brief For a placed mesh: where it is from the next picture on. Its last place stays known, for the velocity. */
+    void SetWorld(const K_MATH::CMatrix& World);
+
+    /** @brief Which of its parts are seen, by the names of their nodes. In 0x1406DC950 (read). */
+    void SetPartVisibility(const std::function<PartVisibility(const char* PartName)>& Choose);
 
     /** @brief The parts that take part in the pass. 0x140907690 for one place, 0x140906EA0 for many (read). */
     void Draw(rhi::CommandList& Commands, const MeshPassContext& Context) const;
@@ -99,6 +109,8 @@ private:
 
     struct Part
     {
+        const char* m_Name = ""; // of its node
+        PartVisibility m_Visibility;
         const ResMesh::ShapeBuffers* m_pShape = nullptr;
         rhi::RefPtr<rhi::VertexBufferView> m_LightmapUvs;
         uint32_t m_FirstIndex = 0;
@@ -115,8 +127,11 @@ private:
 
     /** @brief How many of them a moving mesh has: one is written while the last two are still drawn with. +0x194 (read). */
     static constexpr uint32_t kBoneBufferCount = 3;
+    static constexpr uint32_t kWorldCount = 3; // the same for the place of a placed mesh, 0x1408B5E00 (read)
 
     bool CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix> Worlds);
+    bool CreatePlaces(rhi::Device& Device, const K_MATH::CMatrix& World);
+    void SetBox(std::span<const K_MATH::CMatrix> Worlds) noexcept;
     bool CreateBones(rhi::Device& Device);
     bool CreateLightmapUvs(rhi::Device& Device, const MeshLightmap& Lightmap);
 
@@ -139,6 +154,10 @@ private:
     Geo::GeoGuid m_LightmapId;
     std::array<float, 6> m_LightmapUvTransform = {};
     rhi::RefPtr<rhi::ConstantBufferView> m_MeshConstants;  // SystemCbMesh
+    K_MATH::CMatrix m_World;                               // of a placed one, the last
+    rhi::RefPtr<rhi::Buffer> m_WorldConstants;             // its SystemCbMesh, some of them
+    std::array<rhi::RefPtr<rhi::ConstantBufferView>, kWorldCount> m_WorldViews;
+    uint32_t m_CurrentWorld = 0;
     rhi::RefPtr<rhi::BufferView> m_InstanceTransforms;     // SystemBuffInstanceTrans
     rhi::RefPtr<rhi::BufferView> m_InstanceIndices;        // SystemBuffInstanceIndex
     std::vector<BoneBuffer> m_Bones;                       // +0x188; none for a mesh without a skin, one if it does not move
