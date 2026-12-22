@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "game/CollisionWorld.h"
+#include "game/Ladders.h"
 #include "game/ResLevel.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/gx/SceneLight.h"
@@ -111,15 +112,6 @@ public:
         uint32_t m_Id;
     };
 
-    /** @brief 0x140408E30 (read). */
-    struct Ladder
-    {
-        tp::K_MATH::CVector m_Lower;
-        tp::K_MATH::CVector m_Upper;
-        tp::K_MATH::CVector m_Forward; // from the turn of the first of the two ends
-        int32_t m_Number = 0;
-    };
-
     /** @brief 0x140119900 (read). */
     static BgManager& GetInstance(void);
 
@@ -192,7 +184,10 @@ public:
     std::span<const GimmickData> GetGimmicks(void) const noexcept { return m_Gimmicks; }
     std::span<const EMTGimmickInfo> GetEmtGimmicks(void) const noexcept { return m_EmtGimmicks; }
 
-    /** @brief Pairs up the ends of the ladders. 0x1400F1150 (read). */
+    /** @brief Those of the map's model from 2010, which most maps with ladders have: its numbered places. 0x1404091B0 (read). */
+    std::vector<Ladder> MakeLaddersOfModel(void) const;
+
+    /** @brief These, and those of the level, whose ends it pairs up. 0x1400F1150 (read). */
     std::vector<Ladder> MakeLadders(void) const;
 
     /** @brief The level that is there, or null. Ours, for those who are not built yet and need its records. */

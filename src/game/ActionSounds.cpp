@@ -32,6 +32,26 @@ void SoundWork::Add(int32_t Tag, SoundHandle Sound)
     }
 }
 
+void SoundWork::Stop(int32_t Tag) noexcept
+{
+    if (Tag < 0)
+    {
+        StopAll();
+
+        return;
+    }
+
+    const auto IsOther = [Tag](const Entry& Each) { return Each.m_Tag != Tag; };
+    const auto First = std::stable_partition(m_Entries.begin(), m_Entries.end(), IsOther);
+
+    for (auto Next = First; Next != m_Entries.end(); ++Next)
+    {
+        CAudioMan::GetInstance().Stop(Next->m_Sound, 0.0f);
+    }
+
+    m_Entries.erase(First, m_Entries.end());
+}
+
 void SoundWork::StopAll(void) noexcept
 {
     // Retail asks for -1 seconds here; what the engine makes of that was not read. Ours ends them at once.
@@ -156,11 +176,22 @@ static void StartSoundOfBook(ActionCommandExecutorBase& Executor, const ActionCo
     }
 }
 
+static void StopSound(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const command::EndSound& Ended = Command.As<command::EndSound>();
+
+    for (const bool OfState : { true, false })
+    {
+        GetActor(Executor).GetSoundWork(OfState).Stop(Ended.m_Tag);
+    }
+}
+
 void AddSoundCommands(std::span<ActionCommandExecutorBase::Handler> Handlers) noexcept
 {
     Handlers[command::Sound::kType] = &StartSound;
     Handlers[command::SoundOfGround::kType] = &StartSoundOfGround;
     Handlers[command::SoundOfBook::kType] = &StartSoundOfBook;
+    Handlers[command::EndSound::kType] = &StopSound;
 }
 
 } // namespace snow

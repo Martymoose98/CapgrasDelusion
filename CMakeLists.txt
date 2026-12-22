@@ -879,6 +879,8 @@ add_library(game STATIC
     src/game/InputManager.h
     src/game/ItemUse.cpp
     src/game/ItemUse.h
+    src/game/Ladders.cpp
+    src/game/Ladders.h
     src/game/LargeMapScreen.cpp
     src/game/LargeMapScreen.h
     src/game/LerpParameter.h
@@ -937,6 +939,8 @@ add_library(game STATIC
     src/game/PhysicsBoneManager.h
     src/game/PhysicsBoneParam.cpp
     src/game/PhysicsBoneParam.h
+    src/game/PlaceMover.cpp
+    src/game/PlaceMover.h
     src/game/PlayableManager.cpp
     src/game/PlayableManager.h
     src/game/PlayerHits.cpp
@@ -1057,6 +1061,8 @@ add_library(game STATIC
     src/game/StateActionGlobal.h
     src/game/StateActionGuard.cpp
     src/game/StateActionGuard.h
+    src/game/StateActionLadder.cpp
+    src/game/StateActionLadder.h
     src/game/StateActionMove.cpp
     src/game/StateActionMove.h
     src/game/StateActionSequential.cpp

@@ -26,7 +26,9 @@
 #include "game/FightCommands.h"
 #include "game/GameSaveData.h"
 #include "game/HitStop.h"
+#include "game/Ladders.h"
 #include "game/ParameterSet.h"
+#include "game/PlaceMover.h"
 #include "game/PlayerSpec.h"
 #include "game/ScriptActors.h"
 #include "game/TargetFinder.h"
@@ -1070,6 +1072,212 @@ static void TestBattleStatus(void)
     Status.Clear();
 }
 
+/** @brief The rungs, who may climb, and the way to a place; the numbers are worked out by hand from what was read. */
+static void TestLadderNumbers(void)
+{
+    const auto IsNear = [](float Left, float Right) { return std::fabs(Left - Right) < 1.0e-4f; };
+
+    // 5.05 m: ten rungs, for a rest of 0.05 m is no rung of its own. 5.2 m: eleven.
+    const Ladder Short = { { 0.0f, 0.0f, 5.0f }, { 0.0f, 5.05f, 5.0f }, { 0.0f, 0.0f, -1.0f }, 1, true };
+    const Ladder Long = { { 0.0f, 1.0f, 5.0f }, { 0.0f, 6.2f, 5.0f }, { 0.0f, 0.0f, -1.0f }, 2, true };
+    CHECK(Short.FindRung({}).m_Count == 10 && IsNear(Short.FindRung({}).m_Height, 0.505f));
+    CHECK(Long.FindRung({}).m_Count == 11 && Long.FindRung({}).m_Index == 0);
+    CHECK(Short.FindRung({ 0.0f, 0.25f, 0.0f }).m_Index == 0 && Short.FindRung({ 0.0f, 0.26f, 0.0f }).m_Index == 1);
+    CHECK(Short.FindRung({ 0.0f, 99.0f, 0.0f }).m_Index == 9);
+    CHECK(IsNear(Long.FindRung({ 0.0f, 2.0f, 0.0f }).m_Place.m_Y, 1.0f + 2.0f * 5.2f / 11.0f));
+    CHECK(IsNear(Short.GetDistance({ 3.0f, 2.0f, 1.0f }), 5.0f) && IsNear(Short.GetDistance({ 0.0f, 8.05f, 1.0f }), 5.0f));
+
+    Ladders& All = Ladders::GetInstance();
+    All.Set({ Short });
+    const CVector Before = { 0.0f, 0.0f, 4.2f };
+    const CVector Behind = { 0.0f, 5.05f, 5.6f };
+    const CVector Ahead = { 0.0f, 0.0f, 1.0f };
+    const CVector Back = { 0.0f, 0.0f, -1.0f };
+
+    CHECK(All.Find(Before, Ahead, false) != nullptr && All.Find(Before, Ahead, true) != nullptr);
+    CHECK(All.Find(Before, {}, false) == nullptr && All.Find(Before, Back, false) == nullptr);
+    CHECK(All.Find({ 0.0f, 0.0f, 3.9f }, Ahead, false) == nullptr); // 0.8 m from where it looks for one
+    CHECK(All.Find(Before, { 0.8f, 0.0f, 0.6f }, false) == nullptr); // too far aside
+    CHECK(All.Find(Behind, Back, false) != nullptr && All.Find(Behind, Back, true) == nullptr);
+
+    All.SetEnabled(1, false);
+    CHECK(All.Find(Before, Ahead, false) == nullptr && !All.IsEnabled(1));
+    All.SetEnabled(1, true);
+    CHECK(All.IsEnabled(1) && !All.IsEnabled(2));
+    All.Clear();
+
+    // One metre at a quarter of the rest in a frame, but never less than 0.05 m: 1, 0.75, 0.5625, ... and then it is there.
+    static constexpr float kFrame = 1.0f / 60.0f;
+    CMatrix Goal;
+    Goal.SetColumn(tp::K_MATH::kTranslationColumn, { 1.0f, 0.0f, 0.0f });
+    snow::PlaceMover Mover;
+    Mover.Start({}, Goal, 0.25f);
+    CHECK(Mover.Update(kFrame) && Mover.IsGoing() && IsNear(Mover.GetPosition().m_X, 0.25f));
+    CHECK(Mover.Update(kFrame) && IsNear(Mover.GetPosition().m_X, 0.4375f));
+    int32_t Frames = 2;
+
+    while (Mover.IsGoing() && Frames < 100)
+    {
+        Mover.Update(kFrame);
+        ++Frames;
+    }
+
+    CHECK(Frames == 9 && Mover.GetPosition().m_X == 1.0f && !Mover.Update(kFrame));
+}
+
+/** @brief On a ladder without motions: up from below, off by a button, out of the air onto it, and down to the ground. */
+static void TestLadder(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+    static constexpr int32_t kMost = 200;
+
+    using snow::command::WaitForever;
+    using snow::command::WaitTime;
+
+    const auto Wait = [](int32_t Frames) { return ActionFile::Make(WaitTime::kType, Frames); };
+
+    ActionFile Lists;
+
+    for (const char* const pName : { "ladder_fitting", "ladder_up_begin_l", "ladder_up_l", "ladder_catch_l", "ladder_slide_begin_l",
+                                     "ladder_slide_begin_r", "ladder_slide_stop", "ladder_slide_land" })
+    {
+        Lists.Add(pName, { Wait(3) });
+    }
+
+    for (const char* const pName : { "ladder_up_stay_l", "ladder_up_stay_r", "ladder_down_stay_l", "ladder_slide_loop", "ladder_release" })
+    {
+        Lists.Add(pName, { ActionFile::Make(WaitForever::kType) });
+    }
+
+    const std::vector<uint8_t> Bytes = Lists.Write();
+    const auto Actions = LoadActions(Bytes);
+
+    const LevelTable Levels;
+    auto Save = std::make_unique<GameSaveData>();
+    Save->Reset();
+    CPlayerParam Numbers(0, *Save);
+    Numbers.SetSpec(Levels.Get());
+
+    snow::RunnerSpec Runner = {};
+    Runner.m_WaistHeight = 0.7f;
+    Runner.m_Radius = 0.3f;
+    Runner.m_Gravity = 1.0f;
+    Runner.m_Walk.m_StickLength = 0.1f;
+    Runner.m_Run.m_StickLength = Runner.m_Dash.m_StickLength = 0.5f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeSquare());
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+    Ladders::GetInstance().Set({ { { 0.0f, 0.0f, 0.5f }, { 0.0f, 5.0f, 0.5f }, { 0.0f, 0.0f, -1.0f }, 7, true } });
+
+    snow::ActorPlayable Player;
+    Player.SetRunnerSpec(Runner);
+    Player.SetParameters(&Numbers);
+    Player.AddActions(*Actions);
+    Player.PlaceAt({}, true);
+
+    PlayerInput Input;
+    const auto Go = [&Player, &Input](void)
+    {
+        Player.SetInput(Input, kSeconds);
+        Player.PrepareExecute(kSeconds);
+        Player.Execute(kSeconds);
+        Player.UpdateModel(kSeconds);
+        Player.LastUpdate(kSeconds);
+        Input.m_bJumpPressed = false;
+        Input.m_bUsePressed = false;
+    };
+    const auto GoUntil = [&Go, &Player](const char* Action)
+    {
+        for (int32_t Frame = 0; Frame < kMost && !Player.IsActionPlaying(Action); ++Frame)
+        {
+            Go();
+        }
+
+        return Player.IsActionPlaying(Action);
+    };
+
+    CHECK(Player.GetRate(snow::Rate::Stick) == 1.0f && Player.GetRate(snow::Rate::Gravity) == 1.0f);
+
+    // From below. The hand changes with each step.
+    Input.m_Move = { 0.0f, 1.0f };
+    CHECK(GoUntil("ladder_fitting") && Player.IsOnLadder() && !Player.CollidesWithLevel() && !Player.IsSolid());
+    CHECK(Player.GetRate(snow::Rate::Stick) == 0.0f);
+    CHECK(GoUntil("ladder_up_begin_l"));
+    Input.m_Move = {};
+    CHECK(GoUntil("ladder_up_stay_l") && std::fabs(Player.GetPosition().m_Z - 0.5f) < 1.0e-4f);
+    Input.m_Move = { 0.0f, 1.0f };
+    CHECK(GoUntil("ladder_up_l"));
+    Input.m_Move = {};
+    CHECK(GoUntil("ladder_up_stay_r") && Player.GetPosition().m_Y == 0.0f && !Player.IsInAir());
+
+    // Off it. Nothing pushes here, so the player stands where the ladder does.
+    Input.m_bUsePressed = true;
+    CHECK(GoUntil("ladder_release") && Player.IsOnLadder() && !Player.IsHeldByLadder() && Player.CollidesWithLevel());
+
+    // Out of the air. Half a metre is a rung, and it is caught on one.
+    CMatrix Place;
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, { 0.0f, 3.1f, 0.1f });
+    Player.ResetStatus();
+    Player.PlaceAt(Place, false);
+    Go();
+    CHECK(!Player.IsOnLadder() && Player.IsInAir());
+    Input.m_Move = { 0.0f, 1.0f };
+    CHECK(GoUntil("ladder_catch_l") && Player.IsHeldByLadder());
+    Input.m_Move = {};
+    CHECK(GoUntil("ladder_up_stay_l"));
+    const float Height = Player.GetPosition().m_Y;
+    CHECK(Height > 1.0f && std::fabs(Height * 2.0f - std::round(Height * 2.0f)) < 1.0e-3f);
+
+    // Down as long as the stick says so: it stops at a rung, and then goes on to the ground.
+    Input.m_Move = { 0.0f, -1.0f };
+    CHECK(GoUntil("ladder_slide_loop"));
+    Input.m_Move = {};
+    CHECK(GoUntil("ladder_slide_stop") && GoUntil("ladder_down_stay_l"));
+    const float Stopped = Player.GetPosition().m_Y;
+    CHECK(Stopped < Height && Stopped > 0.4f && std::fabs(Stopped * 2.0f - std::round(Stopped * 2.0f)) < 1.0e-3f);
+    Input.m_Move = { 0.0f, -1.0f };
+    CHECK(GoUntil("ladder_slide_land"));
+    Input.m_Move = {};
+
+    for (int32_t Frame = 0; Frame < kMost && Player.IsOnLadder(); ++Frame)
+    {
+        Go();
+    }
+
+    Go();
+    CHECK(!Player.IsOnLadder() && Player.CollidesWithLevel() && Player.IsSolid() && !Player.IsInAir());
+    CHECK(Player.GetRate(snow::Rate::Stick) == 1.0f && Player.GetRate(snow::Rate::TurnSpeed) == 1.0f);
+    CHECK(std::fabs(Player.GetPosition().m_Y) < 1.0e-3f);
+
+    // A hit takes the player off it.
+    snow::DamageSpec Spec = {};
+    Fighter Enemy;
+    Player.SetDamageSpec(Spec);
+    Input.m_Move = { 0.0f, 1.0f };
+    CHECK(GoUntil("ladder_up_begin_l") && Player.IsOnLadder());
+    Input.m_Move = {};
+    DamageInfo Hit = MakeBlow(Enemy, 1, CActor::Kind_Player);
+    Hit.m_Point = Player.GetWaist();
+    CActor* const Others[] = { &Player };
+    DamageMan::ExecuteHit(Hit, Others);
+    Go();
+    CHECK(!Player.IsOnLadder() && Player.CollidesWithLevel());
+    Player.ResetStatus();
+    Player.PlaceAt({}, true);
+    Go();
+
+    // A ladder that a script takes away holds nobody.
+    Input.m_Move = { 0.0f, 1.0f };
+    CHECK(GoUntil("ladder_up_begin_l"));
+    Ladders::GetInstance().SetEnabled(7, false);
+    Go();
+    CHECK(!Player.IsOnLadder());
+
+    Ladders::GetInstance().Clear();
+    World.Unload(Floor);
+}
+
 int main(void)
 {
     TestFormula();
@@ -1089,6 +1297,8 @@ int main(void)
     TestBattleStatus();
     TestTargetFinder();
     TestLargeShade();
+    TestLadderNumbers();
+    TestLadder();
 
     printf("combat_tests: %d failures\n", s_Failures);
 

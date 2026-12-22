@@ -56,6 +56,7 @@ ActorActionBody::ActorActionBody(void) : ActorActionModel(*this), m_GlobalState(
 {
     m_Rates.fill(1.0f);
     m_FrameRates.fill(1.0f);
+    m_StateRates.fill(1.0f);
     m_pState->OnStart();
 }
 
@@ -960,6 +961,7 @@ bool ActorActionBody::CollideWithFloor(float Seconds)
     static constexpr float kDepth = 2.5f;
     static constexpr float kTolerance = 0.05f;
     static constexpr float kToleranceDown = 0.25f; // on the way down a slope
+    static constexpr float kToleranceOnLadder = 0.01f;
     static constexpr float kNoFloorDistance = 3.5f;
     static constexpr float kStuckTime = 5.0f;     // seconds just above a floor
     static constexpr float kLostTime = 7.0f;      // or above none, without moving
@@ -990,7 +992,8 @@ bool ActorActionBody::CollideWithFloor(float Seconds)
 
     if (Below.m_bHit)
     {
-        const float Tolerance = (!IsInAir() && m_RiseSpeed < 0.0f ? kToleranceDown : kTolerance) * (Seconds * kFramesPerSecond);
+        const float ToleranceOnFoot = !IsInAir() && m_RiseSpeed < 0.0f ? kToleranceDown : kTolerance;
+        const float Tolerance = (IsOnLadder() ? kToleranceOnLadder : ToleranceOnFoot) * (Seconds * kFramesPerSecond);
 
         // Where it is taken back to is not to be behind a wall for those who walk.
         if ((Below.m_Number == 0 || Below.m_Number == kAnyFloor) &&

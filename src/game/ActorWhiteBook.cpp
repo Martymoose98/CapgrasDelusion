@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "capgras/Log.h"
+#include "game/ActorPlayable.h"
 #include "game/CCamera.h"
 #include "game/CEventMan.h"
 #include "game/CollisionWorld.h"
@@ -413,14 +414,19 @@ CMatrix ActorWhiteBook::GetBase(const CActor& Owner) const noexcept
     return Base;
 }
 
-CVector ActorWhiteBook::GetWayTo(const BookLocation& Location, Side Where) noexcept
+CVector ActorWhiteBook::GetWayTo(const BookLocation& Location, Side Where) const noexcept
 {
+    static constexpr float kBehindOnLadder = -0.5f; // metres
+
+    const auto* const pPlayer = dynamic_cast<const ActorPlayable*>(Find(m_Owner));
+    const float Further = pPlayer != nullptr && pPlayer->IsHeldByLadder() ? kBehindOnLadder : 0.0f;
+
     if (Where == Side::Above)
     {
-        return { Location.m_Above[0], Location.m_Above[1], Location.m_Above[2] };
+        return { Location.m_Above[0], Location.m_Above[1], Location.m_Above[2] + Further };
     }
 
-    return { Where == Side::Right ? -Location.m_Beside[0] : Location.m_Beside[0], Location.m_Beside[1], Location.m_Beside[2] };
+    return { Where == Side::Right ? -Location.m_Beside[0] : Location.m_Beside[0], Location.m_Beside[1], Location.m_Beside[2] + Further };
 }
 
 bool ActorWhiteBook::IsFree(const CVector& Waist, const CVector& Place) const

@@ -151,8 +151,8 @@ private:
     /** @brief The player's waist with the player's axes. 0x140638EA0 (read). */
     tp::K_MATH::CMatrix GetBase(const CActor& Owner) const noexcept;
 
-    /** @brief 0x140637680 (read): from there to a side. Not built: a player who is on a ladder, pushes a box, or carries something. */
-    static tp::K_MATH::CVector GetWayTo(const BookLocation& Location, Side Where) noexcept;
+    /** @brief 0x140637680 (read): from there to a side. Not built: a player who pushes a box, or carries something. */
+    tp::K_MATH::CVector GetWayTo(const BookLocation& Location, Side Where) const noexcept;
     const BookLocationSet* FindSet(const char* Name) const noexcept;
     const BookLocation* FindLocation(void) const noexcept;
 

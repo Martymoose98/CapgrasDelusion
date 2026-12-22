@@ -71,7 +71,7 @@ void MapLoadTask::Report(void) const
                  static_cast<long long>(std::count_if(Meshes.begin(), Meshes.end(), IsMissing)), Lights.GetRectangleLights().size(),
                  Lights.GetPointLights().size(), Lights.GetSpotLights().size(), Lights.GetBouncedPointLights().size(),
                  EnvironmentAreas::GetInstance().GetAreas().size(), Background.GetClipBoxes().size(), Background.GetLocalSkyLights().size(),
-                 Background.MakeLadders().size());
+                 Ladders::GetInstance().GetAll().size());
 }
 
 void MapLoadTask::ReportCollision(void)

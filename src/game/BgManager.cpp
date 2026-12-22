@@ -14,6 +14,7 @@
 #include "game/CAudioMan.h"
 #include "game/CLightMan.h"
 #include "game/EnvironmentAreas.h"
+#include "game/ModelParts.h"
 #include "game/ScriptCallbacks.h"
 #include "game/SnowEffectMan.h"
 #include "libtp/fnd/Text.h"
@@ -244,6 +245,15 @@ void BgManager::CreateFromLevel(void)
                 AddRecord(Group.m_Id, Record);
             }
         });
+
+    // In 0x14070F310, when the level comes into the scene.
+    Ladders::GetInstance().Set(MakeLadders());
+
+    for (const Ladder& Each : Ladders::GetInstance().GetAll())
+    {
+        capgras::Log("ladder %d: from (%.2f %.2f %.2f), %.2f m high, climbed from the side of (%.2f %.2f)", Each.m_Number, Each.m_Lower.m_X,
+                     Each.m_Lower.m_Y, Each.m_Lower.m_Z, Each.m_Upper.m_Y - Each.m_Lower.m_Y, Each.m_Normal.m_X, Each.m_Normal.m_Z);
+    }
 }
 
 void BgManager::AddRecord(uint8_t Group, const LevelRecord& Record)
@@ -567,13 +577,44 @@ void BgManager::CreateLocalSkyLights(void)
     }
 }
 
-std::vector<BgManager::Ladder> BgManager::MakeLadders(void) const
+std::vector<Ladder> BgManager::MakeLaddersOfModel(void) const
+{
+    if (!IsLevelReady())
+    {
+        return {};
+    }
+
+    const ModelParts Parts(FindModelParts(*m_Level));
+    std::vector<Ladder> Found;
+
+    for (int32_t Number = ModelParts::Number_FirstLadder; Number < ModelParts::Number_AfterLadders; Number += 2)
+    {
+        const int32_t First = Parts.Find(Number);
+        const int32_t Second = Parts.Find(Number + 1);
+
+        if (First == ModelParts::kNone || Second == ModelParts::kNone)
+        {
+            continue;
+        }
+
+        const tp::K_MATH::CMatrix Place = Parts.GetPlaceAtRest(First);
+        const CVector Ends[] = { Place.GetColumn(tp::K_MATH::kTranslationColumn),
+                                 Parts.GetPlaceAtRest(Second).GetColumn(tp::K_MATH::kTranslationColumn) };
+        const size_t Lower = Ends[0].m_Y > Ends[1].m_Y ? 1 : 0;
+
+        Found.push_back({ Ends[Lower], Ends[1 - Lower], Place.GetColumn(tp::K_MATH::kForwardColumn), Number });
+    }
+
+    return Found;
+}
+
+std::vector<Ladder> BgManager::MakeLadders(void) const
 {
     std::vector<LadderEnd> Ends = m_LadderEnds;
     const auto IsBefore = [](const LadderEnd& Left, const LadderEnd& Right) { return Left.m_Number > Right.m_Number; };
     std::stable_sort(Ends.begin(), Ends.end(), IsBefore);
 
-    std::vector<Ladder> Ladders;
+    std::vector<Ladder> Pairs = MakeLaddersOfModel();
 
     for (size_t Index = 0; Index + 1 < Ends.size(); Index += 2)
     {
@@ -582,11 +623,11 @@ std::vector<BgManager::Ladder> BgManager::MakeLadders(void) const
         const bool IsFirstLower = First.m_Position.m_Y <= Second.m_Position.m_Y;
         const float Turn = First.m_Angles.m_Y * kDegreeToRadian;
 
-        Ladders.push_back({ IsFirstLower ? First.m_Position : Second.m_Position, IsFirstLower ? Second.m_Position : First.m_Position,
+        Pairs.push_back({ IsFirstLower ? First.m_Position : Second.m_Position, IsFirstLower ? Second.m_Position : First.m_Position,
                             { sinf(Turn), 0.0f, cosf(Turn) }, First.m_Number });
     }
 
-    return Ladders;
+    return Pairs;
 }
 
 void BgManager::PlaceCollision(void)
@@ -641,6 +682,7 @@ void BgManager::Unload(void) noexcept
     m_LocalSkyLights.clear();
     m_Gimmicks.clear();
     m_LadderEnds.clear();
+    Ladders::GetInstance().Clear();
     m_Level.Reset();
 }
 

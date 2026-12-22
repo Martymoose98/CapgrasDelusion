@@ -246,6 +246,7 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
         }
 
         Step.m_Input.m_bJumpPressed = strncmp(Value, kJump, strlen(kJump)) == 0;
+        Step.m_Input.m_bJumpHeld = Step.m_Input.m_bJumpPressed; // until the next step
         Value += Step.m_Input.m_bJumpPressed ? strlen(kJump) : 0;
         Step.m_Input.m_bUsePressed = strncmp(Value, kUse, strlen(kUse)) == 0;
         Value += Step.m_Input.m_bUsePressed ? strlen(kUse) : 0;

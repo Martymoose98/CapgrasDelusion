@@ -14,6 +14,7 @@
 #include "game/CScriptMan.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
+#include "game/Ladders.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptEffects.h"
@@ -410,6 +411,13 @@ static void SetBattleField(ScriptCall& Call)
     snow::BattleStatus::GetInstance().SetForced(Call.GetInt(0) != 0, snow::PlayableManager::GetInstance().FindBattleSetting());
 }
 
+/** @brief 0x1406F9000 and 0x1406F8A20 (read): nobody gets on a ladder that is off, and whoever is on it falls. */
+template <bool IsOn>
+static void SwitchLadder(ScriptCall& Call)
+{
+    Ladders::GetInstance().SetEnabled(Call.GetInt(0), IsOn);
+}
+
 static constexpr ScriptCommand kWorldCommands[] = {
     { "_ActivateLightWithGroup", &SwitchLights<true> },
     { "_DeactivateLightWithGroup", &SwitchLights<false> },
@@ -420,6 +428,8 @@ static constexpr ScriptCommand kWorldCommands[] = {
     { "_GetUniqueEffectPosition", &GetEffectPosition },
     { "_LoadEffectData", &LoadEffects },
     { "_SetBattleField", &SetBattleField },
+    { "_SetDisableLadder", &SwitchLadder<false> },
+    { "_SetEnableLadder", &SwitchLadder<true> },
     { "_RemoveEffect", &RemoveEffectGroup },
     { "_RemoveEffectAll", &RemoveEffectGroups },
     { "_RemoveUniqueEffect", &RemoveEffect },

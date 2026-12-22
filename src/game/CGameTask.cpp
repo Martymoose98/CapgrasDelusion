@@ -218,12 +218,13 @@ void CGameTask::Update(float DeltaSeconds)
         Players.SetInput(m_PlayerInput, DeltaSeconds);
         FlagPoints::GetInstance().Update(DeltaSeconds);
 
-        // Retail's player does this in 0x1406B3280 (read), and not while it does something that must not be interrupted.
-        if (m_PlayerInput.m_bUsePressed && UseMailBox())
+        // Retail's player does this in 0x1406B3280 (read), and not while it does something that must not be interrupted: 0x1406BE240.
+        if (const bool Uses = m_PlayerInput.m_bUsePressed && (Players.GetPlayer() == nullptr || !Players.GetPlayer()->IsOnLadder());
+            Uses && UseMailBox())
         {
             capgras::Log("the player opens the mail box");
         }
-        else if (m_PlayerInput.m_bUsePressed && ActionTargets::GetInstance().Press(Players.GetPlayer()))
+        else if (Uses && ActionTargets::GetInstance().Press(Players.GetPlayer()))
         {
             capgras::Log("the player uses what is there");
         }

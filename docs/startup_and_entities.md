@@ -320,6 +320,15 @@ they die or ride. Who walks a path and has somebody else in front goes through e
 `StateActionDrawn`: the action `drawn_water` or `drawn_sand`, and the script's own `PlayerDrawnCallback` with the number, which decides what
 follows. A fall counts as deadly after 180 m.
 
+**On a ladder** (`StateActionLadder`, 0x140595B80; `src/game/StateActionLadder.h`). Where the ladders are is in
+[levels.md](formats/levels.md). Whoever goes towards one, within 45 degrees and close enough, gets on it; from the upper end only on foot,
+and in the air it can be caught anywhere. The rungs are half a metre apart, a little more or less so that they come out even, and after each
+motion the body is put on its rung. The stick climbs up; down it always slides, although the actions for climbing down are there. The button
+for jumping, or the one for evading with the stick up, jumps from rung to rung, and near the upper end over it, with a motion as high as the
+rungs that are left. The button for doors lets go. A hit takes the player off. Meanwhile the level is not there for the body, there is
+neither fighting nor magic, the weapon is away, and a fight that nobody is near to any more is over at once. The script hears of it as
+`PlayerInLadderCallback` and `PlayerOutLadderCallback`; how the camera goes along is up to the script as well.
+
 **What scripts make the player do** (`StateActionEvent`; `src/game/ScriptAction.h`). A script takes the player over with
 `_StartUniqueActorScriptMode`; from then on the hands count for nothing, and one action follows the other: stand, turn to an angle or to a
 place, walk or run somewhere, play a motion so and so often. Each tells a function of the script when it is done.

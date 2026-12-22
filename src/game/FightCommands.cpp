@@ -134,6 +134,7 @@ bool RaiseFightFlag(ActorActionBody& Actor, const command::RaiseFlag& Raised) no
 
     case Flags::Flag_StopsTime:
     case Flags::Flag_PushesAttacker:
+    case Flags::Flag_NoLadderJump:
         Actor.TellState(Raised.m_Flag);
         break;
 

@@ -5,6 +5,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActorMan.h"
+#include "game/ActorPlayable.h"
 #include "game/CCamera.h"
 #include "game/CollisionWorld.h"
 
@@ -115,6 +116,10 @@ void BattleStatus::Update(const BattleStatusSetting* pSetting, const CActor* pPl
     bool HasNear = false;
     bool HasBattle = false;
 
+    // Whoever climbs has got away: 0x1406BFBC0 (read), but for riding.
+    const auto* const pPlayable = dynamic_cast<const ActorPlayable*>(pPlayer);
+    const bool EndsAtOnce = pPlayable != nullptr && pPlayable->IsOnLadder() && !HasNear;
+
     // Retail looks at those near the player and once more at those that it has met; ours has all of them in one list.
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
     {
@@ -162,7 +167,7 @@ void BattleStatus::Update(const BattleStatusSetting* pSetting, const CActor* pPl
     {
         Change(State::Near, *pSetting);
     }
-    else if (m_State != State::None && m_HoldSeconds <= 0.0f && m_CalmSeconds >= pSetting->m_CalmSeconds)
+    else if (m_State != State::None && ((m_HoldSeconds <= 0.0f && m_CalmSeconds >= pSetting->m_CalmSeconds) || EndsAtOnce))
     {
         Change(State::None, *pSetting);
     }
