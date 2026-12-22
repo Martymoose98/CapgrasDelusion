@@ -44,6 +44,13 @@ enum QuickText : int32_t
 
 static constexpr int32_t kNextText = 100;
 
+/** @brief 0x1400C0E90 (read). */
+static constexpr ButtonHelp::Entry kHelp[] = {
+    { ButtonHelp::Button::UpDown, ButtonHelp::Words::Select },
+    { ButtonHelp::Button::Decide, ButtonHelp::Words::Confirm },
+    { ButtonHelp::Button::Back, ButtonHelp::Words::Back },
+};
+
 static void SetLayerShown(const CompositionNode& Owner, const char* Layer, bool IsShown)
 {
     if (NodeBase* const pNode = Owner.Find(Layer))
@@ -61,6 +68,7 @@ bool SystemShortScreen::OnInitialize(State)
                                                 menu_parts::kCirclePackName,
                                                 menu_parts::kCheckPackName,
                                                 menu_parts::kArrowPackName,
+                                                ButtonHelp::kPackName,
                                                 RenderProcessDefault::kShaderPackName,
                                                 GetFontPackName(m_Font.m_Language),
                                                 CTextDataMan::kCommonPackName };
@@ -105,6 +113,7 @@ bool SystemShortScreen::CreatePicture(void)
 
     m_Font.m_pFont = tp::tanda::FindFont(*m_Packs[Pack_Font]);
     m_Font.m_pTextures = &*m_Packs[Pack_Font];
+    m_Help.Create(*m_Packs[Pack_Help], m_Font, m_Texts);
     m_Root = CompositionNode::Create(*m_Packs[Pack_Picture], kFileName, kComposition);
     CompositionNode* const pList = m_Root ? m_Root->FindComposition(kListLayer) : nullptr;
     const CompositionNode* const pCircles = m_Root ? m_Root->FindComposition(kCirclesLayer) : nullptr;
@@ -164,6 +173,7 @@ bool SystemShortScreen::OnFinalize(void)
     m_Buttons = {};
     m_Circles = {};
     m_Root.reset();
+    m_Help.Clear();
     m_Renderer.Finalize();
     m_Packs = {};
     m_bHasFailed = false;
@@ -217,11 +227,13 @@ std::string SystemShortScreen::GetName(const QuickRow& Row) const
 void SystemShortScreen::Open(void)
 {
     m_Root->PlayMarker("open_down", true);
+    m_Help.Show(kHelp);
 }
 
 void SystemShortScreen::Close(void)
 {
     m_Root->PlayMarker("close_down");
+    m_Help.Hide();
 }
 
 void SystemShortScreen::ShowRows(std::span<const QuickRow> Rows, int32_t First)
@@ -362,6 +374,7 @@ void SystemShortScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
     m_Sequence.Update(m_Input.GetMenuInput(), Frame.m_DeltaSeconds);
     m_Root->UpdateTree(Frame.m_DeltaSeconds);
+    m_Help.Update(Frame.m_DeltaSeconds);
 }
 
 void SystemShortScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
@@ -378,6 +391,11 @@ void SystemShortScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 
     m_Renderer.BeginFrame(Frame.m_Index);
     m_Renderer.Add(*m_Root);
+
+    if (const CompositionNode* const pHelp = m_Help.GetRoot())
+    {
+        m_Renderer.Add(*pHelp);
+    }
 
     List.Reset();
     tp::gx::GxCentral::GetInstance().RecordInitCommands(List);

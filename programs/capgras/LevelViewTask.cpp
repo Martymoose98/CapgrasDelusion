@@ -1113,22 +1113,13 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
         {
             const tp::gx::PictureTarget& Picture = m_Renderer.GetPicture();
             const auto FrameSlot = static_cast<uint32_t>(Frame.m_Index % kFramesInFlight);
-            const bool CoversWindows = ScreenFade::GetInstance().CoversWindows();
+            GameWindows& Windows = GameWindows::GetInstance();
 
-            // That of a scene has the number 28, below any that a script gives, so its captions stay.
+            // The fades cover what is there while one plays, but no talk and no caption.
+            Windows.Record(List, Picture, Frame.m_Index, GameWindows::Side::BelowFade);
             RecordFade(List, Picture, ScreenFade::GetSceneInstance(), m_SceneFadeColour, FrameSlot);
-
-            if (!CoversWindows)
-            {
-                RecordFade(List, Picture, ScreenFade::GetInstance(), m_FadeColour, FrameSlot);
-            }
-
-            GameWindows::GetInstance().Record(List, Picture, Frame.m_Index);
-
-            if (CoversWindows)
-            {
-                RecordFade(List, Picture, ScreenFade::GetInstance(), m_FadeColour, FrameSlot);
-            }
+            RecordFade(List, Picture, ScreenFade::GetInstance(), m_FadeColour, FrameSlot);
+            Windows.Record(List, Picture, Frame.m_Index, GameWindows::Side::AboveFade);
 
             m_Renderer.RecordOutput(List, Graphics.GetBackBufferTargets(), Window.m_Width, Window.m_Height);
         }

@@ -76,12 +76,15 @@ public:
     /** @brief The button under the list, which is only there for the mouse. */
     virtual bool IsConfirmAt(float X, float Y) const = 0;
     virtual void PlaySe(ShopSound Sound) = 0;
+
+    /** @brief A window says that a weapon has another level now, and the player closes it. 0x1404C00C0 (read). */
+    virtual void ShowForged(int32_t Item, int32_t OldLevel) = 0;
+    virtual bool IsForgedShown(void) const = 0;
 };
 
 /**
  * @brief The menu in which things are bought and sold, or weapons made better. Class name from RTTI (vtable 0x140BF59E0; 0x1404C0CB0 and
- * its states, read). Not built: the two other buttons for the count (0x140078270 and 0x140078090), the pointer on the arrows beside it,
- * and the window that says that a weapon is better now (0x1404C00C0).
+ * its states, read). Not built: the pointer on the arrows beside the count.
  */
 class ShopMenuRootSequence
 {
@@ -119,6 +122,7 @@ private:
         Selects,
         Lists,
         Asks,
+        Tells, // that a weapon is better now
         Closes,
         Gone,
     };

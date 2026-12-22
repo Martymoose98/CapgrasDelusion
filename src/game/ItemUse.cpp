@@ -25,7 +25,7 @@ enum class Benefit : int32_t
     MagicDefence = 5,
     Cure = 6,
     Revive = 7, // the companions
-    Sow = 13,
+    Fish = 13,
 };
 
 /** @brief With its number, and for how many seconds. */
@@ -79,8 +79,8 @@ static std::optional<Dose> FindDose(const ItemRecord& Item)
     case GetBit(Kind::Revive):
         return Dose{ Benefit::Revive };
 
-    case GetBit(Kind::Sow):
-        return Dose{ Benefit::Sow };
+    case GetBit(Kind::Bait):
+        return Dose{ Benefit::Fish };
 
     default:
         return std::nullopt;
@@ -94,7 +94,7 @@ static bool WouldHelp(const Dose& Given) noexcept
 
     if (Given.m_Benefit != Benefit::Heal)
     {
-        capgras::NotBuilt(0x14063E6D0, "things that raise attack or defence for a while, cure, revive the others, or are sown");
+        capgras::NotBuilt(0x14063E6D0, "things that raise attack or defence for a while, cure, revive the others, or are bait");
         return false;
     }
 
@@ -103,9 +103,9 @@ static bool WouldHelp(const Dose& Given) noexcept
 
 bool ItemUse::IsUsable(const ItemRecord& Item) noexcept
 {
-    const bool IsSeed = (Item.m_Flags & ItemRecord::Flag_Garden) != 0 && (Item.GetEffectKinds() & GetBit(Kind::Sow)) != 0;
+    const bool IsBait = (Item.m_Flags & ItemRecord::Flag_Fishing) != 0 && (Item.GetEffectKinds() & GetBit(Kind::Bait)) != 0;
 
-    return (Item.m_Flags & ItemRecord::Flag_Usable) != 0 || IsSeed;
+    return (Item.m_Flags & ItemRecord::Flag_Usable) != 0 || IsBait;
 }
 
 bool ItemUse::HasUsable(void) noexcept

@@ -18,19 +18,6 @@ public:
         OtherWhite = 5,
     };
 
-    /** @brief Where among the pictures of the user interface it lies; a higher number is drawn later. */
-    static constexpr int32_t kBelowWindows = 0x1A;
-    static constexpr int32_t kBetween = 0x1C;
-    static constexpr int32_t kAboveAll = 0x20;
-
-    void SetPriority(int32_t Priority) noexcept { m_Priority = Priority; }
-
-    /**
-     * @brief Whether it covers talks and captions. The numbers are read in the commands of the scripts (0x1406E9160); that the windows lie
-     * between them is inferred: scripts let people talk 49 times, and show 58 captions, after the picture has gone with the lowest one.
-     */
-    bool CoversWindows(void) const noexcept { return m_Priority >= kAboveAll; }
-
     /** @brief The one of the scripts. */
     static ScreenFade& GetInstance(void);
 
@@ -64,7 +51,6 @@ public:
     bool IsWhite(void) const noexcept { return m_Colour == Colour::White || m_Colour == Colour::OtherWhite; }
 
 private:
-    int32_t m_Priority = kAboveAll;
     static constexpr float kCovered = 255.0f;
     static constexpr float kPauseSeconds = 0.2f; // 0x140ABEBE4
 

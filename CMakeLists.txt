@@ -672,6 +672,8 @@ add_library(game STATIC
     src/game/BattleGauges.h
     src/game/ButtonSelectionController.cpp
     src/game/ButtonSelectionController.h
+    src/game/ButtonHelp.cpp
+    src/game/ButtonHelp.h
     src/game/ButtonSigns.cpp
     src/game/ButtonSigns.h
     src/game/CActorBodyBase.cpp

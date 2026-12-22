@@ -355,15 +355,15 @@ static void SetPlayerPositionToPoint(ScriptCall& Call)
 
 // ---- the picture ---------------------------------------------------------------------------------------------------------------------
 
-/** @brief The picture comes out of a colour, or goes into it. 0x1406E8F40 and 0x1406E9160 (read), which know three of them. */
+/**
+ * @brief The picture comes out of a colour, or goes into it. 0x1406E8F40 and 0x1406E9160 (read), which know three of them. The third value
+ * chooses a number for the fade, 26, 28 or 32, which retail keeps at +0x15C and never asks for: the fade is always above the gauges and
+ * the small map, and below talks and captions (GameWindows::Side).
+ */
 template <void (ScreenFade::*Change)(ScreenFade::Colour, float) noexcept>
 static void Fade(ScriptCall& Call)
 {
     const auto Colour = static_cast<ScreenFade::Colour>(Call.GetInt(1));
-    const int32_t Place = Call.GetInt(2);
-    ScreenFade::GetInstance().SetPriority(Place == 1   ? ScreenFade::kBelowWindows
-                                          : Place == 3 ? ScreenFade::kBetween
-                                                       : ScreenFade::kAboveAll);
 
     switch (Colour)
     {

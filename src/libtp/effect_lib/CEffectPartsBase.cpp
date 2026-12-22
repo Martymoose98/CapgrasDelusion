@@ -710,13 +710,13 @@ Vector4 CEffectPartsBase::DrawPlace(void)
 {
     EffectRandom& Random = GetRandom();
     const eft::Float4& Limits = m_Emitter.m_VolumeAngles;
-    const float AngleX = Limits.m_X != Limits.m_Y ? Random.GameRandom::GetFloat(Limits.m_X, Limits.m_Y) : Limits.m_X;
-    const float AngleY = Limits.m_Z != Limits.m_W ? Random.GameRandom::GetFloat(Limits.m_Z, Limits.m_W) : Limits.m_Z;
+    const float AngleX = Limits.m_X != Limits.m_Y ? Random.DrawBetween(Limits.m_X, Limits.m_Y) : Limits.m_X;
+    const float AngleY = Limits.m_Z != Limits.m_W ? Random.DrawBetween(Limits.m_Z, Limits.m_W) : Limits.m_Z;
     const Vector4 Direction = GetAxisZ(MakeTurnZXYByProduct({ AngleX, AngleY, 0.0f, 0.0f }));
 
     const float Inner = m_Emitter.m_InnerRadius;
     const float Outer = m_Emitter.m_OuterRadius;
-    const float Radius = Inner != Outer ? Random.GameRandom::GetFloat(Inner, Outer) : Inner;
+    const float Radius = Inner != Outer ? Random.DrawBetween(Inner, Outer) : Inner;
 
     return Direction * Radius * ToVector(m_Emitter.m_Extent);
 }

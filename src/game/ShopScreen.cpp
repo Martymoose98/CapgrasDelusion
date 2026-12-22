@@ -8,6 +8,7 @@
 #include "capgras/Log.h"
 #include "game/CItemDatabase.h"
 #include "game/GameProgress.h"
+#include "game/MapInfoWindow.h"
 #include "game/MenuParts.h"
 #include "game/TaskSound.h"
 #include "game/UIManager.h"
@@ -58,6 +59,32 @@ enum ShopText : int32_t
 static constexpr int32_t kLastTitle = 10;
 static constexpr int32_t kNextText = 100;
 
+// The bar over the buttons and the question (0x1400D0030), and over the list (0x1400CFF20, read).
+static constexpr ButtonHelp::Entry kChoiceHelp[] = {
+    { ButtonHelp::Button::LeftRight, ButtonHelp::Words::Select },
+    { ButtonHelp::Button::Decide, ButtonHelp::Words::Confirm },
+    { ButtonHelp::Button::Back, ButtonHelp::Words::Back },
+};
+
+static constexpr ButtonHelp::Entry kCountHelp[] = {
+    { ButtonHelp::Button::UpDown, ButtonHelp::Words::Select },
+    { ButtonHelp::Button::LeftRight, ButtonHelp::Words::ChangeNumber },
+    { ButtonHelp::Button::Back, ButtonHelp::Words::Back },
+};
+
+static constexpr ButtonHelp::Entry kChosenHelp[] = {
+    { ButtonHelp::Button::UpDown, ButtonHelp::Words::Select },
+    { ButtonHelp::Button::LeftRight, ButtonHelp::Words::ChangeNumber },
+    { ButtonHelp::Button::Decide, ButtonHelp::Words::Confirm },
+    { ButtonHelp::Button::Back, ButtonHelp::Words::Back },
+};
+
+static constexpr ButtonHelp::Entry kForgeHelp[] = {
+    { ButtonHelp::Button::UpDown, ButtonHelp::Words::Select },
+    { ButtonHelp::Button::Decide, ButtonHelp::Words::Confirm },
+    { ButtonHelp::Button::Back, ButtonHelp::Words::Back },
+};
+
 // ---- Files -----------------------------------------------------------------------------------------------------------------------
 
 /** @brief Called every frame until the files are there. */
@@ -69,6 +96,7 @@ bool ShopScreen::OnInitialize(State)
                                                 menu_parts::kLinePackName,
                                                 menu_parts::kMarkPackName,
                                                 menu_parts::kArrowPackName,
+                                                ButtonHelp::kPackName,
                                                 RenderProcessDefault::kShaderPackName,
                                                 GetFontPackName(m_Font.m_Language),
                                                 CTextDataMan::kCommonPackName };
@@ -133,6 +161,7 @@ bool ShopScreen::CreatePicture(void)
 
     m_Font.m_pFont = tp::tanda::FindFont(*m_Packs[Pack_Font]);
     m_Font.m_pTextures = &*m_Packs[Pack_Font];
+    m_Help.Create(*m_Packs[Pack_Help], m_Font, m_Texts);
     m_Root = CompositionNode::Create(*m_Packs[Pack_Picture], "shop.tanda", "shop");
 
     if (!m_Root)
@@ -243,6 +272,7 @@ bool ShopScreen::OnFinalize(void)
     m_Answers = {};
     m_Rows = {};
     m_Root.reset();
+    m_Help.Clear();
     m_Renderer.Finalize();
     m_Packs = {};
     m_bIsListOpen = false;
@@ -278,6 +308,16 @@ void ShopScreen::Close(void) { m_pName->PlayMarker("close"); }
 bool ShopScreen::IsOpened(void) const { return m_pName->IsAtMarker("show"); }
 bool ShopScreen::IsGone(void) const { return m_pName->IsAtMarker("hide") && m_pChoice->IsAtMarker("hide"); }
 void ShopScreen::PlaySe(ShopSound Sound) { TaskSound::GetInstance().PlaySe(static_cast<uint32_t>(Sound)); }
+
+void ShopScreen::ShowForged(int32_t Item, int32_t OldLevel)
+{
+    static constexpr int32_t kForgedInfo = 2606;
+
+    const int32_t Parameters[] = { Item, 1, OldLevel, OldLevel + 1 }; // the thing and how many, then the two levels
+    MapInfoWindow::GetInstance().Open(kForgedInfo, Parameters);
+}
+
+bool ShopScreen::IsForgedShown(void) const { return MapInfoWindow::GetInstance().IsOpen(); }
 
 /** @brief One of three texts, by what the player does. */
 static ShopText Choose(ShopMode Mode, ShopText ToBuy, ShopText ToSell, ShopText ToForge) noexcept
@@ -558,14 +598,17 @@ void ShopScreen::ShowRows(ShopMode Mode, std::span<const ShopRow> Rows, int32_t 
     const ShopRow* const pMarked = Marked < Count ? &Rows[static_cast<size_t>(Marked)] : nullptr;
     ShowWeapon(Mode, pMarked);
     ShowMaterials(pMarked);
-    ShowMoney("momey_txt_01", Mode == ShopMode::Forge ? ShopText_ForgeCost : ShopText_Sum, Sum); // the layers' names are spelled so in the file
+
+    // The layers' names are spelled so in the file.
+    ShowMoney("momey_txt_01", Mode == ShopMode::Forge ? ShopText_ForgeCost : ShopText_Sum, Sum);
     ShowMoney("momey_txt_02", ShopText_Money, GameProgress::GetInstance().GetData().m_Money);
 
     // The button under the list can be used when something is chosen.
+    m_bHasChosen = std::ranges::any_of(Rows, [](const ShopRow& One) { return One.m_Count > 0; });
+
     if (CompositionNode* const pButton = m_pConfirm->FindComposition("dialog"))
     {
-        const bool HasChosen = std::ranges::any_of(Rows, [](const ShopRow& One) { return One.m_Count > 0; });
-        pButton->PlayMarker(HasChosen ? "normal" : "disabled");
+        pButton->PlayMarker(m_bHasChosen ? "normal" : "disabled");
     }
 }
 
@@ -586,6 +629,26 @@ void ShopScreen::ShowQuestion(ShopMode Mode, std::optional<int32_t> Marked)
 
     m_Font.SetText(*m_pQuestion, "q_txt", m_Texts.Get(Choose(Mode, ShopText_AskToBuy, ShopText_AskToSell, ShopText_AskToForge)));
     MarkOne(m_Answers, Marked);
+}
+
+void ShopScreen::ShowHelp(void)
+{
+    if (IsThere(*m_pQuestion) || IsThere(*m_pChoice))
+    {
+        m_Help.Show(kChoiceHelp);
+    }
+    else if (!m_bIsListOpen)
+    {
+        m_Help.Hide();
+    }
+    else if (m_Mode == ShopMode::Forge)
+    {
+        m_Help.Show(kForgeHelp);
+    }
+    else
+    {
+        m_Help.Show(m_bHasChosen ? std::span<const ButtonHelp::Entry>(kChosenHelp) : kCountHelp);
+    }
 }
 
 // ---- The pointer -----------------------------------------------------------------------------------------------------------------
@@ -625,6 +688,7 @@ void ShopScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 
     m_Sequence.Update(m_Input.GetMenuInput(), Frame.m_DeltaSeconds);
+    ShowHelp();
 
     // It is there for the mouse only (0x1404C12E0, read); that it gives its place to the question is inferred, for both lie there.
     const bool HasConfirm = m_bIsListOpen && m_Mode != ShopMode::Forge && !m_Input.IsPadInUse() && !IsThere(*m_pQuestion);
@@ -635,6 +699,7 @@ void ShopScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 
     m_Root->UpdateTree(Frame.m_DeltaSeconds);
+    m_Help.Update(Frame.m_DeltaSeconds);
 }
 
 void ShopScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
@@ -651,6 +716,17 @@ void ShopScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 
     m_Renderer.BeginFrame(Frame.m_Index);
     m_Renderer.Add(*m_Root);
+
+    if (const CompositionNode* const pHelp = m_Help.GetRoot())
+    {
+        m_Renderer.Add(*pHelp);
+    }
+
+    // GameWindows leaves it to the menu that is open, which is drawn later.
+    if (const CompositionNode* const pInfo = MapInfoWindow::GetInstance().GetRoot())
+    {
+        m_Renderer.Add(*pInfo);
+    }
 
     List.Reset();
     tp::gx::GxCentral::GetInstance().RecordInitCommands(List);

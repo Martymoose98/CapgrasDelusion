@@ -33,7 +33,7 @@ public:
     }
 
     /** @brief From Lowest to Highest. */
-    float GameRandom::GetFloat(float Lowest, float Highest) noexcept
+    float DrawBetween(float Lowest, float Highest) noexcept
     {
         return static_cast<float>(Draw()) * (Highest - Lowest) * kPerNumber + Lowest;
     }

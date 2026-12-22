@@ -916,6 +916,8 @@ public:
     }
 
     void ShowRefusal(void) override {}
+    void ShowForged(int32_t, int32_t) override {}
+    bool IsForgedShown(void) const override { return false; }
     void ShowQuestion(ShopMode, std::optional<int32_t> Marked) override { m_Answer = Marked; }
     int32_t FindButtonAt(float, float) const override { return -1; }
     int32_t FindPlaceAt(float, float) const override { return -1; }

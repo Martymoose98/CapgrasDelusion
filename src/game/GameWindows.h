@@ -36,8 +36,20 @@ public:
     /** @brief At the end of a map: nothing of it is said any more. A part of 0x1400CC1B0 (read). */
     void CloseAll(void);
 
-    /** @brief Draws the open ones over the picture, outside any pass. */
-    void Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTarget& Picture, uint64_t Frame);
+    /**
+     * @brief On which side of the fade something lies. Retail draws all documents of the user interface by a number, the lowest first
+     * (0x14008CB26 and 0x1400848E0, read), which begins with the layer in the widget's file: 0 is what is there while one plays, 1 menus
+     * and the cards of the scenes, 2 the fade, 3 captions, talks and information windows (measured in all 414 files).
+     */
+    enum class Side : size_t
+    {
+        BelowFade,
+        AboveFade,
+        Count,
+    };
+
+    /** @brief Draws the open ones of a side over the picture, outside any pass. */
+    void Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTarget& Picture, uint64_t Frame, Side Which);
     void Finalize(void);
 
 private:
@@ -77,7 +89,7 @@ private:
     std::array<tp::fnd::SharedHandle<tp::res::ResourcePack>, Pack_Count> m_Packs;
     UiFont m_Font;
     CTextDataMan m_Talkers;
-    tp::fwk::tanda::RenderProcessDefault m_Renderer;
+    std::array<tp::fwk::tanda::RenderProcessDefault, static_cast<size_t>(Side::Count)> m_Renderers;
     char m_StoryPart = '\0';
     bool m_bIsReady = false;
     bool m_bHasFailed = false;

@@ -45,6 +45,12 @@ public:
     /** @brief The number of a button of the pad, or of a key, for an action: what FindName would go on with. 0x14008EC00 (read). */
     uint32_t GetSignOfAction(size_t Action) const noexcept;
 
+    /**
+     * @brief The number of a button by its place among the pad's signs: 0 decides, 1 goes back; who plays with keyboard and mouse gets the
+     * sign for what does the same there. In 0x1400C05FF (read).
+     */
+    uint32_t GetSignOfPlace(uint32_t Place) const noexcept;
+
     Picture Find(uint32_t Sign) const override;
     uint32_t GetRevision(void) const noexcept override;
 
