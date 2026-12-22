@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <iterator>
+#include <utility>
 
 #include "libtp/gx/GxCentral.h"
 
@@ -36,7 +37,31 @@ bool PassLighting::Initialize(rhi::Device& Device, fnd::SharedHandle<res::Resour
     m_pDevice = &Device;
     m_Shaders = std::move(Shaders);
 
-    return m_Triangle.Initialize(Device);
+    return m_Triangle.Initialize(Device) && InitializeSpotLights();
+}
+
+bool PassLighting::InitializeSpotLights(void)
+{
+    static constexpr D3D11_INPUT_ELEMENT_DESC kElements[] = {
+        { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+    };
+
+    // Both sides are drawn: nothing in front of the near one is inside of the light, so it adds nothing there. 0x14152BCD0 (read).
+    rhi::PipelineDesc State = MakeState();
+    State.m_CullMode = D3D11_CULL_NONE;
+    State.m_VertexShader = FindShader(*m_Shaders, "rs_single_spot_light_vv.shbin");
+    State.m_PixelShader = FindShader(*m_Shaders, "rs_single_spot_light_s_p.shbin");
+    State.m_InputElements = kElements;
+    m_SpotState = State.m_VertexShader && State.m_PixelShader ? m_pDevice->CreatePipelineState(State) : rhi::RefPtr<rhi::PipelineState>();
+
+    if (!m_SpotState)
+    {
+        return false;
+    }
+
+    m_SpotLayout = rhi::RefPtr<rhi::DescriptorSetLayout>::Adopt(new rhi::DescriptorSetLayout(*m_SpotState));
+
+    return m_Cone.Initialize(*m_pDevice);
 }
 
 uint32_t PassLighting::ChooseVariant(const Inputs& Sources) noexcept
@@ -68,15 +93,10 @@ const ScreenProgram* PassLighting::GetProgram(uint32_t Variant)
     return &Program;
 }
 
-void PassLighting::Record(rhi::CommandList& Commands, const rhi::DrawLump& Target, const Inputs& Sources)
+void PassLighting::DrawScreen(rhi::CommandList& Commands, const Inputs& Sources)
 {
     static constexpr const char* kGBufferNames[] = { "texGBuffer0", "texGBuffer1", "texGBuffer2", "texGBuffer3", "texGBuffer4" };
     static constexpr const char* kProbeNames[] = { "texProbeCoeffR", "texProbeCoeffG", "texProbeCoeffB" };
-
-    if (!Sources.m_bHasSun && !Sources.m_bHasSky)
-    {
-        return;
-    }
 
     const ScreenProgram* Program = GetProgram(ChooseVariant(Sources));
 
@@ -115,11 +135,59 @@ void PassLighting::Record(rhi::CommandList& Commands, const rhi::DrawLump& Targe
         Set->SetTexture(kProbeNames[Index], Sources.m_ProbeCoefficients[Index], Clamped);
     }
 
-    Commands.BeginEvent(L"Lighting");
-    Commands.BeginRenderPass(Target);
     Commands.BeginEvent(L"Deferred Light Pass");
     Program->Draw(Commands, *Set, m_Triangle);
     Commands.EndEvent();
+}
+
+void PassLighting::DrawSpotLight(rhi::CommandList& Commands, const Inputs& Sources, const gx::SceneSpotLight& Light)
+{
+    static constexpr std::pair<const char*, size_t> kGBuffer[] = {
+        { "texGBuffer0", 0 }, { "texGBuffer1", 1 }, { "texGBuffer3", 3 }, { "texGBuffer4", 4 }
+    };
+
+    const gx::GxCentral& Central = gx::GxCentral::GetInstance();
+    const rhi::RefPtr<rhi::Sampler>& Usual = Central.GetSampler(PassSampler::LinearWrap);
+    const auto Set = rhi::RefPtr<rhi::DescriptorSet>::Adopt(new rhi::DescriptorSet(m_SpotLayout));
+
+    for (const auto& [Name, Index] : kGBuffer)
+    {
+        Set->SetTexture(Name, Sources.m_GBuffer[Index], Usual);
+    }
+
+    Set->SetConstants("SystemCbScene", Sources.m_Scene);
+    Set->SetConstants("CbDynamicResolution", Sources.m_Resolution);
+    Set->SetConstants("CbLightPosition", Light.GetPosition());
+    Set->SetConstants("CbLightColor", Light.GetColor());
+    Set->SetConstants("CbSpotLight", Light.GetCone());
+    Set->SetConstants("CbSpotLightShadow", Light.GetShadow());
+    Set->SetTexture("texLinearDepth", Sources.m_LinearDepth, Usual);
+    Set->SetTexture("texSkinLUT", Sources.m_SkinTable, Central.GetSampler(PassSampler::LinearClamp));
+    Set->SetTexture("texShadow0", Light.GetMap(), Central.GetSampler(PassSampler::ReverseShadow));
+
+    Commands.SetPipelineState(*m_SpotState);
+    Commands.SetDescriptorSet(*Set);
+    m_Cone.Draw(Commands);
+    Commands.ResetDescriptorSet(*Set);
+}
+
+void PassLighting::Record(rhi::CommandList& Commands, const rhi::DrawLump& Target, const Inputs& Sources)
+{
+    Commands.BeginEvent(L"Lighting");
+    Commands.BeginRenderPass(Target);
+
+    if (Sources.m_bHasSun || Sources.m_bHasSky)
+    {
+        DrawScreen(Commands, Sources);
+    }
+
+    for (const gx::SceneSpotLight* Light : Sources.m_SpotLights)
+    {
+        Commands.BeginEvent(L"Draw SpotLight");
+        DrawSpotLight(Commands, Sources, *Light);
+        Commands.EndEvent();
+    }
+
     Commands.EndRenderPass();
     Commands.EndEvent();
 }

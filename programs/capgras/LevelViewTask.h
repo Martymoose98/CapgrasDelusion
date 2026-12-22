@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "MovingModel.h"
+#include "game/BackgroundScene.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "libtp/fwk/GameLoopTask.h"
@@ -60,9 +61,6 @@ private:
     static constexpr uint32_t kFinishedPicture = kPictureCount; // behind the post effects, as the game shows it
 
     bool Prepare(void);
-    void CollectMeshes(void);
-    void CollectLights(void);
-    void LightSurfaces(tp::rhi::CommandList& List, const tp::rs::SunLight& Sun);
     void CreateModel(void);
     void UpdateEnvironment(float DeltaSeconds);
     void MoveCamera(float DeltaSeconds);
@@ -88,13 +86,10 @@ private:
     bool m_bIsCollected = false;
     bool m_bHasFailed = false;
     bool m_bHasMeasured = false;
-    bool m_bHasSettled = false; // the light between the surfaces
-    uint32_t m_LightPasses = 0; // that it took
     uint64_t m_DrawnFrames = 0;
 
     tp::rs::System m_Renderer;
-    std::vector<std::unique_ptr<tp::gx::SceneMesh>> m_Meshes;
-    std::vector<tp::rs::GroupLight> m_Lights;
+    BackgroundScene m_Background;
     std::array<tp::rhi::RefPtr<tp::rhi::CommandList>, kFramesInFlight> m_Lists;
     std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, kPictureCount> m_Pictures;
     tp::rhi::RefPtr<tp::rhi::Sampler> m_Sampler;

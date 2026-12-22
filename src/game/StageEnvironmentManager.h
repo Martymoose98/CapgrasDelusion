@@ -10,13 +10,25 @@
 #include "libtp/gx/SceneExposure.h"
 #include "libtp/rs/SceneLights.h"
 
+/** @brief The light of a sky, as a stage or one of its areas sets it. */
+struct SkyLightSettings
+{
+    float m_DiffuseIntensity = 0.0f;
+    float m_SpecularIntensity = 0.0f;
+    bool m_bHasReferenceEv = false;
+    float m_ReferenceEv = 0.0f;
+    const char* m_PackName = nullptr; // in the files of the stages
+};
+
 /**
- * @brief What is set at one place of a stage. The part of retail's 2,720 bytes that is built; the rest are the skies, fog, wind and the
- * settings of the post effects.
+ * @brief What is set at one place of a stage. The part of retail's 2,720 bytes that is built; the rest are the pictures of the sky, fog,
+ * wind and settings of the post effects.
  */
 struct StageSettings
 {
     StageSun m_Sun = {};
+    SkyLightSettings m_SkyLight;
+    SkyLightSettings m_SecondSkyLight;
     tp::rs::CharacterLight m_CharacterLight;
     float m_NearClip = 0.1f; // 0x140361D10
     float m_FarClip = 1000.0f;

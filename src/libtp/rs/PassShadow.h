@@ -5,6 +5,7 @@
 #include <span>
 
 #include "libtp/gx/SceneMesh.h"
+#include "libtp/gx/SceneSpotLight.h"
 #include "libtp/rhi/CommandList.h"
 #include "libtp/rhi/Device.h"
 #include "libtp/rs/ShadowCascades.h"
@@ -53,8 +54,8 @@ struct SystemCbShadowGenerate
 static_assert(sizeof(SystemCbShadowGenerate) == 96);
 
 /**
- * @brief The shadow maps. Class name from RTTI (vtable 0x140CFE298). Built: those of the sun. Not built: those of single lamps, a pair of
- * half spheres for each point light (0x1408B5610) and one map for each spot light (0x1408B5E00).
+ * @brief The shadow maps. Class name from RTTI (vtable 0x140CFE298). Built: those of the sun and of spot lights. Not built: a pair of
+ * half spheres for each point light (0x1408B5610); no lamp in the levels asks for them (measured).
  */
 class PassShadow
 {
@@ -71,6 +72,11 @@ public:
     void Record(rhi::CommandList& Commands, rhi::Device& Device, std::span<const gx::SceneMesh* const> Meshes,
                 const rhi::ConstantBufferView& Scene, const SunShadowSettings& Settings, const ShadowCamera& Camera,
                 const K_MATH::CVector& Direction, uint32_t FrameSlot);
+
+    /** @brief The map of every spot light that has one. In 0x1408B6580 and in 0x1408B5E00 (read). */
+    static void RecordSpotLights(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes,
+                                 const rhi::ConstantBufferView& Scene, std::span<const gx::SceneSpotLight* const> Lights,
+                                 uint32_t FrameSlot);
 
     /** @brief How many maps the last Record has drawn, at least 1. 0x1408B61D0 (read). */
     uint32_t GetCascadeCount(void) const noexcept { return m_CascadeCount; }

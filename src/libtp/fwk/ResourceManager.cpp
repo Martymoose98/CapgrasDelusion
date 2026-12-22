@@ -10,6 +10,7 @@
 #include "libtp/gx/ResMesh.h"
 #include "libtp/gx/ResShader.h"
 #include "libtp/gx/ResTexture.h"
+#include "libtp/gx/Skylight.h"
 #include "libtp/mot/ResCJF.h"
 #include "libtp/mot/ResMotionPack.h"
 #include "libtp/res/ResFile.h"
@@ -80,6 +81,7 @@ void ResourceManager::RegisterKinds(void)
     m_Factory.RegisterAsset<gx::AssetPassProgram>(gx::tpGxPassProgram::kTypeId);
     m_Factory.RegisterAsset<gx::AssetMaterialV2>(gx::tpGxMaterialV2::kTypeId);
     m_Factory.RegisterAsset<gx::AssetMaterialInstanceV2>(gx::tpGxMaterialInstanceV2::kTypeId);
+    m_Factory.RegisterAsset<gx::AssetSkylight>(gx::tpGxSkyLight::kTypeId);
 
     for (const UnbuiltKind& Kind : kUnbuiltKinds)
     {
