@@ -67,7 +67,11 @@ public:
     bool Initialize(rhi::Device& Device, const res::ResourcePack& Shaders);
     bool CreateTargets(rhi::Device& Device, uint32_t Width, uint32_t Height);
 
-    /** @brief A lamp in the shader's form, for an exposure of 1 / (1.2 * 2^Ev). In 0x1408B84B0 (read). */
+    /**
+     * @brief A lamp in the shader's form. The exposure only says how far it reaches; the light itself is exposed by the shader. In
+     * 0x1408B84B0 (read). Not built are two values that a lamp of retail's has: the number at +0x2C, which makes it look the same at every
+     * exposure (0x140893420), and the byte at +0x28, without which its range is not shortened and its falloff is the number at +0x24.
+     */
     static PointSpotLight MakeLight(const GroupLight& Source, float Ev) noexcept;
 
     /** @brief 0x1408B84B0 (read in parts: the lamps; retail also leaves out those that are too far away or outside of the picture). */

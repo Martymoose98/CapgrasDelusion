@@ -84,6 +84,7 @@ add_library(libtp STATIC
     src/libtp/gx/ResShader.h
     src/libtp/gx/ResTexture.cpp
     src/libtp/gx/ResTexture.h
+    src/libtp/gx/SceneLight.h
     src/libtp/gx/SceneMesh.cpp
     src/libtp/gx/SceneMesh.h
     src/libtp/gx/TexHead.cpp
@@ -161,6 +162,8 @@ add_library(libtp STATIC
     src/libtp/rhi/Swapchain.h
     src/libtp/rs/ComputePass.cpp
     src/libtp/rs/ComputePass.h
+    src/libtp/rs/FrameConstants.cpp
+    src/libtp/rs/FrameConstants.h
     src/libtp/rs/LightUnits.h
     src/libtp/rs/MaterialPassInitializers.cpp
     src/libtp/rs/MaterialPassInitializers.h
@@ -174,6 +177,7 @@ add_library(libtp STATIC
     src/libtp/rs/PassShadow.h
     src/libtp/rs/PassShadowBlur.cpp
     src/libtp/rs/PassShadowBlur.h
+    src/libtp/rs/SceneLights.h
     src/libtp/rs/ScreenPass.cpp
     src/libtp/rs/ScreenPass.h
     src/libtp/rs/ShadowCascades.cpp

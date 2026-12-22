@@ -49,6 +49,8 @@
 #include "libtp/res/Kpk.h"
 #include "libtp/res/ResXonAssetParam.h"
 #include "libtp/res/ResourcePack.h"
+#include "libtp/rs/LightUnits.h"
+#include "libtp/rs/SystemBuffers.h"
 #include "libtp/tanda/Node.h"
 #include "libtp/xon/Bxon.h"
 #include "wwise/AkVorbisDecoder.h"
@@ -560,6 +562,127 @@ static bool IsNear(float Value, float Expected)
     static constexpr float kTolerance = 0.0001f;
 
     return Value > Expected - kTolerance && Value < Expected + kTolerance;
+}
+
+template <size_t Count>
+static bool AreNear(const float* Values, const float (&Expected)[Count])
+{
+    return std::equal(Values, Values + Count, Expected, IsNear);
+}
+
+/** @brief The constants of a camera and of the light on characters; expected is what retail's 0x1407EDD40 makes of the same. */
+static void TestSceneConstants(void)
+{
+    tp::K_MATH::CMatrix View;
+    View.SetColumn(tp::K_MATH::kTranslationColumn, { -1.0f, -2.0f, -3.0f });
+
+    tp::rs::SystemCbScene Scene;
+    Scene.SetCamera(View, tp::K_MATH::MakeProjection(1.0f, 2.0f, 0.1f, 100.0f), 0.1f, 100.0f, true);
+    CHECK(AreNear(Scene.m_CameraPosition, { 1.0f, 2.0f, 3.0f }) && AreNear(Scene.m_CameraDirection, { 0.0f, 0.0f, 1.0f }));
+    CHECK(AreNear(Scene.m_IrisCausticsLightDirection, { 0.0f, -0.70710677f, -0.70710677f }));
+    CHECK(IsNear(Scene.m_CameraFov, 1.0f) && IsNear(Scene.m_UvToView[0], 2.0f * Scene.m_UvToView[1]));
+    CHECK(memcmp(&Scene.m_PreviousView, &Scene.m_View, sizeof(Scene.m_View)) == 0);
+
+    // One step to the side: the last frame's camera is kept.
+    const tp::K_MATH::CMatrix Projection = Scene.m_Projection;
+    View.m_Rows[0][tp::K_MATH::kTranslationColumn] = -5.0f;
+    Scene.SetCamera(View, Projection, 0.1f, 100.0f, false);
+    CHECK(IsNear(Scene.m_CameraPosition[0], 5.0f) && IsNear(Scene.m_PreviousInverseView.m_Rows[0][3], 1.0f));
+
+    tp::rs::CharacterLight Light;
+    std::copy_n(std::array{ 1.0f, 0.5f, 0.25f }.data(), 3, Light.m_RimColor);
+    Light.m_RimIntensity = 2.0f;
+    Light.m_RimPower = 3.0f;
+    Light.m_RimAngleY = 30.0f;
+    Light.m_RimAngleX = 60.0f;
+    std::copy_n(std::array{ 0.5f, 1.0f, 0.0f }.data(), 3, Light.m_ReflectorColor);
+    Light.m_ReflectorIntensity = 4.0f;
+    Light.m_ReflectorAngleY = -45.0f;
+    Light.m_ReflectorAngleX = 20.0f;
+    Light.m_EyeFixedLightOffset[0] = 5.0f;
+    Light.m_EyeFixedLightOffset[1] = 6.0f;
+    Light.m_bEyeFixedLight = 1;
+
+    Scene.SetCharacterLight(Light);
+    CHECK(AreNear(Scene.m_EyeFixedLightOffsetDirection, { 5.0f, 6.0f, 0.0f, 1.0f }));
+
+    const tp::rs::SystemCbRimLight Rim = tp::rs::MakeRimLightConstants(Light);
+    CHECK(AreNear(Rim.m_RimLightColor, { 2.0f, 1.0f, 0.5f }) && Rim.m_RimLightPower == 3.0f);
+    CHECK(AreNear(&Rim.m_RimLightDirection.m_X, { 0.5f, -0.75f, -0.43301266f }));
+    CHECK(AreNear(Rim.m_ReflectorHarmonics[0], { 2.363272f, 4.726544f, 0.0f, 1.0f }));
+    CHECK(AreNear(Rim.m_ReflectorHarmonics[1], { -0.9899449f, -1.9798898f, 0.0f, 1.0f }));
+    CHECK(AreNear(Rim.m_ReflectorHarmonics[2], { 2.719851f, 5.439702f, 0.0f, 1.0f }));
+    CHECK(AreNear(Rim.m_ReflectorHarmonics[3], { -2.8944054f, -5.7888107f, 0.0f, 1.0f }));
+}
+
+/** @brief The constants of the sun and the sky; the expected numbers are what retail's 0x1407E8710 makes of the same. */
+static void TestLightConstants(void)
+{
+    static constexpr float kEv = 5.0f;
+    static constexpr float kHalfRoot = std::numbers::sqrt2_v<float> / 2.0f; // of a quarter turn
+
+    CHECK(IsNear(tp::rs::GetExposure(kEv), 1.0f / 38.4f));
+    CHECK(IsNear(tp::rs::LuminanceToEv(1.0f), 3.0f) && IsNear(tp::rs::LuminanceToEv(0.0f), -1.0f));
+    CHECK(IsNear(tp::rs::EvToLuminance(tp::rs::LuminanceToEv(20.0f)), 20.0f));
+
+    const tp::rs::SystemCbLight Nothing = tp::rs::MakeLightConstants({}, nullptr, kEv, 1.0f);
+    CHECK(Nothing.m_SunColor[0] == 1.0f && Nothing.m_SunIntensity == 0.0f && Nothing.m_SunDirection[1] == -1.0f);
+    CHECK(Nothing.m_SkyDiffuseIntensity[0] == 1.0f && Nothing.m_SkyHarmonics[0].m_X == 0.0f);
+
+    tp::rs::SunLight Sun;
+    std::copy_n(std::array{ 1.0f, 0.5f, 0.25f }.data(), 3, Sun.m_Color);
+    Sun.m_Intensity = 1000.0f;
+    Sun.m_Direction = { 0.6f, -0.8f, 0.0f };
+
+    tp::gx::SceneSkyLight Sky;
+    Sky.m_DiffuseIntensity = 2.0f;
+    Sky.m_SpecularIntensity = 3.0f;
+    std::copy_n(std::array{ 1.0f, 0.5f, 0.25f }.data(), 3, Sky.m_DiffuseColor);
+    std::copy_n(std::array{ 0.25f, 0.5f, 1.0f }.data(), 3, Sky.m_SpecularColor);
+    Sky.m_bHasReferenceEv = true;
+    Sky.m_ReferenceEv = 6.0f;
+    Sky.m_Rotation = { 0.0f, kHalfRoot, 0.0f, kHalfRoot };
+    Sky.m_TextureEv = 4.0f;
+    Sky.m_Harmonics[8] = { 2.4f, 2.5f, 2.6f };
+
+    // Seen first at 7, then the scene gets as bright as 8: a tenth of a second later a fifth of the way is done.
+    tp::rs::SkyAdaptation Adaptation;
+    CHECK(IsNear(Adaptation.Update(&Sky, 7.0f, 0.1f, false), 2.0f));
+    const float Factor = Adaptation.Update(&Sky, 8.0f, 0.1f, false);
+    CHECK(IsNear(Factor, std::exp2(1.2f)));
+
+    const tp::rs::SystemCbLight Light = tp::rs::MakeLightConstants(Sun, &Sky, kEv, Factor);
+    CHECK(AreNear(Light.m_SunColor, { 1.0f, 0.21763763f, 0.04736614f }) && IsNear(Light.m_SunIntensity, 26.041666f));
+    CHECK(AreNear(Light.m_SunDirection, { 0.6f, -0.8f, 0.0f }));
+    CHECK(AreNear(Light.m_SkyDiffuseIntensity, { 0.05208333f, 0.02604167f, 0.01302083f, 1.0f }));
+    CHECK(AreNear(Light.m_SkySpecularIntensity, { 0.04487102f, 0.08974204f, 0.17948408f, 0.05208333f }));
+    CHECK(AreNear(&Light.m_SkyHarmonics[8].m_X, { 2.4f, 2.5f, 2.6f, 0.0f }));
+    CHECK(AreNear(Light.m_SkyTurnBack.m_Rows[0], { 0.0f, 0.0f, -1.0f, 0.0f }));
+    CHECK(AreNear(Light.m_SkyTurnBack.m_Rows[2], { 1.0f, 0.0f, 0.0f, 0.0f }));
+
+    // A cut is followed at once, and a sky that names no exposure is as bright as it is.
+    CHECK(IsNear(Adaptation.Update(&Sky, 9.0f, 0.1f, true), 8.0f));
+    Sky.m_bHasReferenceEv = false;
+    CHECK(Adaptation.Update(&Sky, 9.0f, 0.1f, false) == 1.0f && Adaptation.Update(nullptr, 2.0f, 0.1f, false) == 1.0f);
+
+    tp::gx::SceneLocalSkyLight Local;
+    Local.m_Intensity = 2.0f;
+    std::copy_n(std::array{ 1.0f, 0.5f, 0.25f }.data(), 3, Local.m_Color);
+    Local.m_bCorrectsParallax = true;
+    Local.m_BoxPosition = { 1.0f, 2.0f, 3.0f };
+    Local.m_BoxRotation = Sky.m_Rotation;
+    Local.m_BoxHalfSize = { 4.0f, 5.0f, 6.0f };
+
+    const tp::rs::SystemCbLocalIbl Ibl = tp::rs::MakeLocalIblConstants(&Local, kEv);
+    CHECK(AreNear(Ibl.m_BoxTransformInverse[0], { 0.0f, 0.0f, -1.0f, 3.0f }) &&
+          AreNear(Ibl.m_BoxTransformInverse[2], { 1.0f, 0.0f, 0.0f, -1.0f }));
+    CHECK(AreNear(Ibl.m_BoxHalfExtent, { 4.0f, 5.0f, 6.0f }) && AreNear(Ibl.m_Intensity, { 0.05208333f, 0.02604167f, 0.01302083f }));
+    CHECK(Ibl.m_Count == 1 && Ibl.m_bParallaxCorrect == 1 && tp::rs::MakeLocalIblConstants(nullptr, kEv).m_Count == 0);
+
+    // Whole pixels, and never more than there are.
+    const auto Half = tp::rs::CbDynamicResolution::Make(1001, 501, 0.5f);
+    CHECK(Half.m_DynamicSize[0] == 500.0f && Half.m_DynamicSize[1] == 250.0f && IsNear(Half.m_Downscale[0], 500.0f / 1001.0f));
+    CHECK(tp::rs::CbDynamicResolution::Make(1001, 501, 2.0f).m_DynamicSize[0] == 1001.0f);
 }
 
 /** @brief The fast transform against the sum it stands for. */
@@ -3819,6 +3942,8 @@ int main(void)
     TestMaterial();
     TestPassProgram();
     TestProjection();
+    TestSceneConstants();
+    TestLightConstants();
     TestTaskManager();
     TestSafeHandle();
     TestCHandleMan();

@@ -141,8 +141,8 @@ SunCascades MakeSunCascades(const SunShadowSettings& Settings, const ShadowCamer
     const BoundingBox SceneInView = K_MATH::MakeBox(SceneCorners, Camera.m_View);
 
     // No farther than the scene goes, and no nearer than it begins.
-    const float Near = std::max(-SceneInView.m_Max.m_Z, Settings.m_Near);
-    const float Far = std::min({ -SceneInView.m_Min.m_Z, Settings.m_FadeEnd, Camera.m_Far });
+    const float Near = std::max(std::min(-SceneInView.m_Max.m_Z, Settings.m_FadeEnd), Camera.m_Near);
+    const float Far = std::min({ std::max(-SceneInView.m_Min.m_Z, Camera.m_Near), Settings.m_FadeEnd, Camera.m_Far });
 
     SunCascades Result;
     Result.m_Count = Settings.m_SplitMode == SunShadowSettings::SplitMode::OneMap ? 1 : std::min(Settings.m_CascadeCount, kMaxCascades);

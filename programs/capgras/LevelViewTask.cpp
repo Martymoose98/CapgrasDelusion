@@ -298,9 +298,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 
     if (Stage != nullptr && static_cast<uint32_t>(m_Stage) != 0)
     {
-        std::copy_n(Stage->m_SunColor, std::size(Lights.m_Sun.m_Color), Lights.m_Sun.m_Color);
-        Lights.m_Sun.m_Intensity = Stage->m_SunIntensity;
-        Lights.m_Sun.m_Direction = GetSunDirection(*Stage);
+        Lights.m_Sun = GetSun(*Stage);
     }
 
     if (m_Renderer.Record(List, Meshes, Lights, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
