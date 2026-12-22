@@ -351,7 +351,7 @@ static void SetNextIgnored(ScriptCall& Call)
     }
 }
 
-/** @brief 0x1406CAEB0, 0x1406CC2B0, 0x1406CC2E0, 0x1406CB980 and 0x1406CC3F0 (read), one for each. */
+/** @brief A function for each: 0x1406CAEB0 to 0x1406CAF10, 0x1406CB980 to 0x1406CBF30, 0x1406CC2B0 to 0x1406CC3F0, 0x1406CC780 (read). */
 template <uint32_t Action, bool IsForbidden>
 static void Forbid(ScriptCall&)
 {
@@ -380,6 +380,15 @@ static void SetForcedToStay(ScriptCall& Call)
     }
 }
 
+/** @brief 0x1406FFB90 (read). */
+static void SetLimited(ScriptCall& Call)
+{
+    if (ActorPlayable* const pPlayer = GetPlayer())
+    {
+        pPlayer->SetLimited(Call.GetInt(0) != 0);
+    }
+}
+
 std::span<const ScriptCommand> GetCameraCommands(void) noexcept
 {
     static constexpr ScriptCommand kCommands[] = {
@@ -402,22 +411,35 @@ std::span<const ScriptCommand> GetCameraCommands(void) noexcept
         { "_EndUniqueActorScriptMode", &EndScriptMode },
         { "_PlayerAttackDisable", &Forbid<snow::Forbidden_Attack, true> },
         { "_PlayerAttackEnable", &Forbid<snow::Forbidden_Attack, false> },
+        { "_PlayerChargeDisable", &Forbid<snow::Forbidden_Charge, true> },
+        { "_PlayerChargeEnable", &Forbid<snow::Forbidden_Charge, false> },
+        { "_PlayerComboDisable", &Forbid<snow::Forbidden_Combo, true> },
+        { "_PlayerComboEnable", &Forbid<snow::Forbidden_Combo, false> },
         { "_PlayerDashDisable", &Forbid<snow::Forbidden_Dodge, true> },
         { "_PlayerDashEnable", &Forbid<snow::Forbidden_Dodge, false> },
+        { "_PlayerDoubleJumpDisable", &Forbid<snow::Forbidden_SecondJump, true> },
+        { "_PlayerDoubleJumpEnable", &Forbid<snow::Forbidden_SecondJump, false> },
+        { "_PlayerFlowAttackDisable", &Forbid<snow::Forbidden_AttackInAir, true> },
+        { "_PlayerFlowAttackEnable", &Forbid<snow::Forbidden_AttackInAir, false> },
         { "_PlayerGuardDisable", &Forbid<snow::Forbidden_Guard, true> },
         { "_PlayerGuardEnable", &Forbid<snow::Forbidden_Guard, false> },
         { "_PlayerJumpDisable", &Forbid<snow::Forbidden_Jump, true> },
         { "_PlayerJumpEnable", &Forbid<snow::Forbidden_Jump, false> },
+        { "_PlayerMagicDisable", &Forbid<snow::Forbidden_Magic, true> },
+        { "_PlayerMagicEnable", &Forbid<snow::Forbidden_Magic, false> },
         { "_PlayerMoveDisable", &SetStill<false> },
         { "_PlayerMoveEnable", &SetStill<true> },
         { "_PlayerRunDisable", &Forbid<snow::Forbidden_Run, true> },
         { "_PlayerRunEnable", &Forbid<snow::Forbidden_Run, false> },
+        { "_PlayerThrustDisable", &Forbid<snow::Forbidden_Heavy, true> },
+        { "_PlayerThrustEnable", &Forbid<snow::Forbidden_Heavy, false> },
         { "_SetPlayerDefaultStatus", &ResetStatus },
         { "_SetPlayerDefaultStatusNoClearTarget", &ResetStatus }, // no target is built that it could leave
         { "_SetPlayerDefaultStatusReserve", &ReserveStatus<0> },
         { "_SetPlayerDefaultStatusReserveNoMove", &ReserveStatus<1> },
         { "_SetPlayerDefaultStatusReserveOption", &ReserveStatusWithOption },
         { "_SetPlayerForceNoMove", &SetForcedToStay },
+        { "_SetPlayerLimitMode", &SetLimited },
         { "_SetPlayerNextScriptActionArriveMode", &SetNextArrival },
         { "_SetPlayerNextScriptActionIgnoreParam", &SetNextIgnored },
         { "_SetPlayerNextScriptActionSpeedMode", &SetNextSpeedMode },
