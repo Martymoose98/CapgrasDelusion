@@ -56,6 +56,9 @@ struct AkRtpcSubscription
     float Evaluate(float Value) const noexcept;
 };
 
+/** @brief The list of RTPCs at the end of the records of nodes, buses and plug-ins. */
+std::vector<AkRtpcSubscription> ReadRtpcList(AkRecordReader& Record);
+
 /** @brief A group of states that a node follows. */
 struct AkStateGroupChunk
 {

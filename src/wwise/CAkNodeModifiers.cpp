@@ -9,13 +9,13 @@
 
 // ---- Reading ---------------------------------------------------------------------------------------------------------------------
 
-void CAkNodeModifiers::ReadRtpcs(AkRecordReader& Record)
+std::vector<AkRtpcSubscription> ReadRtpcList(AkRecordReader& Record)
 {
     static constexpr size_t kMinSize = 14;
 
-    m_Rtpcs.resize(Record.ReadCount<uint16_t>(kMinSize));
+    std::vector<AkRtpcSubscription> Curves(Record.ReadCount<uint16_t>(kMinSize));
 
-    for (AkRtpcSubscription& Curve : m_Rtpcs)
+    for (AkRtpcSubscription& Curve : Curves)
     {
         Curve.m_RtpcId = Record.Read<uint32_t>();
         Curve.m_Type = Record.Read<uint8_t>();
@@ -35,6 +35,13 @@ void CAkNodeModifiers::ReadRtpcs(AkRecordReader& Record)
             capgras::NotBuilt(0x14098D540, "sounds that follow a modulator: envelopes and slow waves");
         }
     }
+
+    return Curves;
+}
+
+void CAkNodeModifiers::ReadRtpcs(AkRecordReader& Record)
+{
+    m_Rtpcs = ReadRtpcList(Record);
 }
 
 void CAkNodeModifiers::ReadStateChunk(AkRecordReader& Record)

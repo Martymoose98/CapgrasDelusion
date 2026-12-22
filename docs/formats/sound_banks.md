@@ -166,13 +166,30 @@ volume, counts for all sounds below it, whether it mixes or not.
 - 13 buses send a copy to auxiliary buses, which carry the reverbs, at -6 to -30 dB.
 - 5 buses take back the volume of another one while something plays in them, by up to 96 dB, and for a second after that (0x14099c7d0).
 
+## Effects
+
+What the game's banks use (measured): 85 settings for RoomVerb, 69 for the Matrix Reverb, 29 for the parametric equaliser, 15 for the meter,
+7 for the compressor, 4 for the delay and one each for the peak limiter and the guitar distortion. 57 buses and 9 nodes carry them. The
+order of their settings is in the comments of `src/wwise/CAk*FX.h`.
+
+- The highest bus has the peak limiter: from -3 dB on, 50 to 1, 10 ms ahead, and then 9 dB louder. All the game's sound is 9 dB louder than
+  its files for that reason.
+- The music's way leads through a high pass at 50 Hz.
+- The meters measure 15 buses and set values of the game, which other curves follow: one lowers a band of an equaliser by 4 dB.
+- RoomVerb's early reflections are 31 rooms of up to 64 echoes a side, in the game's program at 0x140d38f90. They are read from the player's
+  copy, as Vorbis's codebooks are.
+
+Checked: every setting of the banks, sample by sample against the game's own code in an emulator. The smaller six are the same to the bit in
+one and two channels, and so is the Matrix Reverb; RoomVerb differs by 0.0000006 at most. In the title's music the equaliser and the
+limiter do what their settings say (within 0.1 dB above 60 Hz).
+
 ## Limits
 
-A node can allow only so many sounds below it, for the whole game or for each object. The flags in front of the number (0x1409ee430): 1 of two
-equally important ones the newer one goes, 2 what is too much only falls silent, 4 for the whole game, 8 the limits above do not count, 16
-its own rule for what cannot be heard. The least important sound goes first, then the oldest (0x1409c5290); a new one that is less important
-than all others does not begin. Importance is property 7, 0 to 100, usually 50. One that has fallen silent goes on from its start, as if
-nothing had happened, or where it was, and is heard again when there is room. The whole game may have 256.
+A node can allow only so many sounds below it, for the whole game or for each object. The flags in front of the number (0x1409ee430): 1 of
+two equally important ones the newer one goes, 2 what is too much only falls silent, 4 for the whole game, 8 the limits above do not
+count, 16 its own rule for what cannot be heard. The least important sound goes first, then the oldest (0x1409c5290); a new one that is
+less important than all others does not begin. Importance is property 7, 0 to 100, usually 50. One that has fallen silent goes on from its
+start, as if nothing had happened, or where it was, and is heard again when there is room. The whole game may have 256.
 
 ## Vorbis (.wem, format 0xFFFF)
 
@@ -204,5 +221,5 @@ Checked: five of the title's files decode to the same samples as ffmpeg makes of
 - Cross fades between the sounds of a container that plays on (7 in the game), modulators.
 - Reading long files piece by piece: ours has a whole file in memory while it is heard, and decodes it bit by bit.
 - Music: segments that lead from one piece to another, short pieces on a trigger, playlists by chance. The game's banks have none.
-- 3D positions, limits on the number of voices, effects.
+- 3D positions, attenuation and panning.
 - The voices' table in `SoundParam`, and the effects' flags.

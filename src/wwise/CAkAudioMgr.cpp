@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include <Windows.h>
+#include <xmmintrin.h>
 
 #include "capgras/Log.h"
 
@@ -48,6 +49,8 @@ bool CAkAudioMgr::Load(void)
         return false;
     }
 
+    m_Patterns.Load(m_Settings.m_ProgramPath); // without them RoomVerb only has no early reflections
+
     capgras::Log("sound: %zu banks, %zu events, %zu actions, %zu nodes, %zu buses", m_Banks.GetBankCount(), m_Index.m_Events.GetCount(),
                  m_Index.m_Actions.GetCount(), m_Index.m_Nodes.GetCount(), m_Index.m_Buses.GetCount());
 
@@ -64,11 +67,11 @@ bool CAkAudioMgr::Load(void)
     return true;
 }
 
-std::unique_ptr<CAkEffect> CAkAudioMgr::CreateEffect(const AkFxSlot& Slot) const
+std::unique_ptr<CAkEffect> CAkAudioMgr::CreateEffect(const AkFxSlot& Slot)
 {
     const CAkFxBase* Fx = (Slot.m_bIsShareSet ? m_Index.m_ShareSets : m_Index.m_CustomFx).Find(Slot.m_FxId);
 
-    return Fx != nullptr && !Slot.m_bIsRendered ? Fx->CreateEffect() : nullptr;
+    return Fx != nullptr && !Slot.m_bIsRendered ? Fx->CreateEffect({ m_RTPCMgr, m_Patterns, m_Tick }) : nullptr;
 }
 
 CAkPBI& CAkAudioMgr::StartSound(const CAkParameterNodeBase& Node, std::unique_ptr<CAkVPLSrc> Source, const AkPlayParams& Params)
@@ -93,6 +96,9 @@ void CAkAudioMgr::Run(void)
 {
     SetThreadDescription(GetCurrentThread(), L"AK::EventManager");
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL); // 0x1409A8FB0 (read)
+
+    // Ours: what dies away in a reverb must not end in numbers so small that they cost the processor a hundred times as much.
+    _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
 
     Load(); // without banks the game goes on in silence; every event ends at once
     m_Media.StartThread();
@@ -513,7 +519,7 @@ bool CAkAudioMgr::PlaySound(const CAkSound& Sound, const AkPlayParams& Params)
     if ((Data.m_PluginId & kPluginKindMask) == kSourcePlugin)
     {
         const CAkFxBase* Fx = m_Index.m_CustomFx.Find(Data.m_SourceId);
-        Media = Fx != nullptr ? Fx->CreateSource() : nullptr;
+        Media = Fx != nullptr ? Fx->CreateSource(m_RTPCMgr, m_Tick) : nullptr;
     }
     else
     {

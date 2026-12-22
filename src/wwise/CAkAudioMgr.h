@@ -10,6 +10,7 @@
 #include <thread>
 #include <variant>
 
+#include "wwise/AkERPatterns.h"
 #include "wwise/AkVorbisDecoder.h"
 #include "wwise/CAkBankMgr.h"
 #include "wwise/CAkContainers.h"
@@ -206,7 +207,7 @@ private:
     bool Load(void);
 
     /** @brief Null when it is not in the banks, or not built. */
-    std::unique_ptr<CAkEffect> CreateEffect(const AkFxSlot& Slot) const;
+    std::unique_ptr<CAkEffect> CreateEffect(const AkFxSlot& Slot);
 
     /** @brief A sound with the effects of its node. */
     CAkPBI& StartSound(const CAkParameterNodeBase& Node, std::unique_ptr<CAkVPLSrc> Source, const AkPlayParams& Params);
@@ -248,6 +249,7 @@ private:
 
     AkInitSettings m_Settings;
     AkVorbisCodebookMgr m_Codebooks;
+    AkERPatternMgr m_Patterns;
     CAkAudioLibIndex m_Index;
     CAkStateMgr m_StateMgr;
     CAkSwitchMgr m_SwitchMgr;
