@@ -135,7 +135,8 @@ bool TitleSceneView::IsLoading(void) const
 bool TitleSceneView::ReadSettings(void)
 {
     const StageEnvironmentRecord* Stage = m_EnvironmentFiles.FindStage(StageId::Title);
-    const DisplayMapSetting* DisplayMap = Stage != nullptr ? m_EnvironmentFiles.FindDisplayMapSetting(Stage->m_DisplayMapIndex) : nullptr;
+    const tp::gx::DisplayMapSetting* DisplayMap =
+        Stage != nullptr ? m_EnvironmentFiles.FindDisplayMapSetting(Stage->m_DisplayMapIndex) : nullptr;
     m_pBloomSetting = Stage != nullptr ? m_EnvironmentFiles.FindBloomSetting(Stage->m_BloomIndex) : nullptr;
 
     if (DisplayMap == nullptr || m_pBloomSetting == nullptr || !m_BloomShaders || !m_BloomShaders->IsReady())
@@ -149,9 +150,9 @@ bool TitleSceneView::ReadSettings(void)
         capgras::NotBuilt(0x1408935E0, "the automatic exposure");
     }
 
-    if (DisplayMap->m_Kind != DisplayMapKind::None)
+    if (DisplayMap->m_Kind != tp::gx::DisplayMapKind::None)
     {
-        capgras::NotBuilt(0x140900090, "tp::gx::DisplayMapPass: the tone curves");
+        capgras::Log("the title scene is drawn without the curve that its display map asks for");
     }
 
     m_Exposure = GetExposure(Stage->m_ManualEv);

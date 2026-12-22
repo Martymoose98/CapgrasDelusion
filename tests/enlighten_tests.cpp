@@ -1,0 +1,1260 @@
+/**
+ * @brief Checks of the lighting library that need no game files. Ours. The files read here are made up in the test, from the layouts in
+ * docs/formats/global_illumination.md; what the solver gives is held against the same sums in double precision. A failed check prints its
+ * line; the exit code is the number of failures.
+ */
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <numbers>
+#include <span>
+#include <vector>
+
+#include "enlighten/DirectInputLighting.h"
+#include "enlighten/EnvironmentLighting.h"
+#include "enlighten/GeoGuid.h"
+#include "enlighten/GeoHash.h"
+#include "enlighten/GeoInputStream.h"
+#include "enlighten/IndirectInputLighting.h"
+#include "enlighten/IrradianceSolver.h"
+#include "enlighten/LightList.h"
+#include "enlighten/MaterialBuffers.h"
+#include "enlighten/RadDataBlock.h"
+#include "enlighten/RadProbeSetCore.h"
+#include "enlighten/SystemDataBlock.h"
+#include "libtp/gi/AlbedoMap.h"
+#include "libtp/gi/LightmapUvMap.h"
+
+static int32_t s_Failures = 0;
+
+#define CHECK(Condition) Check((Condition), #Condition, __LINE__)
+
+static void Check(bool Passed, const char* Condition, int32_t Line)
+{
+    if (!Passed)
+    {
+        printf("line %d: %s\n", Line, Condition);
+        ++s_Failures;
+    }
+}
+
+/** @brief Puts a file together. */
+class Writer
+{
+public:
+    template <typename T>
+    size_t Add(const T& Value)
+    {
+        const size_t Start = m_Bytes.size();
+        const auto* First = reinterpret_cast<const uint8_t*>(&Value);
+        m_Bytes.insert(m_Bytes.end(), First, First + sizeof(T));
+
+        return Start;
+    }
+
+    template <typename T>
+    void Fill(size_t Count, T Value)
+    {
+        for (size_t Index = 0; Index < Count; ++Index)
+        {
+            Add(Value);
+        }
+    }
+
+    void Append(const Writer& Other) { m_Bytes.insert(m_Bytes.end(), Other.m_Bytes.begin(), Other.m_Bytes.end()); }
+    void Align(size_t Alignment) { m_Bytes.resize((m_Bytes.size() + Alignment - 1) / Alignment * Alignment); }
+
+    template <typename T>
+    void Set(size_t Position, const T& Value)
+    {
+        memcpy(m_Bytes.data() + Position, &Value, sizeof(T));
+    }
+
+    size_t size(void) const { return m_Bytes.size(); }
+    std::span<const uint8_t> GetSpan(void) const { return m_Bytes; }
+    std::vector<uint8_t>& GetBytes(void) { return m_Bytes; }
+
+private:
+    std::vector<uint8_t> m_Bytes;
+};
+
+static constexpr Geo::GeoGuid kSystemId = { 0x1234567800000003, 0 };
+static constexpr size_t kBlockAlignment = Geo::kDataBlockAlignment;
+static constexpr uint64_t kStaleAddress = 0xDDDDDDDDDDDDDDDD; // what a file has where loading puts an address
+
+static Enlighten::RadDataBlock MakeBlock(Enlighten::RadDataType Type, size_t Length)
+{
+    return { reinterpret_cast<void*>(kStaleAddress), static_cast<int32_t>(Length), Type, 1 };
+}
+
+// ---- the blocks of a small system: a lightmap of 4 by 2, one group, two clusters ------------------------------------
+
+// A lightmap of 4 by 2 pixels: the sky, a system, and the entry that every list ends with.
+static constexpr uint16_t kLightmapWidth = 4;
+static constexpr uint16_t kLightmapHeight = 2;
+static constexpr uint16_t kLightmapClusters = 4; // one of the sky, two of the system, one to make the number even
+static constexpr uint16_t kClusterScale = 60000;
+static constexpr uint8_t kClusterDirection = 7;
+static constexpr uint8_t kPackedRoots = 0x3F; // 15 for the first and third cluster, 3 for the second and fourth
+static constexpr int32_t kSkyInputs = 2047;
+static constexpr int32_t kSystemInputs = 3;
+
+static Writer MakeRadiosity(void)
+{
+    static constexpr uint16_t kPixels = kLightmapWidth * kLightmapHeight;
+    static constexpr uint16_t kQuads = kPixels / 4;
+    static constexpr uint16_t kSystems = 3;
+    static constexpr uint16_t kFirstPixels[kPixels][2] = { { 0, 0 }, { 2, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 }, { 3, 0 }, { 2, 1 }, { 3, 1 } };
+
+    Writer Out;
+    Out.Add(Enlighten::RadiosityHeader{ Enlighten::kRadiositySignature, Enlighten::kRadiosityVersion, 1, kSystems, kLightmapWidth,
+                                        kLightmapHeight, kPixels, kQuads, kPixels, kQuads });
+    const size_t GroupStart =
+        Out.Add(Enlighten::RadiosityHeader::PixelGroup{ kPixels, kQuads, 0, 0, kLightmapClusters, 1, 0, kSystems, 0, 0, {} });
+    Out.Add(Geo::kEnvironmentGuid);
+    Out.Add(kSystemId);
+    Out.Add(Geo::kInvalidGuid);
+    Out.Add(kSkyInputs);
+    Out.Add(kSystemInputs);
+    Out.Add(int32_t{ 0 });
+    Out.Align(kBlockAlignment);
+    Out.Add(uint8_t{ Enlighten::DirectionNeighbour_Right });
+    Out.Add(uint8_t{ Enlighten::DirectionNeighbour_Left });
+    Out.Align(kBlockAlignment);
+    Out.Set(GroupStart + offsetof(Enlighten::RadiosityHeader::PixelGroup, m_DataOffset), static_cast<int32_t>(Out.size() - GroupStart));
+
+    Out.Fill<uint16_t>(kLightmapClusters - 1, kClusterScale);
+    Out.Add(uint16_t{ 0 });
+    Out.Align(sizeof(uint32_t));
+    Out.Add(uint32_t{ kSkyInputs - 1 }); // the whole sky
+    Out.Add(uint32_t{ 0 });
+    Out.Add(uint32_t{ 1 });
+    Out.Add(uint32_t{ UINT32_MAX });
+    Out.Add(uint16_t{ 1 }); // clusters of the sky
+    Out.Add(uint16_t{ 2 }); // of the system
+    Out.Add(uint16_t{ 1 }); // and of nothing
+    Out.Fill<uint16_t>(kSystems, 0);
+    Out.Align(kBlockAlignment);
+    Out.Fill<uint8_t>(kLightmapClusters * kQuads, kClusterDirection);
+    Out.Fill<uint8_t>(kLightmapClusters * kPixels / 2, kPackedRoots);
+    Out.Align(sizeof(uint32_t));
+
+    for (const size_t Axis : { 0, 1 })
+    {
+        for (const auto& Pixel : kFirstPixels)
+        {
+            Out.Add(Pixel[Axis]);
+        }
+    }
+
+    Out.Fill<uint32_t>(kQuads, 0xFF80FF80); // straight up
+    Out.Align(kBlockAlignment);
+    Out.Fill<uint8_t>(kBlockAlignment, 0);
+
+    return Out;
+}
+
+static Writer MakeInputWorkspace(void)
+{
+    static constexpr int32_t kClusters = 2;
+    static constexpr int32_t kInnerNodes = 1;
+    static constexpr int32_t kFours = 3; // samples, in fours
+
+    Writer Out;
+    Enlighten::InputWorkspaceHeader Header{};
+    Header.m_Signature = Enlighten::kInputWorkspaceSignature;
+    Header.m_SampleCount = kFours * 4;
+    Header.m_ClusterCount = kClusters;
+    Header.m_NodeCount = kClusters + kInnerNodes;
+    Out.Add(Header);
+
+    Out.Align(kBlockAlignment);
+    Header.m_SampleOffset = static_cast<int32_t>(Out.size());
+    Out.Fill<uint32_t>(kFours * 4, 0x7F00FF00);
+    Out.Align(kBlockAlignment);
+    Header.m_ClusterOffset = static_cast<int32_t>(Out.size());
+    Out.Fill<float>(kClusters * 8, 1.0f);
+    Header.m_BlockOffset = static_cast<int32_t>(Out.size());
+    Out.Fill<float>(8, 1.0f);
+    Out.Align(kBlockAlignment);
+    Header.m_ClusterStartsOffset = static_cast<int32_t>(Out.size());
+    Out.Add(int32_t{ 0 });
+    Out.Add(int32_t{ 1 });
+    Out.Add(kFours);
+    Out.Align(kBlockAlignment);
+    Header.m_TreeOffset = static_cast<int32_t>(Out.size());
+    Out.Add(Enlighten::ClusterTreeHeader{ Enlighten::kClusterTreeSignature, Enlighten::kClusterTreeVersion, kClusters, kInnerNodes });
+    Out.Add(uint8_t{ 1 }); // the clusters' sizes, in fours
+    Out.Add(uint8_t{ 2 });
+    Out.Fill<uint8_t>(kInnerNodes + kClusters + kInnerNodes, 0);
+    Out.Align(kBlockAlignment);
+    Out.Set(0, Header);
+
+    return Out;
+}
+
+static Writer MakeClusterList(uint32_t Count, size_t RecordSize)
+{
+    Writer Out;
+    Out.Add(Enlighten::ClusterListHeader{ Count, {} });
+    Out.Fill<uint8_t>(Count * RecordSize, 0x3F);
+
+    return Out;
+}
+
+static Writer MakeClusterMaterials(void)
+{
+    static constexpr uint32_t kSamples = 5;
+
+    Writer Out;
+    Enlighten::ClusterMaterialsHeader Header{};
+    Header.m_KeyCount = 1;
+    Header.m_ClusterCount = 2;
+    Header.m_SampleCount = kSamples;
+    Out.Add(Header);
+
+    Out.Align(kBlockAlignment);
+    Header.m_KeyOffset = static_cast<uint32_t>(Out.size());
+    Out.Add(uint64_t{ 0x40000 });
+    Out.Align(kBlockAlignment);
+    Header.m_CountOffset = static_cast<uint32_t>(Out.size());
+    Out.Add(uint16_t{ 1 });
+    Out.Add(uint16_t{ 2 });
+    Out.Align(kBlockAlignment);
+    Header.m_PartOffset = static_cast<uint32_t>(Out.size());
+    Out.Fill<uint32_t>(3, 0);
+    Header.m_TexelOffset = static_cast<uint32_t>(Out.size());
+    Out.Fill<uint32_t>(kSamples, 0);
+    Header.m_WeightOffset = static_cast<uint32_t>(Out.size());
+    Out.Fill<uint16_t>(kSamples, 0x0101);
+    Header.m_Size = static_cast<uint32_t>(Out.size());
+    Out.Set(0, Header);
+
+    return Out;
+}
+
+static Writer MakeMaterialGuids(void)
+{
+    Writer Out;
+    Enlighten::MaterialGuidsHeader Header{};
+    Header.m_InstanceCount = Header.m_RangeCount = Header.m_GeometryCount = Header.m_MaterialCount = 1;
+    Out.Add(Header);
+
+    Out.Align(sizeof(uint64_t));
+    Header.m_InstanceOffset = static_cast<uint32_t>(Out.size());
+    Out.Add(Enlighten::MaterialGuidsHeader::Instance{ { 0x1234567800000100, 0 }, 0, 0, 0 });
+    Header.m_RangeOffset = static_cast<uint32_t>(Out.size());
+    Out.Add(Enlighten::MaterialGuidsHeader::Range{ 1, 0 });
+    Header.m_GeometryOffset = static_cast<uint32_t>(Out.size());
+    Out.Fill<uint32_t>(8, 0);
+    Header.m_MaterialOffset = static_cast<uint32_t>(Out.size());
+    Out.Fill<uint32_t>(6, 0);
+    Header.m_Size = static_cast<uint32_t>(Out.size());
+    Out.Set(0, Header);
+
+    return Out;
+}
+
+static Writer MakeResampling(void)
+{
+    Writer Out;
+    Out.Add(Enlighten::ResamplingHeader{ Enlighten::kResamplingSignature, Enlighten::kResamplingVersion, 2, 3, 3, {} });
+    Out.Add(uint16_t{ 1 });
+    Out.Add(uint16_t{ 2 });
+    Out.Align(kBlockAlignment);
+    Out.Fill<uint64_t>(3, 0);
+    Out.Align(kBlockAlignment);
+    Out.Fill<uint64_t>(2, 0);
+    Out.Align(kBlockAlignment);
+    Out.Fill<float>(3, 0.25f);
+    Out.Align(kBlockAlignment);
+
+    return Out;
+}
+
+static Writer MakeVisibility(void)
+{
+    static constexpr uint32_t kSecondPart = 20;
+
+    Writer Out;
+    Enlighten::VisibilityHeader Header{};
+    Header.m_Signature = Enlighten::kVisibilitySignature;
+    Header.m_Version = Enlighten::kVisibilityVersion;
+    Header.m_SystemId = kSystemId;
+    Header.m_FirstPartSize = sizeof(Header);
+    Header.m_SecondPartSize = kSecondPart;
+    Out.Add(Header);
+    Out.Fill<uint8_t>(kSecondPart, 0);
+    Out.Align(kBlockAlignment);
+
+    return Out;
+}
+
+/** @brief A header and its blocks behind it, each on a border of 16. */
+template <typename T>
+static Writer MakePart(const T& Header, std::initializer_list<const Writer*> Blocks)
+{
+    Writer Out;
+    Out.Add(Header);
+
+    for (const Writer* Block : Blocks)
+    {
+        Out.Align(kBlockAlignment);
+        Out.Append(*Block);
+    }
+
+    Out.Align(kBlockAlignment);
+
+    return Out;
+}
+
+static void AddFileBlock(Writer& Out, const Writer& Block)
+{
+    Out.Add(uint32_t{ 1 });
+    Out.Add(static_cast<uint32_t>(Block.size()));
+    Out.Append(Block);
+}
+
+static Writer MakeSystemFile(void)
+{
+    using Enlighten::RadDataType;
+
+    const Writer Radiosity = MakeRadiosity();
+    const Writer Resampling = MakeResampling();
+    Enlighten::RadSystemCore Core{};
+    Core.m_SystemId = kSystemId;
+    Core.m_OutputWidth = 4;
+    Core.m_OutputHeight = 2;
+    Core.m_bHasDirectionalData = 1;
+    Core.m_RadiosityPrecomp = MakeBlock(RadDataType::Radiosity, Radiosity.size());
+    Core.m_ResamplingData = MakeBlock(RadDataType::Resampling, Resampling.size());
+    const Writer CorePart = MakePart(Core, { &Radiosity, &Resampling });
+
+    const Writer Input = MakeInputWorkspace();
+    const Writer List22 = MakeClusterList(2, 16);
+    const Writer List23 = MakeClusterList(2, 32);
+    Enlighten::InputWorkspace Workspace{};
+    Workspace.m_SystemId = kSystemId;
+    Workspace.m_InputWorkspacePrecomp = MakeBlock(RadDataType::InputWorkspace, Input.size());
+    Workspace.m_ProjectedPointData = MakeBlock(RadDataType::ProjectedPoints, 0);
+    Workspace.m_Unknown30 = MakeBlock(RadDataType::InputUnknown22, List22.size());
+    Workspace.m_Unknown40 = MakeBlock(RadDataType::InputUnknown23, List23.size());
+    const Writer InputPart = MakePart(Workspace, { &Input, &List22, &List23 });
+
+    const Writer Visibility = MakeVisibility();
+
+    const Writer Clusters = MakeClusterMaterials();
+    const Writer Guids = MakeMaterialGuids();
+    Enlighten::ClusterAlbedoWorkspaceMaterialData Material{};
+    Material.m_SystemId = kSystemId;
+    Material.m_ClusterMaterials = MakeBlock(RadDataType::ClusterMaterials, Clusters.size());
+    Material.m_MaterialGuids = MakeBlock(RadDataType::MaterialGuids, Guids.size());
+    const Writer MaterialPart = MakePart(Material, { &Clusters, &Guids });
+
+    Writer Data;
+    Data.Add(uint32_t{ 4 });
+    Data.Add(uint32_t{ 2 });
+    Data.Align(kBlockAlignment);
+    const auto SizeTableLength = static_cast<int32_t>(Data.size());
+    Data.Append(CorePart);
+    Data.Append(InputPart);
+    Data.Append(Visibility);
+    Data.Append(MaterialPart);
+
+    Writer Normals;
+    Normals.Add(uint32_t{ 4 });
+    Normals.Add(uint32_t{ 2 });
+    Normals.Fill<uint32_t>(8, 0x0080FF80);
+    Normals.Align(kBlockAlignment);
+
+    Writer Transforms;
+    Transforms.Add(Enlighten::SystemDataBlock::UvTransform{ { 0.5f, 0, 0, 0.25f, 0.125f, 0 } });
+
+    Writer Dependencies;
+    Dependencies.Add(kSystemId);
+    Dependencies.Add(Geo::kEnvironmentGuid);
+
+    Writer Out;
+    Out.Add(Enlighten::kPrecomputedFileMagic);
+    Out.Add(Enlighten::SystemDataBlock::Versions{});
+    Out.Add(kSystemId);
+    Out.Add(int32_t{ 1 });
+    Out.Add(SizeTableLength);
+    Out.Add(int32_t{ 1 });
+    Out.Add(static_cast<int32_t>(CorePart.size()));
+    Out.Add(static_cast<int32_t>(InputPart.size()));
+    Out.Add(static_cast<int32_t>(Visibility.size()));
+    Out.Add(static_cast<int32_t>(MaterialPart.size()));
+    Out.Add(int32_t{ 1 });
+    Out.Add(static_cast<int32_t>(Normals.size()));
+    Out.Add(int32_t{ 1 });
+    Out.Add(int32_t{ 2 });
+    AddFileBlock(Out, Data);
+    AddFileBlock(Out, Normals);
+    AddFileBlock(Out, Transforms);
+    AddFileBlock(Out, Dependencies);
+
+    return Out;
+}
+
+// ---- a set of three probes ------------------------------------------------------------------------------------------
+
+static constexpr int32_t kProbes = 3;
+static constexpr int32_t kVirtualProbes = 2;
+
+static Writer MakeProbeSetBlock(void)
+{
+    static constexpr uint16_t kSystems = 3;
+    static constexpr uint16_t kClusters = 5;
+    static constexpr uint8_t kCoefficients = 4;
+
+    Writer Out;
+    Out.Add(Enlighten::ProbeSetHeader{ Enlighten::kProbeSetSignature, Enlighten::kProbeSetVersion, kProbes, kSystems, 0 });
+    const size_t First = Out.size();
+    Out.Fill(kProbes, Enlighten::ProbeSetHeader::Probe{ kClusters, kCoefficients, 0, kSystems, 0, 1.0f, 0 });
+    Out.Fill(kSystems, kSystemId);
+    Out.Fill<int32_t>(kSystems, kClusters);
+    Out.Align(sizeof(uint64_t));
+    Out.Fill<uint64_t>(kSystems + 1, 0);
+    Out.Align(kBlockAlignment);
+
+    for (size_t Probe = 0; Probe < kProbes; ++Probe)
+    {
+        const size_t Record = First + Probe * sizeof(Enlighten::ProbeSetHeader::Probe);
+        Out.Set(Record + offsetof(Enlighten::ProbeSetHeader::Probe, m_DataOffset), static_cast<uint32_t>(Out.size() - Record));
+        Out.Fill<uint8_t>(size_t{ kClusters } * kCoefficients, 9);
+        Out.Align(kBlockAlignment);
+        Out.Fill<uint16_t>(kCoefficients, 1);
+        Out.Fill<uint32_t>(kClusters, 2);
+        Out.Fill<uint16_t>(kSystems, 3);
+        Out.Align(kBlockAlignment);
+    }
+
+    return Out;
+}
+
+static Writer MakeEntireProbeSetBlock(void)
+{
+    static constexpr uint16_t kSystems = 2;
+    static constexpr uint16_t kClusters = 5;
+    static constexpr size_t kReadAhead = 14;
+
+    Writer Out;
+    Out.Add(Enlighten::EntireProbeSetHeader{ Enlighten::kProbeSetSignature, Enlighten::kProbeSetVersion, 1, kSystems });
+    const size_t Record = Out.Add(Enlighten::EntireProbeSetHeader::ProbeGroup{ kProbes, kClusters, kSystems, 2, 2, 0, 0 });
+    Out.Fill(kSystems, kSystemId);
+    Out.Fill<int32_t>(kSystems, kClusters);
+    Out.Align(kBlockAlignment);
+    Out.Set(Record + offsetof(Enlighten::EntireProbeSetHeader::ProbeGroup, m_DataOffset), static_cast<int32_t>(Out.size() - Record));
+
+    Out.Fill<uint16_t>(kClusters, 1);
+    Out.Align(sizeof(uint32_t));
+    Out.Fill<uint32_t>(kClusters, 2);
+    Out.Fill<uint16_t>(kSystems + kSystems, 3);
+    Out.Fill<uint8_t>(size_t{ kProbes } * kClusters + size_t{ kProbes } * ((kClusters + 1) / 2) + kReadAhead, 4);
+    Out.Align(sizeof(uint32_t));
+
+    for (int32_t Probe = 0; Probe < kProbes; ++Probe)
+    {
+        Out.Add(Probe);
+    }
+
+    Out.Align(kBlockAlignment);
+    Out.Fill<uint8_t>(kBlockAlignment, 0);
+
+    return Out;
+}
+
+static Writer MakeOctreeBlock(void)
+{
+    Writer Out;
+    Enlighten::ProbeOctreeHeader Header{};
+    Header.m_Signature = Enlighten::kProbeOctreeSignature;
+    Header.m_Version = Enlighten::kProbeSetVersion;
+    Header.m_NodeCount = 1;
+    Header.m_EnvironmentValues = 1;
+    Header.m_ProbeCount = Header.m_ProbesOfLevel[0] = kProbes;
+    Header.m_VirtualProbeCount = Header.m_VirtualProbesOfLevel[0] = kVirtualProbes;
+    Out.Add(Header);
+    Out.Fill<float>(8, 0.5f); // five values, in fours
+    Out.Add(Enlighten::ProbeOctreeHeader::Node{});
+    Out.Fill<uint64_t>(kVirtualProbes, 0);
+
+    return Out;
+}
+
+static Writer MakeProbeListBlock(uint32_t Signature, int32_t Count, size_t RecordSize)
+{
+    Writer Out;
+    Out.Add(Enlighten::ProbeListHeader{ Signature, Enlighten::kProbeSetVersion, Count });
+    Out.Fill<uint8_t>(static_cast<size_t>(Count) * RecordSize, 0);
+
+    return Out;
+}
+
+static Writer MakeProbeSetFile(void)
+{
+    using Enlighten::RadDataType;
+
+    Enlighten::RadProbeSetMetaData Meta{};
+    Meta.m_ProbeSetId = { 0, 77 };
+    Meta.m_NumProbes = kProbes;
+    Meta.m_NumProbesOutput = kProbes + kVirtualProbes;
+    Meta.m_ShOrder = 4;
+
+    Writer Out;
+    Out.Add(Enlighten::kPrecomputedFileMagic);
+    Out.Add(Enlighten::kProbeSetVersion);
+    Out.Add(Meta);
+
+    const auto AddBlock = [&Out](RadDataType Type, const Writer& Block)
+    {
+        Out.Add(Type);
+        Out.Add(uint16_t{ 1 });
+        Out.Add(static_cast<int32_t>(Block.size()));
+        Out.Append(Block);
+    };
+
+    AddBlock(RadDataType::ProbeSet, MakeProbeSetBlock());
+    AddBlock(RadDataType::EntireProbeSet, MakeEntireProbeSetBlock());
+    AddBlock(RadDataType::OctreeInterpolation, MakeOctreeBlock());
+    AddBlock(RadDataType::ProbeVisibility, MakeProbeListBlock(Enlighten::kProbeVisibilitySignature, 1, 96));
+    AddBlock(RadDataType::ProbeSetDebug, MakeProbeListBlock(Enlighten::kProbeDebugSignature, kProbes, sizeof(float)));
+
+    return Out;
+}
+
+// ---- the tests ------------------------------------------------------------------------------------------------------
+
+static void TestGuid(void)
+{
+    CHECK(Geo::GeoGuid{} == Geo::kInvalidGuid);
+    CHECK((Geo::GeoGuid{ 1, 9 } < Geo::GeoGuid{ 2, 0 })); // the first half counts first
+    CHECK((Geo::GeoGuid{ 1, 2 } < Geo::GeoGuid{ 1, 3 }));
+
+    // As the words of a file: a number, the hash of the level, two zeros.
+    static constexpr uint32_t kWords[4] = { 3, 0x12345678, 0, 0 };
+    Geo::GeoGuid Id;
+    memcpy(&Id, kWords, sizeof(Id));
+    CHECK(Id == kSystemId);
+
+    // libtp's own files have the upper words first.
+    CHECK((tp::gi::SwappedGuid{ { 0x12345678, 3, 0, 0 } }.Get() == kSystemId));
+}
+
+static void TestStream(void)
+{
+    static constexpr uint8_t kBytes[6] = { 1, 0, 0, 0, 5, 6 };
+    Geo::GeoMemoryStream Stream(kBytes);
+
+    CHECK(Stream.ReadValue<uint32_t>() == 1);
+    CHECK(Stream.GetPosition() == 4 && !Stream.IsAtEnd() && Stream.IsOk());
+
+    uint8_t Rest[4] = {};
+    CHECK(Stream.Read(Rest, 0, 4) == 0 && Stream.IsOk());
+    CHECK(Stream.Read(Rest, sizeof(uint8_t), 4) == 2); // only two are left
+    CHECK(Rest[0] == 5 && Rest[1] == 6 && Rest[2] == 0);
+    CHECK(Stream.IsAtEnd() && !Stream.IsOk());
+
+    Geo::GeoMemoryStream Other(kBytes);
+    CHECK(Other.SetPosition(sizeof(kBytes)) && Other.IsAtEnd());
+    CHECK(!Other.SetPosition(sizeof(kBytes) + 1) && Other.GetPosition() == sizeof(kBytes));
+
+    uint8_t Other6[sizeof(kBytes)] = {};
+    Geo::GeoMemoryStream Huge(kBytes);
+    CHECK(Huge.Read(Other6, 2, ~uint64_t{ 0 } / 2 + 2) == 3 && !Huge.IsOk()); // 2 times that wraps around to 2
+}
+
+static const char* LoadSystem(std::span<const uint8_t> File, uint32_t Wanted = Enlighten::SystemDataBlock::Part_All)
+{
+    Geo::GeoMemoryStream Stream(File);
+    Enlighten::SystemDataBlock System;
+    const char* Problem = System.Load(Stream, Wanted);
+
+    return Problem != nullptr ? Problem : System.FindFault();
+}
+
+static const char* LoadProbes(std::span<const uint8_t> File, uint32_t Parts = Enlighten::ProbeSetPart_All)
+{
+    Geo::GeoMemoryStream Stream(File);
+    Enlighten::ProbeSetFile Probes;
+    const char* Problem = Probes.Load(Stream, Parts);
+
+    return Problem != nullptr ? Problem : Probes.FindFault();
+}
+
+static void TestSystem(void)
+{
+    const Writer File = MakeSystemFile();
+    Geo::GeoMemoryStream Stream(File.GetSpan());
+    Enlighten::SystemDataBlock System;
+    const char* Problem = System.Load(Stream);
+
+    if (Problem != nullptr)
+    {
+        printf("the system was refused: %s\n", Problem);
+    }
+
+    CHECK(Problem == nullptr);
+    CHECK(Stream.IsAtEnd());
+
+    Problem = System.FindFault();
+
+    if (Problem != nullptr)
+    {
+        printf("the system has a fault: %s\n", Problem);
+    }
+
+    CHECK(Problem == nullptr);
+    CHECK(System.GetId() == kSystemId);
+    CHECK(System.GetLevelCount() == 1 && System.GetWidth(0) == 4 && System.GetHeight(0) == 2);
+    CHECK(System.GetWidth(1) == 0 && System.GetWidth(-1) == 0);
+    CHECK(System.GetRadSystemCore(1) == nullptr && System.GetRadSystemCore(-1) == nullptr);
+
+    const Enlighten::RadSystemCore* Core = System.GetRadSystemCore(0);
+    CHECK(Core != nullptr && Core->m_RadiosityPrecomp.m_Data != reinterpret_cast<void*>(kStaleAddress));
+    CHECK(Core != nullptr && Core->m_Unknown40.m_Data == nullptr);
+
+    const auto* Radiosity = Core->m_RadiosityPrecomp.Get<Enlighten::RadiosityHeader>();
+    CHECK(reinterpret_cast<uintptr_t>(Radiosity) % kBlockAlignment == 0);
+    CHECK(Radiosity->GetSystems().size() == 3 && Radiosity->GetSystems()[0] == Geo::kEnvironmentGuid);
+    CHECK(Radiosity->GetInputSizes()[1] == 3);
+
+    CHECK(System.GetNormalTexture(0).m_Width == 4 && System.GetNormalTexture(0).m_Pixels.size() == 32);
+    CHECK(System.GetNormalTexture(1).m_Width == 0);
+    CHECK(System.GetUvTransforms(0).size() == 1 && System.GetUvTransforms(0)[0].m_Values[3] == 0.25f);
+    CHECK(System.GetUvTransforms(1).empty());
+    CHECK(System.GetDependencies().size() == 2 && System.GetDependencies()[0] == kSystemId);
+    CHECK(System.GetVisibilityData() != nullptr && System.GetVisibilityData()->m_SystemId == kSystemId);
+
+    // Loaded once more into the same object, without the parts one can leave out.
+    Geo::GeoMemoryStream Again(File.GetSpan());
+    CHECK(System.Load(Again, 0) == nullptr && Again.IsAtEnd() && System.FindFault() == nullptr);
+    CHECK(System.GetNormalTexture(0).m_Width == 0 && System.GetUvTransforms(0).empty() && System.GetDependencies().empty());
+    CHECK(System.GetRadSystemCore(0) != nullptr);
+
+    // What it hands out has to survive a move: the solver keeps the addresses.
+    const void* Before = System.GetRadSystemCore(0)->m_RadiosityPrecomp.m_Data;
+    const Enlighten::SystemDataBlock Moved = std::move(System);
+    CHECK(Moved.GetRadSystemCore(0)->m_RadiosityPrecomp.m_Data == Before && Moved.FindFault() == nullptr);
+}
+
+static void TestProbeSet(void)
+{
+    const Writer File = MakeProbeSetFile();
+    Geo::GeoMemoryStream Stream(File.GetSpan());
+    Enlighten::ProbeSetFile Probes;
+    const char* Problem = Probes.Load(Stream, Enlighten::ProbeSetPart_All);
+    Problem = Problem != nullptr ? Problem : Probes.FindFault();
+
+    if (Problem != nullptr)
+    {
+        printf("the probe set was refused: %s\n", Problem);
+    }
+
+    CHECK(Problem == nullptr && Stream.IsAtEnd());
+    CHECK((Probes.GetCore().m_MetaData.m_ProbeSetId == Geo::GeoGuid{ 0, 77 }));
+    CHECK(Probes.GetCore().m_ProbeSetPrecomp.m_Data != nullptr && Probes.GetCore().m_ProbeSetDebugData.m_Data != nullptr);
+
+    // The game leaves two of the five blocks in the file.
+    Geo::GeoMemoryStream Again(File.GetSpan());
+    CHECK(Probes.Load(Again) == nullptr && Again.IsAtEnd() && Probes.FindFault() == nullptr);
+    CHECK(Probes.GetCore().m_ProbeSetPrecomp.m_Data == nullptr && Probes.GetCore().m_ProbeSetDebugData.m_Data == nullptr);
+    CHECK(Probes.GetCore().m_EntireProbeSetPrecomp.m_Type == Enlighten::RadDataType::EntireProbeSet);
+    CHECK(Probes.GetCore().m_InterpolationData.m_Data != nullptr && Probes.GetCore().m_VisibilityData_maybe.m_Data != nullptr);
+}
+
+/** @brief A file cut off anywhere has to be refused, and one with any byte changed must at least not lead outside of it. */
+static void TestDamage(const Writer& File, const char* (*Load)(std::span<const uint8_t>, uint32_t), uint32_t Parts)
+{
+    static constexpr uint8_t kChanges[] = { 0x01, 0x80, 0xFF };
+
+    size_t Accepted = 0;
+
+    for (size_t Size = 0; Size < File.size(); ++Size)
+    {
+        // A copy of its own, so that a reader that goes too far leaves the allocation.
+        const std::vector<uint8_t> Cut(File.GetSpan().begin(), File.GetSpan().begin() + static_cast<ptrdiff_t>(Size));
+        Accepted += Load(Cut, Parts) == nullptr ? 1 : 0;
+    }
+
+    CHECK(Accepted == 0);
+
+    std::vector<uint8_t> Changed(File.GetSpan().begin(), File.GetSpan().end());
+    size_t Refused = 0;
+
+    for (size_t Position = 0; Position < Changed.size(); ++Position)
+    {
+        for (const uint8_t Change : kChanges)
+        {
+            Changed[Position] ^= Change;
+            Refused += Load(Changed, Parts) != nullptr ? 1 : 0;
+            Changed[Position] ^= Change;
+        }
+    }
+
+    CHECK(Refused > 0);
+    CHECK(Load(Changed, Parts) == nullptr);
+}
+
+static void TestLayouts(void)
+{
+    using Enlighten::RadDataType;
+
+    // One fault at a time, each in a block that is otherwise right.
+    Writer Radiosity = MakeRadiosity();
+    CHECK(Enlighten::FindFault(RadDataType::Radiosity, Radiosity.GetSpan()) == nullptr);
+    Radiosity.Fill<uint8_t>(kBlockAlignment, 0);
+    CHECK(Enlighten::FindFault(RadDataType::Radiosity, Radiosity.GetSpan()) != nullptr); // something behind the end
+
+    Radiosity = MakeRadiosity();
+    Radiosity.Set(offsetof(Enlighten::RadiosityHeader, m_PixelCount), uint32_t{ 7 });
+    CHECK(Enlighten::FindFault(RadDataType::Radiosity, Radiosity.GetSpan()) != nullptr);
+
+    Radiosity = MakeRadiosity();
+    Radiosity.Set(offsetof(Enlighten::RadiosityHeader, m_Width), uint16_t{ 2 });
+    CHECK(Enlighten::FindFault(RadDataType::Radiosity, Radiosity.GetSpan()) != nullptr); // pixels outside
+
+    Writer Input = MakeInputWorkspace();
+    CHECK(Enlighten::FindFault(RadDataType::InputWorkspace, Input.GetSpan()) == nullptr);
+    Input.Set(offsetof(Enlighten::InputWorkspaceHeader, m_SampleCount), int32_t{ 11 });
+    CHECK(Enlighten::FindFault(RadDataType::InputWorkspace, Input.GetSpan()) != nullptr);
+
+    Writer Resampling = MakeResampling();
+    CHECK(Enlighten::FindFault(RadDataType::Resampling, Resampling.GetSpan()) == nullptr);
+    Resampling.Set(offsetof(Enlighten::ResamplingHeader, m_EntryCount), int32_t{ 4 });
+    CHECK(Enlighten::FindFault(RadDataType::Resampling, Resampling.GetSpan()) != nullptr);
+
+    CHECK(Enlighten::FindFault(RadDataType::RegularInterpolation, Input.GetSpan()) != nullptr); // no file has one
+    CHECK(Enlighten::FindFault(RadDataType::Radiosity, {}) != nullptr);
+}
+
+static void TestUvMap(void)
+{
+    using tp::gi::LightmapUvMap;
+
+    Writer File;
+    LightmapUvMap Header{};
+    Header.m_Magic = LightmapUvMap::kMagic;
+    Header.m_Version = LightmapUvMap::kVersion;
+    Header.m_SystemId = { { 0x12345678, 3, 0, 0 } };
+    Header.m_InstanceCount = 2;
+    Header.m_ShapeCount = 2;
+    Header.m_VertexCount = 5;
+    File.Add(Header);
+
+    LightmapUvMap::Instance Mesh{};
+    Mesh.m_SharedWith = LightmapUvMap::kOwnUvs;
+    Mesh.m_VertexCount = 5;
+    Mesh.m_ShapeCount = 2;
+    Header.m_InstanceOffset = static_cast<uint32_t>(File.Add(Mesh));
+    Mesh.m_SharedWith = 0;
+    const size_t Second = File.Add(Mesh);
+    Header.m_ShapeOffset = static_cast<uint32_t>(File.Add(uint32_t{ 2 }));
+    File.Add(uint32_t{ 3 });
+    File.Align(kBlockAlignment);
+    Header.m_UvOffset = static_cast<uint32_t>(File.size());
+    File.Fill(5, LightmapUvMap::Uv{ 0.5f, 0.25f });
+    Header.m_NameOffset = static_cast<uint32_t>(File.size());
+    File.Add("a_system");
+    File.Set(0, Header);
+
+    const LightmapUvMap* Map = LightmapUvMap::Open(File.GetSpan());
+    CHECK(Map != nullptr);
+    CHECK(Map != nullptr && Map->GetInstances().size() == 2 && Map->GetShapes()[1] == 3 && Map->GetUvs()[4].m_V == 0.25f);
+    CHECK(Map != nullptr && Map->m_SystemId.Get() == kSystemId && strcmp(Map->GetName(), "a_system") == 0);
+
+    CHECK(LightmapUvMap::Open(File.GetSpan().first(File.size() - 1)) == nullptr); // the name's end is missing
+    CHECK(LightmapUvMap::Open(File.GetSpan().first(sizeof(LightmapUvMap) - 1)) == nullptr);
+
+    File.Set(Second + offsetof(LightmapUvMap::Instance, m_SharedWith), int32_t{ 1 }); // with itself
+    CHECK(LightmapUvMap::Open(File.GetSpan()) == nullptr);
+}
+
+static void TestAlbedoMap(void)
+{
+    using tp::gi::AlbedoMap;
+
+    static constexpr uint16_t kRowPitch = 256;
+
+    Writer File;
+    AlbedoMap Header{};
+    Header.m_Magic = AlbedoMap::kMagic;
+    Header.m_Version = AlbedoMap::kVersion;
+    Header.m_SystemId = { { 0x12345678, 3, 0, 0 } };
+    Header.m_Width = 4;
+    Header.m_Height = 2;
+    Header.m_RowPitch = kRowPitch;
+    Header.m_PixelOffset = sizeof(AlbedoMap);
+    Header.m_PixelSize = kRowPitch * 2;
+    File.Add(Header);
+    File.Fill<uint8_t>(kRowPitch, 1);
+    File.Fill<uint8_t>(kRowPitch, 2);
+
+    const AlbedoMap* Map = AlbedoMap::Open(File.GetSpan());
+    CHECK(Map != nullptr && Map->GetRow(1).size() == 16 && Map->GetRow(0)[15] == 1 && Map->GetRow(1)[0] == 2);
+    CHECK(Map != nullptr && Map->m_SystemId.Get() == kSystemId);
+
+    CHECK(AlbedoMap::Open(File.GetSpan().first(File.size() - 1)) == nullptr);
+    File.Set(offsetof(AlbedoMap, m_Width), uint16_t{ kRowPitch });
+    CHECK(AlbedoMap::Open(File.GetSpan()) == nullptr); // rows wider than their pitch
+}
+
+// ---- the solver ----------------------------------------------------------------------------------------------------
+
+static bool IsNear(double Value, double Expected, double Tolerance)
+{
+    return fabs(Value - Expected) <= Tolerance * std::max(fabs(Expected), 1.0e-6);
+}
+
+static void TestHash(void)
+{
+    static constexpr uint32_t kStart = 0xDEADBEEF;
+    CHECK(Geo::HashWords(nullptr, 0, 0) == kStart); // from lookup3's own notes, as is the next one
+    CHECK(Geo::HashWords(nullptr, 0, kStart) == 0xBD5B7DDE);
+
+    // A word more, less or changed gives another number.
+    const uint32_t Words[] = { 1, 2, 3, 4, 5, 6, 7 };
+    const uint32_t Changed[] = { 1, 2, 3, 4, 5, 6, 8 };
+    CHECK(Geo::HashWords(Words, 7, 0) != Geo::HashWords(Words, 6, 0));
+    CHECK(Geo::HashWords(Words, 7, 0) != Geo::HashWords(Changed, 7, 0));
+    CHECK(Geo::HashWords(Words, 7, 0) != Geo::HashWords(Words, 7, 1));
+}
+
+static uint16_t PackHalf(float Value)
+{
+    return static_cast<uint16_t>(_mm_extract_epi16(Enlighten::PackHalf4(Enlighten::Float4::Splat(Value)), 0));
+}
+
+static void TestNumbers(void)
+{
+    CHECK(PackHalf(1.0f) == 0x3C00);
+    CHECK(PackHalf(-2.0f) == 0xC000);
+    CHECK(PackHalf(65504.0f) == 0x7BFF);
+    CHECK(PackHalf(1.0e9f) == 0x7C00);
+    CHECK(PackHalf(5.9604645e-8f) == 0x0001); // 2^-24, the smallest
+
+    static constexpr uint32_t kInfinity = 0x7C00;
+    static constexpr uint32_t kSign = 0x8000;
+    uint32_t Wrong = 0;
+
+    for (uint32_t Half = 0; Half < kInfinity; ++Half)
+    {
+        for (const uint32_t Bits : { Half, Half | kSign })
+        {
+            const __m128i Before = _mm_set1_epi16(static_cast<int16_t>(Bits));
+            const __m128i After = Enlighten::PackHalf4(Enlighten::UnpackHalf4(Before));
+            Wrong += static_cast<uint32_t>(_mm_extract_epi16(After, 0)) != Bits ? 1 : 0;
+        }
+    }
+
+    CHECK(Wrong == 0);
+
+    for (int Byte = 0; Byte <= UINT8_MAX; ++Byte)
+    {
+        const uint8_t Value = static_cast<uint8_t>(Byte);
+        const Enlighten::PackedColour Before{ Value, Value, Value, Value };
+        const Enlighten::PackedColour Colour = Enlighten::PackedColour::Pack(Before.Unpack());
+        Wrong += Colour.m_Red != Value || Colour.m_Alpha != Value ? 1 : 0;
+    }
+
+    CHECK(Wrong == 0);
+}
+
+/** @brief A square of floor, 2 units wide, around the origin; one cluster of 16 samples that look up. */
+class Floor
+{
+public:
+    static constexpr int32_t kFours = 4;
+    static constexpr int32_t kSamples = kFours * 4;
+    static constexpr float kHalfWidth = 1.0f;
+
+    Floor(void)
+    {
+        Writer Out;
+        Enlighten::InputWorkspaceHeader Header{};
+        Header.m_Signature = Enlighten::kInputWorkspaceSignature;
+        Header.m_SampleCount = kSamples;
+        Header.m_ClusterCount = 1;
+        Header.m_NodeCount = 2;
+        Header.m_BoxMin[0] = Header.m_BoxMin[2] = -kHalfWidth;
+        Header.m_BoxMax[0] = Header.m_BoxMax[2] = kHalfWidth;
+        Out.Add(Header);
+
+        Out.Align(kBlockAlignment);
+        Header.m_SampleOffset = static_cast<int32_t>(Out.size());
+
+        for (uint32_t Sample = 0; Sample < kSamples; ++Sample)
+        {
+            static constexpr uint8_t kNormal[4] = { 127, 254, 127, 0 };
+            const uint8_t X = static_cast<uint8_t>(Sample % 4 * 85);
+            const uint8_t Z = static_cast<uint8_t>(Sample / 4 * 85);
+            Out.Add(std::array<uint8_t, 4>{ X, 0, Z, kNormal[Sample % 4] });
+        }
+
+        const Enlighten::InputWorkspaceHeader::Bounds Bounds = { { -kHalfWidth, 0.0f, -kHalfWidth }, 0x007FFE7F,
+                                                                 { kHalfWidth, 0.0f, kHalfWidth }, 0x007FFE7F };
+        Header.m_ClusterOffset = static_cast<int32_t>(Out.size());
+        Out.Add(Bounds);
+        Header.m_BlockOffset = static_cast<int32_t>(Out.size());
+        Out.Add(Bounds);
+        Header.m_ClusterStartsOffset = static_cast<int32_t>(Out.size());
+        Out.Add(int32_t{ 0 });
+        Out.Add(kFours);
+        Out.Align(kBlockAlignment);
+        Header.m_TreeOffset = static_cast<int32_t>(Out.size());
+        Out.Add(Enlighten::ClusterTreeHeader{ Enlighten::kClusterTreeSignature, Enlighten::kClusterTreeVersion, 1, 1 });
+        Out.Add(uint8_t{ kFours }); // the size of the cluster
+        Out.Add(uint8_t{ 1 });      // the root has one child
+        Out.Add(uint8_t{ 255 });    // that counts in full
+        Out.Add(uint8_t{ 0 });
+        Out.Align(kBlockAlignment);
+        Out.Set(0, Header);
+
+        m_Data = Geo::AlignedBytes(Out.size());
+        memcpy(m_Data.data(), Out.GetSpan().data(), Out.size());
+        m_Workspace.m_SystemId = kSystemId;
+        m_Workspace.m_InputWorkspacePrecomp = { m_Data.data(), static_cast<int32_t>(m_Data.size()), Enlighten::RadDataType::InputWorkspace,
+                                                0 };
+    }
+
+    const Enlighten::InputWorkspace& Get(void) const { return m_Workspace; }
+
+    /** @brief The middle of a sample. */
+    static std::array<double, 3> GetPlace(int32_t Sample)
+    {
+        return { Sample % 4 * 2.0 / 3.0 - kHalfWidth, 0.0, Sample / 4 * 2.0 / 3.0 - kHalfWidth };
+    }
+
+    /** @brief The red light of one lamp on the cluster. */
+    float Light(const Enlighten::InputLightBase& Lamp, const uint8_t* Visibility = nullptr) const
+    {
+        const Enlighten::InputLightBase* Lamps[] = { &Lamp };
+        Geo::AlignedBytes Memory(Enlighten::IncidentLightingBuffer::GetSize(&m_Workspace, Enlighten::PrecisionHint::Full));
+        Geo::AlignedBytes Scratch(Enlighten::GetDirectInputLightingScratchSize(Lamps));
+        auto* Buffer = Enlighten::IncidentLightingBuffer::Create(Memory.data(), m_Workspace, Enlighten::PrecisionHint::Full);
+
+        CHECK(Enlighten::DoDirectInputLighting({ &m_Workspace, Lamps, &Visibility, Buffer }, { Scratch.data(), Scratch.size() }));
+        CHECK(Buffer->HasChanged());
+
+        const float Red = Enlighten::LoadLightValue(Buffer->GetValues(), 0, Enlighten::PrecisionHint::Full).GetX();
+        CHECK(Enlighten::DoDirectInputLighting({ &m_Workspace, Lamps, &Visibility, Buffer }, { Scratch.data(), Scratch.size() }));
+        CHECK(!Buffer->HasChanged()); // the same lamp again: nothing to do
+
+        return Red;
+    }
+
+private:
+    Geo::AlignedBytes m_Data;
+    Enlighten::InputWorkspace m_Workspace{};
+};
+
+/** @brief The mean over the samples of what Function says of their place. */
+template <typename T>
+static double AverageOverFloor(T Function)
+{
+    double Sum = 0.0;
+
+    for (int32_t Sample = 0; Sample < Floor::kSamples; ++Sample)
+    {
+        Sum += Function(Floor::GetPlace(Sample));
+    }
+
+    return Sum / Floor::kSamples;
+}
+
+static void TestLamps(void)
+{
+    static constexpr double kTolerance = 2.0e-3; // the processor's quick reciprocal is good to 12 bits
+    const Floor Ground;
+
+    // The sun, straight down and at 60 degrees; from below it lights nothing.
+    Enlighten::InputDirectionalLight Sun{};
+    Sun.m_Type = Enlighten::InputLightType::Directional;
+    Sun.m_ClusterVisibilityMask = UINT32_MAX;
+    Sun.m_Direction[1] = -1.0f;
+    Sun.m_Colour[0] = 2.0f;
+    CHECK(IsNear(Ground.Light(Sun), 2.0, kTolerance));
+    Sun.m_Direction[0] = 0.8660254f;
+    Sun.m_Direction[1] = -0.5f;
+    CHECK(IsNear(Ground.Light(Sun), 1.0, kTolerance));
+    static constexpr uint8_t kHalfShadow[32] = { 51 }; // of 255
+    CHECK(IsNear(Ground.Light(Sun, kHalfShadow), 0.2, kTolerance));
+    Sun.m_Direction[1] = 0.5f;
+    CHECK(Ground.Light(Sun) == 0.0f);
+
+    // A lamp 2 above the floor, against the same in double precision.
+    static constexpr double kHeight = 2.0;
+    static constexpr double kStart = 1.0;
+    static constexpr double kRange = 5.0;
+    Enlighten::InputPointLight Lamp{};
+    Lamp.m_Type = Enlighten::InputLightType::Point;
+    Lamp.m_Position[1] = static_cast<float>(kHeight);
+    Lamp.m_Colour[0] = 1.0f;
+    Lamp.m_FadeStart = static_cast<float>(kStart);
+    Lamp.m_Range = static_cast<float>(kRange);
+
+    const auto GetLight = [](const std::array<double, 3>& Place)
+    {
+        const double Distance = sqrt(Place[0] * Place[0] + kHeight * kHeight + Place[2] * Place[2]);
+        const double Way = std::clamp((Distance - kStart) / (kRange - kStart), 0.0, 1.0);
+        const double Falloff = (kRange / kStart) * (kRange / kStart);
+
+        return kHeight / Distance * (1.0 - Way * Way) / (1.0 + Falloff * Way * Way);
+    };
+
+    CHECK(IsNear(Ground.Light(Lamp), AverageOverFloor(GetLight), kTolerance));
+
+    // Without the samples whose bits are not set.
+    static constexpr uint16_t kLitSamples[8] = { 0x000F };
+    const double FirstRow = (GetLight(Floor::GetPlace(0)) + GetLight(Floor::GetPlace(1)) + GetLight(Floor::GetPlace(2)) +
+                             GetLight(Floor::GetPlace(3))) / Floor::kSamples;
+    CHECK(IsNear(Ground.Light(Lamp, reinterpret_cast<const uint8_t*>(kLitSamples)), FirstRow, kTolerance));
+
+    // Out of reach.
+    Lamp.m_Position[1] = 5.5f;
+    CHECK(Ground.Light(Lamp) == 0.0f);
+
+    // A wide cone whose inner angle holds the whole floor is that lamp again; one that looks away gives nothing.
+    Enlighten::InputSpotlight Cone{};
+    Cone.m_Type = Enlighten::InputLightType::Spotlight;
+    Cone.m_Position[1] = static_cast<float>(kHeight);
+    Cone.m_Direction[1] = -1.0f;
+    Cone.m_Colour[0] = 1.0f;
+    Cone.m_FadeStart = static_cast<float>(kStart);
+    Cone.m_Range = static_cast<float>(kRange);
+    Cone.m_OuterAngle = 2.6f;
+    Cone.m_InnerAngle = 1.6f;
+    CHECK(IsNear(Ground.Light(Cone), AverageOverFloor(GetLight), kTolerance));
+    Cone.m_Direction[1] = 1.0f;
+    CHECK(Ground.Light(Cone) == 0.0f);
+}
+
+/** @brief A flat light against the integral that its formula stands for, added up piece by piece. */
+static void TestFlatLight(void)
+{
+    static constexpr double kTolerance = 2.0e-3;
+    static constexpr int32_t kPieces = 200;
+    const Floor Ground;
+
+    // Upright, behind the floor's edge, and a quarter of it below the floor: the horizon cuts it.
+    Enlighten::InputRectangleLight Window{};
+    Window.m_Type = Enlighten::InputLightType::Rectangle;
+    Window.m_Position[2] = -2.0f;
+    Window.m_Position[1] = 0.5f;
+    Window.m_Colour[0] = 1.0f;
+    Window.m_Right[0] = -1.0f; // left-handed
+    Window.m_Up[1] = 1.0f;
+    Window.m_Forward[2] = 1.0f;
+    Window.m_Width = 3.0f;
+    Window.m_Height = 2.0f;
+
+    const auto GetLight = [&Window](const std::array<double, 3>& Place)
+    {
+        const double PieceArea = static_cast<double>(Window.m_Width) * Window.m_Height / (kPieces * kPieces);
+        double Sum = 0.0;
+
+        for (int32_t Piece = 0; Piece < kPieces * kPieces; ++Piece)
+        {
+            const double X = Window.m_Position[0] + ((Piece % kPieces + 0.5) / kPieces - 0.5) * Window.m_Width - Place[0];
+            const double Y = Window.m_Position[1] + ((Piece / kPieces + 0.5) / kPieces - 0.5) * Window.m_Height - Place[1];
+            const double Z = Window.m_Position[2] - Place[2];
+            const double Squared = X * X + Y * Y + Z * Z;
+            Sum += Y > 0.0 ? Y * -Z / (std::numbers::pi * Squared * Squared) * PieceArea : 0.0;
+        }
+
+        return Sum;
+    };
+
+    CHECK(IsNear(Ground.Light(Window), AverageOverFloor(GetLight), kTolerance));
+
+    Window.m_Forward[2] = -1.0f; // it shines the other way
+    CHECK(Ground.Light(Window) == 0.0f);
+
+    Window.m_Forward[2] = 1.0f;
+    Window.m_Right[0] = 1.0f; // right-handed: a quirk of the game that is kept
+    CHECK(Ground.Light(Window) == 0.0f);
+}
+
+static void TestInputSum(void)
+{
+    static constexpr auto kPrecision = Enlighten::PrecisionHint::Full;
+    static constexpr double kTolerance = 1.0e-3;
+    const Floor Ground;
+    const Enlighten::InputWorkspace& Workspace = Ground.Get();
+
+    const auto MakeLight = [&Workspace](Geo::AlignedBytes& Memory, float Value)
+    {
+        Memory = Geo::AlignedBytes(Enlighten::IncidentLightingBuffer::GetSize(&Workspace, kPrecision));
+        auto* Buffer = Enlighten::IncidentLightingBuffer::Create(Memory.data(), Workspace, kPrecision);
+        Enlighten::StoreLightValue(Buffer->GetValues(), 0, kPrecision, Enlighten::Float4::Splat(Value));
+
+        return Buffer;
+    };
+
+    Geo::AlignedBytes Memories[3];
+    const Enlighten::IncidentLightingBuffer* Direct[] = { MakeLight(Memories[0], 1.0f), MakeLight(Memories[1], 0.5f) };
+    const Enlighten::IncidentLightingBuffer* Bounce = MakeLight(Memories[2], 0.25f);
+    Geo::AlignedBytes AlbedoMemory(Enlighten::AlbedoBuffer::GetSize(&Workspace));
+    Geo::AlignedBytes EmissiveMemory(Enlighten::EmissiveBuffer::GetSize(&Workspace));
+    auto* Albedo = Enlighten::AlbedoBuffer::Create(&Workspace, AlbedoMemory.data());
+    auto* Emissive = Enlighten::EmissiveBuffer::Create(&Workspace, EmissiveMemory.data());
+    Albedo->GetValues()[0] = { 255, 180, 0, 255 };
+    Emissive->GetValues()[0] = { { 0, 0x3C00, 0, 0 } }; // green gives off 1
+
+    Geo::AlignedBytes OutputMemory(Enlighten::InputLightingBuffer::GetSize(&Workspace, kPrecision));
+    auto* Output = Enlighten::InputLightingBuffer::Create(OutputMemory.data(), Workspace, kPrecision);
+    CHECK(Output->GetValueCount() == 3); // the cluster, the root and the one that stays 0
+    CHECK(Enlighten::DoIndirectInputLighting({ &Workspace, Direct, Bounce, nullptr, Albedo, Emissive, 2.0f }, *Output));
+
+    const double Green = 2.0 * (180.0 / 255.0) * (180.0 / 255.0) + 1.0;
+
+    for (const size_t Index : { 0, 1 })
+    {
+        const Enlighten::Float4 Value = Enlighten::LoadLightValue(Output->GetValues(), Index, kPrecision);
+        CHECK(IsNear(Value.GetX(), 2.0, kTolerance));
+        CHECK(IsNear(Value.Splat<1>().GetX(), Green, kTolerance));
+        CHECK(Value.Splat<2>().GetX() == 0.0f);
+        CHECK(IsNear(Value.Splat<3>().GetX(), (2.0 + Green) / 3.0, kTolerance)); // all of it is new
+    }
+
+    CHECK(!Output->HasSettled());
+    CHECK(Enlighten::DoIndirectInputLighting({ &Workspace, Direct, Bounce, nullptr, Albedo, Emissive, 2.0f }, *Output));
+    CHECK(Output->HasSettled());
+}
+
+static void TestSky(void)
+{
+    static constexpr size_t kResolution = 16;
+    static constexpr size_t kPixels = Enlighten::kCubeFaces * kResolution * kResolution;
+    static constexpr auto kPrecision = Enlighten::PrecisionHint::Full;
+    CHECK(Enlighten::GetEnvironmentValueCount(kResolution) == kSkyInputs + 1);
+
+    Geo::AlignedBytes Memory(Enlighten::GetEnvironmentBufferSize(kResolution, kPrecision));
+    auto* Sky = Enlighten::CreateEnvironmentInputLightingBuffer(Memory.data(), kResolution, kPrecision);
+    Geo::AlignedBytes Pictures(kPixels * sizeof(Enlighten::Float4));
+    auto* Values = reinterpret_cast<Enlighten::Float4*>(Pictures.data());
+
+    for (size_t Pixel = 0; Pixel < kPixels; ++Pixel) // each face as bright as its number
+    {
+        Values[Pixel] = Enlighten::Float4::Splat(static_cast<float>(Pixel / (kResolution * kResolution)));
+    }
+
+    CHECK(Enlighten::SetEnvironmentLightValues(*Sky, { Values, kPixels }, kResolution));
+    CHECK(!Enlighten::SetEnvironmentLightValues(*Sky, { Values, kPixels }, kResolution / 2));
+
+    const auto GetRed = [Sky](size_t Index) { return Enlighten::LoadLightValue(Sky->GetValues(), Index, kPrecision).GetX(); };
+    CHECK(GetRed(kPixels) == 0.0f);                       // the first face at half the size
+    CHECK(GetRed(kPixels + 5 * 8 * 8) == 5.0f);           // and the last
+    CHECK(IsNear(GetRed(kSkyInputs - 1), 2.5, 1.0e-5));   // the whole sky
+    CHECK(GetRed(kSkyInputs) == 0.0f);
+}
+
+static void TestLightmap(void)
+{
+    static constexpr auto kPrecision = Enlighten::PrecisionHint::Full;
+    static constexpr double kTolerance = 1.0e-3;
+    static constexpr float kSkyLight = 3.0f;
+    static constexpr float kSystemLight[] = { 1.0f, 2.0f };
+
+    const Writer Block = MakeRadiosity();
+    Geo::AlignedBytes Data(Block.size());
+    memcpy(Data.data(), Block.GetSpan().data(), Block.size());
+    CHECK(Enlighten::FindFault(Enlighten::RadDataType::Radiosity, Data.GetSpan()) == nullptr);
+
+    Enlighten::RadSystemCore Core{};
+    Core.m_RadiosityPrecomp = { Data.data(), static_cast<int32_t>(Data.size()), Enlighten::RadDataType::Radiosity, 1 };
+
+    const auto MakeInput = [](Geo::AlignedBytes& Memory, const Geo::GeoGuid& Id, int32_t Values)
+    {
+        const size_t Size = sizeof(Enlighten::InputLightingBuffer) + (Values + 1) * Enlighten::GetLightValueSize(kPrecision);
+        Memory = Geo::AlignedBytes(Size);
+        auto* Buffer = reinterpret_cast<Enlighten::InputLightingBuffer*>(Memory.data());
+        *Buffer = { Id, Values, static_cast<uint32_t>(Size), 0, kPrecision };
+        memset(Buffer->GetValues(), 0, Size - sizeof(*Buffer));
+
+        return Buffer;
+    };
+
+    const auto MakeGrey = [](float Light, float Change) { return Enlighten::Float4(Light, Light, Light, Change); };
+    Geo::AlignedBytes Memories[2];
+    auto* Sky = MakeInput(Memories[0], Geo::kEnvironmentGuid, kSkyInputs);
+    auto* System = MakeInput(Memories[1], kSystemId, kSystemInputs);
+    Enlighten::StoreLightValue(Sky->GetValues(), kSkyInputs - 1, kPrecision, MakeGrey(kSkyLight, kSkyLight));
+    Enlighten::StoreLightValue(System->GetValues(), 0, kPrecision, MakeGrey(kSystemLight[0], kSystemLight[0]));
+    Enlighten::StoreLightValue(System->GetValues(), 1, kPrecision, MakeGrey(kSystemLight[1], kSystemLight[1]));
+
+    static constexpr size_t kPixels = size_t{ kLightmapWidth } * kLightmapHeight;
+    std::array<Enlighten::HalfColour, kPixels> Irradiance{};
+    std::array<Enlighten::PackedColour, kPixels> Directions{};
+    std::array<float, 3> History{};
+    const Enlighten::InputLightingBuffer* Inputs[] = { nullptr, System, nullptr };
+    Geo::AlignedBytes Scratch(Enlighten::GetIrradianceScratchSize(Core));
+    Enlighten::IrradianceTask Task{ &Core, Inputs, Sky, Irradiance.data(), kLightmapWidth, Directions.data(), kLightmapWidth,
+                                    { History }, 1.0f, 0.01f, 1.0e-4f, true };
+    uint32_t Solved = 0;
+    CHECK(Enlighten::SolveIrradiance(Task, { Scratch.data(), Scratch.size() }, Solved) == nullptr);
+    CHECK(Solved == kPixels);
+
+    // The roots of the weights are 15, 3, 15 and 3 of 15.
+    static constexpr double kScale = kClusterScale / 65535.0;
+    static constexpr double kExpected = kScale * (kSkyLight + kSystemLight[0] * 9.0 / 225.0 + kSystemLight[1]);
+
+    // Direction 7 is the seventh point of a Hammersley set of 255: 6 has the bits 00000110, the other way around 96 of 256.
+    static constexpr double kHeight = 2.0 * 96.0 / 256.0 - 1.0;
+    const double Radius = sqrt(1.0 - kHeight * kHeight);
+    const double Angle = 2.0 * std::numbers::pi * 6.5 / 255.0;
+    const auto ToByte = [](double Value) { return static_cast<int32_t>((Value * 0.5 + 0.5) * 255.0); };
+
+    for (size_t Pixel = 0; Pixel < kPixels; ++Pixel)
+    {
+        const auto Light = Enlighten::UnpackHalf4(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(&Irradiance[Pixel])));
+        CHECK(IsNear(Light.GetX(), kExpected, kTolerance));
+        CHECK(abs(Directions[Pixel].m_Red - ToByte(Radius * cos(Angle))) <= 1);
+        CHECK(abs(Directions[Pixel].m_Green - ToByte(Radius * sin(Angle))) <= 1);
+        CHECK(abs(Directions[Pixel].m_Blue - ToByte(kHeight)) <= 1);
+    }
+
+    // The same light again, nothing of it new: every pixel is kept. Then a change of 5 %, and all are solved.
+    Enlighten::StoreLightValue(Sky->GetValues(), kSkyInputs - 1, kPrecision, MakeGrey(kSkyLight, 0.0f));
+    Enlighten::StoreLightValue(System->GetValues(), 0, kPrecision, MakeGrey(kSystemLight[0], 0.0f));
+    Enlighten::StoreLightValue(System->GetValues(), 1, kPrecision, MakeGrey(kSystemLight[1], 0.0f));
+    CHECK(Enlighten::SolveIrradiance(Task, { Scratch.data(), Scratch.size() }, Solved) == nullptr);
+    CHECK(Solved == 0);
+    Enlighten::StoreLightValue(Sky->GetValues(), kSkyInputs - 1, kPrecision, MakeGrey(kSkyLight * 1.05f, kSkyLight * 0.05f));
+    CHECK(Enlighten::SolveIrradiance(Task, { Scratch.data(), Scratch.size() }, Solved) == nullptr);
+    CHECK(Solved == kPixels);
+
+    // Light of another system in the place of this one.
+    System->m_SystemId = { 1, 2 };
+    CHECK(Enlighten::SolveIrradiance(Task, { Scratch.data(), Scratch.size() }, Solved) != nullptr);
+    CHECK(Enlighten::SolveIrradiance(Task, { Scratch.data(), Scratch.size() / 2 }, Solved) != nullptr);
+}
+
+int main(void)
+{
+    TestGuid();
+    TestStream();
+    TestSystem();
+    TestProbeSet();
+    TestLayouts();
+    TestDamage(MakeSystemFile(), LoadSystem, Enlighten::SystemDataBlock::Part_All);
+    TestDamage(MakeProbeSetFile(), LoadProbes, Enlighten::ProbeSetPart_All);
+    TestUvMap();
+    TestAlbedoMap();
+    TestHash();
+    TestNumbers();
+    TestLamps();
+    TestFlatLight();
+    TestInputSum();
+    TestSky();
+    TestLightmap();
+
+    printf(s_Failures == 0 ? "all lighting checks passed\n" : "%d lighting checks failed\n", s_Failures);
+
+    return s_Failures;
+}

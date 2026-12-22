@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "game/StageEnvironment.h"
+#include "libtp/gx/PfxSettings.h"
 #include "libtp/gx/SceneExposure.h"
 #include "libtp/rs/SceneLights.h"
 
@@ -21,6 +22,8 @@ struct StageSettings
     float m_ManualEv = 15.0f;
     StageExposure m_Exposure = {};
     StageShadows m_Shadows = {};
+    tp::gx::DisplayMapSetting m_DisplayMap;
+    tp::gx::ScreenGradientSetting m_Gradient;
 };
 
 /**
@@ -48,8 +51,12 @@ public:
     /** @brief Those of any stage, without areas, which belong to a map. Ours, for looking at a map in another light. */
     bool SetStage(StageId Stage);
 
-    /** @brief The settings of a stage for every number: the stage's own, and over them what its areas change. 0x140362D60 (read). */
-    void SetStage(const StageEnvironmentRecord& Stage, std::span<const StageAreaRecord> Areas);
+    /**
+     * @brief The settings of a stage for every number: the stage's own, and over them what its areas change. 0x140362D60 (read).
+     * @param DisplayMaps the records of display_map_setting.bxon, which the others name by number.
+     */
+    void SetStage(const StageEnvironmentRecord& Stage, std::span<const StageAreaRecord> Areas,
+                  std::span<const tp::gx::DisplayMapSetting> DisplayMaps);
 
     /**
      * @brief Goes to the settings of an area, at once or within some seconds. 0x140367100 (read). False for a number there is not. When it

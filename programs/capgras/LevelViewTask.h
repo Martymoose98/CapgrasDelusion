@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "MovingModel.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "libtp/fwk/GameLoopTask.h"
@@ -23,9 +24,18 @@ struct ViewPoint
     float m_Pitch = 0.0f;
 };
 
+/** @brief A character to show, and where. */
+struct ModelChoice
+{
+    std::string m_PackName; // empty: none
+    std::string m_Motion;   // its name or number; empty: the first
+    ViewPoint m_Place;
+};
+
 /**
- * @brief Loads a map and shows what tp::rs draws of it, with a camera that flies. Ours: W, A, S, D and the arrows or a pad's sticks move
- * and turn it, Page Up and Page Down lift it, Shift makes it faster, 0 to 7 choose what is shown.
+ * @brief Loads a map, or a character, or both, and shows what tp::rs draws of it, with a camera that flies. Ours: W, A, S, D and the arrows
+ * or a pad's sticks move and turn it, Page Up and Page Down lift it, Shift makes it faster, the space bar takes the character's next motion,
+ * 0 to 8 choose what is shown.
  */
 class LevelViewTask final : public tp::fwk::GameLoopTask
 {
@@ -35,7 +45,7 @@ public:
      * @param Stage whose surroundings the map gets; without one those of the stage with the map's name.
      */
     LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, std::optional<float> Ev,
-                  std::optional<StageId> Stage);
+                  std::optional<StageId> Stage, ModelChoice Model);
 
     void OnUpdate(const tp::fwk::FrameInfo& Frame) override;
     void OnDrawUpdate(const tp::fwk::FrameInfo& Frame) override;
@@ -47,13 +57,18 @@ public:
 private:
     static constexpr uint32_t kFramesInFlight = tp::gx::SceneMesh::kFramesInFlight;
     static constexpr uint32_t kPictureCount = 8;
+    static constexpr uint32_t kFinishedPicture = kPictureCount; // behind the post effects, as the game shows it
 
     bool Prepare(void);
     void CollectMeshes(void);
     void CollectLights(void);
+    void CreateModel(void);
     void UpdateEnvironment(float DeltaSeconds);
     void MoveCamera(float DeltaSeconds);
     tp::rs::SceneCamera MakeCamera(void) const;
+
+    /** @brief One of the renderer's pictures by itself, over the whole window. */
+    void RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window);
 
     std::string m_MapName;
     std::optional<ViewPoint> m_Start;
@@ -61,6 +76,8 @@ private:
     uint32_t m_Shown = 0;
     std::optional<float> m_Ev;
     std::optional<StageId> m_Stage;
+    ModelChoice m_ModelChoice;
+    MovingModel m_Model;
     tp::gx::SceneExposure m_Exposure;
     float m_BlendSeconds = 0.0f; // into the area where the camera was last
     bool m_bIsPlaced = false;    // whether the camera's place has chosen the surroundings

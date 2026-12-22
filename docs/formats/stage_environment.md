@@ -40,7 +40,7 @@ which every number was different, and with one switch at a time. Most groups lie
 | not named | +320 | +332 | 1092 |
 | automatic exposure | +348 | +360 | 1093 |
 | number of the display map | +396 | +408 | 1094 |
-| gradient over the screen | +404 | +416 | 1089 |
+| gradient over the screen: angle in radians, offset, width, exponent, colour, two switches | +404 | +416 | 1089 |
 | screen space reflections | +448 | +460 | 1098 |
 | not named | +488 | +500 | 1099 |
 | shadows of the sun | +532 | +544 | 1080 |
@@ -68,7 +68,7 @@ same:
 - The offset along the normal of the shadows is left out, so it jumps when the way ends (0x14036BB03).
 
 Ours was compared with retail's code on all 76 stages with their own areas: all numbers, and twelve ways with changing steps in each. All
-662,760 values agree (measured).
+975,204 values agree (measured).
 
 ## 4. The exposure
 
@@ -83,6 +83,8 @@ Ours was compared with retail's code on all 76 stages with their own areas: all 
 
 **Retail's mistake in the display map:** 0x140362D60 writes the contrast twice, the second time with the length of the middle part, and
 never the length itself (0x140363A5B and 0x140365F5C, read). So the contrast is the file's middle length, and the length stays at 0.4.
+Ours does the same. It does not show: only the "Gran Turismo" curve uses the two, and none of the four records of
+`display_map_setting.bxon` asks for that one (measured).
 
 ## 5. Not settled
 

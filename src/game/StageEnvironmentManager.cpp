@@ -15,19 +15,52 @@ static void SetClamped(float (&Target)[4], const float (&Source)[4]) noexcept
     std::transform(std::begin(Source), std::end(Source), Target, [](float Value) { return std::clamp(Value, 0.0f, 1.0f); });
 }
 
-static StageSettings MakeSettings(const StageEnvironmentRecord& Stage) noexcept
+/** @brief Takes over a record of display_map_setting.bxon by its number, with a mistake of retail's: see below. */
+static void SetDisplayMap(tp::gx::DisplayMapSetting& Target, std::span<const tp::gx::DisplayMapSetting> Settings, uint32_t Index)
+{
+    if (Index >= Settings.size())
+    {
+        return;
+    }
+
+    const float MidLength = Target.m_MidLength;
+    Target = Settings[Index];
+
+    // Retail writes the contrast twice, the second time with the middle's length, and never the length itself (0x140363A5B, 0x140365F5C).
+    Target.m_Contrast = Settings[Index].m_MidLength;
+    Target.m_MidLength = MidLength;
+}
+
+static tp::gx::ScreenGradientSetting MakeGradient(const StageGradient& Source) noexcept
+{
+    tp::gx::ScreenGradientSetting Result;
+    Result.m_Direction[0] = std::cos(Source.m_Angle);
+    Result.m_Direction[1] = std::sin(Source.m_Angle);
+    Result.m_Offset = Source.m_Offset;
+    Result.m_BandRange = Source.m_BandRange;
+    Result.m_Exponent = Source.m_Exponent;
+    std::copy(std::begin(Source.m_Color), std::end(Source.m_Color), Result.m_Color);
+    Result.m_bEnabled = Source.m_bEnabled;
+    Result.m_bShines = Source.m_bShines;
+
+    return Result;
+}
+
+static StageSettings MakeSettings(const StageEnvironmentRecord& Stage, std::span<const tp::gx::DisplayMapSetting> DisplayMaps) noexcept
 {
     StageSettings Result = { Stage.m_Sun,      Stage.m_CharacterLight, Stage.m_NearClip, Stage.m_FarClip,
                              Stage.m_ManualEv, Stage.m_Exposure,       Stage.m_Shadows };
 
     SetClamped(Result.m_Sun.m_Color, Stage.m_Sun.m_Color);
     SetClamped(Result.m_Shadows.m_Color, Stage.m_Shadows.m_Color);
+    SetDisplayMap(Result.m_DisplayMap, DisplayMaps, Stage.m_DisplayMapIndex);
+    Result.m_Gradient = MakeGradient(Stage.m_Gradient);
 
     return Result;
 }
 
 /** @brief The switches of an area say which of its groups count. */
-static void ApplyArea(StageSettings& Target, const StageAreaRecord& Area) noexcept
+static void ApplyArea(StageSettings& Target, const StageAreaRecord& Area, std::span<const tp::gx::DisplayMapSetting> DisplayMaps) noexcept
 {
     const tp::rs::CharacterLight& Light = Area.m_CharacterLight;
     tp::rs::CharacterLight& TargetLight = Target.m_CharacterLight;
@@ -92,6 +125,16 @@ static void ApplyArea(StageSettings& Target, const StageAreaRecord& Area) noexce
     {
         Target.m_Exposure = Area.m_Exposure;
     }
+
+    if (Area.m_bHasDisplayMap != 0)
+    {
+        SetDisplayMap(Target.m_DisplayMap, DisplayMaps, Area.m_DisplayMapIndex);
+    }
+
+    if (Area.m_bHasGradient != 0)
+    {
+        Target.m_Gradient = MakeGradient(Area.m_Gradient);
+    }
 }
 
 StageEnvironmentManager& StageEnvironmentManager::GetInstance(void)
@@ -127,7 +170,7 @@ bool StageEnvironmentManager::SetStageOfMap(const char* MapName)
     }
 
     const std::span<const StageAreaRecord> Areas = m_Files.FindAreas(MapName);
-    SetStage(*Record, Areas);
+    SetStage(*Record, Areas, m_Files.GetDisplayMapSettings());
     capgras::Log("%s: surroundings %u, %zu records for its areas", MapName, static_cast<uint32_t>(Stage), Areas.size());
 
     return ChangeTo(EnvironmentAreas::kMapPattern, 0.0f);
@@ -142,14 +185,15 @@ bool StageEnvironmentManager::SetStage(StageId Stage)
         return false;
     }
 
-    SetStage(*Record, {});
+    SetStage(*Record, {}, m_Files.GetDisplayMapSettings());
 
     return ChangeTo(EnvironmentAreas::kMapPattern, 0.0f);
 }
 
-void StageEnvironmentManager::SetStage(const StageEnvironmentRecord& Stage, std::span<const StageAreaRecord> Areas)
+void StageEnvironmentManager::SetStage(const StageEnvironmentRecord& Stage, std::span<const StageAreaRecord> Areas,
+                                       std::span<const tp::gx::DisplayMapSetting> DisplayMaps)
 {
-    m_Numbers.assign(kNumberCount, MakeSettings(Stage));
+    m_Numbers.assign(kNumberCount, MakeSettings(Stage, DisplayMaps));
     m_Number = kNoNumber;
 
     for (const StageAreaRecord& Area : Areas)
@@ -158,7 +202,7 @@ void StageEnvironmentManager::SetStage(const StageEnvironmentRecord& Stage, std:
         {
             if (const uint32_t Number = Area.GetNumber(Index); Number < kNumberCount)
             {
-                ApplyArea(m_Numbers[Number], Area);
+                ApplyArea(m_Numbers[Number], Area, DisplayMaps);
             }
         }
     }
@@ -184,6 +228,37 @@ template <size_t Count>
 static void Blend(float (&Target)[Count], const float (&From)[Count], const float (&To)[Count], float Share) noexcept
 {
     std::transform(std::begin(From), std::end(From), std::begin(To), Target, [Share](float A, float B) { return Blend(A, B, Share); });
+}
+
+static void BlendPictureEffects(StageSettings& Target, const StageSettings& From, const StageSettings& To, float Share) noexcept
+{
+    const tp::gx::DisplayMapSetting& MapFrom = From.m_DisplayMap;
+    const tp::gx::DisplayMapSetting& MapTo = To.m_DisplayMap;
+    tp::gx::DisplayMapSetting& Map = Target.m_DisplayMap;
+    Map.m_Exposure = Blend(MapFrom.m_Exposure, MapTo.m_Exposure, Share);
+    Map.m_Unknown4 = Blend(MapFrom.m_Unknown4, MapTo.m_Unknown4, Share);
+    Map.m_Contrast = Blend(MapFrom.m_Contrast, MapTo.m_Contrast, Share);
+    Map.m_MidStart = Blend(MapFrom.m_MidStart, MapTo.m_MidStart, Share);
+    Map.m_MidLength = Blend(MapFrom.m_MidLength, MapTo.m_MidLength, Share);
+    Map.m_Toe = Blend(MapFrom.m_Toe, MapTo.m_Toe, Share);
+    Map.m_ToeOffset = Blend(MapFrom.m_ToeOffset, MapTo.m_ToeOffset, Share);
+    Map.m_InuiS = Blend(MapFrom.m_InuiS, MapTo.m_InuiS, Share);
+    Map.m_InuiM = Blend(MapFrom.m_InuiM, MapTo.m_InuiM, Share);
+    Map.m_InuiA = Blend(MapFrom.m_InuiA, MapTo.m_InuiA, Share);
+
+    for (uint32_t Index = 0; Index < tp::gx::DisplayMapSetting::kPointCount; ++Index)
+    {
+        Blend(Map.m_Points[Index], MapFrom.m_Points[Index], MapTo.m_Points[Index], Share);
+    }
+
+    const tp::gx::ScreenGradientSetting& GradientFrom = From.m_Gradient;
+    const tp::gx::ScreenGradientSetting& GradientTo = To.m_Gradient;
+    tp::gx::ScreenGradientSetting& Gradient = Target.m_Gradient;
+    Blend(Gradient.m_Direction, GradientFrom.m_Direction, GradientTo.m_Direction, Share);
+    Gradient.m_Offset = Blend(GradientFrom.m_Offset, GradientTo.m_Offset, Share);
+    Gradient.m_BandRange = Blend(GradientFrom.m_BandRange, GradientTo.m_BandRange, Share);
+    Gradient.m_Exponent = Blend(GradientFrom.m_Exponent, GradientTo.m_Exponent, Share);
+    Blend(Gradient.m_Color, GradientFrom.m_Color, GradientTo.m_Color, Share);
 }
 
 static StageSettings Blend(const StageSettings& From, const StageSettings& To, float Share) noexcept
@@ -241,6 +316,8 @@ static StageSettings Blend(const StageSettings& From, const StageSettings& To, f
     Blend(Shadows.m_CameraBias, ShadowsFrom.m_CameraBias, ShadowsTo.m_CameraBias, Share);
     Shadows.m_FadeStart = Blend(ShadowsFrom.m_FadeStart, ShadowsTo.m_FadeStart, Share);
     Shadows.m_FadeEnd = Blend(ShadowsFrom.m_FadeEnd, ShadowsTo.m_FadeEnd, Share);
+
+    BlendPictureEffects(Result, From, To, Share);
 
     return Result;
 }

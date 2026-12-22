@@ -3966,8 +3966,18 @@ static void TestStageEnvironment(void)
     Area.m_Shadows.m_FadeEnd = 50.0f;
     Area.m_NearClip = 9.0f; // not switched on
 
+    // Retail gives the contrast the length of the middle, and leaves the length at 0.4.
+    tp::gx::DisplayMapSetting Maps[2];
+    Maps[1].m_Kind = tp::gx::DisplayMapKind::GranTurismo;
+    Maps[1].m_MidLength = 0.75f;
+    Area.m_DisplayMapIndex = 1;
+    Area.m_bHasDisplayMap = 1;
+    Area.m_Gradient.m_Offset = 2.0f;
+    Area.m_Gradient.m_bEnabled = 1;
+    Area.m_bHasGradient = 1;
+
     StageEnvironmentManager Manager;
-    Manager.SetStage(Stage, { &Area, 1 });
+    Manager.SetStage(Stage, { &Area, 1 }, Maps);
     CHECK(Manager.HasStage() && !Manager.HasNumber() && !Manager.ChangeTo(StageEnvironmentManager::kNumberCount, 0.0f));
 
     const StageSettings& Settings = Manager.GetSettings();
@@ -3982,6 +3992,10 @@ static void TestStageEnvironment(void)
     Manager.Update(0.5f);
     CHECK(Settings.m_Sun.m_Intensity == 1500.0f && Settings.m_Sun.m_Zenith == 15.0f && Settings.m_Sun.m_Color[0] == 0.75f);
     CHECK(Settings.m_Shadows.m_FadeEnd == 87.5f && Settings.m_Shadows.m_NormalOffsetScale == 1.0f && Settings.m_NearClip == 0.5f);
+
+    CHECK(Settings.m_DisplayMap.m_Kind == tp::gx::DisplayMapKind::GranTurismo && Settings.m_DisplayMap.m_MidLength == 0.4f);
+    CHECK(Settings.m_DisplayMap.m_Contrast == 0.4f + (0.75f - 0.4f) * 0.25f);
+    CHECK(Settings.m_Gradient.m_bEnabled == 1 && Settings.m_Gradient.m_Offset == 0.5f && Settings.m_Gradient.m_Direction[0] == 1.0f);
 
     // The switch at once, and with it the limits, which a fixed exposure does not have.
     CHECK(!MakeExposureSettings(Settings).m_bIsAutomatic && Settings.m_Exposure.m_LeastEv == 5.0f);

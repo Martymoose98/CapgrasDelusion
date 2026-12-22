@@ -155,7 +155,7 @@ overrides slots 0 and 4 except PassAlbedo, which keeps the base slot 4; 24 more 
 LensBlurPass, LensGhostPass, LightStreakPass, ColorFilterPass, LightShaftPass, KawaseBloomPass, DisplayMapPass,
 UpscalePass, BrightnessPass, DepthUpsamplePass, MotionBlurPass, SsaoPass, CalibrationPass, GlitchPass,
 DiffusionFilterPass, HeatShimmerPass; 13 slots each) - the post-effect chain behind PassPostProcess / PassDOF /
-PassSSAOComposite (inferred: their Execute functions name no shaders of their own).
+PassSSAOComposite (section 8).
 
 ---
 
@@ -500,7 +500,8 @@ lights and settings: our buffers (`src/libtp/rs/SystemBuffers.*`) agree with wha
 - **The shadows' settings** go the same way: the stage's record from +0x214 on, blended by `StageEnvironmentManager`, into the settings
   +0x42c (0x1403617d0), and from there UpdateSystemBuffer fills the parameters of PassShadow (0x1408b6190) and PassShadowBlur
   (0x1408c81d0). The record has the colour (+0x214), four constant biases (+0x224), slope (+0x234), lambda (+0x238), normal offset
-  (+0x23c), four splits in metres (+0x240), the blur's sharpness (+0x250), the blend between cascades (+0x254), four biases towards the
+  (+0x23c), four splits (+0x240; metres, for the mode that takes them as given, 0x140898a1f), the blur's sharpness (+0x250), the blend
+  between cascades (+0x254), four biases towards the
   camera (+0x258; the name is inferred), the number of cascades less one, the mode and the blur's switch (three bytes at +0x268), and two
   distances (+0x26c; that they are where the shadows begin to fade and end is inferred).
 - **`gCameraDir` points to the viewer**: it is the camera's z axis, and the camera looks along -z.
@@ -508,12 +509,96 @@ lights and settings: our buffers (`src/libtp/rs/SystemBuffers.*`) agree with wha
   its reflected picture, the light of the second kind and its reflected picture, the local sky's constants and picture. What is missing
   becomes the resident `default.skylight` textures, and a second sky that is missing becomes the first.
 
-## 8. Not established yet
+## 8. The way to the screen
+
+### 8.1 The frame's targets
+
+`0x1407EC6D0` describes them; `CreatePasses` gives every pass the numbers of those it reads and writes (read):
+
+| Number | Format | Size | What |
+|---|---|---|---|
+| 0, 1, 2, 3, 4 | the G-buffer's (section 7) | full | 2 is the light, which every pass behind the lighting adds to; a shader may write it directly |
+| 5 | D32_FLOAT | full | depth |
+| 6 | R32_FLOAT | full | linear depth |
+| 8, 9 | R16G16B16A16_FLOAT | full | 9 is the copy of the picture for distortion |
+| 10 | **R10G10B10A2_UNORM** | full | the finished picture, linear, with the UI on it |
+| 18 | R16G16_FLOAT | by a factor, System +0x51B0 | |
+| 19 | R16G16_FLOAT | half | |
+| 20, 21, 23 | R16G16B16A16_FLOAT | half | |
+| 22 | R32_FLOAT | half | linear depth |
+| 24 | as 10 | full | the copy of the picture for the glitch noise |
+| 31 | as 2 | full | |
+
+### 8.2 `tp::gx::PfxSystem`
+
+`System`'s slot 7 returns it. `PassPostProcess` 0x1408B1F00 hands it the light (2), the depth (5), the linear depth (6) and a half-size picture (23),
+and gets target 10 (read). Its settings are 1,472 bytes, two frames of them; `UpdateSystemBuffer` copies them out of `tp::fwk::GraphicsSettings` block by
+block from 0x1407EEC7D on, the initial values are in 0x140896760 (read).
+
+**The chain** is a list that `Initialize` 0x1408960D0 fills in this order; `Render` 0x1408953C0 runs what is on (read):
+
+| # | Pass | Runs when (offset in the settings) | Default |
+|---|---|---|---|
+| 1 | DepthUpsamplePass | there is a depth and the resolution scale (+1408) is below 1 | |
+| 2 | VelocityPass | there is a depth and nobody has given a velocity (+1368) | on |
+| 3 | TaaPass | byte +100 | on |
+| 4 | DiffusionFilterPass | +484 | off |
+| 5 | HeatShimmerPass | +528 | off |
+| 6 | LumaPass | always | on |
+| 7 | BrightnessPass | a bloom, +280 or +324 | on |
+| 8 | BloomPass | +140 is 1 | |
+| 9 | KawaseBloomPass | +140 is 3 | on |
+| 10 | LightStreakPass | +280 | off |
+| 11 | LensBlurPass | +264 | off |
+| 12 | LightShaftPass | +324 | off |
+| 13 | LensGhostPass | +264, as the lens blur | off |
+| 14 | ColorFilterPass | +232, +164, +292, +436, or +536 with a linear depth | off |
+| 15 | MotionBlurPass | +240 | off |
+| 16 | FeedbackBlurPass | +248 and +244 above 0 | off |
+| 17 | FxaaPass | +104 | on |
+| 18 | DisplayMapPass | always | on |
+
+- A pass names its inputs and outputs by slots: 0 the picture, 1 depth, 2 velocity, 3 linear depth, 5 the luminance that `LumaPass` measures (read). Slot 8
+  is the picture as it was when a pass first asked for that slot (read).
+- With byte +0 off, a `CopyPass` takes the place of the whole chain. `UpscalePass`, `SsaoPass`, `DofPass`, `CalibrationPass` and `GlitchPass` stand
+  outside of it, for other passes of the frame.
+
+### 8.3 The display map
+
+`DisplayMapPass` 0x140900090 (read) picks one of 96 shaders: `(((gradient ? 4 : 0) + kind) * 3 + screen) * 4 + (encodes ? 1 : 0) + (Rec. 2020 ? 2 : 0)`. The kinds:
+
+| Kind | Curve |
+|---|---|
+| 0 | none: what is brighter than 1 is cut off by the target |
+| 1 | "Gran Turismo", as it was published ("HDR Theory and Practice", 2017) |
+| 2 | "inui": m / (1 + (x s)^-a), from the light at which it reaches a half on as a second curve that ends at the screen's brightest |
+| 3 | through four points: a hyperbola, a straight line between the first two points, a second hyperbola, and its tangent behind the third point (0x1408781D0) |
+
+- All of them work on the brightness (0.2126, 0.7152, 0.0722) and keep the shade; kind 3 can also take each colour by itself.
+- **Every stage but number 0, the first of the table, has kind 0**: `display_map_setting.bxon` has four records, stages 1 to 75 name record 3 (kind 0),
+  stage 0 names record 2 (kind 3) (measured). So the picture is the exposed light, cut off at 1.
+- Nobody uses kind 1, and it would look wrong: `SetStage` writes the record's third number of the curve over the first and never sets the third
+  (0x140363A5B and 0x140363A7D store to the same field; read).
+- The gradient lays a colour over the finished picture, growing in one direction: as light, or as a filter (the stage's record from +404 on).
+- Who writes the player's gamma (+8 of the settings, initially 1) is not read.
+
+### 8.4 The last pass
+
+`PassOETF` 0x1408B2F50 (read) turns the linear picture into the screen's numbers: `pfx_manual_apply_oetf_p`, two shaders for each kind of screen (sRGB,
+HDR10 with 200 nits for a 1, HLG). For sRGB both are the same. The picture is always 16 to 9; `draw_constant_color_p` fills the rest of the window
+with black. That the light is stored in ten bits before it is encoded costs up to 1.6 steps of 255 in the darkest parts, in retail too (computed).
+
+In C++: `src/libtp/gx/PfxSystem.*`, `DisplayMapPass.*`, `CopyPass.*`, `src/libtp/rs/PassPostProcess.*`, `PassOETF.*`. Of the chain only the
+display map is built. `rhi_tests <game folder>` runs the game's shaders over a ramp and compares them with the formulas.
+
+---
+
+## 9. Not established yet
 
 - The rest of `SceneTraverse` (lists of nodes, shadow maps); most of the System vtable (42 slots, about 14 read).
 - `SetupPassResource` (`sub_14089EF60`): whether transient targets alias memory.
-- The targets each pass writes and their formats, but for the G-buffer's.
+- Which targets each pass writes (section 8.1 has their formats).
 - The PSO cache (`PipelineStateManager`, `PipelineStateEntity`) and the descriptor-set layout builder.
 - The CommandDeferredThread split in detail; the GPU timestamp queries.
-- The post-effect chain (`tp::gx::PfxSystem`, 25 slots, and its 24 Pfx passes) and `tp::tanda`'s renderer.
+- What most passes of the post-effect chain do in detail, and `tp::tanda`'s renderer.
 - What slot 7-9 counters and the pass ids are used for.

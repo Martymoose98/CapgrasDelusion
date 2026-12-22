@@ -30,10 +30,51 @@ target_compile_options(zstd_decoder PRIVATE /W0)
 add_library(capgras_options INTERFACE)
 target_compile_options(capgras_options INTERFACE /W4 /WX /permissive- /utf-8 /Zc:__cplusplus)
 
+# What every library uses to report.
+add_library(capgras_log STATIC
+    src/capgras/Log.cpp
+    src/capgras/Log.h)
+target_include_directories(capgras_log PUBLIC src)
+target_compile_definitions(capgras_log PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+target_link_libraries(capgras_log PRIVATE capgras_options)
+
+# Stands for the parts of Geomerics' Enlighten that the game links: our own code, from the game's program and files.
+add_library(enlighten STATIC
+    src/enlighten/DirectInputLighting.cpp
+    src/enlighten/DirectInputLighting.h
+    src/enlighten/EnvironmentLighting.cpp
+    src/enlighten/EnvironmentLighting.h
+    src/enlighten/GeoGuid.h
+    src/enlighten/GeoHash.cpp
+    src/enlighten/GeoHash.h
+    src/enlighten/GeoInputStream.cpp
+    src/enlighten/GeoInputStream.h
+    src/enlighten/IndirectInputLighting.cpp
+    src/enlighten/IndirectInputLighting.h
+    src/enlighten/InputLight.h
+    src/enlighten/IrradianceSolver.cpp
+    src/enlighten/IrradianceSolver.h
+    src/enlighten/LightEvaluation.cpp
+    src/enlighten/LightEvaluation.h
+    src/enlighten/LightList.cpp
+    src/enlighten/LightList.h
+    src/enlighten/MaterialBuffers.cpp
+    src/enlighten/MaterialBuffers.h
+    src/enlighten/PreparedLight.cpp
+    src/enlighten/PreparedLight.h
+    src/enlighten/RadDataBlock.cpp
+    src/enlighten/RadDataBlock.h
+    src/enlighten/RadProbeSetCore.cpp
+    src/enlighten/RadProbeSetCore.h
+    src/enlighten/SystemDataBlock.cpp
+    src/enlighten/SystemDataBlock.h
+    src/enlighten/Vec128.h)
+target_include_directories(enlighten PUBLIC src)
+target_compile_definitions(enlighten PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+target_link_libraries(enlighten PRIVATE capgras_log capgras_options)
+
 add_library(libtp STATIC
     src/capgras/ByteRange.h
-    src/capgras/Log.cpp
-    src/capgras/Log.h
     src/libtp/effect_lib/EmtPlayer.cpp
     src/libtp/effect_lib/EmtPlayer.h
     src/libtp/eft/ResEfd.cpp
@@ -61,11 +102,21 @@ add_library(libtp STATIC
     src/libtp/fwk/Win32Application.h
     src/libtp/fwk/tanda/RenderProcessDefault.cpp
     src/libtp/fwk/tanda/RenderProcessDefault.h
+    src/libtp/gi/AlbedoMap.cpp
+    src/libtp/gi/AlbedoMap.h
+    src/libtp/gi/EnlightenAssets.h
+    src/libtp/gi/LightmapUvMap.cpp
+    src/libtp/gi/LightmapUvMap.h
+    src/libtp/gx/CopyPass.cpp
+    src/libtp/gx/CopyPass.h
+    src/libtp/gx/DisplayMapPass.cpp
+    src/libtp/gx/DisplayMapPass.h
     src/libtp/gx/GxCentral.cpp
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
     src/libtp/gx/GxRenderSystem.h
     src/libtp/gx/IMotionBinder.h
+    src/libtp/gx/IPfxPass.h
     src/libtp/gx/KawaseBloomPass.cpp
     src/libtp/gx/KawaseBloomPass.h
     src/libtp/gx/Material.cpp
@@ -78,6 +129,11 @@ add_library(libtp STATIC
     src/libtp/gx/MeshHead.h
     src/libtp/gx/PassProgram.cpp
     src/libtp/gx/PassProgram.h
+    src/libtp/gx/PfxSettings.h
+    src/libtp/gx/PfxSystem.cpp
+    src/libtp/gx/PfxSystem.h
+    src/libtp/gx/PictureTarget.cpp
+    src/libtp/gx/PictureTarget.h
     src/libtp/gx/ResMesh.cpp
     src/libtp/gx/ResMesh.h
     src/libtp/gx/ResShader.cpp
@@ -175,6 +231,10 @@ add_library(libtp STATIC
     src/libtp/rs/PassLighting.h
     src/libtp/rs/PassLinearDepthCompute.cpp
     src/libtp/rs/PassLinearDepthCompute.h
+    src/libtp/rs/PassOETF.cpp
+    src/libtp/rs/PassOETF.h
+    src/libtp/rs/PassPostProcess.cpp
+    src/libtp/rs/PassPostProcess.h
     src/libtp/rs/PassShadow.cpp
     src/libtp/rs/PassShadow.h
     src/libtp/rs/PassShadowBlur.cpp
@@ -204,7 +264,7 @@ add_library(libtp STATIC
     src/libtp/xon/ResXon.h)
 target_include_directories(libtp PUBLIC src)
 target_compile_definitions(libtp PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-target_link_libraries(libtp PUBLIC zstd_decoder d3d11 d3dcompiler dinput8 dxgi dxguid xinput9_1_0 PRIVATE capgras_options)
+target_link_libraries(libtp PUBLIC capgras_log enlighten zstd_decoder d3d11 d3dcompiler dinput8 dxgi dxguid xinput9_1_0 PRIVATE capgras_options)
 
 # Stands for the parts of Audiokinetic's Wwise that the game links: our own code, from the public Vorbis specification and the game's files.
 add_library(wwise STATIC
@@ -378,6 +438,8 @@ target_link_libraries(game PUBLIC libtp wwise d3dcompiler PRIVATE capgras_option
 add_executable(capgras_files
     programs/capgras_files/Game.cpp
     programs/capgras_files/Game.h
+    programs/capgras_files/Illumination.cpp
+    programs/capgras_files/Illumination.h
     programs/capgras_files/Levels.cpp
     programs/capgras_files/Levels.h
     programs/capgras_files/main.cpp
@@ -417,6 +479,8 @@ add_executable(capgras WIN32
     programs/capgras/LevelViewTask.h
     programs/capgras/MapLoadTask.cpp
     programs/capgras/MapLoadTask.h
+    programs/capgras/MovingModel.cpp
+    programs/capgras/MovingModel.h
     programs/capgras/Options.cpp
     programs/capgras/Options.h
     programs/capgras/TextureViewTask.cpp
@@ -424,6 +488,10 @@ add_executable(capgras WIN32
 target_link_libraries(capgras PRIVATE game capgras_options d3dcompiler winmm)
 
 enable_testing()
+add_executable(enlighten_tests tests/enlighten_tests.cpp)
+target_link_libraries(enlighten_tests PRIVATE libtp capgras_options)
+add_test(NAME enlighten_tests COMMAND enlighten_tests)
+
 add_executable(libtp_tests tests/libtp_tests.cpp)
 target_link_libraries(libtp_tests PRIVATE game capgras_options)
 add_test(NAME libtp_tests COMMAND libtp_tests)
@@ -437,7 +505,7 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT capgras_files)
 set_target_properties(zstd_decoder PROPERTIES FOLDER third_party)
 
-foreach(TARGET_NAME libtp wwise game capgras_files icon_from_game libtp_tests rhi_tests)
+foreach(TARGET_NAME enlighten libtp wwise game capgras_files icon_from_game enlighten_tests libtp_tests rhi_tests)
     get_target_property(TARGET_SOURCES ${TARGET_NAME} SOURCES)
     source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${TARGET_SOURCES})
 endforeach()

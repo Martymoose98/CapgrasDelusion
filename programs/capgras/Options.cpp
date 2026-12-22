@@ -102,20 +102,32 @@ static std::vector<std::string> SplitNames(const std::string& Text)
     return Names;
 }
 
+/** @brief Three numbers for a place, and if there are more, the degrees to the left and up. */
+static bool ParsePoint(const char* Value, ViewPoint& Point)
+{
+    static constexpr int kPlaceOnly = 3;
+
+    return sscanf_s(Value, "%f,%f,%f,%f,%f", &Point.m_Position.m_X, &Point.m_Position.m_Y, &Point.m_Position.m_Z, &Point.m_Yaw,
+                    &Point.m_Pitch) >= kPlaceOnly;
+}
+
 const char* Options::GetUsage(void) noexcept
 {
     return "capgras [--game <game folder>] [--start logos|title|menu] [--language jp|en|fr|de|it|es|cs|ct|kr]\n"
            "        [--ending a|b|c|d|e] [--save <file>|none]\n"
            "capgras [--game <game folder>] --textures | --texture <PACK> [--first <texture>]\n"
            "capgras [--game <game folder>] --map <name>,...\n"
-           "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 7] [--ev <exposure>]\n"
+           "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 8] [--ev <exposure>]\n"
            "        [--stage <number>]\n"
+           "capgras [--game <game folder>] --model <PACK> [--motion <name or number>] [--place <x>,<y>,<z>[,<left>,<up>]]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
            "The third loads maps, one after the other, says what is in them and ends. The fourth draws one, without the\n"
            "sky yet: W, A, S, D and the arrows or a pad fly through it, Shift is faster, 1 to 6 show the parts of the\n"
-           "G-buffer, 7 what the map's lamps and the sun light, 0 a lamp of ours. Sun, shadows and exposure are those of\n"
-           "the map's stage, unless --stage names another or --ev says how bright.\n"
+           "G-buffer, 7 what the map's lamps and the sun light, 8 that as the game shows it, 0 a lamp of ours. Sun, shadows\n"
+           "and exposure are those of the map's stage, unless --stage names another or --ev says how bright. The fifth draws\n"
+           "a character (snow/chara/nier010), which stands in the map if there is a --view as well; the space bar takes its\n"
+           "next motion.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>]\n"
@@ -223,11 +235,19 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     }
     else if (Name == "--camera")
     {
-        ViewPoint& Point = m_ViewPoint.emplace();
-        static constexpr int kNumbers = 5;
-
-        return sscanf_s(Value, "%f,%f,%f,%f,%f", &Point.m_Position.m_X, &Point.m_Position.m_Y, &Point.m_Position.m_Z, &Point.m_Yaw,
-                        &Point.m_Pitch) == kNumbers;
+        return ParsePoint(Value, m_ViewPoint.emplace());
+    }
+    else if (Name == "--model")
+    {
+        m_Model.m_PackName = Value;
+    }
+    else if (Name == "--motion")
+    {
+        m_Model.m_Motion = Value;
+    }
+    else if (Name == "--place")
+    {
+        return ParsePoint(Value, m_Model.m_Place);
     }
     else if (Name == "--show")
     {
