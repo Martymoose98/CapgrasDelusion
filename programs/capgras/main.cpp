@@ -28,6 +28,7 @@
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxRenderSystem.h"
+#include "libtp/rs/System.h"
 
 static constexpr int32_t kExitFailure = 1;
 static constexpr int32_t kExitUsage = 2;
@@ -135,6 +136,18 @@ static void ApplySoundSettings(const GameSaveDataManager& Saves)
     }
 }
 
+/** @brief Whether the scene may be drawn smaller when the GPU does not keep up. A part of 0x1403B3E30 (read); without a save it may not. */
+static void ApplyPictureSettings(const Options& Chosen, const GameSaveDataManager& Saves)
+{
+    static constexpr float kLeastScale = 0.75f;
+    static constexpr float kTargetFps = 60.0f;
+
+    const SystemSaveData* System = Saves.GetSystemData();
+    const bool IsEnabled = System != nullptr && System->m_HasDynamicResolution != 0;
+    tp::rs::System::SetDynamicResolution(tp::rs::DynamicResolutionSettings::Make(IsEnabled, kLeastScale, 1.0f, kTargetFps));
+    tp::rs::System::ForceResolution(Chosen.m_ResolutionScale);
+}
+
 /** @brief The save's, but for the ending that the command line asks for, with its music and its 3D scene. */
 static TitleSaveInfo GetTitleInfo(const Options& Chosen, const GameSaveDataManager& Saves)
 {
@@ -161,8 +174,10 @@ public:
           m_Level(Chosen.m_ViewedMap, Chosen.m_ViewPoint, Chosen.m_ShownPicture, Chosen.m_Ev, Chosen.m_Stage, Chosen.m_Model),
           m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves))
     {
+        m_Level.SetDetail(Chosen.m_Detail);
         ApplyInputSettings(Saves);
         ApplySoundSettings(Saves);
+        ApplyPictureSettings(Chosen, Saves);
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
         SetSound(Chosen.m_bHasSound);

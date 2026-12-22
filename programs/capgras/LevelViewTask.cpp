@@ -12,6 +12,7 @@
 #include "game/ActorMan.h"
 #include "game/BgManager.h"
 #include "game/CGameTask.h"
+#include "game/CScriptMan.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/InputManager.h"
@@ -333,7 +334,14 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
                 snow::PlayableManager::GetInstance().Choose(m_ModelChoice.m_Player, 0);
             }
 
-            Game.LoadMap(m_MapName.c_str(), m_ModelChoice.m_Entrance);
+            if (m_ModelChoice.m_bRunsScript)
+            {
+                CScriptMan::GetInstance().StartPhase(m_MapName.c_str(), m_ModelChoice.m_Entrance.value_or(0));
+            }
+            else
+            {
+                Game.LoadMap(m_MapName.c_str(), m_ModelChoice.m_Entrance);
+            }
         }
 
         if (!m_ModelChoice.m_PackName.empty())
@@ -342,7 +350,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         }
     }
 
-    m_bHasFailed = m_bHasFailed || Game.HasFailed();
+    m_bHasFailed = m_bHasFailed || Game.HasFailed() || CScriptMan::GetInstance().HasFailed();
 
     if (m_bHasFailed)
     {
@@ -382,7 +390,15 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         UpdateEnvironment(Frame.m_DeltaSeconds);
     }
 
+    CScriptMan::GetInstance().Update(Frame.m_DeltaSeconds);
     Game.Update(Frame.m_DeltaSeconds);
+
+    // A script has asked for the next map; this one has just gone.
+    if (m_bIsCollected && m_ModelChoice.m_bRunsScript && !Game.IsMapRunning())
+    {
+        m_Background.Clear();
+        m_bIsCollected = false;
+    }
 
     if (m_bIsCollected)
     {
@@ -394,6 +410,15 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     {
         CGameTask::UpdateActors(Frame.m_DeltaSeconds);
     }
+}
+
+void LevelViewTask::LogCounts(void) const
+{
+    const tp::rs::System::SceneCounts& Counts = m_Renderer.GetCounts();
+    capgras::Log("the camera sees %u of %u meshes, at %u of %u places, with %u triangles; all of it at the finest level has %u; "
+                 "%u meshes throw a shadow",
+                 Counts.m_SeenMeshes, Counts.m_Meshes, Counts.m_SeenPlaces, Counts.m_Places, Counts.m_SeenTriangles, Counts.m_Triangles,
+                 Counts.m_Casters);
 }
 
 void LevelViewTask::RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window)
@@ -428,7 +453,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     GxRenderSystem& Graphics = GxRenderSystem::GetInstance();
     const tp::rhi::SwapchainDesc& Window = Graphics.GetSwapchain().GetDesc();
     tp::rhi::CommandList& List = *m_Lists[Frame.m_Index % kFramesInFlight];
-    std::vector<const tp::gx::SceneMesh*> Meshes;
+    std::vector<tp::gx::SceneMesh*> Meshes;
     const std::span<const std::unique_ptr<tp::gx::SceneMesh>> Background = m_Background.GetMeshes();
     std::transform(Background.begin(), Background.end(), std::back_inserter(Meshes), [](const auto& Mesh) { return Mesh.get(); });
 
@@ -460,6 +485,9 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     const tp::rs::SceneCamera Camera = MakeCamera();
     m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()), Camera.m_View);
 
+    m_Renderer.SetClipBoxes(BgManager::GetInstance().FindHiddenBoxes(
+        tp::K_MATH::Inverse(Camera.m_View).GetColumn(tp::K_MATH::kTranslationColumn)));
+
     if (m_Renderer.Record(List, Meshes, Lights, Camera, m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {
         if (m_Shown == kFinishedPicture)
@@ -469,6 +497,11 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
         else
         {
             RecordPicture(List, Window);
+        }
+
+        if (m_DrawnFrames == 0)
+        {
+            LogCounts();
         }
 
         ++m_DrawnFrames;

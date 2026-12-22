@@ -66,15 +66,15 @@ public:
     bool Initialize(rhi::Device& Device);
 
     /**
-     * @brief Draws everything that throws a shadow into each map. 0x1408B6580, 0x1408B48E0 and 0x1408B58B0 (read); retail leaves out
-     * meshes outside of a map.
+     * @brief Draws everything that throws a shadow into each map that it can reach. 0x1408B6580, 0x1408B48E0 and 0x1408B58B0 (read).
+     * @param Casters are culled for each map, by what Seen says about the size of a mesh.
      */
-    void Record(rhi::CommandList& Commands, rhi::Device& Device, std::span<const gx::SceneMesh* const> Meshes,
+    void Record(rhi::CommandList& Commands, rhi::Device& Device, std::span<gx::SceneMesh* const> Casters,
                 const rhi::ConstantBufferView& Scene, const SunShadowSettings& Settings, const ShadowCamera& Camera,
-                const K_MATH::CVector& Direction, uint32_t FrameSlot);
+                const gx::CullView& Seen, const K_MATH::CVector& Direction, uint32_t FrameSlot);
 
     /** @brief The map of every spot light that has one. In 0x1408B6580 and in 0x1408B5E00 (read). */
-    static void RecordSpotLights(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes,
+    static void RecordSpotLights(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> Casters,
                                  const rhi::ConstantBufferView& Scene, std::span<const gx::SceneSpotLight* const> Lights,
                                  uint32_t FrameSlot);
 

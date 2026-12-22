@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <numbers>
 #include <string_view>
 
@@ -12,6 +13,7 @@
 #include "game/AssetManager.h"
 #include "game/CLightMan.h"
 #include "game/EnvironmentAreas.h"
+#include "game/ScriptCallbacks.h"
 #include "libtp/fnd/Text.h"
 #include "libtp/gx/Skylight.h"
 #include "libtp/xon/ResXon.h"
@@ -53,28 +55,44 @@ void ApplyPartGroup(const char* PartName, uint32_t Group, bool Shows, PartVisibi
 {
     if (strstr(PartName, TextFormat<kPartGroupLength>("pg%03d_shadow", Group).Get()) != nullptr)
     {
-        Part = { false, Shows };
+        Part = { false, Shows, false };
     }
     else if (strstr(PartName, TextFormat<kPartGroupLength>("pg%03ds", Group).Get()) != nullptr)
     {
-        Part = { Shows, true };
+        Part = { Shows, true, false };
     }
     else if (strstr(PartName, TextFormat<kPartGroupLength>("pg%03d", Group).Get()) != nullptr)
     {
-        Part = { Shows, Shows };
+        Part = { Shows, Shows, false };
     }
+}
+
+/** @brief A part whose name has Mark in it stands in for others in the shadow maps, and the camera does not see it. */
+static PartVisibility GetPartByName(const char* PartName, const char* Mark)
+{
+    const bool IsStandIn = strstr(PartName, Mark) != nullptr;
+
+    return { !IsStandIn, true, !IsStandIn };
 }
 
 PartVisibility BgManager::StaticMesh::GetPart(const char* PartName) const
 {
-    PartVisibility Part;
+    PartVisibility Part = GetPartByName(PartName, "shadow");
 
     for (const GroupSwitch& Switch : m_Switches)
     {
         ApplyPartGroup(PartName, Switch.m_Group, Switch.m_bShows, Part);
     }
 
+    Part.m_bCastsShadow = Part.m_bCastsShadow && m_bCastsShadow;
+    Part.m_bCastsLampShadow = Part.m_bCastsLampShadow && m_bCastsShadow;
+
     return Part;
+}
+
+PartVisibility BgManager::InstancedMesh::GetPart(const char* PartName)
+{
+    return GetPartByName(PartName, "_shadow");
 }
 
 float BgManager::StaticMesh::GetCameraFade(const CVector& Camera) const noexcept
@@ -318,9 +336,25 @@ void BgManager::AddRecord(uint8_t Group, const LevelRecord& Record)
         break;
 
     case LevelRecordType::EventBox:
-    case LevelRecordType::EventCylinder:
-        capgras::NotBuilt(0x140411E10, "the places in a level that the scripts watch");
+    {
+        // 0x140662F10 (read)
+        const auto& Source = static_cast<const LevelEventBox&>(Record);
+        ScriptCallbacks::GetInstance().AddLevelArea({ static_cast<int32_t>(Source.m_Number), false, Source.m_bHeightCounts != 0,
+                                                      Source.m_Position, Source.m_Angles * kDegreeToRadian, Source.m_HalfSize });
+
         break;
+    }
+
+    case LevelRecordType::EventCylinder:
+    {
+        // 0x1406630E0 (read)
+        const auto& Source = static_cast<const LevelEventCylinder&>(Record);
+        ScriptCallbacks::GetInstance().AddLevelArea({ static_cast<int32_t>(Source.m_Number), true, Source.m_bHeightCounts != 0,
+                                                      Source.m_Position, Source.m_Angles * kDegreeToRadian,
+                                                      { Source.m_Radius, Source.m_HalfHeight, 0.0f } });
+
+        break;
+    }
 
     case LevelRecordType::Character:
     case LevelRecordType::Object:
@@ -431,7 +465,7 @@ void BgManager::AddInstance(const LevelStaticMesh& Record)
 
     if (Mesh.m_Instances.size() < InstancedMesh::kMaxInstances)
     {
-        Mesh.m_Instances.push_back({ MakeTransform(Record.m_Position, Record.m_Rotation, Record.m_Scale), Record.m_Unknown66 });
+        Mesh.m_Instances.push_back({ MakeTransform(Record.m_Position, Record.m_Rotation, Record.m_Scale), Record.m_bCastsShadow != 0 });
     }
 }
 
@@ -444,12 +478,35 @@ void BgManager::AddStaticMesh(const LevelStaticMesh& Record)
     Mesh->m_Rotation = Record.m_Rotation;
     Mesh->m_Scale = Record.m_Scale;
     Mesh->m_World = MakeTransform(Record.m_Position, Record.m_Rotation, Record.m_Scale);
-    Mesh->m_Unknown66 = Record.m_Unknown66;
+    Mesh->m_bCastsShadow = Record.m_bCastsShadow != 0;
     Mesh->m_bFades_maybe = Record.m_bFades_maybe != 0;
     Mesh->m_bCameraFade = Record.m_bCameraFade != 0;
     Mesh->m_CameraFade = Record.m_CameraFade;
 
     m_StaticMeshes.push_back(std::move(Mesh));
+}
+
+std::vector<tp::K_MATH::OrientedBox> BgManager::FindHiddenBoxes(const CVector& Camera) const
+{
+    static constexpr float kCameraRadius = 0.25f; // slot 27 of CCamera, 0x14033A1F0 (read); CSnowCamera has a table for it
+
+    std::vector<tp::K_MATH::OrientedBox> Boxes;
+
+    for (const LevelClipBoxes* Source : m_ClipBoxes)
+    {
+        const tp::K_MATH::OrientedBox Room = { Source->m_Rotation, Source->m_Center, Source->m_HalfSize };
+
+        if (Room.GetDistance(Camera) > kCameraRadius)
+        {
+            continue;
+        }
+
+        const std::span<const LevelBox> Hidden(Source->m_Boxes.Get(), Source->m_BoxCount);
+        std::transform(Hidden.begin(), Hidden.end(), std::back_inserter(Boxes),
+                       [](const LevelBox& Box) { return tp::K_MATH::OrientedBox{ Box.m_Rotation, Box.m_Center, Box.m_HalfSize }; });
+    }
+
+    return Boxes;
 }
 
 bool BgManager::AreMeshesReady(void) const noexcept
