@@ -272,12 +272,14 @@ struct PlayerCommonSpec
     uint8_t m_Unknown000[0x4C];
     float m_LongPress;     // +0x4C, frames after which a button counts as held
     float m_LongPressView; // +0x50, the same of the button for the view
-    uint8_t m_Unknown054[740];
+    uint8_t m_Unknown054[12];
+    float m_DodgeFrontWidth; // +0x60, radians: how far to the side a dodge still counts as one to the front
+    uint8_t m_Unknown064[724];
     RatesOfEnemy m_ToEnemy;  // +0x338
     RatesOfEnemy m_ToSlot53; // +0x538, for those whose slot 53 says yes
 };
 
-static_assert(offsetof(PlayerCommonSpec, m_ToEnemy) == 0x338 && offsetof(PlayerCommonSpec, m_ToSlot53) == 0x538);
+static_assert(offsetof(PlayerCommonSpec, m_DodgeFrontWidth) == 0x60 && offsetof(PlayerCommonSpec, m_ToEnemy) == 0x338 && offsetof(PlayerCommonSpec, m_ToSlot53) == 0x538);
 
 /** @brief A row of the table by which PlayerSetup names it; the file has one. */
 struct PlayerTargetSpec

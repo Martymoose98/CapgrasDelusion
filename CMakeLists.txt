@@ -944,6 +944,8 @@ add_library(game STATIC
     src/game/StateActionBase.h
     src/game/StateActionDamage.cpp
     src/game/StateActionDamage.h
+    src/game/StateActionDodge.cpp
+    src/game/StateActionDodge.h
     src/game/StateActionDrawn.cpp
     src/game/StateActionDrawn.h
     src/game/StateActionEvent.cpp

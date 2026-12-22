@@ -12,6 +12,17 @@ namespace snow
 
 using Flags = command::RaiseFlag;
 
+void StateActionBase::TakeBody(void) noexcept
+{
+    ActionStateController& Controller = m_Actor.GetController();
+    Controller.m_BodyUse = BodyUse::State;
+
+    if (GetWish() != Wish::None && m_Actor.GetAirTime() > 0.0f)
+    {
+        ++Controller.m_AirCounts[static_cast<size_t>(GetWish())];
+    }
+}
+
 void StateActionSequential::OnStart(void)
 {
     m_Number = 0;
