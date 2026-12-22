@@ -23,9 +23,11 @@
 #include "libtp/rs/PassSSAOComposite.h"
 #include "libtp/rs/PassShadow.h"
 #include "libtp/rs/PassShadowBlur.h"
+#include "libtp/rs/PassShadowVolumeTexture.h"
 #include "libtp/rs/PassSsaoCompute.h"
 #include "libtp/rs/PassSsrComposite.h"
 #include "libtp/rs/PassSsrCompute.h"
+#include "libtp/rs/PassVolumeFog.h"
 #include "libtp/rs/SceneLights.h"
 #include "libtp/rs/SystemBuffers.h"
 
@@ -112,8 +114,11 @@ private:
     gx::PassBindings MakeEffectBindings(const PassLighting::Inputs& Light, uint32_t FrameSlot) const;
 
     /** @brief The materials that distort and those that are seen through, in retail's order of the passes. */
-    void RecordMaterialEffects(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneCamera& Camera,
-                               const PassLighting::Inputs& Light, uint32_t FrameSlot);
+    void RecordMaterialEffects(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneLights& Lights,
+                               const SceneCamera& Camera, const PassLighting::Inputs& Light, uint32_t FrameSlot);
+
+    /** @brief The sun's shadow maps as they are at the moment; empty without a sun, or before the first of them. */
+    SunShadowViews GetSunShadows(const SunLight& Sun) const;
 
     rhi::Device* m_pDevice = nullptr;
     fnd::SharedHandle<res::ResourcePack> m_ResidentShaders; // system/graphic/libtp/resident_shader
@@ -134,6 +139,8 @@ private:
     PassSsrCompute m_Ssr;
     PassSsrComposite m_SsrComposite;
     PassFog m_Fog;
+    PassVolumeFog m_VolumeFog;
+    PassShadowVolumeTexture m_ShadowVolume;
     gx::PfxSystem m_Effects; // slot 7
     PassPostProcess m_PostProcess;
     PassOETF m_Oetf;

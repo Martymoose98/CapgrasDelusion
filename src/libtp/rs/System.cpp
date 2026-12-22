@@ -64,7 +64,9 @@ bool System::CreatePasses(void)
                        m_SsaoComposite.Initialize(*m_pDevice, m_Effects) &&
                        m_Ssr.Initialize(*m_pDevice, *m_ResidentShaders) &&
                        m_SsrComposite.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
-                       m_Fog.Initialize(*m_pDevice, *m_ResidentShaders);
+                       m_Fog.Initialize(*m_pDevice, *m_ResidentShaders) &&
+                       m_VolumeFog.Initialize(*m_pDevice, *m_Shaders, *m_EffectShaders) &&
+                       m_ShadowVolume.Initialize(*m_pDevice, *m_ResidentShaders);
     }
 
     return m_bHasPasses;
@@ -118,7 +120,8 @@ bool System::CreateTargets(uint32_t Width, uint32_t Height)
         !m_LinearDepthAndHalf.CreateTargets(*m_pDevice, Width, Height) || !m_PseudoLight.CreateTargets(*m_pDevice, Width, Height) ||
         !m_Ssao.CreateTargets(*m_pDevice, Width, Height) || !m_Ssr.CreateTargets(*m_pDevice, Width, Height) ||
         !m_SsrComposite.CreateTargets(*m_pDevice, Width, Height) || !m_ShadowBlur.CreateTargets(*m_pDevice, Width, Height) ||
-        !m_Distortion.CreateTargets(*m_pDevice, Width, Height) || !m_PostProcess.CreateTargets(*m_pDevice, Width, Height))
+        !m_Distortion.CreateTargets(*m_pDevice, Width, Height) || !m_VolumeFog.CreateTargets(*m_pDevice, Width, Height) ||
+        !m_PostProcess.CreateTargets(*m_pDevice, Width, Height))
     {
         return false;
     }
@@ -270,8 +273,26 @@ gx::PassBindings System::MakeEffectBindings(const PassLighting::Inputs& Light, u
     return Bindings;
 }
 
-void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneCamera& Camera,
-                                   const PassLighting::Inputs& Light, uint32_t FrameSlot)
+SunShadowViews System::GetSunShadows(const SunLight& Sun) const
+{
+    SunShadowViews Result;
+
+    if (Sun.m_Intensity > 0.0f && m_Shadow.GetConstants())
+    {
+        Result.m_Constants = m_Shadow.GetConstants();
+        Result.m_CascadeCount = m_Shadow.GetCascadeCount();
+
+        for (uint32_t Index = 0; Index < kMaxCascades; ++Index)
+        {
+            Result.m_Maps[Index] = m_Shadow.GetMap(Index);
+        }
+    }
+
+    return Result;
+}
+
+void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneLights& Lights,
+                                   const SceneCamera& Camera, const PassLighting::Inputs& Light, uint32_t FrameSlot)
 {
     const MaterialEffectMeshes Lists = MaterialEffectMeshes::Make(Meshes, Camera.m_View);
     const gx::PassBindings Bindings = MakeEffectBindings(Light, FrameSlot);
@@ -282,9 +303,13 @@ void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const g
     Sources.m_Viewport = { 0.0f, 0.0f, static_cast<float>(m_Width), static_cast<float>(m_Height), 0.0f, 1.0f };
     Sources.m_Scissor = { 0, 0, static_cast<LONG>(m_Width), static_cast<LONG>(m_Height) };
 
-    // The order in which retail hands the lists over: docs/renderer.md, section 3. The fog and the depth of field will come between.
+    // The order in which retail hands the lists over: docs/renderer.md, section 3. The depth of field will come behind the volume fog.
     m_Distortion.Record(Commands, m_Effects, Sources, Lists.m_DistortingDepthOut, GetLight());
     PassTransparent::Record(Commands, Sources, Lists.m_TransparentDepthOut);
+
+    const PassVolumeFog::Inputs Air = { &m_Scene,           Light.m_Scene, Light.m_Resolution, Light.m_LinearDepth, GetSunShadows(Lights.m_Sun),
+                                        Lights.m_Sun.m_Direction };
+    m_VolumeFog.Record(Commands, Air, Lights.m_Fogs.m_VolumeFog, *m_LightLump, FrameSlot);
 
     m_Distortion.Record(Commands, m_Effects, Sources, Lists.m_Distorting, GetLight());
 
@@ -334,6 +359,8 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     Commands.ClearTarget(*m_GBufferLump, kNothing);
     Commands.ClearDepth(*m_GBufferLump, kFarDepth);
     Commands.EndEvent();
+
+    m_ShadowVolume.Record(Commands, m_SceneViews[FrameSlot], m_Scene, GetSunShadows(Lights.m_Sun), FrameSlot);
 
     // Retail draws the parts sorted from near to far here (0x1408A3490, read), which changes the speed and not the picture.
     Commands.BeginEvent(L"Pre-Z");
@@ -434,7 +461,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     Commands.EndRenderPass();
 
     RecordOverLight(Commands, Lights.m_Fogs, FrameSlot);
-    RecordMaterialEffects(Commands, Meshes, Camera, Light, FrameSlot);
+    RecordMaterialEffects(Commands, Meshes, Lights, Camera, Light, FrameSlot);
 
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();

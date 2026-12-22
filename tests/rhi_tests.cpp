@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -31,6 +32,8 @@
 #include "libtp/rhi/Device.h"
 #include "libtp/rs/LightUnits.h"
 #include "libtp/rs/PassFog.h"
+#include "libtp/rs/PassShadowVolumeTexture.h"
+#include "libtp/rs/PassVolumeFog.h"
 #include "libtp/rs/PassGroupLighting.h"
 #include "libtp/rs/PassLighting.h"
 #include "libtp/rs/PassOETF.h"
@@ -1656,6 +1659,298 @@ static void TestFogs(Device& Owner, CommandList& List, PictureExchange& Exchange
     CHECK(All.m_Branch && All.m_NoFogsBranch && All.m_Fog && All.m_HeightFog && All.m_SkyTextureFog && All.m_CubemapFog && All.m_Cubemap);
 }
 
+/** @brief A shadow map of one cascade, in whose shadow lies all that is to the left of the camera. */
+struct HalfShadow
+{
+    tp::rs::SunShadowViews m_Views;
+    RefPtr<DrawLump> m_Lump; // has to be there when the list is executed
+
+    HalfShadow(Device& Owner, CommandList& List)
+    {
+        static constexpr float kBorder = 0.5f;  // what the map holds everywhere; what is nearer to the sun has more
+        static constexpr float kSlope = 0.001f; // of the depth, for each metre to the right
+        static constexpr float kFarAway = 1000.0f;
+
+        TextureDesc Desc;
+        Desc.m_Flags = TextureFlag_ShaderResource | TextureFlag_DepthStencil;
+        Desc.m_Width = 16;
+        Desc.m_Height = 16;
+        Desc.m_Format = static_cast<Format>(49);
+        const RefPtr<Texture> Map = Owner.CreateTexture("map", Desc);
+        m_Lump = RefPtr<DrawLump>::Adopt(new DrawLump({}, Owner.CreateDepthStencilView(*Map)));
+        List.ClearDepth(*m_Lump, kBorder);
+
+        tp::rs::CbShadow Constants;
+        Constants.m_SplitCount = 1;
+        std::fill(std::begin(Constants.m_SplitPosition), std::end(Constants.m_SplitPosition), kFarAway);
+        Constants.m_ShadowLimit[1] = kFarAway;
+        Constants.m_WorldToTexture[0] = {
+            { { 0.0f, 0.0f, 0.0f, 0.5f }, { 0.0f, 0.0f, 0.0f, 0.5f }, { kSlope, 0.0f, 0.0f, kBorder }, { 0.0f, 0.0f, 0.0f, 1.0f } }
+        };
+        const RefPtr<Buffer> Numbers = Owner.CreateBuffer({ BufferFlag_Constant, sizeof(Constants), 1, &Constants });
+        m_Views.m_Constants = Owner.CreateConstantBufferView(*Numbers, 0);
+        m_Views.m_Maps.fill(Owner.CreateTextureView(*Map));
+        m_Views.m_CascadeCount = 1;
+    }
+};
+
+/** @brief The light that the air scatters on the way through a pixel, as the shader adds it up: 64 steps, closer to each other in front. */
+static float GetScattered(const tp::gx::VolumeFogSetting& Setting, float CosineToSun, float Distance)
+{
+    static constexpr int32_t kStepCount = 64;
+
+    const float Square = Setting.m_Anisotropy * Setting.m_Anisotropy;
+    const float Phase = (1.0f - Square) / std::pow(1.0f + Square - 2.0f * Setting.m_Anisotropy * std::max(CosineToSun, 0.0f), 1.5f) *
+                        std::numbers::pi_v<float> / 4.0f;
+    float Last = 0.0f;
+
+    for (int32_t Step = 0; Step < kStepCount; ++Step)
+    {
+        const float Part = static_cast<float>(Step) / static_cast<float>(kStepCount - 1);
+        const float Way = Part * Part * Setting.m_Range;
+
+        if (Way > Distance)
+        {
+            break;
+        }
+
+        Last = Way;
+    }
+
+    return Phase * Last * Setting.m_Scattering / static_cast<float>(kStepCount);
+}
+
+/** @brief Adds a part of one pixel to another. */
+static void AddPart(Pixel& Target, const Pixel& Source, float Weight)
+{
+    std::transform(Target.begin(), Target.end(), Source.begin(), Target.begin(),
+                   [Weight](float Old, float Value) { return Old + Value * Weight; });
+}
+
+/** @brief The blur over 17 pixels, along one side. The shader begins with the middle one and then adds it again: it counts twice. */
+static TestPicture BlurAlong(const TestPicture& Source, int32_t StepX, int32_t StepY)
+{
+    static constexpr int32_t kReach = 8;
+    static constexpr float kDeviation = 4.5f;
+
+    const auto GetWeight = [](int32_t Step)
+    { return Step == 0 ? 2.0f : std::exp(-static_cast<float>(Step * Step) / (2.0f * kDeviation * kDeviation)); };
+    float Weights = 0.0f;
+
+    for (int32_t Step = -kReach; Step <= kReach; ++Step)
+    {
+        Weights += GetWeight(Step);
+    }
+
+    return TestPicture(Source.m_Width, Source.m_Height,
+                       [&](uint32_t X, uint32_t Y)
+                       {
+                           Pixel Sum = {};
+
+                           for (int32_t Step = -kReach; Step <= kReach; ++Step)
+                           {
+                               AddPart(Sum, Source.At(static_cast<int32_t>(X) + Step * StepX, static_cast<int32_t>(Y) + Step * StepY),
+                                       GetWeight(Step) / Weights);
+                           }
+
+                           return Sum;
+                       });
+}
+
+/** @brief A place in a picture from 0 to 1, mixed from the four pixels round it. */
+static Pixel SampleLinear(const TestPicture& Source, float U, float V)
+{
+    const float X = U * static_cast<float>(Source.m_Width) - 0.5f;
+    const float Y = V * static_cast<float>(Source.m_Height) - 0.5f;
+    const float ShareX = X - std::floor(X);
+    const float ShareY = Y - std::floor(Y);
+    Pixel Result = {};
+
+    for (int32_t Corner = 0; Corner < 4; ++Corner)
+    {
+        const int32_t Right = Corner & 1;
+        const int32_t Down = Corner >> 1;
+        const float Weight = (Right != 0 ? ShareX : 1.0f - ShareX) * (Down != 0 ? ShareY : 1.0f - ShareY);
+        AddPart(Result, Source.At(static_cast<int32_t>(std::floor(X)) + Right, static_cast<int32_t>(std::floor(Y)) + Down), Weight);
+    }
+
+    return Result;
+}
+
+/** @brief What PassVolumeFog has to add to the room, worked out on the CPU: rays at a quarter of the size, two blurs, and back again. */
+static TestPicture MakeVolumeFog(const RoomTest& Room, const TestPicture& Depth, const tp::gx::VolumeFogSetting& Setting,
+                                 const tp::K_MATH::CVector& SunDirection, bool HasShadow)
+{
+    static constexpr uint32_t kDownscale = 4;
+    static constexpr uint32_t kSmallWidth = RoomTest::kWidth / kDownscale;
+    static constexpr uint32_t kSmallHeight = RoomTest::kHeight / kDownscale;
+
+    const TestPicture Rays(kSmallWidth, kSmallHeight,
+                           [&](uint32_t X, uint32_t Y) -> Pixel
+                           {
+                               const float U = (static_cast<float>(X) + 0.5f) / kSmallWidth;
+                               const float V = (static_cast<float>(Y) + 0.5f) / kSmallHeight;
+                               const float Side = (2.0f * U - 1.0f) / Room.m_Scene.m_Projection.m_Rows[0][0];
+                               const float Up = -RoomTest::GetFall(Y, kSmallHeight);
+                               const float Cosine = (Up * -SunDirection.m_Y + SunDirection.m_Z) / std::sqrt(Side * Side + Up * Up + 1.0f);
+                               const float Distance = SampleLinear(Depth, U, V)[0] * RoomTest::kFar;
+                               const float Light = HasShadow && Side < 0.0f ? 0.0f : GetScattered(Setting, Cosine, Distance);
+
+                               return { Setting.m_Color[0] * Light, Setting.m_Color[1] * Light, Setting.m_Color[2] * Light };
+                           });
+    const TestPicture Blurred = BlurAlong(BlurAlong(Rays, 1, 0), 0, 1);
+
+    return TestPicture(RoomTest::kWidth, RoomTest::kHeight,
+                       [&](uint32_t X, uint32_t Y)
+                       {
+                           const float U = (static_cast<float>(X) + 0.5f) / RoomTest::kWidth;
+                           const float V = (static_cast<float>(Y) + 0.5f) / RoomTest::kHeight;
+                           Pixel Sum = {};
+
+                           for (int32_t Corner = 0; Corner < 4; ++Corner)
+                           {
+                               AddPart(Sum,
+                                       SampleLinear(Blurred, U + (static_cast<float>(Corner & 1) - 0.5f) / kSmallWidth,
+                                                    V + (static_cast<float>(Corner >> 1) - 0.5f) / kSmallHeight),
+                                       0.25f);
+                           }
+
+                           return Sum;
+                       });
+}
+
+/** @brief Everything in the sun, then the left half in the shadow; and that it is added to what is there. */
+static void TestVolumeFog(Device& Owner, CommandList& List, PictureExchange& Exchange, const tp::res::ResourcePack& Shaders,
+                          const tp::res::ResourcePack& EffectShaders)
+{
+    const RoomTest Room;
+    const tp::rs::CbDynamicResolution Resolution = tp::rs::CbDynamicResolution::Make(RoomTest::kWidth, RoomTest::kHeight, 1.0f);
+    const RefPtr<Buffer> ResolutionBuffer = Owner.CreateBuffer({ BufferFlag_Constant, sizeof(Resolution), 1, &Resolution });
+    const RefPtr<Buffer> SceneBuffer = Owner.CreateBuffer({ BufferFlag_Constant, sizeof(Room.m_Scene), 1, &Room.m_Scene });
+    const TestPicture Depth(RoomTest::kWidth, RoomTest::kHeight,
+                            [](uint32_t, uint32_t Y) { return Pixel{ RoomTest::GetDistance(Y, RoomTest::kHeight) / RoomTest::kFar }; });
+    const tp::gx::PictureTarget Distance = Exchange.Upload(Depth);
+    const HalfShadow Half(Owner, List);
+    const TestPicture Dark(RoomTest::kWidth, RoomTest::kHeight, [](uint32_t, uint32_t) { return Pixel(); });
+    const TestPicture Noise(RoomTest::kWidth, RoomTest::kHeight, MakeNoise);
+
+    tp::rs::PassVolumeFog Pass;
+    CHECK(Pass.Initialize(Owner, Shaders, EffectShaders) && Pass.CreateTargets(Owner, RoomTest::kWidth, RoomTest::kHeight));
+
+    tp::gx::VolumeFogSetting Setting = { { 0.9f, 0.6f, 0.3f, 1.0f }, 6.0f, 0.4f, 5.0f, 1.0f, 1 };
+    const tp::K_MATH::CVector SunDirection = { 0.0f, -0.6f, 0.8f }; // from the front and above
+    uint32_t Frame = 0;
+
+    const auto Run = [&](const TestPicture& Scene, bool HasShadow)
+    {
+        const tp::gx::PictureTarget Light = Exchange.Upload(Scene);
+        const tp::rs::PassVolumeFog::Inputs Sources = {
+            &Room.m_Scene,   Owner.CreateConstantBufferView(*SceneBuffer, 0),     Owner.CreateConstantBufferView(*ResolutionBuffer, 0),
+            Distance.m_View, HasShadow ? Half.m_Views : tp::rs::SunShadowViews(), SunDirection
+        };
+        Pass.Record(List, Sources, Setting, *Light.m_Lump, Frame++ % 2);
+
+        return Exchange.Fetch(Light);
+    };
+
+    // Three pictures one after the other, whose colours lose what does not fit into 6 bits; blue has 5, but there is little of it here.
+    static constexpr float kTolerance = 3.0f / 64.0f;
+
+    tp::gx::VolumeFogSetting Thicker = Setting;
+    Thicker.m_Scattering *= 1.1f;
+    const TestPicture Sunny = Run(Dark, false);
+    const TestPicture Halved = Run(Dark, true);
+    const float Plain = ComparePictures(Sunny, MakeVolumeFog(Room, Depth, Setting, SunDirection, false));
+    const float Shadowed = ComparePictures(Halved, MakeVolumeFog(Room, Depth, Setting, SunDirection, true));
+    const float Noticed = ComparePictures(Sunny, MakeVolumeFog(Room, Depth, Thicker, SunDirection, false));
+    printf("volume fog: at most %.4f beside the formula in the sun, %.4f half in the shadow, %.4f beside a tenth more\n", Plain, Shadowed,
+           Noticed);
+    CHECK(Plain < kTolerance && Shadowed < kTolerance && Noticed > kTolerance);
+    CHECK(Halved.At(0, 0)[0] == 0.0f && Sunny.At(0, 0)[0] > 0.0f && ComparePictures(Halved, Sunny) > 0.5f);
+
+    // It is added to what is there, and nothing happens without its switch.
+    const TestPicture Wanted(RoomTest::kWidth, RoomTest::kHeight,
+                             [&](uint32_t X, uint32_t Y)
+                             {
+                                 Pixel Sum = Noise.At(static_cast<int32_t>(X), static_cast<int32_t>(Y));
+                                 AddPart(Sum, Sunny.At(static_cast<int32_t>(X), static_cast<int32_t>(Y)), 1.0f);
+
+                                 return Sum;
+                             });
+    static constexpr float kLastBit = 0.002f; // the first run differs in it here and there; the later ones are equal to each other
+    CHECK(ComparePictures(Run(Noise, false), Wanted) < kLastBit);
+    Setting.m_bEnabled = 0;
+    CHECK(ComparePictures(Run(Noise, false), Noise) == 0.0f);
+}
+
+static constexpr char kVolumeShader[] = R"(
+Texture3D<float> texPicture : register(t0);
+RWStructuredBuffer<float> rwOutput : register(u0);
+[numthreads(1, 1, 1)]
+void Read(uint3 Id : SV_DispatchThreadID) { rwOutput[Id.x] = texPicture.Load(int4(Id, 0)); }
+)";
+
+/** @brief The border of the shadow between the two middle columns, spread by the blur, and what stays from one frame to the next. */
+static void TestShadowVolume(Device& Owner, CommandList& List, const tp::res::ResourcePack& ResidentShaders)
+{
+    using Pass = tp::rs::PassShadowVolumeTexture;
+
+    static constexpr float kStep = 1.0f / 255.0f; // of a colour of 8 bits
+    static constexpr float kKept = 0.85f;
+
+    const RoomTest Room;
+    const RefPtr<Buffer> SceneBuffer = Owner.CreateBuffer({ BufferFlag_Constant, sizeof(Room.m_Scene), 1, &Room.m_Scene });
+    const RefPtr<ConstantBufferView> SceneView = Owner.CreateConstantBufferView(*SceneBuffer, 0);
+    const HalfShadow Half(Owner, List);
+    const RefPtr<PipelineState> Reader = Owner.CreatePipelineState(Compile(Owner, StageMask_Compute, kVolumeShader, "Read"));
+    const RefPtr<Buffer> Row = Owner.CreateBuffer({ BufferFlag_ShaderResource | BufferFlag_UnorderedAccess, Pass::kWidth * sizeof(float), 1,
+                                                    nullptr, sizeof(float), BufferMemory::Default });
+
+    Pass Volume;
+    CHECK(Volume.Initialize(Owner, ResidentShaders));
+
+    const auto ReadRow = [&](void)
+    {
+        const auto Set = RefPtr<DescriptorSet>::Adopt(new DescriptorSet());
+        Set->SetTexture(0, StageMask_Compute, Volume.GetResult());
+        Set->SetOutput(0, StageMask_Compute, Owner.CreateUnorderedAccessView(*Row));
+        List.SetPipelineState(*Reader);
+        List.SetDescriptorSet(*Set);
+        List.Dispatch(Pass::kWidth, 1, 1);
+        List.ResetDescriptorSet(*Set);
+
+        const std::vector<uint32_t> Numbers = ReadNumbers(Owner, List, *Row);
+        std::vector<float> Result(Numbers.size());
+        std::transform(Numbers.begin(), Numbers.end(), Result.begin(), [](uint32_t Bits) { return std::bit_cast<float>(Bits); });
+
+        return Result;
+    };
+
+    // Of the five columns round a cell, so many are to the right of the middle. The shader adds up 125 cells, but begins to count at 1:
+    // it divides by 126, so that not even full sun is quite 1.
+    const auto GetLit = [](uint32_t Column)
+    {
+        return static_cast<float>(std::clamp(static_cast<int32_t>(Column) - static_cast<int32_t>(Pass::kWidth) / 2 + 3, 0, 5)) * 25.0f /
+               126.0f;
+    };
+
+    Volume.Record(List, SceneView, Room.m_Scene, Half.m_Views, 0);
+    const std::vector<float> First = ReadRow();
+    Volume.Record(List, SceneView, Room.m_Scene, {}, 1);
+    const std::vector<float> Second = ReadRow();
+    float Worst = 0.0f;
+
+    for (uint32_t Column = 0; Column < Pass::kWidth; ++Column)
+    {
+        Worst = std::max(Worst, std::abs(First[Column] - GetLit(Column)));
+        Worst = std::max(Worst, std::abs(Second[Column] - (GetLit(Column) * kKept + GetLit(Pass::kWidth) * (1.0f - kKept))));
+    }
+
+    printf("shadow volume: %.3f %.3f %.3f %.3f across the border, at most %.4f beside the formula\n", First[38], First[39], First[40],
+           First[41], Worst);
+    CHECK(Worst < 1.5f * kStep);
+}
+
 /** @brief A PACK of the game's with its shaders and nothing else. */
 static std::unique_ptr<tp::res::ResourcePack> LoadShaders(tp::res::AssetArchive& Archive, const char* Name)
 {
@@ -1726,6 +2021,8 @@ static void TestWithGame(const char* GameFolder)
                 TestOcclusion(Graphics.GetDevice(), *List, Chain.GetExchange(), Chain.GetEffects(), *Resident);
                 TestReflections(Graphics.GetDevice(), *List, Chain.GetExchange(), *Renderer, *Resident);
                 TestFogs(Graphics.GetDevice(), *List, Chain.GetExchange(), *Resident);
+                TestVolumeFog(Graphics.GetDevice(), *List, Chain.GetExchange(), *Renderer, *Effects);
+                TestShadowVolume(Graphics.GetDevice(), *List, *Resident);
             }
 
             tp::gx::GxCentral::GetInstance().Finalize();

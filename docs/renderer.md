@@ -706,13 +706,33 @@ the sun as well.
 | a cube map | over the sky, too |
 
 - `PassDistortionTransparent` gets no fogs either. Ours tells the materials nothing of the two fogs with a picture as long as the picture is missing.
+- **The height fog has no end below**: only the density at the camera is held at the one of its height, not that along the ray. A deep sea floor is
+  covered completely; the game shows it only through water.
 - With a fog and a height fog, one shader does both; the result is the same as one after the other (computed).
 - **The switches of the fog and of the height fog do nothing**: the nodes are made visible once (0x140072E40), and only copies read the switches (0x1400FF5DC, 0x140369DA0;
   read, that there is no other reader is inferred). 39 of the 76 stages have the fog's switch off (measured). The first layer of the height fog is on in 74 stages.
 - `System`'s slot 20, 0x1407E5B60, hands seven things to materials that apply the fogs themselves: which fogs there are, the same with none for
   `rs_fresnel_distortion`, the constants of the four, and the cube map (read).
 
-In C++: `src/libtp/rs/PassSsao*`, `PassSSAOComposite.*`, `PassSsr*`, `PassFog.*`, `FogConstants.*`, `src/game/StageFogs.*`.
+### 9.4 Light in the air
+
+`PassVolumeFog` 0x1408BCEA0 (read) runs behind the two DepthOut passes, so in front of most of what is seen through. 40 of the 76 stages have it (measured).
+
+1. **Ray March**, at a quarter of the size: 64 steps from the near plane, the first ones short: (i / 63)^2 * range. A step in the sun adds
+   colour * step * scattering * the phase function of Henyey and Greenstein (times pi / 4) for the angle to the sun. The sum is divided by 64. One shader for
+   each number of shadow maps, 0 to 4; the start is moved a little in a pattern of 4 x 4 pixels.
+2. Two **blurs** over 17 pixels. The shader wants the depth in the alpha, to stop where it jumps, but the target is R11G11B10_FLOAT and has none: it
+   is a plain blur. The middle pixel counts twice (read, and measured with our run of it).
+3. **Upscale Blur** adds the result to the light. Nothing is taken away from what lies behind the air.
+
+The colour counts as it is stored: the game takes it to the power of 2.2 (0x1407EF35D), the pass to the power of 1 / 2.2 (0x1408BD2C3).
+
+`PassShadowVolumeTexture` 0x1408C9DC0 (read) is something else, in spite of the name: 80 x 45 x 32 cells from 0.1 m to 32.1 m, one shadow lookup each, a blur over
+5 x 5 x 5 cells, and 85 % of the last frame. It runs first in the frame, so with the shadow maps of the last one. The blur divides by 126 instead of 125.
+System hands it to the effects (0x1407E7BA9), which are not built; `PassVolumeFog` does not read it.
+
+In C++: `src/libtp/rs/PassSsao*`, `PassSSAOComposite.*`, `PassSsr*`, `PassFog.*`, `FogConstants.*`, `PassVolumeFog.*`, `PassShadowVolumeTexture.*`,
+`src/game/StageFogs.*`.
 
 ---
 
