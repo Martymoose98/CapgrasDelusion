@@ -2,7 +2,6 @@
 
 #include <array>
 #include <cstdint>
-#include <memory>
 #include <span>
 
 #include "libtp/gx/ConeShape.h"
@@ -56,7 +55,7 @@ public:
         rhi::RefPtr<rhi::TextureView> m_ProbeIndirection;
         std::array<rhi::RefPtr<rhi::TextureView>, 3> m_ProbeCoefficients;
 
-        std::span<const std::unique_ptr<gx::SceneSpotLight>> m_SpotLights;
+        std::span<const gx::SceneSpotLight* const> m_SpotLights;
 
         bool m_bHasSun = false;
         bool m_bHasSky = false;

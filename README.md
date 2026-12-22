@@ -79,6 +79,8 @@ The game's folder, as the programs want it, is the one with the game's `.exe` an
 
 ### `capgras`, the game's own program in the making
 
+After the build it is `build/Release/capgras.exe`. The examples leave the folder out: write the whole path, or go there first.
+
 It plays the start-up logos and comes to the main menu; any button skips a logo. `--start menu` goes straight there, and `--language`
 takes another one than your save or Windows has (jp, en, fr, de, it, es, cs, ct, kr):
 

@@ -77,6 +77,7 @@ public:
     /** @brief As a map begins: 0x1403F4160 with 1 (read). */
     void SetAllGroupsOn(void) noexcept { m_GroupsOn = kAllGroups; }
 
+    uint16_t GetGroupsOn(void) const noexcept { return m_GroupsOn; }
     bool IsGroupOn(uint8_t Group) const noexcept { return (m_GroupsOn & (1u << Group)) != 0; }
 
     const std::vector<PointLight>& GetPointLights(void) const noexcept { return m_PointLights; }

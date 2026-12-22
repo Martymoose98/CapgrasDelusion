@@ -1,0 +1,195 @@
+#include "game/BackgroundScene.h"
+
+#include <algorithm>
+#include <array>
+#include <iterator>
+
+#include "capgras/Log.h"
+#include "libtp/gi/ResEnlightenLightmapUV.h"
+#include "libtp/gx/GxRenderSystem.h"
+#include "libtp/rs/MaterialPassInitializers.h"
+
+using tp::gx::SceneMesh;
+
+SceneMesh* BackgroundScene::AddMesh(const tp::res::ResourcePack& Pack, std::span<const tp::K_MATH::CMatrix> Worlds,
+                                    SceneMesh::Kind MeshKind, const tp::gx::MeshLightmap* Lightmap)
+{
+    auto Mesh = std::make_unique<SceneMesh>();
+
+    if (!Mesh->Initialize(tp::gx::GxRenderSystem::GetInstance().GetDevice(), Pack, Worlds, MeshKind, Lightmap))
+    {
+        capgras::Log("%s cannot be drawn", Pack.GetName().GetText());
+        return nullptr;
+    }
+
+    m_Box.Add(Mesh->GetWorldBox());
+    m_Meshes.push_back(std::move(Mesh));
+
+    return m_Meshes.back().get();
+}
+
+void BackgroundScene::CollectMeshes(void)
+{
+    const BgManager& Background = BgManager::GetInstance();
+    const tp::res::ResourcePack* Lighting = Background.GetLighting();
+    size_t LightmapCount = 0;
+
+    for (const std::unique_ptr<BgManager::StaticMesh>& Source : Background.GetStaticMeshes())
+    {
+        tp::gx::MeshLightmap Lightmap;
+        const bool HasLightmap = Lighting != nullptr && tp::gi::FindMeshLightmap(*Lighting, Source->m_Id, Lightmap);
+        LightmapCount += HasLightmap ? 1 : 0;
+
+        if (SceneMesh* Mesh = AddMesh(*Source->m_Pack, { &Source->m_World, 1 }, SceneMesh::Kind::Fixed, HasLightmap ? &Lightmap : nullptr))
+        {
+            m_SwitchedMeshes.push_back({ Mesh, Source.get(), 0 });
+        }
+    }
+
+    for (const auto& [Hash, Source] : Background.GetInstancedMeshes())
+    {
+        std::vector<tp::K_MATH::CMatrix> Worlds;
+        std::transform(Source.m_Instances.begin(), Source.m_Instances.end(), std::back_inserter(Worlds),
+                       [](const BgManager::InstancedMesh::Instance& Place) { return Place.m_World; });
+
+        AddMesh(*Source.m_Pack, Worlds, SceneMesh::Kind::Instanced, nullptr);
+    }
+
+    std::array<size_t, static_cast<size_t>(tp::rs::MaterialPass::Count)> PartCounts = {};
+
+    for (const std::unique_ptr<SceneMesh>& Mesh : m_Meshes)
+    {
+        for (uint32_t Pass = 0; Pass < PartCounts.size(); ++Pass)
+        {
+            PartCounts[Pass] += Mesh->GetPartCount(Pass);
+        }
+    }
+
+    const auto CountOf = [&PartCounts](tp::rs::MaterialPass Pass) { return PartCounts[static_cast<size_t>(Pass)]; };
+    capgras::Log("the level: %zu meshes from (%.1f %.1f %.1f) to (%.1f %.1f %.1f), %zu with a lightmap; draws: G-buffer %zu, transparent %zu, "
+                 "distorting %zu",
+                 m_Meshes.size(), m_Box.m_Min.m_X, m_Box.m_Min.m_Y, m_Box.m_Min.m_Z, m_Box.m_Max.m_X, m_Box.m_Max.m_Y, m_Box.m_Max.m_Z,
+                 LightmapCount, CountOf(tp::rs::MaterialPass::GBuffer), CountOf(tp::rs::MaterialPass::Transparent),
+                 CountOf(tp::rs::MaterialPass::Distortion));
+}
+
+void BackgroundScene::AddShadowLight(const SpotLight& Source)
+{
+    tp::gx::SpotLightDescription Description;
+    Description.m_Position = Source.m_Position;
+    Description.m_Direction = Source.m_Direction;
+    std::copy_n(Source.m_Color, std::size(Description.m_Color), Description.m_Color);
+    Description.m_Range = Source.m_Range;
+    Description.m_Intensity = Source.m_Intensity;
+    Description.m_InnerAngle = Source.m_InnerAngle;
+    Description.m_OuterAngle = Source.m_OuterAngle;
+    Description.m_ConstantBias = Source.m_ConstantBias;
+    Description.m_SlopeScaleBias = Source.m_SlopeScaleBias;
+    Description.m_NormalOffsetScale = Source.m_NormalOffsetScale;
+    Description.m_CameraBias = Source.m_CameraBias;
+    Description.m_MapSize = Source.m_ShadowMapSize;
+
+    auto Light = std::make_unique<tp::gx::SceneSpotLight>();
+
+    if (Light->Initialize(tp::gx::GxRenderSystem::GetInstance().GetDevice(), Description))
+    {
+        m_ShadowLights.push_back({ std::move(Light), Source.m_Group });
+    }
+}
+
+void BackgroundScene::CollectLamps(void)
+{
+    const CLightMan& Lights = CLightMan::GetInstance();
+    m_Lamps.clear();
+    m_SpotLights.clear();
+    m_GroupsOn = Lights.GetGroupsOn();
+
+    for (const PointLight& Source : Lights.GetPointLights())
+    {
+        if (!Lights.IsGroupOn(Source.m_Group))
+        {
+            continue;
+        }
+
+        tp::rs::GroupLight& Lamp = m_Lamps.emplace_back();
+        Lamp.m_Position = Source.m_Position;
+        std::copy_n(Source.m_Color, std::size(Lamp.m_Color), Lamp.m_Color);
+        Lamp.m_Range = Source.m_Range;
+        Lamp.m_Intensity = Source.m_Intensity;
+    }
+
+    for (const SpotLight& Source : Lights.GetSpotLights())
+    {
+        if (Source.m_bCastsShadow || !Lights.IsGroupOn(Source.m_Group))
+        {
+            continue;
+        }
+
+        tp::rs::GroupLight& Lamp = m_Lamps.emplace_back();
+        Lamp.m_Position = Source.m_Position;
+        Lamp.m_Direction = Source.m_Direction;
+        std::copy_n(Source.m_Color, std::size(Lamp.m_Color), Lamp.m_Color);
+        Lamp.m_Range = Source.m_Range;
+        Lamp.m_Intensity = Source.m_Intensity;
+        Lamp.m_InnerAngle = Source.m_InnerAngle;
+        Lamp.m_OuterAngle = Source.m_OuterAngle;
+        Lamp.m_bIsSpot = true;
+    }
+
+    for (const ShadowLight& Light : m_ShadowLights)
+    {
+        if (Lights.IsGroupOn(Light.m_Group))
+        {
+            m_SpotLights.push_back(Light.m_Light.get());
+        }
+    }
+}
+
+void BackgroundScene::Collect(void)
+{
+    CollectMeshes();
+
+    for (const SpotLight& Source : CLightMan::GetInstance().GetSpotLights())
+    {
+        if (Source.m_bCastsShadow)
+        {
+            AddShadowLight(Source);
+        }
+    }
+
+    CollectLamps();
+    capgras::Log("the level: %zu lamps are on, and %zu with a shadow", m_Lamps.size(), m_SpotLights.size());
+}
+
+void BackgroundScene::Update(void)
+{
+    for (SwitchedMesh& Switched : m_SwitchedMeshes)
+    {
+        if (Switched.m_SwitchCount != Switched.m_pSource->m_Switches.size())
+        {
+            Switched.m_SwitchCount = Switched.m_pSource->m_Switches.size();
+            Switched.m_pMesh->SetPartVisibility([&Switched](const char* PartName) { return Switched.m_pSource->GetPart(PartName); });
+        }
+    }
+
+    if (m_GroupsOn != CLightMan::GetInstance().GetGroupsOn())
+    {
+        CollectLamps();
+    }
+}
+
+void BackgroundScene::Clear(void)
+{
+    m_SwitchedMeshes.clear();
+    m_Meshes.clear();
+    m_SpotLights.clear();
+    m_ShadowLights.clear();
+    m_Lamps.clear();
+    m_Box = {};
+}
+
+void BackgroundScene::SetLamps(tp::rs::SceneLights& Lights) const noexcept
+{
+    Lights.m_Lamps = m_Lamps;
+    Lights.m_SpotLights = m_SpotLights;
+}
