@@ -145,7 +145,7 @@ capgras --game "<game folder>" --start menu --language jp
 | the home menu: things, weapons, healing | P | Start | |
 | the large map | M | Back | |
 | writes into the log where the player stands (ours, for reporting faults) | F9 | | |
-| with `--view`: the parts of the picture, one by one, and the finished one (ours) | F1 to F7, F8 | | |
+| the parts of the picture, one by one, and the finished one (ours) | F1 to F7, F8 | | |
 
 If you have played the game on this PC, the title takes the language, the buttons, the keys and the endings from your save. The game's own
 save file is only read, never written, and `--save none` leaves it alone. What you save here goes into a folder of this program's own,

@@ -550,8 +550,8 @@ void LevelViewTask::ChoosePicture(void) noexcept
 {
     const tp::hid::Keyboard& Keys = InputManager::GetInstance().GetKeyboard();
 
-    // Whoever plays hits a digit by mistake, and the light is gone: then it is F1 to F8.
-    const bool IsPlayed = IsPlaying();
+    // Whoever plays hits a digit by mistake, and the light is gone: then it is F1 to F8, also in a game that the title has begun.
+    const bool IsPlayed = m_bFollowsGame || IsPlaying();
     const uint32_t First = IsPlayed ? 1 : 0;
     const uint32_t FirstKey = static_cast<uint32_t>(IsPlayed ? KeyCode::F1 : KeyCode::Digit0);
 
@@ -935,10 +935,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         }
     }
 
-    if (!m_bFollowsGame)
-    {
-        ChoosePicture();
-    }
+    ChoosePicture();
 
     if (m_bHasFreeCamera)
     {

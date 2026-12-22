@@ -33,6 +33,7 @@
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
+#include "game/CActorModelBase.h"
 #include "game/CollisionWorld.h"
 #include "game/GameApplication.h"
 #include "game/GameDifficult.h"
@@ -462,8 +463,12 @@ protected:
                 {
                     if (const CollisionHit Hit = CollisionWorld::GetInstance().CheckLine(From, From + Way, ToMask(Group)); Hit.m_bHit)
                     {
-                        capgras::Log("  %.1f up, towards %.1f,%.1f: group %d at %.2f,%.2f,%.2f, instance 0x%08X", Height, Way.m_X, Way.m_Z,
-                                     static_cast<int32_t>(Group), Hit.m_Point.m_X, Hit.m_Point.m_Y, Hit.m_Point.m_Z, Hit.m_Instance);
+                        const auto* const pOwner =
+                            dynamic_cast<const CActorModelBase*>(CActor::Find({ Hit.m_Owner.m_Index, Hit.m_Owner.m_Serial }));
+                        const std::string Whose = pOwner != nullptr ? pOwner->GetModelName() : "the level";
+
+                        capgras::Log("  %.1f up, towards %.1f,%.1f: group %d at %.2f,%.2f,%.2f, instance 0x%08X of %s", Height, Way.m_X, Way.m_Z,
+                                     static_cast<int32_t>(Group), Hit.m_Point.m_X, Hit.m_Point.m_Y, Hit.m_Point.m_Z, Hit.m_Instance, Whose.c_str());
                     }
                 }
             }
