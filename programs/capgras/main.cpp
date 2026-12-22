@@ -28,6 +28,7 @@
 #include "game/CTitleTask.h"
 #include "game/GameApplication.h"
 #include "game/GameDifficult.h"
+#include "game/GameOverScreen.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
 #include "game/LoadingScreen.h"
@@ -269,6 +270,7 @@ public:
         LoadingScreen::GetInstance().SetLanguage(ChooseLanguage(Chosen, Saves));
         m_Name.SetLanguage(ChooseLanguage(Chosen, Saves));
         m_SaveMenu.SetLanguage(ChooseLanguage(Chosen, Saves));
+        m_GameOver.SetLanguage(ChooseLanguage(Chosen, Saves));
         m_Name.SetTypedText({ Chosen.m_TypedText.begin(), Chosen.m_TypedText.end() });
 
         if (const SystemSaveData* const pSystem = Saves.GetSystemData())
@@ -377,8 +379,9 @@ protected:
         Tasks.Add(m_Level, kViewPriority, true, GameLoopTask::Group::Game);
         Tasks.Add(LoadingScreen::GetInstance(), kLoadingPriority, true, GameLoopTask::Group::Game);
 
-        // The mail boxes are also in a map that is only looked at.
+        // One can also save and die in a map that is only looked at.
         UIManager::GetInstance().Register(UIManager::Menu::Saveload, m_SaveMenu);
+        UIManager::GetInstance().Register(UIManager::Menu::GameOver, m_GameOver);
 
         if (IsPlayed())
         {
@@ -400,6 +403,11 @@ protected:
         if (!m_SaveMenu.IsClosed())
         {
             return m_SaveMenu.IsListening();
+        }
+
+        if (!m_GameOver.IsClosed())
+        {
+            return m_GameOver.IsListening();
         }
 
         return m_Name.IsClosed() ? !IsPlayed() || CScriptMan::GetInstance().GetGame().IsRunning() : m_Name.IsListening();
@@ -501,6 +509,7 @@ private:
     TitleScreen m_Title;
     NameInputScreen m_Name{ InputManager::GetInstance() };
     SaveMenuScreen m_SaveMenu{ InputManager::GetInstance() };
+    GameOverScreen m_GameOver{ InputManager::GetInstance() };
     uint64_t m_DrawnLayers = 0;
     uint64_t m_ShownFrames = 0;
     size_t m_NextKey = 0; // of the command line

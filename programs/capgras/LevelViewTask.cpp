@@ -325,7 +325,14 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
 
         if (Step.m_Life)
         {
+            static constexpr int32_t kPlayerDied = 210; // to the map's script, which the game's own end of the player will send
+
             GameProgress::GetInstance().SetLife(*Step.m_Life);
+
+            if (*Step.m_Life <= 0)
+            {
+                ScriptCallbacks::GetInstance().AnnounceMessage(kPlayerDied);
+            }
         }
 
         const snow::ActorPlayable& Player = *snow::PlayableManager::GetInstance().GetPlayer();

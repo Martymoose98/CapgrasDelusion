@@ -760,6 +760,10 @@ add_library(game STATIC
     src/game/GameDifficult.h
     src/game/GameMenus.cpp
     src/game/GameMenus.h
+    src/game/GameOverMenu.cpp
+    src/game/GameOverMenu.h
+    src/game/GameOverScreen.cpp
+    src/game/GameOverScreen.h
     src/game/GameProgress.cpp
     src/game/GameProgress.h
     src/game/GameRandom.cpp

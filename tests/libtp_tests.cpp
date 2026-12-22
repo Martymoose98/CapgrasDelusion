@@ -49,6 +49,7 @@
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
+#include "game/GameOverMenu.h"
 #include "game/GameSaveDataManager.h"
 #include "game/GroundMaterials.h"
 #include "game/InfoWindow.h"
@@ -3822,6 +3823,102 @@ static void TestSaveMenu(void)
     CHECK(MakePlayTimeText(3661.9) == "01:01:01" && MakePlayTimeText(1.0e9) == "99:59:59" && MakePlayTimeText(-1.0) == "00:00:00");
 }
 
+/** @brief The menu after the player's death without its pictures. */
+class FakeGameOverView final : public GameOverView
+{
+public:
+    void SetChosen(int32_t Button, bool IsChosen) override { m_Chosen = IsChosen ? Button : m_Chosen; }
+    void PlayEnter(int32_t Button) override { m_Entered = Button; }
+    int32_t FindButtonAt(float, float Y) const override { return static_cast<int32_t>(Y); }
+    void OpenQuestion(void) override { m_bIsQuestionOpen = true; }
+    bool IsQuestionOpen(void) const override { return m_bIsQuestionOpen; }
+    bool HasSaidYes(void) const override { return m_bSaysYes; }
+    void PlaySe(GameOverSound Sound) override { m_Sounds.push_back(Sound); }
+    void Close(void) override { m_bIsClosed = true; }
+    bool IsGone(void) const override { return m_bIsClosed && m_bCanGo; }
+
+    std::vector<GameOverSound> m_Sounds;
+    int32_t m_Chosen = -1;
+    int32_t m_Entered = -1;
+    bool m_bIsQuestionOpen = false;
+    bool m_bSaysYes = false;
+    bool m_bIsClosed = false;
+    bool m_bCanGo = true;
+};
+
+static void TestGameOver(void)
+{
+    using Menu = GameOverRootSequence;
+
+    static constexpr float kFrame = 1.0f / 60.0f;
+    static constexpr int32_t kHalfSecond = 30;
+
+    const auto Press = [](Menu& Pressed, uint8_t MenuInput::*Button)
+    {
+        MenuInput Input;
+        Input.m_bIsActive = true;
+        Input.*Button = BUTTON_PRESSED | BUTTON_HELD;
+        Pressed.Update(Input, kFrame);
+        Pressed.Update({}, kFrame);
+    };
+
+    const auto Wait = [](Menu& Waiting, int32_t Frames)
+    {
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            Waiting.Update({}, kFrame);
+        }
+    };
+
+    // Going on is chosen at first. Cancelling does nothing, and the answer comes when the picture is gone.
+    FakeGameOverView FirstView;
+    FirstView.m_bCanGo = false;
+    Menu First(FirstView);
+    CHECK(First.GetResult() == Menu::Result::None && !First.IsChoosing());
+    First.Start();
+    CHECK(FirstView.m_Chosen == 0 && First.IsChoosing());
+    Press(First, &MenuInput::m_PadCancel);
+    CHECK(First.IsChoosing());
+    Press(First, &MenuInput::m_PadDecide);
+    CHECK(FirstView.m_Entered == 0 && !FirstView.m_bIsQuestionOpen && !FirstView.m_bIsClosed);
+    Wait(First, kHalfSecond);
+    CHECK(FirstView.m_bIsClosed && First.GetResult() == Menu::Result::None);
+    FirstView.m_bCanGo = true;
+    Wait(First, 1);
+    CHECK(First.GetResult() == Menu::Result::Again);
+
+    // Leaving is asked about. No leads back to the buttons.
+    FakeGameOverView SecondView;
+    Menu Second(SecondView);
+    Second.Start();
+    Press(Second, &MenuInput::m_KeyDown); // the buttons stand side by side
+    CHECK(SecondView.m_Chosen == 0 && SecondView.m_Sounds.empty());
+    Press(Second, &MenuInput::m_KeyRight);
+    CHECK(SecondView.m_Chosen == 1 && (SecondView.m_Sounds == std::vector<GameOverSound>{ GameOverSound::Cursor }));
+    Press(Second, &MenuInput::m_KeyDecide);
+    CHECK(SecondView.m_bIsQuestionOpen && SecondView.m_Entered == -1);
+    SecondView.m_bIsQuestionOpen = false;
+    Wait(Second, 1);
+    CHECK(Second.IsChoosing());
+    Press(Second, &MenuInput::m_KeyDecide);
+    SecondView.m_bSaysYes = true;
+    SecondView.m_bIsQuestionOpen = false;
+    Wait(Second, kHalfSecond + 3);
+    CHECK(SecondView.m_Entered == 1 && Second.GetResult() == Menu::Result::Title);
+
+    // The mouse chooses and takes the button that is under it.
+    FakeGameOverView ThirdView;
+    Menu Third(ThirdView);
+    Third.Start();
+    MenuInput Mouse;
+    Mouse.m_bIsActive = true;
+    Mouse.m_bHasMouseMoved = true;
+    Mouse.m_MouseY = 1.0f;
+    Mouse.m_MouseLeft = BUTTON_PRESSED;
+    Third.Update(Mouse, kFrame);
+    CHECK(ThirdView.m_Chosen == 1 && ThirdView.m_bIsQuestionOpen);
+}
+
 /** @brief A mail box can be used on its map once the script says so, by whoever stands before it and looks at it. */
 static void TestFlagPoints(void)
 {
@@ -6759,6 +6856,7 @@ int main(void)
     TestSaveData();
     TestSaveFolder();
     TestSaveMenu();
+    TestGameOver();
     TestFlagPoints();
     TestInput();
     TestFont();

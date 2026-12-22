@@ -111,7 +111,18 @@ saves without the player. `_BackupSaveData`, which most maps use, is a copy in m
 "Continue" loads a file and begins the game at its map. As the entrance is a mail box's number, the player stands before that box
 (0x140414AE0, read).
 
-## 6. How far the rebuilt one is
+## 6. When the player dies
+
+The map's script decides what follows. Most of them ask for the function `LIB_GameOver` of the library when the player (number 5999) sends
+the message 210. In a scene of the story it gives all life back and nothing else happens. Otherwise it fades out for five seconds, goes back
+to the last copy of the progress (`_RestoreSaveData`), gives all life and magic back and opens the menu number 14 (`_StartGameOver`,
+0x140708120, read).
+
+`GameOverRootSequence` (0x1404534E0) has two buttons. "Continue" begins the same map again, "Exit" asks first and leads to the title. So
+where the player goes on depends on when the script made its copy with `_BackupSaveData`: most maps do when they begin, the prologue also at
+six points on its way, so that nobody has to fight all of it again.
+
+## 7. How far the rebuilt one is
 
 Built: the two scripts run as they are, with the title, the difficulty, a new game, the maps one after the other, and the way back to the
 title. The question for the name takes what is typed, also what Windows' own input methods write; the game's window for those and
