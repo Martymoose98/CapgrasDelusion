@@ -631,6 +631,14 @@ static void SetModeActions(ActionCommandExecutorBase& Executor, const ActionComm
     GetActor(Executor).SetModeActions(pPrefix != nullptr ? pPrefix : "", static_cast<BodyUse>(New.m_BodyUse), New.m_bGoesOn != 0);
 }
 
+static void SetVerticalSpeed(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    static constexpr float kSecondsPerFrame = 1.0f / 60.0f; // 0.016666668 in retail
+
+    const auto& Wanted = Command.As<command::VerticalSpeed>();
+    GetActor(Executor).SetVerticalSpeed(Wanted.m_Speed, static_cast<float>(Wanted.m_Frames) * kSecondsPerFrame, Wanted.m_bOnlyInAir != 0);
+}
+
 static void ForceMove(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
     GetActor(Executor).SetMoveSetting(static_cast<MoveSetting>(Command.As<command::ForceMoveType>().m_MoveType));
@@ -779,6 +787,7 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::WaitForBlend::kType] = &WaitForBlend;
     Handlers[command::MotionNALL::kType] = &SetRootMotion;
     Handlers[command::SpeedControl::kType] = &SetSpeedFactor;
+    Handlers[command::VerticalSpeed::kType] = &SetVerticalSpeed;
     Handlers[command::RunnerMoveType::kType] = &SetSpeedDirection;
     Handlers[command::ForceMoveType::kType] = &ForceMove;
     Handlers[command::ModeActions::kType] = &SetModeActions;

@@ -175,6 +175,14 @@ public:
         return State;
     }
 
+    void ReleaseAll(void) noexcept
+    {
+        for (std::atomic<uint64_t>& Word : m_Words)
+        {
+            Word.store(0, std::memory_order_relaxed);
+        }
+    }
+
 private:
     static constexpr size_t kWordBits = 64;
     static constexpr size_t kWordCount = kKeyCount / kWordBits;
@@ -229,6 +237,14 @@ Keyboard::RawDevice* InitializeKeyboard(void)
     }
 
     return s_Keyboard.get();
+}
+
+void SetKeyboardWindowActive(bool IsActive) noexcept
+{
+    if (!IsActive && s_Keyboard != nullptr)
+    {
+        s_Keyboard->ReleaseAll();
+    }
 }
 
 } // namespace tp::hid

@@ -132,6 +132,9 @@ public:
     float GetRiseSpeed(void) const noexcept { return m_RiseSpeed; }
     void SetRiseSpeed(float Speed) noexcept { m_RiseSpeed = Speed; }
 
+    /** @brief From an action: up so fast from now on, and for so many seconds nothing changes it. 0x140562550 (read). */
+    void SetVerticalSpeed(float Speed, float Seconds, bool IsOnlyInAir) noexcept;
+
     /** @brief How long it has not stood on anything, how far down it has come in that time, and whether it has just landed. */
     float GetAirTime(void) const noexcept { return m_AirTime; }
     float GetFallDepth(void) const noexcept { return m_FallDepth; }
@@ -366,6 +369,9 @@ public:
     /** @brief The speed over the ground grows or shrinks. 0x14066EE70 (read). */
     tp::K_MATH::CVector UpdateSpeed(float Seconds) noexcept;
 
+    /** @brief Neither up nor down any more, and as if it had not fallen. 0x140670C60 (read). */
+    void StopRise(void) noexcept;
+
     /** @brief The part of the way that goes up. 0x14066ECA0 (read). */
     float UpdateRise(float Seconds) noexcept;
 
@@ -430,6 +436,15 @@ private:
     StateActionGlobal m_GlobalState;                             // +0x161F8
     std::unique_ptr<StateActionBase> m_pState;                   // +0x16200, and the next one
     std::unique_ptr<StateActionBase> m_pNextState;               // +0x16208
+    /** @brief What command::VerticalSpeed leaves behind for some frames. */
+    struct HeldRise
+    {
+        float m_Speed = 0.0f;
+        float m_Seconds = 0.0f;
+        bool m_bOnlyInAir = false;
+    };
+
+    HeldRise m_HeldRise;
     std::array<float, kRateCount> m_Rates;                       // +0x601E0, there with twelve parts each: the one of the action,
     std::array<float, kRateCount> m_FrameRates;                  // and those of a frame
     StickInput m_RawStick;                                       // +0x15DF8

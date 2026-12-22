@@ -128,4 +128,10 @@ private:
  */
 Keyboard::RawDevice* InitializeKeyboard(void);
 
+/**
+ * @brief When the window is no longer the active one, no key is down. Ours: the hook does not hear of a key that goes up in another
+ * window, so in retail Alt stays down after Alt+Tab (inferred), and Alt is the key that makes the player walk slowly.
+ */
+void SetKeyboardWindowActive(bool IsActive) noexcept;
+
 } // namespace tp::hid

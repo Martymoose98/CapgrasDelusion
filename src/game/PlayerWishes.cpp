@@ -271,7 +271,7 @@ bool ActorPlayable::DecideBlow(Wish Which)
     Key.m_DodgeSide = AttackKey::kNoSide;
 
     // Not built: out of a turn on the run.
-    if (!Controller.m_bGuardIsForgotten && dynamic_cast<const StateActionJustGuard*>(GetState()) != nullptr)
+    if (!Controller.m_bActsAsUsual && dynamic_cast<const StateActionJustGuard*>(GetState()) != nullptr)
     {
         Key.m_Situation = Situation::JustGuard;
     }
@@ -348,7 +348,7 @@ void ActorPlayable::DecideMoving(void)
 
 bool ActorPlayable::IsInAttack(void) const noexcept
 {
-    return dynamic_cast<const StateActionAttack*>(GetState()) != nullptr && !GetController().m_bMagicAsUsual;
+    return dynamic_cast<const StateActionAttack*>(GetState()) != nullptr && !GetController().m_bActsAsUsual;
 }
 
 /** @brief What a magic is called in the names of actions. 0x14063DA90 (read). */

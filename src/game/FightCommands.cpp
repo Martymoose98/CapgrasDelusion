@@ -132,10 +132,6 @@ bool RaiseFightFlag(ActorActionBody& Actor, const command::RaiseFlag& Raised) no
         Controller.m_bGuardsInTime = Raised.m_Flag == Flags::Flag_GuardsInTime;
         break;
 
-    case Flags::Flag_ForgetsGuard:
-        Controller.m_bGuardIsForgotten = true;
-        break;
-
     case Flags::Flag_StopsTime:
     case Flags::Flag_PushesAttacker:
         Actor.TellState(Raised.m_Flag);
@@ -151,8 +147,8 @@ bool RaiseFightFlag(ActorActionBody& Actor, const command::RaiseFlag& Raised) no
         Controller.m_DodgeSide = 0;
         break;
 
-    case Flags::Flag_MagicAsUsual:
-        Controller.m_bMagicAsUsual = true;
+    case Flags::Flag_ActsAsUsual:
+        Controller.m_bActsAsUsual = true;
         break;
 
     case Flags::Flag_KeepsTarget:

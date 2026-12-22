@@ -1,6 +1,8 @@
 #include "libtp/fwk/ActionCommandExecutor.h"
 
+#include <array>
 #include <cstdio>
+#include <utility>
 
 #include "capgras/Log.h"
 #include "libtp/fnd/Hash.h"
@@ -112,6 +114,17 @@ void ActionCommandExecutorBase::CarryOut(const ActionCommand& Command)
     if (Command.m_Type < m_Handlers.size() && m_Handlers[Command.m_Type] != nullptr)
     {
         m_Handlers[Command.m_Type](*this, Command);
+
+        return;
+    }
+
+    // Ours: retail has a handler for every type.
+    static constexpr uint32_t kTypes = 256;
+    static std::array<bool, kTypes> s_IsSaid = {};
+
+    if (bool& IsSaid = s_IsSaid[Command.m_Type % kTypes]; !std::exchange(IsSaid, true))
+    {
+        capgras::Log("not built yet: the action command of type %u", Command.m_Type);
     }
 }
 

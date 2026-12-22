@@ -9,7 +9,7 @@ void StateActionAttack::OnStart(void)
 {
     ActionStateController& Controller = m_Actor.GetController();
     TakeBody();
-    Controller.m_bMagicAsUsual = false;
+    Controller.m_bActsAsUsual = false;
     Controller.m_AttackBefore = Controller.m_LastAttack;
     Controller.m_LastAttack = m_Key;
 

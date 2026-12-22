@@ -77,7 +77,7 @@ struct ActionStateController
     MoveSetting m_Setting = MoveSetting::ByStick; // +0x3D0
     bool m_bOutOfJump = false;                    // +0x3B2, the next blow is AttackKey::Situation::Jump
     bool m_bIsMagicAction = false;                // +0x41E, the action belongs to a magic
-    bool m_bMagicAsUsual = false;                 // +0x3C0, in a blow, from its RaiseFlag::Flag_MagicAsUsual on
+    bool m_bActsAsUsual = false;                 // +0x3C0, from RaiseFlag::Flag_ActsAsUsual on: neither a blow nor a just guard
     bool m_bOutOfDodge = false;                   // +0x3C3, or Situation::Dodge
     int32_t m_DodgeSide = 0;                      // +0x3C4
     uint16_t m_MayBeCut = 0;                      // +0x3D4, a bit for each mode
@@ -85,7 +85,6 @@ struct ActionStateController
     bool m_bGuardsInTime = false;                 // +0x40C, a blow that comes now meets a guard just in time
     bool m_bGuardGoesOn = false;                  // +0x40D, a guard by a button that is still held begins in the middle
     bool m_bGuardWasHeld = false;                 // +0x40E, it was begun that way, and that is never just in time
-    bool m_bGuardIsForgotten = false;             // +0x3C0, a blow is no longer one out of a guard just in time
     ActionCancel m_Cancel;                        // +0x414
     GoOn m_GoOnAfter = GoOn::AsItWas;             // +0x420, left by the state that ends
     int32_t m_DodgedTo = kNoSide;                 // +0x42C, left by a dodge, for a guard that follows it
@@ -138,7 +137,7 @@ struct ActionStateController
         m_bGuardsInTime = false;
         m_bGuardGoesOn = false;
         m_bGuardWasHeld = false;
-        m_bGuardIsForgotten = false;
+        m_bActsAsUsual = false;
         m_Cancel.Clear();
     }
 };

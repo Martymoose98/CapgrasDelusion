@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "capgras/Log.h"
+#include "libtp/hid/Keyboard.h"
 #include "libtp/hid/Mouse.h"
 
 namespace tp::fwk::Win32
@@ -180,6 +181,7 @@ LRESULT CALLBACK Application::WindowProcedure(HWND hWindow, UINT Message, WPARAM
         {
             Self->OnDeactivate();
             hid::SetMouseWindowActive(false);
+            hid::SetKeyboardWindowActive(false);
         }
         else if (!IsMinimized)
         {

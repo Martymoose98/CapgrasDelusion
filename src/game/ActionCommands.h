@@ -370,6 +370,17 @@ struct MotionNALL
     uint8_t m_bAlongStick; // the way of the motion, but where the stick points
 };
 
+/** @brief How fast the actor goes up from now on. Class name from RTTI; 0x14067F200, 0x140562550 and 0x140556320 (read). */
+struct VerticalSpeed
+{
+    static constexpr uint32_t kType = 95;
+
+    uint32_t m_Type;
+    float m_Speed;        // metres a second; the blows in the air have 0
+    int32_t m_Frames;     // it is held for so long, 60 a second; 0: only given once
+    uint8_t m_bOnlyInAir;
+};
+
 /** @brief A factor for the numbers of RunnerSpec. 0x14067EEC0 (read). */
 struct SpeedControl
 {
@@ -767,7 +778,6 @@ struct RaiseFlag
         Flag_NoLongerRollsOver = 40,
         kPlainFlags = 41,
         Flag_StopRise = 44,
-        Flag_MagicAsUsual = 60,  // from here on magic is as if there were no blow. +0x3C0 of the controller
         Flag_MayJump = 45,
         Flag_MayNotJump = 46, // until the action is over
         Flag_NoDash = 49,
@@ -781,7 +791,7 @@ struct RaiseFlag
         Flag_GuardBeginsAnew = 57,
         Flag_GuardsInTime = 58, // from now on a blow is guarded at the right moment
         Flag_GuardsTooLate = 59,
-        Flag_ForgetsGuard = 60,   // no longer AttackKey::Situation::JustGuard
+        Flag_ActsAsUsual = 60,    // from here on no longer a blow, for magic, nor AttackKey::Situation::JustGuard. +0x3C0 of the controller
         Flag_StopsTime = 61,      // of a guard just in time: for a moment,
         Flag_PushesAttacker = 62, // and whoever has struck goes back
         Flag_Draws = 73,    // the action draws the weapon, also when it is cut short

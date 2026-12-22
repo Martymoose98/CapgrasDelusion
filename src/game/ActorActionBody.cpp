@@ -78,10 +78,26 @@ void ActorActionBody::StandStill(void) noexcept
 {
     m_Speed = {};
     m_LastStick = {};
+    StopRise();
+}
+
+void ActorActionBody::StopRise(void) noexcept
+{
     m_RiseSpeed = 0.0f;
     m_FallDepth = 0.0f;
     m_StuckTime = 0.0f;
     m_bHasLanded = false;
+}
+
+void ActorActionBody::SetVerticalSpeed(float Speed, float Seconds, bool IsOnlyInAir) noexcept
+{
+    m_HeldRise = { Speed, Seconds, IsOnlyInAir };
+
+    if (!IsOnlyInAir || m_AirTime > 0.0f)
+    {
+        StopRise();
+        m_RiseSpeed = Speed;
+    }
 }
 
 void ActorActionBody::SetLastingSpeedRate(float Value) noexcept
@@ -132,6 +148,7 @@ void ActorActionBody::OnActionStart(const char* Name) noexcept
     m_bActionSetsMove = false;
     m_bActionForbidsJump = false;
     m_Rates.fill(1.0f);
+    m_HeldRise = {};
     m_bBrakesAtOnce = false;
     m_GroundDirection = SpeedDirection::ByFacing;
     m_AirDirection = SpeedDirection::OfStage;
@@ -576,6 +593,11 @@ float ActorActionBody::UpdateRise(float Seconds) noexcept
 {
     static constexpr float kEarthGravity = -9.8f; // metres a second squared
     static constexpr float kFastestFall = -60.0f; // metres a second
+
+    if (m_HeldRise.m_Seconds > 0.0f)
+    {
+        SetVerticalSpeed(m_HeldRise.m_Speed, m_HeldRise.m_Seconds - Seconds, m_HeldRise.m_bOnlyInAir);
+    }
 
     const float Gravity = GetRate(Rate::Gravity) * kEarthGravity * m_pSpec->m_Gravity;
     m_RiseSpeed = std::max(Gravity * Seconds + m_RiseSpeed, kFastestFall);
