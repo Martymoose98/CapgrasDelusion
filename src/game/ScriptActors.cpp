@@ -1,3 +1,4 @@
+#include "game/CActorHasScript.h"
 #include "game/ScriptActors.h"
 
 #include <algorithm>
@@ -103,7 +104,8 @@ void ScriptActors::LoadModel(std::string_view Name)
     // A list in the program (0x141101BC0) says for 289 names in which folder they are; ours looks where the file is.
     static constexpr const char* kFolders[] = { "snow/chara/", "snow/obj/" };
     tp::res::AssetArchiveContainer& Archives = tp::fwk::ResourceManager::GetInstance().GetLoader().GetArchives();
-    Model New = { std::string(Name), {} };
+    Model New;
+    New.m_Name = Name;
 
     for (const char* const pFolder : kFolders)
     {
@@ -119,6 +121,11 @@ void ScriptActors::LoadModel(std::string_view Name)
     if (!New.m_Pack)
     {
         capgras::Log("there is no model %s", New.m_Name.c_str());
+    }
+
+    if (const ActorKind* const pKind = FindActorKind(Name); pKind != nullptr && pKind->m_Class == ActorMan::ClassNumber::Animal)
+    {
+        New.m_Program = AssetManager::GetInstance().Load(AssetManager::Owner::Script, CActorHasScript::GetProgramFile(Name).c_str());
     }
 
     m_Models.push_back(std::move(New));
@@ -162,7 +169,8 @@ void ScriptActors::LoadModelsOfTable(void)
 bool ScriptActors::IsLoading(void) const noexcept
 {
     return std::any_of(m_Models.begin(), m_Models.end(),
-                       [](const Model& Asked) { return Asked.m_Pack && Asked.m_Pack->IsLoading(); });
+                       [](const Model& Asked) { return (Asked.m_Pack && Asked.m_Pack->IsLoading()) ||
+                                                       (Asked.m_Program && Asked.m_Program->IsLoading()); });
 }
 
 ScriptActors::Entry ScriptActors::FindEntry(Kind What, int32_t Number) const noexcept
@@ -354,8 +362,8 @@ static RunnerSpeeds GetSpeedsOfPeople(std::string_view Model) noexcept
     return Age == 'c' ? kChildren : Age == 'o' ? kOld : kOthers;
 }
 
-/** @brief What it is worth here, and then it begins to live. The numbers of 0x140420050 (read), which 0x1404264A0 gives it. */
-static void BeginEnemy(CActorVehicle& Enemy, const ActorKind& Kind, int32_t Number)
+/** @brief What it is worth here. 0x140420050 (read), which 0x1404264A0 gives it. */
+static EnemyParam FindNumbers(const ActorKind& Kind, int32_t Number)
 {
     static constexpr int32_t kLateFlag = 918; // of the story: then the difficulty has other factors
 
@@ -369,8 +377,14 @@ static void BeginEnemy(CActorVehicle& Enemy, const ActorKind& Kind, int32_t Numb
     }
 
     const bool IsLate = GameProgress::GetInstance().IsFlagOn(GameProgress::Set::Game, kLateFlag);
-    const EnemyParam Numbers =
-        EnemyTables::Make(Base, Map, EnemyTables::FindRow(Map, Number), snow::GameDifficult::GetInstance().Get(), IsLate);
+
+    return EnemyTables::Make(Base, Map, EnemyTables::FindRow(Map, Number), snow::GameDifficult::GetInstance().Get(), IsLate);
+}
+
+/** @brief With its numbers it begins to live. */
+static void BeginEnemy(CActorVehicle& Enemy, const ActorKind& Kind, int32_t Number)
+{
+    const EnemyParam Numbers = FindNumbers(Kind, Number);
     Enemy.GetNumbers().Set(Numbers, true);
     Enemy.SetParameters(&Enemy.GetNumbers());
     Enemy.GetRunner().SetSpeeds(Kind.m_Speeds);
@@ -441,7 +455,18 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
                      Position.m_Z);
     }
 
-    if (pKind != nullptr)
+    if (pKind != nullptr && pKind->m_Class == ActorMan::ClassNumber::Animal)
+    {
+        const EnemyParam Numbers = FindNumbers(*pKind, Number);
+        auto& Animal = static_cast<CActorHasScript&>(*pActor);
+        Animal.SetSight(Numbers.m_SightDistance_maybe, Numbers.m_SightAngle_maybe);
+
+        std::string Program(Somebody.m_Name);
+        std::transform(Program.begin(), Program.end(), Program.begin(),
+                       [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
+        Animal.OpenScript(FindModel(Somebody.m_Name)->m_Program, Program);
+    }
+    else if (pKind != nullptr)
     {
         BeginEnemy(static_cast<CActorVehicle&>(*pActor), *pKind, Number);
     }

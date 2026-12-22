@@ -9,6 +9,7 @@ const ActorKind* FindActorKind(std::string_view Model) noexcept
 {
     static constexpr RunnerSpeeds kLeaderSpeeds = { 1.18f, 4.45f, std::numbers::pi_v<float> / 3.0f, 0.17453293f };
     static constexpr ActorKind kKinds[] = {
+        { "CAT010", ActorMan::ClassNumber::Animal, {} },
         { "MML010", ActorMan::ClassNumber::MachomanLeader, kLeaderSpeeds },
         { "MML011", ActorMan::ClassNumber::MachomanLeader, kLeaderSpeeds },
         { "MML020", ActorMan::ClassNumber::MachomanLeader, kLeaderSpeeds },

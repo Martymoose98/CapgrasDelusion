@@ -4,6 +4,7 @@
 #include <iterator>
 
 #include "capgras/Log.h"
+#include "game/CActorAnimal.h"
 #include "game/CActorDoor.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CActorMachomanLeader.h"
@@ -29,6 +30,9 @@ static std::unique_ptr<CActor> CreateByNumber(ActorMan::ClassNumber Number)
 
     case ActorMan::ClassNumber::Kaine:
         return std::make_unique<CActorKaine>();
+
+    case ActorMan::ClassNumber::Animal:
+        return std::make_unique<CActorAnimal>();
 
     case ActorMan::ClassNumber::Door:
         return std::make_unique<CActorDoor>();

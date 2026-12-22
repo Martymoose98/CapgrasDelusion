@@ -111,6 +111,23 @@ bool HeadLook::LookAt(const CVector& Place, Priority Rank, const CMatrix& Head, 
     return true;
 }
 
+bool HeadLook::IsWithinReach(const CVector& Place, const CMatrix& Head, float Distance) const noexcept
+{
+    static constexpr float kFar = 6.0f; // 0x140AE9F6C, metres; and as far again until there is nothing left
+
+    const float Away = tp::K_MATH::GetLength(Place - Head.GetColumn(tp::K_MATH::kTranslationColumn));
+
+    if (Away <= 0.0f)
+    {
+        return false;
+    }
+
+    const CVector Direction = look::GetDirection(Head, Place);
+    const float Share = Away > Distance ? 1.0f - std::min((Away - kFar) / kFar, 1.0f) : 1.0f;
+
+    return fabsf(GetYawOf(Direction)) < m_Limits.m_YawReach * Share && fabsf(look::GetPitch(Direction)) <= m_Limits.m_PitchReach;
+}
+
 void HeadLook::Update(float Seconds) noexcept
 {
     static constexpr float kFramesPerSecond = 60.0f;

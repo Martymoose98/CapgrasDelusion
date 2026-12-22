@@ -48,6 +48,7 @@ public:
     HeadLook(void) noexcept;
 
     void SetLimits(const Limits& New) noexcept;
+    const Limits& GetLimits(void) const noexcept { return m_Limits; }
 
     // Whom.
 
@@ -106,6 +107,12 @@ public:
      * @return false if it is too far to the side
      */
     bool LookAt(const tp::K_MATH::CVector& Place, Priority Rank, const tp::K_MATH::CMatrix& Head, bool Always) noexcept;
+
+    /**
+     * @brief Whether a place is not too far to the side. Further away than Distance it has to be more and more straight ahead, and beyond
+     * twelve metres nothing is within reach. 0x14015FDD0 (read).
+     */
+    bool IsWithinReach(const tp::K_MATH::CVector& Place, const tp::K_MATH::CMatrix& Head, float Distance) const noexcept;
 
     /** @brief One step of the turn. 0x14015F550 (read). */
     void Update(float Seconds) noexcept;

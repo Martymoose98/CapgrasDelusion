@@ -4,6 +4,7 @@
  */
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -35,6 +36,7 @@
 #include "game/ScriptScenes.h"
 #include "game/ScriptTable.h"
 #include "libtp/res/Kpk.h"
+#include "tagscript/TagScriptMachine.h"
 
 static int32_t s_Failures = 0;
 
@@ -1076,6 +1078,123 @@ static void TestCameraCommands(void)
     Cameras.Remove(CSnowCamera::GetInstance());
 }
 
+// ---- the programs of animals ---------------------------------------------------------------------------------------------------
+
+static void AddWord(std::vector<uint8_t>& To, uint32_t Word)
+{
+    const auto* const pBytes = reinterpret_cast<const uint8_t*>(&Word);
+    To.insert(To.end(), pBytes, pBytes + sizeof(Word));
+}
+
+static std::vector<uint8_t> MakePart(std::string_view Mark, const std::vector<uint8_t>& Content)
+{
+    std::vector<uint8_t> Part(Mark.begin(), Mark.end());
+    AddWord(Part, static_cast<uint32_t>(Content.size()));
+    Part.insert(Part.end(), Content.begin(), Content.end());
+
+    return Part;
+}
+
+/** @brief A file with one program of our own: it waits a second, asks the game for a number, and keeps the double of it. */
+static std::vector<uint8_t> MakeAnimalFile(void)
+{
+    static constexpr uint32_t kOne = std::bit_cast<uint32_t>(1.0f);
+    static constexpr uint32_t kTwo = std::bit_cast<uint32_t>(2.0f);
+
+    // An instruction is its number and, in the upper half, the length of what follows.
+    static constexpr uint32_t kCode[] = {
+        0x00040001, 0, 0x28,                 // the program itself: gives back 0
+        0x00040001, kOne, 0x00080024, 23, 1, // Execute, at 12: the game's function 23 with 1
+        0x00080024, 7, 0,                    // its function 7
+        0x00040001, kTwo, 0x1A,              // times 2
+        0x00040036, 0,                       // into the first value that lasts
+        0x00040001, 0, 0x28,
+    };
+    static constexpr uint32_t kFunctions[] = { 0, 4, 0, 0, 0, 0, 14, 12, 0, 0 };
+    static constexpr std::string_view kTexts("own\0%startup%\0Execute\0\0", 23);
+
+    std::vector<uint8_t> Code;
+    std::vector<uint8_t> Functions;
+    std::vector<uint8_t> Entry;
+
+    for (const uint32_t Word : kCode)
+    {
+        AddWord(Code, Word);
+    }
+
+    for (const uint32_t Word : kFunctions)
+    {
+        AddWord(Functions, Word);
+    }
+
+    std::vector<uint8_t> Parts = MakePart("sone", Code);
+    const std::vector<uint8_t> Table = MakePart("smtb", Functions);
+    Parts.insert(Parts.end(), Table.begin(), Table.end());
+
+    std::vector<uint8_t> Texts(kTexts.begin(), kTexts.end());
+    const std::vector<uint8_t> Whole = MakePart("prog", Parts);
+
+    for (const uint32_t Word : { 0u, 0u, static_cast<uint32_t>(Texts.size()) })
+    {
+        AddWord(Entry, Word);
+    }
+
+    Texts.insert(Texts.end(), Whole.begin(), Whole.end());
+    std::vector<uint8_t> All = MakePart("strd", Texts);
+    const std::vector<uint8_t> Names = MakePart("sary", Entry);
+    All.insert(All.end(), Names.begin(), Names.end());
+
+    return MakePart("sall", All);
+}
+
+class AnimalMachine final : public TagScriptMachine
+{
+public:
+    AnimalMachine(void) : TagScriptMachine(64, 32) {}
+
+private:
+    bool CallNative(uint32_t Number, std::span<const tagscript::Value> Arguments) override
+    {
+        if (Number == 23 && !Arguments.empty())
+        {
+            Wait(Arguments[0].GetFloat());
+            return true;
+        }
+
+        Push(tagscript::Value(21.0f));
+
+        return false;
+    }
+};
+
+static void TestAnimalPrograms(void)
+{
+    const std::vector<uint8_t> File = MakeAnimalFile();
+    const tagscript::Program Own = tagscript::Program::Find(File, "own");
+    CHECK(Own.IsValid());
+    CHECK(Own.FindFunction("Execute") == 1);
+    CHECK(!tagscript::Program::Find(File, "other").IsValid());
+
+    // The first step begins it, then it waits for a second.
+    AnimalMachine Machine;
+    Machine.Open(Own);
+    Machine.Step(0.5f);
+    Machine.Step(0.5f);
+    CHECK(Machine.GetGlobal(0).GetFloat() == 0.0f);
+    Machine.Step(0.75f);
+    CHECK(Machine.GetGlobal(0).GetFloat() == 42.0f);
+    CHECK(!Machine.HasFailed());
+
+    // A file that is cut off does no harm.
+    for (size_t Size = 0; Size < File.size(); ++Size)
+    {
+        AnimalMachine Broken;
+        Broken.Open(tagscript::Program::Find(std::span<const uint8_t>(File).first(Size), "own"));
+        Broken.Step(2.0f);
+        Broken.Step(2.0f);
+    }
+}
+
 int main(void)
 {
     TestValues();
@@ -1092,6 +1211,7 @@ int main(void)
     TestLives();
     TestGroupCallbacks();
     TestLeadingActors();
+    TestAnimalPrograms();
     TestSceneNames();
     TestProgress();
     TestFade();
