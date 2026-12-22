@@ -4,8 +4,8 @@ A census of every function of NieR Replicant ver.1.22474487139's PC program: whi
 is rebuilt here. Counted 2026-12-22 with [tools/function_census.py](../tools/function_census.py), which makes the whole table again from
 your own copy of the game in seconds.
 
-**43,183 functions, 10,918,367 bytes of code** (measured). 3,801 functions are rebuilt so far, 143 of them only in
-part; together 22 % of the bytes. When this page was first written, about ten hours before, it was 885 functions and 4.4 %.
+**43,183 functions, 10,918,367 bytes of code** (measured). 4,000 functions are rebuilt so far, 154 of them only in
+part; together 23 % of the bytes. The first count, on 2026-12-22 at 1:00, found 885 functions and 4.4 %.
 
 "Built" means that a comment in the sources names an address in the function as the one that the code follows. Lua and zstd are used as
 their makers publish them and do not count as built.
@@ -14,13 +14,13 @@ their makers publish them and do not count as built.
 
 | Layer | Functions | Bytes | Share of the code | Not only inferred (bytes) | Built (functions) | Built (bytes) |
 |---|---:|---:|---:|---:|---:|---:|
-| game | 21,272 | 5,262,072 | 48 % | 47 % | 1,784 | 21 % |
-| snow | 4,372 | 1,274,951 | 12 % | 52 % | 372 | 16 % |
-| libtp | 6,054 | 1,587,015 | 15 % | 51 % | 835 | 36 % |
+| game | 21,272 | 5,262,072 | 48 % | 47 % | 1,903 | 23 % |
+| snow | 4,372 | 1,274,951 | 12 % | 52 % | 428 | 19 % |
+| libtp | 6,054 | 1,587,015 | 15 % | 51 % | 838 | 36 % |
 | middleware | 6,708 | 1,923,660 | 18 % | 15 % | 533 | 21 % |
 | runtime | 2,168 | 406,335 | 3.7 % | 16 % | 2 | 0.6 % |
-| unknown | 2,609 | 464,334 | 4.3 % | 11 % | 275 | 28 % |
-| **all** | **43,183** | **10,918,367** | | 40 % | **3,801** | **22 %** |
+| unknown | 2,609 | 464,334 | 4.3 % | 11 % | 296 | 31 % |
+| **all** | **43,183** | **10,918,367** | | 40 % | **4,000** | **23 %** |
 
 - **game**: the code of the 2010 game and what was written for this version around it.
 - **snow**: the part of the new code that stands in the namespace of that name.
@@ -34,32 +34,32 @@ So about 60 % of the program is the game itself, and a third is engine and middl
 
 | Layer | Part | Functions | Bytes | Not only inferred (bytes) | Built (functions) | Built (bytes) |
 |---|---|---:|---:|---:|---:|---:|
-| game | menus | 7,504 | 1,214,199 | 34 % | 258 | 11 % |
+| game | menus | 7,504 | 1,214,199 | 34 % | 295 | 14 % |
 | game | enemies | 2,944 | 1,086,447 | 77 % | 74 | 3.5 % |
 | game | bosses | 1,016 | 393,251 | 72 % | 6 | 0.5 % |
-| game | actors (base, objects, people) | 1,119 | 340,860 | 85 % | 138 | 45 % |
-| game | script commands | 1,933 | 181,528 | 92 % | 366 | 35 % |
-| game | player and partners | 428 | 172,091 | 74 % | 70 | 24 % |
-| game | combat (bullets, magic, damage) | 375 | 153,718 | 57 % | 2 | 0.6 % |
+| game | actors (base, objects, people) | 1,119 | 340,860 | 85 % | 139 | 46 % |
+| game | script commands | 1,933 | 181,528 | 92 % | 368 | 35 % |
+| game | player and partners | 428 | 172,091 | 74 % | 75 | 25 % |
+| game | combat (bullets, magic, damage) | 375 | 153,718 | 57 % | 30 | 16 % |
 | game | events and scripts | 317 | 116,430 | 29 % | 56 | 54 % |
-| game | minigames | 178 | 79,151 | 15 % | 21 | 24 % |
-| game | world and stage | 160 | 73,702 | 99 % | 31 | 82 % |
+| game | minigames | 178 | 79,151 | 15 % | 23 | 29 % |
+| game | world and stage | 160 | 73,702 | 99 % | 32 | 84 % |
 | game | collision (cgl) | 237 | 70,154 | 13 % | 70 | 46 % |
-| game | camera | 186 | 58,457 | 55 % | 16 | 23 % |
+| game | camera | 186 | 58,457 | 55 % | 19 | 25 % |
 | game | application | 220 | 43,763 | 98 % | 39 | 38 % |
 | game | parameters (xp) | 388 | 27,754 | 44 % | 2 | 0.3 % |
 | game | effects | 62 | 21,474 | 100 % | 8 | 18 % |
 | game | legacy resource formats | 150 | 18,402 | 68 % | 6 | 22 % |
-| game | saving | 71 | 17,835 | 40 % | 15 | 27 % |
+| game | saving | 71 | 17,835 | 40 % | 17 | 41 % |
 | game | game sound | 49 | 7,424 | 100 % | 5 | 32 % |
 | game | cgl base | 45 | 5,910 | 29 % | - | - |
 | game | action commands | 12 | 1,496 | 42 % | 2 | 25 % |
 | game | movies | 6 | 1,100 | 100 % | - | - |
-| game | unknown | 3,872 | 1,176,926 | - | 599 | 38 % |
-| snow | player and partners | 1,415 | 410,315 | 53 % | 249 | 37 % |
+| game | unknown | 3,872 | 1,176,926 | - | 637 | 39 % |
+| snow | player and partners | 1,415 | 410,315 | 53 % | 268 | 39 % |
 | snow | bosses | 1,183 | 408,991 | 76 % | 1 | 0.2 % |
-| snow | combat (bullets, magic, damage) | 462 | 168,602 | 39 % | 7 | 3.8 % |
-| snow | action commands | 792 | 166,140 | 22 % | 70 | 12 % |
+| snow | combat (bullets, magic, damage) | 462 | 168,602 | 39 % | 40 | 18 % |
+| snow | action commands | 792 | 166,140 | 22 % | 74 | 13 % |
 | snow | world and stage | 92 | 15,518 | 100 % | 3 | 22 % |
 | snow | menus | 44 | 11,282 | 13 % | 12 | 52 % |
 | snow | game sound | 44 | 5,049 | 100 % | - | - |
@@ -71,9 +71,9 @@ So about 60 % of the program is the game itself, and a third is engine and middl
 | libtp | tp::gx | 1,143 | 281,130 | 54 % | 135 | 32 % |
 | libtp | tp::rs | 803 | 250,149 | 72 % | 107 | 58 % |
 | libtp | tp::rhi | 469 | 90,213 | 67 % | 102 | 39 % |
-| libtp | tp::fwk | 363 | 83,960 | 95 % | 60 | 47 % |
+| libtp | tp::fwk | 363 | 83,960 | 95 % | 62 | 52 % |
 | libtp | tp::gi | 202 | 36,079 | 52 % | 16 | 41 % |
-| libtp | tp::tanda | 178 | 28,343 | 49 % | 33 | 28 % |
+| libtp | tp::tanda | 178 | 28,343 | 49 % | 34 | 29 % |
 | libtp | tp::movie | 135 | 24,309 | 33 % | - | - |
 | libtp | tp::debug | 165 | 24,163 | 52 % | 2 | 10 % |
 | libtp | tp::mot | 82 | 23,583 | 100 % | 17 | 30 % |
@@ -92,8 +92,8 @@ So about 60 % of the program is the game itself, and a third is engine and middl
 | middleware | zstd | 41 | 21,396 | 19 % | - | - |
 | middleware | text input | 160 | 17,207 | 25 % | - | - |
 | runtime | C, C++ and Concurrency runtime | 2,168 | 406,335 | 16 % | 2 | 0.6 % |
-| unknown | folded (identical code of unrelated classes) | 716 | 50,619 | 98 % | 61 | 27 % |
-| unknown | unknown | 1,893 | 413,715 | - | 214 | 29 % |
+| unknown | folded (identical code of unrelated classes) | 716 | 50,619 | 98 % | 63 | 27 % |
+| unknown | unknown | 1,893 | 413,715 | - | 233 | 31 % |
 
 "Not only inferred" is the share of the bytes with evidence of its own: a class name from the program's type information, a name table, an
 export, a source path (all *measured*), or a constructor or a name we gave after reading (*read*). The rest is *inferred* from the order of

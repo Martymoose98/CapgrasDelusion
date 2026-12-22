@@ -6,8 +6,8 @@
    "layer": "game",
    "part": "menus",
    "bytes": 1214199,
-   "built": 258,
-   "share": 11.0
+   "built": 295,
+   "share": 14.0
   },
   {
    "layer": "game",
@@ -27,29 +27,29 @@
    "layer": "game",
    "part": "actors (base, objects, people)",
    "bytes": 340860,
-   "built": 138,
-   "share": 45.0
+   "built": 139,
+   "share": 46.0
   },
   {
    "layer": "game",
    "part": "script commands",
    "bytes": 181528,
-   "built": 366,
+   "built": 368,
    "share": 35.0
   },
   {
    "layer": "game",
    "part": "player and partners",
    "bytes": 172091,
-   "built": 70,
-   "share": 24.0
+   "built": 75,
+   "share": 25.0
   },
   {
    "layer": "game",
    "part": "combat (bullets, magic, damage)",
    "bytes": 153718,
-   "built": 2,
-   "share": 0.6
+   "built": 30,
+   "share": 16.0
   },
   {
    "layer": "game",
@@ -62,15 +62,15 @@
    "layer": "game",
    "part": "minigames",
    "bytes": 79151,
-   "built": 21,
-   "share": 24.0
+   "built": 23,
+   "share": 29.0
   },
   {
    "layer": "game",
    "part": "world and stage",
    "bytes": 73702,
-   "built": 31,
-   "share": 82.0
+   "built": 32,
+   "share": 84.0
   },
   {
    "layer": "game",
@@ -83,8 +83,8 @@
    "layer": "game",
    "part": "camera",
    "bytes": 58457,
-   "built": 16,
-   "share": 23.0
+   "built": 19,
+   "share": 25.0
   },
   {
    "layer": "game",
@@ -118,8 +118,8 @@
    "layer": "game",
    "part": "saving",
    "bytes": 17835,
-   "built": 15,
-   "share": 27.0
+   "built": 17,
+   "share": 41.0
   },
   {
    "layer": "game",
@@ -153,15 +153,15 @@
    "layer": "game",
    "part": "unknown",
    "bytes": 1176926,
-   "built": 599,
-   "share": 38.0
+   "built": 637,
+   "share": 39.0
   },
   {
    "layer": "snow",
    "part": "player and partners",
    "bytes": 410315,
-   "built": 249,
-   "share": 37.0
+   "built": 268,
+   "share": 39.0
   },
   {
    "layer": "snow",
@@ -174,15 +174,15 @@
    "layer": "snow",
    "part": "combat (bullets, magic, damage)",
    "bytes": 168602,
-   "built": 7,
-   "share": 3.8
+   "built": 40,
+   "share": 18.0
   },
   {
    "layer": "snow",
    "part": "action commands",
    "bytes": 166140,
-   "built": 70,
-   "share": 12.0
+   "built": 74,
+   "share": 13.0
   },
   {
    "layer": "snow",
@@ -265,8 +265,8 @@
    "layer": "libtp",
    "part": "tp::fwk",
    "bytes": 83960,
-   "built": 60,
-   "share": 47.0
+   "built": 62,
+   "share": 52.0
   },
   {
    "layer": "libtp",
@@ -279,8 +279,8 @@
    "layer": "libtp",
    "part": "tp::tanda",
    "bytes": 28343,
-   "built": 33,
-   "share": 28.0
+   "built": 34,
+   "share": 29.0
   },
   {
    "layer": "libtp",
@@ -412,18 +412,23 @@
    "layer": "unknown",
    "part": "folded (identical code of unrelated classes)",
    "bytes": 50619,
-   "built": 61,
+   "built": 63,
    "share": 27.0
   },
   {
    "layer": "unknown",
    "part": "unknown",
    "bytes": 413715,
-   "built": 214,
-   "share": 29.0
+   "built": 233,
+   "share": 31.0
   }
  ],
  "dates": {
+  "968e4da": "2026-12-22",
+  "69547e1": "2026-12-22",
+  "6f1ae3b": "2026-12-22",
+  "d7c6416": "2026-12-22",
+  "7ff1190": "2026-12-22",
   "5b39cb0": "2026-12-22",
   "6cd63ca": "2026-12-22",
   "9e688f9": "2026-12-22",

@@ -8,18 +8,17 @@
     { "at": "2026-12-22T05:30", "functions": 2166, "bytes": 1389410 },
     { "at": "2026-12-22T07:30", "functions": 3220, "bytes": 1954629 },
     { "at": "2026-12-22T09:30", "functions": 3646, "bytes": 2253475 },
-    { "at": "2026-12-22T11:30", "functions": 3801, "bytes": 2405754 }
+    { "at": "2026-12-22T11:30", "functions": 3801, "bytes": 2405754 },
+    { "at": "2026-12-22T12:49", "functions": 4000, "bytes": 2551206 }
   ],
   "groups": ["The way through the story", "Fighting", "People and animals", "Menus", "Picture", "Sound", "Engine and files", "Checks"],
   "orders": [
-    { "group": "Fighting", "status": "doing", "title": "The first two spells", "detail": "What makes a bullet, how it flies and whom it hits; then the dark blast and the dark lance, with what they cost." },
-    { "group": "Fighting", "status": "doing", "title": "Guarding", "detail": "Hold a button and take a blow on the weapon. A guard can break." },
-    { "group": "Fighting", "status": "doing", "title": "A camera that keeps an eye on the enemy", "detail": "Written; now it is compared with the game's own code." },
-    { "group": "The way through the story", "status": "doing", "title": "Scenes that run along a path", "detail": "The first map needs one before its last fight, and a scene after it." },
-    { "group": "Menus", "status": "doing", "title": "The options", "detail": "The settings work and are saved. The rows are still hard to read." },
+    { "group": "The way through the story", "status": "doing", "title": "Ladders", "detail": "Climbing, sliding, jumping off, and catching one out of the air." },
+    { "group": "Fighting", "status": "doing", "title": "Commands that the player's actions still miss", "detail": "About 35 kinds. One of them is the motion of walking on guard." },
+    { "group": "Engine and files", "status": "doing", "title": "A viewer for the scenes", "detail": "All 136 in a list, with a free camera. The game has nothing like it; this is an extra." },
 
     { "group": "Fighting", "status": "todo", "title": "The first boss", "detail": "It ends the first map. No boss is built yet, so this one shows how they all work." },
-    { "group": "Fighting", "status": "todo", "title": "The other spells", "detail": "" },
+    { "group": "Fighting", "status": "todo", "title": "The other spells", "detail": "The dark hand first: it is the first one that the story gives." },
     { "group": "Fighting", "status": "todo", "title": "All the other enemies", "detail": "The largest part of the game that is hardly begun." },
     { "group": "Fighting", "status": "todo", "title": "Companions who fight", "detail": "Kaine goes along already, but leaves the fighting to the player." },
     { "group": "The way through the story", "status": "todo", "title": "The other scenes of the story", "detail": "The first ones play, with people, light, voices and lips." },
@@ -36,6 +35,11 @@
     { "group": "Engine and files", "status": "todo", "title": "Vibration, and pads that only DirectInput knows", "detail": "" },
     { "group": "Checks", "status": "todo", "title": "Side by side with the original", "detail": "The same places and moments in both, picture against picture." },
 
+    { "group": "Fighting", "status": "done", "commit": "968e4da", "title": "No more flying", "detail": "A blow during a jump carried the player up for as long as blows went on. Found by playing." },
+    { "group": "The way through the story", "status": "done", "commit": "69547e1", "title": "Scenes that run along a path", "detail": "So the first boss comes in. His fight is still open." },
+    { "group": "Fighting", "status": "done", "commit": "6f1ae3b", "title": "Guarding, and a camera that keeps an eye on the enemy", "detail": "A guard just in time costs nothing. The camera is within 0.0007 m of the game's own code." },
+    { "group": "Fighting", "status": "done", "commit": "d7c6416", "title": "The dark blast and the dark lance", "detail": "Bullets, how they fly and whom they hit." },
+    { "group": "Menus", "status": "done", "commit": "7ff1190", "title": "The options", "detail": "Brightness, resolution and keys of one's own are still open." },
     { "group": "Checks", "status": "done", "commit": "5b39cb0", "title": "Count again what is rebuilt", "detail": "By a tool that goes through every function of the program." },
     { "group": "Engine and files", "status": "done", "commit": "6cd63ca", "title": "All of a model in the picture", "detail": "The viewer cut the head off a sheep." },
     { "group": "Engine and files", "status": "done", "commit": "9e688f9", "title": "A dog that lies still", "detail": "The viewer repeated a pose that is meant to be held, so a back leg twitched six times a second." },
