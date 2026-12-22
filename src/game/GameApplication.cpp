@@ -15,6 +15,7 @@
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
 #include "game/ResCJFS.h"
+#include "game/ResCTFL.h"
 #include "game/ResKpk.h"
 #include "game/ResLevel.h"
 #include "game/SceneBoot.h"
@@ -151,6 +152,8 @@ bool GameApplication::InitializeSystems(const LaunchParams& Params)
     Resources.RegisterKind("cmpl", &ResCMPL::Create);
     Resources.RegisterKind("cjfs", &ResCJFS::Create);
     Resources.RegisterKind("pakl", &ResPAKL::Create);
+    Resources.RegisterKind("ctf", &ResCTFL::Create);
+    Resources.RegisterKind("ctfl", &ResCTFL::Create);
 
     return Resources.Initialize();
 }
@@ -197,6 +200,11 @@ void GameApplication::RunFrame(void)
     const int64_t Elapsed = m_LastTime != 0 ? Now.QuadPart - m_LastTime : 0;
     m_Frame.m_DeltaSeconds = std::min(static_cast<float>(Elapsed) / static_cast<float>(Frequency.QuadPart), kLongestFrame);
     m_LastTime = Now.QuadPart;
+
+    if (!m_FrameTimes.empty())
+    {
+        m_Frame.m_DeltaSeconds = std::min(m_FrameTimes[m_FrameTimesUsed++ % m_FrameTimes.size()], kLongestFrame);
+    }
 
     GameLoopTaskManager& Tasks = GameLoopTaskManager::GetInstance();
     Tasks.SystemUpdate();

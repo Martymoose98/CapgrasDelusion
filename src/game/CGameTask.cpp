@@ -19,6 +19,7 @@
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
 #include "game/PhysicsBoneManager.h"
+#include "game/LevelCameras.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptSounds.h"
 #include "game/SnowEffectMan.h"
@@ -128,6 +129,7 @@ void CGameTask::Update(float DeltaSeconds)
             capgras::NotBuilt(0x1403F5130, "making scene nodes of CLightMan's lights");
             capgras::NotBuilt(0x14041AEF0, "CScriptMan's part of loading a map: objects and effects");
             SnowEffectMan::GetInstance().Load(m_MapName.c_str());
+            LevelCameras::GetInstance().Load(m_MapName.c_str());
 
             if (m_Entrance)
             {
@@ -145,7 +147,8 @@ void CGameTask::Update(float DeltaSeconds)
     case Step::MeshesLoaded:
         // Where retail waits for the meshes was not seen; it does without those that are not there.
         if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading() &&
-            !SnowEffectMan::GetInstance().IsLoading() && !ScriptSounds::GetInstance().IsLoading() && !WeaponMan::GetInstance().IsLoading())
+            !SnowEffectMan::GetInstance().IsLoading() && !LevelCameras::GetInstance().IsLoading() &&
+            !ScriptSounds::GetInstance().IsLoading() && !WeaponMan::GetInstance().IsLoading())
         {
             BeginMap();
             m_Step = Step::MapLeft;
@@ -288,6 +291,7 @@ void CGameTask::UpdateCamera(float DeltaSeconds)
     if (snow::PlayableManager::GetInstance().GetPlayer() != nullptr)
     {
         CSnowCamera::GetInstance().SetInput(m_PlayerInput);
+        LevelCameras::GetInstance().Update();
         CameraManager::GetInstance().Update(DeltaSeconds);
     }
 }
@@ -342,6 +346,7 @@ void CGameTask::ReleaseMap(void)
     snow::PlayableManager::GetInstance().RemovePlayer();
     CameraManager::GetInstance().Remove(CSnowCamera::GetInstance());
     DamageMan::GetInstance().Clear();
+    LevelCameras::GetInstance().Unload();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     CollisionWorld::GetInstance().RemoveAll();
