@@ -125,16 +125,22 @@ add_library(libtp STATIC
     src/capgras/ByteRange.h
     src/libtp/effect_lib/CEffect.cpp
     src/libtp/effect_lib/CEffect.h
+    src/libtp/effect_lib/CEffectCrossParts.cpp
+    src/libtp/effect_lib/CEffectCrossParts.h
     src/libtp/effect_lib/CEffectMan.cpp
     src/libtp/effect_lib/CEffectMan.h
     src/libtp/effect_lib/CEffectPartsBase.cpp
     src/libtp/effect_lib/CEffectPartsBase.h
     src/libtp/effect_lib/CEffectPartsDraw.cpp
+    src/libtp/effect_lib/CEffectTraceParts.cpp
+    src/libtp/effect_lib/CEffectTraceParts.h
     src/libtp/effect_lib/CParticleStatus.h
     src/libtp/effect_lib/EffectCurve.cpp
     src/libtp/effect_lib/EffectCurve.h
     src/libtp/effect_lib/EffectDrawList.cpp
     src/libtp/effect_lib/EffectDrawList.h
+    src/libtp/effect_lib/EffectHarmonics.cpp
+    src/libtp/effect_lib/EffectHarmonics.h
     src/libtp/effect_lib/EffectMath.cpp
     src/libtp/effect_lib/EffectMath.h
     src/libtp/effect_lib/EffectRandom.h
@@ -586,6 +592,7 @@ target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 add_library(game STATIC
     src/game/ActionCommands.cpp
     src/game/ActionCommands.h
+    src/game/ActionStateController.h
     src/game/ActionTargets.cpp
     src/game/ActionTargets.h
     src/game/ActorActionBody.cpp
@@ -643,6 +650,8 @@ add_library(game STATIC
     src/game/CollisionWorld.h
     src/game/EffectMeshes.cpp
     src/game/EffectMeshes.h
+    src/game/EffectNumbers.cpp
+    src/game/EffectNumbers.h
     src/game/EnvironmentAreas.cpp
     src/game/EnvironmentAreas.h
     src/game/GameApplication.cpp
@@ -665,6 +674,7 @@ add_library(game STATIC
     src/game/InfoWindow.h
     src/game/InputManager.cpp
     src/game/InputManager.h
+    src/game/LerpParameter.h
     src/game/LevelWorkID.cpp
     src/game/LevelWorkID.h
     src/game/LoadingScreen.cpp
@@ -738,8 +748,15 @@ add_library(game STATIC
     src/game/StageFogs.h
     src/game/StageWind.cpp
     src/game/StageWind.h
+    src/game/StateActionBase.h
+    src/game/StateActionGlobal.cpp
+    src/game/StateActionGlobal.h
     src/game/StateActionMove.cpp
     src/game/StateActionMove.h
+    src/game/StateActionSequential.cpp
+    src/game/StateActionSequential.h
+    src/game/StateActionTurn.cpp
+    src/game/StateActionTurn.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TaskSound.cpp

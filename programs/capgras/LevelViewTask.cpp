@@ -159,6 +159,35 @@ static tp::K_MATH::CMatrix MakePlace(const ViewPoint& Point) noexcept
     return Place;
 }
 
+void LevelViewTask::KeepEffect(void)
+{
+    SnowEffectMan& Effects = SnowEffectMan::GetInstance();
+
+    if (!m_ModelChoice.m_EffectPack.empty())
+    {
+        Effects.LoadPack(m_ModelChoice.m_EffectPack.c_str()); // a new map lets go of it
+    }
+
+    if (Effects.IsLoading() || Effects.IsPlaying(m_ChosenEffect))
+    {
+        return;
+    }
+
+    const uint32_t Number = *m_ModelChoice.m_Effect;
+    m_ChosenEffect = Effects.CreateByNumber(Number, MakePlace(m_ModelChoice.m_Place));
+
+    if (!Effects.IsPlaying(m_ChosenEffect))
+    {
+        capgras::Log("there is no effect %u", Number);
+        m_ModelChoice.m_Effect.reset();
+    }
+    else if (!m_bHasShownEffect)
+    {
+        m_bHasShownEffect = true;
+        capgras::Log("effect %u begins after %.1f seconds", Number, m_Seconds);
+    }
+}
+
 bool LevelViewTask::PlayMotion(int32_t Motion)
 {
     static constexpr int32_t kShortest = 2;
@@ -391,7 +420,7 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
         Place.SetColumn(tp::K_MATH::kTranslationColumn, m_ModelChoice.m_Place.m_Position);
         pPlayer->PlaceAt(Place, true);
         CSnowCamera::GetInstance().Follow(*pPlayer, pPlayer->GetPlayerNumber() == snow::PlayerSeed::kBoy);
-        CameraManager::GetInstance().Update();
+        CameraManager::GetInstance().Update(0.0f);
     }
 
     // What the first script says would be lost if the texts were not there.
@@ -424,6 +453,8 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
                 snow::PlayableManager::GetInstance().Choose(m_ModelChoice.m_Player, 0);
             }
 
+            snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
+
             if (m_ModelChoice.m_bRunsScript)
             {
                 CScriptMan::GetInstance().StartPhase(m_MapName.c_str(), m_ModelChoice.m_Entrance.value_or(0));
@@ -432,6 +463,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             {
                 Game.LoadMap(m_MapName.c_str(), m_ModelChoice.m_Entrance);
             }
+        }
+
+        if (m_ModelChoice.m_Effect)
+        {
+            SnowEffectMan::GetInstance().LoadCommon();
         }
 
         if (!m_ModelChoice.m_PackName.empty())
@@ -497,6 +533,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     if (!m_bFollowsGame || IsPlaying())
     {
         UpdateListener();
+    }
+
+    if (m_bIsCollected && m_ModelChoice.m_Effect)
+    {
+        KeepEffect();
     }
 
     if (m_bIsCollected && StageEnvironmentManager::GetInstance().HasStage())
@@ -631,9 +672,9 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     SnowEffectMan& Effects = SnowEffectMan::GetInstance();
     Effects.Draw(Camera, static_cast<float>(Window.m_Width) / static_cast<float>(Window.m_Height));
     m_Renderer.SetEffects(&Effects.GetDrawLists(), &Effects.GetTextures());
-    m_EffectMeshes.Update(Effects, Meshes);
+    m_EffectMeshes.Update(Effects, m_Seconds, Meshes);
 
-    // Ours: the solver gets the lamps of the level alone, since those of the effects flicker. What retail's gets was not looked at.
+    // The solver leaves out the lamps of effects, as retail's does: it wants a switch that none of them has on (0x14071DE30, read).
     m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()), Camera.m_View);
     Effects.AddLamps(Lights);
 
@@ -671,7 +712,7 @@ bool LevelViewTask::OnFinalize(void)
     GameWindows::GetInstance().Finalize();
     m_Background.Clear();
     m_EffectMeshes.Clear();
-    SnowEffectMan::GetInstance().Clear();
+    SnowEffectMan::GetInstance().Finalize();
     ActorMan::GetInstance().DeleteAll();
     m_ModelPack.Reset();
     tp::gi::GiManager::GetInstance().Finalize();

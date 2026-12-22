@@ -3,8 +3,10 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
+#include "game/EffectNumbers.h"
 #include "game/ResLevel.h"
 #include "libtp/effect_lib/CEffectMan.h"
 #include "libtp/effect_lib/EffectDrawList.h"
@@ -14,9 +16,9 @@
 #include "libtp/rs/System.h"
 
 /**
- * @brief The effects of the map: those of the level's records, all with the files of one PACK. A singleton in retail too; the player's, the
- * enemies' and the scripts' own effects also go through it, which is not built. tp::eft::EffectManWrapper, which stands between it and the
- * effects there, gives them a thread of their own and is left out.
+ * @brief All effects of the game: those of the level's records, and by CreateByNumber those of the player, the enemies and the scripts. A
+ * singleton in retail too. tp::eft::EffectManWrapper, which stands between it and the effects there, gives them a thread of their own and
+ * is left out.
  */
 class SnowEffectMan
 {
@@ -28,7 +30,16 @@ public:
     /** @brief Asks for effect/<LEVEL>; some levels have none. In 0x14070F8A0 with 0x140359230 (read). */
     void Load(const char* Level);
 
-    bool IsLoading(void) const noexcept { return m_Pack && m_Pack->IsLoading(); }
+    /**
+     * @brief Asks for one more PACK of effects, until the map ends: "Book" for effect/Book. What the script command _LoadEffectData does
+     * (0x1406E2AF0). One that is there already is not loaded again.
+     */
+    void LoadPack(const char* Name);
+
+    /** @brief Asks for effect/effect_com, which has most effects of characters, and for the numbers. They stay until the program ends. */
+    void LoadCommon(void);
+
+    bool IsLoading(void) const noexcept;
 
     /** @brief Keeps a record of the level, which has to stay. 0x140356C30 (read): more than a group can hold are left out. */
     void AddLevelEffect(const LevelEffect& Record);
@@ -43,19 +54,32 @@ public:
     void StopGroup(uint32_t Group);
 
     /**
-     * @brief Starts an effect of the PACK by its name, once the PACK is there. The end of 0x1403573E0 (read), which first looks the name up
-     * by a number of the tables in param/effect/effect_number_table.
-     * @return names nothing while the PACK is still on its way, or if it has no such effect.
+     * @brief Starts an effect by its name, from the PACK that came last of those that have it.
+     * @return names nothing while the PACK is still on its way, or if there is no such effect.
      */
     tp::effect_lib::CEffectHandle Create(const char* EffectName, const tp::K_MATH::CMatrix& Place);
 
+    /**
+     * @brief The way for characters, events and scripts to start an effect: by the number that retail's code and scripts give, 0x1403573E0
+     * (read). Its PACK has to be there: LoadCommon has those of effect_num_table.bxon, LoadPack the others'. What retail also does with the
+     * blood on the ground (0x14063F3D0) is not built.
+     * @return for Find and Stop; names nothing if the number or its PACK is not there.
+     */
+    tp::effect_lib::CEffectHandle CreateByNumber(uint32_t Number, const tp::K_MATH::CMatrix& Place);
+
+    /** @brief To move an effect, or to change its size, colour and speed. Null once it is gone, so ask again in every frame. */
+    tp::effect_lib::CEffect* Find(tp::effect_lib::CEffectHandle Effect) const noexcept { return m_Effects.Find(Effect); }
+
+    /** @brief Ends an effect. @param bNow at once; else it bears no more, and what is there fades. */
+    void Stop(tp::effect_lib::CEffectHandle Effect, bool bNow) noexcept;
+
     bool IsPlaying(tp::effect_lib::CEffectHandle Effect) const noexcept { return m_Effects.Find(Effect) != nullptr; }
 
-    /** @brief The PACK of a mesh that particles show, or null. It is one of those that the effects' PACK needs. */
-    const tp::res::ResourcePack* FindMeshPack(const std::string& MeshName) const;
+    /** @brief The PACK of a mesh that particles show, or null. It is one of those that the PACK of the effect's file needs. */
+    const tp::res::ResourcePack* FindMeshPack(const tp::eft::ResEfd* pFile, const std::string& MeshName) const;
 
-    /** @brief A frame of all effects. */
-    void Update(float DeltaSeconds) { m_Effects.Update(DeltaSeconds); }
+    /** @brief A frame of all effects, after a look at what was loaded. */
+    void Update(float DeltaSeconds);
 
     /** @brief Fills the lists for a picture, with what the stage says about colour and distance (0x1403F70E0 and 0x140073A80, read). */
     void Draw(const tp::rs::SceneCamera& Camera, float Aspect);
@@ -67,8 +91,11 @@ public:
     const tp::effect_lib::EffectTextures& GetTextures(void) const noexcept { return m_Textures; }
     const tp::effect_lib::CEffectMan& GetEffects(void) const noexcept { return m_Effects; }
 
-    /** @brief Ends all effects and lets go of the PACK. 0x140358180 and 0x140359260 (read). */
+    /** @brief Ends all effects and lets go of the PACKs, but for the common one. 0x140358180 and 0x140359260 (read). */
     void Clear(void);
+
+    /** @brief The same with the common PACK, before the resource manager ends. */
+    void Finalize(void);
 
 private:
     static constexpr uint32_t kMaxItems = 512; // of a group
@@ -81,18 +108,41 @@ private:
         bool m_bIsStarted = false;              // +0x0C
     };
 
+    struct EffectPack
+    {
+        std::string m_Name;
+        tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack;
+        const tp::eft::ResEfd* m_pFile = nullptr; // in m_Pack, once that is there
+        std::vector<const char*> m_Names;         // of efd_info.bxon, null for a row without one
+        bool m_bIsCommon = false;
+        bool m_bIsNumbered = false; // its numbers are in m_Numbers
+    };
+
+    /** @brief Where CreateByNumber finds an effect. */
+    struct NumberedEffect
+    {
+        const tp::eft::ResEfd* m_pFile = nullptr;
+        int32_t m_Effect = -1;
+    };
+
     SnowEffectMan(void) = default;
 
-    /** @brief Finds the file and its list in the PACK, once it is there. */
-    bool OpenFile(void);
+    /**
+     * @brief Finds the files in the PACKs that have come, and the numbers of their effects. The later one counts: inferred, for what fills
+     * retail's table (0x1432F5E20) was not seen.
+     */
+    void OpenPacks(void);
+    static void ReadNames(EffectPack& Pack);
+    const EffectPack* FindPack(const std::string& Name) const noexcept;
     void Start(std::vector<Item>& Items);
 
     /** @brief The number of the effect that a row of the PACK's list names, -1 for none. 0x1407E1590 (read) looks them all up at once. */
-    int32_t FindEffect(uint32_t Row) const;
+    static int32_t FindEffect(const EffectPack& Pack, uint32_t Row);
 
-    tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack;
-    std::string m_FileName;
-    const tp::eft::ResEfd* m_pFile = nullptr; // in m_Pack
+    std::vector<EffectPack> m_Packs; // in the order in which they were asked for
+    std::string m_LevelName;         // of the one with the effects of the level's records
+    EffectNumbers m_Tables;
+    std::unordered_map<uint32_t, NumberedEffect> m_Numbers;
     std::array<std::vector<Item>, kGroupCount + 1> m_Items; // +0x108, and one more for those without a group
     tp::effect_lib::CEffectMan m_Effects;
     tp::effect_lib::EffectTextures m_Textures;

@@ -31,7 +31,7 @@ EffectMeshes::Entry& EffectMeshes::FindEntry(const SnowEffectMan& Effects, const
         return *Free;
     }
 
-    const tp::res::ResourcePack* const Pack = Effects.FindMeshPack(Name);
+    const tp::res::ResourcePack* const Pack = Effects.FindMeshPack(Model.m_pFile, Name);
     tp::rhi::Device& Device = tp::gx::GxRenderSystem::GetInstance().GetDevice();
     auto Mesh = std::make_unique<SceneMesh>();
 
@@ -44,7 +44,19 @@ EffectMeshes::Entry& EffectMeshes::FindEntry(const SnowEffectMan& Effects, const
     return Entries.emplace_back(std::move(Mesh), Model.m_pOwner);
 }
 
-void EffectMeshes::Update(const SnowEffectMan& Effects, std::vector<SceneMesh*>& Seen)
+/** @brief What the materials take from the particle. 0x1408DDCE0 (read), by the names in it. */
+static void SetColor(SceneMesh& Mesh, const tp::effect_lib::EffectModel& Model, float Seconds) noexcept
+{
+    const float Color[] = { Model.m_Color.m_X, Model.m_Color.m_Y, Model.m_Color.m_Z, Model.m_Color.m_W };
+    const float Threshold = std::max(0.0f, 1.0f - Model.m_Color.m_W);
+    const float Birth = Seconds - Model.m_Age;
+
+    Mesh.SetMaterialValue("gColorScale", Color);
+    Mesh.SetMaterialValue("gAlphaThreshold", { &Threshold, 1 });
+    Mesh.SetMaterialValue("gOffsetTime", { &Birth, 1 });
+}
+
+void EffectMeshes::Update(const SnowEffectMan& Effects, float Seconds, std::vector<SceneMesh*>& Seen)
 {
     for (const tp::effect_lib::EffectModel& Model : Effects.GetDrawLists().m_Models)
     {
@@ -53,6 +65,7 @@ void EffectMeshes::Update(const SnowEffectMan& Effects, std::vector<SceneMesh*>&
 
         if (Current.m_Mesh != nullptr)
         {
+            SetColor(*Current.m_Mesh, Model, Seconds);
             Current.m_Mesh->SetWorld(Model.m_World);
             Seen.push_back(Current.m_Mesh.get());
         }

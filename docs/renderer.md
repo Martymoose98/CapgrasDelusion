@@ -491,11 +491,13 @@ In C++: `src/libtp/rs/DynamicResolution.*`, `src/libtp/gx/DepthUpsamplePass.*`, 
 ---
 
 - **The lamps** (read: 0x1408b84b0 from 0x1408b9330 on, the shader `rs_tile_based_deferred_c`, whose reflection names every field). A lamp
-  is 88 bytes: place and "is it a spot", a sphere for the culling, colour to the power of 2.2 times the intensity (not exposed: the
-  shader's last step multiplies the sum of all lamps by `gExposureNormalizeFactor`; only the range follows the exposure), range with 1 /
-  range and 1 / range squared, direction, cosine of half the outer angle and one over the difference of the two cosines. The sphere round
-  a cone of half angle a and range r: up to 45 degrees at r / (2 cos a) with that radius, else at r cos a with r sin a (0x1408940b0). The
-  light is added to what the third target of the G-buffer holds, which is the light that surfaces give off themselves.
+  is 88 bytes: place and "is it a spot", a sphere for the culling, colour to the power of 2.2 times the intensity (not exposed: the shader's
+  last step multiplies the sum of all lamps by `gExposureNormalizeFactor`; only the range follows the exposure), range with 1 / range and 1
+  / range squared, direction, cosine of half the outer angle and one over the difference of the two cosines. The sphere round a cone of half
+  angle a and range r: up to 45 degrees at r / (2 cos a) with that radius, else at r cos a with r sin a (0x1408940b0). The light is added to
+  what the third target of the G-buffer holds, which is the light that surfaces give off themselves. A lamp of an effect is of another kind:
+  without +0x28 it reaches as far as its range says and falls off with a number of its own, 4, and with +0x2C it looks the same at every
+  exposure (0x140893420).
 - **The sun and the sky** (read: `PassLighting` 0x1408ba550, 0x1408bb880, 0x1408bae20). One triangle over the picture is added to the light
   that the lamps gave, only where something was drawn (it lies at the far plane, the depth test is "greater"). Which of the 128 shaders
   `rs_df_lighting_p.%d` runs is a sum: 1 added to the target instead of reading the G-buffer's light (always, 0x1407eb1c0), 2 the sky's light
@@ -599,9 +601,10 @@ Behind the lighting, onto the lit picture, in this order (read):
 
 In C++: `src/libtp/rs/PassMaterialEffects.*`, `src/libtp/gx/PassBindings.*`.
 
-**The particles** come last. PassEffectParticle 0x1408a67f0 draws meshes among them, then the sprites of the whole frame from one vertex buffer, in
-runs with the same shader, blend, depth test and texture (0x14081f5d0). PassEffectDistortion 0x1408c1960 does the same with the sprites that bend a
-copy of the picture. Who gets into the buffer, and in which order: [effects.md](formats/effects.md), section 8. In C++:
+**The particles** come last, behind the depth of field, the distorting and the transparent meshes (the order of `CreatePasses`, measured).
+PassEffectParticle 0x1408a67f0 draws meshes among them, then the sprites of the whole frame from one vertex buffer, in runs with the same
+shader, blend, depth test and texture (0x14081f5d0). PassEffectDistortion 0x1408c1960 does the same with the sprites that bend a copy of the
+picture. Who gets into the buffer, and in which order: [effects.md](formats/effects.md), section 8. In C++:
 `src/libtp/rs/PassEffectParticle.*`, `src/libtp/effect_lib/EffectDrawList.*` and `EffectShaders.*`.
 
 ## 8. The way to the screen
@@ -839,7 +842,7 @@ The colour counts as it is stored: the game takes it to the power of 2.2 (0x1407
 
 `PassShadowVolumeTexture` 0x1408C9DC0 (read) is something else, in spite of the name: 80 x 45 x 32 cells from 0.1 m to 32.1 m, one shadow lookup each, a blur over
 5 x 5 x 5 cells, and 85 % of the last frame. It runs first in the frame, so with the shadow maps of the last one. The blur divides by 126 instead of 125.
-System hands it to the effects (0x1407E7BA9), which are not built; `PassVolumeFog` does not read it.
+System hands it to the effects (0x1407E7BA9), whose lit sprites read it; `PassVolumeFog` does not.
 
 In C++: `src/libtp/rs/PassSsao*`, `PassSSAOComposite.*`, `PassSsr*`, `PassFog.*`, `FogConstants.*`, `PassVolumeFog.*`, `PassShadowVolumeTexture.*`,
 `src/game/StageFogs.*`.
