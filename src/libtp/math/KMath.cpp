@@ -183,6 +183,15 @@ CQuaternion MakeRotation(const CVector& Angles) noexcept
              CosineX * CosineY * SineZ - SineX * SineY * CosineZ, CosineX * CosineY * CosineZ + SineX * SineY * SineZ };
 }
 
+CQuaternion MakeRotationYxz(const CVector& Angles) noexcept
+{
+    const CQuaternion AboutX = { sinf(Angles.m_X / 2.0f), 0.0f, 0.0f, cosf(Angles.m_X / 2.0f) };
+    const CQuaternion AboutY = { 0.0f, sinf(Angles.m_Y / 2.0f), 0.0f, cosf(Angles.m_Y / 2.0f) };
+    const CQuaternion AboutZ = { 0.0f, 0.0f, sinf(Angles.m_Z / 2.0f), cosf(Angles.m_Z / 2.0f) };
+
+    return AboutZ * AboutX * AboutY;
+}
+
 float Dot(const CQuaternion& Left, const CQuaternion& Right) noexcept
 {
     // Added up in retail's order (0x140401E10). For two rotations just half a turn apart the last bit says which way round is the shorter.

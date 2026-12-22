@@ -52,7 +52,9 @@
 #include "libtp/fwk/ActorManager.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/gx/MaterialInstance.h"
+#include "libtp/gx/MeshAsset.h"
 #include "libtp/gx/MeshHead.h"
+#include "libtp/gx/SceneCulling.h"
 #include "libtp/gx/PassProgram.h"
 #include "libtp/gx/SceneExposure.h"
 #include "libtp/gx/SceneSpotLight.h"
@@ -387,6 +389,70 @@ static void TestMaterial(void)
 
     Image[kMaterial] = 1; // another type
     CHECK(Asset.FindObject<tp::gx::tpGxMaterialInstanceV2>() == nullptr);
+}
+
+/** @brief A model with two levels and two materials: which one a slot gets. */
+static void TestMeshAsset(void)
+{
+    static const uint32_t kFirst = tp::fnd::HashText("a");
+    static const uint32_t kSecond = tp::fnd::HashText("b");
+    uint32_t Image[] = {
+        0x4E4F5842, 3, 0x38FB29F0, 8, 12, 0x00000061, 0x00000062, // BXON; the type name at [5] and the text behind it serve as names
+        1, 12, 0, 0, 4,                                           // 7: one object, no references; 11: its pointer
+        0x8DDAB24E, 0x3DCCCCCD, 2, 0, 2, 0,                       // 12: the model, not drawn below a tenth of the screen
+        kFirst, 0, 0, 0, 0, 0,                                    // 18: the first level, without a slot
+        kFirst, 0, 0, 0x3F000000, 1, 0,                           // 24: the second, from a half on
+        kFirst, 0, kSecond, 0,                                    // 30: its slot "a" has the material "b"
+        kFirst, 0, kSecond, 0,                                    // 34: the material "a", in the PACK "b"
+        kSecond, 0, kFirst, 0,                                    // 38: and the other way round
+    };
+
+    static constexpr size_t kFirstText = 5;
+    static constexpr size_t kModel = 12;
+    static constexpr size_t kLevels = 18;
+    static constexpr size_t kSlot = 30;
+    static constexpr size_t kMaterials = 34;
+    const auto Point = [&Image](size_t From, size_t To)
+    { Image[From] = static_cast<uint32_t>((static_cast<int64_t>(To) - static_cast<int64_t>(From)) * 4); };
+    Point(4, 7);
+    Point(8, 11);
+    Point(11, kModel);
+    Point(kModel + 3, kLevels);
+    Point(kModel + 5, kMaterials);
+    Point(kLevels + 1, kFirstText);
+    Point(kLevels + 5, kSlot);
+    Point(kLevels + 7, kFirstText);
+    Point(kLevels + 11, kSlot);
+    Point(kSlot + 1, kFirstText);
+    Point(kSlot + 3, kFirstText + 1);
+    Point(kMaterials + 1, kFirstText);
+    Point(kMaterials + 3, kFirstText + 1);
+    Point(kMaterials + 5, kFirstText + 1);
+    Point(kMaterials + 7, kFirstText);
+
+    tp::res::ResXonAssetParam Asset;
+    Asset.SetHeader(tp::fnd::HashTextPtr("a.xap"), { reinterpret_cast<const uint8_t*>(Image), sizeof(Image) });
+    const auto* Model = Asset.FindObject<tp::gx::tpGxMeshAssetV2>();
+
+    CHECK(Model != nullptr);
+
+    if (Model != nullptr)
+    {
+        const auto IsIn = [Model](uint32_t Level, const char* SlotName, const char* PackName)
+        {
+            const tp::gx::tpGxMeshAssetV2::Material* Material = Model->FindMaterial(Level, SlotName);
+
+            return Material != nullptr && strcmp(Material->m_PackName.m_Text.Get(), PackName) == 0;
+        };
+
+        CHECK(Model->GetLevels().size() == 2 && Model->GetLevels()[1].m_ScreenSize == 0.5f);
+        CHECK(IsIn(1, "a", "a")); // through the material "b"
+        CHECK(IsIn(0, "a", "b")); // this level has no slot, so it is the first material
+        CHECK(IsIn(1, "c", "b") && Model->FindMaterial(2, "a") == nullptr);
+    }
+
+    Point(kSlot + 1, 1000); // a name outside the file
+    CHECK(Asset.FindObject<tp::gx::tpGxMeshAssetV2>() == nullptr);
 }
 
 /** @brief The inverse of a projection, by going there and back; and the scene's constants as the shaders have them. */
@@ -2088,11 +2154,96 @@ static void TestPartGroups(void)
     CHECK(IsSwitched("base_pg001_shadow", true, false, true));
     CHECK(IsSwitched("base_pg002", false, true, true)); // another group
     CHECK(IsSwitched("base", false, true, true));
+
+    // The lamps' maps only have what nobody has touched.
+    PartVisibility Switched;
+    ApplyPartGroup("base_pg001", 1, true, Switched);
+    CHECK(Switched.IsIn(tp::gx::SceneView::kCamera) && Switched.IsIn(tp::gx::SceneView::kFirstCascade + 3));
+    CHECK(!Switched.IsIn(tp::gx::SceneView::kSpotLamp) && PartVisibility().IsIn(tp::gx::SceneView::kSpotLamp));
+
+    // A part that stands in for others in the shadow maps, a mesh that casts none, and a group that is switched.
+    const auto Is = [](const PartVisibility& Part, bool IsShown, bool CastsShadow)
+    { return Part.m_bShown == IsShown && Part.m_bCastsShadow == CastsShadow; };
+
+    BgManager::StaticMesh Mesh;
+    CHECK(Is(Mesh.GetPart("base"), true, false) && Is(Mesh.GetPart("shadow"), false, false));
+    Mesh.m_bCastsShadow = true;
+    CHECK(Is(Mesh.GetPart("base"), true, true) && Is(Mesh.GetPart("shadow"), false, true));
+    Mesh.m_Switches = { { 1, false } };
+    CHECK(Is(Mesh.GetPart("base_pg001s"), false, true) && Is(Mesh.GetPart("base_pg001"), false, false));
+    CHECK(Is(BgManager::InstancedMesh::GetPart("shadow"), true, true) && Is(BgManager::InstancedMesh::GetPart("a_shadow"), false, true));
 }
 
 static bool IsWithin(float Value, float Expected, float Tolerance = 0.0001f)
 {
     return fabsf(Value - Expected) < Tolerance;
+}
+
+/** @brief Boxes that are turned, and what a camera and a shadow map see of them. The numbers are worked out by hand. */
+static void TestFrustum(void)
+{
+    using tp::K_MATH::OrientedBox;
+    constexpr float kHalfPi = std::numbers::pi_v<float> / 2.0f;
+
+    // A box of 2 x 4 x 6 that is twice as large in the world and lies on its side: what was long in y is long in x.
+    const tp::K_MATH::BoundingBox Local = { { 0.0f, 0.0f, 0.0f }, { 2.0f, 4.0f, 6.0f } };
+    const tp::K_MATH::CQuaternion OnItsSide = tp::K_MATH::MakeRotation({ 0.0f, 0.0f, kHalfPi });
+    const OrientedBox Box = tp::K_MATH::MakeOrientedBox(Local, tp::K_MATH::MakeTransform({ 10.0f, 0.0f, 0.0f }, OnItsSide, 2.0f));
+    CHECK(IsWithin(Box.m_Center.m_X, 6.0f) && IsWithin(Box.m_Center.m_Y, 2.0f) && IsWithin(Box.m_Center.m_Z, 6.0f));
+    CHECK(IsWithin(Box.m_HalfSize.m_X, 2.0f) && IsWithin(Box.m_HalfSize.m_Y, 4.0f) && IsWithin(Box.m_HalfSize.m_Z, 6.0f));
+    CHECK(Box.Contains({ 9.5f, 3.5f, 11.5f }) && !Box.Contains({ 6.0f, 4.5f, 6.0f }));
+    CHECK(Box.GetDistance({ 6.0f, 2.0f, 6.0f }) == 0.0f && IsWithin(Box.GetDistance({ 13.0f, 8.0f, 6.0f }), 5.0f));
+
+    const OrientedBox Small = { {}, { 6.0f, 2.0f, 6.0f }, { 3.0f, 1.0f, 1.0f } };
+    const OrientedBox Upright = { {}, { 6.0f, 2.0f, 6.0f }, { 1.0f, 3.0f, 1.0f } };
+    CHECK(Box.Encloses(Small) && !Box.Encloses(Upright));
+
+    // It sees 45 degrees to each side, from 1 to 100 metres.
+    const tp::K_MATH::Frustum Seen = tp::K_MATH::MakeFrustum(tp::K_MATH::MakeProjection(kHalfPi, 1.0f, 1.0f, 100.0f));
+    const auto Sees = [&Seen](const tp::K_MATH::CVector& Center, float HalfSize)
+    { return Seen.HasBox({ {}, Center, { HalfSize, HalfSize, HalfSize } }); };
+    CHECK(Sees({ 0.0f, 0.0f, -50.0f }, 1.0f) && !Sees({ 0.0f, 0.0f, 50.0f }, 1.0f));
+    CHECK(Sees({ 0.0f, 0.0f, -100.5f }, 1.0f) && !Sees({ 0.0f, 0.0f, -101.5f }, 1.0f));
+    CHECK(Sees({ 11.5f, 0.0f, -10.0f }, 1.0f) && !Sees({ 12.5f, 0.0f, -10.0f }, 1.0f));
+    CHECK(Seen.HasSphere({ 11.4f, 0.0f, -10.0f }, 1.0f) && !Seen.HasSphere({ 11.5f, 0.0f, -10.0f }, 1.0f));
+
+    // A map of 20 x 20 metres and 10 deep, looked at from a camera 5 metres to the right.
+    tp::K_MATH::CMatrix ToMap;
+    ToMap.m_Rows[0][0] = ToMap.m_Rows[1][1] = ToMap.m_Rows[2][2] = 0.1f;
+    tp::K_MATH::CMatrix View;
+    View.SetColumn(tp::K_MATH::kTranslationColumn, { -5.0f, 0.0f, 0.0f });
+    const tp::K_MATH::Frustum InView = tp::K_MATH::ToView(View, tp::K_MATH::MakeParallelFrustum(ToMap));
+    CHECK(InView.HasSphere({ 4.5f, 0.0f, 5.0f }, 0.0f) && !InView.HasSphere({ 5.5f, 0.0f, 5.0f }, 0.0f));
+    CHECK(InView.HasSphere({ -14.5f, 0.0f, 5.0f }, 0.0f) && !InView.HasSphere({ 0.0f, 0.0f, 10.5f }, 0.0f));
+}
+
+/** @brief Which level of detail a box gets, and when it is too small for the camera and for its shadow. */
+static void TestSceneCulling(void)
+{
+    constexpr float kHalfPi = std::numbers::pi_v<float> / 2.0f;
+    const tp::K_MATH::CMatrix Projection = tp::K_MATH::MakeProjection(kHalfPi, 1.0f, 0.1f, 1000.0f);
+    tp::gx::CullView View = tp::gx::MakeCameraCullView(tp::K_MATH::CMatrix(), Projection, tp::gx::LodOption());
+
+    // A sphere of 10 metres is as large as "0.5" where pi * 100 / (2 * 0.25) is the square of the distance: at 25.07 metres.
+    CHECK(IsWithin(View.GetDistance(10.0f, 0.5f), 25.0663f, 0.001f) && IsWithin(View.GetDistance(10.0f, 0.1f), 125.331f, 0.01f));
+
+    const auto At = [](float Depth) { return tp::K_MATH::OrientedBox{ {}, { 0.0f, 0.0f, -Depth }, { 10.0f, 0.0f, 0.0f } }; };
+    static constexpr float kLevels[] = { 0.0f, 0.5f, 0.1f };
+    CHECK(View.SelectLevel(At(25.0f), kLevels) == 0 && View.SelectLevel(At(25.1f), kLevels) == 1);
+    CHECK(View.SelectLevel(At(125.0f), kLevels) == 1 && View.SelectLevel(At(126.0f), kLevels) == 2);
+    CHECK(View.CanSee(At(125.0f), 0.1f) && !View.CanSee(At(126.0f), 0.1f) && View.CanSee(At(126.0f), 0.0f));
+
+    // Half the detail: the same sizes are reached twice as far away.
+    View.m_Lod.m_Scale = 0.5f;
+    CHECK(IsWithin(View.GetDistance(10.0f, 0.5f), 50.1326f, 0.001f));
+    View.m_Lod.m_bEnabled = false;
+    CHECK(View.SelectLevel(At(900.0f), kLevels) == 0);
+
+    // The map sees what is behind the camera, but it knows how far away that is.
+    tp::K_MATH::CMatrix ToMap;
+    ToMap.m_Rows[0][0] = ToMap.m_Rows[1][1] = ToMap.m_Rows[2][2] = 0.001f;
+    const tp::gx::CullView Map = tp::gx::MakeCascadeCullView(View, ToMap, 2);
+    CHECK(Map.m_Index == 3 && !View.CanSee(At(-20.0f), 0.0f) && Map.CanSee(At(-20.0f), 0.1f) && !Map.CanSee(At(-300.0f), 0.1f));
 }
 
 static void TestTitleCamera(void)
@@ -4123,6 +4274,12 @@ static void TestStageEnvironment(void)
     Area.m_SkyLight.m_SpecularIntensity = 4000.0f;
     Area.m_bHasSky = 1;
 
+    Stage.m_Sky.m_MultipliedColor[2] = 0.5f;
+    Stage.m_Sky.m_MultipliedBrightness = 2000.0f;
+    Area.m_Sky.m_AddedColor[1] = 0.25f;
+    Area.m_Sky.m_AddedBrightness = 400.0f;
+    Area.m_bHasSkyPicture = 1;
+
     // Retail gives the contrast the length of the middle, and leaves the length at 0.4.
     tp::gx::DisplayMapSetting Maps[2];
     Maps[1].m_Kind = tp::gx::DisplayMapKind::GranTurismo;
@@ -4177,6 +4334,7 @@ static void TestStageEnvironment(void)
     CHECK(Settings.m_DisplayMap.m_Contrast == 0.4f + (0.75f - 0.4f) * 0.25f);
     CHECK(Settings.m_Gradient.m_bEnabled == 1 && Settings.m_Gradient.m_Offset == 0.5f && Settings.m_Gradient.m_Direction[0] == 1.0f);
 
+    CHECK(Settings.m_Sky.m_MultipliedColor[2] == 750.0f && Settings.m_Sky.m_AddedColor[1] == 25.0f);
     CHECK(MakeGiSettings(Settings).m_Strength == 2.0f && MakeGiSettings(Settings).m_SkyIntensity == 600.0f);
     CHECK(MakeGiSettings(Settings).m_SkyColor[0] == 0.75f && !MakeGiSettings(Settings).m_bSky);
     CHECK(Settings.m_Bloom.m_Intensity == 1.5f && std::abs(Settings.m_Ssao.m_Radius - 2.032f) < 1e-5f);
@@ -4555,8 +4713,13 @@ static void TestScriptTable(void)
     CHECK(IsNear(Point.GetColumn(2), { 1.0f, 0.0f, 0.0f }) && !Table.FindPoint(8, Point));
 
     // A text without an end, and cells that are cut off.
-    CHECK(!ScriptTable({ File.data(), File.size() - 1 }).IsValid());
+    CHECK(Table.GetAreas().empty() && !ScriptTable({ File.data(), File.size() - 1 }).IsValid());
     CHECK(!ScriptTable({ File.data(), sizeof(ScriptTableHeader) + sizeof(ScriptSheet) + 8 }).IsValid() && !ScriptTable().IsValid());
+
+    // More places than the file has room for.
+    std::vector<uint8_t> Damaged = File;
+    reinterpret_cast<ScriptTableHeader*>(Damaged.data())->m_AreaCount = 100;
+    CHECK(!ScriptTable(Damaged).IsValid());
 }
 
 /** @brief Counts what is asked of it, goes one metre a frame, and wants to be removed in its third. */
@@ -4656,6 +4819,7 @@ int main(void)
     TestTexHead();
     TestMeshHead();
     TestMaterial();
+    TestMeshAsset();
     TestPassProgram();
     TestProjection();
     TestSceneConstants();
@@ -4666,6 +4830,8 @@ int main(void)
     TestActorManager();
     TestCTaskManager();
     TestPartGroups();
+    TestFrustum();
+    TestSceneCulling();
     TestTitleCamera();
     TestRotations();
     TestEmtPlayer();

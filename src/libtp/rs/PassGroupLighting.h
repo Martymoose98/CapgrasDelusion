@@ -6,6 +6,7 @@
 
 #include "libtp/math/KMath.h"
 #include "libtp/rs/ComputePass.h"
+#include "libtp/rs/SystemBuffers.h"
 
 namespace tp::rs
 {
@@ -61,6 +62,8 @@ public:
         std::array<rhi::RefPtr<rhi::TextureView>, 5> m_GBuffer; // 2 is the light that is there already
         rhi::RefPtr<rhi::TextureView> m_LinearDepth;
         rhi::RefPtr<rhi::TextureView> m_SkinTable; // preintegrated_skin_lut
+        rhi::RefPtr<rhi::ConstantBufferView> m_Resolution;
+        RenderSize m_Size;
     };
 
     /** @brief 0x1408B8270. */
@@ -87,12 +90,9 @@ public:
 private:
     ComputeProgram m_Program;
     ComputeTarget m_Target;
-    uint32_t m_Width = 0;
-    uint32_t m_Height = 0;
     std::array<rhi::RefPtr<rhi::Buffer>, kFramesInFlight> m_Lights;
     std::array<rhi::RefPtr<rhi::BufferView>, kFramesInFlight> m_LightViews;
-    rhi::RefPtr<rhi::Buffer> m_LightInfo;  // CbLightInfo
-    rhi::RefPtr<rhi::Buffer> m_Resolution; // CbDynamicResolution
+    rhi::RefPtr<rhi::Buffer> m_LightInfo; // CbLightInfo
 };
 
 } // namespace tp::rs

@@ -20,15 +20,26 @@ struct SkyLightSettings
     const char* m_PackName = nullptr; // in the files of the stages
 };
 
+/** @brief The picture of the sky, as a stage or one of its areas sets it. The brightness is in the colours. */
+struct SkySettings
+{
+    const char* m_PackName = nullptr; // in the files of the stages
+    tp::K_MATH::CVector m_Scale = { 1.0f, 1.0f, 1.0f };
+    tp::K_MATH::CVector m_Angles;
+    float m_MultipliedColor[4] = {};
+    float m_AddedColor[4] = {};
+};
+
 /**
- * @brief What is set at one place of a stage. The part of retail's 2,720 bytes that is built; the rest are the pictures of the sky, wind and
- * the settings of the post effects that are off in most stages.
+ * @brief What is set at one place of a stage. The part of retail's 2,720 bytes that is built; the rest are clouds, wind and the settings of
+ * the post effects that are off in most stages.
  */
 struct StageSettings
 {
     StageSun m_Sun = {};
     SkyLightSettings m_SkyLight;
     SkyLightSettings m_SecondSkyLight;
+    SkySettings m_Sky;
     tp::rs::CharacterLight m_CharacterLight;
     float m_NearClip = 0.1f; // 0x140361D10
     float m_FarClip = 1000.0f;

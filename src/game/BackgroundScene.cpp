@@ -43,17 +43,25 @@ void BackgroundScene::CollectMeshes(void)
 
         if (SceneMesh* Mesh = AddMesh(*Source->m_Pack, { &Source->m_World, 1 }, SceneMesh::Kind::Fixed, HasLightmap ? &Lightmap : nullptr))
         {
-            m_SwitchedMeshes.push_back({ Mesh, Source.get(), 0 });
+            Mesh->SetPartVisibility([&Source](const char* PartName) { return Source->GetPart(PartName); });
+            m_SwitchedMeshes.push_back({ Mesh, Source.get(), Source->m_Switches.size() });
         }
     }
 
     for (const auto& [Hash, Source] : Background.GetInstancedMeshes())
     {
-        std::vector<tp::K_MATH::CMatrix> Worlds;
-        std::transform(Source.m_Instances.begin(), Source.m_Instances.end(), std::back_inserter(Worlds),
-                       [](const BgManager::InstancedMesh::Instance& Place) { return Place.m_World; });
+        using Place = BgManager::InstancedMesh::Instance;
+        std::vector<Place> Places = Source.m_Instances;
+        const auto FirstWithout = std::stable_partition(Places.begin(), Places.end(), [](const Place& One) { return One.m_bCastsShadow; });
 
-        AddMesh(*Source.m_Pack, Worlds, SceneMesh::Kind::Instanced, nullptr);
+        std::vector<tp::K_MATH::CMatrix> Worlds;
+        std::transform(Places.begin(), Places.end(), std::back_inserter(Worlds), [](const Place& One) { return One.m_World; });
+
+        if (SceneMesh* Mesh = AddMesh(*Source.m_Pack, Worlds, SceneMesh::Kind::Instanced, nullptr))
+        {
+            Mesh->SetPartVisibility(BgManager::InstancedMesh::GetPart);
+            Mesh->SetShadowPlaces(static_cast<uint32_t>(FirstWithout - Places.begin()));
+        }
     }
 
     std::array<size_t, static_cast<size_t>(tp::rs::MaterialPass::Count)> PartCounts = {};

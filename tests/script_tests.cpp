@@ -1,0 +1,461 @@
+/**
+ * @brief Checks of the script machine that need no game files. Ours: the scripts in here are written for the test. A failed check prints
+ * its line; the exit code is the number of failures.
+ */
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <numbers>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "game/CScriptMan.h"
+#include "game/GameFlags.h"
+#include "game/ScriptCallbacks.h"
+#include "game/ScriptManager.h"
+#include "game/ScriptTable.h"
+#include "libtp/res/Kpk.h"
+
+static int32_t s_Failures = 0;
+
+#define CHECK(Condition) Check((Condition), #Condition, __LINE__)
+
+static void Check(bool Passed, const char* Condition, int32_t Line)
+{
+    if (!Passed)
+    {
+        printf("line %d: %s\n", Line, Condition);
+        ++s_Failures;
+    }
+}
+
+static std::span<const uint8_t> AsBytes(std::string_view Text)
+{
+    return { reinterpret_cast<const uint8_t*>(Text.data()), Text.size() };
+}
+
+/** @brief What the test's commands were called with. */
+static std::vector<std::string> s_Calls;
+
+static void Mark(ScriptCall& Call)
+{
+    s_Calls.push_back(std::to_string(Call.m_Arguments.m_Count) + ":" + Call.GetText(0));
+}
+
+static void Sum(ScriptCall& Call)
+{
+    Call.Answer(Call.GetInt(0) + Call.GetInt(1));
+}
+
+/** @brief Counts its argument down, one a frame. */
+static bool CountDown(ScriptCall& Call)
+{
+    if (Call.m_State.m_Step == ScriptState::kStart)
+    {
+        Call.m_Kept[0].Set(Call.GetInt(0));
+        Call.m_State.m_Step = 1;
+    }
+
+    const int32_t Left = Call.m_Kept[0].GetInt();
+    Call.m_Kept[0].Set(Left - 1);
+
+    return Left > 0;
+}
+
+static constexpr ScriptCommand kCommands[] = { { "_Mark", &Mark }, { "_Sum", &Sum }, { "_CountDown", &CountDown } };
+
+static void TestValues(void)
+{
+    ScriptValue Value;
+    CHECK(Value.GetInt() == 0 && Value.GetFloat() == 0.0f && Value.GetText()[0] == '\0');
+
+    Value.SetNumber(-2.75);
+    CHECK(Value.GetInt() == -2 && Value.GetFloat() == -2.75f && strcmp(Value.GetText(), "-2.750000") == 0);
+
+    Value.Set(12);
+    CHECK(Value.GetInt() == 12 && Value.GetFloat() == 12.0f && strcmp(Value.GetText(), "12") == 0);
+
+    Value.Set(std::string(200, 'x').c_str());
+    CHECK(strlen(Value.GetText()) == ScriptValue::kLongestText && Value.GetInt() == 0);
+
+    ScriptValues Values;
+
+    for (int32_t Index = 0; Index < 20; ++Index)
+    {
+        Values.Add(Index);
+    }
+
+    CHECK(Values.m_Count == 13 && Values[12].GetInt() == 12);
+}
+
+static void TestCalls(void)
+{
+    static constexpr std::string_view kScript = "function run(a, b)\n"
+                                                "    _Mark(a) _Mark(b, 1, 2)\n"
+                                                "    _CountDown(2)\n"
+                                                "    _Mark(\"later\")\n"
+                                                "    _CountDown(0)\n"
+                                                "    _Mark(_Sum(20, 3) * 2)\n"
+                                                "    return math.floor(2.5), \"end\"\n"
+                                                "end\n";
+    ScriptManager Machine;
+    CHECK(!Machine.Begin("run") && !Machine.Resume());
+    CHECK(Machine.Open());
+    Machine.Register(kCommands);
+    CHECK(Machine.RunChunk(AsBytes(kScript), "test"));
+    CHECK(!Machine.Begin("nobody") && !Machine.IsRunning());
+
+    ScriptValues Arguments;
+    Arguments.Add(5);
+    Arguments.Add("text");
+    s_Calls.clear();
+    CHECK(Machine.Begin("run", &Arguments) && Machine.IsRunning());
+    CHECK(s_Calls.empty());
+
+    ScriptValues Answers;
+    CHECK(Machine.Resume(&Answers) && s_Calls == std::vector<std::string>({ "1:5.000000", "3:text" }));
+    CHECK(Machine.Resume(&Answers) && s_Calls.size() == 2);
+    CHECK(!Machine.Resume(&Answers) && s_Calls.size() == 4 && s_Calls[2] == "1:later" && s_Calls[3] == "1:46.000000");
+    CHECK(Answers.m_Count == 2 && Answers[0].GetInt() == 2 && strcmp(Answers[1].GetText(), "end") == 0);
+    CHECK(!Machine.IsRunning() && !Machine.Resume());
+}
+
+static void TestGaps(void)
+{
+    static constexpr std::string_view kScript = "function gaps()\n"
+                                                "    local a, b = _NotThere(1), _NotThere()\n"
+                                                "    if a == 0 and b == 0 and nothing == nil then _Mark(\"both\") end\n"
+                                                "end\n"
+                                                "function wrong() _Mark(\"before\") nothing() _Mark(\"after\") end\n";
+    ScriptManager Machine;
+    Machine.Open();
+    Machine.Register(kCommands);
+    CHECK(Machine.RunChunk(AsBytes(kScript), "test"));
+
+    s_Calls.clear();
+    CHECK(Machine.Begin("gaps") && !Machine.Resume() && s_Calls == std::vector<std::string>({ "1:both" }));
+    CHECK(Machine.GetUsage().size() == 2 && Machine.GetUsage().at("_NotThere").m_Calls == 2);
+    CHECK(!Machine.GetUsage().at("_NotThere").m_bIsBuilt && Machine.GetUsage().at("_Mark").m_bIsBuilt);
+
+    // An error ends the function that has it; the machine goes on.
+    s_Calls.clear();
+    CHECK(Machine.Begin("wrong") && !Machine.Resume() && s_Calls == std::vector<std::string>({ "1:before" }));
+    CHECK(Machine.Begin("gaps") && !Machine.Resume() && s_Calls.size() == 2);
+
+    CHECK(!Machine.RunChunk(AsBytes("this is no Lua"), "test"));
+
+    // Close in the middle of a wait, and start again.
+    CHECK(Machine.RunChunk(AsBytes("function wait() _CountDown(9) end"), "test") && Machine.Begin("wait") && Machine.Resume());
+    Machine.Close();
+    CHECK(!Machine.IsOpen() && !Machine.Resume());
+    CHECK(Machine.Open() && !Machine.Begin("gaps"));
+}
+
+/** @brief A compiled script the way the game has them: `_Mark(7)`, with sizes of so many bytes. */
+static std::vector<uint8_t> MakeCompiled(uint8_t SizeOfSize)
+{
+    static constexpr uint8_t kHeader[] = { 0x1B, 'L', 'u', 'a', 0x50, 1, 4, 0, 4, 6, 8, 9, 9, 8 };
+    static constexpr size_t kSizeOfSizePlace = 7;
+    static constexpr double kTestNumber = 3.14159265358979323846E7;
+    std::vector<uint8_t> File(std::begin(kHeader), std::end(kHeader));
+    File[kSizeOfSizePlace] = SizeOfSize;
+
+    const auto Add = [&File](const auto& Value)
+    {
+        const auto* const pFirst = reinterpret_cast<const uint8_t*>(&Value);
+        File.insert(File.end(), pFirst, pFirst + sizeof(Value));
+    };
+
+    const auto AddSize = [&File, SizeOfSize](uint8_t Size)
+    {
+        File.push_back(Size);
+        File.insert(File.end(), SizeOfSize - 1, 0);
+    };
+
+    static constexpr uint8_t kFunction[] = { 0, 0, 0, 0, /* values from outside, parameters, more of them */ 0, 0, 0, /* stack */ 2 };
+    static constexpr char kName[] = "_Mark";
+    static constexpr uint8_t kNumber = 3, kText = 4;
+    static constexpr int32_t kNone = 0;
+
+    // GETGLOBAL, LOADK, CALL with one argument, RETURN
+    static constexpr std::array<uint32_t, 4> kCode = { 0x00000005, 0x01000041, 0x00010059, 0x0000801B };
+
+    Add(kTestNumber);
+    AddSize(0); // no name
+    Add(kFunction);
+    Add(kNone); // lines
+    Add(kNone); // locals
+    Add(kNone); // names of values from outside
+    Add(int32_t{ 2 });
+    File.push_back(kText);
+    AddSize(sizeof(kName));
+    Add(kName);
+    File.push_back(kNumber);
+    Add(7.0);
+    Add(kNone); // functions
+    Add(static_cast<int32_t>(kCode.size()));
+    Add(kCode);
+
+    return File;
+}
+
+static void TestCompiled(void)
+{
+    static constexpr uint8_t kSizeOfTheGame = 4;
+    ScriptManager Machine;
+    Machine.Open();
+    Machine.Register(kCommands);
+
+    s_Calls.clear();
+    CHECK(Machine.RunChunk(MakeCompiled(kSizeOfTheGame), "test") && s_Calls == std::vector<std::string>({ "1:7.000000" }));
+    CHECK(!Machine.RunChunk(MakeCompiled(sizeof(size_t)), "test") && s_Calls.size() == 1);
+}
+
+using Callbacks = ScriptCallbacks;
+using Kind = ScriptCallbacks::Kind;
+using Mode = ScriptCallbacks::Mode;
+using tp::K_MATH::CVector;
+
+static ScriptArea MakeArea(ScriptArea::Shape Shape, bool HeightCounts, int32_t Number)
+{
+    ScriptArea Area = {};
+    Area.m_Center = { 10.0f, 5.0f, 20.0f };
+    Area.m_HalfWidth = 4.0f;
+    Area.m_HalfHeight = 1.0f;
+    Area.m_HalfDepth = 2.0f;
+    Area.m_Number = Number;
+    Area.m_Flags = static_cast<uint32_t>(Shape) | (HeightCounts ? ScriptArea::kHeightCounts : 0);
+
+    return Area;
+}
+
+static void TestAreas(void)
+{
+    using Shape = ScriptArea::Shape;
+    const auto IsIn = [](const ScriptArea& Area, const CVector& Point) { return Area.IsReached(Point, Point); };
+
+    ScriptArea Box = MakeArea(Shape::Box, true, 1);
+    CHECK(IsIn(Box, { 13.9f, 5.9f, 21.9f }) && !IsIn(Box, { 14.1f, 5.0f, 20.0f }) && !IsIn(Box, { 10.0f, 5.0f, 22.1f }));
+    CHECK(!IsIn(Box, { 10.0f, 6.1f, 20.0f }) && IsIn(MakeArea(Shape::Box, false, 1), { 10.0f, 600.0f, 20.0f }));
+
+    // Turned by a quarter, its width lies along z.
+    Box.m_Angle = std::numbers::pi_v<float> / 2.0f;
+    CHECK(IsIn(Box, { 10.0f, 5.0f, 23.9f }) && !IsIn(Box, { 13.9f, 5.0f, 20.0f }));
+
+    // Turned to the left by an eighth: its width points to where +x goes on such a turn, which is towards -z.
+    Box.m_Angle = std::numbers::pi_v<float> / 4.0f;
+    CHECK(IsIn(Box, { 12.5f, 5.0f, 17.5f }) && !IsIn(Box, { 12.5f, 5.0f, 22.5f }));
+
+    CHECK(IsIn(MakeArea(Shape::Ball, true, 1), { 10.0f, 8.9f, 20.0f }) && !IsIn(MakeArea(Shape::Ball, true, 1), { 13.0f, 8.0f, 20.0f }));
+    CHECK(IsIn(MakeArea(Shape::Ball, false, 1), { 13.0f, 80.0f, 20.0f }));
+    CHECK(IsIn(MakeArea(Shape::Cylinder, true, 1), { 13.9f, 5.9f, 20.0f }) &&
+          !IsIn(MakeArea(Shape::Cylinder, true, 1), { 13.9f, 6.1f, 20.0f }));
+
+    // A gate along x, from 10 to 14, two metres up and down.
+    ScriptArea Gate = MakeArea(Shape::Line, true, 1);
+    Gate.m_Unknown0C = 14.0f;
+    Gate.m_HalfWidth = 5.0f;
+    Gate.m_HalfHeight = 20.0f;
+    Gate.m_HalfDepth = 2.0f;
+    CHECK(Gate.IsReached({ 12.0f, 5.0f, 21.0f }, { 12.0f, 5.0f, 19.0f }) && Gate.IsReached({ 12.0f, 5.0f, 19.0f }, { 12.0f, 5.0f, 21.0f }));
+    CHECK(!Gate.IsReached({ 12.0f, 5.0f, 23.0f }, { 12.0f, 5.0f, 21.0f }));
+    CHECK(!Gate.IsReached({ 9.0f, 5.0f, 21.0f }, { 9.0f, 5.0f, 19.0f }));
+    CHECK(!Gate.IsReached({ 12.0f, 8.0f, 21.0f }, { 12.0f, 8.0f, 19.0f }) && !IsIn(Gate, { 12.0f, 5.0f, 20.0f }));
+
+    // The same in the floor: two metres to both sides, and one falls through it.
+    Gate.m_Angle = 1.0f;
+    CHECK(Gate.IsReached({ 12.0f, 4.0f, 21.0f }, { 12.0f, 6.0f, 21.0f }));
+    CHECK(!Gate.IsReached({ 12.0f, 6.5f, 21.0f }, { 12.0f, 6.5f, 19.0f }));
+
+    const ScriptLevelArea Tilted = { 1, false, true, { 1.0f, 2.0f, 3.0f }, {}, { 2.0f, 0.5f, 1.0f } };
+    CHECK(Tilted.Contains({ 2.9f, 2.4f, 3.9f }) && !Tilted.Contains({ 1.0f, 2.6f, 3.0f }) && !Tilted.Contains({ 1.0f, 2.0f, 4.1f }));
+
+    const ScriptLevelArea Pipe = { 1, true, true, { 1.0f, 2.0f, 3.0f }, {}, { 0.5f, 2.0f, 0.0f } };
+    CHECK(Pipe.Contains({ 1.1f, 2.4f, 3.0f }) && Pipe.Contains({ 4.9f, 2.0f, 3.4f }) && !Pipe.Contains({ 5.1f, 2.0f, 3.0f }));
+    CHECK(!Pipe.Contains({ 0.9f, 2.0f, 3.0f }) && !Pipe.Contains({ 3.0f, 2.6f, 3.0f }));
+}
+
+/** @brief The names of all that is to be called now, one behind the other. */
+static std::string TakeAll(Callbacks& Waiting)
+{
+    std::string Names;
+
+    while (const auto Next = Waiting.TakeNext(false))
+    {
+        Names += Next->m_Function + " ";
+    }
+
+    return Names;
+}
+
+static void TestCallbacks(void)
+{
+    Callbacks& Waiting = Callbacks::GetInstance();
+    Waiting.Clear();
+    Callbacks::Frame Frame;
+    Frame.m_DeltaSeconds = 0.25f;
+
+    Waiting.Add("once", 1, Kind::Timer, Mode::Once, { 0.5f }, Frame);
+    Waiting.Add("always", 2, Kind::Timer, Mode::Always, { 0.25f }, Frame);
+    Waiting.Add("real", 3, Kind::RealTimer, Mode::Once, { 0.5f }, Frame);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "always ");
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "real once always " && Waiting.GetCount() == 1);
+
+    Frame.m_bTimersPaused = true;
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting).empty());
+    Frame.m_bTimersPaused = false;
+
+    ScriptValues Arguments;
+    Arguments.Add(2);
+    Arguments.Add("what");
+    Waiting.SetArguments(2, Arguments);
+    Waiting.Update(Frame);
+    const auto Next = Waiting.TakeNext(false);
+    CHECK(Next && Next->m_Arguments.m_Count == 2 && strcmp(Next->m_Arguments.m_Values[1].m_Text, "what") == 0);
+
+    // A message is lost if nobody waits for it, and comes before a timer.
+    Waiting.AnnounceMessage(7);
+    Waiting.Add("message", 4, Kind::Message, Mode::Once, { 7.0f }, Frame);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "always ");
+    Waiting.AnnounceMessage(7);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "message always ");
+
+    Waiting.Remove(2);
+    CHECK(Waiting.GetCount() == 0);
+    Waiting.Request("now", &Arguments);
+    CHECK(TakeAll(Waiting) == "now ");
+
+    // Places: number 5 is one metre round the zero point.
+    Waiting.AddLevelArea({ 5, false, false, {}, {}, { 1.0f, 1.0f, 1.0f } });
+    Waiting.Add("in", 1, Kind::EnterArea, Mode::Always, { 5.0f, 0.0f }, Frame);
+    Waiting.Add("out", 2, Kind::LeaveArea, Mode::Always, { 5.0f }, Frame);
+    const auto Go = [&](float X)
+    {
+        Frame.m_bHasPlayer = true;
+        Frame.m_PlayerBefore = std::exchange(Frame.m_Player, { X, 0.0f, 0.0f });
+        Waiting.Update(Frame);
+
+        return TakeAll(Waiting);
+    };
+
+    CHECK(Go(3.0f).empty() && Go(0.5f) == "in " && Go(0.2f).empty() && Go(3.0f) == "out " && Go(0.0f) == "in ");
+    Waiting.DisableArea(5);
+    CHECK(Go(0.1f) == "out ");
+    Waiting.EnableArea(5);
+    CHECK(Go(0.0f) == "in ");
+
+    // Whoever is inside already: counts for the first command, not for the second.
+    Waiting.Remove("");
+    Waiting.Add("here", 1, Kind::EnterArea, Mode::Once, { 5.0f, 0.0f }, Frame);
+    Waiting.Add("not here", 1, Kind::EnterArea, Mode::Once, { 5.0f, 1.0f }, Frame);
+    CHECK(Go(0.0f) == "here " && Go(3.0f).empty() && Go(0.0f) == "not here ");
+
+    for (size_t Index = 0; Index < 2 * Callbacks::kCapacity; ++Index)
+    {
+        Waiting.Add("many", 9, Kind::Timer, Mode::Once, { 1.0f }, Frame);
+    }
+
+    CHECK(Waiting.GetCount() == Callbacks::kCapacity);
+    Waiting.Clear();
+}
+
+/** @brief A package with one text in it, under a name. */
+static std::vector<uint8_t> MakePackage(std::string_view Name, std::string_view Text)
+{
+    static constexpr uint32_t kNameSize = 32;
+    static constexpr uint32_t kPartStart = 128;
+    std::vector<uint8_t> File;
+
+    const auto Add = [&File](const void* pBytes, size_t Count)
+    { File.insert(File.end(), static_cast<const uint8_t*>(pBytes), static_cast<const uint8_t*>(pBytes) + Count); };
+
+    const tp::res::KpkHeader Header = { { 'K', 'P' }, tp::res::KpkHeader::kNarrow, 'y', 1, 0 };
+    const uint32_t Numbers[] = { kPartStart, static_cast<uint32_t>(Text.size()), kNameSize };
+    Add(&Header, sizeof(Header));
+    Add(Numbers, sizeof(Numbers));
+    Add(Name.data(), Name.size());
+    File.resize(kPartStart);
+    Add(Text.data(), Text.size());
+
+    return File;
+}
+
+static void TestPhase(void)
+{
+    const std::vector<uint8_t> Library = MakePackage("__lib__.lub", "function LIB_Two() return 2 end");
+    const std::vector<uint8_t> Package = MakePackage("TEST.lub", "function load() _GameFlagOn(1) end\n"
+                                                                 "function start()\n"
+                                                                 "    _SetTimerCallback(\"tick\", 1, 1, 0.1)\n"
+                                                                 "    _Wait(0.2) _GameFlagOn(LIB_Two()) _PauseOn(1)\n"
+                                                                 "    _Wait1Frame() _GameFlagOn(3)\n"
+                                                                 "end\n"
+                                                                 "function tick()\n"
+                                                                 "    _GameCounterInc(0)\n"
+                                                                 "    if _GetGameCounter(0) == 3 then _RemoveCallbackFromId(1) end\n"
+                                                                 "end\n");
+    GameFlags& Flags = GameFlags::GetInstance();
+    CScriptMan& Scripts = CScriptMan::GetInstance();
+    PhaseScriptManager& Phase = Scripts.GetPhase();
+    Flags.Clear();
+
+    ScriptCallbacks::Frame Frame;
+    Frame.m_DeltaSeconds = 0.1f;
+    Scripts.SetFrame(Frame, 1);
+    CHECK(!Phase.Open("OTHER", Package, Library) && Phase.Open("TEST", Package, Library));
+
+    const auto IsOn = [&Flags](int32_t Flag) { return Flags.IsOn(GameFlags::Set::Game, Flag); };
+    const auto Step = [&](int32_t Frames, bool HasMapBegun)
+    {
+        for (int32_t Index = 0; Index < Frames; ++Index)
+        {
+            Phase.Update(Frame, HasMapBegun, (Scripts.GetPause() & CScriptMan::Pause_Scripts) != 0);
+        }
+    };
+
+    CHECK(IsOn(1) && !IsOn(2));
+    Phase.Start();
+    Step(3, false);
+    CHECK(Phase.GetStep() == PhaseScriptManager::Step::MapAwaited);
+    Step(2, true);
+    CHECK(!IsOn(2) && Phase.GetStep() == PhaseScriptManager::Step::StartRuns);
+
+    // The pause holds the script in the middle of `start`.
+    Step(5, true);
+    CHECK(IsOn(2) && !IsOn(3) && Phase.GetStep() == PhaseScriptManager::Step::StartHeld);
+    Scripts.SetPause(0);
+    Step(1, true);
+    CHECK(IsOn(3) && Phase.GetStep() > PhaseScriptManager::Step::StartRuns);
+
+    Step(20, true);
+    CHECK(Flags.GetCounter(GameFlags::Set::Game, 0) == 3 && ScriptCallbacks::GetInstance().GetCount() == 0);
+
+    Phase.RequestEnd();
+    Step(3, true);
+    CHECK(Phase.HasEnded());
+    Phase.Close();
+    ScriptCallbacks::GetInstance().Clear();
+}
+
+int main(void)
+{
+    TestValues();
+    TestCalls();
+    TestGaps();
+    TestCompiled();
+    TestAreas();
+    TestCallbacks();
+    TestPhase();
+
+    printf(s_Failures == 0 ? "all script checks passed\n" : "%d script checks failed\n", s_Failures);
+
+    return s_Failures;
+}

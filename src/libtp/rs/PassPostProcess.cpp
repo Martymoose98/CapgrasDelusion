@@ -21,6 +21,7 @@ void PassPostProcess::Record(rhi::CommandList& Commands, gx::PfxSystem& Effects,
     Pictures.m_LinearDepth = MakeInput(Sources.m_LinearDepth);
     Pictures.m_MeasuredColor = Sources.m_MeasuredLight;
     Pictures.m_Resolution = Sources.m_Resolution;
+    Pictures.m_ResolutionScale = Sources.m_ResolutionScale;
 
     Commands.BeginEvent(L"PostProcess");
     Effects.Render(Commands, Pictures, m_Target, FrameSlot);

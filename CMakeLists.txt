@@ -26,6 +26,40 @@ target_include_directories(zstd_decoder SYSTEM PUBLIC ${zstd_SOURCE_DIR}/lib PRI
 target_compile_definitions(zstd_decoder PRIVATE XXH_NAMESPACE=ZSTD_ ZSTD_LEGACY_SUPPORT=0)
 target_compile_options(zstd_decoder PRIVATE /W0)
 
+# ---- Lua -----------------------------------------------------------------------------------------------------------
+# The language of the game's scripts, in the version the game has. Downloaded from its makers, like zstd, so none of its files are in this
+# repository. The game's scripts were compiled for a machine of 32 bits and write a size in four bytes, where Lua expects the machine's own
+# eight: the game's Lua is changed there (0x1403EC660 and 0x1403ECE10, read), and so is ours, in a copy of that one file.
+FetchContent_Declare(lua
+    URL https://www.lua.org/ftp/lua-5.0.2.tar.gz
+    URL_HASH SHA256=a6c85d85f912e1c321723084389d63dee7660b81b8292452b190ea7190dd73bc
+    SOURCE_SUBDIR src)
+FetchContent_MakeAvailable(lua)
+
+set(LUA_LOADER_OF_THE_GAME ${CMAKE_CURRENT_BINARY_DIR}/lua_loader/lundump.c)
+file(READ ${lua_SOURCE_DIR}/src/lundump.c LUA_LOADER)
+string(REPLACE "size_t x;" "unsigned int x;" LUA_LOADER_CHANGED "${LUA_LOADER}")
+string(REPLACE "TESTSIZE(sizeof(size_t)" "TESTSIZE(sizeof(unsigned int)" LUA_LOADER_CHANGED "${LUA_LOADER_CHANGED}")
+string(FIND "${LUA_LOADER_CHANGED}" "unsigned int x;" LUA_SIZE_CHANGED)
+string(FIND "${LUA_LOADER_CHANGED}" "TESTSIZE(sizeof(unsigned int)" LUA_TEST_CHANGED)
+
+if(LUA_SIZE_CHANGED EQUAL -1 OR LUA_TEST_CHANGED EQUAL -1)
+    message(FATAL_ERROR "Lua's lundump.c is not the one this project knows.")
+endif()
+
+file(CONFIGURE OUTPUT ${LUA_LOADER_OF_THE_GAME} CONTENT "@LUA_LOADER_CHANGED@" @ONLY)
+
+file(GLOB LUA_SOURCES CONFIGURE_DEPENDS ${lua_SOURCE_DIR}/src/*.c)
+list(FILTER LUA_SOURCES EXCLUDE REGEX "/(ltests|lundump)\\.c$")
+add_library(lua STATIC ${LUA_SOURCES} ${LUA_LOADER_OF_THE_GAME} ${lua_SOURCE_DIR}/src/lib/lauxlib.c ${lua_SOURCE_DIR}/src/lib/lmathlib.c)
+target_include_directories(lua SYSTEM PUBLIC ${lua_SOURCE_DIR}/include PRIVATE ${lua_SOURCE_DIR}/src)
+target_compile_definitions(lua PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_compile_options(lua PRIVATE /W0)
+
+# MSVC 19.52 gets a line of this file wrong when it optimizes: of `(n == -1) ? 0 : (1 << n)`, the new size of a table, only the shift is
+# left. The first table that has to grow then asks for 2^31 places.
+set_source_files_properties(${lua_SOURCE_DIR}/src/ltable.c PROPERTIES COMPILE_OPTIONS "/Od")
+
 # ---- our code ------------------------------------------------------------------------------------------------------
 add_library(capgras_options INTERFACE)
 target_compile_options(capgras_options INTERFACE /W4 /WX /permissive- /utf-8 /Zc:__cplusplus)
@@ -131,14 +165,22 @@ add_library(libtp STATIC
     src/libtp/gx/ConeShape.h
     src/libtp/gx/CopyPass.cpp
     src/libtp/gx/CopyPass.h
+    src/libtp/gx/CylinderShape.cpp
+    src/libtp/gx/CylinderShape.h
+    src/libtp/gx/DepthUpsamplePass.cpp
+    src/libtp/gx/DepthUpsamplePass.h
     src/libtp/gx/DisplayMapPass.cpp
     src/libtp/gx/DisplayMapPass.h
     src/libtp/gx/FxaaPass.cpp
     src/libtp/gx/FxaaPass.h
+    src/libtp/gx/GlitchPass.cpp
+    src/libtp/gx/GlitchPass.h
     src/libtp/gx/GxCentral.cpp
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
     src/libtp/gx/GxRenderSystem.h
+    src/libtp/gx/IcosahedronShape.cpp
+    src/libtp/gx/IcosahedronShape.h
     src/libtp/gx/IMotionBinder.h
     src/libtp/gx/IPfxPass.h
     src/libtp/gx/KawaseBloomPass.cpp
@@ -151,6 +193,8 @@ add_library(libtp STATIC
     src/libtp/gx/MaterialInstance.h
     src/libtp/gx/MaterialPipeline.cpp
     src/libtp/gx/MaterialPipeline.h
+    src/libtp/gx/MeshAsset.cpp
+    src/libtp/gx/MeshAsset.h
     src/libtp/gx/MeshHead.cpp
     src/libtp/gx/MeshHead.h
     src/libtp/gx/PartVisibility.h
@@ -171,6 +215,8 @@ add_library(libtp STATIC
     src/libtp/gx/ResShader.h
     src/libtp/gx/ResTexture.cpp
     src/libtp/gx/ResTexture.h
+    src/libtp/gx/SceneCulling.cpp
+    src/libtp/gx/SceneCulling.h
     src/libtp/gx/SceneExposure.cpp
     src/libtp/gx/SceneExposure.h
     src/libtp/gx/SceneFog.h
@@ -195,6 +241,8 @@ add_library(libtp STATIC
     src/libtp/hid/Pad.h
     src/libtp/math/BoundingBox.cpp
     src/libtp/math/BoundingBox.h
+    src/libtp/math/Frustum.cpp
+    src/libtp/math/Frustum.h
     src/libtp/math/KMath.cpp
     src/libtp/math/KMath.h
     src/libtp/math/VectorMath.h
@@ -278,6 +326,8 @@ add_library(libtp STATIC
     src/libtp/rhi/Swapchain.h
     src/libtp/rs/ComputePass.cpp
     src/libtp/rs/ComputePass.h
+    src/libtp/rs/DynamicResolution.cpp
+    src/libtp/rs/DynamicResolution.h
     src/libtp/rs/FogConstants.cpp
     src/libtp/rs/FogConstants.h
     src/libtp/rs/FrameConstants.cpp
@@ -285,8 +335,14 @@ add_library(libtp STATIC
     src/libtp/rs/LightUnits.h
     src/libtp/rs/MaterialPassInitializers.cpp
     src/libtp/rs/MaterialPassInitializers.h
+    src/libtp/rs/PassBombCylinder.cpp
+    src/libtp/rs/PassBombCylinder.h
     src/libtp/rs/PassFog.cpp
     src/libtp/rs/PassFog.h
+    src/libtp/rs/PassFurBlur.cpp
+    src/libtp/rs/PassFurBlur.h
+    src/libtp/rs/PassGlitchNoise.cpp
+    src/libtp/rs/PassGlitchNoise.h
     src/libtp/rs/PassGroupLighting.cpp
     src/libtp/rs/PassGroupLighting.h
     src/libtp/rs/PassLighting.cpp
@@ -307,17 +363,25 @@ add_library(libtp STATIC
     src/libtp/rs/PassShadow.h
     src/libtp/rs/PassShadowBlur.cpp
     src/libtp/rs/PassShadowBlur.h
+    src/libtp/rs/PassShadowVolumeTexture.cpp
+    src/libtp/rs/PassShadowVolumeTexture.h
     src/libtp/rs/PassSsaoCompute.cpp
     src/libtp/rs/PassSsaoCompute.h
     src/libtp/rs/PassSsrComposite.cpp
     src/libtp/rs/PassSsrComposite.h
     src/libtp/rs/PassSsrCompute.cpp
     src/libtp/rs/PassSsrCompute.h
+    src/libtp/rs/PassTextureSky.cpp
+    src/libtp/rs/PassTextureSky.h
+    src/libtp/rs/PassVolumeFog.cpp
+    src/libtp/rs/PassVolumeFog.h
+    src/libtp/rs/SceneBomb.h
     src/libtp/rs/SceneLights.h
     src/libtp/rs/ScreenPass.cpp
     src/libtp/rs/ScreenPass.h
     src/libtp/rs/ShadowCascades.cpp
     src/libtp/rs/ShadowCascades.h
+    src/libtp/rs/SunShadowViews.h
     src/libtp/rs/System.cpp
     src/libtp/rs/System.h
     src/libtp/rs/SystemBuffers.cpp
@@ -508,6 +572,8 @@ add_library(game STATIC
     src/game/GameRandom.h
     src/game/GameSaveDataManager.cpp
     src/game/GameSaveDataManager.h
+    src/game/GameFlags.cpp
+    src/game/GameFlags.h
     src/game/InfoWindow.cpp
     src/game/InfoWindow.h
     src/game/InputManager.cpp
@@ -531,6 +597,14 @@ add_library(game STATIC
     src/game/SceneBoot.h
     src/game/SceneSurroundings.cpp
     src/game/SceneSurroundings.h
+    src/game/ScriptCallbacks.cpp
+    src/game/ScriptCallbacks.h
+    src/game/ScriptCommands.cpp
+    src/game/ScriptCommands.h
+    src/game/ScriptManager.cpp
+    src/game/ScriptManager.h
+    src/game/ScriptState.cpp
+    src/game/ScriptState.h
     src/game/ScriptTable.cpp
     src/game/ScriptTable.h
     src/game/SnowBonePhysicsBinder.cpp
@@ -565,7 +639,7 @@ add_library(game STATIC
     src/game/TitleScreen.h
     src/game/WindowInfoWidget.cpp
     src/game/WindowInfoWidget.h)
-target_link_libraries(game PUBLIC cgl libtp wwise d3dcompiler PRIVATE capgras_options)
+target_link_libraries(game PUBLIC cgl libtp wwise d3dcompiler PRIVATE capgras_options lua)
 
 add_executable(capgras_files
     programs/capgras_files/Game.cpp
@@ -575,6 +649,8 @@ add_executable(capgras_files
     programs/capgras_files/Levels.cpp
     programs/capgras_files/Levels.h
     programs/capgras_files/main.cpp
+    programs/capgras_files/Scripts.cpp
+    programs/capgras_files/Scripts.h
     programs/capgras_files/Verify.cpp
     programs/capgras_files/Verify.h)
 target_link_libraries(capgras_files PRIVATE game libtp capgras_options)
@@ -634,12 +710,16 @@ add_executable(rhi_tests tests/rhi_tests.cpp)
 target_link_libraries(rhi_tests PRIVATE libtp capgras_options d3dcompiler)
 add_test(NAME rhi_tests COMMAND rhi_tests)
 
+add_executable(script_tests tests/script_tests.cpp)
+target_link_libraries(script_tests PRIVATE game capgras_options)
+add_test(NAME script_tests COMMAND script_tests)
+
 # ---- how the solution looks in Visual Studio -----------------------------------------------------------------------
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT capgras_files)
-set_target_properties(zstd_decoder PROPERTIES FOLDER third_party)
+set_target_properties(lua zstd_decoder PROPERTIES FOLDER third_party)
 
-foreach(TARGET_NAME bones_tests enlighten libtp wwise game capgras_files icon_from_game enlighten_tests libtp_tests rhi_tests)
+foreach(TARGET_NAME bones_tests enlighten libtp wwise game capgras_files icon_from_game enlighten_tests libtp_tests rhi_tests script_tests)
     get_target_property(TARGET_SOURCES ${TARGET_NAME} SOURCES)
     source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${TARGET_SOURCES})
 endforeach()

@@ -15,8 +15,11 @@ bool CommandQueue::Initialize(Device& Owner, uint32_t Capacity)
     m_Cache.Initialize(Owner);
 
     const D3D11_QUERY_DESC Query = { D3D11_QUERY_TIMESTAMP_DISJOINT, 0 };
+    const D3D11_QUERY_DESC TimeQuery = { D3D11_QUERY_TIMESTAMP, 0 };
+    ID3D11Device& Direct3D = Owner.GetDirect3D();
 
-    if (FAILED(Owner.GetDirect3D().CreateQuery(&Query, &m_FrameQuery)))
+    if (FAILED(Direct3D.CreateQuery(&Query, &m_FrameQuery)) || FAILED(Direct3D.CreateQuery(&TimeQuery, &m_BeginQuery)) ||
+        FAILED(Direct3D.CreateQuery(&TimeQuery, &m_EndQuery)))
     {
         capgras::Log("no query for the end of a frame");
         return false;
@@ -24,6 +27,8 @@ bool CommandQueue::Initialize(Device& Owner, uint32_t Capacity)
 
     // Once around, so that the first WaitIdle finds an answer.
     m_pContext->Begin(m_FrameQuery.Get());
+    m_pContext->End(m_BeginQuery.Get());
+    m_pContext->End(m_EndQuery.Get());
     m_pContext->End(m_FrameQuery.Get());
     WaitIdle();
 
@@ -75,8 +80,23 @@ void CommandQueue::Kick(void)
     m_Kicked.NotifyOne();
 }
 
+/** @brief The GPU has finished the frame when this is called, so the answer is not far. In 0x1407A02C0 (read). */
+bool CommandQueue::ReadTime(ID3D11Query& Query, uint64_t& Time) const
+{
+    HRESULT Result = S_FALSE;
+
+    while ((Result = m_pContext->GetData(&Query, &Time, sizeof(Time), 0)) == S_FALSE)
+    {
+        Sleep(1);
+    }
+
+    return SUCCEEDED(Result);
+}
+
 void CommandQueue::WaitIdle(void)
 {
+    static constexpr uint64_t kUsPerSecond = 1000000;
+
     m_StateLock.Lock();
 
     while (!m_bDone)
@@ -93,6 +113,13 @@ void CommandQueue::WaitIdle(void)
     {
         Sleep(1);
     }
+
+    // Retail asks for the times on the thread that replays, and holds it up until the GPU is done. Here nobody has to wait twice.
+    uint64_t Begin = 0;
+    uint64_t End = 0;
+    const bool HasTimes = ReadTime(*m_BeginQuery.Get(), Begin) && ReadTime(*m_EndQuery.Get(), End);
+    const bool IsSteady = Answer.Frequency != 0 && !Answer.Disjoint && End >= Begin;
+    m_GpuTimeUs = HasTimes && IsSteady ? static_cast<int64_t>((End - Begin) * kUsPerSecond / Answer.Frequency) : 0;
 }
 
 void CommandQueue::ExecuteThreadEntry(void* Argument)
@@ -145,7 +172,9 @@ void CommandQueue::ReplayBatch(void)
         capgras::NotBuilt(0x14079F2F0, "CommandDeferredThread, which shares the replay of a frame with 2,000 commands or more");
     }
 
+    // In retail the frame's first and last list have a command for the times.
     m_pContext->Begin(m_FrameQuery.Get());
+    m_pContext->End(m_BeginQuery.Get());
 
     for (const RefPtr<CommandList>& List : m_Batch)
     {
@@ -153,6 +182,7 @@ void CommandQueue::ReplayBatch(void)
         List->Replay(m_Cache);
     }
 
+    m_pContext->End(m_EndQuery.Get());
     m_pContext->End(m_FrameQuery.Get());
     m_Batch.clear();
 }
