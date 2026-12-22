@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "capgras/ByteRange.h"
+#include "capgras/Stopwatch.h"
 #include "libtp/res/DecompressZstd.h"
 
 namespace tp::res
@@ -213,9 +214,9 @@ const tpArchiveFileParam::File* AssetArchive::Find(const fnd::HashTextPtr& Name)
     return nullptr;
 }
 
-bool AssetArchive::ReadFile(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error)
+bool AssetArchive::ReadFile(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error, ReadTimes* pTimes)
 {
-    return ReadBegin(File, File.GetUnpackedSize(), Unpacked, Error);
+    return ReadBegin(File, File.GetUnpackedSize(), Unpacked, Error, pTimes);
 }
 
 bool AssetArchive::ReadHeaderPart(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error)
@@ -227,8 +228,10 @@ bool AssetArchive::ReadHeaderPart(const tpArchiveFileParam::File& File, std::vec
  * @brief Unpacks the first WantedSize bytes of a file, reading no more of the archive than that takes. Ours.
  */
 bool AssetArchive::ReadBegin(const tpArchiveFileParam::File& File, uint64_t WantedSize, std::vector<uint8_t>& Unpacked,
-                             std::string& Error)
+                             std::string& Error, ReadTimes* pTimes)
 {
+    ReadTimes Unused;
+    ReadTimes& Times = pTimes != nullptr ? *pTimes : Unused;
     Slot& Archive = m_Slots[File.m_Archive];
     const uint64_t Offset = GetFileOffset(File);
 
@@ -268,6 +271,7 @@ bool AssetArchive::ReadBegin(const tpArchiveFileParam::File& File, uint64_t Want
         return false;
     }
 
+    capgras::Stopwatch Watch;
     Unpacked.resize(static_cast<size_t>(WantedSize));
 
     DecompressZstd Stream;
@@ -280,6 +284,7 @@ bool AssetArchive::ReadBegin(const tpArchiveFileParam::File& File, uint64_t Want
     for (uint64_t Done = 0; Done < File.m_StoredSize && !Stream.IsComplete(); Done += Packed.size())
     {
         Packed.resize(static_cast<size_t>(std::min(PieceSize, File.m_StoredSize - Done)));
+        Times.m_UnpackSeconds += Watch.Restart();
 
         {
             const std::lock_guard<std::mutex> Guard(m_ReadLock);
@@ -292,11 +297,15 @@ bool AssetArchive::ReadBegin(const tpArchiveFileParam::File& File, uint64_t Want
             }
         }
 
+        Times.m_ReadSeconds += Watch.Restart();
+
         if (!Stream.Write(Packed.data(), Packed.size()))
         {
             break;
         }
     }
+
+    Times.m_UnpackSeconds += Watch.Restart();
 
     if (!Stream.IsComplete())
     {

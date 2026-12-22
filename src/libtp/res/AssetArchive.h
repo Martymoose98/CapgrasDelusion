@@ -13,6 +13,13 @@
 namespace tp::res
 {
 
+/** @brief How long the reading of a file took, and its unpacking. */
+struct ReadTimes
+{
+    double m_ReadSeconds = 0.0;
+    double m_UnpackSeconds = 0.0;
+};
+
 /**
  * @brief An index (info.arc) and the archives it names. The class name, the virtual destructor and the order of the fields are
  * retail's (RTTI, 0x1408ECAD0, read); there it is also a node of the list its container, tp::res::AssetArchiveContainer, keeps.
@@ -56,7 +63,7 @@ public:
      * @brief Reads one file and unpacks it: a whole PACK. Several threads may call it at once. 0x14086D960 (read) does the same in
      * blocks that the threads "ResDecompress" unpack while the next ones are read; ours takes the file in one piece.
      */
-    bool ReadFile(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error);
+    bool ReadFile(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error, ReadTimes* pTimes = nullptr);
 
     /** @brief ReadFile for the PACK's header part alone, which costs no more than reading that much. */
     bool ReadHeaderPart(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error);
@@ -74,7 +81,8 @@ private:
 
     bool LoadWhole(const char* Path, std::vector<uint8_t>& Unpacked, std::string& Error) const;
     bool OpenOnDemand(Slot& Archive) const;
-    bool ReadBegin(const tpArchiveFileParam::File& File, uint64_t WantedSize, std::vector<uint8_t>& Unpacked, std::string& Error);
+    bool ReadBegin(const tpArchiveFileParam::File& File, uint64_t WantedSize, std::vector<uint8_t>& Unpacked, std::string& Error,
+                   ReadTimes* pTimes = nullptr);
     bool IsParamIntact(void) const noexcept;
 
     fnd::Text<64> m_Root;

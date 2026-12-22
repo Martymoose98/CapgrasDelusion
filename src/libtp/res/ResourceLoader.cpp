@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "capgras/Log.h"
+#include "capgras/Stopwatch.h"
 
 namespace tp::res
 {
@@ -73,6 +74,13 @@ void JobThread::ThreadMain(void)
     }
 }
 
+LoadTimes LoadTimes::operator-(const LoadTimes& Before) const noexcept
+{
+    return { m_PackCount - Before.m_PackCount,         m_Bytes - Before.m_Bytes,
+             m_ReadSeconds - Before.m_ReadSeconds,     m_UnpackSeconds - Before.m_UnpackSeconds,
+             m_CreateSeconds - Before.m_CreateSeconds, m_SetupSeconds - Before.m_SetupSeconds };
+}
+
 // ---- ResourceLoader ------------------------------------------------------------------------------------------------
 
 ResourceLoader::~ResourceLoader(void)
@@ -113,6 +121,13 @@ void ResourceLoader::Finalize(void)
     m_Finished.clear();
     m_Waiting.clear();
     m_Unused = {};
+}
+
+LoadTimes ResourceLoader::GetTimes(void)
+{
+    const std::lock_guard<std::mutex> Guard(m_TimesLock);
+
+    return m_Times;
 }
 
 fnd::SharedHandle<ResourcePack> ResourceLoader::Load(const fnd::HashTextPtr& Name)
@@ -169,7 +184,7 @@ void ResourceLoader::RequestRelease(ResourcePack& Pack)
 }
 
 /** @brief The bytes of a pack: from the developer's folder (0x14086D720, read), or from the archives (0x14086D960, read). */
-bool ResourceLoader::ReadPack(ResourcePack& Pack, std::vector<uint8_t>& Bytes, std::string& Error)
+bool ResourceLoader::ReadPack(ResourcePack& Pack, std::vector<uint8_t>& Bytes, std::string& Error, ReadTimes& Times)
 {
     fs::File Loose;
 
@@ -188,7 +203,7 @@ bool ResourceLoader::ReadPack(ResourcePack& Pack, std::vector<uint8_t>& Bytes, s
         return false;
     }
 
-    return Found.m_pArchive->ReadFile(*Found.m_pFile, Bytes, Error);
+    return Found.m_pArchive->ReadFile(*Found.m_pFile, Bytes, Error, &Times);
 }
 
 /** @brief On the thread "ResLoad". */
@@ -198,7 +213,10 @@ void ResourceLoader::LoadPack(ResourcePack& Pack)
     std::string Error;
     Pack.SetState(State::LoadFile);
 
-    const bool IsRead = ReadPack(Pack, Bytes, Error);
+    ReadTimes Times;
+    const bool IsRead = ReadPack(Pack, Bytes, Error, Times);
+    const size_t Size = Bytes.size();
+    const capgras::Stopwatch Watch;
     Pack.SetState(State::CreateAsset);
 
     if (IsRead && Pack.Load(std::move(Bytes), Error))
@@ -210,6 +228,15 @@ void ResourceLoader::LoadPack(ResourcePack& Pack)
     {
         capgras::Log("%s: %s", Pack.GetName().GetText(), Error.c_str());
         Pack.SetState(State::LoadFailed);
+    }
+
+    {
+        const std::lock_guard<std::mutex> Guard(m_TimesLock);
+        ++m_Times.m_PackCount;
+        m_Times.m_Bytes += Size;
+        m_Times.m_ReadSeconds += Times.m_ReadSeconds;
+        m_Times.m_UnpackSeconds += Times.m_UnpackSeconds;
+        m_Times.m_CreateSeconds += Watch.GetSeconds();
     }
 
     const std::lock_guard<std::mutex> Guard(m_ListsLock);
@@ -265,10 +292,17 @@ bool ResourceLoader::AdvanceWaiting(ResourcePack& Pack)
 
     Pack.SetState(State::ReqInit);
     m_SetupThread.Push(
-        [&Pack](void)
+        [this, &Pack](void)
         {
+            const capgras::Stopwatch Watch;
             Pack.SetState(State::Init);
             Pack.InitResources();
+
+            {
+                const std::lock_guard<std::mutex> Guard(m_TimesLock);
+                m_Times.m_SetupSeconds += Watch.GetSeconds();
+            }
+
             Pack.SetState(State::Complete);
             Pack.SetState(State::Ready); // when retail tells the two apart is not read yet
         });

@@ -123,6 +123,7 @@ target_link_libraries(enlighten PRIVATE capgras_log capgras_options)
 
 add_library(libtp STATIC
     src/capgras/ByteRange.h
+    src/capgras/Stopwatch.h
     src/libtp/effect_lib/CEffect.cpp
     src/libtp/effect_lib/CEffect.h
     src/libtp/effect_lib/CEffectCrossParts.cpp

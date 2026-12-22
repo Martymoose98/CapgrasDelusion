@@ -17,6 +17,20 @@
 namespace tp::res
 {
 
+/** @brief What was brought since the start, and for how long the threads worked on it. Ours. */
+struct LoadTimes
+{
+    uint32_t m_PackCount = 0;
+    uint64_t m_Bytes = 0;         // unpacked
+    double m_ReadSeconds = 0.0;
+    double m_UnpackSeconds = 0.0;
+    double m_CreateSeconds = 0.0; // taking the packs apart
+    double m_SetupSeconds = 0.0;  // on "ResSetup": most of it goes to the GPU
+
+    /** @brief What has come since then. */
+    LoadTimes operator-(const LoadTimes& Before) const noexcept;
+};
+
 /** @brief A thread that does jobs in the order they come. Ours; retail has the same loop in each of its threads. */
 class JobThread
 {
@@ -71,6 +85,7 @@ public:
     void Update(void);
 
     AssetArchiveContainer& GetArchives(void) noexcept { return m_Archives; }
+    LoadTimes GetTimes(void);
 
 private:
     static constexpr size_t kReleaseDelay = 3; // updates
@@ -78,7 +93,7 @@ private:
     using PackList = std::vector<ResourcePack*>;
 
     void LoadPack(ResourcePack& Pack);
-    bool ReadPack(ResourcePack& Pack, std::vector<uint8_t>& Bytes, std::string& Error);
+    bool ReadPack(ResourcePack& Pack, std::vector<uint8_t>& Bytes, std::string& Error, ReadTimes& Times);
     void FinishLoading(ResourcePack& Pack);
     bool AdvanceWaiting(ResourcePack& Pack);
     void ReleaseUnused(void);
@@ -95,6 +110,9 @@ private:
     std::array<PackList, kReleaseDelay> m_Unused;
     size_t m_UnusedIndex = 0;
     PackList m_Waiting; // for the packs they depend on; only Update touches it
+
+    std::mutex m_TimesLock;
+    LoadTimes m_Times;
 
     std::atomic<bool> m_bFinalizing = false;
     JobThread m_LoadThread;

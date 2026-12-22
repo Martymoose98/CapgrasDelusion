@@ -5,7 +5,9 @@
 #include <string>
 
 #include "game/CTask.h"
+#include "capgras/Stopwatch.h"
 #include "game/PlayerInput.h"
+#include "libtp/res/ResourceLoader.h"
 
 /**
  * @brief The Cavia game itself: brings a map, lets it run and lets go of it when a script asks for another. One map at a time; what lies
@@ -102,11 +104,19 @@ private:
     void UpdateCamera(float DeltaSeconds);
     void ReleaseMap(void);
 
+    /** @brief Says how long the map took, and what the time went into. Ours. */
+    void ReportTimes(void) const;
+
     Step m_Step = Step::Start;      // +0x58
     std::string m_MapName;
     std::optional<std::string> m_NextMapName; // an empty one stands for a script that shows no level
     std::optional<int32_t> m_Entrance; // 0x144374A44
     PlayerInput m_PlayerInput;
+
+    capgras::Stopwatch m_MapWatch;         // since the map was named
+    tp::res::LoadTimes m_LoadedBefore;     // by then
+    double m_LevelSeconds = 0.0;           // until its level was there
+    double m_FilesSeconds = 0.0;           // until all files were
     bool m_bKeepsPlayer = false;
     MapEnd m_MapEnd = MapEnd::None; // +0x6C
     bool m_bIsEndRequested = false; // as long as it is not done
