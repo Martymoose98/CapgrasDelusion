@@ -448,12 +448,10 @@ static Square MakeGround(float Height, float FromZ, float ToZ)
     return { { { -kHalf, Height, FromZ }, { -kHalf, Height, ToZ }, { kHalf, Height, ToZ }, { kHalf, Height, FromZ } } };
 }
 
-/** @brief A wall of twenty metres in width that stops who comes along z. */
-static Square MakeWall(float Z, float Top)
+/** @brief A wall that stops who comes along z. */
+static Square MakeWall(float Z, float Top, float FromX, float ToX)
 {
-    static constexpr float kHalf = 10.0f;
-
-    return { { { -kHalf, 0.0f, Z }, { -kHalf, Top, Z }, { kHalf, Top, Z }, { kHalf, 0.0f, Z } } };
+    return { { { FromX, 0.0f, Z }, { FromX, Top, Z }, { ToX, Top, Z }, { ToX, 0.0f, Z } } };
 }
 
 /** @brief Puts squares into the collision, by a file as the game's levels have it. */
@@ -524,21 +522,30 @@ static void TestKaineOnTheWay(void)
     CActor Player;
     CMatrix Start;
 
-    // Nobody goes over an edge with nothing below, however they are pushed.
+    // At an edge with nothing below she is held, dips half a metre, and jumps: back to the last place that she knew.
     {
         Place({ MakeGround(0.0f, -10.0f, 3.0f) }, CollisionGroup::Floor);
         CActorKaine Kaine;
         Kaine.PlaceAt(Start, true);
         Kaine.Accompany(Player);
 
-        for (uint32_t Frame = 0; Frame < kFrames; ++Frame)
+        uint32_t Frame = 0;
+
+        for (; Frame < kFrames && Kaine.GetState() != State::Jump; ++Frame)
         {
             Kaine.SetNextWay(Ahead);
             GoOn(Kaine, Frame);
         }
 
         CHECK(Kaine.GetPosition().m_Z > 2.8f && Kaine.GetPosition().m_Z <= 3.0f);
-        CHECK(IsNear(Kaine.GetPosition().m_Y, 0.0f) && Kaine.GetState() != State::Jump);
+        CHECK(Kaine.GetPosition().m_Y < -0.5f && Kaine.GetPosition().m_Y > -1.0f);
+
+        for (; Frame < 2 * kFrames && Kaine.GetState() == State::Jump; ++Frame)
+        {
+            GoOn(Kaine, Frame);
+        }
+
+        CHECK(Kaine.GetState() != State::Jump && IsNear(Kaine.GetPosition().m_Y, 0.0f, 0.01f) && Kaine.GetPosition().m_Z < 1.0f);
         World.RemoveAll();
     }
 
@@ -565,31 +572,70 @@ static void TestKaineOnTheWay(void)
         World.RemoveAll();
     }
 
-    // A low wall between her and the player: she rolls past it, straight to him.
+    // Against a wall, once she has gone after the player for a second: before that she only slides along.
+    const auto Push = [&Ahead](CActorKaine& Kaine)
     {
-        Place({ MakeGround(0.0f, -10.0f, 40.0f) }, CollisionGroup::Floor);
-        Place({ MakeWall(2.0f, 0.7f) }, CollisionGroup::Wall);
-        Player.SetPosition({ 0.0f, 0.0f, 12.0f });
-        CActorKaine Kaine;
-        Kaine.PlaceAt(Start, true);
-        Kaine.Accompany(Player);
+        static constexpr uint32_t kWaits = 110;
 
+        Kaine.PlaceAt(CMatrix(), true);
         uint32_t Frame = 0;
 
-        for (; Frame < kFrames && Kaine.GetState() != State::Roll; ++Frame)
+        for (; Frame < kFrames && Kaine.GetState() != State::Jump && Kaine.GetState() != State::Roll; ++Frame)
         {
-            Kaine.SetNextWay(Ahead);
+            Kaine.SetNextWay(Frame < kWaits ? CVector{} : Ahead);
             GoOn(Kaine, Frame);
         }
 
-        CHECK(Kaine.GetState() == State::Roll && Kaine.GetPosition().m_Z < 2.0f);
+        const State Found = Kaine.GetState();
 
-        for (; Frame < 2 * kFrames && Kaine.GetState() == State::Roll; ++Frame)
+        for (; Frame < 2 * kFrames && Kaine.GetState() == Found; ++Frame)
         {
             GoOn(Kaine, Frame);
         }
 
-        CHECK(Kaine.GetState() != State::Roll && Kaine.GetPosition().m_Z > 11.5f && IsNear(Kaine.GetPosition().m_Y, 0.0f, 0.01f));
+        return Found;
+    };
+
+    // Up to her knees: she jumps over it.
+    {
+        Place({ MakeGround(0.0f, -10.0f, 40.0f) }, CollisionGroup::Floor);
+        Place({ MakeWall(2.0f, 0.7f, -10.0f, 10.0f) }, CollisionGroup::Wall);
+        Player.SetPosition({ 0.0f, 1.0f, 12.0f }); // it has no waist: this is where it would be
+        CActorKaine Kaine;
+        Kaine.Accompany(Player);
+        CHECK(Push(Kaine) == State::Jump);
+        CHECK(Kaine.GetState() == State::Follow && Kaine.GetPosition().m_Z > 3.0f && IsNear(Kaine.GetPosition().m_Y, 0.0f, 0.01f));
+        World.RemoveAll();
+    }
+
+    // Only her shoulder is in the way: she rolls past it, straight to the player.
+    {
+        Place({ MakeGround(0.0f, -10.0f, 40.0f) }, CollisionGroup::Floor);
+        Place({ MakeWall(2.0f, 4.0f, -10.0f, -0.3f) }, CollisionGroup::Wall);
+        Player.SetPosition({ 0.0f, 2.5f, 8.0f });
+        CActorKaine Kaine;
+        Kaine.Accompany(Player);
+        CHECK(Push(Kaine) == State::Roll);
+        CHECK(Kaine.GetState() == State::Follow && IsNear(Kaine.GetPosition().m_Z, 8.0f, 0.1f) &&
+              IsNear(Kaine.GetPosition().m_Y, 0.0f, 0.01f));
+        World.RemoveAll();
+    }
+
+    // Beside a wall she slides along: not into it, and not much slower.
+    {
+        Place({ MakeGround(0.0f, -10.0f, 40.0f) }, CollisionGroup::Floor);
+        Place({ MakeWall(2.0f, 4.0f, -10.0f, 10.0f) }, CollisionGroup::Wall);
+        CActorKaine Kaine;
+        Kaine.PlaceAt(CMatrix(), true);
+
+        for (uint32_t Frame = 0; Frame < 60; ++Frame)
+        {
+            Kaine.SetWay({ 0.1f, 0.0f, 0.05f });
+            Kaine.CollideWithLevel(kFrame, Frame);
+            Kaine.ApplyWay();
+        }
+
+        CHECK(Kaine.GetPosition().m_Z > 1.4f && Kaine.GetPosition().m_Z < 1.5f && Kaine.GetPosition().m_X > 4.5f);
         World.RemoveAll();
     }
 }

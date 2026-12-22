@@ -77,6 +77,9 @@ public:
 
     void PrepareExecute(float Seconds) override;
 
+    /** @brief 9: 0x140134940 (read): along the walls, not up to them, and on the floor. */
+    bool CollideWithLevel(float Seconds, uint32_t Frame) override;
+
     /** @brief 12: 0x14013D850 (read): who rolls goes through everything. */
     bool CollidesWithLevel(void) const noexcept override { return m_State != State::Roll; }
 
@@ -114,6 +117,9 @@ protected:
     void AdjustPose(float Seconds) override;
     void OnLanding(const CollisionHit& Floor) override;
     void OnWall(const CollisionHit& Wall) override;
+
+    /** @brief 178: 0x1401435A0 (read): nobody of them drowns. */
+    void OnDeadlyGround(const CollisionHit& /*Ground*/) override { AppearNearPlayer(); }
 
 private:
     static constexpr float kRadius = 0.5f;         // +0x15B20
@@ -159,6 +165,10 @@ private:
     bool RollTo(const tp::K_MATH::CVector& Place);
     float GetDistanceTo(const CActor& Other) const noexcept;
     bool MayAppear(void) const;
+    void AppearAt(const tp::K_MATH::CVector& Place);
+    void SlideAlongWalls(Touched& Told);
+    void KeepOffWalls(Touched& Told);
+    void KeepToFloor(Touched& Told, float Seconds);
     void CheckProgress(void);
     void WatchPlayer(float Seconds);
 
@@ -208,7 +218,10 @@ private:
     tp::K_MATH::CVector m_JumpTo;     // +0x15C60
     bool m_bFliesThere = false;       // +0x15C72
     int32_t m_JumpsLeft = 0;          // +0x15CB4
+    tp::K_MATH::CVector m_WantedWay;  // +0x15CC0, of this frame, before the walls
     float m_JumpPause = 0.0f;         // +0x15CD0
+    bool m_bIsOnSomebody = false;     // +0x15F98
+    float m_OnSomebodySeconds = 0.0f; // +0x15F9C
     float m_RollSpeed = 0.0f;         // +0x15C88, metres in a sixtieth of a second
     bool m_bWallIsRight = false;      // +0x15CBC
     float m_WallSeconds = -1.0f;      // 0x141101B50, one for all in retail

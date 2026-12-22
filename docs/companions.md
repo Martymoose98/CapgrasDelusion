@@ -171,14 +171,21 @@ and near by goes only as fast as 0.7 of the motion. Four metres above her is oft
 player went she finds only places outside, turns from one to the next, and after three seconds is with him (seen in the cliffs; that the
 game does the same follows from its code, it was not compared).
 
-**At a wall** (0x14013F810) she tries three things in this order. If the player went that way and there is ground behind it, she rolls:
-straight to him, up to 15 m and 3.5 m up or down, with 40 to 104 km/h, and nothing stops her (state 20, 0x140144CF0 and 0x14013A750). Else
-she looks for a place to jump to (0x14013D140): over what is in front of her, up to 6 m high, 2 to 6.5 m ahead, on ground no more than 9 m
-below the top. For more than 2.5 m up or 4 m ahead she jumps a second time in the air. If there is nothing she goes along the wall, to the
-side to which the player went. In `A_SOUTH_MANSION_01` she only does the last.
+**Through the level** she has a step of her own (0x140134940), not that of the other actors, who stop at a wall. She slides along it: what
+is left of the way, at least a tenth of it, and a centimetre away from the wall; first by a ray at her shins, then by the sphere round her
+waist, twice each. She keeps to ground that goes down, up to 0.25 m in a frame, and no fall kills her.
+
+**At a wall** (0x14013F810), when she has gone after the player for a second and goes against it, she tries three things in this order. If
+the player is that way, seen from her feet, and the way there is free or there is ground behind the wall, she rolls: straight there, up to
+15 m and 3.5 m up or down, with 40 to 104 km/h, and nothing stops her (state 20, 0x140144CF0 and 0x14013A750). That happens where only her
+shoulder is in the way; a low wall meets her shins, and is above her feet. Then she looks for a place to jump to (0x14013D140): over what is
+in front of her, up to 6 m high, 2 to 6.5 m ahead, on ground no more than 9 m below the top. For more than 2.5 m up or 4 m ahead she jumps a
+second time in the air. If there is nothing she goes along the wall, to the side to which the player went. In `A_SOUTH_MANSION_01` she only
+does the last.
 
 **At an edge** (0x140144F40) she does not go on if the ground is more than 5 m below, or further than the player is below her and two metres
-more, up to 15. Whoever has no ground within 5 m under their feet jumps.
+more, up to 15. Whoever has no ground within 5 m under their feet jumps. The two together: held at a deep edge she dips half a metre, and
+jumps.
 
 **Left behind** she is with him again at once (0x140171260): when she is 40 m away, when a door has closed between them, and when she has
 come less than 5 m in three seconds. The new place is 0.6 to 3 m from him, behind and to one side if there is room, tried sixteen times.
@@ -187,11 +194,15 @@ A script can keep her inside a place (`_SetUniqueActorMoveArea`): then she neith
 
 Retail counts frames and has sixty of them in a second. Ours counts sixtieths of a second, so it is the same at any rate.
 
-The trail was compared with the game's own code (measured): 4,000 steps in four runs, with walls that come and go, the same to the last bit.
-The rest is read, tested on squares (an edge, a drop, a low wall), and seen in runs through the village and the cliffs.
+Compared with the game's own code (measured): the trail, 4,000 steps in four runs with walls that come and go, the same to the last bit; and
+her step through the level, 2,700 single steps at walls of any slope, on the ground and in the air, all but one within 0.2 mm, that one
+within 2 mm. The rest is read, tested on squares (an edge, a drop, a low wall, a corner), and seen: in the cliffs the game's own script puts
+her at its point, and she finds her way over 36 m to the player, against a rock, along it and round it.
 
-Not built: Emil; fighting, being hurt and lying down; the three ways to fight that the player can choose; the clothes that can be bought;
-that she draws her sword when an enemy is near; that she looks at others than the player.
+Not built: Emil; fighting, being hurt and lying down, also after a fall without end; the three ways to fight that the player can choose; the
+clothes that can be bought; that she draws her sword when an enemy is near; that she looks at others than the player; that she runs slower
+while the camera is near (0x14013B006); that she appears inside her place if she has one; and `_SetUniqueActorDefaultStatus`,
+`_SetUniqueActorTalkMotionFixed` and the messages 203 to 205.
 
 ## 5. The scripts' commands
 

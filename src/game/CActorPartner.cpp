@@ -889,21 +889,234 @@ void CActorPartner::GoAlongWall(float Seconds)
     AddWay(GetMotionWay());
 }
 
+/**
+ * @brief The part of a way that goes along a wall: at least a tenth of the whole, and a little off the wall. Nothing for one that goes
+ * straight against it. Twice in 0x140134940 (read).
+ */
+static CVector GetSlide(const CVector& Direction, float Length, float Whole, const CVector& Normal) noexcept
+{
+    static constexpr float kLeastShare = 0.1f;
+    static constexpr float kOffWall = 0.01f; // metres
+
+    const CVector Along = tp::K_MATH::Normalize(tp::K_MATH::Cross(tp::K_MATH::Cross(Normal, Direction), Normal));
+    const float Share = tp::K_MATH::Dot(Along, Direction);
+
+    return fabsf(Share) <= kLeastShare ? kNothing : OnGround(Along * std::max(Share * Length, Whole * kLeastShare) + Normal * kOffWall);
+}
+
+/** @brief The first part of 0x140134940 (read): two rays over their feet. */
+void CActorPartner::SlideAlongWalls(Touched& Told)
+{
+    static constexpr int32_t kTimes = 2;
+
+    const float Whole = tp::K_MATH::GetLength(m_WantedWay);
+
+    for (int32_t Time = 0; Time < kTimes; ++Time)
+    {
+        const CVector Way = GetWay();
+        const float Length = tp::K_MATH::GetLength(Way);
+        const CVector Direction = tp::K_MATH::Normalize(Way);
+
+        if (Length <= 0.0f)
+        {
+            break;
+        }
+
+        const CollisionHit Hit = CollisionWorld::GetInstance().CheckRay(GetShin(), Direction, Length, GetWallGroups());
+
+        if (!Hit.m_bHit)
+        {
+            break;
+        }
+
+        const CVector Slide = GetSlide(Direction, Length, Whole, Hit.m_Normal);
+        SetWay({ Slide.m_X, Way.m_Y, Slide.m_Z });
+
+        if (!std::exchange(Told.m_bWall, true))
+        {
+            OnWall(Hit);
+        }
+    }
+}
+
+/** @brief The second part of 0x140134940 (read): the sphere round their waist, and that the way does not become longer by all this. */
+void CActorPartner::KeepOffWalls(Touched& Told)
+{
+    static constexpr int32_t kTimes = 2;
+    static constexpr float kGap = 0.01f;
+    static constexpr float kLeastWay = 0.1f; // metres
+    static constexpr float kFastestDown = -0.05f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    const float Whole = tp::K_MATH::GetLength(m_WantedWay);
+    const float Radius = GetRadius();
+    CVector Next = GetWaist() + GetWay();
+
+    for (int32_t Time = 0; Time < kTimes; ++Time)
+    {
+        const CollisionHit Hit = World.CheckSphere(Next, Radius, GetCeilingGroups());
+
+        if (!Hit.m_bHit)
+        {
+            break;
+        }
+
+        if (IsInAir())
+        {
+            Next = Hit.m_Point + Hit.m_Normal * (Radius + kGap);
+        }
+        else if (!PushOverGround(Next, Hit, Radius + kGap))
+        {
+            Next = GetWaist();
+        }
+        else if (!Told.m_bWall)
+        {
+            Next = Next + GetSlide(tp::K_MATH::Normalize(m_WantedWay), Whole, Whole, Hit.m_Normal);
+        }
+
+        SetWay(Next - GetWaist());
+
+        if (!std::exchange(Told.m_bWall, true))
+        {
+            OnWall(Hit);
+        }
+    }
+
+    if (const float Most = std::max(Whole, kLeastWay); tp::K_MATH::GetLength(GetWay()) > Most)
+    {
+        SetWay(tp::K_MATH::Normalize(GetWay()) * Most);
+    }
+
+    // Not through the next wall.
+    const CVector Way = GetWay();
+
+    if (World.CheckRay(GetWaist(), tp::K_MATH::Normalize(Way), tp::K_MATH::GetLength(Way) + kGap, GetCeilingGroups()).m_bHit)
+    {
+        if (Way.m_Y >= 0.0f)
+        {
+            DropWay();
+        }
+        else
+        {
+            SetWay({ 0.0f, std::max(Way.m_Y, kFastestDown), 0.0f });
+        }
+    }
+}
+
+/** @brief The last part of 0x140134940 (read). Unlike others they come to the floor also on their way up, and no fall kills them. */
+void CActorPartner::KeepToFloor(Touched& Told, float Seconds)
+{
+    static constexpr float kLeastOverFeet = 0.4f;
+    static constexpr float kDepth = 2.5f;
+    static constexpr float kNoFloor = 12.5f;     // metres, when there is none
+    static constexpr float kSnapToFloor = 0.25f; // metres in a sixtieth of a second, for who stands
+    static constexpr float kSnap = 0.05f;
+    static constexpr float kLeastFall = 0.001f;
+    static constexpr float kHeldDown = -0.0026f;
+    static constexpr float kFallsForever = 2.0f; // times the deadly fall, without a floor in sight
+
+    const CVector From = GetPosition();
+    const CVector To = From + GetWay();
+    const float WayDown = From.m_Y - To.m_Y;
+    const float OverFeet = std::max(GetRadius(), kLeastOverFeet);
+    const float Above = std::max(WayDown + OverFeet, OverFeet);
+    const CollisionHit Below = CollisionWorld::GetInstance().CheckFloor(To, Above, Above + kDepth);
+
+    if (!Below.m_bHit)
+    {
+        m_FloorDistance = kNoFloor;
+        m_FallenWay = -GetWay().m_Y > kLeastFall ? m_FallenWay - GetWay().m_Y : 0.0f;
+
+        if (IsAlive() && m_FallenWay > GetDeadlyFall() * kFallsForever)
+        {
+            AppearNearPlayer(); // retail lays them down first: 0x140143510, state 12
+        }
+
+        return;
+    }
+
+    const float Snap = (!IsInAir() && m_RiseSpeed <= 0.0f ? kSnapToFloor : kSnap) * Seconds * kFramesPerSecond;
+    m_FloorPoint = Below.m_Point;
+    m_FloorNormal = Below.m_Normal;
+
+    if (Below.m_Point.m_Y < To.m_Y - Snap)
+    {
+        m_FloorDistance = To.m_Y - Below.m_Point.m_Y;
+        return;
+    }
+
+    SetWay(Below.m_Point - From);
+    m_Floor = Below;
+
+    if (m_RiseSpeed > 0.0f)
+    {
+        return;
+    }
+
+    if (IsAlive() && m_FallenWay > GetDeadlyFall())
+    {
+        AppearNearPlayer();
+    }
+
+    if (m_FloorDistance == 0.0f && m_State != State::Jump && m_State != State::Roll)
+    {
+        m_RiseSpeed = kHeldDown;
+    }
+    else
+    {
+        OnLanding(Below);
+        m_FloorDistance = 0.0f;
+    }
+
+    if (!IsPlainFloor(Below) && Find({ Below.m_Owner.m_Index, Below.m_Owner.m_Serial }) == nullptr)
+    {
+        OnDeadlyGround(Below);
+    }
+
+    m_FallenWay = 0.0f;
+    Told.m_bFloor = true;
+}
+
+bool CActorPartner::CollideWithLevel(float Seconds, uint32_t /*Frame*/)
+{
+    m_WantedWay = GetWay();
+
+    if (!CollidesWithLevel())
+    {
+        return false;
+    }
+
+    Touched Told;
+    SlideAlongWalls(Told);
+    KeepOffWalls(Told);
+    KeepToFloor(Told, Seconds);
+
+    return Told.m_bWall || Told.m_bFloor;
+}
+
 /** @brief 166: 0x14013F810 (read): past the wall or over it if they can, else along it, to the side to which the player went. */
 void CActorPartner::OnWall(const CollisionHit& Wall)
 {
     static constexpr float kAgainst = -0.5f;
     static constexpr float kFirstSeconds = 1.0f;
     static constexpr float kHeightWeight = 2.0f;
-    static constexpr float kTurnAway = 0.7f; // radians, to either side
+    static constexpr float kIsWall = 0.6f;  // of the normal, up or down: more is a slope
+    static constexpr float kChance = 10.0f; // in a hundred
+    static constexpr float kAll = 100.0f;
+    static constexpr float kTurnAway = 0.4f; // radians, to either side
+    static constexpr float kIsOnTop = 0.75f;
     static constexpr const char* kMapWithoutJumps = "A_SOUTH_MANSION_01";
 
-    const CVector Way = tp::K_MATH::Normalize(GetWay());
-    const bool IsAgainst = tp::K_MATH::Dot(Way, Wall.m_Normal) <= kAgainst;
+    const bool IsAgainst = tp::K_MATH::Dot(tp::K_MATH::Normalize(m_WantedWay), Wall.m_Normal) <= kAgainst;
+
+    if (IsInAir() && Wall.m_Normal.m_Y > kIsOnTop && Find({ Wall.m_Owner.m_Index, Wall.m_Owner.m_Serial }) != nullptr)
+    {
+        m_bIsOnSomebody = true;
+    }
 
     if (m_State == State::Stroll)
     {
-        if (IsAgainst)
+        if (IsAgainst && fabsf(Wall.m_Normal.m_Y) < kIsWall && GameRandom::GetFloat(0.0f, kAll) <= kChance)
         {
             m_Yaw.m_Goal = Wrap(GetYawOf(Wall.m_Normal) + GameRandom::GetFloat(-kTurnAway, kTurnAway));
         }
@@ -1021,7 +1234,6 @@ void CActorPartner::AppearNearPlayer(void)
     }
 
     CollisionWorld& World = CollisionWorld::GetInstance();
-    CMatrix Place = GetMatrix();
     CVector Found = pPlayer->GetPosition();
     const float Yaw = GetYawOf(GetForward(pPlayer->GetMatrix()));
 
@@ -1045,8 +1257,14 @@ void CActorPartner::AppearNearPlayer(void)
         }
     }
 
-    Place.SetColumn(tp::K_MATH::kTranslationColumn, Found);
-    PlaceAt(Place, true);
+    AppearAt(Found);
+}
+
+void CActorPartner::AppearAt(const CVector& Place)
+{
+    CMatrix Matrix = GetMatrix();
+    Matrix.SetColumn(tp::K_MATH::kTranslationColumn, Place);
+    PlaceAt(Matrix, true);
 }
 
 /** @brief In 0x14016EC20 and 0x140141C80 (read): who gets left behind is with the player again. */
@@ -1180,6 +1398,17 @@ bool CActorPartner::ExecuteFourth(float Seconds)
     static constexpr float kGravityUp = 0.8f;
     static constexpr float kGravityDown = 0.4f;
     static constexpr float kFastestFall = -0.3f;
+
+    static constexpr float kLongest = 3.0f; // seconds on the head of somebody
+
+    m_OnSomebodySeconds = m_bIsOnSomebody ? m_OnSomebodySeconds + Seconds : 0.0f;
+    m_bIsOnSomebody = false;
+
+    if (m_OnSomebodySeconds >= kLongest)
+    {
+        m_OnSomebodySeconds = 0.0f;
+        AppearAt(GetFloor().m_Point);
+    }
 
     const float Frames = Seconds * kFramesPerSecond;
 
