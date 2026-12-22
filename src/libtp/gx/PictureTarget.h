@@ -15,6 +15,7 @@ struct PictureTarget
     rhi::RefPtr<rhi::DrawLump> m_Lump;
     uint32_t m_Width = 0;
     uint32_t m_Height = 0;
+    rhi::RefPtr<rhi::Texture> m_Texture; // for copies; missing in one that comes from elsewhere
 
     bool Initialize(rhi::Device& Device, const char* Name, rhi::Format Format, uint32_t Width, uint32_t Height);
 

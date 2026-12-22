@@ -1,5 +1,6 @@
 #include "libtp/rs/PassLinearDepthCompute.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace tp::rs
@@ -14,11 +15,12 @@ struct CbLinearDepthCompute
     float m_Padding[2];
 };
 
-bool PassLinearDepthCompute::Initialize(rhi::Device& Device, const res::ResourcePack& Shaders)
+bool PassLinearDepthCompute::Initialize(rhi::Device& Device, const res::ResourcePack& Shaders, bool MakesHalf)
 {
+    m_bMakesHalf = MakesHalf;
     m_Constants = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(CbLinearDepthCompute), kFramesInFlight });
 
-    return m_Constants && m_Program.Initialize(Device, Shaders, "linear_depth_c.shbin");
+    return m_Constants && m_Program.Initialize(Device, Shaders, MakesHalf ? "linear_depth_with_half_reso_c.shbin" : "linear_depth_c.shbin");
 }
 
 bool PassLinearDepthCompute::CreateTargets(rhi::Device& Device, uint32_t Width, uint32_t Height)
@@ -28,7 +30,8 @@ bool PassLinearDepthCompute::CreateTargets(rhi::Device& Device, uint32_t Width, 
     m_Width = Width;
     m_Height = Height;
 
-    return m_Target.Initialize(Device, "LinearDepth", kFormat, Width, Height);
+    return m_Target.Initialize(Device, "LinearDepth", kFormat, Width, Height) &&
+           (!m_bMakesHalf || m_Half.Initialize(Device, "LinearDepthHalf", kFormat, std::max(Width / 2, 1u), std::max(Height / 2, 1u)));
 }
 
 void PassLinearDepthCompute::Record(rhi::CommandList& Commands, rhi::Device& Device, const rhi::RefPtr<rhi::TextureView>& Depth, float Near,
@@ -41,6 +44,11 @@ void PassLinearDepthCompute::Record(rhi::CommandList& Commands, rhi::Device& Dev
     Set->SetConstants("CbLinearDepthCompute", Device.CreateConstantBufferView(*m_Constants, FrameSlot));
     Set->SetTexture("hardwareDepth", Depth);
     Set->SetOutput("linearDepth", m_Target.m_Output);
+
+    if (m_bMakesHalf)
+    {
+        Set->SetOutput("linearDepthHalf", m_Half.m_Output);
+    }
 
     Commands.BeginEvent(L"Linear Depth");
     m_Program.Dispatch(Commands, *Set, m_Width, m_Height);

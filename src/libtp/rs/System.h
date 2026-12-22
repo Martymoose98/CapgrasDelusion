@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 #include "libtp/gx/PfxSystem.h"
@@ -13,8 +14,10 @@
 #include "libtp/rs/PassGroupLighting.h"
 #include "libtp/rs/PassLighting.h"
 #include "libtp/rs/PassLinearDepthCompute.h"
+#include "libtp/rs/PassMaterialEffects.h"
 #include "libtp/rs/PassOETF.h"
 #include "libtp/rs/PassPostProcess.h"
+#include "libtp/rs/PassPseudoLightAccumBuffer.h"
 #include "libtp/rs/PassShadow.h"
 #include "libtp/rs/PassShadowBlur.h"
 #include "libtp/rs/SceneLights.h"
@@ -35,8 +38,8 @@ struct SceneCamera
 /**
  * @brief The renderer of the scene. Class name from RTTI (tp::rs::System, a singleton with 39 passes; docs/renderer.md). Built so far: the
  * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute, PassShadow, PassShadowBlur,
- * PassGroupLighting and PassLighting: the lamps and the sun with its shadows, but not the light of the sky; then PassPostProcess with the
- * display map alone, and PassOETF.
+ * PassGroupLighting and PassLighting: the lamps and the sun with its shadows, but not the light of the sky; PassDistortion,
+ * PassDistortionTransparent and PassTransparent, without fog; PassPseudoLightAccumBuffer; then PassPostProcess and PassOETF.
  */
 class System
 {
@@ -62,6 +65,13 @@ public:
     /** @brief What the post effects go by from the next Record on: a stage's settings. */
     gx::PfxSettings& GetPfxSettings(void) noexcept { return m_Effects.GetSettings(); }
 
+    /**
+     * @brief The exposure value that the brightness of the picture asks for, for a tp::gx::SceneExposure (System +0x5140; 0x1407E8FAB,
+     * read). Before a Record; from the picture three frames before it. Empty until there is one, and only when the measuring is on, in
+     * PfxSettings; while it is off, retail measures a brightness of 0, which asks for -1, and so does this.
+     */
+    std::optional<float> GetMeasuredEv(void) const noexcept;
+
     /** @brief The finished picture of the last Record, still linear: the place for the UI. */
     const gx::PictureTarget& GetPicture(void) const noexcept { return m_PostProcess.GetResult(); }
 
@@ -70,6 +80,7 @@ public:
 
 private:
     static constexpr uint32_t kFramesInFlight = gx::SceneMesh::kFramesInFlight;
+    static constexpr uint32_t kKeptExposures = 3;
 
     bool CreateTargets(uint32_t Width, uint32_t Height);
     bool CreatePasses(void);
@@ -80,7 +91,15 @@ private:
     /** @brief One of the renderer's fixed textures ("env_brdf.rtex"). Slot 11, 0x1407E5AB0 (read). */
     rhi::RefPtr<rhi::TextureView> FindResidentTexture(const char* FileName) const;
     void UpdateIndirectLight(const SceneLights& Lights);
+    gx::MeshPassContext MakeMeshContext(MaterialPass Pass, uint32_t FrameSlot) const;
     void DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, MaterialPass Pass, uint32_t FrameSlot) const;
+
+    /** @brief What the passes behind the lighting set for every mesh. 0x1408C3570, 0x1408C43A0 and 0x1408A5A00 (read). */
+    gx::PassBindings MakeEffectBindings(const PassLighting::Inputs& Light, uint32_t FrameSlot) const;
+
+    /** @brief The materials that distort and those that are seen through, in retail's order of the passes. */
+    void RecordMaterialEffects(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneCamera& Camera,
+                               const PassLighting::Inputs& Light, uint32_t FrameSlot);
 
     rhi::Device* m_pDevice = nullptr;
     fnd::SharedHandle<res::ResourcePack> m_ResidentShaders; // system/graphic/libtp/resident_shader
@@ -89,10 +108,13 @@ private:
     fnd::SharedHandle<res::ResourcePack> m_Textures;        // system/graphic/libtp/resident_texture
     bool m_bHasPasses = false;
     PassLinearDepthCompute m_LinearDepth;
+    PassLinearDepthCompute m_LinearDepthAndHalf;
     PassShadow m_Shadow;
     PassShadowBlur m_ShadowBlur;
     PassGroupLighting m_GroupLighting;
     PassLighting m_Lighting;
+    PassDistortion m_Distortion;
+    PassPseudoLightAccumBuffer m_PseudoLight;
     gx::PfxSystem m_Effects; // slot 7
     PassPostProcess m_PostProcess;
     PassOETF m_Oetf;
@@ -100,12 +122,14 @@ private:
     uint32_t m_Height = 0;
     uint64_t m_Frame = 0;
     uint32_t m_FrameSlot = 0; // of the last Record
+    std::array<float, kKeptExposures> m_Exposures = {}; // +0x514C: the values of the last frames, by m_Frame
     FrameConstants m_Constants;
     gx::IndirectLight m_IndirectLight;
     SystemCbScene m_Scene;
     rhi::RefPtr<rhi::Buffer> m_SceneConstants;
     std::array<rhi::RefPtr<rhi::ConstantBufferView>, kFramesInFlight> m_SceneViews;
     rhi::RefPtr<rhi::ConstantBufferView> m_LightProbe;
+    rhi::RefPtr<rhi::ConstantBufferView> m_NoFog; // zeros: every kind of fog is off
     std::array<rhi::RefPtr<rhi::TextureView>, kGBufferCount> m_GBufferViews;
     rhi::RefPtr<rhi::TextureView> m_DepthView;
     rhi::RefPtr<rhi::DrawLump> m_NoTargets;

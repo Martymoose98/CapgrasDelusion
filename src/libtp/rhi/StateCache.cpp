@@ -41,7 +41,57 @@ void StateCache::SetRenderTargets(std::span<ID3D11RenderTargetView* const> Targe
     m_ComputeOutputs.m_Bound = {};
     m_pContext->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, NoTargets, nullptr);
 
+    for (ID3D11RenderTargetView* Target : Targets)
+    {
+        StopReading(Target);
+    }
+
+    StopReading(Depth);
     m_bTargetsDirty = true;
+}
+
+/**
+ * Differs from retail on purpose: there Direct3D unbinds such a picture by itself, behind the back of the arrays, and it would be taken for
+ * bound when the next shader wants to read it. That retail has no other cure is inferred.
+ */
+void StateCache::StopReading(ID3D11View* Target)
+{
+    if (Target == nullptr)
+    {
+        return;
+    }
+
+    const auto IsOf = [](ID3D11View* View, const Microsoft::WRL::ComPtr<ID3D11Resource>& Wanted)
+    {
+        Microsoft::WRL::ComPtr<ID3D11Resource> Resource;
+
+        if (View != nullptr)
+        {
+            View->GetResource(&Resource);
+        }
+
+        return Resource != nullptr && Resource == Wanted;
+    };
+
+    Microsoft::WRL::ComPtr<ID3D11Resource> Written;
+    Target->GetResource(&Written);
+
+    for (auto& Stage : m_Resources)
+    {
+        for (uint32_t Register = 0; Register < Stage.m_Wanted.size(); ++Register)
+        {
+            if (IsOf(Stage.m_Wanted[Register], Written))
+            {
+                Stage.Set(Register, nullptr);
+            }
+
+            // It leaves its register before the target is bound: the stages come first in a draw.
+            if (IsOf(Stage.m_Bound[Register], Written))
+            {
+                Stage.m_bDirty = true;
+            }
+        }
+    }
 }
 
 void StateCache::SetPipelineState(const PipelineState& State)

@@ -14,21 +14,27 @@
 #include <memory>
 #include <numbers>
 #include <numeric>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include <DirectXPackedVector.h>
 #include <d3dcompiler.h>
 
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
+#include "libtp/gx/KawaseBloomPass.h"
 #include "libtp/gx/PfxSystem.h"
 #include "libtp/gx/ResShader.h"
 #include "libtp/res/AssetArchive.h"
 #include "libtp/rhi/Device.h"
+#include "libtp/rs/LightUnits.h"
 #include "libtp/rs/PassGroupLighting.h"
 #include "libtp/rs/PassLighting.h"
 #include "libtp/rs/PassOETF.h"
+#include "libtp/rs/PassPseudoLightAccumBuffer.h"
 #include "libtp/rs/ShadowCascades.h"
+#include "libtp/rs/SystemBuffers.h"
 
 using namespace tp::rhi;
 
@@ -439,11 +445,182 @@ static void TestPicturePlace(void)
 
 // ---- The same with the game's shaders ------------------------------------------------------------------------------
 
-static constexpr uint32_t kRampSize = 256;
-static constexpr float kRampEnd = 4.0f; // the light at the right end
+// ---- Pictures that the CPU has made --------------------------------------------------------------------------------
+
 static constexpr auto kRgba32Float = static_cast<Format>(1);
 
 using Pixel = std::array<float, 4>;
+
+/** @brief A picture in the CPU's memory. */
+struct TestPicture
+{
+    uint32_t m_Width = 0;
+    uint32_t m_Height = 0;
+    std::vector<Pixel> m_Pixels;
+
+    TestPicture(uint32_t Width, uint32_t Height, const std::function<Pixel(uint32_t X, uint32_t Y)>& Make)
+        : m_Width(Width), m_Height(Height)
+    {
+        for (uint32_t Y = 0; Y < Height; ++Y)
+        {
+            for (uint32_t X = 0; X < Width; ++X)
+            {
+                m_Pixels.push_back(Make(X, Y));
+            }
+        }
+    }
+
+    /** @brief A place outside of it is the nearest one at its edge. */
+    const Pixel& At(int32_t X, int32_t Y) const noexcept
+    {
+        const int32_t InX = std::clamp(X, 0, static_cast<int32_t>(m_Width) - 1);
+        const int32_t InY = std::clamp(Y, 0, static_cast<int32_t>(m_Height) - 1);
+
+        return m_Pixels[static_cast<size_t>(InY) * m_Width + static_cast<size_t>(InX)];
+    }
+};
+
+/** @brief Brings pictures to the GPU and back. What it has made lives as long as it does. */
+class PictureExchange
+{
+public:
+    PictureExchange(Device& Owner, CommandList& List) : m_Owner(Owner), m_List(List) {}
+
+    /** @brief Runs what is recorded, too. */
+    tp::gx::PictureTarget Upload(const TestPicture& Source)
+    {
+        tp::gx::PictureTarget Result;
+        TextureDesc Desc;
+        Desc.m_Flags = 0;
+        Desc.m_Usage = TextureUsage::Upload;
+        Desc.m_Width = Source.m_Width;
+        Desc.m_Height = Source.m_Height;
+        Desc.m_Format = kRgba32Float;
+        const RefPtr<Texture> Copy = m_Owner.CreateTexture("upload", Desc);
+        CHECK(Copy && Result.Initialize(m_Owner, "uploaded", kRgba32Float, Source.m_Width, Source.m_Height));
+
+        memcpy(Copy->Map(), Source.m_Pixels.data(), Source.m_Pixels.size() * sizeof(Pixel));
+        Copy->Unmap();
+        m_List.CopyTextureRegion(*Result.m_Texture, 0, *Copy, 0);
+        Run();
+
+        return Result;
+    }
+
+    /** @brief The same. The picture has 32 bits a colour. */
+    TestPicture Fetch(const tp::gx::PictureTarget& Source)
+    {
+        TextureDesc Desc = Source.m_Texture->GetDesc();
+        Desc.m_Flags = 0;
+        Desc.m_Usage = TextureUsage::Readback;
+        const RefPtr<Texture> Copy = m_Owner.CreateTexture("readback", Desc);
+        CHECK(Copy && Desc.m_Format == kRgba32Float);
+
+        m_List.CopyTexture(*Copy, *Source.m_Texture);
+        m_List.ReadTexture(*Copy);
+        Run();
+
+        TestPicture Result(Source.m_Width, Source.m_Height, [](uint32_t, uint32_t) { return Pixel(); });
+        memcpy(Result.m_Pixels.data(), Copy->GetMemory(), Result.m_Pixels.size() * sizeof(Pixel));
+
+        return Result;
+    }
+
+    void Run(void)
+    {
+        m_Owner.ExecuteCommandList(m_List);
+        m_Owner.KickQueue();
+        m_Owner.WaitIdle();
+        m_List.Reset();
+    }
+
+private:
+    Device& m_Owner;
+    CommandList& m_List;
+};
+
+/** @brief The greatest difference of a colour, as a part of the brightest colour that is wanted. */
+static float ComparePictures(const TestPicture& Seen, const TestPicture& Wanted)
+{
+    float Worst = 0.0f;
+    float Brightest = 0.0f;
+
+    for (size_t Index = 0; Index < Wanted.m_Pixels.size(); ++Index)
+    {
+        for (uint32_t Channel = 0; Channel < 3; ++Channel)
+        {
+            Worst = std::max(Worst, std::abs(Seen.m_Pixels[Index][Channel] - Wanted.m_Pixels[Index][Channel]));
+            Brightest = std::max(Brightest, std::abs(Wanted.m_Pixels[Index][Channel]));
+        }
+    }
+
+    return Worst / Brightest;
+}
+
+/** @brief A picture without two pixels alike, by a formula that no shader knows. */
+static Pixel MakeNoise(uint32_t X, uint32_t Y)
+{
+    const auto GetPart = [X, Y](float Factor)
+    {
+        const float Value = std::sin(static_cast<float>(X) * 12.9898f + static_cast<float>(Y) * 78.233f) * Factor;
+
+        return Value - std::floor(Value);
+    };
+
+    return { GetPart(437.5f), GetPart(91.7f), GetPart(173.3f), 1.0f };
+}
+
+/** @brief There and back again, with rows whose length is not a round number. */
+static void TestTextures(Device& Owner, CommandList& List)
+{
+    const TestPicture Source(5, 3, MakeNoise);
+    PictureExchange Exchange(Owner, List);
+    const tp::gx::PictureTarget Uploaded = Exchange.Upload(Source);
+    CHECK(Exchange.Fetch(Uploaded).m_Pixels == Source.m_Pixels);
+}
+
+/** @brief What the passes hand to their shaders. */
+static void TestEffectConstants(void)
+{
+    using tp::gx::KawaseBloomPass;
+
+    for (const uint32_t SampleCount : { 5u, 7u, 15u })
+    {
+        const tp::gx::CbBlur Across = KawaseBloomPass::MakeGauss(SampleCount, 100, 50, false, 2.0f);
+        const tp::gx::CbBlur Down = KawaseBloomPass::MakeGauss(SampleCount, 100, 50, true, 2.0f);
+        const uint32_t SideCount = SampleCount / 2;
+        float Sum = 0.0f;
+        float Spread = 0.0f;
+
+        for (uint32_t Index = 0; Index < tp::gx::CbBlur::kMaxSamples; ++Index)
+        {
+            Sum += Across.m_Weights[Index];
+            Spread += Across.m_Offsets[Index][0] * Across.m_Weights[Index];
+            CHECK(Across.m_Offsets[Index][1] == 0.0f && Down.m_Offsets[Index][0] == 0.0f);
+            CHECK(std::abs(Down.m_Offsets[Index][1] - 2.0f * Across.m_Offsets[Index][0]) < 1e-6f);
+            CHECK(Index < SampleCount || Across.m_Weights[Index] == 0.0f);
+        }
+
+        // It goes as far to one side as to the other, and falls as a bell does: e^(-1/8) at one pixel, for a deviation of 2.
+        CHECK(std::abs(Sum - 1.0f) < 1e-5f && std::abs(Spread) < 1e-6f);
+        CHECK(std::abs(Across.m_Weights[1] / Across.m_Weights[0] - 0.8824969f) < 1e-5f);
+        CHECK(std::abs(Across.m_Offsets[SideCount][0] - (static_cast<float>(SideCount) - 0.5f) / 100.0f) < 1e-6f);
+    }
+
+    CHECK(KawaseBloomPass::GetWeightSum(2.0f) == 15.0f && KawaseBloomPass::GetWeightSum(1.0f) == 4.0f);
+
+    tp::gx::LuminanceMeasure Measure;
+    Measure.m_Center[0] = -1.0f;
+    Measure.m_Area = 0.0f;
+    Measure.m_CenterWeight = 0.0f;
+    const tp::gx::CbLumaMeasure Limited = tp::gx::LumaPass::MakeConstants(Measure);
+    CHECK(Limited.m_Center[0] == 0.0f && Limited.m_Center[1] == 0.5f && Limited.m_Area == 0.001f && Limited.m_CenterWeight == 1.0f);
+}
+
+// ---- The game's shaders --------------------------------------------------------------------------------------------
+
+static constexpr uint32_t kRampSize = 256;
+static constexpr float kRampEnd = 4.0f; // the light at the right end
 
 static constexpr char kRampShaders[] = R"(
 float4 Cover(uint Id : SV_VertexID) : SV_Position { return float4(Id == 1 ? 3 : -1, Id == 2 ? 3 : -1, 0.25, 1); }
@@ -577,6 +754,8 @@ static void TestPostEffects(Device& Owner, CommandList& List, const tp::res::Res
     CHECK(Effects.Initialize(Owner, Shaders, ResidentShaders) && Picture.Initialize(Owner, "picture", kRgba32Float, kRampSize, 1));
     tp::gx::PfxSettings& Settings = Effects.GetSettings();
     tp::gx::DisplayMapSetting& Map = Settings.m_DisplayMap;
+    Settings.m_Taa.m_bEnabled = false;
+    Settings.m_Fxaa.m_bEnabled = false;
     tp::gx::PfxSystem::Inputs Sources;
     Sources.m_Color = Ramp.GetSource();
 
@@ -666,6 +845,394 @@ static void TestPostEffects(Device& Owner, CommandList& List, const tp::res::Res
     printf("the way to the screen: at most %.2f steps of 255 beside the sRGB curve\n", Worst / kColorStep);
 }
 
+/** @brief Runs the chain over a picture with some of its passes, and gives back what comes out of it before the screen's limits. */
+class ChainTest
+{
+public:
+    ChainTest(Device& Owner, CommandList& List, const tp::res::ResourcePack& Shaders, const tp::res::ResourcePack& ResidentShaders)
+        : m_Owner(Owner), m_List(List), m_Exchange(Owner, List)
+    {
+        CHECK(m_Effects.Initialize(Owner, Shaders, ResidentShaders));
+        GetSettings().m_DisplayMap.m_Kind = DisplayMapKind::None;
+        GetSettings().m_Taa.m_bEnabled = false;
+        GetSettings().m_Fxaa.m_bEnabled = false;
+    }
+
+    tp::gx::PfxSettings& GetSettings(void) noexcept { return m_Effects.GetSettings(); }
+    tp::gx::PfxSystem& GetEffects(void) noexcept { return m_Effects; }
+    PictureExchange& GetExchange(void) noexcept { return m_Exchange; }
+
+    TestPicture Run(const TestPicture& Color, const TestPicture* Depth = nullptr)
+    {
+        const tp::rs::CbDynamicResolution Resolution = tp::rs::CbDynamicResolution::Make(Color.m_Width, Color.m_Height, 1.0f);
+        const RefPtr<Buffer> Constants = m_Owner.CreateBuffer({ BufferFlag_Constant, sizeof(Resolution), 1, &Resolution });
+        tp::gx::PictureTarget Result;
+        CHECK(Constants && Result.Initialize(m_Owner, "result", kRgba32Float, Color.m_Width, Color.m_Height));
+
+        tp::gx::PfxSystem::Inputs Sources;
+        Sources.m_Color = m_Exchange.Upload(Color);
+        Sources.m_Depth = Depth != nullptr ? m_Exchange.Upload(*Depth) : tp::gx::PictureTarget();
+        Sources.m_MeasuredColor = Sources.m_Color;
+        Sources.m_Resolution = m_Owner.CreateConstantBufferView(*Constants, 0);
+        m_Effects.Render(m_List, Sources, Result, m_Frame++ % tp::gx::PfxSystem::kFramesInFlight);
+
+        return m_Exchange.Fetch(Result);
+    }
+
+private:
+    Device& m_Owner;
+    CommandList& m_List;
+    PictureExchange m_Exchange;
+    tp::gx::PfxSystem m_Effects;
+    uint32_t m_Frame = 0;
+};
+
+static constexpr float kHalfFloatStep = 1.0f / 1024.0f; // of a number of 16 bits
+
+/** @brief The mixing over time as pfx_taa_low_p does it, from the shader's code: the pixel and its four neighbours across the corners. */
+static Pixel MixWithLast(const TestPicture& Now, const TestPicture& Last, const tp::gx::TaaSetting& Setting, int32_t X, int32_t Y)
+{
+    static constexpr int32_t kPlaces[][2] = { { 0, 0 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
+
+    Pixel Result = {};
+
+    for (uint32_t Channel = 0; Channel < 3; ++Channel)
+    {
+        double Sum = 0.0;
+        double SquareSum = 0.0;
+
+        for (const auto& Place : kPlaces)
+        {
+            const double Value = Now.At(X + Place[0], Y + Place[1])[Channel];
+            Sum += Value;
+            SquareSum += Value * Value;
+        }
+
+        const double Mean = Sum / std::size(kPlaces);
+        const double Reach = Setting.m_Gamma * std::sqrt(std::max(SquareSum / std::size(kPlaces) - Mean * Mean, 0.0));
+        const double Kept = std::clamp<double>(Last.At(X, Y)[Channel], Mean - Reach, Mean + Reach);
+        const double Current = Now.At(X, Y)[Channel];
+        Result[Channel] = static_cast<float>(Current + Setting.m_LerpFactor * (Kept - Current));
+    }
+
+    return Result;
+}
+
+static void TestTaa(ChainTest& Chain)
+{
+    static constexpr uint32_t kSize = 32;
+    static constexpr float kTolerance = 4.0f * kHalfFloatStep;
+
+    tp::gx::TaaSetting& Setting = Chain.GetSettings().m_Taa;
+    Setting = tp::gx::TaaSetting();
+
+    // The first picture is mixed with itself, and the second one with what came of the first.
+    const TestPicture First(kSize, kSize, MakeNoise);
+    const TestPicture Second(kSize, kSize, [](uint32_t X, uint32_t Y) { return MakeNoise(X + 17, Y + 5); });
+    const auto Mix = [&Setting](const TestPicture& Now, const TestPicture& Last)
+    {
+        return TestPicture(Now.m_Width, Now.m_Height, [&](uint32_t X, uint32_t Y)
+                           { return MixWithLast(Now, Last, Setting, static_cast<int32_t>(X), static_cast<int32_t>(Y)); });
+    };
+
+    const TestPicture WantedFirst = Mix(First, First);
+    const TestPicture WantedSecond = Mix(Second, WantedFirst);
+    const TestPicture SeenFirst = Chain.Run(First);
+    const TestPicture SeenSecond = Chain.Run(Second);
+    const float WorstMix = std::max(ComparePictures(SeenFirst, WantedFirst), ComparePictures(SeenSecond, WantedSecond));
+    CHECK(WorstMix < kTolerance);
+
+    // The test can tell one from the other: without the memory of the first picture the second one looks different.
+    CHECK(ComparePictures(SeenSecond, Mix(Second, Second)) > 0.05f);
+
+    // Switched off for a frame, it has forgotten the last picture.
+    Setting.m_bEnabled = false;
+    CHECK(ComparePictures(Chain.Run(First), First) < kTolerance);
+    Setting.m_bEnabled = true;
+    CHECK(ComparePictures(Chain.Run(Second), Mix(Second, Second)) < kTolerance);
+
+    // The next quality follows the velocity. Its shader takes 0.5 for none and one pixel for every 0.5 beyond it, which VelocityPass does not
+    // give; that must be why retail never uses it (inferred). A camera whose picture jumps by three halves of the screen to the right and
+    // by half of it upwards makes it look two pixels to the right, in the same row.
+    Setting.m_bEnabled = false;
+    Chain.Run(First);
+    Setting = { true, 1, 1000.0f, 1.0f };
+    Chain.GetSettings().m_Camera.m_PreviousViewProjection.SetColumn(tp::K_MATH::kTranslationColumn, { -3.0f, -1.0f, 0.0f });
+    const TestPicture Depth(kSize, kSize, [](uint32_t, uint32_t) -> Pixel { return { 0.5f, 0.0f, 0.0f, 1.0f }; });
+    const TestPicture Moved(kSize, kSize,
+                            [&First](uint32_t X, uint32_t Y) { return First.At(static_cast<int32_t>(X) + 2, static_cast<int32_t>(Y)); });
+    const float WorstMove = ComparePictures(Chain.Run(First, &Depth), Moved);
+    CHECK(WorstMove < kTolerance);
+    printf("TAA: at most %.5f beside the formula, %.5f for a picture that has moved\n", WorstMix, WorstMove);
+
+    Setting = tp::gx::TaaSetting();
+    Setting.m_bEnabled = false;
+}
+
+/** @brief A flat picture stays as it is, an edge that runs across the pixels gets softer, and no colour appears that was not there. */
+static void TestFxaa(ChainTest& Chain)
+{
+    static constexpr uint32_t kSize = 64;
+    static constexpr float kDark = 0.1f;
+    static constexpr float kBright = 0.9f;
+    static constexpr int32_t kReach = 4; // pixels beside the edge that may change
+
+    // An edge that climbs one pixel in four.
+    const auto GetHeight = [](int32_t X, int32_t Y) { return X - 4 * (Y - static_cast<int32_t>(kSize) / 4); };
+    const TestPicture Source(kSize, kSize,
+                             [&](uint32_t X, uint32_t Y) -> Pixel
+                             {
+                                 const float Value = GetHeight(static_cast<int32_t>(X), static_cast<int32_t>(Y)) > 0 ? kBright : kDark;
+
+                                 return { Value, Value, Value, 1.0f };
+                             });
+
+    for (uint8_t Quality = 0; Quality < 4; ++Quality)
+    {
+        Chain.GetSettings().m_Fxaa = { true, Quality };
+        const TestPicture Seen = Chain.Run(Source);
+        uint32_t SoftCount = 0;
+        bool IsInRange = true;
+        bool IsFlatKept = true;
+
+        for (uint32_t Y = 0; Y < kSize; ++Y)
+        {
+            for (uint32_t X = 0; X < kSize; ++X)
+            {
+                const float Value = Seen.At(static_cast<int32_t>(X), static_cast<int32_t>(Y))[0];
+                const float Before = Source.At(static_cast<int32_t>(X), static_cast<int32_t>(Y))[0];
+                const bool IsChanged = std::abs(Value - Before) > 2.0f * kHalfFloatStep;
+                const bool IsNear = std::abs(GetHeight(static_cast<int32_t>(X), static_cast<int32_t>(Y))) <= 4 * kReach;
+
+                SoftCount += IsChanged ? 1 : 0;
+                IsInRange = IsInRange && Value > kDark - kHalfFloatStep && Value < kBright + kHalfFloatStep;
+                IsFlatKept = IsFlatKept && (IsNear || !IsChanged);
+            }
+        }
+
+        CHECK(SoftCount > kSize / 4 && IsInRange && IsFlatKept);
+        printf("FXAA of quality %u: %u of %u pixels are softer\n", Quality, SoftCount, kSize * kSize);
+    }
+
+    Chain.GetSettings().m_Fxaa.m_bEnabled = false;
+}
+
+static void TestBloom(ChainTest& Chain)
+{
+    static constexpr uint32_t kSize = 128;
+    static constexpr float kTolerance = 0.02f; // eleven bits and ten for the blurred pictures, and twelve steps
+
+    tp::gx::BloomSetting& Setting = Chain.GetSettings().m_Bloom;
+    Setting.m_Intensity = 0.5f;
+    Setting.m_Threshold = 1.0f;
+    Setting.m_UpperLimit = 4.0f;
+    Setting.m_Deviation = 1.5f;
+    Setting.m_BlurRate = 0.75f;
+    Setting.m_BaseRate = 0.9f;
+    Setting.m_LevelWeight = 1.5f;
+    Setting.m_Kind = tp::gx::BloomKind::Kawase;
+
+    for (uint8_t Quality = 0; Quality < 4; ++Quality)
+    {
+        Setting.m_Quality = Quality;
+
+        // One colour everywhere: the blur changes nothing, and what is added is the light above the threshold, up to the limit.
+        for (const float Light : { 0.5f, 2.0f, 9.0f })
+        {
+            const Pixel Color = { Light, 0.5f * Light, 0.25f * Light, 1.0f };
+            const float Brightness = Color[0] * 0.2126f + Color[1] * 0.7152f + Color[2] * 0.0722f;
+            const float Part = std::clamp(Brightness - Setting.m_Threshold, 0.0f, Setting.m_UpperLimit - Setting.m_Threshold) / Brightness;
+            const float Factor = Setting.m_BaseRate + Part * Setting.m_Intensity * Setting.m_BlurRate;
+            const TestPicture Wanted(kSize, kSize, [&](uint32_t, uint32_t) -> Pixel
+                                     { return { Color[0] * Factor, Color[1] * Factor, Color[2] * Factor }; });
+            CHECK(ComparePictures(Chain.Run(TestPicture(kSize, kSize, [&](uint32_t, uint32_t) { return Color; })), Wanted) < kTolerance);
+        }
+    }
+
+    // A bright square, away from the middle: the light round it is centred on it, fades with the distance, and does not get lost. The
+    // largest sizes hardly count here, because their light reaches the edges of the picture.
+    static constexpr uint32_t kLeft = 40;
+    static constexpr uint32_t kTop = 72;
+    static constexpr uint32_t kSide = 16;
+    Setting.m_Quality = 1;
+    Setting.m_BaseRate = 0.0f;
+    Setting.m_LevelWeight = 0.1f;
+    const TestPicture Halo = Chain.Run(TestPicture(kSize, kSize,
+                                                   [](uint32_t X, uint32_t Y) -> Pixel
+                                                   {
+                                                       const bool IsIn = X - kLeft < kSide && Y - kTop < kSide;
+
+                                                       return IsIn ? Pixel{ 3.0f, 3.0f, 3.0f, 1.0f } : Pixel{ 0.0f, 0.0f, 0.0f, 1.0f };
+                                                   }));
+    double Sum = 0.0;
+    double CenterX = 0.0;
+    double CenterY = 0.0;
+
+    for (uint32_t Y = 0; Y < kSize; ++Y)
+    {
+        for (uint32_t X = 0; X < kSize; ++X)
+        {
+            const double Value = Halo.At(static_cast<int32_t>(X), static_cast<int32_t>(Y))[0];
+            Sum += Value;
+            CenterX += Value * (X + 0.5);
+            CenterY += Value * (Y + 0.5);
+        }
+    }
+
+    CHECK(std::abs(CenterX / Sum - (kLeft + kSide / 2.0)) < 1.0 && std::abs(CenterY / Sum - (kTop + kSide / 2.0)) < 1.0);
+
+    // Of a light of 3, 2 are above the threshold.
+    const double Wanted = double{ kSide * kSide } * 2.0 * Setting.m_Intensity * Setting.m_BlurRate;
+    CHECK(std::abs(Sum / Wanted - 1.0) < 0.05);
+    printf("bloom: %.4f of the light that goes in, centred on (%.2f %.2f)\n", Sum / Wanted, CenterX / Sum, CenterY / Sum);
+    const int32_t Row = kTop + kSide / 2;
+    CHECK(Halo.At(48, Row)[0] > Halo.At(60, Row)[0] && Halo.At(60, Row)[0] > Halo.At(70, Row)[0] && Halo.At(70, Row)[0] > 0.0f);
+
+    Setting = tp::gx::BloomSetting();
+}
+
+/** @brief The mean that the CPU gets, and when it gets it. */
+static void TestLuminance(ChainTest& Chain)
+{
+    static constexpr float kTolerance = 0.01f;
+
+    const auto IsNear = [](std::optional<float> Seen, float Wanted) { return Seen && std::abs(*Seen - Wanted) < kTolerance * Wanted; };
+    const auto MakeFlat = [](float Light)
+    { return TestPicture(64, 32, [Light](uint32_t, uint32_t) { return Pixel{ Light, Light, Light, 1.0f }; }); };
+    const tp::gx::PfxSystem& Effects = Chain.GetEffects();
+    tp::gx::LuminanceMeasure& Measure = Chain.GetSettings().m_Measure;
+
+    Measure.m_bEnabled = false;
+    Chain.Run(MakeFlat(1.0f));
+    CHECK(Effects.GetMeasuredLuminance() == 0.0f);
+
+    Measure.m_bEnabled = true;
+    Chain.Run(MakeFlat(1.0f));
+    CHECK(!Effects.GetMeasuredLuminance());
+    Chain.Run(MakeFlat(2.0f));
+    CHECK(!Effects.GetMeasuredLuminance());
+    Chain.Run(MakeFlat(3.0f));
+    CHECK(IsNear(Effects.GetMeasuredLuminance(), 1.0f));
+    Chain.Run(MakeFlat(3.0f));
+    CHECK(IsNear(Effects.GetMeasuredLuminance(), 2.0f));
+
+    // Dark on the left, bright on the right: all of it, then the left half, then all of it with most of the places near the right edge.
+    const TestPicture Halves(64, 32, [](uint32_t X, uint32_t) -> Pixel
+                             { return X < 32 ? Pixel{ 1.0f, 1.0f, 1.0f, 1.0f } : Pixel{ 3.0f, 3.0f, 3.0f, 1.0f }; });
+    const auto MeasureHalves = [&](void)
+    {
+        for (uint32_t Frame = 0; Frame <= tp::gx::PfxSystem::kFramesInFlight; ++Frame)
+        {
+            Chain.Run(Halves);
+        }
+
+        return Effects.GetMeasuredLuminance();
+    };
+
+    CHECK(IsNear(MeasureHalves(), 2.0f));
+    Measure.m_Center[0] = 0.25f;
+    Measure.m_Area = 0.45f;
+    CHECK(IsNear(MeasureHalves(), 1.0f));
+
+    // Around 0.75 with a power of 2 over all of the width: a place at the distance d of the 0.5 on either side lies at d * d * 2 from it.
+    // Those of the left half have d above the root of an eighth, so 0.5 - 0.3536 of them are dark.
+    Measure.m_Center[0] = 0.75f;
+    Measure.m_Area = 1.0f;
+    Measure.m_CenterWeight = 2.0f;
+    const float DarkPart = 0.5f - std::sqrt(0.125f);
+    const std::optional<float> Weighted = MeasureHalves();
+    CHECK(Weighted && std::abs(*Weighted - (3.0f - 2.0f * DarkPart)) < 0.02f);
+    printf("luminance: %.4f measured, %.4f by the formula\n", Weighted.value_or(0.0f), 3.0f - 2.0f * DarkPart);
+
+    Measure = tp::gx::LuminanceMeasure();
+}
+
+/** @brief Where the surface's colour is taken out of the light, where it is not, and what the sky and the brightest pixels count for. */
+static void TestPseudoLight(Device& Owner, CommandList& List, PictureExchange& Exchange, const tp::res::ResourcePack& Shaders,
+                            const tp::res::ResourcePack& ResidentShaders)
+{
+    static constexpr uint32_t kCaseCount = 6;
+    static constexpr float kLight = 0.36f;
+    static constexpr float kMiddleGrey = 0.18f;
+    static constexpr float kSkyDepth = 1.0f;
+
+    struct Surface
+    {
+        float m_Color;
+        float m_Material; // the number that the G-buffer has for the kind of material, as a part of 255
+        float m_Metal;
+        float m_Depth;
+        float m_Wanted;
+    };
+
+    // Kinds 0, 8, 9 and 12 keep their light, and so do metals and what is nearly black.
+    static constexpr Surface kCases[kCaseCount] = {
+        { 0.5f, 1.0f, 0.0f, 0.5f, kLight / 0.5f * kMiddleGrey },
+        { 0.5f, 0.0f, 0.0f, 0.5f, kLight },
+        { 0.5f, 9.0f, 0.0f, 0.5f, kLight },
+        { 0.5f, 1.0f, 1.0f, 0.5f, kLight },
+        { 0.02f, 1.0f, 0.0f, 0.5f, kLight },
+        { 0.09f, 1.0f, 0.0f, kSkyDepth, kLight / 0.09f * kMiddleGrey },
+    };
+
+    const auto MakePicture = [](const std::function<Pixel(const Surface&)>& Make)
+    { return TestPicture(2 * kCaseCount, 2, [&Make](uint32_t X, uint32_t) { return Make(kCases[X / 2]); }); };
+
+    const tp::rs::CbDynamicResolution Resolution = tp::rs::CbDynamicResolution::Make(2 * kCaseCount, 2, 1.0f);
+    const RefPtr<Buffer> Constants = Owner.CreateBuffer({ BufferFlag_Constant, sizeof(Resolution), 1, &Resolution });
+    const tp::gx::PictureTarget Light = Exchange.Upload(MakePicture([](const Surface&) { return Pixel{ kLight, kLight, kLight, 1.0f }; }));
+    const tp::gx::PictureTarget Depth = Exchange.Upload(MakePicture([](const Surface& Case) { return Pixel{ Case.m_Depth }; }));
+    const tp::gx::PictureTarget Color = Exchange.Upload(MakePicture(
+        [](const Surface& Case) { return Pixel{ Case.m_Color, Case.m_Color, Case.m_Color, (Case.m_Material + 0.5f) / 255.0f }; }));
+    const tp::gx::PictureTarget Rest =
+        Exchange.Upload(MakePicture([](const Surface& Case) { return Pixel{ 0.0f, 0.0f, Case.m_Metal, 0.0f }; }));
+
+    tp::rs::PassPseudoLightAccumBuffer Pass;
+    CHECK(Pass.Initialize(Owner, Shaders, ResidentShaders) && Pass.CreateTargets(Owner, 2 * kCaseCount, 2));
+    const tp::rs::PassPseudoLightAccumBuffer::Inputs Sources = { Light.m_View, Depth.m_View, Color.m_View, Rest.m_View,
+                                                                 Owner.CreateConstantBufferView(*Constants, 0) };
+
+    const auto Run = [&](const tp::gx::LuminanceMeasure& Measure, float Exposure)
+    {
+        static uint32_t s_Frame = 0;
+        Pass.Record(List, Sources, Measure, Exposure, s_Frame++ % 2);
+        TextureDesc Desc = Pass.GetResult().m_Texture->GetDesc();
+        Desc.m_Flags = 0;
+        Desc.m_Usage = TextureUsage::Readback;
+        const RefPtr<Texture> Copy = Owner.CreateTexture("readback", Desc);
+        List.CopyTexture(*Copy, *Pass.GetResult().m_Texture);
+        List.ReadTexture(*Copy);
+        Exchange.Run();
+
+        std::array<float, kCaseCount> Result = {};
+
+        for (uint32_t Index = 0; Index < kCaseCount; ++Index)
+        {
+            uint16_t Half = 0;
+            memcpy(&Half, Copy->GetMemory() + size_t{ Index } * 4 * sizeof(Half), sizeof(Half));
+            Result[Index] = DirectX::PackedVector::XMConvertHalfToFloat(Half);
+        }
+
+        return Result;
+    };
+
+    const std::array<float, kCaseCount> Plain = Run({}, 1.0f);
+
+    for (uint32_t Index = 0; Index < kCaseCount; ++Index)
+    {
+        CHECK(std::abs(Plain[Index] - kCases[Index].m_Wanted) < 0.005f);
+    }
+
+    // An exposure value of 5 is a luminance of 4; nothing counts for more than 0.3.
+    tp::gx::LuminanceMeasure Measure;
+    Measure.m_SkyEv = 5.0f;
+    CHECK(std::abs(Run(Measure, 0.25f)[kCaseCount - 1] - 1.0f) < 0.005f);
+    Measure.m_PixelLimit = 0.3f;
+    const std::array<float, kCaseCount> Capped = Run(Measure, 0.25f);
+    CHECK(std::abs(Capped[0] - kCases[0].m_Wanted) < 0.005f && std::abs(Capped[1] - 0.3f) < 0.005f);
+    CHECK(std::abs(Capped[kCaseCount - 1] - 0.3f) < 0.005f);
+}
+
 /** @brief A PACK of the game's with its shaders and nothing else. */
 static std::unique_ptr<tp::res::ResourcePack> LoadShaders(tp::res::AssetArchive& Archive, const char* Name)
 {
@@ -717,13 +1284,24 @@ static void TestWithGame(const char* GameFolder)
     {
         const auto Effects = LoadShaders(Archive, tp::gx::PfxSystem::kShaderPackName);
         const auto Resident = LoadShaders(Archive, "system/graphic/libtp/resident_shader");
-        CHECK(Effects && Resident);
+        const auto Renderer = LoadShaders(Archive, "system/graphic/libtp/rs_shader");
+        CHECK(Effects && Resident && Renderer);
 
-        if (Effects && Resident)
+        if (Effects && Resident && Renderer)
         {
             const RefPtr<CommandList> List = Graphics.GetDevice().CreateCommandList(kListSize);
             tp::gx::GxCentral::GetInstance().Initialize(Graphics.GetDevice());
             TestPostEffects(Graphics.GetDevice(), *List, *Effects, *Resident);
+
+            {
+                ChainTest Chain(Graphics.GetDevice(), *List, *Effects, *Resident);
+                TestTaa(Chain);
+                TestFxaa(Chain);
+                TestBloom(Chain);
+                TestLuminance(Chain);
+                TestPseudoLight(Graphics.GetDevice(), *List, Chain.GetExchange(), *Renderer, *Resident);
+            }
+
             tp::gx::GxCentral::GetInstance().Finalize();
         }
 
@@ -736,6 +1314,8 @@ static void TestWithGame(const char* GameFolder)
 
 int main(int Count, char** Arguments)
 {
+    setvbuf(stdout, nullptr, _IONBF, 0); // a crash must not swallow what was found before it
+
     Device Owner;
 
     if (!Owner.Initialize(true))
@@ -752,6 +1332,8 @@ int main(int Count, char** Arguments)
     TestSunCascades();
     TestDisplayMap();
     TestPicturePlace();
+    TestTextures(Owner, *List);
+    TestEffectConstants();
     CHECK(Owner.ReportDebugMessages() == 0);
 
     if (Count > 1)

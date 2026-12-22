@@ -17,7 +17,7 @@ your copy of the game, through the rebuilt engine.
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices, 3D sound |
 | the menu's 3D scene: meshes, materials, lights, water | the game's full renderer; the scene has a small one of its own |
-| every map: meshes, materials, its lamps, the sun and its shadows, with the game's own shaders | the sky and its light, light that surfaces pass on, fog; the characters, effects and sounds in it |
+| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, bloom, an exposure that follows the picture | the sky and its light, light that surfaces pass on, fog; the characters, effects and sounds in it |
 | characters and their motions, compared with the game bone by bone | hair and cloth that swing |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
@@ -110,7 +110,7 @@ capgras --game "<game folder>" --textures
 capgras --game "<game folder>" --texture chara/boss/tkh/tkh020/tex_tkh020
 ```
 
-And it shows a map with its lamps, the sun of a stage and its shadows, so far without the sky and whoever lives there. W, A, S, D and the
+And it shows a map with its lamps, its sun and their shadows, so far without the sky and whoever lives there. W, A, S, D and the
 arrows or a pad fly through it, Page Up and Page Down lift the camera, Shift is faster; 1 to 6 show the parts of the G-buffer, 8 the
 finished picture, 0 a lamp of ours:
 

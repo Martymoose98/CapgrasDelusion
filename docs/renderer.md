@@ -515,6 +515,43 @@ lights and settings: our buffers (`src/libtp/rs/SystemBuffers.*`) agree with wha
   its reflected picture, the light of the second kind and its reflected picture, the local sky's constants and picture. What is missing
   becomes the resident `default.skylight` textures, and a second sky that is missing becomes the first.
 
+### 7.2 Lamps that are drawn by themselves
+
+A spot light of a level that throws a shadow does not go into the group that the tiled lighting takes: `CLightMan` makes a
+`tp::gx::SceneSpotLight` of it (0x1403f4db0). Only 29 in 5 maps do, and no light that shines to all sides (measured).
+
+- **Its map** is 256, 512 or 1024 wide, with depth 1 at 0.1 m from the lamp and 0 at its range. The view looks along the light with z as its
+  up, or y where the light goes along z; the cotangent of half the outer angle is the only zoom (0x140850030). One buffer of 96 bytes serves
+  the pass that draws the map and the shader that reads it.
+- **Who is drawn into it**: everything whose ball touches the cone; the test takes the whole outer angle for half of it, so it keeps more
+  than it has to (0x1408b5e00).
+- **Its light** is a cone of eight sides, `tp::gx::ConeShape` (0x140878d00), in the lighting pass behind the sun, added wherever the picture
+  lies in front of the cone's far side (0x1408bab40). It fades with (1 - (distance / range)^4)^2 / distance^2 and, across the cone, with the
+  square of a straight line between the two cosines.
+
+In C++: `src/libtp/gx/SceneSpotLight.*`, `ConeShape.*`, `PassShadow::RecordSpotLights`, `PassLighting::DrawSpotLight`.
+
+### 7.3 What is seen through, and what bends the picture
+
+Behind the lighting, onto the lit picture, in this order (read):
+
+1. **PassDistortion** 0x1408c3ac0 copies the lit picture (target 9) and draws `distortion_pass`: glass, water, hot air. They read the copy at
+   a place that their normals move, and the linear depth, so that nothing in front of them is bent.
+2. **PassDistortionTransparent** 0x1408c4680 draws `distortion_tr_pass`: what such a material adds on top.
+3. **PassTransparent** 0x1408a5c90 draws `tr_pass`: panes, glows, beams of light, painted shadows. Then the bullets.
+
+- Each sets for every mesh: SystemCbLight (water gets that of the second sky), the sun's four shadow maps with SystemCbShadow, the local sky,
+  the skin and environment tables, the probes, and five buffers for the fogs, which these materials work out themselves
+  (0x1408c3570, 0x1408c43a0, 0x1408a5a00). `rs_fresnel_distortion` has switches for the fogs of its own.
+- **PassDepthOutDistortion** 0x1408c5710 and **PassDepthOutTransparent** 0x1408c6280 do the same earlier, in front of the volume fog and the depth of
+  field, for meshes with a material that writes a depth. One such part takes the whole mesh there (0x1407d76d0).
+- **The order** (0x1407e8710, 0x1408bf260): transparent and distorting meshes from the farthest to the nearest, by dot(place of the mesh - camera,
+  the camera's z axis), one number for the whole mesh. Behind them come the meshes at many places, unsorted, and unsorted are the distorting ones
+  that write a depth.
+- **PassDecal** 0x1408accb0 paints boxes with textures onto the G-buffer. No level has one (measured); who makes them is not read. Not built.
+
+In C++: `src/libtp/rs/PassMaterialEffects.*`, `src/libtp/gx/PassBindings.*`.
+
 ## 8. The way to the screen
 
 ### 8.1 The frame's targets
@@ -564,12 +601,45 @@ block from 0x1407EEC7D on, the initial values are in 0x140896760 (read).
 | 17 | FxaaPass | +104 | on |
 | 18 | DisplayMapPass | always | on |
 
-- A pass names its inputs and outputs by slots: 0 the picture, 1 depth, 2 velocity, 3 linear depth, 5 the luminance that `LumaPass` measures (read). Slot 8
-  is the picture as it was when a pass first asked for that slot (read).
+- A pass names its inputs and outputs by slots: 0 the picture, 1 depth, 2 velocity, 3 linear depth, 5 the luminance (`LumaPass` leaves it empty), 7 what is
+  bright enough for a bloom. Slot 8 is the picture as it was when a pass first asked for that slot (read).
+- The passes borrow their targets for a frame; the last one that holds a target gives it back (read).
 - With byte +0 off, a `CopyPass` takes the place of the whole chain. `UpscalePass`, `SsaoPass`, `DofPass`, `CalibrationPass` and `GlitchPass` stand
   outside of it, for other passes of the frame.
 
-### 8.3 The display map
+### 8.3 What runs with the settings as they come
+
+| Pass | What it does (read, in the code and in the shaders) |
+|---|---|
+| `VelocityPass` 0x1408F36E0 | from the depth and the cameras of two frames: how far a pixel has moved, half the difference on a screen from -1 to 1, y upwards. What moves by itself counts as standing still |
+| `TaaPass` 0x1408F4130 | takes the mean of the pixel and its four neighbours across the corners, plus and minus 0.8 standard deviations; brings the last picture's colour of the same place into that range; mixes the two half and half |
+| `LumaPass` 0x1408F2A10 | the brightness of a picture, for the exposure: section 8.4 |
+| `BrightnessPass` 0x140901250 | half the size: the light above a threshold, up to a limit. Of five pixels the brightest and the darkest do not count |
+| `KawaseBloomPass` 0x1408FEF50 | four sizes, a quarter to a thirty-second (quality 0: an eighth and on), each blurred across and down with 5, 5, 7 or 15 samples by quality; from the smallest on each is added to the next larger one, times a weight; then picture * base rate + sum * intensity * blur rate / (1 + w + w^2 + w^3) |
+| `FxaaPass` 0x1408F4C00 | the published FXAA; quality 1 of 0 to 3 |
+
+- **TAA always has its lowest quality**: `UpdateSystemBuffer` writes a 0 over the setting (0x1407EF169, read). The three better shaders would follow the
+  velocity, but they take 0.5 for "none" and one pixel for every 0.5 beyond it, and `VelocityPass` writes something else: with them a still picture would
+  slide by a pixel a frame (read in the shaders; that this is why they are off is inferred).
+- **There is no jitter.** Every camera gets the next of 16 points of a Halton sequence (0x1407CF190), but it only moves the projection when a byte of the
+  camera is set (0x1407DDE80), and nothing was found that sets it. So the TAA calms flicker and smooths what moves; edges are left to FXAA (inferred).
+- Both are on by default. The player's setting for them ends in 0x14372A59C; the way from there to the renderer was not found.
+- Of the game's records for a bloom none names kind 1, `BloomPass` (measured).
+
+### 8.4 How bright the picture is
+
+1. `PassPseudoLightAccumBuffer` 0x1408C9300, right behind the lighting, makes a picture of half the size (target 23): the light divided by the colour of the
+   surface over 0.18, so that a white room asks for the same exposure as a dark one. Metals, colours below 0.028 and the material kinds 0, 8, 9 and 12
+   keep their light. A stage can give the sky a brightness of its own and limit what a pixel counts for.
+2. `LumaPass` brings it to 256 x 256, then takes 64 x 64 places of 16 samples each. A stage's record says where their middle is, how much of the picture they
+   cover, and how much closer together they are near the middle: place = middle + sign(d) * |d|^weight * area / 2, with d from -1 to 1.
+3. Three steps of 4 x 4 samples give the mean. The CPU copies it out of one of two textures, two frames later, and divides it by the exposure of the picture
+   that it belongs to: `System` keeps the last three (+0x514C).
+4. log2(mean * 8), at least -1, is the exposure value that the picture asks for (`LuminanceToEv` 0x1408933C0); `tp::gx::SceneExposure` follows it.
+
+A second shader for the mean of the logarithms (`pfx_luma_log_measure_p`) is loaded; nothing was found that asks for it.
+
+### 8.5 The display map
 
 `DisplayMapPass` 0x140900090 (read) picks one of 96 shaders: `(((gradient ? 4 : 0) + kind) * 3 + screen) * 4 + (encodes ? 1 : 0) + (Rec. 2020 ? 2 : 0)`. The kinds:
 
@@ -586,16 +656,17 @@ block from 0x1407EEC7D on, the initial values are in 0x140896760 (read).
 - Nobody uses kind 1, and it would look wrong: `SetStage` writes the record's third number of the curve over the first and never sets the third
   (0x140363A5B and 0x140363A7D store to the same field; read).
 - The gradient lays a colour over the finished picture, growing in one direction: as light, or as a filter (the stage's record from +404 on).
-- Who writes the player's gamma (+8 of the settings, initially 1) is not read.
+- The player's brightness is the gamma behind all this (+8 of the settings): `SystemSaveData::Apply` 0x1403B3E30 takes it from a table of eleven, 1.5 down
+  to 0.5 (0x140B89C88, read).
 
-### 8.4 The last pass
+### 8.6 The last pass
 
 `PassOETF` 0x1408B2F50 (read) turns the linear picture into the screen's numbers: `pfx_manual_apply_oetf_p`, two shaders for each kind of screen (sRGB,
 HDR10 with 200 nits for a 1, HLG). For sRGB both are the same. The picture is always 16 to 9; `draw_constant_color_p` fills the rest of the window
 with black. That the light is stored in ten bits before it is encoded costs up to 1.6 steps of 255 in the darkest parts, in retail too (computed).
 
-In C++: `src/libtp/gx/PfxSystem.*`, `DisplayMapPass.*`, `CopyPass.*`, `src/libtp/rs/PassPostProcess.*`, `PassOETF.*`. Of the chain only the
-display map is built. `rhi_tests <game folder>` runs the game's shaders over a ramp and compares them with the formulas.
+In C++: `src/libtp/gx/PfxSystem.*` with a file for each pass, `src/libtp/rs/PassPseudoLightAccumBuffer.*`, `PassPostProcess.*`, `PassOETF.*`. The passes that
+are off by default are not built. `rhi_tests <game folder>` runs the game's shaders over pictures made by the CPU and compares the results with formulas.
 
 ---
 

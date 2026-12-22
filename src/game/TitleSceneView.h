@@ -5,8 +5,8 @@
 #include <vector>
 
 #include "game/StageEnvironment.h"
+#include "game/TitleBloom.h"
 #include "game/TitleScene.h"
-#include "libtp/gx/KawaseBloomPass.h"
 #include "libtp/gx/MaterialInstance.h"
 #include "libtp/gx/ResMesh.h"
 #include "libtp/rhi/Device.h"
@@ -171,7 +171,7 @@ private:
 
     PerView<Target> m_Targets;
     Target m_Resolved; // the main view with one sample a pixel
-    tp::gx::KawaseBloomPass m_Bloom;
+    TitleBloom m_Bloom;
     PerView<FrameDescriptors> m_ViewDescriptors;
     tp::rhi::RefPtr<tp::rhi::DescriptorSet> m_ResolveDescriptors;
     tp::rhi::RefPtr<tp::rhi::DescriptorSet> m_PictureDescriptors;

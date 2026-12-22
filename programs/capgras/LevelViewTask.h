@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "game/CActorModelBase.h"
+#include "game/CLightMan.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "libtp/fwk/GameLoopTask.h"
@@ -66,6 +67,7 @@ private:
     void CollectMeshes(void);
     void PutModelOnFloor(void);
     void CollectLights(void);
+    void AddShadowLight(const SpotLight& Source);
     void CreateModel(void);
     CActorModelBase* GetModel(void) const noexcept { return static_cast<CActorModelBase*>(CActor::Find(m_Model)); }
 
@@ -99,12 +101,14 @@ private:
     bool m_bIsPrepared = false;
     bool m_bIsCollected = false;
     bool m_bHasFailed = false;
+    bool m_bHasMeasured = false;
     uint64_t m_DrawnFrames = 0;
 
     tp::rs::System m_Renderer;
     std::vector<std::unique_ptr<tp::gx::SceneMesh>> m_Meshes;
     tp::K_MATH::BoundingBox m_Whole; // round all of them
     std::vector<tp::rs::GroupLight> m_Lights;
+    std::vector<std::unique_ptr<tp::gx::SceneSpotLight>> m_SpotLights; // those with a shadow
     std::array<tp::rhi::RefPtr<tp::rhi::CommandList>, kFramesInFlight> m_Lists;
     std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, kPictureCount> m_Pictures;
     tp::rhi::RefPtr<tp::rhi::Sampler> m_Sampler;
