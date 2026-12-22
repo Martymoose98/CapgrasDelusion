@@ -336,6 +336,8 @@ void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
     Effects.m_DisplayMap = Surroundings.m_DisplayMap;
     Effects.m_Gradient = Surroundings.m_Gradient;
     Effects.m_Bloom = Surroundings.m_Bloom;
+    Effects.m_Ssao = Surroundings.m_Ssao;
+    Effects.m_Ssr = Surroundings.m_Reflections;
     Effects.m_Measure = MakeLuminanceMeasure(Surroundings);
 }
 
@@ -449,6 +451,12 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     Lights.m_Sun = MakeSunLight(Surroundings);
     Lights.m_Ev = m_Ev.value_or(Environment.HasStage() ? m_Exposure.GetEv() : 0.0f);
     Lights.m_CharacterLight = Surroundings.m_CharacterLight;
+
+    if (Environment.HasStage())
+    {
+        Lights.m_Fogs = MakeSceneFogs(Surroundings.m_Fogs);
+    }
+
     Lights.m_MeasuredEv = m_Exposure.GetMeasuredEv();
 
     if (m_Renderer.Record(List, Meshes, Lights, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))

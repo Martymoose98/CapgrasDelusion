@@ -3976,8 +3976,23 @@ static void TestStageEnvironment(void)
     Area.m_Gradient.m_bEnabled = 1;
     Area.m_bHasGradient = 1;
 
+    // Fogs: another distance and colour. A brighter bloom, and the second record of the occlusion.
+    tp::gx::BloomSetting Blooms[2];
+    Blooms[1].m_Intensity = 3.0f;
+    tp::gx::SsaoSetting Occlusions[2];
+    Occlusions[1].m_Radius = 5.032f;
+    Area.m_BloomIndex = 1;
+    Area.m_bHasBloom = 1;
+    Area.m_SsaoIndex = 1;
+    Area.m_bHasSsao = 1;
+    Stage.m_Fogs.m_Fog.m_EndDistance = 100.0f;
+    Stage.m_Fogs.m_Fog.m_ClipDistance = -1.0f;
+    Area.m_Fogs.m_Fog = { 10.0f, 500.0f, -1.0f, 0.5f, { 1.0f, 0.5f, 0.0f, 1.0f }, 0, tp::gx::FogMode::ExponentialSquared, {} };
+    Area.m_bHasFog = 1;
+    Area.m_Fogs.m_SkyTextureFog.m_bEnabled = 1; // not switched on
+
     StageEnvironmentManager Manager;
-    Manager.SetStage(Stage, { &Area, 1 }, Maps);
+    Manager.SetStage(Stage, { &Area, 1 }, { Maps, Blooms, Occlusions });
     CHECK(Manager.HasStage() && !Manager.HasNumber() && !Manager.ChangeTo(StageEnvironmentManager::kNumberCount, 0.0f));
 
     const StageSettings& Settings = Manager.GetSettings();
@@ -3996,6 +4011,14 @@ static void TestStageEnvironment(void)
     CHECK(Settings.m_DisplayMap.m_Kind == tp::gx::DisplayMapKind::GranTurismo && Settings.m_DisplayMap.m_MidLength == 0.4f);
     CHECK(Settings.m_DisplayMap.m_Contrast == 0.4f + (0.75f - 0.4f) * 0.25f);
     CHECK(Settings.m_Gradient.m_bEnabled == 1 && Settings.m_Gradient.m_Offset == 0.5f && Settings.m_Gradient.m_Direction[0] == 1.0f);
+
+    CHECK(Settings.m_Bloom.m_Intensity == 1.5f && std::abs(Settings.m_Ssao.m_Radius - 2.032f) < 1e-5f);
+
+    // The fog changes its kind at once, its numbers bit by bit. It is there whether its switch is on or not.
+    const tp::gx::SceneFogs Fogs = MakeSceneFogs(Settings.m_Fogs);
+    CHECK(Fogs.m_Fog.m_bIsVisible && Fogs.m_Fog.m_Mode == tp::gx::FogMode::ExponentialSquared && !Fogs.m_SkyTextureFog.m_bIsVisible);
+    CHECK(Fogs.m_Fog.m_StartDistance == 2.5f && Fogs.m_Fog.m_EndDistance == 200.0f && Fogs.m_Fog.m_Density == 0.125f);
+    CHECK(Fogs.m_Fog.m_Color[0] == 63.0f / 255.0f && Fogs.m_Fog.m_ClipDistance == -1.0f);
 
     // The switch at once, and with it the limits, which a fixed exposure does not have.
     CHECK(!MakeExposureSettings(Settings).m_bIsAutomatic && Settings.m_Exposure.m_LeastEv == 5.0f);

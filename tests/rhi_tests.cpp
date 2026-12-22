@@ -11,6 +11,7 @@
 #include <cstring>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <numeric>
@@ -29,6 +30,7 @@
 #include "libtp/res/AssetArchive.h"
 #include "libtp/rhi/Device.h"
 #include "libtp/rs/LightUnits.h"
+#include "libtp/rs/PassFog.h"
 #include "libtp/rs/PassGroupLighting.h"
 #include "libtp/rs/PassLighting.h"
 #include "libtp/rs/PassOETF.h"
@@ -574,7 +576,7 @@ private:
     RefPtr<PipelineState> m_Copy;
 };
 
-/** @brief The greatest difference of a colour, as a part of the brightest colour that is wanted. */
+/** @brief The greatest difference of a colour, as a part of the brightest colour that is wanted. Infinite when one is not a number. */
 static float ComparePictures(const TestPicture& Seen, const TestPicture& Wanted)
 {
     float Worst = 0.0f;
@@ -584,7 +586,8 @@ static float ComparePictures(const TestPicture& Seen, const TestPicture& Wanted)
     {
         for (uint32_t Channel = 0; Channel < 3; ++Channel)
         {
-            Worst = std::max(Worst, std::abs(Seen.m_Pixels[Index][Channel] - Wanted.m_Pixels[Index][Channel]));
+            const float Difference = std::abs(Seen.m_Pixels[Index][Channel] - Wanted.m_Pixels[Index][Channel]);
+            Worst = std::max(Worst, std::isnan(Difference) ? std::numeric_limits<float>::infinity() : Difference);
             Brightest = std::max(Brightest, std::abs(Wanted.m_Pixels[Index][Channel]));
         }
     }
@@ -1502,6 +1505,157 @@ static void TestReflections(Device& Owner, CommandList& List, PictureExchange& E
     CHECK(Greatest > 0.1f && Worst < 0.02f * Greatest);
 }
 
+/** @brief How much of the light behind is covered at a distance: the three ways in which a fog gets denser. */
+static float GetFogShare(const tp::gx::SceneFog& Fog, float Distance)
+{
+    const float Way = (Distance - Fog.m_StartDistance) / (Fog.m_EndDistance - Fog.m_StartDistance);
+    const float Depth = std::max(Way, 0.0f) * Fog.m_Density;
+
+    if (Fog.m_ClipDistance >= 0.0f && Distance >= Fog.m_ClipDistance)
+    {
+        return 0.0f;
+    }
+
+    return Fog.m_Mode == tp::gx::FogMode::Linear        ? std::clamp(Way, 0.0f, 1.0f)
+           : Fog.m_Mode == tp::gx::FogMode::Exponential ? 1.0f - std::exp(-Depth)
+                                                        : 1.0f - std::exp(-Depth * Depth);
+}
+
+/** @brief What a layer of ground fog lets through on the way to a point, seen from the origin. All powers are those of 2. */
+static float GetTransmittance(const tp::gx::SceneHeightFog::Layer& Layer, const tp::K_MATH::CVector& Point)
+{
+    const float Length = std::sqrt(Point.m_X * Point.m_X + Point.m_Y * Point.m_Y + Point.m_Z * Point.m_Z);
+    const float Start = Layer.m_StartDistance / Length;
+    const float Falloff = Layer.m_HeightFalloff / 1000.0f;
+    const float Density = Layer.m_Density / 1000.0f * std::min(std::exp2(-Falloff * (Start * Point.m_Y - Layer.m_Height)), 1.0f);
+
+    // The mean along the ray, step by step instead of by the integral.
+    static constexpr int32_t kStepCount = 1000;
+    double Mean = 0.0;
+
+    for (int32_t Step = 0; Step < kStepCount; ++Step)
+    {
+        const double Part = (Step + 0.5) / kStepCount;
+        Mean += std::exp2(-Falloff * Point.m_Y * (1.0f - Start) * Part) / kStepCount;
+    }
+
+    const double Depth = Density * Mean * std::numbers::ln2 * Length * (1.0f - Start);
+
+    return std::max(static_cast<float>(std::exp2(-Depth)), 1.0f - Layer.m_MaxOpacity);
+}
+
+/** @brief Each fog by itself and both together, over the floor and the wall; and nothing where nothing has been drawn. */
+static void TestFogs(Device& Owner, CommandList& List, PictureExchange& Exchange, const tp::res::ResourcePack& ResidentShaders)
+{
+    static constexpr float kSeen = 0.5f; // in the depth buffer; what counts is that it is not the far plane
+    static constexpr auto kDepthFormat = static_cast<Format>(49);
+
+    const RoomTest Room;
+    const tp::rs::CbDynamicResolution Resolution = tp::rs::CbDynamicResolution::Make(RoomTest::kWidth, RoomTest::kHeight, 1.0f);
+    const RefPtr<Buffer> Constants = Owner.CreateBuffer({ BufferFlag_Constant, sizeof(Resolution), 1, &Resolution });
+    const TestPicture Scene(RoomTest::kWidth, RoomTest::kHeight, MakeNoise);
+    const tp::gx::PictureTarget Distance =
+        Exchange.Upload(TestPicture(RoomTest::kWidth, RoomTest::kHeight, [](uint32_t, uint32_t Y)
+                                    { return Pixel{ RoomTest::GetDistance(Y, RoomTest::kHeight) / RoomTest::kFar }; }));
+
+    TextureDesc Desc;
+    Desc.m_Flags = TextureFlag_DepthStencil;
+    Desc.m_Width = RoomTest::kWidth;
+    Desc.m_Height = RoomTest::kHeight;
+    Desc.m_Format = kDepthFormat;
+    const RefPtr<Texture> Depth = Owner.CreateTexture("depth", Desc);
+    const RefPtr<DepthStencilView> DepthView = Owner.CreateDepthStencilView(*Depth);
+
+    tp::rs::PassFog Pass;
+    tp::rs::FogBuffers Buffers;
+    CHECK(Pass.Initialize(Owner, ResidentShaders) && Buffers.Initialize(Owner));
+
+    const auto Run = [&](const tp::gx::SceneFogs& Fogs, float DepthValue)
+    {
+        static uint32_t s_Frame = 0;
+        const uint32_t FrameSlot = s_Frame++ % 2;
+        const tp::gx::PictureTarget Light = Exchange.Upload(Scene);
+        const auto Lump = RefPtr<DrawLump>::Adopt(new DrawLump(Light.m_Lump->GetTargets(), DepthView));
+        Buffers.Update(Fogs, RoomTest::kFar, FrameSlot);
+        const tp::rs::PassFog::Inputs Sources = { &Room.m_Scene, &Fogs, &Buffers.GetConstants(),
+                                                  Owner.CreateConstantBufferView(*Constants, 0), Distance.m_View };
+        List.ClearDepth(*Lump, DepthValue);
+        Pass.Record(List, Sources, *Lump, RoomTest::kWidth, RoomTest::kHeight, FrameSlot);
+
+        return Exchange.Fetch(Light);
+    };
+
+    const auto MakeWanted = [&](const tp::gx::SceneFogs& Fogs)
+    {
+        return TestPicture(RoomTest::kWidth, RoomTest::kHeight,
+                           [&](uint32_t X, uint32_t Y) -> Pixel
+                           {
+                               const float Away = RoomTest::GetDistance(Y, RoomTest::kHeight);
+                               const float Side = (2.0f * (static_cast<float>(X) + 0.5f) / static_cast<float>(RoomTest::kWidth) - 1.0f) /
+                                                  Room.m_Scene.m_Projection.m_Rows[0][0];
+                               const tp::K_MATH::CVector Point = { Side * Away, -RoomTest::GetFall(Y, RoomTest::kHeight) * Away, -Away };
+                               const float Share = Fogs.m_Fog.m_bIsVisible ? GetFogShare(Fogs.m_Fog, Away) : 0.0f;
+                               const bool HasGroundFog = Fogs.m_HeightFog.m_bIsVisible;
+                               const float Covered = HasGroundFog ? 1.0f - GetTransmittance(Fogs.m_HeightFog.m_Layers[0], Point) : 0.0f;
+                               Pixel Result = Scene.At(static_cast<int32_t>(X), static_cast<int32_t>(Y));
+
+                               for (uint32_t Channel = 0; Channel < 3; ++Channel)
+                               {
+                                   // The shader of the ground fog multiplies its colour with what is covered, and so does the mixing.
+                                   const float Ground = std::pow(Fogs.m_HeightFog.m_Layers[0].m_Color[Channel], 2.2f) * Covered;
+                                   const float Fogged = Result[Channel] * (1.0f - Share) + Fogs.m_Fog.m_Color[Channel] * Share;
+                                   Result[Channel] = Fogged * (1.0f - Covered) + Ground * Covered;
+                               }
+
+                               return Result;
+                           });
+    };
+
+    tp::gx::SceneFogs Fogs;
+    float Worst = ComparePictures(Run(Fogs, kSeen), Scene);
+    CHECK(Worst == 0.0f);
+
+    for (const tp::gx::FogMode Mode : { tp::gx::FogMode::Linear, tp::gx::FogMode::Exponential, tp::gx::FogMode::ExponentialSquared })
+    {
+        Fogs.m_Fog = { true, Mode, { 0.9f, 0.6f, 0.3f, 1.0f }, 1.0f, 4.0f, 2.8f, 2.5f };
+        Fogs.m_HeightFog = {};
+        const TestPicture Fogged = Run(Fogs, kSeen);
+        Worst = std::max(Worst, ComparePictures(Fogged, MakeWanted(Fogs)));
+        CHECK(ComparePictures(Fogged, Scene) > 0.1f);
+
+        // Without a distance of its own it goes on to the camera's far plane.
+        Fogs.m_Fog.m_ClipDistance = -1.0f;
+        Worst = std::max(Worst, ComparePictures(Run(Fogs, kSeen), MakeWanted(Fogs)));
+
+        Fogs.m_HeightFog.m_bIsVisible = true;
+        Fogs.m_HeightFog.m_Layers[0] = { true, { 0.3f, 0.8f, 0.9f, 1.0f }, 400.0f, -0.2f, 900.0f, 0.5f, 100.0f, 0.8f };
+        Worst = std::max(Worst, ComparePictures(Run(Fogs, kSeen), MakeWanted(Fogs)));
+        CHECK(ComparePictures(Run(Fogs, 1.0f), Scene) == 0.0f);
+
+        Fogs.m_Fog.m_bIsVisible = false;
+        const TestPicture Grounded = Run(Fogs, kSeen);
+        Worst = std::max(Worst, ComparePictures(Grounded, MakeWanted(Fogs)));
+        CHECK(ComparePictures(Grounded, Scene) > 0.1f);
+    }
+
+    // The comparison has to notice a layer that is one part in a hundred denser.
+    tp::gx::SceneFogs Denser = Fogs;
+    Denser.m_HeightFog.m_Layers[0].m_Density *= 1.01f;
+    const float Noticed = ComparePictures(Run(Fogs, kSeen), MakeWanted(Denser));
+
+    printf("fogs: at most %.7f beside the formulas, %.7f beside a layer that is a hundredth denser\n", Worst, Noticed);
+    CHECK(Worst < 0.0001f && Noticed > 0.0005f);
+
+    // What materials get: all of it at once, and the second branch without any.
+    Fogs.m_Fog.m_bIsVisible = true;
+    Fogs.m_SkyTextureFog.m_bIsVisible = true;
+    const tp::rs::SystemCbFogsBranch Branch = tp::rs::FogBuffers::MakeBranch(Fogs);
+    CHECK(Branch.m_FogEnabled == 1 && Branch.m_FogMode == 2 && Branch.m_HeightFogEnabled == 1 && Branch.m_SkyTextureDownScale == 4.0f);
+    CHECK(Branch.m_SkyTextureFogEnabled == 1 && Branch.m_CubemapFogEnabled == 0);
+    const tp::rs::FogConstants& All = Buffers.GetConstants();
+    CHECK(All.m_Branch && All.m_NoFogsBranch && All.m_Fog && All.m_HeightFog && All.m_SkyTextureFog && All.m_CubemapFog && All.m_Cubemap);
+}
+
 /** @brief A PACK of the game's with its shaders and nothing else. */
 static std::unique_ptr<tp::res::ResourcePack> LoadShaders(tp::res::AssetArchive& Archive, const char* Name)
 {
@@ -1571,6 +1725,7 @@ static void TestWithGame(const char* GameFolder)
                 TestPseudoLight(Graphics.GetDevice(), *List, Chain.GetExchange(), *Renderer, *Resident);
                 TestOcclusion(Graphics.GetDevice(), *List, Chain.GetExchange(), Chain.GetEffects(), *Resident);
                 TestReflections(Graphics.GetDevice(), *List, Chain.GetExchange(), *Renderer, *Resident);
+                TestFogs(Graphics.GetDevice(), *List, Chain.GetExchange(), *Resident);
             }
 
             tp::gx::GxCentral::GetInstance().Finalize();

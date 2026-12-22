@@ -152,6 +152,7 @@ add_library(libtp STATIC
     src/libtp/gx/ResTexture.h
     src/libtp/gx/SceneExposure.cpp
     src/libtp/gx/SceneExposure.h
+    src/libtp/gx/SceneFog.h
     src/libtp/gx/SceneLight.h
     src/libtp/gx/SceneMesh.cpp
     src/libtp/gx/SceneMesh.h
@@ -234,11 +235,15 @@ add_library(libtp STATIC
     src/libtp/rhi/Swapchain.h
     src/libtp/rs/ComputePass.cpp
     src/libtp/rs/ComputePass.h
+    src/libtp/rs/FogConstants.cpp
+    src/libtp/rs/FogConstants.h
     src/libtp/rs/FrameConstants.cpp
     src/libtp/rs/FrameConstants.h
     src/libtp/rs/LightUnits.h
     src/libtp/rs/MaterialPassInitializers.cpp
     src/libtp/rs/MaterialPassInitializers.h
+    src/libtp/rs/PassFog.cpp
+    src/libtp/rs/PassFog.h
     src/libtp/rs/PassGroupLighting.cpp
     src/libtp/rs/PassGroupLighting.h
     src/libtp/rs/PassLighting.cpp
@@ -434,6 +439,8 @@ add_library(game STATIC
     src/game/StageEnvironment.h
     src/game/StageEnvironmentManager.cpp
     src/game/StageEnvironmentManager.h
+    src/game/StageFogs.cpp
+    src/game/StageFogs.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TaskSound.cpp

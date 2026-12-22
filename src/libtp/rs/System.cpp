@@ -19,7 +19,7 @@ bool System::Initialize(rhi::Device& Device)
     m_SceneConstants = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(SystemCbScene), kFramesInFlight });
     const rhi::RefPtr<rhi::Buffer> Probes = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(kNoProbes), 1, &kNoProbes });
 
-    if (!m_SceneConstants || !Probes || !m_Constants.Initialize(Device))
+    if (!m_SceneConstants || !Probes || !m_Constants.Initialize(Device) || !m_Fogs.Initialize(Device))
     {
         return false;
     }
@@ -60,7 +60,8 @@ bool System::CreatePasses(void)
                        m_Effects.Initialize(*m_pDevice, *m_EffectShaders, *m_ResidentShaders) && m_Oetf.Initialize(*m_pDevice, m_Effects) &&
                        m_Ssao.Initialize(*m_pDevice, *m_ResidentShaders) && m_SsaoComposite.Initialize(*m_pDevice, m_Effects) &&
                        m_Ssr.Initialize(*m_pDevice, *m_ResidentShaders) &&
-                       m_SsrComposite.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders);
+                       m_SsrComposite.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
+                       m_Fog.Initialize(*m_pDevice, *m_ResidentShaders);
     }
 
     return m_bHasPasses;
@@ -152,6 +153,7 @@ void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Li
 
     memcpy(m_SceneConstants->GetMemory(FrameSlot), &m_Scene, sizeof(m_Scene));
     m_Constants.Update(Lights, DeltaSeconds, m_Width, m_Height, FrameSlot);
+    m_Fogs.Update(Lights.m_Fogs, Camera.m_Far, FrameSlot);
 }
 
 /** @brief In 0x1408A40F0 (read). The probes of a map are not built yet. */
@@ -188,7 +190,7 @@ void System::DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMes
     }
 }
 
-void System::RecordOverLight(rhi::CommandList& Commands, uint32_t FrameSlot)
+void System::RecordOverLight(rhi::CommandList& Commands, const gx::SceneFogs& Fogs, uint32_t FrameSlot)
 {
     const gx::PfxSettings& Effects = m_Effects.GetSettings();
     const rhi::RefPtr<rhi::ConstantBufferView> Resolution = m_Constants.GetResolution(FrameSlot);
@@ -208,6 +210,9 @@ void System::RecordOverLight(rhi::CommandList& Commands, uint32_t FrameSlot)
     {
         m_SsaoComposite.Record(Commands, m_Ssao.GetResult(), Resolution, *m_LightLump, m_Width, m_Height);
     }
+
+    const PassFog::Inputs Sources = { &m_Scene, &Fogs, &m_Fogs.GetConstants(), Resolution, m_LinearDepth.GetResult() };
+    m_Fog.Record(Commands, Sources, *m_LightingLump, m_Width, m_Height, FrameSlot);
 }
 
 bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneLights& Lights,
@@ -323,7 +328,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();
 
-    RecordOverLight(Commands, FrameSlot);
+    RecordOverLight(Commands, Lights.m_Fogs, FrameSlot);
 
     m_PostProcess.Record(Commands, m_Effects, { GetLight(), m_DepthView, m_LinearDepth.GetResult(), m_PseudoLight.GetResult(), Resolution },
                          FrameSlot);
