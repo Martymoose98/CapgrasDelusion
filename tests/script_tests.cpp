@@ -19,6 +19,7 @@
 #include "game/ActionTargets.h"
 #include "game/ActorMan.h"
 #include "game/CActorHumanNpc.h"
+#include "game/CActorMachomanLeader.h"
 #include "game/CCamera.h"
 #include "game/CFixPositionCamera.h"
 #include "game/CScriptMan.h"
@@ -844,6 +845,83 @@ static void TestLives(void)
     Actors.DeleteAll();
 }
 
+/** @brief A command about people and enemies, with numbers. */
+static void CallPeopleCommand(std::string_view Name, std::initializer_list<double> Numbers)
+{
+    const std::span<const ScriptCommand> Commands = GetPeopleCommands();
+    const auto Found = std::find_if(Commands.begin(), Commands.end(), [Name](const ScriptCommand& Entry) { return Entry.m_pName == Name; });
+    ScriptCall Call;
+    CHECK(Found != Commands.end());
+
+    for (const double Number : Numbers)
+    {
+        Call.m_Arguments.m_Values[Call.m_Arguments.m_Count++].SetNumber(Number);
+    }
+
+    if (Found != Commands.end())
+    {
+        Found->m_pFunction(Call);
+    }
+}
+
+/** @brief A script leads those with its own number, the first one or all, and waits for the life of one. */
+static void TestLeadingActors(void)
+{
+    static constexpr int32_t kNumber = 5;
+
+    ActorMan& Actors = ActorMan::GetInstance();
+    ScriptActors& Known = ScriptActors::GetInstance();
+    Known.Clear();
+    auto& One = static_cast<CActorHumanNpc&>(*Actors.Create(ActorMan::ClassNumber::HumanNpc, {}));
+    auto& Two = static_cast<CActorHumanNpc&>(*Actors.Create(ActorMan::ClassNumber::HumanNpc, {}));
+    Known.Add(One, kNumber);
+    Known.Add(Two, kNumber);
+
+    CallPeopleCommand("_StartActorScriptMode", { kNumber });
+    CHECK(One.IsLed() && !Two.IsLed());
+    CallPeopleCommand("_StartActorScriptModeGroupAll", { kNumber });
+    CHECK(One.IsLed() && Two.IsLed());
+    CallPeopleCommand("_EndActorScriptMode", { kNumber });
+    CHECK(!One.IsLed() && Two.IsLed());
+    CallPeopleCommand("_EndActorScriptModeGroupAll", { kNumber });
+    CHECK(!One.IsLed() && !Two.IsLed());
+
+    // A shade obeys in the same breath, else what it shall do next would be lost.
+    static constexpr int32_t kShade = 7;
+    auto& Shade = static_cast<CActorMachomanLeader&>(*Actors.Create(ActorMan::ClassNumber::MachomanLeader, {}));
+    Shade.Begin();
+    Known.Add(Shade, kShade);
+    CallPeopleCommand("_StartActorScriptMode", { kShade });
+    CHECK(Shade.IsLed() && Shade.HandleStateMessage({ .m_Number = StateMessage::kStandMotion, .m_pDetails = &kShade }));
+    CallPeopleCommand("_SetActorScriptActionSeek", { kShade, 0.0, 0.0, 5.0, 1.0 });
+    CHECK(!Shade.GetSteering().IsDone());
+
+    // Without numbers all of a life is there. Half of one is not below a half, but at most a half.
+    CHECK(One.GetLifeShare() == 1.0f);
+    One.GetNumbers().SetMaxLife(200);
+    One.GetNumbers().SetLife(100);
+    CHECK(One.GetLifeShare() == 0.5f);
+
+    using Comparison = Callbacks::Comparison;
+    Callbacks& Waiting = Callbacks::GetInstance();
+    Waiting.Clear();
+    const Callbacks::Frame Frame;
+    const auto Add = [&Waiting, &Frame](const char* pName, int32_t Id, int32_t Number, Comparison How)
+    { Waiting.Add(pName, Id, Kind::ActorLife, Mode::Once, { 0.0f, static_cast<float>(Number), static_cast<float>(How), 0.5f }, Frame); };
+    Add("below", 1, kNumber, Comparison::Below);
+    Add("at most", 2, kNumber, Comparison::AtMost);
+    Add("nobody", 3, kNumber + 1, Comparison::AtMost);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "at most ");
+    One.GetNumbers().SetLife(99);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "below ");
+
+    Waiting.Clear();
+    Known.Clear();
+    Actors.DeleteAll();
+}
+
 /** @brief A script waits until enough of a group are dead. */
 static void TestGroupCallbacks(void)
 {
@@ -1013,6 +1091,7 @@ int main(void)
     TestLeading();
     TestLives();
     TestGroupCallbacks();
+    TestLeadingActors();
     TestSceneNames();
     TestProgress();
     TestFade();
