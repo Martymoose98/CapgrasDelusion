@@ -33,8 +33,9 @@ static constexpr const char* kCharacter = "ani_yona";
 static constexpr const char* kMotionLayers[] = { "yo_stand", "yo_walk", "yo_run", "yo_stumble" };
 
 /** @brief Every layer of the composition that is not part of this page. */
-static constexpr const char* kOtherLayers[] = { "progress_bar", "progress_bar_book", "book_01",  "book_02",   "ani_dlc",   "ani_eend", "ani_emil",
-                                                "ani_caine",    "wait_dlc",          "wait_eend", "wait_caine", "wait_emil", "wait_icon" };
+static constexpr const char* kOtherLayers[] = { "progress_bar", "progress_bar_book", "book_01",   "book_02",  "ani_dlc",
+                                                "ani_eend",     "ani_emil",          "ani_caine", "wait_dlc", "wait_eend",
+                                                "wait_caine",   "wait_emil",         "wait_icon" };
 
 /** @brief Where the letters are: each way to move has a composition in this one. The second has another one in it. */
 static constexpr const char* kLetterSet = "txt_anim_set";
@@ -85,8 +86,8 @@ void LoadingScreen::Prepare(void)
 
     if (!m_Packs[Pack_Picture])
     {
-        const char* const Names[Pack_Count] = { kPackName, kSystemPackName, RenderProcessDefault::kShaderPackName, GetFontPackName(m_Language),
-                                                CTextDataMan::kCommonPackName };
+        const char* const Names[Pack_Count] = { kPackName, kSystemPackName, RenderProcessDefault::kShaderPackName,
+                                                GetFontPackName(m_Language), CTextDataMan::kCommonPackName };
 
         std::transform(std::begin(Names), std::end(Names), m_Packs.begin(),
                        [](const char* pName) { return tp::fwk::ResourceManager::GetInstance().Load(pName); });

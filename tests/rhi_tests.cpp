@@ -17,6 +17,7 @@
 #include <numbers>
 #include <numeric>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,7 @@
 #include "libtp/gx/LightStreakPass.h"
 #include "libtp/gx/PfxSystem.h"
 #include "libtp/gx/ResShader.h"
+#include "libtp/gx/ResTexture.h"
 #include "libtp/math/KeyCurve.h"
 #include "libtp/res/AssetArchive.h"
 #include "libtp/rhi/Device.h"
@@ -955,6 +957,98 @@ static void TestTextureBoxes(Device& Owner, CommandList& List)
     Numbers[2] = Numbers[1];
     const std::vector<uint8_t> SeenBlocks = ReadTexture(Owner, List, *Blocks);
     CHECK(SeenBlocks.size() == sizeof(Numbers) && memcmp(SeenBlocks.data(), Numbers.data(), sizeof(Numbers)) == 0);
+}
+
+/** @brief The smallest .rtex document: a picture of 4 x 4 texels with 8 bits a colour, one mip. */
+struct SmallTexture
+{
+    static constexpr uint32_t kSize = 4;
+    static constexpr uint32_t kRowPitch = kSize * sizeof(uint32_t);
+    static constexpr uint8_t kRgba8 = 7; // the format's place in the table of TexHead.cpp
+
+    tp::xon::BxonHeader m_Header = {};
+    char m_TypeName[12] = "tpGxTexHead";
+    tp::gx::tpGxTexHead m_Head = {};
+    uint32_t m_Padding = 0;
+    tp::gx::tpGxTexHead::Subresource m_Part = { 0, kRowPitch, kRowPitch * kSize, kSize, kSize, 1, kSize };
+    std::array<uint32_t, kSize * kSize> m_Texels = {};
+
+    explicit SmallTexture(uint32_t FirstTexel)
+    {
+        memcpy(m_Header.m_Magic, tp::xon::kBxonMagic, sizeof(m_Header.m_Magic));
+        m_Header.m_Version = tp::xon::kBxonVersion;
+        m_Header.m_TypeId = tp::gx::tpGxTexHead::kTypeId;
+        PointTo(m_Header.m_TypeName, m_TypeName);
+        PointTo(m_Header.m_Payload, &m_Head);
+
+        m_Head.m_Width = m_Head.m_Height = kSize;
+        m_Head.m_Depth = m_Head.m_MipCount = m_Head.m_SubresourceCount = 1;
+        m_Head.m_DataSize = sizeof(m_Texels);
+        m_Head.m_DataWord = tp::gx::tpGxTexHead::kHasDataBit;
+        m_Head.m_Format = kRgba8;
+        m_Head.m_Dimension = tp::gx::TexDimension::Tex2D;
+        PointTo(m_Head.m_Subresources, &m_Part);
+        std::iota(m_Texels.begin(), m_Texels.end(), FirstTexel);
+    }
+
+    SmallTexture(const SmallTexture&) = delete;
+    SmallTexture& operator=(const SmallTexture&) = delete;
+
+    std::span<const uint8_t> GetDocument(void) const { return { reinterpret_cast<const uint8_t*>(this), offsetof(SmallTexture, m_Texels) }; }
+    std::span<const uint8_t> GetPixels(void) const { return { reinterpret_cast<const uint8_t*>(m_Texels.data()), sizeof(m_Texels) }; }
+
+private:
+    /** @brief These pointers count from where they are. */
+    template <typename Pointer>
+    static void PointTo(Pointer& From, const void* pTarget)
+    {
+        static_assert(sizeof(Pointer) == sizeof(int32_t));
+        const auto Way = static_cast<int32_t>(reinterpret_cast<const uint8_t*>(pTarget) - reinterpret_cast<const uint8_t*>(&From));
+        memcpy(static_cast<void*>(&From), &Way, sizeof(Way));
+    }
+};
+
+/**
+ * @brief Every task that draws asks for the copies of new textures. What one of them has recorded has to stay until it is replayed, however
+ * many ask in the same frame: uploads that went earlier have crashed the game.
+ */
+static void TestUploadsOfAFrame(Device& Owner, CommandList& List)
+{
+    static constexpr int32_t kTaskCount = 3;
+    static constexpr uint32_t kFirstTexel = 0x01020304;
+
+    tp::gx::GxCentral& Central = tp::gx::GxCentral::GetInstance();
+    Central.Initialize(Owner);
+
+    const SmallTexture File(kFirstTexel);
+    tp::gx::ResTexture Texture;
+    Texture.SetHeader(tp::fnd::HashTextPtr("small.rtex"), File.GetDocument());
+    Texture.SetData(File.GetPixels());
+    Texture.Init();
+    CHECK(Texture.GetTexture().Get() != nullptr && Central.GetUploadCount() == 0);
+
+    for (int32_t Task = 0; Task < kTaskCount; ++Task)
+    {
+        Central.RecordInitCommands(List);
+        CHECK(Central.GetUploadCount() == 1);
+    }
+
+    // The frame ends before its lists are replayed.
+    Central.ReadyToNextFrame();
+    CHECK(Central.GetUploadCount() == 1);
+
+    if (Central.GetUploadCount() == 1)
+    {
+        const std::vector<uint8_t> Seen = ReadTexture(Owner, List, *Texture.GetTexture());
+        CHECK(Seen.size() == sizeof(File.m_Texels) && memcmp(Seen.data(), File.m_Texels.data(), Seen.size()) == 0);
+    }
+
+    List.Reset();
+    Central.ReadyToNextFrame();
+    CHECK(Central.GetUploadCount() == 0);
+
+    Texture.Release();
+    Central.Finalize();
 }
 
 /** @brief What the passes hand to their shaders. */
@@ -3733,6 +3827,7 @@ int main(int Count, char** Arguments)
     TestPicturePlace();
     TestTextures(Owner, *List);
     TestTextureBoxes(Owner, *List);
+    TestUploadsOfAFrame(Owner, *List);
     TestEffectConstants();
     TestKeyCurve();
     TestColorMatrix();
