@@ -6,6 +6,7 @@
 
 #include "capgras/Log.h"
 #include "game/BgManager.h"
+#include "game/CEventMan.h"
 #include "game/CollisionWorld.h"
 #include "game/PartPlace.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -167,7 +168,7 @@ CMatrix CActorModelBase::GetPartPlace(int32_t Number) const noexcept
 
 void CActorModelBase::TurnHead(float Yaw, float Pitch) noexcept
 {
-    if (CMatrix* const pHead = m_Motion.ChangeLocalMatrix(m_Head))
+    if (CMatrix* const pHead = CEventMan::GetInstance().IsRunning() ? nullptr : m_Motion.ChangeLocalMatrix(m_Head))
     {
         *pHead = *pHead * tp::K_MATH::MakeRotationZ(Pitch) * tp::K_MATH::MakeRotationX(Yaw);
     }

@@ -11,8 +11,10 @@
 #include "game/ActorMan.h"
 #include "game/AssetManager.h"
 #include "game/CActorHumanNpc.h"
+#include "game/CActorPartner.h"
 #include "game/CScriptMan.h"
 #include "game/CollisionWorld.h"
+#include "game/CompanionMan.h"
 #include "game/EnemyGroups.h"
 #include "game/EnemyParam.h"
 #include "game/GameDifficult.h"
@@ -38,12 +40,16 @@ static constexpr int32_t kNumberColumn = 0;
 static constexpr int32_t kNameColumn = 1;
 
 // Of unique_npc_base, by the way from its columns (0x14041F8F0) into the actor's own copy (0x1402A4490, read).
+static constexpr int32_t kPartsColumn = 2;
 static constexpr int32_t kInnerViewColumn = 6; // how far and, as a full angle in degrees, how wide they see
 static constexpr int32_t kOuterViewColumn = 8;
 static constexpr int32_t kTalkDistanceColumn = 10;
 static constexpr int32_t kStandMotionColumn = 11;
 static constexpr int32_t kTalkMotionColumn = 12;
 static constexpr int32_t kNoTurnColumn = 14;
+static constexpr int32_t kLifeColumn = 15; // what they do by themselves, where, and how far or how long
+static constexpr int32_t kLifePlaceColumn = 16;
+static constexpr int32_t kLifeSizeColumn = 17;
 
 /** @brief Two columns: as wide to the sides as up and down. 0x14019D1C0 (read). */
 static ViewCone ReadView(const ScriptTable& Table, int32_t Sheet, int32_t Row, int32_t Column) noexcept
@@ -177,6 +183,10 @@ ScriptActors::Entry ScriptActors::FindEntry(Kind What, int32_t Number) const noe
         Found.m_TalkDistance = Table.GetFloat(Sheet, Row, kTalkDistanceColumn);
         Found.m_InnerView = ReadView(Table, Sheet, Row, kInnerViewColumn);
         Found.m_OuterView = ReadView(Table, Sheet, Row, kOuterViewColumn);
+        Found.m_Parts = Table.GetInt(Sheet, Row, kPartsColumn);
+        Found.m_Plan.m_Kind = static_cast<LifePlan::Kind>(Table.GetInt(Sheet, Row, kLifeColumn));
+        Found.m_Plan.m_Place = Table.GetInt(Sheet, Row, kLifePlaceColumn);
+        Found.m_Plan.m_Size = Table.GetFloat(Sheet, Row, kLifeSizeColumn);
     }
 
     return Found;
@@ -364,6 +374,10 @@ static void BeginEnemy(CActorVehicle& Enemy, const ActorKind& Kind, int32_t Numb
     Enemy.GetNumbers().Set(Numbers, true);
     Enemy.SetParameters(&Enemy.GetNumbers());
     Enemy.GetRunner().SetSpeeds(Kind.m_Speeds);
+
+    // The last digit of the model's name. 0x140199440 (read).
+    const int32_t Variant = Kind.m_Model.back() - '0';
+    Enemy.SetHabits({ Numbers.m_SightDistance_maybe, Numbers.m_SightAngle_maybe, Numbers.m_Eagerness, Numbers.m_AttackWish }, Variant);
     Enemy.Begin();
     capgras::Log("%s, enemy %d: level %d, life %d", std::string(Kind.m_Model).c_str(), Number, Enemy.GetNumbers().GetLevel(),
                  Enemy.GetNumbers().GetLife());
@@ -387,9 +401,9 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
         return nullptr;
     }
 
-    if (pKind == nullptr)
+    if (!IsPerson && pKind == nullptr)
     {
-        capgras::NotBuilt(0x1401EE540, "what people, animals and most enemies do by themselves: here they only stand");
+        capgras::NotBuilt(0x14014AE40, "what animals and most enemies do by themselves: here they only stand");
     }
 
     const int32_t Standing = PlayStanding(*pActor, Somebody.m_Motion);
@@ -414,6 +428,14 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
         Person.SetTurnsToTalk(Somebody.m_bTurnsToTalk);
         Person.SetViews(Somebody.m_InnerView, Somebody.m_OuterView);
         Person.GetRunner().SetSpeeds(GetSpeedsOfPeople(Somebody.m_Name));
+        Person.ChooseParts(Somebody.m_Name, Somebody.m_Parts);
+
+        LifePlan Plan = Somebody.m_Plan;
+        const tp::K_MATH::CVector Ahead = Place.GetColumn(tp::K_MATH::kForwardColumn);
+        Plan.m_Yaw = std::atan2(Ahead.m_X, Ahead.m_Z);
+        Plan.m_Home = pActor->GetPosition();
+        Person.Live(Plan);
+
         const tp::K_MATH::CVector Position = pActor->GetPosition();
         capgras::Log("%s, number %d, is at (%.2f %.2f %.2f)", std::string(Somebody.m_Name).c_str(), Number, Position.m_X, Position.m_Y,
                      Position.m_Z);
@@ -517,6 +539,11 @@ CActor* ScriptActors::FindUnique(int32_t Number) const noexcept
         return snow::PlayableManager::GetInstance().GetPlayer();
     }
 
+    if (CActorPartner* const pPartner = FindPartner(Number))
+    {
+        return pPartner;
+    }
+
     for (const Placed& Somebody : m_Placed)
     {
         if (Somebody.m_Unique == Number && Number != kNone)
@@ -529,6 +556,11 @@ CActor* ScriptActors::FindUnique(int32_t Number) const noexcept
     }
 
     return nullptr;
+}
+
+CActorPartner* ScriptActors::FindPartner(int32_t Number) const noexcept
+{
+    return CompanionMan::GetInstance().Find(static_cast<CompanionMan::Who>(Number));
 }
 
 CActorHumanNpc* ScriptActors::FindPerson(int32_t Number) const noexcept

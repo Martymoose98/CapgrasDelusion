@@ -2,18 +2,11 @@
 
 #include <array>
 #include <cstdint>
-#include <string>
 #include <vector>
 
 #include "game/CAudioMan.h"
 #include "game/PathSounds.h"
-#include "libtp/fnd/SharedHandle.h"
 #include "libtp/math/KMath.h"
-
-namespace tp::res
-{
-class ResourcePack;
-}
 
 /**
  * @brief The sounds that a map's script plays: what the script commands of that kind do. In retail a part of CScriptMan. The commands take
@@ -25,14 +18,6 @@ public:
     static constexpr size_t kSlots = 8; // 0x140428C20 (read)
 
     static ScriptSounds& GetInstance(void);
-
-    /** @brief The lines that sounds lie along, of all levels. */
-    void LoadFiles(void);
-    bool IsLoading(void) const noexcept;
-    void Finalize(void) noexcept;
-
-    /** @brief A level begins: its own lines are looked up. */
-    void BeginMap(std::string Level);
 
     /** @brief Forgets everything; CAudioMan lets it fade. */
     void EndMap(void);
@@ -65,8 +50,6 @@ public:
 private:
     void Keep(SoundHandle Sound, size_t Slot);
 
-    tp::fnd::SharedHandle<tp::res::ResourcePack> m_PathFiles;
-    PathGraph m_Paths;
     std::vector<PathSound> m_PathSounds;
     std::array<std::vector<SoundHandle>, kSlots> m_Slots; // CScriptMan +0x1D8000
     bool m_bHasOtherMusic = false; // 0x1411FE0A1

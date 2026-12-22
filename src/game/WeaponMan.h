@@ -4,6 +4,9 @@
 #include <cstdint>
 #include <memory>
 
+#include <optional>
+
+#include "game/CItemDatabase.h"
 #include "game/CActorWeapon.h"
 #include "game/WeaponSpec.h"
 #include "libtp/fnd/SharedHandle.h"
@@ -38,6 +41,12 @@ public:
     /** @brief The number of the weapon that an item is, or -1; and the level that goes with it. */
     static int32_t GetWeaponOfItem(int32_t Item) noexcept;
     static int32_t GetLevelOfItem(int32_t Item) noexcept;
+
+    /**
+     * @brief Any thing that can be had, also a weapon at one of its levels, whose record is made of its spec. 0x1403B5C20 and 0x1403B6C22
+     * (read).
+     */
+    std::optional<ItemRecord> FindThing(int32_t Item) const;
 
     /** @brief The weapon that is chosen: Kaine has none but her own. 0x1403BBF60 (read). */
     static int32_t GetChosen(void) noexcept;

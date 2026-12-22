@@ -51,6 +51,7 @@ static constexpr NamedValue<tp::hid::KeyCode> kKeyNames[] = {
     { "right", tp::hid::KeyCode::Right },
     { "enter", tp::hid::KeyCode::Enter },
     { "escape", tp::hid::KeyCode::Escape },
+    { "m", tp::hid::KeyCode::M },
 };
 
 /** @brief Beside the keys: from then on a pad is what the player has used last. */
@@ -132,6 +133,38 @@ static void ParseScene(const std::string& Value, ModelChoice& Model)
     {
         Model.m_SceneCut = strtol(Value.c_str() + Comma + 1, nullptr, kDecimal) - 1;
     }
+}
+
+/** @brief "5:3,1002": three of number 5, and one of number 1002. */
+static bool ParseThings(const char* Value, std::vector<std::pair<int32_t, int32_t>>& Things)
+{
+    while (*Value != '\0')
+    {
+        char* pRest = nullptr;
+        const int32_t Number = strtol(Value, &pRest, kDecimal);
+        int32_t Count = 1;
+
+        if (pRest == Value)
+        {
+            return false;
+        }
+
+        if (*pRest == ':')
+        {
+            Count = strtol(pRest + 1, &pRest, kDecimal);
+        }
+
+        Things.emplace_back(Number, Count);
+
+        if (*pRest != '\0' && *pRest != ',')
+        {
+            return false;
+        }
+
+        Value = *pRest == ',' ? pRest + 1 : pRest;
+    }
+
+    return true;
 }
 
 /** @brief Three numbers for a place, and if there are more, the degrees to the left and up. */
@@ -264,7 +297,7 @@ const char* Options::GetUsage(void) noexcept
            "leaves the height out; the space bar takes its next motion. --entrance brings the player into the map, at that\n"
            "point of the map's script (1 is where most are entered): nierB, or the --player nierT, nierY, nierF or kaineE.\n"
            "--weapon <number>[,drawn] gives the player another weapon than the save's, 0 to 50, at first in the hand if wanted;\n"
-           "--book the book that flies along.\n"
+           "--book the book that flies along, --kaine lets her go along.\n"
            "Then the game's camera follows, and it is played: W, A, S, D or the left stick walk, Alt slowly, the space bar or A\n"
            "jumps, twice, the mouse, the arrows or the right stick turn the camera. With --camera the view stays.\n"
            "With --auto-dash whoever runs for three seconds dashes: an option of the game's settings, off in a new save.\n"
@@ -277,16 +310,19 @@ const char* Options::GetUsage(void) noexcept
            "--save reads another save file than the last one, or none. The game saves into a folder of this program's own\n"
            "(CapgrasDelusion\\save in the player's local data) or into --save-folder, never into the game's; with --save none\n"
            "it saves only if there is a --save-folder.\n"
+           "The game opens its menu by itself when another window becomes the active one; not with --no-focus-pause.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
-           "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
+           "           [--capture <out.bmp>] [--capture-frame <number>,...] [--d3d-debug] [--resolution <0.1 to 1>]\n"
            "           [--no-scenes]: those of the story are over as soon as a script starts them\n"
            "           [--radio <number>] [--talk <number>[,<kind of window>]] [--info <number>[,<number for a tag>]...]\n"
            "           [--caption <number>], as soon as a map with --view is there\n"
            "           [--flags <number>,...]: flags of the story that are on before a map with --scripts begins\n"
+           "           [--things <number>[:<count>],...], what the player has in a map with --view; from 1000 on they are weapons\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
            "           [--capture-scene <seconds of a scene>,...]: a picture at each, numbered from 1, and then it ends\n"
            "           [--call <function of the map's script>[,<seconds>]], as soon as that runs, or later\n"
+           "           [--people]: the log says every ten seconds how the people of the map get on\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
            "                    [,slot1 to ,slot4][,lock][,hunt: goes to the nearest enemy and strikes]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape|pad,...] [--type <the player's name>]\n"
@@ -338,13 +374,25 @@ bool Options::ParseFlag(const std::string& Name)
     {
         m_bHasScenes = false;
     }
+    else if (Name == "--no-focus-pause")
+    {
+        m_bPausesWithoutFocus = false;
+    }
     else if (Name == "--scripts")
     {
         m_Model.m_bRunsScript = true;
     }
+    else if (Name == "--people")
+    {
+        m_Model.m_bWatchesPeople = true;
+    }
     else if (Name == "--book")
     {
         m_Model.m_bHasBook = true;
+    }
+    else if (Name == "--kaine")
+    {
+        m_Model.m_bHasKaine = true;
     }
     else if (Name == "--auto-dash")
     {
@@ -528,6 +576,16 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     {
         return ParseNumbers(Value, m_Flags);
     }
+    else if (Name == "--money")
+    {
+        m_Money = static_cast<int32_t>(strtol(Value, nullptr, kDecimal));
+
+        return m_Money >= 0;
+    }
+    else if (Name == "--things")
+    {
+        return ParseThings(Value, m_Things);
+    }
     else if (Name == "--resolution")
     {
         m_ResolutionScale = strtof(Value, nullptr);
@@ -577,7 +635,14 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     }
     else if (Name == "--capture-frame")
     {
-        m_CaptureFrame = strtoull(Value, nullptr, kDecimal);
+        m_CaptureFrames.clear();
+
+        for (const std::string& Number : SplitNames(Value))
+        {
+            m_CaptureFrames.push_back(strtoull(Number.c_str(), nullptr, kDecimal));
+        }
+
+        return !m_CaptureFrames.empty();
     }
     else
     {

@@ -148,7 +148,7 @@ bool player_neck_controller::LookAtActor(Target At, uint32_t Kinds, const CActor
 
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
     {
-        if ((Actor->GetKind() & Kinds) == 0 || Actor.get() == &Self)
+        if ((Actor->GetKind() & Kinds) == 0 || !Actor->IsActive() || Actor.get() == &Self)
         {
             continue;
         }

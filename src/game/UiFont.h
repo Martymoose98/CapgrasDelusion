@@ -37,4 +37,14 @@ struct UiFont
 
         return true;
     }
+
+    /** @brief The same with the text that is in the file, for the few that the game leaves as they are: a slash, for one. */
+    bool SetOwnText(const tp::tanda::CompositionNode& Owner, const char* Layer) const
+    {
+        const auto* const pNode = dynamic_cast<const tp::tanda::TextNode*>(Owner.Find(Layer));
+        const tp::tanda::Layer* const pLayer = pNode != nullptr ? pNode->GetLayer() : nullptr;
+        const char* const pText = pLayer != nullptr ? pLayer->GetSource<tp::tanda::TextSource>().m_Text.Get() : nullptr;
+
+        return pText != nullptr && SetText(Owner, Layer, pText);
+    }
 };

@@ -11,6 +11,7 @@
 #include "game/ActorPlayable.h"
 #include "game/AssetManager.h"
 #include "game/CScriptMan.h"
+#include "game/CompanionMan.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
 #include "game/TaskSound.h"
@@ -61,13 +62,9 @@ static bool IsPlayersPart(const std::string& Model) noexcept
     return IsOneOf(kNames, Model) || IsPlayerThemselves(Model);
 }
 
-/** @brief 0x140394D30 and 0x140394F80 (read). */
-static bool IsCompanion(const std::string& Model) noexcept
-{
-    static constexpr const char* kNames[] = { "kaine010", "snow020", "snow030" };
-
-    return IsOneOf(kNames, Model);
-}
+/** @brief The two who can go with the player. 0x140394D30 and 0x140394F80 (read). */
+static bool IsKaine(const std::string& Model) noexcept { return Model == "kaine010"; }
+static bool IsEmil(const std::string& Model) noexcept { return Model == "snow020" || Model == "snow030"; }
 
 /**
  * @brief At the end of a scene the player's part does what the player will do in the game: there the motions have other names, for some of
@@ -279,9 +276,15 @@ CActorModelBase* EventActors::FindInMap(const EventModel& Line) const
         return Line.m_Number == 0 ? snow::PlayableManager::GetInstance().GetPlayer() : nullptr;
     }
 
-    if (IsCompanion(Line.m_Name))
+    // She is there even if she does not go with the player.
+    if (IsKaine(Line.m_Name))
     {
-        capgras::NotBuilt(0x140394D30, "companions who act in a scene: it brings its own");
+        return Line.m_Number == 0 ? CompanionMan::GetInstance().Find(CompanionMan::Who::Kaine) : nullptr;
+    }
+
+    if (IsEmil(Line.m_Name))
+    {
+        capgras::NotBuilt(0x140394F80, "Emil, who goes with the player and acts in a scene: it brings its own");
         return nullptr;
     }
 
@@ -338,6 +341,15 @@ void EventActors::Invite(CActorModelBase& Actor, const std::string& Model)
     New.m_FrameBefore = pMotion != nullptr ? pMotion->GetFrame() : 0.0f;
     New.m_bHadPhysics = Actor.GetPhysics().IsEnabled();
     New.m_Packages = Actor.GetMotion().GetMotions().GetPackageCount();
+
+    // 35 and 36: whether they are there at all. Until their first cut nobody sees who was not (inferred).
+    if (CompanionMan& Companions = CompanionMan::GetInstance(); Companions.Find(CompanionMan::Who::Kaine) == &Actor)
+    {
+        New.m_bIsKaine = true;
+        New.m_bWasPresent = Companions.IsPresent(CompanionMan::Who::Kaine);
+        Companions.SetPresent(CompanionMan::Who::Kaine, true);
+        Actor.SetShown(New.m_bWasPresent);
+    }
 
     Actor.SetMovedByScene(true);
     Actor.GetPhysics().SetEnabled(true);
@@ -440,6 +452,11 @@ void EventActors::Finish(const EventSceneText& Text, bool IsSkipped)
         {
             pActor->SetMovedByScene(false);
             pActor->SetShown(true);
+        }
+
+        if (Who.m_bIsKaine)
+        {
+            CompanionMan::GetInstance().SetPresent(CompanionMan::Who::Kaine, Who.m_bWasPresent);
         }
     }
 

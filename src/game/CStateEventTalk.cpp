@@ -87,7 +87,7 @@ void CStateEventTalk_Human::End(CActorVehicle& Who)
     // Whoever has taken over needs no word that it is over. The message deletes this state, so it is the last thing.
     if (std::exchange(m_Step, Step::IsOver) != Step::IsLeft)
     {
-        StateMessages::GetInstance().Send(StateMessage::kEndScript, Who, Who);
+        StateMessages::GetInstance().Send(StateMessage::kEndScript, Who, Who, &StateMessage::kAfterTalk);
     }
 }
 

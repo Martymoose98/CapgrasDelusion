@@ -86,7 +86,8 @@ bool ActorMotion::Create(const tp::res::ResourcePack& Pack, int32_t ChannelCount
         }
     };
 
-    if (Found.m_pSkeleton != nullptr)
+    // Some models have both skeletons. The new one counts only without a model of the older engine, a .mdvl: 0x1403D05D0 (read).
+    if (Found.m_pSkeleton != nullptr && !m_ModelSkeleton.IsValid())
     {
         m_Manager = std::make_unique<tp::mot::CMotionManagerBase>();
         SetUp(*m_Manager, Found.m_pSkeleton, Found.m_Motions);

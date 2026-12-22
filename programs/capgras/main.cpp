@@ -11,6 +11,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <Windows.h>
 #include <timeapi.h>
@@ -28,12 +29,18 @@
 #include "game/CTitleTask.h"
 #include "game/GameApplication.h"
 #include "game/GameDifficult.h"
+#include "game/GameMenus.h"
+#include "game/GameOverScreen.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
+#include "game/LargeMapScreen.h"
 #include "game/LoadingScreen.h"
 #include "game/NameInputScreen.h"
 #include "game/SaveMenuScreen.h"
 #include "game/ScriptSounds.h"
+#include "game/ShopScreen.h"
+#include "game/SystemHomeScreen.h"
+#include "game/SystemShortScreen.h"
 #include "game/TaskSound.h"
 #include "game/TextInput.h"
 #include "game/TitleScreen.h"
@@ -162,6 +169,16 @@ static void ApplyInputSettings(const GameSaveDataManager& Saves)
         InputManager::GetInstance().SetWalkKeys({ static_cast<tp::hid::KeyCode>(Keys[0]), static_cast<tp::hid::KeyCode>(Keys[1]),
                                                   static_cast<tp::hid::KeyCode>(Keys[2]), static_cast<tp::hid::KeyCode>(Keys[3]) });
     }
+
+    // Which of the action keys they are: 0x1403D1E10 (read).
+    static constexpr size_t kMenuKey = 8;
+    static constexpr size_t kMapKey = 9;
+
+    if (System->m_ActionKeys[kMenuKey] <= tp::hid::kLastKeyCode && System->m_ActionKeys[kMapKey] <= tp::hid::kLastKeyCode)
+    {
+        InputManager::GetInstance().SetMenuKeys({ static_cast<tp::hid::KeyCode>(System->m_ActionKeys[kMenuKey]),
+                                                  static_cast<tp::hid::KeyCode>(System->m_ActionKeys[kMapKey]) });
+    }
 }
 
 /** @brief The save's four volumes, 0 to 10 each; without a save all are as loud as they can be. 0x1403B3E30 (read). */
@@ -269,6 +286,11 @@ public:
         LoadingScreen::GetInstance().SetLanguage(ChooseLanguage(Chosen, Saves));
         m_Name.SetLanguage(ChooseLanguage(Chosen, Saves));
         m_SaveMenu.SetLanguage(ChooseLanguage(Chosen, Saves));
+        m_GameOver.SetLanguage(ChooseLanguage(Chosen, Saves));
+        m_Home.SetLanguage(ChooseLanguage(Chosen, Saves));
+        m_Quick.SetLanguage(ChooseLanguage(Chosen, Saves));
+        m_LargeMap.SetLanguage(ChooseLanguage(Chosen, Saves));
+        m_Shop.SetLanguage(ChooseLanguage(Chosen, Saves));
         m_Name.SetTypedText({ Chosen.m_TypedText.begin(), Chosen.m_TypedText.end() });
 
         if (const SystemSaveData* const pSystem = Saves.GetSystemData())
@@ -283,6 +305,7 @@ public:
 
         m_Level.SetInfo(Chosen.m_Info);
         m_Level.SetFlags(Chosen.m_Flags);
+        m_Level.SetThings(Chosen.m_Things, Chosen.m_Money);
         m_Level.SetCaption(Chosen.m_Caption);
 
         if (Chosen.m_Talk)
@@ -298,6 +321,8 @@ public:
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
         SetSound(Chosen.m_bHasSound);
+
+        GameMenus::GetInstance().SetOpensWithoutFocus(Chosen.m_bPausesWithoutFocus && Chosen.m_bTakeFocus && !Chosen.m_bIsHidden);
 
         if (!Chosen.m_bHasScenes)
         {
@@ -377,8 +402,13 @@ protected:
         Tasks.Add(m_Level, kViewPriority, true, GameLoopTask::Group::Game);
         Tasks.Add(LoadingScreen::GetInstance(), kLoadingPriority, true, GameLoopTask::Group::Game);
 
-        // The mail boxes are also in a map that is only looked at.
+        // One can also save and die in a map that is only looked at, and open the player's own menu.
         UIManager::GetInstance().Register(UIManager::Menu::Saveload, m_SaveMenu);
+        UIManager::GetInstance().Register(UIManager::Menu::GameOver, m_GameOver);
+        UIManager::GetInstance().Register(UIManager::Menu::Home, m_Home);
+        UIManager::GetInstance().Register(UIManager::Menu::Quick, m_Quick);
+        UIManager::GetInstance().Register(UIManager::Menu::LargeMap, m_LargeMap);
+        UIManager::GetInstance().Register(UIManager::Menu::Shop, m_Shop);
 
         if (IsPlayed())
         {
@@ -400,6 +430,31 @@ protected:
         if (!m_SaveMenu.IsClosed())
         {
             return m_SaveMenu.IsListening();
+        }
+
+        if (!m_GameOver.IsClosed())
+        {
+            return m_GameOver.IsListening();
+        }
+
+        if (!m_Quick.IsClosed())
+        {
+            return m_Quick.IsListening();
+        }
+
+        if (!m_Shop.IsClosed())
+        {
+            return m_Shop.IsListening();
+        }
+
+        if (!m_LargeMap.IsClosed())
+        {
+            return m_LargeMap.IsListening();
+        }
+
+        if (!m_Home.IsClosed())
+        {
+            return m_Home.IsListening();
         }
 
         return m_Name.IsClosed() ? !IsPlayed() || CScriptMan::GetInstance().GetGame().IsRunning() : m_Name.IsListening();
@@ -450,6 +505,35 @@ protected:
         m_bCaptureFailed |= !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), Path.c_str());
     }
 
+    /** @brief "out.bmp" becomes "out_2.bmp". */
+    void CaptureNumber(size_t Number)
+    {
+        std::string Path = m_Options.m_CapturePath;
+        Path.insert(std::min(Path.rfind('.'), Path.size()), "_" + std::to_string(Number));
+        Capture(Path);
+    }
+
+    /** @brief --capture-frame. The first picture has the name given there, those after it have their number in it. */
+    void CaptureFrame(void)
+    {
+        const std::vector<uint64_t>& Wanted = m_Options.m_CaptureFrames;
+        const auto Found = std::find(Wanted.begin(), Wanted.end(), m_ShownFrames);
+
+        if (m_Options.m_CapturePath.empty() || Found == Wanted.end())
+        {
+            return;
+        }
+
+        if (Found == Wanted.begin())
+        {
+            Capture(m_Options.m_CapturePath);
+        }
+        else
+        {
+            CaptureNumber(static_cast<size_t>(Found - Wanted.begin()) + 1);
+        }
+    }
+
     /** @brief --capture-scene: "out.bmp" becomes "out_1.bmp" for the first time, and so on. */
     void CaptureScene(void)
     {
@@ -461,9 +545,7 @@ protected:
             return;
         }
 
-        std::string Path = m_Options.m_CapturePath;
-        Path.insert(std::min(Path.rfind('.'), Path.size()), "_" + std::to_string(++m_CapturedTimes));
-        Capture(Path);
+        CaptureNumber(++m_CapturedTimes);
 
         if (m_CapturedTimes == Times.size())
         {
@@ -497,9 +579,9 @@ protected:
         {
             CaptureScene();
         }
-        else if (!m_Options.m_CapturePath.empty() && m_ShownFrames == m_Options.m_CaptureFrame)
+        else
         {
-            Capture(m_Options.m_CapturePath);
+            CaptureFrame();
         }
 
         m_GpuTimes.Update(tp::gx::GxRenderSystem::GetInstance().GetDevice(), m_ShownFrames);
@@ -531,6 +613,11 @@ private:
     TitleScreen m_Title;
     NameInputScreen m_Name{ InputManager::GetInstance() };
     SaveMenuScreen m_SaveMenu{ InputManager::GetInstance() };
+    GameOverScreen m_GameOver{ InputManager::GetInstance() };
+    SystemHomeScreen m_Home{ InputManager::GetInstance() };
+    SystemShortScreen m_Quick{ InputManager::GetInstance() };
+    LargeMapScreen m_LargeMap{ InputManager::GetInstance() };
+    ShopScreen m_Shop{ InputManager::GetInstance() };
     uint64_t m_DrawnLayers = 0;
     uint64_t m_ShownFrames = 0;
     size_t m_NextKey = 0; // of the command line

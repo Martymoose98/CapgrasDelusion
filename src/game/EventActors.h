@@ -49,7 +49,7 @@ bool IsEventDue(float Start, float Now, float Before, bool IsFirst) noexcept;
  * CEventMan, which makes them in 0x140378370 and moves them in 0x140397930; the name is ours.
  *
  * Whoever stands in the map with the model of a line acts in the scene, and gets their old life back afterwards; only for the others the
- * scene makes actors of its own. Not built: the player's companions, for whom two of retail's names stand.
+ * scene makes actors of its own. Not built: Emil, who goes with the player.
  */
 class EventActors
 {
@@ -112,6 +112,8 @@ private:
         tp::K_MATH::CMatrix m_Before;                              // +0x50
         float m_FrameBefore = 0.0f;                                // of their motion; +0x14C of the line in retail
         bool m_bHadPhysics = true;                                 // +0x90
+        bool m_bIsKaine = false;                                   // ours, and
+        bool m_bWasPresent = false;                                // +0x92: only she can be away
         int32_t m_Packages = 0;                                    // ours: how many of the PACKs with motions are their own
     };
 

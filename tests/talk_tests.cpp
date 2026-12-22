@@ -2,6 +2,7 @@
  * @brief Checks of what is said over a map, without game files: the order of the radio, how long its lines stay, the tags of the texts.
  * Ours: the texts in here are written for the test. A failed check prints its line; the exit code is the number of failures.
  */
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -14,15 +15,19 @@
 #include <utility>
 #include <vector>
 
+#include "game/AreaMaps.h"
 #include "game/ButtonSigns.h"
 #include "game/CItemDatabase.h"
 #include "game/CPlayerParam.h"
+#include "game/CScriptMan.h"
 #include "game/CCaptionText.h"
 #include "game/CaptionTexts.h"
+#include "game/GameMenus.h"
 #include "game/GameProgress.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/ItemUse.h"
+#include "game/LargeMapScreen.h"
 #include "game/MenuScreen.h"
 #include "game/RadioPlayer.h"
 #include "game/RadioTexts.h"
@@ -30,7 +35,11 @@
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptCommands.h"
 #include "game/ScriptManager.h"
+#include "game/ShopMenu.h"
 #include "game/ShopRegister.h"
+#include "game/SystemHome.h"
+#include "game/SystemHomeScreen.h"
+#include "game/SystemShort.h"
 #include "game/TalkPages.h"
 #include "game/TalkPlayer.h"
 #include "game/TalkTexts.h"
@@ -39,7 +48,9 @@
 #include "game/UIManager.h"
 #include "game/VariableGauge.h"
 #include "game/ViewCone.h"
+#include "game/WeaponSpec.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
+#include "libtp/fwk/tanda/RenderProcessDefault.h"
 
 static int32_t s_Failures = 0;
 
@@ -855,6 +866,504 @@ static void TestMenus(void)
     CHECK(Run("_SnowMenuActive(4) _SystemMenuActive()") && Menus.IsAllowed(kOne) && Menus.CanPlayerOpen());
 }
 
+/** @brief A home menu that is there and gone at once, and writes down its sounds. */
+class FakeHome final : public SystemHomeView
+{
+public:
+    void Open(void) override { m_bIsShown = m_bHasPage = true; }
+    void HidePage(void) override { m_bHasPage = false; }
+    void Close(void) override { m_bIsShown = false; }
+    bool IsOpened(void) const override { return m_bIsShown; }
+    bool IsGone(void) const override { return !m_bIsShown; }
+    void SetButtonLook(HomeButton Button, HomeLook Look) override { m_Looks[static_cast<size_t>(Button)] = Look; }
+    std::optional<HomeButton> FindButtonAt(float X, float /*Y*/) const override
+    {
+        return X > 0.5f ? std::optional(HomeButton::Right) : std::nullopt;
+    }
+
+    void PlaySe(HomeSound Sound) override { m_LastSound = Sound; }
+
+    bool m_bIsShown = false;
+    bool m_bHasPage = false;
+    std::array<HomeLook, 4> m_Looks = {};
+    HomeSound m_LastSound = HomeSound::Close;
+};
+
+/** @brief A shop that is there and gone at once, and writes down what it is asked to show. */
+class FakeShop final : public ShopMenuView
+{
+public:
+    void Open(int32_t Title, bool MakesWeapons) override
+    {
+        m_Title = Title;
+        m_bMakesWeapons = MakesWeapons;
+        m_bIsShown = true;
+    }
+
+    void Close(void) override { m_bIsShown = false; }
+    bool IsOpened(void) const override { return m_bIsShown; }
+    bool IsGone(void) const override { return !m_bIsShown; }
+    void ShowButtons(std::optional<int32_t> Marked) override { m_Button = Marked; }
+    void OpenList(ShopMode) override { m_bHasList = true; }
+    void CloseList(void) override { m_bHasList = false; }
+
+    void ShowRows(ShopMode, std::span<const ShopRow> Rows, int32_t First, int32_t Marked, int32_t Sum) override
+    {
+        m_Rows.assign(Rows.begin(), Rows.end());
+        m_First = First;
+        m_Marked = Marked;
+        m_Sum = Sum;
+    }
+
+    void ShowRefusal(void) override {}
+    void ShowQuestion(ShopMode, std::optional<int32_t> Marked) override { m_Answer = Marked; }
+    int32_t FindButtonAt(float, float) const override { return -1; }
+    int32_t FindPlaceAt(float, float) const override { return -1; }
+    int32_t FindAnswerAt(float, float) const override { return -1; }
+    bool IsConfirmAt(float, float) const override { return false; }
+    void PlaySe(ShopSound Sound) override { m_LastSound = Sound; }
+
+    int32_t m_Title = -1;
+    bool m_bMakesWeapons = false;
+    bool m_bIsShown = false;
+    bool m_bHasList = false;
+    std::optional<int32_t> m_Button;
+    std::optional<int32_t> m_Answer;
+    std::vector<ShopRow> m_Rows;
+    int32_t m_First = 0;
+    int32_t m_Marked = 0;
+    int32_t m_Sum = 0;
+    ShopSound m_LastSound = ShopSound::Back;
+};
+
+/** @brief Buying and selling: what is offered, how many, and for how much. */
+static void TestShop(void)
+{
+    static constexpr float kStepSeconds = 1.0f / 60.0f;
+    static constexpr int32_t kFramesUntilList = 20; // more than the 0.28 seconds
+    static constexpr int32_t kHead[] = { 0x445449, 20091028, 32, 0, 4, 0, 0, 0 };
+    static constexpr ItemRecord kRecords[] = {
+        { 5, ItemRecord::Flag_Usable, 0, 1, 2, 10, 100, 0, {} },
+        { 6, 0x20, 0, 1, 2, -1, 500, 0, {} },
+        { 7, 0x08, 0, 1, 2, 30, 90, 0, {} },
+        { 8, 0x20, 0, 1, 2, 40, 80, 0, {} },
+    };
+    std::vector<uint8_t> Bytes(sizeof(kHead) + sizeof(kRecords));
+    memcpy(Bytes.data(), kHead, sizeof(kHead));
+    memcpy(Bytes.data() + sizeof(kHead), kRecords, sizeof(kRecords));
+    CHECK(CItemDatabase::GetInstance().Load(Bytes));
+
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.AddMoney(1000 - Progress.GetData().m_Money);
+    Progress.SetItemCount(5, 8);
+    Progress.SetItemCount(7, 4);
+    Progress.SetItemCount(8, 1);
+
+    ShopRegister::Shop Shop;
+    Shop.m_bIsThere = true;
+    Shop.m_Title = 3;
+    Shop.m_Items = { { 5, 1.5f }, { 6, 1.0f }, { 8, 1.0f }, { 99, 1.0f } };
+
+    // A key that the player has is not on sale again, and none is bought back; the rate goes for both ways.
+    const std::vector<ShopRow> ToBuy = ShopMenuRootSequence::MakeRowsToBuy(Shop);
+    CHECK(ToBuy.size() == 2 && ToBuy[0].m_Item == 5 && ToBuy[0].m_Price == 150 && ToBuy[0].m_Owned == 8 && ToBuy[0].m_Most == 2);
+    CHECK(ToBuy[1].m_Item == 6 && ToBuy[1].m_Price == 500 && ToBuy[1].m_Most == 1);
+
+    const std::vector<ShopRow> ToSell = ShopMenuRootSequence::MakeRowsToSell(Shop);
+    CHECK(ToSell.size() == 2 && ToSell[0].m_Item == 5 && ToSell[0].m_Price == 15 && ToSell[0].m_Most == 8);
+    CHECK(ToSell[1].m_Item == 7 && ToSell[1].m_Price == 30);
+
+    FakeShop View;
+    ShopMenuRootSequence Menu(View);
+    const auto Press = [&Menu](uint8_t MenuInput::*pButton)
+    {
+        MenuInput Input;
+        Input.m_bIsActive = true;
+        Input.*pButton = BUTTON_PRESSED;
+        Menu.Update(Input, kStepSeconds);
+    };
+    const auto Wait = [&Menu](int32_t Frames)
+    {
+        MenuInput Nothing;
+        Nothing.m_bIsActive = true;
+
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            Menu.Update(Nothing, kStepSeconds);
+        }
+    };
+
+    Menu.Start(Shop);
+    Wait(1);
+    CHECK(View.m_Title == 3 && View.m_Button == 0 && Menu.IsListening());
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(View.m_bHasList && !View.m_Button && View.m_Rows.size() == 2 && !Menu.IsListening());
+    Wait(kFramesUntilList);
+    CHECK(Menu.IsListening());
+
+    // Nothing chosen: nothing to ask. Two fit into the bag; one more and it is none again, one less and it is the most.
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(!View.m_Answer && View.m_LastSound == ShopSound::Refused);
+    Press(&MenuInput::m_KeyRight);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Sum == 300 && View.m_LastSound == ShopSound::Count);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Sum == 0 && View.m_LastSound == ShopSound::Count);
+    Press(&MenuInput::m_KeyLeft);
+    CHECK(View.m_Sum == 300);
+
+    // 500 more can be paid.
+    Press(&MenuInput::m_KeyDown);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Marked == 1 && View.m_Sum == 800);
+
+    // "No" changes nothing but the counts.
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(View.m_Answer == 0);
+    Press(&MenuInput::m_KeyRight);
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(!View.m_Answer && View.m_Sum == 0 && Progress.GetData().m_Money == 1000 && Progress.GetItemCount(6) == 0);
+
+    Press(&MenuInput::m_KeyRight);
+    Press(&MenuInput::m_KeyDecide);
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(Progress.GetData().m_Money == 500 && Progress.GetItemCount(6) == 1 && View.m_Rows.size() == 1);
+
+    // What costs more than there is cannot be chosen.
+    Progress.AddMoney(-400);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Sum == 0 && View.m_LastSound == ShopSound::Refused);
+
+    // Selling, with the button beside it.
+    Press(&MenuInput::m_KeyCancel);
+    CHECK(!View.m_bHasList && View.m_Button == 0);
+    Press(&MenuInput::m_KeyRight);
+    Press(&MenuInput::m_KeyDecide);
+    Wait(kFramesUntilList);
+    Press(&MenuInput::m_KeyRight);
+    Press(&MenuInput::m_KeyDown);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Sum == 45);
+    Press(&MenuInput::m_KeyDecide);
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(Progress.GetData().m_Money == 145 && Progress.GetItemCount(5) == 7 && Progress.GetItemCount(7) == 3);
+
+    Press(&MenuInput::m_KeyCancel);
+    Press(&MenuInput::m_KeyCancel);
+    Wait(1);
+    CHECK(Menu.IsDone() && !View.m_bIsShown);
+
+    // Where weapons are made better there are two buttons, with a gap between them, and without the weapons' file nothing to do.
+    Shop.m_Kind = ShopRegister::Kind::Weapons;
+    Menu.Start(Shop);
+    Wait(1);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_bMakesWeapons && View.m_Button == 2);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Button == 0);
+    Press(&MenuInput::m_KeyLeft);
+    Press(&MenuInput::m_KeyLeft);
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(View.m_bHasList && View.m_Rows.empty());
+
+    for (const ItemRecord& Record : kRecords)
+    {
+        Progress.SetItemCount(Record.m_Number, 0);
+    }
+
+    CItemDatabase::GetInstance().Clear();
+}
+
+/** @brief Where things are on the maps, and that a sign points on the picture where somebody goes in the world. */
+static void TestAreaMaps(void)
+{
+    static constexpr float kNear = 0.001f;
+    const auto IsNear = [](float A, float B) { return std::abs(A - B) < kNear; };
+
+    CHECK(AreaMap::Get(AreaMap::kNone) == nullptr && AreaMap::Get(AreaMap::kCount) == nullptr);
+
+    const AreaMap& Village = *AreaMap::Get(0);
+    const tp::tanda::Vector2 Corner = Village.GetShare({ -140.0f, 5.0f, 140.0f });
+    CHECK(IsNear(Corner.m_X, -0.5f) && IsNear(Corner.m_Y, 0.5f));
+
+    // Two functions of the game, read one apart from the other: a step on the picture goes where the sign points.
+    for (int32_t Number = 0; Number < AreaMap::kCount; ++Number)
+    {
+        const AreaMap& Map = *AreaMap::Get(Number);
+        const float Width = std::abs(Map.m_OtherCorner[0] - Map.m_Corner[0]);
+        const float Height = std::abs(Map.m_OtherCorner[1] - Map.m_Corner[1]);
+
+        for (const auto& [X, Z] : { std::pair(1.0f, 0.0f), std::pair(0.0f, 1.0f), std::pair(-0.6f, 0.8f), std::pair(0.6f, -0.8f) })
+        {
+            const tp::tanda::Vector2 From = Map.GetShare({ 0.0f, 0.0f, 0.0f });
+            const tp::tanda::Vector2 To = Map.GetShare({ X, 0.0f, Z });
+            const float Turn = Map.GetTurn({ X, 0.0f, Z });
+
+            CHECK(IsNear((To.m_X - From.m_X) * Width, -std::sin(Turn)) && IsNear((To.m_Y - From.m_Y) * Height, std::cos(Turn)));
+        }
+    }
+}
+
+/** @brief A picture that is cut by a mask keeps its points where they were. */
+static void TestMask(void)
+{
+    using Renderer = tp::fwk::tanda::RenderProcessDefault;
+
+    static constexpr float kNear = 0.0001f;
+    std::vector<Renderer::Vertex> Picture(4);
+    const float Around[4][2] = { { 0.0f, 0.0f }, { 10.0f, 0.0f }, { 10.0f, 20.0f }, { 0.0f, 20.0f } };
+
+    for (size_t Index = 0; Index < Picture.size(); ++Index)
+    {
+        Picture[Index].m_Position[0] = Around[Index][0];
+        Picture[Index].m_Position[1] = Around[Index][1];
+        Picture[Index].m_TexCoord[0] = Around[Index][0] / 10.0f;
+        Picture[Index].m_TexCoord[1] = Around[Index][1] / 20.0f;
+    }
+
+    const std::vector<tp::tanda::Vector2> Mask = { { 4.0f, -5.0f }, { 4.0f, 8.0f }, { 30.0f, 8.0f }, { 30.0f, -5.0f } };
+    std::vector<tp::tanda::Vector2> Backwards(Mask.rbegin(), Mask.rend());
+
+    for (const auto& One : { Mask, Backwards })
+    {
+        const std::vector<Renderer::Vertex> Left = Renderer::Cut(Picture, One);
+        CHECK(Left.size() == 4);
+
+        for (const Renderer::Vertex& Corner : Left)
+        {
+            CHECK(Corner.m_Position[0] >= 4.0f && Corner.m_Position[0] <= 10.0f);
+            CHECK(Corner.m_Position[1] >= 0.0f && Corner.m_Position[1] <= 8.0f);
+            CHECK(std::abs(Corner.m_TexCoord[0] - Corner.m_Position[0] / 10.0f) < kNear);
+            CHECK(std::abs(Corner.m_TexCoord[1] - Corner.m_Position[1] / 20.0f) < kNear);
+        }
+    }
+
+    CHECK(Renderer::Cut(Picture, { { 40.0f, 0.0f }, { 50.0f, 0.0f }, { 50.0f, 9.0f } }).empty());
+}
+
+/** @brief The home menu: a direction opens what is there, if it may be opened. */
+static void TestHome(void)
+{
+    using Home = SystemHomeRootSequence;
+
+    MenuInput None;
+    None.m_bIsActive = true;
+    MenuInput Up = None;
+    Up.m_PadUp = BUTTON_PRESSED;
+    MenuInput Down = None;
+    Down.m_KeyBack = BUTTON_PRESSED;
+    MenuInput Back = None;
+    Back.m_KeyCancel = BUTTON_PRESSED;
+    MenuInput Click = None;
+    Click.m_MouseLeft = BUTTON_PRESSED;
+    Click.m_MouseX = 0.7f;
+
+    // Without the book there are things and weapons, with it magic and the book; without a thing that can be used that button is dark.
+    const Home::Offers Early = Home::MakeOffers(false, false);
+    CHECK(Early[0].m_Entry == HomeEntry::Items && !Early[0].m_bCanUse && Early[3].m_Entry == HomeEntry::Weapons && Early[3].m_bCanUse);
+    CHECK(Home::MakeOffers(false, true)[0].m_bCanUse && Home::MakeOffers(true, false)[3].m_Entry == HomeEntry::Book);
+    UIManager::GetInstance().SetAllowed(UIManager::Switch::Book, false);
+    CHECK(!Home::MakeOffers(true, false)[3].m_bCanUse && Home::MakeOffers(true, false)[0].m_Entry == HomeEntry::Magic);
+    UIManager::GetInstance().SetAllowed(UIManager::Switch::Book, true);
+
+    FakeHome View;
+    Home Menu(View);
+    Menu.Start(Early);
+    CHECK(View.m_Looks[0] == HomeLook::Refused && View.m_Looks[3] == HomeLook::Normal && !Menu.IsListening());
+    Menu.Update(None);
+    Menu.Update(Up);
+    CHECK(Menu.IsListening() && View.m_LastSound == HomeSound::Refused && !Menu.GetChoice());
+    Menu.Update(Down);
+    Menu.Update(None);
+    CHECK(Menu.IsBehind() && View.m_LastSound == HomeSound::Choose && Menu.GetChoice() == HomeEntry::Weapons);
+
+    // Behind the list it is the background, and closes when that is over.
+    Menu.Update(Up);
+    CHECK(Menu.IsBehind() && !Menu.IsDone() && View.m_bIsShown && !View.m_bHasPage);
+    Menu.GoOn();
+    Menu.Update(None);
+    CHECK(Menu.IsDone() && !View.m_bIsShown);
+
+    Menu.Start(Early);
+    Menu.Update(None);
+    Menu.Update(Back);
+    Menu.Update(None);
+    CHECK(Menu.IsDone() && !Menu.GetChoice() && View.m_LastSound == HomeSound::Close);
+
+    Menu.Start(Early);
+    Menu.Update(None);
+    Menu.Update(Click);
+    Menu.Update(None);
+    CHECK(Menu.IsDone() && Menu.GetChoice() == HomeEntry::Orders);
+}
+
+/** @brief A list that is there and gone at once; the thing with the number 9 does nothing. */
+class FakeList final : public SystemShortView
+{
+public:
+    void Open(void) override { m_bIsShown = true; }
+    void Close(void) override { m_bIsShown = false; }
+    bool IsOpened(void) const override { return m_bIsShown; }
+    bool IsGone(void) const override { return !m_bIsShown; }
+    void ShowRows(std::span<const QuickRow>, int32_t First) override { m_First = First; }
+    void ShowCursor(int32_t Place, const QuickRow& Row) override { m_Shown = { Place, Row.m_Number }; }
+    int32_t FindPlaceAt(float X, float) const override { return X > 0.5f ? 4 : -1; }
+    void PlaySe(QuickSound) override {}
+
+    bool Take(const QuickRow& Row) override
+    {
+        m_Taken = Row.m_Number != 9 ? Row.m_Number : m_Taken;
+
+        return Row.m_Number != 9;
+    }
+
+    bool m_bIsShown = false;
+    int32_t m_First = -1;
+    std::pair<int32_t, int32_t> m_Shown = { -1, -1 }; // the place and the number
+    int32_t m_Taken = -1;
+};
+
+/** @brief The home menu opens by itself when another window becomes the active one, if it may and the player could open it too. */
+static void TestHomeWithoutFocus(void)
+{
+    using Menu = UIManager::Menu;
+
+    static SystemHomeScreen s_Home(InputManager::GetInstance()); // it is never drawn: the tasks do not run here
+    UIManager& Menus = UIManager::GetInstance();
+    GameMenus& Game = GameMenus::GetInstance();
+    const auto Leave = [&Game](void)
+    {
+        Game.UpdateHome({}, true);
+        Game.UpdateHome({}, false);
+    };
+
+    Menus.Register(Menu::Home, s_Home);
+    Game.SetOpensWithoutFocus(true);
+
+    // A window that never was the active one has lost nothing.
+    Game.UpdateHome({}, false);
+    Game.UpdateHome({}, false);
+    CHECK(!Menus.IsOpen(Menu::Home));
+
+    CHECK(!Game.IsPlayersMenuOpen());
+    Leave();
+    CHECK(Menus.IsOpen(Menu::Home) && Game.IsPlayersMenuOpen());
+
+    // Once for each time.
+    Menus.Close(Menu::Home);
+    Game.UpdateHome({}, false);
+    CHECK(!Menus.IsOpen(Menu::Home));
+
+    // Not while the player must not open it.
+    Menus.SetAllowed(UIManager::Switch::All, false);
+    Leave();
+    CHECK(!Menus.IsOpen(Menu::Home));
+    Menus.SetAllowed(UIManager::Switch::All, true);
+
+    Game.SetOpensWithoutFocus(false);
+    Leave();
+    CHECK(!Menus.IsOpen(Menu::Home));
+
+    // The large map holds the game too; a pause that a script has made does not count as a menu.
+    static LargeMapScreen s_Map(InputManager::GetInstance());
+    Menus.Register(Menu::LargeMap, s_Map);
+    CHECK(!Game.IsPlayersMenuOpen());
+    MenuInput Map;
+    Map.m_bIsActive = true;
+    Map.m_Map = BUTTON_PRESSED;
+    Game.UpdateLargeMap(Map);
+    CHECK(Menus.IsOpen(Menu::LargeMap) && Game.IsPlayersMenuOpen());
+    Menus.Close(Menu::LargeMap);
+
+    CScriptMan::GetInstance().SetPause(CScriptMan::Pause_Actors | CScriptMan::Pause_Fight);
+    CHECK(!Game.IsPlayersMenuOpen());
+    CScriptMan::GetInstance().SetPause(0);
+}
+
+/** @brief The quick menu: twelve rows, of which ten are seen. */
+static void TestQuickMenu(void)
+{
+    MenuInput None;
+    None.m_bIsActive = true;
+    MenuInput Down = None;
+    Down.m_PadDown = BUTTON_PRESSED | BUTTON_HELD;
+    MenuInput Held = None;
+    Held.m_PadDown = BUTTON_HELD;
+    MenuInput Up = None;
+    Up.m_KeyUp = BUTTON_PRESSED;
+    MenuInput Decide = None;
+    Decide.m_KeyDecide = BUTTON_PRESSED;
+
+    std::vector<QuickRow> Rows;
+
+    for (int32_t Row = 0; Row < 12; ++Row)
+    {
+        Rows.push_back({ Row, Row == 8 });
+    }
+
+    FakeList View;
+    SystemShortRootSequence Menu(View);
+    Menu.Start(Rows);
+    CHECK(View.m_Shown == std::pair(8, 8) && View.m_First == 0 && !Menu.IsListening());
+    Menu.Update(None, kFrame);
+    Menu.Update(Down, kFrame);
+    CHECK(Menu.IsListening() && View.m_Shown == std::pair(9, 9) && View.m_First == 0);
+
+    // What does nothing is refused, and the list stays.
+    Menu.Update(Decide, kFrame);
+    CHECK(View.m_Taken == -1 && Menu.IsListening());
+
+    // It goes on where the ten end, and from the last one to the first.
+    Menu.Update(Down, kFrame);
+    CHECK(View.m_Shown == std::pair(9, 10) && View.m_First == 1);
+    Menu.Update(Down, kFrame);
+    Menu.Update(Down, kFrame);
+    CHECK(View.m_Shown == std::pair(0, 0) && View.m_First == 0);
+    Menu.Update(Up, kFrame);
+    CHECK(View.m_Shown == std::pair(9, 11) && View.m_First == 2);
+
+    // A button that is held steps again, but not at once.
+    Menu.Update(Down, kFrame);
+    Menu.Update(Held, kFrame);
+    CHECK(Menu.GetCursor() == 0);
+
+    for (int32_t Frame = 0; Frame < 64; ++Frame)
+    {
+        Menu.Update(Held, kFrame);
+    }
+
+    CHECK(Menu.GetCursor() > 4 && Menu.GetCursor() < 10);
+
+    // The pointer takes the row under it, and a click uses it.
+    MenuInput Click = None;
+    Click.m_bHasMouseMoved = true;
+    Click.m_MouseX = 0.7f;
+    Click.m_MouseLeft = BUTTON_PRESSED;
+    Menu.Update(Click, kFrame);
+    Menu.Update(None, kFrame);
+    CHECK(View.m_Taken == View.m_First + 4 && Menu.IsDone());
+
+    // Without a row it closes by itself.
+    Menu.Start({});
+    Menu.Update(None, kFrame);
+    Menu.Update(None, kFrame);
+    Menu.Update(None, kFrame);
+    CHECK(Menu.IsDone());
+
+    static_assert(snow::GetWeightClass(snow::WeaponKind::Sword, 25) == 5 && snow::GetWeightClass(snow::WeaponKind::Sword, 36) == 0);
+    static_assert(snow::GetWeightClass(snow::WeaponKind::LargeSword, 26) == 3 && snow::GetWeightClass(snow::WeaponKind::Spear, 99) == 1);
+
+    // The game stands still until the last menu lets go.
+    CScriptMan& Scripts = CScriptMan::GetInstance();
+    const uint32_t Before = Scripts.GetPause();
+    UIManager::GetInstance().HoldGame(true);
+    UIManager::GetInstance().HoldGame(true);
+    UIManager::GetInstance().HoldGame(false);
+    CHECK((Scripts.GetPause() & 3) == 3);
+    UIManager::GetInstance().HoldGame(false);
+    CHECK(Scripts.GetPause() == Before);
+}
+
 int main(void)
 {
     TestTexts();
@@ -873,6 +1382,12 @@ int main(void)
     TestShops();
     TestItems();
     TestMenus();
+    TestHome();
+    TestQuickMenu();
+    TestShop();
+    TestAreaMaps();
+    TestMask();
+    TestHomeWithoutFocus(); // the last one: it leaves its menu registered
     TestSigns();
     TestView();
 

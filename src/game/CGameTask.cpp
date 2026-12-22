@@ -17,16 +17,19 @@
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
 #include "game/CameraShaker.h"
+#include "game/CompanionMan.h"
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
 #include "game/GameDifficult.h"
+#include "game/GameMenus.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
 #include "game/HitStop.h"
 #include "game/InputManager.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/LevelCameras.h"
+#include "game/MapPaths.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptSounds.h"
 #include "game/SkipMan.h"
@@ -59,8 +62,8 @@ static bool AreFilesLoading(void)
 {
     return StageEnvironmentManager::GetInstance().IsLoading() || snow::WindAreaSettingMan::GetInstance().IsLoading() ||
            snow::app_physics_bone_manager::GetInstance().IsLoading() || CSnowCamera::GetInstance().AreFilesLoading() ||
-           camera_shaker::GetInstance().AreFilesLoading() ||
-           WeaponMan::GetInstance().AreFilesLoading() || FlagPoints::GetInstance().IsLoading();
+           camera_shaker::GetInstance().AreFilesLoading() || WeaponMan::GetInstance().AreFilesLoading() ||
+           CompanionMan::GetInstance().IsLoading() || FlagPoints::GetInstance().IsLoading();
 }
 
 void CGameTask::Update(float DeltaSeconds)
@@ -108,6 +111,7 @@ void CGameTask::Update(float DeltaSeconds)
             camera_shaker::GetInstance().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
+            CompanionMan::GetInstance().Load();
             FlagPoints::GetInstance().LoadFiles();
 
             if (!CScriptMan::GetInstance().IsRunningPhases())
@@ -116,7 +120,7 @@ void CGameTask::Update(float DeltaSeconds)
             }
         }
 
-        ScriptSounds::GetInstance().LoadFiles();
+        MapPaths::GetInstance().LoadFiles();
 
         capgras::NotBuilt(0x1400720C0, "AppSceneEnvironmentManager's part of loading a map: sky and clouds");
         m_Step = Step::LevelLoaded;
@@ -172,7 +176,7 @@ void CGameTask::Update(float DeltaSeconds)
         // Where retail waits for the meshes was not seen; it does without those that are not there.
         if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading() &&
             !SnowEffectMan::GetInstance().IsLoading() && !LevelCameras::GetInstance().IsLoading() &&
-            !ScriptSounds::GetInstance().IsLoading() && !WeaponMan::GetInstance().IsLoading())
+            !MapPaths::GetInstance().IsLoading() && !WeaponMan::GetInstance().IsLoading())
         {
             m_FilesSeconds = m_MapWatch.GetSeconds();
             BeginMap();
@@ -205,7 +209,16 @@ void CGameTask::Update(float DeltaSeconds)
             capgras::Log("the player uses what is there");
         }
 
+        GameMenus::GetInstance().UpdateShop();
+        GameMenus::GetInstance().UpdateLargeMap(InputManager::GetInstance().GetMenuInput());
+        GameMenus::GetInstance().UpdateHome(InputManager::GetInstance().GetMenuInput(), InputManager::GetInstance().IsWindowActive());
         SkipMan::GetInstance().Update(DeltaSeconds, InputManager::GetInstance().GetSkipInput());
+
+        // Under the player's own menus everything stands still. Not whenever all are paused: a script does that, too, before a map ends.
+        if (GameMenus::GetInstance().IsPlayersMenuOpen())
+        {
+            break;
+        }
 
         // Everything else goes by the clock of the scene while there is one.
         DeltaSeconds = CEventMan::GetInstance().Execute(DeltaSeconds);
@@ -314,7 +327,7 @@ void CGameTask::BeginMap(void)
 
     // 0x140415710 (read): the level's sounds, then the script goes on.
     CAudioMan::GetInstance().BeginMap();
-    ScriptSounds::GetInstance().BeginMap(m_MapName);
+    MapPaths::GetInstance().BeginMap(m_MapName);
 }
 
 /** @brief What 0x14070F310, 0x140414AE0 and 0x14070FDE0 (read) do for the player. */
@@ -347,6 +360,7 @@ void CGameTask::PlacePlayer(void)
 
     Players.GetPlayer()->PlaceAt(Place, true);
     Players.Begin();
+    CompanionMan::GetInstance().BeginMap(*Players.GetPlayer());
 
     CSnowCamera& Camera = CSnowCamera::GetInstance();
     Camera.Follow(*Players.GetPlayer(), Players.GetPlayer()->GetPlayerNumber() == snow::PlayerSeed::kBoy);
@@ -394,6 +408,19 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     snow::WindAreaSettingMan::GetInstance().Update(DeltaSeconds);
     DamageMan::GetInstance().Clear();
     Actors.DeleteRemoved();
+
+    // Behind an information window, for one, everybody stands still, but for those who act in a scene.
+    if ((CScriptMan::GetInstance().GetPause() & CScriptMan::Pause_Fight) != 0)
+    {
+        if (CEventMan::GetInstance().IsRunning())
+        {
+            Players.UpdateModel(DeltaSeconds);
+            Actors.Update(DeltaSeconds);
+        }
+
+        return;
+    }
+
     StateMessages::GetInstance().Update(DeltaSeconds);
     Actors.PrepareExecute(DeltaSeconds);
     Players.Update(DeltaSeconds);
@@ -433,6 +460,7 @@ void CGameTask::ReleaseMap(void)
     CEventMan::GetInstance().Release(0);
     FlagPoints::GetInstance().EndMap();
     ScriptSounds::GetInstance().EndMap();
+    MapPaths::GetInstance().EndMap();
     CAudioMan::GetInstance().EndMap();
 
     // Retail keeps the player for the next map unless somebody else is played there.
@@ -444,6 +472,7 @@ void CGameTask::ReleaseMap(void)
     snow::BattleStatus::GetInstance().Clear();
     LevelCameras::GetInstance().Unload();
     CameraManager::GetInstance().GetShakes().StopAll(); // in 0x140346320 (read); that it is called here is inferred
+    CompanionMan::GetInstance().EndMap();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     CollisionWorld::GetInstance().RemoveAll();

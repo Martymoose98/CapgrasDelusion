@@ -4,8 +4,8 @@ How sure each claim is and the naming rules: [README](../../README.md#how-to-rea
 In C++, all in `src/game/`: `CEventMan.h` (a scene from its loading to its end), `EventSceneText.h` (the timeline), `EventActors.h`,
 `EventLights.h`, `EventEffects.h`, `EventCards.h` (what is in a cut), `CPathCamera.h` with `src/libtp/effect_lib/EmtPlayer.h` (the camera),
 `SkipMan.h` (skipping), `ScriptEventItem.h` and `ScriptCommandsEvents.cpp` (what scripts do with it).
-Status: the first scene of the game can be seen from beginning to end. Scenes without a text do not work yet, nor do blurs, curves and
-actors that the map has already. Section 7 is the plan, section 8 what is open.
+Status: the first three scenes of the game can be seen from beginning to end, with the actors of their map. Scenes without a text do not
+work yet, nor do blurs and curves. Section 7 is the plan, section 8 what is open.
 
 ## 1. Played by the engine, not films
 
@@ -213,7 +213,7 @@ looks for each name of a cut (read):
 | Name | Who |
 |---|---|
 | `nier013`, `nier014`, `nier025`, `kaine015` | whoever is played, as they stand |
-| `kaine010`; `snow020`, `snow030` | the first and the second companion |
+| `kaine010`; `snow020`, `snow030` | Kaine, whether she goes with the player or not; Emil |
 | with a group, the last value of the line | the actor of that group of the script's with this model, counted by the line's number |
 | any other | the same among all actors of the map |
 
@@ -249,7 +249,7 @@ the ruins with written cards, without actors; the other nine have the player, th
 | 3 | `CEmtCameraPlayer`, and `CPathCamera`, which follows it | works |
 | 4 | the position of a sound in our Wwise, and `MA_` events | works |
 | 5 | the scene's areas from 64 on | works |
-| 6 | actors of a scene: made and removed by the cut, placed, shown, their motions added by name | works, with those of the map but for the companions; an `EVMT` does not move them yet |
+| 6 | actors of a scene: made and removed by the cut, placed, shown, their motions added by name | works, with those of the map but for Emil; an `EVMT` does not move them yet |
 | 7 | the lights of the cuts | works for those at a fixed place, without curves |
 | 8 | the scene's effects, by number or name, at a point, on an `EVMT` or on an actor | works; the lists beside the text have no actors yet |
 | 9 | captions by the scene's clock, and the written cards | works |

@@ -1,10 +1,12 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -55,10 +57,12 @@ struct ModelChoice
     std::optional<int32_t> m_Weapon;   // the number of the player's; none: the one of the save
     bool m_bDrawsWeapon = false;       // it begins in the hand
     bool m_bHasBook = false;           // the one that flies along, also if the save has none
+    bool m_bHasKaine = false;          // who goes along
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
     bool m_bDashesByItself = false;    // whoever runs for some seconds
     std::string m_Call;                // a function of the map's script, called once when that is ready; empty: none
     float m_SecondsToCall = 0.0f;      // and has run for so long
+    bool m_bWatchesPeople = false;     // the log says how the people of the map get on
     bool m_bMovesPlayer = false;       // then m_Place is where the player goes when the script is ready
     std::string m_Effect;              // its number or name; it is at m_Place, again and again
     std::string m_EffectPack;          // where it is; empty: with those of the characters
@@ -97,6 +101,13 @@ public:
 
     /** @brief How far the story has come, for a map with its script: these flags are on. */
     void SetFlags(std::vector<int32_t> Flags) noexcept { m_Flags = std::move(Flags); }
+
+    /** @brief What the player has in the map: numbers of things or weapons, and how many. */
+    void SetThings(std::vector<std::pair<int32_t, int32_t>> Things, int32_t Money) noexcept
+    {
+        m_Things = std::move(Things);
+        m_Money = Money;
+    }
 
     /** @brief The same for a caption. */
     void SetCaption(std::optional<int32_t> Number) noexcept { m_Caption = Number; }
@@ -180,6 +191,7 @@ private:
     };
 
     void LogLedPeople(float Seconds);
+    void LogPeople(float Seconds, double Milliseconds);
 
     /** @brief One of the renderer's pictures by itself, over the whole window. */
     void RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window);
@@ -203,15 +215,25 @@ private:
     std::vector<int32_t> m_Info; // empty: none
     std::optional<int32_t> m_Caption;
     std::vector<int32_t> m_Flags;
+    std::vector<std::pair<int32_t, int32_t>> m_Things;
+    int32_t m_Money = 0;
     ModelChoice m_ModelChoice;
     bool m_bFollowsGame = false;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_ModelPack;
     float m_PlayedSeconds = 0.0f;
     bool m_bLogsLedPeople = false; // from --call on
     std::vector<LedPerson> m_LedPeople;
+
+    /** @brief For --people: where each was when the log last said something, and what the game's part of the frames has taken since. */
+    std::unordered_map<const CActor*, tp::K_MATH::CVector> m_PeopleBefore;
+    float m_PeopleSeconds = 0.0f;
+    std::chrono::steady_clock::time_point m_PeopleSince;
+    double m_GameMilliseconds = 0.0;
+    int32_t m_GameFrames = 0;
     size_t m_Hand = 0;      // the step in m_Hands that goes on
     const char* m_pDeed = nullptr; // what the player did in the frame before, with m_Hands
     size_t m_HitCount = 0;         // and how many hits there were
+    int32_t m_PlayerLife = 0;      // the player's, when it was last told
     std::string m_Lives;           // and what life was left to the enemies
     CActor::Handle m_Model; // the character that is shown, one of ActorMan's
     int32_t m_Motion = -1;  // what it does
