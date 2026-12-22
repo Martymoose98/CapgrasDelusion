@@ -34,8 +34,10 @@ enum DamageFlag : uint32_t
     DamageFlag_InWorld = 0x10000,    // the matrix is a place in the world, and none of the attacker's
     DamageFlag_Ailments = 0x1E0000,  // four that stay for a while: 0x1400FC610
     DamageFlag_Drains = 0x600000,    // a part of the life goes over to the attacker
+    DamageFlag_Unknown200 = 0x200, // of nearly all blows of enemies
     DamageFlag_Unknown800 = 0x800,
     DamageFlag_Unknown800000 = 0x800000,
+    DamageFlag_Unknown2000000 = 0x2000000, // the player does not reel
     DamageFlag_Unknown1000000 = 0x1000000, // hits whatever stands against it
     DamageFlag_BySword = 0x10000000,       // of the player: 0x1406B77C0
     DamageFlag_ByLargeSword = 0x20000000,

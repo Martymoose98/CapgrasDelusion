@@ -116,6 +116,7 @@ void ActorActionBody::OnActionStart(const char* Name) noexcept
     }
 
     m_Hits.EndAction();
+    m_HitStatus.End(HitStatus::Scope::Action);
     m_Controller.m_Cancel.EndAction();
     m_Controller.m_bOutOfJump = false;
     m_Controller.m_bIsBeginning = false;
@@ -270,6 +271,7 @@ bool ActorActionBody::ExecuteThird(float Seconds)
         ChangeState();
     }
 
+    m_HitStatus.Update(Seconds);
     m_GlobalState.Update(Seconds);
     DecideWishes();
     AddControlledWay(Seconds);
@@ -306,6 +308,7 @@ void ActorActionBody::ChangeState(void)
     EndActionPushes(command::OuterPower::Scope::State);
     m_ActionCamera.EndState();
     m_Hits.EndState();
+    m_HitStatus.End(HitStatus::Scope::State);
     KeepWishes(false);
     ForgetWishes();
     m_Controller.ResetForState();
@@ -728,6 +731,7 @@ bool ActorActionBody::CollideWithWalls(float Seconds)
     const bool WasInAir = IsInAir();
     CVector Next = m_Way + Waist;
     bool HasTouched = false;
+    m_LastWall = {};
 
     const auto Go = [&](const CVector& Way)
     {

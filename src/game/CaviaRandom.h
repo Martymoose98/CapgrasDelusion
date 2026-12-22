@@ -26,3 +26,9 @@ inline float GetCaviaShare(void) noexcept
 
     return static_cast<float>(GetCaviaRandom()) * kPerHighest;
 }
+
+/** @brief A number between two others, both of them included. Inlined everywhere in retail. */
+inline float DrawBetween(float Least, float Most) noexcept
+{
+    return Least + (Most - Least) * GetCaviaShare();
+}

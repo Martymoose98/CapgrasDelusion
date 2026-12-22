@@ -22,7 +22,13 @@ struct EnemyParam
 
     int32_t m_Unknown00;          // column 2
     int32_t m_Level;              // 3
-    float m_Unknown08[13];        // 4 to 16
+    float m_SightDistance_maybe;  // 4, metres
+    float m_SightAngle_maybe;     // 5, degrees
+    float m_Eagerness;            // 6: chance in percent to run to the player; below 0 it does not fight at all (0x1402A41E0)
+    float m_AttackWish;           // 7: with the one before the chance to strike and not to wait (0x1402A41F0)
+    float m_Unknown18;            // 8
+    float m_GuardChance;          // 9, in percent (0x1402A40E0)
+    float m_Unknown20[7];         // 10 to 16
     int32_t m_Unknown3C;          // 17
     int32_t m_DropChance_maybe;   // 18
     int32_t m_DropItem_maybe;     // 19

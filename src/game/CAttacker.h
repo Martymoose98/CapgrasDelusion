@@ -1,0 +1,53 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+class CActorVehicle;
+
+/** @brief One hit of an enemy's blow in one frame of its motion, as its class describes it. 128 bytes in retail; the names are ours. */
+struct EnemyHit
+{
+    static constexpr int32_t kNoPart = -1;
+
+    uint32_t m_Flags = 0; // DamageFlag
+    int32_t m_Kind = 2;
+    int32_t m_Life = 1;
+    int32_t m_Endurance = 1;
+    int32_t m_Guard = 1;
+    float m_ThrowForce = 0.5f; // +0x14
+    float m_Bonus = 0.0f;
+
+    // Balls in a row from one numbered place of the model to another, each touching the next; or one ball at the first place.
+    int32_t m_FirstPart = kNoPart; // +0x24; without one it is the middle of the body
+    int32_t m_LastPart = kNoPart;
+    int32_t m_BallCount = 0;
+    float m_Radius = 0.0f; // of the one ball
+};
+
+/**
+ * @brief Makes the hits of what an enemy strikes with. Class name from RTTI. An enemy has no file for that, unlike the player: its class is
+ * asked in every frame, and as long as it answers with a hit it is one and the same blow.
+ */
+class CAttacker
+{
+public:
+    static constexpr size_t kHits = 4;
+
+    using Hits = std::array<EnemyHit, kHits>;
+
+    /** @brief From now on the motion strikes, until it is over. +0x10. */
+    void Start(void) noexcept { m_bIsOn = true; }
+    void Stop(void) noexcept { m_bIsOn = false; }
+    bool IsOn(void) const noexcept { return m_bIsOn; }
+
+    /** @brief Once a frame, before DamageMan::Execute. 0x1402A8560 with 0x1402A7A20 (read), but for bullets. */
+    void Update(CActorVehicle& Who);
+
+private:
+    static void Add(CActorVehicle& Who, const EnemyHit& Hit, uint32_t Blow);
+
+    bool m_bIsOn = false;
+    std::array<uint32_t, kHits> m_Blows = {}; // +0x48
+};
