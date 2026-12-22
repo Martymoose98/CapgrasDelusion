@@ -212,7 +212,7 @@ private:
     void UpdateParticle(CParticleStatus& Particle, float Seconds);
     Vector4 GetSpeed(CParticleStatus& Particle, const CurvePlace& Place, float Seconds);
     void TurnParticle(CParticleStatus& Particle, const CurvePlace& Place, const Vector4& Speed, float Seconds);
-    void PushParticle(CParticleStatus& Particle, const CurvePlace& Place, const Vector4& Position, Vector4& Speed);
+    void PushParticle(CParticleStatus& Particle, const CurvePlace& Place, const Vector4& Position, Vector4& Speed, float Seconds);
 
     /**
      * @brief How strongly the emitter's point pulls at this place, or pushes away from it. 0x1408CD5E0 with the numbers that
@@ -221,7 +221,7 @@ private:
     Vector4 GetPull(const Vector4& Position) const noexcept;
 
     /** @brief The wind of the scene. In 0x1408D48E0 (read). */
-    void BlowParticle(CParticleStatus& Particle, const CurvePlace& Place, Vector4& Speed) const;
+    void BlowParticle(CParticleStatus& Particle, const CurvePlace& Place, Vector4& Speed, float Seconds) const;
 
     /** @brief The speed after its curves. Inlined in 0x1408D48E0 and 0x1408D1110 (read). */
     Vector4 ApplySpeedCurves(Vector4 Speed, const CurvePlace& Place) const noexcept;

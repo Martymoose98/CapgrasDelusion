@@ -887,6 +887,44 @@ static float GetPulledPlace(float Start, float Strength)
     return Particles.empty() ? 0.0f : Particles[0].m_Transform.m_Rows[0][3];
 }
 
+/** @brief How far a pull that lasts has brought a particle after half a second. */
+static float GetPulledWay(float FrameRate, float Kept)
+{
+    static constexpr float kSeconds = 0.5f;
+    static constexpr float kStart = 200.0f;
+
+    SmallFile File;
+    File.m_Emitter.m_Middle = { kStart, 0.0f, 0.0f, 0.0f };
+    File.m_Emitter.m_bTurbulence = 1;
+    File.m_Emitter.m_TurbulenceKept = Kept;
+    File.m_Emitter.m_PullInnerRadius = 1.0f;
+    File.m_Emitter.m_PullOuterRadius = 5.0f;
+    File.m_Emitter.m_PullStrength = 0.05f;
+
+    Stage Test(File);
+    Test.Run(static_cast<int32_t>(kSeconds * FrameRate) + 1, 1.0f / FrameRate);
+    const std::vector<CParticleStatus> Particles = Test.GetParticles();
+
+    return Particles.size() == 1 ? kStart - Particles[0].m_Transform.m_Rows[0][3] : 0.0f;
+}
+
+/** @brief The same way at any frame rate, whether the push is kept from frame to frame or not. */
+static void TestPullAtAnyFrameRate(void)
+{
+    static constexpr float kTolerance = 0.06f; // the steps of 60 frames a second are not fine either
+
+    for (const float Kept : { 0.0f, 0.5f, 0.9f, 1.0f })
+    {
+        const float Way = GetPulledWay(60.0f, Kept);
+        CHECK(Way > 0.0f);
+
+        for (const float FrameRate : { 144.0f, 240.0f })
+        {
+            CHECK(std::fabs(GetPulledWay(FrameRate, Kept) / Way - 1.0f) < kTolerance);
+        }
+    }
+}
+
 /** @brief Nothing within the inner radius, all of it from the outer one on, and the other way round for one that pushes. */
 static void TestPull(void)
 {
@@ -995,6 +1033,7 @@ int main(void)
     TestLists();
     TestSurface();
     TestPull();
+    TestPullAtAnyFrameRate();
     TestTwoPointTrace();
     TestAlongWay();
 
