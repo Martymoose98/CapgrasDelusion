@@ -230,6 +230,25 @@ static void GetGameLanguage(ScriptCall& Call)
     Call.Answer(static_cast<int32_t>(CScriptMan::GetInstance().GetSettings().m_Language) - static_cast<int32_t>(TextLanguage::Japanese));
 }
 
+/** @brief One of 128 words that the player gets to know. 0x140706C10 with 0x1403C6B10 (read). */
+static void LearnWord(ScriptCall& Call)
+{
+    static constexpr uint32_t kWordBits = 64;
+    auto& Words = GameProgress::GetInstance().GetData().m_Words;
+    const auto Word = static_cast<uint32_t>(Call.GetInt(0));
+
+    if (Word < std::size(Words) * kWordBits)
+    {
+        Words[Word / kWordBits] |= 1ull << (Word % kWordBits);
+    }
+}
+
+/** @brief The quest that somebody asked the player for. 0x1403BA0D0 (read). */
+static void GetMediatedQuest(ScriptCall& Call)
+{
+    Call.Answer(GameProgress::GetInstance().GetData().m_MediatedQuest);
+}
+
 /** @brief What the PC version always says yes to: 0x1406ED050 and 0x1406ECE60 (read) ask 0x14003EA60, which is `return true`. */
 static void AnswerYes(ScriptCall& Call)
 {
@@ -257,6 +276,9 @@ static constexpr ScriptCommand kProgressCommands[] = {
     { "_SnowGameFlagsOff", &SetFlags<Set::Snow, false> },
     { "_SnowGameFlagsOn", &SetFlags<Set::Snow, true> },
 
+    { "_GetGameRegion", &AnswerYes },
+    { "_GetMediateQuestId", &GetMediatedQuest },
+    { "_SetWord", &LearnWord },
     { "_BackupSaveData", &BackupProgress },
     { "_ClearPlayTime", &ClearPlayTime },
     { "_GetPlayTime", &GetPlayTime<1, 0> },

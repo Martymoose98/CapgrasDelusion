@@ -122,7 +122,7 @@ void CGameTask::Update(float DeltaSeconds)
             Background.CreateFromLevel();
 
             capgras::NotBuilt(0x1403F5130, "making scene nodes of CLightMan's lights");
-            capgras::NotBuilt(0x14041AEF0, "CScriptMan's part of loading a map: characters and objects");
+            capgras::NotBuilt(0x14041AEF0, "CScriptMan's part of loading a map: objects and effects");
             SnowEffectMan::GetInstance().Load(m_MapName.c_str());
 
             if (m_Entrance)
@@ -154,7 +154,7 @@ void CGameTask::Update(float DeltaSeconds)
         Players.SetInput(m_PlayerInput);
 
         // Retail's player does this in 0x1406B3280 (read), and not while it does something that must not be interrupted.
-        if (m_PlayerInput.m_bUsePressed && ActionTargets::GetInstance().Press())
+        if (m_PlayerInput.m_bUsePressed && ActionTargets::GetInstance().Press(Players.GetPlayer()))
         {
             capgras::Log("the player uses what is there");
         }

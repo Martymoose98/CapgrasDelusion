@@ -153,6 +153,29 @@ void GameProgress::SetItemCount(int32_t Item, int32_t Count) noexcept
     }
 }
 
+int32_t GameProgress::GetLife(void) const noexcept
+{
+    return m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineLife : m_Data.m_Life[0];
+}
+
+int32_t GameProgress::GetMaxLife(void) const noexcept
+{
+    static constexpr int32_t kFirstLevel = 100;
+
+    if ((m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineLevel : m_Data.m_Level[0]) != 0)
+    {
+        capgras::NotBuilt(0x140407AD0, "how much life the player has at a higher level");
+    }
+
+    return kFirstLevel;
+}
+
+void GameProgress::SetLife(int32_t Value) noexcept
+{
+    int32_t& Life = m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineLife : m_Data.m_Life[0];
+    Life = std::clamp(Value, 0, GetMaxLife());
+}
+
 void GameProgress::AddMoney(int32_t Amount) noexcept
 {
     static constexpr int32_t kMost = 9999999;

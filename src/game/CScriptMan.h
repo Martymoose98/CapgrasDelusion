@@ -193,10 +193,16 @@ public:
     /** @brief At the end of the map. */
     void Unload(void) noexcept;
 
+    /** @brief Lets go of what all maps share, before the PACKs themselves go. Ours. */
+    void Finalize(void) noexcept;
+
     /** @brief A point of either table by its number. 0x14041E0F0 (read). */
     bool FindPoint(int32_t Number, tp::K_MATH::CMatrix& Point) const noexcept;
 
     const ScriptTable& GetTable(Table Which) const noexcept { return m_Phase.GetTable(Which); }
+
+    /** @brief The table that all maps share: who the people and the enemies are. 0x1448921F0. */
+    const ScriptTable& GetGameTable(void) const noexcept { return m_GameTable; }
     PhaseScriptManager& GetPhase(void) noexcept { return m_Phase; }
     const char* GetPhaseName(void) const noexcept { return m_Name.c_str(); }
 
@@ -233,6 +239,8 @@ private:
     std::string m_Name;                                     // the phase's +0x172C, in capitals
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack;    // the phase's +0x1917B0
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Library; // +0x1D6CF8
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_GamePack;
+    ScriptTable m_GameTable;     // +0x0452D0
     std::string m_WantedName;    // of the script that was asked for and is not there yet; empty for none
     std::string m_RealNextPhase; // 0x14435AEA8
     NextPart m_NextPart = NextPart::None; // +0x60
