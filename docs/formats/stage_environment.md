@@ -54,6 +54,8 @@ which every number was different, and with one switch at a time. Most groups lie
 | height fog: two layers of 40 bytes, a switch for both, one for each | +664 | +676 | 1083 |
 | volume fog: colour, range in metres, anisotropy, scattering for each metre, sharpness of the blur, switch | +748 | +760 | 1084 |
 | fog of the sky's picture: start, end, clip distance, density, switch, mode | +784 | +796 | 1085 |
+| opacity of particles by distance: start, end, a second pair that counts if it is not below 0 | +1328 | +940 | 1068 |
+| colour of particles that are not lit, and a factor | +1428 | +1040 | 1070 |
 | fog of a cube map: PACK, start, end, falloff away from the light, three angles in degrees, density, switch, mode | +804 | +816 | 1086 |
 | picture of the sky: PACK, scale, angles, two colours and how bright | +1244 | +856 | 1101 |
 

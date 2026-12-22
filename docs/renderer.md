@@ -264,7 +264,7 @@ rip-relative `lea`s per function; the binding names are the shaders' own registe
 | PassBombCylinder | texLinearDepth | rs_bomb_cylinder_vv/_p, rs_bomb_sphere_vv/_p | "BombPrecast"; Replicant's magic-bomb volumes (inferred) |
 | PassDepthOutDistortion / PassDepthOutTransparent | texSrc | copy_buffer_p, pfx_vv | `depthout_dist_lump`, `depthout_transparent_lump` |
 | PassVolumeFog | texLinearDepth, texShadow0..3, texColor, colorMap0 | rs_vfog_simple_vv, rs_vfog_simple_%d_p, rs_bilateral_filter_p, pfx_composite_blur_copy_p | "Ray March", "Bilateral Filter X/Y", "Upscale Blur" |
-| PassDOF | - | - | marker "Depth Of Field"; inferred to drive tp::gx::DofPass |
+| PassDOF | - | - | marker "Depth Of Field"; drives tp::gx::DofPass (read), section 9.8 |
 | PassDistortion / PassDistortionTransparent | texSrc | copy_buffer_p, pfx_vv + material shaders ("distortion_pass", "distortion_tr_pass") | copies the scene first ("CopyForDistortion") |
 | PassTransparent | texColor0, texColor1, bufParticles | material shaders ("tr_pass") | CbBarrage - the bullet-hell projectiles (inferred) |
 | PassEffectParticle / PassEffectDistortion / PassEffectDistortionTransparent | texSrc | copy_buffer_p, pfx_vv | `effect_particle_lump`, `effect_dist_lump`, `effect_dist_trans_lump` |
@@ -598,6 +598,11 @@ Behind the lighting, onto the lit picture, in this order (read):
 
 In C++: `src/libtp/rs/PassMaterialEffects.*`, `src/libtp/gx/PassBindings.*`.
 
+**The particles** come last. PassEffectParticle 0x1408a67f0 draws meshes among them, then the sprites of the whole frame from one vertex buffer, in
+runs with the same shader, blend, depth test and texture (0x14081f5d0). PassEffectDistortion 0x1408c1960 does the same with the sprites that bend a
+copy of the picture. Who gets into the buffer, and in which order: [effects.md](formats/effects.md), section 8. In C++:
+`src/libtp/rs/PassEffectParticle.*`, `src/libtp/effect_lib/EffectDrawList.*` and `EffectShaders.*`.
+
 ## 8. The way to the screen
 
 ### 8.1 The frame's targets
@@ -867,7 +872,7 @@ Ours does the same, so that the pictures are the same. When options are built, t
 | `PassShadowVolumeTexture`, section 9.7 | divides 125 cells by 126 | always; not visible |
 | `PassSsrCompute`, section 9.1 | every second ray ends on the pixel where it starts | always; the blur hides it |
 | the fogs' switches, section 9.3 | are read by nobody | a stage that switches its fog off |
-| the colour filter's switch | on the way to the renderer another byte takes its place, which is always 1 (0x14036A843): the filter is on in every stage | records that have numbers and the switch off |
+| the colour filter's switch | on the way to the renderer another byte takes its place (0x14036A843), which is 1 for every stage and 0 only without one (0x140366B62): the filter is on in every stage | records that have numbers and the switch off |
 | the display map, [stage_environment.md](formats/stage_environment.md) | writes the contrast twice and the length of the middle never | no record of the game uses either |
 | `DofPass`, section 9.8 | takes the colours a pixel further right and down than the depths that it weighs them with; the disk is laid out in pixels of the whole picture, but used on a quarter of it, so it reaches one pixel far | always; hardly visible |
 | the same | `copy_buffer_edge_p` mixes the last drawn column and row with the ones before them, half and half | the scene is drawn smaller |

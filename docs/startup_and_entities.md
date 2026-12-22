@@ -129,8 +129,9 @@ PlayableManager::Update, FootStepPrinter, **ActorMan.Execute**, **BulletMan.Exec
 ActionTargetMan.Execute. `CGameTask::Draw` 0x14070cbd0 (slot 8): BgManager::DrawSync, Player::Draw, ActorSky::Draw,
 ActorMan::Draw, BulletMan::Draw.
 
-Not read: Replicant's frame clock (fixed or variable step, its clamp) - the legacy step keeps a double game clock, the
-dynamic-resolution code clamps its target to 30..60 fps (`renderer.md` section 6), and the window desc says 60.
+The frame clock (0x140069200, read): the time since the frame before, but never more than 1/30 of a second and never less than 1/60. With
+more than 60 pictures a second the game therefore runs faster than it should. The legacy step keeps a double game clock of it, and the
+dynamic-resolution code has the same limits (`renderer.md` section 6).
 
 ---
 
@@ -210,6 +211,9 @@ dynamic-resolution code clamps its target to 30..60 fps (`renderer.md` section 6
 - **The steps of a frame** (read). A model's motion goes on in slot 150 (with 151 and 152 behind it); 154 takes a push from outside as the
   way of this frame; 155 to 157 decide; 158 brings the model and its collision to the actor's place; 9 takes the way against the level and
   204 goes it; 160 draws.
+- **Walls and floors for all but the player** (slot 9, 0x1400DC360, read): a ray from the waist along the way and one from 0.25 m above the
+  feet; then a sphere, pushed out of walls twice, sideways only, but in every eighth frame alone unless there was a wall lately; then the
+  floor below. Within 5 cm it is stood on. A way down of 20 m is a deadly fall, and water is told by a number in the level's collision.
 - **The player is not one of ActorMan's.** `snow::PlayableManager` (0x140086870) makes a `snow::ActorPlayable` from a row of
   `player_seed_app.bxon` in `param/xon/player_param` (0x14063BD40): five rows, each with a model for every kind of clothes, the book's model
   and the names of its tables. It has slots 150 to 159 called by itself, in front of the others (0x14063C120, 0x14063D500). Where it stands
@@ -235,7 +239,58 @@ dynamic-resolution code clamps its target to 30..60 fps (`renderer.md` section 6
 **What is neither**: the level. `BgManager` keeps its meshes as plain `StaticMesh` objects, and the main menu's whole scene is made of them
 ([title_scene.md](title_scene.md)).
 
-### 4.3 What differs, in one table
+### 4.3 The player
+
+How `snow::ActorPlayable` walks, runs and jumps. In C++: `src/game/ActorActionBody.h`, `StateActionMove.h`, `ActorPlayable.h`,
+`PlayerSpec.h`. All read, unless it says otherwise; the numbers are the first Nier's.
+
+**One frame** (0x14063C120, 0x14063D500):
+
+1. The stick becomes a direction over the ground, seen by the camera of the frame before (0x1406BCB40, 0x1406A48B0). It counts as fully out
+   at nine tenths, and an axis that is out by less than 0.05 counts as let go.
+2. The commands of the action go on ([actions.md](formats/actions.md)), then the motions.
+3. The state looks at the stick and the button and begins actions (0x1406A1EC0), and the way of the frame is worked out (0x1406742F0).
+4. The way is taken against walls and floors (0x14066BE20, 0x14066D0B0), the actor turns and goes.
+5. The model follows, then the camera.
+
+**The numbers** are a row of `player_spec_app.bxon` (2,284 bytes, class `RunnerSpecWork`; there are three: `nierB`, `nierY`, `kaine`), with
+a record of the same kind for walking, running, dashing, and for each of them while something is carried:
+
+| | Walk | Run | Dash |
+|---|---|---|---|
+| speed, m/s | 1.2 | 6 | 7.2 |
+| stick out by at least | 0.1 | 0.85 | |
+| turns, degrees a second | 1,800 | 525 | 450 |
+| comes to its speed in | 1/50 s | 1/10 s | 1/80 s |
+
+A jump begins at 16.5 m/s, the second one in the air at 12, gravity is five times the earth's, and nothing falls faster than 60 m/s: 2.8 m
+high and two thirds of a second long. A jump may still begin 0.1 s after the edge; the second one not before the first has lasted 0.3 s, but
+pressing the button earlier is remembered.
+
+**The states** are classes (`StateActionMove`, `StateActionAttack`, ...; about forty). The one for moving is in one of nine modes: stand,
+walk, run, dash, brake, jump, second jump, fall, land. Each asks for the name of its action (`run_f_begin`, `move_jump`, `stay_highland`;
+slots 391 to 399), with a prefix for whoever carries something or holds a weapon. Letting the stick go brakes after 0.075 s; a way down of
+0.4 m is no fall yet; from 8 m on it is a deep one, after which the player cannot walk on at once.
+
+**Speed.** Without a command that says otherwise the speed goes where the actor looks, and the actor turns to where the stick points: that is
+why it runs in arcs. While the motion itself carries it (stopping, landing), that comes on top.
+
+**Walls** (0x14066BE20): a sphere of 0.7 m whose middle is 1.08 m above the feet. On the ground, in this order: no step onto a wall's flat
+top that is more than 0.1 m up; a ray from the middle along the way; one from 0.38 m above the feet; then the sphere, which is pushed out
+twice, sideways only. In the air a wall takes the whole way over the ground, and ceilings are looked for, too. A last ray checks that the
+result does not lead through a wall; if it does, there is no way at all.
+
+**Floors** (0x14066D0B0): the nearest one from 0.8 m above the new place to 2.5 m below it. Up to 5 cm under the feet it is stood on, up to
+25 cm on the way down a slope, both for a frame of a sixtieth. Whoever hangs just over a floor for five seconds is put on it, and whoever
+falls for seven without getting anywhere goes back to the last one.
+
+**The camera** (`CSnowCamera`) has 80 KB of code and is built only in its main lines: a point 1.5 m above the player's feet (1.7 m for the
+others), up to 130 degrees a second to the sides and 90 up and down, between 55 up and 75 down, and in front of walls (0x1403426F0).
+Its field of view is 30 degrees. Every scene begins with a distance of 6 m (0x14070E8E0), scripts change it, and what the player does adds
+to it: 0.3 m less while standing. `game_camera_param.bxon` has the numbers: a base, and over it twelve sets of four, for standing, walking,
+running and dashing.
+
+### 4.4 What differs, in one table
 
 | | Automata | Replicant |
 |---|---|---|
@@ -288,7 +343,7 @@ different generations; Direct3D 11, DirectInput 8 and the Visual Studio 2017 too
 
 - `tp::fwk::ActorLocator`: how an actor's place follows the one it hangs on (0x140050CB0, 0x1400408C0).
 - Who holds a `CTask` back through the number at +0x2C, and who calls its slot 2.
-- Replicant's frame clock and frame pacing.
+- Replicant's frame pacing: how long it sleeps at the end of a frame.
 - Replicant's exact Wwise and Enlighten version numbers (no version string in the image; a code-level match against SDK
   releases would settle them).
 - What `RunFrame_LegacyPreUpdate_maybe` / `PostDraw_maybe` own besides the clock, pads and audio.

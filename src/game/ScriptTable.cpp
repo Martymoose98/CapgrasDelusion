@@ -8,6 +8,19 @@
 
 #include "capgras/ByteRange.h"
 
+using tp::K_MATH::CVector;
+
+static float Dot(const CVector& Left, const CVector& Right) noexcept
+{
+    return Left.m_X * Right.m_X + Left.m_Y * Right.m_Y + Left.m_Z * Right.m_Z;
+}
+
+static CVector Cross(const CVector& Left, const CVector& Right) noexcept
+{
+    return { Left.m_Y * Right.m_Z - Left.m_Z * Right.m_Y, Left.m_Z * Right.m_X - Left.m_X * Right.m_Z,
+             Left.m_X * Right.m_Y - Left.m_Y * Right.m_X };
+}
+
 /** @brief Whether every cell of the sheet is inside the file, and every text ends in it. */
 static bool IsIntact(std::span<const uint8_t> File, const ScriptSheet& Sheet) noexcept
 {
@@ -25,6 +38,84 @@ static bool IsIntact(std::span<const uint8_t> File, const ScriptSheet& Sheet) no
         { return Cell.m_Kind != ScriptCell::Kind::Text || Bytes.ContainsText(reinterpret_cast<const char*>(File.data()) + Cell.m_Value); });
 }
 
+/**
+ * @brief The gate is a rectangle: from one end of the line to the other, and as far to both sides of it as its height says. Retail makes
+ * two triangles of it and asks the older engine's collision whether the way goes through one of them.
+ */
+static bool IsLineCrossed(const ScriptArea& Area, const CVector& Now, const CVector& Before) noexcept
+{
+    static constexpr float kEndlessHeight = 1000.0f; // 0x140D4F0C0
+    static constexpr CVector kUp = { 0.0f, 1.0f, 0.0f };
+
+    const CVector End = { Area.m_Unknown0C, Area.m_HalfWidth, Area.m_HalfHeight };
+    const CVector Along = End - Area.m_Center;
+    const float Length = tp::K_MATH::GetLength(Along);
+
+    if (Length == 0.0f)
+    {
+        return false;
+    }
+
+    const CVector Direction = Along * (1.0f / Length);
+    const CVector Side = Cross(Direction, kUp);
+    const float SideLength = tp::K_MATH::GetLength(Side);
+
+    if (SideLength == 0.0f)
+    {
+        return false;
+    }
+
+    const bool LiesFlat = Area.m_Angle != 0.0f;
+    const CVector Normal = LiesFlat ? kUp : Side * (1.0f / SideLength);
+    const CVector Across = LiesFlat ? Side * (1.0f / SideLength) : kUp;
+    const float HalfWidth = (Area.m_Flags & ScriptArea::kHeightCounts) != 0 ? Area.m_HalfDepth : kEndlessHeight;
+
+    const float DistanceNow = Dot(Now - Area.m_Center, Normal);
+    const float DistanceBefore = Dot(Before - Area.m_Center, Normal);
+
+    if (DistanceNow * DistanceBefore > 0.0f || DistanceNow == DistanceBefore)
+    {
+        return false;
+    }
+
+    const CVector Hit = tp::K_MATH::Lerp(Before, Now, DistanceBefore / (DistanceBefore - DistanceNow)) - Area.m_Center;
+    const float AlongHit = Dot(Hit, Direction);
+
+    return AlongHit >= 0.0f && AlongHit <= Length && fabsf(Dot(Hit, Across)) <= HalfWidth;
+}
+
+bool ScriptArea::IsReached(const CVector& Now, const CVector& Before) const noexcept
+{
+    const CVector Offset = Now - m_Center;
+    const bool HeightCounts = (m_Flags & kHeightCounts) != 0;
+    const bool IsAtHeight = !HeightCounts || fabsf(Offset.m_Y) <= m_HalfHeight;
+    const float Flat = Offset.m_X * Offset.m_X + Offset.m_Z * Offset.m_Z;
+
+    switch (GetShape())
+    {
+    case Shape::Box:
+    {
+        const float Sine = sinf(m_Angle);
+        const float Cosine = cosf(m_Angle);
+
+        return fabsf(Cosine * Offset.m_X - Sine * Offset.m_Z) <= m_HalfWidth &&
+               fabsf(Cosine * Offset.m_Z + Sine * Offset.m_X) <= m_HalfDepth && IsAtHeight;
+    }
+
+    case Shape::Ball:
+        return Flat + (HeightCounts ? Offset.m_Y * Offset.m_Y : 0.0f) <= m_HalfWidth * m_HalfWidth;
+
+    case Shape::Cylinder:
+        return Flat <= m_HalfWidth * m_HalfWidth && IsAtHeight;
+
+    case Shape::Line:
+        return IsLineCrossed(*this, Now, Before);
+
+    default:
+        return false;
+    }
+}
+
 bool ScriptTable::IsTable(std::span<const uint8_t> File) noexcept
 {
     return File.size() >= sizeof(ScriptTableHeader) &&
@@ -39,9 +130,11 @@ ScriptTable::ScriptTable(std::span<const uint8_t> File) noexcept
     }
 
     const auto& Header = *reinterpret_cast<const ScriptTableHeader*>(File.data());
+    const auto* const pAreas = reinterpret_cast<const ScriptArea*>(File.data() + Header.m_AreasOffset);
     const auto* const pSheets = reinterpret_cast<const ScriptSheet*>(File.data() + Header.m_SheetsOffset);
+    const capgras::ByteRange Bytes(File.data(), File.size());
 
-    if (!capgras::ByteRange(File.data(), File.size()).ContainsArray(pSheets, Header.m_SheetCount))
+    if (!Bytes.ContainsArray(pAreas, Header.m_AreaCount) || !Bytes.ContainsArray(pSheets, Header.m_SheetCount))
     {
         return;
     }
@@ -51,6 +144,7 @@ ScriptTable::ScriptTable(std::span<const uint8_t> File) noexcept
     if (std::all_of(Sheets.begin(), Sheets.end(), [File](const ScriptSheet& Sheet) { return IsIntact(File, Sheet); }))
     {
         m_File = File;
+        m_Areas = { pAreas, Header.m_AreaCount };
         m_Sheets = Sheets;
     }
 }

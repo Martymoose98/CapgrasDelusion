@@ -11,8 +11,11 @@
 #include "capgras/ByteRange.h"
 #include "capgras/Log.h"
 #include "game/AssetManager.h"
+#include "game/CAudioMan.h"
 #include "game/CLightMan.h"
 #include "game/EnvironmentAreas.h"
+#include "game/ScriptCallbacks.h"
+#include "game/SnowEffectMan.h"
 #include "libtp/fnd/Text.h"
 #include "libtp/gx/Skylight.h"
 #include "libtp/xon/ResXon.h"
@@ -327,17 +330,41 @@ void BgManager::AddRecord(uint8_t Group, const LevelRecord& Record)
     }
 
     case LevelRecordType::Effect:
-        capgras::NotBuilt(0x140356C30, "SnowEffectMan, which keeps the effects of a level");
+        SnowEffectMan::GetInstance().AddLevelEffect(static_cast<const LevelEffect&>(Record));
         break;
 
     case LevelRecordType::Sound:
-        capgras::NotBuilt(0x1403C90A0, "CAudioMan's list of the sounds that come from places in a level");
+    {
+        const auto& Source = static_cast<const LevelSound&>(Record);
+
+        if (!CAudioMan::GetInstance().AddEnvironmentSound(Source.m_Number, Source.m_Position, Source.m_Volume))
+        {
+            capgras::Log("a level has more than %zu sounds in places", CAudioMan::kMaxEnvironmentSounds);
+        }
+
         break;
+    }
 
     case LevelRecordType::EventBox:
-    case LevelRecordType::EventCylinder:
-        capgras::NotBuilt(0x140411E10, "the places in a level that the scripts watch");
+    {
+        // 0x140662F10 (read)
+        const auto& Source = static_cast<const LevelEventBox&>(Record);
+        ScriptCallbacks::GetInstance().AddLevelArea({ static_cast<int32_t>(Source.m_Number), false, Source.m_bHeightCounts != 0,
+                                                      Source.m_Position, Source.m_Angles * kDegreeToRadian, Source.m_HalfSize });
+
         break;
+    }
+
+    case LevelRecordType::EventCylinder:
+    {
+        // 0x1406630E0 (read)
+        const auto& Source = static_cast<const LevelEventCylinder&>(Record);
+        ScriptCallbacks::GetInstance().AddLevelArea({ static_cast<int32_t>(Source.m_Number), true, Source.m_bHeightCounts != 0,
+                                                      Source.m_Position, Source.m_Angles * kDegreeToRadian,
+                                                      { Source.m_Radius, Source.m_HalfHeight, 0.0f } });
+
+        break;
+    }
 
     case LevelRecordType::Character:
     case LevelRecordType::Object:

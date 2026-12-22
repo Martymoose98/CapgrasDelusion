@@ -62,6 +62,11 @@ struct StageSettings
     const char* m_GradationMapName = nullptr; // the PACK of that one, in the files of the stages
     StageFogs m_Fogs = {};
     const char* m_CubemapFogName = nullptr; // the PACK of its picture, in the files of the stages
+
+    // Of particles. An area could set these too; none says anything else than its stage (measured).
+    float m_ParticleColor[4] = { 1.0f, 1.0f, 1.0f, 1.0f }; // with its brightness
+    float m_ParticleFadeStart = 10000.0f;                  // 0x14006F820
+    float m_ParticleFadeEnd = 50000.0f;
 };
 
 /**

@@ -129,6 +129,44 @@ static bool ParsePlace(const char* Value, ModelChoice& Model)
     return Model.m_bIsOnFloor || ParsePoint(Value, Point);
 }
 
+/** @brief Steps with a "_" between them, each "seconds:right,ahead", then how the camera is turned if it is, then ",jump" if so. */
+static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
+{
+    static constexpr int kStickValues = 3;
+    static constexpr int kLookValues = 2;
+    static constexpr const char* kJump = ",jump";
+
+    while (*Value != '\0')
+    {
+        HandStep Step;
+        int Read = 0;
+
+        if (sscanf_s(Value, "%f:%f,%f%n", &Step.m_Seconds, &Step.m_Input.m_Move.m_X, &Step.m_Input.m_Move.m_Y, &Read) != kStickValues)
+        {
+            return false;
+        }
+
+        Value += Read;
+        Read = 0;
+
+        if (sscanf_s(Value, ",%f,%f%n", &Step.m_Input.m_Look.m_X, &Step.m_Input.m_Look.m_Y, &Read) == kLookValues)
+        {
+            Value += Read;
+        }
+
+        Step.m_Input.m_bJumpPressed = strncmp(Value, kJump, strlen(kJump)) == 0;
+        Value += Step.m_Input.m_bJumpPressed ? strlen(kJump) : 0;
+        Steps.push_back(Step);
+
+        if (*Value != '\0' && *Value++ != '_')
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 const char* Options::GetUsage(void) noexcept
 {
     return "capgras [--game <game folder>] [--start logos|title|menu] [--language jp|en|fr|de|it|es|cs|ct|kr]\n"
@@ -136,7 +174,7 @@ const char* Options::GetUsage(void) noexcept
            "capgras [--game <game folder>] --textures | --texture <PACK> [--first <texture>]\n"
            "capgras [--game <game folder>] --map <name>,...\n"
            "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 8] [--ev <exposure>]\n"
-           "        [--stage <number>] [--entrance <number>] [--player <name>] [--detail 1|0.8|0.5|full]\n"
+           "        [--stage <number>] [--entrance <number>] [--player <name>] [--detail 1|0.8|0.5|full] [--scripts]\n"
            "capgras [--game <game folder>] --model <PACK> [--motion <name or number>] [--place <x>,[<y>],<z>[,<left>,<up>]]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
@@ -148,10 +186,14 @@ const char* Options::GetUsage(void) noexcept
            "a character (snow/chara/nier010), which stands in the map if there is a --view as well, on its floor when --place\n"
            "leaves the height out; the space bar takes its next motion. --entrance brings the player into the map, at that\n"
            "point of the map's script (1 is where most are entered): nierB, or the --player nierT, nierY, nierF or kaineE.\n"
+           "Then the game's camera follows, and it is played: W, A, S, D or the left stick walk, Alt slowly, the space bar or A\n"
+           "jumps, twice, the mouse, the arrows or the right stick turn the camera. With --camera the view stays.\n"
+           "With --scripts the map's own script brings the map and runs in it, as far as its commands are built.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
-           "For tests: [--hidden] [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>]\n"
-           "           [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
+           "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
+           "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
+           "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape,...]";
 }
 
@@ -194,6 +236,10 @@ bool Options::ParseFlag(const std::string& Name)
     else if (Name == "--no-sound")
     {
         m_bHasSound = false;
+    }
+    else if (Name == "--scripts")
+    {
+        m_Model.m_bRunsScript = true;
     }
     else if (Name == "--textures")
     {
@@ -240,6 +286,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     {
         m_GameFolder = std::string(Value) + "/";
     }
+    else if (Name == "--sound-file")
+    {
+        m_SoundFile = Value;
+    }
     else if (Name == "--texture")
     {
         m_PackName = Value;
@@ -273,6 +323,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--entrance")
     {
         m_Model.m_Entrance = strtol(Value, nullptr, kDecimal);
+    }
+    else if (Name == "--hands")
+    {
+        return ParseHands(Value, m_Model.m_Hands);
     }
     else if (Name == "--place")
     {

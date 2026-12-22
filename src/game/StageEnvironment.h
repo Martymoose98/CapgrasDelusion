@@ -195,7 +195,12 @@ struct StageEnvironmentRecord
     StageFogs m_Fogs;
     uint8_t m_Unknown34C[400];
     StageSky m_Sky;
-    uint8_t m_Unknown530[128];
+    float m_ParticleFadeStart; // metres from the camera: from here on a particle is seen less and less (0x140073A80, read)
+    float m_ParticleFadeEnd;
+    uint8_t m_Unknown538[92];
+    float m_ParticleColor[4]; // of particles that are not lit (0x1403F70E0, read); white in every stage (measured)
+    float m_ParticleBrightness;
+    uint8_t m_Unknown5A8[8];
 };
 
 static_assert(offsetof(StageEnvironmentRecord, m_Sun) == 4);
@@ -217,6 +222,8 @@ static_assert(offsetof(StageEnvironmentRecord, m_HeatShimmer) == 488);
 static_assert(offsetof(StageEnvironmentRecord, m_Shadows) == 532);
 static_assert(offsetof(StageEnvironmentRecord, m_Fogs) == 628);
 static_assert(offsetof(StageEnvironmentRecord, m_Sky) == 1244);
+static_assert(offsetof(StageEnvironmentRecord, m_ParticleFadeStart) == 1328);
+static_assert(offsetof(StageEnvironmentRecord, m_ParticleColor) == 1428);
 static_assert(sizeof(StageEnvironmentRecord) == 1456);
 
 /**

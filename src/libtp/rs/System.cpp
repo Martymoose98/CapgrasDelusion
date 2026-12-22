@@ -63,7 +63,8 @@ bool System::CreatePasses(void)
                        m_GroupLighting.Initialize(*m_pDevice, *m_Shaders) && m_Lighting.Initialize(*m_pDevice, m_Shaders) &&
                        m_Shadow.Initialize(*m_pDevice) && m_ShadowBlur.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
                        m_Effects.Initialize(*m_pDevice, *m_EffectShaders, *m_ResidentShaders) && m_Oetf.Initialize(*m_pDevice, m_Effects) &&
-                       m_Distortion.Initialize(m_Effects) && m_Ssao.Initialize(*m_pDevice, *m_ResidentShaders) &&
+                       m_Distortion.Initialize(m_Effects) && m_Particles.Initialize(*m_pDevice) &&
+                       m_BendingParticles.Initialize(*m_pDevice) && m_Ssao.Initialize(*m_pDevice, *m_ResidentShaders) &&
                        m_SsaoComposite.Initialize(*m_pDevice, m_Effects) && m_Ssr.Initialize(*m_pDevice, *m_ResidentShaders) &&
                        m_SsrComposite.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
                        m_FurBlur.Initialize(*m_pDevice, *m_Shaders, *m_EffectShaders, *m_ResidentShaders) &&
@@ -384,6 +385,31 @@ void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const g
     PassTransparent::Record(Commands, Sources, Lists.m_Transparent);
 }
 
+void System::RecordParticles(rhi::CommandList& Commands, const SceneCamera& Camera, uint32_t FrameSlot)
+{
+    PassEffectParticle::Inputs Sources;
+    Sources.m_pSprites = m_pSprites != nullptr ? &m_pSprites->m_Blended : nullptr;
+    Sources.m_pTextures = m_pSpriteTextures;
+    Sources.m_pTarget = m_LightingLump.Get();
+    Sources.m_LinearDepth = m_LinearDepth.GetResult();
+    Sources.m_ViewProjection = m_Scene.m_ViewProjection;
+    Sources.m_Far = Camera.m_Far;
+    Sources.m_FadeStart = m_pSprites != nullptr ? m_pSprites->m_FadeStart : 0.0f;
+    Sources.m_FadeEnd = m_pSprites != nullptr ? m_pSprites->m_FadeEnd : 1.0f;
+    Sources.m_Resolution = m_Resolution;
+    Sources.m_Viewport = GetViewport();
+    Sources.m_Scissor = GetScissor();
+
+    m_Particles.Record(Commands, Sources, FrameSlot);
+
+    if (m_pSprites != nullptr && !m_pSprites->m_Distortion.GetRuns().empty())
+    {
+        Sources.m_pSprites = &m_pSprites->m_Distortion;
+        Sources.m_Picture = m_Distortion.CopyLight(Commands, m_Effects, GetLight());
+        m_BendingParticles.Record(Commands, Sources, FrameSlot);
+    }
+}
+
 /** @brief A picture that is missing becomes the resident one. In SceneTraverse, 0x1407E9FC1 and 0x1407EA402 (read). */
 void System::SetSkyInputs(PassLighting::Inputs& Light, const SceneLights& Lights) const
 {
@@ -586,6 +612,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> 
 
     RecordOverLight(Commands, Lights, FrameSlot);
     RecordMaterialEffects(Commands, Seen, Lights, Camera, Light, FrameSlot);
+    RecordParticles(Commands, Camera, FrameSlot);
 
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();

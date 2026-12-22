@@ -9,12 +9,15 @@ namespace tp::eft
 
 static constexpr char kTableMagic[4] = { 'C', 'T', 'F', 'd' };
 
-/** @brief The parts of an .efd (measured in the title's; what the others hold is in docs/title_scene.md). */
+/** @brief The parts of an .efd (docs/formats/effects.md). */
 enum EfdPart : int32_t
 {
     EfdPart_Effects = 0,
     EfdPart_Emitters = 1,
     EfdPart_Particles = 2,
+    EfdPart_Curves = 3,
+    EfdPart_Colors = 4,
+    EfdPart_Textures = 5,
     EfdPart_Animations = 6, // a KPK of its own
     EfdPart_Names = 7,
 };
@@ -35,9 +38,24 @@ ResEfd::Table<Record> ResEfd::FindTable(const uint8_t* Part) const noexcept
     return Bytes.ContainsArray(Records, Header->m_Count) ? Table<Record>{ Records, Header->m_Count } : Table<Record>();
 }
 
-void ResEfd::Init(void)
+template <typename Record>
+ResEfd::Table<Record> ResEfd::FindNames(const uint8_t* Part) const noexcept
 {
     const capgras::ByteRange Bytes(GetHeader().data(), GetHeader().size());
+    const auto* Count = reinterpret_cast<const uint32_t*>(Part);
+
+    if (!Bytes.Contains(Count, sizeof(uint32_t)))
+    {
+        return {};
+    }
+
+    const auto* Records = reinterpret_cast<const Record*>(Count + 1);
+
+    return Bytes.ContainsArray(Records, *Count) ? Table<Record>{ Records, *Count } : Table<Record>();
+}
+
+void ResEfd::Init(void)
+{
     const res::Kpk File(GetHeader());
 
     m_Effects = FindTable<EffectRecord>(File.GetPart(EfdPart_Effects));
@@ -45,14 +63,10 @@ void ResEfd::Init(void)
     m_Particles = FindTable<ParticleRecord>(File.GetPart(EfdPart_Particles));
     m_Animations = res::Kpk(File.GetBytes(EfdPart_Animations));
 
-    // The names have no head but their number.
-    const auto* NameCount = reinterpret_cast<const uint32_t*>(File.GetPart(EfdPart_Names));
-
-    if (Bytes.Contains(NameCount, sizeof(uint32_t)) &&
-        Bytes.ContainsArray(reinterpret_cast<const NameRecord*>(NameCount + 1), *NameCount))
-    {
-        m_Names = { reinterpret_cast<const NameRecord*>(NameCount + 1), *NameCount };
-    }
+    m_Curves = FindTable<CurveRecord>(File.GetPart(EfdPart_Curves));
+    m_Colors = FindTable<ColorRecord>(File.GetPart(EfdPart_Colors));
+    m_Textures = FindNames<TextureNameRecord>(File.GetPart(EfdPart_Textures));
+    m_Names = FindNames<NameRecord>(File.GetPart(EfdPart_Names));
 
     if (m_Effects.m_Count == 0 || m_Names.m_Count != m_Effects.m_Count)
     {
@@ -62,25 +76,27 @@ void ResEfd::Init(void)
 
 const EffectRecord* ResEfd::FindEffect(const char* Name) const noexcept
 {
+    return GetEffect(FindEffectIndex(Name));
+}
+
+int32_t ResEfd::FindEffectIndex(const char* Name) const noexcept
+{
     for (uint32_t Index = 0; Index < m_Names.m_Count; ++Index)
     {
         if (strncmp(m_Names.m_Records[Index].m_Text, Name, sizeof(NameRecord)) == 0)
         {
-            return m_Effects.Get(static_cast<int32_t>(Index));
+            return static_cast<int32_t>(Index);
         }
     }
 
-    return nullptr;
+    return -1;
 }
 
-const EmitterRecord* ResEfd::GetEmitter(int32_t Index) const noexcept
+const char* ResEfd::GetTextureName(int32_t Index) const noexcept
 {
-    return m_Emitters.Get(Index);
-}
+    const TextureNameRecord* Record = m_Textures.Get(Index);
 
-const ParticleRecord* ResEfd::GetParticle(int32_t Index) const noexcept
-{
-    return m_Particles.Get(Index);
+    return Record != nullptr && memchr(Record->m_Text, '\0', sizeof(Record->m_Text)) != nullptr ? Record->m_Text : nullptr;
 }
 
 effect_lib::CEmtPlayer ResEfd::GetAnimation(int32_t Index) const noexcept

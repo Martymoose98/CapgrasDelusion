@@ -1044,10 +1044,11 @@ public:
     tp::gx::PfxSystem& GetEffects(void) noexcept { return m_Effects; }
     PictureExchange& GetExchange(void) noexcept { return m_Exchange; }
 
-    /** @brief What the next pictures know about distances: one everywhere, as a part of the farthest. */
+    /** @brief What the next pictures know about distances: one everywhere, from the near plane (0) to the far one (1). */
     void SetDistance(uint32_t Width, uint32_t Height, float Distance, float Near, float Far)
     {
-        m_LinearDepth = m_Exchange.Upload(TestPicture(Width, Height, [&](uint32_t, uint32_t) { return Pixel{ Distance / Far }; }));
+        const float LinearDepth = (Distance - Near) / (Far - Near); // the shaders turn it round
+        m_LinearDepth = m_Exchange.Upload(TestPicture(Width, Height, [&](uint32_t, uint32_t) { return Pixel{ LinearDepth }; }));
         m_Near = Near;
         m_Far = Far;
     }
@@ -3283,7 +3284,7 @@ static void TestHeatShimmer(ChainTest& Chain)
                                 { return Source.At(static_cast<int32_t>(X) + StepX, static_cast<int32_t>(Y) + StepY); });
         const float Difference = ComparePictures(Chain.Run(Source), Moved);
         printf("heat shimmer at %.0f m: at most %.5f beside the moved picture\n", Distance, Difference);
-        CHECK(Difference < 0.02f);
+        CHECK(Difference < 0.002f);
     }
 
     Settings.m_HeatShimmer = {};

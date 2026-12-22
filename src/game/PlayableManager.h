@@ -3,8 +3,11 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
+#include "capgras/ByteRange.h"
 #include "game/ActorPlayable.h"
+#include "game/PlayerSpec.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/res/ResourcePack.h"
@@ -17,17 +20,18 @@ namespace snow
 struct PlayerSeed
 {
     static constexpr uint32_t kClothes = 5;
+    static constexpr uint8_t kBoy = 0; // m_Number of the first Nier: 0x1403B0C50 (read)
 
     tp::xon::hash_utf8_ptr m_Name;            // "nierB", "nierT", "nierY", "nierF" or "kaineE"
     uint32_t m_Unknown08[2];                  // 0
     tp::fnd::RelPtr<char> m_Models[kClothes]; // +0x10, "nier014"; empty: the first
     tp::fnd::RelPtr<char> m_Book;             // +0x24, the model of the book that flies along
     tp::fnd::RelPtr<char> m_Actions_maybe;    // +0x28, "nier011"
-    tp::fnd::RelPtr<char> m_Spec;             // +0x2C, its row in player_spec_app.bxon: "PlayerDefault"
-    uint8_t m_Unknown30;                      // names one more model of 0x14130B800
+    tp::fnd::RelPtr<char> m_Setup;            // +0x2C, its PlayerSetup in player_spec_app.bxon: "PlayerBoy"
+    uint8_t m_Number;                         // +0x30, 0 to 4: the order in which the actions list the five
     uint8_t m_Filler[3];
-    uint32_t m_UnknownCount;
-    tp::fnd::RelPtr<uint8_t> m_Unknown38;
+    uint32_t m_ActionCount;                   // +0x34, and the files with its actions, in param/action. The last one wins.
+    tp::fnd::RelPtr<tp::fnd::RelPtr<char>> m_ActionFiles;
 };
 
 static_assert(sizeof(PlayerSeed) == 60);
@@ -60,7 +64,7 @@ public:
 
     /** @brief Asks for the model, once the files are there. False for a name that is not in them. Part of 0x14070F8A0 (read). */
     bool LoadPlayer(void);
-    bool IsLoading(void) const noexcept { return m_Model && m_Model->IsLoading(); }
+    bool IsLoading(void) const noexcept;
 
     /** @brief 0x14063BD40 (read). */
     bool CreatePlayer(void);
@@ -71,6 +75,12 @@ public:
 
     /** @brief The row for a name, or null. 0x14063C650 (read). */
     const PlayerSeed* FindSeed(const char* Name) const noexcept;
+
+    /** @brief The numbers it moves by, or null. Part of 0x1406CCE20 (read). */
+    const RunnerSpec* FindRunnerSpec(const PlayerSeed& Seed) const noexcept;
+
+    /** @brief What the hands ask of whoever is played, from now on. */
+    void SetInput(const PlayerInput& Input) noexcept;
 
     /** @brief 0x14063C120 (read), "PlayableManager::Update": the motion goes on, and the player decides. */
     void Update(float Seconds);
@@ -84,10 +94,15 @@ public:
     void Finalize(void) noexcept;
 
 private:
+    /** @brief The payload of a file of the param PACK, with the bytes that it has to lie in. */
+    template <typename T>
+    const T* FindPayload(const char* File, capgras::ByteRange& Bytes) const noexcept;
+
     std::string m_Name = "nierB"; // whom the first village knows
     uint32_t m_Clothes = 0;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Model;
+    std::vector<tp::fnd::SharedHandle<tp::res::ResourcePack>> m_Actions;
     std::unique_ptr<ActorPlayable> m_Player; // +0x10B0
 };
 

@@ -77,6 +77,9 @@ public:
 
     const CameraState& GetState(void) const noexcept { return m_State; }
 
+    /** @brief The matrix of the active camera as it was last worked out. 0x140345D10 (read), but for its blend. */
+    tp::K_MATH::CMatrix GetMatrix(void) const noexcept { return m_pActive != nullptr ? m_pActive->GetMatrix() : tp::K_MATH::CMatrix(); }
+
 private:
     static constexpr float kNear = 0.05f; // 0x140345EE0; the record "TITLE" of the environment has the same two
     static constexpr float kFar = 2500.0f;
