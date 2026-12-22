@@ -20,7 +20,7 @@ your copy of the game, through the rebuilt engine.
 | every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, colour curves, depth of field, shafts of light, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky, flames, spray and dust | people and enemies in it |
 | how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction | steps, blows, and all else that needs the game to run |
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map | most of what they call: people, doors, talks, cameras |
-| characters and their motions, compared with the game bone by bone; the player walks, runs, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging, doors; the finer movements of the camera; hair and cloth that swing |
+| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the player walks, runs, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging, doors; the finer movements of the camera |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.
@@ -56,6 +56,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/scripts.md](docs/formats/scripts.md) | the scripts: which Lua, how a map's script runs, what it waits for, how much there is |
 | [docs/formats/script_tables.md](docs/formats/script_tables.md) | the tables that come with the scripts: points, entrances, places, people, enemies |
 | [docs/formats/motion.md](docs/formats/motion.md) | skeletons and motions, and how they are played |
+| [docs/formats/swinging_bones.md](docs/formats/swinging_bones.md) | hair, cloth, belts and tails: what swings, and how |
 | [docs/formats/textures.md](docs/formats/textures.md) | `.rtex` textures and their DDS conversion |
 | [docs/formats/tanda.md](docs/formats/tanda.md) | `.tanda` compositions, the user interface |
 | [docs/formats/save_data.md](docs/formats/save_data.md) | the save file, as far as the title reads it |

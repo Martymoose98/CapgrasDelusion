@@ -45,7 +45,7 @@ struct CjfHeader
     uint16_t m_Flags;
     uint32_t m_Bounds;
     uint32_t m_BoneNames;
-    uint32_t m_Radii;        // a float for each bone
+    uint32_t m_Lengths;      // a float for each bone: how far it is to its first child
     uint32_t m_Hierarchy;    // int16_t: every bone's parent, then every bone's first child, then every bone's next sibling
     uint32_t m_RestMatrices; // from the bone to the model, the translation in the last row
     uint32_t m_InverseRestMatrices;
@@ -64,6 +64,9 @@ public:
     static constexpr int32_t kNoBone = -1;
     static constexpr int32_t kMaxBones = 256; // the size of retail's tables on the stack
 
+    /** @brief How many units a metre has. 0x1413A563C, 100 in the program's file and 1 from its start on (0x140405E70, read). */
+    static constexpr float kUnitsPerMetre = 1.0f;
+
     Cjf(void) = default;
 
     /** @brief A file that is no CJF, reaches past its end or whose bones go round in a circle has no bones. */
@@ -76,11 +79,14 @@ public:
 
     const char* GetBoneName(int32_t Bone) const noexcept { return m_pNames[Bone].m_Name; }
 
-    /** @brief As the file has it. 0x1408446C0 (read) writes 25 into the file for each bone without one, the older 0x1403FE130 0.25. */
-    float GetRadius(int32_t Bone) const noexcept { return m_pRadii[Bone]; }
+    /** @brief A quarter of a metre for a bone without one: 0x1408446C0 and the older 0x1403FE130 (read) write that into the file. */
+    float GetLength(int32_t Bone) const noexcept { return m_pLengths[Bone] > 0.0f ? m_pLengths[Bone] : kUnitsPerMetre * kDefaultLength; }
 
     /** @brief The bone above this one, or kNoBone. */
     int32_t GetParent(int32_t Bone) const noexcept { return m_pParents[Bone]; }
+
+    /** @brief The first of the bones right below this one, or kNoBone. */
+    int32_t GetFirstChild(int32_t Bone) const noexcept { return m_pParents[GetBoneCount() + Bone]; }
 
     /** @brief A bone by its name, whatever the case of its letters, or kNoBone. 0x1408430A0 (read). */
     int32_t FindBone(const char* Name) const noexcept;
@@ -98,11 +104,13 @@ public:
     K_MATH::CMatrix GetInverseRestMatrix(int32_t Bone) const noexcept;
 
 private:
+    static constexpr float kDefaultLength = 0.25f;
+
     bool FindOrder(int32_t Count);
 
     const CjfHeader* m_pHeader = nullptr;
     const CjfHeader::BoneName* m_pNames = nullptr;
-    const float* m_pRadii = nullptr;
+    const float* m_pLengths = nullptr;
     const int16_t* m_pParents = nullptr;
     const float* m_pInverseRestMatrices = nullptr;
     const BonePose* m_pRestPose = nullptr;

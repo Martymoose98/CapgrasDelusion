@@ -46,6 +46,14 @@ enum MdvlMotionPart : int32_t
     MdvlMotionPart_Tables = 2,   // a KPK of 'CTF'
 };
 
+/** @brief The parts of that KPK of tables, see PhysicalChainTables. */
+enum MdvlTable : int32_t
+{
+    MdvlTable_GroundFeet = 0,
+    MdvlTable_Chains = 1,
+    MdvlTable_ChainShapes = 2,
+};
+
 /** @brief .mdvl: a model of the older engine, with its motions. Class name from RTTI (vtable 0x140C87080). */
 class ResMDVL final : public ResKpk
 {
