@@ -40,6 +40,24 @@ void BattleStatus::Change(State New, const BattleStatusSetting& Setting)
     capgras::NotBuilt(0x1403C8D80, "the music that changes with a fight");
 }
 
+void BattleStatus::SetForced(bool IsForced, const BattleStatusSetting* pSetting)
+{
+    m_bIsForced = IsForced;
+
+    if (pSetting != nullptr)
+    {
+        Change(IsForced ? State::Battle : State::None, *pSetting);
+    }
+}
+
+void BattleStatus::Clear(void) noexcept
+{
+    const bool IsForced = m_bIsForced;
+    *this = {};
+    m_bIsForced = IsForced;
+    m_State = IsForced ? State::Battle : State::None;
+}
+
 void BattleStatus::Meet(const CActor& Enemy, const BattleStatusSetting* pSetting)
 {
     if (pSetting == nullptr || !Enemy.IsAlive() || (Enemy.GetKind() & CActor::Kind_Enemy) == 0)
@@ -128,6 +146,12 @@ void BattleStatus::Update(const BattleStatusSetting* pSetting, const CActor* pPl
     else
     {
         m_CalmSeconds += Seconds;
+    }
+
+    if (m_bIsForced)
+    {
+        m_State = State::Battle;
+        return;
     }
 
     if (HasBattle)

@@ -239,18 +239,7 @@ static bool WaitForStatus(ScriptCall& Call)
     return pPlayer != nullptr && pPlayer->IsStatusReserved() && Left > 0.0f;
 }
 
-/** @brief The function of the script that an argument names, or nothing. 0x140411C20 (read at its callers). */
-static std::function<void(void)> GetFunction(ScriptCall& Call, size_t Index)
-{
-    std::string Name = Call.GetText(Index);
-
-    if (Name.empty())
-    {
-        return {};
-    }
-
-    return [Name = std::move(Name)](void) { ScriptCallbacks::GetInstance().Request(Name.c_str()); };
-}
+static std::function<void(void)> GetFunction(ScriptCall& Call, size_t Index) { return ScriptCallbacks::MakeRequest(Call.GetText(Index)); }
 
 /** @brief For the player what it says: 0x1406CC460. People hear it as a message to their states. Others are done at once, which is ours. */
 static void Act(ScriptCall& Call, ScriptAction Action)

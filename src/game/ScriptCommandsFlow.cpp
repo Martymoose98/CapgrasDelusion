@@ -4,10 +4,12 @@
 #include <numbers>
 
 #include "game/ActionTargets.h"
+#include "game/ActorPlayable.h"
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
 #include "game/CaviaRandom.h"
 #include "game/GameProgress.h"
+#include "game/PlayableManager.h"
 
 /** @brief Commands about the script itself: what it waits for, how long, and which script comes next. */
 
@@ -173,6 +175,12 @@ static void SetGroupsCallback(ScriptCall& Call)
     AddCallback(Call, Callbacks::Kind::GroupsDead, { 0.0f, Call.GetFloat(3), Call.GetFloat(4), Call.GetFloat(5) });
 }
 
+/** @brief When the part of its life that somebody still has is so large: a comparison and a value. 0x1406F5220 (read). */
+static void SetLifeCallback(ScriptCall& Call)
+{
+    AddCallback(Call, Callbacks::Kind::ActorLife, { 0.0f, Call.GetFloat(3), Call.GetFloat(4), Call.GetFloat(5) });
+}
+
 /** @brief Degrees from straight ahead into the cosine that ActionTarget wants; a negative angle allows all. */
 static float GetLeastFacing(float Degrees) noexcept
 {
@@ -322,6 +330,14 @@ static void RestartPhase(ScriptCall&)
     CScriptMan::GetInstance().RestartPhase(IsQuick);
 }
 
+/** @brief Until the player has come down. 0x14070C4C0 (read). */
+static bool WaitForGround(ScriptCall&)
+{
+    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+
+    return pPlayer != nullptr && pPlayer->IsInAir();
+}
+
 static constexpr ScriptCommand kFlowCommands[] = {
     // Those that are empty in retail as well, as far as a script calls them.
     { "_CloseEquipWeapon", &DoNothing },
@@ -335,12 +351,15 @@ static constexpr ScriptCommand kFlowCommands[] = {
     { "_LoadTalk2", &DoNothing },
     { "_OpenGameOverScreen", &DoNothing },
     { "_ReleaseMemory", &DoNothing },
+    { "_SetCurrentQuestId", &DoNothing },
     { "_SnowDebugLog", &DoNothing },
     { "_StopEventTimer", &DoNothing },
+    { "_UpdateCurrentQuest", &DoNothing },
 
     { "_Wait", &Wait },
     { "_Wait1Frame", &Wait1Frame },
     { "_WaitForce", &WaitForce },
+    { "_WaitPlayerOnGround", &WaitForGround },
     { "_GetRandF", &GetRandF },
     { "_GetRandI", &GetRandI },
     { "_AddScriptTimerPause", &AddTimerPause },
@@ -360,6 +379,7 @@ static constexpr ScriptCommand kFlowCommands[] = {
     { "_SetActionTargetToWorldCallback", &SetActionTarget },
     { "_SetActorCallback", &SetGroupCallback },
     { "_SetActorGroupCallback", &SetGroupsCallback },
+    { "_SetActorLifeCallback", &SetLifeCallback },
     { "_SetCallbackArgs1", &SetCallbackArguments },
     { "_SetCallbackArgs2", &SetCallbackArguments },
     { "_SetCallbackArgs3", &SetCallbackArguments },

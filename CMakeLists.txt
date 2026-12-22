@@ -927,6 +927,8 @@ add_library(game STATIC
     src/game/ScriptEventItem.h
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
+    src/game/ScriptPathScenes.cpp
+    src/game/ScriptPathScenes.h
     src/game/ScriptScenes.cpp
     src/game/ScriptScenes.h
     src/game/ScriptShapes.cpp
@@ -937,6 +939,8 @@ add_library(game STATIC
     src/game/ScriptState.h
     src/game/ScriptTable.cpp
     src/game/ScriptTable.h
+    src/game/ScriptWallLights.cpp
+    src/game/ScriptWallLights.h
     src/game/Shake.cpp
     src/game/Shake.h
     src/game/ShopMenu.cpp
