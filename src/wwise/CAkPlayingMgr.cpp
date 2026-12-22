@@ -28,6 +28,17 @@ void CAkPlayingMgr::AddSound(AkPlayingId Id)
     }
 }
 
+void CAkPlayingMgr::SetDuration(AkPlayingId Id, float Milliseconds)
+{
+    const std::lock_guard Lock(m_Mutex);
+    const auto Found = m_Entries.find(Id);
+
+    if (Found != m_Entries.end() && Found->second.m_Duration == 0.0f)
+    {
+        Found->second.m_Duration = Milliseconds;
+    }
+}
+
 void CAkPlayingMgr::RemoveAction(AkPlayingId Id)
 {
     Remove(Id, &Entry::m_ActionCount);

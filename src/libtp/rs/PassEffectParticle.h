@@ -8,10 +8,13 @@
 #include "libtp/effect_lib/EffectDrawList.h"
 #include "libtp/effect_lib/EffectShaders.h"
 #include "libtp/effect_lib/EffectTextures.h"
+#include "libtp/gx/PassConstants.h"
 #include "libtp/math/KMath.h"
 #include "libtp/rhi/CommandList.h"
 #include "libtp/rhi/DescriptorSet.h"
 #include "libtp/rhi/Device.h"
+#include "libtp/rs/PassShadow.h"
+#include "libtp/rs/SunShadowViews.h"
 #include "libtp/rs/SystemBuffers.h"
 
 namespace tp::rs
@@ -33,6 +36,15 @@ public:
         const rhi::DrawLump* m_pTarget = nullptr;   // the lit picture and the depth
         rhi::RefPtr<rhi::TextureView> m_LinearDepth; // as a part of the camera's far distance
         rhi::RefPtr<rhi::TextureView> m_Picture;     // a copy of the lit picture, for sprites that bend it
+
+        // For lit sprites.
+        effect_lib::EffectLighting m_Lighting;
+        float m_Exposure = 1.0f;
+        rhi::RefPtr<rhi::ConstantBufferView> m_Scene;
+        SunShadowViews m_Shadow;
+        rhi::RefPtr<rhi::TextureView> m_ShadowVolume;
+        rhi::RefPtr<rhi::ConstantBufferView> m_ShadowVolumeConstants;
+
         K_MATH::CMatrix m_ViewProjection;
         float m_Far = 1.0f;
         float m_FadeStart = 0.0f; // from the camera; from here to there every sprite is seen less and less
@@ -67,12 +79,18 @@ private:
     /** @brief 0x14082A940 (read). */
     void UpdateConstants(const Inputs& Sources, uint32_t FrameSlot);
 
+    /** @brief What the lit shaders read on top of the others. The start of 0x14081F5D0 (read). */
+    void SetLight(rhi::DescriptorSet& Set, const Inputs& Sources, uint32_t FrameSlot) const;
+
     rhi::Device* m_pDevice = nullptr;
     std::map<PipelineKey, Pipeline> m_Pipelines;
     rhi::RefPtr<rhi::Buffer> m_Vertices;
     rhi::RefPtr<rhi::Buffer> m_Constants;
     std::array<rhi::RefPtr<rhi::VertexBufferView>, kFramesInFlight> m_VertexViews;
     std::array<rhi::RefPtr<rhi::ConstantBufferView>, kFramesInFlight> m_ConstantViews;
+    gx::PassConstants<effect_lib::EffectHarmonicConstants> m_SunLight;
+    gx::PassConstants<effect_lib::EffectHarmonicConstants> m_OtherLight;
+    gx::PassConstants<CbShadow> m_NoShadow;
 };
 
 } // namespace tp::rs

@@ -193,6 +193,13 @@ public:
           m_GpuTimes(Chosen.m_GpuTimesPath, Chosen.m_FrameCount)
     {
         m_Level.SetDetail(Chosen.m_Detail);
+        m_Level.SetLanguage(ChooseLanguage(Chosen, Saves));
+
+        if (Chosen.m_Radio)
+        {
+            m_Level.SetRadio(*Chosen.m_Radio);
+        }
+
         ApplyInputSettings(Saves);
         ApplySoundSettings(Saves);
         ApplyScriptSettings(Chosen, Saves);

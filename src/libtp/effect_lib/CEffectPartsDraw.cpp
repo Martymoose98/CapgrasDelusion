@@ -35,6 +35,28 @@ static bool IsLit(uint32_t Shader) noexcept
     return (Shader <= kLastInMask && (kLitShaders >> Shader & 1) != 0) || (Shader >= kFirstSolid && Shader <= kLastSolid);
 }
 
+/**
+ * @brief A lit sprite is lit as if it were a cushion: its corners look away from its middle. 0x1407FF8C0 (read), for the shaders 3, 4, 7,
+ * 11 and 14 to 19. @param Shown the sprite's own axes.
+ */
+static void BendNormals(const CMatrix& Shown, const ParticleRecord& Record,
+                        EffectVertex (&Corners)[EffectDrawList::kCornerCount]) noexcept
+{
+    static constexpr float kSignX[EffectDrawList::kCornerCount] = { 1.0f, 1.0f, -1.0f, -1.0f };
+    static constexpr float kSignY[EffectDrawList::kCornerCount] = { -1.0f, 1.0f, -1.0f, 1.0f };
+    const float X = -std::sin(Record.m_NormalY) * std::cos(Record.m_NormalX);
+    const float Y = std::sin(Record.m_NormalX);
+    const float Z = std::cos(Record.m_NormalY) * std::cos(Record.m_NormalX);
+
+    for (uint32_t Index = 0; Index < EffectDrawList::kCornerCount; ++Index)
+    {
+        const Vector4 Normal = TransformDirection(Shown, { kSignX[Index] * X, kSignY[Index] * Y, Z, 0.0f });
+        Corners[Index].m_Detail[0] = Normal.m_X;
+        Corners[Index].m_Detail[1] = Normal.m_Y;
+        Corners[Index].m_Detail[2] = Normal.m_Z;
+    }
+}
+
 /** @brief These two have not been followed further than their selection: 10, 11 and 13 blend two pictures of the texture. */
 static bool BlendsPictures(uint32_t Shader) noexcept
 {
@@ -461,25 +483,35 @@ void CEffectPartsBase::Draw(const Vector4& EffectColor, EffectDrawLists& Lists)
     }
 
     const auto Shader = static_cast<EffectShader>(m_Particle.m_Shader);
-    const bool bKnownShader = Shader == EffectShader::Plain || Shader == EffectShader::Distortion || Shader == EffectShader::Soft ||
-                              Shader == EffectShader::SoftBlended;
+    const bool bKnownShader = Shader == EffectShader::Plain || Shader == EffectShader::Distortion || Shader == EffectShader::Lit ||
+                              Shader == EffectShader::Soft || Shader == EffectShader::SoftBlended;
+
+    const Vector4 White = { 1.0f, 1.0f, 1.0f, EffectColor.m_W };
+    const Vector4& Color = m_Particle.m_bIgnoresEffectColor != 0 ? White : EffectColor;
 
     if (m_Particle.m_Kind == ParticleRecord::Kind_Model)
     {
-        DrawModels(Lists);
+        DrawModels(Color, Lists);
         return;
     }
 
-    if (m_Particle.m_Kind != ParticleRecord::Kind_Sprite)
+    if (m_Particle.m_Kind == ParticleRecord::Kind_TwoPointTrace || m_Particle.m_Kind == ParticleRecord::Kind_Cloth)
     {
-        capgras::NotBuilt(0x1407F9A30, "tp::effect_lib: crosses, stripes and cloth, which no level uses");
+        capgras::NotBuilt(0x1407F9A30, "tp::effect_lib: stripes between two points, and cloth, which no level uses");
         return;
     }
 
     if (!bKnownShader || m_Particle.m_Facing == ParticleRecord::Facing_SpaceAxis)
     {
-        capgras::NotBuilt(0x14081EBF0, "tp::effect_lib: sprites that are lit, and the shaders that no level uses");
+        capgras::NotBuilt(0x14081EBF0, "tp::effect_lib: the effects' shaders that no level uses");
         return;
+    }
+
+    const eft::EffectRecord& Effect = m_Effect.GetRecord();
+
+    if (Shader == EffectShader::Lit && Effect.m_bAmbient != 0 && (Effect.m_AmbientColors >= 0 || Effect.m_bAmbientOwn != 0))
+    {
+        capgras::NotBuilt(0x1408CE30F, "tp::effect_lib: an effect's own light on its particles, which three effects have");
     }
 
     const CMatrix KeptWorld = m_World;
@@ -489,27 +521,32 @@ void CEffectPartsBase::Draw(const Vector4& EffectColor, EffectDrawLists& Lists)
         m_World = GetFacingWorld();
     }
 
-    const Vector4 White = { 1.0f, 1.0f, 1.0f, EffectColor.m_W };
-    DrawSprites(m_Particle.m_bIgnoresEffectColor != 0 ? White : EffectColor, Lists);
+    DrawSprites(Color, Lists);
     m_World = KeptWorld;
 }
 
-void CEffectPartsBase::DrawModels(EffectDrawLists& Lists) const
+void CEffectPartsBase::DrawModels(Vector4 EffectColor, EffectDrawLists& Lists) const
 {
+    EffectColor.m_W *= GetEmitterOpacity();
     const Vector4 Scale = m_Effect.GetScale();
     const Vector4 Pivot = ToVector(m_Particle.m_Pivot);
     const int32_t* const Curves = m_Particle.m_SizeCurves;
 
-    if (m_Particle.m_Colors >= 0 || m_Particle.m_BrightnessCurve >= 0 || m_Particle.m_OpacityCurve >= 0)
-    {
-        capgras::NotBuilt(0x1408D12A0, "tp::effect_lib: the colour of a particle that is a mesh, which its materials take");
-    }
-
     ForEach(
         [&](const CParticleStatus& Particle)
         {
-            // Unlike those of the sprites, these curves count whatever the switch in front of them says (0x1408D1610, read).
             const CurvePlace Place = Particle.GetCurvePlace();
+
+            // The curve of the opacity counts twice: here and in the particle's own colour.
+            Vector4 Color = EffectColor;
+            Color.m_W *= EvaluateOrOne(m_Particle.m_OpacityCurve, Place);
+
+            if (m_Particle.m_LeastOpacity > Color.m_W)
+            {
+                return;
+            }
+
+            // Unlike those of the sprites, these curves count whatever the switch in front of them says (0x1408D1610, read).
             const bool bOneCurve = m_Particle.m_bOneSizeCurve != 0;
             const float CurveX = EvaluateOrOne(Curves[0], Place);
             const float CurveY = bOneCurve ? CurveX : EvaluateOrOne(Curves[1], Place);
@@ -541,20 +578,27 @@ void CEffectPartsBase::DrawModels(EffectDrawLists& Lists) const
                 SetTranslation(World, Middle);
             }
 
-            Lists.m_Models.push_back({ &m_File, m_Particle.m_MeshName, &Particle, World });
+            Color = Color * GetParticleColor(Particle, Place);
+            Lists.m_Models.push_back({ &m_File, m_Particle.m_MeshName, &Particle, World, Color, Particle.m_Age });
         });
+}
+
+float CEffectPartsBase::GetEmitterOpacity(void) const noexcept
+{
+    const float OwnLength = std::fabs(m_Emitter.m_Length);
+    const float Length = OwnLength > 0.0f ? OwnLength : std::fabs(m_Effect.GetRecord().m_Length);
+
+    if (Length <= 0.0f)
+    {
+        return 1.0f;
+    }
+
+    return EvaluateOrOne(m_Emitter.m_OpacityCurve, CurvePlace::Make(std::min(1.0f, m_Time / Length) * CurvePlace::kLastSample));
 }
 
 void CEffectPartsBase::DrawSprites(Vector4 EffectColor, EffectDrawLists& Lists)
 {
-    const float OwnLength = std::fabs(m_Emitter.m_Length);
-    const float Length = OwnLength > 0.0f ? OwnLength : std::fabs(m_Effect.GetRecord().m_Length);
-    const eft::CurveRecord* const OpacityCurve = m_File.GetCurve(m_Emitter.m_OpacityCurve);
-
-    if (OpacityCurve != nullptr && Length > 0.0f)
-    {
-        EffectColor.m_W *= Evaluate(*OpacityCurve, CurvePlace::Make(std::min(1.0f, m_Time / Length) * CurvePlace::kLastSample));
-    }
+    EffectColor.m_W *= GetEmitterOpacity();
 
     EffectRunKind Kind;
     Kind.m_pFile = &m_File;
@@ -577,10 +621,58 @@ void CEffectPartsBase::DrawSprites(Vector4 EffectColor, EffectDrawLists& Lists)
 
     EffectDrawList& List = Kind.m_Shader == static_cast<uint32_t>(EffectShader::Distortion) ? Lists.m_Distortion : Lists.m_Blended;
 
+    DrawParticles(EffectColor, Kind, List);
+}
+
+void CEffectPartsBase::DrawParticles(const Vector4& EffectColor, const EffectRunKind& Kind, EffectDrawList& List)
+{
     for (int32_t Index = m_Head; Index >= 0; Index = m_Storage[static_cast<size_t>(Index)].m_Next)
     {
         DrawSprite(m_Storage[static_cast<size_t>(Index)], EffectColor, Kind, List);
     }
+}
+
+Vector4 CEffectPartsBase::GetSpriteScale(const CurvePlace& Place) const noexcept
+{
+    // The scale of the effect counts across and in depth, not in height (0x1408040E0, read); it has the same in all three.
+    const Vector4& EffectScale = m_Effect.GetScale();
+    Vector4 Scale = { EffectScale.m_X, EffectScale.m_Z, 0.0f, 0.0f };
+
+    if (m_Particle.m_bSizeCurves != 0)
+    {
+        const float CurveX = EvaluateOrOne(m_Particle.m_SizeCurves[0], Place);
+        Scale.m_X *= CurveX;
+        Scale.m_Y *= m_Particle.m_bOneSizeCurve != 0 ? CurveX : EvaluateOrOne(m_Particle.m_SizeCurves[1], Place);
+    }
+
+    return Scale;
+}
+
+void CEffectPartsBase::AddQuad(const Quad& Source, const EffectRunKind& Kind, EffectDrawList& List) const
+{
+    const Vector4(&Places)[EffectDrawList::kCornerCount] = Source.m_Places;
+    EffectVertex Corners[EffectDrawList::kCornerCount] = {};
+    Vector4 Middle = (Places[0] + Places[1] + Places[2] + Places[3]) * (1.0f / static_cast<float>(EffectDrawList::kCornerCount));
+    Middle.m_W = m_Particle.m_bMiddleNegative != 0 ? -1.0f : 1.0f;
+
+    for (uint32_t Index = 0; Index < EffectDrawList::kCornerCount; ++Index)
+    {
+        const bool bAbove = (Index & 1) != 0;
+        const bool bRight = (Index & 2) != 0;
+        EffectVertex& Vertex = Corners[Index];
+        Vertex.m_Position = Places[Index];
+        Vertex.m_Color = bAbove ? Source.m_ColorAbove : Source.m_ColorBelow;
+        Vertex.m_Texture[0] = bRight ? Source.m_Area.m_Right : Source.m_Area.m_Left;
+        Vertex.m_Texture[1] = bAbove ? Source.m_Area.m_Top : Source.m_Area.m_Bottom;
+        Vertex.m_Middle = Middle;
+    }
+
+    List.Add(Kind, Corners);
+}
+
+int32_t CEffectPartsBase::GetTexture(const CParticleStatus& Particle) const noexcept
+{
+    return Particle.m_FirstTexture >= 0 ? m_Emitter.m_Textures[Particle.m_FirstTexture] : -1;
 }
 
 void CEffectPartsBase::DrawSprite(CParticleStatus& Particle, const Vector4& EffectColor, EffectRunKind Kind, EffectDrawList& List)
@@ -591,7 +683,6 @@ void CEffectPartsBase::DrawSprite(CParticleStatus& Particle, const Vector4& Effe
     }
 
     const CurvePlace Place = Particle.GetCurvePlace();
-    const Vector4& EffectScale = m_Effect.GetScale();
     Vector4 Color = GetParticleColor(Particle, Place) * EffectColor;
 
     if (Color.m_W <= kLeastOpacity)
@@ -611,17 +702,7 @@ void CEffectPartsBase::DrawSprite(CParticleStatus& Particle, const Vector4& Effe
     const CMatrix Transform = GetSpriteTransform(Particle, bBillboard);
     Color.m_W *= bBillboard ? 1.0f : GetFacingOpacity(Transform);
 
-    // The scale of the effect counts across and in depth, not in height (0x1408040E0, read); it has the same in all three.
-    float ScaleX = EffectScale.m_X;
-    float ScaleY = EffectScale.m_Z;
-
-    if (m_Particle.m_bSizeCurves != 0)
-    {
-        const float CurveX = EvaluateOrOne(m_Particle.m_SizeCurves[0], Place);
-        ScaleX *= CurveX;
-        ScaleY *= m_Particle.m_bOneSizeCurve != 0 ? CurveX : EvaluateOrOne(m_Particle.m_SizeCurves[1], Place);
-    }
-
+    const Vector4 Scale = GetSpriteScale(Place);
     const float HalfWidth = Particle.m_Size[0];
     const float HalfHeight = Particle.m_Size[1];
     Vector4 Pivot = ToVector(m_Particle.m_Pivot);
@@ -643,7 +724,7 @@ void CEffectPartsBase::DrawSprite(CParticleStatus& Particle, const Vector4& Effe
     {
         const bool bLeft = SignX[Index] < 0.0f;
         const bool bTop = SignY[Index] > 0.0f;
-        const Vector4 Corner = { (SignX[Index] * HalfWidth - Pivot.m_X) * ScaleX, (SignY[Index] * HalfHeight - Pivot.m_Y) * ScaleY,
+        const Vector4 Corner = { (SignX[Index] * HalfWidth - Pivot.m_X) * Scale.m_X, (SignY[Index] * HalfHeight - Pivot.m_Y) * Scale.m_Y,
                                  -Pivot.m_Z, 0.0f };
 
         EffectVertex& Vertex = Corners[Index];
@@ -651,9 +732,9 @@ void CEffectPartsBase::DrawSprite(CParticleStatus& Particle, const Vector4& Effe
         Vertex.m_Color = Color;
         Vertex.m_Texture[0] = bLeft ? Texture.m_Now.m_Left : Texture.m_Now.m_Right;
         Vertex.m_Texture[1] = bTop ? Texture.m_Now.m_Top : Texture.m_Now.m_Bottom;
-        Vertex.m_NextTexture[0] = bLeft ? Texture.m_Next.m_Left : Texture.m_Next.m_Right;
-        Vertex.m_NextTexture[1] = bTop ? Texture.m_Next.m_Top : Texture.m_Next.m_Bottom;
-        Vertex.m_NextShare = Texture.m_NextShare;
+        Vertex.m_Detail[0] = bLeft ? Texture.m_Next.m_Left : Texture.m_Next.m_Right;
+        Vertex.m_Detail[1] = bTop ? Texture.m_Next.m_Top : Texture.m_Next.m_Bottom;
+        Vertex.m_Detail[2] = Texture.m_NextShare;
         Sum = Sum + Vertex.m_Position;
     }
 
@@ -663,7 +744,13 @@ void CEffectPartsBase::DrawSprite(CParticleStatus& Particle, const Vector4& Effe
         Vertex.m_Middle.m_W = m_Particle.m_bMiddleNegative != 0 ? -1.0f : 1.0f;
     }
 
-    Kind.m_Texture = Particle.m_FirstTexture >= 0 ? m_Emitter.m_Textures[Particle.m_FirstTexture] : -1;
+    if (Kind.m_Shader == static_cast<uint32_t>(EffectShader::Lit))
+    {
+        // Of all that face the camera, only this one is shaded with its own rotation (0x140804255, read).
+        BendNormals(Facing == ParticleRecord::Facing_CameraLit ? GetParticleWorld(Particle) : Transform, m_Particle, Corners);
+    }
+
+    Kind.m_Texture = GetTexture(Particle);
     List.Add(Kind, Corners);
 }
 

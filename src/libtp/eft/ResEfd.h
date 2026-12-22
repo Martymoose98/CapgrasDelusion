@@ -39,7 +39,8 @@ public:
     uint32_t GetTextureCount(void) const noexcept { return m_Textures.m_Count; }
 
     /** @brief A player without an animation for a number that is not in the file. */
-    effect_lib::CEmtPlayer GetAnimation(int32_t Index) const noexcept;
+    effect_lib::CEmtPlayer GetAnimation(int32_t Index, uint32_t Node = 0) const noexcept;
+    uint32_t GetAnimationNodeCount(int32_t Index) const noexcept;
 
 private:
     template <typename Record>

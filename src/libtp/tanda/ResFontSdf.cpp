@@ -68,4 +68,25 @@ void ResFontSdf::Release(void)
     m_pParam = nullptr;
 }
 
+const ResFontSdf* FindFont(const res::ResourcePack& Pack)
+{
+    for (const auto& Entry : Pack.GetDepends())
+    {
+        if (!Entry.m_Pack)
+        {
+            continue;
+        }
+
+        for (const auto& File : Entry.m_Pack->GetResources())
+        {
+            if (const auto* Font = dynamic_cast<const ResFontSdf*>(File.get()))
+            {
+                return Font;
+            }
+        }
+    }
+
+    return nullptr;
+}
+
 } // namespace tp::tanda

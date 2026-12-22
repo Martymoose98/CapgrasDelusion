@@ -56,7 +56,7 @@ void NodeBase::Evaluate(float OwnerTime, float OwnerOpacity, bool OwnerDrawn) no
     }
 
     const bool IsInTime = m_pLayer == nullptr || (OwnerTime >= m_pLayer->m_Start && OwnerTime <= m_pLayer->m_End);
-    m_WorldOpacity = OwnerOpacity * m_Opacity;
+    m_WorldOpacity = OwnerOpacity * m_Opacity * m_Fade;
     m_bDrawn = OwnerDrawn && m_bVisible && IsInTime && m_WorldOpacity > 0.0f && m_Scale.m_X != 0.0f && m_Scale.m_Y != 0.0f;
 }
 
@@ -133,6 +133,11 @@ void TextNode::SetText(const std::string& Text, const ResFontSdf& Font, const re
     const float Pixels = static_cast<float>(Source.m_OutlineWidth) * 0.5f * static_cast<float>(Param.m_Size);
     const float Width = Pixels / (static_cast<float>(Source.m_Size) * Param.m_DistanceSize);
     m_OutlineWidth = std::clamp(Width, 0.0f, kWidestOutline) * 0.5f;
+}
+
+std::vector<std::string_view> TextNode::BreakText(std::string_view Text, const ResFontSdf& Font, LineBreak Kind) const
+{
+    return tanda::BreakText(Text, GetLayer()->GetSource<TextSource>(), Font, Kind);
 }
 
 // ---- CompositionNode -----------------------------------------------------------------------------------------------

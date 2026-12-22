@@ -60,6 +60,9 @@ public:
     /** @brief 0x1403CBEE0 (read). */
     void Stop(SoundHandle Sound, float Seconds);
     bool IsPlaying(SoundHandle Sound) const noexcept { return Find(Sound) != nullptr; } // 0x1403CB6D0 (read at its callers)
+
+    /** @brief How long it is, in seconds; 0 as long as that is not known. 0x1403CB560 (read). */
+    float GetDuration(SoundHandle Sound) const;
     size_t GetSoundCount(void) const noexcept { return m_Sounds.size(); }
 
     // A map.
