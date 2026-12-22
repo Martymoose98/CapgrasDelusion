@@ -115,6 +115,45 @@ struct BloomSetting
 
 static_assert(sizeof(BloomSetting) == 36);
 
+/**
+ * @brief How strongly corners darken: a record of ssao_setting.bxon, which PfxSystem's settings hold in the same layout from +328 on (read).
+ * The names are those of the constants that they end in; the initial values are the game's own, 0x140362961 (read).
+ */
+struct SsaoSetting
+{
+    float m_Radius = 1.032f; // metres
+    float m_Bias = 0.1f;
+    float m_Intensity = 2.015f;
+    float m_AoScale = 2.161f;
+    float m_Sharpness = 1.0f; // of the blur: more stops at smaller jumps of the depth
+    uint8_t m_bEnabled = 1;
+    uint8_t m_Quality = 1; // only tp::gx::SsaoPass goes by it, which draws for a scene without System
+    uint8_t m_Padding16[2] = {};
+};
+
+static_assert(sizeof(SsaoSetting) == 24);
+
+/**
+ * @brief The reflections that are found in the picture itself: a part of a stage's record, which PfxSystem's settings hold in the same
+ * layout from +352 on (read). The names are those of the constants that they end in; the initial values are the game's own, 0x140362A14.
+ */
+struct SsrSetting
+{
+    int32_t m_Quality = 0;         // 0 to 3
+    int32_t m_RayStridePixel = 16; // from one look at the depth to the next
+    float m_Unknown8 = 0.5f;       // neither PassSsrCompute nor PassSsrComposite reads it
+    float m_MinThickness = 0.1f;   // metres: how far behind a surface a ray still counts as hitting it
+    float m_MaxThickness = 50.0f;
+    float m_ThicknessMaxDistance = 100.0f; // where it is the greater one
+    float m_TemporalRate = 0.9f;           // the part of the last frame
+    float m_Sharpness = 100.0f;            // of the blur
+    float m_Intensity = 5.0f;
+    uint8_t m_bEnabled = 0;
+    uint8_t m_Padding25[3] = {};
+};
+
+static_assert(sizeof(SsrSetting) == 40);
+
 /** @brief The smoothing of edges over time: the picture is mixed with the last one, as far as that one still fits. */
 struct TaaSetting
 {
@@ -172,6 +211,8 @@ struct PfxSettings
     TaaSetting m_Taa;
     FxaaSetting m_Fxaa;
     BloomSetting m_Bloom;             // +108
+    SsaoSetting m_Ssao;               // +328
+    SsrSetting m_Ssr;                 // +352
     ScreenGradientSetting m_Gradient; // +1052
     PfxCamera m_Camera;
     bool m_bCalibrates = false; // +1432: the screens on which the player sets up the display; the last pass leaves them as they are

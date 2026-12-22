@@ -42,6 +42,8 @@ target_link_libraries(capgras_log PRIVATE capgras_options)
 add_library(enlighten STATIC
     src/enlighten/BounceResampling.cpp
     src/enlighten/BounceResampling.h
+    src/enlighten/CpuWorker.cpp
+    src/enlighten/CpuWorker.h
     src/enlighten/DirectInputLighting.cpp
     src/enlighten/DirectInputLighting.h
     src/enlighten/DirectionalVisibility.cpp
@@ -117,10 +119,16 @@ add_library(libtp STATIC
     src/libtp/gi/AlbedoMap.cpp
     src/libtp/gi/AlbedoMap.h
     src/libtp/gi/EnlightenAssets.h
+    src/libtp/gi/GiManager.cpp
+    src/libtp/gi/GiManager.h
     src/libtp/gi/LightmapUvMap.cpp
     src/libtp/gi/LightmapUvMap.h
+    src/libtp/gi/ResEnlightenAlbedo.h
     src/libtp/gi/ResEnlightenLightmapUV.cpp
     src/libtp/gi/ResEnlightenLightmapUV.h
+    src/libtp/gi/ResEnlightenSystem.h
+    src/libtp/gi/RuntimeManager.cpp
+    src/libtp/gi/RuntimeManager.h
     src/libtp/gx/BrightnessPass.cpp
     src/libtp/gx/BrightnessPass.h
     src/libtp/gx/ConeShape.cpp
@@ -169,6 +177,7 @@ add_library(libtp STATIC
     src/libtp/gx/ResTexture.h
     src/libtp/gx/SceneExposure.cpp
     src/libtp/gx/SceneExposure.h
+    src/libtp/gx/SceneFog.h
     src/libtp/gx/SceneLight.h
     src/libtp/gx/SceneSpotLight.cpp
     src/libtp/gx/SceneSpotLight.h
@@ -255,11 +264,15 @@ add_library(libtp STATIC
     src/libtp/rhi/Swapchain.h
     src/libtp/rs/ComputePass.cpp
     src/libtp/rs/ComputePass.h
+    src/libtp/rs/FogConstants.cpp
+    src/libtp/rs/FogConstants.h
     src/libtp/rs/FrameConstants.cpp
     src/libtp/rs/FrameConstants.h
     src/libtp/rs/LightUnits.h
     src/libtp/rs/MaterialPassInitializers.cpp
     src/libtp/rs/MaterialPassInitializers.h
+    src/libtp/rs/PassFog.cpp
+    src/libtp/rs/PassFog.h
     src/libtp/rs/PassGroupLighting.cpp
     src/libtp/rs/PassGroupLighting.h
     src/libtp/rs/PassLighting.cpp
@@ -274,10 +287,18 @@ add_library(libtp STATIC
     src/libtp/rs/PassPostProcess.h
     src/libtp/rs/PassPseudoLightAccumBuffer.cpp
     src/libtp/rs/PassPseudoLightAccumBuffer.h
+    src/libtp/rs/PassSSAOComposite.cpp
+    src/libtp/rs/PassSSAOComposite.h
     src/libtp/rs/PassShadow.cpp
     src/libtp/rs/PassShadow.h
     src/libtp/rs/PassShadowBlur.cpp
     src/libtp/rs/PassShadowBlur.h
+    src/libtp/rs/PassSsaoCompute.cpp
+    src/libtp/rs/PassSsaoCompute.h
+    src/libtp/rs/PassSsrComposite.cpp
+    src/libtp/rs/PassSsrComposite.h
+    src/libtp/rs/PassSsrCompute.cpp
+    src/libtp/rs/PassSsrCompute.h
     src/libtp/rs/SceneLights.h
     src/libtp/rs/ScreenPass.cpp
     src/libtp/rs/ScreenPass.h
@@ -497,6 +518,8 @@ add_library(game STATIC
     src/game/ResLevel.h
     src/game/SceneBoot.cpp
     src/game/SceneBoot.h
+    src/game/SceneSurroundings.cpp
+    src/game/SceneSurroundings.h
     src/game/ScriptTable.cpp
     src/game/ScriptTable.h
     src/game/SoundMap.cpp
@@ -505,6 +528,8 @@ add_library(game STATIC
     src/game/StageEnvironment.h
     src/game/StageEnvironmentManager.cpp
     src/game/StageEnvironmentManager.h
+    src/game/StageFogs.cpp
+    src/game/StageFogs.h
     src/game/StateActionMove.cpp
     src/game/StateActionMove.h
     src/game/TaskResource.cpp
@@ -517,15 +542,12 @@ add_library(game STATIC
     src/game/TextTable.h
     src/game/TitleBG.cpp
     src/game/TitleBG.h
-    src/game/TitleBloom.cpp
-    src/game/TitleBloom.h
     src/game/TitleEffects.cpp
     src/game/TitleEffects.h
     src/game/TitleMenu.cpp
     src/game/TitleMenu.h
     src/game/TitleScene.cpp
     src/game/TitleScene.h
-    src/game/TitleSceneShaders.h
     src/game/TitleSceneView.cpp
     src/game/TitleSceneView.h
     src/game/TitleScreen.cpp

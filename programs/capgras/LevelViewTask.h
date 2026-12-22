@@ -10,10 +10,10 @@
 #include "game/BackgroundScene.h"
 #include "game/CActorModelBase.h"
 #include "game/PlayerInput.h"
+#include "game/SceneSurroundings.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "libtp/fwk/GameLoopTask.h"
-#include "libtp/gx/SceneExposure.h"
 #include "libtp/gx/SceneMesh.h"
 #include "libtp/rhi/Device.h"
 #include "libtp/rs/System.h"
@@ -105,7 +105,7 @@ private:
     size_t m_Hand = 0;      // the step in m_Hands that goes on
     CActor::Handle m_Model; // the character that is shown, one of ActorMan's
     int32_t m_Motion = -1;  // what it does
-    tp::gx::SceneExposure m_Exposure;
+    SceneSurroundings m_Surroundings;
     float m_BlendSeconds = 0.0f; // into the area where the camera was last
     bool m_bIsPlaced = false;    // whether the camera's place has chosen the surroundings
     float m_Seconds = 0.0f;
@@ -113,7 +113,6 @@ private:
     bool m_bIsPrepared = false;
     bool m_bIsCollected = false;
     bool m_bHasFailed = false;
-    bool m_bHasMeasured = false;
     uint64_t m_DrawnFrames = 0;
 
     tp::rs::System m_Renderer;

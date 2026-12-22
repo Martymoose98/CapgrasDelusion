@@ -4067,6 +4067,7 @@ static void TestStageEnvironment(void)
     Stage.m_Shadows.m_LastCascade = 2;
     Stage.m_Shadows.m_FadeEnd = 100.0f;
     Stage.m_Shadows.m_NormalOffsetScale = 1.0f;
+    Stage.m_BouncedLight = { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, { 2.0f, 0.5f, 0.0f, 1.0f }, 800.0f, 10.0f, 1 };
 
     // For the numbers 3 and 12: another sun, a fixed exposure, and only the distances of the shadows.
     struct
@@ -4085,6 +4086,8 @@ static void TestStageEnvironment(void)
     Area.m_bHasShadowFade = 1;
     Area.m_Shadows.m_FadeEnd = 50.0f;
     Area.m_NearClip = 9.0f; // not switched on
+    Area.m_BouncedLight = { 5.0f, 2.0f, 3.0f, 4.0f, 5.0f, { 0.0f, 0.5f, 0.0f, 1.0f }, 0.0f, 10.0f, 0 };
+    Area.m_bHasBouncedLight = 1;
 
     const char SkyName[] = "bg/skylight/some_sky"; // near the record, since its pointer has 32 bits
     SetRelPtr(Stage.m_SkyLight.m_PackName.m_Text, SkyName);
@@ -4104,8 +4107,23 @@ static void TestStageEnvironment(void)
     Area.m_Gradient.m_bEnabled = 1;
     Area.m_bHasGradient = 1;
 
+    // Fogs: another distance and colour. A brighter bloom, and the second record of the occlusion.
+    tp::gx::BloomSetting Blooms[2];
+    Blooms[1].m_Intensity = 3.0f;
+    tp::gx::SsaoSetting Occlusions[2];
+    Occlusions[1].m_Radius = 5.032f;
+    Area.m_BloomIndex = 1;
+    Area.m_bHasBloom = 1;
+    Area.m_SsaoIndex = 1;
+    Area.m_bHasSsao = 1;
+    Stage.m_Fogs.m_Fog.m_EndDistance = 100.0f;
+    Stage.m_Fogs.m_Fog.m_ClipDistance = -1.0f;
+    Area.m_Fogs.m_Fog = { 10.0f, 500.0f, -1.0f, 0.5f, { 1.0f, 0.5f, 0.0f, 1.0f }, 0, tp::gx::FogMode::ExponentialSquared, {} };
+    Area.m_bHasFog = 1;
+    Area.m_Fogs.m_SkyTextureFog.m_bEnabled = 1; // not switched on
+
     StageEnvironmentManager Manager;
-    Manager.SetStage(Stage, { &Area, 1 }, Maps);
+    Manager.SetStage(Stage, { &Area, 1 }, { Maps, Blooms, Occlusions });
     CHECK(Manager.HasStage() && !Manager.HasNumber() && !Manager.ChangeTo(StageEnvironmentManager::kNumberCount, 0.0f));
 
     const StageSettings& Settings = Manager.GetSettings();
@@ -4115,6 +4133,11 @@ static void TestStageEnvironment(void)
 
     CHECK(Settings.m_SkyLight.m_bHasReferenceEv && Settings.m_SkyLight.m_ReferenceEv == 15.0f);
     CHECK(strcmp(Settings.m_SkyLight.m_PackName, SkyName) == 0 && Settings.m_SecondSkyLight.m_PackName == nullptr);
+
+    const tp::gi::GiSettings Surfaces = MakeGiSettings(Settings);
+    CHECK(Surfaces.m_Strength == 1.0f && Surfaces.m_SunScale == 2.0f && Surfaces.m_SpotLightScale == 3.0f);
+    CHECK(Surfaces.m_PointLightScale == 4.0f && Surfaces.m_RectangleLightScale == 5.0f && Surfaces.m_bSky);
+    CHECK(Surfaces.m_SkyColor[0] == 1.0f && Surfaces.m_SkyColor[1] == 0.5f && Surfaces.m_SkyIntensity == 800.0f);
 
     const tp::rs::SunLight Sun = MakeSunLight(Settings);
     CHECK(Sun.m_Intensity == 1000.0f && Sun.m_Shadows.m_CascadeCount == 3 && Sun.m_Shadows.m_FadeEnd == 100.0f);
@@ -4128,6 +4151,15 @@ static void TestStageEnvironment(void)
     CHECK(Settings.m_DisplayMap.m_Contrast == 0.4f + (0.75f - 0.4f) * 0.25f);
     CHECK(Settings.m_Gradient.m_bEnabled == 1 && Settings.m_Gradient.m_Offset == 0.5f && Settings.m_Gradient.m_Direction[0] == 1.0f);
 
+    CHECK(MakeGiSettings(Settings).m_Strength == 2.0f && MakeGiSettings(Settings).m_SkyIntensity == 600.0f);
+    CHECK(MakeGiSettings(Settings).m_SkyColor[0] == 0.75f && !MakeGiSettings(Settings).m_bSky);
+    CHECK(Settings.m_Bloom.m_Intensity == 1.5f && std::abs(Settings.m_Ssao.m_Radius - 2.032f) < 1e-5f);
+
+    // The fog changes its kind at once, its numbers bit by bit. It is there whether its switch is on or not.
+    const tp::gx::SceneFogs Fogs = MakeSceneFogs(Settings.m_Fogs);
+    CHECK(Fogs.m_Fog.m_bIsVisible && Fogs.m_Fog.m_Mode == tp::gx::FogMode::ExponentialSquared && !Fogs.m_SkyTextureFog.m_bIsVisible);
+    CHECK(Fogs.m_Fog.m_StartDistance == 2.5f && Fogs.m_Fog.m_EndDistance == 200.0f && Fogs.m_Fog.m_Density == 0.125f);
+    CHECK(Fogs.m_Fog.m_Color[0] == 63.0f / 255.0f && Fogs.m_Fog.m_ClipDistance == -1.0f);
     CHECK(Settings.m_SkyLight.m_SpecularIntensity == 7000.0f && !Settings.m_SkyLight.m_bHasReferenceEv);
 
     // The switch at once, and with it the limits, which a fixed exposure does not have.
@@ -4897,8 +4929,8 @@ static void TestPlayerMoves(void)
         Highest = std::max(Highest, Who->GetPosition().m_Y);
     }
 
-    printf("jump: %.3f m high, %d frames, ends at %.4f\n", Highest, Frames, Who->GetPosition().m_Y);
-    CHECK(Highest > 2.0f && Highest < 3.0f && Frames > 30 && Frames < 60 && Who->GetPosition().m_Y == 0.0f);
+    // The floor's height comes out of a ray, so it is not exactly the square's.
+    CHECK(Highest > 2.0f && Highest < 3.0f && Frames > 30 && Frames < 60 && std::fabs(Who->GetPosition().m_Y) < 1e-4f);
     Who->Go(10);
     Who->m_bJumps = true;
     Who->Go(25);

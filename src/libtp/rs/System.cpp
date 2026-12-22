@@ -14,16 +14,14 @@ namespace tp::rs
 bool System::Initialize(rhi::Device& Device)
 {
     static constexpr SystemCbLightProbe kNoProbes;
-    static constexpr uint8_t kNoFog[192] = {}; // as long as the longest of the five
 
     m_pDevice = &Device;
     MaterialPSOInitializer::RegisterAll();
 
     m_SceneConstants = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(SystemCbScene), kFramesInFlight });
     const rhi::RefPtr<rhi::Buffer> Probes = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(kNoProbes), 1, &kNoProbes });
-    const rhi::RefPtr<rhi::Buffer> Fog = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(kNoFog), 1, kNoFog });
 
-    if (!m_SceneConstants || !Probes || !Fog || !m_Constants.Initialize(Device))
+    if (!m_SceneConstants || !Probes || !m_Constants.Initialize(Device) || !m_Fogs.Initialize(Device))
     {
         return false;
     }
@@ -34,7 +32,6 @@ bool System::Initialize(rhi::Device& Device)
     }
 
     m_LightProbe = Device.CreateConstantBufferView(*Probes, 0);
-    m_NoFog = Device.CreateConstantBufferView(*Fog, 0);
 
     fwk::ResourceManager& Resources = fwk::ResourceManager::GetInstance();
     m_ResidentShaders = Resources.Load("system/graphic/libtp/resident_shader");
@@ -62,8 +59,12 @@ bool System::CreatePasses(void)
                        m_PseudoLight.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
                        m_GroupLighting.Initialize(*m_pDevice, *m_Shaders) && m_Lighting.Initialize(*m_pDevice, m_Shaders) &&
                        m_Shadow.Initialize(*m_pDevice) && m_ShadowBlur.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
-                       m_Effects.Initialize(*m_pDevice, *m_EffectShaders, *m_ResidentShaders) && m_Distortion.Initialize(m_Effects) &&
-                       m_Oetf.Initialize(*m_pDevice, m_Effects);
+                       m_Effects.Initialize(*m_pDevice, *m_EffectShaders, *m_ResidentShaders) && m_Oetf.Initialize(*m_pDevice, m_Effects) &&
+                       m_Distortion.Initialize(m_Effects) && m_Ssao.Initialize(*m_pDevice, *m_ResidentShaders) &&
+                       m_SsaoComposite.Initialize(*m_pDevice, m_Effects) &&
+                       m_Ssr.Initialize(*m_pDevice, *m_ResidentShaders) &&
+                       m_SsrComposite.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
+                       m_Fog.Initialize(*m_pDevice, *m_ResidentShaders);
     }
 
     return m_bHasPasses;
@@ -115,13 +116,15 @@ bool System::CreateTargets(uint32_t Width, uint32_t Height)
 
     if (!m_LinearDepth.CreateTargets(*m_pDevice, Width, Height) || !m_GroupLighting.CreateTargets(*m_pDevice, Width, Height) ||
         !m_LinearDepthAndHalf.CreateTargets(*m_pDevice, Width, Height) || !m_PseudoLight.CreateTargets(*m_pDevice, Width, Height) ||
-        !m_ShadowBlur.CreateTargets(*m_pDevice, Width, Height) || !m_Distortion.CreateTargets(*m_pDevice, Width, Height) ||
-        !m_PostProcess.CreateTargets(*m_pDevice, Width, Height))
+        !m_Ssao.CreateTargets(*m_pDevice, Width, Height) || !m_Ssr.CreateTargets(*m_pDevice, Width, Height) ||
+        !m_SsrComposite.CreateTargets(*m_pDevice, Width, Height) || !m_ShadowBlur.CreateTargets(*m_pDevice, Width, Height) ||
+        !m_Distortion.CreateTargets(*m_pDevice, Width, Height) || !m_PostProcess.CreateTargets(*m_pDevice, Width, Height))
     {
         return false;
     }
 
     m_LightingLump = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({ &m_GroupLighting.GetTarget(), 1 }, DepthTarget));
+    m_LightLump = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({ &m_GroupLighting.GetTarget(), 1 }));
 
     return true;
 }
@@ -142,6 +145,7 @@ void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Li
     m_Scene.SetCamera(Camera.m_View, Projection, Camera.m_Near, Camera.m_Far, m_Frame == 0);
     m_Scene.SetCharacterLight(Lights.m_CharacterLight);
     m_Scene.m_ExposureNormalizeFactor = GetExposure(Lights.m_Ev);
+    m_Scene.m_GiLightEvaluateScale = Lights.m_GiLightEvaluateScale;
     m_Scene.m_Time = Seconds;
     m_Scene.m_DeltaTime = DeltaSeconds;
     m_Scene.m_ScreenSize[0] = static_cast<float>(m_Width);
@@ -153,6 +157,12 @@ void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Li
 
     memcpy(m_SceneConstants->GetMemory(FrameSlot), &m_Scene, sizeof(m_Scene));
     m_Constants.Update(Lights, DeltaSeconds, m_Width, m_Height, FrameSlot);
+
+    // A fog whose picture is not built has to be off for the materials, too: they would fade into black.
+    gx::SceneFogs Fogs = Lights.m_Fogs;
+    Fogs.m_SkyTextureFog.m_bIsVisible = false;
+    Fogs.m_CubemapFog.m_bIsVisible = Fogs.m_CubemapFog.m_bIsVisible && Fogs.m_CubemapFog.m_Texture;
+    m_Fogs.Update(Fogs, Camera.m_Far, FrameSlot);
 }
 
 /** @brief In 0x1408A40F0 (read). The probes of a map are not built yet. */
@@ -196,13 +206,37 @@ void System::DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMes
     }
 }
 
+void System::RecordOverLight(rhi::CommandList& Commands, const gx::SceneFogs& Fogs, uint32_t FrameSlot)
+{
+    const gx::PfxSettings& Effects = m_Effects.GetSettings();
+    const rhi::RefPtr<rhi::ConstantBufferView> Resolution = m_Constants.GetResolution(FrameSlot);
+
+    if (Effects.m_Ssr.m_bEnabled != 0)
+    {
+        const PassSsrComposite::Inputs Sources = { &m_Scene,          Resolution,        GetLight(),       m_Ssr.GetResult(),
+                                                   m_GBufferViews[0], m_GBufferViews[1], m_GBufferViews[3] };
+        m_SsrComposite.Record(Commands, Sources, *m_LightLump, Effects.m_Ssr, FrameSlot);
+    }
+    else
+    {
+        m_SsrComposite.ForgetHistory();
+    }
+
+    if (Effects.m_Ssao.m_bEnabled != 0)
+    {
+        m_SsaoComposite.Record(Commands, m_Ssao.GetResult(), Resolution, *m_LightLump, m_Width, m_Height);
+    }
+
+    const PassFog::Inputs Sources = { &m_Scene, &Fogs, &m_Fogs.GetConstants(), Resolution, m_LinearDepth.GetResult() };
+    m_Fog.Record(Commands, Sources, *m_LightingLump, m_Width, m_Height, FrameSlot);
+}
+
 gx::PassBindings System::MakeEffectBindings(const PassLighting::Inputs& Light, uint32_t FrameSlot) const
 {
     using PassSampler = gx::PassBindings::PassSampler;
-    static constexpr const char* kFogNames[] = { "SystemCbFog", "SystemCbHeightFog", "SystemCbSkyTextureFog", "SystemCbCubemapFog",
-                                                 "SystemCbFogsBranch" };
     static constexpr const char* kShadowNames[] = { "texShadow0", "texShadow1", "texShadow2", "texShadow3" };
     static constexpr const char* kWater = "rs_xlu_water"; // it has the light of the second sky
+    static constexpr const char* kFresnelDistortion = "rs_fresnel_distortion"; // it shows a picture that has its fog already
 
     gx::PassBindings Bindings;
     Bindings.AddConstants("SystemCbLight", Light.m_Light);
@@ -211,11 +245,15 @@ gx::PassBindings System::MakeEffectBindings(const PassLighting::Inputs& Light, u
     Bindings.AddConstants("SystemCbDynamicResolution", Light.m_Resolution);
     Bindings.AddConstants("SystemCbShadow", Light.m_Shadow);
 
-    // What PassTextureSky and the fogs give. Not built: the fogs are off, so nobody looks at the sky's pictures.
-    for (const char* Name : kFogNames)
-    {
-        Bindings.AddConstants(Name, m_NoFog);
-    }
+    // Not built: the blurred picture of the sky that one of the fogs takes its colour from.
+    const FogConstants& Fogs = GetFogConstants();
+    Bindings.AddConstants("SystemCbFogsBranch", Fogs.m_Branch);
+    Bindings.AddConstants("SystemCbFogsBranch", Fogs.m_NoFogsBranch, kFresnelDistortion);
+    Bindings.AddConstants("SystemCbFog", Fogs.m_Fog);
+    Bindings.AddConstants("SystemCbHeightFog", Fogs.m_HeightFog);
+    Bindings.AddConstants("SystemCbSkyTextureFog", Fogs.m_SkyTextureFog);
+    Bindings.AddConstants("SystemCbCubemapFog", Fogs.m_CubemapFog);
+    Bindings.AddTexture("texCubemap", Fogs.m_Cubemap, PassSampler::LinearWrap);
 
     for (uint32_t Cascade = 0; Cascade < std::size(kShadowNames); ++Cascade)
     {
@@ -250,7 +288,13 @@ void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const g
     PassTransparent::Record(Commands, Sources, Lists.m_TransparentDepthOut);
 
     m_Distortion.Record(Commands, m_Effects, Sources, Lists.m_Distorting, GetLight());
-    PassDistortionTransparent::Record(Commands, Sources, Lists.m_Distorting);
+
+    // What is added on top of the bent picture brings no fog of its own.
+    gx::PassBindings WithoutFogs = Bindings;
+    WithoutFogs.AddConstants("SystemCbFogsBranch", GetFogConstants().m_NoFogsBranch);
+    MaterialEffectInputs TopSources = Sources;
+    TopSources.m_pBindings = &WithoutFogs;
+    PassDistortionTransparent::Record(Commands, TopSources, Lists.m_Distorting);
     PassTransparent::Record(Commands, Sources, Lists.m_Transparent);
 }
 
@@ -315,8 +359,22 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     // Retail's second one stands behind the decals, which are not built.
     m_LinearDepthAndHalf.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, FrameSlot);
 
-    const bool HasSun = Lights.m_Sun.m_Intensity > 0.0f;
     const rhi::RefPtr<rhi::ConstantBufferView> Resolution = m_Constants.GetResolution(FrameSlot);
+    const gx::PfxSettings& Effects = m_Effects.GetSettings();
+
+    if (Effects.m_Ssao.m_bEnabled != 0)
+    {
+        const PassSsaoCompute::Inputs Sources = { m_LinearDepthAndHalf.GetHalf(), { m_Scene.m_UvToView[0], m_Scene.m_UvToView[1] },
+                                                  m_Scene.m_Projection.m_Rows[1][1], Camera.m_Near, Camera.m_Far };
+        m_Ssao.Record(Commands, Sources, Effects.m_Ssao, FrameSlot);
+    }
+
+    if (Effects.m_Ssr.m_bEnabled != 0)
+    {
+        m_Ssr.Record(Commands, { &m_Scene, Resolution, m_LinearDepthAndHalf.GetHalf(), m_GBufferViews[3] }, Effects.m_Ssr, FrameSlot);
+    }
+
+    const bool HasSun = Lights.m_Sun.m_Intensity > 0.0f;
 
     if (HasSun)
     {
@@ -367,13 +425,21 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     Commands.SetScissorRects({ &Scissor, 1 });
     m_Lighting.Record(Commands, *m_LightingLump, Light);
 
+    // From here on in the order of retail's group "Lighting": docs/renderer.md, section 2.3.
+    Commands.BeginRenderPass(*m_NoTargets);
+    Commands.EndRenderPass();
+
+    m_PseudoLight.Record(Commands, { GetLight(), m_LinearDepthAndHalf.GetHalf(), m_GBufferViews[0], m_GBufferViews[1], Resolution },
+                         Effects.m_Measure, GetExposure(Lights.m_Ev), FrameSlot);
+    Commands.BeginRenderPass(*m_NoTargets);
+    Commands.EndRenderPass();
+
+    RecordOverLight(Commands, Lights.m_Fogs, FrameSlot);
     RecordMaterialEffects(Commands, Meshes, Camera, Light, FrameSlot);
 
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();
 
-    m_PseudoLight.Record(Commands, { GetLight(), m_LinearDepthAndHalf.GetHalf(), m_GBufferViews[0], m_GBufferViews[1], Resolution },
-                         m_Effects.GetSettings().m_Measure, GetExposure(Lights.m_Ev), FrameSlot);
     m_PostProcess.Record(Commands, m_Effects, { GetLight(), m_DepthView, m_LinearDepth.GetResult(), m_PseudoLight.GetResult(), Resolution },
                          FrameSlot);
 

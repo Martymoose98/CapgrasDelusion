@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <span>
 
+#include "game/StageFogs.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/PfxSettings.h"
 #include "libtp/math/KMath.h"
@@ -29,6 +30,27 @@ struct StageSun
 };
 
 static_assert(sizeof(StageSun) == 28);
+
+/**
+ * @brief The light that surfaces throw on each other (0x140362D60 and 0x140081BE0, read): how much of each kind of light goes into it, and
+ * its own sky, which is one colour and has nothing to do with the sky that is seen.
+ */
+struct StageBouncedLight
+{
+    float m_Strength; // of all of it, in the picture
+    float m_Sun;
+    float m_SpotLights;
+    float m_PointLights;
+    float m_RectangleLights;
+    float m_SkyColor[4];
+    float m_SkyIntensity;
+    float m_ProbeDistance_maybe; // from the camera, for the probes' textures: RuntimeManager +0x818
+    uint8_t m_bSky;
+    uint8_t m_Filler2D[3];
+};
+
+static_assert(offsetof(StageBouncedLight, m_SkyIntensity) == 36);
+static_assert(sizeof(StageBouncedLight) == 48);
 
 /** @brief The light of a sky: a PACK with its picture, and how bright it is. */
 struct StageSkyLight
@@ -109,37 +131,40 @@ struct StageEnvironmentRecord
     StageSun m_Sun;
     StageSkyLight m_SkyLight;
     StageSkyLight m_SecondSkyLight;
-    uint8_t m_Unknown50[56];
+    uint8_t m_Unknown50[8];
+    StageBouncedLight m_BouncedLight;
     tp::rs::CharacterLight m_CharacterLight;
     float m_ManualEv; // for an exposure that is not automatic
     float m_NearClip;
     float m_FarClip;
-    uint8_t m_UnknownF0[76];
+    uint8_t m_UnknownF0[72];
+    uint32_t m_SsaoIndex;
     uint32_t m_BloomIndex;
     uint8_t m_Unknown140[28];
     StageExposure m_Exposure;
     uint32_t m_DisplayMapIndex;
     uint8_t m_Unknown190[4];
     StageGradient m_Gradient;
-    uint8_t m_Unknown1B8[40];
-    float m_ReflectionIntensity; // of what the screen space reflections find: cb_intensity of ssr_composite_p
-    uint8_t m_bReflections;
-    uint8_t m_Unknown1E5[47];
+    uint8_t m_Unknown1B8[8];
+    tp::gx::SsrSetting m_Reflections;
+    uint8_t m_Unknown1E8[44];
     StageShadows m_Shadows;
-    uint8_t m_Unknown274[828];
+    StageFogs m_Fogs;
+    uint8_t m_Unknown34C[612];
 };
 
 static_assert(offsetof(StageEnvironmentRecord, m_Sun) == 4);
 static_assert(offsetof(StageEnvironmentRecord, m_SkyLight) == 32);
+static_assert(offsetof(StageEnvironmentRecord, m_BouncedLight) == 88);
 static_assert(offsetof(StageEnvironmentRecord, m_CharacterLight) == 136);
 static_assert(offsetof(StageEnvironmentRecord, m_ManualEv) == 228);
 static_assert(offsetof(StageEnvironmentRecord, m_BloomIndex) == 316);
 static_assert(offsetof(StageEnvironmentRecord, m_Exposure) == 348);
 static_assert(offsetof(StageEnvironmentRecord, m_DisplayMapIndex) == 396);
 static_assert(offsetof(StageEnvironmentRecord, m_Gradient) == 404);
-static_assert(offsetof(StageEnvironmentRecord, m_ReflectionIntensity) == 480);
-static_assert(offsetof(StageEnvironmentRecord, m_bReflections) == 484);
+static_assert(offsetof(StageEnvironmentRecord, m_Reflections) == 448);
 static_assert(offsetof(StageEnvironmentRecord, m_Shadows) == 532);
+static_assert(offsetof(StageEnvironmentRecord, m_Fogs) == 628);
 static_assert(sizeof(StageEnvironmentRecord) == 1456);
 
 /**
@@ -156,23 +181,29 @@ struct StageAreaRecord
     StageSun m_Sun;
     StageSkyLight m_SkyLight;
     StageSkyLight m_SecondSkyLight;
-    uint8_t m_Unknown64[48];
+    StageBouncedLight m_BouncedLight;
     tp::rs::CharacterLight m_CharacterLight;
     float m_NearClip;
     float m_FarClip;
     float m_ManualEv;
-    uint8_t m_UnknownFC[108];
+    uint8_t m_UnknownFC[72];
+    uint32_t m_SsaoIndex;
+    uint32_t m_BloomIndex;
+    uint8_t m_Unknown14C[28];
     StageExposure m_Exposure;
     uint32_t m_DisplayMapIndex;
     uint8_t m_Unknown19C[4];
     StageGradient m_Gradient;
-    uint8_t m_Unknown1C4[92];
+    uint8_t m_Unknown1C4[8];
+    tp::gx::SsrSetting m_Reflections;
+    uint8_t m_Unknown1F4[44];
     StageShadows m_Shadows;
-    uint8_t m_Unknown280[431];
+    StageFogs m_Fogs;
+    uint8_t m_Unknown358[215];
     uint8_t m_bHasSun;
     uint8_t m_bHasSky;
     uint8_t m_bHasSecondSky;
-    uint8_t m_Unknown432;
+    uint8_t m_bHasBouncedLight;
     uint8_t m_bHasRimLight;
     uint8_t m_bHasReflector;
     uint8_t m_bHasEyes;
@@ -180,12 +211,21 @@ struct StageAreaRecord
     uint8_t m_bHasClipPlanes;
     uint8_t m_bHasShadows;
     uint8_t m_bHasShadowFade; // the two distances alone
-    uint8_t m_Unknown43A[7];
+    uint8_t m_bHasFog;
+    uint8_t m_bHasHeightFog;
+    uint8_t m_bHasVolumeFog;
+    uint8_t m_bHasSkyTextureFog;
+    uint8_t m_bHasCubemapFog;
+    uint8_t m_Unknown43F[2];
     uint8_t m_bHasGradient;
-    uint8_t m_Unknown442[3];
+    uint8_t m_bHasSsao;
+    uint8_t m_bHasBloom;
+    uint8_t m_Unknown444;
     uint8_t m_bHasExposure;
     uint8_t m_bHasDisplayMap;
-    uint8_t m_Unknown447[9];
+    uint8_t m_Unknown447[3];
+    uint8_t m_bHasReflections;
+    uint8_t m_Unknown44B[5];
 
     /** @brief The numbers it holds for, by the place in the list. */
     uint32_t GetNumber(int32_t Index) const noexcept;
@@ -193,20 +233,35 @@ struct StageAreaRecord
 
 static_assert(offsetof(StageAreaRecord, m_Sun) == 24);
 static_assert(offsetof(StageAreaRecord, m_SkyLight) == 52);
+static_assert(offsetof(StageAreaRecord, m_BouncedLight) == 100);
 static_assert(offsetof(StageAreaRecord, m_CharacterLight) == 148);
 static_assert(offsetof(StageAreaRecord, m_ManualEv) == 248);
+static_assert(offsetof(StageAreaRecord, m_SsaoIndex) == 324);
 static_assert(offsetof(StageAreaRecord, m_Exposure) == 360);
 static_assert(offsetof(StageAreaRecord, m_DisplayMapIndex) == 408);
 static_assert(offsetof(StageAreaRecord, m_Gradient) == 416);
+static_assert(offsetof(StageAreaRecord, m_Reflections) == 460);
 static_assert(offsetof(StageAreaRecord, m_Shadows) == 544);
+static_assert(offsetof(StageAreaRecord, m_Fogs) == 640);
 static_assert(offsetof(StageAreaRecord, m_bHasSun) == 1071);
 static_assert(offsetof(StageAreaRecord, m_bHasGradient) == 1089);
+static_assert(offsetof(StageAreaRecord, m_bHasFog) == 1082);
+static_assert(offsetof(StageAreaRecord, m_bHasSsao) == 1090);
 static_assert(offsetof(StageAreaRecord, m_bHasExposure) == 1093);
 static_assert(offsetof(StageAreaRecord, m_bHasDisplayMap) == 1094);
+static_assert(offsetof(StageAreaRecord, m_bHasReflections) == 1098);
 static_assert(sizeof(StageAreaRecord) == 1104);
 
 /** @brief The way the sun's light goes. AppSceneEnvironmentManager, 0x140072670 (read). */
 tp::K_MATH::CVector GetSunDirection(const StageSun& Sun) noexcept;
+
+/** @brief What the records of the stages and of their areas name by number: all records of three files. */
+struct StageSettingTables
+{
+    std::span<const tp::gx::DisplayMapSetting> m_DisplayMaps; // display_map_setting.bxon
+    std::span<const tp::gx::BloomSetting> m_Blooms;           // bloom_setting.bxon
+    std::span<const tp::gx::SsaoSetting> m_Occlusions;        // ssao_setting.bxon
+};
 
 /** @brief The parameter files of the stages' surroundings. What retail calls the object that holds them is not known; the name is ours. */
 class StageEnvironmentFiles
@@ -227,8 +282,8 @@ public:
     const tp::gx::BloomSetting* FindBloomSetting(uint32_t Index) const;
     const tp::gx::DisplayMapSetting* FindDisplayMapSetting(uint32_t Index) const;
 
-    /** @brief All of them; empty without the file. */
-    std::span<const tp::gx::DisplayMapSetting> GetDisplayMapSettings(void) const;
+    /** @brief All of them; empty without the files. */
+    StageSettingTables GetTables(void) const;
 
 private:
     template <typename Table>

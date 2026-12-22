@@ -5,6 +5,7 @@
 #include <iterator>
 
 #include "capgras/Log.h"
+#include "libtp/gi/GiManager.h"
 #include "libtp/gi/ResEnlightenLightmapUV.h"
 #include "libtp/gx/GxRenderSystem.h"
 #include "libtp/rs/MaterialPassInitializers.h"
@@ -158,7 +159,16 @@ void BackgroundScene::Collect(void)
     }
 
     CollectLamps();
-    capgras::Log("the level: %zu lamps are on, and %zu with a shadow", m_Lamps.size(), m_SpotLights.size());
+
+    // Rectangles and some points are never seen themselves: see LightSurfaces.
+    const CLightMan& Lights = CLightMan::GetInstance();
+    capgras::Log("the level: %zu lamps are on, and %zu with a shadow; %zu rectangles and %zu points shine on the surfaces only",
+                 m_Lamps.size(), m_SpotLights.size(), Lights.GetRectangleLights().size(), Lights.GetBouncedPointLights().size());
+
+    if (const tp::res::ResourcePack* Lighting = BgManager::GetInstance().GetLighting(); Lighting != nullptr)
+    {
+        tp::gi::GiManager::GetInstance().AddAsset(*Lighting);
+    }
 }
 
 void BackgroundScene::Update(void)
@@ -186,10 +196,94 @@ void BackgroundScene::Clear(void)
     m_ShadowLights.clear();
     m_Lamps.clear();
     m_Box = {};
+    m_LightPasses = 0;
+    m_bHasSettled = false;
+    tp::gi::GiManager::GetInstance().RemoveAsset();
 }
 
 void BackgroundScene::SetLamps(tp::rs::SceneLights& Lights) const noexcept
 {
     Lights.m_Lamps = m_Lamps;
     Lights.m_SpotLights = m_SpotLights;
+}
+
+void BackgroundScene::LightSurfaces(tp::rhi::CommandList& Commands, tp::rs::SceneLights& Lights, const tp::gi::GiSettings& Settings)
+{
+    tp::gi::GiManager& Surfaces = tp::gi::GiManager::GetInstance();
+    tp::gi::RuntimeManager& Solver = Surfaces.GetRuntime();
+    const CLightMan& Sources = CLightMan::GetInstance();
+
+    Solver.SetSettings(Settings);
+    Lights.m_GiLightEvaluateScale = Solver.GetLightEvaluateScale();
+    Surfaces.RecordTextures(Commands);
+    Lights.m_pLightmaps = &Surfaces;
+
+    if (!Solver.BeginLights())
+    {
+        return;
+    }
+
+    if (!m_bHasSettled && m_LightPasses != 0 && Solver.HasSettled())
+    {
+        m_bHasSettled = true;
+        capgras::Log("the light between the surfaces has settled after %u passes", m_LightPasses);
+    }
+
+    Solver.AddLight(Lights.m_Sun);
+
+    // Lamps with a scene node of their own come before those of the groups.
+    for (const tp::gx::SceneSpotLight* Light : m_SpotLights)
+    {
+        const tp::gx::SpotLightDescription& Source = Light->GetDescription();
+        tp::rs::GroupLight Lamp;
+        Lamp.m_Position = Source.m_Position;
+        Lamp.m_Direction = Source.m_Direction;
+        std::copy_n(Source.m_Color, std::size(Lamp.m_Color), Lamp.m_Color);
+        Lamp.m_Range = Source.m_Range;
+        Lamp.m_Intensity = Source.m_Intensity;
+        Lamp.m_InnerAngle = Source.m_InnerAngle;
+        Lamp.m_OuterAngle = Source.m_OuterAngle;
+        Lamp.m_bIsSpot = true;
+        Solver.AddLight(Lamp);
+    }
+
+    for (const tp::rs::GroupLight& Lamp : m_Lamps)
+    {
+        Solver.AddLight(Lamp);
+    }
+
+    for (const RectangleLight& Source : Sources.GetRectangleLights())
+    {
+        if (!Sources.IsGroupOn(Source.m_Group))
+        {
+            continue;
+        }
+
+        tp::gi::RectangleLight Light;
+        Light.m_Position = Source.m_Position;
+        Light.m_Rotation = Source.m_Rotation;
+        std::copy_n(Source.m_Color, std::size(Light.m_Color), Light.m_Color);
+        Light.m_Intensity = Source.m_Intensity;
+        Light.m_Width = Source.m_Width;
+        Light.m_Height = Source.m_Height;
+        Solver.AddLight(Light);
+    }
+
+    for (const PointLight& Source : Sources.GetBouncedPointLights())
+    {
+        if (!Sources.IsGroupOn(Source.m_Group))
+        {
+            continue;
+        }
+
+        tp::rs::GroupLight Lamp;
+        Lamp.m_Position = Source.m_Position;
+        std::copy_n(Source.m_Color, std::size(Lamp.m_Color), Lamp.m_Color);
+        Lamp.m_Range = Source.m_Range;
+        Lamp.m_Intensity = Source.m_Intensity;
+        Solver.AddLight(Lamp);
+    }
+
+    Solver.EndLights();
+    ++m_LightPasses;
 }

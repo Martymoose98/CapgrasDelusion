@@ -7,8 +7,10 @@
 
 #include "game/BgManager.h"
 #include "game/CLightMan.h"
+#include "libtp/gi/RuntimeManager.h"
 #include "libtp/gx/SceneMesh.h"
 #include "libtp/gx/SceneSpotLight.h"
+#include "libtp/rhi/CommandList.h"
 #include "libtp/rs/PassGroupLighting.h"
 #include "libtp/rs/SceneLights.h"
 
@@ -35,6 +37,13 @@ public:
 
     /** @brief The lamps that are on. They stay where they are until the next Update. */
     void SetLamps(tp::rs::SceneLights& Lights) const noexcept;
+
+    /**
+     * @brief The light that surfaces throw on each other: tells its solver what shines, brings the lightmaps that it has finished into
+     * their textures, and has Lights point to them. Once a frame, before the picture is recorded, when the sun is set. The end of
+     * tp::rs::System::SceneTraverse (0x1407EA961, read). tp::gi::GiManager has to be initialized before Collect.
+     */
+    void LightSurfaces(tp::rhi::CommandList& Commands, tp::rs::SceneLights& Lights, const tp::gi::GiSettings& Settings);
 
 private:
     /** @brief A mesh whose parts can be switched. */
@@ -66,4 +75,6 @@ private:
     std::vector<const tp::gx::SceneSpotLight*> m_SpotLights; // of them those that are on
     std::vector<tp::rs::GroupLight> m_Lamps;
     uint16_t m_GroupsOn = 0;
+    uint32_t m_LightPasses = 0; // that the solver has begun
+    bool m_bHasSettled = false;
 };

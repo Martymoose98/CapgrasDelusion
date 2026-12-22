@@ -10,17 +10,15 @@
 
 #include "capgras/Log.h"
 #include "game/ActorMan.h"
-#include "game/AppSceneEnvironmentManager.h"
 #include "game/BgManager.h"
 #include "game/CCamera.h"
 #include "game/CGameTask.h"
-#include "game/CLightMan.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/InputManager.h"
 #include "game/PlayableManager.h"
 #include "libtp/fwk/ResourceManager.h"
-#include "libtp/gi/ResEnlightenLightmapUV.h"
+#include "libtp/gi/GiManager.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
 
@@ -114,7 +112,7 @@ bool LevelViewTask::Prepare(void)
     StageEnvironmentManager::GetInstance().LoadFiles();
     m_Renderer.GetPfxSettings().m_DisplayMap.m_Kind = tp::gx::DisplayMapKind::None;
 
-    return m_Renderer.Initialize(Device);
+    return tp::gi::GiManager::GetInstance().Initialize(Device) && m_Renderer.Initialize(Device);
 }
 
 /** @brief The highest floor at the model's place: under a roof or a bridge the height has to be given. */
@@ -337,27 +335,7 @@ void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
 
     m_bIsPlaced = true;
     Environment.Update(DeltaSeconds);
-    AppSceneEnvironmentManager::GetInstance().Update(Environment.GetSettings());
-
-    const StageSettings& Surroundings = Environment.GetSettings();
-    const tp::gx::ExposureSettings Settings = MakeExposureSettings(Surroundings);
-
-    const std::optional<float> Measured = m_Renderer.GetMeasuredEv();
-    m_Exposure.SetSettings(Settings);
-    m_Exposure.Update(Measured, DeltaSeconds);
-
-    if (!m_bHasMeasured && Measured && Settings.m_bIsAutomatic)
-    {
-        m_bHasMeasured = true;
-        capgras::Log("the picture asks for an exposure of %.2f; the stage allows %.2f to %.2f", *Measured, Settings.m_LeastEv,
-                     Settings.m_GreatestEv);
-    }
-
-    tp::gx::PfxSettings& Effects = m_Renderer.GetPfxSettings();
-    Effects.m_DisplayMap = Surroundings.m_DisplayMap;
-    Effects.m_Gradient = Surroundings.m_Gradient;
-    Effects.m_Bloom = Surroundings.m_Bloom;
-    Effects.m_Measure = MakeLuminanceMeasure(Surroundings);
+    m_Surroundings.Update(m_Renderer, DeltaSeconds);
 }
 
 void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
@@ -507,21 +485,11 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     List.Reset();
     tp::gx::GxCentral::GetInstance().RecordInitCommands(List);
 
-    const StageEnvironmentManager& Environment = StageEnvironmentManager::GetInstance();
-    const StageSettings& Surroundings = Environment.GetSettings();
     tp::rs::SceneLights Lights;
+    m_Surroundings.SetLights(Lights, m_Ev);
     m_Background.SetLamps(Lights);
-    Lights.m_Sun = MakeSunLight(Surroundings);
-    Lights.m_Ev = m_Ev.value_or(Environment.HasStage() ? m_Exposure.GetEv() : 0.0f);
-    Lights.m_CharacterLight = Surroundings.m_CharacterLight;
 
-    // An automatic exposure ends where the picture's brightness less the compensation is, so without a measurement that is the best guess.
-    Lights.m_MeasuredEv = m_Exposure.GetMeasuredEv().value_or(Lights.m_Ev + Surroundings.m_Exposure.m_Compensation);
-    Lights.m_pSky = AppSceneEnvironmentManager::GetInstance().GetSkyLight();
-    Lights.m_pSecondSky = AppSceneEnvironmentManager::GetInstance().GetSecondSkyLight();
-
-    const std::span<const tp::gx::SceneLocalSkyLight> LocalSkies = BgManager::GetInstance().GetSceneLocalSkyLights();
-    Lights.m_pLocalSky = !LocalSkies.empty() ? &LocalSkies.front() : nullptr;
+    m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()));
 
     if (m_Renderer.Record(List, Meshes, Lights, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {
@@ -546,6 +514,7 @@ bool LevelViewTask::OnFinalize(void)
     m_Background.Clear();
     ActorMan::GetInstance().DeleteAll();
     m_ModelPack.Reset();
+    tp::gi::GiManager::GetInstance().Finalize();
     m_Renderer.Finalize();
     m_Lists = {};
     m_Pictures = {};

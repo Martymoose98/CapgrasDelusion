@@ -16,9 +16,9 @@ your copy of the game, through the rebuilt engine.
 | your save file: its settings and what it says about the title (read only) | loading and saving a game |
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices, 3D sound |
-| the menu's 3D scene: meshes, materials, lights, water | the game's full renderer; the scene has a small one of its own |
-| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, bloom, an exposure that follows the picture | the sky and its light, light that surfaces pass on, fog; the characters, effects and sounds in it |
-| characters and their motions, compared with the game bone by bone | hair and cloth that swing |
+| the menu's 3D scene, with the same renderer as the maps | the petals that fly round the weapons |
+| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, dark corners, mirrored light, bloom, an exposure that follows the picture, the light that surfaces pass on | the sky itself, the light round characters, light in the air; people, enemies, effects and sounds in it |
+| characters and their motions, compared with the game bone by bone; the player walks, runs, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging, doors; the finer movements of the camera; hair and cloth that swing |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.
@@ -58,7 +58,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/meshes_materials.md](docs/formats/meshes_materials.md) | `.rmesh` meshes and materials |
 | [docs/formats/asset_catalogue.md](docs/formats/asset_catalogue.md) | every file type in the game, with counts |
 | [docs/formats/sound_banks.md](docs/formats/sound_banks.md) | sound packages, banks and Wwise's Vorbis |
-| [docs/formats/global_illumination.md](docs/formats/global_illumination.md) | Enlighten's systems and probe sets, lightmap UVs, albedo; how a lightmap is solved |
+| [docs/formats/global_illumination.md](docs/formats/global_illumination.md) | Enlighten's systems and probe sets, lightmap UVs, albedo; how lightmaps and probes are solved |
 | [docs/formats/audio_movies_text.md](docs/formats/audio_movies_text.md) | sound, movies and text |
 
 ## Building
@@ -81,6 +81,8 @@ The game's folder, as the programs want it, is the one with the game's `.exe` an
 ## Using it
 
 ### `capgras`, the game's own program in the making
+
+After the build it is `build/Release/capgras.exe`. The examples leave the folder out: write the whole path, or go there first.
 
 It plays the start-up logos and comes to the main menu; any button skips a logo. `--start menu` goes straight there, and `--language`
 takes another one than your save or Windows has (jp, en, fr, de, it, es, cs, ct, kr):
@@ -117,6 +119,13 @@ finished picture, 0 a lamp of ours:
 
 ```
 capgras --game "<game folder>" --view a_mount_field_01 --camera 60,45,120,60,-15 --stage 36 --ev 13.5 --show 8
+```
+
+With `--entrance` a map is played, from the point where the game lets the player in, 1 in most of them: W, A, S, D or the left stick
+walk, Alt slowly, the space bar or A jumps, once more in the air, and the mouse, the arrows or the right stick turn the camera.
+
+```
+capgras --game "<game folder>" --view a_center_village_01 --entrance 1
 ```
 
 Or a character with its motions; the space bar goes on to the next one. With `--view` it stands in the map, at `--place`:
@@ -157,7 +166,7 @@ whole game from the disk.
 | `src/libtp/` | the engine's code, rebuilt; the folders follow its namespaces |
 | `src/game/` | the game's own classes |
 | `src/wwise/` | the sound engine the game licenses, rebuilt from the game's own program |
-| `src/enlighten/` | the global illumination the game licenses, rebuilt the same way; so far it reads its files and solves lightmaps |
+| `src/enlighten/` | the global illumination the game licenses, rebuilt the same way: it reads its files and solves lightmaps and probes; the probes do not reach the picture yet |
 | `src/capgras/` | our own helpers |
 | `programs/capgras/` | the game's program |
 | `programs/capgras_files/` | the file tool |

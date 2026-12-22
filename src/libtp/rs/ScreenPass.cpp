@@ -39,6 +39,32 @@ bool ScreenTriangle::Initialize(rhi::Device& Device)
     return static_cast<bool>(m_Vertices);
 }
 
+std::span<const D3D11_INPUT_ELEMENT_DESC> ScreenTriangle::GetFarPlaneElements(void) noexcept
+{
+    static constexpr D3D11_INPUT_ELEMENT_DESC kFarElements[] = {
+        { "POSITION", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+    };
+
+    return kFarElements;
+}
+
+bool ScreenTriangle::InitializeAtFarPlane(rhi::Device& Device)
+{
+    static constexpr float kFarTriangle[][4] = { { -1.0f, 1.0f, 1.0f, 1.0f }, { 3.0f, 1.0f, 1.0f, 1.0f }, { -1.0f, -3.0f, 1.0f, 1.0f } };
+    static_assert(std::size(kFarTriangle) == std::size(kTriangle));
+
+    const rhi::RefPtr<rhi::Buffer> Vertices = Device.CreateBuffer({ rhi::BufferFlag_Vertex, sizeof(kFarTriangle), 1, kFarTriangle });
+
+    if (!Vertices)
+    {
+        return false;
+    }
+
+    m_Vertices = Device.CreateVertexBufferView(*Vertices, 0, sizeof(kFarTriangle[0]));
+
+    return static_cast<bool>(m_Vertices);
+}
+
 void ScreenTriangle::Draw(rhi::CommandList& Commands) const
 {
     Commands.SetVertexBuffer(*m_Vertices);
@@ -66,7 +92,7 @@ bool ScreenProgram::Initialize(rhi::Device& Device, const res::ResourcePack& Sha
     }
 
     State.m_PixelShader = FindShader(Shaders, FileName);
-    State.m_InputElements = kElements;
+    State.m_InputElements = State.m_InputElements.empty() ? std::span<const D3D11_INPUT_ELEMENT_DESC>(kElements) : State.m_InputElements;
     m_State = State.m_VertexShader && State.m_PixelShader ? Device.CreatePipelineState(State) : rhi::RefPtr<rhi::PipelineState>();
 
     if (!m_State)

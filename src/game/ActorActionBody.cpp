@@ -291,8 +291,13 @@ float ActorActionBody::UpdateTurn(float Seconds) noexcept
     const float Yaw = GetYaw();
     float Goal = Yaw;
 
-    // Where the stick points, or where it slides to.
-    CVector Direction = m_GroundDirection == SpeedDirection::ByFacing || GetLength(m_Speed) <= 0.0f ? m_Stick : m_Speed;
+    // Where the stick points, or where it slides to. Whoever stands turns to the stick only while a motion takes them along.
+    CVector Direction = m_Speed;
+
+    if (m_GroundDirection == SpeedDirection::ByFacing || (GetLength(m_Speed) <= 0.0f && m_RootWayRate != 0.0f))
+    {
+        Direction = m_Stick;
+    }
 
     if (GetMoveKind(false) != MoveKind::None && GetLength(Direction) > 0.0f)
     {

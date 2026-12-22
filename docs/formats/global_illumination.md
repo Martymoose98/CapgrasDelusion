@@ -3,8 +3,8 @@
 The light that surfaces throw on each other. The game works it out while it runs, with Geomerics' Enlighten under `tp::gi`, from data made
 beforehand: which part of the level sees which. In C++: `src/enlighten/` (`SystemDataBlock.h`, `RadProbeSetCore.h`, `RadDataBlock.h`) and
 `src/libtp/gi/`. Status: **all five kinds are read to their last byte**, every file of the game (measured; `capgras_files verify` repeats
-it). Fields whose meaning is not known are called `m_Unknown..` in the C++. The solver is built for lightmaps and probes; what
-hands the light on to the renderer, and the probes' textures, are not yet.
+it). Fields whose meaning is not known are called `m_Unknown..` in the C++. The solver is built, and the lightmaps reach the picture
+(`GiManager.h`); the probes' textures are not built yet, so what has no lightmap gets no light from other surfaces.
 
 | File | In the game | Bytes | What it is | Class (RTTI) |
 |---|---|---|---|---|
@@ -179,8 +179,8 @@ shape:      u32 vertices        vertex: f32 u, f32 v
 
 The update manager is made in 0x140717FB0, and the text of retail names each setting: solve type 1, irradiance format 0, the solver for
 whole probe sets, no levels of detail. It has one thread, `EnlUpdateThread`, and a limit of 0.2 s (`FixedTimeLimiter`). So a lightmap is two
-textures, the irradiance in R16G16B16A16_FLOAT and a direction in R8G8B8A8_UNORM, two copies of each (0x140779B30, 0x1407222E0). A probe has
-four coefficients for each colour, as floats.
+textures, the irradiance in R16G16B16A16_FLOAT and a direction in R8G8B8A8_UNORM, each with three copies in memory that are written in turns
+(0x1407222E0). A probe has four coefficients for each colour, as floats.
 
 The program has 1,247 functions of `tp::gi`, Enlighten and `Geo`, 530 KB, from 0x140712000 to 0x140795AA0. The zlib behind them and the
 code that sets constants at start-up are not counted. Sorted by what calls what, with the virtual calls of the update manager and the
@@ -214,6 +214,24 @@ anything calls a function at that place.
   lamps (0x14076BE80), whose largest helper is as big again (0x140785D60), and one that adds up the input (0x14076F0F0).
 - Interpolating probes is only used for systems without a lightmap, on the processor: it gives them the light that they throw back
   (0x1407790F0, 0x14078E2E0, 0x14073C0B0).
+
+## What shines
+
+Once a frame the renderer hands over what the scene has, if the solver's thread is not at work (0x1407E8710 from 0x1407EA961, and
+0x1407176A0, read). The order: the sun, points and spotlights, rectangles, and at the end the points that only shine here. All of them go
+into every pass; an unchanged list costs next to nothing.
+
+- **Strength** = the light's intensity / pi / 1000, times what the stage says for its kind ([stage_environment.md](stage_environment.md)).
+  The thousandth lets the light fit into half floats; the shader takes it out again (`m_GiLightEvaluateScale` in `SystemBuffers.h`: 1000
+  times the stage's strength, 0x1407EE634). Below 1e-7 a light is left out.
+- **Rectangles** exist for this alone: no shader of the renderer has them. Their strength is also divided by their area, times 10,000
+  (0x14071E410), as if that were square centimetres (inferred).
+- **Range**: every lamp keeps its strength up to 0.1 and ends at its range, but not before 0.1.
+- **The sky** is one colour from all sides, from the stage (0x14071D110, 0x14071FC70). The sky that is seen has no part in it.
+
+A pass (0x14078E5E0): the sky, the shadows of the sun if it has moved, the light on every system, then every lightmap whose light has not
+settled, each with its bounce for the next pass. After 0.2 s it stops and goes on there the next time. In the viewer two levels settle after
+7 and 9 passes, the first of which takes 5 and 23 ms, and a pass with nothing to do 0.1 ms (measured).
 
 ## The sun's shadows (GEVS)
 
@@ -263,7 +281,7 @@ lamps, albedo and skies at random).
    9/16, 3/16, 3/16 and 1/16 of the four next to a pixel.
 6. **The bounce** (`BounceResampling.h`, 0x14073D340): each cluster takes the colour of its pixel, for the groups that were solved. With
    it the sum of step 3 changes, and the next solve has the light one bounce further. When the sum hardly changes any more, a system
-   rests: after 5 to 12 solves on two levels with a sun and a sky (measured).
+   rests: after 2 to 7 passes on two levels with a sun, nine lamps and a sky (measured).
 
 The sun's part of step 1 is dimmed by its shadow (`DirectionalVisibility.h`, 0x1407395F0).
 
