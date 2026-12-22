@@ -178,11 +178,12 @@ An emitter has a clock of its own, a place and rotation that may change, and a l
 +3E0 i32     kind                                             +3E4 colour table    +3E8 curve of the intensity    +3EC of the range
 ```
 
-**Turbulence** (0x1408D48E0, 0x140908AF0, read): a simplex noise in four dimensions, the place and the time, is asked three times, a little later each
-time, for x, y and z. `+33C * time` moves through it, and `+340 * 0.0025` is its scale. The answer times `100 * strength` (+344, over its life by the particle's +1B4) is added to a speed that keeps the
-part +348 of itself from frame to frame. This is not multiplied by the length of a frame. With a +364 other than 0 a point pulls as well
-(0x1408CD5E0, read): it stands by +350 from the emitter, does nothing within +360, and pulls the harder the farther a particle is, up to
-`100 * +368` from +364 on. A +368 below 0 pushes away, and only within +364. 20 effects have it (measured).
+**Turbulence** (0x1408D48E0, 0x140908AF0, read): a simplex noise in four dimensions, the place and the time, is asked three times, a little
+later each time, for x, y and z. `+33C * time` moves through it, and `+340 * 0.0025` is its scale. The answer times `100 * strength` (+344,
+over its life by the particle's +1B4) is added to a speed that keeps the part +348 of itself from frame to frame. Neither this nor the push of
+the wind is multiplied by the length of a frame; ours are, or they would push four times as hard at 240 pictures a second as at 60. With a
++364 other than 0 a point pulls as well (0x1408CD5E0, read): it stands by +350 from the emitter, does nothing within +360, and pulls the harder
+the farther a particle is, up to `100 * +368` from +364 on. A +368 below 0 pushes away, and only within +364. 20 effects have it (measured).
 
 ## 5. The particle
 

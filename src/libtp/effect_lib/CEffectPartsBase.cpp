@@ -1108,7 +1108,28 @@ void CEffectPartsBase::TurnParticle(CParticleStatus& Particle, const CurvePlace&
     }
 }
 
-void CEffectPartsBase::BlowParticle(CParticleStatus& Particle, const CurvePlace& Place, Vector4& Speed) const
+/**
+ * @brief How much a push is kept, and how often a force is added to it, in so many sixtieths of a second.
+ *
+ * Differs from retail on purpose: there the wind and the turbulence push once a frame, however long that is. Its frames are a sixtieth of a
+ * second or longer; with 240 of ours in a second everything would be blown four times as hard. A whole sixtieth gives what retail has.
+ */
+struct PushShare
+{
+    float m_Kept;
+    float m_Times;
+
+    PushShare(float KeptPerFrame, float Seconds) noexcept
+    {
+        static constexpr float kNearlyAll = 0.9999f;
+
+        const float Frames = Seconds * kFramesPerSecond;
+        m_Kept = KeptPerFrame > 0.0f ? std::pow(KeptPerFrame, Frames) : 0.0f;
+        m_Times = KeptPerFrame > 0.0f && KeptPerFrame < kNearlyAll ? (1.0f - m_Kept) / (1.0f - KeptPerFrame) : KeptPerFrame > 0.0f ? Frames : 1.0f;
+    }
+};
+
+void CEffectPartsBase::BlowParticle(CParticleStatus& Particle, const CurvePlace& Place, Vector4& Speed, float Seconds) const
 {
     static constexpr float kLeastShare = 0.4f; // some particles are lighter than others
     static constexpr float kShareSpread = 0.8f;
@@ -1127,7 +1148,8 @@ void CEffectPartsBase::BlowParticle(CParticleStatus& Particle, const CurvePlace&
     const Vector4 Blown = Wind * ((Lightness * kShareSpread + kLeastShare) * Strength);
     const Vector4 Aim = m_Particle.m_bWorld != 0 ? Blown : TransformPoint(m_ToLocal, Blown);
 
-    Particle.m_Push = Particle.m_Push + (Aim - Particle.m_Push) * (Lightness * kPaceSpread + kLeastPace);
+    const PushShare Share(1.0f - (Lightness * kPaceSpread + kLeastPace), Seconds);
+    Particle.m_Push = Particle.m_Push + (Aim - Particle.m_Push) * (1.0f - Share.m_Kept);
     Speed = Speed + Particle.m_Push;
 }
 
@@ -1150,9 +1172,9 @@ Vector4 CEffectPartsBase::GetPull(const Vector4& Position) const noexcept
     return Normalize(Way) * (Part * (m_Emitter.m_PullStrength / Range));
 }
 
-void CEffectPartsBase::PushParticle(CParticleStatus& Particle, const CurvePlace& Place, const Vector4& Position, Vector4& Speed)
+void CEffectPartsBase::PushParticle(CParticleStatus& Particle, const CurvePlace& Place, const Vector4& Position, Vector4& Speed, float Seconds)
 {
-    BlowParticle(Particle, Place, Speed);
+    BlowParticle(Particle, Place, Speed, Seconds);
 
     if (m_Emitter.m_bTurbulence == 0)
     {
@@ -1170,7 +1192,8 @@ void CEffectPartsBase::PushParticle(CParticleStatus& Particle, const CurvePlace&
         Force = Force + GetPull(Position) * kNoiseForce;
     }
 
-    Particle.m_Push = Particle.m_Push * m_Emitter.m_TurbulenceKept + Force;
+    const PushShare Share(m_Emitter.m_TurbulenceKept, Seconds);
+    Particle.m_Push = Particle.m_Push * Share.m_Kept + Force * Share.m_Times;
     Speed = Speed + Particle.m_Push;
 }
 
@@ -1183,7 +1206,7 @@ void CEffectPartsBase::UpdateParticle(CParticleStatus& Particle, float Seconds)
         Vector4 Speed = GetSpeed(Particle, Place, Seconds);
 
         TurnParticle(Particle, Place, Speed, Seconds);
-        PushParticle(Particle, Place, Position, Speed);
+        PushParticle(Particle, Place, Position, Speed, Seconds);
 
         Position = Position + Speed * m_Effect.GetScale() * Seconds;
 

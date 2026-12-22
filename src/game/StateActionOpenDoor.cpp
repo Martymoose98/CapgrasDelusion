@@ -1,5 +1,6 @@
 #include "game/StateActionOpenDoor.h"
 
+#include <cmath>
 #include <string>
 
 #include "game/ActorPlayable.h"
@@ -90,6 +91,21 @@ bool StateActionOpenDoor::GoToPlace(float Seconds)
     return m_Mover.IsGoing();
 }
 
+void StateActionOpenDoor::FollowFloor(float Seconds)
+{
+    static constexpr float kFramesPerSecond = 60.0f;
+    static constexpr float kPart = 0.2f; // of what is left, in a sixtieth of a second
+
+    const CVector Place = m_Player.GetPosition();
+    const CollisionHit Floor = CollisionWorld::GetInstance().CheckFloor(Place, kFloorAbove, kFloorDepth);
+
+    if (Floor.m_bHit)
+    {
+        const float Share = 1.0f - std::pow(1.0f - kPart, Seconds * kFramesPerSecond);
+        m_Player.AddWay({ 0.0f, (Floor.m_Point.m_Y - Place.m_Y) * Share, 0.0f });
+    }
+}
+
 void StateActionOpenDoor::BeginToOpen(void)
 {
     m_Player.PlaceAt(m_Stand, false);
@@ -145,6 +161,11 @@ bool StateActionOpenDoor::Update(float Seconds)
     {
         SetInWorld(true);
         m_bIsBack = true;
+    }
+
+    if (!m_bIsBack)
+    {
+        FollowFloor(Seconds);
     }
 
     return false;

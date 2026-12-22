@@ -3,6 +3,15 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-22 - Eyes that look at you
+
+![The player's face twice: on the left with one white eye, on the right with both irises in their place](journal/2026_12_22_eyes.jpg)
+
+- The shaders of the eyes bend the iris by the way the eyeball looks. They got the way of the whole model, and the iris slid off as soon as a
+  face turned; now each eyeball has its own.
+- After hair that was not drawn, this was the second fault that no message told of. So there is a check now: it goes through all 6,133
+  materials in every pass and lists what their shaders ask for and do not get. What is left of that list comes next.
+
 ## 2026-12-22 - Magic, ladders, doors, and a viewer for the scenes
 
 ![The book in the air beside the player, and a large spear of red signs that it has made](journal/2026_12_22_magic.jpg)
