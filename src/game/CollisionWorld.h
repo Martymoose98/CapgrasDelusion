@@ -78,6 +78,9 @@ struct PlacedCollision
  */
 tp::res::Kpk FindCollision(const tp::res::ResourcePack& Pack);
 
+/** @brief The file with the numbered places of a model, 'CCF', in the .mdvl of a PACK or of one that it needs; see ModelParts. */
+std::span<const uint8_t> FindModelParts(const tp::res::ResourcePack& Pack);
+
 /**
  * @brief The game's side of the collision: it loads and places what belongs to actors and levels, and asks what is in the way. Retail has
  * one object of it, at 0x14116DD90, without type information; the name is ours. The collision manager is at +0x50.

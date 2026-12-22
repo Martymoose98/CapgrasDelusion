@@ -15,8 +15,8 @@ namespace snow
 
 /**
  * @brief Turns a head to what there is to look at. Class name from RTTI (snow::player_neck_controller, by the type of its list of points);
- * +0x6C5D8 of the player. Not built: whom the player speaks to or fights, the camera as something to look at, and the slow start after a
- * script has moved the player (+0x1000, 0x1406B7320).
+ * +0x6C5D8 of the player. Not built: whom the player has locked on to or fights, the camera as something to look at, and the slow start
+ * after a script has moved the player (+0x1000, 0x1406B7320).
  */
 class player_neck_controller
 {
@@ -54,6 +54,9 @@ public:
 
     /** @brief A place that goes before everything else, or no longer. +0xFF2. */
     void SetForcedPoint(const std::optional<tp::K_MATH::CVector>& Place) noexcept { m_ForcedPoint = Place; }
+
+    /** @brief Whom the player talks with goes before everything, or nobody any more. 0x140673BE0 (read), +0x62D60 of the player. */
+    void SetPartner(const CActor* pOther) noexcept { m_Partner = pOther != nullptr ? pOther->GetHandle() : CActor::Handle(); }
 
     /** @brief The book goes before all but a forced point. +0xFF0, the command NeckRotationToWhiteBook. */
     void SetLooksAtBook(bool Value) noexcept { m_bLooksAtBook = Value; }
@@ -124,6 +127,7 @@ private:
     float m_Speed = 1.0f;                             // +0xFEC
     bool m_bLooksAtBook = false;                      // +0xFF0
     std::optional<tp::K_MATH::CVector> m_ForcedPoint; // +0xFF2
+    CActor::Handle m_Partner;                         // ours is here, not in the player
     lerp_parameter<float> m_YawRate;                  // +0x10A0: the rate itself grows slowly
 };
 

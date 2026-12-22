@@ -745,7 +745,11 @@ static void TestLeading(void)
     Person.HandleMessage({ ActorMessage::kTalksWith, &Person, 1 });
     Run(kFrame);
     CHECK(Person.GetSteering().GetCurrent() == nullptr);
+    CHECK(Person.GetHeadLook().IsLed());
     Person.HandleMessage({ ActorMessage::kTalkIsOver, &Person });
+    CHECK(Person.GetHeadLook().GetLast() == &Person && Person.GetHeadLook().IsLed());
+    Person.HandleMessage({ ActorMessage::kTalkEnds });
+    CHECK(Person.GetHeadLook().GetLast() == &Person && !Person.GetHeadLook().IsLed());
     Run(kFrame);
     CHECK(Person.GetSteering().GetCurrent() != nullptr);
 

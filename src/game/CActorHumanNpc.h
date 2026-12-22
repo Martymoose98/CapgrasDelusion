@@ -6,6 +6,7 @@
 
 #include "game/CActorVehicle.h"
 #include "game/CStateScript.h"
+#include "game/HeadLook.h"
 #include "game/ScriptState.h"
 #include "game/ViewCone.h"
 
@@ -54,6 +55,12 @@ public:
 
     int32_t HandleMessage(const ActorMessage& Message) override;
 
+    /**
+     * @brief As high as between their eyes and with the axes of the head, but over their feet. 0x140197710 (read). Retail takes the head's
+     * bone if a model of the new kind has no such place.
+     */
+    tp::K_MATH::CMatrix GetSightPlace(void) const noexcept override;
+
     /** @brief The motion in which they stand when nothing else is asked of them, and the one in which they talk. */
     void SetStanding(int32_t Motion) noexcept { m_Standing = Motion; }
     void SetTalking(int32_t Motion) noexcept { m_Talking = Motion; }
@@ -68,7 +75,7 @@ public:
      * @brief Looks for the player, once a frame. True when they have just been noticed: that is once until they have been lost again, and
      * only if they came through the outer view. 0x140195131 (read).
      */
-    bool LookFor(const CActorModelBase& Player);
+    bool LookFor(const CActor& Player);
 
     /** @brief 372: 0x1401EE3A0 (read). */
     bool HandleStateMessage(const StateMessage& Message) override { return m_Wishes.HandleMessage(Message); }
@@ -92,17 +99,23 @@ public:
     /** @brief From how near the player can speak to them. +0x16DDC, which slot 417 (0x1401EE220) gives. */
     void SetTalkDistance(float Distance) noexcept { m_TalkDistance = Distance; }
 
+    /** @brief Where they look: a talk leads it (0x1401EF2D0), or a script. */
+    HeadLook& GetHeadLook(void) noexcept { return m_HeadLook; }
+
     static constexpr float kShowDistance = 7.5f;      // 0x140B11738
     static constexpr float kFarShowDistance = 30.0f;  // 0x140D4F0B0, for a talk of the kind 2 (0x1404DFAC0)
 
 protected:
+    void AdjustPose(float Seconds) override { m_HeadLook.Turn(Seconds, *this); }
     void OnRemove(void) override;
 
 private:
     static constexpr int32_t kFaceChannel = 1;
 
     void HangTarget(float ShowDistance);
-    bool Sees(const CActorModelBase& Other, const ViewCone& View) const;
+    bool Sees(const CActor& Other, const ViewCone& View) const;
+    void LookAround(void);
+    const CActor* FindNearestSeen(uint32_t Kinds, const ViewCone& View) const;
     void PlayTalkMotion(int32_t Number, int32_t Motion);
     bool IsStanding(void);
     void MoveLips(void);
@@ -113,7 +126,8 @@ private:
     bool m_bIsBusy = false;
     float m_TalkDistance = 0.0f;                                    // +0x16DDC
     bool m_bIsSpokenTo = false;
-
+    HeadLook m_HeadLook;        // +0x15720
+    uint32_t m_LookFrames = 0;  // retail has one count for all, and their numbers set them apart
     ViewCone m_InnerView;       // +0x15550
     ViewCone m_OuterView;       // +0x1555C
     bool m_bHasNoticed = false; // +0x16918

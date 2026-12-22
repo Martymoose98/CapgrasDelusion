@@ -208,14 +208,12 @@ static CActor* FindTalkActor(int32_t Number)
 
 /**
  * @brief Tells the two of a sentence that they talk with each other, and the two from before that it is over. Without a sentence nobody
- * talks any more. 0x1404E38E0 and 0x1404E1B60 (read). The turn of the heads is not built yet, nor is what the player does.
+ * talks any more. 0x1404E38E0 and 0x1404E1B60 (read), and 0x1404E2E70 for the end: retail tells it to everybody whom the talk names, ours
+ * to those who have been in a sentence.
  */
 void CTalkWindow::ShowSpeaking(const TalkSentence* pSentence)
 {
-    if (pSentence != nullptr && pSentence->m_Speaker != TalkSentence::kNobody)
-    {
-        capgras::NotBuilt(0x140673BE0, "that the two who talk turn their heads to each other");
-    }
+    static constexpr int32_t kOnlyLooks = 1;
 
     CActor* const pListener = pSentence != nullptr ? FindTalkActor(pSentence->m_Listener) : nullptr;
     CActor* const pSpeaker = pSentence != nullptr ? FindTalkActor(pSentence->m_Speaker) : nullptr;
@@ -229,7 +227,7 @@ void CTalkWindow::ShowSpeaking(const TalkSentence* pSentence)
 
     if (pOldListener != nullptr && pOldListener != pListener)
     {
-        pOldListener->HandleMessage({ ActorMessage::kTalkIsOver, pOldSpeaker });
+        pOldListener->HandleMessage({ ActorMessage::kTalkIsOver, pOldSpeaker, kOnlyLooks });
     }
 
     if (pOldSpeaker != nullptr && pOldSpeaker != pSpeaker)
@@ -239,16 +237,29 @@ void CTalkWindow::ShowSpeaking(const TalkSentence* pSentence)
 
     if (pListener != nullptr && pListener != pOldListener && pSpeaker != nullptr)
     {
-        pListener->HandleMessage({ ActorMessage::kTalksWith, pSpeaker });
+        pListener->HandleMessage({ ActorMessage::kTalksWith, pSpeaker, kOnlyLooks });
+        m_Told.push_back(pListener->GetHandle());
     }
 
     if (pSpeaker != nullptr && (pSpeaker != pOldSpeaker || pListener != pOldListener))
     {
-        pSpeaker->HandleMessage({ ActorMessage::kTalksWith, pListener, pSentence->m_Speaker == kBook ? 1 : 0 });
+        pSpeaker->HandleMessage({ ActorMessage::kTalksWith, pListener, pSentence->m_Speaker == kBook ? kOnlyLooks : 0 });
+        m_Told.push_back(pSpeaker->GetHandle());
     }
 
     m_Listener = pListener != nullptr ? pListener->GetHandle() : CActor::Handle();
     m_Speaker = pSpeaker != nullptr ? pSpeaker->GetHandle() : CActor::Handle();
+
+    if (pSentence == nullptr)
+    {
+        for (const CActor::Handle& Told : std::exchange(m_Told, {}))
+        {
+            if (CActor* const pActor = CActor::Find(Told))
+            {
+                pActor->HandleMessage({ ActorMessage::kTalkEnds });
+            }
+        }
+    }
 }
 
 /** @brief 0x1404DFF00 and 0x1404DF6A0 (read). While any bit of the pause is set, the player's buttons do nothing (0x1406BCB40, read). */

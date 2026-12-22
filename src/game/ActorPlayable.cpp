@@ -48,6 +48,7 @@ void ActorPlayable::SetSeed(const PlayerSeed& Seed)
     m_HeadBone = FindBone("HEAD");
     m_Neck.SetSpec(&GetRunnerSpec().m_Neck);
     m_Neck.Reset(true);
+    GetPhysics().SetMotionShare(FindBone("RightSheathe"), 1.0f, 0.0f); // until the first action lets it swing
     OnWeaponChange();
     capgras::NotBuilt(0x1406C40A0, "feet that find the ground");
 }
@@ -120,9 +121,51 @@ CMatrix ActorPlayable::GetPartPlace(int32_t Number) const noexcept
     return GetPlaceOfPart(Place, *pPart);
 }
 
+void ActorPlayable::SetWeaponBones(const char* InHand, const char* Away)
+{
+    m_WeaponBones = { InHand != nullptr ? InHand : "", Away != nullptr ? Away : "" };
+}
+
+int32_t ActorPlayable::HandleMessage(const ActorMessage& Message)
+{
+    switch (Message.m_Number)
+    {
+    case ActorMessage::kTalksWith:
+        m_Neck.SetPartner(Message.m_pFrom);
+
+        if (Message.m_Value == 0)
+        {
+            capgras::NotBuilt(0x140548E60, "what the player does with their hands while they speak");
+        }
+
+        return 1;
+
+    case ActorMessage::kTalkEnds:
+        m_Neck.SetPartner(nullptr);
+
+        return 1;
+
+    default:
+        return ActorActionBody::HandleMessage(Message);
+    }
+}
+
+/** @brief The bone that an action wants for the weapon, or else the part of the player. The start of 0x1406BBF20 (read). */
+CMatrix ActorPlayable::GetWeaponBase(void) const noexcept
+{
+    if (!m_WeaponBones)
+    {
+        return GetPartPlace(m_bHasWeaponInHand ? PlayerPart::Number_Hand : PlayerPart::Number_Sheathe);
+    }
+
+    const std::string& Bone = (*m_WeaponBones)[m_bHasWeaponInHand ? 0 : 1];
+
+    return Bone.empty() ? GetMatrix() : GetBonePlace(FindBone(Bone.c_str()));
+}
+
 CMatrix ActorPlayable::GetWeaponPlace(void) const noexcept
 {
-    CMatrix Place = GetPartPlace(m_bHasWeaponInHand ? PlayerPart::Number_Hand : PlayerPart::Number_Sheathe);
+    CMatrix Place = GetWeaponBase();
 
     // 0x1406BC8E0. Not built: how it follows the back in the clothes of the android, while doors are pulled or pushed open (0x1406C4430).
     if (const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen()))
@@ -197,9 +240,7 @@ bool ActorPlayable::ExecuteSecond(float Seconds)
 
 void ActorPlayable::AdjustPose(float Seconds)
 {
-    CMatrix* const pHead = GetMotion().ChangeLocalMatrix(m_HeadBone);
-
-    if (pHead == nullptr)
+    if (m_HeadBone < 0)
     {
         return;
     }
@@ -214,8 +255,7 @@ void ActorPlayable::AdjustPose(float Seconds)
 
     if (m_Neck.IsTurned())
     {
-        // 0x1401599E0 (read): down about the bone's z axis, then to the side about its x axis.
-        *pHead = *pHead * tp::K_MATH::MakeRotationZ(m_Neck.GetPitch()) * tp::K_MATH::MakeRotationX(m_Neck.GetYaw());
+        TurnHead(m_Neck.GetYaw(), m_Neck.GetPitch());
     }
 }
 
@@ -233,6 +273,7 @@ void ActorPlayable::OnActionStart(const char* Name) noexcept
 {
     ActorActionBody::OnActionStart(Name);
     m_Neck.SetLooksAtBook(false);
+    m_WeaponBones.reset();
 
     if (ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook())
     {
