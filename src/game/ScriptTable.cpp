@@ -149,6 +149,14 @@ ScriptTable::ScriptTable(std::span<const uint8_t> File) noexcept
     }
 }
 
+const ScriptArea* ScriptTable::FindArea(std::string_view Name) const noexcept
+{
+    const auto Found = std::find_if(m_Areas.begin(), m_Areas.end(), [Name](const ScriptArea& Area)
+                                    { return std::string_view(Area.m_Name, strnlen(Area.m_Name, sizeof(Area.m_Name))) == Name; });
+
+    return Found != m_Areas.end() ? &*Found : nullptr;
+}
+
 int32_t ScriptTable::FindSheet(std::string_view Name) const noexcept
 {
     const auto Found = std::find_if(m_Sheets.begin(), m_Sheets.end(), [Name](const ScriptSheet& Sheet)
@@ -179,6 +187,13 @@ int32_t ScriptTable::GetInt(int32_t Sheet, int32_t Row, int32_t Column) const no
     const ScriptCell* const pCell = FindCell(Sheet, Row, Column);
 
     return pCell != nullptr ? static_cast<int32_t>(pCell->m_Value) : 0;
+}
+
+bool ScriptTable::IsEmpty(int32_t Sheet, int32_t Row, int32_t Column) const noexcept
+{
+    const ScriptCell* const pCell = FindCell(Sheet, Row, Column);
+
+    return pCell == nullptr || pCell->m_Kind == ScriptCell::Kind::Empty;
 }
 
 float ScriptTable::GetFloat(int32_t Sheet, int32_t Row, int32_t Column) const noexcept

@@ -8,7 +8,9 @@
 
 #include "capgras/ByteRange.h"
 #include "game/ActorPlayable.h"
+#include "game/ActorWhiteBook.h"
 #include "game/PlayerSpec.h"
+#include "game/StatusSpec.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/res/ResourcePack.h"
@@ -48,7 +50,7 @@ struct PlayerSeedPackage
 
 /**
  * @brief Makes the player and takes it through every frame, apart from the other actors. Class name and singleton from RTTI (vtable
- * 0x140AC6588). Not built: the book, and the companions.
+ * 0x140AC6588). Not built: the companions.
  */
 class PlayableManager
 {
@@ -69,10 +71,16 @@ public:
 
     /** @brief 0x14063BD40 (read). */
     bool CreatePlayer(void);
-    void RemovePlayer(void) noexcept { m_Player.reset(); }
+    void RemovePlayer(void) noexcept;
 
     /** @brief 0x14063C440 (read). Null until a map has started. */
     ActorPlayable* GetPlayer(void) const noexcept { return m_Player.get(); }
+
+    /** @brief 0x14063C560 (read): the book that flies along, also while it is not to be seen. Null if its model is not there. */
+    ActorWhiteBook* GetBook(void) const noexcept { return m_Book.get(); }
+
+    /** @brief The player is where the map begins, and the book beside it. Part of 0x14063CD50 (read). */
+    void Begin(void);
 
     /** @brief The row for a name, or null. 0x14063C650 (read). */
     const PlayerSeed* FindSeed(const char* Name) const noexcept;
@@ -80,8 +88,15 @@ public:
     /** @brief The numbers it moves by, or null. Part of 0x1406CCE20 (read). */
     const RunnerSpec* FindRunnerSpec(const PlayerSeed& Seed) const noexcept;
 
+    /** @brief How it takes hits, or null. The same part of it. */
+    const DamageSpec* FindDamageSpec(const PlayerSeed& Seed) const noexcept;
+
+    /** @brief The numbers of its levels, or null. 0x14063C8E0 (read). */
+    const StatusSpec* FindStatusSpec(const PlayerSeed& Seed) const noexcept;
+
     /** @brief The places on a player for weapons and more, those of its clothes first; null for none. Part of 0x1406CCE20 (read). */
     std::array<const PlayerParts*, 2> FindParts(const PlayerSeed& Seed) const noexcept;
+
     /** @brief The option that makes a long run a dash, for whoever is played. */
     void SetDashesByItself(bool Value) noexcept;
 
@@ -100,6 +115,11 @@ public:
     void Finalize(void) noexcept;
 
 private:
+    void CreateBook(void); // 0x14063BEE0 (read)
+
+    /** @brief The rows that belong together. */
+    const PlayerSetup* FindSetup(const PlayerSeed& Seed, const PlayerSpecPackage*& pPackage, capgras::ByteRange& Bytes) const noexcept;
+
     /** @brief The payload of a file of the param PACK, with the bytes that it has to lie in. */
     template <typename T>
     const T* FindPayload(const char* File, capgras::ByteRange& Bytes) const noexcept;
@@ -110,7 +130,9 @@ private:
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Model;
     std::vector<tp::fnd::SharedHandle<tp::res::ResourcePack>> m_Actions;
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_BookModel;
     std::unique_ptr<ActorPlayable> m_Player; // +0x10B0
+    std::unique_ptr<ActorWhiteBook> m_Book;  // +0x10B8
 };
 
 } // namespace snow

@@ -62,9 +62,10 @@ struct GameSaveData
     int32_t m_Unread4F0[4];                      // none
     uint64_t m_Flags[kFlagWords];                // +0x0500
     uint8_t m_Counters[kCounterCount];           // +0x0600
-    int32_t m_Unread700;                         //
-    int32_t m_Unread704;                         // none
-    int32_t m_Unread708;                         //
+    int32_t m_NextStepText;                      // +0x0700: what the player is to do next, in nier_text.txd
+    int32_t m_NextStepItem;                      // +0x0704: what they need for it, none
+    uint8_t m_NextStepItemCount;                 // +0x0708
+    uint8_t m_Unread709[3];                      //
     int32_t m_MediatedQuest;                     // +0x070C
     float m_QuestPlace[2];                       // +0x0710: x and z of the mark on the map
     int32_t m_Unread718[8];                      // none

@@ -5,13 +5,17 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <numbers>
 #include <vector>
 
+#include "game/ActorWhiteBook.h"
 #include "game/CActor.h"
+#include "game/GameProgress.h"
 #include "game/PlayerNeckController.h"
 #include "game/PartPlace.h"
 #include "game/WeaponMan.h"
+#include "libtp/fnd/Hash.h"
 
 using snow::player_neck_controller;
 using tp::K_MATH::CMatrix;
@@ -162,8 +166,147 @@ static void TestWeapons(void)
     CHECK(pPackage->Get(File).empty());
 }
 
+/** @brief The file of the book's numbers, with one set of places. */
+struct BookFile
+{
+    snow::WhiteBookSpecPackage m_Spec;
+    snow::BookLocationSet m_Set;
+    char m_Name[8];
+};
+
+/** @brief Such a pointer counts from where it is itself. */
+template <typename T>
+static void Point(tp::fnd::RelPtr<T>& Pointer, const T& Target)
+{
+    const auto Way = static_cast<int32_t>(reinterpret_cast<const uint8_t*>(&Target) - reinterpret_cast<const uint8_t*>(&Pointer));
+    memcpy(&Pointer, &Way, sizeof(Way));
+}
+
+static void Fill(BookFile& File)
+{
+    memcpy(File.m_Name, "usual", sizeof("usual"));
+    File.m_Spec.m_Radius = 0.7f;
+    File.m_Spec.m_ViewAngle = 2.0f;
+    File.m_Spec.m_SetCount = 1;
+    File.m_Set.m_Name.m_Hash = tp::fnd::HashText(File.m_Name);
+    Point(File.m_Spec.m_DefaultSet, File.m_Name[0]);
+    Point(File.m_Spec.m_Sets, File.m_Set);
+
+    for (snow::BookLocation& Location : File.m_Set.m_ByShooting)
+    {
+        Location = { 0.07f, 0.42f, 1.0f, 1.5f, { 0.8f, 0.8f, -0.2f }, { 0.0f, 1.0f, 0.0f }, 0.0f, 0.0f, 1.0f, 1, 0, {} };
+    }
+}
+
+/** @brief The book in a world where walls are what the test says. */
+class BookWithWalls final : public snow::ActorWhiteBook
+{
+public:
+    bool m_bLeftIsFree = true;
+    bool m_bRightIsFree = true;
+
+protected:
+    bool IsFree(const CVector& Waist, const CVector& Place) const override
+    {
+        return Place.m_X > Waist.m_X ? m_bLeftIsFree : m_bRightIsFree;
+    }
+
+    bool IsInTheWay(const CVector& /*Waist*/, const CVector& /*Place*/) const noexcept override { return false; }
+};
+
+static void Fly(snow::ActorWhiteBook& Book, int32_t Frames)
+{
+    for (int32_t i = 0; i < Frames; ++i)
+    {
+        Book.PrepareExecute(kFrame);
+        Book.Execute(kFrame);
+        Book.UpdateModel(kFrame);
+    }
+}
+
+static void TestBook(void)
+{
+    using Mode = snow::ActorWhiteBook::Mode;
+    using Side = snow::ActorWhiteBook::Side;
+
+    BookFile File = {};
+    Fill(File);
+
+    const CActor Player;
+    BookWithWalls Book;
+    uint8_t& HasBook = GameProgress::GetInstance().GetData().m_bHasWhiteBook;
+    HasBook = 0;
+    Book.SetSpec(&File.m_Spec);
+    Book.OnModelSet();
+    Book.Follow(Player);
+    Fly(Book, 1);
+    CHECK(!Book.IsPresent() && !Book.IsShown() && Book.GetMode() == Mode::Away);
+
+    // It is there from the frame on in which the player has it, and two seconds later at rest in its place.
+    HasBook = 1;
+    Fly(Book, 1);
+    CHECK(Book.IsShown() && Book.GetMode() == Mode::Follows);
+    Fly(Book, 120);
+    CHECK(Book.GetSide() == Side::Left && IsNear(Book.GetPosition(), 0.8f, 0.8f, -0.2f));
+
+    // No room on the left, nor on the right; then on both sides again.
+    Book.m_bLeftIsFree = false;
+    Fly(Book, 180);
+    CHECK(Book.GetSide() == Side::Right && IsNear(Book.GetPosition(), -0.8f, 0.8f, -0.2f));
+    Book.m_bRightIsFree = false;
+    Fly(Book, 180);
+    CHECK(Book.GetSide() == Side::Above && IsNear(Book.GetPosition(), 0.0f, 1.0f, 0.0f));
+    Book.m_bLeftIsFree = Book.m_bRightIsFree = true;
+    Fly(Book, 1);
+    CHECK(Book.GetSide() == Side::Left || Book.GetSide() == Side::Right);
+
+    // A side that has to be kept is kept.
+    Book.SetSide(Side::Left);
+    Book.SetKeepsSide(true);
+    Book.m_bLeftIsFree = false;
+    Fly(Book, 60);
+    CHECK(Book.GetSide() == Side::Left);
+    Book.SetKeepsSide(false);
+    Book.m_bLeftIsFree = true;
+
+    // An action leads it somewhere else, turned round, and lets it go.
+    const snow::BookLocation Ahead = { 0.1f, 0.3f, 0.2f, 1.5f, { 0.0f, 0.5f, 1.0f }, { 0.0f, 0.0f, 0.0f }, 0.0f, 0.0f, 1.0f, 0, 0, {} };
+    Book.Lead(&Ahead, { 0.0f, 2.0f * kQuarterTurn, 0.0f });
+    CHECK(Book.GetMode() == Mode::Acts);
+    Fly(Book, 180);
+    CHECK(IsNear(Book.GetPosition(), 0.0f, 0.5f, 1.0f) && Book.GetMatrix().GetColumn(tp::K_MATH::kForwardColumn).m_Z < -0.99f);
+    Book.Lead(nullptr, {});
+    Fly(Book, 180);
+    CHECK(Book.GetMode() == Mode::Follows && IsNear(Book.GetPosition(), 0.8f, 0.8f, -0.2f));
+
+    // A script goes before the save.
+    Book.ForcePresence(false, false);
+    Fly(Book, 1);
+    CHECK(!Book.IsShown() && Book.GetMode() == Mode::Away);
+    Book.ForcePresence(std::nullopt, false);
+    Fly(Book, 1);
+    CHECK(Book.IsShown());
+    HasBook = 0;
+}
+
+static void TestLinear(void)
+{
+    tp::mot::CLinearNo Value;
+    Value.m_Goal = 1.0f;
+    Value.m_Step = 0.4f;
+    Value.Step(1.0f);
+    CHECK(IsNear(Value.m_Value, 0.4f));
+    Value.Step(2.0f);
+    CHECK(Value.m_Value == 1.0f);
+    Value.m_Goal = -1.0f;
+    Value.Step(0.5f);
+    CHECK(IsNear(Value.m_Value, 0.8f));
+}
+
 int main(void)
 {
+    TestLinear();
+    TestBook();
     TestNeck();
     TestPlaces();
     TestWeapons();

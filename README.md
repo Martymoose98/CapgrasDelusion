@@ -15,13 +15,14 @@ your copy of the game, through the rebuilt engine.
 | logos, "press any button", main menu, difficulty, questions and messages, in nine languages | options, the attract movie |
 | the save file, byte for byte as the game writes it: saving at the mail boxes and "Continue"; ours go into a folder of their own, and the game's is only read | the settings alone, files of earlier versions |
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
-| effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings; lines that people say while the game goes on, with voice and subtitle | talks, and the voices in them |
+| effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings; lines that people say while the game goes on, with voice and subtitle | |
 | the menu's 3D scene, with the same renderer as the maps | |
 | every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, colour curves, depth of field, shafts of light, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky, flames, spray and dust | enemies in it |
 | how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction | steps, blows, and all else that needs the game to run |
 | "New Game", by the game's own scripts: from the title over the player's name into the first map of the story | options, the diary while a map loads |
-| the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, bring people, animals, things and doors into them, and take life from the player who falls | what people do by themselves, talks, fights, quests |
-| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand; the player walks, runs, dashes, turns round, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging; the camera of fights and scenes |
+| talking to people, with voices, choices and what follows from them; information windows, captions | shops, the way people look at each other |
+| the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, bring people, animals, groups of enemies, things and doors into them, and take life from the player who falls | what people and enemies do by themselves, fights, quests, the scenes of the story |
+| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand, the book that flies along; the player walks, runs, dashes, turns round, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging; the camera of fights and scenes |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.
@@ -50,11 +51,13 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/pack_bxon.md](docs/formats/pack_bxon.md) | PACK containers and BXON documents |
 | [docs/atlas.md](docs/atlas.md) | what the 43,183 functions of the program belong to, and how much of each part is rebuilt |
 | [docs/formats/levels.md](docs/formats/levels.md) | levels, how a map is loaded, and what it takes to draw one |
+| [docs/formats/level_cameras.md](docs/formats/level_cameras.md) | the camera rows of every map |
 | [docs/formats/effects.md](docs/formats/effects.md) | `.efd` effects: emitters, particles, and what the levels use of them |
 | [docs/formats/stage_environment.md](docs/formats/stage_environment.md) | sun, shadows, fog and exposure of every map and its areas |
 | [docs/formats/kpk.md](docs/formats/kpk.md) | the packages of the older engine: models, motions, collision, scripts |
 | [docs/formats/collision.md](docs/formats/collision.md) | collision, the older engine's: the files and how the game asks what is in the way |
 | [docs/formats/actions.md](docs/formats/actions.md) | what characters do: lists of commands that play motions and wait for them |
+| [docs/formats/combat.md](docs/formats/combat.md) | fighting: how a blow becomes a hit and a hit damage, the enemies counted, the plan |
 | [docs/formats/scripts.md](docs/formats/scripts.md) | the scripts: which Lua, how a map's script runs, what it waits for, how much there is |
 | [docs/formats/script_tables.md](docs/formats/script_tables.md) | the tables that come with the scripts: points, entrances, places, people, enemies |
 | [docs/formats/motion.md](docs/formats/motion.md) | skeletons and motions, and how they are played |
@@ -65,10 +68,10 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/meshes_materials.md](docs/formats/meshes_materials.md) | `.rmesh` meshes and materials |
 | [docs/formats/asset_catalogue.md](docs/formats/asset_catalogue.md) | every file type in the game, with counts |
 | [docs/formats/sound_banks.md](docs/formats/sound_banks.md) | sound packages, banks, sound in space and Wwise's Vorbis |
-| [docs/companions.md](docs/companions.md) | what goes with the player: the weapon on the back and in the hand, and a head that looks about |
+| [docs/companions.md](docs/companions.md) | what goes with the player: the weapon on the back and in the hand, a head that looks about, the book that flies along |
 | [docs/sound_in_maps.md](docs/sound_in_maps.md) | what a map asks the sound engine for, and from where it is heard |
 | [docs/formats/global_illumination.md](docs/formats/global_illumination.md) | Enlighten's systems and probe sets, lightmap UVs, albedo; how lightmaps and probes are solved |
-| [docs/formats/messages.md](docs/formats/messages.md) | talks, radio, information windows and captions: how much there is, and the files of their texts |
+| [docs/formats/messages.md](docs/formats/messages.md) | talks, radio, information windows and captions: how much there is, the files of their texts, and how each of them goes |
 | [docs/formats/audio_movies_text.md](docs/formats/audio_movies_text.md) | sound, movies and text |
 
 ## Building
@@ -155,7 +158,7 @@ Or a character with its motions; the space bar goes on to the next one. With `--
 capgras --game "<game folder>" --model snow/chara/nier010
 ```
 
-`--effect` starts one of the game's effects at `--place`, by the number that its scripts use, and again whenever it is over:
+`--effect` starts one of the game's effects at `--place`, by its number or its name, and again whenever it is over:
 
 ```
 capgras --game "<game folder>" --view a_mount_field_01 --camera -29,72,-49 --effect 173 --place -29,71,-56

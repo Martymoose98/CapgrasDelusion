@@ -2,11 +2,13 @@
  * @brief Checks of the script machine that need no game files. Ours: the scripts in here are written for the test. A failed check prints
  * its line; the exit code is the number of failures.
  */
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <numbers>
 #include <span>
 #include <string>
@@ -17,10 +19,17 @@
 #include "game/ActionTargets.h"
 #include "game/ActorMan.h"
 #include "game/CActorHumanNpc.h"
+#include "game/CCamera.h"
+#include "game/CFixPositionCamera.h"
 #include "game/CScriptMan.h"
+#include "game/CSnowCamera.h"
+#include "game/EnemyGroups.h"
 #include "game/GameProgress.h"
+#include "game/LevelCameras.h"
 #include "game/ScreenFade.h"
+#include "game/ScriptActors.h"
 #include "game/ScriptCallbacks.h"
+#include "game/ScriptCommands.h"
 #include "game/ScriptManager.h"
 #include "game/ScriptScenes.h"
 #include "game/ScriptTable.h"
@@ -285,6 +294,62 @@ static void TestAreas(void)
     CHECK(!Pipe.Contains({ 0.9f, 2.0f, 3.0f }) && !Pipe.Contains({ 3.0f, 2.6f, 3.0f }));
 }
 
+/** @brief Enemies of a group spread over their area. docs/formats/scripts.md tells of the check against the game. */
+static void TestGroups(void)
+{
+    const auto IsApart = [](const std::vector<CVector>& Places)
+    {
+        for (size_t First = 0; First < Places.size(); ++First)
+        {
+            for (size_t Second = First + 1; Second < Places.size(); ++Second)
+            {
+                if (Places[First] == Places[Second])
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    };
+
+    using Shape = ScriptArea::Shape;
+
+    for (const Shape What : { Shape::Box, Shape::Ball, Shape::Cylinder })
+    {
+        ScriptArea Area = MakeArea(What, true, 1);
+        Area.m_Angle = 1.0f;
+
+        const std::vector<CVector> Places = EnemyGroups::DrawPlaces(Area, 20);
+        CHECK(Places.size() == 20 && IsApart(Places));
+        CHECK(std::all_of(Places.begin(), Places.end(),
+                          [&Area](const CVector& Place)
+                          {
+                              const CVector Raised = { Place.m_X, Area.m_Center.m_Y, Place.m_Z };
+                              return Area.IsReached(Raised, Raised);
+                          }));
+        CHECK(EnemyGroups::DrawPlaces(Area, 1) == std::vector<CVector>{ Area.m_Center } && EnemyGroups::DrawPlaces(Area, 0).empty());
+    }
+
+    // Two kinds in one place share it, the third line has its own.
+    const ScriptArea Here = MakeArea(Shape::Box, true, 1);
+    const ScriptArea There = MakeArea(Shape::Ball, true, 2);
+    const std::vector<EnemyPlace> Places = EnemyGroups::Spread({ { 7, &Here, 2 }, { 8, &Here, 3 }, { 9, &There, 1 } });
+    CHECK(Places.size() == 6 && Places[1].m_Enemy == 7 && Places[2].m_Enemy == 8 && Places[5].m_Enemy == 9);
+    CHECK(Places[0].m_Turn == 0.5f && Places[1].m_Turn == 1.0f && Places[5].m_Turn == 1.0f);
+
+    std::vector<CVector> Shared;
+
+    for (const EnemyPlace& Place : Places)
+    {
+        Shared.push_back(Place.m_Place.GetColumn(tp::K_MATH::kTranslationColumn));
+    }
+
+    CHECK(Shared.back() == There.m_Center);
+    Shared.pop_back();
+    CHECK(IsApart(Shared));
+}
+
 /** @brief The names of all that is to be called now, one behind the other. */
 static std::string TakeAll(Callbacks& Waiting)
 {
@@ -523,7 +588,7 @@ static void TestProgress(void)
     Progress.AddMoney(20000000);
     CHECK(Progress.GetData().m_Money == 9999999);
 
-    CHECK(Progress.GetLife() == Progress.GetMaxLife());
+    CHECK(Progress.GetLife() == 100); // of whoever begins; without the table of the levels more would be possible, in retail too
     Progress.SetLife(-5);
     CHECK(Progress.GetLife() == 0 && Progress.GetData().m_Life[1] != 0);
     Progress.SetLife(1000000);
@@ -621,6 +686,49 @@ static void TestTalk(void)
     Actors.DeleteAll();
 }
 
+/** @brief A script waits until enough of a group are dead. */
+static void TestGroupCallbacks(void)
+{
+    static constexpr int32_t kFirst = 5;
+    static constexpr int32_t kLast = 6;
+
+    ActorMan& Actors = ActorMan::GetInstance();
+    ScriptActors& Known = ScriptActors::GetInstance();
+    Known.Clear();
+    Callbacks& Waiting = Callbacks::GetInstance();
+    Waiting.Clear();
+    const Callbacks::Frame Frame;
+
+    CActor& One = *Actors.Create(ActorMan::ClassNumber::HumanNpc, {});
+    CActor& Two = *Actors.Create(ActorMan::ClassNumber::HumanNpc, {});
+    CActor& Three = *Actors.Create(ActorMan::ClassNumber::HumanNpc, {});
+    Known.Add(One, kFirst);
+    Known.Add(Two, kFirst);
+    Known.Add(Three, kLast);
+    CHECK(Known.Count(kFirst) == 2 && Known.Count(kLast) == 1 && Known.Count(ScriptActors::kNone) == 0);
+
+    Waiting.Add("one left", 1, Kind::ActorsDead, Mode::Once, { 0.0f, kFirst, 1.0f }, Frame);
+    Waiting.Add("none left", 2, Kind::ActorsDead, Mode::Once, { 0.0f, kFirst, 0.0f }, Frame);
+    Waiting.Add("all gone", 3, Kind::GroupsDead, Mode::Once, { 0.0f, kFirst, kLast, 0.0f }, Frame);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting).empty());
+
+    One.Die();
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "one left ");
+
+    Known.Forget(Two);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "none left " && Known.Find(kFirst) == &One);
+
+    Known.Remove(kLast);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "all gone ");
+
+    Known.Clear();
+    Actors.DeleteAll();
+}
+
 static void TestSceneNames(void)
 {
     using Part = ScriptScenes::Kind;
@@ -634,6 +742,104 @@ static void TestSceneNames(void)
     CHECK(ScriptScenes::ReadName("light_7").m_Text == "7" && ScriptScenes::ReadName("light_7").m_Number == 7);
 }
 
+/** @brief Scripts put a camera somewhere, change to it and back; the way there goes by what both look at. */
+static void TestCameraCommands(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+    static constexpr float kEpsilon = 1e-3f;
+
+    class Standing final : public CCamera
+    {
+    public:
+        Standing(void) { m_FieldOfView = 1.0f; }
+        void Calculate(bool, float) override { m_Matrix = MakeOrbit({ 0.0f, 0.0f, 10.0f }, 0.0f, 0.0f, 0.0f, 10.0f); }
+        tp::K_MATH::CVector GetTarget(void) const noexcept override { return { 0.0f, 0.0f, 10.0f }; }
+        float GetDistance(void) const noexcept override { return 10.0f; }
+    };
+
+    const auto Call = [](std::string_view Name, std::initializer_list<float> Arguments)
+    {
+        ScriptCall Made;
+
+        for (const float Argument : Arguments)
+        {
+            Made.m_Arguments.Add(Argument);
+        }
+
+        for (const ScriptCommand& Command : GetCameraCommands())
+        {
+            if (Command.m_pName == Name && Command.m_pFunction != nullptr)
+            {
+                Command.m_pFunction(Made);
+                return true;
+            }
+        }
+
+        return false;
+    };
+
+    const auto IsNear = [](const tp::K_MATH::CVector& Left, const tp::K_MATH::CVector& Right)
+    { return tp::K_MATH::GetLength(Left - Right) < kEpsilon; };
+
+    CameraManager& Cameras = CameraManager::GetInstance();
+    CFixPositionCamera& Fixed = CFixPositionCamera::GetInstance();
+    Standing First;
+    Cameras.Add(First);
+    Cameras.SetActive(First);
+    Cameras.Update(kSeconds);
+    CHECK(IsNear(Cameras.GetState().m_Eye, {}) && IsNear(Cameras.GetState().m_Forward, { 0.0f, 0.0f, 1.0f }));
+
+    // Ten metres to the side, at the same place: nothing is to be seen of it before the change.
+    CHECK(Call("_SetFixedCamera", { -10.0f, 0.0f, 10.0f, 0.0f, 0.0f, 10.0f }));
+    Cameras.Update(kSeconds);
+    CHECK(Cameras.IsActive(First) && IsNear(Cameras.GetState().m_Eye, {}));
+    CHECK(Call("_ChangeCamera", { 1.0f, 2.0f, 0.0f }) && Cameras.IsActive(Fixed));
+
+    // On the way it stays ten metres from what both look at. The other kind goes straight.
+    for (int32_t Frame = 0; Frame < 60; ++Frame)
+    {
+        Cameras.Update(kSeconds);
+    }
+
+    const tp::K_MATH::CVector Middle = Cameras.GetState().m_Eye;
+    CHECK(Middle.m_X < -1.0f && Middle.m_X > -9.0f);
+    CHECK(std::fabs(tp::K_MATH::GetLength(Middle - tp::K_MATH::CVector{ 0.0f, 0.0f, 10.0f }) - 10.0f) < kEpsilon);
+
+    for (int32_t Frame = 0; Frame < 180; ++Frame)
+    {
+        Cameras.Update(kSeconds);
+    }
+
+    CHECK(IsNear(Cameras.GetState().m_Eye, { -10.0f, 0.0f, 10.0f }) && IsNear(Cameras.GetState().m_Forward, { 1.0f, 0.0f, 0.0f }));
+
+    Cameras.SetActive(First, 1.0f, CameraBlend::FromPicture);
+
+    for (int32_t Frame = 0; Frame < 30; ++Frame)
+    {
+        Cameras.Update(kSeconds);
+    }
+
+    const tp::K_MATH::CVector Half = Cameras.GetState().m_Eye;
+    CHECK(Half.m_X < -1.0f && std::fabs(Half.m_Z + Half.m_X) < kEpsilon);
+
+    // Without seconds it is there at once; a camera that is not built changes nothing.
+    CHECK(Call("_ChangeCameraWithLerpParam", { 1.0f, 0.0f, 0.0f, 0.18f, 0.9f, 0.06f }) && Cameras.IsActive(Fixed));
+    Cameras.Update(kSeconds);
+    CHECK(IsNear(Cameras.GetState().m_Eye, { -10.0f, 0.0f, 10.0f }));
+    CHECK(Call("_ChangeCamera", { 4.0f, 0.0f, 0.0f }) && Cameras.IsActive(Fixed));
+
+    // There is no map, and so every row is the usual one, which is for the camera behind the player.
+    CHECK(LevelCameras::GetInstance().GetStatus(3).m_Distance == 6.5f);
+    CHECK(Call("_ChangeCameraStatus", { 3.0f, 0.0f, 0.0f }) && Cameras.IsActive(CSnowCamera::GetInstance()));
+
+    // Nobody is there yet for whom these are.
+    CHECK(Call("_SetPlayerDefaultStatus", {}) && Call("_PlayerRunDisable", {}) && Call("_StartUniqueActorScriptMode", { -1.0f }));
+
+    Cameras.Remove(First);
+    Cameras.Remove(Fixed);
+    Cameras.Remove(CSnowCamera::GetInstance());
+}
+
 int main(void)
 {
     TestValues();
@@ -641,13 +847,16 @@ int main(void)
     TestGaps();
     TestCompiled();
     TestAreas();
+    TestGroups();
     TestCallbacks();
     TestPhase();
     TestActionTargets();
     TestTalk();
+    TestGroupCallbacks();
     TestSceneNames();
     TestProgress();
     TestFade();
+    TestCameraCommands();
 
     printf(s_Failures == 0 ? "all script checks passed\n" : "%d script checks failed\n", s_Failures);
 

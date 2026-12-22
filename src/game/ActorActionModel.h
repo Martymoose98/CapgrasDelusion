@@ -5,7 +5,7 @@
 #include <string>
 
 #include "game/ActionCommands.h"
-#include "game/CActorModelBase.h"
+#include "game/CActorBodyBase.h"
 #include "game/MotionWork.h"
 
 namespace snow
@@ -13,10 +13,10 @@ namespace snow
 
 /**
  * @brief An actor whose doing comes from action files: lists of commands that play motions, wait for them, and change numbers. Class name
- * from RTTI (its functions at 0x140C88478 and, for the actions, at 0x140C88F90), where CActorBodyBase is between it and CActorModelBase.
+ * from RTTI (its functions at 0x140C88478 and, for the actions, at 0x140C88F90).
  * Retail can carry out two actions at once, the second for the upper body; that is not built.
  */
-class ActorActionModel : public CActorModelBase
+class ActorActionModel : public CActorBodyBase
 {
 public:
     explicit ActorActionModel(ActorActionBody& Self) noexcept : m_MotionWork(GetMotion()), m_Commands(Self) {}
@@ -27,6 +27,9 @@ public:
 
     /** @brief Slot 2 of the actions: 0x140677310 (read). False without such an action; the one before then goes on. */
     bool PlayAction(const char* Name) { return m_Commands.Play(Name); }
+
+    /** @brief Slot 4 of the actions: 0x1406775D0 (read at its callers). The motion goes on until another one begins. */
+    void StopAction(void) noexcept { m_Commands.Stop(); }
 
     /** @brief Slot 5 of the actions: 0x140677230 (read). Whether one goes on, or a list of that name does. */
     bool IsActionPlaying(const char* Name = nullptr) const noexcept;

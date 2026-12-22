@@ -26,8 +26,39 @@ void EffectDrawLists::Clear(void) noexcept
 {
     m_Lights.clear();
     m_Models.clear();
+    m_DepthOnly.Clear();
+    m_Solid.Clear();
     m_Blended.Clear();
     m_Distortion.Clear();
+    m_GBuffer.Clear();
+}
+
+EffectDrawList& EffectDrawLists::Choose(const EffectRunKind& Kind) noexcept
+{
+    if (Kind.m_Blend == eft::ParticleRecord::Blend_Add6)
+    {
+        return m_Blended;
+    }
+
+    if (Kind.m_Shader == static_cast<uint32_t>(EffectShader::Distortion))
+    {
+        return m_Distortion;
+    }
+
+    if (IsSolidShader(Kind.m_Shader))
+    {
+        return m_GBuffer;
+    }
+
+    switch (Kind.m_Blend)
+    {
+    case eft::ParticleRecord::Blend_DepthOnly:
+        return m_DepthOnly;
+    case eft::ParticleRecord::Blend_None:
+        return m_Solid;
+    default:
+        return m_Blended;
+    }
 }
 
 } // namespace tp::effect_lib

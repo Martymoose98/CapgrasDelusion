@@ -1,7 +1,6 @@
 #include "game/RadioTexts.h"
 
 #include <array>
-#include <charconv>
 #include <string_view>
 
 #include "capgras/Log.h"
@@ -24,15 +23,6 @@ enum RadioColumn : size_t
     RadioColumn_Text = 11,
     RadioColumn_Count = 12,
 };
-
-template <typename Number>
-static Number ReadColumn(std::string_view Column, Number Missing) noexcept
-{
-    Number Value = Missing;
-    std::from_chars(Column.data(), Column.data() + Column.size(), Value);
-
-    return Value;
-}
 
 bool RadioTexts::Load(const tp::res::ResourcePack& Pack, const char* Name, TextLanguage Language)
 {
@@ -62,15 +52,15 @@ bool RadioTexts::Read(std::string_view Rows)
             Column = TakeTextColumn(Row);
         }
 
-        const int32_t Number = ReadColumn(Columns[RadioColumn_Number], RadioRecord::kNone);
+        const int32_t Number = ReadTextNumber(Columns[RadioColumn_Number], RadioRecord::kNone);
 
         // A row without a number is the next sentence of the one above it.
         if (Number != RadioRecord::kNone)
         {
             pRecord = &m_Records[Number];
             pRecord->m_Number = Number;
-            pRecord->m_Next = ReadColumn(Columns[RadioColumn_Next], RadioRecord::kNone);
-            pRecord->m_Importance = ReadColumn(Columns[RadioColumn_Importance], 0);
+            pRecord->m_Next = ReadTextNumber(Columns[RadioColumn_Next], RadioRecord::kNone);
+            pRecord->m_Importance = ReadTextNumber(Columns[RadioColumn_Importance], 0);
             pRecord->m_Sentences.clear();
         }
 
@@ -81,13 +71,13 @@ bool RadioTexts::Read(std::string_view Rows)
 
         RadioSentence& Sentence = pRecord->m_Sentences.emplace_back();
         Sentence.m_bLastsAsVoice = Columns[RadioColumn_Kind] == "STREAM";
-        Sentence.m_Talker = ReadColumn(Columns[RadioColumn_Talker], Sentence.m_Talker);
-        Sentence.m_Seconds = ReadColumn(Columns[RadioColumn_Seconds], Sentence.m_Seconds);
+        Sentence.m_Talker = ReadTextNumber(Columns[RadioColumn_Talker], Sentence.m_Talker);
+        Sentence.m_Seconds = ReadTextNumber(Columns[RadioColumn_Seconds], Sentence.m_Seconds);
         Sentence.m_Voice = Columns[RadioColumn_Voice];
         Sentence.m_StartCalls = Columns[RadioColumn_StartCalls];
         Sentence.m_EndCalls = Columns[RadioColumn_EndCalls];
         Sentence.m_Text = Columns[RadioColumn_Text];
-        Sentence.m_bIsLeftOut = ReadColumn(Columns[RadioColumn_LeftOut], 0) != 0;
+        Sentence.m_bIsLeftOut = ReadTextNumber(Columns[RadioColumn_LeftOut], 0) != 0;
     }
 
     return pRecord != nullptr;

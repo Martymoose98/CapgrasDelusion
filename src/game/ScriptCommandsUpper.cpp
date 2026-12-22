@@ -8,6 +8,7 @@
 #include "game/CGameTask.h"
 #include "game/CSaveDataMan.h"
 #include "game/CScriptMan.h"
+#include "game/GameDifficult.h"
 #include "game/GameMenus.h"
 #include "game/GameProgress.h"
 #include "game/GameSaveDataManager.h"
@@ -142,6 +143,7 @@ static bool StartTitle(ScriptCall& Call)
             // 0x1404F0DE0: the difficulty belongs to the settings, not to the save file.
             const auto Language = static_cast<uint32_t>(Scripts.GetSettings().m_Language);
             GameSaveDataManager::GetInstance().ChangeSettings(Language).m_Difficulty = Menus.GetTitleDifficulty();
+            snow::GameDifficult::GetInstance().SetLevel(static_cast<snow::GameDifficult::Level>(Menus.GetTitleDifficulty()));
         }
 
         capgras::Log("the title is over; part %d of the game comes next", static_cast<int32_t>(Scripts.GetNextPart()));

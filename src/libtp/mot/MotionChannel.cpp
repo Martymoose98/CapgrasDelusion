@@ -315,6 +315,14 @@ void MotionChannel::SetSpeed(float Speed) noexcept
     }
 }
 
+void MotionChannel::SetLoop(bool Loops) noexcept
+{
+    if (m_Current >= 0)
+    {
+        m_Players[static_cast<size_t>(m_Current)].SetLoop(Loops);
+    }
+}
+
 bool MotionChannel::HasEnded(void) const noexcept
 {
     // Retail looks at the slot even after its motion has stopped.

@@ -1,0 +1,79 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+#include "libtp/fnd/SharedHandle.h"
+#include "libtp/res/ResourcePack.h"
+
+namespace snow
+{
+
+/** @brief What one difficulty changes: factors, but for the last bytes. The names are ours, by who asks (docs/formats/combat.md). */
+struct DifficultParam
+{
+    float m_PlayerLife;    // the full one
+    float m_MagicRecovery; // how fast it comes back
+    float m_Unknown08;     // slot 119 of the player
+
+    /** @brief Enemies that come out of the maps' tables. */
+    struct Enemy
+    {
+        float m_Life;
+        float m_Attack;
+        float m_Endurance;
+    };
+
+    Enemy m_Enemy;     // +0x0C
+    Enemy m_LateEnemy; // +0x18, once a bit of the story is set
+    float m_Unknown24[17];
+    uint8_t m_Unknown68[8]; // switches
+};
+
+static_assert(offsetof(DifficultParam, m_LateEnemy) == 0x18 && offsetof(DifficultParam, m_Unknown68) == 0x68);
+static_assert(sizeof(DifficultParam) == 112);
+
+/** @brief The payload of game_difficult.bxon in param/xon/game_difficult. The type name and id are the file's. */
+struct DifficultParamPackage
+{
+    static constexpr uint32_t kTypeId = 0xE65F0679;
+    static constexpr uint32_t kLevels = 3;
+
+    DifficultParam m_Levels[kLevels];
+    DifficultParam m_Special; // is multiplied on top in one case, 0x1403B3C00, which is not built
+};
+
+/** @brief How hard the game is. Class name and singleton from RTTI; there is one, at 0x142B62AF8. */
+class GameDifficult
+{
+public:
+    /** @brief As the save has it: SystemSaveData::m_Difficulty. */
+    enum class Level : uint32_t
+    {
+        Easy,
+        Normal,
+        Hard,
+    };
+
+    static GameDifficult& GetInstance(void);
+
+    /** @brief 0x14065FE60 (read), when the scene of the game is made. */
+    void LoadFiles(void);
+    bool AreFilesLoading(void) const noexcept { return m_Files && m_Files->IsLoading(); }
+
+    /** @brief In retail everybody asks the save (0x1411FDFA8). */
+    void SetLevel(Level Value) noexcept { m_Level = Value; }
+    Level GetLevel(void) const noexcept { return m_Level; }
+
+    /** @brief The numbers of the level that is chosen: 28 functions from 0x14065F2D0 on (read). Without the file nothing is changed. */
+    const DifficultParam& Get(void) const noexcept;
+
+    /** @brief Lets go of the file, before the PACKs themselves go. Ours. */
+    void Finalize(void) noexcept { m_Files = {}; }
+
+private:
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;
+    Level m_Level = Level::Normal;
+};
+
+} // namespace snow

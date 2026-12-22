@@ -10,12 +10,14 @@
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
 #include "game/FlagPoints.h"
+#include "game/GameDifficult.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
 #include "game/InputManager.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
 #include "game/ResCJFS.h"
+#include "game/ResCTFL.h"
 #include "game/ResKpk.h"
 #include "game/ResLevel.h"
 #include "game/SceneBoot.h"
@@ -152,6 +154,8 @@ bool GameApplication::InitializeSystems(const LaunchParams& Params)
     Resources.RegisterKind("cmpl", &ResCMPL::Create);
     Resources.RegisterKind("cjfs", &ResCJFS::Create);
     Resources.RegisterKind("pakl", &ResPAKL::Create);
+    Resources.RegisterKind("ctf", &ResCTFL::Create);
+    Resources.RegisterKind("ctfl", &ResCTFL::Create);
 
     return Resources.Initialize();
 }
@@ -199,6 +203,11 @@ void GameApplication::RunFrame(void)
     m_Frame.m_DeltaSeconds = std::min(static_cast<float>(Elapsed) / static_cast<float>(Frequency.QuadPart), kLongestFrame);
     m_LastTime = Now.QuadPart;
 
+    if (!m_FrameTimes.empty())
+    {
+        m_Frame.m_DeltaSeconds = std::min(m_FrameTimes[m_FrameTimesUsed++ % m_FrameTimes.size()], kLongestFrame);
+    }
+
     GameLoopTaskManager& Tasks = GameLoopTaskManager::GetInstance();
     Tasks.SystemUpdate();
     Tasks.RunOnBeginFrame(m_Frame);
@@ -234,6 +243,7 @@ void GameApplication::OnFinalize(void)
     }
 
     snow::PlayableManager::GetInstance().Finalize();
+    snow::GameDifficult::GetInstance().Finalize();
     WeaponMan::GetInstance().Finalize();
     FlagPoints::GetInstance().Finalize();
     CSnowCamera::GetInstance().Finalize();

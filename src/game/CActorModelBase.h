@@ -34,6 +34,7 @@ public:
     /** @brief Plays a motion of the model on a channel. 0x140159860 (read), but for its table of blend times. */
     bool Play(int32_t Channel, const tp::mot::MotionOrder& Order);
     ActorMotion& GetMotion(void) noexcept { return m_Motion; }
+    const ActorMotion& GetMotion(void) const noexcept { return m_Motion; }
 
     /** @brief Its hair, belts and cloth. */
     ActorPhysics& GetPhysics(void) noexcept { return m_Physics; }
@@ -73,6 +74,9 @@ public:
     void SetModelOffset(const tp::K_MATH::CVector& Offset) noexcept { m_ModelOffset = Offset; }
 
 protected:
+    /** @brief Whether its own walls and floors are in the way. 0x140353150 for each (read). */
+    void SetCollisionEnabled(bool IsEnabled) noexcept;
+
     /** @brief 255: what a class does to the pose of the motions before it is seen. Swinging bones feel it in the next step. */
     virtual void AdjustPose(float /*Seconds*/) {}
 
