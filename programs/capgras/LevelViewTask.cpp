@@ -4,6 +4,7 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <iterator>
 #include <numbers>
 #include <span>
@@ -35,6 +36,7 @@
 #include "game/PlayableManager.h"
 #include "game/RadioWindow.h"
 #include "game/ScreenFade.h"
+#include "game/ScriptActors.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptEventItem.h"
 #include "game/ScriptSounds.h"
@@ -316,6 +318,29 @@ void LevelViewTask::LogDeeds(void) noexcept
         m_Lives = Lives;
     }
 
+    static constexpr float kPlacesInterval = 2.0f; // seconds
+
+    // How everybody comes nearer, for those that --enemies has put there.
+    if (m_bLogsEnemies && m_PlayedSeconds >= m_NextPlaces)
+    {
+        m_NextPlaces = m_PlayedSeconds + kPlacesInterval;
+        std::string Places;
+
+        for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+        {
+            const auto* const pEnemy = dynamic_cast<const CActorVehicle*>(Actor.get());
+
+            if (pEnemy != nullptr && pEnemy->GetParameters() != nullptr)
+            {
+                char Text[32] = {};
+                snprintf(Text, sizeof(Text), " %.1f", tp::K_MATH::GetLength(pEnemy->GetPosition() - Player.GetPosition()));
+                Places += Text;
+            }
+        }
+
+        capgras::Log("%.2f s: metres to the enemies:%s", m_PlayedSeconds, Places.c_str());
+    }
+
     const int32_t Life = Player.GetParameters() != nullptr ? Player.GetParameters()->GetLife() : 0;
 
     if (Life != m_PlayerLife)
@@ -574,6 +599,15 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
         pPlayer->PlaceAt(Place, true);
         CSnowCamera::GetInstance().Follow(*pPlayer, pPlayer->GetPlayerNumber() == snow::PlayerSeed::kBoy);
         CameraManager::GetInstance().Update(0.0f);
+    }
+
+    if (HasStarted && pPlayer != nullptr)
+    {
+        for (const int32_t Group : std::exchange(m_ModelChoice.m_EnemyGroups, {}))
+        {
+            m_bLogsEnemies = true;
+            ScriptActors::GetInstance().PutGroup(Group);
+        }
     }
 
     if (!m_ModelChoice.m_Call.empty() && HasStarted && pPlayer != nullptr)

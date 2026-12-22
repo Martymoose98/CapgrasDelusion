@@ -8,10 +8,19 @@
 const ActorKind* FindActorKind(std::string_view Model) noexcept
 {
     static constexpr RunnerSpeeds kLeaderSpeeds = { 1.18f, 4.45f, std::numbers::pi_v<float> / 3.0f, 0.17453293f };
+    static constexpr RunnerSpeeds kSmallSpeeds = { 2.5f, 10.0f, std::numbers::pi_v<float> * 235.0f / 180.0f, 0.17453293f };
+    static constexpr RunnerSpeeds kPriestSpeeds = { 2.5f, 5.0f, std::numbers::pi_v<float>, 0.17453293f };
     static constexpr ActorKind kKinds[] = {
         { "MML010", ActorMan::ClassNumber::MachomanLeader, kLeaderSpeeds },
         { "MML011", ActorMan::ClassNumber::MachomanLeader, kLeaderSpeeds },
         { "MML020", ActorMan::ClassNumber::MachomanLeader, kLeaderSpeeds },
+        { "SMS010", ActorMan::ClassNumber::SmallmanSword, kSmallSpeeds },
+        { "SMS020", ActorMan::ClassNumber::SmallmanSword, kSmallSpeeds },
+        { "SMA010", ActorMan::ClassNumber::SmallmanArcher, kSmallSpeeds },
+        { "SMA020", ActorMan::ClassNumber::SmallmanArcher, kSmallSpeeds },
+        { "SMM010", ActorMan::ClassNumber::SmallmanMagic, kSmallSpeeds },
+        { "SMM020", ActorMan::ClassNumber::SmallmanMagic, kSmallSpeeds },
+        { "FMP010", ActorMan::ClassNumber::Priest, kPriestSpeeds },
     };
 
     const auto IsSame = [Model](const ActorKind& Known)

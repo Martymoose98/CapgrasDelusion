@@ -11,10 +11,13 @@ struct ScriptArea;
 /** @brief One line of a map's sheet "enemy_group": so many enemies of one kind in one of the map's places. The name is ours. */
 struct EnemyGroupRow
 {
+    static constexpr int32_t kAnywhere = -1;
+
     int32_t m_Enemy = 0; // its number in the map's sheet "enemy"
     const ScriptArea* m_pArea = nullptr;
     int32_t m_Count = 0;
     float m_Angle = 0.0f; // radians to the left
+    int32_t m_MoveArea = kAnywhere; // the number of the area that they do not leave for long
 };
 
 /** @brief Where one of them comes. */
@@ -23,6 +26,7 @@ struct EnemyPlace
     int32_t m_Enemy = 0;
     tp::K_MATH::CMatrix m_Place;
     float m_Turn = 1.0f; // when it comes: the share of the time that all of its line take
+    int32_t m_MoveArea = EnemyGroupRow::kAnywhere;
 };
 
 /** @brief How a script's groups of enemies spread over a map. The functions stand by themselves in retail; the name is ours. */

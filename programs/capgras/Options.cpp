@@ -321,6 +321,8 @@ const char* Options::GetUsage(void) noexcept
            "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
            "           [--capture-scene <seconds of a scene>,...]: a picture at each, numbered from 1, and then it ends\n"
            "           [--call <function of the map's script>], as soon as that runs\n"
+           "           [--enemies <number>,...]: groups of enemies out of the map's table, at the same time, and how\n"
+           "                    far away they are, every two seconds\n"
            "           [--people]: the log says every ten seconds how the people of the map get on\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
            "                    [,slot1 to ,slot4][,lock][,hunt: goes to the nearest enemy and strikes]_...]\n"
@@ -564,6 +566,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--info")
     {
         return ParseNumbers(Value, m_Info);
+    }
+    else if (Name == "--enemies")
+    {
+        return ParseNumbers(Value, m_Model.m_EnemyGroups);
     }
     else if (Name == "--flags")
     {

@@ -24,6 +24,8 @@ struct EnemyHit
     int32_t m_LastPart = kNoPart;
     int32_t m_BallCount = 0;
     float m_Radius = 0.0f; // of the one ball
+
+    float m_NewBlowAt = -1.0f; // from this frame on it is another blow, though the hit goes on: +0x6C
 };
 
 /**
@@ -38,7 +40,12 @@ public:
     using Hits = std::array<EnemyHit, kHits>;
 
     /** @brief From now on the motion strikes, until it is over. +0x10. */
-    void Start(void) noexcept { m_bIsOn = true; }
+    void Start(void) noexcept
+    {
+        m_bIsOn = true;
+        m_FrameBefore = 0.0f;
+    }
+
     void Stop(void) noexcept { m_bIsOn = false; }
     bool IsOn(void) const noexcept { return m_bIsOn; }
 
@@ -49,5 +56,6 @@ private:
     static void Add(CActorVehicle& Who, const EnemyHit& Hit, uint32_t Blow);
 
     bool m_bIsOn = false;
+    float m_FrameBefore = 0.0f;
     std::array<uint32_t, kHits> m_Blows = {}; // +0x48
 };

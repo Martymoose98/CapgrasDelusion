@@ -180,6 +180,16 @@ reach, and when it does not want to strike, it pauses; otherwise it strikes, or 
 how far and how wide it sees (columns 4 and 5, inferred), how eager it is to run (6; below 0 it does not fight at all) and to strike (7). The chance to strike is the sum of the last two in percent, times
 a factor of the difficulty (0x1402A41F0).
 
+Without a target a shade wanders about, and outside of the area that its row in `enemy_group` names (third column) it forgets the player and runs home, for 3 to 5 s: to where it was put, or to the
+middle of the area if that is outside of it (0x1401E7C80, 0x1401E6190). That is how the waves of the prologue come: they are put far away, and their area is the place of the fight.
+
+Between two blows the large shade waits 150 / ((0.7 to 1.3) * eagerness) seconds, times 1 to 2; the small ones 100 / ((1.2 to 2) * eagerness) and 0.5 to 1.5 more.
+
+**The small shades** have sizes and speeds in common (0x14022A0B0) and the same thoughts as the large one, each with something of its own:
+
+- With a sword (`CStateBattle_SMS`, 0x1402FA840): six blows, which reach 2, 1.5, 4, 4, 2.5 and 1 m, each times 0.8 to 1.2. Of those that reach the player the dice choose. Every hit that costs life makes it flinch.
+- With a bow (`CStateBattle_SMA`) and with magic (`CStateBattle_SMM`): within 25 m they throw, from further than 15 m away they may come nearer, and whoever is within 2 m gets one blow with what they hold (motion 68).
+
 **When the player is hit** (0x1406C7B90). The action that is on says what a hit may do, with 14 bits (command 131, `DamageHitStatus`): whether it meets at all, takes life or guard, lets the
 player reel lightly, middling or heavily, throws or pushes. The class `snow::StateActionDamage` then plays an action that it finds by name (0x14058A220):
 

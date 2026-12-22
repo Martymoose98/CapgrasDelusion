@@ -60,6 +60,7 @@ struct ModelChoice
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
     bool m_bDashesByItself = false;    // whoever runs for some seconds
     std::string m_Call;                // a function of the map's script, called once when that is ready; empty: none
+    std::vector<int32_t> m_EnemyGroups; // of the map's table, put there at the same time
     bool m_bWatchesPeople = false;     // the log says how the people of the map get on
     bool m_bMovesPlayer = false;       // then m_Place is where the player goes when the script is ready
     std::string m_Effect;              // its number or name; it is at m_Place, again and again
@@ -227,6 +228,8 @@ private:
     const char* m_pDeed = nullptr; // what the player did in the frame before, with m_Hands
     size_t m_HitCount = 0;         // and how many hits there were
     int32_t m_PlayerLife = 0;      // the player's, when it was last told
+    bool m_bLogsEnemies = false;   // and how far away they are, every
+    float m_NextPlaces = 0.0f;     // few seconds
     std::string m_Lives;           // and what life was left to the enemies
     CActor::Handle m_Model; // the character that is shown, one of ActorMan's
     int32_t m_Motion = -1;  // what it does

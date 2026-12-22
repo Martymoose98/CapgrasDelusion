@@ -30,7 +30,7 @@ int32_t CActorVehicle::FindNumber(MotionNumber Number)
         "_dm_damageL^b^die_01",   "_dm_blow^f_01",          "_dm_blowDamage^f_01",   "_dm_damageL^f^lo_01",
         "_dm_blowDamage^f^re_01", "_dm_damageL^f^die_01",   "_dm_blow^f_02",         "_dm_blowDamage^f_02",
         "_dm_damageL^b^lo_01",    "_dm_blowDamage^f^re_02", "_dm_damageL^b^die_01",  "_dm_die_01",
-        "_dm_die_02",
+        "_dm_die_02",             "",
     };
     static_assert(std::size(kNames) == static_cast<size_t>(MotionNumber::Count));
 
@@ -44,7 +44,8 @@ int32_t CActorVehicle::FindNumber(MotionNumber Number)
 
     if (!Known)
     {
-        Known = GetMotion().Find(kNames[Index]);
+        const char* const pOwn = GetOwnMotionName(Number);
+        Known = GetMotion().Find(pOwn != nullptr ? pOwn : kNames[Index]);
     }
 
     return *Known;
@@ -158,7 +159,7 @@ bool CActorVehicle::ExecuteFourth(float Seconds)
 
     m_Steering.Execute(Seconds);
 
-    if (GetCaviaShare() * kLooksEach <= Seconds && !IsInMoveArea())
+    if (GetCaviaShare() * kLooksEach <= Seconds && !IsInMoveArea() && !IsNearTarget())
     {
         StateMessages::GetInstance().Send(StateMessage::kOutside, *this, *this);
     }
