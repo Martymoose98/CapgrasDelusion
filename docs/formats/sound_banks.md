@@ -197,6 +197,44 @@ volume, counts for all sounds below it, whether it mixes or not.
 - 13 buses send a copy to auxiliary buses, which carry the reverbs, at -6 to -30 dB.
 - 5 buses take back the volume of another one while something plays in them, by up to 96 dB, and for a second after that (0x14099c7d0).
 
+## Sound in space
+
+How much of it there is (measured, of 23,222 sounds): 10,870 are heard from a place, 9,561 of them with one channel and 781 with two; 292
+only get quieter with distance; 16 are moved between the speakers by hand. They share 264 attenuations (type 14, 0x140A07900):
+
+```
+u8 cone            the game has none
+i8 which curve     seven: volume, two for sends, low pass, high pass, spread, focus; -1 for none
+u8 count           curves: u8 scale, u16 points, each f32 distance, f32 height, u32 shape of the way to the next
+u16 count          curves over values of the game: none
+```
+
+All have a volume curve, 94 a low pass, 40 a high pass, 121 a spread and one a focus. It ends at 100 m for 204 of them, at 200 m for 50, and
+nowhere beyond 300 m.
+
+- **Distance** is that from the object to the listener. Volume curves have the scale of volumes and are turned into factors when they are
+  read. The filters of distance and of the buses do not add up: the stronger one counts (0x14097E470).
+- **Panning** (0x1409A0F80) has no height. The speakers lie on a circle: 45 degrees to the front, 90 to the sides, 135 to the back, or 112.5
+  where there is only one pair behind. With two speakers there are two more behind, and what they get goes to the front one of their side
+  (0x14099DFA0). A sound in one place goes to the two speakers it lies between, by the inverse of their directions, its power shared out.
+- **Spread**, 0 to 100, makes a cloud of points out of each channel: as a point, or all around the listener. Each point is panned by itself
+  and the powers are added (0x1409A4BF0). The channels of a sound with several lie side by side over the whole circle; focus draws them
+  together. Without spread all channels are at one place.
+- **By hand** (0x1409A01A0): right and front, from 0 to 100, and how much of what is in the middle goes to a middle speaker. For the game's
+  sounds of one channel that is usually nothing, so they go to both sides at -3 dB.
+- A sound can be **partly** in space: the rest goes the way of sounds that are not (property 71; one container, 40 percent).
+- A new place is reached over a tick of 21 ms, like a new volume.
+- **Importance** falls with the distance, by 10 at the end of the volume curve for all but six nodes (0x1409C6340), and a sound that the
+  distance has made too quiet falls silent like others.
+- The engine sets three **values of the game** by itself, which other curves follow: the distance (six delays use it, half a second at
+  100 m), and the height of the direction (one volume). 0x1409CE1D0.
+- One sound moves along a **path** of its own (type 5 of the positions). There are no cones, no directions of the sound itself.
+
+Checked against the game's own functions in an emulator: the panning of sounds with one, two and six channels on two, six and eight
+speakers, in 840 cases of place, spread and focus, is the same within 0.00004, mostly within 0.000001; what is set by hand, distances and
+angles are equal. All 282 attenuations, read and followed by the game's code at 40 distances each, give the same volumes, filters and
+spreads within 0.0000002 of the whole range.
+
 ## Effects
 
 What the game's banks use (measured): 85 settings for RoomVerb, 69 for the Matrix Reverb, 29 for the parametric equaliser, 15 for the meter,
@@ -252,5 +290,5 @@ Checked: five of the title's files decode to the same samples as ffmpeg makes of
 - Modulators: other shapes of waves, envelopes that end, settings that change. The game's banks have none.
 - Reading long files piece by piece: ours has a whole file in memory while it is heard, and decodes it bit by bit.
 - Music: segments that lead from one piece to another, short pieces on a trigger, playlists by chance. The game's banks have none.
-- 3D positions, attenuation and panning.
-- The voices' table in `SoundParam`, and the effects' flags.
+- Space: cones, obstruction, several listeners or places, headphones. The game uses none of them.
+- The effects' flags in `SoundParam`. The voices' table and what a map asks for: [sound_in_maps.md](../sound_in_maps.md).

@@ -18,6 +18,7 @@
 #include <random>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #define ZSTD_STATIC_LINKING_ONLY // ZSTD_estimateDStreamSize
@@ -26,6 +27,7 @@
 #include "cgl/collision/CgoData.h"
 #include "cgl/collision/CollisionManager.h"
 #include "cgl/collision/Volumes.h"
+#include "game/ActorActionBody.h"
 #include "game/ActorMan.h"
 #include "game/BgManager.h"
 #include "game/CActor.h"
@@ -39,6 +41,9 @@
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/LevelWorkID.h"
+#include "game/PlayerInput.h"
+#include "game/PathSounds.h"
+#include "game/ScriptCommands.h"
 #include "game/ScriptTable.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
@@ -49,6 +54,7 @@
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/SafeHandle.h"
 #include "libtp/fnd/Text.h"
+#include "libtp/fwk/ActionCommandExecutor.h"
 #include "libtp/fwk/ActorManager.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/gx/MaterialInstance.h"
@@ -69,6 +75,7 @@
 #include "libtp/xon/Bxon.h"
 #include "wwise/AkVorbisDecoder.h"
 #include "wwise/CAkAction.h"
+#include "wwise/CAkAttenuation.h"
 #include "wwise/CAkAudioLibIndex.h"
 #include "wwise/CAkCompressorFX.h"
 #include "wwise/CAkContainers.h"
@@ -77,6 +84,7 @@
 #include "wwise/CAkFDNReverbFX.h"
 #include "wwise/CAkGuitarDistortionFX.h"
 #include "wwise/CAkLEngine.h"
+#include "wwise/CAkListener.h"
 #include "wwise/CAkMeterFX.h"
 #include "wwise/CAkModulator.h"
 #include "wwise/CAkMusicRenderer.h"
@@ -84,6 +92,7 @@
 #include "wwise/CAkParameterEQFX.h"
 #include "wwise/CAkPeakLimiterFX.h"
 #include "wwise/CAkPlayingMgr.h"
+#include "wwise/CAkPath.h"
 #include "wwise/CAkRTPCMgr.h"
 #include "wwise/CAkRegistryMgr.h"
 #include "wwise/CAkRoomVerbFX.h"
@@ -1214,15 +1223,16 @@ static void TestSoundBuses(void)
     static constexpr float kHalfPower = 0.70710678f;
     static constexpr float kTolerance = 0.0001f;
 
-    const AkMixMatrix Mono = AkGetMixMatrix(AkSpeakers_Mono, AkSpeakers_Stereo);
+    const AkMixMatrix Mono = AkGetMixMatrix(AkSpeakers_Mono, AkSpeakers_Stereo, 0.0f);
     CHECK(std::abs(Mono.m_Gains[0][0] - kHalfPower) < kTolerance && Mono.m_Gains[0][0] == Mono.m_Gains[0][1]);
     const AkMixMatrix Middle = AkGetMixMatrix(AkSpeakers_Mono, AkSpeakers_7_1, 0.5f);
     CHECK(Middle.m_Gains[0][0] == 0.5f && Middle.m_Gains[0][1] == 0.5f && std::abs(Middle.m_Gains[0][2] - kHalfPower) < kTolerance);
 
     // Front, middle, low, sides: the low one is left out, the sides go to the front, and back as they are.
-    const AkMixMatrix Down = AkGetMixMatrix(AkSpeakers_5_1, AkSpeakers_Stereo);
+    const AkMixMatrix Down = AkGetMixMatrix(AkSpeakers_5_1, AkSpeakers_Stereo, 0.0f);
     CHECK(Down.m_Gains[0][0] == 1.0f && Down.m_Gains[2][1] > 0.7f && Down.m_Gains[3][0] == 0.0f && Down.m_Gains[4][1] == 0.0f);
-    CHECK(std::abs(Down.m_Gains[4][0] - kHalfPower) < kTolerance && AkGetMixMatrix(AkSpeakers_7_1, AkSpeakers_5_1).m_Gains[4][4] == 1.0f);
+    CHECK(std::abs(Down.m_Gains[4][0] - kHalfPower) < kTolerance);
+    CHECK(AkGetMixMatrix(AkSpeakers_7_1, AkSpeakers_5_1, 0.0f).m_Gains[4][4] == 1.0f);
 
     // The master 1 with an effect; below it 2, which only has a volume, and 3, which mixes and sends to the auxiliary bus 4. 2 lowers 3.
     enum Id : uint32_t
@@ -1291,7 +1301,8 @@ static void TestSoundBuses(void)
     std::vector<float> Output(size_t{ kAkFramesPerTick } * kAkOutputChannels);
 
     // At half its volume through 2, a tenth of it through 4, both twice as loud through the master's effect.
-    Engine.Mix(Find(Mixing), Input.data(), AkSpeakers_Mono, 0, kAkFramesPerTick, 1.0f, 0.0f);
+    const AkMixMatrix Straight = AkGetMixMatrix(AkSpeakers_Mono, CAkLEngine::GetSpeakers(Find(Mixing)), 0.0f);
+    Engine.Mix(Find(Mixing), Input.data(), Straight, Straight, 0, kAkFramesPerTick);
     Engine.Perform(Output.data(), { Values, kAkInvalidGameObject, 0 });
     CHECK(std::abs(Output[0] - kHalfPower * 1.2f) < kTolerance && Output[0] == Output[2047] && Engine.GetBusCount() == 3);
 
@@ -1388,6 +1399,256 @@ static void TestSoundLimits(void)
     Play(4, 8, 50.0f);
     Play(4, 8, 50.0f);
     CHECK(!First->WasStopped() && Play(4, 7, 50.0f) != nullptr && First->WasStopped());
+}
+
+/** @brief Sounds in space: which speaker a place is heard from, what the distance takes away, and what the engine tells its curves. */
+static void TestSoundSpace(void)
+{
+    static constexpr float kTolerance = 0.0001f;
+    static constexpr float kNearly = 0.03f; // what the engine's polynomials leave over in a neighbour, as a gain
+    static constexpr float kAll = 100.0f;
+
+    const auto GetPower = [](const AkMixMatrix& Matrix)
+    {
+        float Power = 0.0f;
+
+        for (const auto& Row : Matrix.m_Gains)
+        {
+            Power = std::accumulate(std::begin(Row), std::end(Row), Power, [](float Sum, float Gain) { return Sum + Gain * Gain; });
+        }
+
+        return Power;
+    };
+
+    // In the order of the speakers' bits: left, right, middle, low, back left and right, left and right side.
+    const auto Pan = [](const AkVector& Place, const AkSpaceSettings& Settings)
+    { return AkGetSpaceMatrix(AkSpeakers_Mono, AkSpeakers_7_1, Place, Settings); };
+
+    const AkMixMatrix Front = Pan({ 0.0f, 0.0f, 3.0f }, {});
+    CHECK(std::abs(Front.m_Gains[0][0] - Front.m_Gains[0][1]) < kTolerance && std::abs(GetPower(Front) - 1.0f) < kTolerance);
+    CHECK(Pan({ 0.0f, 0.0f, 3.0f }, { 0.0f, 0.0f, 1.0f }).m_Gains[0][2] > 1.0f - kNearly);
+    CHECK(Pan({ 5.0f, 0.0f, 0.0f }, {}).m_Gains[0][7] > 1.0f - kNearly && Pan({ -5.0f, 0.0f, 0.0f }, {}).m_Gains[0][6] > 1.0f - kNearly);
+    CHECK(std::abs(Pan({ 0.0f, 0.0f, -2.0f }, {}).m_Gains[0][4] - std::numbers::sqrt2_v<float> / 2.0f) < kNearly);
+
+    // Two speakers hear what is at the side and behind it from that side alone. The height does not matter.
+    const AkMixMatrix Side = AkGetSpaceMatrix(AkSpeakers_Mono, AkSpeakers_Stereo, { 2.0f, 0.0f, -1.0f }, {});
+    CHECK(Side.m_Gains[0][0] < kTolerance && std::abs(Side.m_Gains[0][1] - 1.0f) < kTolerance);
+
+    // What is spread all around is as loud everywhere, wherever it is; one channel of two stays on its side.
+    for (const AkVector& Place : { AkVector{ 4.0f, 1.0f, 2.0f }, AkVector{ -1.0f, 0.0f, -7.0f } })
+    {
+        const AkMixMatrix Around = Pan(Place, { kAll });
+        const AkMixMatrix Both = AkGetSpaceMatrix(AkSpeakers_Stereo, AkSpeakers_Stereo, { 0.0f, 0.0f, 1.0f }, { kAll });
+        CHECK(std::abs(GetPower(Around) - 1.0f) < kTolerance && Around.m_Gains[0][0] > 0.2f && Around.m_Gains[0][4] > 0.2f);
+        CHECK(std::abs(GetPower(Both) - 1.0f) < kTolerance && Both.m_Gains[0][0] > 0.6f && Both.m_Gains[1][1] > 0.6f);
+    }
+
+    // By hand: all the way to the right, halfway to the back.
+    const AkMixMatrix Hand = AkGetBalanceMatrix(AkSpeakers_Mono, AkSpeakers_5_1, { 1.0f, 0.5f, 0.0f });
+    CHECK(Hand.m_Gains[0][0] == 0.0f && std::abs(Hand.m_Gains[0][1] - Hand.m_Gains[0][5]) < kTolerance);
+    CHECK(std::abs(GetPower(Hand) - 1.0f) < kTolerance);
+
+    // A listener at (1, 0, 0) that looks along +X has +Z on its left.
+    CAkListener Listener(AkTransform{ { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 1.0f, 0.0f, 0.0f } });
+    const AkVector Left = Listener.GetPlace({ 1.0f, 0.0f, 4.0f });
+    CHECK(Left == (AkVector{ -4.0f, 0.0f, 0.0f }) && CAkListener::GetDistance(Left) == 4.0f);
+    CHECK(std::abs(CAkListener::GetAzimuth(Left) + 90.0f) < 0.5f);
+    CHECK(std::abs(CAkListener::GetElevation({ 0.0f, 9.0f, 0.0f }) - 90.0f) < 0.001f);
+
+    // A way of two seconds and back.
+    const std::vector<AkPathVertex> Vertices = { { { 0.0f, 0.0f, 0.0f }, 210 }, { { 10.0f, 0.0f, 0.0f }, 0 } };
+    CHECK(std::abs(CAkPath(Vertices, true, 5).GetPosition(10).m_X - 5.0f) < kTolerance);
+    CHECK(CAkPath(Vertices, true, 5).GetPosition(15).m_X == 10.0f && CAkPath(Vertices, true, 5).GetPosition(16).m_X == 0.0f);
+    CHECK(CAkPath(Vertices, false, 5).GetPosition(90).m_X == 10.0f);
+
+    // An attenuation: silent at 100 m, half way there at 50; the low pass has a curve of its own, the spread none.
+    enum Id : uint32_t
+    {
+        Falling = 9,
+        Emitter = 20,
+        DistanceValue = 30,
+    };
+
+    static constexpr uint32_t kLinear = 4;
+    SoundRecord Curves;
+    Curves.Put<uint8_t>(0);
+
+    for (const int8_t Table : std::initializer_list<int8_t>{ 0, 0, 0, 1, -1, -1, -1 })
+    {
+        Curves.Put(Table);
+    }
+
+    Curves.Put<uint8_t>(2).Put<uint8_t>(AkCurveScaling_Volume).Put<uint16_t>(2);
+    Curves.Put(0.0f).Put(0.0f).Put(kLinear).Put(100.0f).Put(-1.0f).Put(kLinear);
+    Curves.Put<uint8_t>(AkCurveScaling_None).Put<uint16_t>(2);
+    Curves.Put(0.0f).Put(0.0f).Put(kLinear).Put(100.0f).Put(80.0f).Put(kLinear).Put<uint16_t>(0);
+
+    CAkAttenuation Attenuation(Falling);
+    AkRecordReader Reader(Curves.GetBytes());
+    CHECK(Attenuation.SetInitialValues(Reader) && Attenuation.GetRadius() == 100.0f);
+    CHECK(std::abs(Attenuation.Get(AkAttenuationCurve::Volume, 50.0f, 1.0f) - 0.5f) < kTolerance);
+    CHECK(Attenuation.Get(AkAttenuationCurve::LowPass, 25.0f, 0.0f) == 20.0f && !Attenuation.Has(AkAttenuationCurve::Spread));
+
+    // A node in space, with that attenuation, that counts less the farther it is away.
+    static constexpr uint8_t kInSpace = 3;
+    static constexpr uint8_t kPositionWithAttenuation = 9;
+    static constexpr uint8_t kPriorityFollowsDistance = 2;
+    SoundRecord Node;
+    Node.Put<uint8_t>(0).Put<uint8_t>(0).Put<uint8_t>(0).Put(0u).Put(0u).Put(kPriorityFollowsDistance);
+    Node.Put<uint8_t>(1).Put<uint8_t>(AkPropId_AttenuationId).Put<uint32_t>(Falling).Put<uint8_t>(0);
+    Node.Put(kInSpace).Put(kPositionWithAttenuation).Put<uint8_t>(0);
+    Node.Put<uint8_t>(0).Put<uint8_t>(1).Put<uint16_t>(0).Put<uint8_t>(0).Put<uint8_t>(0);
+    Node.Put<uint8_t>(0).Put<uint8_t>(0).Put<uint16_t>(0).Put(0u);
+
+    CAkAudioLibIndex Index;
+    Node.AddTo<CAkActorMixer>(Index, 1);
+    const CAkParameterNodeBase& Mixer = *Index.m_Nodes.Find(1);
+    const AkSoundPlacing Placing = Mixer.GetPlacing();
+    CHECK(Placing.m_AttenuationId == Falling && Placing.m_SpaceShare == 1.0f && Placing.m_Balance.m_Right == 0.5f);
+    CHECK(Placing.m_pPositioning->m_Spatialization == AkSpatialization::Position && Placing.m_pPositioning->m_bIsAttenuated);
+
+    CAkRegistryMgr Registry;
+    Registry.RegisterObject(Emitter, "emitter");
+    const std::shared_ptr<CAkRegisteredObj> Object = Registry.Find(Emitter);
+    AkTransform Transform;
+    Transform.m_Position = { 0.0f, 0.0f, 50.0f };
+    Object->SetTransform(Transform);
+    CHECK(std::abs(AkGetRadiusShare(Placing, &Attenuation, Object.get(), CAkListener()) - 0.5f) < kTolerance);
+
+    CAkRTPCMgr Values;
+    CHECK(Mixer.GetPriority({ Values, Emitter, 0 }, 0.5f) == 45.0f && Mixer.GetPriority({ Values, Emitter, 0 }, 7.0f) == 40.0f);
+
+    Values.SetBuiltIn(DistanceValue, AkBuiltInParam::Distance);
+    Values.SetPlace(Emitter, { 3.0f, 0.0f, 4.0f }, 0);
+    CHECK(Values.GetValue(DistanceValue, Emitter, 0) == 5.0f && Values.GetValue(DistanceValue, Emitter + 1, 0) == 0.0f);
+    Values.RemoveObject(Emitter);
+    CHECK(Values.GetValue(DistanceValue, Emitter, 0) == 0.0f);
+
+    // And heard: half as loud at half the distance, in both ears; then at the right side.
+    auto Media = std::make_shared<CountingMedia>(100000);
+    Media->Finish();
+    AkPlayParams Params;
+    Params.m_Cause.m_pObject = Object;
+    CAkPBI Sound(Mixer, std::make_unique<CAkFileSource>(Media, 1), AkSoundParams(), Params);
+    Sound.SetAttenuation(&Attenuation);
+    CAkLEngine Engine([](const AkFxSlot&) { return nullptr; });
+    std::vector<float> Output(size_t{ kAkFramesPerTick } * kAkOutputChannels);
+
+    // The source's second channel is all ones; without a spread both channels come from the same place.
+    Transform.m_Position = { 80.0f, 0.0f, 0.0f };
+    Object->SetTransform(Transform);
+    CHECK(Sound.Render(Engine, 1, Values, CAkListener()));
+    Engine.Perform(Output.data(), { Values, kAkInvalidGameObject, 1 });
+    const bool IsOnRight = std::all_of(Output.begin(), Output.end(), [&Output, Index = 0](float Sample) mutable
+                                       { return Index++ % 2 != 0 || std::abs(Sample) < 0.0001f; });
+    CHECK(IsOnRight && Output[1] > 0.0f);
+}
+
+/** @brief Calls one of the scripts' commands about sound with numbers. */
+static int32_t CallSoundCommand(std::string_view Name, std::initializer_list<double> Numbers)
+{
+    const std::span<const ScriptCommand> Commands = GetSoundCommands();
+    const auto Found = std::find_if(Commands.begin(), Commands.end(), [Name](const ScriptCommand& Entry) { return Entry.m_pName == Name; });
+
+    CHECK(Found != Commands.end());
+
+    if (Found == Commands.end())
+    {
+        return 0;
+    }
+
+    ScriptCall Call;
+
+    for (const double Number : Numbers)
+    {
+        Call.m_Arguments.m_Values[Call.m_Arguments.m_Count++].SetNumber(Number);
+    }
+
+    Found->m_pFunction(Call);
+
+    return Call.m_Answers.m_Count != 0 ? Call.m_Answers[0].GetInt() : 0;
+}
+
+/** @brief What scripts are told about the music, which they are told without sound as well. */
+static void TestSoundCommands(void)
+{
+    CHECK(CallSoundCommand("_GetPlayBgm", {}) == -1);
+    CallSoundCommand("_PlayBgmSetVolume", { 100026, 0.8, 0, 0, 5, 1, 5, 0, 5, 0, 5 });
+    CHECK(CallSoundCommand("_GetPlayBgm", {}) == 100026);
+    CallSoundCommand("_PlayBgm", { 100120, 1, 0 });
+    CHECK(CallSoundCommand("_GetPlayBgm", {}) == 100120);
+    CallSoundCommand("_StopBgm", { 1 });
+    CHECK(CallSoundCommand("_GetPlayBgm", {}) == -1);
+
+    CHECK(CallSoundCommand("_IsAutomataBgmMode", { 0 }) == 0);
+    CallSoundCommand("_SetAutomataBgmMode", { 1 });
+    CHECK(CallSoundCommand("_IsAutomataBgmMode", { 0 }) == 1);
+    CallSoundCommand("_SetAutomataBgmMode", { 0 });
+
+    // Slots and lines that are not there, and nobody who could play them.
+    CallSoundCommand("_PlaySe", { 88001, 8, 1, 0 });
+    CallSoundCommand("_PlaySe3D", { 88001, -1, 1, 0, 1, 2, 3 });
+    CallSoundCommand("_StopSe", { 9, 0 });
+    CallSoundCommand("_StartPathSound", { 1, 88097, 3 });
+    CallSoundCommand("_StopPathSound", { 0, -1 });
+}
+
+/** @brief A point of a file with lines, and the numbers of its neighbours behind it. */
+static void AppendPathPoint(std::vector<uint8_t>& File, uint32_t Index, tp::K_MATH::CVector Position, int32_t Number,
+                            std::initializer_list<uint32_t> Neighbours)
+{
+    const auto Append = [&File](const auto& Value)
+    {
+        const auto* const pBytes = reinterpret_cast<const uint8_t*>(&Value);
+        File.insert(File.end(), pBytes, pBytes + sizeof(Value));
+    };
+
+    const uint32_t Offset = static_cast<uint32_t>(File.size());
+    memcpy(File.data() + 2 * sizeof(uint32_t) + Index * sizeof(uint32_t), &Offset, sizeof(Offset));
+
+    Append(Position);
+    Append(1.5f);
+    Append(Number);
+    Append(static_cast<uint32_t>(Neighbours.size()));
+
+    for (const uint32_t Neighbour : Neighbours)
+    {
+        Append(Neighbour);
+    }
+}
+
+/** @brief Lines that sounds lie along: a brook of three stretches that parts in two, and another line that has nothing to do with it. */
+static void TestSoundPaths(void)
+{
+    static constexpr uint32_t kPointCount = 6;
+
+    std::vector<uint8_t> File(2 * sizeof(uint32_t) + kPointCount * sizeof(uint32_t));
+    memcpy(File.data(), "CPFd", 4);
+    memcpy(File.data() + sizeof(uint32_t), &kPointCount, sizeof(kPointCount));
+    AppendPathPoint(File, 0, { 0.0f, 0.0f, 0.0f }, 1, { 1 });
+    AppendPathPoint(File, 1, { 10.0f, 0.0f, 0.0f }, 0, { 0, 2, 3 });
+    AppendPathPoint(File, 2, { 10.0f, 0.0f, 10.0f }, 0, { 1 });
+    AppendPathPoint(File, 3, { 20.0f, 0.0f, 0.0f }, 0, { 1 });
+    AppendPathPoint(File, 4, { 0.0f, 0.0f, 1.0f }, 2, { 5 });
+    AppendPathPoint(File, 5, { 10.0f, 0.0f, 1.0f }, 0, { 4 });
+
+    const PathGraph Graph = PathGraph::Read(File);
+    const tp::K_MATH::CVector Listener = { 4.0f, 3.0f, 0.0f };
+    const std::vector<PathGraph::Stretch> Two = Graph.FindNearest(1, Listener, 2);
+    CHECK(Two.size() == 2 && Two[0].m_Points == std::pair(0u, 1u) && Two[0].m_Distance == 3.0f && Two[0].m_Nearest.m_X == 4.0f);
+    CHECK(Two.size() == 2 && Two[1].m_Nearest.m_X == 10.0f && Two[1].m_Nearest.m_Z == 0.0f);
+    CHECK(Graph.FindNearest(1, Listener, 9).size() == 3 && Graph.FindNearest(2, Listener, 9).size() == 1);
+    CHECK(Graph.FindNearest(3, Listener, 9).empty() && !Graph.HasLine(3) && Graph.HasLine(2));
+
+    // A file that ends too early, a neighbour that is not there, and something else altogether.
+    CHECK(PathGraph::Read(std::span<const uint8_t>(File).first(File.size() - 1)).IsEmpty());
+    std::vector<uint8_t> Wrong = File;
+    Wrong.back() = kPointCount;
+    Wrong[Wrong.size() - sizeof(uint32_t)] = kPointCount;
+    CHECK(PathGraph::Read(Wrong).IsEmpty());
+    Wrong = File;
+    Wrong[3] = 'b';
+    CHECK(PathGraph::Read(Wrong).IsEmpty() && PathGraph::Read({}).IsEmpty());
 }
 
 /** @brief Records as a bank has them, and how objects are held. */
@@ -4774,6 +5035,16 @@ static void TestActor(void)
     // Over the edge there is no floor, and it stays where it is.
     Walker->SetPosition({ 30.0f, 1.0f, 0.0f });
     CHECK(!Walker->PutOnFloor(5.0f, false, 0.1f) && Walker->GetPosition().m_Y == 1.0f);
+    Walker->SetWay({ 0.0f, -0.5f, 0.0f });
+    CHECK(!Walker->CollideWithLevel(kSeconds, 0) && Walker->IsInAir() && Walker->GetWay().m_Y == -0.5f);
+    Walker->ApplyWay();
+
+    // A way that leads through the floor ends on it.
+    Walker->SetPosition({ 2.0f, 0.3f, 0.0f });
+    Walker->SetWay({ 0.4f, -0.8f, 0.0f });
+    CHECK(Walker->CollideWithLevel(kSeconds, 0) && !Walker->IsInAir());
+    Walker->ApplyWay();
+    CHECK(std::fabs(Walker->GetPosition().m_Y) < 1e-4f && Walker->GetPosition().m_X > 2.1f && Walker->GetPosition().m_X < 2.2f);
 
     Walker.reset();
     CHECK(CActor::Find(Which) == nullptr);
@@ -4809,6 +5080,340 @@ static void TestActorMan(void)
     CHECK(CActor::Find(Second) == nullptr && Actors.GetActors().empty());
 }
 
+/** @brief A .bact file, put together from lists of commands. Its texts, lists and commands lie one behind the other. */
+class ActionFile
+{
+public:
+    using Command = std::vector<uint8_t>;
+
+    /** @brief The bytes of a command's fields; a text becomes a pointer to one. */
+    template <typename... T>
+    static Command Make(uint32_t Type, T... Fields)
+    {
+        Command Bytes(sizeof(Type));
+        memcpy(Bytes.data(), &Type, sizeof(Type));
+        (Append(Bytes, &Fields, sizeof(Fields)), ...);
+
+        return Bytes;
+    }
+
+    void Add(const char* Name, std::vector<Command> Commands) { m_Lists[tp::fnd::HashText(Name)] = { Name, std::move(Commands) }; }
+
+    std::vector<uint8_t> Write(void) const
+    {
+        static constexpr uint32_t kHeaderSize = 20;
+        static constexpr uint32_t kVersion = 3;
+
+        std::vector<uint8_t> File = { 'B', 'X', 'O', 'N' };
+        const auto Put = [&File](auto Value) { Append(File, &Value, sizeof(Value)); };
+        const auto Point = [&File](size_t From) // from there to the end
+        {
+            const int32_t Way = static_cast<int32_t>(File.size() - From);
+            memcpy(File.data() + From, &Way, sizeof(Way));
+        };
+
+        Put(kVersion);
+        Put(tp::fwk::ActionCommandParam::kTypeId);
+        Put(uint32_t{});
+        Put(static_cast<int32_t>(kHeaderSize - 16 + sizeof(uint32_t))); // over the type's name, which is empty
+        Point(12);
+        Put(uint32_t{});
+        Put(static_cast<uint32_t>(m_Lists.size()));
+        Put(static_cast<int32_t>(sizeof(int32_t)));
+
+        const size_t First = File.size();
+        File.resize(First + m_Lists.size() * sizeof(tp::fwk::ActionCommandList));
+        size_t At = First;
+
+        for (const auto& [Hash, List] : m_Lists)
+        {
+            const uint32_t Count = static_cast<uint32_t>(List.m_Commands.size());
+            memcpy(File.data() + At, &Hash, sizeof(Hash));
+            memcpy(File.data() + At + 16, &Count, sizeof(Count));
+            Point(At + 4);
+            Append(File, List.m_Name.c_str(), List.m_Name.size() + 1);
+            Point(At + 20);
+
+            const size_t Pointers = File.size();
+            File.resize(Pointers + Count * sizeof(int32_t));
+
+            for (uint32_t Index = 0; Index < Count; ++Index)
+            {
+                Point(Pointers + Index * sizeof(int32_t));
+                Append(File, List.m_Commands[Index].data(), List.m_Commands[Index].size());
+            }
+
+            At += sizeof(tp::fwk::ActionCommandList);
+        }
+
+        return File;
+    }
+
+private:
+    struct List
+    {
+        std::string m_Name;
+        std::vector<Command> m_Commands;
+    };
+
+    static void Append(std::vector<uint8_t>& Bytes, const void* pBytes, size_t Count)
+    {
+        Bytes.insert(Bytes.end(), static_cast<const uint8_t*>(pBytes), static_cast<const uint8_t*>(pBytes) + Count);
+    }
+
+    std::map<uint32_t, List> m_Lists;
+};
+
+/** @brief Commands for a test: write down a number, call a list, wait for so long. */
+enum TestCommand : uint32_t
+{
+    TestCommand_Note,
+    TestCommand_Call,
+    TestCommand_Wait,
+    kTestCommands,
+};
+
+static std::vector<uint32_t> s_Notes;
+
+static std::unique_ptr<tp::fwk::ResActionCommand> LoadActions(const std::vector<uint8_t>& File)
+{
+    auto Loaded = std::make_unique<tp::fwk::ResActionCommand>();
+    Loaded->SetHeader(tp::fnd::HashTextPtr("test.bact"), File);
+    Loaded->Init();
+
+    return Loaded;
+}
+
+static void TestActionCommands(void)
+{
+    using tp::fwk::ActionCommand;
+    using tp::fwk::ActionCommandExecutorBase;
+
+    static const ActionCommandExecutorBase::Handler kHandlers[kTestCommands] = {
+        [](ActionCommandExecutorBase&, const ActionCommand& Command) { s_Notes.push_back((&Command.m_Type)[1]); },
+        [](ActionCommandExecutorBase& Executor, const ActionCommand& Command) { Executor.Call((&Command.m_Type)[1]); },
+        [](ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+        {
+            if (Executor.GetListTime() < Command.As<std::pair<uint32_t, float>>().second)
+            {
+                Executor.Wait();
+            }
+        },
+    };
+
+    const auto Note = [](uint32_t Number) { return ActionFile::Make(TestCommand_Note, Number); };
+    const auto Call = [](const char* Name) { return ActionFile::Make(TestCommand_Call, tp::fnd::HashText(Name)); };
+
+    ActionFile Common;
+    Common.Add("run", { Note(1), Call("inner"), Note(4), ActionFile::Make(TestCommand_Wait, 0.5f), Note(5) });
+    Common.Add("inner", { Note(2), ActionFile::Make(TestCommand_Wait, 0.25f), Note(3) });
+    Common.Add("endless", { Note(9), Call("endless") });
+    ActionFile Own;
+    Own.Add("inner", { Note(7) });
+
+    const std::vector<uint8_t> CommonBytes = Common.Write();
+    const std::vector<uint8_t> OwnBytes = Own.Write();
+    const auto CommonFile = LoadActions(CommonBytes);
+    const auto OwnFile = LoadActions(OwnBytes);
+    CHECK(CommonFile->GetParam() != nullptr && CommonFile->Find(tp::fnd::HashText("inner")) != nullptr);
+    CHECK(OwnFile->Find(tp::fnd::HashText("run")) == nullptr);
+
+    // What need not wait is done at once, in the list that is called too; the caller goes on when that one is over.
+    ActionCommandExecutorBase Executor(kHandlers);
+    Executor.AddFile(*CommonFile);
+    s_Notes.clear();
+    CHECK(!Executor.Play("walk") && Executor.Play("run") && s_Notes == std::vector<uint32_t>({ 1, 2 }));
+    CHECK(strcmp(Executor.GetListName(), "inner") == 0 && !Executor.Update(0.125f) && s_Notes.size() == 2);
+    CHECK(!Executor.Update(0.125f) && s_Notes == std::vector<uint32_t>({ 1, 2, 3, 4 }) && strcmp(Executor.GetListName(), "run") == 0);
+    CHECK(Executor.Update(0.5f) && s_Notes.back() == 5 && !Executor.IsPlaying());
+
+    // A list of the file that came last wins, and one that calls itself comes to an end.
+    Executor.AddFile(*OwnFile);
+    s_Notes.clear();
+    CHECK(Executor.Play("run") && s_Notes == std::vector<uint32_t>({ 1, 7, 4 }));
+    CHECK(Executor.Play("endless") && !Executor.IsPlaying() && s_Notes.back() == 9);
+
+    // Damaged: cut off anywhere, the file has nothing, or at least nothing that reaches past its end.
+    for (size_t Size = 0; Size < CommonBytes.size(); Size += 4)
+    {
+        LoadActions({ CommonBytes.begin(), CommonBytes.begin() + static_cast<ptrdiff_t>(Size) });
+    }
+}
+
+static void TestTurnByCamera(void)
+{
+    using tp::K_MATH::CVector;
+
+    // Straight on, up in the picture is where the camera looks, and right is its right.
+    const tp::K_MATH::CMatrix Ahead;
+    CHECK(IsNear(snow::TurnByCamera(Ahead, { 0.0f, 1.0f }), { 0.0f, 0.0f, 1.0f }));
+    CHECK(IsNear(snow::TurnByCamera(Ahead, { 0.5f, 0.0f }), { -0.5f, 0.0f, 0.0f }));
+    CHECK(IsNear(snow::TurnByCamera(Ahead, { 0.04f, 0.0f }), CVector()));
+
+    // Looking down or up changes nothing, and in a corner it is not longer.
+    static constexpr float kSteep = 1.2f;
+    const CVector Down = snow::TurnByCamera(tp::K_MATH::MakeRotationX(kSteep), { 1.0f, 1.0f });
+    const CVector Up = snow::TurnByCamera(tp::K_MATH::MakeRotationX(-kSteep), { 1.0f, 1.0f });
+    CHECK(IsNear(Down, Up) && IsNear(tp::K_MATH::GetLength(Down), 1.0f) && Down.m_X < 0.0f && Down.m_Z > 0.0f);
+}
+
+/** @brief The sticks and the button of the game, out of the devices. */
+static void TestPlayerInput(void)
+{
+    using tp::hid::KeyCode;
+
+    InputManager Manager;
+    tp::hid::Keyboard::KeySet Keys;
+    std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads;
+    const PlayerInput& Input = Manager.GetPlayerInput();
+    Manager.Update(Keys, {}, Pads, true);
+
+    // Two keys are a corner of the stick; with the walking key it is a small way out.
+    Keys.set(static_cast<size_t>(KeyCode::W));
+    Keys.set(static_cast<size_t>(KeyCode::D));
+    Keys.set(static_cast<size_t>(KeyCode::Space));
+    Manager.Update(Keys, {}, Pads, true);
+    CHECK(IsNear(Input.m_Move.m_X, sqrtf(0.5f)) && IsNear(Input.m_Move.m_Y, sqrtf(0.5f)) && Input.m_bJumpPressed);
+    Keys.reset(static_cast<size_t>(KeyCode::D));
+    Keys.set(static_cast<size_t>(KeyCode::Alt));
+    Manager.Update(Keys, {}, Pads, true);
+    CHECK(Input.m_Move.m_X == 0.0f && Input.m_Move.m_Y > 0.1f && Input.m_Move.m_Y < 0.5f && !Input.m_bJumpPressed);
+
+    // The pad's stick is all the way out a little before its rim.
+    static constexpr int32_t kNearRim = 31000;
+    Keys.reset();
+    Pads[0].m_bIsConnected = true;
+    Pads[0].m_Buttons = tp::hid::PAD_A;
+    Pads[0].m_LeftStickX = -kNearRim;
+    Pads[0].m_RightStickX = kNearRim;
+    Manager.Update(Keys, {}, Pads, true);
+    CHECK(Input.m_Move.m_X == -1.0f && Input.m_Look.m_X > 0.5f && Input.m_bJumpPressed);
+
+    Manager.Update(Keys, {}, Pads, false);
+    CHECK(Input.m_Move.m_X == 0.0f && Input.m_Look.m_X == 0.0f && !Input.m_bJumpPressed);
+}
+
+/** @brief Numbers to move by, near those of the game. */
+static std::unique_ptr<snow::RunnerSpec> MakeRunnerSpec(void)
+{
+    auto Spec = std::make_unique<snow::RunnerSpec>();
+    memset(Spec.get(), 0, sizeof(*Spec));
+    Spec->m_WaistHeight = 1.0f;
+    Spec->m_Radius = 0.5f;
+    Spec->m_Gravity = 5.0f;
+    Spec->m_StopTime = 0.075f;
+    Spec->m_HighFall = 8.0f;
+
+    for (snow::MoveStage* const pStage : { &Spec->m_Walk, static_cast<snow::MoveStage*>(&Spec->m_Run) })
+    {
+        pStage->m_Speed = 1.0f;
+        pStage->m_Acceleration = 60.0f;
+        pStage->m_Braking = 60.0f;
+        pStage->m_TurnSpeed = 10.0f;
+        pStage->m_StickLength = 0.1f;
+    }
+
+    Spec->m_Run.m_Speed = 6.0f;
+    Spec->m_Run.m_StickLength = 0.85f;
+    Spec->m_Jump = { 16.0f, 1.0f, 60.0f, 60.0f, 1.0f, 1.0f, 1.0f, snow::SpeedDirection::ByStick, {}, 0.1f };
+    Spec->m_SecondJump = { 12.0f, 1.0f, 60.0f, 60.0f, 1.0f, 1.0f, 1.0f, snow::SpeedDirection::ByStick, {}, 0.3f };
+
+    return Spec;
+}
+
+/** @brief Somebody on a square of twenty metres, with a stick and a button, without a model and without actions. */
+static void TestPlayerMoves(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+
+    class Walker final : public snow::ActorActionBody
+    {
+    public:
+        bool m_bJumps = false;
+
+        bool IsJumpPressed(void) const noexcept override { return m_bJumps; }
+
+        void Go(int32_t Frames)
+        {
+            for (int32_t Frame = 0; Frame < Frames; ++Frame)
+            {
+                PrepareExecute(kSeconds);
+                Execute(kSeconds);
+                UpdateModel(kSeconds);
+                m_bJumps = false;
+            }
+        }
+    };
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(20.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+
+    const std::unique_ptr<snow::RunnerSpec> Spec = MakeRunnerSpec();
+    auto Who = std::make_unique<Walker>();
+    Who->SetRunnerSpec(*Spec);
+    Who->PlaceAt({}, true);
+    Who->Go(3);
+    CHECK(!Who->IsInAir() && Who->GetController().m_Mode == snow::MoveMode::Stand && IsNear(Who->GetPosition(), {}));
+
+    // The stick a little out walks, all the way out runs, in both cases at the speed of the numbers after a moment.
+    Who->SetStick({ 0.0f, 0.0f, 0.5f });
+    Who->Go(30);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Walk && IsNear(tp::K_MATH::GetLength(Who->GetSpeedVector()), 1.0f));
+    Who->SetStick({ 0.0f, 0.0f, 1.0f });
+    Who->Go(30);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Run && IsNear(tp::K_MATH::GetLength(Who->GetSpeedVector()), 6.0f));
+    CHECK(IsNear(Who->GetLastWay().m_Z, 6.0f * kSeconds) && Who->GetPosition().m_Y == 0.0f);
+
+    // It turns to where the stick points, not at once, and walks on in that direction.
+    Who->SetStick({ 1.0f, 0.0f, 0.0f });
+    Who->Go(1);
+    CHECK(Who->GetMatrix().GetColumn(tp::K_MATH::kForwardColumn).m_Z > 0.5f);
+    Who->Go(40);
+    CHECK(Who->GetMatrix().GetColumn(tp::K_MATH::kForwardColumn).m_X > 0.999f && Who->GetLastWay().m_X > 0.09f);
+
+    // Let go, it stands after a moment.
+    Who->SetStick({});
+    Who->Go(20);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Stand && tp::K_MATH::GetLength(Who->GetLastWay()) < 0.001f);
+
+    // A jump goes up, comes down where it began, and can be repeated once in the air, but no more.
+    Who->m_bJumps = true;
+    Who->Go(1);
+    float Highest = 0.0f;
+    int32_t Frames = 0;
+
+    for (; Frames < 120 && (Frames < 5 || Who->IsInAir()); ++Frames)
+    {
+        Who->Go(1);
+        Highest = std::max(Highest, Who->GetPosition().m_Y);
+    }
+
+    // The floor's height comes out of a ray, so it is not exactly the square's.
+    CHECK(Highest > 2.0f && Highest < 3.0f && Frames > 30 && Frames < 60 && std::fabs(Who->GetPosition().m_Y) < 1e-4f);
+    Who->Go(10);
+    Who->m_bJumps = true;
+    Who->Go(25);
+    CHECK(Who->IsInAir());
+    Who->m_bJumps = true;
+    Who->Go(2);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::SecondJump && Who->GetRiseSpeed() > 5.0f);
+    Who->Go(25);
+    Who->m_bJumps = true;
+    Who->Go(2);
+    CHECK(Who->GetController().m_JumpCount == 2 && Who->GetRiseSpeed() < 5.0f);
+
+    // Over the edge it falls.
+    Who->Go(120);
+    Who->SetStick({ 1.0f, 0.0f, 0.0f });
+    Who->Go(150);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Fall && Who->GetPosition().m_Y < -1.0f && Who->GetController().m_bFallsDeep);
+
+    Who.reset();
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
 int main(void)
 {
     TestHash();
@@ -4842,6 +5447,9 @@ int main(void)
     TestSoundSource();
     TestSoundBuses();
     TestSoundLimits();
+    TestSoundSpace();
+    TestSoundPaths();
+    TestSoundCommands();
     TestReverbs();
     TestRoomVerb();
     TestReverbChannels();
@@ -4881,6 +5489,10 @@ int main(void)
     TestScriptTable();
     TestActor();
     TestActorMan();
+    TestActionCommands();
+    TestTurnByCamera();
+    TestPlayerInput();
+    TestPlayerMoves();
     TestSpotLight();
     TestStageEnvironment();
     TestLocalSkyLight();

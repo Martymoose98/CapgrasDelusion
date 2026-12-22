@@ -11,9 +11,11 @@
 #include "capgras/ByteRange.h"
 #include "capgras/Log.h"
 #include "game/AssetManager.h"
+#include "game/CAudioMan.h"
 #include "game/CLightMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/ScriptCallbacks.h"
+#include "game/SnowEffectMan.h"
 #include "libtp/fnd/Text.h"
 #include "libtp/gx/Skylight.h"
 #include "libtp/xon/ResXon.h"
@@ -328,12 +330,20 @@ void BgManager::AddRecord(uint8_t Group, const LevelRecord& Record)
     }
 
     case LevelRecordType::Effect:
-        capgras::NotBuilt(0x140356C30, "SnowEffectMan, which keeps the effects of a level");
+        SnowEffectMan::GetInstance().AddLevelEffect(static_cast<const LevelEffect&>(Record));
         break;
 
     case LevelRecordType::Sound:
-        capgras::NotBuilt(0x1403C90A0, "CAudioMan's list of the sounds that come from places in a level");
+    {
+        const auto& Source = static_cast<const LevelSound&>(Record);
+
+        if (!CAudioMan::GetInstance().AddEnvironmentSound(Source.m_Number, Source.m_Position, Source.m_Volume))
+        {
+            capgras::Log("a level has more than %zu sounds in places", CAudioMan::kMaxEnvironmentSounds);
+        }
+
         break;
+    }
 
     case LevelRecordType::EventBox:
     {

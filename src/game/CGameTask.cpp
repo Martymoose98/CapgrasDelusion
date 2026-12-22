@@ -7,11 +7,16 @@
 #include "game/ActorMan.h"
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
+#include "game/CAudioMan.h"
 #include "game/CLightMan.h"
 #include "game/CScriptMan.h"
+#include "game/CSnowCamera.h"
 #include "game/EnvironmentAreas.h"
+#include "game/GroundMaterials.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
+#include "game/ScriptSounds.h"
+#include "game/SnowEffectMan.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/StageWind.h"
 #include "game/WindAreaSettingMan.h"
@@ -37,7 +42,7 @@ void CGameTask::LoadMap(const char* Name, std::optional<int32_t> Entrance)
 static bool AreFilesLoading(void)
 {
     return StageEnvironmentManager::GetInstance().IsLoading() || snow::WindAreaSettingMan::GetInstance().IsLoading() ||
-           snow::app_physics_bone_manager::GetInstance().IsLoading();
+           snow::app_physics_bone_manager::GetInstance().IsLoading() || CSnowCamera::GetInstance().AreFilesLoading();
 }
 
 void CGameTask::Update(float DeltaSeconds)
@@ -72,12 +77,16 @@ void CGameTask::Update(float DeltaSeconds)
         if (m_Entrance)
         {
             snow::PlayableManager::GetInstance().LoadFiles();
+            CSnowCamera::GetInstance().LoadFiles();
+            snow::GroundMaterials::GetInstance().LoadFiles();
 
             if (!CScriptMan::GetInstance().IsRunningPhases())
             {
                 CScriptMan::GetInstance().Load(m_MapName.c_str());
             }
         }
+
+        ScriptSounds::GetInstance().LoadFiles();
 
         capgras::NotBuilt(0x1400720C0, "AppSceneEnvironmentManager's part of loading a map: sky and clouds");
         m_Step = Step::LevelLoaded;
@@ -108,7 +117,8 @@ void CGameTask::Update(float DeltaSeconds)
 
             capgras::NotBuilt(0x1403F5130, "making scene nodes of CLightMan's lights");
             capgras::NotBuilt(0x14041AEF0, "CScriptMan's part of loading a map: characters and objects");
-            capgras::NotBuilt(0x14070F8A0, "loading the weapons and the map's effects");
+            capgras::NotBuilt(0x14070F8A0, "loading the weapons");
+            SnowEffectMan::GetInstance().Load(m_MapName.c_str());
 
             if (m_Entrance)
             {
@@ -122,7 +132,8 @@ void CGameTask::Update(float DeltaSeconds)
 
     case Step::MeshesLoaded:
         // Where retail waits for the meshes was not seen; it does without those that are not there.
-        if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading())
+        if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading() &&
+            !SnowEffectMan::GetInstance().IsLoading() && !ScriptSounds::GetInstance().IsLoading())
         {
             BeginMap();
             m_Step = Step::MapLeft;
@@ -132,7 +143,11 @@ void CGameTask::Update(float DeltaSeconds)
 
     case Step::MapLeft:
         capgras::NotBuilt(0x14070D9B0, "CGameTask::Update: all of a frame of the game but its actors");
+        Players.SetInput(m_PlayerInput);
         UpdateActors(DeltaSeconds);
+        SnowEffectMan::GetInstance().Update(DeltaSeconds);
+        UpdateCamera(DeltaSeconds);
+        ScriptSounds::GetInstance().Update(CAudioMan::GetInstance().GetListenerPosition());
 
         if (m_bIsEndRequested)
         {
@@ -156,11 +171,16 @@ void CGameTask::BeginMap(void)
 
     BgManager::GetInstance().PlaceCollision();
     CLightMan::GetInstance().SetAllGroupsOn();
+    SnowEffectMan::GetInstance().StartUngrouped();
 
     if (m_Entrance)
     {
         PlacePlayer();
     }
+
+    // 0x140415710 (read): the level's sounds, then the script goes on.
+    CAudioMan::GetInstance().BeginMap();
+    ScriptSounds::GetInstance().BeginMap(m_MapName);
 }
 
 /** @brief What 0x14070F310, 0x140414AE0 and 0x14070FDE0 (read) do for the player. */
@@ -188,6 +208,22 @@ void CGameTask::PlacePlayer(void)
     }
 
     Players.GetPlayer()->PlaceAt(Place, true);
+
+    CSnowCamera& Camera = CSnowCamera::GetInstance();
+    Camera.Follow(*Players.GetPlayer(), Players.GetPlayer()->GetPlayerNumber() == snow::PlayerSeed::kBoy);
+    CameraManager::GetInstance().Add(Camera);
+    CameraManager::GetInstance().SetActive(Camera);
+    CameraManager::GetInstance().Update();
+}
+
+/** @brief At the end of 0x14070D9B0 (read), where retail names it UpdateGameCamera. */
+void CGameTask::UpdateCamera(float DeltaSeconds)
+{
+    if (snow::PlayableManager::GetInstance().GetPlayer() != nullptr)
+    {
+        CSnowCamera::GetInstance().Turn(m_PlayerInput, DeltaSeconds);
+        CameraManager::GetInstance().Update();
+    }
 }
 
 void CGameTask::UpdateActors(float DeltaSeconds)
@@ -203,6 +239,16 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     Actors.Execute(DeltaSeconds);
     Actors.Update(DeltaSeconds);
     StageWind::GetInstance().Update(DeltaSeconds);
+
+    for (const std::unique_ptr<CActor>& Actor : Actors.GetActors())
+    {
+        Actor->UpdateSound();
+    }
+
+    if (snow::ActorPlayable* const pPlayer = Players.GetPlayer())
+    {
+        pPlayer->UpdateSound();
+    }
 }
 
 void CGameTask::Draw(void)
@@ -214,14 +260,19 @@ void CGameTask::Draw(void)
 /** @brief The part of 0x1407103A0 (read) that has to do with the level. */
 void CGameTask::ReleaseMap(void)
 {
+    ScriptSounds::GetInstance().EndMap();
+    CAudioMan::GetInstance().EndMap();
+
     // Retail keeps the player for the next map unless somebody else is played there.
     snow::PlayableManager::GetInstance().RemovePlayer();
+    CameraManager::GetInstance().Remove(CSnowCamera::GetInstance());
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     CollisionWorld::GetInstance().RemoveAll();
     CLightMan::GetInstance().Clear();
     StageWind::GetInstance().Clear();
     EnvironmentAreas::GetInstance().Clear();
+    SnowEffectMan::GetInstance().Clear();
     BgManager::GetInstance().Unload();
     AssetManager::GetInstance().ReleaseMap();
 

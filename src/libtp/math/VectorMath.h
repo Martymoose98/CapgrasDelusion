@@ -22,8 +22,6 @@ inline CVector Cross(const CVector& Left, const CVector& Right) noexcept
              Left.m_X * Right.m_Y - Left.m_Y * Right.m_X };
 }
 
-inline float GetLength(const CVector& Vector) noexcept { return sqrtf(Dot(Vector, Vector)); }
-
 inline CVector Negate(const CVector& Vector) noexcept { return { 0.0f - Vector.m_X, 0.0f - Vector.m_Y, 0.0f - Vector.m_Z }; }
 
 /** @brief Whether it points anywhere: one whose squares are all 0 does not. Inlined all over the game (read). */

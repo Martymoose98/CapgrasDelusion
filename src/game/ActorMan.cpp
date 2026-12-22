@@ -119,10 +119,12 @@ void ActorMan::Update(float Seconds)
 
         const float Own = Seconds * Actor->GetSpeed();
         Actor->UpdateModel(Own);
-        Actor->CollideWithLevel();
+        Actor->CollideWithLevel(Seconds, m_Frame);
         Actor->ApplyWay();
         Actor->LastUpdate(Own);
     }
+
+    ++m_Frame;
 }
 
 void ActorMan::Draw(void)

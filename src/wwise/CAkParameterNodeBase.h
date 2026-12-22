@@ -8,8 +8,10 @@
 
 #include "wwise/AkPropBundle.h"
 #include "wwise/AkRecordReader.h"
+#include "wwise/AkSpeakerPan.h"
 #include "wwise/CAkIndexable.h"
 #include "wwise/CAkNodeModifiers.h"
+#include "wwise/CAkPath.h"
 
 class CAkAudioLibIndex;
 class CAkAudioMgr;
@@ -32,6 +34,7 @@ enum class AkHircType : uint8_t
     MusicTrack = 11,
     MusicSwitchCntr = 12,
     MusicRanSeqCntr = 13,
+    Attenuation = 14,
     FxShareSet = 16,
     FxCustom = 17,
     AuxBus = 18,
@@ -50,14 +53,40 @@ struct AkFxSlot
     bool m_bIsBypassed;
 };
 
+/** @brief How the channels of a sound that is not in space find their speakers. */
+enum class AkPannerType : uint8_t
+{
+    Speakers = 0, // each its own
+    Balance = 1,  // by hand
+};
+
+/** @brief How much of an object's place a sound follows. */
+enum class AkSpatialization : uint8_t
+{
+    None = 0,
+    Position = 1,
+    PositionAndDirection = 2, // the game has none
+};
+
 /** @brief How a node stands in space (0x1409D48B0, read). */
 struct AkPositioning
 {
     bool m_bIsOwn = false; // else the parent's
     bool m_bIsListenerRelative = false;
-    uint8_t m_PannerType = 0;
-    uint8_t m_PathType = 0; // 0: the emitter's own place
-    uint8_t m_Bits3d = 0;
+    AkPannerType m_PannerType = AkPannerType::Speakers;
+    AkSpatialization m_Spatialization = AkSpatialization::None;
+    bool m_bIsAttenuated = false;
+    bool m_bLoopsPath = false;
+    std::vector<AkPathVertex> m_Path; // empty: it stays where its object is
+};
+
+/** @brief All that decides how loud a sound is in which speaker, but for distances. */
+struct AkSoundPlacing
+{
+    const AkPositioning* m_pPositioning = nullptr;
+    uint32_t m_AttenuationId = 0; // 0: none
+    float m_SpaceShare = 1.0f;    // the rest is mixed in as if it were not in space
+    AkBalance m_Balance;
 };
 
 /** @brief Up to four buses that get a copy of the sound. */
@@ -126,7 +155,9 @@ public:
     /** @brief What actions change while the game runs. */
     CAkNodeModifiers& GetModifiers(void) noexcept { return m_Modifiers; }
     const CAkNodeModifiers& GetModifiers(void) const noexcept { return m_Modifiers; }
-    const AkPositioning& GetPositioning(void) const noexcept { return m_Positioning; }
+
+    /** @brief Its own place, or that of the next one above that has one. 0x1409D1110 and 0x1409D05A0 (read). */
+    AkSoundPlacing GetPlacing(void) const noexcept;
 
     /** @brief Volume and make-up gain of this node, of all above it and of the buses, in decibels. RTPCs and states are not in it yet. */
     float GetTotalVolumeDb(void) const noexcept;
@@ -140,8 +171,11 @@ public:
     /** @brief The random parts, chosen anew for every sound, of this node and of all above it. */
     AkSoundParams ChooseRangedParameters(void) const noexcept;
 
-    /** @brief 0 to 100: its own, or that of the next one above that has one to say. 0x1409D1320 (read); distance is not in it yet. */
-    float GetPriority(const AkParamContext& Context) const noexcept;
+    /**
+     * @brief 0 to 100: its own, or that of the next one above that has one to say. 0x1409D1320 (read).
+     * @param RadiusShare how far away it is, 1 at the attenuation's radius and behind it: what is far away counts less
+     */
+    float GetPriority(const AkParamContext& Context, float RadiusShare) const noexcept;
     const AkInstanceLimit& GetLimit(void) const noexcept { return m_Settings.m_Limit; }
 
     /** @brief What happens when it cannot be heard: its own settings, or those of the next one above that has some. 0x1409EDBD0 (read). */

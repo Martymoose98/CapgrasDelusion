@@ -2,7 +2,9 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 
+#include "game/CAudioMan.h"
 #include "game/CHandleMan.h"
 #include "game/CollisionWorld.h"
 #include "libtp/math/KMath.h"
@@ -22,9 +24,10 @@ public:
     /** @brief What an actor is to the others, one bit each: they ask for some and leave others out. Only what was read has a name. */
     enum Kind : uint32_t
     {
-        Kind_Player = 0x002,  // 0x1406C40A0
-        Kind_Level = 0x080,   // 0x1400F0BB0
-        Kind_Default = 0x200, // 0x1401189D0
+        Kind_Player = 0x002,    // 0x1406C40A0
+        Kind_Unknown20 = 0x020, // no fall is deep to it: 0x1400DC360
+        Kind_Level = 0x080,     // 0x1400F0BB0
+        Kind_Default = 0x200,   // 0x1401189D0
     };
 
     /** @brief 0x1401189D0 and 0x1400EDAA0 (read). */
@@ -54,8 +57,12 @@ public:
     /** @brief 158: 0x1400E3B90 (read). A model gets its matrices here. */
     virtual void UpdateModel(float /*Seconds*/) {}
 
-    /** @brief 9: takes the way of this frame against the level. Not built for actors in general: 0x1400DC360. */
-    virtual void CollideWithLevel(void);
+    /**
+     * @brief 9: takes the way of this frame against walls and floors, and says whether there was one. 0x1400DC360 (read). Seconds are the
+     * game's. The player has a way of its own (snow::ActorActionBody). Not built: what is different for somebody whom another actor carries
+     * (0x1400DB8A0); a model's 0x140152610 hides the shapes that the actor itself has in the level, and none has any yet.
+     */
+    virtual bool CollideWithLevel(float Seconds, uint32_t Frame);
 
     /** @brief 204: goes the way of this frame. 0x1400E48F0 (read). */
     virtual void ApplyWay(void) noexcept;
@@ -92,6 +99,37 @@ public:
     /** @brief 13 and 14: the groups that are walls to it, and those that are floors and ceilings. 0x1400E06E0 and 0x1400E0DD0 (read). */
     virtual uint32_t GetWallGroups(void) const noexcept;
     virtual uint32_t GetCeilingGroups(void) const noexcept;
+
+    // What it is to the level. CActor's own answers, all read; classes have others.
+
+    /** @brief 191: the middle of the sphere that keeps it off walls. 0x1400BEB70. */
+    virtual tp::K_MATH::CVector GetWaist(void) const noexcept;
+
+    /** @brief 192: a place over its feet. 0x1400EA450. */
+    virtual tp::K_MATH::CVector GetShin(void) const noexcept;
+
+    /** @brief 208: how large that sphere is. 0x1400F06F0. */
+    virtual float GetRadius(void) const noexcept { return m_Radius; }
+
+    /** @brief 12 and 10: whether the level is there for it at all, and whether walls are not. */
+    virtual bool CollidesWithLevel(void) const noexcept { return true; }
+    virtual bool PassesWalls(void) const noexcept { return false; }
+
+    /** @brief 8: whether it looks all round for walls: every eighth frame, or while it is at one. 0x1400E1340. */
+    virtual bool LooksForWalls(uint32_t Frame) const noexcept;
+
+    /** @brief 16 and 17: told about its floor in every frame; kept on a floor that goes down. */
+    virtual bool LandsAlways(void) const noexcept { return false; }
+    virtual bool KeepsToFloor(void) const noexcept { return false; }
+
+    /** @brief 68 and 59: whether falls and water are the end of it, and from how many metres on. 0x1400E9EC0. */
+    virtual bool CanFallToDeath_maybe(void) const noexcept { return true; }
+    virtual float GetDeadlyFall(void) const noexcept;
+
+    /** @brief 105 to 107: whether it flies; whether it goes up a wall; whether a way down is a fall. 0x1400EA270. */
+    virtual bool IsFlying_maybe(void) const noexcept { return false; }
+    virtual bool IsClimbing_maybe(void) const noexcept { return false; }
+    virtual bool IsFalling_maybe(void) const noexcept { return !IsClimbing_maybe(); }
 
     /** @brief How it goes on in this frame. +0x190, valid while +0x1D0 is set. */
     void SetWay(const tp::K_MATH::CVector& Way) noexcept;
@@ -138,6 +176,14 @@ public:
     /** @brief 222: whether its time goes on as it is while the game's stands still or slows down. 0x1400EA810 (read). */
     virtual bool HasOwnTime(void) const noexcept { return m_bHasOwnTime; }
 
+    // What is heard of it.
+
+    /** @brief A sound of its own, by the event's name: it goes where the actor goes. 0x1400DE9B0 (read). */
+    SoundHandle PlaySe(const char* Name, float Volume = 1.0f, float Seconds = 0.0f);
+
+    /** @brief 148: once a frame, when it is where it will be drawn. The part of 0x1400E4290 (read) that has to do with sound. */
+    void UpdateSound(void);
+
     /** @brief 163, 183: about to be removed. */
     virtual void OnRemove(void) {}
 
@@ -157,8 +203,21 @@ protected:
     virtual bool ExecuteThird(float /*Seconds*/) { return true; }
     virtual bool ExecuteFourth(float /*Seconds*/) { return true; }
 
-    /** @brief 165: has come down on a floor. */
+    /** @brief 165 and 166: has come to a floor, or to a wall. */
     virtual void OnLanding(const CollisionHit& /*Floor*/) {}
+    virtual void OnWall(const CollisionHit& /*Wall*/) {}
+
+    /** @brief 176: has fallen too deep. 177, which is told when it arrives below, only passes it on (0x1400E3870, read). */
+    virtual void OnDeadlyFall(void) {}
+
+    /** @brief 178: is in water, or where nobody comes back from. 0x1400E36B0 (read) without the splash. */
+    virtual void OnDeadlyGround(const CollisionHit& Ground);
+
+    /**
+     * @brief A sphere next to what it has touched, moved only over the ground: a wall does not lift. False if there is no such place.
+     * 0x1400E0DE0 (read).
+     */
+    static bool PushOverGround(tp::K_MATH::CVector& Center, const CollisionHit& Wall, float Distance) noexcept;
 
     /** @brief The matrices of the last two frames. A ring at +0xE0. */
     void RememberMatrix(void) noexcept;
@@ -171,13 +230,33 @@ protected:
     tp::K_MATH::CVector m_NextWay;                     // +0x1B0
     bool m_bHasWay = false;                            // +0x1D0
     float m_RiseSpeed = 0.0f;                          // +0x1F4
+    float m_OtherRiseSpeed_maybe = 0.0f;               // +0x244, the higher of the two counts
     float m_StopTime_maybe = 0.0f;                     // +0x270, only counted down
     tp::K_MATH::CVector m_FloorPoint;                  // +0x1420, the floor under it, also while it is in the air
     tp::K_MATH::CVector m_FloorNormal;                 // +0x1430
     float m_FloorDistance = 0.0f;                      // +0x1440
+    float m_FallenWay = 0.0f;                          // +0x1444, metres down since the last floor
+    tp::K_MATH::CVector m_WaistOffset;                 // +0x1C0
+    float m_Radius = 0.0f;                             // +0x14B0
     CollisionHit m_Floor;                              // +0x1450, what it stands on
 
 private:
+    /** @brief Whom slots 165 and 166 have been told about in this frame: once each. */
+    struct Touched
+    {
+        bool m_bFloor = false;
+        bool m_bWall = false;
+    };
+
+    void Touch(const CollisionHit& Hit, Touched& Told);
+    float StopAtLevel(Touched& Told);
+    float LeaveWalls(Touched& Told, float Length);
+    void FindFloor(Touched& Told, float Seconds);
+    void FindDeadlyGround(void);
+
+    static constexpr int32_t kFramesAtWall = 3;
+
+    int32_t m_WallFrames = 0;       // +0x1418
     Handle m_Handle;                // +0xD0
     uint32_t m_Kind = Kind_Default; // +0x1D4
     int32_t m_ClassNumber = 0;      // +0x1DC
@@ -187,4 +266,7 @@ private:
     bool m_bIsActive = true;        // +0x13E4
     bool m_bIsShown = true;         // +0x13E5
     bool m_bHasOwnTime = false;     // +0x140B
+
+    // +0x13F0, an ActorSoundObject. Retail's is there from the start, ours from the first sound on.
+    std::unique_ptr<tp::sound::GameObject> m_pSound;
 };

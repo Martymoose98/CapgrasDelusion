@@ -31,6 +31,7 @@ public:
 
     const tp::mot::MotionPackages& GetMotions(void) const noexcept;
     const tp::mot::MotionChannel* GetChannel(int32_t Channel) const noexcept;
+    tp::mot::MotionChannel* GetChannel(int32_t Channel) noexcept;
     bool Play(int32_t Channel, const tp::mot::MotionOrder& Order);
 
     /** @brief One step of time at a place in the world. */
