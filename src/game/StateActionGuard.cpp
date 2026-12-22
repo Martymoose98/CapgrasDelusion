@@ -80,6 +80,8 @@ void StateActionGuard::StartPart(Part Next)
 
 bool StateActionGuard::Update(float Seconds)
 {
+    m_Walk.Update(m_Actor, Seconds);
+
     if (GetPart() != Part::End && !m_Actor.CanGuard())
     {
         StartPart(Part::End);

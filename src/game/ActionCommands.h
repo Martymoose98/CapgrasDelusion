@@ -308,6 +308,73 @@ struct PlayMotionByWeapon
     uint8_t m_Loop; // 0: as the motion says
 };
 
+/** @brief A motion and how it is played: 20 bytes that two commands share. */
+struct MotionChoice
+{
+    tp::fnd::RelPtr<char> m_Motion;
+    float m_Speed;
+    float m_StartFrame;
+    float m_BlendFrames;
+    float m_BlendCurve;
+};
+
+/** @brief Plays the motion that a ReserveMotion has left under a name, or else its own. 0x14067C630 (read). */
+struct PlayReservedMotion
+{
+    static constexpr uint32_t kType = 56;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Name; // "rotate"
+    MotionChoice m_Otherwise;     // +0x08
+    uint8_t m_bForgets;           // +0x1C, the one that was left
+    uint8_t m_Loop;               // 0: as the motion says; no action says anything else
+};
+
+/** @brief Leaves a motion under a name, for this action or the state. 0x14067E310 with 0x14069CD40 (read). */
+struct ReserveMotion
+{
+    static constexpr uint32_t kType = 63;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Name; // without one the motion's own
+    MotionChoice m_Choice;        // without a motion the one that was left goes
+    uint8_t m_bReplaces;          // +0x1C, else the first one stays
+    uint8_t m_Loop;
+    uint8_t m_Scope; // +0x1E: 0 the action, 1 the state
+};
+
+static_assert(offsetof(PlayReservedMotion, m_bForgets) == 28);
+static_assert(offsetof(ReserveMotion, m_Scope) == 30);
+
+/** @brief How the body turns while the action goes on. 0x1406783A0 (read), class name from RTTI. */
+struct BodyRotateType
+{
+    static constexpr uint32_t kType = 93;
+
+    uint32_t m_Type;
+    uint8_t m_Turn; // a BodyTurn
+};
+
+/** @brief By where the body looks, seen by the camera. 0x1406793D0 with 0x140698CF0 (read). */
+struct CallListByCamera
+{
+    static constexpr uint32_t kType = 30;
+    static constexpr size_t kSides = 4;
+
+    enum class Mode : uint8_t
+    {
+        Nearest = 0,
+        FrontOrBack = 1,
+        LeftOrRight = 2,
+        FrontOrSides = 3,
+        BackOrSides = 4,
+    };
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Lists[kSides]; // away from the camera, towards it, to its left, to its right
+    Mode m_Mode;
+};
+
 /** @brief How fast the motions go. 0x14067CCB0 and 0x140565E40 (read). */
 struct MotionSpeed
 {

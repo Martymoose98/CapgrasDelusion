@@ -66,6 +66,10 @@ public:
     void Stop(void) noexcept { m_Motion = kNoMotion; }
     void SetLoop(bool Loops) noexcept { m_bLoops = Loops; }
     void SetSpeed(float Speed) noexcept { m_Speed = Speed; }
+
+    /** @brief It goes on from there, and is not at its end any more. 0x140842110 (read). */
+    void SetFrame(float Frame) noexcept;
+
     void SetWithScale(bool WithScale) noexcept { m_bWithScale = WithScale; }
     void SetDifference(bool Difference) noexcept { m_bDifference = Difference; }
 

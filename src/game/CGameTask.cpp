@@ -27,6 +27,7 @@
 #include "game/GameDifficult.h"
 #include "game/GameMenus.h"
 #include "game/GameProgress.h"
+#include "game/GameSpeed.h"
 #include "game/GroundMaterials.h"
 #include "game/HitStop.h"
 #include "game/InputManager.h"
@@ -422,7 +423,9 @@ void CGameTask::UpdateFight(float DeltaSeconds)
 
     // A scene along a path slows down everything but the camera, which has a clock of its own (0x144B1D3E4, read).
     ScriptPathScenes& PathScenes = ScriptPathScenes::GetInstance();
-    const float Slowed = DeltaSeconds * Rate * PathScenes.GetTimeSpeed();
+    snow::GameSpeed& Speed = snow::GameSpeed::GetInstance(); // and so does an action
+    const float Slowed = DeltaSeconds * Rate * PathScenes.GetTimeSpeed() * Speed.GetRate();
+    Speed.Update(DeltaSeconds);
 
     if ((CScriptMan::GetInstance().GetPause() & (CScriptMan::Pause_Fight | CScriptMan::Pause_World)) == 0)
     {
@@ -509,6 +512,7 @@ void CGameTask::ReleaseMap(void)
     BulletMan::GetInstance().Clear();
     DamageMan::GetInstance().Clear();
     snow::HitStop::GetInstance().Clear();
+    snow::GameSpeed::GetInstance().End(snow::GameSpeed::Until::State);
     snow::BattleStatus::GetInstance().Clear();
     LevelCameras::GetInstance().Unload();
     CameraManager::GetInstance().GetShakes().StopAll(); // in 0x140346320 (read); that it is called here is inferred

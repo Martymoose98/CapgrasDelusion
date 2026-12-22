@@ -12,6 +12,35 @@
 namespace snow::command
 {
 
+/** @brief The game stops for a moment, as if a blow had met. 0x14067C070 (read). */
+struct StopForHit
+{
+    static constexpr uint32_t kType = 153;
+
+    uint32_t m_Type;
+    float m_Seconds; // the first of a HitStopSpec
+    float m_OtherSeconds;
+    float m_Rate;
+    float m_OtherRate;
+    uint8_t m_Unknown14;
+    uint8_t m_bAlways;
+    uint8_t m_Unknown16; // 1: the number at 0x14435AF10 becomes 3
+};
+
+static_assert(offsetof(StopForHit, m_bAlways) == 21);
+
+/** @brief The game goes slower, or as usual again. Class name from RTTI; 0x14067BCB0 (read). */
+struct SetGameSpeed
+{
+    static constexpr uint32_t kType = 154;
+
+    uint32_t m_Type;
+    float m_Rate;
+    float m_Seconds; // until it goes that fast
+    uint8_t m_Unknown0C; // 1 and 2
+    uint8_t m_Until;     // a GameSpeed::Until
+};
+
 /** @brief How fast the motions go, by how easy the weapon is for the player: 0x14067CD70 (read). */
 struct MotionSpeedBySwingLevel
 {

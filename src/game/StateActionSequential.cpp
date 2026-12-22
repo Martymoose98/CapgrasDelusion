@@ -249,7 +249,7 @@ std::optional<StateActionSequential::Part> StateActionSequential::FindNextPart(v
         }
     }
 
-    if (!m_Actor.IsActionPlaying())
+    if (!m_Actor.IsStateActionPlaying())
     {
         return IsLast ? Part::None : Part::Exec;
     }

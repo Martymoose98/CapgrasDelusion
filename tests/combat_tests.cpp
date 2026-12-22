@@ -25,6 +25,8 @@
 #include "game/DamageMan.h"
 #include "game/FightCommands.h"
 #include "game/GameSaveData.h"
+#include "game/GameSpeed.h"
+#include "game/GuardWalk.h"
 #include "game/HitStop.h"
 #include "game/Ladders.h"
 #include "game/ParameterSet.h"
@@ -712,7 +714,11 @@ static void TestGuard(void)
 
     ActionFile Lists;
     Lists.Add("stay_guard_begin", { GuardUp, Raise(RaiseFlag::Flag_GuardsInTime), Wait(4), Raise(RaiseFlag::Flag_GuardsTooLate), Wait(2) });
-    Lists.Add("guard_exec_01", { GuardUp, StandAsGuard, ActionFile::Make(WaitForever::kType) });
+    const ActionFile::Command KeepsLooking =
+        ActionFile::Make(snow::command::BodyRotateType::kType, snow::BodyTurn::Stays, uint8_t{ 0 }, uint8_t{ 0 }, uint8_t{ 0 });
+    Lists.Add("guard_exec_01", { GuardUp, StandAsGuard, KeepsLooking, ActionFile::Make(WaitForever::kType) });
+    Lists.Add("guard_walk_f_begin", { ReleasedEnds, Wait(1) }); // over long before the state is
+    Lists.Add("guard_walk_f", { ReleasedEnds, Wait(kLong) });
     Lists.Add("guard_stay", { ReleasedEnds, Wait(kLong) }); // the mode's, while the state goes on
     Lists.Add("stay_guard_end_01", { Raise(RaiseFlag::Flag_GuardDown), Wait(3) });
     Lists.Add("just_guard_begin", { Wait(3) });
@@ -804,6 +810,13 @@ static void TestGuard(void)
     CHECK(IsDoing("guard_hit_s_f") && Save->m_Life[0] == 100 && Numbers.GetGuard() == 80 && Enemy.m_GuardedInTime == 1);
     Go(5);
     CHECK(IsDoing("guard_stay") && Player.GetController().m_bGuardWasHeld);
+
+    // Walking to the side it goes on, and the body looks where it looked.
+    Input.m_Move = { 0.3f, 0.0f };
+    Go(10);
+    CHECK(IsDoing("guard_walk_f") && Player.GetCurrentWish() == snow::Wish::Guard && std::fabs(Player.GetYaw()) < 1.0e-4f);
+    Input.m_Move = {};
+    Go(5);
 
     // From behind it does not help.
     Strike(-1.0f, 20);
@@ -1278,6 +1291,46 @@ static void TestLadder(void)
     World.Unload(Floor);
 }
 
+/** @brief Which two walks go together, by hand from what was read: shares of the middle, and what counts as there. */
+static void TestGuardWalk(void)
+{
+    using enum snow::WalkWay;
+
+    static constexpr float kDegree = 0.017453293f;
+
+    const auto Is = [](float Degrees, bool HasDiagonals, snow::WalkWay First, snow::WalkWay Second, float SecondShare)
+    {
+        const snow::WalkMix Mix = snow::GuardWalk::Choose(Degrees * kDegree, HasDiagonals);
+
+        return Mix.m_First == First && Mix.m_Second == Second && std::fabs(Mix.m_SecondShare - SecondShare) < 1.0e-4f &&
+               std::fabs(Mix.m_FirstShare + Mix.m_SecondShare - 1.0f) < 1.0e-5f;
+    };
+
+    // Left is positive. With eight ways there are two in between: ahead to the left, and back to the right.
+    CHECK(Is(0.5f, true, Front, FrontLeft, 0.0f) && Is(-0.5f, true, Front, Right, 0.0f));
+    CHECK(Is(-45.0f, true, Front, Right, 0.5f) && Is(-89.5f, true, Front, Right, 1.0f));
+    CHECK(Is(23.0f, true, Front, FrontLeft, 0.5f) && Is(46.0f, true, Front, FrontLeft, 1.0f));
+    CHECK(Is(54.0f, true, LeftFront, Left, 0.0f) && Is(72.0f, true, LeftFront, Left, 0.5f));
+    CHECK(Is(135.0f, true, Left, Back, 0.5f) && Is(179.5f, true, Left, Back, 1.0f));
+    CHECK(Is(-110.5f, true, Right, RightBack, 0.5f) && Is(-134.0f, true, Right, RightBack, 1.0f));
+    CHECK(Is(-136.0f, true, BackRight, Back, 0.0f) && Is(-159.5f, true, BackRight, Back, 0.5f));
+
+    // And with four of them there is none.
+    CHECK(Is(45.0f, false, Front, Left, 0.5f) && Is(-45.0f, false, Front, Right, 0.5f));
+    CHECK(Is(135.0f, false, Left, Back, 0.5f) && Is(-135.0f, false, Right, Back, 0.5f));
+
+    // The pace of the game goes to 0.3 within 0.1 s, evenly, and is as before when the action is over.
+    snow::GameSpeed& Speed = snow::GameSpeed::GetInstance();
+    Speed.Start(0.3f, 0.1f, snow::GameSpeed::Until::State);
+    Speed.Update(0.05f);
+    CHECK(std::fabs(Speed.GetRate() - 0.65f) < 1.0e-5f);
+    Speed.Update(0.05f);
+    Speed.End(snow::GameSpeed::Until::Action);
+    CHECK(Speed.GetRate() == 0.3f);
+    Speed.End(snow::GameSpeed::Until::State);
+    CHECK(Speed.GetRate() == 1.0f);
+}
+
 int main(void)
 {
     TestFormula();
@@ -1299,6 +1352,7 @@ int main(void)
     TestLargeShade();
     TestLadderNumbers();
     TestLadder();
+    TestGuardWalk();
 
     printf("combat_tests: %d failures\n", s_Failures);
 

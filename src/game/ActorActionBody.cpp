@@ -8,6 +8,8 @@
 #include "capgras/Log.h"
 #include "game/ActorCrowd.h"
 #include "game/ActorMan.h"
+#include "game/CCamera.h"
+#include "game/GameSpeed.h"
 #include "game/PlayerNeckController.h"
 #include "game/StateActionMove.h"
 
@@ -117,7 +119,9 @@ void ActorActionBody::OnActionStart(const char* Name) noexcept
 {
     ActorActionModel::OnActionStart(Name);
 
-    if (m_bPlaysMode && !m_ModePrefix.empty())
+    m_bModeHasTakenOver = m_bPlaysMode && !m_ModePrefix.empty();
+
+    if (m_bModeHasTakenOver)
     {
         return; // the state's action goes on, and all that it has asked for
     }
@@ -126,6 +130,7 @@ void ActorActionBody::OnActionStart(const char* Name) noexcept
     m_pForcedInput = nullptr;
     EndActionPushes(command::OuterPower::Scope::Action);
     m_ActionCamera.EndAction();
+    GameSpeed::GetInstance().End(GameSpeed::Until::Action);
 
     if (m_WeaponAfterAction)
     {
@@ -153,6 +158,7 @@ void ActorActionBody::OnActionStart(const char* Name) noexcept
     m_bBrakesAtOnce = false;
     m_GroundDirection = SpeedDirection::ByFacing;
     m_AirDirection = SpeedDirection::OfStage;
+    m_BodyTurn = BodyTurn::ByMovement;
     GetMotionWork().SetSpeed(1.0f);
 }
 
@@ -333,12 +339,14 @@ void ActorActionBody::ChangeState(void)
     OnStateChange();
     EndActionPushes(command::OuterPower::Scope::State);
     m_ActionCamera.EndState();
+    GameSpeed::GetInstance().End(GameSpeed::Until::State);
     m_Hits.EndState();
     m_HitStatus.End(HitStatus::Scope::State);
     KeepWishes(false);
     ForgetWishes();
     m_Controller.ResetForState();
     m_ModePrefix.clear();
+    m_bModeHasTakenOver = false;
     m_pState->OnStart();
     m_Controller.m_GoOnAfter = GoOn::AsItWas;
     m_Controller.m_DodgedTo = ActionStateController::kNoSide;
@@ -685,6 +693,14 @@ float ActorActionBody::UpdateTurn(float Seconds) noexcept
         m_TurnSpeed = Braking > 0.0f ? std::max(m_TurnSpeed - Braking * Seconds, Wanted) : Wanted;
     }
 
+    if (m_BodyTurn != BodyTurn::ByMovement)
+    {
+        const bool IsWithCamera = m_BodyTurn == BodyTurn::WithCamera;
+        Goal = IsWithCamera ? CCamera::GetYawOf(CameraManager::GetInstance().GetMatrix().GetColumn(tp::K_MATH::kForwardColumn)) : Yaw;
+        m_TurnSpeed = IsWithCamera ? m_pSpec->m_CameraTurnSpeed_maybe : GetTurnSpeed();
+        ToGo = WrapAngle(Goal - Yaw);
+    }
+
     const float Step = Seconds * m_TurnSpeed;
 
     if (Step * kStepsToGoal >= std::fabs(ToGo))
@@ -693,7 +709,7 @@ float ActorActionBody::UpdateTurn(float Seconds) noexcept
         Goal = ApproachAngle(Yaw, Goal, Distance * kFastPart + kSlowPart, static_cast<int32_t>(Seconds * kFramesPerSecond));
     }
 
-    m_AngleToGo = ToGo;
+    m_AngleToGo = m_BodyTurn == BodyTurn::ByMovement ? ToGo : 0.0f;
 
     const float Left = WrapAngle(Goal - Yaw);
     const float Next = Left > Step ? Yaw + Step : Left < -Step ? Yaw - Step : Goal;

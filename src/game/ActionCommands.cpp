@@ -17,6 +17,7 @@
 #include "game/FootSteps.h"
 #include "game/GameProgress.h"
 #include "game/GameRandom.h"
+#include "game/GuardWalk.h"
 #include "game/PlayableManager.h"
 #include "game/PlayerNeckController.h"
 #include "game/ScreenFade.h"
@@ -234,6 +235,69 @@ static void PlayMotion(ActionCommandExecutorBase& Executor, const ActionCommand&
 {
     const auto& Motion = Command.As<command::PlayMotion>();
     GetActor(Executor).PlayActionMotion(Motion.m_Motion.Get(), Motion.m_StartFrame, Motion.m_BlendFrames, Motion.m_BlendCurve);
+}
+
+static void PlayReservedMotion(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    GetActor(Executor).PlayReservedMotion(Command.As<command::PlayReservedMotion>());
+}
+
+static void ReserveMotion(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    GetActor(Executor).ReserveMotion(Command.As<command::ReserveMotion>());
+}
+
+static void SetBodyTurn(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    GetActor(Executor).SetBodyTurn(static_cast<BodyTurn>(Command.As<command::BodyRotateType>().m_Turn));
+}
+
+/** @brief Always the first one in a map that is seen in another way. */
+static void CallForCamera(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    using Mode = command::CallListByCamera::Mode;
+
+    static constexpr size_t kFront = 0;
+    static constexpr size_t kBack = 1;
+    static constexpr size_t kLeft = 2;
+    static constexpr size_t kRight = 3;
+
+    const auto& Lists = Command.As<command::CallListByCamera>();
+    const ActorActionBody& Actor = GetActor(Executor);
+    const tp::K_MATH::CMatrix& Camera = CameraManager::GetInstance().GetMatrix();
+    const tp::K_MATH::CVector Look = Actor.GetMatrix().GetColumn(tp::K_MATH::kForwardColumn);
+    const float Ahead = tp::K_MATH::DotProduct(Look, Camera.GetColumn(tp::K_MATH::kForwardColumn));
+    const float Aside = tp::K_MATH::DotProduct(Look, Camera.GetColumn(0));
+    const size_t Side = Aside <= 0.0f ? kRight : kLeft;
+    size_t Which = kFront;
+
+    if (Actor.HasUsualView())
+    {
+        switch (Lists.m_Mode)
+        {
+        case Mode::Nearest:
+            Which = std::fabs(Ahead) < std::fabs(Aside) ? Side : Ahead < 0.0f ? kBack : kFront;
+            break;
+
+        case Mode::FrontOrBack:
+            Which = Ahead <= 0.0f ? kBack : kFront;
+            break;
+
+        case Mode::LeftOrRight:
+            Which = Side;
+            break;
+
+        case Mode::FrontOrSides:
+            Which = Ahead <= 0.0f ? Side : kFront;
+            break;
+
+        case Mode::BackOrSides:
+            Which = Ahead <= 0.0f ? kBack : Side;
+            break;
+        }
+    }
+
+    Executor.Call(Lists.m_Lists[Which].Get());
 }
 
 static void PlayMotionOfHand(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
@@ -753,6 +817,13 @@ static void DoNothing(ActionCommandExecutorBase&, const ActionCommand&)
 static constexpr char kMagicSpeed[] = "slower motions while magic is held (MotionSpeedOnMagicCharge)";
 static constexpr char kFeet[] = "feet that find the ground (FootIKType)";
 static constexpr char kBlur[] = "a blurred picture during an action (CameraBlur)";
+static constexpr char kFace[] = "the face that belongs to an action (ActionFacialType)";
+static constexpr char kGroundBlood[] = "blood on the ground that an action asks for (ReserveGroundBloodParam)";
+static constexpr char kToPeople[] = "what an action tells the player, the companion or the book (0x1401586A0)";
+static constexpr char kGlitch[] = "a picture that breaks up during an action";
+static constexpr char kPad[] = "a pad that shakes (PadVibration)";
+static constexpr char kYaw[] = "a camera that an action turns aside (CameraAngleYaw)";
+static constexpr char kTargetCamera[] = "the camera of a guard at the right moment (TargetCamera)";
 
 static std::array<Handler, kCommandTypes> MakeHandlers(void)
 {
@@ -782,6 +853,10 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::ReserveCallCommandList::kTypeForNextState] = &LeaveMessage;
     Handlers[command::PlayMotion::kType] = &PlayMotion;
     Handlers[command::PlayMotionByWeapon::kType] = &PlayMotionOfHand;
+    Handlers[command::PlayReservedMotion::kType] = &PlayReservedMotion;
+    Handlers[command::ReserveMotion::kType] = &ReserveMotion;
+    Handlers[command::BodyRotateType::kType] = &SetBodyTurn;
+    Handlers[command::CallListByCamera::kType] = &CallForCamera;
     Handlers[command::PlayMotionByWeaponKind::kType] = &PlayMotionOfKind;
     Handlers[command::NeckRotationActive::kType] = &SetNeckActive;
     Handlers[command::NeckRotationSpeedRate::kType] = &SetNeckSpeed;
@@ -845,7 +920,18 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[109] = &DoNothing<0x14067B7D0, kFeet>;
     Handlers[149] = &DoNothing<0x14067A5E0, kBlur>;
 
+    // Nobody moves, turns or strikes in another way without these. 14 does nothing in retail either: its handler is empty.
+    Handlers[14] = &DoAsLittle;
+    Handlers[123] = &DoNothing<0x140677C50, kFace>;
+    Handlers[129] = &DoNothing<0x14067E2C0, kGroundBlood>;
+    Handlers[135] = &DoNothing<0x14067C440, kToPeople>;
+    Handlers[150] = &DoNothing<0x14067E080, kGlitch>;
+    Handlers[157] = &DoNothing<0x14067DC80, kPad>;
+    Handlers[199] = &DoNothing<0x14067A4D0, kYaw>;
+    Handlers[207] = &DoNothing<0x14067F1B0, kTargetCamera>;
+
     AddFightHandlers(Handlers);
+    AddGuardWalkCommands(Handlers);
 
     return Handlers;
 }

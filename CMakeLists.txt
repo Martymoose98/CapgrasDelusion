@@ -866,10 +866,14 @@ add_library(game STATIC
     src/game/GameSaveData.h
     src/game/GameSaveDataManager.cpp
     src/game/GameSaveDataManager.h
+    src/game/GameSpeed.cpp
+    src/game/GameSpeed.h
     src/game/GameWindows.cpp
     src/game/GameWindows.h
     src/game/GroundMaterials.cpp
     src/game/GroundMaterials.h
+    src/game/GuardWalk.cpp
+    src/game/GuardWalk.h
     src/game/HeadLook.cpp
     src/game/HeadLook.h
     src/game/HitStatus.h

@@ -2,7 +2,7 @@
 
 In C++: `src/libtp/fwk/ResActionCommand.h` (the file), `src/libtp/fwk/ActionCommandExecutor.h` (how a list is carried out),
 `src/game/ActionCommands.h` (the commands).
-Status: every list and command of the player's two files is found; 26 of the 241 types do something here, the rest say so in the log.
+Status: every list and command of the player's two files is found; about 90 of the 241 types do something here, the rest say so in the log.
 How sure each claim is: [README](../../README.md#how-to-read-the-notes).
 
 What a character does, from standing to a blow with a spear, is a named **list of commands**: play this motion, wait for its 24th frame,
@@ -40,6 +40,7 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 21, 22, 23, 24 | by the kind of weapon that is chosen; by whether one is in the hand; by the very weapon; by which kind is in the hand |
 | 26, 27 | by whether no enemy is there, one is near, or there is a fight; by whether the weapon may be drawn and put away, which a script can forbid |
 | 29 | by how long the character has stood, walked or run like now |
+| 30 | by where the body looks, seen by the camera: away from it, towards it, to its left, to its right |
 | 32 | by where the stick points: ahead, behind, left, right, or not at all |
 | 36 | by whether the player has locked on to somebody; nobody can yet |
 | 39, 40 | by whether the book is there and knows any magic; by the side on which it is |
@@ -49,14 +50,17 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 48, 49 | the list that was left for a message by this state, or by the one before, or else another one |
 | 50, 51 | leaves one, for this state or the next (**ReserveCallCommandList**) |
 | 53, 55 | plays one of three motions, by the weapon that is chosen, or of four, by what is in the hand: start frame, frames of blending, bend of the blending |
+| 56, 63 | plays the motion that a 63 has left under a name, or its own; leaves one, for this action or for the state |
 | 60 | how fast the motion goes (**MotionSpeed**) |
 | 62 | how the next action blends in, by its name |
 | 67, 68, 72, 73 | waits for a frame; for one by the kind of weapon; for so many frames before the end; until the motion is blended in |
 | 74 | how much of the motion's own way the character goes (**MotionNALL**). Without it: none |
+| 78 to 81 | the walk on guard: motions for eight ways and three weapons, whether the walk begins, goes on or ends, which foot is ahead from which frame on, and how long it takes from one way to another (section 7) |
 | 82 | a factor for top speed, acceleration, braking, the stick, turning, and how turning grows and shrinks (**SpeedControl**) |
 | 87 | holds the stick: a direction by an angle to where the body looks, and a length; always, or only while the player lets the stick go. A second one lets it go again, and can make what the stick asks for next count as if it had for a second (**ForceInputDirection**) |
 | 91 | whether the speed goes where the character looks or where the stick points, on the ground and in the air (**RunnerMoveType**) |
 | 92 | walks, runs or dashes whatever the stick says (**ForceMoveType**) |
+| 93 | what the body turns to: to where it goes (0), to nothing (1), or with the camera (2) (**BodyRotateType**) |
 | 97, 99, 101 | pushes the character, by an angle to where it looks (97 and 99 are the same), or towards its target (**OuterPower**, section 5) |
 | 108 | a foot comes down at a frame: dust or a splash, a sound, and a print, by the ground under it (**FootStepReserve**; section 4) |
 | 114, 115 | whether the head may turn, and how fast (**NeckRotationActive**, **NeckRotationSpeedRate**; [companions.md](../companions.md)) |
@@ -65,6 +69,7 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 121 | two other bones for the weapon while the action lasts, for when it is away and when it is in the hand (**ChangeWeaponAttach**) |
 | 137, 139, 172 | starts an effect: by its name; the one that a set has for the ground; for the book that flies along (**Effect**; section 4) |
 | 140 | ends effects by the number that the command before gave them, or all |
+| 153, 154 | the game stops for a moment, as if a blow had met; goes slower or faster within a time (**GameSpeed**), until the action is over |
 | 164 | raises a flag; two numbers go with some of them. 34 and 35: from now on walking may cut the action short; 45 and 46: jumping is allowed, is not; 127: a run may become a dash here, 49: no dash; 80 and 79: no leaning, leaning again; 81: upright. In a chain of actions 2 leads on to the next `_exec`, 3 to the `_end`, 26 and 27 to the `_end` when the stick is out by so much, or is not, 14 and 15 the same to the `_exec`, 4 ends the state, and 36 turns the body round in so many frames. 73 and 74: the action draws the weapon, puts it away, also when it is cut short; 75 and 76: that is done now; 77: the weapon goes to its other place within a time |
 | 165, 166, 167 | plays a motion of the book's; waits for one of its frames; for its end |
 | 181, 183, 186 | nothing in this version: their handlers end in empty functions (**CameraDistance**, **CameraTargetOffset**) |
@@ -72,8 +77,9 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 191 to 195, 200 | change the camera for a while (section 6) |
 | 168, 169, 170, 171 | leads the book to a place (**BookForceChaseParam**), and no longer; which side it is on (**BookLocationType**); how far it goes with its place along each of three axes (**BookDeltaLimitAxis**) |
 
-Reached by walking and jumping, not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 109 FootIKType, 131 DamageHitStatus, 149
-CameraBlur.
+Not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 109 FootIKType, 123 ActionFacialType, 129 ReserveGroundBloodParam, 149
+CameraBlur, 157 PadVibration, 199 CameraAngleYaw, 207 TargetCamera; and two without a class, 135, which tells something to the player, the
+companion or the book, and 150, next to the blur. 14 is a text for debugging: its handler is empty.
 
 **The motions' names do not fit the character.** The lists say `NIER020_run_lp` for all of them. The game compares only what follows the
 first `_`, in small letters, and takes the character's own (0x140674ED0, 0x140676030, read): the first Nier's `NIER013_run_lp`.
@@ -165,3 +171,19 @@ once more when its action ends, from where it was then: so does the game.
 One that begins is refused while a higher one is on, and ends those below. Known are 0, the swing behind a player who walks, which begins
 anew when any other has been on; 5, command 200; 6, a script's turn to behind the player; 7, a script's turn to a direction. The player's
 hands end 0 and 5, but not what a script does.
+
+## 7. The walk on guard
+
+Whoever holds the weapon up keeps looking where they looked (93), and walks in any direction. The motions have an end for each way: `_f`,
+`_r`, `_b`, `_l`, and four in between, `_rb`, `_br`, `_lf`, `_fl`. These are two diagonals, each once with the feet of either side of it:
+back to the right at 45 degrees from the side, and ahead to the left at 50 from ahead; the other two corners have none (read: 0x140592020).
+Two motions for the whole body play at once at the same frame, the ways on both sides of where the stick points, each with its share of the
+angle between them; closer than 1 degree to a way, or 5 to a diagonal, it counts alone. Another pair has to be asked for during three
+frames. The way that the body goes is that of the motions, by the same shares (inferred from what calls it).
+
+| Command | Fields |
+|---|---|
+| 78 | names for the sword, the large sword and the spear at +4, +8, +12; frames of blending at +16; frames until the shares are there at +24; +28: goes on at the frame of the motion before |
+| 79 | +4: 1 begins, 2 goes on, 3 ends; 4: the next motions begin with their first frame |
+| 80 | for `_f`, `_b`, `_l`, `_r`, `_rb`, `_br`, `_lf`, `_fl` a count and a pointer to as many feet: from which frame on, frames of blending, whether the motion for the other foot follows, whose name has a `2` at its end |
+| 81 | 24 pairs of floats, the first of each the frames from one way to another |

@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "game/CActor.h"
+#include "game/GuardWalk.h"
 #include "game/StateActionSequential.h"
 
 namespace snow
@@ -12,8 +13,7 @@ namespace snow
  * @brief The weapon held against blows, as a chain of actions: "guard", "stay_guard" for who stands, "dash_guard" out of a dash and
  * "dodge_f_guard" and the like out of a dodge. Class name from RTTI (vtable 0x140C31298). Whether the guard is up, and that the button has
  * been let go, is in the actions (flags 54, 55 and those of the chain). The middle one leaves the body to standing and walking, which have
- * actions of their own for that (command::ModeActions). Not built: legs that go in eight directions under the arms, which no action of
- * player_default.bact asks for (flag 123, 0x140592020).
+ * actions of their own for that (command::ModeActions); walking is in m_Walk, for the body does not turn to where it goes meanwhile.
  */
 class StateActionGuard final : public StateActionSequential
 {
@@ -32,6 +32,8 @@ public:
     /** @brief 7: 0x140593B80 (read): it ends when guarding is forbidden. */
     bool Update(float Seconds) override;
 
+    GuardWalk* GetGuardWalk(void) noexcept override { return &m_Walk; }
+
 protected:
     /** @brief 18: 0x140591F50 (read). */
     void StartPart(Part Next) override;
@@ -40,6 +42,7 @@ private:
     bool Stands(void) const noexcept;
 
     bool m_bIsPressed; // +0xF0
+    GuardWalk m_Walk;
 };
 
 /**

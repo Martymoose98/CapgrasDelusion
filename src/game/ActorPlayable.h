@@ -163,6 +163,7 @@ public:
     /** @brief From where the map is seen, and what the player may do there: a script says so. +0x6B775. Only the book asks for it yet. */
     void SetShootingMode(uint8_t Value) noexcept { m_ShootingMode = Value; }
     uint8_t GetShootingMode(void) const noexcept { return m_ShootingMode; }
+    bool HasUsualView(void) const noexcept override { return m_ShootingMode == 0; }
 
     /** @brief 492: the strap at its back and its numbers go by the weapon now. 0x1406C2AC0 and 0x140623FB0 (read). */
     void OnWeaponChange(void);
