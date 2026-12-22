@@ -336,7 +336,8 @@ one leaf, in the middle and 0.92 m before one with two, 1 m for the boy. Only th
 There are four: with one leaf pulled from either side, with two pulled from the one side and pushed from the other. The motion itself takes
 the player through; until then neither the level nor anybody else is there for the body, and nobody can hit it. With two
 leaves that comes back at frame 195 or 105, and `_SetDoorMotionShort` ends it at 180 or 120. The walls of a door hang on its leaves and turn
-with them.
+with them. Ours on the way through: the player goes up and down with the ground, which is half a metre lower before some doors than behind
+them; retail leaves that to the feet that find the ground (inferred), which are not built.
 
 **What scripts make the player do** (`StateActionEvent`; `src/game/ScriptAction.h`). A script takes the player over with
 `_StartUniqueActorScriptMode`; from then on the hands count for nothing, and one action follows the other: stand, turn to an angle or to a

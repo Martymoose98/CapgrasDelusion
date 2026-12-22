@@ -53,6 +53,12 @@ private:
     bool GoToPlace(float Seconds);
     void BeginToOpen(void);
 
+    /**
+     * @brief Up and down with the ground on the way through, for before and behind a door it is not always equally high. Ours: retail leaves the
+     * height to the feet that find the ground (inferred), and those are not built.
+     */
+    void FollowFloor(float Seconds);
+
     /** @brief 16 and 17: 0x140580760 and 0x1405808E0 (read). */
     void SetInWorld(bool Value) noexcept;
 
