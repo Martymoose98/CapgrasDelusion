@@ -135,10 +135,10 @@ Each button of the record has three bits: pressed in this frame, held, released 
 | Decide | see below | Enter | left button on the entry |
 | Cancel | see below | Escape | right button |
 
-- **The stick** counts as a direction when its value is beyond 0.2 after the dead zone is taken off (7849 of 32767), and only on the
-  axis that is further out.
-- **Decide and cancel on the pad** depend on a setting at 0x1411fe00e: 1 means A decides and B cancels, 0 the other way round. The
-  executable's own initial value is 0; what a new system save sets was not read.
+- **The stick** counts as a direction when its value is beyond 0.2, and only on the axis that is further out. The dead zone, 7849 of
+  32767, is taken off an axis only while the other axis is inside its own (0x1407c17e0).
+- **Decide and cancel on the pad** depend on a setting at 0x1411fe00e: 1 means A decides and B cancels, 0 the other way round. A new
+  system save has 1 (0x1403b3840).
 - **Repeat** (0x1404eef50): a step when a direction is pressed, the next after 0.2 seconds, then every 0.09 seconds. The six checks
   run in this order and the first that is held wins: D-pad up, D-pad down, stick up, stick down, keys up, keys down.
 - **Wrap-around**: yes, in both directions, over the disabled entries.
@@ -203,4 +203,3 @@ mean is inferred: the endings seen, 8 being the one that deletes the saves. The 
 
 - What starts the usual title music, and what `snow::TitleBG` does.
 - The texts of the system messages 46 to 50.
-- The value of the decide setting in a new system save.

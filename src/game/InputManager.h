@@ -1,0 +1,58 @@
+#pragma once
+
+#include <array>
+#include <atomic>
+#include <cstdint>
+
+#include "game/MenuInput.h"
+#include "libtp/fwk/Win32Application.h"
+#include "libtp/hid/Keyboard.h"
+#include "libtp/hid/Mouse.h"
+#include "libtp/hid/Pad.h"
+
+/** @brief A place in the window, 0 to 1 from the left and from the top. */
+struct UnitPoint
+{
+    float m_X = 0.0f;
+    float m_Y = 0.0f;
+};
+
+/**
+ * @brief The player's input: reads the devices once a frame and makes the menus' record of it. Class name from RTTI (vtable 0x140AC00D0).
+ * Add it to the application's message hooks: the first message tells it the window and lets it start the devices on the window's thread.
+ * Being a message hook is ours; retail starts the devices with its other systems.
+ */
+class InputManager final : public tp::fwk::Win32::IWindowMessageHook
+{
+public:
+    static InputManager& GetInstance(void);
+
+    /** @brief Never keeps a message for itself. */
+    bool OnMessage(HWND hWindow, UINT Message, WPARAM wParam, LPARAM lParam) override;
+
+    /** @brief Once a frame, on the game's thread, before the menus. 0x140076500 with 0x1400772C0 (read). */
+    void Update(float DeltaSeconds);
+
+    /** @brief The same with given states of the devices. For the tests; ours. */
+    void Update(const tp::hid::Keyboard::KeySet& Keys, const tp::hid::MouseRawState& Mouse,
+                const std::array<tp::hid::PadRawState, tp::hid::kPadCount>& Pads, bool IsActive);
+
+    /** @brief 0x140075F30 (read). */
+    const MenuInput& GetMenuInput(void) const noexcept { return m_MenuInput; }
+
+    /** @brief From pixels of the client area; outside of it the values are below 0 or above 1. */
+    UnitPoint ToUnitPoint(int32_t X, int32_t Y) const;
+
+private:
+    std::atomic<HWND> m_hWindow = nullptr; // set last, when the devices are there
+    tp::hid::Keyboard::RawDevice* m_KeyboardDevice = nullptr;
+    tp::hid::Mouse::RawDevice* m_MouseDevice = nullptr;
+
+    tp::hid::Keyboard m_Keyboard;                                // +0x40 of tp::hid::Input
+    tp::hid::Mouse m_Mouse;                                      // +0x08
+    std::array<tp::hid::Pad, tp::hid::kPadCount> m_Pads;         // +0xA8
+    std::array<uint8_t, tp::hid::kPadCount> m_StickDirections = {};
+    uint32_t m_PlayerPad = 0;                                    // 0x14443E488
+    bool m_bWasInactive = true;                                  // +0x674
+    MenuInput m_MenuInput;                                       // +0x13F8
+};

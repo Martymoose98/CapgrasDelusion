@@ -58,6 +58,12 @@ add_library(libtp STATIC
     src/libtp/gx/ResTexture.h
     src/libtp/gx/TexHead.cpp
     src/libtp/gx/TexHead.h
+    src/libtp/hid/Keyboard.cpp
+    src/libtp/hid/Keyboard.h
+    src/libtp/hid/Mouse.cpp
+    src/libtp/hid/Mouse.h
+    src/libtp/hid/Pad.cpp
+    src/libtp/hid/Pad.h
     src/libtp/res/ArchiveFileParam.h
     src/libtp/res/AssetArchive.cpp
     src/libtp/res/AssetArchive.h
@@ -92,11 +98,13 @@ add_library(libtp STATIC
     src/libtp/xon/ResXon.h)
 target_include_directories(libtp PUBLIC src)
 target_compile_definitions(libtp PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-target_link_libraries(libtp PUBLIC zstd_decoder d3d11 dxgi dxguid PRIVATE capgras_options)
+target_link_libraries(libtp PUBLIC zstd_decoder d3d11 dinput8 dxgi dxguid xinput9_1_0 PRIVATE capgras_options)
 
 add_library(game STATIC
     src/game/GameApplication.cpp
     src/game/GameApplication.h
+    src/game/InputManager.cpp
+    src/game/InputManager.h
     src/game/MenuInput.h
     src/game/SceneBoot.cpp
     src/game/SceneBoot.h

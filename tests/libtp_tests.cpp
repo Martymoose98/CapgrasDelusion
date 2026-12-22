@@ -12,6 +12,7 @@
 #define ZSTD_STATIC_LINKING_ONLY // ZSTD_estimateDStreamSize
 #include <zstd.h>
 
+#include "game/InputManager.h"
 #include "game/TitleMenu.h"
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/RelPtr.h"
@@ -588,6 +589,68 @@ static void TestTitleRepeat(void)
     CHECK(Bench.m_Title.GetSelection() == 2);
 }
 
+static void TestInput(void)
+{
+    using tp::hid::KeyCode;
+
+    // Every number is given once, but for the many virtual keys the engine does not know.
+    std::set<KeyCode> Codes;
+    int32_t Known = 0;
+
+    for (uint32_t VirtualKey = 0; VirtualKey < tp::hid::kKeyCount; ++VirtualKey)
+    {
+        const KeyCode Code = tp::hid::GetKeyCode(VirtualKey);
+        Known += Code != KeyCode::None ? 1 : 0;
+        Codes.insert(Code);
+    }
+
+    CHECK(Known == static_cast<int32_t>(tp::hid::kLastKeyCode));
+    CHECK(Codes.size() == tp::hid::kLastKeyCode + 1);
+    CHECK(tp::hid::GetKeyCode('W') == KeyCode::W && tp::hid::GetKeyCode(VK_RETURN) == KeyCode::Enter);
+
+    InputManager Manager;
+    tp::hid::Keyboard::KeySet Keys;
+    tp::hid::MouseRawState Mouse;
+    std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads;
+    const MenuInput& Input = Manager.GetMenuInput();
+
+    // A key held while the window becomes active is not pressed.
+    Keys.set(static_cast<size_t>(KeyCode::Enter));
+    Manager.Update(Keys, Mouse, Pads, false);
+    Manager.Update(Keys, Mouse, Pads, true);
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Input.m_bIsActive && Input.m_KeyDecide == BUTTON_HELD && !Input.IsDecidePressed() && !Input.m_bHasAnyButton);
+
+    Keys.reset();
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Input.m_KeyDecide == BUTTON_RELEASED);
+    Keys.set(static_cast<size_t>(KeyCode::Escape));
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Input.IsCancelPressed() && Input.m_bHasAnyButton && !Input.m_bHasAnyPadButton);
+
+    // The second pad takes over with its first button. Its stick points up more than right.
+    static constexpr int32_t kFarOut = 30000;
+    static constexpr int32_t kInDeadZone = 7000;
+    Pads[1].m_bIsConnected = true;
+    Pads[1].m_Buttons = tp::hid::PAD_A;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Input.IsDecidePressed() && Input.m_bHasAnyPadButton);
+
+    Pads[1].m_Buttons = 0;
+    Pads[1].m_LeftStickY = kInDeadZone;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Input.m_StickUp == 0);
+    Pads[1].m_LeftStickX = kFarOut - 1;
+    Pads[1].m_LeftStickY = kFarOut;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Input.m_StickUp == (BUTTON_PRESSED | BUTTON_HELD) && Input.m_StickDown == 0 && !Input.m_bHasAnyButton);
+
+    // Nothing counts without the window.
+    Pads[1].m_Buttons = tp::hid::PAD_B;
+    Manager.Update(Keys, Mouse, Pads, false);
+    CHECK(!Input.m_bIsActive && !Input.IsCancelPressed() && !Input.m_bHasAnyButton);
+}
+
 int main(void)
 {
     TestHash();
@@ -601,6 +664,7 @@ int main(void)
     TestTitleFlow();
     TestTitleWindows();
     TestTitleRepeat();
+    TestInput();
     TestZstdVersion();
 
     printf("libtp_tests: %d failures\n", s_Failures);
