@@ -727,6 +727,10 @@ struct RaiseFlag
         Flag_PlacesLink = 31,   // the next blow of a combo may be on the ground after one in the air, and the other way round
         Flag_AttacksLink = 32,  // it may be the usual one after another situation; with an m_Value also in another place
         Flag_TurnRound = 36,    // the body turns to where the stick was thrown, in m_Number frames
+        Flag_MayCatchItself = 37, // somebody who is thrown through the air may, when a button is pressed, or with an m_Value of 1 does
+        Flag_NoLongerCatchesItself = 38,
+        Flag_MayRollOver = 39, // the same of somebody who lies on the ground
+        Flag_NoLongerRollsOver = 40,
         kPlainFlags = 41,
         Flag_StopRise = 44,
         Flag_MayJump = 45,

@@ -1,11 +1,22 @@
 /** @brief What a hit does to people and shades: the part of CActorVehicle that has to do with it. */
+#include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #include "capgras/Log.h"
 #include "game/CActorVehicle.h"
+#include "game/CCamera.h"
+#include "game/CaviaRandom.h"
+#include "game/CollisionWorld.h"
 #include "game/DamageInfo.h"
+#include "game/GameDifficult.h"
+#include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
 #include "game/StateMessages.h"
+
+using tp::K_MATH::CVector;
+
+static constexpr float kDegreesOfTurn = 360.0f;
 
 void CActorVehicle::RaiseHitFlags(const DamageInfo& Hit, const DamageResult& Result) noexcept
 {
@@ -67,6 +78,12 @@ bool CActorVehicle::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
 
     RaiseHitFlags(Hit, Result);
 
+    // 0x1402AFD00 (read at its caller): whoever strikes it is known to it from then on.
+    if (Find(m_Target) == nullptr && Find(Hit.m_Attacker) != nullptr)
+    {
+        m_Target = Hit.m_Attacker;
+    }
+
     if (!IsAlive())
     {
         StateMessages::GetInstance().Send(StateMessage::kHurt, *this, *this, &Result);
@@ -87,6 +104,67 @@ bool CActorVehicle::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
     }
 
     return true;
+}
+
+void CActorVehicle::SetHabits(const Habits& New, int32_t Variant) noexcept
+{
+    m_Habits = New;
+    m_Variant = Variant;
+}
+
+const CActor* CActorVehicle::FindTarget(void)
+{
+    if (const CActor* const pKnown = Find(m_Target); pKnown != nullptr && pKnown->IsAlive())
+    {
+        return pKnown;
+    }
+
+    m_Target = {};
+
+    const CActor* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+
+    if (pPlayer == nullptr || !pPlayer->IsAlive())
+    {
+        return nullptr;
+    }
+
+    const CVector Way = pPlayer->GetPosition() - GetPosition();
+    const float Angle = CCamera::GetYawOf(Way) - CCamera::GetYawOf(GetMatrix().GetColumn(tp::K_MATH::kForwardColumn));
+    const float HalfSight = m_Habits.m_SightAngle * std::numbers::pi_v<float> / kDegreesOfTurn;
+    const bool IsInSight = std::hypot(Way.m_X, Way.m_Z) <= m_Habits.m_SightDistance &&
+                           std::fabs(std::remainder(Angle, 2.0f * std::numbers::pi_v<float>)) <= HalfSight;
+
+    if (!IsInSight || CollisionWorld::GetInstance().CheckLine(GetWaist(), pPlayer->GetWaist(), ToMask(CollisionGroup::Wall)).m_bHit)
+    {
+        return nullptr;
+    }
+
+    m_Target = pPlayer->GetHandle();
+
+    return pPlayer;
+}
+
+bool CActorVehicle::WantsToAttack(void) const noexcept
+{
+    static constexpr float kPercent = 100.0f;
+
+    if (m_Habits.m_AttackWish <= 0.0f)
+    {
+        return false;
+    }
+
+    const snow::DifficultParam& Difficulty = snow::GameDifficult::GetInstance().Get();
+    const float Wish = (std::max(m_Habits.m_Eagerness, 1.0f) + m_Habits.m_AttackWish) * Difficulty.m_AttackWish;
+    const float Dice = DrawBetween(0.0f, kPercent);
+
+    return std::max(Wish, Difficulty.m_AttackWishLeast) >= Dice;
+}
+
+float CActorVehicle::GetMotionFrame(void)
+{
+    const tp::mot::MotionPlayer* const pPlayer = GetMotion().IsCreated() ? GetMotion().GetChannel(0)->GetCurrent() : nullptr;
+
+    return pPlayer != nullptr ? pPlayer->GetFrame() : 0.0f;
 }
 
 void CActorVehicle::OnDeath(void)

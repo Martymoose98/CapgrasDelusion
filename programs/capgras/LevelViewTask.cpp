@@ -317,6 +317,14 @@ void LevelViewTask::LogDeeds(void) noexcept
         m_Lives = Lives;
     }
 
+    const int32_t Life = Player.GetParameters() != nullptr ? Player.GetParameters()->GetLife() : 0;
+
+    if (Life != m_PlayerLife)
+    {
+        capgras::Log("%.2f s: life of the player: %d", m_PlayedSeconds, Life);
+        m_PlayerLife = Life;
+    }
+
     if (HitCount != m_HitCount)
     {
         capgras::Log("%.2f s: %zu hits in the world", m_PlayedSeconds, HitCount);

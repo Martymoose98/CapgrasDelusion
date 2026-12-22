@@ -407,6 +407,13 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     snow::WindAreaSettingMan::GetInstance().Update(DeltaSeconds);
     DamageMan::GetInstance().Clear();
     Actors.DeleteRemoved();
+
+    // Behind an information window, for one, everybody stands still.
+    if ((CScriptMan::GetInstance().GetPause() & CScriptMan::Pause_Fight) != 0)
+    {
+        return;
+    }
+
     StateMessages::GetInstance().Update(DeltaSeconds);
     Actors.PrepareExecute(DeltaSeconds);
     Players.Update(DeltaSeconds);

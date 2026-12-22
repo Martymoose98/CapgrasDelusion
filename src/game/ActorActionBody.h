@@ -9,6 +9,7 @@
 #include "game/ActionCamera.h"
 #include "game/ActionDamage.h"
 #include "game/ActorActionModel.h"
+#include "game/HitStatus.h"
 #include "game/PlayerInput.h"
 #include "game/PlayerSpec.h"
 #include "game/StateActionBase.h"
@@ -189,6 +190,12 @@ public:
     virtual std::string GetLandAction(MoveKind /*From*/, int32_t /*Side*/, bool /*GoesOn*/) const { return {}; }
 
     // Fighting.
+
+    /** @brief What a hit may do to it now. */
+    HitStatus& GetHitStatus(void) noexcept { return m_HitStatus; }
+
+    /** @brief Whether a wall has stopped it in this frame. The first byte of +0x62BA0. */
+    bool IsAtWall(void) const noexcept { return m_LastWall.m_bHit; }
 
     /** @brief What its action strikes with now. */
     ActionDamageList& GetHits(void) noexcept { return m_Hits; }
@@ -412,7 +419,8 @@ private:
     tp::mot::CDampNo<float> m_SideStep;                          // +0x62AD0, metres to the left
     tp::mot::CDampRad m_LeanTurn;                                // +0x62AF8, the turn that the lean sees
     tp::mot::CDampRad m_Lean;                                    // +0x62B48, radians about the axis ahead
-    CollisionHit m_LastWall;                                     // +0x62BA0
+    CollisionHit m_LastWall;                                     // +0x62BA0, in this frame
+    HitStatus m_HitStatus;                                       // +0x6B708
 
     /** @brief What commands have left behind, until the action or the state is over. */
     const command::ForceInputDirection* m_pForcedInput = nullptr;
