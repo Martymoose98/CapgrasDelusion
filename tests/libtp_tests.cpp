@@ -3,6 +3,7 @@
  * number of failures.
  */
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -53,6 +54,7 @@
 #include "wwise/CAkPBI.h"
 #include "wwise/CAkPlayingMgr.h"
 #include "wwise/CAkRTPCMgr.h"
+#include "wwise/CAkRoomVerbFX.h"
 #include "wwise/CAkStateMgr.h"
 
 static int32_t s_Failures = 0;
@@ -906,6 +908,155 @@ static std::vector<uint8_t> MakeMatrixReverb(float DecayTime, float HighFrequenc
     Append(Bytes, uint32_t{ 0 });
 
     return Bytes;
+}
+
+/** @brief RoomVerb's 186 bytes, with ordinary values for all that the tests do not ask for. */
+static std::vector<uint8_t> MakeRoomVerb(float DecayTime, float ReflectionsDb, float ReverbDb, float ReverbDelay, float RoomSize,
+                                         uint32_t Pattern)
+{
+    static constexpr float kSilentDb = -96.0f;
+    static constexpr float kFullWidth = 180.0f;
+    static constexpr float kFullDiffusion = 100.0f;
+    static constexpr uint32_t kUnitCount = 8;
+    static constexpr std::array kToneFilters = { 0.0f, 100.0f, 1.0f, 0.0f, 1000.0f, 1.0f, 0.0f, 10000.0f, 1.0f };
+    static constexpr std::array<uint32_t, 6> kToneChoices = { 0, 0, 0, 1, 0, 2 };
+    static constexpr std::array kTunings = { 8.0f, 50.0f, 2.0f, 0.1f, 0.8f, 66.0f, 15.0f, 5.0f, 40.0f, 100.0f, 50.0f };
+
+    std::vector<uint8_t> Bytes;
+    Append(Bytes, DecayTime);
+    Append(Bytes, 1.0f); // the high frequencies last as long as the low ones
+    Append(Bytes, kFullDiffusion);
+    Append(Bytes, kFullWidth);
+    Append(Bytes, kToneFilters);
+
+    for (const float Level : { 0.0f, 0.0f, 0.0f, 0.0f, kSilentDb, ReflectionsDb, ReverbDb })
+    {
+        Append(Bytes, Level);
+    }
+
+    Append(Bytes, uint8_t{ 1 });
+    Append(Bytes, Pattern);
+    Append(Bytes, ReverbDelay);
+    Append(Bytes, RoomSize);
+
+    for (const float Value : { 0.0f, 50.0f, 50.0f }) // between front and rear, density, shape
+    {
+        Append(Bytes, Value);
+    }
+
+    Append(Bytes, kUnitCount);
+    Append(Bytes, uint8_t{ 0 });
+    Append(Bytes, kToneChoices);
+    Append(Bytes, 0.0f);
+    Append(Bytes, 0.0f);
+    Append(Bytes, kTunings);
+
+    return Bytes;
+}
+
+/** @brief The first echoes of a room made for this, and the reverb behind them. */
+static void TestRoomVerb(void)
+{
+    static constexpr float kSilentDb = -96.0f;
+    static constexpr float kDecayTime = 1.0f;
+    static constexpr uint32_t kBlockCount = 100;
+    static constexpr uint32_t kNoPattern = 1;
+    static constexpr float kTolerance = 0.001f;
+    const auto IsClose = [](float Value, float Expected) { return std::abs(Value - Expected) < kTolerance; };
+
+    // 10 ms are 480 frames. Echoes lie on every fourth frame, and the last one of all a step before its place, as in retail.
+    static constexpr uint32_t kGrid = 4;
+    AkERPatternMgr Patterns;
+    CHECK(!Patterns.Load("no_such_program.exe") && Patterns.GetCount() == 0 && Patterns.Find(0) == nullptr);
+    Patterns.Add({ { { 10.0f, 0.5f }, { 20.0f, -0.25f } }, { { 10.0f, 0.5f }, { 30.0f, 0.125f } } });
+
+    CAkRoomVerbFX Echoes(Patterns);
+    CHECK(!Echoes.SetParamsBlock({}));
+    CHECK(Echoes.SetParamsBlock(MakeRoomVerb(kDecayTime, 0.0f, kSilentDb, 0.0f, 0.0f, 0)));
+    Echoes.Init(EffectResponse::kChannelCount, kAkSampleRate);
+    EffectResponse Response;
+    Response.Run(Echoes, 3);
+
+    // The same click in two channels is a click of twice the root of one half in the one that the room hears.
+    const float Click = std::numbers::sqrt2_v<float>;
+    const std::vector<float>& Left = Response.m_Channels[0];
+    const std::vector<float>& Right = Response.m_Channels[1];
+    CHECK(IsClose(Left[480], 0.5f * Click) && IsClose(Left[960], -0.25f * Click));
+    CHECK(IsClose(Right[480], 0.5f * Click) && IsClose(Right[1440 - kGrid], 0.125f * Click));
+    CHECK(std::count_if(Left.begin(), Left.end(), [](float Sample) { return std::abs(Sample) > kTolerance; }) == 2);
+    CHECK(std::count_if(Right.begin(), Right.end(), [](float Sample) { return std::abs(Sample) > kTolerance; }) == 2);
+
+    // A room of size 100 is twice as large.
+    CAkRoomVerbFX Large(Patterns);
+    CHECK(Large.SetParamsBlock(MakeRoomVerb(kDecayTime, 0.0f, kSilentDb, 0.0f, 100.0f, 0)));
+    Large.Init(EffectResponse::kChannelCount, kAkSampleRate);
+    EffectResponse LargeResponse;
+    LargeResponse.Run(Large, 3);
+    CHECK(IsClose(LargeResponse.m_Channels[0][960], 0.5f * Click));
+    CHECK(IsClose(LargeResponse.m_Channels[1][2880 - kGrid], 0.125f * Click));
+
+    // The reverb alone: silent for its delay, 30 dB less after half the decay time, over after the delay and the decay time.
+    static constexpr float kReverbDelay = 100.0f;
+    static constexpr uint32_t kDelayFrames = 4800;
+    CAkRoomVerbFX Reverb(Patterns);
+    CHECK(Reverb.SetParamsBlock(MakeRoomVerb(kDecayTime, kSilentDb, 0.0f, kReverbDelay, 0.0f, kNoPattern)));
+    Reverb.Init(EffectResponse::kChannelCount, kAkSampleRate);
+    EffectResponse ReverbResponse;
+    ReverbResponse.Run(Reverb, kBlockCount);
+    CHECK(ReverbResponse.GetFirstSound(1) >= kDelayFrames);
+    CHECK(std::abs(ReverbResponse.GetLevel(0.4) - ReverbResponse.GetLevel(0.4 + kDecayTime / 2) - 30.0) < 1.5);
+
+    const uint32_t TailFrames = kDelayFrames + static_cast<uint32_t>(kDecayTime * kAkSampleRate);
+    CHECK(ReverbResponse.m_bEnded);
+    CHECK(ReverbResponse.m_Channels[0].size() / EffectResponse::kBlockLength == 1 + TailFrames / EffectResponse::kBlockLength + 1);
+}
+
+/** @brief Both reverbs with every number of channels that a bus can have: something comes out of each, and nothing without bounds. */
+static void TestReverbChannels(void)
+{
+    static constexpr uint32_t kMaxChannelCount = 8;
+    static constexpr uint32_t kBlockLength = 1024;
+    static constexpr uint32_t kBlockCount = 20;
+
+    AkERPatternMgr Patterns;
+    Patterns.Add({ { { 10.0f, 0.5f } }, { { 12.0f, 0.5f } } });
+
+    for (uint32_t ChannelCount = 1; ChannelCount <= kMaxChannelCount; ++ChannelCount)
+    {
+        std::unique_ptr<CAkEffect> Effects[] = { std::make_unique<CAkFDNReverbFX>(), std::make_unique<CAkRoomVerbFX>(Patterns) };
+        CHECK(Effects[0]->SetParamsBlock(MakeMatrixReverb(1.0f, 2.0f, -96.0f, -6.0f, 0.01f)));
+        CHECK(Effects[1]->SetParamsBlock(MakeRoomVerb(1.0f, -6.0f, -6.0f, 10.0f, 0.0f, 0)));
+
+        for (const std::unique_ptr<CAkEffect>& Effect : Effects)
+        {
+            Effect->Init(ChannelCount, kAkSampleRate);
+            std::vector<float> Loudest(ChannelCount);
+
+            for (uint32_t Block = 0; Block < kBlockCount; ++Block)
+            {
+                std::vector<float> Samples(size_t{ ChannelCount } * kBlockLength);
+                std::vector<float*> Channels;
+
+                for (uint32_t Channel = 0; Channel < ChannelCount; ++Channel)
+                {
+                    Channels.push_back(Samples.data() + size_t{ Channel } * kBlockLength);
+                    Channels[Channel][0] = Block == 0 ? 1.0f : 0.0f;
+                }
+
+                CHECK(Effect->Execute(Channels, kBlockLength, true));
+
+                for (size_t Index = 0; Index < Samples.size(); ++Index)
+                {
+                    float& Peak = Loudest[Index / kBlockLength];
+                    Peak = std::isfinite(Samples[Index]) ? std::max(Peak, std::abs(Samples[Index])) : INFINITY;
+                }
+            }
+
+            // The Matrix Reverb adds the channels up as they are, so the same click in all of them counts that often.
+            const auto Bound = static_cast<float>(ChannelCount);
+            CHECK(std::all_of(Loudest.begin(), Loudest.end(), [Bound](float Peak) { return Peak > 0.001f && Peak < Bound; }));
+        }
+    }
 }
 
 /** @brief What reverbs must do whatever their inside: begin when they should, die away in the time that was asked for, and end. */
@@ -2510,6 +2661,8 @@ int main(void)
     TestMusic();
     TestSoundSource();
     TestReverbs();
+    TestRoomVerb();
+    TestReverbChannels();
     TestSoundObjects();
     TestSoundFades();
     TestSoundValues();

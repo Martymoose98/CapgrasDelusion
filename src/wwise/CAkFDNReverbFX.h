@@ -2,9 +2,10 @@
 
 #include <array>
 #include <cstdint>
-#include <vector>
+#include <span>
 
 #include "wwise/AkFXTailHandler.h"
+#include "wwise/AkReverbDsp.h"
 #include "wwise/CAkEffect.h"
 
 /**
@@ -57,16 +58,6 @@ private:
         std::array<float, kMaxLineCount> m_Lengths = {}; // milliseconds
     };
 
-    /** @brief A line that is written where it is read, so what comes out went in one length before. */
-    struct DelayLine
-    {
-        std::vector<float> m_Samples;
-        size_t m_Position = 0;
-
-        void Reset(size_t Length);
-        float Exchange(float Input) noexcept;
-    };
-
     using Signs = std::array<float, kLineCount>;
 
     void Setup(void);
@@ -81,8 +72,8 @@ private:
     uint32_t m_SampleRate = 0;
 
     std::array<uint32_t, kLineCount> m_LineLengths = {};
-    std::array<DelayLine, kLineCount> m_Lines;
-    DelayLine m_PreDelay;
+    std::array<AkReverbDelay, kLineCount> m_Lines;
+    AkReverbDelay m_PreDelay;
 
     // What the decay's settings were when the factors below came out of them.
     float m_DecayTime = 0.0f;

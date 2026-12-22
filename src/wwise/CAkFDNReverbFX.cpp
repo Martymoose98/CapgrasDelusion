@@ -11,56 +11,6 @@ static constexpr uint32_t kSurroundCount = 6; // 5.1 and 7.1 have the low freque
 static constexpr uint32_t kLargeSurroundCount = 8;
 static constexpr uint32_t kLaneCount = 4; // retail works on four lines at once, and adds up in that order
 
-/** @brief As the plug-in's settings have it, 0x140A8C580 (read): times 0.05, which can round otherwise than a division by 20. */
-static float GetGain(float Decibels) noexcept
-{
-    static constexpr float kDecadesPerDecibel = 0.05f;
-
-    return std::pow(10.0f, Decibels * kDecadesPerDecibel);
-}
-
-/** @brief The smallest odd number from Length up that nothing up to the root of the first one divides. In 0x140A810A0 (read). */
-static uint32_t GetPrimeLength(uint32_t Length) noexcept
-{
-    Length |= 1;
-    const auto Root = static_cast<uint32_t>(std::sqrt(static_cast<double>(Length)));
-
-    for (uint32_t Divisor = 3; Divisor <= Root;)
-    {
-        if (Length % Divisor == 0)
-        {
-            Length += 2;
-            Divisor = 3;
-        }
-        else
-        {
-            Divisor += 2;
-        }
-    }
-
-    return Length;
-}
-
-void CAkFDNReverbFX::DelayLine::Reset(size_t Length)
-{
-    m_Samples.assign(Length, 0.0f);
-    m_Position = 0;
-}
-
-float CAkFDNReverbFX::DelayLine::Exchange(float Input) noexcept
-{
-    if (m_Samples.empty())
-    {
-        return Input;
-    }
-
-    const float Output = m_Samples[m_Position];
-    m_Samples[m_Position] = Input;
-    m_Position = m_Position + 1 == m_Samples.size() ? 0 : m_Position + 1;
-
-    return Output;
-}
-
 bool CAkFDNReverbFX::SetParamsBlock(std::span<const uint8_t> Bytes)
 {
     AkRecordReader Record(Bytes);
@@ -68,8 +18,8 @@ bool CAkFDNReverbFX::SetParamsBlock(std::span<const uint8_t> Bytes)
     New.m_DecayTime = Record.Read<float>();
     New.m_HighFrequencyRatio = Record.Read<float>();
     New.m_LineCount = Record.Read<uint32_t>();
-    New.m_DryGain = GetGain(Record.Read<float>());
-    New.m_WetGain = GetGain(Record.Read<float>());
+    New.m_DryGain = AkGetReverbGain(Record.Read<float>());
+    New.m_WetGain = AkGetReverbGain(Record.Read<float>());
     New.m_PreDelay = Record.Read<float>();
     New.m_bProcessLfe = Record.Read<uint8_t>() != 0;
     New.m_LengthsMode = Record.Read<uint32_t>();
@@ -106,10 +56,10 @@ void CAkFDNReverbFX::SetParam(uint16_t ParamId, float Value)
         m_Params.m_HighFrequencyRatio = Value;
         break;
     case ParamId_DryLevel:
-        m_Params.m_DryGain = GetGain(std::clamp(Value, kQuietest, 0.0f));
+        m_Params.m_DryGain = AkGetReverbGain(std::clamp(Value, kQuietest, 0.0f));
         break;
     case ParamId_WetLevel:
-        m_Params.m_WetGain = GetGain(std::clamp(Value, kQuietest, 0.0f));
+        m_Params.m_WetGain = AkGetReverbGain(std::clamp(Value, kQuietest, 0.0f));
         break;
     case ParamId_PreDelay:
         m_Params.m_PreDelay = Value;
@@ -171,7 +121,7 @@ void CAkFDNReverbFX::Setup(void)
 
     for (uint32_t Line = 0; Line < kLineCount; ++Line)
     {
-        m_LineLengths[Line] = GetPrimeLength(static_cast<uint32_t>(std::max(Lengths[Line] * kSecondsPerMillisecond * Rate, 0.0f)));
+        m_LineLengths[Line] = AkGetPrimeLength(static_cast<uint32_t>(std::max(Lengths[Line] * kSecondsPerMillisecond * Rate, 0.0f)));
     }
 
     std::sort(m_LineLengths.begin(), m_LineLengths.end());
@@ -302,8 +252,7 @@ bool CAkFDNReverbFX::Execute(std::span<float* const> Channels, uint32_t FrameCou
 
         for (uint32_t Line = 0; Line < kLineCount; ++Line)
         {
-            const DelayLine& Delay = m_Lines[Line];
-            m_LineStates[Line] = m_LineGains[Line] * Delay.m_Samples[Delay.m_Position] + m_LineFeedbacks[Line] * m_LineStates[Line];
+            m_LineStates[Line] = m_LineGains[Line] * m_Lines[Line].Peek() + m_LineFeedbacks[Line] * m_LineStates[Line];
             Sums[Line % kLaneCount] += m_LineStates[Line];
         }
 
@@ -327,7 +276,9 @@ bool CAkFDNReverbFX::Execute(std::span<float* const> Channels, uint32_t FrameCou
         m_SteadyStatePastOutput = m_SteadyStateFeedback * m_SteadyStatePastOutput + Input - m_SteadyStatePastInput;
         m_SteadyStatePastInput = Input;
 
-        const float Delayed = m_PreDelay.Exchange(m_SteadyStatePastOutput);
+        float Delayed = m_SteadyStatePastOutput;
+        m_PreDelay.Process({ &Delayed, 1 });
+
         const float Toned = m_ToneGain * Delayed + m_TonePastGain * m_TonePast;
         m_TonePast = Delayed;
 
@@ -336,7 +287,7 @@ bool CAkFDNReverbFX::Execute(std::span<float* const> Channels, uint32_t FrameCou
 
         for (uint32_t Line = 0; Line < kLineCount; ++Line)
         {
-            m_Lines[Line].Exchange(Toned + (Shared + m_LineStates[(Line + 1) % kLineCount]));
+            m_Lines[Line].Push(Toned + (Shared + m_LineStates[(Line + 1) % kLineCount]));
         }
     }
 
