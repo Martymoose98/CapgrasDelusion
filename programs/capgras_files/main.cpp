@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game.h"
+#include "libtp/gx/TexHead.h"
 #include "libtp/res/ResourcePack.h"
 
 static constexpr int32_t kExitFailure = 1;
@@ -149,6 +150,15 @@ static void PrintEntry(const char* Kind, const char* Name, const uint8_t* Docume
     printf("  %-7s %-40s %8u  %s", Kind, Name, DocumentSize, Bxon != nullptr ? Bxon->m_TypeName.Get() : "a raw older format");
 }
 
+static void PrintTexture(const tp::gx::tpGxTexHead& Texture)
+{
+    const char* Format = tp::rhi::GetDxgiFormatName(tp::rhi::GetDxgiFormat(Texture.GetFormat()));
+
+    printf("          %ux%ux%u %s %s, %u mips, %u subresources, %u bytes\n", Texture.m_Width, Texture.m_Height, Texture.m_Depth,
+           tp::gx::GetDimensionName(Texture.m_Dimension), Format != nullptr ? Format : "of an unknown format", Texture.m_MipCount,
+           Texture.m_SubresourceCount, Texture.m_DataSize);
+}
+
 static int32_t Info(const Game& Installed, const char* Name)
 {
     std::vector<uint8_t> Unpacked;
@@ -192,6 +202,13 @@ static int32_t Info(const Game& Installed, const char* Name)
         }
 
         putchar('\n');
+
+        const tp::gx::tpGxTexHead* Texture = Pack.GetPayload<tp::gx::tpGxTexHead>(File);
+
+        if (Texture != nullptr)
+        {
+            PrintTexture(*Texture);
+        }
     }
 
     return 0;

@@ -13,6 +13,7 @@
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/Text.h"
+#include "libtp/gx/TexHead.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/xon/Bxon.h"
 
@@ -165,6 +166,30 @@ static void TestPack(void)
     }
 }
 
+static void TestTexHead(void)
+{
+    // A 4 x 4 BC7 texture of one mip: 16 bytes of pixels at +0x10 of the data part, the subresource right behind the header.
+    static uint32_t Image[] = {
+        4, 4, 1, 1, 16, 0x80000010, 0x01011900, 1, 4, // format byte 25, 2D
+        0, 0, 16, 0, 16, 0, 4, 4, 1, 1,               // offset, row pitch, slice pitch, 4 x 4 x 1, one row of blocks
+    };
+
+    const tp::gx::tpGxTexHead& Texture = *reinterpret_cast<const tp::gx::tpGxTexHead*>(Image);
+    const capgras::ByteRange Bytes(Image, sizeof(Image));
+
+    CHECK(Texture.HasData() && Texture.GetDataOffset() == 0x10);
+    CHECK(Texture.m_Dimension == tp::gx::TexDimension::Tex2D);
+    CHECK(tp::rhi::GetDxgiFormat(Texture.GetFormat()) == DXGI_FORMAT_BC7_UNORM);
+    CHECK(tp::rhi::GetDxgiFormat(tp::rhi::Format::Unknown) == DXGI_FORMAT_UNKNOWN);
+    CHECK(Texture.IsIntact(Bytes));
+
+    Image[4] = 15; // one byte of pixels too few
+    CHECK(!Texture.IsIntact(Bytes));
+
+    Image[6] = 0x0101FF00; // a format byte past the table
+    CHECK(Texture.GetFormat() == tp::rhi::Format::Unknown);
+}
+
 static void TestZstdVersion(void)
 {
     // Retail's copy of zstd has this size built in: 2 * 80132 bytes for a window of 0 (read at 0x14090AB60).
@@ -179,6 +204,7 @@ int main(void)
     TestText();
     TestBxon();
     TestPack();
+    TestTexHead();
     TestZstdVersion();
 
     printf("libtp_tests: %d failures\n", s_Failures);

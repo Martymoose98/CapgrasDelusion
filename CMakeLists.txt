@@ -38,6 +38,8 @@ add_library(libtp STATIC
     src/libtp/fnd/Text.h
     src/libtp/fs/File.cpp
     src/libtp/fs/File.h
+    src/libtp/gx/TexHead.cpp
+    src/libtp/gx/TexHead.h
     src/libtp/res/ArchiveFileParam.h
     src/libtp/res/AssetArchive.cpp
     src/libtp/res/AssetArchive.h
@@ -45,6 +47,8 @@ add_library(libtp STATIC
     src/libtp/res/DecompressZstd.h
     src/libtp/res/ResourcePack.cpp
     src/libtp/res/ResourcePack.h
+    src/libtp/rhi/Format.cpp
+    src/libtp/rhi/Format.h
     src/libtp/xon/Bxon.h)
 target_include_directories(libtp PUBLIC src)
 target_link_libraries(libtp PUBLIC zstd_decoder PRIVATE capgras_options)

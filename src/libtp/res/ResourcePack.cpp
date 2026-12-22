@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cstring>
 
-#include "capgras/ByteRange.h"
-
 namespace tp::res
 {
 
@@ -96,7 +94,7 @@ bool ResourcePack::IsIntact(std::string& Error) const
         return false;
     }
 
-    const capgras::ByteRange Bytes(m_Bytes.data(), Header.m_HeaderPartSize);
+    const capgras::ByteRange Bytes = GetHeaderPart();
 
     if (!Bytes.ContainsArray(Header.m_Imports.Get(), Header.m_ImportCount) ||
         !Bytes.ContainsArray(Header.m_Assets.Get(), Header.m_AssetCount) || !Bytes.ContainsArray(Header.m_Files.Get(), Header.m_FileCount))

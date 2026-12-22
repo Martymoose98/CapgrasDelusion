@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "capgras/ByteRange.h"
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/Text.h"
@@ -98,6 +99,18 @@ public:
 
     /** @brief The document as a BXON, or null when it is one of the raw older formats. */
     static const xon::BxonHeader* GetBxon(const uint8_t* Document, uint32_t Size) noexcept;
+
+    /** @brief A file's payload as a T, or null when its document is of another type or too short for one. Ours. */
+    template <typename T>
+    const T* GetPayload(const PackHeader::File& File) const noexcept
+    {
+        const xon::BxonHeader* Bxon = GetBxon(File.m_Document.Get(), File.m_DocumentSize);
+
+        return Bxon != nullptr && GetHeaderPart().Contains(Bxon->m_Payload.Get(), sizeof(T)) ? Bxon->GetPayload<T>() : nullptr;
+    }
+
+    /** @brief The bytes the header part's pointers may point into. Ours. */
+    capgras::ByteRange GetHeaderPart(void) const noexcept { return capgras::ByteRange(m_Bytes.data(), GetHeader().m_HeaderPartSize); }
 
     /**
      * @brief The bytes a file owns in the data part: up to where the next file's begin. Empty when it has none or when only the
