@@ -15,12 +15,12 @@ your copy of the game, through the rebuilt engine.
 | logos, "press any button", main menu, difficulty, questions and messages, in nine languages | options, the attract movie |
 | your save file: its settings and what it says about the title (read only) | loading and saving a game |
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
-| effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices |
+| effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings; lines that people say while the game goes on, with voice and subtitle | talks, and the voices in them |
 | the menu's 3D scene, with the same renderer as the maps | |
 | every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, colour curves, depth of field, shafts of light, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky, flames, spray and dust | people and enemies in it |
 | how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction | steps, blows, and all else that needs the game to run |
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map | most of what they call: people, doors, talks, cameras |
-| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the player walks, runs, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging, doors; the finer movements of the camera |
+| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the player walks, runs, dashes, turns round, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging, doors; the camera of fights and scenes |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.
@@ -40,7 +40,7 @@ your copy of the game, through the rebuilt engine.
 |---|---|
 | [docs/journal.md](docs/journal.md) | what works, with pictures, in the order in which it began to |
 | [docs/engine_comparison.md](docs/engine_comparison.md) | Replicant's engine beside NieR:Automata's: what is shared (very little) and what is not |
-| [docs/renderer.md](docs/renderer.md) | a frame from start to finish: threads, pass order, what each pass reads, dynamic resolution, materials |
+| [docs/renderer.md](docs/renderer.md) | a frame from start to finish: threads, pass order, what each pass reads, dynamic resolution, materials, what each pass costs the GPU |
 | [docs/startup_and_entities.md](docs/startup_and_entities.md) | from `WinMain` to the first frame, the two entity systems, middleware versions |
 | [docs/title_scene.md](docs/title_scene.md) | the main menu's 3D scene: when it is shown, its level, lights and camera |
 | [docs/title_screen.md](docs/title_screen.md) | the logos and the main menu, step by step |
@@ -65,6 +65,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/sound_banks.md](docs/formats/sound_banks.md) | sound packages, banks, sound in space and Wwise's Vorbis |
 | [docs/sound_in_maps.md](docs/sound_in_maps.md) | what a map asks the sound engine for, and from where it is heard |
 | [docs/formats/global_illumination.md](docs/formats/global_illumination.md) | Enlighten's systems and probe sets, lightmap UVs, albedo; how lightmaps and probes are solved |
+| [docs/formats/messages.md](docs/formats/messages.md) | talks, radio, information windows and captions: how much there is, and the files of their texts |
 | [docs/formats/audio_movies_text.md](docs/formats/audio_movies_text.md) | sound, movies and text |
 
 ## Building
@@ -123,14 +124,15 @@ capgras --game "<game folder>" --texture chara/boss/tkh/tkh020/tex_tkh020
 
 And it shows a map with its lamps, its sky, its sun and their shadows, so far without whoever lives there. W, A, S, D and the
 arrows or a pad fly through it, Page Up and Page Down lift the camera, Shift is faster; 1 to 6 show the parts of the G-buffer, 8 the
-finished picture, 0 a lamp of ours:
+finished picture, with which it begins, 0 a lamp of ours:
 
 ```
-capgras --game "<game folder>" --view a_mount_field_01 --camera 60,45,120,60,-15 --stage 36 --ev 13.5 --show 8
+capgras --game "<game folder>" --view a_mount_field_01 --camera 60,45,120,60,-15 --stage 36 --ev 13.5
 ```
 
 With `--entrance` a map is played, from the point where the game lets the player in, 1 in most of them: W, A, S, D or the left stick
 walk, Alt slowly, the space bar or A jumps, once more in the air, and the mouse, the arrows or the right stick turn the camera.
+`--auto-dash` is the game's option that makes a dash of a long run.
 
 ```
 capgras --game "<game folder>" --view a_center_village_01 --entrance 1
@@ -153,7 +155,7 @@ capgras --game "<game folder>" --model snow/chara/nier010
 `--effect` starts one of the game's effects at `--place`, by the number that its scripts use, and again whenever it is over:
 
 ```
-capgras --game "<game folder>" --view a_mount_field_01 --camera -29,72,-49 --show 8 --effect 173 --place -29,71,-56
+capgras --game "<game folder>" --view a_mount_field_01 --camera -29,72,-49 --effect 173 --place -29,71,-56
 ```
 
 Or it loads maps, one after the other, and says what is in them:

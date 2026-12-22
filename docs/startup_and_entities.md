@@ -267,13 +267,27 @@ A jump begins at 16.5 m/s, the second one in the air at 12, gravity is five time
 high and two thirds of a second long. A jump may still begin 0.1 s after the edge; the second one not before the first has lasted 0.3 s, but
 pressing the button earlier is remembered.
 
-**The states** are classes (`StateActionMove`, `StateActionAttack`, ...; about forty). The one for moving is in one of nine modes: stand,
-walk, run, dash, brake, jump, second jump, fall, land. Each asks for the name of its action (`run_f_begin`, `move_jump`, `stay_highland`;
-slots 391 to 399), with a prefix for whoever carries something or holds a weapon. Letting the stick go brakes after 0.075 s; a way down of
-0.4 m is no fall yet; from 8 m on it is a deep one, after which the player cannot walk on at once.
+**The states** are classes (`StateActionMove`, `StateActionAttack`, ...; about forty). One of them is on, and it changes at the end of a
+frame (0x140599440). Beside it `StateActionGlobal` always goes on, which is in one of nine modes: stand, walk, run, dash, brake, jump,
+second jump, fall, land. While the state is `StateActionMove`, the mode plays the motions; other states play their own, and the mode then
+only goes on in numbers, so that everything is right when they are over. Each mode asks for the name of its action (`run_f_begin`,
+`move_jump`, `stay_highland`; slots 391 to 399), with a prefix for whoever carries something or holds a weapon. Letting the stick go brakes
+after 0.075 s; a way down of 0.4 m is no fall yet; from 8 m on it is a deep one, after which the player cannot walk on at once.
 
-**Speed.** Without a command that says otherwise the speed goes where the actor looks, and the actor turns to where the stick points: that is
-why it runs in arcs. While the motion itself carries it (stopping, landing), that comes on top.
+**The dash** comes out of a dodge, or by itself after three seconds of running, which is an option of the settings menu and off in a new
+save. It begins when a foot is right for it, which the action says (flag 127). After 2.6 s more it is a fast one, with 8.4 m/s and actions
+of its own (`dash2_...`). It goes on through a jump, as long as the stick stays out.
+
+**Turning round** (0x1406A34C0, 0x1406AAEE0): whoever runs at 4 m/s or more and throws the stick to the other side, through the middle
+within 0.16 s, does not run in an arc. `StateActionRunTurn` plays `run_turn_begin`, a motion that brings the body to a stop and round; the
+actor turns in the 8 frames that the action gives (flag 36), 10 for a dash, always to the same side. Such states are chains of actions
+(`StateActionSequential`): `..._begin`, `..._exec_01` and so on, `..._end_01`, and flags of the actions lead from one to the next.
+
+**Leaning** (0x1406735C0, 0x14066E9B0): from 60 degrees a second on the model rolls to the inside of a turn, by up to 14 degrees at 300 (30
+degrees in a dash, where it also goes 0.2 m to the side). Only the model does; the actor stays upright.
+
+**Speed.** Without a command that says otherwise the speed goes where the actor looks, and the actor turns to where the stick points: that
+is why it runs in arcs. While the motion itself carries it (stopping, landing), that comes on top.
 
 **Walls** (0x14066BE20): a sphere of 0.7 m whose middle is 1.08 m above the feet. On the ground, in this order: no step onto a wall's flat
 top that is more than 0.1 m up; a ray from the middle along the way; one from 0.38 m above the feet; then the sphere, which is pushed out
@@ -284,11 +298,32 @@ result does not lead through a wall; if it does, there is no way at all.
 25 cm on the way down a slope, both for a frame of a sixtieth. Whoever hangs just over a floor for five seconds is put on it, and whoever
 falls for seven without getting anywhere goes back to the last one.
 
-**The camera** (`CSnowCamera`) has 80 KB of code and is built only in its main lines: a point 1.5 m above the player's feet (1.7 m for the
-others), up to 130 degrees a second to the sides and 90 up and down, between 55 up and 75 down, and in front of walls (0x1403426F0).
-Its field of view is 30 degrees. Every scene begins with a distance of 6 m (0x14070E8E0), scripts change it, and what the player does adds
-to it: 0.3 m less while standing. `game_camera_param.bxon` has the numbers: a base, and over it twelve sets of four, for standing, walking,
-running and dashing.
+**The camera** (`CSnowCamera`, 80 KB of code) follows in this order (0x14064B110 and what it calls; in C++ `src/game/CSnowCamera.h`):
+
+1. A stage of `game_camera_param.bxon` is chosen (0x140655440): a base, and over it twelve sets of four, for standing, walking, running and
+   dashing. The numbers go from one stage to the next in a time or by a rate, never at once (`lerp_parameter`, below).
+2. The distance: 6 m in every scene (0x14070E8E0) unless a script says otherwise, 0.3 m less while standing. Turning quicker than 60 degrees
+   a second pulls the camera up to 1.2 m nearer (0x14064EA90), and looking up brings it down to 1.4 m (0x1406504F0). The field of view is 30
+   degrees.
+3. The point it looks at: 1.5 m above the player's feet (1.7 m for the others), and further to the shoulder when it looks up by more than 5
+   degrees. It follows with a lag, up and down more slowly than to the sides, and stays no further behind than the stage allows
+   (0x140654290).
+4. The angles (0x140658900). The stick turns by 90 degrees a second (the default setting) and takes a moment to get going and to stop. The
+   mouse's counts are smoothed, more so when it is slow (0x140646F00). Whoever walks for two and a half seconds with the camera more than 60
+   degrees off, and does not touch it, gets it swung round behind (0x14064C4D0): up to 32 degrees a second, until 10 degrees are left.
+   Between 55 degrees up and 75 down.
+5. The walls (0x1403426F0): the point is pushed off them, and the eye comes to the near side of whatever is between the two. When the way is
+   free again it goes back slowly.
+
+`lerp_parameter` holds two ways of going to a target: `CDampNo` takes a share of what is left in each sixtieth of a second, `CAtanNoSec`
+goes along an arcus tangent in a given time and hands over to the first one near the end. The distance, the field of view and the point are
+stacks of such values, the lower ones for the scene and the scripts, the upper ones for what the player does.
+
+*Measured*: 2,100 single steps of the player (speed, turn, rise, walls, floor, lean) with random states on three levels, in the game's own
+code in an emulator and here: no difference beyond the last digit. And both cameras, retail's in an emulator and the one here, behind the
+same player on the same levels: 3,000 frames of standing, walking, turning by stick and by mouse agree to a hundredth of a millimetre, near
+walls to a fifth of one. Not built: locking on to an enemy and making room for a group of them, the cameras of the scripts
+(`_ChangeCamera`), and passing from one camera to another.
 
 ### 4.4 What differs, in one table
 

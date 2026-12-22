@@ -217,6 +217,7 @@ void CAkAudioMgr::Perform(float* Output)
     {
         if (Sound->TakeBegin())
         {
+            m_PlayingMgr.SetDuration(Sound->GetPlayingId(), Sound->GetDuration());
             PrepareCrossFade(*Sound);
         }
     }

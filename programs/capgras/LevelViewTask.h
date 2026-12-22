@@ -14,6 +14,7 @@
 #include "game/SceneSurroundings.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
+#include "game/TextLanguage.h"
 #include "libtp/effect_lib/CEffectMan.h"
 #include "libtp/fwk/GameLoopTask.h"
 #include "libtp/gx/PassConstants.h"
@@ -47,6 +48,7 @@ struct ModelChoice
     std::string m_Player;              // who that is; empty: whom the game begins with
     std::vector<HandStep> m_Hands;     // instead of the devices
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
+    bool m_bDashesByItself = false;    // whoever runs for some seconds
     bool m_bMovesPlayer = false;       // then m_Place is where the player goes when the script is ready
     std::optional<uint32_t> m_Effect;  // by its number, at m_Place, again and again
     std::string m_EffectPack;          // where it is; empty: with those of the characters
@@ -69,6 +71,12 @@ public:
 
     void SetDetail(const tp::gx::LodOption& Detail) noexcept { m_Renderer.SetLodOption(Detail); }
 
+    /** @brief Of what is said and written. */
+    void SetLanguage(TextLanguage Language) noexcept { m_Language = Language; }
+
+    /** @brief A number of the radio that is heard as soon as the map is there, to try one without its script. */
+    void SetRadio(int32_t Number) noexcept { m_Radio = Number; }
+
     void OnUpdate(const tp::fwk::FrameInfo& Frame) override;
     void OnDrawUpdate(const tp::fwk::FrameInfo& Frame) override;
     bool OnFinalize(void) override;
@@ -76,10 +84,11 @@ public:
     bool HasFailed(void) const noexcept { return m_bHasFailed; }
     uint64_t GetDrawnFrames(void) const noexcept { return m_DrawnFrames; }
 
-private:
-    static constexpr uint32_t kFramesInFlight = tp::gx::SceneMesh::kFramesInFlight;
     static constexpr uint32_t kPictureCount = 8;
     static constexpr uint32_t kFinishedPicture = kPictureCount; // behind the post effects, as the game shows it
+
+private:
+    static constexpr uint32_t kFramesInFlight = tp::gx::SceneMesh::kFramesInFlight;
 
     bool Prepare(void);
     void PutModelOnFloor(void);
@@ -121,6 +130,8 @@ private:
     uint32_t m_Shown = 0;
     std::optional<float> m_Ev;
     std::optional<StageId> m_Stage;
+    TextLanguage m_Language = TextLanguage::English;
+    std::optional<int32_t> m_Radio;
     ModelChoice m_ModelChoice;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_ModelPack;
     float m_PlayedSeconds = 0.0f;

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <array>
-#include <bitset>
 #include <cstdint>
 #include <string>
 
@@ -53,9 +52,11 @@ public:
     /** @brief 339: whether the motion has reached a frame or its end. 0x140667850 (read). */
     bool IsAtFrame(float Frame) const noexcept { return m_MotionWork.GetFrame() >= Frame || m_MotionWork.HasEnded(); }
 
-    /** @brief A flag that a command has raised and that goes with the action: 0x140677150 and 0x140677340 (read). */
-    bool HasFlag(uint8_t Flag) const { return m_Flags.test(Flag); }
-    void SetFlag(uint8_t Flag, bool Value) { m_Flags.set(Flag, Value); }
+    /** @brief A flag that a command has raised and that goes with the action: 0x140677150, 0x140676F50 and 0x140677340 (read). */
+    bool HasFlag(uint8_t Flag) const noexcept { return m_Flags[Flag] != nullptr; }
+    const command::RaiseFlag* GetFlag(uint8_t Flag) const noexcept { return m_Flags[Flag]; }
+    void RaiseFlag(const command::RaiseFlag& Command) noexcept { m_Flags[Command.m_Flag] = &Command; }
+    void LowerFlag(uint8_t Flag) noexcept { m_Flags[Flag] = nullptr; }
 
     /** @brief The list that waits for a message, and where new ones are left. */
     const command::ReserveCallCommandList* FindMessage(const char* Name, bool Forget);
@@ -80,11 +81,11 @@ private:
 
     static const command::ReserveCallCommandList* Take(MessageMap& Messages, uint32_t Hash, bool Forget);
 
-    MotionWork m_MotionWork;                             // +0x163C0
-    ActionCommandExecutor m_Commands;                    // +0x14450
-    std::bitset<kFlagCount> m_Flags;                     // retail has an object for each in the executor's map
-    MessageMap m_ActionMessages;                         // of the action, in the executor's map at +0xAF8
-    MessageMap m_StateMessages;                          // of the state, in the one at +0xB28
+    MotionWork m_MotionWork;                                        // +0x163C0
+    ActionCommandExecutor m_Commands;                               // +0x14450
+    std::array<const command::RaiseFlag*, kFlagCount> m_Flags = {}; // retail has a list for each in the executor's map, at +0xB08
+    MessageMap m_ActionMessages;                                    // of the action, in the executor's map at +0xAF8
+    MessageMap m_StateMessages;                                     // of the state, in the one at +0xB28
     std::array<MessageMap, 2> m_NextStateMessages;       // +0x143E8: the state before has left the one, this one leaves the other
     size_t m_StateNumber = 0;                            // +0x14448
     const command::SetBlends* m_pNextBlends = nullptr;   // +0x3BAE0

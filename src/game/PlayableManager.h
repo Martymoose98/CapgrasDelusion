@@ -79,6 +79,9 @@ public:
     /** @brief The numbers it moves by, or null. Part of 0x1406CCE20 (read). */
     const RunnerSpec* FindRunnerSpec(const PlayerSeed& Seed) const noexcept;
 
+    /** @brief The option that makes a long run a dash, for whoever is played. */
+    void SetDashesByItself(bool Value) noexcept;
+
     /** @brief What the hands ask of whoever is played, from now on. */
     void SetInput(const PlayerInput& Input) noexcept;
 
@@ -100,6 +103,7 @@ private:
 
     std::string m_Name = "nierB"; // whom the first village knows
     uint32_t m_Clothes = 0;
+    bool m_bDashesByItself = false; // as in a new save
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Model;
     std::vector<tp::fnd::SharedHandle<tp::res::ResourcePack>> m_Actions;

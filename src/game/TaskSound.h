@@ -80,6 +80,9 @@ public:
     void StopEvent(uint32_t EventId, AkGameObjectId ObjectId, AkPlayingId PlayingId, float Seconds);
     bool IsPlaying(AkPlayingId PlayingId) const { return m_Engine.GetPlayingMgr().Find(PlayingId).has_value(); } // 0x1407C85C0
 
+    /** @brief How long a sound that plays is, in seconds; 0 while the engine has not come to it yet, and for one without an end. */
+    float GetDuration(AkPlayingId PlayingId) const; // 0x1407C8960 (read)
+
     /** @brief A value that sounds follow, by name; for everything, or for one object. 0x1407CB1E0 (read). */
     void SetValue(const char* Name, float Value, float Seconds, AkGameObjectId ObjectId = kAkInvalidGameObject);
 

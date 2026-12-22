@@ -5,6 +5,7 @@
 #include <iterator>
 #include <numbers>
 #include <span>
+#include <utility>
 
 #include <d3dcompiler.h>
 
@@ -18,9 +19,11 @@
 #include "game/CSnowCamera.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
+#include "game/GameWindows.h"
 #include "game/InputManager.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
+#include "game/RadioWindow.h"
 #include "game/ScreenFade.h"
 #include "game/SnowEffectMan.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -417,10 +420,14 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
         Place.SetColumn(tp::K_MATH::kTranslationColumn, m_ModelChoice.m_Place.m_Position);
         pPlayer->PlaceAt(Place, true);
         CSnowCamera::GetInstance().Follow(*pPlayer, pPlayer->GetPlayerNumber() == snow::PlayerSeed::kBoy);
-        CameraManager::GetInstance().Update();
+        CameraManager::GetInstance().Update(0.0f);
     }
 
-    Scripts.Update(DeltaSeconds);
+    // What the first script says would be lost if the texts were not there.
+    if (!GameWindows::GetInstance().IsLoading())
+    {
+        Scripts.Update(DeltaSeconds);
+    }
 }
 
 void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
@@ -436,10 +443,14 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
         if (!m_MapName.empty())
         {
+            GameWindows::GetInstance().Load(m_Language);
+
             if (!m_ModelChoice.m_Player.empty())
             {
                 snow::PlayableManager::GetInstance().Choose(m_ModelChoice.m_Player, 0);
             }
+
+            snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
 
             if (m_ModelChoice.m_bRunsScript)
             {
@@ -470,6 +481,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 
     const bool IsLoading = (m_ModelPack && m_ModelPack->IsLoading()) || StageEnvironmentManager::GetInstance().IsLoading() ||
+                           GameWindows::GetInstance().IsLoading() ||
                            snow::app_physics_bone_manager::GetInstance().IsLoading();
 
     if (!m_bIsCollected && (m_MapName.empty() || Game.IsMapRunning()) && !IsLoading && !CScriptMan::GetInstance().IsChangingMap())
@@ -493,6 +505,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
         CreateModel();
         m_bIsCollected = true;
+
+        if (m_Radio)
+        {
+            RadioWindow::GetInstance().Set(*std::exchange(m_Radio, std::nullopt));
+        }
     }
 
     ChoosePicture();
@@ -519,6 +536,8 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         UpdateEnvironment(Frame.m_DeltaSeconds);
     }
 
+    const char* const pPhase = CScriptMan::GetInstance().GetPhaseName();
+    GameWindows::GetInstance().Update(Frame.m_DeltaSeconds, pPhase[0] != '\0' ? pPhase : m_MapName.c_str());
     UpdateScripts(Frame.m_DeltaSeconds);
 
     // A script has asked for the next map. What is drawn goes before the level that it was made from, and not while the last picture is
@@ -528,6 +547,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         GxRenderSystem::GetInstance().GetDevice().WaitIdle();
         m_EffectMeshes.Clear();
         m_Background.Clear();
+        GameWindows::GetInstance().CloseAll();
         m_bIsCollected = false;
     }
 
@@ -656,6 +676,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     {
         if (m_Shown == kFinishedPicture)
         {
+            GameWindows::GetInstance().Record(List, m_Renderer.GetPicture(), Frame.m_Index);
             m_Renderer.RecordOutput(List, Graphics.GetBackBufferTargets(), Window.m_Width, Window.m_Height);
         }
         else
@@ -679,6 +700,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 /** @brief The render system is idle by now, so nothing recorded is still in use. */
 bool LevelViewTask::OnFinalize(void)
 {
+    GameWindows::GetInstance().Finalize();
     m_Background.Clear();
     m_EffectMeshes.Clear();
     SnowEffectMan::GetInstance().Finalize();

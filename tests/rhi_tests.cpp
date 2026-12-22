@@ -35,6 +35,7 @@
 #include "libtp/math/KeyCurve.h"
 #include "libtp/res/AssetArchive.h"
 #include "libtp/rhi/Device.h"
+#include "libtp/rhi/EventTimer.h"
 #include "libtp/rs/ColorGradingTextureUpdater.h"
 #include "libtp/rs/LightUnits.h"
 #include "libtp/rs/DynamicResolution.h"
@@ -244,6 +245,98 @@ static void TestGpuTime(Device& Owner, CommandList& List)
     const int64_t Work = Measure(kGroupCount);
     printf("the GPU's clock: %lld us for nothing, %lld us for work\n", static_cast<long long>(Nothing), static_cast<long long>(Work));
     CHECK(Nothing >= 0 && Work > Nothing && Work < kUsPerSecond);
+}
+
+/** @brief The times of named ranges: twice the work takes twice as long, and a range is as long as what is in it. */
+static void TestEventTimer(Device& Owner, CommandList& List)
+{
+    static constexpr uint32_t kGroupCount = 200;
+    static constexpr uint32_t kFrameCount = 9;
+    static constexpr double kClose = 0.25; // of what is wanted
+
+    const RefPtr<PipelineState> Pipeline = Owner.CreatePipelineState(Compile(Owner, StageMask_Compute, kLongShader, "Spin"));
+    const RefPtr<Buffer> Output = Owner.CreateBuffer(
+        { BufferFlag_ShaderResource | BufferFlag_UnorderedAccess, kNumberBytes, 1, nullptr, sizeof(uint32_t), BufferMemory::Default });
+    const auto Set = RefPtr<DescriptorSet>::Adopt(new DescriptorSet());
+    Set->SetOutput(1, StageMask_Compute, Owner.CreateUnorderedAccessView(*Output));
+    const RefPtr<Buffer> Result = Owner.CreateBuffer({ 0, kNumberBytes, 1, nullptr, 0, BufferMemory::Readback });
+
+    const auto Work = [&](const wchar_t* Name, uint32_t GroupCount)
+    {
+        List.BeginEvent(Name);
+        List.Dispatch(GroupCount, 1, 1);
+        List.EndEvent();
+    };
+
+    const auto Run = [&](void)
+    {
+        List.BeginEvent(L"All");
+        List.SetPipelineState(*Pipeline);
+        List.SetDescriptorSet(*Set);
+        Work(L"One", kGroupCount);
+        Work(L"Two", kGroupCount);
+        List.CopyBuffer(*Result, *Output);
+        List.ReadBuffer(*Result); // waits for the GPU, which counts for nobody
+        Work(L"Two", kGroupCount);
+        List.ResetDescriptorSet(*Set);
+        List.EndEvent();
+
+        Owner.ExecuteCommandList(List);
+        Owner.KickQueue();
+        Owner.WaitIdle();
+        List.Reset();
+    };
+
+    EventTimer Timer;
+    CHECK(Timer.Initialize(Owner, EventTimer::Kind::Work));
+    Run(); // nobody measures yet
+    Owner.SetEventTimer(&Timer);
+
+    for (uint32_t Frame = 0; Frame < kFrameCount; ++Frame)
+    {
+        Run();
+        Owner.WaitIdle(); // a second look at the same frame does not count
+    }
+
+    Owner.SetEventTimer(nullptr);
+    Run();
+
+    EventTimer Plain;
+    CHECK(Plain.Initialize(Owner, EventTimer::Kind::AsRun));
+    Owner.SetEventTimer(&Plain);
+    Run();
+    Run();
+    Owner.SetEventTimer(nullptr);
+
+    const std::vector<EventTimer::Range>& Ranges = Timer.GetRanges();
+    CHECK(Ranges.size() == 3 && Timer.GetFrameTimes().size() == kFrameCount && Timer.GetReplayTimes().size() == kFrameCount);
+
+    if (Ranges.size() != 3)
+    {
+        return;
+    }
+
+    const auto GetMedian = [](std::vector<double> Times)
+    {
+        std::nth_element(Times.begin(), Times.begin() + static_cast<ptrdiff_t>(Times.size() / 2), Times.end());
+
+        return Times[Times.size() / 2];
+    };
+
+    const double All = GetMedian(Ranges[0].m_FrameTimes);
+    const double One = GetMedian(Ranges[1].m_FrameTimes);
+    const double Two = GetMedian(Ranges[2].m_FrameTimes);
+    printf("the times of ranges: %.0f us for one piece of work, %.0f us for two, %.0f us for all, %.0f us for the frame\n", One, Two, All,
+           GetMedian(Timer.GetFrameTimes()));
+
+    CHECK(Ranges[0].m_Name == L"All" && Ranges[0].m_Depth == 0 && Ranges[0].m_CallCount == 1);
+    CHECK(Ranges[1].m_Name == L"One" && Ranges[1].m_Parent == 0 && Ranges[1].m_Depth == 1 && Ranges[1].m_CallCount == 1);
+    CHECK(Ranges[2].m_Name == L"Two" && Ranges[2].m_Parent == 0 && Ranges[2].m_CallCount == 2);
+    CHECK(One > 0.0 && std::abs(Two / One - 2.0) < 2.0 * kClose && std::abs(All / (One + Two) - 1.0) < kClose);
+    CHECK(GetMedian(Timer.GetFrameTimes()) >= All - 1.0); // the frame's time is in whole microseconds
+    CHECK(GetMedian(Timer.GetHeadStartTimes()) > 0.0 && GetMedian(Timer.GetPauseTimes()) > GetMedian(Timer.GetHeadStartTimes()) / 2.0);
+    CHECK(Plain.GetRanges().size() == Ranges.size() && GetMedian(Plain.GetFrameTimes()) > (One + Two) * (1.0 - kClose));
+    CHECK(GetMedian(Plain.GetHeadStartTimes()) < GetMedian(Timer.GetHeadStartTimes()) / 10.0);
 }
 
 /** @brief One late frame takes the resolution down at once, and it needs two seconds to come back. */
@@ -3650,6 +3743,7 @@ int main(int Count, char** Arguments)
     TestCompute(Owner, *List);
     TestDraw(Owner, *List);
     TestGpuTime(Owner, *List);
+    TestEventTimer(Owner, *List);
     TestDynamicResolution();
     TestLamps();
     TestLightingVariants(Owner);

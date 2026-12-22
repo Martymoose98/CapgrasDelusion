@@ -194,12 +194,13 @@ const char* Options::GetUsage(void) noexcept
            "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 8] [--ev <exposure>]\n"
            "        [--stage <number>] [--entrance <number>] [--player <name>] [--detail 1|0.8|0.5|full] [--scripts]\n"
            "        [--effect <number>[,<PACK>] --place <x>,[<y>],<z>]\n"
+           "        [--auto-dash]\n"
            "capgras [--game <game folder>] --model <PACK> [--motion <name or number>] [--place <x>,[<y>],<z>[,<left>,<up>]]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
            "The third loads maps, one after the other, says what is in them and ends. The fourth draws one: W, A, S, D and\n"
            "the arrows or a pad fly through it, Shift is faster, 1 to 6 show the parts of the G-buffer, 7 what the map's\n"
-           "lamps and the sun light, 8 that as the game shows it, 0 a lamp of ours. Sky, sun, shadows and exposure are those\n"
+           "lamps and the sun light, 8 (at first) that as the game shows it, 0 a lamp of ours. Sky, sun, shadows and exposure are those\n"
            "of the map's stage, unless --stage names another or --ev says how bright. --detail is the game's own option: how\n"
            "large a mesh has to be on the screen for its finer levels of detail; full has nothing but the finest. The fifth draws\n"
            "a character (snow/chara/nier010), which stands in the map if there is a --view as well, on its floor when --place\n"
@@ -207,6 +208,7 @@ const char* Options::GetUsage(void) noexcept
            "point of the map's script (1 is where most are entered): nierB, or the --player nierT, nierY, nierF or kaineE.\n"
            "Then the game's camera follows, and it is played: W, A, S, D or the left stick walk, Alt slowly, the space bar or A\n"
            "jumps, twice, the mouse, the arrows or the right stick turn the camera. With --camera the view stays.\n"
+           "With --auto-dash whoever runs for three seconds dashes: an option of the game's settings, off in a new save.\n"
            "With --scripts the map's own script brings the map and runs in it, as far as its commands are built. It also brings\n"
            "the next one, through a way out or with F or B at a door. --place says where the player goes when it is ready.\n"
            "--effect starts one of the game's effects at --place, by the number that its scripts use, whenever it is over;\n"
@@ -215,6 +217,8 @@ const char* Options::GetUsage(void) noexcept
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
            "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
+           "           [--radio <number>], which is said as soon as a map with --view is there\n"
+           "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape,...]";
 }
@@ -262,6 +266,10 @@ bool Options::ParseFlag(const std::string& Name)
     else if (Name == "--scripts")
     {
         m_Model.m_bRunsScript = true;
+    }
+    else if (Name == "--auto-dash")
+    {
+        m_Model.m_bDashesByItself = true;
     }
     else if (Name == "--textures")
     {
@@ -370,6 +378,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     {
         m_Stage = static_cast<StageId>(strtoul(Value, nullptr, kDecimal));
     }
+    else if (Name == "--radio")
+    {
+        m_Radio = static_cast<int32_t>(strtol(Value, nullptr, kDecimal));
+    }
     else if (Name == "--resolution")
     {
         m_ResolutionScale = strtof(Value, nullptr);
@@ -392,6 +404,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--capture")
     {
         m_CapturePath = Value;
+    }
+    else if (Name == "--gpu-times")
+    {
+        m_GpuTimesPath = Value;
     }
     else if (Name == "--capture-frame")
     {

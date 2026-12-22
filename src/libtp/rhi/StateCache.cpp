@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "libtp/rhi/Device.h"
+#include "libtp/rhi/EventTimer.h"
 
 namespace tp::rhi
 {
@@ -19,11 +20,49 @@ void StateCache::Reset(void)
 {
     ID3D11DeviceContext* Context = m_pContext;
     ID3DUserDefinedAnnotation* Annotation = m_pAnnotation;
+    EventTimer* Timer = m_pTimer;
 
     Context->ClearState();
     *this = StateCache();
     m_pContext = Context;
     m_pAnnotation = Annotation;
+    m_pTimer = Timer;
+}
+
+void StateCache::BeginEvent(const wchar_t* Name)
+{
+    m_pAnnotation->BeginEvent(Name);
+
+    if (m_pTimer != nullptr)
+    {
+        m_pTimer->Begin(Name);
+    }
+}
+
+void StateCache::EndEvent(void)
+{
+    if (m_pTimer != nullptr)
+    {
+        m_pTimer->End();
+    }
+
+    m_pAnnotation->EndEvent();
+}
+
+void StateCache::BeginReadBack(void)
+{
+    if (m_pTimer != nullptr)
+    {
+        m_pTimer->BeginPause();
+    }
+}
+
+void StateCache::EndReadBack(void)
+{
+    if (m_pTimer != nullptr)
+    {
+        m_pTimer->EndPause();
+    }
 }
 
 // ---- What the commands set -----------------------------------------------------------------------------------------

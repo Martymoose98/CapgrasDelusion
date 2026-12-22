@@ -51,11 +51,11 @@ void CameraManager::SetActive(CCamera& Camera)
     Camera.OnActivate();
 }
 
-void CameraManager::Update(void)
+void CameraManager::Update(float Seconds)
 {
     for (CCamera* Camera : m_Cameras)
     {
-        Camera->Calculate(Camera == m_pActive);
+        Camera->Calculate(Camera == m_pActive, Seconds);
     }
 
     if (m_pActive == nullptr)

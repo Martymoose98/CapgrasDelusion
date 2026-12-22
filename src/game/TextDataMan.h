@@ -3,7 +3,7 @@
 #include <map>
 #include <string>
 
-#include "game/TitleMenu.h"
+#include "game/TextLanguage.h"
 #include "libtp/res/ResourcePack.h"
 
 /**
