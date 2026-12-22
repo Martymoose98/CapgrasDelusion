@@ -41,6 +41,7 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 26, 27 | by whether there is a fight; by whether the weapon may be drawn and put away, which a script can forbid |
 | 29 | by how long the character has stood, walked or run like now |
 | 32 | by where the stick points: ahead, behind, left, right, or not at all |
+| 39, 40 | by whether the book is there and knows any magic; by the side on which it is |
 | 41, 43 | by whether a script moves the player; by the map |
 | 48, 49 | the list that was left for a message by this state, or by the one before, or else another one |
 | 50, 51 | leaves one, for this state or the next (**ReserveCallCommandList**) |
@@ -53,7 +54,10 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 91 | whether the speed goes where the character looks or where the stick points, on the ground and in the air (**RunnerMoveType**) |
 | 92 | walks, runs or dashes whatever the stick says (**ForceMoveType**) |
 | 114, 115 | whether the head may turn, and how fast (**NeckRotationActive**, **NeckRotationSpeedRate**; [companions.md](../companions.md)) |
+| 116 | whether the head turns to the book (**NeckRotationToWhiteBook**) |
 | 164 | raises a flag; two numbers go with some of them. 34 and 35: from now on walking may cut the action short; 45 and 46: jumping is allowed, is not; 127: a run may become a dash here, 49: no dash; 80 and 79: no leaning, leaning again; 81: upright. In a chain of actions 2 leads on to the next `_exec`, 3 to the `_end`, 26 and 27 to the `_end` when the stick is out by so much, or is not, 14 and 15 the same to the `_exec`, 4 ends the state, and 36 turns the body round in so many frames. 73 and 74: the action draws the weapon, puts it away, also when it is cut short; 75 and 76: that is done now; 77: the weapon goes to its other place within a time |
+| 165, 166, 167 | plays a motion of the book's; waits for one of its frames; for its end |
+| 168, 169, 170, 171 | leads the book to a place (**BookForceChaseParam**), and no longer; which side it is on (**BookLocationType**); how far it goes with its place along each of three axes (**BookDeltaLimitAxis**) |
 
 Reached by walking and jumping, not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 87 ForceInputDirection, 105 what may cut the
 action short beside walking, 108 FootStepReserve, 109 FootIKType, 118 SetBonePhysicsRate, 131 DamageHitStatus, 139 Effect, 142 and 147

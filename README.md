@@ -63,7 +63,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/meshes_materials.md](docs/formats/meshes_materials.md) | `.rmesh` meshes and materials |
 | [docs/formats/asset_catalogue.md](docs/formats/asset_catalogue.md) | every file type in the game, with counts |
 | [docs/formats/sound_banks.md](docs/formats/sound_banks.md) | sound packages, banks, sound in space and Wwise's Vorbis |
-| [docs/companions.md](docs/companions.md) | what goes with the player: the weapon on the back and in the hand, and a head that looks about |
+| [docs/companions.md](docs/companions.md) | what goes with the player: the weapon on the back and in the hand, a head that looks about, the book that flies along |
 | [docs/sound_in_maps.md](docs/sound_in_maps.md) | what a map asks the sound engine for, and from where it is heard |
 | [docs/formats/global_illumination.md](docs/formats/global_illumination.md) | Enlighten's systems and probe sets, lightmap UVs, albedo; how lightmaps and probes are solved |
 | [docs/formats/messages.md](docs/formats/messages.md) | talks, radio, information windows and captions: how much there is, and the files of their texts |

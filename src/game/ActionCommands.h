@@ -376,6 +376,27 @@ struct NeckRotationSpeedRate
     uint8_t m_Scope;
 };
 
+/** @brief By whether the book is there and has learned any magic. 0x140679FE0 (read). */
+struct CallListByMagic
+{
+    static constexpr uint32_t kType = 39;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_WithMagic;
+    tp::fnd::RelPtr<char> m_Without;
+};
+
+/** @brief By the side on which the book is; it goes by the last one, also when there is none to be seen. 0x14067A0B0 (read). */
+struct CallListBySideOfBook
+{
+    static constexpr uint32_t kType = 40;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Left; // and for one that has not chosen yet
+    tp::fnd::RelPtr<char> m_Right;
+    tp::fnd::RelPtr<char> m_Above;
+};
+
 /** @brief Whether the head turns to the book. Class name from RTTI; 0x14067D310 (read). */
 struct NeckRotationToWhiteBook
 {

@@ -8,6 +8,7 @@
 #include "capgras/Log.h"
 #include "game/ActorActionBody.h"
 #include "game/CCamera.h"
+#include "game/GameProgress.h"
 #include "game/PlayableManager.h"
 #include "game/PlayerNeckController.h"
 #include "game/WeaponMan.h"
@@ -207,6 +208,34 @@ static void SetNeckToBook(ActionCommandExecutorBase& Executor, const ActionComma
     if (player_neck_controller* const pNeck = GetActor(Executor).GetNeck())
     {
         pNeck->SetLooksAtBook(Command.As<command::NeckRotationToWhiteBook>().m_bActive != 0);
+    }
+}
+
+static void CallForMagic(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    static constexpr int32_t kMagicCount = 11;
+
+    const auto& Lists = Command.As<command::CallListByMagic>();
+    const ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook();
+    bool HasMagic = false;
+
+    for (int32_t Magic = 0; pBook != nullptr && pBook->IsPresent() && Magic < kMagicCount; ++Magic)
+    {
+        HasMagic = HasMagic || GameProgress::GetInstance().HasMagic(Magic);
+    }
+
+    Executor.Call(HasMagic ? Lists.m_WithMagic.Get() : Lists.m_Without.Get());
+}
+
+static void CallForSideOfBook(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    if (const ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook())
+    {
+        const auto& Lists = Command.As<command::CallListBySideOfBook>();
+        const ActorWhiteBook::Side Where = pBook->GetSide();
+        Executor.Call(Where == ActorWhiteBook::Side::Right   ? Lists.m_Right.Get()
+                      : Where == ActorWhiteBook::Side::Above ? Lists.m_Above.Get()
+                                                             : Lists.m_Left.Get());
     }
 }
 
@@ -536,6 +565,8 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::PlayMotionByWeaponKind::kType] = &PlayMotionOfKind;
     Handlers[command::NeckRotationActive::kType] = &SetNeckActive;
     Handlers[command::NeckRotationSpeedRate::kType] = &SetNeckSpeed;
+    Handlers[command::CallListByMagic::kType] = &CallForMagic;
+    Handlers[command::CallListBySideOfBook::kType] = &CallForSideOfBook;
     Handlers[command::NeckRotationToWhiteBook::kType] = &SetNeckToBook;
     Handlers[command::PlayMotionOfBook::kType] = &PlayMotionOfBook;
     Handlers[command::WaitForMotionOfBook::kType] = &WaitForMotionOfBook;

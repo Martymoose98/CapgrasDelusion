@@ -1,12 +1,13 @@
-# What goes with the player: the weapon, and a head that looks about
+# What goes with the player: the weapon, a head that looks about, and the book
 
-What hangs on the player and what the head turns to. The bones that swing are in [formats/swinging_bones.md](formats/swinging_bones.md),
-the player's own steps in [startup_and_entities.md](startup_and_entities.md#43-the-player), the lists of commands that draw a weapon in
+What hangs on the player, what the head turns to, and what flies along. The bones that swing are in
+[formats/swinging_bones.md](formats/swinging_bones.md), the player's own steps in
+[startup_and_entities.md](startup_and_entities.md#43-the-player), the lists of commands that draw a weapon in
 [formats/actions.md](formats/actions.md). In C++: `src/game/WeaponMan.*`, `CActorWeapon.*`, `WeaponSpec.h`, `PartPlace.*`,
-`PlayerNeckController.*`, `LerpParameter.h`, and `ScriptCommandsCompanions.cpp` for the scripts' commands. How sure each claim is:
-[README](../README.md#how-to-read-the-notes).
+`PlayerNeckController.*`, `LerpParameter.h`, `ActorWhiteBook.*`, `BookSpec.h`, and `ScriptCommandsCompanions.cpp` for the scripts' commands.
+How sure each claim is: [README](../README.md#how-to-read-the-notes).
 
-`capgras --view A_CENTER_VILLAGE_01 --entrance 1` shows both, `--weapon 21,drawn` with another weapon. Not built yet: the book, and those
+`capgras --view A_CENTER_VILLAGE_01 --entrance 1 --book` shows all three, `--weapon 21,drawn` with another weapon. Not built yet: those
 who go along.
 
 ## 1. The weapon
@@ -80,13 +81,59 @@ The neck itself goes less far than the eyes: 25 degrees to the left and 60 to th
 In each sixtieth of a second it goes a tenth of the way, and back at half that rate. To the sides that tenth itself has to grow, so a turn
 begins softly. The turn is about two axes of the bone `HEAD`, z for up and down and then x for the sides (0x1401599E0).
 
-Not built: 2 and 4, for which there are no talks and fights yet; 1 and 3; the body that turns after what is locked on to (0x1406C0FF0), the
+Not built: 2 and 4, for which there are no talks and fights yet; 3; the body that turns after what is locked on to (0x1406C0FF0), the
 feet that find the ground (0x1406C02A0) and the first Nier's collar, which gives way to his head (0x1406C1530).
 
-## 3. The scripts' commands
+## 3. The book
+
+`snow::ActorWhiteBook` (vtable 0x140C7EA48, made by 0x140636F40, read) belongs to `PlayableManager`, like the player, and has its turn after
+player and weapons. Its model is in the row of the player's seed: `bookw011`, and `bookb012` for the prologue. It is there when the save
+says so (+0xB00) and the player is to be seen, or when a script wants it (0x140639000).
+
+**Where it wants to be** is in `book_spec_app.bxon` (`param/xon/player_param`, 4,473 bytes, type `WhiteBookSpecPackage`, id 0x81933FF4):
+nine sets of five places, one set for the usual flight, others for scenes and spells. A place is a way from the player's waist along the
+player's axes: 0.8 m to the side, 0.8 up, 0.2 back, and another one above the head. Of the five the first counts, unless the map's script
+has said that the map is played in another way (`_SetShootingMode`), or the player rides.
+
+```
+0x00 f32[2]   rate, least and greatest      0x28 f32[2]  how far it is turned, beside and above
+0x08 f32[2]   for a way so short, so long   0x30 f32     least rate for a rigid one
+0x10 f32[3]   beside                        0x34 u8      looks for room
+0x1C f32[3]   above                         0x35 u8      rigid: goes to the place, not after it
+```
+
+**Left or right** (0x140639450, 0x1406377C0, 0x140637CE0). At first the nearer one. It changes when a wall is between the player and the
+place or within 0.7 m of it, and when the book would be in the way: between the camera and the player, in the middle quarter of the picture,
+and at least a fortieth of the picture wide. With walls on both sides it flies above.
+
+**The way there** (0x140638750) is smooth in two steps. The way from the waist goes a tenth of what is left in each sixtieth of a second: so
+the book swings round the player when it changes sides, instead of flying through. The book itself goes after that by a share that grows
+with the distance, 0.07 up to 1 m and 0.42 from 1.5 m on; and it turns by the same share to where the player looks (0x1406380D0).
+
+**What it does there.** Closed (`_idleClose_lp`), except for spells. At ease, which a script says of a place (`_SetPlayerRelaxMode`), it
+plays one of two motions every 15 seconds, never the same one twice (0x14063B780). An action of the player's can lead it:
+`BookForceChaseParam` (command 168) gives a place of its own and a turn, 165 to 167 play a motion of the book's and wait for it, 169 lets it
+go. So it flies in front of the player's face in `book_playful_001`, and the head turns to it (`NeckRotationToWhiteBook`, 116). 170 chooses
+the side, 171 holds it back along some axes, as when the player dodges.
+
+With `_ForceActivateMagicBookModel(1, 1)` it appears out of the effect `efP_wBook_warpEn`; the other one is for vanishing.
+
+The flight was compared with the game's own code (measured): 18,000 frames in six runs, with a player who runs, jumps to other places and
+turns, walls, a camera, changes of sets and places, actions that lead it, and a book that comes and goes. The greatest difference is 0.02
+mm, and the side is the same in every frame. Whether there is a wall was answered for both by the same rule, so the questions to the level
+are read only.
+
+Not built: `StateActionPlayful` and `StateActionRelax` (0x1406B3B10, 0x1406C9F30), which begin those actions of the player; the light of
+spells; the places that a scene (0x14063AE30) or a spell (0x14063B2F0) gives; the flight of a book that cannot any more (0x14063B600).
+
+## 4. The scripts' commands
 
 `_SetPlayerWeapon` and `_SetPlayerWeaponWithLoad` choose by the number of the inventory, `_SetWeaponLevel` sets a level, `_SetWeaponAppear`
 and `_SetWeaponAppearInAir` put the weapon in the hand or away, `_SetWeaponDraw` hides it, `_PlayerWeaponAppearActionEnable` keeps the
 actions from drawing it. For the head: `_SetNeckRotateActive`, `_SetPlayerProhibitNeckControl`, `_SetNeckRotateForcePoint` and
 `_ResetNeckRotateForcePoint` for one point before all else, `_SetNeckRotateTargetPoint`, `_EraseNeckRotateTargetPoint` and
 `_ClearNeckRotateTargetPoint` for the points of a map. `_SetUniqueActorResetPhysicalBone` hangs up anew what swings.
+
+For the book: `_SetHaveWhiteBook`, `_ForceActivateMagicBookModel` and `_ResetActivateMagicBookModel` say whether it is there,
+`_SetWhiteBookLocation` and `_SetWhiteBookChangeLocationDisable` on which side and whether it may change it,
+`_SetWhiteBookChaseControlParam` names a set of places, `_SetWhiteBookDefaultMode` calls it back.
