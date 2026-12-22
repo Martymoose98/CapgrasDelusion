@@ -644,6 +644,8 @@ add_library(game STATIC
     src/game/ButtonSigns.h
     src/game/CActorBodyBase.cpp
     src/game/CActorBodyBase.h
+    src/game/CActorVehicle.cpp
+    src/game/CActorVehicle.h
     src/game/CAudioMan.cpp
     src/game/CAudioMan.h
     src/game/CActor.cpp
@@ -683,12 +685,19 @@ add_library(game STATIC
     src/game/CPhysicalChainModelBase.h
     src/game/CPlayerParam.cpp
     src/game/CPlayerParam.h
+    src/game/CRunner.cpp
+    src/game/CRunner.h
     src/game/CSaveDataMan.cpp
     src/game/CSaveDataMan.h
     src/game/CScriptMan.cpp
     src/game/CScriptMan.h
     src/game/CSnowCamera.cpp
     src/game/CSnowCamera.h
+    src/game/CStateMachine.h
+    src/game/CStateScript.cpp
+    src/game/CStateScript.h
+    src/game/CSteeringState.cpp
+    src/game/CSteeringState.h
     src/game/CTask.cpp
     src/game/CTask.h
     src/game/CTalkWindow.cpp
@@ -870,6 +879,8 @@ add_library(game STATIC
     src/game/StateActionSequential.h
     src/game/StateActionTurn.cpp
     src/game/StateActionTurn.h
+    src/game/StateMessages.cpp
+    src/game/StateMessages.h
     src/game/StatusSpec.h
     src/game/TalkPages.cpp
     src/game/TalkPages.h

@@ -156,6 +156,20 @@ private:
     /** @brief Says once how much of the map is drawn. */
     void LogCounts(void) const;
 
+    /** @brief Somebody whom a script leads, since the last line about them. */
+    struct LedPerson
+    {
+        const CActor* m_pWho = nullptr;
+        tp::K_MATH::CVector m_Last;
+        float m_Seconds = 0.0f;
+        float m_Way = 0.0f;       // metres on the ground
+        float m_MotionWay = 0.0f; // the same out of the motion
+        float m_FootWay = 0.0f;   // of the lower foot, which should stay where it is
+        std::array<tp::K_MATH::CVector, 2> m_Feet;
+    };
+
+    void LogLedPeople(float Seconds);
+
     /** @brief One of the renderer's pictures by itself, over the whole window. */
     void RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window);
 
@@ -182,6 +196,8 @@ private:
     bool m_bFollowsGame = false;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_ModelPack;
     float m_PlayedSeconds = 0.0f;
+    bool m_bLogsLedPeople = false; // from --call on
+    std::vector<LedPerson> m_LedPeople;
     size_t m_Hand = 0;      // the step in m_Hands that goes on
     CActor::Handle m_Model; // the character that is shown, one of ActorMan's
     int32_t m_Motion = -1;  // what it does

@@ -13,6 +13,7 @@
 #include "capgras/Log.h"
 #include "game/ActorMan.h"
 #include "game/BgManager.h"
+#include "game/CActorHumanNpc.h"
 #include "game/CAudioMan.h"
 #include "game/CCaptionText.h"
 #include "game/CCamera.h"
@@ -478,6 +479,7 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
     {
         ScriptCallbacks::GetInstance().Request(m_ModelChoice.m_Call.c_str());
         m_ModelChoice.m_Call.clear();
+        m_bLogsLedPeople = true;
     }
 
     // What the first script says would be lost if the texts were not there.
@@ -652,6 +654,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 
     Game.Update(Frame.m_DeltaSeconds);
+    LogLedPeople(Frame.m_DeltaSeconds);
 
     if (m_bIsCollected)
     {
@@ -668,6 +671,56 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     if (!HasMap())
     {
         CGameTask::UpdateActors(Frame.m_DeltaSeconds);
+    }
+}
+
+/**
+ * @brief For tests, with --call: how whoever a script leads gets on. Their feet do not slide if the lower one of the two stays where it is
+ * while they go on.
+ */
+void LevelViewTask::LogLedPeople(float Seconds)
+{
+    static constexpr float kInterval = 0.5f;
+
+    if (!m_bLogsLedPeople)
+    {
+        return;
+    }
+
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        auto* const pPerson = dynamic_cast<CActorHumanNpc*>(Actor.get());
+
+        if (pPerson == nullptr || !pPerson->IsLed() || !pPerson->GetMotion().IsCreated())
+        {
+            continue;
+        }
+
+        const tp::K_MATH::CVector Now = pPerson->GetPosition();
+        const tp::K_MATH::CVector Step = pPerson->GetMotion().GetRootStep(0).GetColumn(tp::K_MATH::kTranslationColumn);
+        const auto Known = std::find_if(m_LedPeople.begin(), m_LedPeople.end(),
+                                        [pPerson](const LedPerson& Other) { return Other.m_pWho == pPerson; });
+        const std::array<tp::K_MATH::CVector, 2> Feet = {
+            pPerson->GetBonePlace(pPerson->FindBone("LEFTFOOT")).GetColumn(tp::K_MATH::kTranslationColumn),
+            pPerson->GetBonePlace(pPerson->FindBone("RIGHTFOOT")).GetColumn(tp::K_MATH::kTranslationColumn)
+        };
+        const LedPerson New = { .m_pWho = pPerson, .m_Last = Now, .m_Feet = Feet };
+        LedPerson& One = Known != m_LedPeople.end() ? *Known : m_LedPeople.emplace_back(New);
+        const size_t Lower = Feet[0].m_Y <= Feet[1].m_Y ? 0 : 1;
+
+        One.m_Seconds += Seconds;
+        One.m_Way += std::hypot(Now.m_X - One.m_Last.m_X, Now.m_Z - One.m_Last.m_Z);
+        One.m_MotionWay += std::hypot(Step.m_X, Step.m_Z);
+        One.m_FootWay += std::hypot(Feet[Lower].m_X - One.m_Feet[Lower].m_X, Feet[Lower].m_Z - One.m_Feet[Lower].m_Z);
+        One.m_Last = Now;
+        One.m_Feet = Feet;
+
+        if (One.m_Seconds >= kInterval)
+        {
+            capgras::Log("led: at (%.2f %.2f %.2f), %.3f m in %.2f s, the motion %.3f m, the lower foot %.3f m", Now.m_X, Now.m_Y, Now.m_Z,
+                         One.m_Way, One.m_Seconds, One.m_MotionWay, One.m_FootWay);
+            One = New;
+        }
     }
 }
 
