@@ -297,23 +297,31 @@ void System::RecordOverLight(rhi::CommandList& Commands, const SceneLights& Ligh
     m_BombCylinder.Record(Commands, *m_pDevice, Bombs, *m_LightingLump, FrameSlot);
 }
 
-gx::PassBindings System::MakeEffectBindings(const PassLighting::Inputs& Light, uint32_t FrameSlot) const
+gx::PassBindings System::MakeEffectBindings(MaterialPass Pass, const PassLighting::Inputs& Light, uint32_t FrameSlot) const
 {
     using PassSampler = gx::PassBindings::PassSampler;
     static constexpr const char* kShadowNames[] = { "texShadow0", "texShadow1", "texShadow2", "texShadow3" };
     static constexpr const char* kWater = "rs_xlu_water";                      // it has the light of the second sky
     static constexpr const char* kFresnelDistortion = "rs_fresnel_distortion"; // it shows a picture that has its fog already
 
+    const bool IsBent = Pass == MaterialPass::Distortion;
     gx::PassBindings Bindings;
+
+    if (IsBent)
+    {
+        Bindings.AddConstants("SystemCbLight", m_Constants.GetSecondLight(FrameSlot), kWater);
+        Bindings.AddTexture("texSpecularLD", Light.m_SecondSkyReflection, PassSampler::LinearClamp, kWater);
+    }
+
     Bindings.AddConstants("SystemCbLight", Light.m_Light);
-    Bindings.AddConstants("SystemCbLight", m_Constants.GetSecondLight(FrameSlot), kWater);
     Bindings.AddConstants("SystemCbLocalIbl", Light.m_LocalReflection);
     Bindings.AddConstants("SystemCbDynamicResolution", Light.m_Resolution);
     Bindings.AddConstants("SystemCbShadow", Light.m_Shadow);
 
+    // What is added on top of the bent picture brings no fog of its own.
     const FogConstants& Fogs = GetFogConstants();
-    Bindings.AddConstants("SystemCbFogsBranch", Fogs.m_Branch);
-    Bindings.AddConstants("SystemCbFogsBranch", Fogs.m_NoFogsBranch, kFresnelDistortion);
+    Bindings.AddConstants("SystemCbFogsBranch", Pass == MaterialPass::DistortionTransparent ? Fogs.m_NoFogsBranch : Fogs.m_Branch);
+    Bindings.AddConstants("SystemCbFogsBranch", IsBent ? Fogs.m_NoFogsBranch : Fogs.m_Branch, kFresnelDistortion);
     Bindings.AddConstants("SystemCbFog", Fogs.m_Fog);
     Bindings.AddConstants("SystemCbHeightFog", Fogs.m_HeightFog);
     Bindings.AddConstants("SystemCbSkyTextureFog", Fogs.m_SkyTextureFog);
@@ -326,10 +334,9 @@ gx::PassBindings System::MakeEffectBindings(const PassLighting::Inputs& Light, u
                             PassSampler::ReverseShadow);
     }
 
-    Bindings.AddTexture("texSky", GetSky(), PassSampler::LinearWrap);
-    Bindings.AddTexture("texSceneDepth", Light.m_LinearDepth, PassSampler::PointClamp);
+    Bindings.AddTexture("texSky", GetSky(), Pass == MaterialPass::Transparent ? PassSampler::LinearClamp : PassSampler::LinearWrap);
+    Bindings.AddTexture("texSceneDepth", Light.m_LinearDepth, IsBent ? PassSampler::PointClamp : PassSampler::LinearClamp);
     Bindings.AddTexture("texSpecularLD", Light.m_SkyReflection, PassSampler::LinearClamp);
-    Bindings.AddTexture("texSpecularLD", Light.m_SecondSkyReflection, PassSampler::LinearClamp, kWater);
     Bindings.AddTexture("texLocalSpecularLD0", Light.m_LocalReflectionCube, PassSampler::LinearClamp);
     Bindings.AddTexture("texSkinLUT", Light.m_SkinTable, PassSampler::LinearClamp);
     Bindings.AddTexture("texEnvBRDF", Light.m_EnvironmentBrdf, PassSampler::LinearClamp);
@@ -359,17 +366,26 @@ void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const g
                                    const SceneCamera& Camera, const PassLighting::Inputs& Light, uint32_t FrameSlot)
 {
     const MaterialEffectMeshes Lists = MaterialEffectMeshes::Make(Meshes, Camera.m_View);
-    const gx::PassBindings Bindings = MakeEffectBindings(Light, FrameSlot);
+    const gx::PassBindings Bending = MakeEffectBindings(MaterialPass::Distortion, Light, FrameSlot);
+    const gx::PassBindings OnTop = MakeEffectBindings(MaterialPass::DistortionTransparent, Light, FrameSlot);
+    const gx::PassBindings Blending = MakeEffectBindings(MaterialPass::Transparent, Light, FrameSlot);
     MaterialEffectInputs Sources;
     Sources.m_Context = MakeMeshContext(MaterialPass::Transparent, FrameSlot);
-    Sources.m_pBindings = &Bindings;
     Sources.m_pTarget = m_LightingLump.Get();
     Sources.m_Viewport = GetViewport();
     Sources.m_Scissor = GetScissor();
 
+    const auto With = [&Sources](const gx::PassBindings& Bindings)
+    {
+        MaterialEffectInputs Result = Sources;
+        Result.m_pBindings = &Bindings;
+
+        return Result;
+    };
+
     // The order in which retail hands the lists over: docs/renderer.md, section 3.
-    m_Distortion.Record(Commands, m_Effects, Sources, Lists.m_DistortingDepthOut, GetLight());
-    PassTransparent::Record(Commands, Sources, Lists.m_TransparentDepthOut);
+    m_Distortion.Record(Commands, m_Effects, With(Bending), Lists.m_DistortingDepthOut, GetLight());
+    PassTransparent::Record(Commands, With(Blending), Lists.m_TransparentDepthOut);
 
     const PassVolumeFog::Inputs Air = { &m_Scene,
                                         Light.m_Scene,
@@ -389,15 +405,9 @@ void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const g
     Focus.m_FarClip = m_Scene.m_FarClip;
     PassDOF::Record(Commands, m_Effects, Focus, FrameSlot);
 
-    m_Distortion.Record(Commands, m_Effects, Sources, Lists.m_Distorting, GetLight());
-
-    // What is added on top of the bent picture brings no fog of its own.
-    gx::PassBindings WithoutFogs = Bindings;
-    WithoutFogs.AddConstants("SystemCbFogsBranch", GetFogConstants().m_NoFogsBranch);
-    MaterialEffectInputs TopSources = Sources;
-    TopSources.m_pBindings = &WithoutFogs;
-    PassDistortionTransparent::Record(Commands, TopSources, Lists.m_Distorting);
-    PassTransparent::Record(Commands, Sources, Lists.m_Transparent);
+    m_Distortion.Record(Commands, m_Effects, With(Bending), Lists.m_Distorting, GetLight());
+    PassDistortionTransparent::Record(Commands, With(OnTop), Lists.m_Distorting);
+    PassTransparent::Record(Commands, With(Blending), Lists.m_Transparent);
 }
 
 EffectSpriteDrawer::Frame System::MakeSpriteFrame(const SceneCamera& Camera) const

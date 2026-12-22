@@ -592,6 +592,8 @@ Behind the lighting, onto the lit picture, in this order (read):
 - Each sets for every mesh: SystemCbLight (water gets that of the second sky), the sun's four shadow maps with SystemCbShadow, the local sky,
   the skin and environment tables, the probes, and five buffers for the fogs, which these materials work out themselves
   (0x1408c3570, 0x1408c43a0, 0x1408a5a00). `rs_fresnel_distortion` has switches for the fogs of its own.
+- They differ in little: only PassDistortion gives water the second sky, and gives the probes to every mesh, also to one with a lightmap. It reads the depth
+  sharp, the other two smoothed; PassTransparent does not repeat the picture of the sky beyond its edge, and what is drawn on top of the bent picture has no fog.
 - **PassDepthOutDistortion** 0x1408c5710 and **PassDepthOutTransparent** 0x1408c6280 do the same earlier, in front of the volume fog and the depth of
   field, for meshes with a material that writes a depth. One such part takes the whole mesh there (0x1407d76d0).
 - **The order** (0x1407e8710, 0x1408bf260): transparent and distorting meshes from the farthest to the nearest, by dot(place of the mesh - camera,
@@ -1018,7 +1020,7 @@ it; both are ours:
 | `shadow_pass` | 5,000 | 6 | 0 |
 | `dp_shadow_pass` | 5,000 | 6 | the pass itself: shadows of point lights, which no level has |
 | `tr_pass` | 336 | 14 | 2, for meshes at many places: `gInstanceTransforms` and `gInstanceIndices`. Retail does not have the names either |
-| `distortion_pass` | 128 | 29 | 4, the probes, for water with a lightmap |
+| `distortion_pass` | 128 | 29 | 0 |
 | `distortion_tr_pass` | 100 | 15 | 2, as `tr_pass` |
 
 No material is without a shader in a pass that has a program for it. 919 materials want second texture coordinates, and some shapes do not have them.
@@ -1062,7 +1064,6 @@ pupil's place, the further the more somebody faced away from one side of the wor
 
 | Where | What | Why |
 |---|---|---|
-| Distortion | the probes of water | see above |
 | Shadow Volume Texture | the four shadow maps | in the first frame, and in a scene without a sun; retail has a white picture there (inferred) |
 | UI | `tex_alpha`, `cbScreen` of `tanda_2d_p` | not looked into yet |
 | shadow maps | slope and normal offset are 0 | so say the stages' records |

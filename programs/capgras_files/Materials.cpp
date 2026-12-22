@@ -31,8 +31,9 @@ static constexpr size_t kShownNames = 6; // of masters in a line
 
 /** @brief What the renderer sets itself: SceneMesh::CreateLevel and MaterialPSOInitializer::ChooseVariants. */
 static constexpr const char* kSwitchesOfRenderer[] = {
-    "TPSVAR_ENABLE_INSTANCING", "TPSVAR_ENABLE_LIGHTMAP",     "TPSVAR_BONE_INFLUENCE_COUNT", "TPSVAR_ENABLE_ALPHA_TEST",
-    "TPSVAR_ENABLE_DISTORTION", "TPSVAR_ENABLE_DEPTH_OUTPUT", "TPSVAR_ENABLE_ENLIGHTEN",
+    "TPSVAR_ENABLE_INSTANCING", "TPSVAR_ENABLE_LIGHTMAP",       "TPSVAR_BONE_INFLUENCE_COUNT", "TPSVAR_ENABLE_ALPHA_TEST",
+    "TPSVAR_ENABLE_DISTORTION", "TPSVAR_ENABLE_DEPTH_OUTPUT",   "TPSVAR_ENABLE_ENLIGHTEN",
+    "TPSVAR_ENABLE_DITHER",     "TPSVAR_ENABLE_ALPHA_DISSOLVE", "TPSVAR_ENABLE_RIM_EMISSIVE",  "TPSVAR_ENABLE_WORLD_OVERRIDE",
 };
 
 /** @brief The ways in which a mesh can be drawn with a material. */

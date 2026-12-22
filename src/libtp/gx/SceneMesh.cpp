@@ -817,8 +817,9 @@ void SceneMesh::SetIndirectLight(rhi::DescriptorSet& Set, const IndirectLight& L
         const bool HasLight = Light.m_pLightmaps != nullptr && Light.m_pLightmaps->Find(m_LightmapId, Irradiance, Direction);
         Set.SetTexture("texIrradiance", HasLight ? Irradiance : Light.m_Black, Smooth);
         Set.SetTexture("texDirection", HasLight ? Direction : Light.m_Black, Smooth);
-        return;
     }
+
+    // Water asks for them even with a lightmap: 0x1408C3570 (read) binds them for every mesh. Whoever does not ask does not get them.
 
     Set.SetTexture("texProbeIndirection", Light.m_ProbeIndirection, Central.GetSampler(PassSampler::PointClamp));
 

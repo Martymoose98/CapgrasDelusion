@@ -175,8 +175,11 @@ private:
     gx::MeshPassContext MakeMeshContext(MaterialPass Pass, uint32_t FrameSlot) const;
     void DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, MaterialPass Pass, uint32_t FrameSlot) const;
 
-    /** @brief What the passes behind the lighting set for every mesh. 0x1408C3570, 0x1408C43A0 and 0x1408A5A00 (read). */
-    gx::PassBindings MakeEffectBindings(const PassLighting::Inputs& Light, uint32_t FrameSlot) const;
+    /**
+     * @brief What a pass behind the lighting sets for every mesh. 0x1408C3570, 0x1408C43A0 and 0x1408A5A00 (read).
+     * @param Pass Distortion, DistortionTransparent or Transparent
+     */
+    gx::PassBindings MakeEffectBindings(MaterialPass Pass, const PassLighting::Inputs& Light, uint32_t FrameSlot) const;
 
     /** @brief The materials that distort and those that are seen through, in retail's order of the passes. */
     void RecordMaterialEffects(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneLights& Lights,
