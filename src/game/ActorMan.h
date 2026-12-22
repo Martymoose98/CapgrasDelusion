@@ -55,6 +55,9 @@ public:
     /** @brief Those that are there, the oldest first. */
     const std::vector<std::unique_ptr<CActor>>& GetActors(void) const noexcept { return m_Actors; }
 
+    /** @brief Counts the frames, for what is not done in each of them. */
+    uint32_t GetFrame(void) const noexcept { return m_Frame; }
+
 private:
     static bool TakesPart(const CActor& Actor) noexcept;
 

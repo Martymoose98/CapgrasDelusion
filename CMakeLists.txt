@@ -599,6 +599,8 @@ add_library(game STATIC
     src/game/ActorActionBody.h
     src/game/ActorActionModel.cpp
     src/game/ActorActionModel.h
+    src/game/ActorCrowd.cpp
+    src/game/ActorCrowd.h
     src/game/ActorMan.cpp
     src/game/ActorMan.h
     src/game/ActorMotion.cpp
@@ -742,6 +744,10 @@ add_library(game STATIC
     src/game/StageWind.cpp
     src/game/StageWind.h
     src/game/StateActionBase.h
+    src/game/StateActionDrawn.cpp
+    src/game/StateActionDrawn.h
+    src/game/StateActionEvent.cpp
+    src/game/StateActionEvent.h
     src/game/StateActionGlobal.cpp
     src/game/StateActionGlobal.h
     src/game/StateActionMove.cpp

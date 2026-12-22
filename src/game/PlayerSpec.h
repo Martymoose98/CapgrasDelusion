@@ -86,7 +86,7 @@ struct RunnerSpec
 
     float m_WaistHeight; // +0x00, the middle of the sphere that keeps it off the walls
     float m_Radius;      // +0x04, of that sphere
-    float m_Unknown08;
+    float m_ActorRadius; // +0x08, of the same sphere for other actors
     float m_Gravity;               // +0x0C, in times of the earth's
     float m_StopTime;              // +0x10, how long the stick has to be let go
     float m_CameraTurnSpeed_maybe; // +0x14, 0x14066E0A0 for one that turns with the camera

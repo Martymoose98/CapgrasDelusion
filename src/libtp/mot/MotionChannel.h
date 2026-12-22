@@ -66,6 +66,9 @@ public:
     /** @brief How fast the current motion goes. Slot 16 of snow::MotionWork, 0x140675D00 (read at its caller). */
     void SetSpeed(float Speed) noexcept;
 
+    /** @brief Whether the current motion begins again at its end. */
+    void SetLoop(bool Loops) noexcept;
+
     /** @brief How much the channel counts, reached within some seconds. Inlined in 0x140675500 (read). */
     void SetWeight(float Weight, float Seconds) noexcept;
     float GetWeight(void) const noexcept { return m_Weight; }

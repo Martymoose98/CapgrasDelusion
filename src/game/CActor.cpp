@@ -56,6 +56,38 @@ void CActor::ExecuteFirst(float Seconds)
 
 CVector CActor::GetWaist(void) const noexcept { return tp::K_MATH::Transform(m_Matrix, m_WaistOffset); }
 
+bool CActor::IsTouching(const CVector& Center, float Radius) const noexcept
+{
+    const float Own = GetRadius();
+    const float Distance = Own + Radius;
+    const CVector Between = GetWaist() - Center;
+
+    return Own > 0.0f && Distance * Distance >= tp::K_MATH::DotProduct(Between, Between);
+}
+
+bool CActor::PushOut(CVector& Center, float Radius, bool OverGround) const noexcept
+{
+    const float Distance = GetRadius() + Radius;
+    const CVector Waist = GetWaist();
+
+    if (!KeepsOthersOut() || tp::K_MATH::GetLength(Center - Waist) > Distance)
+    {
+        return false;
+    }
+
+    // Over the ground it moves on its own height, on the circle that the sphere has there. 0x1400E0F30 (read).
+    const CVector Middle = OverGround ? CVector{ Waist.m_X, Center.m_Y, Waist.m_Z } : Waist;
+    const float Height = Waist.m_Y - Middle.m_Y;
+    const float Squared = (Distance + kGap) * (Distance + kGap) - Height * Height;
+
+    if (Squared >= 0.0f)
+    {
+        Center = Middle + tp::K_MATH::GetDirection(Center - Middle) * std::sqrt(Squared);
+    }
+
+    return true;
+}
+
 CVector CActor::GetShin(void) const noexcept
 {
     static constexpr CVector kShin = { 0.0f, 0.25f, 0.0f };

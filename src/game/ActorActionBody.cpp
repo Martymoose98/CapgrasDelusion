@@ -5,6 +5,8 @@
 #include <numbers>
 
 #include "capgras/Log.h"
+#include "game/ActorCrowd.h"
+#include "game/ActorMan.h"
 #include "game/StateActionMove.h"
 
 namespace snow
@@ -60,6 +62,30 @@ void ActorActionBody::SetRunnerSpec(const RunnerSpec& Spec) noexcept
     m_pSpec = &Spec;
     m_SideStep.m_Rate = Spec.m_LeanSideRate;
     m_LeanTurn.m_Rate = Spec.m_LeanTurnRate;
+    m_WaistOffset = { 0.0f, Spec.m_WaistHeight, 0.0f };
+    m_Radius = Spec.m_ActorRadius;
+}
+
+void ActorActionBody::ForceStick(const CVector& Direction) noexcept
+{
+    m_Stick = Direction;
+    m_WeightedStick = Direction;
+}
+
+void ActorActionBody::StandStill(void) noexcept
+{
+    m_Speed = {};
+    m_LastStick = {};
+    m_RiseSpeed = 0.0f;
+    m_FallDepth = 0.0f;
+    m_StuckTime = 0.0f;
+    m_bHasLanded = false;
+}
+
+void ActorActionBody::SetLastingSpeedRate(float Value) noexcept
+{
+    m_LastingSpeedRate = Value;
+    GetMotionWork().SetLastingSpeed(Value);
 }
 
 void ActorActionBody::SetStick(const CVector& Direction) noexcept
@@ -204,6 +230,7 @@ bool ActorActionBody::CanKeepJump(void) const noexcept
 void ActorActionBody::PrepareExecute(float Seconds)
 {
     m_FrameRates.fill(1.0f);
+    m_pState->HoldStick();
 
     // The commands see the motion as the last frame has shown it.
     UpdateActions(Seconds);
@@ -281,6 +308,17 @@ void ActorActionBody::AddControlledWay(float Seconds) noexcept
     const float OwnSeconds = GetRate(Rate::Time) * Seconds;
     m_WeightedStick = m_Stick * GetRate(Rate::Stick);
 
+    if (m_Controller.m_bStaysInPlace || m_bStaysInPlace)
+    {
+        const CVector LastStick = m_LastStick;
+        StandStill();
+        m_LastStick = LastStick;
+        m_TurnStep = UpdateTurn(OwnSeconds);
+        AddWay({});
+
+        return;
+    }
+
     const CVector Way = GetControlledWay(OwnSeconds);
     m_TurnStep = UpdateTurn(OwnSeconds);
     AddWay(Way);
@@ -299,18 +337,25 @@ CVector ActorActionBody::GetControlledWay(float Seconds) noexcept
     return Way;
 }
 
+float ActorActionBody::GetBraking(void) const noexcept
+{
+    const MoveStage* const pStage = GetMoveStage(true);
+    const float Own = m_AirTime > 0.0f ? GetAirStage().m_Braking : pStage != nullptr ? pStage->m_Braking : 0.0f;
+
+    return GetRate(Rate::Braking) * Own;
+}
+
 CVector ActorActionBody::UpdateSpeed(float Seconds) noexcept
 {
     const bool IsOverFloor = m_AirTime > 0.0f;
     const AirStage& Air = GetAirStage();
     const MoveStage* const pAsked = GetMoveStage(false);
     const MoveStage* const pStage = GetMoveStage(true);
-    const float TopSpeed = (IsOverFloor ? Air.m_SpeedRate : 1.0f) * (pAsked != nullptr ? pAsked->m_Speed : 0.0f) * GetRate(Rate::TopSpeed);
+    const float TopSpeed = (IsOverFloor ? Air.m_SpeedRate : 1.0f) * (pAsked != nullptr ? pAsked->m_Speed : 0.0f) * GetRate(Rate::TopSpeed) * m_LastingSpeedRate;
     const float Before = GetLength(m_Speed);
     const float OwnAcceleration = IsOverFloor ? Air.m_Acceleration : pStage != nullptr ? pStage->m_Acceleration : 0.0f;
     const float Added = GetRate(Rate::Acceleration) * OwnAcceleration * GetRate(Rate::Stick) * Seconds;
-    const float OwnBraking = IsOverFloor ? Air.m_Braking : pStage != nullptr ? pStage->m_Braking : 0.0f;
-    const float Braking = GetRate(Rate::Braking) * (IsTurningDash() ? GetDashStage().m_StopBraking : OwnBraking);
+    const float Braking = IsTurningDash() ? GetRate(Rate::Braking) * GetDashStage().m_StopBraking : GetBraking();
     const SpeedDirection InAir = m_AirDirection == SpeedDirection::OfStage ? Air.m_Direction : m_AirDirection;
 
     if (GetStickLength(m_WeightedStick) > 0.0f)
@@ -660,9 +705,49 @@ bool ActorActionBody::CollideWithWalls(float Seconds)
     }
 
     CollideWithFloor(Seconds);
-    capgras::NotBuilt(0x14066B890, "water and chasms that end the game for the player");
+    LookForDeadlyGround();
 
     return HasTouched;
+}
+
+void ActorActionBody::LookForDeadlyGround(void)
+{
+    static constexpr CVector kOver = { 0.0f, 1.0f, 0.0f }; // 0x140D4F0E0
+    static constexpr float kBehind = 0.001f;               // 0x140AF7DE0
+    static constexpr int32_t kOnlyAChasm_maybe = 100;      // retail asks whether falls are deadly, and does nothing with it
+    static constexpr int32_t kNone = 0xFF;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    const uint32_t Trigger = ToMask(CollisionGroup::Trigger);
+    const CVector From = GetPosition();
+    const CVector To = From + m_Way;
+    CollisionHit Hit = World.CheckLine(From, To, Trigger);
+
+    if (!Hit.m_bHit)
+    {
+        Hit = World.CheckLine(To + kOver, To, Trigger);
+    }
+
+    if (const float Half = GetLength(m_Way) * 0.5f; !Hit.m_bHit && Half > 0.0f)
+    {
+        const CVector Direction = GetDirection(m_Way);
+
+        if (const CollisionHit Near = World.CheckSphere(From + Direction * Half, Half, Trigger); Near.m_bHit)
+        {
+            // Not if there is a wall or a floor between.
+            const uint32_t Solid = ToMask(CollisionGroup::Floor) | ToMask(CollisionGroup::Wall);
+            Hit = World.CheckLine(From - Direction * kBehind, Near.m_Point, Solid).m_bHit ? CollisionHit() : Near;
+        }
+        else if (IsInAir())
+        {
+            Hit = World.CheckLine(GetWaist() + m_Way, To, Trigger);
+        }
+    }
+
+    if (Hit.m_bHit && Hit.m_Number != 0 && Hit.m_Number != kNone && Hit.m_Number != kOnlyAChasm_maybe)
+    {
+        OnDeadlyGround(Hit);
+    }
 }
 
 bool ActorActionBody::CollideWithFloor(float Seconds)
@@ -678,6 +763,7 @@ bool ActorActionBody::CollideWithFloor(float Seconds)
     static constexpr float kStandsStill = 0.1f;   // metres a frame
     static constexpr float kFalls = 0.001f;
     static constexpr int32_t kAnyFloor = 0xFF;
+    static constexpr float kDeeper = 100.0f; // 0x140D4F0B8, metres
 
     CollisionWorld& World = CollisionWorld::GetInstance();
     const float AirTimeBefore = m_AirTime;
@@ -774,7 +860,16 @@ bool ActorActionBody::CollideWithFloor(float Seconds)
 
         if (-m_Way.m_Y > kFalls)
         {
-            capgras::NotBuilt(0x14066D9D7, "a fall that is too deep to live");
+            m_FallenWay -= m_Way.m_Y;
+
+            if (CanFallToDeath_maybe() && m_FallenWay > GetDeadlyFall() + kDeeper)
+            {
+                OnDeadlyFall();
+            }
+        }
+        else
+        {
+            m_FallenWay = 0.0f;
         }
     }
 
@@ -852,12 +947,108 @@ CMatrix ActorActionBody::GetModelPlace(void) const noexcept
     return GetMatrix() * Lean;
 }
 
+/** @brief How often its own length a way has to go to touch a sphere; none, or a negative one, if it does not. 0x14066B930 (read). */
+static float GetEntry(const CVector& Center, float Radius, const CVector& From, const CVector& Way) noexcept
+{
+    static constexpr float kNever = -1.0f;
+
+    const CVector Between = From - Center;
+    const float Along = tp::K_MATH::DotProduct(Way, Between);
+    const float Square = tp::K_MATH::DotProduct(Way, Way);
+    const float Inside = Along * Along - (tp::K_MATH::DotProduct(Between, Between) - Radius * Radius) * Square;
+
+    return Inside < 0.0f || Square <= 0.0f ? kNever : (-Along - std::sqrt(Inside)) / Square;
+}
+
+/**
+ * @brief Not built: a blow or a dash that stops where it touches the one that is aimed at (+0x5FE1B); a ray ahead of very fast ones
+ * (+0x62C02).
+ */
+void ActorActionBody::GoRoundActors(float Seconds)
+{
+    static constexpr float kLeastPart = 0.2f;            // 0x140ABEBE4, of the way that is left against a lighter one,
+    static constexpr float kPartPerKilogram_maybe = 0.015f; // and by how much heavier than that one it is
+
+    ActorCrowd Crowd = ActorCrowd::Find(GetPosition() + m_Way, *this);
+
+    if (Crowd.IsEmpty() || !IsSolid())
+    {
+        return;
+    }
+
+    const float Rise = m_Way.m_Y;
+    const float Radius = GetRadius();
+    CActor& Nearest = *Crowd.GetNear().front();
+
+    if (!Nearest.IsTouching(GetWaist() + m_Way, Radius))
+    {
+        return;
+    }
+
+    Nearest.OnTouch(*this);
+    OnTouch(Nearest);
+
+    const float Heavier = GetWeight() - Nearest.GetWeight();
+
+    if (tp::K_MATH::DotProduct(Nearest.GetPosition() - GetPosition(), m_Way) > 0.0f && Heavier > 0.0f)
+    {
+        SetWay(m_Way * std::min(Heavier * kPartPerKilogram_maybe + kLeastPart, 1.0f));
+    }
+
+    if (Crowd.MakeRoom(*this))
+    {
+        Crowd.MovePushed(Seconds, ActorMan::GetInstance().GetFrame());
+    }
+
+    SetWay(SlideAlong(Crowd) ? CVector{ m_Way.m_X, Rise, m_Way.m_Z } : CVector{ 0.0f, Rise, 0.0f });
+}
+
+/** @brief Up to the first one that is still ahead of it. If that brings it to another one it does not go at all. In 0x140671680. */
+bool ActorActionBody::SlideAlong(const ActorCrowd& Crowd) noexcept
+{
+    static constexpr float kGap = 0.01f; // 0x140D4F030
+
+    const std::vector<CActor*>& Near = Crowd.GetNear();
+    const float Radius = GetRadius();
+    const CVector Waist = GetWaist();
+    const CVector Ahead = GetMatrix().GetColumn(tp::K_MATH::kForwardColumn);
+    bool HasStopped = false;
+
+    for (size_t Index = 0; Index < Near.size(); ++Index)
+    {
+        const CActor& Other = *Near[Index];
+        const CVector To = Other.GetPosition() - GetPosition();
+
+        if (!Other.IsSolid() || !Other.IsTouching(Waist + m_Way, Radius) || tp::K_MATH::DotProduct(Ahead, To) <= 0.0f ||
+            tp::K_MATH::DotProduct(To, m_Way) <= 0.0f)
+        {
+            continue;
+        }
+
+        const float Part = GetEntry(Other.GetWaist(), Other.GetRadius() + Radius + kGap, Waist, m_Way);
+
+        if (HasStopped || Part <= 0.0f || Part >= 1.0f)
+        {
+            return false;
+        }
+
+        SetWay(m_Way * Part);
+        HasStopped = true;
+        Index = static_cast<size_t>(-1); // from the first one again
+    }
+
+    return true;
+}
+
 void ActorActionBody::UpdateModel(float Seconds)
 {
     if (m_pSpec != nullptr)
     {
-        capgras::NotBuilt(0x140671680, "other actors in the player's way");
-        CollideWithWalls(Seconds);
+        if (CollidesWithLevel())
+        {
+            GoRoundActors(Seconds);
+            CollideWithWalls(Seconds);
+        }
 
         if (m_TurnStep != 0.0f)
         {

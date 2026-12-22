@@ -111,7 +111,7 @@ struct CallListByDirection
     Choice m_Choice;
 };
 
-/** @brief While a script lets the player walk, or not. 0x140679940 (read). */
+/** @brief While a script leads the player, by ScriptAction::m_SpeedMode: 1 has the second list. 0x140679940 (read). */
 struct CallListByScript
 {
     static constexpr uint32_t kType = 41;

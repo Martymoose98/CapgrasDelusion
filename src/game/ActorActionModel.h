@@ -28,6 +28,9 @@ public:
     /** @brief Slot 2 of the actions: 0x140677310 (read). False without such an action; the one before then goes on. */
     bool PlayAction(const char* Name) { return m_Commands.Play(Name); }
 
+    /** @brief Slot 4 of the actions: 0x1406775D0 (read at its callers). The motion goes on until another one begins. */
+    void StopAction(void) noexcept { m_Commands.Stop(); }
+
     /** @brief Slot 5 of the actions: 0x140677230 (read). Whether one goes on, or a list of that name does. */
     bool IsActionPlaying(const char* Name = nullptr) const noexcept;
 

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 #include "game/ActorActionModel.h"
 #include "game/PlayerInput.h"
@@ -11,6 +12,8 @@
 #include "game/StateActionGlobal.h"
 #include "game/StateActionTurn.h"
 #include "libtp/mot/Damping.h"
+
+class ActorCrowd;
 
 namespace snow
 {
@@ -52,6 +55,9 @@ public:
     const tp::K_MATH::CVector& GetStick(void) const noexcept { return m_Stick; }
     const tp::K_MATH::CVector& GetWeightedStick(void) const noexcept { return m_WeightedStick; }
 
+    /** @brief The stick as a state holds it, whatever the action makes of its length. In 0x140590790 (read). */
+    void ForceStick(const tp::K_MATH::CVector& Direction) noexcept;
+
     /** @brief The same as the player holds it, before the camera turns it. +0x140 of the controller. */
     void SetRawStick(const StickInput& Stick) noexcept { m_RawStick = Stick; }
     const StickInput& GetRawStick(void) const noexcept { return m_RawStick; }
@@ -59,6 +65,22 @@ public:
     /** @brief How it goes over the ground of itself, in metres a second. +0x5FDF4. */
     const tp::K_MATH::CVector& GetSpeedVector(void) const noexcept { return m_Speed; }
     void SetSpeedVector(const tp::K_MATH::CVector& Speed) noexcept { m_Speed = Speed; }
+
+    /** @brief It has no speed over the ground any more: 0x140670CD0. Nor in the air, nor a direction: with 0x140670C90 and 0x140670C60 (read). */
+    void StopMoving(void) noexcept { m_Speed = {}; }
+    void StandStill(void) noexcept;
+
+    /**
+     * @brief It turns, but neither the stick nor gravity moves it: +0x5FE19, for scripts. Of retail's two commands _PlayerMoveEnable sets it
+     * and _PlayerMoveDisable takes it back, the wrong way round; the game's scripts use only the second.
+     */
+    void SetStaysInPlace(bool Value) noexcept { m_bStaysInPlace = Value; }
+
+    /** @brief How fast it could come to a stand, in metres a second and second. 0x1406705F0 (read). */
+    float GetBraking(void) const noexcept;
+
+    /** @brief Another factor of its speed and its motions, which no action changes: for scripts. */
+    void SetLastingSpeedRate(float Value) noexcept;
 
     /** @brief 417 and 419: 0x14066FD60 and 0x140673920 (read), the angle about the axis that points up. */
     float GetYaw(void) const noexcept;
@@ -136,6 +158,9 @@ public:
     virtual uint8_t GetPlayerNumber(void) const noexcept { return 0; }
     virtual uint8_t GetWeaponInHand(void) const noexcept { return 0; }
 
+    /** @brief While a script leads it, ScriptAction::m_SpeedMode; otherwise nothing. */
+    virtual std::optional<int32_t> GetScriptSpeedMode(void) const noexcept { return std::nullopt; }
+
     /** @brief The part of a factor that belongs to the action. 0x140676460 (read). */
     void SetRate(Rate Which, float Value) noexcept { m_Rates[static_cast<size_t>(Which)] = Value; }
 
@@ -163,7 +188,7 @@ public:
     /** @brief 307, then the motions. 0x140672AF0 (read). */
     void PrepareExecute(float Seconds) override;
 
-    /** @brief 310, then the model. 0x140671680 (read) without the other actors, and 0x140668FA0. */
+    /** @brief 310, then the model. 0x140671680 (read) and 0x140668FA0. */
     void UpdateModel(float Seconds) override;
 
     /** @brief 324: 0x14066E9B0 (read). The model leans about the actor's feet. */
@@ -179,6 +204,10 @@ public:
     /** @brief 191 and 192: 0x14066FDE0, 0x1406706B0 (read). */
     tp::K_MATH::CVector GetWaist(void) const noexcept override;
     tp::K_MATH::CVector GetShin(void) const noexcept override;
+
+    /** @brief Slides along others or stops at them, and pushes the lighter ones aside. The middle of 0x140671680 (read). */
+    void GoRoundActors(float Seconds);
+    bool SlideAlong(const ActorCrowd& Crowd) noexcept;
 
     /** @brief 462: takes the way of this frame against walls and ceilings, then floors. 0x14066BE20 (read). */
     bool CollideWithWalls(float Seconds);
@@ -207,11 +236,18 @@ protected:
     /** @brief 165: 0x1400E2590 is empty for a player (inferred). */
     void OnLanding(const CollisionHit& /*Floor*/) override {}
 
-private:
-    static constexpr size_t kRateCount = 15;
+    StateActionBase* GetState(void) const noexcept { return m_pState.get(); }
 
     /** @brief The next state takes the place of the one that is on. 0x140599440 (read). */
     void ChangeState(void);
+
+private:
+    static constexpr size_t kRateCount = 15;
+
+    /**
+     * @brief Water, sand and chasms, on its way, under it and round its feet. The end of 0x14066BE20 with 0x14066B890 (read).
+     */
+    void LookForDeadlyGround(void);
 
     /** @brief 450: 0x1406742F0 (read). */
     void AddControlledWay(float Seconds) noexcept;
@@ -240,6 +276,8 @@ private:
     tp::K_MATH::CVector m_Speed;                                 // +0x5FDF4
     SpeedDirection m_GroundDirection = SpeedDirection::ByFacing; // +0x5FDC2
     SpeedDirection m_AirDirection = SpeedDirection::OfStage;     // +0x5FDC3
+    bool m_bStaysInPlace = false;                                // +0x5FE19
+    float m_LastingSpeedRate = 1.0f;                             // +0x60300, the part of Rate::TopSpeed that scripts set
     bool m_bBrakesAtOnce = false;                                // +0x60780
     bool m_bActionForbidsJump = false;                           // +0xC54 of the executor: goes back when the action is over,
     bool m_bActionSetsMove = false;                              // and so does this
