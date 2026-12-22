@@ -217,8 +217,6 @@ protected:
 
     void AddRenderTask(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Resident) override
     {
-        m_View.SetResidentPack(Resident);
-
         if (!m_Options.m_MapNames.empty())
         {
             tp::fwk::GameLoopTaskManager::GetInstance().Add(m_Maps, kViewPriority, true, tp::fwk::GameLoopTask::Group::Game);
@@ -229,6 +227,12 @@ protected:
         {
             tp::fwk::GameLoopTaskManager::GetInstance().Add(m_Level, kViewPriority, true, tp::fwk::GameLoopTask::Group::Game);
             return;
+        }
+
+        // Only a task that runs gives its packs back before the resource manager ends.
+        if (m_Options.m_bShowsTextures)
+        {
+            m_View.SetResidentPack(Resident);
         }
 
         tp::fwk::GameLoopTask& Shown = m_Options.m_bShowsTextures ? static_cast<tp::fwk::GameLoopTask&>(m_View) : m_Title;
