@@ -8,9 +8,11 @@
 #include "game/CActorDoor.h"
 #include "game/CActorHasScript.h"
 #include "game/CActorHumanNpc.h"
+#include "game/ActorPlayable.h"
 #include "game/CActorModelBase.h"
 #include "game/CompanionMan.h"
 #include "game/CScriptMan.h"
+#include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptPathScenes.h"
@@ -307,10 +309,25 @@ static void LetActorPlayMotion(ScriptCall& Call)
 /** @brief 0x1406EDFC0 (read). */
 static void LoadPathScene(ScriptCall& Call) { ScriptPathScenes::GetInstance().Want(Call.GetInt(0)); }
 
-/** @brief Which one, and as the fourth value the function for its end; the others wait for the scene itself. 0x140709920 (read). */
+/** @brief 0x140709920 (read). The third value says which of eight lists it goes into; one is enough here. */
 static void StartPathScene(ScriptCall& Call)
 {
-    ScriptPathScenes::GetInstance().Start(Call.GetInt(0), ScriptCallbacks::MakeRequest(Call.GetText(3)));
+    ScriptPathScenes::GetInstance().Start({ .m_File = Call.GetInt(0),
+                                            .m_Scene = Call.GetInt(1),
+                                            .m_OnDone = ScriptCallbacks::MakeRequest(Call.GetText(3)),
+                                            .m_SecondsBeforeEnd = Call.GetFloat(4),
+                                            .m_BlendIn = Call.GetFloat(5),
+                                            .m_BlendOut = Call.GetFloat(6),
+                                            .m_bLoops = Call.GetInt(7) != 0 });
+}
+
+/** @brief 0x1407008A0 (read). */
+static void SetPlayerVisible(ScriptCall& Call)
+{
+    if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
+    {
+        pPlayer->SetShown(Call.GetInt(0) != 0);
+    }
 }
 
 /** @brief The area that all with this number do not leave, or below 0 for none. 0x1406F5620 (read). */
@@ -443,6 +460,7 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_SetEmtScene", &SetScene },
     { "_SetEmtSceneActorVisible", &SetSceneActorShown },
     { "_SetLockDoor", &SetDoorLocked },
+    { "_SetPlayerVisible", &SetPlayerVisible },
     { "_StartPathScene", &StartPathScene },
 
     { "_ActivateUniqueActor", &SetActive<true> },

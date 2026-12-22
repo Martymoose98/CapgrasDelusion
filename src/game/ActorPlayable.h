@@ -246,8 +246,10 @@ public:
     /**
      * @brief A scene of the story has the player, who does nothing else: 0x1406CBC10 (read), where a state of its own, StateActionCutScene,
      * stands for that.
+     * @param ActsAlong in a scene along a path its actions go on, and the scene only begins them and says where it is; otherwise the scene
+     * moves its model, too
      */
-    void EnterScene(void);
+    void EnterScene(bool ActsAlong = false);
 
     void LeaveScene(void);
 

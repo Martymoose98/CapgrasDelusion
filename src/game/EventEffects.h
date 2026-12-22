@@ -2,17 +2,14 @@
 
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <string>
 #include <vector>
 
 #include "game/CActorModelBase.h"
+#include "game/EventPaths.h"
 #include "game/EventSceneText.h"
 #include "libtp/effect_lib/CEffectMan.h"
-#include "libtp/effect_lib/EmtPlayer.h"
 #include "libtp/fnd/RelPtr.h"
-#include "libtp/fnd/SharedHandle.h"
-#include "libtp/res/ResourcePack.h"
 
 /**
  * @brief An effect in the lists of a scene: EventCutEffect. Its places in the file are from 552 of them, compared with the XML beside each
@@ -58,7 +55,7 @@ public:
     void Load(const std::string& Folder);
 
     /** @brief Once the files are there. */
-    void Open(void);
+    void Open(void) { m_Paths.Open(); }
 
     /** @brief Finds the actor that an effect of a cut goes with, or null. */
     using ActorFinder = std::function<const CActorModelBase*(const EventEffect& Line, int32_t Cut)>;
@@ -78,14 +75,8 @@ private:
         tp::effect_lib::CEffectHandle m_Effect; // +0x90
     };
 
-    struct Path
-    {
-        tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack;
-        tp::effect_lib::CEmtPlayer m_Player;
-    };
-
     void Move(Entry& Effect, float Seconds, const ActorFinder& FindActor);
 
     std::vector<Entry> m_Effects;
-    std::map<std::string, Path> m_Paths; // by the name of the file, in small letters and without its ending
+    EventPaths m_Paths;
 };

@@ -759,6 +759,8 @@ add_library(game STATIC
     src/game/CParamSetForVehicle.h
     src/game/CPathCamera.cpp
     src/game/CPathCamera.h
+    src/game/CPointPathCamera.cpp
+    src/game/CPointPathCamera.h
     src/game/CPhysicalChainModelBase.cpp
     src/game/CPhysicalChainModelBase.h
     src/game/CPlayerParam.cpp
@@ -832,6 +834,8 @@ add_library(game STATIC
     src/game/EventEffects.h
     src/game/EventLights.cpp
     src/game/EventLights.h
+    src/game/EventPaths.cpp
+    src/game/EventPaths.h
     src/game/EventSceneText.cpp
     src/game/EventSceneText.h
     src/game/FightCommands.cpp
@@ -919,6 +923,8 @@ add_library(game STATIC
     src/game/ParameterSet.h
     src/game/PartPlace.cpp
     src/game/PartPlace.h
+    src/game/PathFile.cpp
+    src/game/PathFile.h
     src/game/PathGraph.cpp
     src/game/PathGraph.h
     src/game/PathSounds.cpp
@@ -1043,6 +1049,8 @@ add_library(game STATIC
     src/game/StateActionDodge.h
     src/game/StateActionDrawn.cpp
     src/game/StateActionDrawn.h
+    src/game/StateActionCutScene.cpp
+    src/game/StateActionCutScene.h
     src/game/StateActionEvent.cpp
     src/game/StateActionEvent.h
     src/game/StateActionGlobal.cpp

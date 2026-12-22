@@ -43,6 +43,7 @@ struct HandStep
     PlayerInput m_Input;    // the button is pressed only once
     std::optional<int32_t> m_Life; // what the player has from then on, for the gauges
     bool m_bHunts = false;         // goes to the nearest enemy by itself, and strikes
+    std::optional<tp::K_MATH::CVector> m_AfterHunt; // where it goes when there is none
 };
 
 /** @brief A character to show, and where. */

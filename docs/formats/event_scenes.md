@@ -2,10 +2,11 @@
 
 How sure each claim is and the naming rules: [README](../../README.md#how-to-read-the-notes).
 In C++, all in `src/game/`: `CEventMan.h` (a scene from its loading to its end), `EventSceneText.h` (the timeline), `EventActors.h`,
-`EventLights.h`, `EventEffects.h`, `EventCards.h` (what is in a cut), `CPathCamera.h` with `src/libtp/effect_lib/EmtPlayer.h` (the camera),
+`EventLights.h`, `EventEffects.h`, `EventCards.h` (what is in a cut), `EventPaths.h` (what moves it), `CPathCamera.h` with `src/libtp/effect_lib/EmtPlayer.h` (the camera),
 `SkipMan.h` (skipping), `ScriptEventItem.h` and `ScriptCommandsEvents.cpp` (what scripts do with it).
-Status: the first three scenes of the game can be seen from beginning to end, with the actors of their map. Scenes without a text do not
-work yet, nor do blurs and curves. Section 7 is the plan, section 8 what is open.
+Status: the four scenes of the first map can be seen from beginning to end, with the actors of the map. Scenes without a text do not
+work yet, nor do blurs and curves. Section 7 is the plan, section 8 what is open. The small scenes in a running map are of another kind:
+[path_scenes.md](path_scenes.md).
 
 ## 1. Played by the engine, not films
 
@@ -108,6 +109,8 @@ angles degrees, colours four floats from 0 to 1, and a text is an offset from it
 | 227, light | 4,681 | +4 colour, +20 first and +24 last frame, +36 and +40 from where to where it fades, +52 shadow, +53 for the bounced light, +54 kind (4 spot at a place, 1 point at a place, 3 spot on an `EVMT`), +60 place, +72 radius, +76 brightness, +108 and +112 the cone's two angles, +128 offset, +140 angles, +152 to +164 biases of the shadow, +168 size of its map: 1024, 512 or 256 |
 | 216, effect | 552 | +4 name, +8 number, +16 first and +20 last frame, +24 `EVMT`, +28 frames by which that is ahead, +36 size, +48 offset, +60 angles |
 | 215, area | 290 | +4 number as in the text, +8 first frame, +12 frames |
+| 218, card | 8 | +4 name, +8 first and +12 last frame, as a line `SCREEN` |
+| 228, shader | 43 | +4 model, +8 number, +12 first frame, +16 frames that it takes, +20 seconds, +24 whether the model is seen. Its shader then goes by the time since (0x140397930, read in parts) |
 | 234, material | 2,197 | +4 model, +8 number, +12 material, +20 last frame, +24 name of the number, +28 four numbers, +48 kind (3 by name, 2 the reflector's scale, 1 the rim light's) |
 
 A light shines down its own y axis. One whose fading ends before it begins comes instead of going (0x140397930, read).
@@ -249,11 +252,16 @@ the ruins with written cards, without actors; the other nine have the player, th
 | 3 | `CEmtCameraPlayer`, and `CPathCamera`, which follows it | works |
 | 4 | the position of a sound in our Wwise, and `MA_` events | works |
 | 5 | the scene's areas from 64 on | works |
-| 6 | actors of a scene: made and removed by the cut, placed, shown, their motions added by name | works, with those of the map but for Emil; an `EVMT` does not move them yet |
+| 6 | actors of a scene: made and removed by the cut, placed, shown, their motions added by name | works, with those of the map but for Emil |
 | 7 | the lights of the cuts | works for those at a fixed place, without curves |
 | 8 | the scene's effects, by number or name, at a point, on an `EVMT` or on an actor | works; the lists beside the text have no actors yet |
 | 9 | captions by the scene's clock, and the written cards | works |
 | 10 | fades | works |
+
+**The last scene of the first map, `EID_0050_a0050`**, has 11 cuts and 162 seconds. In two of them an `EVMT` moves the sister, and the names
+of the makers are cards out of the lists (218). Missing in it is what comes over her skin: models of their own, `sick_yonah_...`, which the
+lists bring in and move (213, `EventCutModel`), and which become visible by a number of their shader within some seconds (228,
+`EventCutDrawShader`). The book that floats beside the player (`DRAW_WHITE_BOOK`) is missing, too.
 
 The blur of one cut and the shaking of the controller are missing. No other first scene
 needs a time curve. What the others add: messages to actors of the map, the book as an actor (`DRAW_WHITE_BOOK`), radial blur, single shaders.

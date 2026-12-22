@@ -111,6 +111,7 @@ public:
     {
         Pause_Actors = 0x1, // all of them but the player: 0x14014B490. Then nobody moves either, the player included: 0x14014D890
         Pause_Fight = 0x2,  // the player, the actors, their hits and how they move: 0x14070DCB6 in CGameTask::Update
+        Pause_World = 0x4,  // wind and light of the map, and who goes a way: 0x14070DC2F and 0x14070DDD8 (read)
         Pause_Scripts = 0x10,
         Pause_Timers = 0x20, // of the scripts, _Wait among them
     };

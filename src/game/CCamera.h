@@ -104,6 +104,7 @@ public:
     void SetActive(CCamera& Camera, const LerpOption& Option, CameraBlend Blend);
     bool IsActive(const CCamera& Camera) const noexcept { return m_pActive == &Camera; }
     const CCamera* GetActive(void) const noexcept { return m_pActive; }
+    CCamera* GetActive(void) noexcept { return m_pActive; }
 
     /** @brief What shakes the picture. Every camera of the game lets itself be shaken (+0x385). */
     CameraShakes& GetShakes(void) noexcept { return m_Shakes; }
