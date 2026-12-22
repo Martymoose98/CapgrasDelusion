@@ -15,10 +15,12 @@
 #include "game/CCamera.h"
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
+#include "game/CSnowCamera.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/InputManager.h"
 #include "game/PlayableManager.h"
+#include "game/ScreenFade.h"
 #include "game/SnowEffectMan.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gi/GiManager.h"
@@ -62,6 +64,9 @@ float4 NormalPs(float4 Position : SV_Position) : SV_Target { return float4(texGB
 float4 OtherPs(float4 Position : SV_Position) : SV_Target { return float4(texGBuffer4.Load(int3(Position.xy, 0)).rgb, 1); }
 float4 LitPs(float4 Position : SV_Position) : SV_Target { return float4(Encode(texLight.Load(int3(Position.xy, 0)).rgb), 1); }
 float4 DepthPs(float4 Position : SV_Position) : SV_Target { return pow(texDepth.Load(int3(Position.xy, 0)), 200).xxxx; }
+
+cbuffer cbFade : register(b0) { float4 FadeColour; };
+float4 FadePs(float4 Position : SV_Position) : SV_Target { return FadeColour; }
 )hlsl";
 
 LevelViewTask::LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, std::optional<float> Ev,
@@ -104,6 +109,15 @@ bool LevelViewTask::Prepare(void)
         {
             return false;
         }
+    }
+
+    Desc.m_PixelShader = Compile(Device, tp::rhi::StageMask_Pixel, "FadePs");
+    Desc.m_Blend = tp::rhi::BlendMode::Alpha;
+    m_FadePicture = Desc.m_PixelShader ? Device.CreatePipelineState(Desc) : RefPtr<tp::rhi::PipelineState>();
+
+    if (!m_FadePicture || !m_FadeColour.Initialize(Device))
+    {
+        return false;
     }
 
     for (RefPtr<tp::rhi::CommandList>& List : m_Lists)
@@ -244,6 +258,7 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
     {
         Input = Hands[m_Hand - 1].m_Input;
         Input.m_bJumpPressed = false;
+        Input.m_bUsePressed = false;
     }
 
     return Input;
@@ -357,6 +372,26 @@ void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
     m_Surroundings.Update(m_Renderer, DeltaSeconds);
 }
 
+void LevelViewTask::UpdateScripts(float DeltaSeconds)
+{
+    CScriptMan& Scripts = CScriptMan::GetInstance();
+    snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+    const bool HasStarted = Scripts.GetPhase().GetStep() > PhaseScriptManager::Step::StartRuns && !Scripts.GetPhase().HasEnded();
+
+    // For a short way to a place: --place says where the player goes as soon as the script is ready.
+    if (m_ModelChoice.m_bMovesPlayer && m_ModelChoice.m_PackName.empty() && HasStarted && pPlayer != nullptr)
+    {
+        m_ModelChoice.m_bMovesPlayer = false;
+        tp::K_MATH::CMatrix Place = tp::K_MATH::MakeRotationY(m_ModelChoice.m_Place.m_Yaw * kRadiansPerDegree);
+        Place.SetColumn(tp::K_MATH::kTranslationColumn, m_ModelChoice.m_Place.m_Position);
+        pPlayer->PlaceAt(Place, true);
+        CSnowCamera::GetInstance().Follow(*pPlayer, pPlayer->GetPlayerNumber() == snow::PlayerSeed::kBoy);
+        CameraManager::GetInstance().Update();
+    }
+
+    Scripts.Update(DeltaSeconds);
+}
+
 void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 {
     CGameTask& Game = CGameTask::GetInstance();
@@ -400,7 +435,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
     const bool IsLoading = (m_ModelPack && m_ModelPack->IsLoading()) || StageEnvironmentManager::GetInstance().IsLoading();
 
-    if (!m_bIsCollected && (m_MapName.empty() || Game.IsMapRunning()) && !IsLoading)
+    if (!m_bIsCollected && (m_MapName.empty() || Game.IsMapRunning()) && !IsLoading && !CScriptMan::GetInstance().IsChangingMap())
     {
         if (!m_MapName.empty())
         {
@@ -442,15 +477,19 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         UpdateEnvironment(Frame.m_DeltaSeconds);
     }
 
-    CScriptMan::GetInstance().Update(Frame.m_DeltaSeconds);
-    Game.Update(Frame.m_DeltaSeconds);
+    UpdateScripts(Frame.m_DeltaSeconds);
 
-    // A script has asked for the next map; this one has just gone.
-    if (m_bIsCollected && m_ModelChoice.m_bRunsScript && !Game.IsMapRunning())
+    // A script has asked for the next map. What is drawn goes before the level that it was made from, and not while the last picture is
+    // still being drawn on the other thread.
+    if (m_bIsCollected && CScriptMan::GetInstance().IsChangingMap())
     {
+        GxRenderSystem::GetInstance().GetDevice().WaitIdle();
+        m_EffectMeshes.Clear();
         m_Background.Clear();
         m_bIsCollected = false;
     }
+
+    Game.Update(Frame.m_DeltaSeconds);
 
     if (m_bIsCollected)
     {
@@ -471,6 +510,30 @@ void LevelViewTask::LogCounts(void) const
                  "%u meshes throw a shadow",
                  Counts.m_SeenMeshes, Counts.m_Meshes, Counts.m_SeenPlaces, Counts.m_Places, Counts.m_SeenTriangles, Counts.m_Triangles,
                  Counts.m_Casters);
+}
+
+/** @brief The colour over the picture that scripts put there. Retail draws it as a sprite of its user interface, `common_fade`. */
+void LevelViewTask::RecordFade(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window, uint32_t FrameSlot)
+{
+    const ScreenFade& Fade = ScreenFade::GetInstance();
+
+    if (Fade.GetCover() <= 0.0f)
+    {
+        return;
+    }
+
+    const float Colour = Fade.IsWhite() ? 1.0f : 0.0f;
+    const auto Set = RefPtr<tp::rhi::DescriptorSet>::Adopt(new tp::rhi::DescriptorSet());
+    Set->SetConstants(0, tp::rhi::StageMask_Pixel, m_FadeColour.Write(FrameSlot, { Colour, Colour, Colour, Fade.GetCover() }));
+
+    const D3D11_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float>(Window.m_Width), static_cast<float>(Window.m_Height), 0.0f, 1.0f };
+    List.BeginRenderPass(GxRenderSystem::GetInstance().GetBackBufferTargets());
+    List.SetViewports({ &Viewport, 1 });
+    List.SetPipelineState(*m_FadePicture);
+    List.SetDescriptorSet(*Set);
+    List.Draw(kFullScreenVertices);
+    List.EndRenderPass();
+    List.ResetDescriptorSet(*Set);
 }
 
 void LevelViewTask::RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window)
@@ -558,6 +621,8 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
             RecordPicture(List, Window);
         }
 
+        RecordFade(List, Window, static_cast<uint32_t>(Frame.m_Index % kFramesInFlight));
+
         if (m_DrawnFrames == 0)
         {
             LogCounts();
@@ -581,6 +646,8 @@ bool LevelViewTask::OnFinalize(void)
     m_Renderer.Finalize();
     m_Lists = {};
     m_Pictures = {};
+    m_FadePicture = {};
+    m_FadeColour = {};
     m_Sampler.Reset();
 
     return true;
