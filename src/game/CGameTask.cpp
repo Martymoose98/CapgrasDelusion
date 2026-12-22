@@ -208,6 +208,7 @@ void CGameTask::Update(float DeltaSeconds)
             capgras::Log("the player uses what is there");
         }
 
+        GameMenus::GetInstance().UpdateLargeMap(InputManager::GetInstance().GetMenuInput());
         GameMenus::GetInstance().UpdateHome(InputManager::GetInstance().GetMenuInput(), InputManager::GetInstance().IsWindowActive());
         SkipMan::GetInstance().Update(DeltaSeconds, InputManager::GetInstance().GetSkipInput());
 

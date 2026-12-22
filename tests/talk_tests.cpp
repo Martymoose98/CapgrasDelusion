@@ -15,12 +15,14 @@
 #include <utility>
 #include <vector>
 
+#include "game/AreaMaps.h"
 #include "game/ButtonSigns.h"
 #include "game/CItemDatabase.h"
 #include "game/CPlayerParam.h"
 #include "game/CScriptMan.h"
 #include "game/CCaptionText.h"
 #include "game/CaptionTexts.h"
+#include "game/GameMenus.h"
 #include "game/GameProgress.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
@@ -34,6 +36,7 @@
 #include "game/ScriptManager.h"
 #include "game/ShopRegister.h"
 #include "game/SystemHome.h"
+#include "game/SystemHomeScreen.h"
 #include "game/SystemShort.h"
 #include "game/TalkPages.h"
 #include "game/TalkPlayer.h"
@@ -45,6 +48,7 @@
 #include "game/ViewCone.h"
 #include "game/WeaponSpec.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
+#include "libtp/fwk/tanda/RenderProcessDefault.h"
 
 static int32_t s_Failures = 0;
 
@@ -883,6 +887,73 @@ public:
     HomeSound m_LastSound = HomeSound::Close;
 };
 
+/** @brief Where things are on the maps, and that a sign points on the picture where somebody goes in the world. */
+static void TestAreaMaps(void)
+{
+    static constexpr float kNear = 0.001f;
+    const auto IsNear = [](float A, float B) { return std::abs(A - B) < kNear; };
+
+    CHECK(AreaMap::Get(AreaMap::kNone) == nullptr && AreaMap::Get(AreaMap::kCount) == nullptr);
+
+    const AreaMap& Village = *AreaMap::Get(0);
+    const tp::tanda::Vector2 Corner = Village.GetShare({ -140.0f, 5.0f, 140.0f });
+    CHECK(IsNear(Corner.m_X, -0.5f) && IsNear(Corner.m_Y, 0.5f));
+
+    // Two functions of the game, read one apart from the other: a step on the picture goes where the sign points.
+    for (int32_t Number = 0; Number < AreaMap::kCount; ++Number)
+    {
+        const AreaMap& Map = *AreaMap::Get(Number);
+        const float Width = std::abs(Map.m_OtherCorner[0] - Map.m_Corner[0]);
+        const float Height = std::abs(Map.m_OtherCorner[1] - Map.m_Corner[1]);
+
+        for (const auto& [X, Z] : { std::pair(1.0f, 0.0f), std::pair(0.0f, 1.0f), std::pair(-0.6f, 0.8f), std::pair(0.6f, -0.8f) })
+        {
+            const tp::tanda::Vector2 From = Map.GetShare({ 0.0f, 0.0f, 0.0f });
+            const tp::tanda::Vector2 To = Map.GetShare({ X, 0.0f, Z });
+            const float Turn = Map.GetTurn({ X, 0.0f, Z });
+
+            CHECK(IsNear((To.m_X - From.m_X) * Width, -std::sin(Turn)) && IsNear((To.m_Y - From.m_Y) * Height, std::cos(Turn)));
+        }
+    }
+}
+
+/** @brief A picture that is cut by a mask keeps its points where they were. */
+static void TestMask(void)
+{
+    using Renderer = tp::fwk::tanda::RenderProcessDefault;
+
+    static constexpr float kNear = 0.0001f;
+    std::vector<Renderer::Vertex> Picture(4);
+    const float Around[4][2] = { { 0.0f, 0.0f }, { 10.0f, 0.0f }, { 10.0f, 20.0f }, { 0.0f, 20.0f } };
+
+    for (size_t Index = 0; Index < Picture.size(); ++Index)
+    {
+        Picture[Index].m_Position[0] = Around[Index][0];
+        Picture[Index].m_Position[1] = Around[Index][1];
+        Picture[Index].m_TexCoord[0] = Around[Index][0] / 10.0f;
+        Picture[Index].m_TexCoord[1] = Around[Index][1] / 20.0f;
+    }
+
+    const std::vector<tp::tanda::Vector2> Mask = { { 4.0f, -5.0f }, { 4.0f, 8.0f }, { 30.0f, 8.0f }, { 30.0f, -5.0f } };
+    std::vector<tp::tanda::Vector2> Backwards(Mask.rbegin(), Mask.rend());
+
+    for (const auto& One : { Mask, Backwards })
+    {
+        const std::vector<Renderer::Vertex> Left = Renderer::Cut(Picture, One);
+        CHECK(Left.size() == 4);
+
+        for (const Renderer::Vertex& Corner : Left)
+        {
+            CHECK(Corner.m_Position[0] >= 4.0f && Corner.m_Position[0] <= 10.0f);
+            CHECK(Corner.m_Position[1] >= 0.0f && Corner.m_Position[1] <= 8.0f);
+            CHECK(std::abs(Corner.m_TexCoord[0] - Corner.m_Position[0] / 10.0f) < kNear);
+            CHECK(std::abs(Corner.m_TexCoord[1] - Corner.m_Position[1] / 20.0f) < kNear);
+        }
+    }
+
+    CHECK(Renderer::Cut(Picture, { { 40.0f, 0.0f }, { 50.0f, 0.0f }, { 50.0f, 9.0f } }).empty());
+}
+
 /** @brief The home menu: a direction opens what is there, if it may be opened. */
 static void TestHome(void)
 {
@@ -964,6 +1035,47 @@ public:
     std::pair<int32_t, int32_t> m_Shown = { -1, -1 }; // the place and the number
     int32_t m_Taken = -1;
 };
+
+/** @brief The home menu opens by itself when another window becomes the active one, if it may and the player could open it too. */
+static void TestHomeWithoutFocus(void)
+{
+    using Menu = UIManager::Menu;
+
+    static SystemHomeScreen s_Home(InputManager::GetInstance()); // it is never drawn: the tasks do not run here
+    UIManager& Menus = UIManager::GetInstance();
+    GameMenus& Game = GameMenus::GetInstance();
+    const auto Leave = [&Game](void)
+    {
+        Game.UpdateHome({}, true);
+        Game.UpdateHome({}, false);
+    };
+
+    Menus.Register(Menu::Home, s_Home);
+    Game.SetOpensWithoutFocus(true);
+
+    // A window that never was the active one has lost nothing.
+    Game.UpdateHome({}, false);
+    Game.UpdateHome({}, false);
+    CHECK(!Menus.IsOpen(Menu::Home));
+
+    Leave();
+    CHECK(Menus.IsOpen(Menu::Home));
+
+    // Once for each time.
+    Menus.Close(Menu::Home);
+    Game.UpdateHome({}, false);
+    CHECK(!Menus.IsOpen(Menu::Home));
+
+    // Not while the player must not open it.
+    Menus.SetAllowed(UIManager::Switch::All, false);
+    Leave();
+    CHECK(!Menus.IsOpen(Menu::Home));
+    Menus.SetAllowed(UIManager::Switch::All, true);
+
+    Game.SetOpensWithoutFocus(false);
+    Leave();
+    CHECK(!Menus.IsOpen(Menu::Home));
+}
 
 /** @brief The quick menu: twelve rows, of which ten are seen. */
 static void TestQuickMenu(void)
@@ -1069,6 +1181,9 @@ int main(void)
     TestMenus();
     TestHome();
     TestQuickMenu();
+    TestAreaMaps();
+    TestMask();
+    TestHomeWithoutFocus(); // the last one: it leaves its menu registered
     TestSigns();
     TestView();
 

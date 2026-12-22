@@ -54,7 +54,33 @@ enum HomeText : int32_t
     HomeText_Experience = 10050200,
     HomeText_Money = 10050300,
     HomeText_Weapon = 10050400,
+    HomeText_ShadowOfMagic = 10010000,
+    HomeText_ShadowOfBook = 10010100,
+    HomeText_ShadowOfOrders = 10010200,
+    HomeText_ShadowOfOptions = 10022500,
+    HomeText_ShadowOfItems = 10022600,
+    HomeText_ShadowOfWeapons = 10022700,
 };
+
+/** @brief What stands faint and large behind a button: the same word, or an English one in the four languages with other letters (measured). */
+static HomeText GetShadowOf(HomeEntry Entry) noexcept
+{
+    switch (Entry)
+    {
+    case HomeEntry::Items:
+        return HomeText_ShadowOfItems;
+    case HomeEntry::Weapons:
+        return HomeText_ShadowOfWeapons;
+    case HomeEntry::Orders:
+        return HomeText_ShadowOfOrders;
+    case HomeEntry::Magic:
+        return HomeText_ShadowOfMagic;
+    case HomeEntry::Book:
+        return HomeText_ShadowOfBook;
+    default:
+        return HomeText_ShadowOfOptions;
+    }
+}
 
 static HomeText GetTextOf(HomeEntry Entry) noexcept
 {
@@ -191,14 +217,14 @@ void SystemHomeScreen::HoldGame(bool IsHeld)
     }
 }
 
-/** @brief In 0x1404D76C0 (read). The text is there twice, once as its own shadow. */
+/** @brief In 0x1404D76C0 (read). */
 void SystemHomeScreen::ShowButtons(const SystemHomeRootSequence::Offers& Offers)
 {
     for (size_t Button = 0; Button < kButtonCount; ++Button)
     {
         const std::string& Text = m_Texts.Get(GetTextOf(Offers[Button].m_Entry));
         m_Font.SetText(*m_Buttons[Button], "btn_txt", Text);
-        m_Font.SetText(*m_Buttons[Button], "btn_shadow_txt", Text);
+        m_Font.SetText(*m_Buttons[Button], "btn_shadow_txt", m_Texts.Get(GetShadowOf(Offers[Button].m_Entry)));
     }
 }
 

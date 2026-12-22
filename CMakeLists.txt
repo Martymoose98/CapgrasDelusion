@@ -641,6 +641,10 @@ add_library(game STATIC
     src/game/ActorWhiteBook.h
     src/game/AppSceneEnvironmentManager.cpp
     src/game/AppSceneEnvironmentManager.h
+    src/game/AreaMaps.cpp
+    src/game/AreaMaps.h
+    src/game/AreaPicture.cpp
+    src/game/AreaPicture.h
     src/game/AssetManager.cpp
     src/game/AssetManager.h
     src/game/AttackKey.cpp
@@ -797,6 +801,8 @@ add_library(game STATIC
     src/game/InputManager.h
     src/game/ItemUse.cpp
     src/game/ItemUse.h
+    src/game/LargeMapScreen.cpp
+    src/game/LargeMapScreen.h
     src/game/LerpParameter.h
     src/game/LevelCameras.cpp
     src/game/LevelCameras.h
@@ -809,6 +815,8 @@ add_library(game STATIC
     src/game/MapInfoWindow.h
     src/game/MenuParts.h
     src/game/MenuScreen.h
+    src/game/MiniMap.cpp
+    src/game/MiniMap.h
     src/game/MenuInput.h
     src/game/ModelParts.cpp
     src/game/ModelParts.h
@@ -878,6 +886,7 @@ add_library(game STATIC
     src/game/ScriptCommandsFight.cpp
     src/game/ScriptCommandsFlow.cpp
     src/game/ScriptCommandsGauges.cpp
+    src/game/ScriptCommandsMaps.cpp
     src/game/ScriptCommandsMenus.cpp
     src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp

@@ -163,6 +163,15 @@ struct SpriteShapeKey
 
 static_assert(sizeof(SpriteShapeKey) == 12);
 
+/** @brief The effect that cuts a layer along an outline, with all that is in it. Measured in battle.tanda. */
+struct LayerMask
+{
+    EffectType m_Type;
+    Table<SpriteShapeKey> m_Path;
+};
+
+static_assert(sizeof(LayerMask) == 12);
+
 /** @brief Behind a sprite shape's layer: a picture and an outline that moves over it. Measured in decision_line. */
 struct SpriteShapeSource
 {

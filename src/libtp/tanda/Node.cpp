@@ -90,35 +90,9 @@ std::optional<NodeBase::Overlay> NodeBase::GetOverlay(void) const noexcept
     return Own || m_pOwner == nullptr ? Own : static_cast<const NodeBase*>(m_pOwner)->GetOwnOverlay();
 }
 
-void NodeBase::ComputeWorld(const Affine& Parent) noexcept
+/** @brief The corners of an outline at a time. That they go straight from key to key is inferred. */
+static std::vector<Vector2> EvaluateOutline(const std::span<const SpriteShapeKey> Keys, float Time)
 {
-    const float Cosine = std::cos(m_Rotation);
-    const float Sine = std::sin(m_Rotation);
-
-    Affine Local;
-    Local.m_Rows[0][0] = m_Scale.m_X * Cosine;
-    Local.m_Rows[0][1] = -m_Scale.m_Y * Sine;
-    Local.m_Rows[1][0] = m_Scale.m_X * Sine;
-    Local.m_Rows[1][1] = m_Scale.m_Y * Cosine;
-
-    // The anchor is the point of the layer that lies at the position.
-    const Vector2 Offset = Local.Apply(m_Anchor);
-    Local.m_Rows[0][2] = m_Position.m_X - Offset.m_X;
-    Local.m_Rows[1][2] = m_Position.m_Y - Offset.m_Y;
-
-    m_World = Parent * Local;
-}
-
-// ---- SpriteNode ----------------------------------------------------------------------------------------------------
-
-Vector2 SpriteNode::GetSize(void) const noexcept
-{
-    return m_pSprite != nullptr ? Vector2{ static_cast<float>(m_pSprite->m_Width), static_cast<float>(m_pSprite->m_Height) } : Vector2();
-}
-
-std::vector<Vector2> SpriteShapeNode::GetCorners(void) const
-{
-    const std::span<const SpriteShapeKey> Keys = GetLayer()->GetSource<SpriteShapeSource>().m_Path.Get();
     std::vector<Vector2> Corners;
 
     if (Keys.empty())
@@ -126,7 +100,6 @@ std::vector<Vector2> SpriteShapeNode::GetCorners(void) const
         return Corners;
     }
 
-    const float Time = GetOwner()->GetTime();
     const auto IsLater = [Time](const SpriteShapeKey& Key) { return Key.m_Time > Time; };
     const auto Next = std::find_if(Keys.begin(), Keys.end(), IsLater);
     const SpriteShapeKey& To = Next != Keys.end() ? *Next : Keys.back();
@@ -142,6 +115,53 @@ std::vector<Vector2> SpriteShapeNode::GetCorners(void) const
     }
 
     return Corners;
+}
+
+std::vector<Vector2> NodeBase::GetMask(void) const
+{
+    if (m_pLayer != nullptr)
+    {
+        for (const fnd::RelPtr<uint32_t>& Effect : m_pLayer->m_Effects.Get())
+        {
+            if (static_cast<EffectType>(*Effect.Get()) == EffectType::Mask)
+            {
+                return EvaluateOutline(reinterpret_cast<const LayerMask*>(Effect.Get())->m_Path.Get(), m_OwnerTime);
+            }
+        }
+    }
+
+    return {};
+}
+
+void NodeBase::ComputeWorld(const Affine& Parent) noexcept
+{
+    const float Cosine = std::cos(m_Rotation + m_Turn);
+    const float Sine = std::sin(m_Rotation + m_Turn);
+
+    Affine Local;
+    Local.m_Rows[0][0] = m_Scale.m_X * Cosine;
+    Local.m_Rows[0][1] = -m_Scale.m_Y * Sine;
+    Local.m_Rows[1][0] = m_Scale.m_X * Sine;
+    Local.m_Rows[1][1] = m_Scale.m_Y * Cosine;
+
+    // The anchor is the point of the layer that lies at the position.
+    const Vector2 Offset = Local.Apply(m_Anchor);
+    Local.m_Rows[0][2] = m_Position.m_X + m_Offset.m_X - Offset.m_X;
+    Local.m_Rows[1][2] = m_Position.m_Y + m_Offset.m_Y - Offset.m_Y;
+
+    m_World = Parent * Local;
+}
+
+// ---- SpriteNode ----------------------------------------------------------------------------------------------------
+
+Vector2 SpriteNode::GetSize(void) const noexcept
+{
+    return m_pSprite != nullptr ? Vector2{ static_cast<float>(m_pSprite->m_Width), static_cast<float>(m_pSprite->m_Height) } : Vector2();
+}
+
+std::vector<Vector2> SpriteShapeNode::GetCorners(void) const
+{
+    return EvaluateOutline(GetLayer()->GetSource<SpriteShapeSource>().m_Path.Get(), GetOwner()->GetTime());
 }
 
 // ---- ShapeNode -----------------------------------------------------------------------------------------------------
@@ -306,9 +326,11 @@ static std::unique_ptr<NodeBase> CreateNode(const Layer& Source, CompositionNode
 {
     for (const fnd::RelPtr<uint32_t>& Effect : Source.m_Effects.Get())
     {
-        if (static_cast<EffectType>(*Effect.Get()) != EffectType::ColorOverlay || Source.m_Type == LayerType::Text)
+        const EffectType Kind = static_cast<EffectType>(*Effect.Get());
+
+        if (Kind != EffectType::Mask && (Kind != EffectType::ColorOverlay || Source.m_Type == LayerType::Text))
         {
-            capgras::NotBuilt(0x14083A630, "most effects of UI layers: masks, gradients, hue and saturation, glows and shadows");
+            capgras::NotBuilt(0x14083A630, "most effects of UI layers: gradients, hue and saturation, glows and shadows");
         }
     }
 
@@ -376,6 +398,29 @@ std::unique_ptr<CompositionNode> CompositionNode::Create(const res::ResourcePack
     }
 
     return std::make_unique<CompositionNode>(nullptr, nullptr, *Scene, *Document, Pack);
+}
+
+std::unique_ptr<CompositionNode> CompositionNode::Create(const res::ResourcePack& Pack, const Vector2& Size)
+{
+    for (const auto& File : Pack.GetResources())
+    {
+        const auto* const pDocument = dynamic_cast<const ResTanda*>(File.get());
+
+        if (pDocument == nullptr || pDocument->GetParam() == nullptr)
+        {
+            continue;
+        }
+
+        for (const Composition& Scene : pDocument->GetParam()->m_Compositions.Get())
+        {
+            if (static_cast<float>(Scene.m_Width) == Size.m_X && static_cast<float>(Scene.m_Height) == Size.m_Y)
+            {
+                return std::make_unique<CompositionNode>(nullptr, nullptr, Scene, *pDocument, Pack);
+            }
+        }
+    }
+
+    return nullptr;
 }
 
 Vector2 CompositionNode::GetSize(void) const noexcept

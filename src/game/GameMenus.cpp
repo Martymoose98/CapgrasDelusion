@@ -127,6 +127,23 @@ static void OpenQuickMenu(SystemShortScreen::Kind Kind)
     UIManager::GetInstance().Open(Menu::Quick);
 }
 
+void GameMenus::UpdateLargeMap(const MenuInput& Input)
+{
+    UIManager& Menus = UIManager::GetInstance();
+
+    if (Menus.IsOpen(Menu::LargeMap))
+    {
+        if (Menus.IsDone(Menu::LargeMap))
+        {
+            Menus.Close(Menu::LargeMap);
+        }
+    }
+    else if (Input.IsMapPressed() && Menus.CanPlayerOpen())
+    {
+        Menus.Open(Menu::LargeMap);
+    }
+}
+
 void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
 {
     m_bHasLostFocus = !IsWindowActive && (m_bHasLostFocus || m_bWasWindowActive);
@@ -153,7 +170,7 @@ void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
 
     if (!Menus.IsOpen(Menu::Home))
     {
-        const bool IsAsked = Input.IsStartPressed() || Input.IsKeyCancelPressed() || (m_bOpensWithoutFocus && m_bHasLostFocus);
+        const bool IsAsked = Input.IsMenuPressed() || Input.IsKeyCancelPressed() || (m_bOpensWithoutFocus && m_bHasLostFocus);
 
         if (IsAsked && Menus.CanPlayerOpen())
         {
