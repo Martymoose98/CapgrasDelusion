@@ -25,6 +25,12 @@ public:
     /** @brief Looks for skeleton and motions in the PACK and in all that it needs; the PACK has to stay. False without a skeleton. */
     bool Create(const tp::res::ResourcePack& Pack, int32_t ChannelCount, int32_t PlayersPerChannel);
 
+    /**
+     * @brief More motions, out of a PACK that has to stay: their numbers go on behind those that are there. 0x140151D40 (read), where they
+     * take one of four places. False if there is none in it, or no place for them.
+     */
+    bool AddMotions(const tp::res::ResourcePack& Pack);
+
     bool IsCreated(void) const noexcept { return m_Manager || m_OldManager; }
 
     /** @brief Whether libtp's manager moves it. 0x1403D09B0 (read). */
@@ -40,6 +46,12 @@ public:
     const tp::mot::MotionChannel* GetChannel(int32_t Channel) const noexcept;
     tp::mot::MotionChannel* GetChannel(int32_t Channel) noexcept;
     bool Play(int32_t Channel, const tp::mot::MotionOrder& Order);
+
+    /** @brief Whether a channel moves what hangs on a bone; it always moves the bone itself. 0x14015A1F0 with 0x1404034E0 (read). */
+    void SetBelowBoneMoved(int32_t Channel, const char* BoneName, bool Moves) noexcept;
+
+    /** @brief Nothing lies over the lowest channel any more. 0x14015A3D0 (read). */
+    void StopUpperChannels(void) noexcept;
 
     /** @brief One step of time at a place in the world. */
     void Update(float Seconds, const tp::K_MATH::CMatrix& Place);

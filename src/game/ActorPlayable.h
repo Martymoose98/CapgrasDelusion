@@ -10,6 +10,8 @@
 #include "game/PlayerNeckController.h"
 #include "game/PlayerInput.h"
 #include "game/ScriptAction.h"
+#include "game/TargetFinder.h"
+#include "game/TargetTurn.h"
 
 namespace snow
 {
@@ -65,6 +67,15 @@ public:
 
     /** @brief 370: how it takes hits. 0x140673FF0 (read). The row has to stay. */
     void SetDamageSpec(const DamageSpec& Spec) noexcept { m_pDamageSpec = &Spec; }
+
+    /** @brief Whom its blows are meant for. +0x64038. */
+    TargetFinder& GetTargetFinder(void) noexcept { return m_Targets; }
+    const TargetFinder& GetTargetFinder(void) const noexcept { return m_Targets; }
+
+    bool IsLockedOn(void) const noexcept override { return m_Targets.IsLocked(); }
+    bool IsAimingAt(const CActor& Other) const noexcept override;
+    void KeepTarget(bool Value) noexcept override;
+    void StartTargetTurn(const command::RotateToActionTarget& Turn) noexcept override;
 
     /** @brief 70: enemies and what can be broken, and one more that is not known. 0x1400F88D0 (read). */
     uint32_t GetTargets(void) const noexcept override { return Kind_Unknown001 | Kind_Enemy | Kind_Unknown800; }
@@ -137,6 +148,7 @@ public:
     /** @brief What its weapon, or magic of those who go along, changes about a hit; null for nothing. In 0x1400E34B0 (read). */
     const HitRates* GetHitRates(const CActor& Target, const DamageInfo& Hit) const noexcept;
 
+    WishButton GetWishButton(Wish Which, bool Always = false) const noexcept override;
     bool IsComboForbidden(void) const noexcept override { return IsForbidden(Forbidden_Combo); }
     void KeepWishes(bool Value) noexcept override { m_bKeepsWishes = Value; }
     void ForgetWishes(void) noexcept override { m_KeptButtons = {}; }
@@ -255,28 +267,20 @@ protected:
     void AdjustPose(float Seconds) override;
 
 private:
-    /** @brief A button as it is asked for: down, gone down in this frame, down for a while now, let go. */
-    struct ButtonState
-    {
-        bool m_bHeld = false;
-        bool m_bPressed = false;
-        bool m_bLong = false; // in the one frame in which it becomes that
-        bool m_bReleased = false;
-        float m_Frames = 0.0f;
-    };
-
-    using ButtonStates = std::array<ButtonState, static_cast<size_t>(FightButton::Count)>;
+    using ButtonStates = std::array<WishButton, static_cast<size_t>(FightButton::Count)>;
 
     /** @brief What a button stands for: 0x1406BA9C0 (read). */
     Wish GetWishOf(FightButton Button) const noexcept;
-
-    /** @brief All buttons that stand for a wish, as one. 502: 0x1406BA9C0 (read). @param Always not what was kept, but this frame */
-    ButtonState GetButton(Wish Which, bool Always = false) const noexcept;
 
     /** @brief Whether the action lets it in now: 496 and 497 with the masks of ActionCancel. */
     bool IsAskedFor(Wish Which) const noexcept;
 
     bool DecideBlow(Wish Which);
+
+    /** @brief The button that locks on to somebody, lets go again, or turns the camera behind the player. 0x1406B5B20 (read), but for going
+     * from one to the next. */
+    void UpdateLockOn(void) noexcept;
+    void UpdateTargets(float Seconds);
     void DecideMoving(void);
 
     const PlayerPart* FindPart(int32_t Number) const noexcept;
@@ -295,6 +299,10 @@ private:
     bool m_bKeepsWishes = false;                 // +0x15FB8
     bool m_bIsLimited = false;                   // +0x6B774
     const PlayerCommonSpec* m_pCommon = nullptr; // +0x64008
+    TargetFinder m_Targets;                      // +0x64038
+    TargetTurn m_TargetTurn;
+    float m_NoTargetSeconds = 0.0f; // +0x6B710
+    bool m_bLockOnWaits = false; // +0x6E618, the button for it is down and may still become one for the camera
     PlayerInput m_Hands;                         // of these what counts in this frame
     ScriptAction m_ScriptAction;                 // +0x6B784
     std::optional<ScriptAction> m_WaitingAction; // +0x6B840

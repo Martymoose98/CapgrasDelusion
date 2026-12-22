@@ -17,6 +17,8 @@
 #include "game/AttackKey.h"
 #include "game/BattleStatus.h"
 #include "game/CActorBodyBase.h"
+#include "game/CActorVehicle.h"
+#include "game/CCamera.h"
 #include "game/CollisionWorld.h"
 #include "game/CParamSetForVehicle.h"
 #include "game/CPlayerParam.h"
@@ -26,6 +28,8 @@
 #include "game/HitStop.h"
 #include "game/ParameterSet.h"
 #include "game/PlayerSpec.h"
+#include "game/ScriptActors.h"
+#include "game/TargetFinder.h"
 #include "game/WeaponSpec.h"
 
 using Param::ParameterSetAccessor;
@@ -666,6 +670,192 @@ static void TestBlow(void)
     World.Unload(Floor);
 }
 
+/** @brief The large shade without a model, whose motions are over at once: it is hurt, dies, does not count any more, fades and is gone. */
+static void TestLargeShade(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+    static constexpr int32_t kGroup = 7;
+    static constexpr int32_t kLife = 1000;
+    static constexpr int32_t kFramesAtLeast = 225; // 0.8 s and then 3 s are 228
+    static constexpr int32_t kFramesAtMost = 260;
+
+    using HitFlag = CActorVehicle::HitFlag;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeSquare());
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+
+    ActorMan& Actors = ActorMan::GetInstance();
+    ScriptActors& Scripts = ScriptActors::GetInstance();
+    auto* const pShade = static_cast<CActorVehicle*>(Actors.Create(ActorMan::ClassNumber::MachomanLeader, {}));
+    const CActor::Handle Which = pShade->GetHandle();
+    SetNumbers(pShade->GetNumbers(), kLife, 0, 500);
+    pShade->SetParameters(&pShade->GetNumbers());
+    pShade->Begin();
+    Scripts.Add(*pShade, kGroup);
+    CHECK(pShade->GetLifeToFlinch() == 7 && pShade->GetLifeToFall() == 50 && Scripts.Count(kGroup) == 1);
+
+    Fighter Attacker;
+    Attacker.SetKind(CActor::Kind_Player);
+    Attacker.SetPosition({ 0.0f, 0.0f, 1.5f });
+
+    const auto Strike = [&](uint32_t Blow, int32_t Life, uint32_t Flags)
+    {
+        DamageInfo Hit = MakePlainHit(Life, 0, 5);
+        Hit.m_Attacker = Attacker.GetHandle();
+        Hit.m_Blow = Blow;
+        Hit.m_Teams = CActor::Kind_Enemy;
+        Hit.m_Point = pShade->GetWaist();
+        Hit.m_Flags |= Flags;
+        CActor* const Others[] = { pShade };
+        DamageMan::ExecuteHit(Hit, Others);
+    };
+    const auto Go = [&Actors](void)
+    {
+        Actors.DeleteRemoved();
+        Actors.PrepareExecute(kSeconds);
+        Actors.Execute(kSeconds);
+        Actors.Update(kSeconds);
+    };
+
+    // The flags are for one frame.
+    Strike(1, 100, DamageFlag_Heavy);
+    CHECK(pShade->GetNumbers().GetLife() == kLife - 100 && pShade->HasHitFlag(HitFlag::Heavy) && !pShade->HasHitFlag(HitFlag::Middle));
+    Go();
+    CHECK(!pShade->HasHitFlag(HitFlag::Heavy) && pShade->GetHitBallCount() == 1);
+
+    // The last blow: it stands there for a while, but nobody counts it and nothing hits it.
+    Strike(2, kLife, 0);
+    CHECK(!pShade->IsAlive() && Scripts.Count(kGroup) == 0 && pShade->GetHitBallCount() == 0 && Attacker.m_Kills == 1);
+
+    int32_t Frames = 0;
+
+    while (CActor::Find(Which) != nullptr && !CActor::Find(Which)->IsDead() && Frames < 2 * kFramesAtMost)
+    {
+        Go();
+        ++Frames;
+    }
+
+    CHECK(Frames >= kFramesAtLeast && Frames <= kFramesAtMost);
+
+    Actors.DeleteAll();
+    Scripts.Clear();
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
+/** @brief Whom the player aims at: the numbers are like the game's, but rounder. */
+static void TestTargetFinder(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+
+    using snow::TargetFinder;
+
+    snow::TargetSpec Spec = {};
+    Spec.m_StickWinsAngle = 1.0f;
+    Spec.m_Reaches[0] = Spec.m_Reaches[1] = { 10.0f, 20.0f, { 0.0f, 0.0f, 0.0f } };
+    Spec.m_ByAngle[0] = Spec.m_ByAngle[1] = { { 0.2f, 0.8f }, { 0.2f, 1.0f }, { 0.25f, 1.5f }, 0.1f, 1.0f, 0.1f, 1.0f };
+    Spec.m_ByDistance[0] = Spec.m_ByDistance[1] = { { 1.0f, 4.0f }, 0.1f, 1.0f };
+    Spec.m_SameHeightFactor = 1.0f;
+    Spec.m_OtherHeightFactor = 0.1f;
+    Spec.m_AttackerSeconds = 1.5f;
+    Spec.m_StickAngle = 0.5f;
+    Spec.m_LastHitSeconds = 1.0f;
+    Spec.m_LastTargetSeconds = 0.5f;
+
+    /** @brief Looks at all of them from behind, from high above. */
+    class Eye final : public CCamera
+    {
+    public:
+        void Calculate(bool /*IsActive*/, float /*Seconds*/) override
+        {
+            m_Matrix = MakeOrbit({}, 0.0f, 0.8f, 0.0f, 25.0f);
+            m_FieldOfView = 1.0f;
+        }
+    };
+
+    Eye Camera;
+    CameraManager::GetInstance().Add(Camera);
+    CameraManager::GetInstance().SetActive(Camera);
+    CameraManager::GetInstance().Update(kSeconds);
+
+    class Hunter final : public CActorBodyBase
+    {
+    public:
+        Hunter(void)
+        {
+            SetKind(Kind_Player);
+            m_WaistOffset = { 0.0f, 1.0f, 0.0f };
+        }
+
+        uint32_t GetTargets(void) const noexcept override { return Kind_Enemy; }
+    };
+
+    const Hunter Self;
+    ActorMan& Actors = ActorMan::GetInstance();
+    const auto Add = [&Actors](const CVector& Position)
+    {
+        CMatrix Place;
+        Place.SetColumn(tp::K_MATH::kTranslationColumn, Position);
+        auto* const pMade = static_cast<CActorVehicle*>(Actors.Create(ActorMan::ClassNumber::MachomanLeader, Place));
+        SetNumbers(pMade->GetNumbers(), 100, 0, 30);
+        pMade->SetParameters(&pMade->GetNumbers());
+
+        return pMade;
+    };
+
+    // Nearly straight ahead, to the left, and behind but near.
+    CActorVehicle* const pAhead = Add({ 0.5f, 0.0f, 5.0f });
+    CActorVehicle* const pLeft = Add({ 5.0f, 0.0f, 3.0f });
+    CActorVehicle* const pBehind = Add({ 0.0f, 0.0f, -3.0f });
+
+    TargetFinder Finder;
+    CHECK(Finder.GetBest() == nullptr && !Finder.Lock());
+    Finder.SetSpec(&Spec);
+    TargetFinder::View View = { &Self, {}, {}, false };
+    const auto IsBest = [&Finder](const CActor* pWho)
+    { return Finder.GetBest() != nullptr && Finder.GetBest()->m_Actor == pWho->GetHandle(); };
+
+    Finder.Update(View, kSeconds);
+    CHECK(IsBest(pAhead) && !Finder.IsLocked());
+
+    // The stick is worth more than the way the body looks, and whoever has hit the player more than that.
+    View.m_Stick = { 1.0f, 0.0f, 0.5f };
+    Finder.Update(View, kSeconds);
+    CHECK(IsBest(pLeft));
+    Finder.Remember(*pBehind, TargetFinder::Reason::Attacker);
+    Finder.Update(View, kSeconds);
+    CHECK(IsBest(pBehind));
+    View.m_Stick = {};
+
+    for (int32_t Frame = 0; Frame < 120; ++Frame)
+    {
+        Finder.Update(View, kSeconds);
+    }
+
+    CHECK(IsBest(pAhead) || IsBest(pLeft));
+
+    // Who is locked stays the one until they die; then it is the next one's turn.
+    Finder.Lock(*pLeft);
+    Finder.Update(View, kSeconds);
+    CHECK(IsBest(pLeft) && Finder.IsLocked());
+    Finder.RequestNext(1.0f);
+    Finder.Update(View, kSeconds);
+    CHECK(IsBest(pAhead) && Finder.IsLocked());
+    pAhead->GetNumbers().SetFlag(ParameterSetAccessor::Flag_Alive, false);
+    Finder.Update(View, kSeconds);
+    Finder.Update(View, kSeconds);
+    CHECK(!IsBest(pAhead) && Finder.IsLocked());
+    Finder.Unlock();
+    Finder.Update(View, kSeconds);
+    CHECK(!Finder.IsLocked() && Finder.GetBest() != nullptr);
+
+    Finder.Clear();
+    CHECK(Finder.GetBest() == nullptr);
+    Actors.DeleteAll();
+    CameraManager::GetInstance().Remove(Camera);
+}
+
 static void TestBattleStatus(void)
 {
     static constexpr float kSeconds = 0.5f;
@@ -730,6 +920,8 @@ int main(void)
     TestSwingLevels();
     TestBlow();
     TestBattleStatus();
+    TestTargetFinder();
+    TestLargeShade();
 
     printf("combat_tests: %d failures\n", s_Failures);
 

@@ -26,7 +26,9 @@ struct DifficultParam
 
     Enemy m_Enemy;     // +0x0C
     Enemy m_LateEnemy; // +0x18, once a bit of the story is set
-    float m_Unknown24[17];
+    float m_LieLeast;  // +0x24, a factor for how long enemies lie on the ground, drawn between
+    float m_LieMost;   // these two: 0x14065F7D0 and 0x14065F750
+    float m_Unknown2C[15];
     uint8_t m_Unknown68[8]; // switches
 };
 

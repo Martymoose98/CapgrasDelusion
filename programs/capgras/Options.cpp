@@ -162,10 +162,10 @@ static bool ParsePlace(const char* Value, ModelChoice& Model)
     return Model.m_bIsOnFloor || ParsePoint(Value, Point);
 }
 
-/** @brief The buttons for fighting that are down in a step: ",light", ",heavy", ",slot1" to ",slot4", as many as there are. */
+/** @brief The buttons for fighting that are down in a step: ",light", ",heavy", ",slot1" to ",slot4", ",lock", as many as there are. */
 static const char* ParseFightButtons(const char* Value, uint8_t& Held)
 {
-    static constexpr const char* kNames[] = { ",light", ",heavy", ",slot1", ",slot2", ",slot3", ",slot4" };
+    static constexpr const char* kNames[] = { ",light", ",heavy", ",slot1", ",slot2", ",slot3", ",slot4", ",lock" };
 
     for (size_t Index = 0; Index < std::size(kNames); ++Index)
     {
@@ -191,6 +191,7 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
     static constexpr const char* kJump = ",jump";
     static constexpr const char* kUse = ",use";
     static constexpr const char* kLife = ",life=";
+    static constexpr const char* kHunt = ",hunt";
 
     while (*Value != '\0')
     {
@@ -223,6 +224,12 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
         }
 
         Value = ParseFightButtons(Value, Step.m_Input.m_FightHeld);
+
+        if (strncmp(Value, kHunt, strlen(kHunt)) == 0)
+        {
+            Step.m_bHunts = true;
+            Value += strlen(kHunt);
+        }
 
         Steps.push_back(Step);
 
@@ -278,9 +285,10 @@ const char* Options::GetUsage(void) noexcept
            "           [--flags <number>,...]: flags of the story that are on before a map with --scripts begins\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
+           "           [--capture-scene <seconds of a scene>,...]: a picture at each, numbered from 1, and then it ends\n"
            "           [--call <function of the map's script>], as soon as that runs\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
-           "                    [,slot1 to ,slot4]_...]\n"
+           "                    [,slot1 to ,slot4][,lock][,hunt: goes to the nearest enemy and strikes]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape|pad,...] [--type <the player's name>]\n"
            "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";
@@ -547,6 +555,15 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
         }
 
         return !m_FrameTimes.empty();
+    }
+    else if (Name == "--capture-scene")
+    {
+        for (const std::string& Seconds : SplitNames(Value))
+        {
+            m_CaptureSceneTimes.push_back(strtof(Seconds.c_str(), nullptr));
+        }
+
+        return !m_CaptureSceneTimes.empty();
     }
     else if (Name == "--capture")
     {

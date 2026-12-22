@@ -14,6 +14,7 @@
 #include "game/ActorMan.h"
 #include "game/BgManager.h"
 #include "game/CActorHumanNpc.h"
+#include "game/CActorVehicle.h"
 #include "game/CAudioMan.h"
 #include "game/CCaptionText.h"
 #include "game/CCamera.h"
@@ -296,11 +297,73 @@ void LevelViewTask::LogDeeds(void) noexcept
         m_pDeed = pName;
     }
 
+    std::string Lives;
+
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        const auto* const pEnemy = dynamic_cast<const CActorVehicle*>(Actor.get());
+
+        if (pEnemy != nullptr && pEnemy->GetParameters() != nullptr)
+        {
+            Lives += " " + std::to_string(pEnemy->GetParameters()->GetLife());
+        }
+    }
+
+    if (Lives != m_Lives)
+    {
+        capgras::Log("%.2f s: life of the enemies:%s", m_PlayedSeconds, Lives.empty() ? " none is left" : Lives.c_str());
+        m_Lives = Lives;
+    }
+
     if (HitCount != m_HitCount)
     {
         capgras::Log("%.2f s: %zu hits in the world", m_PlayedSeconds, HitCount);
         m_HitCount = HitCount;
     }
+}
+
+PlayerInput LevelViewTask::Hunt(void) const noexcept
+{
+    static constexpr float kNearEnough = 2.0f;
+    static constexpr float kBlowSeconds = 0.4f; // from one press of the button to the next
+    static constexpr float kPressSeconds = 0.1f;
+
+    const snow::ActorPlayable& Player = *snow::PlayableManager::GetInstance().GetPlayer();
+    std::optional<tp::K_MATH::CVector> Nearest;
+
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        const tp::K_MATH::CVector Way = Actor->GetPosition() - Player.GetPosition();
+        const bool IsPrey = (Actor->GetKind() & CActor::Kind_Enemy) != 0 && Actor->IsAlive();
+
+        if (IsPrey && (!Nearest || tp::K_MATH::GetLength(Way) < tp::K_MATH::GetLength(*Nearest)))
+        {
+            Nearest = Way;
+        }
+    }
+
+    PlayerInput Input;
+
+    if (!Nearest)
+    {
+        return Input;
+    }
+
+    if (std::hypot(Nearest->m_X, Nearest->m_Z) > kNearEnough)
+    {
+        // The two directions of the stick, as the camera has them.
+        const tp::K_MATH::CMatrix& Camera = CameraManager::GetInstance().GetMatrix();
+        const tp::K_MATH::CVector Ahead = snow::TurnByCamera(Camera, { 0.0f, 1.0f });
+        const tp::K_MATH::CVector Right = snow::TurnByCamera(Camera, { 1.0f, 0.0f });
+        const float Length = tp::K_MATH::GetLength(*Nearest);
+        Input.m_Move = { tp::K_MATH::DotProduct(*Nearest, Right) / Length, tp::K_MATH::DotProduct(*Nearest, Ahead) / Length };
+    }
+    else if (std::fmod(m_PlayedSeconds, kBlowSeconds) < kPressSeconds)
+    {
+        Input.m_FightHeld = 1u << static_cast<uint32_t>(FightButton::Light);
+    }
+
+    return Input;
 }
 
 PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
@@ -345,6 +408,11 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
         Input = Hands[m_Hand - 1].m_Input;
         Input.m_bJumpPressed = false;
         Input.m_bUsePressed = false;
+    }
+
+    if (m_Hand > 0 && Hands[m_Hand - 1].m_bHunts)
+    {
+        Input = Hunt();
     }
 
     return Input;

@@ -11,6 +11,7 @@
 std::span<const ScriptCommand> GetCameraCommands(void) noexcept;
 std::span<const ScriptCommand> GetCompanionCommands(void) noexcept;
 std::span<const ScriptCommand> GetEventCommands(void) noexcept;
+std::span<const ScriptCommand> GetFightCommands(void) noexcept;
 std::span<const ScriptCommand> GetFlowCommands(void) noexcept;
 std::span<const ScriptCommand> GetGaugeCommands(void) noexcept;
 std::span<const ScriptCommand> GetMenuCommands(void) noexcept;
