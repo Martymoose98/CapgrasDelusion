@@ -180,17 +180,18 @@ std::vector<Vector2> SpriteShapeNode::GetCorners(void) const
 
 // ---- ShapeNode -----------------------------------------------------------------------------------------------------
 
-std::span<const float[2]> ShapeNode::GetCorners(void) const noexcept
+std::vector<Vector2> ShapeNode::GetCorners(void) const
 {
     const ShapeSource& Source = GetLayer()->GetSource<ShapeSource>();
+    std::vector<Vector2> Corners = EvaluateOutline(Source.m_Path.Get(), GetOwner()->GetTime());
 
-    if (Source.m_Path.m_Count != 1 || Source.m_FillColor.m_Count == 0 || Source.m_Path.Get().front().m_Points.m_Count != kCornerCount)
+    if (Source.m_FillColor.m_Count == 0 || Corners.size() != kCornerCount)
     {
-        capgras::NotBuilt(0x14005F860, "UI shapes that are not filled quadrilaterals, or that move");
-        return {};
+        capgras::NotBuilt(0x14005F860, "UI shapes that are not filled quadrilaterals");
+        Corners.clear();
     }
 
-    return Source.m_Path.Get().front().m_Points.Get();
+    return Corners;
 }
 
 void ShapeNode::GetFillColor(float (&Color)[3]) const noexcept

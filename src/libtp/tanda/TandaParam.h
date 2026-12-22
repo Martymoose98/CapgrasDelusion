@@ -182,7 +182,7 @@ static_assert(sizeof(Layer) == 48);
 /** @brief Behind a sprite's and a composition's layer: its name in this file. */
 using NamedSource = xon::hash_utf8_ptr;
 
-/** @brief The corners round what is seen of a picture, at a time. */
+/** @brief The corners round what is seen of a picture, or round a shape, at a time. */
 struct SpriteShapeKey
 {
     float m_Time;
@@ -209,20 +209,14 @@ struct SpriteShapeSource
 
 static_assert(sizeof(SpriteShapeSource) == 16);
 
-/** @brief The corners of a shape at a time. */
-struct PathKey
-{
-    float m_Time;
-    Table<float[2]> m_Points;
-};
-
-static_assert(sizeof(PathKey) == 12); // measured where a shape moves; behind a single key comes padding
-
-/** @brief Behind a shape's layer (0x140877050, 0x1408771E0, 0x140876F30, read). It is filled, or outlined when it has no fill. */
+/**
+ * @brief Behind a shape's layer (0x140877050, 0x1408771E0, 0x140876F30, read). It is filled, or outlined when it has no fill. In all files it
+ * is a filled quadrilateral, and five of them move (measured).
+ */
 struct ShapeSource
 {
     uint32_t m_Kind_maybe;
-    Table<PathKey> m_Path;
+    Table<SpriteShapeKey> m_Path;
     Table<ColorKey> m_OutlineColor;
     Table<ScalarKey> m_OutlineWidth;
     Table<ColorKey> m_FillColor;

@@ -185,8 +185,8 @@ public:
 
     using NodeBase::NodeBase;
 
-    /** @brief The corners around the area. Only shapes with four are built: those the title has. */
-    std::span<const float[2]> GetCorners(void) const noexcept;
+    /** @brief The corners around the area, now. Only shapes with four are built: all that the files have. */
+    std::vector<Vector2> GetCorners(void) const;
 
     /** @brief 0x140876F30 (read). */
     void GetFillColor(float (&Color)[3]) const noexcept;

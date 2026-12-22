@@ -359,7 +359,7 @@ void RenderProcessDefault::AddShape(const tp::tanda::ShapeNode& Node)
     // From around the area to the order of two triangles that share their second and third corner.
     static constexpr size_t kAroundToQuad[kCornersPerQuad] = { 0, 1, 3, 2 };
 
-    const std::span<const float[2]> Corners = Node.GetCorners();
+    const std::vector<Vector2> Corners = Node.GetCorners();
     float Color[3] = {};
 
     if (Corners.empty())
@@ -375,8 +375,7 @@ void RenderProcessDefault::AddShape(const tp::tanda::ShapeNode& Node)
 
     for (uint32_t Index = 0; Index < kCornersPerQuad; ++Index)
     {
-        const float(&Source)[2] = Corners[kAroundToQuad[Index]];
-        const Vector2 Position = Node.GetWorld().Apply({ Source[0], Source[1] });
+        const Vector2 Position = Node.GetWorld().Apply(Corners[kAroundToQuad[Index]]);
 
         Vertex& Corner = Picture.m_Corners[Index];
         Corner.m_Position[0] = Position.m_X;
