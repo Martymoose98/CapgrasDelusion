@@ -20,7 +20,7 @@ your copy of the game, through the rebuilt engine.
 | every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, colour curves, depth of field, shafts of light, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky, flames, spray and dust | people and enemies in it |
 | how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction | steps, blows, and all else that needs the game to run |
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map | most of what they call: people, doors, talks, cameras |
-| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the player walks, runs, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging, doors; the finer movements of the camera |
+| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the player walks, runs, dashes, turns round, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging, doors; the camera of fights and scenes |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.
@@ -132,6 +132,7 @@ capgras --game "<game folder>" --view a_mount_field_01 --camera 60,45,120,60,-15
 
 With `--entrance` a map is played, from the point where the game lets the player in, 1 in most of them: W, A, S, D or the left stick
 walk, Alt slowly, the space bar or A jumps, once more in the air, and the mouse, the arrows or the right stick turn the camera.
+`--auto-dash` is the game's option that makes a dash of a long run.
 
 ```
 capgras --game "<game folder>" --view a_center_village_01 --entrance 1

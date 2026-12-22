@@ -420,7 +420,7 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
         Place.SetColumn(tp::K_MATH::kTranslationColumn, m_ModelChoice.m_Place.m_Position);
         pPlayer->PlaceAt(Place, true);
         CSnowCamera::GetInstance().Follow(*pPlayer, pPlayer->GetPlayerNumber() == snow::PlayerSeed::kBoy);
-        CameraManager::GetInstance().Update();
+        CameraManager::GetInstance().Update(0.0f);
     }
 
     // What the first script says would be lost if the texts were not there.
@@ -449,6 +449,8 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             {
                 snow::PlayableManager::GetInstance().Choose(m_ModelChoice.m_Player, 0);
             }
+
+            snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
 
             if (m_ModelChoice.m_bRunsScript)
             {

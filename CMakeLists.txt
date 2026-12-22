@@ -592,6 +592,7 @@ target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 add_library(game STATIC
     src/game/ActionCommands.cpp
     src/game/ActionCommands.h
+    src/game/ActionStateController.h
     src/game/ActionTargets.cpp
     src/game/ActionTargets.h
     src/game/ActorActionBody.cpp
@@ -671,6 +672,7 @@ add_library(game STATIC
     src/game/InfoWindow.h
     src/game/InputManager.cpp
     src/game/InputManager.h
+    src/game/LerpParameter.h
     src/game/LevelWorkID.cpp
     src/game/LevelWorkID.h
     src/game/MenuInput.h
@@ -739,8 +741,15 @@ add_library(game STATIC
     src/game/StageFogs.h
     src/game/StageWind.cpp
     src/game/StageWind.h
+    src/game/StateActionBase.h
+    src/game/StateActionGlobal.cpp
+    src/game/StateActionGlobal.h
     src/game/StateActionMove.cpp
     src/game/StateActionMove.h
+    src/game/StateActionSequential.cpp
+    src/game/StateActionSequential.h
+    src/game/StateActionTurn.cpp
+    src/game/StateActionTurn.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TaskSound.cpp

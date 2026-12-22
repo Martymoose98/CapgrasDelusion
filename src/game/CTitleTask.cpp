@@ -30,7 +30,7 @@ static constexpr const char* kWeaponEffect = "efG_title_sword01";
 
 static constexpr float kEffectYaw = std::numbers::pi_v<float>; // the effects stand at the origin, turned by 180 degrees: 0x140BAB270
 
-void TitleCamera::Calculate(bool)
+void TitleCamera::Calculate(bool, float)
 {
     m_FieldOfView = kCameraFieldOfView;
     m_Matrix = MakeOrbit(kCameraPoint, kCameraYaw, kCameraPitch, kCameraRoll, kCameraDistance);
@@ -100,5 +100,5 @@ void CTitleTask::Update(float DeltaSeconds)
         Effects.Update(DeltaSeconds);
     }
 
-    CameraManager::GetInstance().Update();
+    CameraManager::GetInstance().Update(DeltaSeconds);
 }

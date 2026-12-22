@@ -1,0 +1,37 @@
+#pragma once
+
+#include <cstdint>
+
+namespace snow
+{
+
+class ActorActionBody;
+
+/**
+ * @brief What an actor is about: moving, turning round, later attacking, dodging and the rest. One of them is on, and it changes at the end
+ * of a frame. Class name from RTTI (vtable 0x140C2DBE8).
+ */
+class StateActionBase
+{
+public:
+    explicit StateActionBase(ActorActionBody& Actor) noexcept : m_Actor(Actor) {}
+    virtual ~StateActionBase(void) = default;
+
+    StateActionBase(const StateActionBase&) = delete;
+    StateActionBase& operator=(const StateActionBase&) = delete;
+
+    /** @brief 4 and 5. */
+    virtual void OnStart(void) {}
+    virtual void OnEnd(void) {}
+
+    /** @brief 7. True when it is over; then the actor moves again. */
+    virtual bool Update(float Seconds) = 0;
+
+    /** @brief 11: at the end of the frame. */
+    virtual void LastUpdate(float /*Seconds*/) {}
+
+protected:
+    ActorActionBody& m_Actor;
+};
+
+} // namespace snow

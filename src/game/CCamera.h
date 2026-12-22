@@ -35,8 +35,11 @@ public:
     CCamera(const CCamera&) = delete;
     CCamera& operator=(const CCamera&) = delete;
 
-    /** @brief Slot 7, every frame: works out the matrix and the field of view. Read at its caller, 0x1403459A0. */
-    virtual void Calculate(bool IsActive) = 0;
+    /**
+     * @brief Slot 7, every frame: works out the matrix and the field of view. Read at its caller, 0x1403459A0, which goes on with slots 8 to
+     * 11; here each camera does all that in this one.
+     */
+    virtual void Calculate(bool IsActive, float Seconds) = 0;
 
     /** @brief Slots 13 and 14, when the manager changes to this camera and away from it. Read at their caller, 0x140343330. */
     virtual void OnActivate(void) {}
@@ -73,7 +76,7 @@ public:
     void SetActive(CCamera& Camera);
 
     /** @brief Lets every camera work itself out and takes over the active one. 0x1403459A0 with 0x1403F1150 (read). */
-    void Update(void);
+    void Update(float Seconds);
 
     const CameraState& GetState(void) const noexcept { return m_State; }
 

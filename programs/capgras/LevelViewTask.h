@@ -48,6 +48,7 @@ struct ModelChoice
     std::string m_Player;              // who that is; empty: whom the game begins with
     std::vector<HandStep> m_Hands;     // instead of the devices
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
+    bool m_bDashesByItself = false;    // whoever runs for some seconds
     bool m_bMovesPlayer = false;       // then m_Place is where the player goes when the script is ready
     std::optional<uint32_t> m_Effect;  // by its number, at m_Place, again and again
     std::string m_EffectPack;          // where it is; empty: with those of the characters
