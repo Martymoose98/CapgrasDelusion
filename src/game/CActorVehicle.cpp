@@ -5,6 +5,9 @@
 
 #include "capgras/Log.h"
 #include "game/ActorMotion.h"
+#include "game/CaviaRandom.h"
+#include "game/ScriptCallbacks.h"
+#include "game/ScriptTable.h"
 
 using tp::K_MATH::CVector;
 using tp::mot::MotionPackages;
@@ -14,8 +17,20 @@ CActorVehicle::CActorVehicle(int32_t ChannelCount) noexcept : CActorBodyBase(Cha
 int32_t CActorVehicle::FindNumber(MotionNumber Number)
 {
     static constexpr const char* kNames[] = {
-        "_01_stay^lo_01",        "_01_walk^lo_01", "_01_dash^lo_01",        "_01_run^lo_01", "_01_stayrot^l^lo_01",
-        "_01_stayturn^l^lo_01", "_01_stay^lo_04", "_01_stayrot^l^lo_04", "_01_stayturn^l^lo_04",
+        "_01_stay^lo_01",         "_01_walk^lo_01",         "_01_dash^lo_01",        "_01_run^lo_01",
+        "_01_stayrot^l^lo_01",    "_01_stayturn^l^lo_01",   "_01_stay^lo_04",        "_01_stayrot^l^lo_04",
+        "_01_stayturn^l^lo_04",   "_02_land_01",            "_at_attack_01",         "_at_attack_02",
+        "_at_attack_03",          "_at_attack_04",          "_at_attack_05",         "_at_attack_06",
+        "_df_guardstay^lo_01",    "_df_guardwalk^f^lo_01",  "_df_guardwalk^l^lo_01", "_df_guard_01",
+        "_df_break_01",           "_df_guardrot^l^lo_01",   "_df_guardturn^l^lo_01", "_dm_damageS^b_01",
+        "_dm_damageS^l_01",       "_dm_damageS^l_02",       "_dm_damageS^r_01",      "_dm_damageS^r_02",
+        "_dm_damageM^b_01",       "_dm_damageM^l_01",       "_dm_damageM^l_02",      "_dm_damageM^r_01",
+        "_dm_damageM^r_02",       "_dm_damageL^f_01",       "_dm_damageL^f^lo_01",   "_dm_damageL^f^re_01",
+        "_dm_damageL^f^die_01",   "_dm_damageL^b_01",       "_dm_damageL^b^lo_01",   "_dm_damageL^b^re_01",
+        "_dm_damageL^b^die_01",   "_dm_blow^f_01",          "_dm_blowDamage^f_01",   "_dm_damageL^f^lo_01",
+        "_dm_blowDamage^f^re_01", "_dm_damageL^f^die_01",   "_dm_blow^f_02",         "_dm_blowDamage^f_02",
+        "_dm_damageL^b^lo_01",    "_dm_blowDamage^f^re_02", "_dm_damageL^b^die_01",  "_dm_die_01",
+        "_dm_die_02",
     };
     static_assert(std::size(kNames) == static_cast<size_t>(MotionNumber::Count));
 
@@ -37,7 +52,13 @@ int32_t CActorVehicle::FindNumber(MotionNumber Number)
 
 bool CActorVehicle::HasMotion(MotionNumber Number) { return FindNumber(Number) != MotionPackages::kNoMotion; }
 
-bool CActorVehicle::PlayNumber(MotionNumber Number, const MotionWish& Wish) { return PlayIndex(FindNumber(Number), Wish); }
+bool CActorVehicle::PlayNumber(MotionNumber Number, const MotionWish& Wish)
+{
+    const bool Plays = PlayIndex(FindNumber(Number), Wish);
+    m_PlayingNumber = Plays ? std::optional(Number) : std::nullopt;
+
+    return Plays;
+}
 
 bool CActorVehicle::PlayIndex(int32_t Motion, const MotionWish& Wish)
 {
@@ -58,8 +79,20 @@ bool CActorVehicle::PlayIndex(int32_t Motion, const MotionWish& Wish)
     Order.m_Start = Wish.m_bAnew ? tp::mot::MotionOrder::Start::Anew : tp::mot::MotionOrder::Start::GoOn;
     Order.m_Speed = IsAtOnce ? Wish.m_Speed : Before;
     m_Runner.SetMotionSpeed(Wish.m_Speed, IsAtOnce);
+    m_PlayingNumber.reset();
+
+    if (Wish.m_StartShare > 0.0f)
+    {
+        const tp::mot::Cmf Data = GetMotion().GetMotions().Get(Motion);
+        Order.m_Frame = Data.IsValid() ? Wish.m_StartShare * static_cast<float>(Data.GetFrameCount() - 1) : 0.0f;
+    }
 
     return Play(0, Order);
+}
+
+void CActorVehicle::OnWall(const CollisionHit& Wall)
+{
+    StateMessages::GetInstance().Send(StateMessage::kAtWall, *this, *this, &Wall);
 }
 
 bool CActorVehicle::PlayIndexAndStop(int32_t Motion, const MotionWish& Wish)
@@ -104,10 +137,34 @@ void CActorVehicle::DoForScript(const snow::ScriptAction& Action)
     }
 }
 
+void CActorVehicle::OnTouch(CActor& Other) { StateMessages::GetInstance().Send(StateMessage::kTouched, Other, *this); }
+
+bool CActorVehicle::IsInMoveArea(void) const
+{
+    return m_MoveArea < 0 || ScriptCallbacks::GetInstance().IsInArea(m_MoveArea, GetPosition(), GetPosition());
+}
+
+CVector CActorVehicle::GetHome(const CVector& Start) const
+{
+    const ScriptCallbacks& Areas = ScriptCallbacks::GetInstance();
+    const ScriptArea* const pArea = m_MoveArea >= 0 ? Areas.FindArea(m_MoveArea) : nullptr;
+
+    return pArea == nullptr || Areas.IsInArea(m_MoveArea, Start, Start) ? Start : pArea->m_Center;
+}
+
 bool CActorVehicle::ExecuteFourth(float Seconds)
 {
+    static constexpr float kLooksEach = 1.0f; // second, on average
+
     m_Steering.Execute(Seconds);
+
+    if (GetCaviaShare() * kLooksEach <= Seconds && !IsInMoveArea())
+    {
+        StateMessages::GetInstance().Send(StateMessage::kOutside, *this, *this);
+    }
+
     m_Runner.Execute();
+    m_Attacker.Update(*this);
 
     return CActorBodyBase::ExecuteFourth(Seconds);
 }
@@ -134,4 +191,5 @@ void CActorVehicle::UpdateModel(float Seconds)
     }
 
     CActorBodyBase::UpdateModel(Seconds);
+    m_HitFlags = 0;
 }

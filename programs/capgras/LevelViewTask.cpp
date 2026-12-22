@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <iterator>
 #include <numbers>
@@ -16,6 +17,7 @@
 #include "game/AppDecalManager.h"
 #include "game/BgManager.h"
 #include "game/CActorHumanNpc.h"
+#include "game/CActorVehicle.h"
 #include "game/CAudioMan.h"
 #include "game/CCaptionText.h"
 #include "game/CCamera.h"
@@ -24,11 +26,13 @@
 #include "game/CSnowCamera.h"
 #include "game/CTalkWindow.h"
 #include "game/CollisionWorld.h"
+#include "game/CompanionMan.h"
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/GameProgress.h"
 #include "game/GameWindows.h"
 #include "game/InputManager.h"
+#include "game/LoadingScreen.h"
 #include "game/MapInfoWindow.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
@@ -307,11 +311,81 @@ void LevelViewTask::LogDeeds(void) noexcept
         m_pDeed = pName;
     }
 
+    std::string Lives;
+
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        const auto* const pEnemy = dynamic_cast<const CActorVehicle*>(Actor.get());
+
+        if (pEnemy != nullptr && pEnemy->GetParameters() != nullptr)
+        {
+            Lives += " " + std::to_string(pEnemy->GetParameters()->GetLife());
+        }
+    }
+
+    if (Lives != m_Lives)
+    {
+        capgras::Log("%.2f s: life of the enemies:%s", m_PlayedSeconds, Lives.empty() ? " none is left" : Lives.c_str());
+        m_Lives = Lives;
+    }
+
+    const int32_t Life = Player.GetParameters() != nullptr ? Player.GetParameters()->GetLife() : 0;
+
+    if (Life != m_PlayerLife)
+    {
+        capgras::Log("%.2f s: life of the player: %d", m_PlayedSeconds, Life);
+        m_PlayerLife = Life;
+    }
+
     if (HitCount != m_HitCount)
     {
         capgras::Log("%.2f s: %zu hits in the world", m_PlayedSeconds, HitCount);
         m_HitCount = HitCount;
     }
+}
+
+PlayerInput LevelViewTask::Hunt(void) const noexcept
+{
+    static constexpr float kNearEnough = 2.0f;
+    static constexpr float kBlowSeconds = 0.4f; // from one press of the button to the next
+    static constexpr float kPressSeconds = 0.1f;
+
+    const snow::ActorPlayable& Player = *snow::PlayableManager::GetInstance().GetPlayer();
+    std::optional<tp::K_MATH::CVector> Nearest;
+
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        const tp::K_MATH::CVector Way = Actor->GetPosition() - Player.GetPosition();
+        const bool IsPrey = (Actor->GetKind() & CActor::Kind_Enemy) != 0 && Actor->IsAlive();
+
+        if (IsPrey && (!Nearest || tp::K_MATH::GetLength(Way) < tp::K_MATH::GetLength(*Nearest)))
+        {
+            Nearest = Way;
+        }
+    }
+
+    PlayerInput Input;
+
+    if (!Nearest)
+    {
+        return Input;
+    }
+
+    if (std::hypot(Nearest->m_X, Nearest->m_Z) > kNearEnough)
+    {
+        // The two directions of the stick, as the camera has them.
+        const tp::K_MATH::CMatrix& Camera = CameraManager::GetInstance().GetMatrix();
+        const tp::K_MATH::CVector Ahead = snow::TurnByCamera(Camera, { 0.0f, 1.0f });
+        const tp::K_MATH::CVector Right = snow::TurnByCamera(Camera, { 1.0f, 0.0f });
+        const float Length = tp::K_MATH::GetLength(*Nearest);
+        Input.m_Move = { tp::K_MATH::DotProduct(*Nearest, Right) / Length, tp::K_MATH::DotProduct(*Nearest, Ahead) / Length };
+    }
+    else if (std::fmod(m_PlayedSeconds, kBlowSeconds) < kPressSeconds)
+    {
+        Input.m_FightHeld = 1u << static_cast<uint32_t>(FightButton::Light);
+    }
+
+    return Input;
 }
 
 PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
@@ -324,7 +398,9 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
     }
 
     PlayerInput Input;
-    m_PlayedSeconds += DeltaSeconds;
+
+    // The way to a map takes a while that is not the same twice, and nobody moves behind the loading screen.
+    m_PlayedSeconds += LoadingScreen::GetInstance().IsVisible() ? 0.0f : DeltaSeconds;
     LogDeeds();
 
     if (m_Hand < Hands.size() && Hands[m_Hand].m_Seconds <= m_PlayedSeconds)
@@ -334,7 +410,14 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
 
         if (Step.m_Life)
         {
+            static constexpr int32_t kPlayerDied = 210; // to the map's script, which the game's own end of the player will send
+
             GameProgress::GetInstance().SetLife(*Step.m_Life);
+
+            if (*Step.m_Life <= 0)
+            {
+                ScriptCallbacks::GetInstance().AnnounceMessage(kPlayerDied);
+            }
         }
 
         const snow::ActorPlayable& Player = *snow::PlayableManager::GetInstance().GetPlayer();
@@ -347,6 +430,11 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
         Input = Hands[m_Hand - 1].m_Input;
         Input.m_bJumpPressed = false;
         Input.m_bUsePressed = false;
+    }
+
+    if (m_Hand > 0 && Hands[m_Hand - 1].m_bHunts)
+    {
+        Input = Hunt();
     }
 
     return Input;
@@ -549,11 +637,31 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             GameSaveData& Data = GameProgress::GetInstance().GetData();
             Data.m_Weapon = m_ModelChoice.m_Weapon.value_or(Data.m_Weapon);
             Data.m_bHasWhiteBook = m_ModelChoice.m_bHasBook ? 1 : Data.m_bHasWhiteBook;
+
+            if (m_ModelChoice.m_bHasKaine)
+            {
+                CompanionMan::GetInstance().SetPresent(CompanionMan::Who::Kaine, true);
+            }
+
             snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
 
             for (const int32_t Flag : m_Flags)
             {
                 GameProgress::GetInstance().SetFlag(GameProgress::Set::Game, Flag, true);
+            }
+
+            GameProgress::GetInstance().AddMoney(m_Money);
+
+            for (const auto& [Thing, Count] : m_Things)
+            {
+                if (const int32_t Weapon = WeaponMan::GetWeaponOfItem(Thing); Weapon >= 0)
+                {
+                    Data.m_WeaponLevels[Weapon] = static_cast<int8_t>(WeaponMan::GetLevelOfItem(Thing));
+                }
+                else
+                {
+                    GameProgress::GetInstance().SetItemCount(Thing, Count);
+                }
             }
 
             if (m_ModelChoice.m_bRunsScript)
@@ -686,8 +794,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         m_bIsCollected = false;
     }
 
+    const auto Begin = std::chrono::steady_clock::now();
     Game.Update(Frame.m_DeltaSeconds);
+    const std::chrono::duration<double, std::milli> Taken = std::chrono::steady_clock::now() - Begin;
     LogLedPeople(Frame.m_DeltaSeconds);
+    LogPeople(Frame.m_DeltaSeconds, Taken.count());
 
     if (m_bIsCollected)
     {
@@ -705,6 +816,76 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     {
         CGameTask::UpdateActors(Frame.m_DeltaSeconds);
     }
+}
+
+/** @brief For tests, with --people: how many of those with the same plan have gone somewhere, and what the game's part of a frame takes. */
+void LevelViewTask::LogPeople(float Seconds, double Milliseconds)
+{
+    static constexpr float kInterval = 10.0f;
+    static constexpr float kMoved = 0.5f; // metres
+    static constexpr const char* kPlans[] = { "stay", "wander", "go between two places", "circle" };
+
+    if (!m_ModelChoice.m_bWatchesPeople)
+    {
+        return;
+    }
+
+    if (m_GameFrames == 0)
+    {
+        m_PeopleSince = std::chrono::steady_clock::now();
+    }
+
+    m_PeopleSeconds += Seconds;
+    m_GameMilliseconds += Milliseconds;
+    ++m_GameFrames;
+
+    if (m_PeopleSeconds < kInterval)
+    {
+        return;
+    }
+
+    for (size_t Plan = 0; Plan < std::size(kPlans); ++Plan)
+    {
+        int32_t Count = 0;
+        int32_t Moved = 0;
+        float Way = 0.0f;
+
+        for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+        {
+            const auto* const pPerson = dynamic_cast<const CActorHumanNpc*>(Actor.get());
+
+            if (pPerson == nullptr || static_cast<size_t>(pPerson->GetPlan().m_Kind) != Plan)
+            {
+                continue;
+            }
+
+            const tp::K_MATH::CVector Now = pPerson->GetPosition();
+            const auto [Known, IsNew] = m_PeopleBefore.try_emplace(pPerson, Now);
+            const float Distance = std::hypot(Now.m_X - Known->second.m_X, Now.m_Z - Known->second.m_Z);
+
+            if (Plan != 0 && !IsNew && Distance <= kMoved)
+            {
+                capgras::Log("somebody who should %s is still at (%.2f %.2f %.2f)", kPlans[Plan], Now.m_X, Now.m_Y, Now.m_Z);
+            }
+
+            m_PeopleBefore[pPerson] = Now;
+            ++Count;
+            Moved += Distance > kMoved ? 1 : 0;
+            Way += Distance;
+        }
+
+        if (Count > 0)
+        {
+            capgras::Log("people who %s: %d, %d have moved, %.1f m all together", kPlans[Plan], Count, Moved, Way);
+        }
+    }
+
+    const std::chrono::duration<double, std::milli> Whole = std::chrono::steady_clock::now() - m_PeopleSince;
+    capgras::Log("the game's part of a frame: %.2f ms; a whole one, with its picture: %.2f ms; over %d frames",
+                 m_GameMilliseconds / m_GameFrames, Whole.count() / m_GameFrames, m_GameFrames);
+    m_PeopleSeconds = 0.0f;
+    m_GameMilliseconds = 0.0;
+    m_GameFrames = 0;
 }
 
 /**

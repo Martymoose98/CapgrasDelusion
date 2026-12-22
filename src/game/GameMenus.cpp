@@ -1,13 +1,30 @@
 #include "game/GameMenus.h"
 
+#include "capgras/Log.h"
 #include "game/GameProgress.h"
+#include "game/GameOverScreen.h"
 #include "game/GameSaveDataManager.h"
 #include "game/NameInputScreen.h"
 #include "game/SaveMenuScreen.h"
+#include "game/ShopScreen.h"
+#include "game/SystemHomeScreen.h"
+#include "game/SystemShortScreen.h"
 #include "game/TitleScreen.h"
-#include "libtp/fwk/GameLoopTaskManager.h"
+#include "game/UIManager.h"
 
-static constexpr int32_t kMenuPriority = 121; // UIDrawTask's
+using Menu = UIManager::Menu;
+
+/** @brief The screen that has registered for a number; whoever does so is of that class (main.cpp). */
+template <typename Screen>
+static Screen* FindScreen(Menu Number)
+{
+    return static_cast<Screen*>(UIManager::GetInstance().GetScreen(Number));
+}
+
+static TitleScreen* FindTitle(void) { return FindScreen<TitleScreen>(Menu::Title); }
+static NameInputScreen* FindName(void) { return FindScreen<NameInputScreen>(Menu::NameInput); }
+static SaveMenuScreen* FindSaves(void) { return FindScreen<SaveMenuScreen>(Menu::Saveload); }
+static GameOverScreen* FindGameOver(void) { return FindScreen<GameOverScreen>(Menu::GameOver); }
 
 GameMenus& GameMenus::GetInstance(void)
 {
@@ -18,34 +35,41 @@ GameMenus& GameMenus::GetInstance(void)
 
 void GameMenus::OpenTitle(TitleMenuRootSequence::StartMode Mode)
 {
-    if (m_pTitle != nullptr)
+    TitleScreen* const pTitle = FindTitle();
+
+    if (pTitle != nullptr)
     {
-        m_pTitle->SetStartMode(Mode);
-        m_pTitle->UpdateSaves(GameSaveDataManager::GetInstance().GetTitleInfo());
-        tp::fwk::GameLoopTaskManager::GetInstance().Add(*m_pTitle, kMenuPriority, true, tp::fwk::GameLoopTask::Group::Game);
+        pTitle->SetStartMode(Mode);
+        pTitle->UpdateSaves(GameSaveDataManager::GetInstance().GetTitleInfo());
     }
+
+    UIManager::GetInstance().Open(Menu::Title);
 }
 
 bool GameMenus::IsTitleReady(void) const
 {
-    return m_pTitle == nullptr || m_pTitle->GetMenu() != nullptr || m_pTitle->HasFailed();
+    return UIManager::GetInstance().IsReady(Menu::Title);
 }
 
 std::optional<TitleMenuRootSequence::Result> GameMenus::GetTitleChoice(void) const
 {
-    if (m_pTitle == nullptr)
+    TitleScreen* const pTitle = FindTitle();
+
+    if (pTitle == nullptr)
     {
         return TitleMenuRootSequence::Result::NewGame; // nobody can choose, so the game begins
     }
 
-    const TitleMenuRootSequence* const pMenu = m_pTitle->GetMenu();
+    const TitleMenuRootSequence* const pMenu = pTitle->GetMenu();
 
     return pMenu != nullptr && pMenu->IsDone() ? std::optional(pMenu->GetResult()) : std::nullopt;
 }
 
 uint32_t GameMenus::GetTitleDifficulty(void) const
 {
-    const TitleMenuRootSequence* const pMenu = m_pTitle != nullptr ? m_pTitle->GetMenu() : nullptr;
+    TitleScreen* const pTitle = FindTitle();
+
+    const TitleMenuRootSequence* const pMenu = pTitle != nullptr ? pTitle->GetMenu() : nullptr;
     const auto Difficulty = pMenu != nullptr ? pMenu->GetDifficulty() : TitleMenuRootSequence::Difficulty::Normal;
 
     return static_cast<uint32_t>(Difficulty);
@@ -53,33 +77,29 @@ uint32_t GameMenus::GetTitleDifficulty(void) const
 
 void GameMenus::CloseTitle(void)
 {
-    if (m_pTitle != nullptr)
-    {
-        tp::fwk::GameLoopTaskManager::GetInstance().RequestFinalize(*m_pTitle);
-    }
+    UIManager::GetInstance().Close(Menu::Title);
 }
 
 bool GameMenus::IsTitleClosed(void) const
 {
-    return m_pTitle == nullptr || m_pTitle->IsClosed();
+    return !UIManager::GetInstance().IsOpen(Menu::Title);
 }
 
 void GameMenus::OpenNameInput(void)
 {
-    if (m_pName != nullptr)
-    {
-        tp::fwk::GameLoopTaskManager::GetInstance().Add(*m_pName, kMenuPriority, true, tp::fwk::GameLoopTask::Group::Game);
-    }
+    UIManager::GetInstance().Open(Menu::NameInput);
 }
 
 bool GameMenus::IsNameInputDone(void) const
 {
-    return m_pName == nullptr || m_pName->HasFailed() || (m_pName->GetSequence() != nullptr && m_pName->GetSequence()->IsDone());
+    return UIManager::GetInstance().IsDone(Menu::NameInput);
 }
 
 std::optional<std::string> GameMenus::GetName(void) const
 {
-    const NameInputRootSequence* const pSequence = m_pName != nullptr ? m_pName->GetSequence() : nullptr;
+    NameInputScreen* const pName = FindName();
+
+    const NameInputRootSequence* const pSequence = pName != nullptr ? pName->GetSequence() : nullptr;
 
     if (pSequence == nullptr)
     {
@@ -91,45 +111,198 @@ std::optional<std::string> GameMenus::GetName(void) const
 
 void GameMenus::CloseNameInput(void)
 {
-    if (m_pName != nullptr)
-    {
-        tp::fwk::GameLoopTaskManager::GetInstance().RequestFinalize(*m_pName);
-    }
+    UIManager::GetInstance().Close(Menu::NameInput);
 }
 
 bool GameMenus::IsNameInputClosed(void) const
 {
-    return m_pName == nullptr || m_pName->IsClosed();
+    return !UIManager::GetInstance().IsOpen(Menu::NameInput);
+}
+
+/** @brief 0x1404C9550 (read). */
+static void OpenQuickMenu(SystemShortScreen::Kind Kind)
+{
+    if (auto* const pQuick = FindScreen<SystemShortScreen>(Menu::Quick))
+    {
+        pQuick->SetKind(Kind);
+    }
+
+    UIManager::GetInstance().Open(Menu::Quick);
+}
+
+void GameMenus::UpdateLargeMap(const MenuInput& Input)
+{
+    UIManager& Menus = UIManager::GetInstance();
+
+    if (Menus.IsOpen(Menu::LargeMap))
+    {
+        if (Menus.IsDone(Menu::LargeMap))
+        {
+            Menus.Close(Menu::LargeMap);
+        }
+    }
+    else if (Input.IsMapPressed() && Menus.CanPlayerOpen())
+    {
+        Menus.Open(Menu::LargeMap);
+    }
+}
+
+void GameMenus::OpenShop(const ShopRegister::Shop& Shop)
+{
+    if (ShopScreen* const pShop = FindScreen<ShopScreen>(Menu::Shop))
+    {
+        pShop->SetShop(Shop);
+        UIManager::GetInstance().Open(Menu::Shop);
+    }
+}
+
+bool GameMenus::IsShopOpen(void) const { return UIManager::GetInstance().IsOpen(Menu::Shop); }
+
+void GameMenus::UpdateShop(void)
+{
+    UIManager& Menus = UIManager::GetInstance();
+
+    if (Menus.IsOpen(Menu::Shop) && Menus.IsDone(Menu::Shop))
+    {
+        Menus.Close(Menu::Shop);
+    }
+}
+
+bool GameMenus::IsPlayersMenuOpen(void) const
+{
+    const UIManager& Menus = UIManager::GetInstance();
+
+    return Menus.IsOpen(Menu::Home) || Menus.IsOpen(Menu::Quick) || Menus.IsOpen(Menu::LargeMap) || Menus.IsOpen(Menu::Shop);
+}
+
+void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
+{
+    m_bHasLostFocus = !IsWindowActive && (m_bHasLostFocus || m_bWasWindowActive);
+    m_bWasWindowActive = IsWindowActive;
+
+    UIManager& Menus = UIManager::GetInstance();
+    auto* const pHome = FindScreen<SystemHomeScreen>(Menu::Home);
+
+    if (pHome == nullptr)
+    {
+        return;
+    }
+
+    if (FindScreen<SystemShortScreen>(Menu::Quick) != nullptr && Menus.IsOpen(Menu::Quick))
+    {
+        if (Menus.IsDone(Menu::Quick))
+        {
+            Menus.Close(Menu::Quick);
+            pHome->GoOn();
+        }
+
+        return;
+    }
+
+    if (!Menus.IsOpen(Menu::Home))
+    {
+        const bool IsAsked = Input.IsMenuPressed() || Input.IsKeyCancelPressed() || (m_bOpensWithoutFocus && m_bHasLostFocus);
+
+        if (IsAsked && Menus.CanPlayerOpen())
+        {
+            Menus.Open(Menu::Home);
+            m_bIsHomeAsked = true;
+            m_bHasLostFocus = false;
+        }
+
+        return;
+    }
+
+    if (pHome->IsDone())
+    {
+        Menus.Close(Menu::Home);
+    }
+
+    if (!m_bIsHomeAsked || !(pHome->IsBehind() || pHome->IsDone()))
+    {
+        return;
+    }
+
+    m_bIsHomeAsked = false;
+
+    if (const std::optional<HomeEntry> Choice = pHome->GetChoice())
+    {
+        capgras::Log("the player chooses number %d of the home menu", static_cast<int>(*Choice));
+
+        switch (*Choice)
+        {
+        case HomeEntry::Book:
+            Menus.Open(Menu::Book);
+            break;
+
+        case HomeEntry::Options:
+            Menus.Open(Menu::Options);
+            break;
+
+        case HomeEntry::Items:
+        case HomeEntry::Weapons:
+            OpenQuickMenu(*Choice == HomeEntry::Items ? SystemShortScreen::Kind::Items : SystemShortScreen::Kind::Weapons);
+            break;
+
+        default:
+            capgras::NotBuilt(0x1404D76C0, "magic and orders in the home menu");
+            break;
+        }
+    }
 }
 
 void GameMenus::OpenSaveMenu(SaveloadMenuRootSequence::Mode Purpose, int32_t SavePoint)
 {
-    if (m_pSaves != nullptr)
+    SaveMenuScreen* const pSaves = FindSaves();
+
+    if (pSaves != nullptr)
     {
-        m_pSaves->SetPurpose(Purpose, SavePoint);
-        tp::fwk::GameLoopTaskManager::GetInstance().Add(*m_pSaves, kMenuPriority, true, tp::fwk::GameLoopTask::Group::Game);
+        pSaves->SetPurpose(Purpose, SavePoint);
     }
+
+    UIManager::GetInstance().Open(Menu::Saveload);
 }
 
 bool GameMenus::IsSaveMenuDone(void) const
 {
-    return m_pSaves == nullptr || m_pSaves->IsDone();
+    return UIManager::GetInstance().IsDone(Menu::Saveload);
 }
 
 int32_t GameMenus::GetSaveSlot(void) const
 {
-    return m_pSaves != nullptr ? m_pSaves->GetSlot() : SaveloadMenuRootSequence::kNoSlot;
+    SaveMenuScreen* const pSaves = FindSaves();
+
+    return pSaves != nullptr ? pSaves->GetSlot() : SaveloadMenuRootSequence::kNoSlot;
 }
 
 void GameMenus::CloseSaveMenu(void)
 {
-    if (m_pSaves != nullptr)
-    {
-        tp::fwk::GameLoopTaskManager::GetInstance().RequestFinalize(*m_pSaves);
-    }
+    UIManager::GetInstance().Close(Menu::Saveload);
 }
 
 bool GameMenus::IsSaveMenuClosed(void) const
 {
-    return m_pSaves == nullptr || m_pSaves->IsClosed();
+    return !UIManager::GetInstance().IsOpen(Menu::Saveload);
+}
+
+void GameMenus::OpenGameOver(void)
+{
+    UIManager::GetInstance().Open(Menu::GameOver);
+}
+
+bool GameMenus::IsGameOverDone(void) const
+{
+    return UIManager::GetInstance().IsDone(Menu::GameOver);
+}
+
+GameOverRootSequence::Result GameMenus::GetGameOverResult(void) const
+{
+    const GameOverScreen* const pScreen = FindGameOver();
+
+    return pScreen != nullptr ? pScreen->GetResult() : GameOverRootSequence::Result::Again;
+}
+
+void GameMenus::CloseGameOver(void)
+{
+    UIManager::GetInstance().Close(Menu::GameOver);
 }

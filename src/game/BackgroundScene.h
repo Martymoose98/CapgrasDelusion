@@ -64,11 +64,22 @@ private:
 
     tp::gx::SceneMesh* AddMesh(const tp::res::ResourcePack& Pack, std::span<const tp::K_MATH::CMatrix> Worlds,
                                tp::gx::SceneMesh::Kind MeshKind, const tp::gx::MeshLightmap* Lightmap);
+    /** @brief A lamp that scenes of the story use, now one and then another. */
+    struct SceneLight
+    {
+        std::unique_ptr<tp::gx::SceneSpotLight> m_Light;
+        bool m_bIsUsed = false; // in this frame
+    };
+
     void AddShadowLight(const SpotLight& Source);
+    tp::gx::SceneSpotLight* TakeSceneLight(const tp::gx::SpotLightDescription& Description);
     void CollectMeshes(void);
 
     /** @brief The lamps of the groups that are on. */
     void CollectLamps(void);
+
+    /** @brief Those, and the lights that a scene has in this frame. Surfaces throw back only the first (inferred from is_lighting_gi_). */
+    void CollectSceneLights(void);
 
     std::vector<std::unique_ptr<tp::gx::SceneMesh>> m_Meshes;
     std::vector<SwitchedMesh> m_SwitchedMeshes;
@@ -76,6 +87,10 @@ private:
     std::vector<ShadowLight> m_ShadowLights;
     std::vector<const tp::gx::SceneSpotLight*> m_SpotLights; // of them those that are on
     std::vector<tp::rs::GroupLight> m_Lamps;
+
+    std::vector<SceneLight> m_SceneShadowLights; // kept until Clear: a picture may still be drawn with them
+    std::vector<const tp::gx::SceneSpotLight*> m_ShownSpotLights;
+    std::vector<tp::rs::GroupLight> m_ShownLamps;
     uint16_t m_GroupsOn = 0;
     uint32_t m_LightPasses = 0; // that the solver has begun
     bool m_bHasSettled = false;

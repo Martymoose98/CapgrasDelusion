@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "game/CActorBodyBase.h"
+#include "game/CAttacker.h"
 #include "game/CParamSetForVehicle.h"
 #include "game/CRunner.h"
 #include "game/CStateMachine.h"
@@ -33,7 +34,49 @@ public:
         PersonStand = 6, // who has a number in the scripts' table stands like this, if they can
         PersonRotateLeft = 7,
         PersonTurnLeft = 8,
-        Count = 9,
+        Land = 9,
+        FirstAttack = 10, // to 15
+        GuardStand = 16,
+        GuardWalkAhead = 17,
+        GuardWalkLeft = 18,
+        GuardHeld = 19,
+        GuardBroken = 20,
+        GuardRotateLeft = 21,
+        GuardTurnLeft = 22,
+
+        // Being hit, by the side it came from; of those to the left and right there are two each.
+        DamageSmallBehind = 23,
+        DamageSmallLeft = 24,
+        DamageSmallRight = 26,
+        DamageMiddleBehind = 28,
+        DamageMiddleLeft = 29,
+        DamageMiddleRight = 31,
+        FallFromFront = 33,
+        LieFromFront = 34,
+        RiseFromFront = 35,
+        DieFromFront = 36, // on the ground
+        FallFromBehind = 37,
+        LieFromBehind = 38,
+        RiseFromBehind = 39,
+        DieFromBehind = 40,
+        FirstBlown = 41, // to 50, through the air
+        Die = 51,
+        DieOther = 52,
+        Count = 53,
+    };
+
+    /** @brief What the hits of this frame have done to it. The bits of +0x15888; the names are ours. */
+    enum class HitFlag : uint32_t
+    {
+        GuardHeld = 0x2,
+        GuardBroken = 0x4,
+        Staggers = 0x8,
+        Thrown = 0x10,
+        ThrownFar = 0x20,
+        Middle = 0x40,
+        Heavy = 0x80,
+        Crushed = 0x200,
+        LifeKept = 0x400,
     };
 
     /** @brief How a motion begins. */
@@ -41,9 +84,12 @@ public:
     {
         float m_Speed = 1.0f;        // backwards below 0
         float m_BlendSeconds = 0.4f; // retail has a table for 0 (0x1401594A0)
+        float m_StartShare = 0.0f;   // where in the motion, 0 to 1
         bool m_bLoops = true;
         bool m_bAnew = false; // else one that plays already goes on
     };
+
+    static constexpr float kTalkBlendSeconds = 0.2f; // 0x140ABEBE4, into the motions of a talk and out of them
 
     /** @brief 0x14019E740 (read). */
     explicit CActorVehicle(int32_t ChannelCount = kChannels) noexcept;
@@ -56,11 +102,74 @@ public:
     /** @brief Life, attack and the rest. They count only for who has been given them, with SetParameters: enemies. +0x150E8. */
     CParamSetForVehicle& GetNumbers(void) noexcept { return m_Numbers; }
 
+    /** @brief With its model, its place and its numbers it begins to do something. A part of 162 (0x1400E2170). */
+    virtual void Begin(void) {}
+
+    /** @brief How an enemy behaves, out of its row in the tables: EnemyParam. At +0x16DB0. */
+    struct Habits
+    {
+        float m_SightDistance = 0.0f; // metres
+        float m_SightAngle = 0.0f;    // degrees, all of it (inferred)
+        float m_Eagerness = -1.0f;    // percent
+        float m_AttackWish = 0.0f;
+    };
+
+    /** @param Variant the last digit of its model's name, by which classes tell their models apart. +0x150B0 */
+    void SetHabits(const Habits& New, int32_t Variant) noexcept;
+    const Habits& GetHabits(void) const noexcept { return m_Habits; }
+    int32_t GetVariant(void) const noexcept { return m_Variant; }
+
+    /** @brief Whoever it is after, as long as they live. In the place of the list at +0x15568, which was not read: ours knows only the
+     * player, whom it sees or who has hit it. */
+    const CActor* FindTarget(void);
+
+    /** @brief A throw of the dice. 0x1402A41F0 (read), but for its timer 3 (slot 114), with which the wish is a quarter greater: who starts
+     * that one was not read. */
+    bool WantsToAttack(void) const noexcept;
+
+    CAttacker& GetAttacker(void) noexcept { return m_Attacker; }
+
+    /**
+     * @brief 331: what it strikes with in this frame of a motion.
+     * @return false for nothing. Then the next hit is a new blow.
+     */
+    virtual bool GetAttackHits(CAttacker::Hits& /*Hits*/, MotionNumber /*Motion*/, float /*Frame*/) const { return false; }
+
+    /** @brief The number of the motion that plays, if it was begun by one, and how far it is. +0x8CC0. */
+    std::optional<MotionNumber> GetPlayingNumber(void) const noexcept { return m_PlayingNumber; }
+    float GetMotionFrame(void);
+
+    bool HasHitFlag(HitFlag Which) const noexcept { return (m_HitFlags & static_cast<uint32_t>(Which)) != 0; }
+
+    /** @brief 366 and 367: how much life a hit has to cost until it flinches, or falls down. 0x14019F240 and 0x14019F200 (read). */
+    int32_t GetLifeToFlinch(void) const noexcept;
+    int32_t GetLifeToFall(void) const noexcept;
+
+    /** @brief 111 and 112: on the ground after a fall. +0x15905. */
+    bool IsLying(void) const noexcept { return m_bIsLying; }
+    void SetLying(bool Value) noexcept { m_bIsLying = Value; }
+
+    /** @brief Whether the motion of the whole body is at its end: in 0x1401A6270 (read). */
+    bool HasMotionEnded(void);
+
+    /** @brief How much of it can be seen, 0 to 1. */
+    void Fade(float Opacity) noexcept;
+
+    /** @brief It is done with everything: the next frame is without it. +0x14FDC. */
+    void Vanish(void) noexcept { m_bHasVanished = true; }
+    bool HasVanished(void) const noexcept { return m_bHasVanished; }
+
     /** @brief 372: 0x14005E910 (read) hears nothing. @return whether the message was for it */
     virtual bool HandleStateMessage(const StateMessage& /*Message*/) { return false; }
 
     /** @brief How it stands when nothing else is asked for: 0x140311500 (read). */
     virtual MotionNumber GetStandNumber(void) { return MotionNumber::Stand; }
+
+    /** @brief The motion of who has nothing to do, among those of the model. People may have one of their own for it. */
+    virtual int32_t GetIdleMotion(void) { return FindNumber(GetStandNumber()); }
+
+    /** @brief Whether it cannot turn step by step, because it sits or lies. */
+    virtual bool IsSitting(void) const noexcept { return false; }
 
     /** @brief Stops, and stands like that. 382 for most, 386 for people: 0x14019CCD0 and 0x1401EFCE0 (read). */
     virtual void StandIdly(void) { PlayIndexAndStop(FindNumber(GetStandNumber()), {}); }
@@ -89,13 +198,45 @@ public:
     /** @brief 158: 0x14019D400 (read): it turns, the next steering comes, it falls. */
     void UpdateModel(float Seconds) override;
 
+    /** @brief 167: 0x140199300 (read): the states hear of it. */
+    void OnTouch(CActor& Other) override;
+
+    /** @brief The area of the map's table that it does not leave for long; below 0 it may go anywhere. 0x1402A63F0 (read). */
+    void SetMoveArea(int32_t Area) noexcept { m_MoveArea = Area; }
+
+    /** @brief Where to go when it has left the area: to where it was put, if that is in there, else to the middle. 0x140197FB0 (read). */
+    tp::K_MATH::CVector GetHome(const tp::K_MATH::CVector& Start) const;
+
 protected:
+    /** @brief 166: 0x140199400 (read): the states hear of it. */
+    void OnWall(const CollisionHit& Wall) override;
+
+    /** @brief 171: 0x14019A230 with 374, 0x14019B5B0 (read), but for shields of magic and sparks. */
+    bool TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball) override;
+
+    /** @brief 174: 0x1401990B0 (read): from now on nobody counts it, and nothing hits it. */
+    void OnDeath(void) override;
+
     static constexpr int32_t kChannels = 2;
 
     int32_t FindNumber(MotionNumber Number);
 
 private:
+    /** @brief 0x1402A61F0 (read). */
+    bool IsInMoveArea(void) const;
+
+    int32_t m_MoveArea = -1;
+    void RaiseHitFlags(const DamageInfo& Hit, const DamageResult& Result) noexcept;
+
     std::array<std::optional<int32_t>, static_cast<size_t>(MotionNumber::Count)> m_MotionsByNumber; // looked for once
+    std::optional<MotionNumber> m_PlayingNumber; // +0x8CC0
+    CAttacker m_Attacker;
+    Habits m_Habits;
+    int32_t m_Variant = 0;       // +0x150B0
+    Handle m_Target;
+    uint32_t m_HitFlags = 0;     // +0x15888
+    bool m_bIsLying = false;     // +0x15905
+    bool m_bHasVanished = false; // +0x14FDC
     CParamSetForVehicle m_Numbers;          // +0x150E8
     CRunner m_Runner;                       // +0x15400
     CStateMachine<CActorVehicle> m_Steering; // +0x15898

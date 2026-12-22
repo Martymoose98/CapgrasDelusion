@@ -2,6 +2,8 @@
  * @brief Checks of what the player carries and looks at, and of who goes along, without game files. Ours. A failed check prints its line;
  * the exit code is the number of failures.
  */
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -11,9 +13,14 @@
 
 #include "game/ActorWhiteBook.h"
 #include "game/CActor.h"
+#include "game/CActorPartner.h"
+#include "game/CollisionWorld.h"
 #include "game/GameProgress.h"
+#include "game/HeadLook.h"
+#include "game/ModelParts.h"
 #include "game/PlayerNeckController.h"
 #include "game/PartPlace.h"
+#include "game/WayTrail.h"
 #include "game/WeaponMan.h"
 #include "libtp/fnd/Hash.h"
 
@@ -303,8 +310,390 @@ static void TestLinear(void)
     CHECK(IsNear(Value.m_Value, 0.8f));
 }
 
+/** @brief The heads of people. What they turn to is in front of a head at the origin that looks along z. */
+static void TestHeads(void)
+{
+    static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
+    static constexpr CMatrix kHead;
+
+    const auto GetPlace = [](float Degrees)
+    {
+        const float Angle = Degrees * kRadiansPerDegree;
+
+        return CVector{ 2.0f * sinf(Angle), 0.0f, 2.0f * cosf(Angle) };
+    };
+
+    const auto LookFor = [](HeadLook& Look, const CVector& Place, int32_t Frames)
+    {
+        bool Looks = true;
+
+        for (int32_t i = 0; i < Frames; ++i)
+        {
+            Look.Reset(false);
+            Looks = Look.LookAt(Place, HeadLook::Priority::Seen, kHead, false);
+            Look.Update(kFrame);
+        }
+
+        return Looks;
+    };
+
+    HeadLook Look;
+
+    // A tenth of the way in a frame, to the left.
+    CHECK(LookFor(Look, GetPlace(30.0f), 1));
+    CHECK(IsNear(Look.GetYaw(), 3.0f * kRadiansPerDegree));
+
+    // No further than 55 degrees, and not at all for what is more than 100 degrees to the side.
+    CHECK(LookFor(Look, GetPlace(90.0f), 240));
+    CHECK(IsNear(Look.GetYaw(), 55.0f * kRadiansPerDegree));
+    CHECK(!LookFor(Look, GetPlace(110.0f), 240));
+    CHECK(fabsf(Look.GetYaw()) < 0.001f);
+
+    // Who is led turns there all the same.
+    Look.Reset(true);
+    CHECK(Look.LookAt(GetPlace(110.0f), HeadLook::Priority::Script, kHead, true));
+
+    // The more important goes first, in whatever order they come.
+    CHECK(Look.LookAt(GetPlace(-30.0f), HeadLook::Priority::Seen, kHead, false));
+    Look.Update(kFrame);
+    CHECK(Look.GetYaw() > 0.0f && Look.GetPriority() == HeadLook::Priority::Script);
+
+    // Only a led head takes whom it is given.
+    CActor Other;
+    Look.SetTarget(&Other);
+    Look.KeepLooking(1.0f);
+    CHECK(Look.GetLast() == nullptr);
+    Look.SetLed(true);
+    Look.SetTarget(&Other);
+    Look.KeepLooking(1.0f);
+    CHECK(Look.GetLast() == &Other);
+}
+
+/** @brief One place with two bones that share it, and files that are damaged. */
+static void TestModelParts(void)
+{
+    struct
+    {
+        CcfHeader m_Header;
+        CcfHeader::Number m_Number;
+        CcfHeader::Part m_Part;
+    } File = {};
+
+    memcpy(File.m_Header.m_Magic, "CCF\1", sizeof(File.m_Header.m_Magic));
+    File.m_Header.m_Count = 1;
+    File.m_Header.m_Parts = offsetof(decltype(File), m_Part);
+    File.m_Number.m_Number = ModelParts::Number_Head;
+
+    const auto Read = [&File](size_t Size) { return ModelParts({ reinterpret_cast<const uint8_t*>(&File), Size }); };
+
+    CHECK(Read(sizeof(File)).Find(ModelParts::Number_Head) == 0);
+    CHECK(Read(sizeof(File)).Find(ModelParts::Number_LeftHand) == ModelParts::kNone);
+    CHECK(Read(sizeof(File) - 1).GetCount() == 0);
+    CHECK(Read(0).GetCount() == 0);
+
+    File.m_Header.m_Parts = 0xFFFFFFFF;
+    CHECK(Read(sizeof(File)).GetCount() == 0);
+}
+
+/** @brief Somebody has gone round the end of a wall at x = 0; the one behind them sees only the places before it. */
+static void TestTrail(void)
+{
+    static constexpr float kEnd = 5.0f; // of the wall, in z
+    static constexpr float kStep = 1.0f;
+
+    const auto IsBetween = [](const CVector& From, const CVector& To)
+    {
+        const float Part = From.m_X / (From.m_X - To.m_X);
+
+        return From.m_X * To.m_X < 0.0f && From.m_Z + (To.m_Z - From.m_Z) * Part < kEnd;
+    };
+
+    const CVector Behind = { -3.0f, 0.0f, 0.0f };
+    WayTrail Trail;
+    Trail.Begin(Behind);
+    CHECK(!Trail.Add(Behind, kStep));
+
+    for (float Z = 1.0f; Z <= 6.0f; Z += kStep)
+    {
+        CHECK(Trail.Add({ -3.0f, 0.0f, Z }, 0.5f));
+    }
+
+    const CVector There = { 3.0f, 0.0f, 0.0f };
+    CHECK(Trail.Add({ 3.0f, 0.0f, 6.0f }, 0.5f));
+    CHECK(Trail.Add(There, 0.5f));
+
+    CVector Target = { -3.0f, 0.0f, 4.0f };
+    CHECK(Trail.Find(Behind, 0.0f, Target, IsBetween) == WayTrail::Way::Straight);
+    CHECK(Target.m_Z == 4.0f);
+
+    Target = There;
+    CHECK(Trail.Find(Behind, 0.0f, Target, IsBetween) == WayTrail::Way::ByPlace);
+    CHECK(Target.m_X == -3.0f || Target.m_Z == 6.0f);
+
+    Target = There;
+    CHECK(Trail.Find(Behind, 0.0f, Target, [](const CVector&, const CVector&) { return true; }) == WayTrail::Way::None);
+
+    CHECK(Trail.FindNearest({ 3.0f, 0.0f, 0.5f }, 2.0f) == WayTrail::kPlaces - 1);
+}
+
+/** @brief Kaine without a model and without a level: when she follows and when she stays. */
+/** @brief Four corners each, seen from the front against the clock. */
+using Square = std::array<CVector, 4>;
+
+/** @brief Level ground of twenty metres in width, its front up. */
+static Square MakeGround(float Height, float FromZ, float ToZ)
+{
+    static constexpr float kHalf = 10.0f;
+
+    return { { { -kHalf, Height, FromZ }, { -kHalf, Height, ToZ }, { kHalf, Height, ToZ }, { kHalf, Height, FromZ } } };
+}
+
+/** @brief A wall that stops who comes along z. */
+static Square MakeWall(float Z, float Top, float FromX, float ToX)
+{
+    return { { { FromX, 0.0f, Z }, { FromX, Top, Z }, { ToX, Top, Z }, { ToX, 0.0f, Z } } };
+}
+
+/** @brief Puts squares into the collision, by a file as the game's levels have it. */
+static void Place(const std::vector<Square>& Squares, CollisionGroup Group)
+{
+    using namespace cgl::collision;
+
+    static constexpr uint32_t kMeshOffset = sizeof(CgoHeader) + sizeof(uint32_t);
+    std::vector<CgoTriangle> Triangles;
+
+    for (size_t Index = 0; Index < Squares.size(); ++Index)
+    {
+        const auto First = static_cast<uint16_t>(Index * Square().size());
+        Triangles.push_back({ { First, static_cast<uint16_t>(First + 1), static_cast<uint16_t>(First + 2) }, 0 });
+        Triangles.push_back({ { First, static_cast<uint16_t>(First + 2), static_cast<uint16_t>(First + 3) }, 0 });
+    }
+
+    const size_t CornerBytes = Squares.size() * sizeof(Square);
+    const size_t TriangleBytes = Triangles.size() * sizeof(CgoTriangle);
+
+    CgoMesh Record = {};
+    Record.m_VerticesOffset = kMeshOffset + sizeof(CgoMesh);
+    Record.m_TrianglesOffset = static_cast<uint32_t>(Record.m_VerticesOffset + CornerBytes);
+    Record.m_VertexCount = static_cast<uint16_t>(Squares.size() * Square().size());
+    Record.m_TriangleCount = static_cast<uint16_t>(Triangles.size());
+    Record.m_Bone = CgoMesh::kNone;
+    Record.m_PartGroup = CgoMesh::kNone;
+
+    CgoHeader Header = {};
+    memcpy(Header.m_Magic, CgoHeader::kMagic, sizeof(Header.m_Magic));
+    Header.m_HeaderSize = sizeof(CgoHeader);
+    Header.m_MeshCount = 1;
+    Header.m_MeshesOffset = sizeof(CgoHeader);
+    Header.m_NameCount = 1;
+    Header.m_NamesOffset = static_cast<uint32_t>(Record.m_TrianglesOffset + TriangleBytes);
+
+    std::vector<uint8_t> File(Header.m_NamesOffset + CgoHeader::kNameSize);
+    memcpy(File.data(), &Header, sizeof(Header));
+    memcpy(File.data() + sizeof(Header), &kMeshOffset, sizeof(kMeshOffset));
+    memcpy(File.data() + kMeshOffset, &Record, sizeof(Record));
+    memcpy(File.data() + Record.m_VerticesOffset, Squares.data(), CornerBytes);
+    memcpy(File.data() + Record.m_TrianglesOffset, Triangles.data(), TriangleBytes);
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Meshes = World.Load(File);
+    World.PlaceFixed(Meshes, Group, {}, nullptr);
+}
+
+/** @brief One frame of hers with the level, as the list of actors has it. */
+static void GoOn(CActorPartner& Partner, uint32_t Frame)
+{
+    Partner.PrepareExecute(kFrame);
+    Partner.Execute(kFrame);
+    Partner.CollideWithLevel(kFrame, Frame);
+    Partner.ApplyWay();
+}
+
+/** @brief Edges, jumps, and what is in the way. */
+static void TestKaineOnTheWay(void)
+{
+    using State = CActorPartner::State;
+
+    static constexpr float kPush = 0.1f;
+    static constexpr uint32_t kFrames = 240;
+    const CVector Ahead = { 0.0f, 0.0f, kPush };
+    CollisionWorld& World = CollisionWorld::GetInstance();
+
+    CActor Player;
+    CMatrix Start;
+
+    // At an edge with nothing below she is held, dips half a metre, and jumps: back to the last place that she knew.
+    {
+        Place({ MakeGround(0.0f, -10.0f, 3.0f) }, CollisionGroup::Floor);
+        CActorKaine Kaine;
+        Kaine.PlaceAt(Start, true);
+        Kaine.Accompany(Player);
+
+        uint32_t Frame = 0;
+
+        for (; Frame < kFrames && Kaine.GetState() != State::Jump; ++Frame)
+        {
+            Kaine.SetNextWay(Ahead);
+            GoOn(Kaine, Frame);
+        }
+
+        CHECK(Kaine.GetPosition().m_Z > 2.8f && Kaine.GetPosition().m_Z <= 3.0f);
+        CHECK(Kaine.GetPosition().m_Y < -0.5f && Kaine.GetPosition().m_Y > -1.0f);
+
+        for (; Frame < 2 * kFrames && Kaine.GetState() == State::Jump; ++Frame)
+        {
+            GoOn(Kaine, Frame);
+        }
+
+        CHECK(Kaine.GetState() != State::Jump && IsNear(Kaine.GetPosition().m_Y, 0.0f, 0.01f) && Kaine.GetPosition().m_Z < 1.0f);
+        World.RemoveAll();
+    }
+
+    // Who has lost the ground jumps to where there is some, and lands.
+    {
+        Place({ MakeGround(-5.2f, 0.0f, 40.0f) }, CollisionGroup::Floor);
+        CActorKaine Kaine;
+        Kaine.PlaceAt(Start, false);
+        Kaine.Accompany(Player);
+        GoOn(Kaine, 0);
+        CHECK(Kaine.GetState() == State::Jump);
+
+        float Highest = 0.0f;
+        uint32_t Frame = 1;
+
+        for (; Frame < kFrames && Kaine.GetState() == State::Jump; ++Frame)
+        {
+            GoOn(Kaine, Frame);
+            Highest = std::max(Highest, Kaine.GetPosition().m_Y);
+        }
+
+        CHECK(Frame < kFrames && Highest > 1.0f);
+        CHECK(IsNear(Kaine.GetPosition().m_Y, -5.2f, 0.05f) && Kaine.GetPosition().m_Z > 1.5f);
+        World.RemoveAll();
+    }
+
+    // Against a wall, once she has gone after the player for a second: before that she only slides along.
+    const auto Push = [&Ahead](CActorKaine& Kaine)
+    {
+        static constexpr uint32_t kWaits = 110;
+
+        Kaine.PlaceAt(CMatrix(), true);
+        uint32_t Frame = 0;
+
+        for (; Frame < kFrames && Kaine.GetState() != State::Jump && Kaine.GetState() != State::Roll; ++Frame)
+        {
+            Kaine.SetNextWay(Frame < kWaits ? CVector{} : Ahead);
+            GoOn(Kaine, Frame);
+        }
+
+        const State Found = Kaine.GetState();
+
+        for (; Frame < 2 * kFrames && Kaine.GetState() == Found; ++Frame)
+        {
+            GoOn(Kaine, Frame);
+        }
+
+        return Found;
+    };
+
+    // Up to her knees: she jumps over it.
+    {
+        Place({ MakeGround(0.0f, -10.0f, 40.0f) }, CollisionGroup::Floor);
+        Place({ MakeWall(2.0f, 0.7f, -10.0f, 10.0f) }, CollisionGroup::Wall);
+        Player.SetPosition({ 0.0f, 1.0f, 12.0f }); // it has no waist: this is where it would be
+        CActorKaine Kaine;
+        Kaine.Accompany(Player);
+        CHECK(Push(Kaine) == State::Jump);
+        CHECK(Kaine.GetState() == State::Follow && Kaine.GetPosition().m_Z > 3.0f && IsNear(Kaine.GetPosition().m_Y, 0.0f, 0.01f));
+        World.RemoveAll();
+    }
+
+    // Only her shoulder is in the way: she rolls past it, straight to the player.
+    {
+        Place({ MakeGround(0.0f, -10.0f, 40.0f) }, CollisionGroup::Floor);
+        Place({ MakeWall(2.0f, 4.0f, -10.0f, -0.3f) }, CollisionGroup::Wall);
+        Player.SetPosition({ 0.0f, 2.5f, 8.0f });
+        CActorKaine Kaine;
+        Kaine.Accompany(Player);
+        CHECK(Push(Kaine) == State::Roll);
+        CHECK(Kaine.GetState() == State::Follow && IsNear(Kaine.GetPosition().m_Z, 8.0f, 0.1f) &&
+              IsNear(Kaine.GetPosition().m_Y, 0.0f, 0.01f));
+        World.RemoveAll();
+    }
+
+    // Beside a wall she slides along: not into it, and not much slower.
+    {
+        Place({ MakeGround(0.0f, -10.0f, 40.0f) }, CollisionGroup::Floor);
+        Place({ MakeWall(2.0f, 4.0f, -10.0f, 10.0f) }, CollisionGroup::Wall);
+        CActorKaine Kaine;
+        Kaine.PlaceAt(CMatrix(), true);
+
+        for (uint32_t Frame = 0; Frame < 60; ++Frame)
+        {
+            Kaine.SetWay({ 0.1f, 0.0f, 0.05f });
+            Kaine.CollideWithLevel(kFrame, Frame);
+            Kaine.ApplyWay();
+        }
+
+        CHECK(Kaine.GetPosition().m_Z > 1.4f && Kaine.GetPosition().m_Z < 1.5f && Kaine.GetPosition().m_X > 4.5f);
+        World.RemoveAll();
+    }
+}
+
+static void TestKaine(void)
+{
+    using State = CActorPartner::State;
+
+    Place({ MakeGround(0.0f, -40.0f, 40.0f) }, CollisionGroup::Floor);
+
+    CActor Player;
+    CActorKaine Kaine;
+    Kaine.PlaceAt(CMatrix(), false);
+
+    const auto Wait = [&Kaine](int32_t Frames)
+    {
+        for (int32_t i = 0; i < Frames; ++i)
+        {
+            Kaine.Execute(kFrame);
+        }
+    };
+
+    Kaine.Accompany(Player);
+    Wait(30);
+    CHECK(Kaine.GetState() == State::Stay);
+
+    // Further than five metres: she comes, once she has stood for a moment.
+    Player.SetPosition({ 0.0f, 0.0f, 12.0f });
+    Wait(20);
+    CHECK(Kaine.GetState() == State::Follow);
+
+    // And stays again when he comes to her.
+    Player.SetPosition({ 0.0f, 0.0f, 1.0f });
+    Wait(1);
+    CHECK(Kaine.GetState() == State::Stay);
+
+    // A script turns her, twice as fast as she turns by herself, and hears when she is done.
+    bool IsDone = false;
+    Kaine.DoForScript({ .m_Kind = snow::ScriptAction::Kind::Look, .m_Yaw = kQuarterTurn, .m_OnDone = [&IsDone](void) { IsDone = true; } });
+    Wait(10);
+    CHECK(!IsDone && Kaine.IsLedByScript());
+    Wait(120);
+    CHECK(IsDone);
+    CHECK(fabsf(Kaine.GetMatrix().GetColumn(tp::K_MATH::kForwardColumn).m_X - 1.0f) < 0.001f);
+
+    Kaine.DoForScript({});
+    CHECK(!Kaine.IsLedByScript() && Kaine.GetState() == State::Stay);
+
+    CollisionWorld::GetInstance().RemoveAll();
+}
+
 int main(void)
 {
+    TestTrail();
+    TestKaine();
+    TestKaineOnTheWay();
+    TestHeads();
+    TestModelParts();
     TestLinear();
     TestBook();
     TestNeck();

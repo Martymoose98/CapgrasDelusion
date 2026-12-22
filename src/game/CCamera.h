@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "game/CameraShakes.h"
 #include "game/LerpParameter.h"
 #include "libtp/math/KMath.h"
 
@@ -57,6 +58,9 @@ public:
     virtual float GetPitch(void) const noexcept { return GetPitchOf(m_Matrix.GetColumn(tp::K_MATH::kForwardColumn)); }
     virtual float GetDistance(void) const noexcept;
 
+    /** @brief Whether a shake is worth it: not when what it looks at is further away. In 0x140640720 (read). */
+    virtual bool IsNearEnoughToShake(float Farthest) const noexcept { return GetDistance() <= Farthest; }
+
     /** @brief The angles of a direction: 0x1406DBD30 and 0x1406DB8C0 (read at their callers); looking down is positive. */
     static float GetYawOf(const tp::K_MATH::CVector& Direction) noexcept;
     static float GetPitchOf(const tp::K_MATH::CVector& Direction) noexcept;
@@ -75,13 +79,13 @@ protected:
 /** @brief How the picture goes from one camera to the next. +0x120 of the manager. */
 enum class CameraBlend : int32_t
 {
-    ByTarget = 0,   // what they look at, their angles and distances, while both move
+    ByTarget = 0,    // what they look at, their angles and distances, while both move
     FromPicture = 2, // from where the picture was, which stays there; for the same camera, too
 };
 
 /**
  * @brief The cameras and which of them is shown. The object is at 0x1432E7A00 and has no type information, so the name is ours. Retail
- * can also shake and split the picture; that is not built.
+ * can also split the picture; that is not built.
  */
 class CameraManager
 {
@@ -99,6 +103,10 @@ public:
     void SetActive(CCamera& Camera, float Seconds = 0.0f, CameraBlend Blend = CameraBlend::ByTarget);
     void SetActive(CCamera& Camera, const LerpOption& Option, CameraBlend Blend);
     bool IsActive(const CCamera& Camera) const noexcept { return m_pActive == &Camera; }
+    const CCamera* GetActive(void) const noexcept { return m_pActive; }
+
+    /** @brief What shakes the picture. Every camera of the game lets itself be shaken (+0x385). */
+    CameraShakes& GetShakes(void) noexcept { return m_Shakes; }
 
     /** @brief The camera that was shown before, or null. */
     const CCamera* GetBefore(void) const noexcept { return m_pBefore; }
@@ -140,6 +148,7 @@ private:
     float m_ViewFrom = 0.0f;                                       // +0x50
     tp::K_MATH::CMatrix m_Matrix;                                  // +0x240
     float m_View = 0.0f;                                           // +0x2C0
+    CameraShakes m_Shakes;                                         // +0x4D8
     std::optional<std::pair<float, float>> m_ClipPlanes;
     CameraState m_State;
 };

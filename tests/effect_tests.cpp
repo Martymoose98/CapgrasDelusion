@@ -920,7 +920,7 @@ static void TestTwoPointTrace(void)
     Add(1.0f);
     Add(2.0f);
 
-    const std::vector<EffectVertex> Corners = Test.Draw().m_Blended.GetVertices();
+    const std::span<const EffectVertex> Corners = Test.Draw().m_Blended.GetVertices();
     CHECK(Corners.size() == 2 * kCorners);
 
     if (Corners.size() != 2 * kCorners)

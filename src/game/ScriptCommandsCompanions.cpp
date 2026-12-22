@@ -1,5 +1,8 @@
 #include "game/ScriptCommands.h"
 
+#include "capgras/Log.h"
+#include "game/CActorHumanNpc.h"
+#include "game/CompanionMan.h"
 #include "game/GameProgress.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
@@ -246,6 +249,65 @@ static void SetShootingMode(ScriptCall& Call)
     }
 }
 
+// ---- who goes along ---------------------------------------------------------------------------------------------------------------------
+
+/** @brief 0x1406FC830 (read). */
+static void SetKaineMayJump(ScriptCall& Call)
+{
+    if (CActorPartner* const pKaine = CompanionMan::GetInstance().Find(CompanionMan::Who::Kaine))
+    {
+        pKaine->SetMayJump(Call.GetInt(0) != 0);
+    }
+}
+
+/** @brief 0x1406FEB50 (read). */
+static void SetHeedsComputerWalls(ScriptCall& Call)
+{
+    CActorPartner::SetHeedsComputerWalls(Call.GetInt(0) != 0);
+}
+
+/** @brief 0x140703480 (read): whom, and the number of a place that the scripts watch, or -1. */
+static void SetMoveArea(ScriptCall& Call)
+{
+    if (CActorPartner* const pPartner = ScriptActors::GetInstance().FindPartner(Call.GetInt(0)))
+    {
+        pPartner->SetMoveArea(Call.GetInt(1));
+    }
+    else if (auto* const pPerson = dynamic_cast<CActorVehicle*>(ScriptActors::GetInstance().FindUnique(Call.GetInt(0))))
+    {
+        pPerson->SetMoveArea(Call.GetInt(1));
+    }
+}
+
+/** @brief 0x140706320 (read). */
+static void SetVisible(ScriptCall& Call)
+{
+    if (CActor* const pActor = ScriptActors::GetInstance().FindUnique(Call.GetInt(0)))
+    {
+        pActor->SetShown(Call.GetInt(1) != 0);
+    }
+}
+
+// ---- the heads of people ------------------------------------------------------------------------------------------------------------------
+
+/** @brief 0x140703540 (read): a person, a place, and how fast the head turns there. */
+static void LetPersonLook(ScriptCall& Call)
+{
+    if (CActorHumanNpc* const pPerson = ScriptActors::GetInstance().FindPerson(Call.GetInt(0)))
+    {
+        pPerson->GetHeadLook().LookAtPoint({ Call.GetFloat(1), Call.GetFloat(2), Call.GetFloat(3) }, Call.GetFloat(4));
+    }
+}
+
+/** @brief 0x1406E8EE0 (read). */
+static void StopPersonLooking(ScriptCall& Call)
+{
+    if (CActorHumanNpc* const pPerson = ScriptActors::GetInstance().FindPerson(Call.GetInt(0)))
+    {
+        pPerson->GetHeadLook().StopLookingAtPoint();
+    }
+}
+
 // ---- the bones that swing ---------------------------------------------------------------------------------------------------------------
 
 /** @brief 0x140703D60 (read): whose they are, and whether they come to rest before they are seen, with those of the weapon. */
@@ -286,6 +348,13 @@ static constexpr ScriptCommand kCompanionCommands[] = {
     { "_SetNeckRotateTargetPoint", &AddNeckPoint },
     { "_SetPlayerProhibitNeckControl", &ProhibitNeck },
 
+    { "_SetKaineEnableJump", &SetKaineMayJump },
+    { "_SetPartnerCheckAICollision", &SetHeedsComputerWalls },
+    { "_SetUniqueActorMoveArea", &SetMoveArea },
+    { "_SetUniqueActorVisible", &SetVisible },
+
+    { "_EraseUniqueActorTargetPoint", &StopPersonLooking },
+    { "_SetUniqueActorNeckRotateTargetPoint", &LetPersonLook },
     { "_SetUniqueActorResetPhysicalBone", &ResetBones },
 
     { "_ForceActivateMagicBookModel", &ForceBook },

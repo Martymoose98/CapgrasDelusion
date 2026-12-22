@@ -23,6 +23,41 @@ struct ItemFileHeader
 
 static_assert(sizeof(ItemFileHeader) == 32);
 
+std::span<const ItemEffect> ItemRecord::GetEffects(void) const noexcept
+{
+    return { m_Effects, static_cast<size_t>(std::clamp<int32_t>(m_EffectCount, 0, kMaxEffects)) };
+}
+
+uint32_t ItemRecord::GetEffectKinds(void) const noexcept
+{
+    uint32_t Kinds = 0;
+
+    for (const ItemEffect& Effect : GetEffects())
+    {
+        Kinds |= 1u << static_cast<uint32_t>(Effect.m_Kind);
+    }
+
+    return Kinds;
+}
+
+float ItemRecord::GetEffect(ItemEffect::Kind Which) const noexcept
+{
+    const std::span<const ItemEffect> Effects = GetEffects();
+    const auto Found = std::ranges::find(Effects, Which, &ItemEffect::m_Kind);
+
+    return Found != Effects.end() ? Found->m_Value : 0.0f;
+}
+
+int32_t ItemRecord::GetMostCount(void) const noexcept
+{
+    static constexpr int32_t kMostUsable = 10;
+    static constexpr int32_t kMost = 99;
+
+    return (m_Flags & Flag_Single) != 0 ? 1 : (m_Flags & Flag_Usable) != 0 ? kMostUsable : kMost;
+}
+
+static constexpr const char* kFileName = "nier_item.itdll";
+
 CItemDatabase& CItemDatabase::GetInstance(void)
 {
     static CItemDatabase s_Instance;
@@ -32,8 +67,6 @@ CItemDatabase& CItemDatabase::GetInstance(void)
 
 bool CItemDatabase::Load(const tp::res::ResourcePack& Pack)
 {
-    static constexpr const char* kFileName = "nier_item.itdll";
-
     Clear();
     const tp::res::Resource* const pFile = Pack.Find(tp::fnd::HashTextPtr(kFileName));
 
@@ -43,7 +76,12 @@ bool CItemDatabase::Load(const tp::res::ResourcePack& Pack)
         return false;
     }
 
-    const std::span<const uint8_t> Bytes = pFile->GetHeader();
+    return Load(pFile->GetHeader());
+}
+
+bool CItemDatabase::Load(std::span<const uint8_t> Bytes)
+{
+    Clear();
     const auto* const pHeader = reinterpret_cast<const ItemFileHeader*>(Bytes.data());
 
     if (Bytes.size() < sizeof(ItemFileHeader) || (pHeader->m_Magic & ItemFileHeader::kMagicMask) != ItemFileHeader::kMagic ||

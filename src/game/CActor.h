@@ -19,6 +19,12 @@ struct ActorMessage
     static constexpr int32_t kKilled = 3;  // a hit of its own was the last for m_pFrom: 0x1400FC610 (read)
     static constexpr int32_t kUsed = 0x11; // the player has pressed the button there: 0x14035CA50 (read)
 
+    // In a talk, to both of the two who have to do with a sentence: 0x1404E1B60 (read). m_pFrom is the other one. With m_Value 1 they only
+    // look at them: who listens, and the player while the book speaks.
+    static constexpr int32_t kTalkEnds = 0x26; // to all who had to do with it: 0x1404E2E70
+    static constexpr int32_t kTalksWith = 0x27;
+    static constexpr int32_t kTalkIsOver = 0x28;
+
     int32_t m_Number = 0;
     CActor* m_pFrom = nullptr;
     int32_t m_Value = 0;
@@ -144,6 +150,12 @@ public:
     /** @brief 203: where others look: 0x1400E0C50 for one without a head. */
     virtual tp::K_MATH::CVector GetLookPlace(void) const noexcept;
 
+    /**
+     * @brief 202: from where it sees, with its axes: left, up, ahead; others who look for it look there, too. 0x1400E0C50 (read), the same
+     * place. People of a map have one of their own.
+     */
+    virtual tp::K_MATH::CMatrix GetSightPlace(void) const noexcept;
+
     /** @brief What a gauge shows of its life, 0 to 1. Slot 299 of those that can be fought; the others never lose any here. */
     virtual float GetLifeShare(void) const noexcept { return 1.0f; }
 
@@ -240,6 +252,13 @@ public:
     /** @brief +0x13E5. */
     void SetShown(bool Value) noexcept { m_bIsShown = Value; }
     bool IsShown(void) const noexcept { return m_bIsShown; }
+
+    /**
+     * @brief A scene moves it: its motions go on with the scene, it goes nowhere by itself and decides nothing. In retail an actor of a
+     * scene stands still for every pause (0x1400E3880 with 1023, read), and a scene is one.
+     */
+    void SetMovedByScene(bool Value) noexcept { m_bIsMovedByScene = Value; }
+    bool IsMovedByScene(void) const noexcept { return m_bIsMovedByScene; }
 
     /** @brief How fast its time goes. +0x13DC. */
     void SetSpeed(float Value) noexcept { m_Speed = Value; }
@@ -356,7 +375,6 @@ protected:
     float m_HitRadius = 0.0f;                          // +0x14B4
     bool m_bHasHitBall = true;                         // +0x13E7
 
-private:
     /** @brief Whom slots 165 and 166 have been told about in this frame: once each. */
     struct Touched
     {
@@ -364,6 +382,7 @@ private:
         bool m_bWall = false;
     };
 
+private:
     void Touch(const CollisionHit& Hit, Touched& Told);
     float StopAtLevel(Touched& Told);
     float LeaveWalls(Touched& Told, float Length);
@@ -380,6 +399,7 @@ private:
     uint32_t m_Number = 0;          // +0x1E0
     int32_t m_DeadFrames = 0;       // +0x1E8
     float m_Speed = 1.0f;           // +0x13DC
+    bool m_bIsMovedByScene = false;
     bool m_bIsActive = true;        // +0x13E4
     bool m_bIsShown = true;         // +0x13E5
     bool m_bHasOwnTime = false;     // +0x140B

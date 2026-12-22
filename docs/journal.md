@@ -3,13 +3,27 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-22 - The first scene, and the first fight
+
+![Enemies made of black and yellow letters close in on a man in a hood, in a ruined shop](journal/2026_12_22_first_scene.jpg)
+![The player with an iron pipe in front of three large enemies at the shop's broken windows](journal/2026_12_22_first_fight.jpg)
+
+- A new game begins with its first scene: 19 cuts in 161 seconds, played by the engine with people, light, texts, snow and breath, by the clock
+  of its sound. Escape or Start skips it. In all places and views of its camera there is no difference to the game's own code.
+- The player strikes. Each blow follows the game's own list: which motion, when the step forward comes, in which frames it hits, what is seen
+  and heard. What a hit takes away is worked out as in the game, in 17,889 inputs without a difference.
+- The first fight can be won, and the story goes on. The enemies cannot strike back yet.
+- People notice the player, turn their heads to them, and some move their lips when they speak. The camera swings, shakes and is placed by the
+  maps' scripts. Steps and blows are heard.
+- "Continue" works: a mail box saves, in a file that is equal to the game's, byte for byte.
+
 ## 2026-12-22 - New Game, and the first people
 
 ![A ruined supermarket in blue light, with the player in dark clothes before the shelves](journal/2026_12_22_new_game.jpg)
 ![The player before a fountain, on whose edge a woman sits and plays](journal/2026_12_22_fountain.jpg)
 
 - "New Game" leads from the title into the first map of the story. The way there is written in two small scripts of the game, which run as
-  they are. A name cannot be given yet, and nothing is saved.
+  they are. A name could not be given at first, and nothing was saved.
 - The scripts put people into the maps, and doors that open. The people stand and sit where they belong, with their own motions, but they do
   nothing by themselves.
 - The player has a life: a fall costs some of it and leads back to the entrance.

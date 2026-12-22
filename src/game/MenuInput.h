@@ -29,6 +29,8 @@ struct MenuInput
     uint8_t m_PadDecide = 0;           // +0x24
     uint8_t m_PadCancel = 0;           // +0x25
     uint8_t m_PadStart = 0;            // +0x2A
+    uint8_t m_Menu = 0;                // the actions 0x2000012 and 0x2000013, which retail asks its table of keys for (0x1403D44B0)
+    uint8_t m_Map = 0;                 //
     uint8_t m_MouseLeft = 0;           // +0x30
     uint8_t m_MouseRight = 0;          // +0x32
     uint8_t m_KeyDecide = 0;           // +0x33, Enter
@@ -51,6 +53,13 @@ struct MenuInput
 
     /** @brief 0x1400782D0 (read): the windows with a choice take it for "decide" as well. */
     bool IsStartPressed(void) const noexcept { return m_bIsActive && (m_PadStart & BUTTON_PRESSED) != 0; }
+
+    /** @brief Ours: Escape alone, for what opens a menu; the pad's button for it is Start. */
+    bool IsKeyCancelPressed(void) const noexcept { return m_bIsActive && (m_KeyCancel & BUTTON_PRESSED) != 0; }
+
+    /** @brief The home menu is asked for, or the large map. Both keys can be chosen by the player. */
+    bool IsMenuPressed(void) const noexcept { return m_bIsActive && (m_Menu & BUTTON_PRESSED) != 0; }
+    bool IsMapPressed(void) const noexcept { return m_bIsActive && (m_Map & BUTTON_PRESSED) != 0; }
 
     /** @brief 0x140078070 (read). */
     bool IsClicked(void) const noexcept { return m_bIsActive && (m_MouseLeft & BUTTON_PRESSED) != 0; }

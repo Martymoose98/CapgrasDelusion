@@ -7,11 +7,11 @@
 
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
+#include "game/MenuScreen.h"
 #include "game/SaveMenu.h"
 #include "game/TextDataMan.h"
 #include "game/UiFont.h"
 #include "game/WindowInfoWidget.h"
-#include "libtp/fwk/GameLoopTask.h"
 #include "libtp/fwk/tanda/RenderProcessDefault.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/tanda/Node.h"
@@ -20,7 +20,7 @@
  * @brief The menu with the save files on the screen, over everything else, as TitleScreen is for the title. Ours: in retail its widgets
  * (SaveloadBaseWidget, WhiteBookWidgetBase, CommonBgMenuWidget) hang in the UI's task.
  */
-class SaveMenuScreen final : public tp::fwk::GameLoopTask, public SaveMenuView
+class SaveMenuScreen final : public MenuScreen, public SaveMenuView
 {
 public:
     using Mode = SaveloadMenuRootSequence::Mode;
@@ -40,11 +40,10 @@ public:
     /** @brief The file that was saved or loaded; SaveloadMenuRootSequence::kNoSlot for none. */
     int32_t GetSlot(void) const noexcept { return m_DoneSlot; }
 
-    /** @brief The player has left it. */
-    bool IsDone(void) const noexcept { return m_bHasFailed || (m_Sequence != nullptr && m_Sequence->IsDone()); }
+    bool IsReady(void) const noexcept override { return m_bHasFailed || m_Sequence != nullptr; }
+    bool IsDone(void) const noexcept override { return m_bHasFailed || (m_Sequence != nullptr && m_Sequence->IsDone()); }
 
-    /** @brief Nothing of it is there: it was not shown yet, or it is over. */
-    bool IsClosed(void) const noexcept { return !m_Packs[Pack_Picture]; }
+    bool IsClosed(void) const noexcept override { return !m_Packs[Pack_Picture]; }
 
     /** @brief Whether a key would count now. For tests. */
     bool IsListening(void) const noexcept;

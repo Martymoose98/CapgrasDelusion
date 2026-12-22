@@ -5,6 +5,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActorActionBody.h"
+#include "game/DamageInfo.h"
 
 namespace snow
 {
@@ -34,6 +35,8 @@ void StateActionSequential::StartPart(Part Next)
     };
 
     m_Part = Next;
+    m_bHasMet = false;
+    m_bHasMetTarget = false;
 
     if (m_Part == Part::Begin)
     {
@@ -80,8 +83,94 @@ bool StateActionSequential::HasStick(uint8_t Flag, bool IsOut) const noexcept
     return IsOut ? Length >= pFlag->m_Number : Length <= pFlag->m_Number;
 }
 
+void StateActionSequential::OnOwnHit(const CActor& Target, const DamageResult& Result, const DamageInfo& Hit)
+{
+    static constexpr int32_t kLastKindOfWeapon = 2; // 3 is magic
+
+    if (Hit.m_Kind > kLastKindOfWeapon ||
+        (!Result.Has(DamageResult_Life) && !Result.Has(DamageResult_GuardHeld) && !Result.Has(DamageResult_GuardEmpty)))
+    {
+        return;
+    }
+
+    m_bHasMet = true;
+    m_bHasMetTarget = m_Actor.IsAimingAt(Target);
+}
+
+bool StateActionSequential::IsThere(uint8_t Exec, const Flags& Raised) const noexcept
+{
+    const MoveMode Mode = m_Actor.GetController().m_Mode;
+
+    switch (Exec)
+    {
+    case Flags::Flag_MetExec:
+        return m_bHasMet;
+
+    case Flags::Flag_MetTargetExec:
+        return m_bHasMetTarget;
+
+    case Flags::Flag_RisesExec:
+        return Mode == MoveMode::Jump;
+
+    case Flags::Flag_FallsExec:
+        return Mode == MoveMode::Fall && Raised.m_Number > m_Actor.GetRiseSpeed();
+
+    case Flags::Flag_LandedExec:
+        return m_Actor.HasLanded() || m_Actor.GetAirTime() <= 0.0f;
+
+    default:
+        break;
+    }
+
+    // None of the player's files names another button, or says for how long (measured).
+    if (Raised.m_PartCount > 0 || (Raised.m_Button.Get() != nullptr && *Raised.m_Button.Get() != '\0'))
+    {
+        capgras::NotBuilt(0x14059A7E0, "states that wait for another button than their own, or for some time");
+    }
+
+    const ActorActionBody::WishButton Button = m_Actor.GetWishButton(GetWish());
+
+    switch (Exec)
+    {
+    case Flags::Flag_PressedExec:
+        return Button.m_bPressed;
+
+    case Flags::Flag_HeldExec:
+        return Button.m_bHeld;
+
+    case Flags::Flag_ReleasedExec:
+        return Button.m_bReleased || !Button.m_bHeld;
+
+    default:
+        return false;
+    }
+}
+
+bool StateActionSequential::HasCondition(uint8_t Exec, uint8_t Flag) noexcept
+{
+    const Flags* const pFlag = m_Actor.GetFlag(Flag);
+
+    if (pFlag == nullptr)
+    {
+        return false;
+    }
+
+    if (pFlag->m_Value < 0)
+    {
+        m_bHasMet = m_bHasMet && Exec != Flags::Flag_MetExec;
+        m_bHasMetTarget = m_bHasMetTarget && Exec != Flags::Flag_MetTargetExec;
+        m_Actor.LowerFlag(Flag);
+
+        return false;
+    }
+
+    return IsThere(Exec, *pFlag);
+}
+
 std::optional<StateActionSequential::Part> StateActionSequential::FindNextPart(void) noexcept
 {
+    static constexpr uint8_t kFromExecToEnd = Flags::Flag_MetEnd - Flags::Flag_MetExec;
+
     const bool IsLast = m_Part == Part::End;
     const auto Take = [this](uint8_t Flag, Part Next)
     {
@@ -119,6 +208,26 @@ std::optional<StateActionSequential::Part> StateActionSequential::FindNextPart(v
     if (!IsLast && HasStick(Flags::Flag_StickInExec, false))
     {
         return Take(Flags::Flag_StickInExec, Part::Exec);
+    }
+
+    if (m_Actor.HasFlag(Flags::Flag_GuardedExec_maybe) || m_Actor.HasFlag(Flags::Flag_GuardedExec_maybe + kFromExecToEnd))
+    {
+        capgras::NotBuilt(0x14059A630, "actions that go on by an event of the state that is not known (flags 16 and 28)");
+    }
+
+    for (uint8_t Exec = Flags::Flag_MetExec; Exec <= Flags::Flag_ReleasedExec; ++Exec)
+    {
+        const uint8_t End = Exec + kFromExecToEnd;
+
+        if (HasCondition(Exec, End))
+        {
+            return Take(End, IsLast ? Part::None : Part::End);
+        }
+
+        if (!IsLast && HasCondition(Exec, Exec))
+        {
+            return Take(Exec, Part::Exec);
+        }
     }
 
     if (!m_Actor.IsActionPlaying())

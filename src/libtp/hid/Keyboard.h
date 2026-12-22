@@ -17,6 +17,8 @@ enum class KeyCode : uint8_t
     D = 4,
     E = 5,
     F = 6,
+    M = 13,
+    P = 16,
     Q = 17,
     S = 19,
     W = 23,

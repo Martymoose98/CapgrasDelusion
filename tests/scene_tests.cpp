@@ -1,6 +1,6 @@
 /**
- * @brief Checks of the scenes of the story, without game files: their text, the camera's file, the clock, skipping, and where a sound is. Ours: the
- * scene and the files in here are written for the test. A failed check prints its line; the exit code is the number of failures.
+ * @brief Checks of the scenes of the story, without game files: their text, the camera's file, the clock, skipping, and where a sound is.
+ * Ours: the scene and the files in here are written for the test. A failed check prints its line; the exit code is the number of failures.
  */
 #include <array>
 #include <chrono>
@@ -12,12 +12,15 @@
 #include <numbers>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 #include "game/CCamera.h"
 #include "game/CEventMan.h"
 #include "game/CPathCamera.h"
+#include "game/CLightMan.h"
 #include "game/CSnowCamera.h"
+#include "game/EventLights.h"
 #include "game/EventSceneText.h"
 #include "game/InputManager.h"
 #include "game/PlayerInput.h"
@@ -69,6 +72,14 @@ static constexpr std::string_view kScene = "// a comment\r\n"
                                            "$\r\n"
                                            "$\r\n"
                                            "CAMERA=Second_cam.emt,2,134,0.5,0,0,0,0,0\r\n"
+                                           "SOMEBODY=not_there,-1,0,-1,1\r\n"
+                                           "OFFSET=4,5,6\r\n"
+                                           "SOMEBODY=a_way,path.emt,30\r\n"
+                                           "SCALE=2,2,2\r\n"
+                                           "DRAW=SOMEBODY,1,1,12\r\n"
+                                           "MOTION=SOMEBODY,1,runs,6,1,60,1.5,7,3\r\n"
+                                           "ADD_MOTION=SOMEBODY,0,smiles,0,0,0,1.00,0,1\r\n"
+                                           "SCREEN=A_card,6,12\r\n"
                                            "END_CUT=\r\n"
                                            "$\r\n";
 
@@ -97,6 +108,21 @@ static void TestText(void)
     const EventBlock& Second = Scene.m_Cuts[1];
     CHECK(IsNear(Second.m_Camera.m_Start, 2.0 / 60.0) && IsNear(Second.m_Camera.m_Length, 2.2) && IsNear(Second.m_Beginning, 0.1));
     CHECK(Second.m_Camera.m_Place.m_Offset.m_X == 0.5f && Second.m_bIsLast && IsNear(Scene.m_Length, 2.3));
+
+    // Two actors with one model are told apart by their order, and what stands behind a line moves its actor.
+    CHECK(Second.m_Models.size() == 2 && Second.m_Models[0].m_Name == "somebody" && Second.m_Models[0].m_Number == 0);
+    CHECK(Second.m_Models[0].m_Place.m_Offset.m_Z == 6.0f && Second.m_Models[0].m_PathFile.empty() && Second.m_Models[0].m_Group == -1);
+    CHECK(Second.m_Models[1].m_Number == 1 && Second.m_Models[1].m_PathFile == "path.emt");
+    CHECK(Second.m_Models[1].m_Place.m_Scale.m_Y == 2.0f && Second.m_Shows.size() == 1);
+    CHECK(Second.m_Shows[0].IsFor("somebody", 1) && Second.m_Shows[0].m_bIsOn && Second.m_Shows[0].m_Frame == 12.0f);
+
+    CHECK(Second.m_Motions.size() == 2);
+    const EventMotion& Runs = Second.m_Motions[0];
+    CHECK(Runs.IsFor("somebody", 1) && Runs.m_Motion == "runs" && !Runs.m_bIsAdded && Runs.m_bLoops);
+    CHECK(Runs.m_Root == EventMotion::Root::Moves);
+    CHECK(IsNear(Runs.m_BlendSeconds, 0.1) && IsNear(Runs.m_Start, 1.0) && Runs.m_Speed == 1.5f && Runs.m_Frame == 7.0f);
+    CHECK(Second.m_Motions[1].m_bIsAdded && Second.m_Motions[1].m_Root == EventMotion::Root::AtFirstSample);
+    CHECK(Second.m_Cards.size() == 1 && Second.m_Cards[0].m_Name == "A_card" && IsNear(Second.m_Cards[0].m_End, 0.2));
 
     const EventSceneLine Line(" KEY = 0x10, text ,-2.5e1;7");
     CHECK(Line.GetKey() == "KEY" && Line.GetCount() == 4 && Line.GetInt(0) == 16 && Line.GetInt(1, 5) == 5);
@@ -275,6 +301,48 @@ static void TestClock(void)
     CHECK(Scenes.HasBeenSkipped());
 }
 
+/** @brief A light of a cut: it shines while the cut's time is in its own, and one that comes or goes does so evenly. */
+static void TestLights(void)
+{
+    static constexpr float kNone = -1.0f / 60.0f;
+
+    CHECK(GetEventLightFade(5.0f, kNone, kNone) == 1.0f);
+    CHECK(GetEventLightFade(1.0f, 2.0f, 4.0f) == 1.0f && IsNear(GetEventLightFade(3.0f, 2.0f, 4.0f), 0.5));
+    CHECK(GetEventLightFade(4.0f, 2.0f, 4.0f) == 0.0f && GetEventLightFade(9.0f, 2.0f, 4.0f) == 0.0f);
+
+    // With its end before its start it comes instead.
+    CHECK(GetEventLightFade(0.5f, 2.0f, 1.0f) == 0.0f && IsNear(GetEventLightFade(1.25f, 2.0f, 1.0f), 0.25));
+    CHECK(GetEventLightFade(3.0f, 2.0f, 1.0f) == 1.0f);
+
+    EventCutLight Source = {};
+    Source.m_Type = EventCutLight::kType;
+    Source.m_StartFrame = 60;
+    Source.m_EndFrame = 120;
+    Source.m_FadeStart = Source.m_FadeEnd = -1;
+    Source.m_Kind = EventCutLight::Kind::SpotFixed;
+    Source.m_Position[1] = 3.0f;
+    Source.m_Rotation[0] = 90.0f;
+    Source.m_InnerAngle = Source.m_OuterAngle = 90.0f;
+    Source.m_Intensity = 7.0f;
+
+    EventLights Lights;
+    Lights.Add(Source, 2);
+    const std::vector<SpotLight>& Shining = CLightMan::GetInstance().GetSceneSpotLights();
+
+    for (const auto& [Cut, Seconds, IsOn] : { std::tuple(1, 1.5f, false), std::tuple(2, 0.9f, false), std::tuple(2, 2.1f, false),
+                                              std::tuple(2, 1.5f, true) })
+    {
+        Lights.Shine(Cut, 0.0f, Seconds);
+        CHECK(Shining.size() == (IsOn ? 1u : 0u));
+    }
+
+    // Turned by a right angle about x, what shone down shines along -z; a cone without a soft edge gets the least of one.
+    CHECK(IsNear(Shining[0].m_Direction.m_Z, -1.0) && IsNear(Shining[0].m_Direction.m_Y, 0.0) && Shining[0].m_Position.m_Y == 3.0f);
+    CHECK(Shining[0].m_Intensity == 7.0f && Shining[0].m_OuterAngle > Shining[0].m_InnerAngle);
+    Lights.Clear();
+    CHECK(Shining.empty());
+}
+
 /** @brief What brings the note and what skips, from a pad and from the keyboard. */
 static void TestSkipInput(void)
 {
@@ -352,6 +420,7 @@ int main(void)
     TestText();
     TestCamera();
     TestClock();
+    TestLights();
     TestSkipInput();
     TestPosition();
 

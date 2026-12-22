@@ -134,6 +134,13 @@ void CPlayerParam::SetLevel(int32_t Level, bool TakesItsExperience, bool FillUp)
     SetGuard(GetGuard());
 }
 
+int32_t CPlayerParam::GetMissingExperience(void) const noexcept
+{
+    const snow::StatusSpecLevel* const pLevel = GetLevel() < kLastLevel ? FindLevel(GetLevel()) : nullptr;
+
+    return pLevel != nullptr ? std::max(pLevel->m_NextLevel - GetRecord().m_Experience, 0) : 0;
+}
+
 bool CPlayerParam::AddExperience(int32_t Amount) noexcept
 {
     if (GetLevel() >= kLastLevel)

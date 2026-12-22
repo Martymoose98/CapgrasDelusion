@@ -4,6 +4,7 @@
 #include <iterator>
 
 #include "capgras/Log.h"
+#include "game/CItemDatabase.h"
 #include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
 #include "game/GameProgress.h"
@@ -135,13 +136,10 @@ static void GetItemCount(ScriptCall& Call)
     Call.Answer(GameProgress::GetInstance().GetItemCount(Call.GetInt(0)));
 }
 
-/**
- * @brief 0x1406FC7B0 and 0x1406E4180 (read). Retail looks in the table of all items how many of one a player can have: 99, 10 or 1. That is
- * not built, so it is 99 for all.
- */
+/** @brief 0x1406FC7B0 and 0x1406E4180 (read). The table of all things says how many of one a player can have: 99, 10 or 1. */
 static void ChangeItemCount(int32_t Item, int32_t Count)
 {
-    static constexpr int32_t kMost = 99;
+    static constexpr int32_t kMost = 99; // without the table
 
     if (Item >= static_cast<int32_t>(GameSaveData::kItemCount))
     {
@@ -149,8 +147,8 @@ static void ChangeItemCount(int32_t Item, int32_t Count)
         return;
     }
 
-    capgras::NotBuilt(0x1403B4810, "the table of all items: how many of one a player can have");
-    GameProgress::GetInstance().SetItemCount(Item, std::clamp(Count, 0, kMost));
+    const ItemRecord* const pItem = CItemDatabase::GetInstance().Find(Item);
+    GameProgress::GetInstance().SetItemCount(Item, std::clamp(Count, 0, pItem != nullptr ? pItem->GetMostCount() : kMost));
 }
 
 static void SetItemCount(ScriptCall& Call)

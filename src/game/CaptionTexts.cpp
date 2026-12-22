@@ -55,13 +55,15 @@ bool CaptionTexts::Read(std::string_view Rows)
             *pRecord = { Number, {} };
         }
 
-        if (pRecord == nullptr || Columns[CaptionColumn_Place].empty())
+        if (pRecord == nullptr || Columns[CaptionColumn_Start].empty())
         {
             continue;
         }
 
+        // The place is that of all its sentences (0x1400B9E20, read): the files of scenes say it only once.
+        const auto Usual = pRecord->m_Sentences.empty() ? CaptionSentence::Place::Black : pRecord->m_Sentences.front().m_Place;
         CaptionSentence& Sentence = pRecord->m_Sentences.emplace_back();
-        Sentence.m_Place = static_cast<CaptionSentence::Place>(ReadTextNumber(Columns[CaptionColumn_Place], 0));
+        Sentence.m_Place = static_cast<CaptionSentence::Place>(ReadTextNumber(Columns[CaptionColumn_Place], static_cast<int32_t>(Usual)));
 
         for (size_t Voice = 0; Voice < std::size(Sentence.m_Starts); ++Voice)
         {

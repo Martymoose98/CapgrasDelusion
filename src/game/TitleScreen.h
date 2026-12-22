@@ -6,12 +6,12 @@
 
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
+#include "game/MenuScreen.h"
 #include "game/TextDataMan.h"
 #include "game/TitleMenu.h"
 #include "game/TitleScene.h"
 #include "game/TitleSceneView.h"
 #include "game/WindowInfoWidget.h"
-#include "libtp/fwk/GameLoopTask.h"
 #include "libtp/fwk/tanda/RenderProcessDefault.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/tanda/Node.h"
@@ -20,7 +20,7 @@
  * @brief The title on the screen: loads its files, gives the menu its input, moves the compositions and draws them. Ours: it stands
  * for retail's menu manager, UIUpdateTask, UIDrawTask and PassTanda, as far as the title needs them.
  */
-class TitleScreen final : public tp::fwk::GameLoopTask, public TitleMenuView
+class TitleScreen final : public MenuScreen, public TitleMenuView
 {
 public:
     /** @brief The size every composition of the UI is made for. */
@@ -42,8 +42,9 @@ public:
 
     bool HasFailed(void) const noexcept { return m_bFailed; }
 
-    /** @brief Nothing of it is there: it was not shown yet, or it is over. */
-    bool IsClosed(void) const noexcept { return m_Packs.empty(); }
+    bool IsReady(void) const noexcept override { return m_Menu != nullptr || m_bFailed; }
+    bool IsDone(void) const noexcept override { return m_Menu != nullptr && m_Menu->IsDone(); }
+    bool IsClosed(void) const noexcept override { return m_Packs.empty(); }
 
     /** @brief Null until the files are there. */
     const TitleMenuRootSequence* GetMenu(void) const noexcept { return m_Menu.get(); }

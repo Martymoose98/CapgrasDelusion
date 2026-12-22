@@ -18,6 +18,25 @@ enum class WeaponKind : uint8_t
     Spear = 2,
 };
 
+static constexpr int32_t kLightest = 5;
+
+/** @brief How heavy a weapon is called in the menus: 5 for the lightest, 0 for what is off the scale. 0x1404078E0 (read). */
+constexpr int32_t GetWeightClass(WeaponKind Kind, int32_t Weight) noexcept
+{
+    // The heaviest that is still of a class, from 5 down to 1. The scale of a spear has no end.
+    constexpr int32_t kLimits[][kLightest] = { { 25, 27, 30, 32, 35 }, { 22, 25, 28, 31, 35 }, { 25, 27, 30, 32, INT32_MAX } };
+
+    for (int32_t Step = 0; Step < kLightest; ++Step)
+    {
+        if (Weight <= kLimits[static_cast<size_t>(Kind)][Step])
+        {
+            return kLightest - Step;
+        }
+    }
+
+    return 0;
+}
+
 /** @brief How a weapon fights at one level, in percent of the player's own numbers. Read in 0x140407ED0 and those next to it. */
 struct WeaponStrength
 {
@@ -64,12 +83,16 @@ struct WeaponSpec
     tp::fnd::RelPtr<char> m_Title; // +0x08, in Japanese
     tp::fnd::RelPtr<char> m_Model; // +0x0C, "sword010"; the last digit gives way to the weapon's level
     int32_t m_Number;              // +0x10, by which the save knows it
-    uint8_t m_Unknown14[64];       //
+    int32_t m_NameText;            // +0x14, in nier_text.txd: 0x1404D8100 (read)
+    int32_t m_DescriptionTexts[4]; // +0x18, one for each level: 0x1403B6C22 (read)
+    uint8_t m_Unknown28[44];       //
     Offset m_OnBack;               // +0x54, of all players but the first Nier
     Offset m_OnBoysBack;           // +0x60
     Offset m_InHand;               // +0x6C
     Offset m_InBoysHand;           // +0x78
-    uint8_t m_Unknown84[16];       //
+    int32_t m_SellPrice;           // +0x84, and the next: 0x1403B6C22 (read)
+    int32_t m_BuyPrice;            // +0x88
+    uint8_t m_Unknown8C[8];        //
     WeaponStrength m_Strength;     // +0x94, at the first level
     WeaponUpgrade m_Upgrades[kLevels - 1]; // +0xB4
     uint8_t m_Unknown168[4];               //

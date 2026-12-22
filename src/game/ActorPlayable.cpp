@@ -11,6 +11,7 @@
 #include "game/CCamera.h"
 #include "game/CPlayerParam.h"
 #include "game/CScriptMan.h"
+#include "game/CSnowCamera.h"
 #include "game/DamageInfo.h"
 #include "game/GameProgress.h"
 #include "game/PartPlace.h"
@@ -48,6 +49,7 @@ void ActorPlayable::SetSeed(const PlayerSeed& Seed)
     m_HeadBone = FindBone("HEAD");
     m_Neck.SetSpec(&GetRunnerSpec().m_Neck);
     m_Neck.Reset(true);
+    GetPhysics().SetMotionShare(FindBone("RightSheathe"), 1.0f, 0.0f); // until the first action lets it swing
     OnWeaponChange();
     capgras::NotBuilt(0x1406C40A0, "feet that find the ground");
 }
@@ -120,9 +122,57 @@ CMatrix ActorPlayable::GetPartPlace(int32_t Number) const noexcept
     return GetPlaceOfPart(Place, *pPart);
 }
 
+void ActorPlayable::SetWeaponBones(const char* InHand, const char* Away)
+{
+    m_WeaponBones = { InHand != nullptr ? InHand : "", Away != nullptr ? Away : "" };
+}
+
+int32_t ActorPlayable::HandleMessage(const ActorMessage& Message)
+{
+    switch (Message.m_Number)
+    {
+    case ActorMessage::kTalksWith:
+        m_Neck.SetPartner(Message.m_pFrom);
+
+        if (Message.m_Value == 0)
+        {
+            capgras::NotBuilt(0x140548E60, "what the player does with their hands while they speak");
+        }
+
+        return 1;
+
+    case ActorMessage::kTalkEnds:
+        m_Neck.SetPartner(nullptr);
+
+        return 1;
+
+    default:
+        return ActorActionBody::HandleMessage(Message);
+    }
+}
+
+/** @brief The bone that an action wants for the weapon, or else the part of the player. The start of 0x1406BBF20 (read). */
+CMatrix ActorPlayable::GetWeaponBase(void) const noexcept
+{
+    if (!m_WeaponBones)
+    {
+        return GetPartPlace(m_bHasWeaponInHand ? PlayerPart::Number_Hand : PlayerPart::Number_Sheathe);
+    }
+
+    const std::string& Bone = (*m_WeaponBones)[m_bHasWeaponInHand ? 0 : 1];
+
+    return Bone.empty() ? GetMatrix() : GetBonePlace(FindBone(Bone.c_str()));
+}
+
+CVector ActorPlayable::GetSoundPlace(command::SoundSource Source) const noexcept
+{
+    return Source == command::SoundSource::Weapon ? GetWeaponPlace().GetColumn(tp::K_MATH::kTranslationColumn)
+                                                  : ActorActionBody::GetSoundPlace(Source);
+}
+
 CMatrix ActorPlayable::GetWeaponPlace(void) const noexcept
 {
-    CMatrix Place = GetPartPlace(m_bHasWeaponInHand ? PlayerPart::Number_Hand : PlayerPart::Number_Sheathe);
+    CMatrix Place = GetWeaponBase();
 
     // 0x1406BC8E0. Not built: how it follows the back in the clothes of the android, while doors are pulled or pushed open (0x1406C4430).
     if (const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen()))
@@ -195,19 +245,9 @@ bool ActorPlayable::ExecuteSecond(float Seconds)
     return ActorActionBody::ExecuteSecond(Seconds);
 }
 
-CMatrix ActorPlayable::GetHeadPlace(void) const noexcept
-{
-    static constexpr float kQuarterTurn = 0.5f * std::numbers::pi_v<float>;
-
-    // A bone of the neck points along its own x axis.
-    return GetBonePlace(m_HeadBone) * MakeTurnXyz({ -kQuarterTurn, -kQuarterTurn, 0.0f });
-}
-
 void ActorPlayable::AdjustPose(float Seconds)
 {
-    CMatrix* const pHead = GetMotion().ChangeLocalMatrix(m_HeadBone);
-
-    if (pHead == nullptr)
+    if (m_HeadBone < 0)
     {
         return;
     }
@@ -222,8 +262,7 @@ void ActorPlayable::AdjustPose(float Seconds)
 
     if (m_Neck.IsTurned())
     {
-        // 0x1401599E0 (read): down about the bone's z axis, then to the side about its x axis.
-        *pHead = *pHead * tp::K_MATH::MakeRotationZ(m_Neck.GetPitch()) * tp::K_MATH::MakeRotationX(m_Neck.GetYaw());
+        TurnHead(m_Neck.GetYaw(), m_Neck.GetPitch());
     }
 }
 
@@ -240,7 +279,9 @@ void ActorPlayable::LastUpdate(float Seconds)
 void ActorPlayable::OnActionStart(const char* Name) noexcept
 {
     ActorActionBody::OnActionStart(Name);
+    m_TargetTurn.Stop();
     m_Neck.SetLooksAtBook(false);
+    m_WeaponBones.reset();
 
     if (ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook())
     {
@@ -249,38 +290,6 @@ void ActorPlayable::OnActionStart(const char* Name) noexcept
         pBook->EndLimit();
     }
 }
-
-bool ActorPlayable::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
-{
-    static constexpr float kWithoutGuard = 0.1f; // 0x140D4F044
-
-    if (Find(Hit.m_Attacker) == nullptr)
-    {
-        return false;
-    }
-
-    if (Hit.Has(DamageFlag_Unknown1000000) && IsAlive())
-    {
-        CActorBodyBase::TakeHit(Hit, Result, Ball);
-        return true;
-    }
-
-    capgras::NotBuilt(0x1406C7B90, "how the player guards, evades and reels");
-
-    if (!CActorBodyBase::TakeHit(Hit, Result, Ball))
-    {
-        return false;
-    }
-
-    if (Result.Has(DamageResult_Life) && m_pDamageSpec != nullptr && !Hit.IsElectric())
-    {
-        SetUnhittableTime(m_pDamageSpec->m_UnhittableTime * (Result.Has(DamageResult_GuardEmpty) ? kWithoutGuard : 1.0f));
-    }
-
-    return true;
-}
-
-void ActorPlayable::OnDeath(void) { capgras::NotBuilt(0x1400FC210, "the end of the player: the fall and the game over"); }
 
 bool ActorPlayable::AreHandsFree(void) const noexcept
 {
@@ -360,8 +369,10 @@ void ActorPlayable::PrepareExecute(float Seconds)
     m_Hands = AreHandsFree() && !IsStatusReserved() ? m_Input : PlayerInput();
 
     SetRawStick(m_Hands.m_Move);
-    SetStick(TurnByCamera(CameraManager::GetInstance().GetMatrix(), m_Hands.m_Move));
+    SetStick(GetForcedStick(TurnByCamera(CameraManager::GetInstance().GetMatrix(), m_Hands.m_Move)));
+    UpdateLockOn();
     ActorActionBody::PrepareExecute(Seconds);
+    m_TargetTurn.Update(*this, m_Targets, Seconds);
 }
 
 void ActorPlayable::UpdateModel(float Seconds)
@@ -372,6 +383,25 @@ void ActorPlayable::UpdateModel(float Seconds)
     }
 
     ActorActionBody::UpdateModel(Seconds);
+    UpdateTargets(Seconds);
+}
+
+/** @brief In 0x1406C2D10 (read): nobody is aimed at in the scenes of scripts, and for a moment after them. */
+void ActorPlayable::UpdateTargets(float Seconds)
+{
+    static constexpr float kPause = 0.5f;
+
+    m_NoTargetSeconds = AreHandsFree() ? std::max(m_NoTargetSeconds - Seconds, 0.0f) : kPause;
+
+    if (m_NoTargetSeconds > 0.0f)
+    {
+        m_Targets.Clear();
+
+        return;
+    }
+
+    const bool IsOwnCamera = CameraManager::GetInstance().IsActive(CSnowCamera::GetInstance());
+    m_Targets.Update({ this, GetStick(), CSnowCamera::GetInstance().GetMatrix(), IsOwnCamera }, Seconds);
 }
 
 void ActorPlayable::SetForbiddenByScript(uint32_t Actions, bool IsForbidden) noexcept

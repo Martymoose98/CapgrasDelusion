@@ -122,6 +122,14 @@ bool CStateScript_Human::HandleMessage(CActorVehicle& Who, const StateMessage& M
     static constexpr float kNearRunning = 0.1f;  // 0x140D4F044
     static constexpr float kFastTurn = 3.0f;
 
+    if (Message.m_pDetails != nullptr && (Message.m_Number == StateMessage::kTalkMotion || Message.m_Number == StateMessage::kStandMotion))
+    {
+        Who.PlayIndexAndStop(*static_cast<const int32_t*>(Message.m_pDetails), { .m_BlendSeconds = CActorVehicle::kTalkBlendSeconds });
+        m_Doing = Message.m_Number;
+
+        return true;
+    }
+
     if (Message.m_pDetails == nullptr || Message.m_Number < StateMessage::kScriptStay || Message.m_Number > StateMessage::kScriptMotion)
     {
         return false;

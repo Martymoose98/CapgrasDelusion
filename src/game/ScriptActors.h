@@ -6,12 +6,15 @@
 #include <vector>
 
 #include "game/ActorMan.h"
+#include "game/CStateLive.h"
 #include "game/CActor.h"
+#include "game/ViewCone.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/res/ResourcePack.h"
 
 class CActorHumanNpc;
 class CActorModelBase;
+class CActorPartner;
 
 /**
  * @brief The people, animals and enemies that scripts bring into a map: loads their models and puts them where the script says. In retail
@@ -72,6 +75,9 @@ public:
     /** @brief The same, but only somebody who can be spoken to. */
     CActorHumanNpc* FindPerson(int32_t Number) const noexcept;
 
+    /** @brief One who goes along with the player: CompanionMan::Who. */
+    CActorPartner* FindPartner(int32_t Number) const noexcept;
+
     /** @brief One of those with this number of the script's. 0x14014B660 (read). */
     CActor* Find(int32_t Id, size_t Index = 0) const noexcept;
 
@@ -123,7 +129,13 @@ private:
     {
         std::string_view m_Name;   // of the model
         std::string_view m_Motion; // in which they stand
+        std::string_view m_TalkMotion;
+        ViewCone m_InnerView;
+        ViewCone m_OuterView;
         float m_TalkDistance = 0.0f;
+        bool m_bTurnsToTalk = true;
+        int32_t m_Parts = 0; // which of several parts of a kind their model shows
+        LifePlan m_Plan;
     };
 
     Entry FindEntry(Kind What, int32_t Number) const noexcept;

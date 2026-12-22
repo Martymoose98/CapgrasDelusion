@@ -1,14 +1,13 @@
-# What goes with the player: the weapon, a head that looks about, and the book
+# What goes with the player: the weapon, a head that looks about, the book, and Kaine
 
 What hangs on the player, what the head turns to, and what flies along. The bones that swing are in
 [formats/swinging_bones.md](formats/swinging_bones.md), the player's own steps in
 [startup_and_entities.md](startup_and_entities.md#43-the-player), the lists of commands that draw a weapon in
 [formats/actions.md](formats/actions.md). In C++: `src/game/WeaponMan.*`, `CActorWeapon.*`, `WeaponSpec.h`, `PartPlace.*`,
-`PlayerNeckController.*`, `LerpParameter.h`, `ActorWhiteBook.*`, `BookSpec.h`, and `ScriptCommandsCompanions.cpp` for the scripts' commands.
-How sure each claim is: [README](../README.md#how-to-read-the-notes).
+`PlayerNeckController.*`, `HeadLook.*`, `LerpParameter.h`, `ActorWhiteBook.*`, `BookSpec.h`, `CActorPartner.*`, and
+`ScriptCommandsCompanions.cpp` for the scripts' commands. How sure each claim is: [README](../README.md#how-to-read-the-notes).
 
-`capgras --view A_CENTER_VILLAGE_01 --entrance 1 --book` shows all three, `--weapon 21,drawn` with another weapon. Not built yet: those
-who go along.
+`capgras --view A_CENTER_VILLAGE_01 --entrance 1 --book --kaine` shows all of it, `--weapon 21,drawn` with another weapon.
 
 ## 1. The weapon
 
@@ -43,12 +42,12 @@ may have a list of their own, which goes first (0x1406B9110).
 The bone on the back, `RightSheathe`, is one of those that swing. How it does depends on the kind of the weapon: three records of
 `physics_bone_param.bxon` take the place of the bone's own values when another weapon is chosen (0x1406C2AC0, 0x140623FB0).
 
-**In the hand or on the back** is one byte of the player, and the actions change it: a list draws the weapon at a frame of its motion.
-Outside a fight the lists put it away again, the one for walking after two seconds, the one for standing when its motion has gone round
-once, which takes twelve. A flag of the list says what the action is about, so that a drawing that is cut short leaves the weapon in the
-hand, and one for putting it away on the back (0x1405542B0). From one place to the other it can take some time (command 164, flag 77): then
-its place is worked out between the two, in a straight line and with each of three angles the shorter way round, slowly at first and at the
-end (`lerp_parameter<float>`, 0x14015CB00).
+**In the hand or on the back** is one byte of the player, and the actions change it: a list draws the weapon at a frame of its motion. While
+no enemy is near the lists put it away again, the one for walking after two seconds, the one for standing when its motion has gone round
+once, which takes twelve; most make no difference between an enemy near by and a fight (measured: 22 of 25). A flag of the list says what
+the action is about, so that a drawing that is cut short leaves the weapon in the hand, and one for putting it away on the back
+(0x1405542B0). From one place to the other it can take some time (command 164, flag 77): then its place is worked out between the two, in a
+straight line and with each of three angles the shorter way round, slowly at first and at the end (`lerp_parameter<float>`, 0x14015CB00).
 
 Not built: how a weapon follows the back of one of the clothes while doors are pushed open (0x1406BC8E0), and what a scene does with it.
 
@@ -83,6 +82,20 @@ begins softly. The turn is about two axes of the bone `HEAD`, z for up and down 
 
 Not built: 2 and 4, for which there are no talks and fights yet; 3; the body that turns after what is locked on to (0x1406C0FF0), the
 feet that find the ground (0x1406C02A0) and the first Nier's collar, which gives way to his head (0x1406C1530).
+
+**The heads of people** (`HeadLook`, +0x15720 of a person) are another thing, without a class name. Somebody whom a talk or a script leads
+looks at the other one or at a point; everybody else looks at whom they notice, and after a talk for 0.3 s and on at whom they spoke with,
+until they do not see them, if the head is let go in the same frame (0x1401989D0, 0x14019C720). What is more than 100 degrees to the side or
+80 up or down is not looked at, unless the head is led. The turn ends at 55 degrees to the side; up and down at 50, and at 10 for what is 40
+degrees to the side or more (0x1401EE540, 0x1401EC5E0). In each sixtieth of a second it goes a tenth of the way (0x14015F550). The way is
+measured from the head as it is already turned (0x140197710, 0x140151F80), so it comes to rest half-way there: at somebody 60 degrees to the
+side a head turns by 30.
+
+Compared with the game's own code (measured): 7,500 steps in five runs, with random heads, places, ranks and rates. The greatest difference
+is 1.2e-7 radians, and whether they look at a place at all is the same in every step.
+
+Not built: whom they notice; that they nod (+0x15860); the state in which they turn faster and the angles are measured from the body
+(0x1401F0D60); the kinds of people who never turn (0x1401EE540).
 
 ## 3. The book
 
@@ -128,14 +141,82 @@ are read only.
 Not built: `StateActionPlayful` and `StateActionRelax` (0x1406B3B10, 0x1406C9F30), which begin those actions of the player; the light of
 spells; the places that a scene (0x14063AE30) or a spell (0x14063B2F0) gives; the flight of a book that cannot any more (0x14063B600).
 
-## 4. The scripts' commands
+## 4. Those who go along
+
+Kaine and Emil are no people of the maps. `CActorPartner` (vtable 0x140AE87D8) comes straight from the class for what has a body and
+numbers, not from `CActorVehicle`; under it are `CActorKaine` (number 2, 0x140AE9358), `CActorSnow` (3, 0x140AF8BD0) and `CActorSnowB` (4,
+0x140AF9EC0), which are Emil (read). There is one Kaine and one Emil for the whole game (0x142C90E40, 0x142D17930), and one byte says
+whether they are there (+0x15120). In C++: `CActorPartner.*`, `WayTrail.*`, `CompanionMan.*`. Built is Kaine, without fighting.
+
+**Who brings them.** Scripts name them by numbers, -2 for her and -3 for him (0x140419730). `_ActivateUniqueActor(-2)` first comes in
+`A_CLIFF_VILLAGE_01`, whose `_SetKaineMode` also makes her an enemy for a while; after that in `A_CENTER_LIBRARY_01`, `A_CENTER_VILLAGE_01`
+and the desert. In all maps together 107 calls bring her and 61 him (measured).
+
+**What she does** is a number (+0x15108) with a function for each. Those that count without a fight:
+
+| | | Goes on with |
+|---|---|---|
+| 0 | stands (0x14013B110) | 13 when the player is more than 5 m away, or when a wall comes between them; else 15, once in 7 s |
+| 13 | goes after the player (0x14013AA70) | 0 at 3 m if she sees him, at 2 m in any case |
+| 15 | walks about in one of sixteen free directions (0x14013C230) | 0, once in 1.5 s; 13 |
+| 14 | jumps (0x140137F90) | 13 where she lands |
+| 20 | rolls to a place (0x14013A750) | 13 there |
+| 18 | goes along a wall (0x14013BE60) | 13 when it ends |
+| 17 | does what a script says (0x14016D020) | |
+
+**The way** (0x140183B40). Every eighth frame the place of the player goes into a ring of 64, if it is 0.2 m from the last one. She goes
+straight to him while nothing is between him and a place four metres above her; else to the last of those places that can be seen from
+there. After a wall that she followed she goes from place to place, each until it is 1.7 m away. She dashes from 5 m on, walks nearer by,
+and near by goes only as fast as 0.7 of the motion. Four metres above her is often above a door, so in front of a house into which the
+player went she finds only places outside, turns from one to the next, and after three seconds is with him (seen in the cliffs; that the
+game does the same follows from its code, it was not compared).
+
+**Through the level** she has a step of her own (0x140134940), not that of the other actors, who stop at a wall. She slides along it: what
+is left of the way, at least a tenth of it, and a centimetre away from the wall; first by a ray at her shins, then by the sphere round her
+waist, twice each. She keeps to ground that goes down, up to 0.25 m in a frame, and no fall kills her.
+
+**At a wall** (0x14013F810), when she has gone after the player for a second and goes against it, she tries three things in this order. If
+the player is that way, seen from her feet, and the way there is free or there is ground behind the wall, she rolls: straight there, up to
+15 m and 3.5 m up or down, with 40 to 104 km/h, and nothing stops her (state 20, 0x140144CF0 and 0x14013A750). That happens where only her
+shoulder is in the way; a low wall meets her shins, and is above her feet. Then she looks for a place to jump to (0x14013D140): over what is
+in front of her, up to 6 m high, 2 to 6.5 m ahead, on ground no more than 9 m below the top. For more than 2.5 m up or 4 m ahead she jumps a
+second time in the air. If there is nothing she goes along the wall, to the side to which the player went. In `A_SOUTH_MANSION_01` she only
+does the last.
+
+**At an edge** (0x140144F40) she does not go on if the ground is more than 5 m below, or further than the player is below her and two metres
+more, up to 15. Whoever has no ground within 5 m under their feet jumps. The two together: held at a deep edge she dips half a metre, and
+jumps.
+
+**Left behind** she is with him again at once (0x140171260): when she is 40 m away, when a door has closed between them, and when she has
+come less than 5 m in three seconds. The new place is 0.6 to 3 m from him, behind and to one side if there is room, tried sixteen times.
+
+A script can keep her inside a place (`_SetUniqueActorMoveArea`): then she neither leaves it nor goes after a player who does.
+
+Retail counts frames and has sixty of them in a second. Ours counts sixtieths of a second, so it is the same at any rate.
+
+Compared with the game's own code (measured): the trail, 4,000 steps in four runs with walls that come and go, the same to the last bit; and
+her step through the level, 2,700 single steps at walls of any slope, on the ground and in the air, all but one within 0.2 mm, that one
+within 2 mm. The rest is read, tested on squares (an edge, a drop, a low wall, a corner), and seen: in the cliffs the game's own script puts
+her at its point, and she finds her way over 36 m to the player, against a rock, along it and round it.
+
+Not built: Emil; fighting, being hurt and lying down, also after a fall without end; the three ways to fight that the player can choose; the
+clothes that can be bought; that she draws her sword when an enemy is near; that she looks at others than the player; that she runs slower
+while the camera is near (0x14013B006); that she appears inside her place if she has one; and `_SetUniqueActorDefaultStatus`,
+`_SetUniqueActorTalkMotionFixed` and the messages 203 to 205.
+
+## 5. The scripts' commands
 
 `_SetPlayerWeapon` and `_SetPlayerWeaponWithLoad` choose by the number of the inventory, `_SetWeaponLevel` sets a level, `_SetWeaponAppear`
 and `_SetWeaponAppearInAir` put the weapon in the hand or away, `_SetWeaponDraw` hides it, `_PlayerWeaponAppearActionEnable` keeps the
 actions from drawing it. For the head: `_SetNeckRotateActive`, `_SetPlayerProhibitNeckControl`, `_SetNeckRotateForcePoint` and
 `_ResetNeckRotateForcePoint` for one point before all else, `_SetNeckRotateTargetPoint`, `_EraseNeckRotateTargetPoint` and
-`_ClearNeckRotateTargetPoint` for the points of a map. `_SetUniqueActorResetPhysicalBone` hangs up anew what swings.
+`_ClearNeckRotateTargetPoint` for the points of a map. `_SetUniqueActorNeckRotateTargetPoint` and `_EraseUniqueActorTargetPoint` give a
+person of the story a point to look at. `_SetUniqueActorResetPhysicalBone` hangs up anew what swings.
 
 For the book: `_SetHaveWhiteBook`, `_ForceActivateMagicBookModel` and `_ResetActivateMagicBookModel` say whether it is there,
 `_SetWhiteBookLocation` and `_SetWhiteBookChangeLocationDisable` on which side and whether it may change it,
 `_SetWhiteBookChaseControlParam` names a set of places, `_SetWhiteBookDefaultMode` calls it back.
+
+For those who go along: `_ActivateUniqueActor` and `_DisactivateUniqueActor`, `_SetUniqueActorVisible`, `_SetUniqueActorMoveArea`,
+`_SetKaineEnableJump`, `_SetPartnerCheckAICollision` (then the walls for the computer's actors stop them, too), and all that places and
+leads people: `_SetUniqueActorPosition`, `_StartUniqueActorScriptMode` and the like.

@@ -1,3 +1,4 @@
+#include "game/CompanionMan.h"
 #include "game/GameApplication.h"
 
 #include <algorithm>
@@ -10,12 +11,14 @@
 #include "game/BgManager.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/CameraShaker.h"
 #include "game/FlagPoints.h"
 #include "game/FootStepPrinter.h"
 #include "game/GameDifficult.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
 #include "game/InputManager.h"
+#include "game/MapPaths.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
 #include "game/ResCJFS.h"
@@ -23,7 +26,6 @@
 #include "game/ResKpk.h"
 #include "game/ResLevel.h"
 #include "game/SceneBoot.h"
-#include "game/ScriptSounds.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/TaskSound.h"
 #include "game/WeaponMan.h"
@@ -244,6 +246,7 @@ void GameApplication::OnFinalize(void)
         capgras::Log("a task did not end in time");
     }
 
+    CompanionMan::GetInstance().Finalize();
     snow::PlayableManager::GetInstance().Finalize();
     snow::GameDifficult::GetInstance().Finalize();
     WeaponMan::GetInstance().Finalize();
@@ -251,8 +254,9 @@ void GameApplication::OnFinalize(void)
     CSnowCamera::GetInstance().Finalize();
     AppDecalManager::GetInstance().Finalize();
     snow::FootStepPrinter::GetInstance().Finalize();
+    camera_shaker::GetInstance().Finalize();
     snow::GroundMaterials::GetInstance().Finalize();
-    ScriptSounds::GetInstance().Finalize();
+    MapPaths::GetInstance().Finalize();
     CScriptMan::GetInstance().Finalize();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();

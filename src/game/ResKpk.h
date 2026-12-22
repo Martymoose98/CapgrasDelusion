@@ -24,7 +24,7 @@ private:
 /** @brief The parts of an .mdvl, by what is in them (docs/formats/kpk.md). The names are ours. */
 enum MdvlPart : int32_t
 {
-    MdvlPart_Model = 0,     // a KPK: the mesh, collision, bone settings
+    MdvlPart_Model = 0,     // a KPK: the mesh, collision, numbered places
     MdvlPart_Motion = 1,    // a KPK: the skeleton, a KPK of motions, a KPK of tables
     MdvlPart_UvMotion = 2,  // a KPK; empty in all but six files
 };
@@ -34,7 +34,7 @@ enum MdvlModelPart : int32_t
 {
     MdvlModelPart_Mesh = 0,          // a KPK: 'MESH', 'NODT', 'HEAP' and one without a mark
     MdvlModelPart_Collision = 1,     // a KPK of 'CGOL'
-    MdvlModelPart_BoneSettings = 2,  // 'CCF'
+    MdvlModelPart_Parts = 2,         // 'CCF', see ModelParts
     MdvlModelPart_Combination_maybe = 3, // 'COMB'
 };
 

@@ -17,6 +17,8 @@ public:
     /** @brief The classes that 0x14018E750 (read) makes, by number. Enemies and people of the maps have numbers of their own elsewhere. */
     enum class ClassNumber : int32_t
     {
+        Kaine = 2,      // CActorKaine; 3 to 5 are Emil and one more
+        MachomanLeader = 12, // CActorMachomanLeader
         Door = 146,     // CActorDoor
         Event = 161,    // CActorEvent: a model that a script or an event places
         HumanNpc = 170, // CActorHumanNpc: what a person is whose model asks for nothing else (0x14014AE40)

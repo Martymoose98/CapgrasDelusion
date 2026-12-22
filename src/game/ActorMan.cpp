@@ -6,7 +6,10 @@
 #include "capgras/Log.h"
 #include "game/CActorDoor.h"
 #include "game/CActorHumanNpc.h"
+#include "game/CActorMachomanLeader.h"
 #include "game/CActorModelBase.h"
+#include "game/CActorPartner.h"
+#include "game/CScriptMan.h"
 
 ActorMan& ActorMan::GetInstance(void)
 {
@@ -24,11 +27,17 @@ static std::unique_ptr<CActor> CreateByNumber(ActorMan::ClassNumber Number)
     case ActorMan::ClassNumber::Event:
         return std::make_unique<CActorModelBase>(kEventChannels);
 
+    case ActorMan::ClassNumber::Kaine:
+        return std::make_unique<CActorKaine>();
+
     case ActorMan::ClassNumber::Door:
         return std::make_unique<CActorDoor>();
 
     case ActorMan::ClassNumber::HumanNpc:
         return std::make_unique<CActorHumanNpc>();
+
+    case ActorMan::ClassNumber::MachomanLeader:
+        return std::make_unique<CActorMachomanLeader>();
 
     default:
         capgras::NotBuilt(0x14018E750, "the other classes of actors");
@@ -91,7 +100,7 @@ void ActorMan::PrepareExecute(float Seconds)
 {
     for (const std::unique_ptr<CActor>& Actor : m_Actors)
     {
-        if (TakesPart(*Actor))
+        if (TakesPart(*Actor) && !Actor->IsMovedByScene())
         {
             Actor->PrepareExecute(Seconds * Actor->GetSpeed());
         }
@@ -100,6 +109,11 @@ void ActorMan::PrepareExecute(float Seconds)
 
 void ActorMan::Execute(float Seconds)
 {
+    if ((CScriptMan::GetInstance().GetPause() & CScriptMan::Pause_Actors) != 0)
+    {
+        return;
+    }
+
     // An actor may make others, which wait for the next frame, and may remove others, too.
     std::vector<CActor::Handle> Present;
     std::transform(m_Actors.begin(), m_Actors.end(), std::back_inserter(Present), [](const auto& Actor) { return Actor->GetHandle(); });
@@ -108,7 +122,9 @@ void ActorMan::Execute(float Seconds)
     {
         CActor* const pActor = CActor::Find(Which);
 
-        if (pActor != nullptr && TakesPart(*pActor) && !pActor->Execute(Seconds * pActor->GetSpeed()))
+        const bool Decides = pActor != nullptr && TakesPart(*pActor) && !pActor->IsMovedByScene();
+
+        if (Decides && !pActor->Execute(Seconds * pActor->GetSpeed()))
         {
             Remove(*pActor);
         }
@@ -118,6 +134,11 @@ void ActorMan::Execute(float Seconds)
 /** @brief Not built: actors push each other out of the way (0x140148C50 and 0x14014B7A0). */
 void ActorMan::Update(float Seconds)
 {
+    if ((CScriptMan::GetInstance().GetPause() & (CScriptMan::Pause_Actors | CScriptMan::Pause_Fight)) != 0)
+    {
+        return;
+    }
+
     for (const std::unique_ptr<CActor>& Actor : m_Actors)
     {
         if (!TakesPart(*Actor))
@@ -127,8 +148,13 @@ void ActorMan::Update(float Seconds)
 
         const float Own = Seconds * Actor->GetSpeed();
         Actor->UpdateModel(Own);
-        Actor->CollideWithLevel(Seconds, m_Frame);
-        Actor->ApplyWay();
+
+        if (!Actor->IsMovedByScene())
+        {
+            Actor->CollideWithLevel(Seconds, m_Frame);
+            Actor->ApplyWay();
+        }
+
         Actor->LastUpdate(Own);
     }
 

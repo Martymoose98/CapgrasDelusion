@@ -110,7 +110,11 @@ void SceneMesh::SetWorld(const K_MATH::CMatrix& World)
     memcpy(m_WorldConstants->GetMemory(m_CurrentWorld), &Constants, sizeof(Constants));
     m_World = World;
     SetBox({ &World, 1 });
+    WriteOwnConstants();
+}
 
+void SceneMesh::WriteOwnConstants(void) noexcept
+{
     if (!m_bHasOwnValues)
     {
         return;
@@ -128,14 +132,37 @@ void SceneMesh::SetWorld(const K_MATH::CMatrix& World)
     }
 }
 
-void SceneMesh::SetMaterialValue(const char* Name, std::span<const float> Values) noexcept
+void SceneMesh::ResetMaterialValues(void)
+{
+    for (Level& One : m_Levels)
+    {
+        for (MaterialParameters& Material : One.m_Materials)
+        {
+            for (size_t Index = 0; Index < Material.m_OwnConstants.size(); ++Index)
+            {
+                Material.m_pMaterial->FillConstants(Index, Material.m_OwnConstants[Index].m_Values.data());
+            }
+        }
+    }
+}
+
+void SceneMesh::SetMaterialValue(const char* Name, std::span<const float> Values, const char* MaterialName) noexcept
 {
     const uint32_t Hash = fnd::HashTextPtr(Name).GetHash();
 
     for (Level& One : m_Levels)
     {
-        for (MaterialParameters& Material : One.m_Materials)
+        const std::span<const tpGxMeshHead::MaterialSlot> Slots = One.m_pMesh->GetMeshHead()->GetMaterials();
+
+        for (size_t Slot = 0; Slot < One.m_Materials.size(); ++Slot)
         {
+            MaterialParameters& Material = One.m_Materials[Slot];
+
+            if (MaterialName != nullptr && strcmp(Slots[Slot].m_Name.Get(), MaterialName) != 0)
+            {
+                continue;
+            }
+
             for (size_t Index = 0; Index < Material.m_OwnConstants.size(); ++Index)
             {
                 OwnConstants& Own = Material.m_OwnConstants[Index];
@@ -415,6 +442,13 @@ void SceneMesh::UpdateBones(IMotionBinder& Binder)
     // The world of a moving one is the identity.
     m_WorldBox = K_MATH::MakeBox(Box.GetCorners(), m_World);
     m_Box = K_MATH::MakeOrientedBox(Box, m_World);
+
+    // The places of a moving one are in the bones, so this only counts the versions of its materials. SetWorld does it for a placed one.
+    if (m_Kind == Kind::Moving)
+    {
+        m_CurrentWorld = (m_CurrentWorld + 1) % kWorldCount;
+        WriteOwnConstants();
+    }
 }
 
 SceneMesh::MaterialParameters SceneMesh::CreateParameters(rhi::Device& Device, const IAssetMaterialV2& Material) const
@@ -429,7 +463,7 @@ SceneMesh::MaterialParameters SceneMesh::CreateParameters(rhi::Device& Device, c
         Material.FillConstants(Index, Values.data());
         Result.m_Constants.push_back(CreateConstants(Device, Values.data(), Buffers[Index].m_Size));
 
-        if (m_Kind == Kind::Placed)
+        if (m_Kind == Kind::Placed || m_Kind == Kind::Moving)
         {
             OwnConstants& Own = Result.m_OwnConstants.emplace_back();
             Own.m_Buffer = Device.CreateBuffer({ rhi::BufferFlag_Constant, Buffers[Index].m_Size, kWorldCount });
@@ -849,8 +883,11 @@ void SceneMesh::DrawLevel(rhi::CommandList& Commands, const MeshPassContext& Con
         if (m_Kind == Kind::Placed)
         {
             Set.SetConstants("SystemCbMesh", m_WorldViews[m_CurrentWorld]);
+        }
 
-            for (size_t Index = 0; m_bHasOwnValues && Index < Material->m_pParameters->m_OwnConstants.size(); ++Index)
+        if (m_bHasOwnValues)
+        {
+            for (size_t Index = 0; Index < Material->m_pParameters->m_OwnConstants.size(); ++Index)
             {
                 const char* const Name = Material->m_pMaterial->GetConstantBuffers()[Index].m_Name.m_Text.Get();
                 Set.SetConstants(Name, Material->m_pParameters->m_OwnConstants[Index].m_Views[m_CurrentWorld]);

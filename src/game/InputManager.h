@@ -49,12 +49,24 @@ public:
 
     void SetWalkKeys(const WalkKeys& Value) noexcept { m_WalkKeys = Value; }
 
+    /** @brief The keys for the actions 0x2000012 and 0x2000013; these are the ones of a new system save (0x1403D1E10, read; measured). */
+    struct MenuKeys
+    {
+        tp::hid::KeyCode m_Menu = tp::hid::KeyCode::P;
+        tp::hid::KeyCode m_Map = tp::hid::KeyCode::M;
+    };
+
+    void SetMenuKeys(const MenuKeys& Value) noexcept { m_MenuKeys = Value; }
+
     /** @brief The setting that exchanges A and B, 0x1411FE00E: true in a new system save. */
     void SetDecidesWithA(bool Value) noexcept { m_bDecidesWithA = Value; }
     bool DecidesWithA(void) const noexcept { return m_bDecidesWithA; }
 
     /** @brief 0x140075F30 (read). */
     const MenuInput& GetMenuInput(void) const noexcept { return m_MenuInput; }
+
+    /** @brief Whether the player is with this window and not with another one. */
+    bool IsWindowActive(void) const noexcept { return !m_bWasInactive; }
 
     /** @brief The sticks and buttons of the game itself. Nothing while the window is not the active one. Part of 0x1406BCB40 (read). */
     const PlayerInput& GetPlayerInput(void) const noexcept { return m_PlayerInput; }
@@ -94,6 +106,7 @@ private:
     bool m_bIsPadInUse = false;                                  // 0x14443E48C
     bool m_bDecidesWithA = true;
     WalkKeys m_WalkKeys;
+    MenuKeys m_MenuKeys;
     MenuInput m_MenuInput;                                       // +0x13F8
     PlayerInput m_PlayerInput;
     SkipInput m_SkipInput;

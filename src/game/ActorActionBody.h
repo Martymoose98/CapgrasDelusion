@@ -4,9 +4,12 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <vector>
 
+#include "game/ActionCamera.h"
 #include "game/ActionDamage.h"
 #include "game/ActorActionModel.h"
+#include "game/HitStatus.h"
 #include "game/PlayerInput.h"
 #include "game/PlayerSpec.h"
 #include "game/StateActionBase.h"
@@ -33,6 +36,7 @@ enum class Rate : uint8_t
     TurnAcceleration = 10,
     TurnBraking = 11,
     Gravity = 12,
+    Push = 13, // of the ways that others and actions add
     JumpSpeed = 14,
 };
 
@@ -70,6 +74,26 @@ public:
 
     /** @brief The stick as a state holds it, whatever the action makes of its length. In 0x140590790 (read). */
     void ForceStick(const tp::K_MATH::CVector& Direction) noexcept;
+
+    /** @brief The stick as an action wants it, instead of the player's. In 0x1406BCB40 (read). The command has to stay. */
+    void SetForcedInput(const command::ForceInputDirection* pCommand) noexcept { m_pForcedInput = pCommand; }
+    tp::K_MATH::CVector GetForcedStick(const tp::K_MATH::CVector& Stick) const noexcept;
+
+    /**
+     * @brief 424 and 425: a push that fades, 0x14066DEA0 and 0x140673EB0 (read).
+     * @param Speed metres in a thirtieth of a second. @param Rate the share of it that goes in the same time.
+     */
+    void Push(const tp::K_MATH::CVector& Speed, float Rate, int32_t Group);
+    void RemovePushes(int32_t Group) noexcept; // 422: 0x140670D10 (read)
+    void PushByAction(const command::OuterPower& Command, const tp::K_MATH::CVector& Direction);
+
+    /** @brief A direction by its angle to where the body looks. */
+    tp::K_MATH::CVector GetDirectionAt(float Angle) const noexcept;
+
+    /** @brief The waist of the one that it aims at. Nobody is, here: whoever fights says who. */
+    virtual std::optional<tp::K_MATH::CVector> GetTargetPlace(void) const noexcept { return std::nullopt; }
+
+    ActionCamera& GetActionCamera(void) noexcept { return m_ActionCamera; }
 
     /** @brief The same as the player holds it, before the camera turns it. +0x140 of the controller. */
     void SetRawStick(const StickInput& Stick) noexcept { m_RawStick = Stick; }
@@ -167,6 +191,12 @@ public:
 
     // Fighting.
 
+    /** @brief What a hit may do to it now. */
+    HitStatus& GetHitStatus(void) noexcept { return m_HitStatus; }
+
+    /** @brief Whether a wall has stopped it in this frame. The first byte of +0x62BA0. */
+    bool IsAtWall(void) const noexcept { return m_LastWall.m_bHit; }
+
     /** @brief What its action strikes with now. */
     ActionDamageList& GetHits(void) noexcept { return m_Hits; }
 
@@ -175,15 +205,34 @@ public:
     /** @brief How easily it swings its weapon, 0 to 9. */
     virtual size_t GetSwingLevel(void) const noexcept { return 0; }
 
-    /** @brief 194: a place on it that has a number; its own for one that there is not. */
-    virtual tp::K_MATH::CMatrix GetPartPlace(int32_t /*Number*/) const noexcept { return GetMatrix(); }
-
     /** @brief Whether every blow is the first of a combo. A bit of +0x6B754. */
     virtual bool IsComboForbidden(void) const noexcept { return false; }
 
     /** @brief Whether a button that was pressed waits until it can be used. +0x300 of the controller. */
     virtual void KeepWishes(bool /*Value*/) noexcept {}
     virtual void ForgetWishes(void) noexcept {}
+
+    /** @brief A button as it is asked for: down, gone down in this frame, down for a while now, let go. */
+    struct WishButton
+    {
+        bool m_bHeld = false;
+        bool m_bPressed = false;
+        bool m_bLong = false; // in the one frame in which it becomes that
+        bool m_bReleased = false;
+        float m_Frames = 0.0f;
+    };
+
+    /** @brief 502: all buttons that stand for a wish, as one. 0x1406BA9C0 (read). @param Always not what was kept, but this frame */
+    virtual WishButton GetWishButton(Wish /*Which*/, bool /*Always*/ = false) const noexcept { return {}; }
+
+    /** @brief Whoever it aims at now stays the one, or no longer. */
+    virtual void KeepTarget(bool /*Value*/) noexcept {}
+
+    /** @brief The command's fields have to stay. */
+    virtual void StartTargetTurn(const command::RotateToActionTarget& /*Turn*/) noexcept {}
+
+    /** @brief Whether it is the one whom a blow would turn to. */
+    virtual bool IsAimingAt(const CActor& /*Other*/) const noexcept { return false; }
 
     /** @brief What the state that is on was asked for by. 466: 0x1406BB530 (read). */
     Wish GetCurrentWish(void) const noexcept { return m_pState->GetWish(); }
@@ -206,6 +255,12 @@ public:
     virtual void SetWeaponInHand(bool /*Value*/) noexcept {}
     virtual void MoveWeapon(float /*Seconds*/) noexcept {}
     virtual bool MayDraw(void) const noexcept { return true; }
+
+    /** @brief During this action the weapon hangs on other bones; an empty name stands for the place of the actor. */
+    virtual void SetWeaponBones(const char* /*InHand*/, const char* /*Away*/) {}
+
+    /** @brief Whether it keeps an eye on somebody, whom the player has chosen. 0x1406BFB40 (read). Not built: whom. */
+    virtual bool IsLockedOn(void) const noexcept { return false; }
 
     /** @brief What turns its head, or null. */
     virtual player_neck_controller* GetNeck(void) noexcept { return nullptr; }
@@ -297,6 +352,20 @@ protected:
     void ChangeState(void);
 
 private:
+    /** @brief An entry of the list at +0x5FE20: a CDampNo on its way to nothing. */
+    struct PushEntry
+    {
+        tp::mot::CDampNo<tp::K_MATH::CVector> m_Speed;
+        int32_t m_Group = 0;   // +0x40
+        bool m_bFades = false; // +0x49, in every second step
+    };
+
+    /** @brief 432 and 453: 0x14066F480 and 0x140672C50 (read), but for the flag at +0x48, which nothing here sets. */
+    void AddPushes(float Seconds) noexcept;
+
+    /** @brief What the commands of the action, or of the state, have left behind goes. */
+    void EndActionPushes(command::OuterPower::Scope Scope) noexcept;
+
     static constexpr size_t kRateCount = 15;
 
     /**
@@ -350,7 +419,14 @@ private:
     tp::mot::CDampNo<float> m_SideStep;                          // +0x62AD0, metres to the left
     tp::mot::CDampRad m_LeanTurn;                                // +0x62AF8, the turn that the lean sees
     tp::mot::CDampRad m_Lean;                                    // +0x62B48, radians about the axis ahead
-    CollisionHit m_LastWall;                                     // +0x62BA0
+    CollisionHit m_LastWall;                                     // +0x62BA0, in this frame
+    HitStatus m_HitStatus;                                       // +0x6B708
+
+    /** @brief What commands have left behind, until the action or the state is over. */
+    const command::ForceInputDirection* m_pForcedInput = nullptr;
+    std::vector<PushEntry> m_Pushes;
+    bool m_bEndsPushes[2] = {}; // with the action, with the state
+    ActionCamera m_ActionCamera;
 };
 
 } // namespace snow
