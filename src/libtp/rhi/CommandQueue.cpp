@@ -188,13 +188,14 @@ void CommandQueue::ReplayBatch(void)
 
     const auto Start = std::chrono::steady_clock::now();
 
+    // In retail the frame's first and last list have a command for the times.
+    m_pContext->Begin(m_FrameQuery.Get());
+
     if (m_pTimer != nullptr)
     {
         m_pTimer->StartFrame();
     }
 
-    // In retail the frame's first and last list have a command for the times.
-    m_pContext->Begin(m_FrameQuery.Get());
     m_pContext->End(m_BeginQuery.Get());
 
     for (const RefPtr<CommandList>& List : m_Batch)

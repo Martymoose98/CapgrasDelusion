@@ -60,6 +60,10 @@ public:
     void BeginEvent(const wchar_t* Name);
     void EndEvent(void);
 
+    /** @brief Around a command that waits until the GPU is done with all before it, for the timer. Ours. */
+    void BeginReadBack(void);
+    void EndReadBack(void);
+
     /** @brief Null for none. Ours. */
     void SetTimer(EventTimer* Timer) noexcept { m_pTimer = Timer; }
 

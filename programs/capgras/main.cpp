@@ -20,10 +20,12 @@
 #include "Options.h"
 #include "TextureViewTask.h"
 #include "capgras/Log.h"
+#include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
 #include "game/GameApplication.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
+#include "game/ScriptSounds.h"
 #include "game/TaskSound.h"
 #include "game/TitleScreen.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
@@ -151,6 +153,18 @@ static void ApplyPictureSettings(const Options& Chosen, const GameSaveDataManage
     tp::rs::System::ForceResolution(Chosen.m_ResolutionScale);
 }
 
+/** @brief What scripts ask about the player: the endings of all saves, the language, whose music it is to be. */
+static void ApplyScriptSettings(const Options& Chosen, const GameSaveDataManager& Saves)
+{
+    const SystemSaveData* const pSystem = Saves.GetSystemData();
+    CScriptMan::Settings New;
+    New.m_Language = ChooseLanguage(Chosen, Saves);
+    New.m_Endings = pSystem != nullptr ? pSystem->m_Endings : 0;
+
+    CScriptMan::GetInstance().SetSettings(New);
+    ScriptSounds::GetInstance().SetOtherMusic(pSystem != nullptr && pSystem->m_HasTitleMusic != 0);
+}
+
 /** @brief The save's, but for the ending that the command line asks for, with its music and its 3D scene. */
 static TitleSaveInfo GetTitleInfo(const Options& Chosen, const GameSaveDataManager& Saves)
 {
@@ -180,6 +194,7 @@ public:
         m_Level.SetDetail(Chosen.m_Detail);
         ApplyInputSettings(Saves);
         ApplySoundSettings(Saves);
+        ApplyScriptSettings(Chosen, Saves);
         ApplyPictureSettings(Chosen, Saves);
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
@@ -315,22 +330,35 @@ protected:
     }
 
 private:
-    /** @brief The first half of the frames is for the shaders to be made and for the exposure to settle. */
+    /** @brief The first quarter of the frames is for the shaders to be made and for the exposure to settle, the second for whole frames. */
     void MeasureFrames(uint64_t DrawnFrames)
     {
         tp::rhi::Device& Device = tp::gx::GxRenderSystem::GetInstance().GetDevice();
+        const uint64_t FirstWhole = m_Options.m_FrameCount / 4;
+        const uint64_t FirstTimed = m_Options.m_FrameCount / 2;
 
-        if (!m_bIsMeasuring && !m_bHasMeasured && DrawnFrames >= m_Options.m_FrameCount / 2)
+        if (m_bHasMeasured || DrawnFrames < FirstWhole)
+        {
+            return;
+        }
+
+        if (DrawnFrames < FirstTimed)
+        {
+            m_UsualFrameTimes.push_back(static_cast<double>(Device.GetGpuTimeUs()));
+        }
+        else if (!m_bIsMeasuring)
         {
             m_bIsMeasuring = m_Timer.Initialize(Device);
-            Device.SetEventTimer(&m_Timer);
+            m_bHasMeasured = !m_bIsMeasuring;
+            m_bTimesFailed = !m_bIsMeasuring;
+            Device.SetEventTimer(m_bIsMeasuring ? &m_Timer : nullptr);
         }
-        else if (m_bIsMeasuring && DrawnFrames >= m_Options.m_FrameCount)
+        else if (DrawnFrames >= m_Options.m_FrameCount)
         {
             Device.SetEventTimer(nullptr);
-            m_bIsMeasuring = false;
             m_bHasMeasured = true;
-            m_bTimesFailed = !WriteGpuTimes(m_Timer, m_Options.m_GpuTimesPath.c_str());
+            m_bTimesFailed = !WriteGpuTimes(m_Timer, m_UsualFrameTimes, m_Options.m_GpuTimesPath.c_str());
+            m_Timer = {}; // before the device is gone
         }
     }
 
@@ -340,6 +368,7 @@ private:
     LevelViewTask m_Level;
     TitleScreen m_Title;
     tp::rhi::EventTimer m_Timer;
+    std::vector<double> m_UsualFrameTimes; // microseconds
     bool m_bIsMeasuring = false;
     bool m_bHasMeasured = false;
     bool m_bTimesFailed = false;

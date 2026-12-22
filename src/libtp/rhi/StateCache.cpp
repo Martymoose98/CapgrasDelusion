@@ -49,6 +49,22 @@ void StateCache::EndEvent(void)
     m_pAnnotation->EndEvent();
 }
 
+void StateCache::BeginReadBack(void)
+{
+    if (m_pTimer != nullptr)
+    {
+        m_pTimer->BeginPause();
+    }
+}
+
+void StateCache::EndReadBack(void)
+{
+    if (m_pTimer != nullptr)
+    {
+        m_pTimer->EndPause();
+    }
+}
+
 // ---- What the commands set -----------------------------------------------------------------------------------------
 
 void StateCache::SetRenderTargets(std::span<ID3D11RenderTargetView* const> Targets, ID3D11DepthStencilView* Depth)

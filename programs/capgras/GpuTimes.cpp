@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <vector>
 
 #include "capgras/Log.h"
 
@@ -42,7 +41,7 @@ static void WriteRanges(FILE* File, const std::vector<tp::rhi::EventTimer::Range
     }
 }
 
-bool WriteGpuTimes(const tp::rhi::EventTimer& Timer, const char* Path)
+bool WriteGpuTimes(const tp::rhi::EventTimer& Timer, const std::vector<double>& UsualFrameTimes, const char* Path)
 {
     FILE* File = nullptr;
 
@@ -55,6 +54,9 @@ bool WriteGpuTimes(const tp::rhi::EventTimer& Timer, const char* Path)
     fprintf(File, "depth,name,calls,median_ms,p95_ms\n");
     WriteLine(File, 0, L"frame", 1, Timer.GetFrameTimes());
     WriteLine(File, 0, L"replay on the CPU", 1, Timer.GetReplayTimes());
+    WriteLine(File, 0, L"head start of the replay", 1, Timer.GetHeadStartTimes());
+    WriteLine(File, 0, L"readbacks and what follows them", 1, Timer.GetPauseTimes());
+    WriteLine(File, 0, L"frame as it runs without a timer", 1, UsualFrameTimes);
     WriteRanges(File, Timer.GetRanges(), tp::rhi::EventTimer::kNoParent);
     fclose(File);
     capgras::Log("the GPU's times of %zu frames have been written", Timer.GetFrameTimes().size());

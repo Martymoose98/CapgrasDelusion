@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/ActionTargets.h"
 #include "game/ActorMan.h"
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
@@ -129,6 +130,13 @@ void CGameTask::Update(float DeltaSeconds)
     case Step::MapLeft:
         capgras::NotBuilt(0x14070D9B0, "CGameTask::Update: all of a frame of the game but its actors");
         Players.SetInput(m_PlayerInput);
+
+        // Retail's player does this in 0x1406B3280 (read), and not while it does something that must not be interrupted.
+        if (m_PlayerInput.m_bUsePressed && ActionTargets::GetInstance().Press())
+        {
+            capgras::Log("the player uses what is there");
+        }
+
         UpdateActors(DeltaSeconds);
         SnowEffectMan::GetInstance().Update(DeltaSeconds);
         UpdateCamera(DeltaSeconds);
