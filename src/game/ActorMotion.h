@@ -40,6 +40,15 @@ public:
     /** @brief The model somewhere else, as it is. Ours: retail writes the place into the manager. */
     void MoveTo(const tp::K_MATH::CMatrix& Place);
 
+    /** @brief Null until there is one. */
+    const tp::mot::Cjf* GetSkeleton(void) const noexcept;
+
+    /** @brief A bone of the skeleton in the world, as the pose has it now. */
+    tp::K_MATH::CMatrix GetBoneMatrix(int32_t Bone) const noexcept;
+
+    /** @brief The matrix of a bone in its parent, to be changed; null for a bone that there is not. */
+    tp::K_MATH::CMatrix* ChangeLocalMatrix(int32_t Bone) noexcept;
+
     /** @brief The one of the two managers that moves the model; the other one is null. */
     tp::mot::CMotionManagerBase* GetManager(void) const noexcept { return m_Manager.get(); }
     CModelMotionManager* GetOldManager(void) const noexcept { return m_OldManager.get(); }

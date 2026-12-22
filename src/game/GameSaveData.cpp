@@ -19,7 +19,8 @@ void GameSaveData::Reset(void) noexcept
     m_Entrance = 1;
     strcpy_s(m_PlayerName, "NIER");
     std::fill(std::begin(m_Unread4C), std::end(m_Unread4C), kHundred);
-    std::fill(std::begin(m_Unread8C), std::end(m_Unread8C), kNone);
+    std::fill(std::begin(m_WeaponsOfKinds), std::end(m_WeaponsOfKinds), kNone);
+    m_Unread9C = kNone;
     std::copy(std::begin(kFirstMagicSlots), std::end(kFirstMagicSlots), m_MagicSlots);
 
     std::fill(std::begin(m_Unread420), std::end(m_Unread420), kNone);

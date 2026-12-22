@@ -66,6 +66,55 @@ struct CallListByWeaponKind
     tp::fnd::RelPtr<char> m_Lists[kWeapons];
 };
 
+/** @brief By the very weapon that is chosen, and another list for all that are not named. 0x140679CA0 and 0x14069A700 (read). */
+struct CallListByWeaponNumber
+{
+    static constexpr uint32_t kType = 23;
+
+    struct Entry
+    {
+        tp::fnd::RelPtr<char> m_List;
+        int32_t m_Weapon;
+    };
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Default;
+    uint32_t m_Count;
+    tp::fnd::RelPtr<Entry> m_Entries;
+};
+
+/** @brief By whether there is a fight: none, one, or one with a boss (inferred). 0x140678D50 (read). */
+struct CallListByBattle
+{
+    static constexpr uint32_t kType = 26;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_None;
+    tp::fnd::RelPtr<char> m_Battle;
+    tp::fnd::RelPtr<char> m_OtherBattle;
+};
+
+/** @brief By whether the weapon may be drawn and put away by itself; a script may forbid it. 0x140678EF0 (read). */
+struct CallListByMayDraw
+{
+    static constexpr uint32_t kType = 27;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_MayDraw;
+    tp::fnd::RelPtr<char> m_MayNot;
+};
+
+/** @brief By how long the character has stood, walked or run like now, while it does nothing else. 0x140678C70 (read). */
+struct CallListByModeTime
+{
+    static constexpr uint32_t kType = 29;
+
+    uint32_t m_Type;
+    float m_Seconds;
+    tp::fnd::RelPtr<char> m_Later;
+    tp::fnd::RelPtr<char> m_Before;
+};
+
 /** @brief 0x140679BA0 (read). */
 struct CallListByArmed
 {
@@ -161,6 +210,19 @@ struct ReserveCallCommandList
     tp::fnd::RelPtr<char> m_List;
     uint8_t m_bReplace;
     Scope m_Scope;
+};
+
+/** @brief Plays one of three motions, by the weapon that is chosen. 0x14067C960 (read). */
+struct PlayMotionByWeaponKind
+{
+    static constexpr uint32_t kType = 53;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Motions[CallListByWeaponKind::kWeapons];
+    float m_StartFrame;
+    float m_BlendFrames;
+    float m_BlendCurve;
+    uint8_t m_Loop;
 };
 
 /** @brief Plays one of four motions, by the weapon in the hand. 0x14067CAE0, 0x14069BBF0 and 0x140677870 (read). */
@@ -292,6 +354,27 @@ struct ForceMoveType
     uint8_t m_MoveType; // a MoveSetting
 };
 
+/** @brief Whether the head may turn during the action. Class name from RTTI; 0x14067D160 (read). */
+struct NeckRotationActive
+{
+    static constexpr uint32_t kType = 114;
+
+    uint32_t m_Type;
+    uint8_t m_bActive;
+    uint8_t m_bAtOnce;
+    uint8_t m_Scope;
+};
+
+/** @brief How fast it turns. Class name from RTTI; 0x14067D240 (read). */
+struct NeckRotationSpeedRate
+{
+    static constexpr uint32_t kType = 115;
+
+    uint32_t m_Type;
+    float m_Rate;
+    uint8_t m_Scope;
+};
+
 /** @brief Raises one of many flags. 0x14067C380 and 0x14069AAB0 (read). */
 struct RaiseFlag
 {
@@ -306,11 +389,17 @@ struct RaiseFlag
         Flag_StopRise = 44,
         Flag_MayJump = 45,
         Flag_MayNotJump = 46, // until the action is over
+        Flag_Draws = 73,      // the action draws the weapon, also when it is cut short
+        Flag_PutsAway = 74,   // the same for putting it away
+        Flag_WeaponInHand = 75,
+        Flag_WeaponAway = 76,
+        Flag_MoveWeapon = 77, // from where it is, within m_Value seconds
     };
 
     uint32_t m_Type;
     uint8_t m_Flag;
     int32_t m_Scope;
+    float m_Value;
 };
 
 } // namespace command

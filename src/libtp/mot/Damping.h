@@ -102,4 +102,53 @@ public:
     T m_Goal = {};           // +0x24
 };
 
+/** @brief The same, but slowly at both ends, along an arc tangent. Class name from RTTI (vtable 0x140AE1C08, step 0x14010FBD0, read). */
+template <typename T>
+class CAtanNoSec
+{
+public:
+    /** @param Sharpness from 0 for an even speed to 1. Inlined in 0x140125C10 (read). */
+    void Start(const T& From, const T& Goal, float Seconds, float Sharpness) noexcept
+    {
+        static constexpr float kSharpest = 16.0f; // 0x140ABDC40
+        static constexpr float kEvenest = 0.01f;  // 0x140D4F030
+
+        m_Start = Seconds > 0.0f ? From : Goal;
+        m_Goal = Goal;
+        m_Value = m_Start;
+        m_Time = 0.0f;
+        m_Duration = std::max(Seconds, 0.0f);
+        m_Sharpness = std::clamp(Sharpness * kSharpest, kEvenest, kSharpest);
+    }
+
+    void Step(float Seconds) noexcept
+    {
+        static constexpr float kMiddle = 0.5f;
+
+        if (m_Time >= m_Duration)
+        {
+            return;
+        }
+
+        m_Time = std::min(m_Time + Seconds, m_Duration);
+
+        if (m_Time >= m_Duration)
+        {
+            m_Value = m_Goal;
+            return;
+        }
+
+        const float End = atanf(m_Sharpness * kMiddle);
+        const float Share = (atanf((m_Time / m_Duration - kMiddle) * m_Sharpness) + End) * (kMiddle / End);
+        m_Value = (m_Goal - m_Start) * Share + m_Start;
+    }
+
+    T m_Value = {};           // +0x10
+    float m_Time = 0.0f;      // +0x18
+    float m_Duration = 0.0f;  // +0x1C
+    T m_Start = {};           // +0x20
+    T m_Goal = {};            // +0x24
+    float m_Sharpness = 1.0f; // +0x28
+};
+
 } // namespace tp::mot

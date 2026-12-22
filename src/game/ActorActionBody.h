@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
 #include "game/ActorActionModel.h"
 #include "game/PlayerSpec.h"
@@ -9,6 +10,8 @@
 
 namespace snow
 {
+
+class player_neck_controller;
 
 /** @brief What a factor is for. Retail's numbers, by the functions that ask for them (0x140670A40, read). */
 enum class Rate : uint8_t
@@ -99,6 +102,19 @@ public:
     virtual uint8_t GetPlayerNumber(void) const noexcept { return 0; }
     virtual uint8_t GetWeaponInHand(void) const noexcept { return 0; }
 
+    /** @brief The kind of the weapon that is chosen, in the hand or not: a WeaponKind. */
+    virtual uint8_t GetWeaponKind(void) const noexcept { return 0; }
+
+    virtual void SetWeaponInHand(bool /*Value*/) noexcept {}
+    virtual void MoveWeapon(float /*Seconds*/) noexcept {}
+    virtual bool MayDraw(void) const noexcept { return true; }
+
+    /** @brief What turns its head, or null. */
+    virtual player_neck_controller* GetNeck(void) noexcept { return nullptr; }
+
+    /** @brief The action draws the weapon or puts it away: if it is cut short, that is done at once. 0x1405542B0 (read). */
+    void SetWeaponAfterAction(const std::optional<bool>& InHand) noexcept { m_WeaponAfterAction = InHand; }
+
     /** @brief The part of a factor that belongs to the action. 0x140676460 (read). */
     void SetRate(Rate Which, float Value) noexcept { m_Rates[static_cast<size_t>(Which)] = Value; }
     float GetRate(Rate Which) const noexcept { return m_Rates[static_cast<size_t>(Which)]; }
@@ -179,6 +195,7 @@ private:
     SpeedDirection m_AirDirection = SpeedDirection::OfStage;     // +0x5FDC3
     bool m_bBrakesAtOnce = false;                                // +0x60780
     bool m_bMayJump = true;                                      // +0x16068, the other way round
+    std::optional<bool> m_WeaponAfterAction;                     // +0xC34 of the flags that the action has raised
     float m_TurnStep = 0.0f;                                     // +0x5FDE4, of this frame
     float m_TurnSpeed = 0.0f;                                    // +0x5FE00
     float m_AngleToGo = 0.0f;                                    // +0x5FE08

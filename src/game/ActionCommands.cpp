@@ -1,10 +1,14 @@
 #include "game/ActionCommands.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <span>
 
 #include "capgras/Log.h"
 #include "game/ActorActionBody.h"
+#include "game/PlayerNeckController.h"
+#include "game/WeaponMan.h"
 
 namespace snow
 {
@@ -35,10 +39,41 @@ static void CallForPlayer(ActionCommandExecutorBase& Executor, const ActionComma
     }
 }
 
-/** @brief Not built: the choice of weapons, so it is always the first kind, the swords. */
 static void CallForWeaponKind(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
-    Executor.Call(Command.As<command::CallListByWeaponKind>().m_Lists[0].Get());
+    if (const uint8_t Kind = GetActor(Executor).GetWeaponKind(); Kind < command::CallListByWeaponKind::kWeapons)
+    {
+        Executor.Call(Command.As<command::CallListByWeaponKind>().m_Lists[Kind].Get());
+    }
+}
+
+static void CallForWeaponNumber(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Lists = Command.As<command::CallListByWeaponNumber>();
+    const std::span<const command::CallListByWeaponNumber::Entry> Entries(Lists.m_Entries.Get(), Lists.m_Count);
+    const auto Found =
+        std::find_if(Entries.begin(), Entries.end(), [](const auto& Entry) { return Entry.m_Weapon == WeaponMan::GetChosen(); });
+
+    Executor.Call(Found != Entries.end() ? Found->m_List.Get() : Lists.m_Default.Get());
+}
+
+/** @brief Nobody fights yet: 0x14065D5C0 is not built. */
+static void CallForBattle(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    Executor.Call(Command.As<command::CallListByBattle>().m_None.Get());
+}
+
+/** @brief Not built: what a fight, an event and a load on the shoulders say to it (0x1406BF9C0). */
+static void CallForMayDraw(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Lists = Command.As<command::CallListByMayDraw>();
+    Executor.Call(GetActor(Executor).MayDraw() ? Lists.m_MayDraw.Get() : Lists.m_MayNot.Get());
+}
+
+static void CallForModeTime(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Lists = Command.As<command::CallListByModeTime>();
+    Executor.Call(GetActor(Executor).GetController().m_ModeTime >= Lists.m_Seconds ? Lists.m_Later.Get() : Lists.m_Before.Get());
 }
 
 static void CallForArmed(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
@@ -137,6 +172,34 @@ static void PlayMotion(ActionCommandExecutorBase& Executor, const ActionCommand&
     Actor.PlayActionMotion(Motion.m_Motions[Actor.GetWeaponInHand()].Get(), Motion.m_StartFrame, Motion.m_BlendFrames, Motion.m_BlendCurve);
 }
 
+static void PlayMotionOfKind(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Motion = Command.As<command::PlayMotionByWeaponKind>();
+    ActorActionBody& Actor = GetActor(Executor);
+
+    if (const uint8_t Kind = Actor.GetWeaponKind(); Kind < command::CallListByWeaponKind::kWeapons)
+    {
+        Actor.PlayActionMotion(Motion.m_Motions[Kind].Get(), Motion.m_StartFrame, Motion.m_BlendFrames, Motion.m_BlendCurve);
+    }
+}
+
+static void SetNeckActive(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    if (player_neck_controller* const pNeck = GetActor(Executor).GetNeck())
+    {
+        const auto& Neck = Command.As<command::NeckRotationActive>();
+        pNeck->SetActive(player_neck_controller::Switch::Action, Neck.m_bActive != 0, Neck.m_bAtOnce != 0);
+    }
+}
+
+static void SetNeckSpeed(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    if (player_neck_controller* const pNeck = GetActor(Executor).GetNeck())
+    {
+        pNeck->SetSpeed(Command.As<command::NeckRotationSpeedRate>().m_Rate);
+    }
+}
+
 static void SetMotionSpeed(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
     GetActor(Executor).GetMotionWork().SetSpeed(Command.As<command::MotionSpeed>().m_Speed);
@@ -172,7 +235,10 @@ static void WaitForFrame(ActionCommandExecutorBase& Executor, const ActionComman
 
 static void WaitForFrameByWeaponKind(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
-    WaitUntilFrame(Executor, Command.As<command::WaitForFrameByWeaponKind>().m_Frames[0]);
+    if (const uint8_t Kind = GetActor(Executor).GetWeaponKind(); Kind < command::CallListByWeaponKind::kWeapons)
+    {
+        WaitUntilFrame(Executor, Command.As<command::WaitForFrameByWeaponKind>().m_Frames[Kind]);
+    }
 }
 
 static void WaitForMotionEnd(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
@@ -269,6 +335,21 @@ static void RaiseFlag(ActionCommandExecutorBase& Executor, const ActionCommand& 
         Actor.SetMayJump(false);
         break;
 
+    case Flags::Flag_Draws:
+    case Flags::Flag_PutsAway:
+        Actor.SetWeaponAfterAction(Flag == Flags::Flag_Draws);
+        break;
+
+    case Flags::Flag_WeaponInHand:
+    case Flags::Flag_WeaponAway:
+        Actor.SetWeaponInHand(Flag == Flags::Flag_WeaponInHand);
+        Actor.SetWeaponAfterAction(std::nullopt);
+        break;
+
+    case Flags::Flag_MoveWeapon:
+        Actor.MoveWeapon(Command.As<Flags>().m_Value);
+        break;
+
     default:
         Actor.SetFlag(Flag, true);
 
@@ -289,7 +370,6 @@ static void DoNothing(ActionCommandExecutorBase&, const ActionCommand&)
 }
 
 // The words in brackets are the classes that the commands leave behind, from RTTI.
-static constexpr char kWeaponState[] = "actions that put the weapon away";
 static constexpr char kMagicSpeed[] = "slower motions while magic is held (MotionSpeedOnMagicCharge)";
 static constexpr char kInputDirection[] = "actions that hold the stick's direction (ForceInputDirection)";
 static constexpr char kCancel[] = "what may cut an action short, beside walking (ActionCancel)";
@@ -311,6 +391,10 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::WaitTime::kType] = &WaitTime;
     Handlers[command::CallListByPlayer::kType] = &CallForPlayer;
     Handlers[command::CallListByWeaponKind::kType] = &CallForWeaponKind;
+    Handlers[command::CallListByWeaponNumber::kType] = &CallForWeaponNumber;
+    Handlers[command::CallListByBattle::kType] = &CallForBattle;
+    Handlers[command::CallListByMayDraw::kType] = &CallForMayDraw;
+    Handlers[command::CallListByModeTime::kType] = &CallForModeTime;
     Handlers[command::CallListByArmed::kType] = &CallForArmed;
     Handlers[command::CallListByWeapon::kType] = &CallForWeapon;
     Handlers[command::CallListByDirection::kType] = &CallForDirection;
@@ -321,6 +405,9 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::ReserveCallCommandList::kType] = &LeaveMessage;
     Handlers[command::ReserveCallCommandList::kTypeForNextState] = &LeaveMessage;
     Handlers[command::PlayMotionByWeapon::kType] = &PlayMotion;
+    Handlers[command::PlayMotionByWeaponKind::kType] = &PlayMotionOfKind;
+    Handlers[command::NeckRotationActive::kType] = &SetNeckActive;
+    Handlers[command::NeckRotationSpeedRate::kType] = &SetNeckSpeed;
     Handlers[command::MotionSpeed::kType] = &SetMotionSpeed;
     Handlers[command::SetBlends::kType] = &SetBlends;
     Handlers[command::WaitForFrame::kType] = &WaitForFrame;
@@ -334,7 +421,6 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::RaiseFlag::kType] = &RaiseFlag;
 
     // What standing, walking and jumping ask for beside. The numbers are the types.
-    Handlers[27] = &DoNothing<0x140678EF0, kWeaponState>;
     Handlers[59] = &DoNothing<0x14067CED0, kMagicSpeed>;
     Handlers[87] = &DoNothing<0x14067BA10, kInputDirection>;
     Handlers[105] = &DoNothing<0x140677BD0, kCancel>;
