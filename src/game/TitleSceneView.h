@@ -39,7 +39,7 @@ public:
 
 private:
     /** @brief Takes over what has moved, and returns everything that is seen. */
-    std::vector<const tp::gx::SceneMesh*> Update(const tp::rs::SceneCamera& Camera, float Aspect);
+    std::vector<tp::gx::SceneMesh*> Update(const tp::rs::SceneCamera& Camera, float Aspect);
 
     const TitleScene* m_pScene = nullptr;
     tp::rs::System m_Renderer;

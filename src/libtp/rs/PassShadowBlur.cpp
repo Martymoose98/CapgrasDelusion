@@ -48,9 +48,6 @@ bool PassShadowBlur::CreateTargets(rhi::Device& Device, uint32_t Width, uint32_t
 {
     static constexpr auto kFormat = static_cast<rhi::Format>(18); // in 0x1408C81F0 (read)
 
-    m_Width = Width;
-    m_Height = Height;
-
     if (!m_Mask.Initialize(Device, "ShadowProjection", kFormat, Width, Height) ||
         !m_Smoothed.Initialize(Device, "ShadowBlurCs", kFormat, Width, Height))
     {
@@ -66,10 +63,10 @@ bool PassShadowBlur::CreateTargets(rhi::Device& Device, uint32_t Width, uint32_t
 void PassShadowBlur::Record(rhi::CommandList& Commands, rhi::Device& Device, const PassShadow& Shadows, const Inputs& Sources,
                             const ShadowBlurSettings& Wanted, uint32_t FrameSlot)
 {
-    const float Width = static_cast<float>(m_Width);
-    const float Height = static_cast<float>(m_Height);
+    const float Width = static_cast<float>(Sources.m_Size.m_Width);
+    const float Height = static_cast<float>(Sources.m_Size.m_Height);
     const D3D11_VIEWPORT Viewport = { 0.0f, 0.0f, Width, Height, 0.0f, 1.0f };
-    const D3D11_RECT Scissor = { 0, 0, static_cast<LONG>(m_Width), static_cast<LONG>(m_Height) };
+    const D3D11_RECT Scissor = { 0, 0, static_cast<LONG>(Sources.m_Size.m_Width), static_cast<LONG>(Sources.m_Size.m_Height) };
 
     const gx::GxCentral& Central = gx::GxCentral::GetInstance();
     const ScreenProgram& Projection = m_Projections[std::min<size_t>(Shadows.GetCascadeCount(), kMaxCascades)];
@@ -113,7 +110,7 @@ void PassShadowBlur::Record(rhi::CommandList& Commands, rhi::Device& Device, con
     Commands.EndRenderPass();
 
     Commands.BeginEvent(L"ShadowBlurCs");
-    m_Smoothing.Dispatch(Commands, *Smooth, m_Width, m_Height);
+    m_Smoothing.Dispatch(Commands, *Smooth, Sources.m_Size.m_Width, Sources.m_Size.m_Height);
     Commands.EndEvent();
 }
 

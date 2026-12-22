@@ -141,7 +141,7 @@ void PassEffectParticle::UpdateConstants(const Inputs& Sources, uint32_t FrameSl
     Constants.m_ZAlphaDepth = Sources.m_Far / kSoftDistance;
     Constants.m_ZFar = Sources.m_Far;
     std::fill(std::begin(Constants.m_ScreenSize), std::end(Constants.m_ScreenSize), 1.0f);
-    std::fill(std::begin(Constants.m_DynamicResolutionScale), std::end(Constants.m_DynamicResolutionScale), 1.0f);
+    std::copy(std::begin(Sources.m_Resolution.m_Downscale), std::end(Sources.m_Resolution.m_Downscale), Constants.m_DynamicResolutionScale);
 
     memcpy(m_Constants->GetMemory(FrameSlot), &Constants, sizeof(Constants));
 }

@@ -35,15 +35,6 @@ struct StageFogs
         float m_MaxOpacity;
     };
 
-    /** @brief For tp::rs::PassVolumeFog, by the place; not taken apart. */
-    struct VolumeFog
-    {
-        float m_Color[4];
-        float m_Unknown10[4];
-        uint8_t m_bEnabled;
-        uint8_t m_Filler21[3];
-    };
-
     struct SkyTextureFog
     {
         float m_StartDistance;
@@ -73,7 +64,7 @@ struct StageFogs
     uint8_t m_bHeightFog; // nothing was found that reads it, either
     uint8_t m_bHeightLayers[tp::gx::SceneHeightFog::kLayerCount];
     uint8_t m_Filler77;
-    VolumeFog m_VolumeFog;
+    tp::gx::VolumeFogSetting m_VolumeFog;
     SkyTextureFog m_SkyTextureFog;
     CubemapFog m_CubemapFog;
 };

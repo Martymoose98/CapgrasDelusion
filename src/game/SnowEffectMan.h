@@ -39,6 +39,9 @@ public:
     /** @brief Starts what is not started yet of a group; the scripts do that. 0x140357CF0 (read). */
     void StartGroup(uint32_t Group);
 
+    /** @brief A group's effects bear nothing more and fade; it can be started again at once. 0x140359720 and 0x1408374B0 (read). */
+    void StopGroup(uint32_t Group);
+
     /**
      * @brief Starts an effect of the PACK by its name, once the PACK is there. The end of 0x1403573E0 (read), which first looks the name up
      * by a number of the tables in param/effect/effect_number_table.
@@ -74,7 +77,8 @@ private:
     struct Item
     {
         const LevelEffect* m_pRecord = nullptr;
-        bool m_bIsStarted = false; // +0x0C
+        tp::effect_lib::CEffectHandle m_Effect; // +0x08
+        bool m_bIsStarted = false;              // +0x0C
     };
 
     SnowEffectMan(void) = default;

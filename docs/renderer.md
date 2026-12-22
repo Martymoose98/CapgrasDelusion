@@ -133,7 +133,38 @@ Notes:
   Field, Transparent, Effect Particle, Copy For Distortion, Effect Distortion, Post Effect, Tanda, Glitch Noise,
   Composite, "OEFT" (sic). The `PerfTags_*` strings (0x140ce4268..) are the same list.
 
-### 2.4 The pass interface (`tp::rs::RenderPass`, vtable 0x140ce4a80, 14 slots)
+### 2.4 What is left out before anything is drawn
+
+Read; what is worked out was compared with retail's own code in an emulator on 5,000 random meshes, cameras and maps, without a difference
+(measured). Ours is `src/libtp/gx/SceneCulling.h` and `SceneMesh::Cull`.
+
+**Every view has a number, which is a bit in the masks of a node, of a part of a mesh and of a place of a mesh that is drawn many times:**
+
+| bit | view | what clears it |
+|---|---|---|
+| 0 | the camera | a part that only throws a shadow |
+| 1 to 4 | the maps of the sun's shadows, the nearest first (0x1408B58B0) | a mesh that throws none, by its record in the level |
+| 6 | the maps of the lamps (0x1408B5E00) | a stand-in for shadows, and any part that a script has switched, on or off (0x1403D0B70) |
+
+A mesh that is drawn many times has room for four views only (0x14061CA20): it throws no shadow into a lamp's map, nor into the fourth of
+the sun's.
+
+**In this order** (0x1407D1880, 0x1407D5C30 for a mesh at one place, 0x140868010 for each of many):
+
+1. All eight corners are in one of up to 64 clip boxes ([formats/levels.md](formats/levels.md)): gone for every view.
+2. It is too small on the screen: gone. The formula is in [formats/meshes_materials.md](formats/meshes_materials.md).
+3. The sphere round its box, then the turned box itself, are outside one of six planes: gone.
+4. For the camera, its level of detail. A mesh at one place keeps that level in the shadow maps; each of many places chooses for itself.
+5. A mesh that is a piece of a level (bit 16 of its head) and has no skin: the same for each of its parts (0x1407D62A0).
+
+**The maps of the sun** are looked at in the space of the camera and with its projection, only the planes are their own (0x1408B58B0,
+0x1408B6E90). So a mesh that is too small for the camera has no shadow either. The maps are laid over the box round everything that throws a
+shadow, not round everything (0x1408BF260).
+
+**The places in sight** of a mesh that is drawn many times go into a list per view and level of detail, the farthest first (0x1408698E0,
+0x140867D20): the buffer `inst_idx`, which shaders know as `SystemBuffInstanceIndex`.
+
+### 2.5 The pass interface (`tp::rs::RenderPass`, vtable 0x140ce4a80, 14 slots)
 
 | Slot | Name given | Base | Meaning (read unless marked) |
 |---|---|---|---|
@@ -333,7 +364,8 @@ keyed by a 64-bit value (measured: RTTI `MapBase<unsigned __int64, PipelineState
 
 Slot 0 deleting destructor 0x1407a9d10; 13-15 return the queue (+0xA0); 16-21 return members (+0x258, +0x260,
 +0x268, +0x280); 24 ExecuteCommandList, 25 Signal, 26 Wait, 27 KickQueue_maybe 0x1407aa270, 28 WaitIdle_maybe 0x1407aaf80,
-29 / 30 the queue's two GPU timestamps (+0x768 / +0x770) that feed dynamic resolution. The rest is not read.
+29 / 30 the queue's two GPU timestamps (+0x768 / +0x770) that feed dynamic resolution: a command in the frame's first list and one in its last
+end two queries, and the second one waits right there, on the thread that replays, until both have an answer (0x1407A6D20, 0x1407A02C0). The rest is not read.
 
 ---
 
@@ -384,7 +416,21 @@ What uses the id is not read.
   +0x20 (`sub_140897170`). Disabled, both are 1.0. Shaders see it through the **CbDynamicResolution** constant buffer
   (string bound by Decal, FurBlur, SSR, sky, volume fog, pseudo light; measured).
 - **Limits**: 0.75 .. 1.0 of the output resolution by default; debug globals (0x1451a770a / 0x1451a7721) can force 0.75
-  or 1.0 (read). Who writes the settings at run time (`System` slot 26 region 0x1407eaca5) is not read.
+  or 1.0 (read).
+- **It is an option of the player's**, off in a fresh save: byte +0xF9 of the system data. `SystemSaveData::Apply` 0x1403B3E30 hands it to System's slot 37,
+  0x1407EAC20, with 0.75, 1 and 60 (read).
+- **What it means for the passes** (read): the targets keep their size, and the scene fills their upper left corner. Passes that draw into the lit scene, the
+  G-buffer or the depth set the smaller viewport with 0x140906DC0; compute passes get the smaller size in their constants and dispatch as many groups fewer;
+  shaders that look things up by a place on the screen multiply it with `dr_downscale`. Targets of a pass's own, a half or a quarter in size, are always filled.
+- **Back to the whole size**: `TaaPass` reads the colours from the corner and writes the whole picture. In front of it `DepthUpsamplePass` 0x140901DA0 does the
+  same for the depth. With the TAA off nothing would bring the colours back.
+- **Water and glass look in the wrong place while the scene is smaller.** Their shaders divide the pixel's place by `gScreenSize` and multiply it with
+  `dr_downscale`, so the first has to be the size that is drawn. Retail writes the whole size (0x1407EE51B, read), and so do we: at 0.75 the sea of
+  `a_seaside_town_01` is a tenth too dark below the horizon, and with the drawn size in its place it is not (measured with ours).
+- Two passes do not know about it: `PassSsaoCompute` works out its places as if the corner were everything, and the first half of `PassFurBlur` looks into the
+  G-buffer in the wrong place (read in the shaders and the constants). `edge_stretch_*`, which are in the PACK, are for this as well, but nothing names them.
+
+In C++: `src/libtp/rs/DynamicResolution.*`, `src/libtp/gx/DepthUpsamplePass.*`, `System::UpdateResolutionScale`; `--resolution 0.75` holds it at one scale.
 
 ---
 
@@ -570,6 +616,7 @@ copy of the picture. Who gets into the buffer, and in which order: [effects.md](
 | 6 | R32_FLOAT | full | linear depth |
 | 8, 9 | R16G16B16A16_FLOAT | full | 9 is the copy of the picture for distortion |
 | 10 | **R10G10B10A2_UNORM** | full | the finished picture, linear, with the UI on it |
+| 17 | as 2 | a quarter | the sky alone; materials read it as `texSky` |
 | 18 | R16G16_FLOAT | by a factor, System +0x51B0 | |
 | 19 | R16G16_FLOAT | half | |
 | 20, 21, 23 | R16G16B16A16_FLOAT | half | |
@@ -707,17 +754,57 @@ the sun as well.
 |---|---|
 | fog | way = (distance - start) / (end - start); covers way, 1 - e^(-density way) or 1 - e^(-(density way)^2), by its mode; nothing beyond the clip distance. Its colour is light, already exposed |
 | height fog, two layers | the density halves in 1000 / falloff metres of height and is constant below its height (the second layer: from the sky down); covered = 1 - 2^-(what lies along the ray), at most the greatest opacity. Shader and mixing both multiply the colour with what is covered |
-| the sky's picture | a blurred quarter of what `PassTextureSky` has drawn |
+| the sky's picture | the colour of what `PassTextureSky` keeps, a quarter in size, halved twice and blurred (0x1408B0370), and looked at in five places. As the fog, but its straight mode is multiplied with the density |
 | a cube map | over the sky, too |
 
-- `PassDistortionTransparent` gets no fogs either. Ours tells the materials nothing of the two fogs with a picture as long as the picture is missing.
+- `PassDistortionTransparent` gets no fogs either. Ours tells the materials nothing of a fog whose picture is missing: that of a cube map, which nothing loads yet, or of a sky that is not there.
+- **The height fog has no end below**: only the density at the camera is held at the one of its height, not that along the ray. A deep sea floor is
+  covered completely; the game shows it only through water.
 - With a fog and a height fog, one shader does both; the result is the same as one after the other (computed).
 - **The switches of the fog and of the height fog do nothing**: the nodes are made visible once (0x140072E40), and only copies read the switches (0x1400FF5DC, 0x140369DA0;
   read, that there is no other reader is inferred). 39 of the 76 stages have the fog's switch off (measured). The first layer of the height fog is on in 74 stages.
 - `System`'s slot 20, 0x1407E5B60, hands seven things to materials that apply the fogs themselves: which fogs there are, the same with none for
   `rs_fresnel_distortion`, the constants of the four, and the cube map (read).
 
-In C++: `src/libtp/rs/PassSsao*`, `PassSSAOComposite.*`, `PassSsr*`, `PassFog.*`, `FogConstants.*`, `src/game/StageFogs.*`.
+### 9.4 Bombs
+
+`PassBombCylinder` 0x1408B1310 (read) paints what lies in the reach of a bomb, wherever the scene is in it: a line at the edge, a ring inside, and a colour that
+gets stronger from the middle out. Two lists of nodes, cylinders and `tp::rs::SceneBombSphere`. It draws the far side of a prism with ten sides, or of
+`tp::gx::IcosahedronShape`, wherever the scene lies in front of it, and works out from the depth where the scene is. Nothing makes such a node here yet: that is
+for the game's magic.
+
+### 9.5 Fur, and why it does nothing
+
+`PassFurBlur` 0x1408AE1E0 (read) runs right behind the measuring of the brightness, in a frame with a mesh of the master material `rs_fur`. It is made to draw the
+light out along the hairs: the material writes their direction where others write the normal. But `rs_fur_velocity_p` lets a hair through only where the
+alpha of that target is 0, and `rs_fur_blur_p` multiplies the length with the same alpha. So all eight looks go to the same pixel, and the picture stays as it is
+(read in both shaders, measured with our run of them).
+
+### 9.6 The disturbed picture
+
+`PassGlitchNoise` 0x1408BE350 and `tp::gx::GlitchPass` 0x140905550 (read) run over the finished picture, menus and films as well, when byte +472 of the post
+effects' settings is on: shake, drift, jitter, jump, and two sizes of blocks that change places. The chance in it is a xorshift generator that always starts the same.
+Who switches it on is not read.
+
+### 9.7 Light in the air
+
+`PassVolumeFog` 0x1408BCEA0 (read) runs behind the two DepthOut passes, so in front of most of what is seen through. 40 of the 76 stages have it (measured).
+
+1. **Ray March**, at a quarter of the size: 64 steps from the near plane, the first ones short: (i / 63)^2 * range. A step in the sun adds
+   colour * step * scattering * the phase function of Henyey and Greenstein (times pi / 4) for the angle to the sun. The sum is divided by 64. One shader for
+   each number of shadow maps, 0 to 4; the start is moved a little in a pattern of 4 x 4 pixels.
+2. Two **blurs** over 17 pixels. The shader wants the depth in the alpha, to stop where it jumps, but the target is R11G11B10_FLOAT and has none: it
+   is a plain blur. The middle pixel counts twice (read, and measured with our run of it).
+3. **Upscale Blur** adds the result to the light. Nothing is taken away from what lies behind the air.
+
+The colour counts as it is stored: the game takes it to the power of 2.2 (0x1407EF35D), the pass to the power of 1 / 2.2 (0x1408BD2C3).
+
+`PassShadowVolumeTexture` 0x1408C9DC0 (read) is something else, in spite of the name: 80 x 45 x 32 cells from 0.1 m to 32.1 m, one shadow lookup each, a blur over
+5 x 5 x 5 cells, and 85 % of the last frame. It runs first in the frame, so with the shadow maps of the last one. The blur divides by 126 instead of 125.
+System hands it to the effects (0x1407E7BA9), which are not built; `PassVolumeFog` does not read it.
+
+In C++: `src/libtp/rs/PassSsao*`, `PassSSAOComposite.*`, `PassSsr*`, `PassFog.*`, `FogConstants.*`, `PassVolumeFog.*`, `PassShadowVolumeTexture.*`,
+`src/game/StageFogs.*`.
 
 ---
 
@@ -727,6 +814,6 @@ In C++: `src/libtp/rs/PassSsao*`, `PassSSAOComposite.*`, `PassSsr*`, `PassFog.*`
 - `SetupPassResource` (`sub_14089EF60`): whether transient targets alias memory.
 - Which targets each pass writes (section 8.1 has their formats).
 - The PSO cache (`PipelineStateManager`, `PipelineStateEntity`) and the descriptor-set layout builder.
-- The CommandDeferredThread split in detail; the GPU timestamp queries.
+- The CommandDeferredThread split in detail.
 - What most passes of the post-effect chain do in detail, and `tp::tanda`'s renderer.
 - What slot 7-9 counters and the pass ids are used for.

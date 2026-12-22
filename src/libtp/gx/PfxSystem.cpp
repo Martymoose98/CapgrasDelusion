@@ -6,6 +6,7 @@
 #include "capgras/Log.h"
 #include "libtp/gx/BrightnessPass.h"
 #include "libtp/gx/CopyPass.h"
+#include "libtp/gx/DepthUpsamplePass.h"
 #include "libtp/gx/FxaaPass.h"
 #include "libtp/gx/KawaseBloomPass.h"
 #include "libtp/gx/TaaPass.h"
@@ -37,6 +38,7 @@ bool PfxSystem::Initialize(rhi::Device& Device, const res::ResourcePack& Shaders
     m_pLuma = Luma.get();
 
     m_Chain.clear();
+    m_Chain.push_back(std::make_unique<DepthUpsamplePass>());
     m_Chain.push_back(std::make_unique<VelocityPass>());
     m_Chain.push_back(std::make_unique<TaaPass>());
     m_Chain.push_back(std::move(Luma));

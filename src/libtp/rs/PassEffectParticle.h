@@ -12,6 +12,7 @@
 #include "libtp/rhi/CommandList.h"
 #include "libtp/rhi/DescriptorSet.h"
 #include "libtp/rhi/Device.h"
+#include "libtp/rs/SystemBuffers.h"
 
 namespace tp::rs
 {
@@ -36,6 +37,7 @@ public:
         float m_Far = 1.0f;
         float m_FadeStart = 0.0f; // from the camera; from here to there every sprite is seen less and less
         float m_FadeEnd = 1.0f;
+        CbDynamicResolution m_Resolution; // the part of the targets that the picture fills
         D3D11_VIEWPORT m_Viewport = {};
         D3D11_RECT m_Scissor = {};
     };

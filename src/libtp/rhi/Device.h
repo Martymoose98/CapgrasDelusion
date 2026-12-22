@@ -78,6 +78,7 @@ public:
     void ExecuteCommandList(CommandList& List) { m_Queue->ExecuteCommandList(List); }
     void KickQueue(void) { m_Queue->Kick(); }
     void WaitIdle(void) { m_Queue->WaitIdle(); }
+    int64_t GetGpuTimeUs(void) const noexcept { return m_Queue->GetGpuTimeUs(); }
 
     ID3D11Device& GetDirect3D(void) const noexcept { return *m_Device.Get(); }
     ID3D11DeviceContext& GetImmediateContext(void) const noexcept { return *m_ImmediateContext.Get(); }

@@ -1,0 +1,332 @@
+#include "game/ScriptCallbacks.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <utility>
+
+#include "capgras/Log.h"
+#include "game/ScriptTable.h"
+
+using tp::K_MATH::CMatrix;
+using tp::K_MATH::CVector;
+
+static float Dot(const CVector& Left, const CVector& Right) noexcept
+{
+    return Left.m_X * Right.m_X + Left.m_Y * Right.m_Y + Left.m_Z * Right.m_Z;
+}
+
+bool ScriptLevelArea::Contains(const CVector& Point) const noexcept
+{
+    static constexpr float kQuarterTurn = std::numbers::pi_v<float> / 2.0f;
+
+    // A cylinder of the level editor lies along x, so it is turned back by a quarter.
+    const float AngleZ = m_bIsCylinder ? m_Angles.m_Z - kQuarterTurn : m_Angles.m_Z;
+    const CMatrix Rotation = tp::K_MATH::MakeRotationZ(AngleZ) * tp::K_MATH::MakeRotationX(m_Angles.m_X) *
+                             tp::K_MATH::MakeRotationY(m_Angles.m_Y);
+    const CVector Offset = Point - m_Center;
+    const CVector Local = { Dot(Rotation.GetColumn(0), Offset), Dot(Rotation.GetColumn(1), Offset), Dot(Rotation.GetColumn(2), Offset) };
+
+    if (m_bIsCylinder)
+    {
+        // Its position is the middle of one end.
+        const bool IsAlong = Local.m_Y >= 0.0f && Local.m_Y <= 2.0f * m_HalfSize.m_Y;
+
+        return Local.m_X * Local.m_X + Local.m_Z * Local.m_Z <= m_HalfSize.m_X * m_HalfSize.m_X && (!m_bHeightCounts || IsAlong);
+    }
+
+    return fabsf(Local.m_X) <= m_HalfSize.m_X && fabsf(Local.m_Z) <= m_HalfSize.m_Z &&
+           (!m_bHeightCounts || fabsf(Local.m_Y) <= m_HalfSize.m_Y);
+}
+
+ScriptCallbacks& ScriptCallbacks::GetInstance(void)
+{
+    static ScriptCallbacks s_Instance;
+
+    return s_Instance;
+}
+
+void ScriptCallbacks::Clear(void)
+{
+    ClearCallbacks();
+    m_Tables.clear();
+    m_LevelAreas.clear();
+}
+
+void ScriptCallbacks::ClearCallbacks(void)
+{
+    m_Callbacks.clear();
+    m_Requests.clear();
+    m_Messages = {};
+    m_DisabledAreas.clear();
+    m_bHasOverflowed = false;
+}
+
+void ScriptCallbacks::DisableArea(int32_t Number)
+{
+    if (std::find(m_DisabledAreas.begin(), m_DisabledAreas.end(), Number) == m_DisabledAreas.end())
+    {
+        m_DisabledAreas.push_back(Number);
+    }
+}
+
+void ScriptCallbacks::EnableArea(int32_t Number)
+{
+    std::erase(m_DisabledAreas, Number);
+}
+
+void ScriptCallbacks::Add(const char* pFunction, int32_t Id, Kind What, Mode Repeat, const Values& Details, const Frame& Now)
+{
+    static constexpr size_t kLongestName = 63; // retail stops the program at a longer one
+
+    // There is only one of these: the new one takes the place of the old.
+    if (What == Kind::PlayerDead)
+    {
+        std::erase_if(m_Callbacks, [What](const Callback& Other) { return Other.m_Kind == What; });
+    }
+
+    if (m_Callbacks.size() >= kCapacity)
+    {
+        if (!std::exchange(m_bHasOverflowed, true))
+        {
+            capgras::Log("the scripts wait for too much: %s is the first that is left out", pFunction);
+        }
+
+        return;
+    }
+
+    Callback New;
+    New.m_Id = Id;
+    New.m_Kind = What;
+    New.m_Mode = Repeat;
+    New.m_Function = std::string(pFunction).substr(0, kLongestName);
+
+    switch (What)
+    {
+    case Kind::Timer:
+    case Kind::RealTimer:
+        New.m_Seconds = Details[0];
+        New.m_SecondsLeft = Details[0];
+        break;
+
+    case Kind::EnterArea:
+        New.m_Number = static_cast<int32_t>(Details[0]);
+        // Whoever is there already has to go out first, if the script says so.
+        New.m_bWasInside = Details[1] != 0.0f && Now.m_bHasPlayer && IsInArea(New.m_Number, Now.m_Player, Now.m_PlayerBefore);
+        break;
+
+    case Kind::LeaveArea:
+        New.m_Number = static_cast<int32_t>(Details[0]);
+        New.m_bWasInside = Now.m_bHasPlayer && IsInArea(New.m_Number, Now.m_Player, Now.m_PlayerBefore);
+        break;
+
+    case Kind::Message:
+        New.m_Number = static_cast<int32_t>(Details[0]);
+        break;
+
+    default:
+        break; // UpdateOne says that they are missing
+    }
+
+    m_Callbacks.push_back(std::move(New));
+}
+
+void ScriptCallbacks::ForgetMessage(const Callback& Waiting) noexcept
+{
+    if (Waiting.m_Kind == Kind::Message && Waiting.m_Number >= 0 && Waiting.m_Number < kMessageCount)
+    {
+        m_Messages[Waiting.m_Number] = false;
+    }
+}
+
+void ScriptCallbacks::Remove(int32_t Id)
+{
+    std::erase_if(m_Callbacks,
+                  [this, Id](const Callback& Waiting)
+                  {
+                      if (Waiting.m_Id != Id)
+                      {
+                          return false;
+                      }
+
+                      ForgetMessage(Waiting);
+
+                      return true;
+                  });
+}
+
+void ScriptCallbacks::Remove(const char* pFunction)
+{
+    if (*pFunction == '\0')
+    {
+        ClearCallbacks();
+        return;
+    }
+
+    std::erase_if(m_Callbacks,
+                  [this, pFunction](const Callback& Waiting)
+                  {
+                      if (Waiting.m_Function != pFunction)
+                      {
+                          return false;
+                      }
+
+                      ForgetMessage(Waiting);
+
+                      return true;
+                  });
+}
+
+void ScriptCallbacks::SetArguments(int32_t Id, const ScriptValues& Arguments)
+{
+    for (Callback& Waiting : m_Callbacks)
+    {
+        if (Waiting.m_Id == Id)
+        {
+            Waiting.m_Arguments = Arguments;
+        }
+    }
+}
+
+void ScriptCallbacks::AnnounceMessage(int32_t Number) noexcept
+{
+    const auto IsFor = [Number](const Callback& Waiting)
+    {
+        return Waiting.m_Kind == Kind::Message && Waiting.m_Number == Number &&
+               (!Waiting.m_bHasHappened || Waiting.m_Mode == Mode::Always);
+    };
+
+    if (Number >= 0 && Number < kMessageCount && std::any_of(m_Callbacks.begin(), m_Callbacks.end(), IsFor))
+    {
+        m_Messages[Number] = true;
+    }
+}
+
+bool ScriptCallbacks::Request(const char* pFunction, const ScriptValues* pArguments)
+{
+    if (m_Requests.size() >= kRequestCapacity)
+    {
+        return false;
+    }
+
+    m_Requests.push_back({ pFunction, pArguments != nullptr ? *pArguments : ScriptValues() });
+
+    return true;
+}
+
+bool ScriptCallbacks::IsInArea(int32_t Number, const CVector& Now, const CVector& Before) const noexcept
+{
+    if (std::find(m_DisabledAreas.begin(), m_DisabledAreas.end(), Number) != m_DisabledAreas.end())
+    {
+        return false;
+    }
+
+    for (const ScriptTable* const pTable : m_Tables)
+    {
+        for (const ScriptArea& Area : pTable->GetAreas())
+        {
+            if (Area.m_Number == Number && Area.IsReached(Now, Before))
+            {
+                return true;
+            }
+        }
+    }
+
+    return std::any_of(m_LevelAreas.begin(), m_LevelAreas.end(),
+                       [Number, &Now](const ScriptLevelArea& Area) { return Area.m_Number == Number && Area.Contains(Now); });
+}
+
+void ScriptCallbacks::UpdateOne(Callback& Waiting, const Frame& Now)
+{
+    switch (Waiting.m_Kind)
+    {
+    case Kind::Timer:
+    case Kind::RealTimer:
+        if (Waiting.m_Kind == Kind::Timer && Now.m_bTimersPaused)
+        {
+            break;
+        }
+
+        Waiting.m_SecondsLeft -= Now.m_DeltaSeconds;
+        Waiting.m_bHasHappened = Waiting.m_SecondsLeft <= 0.0f;
+        break;
+
+    case Kind::EnterArea:
+    case Kind::LeaveArea:
+    {
+        const bool IsInside = Now.m_bHasPlayer && IsInArea(Waiting.m_Number, Now.m_Player, Now.m_PlayerBefore);
+        const bool HasChanged = IsInside != Waiting.m_bWasInside;
+        Waiting.m_bHasHappened = HasChanged && IsInside == (Waiting.m_Kind == Kind::EnterArea);
+        Waiting.m_bWasInside = IsInside;
+
+        break;
+    }
+
+    case Kind::Message:
+        if (Waiting.m_Number >= 0 && Waiting.m_Number < kMessageCount)
+        {
+            Waiting.m_bHasHappened = m_Messages[Waiting.m_Number];
+            m_Messages[Waiting.m_Number] = false;
+        }
+
+        break;
+
+    default:
+        capgras::NotBuilt(0x140412690 + static_cast<uint64_t>(Waiting.m_Kind),
+                          ("scripts that wait for something of kind " + std::to_string(static_cast<int32_t>(Waiting.m_Kind))).c_str());
+        break;
+    }
+}
+
+void ScriptCallbacks::Update(const Frame& Now)
+{
+    std::stable_sort(m_Callbacks.begin(), m_Callbacks.end(),
+                     [](const Callback& Left, const Callback& Right) { return Left.m_Kind > Right.m_Kind; });
+
+    for (Callback& Waiting : m_Callbacks)
+    {
+        if (!Waiting.m_bHasHappened)
+        {
+            UpdateOne(Waiting, Now);
+        }
+    }
+}
+
+std::optional<ScriptCallbacks::Call> ScriptCallbacks::TakeNext(bool TimersPaused)
+{
+    const auto Found = std::find_if(m_Callbacks.begin(), m_Callbacks.end(),
+                                    [TimersPaused](const Callback& Waiting)
+                                    { return Waiting.m_bHasHappened && !(Waiting.m_Kind == Kind::Timer && TimersPaused); });
+
+    if (Found != m_Callbacks.end())
+    {
+        Call Next = { Found->m_Function, Found->m_Arguments };
+
+        if (Found->m_Mode == Mode::Always)
+        {
+            Found->m_bHasHappened = false;
+            Found->m_SecondsLeft = Found->m_Seconds;
+        }
+        else
+        {
+            m_Callbacks.erase(Found);
+        }
+
+        return Next;
+    }
+
+    if (!m_Requests.empty())
+    {
+        Call Next = std::move(m_Requests.front());
+        m_Requests.erase(m_Requests.begin());
+
+        return Next;
+    }
+
+    return {};
+}
+
+size_t ScriptCallbacks::GetCount(void) const noexcept
+{
+    return m_Callbacks.size();
+}

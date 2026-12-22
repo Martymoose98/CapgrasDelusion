@@ -3,6 +3,29 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-22 - The sky, and only what is seen
+
+![The village again, now under a clouded sky](journal/2026_12_22_sky_village.jpg)
+![The harbour under white clouds](journal/2026_12_22_sky_harbour.jpg)
+
+- The sky is drawn, and the fog in the distance meets it.
+- Only what the camera can see is drawn, and what is far away in a coarser form: in the first picture 0.8 million triangles instead of 3.9. Which
+  mesh is seen, and in which form, is decided as in the game, without a difference in 5,000 random cases.
+- Shadows come only from what the game has marked for it, which is about a tenth of the things in the village.
+- The black stones that some maps have are not a fault of the stones: their light comes from probes, which are next.
+
+## 2026-12-22 - Light that surfaces pass on, and the player in his village
+
+![The player on the path into a green valley, with a ruin and blue mountains behind it](journal/2026_12_22_village.jpg)
+![The hall of the entry below, now with light in its dark corners](journal/2026_12_22_hall_lit.jpg)
+
+- Light goes on from one surface to the next. The solver that the game licenses for it is rebuilt from the game's code and runs on a thread of
+  its own; in two maps its finished lightmaps are equal to those of the original, pixel by pixel.
+- The player stands where the game puts him when he comes into a map, on the ground of the game's own collision, which gave the same answers as
+  the original to 361,800 questions.
+- Fog, the shade in corners and reflections follow the settings of each place. The scene behind the main menu goes through the same renderer now.
+- Still to come: the sky itself, light on characters from all sides, and walking.
+
 ## 2026-12-22 - Water, lamps and the light of the sky
 
 ![A harbour with ships in front of white cliffs](journal/2026_12_22_harbour.jpg)

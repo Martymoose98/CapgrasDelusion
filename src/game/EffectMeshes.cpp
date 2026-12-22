@@ -44,7 +44,7 @@ EffectMeshes::Entry& EffectMeshes::FindEntry(const SnowEffectMan& Effects, const
     return Entries.emplace_back(std::move(Mesh), Model.m_pOwner);
 }
 
-void EffectMeshes::Update(const SnowEffectMan& Effects, std::vector<const SceneMesh*>& Seen)
+void EffectMeshes::Update(const SnowEffectMan& Effects, std::vector<SceneMesh*>& Seen)
 {
     for (const tp::effect_lib::EffectModel& Model : Effects.GetDrawLists().m_Models)
     {

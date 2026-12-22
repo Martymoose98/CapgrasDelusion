@@ -113,6 +113,7 @@ void SnowEffectMan::Start(std::vector<Item>& Items)
             Effect->SetScale({ Record.m_Scale, Record.m_Scale, Record.m_Scale, Record.m_Scale });
         }
 
+        Current.m_Effect = Handle;
         Current.m_bIsStarted = true;
     }
 
@@ -150,6 +151,24 @@ void SnowEffectMan::StartGroup(uint32_t Group)
     if (Group < kGroupCount)
     {
         Start(m_Items[Group]);
+    }
+}
+
+void SnowEffectMan::StopGroup(uint32_t Group)
+{
+    if (Group >= kGroupCount)
+    {
+        return;
+    }
+
+    for (Item& Current : m_Items[Group])
+    {
+        if (tp::effect_lib::CEffect* const Effect = m_Effects.Find(Current.m_Effect))
+        {
+            Effect->Stop(false);
+        }
+
+        Current.m_bIsStarted = false;
     }
 }
 

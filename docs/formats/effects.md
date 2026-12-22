@@ -17,7 +17,9 @@ anew by Toylogic around the same records (inferred from the class names and the 
    table `stage_effect_num_table.bxon`.
 3. A record of type 12 in a level ([levels.md](levels.md)) has a **row of that list** (+28), a place, a rotation, a size and a group. `SnowEffectMan`
    keeps nine lists of at most 512 records: groups 0 to 7, and one for the records without a group (0x140356C30, read).
-4. When the map's scene is made, everything **without a group** starts (0x140356CA0, called from 0x14070F310, read). The groups wait for a script.
+4. When the map's scene is made, everything **without a group** starts (0x140356CA0, called from 0x14070F310, read).
+   The groups wait for the map's script: one command starts what is not started of a group (0x140706EF0), another stops a group, which
+   then bears nothing more and fades (0x140707140, read). The scripts of 29 maps start some when the map begins (measured).
 
 ```
 effect_num_table.bxon and its four sisters (param/effect/effect_number_table)

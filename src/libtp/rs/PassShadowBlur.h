@@ -6,6 +6,7 @@
 #include "libtp/rs/ComputePass.h"
 #include "libtp/rs/PassShadow.h"
 #include "libtp/rs/ScreenPass.h"
+#include "libtp/rs/SystemBuffers.h"
 
 namespace tp::rs
 {
@@ -24,6 +25,7 @@ public:
         rhi::RefPtr<rhi::ConstantBufferView> m_Scene;
         rhi::RefPtr<rhi::ConstantBufferView> m_Resolution;
         rhi::RefPtr<rhi::TextureView> m_LinearDepth;
+        RenderSize m_Size;
     };
 
     /** @brief 0x1408C81F0 (read). */
@@ -46,8 +48,6 @@ private:
     rhi::RefPtr<rhi::DrawLump> m_MaskLump;
     rhi::RefPtr<rhi::DrawLump> m_NoTargets;
     rhi::RefPtr<rhi::Buffer> m_SmoothingConstants; // CbBilateralBlur2D
-    uint32_t m_Width = 0;
-    uint32_t m_Height = 0;
     bool m_bIsSmooth = false;
 };
 

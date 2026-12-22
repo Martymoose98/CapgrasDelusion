@@ -35,6 +35,7 @@ struct ModelChoice
     bool m_bIsOnFloor = false; // the height of m_Place is then found when the map is there
     std::optional<int32_t> m_Entrance; // of the map, for the player
     std::string m_Player;              // who that is; empty: whom the game begins with
+    bool m_bRunsScript = false;        // the map comes by its script, as in the game
 };
 
 /**
@@ -51,6 +52,8 @@ public:
      */
     LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, std::optional<float> Ev,
                   std::optional<StageId> Stage, ModelChoice Model);
+
+    void SetDetail(const tp::gx::LodOption& Detail) noexcept { m_Renderer.SetLodOption(Detail); }
 
     void OnUpdate(const tp::fwk::FrameInfo& Frame) override;
     void OnDrawUpdate(const tp::fwk::FrameInfo& Frame) override;
@@ -77,6 +80,9 @@ private:
     void UpdateEnvironment(float DeltaSeconds);
     void MoveCamera(float DeltaSeconds);
     tp::rs::SceneCamera MakeCamera(void) const;
+
+    /** @brief Says once how much of the map is drawn. */
+    void LogCounts(void) const;
 
     /** @brief One of the renderer's pictures by itself, over the whole window. */
     void RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window);

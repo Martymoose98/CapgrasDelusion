@@ -24,7 +24,7 @@ public:
 
     bool Initialize(rhi::Device& Device);
 
-    void Update(const SceneLights& Lights, float DeltaSeconds, uint32_t Width, uint32_t Height, uint32_t FrameSlot);
+    void Update(const SceneLights& Lights, float DeltaSeconds, const CbDynamicResolution& Resolution, uint32_t FrameSlot);
 
     const View& GetLight(uint32_t FrameSlot) const noexcept { return m_Light.m_Views[FrameSlot]; }             // SystemCbLight
     const View& GetSecondLight(uint32_t FrameSlot) const noexcept { return m_SecondLight.m_Views[FrameSlot]; } // with the second sky

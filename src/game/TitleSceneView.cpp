@@ -32,9 +32,9 @@ void TitleSceneView::Finalize(void)
     m_pScene = nullptr;
 }
 
-std::vector<const SceneMesh*> TitleSceneView::Update(const tp::rs::SceneCamera& Camera, float Aspect)
+std::vector<SceneMesh*> TitleSceneView::Update(const tp::rs::SceneCamera& Camera, float Aspect)
 {
-    std::vector<const SceneMesh*> Seen;
+    std::vector<SceneMesh*> Seen;
     m_Background.Update();
 
     for (const std::unique_ptr<SceneMesh>& Mesh : m_Background.GetMeshes())
@@ -81,7 +81,7 @@ void TitleSceneView::Record(tp::rhi::CommandList& Commands, float Seconds, uint3
 
     const CameraState& Camera = m_pScene->GetCamera();
     const tp::rs::SceneCamera Seen = { Camera.m_View, Camera.m_VerticalFieldOfView, Camera.m_Near, Camera.m_Far };
-    const std::vector<const SceneMesh*> Meshes = Update(Seen, static_cast<float>(Width) / static_cast<float>(Height));
+    const std::vector<SceneMesh*> Meshes = Update(Seen, static_cast<float>(Width) / static_cast<float>(Height));
     SnowEffectMan::GetInstance().AddLamps(Lights);
 
     if (m_Renderer.Record(Commands, Meshes, Lights, Seen, Seconds, DeltaSeconds, Width, Height))

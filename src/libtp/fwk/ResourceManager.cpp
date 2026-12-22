@@ -2,8 +2,11 @@
 
 #include "capgras/Log.h"
 #include "libtp/eft/ResEfd.h"
+#include "libtp/gi/ResEnlightenAlbedo.h"
 #include "libtp/gi/ResEnlightenLightmapUV.h"
+#include "libtp/gi/ResEnlightenSystem.h"
 #include "libtp/gx/Material.h"
+#include "libtp/gx/MeshAsset.h"
 #include "libtp/gx/PassProgram.h"
 #include "libtp/gx/ResMesh.h"
 #include "libtp/gx/ResShader.h"
@@ -32,8 +35,7 @@ static constexpr UnbuiltKind kUnbuiltKinds[] = {
     { "rskl", 0x1451EC2B0 },
     { "cta", 0x1451EC250 },    { "pbs", 0x1451EBB00 },    { "pbc", 0x1451EBB60 },
     { "cuf", 0x1451EC310 },    { "bact", 0x1415561D0 },
-    { "system_sse", 0x14513FD80 },
-    { "ps_sse", 0x14513FDE0 },     { "albedo", 0x14513FE40 }, { "msp", 0x14176F320 },
+    { "ps_sse", 0x14513FDE0 },     { "msp", 0x14176F320 },
     { "timl", 0x14512D300 },   { "ctf", 0x14512D000 },
     { "ctfl", 0x14512D000 },       { "scrl", 0x14512FB80 },   { "act", 0x14512D0C0 },    { "emt", 0x14512D060 },
     { "emtl", 0x14512D060 },       { "tkd", 0x14512FBE0 },    { "tnd", 0x14512FBE0 },    { "lpdl", 0x14512D180 },
@@ -67,7 +69,9 @@ void ResourceManager::RegisterKinds(void)
     m_Factory.Register("shbin", [](void) { return std::make_unique<gx::ResShader>(); });
     m_Factory.Register("tanda", [](void) { return std::make_unique<tanda::ResTanda>(); });
     m_Factory.Register("bfnt", [](void) { return std::make_unique<tanda::ResFontSdf>(); });
+    m_Factory.Register("system_sse", [](void) { return std::make_unique<gi::ResEnlightenSystem>(); });
     m_Factory.Register("uvlmap", [](void) { return std::make_unique<gi::ResEnlightenLightmapUV>(); });
+    m_Factory.Register("albedo", [](void) { return std::make_unique<gi::ResEnlightenAlbedo>(); });
 
     // Retail's class for it is the game's ResTXD (0x140C95078), which does nothing with the bytes either.
     m_Factory.Register("txd", [](void) { return std::make_unique<res::ResFile>(); });
@@ -78,6 +82,7 @@ void ResourceManager::RegisterKinds(void)
     m_Factory.RegisterAsset<gx::AssetPassProgram>(gx::tpGxPassProgram::kTypeId);
     m_Factory.RegisterAsset<gx::AssetMaterialV2>(gx::tpGxMaterialV2::kTypeId);
     m_Factory.RegisterAsset<gx::AssetMaterialInstanceV2>(gx::tpGxMaterialInstanceV2::kTypeId);
+    m_Factory.RegisterAsset<gx::AssetMeshV2>(gx::tpGxMeshAssetV2::kTypeId);
     m_Factory.RegisterAsset<gx::AssetSkylight>(gx::tpGxSkyLight::kTypeId);
 
     for (const UnbuiltKind& Kind : kUnbuiltKinds)

@@ -12,12 +12,14 @@
 #include "game/ActorMan.h"
 #include "game/BgManager.h"
 #include "game/CGameTask.h"
+#include "game/CScriptMan.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/InputManager.h"
 #include "game/PlayableManager.h"
 #include "game/SnowEffectMan.h"
 #include "libtp/fwk/ResourceManager.h"
+#include "libtp/gi/GiManager.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
 
@@ -111,7 +113,7 @@ bool LevelViewTask::Prepare(void)
     StageEnvironmentManager::GetInstance().LoadFiles();
     m_Renderer.GetPfxSettings().m_DisplayMap.m_Kind = tp::gx::DisplayMapKind::None;
 
-    return m_Renderer.Initialize(Device);
+    return tp::gi::GiManager::GetInstance().Initialize(Device) && m_Renderer.Initialize(Device);
 }
 
 /** @brief The highest floor at the model's place: under a roof or a bridge the height has to be given. */
@@ -333,7 +335,14 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
                 snow::PlayableManager::GetInstance().Choose(m_ModelChoice.m_Player, 0);
             }
 
-            Game.LoadMap(m_MapName.c_str(), m_ModelChoice.m_Entrance);
+            if (m_ModelChoice.m_bRunsScript)
+            {
+                CScriptMan::GetInstance().StartPhase(m_MapName.c_str(), m_ModelChoice.m_Entrance.value_or(0));
+            }
+            else
+            {
+                Game.LoadMap(m_MapName.c_str(), m_ModelChoice.m_Entrance);
+            }
         }
 
         if (!m_ModelChoice.m_PackName.empty())
@@ -342,7 +351,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         }
     }
 
-    m_bHasFailed = m_bHasFailed || Game.HasFailed();
+    m_bHasFailed = m_bHasFailed || Game.HasFailed() || CScriptMan::GetInstance().HasFailed();
 
     if (m_bHasFailed)
     {
@@ -382,7 +391,15 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         UpdateEnvironment(Frame.m_DeltaSeconds);
     }
 
+    CScriptMan::GetInstance().Update(Frame.m_DeltaSeconds);
     Game.Update(Frame.m_DeltaSeconds);
+
+    // A script has asked for the next map; this one has just gone.
+    if (m_bIsCollected && m_ModelChoice.m_bRunsScript && !Game.IsMapRunning())
+    {
+        m_Background.Clear();
+        m_bIsCollected = false;
+    }
 
     if (m_bIsCollected)
     {
@@ -394,6 +411,15 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     {
         CGameTask::UpdateActors(Frame.m_DeltaSeconds);
     }
+}
+
+void LevelViewTask::LogCounts(void) const
+{
+    const tp::rs::System::SceneCounts& Counts = m_Renderer.GetCounts();
+    capgras::Log("the camera sees %u of %u meshes, at %u of %u places, with %u triangles; all of it at the finest level has %u; "
+                 "%u meshes throw a shadow",
+                 Counts.m_SeenMeshes, Counts.m_Meshes, Counts.m_SeenPlaces, Counts.m_Places, Counts.m_SeenTriangles, Counts.m_Triangles,
+                 Counts.m_Casters);
 }
 
 void LevelViewTask::RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window)
@@ -428,7 +454,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     GxRenderSystem& Graphics = GxRenderSystem::GetInstance();
     const tp::rhi::SwapchainDesc& Window = Graphics.GetSwapchain().GetDesc();
     tp::rhi::CommandList& List = *m_Lists[Frame.m_Index % kFramesInFlight];
-    std::vector<const tp::gx::SceneMesh*> Meshes;
+    std::vector<tp::gx::SceneMesh*> Meshes;
     const std::span<const std::unique_ptr<tp::gx::SceneMesh>> Background = m_Background.GetMeshes();
     std::transform(Background.begin(), Background.end(), std::back_inserter(Meshes), [](const auto& Mesh) { return Mesh.get(); });
 
@@ -462,7 +488,13 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     Effects.Draw(Camera, static_cast<float>(Window.m_Width) / static_cast<float>(Window.m_Height));
     m_Renderer.SetEffects(&Effects.GetDrawLists(), &Effects.GetTextures());
     m_EffectMeshes.Update(Effects, Meshes);
+
+    // Ours: the solver gets the lamps of the level alone, since those of the effects flicker. What retail's gets was not looked at.
+    m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()));
     Effects.AddLamps(Lights);
+
+    m_Renderer.SetClipBoxes(BgManager::GetInstance().FindHiddenBoxes(
+        tp::K_MATH::Inverse(Camera.m_View).GetColumn(tp::K_MATH::kTranslationColumn)));
 
     if (m_Renderer.Record(List, Meshes, Lights, Camera, m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {
@@ -473,6 +505,11 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
         else
         {
             RecordPicture(List, Window);
+        }
+
+        if (m_DrawnFrames == 0)
+        {
+            LogCounts();
         }
 
         ++m_DrawnFrames;
@@ -489,6 +526,7 @@ bool LevelViewTask::OnFinalize(void)
     SnowEffectMan::GetInstance().Clear();
     ActorMan::GetInstance().DeleteAll();
     m_ModelPack.Reset();
+    tp::gi::GiManager::GetInstance().Finalize();
     m_Renderer.Finalize();
     m_Lists = {};
     m_Pictures = {};

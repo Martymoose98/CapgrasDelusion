@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "game/StageEnvironment.h"
+#include "libtp/gi/RuntimeManager.h"
 #include "libtp/gx/PfxSettings.h"
 #include "libtp/gx/SceneExposure.h"
 #include "libtp/rs/SceneLights.h"
@@ -19,21 +20,33 @@ struct SkyLightSettings
     const char* m_PackName = nullptr; // in the files of the stages
 };
 
+/** @brief The picture of the sky, as a stage or one of its areas sets it. The brightness is in the colours. */
+struct SkySettings
+{
+    const char* m_PackName = nullptr; // in the files of the stages
+    tp::K_MATH::CVector m_Scale = { 1.0f, 1.0f, 1.0f };
+    tp::K_MATH::CVector m_Angles;
+    float m_MultipliedColor[4] = {};
+    float m_AddedColor[4] = {};
+};
+
 /**
- * @brief What is set at one place of a stage. The part of retail's 2,720 bytes that is built; the rest are the pictures of the sky, wind and
- * the settings of the post effects that are off in most stages.
+ * @brief What is set at one place of a stage. The part of retail's 2,720 bytes that is built; the rest are clouds, wind and the settings of
+ * the post effects that are off in most stages.
  */
 struct StageSettings
 {
     StageSun m_Sun = {};
     SkyLightSettings m_SkyLight;
     SkyLightSettings m_SecondSkyLight;
+    SkySettings m_Sky;
     tp::rs::CharacterLight m_CharacterLight;
     float m_NearClip = 0.1f; // 0x140361D10
     float m_FarClip = 1000.0f;
     float m_ManualEv = 15.0f;
     StageExposure m_Exposure = {};
     StageShadows m_Shadows = {};
+    StageBouncedLight m_BouncedLight = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, { 1.0f, 1.0f, 1.0f, 1.0f }, 1.0f, 10.0f }; // 0x140361D10
     tp::gx::DisplayMapSetting m_DisplayMap;
     tp::gx::ScreenGradientSetting m_Gradient;
     tp::gx::BloomSetting m_Bloom;
@@ -108,3 +121,4 @@ private:
 tp::rs::SunLight MakeSunLight(const StageSettings& Settings) noexcept;
 tp::gx::ExposureSettings MakeExposureSettings(const StageSettings& Settings) noexcept;
 tp::gx::LuminanceMeasure MakeLuminanceMeasure(const StageSettings& Settings) noexcept; // 0x1407EDD40 (read)
+tp::gi::GiSettings MakeGiSettings(const StageSettings& Settings) noexcept;            // 0x140081BE0 (read)

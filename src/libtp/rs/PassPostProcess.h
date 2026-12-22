@@ -18,6 +18,7 @@ public:
         rhi::RefPtr<rhi::TextureView> m_LinearDepth;
         gx::PictureTarget m_MeasuredLight;                 // target 23, PassPseudoLightAccumBuffer's
         rhi::RefPtr<rhi::ConstantBufferView> m_Resolution; // CbDynamicResolution
+        float m_ResolutionScale = 1.0f;
     };
 
     /** @brief The finished picture, 10 bits a colour, linear. Target 10 of the frame, 0x1407EC6D0 (read). */

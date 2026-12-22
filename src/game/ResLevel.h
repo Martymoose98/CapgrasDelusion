@@ -92,7 +92,7 @@ struct LevelStaticMesh : LevelRecord
     uint8_t m_Unknown60[4]; // not used
     uint8_t m_Kind_maybe;   // 1: has a lightmap, never one of many; 2: in Enlighten without one; 0 and 3: not in it
     uint8_t m_Unknown65;    // not used
-    uint8_t m_Unknown66;    // given to the mesh (0x1403D0E60)
+    uint8_t m_bCastsShadow; // 0x1403D0E60 for a mesh of its own, 0x14061DA30 for one of many
     uint8_t m_bFades_maybe; // on the list of the meshes that go away, but m_CameraFade counts only with the next one
     uint8_t m_bCameraFade;
     uint8_t m_Filler[3];
@@ -230,7 +230,7 @@ struct LevelEventBox : LevelRecord
     tp::K_MATH::CVector m_Angles; // degrees
     tp::K_MATH::CVector m_HalfSize;
     float m_DebugColor[4];
-    uint8_t m_Unknown40;
+    uint8_t m_bHeightCounts; // else the place reaches up and down for ever
     uint8_t m_Filler[3];
 };
 
@@ -240,10 +240,10 @@ struct LevelEventCylinder : LevelRecord
     uint32_t m_Number;
     tp::K_MATH::CVector m_Position;
     tp::K_MATH::CVector m_Angles; // degrees
-    float m_Radius_maybe;
-    float m_HalfHeight_maybe;
+    float m_Radius;
+    float m_HalfHeight;
     float m_DebugColor[4];
-    uint8_t m_Unknown3C;
+    uint8_t m_bHeightCounts;
     uint8_t m_Filler[3];
 };
 

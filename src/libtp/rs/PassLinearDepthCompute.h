@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "libtp/rs/ComputePass.h"
+#include "libtp/rs/SystemBuffers.h"
 
 namespace tp::rs
 {
@@ -22,7 +23,7 @@ public:
 
     /** @brief 0x1408A77C0; what it writes is read in the shaders. */
     void Record(rhi::CommandList& Commands, rhi::Device& Device, const rhi::RefPtr<rhi::TextureView>& Depth, float Near, float Far,
-                uint32_t FrameSlot);
+                RenderSize Size, uint32_t FrameSlot);
 
     const rhi::RefPtr<rhi::TextureView>& GetResult(void) const noexcept { return m_Target.m_View; }
     const rhi::RefPtr<rhi::TextureView>& GetHalf(void) const noexcept { return m_Half.m_View; } // null without MakesHalf
@@ -33,8 +34,6 @@ private:
     ComputeTarget m_Target;
     ComputeTarget m_Half;
     rhi::RefPtr<rhi::Buffer> m_Constants; // CbLinearDepthCompute
-    uint32_t m_Width = 0;
-    uint32_t m_Height = 0;
 };
 
 } // namespace tp::rs

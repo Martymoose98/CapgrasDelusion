@@ -70,7 +70,7 @@ relative pointer.
 | 18 | gimmick that an event moves | 148 | 23 | `BgManager`, only 33 of them |
 | 19, 20, 21 | gray boxes: cube, cylinder, stairs | 208, 4, 5 | 3 | nobody |
 | 23 | one end of a ladder | 26 | 3 | `BgManager` |
-| 24, 25 | event box, event cylinder | 308, 12 | 27, 3 | the places that scripts watch |
+| 24, 25 | event box, event cylinder | 308, 12 | 27, 3 | the places that scripts watch, beside those of [their tables](script_tables.md) |
 | 26 | environment area | 183 | 43 | the same object, and from there the stage's surroundings |
 | 27, 28 | character, object | 303, 51 | 14, 10 | `CScriptMan`, as places where the script may put one |
 | 29, 30 | point and spot light that are actors | 0 | 0 | `ActorMan` |
@@ -84,7 +84,7 @@ lengths.
 ```
 6  rectangle light    +08 position  +14 quaternion  +24 width  +28 1  +2C height  +30 colour rgba  +40 intensity
 8  mesh               +08 position  +14 quaternion  +24 scale  +28 PACK name  +30 unknown, not used  +44 three floats, unknown
-                      +50 fades: near, far, offset in y, half height  +60 unknown  +64 kind  +65 unknown  +66 unknown, given to the mesh
+                      +50 fades: near, far, offset in y, half height  +60 unknown  +64 kind  +65 unknown  +66 casts a shadow
                       +67 fades, how is not known  +68 fades by +50
 10 point light        +08 position  +14 not used  +24 range  +28 colour  +38 intensity  +3C shadow (0 everywhere)  +3D bounced light only
 11 spot light         title_scene.md, section 3.1
@@ -97,14 +97,16 @@ lengths.
 18 moved gimmick      +08 position  +14 quaternion  +24 scale  +28 name  +30 number  +34 three bytes  +37 kind; only 1 is taken
 19 to 21 gray boxes   +08 position  +14 angles  +20 size  +2C name
 23 end of a ladder    +08 position  +14 angles  +20 the ladder's number  +24 not used
-24 event box          +08 number  +0C position  +18 angles  +24 half size  +30 a colour for debugging  +40 u8
-25 event cylinder     +08 number  +0C position  +18 angles  +24 radius  +28 half height  +2C colour  +3C u8
+24 event box          +08 number  +0C position  +18 angles  +24 half size  +30 a colour for debugging
+                      +40 u8: the height counts, else it reaches up and down for ever
+25 event cylinder     +08 number  +0C position  +18 angles  +24 radius  +28 half height  +2C colour  +3C u8: the same
 26 environment area   +08 position  +14 angles  +20 half size  +2C colour  +3C pattern  +40 seconds  +44 u8
 27 character          +08 position  +14 quaternion  +24 name  +2C group  +30 number  +34 u8: whatever the group
 28 object             +08 position  +14 quaternion  +24 name  +2C group  +30 number
 ```
 
-Inferred: which length of a rectangle is which, the cylinder's two lengths, "seconds" of type 26.
+A rectangle has its width along its x axis and its height along z; it is never seen, and only the light that surfaces throw back comes from
+it (0x14071E410, read). Inferred: the cylinder's two lengths, "seconds" of type 26.
 
 **A mesh is drawn as one of many** when the table `msh_asset_param.bxon` (`param/common/mesh_asset_param`, 166 names) has it, its kind is
 not 1 and it does not fade (0x1400F30D0, 0x14061B870, read; that the table is this file is inferred from its layout). That is so for
@@ -124,11 +126,16 @@ exception; what it means for the light is inferred):
 
 Retail only asks whether it is 1, and does not keep it (0x1400F30D0, read): 0, 2 and 3 are placed and drawn alike.
 
+**What casts a shadow:** a mesh whose byte +66 is set, and no other (0x1400F19B0 and 0x1400498C0 for a mesh of its own, 0x14061E3F0 and
+0x14086AFE0 for each place of one of many, read). In `a_center_village_01` that is 474 of 4,242 records, in `a_desert_town_01` 4 of 34
+(measured). A part whose name has `shadow` in it, or `_shadow` for one of many, is not seen by the camera and only casts one (0x1406DC620,
+0x14061CA20, read): the towns have simple stand-ins of that kind for whole rows of houses.
+
 **A mesh that fades** (kind of fade +68) is there from the far distance on and gone at the near one, in between in a straight line; the
 camera counts only when it is within the half height of the mesh's middle (0x1400EF720, read).
 
-**Clip boxes:** while the camera is in the first box, nothing is drawn in the others (0x14061FC50, read). They keep what is behind walls
-off the screen.
+**Clip boxes:** while the camera is in the first box, or no more than 0.25 m from it, nothing is drawn that lies in one of the others with
+all of its corners (0x14061FC50, 0x14086B2F0, 0x1407D4D10, read). They keep what is behind walls off the screen.
 
 **Environment areas:** the first box of the list that has the point in it gives the pattern (0x14040F7C0, read; turned about y first, then
 x, then z). Our search gives the same answer as retail's own code at all 10,980 points tried in and round the 183 boxes (measured, in an
@@ -179,6 +186,6 @@ material.
 
 ## 4. Not settled
 
-- The mesh's fields +44 and +66.
+- The mesh's fields +44.
 - 1,105 entries of the `.uvlmap` files name no mesh of their level; 97 of them have the id of a moved gimmick.
 - Where the game waits for the meshes: `CGameTask` was not seen asking for them.
