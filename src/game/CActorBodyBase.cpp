@@ -34,7 +34,9 @@ bool CActorBodyBase::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t /*Ba
 
         if (const CActor* const pAttacker = Find(Hit.m_Attacker); pAttacker != nullptr)
         {
-            if (CActor* const pMaster = Find(pAttacker->GetMaster()->GetHandle()); pMaster != nullptr)
+            const CActor* const pStruckFor = pAttacker->GetMaster(); // null for a bullet whose shooter is gone
+
+            if (CActor* const pMaster = pStruckFor != nullptr ? Find(pStruckFor->GetHandle()) : nullptr; pMaster != nullptr)
             {
                 pMaster->HandleMessage({ ActorMessage::kKilled, this, Hit.IsOfCommand127() ? 1 : 0 });
             }
