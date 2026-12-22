@@ -157,6 +157,7 @@ add_library(wwise STATIC
     src/wwise/CAkChainCtx.h
     src/wwise/CAkContainers.cpp
     src/wwise/CAkContainers.h
+    src/wwise/CAkEffect.h
     src/wwise/CAkEvent.cpp
     src/wwise/CAkEvent.h
     src/wwise/CAkFilePackage.cpp
