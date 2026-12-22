@@ -18,6 +18,8 @@
 #include "game/ScriptEffects.h"
 #include "game/ScriptScenes.h"
 #include "game/ScriptShapes.h"
+#include "libtp/fnd/Hash.h"
+#include "libtp/fwk/ResourceManager.h"
 #include "libtp/gi/GiManager.h"
 #include "libtp/res/Kpk.h"
 #include "libtp/res/ResFile.h"
@@ -249,6 +251,19 @@ CScriptMan& CScriptMan::GetInstance(void)
     static CScriptMan s_Instance;
 
     return s_Instance;
+}
+
+std::string CScriptMan::FindName(const std::string& Typed)
+{
+    const std::string Path = "snow/script/" + Typed;
+    std::string Name = Typed;
+
+    if (tp::fwk::ResourceManager::GetInstance().GetLoader().GetArchives().Find(tp::fnd::HashTextPtr(Path.c_str())).m_pFile == nullptr)
+    {
+        std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(toupper(Letter)); });
+    }
+
+    return Name;
 }
 
 void CScriptMan::Load(const char* pName)

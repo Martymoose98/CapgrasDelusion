@@ -59,6 +59,14 @@ void CActor::ExecuteFirst(float Seconds)
 
 CVector CActor::GetWaist(void) const noexcept { return tp::K_MATH::Transform(m_Matrix, m_WaistOffset); }
 
+CMatrix CActor::GetWaistMatrix(void) const noexcept
+{
+    CMatrix Place = m_Matrix;
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, tp::K_MATH::Transform(m_Matrix, m_WaistOffset));
+
+    return Place;
+}
+
 bool CActor::IsTouching(const CVector& Center, float Radius) const noexcept
 {
     const float Own = GetRadius();

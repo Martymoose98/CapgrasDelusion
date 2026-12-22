@@ -12,6 +12,7 @@
 #include "game/CPlayerParam.h"
 #include "game/CScriptMan.h"
 #include "game/DamageInfo.h"
+#include "game/GameProgress.h"
 #include "game/PartPlace.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
@@ -152,6 +153,22 @@ uint8_t ActorPlayable::GetWeaponKind(void) const noexcept
     const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen());
 
     return pSpec != nullptr ? static_cast<uint8_t>(pSpec->m_Kind) : 0;
+}
+
+float ActorPlayable::GetWeaponEffectSize(void) const noexcept
+{
+    static constexpr float kWithoutWeapon = 1.5f;
+
+    const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen());
+
+    if (pSpec == nullptr || pSpec->m_Number < 0 || static_cast<size_t>(pSpec->m_Number) >= GameSaveData::kWeaponCount)
+    {
+        return kWithoutWeapon;
+    }
+
+    const WeaponStrength* const pLevel = pSpec->GetStrength(GameProgress::GetInstance().GetData().m_WeaponLevels[pSpec->m_Number]);
+
+    return pLevel != nullptr ? pLevel->m_EffectSize : kWithoutWeapon;
 }
 
 uint8_t ActorPlayable::GetWeaponInHand(void) const noexcept { return m_bHasWeaponInHand ? static_cast<uint8_t>(GetWeaponKind() + 1) : 0; }

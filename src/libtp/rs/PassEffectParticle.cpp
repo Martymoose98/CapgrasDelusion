@@ -54,7 +54,7 @@ void PassEffectParticle::Record(rhi::CommandList& Commands, const Inputs& Source
             Set.SetTexture("texData2", Sources.m_Picture, Central.GetSampler(PassSampler::LinearClamp));
         }
 
-        if (Kind.m_Shader == static_cast<uint32_t>(EffectShader::Lit))
+        if (effect_lib::IsLitShader(Kind.m_Shader))
         {
             SetLight(Set, Sources, FrameSlot);
         }
