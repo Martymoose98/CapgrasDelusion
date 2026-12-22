@@ -6,6 +6,8 @@
 
 #include "game/InputManager.h"
 #include "game/TitleMenu.h"
+#include "game/TitleScene.h"
+#include "game/TitleSceneView.h"
 #include "libtp/fwk/GameLoopTask.h"
 #include "libtp/fwk/tanda/RenderProcessDefault.h"
 #include "libtp/res/ResourcePack.h"
@@ -21,7 +23,8 @@ public:
     /** @brief The size every composition of the UI is made for. */
     static constexpr tp::tanda::Vector2 kCanvasSize = { 1920.0f, 1080.0f };
 
-    TitleScreen(const InputManager& Input, TitleMenuRootSequence::StartMode Mode, TextLanguage Language);
+    /** @param Endings EndingFlag, as if the system save had them: with ending D or E the 3D scene is seen behind the menu. */
+    TitleScreen(const InputManager& Input, TitleMenuRootSequence::StartMode Mode, TextLanguage Language, uint32_t Endings);
 
     bool HasFailed(void) const noexcept { return m_bFailed; }
 
@@ -46,6 +49,7 @@ private:
 
     bool FailWith(const std::string& Reason);
     bool CreateNodes(void);
+    bool HasScene(void) const noexcept { return m_Endings != 0; }
 
     /** @brief The composition node a TitleNode stands for; null when the file has none. */
     tp::tanda::CompositionNode* FindNode(TitleNode Node) const;
@@ -53,11 +57,15 @@ private:
     const InputManager& m_Input;
     TitleMenuRootSequence::StartMode m_StartMode;
     TextLanguage m_Language;
+    uint32_t m_Endings;
     std::map<std::string, tp::fnd::SharedHandle<tp::res::ResourcePack>> m_Packs;
     std::map<std::string, std::unique_ptr<tp::tanda::CompositionNode>> m_Roots; // by PACK
     std::map<TitleNode, tp::tanda::CompositionNode*> m_Nodes;
     std::unique_ptr<TitleMenuRootSequence> m_Menu;
     tp::fwk::tanda::RenderProcessDefault m_Renderer;
+    TitleScene m_Scene;
+    TitleSceneView m_SceneView;
+    float m_SceneSeconds = 0.0f;
     tp::rhi::RefPtr<tp::rhi::CommandList> m_Lists[kFramesInFlight];
     uint64_t m_DrawnFrames = 0;
     bool m_bFailed = false;

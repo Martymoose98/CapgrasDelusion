@@ -23,7 +23,7 @@ struct SpotLight
     float m_Color[4] = {};
     float m_Range = 0.0f;
     float m_Intensity = 0.0f;
-    float m_InnerAngle = 0.0f; // radians; from the axis or across the cone is not settled
+    float m_InnerAngle = 0.0f; // radians, across the cone (0x1408B93DC, read)
     float m_OuterAngle = 0.0f;
     uint8_t m_Group = 0;
 };

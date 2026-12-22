@@ -68,6 +68,9 @@ capgras --game "<game folder>"
 capgras --game "<game folder>" --start menu --language jp
 ```
 
+Behind a new player's menu there is nothing, as in the game. `--scene weapons` and `--scene flower` show the 3D scene that the endings
+E and D bring ([docs/title_scene.md](docs/title_scene.md)).
+
 It also shows textures: those the boot has loaded, or those of any PACK. The arrows choose one, Enter shows it alone or all of them,
 Escape closes the window:
 

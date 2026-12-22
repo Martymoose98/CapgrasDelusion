@@ -91,8 +91,8 @@ are read here; 6, 12, 13, 15 to 18 and 23 to 30 have a function too, the others 
 ```
 
 That the two numbers are range and intensity, and the angles inner and outer, is inferred: the structures the code fills have the same order
-for both kinds, and the values (30 and 700 for a spot ten metres above the ground, 10 and 30 degrees) fit no other way round. Whether an
-angle is measured from the axis or across the cone is not settled.
+for both kinds, and the values (30 and 700 for a spot ten metres above the ground, 10 and 30 degrees) fit no other way round. The angles
+are measured across the cone: the lighting pass takes the cosine of half of each (read: 0x1408B93DC, 0x1408B9524).
 
 ### 3.2 What title_01 holds (measured)
 
@@ -197,9 +197,31 @@ the 76 names is the executable's (0x1413060E0). Measured in that record; the rol
 - The title's sequence (0x14070AE10) loads it: it waits for state 0, asks, waits for 3 or 4, then starts `CTitleTask`.
 - Each mesh is a `BgManager::StaticMesh`, a plain object of `BgManager`'s list. It is neither a `CActor` nor a `tp::fwk::Actor`.
 
-## 7. Not settled
+## 7. How it is shaded
+
+Read from the game's compiled shaders (`rs_single_spot_light_p`, `gbuffer_pass_rs_*`, `tr_pass_rs_xlu_tex`, `pfx_displaymap_p`):
+
+- **Lights**: Lambert plus GGX with the joint Smith term; the reflectance of a non-metal is 0.03, the roughness is squared and never
+  below 0.01. The falloff is `(1 - (d^2 / range^2)^2)^2 / d^2`, the cone's edge a squared ramp between the two cosines. A light's colour
+  is multiplied by its intensity, by an exposure factor `1 / (1.2 * 2^EV)` (0x1408933F0) and by 1 / pi. The title's EV was not found.
+- **The weapons** have a white, metallic base; their painted colours are in the `texEmissive` register, times 0.2 to 0.5, so they are
+  seen without any light. The texture is not an sRGB one, and the shader does not convert it.
+- **The water** is `master_rs_opaque_water`: two normal maps that drift, over a flat dark violet. The master also has foam, but its
+  register is called `texFoamMask` and the title's material sets `texFoamIntensity`, a name that no longer exists: the master's default,
+  black, stays, and there is no foam (measured in the files).
+- **The wall** is black and takes no light; only its alpha grows towards the ground. It hides where the water ends.
+- **The flower** of the level stands at y = -100, a hundred metres under its lights and out of the camera's sight, and no code read here
+  moves it (measured, read). `effect/TITLE` imports two flower meshes of its own, so the one on the screen comes with effect 14901
+  (inferred).
+- **The tone curve** works on the luminance and keeps the hue.
+
+`src/game/TitleSceneView.*` draws it this way (`capgras --scene flower|weapons`), with these differences: one lit pass with four samples
+a pixel instead of a G-buffer, a mirrored second view instead of screen space reflections, an EV of 0, the level's flower lifted by 100
+metres in place of the effect's, and no bloom, automatic exposure or effects yet.
+
+## 8. Not settled
 
 - What moves in the picture. Nothing in the code read here moves a mesh; the water and the flower may move in their materials, and the
   effect was not read.
 - Record type 8's fields from +0x30 on, and the lights' shadow bytes.
-- The unit of the lights' intensity and the falloff: the lighting shader decides that.
+- The title's exposure value, and whether the automatic exposure runs.

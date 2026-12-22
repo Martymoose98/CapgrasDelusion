@@ -241,7 +241,11 @@ bool TextureView::Initialize(Device& Owner, Texture& Source)
     D3D11_SHADER_RESOURCE_VIEW_DESC View = {};
     View.Format = GetDxgiFormat(Desc.m_Format);
 
-    if (Desc.m_Type == TextureType::Texture2D && Desc.m_DepthOrArraySize == 1)
+    if (Desc.m_Type == TextureType::Texture2D && Desc.m_SampleCount > 1)
+    {
+        View.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS;
+    }
+    else if (Desc.m_Type == TextureType::Texture2D && Desc.m_DepthOrArraySize == 1)
     {
         View.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
         View.Texture2D.MipLevels = Desc.m_MipCount;
@@ -278,7 +282,7 @@ bool RenderTargetView::Initialize(Device& Owner, Texture& Target, Format ViewFor
 {
     D3D11_RENDER_TARGET_VIEW_DESC View = {};
     View.Format = GetDxgiFormat(ViewFormat == Format::Unknown ? Target.GetDesc().m_Format : ViewFormat);
-    View.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
+    View.ViewDimension = Target.GetDesc().m_SampleCount > 1 ? D3D11_RTV_DIMENSION_TEXTURE2DMS : D3D11_RTV_DIMENSION_TEXTURE2D;
 
     if (!Check(Owner.GetDirect3D().CreateRenderTargetView(Target.GetResource(), &View, &m_View), "a render target view"))
     {

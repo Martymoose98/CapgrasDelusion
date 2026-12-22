@@ -58,7 +58,7 @@ class CapgrasApplication final : public GameApplication
 public:
     explicit CapgrasApplication(const Options& Chosen)
         : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this),
-          m_Title(InputManager::GetInstance(), Chosen.m_StartMode, Chosen.m_Language)
+          m_Title(InputManager::GetInstance(), Chosen.m_StartMode, Chosen.m_Language, Chosen.m_Endings)
     {
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);

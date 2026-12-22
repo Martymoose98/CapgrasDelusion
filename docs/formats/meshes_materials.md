@@ -54,7 +54,7 @@ index buffer per shape (read: `sub_140873DB0`). A submesh is one draw: a range o
 |---|---|---|---|
 | 0 | POSITION | 12 | R32G32B32_FLOAT |
 | 1 | NORMAL | 4 | R8G8B8A8_SNORM, w = 0 |
-| 2 | TANGENT | 4 | R8G8B8A8_SNORM, w = 1 or -1: the bitangent is `cross(normal, tangent) * w` and points along +V |
+| 2 | TANGENT | 4 | R8G8B8A8_SNORM, w = 1 or -1: `cross(normal, tangent) * w` points along +V; the shaders use its opposite, so green is up in the normal maps |
 | 3 | COLOR | 4 | R8G8B8A8_UNORM |
 | 4 | TEXCOORD (index 0 to 3) | 4 | R16G16_FLOAT |
 | 5 | BONEINDEX | 4 | R8G8B8A8_UINT |

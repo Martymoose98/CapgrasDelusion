@@ -155,9 +155,12 @@ add_library(game STATIC
     src/game/TitleMenu.h
     src/game/TitleScene.cpp
     src/game/TitleScene.h
+    src/game/TitleSceneShaders.h
+    src/game/TitleSceneView.cpp
+    src/game/TitleSceneView.h
     src/game/TitleScreen.cpp
     src/game/TitleScreen.h)
-target_link_libraries(game PUBLIC libtp PRIVATE capgras_options)
+target_link_libraries(game PUBLIC libtp d3dcompiler PRIVATE capgras_options)
 
 add_executable(capgras_files
     programs/capgras_files/Game.cpp
