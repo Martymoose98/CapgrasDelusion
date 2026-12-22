@@ -16,7 +16,7 @@ void CopyPass::Execute(PfxSystem& Owner, rhi::CommandList& Commands)
     using PassSampler = MaterialPipelineInitializerBase::PassSampler;
 
     const rhi::RefPtr<rhi::DescriptorSet> Set = m_Program.CreateSet();
-    Set->SetTexture("texSrc", m_Inputs[0]->m_View, GxCentral::GetInstance().GetSampler(PassSampler::LinearClamp));
+    Set->SetTexture("texSrc", m_Inputs[0]->m_View, GxCentral::GetInstance().GetSampler(PassSampler::PointClamp));
 
     Commands.BeginEvent(L"CopyPass");
     Owner.GetOutput().Begin(Commands);

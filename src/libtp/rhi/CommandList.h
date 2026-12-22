@@ -89,6 +89,9 @@ public:
     /** @brief Copies what the GPU has written into the buffer's memory. 0x14079CBB0 (read). */
     void ReadBuffer(Buffer& Source);
 
+    /** @brief The same for a readback texture, which something has been copied into. 0x14079CC00 (read). */
+    void ReadTexture(Texture& Source);
+
     /** @brief A named range in frame captures. 0x14079CAE0 and 0x14079CA80 (read). Name must outlive the replay. */
     void BeginEvent(const wchar_t* Name);
     void EndEvent(void);

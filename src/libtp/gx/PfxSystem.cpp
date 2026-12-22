@@ -4,25 +4,15 @@
 #include <array>
 
 #include "capgras/Log.h"
+#include "libtp/gx/BrightnessPass.h"
 #include "libtp/gx/CopyPass.h"
+#include "libtp/gx/FxaaPass.h"
+#include "libtp/gx/KawaseBloomPass.h"
+#include "libtp/gx/TaaPass.h"
+#include "libtp/gx/VelocityPass.h"
 
 namespace tp::gx
 {
-
-/** @brief Passes that a stage's settings switch on, or that always run, by the address of their Execute. */
-struct UnbuiltPass
-{
-    uint64_t m_Address;
-    const char* m_Name;
-};
-
-static constexpr UnbuiltPass kUnbuiltPasses[] = {
-    { 0x1408F36E0, "tp::gx::VelocityPass" },
-    { 0x1408F4130, "tp::gx::TaaPass" },
-    { 0x1408F2A10, "tp::gx::LumaPass: the exposure cannot follow the picture" },
-    { 0x1408FEF50, "tp::gx::KawaseBloomPass in the chain; the title has its own" },
-    { 0x1408F4C00, "tp::gx::FxaaPass" },
-};
 
 bool PfxSystem::CreateProgram(rs::ScreenProgram& Program, const char* PixelShaderName, rhi::BlendMode Blend) const
 {
@@ -42,13 +32,18 @@ bool PfxSystem::Initialize(rhi::Device& Device, const res::ResourcePack& Shaders
     m_pResidentShaders = &ResidentShaders;
     m_VertexShader = rs::FindShader(Shaders, "pfx_vv.shbin");
     m_Copy = std::make_unique<CopyPass>();
-    m_Chain.clear();
-    m_Chain.push_back(std::make_unique<DisplayMapPass>());
 
-    for (const UnbuiltPass& Pass : kUnbuiltPasses)
-    {
-        capgras::NotBuilt(Pass.m_Address, Pass.m_Name);
-    }
+    auto Luma = std::make_unique<LumaPass>();
+    m_pLuma = Luma.get();
+
+    m_Chain.clear();
+    m_Chain.push_back(std::make_unique<VelocityPass>());
+    m_Chain.push_back(std::make_unique<TaaPass>());
+    m_Chain.push_back(std::move(Luma));
+    m_Chain.push_back(std::make_unique<BrightnessPass>());
+    m_Chain.push_back(std::make_unique<KawaseBloomPass>());
+    m_Chain.push_back(std::make_unique<FxaaPass>());
+    m_Chain.push_back(std::make_unique<DisplayMapPass>());
 
     return m_Triangle.Initialize(Device) && m_Copy->Initialize(*this) &&
            std::all_of(m_Chain.begin(), m_Chain.end(), [this](const auto& Pass) { return Pass->Initialize(*this); });
@@ -59,26 +54,92 @@ void PfxSystem::Finalize(void)
     *this = PfxSystem();
 }
 
+BorrowedTarget PfxSystem::Borrow(rhi::Format Format, float Scale)
+{
+    const auto GetSize = [Scale](uint32_t Size) { return std::max(static_cast<uint32_t>(static_cast<float>(Size) * Scale), 1u); };
+    const uint32_t Width = GetSize(m_pSources->m_Color.m_Width);
+    const uint32_t Height = GetSize(m_pSources->m_Color.m_Height);
+
+    const auto Free = std::find_if(m_Pool.begin(), m_Pool.end(),
+                                   [&](const PooledTarget& Entry)
+                                   {
+                                       return Entry.m_Format == Format && Entry.m_Target->m_Width == Width &&
+                                              Entry.m_Target->m_Height == Height && Entry.m_Target.use_count() == 1;
+                                   });
+
+    if (Free != m_Pool.end())
+    {
+        return Free->m_Target;
+    }
+
+    auto Target = std::make_shared<PictureTarget>();
+
+    if (!Target->Initialize(*m_pDevice, "pfx_borrowed", Format, Width, Height))
+    {
+        return nullptr;
+    }
+
+    m_Pool.push_back({ Format, Target });
+
+    return Target;
+}
+
+void PfxSystem::Draw(rhi::CommandList& Commands, const PictureTarget& Target, const rs::ScreenProgram& Program,
+                     const rhi::DescriptorSet& Set) const
+{
+    Target.Begin(Commands);
+    Program.Draw(Commands, Set, m_Triangle);
+    Commands.EndRenderPass();
+}
+
 void PfxSystem::Render(rhi::CommandList& Commands, const Inputs& Sources, const PictureTarget& Output, uint32_t FrameSlot)
 {
+    const bool HasNewSize = m_PoolWidth != Sources.m_Color.m_Width || m_PoolHeight != Sources.m_Color.m_Height;
+
+    if (HasNewSize)
+    {
+        m_Pool.clear();
+        m_PoolWidth = Sources.m_Color.m_Width;
+        m_PoolHeight = Sources.m_Color.m_Height;
+    }
+
+    m_pSources = &Sources;
     m_pOutput = &Output;
     m_FrameSlot = FrameSlot;
 
-    if (!m_Settings.m_bEnabled)
+    if (m_Settings.m_bEnabled)
+    {
+        RenderChain(Commands);
+    }
+    else
     {
         m_Copy->SetInput(0, &Sources.m_Color);
         m_Copy->Execute(*this, Commands);
-        m_pOutput = nullptr;
-
-        return;
     }
 
-    std::array<const PictureTarget*, static_cast<size_t>(PfxSlot::Count)> Slots = {};
-    const auto SetSlot = [&Slots](PfxSlot Slot, const PictureTarget* Picture) { Slots[static_cast<size_t>(Slot)] = Picture; };
-    SetSlot(PfxSlot::Color, &Sources.m_Color);
-    SetSlot(PfxSlot::Depth, Sources.m_Depth.m_View ? &Sources.m_Depth : nullptr);
-    SetSlot(PfxSlot::Velocity, Sources.m_Velocity.m_View ? &Sources.m_Velocity : nullptr);
-    SetSlot(PfxSlot::LinearDepth, Sources.m_LinearDepth.m_View ? &Sources.m_LinearDepth : nullptr);
+    m_PreviousSettings = m_Settings;
+    m_pSources = nullptr;
+    m_pOutput = nullptr;
+}
+
+void PfxSystem::RenderChain(rhi::CommandList& Commands)
+{
+    std::array<BorrowedTarget, static_cast<size_t>(PfxSlot::Count)> Slots;
+    const auto GetSlot = [&Slots](PfxSlot Slot) -> BorrowedTarget& { return Slots[static_cast<size_t>(Slot)]; };
+
+    // The sources belong to somebody else: nobody counts who holds them.
+    const auto SetSource = [&GetSlot](PfxSlot Slot, const PictureTarget& Source)
+    { GetSlot(Slot) = Source.m_View ? BorrowedTarget(std::shared_ptr<void>(), &Source) : nullptr; };
+
+    SetSource(PfxSlot::Color, m_pSources->m_Color);
+    SetSource(PfxSlot::Depth, m_pSources->m_Depth);
+    SetSource(PfxSlot::Velocity, m_pSources->m_Velocity);
+    SetSource(PfxSlot::LinearDepth, m_pSources->m_LinearDepth);
+
+    if (m_Settings.m_Bloom.m_Kind == BloomKind::Bloom)
+    {
+        capgras::NotBuilt(0x1408F85B0, "tp::gx::BloomPass");
+    }
 
     for (const std::unique_ptr<IPfxPass>& Pass : m_Chain)
     {
@@ -89,7 +150,14 @@ void PfxSystem::Render(rhi::CommandList& Commands, const Inputs& Sources, const 
 
         for (uint32_t Index = 0; Index < Pass->GetInputCount(); ++Index)
         {
-            Pass->SetInput(Index, Slots[static_cast<size_t>(Pass->GetInputSlot(Index))]);
+            const PfxSlot Slot = Pass->GetInputSlot(Index);
+
+            if (Slot == PfxSlot::ColorBeforeBloom && !GetSlot(Slot))
+            {
+                GetSlot(Slot) = GetSlot(PfxSlot::Color);
+            }
+
+            Pass->SetInput(Index, GetSlot(Slot).get());
         }
 
         if (!Pass->AllocateOutputs(*this))
@@ -101,13 +169,11 @@ void PfxSystem::Render(rhi::CommandList& Commands, const Inputs& Sources, const 
 
         for (uint32_t Index = 0; Index < Pass->GetOutputCount(); ++Index)
         {
-            SetSlot(Pass->GetOutputSlot(Index), Pass->GetOutput(Index));
+            GetSlot(Pass->GetOutputSlot(Index)) = Pass->GetOutput(Index);
         }
 
         Pass->ReleaseOutputs(*this);
     }
-
-    m_pOutput = nullptr;
 }
 
 } // namespace tp::gx

@@ -103,7 +103,9 @@ bool LevelViewTask::Prepare(void)
     m_Environment.Load();
 
     // Until a stage says otherwise: all but the first of the table name the display map without a curve (measured).
-    m_Renderer.GetPfxSettings().m_DisplayMap.m_Kind = tp::gx::DisplayMapKind::None;
+    tp::gx::PfxSettings& Effects = m_Renderer.GetPfxSettings();
+    Effects.m_DisplayMap.m_Kind = tp::gx::DisplayMapKind::None;
+    Effects.m_Measure.m_bEnabled = true;
 
     return m_Renderer.Initialize(Device);
 }
@@ -276,6 +278,12 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         m_bIsCollected = true;
     }
 
+    if (!m_bHasMeasured && m_Renderer.GetMeasuredEv())
+    {
+        m_bHasMeasured = true;
+        capgras::Log("the picture has an exposure of %.2f and asks for %.2f", m_Ev, *m_Renderer.GetMeasuredEv());
+    }
+
     MoveCamera(Frame.m_DeltaSeconds);
     Game.Update(Frame.m_DeltaSeconds);
 }
@@ -328,6 +336,11 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
         if (const tp::gx::DisplayMapSetting* DisplayMap = m_Environment.FindDisplayMapSetting(Stage->m_DisplayMapIndex))
         {
             m_Renderer.GetPfxSettings().m_DisplayMap = *DisplayMap;
+        }
+
+        if (const tp::gx::BloomSetting* Bloom = m_Environment.FindBloomSetting(Stage->m_BloomIndex))
+        {
+            m_Renderer.GetPfxSettings().m_Bloom = *Bloom;
         }
     }
 

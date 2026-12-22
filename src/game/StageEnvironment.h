@@ -4,7 +4,6 @@
 #include <cstdint>
 
 #include "libtp/fwk/ResourceManager.h"
-#include "libtp/gx/KawaseBloomPass.h"
 #include "libtp/gx/PfxSettings.h"
 #include "libtp/math/KMath.h"
 #include "libtp/rs/SceneLights.h"
