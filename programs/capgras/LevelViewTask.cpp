@@ -398,7 +398,14 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
 
         if (Step.m_Life)
         {
+            static constexpr int32_t kPlayerDied = 210; // to the map's script, which the game's own end of the player will send
+
             GameProgress::GetInstance().SetLife(*Step.m_Life);
+
+            if (*Step.m_Life <= 0)
+            {
+                ScriptCallbacks::GetInstance().AnnounceMessage(kPlayerDied);
+            }
         }
 
         const snow::ActorPlayable& Player = *snow::PlayableManager::GetInstance().GetPlayer();
@@ -630,6 +637,8 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             {
                 GameProgress::GetInstance().SetFlag(GameProgress::Set::Game, Flag, true);
             }
+
+            GameProgress::GetInstance().AddMoney(m_Money);
 
             for (const auto& [Thing, Count] : m_Things)
             {
@@ -868,21 +877,21 @@ void LevelViewTask::LogPeople(float Seconds, double Milliseconds)
 }
 
 /**
- * @brief For tests, with --call: how whoever a script leads gets on. Their feet do not slide if the lower one of the two stays where it is
- * while they go on.
+ * @brief For tests, with --call or --people: how whoever a script leads gets on. Their feet do not slide if the lower one of the two stays
+ * where it is while they go on.
  */
 void LevelViewTask::LogLedPeople(float Seconds)
 {
     static constexpr float kInterval = 0.5f;
 
-    if (!m_bLogsLedPeople)
+    if (!m_bLogsLedPeople && !m_ModelChoice.m_bWatchesPeople)
     {
         return;
     }
 
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
     {
-        auto* const pPerson = dynamic_cast<CActorHumanNpc*>(Actor.get());
+        auto* const pPerson = dynamic_cast<CActorVehicle*>(Actor.get());
 
         if (pPerson == nullptr || !pPerson->IsLed() || !pPerson->GetMotion().IsCreated())
         {

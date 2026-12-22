@@ -3,8 +3,10 @@
 #include <optional>
 #include <string>
 
+#include "game/GameOverMenu.h"
 #include "game/MenuInput.h"
 #include "game/SaveMenu.h"
+#include "game/ShopRegister.h"
 #include "game/TitleMenu.h"
 
 /**
@@ -43,6 +45,14 @@ public:
     void CloseNameInput(void);
     bool IsNameInputClosed(void) const;
 
+    /** @brief Number 14. */
+    void OpenGameOver(void);
+    bool IsGameOverDone(void) const;
+
+    /** @brief What the player has chosen. If nobody can be asked the game goes on again. */
+    GameOverRootSequence::Result GetGameOverResult(void) const;
+    void CloseGameOver(void);
+
     /**
      * @brief Number 2, which the player's button opens over a map, and what they choose there. 0x140087328 (read), which also opens it when
      * the window is no longer the active one; that the button's way is the other one there is inferred.
@@ -53,7 +63,16 @@ public:
     /** @brief Number 10, by a button of its own. In 0x14070D9B0 (read). */
     void UpdateLargeMap(const MenuInput& Input);
 
-    /** @brief Whether the home menu, one of its lists or the large map is there: the menus under which the whole game stands still. */
+    /** @brief Number 9, by a script. Nothing if nobody can be asked. 0x1400D1870 (read). */
+    void OpenShop(const ShopRegister::Shop& Shop);
+
+    /** @brief Until nothing of it is left. */
+    bool IsShopOpen(void) const;
+
+    /** @brief Closes it when the player has left. */
+    void UpdateShop(void);
+
+    /** @brief Whether the home menu, one of its lists, the large map or a shop is there: menus under which the whole game stands still. */
     bool IsPlayersMenuOpen(void) const;
 
     /** @brief Whether the home menu opens by itself when the player turns to another window. Ours: retail always does it. */

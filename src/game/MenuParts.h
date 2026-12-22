@@ -22,12 +22,20 @@ struct Part
 static constexpr const char* kCirclePackName = "ui/tanda/system_menu/circle";
 static constexpr const char* kCheckPackName = "ui/tanda/common/check_icon";
 static constexpr const char* kArrowPackName = "ui/tanda/common/arrow";
+static constexpr const char* kLinePackName = "ui/tanda/common/decision_line";
+static constexpr const char* kMarkPackName = "ui/tanda/common/decision_mark";
 
 static constexpr Part kCircleS = { kCirclePackName, "circle.tanda", "circle_s" }; // round a button of the home
 static constexpr Part kCircleM = { kCirclePackName, "circle.tanda", "circle_m" }; // round a row
 static constexpr Part kCheck = { kCheckPackName, "check_icon.tanda", "check_icon" };
 static constexpr Part kArrowUp = { kArrowPackName, "arrow.tanda", "arrow_outline_up" };
 static constexpr Part kArrowDown = { kArrowPackName, "arrow.tanda", "arrow_outline_down" };
+static constexpr Part kBlackArrowUp = { kArrowPackName, "arrow.tanda", "arrow_black_up" };
+static constexpr Part kBlackArrowDown = { kArrowPackName, "arrow.tanda", "arrow_black_down" };
+static constexpr Part kBlackArrowLeft = { kArrowPackName, "arrow.tanda", "arrow_black_left" };
+static constexpr Part kBlackArrowRight = { kArrowPackName, "arrow.tanda", "arrow_black_right" };
+static constexpr Part kShopLine = { kLinePackName, "line.tanda", "shop_line" };
+static constexpr Part kMark = { kMarkPackName, "mark.tanda", "mark" }; // on a button
 
 /** @brief Puts a part into its place. @return the part, to play its markers; null if the place or the file is not there */
 inline tp::tanda::CompositionNode* Attach(const tp::tanda::CompositionNode& Owner, const char* Layer, const tp::res::ResourcePack& Pack,

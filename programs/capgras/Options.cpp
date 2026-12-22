@@ -574,6 +574,12 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     {
         return ParseNumbers(Value, m_Flags);
     }
+    else if (Name == "--money")
+    {
+        m_Money = static_cast<int32_t>(strtol(Value, nullptr, kDecimal));
+
+        return m_Money >= 0;
+    }
     else if (Name == "--things")
     {
         return ParseThings(Value, m_Things);

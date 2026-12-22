@@ -137,6 +137,13 @@ void CActorVehicle::DoForScript(const snow::ScriptAction& Action)
     }
 }
 
+float CActorVehicle::GetLifeShare(void) const noexcept
+{
+    const int32_t Most = m_Numbers.GetMaxLife();
+
+    return Most > 0 ? static_cast<float>(m_Numbers.GetLife()) / static_cast<float>(Most) : 1.0f;
+}
+
 void CActorVehicle::OnTouch(CActor& Other) { StateMessages::GetInstance().Send(StateMessage::kTouched, Other, *this); }
 
 bool CActorVehicle::IsInMoveArea(void) const

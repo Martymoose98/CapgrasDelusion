@@ -272,10 +272,11 @@ static void SetMoveArea(ScriptCall& Call)
     if (CActorPartner* const pPartner = ScriptActors::GetInstance().FindPartner(Call.GetInt(0)))
     {
         pPartner->SetMoveArea(Call.GetInt(1));
-        return;
     }
-
-    capgras::NotBuilt(0x1402A63F0, "people who stay in a place");
+    else if (auto* const pPerson = dynamic_cast<CActorVehicle*>(ScriptActors::GetInstance().FindUnique(Call.GetInt(0))))
+    {
+        pPerson->SetMoveArea(Call.GetInt(1));
+    }
 }
 
 /** @brief 0x140706320 (read). */

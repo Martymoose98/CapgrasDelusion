@@ -1,8 +1,13 @@
 #include "game/RootScriptManager.h"
 
+#include <algorithm>
+#include <iterator>
+#include <string_view>
+
 #include "capgras/Log.h"
 #include "game/AssetManager.h"
 #include "game/CScriptMan.h"
+#include "game/GameProgress.h"
 #include "game/LoadingScreen.h"
 #include "game/RadioWindow.h"
 #include "game/ScreenFade.h"
@@ -143,6 +148,15 @@ void GameScriptManager::Reset(void) noexcept
     m_Step = Step::Runs;
 }
 
+/** @brief The two towns whose loading screen may begin the diary. In 0x140414AE0 (read). */
+static bool IsForTown(std::string_view Phase)
+{
+    static constexpr std::string_view kTowns[] = { "CENTER_VILLAGE", "SEASIDE_TOWN" };
+
+    return std::any_of(std::begin(kTowns), std::end(kTowns),
+                       [Phase](std::string_view Town) { return Phase.find(Town) != std::string_view::npos; });
+}
+
 void GameScriptManager::Update(void)
 {
     CScriptMan& Scripts = CScriptMan::GetInstance();
@@ -163,7 +177,7 @@ void GameScriptManager::Update(void)
             return;
         }
 
-        // Retail has pages of another kind for two towns (0x1400CDC10).
+        LoadingScreen::GetInstance().SetFirstPage(IsForTown(GameProgress::GetInstance().GetData().m_Phase));
         LoadingScreen::GetInstance().Show();
         m_Step = Step::RadioAwaited;
     }

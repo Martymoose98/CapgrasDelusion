@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <functional>
@@ -37,7 +38,6 @@ static constexpr D3D11_INPUT_ELEMENT_DESC kInputElements[] = {
     { "USERDEF", 0, DXGI_FORMAT_R32_UINT, 0, offsetof(RenderProcessDefault::Vertex, m_Flags), D3D11_INPUT_PER_VERTEX_DATA, 0 },
 };
 
-/** @brief Which of the four pipelines a layer's blend mode takes. 0x1400643E0 (read); the numbers' names are inferred from it. */
 /** @brief An area needs so many corners. */
 static constexpr size_t kFewestCorners = 3;
 
@@ -50,6 +50,7 @@ static std::array<size_t, kCornersPerQuad> GetFanQuad(size_t First, size_t Count
     return { First, 0, First + 1, std::min(First + 2, Count - 1) };
 }
 
+/** @brief Which of the four pipelines a layer's blend mode takes. 0x1400643E0 (read); the numbers' names are inferred from it. */
 static uint32_t GetPipelineIndex(uint8_t BlendMode)
 {
     static constexpr uint8_t kMultiply = 4;
@@ -464,6 +465,30 @@ void RenderProcessDefault::AddText(const tp::tanda::TextNode& Node)
     }
 }
 
+/**
+ * @brief The matrices of 0x140473A30 with 0x140471C70 (read), multiplied out for a point of the canvas: the camera is 1000 pixels away from
+ * its target, sees one radian from top to bottom and shows the target in the middle.
+ */
+Vector2 RenderProcessDefault::PageCamera::Project(const Vector2& Point) const noexcept
+{
+    static constexpr float kDistance = 1000.0f;
+    static constexpr float kHalfView = 0.5f; // radians
+    static constexpr Vector2 kMiddle = { 960.0f, 540.0f };
+
+    const Vector2 Way = { Point.m_X - m_Target.m_X, Point.m_Y - m_Target.m_Y };
+    const float Depth = kDistance + sinf(m_Pitch) * Way.m_Y;
+    const float Scale = kMiddle.m_Y / tanf(kHalfView) / Depth;
+
+    return { kMiddle.m_X + Scale * Way.m_X, kMiddle.m_Y + Scale * cosf(m_Pitch) * Way.m_Y };
+}
+
+void RenderProcessDefault::Add(const tp::tanda::CompositionNode& Root, const PageCamera& Camera)
+{
+    m_pCamera = &Camera;
+    Add(Root);
+    m_pCamera = nullptr;
+}
+
 /** @brief On which side of a line a point is: 0 on it, above 0 where the inside of an outline is that goes round to the right. */
 static float GetSide(const Vector2& From, const Vector2& To, const RenderProcessDefault::Vertex& Corner) noexcept
 {
@@ -566,6 +591,7 @@ void RenderProcessDefault::Add(const Quad& Picture)
     }
 }
 
+/** @brief A mask lies on the canvas, so the camera comes after the cut. */
 void RenderProcessDefault::Write(const Quad& Picture)
 {
     if (m_QuadCount == kMaxQuads || m_pDevice == nullptr)
@@ -573,8 +599,20 @@ void RenderProcessDefault::Write(const Quad& Picture)
         return;
     }
 
-    memcpy(m_Vertices->GetMemory(m_FrameSlot) + size_t{ m_QuadCount } * sizeof(Picture.m_Corners), Picture.m_Corners,
-           sizeof(Picture.m_Corners));
+    Vertex Corners[kCornersPerQuad];
+    std::copy(std::begin(Picture.m_Corners), std::end(Picture.m_Corners), Corners);
+
+    if (m_pCamera != nullptr)
+    {
+        for (Vertex& Corner : Corners)
+        {
+            const Vector2 Seen = m_pCamera->Project({ Corner.m_Position[0], Corner.m_Position[1] });
+            Corner.m_Position[0] = Seen.m_X;
+            Corner.m_Position[1] = Seen.m_Y;
+        }
+    }
+
+    memcpy(m_Vertices->GetMemory(m_FrameSlot) + size_t{ m_QuadCount } * sizeof(Corners), Corners, sizeof(Corners));
 
     const uint32_t Blend = GetPipelineIndex(Picture.m_BlendMode);
     const bool IsSimple = Picture.m_Corners[0].m_Flags == 0;

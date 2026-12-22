@@ -821,6 +821,7 @@ bool ActorActionBody::CollideWithWalls(float Seconds)
         HasTouched = true;
         m_LastWall = Touched;
         GoTo(Next);
+        OnWall(Touched);
     }
 
     if (IsInAir())

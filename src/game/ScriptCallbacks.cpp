@@ -125,6 +125,12 @@ void ScriptCallbacks::Add(const char* pFunction, int32_t Id, Kind What, Mode Rep
         New.m_MostLeft = static_cast<int32_t>(Details[3]);
         break;
 
+    case Kind::ActorLife:
+        New.m_Number = static_cast<int32_t>(Details[1]);
+        New.m_Comparison = static_cast<Comparison>(static_cast<int32_t>(Details[2]));
+        New.m_Value = Details[3];
+        break;
+
     case Kind::EnterArea:
         New.m_Number = static_cast<int32_t>(Details[0]);
         // Whoever is there already has to go out first, if the script says so.
@@ -235,6 +241,37 @@ bool ScriptCallbacks::Request(const char* pFunction, const ScriptValues* pArgume
     return true;
 }
 
+std::function<void(void)> ScriptCallbacks::MakeRequest(std::string Function)
+{
+    if (Function.empty())
+    {
+        return {};
+    }
+
+    return [Function = std::move(Function)](void) { GetInstance().Request(Function.c_str()); };
+}
+
+bool ScriptCallbacks::Compare(Comparison How, float Left, float Right) noexcept
+{
+    switch (How)
+    {
+    case Comparison::Equal:
+        return Left == Right;
+    case Comparison::Other:
+        return Left != Right;
+    case Comparison::AtLeast:
+        return Left >= Right;
+    case Comparison::Above:
+        return Left > Right;
+    case Comparison::AtMost:
+        return Left <= Right;
+    case Comparison::Below:
+        return Left < Right;
+    }
+
+    return false;
+}
+
 const ScriptArea* ScriptCallbacks::FindArea(int32_t Number) const noexcept
 {
     for (const ScriptTable* const pTable : m_Tables)
@@ -303,6 +340,14 @@ void ScriptCallbacks::UpdateOne(Callback& Waiting, const Frame& Now)
         Waiting.m_bHasHappened = Left <= Waiting.m_MostLeft;
         break;
     }
+
+    case Kind::ActorLife:
+        if (const CActor* const pActor = ScriptActors::GetInstance().Find(Waiting.m_Number))
+        {
+            Waiting.m_bHasHappened = Compare(Waiting.m_Comparison, pActor->GetLifeShare(), Waiting.m_Value);
+        }
+
+        break;
 
     case Kind::EnterArea:
     case Kind::LeaveArea:

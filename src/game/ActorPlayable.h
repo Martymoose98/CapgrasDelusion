@@ -259,6 +259,9 @@ protected:
     /** @brief 0x1406742E0 (read), and what a script wants of it: in 0x1406C4430 (read). */
     void Recover(float Seconds) override;
 
+    /** @brief 166: 0x1406C3F60 (read), but for other actors that are walls. */
+    void OnWall(const CollisionHit& Wall) override;
+
     /** @brief 171: 0x1406C7B90 (read), but for the guard and for riding. In PlayerHits.cpp. */
     bool TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball) override;
 

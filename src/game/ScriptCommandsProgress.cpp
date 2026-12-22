@@ -274,6 +274,9 @@ static void GetMediatedQuest(ScriptCall& Call)
     Call.Answer(GameProgress::GetInstance().GetData().m_MediatedQuest);
 }
 
+/** @brief The quest that goes on: 0x1406EA880 (read) asks 0x1400EA050, which only returns -1. The commands that would set it are empty. */
+static void GetCurrentQuest(ScriptCall& Call) { Call.Answer(-1); }
+
 /**
  * @brief What the PC version always says yes to: 0x1406ED050 and 0x1406ECE60 (read) ask 0x14003EA60, which is `return true`; 0x1406ED3E0
  * (read) answers 1 itself. By that one the first map knows that the story begins.
@@ -306,6 +309,7 @@ static constexpr ScriptCommand kProgressCommands[] = {
 
     { "_GetGameRegion", &AnswerYes },
     { "_IsInTitleScript", &AnswerYes },
+    { "_GetCurrentQuestId", &GetCurrentQuest },
     { "_GetMediateQuestId", &GetMediatedQuest },
     { "_SetWord", &LearnWord },
     { "_BackupSaveData", &BackupProgress },
