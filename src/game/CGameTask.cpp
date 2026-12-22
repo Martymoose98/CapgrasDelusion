@@ -241,7 +241,7 @@ void CGameTask::Update(float DeltaSeconds)
         DeltaSeconds = CEventMan::GetInstance().Execute(DeltaSeconds);
 
         UpdateFight(DeltaSeconds);
-        SnowEffectMan::GetInstance().Update(DeltaSeconds);
+        SnowEffectMan::GetInstance().Update(DeltaSeconds * ScriptPathScenes::GetInstance().GetTimeSpeed());
         AppDecalManager::GetInstance().Update(DeltaSeconds);
         UpdateCamera(DeltaSeconds);
         ScriptSounds::GetInstance().Update(CAudioMan::GetInstance().GetListenerPosition());
@@ -417,10 +417,19 @@ void CGameTask::UpdateFight(float DeltaSeconds)
         return;
     }
 
+    // A scene along a path slows down everything but the camera, which has a clock of its own (0x144B1D3E4, read).
+    ScriptPathScenes& PathScenes = ScriptPathScenes::GetInstance();
+    const float Slowed = DeltaSeconds * Rate * PathScenes.GetTimeSpeed();
+
+    if ((CScriptMan::GetInstance().GetPause() & CScriptMan::Pause_Fight) == 0)
+    {
+        PathScenes.Update(Slowed);
+    }
+
     const snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
 
-    snow::BattleStatus::GetInstance().Update(Players.FindBattleSetting(), Players.GetPlayer(), DeltaSeconds * Rate);
-    UpdateActors(DeltaSeconds * Rate);
+    snow::BattleStatus::GetInstance().Update(Players.FindBattleSetting(), Players.GetPlayer(), Slowed);
+    UpdateActors(Slowed);
     UpdateCamera(DeltaSeconds * Rate);
 }
 
@@ -483,6 +492,7 @@ void CGameTask::Draw(void)
 void CGameTask::ReleaseMap(void)
 {
     CEventMan::GetInstance().Release(0);
+    ScriptPathScenes::GetInstance().StopAll();
     FlagPoints::GetInstance().EndMap();
     ScriptSounds::GetInstance().EndMap();
     MapPaths::GetInstance().EndMap();

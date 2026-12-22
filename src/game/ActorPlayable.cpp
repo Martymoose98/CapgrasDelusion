@@ -22,6 +22,7 @@
 #include "game/ScriptCallbacks.h"
 #include "game/StateActionDamage.h"
 #include "game/StateActionDrawn.h"
+#include "game/StateActionCutScene.h"
 #include "game/StateActionEvent.h"
 #include "game/StateActionMove.h"
 #include "game/StatusSpec.h"
@@ -399,11 +400,13 @@ void ActorPlayable::ResetStatus(void)
 }
 
 /** @brief Not built: its shots go (0x14053C9D0), and the pad does not shake any more. */
-void ActorPlayable::EnterScene(void)
+void ActorPlayable::EnterScene(bool ActsAlong)
 {
     ResetStatus();
     m_Hands = {};
-    SetMovedByScene(true);
+    RequestState(std::make_unique<StateActionCutScene>(*this));
+    ChangeState();
+    SetMovedByScene(!ActsAlong);
     CameraManager::GetInstance().GetShakes().StopAll();
 }
 

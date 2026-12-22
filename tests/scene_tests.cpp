@@ -2,6 +2,7 @@
  * @brief Checks of the scenes of the story, without game files: their text, the camera's file, the clock, skipping, and where a sound is.
  * Ours: the scene and the files in here are written for the test. A failed check prints its line; the exit code is the number of failures.
  */
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -10,6 +11,7 @@
 #include <cstring>
 #include <map>
 #include <numbers>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -23,6 +25,7 @@
 #include "game/EventLights.h"
 #include "game/EventSceneText.h"
 #include "game/InputManager.h"
+#include "game/PathFile.h"
 #include "game/PlayerInput.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptCallbacks.h"
@@ -432,6 +435,100 @@ static void TestPosition(void)
     CHECK(!Positions.GetSourcePlayPosition(kEvent, false, Start));
 }
 
+/** @brief A file with one way for a camera: 0, 2 and 6 metres ahead at the frames 0, 60 and 120, and a scene with it. */
+static std::vector<uint8_t> MakeWays(bool IsSmooth)
+{
+    static constexpr int32_t kFrames[] = { 0, 60, 120 };
+    static constexpr float kPlaces[] = { 0.0f, 2.0f, 6.0f };
+    static constexpr float kViews[] = { 40.0f, -1.0f, 60.0f };
+
+    std::vector<uint8_t> File;
+
+    const auto Add = [&File](const auto& Value)
+    {
+        const auto* const pBytes = reinterpret_cast<const uint8_t*>(&Value);
+        File.insert(File.end(), pBytes, pBytes + sizeof(Value));
+    };
+
+    static constexpr int32_t kHeadSize = sizeof(CpfHeader) + 3 * sizeof(int32_t);
+    static constexpr int32_t kWaySize = sizeof(CpfWay) + 3 * sizeof(CpfKey) + sizeof(int32_t);
+
+    Add(CpfHeader{ { 'C', 'P', 'F' }, CpfHeader::kVersion, 1, 0 });
+    Add(kHeadSize);
+    Add(int32_t{ 1 });
+    Add(kHeadSize + kWaySize);
+
+    CpfWay Way = {};
+    Way.m_Target = -1;
+    Way.m_ActorNumber = -1;
+    Way.m_KeyCount = 3;
+    memcpy(Way.m_Name, "*NO*", sizeof("*NO*"));
+    Add(Way);
+
+    for (size_t Index = 0; Index < std::size(kFrames); ++Index)
+    {
+        CpfKey Key = {};
+        Key.m_Axes[0][0] = Key.m_Axes[1][1] = Key.m_Axes[2][2] = 1.0f;
+        Key.m_Place[2] = kPlaces[Index];
+        Key.m_Frame = kFrames[Index];
+        Key.m_bIsSmooth = IsSmooth ? 1 : 0;
+        Key.m_Values[CpfKey::Value_FieldOfView] = kViews[Index];
+        Add(Key);
+    }
+
+    Add(int32_t{ 0 });
+
+    CpfScene Scene = { 0, 1.0f, {} };
+    std::fill(std::begin(Scene.m_Ways), std::end(Scene.m_Ways), -1);
+    Scene.m_Ways[0] = 0;
+    Add(Scene);
+
+    return File;
+}
+
+static void TestWays(void)
+{
+    static constexpr float kNoValue = 7.0f;
+
+    const std::vector<uint8_t> Bytes = MakeWays(false);
+    const PathFile File(Bytes);
+    CHECK(File.GetWays().size() == 1 && File.GetScenes().size() == 1);
+    CHECK(PathFile(std::span(Bytes).first(Bytes.size() - 1)).GetWays().empty());
+
+    if (File.GetWays().empty())
+    {
+        return;
+    }
+
+    const auto GetAhead = [](const PathPlayer& Who) { return Who.GetMatrix().GetColumn(tp::K_MATH::kTranslationColumn).m_Z; };
+
+    PathPlayer Straight(File.GetWays()[0], 1.0f, false);
+    CHECK(Straight.IsAtNewKey() && !Straight.IsOver() && IsNear(Straight.GetSecondsLeft(), 2.0));
+
+    // Below 0 a value is that of the key before, and it goes evenly to the next one that has one.
+    Straight.Advance(0.5f);
+    CHECK(!Straight.IsAtNewKey() && IsNear(GetAhead(Straight), 1.0));
+    CHECK(IsNear(Straight.GetValue(CpfKey::Value_FieldOfView, kNoValue), 40.0));
+    Straight.Advance(1.0f);
+    CHECK(Straight.IsAtNewKey() && IsNear(GetAhead(Straight), 4.0));
+    CHECK(IsNear(Straight.GetValue(CpfKey::Value_FieldOfView, kNoValue), 50.0));
+
+    // At its end it stays, or begins again; with half the speed it has gone half as far.
+    Straight.Advance(1.0f);
+    CHECK(Straight.IsOver() && IsNear(GetAhead(Straight), 6.0));
+    PathPlayer Again(File.GetWays()[0], 0.5f, true);
+    Again.Advance(1.0f);
+    CHECK(IsNear(GetAhead(Again), 1.0));
+    Again.Advance(4.0f);
+    CHECK(!Again.IsOver() && IsNear(GetAhead(Again), 1.0));
+
+    // Along the curve it goes evenly, too.
+    const PathFile Curved(MakeWays(true));
+    PathPlayer Smooth(Curved.GetWays()[0], 1.0f, false);
+    Smooth.Advance(1.5f);
+    CHECK(std::abs(GetAhead(Smooth) - 4.0f) < 0.01f);
+}
+
 int main(void)
 {
     TestText();
@@ -440,6 +537,7 @@ int main(void)
     TestLights();
     TestSkipInput();
     TestPosition();
+    TestWays();
 
     printf("scene_tests: %d failures\n", s_Failures);
 

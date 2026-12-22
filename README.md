@@ -77,6 +77,7 @@ quests and most scenes are missing. Every picture, text, mesh and sound comes ou
 | [docs/formats/global_illumination.md](docs/formats/global_illumination.md) | Enlighten's systems and probe sets, lightmap UVs, albedo; how lightmaps and probes are solved |
 | [docs/gauges.md](docs/gauges.md) | the bars for life and magic: their picture, what they show and how they move |
 | [docs/formats/event_scenes.md](docs/formats/event_scenes.md) | the scenes of the story: how many, their files, the clock they run by, and the plan to show them |
+| [docs/formats/path_scenes.md](docs/formats/path_scenes.md) | the small scenes in a running map: ways for the camera, the player and others |
 | [docs/magic.md](docs/magic.md) | the magic of the book: which there are, how bullets are made, and magic power |
 | [docs/menus.md](docs/menus.md) | the menus by number, the home menu, and the table of things that the player can have |
 | [docs/formats/messages.md](docs/formats/messages.md) | talks, radio, information windows and captions: how much there is, the files of their texts, and how each of them goes |
