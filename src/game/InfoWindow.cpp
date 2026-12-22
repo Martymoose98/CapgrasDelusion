@@ -1,13 +1,17 @@
 #include "game/InfoWindow.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "capgras/Log.h"
 #include "game/TextTable.h"
+#include "game/TextTags.h"
 
 static constexpr float kTextSeconds = 0.25f; // 0x1404634A0: how long a text is there before the choices count
 static constexpr int32_t kNoIndex = 1;       // 0x14045FF10: where "cancel" moves the selection
 static constexpr int32_t kTitleColumn = 12;  // 0x140460A10 with the reader of the rows, 0x1400BE230; the first is the number
+static constexpr int32_t kStartCallsColumn = 6; // inferred from the names in the one row that has them
+static constexpr int32_t kEndCallsColumn = 7;   // the field +0x20 of a row, 0x1400BE080
 static constexpr std::string_view kLineEnds = "\r\n";
 
 /** @brief The tags a text can have, 0x1412E2198 (read). The first that fits counts. */
@@ -44,6 +48,36 @@ static TagKind GetTagKind(std::string_view Text)
     return TagKind::None;
 }
 
+/** @brief What is between a tag's brackets, taken off Text together with them; there can be another tag inside. */
+static std::string_view TakeTag(std::string_view& Text)
+{
+    int32_t Depth = 0;
+
+    for (size_t Index = 0; Index < Text.size(); ++Index)
+    {
+        Depth += Text[Index] == '<' ? 1 : Text[Index] == '>' ? -1 : 0;
+
+        if (Depth == 0)
+        {
+            const std::string_view Tag = Text.substr(1, Index - 1);
+            Text.remove_prefix(Index + 1);
+
+            return Tag;
+        }
+    }
+
+    return std::exchange(Text, {});
+}
+
+/** @brief ALT=number,calls */
+static InfoWindowChoice ParseChoice(std::string_view Tag)
+{
+    TakeTextUntil(Tag, "=");
+    const int32_t Next = ReadTextNumber(TakeTextUntil(Tag, ","), InfoWindowChoice::kEnds);
+
+    return { Next, std::string(Tag) };
+}
+
 InfoWindowText ParseInfoWindowText(std::string_view Title, std::string_view Text)
 {
     static constexpr std::string_view kTagEnd = ">";
@@ -59,7 +93,7 @@ InfoWindowText ParseInfoWindowText(std::string_view Title, std::string_view Text
         {
         case TagKind::Choice:
         {
-            TakeTextUntil(Text, kTagEnd);
+            Result.m_Results.push_back(ParseChoice(TakeTag(Text)));
             const std::string_view Choice = TakeTextUntil(Text, kChoiceEnd);
             Text.remove_prefix(std::min<size_t>(Text.size(), 1)); // the end of its line (0x1404618E0)
             Result.m_Choices.emplace_back(Choice);
@@ -114,7 +148,18 @@ bool InfoWindowTexts::Load(const tp::res::ResourcePack& Pack, TextLanguage Langu
 
         for (int32_t Column = 1; Column <= kTitleColumn; ++Column)
         {
-            Texts.m_Title = TakeTextColumn(Source.m_Columns);
+            const std::string_view Value = TakeTextColumn(Source.m_Columns);
+
+            if (Column == kStartCallsColumn)
+            {
+                Texts.m_StartCalls = Value;
+            }
+            else if (Column == kEndCallsColumn)
+            {
+                Texts.m_EndCalls = Value;
+            }
+
+            Texts.m_Title = Value;
         }
 
         // The column behind it. A window can have several rows, one shown after the other; the title's have one.
@@ -125,7 +170,7 @@ bool InfoWindowTexts::Load(const tp::res::ResourcePack& Pack, TextLanguage Langu
     return !m_Rows.empty();
 }
 
-std::optional<InfoWindowText> InfoWindowTexts::Find(uint32_t Number) const
+std::optional<InfoWindowText> InfoWindowTexts::Find(uint32_t Number, std::span<const int32_t> Parameters) const
 {
     const auto Found = m_Rows.find(Number);
 
@@ -134,7 +179,11 @@ std::optional<InfoWindowText> InfoWindowTexts::Find(uint32_t Number) const
         return std::nullopt;
     }
 
-    return ParseInfoWindowText(Found->second.m_Title, Found->second.m_Text);
+    InfoWindowText Text = ParseInfoWindowText(Found->second.m_Title, ReplaceTextTags(Found->second.m_Text, Parameters));
+    Text.m_StartCalls = Found->second.m_StartCalls;
+    Text.m_EndCalls = Found->second.m_EndCalls;
+
+    return Text;
 }
 
 void InfoWindow::Open(const InfoWindowText& Text)
@@ -147,6 +196,12 @@ void InfoWindow::Open(const InfoWindowText& Text)
     m_Text = Text;
     m_Choice = kNoChoice;
     m_State = State::Starting;
+}
+
+void InfoWindow::Reset(void)
+{
+    m_View.HideWindow();
+    m_State = State::Closed;
 }
 
 void InfoWindow::Update(const MenuInput& Input, float DeltaSeconds)

@@ -198,7 +198,8 @@ const char* Options::GetUsage(void) noexcept
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
            "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
-           "           [--radio <number>], which is said as soon as a map with --view is there\n"
+           "           [--radio <number>] [--talk <number>[,<kind of window>]] [--info <number>[,<number for a tag>]...],\n"
+           "           as soon as a map with --view is there\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape,...]";
 }
@@ -353,6 +354,26 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--radio")
     {
         m_Radio = static_cast<int32_t>(strtol(Value, nullptr, kDecimal));
+    }
+    else if (Name == "--talk")
+    {
+        char* pRest = nullptr;
+        m_Talk = static_cast<int32_t>(strtol(Value, &pRest, kDecimal));
+        m_TalkKind = *pRest == ',' ? static_cast<int32_t>(strtol(pRest + 1, nullptr, kDecimal)) : 0;
+    }
+    else if (Name == "--info")
+    {
+        char* pRest = nullptr;
+
+        for (const char* pNext = Value; *pNext != '\0'; pNext = *pRest == ',' ? pRest + 1 : pRest)
+        {
+            m_Info.push_back(static_cast<int32_t>(strtol(pNext, &pRest, kDecimal)));
+
+            if (pRest == pNext)
+            {
+                return false;
+            }
+        }
     }
     else if (Name == "--resolution")
     {

@@ -21,7 +21,7 @@ sprite (48): u32 hash, rel name | u32 hash, rel name of the texture file | float
 Layer (48 bytes, then what it shows). The first layer of a composition is the topmost.
 
 ```
-+0x00 u32       kind: 1 sprite, 3 text, 4 composition, 5 shape
++0x00 u32       kind: 1 sprite, 2 sprite shape, 3 text, 4 composition, 5 shape
 +0x04 u32, rel  name
 +0x0C u32, rel  name of the layer it moves with (hash 0: none)
 +0x14 float[2]  it exists between these two times of its composition
@@ -31,6 +31,8 @@ Layer (48 bytes, then what it shows). The first layer of a composition is the to
 +0x28 table     -> rel -> effects, each starting with its kind
 +0x30           sprite and composition: u32 hash, rel name in this file
                 text: 72 bytes, see [audio_movies_text.md](audio_movies_text.md)
+                sprite shape: u32 hash, rel name of a sprite, table -> (float time, table -> float[2] corners), 12 bytes each: of the
+                picture only what lies inside the corners is seen (measured in `decision_line`; the line below a chosen answer)
                 shape: u32 kind, table -> outlines, table -> outline colours, table -> outline widths, table -> fill colours
 ```
 
@@ -77,7 +79,7 @@ the sRGB formats of the atlases). Ours draws through an sRGB view of the back bu
 
 ## Open
 
-- Layers of kind 2, the `u32` before the properties, the three `u32` in a sprite.
+- The `u32` before the properties, the three `u32` in a sprite.
 - The effects' records. The functions that look for them (0x14083A1D0, 0x14083A580 to 0x14083AA80) know a fill colour, a gradient, hue
   and saturation, and two that only texts and outlined pictures get, a glow and a shadow (0x140059860, read). Which number is which was
   not settled. `title_menu` has one, of kind 3, on the picture a button shows when it is pressed; it seems to be one of the last two,

@@ -86,6 +86,34 @@ Vector2 SpriteNode::GetSize(void) const noexcept
     return m_pSprite != nullptr ? Vector2{ static_cast<float>(m_pSprite->m_Width), static_cast<float>(m_pSprite->m_Height) } : Vector2();
 }
 
+std::vector<Vector2> SpriteShapeNode::GetCorners(void) const
+{
+    const std::span<const SpriteShapeKey> Keys = GetLayer()->GetSource<SpriteShapeSource>().m_Path.Get();
+    std::vector<Vector2> Corners;
+
+    if (Keys.empty())
+    {
+        return Corners;
+    }
+
+    const float Time = GetOwner()->GetTime();
+    const auto IsLater = [Time](const SpriteShapeKey& Key) { return Key.m_Time > Time; };
+    const auto Next = std::find_if(Keys.begin(), Keys.end(), IsLater);
+    const SpriteShapeKey& To = Next != Keys.end() ? *Next : Keys.back();
+    const SpriteShapeKey& From = Next != Keys.begin() && Next != Keys.end() ? *(Next - 1) : To;
+    const float Share = To.m_Time > From.m_Time ? (Time - From.m_Time) / (To.m_Time - From.m_Time) : 1.0f;
+    const size_t Count = std::min(From.m_Points.m_Count, To.m_Points.m_Count);
+
+    for (size_t Index = 0; Index < Count; ++Index)
+    {
+        const float(&Old)[2] = From.m_Points.Get()[Index];
+        const float(&New)[2] = To.m_Points.Get()[Index];
+        Corners.push_back({ Old[0] + (New[0] - Old[0]) * Share, Old[1] + (New[1] - Old[1]) * Share });
+    }
+
+    return Corners;
+}
+
 // ---- ShapeNode -----------------------------------------------------------------------------------------------------
 
 std::span<const float[2]> ShapeNode::GetCorners(void) const noexcept
@@ -135,6 +163,11 @@ void TextNode::SetText(const std::string& Text, const ResFontSdf& Font, const re
     m_OutlineWidth = std::clamp(Width, 0.0f, kWidestOutline) * 0.5f;
 }
 
+std::array<float, 3> TextNode::GetColor(void) const noexcept
+{
+    return m_Color.value_or(std::to_array(GetLayer()->GetSource<TextSource>().m_Color));
+}
+
 std::vector<std::string_view> TextNode::BreakText(std::string_view Text, const ResFontSdf& Font, LineBreak Kind) const
 {
     return tanda::BreakText(Text, GetLayer()->GetSource<TextSource>(), Font, Kind);
@@ -174,6 +207,13 @@ static std::unique_ptr<NodeBase> CreateNode(const Layer& Source, CompositionNode
         const res::Resource* File = Picture != nullptr ? Pack.Find(Picture->m_TextureName.Get()) : nullptr;
 
         return std::make_unique<SpriteNode>(&Source, &Owner, Picture, dynamic_cast<const gx::ResTexture*>(File));
+    }
+    case LayerType::SpriteShape:
+    {
+        const Sprite* Picture = Document.FindSprite(Source.GetSource<SpriteShapeSource>().m_SpriteName.m_Hash);
+        const res::Resource* File = Picture != nullptr ? Pack.Find(Picture->m_TextureName.Get()) : nullptr;
+
+        return std::make_unique<SpriteShapeNode>(&Source, &Owner, Picture, dynamic_cast<const gx::ResTexture*>(File));
     }
     case LayerType::Composition:
     {

@@ -144,6 +144,13 @@ void CGameTask::Update(float DeltaSeconds)
 
     case Step::MapLeft:
         capgras::NotBuilt(0x14070D9B0, "CGameTask::Update: all of a frame of the game but its actors");
+
+        // Whatever is paused, the player's hands are tied: a talk, for one. 0x1406BCB40 (read); that the camera's are too is inferred.
+        if (CScriptMan::GetInstance().GetPause() != 0)
+        {
+            m_PlayerInput = {};
+        }
+
         Players.SetInput(m_PlayerInput);
 
         // Retail's player does this in 0x1406B3280 (read), and not while it does something that must not be interrupted.

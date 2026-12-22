@@ -64,7 +64,7 @@ struct TalkRecord
     std::vector<TalkSentence> m_Sentences;
 };
 
-/** @brief The texts of the talks, by number: the PACK snow/text/talk_all has several files for each language. 0x1400D25B0 (read in part). */
+/** @brief The texts of the talks, by number: the PACK snow/text/talk_all has several files a language. 0x1400D25B0 (read in part). */
 class TalkTexts
 {
 public:

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -12,6 +13,15 @@
 #include "game/TitleMenu.h"
 #include "libtp/res/ResourcePack.h"
 
+/** @brief What follows on a choice: <ALT=number,<CB=function>>. 0x14045FF10 (read). */
+struct InfoWindowChoice
+{
+    static constexpr int32_t kEnds = -1;
+
+    int32_t m_Next = kEnds; // another window
+    std::string m_Calls;
+};
+
 /** @brief A text of the information windows, taken apart. */
 struct InfoWindowText
 {
@@ -19,6 +29,10 @@ struct InfoWindowText
     std::string m_Text;                 // as it is shown: without the choices
     std::vector<std::string> m_Choices; // "Yes" and "No"
     int32_t m_LineCount = 0;            // chooses the size of the window
+
+    std::vector<InfoWindowChoice> m_Results; // of the choices, one each
+    std::string m_StartCalls;                // of the row, not of the text
+    std::string m_EndCalls;
 };
 
 /**
@@ -37,14 +51,19 @@ public:
     /** @brief Reads InfoWindow.<language>.inw, whose rows have 14 columns. */
     bool Load(const tp::res::ResourcePack& Pack, TextLanguage Language);
 
-    /** @brief Nothing for a number that is not there. */
-    std::optional<InfoWindowText> Find(uint32_t Number) const;
+    /**
+     * @brief Nothing for a number that is not there.
+     * @param Parameters for the tags that stand for something else, as ExpandTextTags takes them
+     */
+    std::optional<InfoWindowText> Find(uint32_t Number, std::span<const int32_t> Parameters = {}) const;
 
 private:
     struct Row
     {
         std::string m_Title;
         std::string m_Text; // with its tags
+        std::string m_StartCalls;
+        std::string m_EndCalls;
     };
 
     std::map<uint32_t, Row> m_Rows;
@@ -106,6 +125,9 @@ public:
      */
     int32_t GetChoice(void) const noexcept { return m_Choice; }
     bool IsOpen(void) const noexcept { return m_State != State::Closed; }
+
+    /** @brief Takes it away without an answer. */
+    void Reset(void);
 
 private:
     /** @brief One for retail's two: of the window (table 0x1412E2120) and of its text (table 0x1412E2158). */

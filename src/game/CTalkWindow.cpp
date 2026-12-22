@@ -1,0 +1,151 @@
+#include "game/CTalkWindow.h"
+
+#include "capgras/Log.h"
+#include "game/CAudioMan.h"
+#include "game/CScriptMan.h"
+#include "game/RadioWindow.h"
+#include "game/TaskSound.h"
+#include "game/TextCalls.h"
+#include "game/TextTags.h"
+
+CTalkWindow& CTalkWindow::GetInstance(void)
+{
+    static CTalkWindow s_Instance;
+
+    return s_Instance;
+}
+
+// ---- Files -----------------------------------------------------------------------------------------------------------------------
+
+void CTalkWindow::SetFiles(const WindowTalkWidget::Files& Pictures, const tp::res::ResourcePack& Texts, const UiFont& Font,
+                           const CTextDataMan& Talkers)
+{
+    m_pTextPack = &Texts;
+    m_pTalkers = &Talkers;
+    m_Language = Font.m_Language;
+    m_Widget.SetFiles(Pictures, Font);
+}
+
+void CTalkWindow::SetStoryPart(char Part)
+{
+    m_Player.Reset();
+    m_Texts.Clear();
+
+    if (m_pTextPack == nullptr)
+    {
+        return;
+    }
+
+    const std::string Name = std::string("talk_") + Part;
+
+    for (const char* const File : { "talk_common", "talk_EX", Name.c_str() })
+    {
+        m_Texts.Load(*m_pTextPack, File, m_Language);
+    }
+
+    capgras::Log("there are %zu talks", m_Texts.GetCount());
+}
+
+void CTalkWindow::Finalize(void)
+{
+    m_Player.Reset();
+    m_Texts.Clear();
+    m_Widget = {};
+    m_pTextPack = nullptr;
+    m_pTalkers = nullptr;
+}
+
+// ---- Talks -----------------------------------------------------------------------------------------------------------------------
+
+bool CTalkWindow::Start(int32_t Number)
+{
+    const TalkRecord* const pRecord = m_Texts.Find(Number);
+    capgras::Log(pRecord != nullptr ? "talk %d: %zu sentences" : "talk %d is not there", Number,
+                 pRecord != nullptr ? pRecord->m_Sentences.size() : 0);
+
+    return m_Player.Start(Number);
+}
+
+void CTalkWindow::Update(const MenuInput& Input, float DeltaSeconds)
+{
+    m_Player.Update(Input, DeltaSeconds);
+    m_Widget.Update(DeltaSeconds);
+}
+
+TalkRecord::Reach CTalkWindow::GetReach(int32_t Number) const noexcept
+{
+    const TalkRecord* const pRecord = m_Texts.Find(Number);
+
+    return pRecord != nullptr ? pRecord->m_Reach : TalkRecord::Reach::None;
+}
+
+// ---- What the player asks for ----------------------------------------------------------------------------------------------------
+
+/** @brief The event turns other sounds down. */
+void CTalkWindow::OpenWindow(TalkWindowKind Kind, bool HasQuestion)
+{
+    RadioWindow::GetInstance().Close(true); // 0x1404AB100
+    m_Widget.Open(Kind, HasQuestion);
+    TaskSound::GetInstance().PostGlobalEvent("window_talk_open"); // 0x1403C7E50
+}
+
+void CTalkWindow::CloseWindow(bool IsAtOnce)
+{
+    if (m_Widget.IsOpen())
+    {
+        m_Widget.Close(IsAtOnce);
+        TaskSound::GetInstance().PostGlobalEvent("window_talk_close"); // 0x1403C7E40
+    }
+}
+
+void CTalkWindow::ShowTalker(int32_t Talker)
+{
+    m_Widget.SetTalker(m_pTalkers != nullptr && Talker >= 0 ? ExpandTextTags(m_pTalkers->Get(Talker)) : std::string());
+}
+
+std::vector<std::string> CTalkWindow::BreakText(const std::string& Text) const
+{
+    return m_Widget.BreakText(m_Player.GetWindowKind(), Text);
+}
+
+void CTalkWindow::PlaySe(TalkSound Sound)
+{
+    TaskSound::GetInstance().PlaySe(static_cast<uint32_t>(Sound));
+}
+
+void CTalkWindow::RunCalls(const std::string& Calls, int32_t Speaker)
+{
+    RunTextCalls(Calls, Speaker);
+}
+
+SoundHandle CTalkWindow::PlayVoice(const std::string& Line)
+{
+    return CAudioMan::GetInstance().PlayVoice(Line.c_str());
+}
+
+void CTalkWindow::StopVoice(SoundHandle Voice)
+{
+    CAudioMan::GetInstance().Stop(Voice, 0.0f);
+}
+
+bool CTalkWindow::IsVoicePlaying(SoundHandle Voice) const
+{
+    return CAudioMan::GetInstance().IsPlaying(Voice);
+}
+
+/** @brief 0x1404E38E0 and 0x1404E1B60 (read): messages to the two actors, who turn to each other and move while they talk. */
+void CTalkWindow::ShowSpeaking(const TalkSentence* pSentence)
+{
+    if (pSentence != nullptr && pSentence->m_Speaker != TalkSentence::kNobody)
+    {
+        capgras::NotBuilt(0x1404E1B60, "that the two who talk turn to each other and move");
+    }
+}
+
+/** @brief 0x1404DFF00 and 0x1404DF6A0 (read). While any bit of the pause is set, the player's buttons do nothing (0x1406BCB40, read). */
+void CTalkWindow::HoldGame(bool IsHeld)
+{
+    CScriptMan& Scripts = CScriptMan::GetInstance();
+    const uint32_t Others = Scripts.GetPause() & ~static_cast<uint32_t>(CScriptMan::Pause_Timers);
+    Scripts.SetPause(IsHeld ? Others | CScriptMan::Pause_Timers : Others);
+}

@@ -198,6 +198,13 @@ public:
             m_Level.SetRadio(*Chosen.m_Radio);
         }
 
+        m_Level.SetInfo(Chosen.m_Info);
+
+        if (Chosen.m_Talk)
+        {
+            m_Level.SetTalk(*Chosen.m_Talk, Chosen.m_TalkKind);
+        }
+
         ApplyInputSettings(Saves);
         ApplySoundSettings(Saves);
         ApplyScriptSettings(Chosen, Saves);
@@ -287,7 +294,7 @@ protected:
             return;
         }
 
-        const uint64_t Frame = m_Title.GetDrawnFrames();
+        const uint64_t Frame = m_Title.GetDrawnFrames() + m_Level.GetDrawnFrames();
         tp::hid::Keyboard::KeySet Keys;
 
         for (const KeyPress& Press : m_Options.m_Keys)

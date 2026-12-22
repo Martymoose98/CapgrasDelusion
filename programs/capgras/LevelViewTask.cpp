@@ -17,10 +17,12 @@
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/CTalkWindow.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/GameWindows.h"
 #include "game/InputManager.h"
+#include "game/MapInfoWindow.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
 #include "game/RadioWindow.h"
@@ -473,6 +475,18 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         if (m_Radio)
         {
             RadioWindow::GetInstance().Set(*std::exchange(m_Radio, std::nullopt));
+        }
+
+        if (m_Talk)
+        {
+            CTalkWindow::GetInstance().SetWindowKind(m_TalkKind);
+            CTalkWindow::GetInstance().Start(*std::exchange(m_Talk, std::nullopt));
+        }
+
+        if (!m_Info.empty())
+        {
+            MapInfoWindow::GetInstance().Open(m_Info.front(), std::span<const int32_t>(m_Info).subspan(1));
+            m_Info.clear();
         }
     }
 

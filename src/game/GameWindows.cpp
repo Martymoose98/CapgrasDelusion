@@ -2,9 +2,14 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 
 #include "capgras/Log.h"
-#include "game/CScriptMan.h"
+#include "game/CItemDatabase.h"
+#include "game/CTalkWindow.h"
+#include "game/InputManager.h"
+#include "game/MapInfoWindow.h"
+#include "game/QuestTable.h"
 #include "game/RadioWindow.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -12,7 +17,6 @@
 
 using tp::fwk::tanda::RenderProcessDefault;
 
-static constexpr const char* kTalkPackName = "snow/text/talk_all";
 static constexpr const char* kTalkersFileName = "talker_name.tnd";
 
 /** @brief The canvas of all compositions. */
@@ -31,8 +35,12 @@ void GameWindows::Load(TextLanguage Language)
 {
     m_Font.m_Language = Language;
 
-    const char* const Names[Pack_Count] = { RenderProcessDefault::kShaderPackName, GetFontPackName(Language), kTalkPackName,
-                                            RadioTexts::kPackName, WindowRadioWidget::kPackName };
+    const char* const Names[Pack_Count] = { RenderProcessDefault::kShaderPackName, GetFontPackName(Language), TalkTexts::kPackName,
+                                            RadioTexts::kPackName, WindowRadioWidget::kPackName,
+                                            WindowTalkWidget::kPackName, WindowTalkWidget::kSelectPackName,
+                                            WindowTalkWidget::kLinePackName, WindowTalkWidget::kArrowPackName, InfoWindowTexts::kPackName,
+                                            WindowInfoWidget::kPackName, WindowInfoWidget::kMarkPackName,
+                                            CTextDataMan::kCommonPackName, CItemDatabase::kPackName, QuestTable::kPackName };
 
     for (size_t Index = 0; Index < Pack_Count; ++Index)
     {
@@ -62,6 +70,25 @@ void GameWindows::TakeFiles(void)
     m_Font.m_pTextures = &*m_Packs[Pack_Font];
     m_Talkers.Load(*m_Packs[Pack_TalkTexts], kTalkersFileName, m_Font.m_Language);
     RadioWindow::GetInstance().SetFiles(*m_Packs[Pack_RadioPicture], *m_Packs[Pack_RadioTexts], m_Font, m_Talkers);
+
+    WindowTalkWidget::Files Talk;
+    Talk.m_pWindow = &*m_Packs[Pack_TalkPicture];
+    Talk.m_pSelect = &*m_Packs[Pack_Select];
+    Talk.m_pLine = &*m_Packs[Pack_Line];
+    Talk.m_pArrow = &*m_Packs[Pack_Arrow];
+    CTalkWindow::GetInstance().SetFiles(Talk, *m_Packs[Pack_TalkTexts], m_Font, m_Talkers);
+
+    CTextDataMan::GetInstance().Load(*m_Packs[Pack_CommonTexts], CTextDataMan::kCommonFileName, m_Font.m_Language);
+    CItemDatabase::GetInstance().Load(*m_Packs[Pack_Items]);
+    QuestTable::GetInstance().Load(*m_Packs[Pack_Quests]);
+
+    WindowInfoWidget::Files Info;
+    Info.m_pWindow = &*m_Packs[Pack_InfoPicture];
+    Info.m_pSelect = &*m_Packs[Pack_Select];
+    Info.m_pMark = &*m_Packs[Pack_Mark];
+    Info.m_pFontTextures = m_Font.m_pTextures;
+    Info.m_pFont = m_Font.m_pFont;
+    MapInfoWindow::GetInstance().SetFiles(Info, *m_Packs[Pack_InfoTexts], m_Font.m_Language);
     m_bIsReady = true;
 }
 
@@ -89,6 +116,7 @@ void GameWindows::ChooseTexts(const char* pPhase)
     {
         m_StoryPart = Part;
         RadioWindow::GetInstance().SetStoryPart(Part);
+        CTalkWindow::GetInstance().SetStoryPart(Part);
     }
 }
 
@@ -96,6 +124,11 @@ void GameWindows::Finalize(void)
 {
     if (m_bIsReady)
     {
+        MapInfoWindow::GetInstance().Finalize();
+        CTextDataMan::GetInstance().Clear();
+        CItemDatabase::GetInstance().Clear();
+        QuestTable::GetInstance().Clear();
+        CTalkWindow::GetInstance().Finalize();
         RadioWindow::GetInstance().Finalize();
         m_Renderer.Finalize();
     }
@@ -121,26 +154,52 @@ void GameWindows::Update(float DeltaSeconds, const char* pPhase)
     }
 
     ChooseTexts(pPhase);
-    RadioWindow::GetInstance().Update(DeltaSeconds);
+    const MenuInput& Input = InputManager::GetInstance().GetMenuInput();
+    const bool HasInfo = MapInfoWindow::GetInstance().IsOpen();
+    MapInfoWindow::GetInstance().Update(Input, DeltaSeconds);
+
+    // The information window lies over a talk and takes its buttons; that the talk waits meanwhile is inferred.
+    if (!HasInfo)
+    {
+        CTalkWindow::GetInstance().Update(Input, DeltaSeconds);
+    }
+
+    // Its voice goes on, but its time stands still (0x1404AAB90, read).
+    if (!HasInfo && !CTalkWindow::GetInstance().IsOpen())
+    {
+        RadioWindow::GetInstance().Update(DeltaSeconds);
+    }
 }
 
 void GameWindows::CloseAll(void)
 {
+    MapInfoWindow::GetInstance().Close();
+    CTalkWindow::GetInstance().Close(true);
     RadioWindow::GetInstance().CloseAll();
 }
 
 void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTarget& Picture, uint64_t Frame)
 {
-    const tp::tanda::CompositionNode* const pRadio = m_bIsReady ? RadioWindow::GetInstance().GetRoot() : nullptr;
+    const tp::tanda::CompositionNode* const Roots[] = { RadioWindow::GetInstance().GetRoot(), CTalkWindow::GetInstance().GetRoot(),
+                                                        MapInfoWindow::GetInstance().GetRoot() };
+    const auto IsShown = [](const tp::tanda::CompositionNode* pRoot) { return pRoot != nullptr; };
 
-    if (pRadio == nullptr)
+    if (!m_bIsReady || std::none_of(std::begin(Roots), std::end(Roots), IsShown))
     {
         return;
     }
 
     Commands.BeginEvent(L"GameWindows");
     m_Renderer.BeginFrame(Frame);
-    m_Renderer.Add(*pRadio);
+
+    for (const tp::tanda::CompositionNode* const pRoot : Roots)
+    {
+        if (pRoot != nullptr)
+        {
+            m_Renderer.Add(*pRoot);
+        }
+    }
+
     m_Renderer.RecordUploads(Commands);
     Picture.Begin(Commands);
     m_Renderer.Record(Commands, kCanvas);

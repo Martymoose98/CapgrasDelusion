@@ -90,6 +90,10 @@ void ResourceManager::RegisterKinds(void)
         m_Factory.Register(Extension, [](void) { return std::make_unique<res::ResFile>(); });
     }
 
+    // The tables of the things and the quests: CItemDatabase and the one at 0x144374A00 read them themselves.
+    m_Factory.Register("itdll", [](void) { return std::make_unique<res::ResFile>(); });
+    m_Factory.Register("qstl", [](void) { return std::make_unique<res::ResFile>(); });
+
     // Lines and lists of the older engine: ResSCRL (0x140C94F98), which only keeps the file's address.
     m_Factory.Register("scrl", [](void) { return std::make_unique<res::ResFile>(); });
 

@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "game/BackgroundScene.h"
@@ -73,6 +74,16 @@ public:
     /** @brief A number of the radio that is heard as soon as the map is there, to try one without its script. */
     void SetRadio(int32_t Number) noexcept { m_Radio = Number; }
 
+    /** @brief The same for an information window: its number, and what the tags of its text stand for. */
+    void SetInfo(std::vector<int32_t> Numbers) noexcept { m_Info = std::move(Numbers); }
+
+    /** @brief The same for a talk, in a window of that kind (TalkWindowKind). */
+    void SetTalk(int32_t Number, int32_t Kind) noexcept
+    {
+        m_Talk = Number;
+        m_TalkKind = Kind;
+    }
+
     void OnUpdate(const tp::fwk::FrameInfo& Frame) override;
     void OnDrawUpdate(const tp::fwk::FrameInfo& Frame) override;
     bool OnFinalize(void) override;
@@ -124,6 +135,9 @@ private:
     std::optional<StageId> m_Stage;
     TextLanguage m_Language = TextLanguage::English;
     std::optional<int32_t> m_Radio;
+    std::optional<int32_t> m_Talk;
+    int32_t m_TalkKind = 0;
+    std::vector<int32_t> m_Info; // empty: none
     ModelChoice m_ModelChoice;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_ModelPack;
     float m_PlayedSeconds = 0.0f;

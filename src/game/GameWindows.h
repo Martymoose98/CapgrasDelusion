@@ -14,7 +14,7 @@
 
 /**
  * @brief The windows over a map: brings their files, lets them run and draws them into the picture. Ours: in retail each has its own files
- * and its place in the UI's task, and the object at 0x14277E230 updates them in this order (0x1400CCAA0, read).
+ * and its place in the UI's task, and the object at 0x14277E230 updates the radio and the captions (0x1400CCAA0, read).
  */
 class GameWindows
 {
@@ -49,6 +49,16 @@ private:
         Pack_TalkTexts, // with the speakers' names
         Pack_RadioTexts,
         Pack_RadioPicture,
+        Pack_TalkPicture,
+        Pack_Select, // the buttons of choices
+        Pack_Line,   // below the marked one
+        Pack_Arrow,
+        Pack_InfoTexts,
+        Pack_InfoPicture,
+        Pack_Mark,        // beside the marked answer of an information window
+        Pack_CommonTexts, // of things, places and quests
+        Pack_Items,
+        Pack_Quests,
         Pack_Count,
     };
 
