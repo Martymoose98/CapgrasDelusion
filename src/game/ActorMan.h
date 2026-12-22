@@ -23,6 +23,7 @@ public:
         SmallmanSword = 17,  // CActorSmallmanSword
         SmallmanArcher = 19, // CActorSmallmanArcher
         SmallmanMagic = 20,  // CActorSmallmanMagic
+        GiantCycrops = 22,   // CActorGiantCycrops
         Priest = 26,         // CActorPriest
         Eagle = 137,         // CActorEagle
         Animal = 142,        // CActorAnimal

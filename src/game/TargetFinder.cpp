@@ -86,7 +86,7 @@ void TargetFinder::JudgeBall(const Frames& From, const CActor& Actor, float Radi
     Target New;
     New.m_Actor = Actor.GetHandle();
     New.m_Ball = Ball;
-    New.m_Place = Actor.GetHitBallCenter(Ball);
+    New.m_Place = Actor.GetAimPoint(Ball);
     New.m_Reason = Why;
 
     if (Radius >= 0.0f)
@@ -142,7 +142,7 @@ void TargetFinder::Judge(const Frames& From, const CActor& Actor, float Radius, 
         return;
     }
 
-    for (int32_t Ball = 0; Ball < Actor.GetHitBallCount(); ++Ball)
+    for (int32_t Ball = 0; Ball < Actor.GetAimPointCount(); ++Ball)
     {
         if (OnlyBall >= 0 && Ball != OnlyBall)
         {
@@ -164,11 +164,11 @@ void TargetFinder::KeepLocked(const Frames& From)
         return;
     }
 
-    const bool IsGone = !pActor->IsAlive() || Locked.m_Ball >= pActor->GetHitBallCount();
+    const bool IsGone = !pActor->IsAlive() || Locked.m_Ball >= pActor->GetAimPointCount();
 
     const float Reach = From.m_OffsetLength + From.m_pReach->m_KeepRadius;
 
-    if (IsGone || GetDistance(From.m_Waist, pActor->GetHitBallCenter(std::max(Locked.m_Ball, 0))) > Reach)
+    if (IsGone || GetDistance(From.m_Waist, pActor->GetAimPoint(std::max(Locked.m_Ball, 0))) > Reach)
     {
         Unlock();
         m_bLocksAgain = true;
@@ -213,7 +213,7 @@ void TargetFinder::LockNext(const Frames& From)
     // A greater angle is further to the left.
     const auto GetSide = [&](const CVector& Place)
     { return Wrap(CCamera::GetYawOf({ Place.m_X - Origin.m_X, 0.0f, Place.m_Z - Origin.m_Z }) - Ahead); };
-    const float Now = GetSide(pActor->GetHitBallCenter(std::max(Locked.m_Ball, 0)));
+    const float Now = GetSide(pActor->GetAimPoint(std::max(Locked.m_Ball, 0)));
     const bool IsToLeft = m_NextSide < 0.0f;
     const Target* pNext = nullptr;
     float Nearest = 0.0f;

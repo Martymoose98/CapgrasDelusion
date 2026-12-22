@@ -96,7 +96,7 @@ bool CameraLook::Measure(const View& From) noexcept
 
     const CameraLookParam& Param = *m_pParam;
     const CVector Offset = { Param.m_Offset[0], Param.m_Offset[1], Param.m_Offset[2] };
-    const CVector Way = pTarget->GetHitBallCenter(m_Target.m_Ball) +
+    const CVector Way = pTarget->GetAimPoint(m_Target.m_Ball) +
                         (tp::K_MATH::Transform(pTarget->GetMatrix(), Offset) - pTarget->GetPosition()) - From.m_Place;
 
     if (tp::K_MATH::GetLength(Way) <= 0.0f)

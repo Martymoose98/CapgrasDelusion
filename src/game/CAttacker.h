@@ -4,12 +4,15 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "libtp/math/KMath.h"
+
 class CActorVehicle;
 
 /** @brief One hit of an enemy's blow in one frame of its motion, as its class describes it. 128 bytes in retail; the names are ours. */
 struct EnemyHit
 {
     static constexpr int32_t kNoPart = -1;
+    static constexpr int32_t kNoHit = -1;
 
     uint32_t m_Flags = 0; // DamageFlag
     int32_t m_Kind = 2;
@@ -24,6 +27,10 @@ struct EnemyHit
     int32_t m_LastPart = kNoPart;
     int32_t m_BallCount = 0;
     float m_Radius = 0.0f; // of the one ball
+
+    tp::K_MATH::CVector m_Direction; // +0x40, where it pushes, in the world; without one ahead
+    tp::K_MATH::CVector m_Offset;    // +0x50, of the one ball, along the axes of the first place
+    int32_t m_SameBlowAs = kNoHit;   // +0x60, one of the others that come before it: nobody is hit by both
 
     float m_NewBlowAt = -1.0f; // from this frame on it is another blow, though the hit goes on: +0x6C
 };

@@ -145,22 +145,18 @@ float HitBlood::DrawStainAngle(float Swing) noexcept
     return std::copysign(GameRandom::GetFloat(kNearest, kFurthest), Side);
 }
 
-/** @brief Whether it is on the ground, by the motion that plays. 340: 0x1401DE930 (read). */
-static bool IsDown(const CActorVehicle& Who) noexcept
-{
-    static constexpr uint64_t kMotions = 0x7BDFE00000000; // 33 to 50 but for 41 and 46: falling, lying, rising, dying there, being blown away
-
-    const auto Playing = Who.GetPlayingNumber();
-
-    return Playing && (kMotions >> static_cast<uint32_t>(*Playing) & 1) != 0;
-}
-
 /**
  * @brief Where the blow has met, looking to where it came from. 0x140197370 (read) for the balls. Retail takes the way of the blow itself,
  * which it keeps with the result (+0x9C); ours does not have that and takes the way in which the hit pushes.
  */
-static CMatrix GetWound(const CActorVehicle& Who, int32_t Ball, const CVector& Out) noexcept
+static CMatrix GetWound(const CActorVehicle& Who, const DamageResult& Result, const CVector& Out) noexcept
 {
+    if (Result.HasMetBody())
+    {
+        return LookAlong(Out, kUp, Result.m_Touch.m_Point);
+    }
+
+    const int32_t Ball = Result.m_Ball;
     const bool IsThere = Ball >= 0 && Ball < Who.GetHitBallCount();
     const CVector Center = IsThere ? Who.GetHitBallCenter(Ball) : Who.GetWaist();
 
@@ -177,7 +173,7 @@ static CMatrix GetSpray(const CActorVehicle& Who, const CMatrix& Wound, const Da
     const CVector Out = Wound.GetColumn(tp::K_MATH::kForwardColumn);
     const CVector Waist = Who.GetWaist();
     const float Radius = Who.GetHitBallRadius(0);
-    const bool Lies = IsDown(Who) && Usual.m_OffsetCount > kLying;
+    const bool Lies = Who.IsDown() && Usual.m_OffsetCount > kLying;
     CVector Way = Wound.GetColumn(tp::K_MATH::kTranslationColumn) + Out * (GameRandom::GetFloat(kNearest, kFurthest) * Radius) - Waist;
 
     if (Usual.m_OffsetCount > 0)
@@ -220,7 +216,7 @@ void HitBlood::OnEnemyHurt(const CActorVehicle& Who, const DamageResult& Result)
     const DamageInfo& Hit = *Result.m_pHit;
     const CVector Push = Hit.GetPush(Who);
     const CVector Out = tp::K_MATH::HasLength(Push) ? Push * -1.0f : Who.GetMatrix().GetColumn(tp::K_MATH::kForwardColumn);
-    const CMatrix Wound = GetWound(Who, Result.m_Ball, Out);
+    const CMatrix Wound = GetWound(Who, Result, Out);
 
     if (!Hit.Has(DamageFlag_Magic_maybe))
     {

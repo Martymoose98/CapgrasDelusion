@@ -148,8 +148,10 @@ void BlackLance::OnOwnHit(CActor& Target, const DamageResult& Result, const Dama
 
     if (Result.Has(DamageResult_Life))
     {
-        const CVector Middle = Result.m_Ball >= 0 && Result.m_Ball < Target.GetHitBallCount() ? Target.GetHitBallCenter(Result.m_Ball)
-                                                                                              : Target.GetWaist();
+        const bool HasBall = Result.m_Ball >= 0 && Result.m_Ball < Target.GetHitBallCount();
+        const CVector Middle = Result.HasMetBody() ? Result.m_Touch.m_Point
+                               : HasBall           ? Target.GetHitBallCenter(Result.m_Ball)
+                                                   : Target.GetWaist();
         CMatrix Place = m_Matrix;
         Place.SetColumn(tp::K_MATH::kTranslationColumn, Middle);
 

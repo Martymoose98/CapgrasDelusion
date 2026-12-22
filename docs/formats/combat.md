@@ -208,6 +208,30 @@ The player's body is seven balls for a hit: hips, chest, head, knees and feet.
 Nearly all common enemies take a hit in the same function (0x14019A230), and share 75 KB of `CActorVehicle` and `CActorHuman`. The small shade has 67 KB of its
 own and with its family.
 
+**The giant with one eye** (`CActorGiantCycrops`, class 22, models `GMC010` and `GMC020`; read unless something else is said). The first enemy that is no shade
+with two legs in the sense of the classes: `CActorGiant` lies between it and `CActorVehicle`, 25 functions are its own, about 11 KB with its states.
+
+- **How it is hit.** No ball fits it. Slot 98 answers 0x100, and then `DamageMan` asks whether the ball of the hit touches the collision of its model (group 7), and
+  keeps the point (+0x10 of the result), where blood and sparks begin. Ellipsoids and rings meet three other balls that it could have (+0x16A10), but for this class
+  nobody sets them. Walls do not shield it (slot 18). The player aims at its spine; bullets that ask for a ball get a numbered place of its model by chance.
+- **What a hit does.** It bleeds and cries out (34016; of magic one hit in five), and nothing else: it neither flinches nor falls. There is a counter of 30 blows
+  after which it would lie down (`enemy`, column 30), and a second one, but nothing sends it the messages that count (0x32 to 0x35)
+  (measured: of the 268 calls that send one, a single one has such a number, and it belongs to `CActorBeamCycrops`). Its guard never goes, and with the counter above 0 its life never goes below 1: the end is a mark that has to be broken.
+- **How it moves.** 36 motions with numbers of its own. It walks 0.49 m and turns 30 degrees a second.
+- **What it decides** (0x1402D55D0). Beyond 50 m it waits, or comes on slowly. After each blow it pauses: 100 / (1.2 to 2 times its eagerness) + 0.5 to 1.5 s, in which
+  it follows the player or turns to them. Within 3.5 m it strikes with its hands if it wants to. From afar, up to 45 m, if the player is ahead of it, it strikes, too, and
+  throws something; between 13 and 40 m it roars three times in ten. From 25 m on it comes nearer instead, one time in four. These numbers are in
+  `param/enemy/snow_enemy_spec`, from 0x2C of the payload on.
+- **Its blows** (0x1402D4E60 chooses, 0x1402D2870 does what happens at certain frames): the right hand round (motion 6) and back (8), the left hand round (10) and
+  back (11), the left hand down (7), both down (9, which it never chooses). At frame 130 or 136 the next blow follows out of the same motion if somebody is still
+  near, and from the fourth in a row on it is faster, up to 1.4 times. The hits themselves (0x1401BA950) were run in an emulator for each eighth of a frame, and
+  `combat_tests` compares ours with that: balls of 1.2 m at the hand and up to two more along the arm that belong to the same blow. They push along the way of the
+  hand, the further round the later.
+- **What it throws**: bullet 396, one for each blow from afar; 398, twenty a second for 1.3 s while it roars, by chance round the player, and one of them straight at
+  them; 311, a ring on the ground under the hand that comes down. All as strong as its magic, 300.
+- **Not built**: the armour of `GMC020`, the half turn in one motion, wandering about without a target, being led by a script, and the shake of the camera when it
+  strikes the ground, which is a motion that the program itself holds.
+
 ## 5. The player's blows
 
 **Which one.** Slot 448 (0x1406CDEC0) looks at the buttons once a frame: magic, the light blow, the heavy one, the finisher, evading, guarding; the first that
@@ -308,10 +332,10 @@ the button, and the motion takes the player along. Not measured: any of it besid
 3. **The player's blows** (built, section 5). The one-handed sword has 27 lists, which reach 218 lists by the names in their fields and 82 types of commands (measured).
    Reeling and dying are built, too (section 4), evading and guarding. Still to come: RoundDodge, which goes round an enemy.
 4. **The large shade** (`CActorMachomanLeader`), which the story begins with: it comes to the player, strikes, is hit and killed. Not built: the attack in which it rolls, going round the player
-   between two blows, and the bullets of two of its blows. Then the small one with the sword.
+   between two blows, and the bullets of two of its blows. Then the small ones, and the giant (built, section 4).
 5. **Magic**: `snow::ActionMagicBlackBullet` and the player's bullets, `BulletMan` (built, [magic.md](../magic.md)).
 6. With 2 and 3: the blurs, the glitch and the loss of colour ([renderer.md](../renderer.md), section 9.9), which hits and little life ask for.
 
 Not settled: what slot 119 does with the difficulty (it says how much life the electric hits of some bosses take, numbers 257 and 258);
-what `snow_enemy_spec.bxon` (104 KB) says beside the numbers above; how the enemies find each other
+what `snow_enemy_spec.bxon` (104 KB) says beside the giant's numbers; how the enemies find each other
 and take turns; what a hit does with the flags above 0x200.

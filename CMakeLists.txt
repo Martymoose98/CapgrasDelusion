@@ -691,6 +691,8 @@ add_library(game STATIC
     src/game/AttackKey.h
     src/game/BackgroundScene.cpp
     src/game/BackgroundScene.h
+    src/game/BattleSense.cpp
+    src/game/BattleSense.h
     src/game/BattleStatus.cpp
     src/game/BattleStatus.h
     src/game/BgManager.cpp
@@ -718,6 +720,8 @@ add_library(game STATIC
     src/game/CActorBodyBase.h
     src/game/CActorEagle.cpp
     src/game/CActorEagle.h
+    src/game/CActorGiant.cpp
+    src/game/CActorGiant.h
     src/game/CActorHasScript.cpp
     src/game/CActorHasScript.h
     src/game/CActorHasScriptNatives.cpp
@@ -792,6 +796,8 @@ add_library(game STATIC
     src/game/CSnowCameraLooks.cpp
     src/game/CStateBattle.cpp
     src/game/CStateBattle.h
+    src/game/CStateBattle_GMC.cpp
+    src/game/CStateBattle_GMC.h
     src/game/CStateDamage.cpp
     src/game/CStateDamage.h
     src/game/CStateEventTalk.cpp
@@ -805,6 +811,8 @@ add_library(game STATIC
     src/game/CStateSeekByPath.h
     src/game/CSteeringBird.cpp
     src/game/CSteeringBird.h
+    src/game/CSteeringGiant.cpp
+    src/game/CSteeringGiant.h
     src/game/CSteeringState.cpp
     src/game/CSteeringState.h
     src/game/CTask.cpp
@@ -815,6 +823,8 @@ add_library(game STATIC
     src/game/CTitleTask.h
     src/game/CameraLook.cpp
     src/game/CameraLook.h
+    src/game/CameraDither.cpp
+    src/game/CameraDither.h
     src/game/CameraShaker.cpp
     src/game/CameraShaker.h
     src/game/CameraShakes.cpp
@@ -842,6 +852,8 @@ add_library(game STATIC
     src/game/EnemyGroups.h
     src/game/EnemyParam.cpp
     src/game/EnemyParam.h
+    src/game/EnemySpec.cpp
+    src/game/EnemySpec.h
     src/game/EnvironmentAreas.cpp
     src/game/EnvironmentAreas.h
     src/game/EventActors.cpp

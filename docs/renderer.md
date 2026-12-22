@@ -1062,9 +1062,10 @@ that belong to them are parameters of the mesh's own materials. An actor answers
 `TPUVAR_ENABLE_WETNESS` is a switch of the materials, which the same record can set as well (`gWetness`).
 
 **Fading near the camera** (read: 0x140152310, 0x1406B57C0, 0x140159290). Who comes too near to the camera loses more and more pixels to a pattern of 4 by 4. `game_camera_param`
-says how near: companions, enemies and people are whole from 1.5 m on and gone at 0.5 m, by the way to the place where they stand; the player is whole from 0.5 m on and
-gone at 0.4 m, by the way to the line between feet and eyes. The weapon goes with the player. While a scene plays nobody fades. Not built: a few large models, which have
-shapes of their own for that in `camera_dither_collision` (0x14015CC90), pieces of the level (0x1400F3740), and people of a crowd, who also fade when they are small in the picture.
+says how near: companions, enemies and people are whole from 1.5 m on and gone at 0.5 m, by the way to their waist (0x1400BEB70); the player is whole from 0.5 m on and
+gone at 0.4 m, by the way to the line between feet and eyes. The weapon goes with the player. While a scene plays nobody fades. 31 models have balls of their own for that in
+`camera_dither_collision` instead (0x14015CC90, read): giants, large machines and the dark hands. While the camera that follows the player is within one, or half a metre next to it, only 0.35 of
+such a model is seen (0.2 of a hand); it comes and goes within a tenth of a second. Not built: people of a crowd, who also fade when they are small in the picture.
 
 **Edges that light up** (read: 0x140156FE0, 0x1406A7760, 0x1406A56E0, 0x1406A5B40, 0x140156C60). `model_rim_flash` has 45 flashes by name (measured): for how long or until
 somebody ends it, a colour, a strength and how close to the edge it stays, each between two ends on a wave of rise, hold, fall and rest, and seconds for coming and going. A

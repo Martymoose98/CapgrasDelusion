@@ -6,15 +6,17 @@
 #include "game/CActorVehicle.h"
 #include "game/DamageInfo.h"
 #include "game/DamageMan.h"
+#include "libtp/math/VectorMath.h"
 
+using tp::K_MATH::CMatrix;
 using tp::K_MATH::CVector;
 
 /** @brief Where a numbered place of the model is, or the middle of the body. */
-static CVector FindPlace(const CActorVehicle& Who, int32_t Part) noexcept
+static CMatrix FindPlace(const CActorVehicle& Who, int32_t Part) noexcept
 {
     if (Part == EnemyHit::kNoPart)
     {
-        return Who.GetWaist();
+        return Who.GetWaistMatrix();
     }
 
     if (!Who.HasPart(Part))
@@ -22,7 +24,7 @@ static CVector FindPlace(const CActorVehicle& Who, int32_t Part) noexcept
         capgras::Log("an enemy strikes with place %d, which its model does not have", Part);
     }
 
-    return Who.GetPartPlace(Part).GetColumn(tp::K_MATH::kTranslationColumn);
+    return Who.GetPartPlace(Part);
 }
 
 void CAttacker::Add(CActorVehicle& Who, const EnemyHit& Hit, uint32_t Blow)
@@ -37,17 +39,19 @@ void CAttacker::Add(CActorVehicle& Who, const EnemyHit& Hit, uint32_t Blow)
     Info.m_Guard = Hit.m_Guard;
     Info.m_ThrowForce = Hit.m_ThrowForce;
     Info.m_Bonus = Hit.m_Bonus;
-    Info.m_Direction = Who.GetMatrix().GetColumn(tp::K_MATH::kForwardColumn);
+    Info.m_Direction =
+        tp::K_MATH::HasLength(Hit.m_Direction) ? Hit.m_Direction : Who.GetMatrix().GetColumn(tp::K_MATH::kForwardColumn);
     Info.m_Flags = Hit.m_Flags | DamageFlag_InWorld;
     Info.m_Teams = Who.GetTargets();
     Info.m_Extent = { 1.0f, 1.0f, 1.0f };
     Info.m_Ring = -1.0f;
 
-    const CVector First = FindPlace(Who, Hit.m_FirstPart);
+    const CMatrix FirstPlace = FindPlace(Who, Hit.m_FirstPart);
+    const CVector First = FirstPlace.GetColumn(tp::K_MATH::kTranslationColumn);
 
     if (Hit.m_LastPart == EnemyHit::kNoPart)
     {
-        Info.m_Point = First;
+        Info.m_Point = tp::K_MATH::Transform(FirstPlace, Hit.m_Offset);
         Info.m_Size = Hit.m_Radius;
 
         if (Info.m_Size > 0.0f)
@@ -58,7 +62,7 @@ void CAttacker::Add(CActorVehicle& Who, const EnemyHit& Hit, uint32_t Blow)
         return;
     }
 
-    const CVector Way = FindPlace(Who, Hit.m_LastPart) - First;
+    const CVector Way = FindPlace(Who, Hit.m_LastPart).GetColumn(tp::K_MATH::kTranslationColumn) - First;
     const float Length = tp::K_MATH::GetLength(Way);
 
     if (Length <= 0.0f || Hit.m_BallCount < 2)
@@ -111,7 +115,11 @@ void CAttacker::Update(CActorVehicle& Who)
             continue;
         }
 
-        if (m_Blows[Index] == 0 || (Before < Hit.m_NewBlowAt && Hit.m_NewBlowAt <= Frame))
+        if (Hit.m_SameBlowAs != EnemyHit::kNoHit)
+        {
+            m_Blows[Index] = m_Blows[static_cast<size_t>(Hit.m_SameBlowAs)];
+        }
+        else if (m_Blows[Index] == 0 || (Before < Hit.m_NewBlowAt && Hit.m_NewBlowAt <= Frame))
         {
             m_Blows[Index] = DamageMan::GetInstance().MakeBlow(Hit.m_Kind);
         }

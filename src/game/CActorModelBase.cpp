@@ -2,6 +2,7 @@
 
 #include <iterator>
 #include <numbers>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -10,8 +11,10 @@
 #include "game/CCamera.h"
 #include "game/CEventMan.h"
 #include "game/CSnowCamera.h"
+#include "game/CameraDither.h"
 #include "game/CollisionWorld.h"
 #include "game/PartPlace.h"
+#include "game/PlaceMath.h"
 #include "libtp/gx/GxRenderSystem.h"
 #include "libtp/gx/ResMesh.h"
 #include "libtp/math/VectorMath.h"
@@ -33,6 +36,8 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     m_Physics.Clear();
     m_Parts = {};
     m_Pack = {};
+    m_bHasLookedForShapes = false;
+    m_pNearShapes = nullptr;
 
     if (!Pack || !Pack->IsReady())
     {
@@ -317,21 +322,94 @@ float CActorModelBase::GetShareSeen(float Distance, bool IsPlayer) noexcept
     return Distance < pFade->m_Gone || Range == 0.0f ? 0.0f : (Distance - pFade->m_Gone) / Range;
 }
 
-void CActorModelBase::FadeNearCamera(void)
+bool CActorModelBase::HasCameraInShapes(const snow::CameraDitherModel& Model, float More) const noexcept
+{
+    static constexpr float kAxes = 3.0f;
+    static constexpr float kMiddle = 0.5f;
+
+    const CVector Camera = CameraManager::GetInstance().GetMatrix().GetColumn(tp::K_MATH::kTranslationColumn);
+    const float Scale = (m_ModelScale.m_X + m_ModelScale.m_Y + m_ModelScale.m_Z) / kAxes;
+
+    for (const snow::CameraDitherShape& Shape : std::span(Model.m_Shapes.Get(), static_cast<size_t>(Model.m_ShapeCount)))
+    {
+        const char* const pBone = Shape.m_Bone.Get();
+        const bool HasBone = pBone != nullptr && *pBone != '\0';
+        CMatrix Place = HasBone ? GetBonePlace(FindBone(pBone)) : Shape.m_Part >= 0 ? GetPartPlace(Shape.m_Part) : GetMatrix();
+
+        if (!HasBone && Shape.m_Part >= 0 && Shape.m_OtherPart >= 0 && Shape.m_OtherPart != Shape.m_Part)
+        {
+            const CVector First = Place.GetColumn(tp::K_MATH::kTranslationColumn);
+            const CVector Way = GetPartPlace(Shape.m_OtherPart).GetColumn(tp::K_MATH::kTranslationColumn) - First;
+            Place = LookAlong(tp::K_MATH::GetDirection(Way), { 0.0f, 1.0f, 0.0f }, First + Way * kMiddle);
+        }
+
+        const CVector Center =
+            tp::K_MATH::Transform(Place, CVector{ Shape.m_Offset[0], Shape.m_Offset[1], Shape.m_Offset[2] } * Scale);
+
+        if (tp::K_MATH::GetLength(Center - Camera) <= Shape.m_Radius * Scale + More)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool CActorModelBase::FadeByShapes(float Seconds)
+{
+    static constexpr float kCurve = 0.18f;
+
+    const snow::CameraDitherPackage* const pAll = snow::CameraDitherFile::GetInstance().Get();
+
+    if (!m_bHasLookedForShapes && pAll != nullptr)
+    {
+        m_bHasLookedForShapes = true;
+        m_pNearShapes = snow::CameraDitherFile::GetInstance().Find(GetModelName());
+        m_NearShare.Set(1.0f);
+    }
+
+    if (m_pNearShapes == nullptr)
+    {
+        return false;
+    }
+
+    if (CEventMan::GetInstance().IsRunning())
+    {
+        m_NearShare.Set(1.0f);
+
+        return true;
+    }
+
+    // Retail asks whether the camera is the one that follows the player; any other one sees all of it.
+    const bool IsIn = CameraManager::GetInstance().IsActive(CSnowCamera::GetInstance()) && HasCameraInShapes(*m_pNearShapes, pAll->m_More);
+    const float Wanted = IsIn ? m_pNearShapes->m_Share : 1.0f;
+
+    if (Wanted != m_NearShare.GetTarget())
+    {
+        m_NearShare.Start(m_NearShare.Get(), Wanted, LerpOption::InTime(IsIn ? pAll->m_InSeconds : pAll->m_OutSeconds, kCurve));
+    }
+
+    m_NearShare.Update(Seconds);
+    AddDither(m_NearShare.Get());
+
+    return true;
+}
+
+void CActorModelBase::FadeNearCamera(float Seconds)
 {
     static constexpr uint32_t kFading = Kind_Companion | Kind_Enemy | Kind_Unknown10 | Kind_Person | Kind_Unknown800;
 
-    if ((GetKind() & kFading) != 0)
+    if (!FadeByShapes(Seconds) && (GetKind() & kFading) != 0)
     {
         const CVector Camera = CameraManager::GetInstance().GetMatrix().GetColumn(tp::K_MATH::kTranslationColumn);
-        AddDither(GetShareSeen(tp::K_MATH::GetLength(GetPosition() - Camera), false));
+        AddDither(GetShareSeen(tp::K_MATH::GetLength(GetWaist() - Camera), false));
     }
 }
 
 void CActorModelBase::LastUpdate(float Seconds)
 {
     CActor::LastUpdate(Seconds);
-    FadeNearCamera();
+    FadeNearCamera(Seconds);
     m_Dither = std::exchange(m_NextDither, 1.0f);
 }
 
@@ -450,11 +528,26 @@ void CActorModelBase::SetCollisionEnabled(bool IsEnabled) noexcept
     }
 }
 
+void CActorModelBase::SetHasCollision(bool Value) noexcept
+{
+    m_bHasCollision = Value;
+    SetCollisionEnabled(Value);
+}
+
+bool CActorModelBase::CollideWithLevel(float Seconds, uint32_t Frame)
+{
+    SetCollisionEnabled(false);
+    const bool HasGone = CActor::CollideWithLevel(Seconds, Frame);
+    SetCollisionEnabled(m_bHasCollision);
+
+    return HasGone;
+}
+
 bool CActorModelBase::PutOnFloor(float Depth, bool Always, float Above)
 {
     SetCollisionEnabled(false);
     const bool HasFloor = CActor::PutOnFloor(Depth, Always, Above);
-    SetCollisionEnabled(true);
+    SetCollisionEnabled(m_bHasCollision);
 
     return HasFloor;
 }

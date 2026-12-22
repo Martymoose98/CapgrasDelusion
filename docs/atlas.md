@@ -4,8 +4,8 @@ A census of every function of NieR Replicant ver.1.22474487139's PC program: whi
 is rebuilt here. Counted 2026-12-22 with [tools/function_census.py](../tools/function_census.py), which makes the whole table again from
 your own copy of the game in seconds.
 
-**43,183 functions, 10,918,367 bytes of code** (measured). 4,232 functions are rebuilt so far, 157 of them only in
-part; together 24 % of the bytes. The first count, on 2026-12-22 at 1:00, found 885 functions and 4.4 %.
+**43,183 functions, 10,918,367 bytes of code** (measured). 4,287 functions are rebuilt so far, 156 of them only in
+part; together 25 % of the bytes. The first count, on 2026-12-22 at 1:00, found 885 functions and 4.4 %.
 
 "Built" means that a comment in the sources names an address in the function as the one that the code follows. Lua and zstd are used as
 their makers publish them and do not count as built.
@@ -14,13 +14,13 @@ their makers publish them and do not count as built.
 
 | Layer | Functions | Bytes | Share of the code | Not only inferred (bytes) | Built (functions) | Built (bytes) |
 |---|---:|---:|---:|---:|---:|---:|
-| game | 21,272 | 5,262,072 | 48 % | 47 % | 2,022 | 24 % |
+| game | 21,272 | 5,262,072 | 48 % | 47 % | 2,070 | 24 % |
 | snow | 4,372 | 1,274,951 | 12 % | 52 % | 525 | 22 % |
 | libtp | 6,054 | 1,587,015 | 15 % | 51 % | 847 | 36 % |
 | middleware | 6,708 | 1,923,660 | 18 % | 15 % | 533 | 21 % |
 | runtime | 2,168 | 406,335 | 3.7 % | 16 % | 2 | 0.6 % |
-| unknown | 2,609 | 464,334 | 4.3 % | 11 % | 303 | 31 % |
-| **all** | **43,183** | **10,918,367** | | 40 % | **4,232** | **24 %** |
+| unknown | 2,609 | 464,334 | 4.3 % | 11 % | 310 | 32 % |
+| **all** | **43,183** | **10,918,367** | | 40 % | **4,287** | **25 %** |
 
 - **game**: the code of the 2010 game and what was written for this version around it.
 - **snow**: the part of the new code that stands in the namespace of that name.
@@ -35,9 +35,9 @@ So about 60 % of the program is the game itself, and a third is engine and middl
 | Layer | Part | Functions | Bytes | Not only inferred (bytes) | Built (functions) | Built (bytes) |
 |---|---|---:|---:|---:|---:|---:|
 | game | menus | 7,504 | 1,214,199 | 34 % | 304 | 15 % |
-| game | enemies | 2,944 | 1,086,447 | 77 % | 79 | 3.7 % |
+| game | enemies | 2,944 | 1,086,447 | 77 % | 110 | 5.7 % |
 | game | bosses | 1,016 | 393,251 | 72 % | 6 | 0.5 % |
-| game | actors (base, objects, people) | 1,119 | 340,860 | 85 % | 174 | 52 % |
+| game | actors (base, objects, people) | 1,119 | 340,860 | 85 % | 183 | 52 % |
 | game | script commands | 1,933 | 181,528 | 92 % | 378 | 37 % |
 | game | player and partners | 428 | 172,091 | 74 % | 75 | 25 % |
 | game | combat (bullets, magic, damage) | 375 | 153,718 | 57 % | 30 | 16 % |
@@ -55,7 +55,7 @@ So about 60 % of the program is the game itself, and a third is engine and middl
 | game | cgl base | 45 | 5,910 | 29 % | - | - |
 | game | action commands | 12 | 1,496 | 42 % | 2 | 25 % |
 | game | movies | 6 | 1,100 | 100 % | - | - |
-| game | unknown | 3,872 | 1,176,926 | - | 693 | 41 % |
+| game | unknown | 3,872 | 1,176,926 | - | 701 | 41 % |
 | snow | player and partners | 1,415 | 410,315 | 53 % | 319 | 46 % |
 | snow | bosses | 1,183 | 408,991 | 76 % | 1 | 0.2 % |
 | snow | combat (bullets, magic, damage) | 462 | 168,602 | 39 % | 62 | 23 % |
@@ -92,7 +92,7 @@ So about 60 % of the program is the game itself, and a third is engine and middl
 | middleware | zstd | 41 | 21,396 | 19 % | - | - |
 | middleware | text input | 160 | 17,207 | 25 % | - | - |
 | runtime | C, C++ and Concurrency runtime | 2,168 | 406,335 | 16 % | 2 | 0.6 % |
-| unknown | folded (identical code of unrelated classes) | 716 | 50,619 | 98 % | 65 | 27 % |
+| unknown | folded (identical code of unrelated classes) | 716 | 50,619 | 98 % | 72 | 34 % |
 | unknown | unknown | 1,893 | 413,715 | - | 238 | 31 % |
 
 "Not only inferred" is the share of the bytes with evidence of its own: a class name from the program's type information, a name table, an

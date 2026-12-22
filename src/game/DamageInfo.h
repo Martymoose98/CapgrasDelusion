@@ -138,6 +138,7 @@ struct DamageResult
     uint32_t m_Flags = 0;               // DamageResultFlag
     int32_t m_Ball = -1;                // +0x04, which of the balls of the one who is hit
     const DamageInfo* m_pHit = nullptr; // +0x08
+    CollisionHit m_Touch;               // +0x10, where it has met the collision of a body, whose number is then in m_Ball
 
     // How much has gone, and how much would have gone if there had been as much.
     int32_t m_LostLife = 0;      // +0x70
@@ -151,4 +152,7 @@ struct DamageResult
     CActor::Handle m_Target;   // +0x94
 
     bool Has(uint32_t Flags) const noexcept { return (m_Flags & Flags) != 0; }
+
+    /** @brief Whether it has met somebody with CActor::GetBodyNumber, and m_Touch says where. */
+    bool HasMetBody(void) const noexcept { return m_Touch.m_bHit; }
 };

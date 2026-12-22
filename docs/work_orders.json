@@ -12,11 +12,12 @@
     { "at": "2026-12-22T12:49", "functions": 4000, "bytes": 2551206 },
     { "at": "2026-12-22T14:38", "functions": 4086, "bytes": 2585819 },
     { "at": "2026-12-22T18:03", "functions": 4208, "bytes": 2639997 },
-    { "at": "2026-12-22T18:36", "functions": 4232, "bytes": 2647667 }
+    { "at": "2026-12-22T18:36", "functions": 4232, "bytes": 2647667 },
+    { "at": "2026-12-22T18:44", "functions": 4287, "bytes": 2678198 }
   ],
   "groups": ["The way through the story", "Fighting", "People and animals", "Menus", "Picture", "Sound", "Engine and files", "Checks"],
   "orders": [
-    { "group": "Fighting", "status": "doing", "title": "The first boss", "detail": "It ends the first map. No boss is built yet, so this one shows how they all work." },
+    { "group": "Fighting", "status": "doing", "title": "The first boss", "detail": "It fights, and loses its life to blows. What ends the fight is still missing." },
 
     { "group": "Fighting", "status": "todo", "title": "The other spells", "detail": "The execution next; then the others, as the story gives them." },
     { "group": "Fighting", "status": "todo", "title": "All the other enemies", "detail": "The largest part of the game that is hardly begun." },

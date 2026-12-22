@@ -113,7 +113,8 @@ void HitEffects::Show(CActorModelBase& Attacker, const CActor& Target, const Dam
     const CVector Center = HasBall ? Target.GetHitBallCenter(Result.m_Ball) : Target.GetWaist();
     const float Radius = HasBall ? Target.GetHitBallRadius(Result.m_Ball) : 0.0f;
     const CVector Push = Hit.GetPush(Target);
-    const CMatrix Place = LookAlong(Push * -1.0f, kUp, FindPoint(Center, Radius, Hit, Push));
+    const CVector Point = Result.HasMetBody() ? Result.m_Touch.m_Point : FindPoint(Center, Radius, Hit, Push);
+    const CMatrix Place = LookAlong(Push * -1.0f, kUp, Point);
 
     Start(Attacker, pSpec->m_AnyEffect, Place, pRates);
     Start(Attacker, Target.IsHard() ? pSpec->m_HardEffect : pSpec->m_SoftEffect, Place, pRates);

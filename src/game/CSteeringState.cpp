@@ -56,25 +56,28 @@ static float GetSide(const CActorVehicle& Who, const CVector& Direction) noexcep
     return Ahead.m_Z * Direction.m_X - Ahead.m_X * Direction.m_Z;
 }
 
-void CSteeringTurn_Human::Enter(CActorVehicle& Who)
+/** @brief There is only a motion for the turn to the left; to the right it runs backwards. */
+void CSteeringTurn_Human::PlayTurn(CActorVehicle& Who, bool IsToLeft)
+{
+    if (Who.HasMotion(Number::RotateLeft))
+    {
+        Who.PlayNumber(Number::RotateLeft, { .m_Speed = IsToLeft ? m_MotionSpeed : -m_MotionSpeed, .m_BlendSeconds = m_BlendSeconds });
+    }
+}
+
+void CSteeringTurn::Enter(CActorVehicle& Who)
 {
     const CVector Direction = GetFlatDirection(Who.GetPosition(), m_Goal);
     m_LastSide = GetSide(Who, Direction);
 
     Who.GetRunner().Stand(false);
     Who.GetRunner().TurnTo(Direction, m_TurnRate, false);
+    PlayTurn(Who, m_LastSide >= 0.0f);
 
-    // There is only a motion for the turn to the left; to the right it runs backwards.
-    if (Who.HasMotion(Number::RotateLeft))
-    {
-        const float Speed = m_LastSide >= 0.0f ? m_MotionSpeed : -m_MotionSpeed;
-        Who.PlayNumber(Number::RotateLeft, { .m_Speed = Speed, .m_BlendSeconds = m_BlendSeconds });
-    }
-
-    capgras::NotBuilt(0x1403086C0, "the motions for a turn by half a circle: people turn step by step");
+    capgras::NotBuilt(0x1403086C0, "the motions for a turn by half a circle: everybody turns step by step");
 }
 
-bool CSteeringTurn_Human::Execute(CActorVehicle& Who, float /*Seconds*/)
+bool CSteeringTurn::Execute(CActorVehicle& Who, float /*Seconds*/)
 {
     static constexpr float kNearEnough = 0.99f; // 0x140AF4CC8, a cosine
 
@@ -167,15 +170,17 @@ void CSteeringCircle_Human::LastUpdate(CActorVehicle& Who)
 
 // ---- going somewhere --------------------------------------------------------------------------------------------------
 
-void CSteeringSeek_Human::Begin(CActorVehicle& Who)
+int32_t CSteeringSeek_Human::GetGoingMotion(bool Runs) const noexcept { return static_cast<int32_t>(Runs ? Number::Dash : Number::Walk); }
+
+void CSteeringSeek::Begin(CActorVehicle& Who)
 {
     Who.GetRunner().GoByMotion(m_GoRate, m_bAtOnce);
     Who.GetRunner().TurnTo(GetFlatDirection(Who.GetPosition(), m_Goal), m_TurnRate, m_bAtOnce);
-    Who.PlayNumber(m_bRuns ? Number::Dash : Number::Walk,
+    Who.PlayNumber(static_cast<Number>(GetGoingMotion(m_bRuns)),
                    { .m_Speed = m_MotionSpeed, .m_BlendSeconds = m_BlendSeconds, .m_bAnew = m_bAtOnce });
 }
 
-void CSteeringSeek_Human::Enter(CActorVehicle& Who)
+void CSteeringSeek::Enter(CActorVehicle& Who)
 {
     static constexpr float kPatience = 2.0f;
 
@@ -190,7 +195,7 @@ void CSteeringSeek_Human::Enter(CActorVehicle& Who)
     Begin(Who);
 }
 
-bool CSteeringSeek_Human::IsThere(const CActorVehicle& Who) const noexcept
+bool CSteeringSeek::IsThere(const CActorVehicle& Who) const noexcept
 {
     static constexpr float kPastRadii = 2.0f;
     static constexpr float kStillAhead = 0.5f; // 0x140D4F070, a cosine
@@ -208,7 +213,7 @@ bool CSteeringSeek_Human::IsThere(const CActorVehicle& Who) const noexcept
                kStillAhead;
 }
 
-void CSteeringSeek_Human::SlowDown(CActorVehicle& Who)
+void CSteeringSeek::SlowDown(CActorVehicle& Who)
 {
     static constexpr float kNearRadii = 3.0f;
     static constexpr float kLeastRate = 0.1f;     // 0x140D4F044
@@ -232,7 +237,7 @@ void CSteeringSeek_Human::SlowDown(CActorVehicle& Who)
     }
 }
 
-bool CSteeringSeek_Human::Execute(CActorVehicle& Who, float /*Seconds*/)
+bool CSteeringSeek::Execute(CActorVehicle& Who, float /*Seconds*/)
 {
     Who.GetRunner().SetWanted(GetFlatDirection(Who.GetPosition(), m_Goal));
 

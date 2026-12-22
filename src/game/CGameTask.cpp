@@ -19,11 +19,13 @@
 #include "game/CurveManager.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/CameraDither.h"
 #include "game/CameraShaker.h"
 #include "game/CompanionMan.h"
 #include "game/CrisisPicture.h"
 #include "game/BulletMan.h"
 #include "game/DamageMan.h"
+#include "game/EnemySpec.h"
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
 #include "game/FootStepPrinter.h"
@@ -128,6 +130,7 @@ void CGameTask::Update(float DeltaSeconds)
             snow::GameDifficult::GetInstance().LoadFiles();
             CSnowCamera::GetInstance().LoadFiles();
             camera_shaker::GetInstance().LoadFiles();
+            snow::CameraDitherFile::GetInstance().LoadFiles();
             ActorMan::GetInstance().GetMovement().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
             snow::FootStepPrinter::GetInstance().LoadFiles();
@@ -136,6 +139,7 @@ void CGameTask::Update(float DeltaSeconds)
             snow::CrisisPicture::GetInstance().LoadFiles();
             AppDecalManager::GetInstance().LoadFiles();
             snow::HitBlood::GetInstance().LoadFiles();
+            snow::EnemySpecs::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
             BulletMan::GetInstance().LoadFiles();
             CompanionMan::GetInstance().Load();

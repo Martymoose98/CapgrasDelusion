@@ -87,6 +87,7 @@ bool CActorVehicle::PlayIndex(int32_t Motion, const MotionWish& Wish)
     Order.m_Speed = IsAtOnce ? Wish.m_Speed : Before;
     m_Runner.SetMotionSpeed(Wish.m_Speed, IsAtOnce);
     m_PlayingNumber.reset();
+    Order.m_Frame = Wish.m_StartFrame;
 
     if (Wish.m_StartShare > 0.0f)
     {
@@ -95,6 +96,14 @@ bool CActorVehicle::PlayIndex(int32_t Motion, const MotionWish& Wish)
     }
 
     return Play(0, Order);
+}
+
+bool CActorVehicle::IsDown(void) const noexcept
+{
+    // 33 to 50 but for 41 and 46: falling, lying, rising, dying there, being blown away.
+    static constexpr uint64_t kMotions = 0x7BDFE00000000;
+
+    return m_PlayingNumber && (kMotions >> static_cast<uint32_t>(*m_PlayingNumber) & 1) != 0;
 }
 
 void CActorVehicle::OnWall(const CollisionHit& Wall)

@@ -159,9 +159,14 @@ bool CNormalBullet::FindAim(float Seconds, CVector& Place) noexcept
 
     m_AimSeconds += m_Row.m_AimSeconds > 0.0f ? Seconds : 0.0f;
 
-    // Points for aiming are the same as the balls for hits, as far as the actors here go.
-    const int32_t Point = m_Aim.m_Point < BulletAims::kFirstTargetPoint ? m_Aim.m_Point : m_Aim.m_Point - BulletAims::kFirstTargetPoint;
-    Place = Point < pAim->GetHitBallCount() ? pAim->GetHitBallCenter(Point) : pAim->GetWaist();
+    if (const int32_t Point = m_Aim.m_Point - BulletAims::kFirstTargetPoint; Point >= 0)
+    {
+        Place = Point < pAim->GetAimPointCount() ? pAim->GetAimPoint(Point) : pAim->GetWaist();
+    }
+    else
+    {
+        Place = m_Aim.m_Point < pAim->GetHitBallCount() ? pAim->GetHitBallCenter(m_Aim.m_Point) : pAim->GetWaist();
+    }
 
     return true;
 }
@@ -345,8 +350,14 @@ void CNormalBullet::OnMeetLevel(const CollisionHit& Hit)
 }
 
 /** @brief On the ball that was touched, on the side from which the bullet came. A part of 0x14031EFC0 (read). */
-static CMatrix GetTouchedPlace(const CActor& Target, int32_t Ball, const CVector& From) noexcept
+static CMatrix GetTouchedPlace(const CActor& Target, const DamageResult& Result, const CVector& From) noexcept
 {
+    if (Result.HasMetBody())
+    {
+        return LookAlong(tp::K_MATH::Normalize(From - Target.GetWaist()), kUp, Result.m_Touch.m_Point);
+    }
+
+    const int32_t Ball = Result.m_Ball;
     const bool IsThere = Ball >= 0 && Ball < Target.GetHitBallCount();
     const CVector Center = IsThere ? Target.GetHitBallCenter(Ball) : Target.GetWaist();
     const CVector Way = tp::K_MATH::Normalize(From - Center);
@@ -368,7 +379,7 @@ void CNormalBullet::OnOwnHit(CActor& Target, const DamageResult& Result, const D
         capgras::NotBuilt(0x140321FE0, "bullets that heal or give something");
     }
 
-    const CMatrix Place = GetTouchedPlace(Target, Result.m_Ball, m_LastMatrices[m_NextMatrix].GetColumn(tp::K_MATH::kTranslationColumn));
+    const CMatrix Place = GetTouchedPlace(Target, Result, m_LastMatrices[m_NextMatrix].GetColumn(tp::K_MATH::kTranslationColumn));
     const CVector Middle = Place.GetColumn(tp::K_MATH::kTranslationColumn);
     const auto Show = [&Place, &Middle](const BulletEffect& Effect, const BulletSound& Sound)
     {

@@ -181,6 +181,20 @@ int32_t DamageMan::FindTouchedBall(const CActor& Whom, const DamageInfo& Hit, co
     return kNoBall;
 }
 
+CollisionHit DamageMan::FindTouchedBody(const CActor& Whom, const DamageInfo& Hit)
+{
+    if (Whom.GetBodyNumber() == CActor::kNoBody || Hit.m_Ring >= 0.0f || !Hit.IsBall())
+    {
+        return {};
+    }
+
+    const CollisionHit Touch =
+        CollisionWorld::GetInstance().CheckSphere(Hit.m_Point, Hit.m_Size * Hit.m_Extent.m_X, ToMask(CollisionGroup::Moving));
+    const bool IsItsOwn = Touch.m_bHit && CActor::Find({ Touch.m_Owner.m_Index, Touch.m_Owner.m_Serial }) == &Whom;
+
+    return IsItsOwn ? Touch : CollisionHit{};
+}
+
 void DamageMan::ExecuteHit(DamageInfo& Hit, std::span<CActor* const> Others)
 {
     CActor* const pTarget = CActor::Find(Hit.m_Target);
@@ -202,7 +216,9 @@ void DamageMan::ExecuteHit(DamageInfo& Hit, std::span<CActor* const> Others)
             return false;
         }
 
-        const int32_t Ball = FindTouchedBall(Whom, Hit, GetPlace(Hit, pAttacker));
+        int32_t Ball = FindTouchedBall(Whom, Hit, GetPlace(Hit, pAttacker));
+        const CollisionHit Touch = Ball == kNoBall ? FindTouchedBody(Whom, Hit) : CollisionHit{};
+        Ball = Touch.m_bHit ? Whom.GetBodyNumber() : Ball;
 
         if (Ball == kNoBall || (Whom.IsShieldedByWalls() && IsShielded(Hit, pAttacker, Whom.GetHitBallCenter(Ball))))
         {
@@ -212,6 +228,7 @@ void DamageMan::ExecuteHit(DamageInfo& Hit, std::span<CActor* const> Others)
         DamageResult Result;
         Result.m_Ball = Ball;
         Result.m_pHit = &Hit;
+        Result.m_Touch = Touch;
         Result.m_Attacker = Hit.m_Attacker;
         Result.m_Target = Whom.GetHandle();
 

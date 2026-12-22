@@ -13,8 +13,8 @@
    "layer": "game",
    "part": "enemies",
    "bytes": 1086447,
-   "built": 79,
-   "share": 3.7
+   "built": 110,
+   "share": 5.7
   },
   {
    "layer": "game",
@@ -27,7 +27,7 @@
    "layer": "game",
    "part": "actors (base, objects, people)",
    "bytes": 340860,
-   "built": 174,
+   "built": 183,
    "share": 52.0
   },
   {
@@ -153,7 +153,7 @@
    "layer": "game",
    "part": "unknown",
    "bytes": 1176926,
-   "built": 693,
+   "built": 701,
    "share": 41.0
   },
   {
@@ -412,8 +412,8 @@
    "layer": "unknown",
    "part": "folded (identical code of unrelated classes)",
    "bytes": 50619,
-   "built": 65,
-   "share": 27.0
+   "built": 72,
+   "share": 34.0
   },
   {
    "layer": "unknown",
