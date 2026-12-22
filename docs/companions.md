@@ -44,10 +44,10 @@ The bone on the back, `RightSheathe`, is one of those that swing. How it does de
 
 **In the hand or on the back** is one byte of the player, and the actions change it: a list draws the weapon at a frame of its motion.
 Outside a fight the lists put it away again, the one for walking after two seconds, the one for standing when its motion has gone round
-once, which takes twelve. A flag of the list says what the action is about, so that a drawing that is cut short leaves the weapon in the hand, and one
-for putting it away on the back (0x1405542B0). From one place to the other it can take some time (command 164, flag 77): then its place is
-worked out between the two, in a straight line and with each of three angles the shorter way round, slowly at first and at the end
-(`lerp_parameter<float>`, 0x14015CB00).
+once, which takes twelve. A flag of the list says what the action is about, so that a drawing that is cut short leaves the weapon in the
+hand, and one for putting it away on the back (0x1405542B0). From one place to the other it can take some time (command 164, flag 77): then
+its place is worked out between the two, in a straight line and with each of three angles the shorter way round, slowly at first and at the
+end (`lerp_parameter<float>`, 0x14015CB00).
 
 Not built: how a weapon follows the back of one of the clothes while doors are pushed open (0x1406BC8E0), and what a scene does with it.
 
