@@ -32,6 +32,9 @@ public:
 
     const snow::StatusSpec* GetSpec(void) const noexcept { return m_pSpec; }
 
+    /** @brief The row of its level; null without a spec. 0x140407430 (read). */
+    const snow::StatusSpecLevel* GetLevelSpec(void) const noexcept { return FindLevel(GetLevel()); }
+
     /** @brief The numbers of a level. 0x140407AD0 (read), slot 28. */
     void SetLevel(int32_t Level, bool TakesItsExperience, bool FillUp) noexcept;
 

@@ -1,7 +1,7 @@
 #include "game/CActorSmallman.h"
 
 #include "game/CStateBattle.h"
-#include "game/CaviaRandom.h"
+#include "game/GameRandom.h"
 #include "game/DamageInfo.h"
 
 static constexpr CParamSetForVehicle::Distances kReachesOfThrower = {
@@ -50,13 +50,13 @@ bool CActorSmallmanSword::GetAttackHits(CAttacker::Hits& Hits, MotionNumber Moti
 
     case 2:
         Hit.m_Flags = kMiddle;
-        Hit.m_Bonus = DrawBetween(0.3f, 0.75f);
+        Hit.m_Bonus = GameRandom::GetFloat(0.3f, 0.75f);
 
         return IsIn(43.0f, 50.0f);
 
     case 3:
         Hit.m_Flags = kMiddle;
-        Hit.m_Bonus = DrawBetween(0.3f, 0.75f);
+        Hit.m_Bonus = GameRandom::GetFloat(0.3f, 0.75f);
 
         return IsIn(40.0f, 44.0f);
 
@@ -67,7 +67,7 @@ bool CActorSmallmanSword::GetAttackHits(CAttacker::Hits& Hits, MotionNumber Moti
         }
 
         Hit.m_Flags = kMiddle;
-        Hit.m_Bonus = DrawBetween(0.5f, 0.75f);
+        Hit.m_Bonus = GameRandom::GetFloat(0.5f, 0.75f);
 
         return IsIn(65.0f, 72.0f);
 

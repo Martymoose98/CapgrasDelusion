@@ -4,7 +4,7 @@
 
 #include "game/CStateDamage.h"
 #include "game/CStateScript.h"
-#include "game/CaviaRandom.h"
+#include "game/GameRandom.h"
 #include "game/DamageInfo.h"
 
 /**
@@ -129,7 +129,7 @@ EnemyHit CActorShade::MakeHit(int32_t FirstPart, int32_t LastPart, int32_t BallC
     static constexpr float kMostThrow = 0.75f;
 
     EnemyHit Hit;
-    Hit.m_ThrowForce = DrawBetween(kLeastThrow, kMostThrow);
+    Hit.m_ThrowForce = GameRandom::GetFloat(kLeastThrow, kMostThrow);
     Hit.m_FirstPart = FirstPart;
     Hit.m_LastPart = LastPart;
     Hit.m_BallCount = BallCount;

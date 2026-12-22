@@ -8,7 +8,6 @@
 #include "capgras/Log.h"
 #include "game/CCamera.h"
 #include "game/CSteeringState.h"
-#include "game/CaviaRandom.h"
 #include "game/CollisionWorld.h"
 #include "game/GameRandom.h"
 
@@ -23,7 +22,7 @@ struct Range
     float m_Least;
     float m_Most;
 
-    float Draw(void) const noexcept { return DrawBetween(m_Least, m_Most); }
+    float Draw(void) const noexcept { return GameRandom::GetFloat(m_Least, m_Most); }
 };
 
 static constexpr Range kWaitSeconds = { 1.0f, 2.0f };
@@ -114,7 +113,7 @@ void CStateBattle_Human::Approach(CActorVehicle& Who, const CActor& Target, floa
 {
     Begin(Who, Deed::Approach, kApproachSeconds.Draw());
     m_Reach = Reach;
-    m_bRuns = GetEagerness(Who) >= DrawBetween(0.0f, kPercent);
+    m_bRuns = GetEagerness(Who) >= GameRandom::GetFloat(0.0f, kPercent);
     Follow(Who, Target, m_bRuns);
 }
 
@@ -164,7 +163,7 @@ void CStateBattle_Human::GoHome(CActorVehicle& Who)
     Who.ForgetTarget();
 
     const CVector Direction = GameRandom::GetDirection();
-    const CVector Aside = tp::K_MATH::GetDirection({ Direction.m_X, 0.0f, Direction.m_Z }) * (GetCaviaShare() * kAside);
+    const CVector Aside = tp::K_MATH::GetDirection({ Direction.m_X, 0.0f, Direction.m_Z }) * (GameRandom::GetShare() * kAside);
     Who.GetSteering().Change<CSteeringSeek_Human>(Who.GetHome(m_Start) + Aside, true).m_Near = kNear;
 }
 
@@ -351,7 +350,7 @@ void CStateBattle_MML::PrepareAttack(CActorVehicle& Who, const CActor& Target)
     }
     else
     {
-        const int32_t Blow = GetCaviaRandom() % (Who.GetVariant() == 1 ? kBlowsOfFirst : kBlows);
+        const int32_t Blow = GameRandom::Get() % (Who.GetVariant() == 1 ? kBlowsOfFirst : kBlows);
         Strike(Who, static_cast<MotionNumber>(static_cast<int32_t>(MotionNumber::FirstAttack) + Blow));
     }
 }
@@ -402,7 +401,7 @@ void CStateBattle_SMS::PrepareAttack(CActorVehicle& Who, const CActor& Target)
             continue;
         }
 
-        const float Dice = GetCaviaShare();
+        const float Dice = GameRandom::GetShare();
 
         if (Best == kNone || Dice > BestDice)
         {
@@ -447,9 +446,9 @@ void CStateBattle_Thrower::Think(CActorVehicle& Who, const CActor& Target)
         capgras::NotBuilt(0x1402F2560, "what the small shades throw (CStateBattleShoot_SMA, CStateBattleShot_SMM)");
     }
 
-    if (Distance > Numbers.GetRollDistance() && GetEagerness(Who) >= DrawBetween(0.0f, kPercent))
+    if (Distance > Numbers.GetRollDistance() && GetEagerness(Who) >= GameRandom::GetFloat(0.0f, kPercent))
     {
-        Approach(Who, Target, DrawBetween(Numbers.GetRollDistance(), Numbers.GetDashDistance()));
+        Approach(Who, Target, GameRandom::GetFloat(Numbers.GetRollDistance(), Numbers.GetDashDistance()));
     }
     else
     {

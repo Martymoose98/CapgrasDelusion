@@ -9,6 +9,7 @@
 #include "game/LerpParameter.h"
 #include "game/PlayerNeckController.h"
 #include "game/PlayerInput.h"
+#include "game/PlayerRecovery.h"
 #include "game/PlayerSpec.h"
 #include "game/ScriptAction.h"
 #include "game/TargetFinder.h"
@@ -88,6 +89,9 @@ public:
 
     /** @brief The next hit throws it over, however weak it is. For a script. */
     void SetThrownByNextHit(bool Value) noexcept { m_bIsThrownByNextHit = Value; }
+
+    /** @brief _SetPlayerMpFullMode: no magic costs anything, as long as it is on. +0x6B780. */
+    void SetMagicStaysFull(bool Value) noexcept { m_bMagicStaysFull = Value; }
 
     /** @brief Whom its blows are meant for. +0x64038. */
     TargetFinder& GetTargetFinder(void) noexcept { return m_Targets; }
@@ -292,6 +296,9 @@ protected:
     /** @brief 448: 0x1406CDEC0 (read), but for magic, the finisher and changing the weapon. */
     void DecideWishes(void) override;
 
+    /** @brief 0x1406742E0 (read), and what a script wants of it: in 0x1406C4430 (read). */
+    void Recover(float Seconds) override;
+
     /** @brief 166: 0x1406C3F60 (read), but for other actors that are walls. */
     void OnWall(const CollisionHit& Wall) override;
 
@@ -346,6 +353,8 @@ private:
     void UpdateReserved(void);
     std::string GetStart(MoveKind From) const;
 
+    PlayerRecovery m_Recovery;                   // +0x60788
+    bool m_bMagicStaysFull = false;              // +0x6B780
     PlayerInput m_Input;                         // +0x15CE8 and on
     ButtonStates m_Buttons;                      // +0x15CD8
     ButtonStates m_KeptButtons;                  // +0x15E48

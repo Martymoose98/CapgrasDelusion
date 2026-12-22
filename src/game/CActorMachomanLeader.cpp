@@ -1,8 +1,8 @@
 #include "game/CActorMachomanLeader.h"
 
 #include "game/CStateBattle.h"
-#include "game/CaviaRandom.h"
 #include "game/DamageInfo.h"
+#include "game/GameRandom.h"
 
 CActorMachomanLeader::CActorMachomanLeader(void)
     : CActorShade({ .m_WaistHeight = 1.3f,
@@ -58,7 +58,7 @@ bool CActorMachomanLeader::GetAttackHits(CAttacker::Hits& Hits, MotionNumber Mot
             Hit.m_LastPart = EnemyHit::kNoPart;
             Hit.m_BallCount = 1;
             Hit.m_Radius = 0.8f;
-            Hit.m_Bonus = DrawBetween(0.5f, 0.7f);
+            Hit.m_Bonus = GameRandom::GetFloat(0.5f, 0.7f);
 
             return true;
         }

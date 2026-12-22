@@ -5,7 +5,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActorMotion.h"
-#include "game/CaviaRandom.h"
+#include "game/GameRandom.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptTable.h"
 
@@ -178,7 +178,7 @@ bool CActorVehicle::ExecuteFourth(float Seconds)
 
     m_Steering.Execute(Seconds);
 
-    if (GetCaviaShare() * kLooksEach <= Seconds && !IsInMoveArea() && !IsNearTarget())
+    if (GameRandom::GetShare() * kLooksEach <= Seconds && !IsInMoveArea() && !IsNearTarget())
     {
         StateMessages::GetInstance().Send(StateMessage::kOutside, *this, *this);
     }

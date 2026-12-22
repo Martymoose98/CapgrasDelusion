@@ -58,6 +58,22 @@ public:
     /** @brief 0x1403BD940 (read). */
     void SetMagic(int32_t Magic, bool IsLearned) noexcept;
 
+    /** @brief What lies on one of the four buttons, by the number of the magic; 1 is to guard, 2 to dodge. 0x1403BBE60 (read). */
+    int32_t GetMagicSlot(int32_t Slot) const noexcept;
+
+    /** @brief 0x1406CC390 (read). Numbers that the person cannot have change nothing. */
+    void SetMagicSlot(int32_t Slot, int32_t Magic) noexcept;
+
+    /** @brief As in a new game, but always for the player, not for Kaine. 0x1403BDED0 (read). */
+    void SetDefaultMagicSlots(void) noexcept;
+
+    /** @brief All but guarding and dodging, always for the player. 0x1403BE030 (read). */
+    void ClearMagicSlots(void) noexcept;
+
+    /** @brief Kept in the save, too. 0x1403BBBD0 and 0x1403BDAA0 (read). */
+    void KeepMagicSlots(void) noexcept;
+    void RestoreMagicSlots(void) noexcept;
+
     /** @brief That a page about playing has been there: from then on it is in the menu. 0x1403BE570 (read). */
     void SetTutorialSeen(int32_t Tutorial) noexcept;
 

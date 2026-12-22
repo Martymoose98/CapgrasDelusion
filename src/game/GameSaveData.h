@@ -32,6 +32,7 @@ struct GameSaveData
     static constexpr size_t kFighterCount = 3;
     static constexpr size_t kItemCount = 768;
     static constexpr size_t kMagicSlotCount = 4;
+    static constexpr int32_t kFirstMagicSlots[kMagicSlotCount] = { 0, 3, 1, 2 };
     static constexpr size_t kWeaponCount = 64;
     static constexpr size_t kFlagWords = 32;
     static constexpr size_t kCounterCount = 256;
@@ -105,7 +106,7 @@ struct GameSaveData
     uint8_t m_Unread1164[26];                    //
     GameSaveDate m_Date;                         // +0x117E: of the save; a new game has 255 in all but the last byte
     uint8_t m_Unread1186[2];                     //
-    int32_t m_KaineMagicSlots2_maybe[kMagicSlotCount]; // +0x1188
+    int32_t m_MagicSlotsKept[kMagicSlotCount];   // +0x1188: those of +0xA0 while a script has set others
 
     struct Unread1198
     {

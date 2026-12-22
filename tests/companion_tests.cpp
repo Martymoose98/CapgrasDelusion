@@ -5,20 +5,26 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <numbers>
 #include <vector>
 
 #include "game/ActorWhiteBook.h"
 #include "game/CActor.h"
 #include "game/CActorPartner.h"
+#include "game/CPlayerParam.h"
 #include "game/CollisionWorld.h"
 #include "game/GameProgress.h"
+#include "game/GameSaveData.h"
 #include "game/HeadLook.h"
 #include "game/ModelParts.h"
 #include "game/PlayerNeckController.h"
+#include "game/PlayerRecovery.h"
+#include "game/StatusSpec.h"
 #include "game/PartPlace.h"
 #include "game/WayTrail.h"
 #include "game/WeaponMan.h"
@@ -687,11 +693,102 @@ static void TestKaine(void)
     CollisionWorld::GetInstance().RemoveAll();
 }
 
+/** @brief One level, with the numbers of the player's first one. */
+struct FirstLevel
+{
+    snow::StatusSpec m_Spec;
+    snow::StatusSpecLevel m_Level;
+};
+
+/** @brief The numbers are what the game's own function gives for the same level, in an emulator. */
+static void TestRecovery(void)
+{
+    alignas(8) uint8_t Bytes[sizeof(FirstLevel)] = {};
+    auto& First = *reinterpret_cast<FirstLevel*>(Bytes);
+    First.m_Spec.m_Count = 1;
+    const auto Offset = static_cast<int32_t>(offsetof(FirstLevel, m_Level) - offsetof(snow::StatusSpec, m_Levels));
+    memcpy(&First.m_Spec.m_Levels, &Offset, sizeof(Offset));
+    First.m_Level.m_Life = 100;
+    First.m_Level.m_LifeRecovery = { 0.0f, 1.0f, 2.0f, 1.0f, 0.0f };
+    First.m_Level.m_Magic = 50.0f;
+    First.m_Level.m_MagicRecovery = { 11.0f, 1.0f, 2.0f, 1.0f, 2.0f };
+    First.m_Level.m_Guard = 100;
+    First.m_Level.m_GuardRecovery = { 10.0f, 1.0f, 2.0f, 1.0f, 0.0f };
+    First.m_Level.m_MagicShareAfterSpent = 0.15f;
+
+    auto Save = std::make_unique<GameSaveData>();
+    CPlayerParam Numbers(0, *Save);
+    Numbers.SetSpec(&First.m_Spec);
+    Numbers.SetLife(50);
+    Numbers.SetMagic(0.0f);
+    Numbers.SetGuard(0);
+
+    snow::PlayerRecovery Recovery;
+    Recovery.SetSpent();
+    int32_t Frame = 0;
+    const auto Go = [&](int32_t To, bool IsMagicFree)
+    {
+        for (; Frame < To; ++Frame)
+        {
+            Recovery.Update(kFrame, Numbers, First.m_Level, true, IsMagicFree);
+        }
+    };
+
+    Go(61, true);
+    CHECK(Numbers.GetMagic() == 0.0f && Numbers.GetGuard() == 0);
+    Go(62, true);
+    CHECK(IsNear(Numbers.GetMagic(), 0.1833333f, 1e-6f));
+    Go(90, true);
+    CHECK(IsNear(Numbers.GetMagic(), 4.820872f, 1e-5f) && Numbers.GetGuard() == 4);
+    Go(108, true);
+    CHECK(Recovery.IsSpent());
+    Go(109, true);
+    CHECK(!Recovery.IsSpent());
+    Go(300, true);
+    CHECK(IsNear(Numbers.GetMagic(), 23.38512f, 1e-4f) && Numbers.GetGuard() == 28);
+    Go(1200, true);
+    CHECK(Numbers.GetMagic() == 50.0f && Numbers.GetGuard() == 68 && Numbers.GetLife() == 50);
+
+    // Whoever holds a magic gets nothing back, and then waits for the pause again.
+    Numbers.SetMagic(10.0f);
+    Go(1300, false);
+    Go(1360, true);
+    CHECK(Numbers.GetMagic() == 10.0f);
+    Go(1363, true);
+    CHECK(Numbers.GetMagic() > 10.0f);
+}
+
+/** @brief What lies on the four buttons. */
+static void TestMagicSlots(void)
+{
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.GetData() = GameSaveData();
+    const auto Has = [&Progress](int32_t A, int32_t B, int32_t C, int32_t D)
+    {
+        return Progress.GetMagicSlot(0) == A && Progress.GetMagicSlot(1) == B && Progress.GetMagicSlot(2) == C &&
+               Progress.GetMagicSlot(3) == D;
+    };
+
+    Progress.SetDefaultMagicSlots();
+    CHECK(Has(0, 3, 1, 2));
+    Progress.KeepMagicSlots();
+    Progress.SetMagicSlot(0, 6);
+    Progress.SetMagicSlot(1, 11); // one of Kaine's
+    Progress.SetMagicSlot(4, 5);
+    CHECK(Has(6, 3, 1, 2));
+    Progress.ClearMagicSlots();
+    CHECK(Has(0, 0, 1, 2));
+    Progress.RestoreMagicSlots();
+    CHECK(Has(0, 3, 1, 2));
+}
+
 int main(void)
 {
     TestTrail();
     TestKaine();
     TestKaineOnTheWay();
+    TestRecovery();
+    TestMagicSlots();
     TestHeads();
     TestModelParts();
     TestLinear();
