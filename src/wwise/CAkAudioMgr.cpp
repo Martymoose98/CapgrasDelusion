@@ -1,18 +1,18 @@
 #include "wwise/CAkAudioMgr.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include <Windows.h>
 
 #include "capgras/Log.h"
 
-static constexpr uint32_t kVorbisPlugin = 0x00040001;
-static constexpr double kMillisecondsPerSecond = 1000.0;
-
 static int64_t ToFrames(double Milliseconds) noexcept
 {
-    return std::llround(Milliseconds * kAkSampleRate / kMillisecondsPerSecond);
+    return std::llround(Milliseconds * kAkSampleRate / kAkMillisecondsPerSecond);
 }
+
+// ---- Start, end and the thread ---------------------------------------------------------------------------------------------------
 
 void CAkAudioMgr::Init(const AkInitSettings& Settings)
 {
@@ -23,41 +23,24 @@ void CAkAudioMgr::Init(const AkInitSettings& Settings)
 bool CAkAudioMgr::InitOffline(const AkInitSettings& Settings)
 {
     m_Settings = Settings;
-    m_bIsOffline = true;
 
     return Load();
 }
 
 void CAkAudioMgr::Term(void)
 {
+    m_bIsEnding = true;
+
     if (m_Thread.joinable())
     {
-        {
-            const std::lock_guard Lock(m_Mutex);
-            m_bIsEnding = true;
-        }
-
-        m_HasWork.notify_one();
         m_Thread.join();
     }
 
     m_Sink.Stop();
-}
-
-void CAkAudioMgr::PostEvent(uint32_t EventId)
-{
-    if (m_bIsOffline)
-    {
-        HandleEvent(EventId);
-        return;
-    }
-
-    {
-        const std::lock_guard Lock(m_Mutex);
-        m_Events.push_back(EventId);
-    }
-
-    m_HasWork.notify_one();
+    m_Media.Stop();
+    m_Pending.clear();
+    m_Paused.clear();
+    m_Renderer.Clear();
 }
 
 bool CAkAudioMgr::Load(void)
@@ -77,36 +60,109 @@ bool CAkAudioMgr::Load(void)
 void CAkAudioMgr::Run(void)
 {
     SetThreadDescription(GetCurrentThread(), L"AK::EventManager");
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL); // 0x1409A8FB0 (read)
 
-    // Without banks or a device the game goes on in silence, as retail does.
-    const bool IsReady = Load() && m_Sink.Start(m_Engine);
-    std::unique_lock Lock(m_Mutex);
+    Load(); // without banks the game goes on in silence; every event ends at once
+    m_Media.StartThread();
+    const bool HasDevice = m_Sink.Start();
+    std::vector<float> Samples(size_t{ kAkFramesPerTick } * kAkOutputChannels);
 
     while (!m_bIsEnding)
     {
-        if (m_Events.empty())
+        // Without a device time goes on all the same, so that events come to their ends.
+        const bool HasRoom = HasDevice && m_Sink.WaitForRoom(kAkMillisecondsPerTick);
+
+        if (HasDevice && !HasRoom)
         {
-            m_HasWork.wait(Lock);
             continue;
         }
 
-        const uint32_t EventId = m_Events.front();
-        m_Events.pop_front();
-        Lock.unlock();
-
-        if (IsReady)
+        if (!HasDevice)
         {
-            HandleEvent(EventId);
+            Sleep(kAkMillisecondsPerTick);
         }
 
+        Perform(Samples.data());
+
+        if (HasDevice)
+        {
+            m_Sink.Submit(Samples);
+        }
+    }
+}
+
+// ---- The game's side -------------------------------------------------------------------------------------------------------------
+
+void CAkAudioMgr::Post(Message Content)
+{
+    const std::lock_guard Lock(m_QueueMutex);
+    m_Queue.push_back(std::move(Content));
+}
+
+AkPlayingId CAkAudioMgr::PostEvent(uint32_t EventId, AkGameObjectId ObjectId, uint32_t Flags, AkCallbackFunc pCallback, void* pCookie)
+{
+    CAkPlayingMgr::Entry Values;
+    Values.m_EventId = EventId;
+    Values.m_ObjectId = ObjectId;
+    Values.m_Flags = Flags;
+    Values.m_pCallback = pCallback;
+    Values.m_pCookie = pCookie;
+
+    const AkPlayingId PlayingId = ++m_LastPlayingId;
+    m_PlayingMgr.AddPlayingId(PlayingId, Values);
+    Post(MsgEvent{ EventId, ObjectId, PlayingId });
+
+    return PlayingId;
+}
+
+void CAkAudioMgr::ExecuteActionOnEvent(uint32_t EventId, AkActionKind Kind, AkGameObjectId ObjectId, uint32_t Milliseconds,
+                                       AkCurveInterpolation Curve, AkPlayingId PlayingId)
+{
+    Post(MsgEventAction{ EventId, Kind, ObjectId, Milliseconds, Curve, PlayingId });
+}
+
+void CAkAudioMgr::RenderAudio(void)
+{
+    const std::lock_guard Lock(m_QueueMutex);
+    m_Queue.push_back(MsgRenderAudio{});
+    ++m_RenderCount;
+}
+
+// ---- The engine's step -----------------------------------------------------------------------------------------------------------
+
+void CAkAudioMgr::Perform(float* Output)
+{
+    ProcessMsgQueue();
+    ProcessPending();
+    m_Renderer.Render(Output, m_Tick);
+    ++m_Tick;
+}
+
+void CAkAudioMgr::ProcessMsgQueue(void)
+{
+    std::unique_lock Lock(m_QueueMutex);
+
+    while (m_RenderCount != 0)
+    {
+        const Message Content = std::move(m_Queue.front());
+        m_Queue.pop_front();
+        m_RenderCount -= std::holds_alternative<MsgRenderAudio>(Content) ? 1 : 0;
+
+        // The game may go on posting meanwhile.
+        Lock.unlock();
+        std::visit([this](const auto& Msg) { Handle(Msg); }, Content);
         Lock.lock();
     }
 }
 
-void CAkAudioMgr::HandleEvent(uint32_t EventId, uint32_t Depth)
+void CAkAudioMgr::Handle(const MsgEvent& Msg)
 {
-    static constexpr uint32_t kMaxDepth = 8; // ours: an event that posts itself would never end
+    EnqueueActionsOf(Msg.m_EventId, Msg.m_PlayingId, m_Registry.Find(Msg.m_ObjectId));
+    m_PlayingMgr.RemoveAction(Msg.m_PlayingId); // the event itself
+}
 
+void CAkAudioMgr::EnqueueActionsOf(uint32_t EventId, AkPlayingId PlayingId, const std::shared_ptr<CAkRegisteredObj>& Object)
+{
     const CAkEvent* Event = m_Index.m_Events.Find(EventId);
 
     if (Event == nullptr)
@@ -116,6 +172,161 @@ void CAkAudioMgr::HandleEvent(uint32_t EventId, uint32_t Depth)
 
     for (const uint32_t ActionId : Event->GetActions())
     {
+        CAkAction* Action = m_Index.m_Actions.Find(ActionId);
+
+        // An action on an object's sounds needs the object (0x140991480, read).
+        if (Action == nullptr || (Action->IsForObject() && !Object))
+        {
+            continue;
+        }
+
+        AkPendingAction Pending;
+        Pending.m_pAction = Action;
+        Pending.m_PlayingId = PlayingId;
+        Pending.m_pObject = Action->IsForObject() ? Object : nullptr;
+        EnqueueAction(std::move(Pending));
+    }
+}
+
+void CAkAudioMgr::EnqueueAction(AkPendingAction Pending)
+{
+    m_PlayingMgr.AddAction(Pending.m_PlayingId);
+
+    const uint32_t DelayFrames = Pending.m_pAction->GetDelayFrames();
+    const uint32_t DelayTicks = DelayFrames / kAkFramesPerTick;
+    Pending.m_LaunchTick = m_Tick + DelayTicks;
+    Pending.m_LaunchFrame = DelayFrames % kAkFramesPerTick;
+
+    if (DelayTicks == 0)
+    {
+        ExecuteAction(Pending);
+    }
+    else
+    {
+        InsertPending(std::move(Pending));
+    }
+}
+
+/** @brief Behind all that have the same time. 0x14098FC40 (read). */
+void CAkAudioMgr::InsertPending(AkPendingAction Pending)
+{
+    const auto IsLater = [&Pending](const AkPendingAction& Other) { return Other.m_LaunchTick > Pending.m_LaunchTick; };
+    m_Pending.insert(std::find_if(m_Pending.begin(), m_Pending.end(), IsLater), std::move(Pending));
+}
+
+void CAkAudioMgr::ExecuteAction(const AkPendingAction& Pending)
+{
+    Pending.m_pAction->Execute(*this, Pending);
+    m_PlayingMgr.RemoveAction(Pending.m_PlayingId);
+}
+
+void CAkAudioMgr::ProcessPending(void)
+{
+    while (!m_Pending.empty() && m_Pending.front().m_LaunchTick <= m_Tick)
+    {
+        const AkPendingAction Pending = std::move(m_Pending.front());
+        m_Pending.pop_front();
+        ExecuteAction(Pending);
+    }
+}
+
+// ---- Acting on what waits --------------------------------------------------------------------------------------------------------
+
+template <typename Condition>
+void CAkAudioMgr::ExecuteOnPending(AkActionKind Kind, bool IsMaster, const Condition& IsMeant)
+{
+    const auto Forget = [this, &IsMeant](const AkPendingAction& Pending)
+    {
+        if (!IsMeant(Pending))
+        {
+            return false;
+        }
+
+        m_PlayingMgr.RemoveAction(Pending.m_PlayingId);
+
+        return true;
+    };
+
+    switch (Kind)
+    {
+    case AkActionKind::Stop:
+        m_Pending.remove_if(Forget);
+        m_Paused.remove_if(Forget);
+        break;
+
+    case AkActionKind::Pause:
+        for (AkPendingAction& Paused : m_Paused)
+        {
+            Paused.m_PauseCount += IsMeant(Paused) ? 1 : 0;
+        }
+
+        for (auto Next = m_Pending.begin(); Next != m_Pending.end();)
+        {
+            const auto Current = Next++;
+
+            if (IsMeant(*Current))
+            {
+                Current->m_PauseTick = m_Tick;
+                Current->m_PauseCount = 0;
+                m_Paused.splice(m_Paused.end(), m_Pending, Current);
+            }
+        }
+
+        break;
+
+    case AkActionKind::Resume:
+        for (auto Next = m_Paused.begin(); Next != m_Paused.end();)
+        {
+            const auto Current = Next++;
+
+            if (!IsMeant(*Current))
+            {
+                continue;
+            }
+
+            if (!IsMaster && Current->m_PauseCount != 0)
+            {
+                --Current->m_PauseCount;
+                continue;
+            }
+
+            // It has as long to wait as it had when it was paused (0x140994960, read).
+            Current->m_LaunchTick += m_Tick - Current->m_PauseTick;
+            InsertPending(std::move(*Current));
+            m_Paused.erase(Current);
+        }
+
+        break;
+
+    default:
+        break;
+    }
+}
+
+void CAkAudioMgr::ExecuteOnPending(const AkActionParams& Params)
+{
+    const auto IsMeant = [this, &Params](const AkPendingAction& Pending)
+    {
+        const AkNodeRef& Target = Pending.m_pAction->GetTarget();
+        const CAkParameterNodeBase* Node = !Target.m_bIsBus ? m_Index.m_Nodes.Find(Target.m_Id) : nullptr;
+
+        return Params.Matches(Node, Pending.m_pObject.get(), Pending.m_PlayingId);
+    };
+
+    ExecuteOnPending(Params.m_Kind, Params.m_bIsMaster, IsMeant);
+}
+
+/**
+ * @brief Everything that an event's play actions could have started, and the waiting ones among its actions. 0x140990DF0 (read).
+ *
+ * In retail "break" and "release" are for loops and envelopes, which are not built.
+ */
+void CAkAudioMgr::ExecuteOnEvent(const CAkEvent& Event, const AkActionParams& Params, uint32_t Depth)
+{
+    static constexpr uint32_t kMaxDepth = 8; // ours: an event that plays itself would never end
+
+    for (const uint32_t ActionId : Event.GetActions())
+    {
         const CAkAction* Action = m_Index.m_Actions.Find(ActionId);
 
         if (Action == nullptr)
@@ -123,82 +334,110 @@ void CAkAudioMgr::HandleEvent(uint32_t EventId, uint32_t Depth)
             continue;
         }
 
-        switch (Action->GetKind())
+        if (Action->GetKind() == AkActionKind::Play)
         {
-        case AkActionKind::SetState:
-            m_States[Action->GetStateGroupId()] = Action->GetStateId();
-            UpdateMusic();
-            break;
-        case AkActionKind::PostEvent:
-            if (Depth < kMaxDepth)
-            {
-                HandleEvent(Action->GetTargetId(), Depth + 1);
-            }
-
-            break;
-        case AkActionKind::Play:
-            if (const CAkSound* Sound = FindNode<CAkSound>(Action->GetTargetId()))
-            {
-                PlaySound(*Sound);
-            }
-            else if (FindNode<CAkMusicSwitchCntr>(Action->GetTargetId()) != nullptr)
-            {
-                m_MusicSwitchId = Action->GetTargetId();
-                UpdateMusic();
-            }
-            else
-            {
-                capgras::Log("not built yet: sounds that are chosen by chance or by a switch");
-            }
-
-            break;
-        default:
-            if (m_UnknownActions.insert(Action->GetKind()).second)
-            {
-                capgras::Log("not built yet: sound actions of kind 0x%02X", static_cast<uint32_t>(Action->GetKind()));
-            }
-
-            break;
+            AkActionParams OnNode = Params;
+            OnNode.m_Target = Action->GetTarget();
+            ExecuteOnSounds(OnNode);
+            ExecuteOnPending(OnNode);
+            continue;
         }
+
+        const CAkEvent* Inner = Action->GetKind() == AkActionKind::PlayEvent ? m_Index.m_Events.Find(Action->GetTarget().m_Id) : nullptr;
+
+        if (Inner != nullptr && Depth < kMaxDepth)
+        {
+            ExecuteOnEvent(*Inner, Params, Depth + 1);
+        }
+
+        ExecuteOnPending(Params.m_Kind, false,
+                         [ActionId, &Params](const AkPendingAction& Pending)
+                         {
+                             const bool IsOfEvent = Params.m_PlayingId == kAkInvalidPlayingId || Params.m_PlayingId == Pending.m_PlayingId;
+
+                             return Pending.m_pAction->GetId() == ActionId && IsOfEvent;
+                         });
     }
 }
 
-void CAkAudioMgr::PlaySound(const CAkSound& Sound)
+void CAkAudioMgr::Handle(const MsgEventAction& Msg)
 {
-    if (std::shared_ptr<const AkPcm> Pcm = GetPcm(Sound.GetSource()))
+    const CAkEvent* Event = m_Index.m_Events.Find(Msg.m_EventId);
+    const std::shared_ptr<CAkRegisteredObj> Object = m_Registry.Find(Msg.m_ObjectId);
+
+    if (Event == nullptr || (!Object && Msg.m_ObjectId != kAkInvalidGameObject))
     {
-        m_Engine.PlaySound(std::move(Pcm), AkDecibelsToGain(Sound.GetTotalVolumeDb()));
+        return;
+    }
+
+    AkActionParams Params;
+    Params.m_Kind = Msg.m_Kind;
+    Params.m_pObject = Object.get();
+    Params.m_PlayingId = Msg.m_PlayingId;
+    Params.m_TransitionTime = Msg.m_Milliseconds;
+    Params.m_Curve = Msg.m_Curve;
+    ExecuteOnEvent(*Event, Params, 0);
+}
+
+void CAkAudioMgr::Handle(const MsgStopAll& Msg)
+{
+    const std::shared_ptr<CAkRegisteredObj> Object = m_Registry.Find(Msg.m_ObjectId);
+
+    if (Object || Msg.m_ObjectId == kAkInvalidGameObject)
+    {
+        AkActionParams Params;
+        Params.m_pObject = Object.get();
+        ExecuteOnSounds(Params);
+        ExecuteOnPending(Params);
     }
 }
 
-std::shared_ptr<const AkPcm> CAkAudioMgr::GetPcm(const AkBankSourceData& Source)
+// ---- What actions ask for --------------------------------------------------------------------------------------------------------
+
+CAkNodeModifiers* CAkAudioMgr::FindModifiers(const AkNodeRef& Target)
 {
-    const auto Known = m_Pcm.find(Source.m_SourceId);
-
-    if (Known != m_Pcm.end())
+    if (Target.m_bIsBus)
     {
-        return Known->second;
+        CAkBus* Bus = m_Index.m_Buses.Find(Target.m_Id);
+
+        return Bus != nullptr ? &Bus->GetModifiers() : nullptr;
     }
 
-    auto Pcm = std::make_shared<AkPcm>();
-    const std::vector<uint8_t> File = m_Banks.ReadMedia(Source);
-    const bool IsDecoded = Source.m_PluginId == kVorbisPlugin && !File.empty() && AkDecodeVorbis(File, m_Codebooks, *Pcm);
+    CAkParameterNodeBase* Node = m_Index.m_Nodes.Find(Target.m_Id);
 
-    // Every sound of the title has the engine's own rate.
-    if (IsDecoded && Pcm->m_SampleRate != kAkSampleRate)
+    return Node != nullptr ? &Node->GetModifiers() : nullptr;
+}
+
+void CAkAudioMgr::PlayNode(const AkNodeRef& Target, const AkPendingAction& Cause, uint32_t FadeTime, AkCurveInterpolation FadeCurve)
+{
+    if (const CAkSound* Sound = FindNode<CAkSound>(Target.m_Id))
     {
-        capgras::Log("not built yet: sounds of another rate than 48 kHz");
+        auto Source = std::make_unique<CAkFileSource>(m_Media.Get(Sound->GetSource()));
+        auto Playing = std::make_unique<CAkPBI>(*Sound, std::move(Source), Sound->GetTotalVolumeDb(), Cause);
+        m_Renderer.Add(std::move(Playing)).FadeIn(FadeTime, FadeCurve, m_Tick);
     }
-
-    if (!IsDecoded || Pcm->m_SampleRate != kAkSampleRate)
+    else if (FindNode<CAkMusicSwitchCntr>(Target.m_Id) != nullptr)
     {
-        capgras::Log("sound: source %u cannot be played", Source.m_SourceId);
-        Pcm.reset();
+        m_MusicSwitchId = Target.m_Id;
+        m_MusicCause = Cause;
+        UpdateMusic();
+        m_MusicCause.m_LaunchFrame = 0; // what states choose later starts with a tick
     }
+    else
+    {
+        capgras::NotBuilt(0x1409C31D0, "sounds that are chosen by chance or by a switch, and blends");
+    }
+}
 
-    m_Pcm[Source.m_SourceId] = Pcm;
+void CAkAudioMgr::SetState(uint32_t GroupId, uint32_t StateId)
+{
+    m_States[GroupId] = StateId;
+    UpdateMusic();
+}
 
-    return Pcm;
+void CAkAudioMgr::SetSwitch(uint32_t, uint32_t, CAkRegisteredObj&)
+{
+    capgras::NotBuilt(0x1409AF890, "switches of the game's objects");
 }
 
 // ---- Music -----------------------------------------------------------------------------------------------------------------------
@@ -254,8 +493,25 @@ void CAkAudioMgr::UpdateMusic(void)
     }
 
     m_MusicId = Chosen;
-    std::unique_ptr<CAkMusicRenderer> Music = Chosen != 0 ? CreateMusic(Chosen) : nullptr;
-    m_Engine.PlayMusic(std::move(Music));
+
+    AkActionParams Old;
+    Old.m_Target.m_Id = m_MusicSwitchId;
+    ExecuteOnSounds(Old);
+
+    if (std::unique_ptr<CAkMusicRenderer> Music = Chosen != 0 ? CreateMusic(Chosen) : nullptr)
+    {
+        // The tracks' own volumes are in the clips.
+        m_Renderer.Add(std::make_unique<CAkPBI>(*Switch, std::move(Music), 0.0f, m_MusicCause));
+    }
+}
+
+void CAkAudioMgr::Handle(const MsgStopMusic& Msg)
+{
+    AkActionParams Params;
+    Params.m_Target.m_Id = m_MusicSwitchId;
+    Params.m_TransitionTime = Msg.m_Milliseconds;
+    ExecuteOnSounds(Params);
+    m_MusicId = 0;
 }
 
 bool CAkAudioMgr::AddPart(uint32_t SegmentId, std::vector<AkMusicPart>& Parts)
@@ -285,9 +541,7 @@ bool CAkAudioMgr::AddPart(uint32_t SegmentId, std::vector<AkMusicPart>& Parts)
         {
             for (const AkBankSourceData& Source : Track->GetSources())
             {
-                std::shared_ptr<const AkPcm> Pcm = Source.m_SourceId == Clip.m_SourceId ? GetPcm(Source) : nullptr;
-
-                if (!Pcm)
+                if (Source.m_SourceId != Clip.m_SourceId)
                 {
                     continue;
                 }
@@ -298,7 +552,7 @@ bool CAkAudioMgr::AddPart(uint32_t SegmentId, std::vector<AkMusicPart>& Parts)
 
                 // The files round their times, so that a clip can end a frame before its segment, which would tick at every loop.
                 Length += Start + Length == Part.m_Duration - 1 ? 1 : 0;
-                Part.m_Clips.push_back({ std::move(Pcm), Start, SourceStart, Length, Gain });
+                Part.m_Clips.push_back({ m_Media.Get(Source), Start, SourceStart, Length, Gain });
                 break;
             }
         }

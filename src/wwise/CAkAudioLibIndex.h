@@ -1,5 +1,6 @@
 #pragma once
 
+#include "wwise/CAkAction.h"
 #include "wwise/CAkEvent.h"
 #include "wwise/CAkIndexable.h"
 #include "wwise/CAkParameterNodeBase.h"

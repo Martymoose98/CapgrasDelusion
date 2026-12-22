@@ -1,17 +1,15 @@
 #pragma once
 
-#include <atomic>
 #include <cstdint>
-#include <thread>
 #include <vector>
 
 #include <Windows.h>
 #include <wrl/client.h>
 #include <xaudio2.h>
 
-class CAkLEngine;
+#include "wwise/AkTypes.h"
 
-/** @brief The way to the speakers: a thread that keeps a few buffers ahead of the device. After Wwise's class of that name. */
+/** @brief The way to the speakers: a few buffers ahead of the device, filled by the engine's thread. After Wwise's class of that name. */
 class CAkSinkXAudio2 final : private IXAudio2VoiceCallback
 {
 public:
@@ -22,14 +20,17 @@ public:
     CAkSinkXAudio2& operator=(const CAkSinkXAudio2&) = delete;
 
     /** @brief False with a line in the log when there is no device; the game is silent then. */
-    bool Start(CAkLEngine& Engine);
+    bool Start(void);
     void Stop(void);
 
-private:
-    static constexpr uint32_t kFramesPerBuffer = 512; // the engine's own step at 48 kHz (inferred from its version)
-    static constexpr uint32_t kBufferCount = 4;
+    /** @brief True as soon as another buffer can be taken; false when the time is up. */
+    bool WaitForRoom(uint32_t Milliseconds);
 
-    void Run(void);
+    /** @brief kAkFramesPerTick frames of two channels. Only after WaitForRoom has said yes. */
+    void Submit(const std::vector<float>& Samples);
+
+private:
+    static constexpr uint32_t kBufferCount = 4; // 0x1409ADD80 (read)
 
     STDMETHOD_(void, OnBufferEnd)(void*) override { SetEvent(m_hBufferFree); }
     STDMETHOD_(void, OnVoiceProcessingPassStart)(UINT32) override {}
@@ -39,12 +40,10 @@ private:
     STDMETHOD_(void, OnLoopEnd)(void*) override {}
     STDMETHOD_(void, OnVoiceError)(void*, HRESULT) override {}
 
-    CAkLEngine* m_pEngine = nullptr;
     Microsoft::WRL::ComPtr<IXAudio2> m_Device;
     IXAudio2MasteringVoice* m_pMaster = nullptr;
     IXAudio2SourceVoice* m_pVoice = nullptr;
     HANDLE m_hBufferFree = nullptr;
     std::vector<float> m_Buffers[kBufferCount];
-    std::atomic<bool> m_bIsRunning = false;
-    std::thread m_Thread;
+    uint32_t m_NextBuffer = 0;
 };

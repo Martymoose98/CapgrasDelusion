@@ -4,8 +4,10 @@
 #include <utility>
 #include <vector>
 
+#include "wwise/AkPropBundle.h"
 #include "wwise/AkRecordReader.h"
 #include "wwise/CAkIndexable.h"
+#include "wwise/CAkNodeModifiers.h"
 
 class CAkAudioLibIndex;
 class CAkBus;
@@ -27,35 +29,6 @@ enum class AkHircType : uint8_t
     MusicSwitchCntr = 12,
     MusicRanSeqCntr = 13,
     AuxBus = 18,
-};
-
-/** @brief The numbers of the properties used so far. */
-enum AkPropId : uint8_t
-{
-    AkPropId_Volume = 0,
-    AkPropId_BusVolume = 5,
-    AkPropId_MakeUpGain = 6,
-};
-
-/** @brief The properties of an object that differ from their defaults. Retail packs a count, the numbers and the values into one block. */
-class AkPropBundle
-{
-public:
-    /** @brief A count, the numbers, then the values, each a float or an integer of 32 bits. */
-    void Read(AkRecordReader& Record);
-
-    float GetFloat(AkPropId Id, float Default) const noexcept;
-
-private:
-    std::vector<std::pair<uint8_t, uint32_t>> m_Values;
-};
-
-/** @brief Properties with a random part: each lies between two values. */
-struct AkRangedProp
-{
-    uint8_t m_Id;
-    uint32_t m_Minimum;
-    uint32_t m_Maximum;
 };
 
 /** @brief A curve point of an RTPC: from a game value to a property. */
@@ -114,6 +87,13 @@ struct AkAdvancedSettings
     uint8_t m_HdrFlags = 0;
 };
 
+/** @brief What actions have changed about a volume, along the whole way up. */
+struct AkModifiedVolume
+{
+    float m_OffsetDb = 0.0f;
+    float m_MuteRatio = 1.0f;
+};
+
 /**
  * @brief A node of the sound hierarchy: everything between a bus and a sound. After Wwise's class of that name; this is its state as
  * the bank sets it, and not yet what runs on it.
@@ -131,13 +111,25 @@ public:
     CAkParameterNodeBase* GetParent(void) const noexcept { return m_pParent; }
     void SetParent(CAkParameterNodeBase* Parent) noexcept { m_pParent = Parent; }
     CAkBus* GetOverrideBus(void) const noexcept { return m_pBus; }
-    const AkPropBundle& GetProps(void) const noexcept { return m_Props; }
+    const AkPropBundle& GetProps(void) const noexcept { return m_Modifiers.m_Props; }
+
+    /** @brief What actions change while the game runs. */
+    CAkNodeModifiers& GetModifiers(void) noexcept { return m_Modifiers; }
     const std::vector<AkRtpcSubscription>& GetRtpcs(void) const noexcept { return m_Rtpcs; }
     const std::vector<AkStateGroupChunk>& GetStateGroups(void) const noexcept { return m_StateGroups; }
     const AkPositioning& GetPositioning(void) const noexcept { return m_Positioning; }
 
     /** @brief Volume and make-up gain of this node, of all above it and of the buses, in decibels. RTPCs and states are not in it yet. */
     float GetTotalVolumeDb(void) const noexcept;
+
+    /** @brief What actions have changed on this node, all above it and the buses, for the object. */
+    AkModifiedVolume GetModifiedVolume(AkGameObjectId ObjectId, uint32_t Tick) const noexcept;
+
+    /**
+     * @brief True for the target itself and for what is below it. The way goes up the parents, and from the first bus that is met up the
+     * buses (0x140993ED0, read).
+     */
+    bool IsUnder(const AkNodeRef& Target) const noexcept;
 
 protected:
     /**
@@ -162,7 +154,7 @@ private:
     bool m_bOverridesAttachment = false;
     uint8_t m_PriorityAndMidiBits = 0;
     std::vector<AkFxSlot> m_Effects;
-    AkPropBundle m_Props;
+    CAkNodeModifiers m_Modifiers;
     std::vector<AkRangedProp> m_RangedProps;
     AkPositioning m_Positioning;
     uint8_t m_AuxBits = 0;
@@ -180,11 +172,14 @@ public:
 
     bool SetInitialValues(AkRecordReader& Record, CAkAudioLibIndex& Index);
     float GetTotalVolumeDb(void) const noexcept;
+    const CAkBus* GetParent(void) const noexcept { return m_pParent; }
+    CAkNodeModifiers& GetModifiers(void) noexcept { return m_Modifiers; }
+    const CAkNodeModifiers& GetModifiers(void) const noexcept { return m_Modifiers; }
 
 private:
     CAkBus* m_pParent = nullptr;
     uint32_t m_DeviceShareSetId = 0; // of the highest bus: its output
-    AkPropBundle m_Props;
+    CAkNodeModifiers m_Modifiers;
 };
 
 /** @brief Where the samples of a sound are (0x1409BB5D0, read at its callers). */

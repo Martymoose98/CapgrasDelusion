@@ -23,6 +23,9 @@ public:
     bool OnInitialize(State Next) override;
     bool OnFinalize(void) override;
 
+    /** @brief The engine hears what was asked for in this frame. 0x1407CA4B0 (read); in which phase retail does it is not. */
+    void OnPostUpdate(const tp::fwk::FrameInfo& Frame) override;
+
     /** @brief A sound effect by its number. 0x1403CAA30 (read). */
     void PlaySe(uint32_t Number);
 

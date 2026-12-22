@@ -131,11 +131,16 @@ target_link_libraries(libtp PUBLIC zstd_decoder d3d11 dinput8 dxgi dxguid xinput
 
 # Stands for the parts of Audiokinetic's Wwise that the game links: our own code, from the public Vorbis specification and the game's files.
 add_library(wwise STATIC
+    src/wwise/AkPropBundle.cpp
+    src/wwise/AkPropBundle.h
     src/wwise/AkRecordReader.h
+    src/wwise/AkTypes.h
     src/wwise/AkVorbisCodebook.cpp
     src/wwise/AkVorbisDecoder.cpp
     src/wwise/AkVorbisDecoder.h
     src/wwise/AkVorbisMdct.cpp
+    src/wwise/CAkAction.cpp
+    src/wwise/CAkAction.h
     src/wwise/CAkAudioLibIndex.h
     src/wwise/CAkAudioMgr.cpp
     src/wwise/CAkAudioMgr.h
@@ -148,14 +153,27 @@ add_library(wwise STATIC
     src/wwise/CAkIndexable.h
     src/wwise/CAkLEngine.cpp
     src/wwise/CAkLEngine.h
+    src/wwise/CAkMediaCache.cpp
+    src/wwise/CAkMediaCache.h
     src/wwise/CAkMusicNode.cpp
     src/wwise/CAkMusicNode.h
     src/wwise/CAkMusicRenderer.cpp
     src/wwise/CAkMusicRenderer.h
+    src/wwise/CAkNodeModifiers.cpp
+    src/wwise/CAkNodeModifiers.h
+    src/wwise/CAkPBI.cpp
+    src/wwise/CAkPBI.h
     src/wwise/CAkParameterNodeBase.cpp
     src/wwise/CAkParameterNodeBase.h
+    src/wwise/CAkPlayingMgr.cpp
+    src/wwise/CAkPlayingMgr.h
+    src/wwise/CAkRegistryMgr.h
     src/wwise/CAkSinkXAudio2.cpp
-    src/wwise/CAkSinkXAudio2.h)
+    src/wwise/CAkSinkXAudio2.h
+    src/wwise/CAkTransition.cpp
+    src/wwise/CAkTransition.h
+    src/wwise/CAkURenderer.cpp
+    src/wwise/CAkURenderer.h)
 target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 
 add_library(game STATIC

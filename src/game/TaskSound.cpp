@@ -9,6 +9,11 @@ static constexpr const char* kProgramName = "NieR Replicant ver.1.22474487139.ex
 static constexpr const char* kVoiceLanguage = "english(us)"; // the title has no voices; retail asks its settings
 static constexpr const char* kStartMusicEvent = "music_init";
 
+// Retail numbers its objects from 0x10000000 on (0x1407C8B20, read) and takes one from a pool for every effect; ours has one for all.
+static constexpr AkGameObjectId kGlobalObject = 0x10000000;
+static constexpr AkGameObjectId kEffectObject = 0x10000001;
+static constexpr AkGameObjectId kMusicObject = 20;
+
 TaskSound& TaskSound::GetInstance(void)
 {
     static TaskSound s_Instance;
@@ -28,7 +33,10 @@ bool TaskSound::OnInitialize(State)
         Settings.m_ProgramPath = m_GameFolder + kProgramName;
         Settings.m_Language = kVoiceLanguage;
         m_Engine.Init(Settings);
-        m_Engine.PostEvent(tp::fnd::HashText(kStartMusicEvent));
+        m_Engine.RegisterGameObject(kGlobalObject, "audio_global_obj");
+        m_Engine.RegisterGameObject(kEffectObject, "effects");
+        m_Engine.RegisterGameObject(kMusicObject, "BGM ch.0");
+        m_Engine.PostEvent(tp::fnd::HashText(kStartMusicEvent), kGlobalObject);
     }
 
     if (m_List && m_List->IsLoading())
@@ -50,13 +58,18 @@ bool TaskSound::OnFinalize(void)
     return true;
 }
 
+void TaskSound::OnPostUpdate(const tp::fwk::FrameInfo&)
+{
+    m_Engine.RenderAudio();
+}
+
 void TaskSound::PlaySe(uint32_t Number)
 {
     const uint32_t EventId = m_bIsReady ? m_Numbers.FindEffect(Number) : 0;
 
     if (EventId != 0)
     {
-        m_Engine.PostEvent(EventId);
+        m_Engine.PostEvent(EventId, kEffectObject);
     }
 }
 
@@ -67,7 +80,7 @@ void TaskSound::PlayBgm(uint32_t Number)
     if (EventId != 0)
     {
         m_PlayingBgm = Number;
-        m_Engine.PostEvent(EventId);
+        m_Engine.PostEvent(EventId, kMusicObject);
     }
 }
 

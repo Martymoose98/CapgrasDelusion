@@ -283,8 +283,8 @@ bool CAkBankMgr::ProcessObject(AkHircType Type, uint32_t Id, std::span<const uin
         return AddObject(m_Index.m_Actions, Id, Slot,
                          [Id, &Record](void)
                          {
-                             auto Action = std::make_unique<CAkAction>(Id, Record.Read<uint16_t>());
-                             return Action->SetInitialValues(Record) ? std::move(Action) : nullptr;
+                             std::unique_ptr<CAkAction> Action = CAkAction::Create(Id, Record.Read<uint16_t>());
+                             return Action && Action->SetInitialValues(Record) ? std::move(Action) : nullptr;
                          });
     case AkHircType::Bus:
     case AkHircType::AuxBus:

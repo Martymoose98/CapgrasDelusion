@@ -1,9 +1,9 @@
 # Sound: packages, banks and Vorbis
 
-How a sound's number becomes samples. In C++: `src/game/SoundMap.h` and `TaskSound.h` (the game's side), `src/wwise/` (our stand-in for
-Audiokinetic's Wwise, whose code and headers are not used). Status: **enough for the title** - sounds, music with its loop, states and
-volumes. The loader and the objects follow retail's functions; what plays them is still a small engine of our own. The banks are version
-134 (Wwise 2019.2). wwiser documents the format far beyond what is here.
+How a sound's number becomes samples. In C++: `src/game/SoundMap.h` and `TaskSound.h` (the game's side), `src/wwise/` (the sound engine
+rebuilt from the game's program; Audiokinetic's code and headers are not used). Status: **enough for the title** - sounds, music with its
+loop, states, volumes and fades. The loader, the objects, events, actions and fades follow retail's functions; what mixes and what plays
+the music is still ours. The banks are version 134 (Wwise 2019.2). wwiser documents the format far beyond what is here.
 
 ## From a number to an event
 
@@ -45,12 +45,43 @@ says (measured).
 - Counts of actions, states and the numbers of RTPC properties are written in groups of seven bits, the highest first.
 - An object that two banks bring exists once and is counted. A bank that goes lets go of its objects, the last first.
 
-- An event (4) names actions (3); of these the title needs "play" 0x04, "set state" 0x12 and "post event" 0x21.
+- An event (4) names actions (3), see below.
 - A sound (2) names a source. Its volume in decibels is the sum along its parents and their buses.
 - Music: the event `music_init` starts one switch object (12) for all of the game's music. It has a decision tree over two groups of
   states; an event such as `bgm_130230_na_title_d` only sets a state, and the tree leads to a playlist (13), whose segments (10) have
   tracks (11), which cut pieces out of streamed files. The title's pieces are an intro of 13.714 s, once, and 68.571 s forever, both from
   the same file.
+
+## Events and actions
+
+The game only leaves messages: post this event on that object, stop what it started, register an object. Once a frame it calls
+`RenderAudio`, and the engine's thread carries out everything up to that call (0x140991480). It works in steps of 1024 frames, 21.3 ms
+(0x140974010), with four such buffers ahead of the device: messages, then actions whose time has come, then the mix (0x140990860).
+
+An action's record: `u16 type, u32 target, u8 target is a bus`, properties (`u8 count`, numbers, values), properties with bounds, then the
+part of its kind (0x1409ec090). The upper half of the type is the kind (0x1409eb9b0), the lower half says on what: 2 the target, 3 the
+target's sounds on the event's object, 4 and 5 the same for everything. In the base game's banks (measured):
+
+| Kind | | Number | Own part |
+|---|---|---|---|
+| 0x04 | play | 12,841 | `u8 fade curve, u32 bank` |
+| 0x19 | set a switch of the object | 763 | `u32 group, u32 switch` |
+| 0x0C, 0x0D | change a bus's volume, take it back | 434 | `u8 curve, u8 meaning, f32 value, f32 from, f32 to`, exceptions |
+| 0x12 | set a state | 293 | `u32 group, u32 state` |
+| 0x01, 0x02, 0x03 | stop, pause, resume | 322 | `u8 curve, u8 flags`, exceptions |
+| 0x21 | play another event | 149 | |
+| 0x13, 0x14 | set a value of the game, take it back | 121 | `u8 curve, u8 at once`, then as 0x0C |
+| 0x10 | follow states | 16 | |
+| 0x06, 0x07, 0x0E, 0x0F | mute, unmute, low pass | 6 | |
+
+- Property 15 is a delay and 16 a fade, both in milliseconds; 17 is the chance that "play" does anything, in percent (207 actions).
+- A fade takes a whole number of steps, rounded up, counted in 21 ms. There are nine curves (0x140a05e40); on the way down each but the two
+  S curves is mirrored. Ours give what retail's function gives, to the last or the last but one bit (5,427 values, retail's code run in an
+  emulator).
+- "Stop" without a fade still lets the sound out over one step, "pause" and "resume" likewise.
+- A stop also forgets actions that wait below its target, a pause puts them aside, and they come back with the time they had left
+  (0x140993ed0, 0x140990380, 0x140993630).
+- An event is over when no action waits and no sound plays; then the caller is told (0x1409b5b30).
 
 ## Vorbis (.wem, format 0xFFFF)
 
@@ -79,6 +110,9 @@ Checked: five of the title's files decode to the same samples as ffmpeg makes of
 
 ## Open
 
-- Random and switch containers, effects, 3D positions, real-time settings (RTPCs, so also the volume sliders), transitions between
-  pieces of music: ours cuts, and fades out in one second when the title is left.
+- Random, sequence, switch and blend containers, and what follows the game's values (RTPCs, so also the volume sliders and the fader that
+  ends the title's music in retail; ours fades it out in one second).
+- Retail's own mixer, resampler and streaming: ours decodes a file as a whole before it plays.
+- The music system: between pieces ours cuts.
+- 3D positions, limits on the number of voices, effects.
 - The voices' table in `SoundParam`, and the effects' flags.

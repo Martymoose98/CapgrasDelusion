@@ -47,7 +47,17 @@ const AkMusicPart* CAkMusicRenderer::TakeNext(void)
     return nullptr;
 }
 
-bool CAkMusicRenderer::Render(float* Output, uint32_t FrameCount, float FromGain, float ToGain)
+bool CAkMusicRenderer::IsReady(void) const
+{
+    const auto IsClipReady = [](const AkMusicClip& Clip) { return Clip.m_Media->m_bIsReady.load(); };
+
+    const auto IsPartReady = [&IsClipReady](const AkMusicPart& Part)
+    { return std::all_of(Part.m_Clips.begin(), Part.m_Clips.end(), IsClipReady); };
+
+    return std::all_of(m_Parts.begin(), m_Parts.end(), IsPartReady);
+}
+
+bool CAkMusicRenderer::Mix(float* Output, uint32_t FrameCount, float FromGain, float ToGain)
 {
     const int64_t End = m_Clock + FrameCount;
 
@@ -78,7 +88,7 @@ bool CAkMusicRenderer::Render(float* Output, uint32_t FrameCount, float FromGain
             if (From < To)
             {
                 const int64_t Offset = From - m_Clock;
-                AkMixInto(Output + Offset * kAkOutputChannels, *Clip.m_Pcm, Clip.m_SourceStart + From - ClipStart, To - From,
+                AkMixInto(Output + Offset * kAkOutputChannels, Clip.m_Media->m_Pcm, Clip.m_SourceStart + From - ClipStart, To - From,
                           Clip.m_Gain * (FromGain + GainStep * static_cast<float>(Offset)), Clip.m_Gain * GainStep);
             }
         }

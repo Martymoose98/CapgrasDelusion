@@ -1,38 +1,8 @@
 #include "wwise/CAkParameterNodeBase.h"
 
-#include <bit>
-
 #include "wwise/CAkAudioLibIndex.h"
 
-// ---- Properties ----------------------------------------------------------------------------------------------------------------
-
-void AkPropBundle::Read(AkRecordReader& Record)
-{
-    m_Values.resize(Record.ReadCount<uint8_t>(sizeof(uint8_t) + sizeof(uint32_t)));
-
-    for (auto& [Id, Value] : m_Values)
-    {
-        Id = Record.Read<uint8_t>();
-    }
-
-    for (auto& [Id, Value] : m_Values)
-    {
-        Value = Record.Read<uint32_t>();
-    }
-}
-
-float AkPropBundle::GetFloat(AkPropId Id, float Default) const noexcept
-{
-    for (const auto& [Known, Value] : m_Values)
-    {
-        if (Known == Id)
-        {
-            return std::bit_cast<float>(Value);
-        }
-    }
-
-    return Default;
-}
+static constexpr uint32_t kMaxDepth = 64; // ours: a damaged bank could go round in a circle
 
 static float GetVolumeDb(const AkPropBundle& Props) noexcept
 {
@@ -62,20 +32,8 @@ bool CAkParameterNodeBase::SetNodeBaseParams(AkRecordReader& Record, CAkAudioLib
     }
 
     m_PriorityAndMidiBits = Record.Read<uint8_t>();
-    m_Props.Read(Record);
-    m_RangedProps.resize(Record.ReadCount<uint8_t>(sizeof(uint8_t) + 2 * sizeof(uint32_t)));
-
-    for (AkRangedProp& Prop : m_RangedProps)
-    {
-        Prop.m_Id = Record.Read<uint8_t>();
-    }
-
-    for (AkRangedProp& Prop : m_RangedProps)
-    {
-        Prop.m_Minimum = Record.Read<uint32_t>();
-        Prop.m_Maximum = Record.Read<uint32_t>();
-    }
-
+    m_Modifiers.m_Props.Read(Record);
+    ReadRangedProps(Record, m_RangedProps);
     ReadPositioningParams(Record);
     ReadAuxParams(Record);
 
@@ -211,19 +169,73 @@ void CAkParameterNodeBase::ReadRtpcs(AkRecordReader& Record)
 
 float CAkParameterNodeBase::GetTotalVolumeDb(void) const noexcept
 {
-    static constexpr uint32_t kMaxDepth = 64; // ours: a damaged bank could go round in a circle
-
     float VolumeDb = 0.0f;
     const CAkBus* Output = nullptr;
     uint32_t Depth = 0;
 
     for (const CAkParameterNodeBase* Node = this; Node != nullptr && Depth < kMaxDepth; Node = Node->m_pParent, ++Depth)
     {
-        VolumeDb += GetVolumeDb(Node->m_Props);
+        VolumeDb += GetVolumeDb(Node->GetProps());
         Output = Output != nullptr ? Output : Node->m_pBus;
     }
 
     return VolumeDb + (Output != nullptr ? Output->GetTotalVolumeDb() : 0.0f);
+}
+
+static void AddModifiers(AkModifiedVolume& Volume, const CAkNodeModifiers& Modifiers, AkGameObjectId ObjectId, uint32_t Tick) noexcept
+{
+    for (const AkPropId Prop : { AkPropId_Volume, AkPropId_BusVolume, AkPropId_MakeUpGain })
+    {
+        Volume.m_OffsetDb += Modifiers.GetOffset(Prop, ObjectId, Tick);
+    }
+
+    Volume.m_MuteRatio *= Modifiers.GetMuteRatio(ObjectId, Tick);
+}
+
+AkModifiedVolume CAkParameterNodeBase::GetModifiedVolume(AkGameObjectId ObjectId, uint32_t Tick) const noexcept
+{
+    AkModifiedVolume Volume;
+    const CAkBus* Bus = nullptr;
+    uint32_t Depth = 0;
+
+    for (const CAkParameterNodeBase* Node = this; Node != nullptr && Depth < kMaxDepth; Node = Node->m_pParent, ++Depth)
+    {
+        AddModifiers(Volume, Node->m_Modifiers, ObjectId, Tick);
+        Bus = Bus != nullptr ? Bus : Node->m_pBus;
+    }
+
+    for (Depth = 0; Bus != nullptr && Depth < kMaxDepth; Bus = Bus->GetParent(), ++Depth)
+    {
+        AddModifiers(Volume, Bus->GetModifiers(), ObjectId, Tick);
+    }
+
+    return Volume;
+}
+
+bool CAkParameterNodeBase::IsUnder(const AkNodeRef& Target) const noexcept
+{
+    const CAkBus* Bus = nullptr;
+    uint32_t Depth = 0;
+
+    for (const CAkParameterNodeBase* Node = this; Node != nullptr && Depth < kMaxDepth; Node = Node->m_pParent, ++Depth)
+    {
+        if (!Target.m_bIsBus && Node->GetId() == Target.m_Id)
+        {
+            return true;
+        }
+
+        Bus = Bus != nullptr ? Bus : Node->m_pBus;
+    }
+
+    for (Depth = 0; Bus != nullptr && Depth < kMaxDepth; Bus = Bus->GetParent(), ++Depth)
+    {
+        if (Target.m_bIsBus && Bus->GetId() == Target.m_Id)
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 // ---- The classes -----------------------------------------------------------------------------------------------------------------
@@ -239,21 +251,19 @@ bool CAkBus::SetInitialValues(AkRecordReader& Record, CAkAudioLibIndex& Index)
         m_DeviceShareSetId = Record.Read<uint32_t>();
     }
 
-    m_Props.Read(Record);
+    m_Modifiers.m_Props.Read(Record);
 
     return Record.IsFine();
 }
 
 float CAkBus::GetTotalVolumeDb(void) const noexcept
 {
-    static constexpr uint32_t kMaxDepth = 64;
-
     float VolumeDb = 0.0f;
     uint32_t Depth = 0;
 
     for (const CAkBus* Bus = this; Bus != nullptr && Depth < kMaxDepth; Bus = Bus->m_pParent, ++Depth)
     {
-        VolumeDb += GetVolumeDb(Bus->m_Props);
+        VolumeDb += GetVolumeDb(Bus->m_Modifiers.m_Props);
     }
 
     return VolumeDb;

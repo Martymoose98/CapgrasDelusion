@@ -42,8 +42,11 @@
 #include "libtp/tanda/Node.h"
 #include "libtp/xon/Bxon.h"
 #include "wwise/AkVorbisDecoder.h"
+#include "wwise/CAkAction.h"
 #include "wwise/CAkEvent.h"
 #include "wwise/CAkLEngine.h"
+#include "wwise/CAkMusicRenderer.h"
+#include "wwise/CAkPlayingMgr.h"
 
 static int32_t s_Failures = 0;
 
@@ -476,7 +479,8 @@ static void TestMusicLoop(void)
     static constexpr int64_t kLoop = 1000;
     static constexpr int64_t kTail = 50; // of the second part, over the start of its next round
 
-    auto Pcm = std::make_shared<AkPcm>();
+    auto Media = std::make_shared<AkMedia>();
+    AkPcm* Pcm = &Media->m_Pcm;
     Pcm->m_ChannelCount = 2;
     Pcm->m_SampleRate = kAkSampleRate;
 
@@ -487,11 +491,15 @@ static void TestMusicLoop(void)
     }
 
     std::vector<AkMusicPart> Parts(2);
-    Parts[0] = { { { Pcm, 0, 0, kIntro, 1.0f } }, kIntro };
-    Parts[1] = { { { Pcm, 0, kIntro, kLoop + kTail, 1.0f } }, kLoop };
+    Parts[0] = { { { Media, 0, 0, kIntro, 1.0f } }, kIntro };
+    Parts[1] = { { { Media, 0, kIntro, kLoop + kTail, 1.0f } }, kLoop };
     AkMusicStep Order;
     Order.m_Children = { { 0, 1, {} }, { 1, 0, {} } };
     CAkMusicRenderer Music(std::move(Parts), std::move(Order));
+
+    CHECK(!Music.IsReady());
+    Media->m_bIsReady = true;
+    CHECK(Music.IsReady());
 
     static constexpr uint32_t kBlock = 128;
     static constexpr int64_t kLength = kBlock * 40;
@@ -499,7 +507,7 @@ static void TestMusicLoop(void)
 
     for (int64_t Frame = 0; Frame < kLength; Frame += kBlock)
     {
-        CHECK(Music.Render(Output.data() + Frame * kAkOutputChannels, kBlock, 1.0f, 1.0f));
+        CHECK(Music.Mix(Output.data() + Frame * kAkOutputChannels, kBlock, 1.0f, 1.0f));
     }
 
     int32_t WrongCount = 0;
@@ -537,9 +545,16 @@ static void TestSoundObjects(void)
     // "Set state" with its group and its state, and no properties.
     static constexpr uint8_t kSetState[] = { 9, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0 };
     AkRecordReader State(kSetState);
-    CAkAction Action(8, 0x1204);
-    CHECK(Action.SetInitialValues(State) && Action.GetKind() == AkActionKind::SetState);
-    CHECK(Action.GetTargetId() == 9 && Action.GetStateGroupId() == 5 && Action.GetStateId() == 6);
+    const std::unique_ptr<CAkAction> SetState = CAkAction::Create(8, 0x1204);
+    CHECK(SetState && SetState->SetInitialValues(State) && SetState->GetKind() == AkActionKind::SetState && !SetState->IsForObject());
+
+    // "Stop" on bus 9 with a delay of 100 ms and a fade of 1 s, the curve 4, flags, and one exception.
+    static constexpr uint8_t kStop[] = { 9, 0, 0, 0, 1, 2, 15, 16, 100, 0, 0, 0, 0xE8, 3, 0, 0, 0, 4, 6, 1, 7, 0, 0, 0, 0 };
+    AkRecordReader StopRecord(kStop);
+    const std::unique_ptr<CAkAction> Stop = CAkAction::Create(8, 0x0103);
+    CHECK(Stop && Stop->SetInitialValues(StopRecord) && Stop->GetTarget() == AkNodeRef({ 9, true }) && Stop->IsForObject());
+    CHECK(Stop->GetDelayFrames() == 4800 && Stop->GetTransitionTime() == 1000 && Stop->GetCurve() == AkCurveInterpolation::Linear);
+    CHECK(CAkAction::Create(8, 0x1D03) == nullptr);
 
     // Held by its maker and by one more: gone after the second release.
     CAkIndexItem<CAkEvent> Table;
@@ -550,6 +565,65 @@ static void TestSoundObjects(void)
     CHECK(Table.GetCount() == 1);
     Table.Release(Held);
     CHECK(Table.GetCount() == 0);
+}
+
+/** @brief Fades by ticks of 21 ms, and changes of a node's volume. The middles of the curves are what the game's own function gives. */
+static void TestSoundFades(void)
+{
+    static constexpr float kMiddles[] = { 0.875f, 0.707812f, 0.625f, 0.5f, 0.5f, 0.499682f, 0.375f, 0.29289f, 0.125f };
+    static constexpr float kTolerance = 0.000001f;
+
+    for (uint8_t Curve = 0; Curve < std::size(kMiddles); ++Curve)
+    {
+        CHECK(std::abs(AkInterpolate(0.5f, 0.0f, 1.0f, static_cast<AkCurveInterpolation>(Curve)) - kMiddles[Curve]) < kTolerance);
+    }
+
+    CAkTransition Fade(1.0f);
+    CHECK(Fade.GetValue(5) == 1.0f && !Fade.IsRunning(5));
+
+    // 64 ms are rounded up to 4 ticks.
+    Fade.Start(0.0f, 64, AkCurveInterpolation::Linear, 10);
+    CHECK(Fade.GetValue(10) == 1.0f && Fade.GetValue(11) == 0.75f && Fade.GetValue(13) == 0.25f && Fade.GetValue(14) == 0.0f);
+
+    // The same again does not make it last longer; another aim starts from where it is.
+    Fade.StartOrHasten(0.0f, 1000, AkCurveInterpolation::Linear, 12);
+    CHECK(Fade.GetValue(12) == 0.5f && Fade.GetValue(13) == 0.25f && Fade.GetValue(14) == 0.0f);
+    Fade.StartOrHasten(1.0f, 42, AkCurveInterpolation::Linear, 13);
+    CHECK(Fade.GetValue(14) == 0.625f && Fade.GetValue(15) == 1.0f);
+
+    CAkNodeModifiers Modifiers;
+    Modifiers.SetAkProp(AkPropId_BusVolume, kAkInvalidGameObject, AkValueMeaning::Independent, -6.0f, 0, AkCurveInterpolation::Linear, 0);
+    Modifiers.SetAkProp(AkPropId_BusVolume, 7, AkValueMeaning::Offset, -2.0f, 0, AkCurveInterpolation::Linear, 0);
+    Modifiers.SetAkProp(AkPropId_BusVolume, 7, AkValueMeaning::Offset, -2.0f, 0, AkCurveInterpolation::Linear, 0);
+    CHECK(Modifiers.GetOffset(AkPropId_BusVolume, 7, 0) == -10.0f && Modifiers.GetOffset(AkPropId_BusVolume, 8, 0) == -6.0f);
+    Modifiers.SetAkProp(AkPropId_BusVolume, 7, AkValueMeaning::Default, 0.0f, 0, AkCurveInterpolation::Linear, 0);
+    CHECK(Modifiers.GetOffset(AkPropId_BusVolume, 7, 0) == -6.0f);
+    Modifiers.SetMuteRatio(kAkInvalidGameObject, 0.0f, 42, AkCurveInterpolation::Linear, 0);
+    CHECK(Modifiers.GetMuteRatio(7, 0) == 1.0f && Modifiers.GetMuteRatio(7, 1) == 0.5f && Modifiers.GetMuteRatio(7, 2) == 0.0f);
+}
+
+/** @brief An event is over when neither an action nor a sound of it is left, and that is told once. */
+static void TestPlayingIds(void)
+{
+    uint32_t EndedCount = 0;
+    CAkPlayingMgr::Entry Values;
+    Values.m_EventId = 3;
+    Values.m_Flags = AkCallback_EndOfEvent;
+    Values.m_pCookie = &EndedCount;
+    Values.m_pCallback = [](AkCallbackType, const AkEventCallbackInfo& Info)
+    { *static_cast<uint32_t*>(Info.m_pCookie) += Info.m_EventId == 3 && Info.m_PlayingId == 9 ? 1 : 100; };
+
+    CAkPlayingMgr Manager;
+    Manager.AddPlayingId(9, Values);
+    Manager.AddAction(9);
+    Manager.AddSound(9);
+    Manager.RemoveAction(9);
+    Manager.RemoveAction(9);
+    CHECK(EndedCount == 0 && Manager.Find(9).has_value());
+    Manager.RemoveSound(9);
+    CHECK(EndedCount == 1 && Manager.GetCount() == 0);
+    Manager.RemoveSound(9);
+    CHECK(EndedCount == 1);
 }
 
 static void TestTandaTracks(void)
@@ -1758,6 +1832,8 @@ int main(void)
     TestVorbisCodebook();
     TestMusicLoop();
     TestSoundObjects();
+    TestSoundFades();
+    TestPlayingIds();
     TestTandaTracks();
     TestTandaMarkers();
     TestTitleLogos();
