@@ -25,6 +25,10 @@ type id `0x1B7BB062`; not shipped) and opens each archive by its load kind: 0 ->
 `sub_1408ED8F0` (open for reads; a failure is ignored), 2 -> nothing yet. Each archive slot is 304 bytes
 (`tp::fnd::Text<256>` path, kind, the entry's word at +0x04, the unpacked bytes, the open file).
 
+One index and its archives are a `tp::res::AssetArchive` (192 bytes). A `tp::res::AssetArchiveContainer` holds one of its own
+and a list of more, each added by a root folder that goes in front of every path (read: `sub_1408ECAD0`, which refuses a root
+it already has). That the list is for the DLC is inferred.
+
 ## tpArchiveFileParam (the BXON payload of info.arc)
 
 All pointers are libtp relative pointers: an `s32` counted from the field's own address, 0 = null.

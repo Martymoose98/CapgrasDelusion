@@ -27,7 +27,7 @@ public:
     /** @brief Opens root + Path for reading. 0x1407B29C0 (read). Ours refuses a path that is too long; retail cuts it. */
     bool Open(const char* Path) noexcept;
 
-    /** @brief 0x1407B1FD0 (inferred from its callers). */
+    /** @brief 0x1407B1FD0 (read). */
     void Close(void) noexcept;
 
     /** @brief The file's size; the position stays. 0x1407B28F0 (read). */

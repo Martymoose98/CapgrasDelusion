@@ -14,8 +14,8 @@ namespace tp::res
 {
 
 /**
- * @brief An index (info.arc) and the archives it names. The class name and the virtual destructor are retail's (RTTI); that this is
- * the object 0x1408ED1F0 fills is inferred.
+ * @brief An index (info.arc) and the archives it names. The class name, the virtual destructor and the order of the fields are
+ * retail's (RTTI, 0x1408ECAD0, read); there it is also a node of the list its container, tp::res::AssetArchiveContainer, keeps.
  *
  * Differs from retail on purpose: buffers are std::vector instead of an allocator's memory, and every failure is put into words.
  */
