@@ -65,3 +65,160 @@ void CAkURenderer::Clear(void)
         m_PlayingMgr.RemoveSound(Sound->GetPlayingId());
     }
 }
+
+// ---- Limits ----------------------------------------------------------------------------------------------------------------------
+
+std::vector<CAkURenderer::Limit> CAkURenderer::FindLimits(const CAkParameterNodeBase& Node, const CAkRegisteredObj* Object)
+{
+    // What the bank "init" allows altogether.
+    static constexpr AkInstanceLimit kGlobal = { 256, true, true, true, false };
+
+    std::vector<Limit> Limits = { { kGlobal, {}, nullptr } };
+    bool HasBus = false;
+    bool IsIgnored = false;
+
+    const auto Add = [&Limits, Object](const AkInstanceLimit& Rule, const AkNodeRef& Ref)
+    {
+        if (Rule.m_MaxInstances != 0)
+        {
+            Limits.push_back({ Rule, Ref, Rule.m_bIsGlobal ? nullptr : Object });
+        }
+    };
+
+    for (const CAkParameterNodeBase* Current = &Node; Current != nullptr; Current = Current->GetParent())
+    {
+        if (!IsIgnored)
+        {
+            Add(Current->GetLimit(), { Current->GetId(), false });
+            IsIgnored = Current->GetLimit().m_bIgnoresParent;
+        }
+
+        // The buses are asked where the way to them begins.
+        for (const CAkBus* Bus = !HasBus ? Current->GetOverrideBus() : nullptr; Bus != nullptr; Bus = Bus->GetParent())
+        {
+            HasBus = true;
+            Add(Bus->GetLimit(), { Bus->GetId(), true });
+
+            if (Bus->GetLimit().m_bIgnoresParent)
+            {
+                break;
+            }
+        }
+    }
+
+    return Limits;
+}
+
+bool CAkURenderer::Counts(const CAkPBI& Sound, const Limit& Rule) noexcept
+{
+    const bool IsHeard = !Sound.WasStopped() && !Sound.IsVirtual() && !Sound.IsMusic();
+
+    return IsHeard && (Rule.m_pObject == nullptr || Rule.m_pObject == Sound.GetObject()) &&
+           (Rule.m_Ref.m_Id == 0 || Sound.GetNode().IsUnder(Rule.m_Ref));
+}
+
+CAkURenderer::Admission CAkURenderer::Admit(const Limit& Rule, float Priority, uint32_t Tick)
+{
+    uint32_t Count = 0;
+    bool HasUntouchable = false;
+    CAkPBI* Victim = nullptr;
+
+    for (const std::unique_ptr<CAkPBI>& Sound : m_Sounds) // the oldest first
+    {
+        if (!Counts(*Sound, Rule))
+        {
+            continue;
+        }
+
+        ++Count;
+
+        // One that plays on even when it is not heard cannot be made virtual.
+        const AkBelowThresholdBehavior Behavior = Sound->GetNode().GetVirtualSettings().m_BelowThresholdBehavior;
+
+        if (Sound->GetPriority() > Priority)
+        {
+            continue;
+        }
+
+        if (Rule.m_Limit.m_bUsesVirtual && Behavior == AkBelowThresholdBehavior::ContinueToPlay)
+        {
+            HasUntouchable |= Count <= Rule.m_Limit.m_MaxInstances;
+        }
+        else if (Victim == nullptr || Sound->GetPriority() < Victim->GetPriority())
+        {
+            Victim = Sound.get();
+        }
+    }
+
+    if (Count < Rule.m_Limit.m_MaxInstances)
+    {
+        return Admission::Play;
+    }
+
+    if (Victim != nullptr && (Priority > Victim->GetPriority() || !Rule.m_Limit.m_bKillsNewest))
+    {
+        const AkBelowThresholdBehavior Behavior = Victim->GetNode().GetVirtualSettings().m_BelowThresholdBehavior;
+
+        if (Rule.m_Limit.m_bUsesVirtual && Behavior != AkBelowThresholdBehavior::KillVoice)
+        {
+            Victim->SetVirtual(true);
+        }
+        else
+        {
+            Victim->Stop(0, AkCurveInterpolation::Linear, Tick);
+        }
+
+        return Admission::Play;
+    }
+
+    if (HasUntouchable)
+    {
+        return Admission::Play;
+    }
+
+    return Rule.m_Limit.m_bUsesVirtual ? Admission::PlayVirtual : Admission::Reject;
+}
+
+CAkURenderer::Admission CAkURenderer::Admit(const CAkParameterNodeBase& Node, const CAkRegisteredObj* Object, float Priority, uint32_t Tick)
+{
+    Admission Result = Admission::Play;
+
+    for (const Limit& Rule : FindLimits(Node, Object))
+    {
+        const Admission Answer = Admit(Rule, Priority, Tick);
+
+        if (Answer == Admission::Reject)
+        {
+            return Answer;
+        }
+
+        Result = Answer == Admission::PlayVirtual ? Answer : Result;
+    }
+
+    return Result;
+}
+
+void CAkURenderer::UpdateVirtual(void)
+{
+    for (const std::unique_ptr<CAkPBI>& Sound : m_Sounds)
+    {
+        if (!Sound->IsVirtual() || Sound->WasStopped())
+        {
+            continue;
+        }
+
+        const std::vector<Limit> Limits = FindLimits(Sound->GetNode(), Sound->GetObject());
+
+        const auto HasRoom = [this](const Limit& Rule)
+        {
+            const auto IsCounted = [&Rule](const std::unique_ptr<CAkPBI>& Other) { return Counts(*Other, Rule); };
+
+            return std::count_if(m_Sounds.begin(), m_Sounds.end(), IsCounted) < Rule.m_Limit.m_MaxInstances;
+        };
+
+        if (std::all_of(Limits.begin(), Limits.end(), HasRoom))
+        {
+            Sound->SetVirtual(false);
+        }
+    }
+}

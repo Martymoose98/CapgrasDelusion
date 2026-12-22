@@ -32,6 +32,7 @@ enum AkParamId : uint32_t
     AkParamId_BusVolume = 5,
     AkParamId_InitialDelay = 6,
     AkParamId_MakeUpGain = 7,
+    AkParamId_Priority = 17,
     AkParamId_UserAuxSendVolume0 = 39, // and three more
     AkParamId_OutputBusVolume = 43,
     AkParamId_OutputBusHighPass = 44,
@@ -124,6 +125,7 @@ public:
     /** @brief How loud the part is that a bus sends to another one. */
     float GetSendVolumeDb(uint32_t Index, const AkParamContext& Context) const noexcept;
     float GetInitialDelay(const AkParamContext& Context) const noexcept;
+    float GetPriority(const AkParamContext& Context) const noexcept;
 
     /** @brief The changes by actions, for everything and for that object together. */
     float GetOffset(AkPropId Prop, AkGameObjectId ObjectId, uint32_t Tick) const noexcept;

@@ -21,6 +21,9 @@ public:
 
     /** @brief True when Read has nothing more to give. */
     virtual bool IsOver(void) const = 0;
+
+    /** @brief Plays again from its start, if it can. */
+    virtual void Restart(void) {}
 };
 
 /**

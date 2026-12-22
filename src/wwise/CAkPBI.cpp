@@ -53,6 +53,18 @@ uint32_t CAkFileSource::Read(float* Output, uint32_t FrameCount)
     return Done;
 }
 
+void CAkFileSource::Restart(void)
+{
+    m_PlaysLeft = m_PlayCount;
+    m_Position = 0;
+    m_bIsOver = m_Reader == nullptr;
+
+    if (m_Reader)
+    {
+        m_Reader->Seek(0);
+    }
+}
+
 bool CAkMusicSource::Open(void)
 {
     if (!m_Reader && !m_bIsOver)
@@ -221,6 +233,26 @@ bool CAkPBI::ApplyEffects(uint32_t FrameCount, bool HasInput)
     return HasSound;
 }
 
+bool CAkPBI::PassVirtual(uint32_t FrameCount, float PitchCents)
+{
+    switch (m_Node.GetVirtualSettings().m_VirtualQueueBehavior)
+    {
+    case AkVirtualQueueBehavior::FromBeginning:
+        m_bStartsAgain = true;
+        return true;
+
+    case AkVirtualQueueBehavior::FromElapsedTime:
+        m_Samples.resize(size_t{ FrameCount } * m_ChannelCount);
+        m_Resampler.Process(*m_Source, m_Samples.data(), FrameCount, PitchCents);
+        return !m_Resampler.IsOver(*m_Source);
+
+    case AkVirtualQueueBehavior::Resume:
+        return true;
+    }
+
+    return true;
+}
+
 bool CAkPBI::Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values)
 {
     if (m_bIsStopping && (m_bIsPaused || !m_LastGain))
@@ -261,8 +293,32 @@ bool CAkPBI::Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values)
 
     const AkSoundParams Params = GetParams(Tick, Values);
     const float MusicGain = m_MusicSound ? (m_MusicSound->m_bFadesOut ? 0.0f : m_MusicSound->m_Gain) : 1.0f;
-    const float Gain = AkDecibelsToGain(Params.m_VolumeDb + Params.m_Output.m_VolumeDb) * Params.m_MuteRatio *
-                       m_PlayStopFade.GetValue(Tick) * m_PauseResumeFade.GetValue(Tick) * MusicGain;
+    float Gain = AkDecibelsToGain(Params.m_VolumeDb + Params.m_Output.m_VolumeDb) * Params.m_MuteRatio * m_PlayStopFade.GetValue(Tick) *
+                 m_PauseResumeFade.GetValue(Tick) * MusicGain;
+
+    // 0x140A02570 (read) and what follows from it: too quiet to be worth the work.
+    static constexpr float kThresholdDb = -80.0f; // the bank's global setting
+    bool IsVirtual = m_bIsVirtual;
+
+    if (AkGainToDecibels(Gain) <= kThresholdDb && !m_MusicSound)
+    {
+        AkBelowThresholdBehavior Behavior = m_Node.GetVirtualSettings().m_BelowThresholdBehavior;
+
+        if (Behavior == AkBelowThresholdBehavior::KillIfOneShotElseVirtual)
+        {
+            const bool IsOneShot = m_Node.GetProps().GetInt(AkPropId_Loop, 1) == 1;
+            Behavior = IsOneShot ? AkBelowThresholdBehavior::KillVoice : AkBelowThresholdBehavior::SetAsVirtualVoice;
+        }
+
+        if (Behavior == AkBelowThresholdBehavior::KillVoice)
+        {
+            return false;
+        }
+
+        IsVirtual |= Behavior == AkBelowThresholdBehavior::SetAsVirtualVoice;
+    }
+
+    Gain = IsVirtual ? 0.0f : Gain;
     const float LastGain = m_LastGain.value_or(Gain);
 
     const uint32_t StartFrame = std::min(m_StartFrame, EndFrame);
@@ -276,6 +332,20 @@ bool CAkPBI::Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values)
         {
             Effect->Init(m_ChannelCount, kAkSampleRate);
         }
+    }
+
+    if (IsVirtual && LastGain == 0.0f)
+    {
+        m_LastGain = 0.0f;
+        m_StartFrame = 0;
+
+        return PassVirtual(FrameCount, Params.m_PitchCents) && !m_bIsStopping;
+    }
+
+    if (std::exchange(m_bStartsAgain, false))
+    {
+        m_Source->Restart();
+        m_Resampler = CAkResampler();
     }
 
     // The source, its rate and pitch, its effects and filters, then its volume on the way into the bus.

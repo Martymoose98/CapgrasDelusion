@@ -180,6 +180,16 @@ float CAkNodeModifiers::GetInitialDelay(const AkParamContext& Context) const noe
     return Sum(AkPropId_InitialDelay, AkParamId_InitialDelay, Context);
 }
 
+float CAkNodeModifiers::GetPriority(const AkParamContext& Context) const noexcept
+{
+    static constexpr float kDefault = 50.0f; // 0x14152EF6C (measured)
+
+    // Sum takes 0 for what the bank does not say.
+    const float Missing = m_Props.Has(AkPropId_Priority) ? 0.0f : kDefault;
+
+    return Sum(AkPropId_Priority, AkParamId_Priority, Context) + Missing;
+}
+
 void CAkNodeModifiers::SetState(uint32_t GroupId, const CAkState* State, uint32_t Milliseconds, uint32_t Tick)
 {
     for (AkStateGroupChunk& Group : m_StateGroups)

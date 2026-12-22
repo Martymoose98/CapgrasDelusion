@@ -167,6 +167,7 @@ void CAkAudioMgr::Perform(float* Output)
     ProcessMsgQueue();
     ProcessPending();
     m_Music.PerformNextFrame();
+    m_Renderer.UpdateVirtual();
 
     for (CAkBus* Bus : m_DuckingBuses)
     {
@@ -498,6 +499,14 @@ bool CAkAudioMgr::PlaySound(const CAkSound& Sound, const AkPlayParams& Params)
     static constexpr uint32_t kPluginKindMask = 0xF;
     static constexpr uint32_t kSourcePlugin = 2;
 
+    const float Priority = Sound.GetPriority({ m_RTPCMgr, Params.m_Cause.GetObjectId(), m_Tick });
+    const CAkURenderer::Admission Admitted = m_Renderer.Admit(Sound, Params.m_Cause.m_pObject.get(), Priority, m_Tick);
+
+    if (Admitted == CAkURenderer::Admission::Reject)
+    {
+        return false;
+    }
+
     const AkBankSourceData& Data = Sound.GetSource();
     std::shared_ptr<const AkMedia> Media;
 
@@ -513,6 +522,8 @@ bool CAkAudioMgr::PlaySound(const CAkSound& Sound, const AkPlayParams& Params)
 
     auto Source = std::make_unique<CAkFileSource>(std::move(Media), Sound.GetProps().GetInt(AkPropId_Loop, 1));
     CAkPBI& Playing = StartSound(Sound, std::move(Source), Params);
+    Playing.SetPriority(Priority);
+    Playing.SetVirtual(Admitted == CAkURenderer::Admission::PlayVirtual);
     Playing.FadeIn(Params.m_FadeTime, Params.m_FadeCurve, m_Tick);
 
     if (Params.m_Continuation)

@@ -63,13 +63,40 @@ struct AkAuxSends
     uint32_t m_BusIds[4] = {};
 };
 
+/** @brief How many sounds there may be at once below a node or a bus. The flags as in 0x1409EE430 (read). */
+struct AkInstanceLimit
+{
+    uint16_t m_MaxInstances = 0; // 0: any number
+    bool m_bKillsNewest = false; // of two equally important ones the older one stays
+    bool m_bUsesVirtual = false; // what is too much only falls silent
+    bool m_bIsGlobal = false;    // else for every object of the game by itself
+    bool m_bIgnoresParent = false;
+};
+
+/** @brief Where a sound goes on that was not heard for a while. */
+enum class AkVirtualQueueBehavior : uint8_t
+{
+    FromBeginning = 0,
+    FromElapsedTime = 1,
+    Resume = 2,
+};
+
+/** @brief What becomes of a sound that is too quiet to be heard. */
+enum class AkBelowThresholdBehavior : uint8_t
+{
+    ContinueToPlay = 0,
+    KillVoice = 1,
+    SetAsVirtualVoice = 2,
+    KillIfOneShotElseVirtual = 3,
+};
+
 /** @brief How many instances of a node there may be, and what becomes of those that are too many or too quiet. */
 struct AkAdvancedSettings
 {
-    uint8_t m_Flags = 0;
-    uint8_t m_VirtualQueueBehavior = 0;
-    uint16_t m_MaxInstances = 0; // 0: any number
-    uint8_t m_BelowThresholdBehavior = 0;
+    AkInstanceLimit m_Limit;
+    bool m_bOverridesVirtual = false;
+    AkVirtualQueueBehavior m_VirtualQueueBehavior = AkVirtualQueueBehavior::FromBeginning;
+    AkBelowThresholdBehavior m_BelowThresholdBehavior = AkBelowThresholdBehavior::ContinueToPlay;
     uint8_t m_HdrFlags = 0;
 };
 
@@ -107,6 +134,13 @@ public:
 
     /** @brief The random parts, chosen anew for every sound, of this node and of all above it. */
     AkSoundParams ChooseRangedParameters(void) const noexcept;
+
+    /** @brief 0 to 100: its own, or that of the next one above that has one to say. 0x1409D1320 (read); distance is not in it yet. */
+    float GetPriority(const AkParamContext& Context) const noexcept;
+    const AkInstanceLimit& GetLimit(void) const noexcept { return m_Settings.m_Limit; }
+
+    /** @brief What happens when it cannot be heard: its own settings, or those of the next one above that has some. 0x1409EDBD0 (read). */
+    const AkAdvancedSettings& GetVirtualSettings(void) const noexcept;
 
     /** @brief In seconds, before the node starts at all; this node's own. 0x1409EDC20 (read). */
     float ChooseInitialDelay(const AkParamContext& Context) const noexcept;
@@ -199,6 +233,7 @@ public:
     /** @brief What it does to what is mixed in it, or before the next bus that mixes. */
     void AddTo(AkBusOutput& Output, const AkParamContext& Context) const noexcept;
 
+    const AkInstanceLimit& GetLimit(void) const noexcept { return m_Limit; }
     bool HasDucks(void) const noexcept { return !m_Ducks.empty(); }
 
     /**
@@ -227,7 +262,7 @@ private:
     std::array<const CAkBus*, kSendCount> m_SendTargets = {};
     uint32_t m_DeviceShareSetId = 0; // of the highest bus: its output
     CAkNodeModifiers m_Modifiers;
-    uint16_t m_MaxInstances = 0;
+    AkInstanceLimit m_Limit;
     uint32_t m_ChannelConfig = 0;
     int32_t m_RecoveryTime = 0; // milliseconds, from the end of its sounds to the end of its ducking
     float m_MaxDuckVolumeDb = 0.0f;

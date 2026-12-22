@@ -52,7 +52,9 @@
 #include "wwise/CAkPBI.h"
 #include "wwise/CAkPlayingMgr.h"
 #include "wwise/CAkRTPCMgr.h"
+#include "wwise/CAkRegistryMgr.h"
 #include "wwise/CAkStateMgr.h"
+#include "wwise/CAkURenderer.h"
 
 static int32_t s_Failures = 0;
 
@@ -552,11 +554,17 @@ public:
         return *this;
     }
 
-    /** @brief What every node has, with nothing in it. */
-    SoundRecord& PutNode(void)
+    /** @brief What every node has, with nothing in it but a limit. @param Below what becomes of sounds that are too quiet */
+    SoundRecord& PutNode(uint8_t LimitFlags = 0, uint16_t MaxInstances = 0, uint8_t Below = 0, uint32_t ParentId = 0)
     {
-        static constexpr size_t kSize = 26;
-        m_Bytes.resize(m_Bytes.size() + kSize, 0);
+        static constexpr size_t kBeforeParent = 7;
+        static constexpr size_t kBeforeLimit = 5;
+        static constexpr size_t kBehindLimit = 5;
+        m_Bytes.resize(m_Bytes.size() + kBeforeParent, 0);
+        Put(ParentId);
+        m_Bytes.resize(m_Bytes.size() + kBeforeLimit, 0);
+        Put(LimitFlags).Put<uint8_t>(1).Put(MaxInstances).Put(Below);
+        m_Bytes.resize(m_Bytes.size() + kBehindLimit, 0);
 
         return *this;
     }
@@ -961,6 +969,83 @@ static void TestSoundBuses(void)
     CHECK(std::abs(GetVolume(12) + 9.0f) < kTolerance);
     Find(Between)->UpdateDucking(false, 13);
     CHECK(std::abs(GetVolume(13)) < kTolerance);
+}
+
+/** @brief Nodes that only allow so many sounds: who has to go, and who comes back. */
+static void TestSoundLimits(void)
+{
+    enum Flags : uint8_t
+    {
+        KillsNewest = 1,
+        UsesVirtual = 2,
+        IsGlobal = 4,
+    };
+
+    CAkAudioLibIndex Index;
+    const auto AddMixer = [&Index](uint32_t MixerId, uint8_t LimitFlags, uint8_t Below)
+    { SoundRecord().PutNode(LimitFlags, 2, Below).Put(0u).AddTo<CAkActorMixer>(Index, MixerId); };
+
+    AddMixer(1, IsGlobal, 0);
+    AddMixer(2, IsGlobal | KillsNewest, 0);
+    AddMixer(3, IsGlobal | UsesVirtual, 2);
+    AddMixer(4, 0, 0);
+
+    CAkPlayingMgr PlayingMgr;
+    CAkURenderer Renderer(PlayingMgr);
+    CAkRegistryMgr Registry;
+    Registry.RegisterObject(7, "one");
+    Registry.RegisterObject(8, "two");
+    using Admission = CAkURenderer::Admission;
+
+    const auto Play = [&](uint32_t NodeId, AkGameObjectId ObjectId, float Priority) -> CAkPBI*
+    {
+        const CAkParameterNodeBase& Node = *Index.m_Nodes.Find(NodeId);
+        AkPlayParams Params;
+        Params.m_Cause.m_pObject = Registry.Find(ObjectId);
+        const Admission Answer = Renderer.Admit(Node, Params.m_Cause.m_pObject.get(), Priority, 0);
+
+        if (Answer == Admission::Reject)
+        {
+            return nullptr;
+        }
+
+        CAkPBI& Sound = Renderer.Add(std::make_unique<CAkPBI>(Node, std::make_unique<CAkFileSource>(nullptr, 1), AkSoundParams(), Params));
+        Sound.SetPriority(Priority);
+        Sound.SetVirtual(Answer == Admission::PlayVirtual);
+
+        return &Sound;
+    };
+
+    // The oldest of the least important ones ends; one that is less important than all does not begin.
+    const CAkPBI* First = Play(1, 7, 50.0f);
+    const CAkPBI* Second = Play(1, 8, 50.0f);
+    const CAkPBI* Third = Play(1, 7, 50.0f);
+    CHECK(First->WasStopped() && !Second->WasStopped() && !Third->WasStopped() && Play(1, 7, 40.0f) == nullptr);
+
+    // Of equal ones the new one does not begin; a more important one does.
+    First = Play(2, 7, 50.0f);
+    Second = Play(2, 7, 50.0f);
+    CHECK(Play(2, 7, 50.0f) == nullptr && !First->WasStopped() && Play(2, 7, 60.0f) != nullptr && First->WasStopped());
+
+    // Virtual ones wait until there is room.
+    First = Play(3, 7, 50.0f);
+    CAkPBI* Ending = Play(3, 7, 50.0f);
+    Third = Play(3, 7, 50.0f);
+    CHECK(First->IsVirtual() && !First->WasStopped() && !Third->IsVirtual());
+    const CAkPBI* Quiet = Play(3, 7, 10.0f);
+    CHECK(Quiet != nullptr && Quiet->IsVirtual());
+    Renderer.UpdateVirtual();
+    CHECK(First->IsVirtual());
+    Ending->Stop(0, AkCurveInterpolation::Linear, 0);
+    Renderer.UpdateVirtual();
+    CHECK(!First->IsVirtual() && Quiet->IsVirtual());
+
+    // Two for each object.
+    First = Play(4, 7, 50.0f);
+    Play(4, 7, 50.0f);
+    Play(4, 8, 50.0f);
+    Play(4, 8, 50.0f);
+    CHECK(!First->WasStopped() && Play(4, 7, 50.0f) != nullptr && First->WasStopped());
 }
 
 /** @brief Records as a bank has them, and how objects are held. */
@@ -2515,6 +2600,7 @@ int main(void)
     TestMusic();
     TestSoundSource();
     TestSoundBuses();
+    TestSoundLimits();
     TestSoundObjects();
     TestSoundFades();
     TestSoundValues();

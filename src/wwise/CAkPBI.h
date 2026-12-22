@@ -18,7 +18,7 @@ class CAkFileSource final : public CAkVPLSrc
 {
 public:
     CAkFileSource(std::shared_ptr<const AkMedia> Media, int32_t PlayCount) noexcept
-        : m_Media(std::move(Media)), m_PlaysLeft(PlayCount > 0 ? PlayCount : kForever)
+        : m_Media(std::move(Media)), m_PlayCount(PlayCount > 0 ? PlayCount : kForever), m_PlaysLeft(m_PlayCount)
     {
     }
 
@@ -27,6 +27,7 @@ public:
     uint32_t GetSampleRate(void) override { return Open() ? m_Reader->GetFormat().m_SampleRate : 0; }
     uint32_t Read(float* Output, uint32_t FrameCount) override;
     bool IsOver(void) const override { return m_bIsOver; }
+    void Restart(void) override;
 
 private:
     static constexpr int32_t kForever = -1;
@@ -37,6 +38,7 @@ private:
     std::shared_ptr<const AkMedia> m_Media;
     std::unique_ptr<AkSampleReader> m_Reader;
     uint64_t m_Position = 0;
+    int32_t m_PlayCount;
     int32_t m_PlaysLeft;
     bool m_bIsOver = false;
 };
@@ -140,6 +142,13 @@ public:
     AkPlayingId GetPlayingId(void) const noexcept { return m_PlayingId; }
     bool IsPaused(void) const noexcept { return m_bIsPaused; }
 
+    float GetPriority(void) const noexcept { return m_Priority; }
+    void SetPriority(float Priority) noexcept { m_Priority = Priority; }
+
+    /** @brief One that is virtual is not heard, but goes on as its node says. 0x1409E8F20 (inferred from its callers). */
+    bool IsVirtual(void) const noexcept { return m_bIsVirtual; }
+    void SetVirtual(bool IsVirtual) noexcept { m_bIsVirtual = IsVirtual; }
+
     /** @brief Else it ends by itself, and what is meant to come after it does. */
     bool WasStopped(void) const noexcept { return m_bIsStopping; }
     const std::shared_ptr<CAkContinuation>& GetContinuation(void) const noexcept { return m_Continuation; }
@@ -148,6 +157,9 @@ private:
     /** @brief Goes on for as long as an effect has something left to say. False when there is nothing. */
     bool ApplyEffects(uint32_t FrameCount, bool HasInput);
     AkSoundParams GetParams(uint32_t Tick, const CAkRTPCMgr& Values) const;
+
+    /** @brief One tick that nobody hears. False when it is over. */
+    bool PassVirtual(uint32_t FrameCount, float PitchCents);
 
     const CAkParameterNodeBase& m_Node;
     std::shared_ptr<CAkRegisteredObj> m_pObject;
@@ -168,6 +180,9 @@ private:
     CAkTransition m_PauseResumeFade{ 1.0f }; // +0x210, its value at +0x244
     uint32_t m_PauseCount = 0;               // +0x2B4
     std::optional<float> m_LastGain;         // empty until it has sounded
+    float m_Priority = 0.0f;
+    bool m_bIsVirtual = false;
+    bool m_bStartsAgain = false; // when it is heard again
     bool m_bIsStopping = false;
     bool m_bIsPausing = false;
     bool m_bIsPaused = false;

@@ -166,6 +166,14 @@ volume, counts for all sounds below it, whether it mixes or not.
 - 13 buses send a copy to auxiliary buses, which carry the reverbs, at -6 to -30 dB.
 - 5 buses take back the volume of another one while something plays in them, by up to 96 dB, and for a second after that (0x14099c7d0).
 
+## Limits
+
+A node can allow only so many sounds below it, for the whole game or for each object. The flags in front of the number (0x1409ee430): 1 of two
+equally important ones the newer one goes, 2 what is too much only falls silent, 4 for the whole game, 8 the limits above do not count, 16
+its own rule for what cannot be heard. The least important sound goes first, then the oldest (0x1409c5290); a new one that is less important
+than all others does not begin. Importance is property 7, 0 to 100, usually 50. One that has fallen silent goes on from its start, as if
+nothing had happened, or where it was, and is heard again when there is room. The whole game may have 256.
+
 ## Vorbis (.wem, format 0xFFFF)
 
 A RIFF file. The `fmt ` chunk has 66 bytes:

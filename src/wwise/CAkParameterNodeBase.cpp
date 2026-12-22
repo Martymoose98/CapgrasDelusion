@@ -91,6 +91,23 @@ static AkAuxSends ReadAuxParams(AkRecordReader& Record)
     return Sends;
 }
 
+static constexpr uint8_t kOverridesVirtual = 1 << 4;
+
+/** @brief 0x1409EE430 (read). */
+static AkInstanceLimit MakeLimit(uint8_t Flags, uint16_t MaxInstances) noexcept
+{
+    static constexpr uint16_t kCountMask = 0x3FF;
+
+    AkInstanceLimit Limit;
+    Limit.m_MaxInstances = MaxInstances & kCountMask;
+    Limit.m_bKillsNewest = (Flags & 1 << 0) != 0;
+    Limit.m_bUsesVirtual = (Flags & 1 << 1) != 0;
+    Limit.m_bIsGlobal = (Flags & 1 << 2) != 0;
+    Limit.m_bIgnoresParent = (Flags & 1 << 3) != 0;
+
+    return Limit;
+}
+
 // ---- The common part of a node ---------------------------------------------------------------------------------------------------
 
 bool CAkParameterNodeBase::SetNodeBaseParams(AkRecordReader& Record, CAkAudioLibIndex& Index)
@@ -120,10 +137,11 @@ bool CAkParameterNodeBase::SetNodeBaseParams(AkRecordReader& Record, CAkAudioLib
     m_Positioning = ReadPositioningParams(Record);
     m_AuxSends = ReadAuxParams(Record);
 
-    m_Settings.m_Flags = Record.Read<uint8_t>();
-    m_Settings.m_VirtualQueueBehavior = Record.Read<uint8_t>();
-    m_Settings.m_MaxInstances = Record.Read<uint16_t>();
-    m_Settings.m_BelowThresholdBehavior = Record.Read<uint8_t>();
+    const uint8_t LimitFlags = Record.Read<uint8_t>();
+    m_Settings.m_VirtualQueueBehavior = static_cast<AkVirtualQueueBehavior>(Record.Read<uint8_t>());
+    m_Settings.m_Limit = MakeLimit(LimitFlags, Record.Read<uint16_t>());
+    m_Settings.m_bOverridesVirtual = (LimitFlags & kOverridesVirtual) != 0;
+    m_Settings.m_BelowThresholdBehavior = static_cast<AkBelowThresholdBehavior>(Record.Read<uint8_t>());
     m_Settings.m_HdrFlags = Record.Read<uint8_t>();
 
     m_Modifiers.ReadStateChunk(Record);
@@ -184,6 +202,31 @@ const std::vector<AkFxSlot>& CAkParameterNodeBase::GetEffects(void) const noexce
     }
 
     return Node->m_Effects;
+}
+
+float CAkParameterNodeBase::GetPriority(const AkParamContext& Context) const noexcept
+{
+    static constexpr float kHighest = 100.0f;
+    const CAkParameterNodeBase* Node = this;
+
+    for (uint32_t Depth = 0; Node->m_pParent != nullptr && (Node->m_PriorityAndMidiBits & 1) == 0 && Depth < kMaxDepth; ++Depth)
+    {
+        Node = Node->m_pParent;
+    }
+
+    return std::clamp(Node->m_Modifiers.GetPriority(Context), 0.0f, kHighest);
+}
+
+const AkAdvancedSettings& CAkParameterNodeBase::GetVirtualSettings(void) const noexcept
+{
+    const CAkParameterNodeBase* Node = this;
+
+    for (uint32_t Depth = 0; Node->m_pParent != nullptr && !Node->m_Settings.m_bOverridesVirtual && Depth < kMaxDepth; ++Depth)
+    {
+        Node = Node->m_pParent;
+    }
+
+    return Node->m_Settings;
 }
 
 AkSoundParams CAkParameterNodeBase::ChooseRangedParameters(void) const noexcept
@@ -252,8 +295,9 @@ bool CAkBus::SetInitialValues(AkRecordReader& Record, CAkAudioLibIndex& Index)
 
     ReadPositioningParams(Record);
     m_AuxSends = ReadAuxParams(Record);
-    Record.Skip(sizeof(uint8_t)); // what becomes of the oldest sound when there are too many, and whether it is for background music
-    m_MaxInstances = Record.Read<uint16_t>();
+    const uint8_t LimitFlags = Record.Read<uint8_t>(); // also whether it is for background music
+    m_Limit = MakeLimit(LimitFlags, Record.Read<uint16_t>());
+    m_Limit.m_bIsGlobal = true; // a bus knows no objects (0x14099A0A0, read)
     m_ChannelConfig = Record.Read<uint32_t>();
     Record.Skip(sizeof(uint8_t)); // its dynamic range
 

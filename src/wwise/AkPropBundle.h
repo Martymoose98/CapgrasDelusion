@@ -15,6 +15,7 @@ enum AkPropId : uint8_t
     AkPropId_HighPass = 4,
     AkPropId_BusVolume = 5,
     AkPropId_MakeUpGain = 6,
+    AkPropId_Priority = 7, // 0 to 100
     AkPropId_DelayTime = 15,          // milliseconds
     AkPropId_TransitionTime = 16,     // milliseconds
     AkPropId_Probability = 17,        // percent
@@ -43,6 +44,7 @@ public:
 
     float GetFloat(AkPropId Id, float Default) const noexcept;
     int32_t GetInt(AkPropId Id, int32_t Default) const noexcept;
+    bool Has(AkPropId Id) const noexcept { return Find(Id) != nullptr; }
 
 private:
     const uint32_t* Find(AkPropId Id) const noexcept;
