@@ -27,6 +27,13 @@ void MotionChannel::Reset(void) noexcept
 
     // DELIBERATE DIFFERENCE: 0x140846630 leaves the motions playing in their slots, with the bytes of a file that may be gone; the older
     // manager's 0x140401C00 stops them.
+    Stop();
+}
+
+void MotionChannel::Stop(void) noexcept
+{
+    m_Current = -1;
+
     for (MotionPlayer& Player : m_Players)
     {
         Player.Stop();

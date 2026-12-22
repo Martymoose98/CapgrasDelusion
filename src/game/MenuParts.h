@@ -1,0 +1,49 @@
+#pragma once
+
+#include <memory>
+
+#include "libtp/res/ResourcePack.h"
+#include "libtp/tanda/Node.h"
+
+/**
+ * @brief The small parts that all menus share. Each has a file of its own, and the menus leave empty compositions for them; in retail a
+ * widget of the part's class goes there (CommonCircleMWidget and its like, whose parameters name the file and the composition).
+ */
+namespace menu_parts
+{
+
+struct Part
+{
+    const char* m_PackName;
+    const char* m_FileName;
+    const char* m_Composition;
+};
+
+static constexpr const char* kCirclePackName = "ui/tanda/system_menu/circle";
+static constexpr const char* kCheckPackName = "ui/tanda/common/check_icon";
+static constexpr const char* kArrowPackName = "ui/tanda/common/arrow";
+
+static constexpr Part kCircleS = { kCirclePackName, "circle.tanda", "circle_s" }; // round a button of the home
+static constexpr Part kCircleM = { kCirclePackName, "circle.tanda", "circle_m" }; // round a row
+static constexpr Part kCheck = { kCheckPackName, "check_icon.tanda", "check_icon" };
+static constexpr Part kArrowUp = { kArrowPackName, "arrow.tanda", "arrow_outline_up" };
+static constexpr Part kArrowDown = { kArrowPackName, "arrow.tanda", "arrow_outline_down" };
+
+/** @brief Puts a part into its place. @return the part, to play its markers; null if the place or the file is not there */
+inline tp::tanda::CompositionNode* Attach(const tp::tanda::CompositionNode& Owner, const char* Layer, const tp::res::ResourcePack& Pack,
+                                          const Part& What)
+{
+    tp::tanda::CompositionNode* const pPlace = Owner.FindComposition(Layer);
+    std::unique_ptr<tp::tanda::CompositionNode> New =
+        pPlace != nullptr ? tp::tanda::CompositionNode::Create(Pack, What.m_FileName, What.m_Composition) : nullptr;
+    tp::tanda::CompositionNode* const pNew = New.get();
+
+    if (pNew != nullptr)
+    {
+        pPlace->Attach(std::move(New));
+    }
+
+    return pNew;
+}
+
+} // namespace menu_parts

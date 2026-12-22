@@ -171,7 +171,8 @@ All shades number their motions alike: 0 to 8 for standing and walking, 10 to 15
 0x140005AA0 fills).
 
 *Measured* in a run from the title to the first fight, played by a test that only strikes: the first large shade that reaches the player takes 809 of 14,580 life with one blow, and the player reels. Then
-the shades flinch more than they strike. Three die, three more, and five with 3,000 of life each after that. Whether that is what the game itself takes was not compared; only the formula was (section 3).
+the shades flinch more than they strike. Three die, three more, and five with 3,000 of life each after that. A player who only stands
+loses about 800 with each blow, dies, and the map's script ends the game and begins the fight anew. Whether that is what the game itself takes was not compared; only the formula was (section 3).
 
 **What it does by itself** (`CStateBattle_MML`, 0x1401E4A00). It thinks again whenever a deed is over (0x1402D9070): further away than 40 m it waits; after a blow, when the player is out of
 reach, and when it does not want to strike, it pauses; otherwise it strikes, or does what has to come before that. It turns until it looks at the player to within ten degrees, comes to within

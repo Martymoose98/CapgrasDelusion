@@ -9,11 +9,13 @@
 #include "game/BgManager.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/CameraShaker.h"
 #include "game/FlagPoints.h"
 #include "game/GameDifficult.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
 #include "game/InputManager.h"
+#include "game/MapPaths.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
 #include "game/ResCJFS.h"
@@ -21,7 +23,6 @@
 #include "game/ResKpk.h"
 #include "game/ResLevel.h"
 #include "game/SceneBoot.h"
-#include "game/ScriptSounds.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/TaskSound.h"
 #include "game/WeaponMan.h"
@@ -247,8 +248,9 @@ void GameApplication::OnFinalize(void)
     WeaponMan::GetInstance().Finalize();
     FlagPoints::GetInstance().Finalize();
     CSnowCamera::GetInstance().Finalize();
+    camera_shaker::GetInstance().Finalize();
     snow::GroundMaterials::GetInstance().Finalize();
-    ScriptSounds::GetInstance().Finalize();
+    MapPaths::GetInstance().Finalize();
     CScriptMan::GetInstance().Finalize();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();

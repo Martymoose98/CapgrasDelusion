@@ -86,7 +86,8 @@ bool ActorMotion::Create(const tp::res::ResourcePack& Pack, int32_t ChannelCount
         }
     };
 
-    if (Found.m_pSkeleton != nullptr)
+    // Some models have both skeletons. The new one counts only without a model of the older engine, a .mdvl: 0x1403D05D0 (read).
+    if (Found.m_pSkeleton != nullptr && !m_ModelSkeleton.IsValid())
     {
         m_Manager = std::make_unique<tp::mot::CMotionManagerBase>();
         SetUp(*m_Manager, Found.m_pSkeleton, Found.m_Motions);
@@ -102,6 +103,28 @@ bool ActorMotion::Create(const tp::res::ResourcePack& Pack, int32_t ChannelCount
     }
 
     return IsCreated();
+}
+
+bool ActorMotion::AddMotions(const tp::res::ResourcePack& Pack)
+{
+    bool HasSome = false;
+
+    for (const std::unique_ptr<tp::res::Resource>& File : Pack.GetResources())
+    {
+        // The two kinds of files have the same in them, and either manager takes both.
+        const auto* const pMotions = dynamic_cast<const tp::mot::ResMotionPack*>(File.get());
+        const auto* const pOldMotions = dynamic_cast<const ResCMPL*>(File.get());
+
+        if (pMotions == nullptr && pOldMotions == nullptr)
+        {
+            continue;
+        }
+
+        const Kpk Package = pMotions != nullptr ? pMotions->GetPackage() : pOldMotions->GetFile();
+        HasSome |= m_Manager ? m_Manager->AddMotions(Package) : m_OldManager && m_OldManager->AddMotions(Package);
+    }
+
+    return HasSome;
 }
 
 const tp::mot::MotionPackages& ActorMotion::GetMotions(void) const noexcept
@@ -124,6 +147,45 @@ MotionChannel* ActorMotion::GetChannel(int32_t Channel) noexcept
 bool ActorMotion::Play(int32_t Channel, const tp::mot::MotionOrder& Order)
 {
     return m_Manager ? m_Manager->Play(Channel, Order) : m_OldManager && m_OldManager->Play(Channel, Order);
+}
+
+void ActorMotion::SetBelowBoneMoved(int32_t Channel, const char* BoneName, bool Moves) noexcept
+{
+    MotionChannel* const pChannel = GetChannel(Channel);
+    const Cjf* const pSkeleton = GetSkeleton();
+    const int32_t Top = pSkeleton != nullptr ? pSkeleton->FindBone(BoneName) : Cjf::kNoBone;
+
+    if (pChannel == nullptr || Top == Cjf::kNoBone)
+    {
+        return;
+    }
+
+    tp::mot::BoneMask Mask = pChannel->GetMask();
+
+    for (int32_t Bone = 0; Bone < pSkeleton->GetBoneCount(); ++Bone)
+    {
+        int32_t Above = pSkeleton->GetParent(Bone);
+
+        while (Above != Cjf::kNoBone && Above != Top)
+        {
+            Above = pSkeleton->GetParent(Above);
+        }
+
+        if (Above == Top)
+        {
+            Mask.set(static_cast<size_t>(Bone), Moves);
+        }
+    }
+
+    pChannel->SetMask(Mask);
+}
+
+void ActorMotion::StopUpperChannels(void) noexcept
+{
+    for (int32_t Channel = 1; MotionChannel* const pChannel = GetChannel(Channel); ++Channel)
+    {
+        pChannel->Stop();
+    }
 }
 
 void ActorMotion::Update(float Seconds, const CMatrix& Place)

@@ -84,6 +84,7 @@ public:
     {
         float m_Speed = 1.0f;        // backwards below 0
         float m_BlendSeconds = 0.4f; // retail has a table for 0 (0x1401594A0)
+        float m_StartShare = 0.0f;   // where in the motion, 0 to 1
         bool m_bLoops = true;
         bool m_bAnew = false; // else one that plays already goes on
     };
@@ -164,6 +165,12 @@ public:
     /** @brief How it stands when nothing else is asked for: 0x140311500 (read). */
     virtual MotionNumber GetStandNumber(void) { return MotionNumber::Stand; }
 
+    /** @brief The motion of who has nothing to do, among those of the model. People may have one of their own for it. */
+    virtual int32_t GetIdleMotion(void) { return FindNumber(GetStandNumber()); }
+
+    /** @brief Whether it cannot turn step by step, because it sits or lies. */
+    virtual bool IsSitting(void) const noexcept { return false; }
+
     /** @brief Stops, and stands like that. 382 for most, 386 for people: 0x14019CCD0 and 0x1401EFCE0 (read). */
     virtual void StandIdly(void) { PlayIndexAndStop(FindNumber(GetStandNumber()), {}); }
 
@@ -191,7 +198,19 @@ public:
     /** @brief 158: 0x14019D400 (read): it turns, the next steering comes, it falls. */
     void UpdateModel(float Seconds) override;
 
+    /** @brief 167: 0x140199300 (read): the states hear of it. */
+    void OnTouch(CActor& Other) override;
+
+    /** @brief The area of the map's table that it does not leave for long; below 0 it may go anywhere. 0x1402A63F0 (read). */
+    void SetMoveArea(int32_t Area) noexcept { m_MoveArea = Area; }
+
+    /** @brief Where to go when it has left the area: to where it was put, if that is in there, else to the middle. 0x140197FB0 (read). */
+    tp::K_MATH::CVector GetHome(const tp::K_MATH::CVector& Start) const;
+
 protected:
+    /** @brief 166: 0x140199400 (read): the states hear of it. */
+    void OnWall(const CollisionHit& Wall) override;
+
     /** @brief 171: 0x14019A230 with 374, 0x14019B5B0 (read), but for shields of magic and sparks. */
     bool TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball) override;
 
@@ -203,6 +222,10 @@ protected:
     int32_t FindNumber(MotionNumber Number);
 
 private:
+    /** @brief 0x1402A61F0 (read). */
+    bool IsInMoveArea(void) const;
+
+    int32_t m_MoveArea = -1;
     void RaiseHitFlags(const DamageInfo& Hit, const DamageResult& Result) noexcept;
 
     std::array<std::optional<int32_t>, static_cast<size_t>(MotionNumber::Count)> m_MotionsByNumber; // looked for once

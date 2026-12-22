@@ -1,6 +1,8 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
+#include <map>
 #include <memory>
 
 #include "game/ActorEffects.h"
@@ -70,6 +72,9 @@ public:
     /** @brief 203: 0x140155120 (read): the head, if it has one. */
     tp::K_MATH::CVector GetLookPlace(void) const noexcept override;
 
+    /** @brief Parts of its mesh are seen, or not any more: those with the group's number in their names. 0x14015A050 (read). */
+    void ShowParts(uint32_t Group, bool Shows);
+
     /** @brief What is drawn of it, or null. */
     tp::gx::SceneMesh* GetMesh(void) const noexcept { return m_Mesh.get(); }
 
@@ -118,6 +123,7 @@ private:
     ModelParts m_Parts;
     ActorPhysics m_Physics;                              // +0x8C98, needs the two above
     std::unique_ptr<tp::gx::SceneMesh> m_Mesh;           // +0x1590
+    std::map<uint32_t, bool> m_ShownParts;               // by group, those that were switched
     std::array<CollisionMeshes, CollisionWorld::kPlaces> m_CollisionMeshes;
     std::array<PlacedCollision, kPlacedCount> m_PlacedCollision; // +0x8DC0
     tp::K_MATH::CVector m_ModelScale = { 1.0f, 1.0f, 1.0f };     // +0x8E20

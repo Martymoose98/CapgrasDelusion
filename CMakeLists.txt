@@ -123,6 +123,7 @@ target_link_libraries(enlighten PRIVATE capgras_log capgras_options)
 
 add_library(libtp STATIC
     src/capgras/ByteRange.h
+    src/capgras/Stopwatch.h
     src/libtp/effect_lib/CEffect.cpp
     src/libtp/effect_lib/CEffect.h
     src/libtp/effect_lib/CEffectCrossParts.cpp
@@ -347,6 +348,8 @@ add_library(libtp STATIC
     src/libtp/res/DecompressZstd.h
     src/libtp/res/Kpk.cpp
     src/libtp/res/Kpk.h
+    src/libtp/res/PieceStream.cpp
+    src/libtp/res/PieceStream.h
     src/libtp/res/ResFile.h
     src/libtp/res/ResXonAssetParam.h
     src/libtp/res/Resource.cpp
@@ -719,8 +722,12 @@ add_library(game STATIC
     src/game/CStateEventTalk.cpp
     src/game/CStateEventTalk.h
     src/game/CStateMachine.h
+    src/game/CStateLive.cpp
+    src/game/CStateLive.h
     src/game/CStateScript.cpp
     src/game/CStateScript.h
+    src/game/CStateSeekByPath.cpp
+    src/game/CStateSeekByPath.h
     src/game/CSteeringState.cpp
     src/game/CSteeringState.h
     src/game/CTask.cpp
@@ -729,6 +736,10 @@ add_library(game STATIC
     src/game/CTalkWindow.h
     src/game/CTitleTask.cpp
     src/game/CTitleTask.h
+    src/game/CameraShaker.cpp
+    src/game/CameraShaker.h
+    src/game/CameraShakes.cpp
+    src/game/CameraShakes.h
     src/game/CameraStatus.h
     src/game/CaptionTexts.cpp
     src/game/CaptionTexts.h
@@ -748,8 +759,16 @@ add_library(game STATIC
     src/game/EnemyParam.h
     src/game/EnvironmentAreas.cpp
     src/game/EnvironmentAreas.h
+    src/game/EventActors.cpp
+    src/game/EventActors.h
     src/game/EventCaptionBoardWidget.cpp
     src/game/EventCaptionBoardWidget.h
+    src/game/EventCards.cpp
+    src/game/EventCards.h
+    src/game/EventEffects.cpp
+    src/game/EventEffects.h
+    src/game/EventLights.cpp
+    src/game/EventLights.h
     src/game/EventSceneText.cpp
     src/game/EventSceneText.h
     src/game/FightCommands.cpp
@@ -785,6 +804,8 @@ add_library(game STATIC
     src/game/InfoWindow.h
     src/game/InputManager.cpp
     src/game/InputManager.h
+    src/game/ItemUse.cpp
+    src/game/ItemUse.h
     src/game/LerpParameter.h
     src/game/LevelCameras.cpp
     src/game/LevelCameras.h
@@ -795,6 +816,10 @@ add_library(game STATIC
     src/game/LookDirection.h
     src/game/MapInfoWindow.cpp
     src/game/MapInfoWindow.h
+    src/game/MapPaths.cpp
+    src/game/MapPaths.h
+    src/game/MenuParts.h
+    src/game/MenuScreen.h
     src/game/MenuInput.h
     src/game/ModelParts.cpp
     src/game/ModelParts.h
@@ -810,6 +835,8 @@ add_library(game STATIC
     src/game/ParameterSet.h
     src/game/PartPlace.cpp
     src/game/PartPlace.h
+    src/game/PathGraph.cpp
+    src/game/PathGraph.h
     src/game/PathSounds.cpp
     src/game/PathSounds.h
     src/game/PhysicalChainTables.cpp
@@ -865,6 +892,7 @@ add_library(game STATIC
     src/game/ScriptCommandsFight.cpp
     src/game/ScriptCommandsFlow.cpp
     src/game/ScriptCommandsGauges.cpp
+    src/game/ScriptCommandsMenus.cpp
     src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp
     src/game/ScriptCommandsSaving.cpp
@@ -889,6 +917,8 @@ add_library(game STATIC
     src/game/ScriptState.h
     src/game/ScriptTable.cpp
     src/game/ScriptTable.h
+    src/game/Shake.cpp
+    src/game/Shake.h
     src/game/ShopRegister.cpp
     src/game/ShopRegister.h
     src/game/SnowBonePhysicsBinder.cpp
@@ -942,6 +972,14 @@ add_library(game STATIC
     src/game/TargetTurn.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
+    src/game/SystemHome.cpp
+    src/game/SystemHome.h
+    src/game/SystemHomeScreen.cpp
+    src/game/SystemHomeScreen.h
+    src/game/SystemShort.cpp
+    src/game/SystemShort.h
+    src/game/SystemShortScreen.cpp
+    src/game/SystemShortScreen.h
     src/game/TaskSound.cpp
     src/game/TaskSound.h
     src/game/TextCalls.cpp
@@ -966,6 +1004,8 @@ add_library(game STATIC
     src/game/TitleSceneView.h
     src/game/TitleScreen.cpp
     src/game/TitleScreen.h
+    src/game/UIManager.cpp
+    src/game/UIManager.h
     src/game/UiFont.h
     src/game/VariableGauge.cpp
     src/game/VariableGauge.h

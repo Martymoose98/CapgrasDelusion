@@ -116,12 +116,41 @@ CbSpotLight SceneSpotLight::MakeConeConstants(const SpotLightDescription& Descri
     return Constants;
 }
 
-template <typename Constants>
-static rhi::RefPtr<rhi::ConstantBufferView> CreateConstants(rhi::Device& Device, const Constants& Values)
+/** @brief In 0x14084FBE0 (read). */
+void SceneSpotLight::WriteConstants(void) noexcept
 {
-    const rhi::RefPtr<rhi::Buffer> Buffer = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(Values), 1, &Values });
+    CbLightColor Color;
+    std::transform(std::begin(m_Description.m_Color), std::end(m_Description.m_Color), Color.m_Color,
+                   [this](float Channel) { return rs::ToLinear(Channel) * m_Description.m_Intensity; });
 
-    return Buffer ? Device.CreateConstantBufferView(*Buffer, 0) : rhi::RefPtr<rhi::ConstantBufferView>();
+    CbSpotLightShadow Shadow;
+    Shadow.m_WorldToMap = MakeShadowMatrix(m_Description);
+    Shadow.m_Direction[0] = m_Description.m_Direction.m_X;
+    Shadow.m_Direction[1] = m_Description.m_Direction.m_Y;
+    Shadow.m_Direction[2] = m_Description.m_Direction.m_Z;
+    Shadow.m_NormalOffsetScale = m_Description.m_NormalOffsetScale;
+    Shadow.m_SlopeScaleBias = m_Description.m_SlopeScaleBias;
+    Shadow.m_ConstantBias = m_Description.m_ConstantBias;
+    Shadow.m_CameraBias = m_Description.m_CameraBias;
+
+    m_Position = m_PositionBuffer.Write(m_Version, MakePositionConstants(m_Description));
+    m_Color = m_ColorBuffer.Write(m_Version, Color);
+    m_Cone = m_ConeBuffer.Write(m_Version, MakeConeConstants(m_Description));
+    m_Shadow = m_ShadowBuffer.Write(m_Version, Shadow);
+    m_Version = (m_Version + 1) % PassConstants<CbSpotLight>::kFramesInFlight;
+}
+
+void SceneSpotLight::Update(const SpotLightDescription& Description) noexcept
+{
+    if (Description == m_Description)
+    {
+        return;
+    }
+
+    const uint32_t MapSize = m_Description.m_MapSize;
+    m_Description = Description;
+    m_Description.m_MapSize = MapSize;
+    WriteConstants();
 }
 
 bool SceneSpotLight::Initialize(rhi::Device& Device, const SpotLightDescription& Description)
@@ -130,26 +159,6 @@ bool SceneSpotLight::Initialize(rhi::Device& Device, const SpotLightDescription&
 
     m_Description = Description;
 
-    // In 0x14084FBE0 (read). The fourth, a falloff, no shader reads.
-    float Color[4] = {};
-    std::transform(std::begin(Description.m_Color), std::end(Description.m_Color), Color,
-                   [&Description](float Channel) { return rs::ToLinear(Channel) * Description.m_Intensity; });
-
-    CbSpotLightShadow Shadow;
-    Shadow.m_WorldToMap = MakeShadowMatrix(Description);
-    Shadow.m_Direction[0] = Description.m_Direction.m_X;
-    Shadow.m_Direction[1] = Description.m_Direction.m_Y;
-    Shadow.m_Direction[2] = Description.m_Direction.m_Z;
-    Shadow.m_NormalOffsetScale = Description.m_NormalOffsetScale;
-    Shadow.m_SlopeScaleBias = Description.m_SlopeScaleBias;
-    Shadow.m_ConstantBias = Description.m_ConstantBias;
-    Shadow.m_CameraBias = Description.m_CameraBias;
-
-    m_Position = CreateConstants(Device, MakePositionConstants(Description));
-    m_Color = CreateConstants(Device, Color);
-    m_Cone = CreateConstants(Device, MakeConeConstants(Description));
-    m_Shadow = CreateConstants(Device, Shadow);
-
     rhi::TextureDesc Desc;
     Desc.m_Flags = rhi::TextureFlag_ShaderResource | rhi::TextureFlag_DepthStencil;
     Desc.m_Width = Description.m_MapSize;
@@ -157,11 +166,13 @@ bool SceneSpotLight::Initialize(rhi::Device& Device, const SpotLightDescription&
     Desc.m_Format = kFormat;
     const rhi::RefPtr<rhi::Texture> Map = Device.CreateTexture("SpotLightShadowMap", Desc);
 
-    if (!m_Position || !m_Color || !m_Cone || !m_Shadow || !Map)
+    if (!Map || !m_PositionBuffer.Initialize(Device) || !m_ColorBuffer.Initialize(Device) || !m_ConeBuffer.Initialize(Device) ||
+        !m_ShadowBuffer.Initialize(Device))
     {
         return false;
     }
 
+    WriteConstants();
     m_Map = Device.CreateTextureView(*Map);
     m_MapTarget = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({}, Device.CreateDepthStencilView(*Map)));
 

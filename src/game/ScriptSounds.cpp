@@ -1,15 +1,9 @@
 #include "game/ScriptSounds.h"
 
 #include <algorithm>
-#include <cctype>
 
 #include "capgras/Log.h"
-#include "game/AssetManager.h"
-#include "libtp/res/ResFile.h"
-#include "libtp/res/ResourcePack.h"
-
-static constexpr const char* kPathPack = "snow/path/ai_path_all"; // up to three files for each level
-static constexpr const char* kSoundPathEnding = "_ai_path002.scrl";
+#include "game/MapPaths.h"
 
 ScriptSounds& ScriptSounds::GetInstance(void)
 {
@@ -18,50 +12,19 @@ ScriptSounds& ScriptSounds::GetInstance(void)
     return s_Instance;
 }
 
-// ---- Files and maps --------------------------------------------------------------------------------------------------------------
-
-void ScriptSounds::LoadFiles(void)
-{
-    if (!m_PathFiles)
-    {
-        m_PathFiles = AssetManager::GetInstance().Load(AssetManager::Owner::Always, kPathPack);
-    }
-}
-
-bool ScriptSounds::IsLoading(void) const noexcept
-{
-    return m_PathFiles && m_PathFiles->IsLoading();
-}
-
-void ScriptSounds::Finalize(void) noexcept
-{
-    m_PathFiles.Reset();
-}
-
-void ScriptSounds::BeginMap(std::string Level)
-{
-    std::transform(Level.begin(), Level.end(), Level.begin(), [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
-
-    const std::string Name = Level + kSoundPathEnding;
-    const auto* const pFile = m_PathFiles && m_PathFiles->IsReady()
-                                  ? dynamic_cast<const tp::res::ResFile*>(m_PathFiles->Find(tp::fnd::HashTextPtr(Name.c_str())))
-                                  : nullptr;
-
-    m_Paths = pFile != nullptr ? PathGraph::Read(pFile->GetHeader()) : PathGraph();
-}
+// ---- Maps ------------------------------------------------------------------------------------------------------------------------
 
 void ScriptSounds::EndMap(void)
 {
     m_Slots = {};
     m_PathSounds.clear();
-    m_Paths = {};
 }
 
 void ScriptSounds::Update(const tp::K_MATH::CVector& Listener)
 {
     for (PathSound& Sound : m_PathSounds)
     {
-        Sound.Update(m_Paths, Listener);
+        Sound.Update(MapPaths::GetInstance().Get(MapPaths::Net::Sounds), Listener);
     }
 }
 
@@ -122,7 +85,7 @@ bool ScriptSounds::StartPathSound(int32_t Line, uint32_t FirstNumber, int32_t Co
 {
     static constexpr int32_t kMostEmitters = 3; // the room that retail has; one script asks for 31
 
-    if (!m_Paths.HasLine(Line) || Count <= 0)
+    if (!MapPaths::GetInstance().Get(MapPaths::Net::Sounds).HasLine(Line) || Count <= 0)
     {
         capgras::Log("the level has no line %d for sound %u", Line, FirstNumber);
         return false;

@@ -685,6 +685,15 @@ struct CameraAnglePitch : CameraLayer
     uint8_t m_bInWorld; // else from where the body looks
 };
 
+/** @brief Shakes the camera by the name of a row. 0x14067A950 (read). */
+struct ShakeCamera
+{
+    static constexpr uint32_t kType = 188;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Name;
+};
+
 static_assert(offsetof(CameraLayer, m_Back) == 28 && sizeof(CameraLayer) == 48);
 
 /** @brief Raises one of many flags. 0x14067C380 and 0x14069AAB0 (read). */

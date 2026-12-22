@@ -2,22 +2,30 @@
  * @brief Checks of what is said over a map, without game files: the order of the radio, how long its lines stay, the tags of the texts.
  * Ours: the texts in here are written for the test. A failed check prints its line; the exit code is the number of failures.
  */
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "game/ButtonSigns.h"
+#include "game/CItemDatabase.h"
+#include "game/CPlayerParam.h"
+#include "game/CScriptMan.h"
 #include "game/CCaptionText.h"
 #include "game/CaptionTexts.h"
 #include "game/GameProgress.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
+#include "game/ItemUse.h"
+#include "game/MenuScreen.h"
 #include "game/RadioPlayer.h"
 #include "game/RadioTexts.h"
 #include "game/RadioWindow.h"
@@ -25,13 +33,18 @@
 #include "game/ScriptCommands.h"
 #include "game/ScriptManager.h"
 #include "game/ShopRegister.h"
+#include "game/SystemHome.h"
+#include "game/SystemShort.h"
 #include "game/TalkPages.h"
 #include "game/TalkPlayer.h"
 #include "game/TalkTexts.h"
 #include "game/TextTable.h"
 #include "game/TextTags.h"
+#include "game/UIManager.h"
 #include "game/VariableGauge.h"
 #include "game/ViewCone.h"
+#include "game/WeaponSpec.h"
+#include "libtp/fwk/GameLoopTaskManager.h"
 
 static int32_t s_Failures = 0;
 
@@ -584,6 +597,12 @@ static void TestCaptions(void)
     CCaptionText Clock(View, Texts);
     CHECK(Texts.Read(kTexts) && Texts.Find(7)->m_Sentences.size() == 3);
 
+    // The files of scenes say the place only in the first row.
+    CaptionTexts OfScene;
+    CHECK(OfScene.Read("0\t2\t26\t1\t1\t2\t1\t2\t\t\t\tOne\r\n\t\t\t\t3\t4\t3\t5\t\t\t\tTwo\r\n"));
+    const std::vector<CaptionSentence>& Said = OfScene.GetFirst()->m_Sentences;
+    CHECK(Said.size() == 2 && Said[1].m_Place == CaptionSentence::Place::Board && Said[1].m_Ends[1] == 5.0f && Said[1].m_Text == "Two");
+
     // What has happened at the end of a time, in quarters of a second.
     static constexpr float kStep = 0.25f;
     const auto RunTo = [&](float& Now, float End)
@@ -734,6 +753,302 @@ static void TestView(void)
     CHECK(!View.Contains(Head, { 1.0f, 2.0f, 1.0f }) && !View.Contains(Head, { 1.0f, 5.0f, 3.0f }));
 }
 
+/** @brief A file of three things, made up: one that heals half, one that is there once, and one that does something not built. */
+static void TestItems(void)
+{
+    static constexpr int32_t kHead[] = { 0x445449, 20091028, 32, 0, 3, 0, 0, 0 };
+    static constexpr ItemRecord kRecords[] = {
+        { 5, ItemRecord::Flag_Usable, 0, 1, 2, 10, 100, 1, { { ItemEffect::Kind::LifePercent, 50.0f } } },
+        { 6, 0x20, 0, 1, 2, -1, -1, 0, {} },
+        { 7, ItemRecord::Flag_Usable, 0, 1, 2, 10, 100, 2, { { ItemEffect::Kind::Attack, 200.0f }, { ItemEffect::Kind::Seconds, 30.0f } } },
+    };
+    std::vector<uint8_t> Bytes(sizeof(kHead) + sizeof(kRecords));
+    memcpy(Bytes.data(), kHead, sizeof(kHead));
+    memcpy(Bytes.data() + sizeof(kHead), kRecords, sizeof(kRecords));
+
+    CItemDatabase& Items = CItemDatabase::GetInstance();
+    CHECK(!Items.Load(std::span(Bytes).first(Bytes.size() - 1)) && Items.Find(5) == nullptr);
+    CHECK(Items.Load(Bytes) && Items.Find(5) != nullptr && Items.Find(4) == nullptr);
+    CHECK(Items.Find(5)->GetMostCount() == 10 && Items.Find(6)->GetMostCount() == 1);
+    CHECK(Items.Find(7)->GetEffectKinds() == 0x44 && Items.Find(7)->GetEffect(ItemEffect::Kind::Seconds) == 30.0f);
+    CHECK(Items.Find(7)->GetEffect(ItemEffect::Kind::Life) == 0.0f && !ItemUse::IsUsable(*Items.Find(6)));
+
+    // It heals only who is hurt, and then there is one less.
+    GameProgress& Progress = GameProgress::GetInstance();
+    CPlayerParam& Player = CPlayerParam::Get(0);
+    Player.SetMaxLife(100);
+    Player.SetLife(20);
+    CHECK(!ItemUse::Use(5));
+    Progress.SetItemCount(5, 3);
+    Progress.SetItemCount(7, 1);
+    CHECK(ItemUse::Use(5) && Player.GetLife() == 70 && Progress.GetItemCount(5) == 2);
+    CHECK(ItemUse::Use(5) && Player.GetLife() == 100 && Progress.GetItemCount(5) == 1);
+    CHECK(!ItemUse::Use(5) && Progress.GetItemCount(5) == 1 && !ItemUse::Use(7) && Progress.GetItemCount(7) == 1);
+
+    Progress.SetItemCount(5, 0);
+    Progress.SetItemCount(7, 0);
+    Items.Clear();
+}
+
+/** @brief A menu that is there at once, and over when it is told so. */
+class FakeMenu final : public MenuScreen
+{
+public:
+    bool IsReady(void) const noexcept override { return m_bIsThere; }
+    bool IsDone(void) const noexcept override { return m_bIsDone; }
+    bool IsClosed(void) const noexcept override { return !m_bIsThere; }
+
+    bool OnInitialize(State /*Next*/) override
+    {
+        m_bIsThere = true;
+        ++m_OpenCount;
+
+        return true;
+    }
+
+    bool OnFinalize(void) override
+    {
+        m_bIsThere = false;
+
+        return true;
+    }
+
+    bool m_bIsThere = false;
+    bool m_bIsDone = false;
+    int32_t m_OpenCount = 0;
+};
+
+/** @brief Menus by their number: one opens once, and one that nobody has holds nobody up. */
+static void TestMenus(void)
+{
+    using Menu = UIManager::Menu;
+
+    UIManager& Menus = UIManager::GetInstance();
+    tp::fwk::GameLoopTaskManager& Tasks = tp::fwk::GameLoopTaskManager::GetInstance();
+    static FakeMenu s_Home; // it has to stay
+
+    Menus.Open(Menu::Book);
+    CHECK(!Menus.IsOpen(Menu::Book) && Menus.IsReady(Menu::Book) && Menus.IsDone(Menu::Book) && !Menus.IsAnyOpen());
+
+    Menus.Register(Menu::Home, s_Home);
+    CHECK(!Menus.IsOpen(Menu::Home) && !Menus.IsReady(Menu::Home) && Menus.CanPlayerOpen());
+    Menus.Open(Menu::Home);
+    Menus.Open(Menu::Home);
+    CHECK(Menus.IsOpen(Menu::Home) && Menus.IsAnyOpen() && !Menus.CanPlayerOpen());
+
+    Tasks.SystemUpdate();
+    Tasks.SystemUpdate();
+    CHECK(s_Home.m_OpenCount == 1 && Menus.IsReady(Menu::Home) && !Menus.IsDone(Menu::Home));
+
+    // It is open until nothing of it is left.
+    Menus.Close(Menu::Home);
+    CHECK(Menus.IsOpen(Menu::Home));
+    Tasks.SystemUpdate();
+    Tasks.SystemUpdate();
+    CHECK(!Menus.IsOpen(Menu::Home) && Menus.CanPlayerOpen());
+
+    // The scripts' switches.
+    static constexpr UIManager::Switch kOne = UIManager::Switch::Book;
+    ScriptManager Machine;
+    const auto Run = [&Machine](std::string_view Script)
+    { return Machine.RunChunk({ reinterpret_cast<const uint8_t*>(Script.data()), Script.size() }, "menus"); };
+
+    CHECK(Machine.Open());
+    Machine.Register(GetMenuCommands());
+    CHECK(Run("_SnowMenuDisactive(4) _SystemMenuDisactive()") && !Menus.IsAllowed(kOne));
+    CHECK(Menus.IsAllowed(UIManager::Switch::Magic) && !Menus.CanPlayerOpen());
+    CHECK(Run("_SnowMenuActive(4) _SystemMenuActive()") && Menus.IsAllowed(kOne) && Menus.CanPlayerOpen());
+}
+
+/** @brief A home menu that is there and gone at once, and writes down its sounds. */
+class FakeHome final : public SystemHomeView
+{
+public:
+    void Open(void) override { m_bIsShown = m_bHasPage = true; }
+    void HidePage(void) override { m_bHasPage = false; }
+    void Close(void) override { m_bIsShown = false; }
+    bool IsOpened(void) const override { return m_bIsShown; }
+    bool IsGone(void) const override { return !m_bIsShown; }
+    void SetButtonLook(HomeButton Button, HomeLook Look) override { m_Looks[static_cast<size_t>(Button)] = Look; }
+    std::optional<HomeButton> FindButtonAt(float X, float /*Y*/) const override
+    {
+        return X > 0.5f ? std::optional(HomeButton::Right) : std::nullopt;
+    }
+
+    void PlaySe(HomeSound Sound) override { m_LastSound = Sound; }
+
+    bool m_bIsShown = false;
+    bool m_bHasPage = false;
+    std::array<HomeLook, 4> m_Looks = {};
+    HomeSound m_LastSound = HomeSound::Close;
+};
+
+/** @brief The home menu: a direction opens what is there, if it may be opened. */
+static void TestHome(void)
+{
+    using Home = SystemHomeRootSequence;
+
+    MenuInput None;
+    None.m_bIsActive = true;
+    MenuInput Up = None;
+    Up.m_PadUp = BUTTON_PRESSED;
+    MenuInput Down = None;
+    Down.m_KeyBack = BUTTON_PRESSED;
+    MenuInput Back = None;
+    Back.m_KeyCancel = BUTTON_PRESSED;
+    MenuInput Click = None;
+    Click.m_MouseLeft = BUTTON_PRESSED;
+    Click.m_MouseX = 0.7f;
+
+    // Without the book there are things and weapons, with it magic and the book; without a thing that can be used that button is dark.
+    const Home::Offers Early = Home::MakeOffers(false, false);
+    CHECK(Early[0].m_Entry == HomeEntry::Items && !Early[0].m_bCanUse && Early[3].m_Entry == HomeEntry::Weapons && Early[3].m_bCanUse);
+    CHECK(Home::MakeOffers(false, true)[0].m_bCanUse && Home::MakeOffers(true, false)[3].m_Entry == HomeEntry::Book);
+    UIManager::GetInstance().SetAllowed(UIManager::Switch::Book, false);
+    CHECK(!Home::MakeOffers(true, false)[3].m_bCanUse && Home::MakeOffers(true, false)[0].m_Entry == HomeEntry::Magic);
+    UIManager::GetInstance().SetAllowed(UIManager::Switch::Book, true);
+
+    FakeHome View;
+    Home Menu(View);
+    Menu.Start(Early);
+    CHECK(View.m_Looks[0] == HomeLook::Refused && View.m_Looks[3] == HomeLook::Normal && !Menu.IsListening());
+    Menu.Update(None);
+    Menu.Update(Up);
+    CHECK(Menu.IsListening() && View.m_LastSound == HomeSound::Refused && !Menu.GetChoice());
+    Menu.Update(Down);
+    Menu.Update(None);
+    CHECK(Menu.IsBehind() && View.m_LastSound == HomeSound::Choose && Menu.GetChoice() == HomeEntry::Weapons);
+
+    // Behind the list it is the background, and closes when that is over.
+    Menu.Update(Up);
+    CHECK(Menu.IsBehind() && !Menu.IsDone() && View.m_bIsShown && !View.m_bHasPage);
+    Menu.GoOn();
+    Menu.Update(None);
+    CHECK(Menu.IsDone() && !View.m_bIsShown);
+
+    Menu.Start(Early);
+    Menu.Update(None);
+    Menu.Update(Back);
+    Menu.Update(None);
+    CHECK(Menu.IsDone() && !Menu.GetChoice() && View.m_LastSound == HomeSound::Close);
+
+    Menu.Start(Early);
+    Menu.Update(None);
+    Menu.Update(Click);
+    Menu.Update(None);
+    CHECK(Menu.IsDone() && Menu.GetChoice() == HomeEntry::Orders);
+}
+
+/** @brief A list that is there and gone at once; the thing with the number 9 does nothing. */
+class FakeList final : public SystemShortView
+{
+public:
+    void Open(void) override { m_bIsShown = true; }
+    void Close(void) override { m_bIsShown = false; }
+    bool IsOpened(void) const override { return m_bIsShown; }
+    bool IsGone(void) const override { return !m_bIsShown; }
+    void ShowRows(std::span<const QuickRow>, int32_t First) override { m_First = First; }
+    void ShowCursor(int32_t Place, const QuickRow& Row) override { m_Shown = { Place, Row.m_Number }; }
+    int32_t FindPlaceAt(float X, float) const override { return X > 0.5f ? 4 : -1; }
+    void PlaySe(QuickSound) override {}
+
+    bool Take(const QuickRow& Row) override
+    {
+        m_Taken = Row.m_Number != 9 ? Row.m_Number : m_Taken;
+
+        return Row.m_Number != 9;
+    }
+
+    bool m_bIsShown = false;
+    int32_t m_First = -1;
+    std::pair<int32_t, int32_t> m_Shown = { -1, -1 }; // the place and the number
+    int32_t m_Taken = -1;
+};
+
+/** @brief The quick menu: twelve rows, of which ten are seen. */
+static void TestQuickMenu(void)
+{
+    MenuInput None;
+    None.m_bIsActive = true;
+    MenuInput Down = None;
+    Down.m_PadDown = BUTTON_PRESSED | BUTTON_HELD;
+    MenuInput Held = None;
+    Held.m_PadDown = BUTTON_HELD;
+    MenuInput Up = None;
+    Up.m_KeyUp = BUTTON_PRESSED;
+    MenuInput Decide = None;
+    Decide.m_KeyDecide = BUTTON_PRESSED;
+
+    std::vector<QuickRow> Rows;
+
+    for (int32_t Row = 0; Row < 12; ++Row)
+    {
+        Rows.push_back({ Row, Row == 8 });
+    }
+
+    FakeList View;
+    SystemShortRootSequence Menu(View);
+    Menu.Start(Rows);
+    CHECK(View.m_Shown == std::pair(8, 8) && View.m_First == 0 && !Menu.IsListening());
+    Menu.Update(None, kFrame);
+    Menu.Update(Down, kFrame);
+    CHECK(Menu.IsListening() && View.m_Shown == std::pair(9, 9) && View.m_First == 0);
+
+    // What does nothing is refused, and the list stays.
+    Menu.Update(Decide, kFrame);
+    CHECK(View.m_Taken == -1 && Menu.IsListening());
+
+    // It goes on where the ten end, and from the last one to the first.
+    Menu.Update(Down, kFrame);
+    CHECK(View.m_Shown == std::pair(9, 10) && View.m_First == 1);
+    Menu.Update(Down, kFrame);
+    Menu.Update(Down, kFrame);
+    CHECK(View.m_Shown == std::pair(0, 0) && View.m_First == 0);
+    Menu.Update(Up, kFrame);
+    CHECK(View.m_Shown == std::pair(9, 11) && View.m_First == 2);
+
+    // A button that is held steps again, but not at once.
+    Menu.Update(Down, kFrame);
+    Menu.Update(Held, kFrame);
+    CHECK(Menu.GetCursor() == 0);
+
+    for (int32_t Frame = 0; Frame < 64; ++Frame)
+    {
+        Menu.Update(Held, kFrame);
+    }
+
+    CHECK(Menu.GetCursor() > 4 && Menu.GetCursor() < 10);
+
+    // The pointer takes the row under it, and a click uses it.
+    MenuInput Click = None;
+    Click.m_bHasMouseMoved = true;
+    Click.m_MouseX = 0.7f;
+    Click.m_MouseLeft = BUTTON_PRESSED;
+    Menu.Update(Click, kFrame);
+    Menu.Update(None, kFrame);
+    CHECK(View.m_Taken == View.m_First + 4 && Menu.IsDone());
+
+    // Without a row it closes by itself.
+    Menu.Start({});
+    Menu.Update(None, kFrame);
+    Menu.Update(None, kFrame);
+    Menu.Update(None, kFrame);
+    CHECK(Menu.IsDone());
+
+    static_assert(snow::GetWeightClass(snow::WeaponKind::Sword, 25) == 5 && snow::GetWeightClass(snow::WeaponKind::Sword, 36) == 0);
+    static_assert(snow::GetWeightClass(snow::WeaponKind::LargeSword, 26) == 3 && snow::GetWeightClass(snow::WeaponKind::Spear, 99) == 1);
+
+    // The game stands still until the last menu lets go.
+    CScriptMan& Scripts = CScriptMan::GetInstance();
+    const uint32_t Before = Scripts.GetPause();
+    UIManager::GetInstance().HoldGame(true);
+    UIManager::GetInstance().HoldGame(true);
+    UIManager::GetInstance().HoldGame(false);
+    CHECK((Scripts.GetPause() & 3) == 3);
+    UIManager::GetInstance().HoldGame(false);
+    CHECK(Scripts.GetPause() == Before);
+}
+
 int main(void)
 {
     TestTexts();
@@ -750,6 +1065,10 @@ int main(void)
     TestGauge();
     TestTutorials();
     TestShops();
+    TestItems();
+    TestMenus();
+    TestHome();
+    TestQuickMenu();
     TestSigns();
     TestView();
 

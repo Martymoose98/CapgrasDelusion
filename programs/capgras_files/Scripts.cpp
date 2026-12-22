@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "game/ActionTargets.h"
+#include "game/CEventMan.h"
 #include "game/CScriptMan.h"
 #include "game/GameProgress.h"
 #include "game/ScreenFade.h"
@@ -113,6 +114,7 @@ public:
     {
         GameProgress::GetInstance().StartNewGame();
         ScreenFade::GetInstance() = {};
+        CEventMan::GetInstance().SetOff(); // nobody here loads a scene, and the scripts would wait for it
         m_Scripts.SetNextPhase(m_Name.c_str(), kEntrance);
         m_Scripts.SetPause(0);
         m_Frame = {};

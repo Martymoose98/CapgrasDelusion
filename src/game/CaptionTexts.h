@@ -51,6 +51,9 @@ public:
     /** @brief Null for a number that is not there. */
     const CaptionRecord* Find(int32_t Number) const noexcept;
 
+    /** @brief The one with the lowest number, or null: the file of a scene has only that. 0x1400B82D0 (read). */
+    const CaptionRecord* GetFirst(void) const noexcept { return m_Records.empty() ? nullptr : &m_Records.begin()->second; }
+
 private:
     std::map<int32_t, CaptionRecord> m_Records;
 };

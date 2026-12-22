@@ -1,6 +1,7 @@
 #include "game/CLightMan.h"
 
 #include <algorithm>
+#include <utility>
 
 CLightMan& CLightMan::GetInstance(void)
 {
@@ -42,6 +43,15 @@ void CLightMan::AddBounced(const PointLight& Light)
     ClampColor(m_BouncedPointLights.emplace_back(Light).m_Color);
 }
 
+void CLightMan::SetSceneLights(std::vector<PointLight> Points, std::vector<SpotLight> Spots)
+{
+    m_ScenePointLights = std::move(Points);
+    m_SceneSpotLights = std::move(Spots);
+
+    std::ranges::for_each(m_ScenePointLights, [](PointLight& Light) { ClampColor(Light.m_Color); });
+    std::ranges::for_each(m_SceneSpotLights, [](SpotLight& Light) { ClampColor(Light.m_Color); });
+}
+
 void CLightMan::SetGroupOn(uint8_t Group, bool IsOn) noexcept
 {
     const uint16_t Bit = static_cast<uint16_t>(1u << Group);
@@ -54,5 +64,6 @@ void CLightMan::Clear(void) noexcept
     m_SpotLights.clear();
     m_RectangleLights.clear();
     m_BouncedPointLights.clear();
+    SetSceneLights({}, {});
     m_GroupsOn = 0;
 }
