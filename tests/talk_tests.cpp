@@ -1275,7 +1275,7 @@ static void TestHomeWithoutFocus(void)
     CHECK(Menus.IsOpen(Menu::LargeMap) && Game.IsPlayersMenuOpen());
     Menus.Close(Menu::LargeMap);
 
-    CScriptMan::GetInstance().SetPause(CScriptMan::Pause_Players | CScriptMan::Pause_Others);
+    CScriptMan::GetInstance().SetPause(CScriptMan::Pause_Actors | CScriptMan::Pause_Fight);
     CHECK(!Game.IsPlayersMenuOpen());
     CScriptMan::GetInstance().SetPause(0);
 }

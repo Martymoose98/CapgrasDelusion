@@ -109,8 +109,8 @@ public:
     /** @brief What a pause stops, as far as it is known; the whole number is at 0x14435AF84. */
     enum Pause : uint32_t
     {
-        Pause_Players = 0x01, // asked for in 0x14014B4D7 and 0x1406BCB40
-        Pause_Others = 0x02,  // in 0x14014BED7: everybody else
+        Pause_Actors = 0x1, // all of them but the player: 0x14014B490. Then nobody moves either, the player included: 0x14014D890
+        Pause_Fight = 0x2,  // the player, the actors, their hits and how they move: 0x14070DCB6 in CGameTask::Update
         Pause_Scripts = 0x10,
         Pause_Timers = 0x20, // of the scripts, _Wait among them
     };

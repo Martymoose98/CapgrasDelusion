@@ -14,11 +14,6 @@ using MotionNumber = CActorVehicle::MotionNumber;
 static constexpr int32_t kDamagePriority = 4; // 0x1401FA1D0
 static constexpr int32_t kDeadPriority = 9;   // 0x1401FA840
 
-static float Draw(float Least, float Most) noexcept
-{
-    return Least + (Most - Least) * static_cast<float>(GetCaviaRandom()) / static_cast<float>(kHighestCaviaRandom);
-}
-
 /** @brief Where a hit came from, seen from who was hit. 0x1400E07A0 (read). */
 enum class HitSide : uint8_t
 {
@@ -78,7 +73,7 @@ void CStateDamage_Human::Flinch(CActorVehicle& Who)
 
     // By the side the hit came from. From behind there is one motion, from the others there are two.
     const bool IsMiddle = Who.HasHitFlag(Flag::Middle) || Who.HasHitFlag(Flag::Heavy);
-    const float Speed = IsMiddle ? Draw(1.5f, 1.8f) : Draw(2.0f, 2.5f);
+    const float Speed = IsMiddle ? DrawBetween(1.5f, 1.8f) : DrawBetween(2.0f, 2.5f);
     const int32_t Second = GetCaviaRandom() & 1;
     MotionNumber Motion = IsMiddle ? MotionNumber::DamageMiddleBehind : MotionNumber::DamageSmallBehind;
 
@@ -117,9 +112,9 @@ static float DrawLieSeconds(float Share) noexcept
         return Share >= To ? Low : Share <= kFrom ? High : (Share - kFrom) / (To - kFrom) * (High - Low) + Low;
     };
     const snow::DifficultParam& Difficulty = snow::GameDifficult::GetInstance().Get();
-    const float Seconds = Rise(kTo, kLeast, kMost) + Draw(0.0f, Rise(kExtraTo, 0.0f, kMostExtra));
+    const float Seconds = Rise(kTo, kLeast, kMost) + DrawBetween(0.0f, Rise(kExtraTo, 0.0f, kMostExtra));
 
-    return Seconds * Draw(Difficulty.m_LieLeast, Difficulty.m_LieMost);
+    return Seconds * DrawBetween(Difficulty.m_LieLeast, Difficulty.m_LieMost);
 }
 
 void CStateDamage_Human::Fall(CActorVehicle& Who)
@@ -185,12 +180,12 @@ bool CStateDamage_Human::Execute(CActorVehicle& Who, float Seconds)
 }
 
 CStateDead_Human::CStateDead_Human(const CActorVehicle& Who)
-    : CState(kDeadPriority), m_bWasLying(Who.IsLying()), m_WaitSeconds(Draw(0.8f, 1.2f))
+    : CState(kDeadPriority), m_bWasLying(Who.IsLying()), m_WaitSeconds(DrawBetween(0.8f, 1.2f))
 {}
 
 void CStateDead_Human::Enter(CActorVehicle& Who)
 {
-    const float Speed = Draw(0.8f, 1.2f);
+    const float Speed = DrawBetween(0.8f, 1.2f);
     const auto Second = GetCaviaRandom() & 1;
 
     // Whoever lies on the ground dies there (inferred: which of its two pairs retail takes comes from a number that was not followed).
