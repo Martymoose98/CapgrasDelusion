@@ -33,7 +33,7 @@ public:
     void Stop(ShakeLayer Layer, float Seconds) noexcept; // 0x14034A410 (read)
     void StopAll(void) noexcept;                         // 0x14034A380 (read)
 
-    /** @brief The player's option. 0x1411FE05C; that a new save has it on is inferred. */
+    /** @brief The player's option. 0x1411FE05C; a new save has it on (0x1403B3110, read). */
     void SetEnabled(bool Value) noexcept { m_bIsEnabled = Value; }
 
     /** @brief One frame: moves and turns the matrix of the picture. 0x140348440 (measured in retail's code). */

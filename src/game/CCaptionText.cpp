@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "capgras/Log.h"
+#include "game/SystemSettings.h"
 #include "game/TaskSound.h"
 #include "game/TextTags.h"
 
@@ -238,8 +239,12 @@ void ScriptCaptions::OpenCaption(CaptionSentence::Place Place, const std::string
 {
     if (Place == CaptionSentence::Place::Board)
     {
-        // Retail also asks the player's setting for subtitles here (0x1411FDFFC, read).
-        m_Board.SetText(ExpandTextTags(Text));
+        // 0x1411FDFFC (read).
+        if (SystemSettings::GetInstance().HasSubtitles())
+        {
+            m_Board.SetText(ExpandTextTags(Text));
+        }
+
         return;
     }
 

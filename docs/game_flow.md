@@ -127,7 +127,7 @@ six points on its way, so that nobody has to fight all of it again.
 Built: the two scripts run as they are, with the title, the difficulty, a new game, the maps one after the other, and the way back to the
 title. The question for the name takes what is typed, also what Windows' own input methods write; the game's window for those and
 Steam's keyboard for pads are not built. Saving at a mail box and "Continue" work, without the places for travelling and the save of
-ending D. The options are not built and lead back to the title. The loading screen always has Yona, whoever goes with the player, and not
+ending D. The loading screen always has Yona, whoever goes with the player, and not
 the one that the new ending has for itself.
 
 Checked by playing it with written-down keys (measured): from the title's menu over "New Game" and the difficulty into the first map of the

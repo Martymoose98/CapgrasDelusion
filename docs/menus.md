@@ -22,8 +22,8 @@ the type information.
 | 10 | `LargeMapRootSequence` | the map of the place | yes, but for some signs |
 | 11 | `DebolMapRootSequence` | the map of the world | - |
 | 12 | `NameInputRootSequence` | the player's name | yes |
-| 13 | `OptionMenuRootSequence` | options | - |
-| 14 | `GameOverRootSequence` | game over | - |
+| 13 | `OptionMenuRootSequence` | options | begun: it works, but its picture is not right |
+| 14 | `GameOverRootSequence` | game over | yes |
 | 15 | `WarpRootSequence` | travel | - |
 | 16, 17, 18 | `ResurrectMagicSequence`, `LostSaveDataSequence`, `ResurrectSaveDataSequence` | parts of the last endings | - |
 | 19 | `QuickMagicEditSequence` | magic on the buttons | - |
@@ -43,7 +43,7 @@ Four buttons in a cross. No cursor goes from one to the other: a direction opens
 | | Without the book | With it | Switch |
 |---|---|---|---|
 | up | things | magic | 1, 3 |
-| left | options | options | - |
+| left | options | options | yes |
 | right | orders | orders | 5 |
 | down | weapons | book | 2, 4 |
 
@@ -147,3 +147,38 @@ left. It takes the price and up to three materials of the next level, and only a
 
 Not built: the pictures of the kinds of things, the bar beside the list, the colour of a value that goes down, the window that says that a
 weapon is better now, and the two other buttons for the count.
+
+## The options (13)
+
+`OptionMenuRootSequence` (vtable 0x140BE4540, core 0x140496820, read) has two looks. The title opens it as a part of the game of its own
+(`_StartOption`, 0x140709150), white on the dark; the home opens it over the map, black on the pages of the book.
+
+**The lists are data.** `ui/menu_param/ui_option_setting_param` has a file for each page with its rows: the numbers of the name and of the
+line that explains it, what kind of row it is (an empty line, a button, a value, a bar) and whether it depends on the one above
+(`src/game/OptionList.h`). Which file a page takes depends on how far the player has come (0x14048CB70, read). In front of the title's there
+is one list more, with the difficulty.
+
+| Page | What it has | Where in the save's settings |
+|---|---|---|
+| language | voices, texts, subtitles, keyboard | +74 to +80 |
+| game | vibration, what lies over the map, playing in the background, dashing by itself, the button to decide | +84 to +8E, +154, +16F |
+| camera | directions, distances, speeds, shaking, the stick | +A0 to +DD, +16D, +16E |
+| screen | brightness, window, graphics | +E0 to +FC |
+| sound | four volumes, speakers, sound in the background, other music | +10C to +121 |
+| automatic fighting | on or off, and what it does; in the easiest game only | +122, +170 to +175 |
+| controls | layouts of the pad, the player's own keys | +123 to +14D |
+| others | all defaults; from the home also loading and the way to the title; the end | - |
+
+**How it works** (`src/game/OptionMenu.h`). All changes are made in a copy of the settings. "Apply" takes over the page and saves; who
+leaves a changed page is asked. The volumes are heard while the bar moves, and go back with "no". Voices and texts can only be changed from
+the title (0x1404944A0, read); for another language of the texts the player is asked once more. A choice of the graphics sets seven values
+at once, and changing one of them makes it the player's own (0x140491210, read).
+
+**What a setting does** is in `src/game/SystemSettings.h`. These count now: the four volumes, voices and texts, subtitles, the gauges of the
+player and of the boss, the small map, dashing by itself, the button to decide, the camera's directions, distance, speeds, delays, shaking
+and pull, the difficulty, the changing resolution and the other music. The others are kept and saved, but nothing goes by them yet.
+
+**Not right yet**: from the title the names of the rows are nearly black on the dark background, the mark of the chosen row is not seen, and
+the first list, before the settings, is drawn wrongly. The look from the home has not been seen in a run.
+
+**Not built**: the pages for brightness, size of the window and the player's own keys, clothes, the greeting, the licences and the credits.

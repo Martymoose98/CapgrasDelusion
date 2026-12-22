@@ -29,6 +29,9 @@ public:
     /** @param Saves what the system save says: after ending D or E the 3D scene is seen behind the menu. */
     TitleScreen(const InputManager& Input, TitleMenuRootSequence::StartMode Mode, TextLanguage Language, const TitleSaveInfo& Saves);
 
+    /** @brief For the next time it is shown. */
+    void SetLanguage(TextLanguage Language) noexcept { m_Language = Language; }
+
     /** @brief Where it begins the next time it is shown. */
     void SetStartMode(TitleMenuRootSequence::StartMode Mode) noexcept { m_StartMode = Mode; }
 

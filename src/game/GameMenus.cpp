@@ -1,10 +1,13 @@
 #include "game/GameMenus.h"
 
 #include "capgras/Log.h"
+#include "game/CSaveDataMan.h"
+#include "game/CScriptMan.h"
 #include "game/GameProgress.h"
 #include "game/GameOverScreen.h"
 #include "game/GameSaveDataManager.h"
 #include "game/NameInputScreen.h"
+#include "game/OptionScreen.h"
 #include "game/SaveMenuScreen.h"
 #include "game/ShopScreen.h"
 #include "game/SystemHomeScreen.h"
@@ -172,7 +175,8 @@ bool GameMenus::IsPlayersMenuOpen(void) const
 {
     const UIManager& Menus = UIManager::GetInstance();
 
-    return Menus.IsOpen(Menu::Home) || Menus.IsOpen(Menu::Quick) || Menus.IsOpen(Menu::LargeMap) || Menus.IsOpen(Menu::Shop);
+    return Menus.IsOpen(Menu::Home) || Menus.IsOpen(Menu::Quick) || Menus.IsOpen(Menu::LargeMap) || Menus.IsOpen(Menu::Options) ||
+           Menus.IsOpen(Menu::Shop);
 }
 
 void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
@@ -185,6 +189,14 @@ void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
 
     if (pHome == nullptr)
     {
+        return;
+    }
+
+    UpdateLoad();
+
+    if (Menus.IsOpen(Menu::Options))
+    {
+        UpdateOptions();
         return;
     }
 
@@ -236,7 +248,7 @@ void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
             break;
 
         case HomeEntry::Options:
-            Menus.Open(Menu::Options);
+            OpenOptions(true);
             break;
 
         case HomeEntry::Items:
@@ -283,6 +295,86 @@ void GameMenus::CloseSaveMenu(void)
 bool GameMenus::IsSaveMenuClosed(void) const
 {
     return !UIManager::GetInstance().IsOpen(Menu::Saveload);
+}
+
+void GameMenus::OpenOptions(bool IsFromHome)
+{
+    if (OptionScreen* const pOptions = FindScreen<OptionScreen>(Menu::Options))
+    {
+        pOptions->SetFromHome(IsFromHome);
+    }
+
+    UIManager::GetInstance().Open(Menu::Options);
+}
+
+bool GameMenus::IsOptionsDone(void) const
+{
+    return UIManager::GetInstance().IsDone(Menu::Options);
+}
+
+OptionMenuRootSequence::Result GameMenus::GetOptionsResult(void) const
+{
+    const OptionScreen* const pOptions = FindScreen<OptionScreen>(Menu::Options);
+
+    return pOptions != nullptr ? pOptions->GetResult() : OptionMenuRootSequence::Result::None;
+}
+
+void GameMenus::CloseOptions(void)
+{
+    UIManager::GetInstance().Close(Menu::Options);
+}
+
+/**
+ * @brief The parts of 0x140496820 (read) that leave the game.
+ *
+ * DELIBERATE DEVIATION: in retail the options stay open behind the menu of the save files and are there again when nothing is loaded, and
+ * the picture fades before the map ends. Here the map goes on, and it ends at once.
+ */
+void GameMenus::UpdateOptions(void)
+{
+    using Result = OptionMenuRootSequence::Result;
+
+    if (!IsOptionsDone())
+    {
+        return;
+    }
+
+    const Result Next = GetOptionsResult();
+    CloseOptions();
+
+    switch (Next)
+    {
+    case Result::Load:
+        CSaveDataMan::GetInstance().BeginLoad();
+        m_bLoadsOverMap = true;
+        break;
+    case Result::Title:
+        capgras::Log("the player leaves the game for the title");
+        CScriptMan::GetInstance().SetNextPart(CScriptMan::NextPart::Title);
+        break;
+    case Result::Quit:
+        capgras::Log("the player leaves the game");
+        CScriptMan::GetInstance().SetNextPart(CScriptMan::NextPart::End);
+        break;
+    default:
+        break;
+    }
+}
+
+/** @brief A save file was chosen over a map: the game begins again with it, as after the title's menu. */
+void GameMenus::UpdateLoad(void)
+{
+    if (!m_bLoadsOverMap || CSaveDataMan::GetInstance().IsBusy())
+    {
+        return;
+    }
+
+    m_bLoadsOverMap = false;
+
+    if (CSaveDataMan::GetInstance().HasSucceeded())
+    {
+        CScriptMan::GetInstance().SetNextPart(CScriptMan::NextPart::Game);
+    }
 }
 
 void GameMenus::OpenGameOver(void)

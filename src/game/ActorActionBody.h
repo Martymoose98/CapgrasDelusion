@@ -159,7 +159,7 @@ public:
     /** @brief 0x140671460 (read). */
     bool IsStickOutForDash(void) const noexcept;
 
-    /** @brief The option of the settings menu: a run that goes on for some seconds becomes a dash. Off in a new save (0x1411FE0EF). */
+    /** @brief The option of the settings menu: a run that goes on for some seconds becomes a dash. On in a new save (0x1411FE0EF). */
     void SetDashesByItself(bool Value) noexcept { m_bDashesByItself = Value; }
     bool DashesByItself(void) const noexcept { return m_bDashesByItself; }
 

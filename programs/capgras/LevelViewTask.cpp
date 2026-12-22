@@ -631,7 +631,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
                 CompanionMan::GetInstance().SetPresent(CompanionMan::Who::Kaine, true);
             }
 
-            snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
+            // Else the player's settings have said so.
+            if (m_ModelChoice.m_bDashesByItself)
+            {
+                snow::PlayableManager::GetInstance().SetDashesByItself(true);
+            }
 
             for (const int32_t Flag : m_Flags)
             {

@@ -36,10 +36,12 @@
 #include "game/LargeMapScreen.h"
 #include "game/LoadingScreen.h"
 #include "game/NameInputScreen.h"
+#include "game/OptionScreen.h"
 #include "game/SaveMenuScreen.h"
 #include "game/ScriptSounds.h"
 #include "game/ShopScreen.h"
 #include "game/SystemHomeScreen.h"
+#include "game/SystemSettings.h"
 #include "game/SystemShortScreen.h"
 #include "game/TaskSound.h"
 #include "game/TextInput.h"
@@ -143,72 +145,6 @@ static TextLanguage ChooseLanguage(const Options& Chosen, const GameSaveDataMana
     return GetUserTextLanguage();
 }
 
-/** @brief The save's settings of the pad and the keyboard; without a save the input keeps those of a new one. */
-static void ApplyInputSettings(const GameSaveDataManager& Saves)
-{
-    const SystemSaveData* System = Saves.GetSystemData();
-
-    if (System == nullptr)
-    {
-        return;
-    }
-
-    const uint8_t(&Keys)[4] = System->m_WalkKeys;
-    InputManager::GetInstance().SetDecidesWithA(System->m_DecidesWithA != 0);
-
-    ButtonSigns::Settings Signs;
-    std::copy(std::begin(System->m_ActionButtons), std::end(System->m_ActionButtons), Signs.m_PadButtons.begin());
-    std::copy(std::begin(System->m_ActionKeys), std::end(System->m_ActionKeys), Signs.m_Keys.begin());
-    const auto Others = std::copy(std::begin(System->m_WalkKeys), std::end(System->m_WalkKeys), Signs.m_OtherKeys.begin());
-    std::copy(std::begin(System->m_OtherKeys), std::end(System->m_OtherKeys), Others);
-    ButtonSigns::GetInstance().SetSettings(Signs);
-
-    // A number that is no key would be damage the checksum did not find.
-    if (std::all_of(std::begin(Keys), std::end(Keys), [](uint8_t Key) { return Key <= tp::hid::kLastKeyCode; }))
-    {
-        InputManager::GetInstance().SetWalkKeys({ static_cast<tp::hid::KeyCode>(Keys[0]), static_cast<tp::hid::KeyCode>(Keys[1]),
-                                                  static_cast<tp::hid::KeyCode>(Keys[2]), static_cast<tp::hid::KeyCode>(Keys[3]) });
-    }
-
-    // Which of the action keys they are: 0x1403D1E10 (read).
-    static constexpr size_t kMenuKey = 8;
-    static constexpr size_t kMapKey = 9;
-
-    if (System->m_ActionKeys[kMenuKey] <= tp::hid::kLastKeyCode && System->m_ActionKeys[kMapKey] <= tp::hid::kLastKeyCode)
-    {
-        InputManager::GetInstance().SetMenuKeys({ static_cast<tp::hid::KeyCode>(System->m_ActionKeys[kMenuKey]),
-                                                  static_cast<tp::hid::KeyCode>(System->m_ActionKeys[kMapKey]) });
-    }
-}
-
-/** @brief The save's four volumes, 0 to 10 each; without a save all are as loud as they can be. 0x1403B3E30 (read). */
-static void ApplySoundSettings(const GameSaveDataManager& Saves)
-{
-    static constexpr float kFullVolume = 10.0f;
-
-    if (const SystemSaveData* System = Saves.GetSystemData())
-    {
-        // 0x140052E98 (read); that the number there is the save's is inferred.
-        TaskSound::GetInstance().SetVoiceLanguage(System->m_VoiceLanguage != 0 ? "english(us)" : "japanese(jp)");
-        TaskSound::GetInstance().SetVolumes(static_cast<float>(System->m_MusicVolume) / kFullVolume,
-                                            static_cast<float>(System->m_EffectVolume) / kFullVolume,
-                                            static_cast<float>(System->m_SystemVolume) / kFullVolume,
-                                            static_cast<float>(System->m_VoiceVolume) / kFullVolume);
-    }
-}
-
-/** @brief Whether the scene may be drawn smaller when the GPU does not keep up. A part of 0x1403B3E30 (read); without a save it may not. */
-static void ApplyPictureSettings(const Options& Chosen, const GameSaveDataManager& Saves)
-{
-    static constexpr float kLeastScale = 0.75f;
-    static constexpr float kTargetFps = 60.0f;
-
-    const SystemSaveData* System = Saves.GetSystemData();
-    const bool IsEnabled = System != nullptr && System->m_HasDynamicResolution != 0;
-    tp::rs::System::SetDynamicResolution(tp::rs::DynamicResolutionSettings::Make(IsEnabled, kLeastScale, 1.0f, kTargetFps));
-    tp::rs::System::ForceResolution(Chosen.m_ResolutionScale);
-}
-
 /** @brief What scripts ask about the player: the endings of all saves, the language, whose music it is to be. */
 static void ApplyScriptSettings(const Options& Chosen, const GameSaveDataManager& Saves)
 {
@@ -223,20 +159,25 @@ static void ApplyScriptSettings(const Options& Chosen, const GameSaveDataManager
     }
 
     CScriptMan::GetInstance().SetSettings(New);
-    ScriptSounds::GetInstance().SetOtherMusic(pSystem != nullptr && pSystem->m_HasTitleMusic != 0);
 }
 
-/** @brief How hard the game is, for a map that is started without the title. */
-static void ApplyDifficulty(const GameSaveDataManager& Saves)
+/** @brief The player's settings, or a new player's. The difficulty counts for a map that is started without the title. */
+static void ApplySettings(const Options& Chosen, const GameSaveDataManager& Saves)
 {
-    using snow::GameDifficult;
+    auto Settings = std::make_unique<SystemSaveData>();
 
-    const SystemSaveData* const pSystem = Saves.GetSystemData();
-
-    if (pSystem != nullptr && pSystem->m_Difficulty < snow::DifficultParamPackage::kLevels)
+    if (const SystemSaveData* const pSystem = Saves.GetSystemData())
     {
-        GameDifficult::GetInstance().SetLevel(static_cast<GameDifficult::Level>(pSystem->m_Difficulty));
+        *Settings = *pSystem;
     }
+    else
+    {
+        Settings->Reset(static_cast<uint32_t>(ChooseLanguage(Chosen, Saves)));
+    }
+
+    SystemSettings::GetInstance().Apply(*Settings);
+    SystemSettings::GetInstance().ApplyDifficulty(*Settings);
+    tp::rs::System::ForceResolution(Chosen.m_ResolutionScale);
 }
 
 /** @brief The save's, but for the ending that the command line asks for, with its music and its 3D scene. */
@@ -282,15 +223,7 @@ public:
           m_GpuTimes(Chosen.m_GpuTimesPath, Chosen.m_FrameCount)
     {
         m_Level.SetDetail(Chosen.m_Detail);
-        m_Level.SetLanguage(ChooseLanguage(Chosen, Saves));
-        LoadingScreen::GetInstance().SetLanguage(ChooseLanguage(Chosen, Saves));
-        m_Name.SetLanguage(ChooseLanguage(Chosen, Saves));
-        m_SaveMenu.SetLanguage(ChooseLanguage(Chosen, Saves));
-        m_GameOver.SetLanguage(ChooseLanguage(Chosen, Saves));
-        m_Home.SetLanguage(ChooseLanguage(Chosen, Saves));
-        m_Quick.SetLanguage(ChooseLanguage(Chosen, Saves));
-        m_LargeMap.SetLanguage(ChooseLanguage(Chosen, Saves));
-        m_Shop.SetLanguage(ChooseLanguage(Chosen, Saves));
+        SetLanguages(ChooseLanguage(Chosen, Saves));
         m_Name.SetTypedText({ Chosen.m_TypedText.begin(), Chosen.m_TypedText.end() });
 
         if (const SystemSaveData* const pSystem = Saves.GetSystemData())
@@ -313,11 +246,9 @@ public:
             m_Level.SetTalk(*Chosen.m_Talk, Chosen.m_TalkKind);
         }
 
-        ApplyInputSettings(Saves);
-        ApplySoundSettings(Saves);
         ApplyScriptSettings(Chosen, Saves);
-        ApplyDifficulty(Saves);
-        ApplyPictureSettings(Chosen, Saves);
+        ApplySettings(Chosen, Saves);
+        SystemSettings::GetInstance().SetLanguageListener([this](TextLanguage Language) { ChangeLanguage(Language); });
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
         SetSound(Chosen.m_bHasSound);
@@ -404,6 +335,7 @@ protected:
 
         // One can also save and die in a map that is only looked at, and open the player's own menu.
         UIManager::GetInstance().Register(UIManager::Menu::Saveload, m_SaveMenu);
+        UIManager::GetInstance().Register(UIManager::Menu::Options, m_OptionMenu);
         UIManager::GetInstance().Register(UIManager::Menu::GameOver, m_GameOver);
         UIManager::GetInstance().Register(UIManager::Menu::Home, m_Home);
         UIManager::GetInstance().Register(UIManager::Menu::Quick, m_Quick);
@@ -430,6 +362,11 @@ protected:
         if (!m_SaveMenu.IsClosed())
         {
             return m_SaveMenu.IsListening();
+        }
+
+        if (!m_OptionMenu.IsClosed())
+        {
+            return m_OptionMenu.IsListening();
         }
 
         if (!m_GameOver.IsClosed())
@@ -593,6 +530,31 @@ protected:
     }
 
 private:
+    /** @brief To all that show texts. */
+    void SetLanguages(TextLanguage Language)
+    {
+        m_Level.SetLanguage(Language);
+        LoadingScreen::GetInstance().SetLanguage(Language);
+        m_Name.SetLanguage(Language);
+        m_SaveMenu.SetLanguage(Language);
+        m_GameOver.SetLanguage(Language);
+        m_Home.SetLanguage(Language);
+        m_Quick.SetLanguage(Language);
+        m_LargeMap.SetLanguage(Language);
+        m_Shop.SetLanguage(Language);
+        m_OptionMenu.SetLanguage(Language);
+    }
+
+    /** @brief The options of the title have another one: everything is opened anew after them, with the new texts. */
+    void ChangeLanguage(TextLanguage Language)
+    {
+        SetLanguages(Language);
+        m_Title.SetLanguage(Language);
+        CScriptMan::Settings New = CScriptMan::GetInstance().GetSettings();
+        New.m_Language = Language;
+        CScriptMan::GetInstance().SetSettings(New);
+    }
+
     /** @brief Whether this is the game from its title on, and not something to look at. */
     bool IsPlayed(void) const noexcept
     {
@@ -602,8 +564,8 @@ private:
 
     uint64_t GetDrawnLayers(void) const noexcept
     {
-        return m_View.GetDrawnFrames() + m_Level.GetDrawnFrames() + m_Title.GetDrawnFrames() +
-               m_Name.GetDrawnFrames() + m_SaveMenu.GetDrawnFrames() + LoadingScreen::GetInstance().GetDrawnFrames();
+        return m_View.GetDrawnFrames() + m_Level.GetDrawnFrames() + m_Title.GetDrawnFrames() + m_Name.GetDrawnFrames() +
+               m_SaveMenu.GetDrawnFrames() + m_OptionMenu.GetDrawnFrames() + LoadingScreen::GetInstance().GetDrawnFrames();
     }
 
     Options m_Options;
@@ -613,6 +575,7 @@ private:
     TitleScreen m_Title;
     NameInputScreen m_Name{ InputManager::GetInstance() };
     SaveMenuScreen m_SaveMenu{ InputManager::GetInstance() };
+    OptionScreen m_OptionMenu{ InputManager::GetInstance() };
     GameOverScreen m_GameOver{ InputManager::GetInstance() };
     SystemHomeScreen m_Home{ InputManager::GetInstance() };
     SystemShortScreen m_Quick{ InputManager::GetInstance() };
