@@ -730,8 +730,49 @@ static void TestLeading(void)
     Run(1.0f);
     CHECK(DoneCount == 3);
 
+    // Somebody talks: who is led leaves it to the script's state, which then does no more of what it did.
+    const int32_t NoMotion = tp::mot::MotionPackages::kNoMotion;
+    Person.DoForScript({ .m_Kind = ActionKind::Look, .m_Yaw = 0.0f, .m_OnDone = OnDone });
+    Person.HandleMessage({ ActorMessage::kTalksWith, &Person });
+    Run(2.0f);
+    CHECK(DoneCount == 3 && Person.GetSteering().GetCurrent() == nullptr);
+
     Person.SetScriptMode(false);
     CHECK(!Person.HandleStateMessage({ .m_Number = StateMessage::kScriptStay }));
+
+    // Who is not led does it at once, and without a motion for it stands.
+    CHECK(!Person.HandleStateMessage({ .m_Number = StateMessage::kTalkMotion, .m_pDetails = &NoMotion }));
+    Person.HandleMessage({ ActorMessage::kTalksWith, &Person, 1 });
+    Run(kFrame);
+    CHECK(Person.GetSteering().GetCurrent() == nullptr);
+    CHECK(Person.GetHeadLook().IsLed());
+    Person.HandleMessage({ ActorMessage::kTalkIsOver, &Person });
+    CHECK(Person.GetHeadLook().GetLast() == &Person && Person.GetHeadLook().IsLed());
+    Person.HandleMessage({ ActorMessage::kTalkEnds });
+    CHECK(Person.GetHeadLook().GetLast() == &Person && !Person.GetHeadLook().IsLed());
+    Run(kFrame);
+    CHECK(Person.GetSteering().GetCurrent() != nullptr);
+
+    // Spoken to from behind they turn round first, half a circle a second, and the game waits as long. The talk itself is not there here.
+    CScriptMan& Scripts = CScriptMan::GetInstance();
+    auto& Other = static_cast<CActorHumanNpc&>(*Actors.Create(ActorMan::ClassNumber::HumanNpc, {}));
+    const CVector Before = Person.GetMatrix().GetColumn(2);
+    tp::K_MATH::CMatrix Behind;
+    Behind.SetColumn(tp::K_MATH::kTranslationColumn, Person.GetPosition() - Before * 5.0f);
+    Other.SetMatrix(Behind);
+    Person.SpeakTo(Other, CActorHumanNpc::kNoTalk);
+    Run(0.5f);
+    CHECK((Scripts.GetPause() & CScriptMan::Pause_Timers) != 0 && tp::K_MATH::DotProduct(Person.GetMatrix().GetColumn(2), Before) > -0.9f);
+    Run(1.0f);
+    CHECK((Scripts.GetPause() & CScriptMan::Pause_Timers) == 0 && tp::K_MATH::DotProduct(Person.GetMatrix().GetColumn(2), Before) < -0.99f);
+
+    // Who sits stays as they are.
+    Behind.SetColumn(tp::K_MATH::kTranslationColumn, Person.GetPosition() + Before * 5.0f);
+    Other.SetMatrix(Behind);
+    Person.SetTurnsToTalk(false);
+    Person.SpeakTo(Other, CActorHumanNpc::kNoTalk);
+    Run(1.0f);
+    CHECK((Scripts.GetPause() & CScriptMan::Pause_Timers) == 0 && tp::K_MATH::DotProduct(Person.GetMatrix().GetColumn(2), Before) < -0.99f);
 
     CHECK(CRunner::StepAngle(3.0f, -3.0f, 0.1f) > 3.05f && CRunner::StepAngle(0.1f, -0.1f, 0.5f) == -0.1f);
     Actors.DeleteAll();

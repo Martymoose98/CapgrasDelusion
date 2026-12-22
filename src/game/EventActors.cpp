@@ -127,9 +127,9 @@ CActorModelBase* EventActors::CreateActor(const std::string& Model) const
 
     for (const SharedHandle<ResourcePack>& Motions : { Files->second.m_Motions, Files->second.m_FaceMotions })
     {
-        if (Motions && Motions->IsReady())
+        if (Motions && Motions->IsReady() && !pActor->GetMotion().AddMotions(*Motions))
         {
-            pActor->GetMotion().AddMotions(*Motions);
+            capgras::Log("there is no room for the motions %s", Motions->GetName().GetText());
         }
     }
 

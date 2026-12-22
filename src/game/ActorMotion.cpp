@@ -70,8 +70,7 @@ bool ActorMotion::Create(const tp::res::ResourcePack& Pack, int32_t ChannelCount
     Parts Found;
     Collect(Pack, Found);
 
-    // What plays on a channel above the lowest is a difference from what is below: 0x140045A80 (read), and for the older manager
-    // 0x140401C00 (read), which says so of the lowest too, where it means nothing.
+    // What plays on a channel over the lowest is a difference: it comes on top of what is below. 0x140045A80 and 0x1400EC840 (read).
     const auto SetUp = [&](auto& Manager, const Cjf* pSkeleton, const std::vector<Kpk>& Packages)
     {
         for (int32_t Channel = 0; Channel < ChannelCount; ++Channel)
@@ -95,8 +94,9 @@ bool ActorMotion::Create(const tp::res::ResourcePack& Pack, int32_t ChannelCount
     }
     else if (Found.m_pOldSkeleton != nullptr || m_ModelSkeleton.IsValid())
     {
-        m_OldManager = std::make_unique<CModelMotionManager>();
+        // One table for the motions of the model and of all files that come with it, whatever their kind (0x1403F9950, read).
         Found.m_OldMotions.insert(Found.m_OldMotions.end(), Found.m_Motions.begin(), Found.m_Motions.end());
+        m_OldManager = std::make_unique<CModelMotionManager>();
         SetUp(*m_OldManager, Found.m_pOldSkeleton != nullptr ? Found.m_pOldSkeleton : &m_ModelSkeleton, Found.m_OldMotions);
         m_Binder = std::make_unique<MotionBinder>(*m_OldManager);
     }

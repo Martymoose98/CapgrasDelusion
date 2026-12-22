@@ -10,6 +10,7 @@
 #include "game/CFixPositionCamera.h"
 #include "game/CSnowCamera.h"
 #include "game/CScriptMan.h"
+#include "game/CameraShaker.h"
 #include "game/LevelCameras.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
@@ -134,6 +135,37 @@ static void SetLeverMode(ScriptCall&) { capgras::NotBuilt(0x1406F74A0, "a fixed 
 // ---- what the player does ---------------------------------------------------------------------------------------------------------------
 
 static ActorPlayable* GetPlayer(void) noexcept { return snow::PlayableManager::GetInstance().GetPlayer(); }
+
+/** @brief 0x140706CA0 (read). */
+static void ShakeCameraByName(ScriptCall& Call) { camera_shaker::GetInstance().ShakeByName(Call.GetText(0), ShakeLayer::ScriptKey); }
+
+/** @brief Amplitude, speed, seconds, bend, far and near: 0x140706CE0 (read). The distances count for nothing, as nobody says from where. */
+static void ShakeSelf(ScriptCall& Call)
+{
+    if (GetPlayer() == nullptr)
+    {
+        return;
+    }
+
+    camera_shaker::Entry Row;
+    Row.m_Param.m_Place = { Call.GetFloat(2), Call.GetFloat(1), Call.GetFloat(3), { Call.GetFloat(0), Call.GetFloat(0), 0.0f } };
+    Row.m_Param.m_Turn = {};
+    Row.m_Far = Call.GetFloat(4);
+    Row.m_Near = Call.GetFloat(5);
+    camera_shaker::GetInstance().ShakeBy(Row, ShakeLayer::Script);
+}
+
+/** @brief 0x140706C40 (read). */
+static void ShakeByMotion(ScriptCall&)
+{
+    capgras::NotBuilt(0x1403466D0, "the motions of the camera that the program holds itself (_ShakeCamera)");
+}
+
+static void StopShake(ScriptCall& Call)
+{
+    CameraManager::GetInstance().GetShakes().Stop(ShakeLayer::ScriptKey, Call.GetFloat(0));
+}                                                                                           // 0x14070B880
+static void StopShakes(ScriptCall&) { CameraManager::GetInstance().GetShakes().StopAll(); } // 0x14070B8B0
 
 /** @brief 0x1406FEE90 (read). Nothing happens while a scene is shown; that is not built. */
 static void ResetStatus(ScriptCall&)
@@ -451,7 +483,12 @@ std::span<const ScriptCommand> GetCameraCommands(void) noexcept
         { "_SetUniqueActorScriptActionSetMotionWithInter", &PlayMotion<3, 4, 5> },
         { "_SetUniqueActorScriptActionStay", &StartScriptMode },
         { "_SetUniqueActorScriptActionTurn", &TurnTo },
+        { "_ShakeCamera", &ShakeByMotion },
+        { "_ShakeCameraWithParamKey", &ShakeCameraByName },
+        { "_ShakeSelfCameraSnow", &ShakeSelf },
         { "_StartUniqueActorScriptMode", &StartScriptMode },
+        { "_StopShakeCamera", &StopShake },
+        { "_StopShakeCameraAll", &StopShakes },
         { "_WaitPlayerDefaultStatusReserve", &WaitForStatus },
     };
 

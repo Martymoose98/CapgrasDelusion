@@ -16,6 +16,7 @@
 #include "game/PeopleTalks.h"
 #include "game/QuestTable.h"
 #include "game/RadioWindow.h"
+#include "game/ShopRegister.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxRenderSystem.h"
 #include "libtp/tanda/ResFontSdf.h"
@@ -199,7 +200,7 @@ void GameWindows::Update(float DeltaSeconds, const char* pPhase)
 
 void GameWindows::CloseAll(void)
 {
-    PeopleTalks::GetInstance().Clear();
+    ShopRegister::GetInstance().Clear();
     ScriptCaptions::GetInstance().Close(true);
     MapInfoWindow::GetInstance().Close();
     CTalkWindow::GetInstance().Close(true);

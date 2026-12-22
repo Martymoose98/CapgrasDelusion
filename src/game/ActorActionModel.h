@@ -7,6 +7,7 @@
 
 #include "game/ActionCommands.h"
 #include "game/ActionEffects.h"
+#include "game/ActionSounds.h"
 #include "game/CActorBodyBase.h"
 #include "game/FootSteps.h"
 #include "game/MotionWork.h"
@@ -82,6 +83,11 @@ public:
     /** @brief The effects that go with the action, or with the state. */
     EffectWork& GetEffectWork(bool OfState) noexcept { return OfState ? m_StateEffects : m_ActionEffects; }
     FootStepWork& GetFootStepWork(bool OfState) noexcept { return OfState ? m_StateSteps : m_ActionSteps; }
+    SoundWork& GetSoundWork(bool OfState) noexcept { return OfState ? m_StateSounds : m_ActionSounds; }
+    ActorSoundSources& GetSoundSources(void) noexcept { return m_SoundSources; }
+
+    /** @brief Where a sound of its actions comes from. 0x1406C6F20 (read); one without a weapon has it at the waist (ours). */
+    virtual tp::K_MATH::CVector GetSoundPlace(command::SoundSource Source) const noexcept;
 
     /** @brief And when the action is at its end, too: 0x140669460 (read). */
     void UpdateEffects(void) override;
@@ -115,6 +121,9 @@ private:
     EffectWork m_StateEffects;                                      //
     FootStepWork m_ActionSteps;                                     // and the steps
     FootStepWork m_StateSteps;                                      //
+    SoundWork m_ActionSounds;                                       // and the sounds
+    SoundWork m_StateSounds;                                        //
+    ActorSoundSources m_SoundSources;                               // +0x6E920 of the player
     std::array<MessageMap, 2> m_NextStateMessages;       // +0x143E8: the state before has left the one, this one leaves the other
     size_t m_StateNumber = 0;                            // +0x14448
     const command::SetBlends* m_pNextBlends = nullptr;   // +0x3BAE0

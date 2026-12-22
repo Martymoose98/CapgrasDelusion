@@ -95,12 +95,12 @@ std::optional<CVector> player_neck_controller::FindTargetPlace(void) const
         return m_Place;
     }
 
-    if (m_Target == Target::Forced)
+    const CActor* const pActor = CActor::Find(m_Actor);
+
+    if (m_Target == Target::Forced && pActor == nullptr)
     {
         return m_ForcedPoint;
     }
-
-    const CActor* const pActor = CActor::Find(m_Actor);
 
     return pActor != nullptr ? std::optional(pActor->GetLookPlace()) : std::nullopt;
 }
@@ -212,6 +212,12 @@ void player_neck_controller::Choose(float Seconds, const CActor& Self, const CMa
     }
 
     m_YawRate.Update(Seconds);
+
+    if (CActor::Find(m_Partner) != nullptr)
+    {
+        Look(Target::Forced, m_Partner, {}, 0.0f);
+        return;
+    }
 
     if (m_ForcedPoint)
     {

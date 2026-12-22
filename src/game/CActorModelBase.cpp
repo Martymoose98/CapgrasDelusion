@@ -1,11 +1,13 @@
 #include "game/CActorModelBase.h"
 
+#include <numbers>
 #include <utility>
 #include <vector>
 
 #include "capgras/Log.h"
 #include "game/BgManager.h"
 #include "game/CollisionWorld.h"
+#include "game/PartPlace.h"
 #include "libtp/gx/GxRenderSystem.h"
 #include "libtp/gx/ResMesh.h"
 #include "libtp/math/VectorMath.h"
@@ -126,6 +128,14 @@ int32_t CActorModelBase::FindBone(const char* Name) const noexcept
 tp::K_MATH::CVector CActorModelBase::GetLookPlace(void) const noexcept
 {
     return m_Head >= 0 ? GetBonePlace(m_Head).GetColumn(tp::K_MATH::kTranslationColumn) : CActor::GetLookPlace();
+}
+
+CMatrix CActorModelBase::GetHeadPlace(void) const noexcept
+{
+    static constexpr float kQuarterTurn = 0.5f * std::numbers::pi_v<float>;
+
+    // A bone of the neck points along its own x axis.
+    return m_Head >= 0 ? GetBonePlace(m_Head) * snow::MakeTurnXyz({ -kQuarterTurn, -kQuarterTurn, 0.0f }) : GetMatrix();
 }
 
 CMatrix CActorModelBase::GetBonePlace(int32_t Bone) const noexcept

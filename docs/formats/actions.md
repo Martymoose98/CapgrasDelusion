@@ -67,11 +67,12 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 164 | raises a flag; two numbers go with some of them. 34 and 35: from now on walking may cut the action short; 45 and 46: jumping is allowed, is not; 127: a run may become a dash here, 49: no dash; 80 and 79: no leaning, leaning again; 81: upright. In a chain of actions 2 leads on to the next `_exec`, 3 to the `_end`, 26 and 27 to the `_end` when the stick is out by so much, or is not, 14 and 15 the same to the `_exec`, 4 ends the state, and 36 turns the body round in so many frames. 73 and 74: the action draws the weapon, puts it away, also when it is cut short; 75 and 76: that is done now; 77: the weapon goes to its other place within a time |
 | 165, 166, 167 | plays a motion of the book's; waits for one of its frames; for its end |
 | 181, 183, 186 | nothing in this version: their handlers end in empty functions (**CameraDistance**, **CameraTargetOffset**) |
+| 188 | shakes the camera, by the name of a row ([camera_shake.md](camera_shake.md)) |
 | 191 to 195, 200 | change the camera for a while (section 6) |
 | 168, 169, 170, 171 | leads the book to a place (**BookForceChaseParam**), and no longer; which side it is on (**BookLocationType**); how far it goes with its place along each of three axes (**BookDeltaLimitAxis**) |
 
-Reached by walking and jumping, not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 109 FootIKType, 131 DamageHitStatus, 142 and
-147 Sound, 149 CameraBlur, 188 the camera's shaking, by a name.
+Reached by walking and jumping, not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 109 FootIKType, 131 DamageHitStatus, 149
+CameraBlur.
 
 **The motions' names do not fit the character.** The lists say `NIER020_run_lp` for all of them. The game compares only what follows the
 first `_`, in small letters, and takes the character's own (0x140674ED0, 0x140676030, read): the first Nier's `NIER013_run_lp`.
@@ -102,6 +103,12 @@ has to go bears nothing more, and fades. The number at +04 is for command 140.
 
 **The ground.** Command 139 names a set instead of an effect, `nier010_foot_eff_land` for example. `ground_material_app.bxon` has 37 of them
 with a look for each of 15 materials (0x14063C980, read): smoke on stone, sand, grass, splashes in water, snow.
+
+**Sounds.** 142 starts one by its name (+64), 147 the one that a set (+74) has for the ground (0x14067DD90, 0x14067BF30, read). Number and
+end are at +04 and +08 as for effects. The byte at +09 is where it is heard: 0 at the actor, 1 at the weapon, 2 at the head, everything else
+at the waist; these four go with the actor (0x1406C6F20, read). The place in the command does not count, but for finding the ground. 173 is
+the same for the book (0x1406788B0, read). Most names are not those of sounds but of actions, `CCL_run_f_default_1`: what is worn and
+carried makes a noise of its own in each of them. The shared file of the players has 281 of 142 and 91 of 147 (measured).
 
 **Steps.** Command 108 has the frame at which a foot comes down, the last frame at which that still counts, the foot, and sets for effect,
 sound and print. When the motion is there, a ray from half a metre over the foot finds the ground (0x1406C3100, 0x140556700, read). The

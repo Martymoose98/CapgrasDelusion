@@ -55,8 +55,13 @@ public:
     /** @brief A bone in the world as the model stands now; the actor's own place for a bone that there is not. 198: 0x1401541F0 (read). */
     tp::K_MATH::CMatrix GetBonePlace(int32_t Bone) const noexcept;
 
-    /** @brief 195 and 194: whether the model has a place with a number, and where it is, or else the actor. 0x140156B80 and 0x140154630
-     * (read), but for the numbers below 0. */
+    /** @brief The head with the axes of an actor: left, up, ahead. 280: 0x1401552B0 (read). Without one the actor's own place. */
+    tp::K_MATH::CMatrix GetHeadPlace(void) const noexcept;
+
+    /**
+     * @brief 195 and 194: whether the model has a place with a number, and where it is, or else the actor. 0x140156B80 and 0x140154630
+     * (read), but for the numbers below 0.
+     */
     virtual bool HasPart(int32_t Number) const noexcept { return m_Parts.Find(Number) != ModelParts::kNone; }
     virtual tp::K_MATH::CMatrix GetPartPlace(int32_t Number) const noexcept;
 
