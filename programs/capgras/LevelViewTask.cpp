@@ -14,6 +14,7 @@
 #include "game/CLightMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/InputManager.h"
+#include "libtp/gi/GiManager.h"
 #include "libtp/gi/ResEnlightenLightmapUV.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -108,7 +109,7 @@ bool LevelViewTask::Prepare(void)
     StageEnvironmentManager::GetInstance().LoadFiles();
     m_Renderer.GetPfxSettings().m_DisplayMap.m_Kind = tp::gx::DisplayMapKind::None;
 
-    return m_Renderer.Initialize(Device);
+    return tp::gi::GiManager::GetInstance().Initialize(Device) && m_Renderer.Initialize(Device);
 }
 
 void LevelViewTask::CollectMeshes(void)
@@ -166,6 +167,11 @@ void LevelViewTask::CollectMeshes(void)
                  "%zu meshes with a lightmap",
                  m_MapName.c_str(), m_Meshes.size(), Whole.m_Min.m_X, Whole.m_Min.m_Y, Whole.m_Min.m_Z, Whole.m_Max.m_X, Whole.m_Max.m_Y,
                  Whole.m_Max.m_Z, PartCounts[0], PartCounts[1], PartCounts[4], LightmapCount);
+
+    if (Lighting != nullptr && !tp::gi::GiManager::GetInstance().AddAsset(*Lighting))
+    {
+        capgras::Log("%s has no light between its surfaces", m_MapName.c_str());
+    }
 }
 
 void LevelViewTask::CollectLights(void)
@@ -200,10 +206,64 @@ void LevelViewTask::CollectLights(void)
                      Light.m_Position.m_Y, Light.m_Position.m_Z, Light.m_Range, Light.m_Intensity);
     }
 
-    if (!Lamps.GetRectangleLights().empty())
+    // These are never seen themselves, only where surfaces throw their light back: see LightSurfaces.
+    capgras::Log("%zu rectangle lights and %zu points shine on the surfaces only", Lamps.GetRectangleLights().size(),
+                 Lamps.GetBouncedPointLights().size());
+}
+
+/** @brief The end of tp::rs::System::SceneTraverse (0x1407EA961, read): tells the solver what shines, and fetches what it has finished. */
+void LevelViewTask::LightSurfaces(tp::rhi::CommandList& List, const tp::rs::SunLight& Sun)
+{
+    tp::gi::GiManager& Surfaces = tp::gi::GiManager::GetInstance();
+    tp::gi::RuntimeManager& Solver = Surfaces.GetRuntime();
+    const CLightMan& Lamps = CLightMan::GetInstance();
+
+    Solver.SetSettings(MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()));
+    Surfaces.RecordTextures(List);
+
+    if (!Solver.BeginLights())
     {
-        capgras::Log("%zu rectangle lights are not drawn yet", Lamps.GetRectangleLights().size());
+        return;
     }
+
+    if (!m_bHasSettled && m_LightPasses != 0 && Solver.HasSettled())
+    {
+        m_bHasSettled = true;
+        capgras::Log("the light between the surfaces has settled after %u passes, in frame %llu", m_LightPasses, m_DrawnFrames);
+    }
+
+    Solver.AddLight(Sun);
+
+    // The points of a level come before its spotlights.
+    for (const tp::rs::GroupLight& Light : m_Lights)
+    {
+        Solver.AddLight(Light);
+    }
+
+    for (const RectangleLight& Source : Lamps.GetRectangleLights())
+    {
+        tp::gi::RectangleLight Light;
+        Light.m_Position = Source.m_Position;
+        Light.m_Rotation = Source.m_Rotation;
+        std::copy_n(Source.m_Color, std::size(Light.m_Color), Light.m_Color);
+        Light.m_Intensity = Source.m_Intensity;
+        Light.m_Width = Source.m_Width;
+        Light.m_Height = Source.m_Height;
+        Solver.AddLight(Light);
+    }
+
+    for (const PointLight& Source : Lamps.GetBouncedPointLights())
+    {
+        tp::rs::GroupLight Light;
+        Light.m_Position = Source.m_Position;
+        std::copy_n(Source.m_Color, std::size(Light.m_Color), Light.m_Color);
+        Light.m_Range = Source.m_Range;
+        Light.m_Intensity = Source.m_Intensity;
+        Solver.AddLight(Light);
+    }
+
+    Solver.EndLights();
+    ++m_LightPasses;
 }
 
 static tp::K_MATH::CMatrix MakePlace(const ViewPoint& Point) noexcept
@@ -450,6 +510,9 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     Lights.m_Ev = m_Ev.value_or(Environment.HasStage() ? m_Exposure.GetEv() : 0.0f);
     Lights.m_CharacterLight = Surroundings.m_CharacterLight;
     Lights.m_MeasuredEv = m_Exposure.GetMeasuredEv();
+    Lights.m_pLightmaps = &tp::gi::GiManager::GetInstance();
+
+    LightSurfaces(List, Lights.m_Sun);
 
     if (m_Renderer.Record(List, Meshes, Lights, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {
@@ -472,6 +535,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 bool LevelViewTask::OnFinalize(void)
 {
     m_Meshes.clear();
+    tp::gi::GiManager::GetInstance().Finalize();
     m_Model.Finalize();
     m_Renderer.Finalize();
     m_Lists = {};

@@ -29,7 +29,7 @@ which every number was different, and with one switch at a time. Most groups lie
 | sun: colour, lux, two angles in degrees | +4 | +24 | 1071 |
 | sky light: PACK, intensity | +32 | +52 | 1072 |
 | second sky light | +56 | +76 | 1073 |
-| not named | +88 | +100 | 1074 |
+| the light between surfaces: see below | +88 | +100 | 1074 |
 | rim light of characters | +136 | +148 | 1075 |
 | reflector of characters | +168 | +180 | 1076 |
 | eyes of characters | +196 | +208 | 1077 |
@@ -52,6 +52,10 @@ The names of the groups are read from where the values go (0x14035A120, 0x140361
 **Exposure:** least and greatest EV, what is taken off (more of it is brighter), speed, a byte that switches it on, the number of a curve
 in `exposure_offset_curve_setting.bxon`, and six numbers for the measuring of the picture. 42 stages have it on; their limits are at
 most 9.5 EV apart, in most stages 2 or less. Every curve number is 0, and that curve is empty (measured).
+
+**The light between surfaces**, for the solver of [global_illumination.md](global_illumination.md): how strong it is in the picture, then
+how much of the sun, spotlights, points and rectangles goes into it, the colour and intensity of its sky, a distance for the probes'
+textures, and a byte that switches the sky on (0x140081BE0, read). That sky is one colour from all sides. It is not the sky light above.
 
 **Shadows:** colour, four constant biases, the bias by slope, how the parts are cut (1 for even ratios, 0 for even steps), the offset along
 the normal, four given distances in metres, the sharpness of the smoothing, the part of a map that mixes with the next, four biases towards

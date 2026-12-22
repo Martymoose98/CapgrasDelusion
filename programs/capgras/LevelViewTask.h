@@ -62,6 +62,7 @@ private:
     bool Prepare(void);
     void CollectMeshes(void);
     void CollectLights(void);
+    void LightSurfaces(tp::rhi::CommandList& List, const tp::rs::SunLight& Sun);
     void CreateModel(void);
     void UpdateEnvironment(float DeltaSeconds);
     void MoveCamera(float DeltaSeconds);
@@ -87,6 +88,8 @@ private:
     bool m_bIsCollected = false;
     bool m_bHasFailed = false;
     bool m_bHasMeasured = false;
+    bool m_bHasSettled = false; // the light between the surfaces
+    uint32_t m_LightPasses = 0; // that it took
     uint64_t m_DrawnFrames = 0;
 
     tp::rs::System m_Renderer;
