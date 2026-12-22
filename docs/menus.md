@@ -35,6 +35,22 @@ The book (3), the tutorials (20) and the options (13) are also opened by the hom
 **Scripts** take them away and give them back with seven switches (`_SnowMenuActive`, `_SnowMenuDisactive`; `_SystemMenuActive` is for the
 first; 0x140087A00, read): 0 all, 1 things, 2 weapons, 3 magic, 4 the book, 5 orders for the companions, 6 tutorials.
 
+### What lies over what
+
+Every widget's file has a layer, a byte behind the names of its picture. It becomes the upper half of a number of the document
+(0x14008CB26), and all documents are sorted by that number in every frame, the lowest first (0x1400848E0, read). Measured in all 414 files:
+
+| Layer | What |
+|---|---|
+| 0 | what is there while one plays: gauges, the small map, the radio, what the player gets |
+| 1 | menus, the bar with the buttons' help, the written cards of ten scenes |
+| 2 | the fade |
+| 3 | captions, talks, information windows, the loading screen |
+
+So a fade covers the gauges and the map, but people can go on talking in the dark, and scripts do let them. A menu that opens while the
+picture is black sets its number a little higher than the fade's (0x140475C80, read). The scripts' commands for the fade hand on a number
+of their own, 26, 28 or 32; it is kept, but nothing was found that asks for it.
+
 ## 2. The home menu
 
 Four buttons in a cross. No cursor goes from one to the other: a direction opens its branch at once, and another button closes the menu
@@ -76,18 +92,18 @@ number. A row has 64 bytes:
 | Offset | |
 |---|---|
 | +00 | number, 0 to 727; the counts in the save go by it |
-| +04 | what it is, one bit of: 1 can be used (20), 2 bait and for the garden (36), 4 seeds and the like (18), 8 materials (99), 0x10 recipes (29), 0x20 keys (80), 0x40 documents (20) |
+| +04 | what it is, one bit of: 1 can be used (20), 2 for the garden (36), 4 bait and fish (18), 8 materials (99), 0x10 documents (29), 0x20 keys (80), 0x40 maps (20) |
 | +08 | 1 for 27 things that are worth more than others of their kind |
 | +0C, +10 | the texts of its name and its explanation: 2,000,000 and 2,200,000 more than 100 times the number |
 | +14, +18 | prices for selling and for buying, -1 for none (0x1404C2520, read) |
 | +1C | how many effects follow |
 | +20 | up to four of them: a kind, and a number (float) |
 
-The player can have 10 of what can be used, one of each recipe, key and document, and 99 of the others (0x1403B6B20, read).
+The player can have 10 of what can be used, one of each document, key and map, and 99 of the others (0x1403B6B20, read).
 
 **What a thing does** depends on which kinds of effects it has together (0x1403B6FB0, 0x1406CF970, read): 1 heals so many percent of the
 life; 6, 7, 8 or 9 together with 2 raises attack, magic, defence or magic defence for so many seconds (which is which is inferred); 5 brings
-the companions back; 10 cures; 12 sows. Nobody can use what would do nothing: healing needs a wound (0x1406B6C00, read). Built is healing.
+the companions back; 10 cures; 12 is bait for fishing. Nobody can use what would do nothing: healing needs a wound (0x1406B6C00, read). Built is healing.
 
 ## 4. Maps
 
