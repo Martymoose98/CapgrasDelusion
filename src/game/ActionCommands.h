@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <unordered_map>
@@ -376,6 +377,54 @@ struct RunnerMoveType
     uint8_t m_bInAir;
 };
 
+/** @brief The stick's direction as the action wants it, by where the body looks. Class name from RTTI; 0x14067BA10, 0x140560720 (read). */
+struct ForceInputDirection
+{
+    static constexpr uint32_t kType = 87;
+
+    uint32_t m_Type;
+    float m_Angle; // radians
+    float m_Length;
+    uint8_t m_bIsOn;             // until the action is over, or a command with a 0 here
+    uint8_t m_bOnlyWithoutStick; // the player's own direction goes first
+    uint8_t m_bMovesAtOnce;      // of the one with the 0: what the stick asks for next counts as if it had for a second
+};
+
+/** @brief Pushes the body along, and the push fades. Class name from RTTI; 0x140562460 (read). The part that both of them share. */
+struct OuterPower
+{
+    enum class Scope : uint8_t
+    {
+        Action = 0,
+        State = 1,
+        None = 2, // it only fades
+    };
+
+    uint32_t m_Type;
+    float m_Speed; // metres in a thirtieth of a second
+    float m_Rate;  // the share of it that goes in the same time
+    uint8_t m_bReplaces;
+    Scope m_Scope;
+};
+
+/** @brief By an angle to where it looks. 0x14067D3E0 (read). */
+struct OuterPowerByAngle : OuterPower
+{
+    static constexpr uint32_t kType = 97;
+
+    float m_Angle; // +16, radians
+};
+
+/** @brief Towards the target, or ahead when there is none. 0x14067DA60 (read). */
+struct OuterPowerToTarget : OuterPower
+{
+    static constexpr uint32_t kType = 101;
+
+    uint8_t m_bLevel; // +16, whatever the heights are
+};
+
+static_assert(sizeof(OuterPower) == 16);
+
 /** @brief Walks, runs or dashes whatever the stick says. 0x14067BBF0 (read). */
 struct ForceMoveType
 {
@@ -553,6 +602,90 @@ struct ChangeWeaponAttach
     tp::fnd::RelPtr<char> m_Away;
     tp::fnd::RelPtr<char> m_InHand;
 };
+
+/** @brief The part that all commands about a layer of the camera share. 0x140564AD0 (read). */
+struct CameraLayer
+{
+    enum class Scope : uint8_t
+    {
+        Action = 0,
+        State = 1,
+    };
+
+    struct Way
+    {
+        float m_Seconds;
+        float m_Curve;
+        float m_HandOver;
+        float m_Rate;
+        uint8_t m_bByRate; // 1, else in time
+    };
+
+    uint32_t m_Type;
+    uint8_t m_bStarts; // or goes back
+    Scope m_Scope;
+    uint8_t m_bNewWayBack;
+    Way m_In;   // +8
+    Way m_Back; // +28
+};
+
+/** @brief How much it sees. Class name from RTTI; 0x140563A30 (read). */
+struct CameraFov : CameraLayer
+{
+    static constexpr uint32_t kType = 191;
+
+    float m_Degrees;
+    uint8_t m_bAdds;
+    uint8_t m_bEndsByHand; // as soon as the player turns the camera
+};
+
+/** @brief So much further away. Class name from RTTI; 0x1405637B0 (read). */
+struct CameraDistanceOffset : CameraLayer
+{
+    static constexpr uint32_t kType = 192;
+
+    float m_Metres;
+    uint8_t m_bEndsByHand;
+};
+
+/** @brief How fast it comes after the player. Class name from RTTI; 0x140562F00 (read). */
+struct CameraTargetLerpRate : CameraLayer
+{
+    static constexpr uint32_t kType = 193;
+
+    float m_Rate;
+    uint8_t m_bEndsByHand;
+};
+
+/** @brief The same for the height alone. Class name from RTTI; 0x140562C00 (read). */
+struct CameraTargetYLerpRate : CameraLayer
+{
+    static constexpr uint32_t kType = 194;
+
+    float m_Rate;
+    uint8_t m_bEndsByHand;
+};
+
+/** @brief It looks past the player. Class name from RTTI; 0x140563480 (read). */
+struct CameraTargetPosOffset : CameraLayer
+{
+    static constexpr uint32_t kType = 195;
+
+    float m_Offset[3];
+    uint8_t m_bAdds;
+    uint8_t m_bEndsByHand;
+};
+
+/** @brief It looks down by an angle. Class name from RTTI; 0x1405632B0 (read). */
+struct CameraAnglePitch : CameraLayer
+{
+    static constexpr uint32_t kType = 200;
+
+    float m_Pitch;      // radians
+    uint8_t m_bInWorld; // else from where the body looks
+};
+
+static_assert(offsetof(CameraLayer, m_Back) == 28 && sizeof(CameraLayer) == 48);
 
 /** @brief Raises one of many flags. 0x14067C380 and 0x14069AAB0 (read). */
 struct RaiseFlag

@@ -29,6 +29,7 @@ enum Forbidden : uint32_t
     Forbidden_Guard = 0x20,
     Forbidden_Dodge = 0x40,
     Forbidden_Combo = 0x200, // each blow is the first
+    Forbidden_Charge = 0x400, // nothing asks for it yet
     Forbidden_Heavy = 0x800,
     Forbidden_AttackInAir = 0x1000,
     Forbidden_Run = 0x2000,

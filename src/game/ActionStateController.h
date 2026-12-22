@@ -69,6 +69,7 @@ struct ActionStateController
     float m_DashLetGoTime = 0.0f;                 // +0x39C, how long the stick has not asked for the dash, in the air
     MoveKind m_Kind = MoveKind::None;             // +0x3A0, what the stick asks for, and
     float m_KindTime = 0.0f;                      // +0x3A8, for how long
+    bool m_bNextKindIsOld = false;                // +0x3AC, m_KindTime begins with a second when the stick asks for something else
     bool m_bMayNotJump = false;                   // +0x3B0
     bool m_bStaysInPlace = false;                 // +0x3B1, neither the stick nor gravity moves it
     bool m_bIsBeginning = false;                  // +0x3B3, the first action of walking or running goes on

@@ -48,8 +48,9 @@ struct LerpOption
 /**
  * @brief A number, or a place, on its way to a target. Class name from RTTI (0x140AF42F0 for float, 0x140C82258 for tp::math::Vec3), where it
  * holds a CDampNo and a CAtanNoSec, too.
+ * @tparam IsAngle as lerp_parameter_rad<float> has it (0x140C23078), with a CDampRad and a CAtanRadNoSec: it goes the shorter way round.
  */
-template <typename T>
+template <typename T, bool IsAngle = false>
 class lerp_parameter
 {
 public:
@@ -141,7 +142,7 @@ public:
     {
         if constexpr (std::is_same_v<T, float>)
         {
-            return std::fabs(GetTarget() - m_Damp.m_Value) > m_Epsilon;
+            return std::fabs(GetWay(m_Damp.m_Value, GetTarget())) > m_Epsilon;
         }
         else
         {
@@ -158,7 +159,7 @@ public:
     const T& GetTarget(void) const noexcept { return m_bIsTimed ? m_Atan.m_Goal : m_Damp.m_Goal; }
 
     /** @brief Slot 0, 0x14015D910 (read): how far it has gone in the last step. */
-    T GetStep(void) const noexcept { return m_Damp.m_Value - m_Previous; }
+    T GetStep(void) const noexcept { return GetWay(m_Previous, m_Damp.m_Value); }
 
     /** @brief Arrives there, and stays. */
     void Set(const T& Value) noexcept
@@ -186,15 +187,32 @@ public:
     }
 
 private:
-    bool m_bIsTimed = false;          // +0x08
-    tp::mot::CDampNo<T, true> m_Damp; // +0x10
-    tp::mot::CAtanNoSec<T> m_Atan;    // +0x38
-    T m_Previous = {};                // +0x68
-    float m_LastRate = 0.0f;          // +0x8C
-    float m_Epsilon = 0.0f;           // +0x6C
-    LerpOption m_Option;              // +0x70
-    bool m_bIsHandedOver = false;     // +0x90
+    using Damp = std::conditional_t<IsAngle, tp::mot::CDampRad, tp::mot::CDampNo<T, true>>;
+
+    /** @brief For an angle 0x140556A20 and 0x140556A70 (read). */
+    static T GetWay(const T& From, const T& To) noexcept
+    {
+        if constexpr (IsAngle)
+        {
+            return tp::mot::GetShorterWay(To - From);
+        }
+        else
+        {
+            return To - From;
+        }
+    }
+
+    bool m_bIsTimed = false;                // +0x08
+    Damp m_Damp;                            // +0x10
+    tp::mot::CAtanNoSec<T, IsAngle> m_Atan; // +0x38
+    T m_Previous = {};                      // +0x68
+    float m_LastRate = 0.0f;                // +0x8C
+    float m_Epsilon = 0.0f;                 // +0x6C
+    LerpOption m_Option;                    // +0x70
+    bool m_bIsHandedOver = false;           // +0x90
 };
+
+using lerp_parameter_rad = lerp_parameter<float, true>;
 
 /**
  * @brief A number of the camera in layers: a layer that is on replaces what is under it, or adds to it, and comes and goes smoothly. The
@@ -212,14 +230,15 @@ public:
 
     explicit LayeredValue(const T& Base) noexcept : m_Base(Base) {}
 
-    /** @brief What the layer is when it is not on its way: the first is on from the beginning. */
-    void SetUp(size_t Index, Kind What, const T& Value, bool IsOn = false) noexcept
+    static constexpr float kUsualEpsilon = 0.001f;
+
+    /** @brief What the layer is when it is not on its way: the first is on from the beginning. Epsilon: so near to its goal it is there. */
+    void SetUp(size_t Index, Kind What, const T& Value, bool IsOn = false, float Epsilon = kUsualEpsilon) noexcept
     {
         static constexpr float kRate = 0.1f;
         static constexpr float kLeast = std::is_same_v<T, float> ? 0.001f : 0.0f; // a place comes to its goal without one
-        static constexpr float kEpsilon = 0.001f;
 
-        m_Layers[Index] = { Value, IsOn, false, What, { Value, kRate, kLeast, kEpsilon } };
+        m_Layers[Index] = { Value, IsOn, false, What, { Value, kRate, kLeast, Epsilon } };
     }
 
     /** @brief The value of the first Count layers over the base. */
@@ -238,6 +257,24 @@ public:
         }
 
         return Result;
+    }
+
+    /** @brief Whether a layer adds or replaces; what is seen of one that is on stays. In 0x140566010 and 0x1405666A0 (read). */
+    void SetKind(size_t Index, Kind What) noexcept
+    {
+        Layer& Each = m_Layers[Index];
+
+        if (Each.m_Kind == What)
+        {
+            return;
+        }
+
+        if (Each.m_bIsOn || Each.m_bEnds)
+        {
+            Each.m_Lerp.Set(What == Kind::Adds ? Each.m_Lerp.Get() - Get(Index) : Each.m_Lerp.Get() + Get(Index));
+        }
+
+        Each.m_Kind = What;
     }
 
     const T& GetLayer(size_t Index) const noexcept { return m_Layers[Index].m_Lerp.Get(); }

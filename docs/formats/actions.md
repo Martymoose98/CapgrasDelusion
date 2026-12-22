@@ -53,8 +53,10 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 67, 68, 72, 73 | waits for a frame; for one by the kind of weapon; for so many frames before the end; until the motion is blended in |
 | 74 | how much of the motion's own way the character goes (**MotionNALL**). Without it: none |
 | 82 | a factor for top speed, acceleration, braking, the stick, turning, and how turning grows and shrinks (**SpeedControl**) |
+| 87 | holds the stick: a direction by an angle to where the body looks, and a length; always, or only while the player lets the stick go. A second one lets it go again, and can make what the stick asks for next count as if it had for a second (**ForceInputDirection**) |
 | 91 | whether the speed goes where the character looks or where the stick points, on the ground and in the air (**RunnerMoveType**) |
 | 92 | walks, runs or dashes whatever the stick says (**ForceMoveType**) |
+| 97, 101 | pushes the character, by an angle to where it looks, or towards its target (**OuterPower**, section 5) |
 | 108 | a foot comes down at a frame: dust or a splash, a sound, and a print, by the ground under it (**FootStepReserve**; section 4) |
 | 114, 115 | whether the head may turn, and how fast (**NeckRotationActive**, **NeckRotationSpeedRate**; [companions.md](../companions.md)) |
 | 116 | whether the head turns to the book (**NeckRotationToWhiteBook**) |
@@ -64,11 +66,12 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 140 | ends effects by the number that the command before gave them, or all |
 | 164 | raises a flag; two numbers go with some of them. 34 and 35: from now on walking may cut the action short; 45 and 46: jumping is allowed, is not; 127: a run may become a dash here, 49: no dash; 80 and 79: no leaning, leaning again; 81: upright. In a chain of actions 2 leads on to the next `_exec`, 3 to the `_end`, 26 and 27 to the `_end` when the stick is out by so much, or is not, 14 and 15 the same to the `_exec`, 4 ends the state, and 36 turns the body round in so many frames. 73 and 74: the action draws the weapon, puts it away, also when it is cut short; 75 and 76: that is done now; 77: the weapon goes to its other place within a time |
 | 165, 166, 167 | plays a motion of the book's; waits for one of its frames; for its end |
+| 181, 183, 186 | nothing in this version: their handlers end in empty functions (**CameraDistance**, **CameraTargetOffset**) |
+| 191 to 195, 200 | change the camera for a while (section 6) |
 | 168, 169, 170, 171 | leads the book to a place (**BookForceChaseParam**), and no longer; which side it is on (**BookLocationType**); how far it goes with its place along each of three axes (**BookDeltaLimitAxis**) |
 
-Reached by walking and jumping, not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 87 ForceInputDirection, 105 what may cut the
-action short beside walking, 109 FootIKType, 131 DamageHitStatus, 149 CameraBlur, 192 CameraDistanceOffset, 194 CameraTargetYLerpRate,
-195 CameraTargetPosOffset, 200 CameraAnglePitch.
+Reached by walking and jumping, not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 109 FootIKType, 131 DamageHitStatus, 149
+CameraBlur, 188 the camera's shaking, by a name.
 
 **The motions' names do not fit the character.** The lists say `NIER020_run_lp` for all of them. The game compares only what follows the
 first `_`, in small letters, and takes the character's own (0x140674ED0, 0x140676030, read): the first Nier's `NIER013_run_lp`.
@@ -110,3 +113,47 @@ carried makes a noise of its own in each of them. The shared file of the players
 sound and print. When the motion is there, a ray from half a metre over the foot finds the ground (0x1406C3100, 0x140556700, read). The
 players' files have 838 of them (measured). Prints are not built. `_SetPlayerFootEffectEnable` switches the effects off, but for those
 commands that say otherwise.
+
+## 5. Pushes
+
+A blow takes the character along with a push (read: 0x140562460, 0x14066DEA0, 0x14066F480, 0x140672C50). Its fields: speed at +4, rate at
++8, whether it replaces the pushes before at +12, scope at +13 (0 until the action is over, 1 until the state is, 2 until it has faded),
+and at +16 the angle (97) or whether it stays level (101).
+
+The numbers are for thirty frames in a second: a frame of 1/60 s moves the body by half the speed, and in every second frame the speed
+loses its rate. Below a square of 0.0005 the push is gone. So one of speed v and rate r goes about v / r metres. Both steps are scaled by
+the length of the frame, so the way does not depend on it. A character keeps eight pushes at most; the oldest goes first.
+
+Measured: 4,500 steps of random pushes in an emulator with the game's own functions, no difference above 1e-6. The third quick blow of the
+small sword pushes by 0.15 and 0.2: 18 frames, 0.65 m. The first two have no push.
+
+## 6. What an action does to the camera
+
+Six commands have the same head (read: 0x140564AD0, 0x140564E10):
+
+| At | What it is |
+|---|---|
+| +4 | 1: the layer begins; 0: it goes back now |
+| +5 | 0: until the action is over, 1: until the state is |
+| +6 | 1: the way back of this command counts, although one before has said another |
+| +8 | the way in: seconds, bend, from which part on the rate takes over, rate, and at +24 whether it goes by the rate (1) or in time (0) |
+| +28 | the way back, the same five |
+| +48 | the value |
+
+| Type | Class (RTTI) | Value |
+|---|---|---|
+| 191 | CameraFov | degrees; +52: added to the view (1) or instead of it; +53 |
+| 192 | CameraDistanceOffset | metres further away; +52 |
+| 193 | CameraTargetLerpRate | how fast it comes after the player, 0 to 1; +52 |
+| 194 | CameraTargetYLerpRate | the same for the height alone; +52 |
+| 195 | CameraTargetPosOffset | three metres past the player, as the camera has been turned; +60: added (1); +61 |
+| 200 | CameraAnglePitch | radians downwards; +52: in the world (1), or from where the body looks |
+
+The last byte of the first five says whether the layer goes as soon as the player's hands turn the camera. 191 and 192 do nothing while the
+view or the distance is outside of what the camera's own file allows for them (0x140653200). A layer that the hands have ended goes back
+once more when its action ends, from where it was then: so does the game.
+
+**What turns the camera has an order** (read: 0x140125260, 0x140658900). There are nine places for it, and all that are on are added up.
+One that begins is refused while a higher one is on, and ends those below. Known are 0, the swing behind a player who walks, which begins
+anew when any other has been on; 5, command 200; 6, a script's turn to behind the player; 7, a script's turn to a direction. The player's
+hands end 0 and 5, but not what a script does.

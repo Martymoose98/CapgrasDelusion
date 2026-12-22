@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <span>
 
 #include "capgras/Log.h"
@@ -509,6 +510,75 @@ static void SetSpeedDirection(ActionCommandExecutorBase& Executor, const ActionC
     }
 }
 
+static void ForceInputDirection(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Force = Command.As<command::ForceInputDirection>();
+    ActorActionBody& Actor = GetActor(Executor);
+    Actor.SetForcedInput(Force.m_bIsOn != 0 ? &Force : nullptr);
+
+    if (Force.m_bIsOn == 0 && Force.m_bMovesAtOnce != 0)
+    {
+        Actor.GetController().m_bNextKindIsOld = true;
+    }
+}
+
+static void PushAlong(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Power = Command.As<command::OuterPowerByAngle>();
+    ActorActionBody& Actor = GetActor(Executor);
+    Actor.PushByAction(Power, Actor.GetDirectionAt(Power.m_Angle));
+}
+
+static void PushToTarget(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Power = Command.As<command::OuterPowerToTarget>();
+    ActorActionBody& Actor = GetActor(Executor);
+    const std::optional<tp::K_MATH::CVector> Target = Actor.GetTargetPlace();
+    tp::K_MATH::CVector Direction = Actor.GetDirectionAt(0.0f);
+
+    if (Target)
+    {
+        const tp::K_MATH::CVector Way = *Target - static_cast<const CActor&>(Actor).GetWaist();
+        const tp::K_MATH::CVector Over = { Way.m_X, Power.m_bLevel != 0 ? 0.0f : Way.m_Y, Way.m_Z };
+        Direction = tp::K_MATH::GetLength(Over) > 0.0f ? tp::K_MATH::GetDirection(Over) : tp::K_MATH::CVector{ 0.0f, 0.0f, 1.0f };
+    }
+
+    Actor.PushByAction(Power, Direction);
+}
+
+/** @brief A command that ends in an empty function of the game: 0x14003CC50, or the player's slot 225, 0x14003EA60 (read). */
+static void DoAsLittle(ActionCommandExecutorBase&, const ActionCommand&) {}
+
+/** @brief One of the commands with a number for a layer of the camera. */
+template <typename T, ActionLayer Layer, float T::* Value>
+static void SetCameraLayer(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const T& Set = Command.As<T>();
+    bool Adds = false;
+
+    if constexpr (requires { Set.m_bAdds; })
+    {
+        Adds = Set.m_bAdds == 1;
+    }
+
+    GetActor(Executor).GetActionCamera().Apply(Set, Layer, { Set.*Value, 0.0f, 0.0f }, Adds, Set.m_bEndsByHand != 0);
+}
+
+static void SetCameraOffset(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Set = Command.As<command::CameraTargetPosOffset>();
+    GetActor(Executor).GetActionCamera().Apply(Set, ActionLayer::Offset, { Set.m_Offset[0], Set.m_Offset[1], Set.m_Offset[2] },
+                                               Set.m_bAdds == 1, Set.m_bEndsByHand != 0);
+}
+
+static void SetCameraPitch(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Set = Command.As<command::CameraAnglePitch>();
+    ActorActionBody& Actor = GetActor(Executor);
+    const float OfBody = Set.m_bInWorld != 0 ? 0.0f : CCamera::GetPitchOf(Actor.GetMatrix().GetColumn(tp::K_MATH::kForwardColumn));
+    Actor.GetActionCamera().Apply(Set, ActionLayer::Pitch, { Set.m_Pitch + OfBody, 0.0f, 0.0f }, false, false);
+}
+
 static void ForceMove(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
     GetActor(Executor).SetMoveSetting(static_cast<MoveSetting>(Command.As<command::ForceMoveType>().m_MoveType));
@@ -602,11 +672,9 @@ static void DoNothing(ActionCommandExecutorBase&, const ActionCommand&)
 
 // The words in brackets are the classes that the commands leave behind, from RTTI.
 static constexpr char kMagicSpeed[] = "slower motions while magic is held (MotionSpeedOnMagicCharge)";
-static constexpr char kInputDirection[] = "actions that hold the stick's direction (ForceInputDirection)";
 static constexpr char kFeet[] = "feet that find the ground (FootIKType)";
 static constexpr char kDamage[] = "whether the player can be hurt during an action (DamageHitStatus)";
 static constexpr char kBlur[] = "a blurred picture during an action (CameraBlur)";
-static constexpr char kCamera[] = "what an action does to the camera (CameraDistanceOffset, CameraAnglePitch and others)";
 
 static std::array<Handler, kCommandTypes> MakeHandlers(void)
 {
@@ -662,6 +730,26 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::RunnerMoveType::kType] = &SetSpeedDirection;
     Handlers[command::ForceMoveType::kType] = &ForceMove;
     Handlers[command::RaiseFlag::kType] = &RaiseFlag;
+    Handlers[command::ForceInputDirection::kType] = &ForceInputDirection;
+    Handlers[command::OuterPowerByAngle::kType] = &PushAlong;
+    Handlers[command::OuterPowerToTarget::kType] = &PushToTarget;
+
+    // 0x14067A660, 0x14067AB80 and 0x14067A520
+    for (const uint32_t Type : { 181u, 183u, 186u })
+    {
+        Handlers[Type] = &DoAsLittle;
+    }
+
+    using enum ActionLayer;
+    Handlers[command::CameraFov::kType] = &SetCameraLayer<command::CameraFov, View, &command::CameraFov::m_Degrees>;
+    Handlers[command::CameraDistanceOffset::kType] =
+        &SetCameraLayer<command::CameraDistanceOffset, Distance, &command::CameraDistanceOffset::m_Metres>;
+    Handlers[command::CameraTargetLerpRate::kType] =
+        &SetCameraLayer<command::CameraTargetLerpRate, FollowRate, &command::CameraTargetLerpRate::m_Rate>;
+    Handlers[command::CameraTargetYLerpRate::kType] =
+        &SetCameraLayer<command::CameraTargetYLerpRate, HeightRate, &command::CameraTargetYLerpRate::m_Rate>;
+    Handlers[command::CameraTargetPosOffset::kType] = &SetCameraOffset;
+    Handlers[command::CameraAnglePitch::kType] = &SetCameraPitch;
 
     // Those with files of their own.
     AddEffectCommands(Handlers);
@@ -670,14 +758,9 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
 
     // What standing, walking and jumping ask for beside. The numbers are the types.
     Handlers[59] = &DoNothing<0x14067CED0, kMagicSpeed>;
-    Handlers[87] = &DoNothing<0x14067BA10, kInputDirection>;
     Handlers[109] = &DoNothing<0x14067B7D0, kFeet>;
     Handlers[131] = &DoNothing<0x14067B360, kDamage>;
     Handlers[149] = &DoNothing<0x14067A5E0, kBlur>;
-    Handlers[192] = &DoNothing<0x14067A6B0, kCamera>;
-    Handlers[194] = &DoNothing<0x14067AC20, kCamera>;
-    Handlers[195] = &DoNothing<0x14067ABD0, kCamera>;
-    Handlers[200] = &DoNothing<0x14067A430, kCamera>;
 
     AddFightHandlers(Handlers);
 
