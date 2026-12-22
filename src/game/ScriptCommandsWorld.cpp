@@ -328,25 +328,6 @@ static void SetPlayerPositionToPoint(ScriptCall& Call)
     }
 }
 
-/** @brief Whether somebody is in a place that the scripts watch. 0x1406ED2F0 (read). -1 is the player. */
-static void IsActorInArea(ScriptCall& Call)
-{
-    static constexpr int32_t kPlayer = -1; // 0x140419730
-    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
-
-    if (Call.GetInt(0) != kPlayer)
-    {
-        capgras::NotBuilt(0x14014B700, "actors by the numbers that the scripts give them");
-        Call.Answer(0);
-        return;
-    }
-
-    const bool IsThere = pPlayer != nullptr && ScriptCallbacks::GetInstance().IsInArea(Call.GetInt(1), pPlayer->GetPosition(),
-                                                                                       pPlayer->GetPosition());
-
-    Call.Answer(IsThere ? 1 : 0);
-}
-
 // ---- the picture ---------------------------------------------------------------------------------------------------------------------
 
 /** @brief The picture comes out of a colour, or goes into it. 0x1406E8F40 and 0x1406E9160 (read), which know three of them. */
@@ -431,7 +412,6 @@ static constexpr ScriptCommand kWorldCommands[] = {
     { "_GetPlayerLifeRate", &GetPlayerLifeRate },
     { "_GetPlayerMaxLife", &GetPlayerMaxLife },
     { "_GetPlayerRotationY", &GetPlayerRotationY },
-    { "_IsInScriptAreaUniqueActor", &IsActorInArea },
     { "_SetPlayerLife", &SetPlayerLife },
     { "_SetPlayerLifeRate", &SetPlayerLifeRate },
     { "_SetPlayerPosition", &SetPlayerPosition },

@@ -25,6 +25,7 @@
 #include "game/SnowEffectMan.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/StageWind.h"
+#include "game/StateMessages.h"
 #include "game/WeaponMan.h"
 #include "game/WindAreaSettingMan.h"
 
@@ -312,6 +313,7 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     snow::WindAreaSettingMan::GetInstance().Update(DeltaSeconds);
     DamageMan::GetInstance().Clear();
     Actors.DeleteRemoved();
+    StateMessages::GetInstance().Update(DeltaSeconds);
     Actors.PrepareExecute(DeltaSeconds);
     Players.Update(DeltaSeconds);
     Players.UpdateModel(DeltaSeconds);
@@ -346,6 +348,7 @@ void CGameTask::ReleaseMap(void)
     // Retail keeps the player for the next map unless somebody else is played there.
     snow::PlayableManager::GetInstance().RemovePlayer();
     CameraManager::GetInstance().Remove(CSnowCamera::GetInstance());
+    StateMessages::GetInstance().Clear();
     DamageMan::GetInstance().Clear();
     LevelCameras::GetInstance().Unload();
     ActorMan::GetInstance().DeleteAll();
