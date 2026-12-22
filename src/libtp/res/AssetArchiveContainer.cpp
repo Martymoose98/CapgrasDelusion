@@ -35,6 +35,26 @@ bool AssetArchiveContainer::AddArchive(const char* Root, std::string& Error)
     return true;
 }
 
+const char* AssetArchiveContainer::FindName(uint32_t Hash)
+{
+    if (const char* const pName = m_bHasBase ? m_Base.FindName(Hash) : nullptr)
+    {
+        return pName;
+    }
+
+    const std::lock_guard<std::mutex> Guard(m_Lock);
+
+    for (const AddedArchive& Other : m_Added)
+    {
+        if (const char* const pName = Other.m_pArchive->FindName(Hash))
+        {
+            return pName;
+        }
+    }
+
+    return nullptr;
+}
+
 AssetArchiveContainer::FoundFile AssetArchiveContainer::Find(const fnd::HashTextPtr& Name)
 {
     const tpArchiveFileParam::File* Found = m_bHasBase ? m_Base.Find(Name) : nullptr;

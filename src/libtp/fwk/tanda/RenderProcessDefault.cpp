@@ -1,11 +1,13 @@
 #include "libtp/fwk/tanda/RenderProcessDefault.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstring>
 #include <functional>
 #include <iterator>
 #include <optional>
+#include <utility>
 
 #include "capgras/Log.h"
 #include "libtp/gx/ResShader.h"
@@ -36,6 +38,18 @@ static constexpr D3D11_INPUT_ELEMENT_DESC kInputElements[] = {
 };
 
 /** @brief Which of the four pipelines a layer's blend mode takes. 0x1400643E0 (read); the numbers' names are inferred from it. */
+/** @brief An area needs so many corners. */
+static constexpr size_t kFewestCorners = 3;
+
+/**
+ * @brief Two triangles of a fan as one quad, from the area's corner First on. The second and the third are common to both; where only one
+ * triangle is left the last corner is there twice.
+ */
+static std::array<size_t, kCornersPerQuad> GetFanQuad(size_t First, size_t Count) noexcept
+{
+    return { First, 0, First + 1, std::min(First + 2, Count - 1) };
+}
+
 static uint32_t GetPipelineIndex(uint8_t BlendMode)
 {
     static constexpr uint8_t kMultiply = 4;
@@ -187,6 +201,15 @@ void RenderProcessDefault::Add(const tp::tanda::CompositionNode& Root)
             continue;
         }
 
+        std::vector<Vector2> Mask = (*Child)->GetMask();
+        const bool HasMask = Mask.size() >= kFewestCorners;
+
+        if (HasMask)
+        {
+            std::ranges::transform(Mask, Mask.begin(), [&Child](const Vector2& Corner) { return (*Child)->GetWorld().Apply(Corner); });
+            m_Masks.push_back(std::move(Mask));
+        }
+
         if (const auto* Inner = dynamic_cast<const tp::tanda::CompositionNode*>(Child->get()))
         {
             Add(*Inner);
@@ -206,6 +229,11 @@ void RenderProcessDefault::Add(const tp::tanda::CompositionNode& Root)
         else if (const auto* Text = dynamic_cast<const tp::tanda::TextNode*>(Child->get()))
         {
             AddText(*Text);
+        }
+
+        if (HasMask)
+        {
+            m_Masks.pop_back();
         }
     }
 }
@@ -285,8 +313,6 @@ void RenderProcessDefault::AddSprite(const tp::tanda::SpriteNode& Node)
 /** @brief A picture cut out along its corners: a fan of triangles from the first one, two to a quad. Ours; retail's was not read. */
 void RenderProcessDefault::AddSpriteShape(const tp::tanda::SpriteShapeNode& Node)
 {
-    static constexpr size_t kFewestCorners = 3;
-
     const std::vector<Vector2> Corners = Node.GetCorners();
     const Vector2 Size = Node.GetSize();
 
@@ -300,9 +326,7 @@ void RenderProcessDefault::AddSpriteShape(const tp::tanda::SpriteShapeNode& Node
 
     for (size_t First = 1; First + 1 < Corners.size(); First += 2)
     {
-        // The third corner twice, where only one triangle is left. The second and the third are common to both triangles of a quad.
-        const size_t Last = std::min(First + 2, Corners.size() - 1);
-        const size_t Around[kCornersPerQuad] = { First, 0, First + 1, Last };
+        const std::array<size_t, kCornersPerQuad> Around = GetFanQuad(First, Corners.size());
 
         Quad Picture = {};
         Picture.m_pTexture = &Node.GetTexture()->GetTextureView();
@@ -440,7 +464,109 @@ void RenderProcessDefault::AddText(const tp::tanda::TextNode& Node)
     }
 }
 
+/** @brief On which side of a line a point is: 0 on it, above 0 where the inside of an outline is that goes round to the right. */
+static float GetSide(const Vector2& From, const Vector2& To, const RenderProcessDefault::Vertex& Corner) noexcept
+{
+    return (To.m_X - From.m_X) * (Corner.m_Position[1] - From.m_Y) - (To.m_Y - From.m_Y) * (Corner.m_Position[0] - From.m_X);
+}
+
+/** @brief A corner on the way from one to the other; the flags are the same everywhere. */
+static RenderProcessDefault::Vertex Mix(const RenderProcessDefault::Vertex& From, const RenderProcessDefault::Vertex& To,
+                                        float Share) noexcept
+{
+    RenderProcessDefault::Vertex Mixed = From;
+
+    const auto MixAll = [Share](auto& Values, const auto& Others)
+    {
+        for (size_t Index = 0; Index < std::size(Values); ++Index)
+        {
+            Values[Index] += (Others[Index] - Values[Index]) * Share;
+        }
+    };
+
+    MixAll(Mixed.m_Position, To.m_Position);
+    MixAll(Mixed.m_TexCoord, To.m_TexCoord);
+    MixAll(Mixed.m_Color, To.m_Color);
+    MixAll(Mixed.m_Color1, To.m_Color1);
+    MixAll(Mixed.m_Color2, To.m_Color2);
+    MixAll(Mixed.m_HueSaturation, To.m_HueSaturation);
+
+    return Mixed;
+}
+
+std::vector<RenderProcessDefault::Vertex> RenderProcessDefault::Cut(const std::vector<Vertex>& Area, const std::vector<Vector2>& Mask)
+{
+    float TwiceTheArea = 0.0f;
+
+    for (size_t Index = 0; Index < Mask.size(); ++Index)
+    {
+        const Vector2& Next = Mask[(Index + 1) % Mask.size()];
+        TwiceTheArea += Mask[Index].m_X * Next.m_Y - Next.m_X * Mask[Index].m_Y;
+    }
+
+    // One edge of the mask after the other takes away what is beyond it.
+    const float Inside = TwiceTheArea < 0.0f ? -1.0f : 1.0f;
+    std::vector<Vertex> Left = Area;
+
+    for (size_t Edge = 0; Edge < Mask.size(); ++Edge)
+    {
+        const Vector2& From = Mask[Edge];
+        const Vector2& To = Mask[(Edge + 1) % Mask.size()];
+        const std::vector<Vertex> Before = std::exchange(Left, {});
+
+        for (size_t Index = 0; Index < Before.size(); ++Index)
+        {
+            const Vertex& Corner = Before[Index];
+            const Vertex& Next = Before[(Index + 1) % Before.size()];
+            const float Side = GetSide(From, To, Corner) * Inside;
+            const float NextSide = GetSide(From, To, Next) * Inside;
+
+            if (Side >= 0.0f)
+            {
+                Left.push_back(Corner);
+            }
+
+            if ((Side >= 0.0f) != (NextSide >= 0.0f))
+            {
+                Left.push_back(Mix(Corner, Next, Side / (Side - NextSide)));
+            }
+        }
+    }
+
+    return Left;
+}
+
 void RenderProcessDefault::Add(const Quad& Picture)
+{
+    if (m_Masks.empty())
+    {
+        Write(Picture);
+        return;
+    }
+
+    const auto& Corners = Picture.m_Corners;
+    std::vector<Vertex> Area = { Corners[0], Corners[1], Corners[3], Corners[2] };
+
+    for (const std::vector<Vector2>& Mask : m_Masks)
+    {
+        Area = Cut(Area, Mask);
+    }
+
+    for (size_t First = 1; First + 1 < Area.size(); First += 2)
+    {
+        const std::array<size_t, kCornersPerQuad> Around = GetFanQuad(First, Area.size());
+        Quad Part = Picture;
+
+        for (size_t Index = 0; Index < Around.size(); ++Index)
+        {
+            Part.m_Corners[Index] = Area[Around[Index]];
+        }
+
+        Write(Part);
+    }
+}
+
+void RenderProcessDefault::Write(const Quad& Picture)
 {
     if (m_QuadCount == kMaxQuads || m_pDevice == nullptr)
     {

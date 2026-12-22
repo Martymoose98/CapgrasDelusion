@@ -32,6 +32,7 @@
 #include "game/GameMenus.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
+#include "game/LargeMapScreen.h"
 #include "game/LoadingScreen.h"
 #include "game/NameInputScreen.h"
 #include "game/SaveMenuScreen.h"
@@ -166,6 +167,16 @@ static void ApplyInputSettings(const GameSaveDataManager& Saves)
         InputManager::GetInstance().SetWalkKeys({ static_cast<tp::hid::KeyCode>(Keys[0]), static_cast<tp::hid::KeyCode>(Keys[1]),
                                                   static_cast<tp::hid::KeyCode>(Keys[2]), static_cast<tp::hid::KeyCode>(Keys[3]) });
     }
+
+    // Which of the action keys they are: 0x1403D1E10 (read).
+    static constexpr size_t kMenuKey = 8;
+    static constexpr size_t kMapKey = 9;
+
+    if (System->m_ActionKeys[kMenuKey] <= tp::hid::kLastKeyCode && System->m_ActionKeys[kMapKey] <= tp::hid::kLastKeyCode)
+    {
+        InputManager::GetInstance().SetMenuKeys({ static_cast<tp::hid::KeyCode>(System->m_ActionKeys[kMenuKey]),
+                                                  static_cast<tp::hid::KeyCode>(System->m_ActionKeys[kMapKey]) });
+    }
 }
 
 /** @brief The save's four volumes, 0 to 10 each; without a save all are as loud as they can be. 0x1403B3E30 (read). */
@@ -275,6 +286,7 @@ public:
         m_SaveMenu.SetLanguage(ChooseLanguage(Chosen, Saves));
         m_Home.SetLanguage(ChooseLanguage(Chosen, Saves));
         m_Quick.SetLanguage(ChooseLanguage(Chosen, Saves));
+        m_LargeMap.SetLanguage(ChooseLanguage(Chosen, Saves));
         m_Name.SetTypedText({ Chosen.m_TypedText.begin(), Chosen.m_TypedText.end() });
 
         if (const SystemSaveData* const pSystem = Saves.GetSystemData())
@@ -390,6 +402,7 @@ protected:
         UIManager::GetInstance().Register(UIManager::Menu::Saveload, m_SaveMenu);
         UIManager::GetInstance().Register(UIManager::Menu::Home, m_Home);
         UIManager::GetInstance().Register(UIManager::Menu::Quick, m_Quick);
+        UIManager::GetInstance().Register(UIManager::Menu::LargeMap, m_LargeMap);
 
         if (IsPlayed())
         {
@@ -416,6 +429,11 @@ protected:
         if (!m_Quick.IsClosed())
         {
             return m_Quick.IsListening();
+        }
+
+        if (!m_LargeMap.IsClosed())
+        {
+            return m_LargeMap.IsListening();
         }
 
         if (!m_Home.IsClosed())
@@ -581,6 +599,7 @@ private:
     SaveMenuScreen m_SaveMenu{ InputManager::GetInstance() };
     SystemHomeScreen m_Home{ InputManager::GetInstance() };
     SystemShortScreen m_Quick{ InputManager::GetInstance() };
+    LargeMapScreen m_LargeMap{ InputManager::GetInstance() };
     uint64_t m_DrawnLayers = 0;
     uint64_t m_ShownFrames = 0;
     size_t m_NextKey = 0; // of the command line

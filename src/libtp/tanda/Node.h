@@ -92,6 +92,19 @@ public:
     /** @brief The layer's own overlay, or that of the composition it is in; none further out. 0x14083A420 and 0x14083A1D0 (read). */
     std::optional<Overlay> GetOverlay(void) const noexcept;
 
+    /**
+     * @brief The corners along which this layer is cut now, with all that is in it, in its own coordinates; empty for no mask. That a mask
+     * goes for everything in a composition is inferred.
+     */
+    std::vector<Vector2> GetMask(void) const;
+
+    /**
+     * @brief What the program adds to the layer's own place and turn: the small map does it (0x140440160 and 0x140440390, read; retail
+     * writes the sum).
+     */
+    void SetOffset(const Vector2& Offset) noexcept { m_Offset = Offset; }
+    void SetTurn(float Radians) noexcept { m_Turn = Radians; }
+
     /** @brief The matrix from the one it moves with. 0x14083AE20 (read). */
     void ComputeWorld(const Affine& Parent) noexcept;
 
@@ -107,6 +120,8 @@ private:
     float m_Rotation = 0.0f;
     float m_Opacity = 1.0f;
     float m_Fade = 1.0f;
+    Vector2 m_Offset;
+    float m_Turn = 0.0f;
     float m_WorldOpacity = 1.0f;
     Affine m_World;
     bool m_bVisible = true;
@@ -213,6 +228,9 @@ public:
 
     /** @brief Null and a line in the log when the PACK has no such file or the file no such composition. */
     static std::unique_ptr<CompositionNode> Create(const res::ResourcePack& Pack, const char* FileName, const char* CompositionName);
+
+    /** @brief The first composition of that size in any file of the PACK, for files whose names are not known; null when there is none. */
+    static std::unique_ptr<CompositionNode> Create(const res::ResourcePack& Pack, const Vector2& Size);
 
     /**
      * @brief Moves the time on. At the end of a marker's stretch the marker that follows it takes over, or it starts again; without a
