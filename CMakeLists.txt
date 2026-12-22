@@ -1019,6 +1019,8 @@ add_library(game STATIC
     src/game/StateActionEvent.h
     src/game/StateActionGlobal.cpp
     src/game/StateActionGlobal.h
+    src/game/StateActionGuard.cpp
+    src/game/StateActionGuard.h
     src/game/StateActionMove.cpp
     src/game/StateActionMove.h
     src/game/StateActionSequential.cpp

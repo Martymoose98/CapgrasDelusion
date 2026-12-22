@@ -99,6 +99,13 @@ void ActorActionBody::SetStick(const CVector& Direction) noexcept
 void ActorActionBody::OnActionStart(const char* Name) noexcept
 {
     ActorActionModel::OnActionStart(Name);
+
+    if (m_bPlaysMode && !m_ModePrefix.empty())
+    {
+        return; // the state's action goes on, and all that it has asked for
+    }
+
+    m_ModePrefix.clear();
     m_pForcedInput = nullptr;
     EndActionPushes(command::OuterPower::Scope::Action);
     m_ActionCamera.EndAction();
@@ -313,9 +320,41 @@ void ActorActionBody::ChangeState(void)
     KeepWishes(false);
     ForgetWishes();
     m_Controller.ResetForState();
+    m_ModePrefix.clear();
     m_pState->OnStart();
     m_Controller.m_GoOnAfter = GoOn::AsItWas;
     m_Controller.m_DodgedTo = ActionStateController::kNoSide;
+}
+
+void ActorActionBody::SetModeActions(const char* Prefix, BodyUse Body, bool GoesOn)
+{
+    m_Controller.m_bBeginsAgain = !GoesOn && (*Prefix == '\0' || m_ModePrefix != Prefix);
+    m_ModePrefix = Prefix;
+    m_Controller.m_BodyUse = Body;
+}
+
+std::string ActorActionBody::GetModeAction(const std::string& Name) const
+{
+    const std::string Own = m_ModePrefix + "_" + Name;
+
+    return !m_ModePrefix.empty() && HasAction(Own.c_str()) ? Own : Name;
+}
+
+bool ActorActionBody::PlayModeAction(const std::string& Name)
+{
+    m_bPlaysMode = true;
+    const bool HasPlayed = PlayAction(GetModeAction(Name).c_str());
+    m_bPlaysMode = false;
+
+    return HasPlayed;
+}
+
+void ActorActionBody::TellState(uint8_t Flag)
+{
+    if (m_pState != nullptr)
+    {
+        m_pState->HandleFlag(Flag);
+    }
 }
 
 CVector ActorActionBody::GetDirectionAt(float Angle) const noexcept

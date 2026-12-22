@@ -1,7 +1,7 @@
 # Fighting: how a blow becomes a hit, and a hit damage
 
 Status: the numbers, the hits, the player's blows and whom they are meant for are built (sections 2, 3 and 5), and the large shade, which fights back, with what its hits do to
-the player (section 4). Guarding, the other enemies and magic are not (the plan is section 6). How sure each claim is:
+the player (section 4). The guard is built (section 5). The other enemies and magic are not (the plan is section 6). How sure each claim is:
 [README](../../README.md#how-to-read-the-notes).
 The addresses are read unless it says otherwise; the names of functions are ours, those of classes from RTTI.
 
@@ -257,6 +257,36 @@ The right stick, pressed, locks on to the first one or lets go; held for 14 fram
 **Evading** (`snow::StateActionDodge`, 0x14058D640) is a chain of actions like a blow: `dodge`, or `dashdodge` out of a dash, with `_f`, `_b`, `_l` or `_r` for the side of the body to which the stick
 points, and `_n` without the stick, which goes back. The front is narrower than the other three (common spec +0x60). That nothing hits the player meanwhile is in the actions.
 
+**Guarding** (`snow::StateActionGuard`, 0x140592D30) is one more chain, in the save's third slot at first, which is the left trigger: `guard`, `stay_guard` for who stands,
+`dash_guard` out of a dash, `dodge_f_guard` and so on out of a dodge, each with `_a` at the end in the air if there is one. Most of it is flags of these actions (command 164,
+0x14069AAB0):
+
+| Flag | What |
+|---|---|
+| 54, 55 | the guard is up, or down |
+| 58, 59 | from now on a blow is guarded at the right moment, or no longer |
+| 56, 57 | who still holds the button after a blow goes on in the middle of the chain, or begins again. A guard that goes on is never at the right moment |
+| 60 | the next blow of the player no longer counts as one out of such a guard |
+| 61, 62 | after a guard at the right moment: time stands still, and the attacker is pushed back (this last one is not built) |
+
+A guard that is up holds what comes from no further aside than half an angle of the player's row in `player_spec_app.bxon` (+0x10; 0x140670F30), and takes from the guard what the
+blow is worth against it (section 3). Then an action called `guard_hit_s_f` or the like follows, or `guard_break_f` when nothing is left; one and a half times the full guard
+throws the player far. How it sounds goes by the strength of the blow and by how much of the guard is left.
+
+At the right moment (0x1406B2620, another angle, +0x14) nothing is lost at all. That works against blows of enemies with the flag 0x200, which nearly all have, and against others of the
+second kind that do not throw, but not against those with 0x1000. The player plays `just_guard` (`snow::StateActionJustGuard`), aims at the attacker, and a blow out of it has lists of its own (`jgd`). An attacker
+with the flag 0x200 is sent message 1001: a shade then staggers for one motion (`CStateFlick_Human`, 0x1401CDD90). While a script allows only quick blows there is no right moment.
+
+In the middle of a guard the player stands and walks as always, only with other actions: command 75 (0x14067CFD0) names a word, and as long as the state's action goes on, `guard_stay` and
+`guard_walk_f` are played instead of `stay` and `walk_f`. Retail has two lists of commands at work for that, the state's and that of standing and walking, on two layers of motion. Letting go of
+the button is a flag of these (24). *Measured*: no action of `player_default.bact` raises the flag 123, for legs that go in eight directions under the arms (0x140592020).
+
+Not built: that second layer, so that an action for the arms alone (command 75 with a 2) takes the legs, too; the guard that the game raises by itself for who has chosen that; that the attacker is
+pushed back; and flash and sound of a blow that throws somebody out of the right moment.
+
+*Measured* in a run from the title into the first fight, played by a test that holds the button: a blow of the large shade takes 311 of the guard's 520 and no life, and the next one breaks it. In another, on the northern plains,
+the button went down 0.1 s before the blow of a small shade: nothing is lost, the shade staggers, and the light blow after that is `sws_spd_trg_jgd_g_c01`. Not measured: any of it beside the game itself.
+
 **Whether there is a fight** (0x14065D630, `battle_status_app.bxon`): an enemy in a ball before the camera and in sight, 16 m round a point 12 m ahead for "near", 8 m round
 one 6 m ahead for "fight", or one that has hit or was hit. It ends 5 s after the last one. Command 26 picks a list by it.
 
@@ -270,7 +300,7 @@ the button, and the motion takes the player along. Not measured: any of it besid
    the states of 3 and 4: an enemy only writes down what has happened and sends itself an event (0x14019B5B0), and its state moves it; the player's blow moves the
    player by three numbers of the action (length, time, angle; slot 409).
 3. **The player's blows** (built, section 5). The one-handed sword has 27 lists, which reach 218 lists by the names in their fields and 82 types of commands (measured).
-   Reeling and dying are built, too (section 4), and evading. Still to come: the states Guard and JustGuard, and RoundDodge, which goes round an enemy.
+   Reeling and dying are built, too (section 4), evading and guarding. Still to come: RoundDodge, which goes round an enemy.
 4. **The large shade** (`CActorMachomanLeader`), which the story begins with: it comes to the player, strikes, is hit and killed. Not built: the attack in which it rolls, going round the player
    between two blows, and the bullets of two of its blows. Then the small one with the sword.
 5. **Magic**: `snow::ActionMagicBlackBullet` and the player's bullets, `BulletMan`.

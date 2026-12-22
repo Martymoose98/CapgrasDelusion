@@ -16,6 +16,7 @@
 #include "game/FightCommands.h"
 #include "game/FootSteps.h"
 #include "game/GameProgress.h"
+#include "game/GameRandom.h"
 #include "game/PlayableManager.h"
 #include "game/PlayerNeckController.h"
 #include "game/ScreenFade.h"
@@ -66,6 +67,33 @@ static void CallForWeaponNumber(ActionCommandExecutorBase& Executor, const Actio
         std::find_if(Entries.begin(), Entries.end(), [](const auto& Entry) { return Entry.m_Weapon == WeaponMan::GetChosen(); });
 
     Executor.Call(Found != Entries.end() ? Found->m_List.Get() : Lists.m_Default.Get());
+}
+
+static void CallByChance(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Lists = Command.As<command::CallListByChance>();
+    const std::span<const command::CallListByChance::Entry> Entries(Lists.m_Entries.Get(), Lists.m_Count);
+    float Sum = 0.0f;
+
+    for (const auto& Entry : Entries)
+    {
+        Sum += std::max(Entry.m_Weight, 0.0f);
+    }
+
+    const float Drawn = GameRandom::GetShare() * Sum;
+    float Passed = 0.0f;
+
+    for (const auto& Entry : Entries)
+    {
+        Passed += std::max(Entry.m_Weight, 0.0f);
+
+        if (Entry.m_Weight > 0.0f && Passed >= Drawn)
+        {
+            Executor.Call(Entry.m_List.Get());
+
+            return;
+        }
+    }
 }
 
 static void CallForBattle(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
@@ -588,6 +616,21 @@ static void ShakeCamera(ActionCommandExecutorBase&, const ActionCommand& Command
     }
 }
 
+static void SetModeActions(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& New = Command.As<command::ModeActions>();
+    const char* const pPrefix = New.m_Prefix.Get();
+
+    if (New.m_BodyUse >= static_cast<uint8_t>(BodyUse::UpperBody))
+    {
+        capgras::NotBuilt(0x14066F750, "actions for the upper body alone, while the legs do something else");
+
+        return;
+    }
+
+    GetActor(Executor).SetModeActions(pPrefix != nullptr ? pPrefix : "", static_cast<BodyUse>(New.m_BodyUse), New.m_bGoesOn != 0);
+}
+
 static void ForceMove(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
     GetActor(Executor).SetMoveSetting(static_cast<MoveSetting>(Command.As<command::ForceMoveType>().m_MoveType));
@@ -696,6 +739,7 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::CallListByPlayer::kType] = &CallForPlayer;
     Handlers[command::CallListByWeaponKind::kType] = &CallForWeaponKind;
     Handlers[command::CallListByWeaponNumber::kType] = &CallForWeaponNumber;
+    Handlers[command::CallListByChance::kType] = &CallByChance;
     Handlers[command::CallListByBattle::kType] = &CallForBattle;
     Handlers[command::CallListByMayDraw::kType] = &CallForMayDraw;
     Handlers[command::CallListByModeTime::kType] = &CallForModeTime;
@@ -737,6 +781,7 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::SpeedControl::kType] = &SetSpeedFactor;
     Handlers[command::RunnerMoveType::kType] = &SetSpeedDirection;
     Handlers[command::ForceMoveType::kType] = &ForceMove;
+    Handlers[command::ModeActions::kType] = &SetModeActions;
     Handlers[command::RaiseFlag::kType] = &RaiseFlag;
     Handlers[command::ForceInputDirection::kType] = &ForceInputDirection;
     Handlers[command::OuterPowerByAngle::kType] = &PushAlong;

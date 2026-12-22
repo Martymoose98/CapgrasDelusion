@@ -36,7 +36,7 @@ void StateActionGlobal::SetMode(MoveMode Mode) noexcept
 
 void StateActionGlobal::Play(const std::string& Name)
 {
-    if (HasBody() && !Name.empty() && !m_Actor.PlayAction(Name.c_str()))
+    if (HasBody() && !Name.empty() && !m_Actor.PlayModeAction(Name))
     {
         capgras::Log("the player has no action %s", Name.c_str());
     }
@@ -46,8 +46,9 @@ void StateActionGlobal::StartStand(bool Anew)
 {
     ActionStateController& Controller = m_Actor.GetController();
     const std::string Name = m_Actor.GetStandAction();
+    const std::string Played = m_Actor.GetModeAction(Name);
 
-    if (Anew || Controller.m_Mode != MoveMode::Stand || (!IsPlaying(Name.c_str()) && !IsPlaying()))
+    if (Anew || Controller.m_Mode != MoveMode::Stand || (!IsPlaying(Played.c_str()) && !IsPlaying()))
     {
         Play(Name);
     }

@@ -102,6 +102,22 @@ struct CallListByWeaponNumber
     tp::fnd::RelPtr<Entry> m_Entries;
 };
 
+/** @brief One of some by chance, each as often as its share of all weights. 0x140679690 and 0x140699D50 (read). */
+struct CallListByChance
+{
+    static constexpr uint32_t kType = 47;
+
+    struct Entry
+    {
+        tp::fnd::RelPtr<char> m_List;
+        float m_Weight; // 0 or less: never
+    };
+
+    uint32_t m_Type;
+    uint32_t m_Count;
+    tp::fnd::RelPtr<Entry> m_Entries;
+};
+
 /** @brief By whether there is a fight, or an enemy near by: BattleStatus. 0x140678D50 (read). */
 struct CallListByBattle
 {
@@ -425,6 +441,24 @@ struct OuterPowerToTarget : OuterPower
 
 static_assert(sizeof(OuterPower) == 16);
 
+/**
+ * @brief From now on the actor stands and walks again while the state goes on, with actions of its own if there are any: "guard_stay"
+ * instead of "stay". 0x14067CFD0 and 0x140670240 (read).
+ */
+struct ModeActions
+{
+    static constexpr uint32_t kType = 75;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Prefix; // "guard"
+    float m_BlendFrames;            // from the one layer of motions to the other
+    uint8_t m_BodyUse;              // a BodyUse
+    uint8_t m_bGoesOn;              // the action that is on does not begin again
+    uint8_t m_Filler[2];
+};
+
+static_assert(sizeof(ModeActions) == 16);
+
 /** @brief Walks, runs or dashes whatever the stick says. 0x14067BBF0 (read). */
 struct ForceMoveType
 {
@@ -740,6 +774,15 @@ struct RaiseFlag
         Flag_ForgetsWishes = 51, // no longer; below 0 also what was pressed
         Flag_OutOfJump = 52,     // AttackKey::Situation::Jump
         Flag_NotOutOfJump = 53,
+        Flag_GuardUp = 54,
+        Flag_GuardDown = 55,
+        Flag_GuardGoesOn = 56,
+        Flag_GuardBeginsAnew = 57,
+        Flag_GuardsInTime = 58, // from now on a blow is guarded at the right moment
+        Flag_GuardsTooLate = 59,
+        Flag_ForgetsGuard = 60,   // no longer AttackKey::Situation::JustGuard
+        Flag_StopsTime = 61,      // of a guard just in time: for a moment,
+        Flag_PushesAttacker = 62, // and whoever has struck goes back
         Flag_Draws = 73,    // the action draws the weapon, also when it is cut short
         Flag_PutsAway = 74, // the same for putting it away
         Flag_WeaponInHand = 75,

@@ -165,8 +165,8 @@ private:
      */
     void LogDeeds(void) noexcept;
 
-    /** @brief For HandStep::m_bHunts: what the hands do now. */
-    PlayerInput Hunt(void) const noexcept;
+    /** @brief For HandStep::m_bHunts: what the hands do now. @param Held FightButton bits that it holds towards the enemy instead of striking */
+    PlayerInput Hunt(uint8_t Held) const noexcept;
     void ChoosePicture(void) noexcept;
     void UpdateEnvironment(float DeltaSeconds);
     void MoveCamera(float DeltaSeconds);
@@ -241,6 +241,7 @@ private:
     const char* m_pDeed = nullptr; // what the player did in the frame before, with m_Hands
     size_t m_HitCount = 0;         // and how many hits there were
     int32_t m_PlayerLife = 0;      // the player's, when it was last told
+    int32_t m_PlayerGuard = 0;     // and its guard
     bool m_bLogsEnemies = false;   // and how far away they are, every
     float m_NextPlaces = 0.0f;     // few seconds
     std::string m_Lives;           // and what life was left to the enemies

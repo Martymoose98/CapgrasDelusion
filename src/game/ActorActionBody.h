@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "game/ActionCamera.h"
@@ -228,6 +229,15 @@ public:
     /** @brief Whoever it aims at now stays the one, or no longer. */
     virtual void KeepTarget(bool /*Value*/) noexcept {}
 
+    /** @brief It aims at whoever has struck against its guard, until it is told null. */
+    virtual void AimAtGuarded(const CActor* /*pWhom*/) noexcept {}
+
+    /** @brief A flag that only the state understands. */
+    void TellState(uint8_t Flag);
+
+    /** @brief Whether nothing forbids it to guard. */
+    virtual bool CanGuard(void) const noexcept { return true; }
+
     /** @brief The command's fields have to stay. */
     virtual void StartTargetTurn(const command::RotateToActionTarget& /*Turn*/) noexcept {}
 
@@ -279,6 +289,19 @@ public:
 
     void SetGroundDirection(SpeedDirection Value) noexcept { m_GroundDirection = Value; }
     void SetAirDirection(SpeedDirection Value) noexcept { m_AirDirection = Value; }
+
+    /**
+     * @brief Who plays the motions while the state's action goes on, and what stands in front of the names of the mode's actions. For
+     * that retail has two lists at work, one of the state and one of the mode, each with motions on a layer of its own; here the mode's
+     * takes the place of the state's, whose settings stay. In 0x14067CFD0 (read).
+     */
+    void SetModeActions(const char* Prefix, BodyUse Body, bool GoesOn);
+
+    /** @brief Plays an action of the mode, with the prefix if there is one like that. Slot 400, 0x140670240 (read). */
+    bool PlayModeAction(const std::string& Name);
+
+    /** @brief The name that this plays. */
+    std::string GetModeAction(const std::string& Name) const;
 
     /** @brief Until the action is over. */
     void SetMayJump(bool Value) noexcept;
@@ -410,6 +433,8 @@ private:
     std::optional<bool> m_WeaponAfterAction;                     // +0xC34 of the flags that the action has raised
     bool m_bActionForbidsJump = false;                           // +0xC54 of the executor: goes back when the action is over,
     bool m_bActionSetsMove = false;                              // and so does this
+    std::string m_ModePrefix;                                    // of command::ModeActions, in retail with what the state's action keeps
+    bool m_bPlaysMode = false;                                   // the action that begins now is the mode's
     bool m_bDashesByItself = false;                              // 0x1411FE0EF
     float m_TurnStep = 0.0f;                                     // +0x5FDE4, of this frame
     float m_TurnSpeed = 0.0f;                                    // +0x5FE00

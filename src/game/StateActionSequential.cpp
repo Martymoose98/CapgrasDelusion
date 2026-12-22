@@ -27,7 +27,7 @@ void StateActionSequential::OnStart(void)
 {
     m_Number = 0;
     m_NextNumber = 0;
-    StartPart(Part::Begin);
+    StartPart(m_bBeginsInMiddle ? Part::Exec : Part::Begin);
 }
 
 void StateActionSequential::StartPart(Part Next)
@@ -42,7 +42,15 @@ void StateActionSequential::StartPart(Part Next)
             snprintf(Ending, sizeof(Ending), "_%02d", Number);
         }
 
-        return m_Actor.PlayAction((m_Name + PartName + Ending).c_str());
+        const std::string Name = m_Name + PartName + Ending;
+        const std::string NameInAir = Name + "_a";
+
+        if (m_bHasActionsInAir && m_Actor.GetAirTime() > 0.0f && m_Actor.HasAction(NameInAir.c_str()))
+        {
+            return m_Actor.PlayAction(NameInAir.c_str());
+        }
+
+        return m_Actor.PlayAction(Name.c_str());
     };
 
     m_Part = Next;

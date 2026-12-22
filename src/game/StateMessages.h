@@ -18,6 +18,7 @@ struct StateMessage
     static constexpr int32_t kStaggered = 4;
 
     static constexpr int32_t kBackToOwnState = 0x14; // 0x1401A5B60, when it has got over a hit
+    static constexpr int32_t kTurnedBack = 0xA; // its blow has met a guard just in time: 0x14019A00F
     static constexpr int32_t kEndScript = 0x14;      // 0x1406E8BC0 and 0x1406E8840
     static constexpr int32_t kStartScript = 0x1D; // 0x14070B2B0 and 0x1407073E0
     static constexpr int32_t kAtWall = 0x23;      // with the CollisionHit: 0x140199400

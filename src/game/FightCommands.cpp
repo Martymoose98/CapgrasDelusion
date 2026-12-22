@@ -117,6 +117,30 @@ bool RaiseFightFlag(ActorActionBody& Actor, const command::RaiseFlag& Raised) no
         Controller.m_bOutOfJump = false;
         break;
 
+    case Flags::Flag_GuardUp:
+    case Flags::Flag_GuardDown:
+        Controller.m_bGuardIsUp = Raised.m_Flag == Flags::Flag_GuardUp;
+        break;
+
+    case Flags::Flag_GuardGoesOn:
+    case Flags::Flag_GuardBeginsAnew:
+        Controller.m_bGuardGoesOn = Raised.m_Flag == Flags::Flag_GuardGoesOn;
+        break;
+
+    case Flags::Flag_GuardsInTime:
+    case Flags::Flag_GuardsTooLate:
+        Controller.m_bGuardsInTime = Raised.m_Flag == Flags::Flag_GuardsInTime;
+        break;
+
+    case Flags::Flag_ForgetsGuard:
+        Controller.m_bGuardIsForgotten = true;
+        break;
+
+    case Flags::Flag_StopsTime:
+    case Flags::Flag_PushesAttacker:
+        Actor.TellState(Raised.m_Flag);
+        break;
+
     case Flags::Flag_OutOfDodge:
         Controller.m_bOutOfDodge = true;
         Controller.m_DodgeSide = Raised.m_Value >= 0 && Raised.m_Value < kLastDodgeSide ? Raised.m_Value : kLastDodgeSide;

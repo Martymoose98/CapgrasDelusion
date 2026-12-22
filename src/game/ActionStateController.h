@@ -79,6 +79,11 @@ struct ActionStateController
     bool m_bOutOfDodge = false;                   // +0x3C3, or Situation::Dodge
     int32_t m_DodgeSide = 0;                      // +0x3C4
     uint16_t m_MayBeCut = 0;                      // +0x3D4, a bit for each mode
+    bool m_bGuardIsUp = false;                    // +0x408, which is a number there
+    bool m_bGuardsInTime = false;                 // +0x40C, a blow that comes now meets a guard just in time
+    bool m_bGuardGoesOn = false;                  // +0x40D, a guard by a button that is still held begins in the middle
+    bool m_bGuardWasHeld = false;                 // +0x40E, it was begun that way, and that is never just in time
+    bool m_bGuardIsForgotten = false;             // +0x3C0, a blow is no longer one out of a guard just in time
     ActionCancel m_Cancel;                        // +0x414
     GoOn m_GoOnAfter = GoOn::AsItWas;             // +0x420, left by the state that ends
     int32_t m_DodgedTo = kNoSide;                 // +0x42C, left by a dodge, for a guard that follows it
@@ -127,6 +132,11 @@ struct ActionStateController
         m_bOutOfDodge = false;
         m_DodgeSide = 0;
         m_MayBeCut = 0;
+        m_bGuardIsUp = false;
+        m_bGuardsInTime = false;
+        m_bGuardGoesOn = false;
+        m_bGuardWasHeld = false;
+        m_bGuardIsForgotten = false;
         m_Cancel.Clear();
     }
 };

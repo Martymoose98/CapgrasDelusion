@@ -17,6 +17,7 @@ struct DamageResult;
 struct ActorMessage
 {
     static constexpr int32_t kKilled = 3;  // a hit of its own was the last for m_pFrom: 0x1400FC610 (read)
+    static constexpr int32_t kGuardedInTime = 1001; // its blow has met a guard at the right moment: 0x1406B2620 (read)
     static constexpr int32_t kUsed = 0x11; // the player has pressed the button there: 0x14035CA50 (read)
 
     // In a talk, to both of the two who have to do with a sentence: 0x1404E1B60 (read). m_pFrom is the other one. With m_Value 1 they only

@@ -62,8 +62,18 @@ public:
         FirstBlown = 41, // to 50, through the air
         Die = 51,
         DieOther = 52,
-        BlowOfThrower = 53, // ours: 68 in retail, where each class has its own from 65 on
-        Count = 54,
+        FallOn = 53,
+        Faint = 54,
+        Flick = 55, // its blow has met a guard just in time
+        StandOther = 56,
+        FirstInAir = 57, // to 60, being hit there
+        StepStand = 61,
+        StepBack = 62,
+        StepLeft = 63,
+        StepRight = 64,
+        FirstOwn = 65, // from here on each class has its own
+        BlowOfThrower = 68,
+        Count = 69,
     };
 
     /** @brief What the hits of this frame have done to it. The bits of +0x15888; the names are ours. */
