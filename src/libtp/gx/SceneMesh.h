@@ -6,7 +6,9 @@
 #include <span>
 #include <vector>
 
+#include "libtp/gx/IMotionBinder.h"
 #include "libtp/gx/MaterialPipeline.h"
+#include "libtp/gx/MeshLightmap.h"
 #include "libtp/gx/ResMesh.h"
 #include "libtp/math/BoundingBox.h"
 #include "libtp/math/KMath.h"
@@ -22,6 +24,7 @@ struct MeshPassContext
     const rhi::ConstantBufferView* m_pScene = nullptr;      // SystemCbScene
     const rhi::ConstantBufferView* m_pLightProbe = nullptr; // SystemCbLightProbe
     const rhi::ConstantBufferView* m_pShadow = nullptr;     // SystemCbShadowGenerate, for the shadow passes
+    const IndirectLight* m_pIndirectLight = nullptr;        // for the G-buffer pass
     const rhi::ConstantBufferView* m_pRimLight = nullptr;   // SystemCbRimLight
 };
 
@@ -35,8 +38,20 @@ class SceneMesh
 public:
     static constexpr uint32_t kFramesInFlight = 2;
 
-    /** @brief At Worlds.size() places; more than one, or bIsInstanced, uses the shaders for instances. False when nothing can be drawn. */
-    bool Initialize(rhi::Device& Device, const res::ResourcePack& MeshPack, std::span<const K_MATH::CMatrix> Worlds, bool bIsInstanced);
+    enum class Kind : uint8_t
+    {
+        Fixed,     // at one place
+        Instanced, // at any number of places, with the shaders for that
+        Moving,    // its bones get new matrices in every frame; they bring the mesh to its place, so the world is the identity
+    };
+
+    /** @brief At Worlds.size() places. False when nothing can be drawn. Lightmap is null for a mesh that the probes light. */
+    bool Initialize(rhi::Device& Device, const res::ResourcePack& MeshPack, std::span<const K_MATH::CMatrix> Worlds, Kind MeshKind,
+                    const MeshLightmap* Lightmap = nullptr);
+
+    /** @brief For a moving mesh, once a frame and before it is drawn: goes on to its next bones and lets the binder fill them. 0x1407D5800
+     * (read). */
+    void UpdateBones(IMotionBinder& Binder);
 
     /** @brief The parts that take part in the pass. 0x140907690 for one place, 0x140906EA0 for many (read). */
     void Draw(rhi::CommandList& Commands, const MeshPassContext& Context) const;
@@ -67,23 +82,47 @@ private:
     struct Part
     {
         const ResMesh::ShapeBuffers* m_pShape = nullptr;
+        rhi::RefPtr<rhi::VertexBufferView> m_LightmapUvs;
         uint32_t m_FirstIndex = 0;
         uint32_t m_IndexCount = 0;
         std::vector<const PassMaterial*> m_Passes; // by the pass's number; null where it has none
     };
 
+    /** @brief The matrices of the mesh's bones for one frame: "bonemtx_<name>". 0x1407D6D60 (read), which fills them with identities. */
+    struct BoneBuffer
+    {
+        rhi::RefPtr<rhi::Buffer> m_Buffer;
+        rhi::RefPtr<rhi::BufferView> m_View;
+    };
+
+    /** @brief How many of them a moving mesh has: one is written while the last two are still drawn with. +0x194 (read). */
+    static constexpr uint32_t kBoneBufferCount = 3;
+
     bool CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix> Worlds);
+    bool CreateBones(rhi::Device& Device);
+    bool CreateLightmapUvs(rhi::Device& Device, const MeshLightmap& Lightmap);
+
+    /** @brief A stream of a part's vertices, or null. The places in the lightmap are the only one that the mesh's file does not have. */
+    static const rhi::VertexBufferView* FindStream(const Part& Owner, const VertexStream& Stream) noexcept;
+
+    /** @brief What PassGBuffer sets for every mesh. 0x1408A40F0 (read). */
+    void SetIndirectLight(rhi::DescriptorSet& Set, const IndirectLight& Light) const;
     MaterialParameters CreateParameters(rhi::Device& Device, const IAssetMaterialV2& Material) const;
     std::unique_ptr<PassMaterial> CreatePass(rhi::Device& Device, const MaterialParameters& Source,
                                              const MaterialPipelineInitializerBase& Pass, const MeshVariation& Variation) const;
 
     const ResMesh* m_pMesh = nullptr;
-    bool m_bIsInstanced = false;
+    Kind m_Kind = Kind::Fixed;
     uint32_t m_InstanceCount = 1;
     K_MATH::BoundingBox m_WorldBox;
+    std::vector<rhi::RefPtr<rhi::VertexBufferView>> m_LightmapUvs; // by shape; none without a lightmap
+    Geo::GeoGuid m_LightmapId;
+    std::array<float, 6> m_LightmapUvTransform = {};
     rhi::RefPtr<rhi::ConstantBufferView> m_MeshConstants;  // SystemCbMesh
     rhi::RefPtr<rhi::BufferView> m_InstanceTransforms;     // SystemBuffInstanceTrans
     rhi::RefPtr<rhi::BufferView> m_InstanceIndices;        // SystemBuffInstanceIndex
+    std::vector<BoneBuffer> m_Bones;                       // +0x188; none for a mesh without a skin, one if it does not move
+    uint32_t m_CurrentBones = 0;                           // +0x190
     std::vector<MaterialParameters> m_Materials;           // by the mesh's slots
     std::vector<std::unique_ptr<PassMaterial>> m_PassMaterials;
     std::vector<Part> m_Parts;

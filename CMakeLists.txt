@@ -111,6 +111,8 @@ add_library(libtp STATIC
     src/libtp/gi/EnlightenAssets.h
     src/libtp/gi/LightmapUvMap.cpp
     src/libtp/gi/LightmapUvMap.h
+    src/libtp/gi/ResEnlightenLightmapUV.cpp
+    src/libtp/gi/ResEnlightenLightmapUV.h
     src/libtp/gx/CopyPass.cpp
     src/libtp/gx/CopyPass.h
     src/libtp/gx/DisplayMapPass.cpp
@@ -138,6 +140,7 @@ add_library(libtp STATIC
     src/libtp/gx/PfxSystem.h
     src/libtp/gx/PictureTarget.cpp
     src/libtp/gx/PictureTarget.h
+    src/libtp/gx/MeshLightmap.h
     src/libtp/gx/ResMesh.cpp
     src/libtp/gx/ResMesh.h
     src/libtp/gx/ResShader.cpp
@@ -479,6 +482,8 @@ add_executable(capgras WIN32
     programs/capgras/LevelViewTask.h
     programs/capgras/MapLoadTask.cpp
     programs/capgras/MapLoadTask.h
+    programs/capgras/MovingModel.cpp
+    programs/capgras/MovingModel.h
     programs/capgras/Options.cpp
     programs/capgras/Options.h
     programs/capgras/TextureViewTask.cpp

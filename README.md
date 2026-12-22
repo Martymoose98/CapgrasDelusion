@@ -18,7 +18,7 @@ your copy of the game, through the rebuilt engine.
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices, 3D sound |
 | the menu's 3D scene: meshes, materials, lights, water | the game's full renderer; the scene has a small one of its own |
 | every map: meshes, materials, its lamps, the sun and its shadows, with the game's own shaders | the sky and its light, light that surfaces pass on, fog; the characters, effects and sounds in it |
-| skeletons and motions, compared with the game bone by bone | characters in sight, hair and cloth that swing |
+| characters and their motions, compared with the game bone by bone | hair and cloth that swing |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.
@@ -107,12 +107,18 @@ capgras --game "<game folder>" --textures
 capgras --game "<game folder>" --texture chara/boss/tkh/tkh020/tex_tkh020
 ```
 
-And it shows a map, so far without its lights, its sky and whoever lives there: the depth and the G-buffer passes of the game's renderer,
-with the game's own shaders. W, A, S, D and the arrows or a pad fly through it, Page Up and Page Down lift the camera, Shift is faster, and
-0 to 6 show the parts of the G-buffer:
+And it shows a map with its lamps, the sun of a stage and its shadows, so far without the sky and whoever lives there. W, A, S, D and the
+arrows or a pad fly through it, Page Up and Page Down lift the camera, Shift is faster; 1 to 6 show the parts of the G-buffer, 8 the
+finished picture, 0 a lamp of ours:
 
 ```
-capgras --game "<game folder>" --view a_stone_field_02 --camera 3,149.5,-14,12,-3
+capgras --game "<game folder>" --view a_mount_field_01 --camera 60,45,120,60,-15 --stage 36 --ev 13.5 --show 8
+```
+
+Or a character with its motions; the space bar goes on to the next one. With `--view` it stands in the map, at `--place`:
+
+```
+capgras --game "<game folder>" --model snow/chara/nier010
 ```
 
 Or it loads maps, one after the other, and says what is in them:
