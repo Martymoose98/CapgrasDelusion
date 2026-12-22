@@ -15,6 +15,7 @@
 #include "game/EnvironmentAreas.h"
 #include "game/GroundMaterials.h"
 #include "game/PhysicsBoneManager.h"
+#include "game/LevelCameras.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptSounds.h"
 #include "game/SnowEffectMan.h"
@@ -120,6 +121,7 @@ void CGameTask::Update(float DeltaSeconds)
             capgras::NotBuilt(0x14041AEF0, "CScriptMan's part of loading a map: characters and objects");
             capgras::NotBuilt(0x14070F8A0, "loading the weapons");
             SnowEffectMan::GetInstance().Load(m_MapName.c_str());
+            LevelCameras::GetInstance().Load(m_MapName.c_str());
 
             if (m_Entrance)
             {
@@ -135,7 +137,8 @@ void CGameTask::Update(float DeltaSeconds)
     case Step::MeshesLoaded:
         // Where retail waits for the meshes was not seen; it does without those that are not there.
         if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading() &&
-            !SnowEffectMan::GetInstance().IsLoading() && !ScriptSounds::GetInstance().IsLoading())
+            !SnowEffectMan::GetInstance().IsLoading() && !LevelCameras::GetInstance().IsLoading() &&
+            !ScriptSounds::GetInstance().IsLoading())
         {
             BeginMap();
             m_Step = Step::MapLeft;
@@ -275,6 +278,7 @@ void CGameTask::ReleaseMap(void)
     // Retail keeps the player for the next map unless somebody else is played there.
     snow::PlayableManager::GetInstance().RemovePlayer();
     CameraManager::GetInstance().Remove(CSnowCamera::GetInstance());
+    LevelCameras::GetInstance().Unload();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     CollisionWorld::GetInstance().RemoveAll();

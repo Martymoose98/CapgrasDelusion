@@ -631,6 +631,8 @@ add_library(game STATIC
     src/game/CCamera.h
     src/game/CChainCollision.cpp
     src/game/CChainCollision.h
+    src/game/CFixPositionCamera.cpp
+    src/game/CFixPositionCamera.h
     src/game/CGameTask.cpp
     src/game/CGameTask.h
     src/game/CHandleMan.h
@@ -648,6 +650,7 @@ add_library(game STATIC
     src/game/CTask.h
     src/game/CTitleTask.cpp
     src/game/CTitleTask.h
+    src/game/CameraStatus.h
     src/game/CollisionWorld.cpp
     src/game/CollisionWorld.h
     src/game/EffectMeshes.cpp
@@ -675,6 +678,8 @@ add_library(game STATIC
     src/game/InputManager.cpp
     src/game/InputManager.h
     src/game/LerpParameter.h
+    src/game/LevelCameras.cpp
+    src/game/LevelCameras.h
     src/game/LevelWorkID.cpp
     src/game/LevelWorkID.h
     src/game/MenuInput.h
@@ -702,6 +707,7 @@ add_library(game STATIC
     src/game/RadioWindow.cpp
     src/game/RadioWindow.h
     src/game/ResCJFS.h
+    src/game/ResCTFL.h
     src/game/ResKpk.h
     src/game/ResLevel.cpp
     src/game/ResLevel.h

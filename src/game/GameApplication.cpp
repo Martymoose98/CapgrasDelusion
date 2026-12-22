@@ -14,6 +14,7 @@
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
 #include "game/ResCJFS.h"
+#include "game/ResCTFL.h"
 #include "game/ResKpk.h"
 #include "game/ResLevel.h"
 #include "game/SceneBoot.h"
@@ -149,6 +150,8 @@ bool GameApplication::InitializeSystems(const LaunchParams& Params)
     Resources.RegisterKind("cmpl", &ResCMPL::Create);
     Resources.RegisterKind("cjfs", &ResCJFS::Create);
     Resources.RegisterKind("pakl", &ResPAKL::Create);
+    Resources.RegisterKind("ctf", &ResCTFL::Create);
+    Resources.RegisterKind("ctfl", &ResCTFL::Create);
 
     return Resources.Initialize();
 }

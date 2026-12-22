@@ -38,8 +38,7 @@ struct UnbuiltKind
 static constexpr UnbuiltKind kUnbuiltKinds[] = {
     { "rskl", 0x1451EC2B0 },
     { "cta", 0x1451EC250 },    { "cuf", 0x1451EC310 },    { "msp", 0x14176F320 },
-    { "timl", 0x14512D300 },   { "ctf", 0x14512D000 },
-    { "ctfl", 0x14512D000 },       { "act", 0x14512D0C0 },    { "emt", 0x14512D060 },
+    { "timl", 0x14512D300 },       { "act", 0x14512D0C0 },    { "emt", 0x14512D060 },
     { "emtl", 0x14512D060 },       { "lpdl", 0x14512D180 },   { "crvl", 0x14512CFA0 },
     { "cpfl", 0x14512CF40 },
 };

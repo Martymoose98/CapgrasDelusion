@@ -275,6 +275,96 @@ void CSnowCamera::LookFromBehind(void) noexcept
     m_PitchRotator = {};
 }
 
+void CSnowCamera::BeginAgain(void)
+{
+    const auto* const pActor = dynamic_cast<const snow::ActorActionBody*>(CActor::Find(m_Followed));
+
+    if (pActor != nullptr && m_pParam != nullptr)
+    {
+        Begin(*pActor);
+    }
+}
+
+/** @brief Whether an angle in degrees is a limit at all: half a turn is none. */
+static bool IsLimit(float Degrees) noexcept
+{
+    static constexpr float kNoLimit = 180.0f - 0.05f; // 0x140AE4F44: 3.1405928 radians
+
+    return std::fabs(Degrees) < kNoLimit;
+}
+
+void CSnowCamera::UseStatus(const CameraStatus& Status, const LerpOption& Option) noexcept
+{
+    static constexpr float kNoLimit = 180.0f;
+
+    if (Status.m_Distance > 0.0f)
+    {
+        m_Distance.Start(Distance_Scene, Status.m_Distance, Option);
+    }
+
+    if (Status.m_View > 0.0f)
+    {
+        m_View.Start(View_Scene, Status.m_View, Option);
+    }
+
+    m_TargetOffset.Start(Offset_Scene, { 0.0f, Status.m_TargetHeight, 0.0f }, Option);
+    m_bIsYawLimited = Status.m_YawRange < kNoLimit;
+
+    if (m_bIsYawLimited)
+    {
+        // What it is outside of the range already comes in with the time that the row has.
+        m_YawMiddle = Status.m_Yaw * kRadiansPerDegree;
+        const float Range = Status.m_YawRange * kRadiansPerDegree;
+        const float Now = std::fabs(WrapAngle(m_Yaw - m_YawMiddle));
+        m_YawRange.Start(std::max(Now, Range), Range, Now > Range ? Option : LerpOption::InTime(0.0f, 0.0f));
+    }
+
+    const float Lowest = Status.m_Pitch - Status.m_PitchRange;
+    const float Highest = Status.m_Pitch + Status.m_PitchRange;
+    const LerpOption AtOnce = LerpOption::InTime(0.0f, 0.0f);
+    const float LowestNow = std::max(m_LowestPitch.Get(), GetStage().m_LowestPitch);
+    const float HighestNow = std::min(m_HighestPitch.Get(), GetStage().m_HighestPitch);
+
+    m_LowestPitch.Start(LowestNow, IsLimit(Lowest) ? Lowest : -kNoLimit, IsLimit(Lowest) && Lowest > LowestNow ? Option : AtOnce);
+    m_HighestPitch.Start(HighestNow, IsLimit(Highest) ? Highest : kNoLimit, IsLimit(Highest) && Highest < HighestNow ? Option : AtOnce);
+}
+
+/** @brief The first half and the end of 0x14064BA70 (read), for one of its six ranges. */
+void CSnowCamera::LimitYaw(float Before, float Seconds) noexcept
+{
+    static constexpr float kSlowsDownFrom = 0.4f; // of the way to the end of the range
+    static constexpr float kIntoRange = 0.08f;    // it is not thrown into the range but goes there
+
+    m_YawTurning.m_Factor = 1.0f;
+
+    if (!m_bIsYawLimited)
+    {
+        return;
+    }
+
+    m_YawRange.Update(Seconds);
+    const float Range = m_YawRange.Get();
+    const float Off = WrapAngle(m_Yaw - m_YawMiddle);
+    const float Step = m_YawTurning.m_Step.Get();
+    const bool GoesOut = Off > 0.0f ? Step > 0.0f : Step < 0.0f;
+
+    if (std::fabs(Off) > Range)
+    {
+        m_YawIntoRange.Start(Before, WrapAngle(m_YawMiddle + std::copysign(Range, Off)), LerpOption::ByRate(kIntoRange));
+        m_YawIntoRange.Update(Seconds);
+        m_Yaw = m_YawIntoRange.Get();
+
+        if (GoesOut)
+        {
+            m_YawTurning.Stop();
+        }
+    }
+    else if (std::fabs(Off) > Range * kSlowsDownFrom && GoesOut)
+    {
+        m_YawTurning.m_Factor = std::min((Range - std::fabs(Off)) / (Range * (1.0f - kSlowsDownFrom)), 1.0f);
+    }
+}
+
 size_t CSnowCamera::ChooseStage(const snow::ActorActionBody& Actor) const noexcept
 {
     static constexpr size_t kStand = 0;
@@ -801,11 +891,15 @@ void CSnowCamera::UpdateAngles(const snow::ActorActionBody& Actor, float Seconds
     SwingAfter(Actor, Seconds);
 
     m_YawStep = m_YawTurning.m_Step.Get() + m_YawRotator.Update(m_Yaw, Seconds, m_bIsTurnedByHand);
+    const float Before = m_Yaw;
     m_Yaw = WrapAngle(m_Yaw + m_YawStep);
+    LimitYaw(Before, Seconds);
 
     const float PitchStep = m_PitchTurning.m_Step.Get() + m_PitchRotator.Update(m_Pitch, Seconds, m_bIsTurnedByHand);
-    const float Lowest = Stage.m_LowestPitch * kRadiansPerDegree;
-    const float Highest = Stage.m_HighestPitch * kRadiansPerDegree;
+    m_LowestPitch.Update(Seconds);
+    m_HighestPitch.Update(Seconds);
+    const float Lowest = std::max(Stage.m_LowestPitch, m_LowestPitch.Get()) * kRadiansPerDegree;
+    const float Highest = std::max(std::min(Stage.m_HighestPitch, m_HighestPitch.Get()) * kRadiansPerDegree, Lowest);
     const float Pitch = m_Pitch + PitchStep;
     m_Pitch = std::clamp(Pitch, Lowest, Highest);
     m_PitchTurning.m_Factor = 1.0f;
