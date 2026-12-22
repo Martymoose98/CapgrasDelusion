@@ -1660,6 +1660,17 @@ static void TestSoundPaths(void)
     CHECK(Graph.FindNearest(1, Listener, 9).size() == 3 && Graph.FindNearest(2, Listener, 9).size() == 1);
     CHECK(Graph.FindNearest(3, Listener, 9).empty() && !Graph.HasLine(3) && Graph.HasLine(2));
 
+    // Ways: along the stretch where somebody stands, also if its nearer end is behind them. None for who is there or cannot get there.
+    using Way = std::vector<uint32_t>;
+    const auto IsFree = [](const tp::K_MATH::CVector&, const tp::K_MATH::CVector&) { return true; };
+    const auto IsOtherLine = [](const tp::K_MATH::CVector& From, const tp::K_MATH::CVector& To)
+    { return From.m_Z == 1.0f || To.m_Z == 1.0f; };
+    CHECK(Graph.FindWay({ 4.0f, 0.0f, 0.0f }, 3, IsFree) == Way({ 0, 1, 3 }));
+    CHECK(Graph.FindWay({ 7.0f, 0.0f, 0.0f }, 3, IsFree) == Way({ 0, 1, 3 }));
+    CHECK(Graph.FindWay({ 7.0f, 0.0f, 0.0f }, 0, IsFree) == Way({ 1, 0 }) && Graph.FindWay({ 7.0f, 0.0f, 0.0f }, 1, IsFree).empty());
+    CHECK(Graph.FindWay({ 4.0f, 0.0f, 0.4f }, 5, IsFree).empty() && Graph.FindWay({ 4.0f, 0.0f, 0.4f }, 5, IsOtherLine) == Way({ 4, 5 }));
+    CHECK(Graph.FindWay({ 4.0f, 0.0f, 0.0f }, kPointCount, IsFree).empty() && PathGraph().FindWay({}, 0, IsFree).empty());
+
     // A file that ends too early, a neighbour that is not there, and something else altogether.
     CHECK(PathGraph::Read(std::span<const uint8_t>(File).first(File.size() - 1)).IsEmpty());
     std::vector<uint8_t> Wrong = File;

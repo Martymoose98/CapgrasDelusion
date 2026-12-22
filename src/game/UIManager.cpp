@@ -36,8 +36,10 @@ void UIManager::Open(Menu Number)
 
     if (!IsOpen(Number))
     {
+        // A menu that opens over another one is drawn later.
+        const int32_t Priority = kMenuPriority - CountOpen();
         Wanted.m_bIsWanted = true;
-        GameLoopTaskManager::GetInstance().Add(*Wanted.m_pScreen, kMenuPriority, true, GameLoopTask::Group::Game);
+        GameLoopTaskManager::GetInstance().Add(*Wanted.m_pScreen, Priority, true, GameLoopTask::Group::Game);
     }
 }
 
@@ -72,9 +74,28 @@ bool UIManager::IsOpen(Menu Number) const noexcept
     return Asked.m_bIsWanted || (Asked.m_pScreen != nullptr && !Asked.m_pScreen->IsClosed());
 }
 
-bool UIManager::IsAnyOpen(void) const noexcept
+int32_t UIManager::CountOpen(void) const noexcept
 {
-    return std::ranges::any_of(m_Entries, [this](const Entry& One) { return IsOpen(static_cast<Menu>(&One - m_Entries.data())); });
+    const auto IsOneOpen = [this](const Entry& One) { return IsOpen(static_cast<Menu>(&One - m_Entries.data())); };
+
+    return static_cast<int32_t>(std::ranges::count_if(m_Entries, IsOneOpen));
+}
+
+void UIManager::HoldGame(bool IsHeld)
+{
+    static constexpr uint32_t kAllOfTheGame = 0x19F;
+
+    CScriptMan& Scripts = CScriptMan::GetInstance();
+
+    if (IsHeld && m_HoldCount++ == 0)
+    {
+        m_PauseBefore = Scripts.GetPause();
+        Scripts.SetPause(m_PauseBefore | kAllOfTheGame);
+    }
+    else if (!IsHeld && m_HoldCount > 0 && --m_HoldCount == 0)
+    {
+        Scripts.SetPause(m_PauseBefore);
+    }
 }
 
 bool UIManager::CanPlayerOpen(void) const

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "game/ActorMan.h"
+#include "game/CStateLive.h"
 #include "game/CActor.h"
 #include "game/ViewCone.h"
 #include "libtp/fnd/SharedHandle.h"
@@ -133,6 +134,8 @@ private:
         ViewCone m_OuterView;
         float m_TalkDistance = 0.0f;
         bool m_bTurnsToTalk = true;
+        int32_t m_Parts = 0; // which of several parts of a kind their model shows
+        LifePlan m_Plan;
     };
 
     Entry FindEntry(Kind What, int32_t Number) const noexcept;
