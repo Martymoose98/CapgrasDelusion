@@ -2,6 +2,7 @@
 
 #include "capgras/Log.h"
 #include "game/InputManager.h"
+#include "game/ResLevel.h"
 #include "game/SceneBoot.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -88,7 +89,7 @@ void GameApplication::OnBootFinished(const tp::fnd::SharedHandle<tp::res::Resour
     capgras::NotBuilt(0x14007FD60, "SystemTask (priority 123)");
     capgras::NotBuilt(0x140080110, "TaskAppRender (122): the renderer");
     capgras::NotBuilt(0x140082250, "UIDrawTask (121)");
-    capgras::NotBuilt(0x14007C2F0, "ActorTask (112)");
+    GameLoopTaskManager::GetInstance().Add(s_pInstance->m_ActorTask, ActorTask::kPriority, true, GameLoopTask::Group::Game);
     capgras::NotBuilt(0x140082400, "UIUpdateTask (102)");
 
     s_pInstance->AddRenderTask(Resident);
@@ -115,6 +116,8 @@ bool GameApplication::InitializeSystems(const LaunchParams& Params)
     }
 
     GxCentral::GetInstance().Initialize(GxRenderSystem::GetInstance().GetDevice());
+
+    ResourceManager::GetInstance().RegisterKind("blvl", &ResLevel::Create);
 
     return ResourceManager::GetInstance().Initialize();
 }

@@ -108,8 +108,19 @@ through `ForEachTask_maybe` 0x14003c660. The tasks (measured: 17 `GameLoopTask` 
 
 The Cavia game itself runs as a `CTask` (Cavia's task base, 9 slots; 11 subclasses: `CGameTask`, `CTitleTask`,
 `CScriptMan`, `CFadeMan`, `CStaffRollTask`, `CTaskMenu`, `CEffectTestTask`, three viewer tasks and `CUshidaTask`;
-measured). `CGameTask::RegisterUpdate_maybe` 0x14070c950 (slot 3) takes the address of `UpdateCallback_maybe`
-0x140710980, which calls `CGameTask::Update` 0x14070d9b0 (read). Which libtp task calls that callback was not traced.
+measured). **No libtp task runs them**: steps 4 and 6 of the frame above call the list of Cavia tasks (the object at 0x14122B110)
+themselves (read). In C++: `src/game/CTask.h`.
+
+- **Step 4** (0x140406210), once the 55 resident assets are there: apply the requests (0x1403F2610), slot 6 of every updated task
+  (0x1403F25A0), then slot 7 of every one (0x1403F2870). **Step 6** (0x140405A80): slot 8 of every drawn task (0x1403F2540), then the
+  requests again.
+- **Order**: two lists, for updating and for drawing, each by a priority of its own; the lowest number first and the older first among
+  equals. That is the other way round than libtp's tasks. The game and the title have 3, the four pads 5 (0x14042B570).
+- **States**: a task is active or not. A request to start or end it (0x1403F26A0) is done at once or at the next "apply"; slot 3 is the
+  start, slot 4 the end, slot 5 asks for the end. A task that was asked to end is not updated or drawn any more. Two counters can hold
+  updating and drawing back for some frames.
+- `CGameTask`'s slot 6 (0x14070CAA0) calls the function pointer at +0x60. Slot 3 (0x14070C950) sets it to 0x140710980, which calls
+  `CGameTask::Update` 0x14070d9b0 (read).
 
 `CGameTask::Update` is the Cavia frame, in this fixed order (read: markers): GameTaskUpdateSystem, GameInfoUpdate,
 GameTaskUpdateSystemPost, ActorBg.Execute, BGManager.Update, PathPointMan.Execute, ActorMan.PrepareExecute,
@@ -148,8 +159,32 @@ dynamic-resolution code clamps its target to 30..60 fps (`renderer.md` section 6
   `tp::fwk::ActorMessage`; `tp::fwk::ActorManager` singleton (`GetInstance_maybe` 0x14007c360).
 - **One** actor class derives from it: `AreaActor`. **Three** components: `MeshComponent`, `ActionCommandComponent`,
   `GameActionCommandComponent`. One message class: `ActorMessageSample`.
-- Driven by `ActorTask` (a `GameLoopTask`): `ActorTask::OnUpdate` 0x14007c670 runs five ActorManager steps
-  (0x140050060, 0x140050220, 0x140050400, 0x140050cb0, 0x1400505e0; not read).
+- Driven by `ActorTask` (a `GameLoopTask`), which runs `ActorManager` (read; the names are the markers'). In C++:
+  `src/libtp/fwk/Actor.h`, `ActorManager.h`, `src/game/ActorTask.h`.
+
+  | Phase of the frame | Step | Slot of the actor |
+  |---|---|---|
+  | OnPreUpdate | `Actor::CreateUpdate` 0x14004F440, `Actor::OnPreUpdate` 0x14004FE80 | 2 to 5, then 6 |
+  | OnUpdate | `Actor::OnUpdate` 0x140050060 | 7 |
+  | | `Actor::OnPreUpdatePosition` 0x140050220 | 8 |
+  | | `Actor::OnUpdatePosition` 0x140050400 | 9 |
+  | | `Actor::UpdateLocator` 0x140050CB0, on the job threads | - |
+  | | `Actor::OnPostUpdatePosition` 0x1400505E0 | 10 |
+  | OnPostUpdate | `Actor::OnPostAnimation` 0x1400507C0 | 11 |
+  | OnDrawUpdate | `Actor::OnDrawUpdate` 0x1400509A0 | 12 |
+  | OnEndFrame | `Actor::DestroyUpdate` 0x14004FDC0 | 0 |
+
+- **Eleven groups** (0x14007C420): default, stage, player, player_gimmick, enemy, enemy_gimmick, bullet, gimmick, demo, dropitem_sync,
+  dropitem_not_sync. Each step goes through the active actors group by group. Each actor has its own speed of time (+0x1AC).
+- **An actor's life**: slot 2 once; wait for its PACK; slot 3 once; then every frame ask each component whether it is there, and tell those
+  that are not to go on; wait for the actor it hangs on; then the change it was asked for: active, inactive or destroyed. Slot 4 comes
+  before a change and slot 5 after it. A destroyed actor is deleted at the end of the frame.
+- **The handle** is 32 bits: 13 for the place in a table of 5,120 and 19 for a serial number (0x14003F1E0). The next free place behind
+  the last one is taken, so a place rests as long as possible. 0x7FFFF is no serial. An object that finds the table full lives on, but
+  its handle finds nothing.
+- **Nothing was found that makes one**: the factory of `AreaActor` (0x14006A140) stands in its class information, and no other code
+  refers to it (measured: cross-references). The four handlers of the message table do nothing (0x14006A2E0, read). So the framework
+  runs every frame over empty lists (inferred).
 
 **Layer 2 - Cavia's `CActor` tree, which is the game** (measured unless marked):
 
@@ -162,23 +197,40 @@ dynamic-resolution code clamps its target to 30..60 fps (`renderer.md` section 6
 - **Behaviour** is state objects, not switches: `CStateSubBattle<CActorP32>` and siblings, `SingleState<AiStateEnv>`
   (80 classes) and `SingleState<ActionStateEnv>` (17) in the remaster layer, steering behaviours `CSteeringLook` (18
   subclasses), `CSteeringSeek` (14), `CSteeringStay` (12), `CSteeringWander` (11), `CSteeringAvoid` (10).
-- **Storage**: one global manager object, `g_ActorMan` (0x142ca6e00, more than 0x67000 bytes), holds an array of
-  `CActor*` at +0x66090 with the count at +0x66990 - room for 288 by the gap (read; capacity inferred).
+- **Identity**: `CHandleMan<CActor, 4096>` (0x1400B1550). A `CHandle` is an index and a serial number, 32 bits each; every actor takes
+  one in its constructor (+0xD0, 0x1401189D0) and gives it back in its destructor (0x1400EDAA0). Serials start at 2 and go back to 2; 1
+  marks a free place, and 0/0 is what a full table gives. The place that was freed last is taken first (read). In C++:
+  `src/game/CHandleMan.h`.
+- **Creation** (0x1401495E0, read): `ActorMan` makes an actor from an **object number** (0x14018E750, read at its caller), gives it a
+  running number, its position, slot 4, its matrix (slot 199), slot 162, and puts it at the end of its list. The caller then gives it its
+  model (0x140155BE0) and calls slot 175; an actor without a model is removed again (0x1401474B0).
+- **Removal** (0x1400E2870, read): slots 163 and 183, a counter at +0x1E8 set to 5, and the list of those to be deleted; while the counter
+  is above 0 the actor is skipped everywhere. Or deleted at once (0x14014C120).
+- **Storage**: one global manager object, `g_ActorMan` (0x142ca6e00, more than 0x67000 bytes): a linked list of all actors, 1,024
+  linked lists by a number of the caller (+0x60048), the list of the removed (+0x66078), and an array of `CActor*` at +0x66090 with the
+  count at +0x66990, which the loops below use - room for 288 by the gap (read; capacity inferred). That 0x14014BD90, in front of
+  `PrepareExecuteLatter`, fills the array is inferred.
 - **Update**: serial loops over that array (read):
-  - `ActorMan::Execute` 0x14014b490 skips the player (0x14063c440) and dead actors (+0x1E8 > 0); for active ones
-    (+0x13E4) it calls `CActor` vtable slot 222 (+0x6F0);
-  - `ActorMan::Update` 0x14014d890 calls slots 222, 158, 21, 75 / 76 and 159 per actor and resolves actor-against-actor
-    push-out (0x140148c50, 0x14014dac0) from the velocity at +0x190.
-  Bullets and damage have their own managers (`BulletMan::Execute_maybe` 0x140317640, `DamageMan::Execute_maybe`
-  0x140372570). No handle generation or parallel pass was seen (not checked beyond these two functions).
+  - `ActorMan::PrepareExecute` 0x14014bb70 and 0x14014bc30: slot 152 of the actors that have the byte at +0x14D2 set, and clears it;
+  - `ActorMan::Execute` 0x14014b490 skips the player (0x14063c440), dead actors (+0x1E8 > 0) and those that 0x1400E14F0 leaves out
+    (inferred: too far from the camera); for active ones (+0x13E4) it calls 0x1400E0260, which runs slot 154 and then 155, 156 and 157.
+    **The first of those three that answers false removes the actor**;
+  - `ActorMan::Update` 0x14014d890: slot 158, then the push-out of actors against each other (0x140148c50, 0x14014dac0) from the velocity
+    at +0x190, unless slot 21 answers true, then slot 159. An actor that hardly moves is stopped, unless slot 75 or 76 answers true.
+  Slot 222, which both loops call first, only returns the byte at +0x140B (0x1400EA810); an earlier version of these notes took it for
+  the actor's update. Bullets and damage have their own managers (`BulletMan::Execute_maybe` 0x140317640, `DamageMan::Execute_maybe`
+  0x140372570). No parallel pass was seen (not checked beyond these functions).
+
+**What is neither**: the level. `BgManager` keeps its meshes as plain `StaticMesh` objects, and the main menu's whole scene is made of them
+([title_scene.md](title_scene.md)).
 
 ### 4.3 What differs, in one table
 
 | | Automata | Replicant |
 |---|---|---|
 | Model | one system | two: libtp actors (1 class in use) over Cavia `CActor` (141 classes) |
-| Identity | generation-tagged handles in one flat table | a global array of raw `CActor*` in `ActorMan`; libtp has `SafeHandle` but almost nothing uses it |
-| Creation | object-id factory table, 226 classes | not read for `CActor`; libtp: class-info registry with `ActorSeed` |
+| Identity | generation-tagged handles in one flat table | `CHandle`: index and serial number, 32 bits each, 4,096 places; libtp's `SafeHandle` has 13 + 19 bits and 5,120 places |
+| Creation | object-id factory table, 226 classes | `CActor`: from an object number (0x14018E750); libtp: class-info registry with `ActorSeed`, of which no use was found |
 | Class shape | 3-4 levels, 149-slot base | 6+ levels plus mix-ins, 418-slot vtables |
 | Behaviour | integer state switches in the class | one class per state, steering objects |
 | Update | 5 passes x 16 buckets, parallel | named managers in a fixed serial order inside `CGameTask::Update` |
@@ -223,9 +275,10 @@ different generations; Direct3D 11, DirectInput 8 and the Visual Studio 2017 too
 
 ## 6. Not established yet
 
-- How a `CActor` is created (factory, ids) and referenced across frames; what slots 21, 75/76, 158/159, 222 of the
-  `CActor` vtable are.
-- Which libtp task calls `CGameTask::UpdateCallback_maybe`, and how Cavia's `CTask` list is run.
+- What the object numbers of `CActor`s are (0x14018E750 itself was not read), and what slots 152 to 159 do in the classes that override
+  them: only their place in the frame is known.
+- `tp::fwk::ActorLocator`: how an actor's place follows the one it hangs on (0x140050CB0, 0x1400408C0).
+- Who holds a `CTask` back through the number at +0x2C, and who calls its slot 2.
 - Replicant's frame clock and frame pacing.
 - Replicant's exact Wwise and Enlighten version numbers (no version string in the image; a code-level match against SDK
   releases would settle them).

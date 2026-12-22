@@ -403,11 +403,12 @@ What uses the id is not read.
   `TPV_ALPHA_TEST` and `TPV_ZPRE_ENABLE` sit next to the pass names (measured). How a variant set becomes one of the
   33,366 numbered `.shbin` files is not read.
 - **The PSO a material gets** - `GBufferPassInitializer::BuildPipelineDesc` 0x1408a1800 (read): VS and PS from the
-  material's pass program (+0x30 / +0x38, each through `tp::gx::ResShader::GetShader`); depth-stencil from one of two
-  presets chosen by material byte +2; blend states for 8 targets and the rasterizer from presets; topology 4 (triangle
-  list); render-target format codes **29, 28, 13, 41, 28**. If the codes are DXGI (inferred - the translation table was
-  not read): R8G8B8A8_UNORM_SRGB, R8G8B8A8_UNORM, R16G16B16A16_SNORM, R32_FLOAT, R8G8B8A8_UNORM - five G-buffer targets,
-  which fits PassGroupLighting reading texGBuffer0, 1, 3, 4 (inferred).
+  material's pass program (+0x30 / +0x38, each through `tp::gx::ResShader::GetShader`); the rasterizer from one of two
+  presets chosen by material byte +2: 0x14152BD10 culls back faces, 0x14152BCD0 (two-sided) none, clockwise is front in both;
+  blend states for 8 targets and the depth test (equal, no writes: pre-Z has filled it) from presets; topology 4 (triangle
+  list); render-target format codes **29, 28, 13, 41, 28** and depth **49**. They are `tp::rhi` formats (read: the table of
+  0x14079E270): R8G8B8A8_UNORM_SRGB, R8G8B8A8_UNORM, R16G16B16A16_FLOAT, R10G10B10A2_UNORM, R8G8B8A8_UNORM and D32_FLOAT - five
+  G-buffer targets, which fits PassGroupLighting reading texGBuffer0, 1, 3, 4 (inferred).
 - **Shader objects**: `tp::gx::ResShader::GetShader` 0x1407f27e0 creates the `tp::rhi::Shader` from the resource's
   bytecode (+0x90 pointer, +0x98 size) on first use, under the resource's mutex, via `Device::CreateShader_maybe`
   0x14079b2f0, and caches it at +0x110 (read). The engine's own shaders are loaded by name (`tanda_2d_vv.shbin` ...,
@@ -422,7 +423,7 @@ What uses the id is not read.
 
 - `SceneTraverse` and `UpdateSystemBuffer` in detail; most of the System vtable (42 slots, about 8 read).
 - `SetupPassResource` (`sub_14089EF60`): whether transient targets alias memory.
-- The targets each pass writes and their formats; whether `tp::rhi` format codes are DXGI codes.
+- The targets each pass writes and their formats, but for the G-buffer's.
 - How scene meshes become draws: the draw lumps ("gbuffer_lump" ...) and the gx scene pass pipeline
   (0x140906dc0..0x140907c60) - the path from a material to `CommandList::DrawIndexed`.
 - The PSO cache (`PipelineStateManager`, `PipelineStateEntity`) and the descriptor-set layout builder.

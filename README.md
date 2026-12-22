@@ -26,12 +26,13 @@ not lead anywhere yet.
 | [docs/engine_comparison.md](docs/engine_comparison.md) | Replicant's engine beside NieR:Automata's: what is shared (very little) and what is not |
 | [docs/renderer.md](docs/renderer.md) | a frame from start to finish: threads, pass order, what each pass reads, dynamic resolution, materials |
 | [docs/startup_and_entities.md](docs/startup_and_entities.md) | from `WinMain` to the first frame, the two entity systems, middleware versions |
+| [docs/title_scene.md](docs/title_scene.md) | the main menu's 3D scene: when it is shown, its level, lights and camera |
 | [docs/title_screen.md](docs/title_screen.md) | the logos and the main menu, step by step |
 | [docs/formats/archives.md](docs/formats/archives.md) | `info.arc` and the zstd `.arc` archives |
 | [docs/formats/pack_bxon.md](docs/formats/pack_bxon.md) | PACK containers and BXON documents |
 | [docs/formats/textures.md](docs/formats/textures.md) | `.rtex` textures and their DDS conversion |
-| [docs/formats/meshes_materials.md](docs/formats/meshes_materials.md) | `.rmesh` meshes and materials (partly decoded) |
 | [docs/formats/tanda.md](docs/formats/tanda.md) | `.tanda` compositions, the user interface |
+| [docs/formats/meshes_materials.md](docs/formats/meshes_materials.md) | `.rmesh` meshes and materials |
 | [docs/formats/asset_catalogue.md](docs/formats/asset_catalogue.md) | every file type in the game, with counts |
 | [docs/formats/audio_movies_text.md](docs/formats/audio_movies_text.md) | sound, movies and text |
 
@@ -68,6 +69,9 @@ capgras_files verify  "<game folder>"
 capgras --game "<game folder>"
 capgras --game "<game folder>" --start menu --language jp
 ```
+
+Behind a new player's menu there is nothing, as in the game. `--scene weapons` and `--scene flower` show the 3D scene that the endings
+E and D bring ([docs/title_scene.md](docs/title_scene.md)).
 
 It also shows textures: those the boot has loaded, or those of any PACK. The arrows choose one, Enter shows it alone or all of them,
 Escape closes the window:

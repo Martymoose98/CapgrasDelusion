@@ -37,10 +37,15 @@ add_library(libtp STATIC
     src/libtp/fnd/Hash.cpp
     src/libtp/fnd/Hash.h
     src/libtp/fnd/RelPtr.h
+    src/libtp/fnd/SafeHandle.h
     src/libtp/fnd/SharedHandle.h
     src/libtp/fnd/Text.h
     src/libtp/fs/File.cpp
     src/libtp/fs/File.h
+    src/libtp/fwk/Actor.cpp
+    src/libtp/fwk/Actor.h
+    src/libtp/fwk/ActorManager.cpp
+    src/libtp/fwk/ActorManager.h
     src/libtp/fwk/GameLoopTask.h
     src/libtp/fwk/GameLoopTaskManager.cpp
     src/libtp/fwk/GameLoopTaskManager.h
@@ -56,6 +61,12 @@ add_library(libtp STATIC
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
     src/libtp/gx/GxRenderSystem.h
+    src/libtp/gx/MaterialInstance.cpp
+    src/libtp/gx/MaterialInstance.h
+    src/libtp/gx/MeshHead.cpp
+    src/libtp/gx/MeshHead.h
+    src/libtp/gx/ResMesh.cpp
+    src/libtp/gx/ResMesh.h
     src/libtp/gx/ResShader.cpp
     src/libtp/gx/ResShader.h
     src/libtp/gx/ResTexture.cpp
@@ -68,6 +79,8 @@ add_library(libtp STATIC
     src/libtp/hid/Mouse.h
     src/libtp/hid/Pad.cpp
     src/libtp/hid/Pad.h
+    src/libtp/math/KMath.cpp
+    src/libtp/math/KMath.h
     src/libtp/res/ArchiveFileParam.h
     src/libtp/res/AssetArchive.cpp
     src/libtp/res/AssetArchive.h
@@ -76,6 +89,7 @@ add_library(libtp STATIC
     src/libtp/res/DecompressZstd.cpp
     src/libtp/res/DecompressZstd.h
     src/libtp/res/ResFile.h
+    src/libtp/res/ResXonAssetParam.h
     src/libtp/res/Resource.cpp
     src/libtp/res/Resource.h
     src/libtp/res/ResourceLoader.cpp
@@ -116,22 +130,44 @@ target_compile_definitions(libtp PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UN
 target_link_libraries(libtp PUBLIC zstd_decoder d3d11 dinput8 dxgi dxguid xinput9_1_0 PRIVATE capgras_options)
 
 add_library(game STATIC
+    src/game/ActorTask.cpp
+    src/game/ActorTask.h
+    src/game/BgManager.cpp
+    src/game/BgManager.h
+    src/game/CCamera.cpp
+    src/game/CCamera.h
+    src/game/CHandleMan.h
+    src/game/CTask.cpp
+    src/game/CTask.h
+    src/game/CTitleTask.cpp
+    src/game/CTitleTask.h
     src/game/GameApplication.cpp
     src/game/GameApplication.h
     src/game/InputManager.cpp
     src/game/InputManager.h
+    src/game/LightManager.cpp
+    src/game/LightManager.h
     src/game/MenuInput.h
+    src/game/ResLevel.cpp
+    src/game/ResLevel.h
     src/game/SceneBoot.cpp
     src/game/SceneBoot.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TextDataMan.cpp
     src/game/TextDataMan.h
+    src/game/TitleBG.cpp
+    src/game/TitleBG.h
     src/game/TitleMenu.cpp
     src/game/TitleMenu.h
+    src/game/TitleScene.cpp
+    src/game/TitleScene.h
+    src/game/TitleSceneShaders.h
+    src/game/TitleSceneView.cpp
+    src/game/TitleSceneView.h
     src/game/TitleScreen.cpp
     src/game/TitleScreen.h)
-target_link_libraries(game PUBLIC libtp PRIVATE capgras_options)
+target_link_libraries(game PUBLIC libtp d3dcompiler PRIVATE capgras_options)
 
 add_executable(capgras_files
     programs/capgras_files/Game.cpp

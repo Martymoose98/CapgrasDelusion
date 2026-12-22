@@ -22,6 +22,7 @@ struct Options
     std::string m_GameFolder; // empty, or ending in a slash; empty is retail's way, the working folder
     TitleMenuRootSequence::StartMode m_StartMode = TitleMenuRootSequence::StartMode::Logos;
     TextLanguage m_Language = GetUserTextLanguage();
+    uint32_t m_Endings = 0; // EndingFlag; none, as for a new player: no 3D scene behind the menu
 
     bool m_bShowsTextures = false;
     std::string m_PackName;

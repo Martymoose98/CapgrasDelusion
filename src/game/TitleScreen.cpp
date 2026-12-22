@@ -92,8 +92,8 @@ static const ResFontSdf* FindFont(const tp::res::ResourcePack& Pack)
     return nullptr;
 }
 
-TitleScreen::TitleScreen(const InputManager& Input, TitleMenuRootSequence::StartMode Mode, TextLanguage Language)
-    : m_Input(Input), m_StartMode(Mode), m_Language(Language)
+TitleScreen::TitleScreen(const InputManager& Input, TitleMenuRootSequence::StartMode Mode, TextLanguage Language, uint32_t Endings)
+    : m_Input(Input), m_StartMode(Mode), m_Language(Language), m_Endings(Endings)
 {
 }
 
@@ -123,6 +123,23 @@ bool TitleScreen::OnInitialize(State)
         {
             Pack = tp::fwk::ResourceManager::GetInstance().Load(Name.c_str());
         }
+
+        if (HasScene() && (!m_Scene.Initialize(m_Endings) || !m_SceneView.Initialize(m_Scene)))
+        {
+            return FailWith("its 3D scene cannot be drawn");
+        }
+    }
+
+    m_Scene.Update(0.0f); // takes the level in as its PACKs come
+
+    if (HasScene() && m_Scene.HasFailed())
+    {
+        return FailWith("its 3D scene cannot be loaded");
+    }
+
+    if (m_Scene.IsLoading())
+    {
+        return false;
     }
 
     for (const auto& [Name, Pack] : m_Packs)
@@ -155,7 +172,9 @@ bool TitleScreen::OnInitialize(State)
         List = Device.CreateCommandList(kListMemorySize);
     }
 
-    m_Menu = std::make_unique<TitleMenuRootSequence>(*this, m_Language, TitleSaveInfo());
+    TitleSaveInfo Saves;
+    Saves.m_bShowsScene = HasScene();
+    m_Menu = std::make_unique<TitleMenuRootSequence>(*this, m_Language, Saves);
     m_Menu->Start(m_StartMode);
 
     return true;
@@ -226,6 +245,8 @@ bool TitleScreen::OnFinalize(void)
         List.Reset();
     }
 
+    m_SceneView.Finalize();
+    m_Scene.Finalize();
     m_Menu.reset();
     m_Nodes.clear();
     m_Roots.clear();
@@ -298,6 +319,8 @@ void TitleScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 
     m_Menu->Update(m_Input.GetMenuInput(), Frame.m_DeltaSeconds);
+    m_Scene.Update(Frame.m_DeltaSeconds);
+    m_SceneSeconds += Frame.m_DeltaSeconds;
 
     for (const auto& [Name, Root] : m_Roots)
     {
@@ -330,6 +353,7 @@ void TitleScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     m_Renderer.RecordUploads(List);
 
     List.ClearTarget(Graphics.GetLinearBackBufferTargets(), kBlack);
+    m_SceneView.Record(List, m_SceneSeconds, Window.m_Width, Window.m_Height);
     List.BeginRenderPass(Graphics.GetLinearBackBufferTargets());
     List.SetViewports({ &Viewport, 1 });
     m_Renderer.Record(List, kCanvasSize);

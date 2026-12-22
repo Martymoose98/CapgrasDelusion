@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "game/CTitleTask.h"
+
 /** @brief A word of the command line and what it stands for. */
 template <typename T>
 struct NamedValue
@@ -15,6 +17,12 @@ static constexpr NamedValue<TitleMenuRootSequence::StartMode> kStartModes[] = {
     { "logos", TitleMenuRootSequence::StartMode::Logos },
     { "title", TitleMenuRootSequence::StartMode::PressAnyButton },
     { "menu", TitleMenuRootSequence::StartMode::MainMenu },
+};
+
+/** @brief The two 3D scenes of the title, by the ending that brings each. */
+static constexpr NamedValue<uint32_t> kScenes[] = {
+    { "flower", kEndingD },
+    { "weapons", kEndingE },
 };
 
 static constexpr NamedValue<TextLanguage> kLanguages[] = {
@@ -78,9 +86,11 @@ static bool ParseKeys(const std::string& Text, std::vector<KeyPress>& Result)
 const char* Options::GetUsage(void) noexcept
 {
     return "capgras [--game <game folder>] [--start logos|title|menu] [--language jp|en|fr|de|it|es|cs|ct|kr]\n"
+           "        [--scene flower|weapons]\n"
            "capgras [--game <game folder>] --textures | --texture <PACK> [--first <texture>]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
+           "--scene shows what stands behind the menu after ending D or E; a new player's menu is on black.\n"
            "For tests: [--no-focus] [--frames <count>] [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug]\n"
            "           [--keys <frame>:up|down|enter|escape,...]";
 }
@@ -141,6 +151,11 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     if (Name == "--language")
     {
         return ParseName(kLanguages, Value, m_Language);
+    }
+
+    if (Name == "--scene")
+    {
+        return ParseName(kScenes, Value, m_Endings);
     }
 
     if (Name == "--keys")

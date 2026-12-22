@@ -10,6 +10,7 @@
 namespace tp::gx
 {
 
+class ResMesh;
 class ResTexture;
 
 /**
@@ -26,6 +27,12 @@ public:
 
     /** @brief Creates the texture and notes that its pixels are to be copied. 0x1407D0AC0 (read). */
     bool CreateResTexture(ResTexture& Texture);
+
+    /**
+     * @brief Creates the buffers with their contents, so nothing is left to copy. 0x1407D08C0 (read); retail then notes a
+     * ResMeshCopyFunc for the next frame, whose work is not read.
+     */
+    bool CreateResMesh(ResMesh& Mesh);
 
     /** @brief The texture goes away; forget it if it is still noted. Ours: retail's note holds a handle to the pack instead. */
     void Forget(ResTexture& Texture);

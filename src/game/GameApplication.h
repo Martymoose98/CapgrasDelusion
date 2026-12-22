@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 
+#include "game/ActorTask.h"
 #include "game/TaskResource.h"
 #include "libtp/fwk/GameLoopTask.h"
 #include "libtp/fwk/Win32Application.h"
@@ -63,6 +64,7 @@ private:
 
     std::string m_GameFolder;
     TaskResource m_TaskResource;
+    ActorTask m_ActorTask;
     bool m_bBootFinished = false; // +0x328
     bool m_bDebugLayer = false;
     int64_t m_LastTime = 0;
