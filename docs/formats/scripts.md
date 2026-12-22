@@ -185,10 +185,11 @@ one belongs to a map that is gone (measured). Nothing that was read loads them.
 
 ## 7. How far the rebuilt one is
 
-**The machine was compared with the game's own** (measured): the game's Lua ran in an emulator, with the scripts of all 94 maps, each from
-`load` to the end of `start`. A hundred commands ran there as the game's own code (waits, flags, counters, items, fades, pauses, chance), and
-the others answered 0. The rebuilt machine makes the same 16,858 calls in the same order with the same arguments. That goes for a mistake in
-one script too: with no flag of the story set, it calls a function that does not exist, and its `start` ends there in both.
+**The machine was compared with the game's own** (measured): the game's Lua ran in an emulator, with the scripts of 93 of the 94 maps (in
+the last one the emulator stops in the C runtime), each from `load` to the end of `start`. A hundred commands ran there as the game's own
+code (waits, flags, counters, items, fades, pauses, chance), and the others answered 0. The rebuilt machine makes the same 16,821 calls in
+the same order with the same arguments. That goes for a mistake in one script too: with no flag of the story set, it calls a function that
+does not exist, and its `start` ends there in both.
 
 Compared in the same way (measured):
 
@@ -199,7 +200,7 @@ Compared in the same way (measured):
 
 The places with a button were only read, not compared.
 
-Up to the end of `start` the maps' scripts reach **272** different commands, and **148** of them are built, which make nine of ten calls
+Up to the end of `start` the maps' scripts reach **276** different commands, and **148** of them are built, which make nine of ten calls
 there. That is the measure of progress; the tool prints it, together with what the scripts do in the ten seconds after that.
 
 ## 8. tagscript, the language of the actors

@@ -332,6 +332,12 @@ bool CScriptMan::OpenPhase(void)
     m_Phase.Start();
     capgras::Log("the script of %s, entrance %d", m_Name.c_str(), GetEntrance());
 
+    // One script names no map at all and only shows a film. Retail keeps the name of the last map (inferred); ours goes on without a level.
+    if (CGameTask& Game = CGameTask::GetInstance(); Game.IsWithoutMap())
+    {
+        Game.LoadMap("", GetEntrance());
+    }
+
     return true;
 }
 
