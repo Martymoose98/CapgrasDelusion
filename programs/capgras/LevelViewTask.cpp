@@ -290,10 +290,7 @@ void LevelViewTask::CreateModel(void)
         capgras::Log("no motion %s", Motion.c_str());
     }
 
-    if (!m_Start)
-    {
-        m_View = { m_ModelChoice.m_Place.m_Position + kBefore };
-    }
+    m_View = m_Start.value_or(ViewPoint{ m_ModelChoice.m_Place.m_Position + kBefore });
 }
 
 bool LevelViewTask::IsPlaying(void) const noexcept

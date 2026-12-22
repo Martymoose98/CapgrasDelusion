@@ -24,8 +24,8 @@ quests and most scenes are missing. Every picture, text, mesh and sound comes ou
 | the home menu, with the lists of things and weapons: healing, changing the weapon; the small map and the large one; shops and the smith | the book, options |
 | talking to people, with voices, choices and what follows from them; information windows, captions; people who notice the player, turn to them and move their lips; towns whose people stay, wander and walk their ways | |
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, bring people, animals, groups of enemies, things and doors into them, and take life from the player who falls | what animals and enemies do by themselves, most fights, quests, most scenes of the story |
-| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand, the book that flies along; Kaine goes along, over walls and round them; the player walks, runs, dashes, turns round, jumps, falls and strikes by the game's own numbers and lists, with the game's camera behind | dodging, guarding, magic |
-| the first fights, with enemies that strike back, and the game over; Kaine, who goes with the player | all other enemies, companions who fight |
+| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand, the book that flies along; Kaine goes along, over walls and round them; the player walks, runs, dashes, dodges, turns round, jumps, falls and strikes by the game's own numbers and lists, with the game's camera behind | guarding, magic |
+| the first fights, with large and small shades that strike back, blood and footprints on the ground, and the game over; Kaine, who goes with the player; the village's cats | all other enemies and animals, companions who fight |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.
@@ -173,10 +173,12 @@ capgras --game "<game folder>" --view a_desert_field_02 --entrance 1 --scripts
 capgras --game "<game folder>" --view a_center_village_01 --entrance 1 --scripts --place -2,,-110
 ```
 
-Or a character with its motions; the space bar goes on to the next one. With `--view` it stands in the map, at `--place`:
+Or a character with its motions; the space bar goes on to the next one, and `--camera` begins nearer to a small one. With `--view` it
+stands in the map, at `--place`:
 
 ```
 capgras --game "<game folder>" --model snow/chara/nier010
+capgras --game "<game folder>" --model snow/chara/cat010 --camera 0,0.35,1,0,-15
 ```
 
 `--effect` starts one of the game's effects at `--place`, by its number or its name, and again whenever it is over:

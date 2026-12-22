@@ -3,6 +3,19 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-22 - Enemies that strike back, and a cat
+
+![A white cat that lies and looks about, and the same cat on its back](journal/2026_12_22_cat.jpg)
+
+- Enemies strike back, large ones and small ones, in groups that the maps' scripts bring. The player can lose, and the game over leads on or
+  back to the title. The player dodges; blood and footprints stay on the ground for a while.
+- Two New Games in a row were won by a program that only walks to the nearest enemy and strikes: past all waves of the first fights, to the
+  moment at which the book gives its first magic. That cannot be cast yet.
+- Towns live: people walk their ways, talk, sell things and make weapons better. The home menu heals and changes the weapon. Kaine goes
+  along.
+- The village's cats run by their own small programs, as in the game. The machine for those was compared with the game's, in 9,814 runs
+  without a difference. The other animals still only stand.
+
 ## 2026-12-22 - The first scene, and the first fight
 
 ![Enemies made of black and yellow letters close in on a man in a hood, in a ruined shop](journal/2026_12_22_first_scene.jpg)

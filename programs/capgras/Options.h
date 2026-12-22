@@ -38,7 +38,7 @@ struct Options
     std::vector<std::string> m_MapNames; // empty: the title
     std::string m_ViewedMap;             // empty: none is shown
     std::optional<ViewPoint> m_ViewPoint;
-    uint32_t m_ShownPicture = LevelViewTask::kFinishedPicture;
+    std::optional<uint32_t> m_ShownPicture; // none: the finished one, or with nothing but a model the one with a lamp of ours
     std::optional<float> m_Ev;      // none: what the stage and the picture give
     std::optional<StageId> m_Stage; // whose surroundings a map gets; none: its own
     tp::gx::LodOption m_Detail;     // how near a mesh has to be for its finest level of detail
@@ -74,6 +74,16 @@ struct Options
 
     /** @brief False when there is an option or a value that is not known. */
     bool Parse(int32_t Count, char** Arguments);
+
+    /** @brief A model without a map has no light of its own to be seen by. */
+    uint32_t GetShownPicture(void) const noexcept
+    {
+        static constexpr uint32_t kLampOfOurs = 0;
+
+        const bool HasOnlyModel = m_ViewedMap.empty() && !m_Model.m_PackName.empty();
+
+        return m_ShownPicture.value_or(HasOnlyModel ? kLampOfOurs : LevelViewTask::kFinishedPicture);
+    }
 
 private:
     bool ParseFlag(const std::string& Name);
