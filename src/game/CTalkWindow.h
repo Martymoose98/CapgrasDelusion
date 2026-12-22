@@ -28,6 +28,15 @@ public:
     /** @brief _SetTalk (0x140702040) and _StartTalk (0x14070AC40). The radio ends. */
     bool Start(int32_t Number);
     void SetWindowKind(int32_t Kind) noexcept { m_Player.SetWindowKind(Kind); }
+
+    /** @brief A list of choices that a script makes: first its title, a number of nier_text.txd. 0x1400D2150 (read). */
+    void SetChoiceTitle(int32_t Text);
+
+    /** @brief Then the choices; the script gets Value back. 0x1400D1FD0 (read). */
+    void AddChoice(int32_t Text, int32_t Value);
+
+    /** @brief _SetTalk and _StartTalk with a negative number. 0x1404E0530 and 0x1404DFB00 (read). */
+    bool StartChoices(void);
     bool IsOpen(void) const noexcept { return m_Player.IsOpen(); }
     void Close(bool IsAtOnce) { m_Player.Close(IsAtOnce); }
     void Update(const MenuInput& Input, float DeltaSeconds);
@@ -57,9 +66,19 @@ private:
     SoundHandle PlayVoice(const std::string& Line) override;
     void StopVoice(SoundHandle Voice) override;
     bool IsVoicePlaying(SoundHandle Voice) const override;
+    void AnswerScript(int32_t Place) override;
     void ShowSpeaking(const TalkSentence* pSentence) override;
     void HoldGame(bool IsHeld) override;
 
+    /** @brief A choice of a script's own. */
+    struct ScriptChoice
+    {
+        int32_t m_Text = 0;
+        int32_t m_Value = 0;
+    };
+
+    int32_t m_ChoiceTitle = 0;            // 0x1410EF4F0
+    std::vector<ScriptChoice> m_Choices;  // up to eight
     const tp::res::ResourcePack* m_pTextPack = nullptr;
     const CTextDataMan* m_pTalkers = nullptr;
     TextLanguage m_Language = TextLanguage::English;

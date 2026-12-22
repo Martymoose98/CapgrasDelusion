@@ -13,6 +13,7 @@
 #include "game/ActorMan.h"
 #include "game/BgManager.h"
 #include "game/CAudioMan.h"
+#include "game/CCaptionText.h"
 #include "game/CCamera.h"
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
@@ -159,6 +160,35 @@ static tp::K_MATH::CMatrix MakePlace(const ViewPoint& Point) noexcept
     Place.SetColumn(tp::K_MATH::kTranslationColumn, Point.m_Position);
 
     return Place;
+}
+
+void LevelViewTask::KeepEffect(void)
+{
+    SnowEffectMan& Effects = SnowEffectMan::GetInstance();
+
+    if (!m_ModelChoice.m_EffectPack.empty())
+    {
+        Effects.LoadPack(m_ModelChoice.m_EffectPack.c_str()); // a new map lets go of it
+    }
+
+    if (Effects.IsLoading() || Effects.IsPlaying(m_ChosenEffect))
+    {
+        return;
+    }
+
+    const uint32_t Number = *m_ModelChoice.m_Effect;
+    m_ChosenEffect = Effects.CreateByNumber(Number, MakePlace(m_ModelChoice.m_Place));
+
+    if (!Effects.IsPlaying(m_ChosenEffect))
+    {
+        capgras::Log("there is no effect %u", Number);
+        m_ModelChoice.m_Effect.reset();
+    }
+    else if (!m_bHasShownEffect)
+    {
+        m_bHasShownEffect = true;
+        capgras::Log("effect %u begins after %.1f seconds", Number, m_Seconds);
+    }
 }
 
 bool LevelViewTask::PlayMotion(int32_t Motion)
@@ -393,7 +423,7 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
         Place.SetColumn(tp::K_MATH::kTranslationColumn, m_ModelChoice.m_Place.m_Position);
         pPlayer->PlaceAt(Place, true);
         CSnowCamera::GetInstance().Follow(*pPlayer, pPlayer->GetPlayerNumber() == snow::PlayerSeed::kBoy);
-        CameraManager::GetInstance().Update();
+        CameraManager::GetInstance().Update(0.0f);
     }
 
     // What the first script says would be lost if the texts were not there.
@@ -423,6 +453,8 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
                 snow::PlayableManager::GetInstance().Choose(m_ModelChoice.m_Player, 0);
             }
 
+            snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
+
             if (m_ModelChoice.m_bRunsScript)
             {
                 CScriptMan::GetInstance().StartPhase(m_MapName.c_str(), m_ModelChoice.m_Entrance.value_or(0));
@@ -431,6 +463,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             {
                 Game.LoadMap(m_MapName.c_str(), m_ModelChoice.m_Entrance);
             }
+        }
+
+        if (m_ModelChoice.m_Effect)
+        {
+            SnowEffectMan::GetInstance().LoadCommon();
         }
 
         if (!m_ModelChoice.m_PackName.empty())
@@ -483,6 +520,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             CTalkWindow::GetInstance().Start(*std::exchange(m_Talk, std::nullopt));
         }
 
+        if (m_Caption)
+        {
+            ScriptCaptions::GetInstance().Start(*std::exchange(m_Caption, std::nullopt));
+        }
+
         if (!m_Info.empty())
         {
             MapInfoWindow::GetInstance().Open(m_Info.front(), std::span<const int32_t>(m_Info).subspan(1));
@@ -503,6 +545,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 
     UpdateListener();
+
+    if (m_bIsCollected && m_ModelChoice.m_Effect)
+    {
+        KeepEffect();
+    }
 
     if (m_bIsCollected && StageEnvironmentManager::GetInstance().HasStage())
     {
@@ -548,7 +595,7 @@ void LevelViewTask::LogCounts(void) const
 }
 
 /** @brief The colour over the picture that scripts put there. Retail draws it as a sprite of its user interface, `common_fade`. */
-void LevelViewTask::RecordFade(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window, uint32_t FrameSlot)
+void LevelViewTask::RecordFade(tp::rhi::CommandList& List, const tp::gx::PictureTarget& Picture, uint32_t FrameSlot)
 {
     const ScreenFade& Fade = ScreenFade::GetInstance();
 
@@ -561,9 +608,7 @@ void LevelViewTask::RecordFade(tp::rhi::CommandList& List, const tp::rhi::Swapch
     const auto Set = RefPtr<tp::rhi::DescriptorSet>::Adopt(new tp::rhi::DescriptorSet());
     Set->SetConstants(0, tp::rhi::StageMask_Pixel, m_FadeColour.Write(FrameSlot, { Colour, Colour, Colour, Fade.GetCover() }));
 
-    const D3D11_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float>(Window.m_Width), static_cast<float>(Window.m_Height), 0.0f, 1.0f };
-    List.BeginRenderPass(GxRenderSystem::GetInstance().GetBackBufferTargets());
-    List.SetViewports({ &Viewport, 1 });
+    Picture.Begin(List);
     List.SetPipelineState(*m_FadePicture);
     List.SetDescriptorSet(*Set);
     List.Draw(kFullScreenVertices);
@@ -636,9 +681,9 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     SnowEffectMan& Effects = SnowEffectMan::GetInstance();
     Effects.Draw(Camera, static_cast<float>(Window.m_Width) / static_cast<float>(Window.m_Height));
     m_Renderer.SetEffects(&Effects.GetDrawLists(), &Effects.GetTextures());
-    m_EffectMeshes.Update(Effects, Meshes);
+    m_EffectMeshes.Update(Effects, m_Seconds, Meshes);
 
-    // Ours: the solver gets the lamps of the level alone, since those of the effects flicker. What retail's gets was not looked at.
+    // The solver leaves out the lamps of effects, as retail's does: it wants a switch that none of them has on (0x14071DE30, read).
     m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()), Camera.m_View);
     Effects.AddLamps(Lights);
 
@@ -649,15 +694,28 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     {
         if (m_Shown == kFinishedPicture)
         {
-            GameWindows::GetInstance().Record(List, m_Renderer.GetPicture(), Frame.m_Index);
+            const tp::gx::PictureTarget& Picture = m_Renderer.GetPicture();
+            const auto FrameSlot = static_cast<uint32_t>(Frame.m_Index % kFramesInFlight);
+            const bool CoversWindows = ScreenFade::GetInstance().CoversWindows();
+
+            if (!CoversWindows)
+            {
+                RecordFade(List, Picture, FrameSlot);
+            }
+
+            GameWindows::GetInstance().Record(List, Picture, Frame.m_Index);
+
+            if (CoversWindows)
+            {
+                RecordFade(List, Picture, FrameSlot);
+            }
+
             m_Renderer.RecordOutput(List, Graphics.GetBackBufferTargets(), Window.m_Width, Window.m_Height);
         }
         else
         {
             RecordPicture(List, Window);
         }
-
-        RecordFade(List, Window, static_cast<uint32_t>(Frame.m_Index % kFramesInFlight));
 
         if (m_DrawnFrames == 0)
         {
@@ -676,7 +734,7 @@ bool LevelViewTask::OnFinalize(void)
     GameWindows::GetInstance().Finalize();
     m_Background.Clear();
     m_EffectMeshes.Clear();
-    SnowEffectMan::GetInstance().Clear();
+    SnowEffectMan::GetInstance().Finalize();
     ActorMan::GetInstance().DeleteAll();
     m_ModelPack.Reset();
     tp::gi::GiManager::GetInstance().Finalize();

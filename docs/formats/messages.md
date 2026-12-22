@@ -96,8 +96,9 @@ scenes.
 
 ### Captions: 12 columns
 
-Number, lines (1 to 4), size of the letters, colour, four times (two pairs of start and end), seconds of fading in and out, a flag, the
-text. The files of the event scenes have the same columns, their first row the scene's version.
+Number, place (section 6), size of the letters, colour, four times (start and end for the Japanese voices, then for the English), seconds of
+fading in and out, 1 for a sentence that is left out, the text. The files of the event scenes have the same columns, their first row the
+scene's version.
 
 ### Tags
 
@@ -201,3 +202,23 @@ A script can put things into the text. The tags take the numbers of the command 
 thing and how many, `<QUEST>`, `<TEXT>` and `<NUM>` one, `<DEC_1>` one in hundredths (0x1400DAB50). The names come from `nier_text.txd`;
 which text belongs to a thing says `nier_item.itdll` (records of 64 bytes, the text at +0x0C), for a quest `nier_quest.qstl` (52 bytes, at
 +0x04).
+
+## 6. Captions
+
+(Read, unless something else is said. The program has it in `CCaptionText`; the class of that name in the game has the texts and the
+pictures too.)
+
+A caption has its own clock, and all sentences count from its beginning (0x1400BA4B0). At the start of a sentence its picture opens, at the
+end it closes, and when the time of fading out is over too, the next one is looked at. A script that has asked with `_StartCaption` waits
+until the last one has gone; with `_SetCaption` it does not. A talk does not stop the clock, an information window does.
+
+Column 1 is the place (0x1400BA190). Scripts nearly always ask for the third:
+
+| Place | Composition of `ui/tanda/event/event_caption` | What it is |
+|---|---|---|
+| 1 | `caption_a` for one line, `caption_b` for several | the middle of a black picture |
+| 2 | another widget, not built here | below the picture, with black belts: the subtitles of a scene |
+| 3 | `caption_a` with its stroke | as 1, a stroke below the line |
+| 4, 5 | `caption_a_w`, `caption_b_w` | as 1 and 3, dark on white |
+
+The player's setting for subtitles (+0x7C of the system save) is asked for the second place only: talks and radio always have their text.

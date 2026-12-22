@@ -1,7 +1,7 @@
 # Effects (.efd): flames, dust, spray, light
 
 In C++: `src/libtp/eft/ResEfd.h` (the file), `src/libtp/effect_lib/` (what plays it), `src/game/SnowEffectMan.h` (the level's effects).
-Status: **every field that moves, sizes or colours a sprite is read**; fields that no level uses are listed, and what is not known is said so.
+Status: **every field that moves, sizes or colours a sprite, a stripe, a cross or a mesh is read**; what is not known is said so.
 Read from the PC executable; how sure each claim is, and which executable the addresses belong to: [README](../../README.md#how-to-read-the-notes).
 
 An effect is a small program without code: up to sixteen **emitters** that bear **particles** in intervals, and tables that say how a particle
@@ -28,6 +28,12 @@ efd_info.bxon
   u32 count, rel -> rel[count]       each -> a name, or null
 ```
 
+**Numbers** (0x1403573E0, read) are how scripts and the older code start everything else, 0 to 16,383. Of the five tables one is for
+characters (1,189 effects, all in `effect_com`), one for the stages, two for events and one for the rest. The names in a PACK's own list
+lead to the rows of the tables, all 2,258 of them (measured), and of two PACKs with the same number the later one has it (inferred: what
+fills the table was not seen). A second function (0x140358910) can take another effect instead, by a table of names and a switch, which is
+not built. A script asks for a PACK by its name. In C++: `SnowEffectMan::LoadPack` and `CreateByNumber`, `src/game/EffectNumbers.h`.
+
 Numbers in the tables are what the older code and the scripts use (0x1403573E0). The level's records do not use them.
 
 **Of the 5,545 effects in the levels 4,095 can start** (measured): 549 are in six levels that have no PACK of their own name, and 901 name an effect
@@ -45,7 +51,7 @@ A [KPK](kpk.md) with eight parts. Parts 0 to 4 begin with 16 bytes: `CTFd`, 0, t
 | 3 | curves | 132 | 56,337 |
 | 4 | colours over a life | 384 | 12,019 |
 | 5 | `u32` count, then texture names | 64 | |
-| 6 | a KPK of `EVMT` animations | | |
+| 6 | a KPK of `EVMT` animations | | 364 |
 | 7 | `u32` count, then the effects' names | 32 | |
 
 A number of an effect, emitter, curve, colour table, texture or animation always counts within its own file; -1 is none.
@@ -53,6 +59,10 @@ A number of an effect, emitter, curve, colour table, texture or animation always
 **A curve** (0x14081B490, read) is an `i32` and 32 floats. If the first is not positive, they are 32 samples over the whole life, a straight line
 between two of them; the last one stays. That is so for all 56,337 (measured). If it is positive it is a number of keys, each a time from 0 to 1
 and a value; retail can still play these. **A colour table** (0x1408CE9D0, read) is 32 times red, green, blue, blended the same way.
+
+**An animation** (0x1408CBE00, 0x1408CCE30, read) has 1, 6 or 18 nodes, each with ten curves: scale, angles, place, visibility. The scale is
+read and not used. A curve is one number, or samples of a byte, two bytes or a float. For 85 of 15,620 a table says after which samples the
+value jumps, and for 19 of those another one which frames have a sample (measured).
 
 "Over its life" below means: the place in a curve is `31 / life * age`.
 
@@ -139,10 +149,11 @@ An emitter has a clock of its own, a place and rotation that may change, and a l
 +248 i32     1: stays where it was born, seen from the emitter; 2, 3: the emitter goes on a way: +260 angles, +270 turning, +39C curve,
              +390 to +398 curves of the place, +3A0 to +3A8 of the size; 3 takes that into the birth as well
              0: +390 to +398 scale the place itself, every frame
-+280 float, +3AC curve  how much of the wind it takes; 0 in every level
++280 float, +3AC curve  how much of the stage's wind it takes, 0.4 to 1.2 times as much by the particle; 0 in every level
 +338 u8      turbulence, below                         +378 i32  fades with the distance, below
 +2E0, +2F0   the emitter's turning ± (times 60: in a second)   +300, +310  its speed ±
-+3D8 anim    moves the emitter                         +3DC anim  a birth at every node of it        +2D0 float[3]  scales their places
++3D8 anim    moves the emitter                         +3DC anim  a birth at every node of it, where the node is in the first frame
++2D0 float[3]  scales the places of both
 +2CC i32     the size of the effect also scales the places     +3B4 curve  speed of time over +0C
 
         drawing
@@ -159,7 +170,7 @@ An emitter has a clock of its own, a place and rotation that may change, and a l
         light (if the effect has +C8)
 +29C float   how long, 0 for none, below 0: again and again   +2A0  range   +2A4  intensity   +2A8, +2AC  seconds of fading in, out
 +2B0..+2BC   the same distances as +238..+244, if +384        +2C0 i16  begins at a random time    +2C2 i16  left out from this
-             setting of the quality on    +2C4, +2C6 i16  two switches
+             setting of the quality on    +2C4 i16  physical, +2C6 i16  for the light between surfaces: section 8
 +3E0 i32     kind                                             +3E4 colour table    +3E8 curve of the intensity    +3EC of the range
 ```
 
@@ -183,13 +194,19 @@ part +348 of itself from frame to frame. +350, +360, +364 and +368 add a whirl r
 +74 i32      1: the texture does not repeat (inferred)            +78 i32  after so many rounds it stays at the last picture
 +7C i32      every frame new ones along the way of the effect: +80 how many, +84 how long
 +88 i32      shader, below                             +8C i32  sign of the middle given to the shader
-+90, +94     tilts the normal of a lit one
++90, +94     how far the corners of a lit one look away from its middle, up and down, to the sides, in radians
 +98, +9C     seconds of fading in, fading out, if there is no curve
 +A0 float[4] colour, may be far above 1                +B0 i32  takes one of the 32 colours at random
 +D8 i32[4]   effects it starts                         +E8, +F8, +108  after so long, then every so long, ±; +118 they go with it
 +130 float[3] the point it turns about                 +140 i32  one curve for all sizes      +144 i32  a new round begins from the first place
 +148 float[3] size of a mesh                           +154 to +160  ± for all, x, y, z
-+178 float   points of a stripe
++174 float   a mesh with less opacity is not seen
+             a stripe: section 8
++178 float   how many points it has                    +B8 i32  frames between two of them, less 1
++D0 i32      more points on a curve between them
++CC i32      all of it moves with the effect           +D4 i32  stays as it is when the effect ends   +17C float  twists it
++B4 float    how often the texture goes along it, less 1    +188 colours, +190 opacity, +194 width: along the stripe, from the newest point
++BC, +C0, +C4, +C8  wobbling: speed, waves, width, turning
 +180 colours, +184 opacity, +18C brightness            +198, +19C, +1A0  size in x, y, z, if +1B8
 +1A4, +1A8, +1AC  the first speed in x, y, z; -99: none of the three; +1BC: the first counts for all
 +1B0 turning, +1B4 turbulence
@@ -259,18 +276,33 @@ every frame, not summed up; then the rotation, the wind, the turbulence, and the
 
 ## 8. The picture
 
-**Order** (0x14080DC00, 0x1407FE7D0, read): the effects are drawn from far to near by the depth of their place, plus +50. An effect that is not seen is
-left out but goes on. The effect also knows a 2 and a 3 at +70 and +90, by which it would end or halt while it is not seen; that has a switch which nothing
-that was found turns on. Within an effect the emitters come in their order, and the particles of one in the order of its list, unless +234
-sorts them: all of them, or, if there are more than twice as many as it says, only the first so many.
+**Order** (0x14080DC00, 0x1407FE7D0, read): the effects are drawn from far to near by the depth of their place, plus +50. An effect that is
+not seen, or has faded away with its distance, goes on, but only its meshes are still handed to the scene (0x1408CDA90, read), which decides
+for itself whether they are in the picture. The effect also knows a 2 and a 3 at +70 and +90, by which it would end or halt while it is not
+seen; that has a switch which nothing that was found turns on. Within an effect the emitters come in their order, and the particles of one
+in the order of its list, unless +234 sorts them: all of them, or, if there are more than twice as many as it says, only the first so many.
 
 **A sprite** (0x1408040E0, read) is four corners and no index: a geometry shader makes two triangles of a line with its two neighbours. A corner has 80 bytes: place,
 colour, two places in the texture, how far it is from the one to the other, a normal, and the middle of the four. The colour is `particle * its brightness curve * its
 colour table * colour of the effect`, and that of an unlit one also `* the scene's` (a colour and a factor of the stage's surroundings). One whose opacity
 is below 0.001 is left out.
 
-**A lamp** (0x1408CEA70, 0x140837910, read) stands at the middle of its emitter and shines like a point light of the level, with the same numbers. At most
-624 of them.
+**A stripe** (0x140825370, 0x1408085F0, read) is a row of quads through the last places of its particle. Every few frames a place is kept,
+in between the newest one goes with the particle; a slow effect waits longer. With +D0 a curve goes through them (Hermite's, whose ends lean
+into the bend and keep their lengths). It has a width across the way and across the view, or, standing in space, along an axis of the
+particle. In kind 5 the texture goes once along the stripe; kind 2 has it in three parts one above the other: the head, a middle for all
+quads but two, and the end.
+
+**A cross** (0x140802890, read) is two sprites that share their upright and stand in space.
+
+**A mesh** gets its place, and three constants of its materials (0x1408DDCE0, read): `gColorScale` the colour, `gAlphaThreshold` what is
+missing in opacity, `gOffsetTime` the time of its birth. The curve of its opacity counts twice, once more than for a sprite. 444 of the
+1,995 emitters of meshes name none (measured); those bear nothing (0x1407FCAD0, read).
+
+**A lamp** (0x1408CEA70, 0x140837910, read) stands at the middle of its emitter and goes among the point lights of the level, at most 624 of
+them. There are 1,046 in all files, each with three switches (measured): +0x2C4 makes it a lamp like those of the level, which four are. The
+others look the same at every exposure, reach as far as they say, and fall off with the number 4 (0x140837D56, read). +0x2C6 would give it
+to the light between surfaces, and +0x2C2 leave it out below a quality setting; both are 0 everywhere.
 
 **The shaders** are not files: twenty sets of three lie in the executable. What the five in use do (read in their code): all let the
 opacity go down to 0.02 of itself between two distances that the stage sets: 1 and 50 km in 74 stages, 0 and 90 m in two (measured).
@@ -281,9 +313,17 @@ opacity go down to 0.02 of itself between two distances that the stage sets: 1 a
 | 6 | the same, and soft: near a surface behind it the opacity falls by the square of the distance over 0.5 m |
 | 10 | the same, with two pictures of the texture that go over into each other |
 | 2 | bends what is behind it: red and green of the texture say how far, its opacity how much |
-| 4 | texture times colour in the light of the surroundings, with the shadow of a volume |
+| 4 | like 6, but lit |
+
+**The light of shader 4** (read; compared with retail's own shader, no difference) is the sun and everything else, each as nine functions on
+a sphere, looked up with the normal. A sprite is lit as if it were a cushion: its corners look away from its middle, as it stands on the
+screen, or, if it stands by 3, as the particle is turned (0x140804255). The sun has the strength that the stage gives it for particles, 0 to
+1, and a shadow: with 0 at +8C the mean of five places from the middle to each corner in the maps of the sun's shadow, else for every pixel
+the grid of `PassShadowVolumeTexture`. Everything else is a light of the stage's own, one colour from everywhere and two lights from the
+sides ([stage_environment.md](stage_environment.md)), and without it the sun's colour with the strength of the sky's reflections
+(0x1403F70E0, 0x1403F63B0). Three effects of all files bring a light of their own (+C4, +CC), which is not built.
 
 ## 9. Not settled
 
 - The emitter's +10 and +370.
-- What the two switches of a light at +2C4 and +2C6 do.
+- What the shaders do that no level uses: 15 and 17 have the most emitters of those, 539 and 67, which are solid and lit.

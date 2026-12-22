@@ -3,6 +3,22 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-22 - From map to map
+
+![The player running through a hazy desert, leaning into the bend, his long shadow beside him](journal/2026_12_22_desert_run.jpg)
+![A dark hall with candles, a red carpet, and blue light that falls through the windows](journal/2026_12_22_mansion_hall.jpg)
+
+- Whoever runs out through the gate of the village comes to the plains behind it: the maps' own scripts say where a way leads, and bring
+  the next one.
+- Hair, cloth and belts swing, by two systems of springs that the game has side by side, and the wind of the place blows into them.
+- The camera lags behind the player and swings to where they go. The player dashes, turns round on the run and leans into bends.
+- The last effects of the picture are there: depth of field, shafts of light, tables of colours, heat that shimmers. The game means to
+  switch its colour filter off in some places, but the switch is lost on the way. Here it is lost too.
+- People can say something while the game goes on, with voice and subtitle.
+- What the GPU works on a frame at 1920 x 1080 is 1.2 to 1.7 milliseconds in four maps without characters. The table of every pass is in
+  [renderer.md](renderer.md).
+- One of 22 test runs through the gate went astray, and the reason is not known yet.
+
 ## 2026-12-22 - Light round everything
 
 ![The player running through the grass of his village, lit from all sides](journal/2026_12_22_probes_village.jpg)

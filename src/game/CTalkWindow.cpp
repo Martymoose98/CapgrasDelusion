@@ -4,6 +4,7 @@
 #include "game/CAudioMan.h"
 #include "game/CScriptMan.h"
 #include "game/RadioWindow.h"
+#include "game/ScriptCallbacks.h"
 #include "game/TaskSound.h"
 #include "game/TextCalls.h"
 #include "game/TextTags.h"
@@ -64,6 +65,49 @@ bool CTalkWindow::Start(int32_t Number)
                  pRecord != nullptr ? pRecord->m_Sentences.size() : 0);
 
     return m_Player.Start(Number);
+}
+
+void CTalkWindow::SetChoiceTitle(int32_t Text)
+{
+    m_ChoiceTitle = Text;
+    m_Choices.clear();
+}
+
+void CTalkWindow::AddChoice(int32_t Text, int32_t Value)
+{
+    static constexpr size_t kMostChoices = 8;
+
+    if (m_Choices.size() < kMostChoices)
+    {
+        m_Choices.push_back({ Text, Value });
+    }
+}
+
+bool CTalkWindow::StartChoices(void)
+{
+    static constexpr int32_t kNumber = -2; // ours: no file has it
+    static constexpr size_t kFewestChoices = 2;
+    static constexpr size_t kMostForAKind = 7;
+
+    const CTextDataMan& Texts = CTextDataMan::GetInstance();
+    TalkRecord Record;
+    Record.m_Number = kNumber;
+    TalkSentence& Sentence = Record.m_Sentences.emplace_back();
+    Sentence.m_Text = Texts.Get(m_ChoiceTitle);
+
+    for (size_t Index = 0; Index < m_Choices.size(); ++Index)
+    {
+        Sentence.m_Text += "\n<SCRIPT=" + std::to_string(Index) + ">" + Texts.Get(m_Choices[Index].m_Text) + "</SCRIPT>";
+    }
+
+    if (m_Choices.size() >= kFewestChoices && m_Choices.size() <= kMostForAKind)
+    {
+        SetWindowKind(static_cast<int32_t>(TalkWindowKind::ShortChoices2) + static_cast<int32_t>(m_Choices.size() - kFewestChoices));
+    }
+
+    m_Texts.Put(Record);
+
+    return Start(kNumber);
 }
 
 void CTalkWindow::Update(const MenuInput& Input, float DeltaSeconds)
@@ -131,6 +175,17 @@ void CTalkWindow::StopVoice(SoundHandle Voice)
 bool CTalkWindow::IsVoicePlaying(SoundHandle Voice) const
 {
     return CAudioMan::GetInstance().IsPlaying(Voice);
+}
+
+/** @brief 0x1400D2190 (read): all scripts have a function of that name for it. */
+void CTalkWindow::AnswerScript(int32_t Place)
+{
+    if (Place >= 0 && static_cast<size_t>(Place) < m_Choices.size())
+    {
+        ScriptValues Arguments;
+        Arguments.Add(m_Choices[static_cast<size_t>(Place)].m_Value);
+        ScriptCallbacks::GetInstance().Request("SelectStringFlex", &Arguments);
+    }
 }
 
 /** @brief 0x1404E38E0 and 0x1404E1B60 (read): messages to the two actors, who turn to each other and move while they talk. */

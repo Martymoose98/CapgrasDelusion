@@ -17,6 +17,9 @@ public:
     /** @brief No wind until the next frame. Ours, for the end of a map. */
     void Clear(void) noexcept { *this = {}; }
 
+    /** @brief All of it, which particles take. The end of 0x1403C15C0 (read) hands it to CEffectMan. */
+    const tp::K_MATH::CVector& GetWind(void) const noexcept { return m_Wind; }
+
     /** @brief What it does to swinging bones at a place. 0x1403C1850 with 0x14081B7D0 (read), but for winds that blow out of a point. */
     tp::K_MATH::CVector GetWindAt(const tp::K_MATH::CVector& Place) const noexcept;
 

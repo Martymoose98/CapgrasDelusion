@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include "game/CCaptionText.h"
+#include "game/CaptionTexts.h"
 #include "game/GameProgress.h"
 #include "game/InfoWindow.h"
 #include "game/RadioPlayer.h"
@@ -427,6 +429,7 @@ public:
 
     void StopVoice(SoundHandle) override { m_bIsPlaying = false; }
     bool IsVoicePlaying(SoundHandle) const override { return m_bIsPlaying; }
+    void AnswerScript(int32_t Place) override { m_Log += "place" + std::to_string(Place) + " "; }
     void ShowSpeaking(const TalkSentence*) override {}
     void HoldGame(bool IsHeld) override { m_Log += IsHeld ? "hold " : "free "; }
 
@@ -453,11 +456,12 @@ static void TestTalk(void)
         "3\t\t2\t1\t0\tv3\t\t\tS4:\tE4:\t-1\t0\t0\t0\t5\t\r\n"
         "4\t\t1\t1\t0\t\t\t\t\t\t-1\t0\t0\t0\t5\tup\r\n"
         "\t\t\t\t\t\t\t\t\t\t-1\t0\t0\t0\t5\tdown\r\n"
-        "5\t\t3\t1\t0\tv5\t\t\t\t\t-1\t0\t0\t0\t5\talone\r\n";
+        "5\t\t3\t1\t0\tv5\t\t\t\t\t-1\t0\t0\t0\t5\talone\r\n"
+        "6\t\t0\t1\t0\t\t\t\t\t\t-1\t0\t0\t0\t-1\twhich\n<SCRIPT=0>a</SCRIPT>\n<SCRIPT=1>b</SCRIPT>\r\n";
     TalkTexts Texts;
     FakeTalkView View;
     TalkPlayer Player(View, Texts);
-    CHECK(Texts.Read(kTexts) && Texts.GetCount() == 5);
+    CHECK(Texts.Read(kTexts) && Texts.GetCount() == 6);
     CHECK(Texts.Find(1)->m_Reach == TalkRecord::Reach::Far && Texts.Find(1)->m_Sentences[0].m_Listener == 50);
 
     MenuInput None;
@@ -506,6 +510,70 @@ static void TestTalk(void)
     CHECK(Player.IsOpen());
     View.m_bIsPlaying = false;
     CHECK(Run(None) == "close free " && !Player.IsOpen());
+
+    // A list that a script has made: it hears which place was chosen.
+    CHECK(Player.Start(6));
+    Run(None);
+    Run(Down);
+    Run(Down);
+    CHECK(View.m_Marked == 1 && Run(Next) == "place1 close free " && !Player.IsOpen());
+}
+
+/** @brief Writes down when captions come and go. */
+class FakeCaptionView final : public CaptionView
+{
+public:
+    void OpenCaption(CaptionSentence::Place Place, const std::string& Text) override
+    {
+        m_Log += "open" + std::to_string(static_cast<int32_t>(Place)) + ":" + Text + " ";
+    }
+
+    void CloseCaption(bool IsAtOnce) override { m_Log += IsAtOnce ? "hide " : "close "; }
+
+    std::string TakeLog(void) { return std::exchange(m_Log, {}); }
+
+private:
+    std::string m_Log;
+};
+
+/** @brief The times count from the beginning of the caption, and there are two pairs of them. */
+static void TestCaptions(void)
+{
+    static constexpr const char* kTexts = "7\t3\t26\t4294967295\t0\t2\t1\t4\t0.5\t0.5\t0\tone\r\n"
+                                          "\t1\t26\t4294967295\t1\t2\t1\t2\t0.5\t0.5\t1\tnever\r\n"
+                                          "\t1\t26\t4294967295\t3\t5\t6\t7\t0.5\t1\t0\ttwo\r\n";
+    CaptionTexts Texts;
+    FakeCaptionView View;
+    CCaptionText Clock(View, Texts);
+    CHECK(Texts.Read(kTexts) && Texts.Find(7)->m_Sentences.size() == 3);
+
+    // What has happened at the end of a time, in quarters of a second.
+    static constexpr float kStep = 0.25f;
+    const auto RunTo = [&](float& Now, float End)
+    {
+        for (; Now < End; Now += kStep)
+        {
+            Clock.Update(kStep);
+        }
+
+        return View.TakeLog();
+    };
+
+    float Now = 0.0f;
+    CHECK(!Clock.Start(8) && Clock.Start(7) && Clock.IsPlaying());
+    View.TakeLog();
+    CHECK(RunTo(Now, 1.75f) == "open3:one " && RunTo(Now, 2.0f) == "close " && RunTo(Now, 2.75f).empty());
+    CHECK(RunTo(Now, 3.0f) == "open1:two " && RunTo(Now, 5.0f) == "close " && Clock.IsPlaying());
+    RunTo(Now, 6.0f);
+    CHECK(!Clock.IsPlaying());
+
+    Now = 0.0f;
+    Clock.SetVoices(1);
+    Clock.Start(7);
+    View.TakeLog();
+    CHECK(RunTo(Now, 0.75f).empty() && RunTo(Now, 1.0f) == "open3:one " && RunTo(Now, 4.0f) == "close ");
+    Clock.Close(true);
+    CHECK(View.TakeLog() == "hide " && !Clock.IsPlaying());
 }
 
 int main(void)
@@ -520,6 +588,7 @@ int main(void)
     TestCommands();
     TestTalkPages();
     TestTalk();
+    TestCaptions();
 
     printf("talk_tests: %d failures\n", s_Failures);
 

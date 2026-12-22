@@ -235,7 +235,9 @@ struct EmitterRecord
     float m_LightFarFadeFrom;    // +0x2B8
     float m_LightFarFadeTo;      // +0x2BC
     int16_t m_bLightRandomStart; // +0x2C0
-    int16_t m_LightUnknown[3];   // +0x2C2
+    int16_t m_LightQuality;      // +0x2C2, there only if the setting is above it; 0 in all files (measured)
+    int16_t m_bLightIsPhysical;  // +0x2C4
+    int16_t m_bLightsSurfaces;   // +0x2C6, for the light between surfaces; 0 in all files (measured)
     int32_t m_bCommonSeed;       // +0x2C8
     int32_t m_bScalesPlaces;     // +0x2CC
     Float4 m_AnimationScale;     // +0x2D0
@@ -387,13 +389,21 @@ struct ParticleRecord
     float m_AlongWayLength;      // +0x84
     uint32_t m_Shader;           // +0x88
     int32_t m_bMiddleNegative;   // +0x8C
-    float m_NormalX;             // +0x90
-    float m_NormalY;             // +0x94
+    float m_NormalX;             // +0x90, radians: how far the corners of a lit sprite look up and down,
+    float m_NormalY;             // +0x94, and to the sides
     float m_FadeIn;              // +0x98
     float m_FadeOut;             // +0x9C
     Float4 m_Color;              // +0xA0
     int32_t m_bRandomColor;      // +0xB0
-    uint8_t m_UnknownB4[0x24];
+    float m_StripeTextureRate;   // +0xB4, less 1: how often the texture goes along the stripe
+    int32_t m_StripeInterval;    // +0xB8, frames between two points, less 1
+    float m_WobbleSpeed;         // +0xBC
+    float m_WobbleWaves;         // +0xC0
+    float m_WobbleWidth;         // +0xC4, 0 for none
+    float m_WobbleTurn;          // +0xC8
+    int32_t m_bStripeFollows;    // +0xCC, all of it moves with the effect
+    int32_t m_StripeSmoothing;   // +0xD0, points between two on a curve
+    int32_t m_bStripeStays;      // +0xD4, as it is when the effect begins to end
     int32_t m_ChildEffects[kChildCount]; // +0xD8
     float m_ChildDelays[kChildCount];    // +0xE8
     float m_ChildIntervals[kChildCount]; // +0xF8
@@ -406,14 +416,16 @@ struct ParticleRecord
     float m_Size[3];             // +0x148; that it scales the mesh was checked against the level's flower (measured)
     float m_SizeSpread;          // +0x154
     float m_SizeSpreads[3];      // +0x158
-    uint8_t m_Unknown164[0x14];
+    uint8_t m_Unknown164[0x10];
+    float m_LeastOpacity;        // +0x174, of a mesh: below it nothing is seen
     float m_StripePoints;        // +0x178
-    uint32_t m_Unknown17C;
+    float m_StripeTwist;         // +0x17C
     int32_t m_Colors;            // +0x180
     int32_t m_OpacityCurve;      // +0x184
-    int32_t m_Unknown188;
+    int32_t m_StripeColors;      // +0x188, along a stripe, from its end to the particle
     int32_t m_BrightnessCurve;   // +0x18C
-    int32_t m_Unknown190[2];
+    int32_t m_StripeOpacityCurve; // +0x190, likewise
+    int32_t m_StripeWidthCurve;  // +0x194
     int32_t m_SizeCurves[3];     // +0x198
     int32_t m_SpeedCurves[3];    // +0x1A4
     int32_t m_TurningCurve;      // +0x1B0

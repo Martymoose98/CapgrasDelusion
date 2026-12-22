@@ -1,7 +1,6 @@
 #include "libtp/rs/PassGroupLighting.h"
 
 #include <algorithm>
-#include <cfloat>
 #include <cmath>
 #include <cstring>
 #include <iterator>
@@ -42,10 +41,12 @@ bool PassGroupLighting::CreateTargets(rhi::Device& Device, uint32_t Width, uint3
     return m_Target.Initialize(Device, "LightAccum", kFormat, Width, Height);
 }
 
-/** @brief 1 / Value, but never of nothing. Retail compares with 1.2e-7. */
+/** @brief 1 / Value, but never of next to nothing. Inlined in 0x1408B84B0 (read). */
 static float InverseOrLarge(float Value) noexcept
 {
-    return 1.0f / std::max(Value, FLT_EPSILON);
+    static constexpr float kLeastValue = 0.01f; // 0x140D4F030
+
+    return 1.0f / std::max(Value, kLeastValue);
 }
 
 /** @brief The smallest sphere round a cone. 0x1408940B0 (read). */
@@ -68,11 +69,15 @@ static void MakeConeSphere(const GroupLight& Source, float Range, PointSpotLight
 PointSpotLight PassGroupLighting::MakeLight(const GroupLight& Source, float Ev) noexcept
 {
     static constexpr float kCutOffLuminance = 0.5f; // 0x140893510 with 0x14151DA34 (read)
+    static constexpr float kLeastRange = 0.1f;      // 0x140D4F044
+    static constexpr float kLeastFalloff = 1.0f;
 
-    const float Exposed = Source.m_Intensity * GetExposure(Ev);
+    // The shader exposes the sum of all lamps, so one that ignores the exposure gets the opposite here.
+    const float Intensity = Source.m_Intensity * (Source.m_bIgnoresExposure ? GetExposure(-Ev) : 1.0f);
 
     // It ends where it is too dark to be seen, if that is nearer. 0x140893380 (read).
-    const float Range = std::min(Source.m_Range, std::sqrt(Exposed / kCutOffLuminance));
+    const float Range =
+        Source.m_bIsPhysical ? std::min(Source.m_Range, std::sqrt(Intensity * GetExposure(Ev) / kCutOffLuminance)) : Source.m_Range;
 
     PointSpotLight Light = {};
     Light.m_WorldPosition[0] = Source.m_Position.m_X;
@@ -85,12 +90,23 @@ PointSpotLight PassGroupLighting::MakeLight(const GroupLight& Source, float Ev) 
     // Not exposed: the shader multiplies the sum of all lamps by gExposureNormalizeFactor.
     for (size_t Channel = 0; Channel < std::size(Light.m_Color); ++Channel)
     {
-        Light.m_Color[Channel] = ToLinear(Source.m_Color[Channel]) * Source.m_Intensity;
+        Light.m_Color[Channel] = ToLinear(Source.m_Color[Channel]) * Intensity;
     }
 
     Light.m_Range = Range;
-    Light.m_InverseRange = InverseOrLarge(Range);
-    Light.m_InverseSquaredRange = InverseOrLarge(Range * Range);
+
+    if (Source.m_bIsPhysical)
+    {
+        Light.m_InverseRange = InverseOrLarge(Range);
+        Light.m_InverseSquaredRange = InverseOrLarge(Range * Range);
+    }
+    else
+    {
+        Light.m_Falloff = std::max(Source.m_Falloff, kLeastFalloff);
+        Light.m_InverseRange = 1.0f / std::max(Range, kLeastRange);
+        Light.m_InverseSquaredRange = Light.m_InverseRange * Light.m_InverseRange;
+    }
+
     Light.m_Unknown3C = 1.0f;
     Light.m_bEnableSpecular = 1;
 

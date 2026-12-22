@@ -4,7 +4,9 @@
 #include <iterator>
 
 #include "capgras/Log.h"
+#include "game/CCaptionText.h"
 #include "game/CTalkWindow.h"
+#include "game/GameProgress.h"
 #include "game/MapInfoWindow.h"
 #include "game/RadioWindow.h"
 
@@ -78,11 +80,23 @@ static void SetTalk(ScriptCall& Call)
 {
     if (Call.GetInt(0) < 0)
     {
-        capgras::NotBuilt(0x1404E0530, "a talk of choices that the script has put together");
+        CTalkWindow::GetInstance().StartChoices();
         return;
     }
 
     CTalkWindow::GetInstance().Start(Call.GetInt(0));
+}
+
+/** @brief 0x1407020F0 (read). */
+static void SetTalkSelectTitle(ScriptCall& Call)
+{
+    CTalkWindow::GetInstance().SetChoiceTitle(Call.GetInt(0));
+}
+
+/** @brief 0x140702090 (read). */
+static void SetTalkSelectItem(ScriptCall& Call)
+{
+    CTalkWindow::GetInstance().AddChoice(Call.GetInt(0), Call.GetInt(1));
 }
 
 /** @brief 0x14070AC40 (read): goes on when the window is gone. */
@@ -196,26 +210,97 @@ static void Close2DInfoWindow(ScriptCall&)
     MapInfoWindow::GetInstance().Close();
 }
 
+// ---- captions ---------------------------------------------------------------------------------------------------------------------------
+
+/** @brief 0x1406F85A0 (read). */
+static void SetCaption(ScriptCall& Call)
+{
+    ScriptCaptions::GetInstance().Start(Call.GetInt(0));
+}
+
+/** @brief 0x140707660 (read). */
+static bool StartCaption(ScriptCall& Call)
+{
+    static constexpr int32_t kStep = 0x3243;
+
+    if (Call.m_State.m_Step == ScriptState::kStart)
+    {
+        SetCaption(Call);
+        Call.m_State.m_Step = kStep;
+    }
+
+    return ScriptCaptions::GetInstance().IsPlaying();
+}
+
+/** @brief 0x1406E5D10 and 0x1400B9B20 (read at its callers). */
+static void CloseCaptionWindow(ScriptCall& Call)
+{
+    ScriptCaptions::GetInstance().Close(Call.GetInt(0) != 0);
+}
+
+/** @brief The black belts above and below the picture. 0x1406EE3C0, 0x1406E5CF0, 0x1406E5D00 and 0x1406F85D0 (read). */
+static void ChangeCaptionBoard(ScriptCall&)
+{
+    capgras::NotBuilt(0x1404510F0, "the captions below the picture, with the black belts");
+}
+
+// ---- what the menu says about the next step ---------------------------------------------------------------------------------------------
+
+static void SetNextStep(int32_t Text, int32_t Item, uint8_t Count)
+{
+    GameSaveData& Data = GameProgress::GetInstance().GetData();
+    Data.m_NextStepText = Text;
+    Data.m_NextStepItem = Item;
+    Data.m_NextStepItemCount = Count;
+
+    capgras::NotBuilt(0x140660650, "what a step of the story changes besides: its place in a list of 151");
+}
+
+/** @brief 0x140700AD0 (read). */
+static void SetQstTextId(ScriptCall& Call)
+{
+    static constexpr int32_t kNoItem = -1;
+
+    SetNextStep(Call.GetInt(0), kNoItem, 0);
+}
+
+/** @brief The text, a thing and how many of it. 0x140700B30 (read). */
+static void SetQstTextItem(ScriptCall& Call)
+{
+    SetNextStep(Call.GetInt(0), Call.GetInt(1), static_cast<uint8_t>(Call.GetInt(2)));
+}
+
 // ---- the table --------------------------------------------------------------------------------------------------------------------------
 
 static constexpr auto kCommands = std::to_array<ScriptCommand>({
     { "_Close2DInfoWindow", &Close2DInfoWindow },
+    { "_CloseCaptionBoard", &ChangeCaptionBoard },
+    { "_CloseCaptionBoardOnlyBelt", &ChangeCaptionBoard },
+    { "_CloseCaptionWindow", &CloseCaptionWindow },
     { "_CloseRadioWindow", &CloseRadioWindow },
     { "_CloseRadioWindowAfterNowSentence", &CloseRadioWindowAfterNowSentence },
     { "_CloseRadioWindowForEvent", &CloseRadioWindowForEvent },
     { "_CloseTalkWindow", &DoNothing },
     { "_CloseTalkWindowImage", &DoNothing },
     { "_ForceCloseRadioWindow", &ForceCloseRadioWindow },
+    { "_OpenCaptionBoard", &ChangeCaptionBoard },
     { "_PlayInfoItem", &PlayInfoItem },
     { "_PlayInfoMoney", &PlayInfoMoney },
     { "_PlayInfoQuest", &PlayInfoQuest },
     { "_Set2DInfo", &Set2DInfo },
+    { "_SetCaption", &SetCaption },
+    { "_SetCaptionBoardVisible", &ChangeCaptionBoard },
+    { "_SetQSTTextId", &SetQstTextId },
+    { "_SetQSTTextItem", &SetQstTextItem },
     { "_SetRadio", &SetRadio },
     { "_SetRadioStopEnableInScriptEvent", &SetRadioStopEnableInScriptEvent },
     { "_SetRadioWithActor", &SetRadioWithActor },
     { "_SetTalk", &SetTalk },
+    { "_SetTalkSelectItem", &SetTalkSelectItem },
+    { "_SetTalkSelectTitle", &SetTalkSelectTitle },
     { "_SetTalkWindowSize", &SetTalkWindowSize },
     { "_Start2DInfo", &Start2DInfo },
+    { "_StartCaption", &StartCaption },
     { "_StartInfoItem", &StartInfoItem },
     { "_StartInfoMoney", &StartInfoMoney },
     { "_StartInfoQuest", &StartInfoQuest },

@@ -77,6 +77,9 @@ public:
     bool Read(std::string_view Rows);
     void Clear(void) noexcept { m_Records.clear(); }
 
+    /** @brief Puts one there that is in no file. */
+    void Put(const TalkRecord& Record) { m_Records[Record.m_Number] = Record; }
+
     /** @brief Null for a number that is not there. */
     const TalkRecord* Find(int32_t Number) const noexcept;
     size_t GetCount(void) const noexcept { return m_Records.size(); }

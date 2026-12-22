@@ -23,13 +23,18 @@ struct TalkPiece
     float m_Seconds = 0.0f;
 };
 
-/** @brief <LIST=number>text</LIST>: what the player can say, and the talk that follows. */
+/**
+ * @brief <LIST=number>text</LIST>: what the player can say, and the talk that follows. With <SCRIPT=place>text</SCRIPT> it is the place of the
+ * choice in a list that a script has made.
+ */
 struct TalkChoice
 {
     static constexpr int32_t kEnds = -1;
+    static constexpr int32_t kNoPlace = -1;
 
     int32_t m_Talk = kEnds;
     std::string m_Text;
+    int32_t m_Place = kNoPlace;
 };
 
 struct TalkPage
@@ -43,6 +48,6 @@ using TextBreaker = std::function<std::vector<std::string>(const std::string&)>;
 
 /**
  * @brief The text of a sentence as the window shows it: a new page at <PAGE> and when the lines do not fit. 0x1404E1DD0 with the tags at
- * 0x1412F3938 (read). Never empty. Not here: the tags that no talk has (SE, ICON, ALT, WARP, BG, SCRIPT).
+ * 0x1412F3938 (read). Never empty. Not here: the tags that no talk has (SE, ICON, ALT, WARP, BG).
  */
 std::vector<TalkPage> MakeTalkPages(std::string_view Text, size_t LineCount, const TextBreaker& Break);

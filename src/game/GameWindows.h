@@ -59,6 +59,8 @@ private:
         Pack_CommonTexts, // of things, places and quests
         Pack_Items,
         Pack_Quests,
+        Pack_CaptionTexts,
+        Pack_CaptionPicture,
         Pack_Count,
     };
 

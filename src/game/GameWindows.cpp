@@ -5,6 +5,7 @@
 #include <iterator>
 
 #include "capgras/Log.h"
+#include "game/CCaptionText.h"
 #include "game/CItemDatabase.h"
 #include "game/CTalkWindow.h"
 #include "game/InputManager.h"
@@ -40,7 +41,8 @@ void GameWindows::Load(TextLanguage Language)
                                             WindowTalkWidget::kPackName, WindowTalkWidget::kSelectPackName,
                                             WindowTalkWidget::kLinePackName, WindowTalkWidget::kArrowPackName, InfoWindowTexts::kPackName,
                                             WindowInfoWidget::kPackName, WindowInfoWidget::kMarkPackName,
-                                            CTextDataMan::kCommonPackName, CItemDatabase::kPackName, QuestTable::kPackName };
+                                            CTextDataMan::kCommonPackName, CItemDatabase::kPackName, QuestTable::kPackName,
+                                            CaptionTexts::kPackName, CaptionWidget::kPackName };
 
     for (size_t Index = 0; Index < Pack_Count; ++Index)
     {
@@ -81,6 +83,8 @@ void GameWindows::TakeFiles(void)
     CTextDataMan::GetInstance().Load(*m_Packs[Pack_CommonTexts], CTextDataMan::kCommonFileName, m_Font.m_Language);
     CItemDatabase::GetInstance().Load(*m_Packs[Pack_Items]);
     QuestTable::GetInstance().Load(*m_Packs[Pack_Quests]);
+
+    ScriptCaptions::GetInstance().SetFiles(*m_Packs[Pack_CaptionPicture], *m_Packs[Pack_CaptionTexts], m_Font);
 
     WindowInfoWidget::Files Info;
     Info.m_pWindow = &*m_Packs[Pack_InfoPicture];
@@ -124,6 +128,7 @@ void GameWindows::Finalize(void)
 {
     if (m_bIsReady)
     {
+        ScriptCaptions::GetInstance().Finalize();
         MapInfoWindow::GetInstance().Finalize();
         CTextDataMan::GetInstance().Clear();
         CItemDatabase::GetInstance().Clear();
@@ -169,10 +174,17 @@ void GameWindows::Update(float DeltaSeconds, const char* pPhase)
     {
         RadioWindow::GetInstance().Update(DeltaSeconds);
     }
+
+    // Like the radio it stands still under an information window, but not under a talk (0x1400CCAA0, read).
+    if (!HasInfo)
+    {
+        ScriptCaptions::GetInstance().Update(DeltaSeconds);
+    }
 }
 
 void GameWindows::CloseAll(void)
 {
+    ScriptCaptions::GetInstance().Close(true);
     MapInfoWindow::GetInstance().Close();
     CTalkWindow::GetInstance().Close(true);
     RadioWindow::GetInstance().CloseAll();
@@ -180,8 +192,9 @@ void GameWindows::CloseAll(void)
 
 void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTarget& Picture, uint64_t Frame)
 {
-    const tp::tanda::CompositionNode* const Roots[] = { RadioWindow::GetInstance().GetRoot(), CTalkWindow::GetInstance().GetRoot(),
-                                                        MapInfoWindow::GetInstance().GetRoot() };
+    // From the lowest up; the order is inferred.
+    const tp::tanda::CompositionNode* const Roots[] = { ScriptCaptions::GetInstance().GetRoot(), RadioWindow::GetInstance().GetRoot(),
+                                                        CTalkWindow::GetInstance().GetRoot(), MapInfoWindow::GetInstance().GetRoot() };
     const auto IsShown = [](const tp::tanda::CompositionNode* pRoot) { return pRoot != nullptr; };
 
     if (!m_bIsReady || std::none_of(std::begin(Roots), std::end(Roots), IsShown))

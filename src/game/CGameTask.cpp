@@ -124,6 +124,7 @@ void CGameTask::Update(float DeltaSeconds)
             if (m_Entrance)
             {
                 Players.LoadPlayer();
+                SnowEffectMan::GetInstance().LoadCommon();
             }
 
             m_Step = Step::MeshesLoaded;
@@ -228,7 +229,7 @@ void CGameTask::PlacePlayer(void)
     Camera.Follow(*Players.GetPlayer(), Players.GetPlayer()->GetPlayerNumber() == snow::PlayerSeed::kBoy);
     CameraManager::GetInstance().Add(Camera);
     CameraManager::GetInstance().SetActive(Camera);
-    CameraManager::GetInstance().Update();
+    CameraManager::GetInstance().Update(0.0f);
 }
 
 /** @brief At the end of 0x14070D9B0 (read), where retail names it UpdateGameCamera. */
@@ -236,8 +237,8 @@ void CGameTask::UpdateCamera(float DeltaSeconds)
 {
     if (snow::PlayableManager::GetInstance().GetPlayer() != nullptr)
     {
-        CSnowCamera::GetInstance().Turn(m_PlayerInput, DeltaSeconds);
-        CameraManager::GetInstance().Update();
+        CSnowCamera::GetInstance().SetInput(m_PlayerInput);
+        CameraManager::GetInstance().Update(DeltaSeconds);
     }
 }
 

@@ -25,6 +25,8 @@ static CodedText ReadTags(std::string_view Text)
     static constexpr std::string_view kWait = "<WAIT=";
     static constexpr std::string_view kList = "<LIST";
     static constexpr std::string_view kListEnd = "</LIST>";
+    static constexpr std::string_view kScript = "<SCRIPT=";
+    static constexpr std::string_view kScriptEnd = "</SCRIPT>";
     CodedText Coded;
 
     while (!Text.empty())
@@ -53,7 +55,15 @@ static CodedText ReadTags(std::string_view Text)
             Text.remove_prefix(kList.size());
             std::string_view Number = TakeTextUntil(Text, ">");
             Number.remove_prefix(Number.starts_with('=') ? 1 : 0);
-            Coded.m_Choices.push_back({ ReadTextNumber(Number, TalkChoice::kEnds), ExpandTextTags(TakeTextUntil(Text, kListEnd)) });
+            Coded.m_Choices.push_back({ ReadTextNumber(Number, TalkChoice::kEnds), ExpandTextTags(TakeTextUntil(Text, kListEnd)),
+                                         TalkChoice::kNoPlace });
+            Text.remove_prefix(Text.starts_with('\n') ? 1 : 0);
+        }
+        else if (Text.starts_with(kScript))
+        {
+            Text.remove_prefix(kScript.size());
+            const int32_t Place = ReadTextNumber(TakeTextUntil(Text, ">"), TalkChoice::kNoPlace);
+            Coded.m_Choices.push_back({ TalkChoice::kEnds, ExpandTextTags(TakeTextUntil(Text, kScriptEnd)), Place });
             Text.remove_prefix(Text.starts_with('\n') ? 1 : 0);
         }
         else

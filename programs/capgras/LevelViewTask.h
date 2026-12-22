@@ -16,6 +16,7 @@
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/TextLanguage.h"
+#include "libtp/effect_lib/CEffectMan.h"
 #include "libtp/fwk/GameLoopTask.h"
 #include "libtp/gx/PassConstants.h"
 #include "libtp/gx/SceneMesh.h"
@@ -48,7 +49,10 @@ struct ModelChoice
     std::string m_Player;              // who that is; empty: whom the game begins with
     std::vector<HandStep> m_Hands;     // instead of the devices
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
+    bool m_bDashesByItself = false;    // whoever runs for some seconds
     bool m_bMovesPlayer = false;       // then m_Place is where the player goes when the script is ready
+    std::optional<uint32_t> m_Effect;  // by its number, at m_Place, again and again
+    std::string m_EffectPack;          // where it is; empty: with those of the characters
 };
 
 /**
@@ -77,6 +81,9 @@ public:
     /** @brief The same for an information window: its number, and what the tags of its text stand for. */
     void SetInfo(std::vector<int32_t> Numbers) noexcept { m_Info = std::move(Numbers); }
 
+    /** @brief The same for a caption. */
+    void SetCaption(std::optional<int32_t> Number) noexcept { m_Caption = Number; }
+
     /** @brief The same for a talk, in a window of that kind (TalkWindowKind). */
     void SetTalk(int32_t Number, int32_t Kind) noexcept
     {
@@ -104,6 +111,9 @@ private:
     /** @brief The motion with a number, or the next one behind it that has more than one frame. */
     bool PlayMotion(int32_t Motion);
 
+    /** @brief Starts the chosen effect, and again when it is over. */
+    void KeepEffect(void);
+
     /** @brief Whether the game's camera follows a player: with a --camera of its own the view stays where it is. */
     bool IsPlaying(void) const noexcept;
 
@@ -125,7 +135,7 @@ private:
 
     /** @brief One of the renderer's pictures by itself, over the whole window. */
     void RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window);
-    void RecordFade(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window, uint32_t FrameSlot);
+    void RecordFade(tp::rhi::CommandList& List, const tp::gx::PictureTarget& Picture, uint32_t FrameSlot);
 
     std::string m_MapName;
     std::optional<ViewPoint> m_Start;
@@ -138,6 +148,7 @@ private:
     std::optional<int32_t> m_Talk;
     int32_t m_TalkKind = 0;
     std::vector<int32_t> m_Info; // empty: none
+    std::optional<int32_t> m_Caption;
     ModelChoice m_ModelChoice;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_ModelPack;
     float m_PlayedSeconds = 0.0f;
@@ -157,6 +168,8 @@ private:
     tp::rs::System m_Renderer;
     BackgroundScene m_Background;
     EffectMeshes m_EffectMeshes;
+    tp::effect_lib::CEffectHandle m_ChosenEffect;
+    bool m_bHasShownEffect = false;
     std::array<tp::rhi::RefPtr<tp::rhi::CommandList>, kFramesInFlight> m_Lists;
     std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, kPictureCount> m_Pictures;
     tp::rhi::RefPtr<tp::rhi::PipelineState> m_FadePicture;

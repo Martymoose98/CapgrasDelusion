@@ -9,6 +9,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <span>
 #include <vector>
 
 #include "libtp/effect_lib/CEffectMan.h"
@@ -482,6 +483,19 @@ static void TestModel(void)
         CHECK(strcmp(Lists.m_Models[0].m_MeshName, "msh_cube") == 0 && Rows[0][3] == 1.0f);
         CHECK(IsNear(Rows[0][0], 2.0f) && IsNear(Rows[1][1], 3.0f) && IsNear(Rows[2][2], 4.0f) && IsNear(Rows[0][1], 0.0f));
     }
+
+    // The scene decides about a mesh, even if the effect has left the picture; a sprite is gone with it.
+    File.m_Effect.m_OutOfView = EffectRecord::Unseen_NotDrawn;
+    Stage Aside(File);
+    Aside.LookFrom({ 1000.0f, 0.0f, 10.0f });
+    Aside.Run(1, 0.1f);
+    CHECK(Aside.GetEffect() != nullptr && !Aside.GetEffect()->IsSeen() && Aside.Draw().m_Models.size() == 1);
+
+    // Without a mesh it is not even born.
+    File.m_Particle.m_MeshName[0] = '\0';
+    Stage Nameless(File);
+    Nameless.Run(1, 0.1f);
+    CHECK(Nameless.Draw().m_Models.empty() && Nameless.GetParticles().empty());
 }
 
 /** @brief A lamp that takes a second to get bright and is gone after two. */
@@ -516,6 +530,108 @@ static void TestLight(void)
     CHECK(Test.Draw().m_Lights.empty());
 }
 
+/** @brief What the shader makes of a channel of the light, for a surface that looks along Normal. */
+static float Shade(const effect_lib::EffectHarmonicConstants& Light, uint32_t Channel, const effect_lib::Vector4& Normal)
+{
+    const float X = -Normal.m_X;
+    const float Y = -Normal.m_Y;
+    const float Z = -Normal.m_Z;
+    const float(&A)[4] = Light.m_A[Channel];
+    const float(&B)[4] = Light.m_B[Channel];
+
+    return A[0] * X + A[1] * Y + A[2] * Z + A[3] + B[0] * Y * X + B[1] * Z * Y + B[2] * Z * Z + B[3] * X * Z +
+           Light.m_C[Channel] * (X * X - Y * Y);
+}
+
+/** @brief A light from one side gives its colour to what faces it and next to nothing to what looks away; one from everywhere is even. */
+static void TestHarmonics(void)
+{
+    using effect_lib::EffectHarmonicConstants;
+    using effect_lib::EffectHarmonics;
+
+    static constexpr float kBehind = 1.0f / 17.0f; // what the nine functions leave of 0
+    const effect_lib::Vector4 Color = { 2.0f, 3.0f, 4.0f, 1.0f };
+
+    const effect_lib::Vector4 Ways[] = { { 0.0f, 1.0f, 0.0f, 0.0f }, { 0.6f, 0.0f, -0.8f, 0.0f }, { 0.48f, -0.64f, 0.6f, 0.0f } };
+
+    for (const effect_lib::Vector4& ToLight : Ways)
+    {
+        const auto Light = EffectHarmonicConstants::Make(EffectHarmonics::MakeDirectional(ToLight, Color), 0.5f);
+        CHECK(IsNear(Shade(Light, 0, ToLight), 1.0f) && IsNear(Shade(Light, 1, ToLight), 1.5f) && IsNear(Shade(Light, 2, ToLight), 2.0f));
+        CHECK(IsNear(Shade(Light, 0, ToLight * -1.0f), kBehind));
+    }
+
+    const auto Everywhere = EffectHarmonicConstants::Make(EffectHarmonics::MakeConstant(Color), 1.0f);
+    CHECK(IsNear(Shade(Everywhere, 2, { 0.0f, 0.0f, 1.0f, 0.0f }), 4.0f) && IsNear(Shade(Everywhere, 2, { 0.6f, 0.8f, 0.0f, 0.0f }), 4.0f));
+}
+
+/** @brief The corners of a lit sprite look away from its middle, and one switch says where the sun's shadow comes from. */
+static void TestLitSprite(void)
+{
+    SmallFile File;
+    File.m_Particle.m_Shader = static_cast<uint32_t>(effect_lib::EffectShader::Lit);
+    File.m_Particle.m_Facing = ParticleRecord::Facing_Space;
+    File.m_Particle.m_NormalX = std::asin(0.6f);
+    File.m_Particle.m_bMiddleNegative = 1;
+
+    Stage Test(File);
+    Test.Run(1, 0.1f);
+    const auto Corners = Test.Draw().m_Blended.GetVertices();
+    CHECK(Corners.size() == effect_lib::EffectDrawList::kCornerCount);
+
+    if (Corners.size() == effect_lib::EffectDrawList::kCornerCount)
+    {
+        // Left below, left above, right below, right above.
+        const float Heights[] = { -0.6f, 0.6f, -0.6f, 0.6f };
+
+        for (size_t Index = 0; Index < Corners.size(); ++Index)
+        {
+            const float(&Normal)[3] = Corners[Index].m_Detail;
+            CHECK(IsNear(Normal[0], 0.0f) && IsNear(Normal[1], Heights[Index]) && IsNear(Normal[2], 0.8f));
+            CHECK(Corners[Index].m_Middle.m_W == -1.0f);
+        }
+    }
+}
+
+/** @brief The cushion turns with the sprite on the screen; only that of Facing_CameraLit stands as the particle does. */
+static void TestLitFacing(void)
+{
+    SmallFile File;
+    File.m_Particle.m_Shader = static_cast<uint32_t>(effect_lib::EffectShader::Lit);
+    File.m_Particle.m_Facing = ParticleRecord::Facing_CameraSpeed;
+    File.m_Particle.m_NormalX = std::asin(0.6f);
+    File.m_Emitter.m_Acceleration = { 1.0f, 0.0f, 0.0f, 0.0f };
+
+    Stage Flying(File);
+    Flying.Run(2, 0.1f);
+    const std::span<const EffectVertex> Along = Flying.Draw().m_Blended.GetVertices();
+    CHECK(Along.size() == effect_lib::EffectDrawList::kCornerCount);
+
+    if (Along.size() == effect_lib::EffectDrawList::kCornerCount)
+    {
+        // It flies to the right, so its upper corners are there.
+        CHECK(IsNear(Along[1].m_Position.m_X - Along[0].m_Position.m_X, 4.0f));
+        CHECK(IsNear(Along[0].m_Detail[0], -0.6f) && IsNear(Along[1].m_Detail[0], 0.6f) && IsNear(Along[1].m_Detail[2], 0.8f));
+    }
+
+    // An effect whose z looks along x.
+    K_MATH::CMatrix Turned;
+    Turned.SetColumn(0, { 0.0f, 0.0f, -1.0f });
+    Turned.SetColumn(2, { 1.0f, 0.0f, 0.0f });
+    File.m_Particle.m_Facing = ParticleRecord::Facing_CameraLit;
+    File.m_Emitter.m_Acceleration = {};
+
+    Stage Standing(File, Turned);
+    Standing.Run(1, 0.1f);
+    const std::span<const EffectVertex> Own = Standing.Draw().m_Blended.GetVertices();
+    CHECK(Own.size() == effect_lib::EffectDrawList::kCornerCount);
+
+    if (Own.size() == effect_lib::EffectDrawList::kCornerCount)
+    {
+        CHECK(IsNear(Own[1].m_Position.m_Z, 0.0f) && IsNear(Own[1].m_Detail[0], 0.8f) && IsNear(Own[1].m_Detail[2], 0.0f));
+    }
+}
+
 int main(void)
 {
     TestRandom();
@@ -529,6 +645,9 @@ int main(void)
     TestChildren();
     TestModel();
     TestLight();
+    TestHarmonics();
+    TestLitSprite();
+    TestLitFacing();
 
     printf("effect_tests: %d failures\n", s_Failures);
 

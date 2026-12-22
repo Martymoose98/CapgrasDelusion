@@ -80,6 +80,9 @@ public:
     virtual void StopVoice(SoundHandle Voice) = 0;
     virtual bool IsVoicePlaying(SoundHandle Voice) const = 0;
 
+    /** @brief One of a list that a script has made was chosen. */
+    virtual void AnswerScript(int32_t Place) = 0;
+
     /** @brief Those who talk turn and move their mouths and hands. Null when nobody says anything any more. */
     virtual void ShowSpeaking(const TalkSentence* pSentence) = 0;
 

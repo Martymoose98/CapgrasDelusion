@@ -341,6 +341,13 @@ void TalkPlayer::UpdateChoosing(const MenuInput& Input, float DeltaSeconds)
 void TalkPlayer::Choose(int32_t Choice)
 {
     const int32_t Talk = m_Pages[m_Page].m_Choices[static_cast<size_t>(Choice)].m_Talk;
+    const int32_t Place = m_Pages[m_Page].m_Choices[static_cast<size_t>(Choice)].m_Place;
+
+    if (Place != TalkChoice::kNoPlace)
+    {
+        m_View.AnswerScript(Place); // 0x1404E1640
+    }
+
     RunEndCalls(m_Texts.Find(Talk) != nullptr);
     StopVoice();
     m_View.ShowChoices({});
