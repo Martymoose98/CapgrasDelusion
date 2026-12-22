@@ -100,6 +100,7 @@ bool SceneMesh::CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix
     }
 
     m_InstanceCount = static_cast<uint32_t>(Worlds.size());
+    m_Place = m_Kind == Kind::Moving ? (m_WorldBox.m_Min + m_WorldBox.m_Max) * 0.5f : Worlds.front().GetColumn(K_MATH::kTranslationColumn);
 
     if (m_Kind != Kind::Instanced)
     {
@@ -209,6 +210,7 @@ std::unique_ptr<SceneMesh::PassMaterial> SceneMesh::CreatePass(rhi::Device& Devi
                                                                const MeshVariation& Variation) const
 {
     auto Result = std::make_unique<PassMaterial>();
+    Result->m_pMaterial = Source.m_pMaterial;
     Result->m_Pipeline = Pass.Create(Device, *Source.m_pMaterial, Variation);
 
     if (Result->m_Pipeline == nullptr)
@@ -313,6 +315,13 @@ bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPac
         {
             continue;
         }
+
+        const MaterialFlags Flags = Material.m_pMaterial->GetFlags();
+        const bool IsTransparent = Flags.m_Blend >= MaterialBlend::Transparent_maybe;
+        m_Traits.m_bHasSolid |= !IsTransparent;
+        m_Traits.m_bIsTransparent |= IsTransparent;
+        m_Traits.m_bDistorts |= Flags.m_bDistortion != 0;
+        m_Traits.m_bWritesDepth |= Flags.m_bWritesDepth != 0;
 
         MeshVariation Variation;
 
@@ -463,6 +472,11 @@ void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context)
         if (Context.m_pIndirectLight != nullptr)
         {
             SetIndirectLight(Set, *Context.m_pIndirectLight);
+        }
+
+        if (Context.m_pBindings != nullptr)
+        {
+            Context.m_pBindings->Apply(Set, Material->m_pMaterial->GetMasterName());
         }
 
         if (!m_Bones.empty())

@@ -111,6 +111,8 @@ add_library(libtp STATIC
     src/libtp/gi/ResEnlightenLightmapUV.h
     src/libtp/gx/BrightnessPass.cpp
     src/libtp/gx/BrightnessPass.h
+    src/libtp/gx/ConeShape.cpp
+    src/libtp/gx/ConeShape.h
     src/libtp/gx/CopyPass.cpp
     src/libtp/gx/CopyPass.h
     src/libtp/gx/DisplayMapPass.cpp
@@ -135,6 +137,8 @@ add_library(libtp STATIC
     src/libtp/gx/MaterialPipeline.h
     src/libtp/gx/MeshHead.cpp
     src/libtp/gx/MeshHead.h
+    src/libtp/gx/PassBindings.cpp
+    src/libtp/gx/PassBindings.h
     src/libtp/gx/PassConstants.h
     src/libtp/gx/PassProgram.cpp
     src/libtp/gx/PassProgram.h
@@ -153,6 +157,8 @@ add_library(libtp STATIC
     src/libtp/gx/SceneExposure.cpp
     src/libtp/gx/SceneExposure.h
     src/libtp/gx/SceneLight.h
+    src/libtp/gx/SceneSpotLight.cpp
+    src/libtp/gx/SceneSpotLight.h
     src/libtp/gx/SceneMesh.cpp
     src/libtp/gx/SceneMesh.h
     src/libtp/gx/TaaPass.cpp
@@ -245,6 +251,8 @@ add_library(libtp STATIC
     src/libtp/rs/PassLighting.h
     src/libtp/rs/PassLinearDepthCompute.cpp
     src/libtp/rs/PassLinearDepthCompute.h
+    src/libtp/rs/PassMaterialEffects.cpp
+    src/libtp/rs/PassMaterialEffects.h
     src/libtp/rs/PassOETF.cpp
     src/libtp/rs/PassOETF.h
     src/libtp/rs/PassPostProcess.cpp

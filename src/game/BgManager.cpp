@@ -384,6 +384,12 @@ void BgManager::AddLight(uint8_t Group, const LevelRecord& Record)
         Light.m_InnerAngle = Source.m_InnerAngle;
         Light.m_OuterAngle = Source.m_OuterAngle;
         Light.m_Group = Group;
+        Light.m_bCastsShadow = Source.m_bCastsShadow != 0;
+        Light.m_ShadowMapSize = Source.GetShadowMapSize();
+        Light.m_ConstantBias = Source.m_ConstantBias;
+        Light.m_SlopeScaleBias = Source.m_SlopeScaleBias;
+        Light.m_NormalOffsetScale = Source.m_NormalOffsetScale;
+        Light.m_CameraBias = Source.m_CameraBias;
         Lights.Add(Light);
     }
 }

@@ -9,6 +9,7 @@
 #include "libtp/gx/IMotionBinder.h"
 #include "libtp/gx/MaterialPipeline.h"
 #include "libtp/gx/MeshLightmap.h"
+#include "libtp/gx/PassBindings.h"
 #include "libtp/gx/ResMesh.h"
 #include "libtp/math/BoundingBox.h"
 #include "libtp/math/KMath.h"
@@ -26,6 +27,16 @@ struct MeshPassContext
     const rhi::ConstantBufferView* m_pShadow = nullptr;     // SystemCbShadowGenerate, for the shadow passes
     const IndirectLight* m_pIndirectLight = nullptr;        // for the G-buffer pass
     const rhi::ConstantBufferView* m_pRimLight = nullptr;   // SystemCbRimLight
+    const PassBindings* m_pBindings = nullptr;              // what else the pass has for its materials
+};
+
+/** @brief What the materials of a mesh are, all taken together: which lists of a frame it is in follows from it. In 0x1407D76D0 (read). */
+struct MeshTraits
+{
+    bool m_bHasSolid = false;
+    bool m_bIsTransparent = false;
+    bool m_bDistorts = false;
+    bool m_bWritesDepth = false; // one part is enough to move the whole mesh to the lists of DepthOut
 };
 
 /**
@@ -61,6 +72,12 @@ public:
 
     const tpGxMeshHead& GetHead(void) const noexcept { return *m_pMesh->GetMeshHead(); }
 
+    const MeshTraits& GetTraits(void) const noexcept { return m_Traits; }
+    Kind GetKind(void) const noexcept { return m_Kind; }
+
+    /** @brief Where it stands, for sorting: the translation of its world. Ours for a moving one: the middle of its box. */
+    const K_MATH::CVector& GetPlace(void) const noexcept { return m_Place; }
+
     /** @brief The box round it at all its places. */
     const K_MATH::BoundingBox& GetWorldBox(void) const noexcept { return m_WorldBox; }
 
@@ -75,6 +92,7 @@ private:
     /** @brief A material in one pass, for the vertices of some of the shapes. */
     struct PassMaterial
     {
+        const IAssetMaterialV2* m_pMaterial = nullptr;
         std::unique_ptr<ScenePassPipeline> m_Pipeline;
         std::array<rhi::RefPtr<rhi::DescriptorSet>, kFramesInFlight> m_Descriptors;
     };
@@ -115,6 +133,8 @@ private:
     Kind m_Kind = Kind::Fixed;
     uint32_t m_InstanceCount = 1;
     K_MATH::BoundingBox m_WorldBox;
+    K_MATH::CVector m_Place;
+    MeshTraits m_Traits;
     std::vector<rhi::RefPtr<rhi::VertexBufferView>> m_LightmapUvs; // by shape; none without a lightmap
     Geo::GeoGuid m_LightmapId;
     std::array<float, 6> m_LightmapUvTransform = {};
