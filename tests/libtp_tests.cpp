@@ -6067,6 +6067,124 @@ static void TestScriptMode(void)
     World.Unload(Water);
 }
 
+/** @brief Pushes that fade and a stick that an action holds. The way is a sum that the test makes for itself, in thirtieths of a second. */
+static void TestActionPushes(void)
+{
+    static constexpr float kSpeed = 0.6f;
+    static constexpr float kRate = 0.18f;
+    static constexpr float kNothing = 0.0005f; // squared
+    static constexpr float kQuarterTurn = 0.5f * std::numbers::pi_v<float>;
+
+    using Power = snow::command::OuterPower;
+    using Input = snow::command::ForceInputDirection;
+
+    ActionFile Lists;
+    const auto Wait = [](int32_t Frames) { return ActionFile::Make(snow::command::WaitTime::kType, Frames); };
+    const auto Push = [](float Angle, uint8_t Replaces, Power::Scope Scope)
+    { return ActionFile::Make(snow::command::OuterPowerByAngle::kType, kSpeed, kRate, Replaces, Scope, uint16_t{ 0 }, Angle); };
+    const auto Hold = [](uint8_t IsOn, uint8_t OnlyWithoutStick, uint8_t MovesAtOnce)
+    { return ActionFile::Make(Input::kType, kQuarterTurn, 0.5f, IsOn, OnlyWithoutStick, MovesAtOnce, uint8_t{ 0 }); };
+
+    Lists.Add("blow", { Push(0.0f, 1, Power::Scope::Action), Wait(120) });
+    Lists.Add("blow_twice", { Push(0.0f, 1, Power::Scope::None), Push(kQuarterTurn, 1, Power::Scope::None), Wait(120) });
+    Lists.Add("hold", { Hold(1, 0, 0), Wait(5), Hold(0, 0, 1), Wait(120) });
+    Lists.Add("hold_if_free", { Hold(1, 1, 0), Wait(120) });
+    Lists.Add("bow", { Wait(120) });
+    const std::vector<uint8_t> Bytes = Lists.Write();
+    const auto Actions = LoadActions(Bytes);
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(200.0f, 0x0001, cgl::collision::CgoMesh::kNone));
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+    const std::unique_ptr<snow::RunnerSpec> Spec = MakeRunnerSpec();
+    float Wanted = 0.0f;
+
+    for (float Speed = kSpeed; Speed * Speed > kNothing; Speed *= 1.0f - kRate)
+    {
+        Wanted += Speed;
+    }
+
+    const auto Begin = [&](void)
+    {
+        auto Who = std::make_unique<snow::ActorPlayable>();
+        Who->SetRunnerSpec(*Spec);
+        Who->AddActions(*Actions);
+        Who->PlaceAt({}, true);
+
+        return Who;
+    };
+
+    const auto Go = [](snow::ActorPlayable& Who, const PlayerInput& Held, int32_t Frames, float Seconds)
+    {
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            Who.SetInput(Held);
+            Who.PrepareExecute(Seconds);
+            Who.Execute(Seconds);
+            Who.UpdateModel(Seconds);
+            Who.LastUpdate(Seconds);
+        }
+    };
+
+    // It goes as far at any length of a frame, but for what a step is long.
+    for (const int32_t FramesPerSecond : { 60, 30, 120 })
+    {
+        static constexpr float kNear = 0.06f;
+
+        const float Seconds = 1.0f / static_cast<float>(FramesPerSecond);
+        const auto Who = Begin();
+        Who->DoForScript({ .m_Kind = snow::ScriptAction::Kind::Stand });
+        Go(*Who, {}, 2, Seconds);
+        Who->PlayAction("blow");
+        Go(*Who, {}, FramesPerSecond * 3 / 2, Seconds);
+        const tp::K_MATH::CVector Place = Who->GetPosition();
+        CHECK(std::fabs(Place.m_Z / Wanted - 1.0f) < (FramesPerSecond == 60 ? 0.001f : kNear) && IsWithin(Place.m_X, 0.0f));
+    }
+
+    static constexpr float kSixtieth = 1.0f / 60.0f;
+
+    // The next action takes a push away that belongs to the one before, and a second push the first.
+    const auto Who = Begin();
+    Who->DoForScript({ .m_Kind = snow::ScriptAction::Kind::Stand });
+    Go(*Who, {}, 2, kSixtieth);
+    Who->PlayAction("blow");
+    Go(*Who, {}, 3, kSixtieth);
+    const float Way = Who->GetPosition().m_Z;
+    CHECK(Way > 0.0f);
+    Who->PlayAction("bow");
+    Go(*Who, {}, 20, kSixtieth);
+    CHECK(IsWithin(Who->GetPosition().m_Z, Way));
+    Who->PlayAction("blow_twice");
+    Go(*Who, {}, 3, kSixtieth);
+    Who->PlayAction("bow");
+    Go(*Who, {}, 90, kSixtieth);
+    CHECK(IsWithin(Who->GetPosition().m_Z, Way) && std::fabs(Who->GetPosition().m_X / Wanted - 1.0f) < 0.001f);
+
+    // The stick: what the action says, or only while the player lets it go. It goes by where the body looks, which turns after it.
+    const auto GetHeld = [](const snow::ActorPlayable& Of) -> tp::K_MATH::CVector
+    {
+        const float Yaw = Of.GetYaw() + kQuarterTurn;
+
+        return { 0.5f * std::sin(Yaw), 0.0f, 0.5f * std::cos(Yaw) };
+    };
+
+    PlayerInput Ahead;
+    Ahead.m_Move = { 0.0f, 1.0f };
+    Who->PlayAction("hold");
+    Go(*Who, Ahead, 2, kSixtieth);
+    CHECK(std::fabs(Who->GetYaw()) > 0.0f && IsNear(Who->GetForcedStick({ 0.0f, 0.0f, 1.0f }), GetHeld(*Who)));
+    Go(*Who, Ahead, 10, kSixtieth);
+    CHECK(IsNear(Who->GetForcedStick({ 0.0f, 0.0f, 1.0f }), { 0.0f, 0.0f, 1.0f }));
+    Who->PlayAction("hold_if_free");
+    Go(*Who, {}, 2, kSixtieth);
+    CHECK(IsNear(Who->GetForcedStick({ 0.0f, 0.0f, 1.0f }), { 0.0f, 0.0f, 1.0f }) && IsNear(Who->GetForcedStick({}), GetHeld(*Who)));
+    Who->PlayAction("bow");
+    CHECK(IsNear(Who->GetForcedStick({}), {}));
+
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
 int main(void)
 {
     TestHash();
@@ -6158,6 +6276,7 @@ int main(void)
     TestPlayerDashes();
     TestActorCrowd();
     TestScriptMode();
+    TestActionPushes();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 

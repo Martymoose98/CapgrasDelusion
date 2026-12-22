@@ -1,5 +1,7 @@
 #include "game/StateActionGlobal.h"
 
+#include <utility>
+
 #include "capgras/Log.h"
 #include "game/ActorActionBody.h"
 
@@ -581,7 +583,7 @@ void StateActionGlobal::UpdateMode(float Seconds)
     if (Controller.m_Kind != Asked)
     {
         Controller.m_Kind = Asked;
-        Controller.m_KindTime = 0.0f;
+        Controller.m_KindTime = std::exchange(Controller.m_bNextKindIsOld, false) ? 1.0f : 0.0f;
     }
 
     if ((Mode == MoveMode::Brake || Mode == MoveMode::Land) && m_Actor.HasFlag(Flags::Flag_MoveMayBegin))

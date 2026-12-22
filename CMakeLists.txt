@@ -596,6 +596,8 @@ add_library(wwise STATIC
 target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 
 add_library(game STATIC
+    src/game/ActionCamera.cpp
+    src/game/ActionCamera.h
     src/game/ActionCommands.cpp
     src/game/ActionCommands.h
     src/game/ActionStateController.h

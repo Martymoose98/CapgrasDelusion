@@ -240,6 +240,24 @@ public:
         return Result;
     }
 
+    /** @brief Whether a layer adds or replaces; what is seen of one that is on stays. In 0x140566010 and 0x1405666A0 (read). */
+    void SetKind(size_t Index, Kind What) noexcept
+    {
+        Layer& Each = m_Layers[Index];
+
+        if (Each.m_Kind == What)
+        {
+            return;
+        }
+
+        if (Each.m_bIsOn || Each.m_bEnds)
+        {
+            Each.m_Lerp.Set(What == Kind::Adds ? Each.m_Lerp.Get() - Get(Index) : Each.m_Lerp.Get() + Get(Index));
+        }
+
+        Each.m_Kind = What;
+    }
+
     const T& GetLayer(size_t Index) const noexcept { return m_Layers[Index].m_Lerp.Get(); }
     bool IsOn(size_t Index) const noexcept { return m_Layers[Index].m_bIsOn; }
     lerp_parameter<T>& GetLerp(size_t Index) noexcept { return m_Layers[Index].m_Lerp; }

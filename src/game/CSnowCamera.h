@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "game/ActionCamera.h"
 #include "game/ActorActionBody.h"
 #include "game/CCamera.h"
 #include "game/CameraStatus.h"
@@ -249,6 +250,14 @@ public:
     /** @brief It goes on from where another camera is. 0x140647E90 (read), but for a scene's camera. */
     void GoOnFrom(const CCamera& Other) noexcept;
 
+    /**
+     * @brief An action's layer begins: 0x140566010, 0x1405637B0, 0x140562F00, 0x140562C00, 0x1405666A0 and 0x1405632B0 (read).
+     * @param Value one number is in its x. @param EndsByHand it goes as soon as the player's hands turn the camera, +0xAB28.
+     */
+    void StartForAction(snow::ActionLayer Layer, const tp::K_MATH::CVector& Value, bool Adds, bool EndsByHand,
+                        const LerpOption& Option) noexcept;
+    void EndForAction(snow::ActionLayer Layer, const LerpOption& Option) noexcept;
+
     /** @brief What the player's hands do in this frame. */
     void SetInput(const PlayerInput& Input) noexcept;
 
@@ -299,7 +308,7 @@ private:
     {
     public:
         void Start(float From, float To, const LerpOption& Option) noexcept;
-        void End(float Rate) noexcept;
+        void End(const LerpOption& Option) noexcept;
 
         /** @brief 0x14064B6B0 (read): the step of this frame. */
         float Update(float Angle, float Seconds, bool IsTurnedByHand) noexcept;
@@ -334,6 +343,7 @@ private:
     /** @brief Whether the stage may change the view and the distance as they are. Inlined at many places. */
     bool IsWithinLimits(void) const noexcept;
 
+    void EndByHand(void) noexcept;                                               // in 0x14064B110 and what it calls (read)
     void PullWhileTurning(void) noexcept;                                        // 0x14064EA90 (read)
     void LookUp(float Seconds) noexcept;                                         // 0x1406504F0 (read)
     void UpdateDistance(float Seconds) noexcept;                                 // 0x140658C10 (read)
@@ -384,6 +394,8 @@ private:
     float m_Yaw = 0.0f;   // +0x9E90, radians
     float m_Pitch = 0.0f; // +0x9F30
 
+    std::array<bool, snow::kActionLayers> m_bEndsByHand = {}; // the bits of +0xAB28
+
     Turning m_YawTurning;           // +0x9FB0
     Turning m_PitchTurning;         // +0xA2E8
     float m_YawStep = 0.0f;         // +0xA620, all that has turned it in the last frame
@@ -396,7 +408,7 @@ private:
 
     bool m_bIsYawLimited = false;                                          // +0xAB30, the first of six
     float m_YawMiddle = 0.0f;                                              // +0xAB34, radians
-    lerp_parameter<float> m_YawRange = { 0.0f, 0.1f, 1e-4f, 1e-4f };  // +0xAB38, radians to either side
+    lerp_parameter<float> m_YawRange = { 0.0f, 0.1f, 1e-4f, 1e-4f };       // +0xAB38, radians to either side
     lerp_parameter<float> m_YawIntoRange = { 0.0f, 0.1f, 1e-4f, 1e-4f };   // +0x9E70
     lerp_parameter<float> m_LowestPitch = { -180.0f, 0.1f, 1e-3f, 1e-3f }; // +0xAF20, degrees, the first of six: a script's
     lerp_parameter<float> m_HighestPitch = { 180.0f, 0.1f, 1e-3f, 1e-3f }; // +0xB348

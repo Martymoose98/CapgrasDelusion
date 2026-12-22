@@ -350,7 +350,7 @@ void ActorPlayable::PrepareExecute(float Seconds)
     m_Hands = AreHandsFree() && !IsStatusReserved() ? m_Input : PlayerInput();
 
     SetRawStick(m_Hands.m_Move);
-    SetStick(TurnByCamera(CameraManager::GetInstance().GetMatrix(), m_Hands.m_Move));
+    SetStick(GetForcedStick(TurnByCamera(CameraManager::GetInstance().GetMatrix(), m_Hands.m_Move)));
     ActorActionBody::PrepareExecute(Seconds);
 }
 
