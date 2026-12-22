@@ -132,8 +132,8 @@ Retail only asks whether it is 1, and does not keep it (0x1400F30D0, read): 0, 2
 **A mesh that fades** (kind of fade +68) is there from the far distance on and gone at the near one, in between in a straight line; the
 camera counts only when it is within the half height of the mesh's middle (0x1400EF720, read).
 
-**Clip boxes:** while the camera is in the first box, nothing is drawn in the others (0x14061FC50, read). They keep what is behind walls
-off the screen.
+**Clip boxes:** while the camera is in the first box, or no more than 0.25 m from it, nothing is drawn that lies in one of the others with
+all of its corners (0x14061FC50, 0x14086B2F0, 0x1407D4D10, read). They keep what is behind walls off the screen.
 
 **Environment areas:** the first box of the list that has the point in it gives the pattern (0x14040F7C0, read; turned about y first, then
 x, then z). Our search gives the same answer as retail's own code at all 10,980 points tried in and round the 183 boxes (measured, in an

@@ -14,6 +14,7 @@
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/gx/SceneLight.h"
 #include "libtp/gx/PartVisibility.h"
+#include "libtp/math/Frustum.h"
 #include "libtp/math/KMath.h"
 #include "libtp/res/ResourcePack.h"
 
@@ -185,6 +186,9 @@ public:
     std::span<const tp::gx::SceneLocalSkyLight> GetSceneLocalSkyLights(void) const noexcept { return m_SceneLocalSkyLights; }
 
     std::span<const LevelClipBoxes* const> GetClipBoxes(void) const noexcept { return m_ClipBoxes; }
+
+    /** @brief The boxes in which nothing is to be seen from this place. 0x14061FC50 (read). */
+    std::vector<tp::K_MATH::OrientedBox> FindHiddenBoxes(const tp::K_MATH::CVector& Camera) const;
     std::span<const GimmickData> GetGimmicks(void) const noexcept { return m_Gimmicks; }
     std::span<const EMTGimmickInfo> GetEmtGimmicks(void) const noexcept { return m_EmtGimmicks; }
 

@@ -315,7 +315,20 @@ void System::SetSkyInputs(PassLighting::Inputs& Light, const SceneLights& Lights
     Light.m_LocalReflectionCube = GetReflection(Lights.m_pLocalSky);
 }
 
-bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneLights& Lights,
+void System::SetClipBoxes(std::vector<K_MATH::OrientedBox> Boxes)
+{
+    static constexpr size_t kMost = 64; // in 0x1407CF680 (read)
+
+    Boxes.resize(std::min(Boxes.size(), kMost));
+
+    if (Boxes != m_ClipBoxes)
+    {
+        m_ClipBoxes = std::move(Boxes);
+        ++m_ClipVersion;
+    }
+}
+
+bool System::Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> Meshes, const SceneLights& Lights,
                     const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t Width, uint32_t Height)
 {
     static constexpr float kNothing[4] = {};
@@ -336,6 +349,34 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     m_Exposures[m_Frame % kKeptExposures] = Lights.m_Ev;
     ++m_Frame;
 
+    // SceneTraverse puts what the camera sees on its lists, and what throws a shadow on others (0x1408BF260, read).
+    const gx::CullView View = gx::MakeCameraCullView(Camera.m_View, m_Scene.m_Projection, m_Lod);
+    std::vector<const gx::SceneMesh*> Seen;
+    std::vector<gx::SceneMesh*> Casters;
+    m_Counts = {};
+    m_Counts.m_Meshes = static_cast<uint32_t>(Meshes.size());
+
+    for (gx::SceneMesh* Mesh : Meshes)
+    {
+        Mesh->SetClipBoxes(m_ClipBoxes, m_ClipVersion);
+        Mesh->Cull(*m_pDevice, View, FrameSlot);
+
+        if (Mesh->IsSeen(View.m_Index))
+        {
+            Seen.push_back(Mesh);
+        }
+
+        if (Mesh->CastsShadow())
+        {
+            Casters.push_back(Mesh);
+        }
+
+        Mesh->CountPlaces(m_Counts.m_Places, m_Counts.m_Triangles, m_Counts.m_SeenPlaces, m_Counts.m_SeenTriangles);
+    }
+
+    m_Counts.m_SeenMeshes = static_cast<uint32_t>(Seen.size());
+    m_Counts.m_Casters = static_cast<uint32_t>(Casters.size());
+
     Commands.BeginEvent(L"ClearPass");
     Commands.ClearTarget(*m_GBufferLump, kNothing);
     Commands.ClearDepth(*m_GBufferLump, kFarDepth);
@@ -346,7 +387,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     Commands.BeginRenderPass(*m_PreZLump);
     Commands.SetViewports({ &Viewport, 1 });
     Commands.SetScissorRects({ &Scissor, 1 });
-    DrawMeshes(Commands, Meshes, MaterialPass::PreZ, FrameSlot);
+    DrawMeshes(Commands, Seen, MaterialPass::PreZ, FrameSlot);
     Commands.EndRenderPass();
     Commands.EndEvent();
 
@@ -359,7 +400,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
 
     Commands.BeginEvent(L"G-Buffer");
     Commands.BeginRenderPass(*m_GBufferLump);
-    DrawMeshes(Commands, Meshes, MaterialPass::GBuffer, FrameSlot);
+    DrawMeshes(Commands, Seen, MaterialPass::GBuffer, FrameSlot);
     Commands.EndRenderPass();
     Commands.EndEvent();
 
@@ -392,9 +433,9 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     {
         const float HalfHeight = std::tan(Camera.m_VerticalFieldOfView / 2.0f);
         const float Aspect = static_cast<float>(Width) / static_cast<float>(Height);
-        const ShadowCamera Seen = { Camera.m_View, HalfHeight * Aspect, HalfHeight, Camera.m_Near, Camera.m_Far };
-        m_Shadow.Record(Commands, *m_pDevice, Meshes, *m_SceneViews[FrameSlot], Lights.m_Sun.m_Shadows, Seen, Lights.m_Sun.m_Direction,
-                        FrameSlot);
+        const ShadowCamera Eye = { Camera.m_View, HalfHeight * Aspect, HalfHeight, Camera.m_Near, Camera.m_Far };
+        m_Shadow.Record(Commands, *m_pDevice, Casters, *m_SceneViews[FrameSlot], Lights.m_Sun.m_Shadows, Eye, View,
+                        Lights.m_Sun.m_Direction, FrameSlot);
 
         const PassShadowBlur::Inputs Sources = { m_SceneViews[FrameSlot], Resolution, m_LinearDepth.GetResult() };
         m_ShadowBlur.Record(Commands, *m_pDevice, m_Shadow, Sources, Lights.m_Sun.m_ShadowBlur, FrameSlot);
@@ -404,7 +445,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
 
     if (!Lights.m_SpotLights.empty())
     {
-        PassShadow::RecordSpotLights(Commands, Meshes, *m_SceneViews[FrameSlot], Lights.m_SpotLights, FrameSlot);
+        PassShadow::RecordSpotLights(Commands, Casters, *m_SceneViews[FrameSlot], Lights.m_SpotLights, FrameSlot);
         Commands.BeginRenderPass(*m_NoTargets);
         Commands.EndRenderPass();
     }
@@ -447,7 +488,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     Commands.EndRenderPass();
 
     RecordOverLight(Commands, Lights.m_Fogs, FrameSlot);
-    RecordMaterialEffects(Commands, Meshes, Camera, Light, FrameSlot);
+    RecordMaterialEffects(Commands, Seen, Camera, Light, FrameSlot);
 
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();

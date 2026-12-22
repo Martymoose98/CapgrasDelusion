@@ -12,6 +12,8 @@ struct CVector
     float m_X = 0.0f;
     float m_Y = 0.0f;
     float m_Z = 0.0f;
+
+    bool operator==(const CVector&) const noexcept = default;
 };
 
 /** @brief A rotation, in the order in which files store it. The name is ours. */
@@ -21,6 +23,8 @@ struct CQuaternion
     float m_Y = 0.0f;
     float m_Z = 0.0f;
     float m_W = 1.0f;
+
+    bool operator==(const CQuaternion&) const noexcept = default;
 };
 
 /**

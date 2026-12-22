@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <numbers>
 #include <string_view>
 
@@ -53,22 +54,24 @@ void ApplyPartGroup(const char* PartName, uint32_t Group, bool Shows, PartVisibi
 {
     if (strstr(PartName, TextFormat<kPartGroupLength>("pg%03d_shadow", Group).Get()) != nullptr)
     {
-        Part = { false, Shows };
+        Part = { false, Shows, false };
     }
     else if (strstr(PartName, TextFormat<kPartGroupLength>("pg%03ds", Group).Get()) != nullptr)
     {
-        Part = { Shows, true };
+        Part = { Shows, true, false };
     }
     else if (strstr(PartName, TextFormat<kPartGroupLength>("pg%03d", Group).Get()) != nullptr)
     {
-        Part = { Shows, Shows };
+        Part = { Shows, Shows, false };
     }
 }
 
 /** @brief A part whose name has Mark in it stands in for others in the shadow maps, and the camera does not see it. */
 static PartVisibility GetPartByName(const char* PartName, const char* Mark)
 {
-    return { strstr(PartName, Mark) == nullptr, true };
+    const bool IsStandIn = strstr(PartName, Mark) != nullptr;
+
+    return { !IsStandIn, true, !IsStandIn };
 }
 
 PartVisibility BgManager::StaticMesh::GetPart(const char* PartName) const
@@ -81,6 +84,7 @@ PartVisibility BgManager::StaticMesh::GetPart(const char* PartName) const
     }
 
     Part.m_bCastsShadow = Part.m_bCastsShadow && m_bCastsShadow;
+    Part.m_bCastsLampShadow = Part.m_bCastsLampShadow && m_bCastsShadow;
 
     return Part;
 }
@@ -463,6 +467,29 @@ void BgManager::AddStaticMesh(const LevelStaticMesh& Record)
     Mesh->m_CameraFade = Record.m_CameraFade;
 
     m_StaticMeshes.push_back(std::move(Mesh));
+}
+
+std::vector<tp::K_MATH::OrientedBox> BgManager::FindHiddenBoxes(const CVector& Camera) const
+{
+    static constexpr float kCameraRadius = 0.25f; // slot 27 of CCamera, 0x14033A1F0 (read); CSnowCamera has a table for it
+
+    std::vector<tp::K_MATH::OrientedBox> Boxes;
+
+    for (const LevelClipBoxes* Source : m_ClipBoxes)
+    {
+        const tp::K_MATH::OrientedBox Room = { Source->m_Rotation, Source->m_Center, Source->m_HalfSize };
+
+        if (Room.GetDistance(Camera) > kCameraRadius)
+        {
+            continue;
+        }
+
+        const std::span<const LevelBox> Hidden(Source->m_Boxes.Get(), Source->m_BoxCount);
+        std::transform(Hidden.begin(), Hidden.end(), std::back_inserter(Boxes),
+                       [](const LevelBox& Box) { return tp::K_MATH::OrientedBox{ Box.m_Rotation, Box.m_Center, Box.m_HalfSize }; });
+    }
+
+    return Boxes;
 }
 
 bool BgManager::AreMeshesReady(void) const noexcept

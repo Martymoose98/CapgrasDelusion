@@ -165,6 +165,8 @@ add_library(libtp STATIC
     src/libtp/gx/ResShader.h
     src/libtp/gx/ResTexture.cpp
     src/libtp/gx/ResTexture.h
+    src/libtp/gx/SceneCulling.cpp
+    src/libtp/gx/SceneCulling.h
     src/libtp/gx/SceneExposure.cpp
     src/libtp/gx/SceneExposure.h
     src/libtp/gx/SceneFog.h
@@ -189,6 +191,8 @@ add_library(libtp STATIC
     src/libtp/hid/Pad.h
     src/libtp/math/BoundingBox.cpp
     src/libtp/math/BoundingBox.h
+    src/libtp/math/Frustum.cpp
+    src/libtp/math/Frustum.h
     src/libtp/math/KMath.cpp
     src/libtp/math/KMath.h
     src/libtp/mot/BonePose.cpp

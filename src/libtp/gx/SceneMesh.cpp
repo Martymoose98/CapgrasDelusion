@@ -2,8 +2,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <map>
-#include <numeric>
 #include <string>
 #include <tuple>
 
@@ -61,15 +61,21 @@ void SceneMesh::SetBox(std::span<const K_MATH::CMatrix> Worlds) noexcept
     const K_MATH::BoundingBox Box = { { Head.m_BoxMin[0], Head.m_BoxMin[1], Head.m_BoxMin[2] },
                                       { Head.m_BoxMax[0], Head.m_BoxMax[1], Head.m_BoxMax[2] } };
 
+    m_Box = K_MATH::MakeOrientedBox(Box, Worlds.front());
     m_WorldBox = {};
+    m_Places.clear();
 
     for (const K_MATH::CMatrix& World : Worlds)
     {
         m_WorldBox.Add(K_MATH::MakeBox(Box.GetCorners(), World));
+
+        if (m_Kind == Kind::Instanced)
+        {
+            m_Places.push_back({ K_MATH::MakeOrientedBox(Box, World) });
+        }
     }
 
     m_Place = m_Kind == Kind::Moving ? (m_WorldBox.m_Min + m_WorldBox.m_Max) * 0.5f : Worlds.front().GetColumn(K_MATH::kTranslationColumn);
-
 }
 
 bool SceneMesh::CreatePlaces(rhi::Device& Device, const K_MATH::CMatrix& World)
@@ -106,16 +112,171 @@ void SceneMesh::SetWorld(const K_MATH::CMatrix& World)
 
 void SceneMesh::SetPartVisibility(const std::function<PartVisibility(const char* PartName)>& Choose)
 {
-    for (Part& One : m_Parts)
+    for (Level& Detail : m_Levels)
     {
-        One.m_Visibility = Choose(One.m_Name);
+        for (Part& One : Detail.m_Parts)
+        {
+            One.m_Visibility = Choose(One.m_Name);
+        }
     }
+}
+
+void SceneMesh::SetClipBoxes(std::span<const K_MATH::OrientedBox> Boxes, uint32_t Version) noexcept
+{
+    const bool CanMove = m_Kind == Kind::Placed || m_Kind == Kind::Moving;
+
+    if (Version == m_ClipVersion && !CanMove)
+    {
+        return;
+    }
+
+    m_ClipVersion = Version;
+
+    const auto IsIn = [Boxes](const K_MATH::OrientedBox& Box)
+    { return std::any_of(Boxes.begin(), Boxes.end(), [&Box](const K_MATH::OrientedBox& Clip) { return Clip.Encloses(Box); }); };
+
+    for (Place& One : m_Places)
+    {
+        One.m_bIsClipped = IsIn(One.m_Box);
+    }
+
+    m_bIsClipped = m_Places.empty() && IsIn(m_Box);
+}
+
+void SceneMesh::Cull(rhi::Device& Device, const CullView& View, uint32_t FrameSlot)
+{
+    if (m_Kind == Kind::Instanced)
+    {
+        CullPlaces(Device, View, FrameSlot);
+        return;
+    }
+
+    const uint32_t Bit = 1u << View.m_Index;
+    const K_MATH::OrientedBox Box = K_MATH::ToView(View.m_View, m_Box);
+
+    if (!View.CanSee(Box, m_LeastSize))
+    {
+        m_HiddenViews |= Bit;
+        return;
+    }
+
+    m_HiddenViews &= ~Bit;
+
+    if (View.m_Index == SceneView::kCamera)
+    {
+        m_CurrentLevel = View.SelectLevel(Box, m_LevelSizes);
+    }
+
+    if (!m_bHasPartBoxes)
+    {
+        return;
+    }
+
+    for (Part& One : m_Levels[m_CurrentLevel].m_Parts)
+    {
+        const bool CanSeePart = View.CanSee(K_MATH::ToView(View.m_View, One.m_Box), 0.0f);
+        One.m_HiddenViews = CanSeePart ? One.m_HiddenViews & ~Bit : One.m_HiddenViews | Bit;
+    }
+}
+
+void SceneMesh::CullPlaces(rhi::Device& Device, const CullView& View, uint32_t FrameSlot)
+{
+    if (View.m_Index >= SceneView::kInstancedCount)
+    {
+        return;
+    }
+
+    struct SeenPlace
+    {
+        uint32_t m_Index;
+        float m_Depth;
+    };
+
+    const size_t PlaceCount = View.m_Index == SceneView::kCamera ? m_Places.size() : m_ShadowPlaceCount;
+    std::vector<std::vector<SeenPlace>> Seen(m_Levels.size());
+
+    for (uint32_t Index = 0; Index < PlaceCount; ++Index)
+    {
+        const K_MATH::OrientedBox Box = K_MATH::ToView(View.m_View, m_Places[Index].m_Box);
+
+        if (!m_Places[Index].m_bIsClipped && View.CanSee(Box, m_LeastSize))
+        {
+            Seen[View.SelectLevel(Box, m_LevelSizes)].push_back({ Index, -Box.m_Center.m_Z });
+        }
+    }
+
+    for (size_t LevelIndex = 0; LevelIndex < Seen.size(); ++LevelIndex)
+    {
+        std::vector<SeenPlace>& Ours = Seen[LevelIndex];
+
+        // The farthest first: 0x140867D20 (read).
+        std::stable_sort(Ours.begin(), Ours.end(),
+                         [](const SeenPlace& Left, const SeenPlace& Right) { return Left.m_Depth > Right.m_Depth; });
+
+        std::vector<uint32_t> Indices;
+        std::transform(Ours.begin(), Ours.end(), std::back_inserter(Indices), [](const SeenPlace& One) { return One.m_Index; });
+
+        PlaceList& List = m_PlaceLists[View.m_Index * m_Levels.size() + LevelIndex];
+        List.m_Count = WritePlaces(Device, List, Indices, FrameSlot) ? static_cast<uint32_t>(Indices.size()) : 0;
+    }
+}
+
+bool SceneMesh::WritePlaces(rhi::Device& Device, PlaceList& List, std::span<const uint32_t> Places, uint32_t FrameSlot)
+{
+    if (Places.empty())
+    {
+        return true;
+    }
+
+    rhi::RefPtr<rhi::Buffer>& Buffer = List.m_Buffers[FrameSlot];
+
+    // Most levels of detail are never seen by most views, so each gets its memory when it needs it for the first time, as in retail.
+    if (!Buffer)
+    {
+        const uint32_t Size = static_cast<uint32_t>(m_Places.size() * sizeof(uint32_t));
+        Buffer = Device.CreateBuffer({ rhi::BufferFlag_ShaderResource, Size, 1, nullptr, sizeof(uint32_t) });
+
+        if (!Buffer)
+        {
+            return false;
+        }
+
+        List.m_Views[FrameSlot] = Device.CreateBufferView(*Buffer);
+    }
+
+    memcpy(Buffer->GetMemory(0), Places.data(), Places.size_bytes());
+
+    return static_cast<bool>(List.m_Views[FrameSlot]);
+}
+
+bool SceneMesh::IsSeen(uint32_t View) const noexcept
+{
+    if (m_Kind != Kind::Instanced)
+    {
+        return !m_bIsClipped && (m_HiddenViews >> View & 1) == 0;
+    }
+
+    if (View >= SceneView::kInstancedCount)
+    {
+        return false;
+    }
+
+    const auto First = m_PlaceLists.begin() + static_cast<ptrdiff_t>(View * m_Levels.size());
+
+    return std::any_of(First, First + static_cast<ptrdiff_t>(m_Levels.size()), [](const PlaceList& List) { return List.m_Count > 0; });
+}
+
+bool SceneMesh::CastsShadow(void) const noexcept
+{
+    const auto IsCaster = [](const Part& One) { return One.m_Visibility.m_bCastsShadow || One.m_Visibility.m_bCastsLampShadow; };
+    const std::vector<Part>& Parts = m_Levels.front().m_Parts;
+
+    return m_Traits.m_bCastsShadow && !m_bIsClipped && (m_Kind != Kind::Instanced || m_ShadowPlaceCount > 0) &&
+           std::any_of(Parts.begin(), Parts.end(), IsCaster);
 }
 
 bool SceneMesh::CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix> Worlds)
 {
-    m_InstanceCount = static_cast<uint32_t>(Worlds.size());
-    m_ShadowPlaceCount = m_InstanceCount;
     SetBox(Worlds);
 
     if (m_Kind == Kind::Placed)
@@ -129,7 +290,7 @@ bool SceneMesh::CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix
         Constants.m_World = rs::Matrix3x4(Worlds.front());
         Constants.m_PreviousWorld = Constants.m_World;
 
-        if (!m_LightmapUvs.empty())
+        if (!m_Levels.front().m_LightmapUvs.empty())
         {
             const auto Translation = m_LightmapUvTransform.begin() + std::size(Constants.m_LightmapUvLinearTransform);
             std::copy(m_LightmapUvTransform.begin(), Translation, Constants.m_LightmapUvLinearTransform);
@@ -141,10 +302,7 @@ bool SceneMesh::CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix
         return static_cast<bool>(m_MeshConstants);
     }
 
-    // Retail sorts the places in sight to the front of the index list; ours draws all.
     std::vector<InstanceTransform> Transforms;
-    std::vector<uint32_t> Indices(Worlds.size());
-    std::iota(Indices.begin(), Indices.end(), 0);
 
     for (const K_MATH::CMatrix& World : Worlds)
     {
@@ -152,9 +310,10 @@ bool SceneMesh::CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix
     }
 
     m_InstanceTransforms = CreateElements(Device, Transforms);
-    m_InstanceIndices = CreateElements(Device, Indices);
+    m_ShadowPlaceCount = static_cast<uint32_t>(Worlds.size());
+    m_PlaceLists.resize(SceneView::kInstancedCount * m_Levels.size());
 
-    return m_InstanceTransforms && m_InstanceIndices;
+    return static_cast<bool>(m_InstanceTransforms);
 }
 
 bool SceneMesh::CreateBones(rhi::Device& Device)
@@ -208,6 +367,8 @@ void SceneMesh::UpdateBones(IMotionBinder& Binder)
         m_WorldBox.Add(Place - K_MATH::CVector{ Radius, Radius, Radius });
         m_WorldBox.Add(Place + K_MATH::CVector{ Radius, Radius, Radius });
     }
+
+    m_Box = K_MATH::MakeOrientedBox(m_WorldBox, K_MATH::CMatrix());
 }
 
 SceneMesh::MaterialParameters SceneMesh::CreateParameters(rhi::Device& Device, const IAssetMaterialV2& Material) const
@@ -279,7 +440,6 @@ std::unique_ptr<SceneMesh::PassMaterial> SceneMesh::CreatePass(rhi::Device& Devi
         if (m_Kind == Kind::Instanced)
         {
             Set->SetTexture("SystemBuffInstanceTrans", m_InstanceTransforms);
-            Set->SetTexture("SystemBuffInstanceIndex", m_InstanceIndices);
         }
         else
         {
@@ -293,36 +453,77 @@ std::unique_ptr<SceneMesh::PassMaterial> SceneMesh::CreatePass(rhi::Device& Devi
 bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPack, std::span<const K_MATH::CMatrix> Worlds,
                            Kind MeshKind, const MeshLightmap* Lightmap)
 {
+    const auto* Asset = MeshPack.GetAsset<AssetMeshV2>();
+    m_Kind = MeshKind;
+
+    if (Asset == nullptr || Worlds.empty())
+    {
+        return false;
+    }
+
+    m_LeastSize = Asset->GetScreenSize();
+
+    for (uint32_t Index = 0; Index < Asset->GetLevelCount(); ++Index)
+    {
+        const ResMesh* Mesh = Asset->GetMesh(Index);
+
+        // All levels hang on the same bones. Ours: retail does not look.
+        if (Mesh == nullptr || Mesh->GetMeshHead() == nullptr ||
+            (Index > 0 && Mesh->GetMeshHead()->GetSkinBones().size() != GetHead().GetSkinBones().size()))
+        {
+            capgras::Log("%s: level of detail %u is no use", MeshPack.GetName().GetText(), Index);
+            break;
+        }
+
+        m_Levels.push_back({ Mesh });
+        m_LevelSizes.push_back(Asset->GetScreenSize(Index));
+
+        // The lightmap is for the finest level alone; the others take the light of the probes (0x1400F19B0 and 0x140046390, read).
+        if (Index == 0 && Lightmap != nullptr && !CreateLightmapUvs(Device, *Lightmap, m_Levels.back()))
+        {
+            return false;
+        }
+    }
+
+    if (m_Levels.empty() || !CreateWorld(Device, Worlds) || !CreateBones(Device))
+    {
+        return false;
+    }
+
+    for (uint32_t Index = 0; Index < m_Levels.size(); ++Index)
+    {
+        CreateLevel(Device, *Asset, Index);
+    }
+
+    // Ours: only for a mesh that stays where it is. Retail moves the boxes with the others that are pieces of a level.
+    const auto IsPiece = [](const Level& One) { return (One.m_pMesh->GetMeshHead()->m_Flags & tpGxMeshHead::kIsPieceOfLevelBit) != 0; };
+    m_bHasPartBoxes = m_Kind == Kind::Fixed && m_Bones.empty() && std::any_of(m_Levels.begin(), m_Levels.end(), IsPiece);
+
+    if (m_bHasPartBoxes)
+    {
+        SetPartBoxes(Worlds.front());
+    }
+
+    return !m_Levels.front().m_Parts.empty();
+}
+
+void SceneMesh::CreateLevel(rhi::Device& Device, const AssetMeshV2& Asset, uint32_t Index)
+{
     static constexpr uint32_t kFullPrecisionUvBit = 0x100;
     static constexpr VariantOverride kInstancing[] = { { "TPSVAR_ENABLE_INSTANCING", 1 } };
     static constexpr VariantOverride kLightmap[] = { { "TPSVAR_ENABLE_LIGHTMAP", 1 } }; // in 0x140046390
 
-    static constexpr uint32_t kFinestLevel = 0;
-
-    const auto* Asset = MeshPack.GetAsset<AssetMeshV2>();
-    m_pMesh = Asset != nullptr ? Asset->GetMesh(kFinestLevel) : nullptr;
-    m_Kind = MeshKind;
-
-    if (m_pMesh == nullptr || m_pMesh->GetMeshHead() == nullptr || Worlds.empty())
-    {
-        return false;
-    }
-
-    if ((Lightmap != nullptr && !CreateLightmapUvs(Device, *Lightmap)) || !CreateWorld(Device, Worlds) || !CreateBones(Device))
-    {
-        return false;
-    }
-
-    const tpGxMeshHead& Head = GetHead();
+    Level& Target = m_Levels[Index];
+    const tpGxMeshHead& Head = *Target.m_pMesh->GetMeshHead();
 
     for (const tpGxMeshHead::MaterialSlot& Slot : Head.GetMaterials())
     {
-        const IAssetMaterialV2* Material = Asset->FindMaterial(kFinestLevel, Slot.m_Name.Get());
-        m_Materials.push_back(Material != nullptr ? CreateParameters(Device, *Material) : MaterialParameters());
+        const IAssetMaterialV2* Material = Asset.FindMaterial(Index, Slot.m_Name.Get());
+        Target.m_Materials.push_back(Material != nullptr ? CreateParameters(Device, *Material) : MaterialParameters());
 
         if (Material == nullptr)
         {
-            capgras::Log("%s: no material for %s", MeshPack.GetName().GetText(), Slot.m_Name.Get());
+            capgras::Log("%s: no material for %s", Target.m_pMesh->GetName(), Slot.m_Name.Get());
         }
     }
 
@@ -333,12 +534,14 @@ bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPac
     for (const tpGxMeshHead::SubMesh& Source : Head.GetSubMeshes())
     {
         const tpGxMeshHead::Shape& Shape = Head.GetShapes()[Source.m_Shape];
-        const MaterialParameters& Material = m_Materials[Source.m_Material];
+        const MaterialParameters& Material = Target.m_Materials[Source.m_Material];
         Part New;
         New.m_Name = Shape.m_Bone < Head.m_BoneCount ? Head.GetBones()[Shape.m_Bone].m_Name.Get() : "";
-        New.m_pShape = &m_pMesh->GetShapes()[Source.m_Shape];
+        New.m_pShape = &Target.m_pMesh->GetShapes()[Source.m_Shape];
         New.m_FirstIndex = Source.m_FirstIndex;
         New.m_IndexCount = Source.m_IndexCount;
+        New.m_LocalBox = { { Source.m_BoxMin[0], Source.m_BoxMin[1], Source.m_BoxMin[2] },
+                           { Source.m_BoxMax[0], Source.m_BoxMax[1], Source.m_BoxMax[2] } };
 
         if (Material.m_pMaterial == nullptr || !New.m_pShape->m_Indices)
         {
@@ -351,6 +554,7 @@ bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPac
         m_Traits.m_bIsTransparent |= IsTransparent;
         m_Traits.m_bDistorts |= Flags.m_bDistortion != 0;
         m_Traits.m_bWritesDepth |= Flags.m_bWritesDepth != 0;
+        m_Traits.m_bCastsShadow |= Flags.m_bCastsShadow != 0;
 
         MeshVariation Variation;
 
@@ -358,9 +562,9 @@ bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPac
         {
             Variation.m_Overrides = kInstancing;
         }
-        else if (!m_LightmapUvs.empty())
+        else if (!Target.m_LightmapUvs.empty())
         {
-            New.m_LightmapUvs = m_LightmapUvs[Source.m_Shape];
+            New.m_LightmapUvs = Target.m_LightmapUvs[Source.m_Shape];
             Variation.m_Overrides = kLightmap;
         }
 
@@ -383,27 +587,74 @@ bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPac
             New.m_Passes.push_back(Place->second);
         }
 
-        m_Parts.push_back(std::move(New));
+        Target.m_Parts.push_back(std::move(New));
+    }
+}
+
+void SceneMesh::SetPartBoxes(const K_MATH::CMatrix& World) noexcept
+{
+    for (Level& Detail : m_Levels)
+    {
+        for (Part& One : Detail.m_Parts)
+        {
+            One.m_Box = K_MATH::MakeOrientedBox(One.m_LocalBox, World);
+        }
+    }
+}
+
+void SceneMesh::CountPlaces(uint32_t& Places, uint32_t& Triangles, uint32_t& SeenPlaces, uint32_t& SeenTriangles) const noexcept
+{
+    static constexpr uint32_t kCornersPerTriangle = 3;
+
+    const auto CountTriangles = [](const Level& Source, uint32_t HiddenBit)
+    {
+        uint32_t Corners = 0;
+
+        for (const Part& One : Source.m_Parts)
+        {
+            Corners += One.m_Visibility.m_bShown && (One.m_HiddenViews & HiddenBit) == 0 ? One.m_IndexCount : 0;
+        }
+
+        return Corners / kCornersPerTriangle;
+    };
+
+    const uint32_t PlaceCount = m_Kind == Kind::Instanced ? static_cast<uint32_t>(m_Places.size()) : 1;
+    Places += PlaceCount;
+    Triangles += PlaceCount * CountTriangles(m_Levels.front(), 0);
+
+    if (m_Kind != Kind::Instanced)
+    {
+        const bool IsThere = IsSeen(SceneView::kCamera);
+        SeenPlaces += IsThere ? 1 : 0;
+        SeenTriangles += IsThere ? CountTriangles(m_Levels[m_CurrentLevel], 1u << SceneView::kCamera) : 0;
+        return;
     }
 
-    return !m_Parts.empty();
+    for (size_t Index = 0; Index < m_Levels.size(); ++Index)
+    {
+        const uint32_t Count = GetPlaces(SceneView::kCamera, Index).m_Count;
+        SeenPlaces += Count;
+        SeenTriangles += Count * CountTriangles(m_Levels[Index], 0);
+    }
 }
 
 size_t SceneMesh::GetPartCount(uint32_t Pass) const noexcept
 {
+    const std::vector<Part>& Parts = m_Levels.front().m_Parts;
+
     return static_cast<size_t>(
-        std::count_if(m_Parts.begin(), m_Parts.end(), [Pass](const Part& One) { return One.m_Passes[Pass] != nullptr; }));
+        std::count_if(Parts.begin(), Parts.end(), [Pass](const Part& One) { return One.m_Passes[Pass] != nullptr; }));
 }
 
-bool SceneMesh::CreateLightmapUvs(rhi::Device& Device, const MeshLightmap& Lightmap)
+bool SceneMesh::CreateLightmapUvs(rhi::Device& Device, const MeshLightmap& Lightmap, Level& Target)
 {
-    const std::span<const tpGxMeshHead::Shape> Shapes = GetHead().GetShapes();
+    const std::span<const tpGxMeshHead::Shape> Shapes = Target.m_pMesh->GetMeshHead()->GetShapes();
     const auto IsSame = [](const tpGxMeshHead::Shape& Shape, uint32_t Size) { return Shape.m_VertexCount == Size; };
 
     // Retail compares the number of all vertices, for each level of detail (0x140046390, read). A mesh that does not fit gets the probes.
     if (!std::equal(Shapes.begin(), Shapes.end(), Lightmap.m_ShapeSizes.begin(), Lightmap.m_ShapeSizes.end(), IsSame))
     {
-        capgras::Log("%s does not fit its lightmap", m_pMesh->GetName());
+        capgras::Log("%s does not fit its lightmap", Target.m_pMesh->GetName());
         return true;
     }
 
@@ -419,7 +670,7 @@ bool SceneMesh::CreateLightmapUvs(rhi::Device& Device, const MeshLightmap& Light
             return false;
         }
 
-        m_LightmapUvs.push_back(Device.CreateVertexBufferView(*Buffer, 0, MeshLightmap::kUvStride));
+        Target.m_LightmapUvs.push_back(Device.CreateVertexBufferView(*Buffer, 0, MeshLightmap::kUvStride));
         Uvs += Size;
     }
 
@@ -435,7 +686,7 @@ const rhi::VertexBufferView* SceneMesh::FindStream(const Part& Owner, const Vert
                                                          : Owner.m_pShape->Find(Stream.m_Semantic, Stream.m_SemanticIndex);
 }
 
-void SceneMesh::SetIndirectLight(rhi::DescriptorSet& Set, const IndirectLight& Light) const
+void SceneMesh::SetIndirectLight(rhi::DescriptorSet& Set, const IndirectLight& Light, bool HasLightmap) const
 {
     using PassSampler = MaterialPipelineInitializerBase::PassSampler;
 
@@ -444,7 +695,7 @@ void SceneMesh::SetIndirectLight(rhi::DescriptorSet& Set, const IndirectLight& L
     const GxCentral& Central = GxCentral::GetInstance();
     const rhi::RefPtr<rhi::Sampler>& Smooth = Central.GetSampler(PassSampler::LinearClamp);
 
-    if (!m_LightmapUvs.empty())
+    if (HasLightmap)
     {
         rhi::RefPtr<rhi::TextureView> Irradiance;
         rhi::RefPtr<rhi::TextureView> Direction;
@@ -464,6 +715,25 @@ void SceneMesh::SetIndirectLight(rhi::DescriptorSet& Set, const IndirectLight& L
 
 void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context) const
 {
+    if (m_Kind != Kind::Instanced)
+    {
+        DrawLevel(Commands, Context, m_Levels[m_CurrentLevel], nullptr);
+        return;
+    }
+
+    for (size_t Index = 0; Context.m_View < SceneView::kInstancedCount && Index < m_Levels.size(); ++Index)
+    {
+        const PlaceList& Places = GetPlaces(Context.m_View, Index);
+
+        if (Places.m_Count > 0)
+        {
+            DrawLevel(Commands, Context, m_Levels[Index], &Places);
+        }
+    }
+}
+
+void SceneMesh::DrawLevel(rhi::CommandList& Commands, const MeshPassContext& Context, const Level& Source, const PlaceList* Places) const
+{
     const auto Hold = [](const rhi::ConstantBufferView* View)
     {
         if (View != nullptr)
@@ -474,17 +744,10 @@ void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context)
         return rhi::RefPtr<rhi::ConstantBufferView>::Adopt(const_cast<rhi::ConstantBufferView*>(View));
     };
 
-    const uint32_t PlaceCount = Context.m_bIsShadowMap ? m_ShadowPlaceCount : m_InstanceCount;
-
-    if (PlaceCount == 0)
-    {
-        return;
-    }
-
-    for (const Part& One : m_Parts)
+    for (const Part& One : Source.m_Parts)
     {
         const PassMaterial* Material = One.m_Passes[Context.m_Pass];
-        const bool IsThere = Context.m_bIsShadowMap ? One.m_Visibility.m_bCastsShadow : One.m_Visibility.m_bShown;
+        const bool IsThere = One.m_Visibility.IsIn(Context.m_View) && (One.m_HiddenViews >> Context.m_View & 1) == 0;
 
         if (Material == nullptr || !IsThere)
         {
@@ -508,12 +771,17 @@ void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context)
 
         if (Context.m_pIndirectLight != nullptr)
         {
-            SetIndirectLight(Set, *Context.m_pIndirectLight);
+            SetIndirectLight(Set, *Context.m_pIndirectLight, !Source.m_LightmapUvs.empty());
         }
 
         if (Context.m_pBindings != nullptr)
         {
             Context.m_pBindings->Apply(Set, Material->m_pMaterial->GetMasterName());
+        }
+
+        if (Places != nullptr)
+        {
+            Set.SetTexture("SystemBuffInstanceIndex", Places->m_Views[Context.m_FrameSlot]);
         }
 
         if (m_Kind == Kind::Placed)
@@ -537,7 +805,7 @@ void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context)
         }
 
         Commands.SetIndexBuffer(*One.m_pShape->m_Indices);
-        Commands.DrawIndexed(One.m_IndexCount, One.m_FirstIndex, 0, PlaceCount);
+        Commands.DrawIndexed(One.m_IndexCount, One.m_FirstIndex, 0, Places != nullptr ? Places->m_Count : 1);
     }
 }
 

@@ -54,6 +54,7 @@
 #include "libtp/gx/MaterialInstance.h"
 #include "libtp/gx/MeshAsset.h"
 #include "libtp/gx/MeshHead.h"
+#include "libtp/gx/SceneCulling.h"
 #include "libtp/gx/PassProgram.h"
 #include "libtp/gx/SceneExposure.h"
 #include "libtp/gx/SceneSpotLight.h"
@@ -2154,6 +2155,12 @@ static void TestPartGroups(void)
     CHECK(IsSwitched("base_pg002", false, true, true)); // another group
     CHECK(IsSwitched("base", false, true, true));
 
+    // The lamps' maps only have what nobody has touched.
+    PartVisibility Switched;
+    ApplyPartGroup("base_pg001", 1, true, Switched);
+    CHECK(Switched.IsIn(tp::gx::SceneView::kCamera) && Switched.IsIn(tp::gx::SceneView::kFirstCascade + 3));
+    CHECK(!Switched.IsIn(tp::gx::SceneView::kSpotLamp) && PartVisibility().IsIn(tp::gx::SceneView::kSpotLamp));
+
     // A part that stands in for others in the shadow maps, a mesh that casts none, and a group that is switched.
     const auto Is = [](const PartVisibility& Part, bool IsShown, bool CastsShadow)
     { return Part.m_bShown == IsShown && Part.m_bCastsShadow == CastsShadow; };
@@ -2170,6 +2177,73 @@ static void TestPartGroups(void)
 static bool IsWithin(float Value, float Expected, float Tolerance = 0.0001f)
 {
     return fabsf(Value - Expected) < Tolerance;
+}
+
+/** @brief Boxes that are turned, and what a camera and a shadow map see of them. The numbers are worked out by hand. */
+static void TestFrustum(void)
+{
+    using tp::K_MATH::OrientedBox;
+    constexpr float kHalfPi = std::numbers::pi_v<float> / 2.0f;
+
+    // A box of 2 x 4 x 6 that is twice as large in the world and lies on its side: what was long in y is long in x.
+    const tp::K_MATH::BoundingBox Local = { { 0.0f, 0.0f, 0.0f }, { 2.0f, 4.0f, 6.0f } };
+    const tp::K_MATH::CQuaternion OnItsSide = tp::K_MATH::MakeRotation({ 0.0f, 0.0f, kHalfPi });
+    const OrientedBox Box = tp::K_MATH::MakeOrientedBox(Local, tp::K_MATH::MakeTransform({ 10.0f, 0.0f, 0.0f }, OnItsSide, 2.0f));
+    CHECK(IsWithin(Box.m_Center.m_X, 6.0f) && IsWithin(Box.m_Center.m_Y, 2.0f) && IsWithin(Box.m_Center.m_Z, 6.0f));
+    CHECK(IsWithin(Box.m_HalfSize.m_X, 2.0f) && IsWithin(Box.m_HalfSize.m_Y, 4.0f) && IsWithin(Box.m_HalfSize.m_Z, 6.0f));
+    CHECK(Box.Contains({ 9.5f, 3.5f, 11.5f }) && !Box.Contains({ 6.0f, 4.5f, 6.0f }));
+    CHECK(Box.GetDistance({ 6.0f, 2.0f, 6.0f }) == 0.0f && IsWithin(Box.GetDistance({ 13.0f, 8.0f, 6.0f }), 5.0f));
+
+    const OrientedBox Small = { {}, { 6.0f, 2.0f, 6.0f }, { 3.0f, 1.0f, 1.0f } };
+    const OrientedBox Upright = { {}, { 6.0f, 2.0f, 6.0f }, { 1.0f, 3.0f, 1.0f } };
+    CHECK(Box.Encloses(Small) && !Box.Encloses(Upright));
+
+    // It sees 45 degrees to each side, from 1 to 100 metres.
+    const tp::K_MATH::Frustum Seen = tp::K_MATH::MakeFrustum(tp::K_MATH::MakeProjection(kHalfPi, 1.0f, 1.0f, 100.0f));
+    const auto Sees = [&Seen](const tp::K_MATH::CVector& Center, float HalfSize)
+    { return Seen.HasBox({ {}, Center, { HalfSize, HalfSize, HalfSize } }); };
+    CHECK(Sees({ 0.0f, 0.0f, -50.0f }, 1.0f) && !Sees({ 0.0f, 0.0f, 50.0f }, 1.0f));
+    CHECK(Sees({ 0.0f, 0.0f, -100.5f }, 1.0f) && !Sees({ 0.0f, 0.0f, -101.5f }, 1.0f));
+    CHECK(Sees({ 11.5f, 0.0f, -10.0f }, 1.0f) && !Sees({ 12.5f, 0.0f, -10.0f }, 1.0f));
+    CHECK(Seen.HasSphere({ 11.4f, 0.0f, -10.0f }, 1.0f) && !Seen.HasSphere({ 11.5f, 0.0f, -10.0f }, 1.0f));
+
+    // A map of 20 x 20 metres and 10 deep, looked at from a camera 5 metres to the right.
+    tp::K_MATH::CMatrix ToMap;
+    ToMap.m_Rows[0][0] = ToMap.m_Rows[1][1] = ToMap.m_Rows[2][2] = 0.1f;
+    tp::K_MATH::CMatrix View;
+    View.SetColumn(tp::K_MATH::kTranslationColumn, { -5.0f, 0.0f, 0.0f });
+    const tp::K_MATH::Frustum InView = tp::K_MATH::ToView(View, tp::K_MATH::MakeParallelFrustum(ToMap));
+    CHECK(InView.HasSphere({ 4.5f, 0.0f, 5.0f }, 0.0f) && !InView.HasSphere({ 5.5f, 0.0f, 5.0f }, 0.0f));
+    CHECK(InView.HasSphere({ -14.5f, 0.0f, 5.0f }, 0.0f) && !InView.HasSphere({ 0.0f, 0.0f, 10.5f }, 0.0f));
+}
+
+/** @brief Which level of detail a box gets, and when it is too small for the camera and for its shadow. */
+static void TestSceneCulling(void)
+{
+    constexpr float kHalfPi = std::numbers::pi_v<float> / 2.0f;
+    const tp::K_MATH::CMatrix Projection = tp::K_MATH::MakeProjection(kHalfPi, 1.0f, 0.1f, 1000.0f);
+    tp::gx::CullView View = tp::gx::MakeCameraCullView(tp::K_MATH::CMatrix(), Projection, tp::gx::LodOption());
+
+    // A sphere of 10 metres is as large as "0.5" where pi * 100 / (2 * 0.25) is the square of the distance: at 25.07 metres.
+    CHECK(IsWithin(View.GetDistance(10.0f, 0.5f), 25.0663f, 0.001f) && IsWithin(View.GetDistance(10.0f, 0.1f), 125.331f, 0.01f));
+
+    const auto At = [](float Depth) { return tp::K_MATH::OrientedBox{ {}, { 0.0f, 0.0f, -Depth }, { 10.0f, 0.0f, 0.0f } }; };
+    static constexpr float kLevels[] = { 0.0f, 0.5f, 0.1f };
+    CHECK(View.SelectLevel(At(25.0f), kLevels) == 0 && View.SelectLevel(At(25.1f), kLevels) == 1);
+    CHECK(View.SelectLevel(At(125.0f), kLevels) == 1 && View.SelectLevel(At(126.0f), kLevels) == 2);
+    CHECK(View.CanSee(At(125.0f), 0.1f) && !View.CanSee(At(126.0f), 0.1f) && View.CanSee(At(126.0f), 0.0f));
+
+    // Half the detail: the same sizes are reached twice as far away.
+    View.m_Lod.m_Scale = 0.5f;
+    CHECK(IsWithin(View.GetDistance(10.0f, 0.5f), 50.1326f, 0.001f));
+    View.m_Lod.m_bEnabled = false;
+    CHECK(View.SelectLevel(At(900.0f), kLevels) == 0);
+
+    // The map sees what is behind the camera, but it knows how far away that is.
+    tp::K_MATH::CMatrix ToMap;
+    ToMap.m_Rows[0][0] = ToMap.m_Rows[1][1] = ToMap.m_Rows[2][2] = 0.001f;
+    const tp::gx::CullView Map = tp::gx::MakeCascadeCullView(View, ToMap, 2);
+    CHECK(Map.m_Index == 3 && !View.CanSee(At(-20.0f), 0.0f) && Map.CanSee(At(-20.0f), 0.1f) && !Map.CanSee(At(-300.0f), 0.1f));
 }
 
 static void TestTitleCamera(void)
@@ -4712,6 +4786,8 @@ int main(void)
     TestActorManager();
     TestCTaskManager();
     TestPartGroups();
+    TestFrustum();
+    TestSceneCulling();
     TestTitleCamera();
     TestRotations();
     TestEmtPlayer();

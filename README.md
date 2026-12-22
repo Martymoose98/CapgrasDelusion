@@ -112,7 +112,7 @@ capgras --game "<game folder>" --textures
 capgras --game "<game folder>" --texture chara/boss/tkh/tkh020/tex_tkh020
 ```
 
-And it shows a map with its lamps, its sun and their shadows, so far without the sky and whoever lives there. W, A, S, D and the
+And it shows a map with its lamps, its sky, its sun and their shadows, so far without whoever lives there. W, A, S, D and the
 arrows or a pad fly through it, Page Up and Page Down lift the camera, Shift is faster; 1 to 6 show the parts of the G-buffer, 8 the
 finished picture, 0 a lamp of ours:
 

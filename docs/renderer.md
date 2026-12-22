@@ -133,7 +133,38 @@ Notes:
   Field, Transparent, Effect Particle, Copy For Distortion, Effect Distortion, Post Effect, Tanda, Glitch Noise,
   Composite, "OEFT" (sic). The `PerfTags_*` strings (0x140ce4268..) are the same list.
 
-### 2.4 The pass interface (`tp::rs::RenderPass`, vtable 0x140ce4a80, 14 slots)
+### 2.4 What is left out before anything is drawn
+
+Read; what is worked out was compared with retail's own code in an emulator on 5,000 random meshes, cameras and maps, without a difference
+(measured). Ours is `src/libtp/gx/SceneCulling.h` and `SceneMesh::Cull`.
+
+**Every view has a number, which is a bit in the masks of a node, of a part of a mesh and of a place of a mesh that is drawn many times:**
+
+| bit | view | what clears it |
+|---|---|---|
+| 0 | the camera | a part that only throws a shadow |
+| 1 to 4 | the maps of the sun's shadows, the nearest first (0x1408B58B0) | a mesh that throws none, by its record in the level |
+| 6 | the maps of the lamps (0x1408B5E00) | a stand-in for shadows, and any part that a script has switched, on or off (0x1403D0B70) |
+
+A mesh that is drawn many times has room for four views only (0x14061CA20): it throws no shadow into a lamp's map, nor into the fourth of
+the sun's.
+
+**In this order** (0x1407D1880, 0x1407D5C30 for a mesh at one place, 0x140868010 for each of many):
+
+1. All eight corners are in one of up to 64 clip boxes ([formats/levels.md](formats/levels.md)): gone for every view.
+2. It is too small on the screen: gone. The formula is in [formats/meshes_materials.md](formats/meshes_materials.md).
+3. The sphere round its box, then the turned box itself, are outside one of six planes: gone.
+4. For the camera, its level of detail. A mesh at one place keeps that level in the shadow maps; each of many places chooses for itself.
+5. A mesh that is a piece of a level (bit 16 of its head) and has no skin: the same for each of its parts (0x1407D62A0).
+
+**The maps of the sun** are looked at in the space of the camera and with its projection, only the planes are their own (0x1408B58B0,
+0x1408B6E90). So a mesh that is too small for the camera has no shadow either. The maps are laid over the box round everything that throws a
+shadow, not round everything (0x1408BF260).
+
+**The places in sight** of a mesh that is drawn many times go into a list per view and level of detail, the farthest first (0x1408698E0,
+0x140867D20): the buffer `inst_idx`, which shaders know as `SystemBuffInstanceIndex`.
+
+### 2.5 The pass interface (`tp::rs::RenderPass`, vtable 0x140ce4a80, 14 slots)
 
 | Slot | Name given | Base | Meaning (read unless marked) |
 |---|---|---|---|

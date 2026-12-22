@@ -136,14 +136,15 @@ const char* Options::GetUsage(void) noexcept
            "capgras [--game <game folder>] --textures | --texture <PACK> [--first <texture>]\n"
            "capgras [--game <game folder>] --map <name>,...\n"
            "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 8] [--ev <exposure>]\n"
-           "        [--stage <number>] [--entrance <number>] [--player <name>]\n"
+           "        [--stage <number>] [--entrance <number>] [--player <name>] [--detail 1|0.8|0.5|full]\n"
            "capgras [--game <game folder>] --model <PACK> [--motion <name or number>] [--place <x>,[<y>],<z>[,<left>,<up>]]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
-           "The third loads maps, one after the other, says what is in them and ends. The fourth draws one, without the\n"
-           "sky yet: W, A, S, D and the arrows or a pad fly through it, Shift is faster, 1 to 6 show the parts of the\n"
-           "G-buffer, 7 what the map's lamps and the sun light, 8 that as the game shows it, 0 a lamp of ours. Sun, shadows\n"
-           "and exposure are those of the map's stage, unless --stage names another or --ev says how bright. The fifth draws\n"
+           "The third loads maps, one after the other, says what is in them and ends. The fourth draws one: W, A, S, D and\n"
+           "the arrows or a pad fly through it, Shift is faster, 1 to 6 show the parts of the G-buffer, 7 what the map's\n"
+           "lamps and the sun light, 8 that as the game shows it, 0 a lamp of ours. Sky, sun, shadows and exposure are those\n"
+           "of the map's stage, unless --stage names another or --ev says how bright. --detail is the game's own option: how\n"
+           "large a mesh has to be on the screen for its finer levels of detail; full has nothing but the finest. The fifth draws\n"
            "a character (snow/chara/nier010), which stands in the map if there is a --view as well, on its floor when --place\n"
            "leaves the height out; the space bar takes its next motion. --entrance brings the player into the map, at that\n"
            "point of the map's script (1 is where most are entered): nierB, or the --player nierT, nierY, nierF or kaineE.\n"
@@ -287,6 +288,13 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--stage")
     {
         m_Stage = static_cast<StageId>(strtoul(Value, nullptr, kDecimal));
+    }
+    else if (Name == "--detail")
+    {
+        m_Detail.m_bEnabled = strcmp(Value, "full") != 0;
+        m_Detail.m_Scale = m_Detail.m_bEnabled ? strtof(Value, nullptr) : 1.0f;
+
+        return m_Detail.m_Scale > 0.0f;
     }
     else if (Name == "--first")
     {
