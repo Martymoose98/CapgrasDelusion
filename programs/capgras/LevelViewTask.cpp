@@ -19,6 +19,7 @@
 #include "game/CSnowCamera.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
+#include "game/GameProgress.h"
 #include "game/GameWindows.h"
 #include "game/InputManager.h"
 #include "game/PhysicsBoneManager.h"
@@ -26,6 +27,7 @@
 #include "game/RadioWindow.h"
 #include "game/ScreenFade.h"
 #include "game/SnowEffectMan.h"
+#include "game/WeaponMan.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gi/GiManager.h"
 #include "libtp/gx/GxCentral.h"
@@ -450,6 +452,8 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
                 snow::PlayableManager::GetInstance().Choose(m_ModelChoice.m_Player, 0);
             }
 
+            GameSaveData& Data = GameProgress::GetInstance().GetData();
+            Data.m_Weapon = m_ModelChoice.m_Weapon.value_or(Data.m_Weapon);
             snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
 
             if (m_ModelChoice.m_bRunsScript)
@@ -505,6 +509,12 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
         CreateModel();
         m_bIsCollected = true;
+
+        if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+            pPlayer != nullptr && m_ModelChoice.m_bDrawsWeapon)
+        {
+            pPlayer->SetWeaponInHand(true);
+        }
 
         if (m_Radio)
         {
@@ -638,7 +648,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     {
         const auto* const pWithModel = dynamic_cast<const CActorModelBase*>(pActor);
 
-        if (pWithModel != nullptr && pWithModel->GetMesh() != nullptr)
+        if (pWithModel != nullptr && pWithModel->IsShown() && pWithModel->GetMesh() != nullptr)
         {
             Meshes.push_back(pWithModel->GetMesh());
         }
@@ -646,6 +656,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 
     CGameTask::GetInstance().Draw();
     AddActor(snow::PlayableManager::GetInstance().GetPlayer());
+    AddActor(WeaponMan::GetInstance().GetCurrent());
 
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
     {
