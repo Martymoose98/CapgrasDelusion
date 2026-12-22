@@ -16,6 +16,7 @@
 #include "game/CSaveDataMan.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/CameraShaker.h"
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
@@ -57,6 +58,7 @@ static bool AreFilesLoading(void)
 {
     return StageEnvironmentManager::GetInstance().IsLoading() || snow::WindAreaSettingMan::GetInstance().IsLoading() ||
            snow::app_physics_bone_manager::GetInstance().IsLoading() || CSnowCamera::GetInstance().AreFilesLoading() ||
+           camera_shaker::GetInstance().AreFilesLoading() ||
            WeaponMan::GetInstance().AreFilesLoading() || FlagPoints::GetInstance().IsLoading();
 }
 
@@ -100,6 +102,7 @@ void CGameTask::Update(float DeltaSeconds)
             snow::PlayableManager::GetInstance().LoadFiles();
             snow::GameDifficult::GetInstance().LoadFiles();
             CSnowCamera::GetInstance().LoadFiles();
+            camera_shaker::GetInstance().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
             FlagPoints::GetInstance().LoadFiles();
@@ -421,6 +424,7 @@ void CGameTask::ReleaseMap(void)
     snow::HitStop::GetInstance().Clear();
     snow::BattleStatus::GetInstance().Clear();
     LevelCameras::GetInstance().Unload();
+    CameraManager::GetInstance().GetShakes().StopAll(); // in 0x140346320 (read); that it is called here is inferred
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     CollisionWorld::GetInstance().RemoveAll();

@@ -714,6 +714,10 @@ add_library(game STATIC
     src/game/CTalkWindow.h
     src/game/CTitleTask.cpp
     src/game/CTitleTask.h
+    src/game/CameraShaker.cpp
+    src/game/CameraShaker.h
+    src/game/CameraShakes.cpp
+    src/game/CameraShakes.h
     src/game/CameraStatus.h
     src/game/CaptionTexts.cpp
     src/game/CaptionTexts.h
@@ -865,6 +869,8 @@ add_library(game STATIC
     src/game/ScriptState.h
     src/game/ScriptTable.cpp
     src/game/ScriptTable.h
+    src/game/Shake.cpp
+    src/game/Shake.h
     src/game/SnowBonePhysicsBinder.cpp
     src/game/SnowBonePhysicsBinder.h
     src/game/SkipMan.cpp
