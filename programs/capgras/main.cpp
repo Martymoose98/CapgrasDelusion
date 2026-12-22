@@ -1,6 +1,6 @@
 /**
- * @brief capgras: the reconstruction of the game's own program. It starts and boots as retail does (WinMain, 0x1400B1310, read)
- * and, until there is a renderer to show the game, shows textures.
+ * @brief capgras: the reconstruction of the game's own program. It starts and boots as retail does (WinMain, 0x1400B1310, read) and
+ * comes to the title screen. On request it shows textures instead.
  */
 #include <cfloat>
 #include <cstdlib>
@@ -12,9 +12,12 @@
 #include <timeapi.h>
 
 #include "Capture.h"
+#include "Options.h"
 #include "TextureViewTask.h"
 #include "capgras/Log.h"
 #include "game/GameApplication.h"
+#include "game/InputManager.h"
+#include "game/TitleScreen.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -22,92 +25,46 @@
 static constexpr int32_t kExitFailure = 1;
 static constexpr int32_t kExitUsage = 2;
 static constexpr UINT kTimerPeriodMs = 1;
-static constexpr int32_t kViewWidth = 1280;
-static constexpr int32_t kViewHeight = 720;
 static constexpr int32_t kViewPriority = 122;       // that of TaskAppRender, whose place it takes
-static constexpr uint64_t kFramesBeforeCapture = 3; // a frame is shown one frame after it was recorded
+static constexpr uint64_t kKeyFrames = 8;           // how long a scripted key is held
 static constexpr const char* kDlcFolder = "dlc/dlc01/";
 
-/** @brief The command line. Ours: retail takes none. */
-struct Options
+/** @brief Retail's own size, 1920 x 1080, or the largest one below it that leaves the window's frame on the screen. Ours. */
+static void ChooseWindowSize(tp::fwk::Win32::LaunchParams& Params)
 {
-    std::string m_GameFolder; // empty, or ending in a slash; empty is retail's way, the working folder
-    std::string m_PackName;
-    std::string m_TextureName;
-    std::string m_CapturePath;
-    uint64_t m_FrameCount = 0; // 0: until the window is closed
-    bool m_bDebugLayer = false;
-    bool m_bTakeFocus = true;
-};
+    static constexpr SIZE kSmallerSizes[] = { { 1600, 900 }, { 1280, 720 } };
 
-static bool ParseOptions(int32_t Count, char** Arguments, Options& Result)
-{
-    for (int32_t Index = 1; Index < Count; ++Index)
+    RECT WorkArea = {};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &WorkArea, 0);
+
+    const auto Fits = [&WorkArea](int32_t Width, int32_t Height)
+    { return Width < WorkArea.right - WorkArea.left && Height + GetSystemMetrics(SM_CYCAPTION) < WorkArea.bottom - WorkArea.top; };
+
+    for (const SIZE& Size : kSmallerSizes)
     {
-        const std::string Name = Arguments[Index];
-
-        if (Name == "--d3d-debug")
+        if (!Fits(Params.m_WindowWidth, Params.m_WindowHeight))
         {
-            Result.m_bDebugLayer = true;
-            continue;
-        }
-
-        if (Name == "--no-focus")
-        {
-            Result.m_bTakeFocus = false;
-            continue;
-        }
-
-        if (Index + 1 >= Count)
-        {
-            return false;
-        }
-
-        const char* Value = Arguments[++Index];
-
-        if (Name == "--game")
-        {
-            Result.m_GameFolder = std::string(Value) + "/";
-        }
-        else if (Name == "--texture")
-        {
-            Result.m_PackName = Value;
-        }
-        else if (Name == "--first")
-        {
-            Result.m_TextureName = Value;
-        }
-        else if (Name == "--frames")
-        {
-            Result.m_FrameCount = strtoull(Value, nullptr, 10);
-        }
-        else if (Name == "--capture")
-        {
-            Result.m_CapturePath = Value;
-        }
-        else
-        {
-            return false;
+            Params.m_WindowWidth = Size.cx;
+            Params.m_WindowHeight = Size.cy;
         }
     }
-
-    return true;
 }
 
 /**
- * @brief The game's application with the texture view in the place of the renderer. Ours.
+ * @brief The game's application with the title screen, or the texture view, in the place of the scenes that follow the boot. Ours.
  */
-class ViewerApplication final : public GameApplication
+class CapgrasApplication final : public GameApplication
 {
 public:
-    explicit ViewerApplication(const Options& Chosen)
-        : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this)
+    explicit CapgrasApplication(const Options& Chosen)
+        : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this),
+          m_Title(InputManager::GetInstance(), Chosen.m_StartMode, Chosen.m_Language)
     {
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
     }
 
-    bool HasFailed(void) const noexcept { return m_bCaptureFailed || m_View.HasFailed(); }
+    bool HasFailed(void) const noexcept { return m_bCaptureFailed || m_View.HasFailed() || m_Title.HasFailed(); }
 
 protected:
     bool OnInitialize(tp::fwk::Win32::LaunchParams& Params) override
@@ -117,9 +74,16 @@ protected:
             return false;
         }
 
-        Params.m_WindowWidth = kViewWidth;
-        Params.m_WindowHeight = kViewHeight;
-        AddMessageHook(&m_View);
+        ChooseWindowSize(Params);
+
+        if (m_Options.m_bShowsTextures)
+        {
+            AddMessageHook(&m_View);
+        }
+        else
+        {
+            AddMessageHook(&InputManager::GetInstance());
+        }
 
         return true;
     }
@@ -146,14 +110,43 @@ protected:
     void AddRenderTask(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Resident) override
     {
         m_View.SetResidentPack(Resident);
-        tp::fwk::GameLoopTaskManager::GetInstance().Add(m_View, kViewPriority, true, tp::fwk::GameLoopTask::Group::Game);
+        tp::fwk::GameLoopTask& Shown = m_Options.m_bShowsTextures ? static_cast<tp::fwk::GameLoopTask&>(m_View) : m_Title;
+        tp::fwk::GameLoopTaskManager::GetInstance().Add(Shown, kViewPriority, true, tp::fwk::GameLoopTask::Group::Game);
+    }
+
+    /** @brief The keys of the command line, if there are any: they count without the focus, so that tests need not take it. */
+    void UpdateInput(float DeltaSeconds) override
+    {
+        if (m_Options.m_Keys.empty())
+        {
+            GameApplication::UpdateInput(DeltaSeconds);
+            return;
+        }
+
+        const uint64_t Frame = m_Title.GetDrawnFrames();
+        tp::hid::Keyboard::KeySet Keys;
+
+        for (const KeyPress& Press : m_Options.m_Keys)
+        {
+            const bool IsDown = Frame >= Press.m_Frame && Frame < Press.m_Frame + kKeyFrames;
+            Keys.set(static_cast<size_t>(Press.m_Key), Keys.test(static_cast<size_t>(Press.m_Key)) || IsDown);
+        }
+
+        InputManager::GetInstance().Update(Keys, tp::hid::MouseRawState(), {}, true);
     }
 
     void OnFrameRendered(void) override
     {
-        const uint64_t DrawnFrames = m_View.GetDrawnFrames();
+        const uint64_t DrawnFrames = m_View.GetDrawnFrames() + m_Title.GetDrawnFrames();
+        const TitleMenuRootSequence* Menu = m_Title.GetMenu();
 
-        if (!m_Options.m_CapturePath.empty() && DrawnFrames == kFramesBeforeCapture)
+        if (m_Title.HasFailed() || (Menu != nullptr && (Menu->IsQuitRequested() || Menu->IsDone())))
+        {
+            capgras::Log(m_Title.HasFailed() ? "there is no title screen" : "the title is over; the game behind it is not built yet");
+            RequestClose();
+        }
+
+        if (!m_Options.m_CapturePath.empty() && DrawnFrames == m_Options.m_CaptureFrame)
         {
             tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
             m_bCaptureFailed = !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), m_Options.m_CapturePath.c_str());
@@ -168,6 +161,7 @@ protected:
 private:
     Options m_Options;
     TextureViewTask m_View;
+    TitleScreen m_Title;
     bool m_bCaptureFailed = false;
 };
 
@@ -191,12 +185,9 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
     AttachToConsole();
     Options Chosen;
 
-    if (!ParseOptions(__argc, __argv, Chosen))
+    if (!Chosen.Parse(__argc, __argv))
     {
-        capgras::Log("capgras [--game <game folder>] [--texture <PACK>] [--first <texture>] [--no-focus]\n"
-                     "        [--frames <count>] [--capture <out.bmp>] [--d3d-debug]\n"
-                     "Without --texture it shows the textures the game's own boot loads.\n"
-                     "Arrows choose a texture, Enter shows it alone or all of them, Escape closes the window.");
+        capgras::Log("%s", Options::GetUsage());
         return kExitUsage;
     }
 
@@ -204,7 +195,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
     Params.m_hInstance = hInstance;
     Params.m_ShowCommand = Chosen.m_bTakeFocus ? ShowCommand : SW_SHOWNOACTIVATE;
 
-    const auto Application = std::make_unique<ViewerApplication>(Chosen);
+    const auto Application = std::make_unique<CapgrasApplication>(Chosen);
 
     timeBeginPeriod(kTimerPeriodMs);
     const int32_t Result = Application->Run(Params);

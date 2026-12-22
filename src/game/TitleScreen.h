@@ -1,0 +1,64 @@
+#pragma once
+
+#include <map>
+#include <memory>
+#include <string>
+
+#include "game/InputManager.h"
+#include "game/TitleMenu.h"
+#include "libtp/fwk/GameLoopTask.h"
+#include "libtp/fwk/tanda/RenderProcessDefault.h"
+#include "libtp/res/ResourcePack.h"
+#include "libtp/tanda/Node.h"
+
+/**
+ * @brief The title on the screen: loads its files, gives the menu its input, moves the compositions and draws them. Ours: it stands
+ * for retail's menu manager, UIUpdateTask, UIDrawTask and PassTanda, as far as the title needs them.
+ */
+class TitleScreen final : public tp::fwk::GameLoopTask, public TitleMenuView
+{
+public:
+    /** @brief The size every composition of the UI is made for. */
+    static constexpr tp::tanda::Vector2 kCanvasSize = { 1920.0f, 1080.0f };
+
+    TitleScreen(const InputManager& Input, TitleMenuRootSequence::StartMode Mode, TextLanguage Language);
+
+    bool HasFailed(void) const noexcept { return m_bFailed; }
+
+    /** @brief Null until the files are there. */
+    const TitleMenuRootSequence* GetMenu(void) const noexcept { return m_Menu.get(); }
+
+    /** @brief How many frames have been recorded with the title in them. */
+    uint64_t GetDrawnFrames(void) const noexcept { return m_DrawnFrames; }
+
+    bool OnInitialize(State Next) override;
+    bool OnFinalize(void) override;
+    void OnUpdate(const tp::fwk::FrameInfo& Frame) override;
+    void OnDrawUpdate(const tp::fwk::FrameInfo& Frame) override;
+
+    void PlayMarker(TitleNode Node, TitleMarker Marker, bool IsForced) override;
+    bool IsAtMarker(TitleNode Node, TitleMarker Marker) const override;
+    void SetLayerVisible(TitleNode Node, const char* Layer, bool IsVisible) override;
+    int32_t FindButtonAt(float X, float Y) const override;
+
+private:
+    static constexpr size_t kFramesInFlight = 2; // one is recorded while the other is replayed
+
+    bool FailWith(const std::string& Reason);
+    bool CreateNodes(void);
+
+    /** @brief The composition node a TitleNode stands for; null when the file has none. */
+    tp::tanda::CompositionNode* FindNode(TitleNode Node) const;
+
+    const InputManager& m_Input;
+    TitleMenuRootSequence::StartMode m_StartMode;
+    TextLanguage m_Language;
+    std::map<std::string, tp::fnd::SharedHandle<tp::res::ResourcePack>> m_Packs;
+    std::map<std::string, std::unique_ptr<tp::tanda::CompositionNode>> m_Roots; // by PACK
+    std::map<TitleNode, tp::tanda::CompositionNode*> m_Nodes;
+    std::unique_ptr<TitleMenuRootSequence> m_Menu;
+    tp::fwk::tanda::RenderProcessDefault m_Renderer;
+    tp::rhi::RefPtr<tp::rhi::CommandList> m_Lists[kFramesInFlight];
+    uint64_t m_DrawnFrames = 0;
+    bool m_bFailed = false;
+};

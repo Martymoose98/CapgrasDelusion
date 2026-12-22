@@ -1,0 +1,81 @@
+# 2D compositions: .tanda (tpTandaParam)
+
+The whole user interface is made of these: compositions of layers whose properties change over time, in the manner of After Effects.
+146 files under `ui/` (census). In C++: `src/libtp/tanda/TandaParam.h` (the file), `Node.h` (the playback),
+`src/libtp/fwk/tanda/RenderProcessDefault.h` (the drawing). Status: **sprites, shapes, compositions, markers and tracks are decoded**
+(measured on `title_menu`, `logo` and `filter`, read in the functions named below); texts and effects in part, masks not.
+
+A PACK holds one `.tanda` file, often the `.rtex` atlas its sprites are cut from, and nothing says so but the names: a sprite carries
+the file name of its texture. All pointers are relative to their own address; "table" is `u32 count, rel -> first`.
+
+## Payload
+
+```
++0x00 table -> compositions (36 bytes)      +0x08 table -> sprites (48 bytes)
+
+composition: u32 hash, rel name | float start, float end | u16 width, height | table -> markers | table -> rel -> layers
+marker (20): u32 hash, rel name | u32 hash, rel name of the marker that follows | float time
+sprite (48): u32 hash, rel name | u32 hash, rel name of the texture file | float u0, v0, u1, v1 | u32[3] 0 | u16 width, height
+```
+
+Layer (48 bytes, then what it shows). The first layer of a composition is the topmost.
+
+```
++0x00 u32       kind: 1 sprite, 3 text, 4 composition, 5 shape
++0x04 u32, rel  name
++0x0C u32, rel  name of the layer it moves with (hash 0: none)
++0x14 float[2]  it exists between these two times of its composition
++0x1C u16[2]    width, height
++0x20 u8        blend mode: 4 multiply; 9, 12, 14 add; 26 subtract; anything else normal (0x1400643E0). 32 makes a mask of it
++0x24 rel       properties
++0x28 table     -> rel -> effects, each starting with its kind
++0x30           sprite and composition: u32 hash, rel name in this file
+                shape: u32 kind, table -> outlines, table -> outline colours, table -> outline widths, table -> fill colours
+```
+
+Properties (60 bytes): a `u32`, then seven tables of keys: anchor, position, position x, position y (these two when "position" is empty),
+scale, rotation in radians, opacity from 0 to 1 (0x1408DEAE0 and the five functions from 0x1408DEE40 on).
+
+```
+number key (20): float time, value, control before, control after | u8 interpolation
+pair key   (32): float time, float[2] value, float[2] control before, float[2] control after | u8 interpolation
+colour key (20): float time, float[3] value | u8 interpolation
+outline key(24): float time, table -> float[2] corners
+```
+
+Interpolation 0 and 3 hold the value until the next key, 1 is a straight line, 2 a cubic Bezier curve whose inner points are this key's
+"control after" and the next one's "control before" (0x140064130, 0x1408DEB60). Colours only hold or go straight (0x140063F30).
+
+## Playback
+
+- An instance of a composition is a `CompositionNode` with its own time (0x1407F2030). Without a marker it repeats from start to end.
+- `PlayMarker` (0x1407F1BE0) sets the time to the marker's, unless that marker is playing already and the call does not force it.
+- When the time reaches the next marker, the marker named as follower takes over; if that is the same marker, the stretch starts again. So
+  `open` leads to `show`, and `select` pulses for as long as nobody asks for something else.
+- Per frame (0x140838720): times, then properties, then which layers show, then positions.
+  - Shown: switched on, inside its two times, opacity above 0, scale not 0 (0x14083AD20). The opacity is multiplied with that of the
+    composition around it, not with that of the layer it moves with.
+  - Position (0x14083AE20): `parent * translate(position) * rotate * scale * translate(-anchor)`.
+
+## Drawing
+
+`tp::fwk::tanda::RenderProcessDefault` (0x140D4EBF0) writes four vertices of 72 bytes per picture (0x140065680) and joins neighbours with
+the same texture and blending into one draw. The four shaders are in the PACK `system/graphic/libtp/tanda_shader`; ours uses the player's
+copies. What they do was read in their bytecode:
+
+- `tanda_2d_vv` applies a matrix and passes everything on.
+- `tanda_simple_2d_p`: texture times vertex colour, nothing where alpha is 0. For pictures without effects.
+- `tanda_2d_p` takes flags from the vertex: 2 the vertex colour instead of the texture's, 4 hue, saturation and lightness, 0x20 and 0x40
+  masks, 0x20000 to 0x200000 distance fields for texts, their outlines and glows.
+
+Colours are linear: the UI is drawn into a linear picture, which PassOETF encodes at the end (inferred from the order of the passes and
+the sRGB formats of the atlases). Ours draws through an sRGB view of the back buffer.
+
+## Open
+
+- Layers of kind 2, the `u32` before the properties, the three `u32` in a sprite.
+- The effects' records. The functions that look for them (0x14083A1D0, 0x14083A580 to 0x14083AA80) know a fill colour, a gradient, hue
+  and saturation, and two that only texts and outlined pictures get, a glow and a shadow (0x140059860, read). Which number is which was
+  not settled. `title_menu` has one, of kind 3, on the picture a button shows when it is pressed; it seems to be one of the last two,
+  which would change nothing there (inferred).
+- Text layers: their font and size. See [audio_movies_text.md](audio_movies_text.md) for the fonts and the texts.

@@ -20,6 +20,7 @@
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/gx/TexHead.h"
 #include "libtp/res/ResourcePack.h"
+#include "libtp/tanda/Node.h"
 #include "libtp/xon/Bxon.h"
 
 static int32_t s_Failures = 0;
@@ -247,6 +248,109 @@ static void TestTaskManager(void)
     Record.clear();
     CHECK(Manager.Finalize(1000));
     CHECK(Record == "-s-l-h-n-p"); // the higher group first
+}
+
+/** @brief Makes a relative pointer reach Target. */
+template <typename T>
+static void SetRelPtr(tp::fnd::RelPtr<T>& Pointer, const void* Target)
+{
+    const int32_t Offset = static_cast<int32_t>(static_cast<const uint8_t*>(Target) - reinterpret_cast<const uint8_t*>(&Pointer));
+    memcpy(static_cast<void*>(&Pointer), &Offset, sizeof(Offset));
+}
+
+static bool IsNear(float Value, float Expected)
+{
+    static constexpr float kTolerance = 0.0001f;
+
+    return Value > Expected - kTolerance && Value < Expected + kTolerance;
+}
+
+static void TestTandaTracks(void)
+{
+    using tp::tanda::Interpolation;
+
+    // Held for a second, then a line, then a curve that starts and ends flat, then nothing more.
+    struct
+    {
+        tp::tanda::Table<tp::tanda::ScalarKey> m_Track;
+        tp::tanda::ScalarKey m_Keys[4] = {
+            { 1.0f, 10.0f, 10.0f, 10.0f, Interpolation::Hold, {} },
+            { 2.0f, 20.0f, 20.0f, 20.0f, Interpolation::Linear, {} },
+            { 3.0f, 0.0f, 0.0f, 0.0f, Interpolation::Bezier, {} },
+            { 4.0f, 8.0f, 8.0f, 8.0f, Interpolation::Hold, {} },
+        };
+    } Image;
+
+    Image.m_Track.m_Count = 4;
+    SetRelPtr(Image.m_Track.m_First, Image.m_Keys);
+
+    CHECK(tp::tanda::Evaluate(Image.m_Track, 0.0f) == 10.0f); // before the first key
+    CHECK(tp::tanda::Evaluate(Image.m_Track, 1.9f) == 10.0f);
+    CHECK(IsNear(tp::tanda::Evaluate(Image.m_Track, 2.25f), 15.0f));
+    CHECK(tp::tanda::Evaluate(Image.m_Track, 9.0f) == 8.0f); // after the last
+
+    // Controls on the ends make a straight line, as in retail; others bend it.
+    CHECK(IsNear(tp::tanda::Evaluate(Image.m_Track, 3.25f), 2.0f));
+    Image.m_Keys[2].m_ControlOut = 4.0f;
+    CHECK(IsNear(tp::tanda::Evaluate(Image.m_Track, 3.5f), 0.375f * 4.0f + 0.375f * 8.0f + 0.125f * 8.0f));
+
+    Image.m_Track.m_Count = 0;
+    CHECK(tp::tanda::Evaluate(Image.m_Track, 1.0f) == 0.0f);
+}
+
+/** @brief A composition like the title's: "open" leads to "show", which repeats, and "close" to a marker that does not exist. */
+static void TestTandaMarkers(void)
+{
+    static constexpr char kNames[4][8] = { "open", "show", "close", "gone" };
+
+    struct
+    {
+        tp::tanda::Composition m_Scene;
+        tp::tanda::Marker m_Markers[3];
+        char m_Names[4][8];
+    } Image = {};
+
+    memcpy(Image.m_Names, kNames, sizeof(kNames));
+
+    static constexpr float kTimes[] = { 0.0f, 2.0f, 2.5f };
+    static constexpr size_t kFollowers[] = { 1, 1, 3 };
+
+    for (size_t Index = 0; Index < std::size(kTimes); ++Index)
+    {
+        tp::tanda::Marker& Moment = Image.m_Markers[Index];
+        Moment.m_Name.m_Hash = tp::fnd::HashText(kNames[Index]);
+        Moment.m_NextName.m_Hash = tp::fnd::HashText(kNames[kFollowers[Index]]);
+        Moment.m_Time = kTimes[Index];
+        SetRelPtr(Moment.m_Name.m_Text, Image.m_Names[Index]);
+        SetRelPtr(Moment.m_NextName.m_Text, Image.m_Names[kFollowers[Index]]);
+    }
+
+    Image.m_Scene.m_End = 3.0f;
+    Image.m_Scene.m_Markers.m_Count = static_cast<uint32_t>(std::size(kTimes));
+    SetRelPtr(Image.m_Scene.m_Markers.m_First, Image.m_Markers);
+
+    const tp::tanda::ResTanda Document;
+    const tp::res::ResourcePack Pack(tp::fnd::HashTextPtr("test"));
+    tp::tanda::CompositionNode Node(nullptr, nullptr, Image.m_Scene, Document, Pack);
+
+    Node.Update(3.5f); // no marker: from the end back to the start
+    CHECK(Node.GetTime() == 0.0f && !Node.IsAtMarker("open"));
+
+    CHECK(Node.PlayMarker("open") && !Node.PlayMarker("nothing"));
+    Node.Update(1.0f);
+    CHECK(Node.PlayMarker("open") && Node.GetTime() == 1.0f); // asked for again, it goes on
+    CHECK(Node.PlayMarker("open", true) && Node.GetTime() == 0.0f);
+
+    Node.Update(2.25f);
+    CHECK(Node.IsAtMarker("show") && Node.GetTime() == 2.0f);
+    Node.Update(0.25f);
+    CHECK(Node.GetTime() == 2.25f);
+    Node.Update(0.25f);
+    CHECK(Node.IsAtMarker("show") && Node.GetTime() == 2.0f); // it repeats
+
+    CHECK(Node.PlayMarker("close"));
+    Node.Update(1.0f);
+    CHECK(Node.IsAtMarker("close") && Node.GetTime() == 3.0f); // nothing follows: it stays at the end
 }
 
 static void TestZstdVersion(void)
@@ -660,6 +764,8 @@ int main(void)
     TestPack();
     TestTexHead();
     TestTaskManager();
+    TestTandaTracks();
+    TestTandaMarkers();
     TestTitleLogos();
     TestTitleFlow();
     TestTitleWindows();

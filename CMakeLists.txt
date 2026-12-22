@@ -50,10 +50,14 @@ add_library(libtp STATIC
     src/libtp/fwk/Scene.h
     src/libtp/fwk/Win32Application.cpp
     src/libtp/fwk/Win32Application.h
+    src/libtp/fwk/tanda/RenderProcessDefault.cpp
+    src/libtp/fwk/tanda/RenderProcessDefault.h
     src/libtp/gx/GxCentral.cpp
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
     src/libtp/gx/GxRenderSystem.h
+    src/libtp/gx/ResShader.cpp
+    src/libtp/gx/ResShader.h
     src/libtp/gx/ResTexture.cpp
     src/libtp/gx/ResTexture.h
     src/libtp/gx/TexHead.cpp
@@ -92,6 +96,12 @@ add_library(libtp STATIC
     src/libtp/rhi/StateCache.h
     src/libtp/rhi/Swapchain.cpp
     src/libtp/rhi/Swapchain.h
+    src/libtp/tanda/Node.cpp
+    src/libtp/tanda/Node.h
+    src/libtp/tanda/ResTanda.cpp
+    src/libtp/tanda/ResTanda.h
+    src/libtp/tanda/TandaParam.cpp
+    src/libtp/tanda/TandaParam.h
     src/libtp/thread/Thread.cpp
     src/libtp/thread/Thread.h
     src/libtp/xon/Bxon.h
@@ -111,7 +121,9 @@ add_library(game STATIC
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TitleMenu.cpp
-    src/game/TitleMenu.h)
+    src/game/TitleMenu.h
+    src/game/TitleScreen.cpp
+    src/game/TitleScreen.h)
 target_link_libraries(game PUBLIC libtp PRIVATE capgras_options)
 
 add_executable(capgras_files
@@ -126,6 +138,8 @@ add_executable(capgras WIN32
     programs/capgras/Capture.cpp
     programs/capgras/Capture.h
     programs/capgras/main.cpp
+    programs/capgras/Options.cpp
+    programs/capgras/Options.h
     programs/capgras/TextureViewTask.cpp
     programs/capgras/TextureViewTask.h)
 target_link_libraries(capgras PRIVATE game capgras_options d3dcompiler winmm)

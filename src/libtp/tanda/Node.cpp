@@ -1,0 +1,396 @@
+#include "libtp/tanda/Node.h"
+
+#include <cmath>
+
+#include "capgras/Log.h"
+#include "libtp/gx/ResTexture.h"
+
+namespace tp::tanda
+{
+
+static constexpr uint32_t kMaxDepth = 16; // ours: a composition that shows itself would never end
+
+/** @brief A glow or a shadow (inferred from the bit it sets, 0x14083AA80), which 0x140059860 does not ask for with pictures (read). */
+static constexpr uint32_t kTextOnlyEffect_maybe = 3;
+
+Vector2 Affine::Apply(const Vector2& Point) const noexcept
+{
+    return { m_Rows[0][0] * Point.m_X + m_Rows[0][1] * Point.m_Y + m_Rows[0][2],
+             m_Rows[1][0] * Point.m_X + m_Rows[1][1] * Point.m_Y + m_Rows[1][2] };
+}
+
+Affine Affine::operator*(const Affine& Inner) const noexcept
+{
+    Affine Result;
+
+    for (size_t Row = 0; Row < std::size(m_Rows); ++Row)
+    {
+        const float(&Outer)[3] = m_Rows[Row];
+
+        for (size_t Column = 0; Column < std::size(Outer); ++Column)
+        {
+            Result.m_Rows[Row][Column] = Outer[0] * Inner.m_Rows[0][Column] + Outer[1] * Inner.m_Rows[1][Column];
+        }
+
+        Result.m_Rows[Row][2] += Outer[2];
+    }
+
+    return Result;
+}
+
+// ---- NodeBase ------------------------------------------------------------------------------------------------------
+
+void NodeBase::Evaluate(float OwnerTime, float OwnerOpacity, bool OwnerDrawn) noexcept
+{
+    if (m_pLayer != nullptr)
+    {
+        const Transform& Properties = *m_pLayer->m_Transform.Get();
+        m_Anchor = tanda::Evaluate(Properties.m_Anchor, OwnerTime);
+        m_Scale = tanda::Evaluate(Properties.m_Scale, OwnerTime);
+        m_Rotation = tanda::Evaluate(Properties.m_Rotation, OwnerTime);
+        m_Opacity = tanda::Evaluate(Properties.m_Opacity, OwnerTime);
+        m_Position = Properties.m_Position.m_Count > 0 ? tanda::Evaluate(Properties.m_Position, OwnerTime)
+                                                       : Vector2{ tanda::Evaluate(Properties.m_PositionX, OwnerTime),
+                                                                  tanda::Evaluate(Properties.m_PositionY, OwnerTime) };
+    }
+
+    const bool IsInTime = m_pLayer == nullptr || (OwnerTime >= m_pLayer->m_Start && OwnerTime <= m_pLayer->m_End);
+    m_WorldOpacity = OwnerOpacity * m_Opacity;
+    m_bDrawn = OwnerDrawn && m_bVisible && IsInTime && m_WorldOpacity > 0.0f && m_Scale.m_X != 0.0f && m_Scale.m_Y != 0.0f;
+}
+
+void NodeBase::ComputeWorld(const Affine& Parent) noexcept
+{
+    const float Cosine = std::cos(m_Rotation);
+    const float Sine = std::sin(m_Rotation);
+
+    Affine Local;
+    Local.m_Rows[0][0] = m_Scale.m_X * Cosine;
+    Local.m_Rows[0][1] = -m_Scale.m_Y * Sine;
+    Local.m_Rows[1][0] = m_Scale.m_X * Sine;
+    Local.m_Rows[1][1] = m_Scale.m_Y * Cosine;
+
+    // The anchor is the point of the layer that lies at the position.
+    const Vector2 Offset = Local.Apply(m_Anchor);
+    Local.m_Rows[0][2] = m_Position.m_X - Offset.m_X;
+    Local.m_Rows[1][2] = m_Position.m_Y - Offset.m_Y;
+
+    m_World = Parent * Local;
+}
+
+// ---- SpriteNode ----------------------------------------------------------------------------------------------------
+
+Vector2 SpriteNode::GetSize(void) const noexcept
+{
+    return m_pSprite != nullptr ? Vector2{ static_cast<float>(m_pSprite->m_Width), static_cast<float>(m_pSprite->m_Height) } : Vector2();
+}
+
+// ---- ShapeNode -----------------------------------------------------------------------------------------------------
+
+std::span<const float[2]> ShapeNode::GetCorners(void) const noexcept
+{
+    const ShapeSource& Source = GetLayer()->GetSource<ShapeSource>();
+
+    if (Source.m_Path.m_Count != 1 || Source.m_FillColor.m_Count == 0 || Source.m_Path.Get().front().m_Points.m_Count != kCornerCount)
+    {
+        capgras::NotBuilt(0x14005F860, "UI shapes that are not filled quadrilaterals, or that move");
+        return {};
+    }
+
+    return Source.m_Path.Get().front().m_Points.Get();
+}
+
+void ShapeNode::GetFillColor(float (&Color)[3]) const noexcept
+{
+    tanda::Evaluate(GetLayer()->GetSource<ShapeSource>().m_FillColor, GetOwner()->GetTime(), Color);
+}
+
+// ---- CompositionNode -----------------------------------------------------------------------------------------------
+
+static uint32_t GetDepth(const CompositionNode* Node) noexcept
+{
+    uint32_t Depth = 0;
+
+    for (; Node != nullptr; Node = Node->GetOwner())
+    {
+        ++Depth;
+    }
+
+    return Depth;
+}
+
+/** @brief The node for a layer; for a kind or a source that is not known, a plain one that draws nothing. */
+static std::unique_ptr<NodeBase> CreateNode(const Layer& Source, CompositionNode& Owner, const ResTanda& Document,
+                                            const res::ResourcePack& Pack)
+{
+    for (const fnd::RelPtr<uint32_t>& Effect : Source.m_Effects.Get())
+    {
+        if (*Effect.Get() != kTextOnlyEffect_maybe)
+        {
+            capgras::NotBuilt(0x14083A1D0, "the effects of UI layers: fill, gradient, hue and saturation");
+        }
+    }
+
+    switch (Source.m_Type)
+    {
+    case LayerType::Sprite:
+    {
+        const Sprite* Picture = Document.FindSprite(Source.GetSource<NamedSource>().m_Hash);
+        const res::Resource* File = Picture != nullptr ? Pack.Find(Picture->m_TextureName.Get()) : nullptr;
+
+        return std::make_unique<SpriteNode>(&Source, &Owner, Picture, dynamic_cast<const gx::ResTexture*>(File));
+    }
+    case LayerType::Composition:
+    {
+        const Composition* Shown = Document.FindComposition(Source.GetSource<NamedSource>().m_Hash);
+
+        if (Shown != nullptr && GetDepth(&Owner) < kMaxDepth)
+        {
+            return std::make_unique<CompositionNode>(&Source, &Owner, *Shown, Document, Pack);
+        }
+
+        break;
+    }
+    case LayerType::Text:
+        capgras::NotBuilt(0x14083C640, "the UI's real texts, which need its fonts");
+        return std::make_unique<TextNode>(&Source, &Owner);
+    case LayerType::Shape:
+        return std::make_unique<ShapeNode>(&Source, &Owner);
+    default:
+        capgras::Log("%s: a layer of kind %u", Source.m_Name.m_Text.Get(), static_cast<uint32_t>(Source.m_Type));
+        break;
+    }
+
+    return std::make_unique<NodeBase>(&Source, &Owner);
+}
+
+CompositionNode::CompositionNode(const Layer* Source, CompositionNode* Owner, const Composition& Scene, const ResTanda& Document,
+                                 const res::ResourcePack& Pack)
+    : NodeBase(Source, Owner), m_Composition(Scene)
+{
+    for (const fnd::RelPtr<Layer>& Entry : Scene.m_Layers.Get())
+    {
+        m_Children.push_back(CreateNode(*Entry.Get(), *this, Document, Pack));
+    }
+
+    for (const std::unique_ptr<NodeBase>& Child : m_Children)
+    {
+        const uint32_t ParentHash = Child->GetLayer()->m_ParentName.m_Hash;
+        const NodeBase* Parent = this;
+
+        for (const std::unique_ptr<NodeBase>& Other : m_Children)
+        {
+            Parent = ParentHash != 0 && Other != Child && Other->GetNameHash() == ParentHash ? Other.get() : Parent;
+        }
+
+        m_ChildParents.push_back(Parent);
+    }
+}
+
+std::unique_ptr<CompositionNode> CompositionNode::Create(const res::ResourcePack& Pack, const char* FileName, const char* CompositionName)
+{
+    const auto* Document = dynamic_cast<const ResTanda*>(Pack.Find(fnd::HashTextPtr(FileName)));
+    const Composition* Scene = Document != nullptr ? Document->FindComposition(fnd::HashText(CompositionName)) : nullptr;
+
+    if (Scene == nullptr)
+    {
+        capgras::Log("%s: no %s with a composition %s", Pack.GetName().GetText(), FileName, CompositionName);
+        return nullptr;
+    }
+
+    return std::make_unique<CompositionNode>(nullptr, nullptr, *Scene, *Document, Pack);
+}
+
+Vector2 CompositionNode::GetSize(void) const noexcept
+{
+    return { static_cast<float>(m_Composition.m_Width), static_cast<float>(m_Composition.m_Height) };
+}
+
+const Marker* CompositionNode::FindMarker(uint32_t NameHash) const noexcept
+{
+    for (const Marker& Candidate : m_Composition.m_Markers.Get())
+    {
+        if (Candidate.m_Name.m_Hash == NameHash)
+        {
+            return &Candidate;
+        }
+    }
+
+    return nullptr;
+}
+
+void CompositionNode::SetMarker(const Marker& Target, bool Restart) noexcept
+{
+    if (m_pMarker != &Target || Restart)
+    {
+        m_Time = Target.m_Time;
+    }
+
+    m_pMarker = &Target;
+}
+
+bool CompositionNode::PlayMarker(const char* Name, bool Restart)
+{
+    const Marker* Target = FindMarker(fnd::HashText(Name));
+
+    if (Target == nullptr)
+    {
+        return false;
+    }
+
+    SetMarker(*Target, Restart);
+
+    return true;
+}
+
+bool CompositionNode::IsAtMarker(const char* Name) const noexcept
+{
+    return m_pMarker != nullptr && m_pMarker->m_Name.m_Hash == fnd::HashText(Name);
+}
+
+void CompositionNode::Update(float DeltaSeconds)
+{
+    const float Time = m_Time + DeltaSeconds;
+
+    if (m_pMarker == nullptr)
+    {
+        m_Time = Time > m_Composition.m_End ? m_Composition.m_Start : Time;
+        return;
+    }
+
+    // The stretch ends at the first marker that is still to come. Two markers may stand at the same place or out of order, so
+    // retail looks at the times and not at the next entry (0x1407F2030); when it finds another stretch there, that one's start counts.
+    float End = m_Composition.m_End;
+
+    for (const Marker& Other : m_Composition.m_Markers.Get())
+    {
+        if (Other.m_Time > m_pMarker->m_Time)
+        {
+            End = Other.m_Time;
+            break;
+        }
+    }
+
+    if (Time < End)
+    {
+        m_Time = Time;
+        return;
+    }
+
+    const bool HasFollower = m_pMarker->m_NextName.m_Hash != m_pMarker->m_Name.m_Hash && m_pMarker->m_NextName.m_Hash != 0;
+    const Marker* Follower = HasFollower ? FindMarker(m_pMarker->m_NextName.m_Hash) : nullptr;
+
+    if (Follower != nullptr)
+    {
+        SetMarker(*Follower, true);
+    }
+    else
+    {
+        m_Time = HasFollower ? End : m_pMarker->m_Time;
+    }
+}
+
+NodeBase* CompositionNode::Find(const char* LayerName) const noexcept
+{
+    const uint32_t Hash = fnd::HashText(LayerName);
+
+    for (const std::unique_ptr<NodeBase>& Child : m_Children)
+    {
+        if (Child->GetNameHash() == Hash)
+        {
+            return Child.get();
+        }
+    }
+
+    return nullptr;
+}
+
+CompositionNode* CompositionNode::FindComposition(const char* LayerName) const noexcept
+{
+    return dynamic_cast<CompositionNode*>(Find(LayerName));
+}
+
+void CompositionNode::UpdateTree(float DeltaSeconds)
+{
+    Update(DeltaSeconds);
+    UpdateChildren(DeltaSeconds);
+
+    Evaluate(m_Time, 1.0f, true);
+    EvaluateChildren();
+
+    ComputeWorld(Affine());
+    ComputeChildWorlds();
+}
+
+/** @brief 0x140838A40 (read). */
+void CompositionNode::UpdateChildren(float DeltaSeconds)
+{
+    for (const std::unique_ptr<NodeBase>& Child : m_Children)
+    {
+        Child->Update(DeltaSeconds);
+
+        if (auto* Inner = dynamic_cast<CompositionNode*>(Child.get()))
+        {
+            Inner->UpdateChildren(DeltaSeconds);
+        }
+    }
+}
+
+/** @brief 0x140838840 (read): the opacity comes from the composition around, not from the layer a layer moves with. */
+void CompositionNode::EvaluateChildren(void) noexcept
+{
+    for (const std::unique_ptr<NodeBase>& Child : m_Children)
+    {
+        Child->Evaluate(m_Time, GetOpacity(), IsDrawn());
+
+        if (auto* Inner = dynamic_cast<CompositionNode*>(Child.get()))
+        {
+            Inner->EvaluateChildren();
+        }
+    }
+}
+
+/** @brief 0x1408388E0 (read). A layer may stand before the one it moves with, so those that follow no other come first. */
+void CompositionNode::ComputeChildWorlds(void) noexcept
+{
+    std::vector<bool> IsDone(m_Children.size(), false);
+    bool HasProgress = true;
+
+    const auto IsKnown = [this, &IsDone](const NodeBase* Parent)
+    {
+        for (size_t Index = 0; Index < m_Children.size(); ++Index)
+        {
+            if (m_Children[Index].get() == Parent)
+            {
+                return static_cast<bool>(IsDone[Index]);
+            }
+        }
+
+        return true; // the composition itself
+    };
+
+    while (HasProgress)
+    {
+        HasProgress = false;
+
+        for (size_t Index = 0; Index < m_Children.size(); ++Index)
+        {
+            if (!IsDone[Index] && IsKnown(m_ChildParents[Index]))
+            {
+                m_Children[Index]->ComputeWorld(m_ChildParents[Index]->GetWorld());
+                IsDone[Index] = true;
+                HasProgress = true;
+            }
+        }
+    }
+
+    for (const std::unique_ptr<NodeBase>& Child : m_Children)
+    {
+        if (auto* Inner = dynamic_cast<CompositionNode*>(Child.get()))
+        {
+            Inner->ComputeChildWorlds();
+        }
+    }
+}
+
+} // namespace tp::tanda
