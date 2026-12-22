@@ -63,6 +63,35 @@ static constexpr const char* kImpossibleCount = "a data block has an impossible 
 static constexpr const char* kWrongPlace = "a data block's record does not begin where the one before it ends";
 static constexpr const char* kWrongEnd = "a data block does not end where its records do";
 
+template <typename T>
+static const T* AlignPointer(const void* Address, size_t Alignment) noexcept
+{
+    return reinterpret_cast<const T*>((reinterpret_cast<uintptr_t>(Address) + Alignment - 1) / Alignment * Alignment);
+}
+
+RadiosityHeader::GroupLists RadiosityHeader::PixelGroup::GetLists(void) const noexcept
+{
+    const size_t Clusters = m_ClusterCount;
+    GroupLists Lists{};
+    Lists.m_ClusterScales = reinterpret_cast<const uint16_t*>(reinterpret_cast<const uint8_t*>(this) + m_DataOffset);
+    Lists.m_Clusters = AlignPointer<uint32_t>(Lists.m_ClusterScales + Clusters, sizeof(uint32_t));
+    Lists.m_ClustersOfSystem = reinterpret_cast<const uint16_t*>(Lists.m_Clusters + Clusters);
+    Lists.m_Directions = AlignPointer<uint8_t>(Lists.m_ClustersOfSystem + 2 * size_t{ m_SystemCount }, kSimdAlignment);
+    Lists.m_Weights = Lists.m_Directions + Clusters * m_QuadCount;
+    Lists.m_PixelX = AlignPointer<uint16_t>(Lists.m_Weights + (Clusters * m_PixelCount >> m_WeightShift), sizeof(uint32_t));
+    Lists.m_PixelY = Lists.m_PixelX + m_PixelCount;
+    Lists.m_Normals = reinterpret_cast<const uint8_t(*)[4]>(Lists.m_PixelY + m_PixelCount);
+
+    return Lists;
+}
+
+std::span<const uint8_t> RadiosityHeader::GetNeighbours(void) const noexcept
+{
+    const auto Sizes = GetInputSizes();
+
+    return { AlignPointer<uint8_t>(Sizes.data() + Sizes.size(), kSimdAlignment), size_t{ GetQuadsPerRow() } * GetQuadRows() };
+}
+
 static const char* FindRadiosityFault(std::span<const uint8_t> Block) noexcept
 {
     LayoutWalker Walker(Block);
@@ -108,7 +137,8 @@ static const char* FindRadiosityFault(std::span<const uint8_t> Block) noexcept
             return kWrongPlace;
         }
 
-        if (Group.m_SystemCount != Header->m_SystemCount || Group.m_WeightShift > 1)
+        if (Group.m_SystemCount != Header->m_SystemCount || Group.m_WeightShift != 1 || Group.m_ClusterCount % 2 != 0 ||
+            Group.m_CopiedPixelCount != 0 || Group.m_CopiedQuadCount != 0)
         {
             return kImpossibleCount;
         }
@@ -119,8 +149,8 @@ static const char* FindRadiosityFault(std::span<const uint8_t> Block) noexcept
         const auto* ClustersOfSystem = Walker.Array<uint16_t>(Group.m_SystemCount);
         Walker.Array<uint16_t>(Group.m_SystemCount);
         Walker.Align(kSimdAlignment);
-        Walker.Array<uint8_t>((uint64_t{ Group.m_ClusterCount } * Group.m_PixelCount) >> Group.m_WeightShift);
         Walker.Array<uint8_t>(uint64_t{ Group.m_ClusterCount } * Group.m_QuadCount);
+        Walker.Array<uint8_t>((uint64_t{ Group.m_ClusterCount } * Group.m_PixelCount) >> Group.m_WeightShift);
         Walker.Align(sizeof(uint32_t));
         const auto* PixelX = Walker.Array<uint16_t>(Group.m_PixelCount);
         const auto* PixelY = Walker.Array<uint16_t>(Group.m_PixelCount);

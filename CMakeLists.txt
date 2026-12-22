@@ -42,6 +42,8 @@ target_link_libraries(capgras_log PRIVATE capgras_options)
 add_library(enlighten STATIC
     src/enlighten/DirectInputLighting.cpp
     src/enlighten/DirectInputLighting.h
+    src/enlighten/EnvironmentLighting.cpp
+    src/enlighten/EnvironmentLighting.h
     src/enlighten/GeoGuid.h
     src/enlighten/GeoHash.cpp
     src/enlighten/GeoHash.h
@@ -50,6 +52,8 @@ add_library(enlighten STATIC
     src/enlighten/IndirectInputLighting.cpp
     src/enlighten/IndirectInputLighting.h
     src/enlighten/InputLight.h
+    src/enlighten/IrradianceSolver.cpp
+    src/enlighten/IrradianceSolver.h
     src/enlighten/LightEvaluation.cpp
     src/enlighten/LightEvaluation.h
     src/enlighten/LightList.cpp

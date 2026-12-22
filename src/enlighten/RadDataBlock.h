@@ -86,15 +86,29 @@ inline constexpr uint32_t kClusterTreeVersion = 12;
 // The layouts are read from the functions that turn the bytes around, 0x140729A50 to 0x14072B5B0 and 0x1407357A0 to 0x140735990, and
 // measured: every block of every file of the game ends where they say.
 
-/** @brief How the light of the clusters of all systems in reach falls on a lightmap. Kind 1. */
+/** @brief How the light of the clusters of all systems in reach falls on a lightmap. Kind 1. Read in 0x140751FA0. */
 struct RadiosityHeader
 {
+    /** @brief The lists of a group, one behind the other in memory. */
+    struct GroupLists
+    {
+        const uint16_t* m_ClusterScales;    // for each cluster: what the weights of all pixels are multiplied by
+        const uint32_t* m_Clusters;         // which one, among the values of its system; the systems follow each other
+        const uint16_t* m_ClustersOfSystem; // how many of the clusters belong to each system
+        const uint8_t* m_Directions;        // for each square, for each cluster: where its light comes from
+        const uint8_t* m_Weights;           // for each pixel, half a byte for each cluster: the root of its weight
+        const uint16_t* m_PixelX;           // the first pixels are one for each square
+        const uint16_t* m_PixelY;
+        const uint8_t (*m_Normals)[4];      // for each square: the normal of the surface, 0 for -1 and 255 for 1
+    };
+
     /** @brief Pixels of the lightmap that are solved together: they share their list of clusters. */
     struct PixelGroup
     {
         uint16_t m_PixelCount;
         uint16_t m_QuadCount; // squares of 2 by 2 pixels whose own four bytes are stored here; the squares of all groups are all squares
-        uint32_t m_Unknown04; // 0 in all files
+        uint16_t m_CopiedPixelCount; // pixels that get the colour of another one; 0 in all files
+        uint16_t m_CopiedQuadCount;  // squares that get the direction of another one; 0 in all files
         uint16_t m_ClusterCount;
         uint8_t m_WeightShift; // 1: half a byte for every pixel and cluster
         uint8_t m_Unknown0B;   // 0 in all files
@@ -102,6 +116,9 @@ struct RadiosityHeader
         uint16_t m_Unknown0E;  // 0 in all files
         int32_t m_DataOffset;  // from this record
         uint32_t m_Unknown14[3];
+
+        /** @brief For a group without copied pixels. */
+        GroupLists GetLists(void) const noexcept;
     };
 
     uint32_t m_Signature;
@@ -131,6 +148,13 @@ struct RadiosityHeader
     {
         return { reinterpret_cast<const int32_t*>(GetSystems().data() + m_SystemCount), static_cast<size_t>(m_SystemCount) };
     }
+
+    /** @brief The squares of 2 by 2 pixels, row by row. */
+    uint32_t GetQuadsPerRow(void) const noexcept { return m_Width / 2u; }
+    uint32_t GetQuadRows(void) const noexcept { return m_Height / 2u; }
+
+    /** @brief For each square, which of the eight around it belong to the same surface; see DirectionNeighbour. */
+    std::span<const uint8_t> GetNeighbours(void) const noexcept;
 };
 
 static_assert(sizeof(RadiosityHeader) == 32);

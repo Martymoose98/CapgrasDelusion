@@ -3,7 +3,8 @@
 The light that surfaces throw on each other. The game works it out while it runs, with Geomerics' Enlighten under `tp::gi`, from data made
 beforehand: which part of the level sees which. In C++: `src/enlighten/` (`SystemDataBlock.h`, `RadProbeSetCore.h`, `RadDataBlock.h`) and
 `src/libtp/gi/`. Status: **all five kinds are read to their last byte**, every file of the game (measured; `capgras_files verify` repeats
-it). Fields whose meaning is not known are called `m_Unknown..` in the C++. The solver is not built yet.
+it). Fields whose meaning is not known are called `m_Unknown..` in the C++. The solver is built up to the lightmaps; the bounce, the probes
+and their textures are not yet.
 
 | File | In the game | Bytes | What it is | Class (RTTI) |
 |---|---|---|---|---|
@@ -93,33 +94,49 @@ puts the real one there. The blocks follow the header, each on a border of 16.
 
 ### Which clusters light a pixel (type 1)
 
-Pixels are solved in groups, 281,029 of them, the largest of 51,452 pixels. A group has a list of clusters, 16 bits for each of them, and
-then **four bits for each pixel and cluster**: a factor and the weights (inferred).
+Pixels are solved in groups, 281,029 of them, the largest of 51,452 pixels. A group has a list of clusters with a factor for each, and then
+**four bits for each pixel and cluster**: the root of a weight (read in 0x140751FA0).
 
 ```
 header (32):  "GESG", u32 37, s32 groups, s32 systems, u16 width, height, most pixels and most quads of a group, u32 pixels, u32 quads
-group (32):   u16 pixels, u16 quads, u32 0, u16 clusters, u8 shift (1), u8 0, u16 systems, u16 0, s32 offset from here, 12 bytes 0
+group (32):   u16 pixels, u16 quads, u16 copied pixels (0), u16 copied quads (0), u16 clusters, u8 shift (1), u8 0, u16 systems, u16 0,
+              s32 offset from here, 12 bytes 0
 guid of each system, the sky first; s32 length of each one's input lighting
-a byte for each square of 2 by 2 pixels, 0 where there are no pixels
+a byte for each square of 2 by 2 pixels: which of its eight neighbours belong to the same surface (1 left, 2 right, 4 up, 8 down,
+  16 up left, 32 down left, 64 up right, 128 down right)
 for each group:
-  u16 for each cluster, u32 number of each cluster within its system (rising), u16 clusters of each system, u16 for each system
-  (clusters * pixels) >> shift bytes, clusters * quads bytes
-  u16 x of each pixel, u16 y of each pixel, 4 bytes for each quad
+  u16 factor of each cluster, u32 number of each cluster within its system (rising), u16 clusters of each system, u16 for each system
+  (clusters * quads) bytes: where the light of a cluster comes from
+  (clusters * pixels) / 2 bytes: the roots of the weights, the lower half of a byte first
+  u16 x of each pixel, u16 y of each pixel, 4 bytes for each quad: the normal of the surface, 0 for -1 and 255 for 1
 16 bytes 0
 ```
 
-The used pixels come in full squares of 2 by 2 ("quads"), and each belongs to exactly one group (measured, all 154). The input lighting of
-a system has one value for each node of its cluster tree. That of the sky has 2,047: six faces of 16 by 16 with all their smaller sizes, and
-one more (inferred from the number). So a pixel can take one node far away instead of many clusters (inferred).
+A pixel's colour is the sum over the clusters of `light * factor / 65535 * (root / 15)^2`. The used pixels come in full squares of 2 by 2
+("quads"), and each belongs to exactly one group (measured, all 154); a group's first pixels are one for each of its quads. The input
+lighting of a system has one value for each node of its cluster tree, so a pixel can take one node far away instead of many clusters. That
+of the sky has 2,047: six faces of 16 by 16, all their smaller sizes, and one for the whole sky (read in 0x1407397A0). The number of
+clusters of a group is always even; where it would not be, one with the number -1 and the factor 0 is added, for a system that is none
+(measured).
+
+A direction byte stands for one of 256: 0 for none, and 255 points of a Hammersley set on the unit sphere. The table in the program, rounded
+to six decimals, can be worked out to the last bit (measured; `IrradianceSolver.cpp`).
 
 ### What the light falls on (type 4)
 
 ```
-header (0x48): 4 f32 lowest corner, 4 f32 size (inferred), "GEIW", s32 samples, s32 clusters, s32 nodes,
-               s32 offsets of: samples (4 bytes each), clusters (32 each), a byte for each cluster, starts, tree; s32 unknown
+header (0x48): 4 f32 lowest corner, 4 f32 highest corner, "GEIW", s32 samples, s32 clusters, s32 nodes,
+               s32 offsets of: samples, clusters, blocks, starts, tree; s32 unknown
+samples:       four in 16 bytes, u32 each: x, y, z from the cluster's lowest corner (0) to its highest (255); the fourth bytes of the first
+               three are the normal that the four share, 0 for -1 and 254 for 1
+cluster (32):  3 f32 lowest corner, 4 bytes, 3 f32 highest corner, 4 bytes: between these two the normals of its samples lie, axis by axis
+blocks:        the same for every 32 clusters
 starts:        s32 for each cluster and one more, counted in fours: samples are kept four and four
-tree (16):     "GEDG", u32 12, s32 clusters, s32 inner nodes; then two bytes for each node, first the size of each cluster in fours
+tree (16):     "GEDG", u32 12, s32 clusters, s32 inner nodes; then a byte for each cluster, its size in fours; for each inner node, how many
+               nodes it is made of; for each node but the root, how much it counts there, of 255
 ```
+
+Read in 0x14076BE80 and 0x140736CC0. The nodes that make up the first inner node are the first ones, and so on: the tree needs no pointers.
 
 The other layouts are in `RadDataBlock.h`, one structure for each, and the order of their arrays in `RadDataBlock.cpp`.
 
@@ -198,8 +215,27 @@ anything calls a function at that place.
 - Interpolating probes is only used for systems without a lightmap, on the processor: it gives them the light that they throw back
   (0x1407790F0, 0x14078E2E0, 0x14073C0B0).
 
+## How a lightmap is solved
+
+What the C++ does today. Each step gives the same as the game's program, to the last bit (measured on the ten systems of two levels, with
+lamps, albedo and skies at random).
+
+1. **Lamps** (`DirectInputLighting.h`, 0x14076BE80): the light of each lamp on each sample, and its mean for each cluster. Five kinds:
+   spotlight, point, directional, rectangle and a spotlight whose cone is a pyramid. A sixth, the frustum, is in the program; the game never
+   makes one. The lamps are sorted out by what they can reach, first for the system, then for 32 clusters, then for one. A hash over the
+   lamps and their shadows tells whether there is anything to do.
+2. **Materials** (`MaterialBuffers.h`, 0x140725FA0 and 0x140726440): the mean colour of each cluster's samples, from the albedo map.
+3. **The sum** (`IndirectInputLighting.h`, 0x14076F0F0): `(bounce * scale + lamps) * albedo + emission`, then the tree above the clusters.
+   The fourth channel is how much the value has changed.
+4. **The sky** (`EnvironmentLighting.h`, 0x1407397A0): six pictures, and their smaller sizes.
+5. **The lightmap** (`IrradianceSolver.h`, 0x140751FA0): groups whose light has hardly changed since they were solved are left alone. For
+   the others, the colour of each pixel and, for each square of four, the direction the light comes from, spread over the texture with
+   9/16, 3/16, 3/16 and 1/16 of the four next to a pixel.
+
+A quirk of the game that is kept: when only the sun reaches a cluster of a system that other lamps reach too, the last one to three of its
+fours take the normals of the next cluster's samples as well.
+
 ## Not known yet
 
-- The four bytes of a sample, the 32 of a cluster, and what types 20, 22 and 23 say.
-- How the four bits, the bytes and the factors of a group of pixels go together. The solver will tell.
+- What types 20, 22 and 23 say, and the second u16 for each system in a group of type 1.
 - What sets the numbers of 31 bits of the probe sets. Two sets of one level have the same.

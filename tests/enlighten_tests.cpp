@@ -15,10 +15,12 @@
 #include <vector>
 
 #include "enlighten/DirectInputLighting.h"
+#include "enlighten/EnvironmentLighting.h"
 #include "enlighten/GeoGuid.h"
 #include "enlighten/GeoHash.h"
 #include "enlighten/GeoInputStream.h"
 #include "enlighten/IndirectInputLighting.h"
+#include "enlighten/IrradianceSolver.h"
 #include "enlighten/LightList.h"
 #include "enlighten/MaterialBuffers.h"
 #include "enlighten/RadDataBlock.h"
@@ -91,50 +93,65 @@ static Enlighten::RadDataBlock MakeBlock(Enlighten::RadDataType Type, size_t Len
 
 // ---- the blocks of a small system: a lightmap of 4 by 2, one group, two clusters ------------------------------------
 
+// A lightmap of 4 by 2 pixels: the sky, a system, and the entry that every list ends with.
+static constexpr uint16_t kLightmapWidth = 4;
+static constexpr uint16_t kLightmapHeight = 2;
+static constexpr uint16_t kLightmapClusters = 4; // one of the sky, two of the system, one to make the number even
+static constexpr uint16_t kClusterScale = 60000;
+static constexpr uint8_t kClusterDirection = 7;
+static constexpr uint8_t kPackedRoots = 0x3F; // 15 for the first and third cluster, 3 for the second and fourth
+static constexpr int32_t kSkyInputs = 2047;
+static constexpr int32_t kSystemInputs = 3;
+
 static Writer MakeRadiosity(void)
 {
-    static constexpr uint16_t kPixels = 8;
-    static constexpr uint16_t kQuads = 2;
-    static constexpr uint16_t kClusters = 3;
-    static constexpr uint16_t kSystems = 2;
-    static constexpr int32_t kInputs = 3;
-    static constexpr int32_t kEnvironmentInputs = 2047;
+    static constexpr uint16_t kPixels = kLightmapWidth * kLightmapHeight;
+    static constexpr uint16_t kQuads = kPixels / 4;
+    static constexpr uint16_t kSystems = 3;
+    static constexpr uint16_t kFirstPixels[kPixels][2] = { { 0, 0 }, { 2, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 }, { 3, 0 }, { 2, 1 }, { 3, 1 } };
 
     Writer Out;
-    Out.Add(Enlighten::RadiosityHeader{ Enlighten::kRadiositySignature, Enlighten::kRadiosityVersion, 1, kSystems, 4, 2, kPixels, kQuads,
-                                        kPixels, kQuads });
-    const size_t GroupStart = Out.Add(
-        Enlighten::RadiosityHeader::PixelGroup{ kPixels, kQuads, 0, kClusters, 1, 0, kSystems, 0, 0, {} });
+    Out.Add(Enlighten::RadiosityHeader{ Enlighten::kRadiositySignature, Enlighten::kRadiosityVersion, 1, kSystems, kLightmapWidth,
+                                        kLightmapHeight, kPixels, kQuads, kPixels, kQuads });
+    const size_t GroupStart =
+        Out.Add(Enlighten::RadiosityHeader::PixelGroup{ kPixels, kQuads, 0, 0, kLightmapClusters, 1, 0, kSystems, 0, 0, {} });
     Out.Add(Geo::kEnvironmentGuid);
     Out.Add(kSystemId);
-    Out.Add(kEnvironmentInputs);
-    Out.Add(kInputs);
+    Out.Add(Geo::kInvalidGuid);
+    Out.Add(kSkyInputs);
+    Out.Add(kSystemInputs);
+    Out.Add(int32_t{ 0 });
     Out.Align(kBlockAlignment);
-    Out.Fill<uint8_t>(kQuads, 0xAB);
+    Out.Add(uint8_t{ Enlighten::DirectionNeighbour_Right });
+    Out.Add(uint8_t{ Enlighten::DirectionNeighbour_Left });
     Out.Align(kBlockAlignment);
     Out.Set(GroupStart + offsetof(Enlighten::RadiosityHeader::PixelGroup, m_DataOffset), static_cast<int32_t>(Out.size() - GroupStart));
 
-    Out.Fill<uint16_t>(kClusters, 100);
+    Out.Fill<uint16_t>(kLightmapClusters - 1, kClusterScale);
+    Out.Add(uint16_t{ 0 });
     Out.Align(sizeof(uint32_t));
-    Out.Fill<uint32_t>(kClusters, 1);
+    Out.Add(uint32_t{ kSkyInputs - 1 }); // the whole sky
+    Out.Add(uint32_t{ 0 });
+    Out.Add(uint32_t{ 1 });
+    Out.Add(uint32_t{ UINT32_MAX });
     Out.Add(uint16_t{ 1 }); // clusters of the sky
-    Out.Add(uint16_t{ 2 }); // and of the system
+    Out.Add(uint16_t{ 2 }); // of the system
+    Out.Add(uint16_t{ 1 }); // and of nothing
     Out.Fill<uint16_t>(kSystems, 0);
     Out.Align(kBlockAlignment);
-    Out.Fill<uint8_t>(kClusters * kPixels / 2 + kClusters * kQuads, 7);
+    Out.Fill<uint8_t>(kLightmapClusters * kQuads, kClusterDirection);
+    Out.Fill<uint8_t>(kLightmapClusters * kPixels / 2, kPackedRoots);
     Out.Align(sizeof(uint32_t));
 
-    for (uint16_t Pixel = 0; Pixel < kPixels; ++Pixel)
+    for (const size_t Axis : { 0, 1 })
     {
-        Out.Add(static_cast<uint16_t>(Pixel % 4));
+        for (const auto& Pixel : kFirstPixels)
+        {
+            Out.Add(Pixel[Axis]);
+        }
     }
 
-    for (uint16_t Pixel = 0; Pixel < kPixels; ++Pixel)
-    {
-        Out.Add(static_cast<uint16_t>(Pixel / 4));
-    }
-
-    Out.Fill<uint32_t>(kQuads, 0xFF008080);
+    Out.Fill<uint32_t>(kQuads, 0xFF80FF80); // straight up
     Out.Align(kBlockAlignment);
     Out.Fill<uint8_t>(kBlockAlignment, 0);
 
@@ -604,7 +621,7 @@ static void TestSystem(void)
 
     const auto* Radiosity = Core->m_RadiosityPrecomp.Get<Enlighten::RadiosityHeader>();
     CHECK(reinterpret_cast<uintptr_t>(Radiosity) % kBlockAlignment == 0);
-    CHECK(Radiosity->GetSystems().size() == 2 && Radiosity->GetSystems()[0] == Geo::kEnvironmentGuid);
+    CHECK(Radiosity->GetSystems().size() == 3 && Radiosity->GetSystems()[0] == Geo::kEnvironmentGuid);
     CHECK(Radiosity->GetInputSizes()[1] == 3);
 
     CHECK(System.GetNormalTexture(0).m_Width == 4 && System.GetNormalTexture(0).m_Pixels.size() == 32);
@@ -1110,6 +1127,114 @@ static void TestInputSum(void)
     CHECK(Output->HasSettled());
 }
 
+static void TestSky(void)
+{
+    static constexpr size_t kResolution = 16;
+    static constexpr size_t kPixels = Enlighten::kCubeFaces * kResolution * kResolution;
+    static constexpr auto kPrecision = Enlighten::PrecisionHint::Full;
+    CHECK(Enlighten::GetEnvironmentValueCount(kResolution) == kSkyInputs + 1);
+
+    Geo::AlignedBytes Memory(Enlighten::GetEnvironmentBufferSize(kResolution, kPrecision));
+    auto* Sky = Enlighten::CreateEnvironmentInputLightingBuffer(Memory.data(), kResolution, kPrecision);
+    Geo::AlignedBytes Pictures(kPixels * sizeof(Enlighten::Float4));
+    auto* Values = reinterpret_cast<Enlighten::Float4*>(Pictures.data());
+
+    for (size_t Pixel = 0; Pixel < kPixels; ++Pixel) // each face as bright as its number
+    {
+        Values[Pixel] = Enlighten::Float4::Splat(static_cast<float>(Pixel / (kResolution * kResolution)));
+    }
+
+    CHECK(Enlighten::SetEnvironmentLightValues(*Sky, { Values, kPixels }, kResolution));
+    CHECK(!Enlighten::SetEnvironmentLightValues(*Sky, { Values, kPixels }, kResolution / 2));
+
+    const auto GetRed = [Sky](size_t Index) { return Enlighten::LoadLightValue(Sky->GetValues(), Index, kPrecision).GetX(); };
+    CHECK(GetRed(kPixels) == 0.0f);                       // the first face at half the size
+    CHECK(GetRed(kPixels + 5 * 8 * 8) == 5.0f);           // and the last
+    CHECK(IsNear(GetRed(kSkyInputs - 1), 2.5, 1.0e-5));   // the whole sky
+    CHECK(GetRed(kSkyInputs) == 0.0f);
+}
+
+static void TestLightmap(void)
+{
+    static constexpr auto kPrecision = Enlighten::PrecisionHint::Full;
+    static constexpr double kTolerance = 1.0e-3;
+    static constexpr float kSkyLight = 3.0f;
+    static constexpr float kSystemLight[] = { 1.0f, 2.0f };
+
+    const Writer Block = MakeRadiosity();
+    Geo::AlignedBytes Data(Block.size());
+    memcpy(Data.data(), Block.GetSpan().data(), Block.size());
+    CHECK(Enlighten::FindFault(Enlighten::RadDataType::Radiosity, Data.GetSpan()) == nullptr);
+
+    Enlighten::RadSystemCore Core{};
+    Core.m_RadiosityPrecomp = { Data.data(), static_cast<int32_t>(Data.size()), Enlighten::RadDataType::Radiosity, 1 };
+
+    const auto MakeInput = [](Geo::AlignedBytes& Memory, const Geo::GeoGuid& Id, int32_t Values)
+    {
+        const size_t Size = sizeof(Enlighten::InputLightingBuffer) + (Values + 1) * Enlighten::GetLightValueSize(kPrecision);
+        Memory = Geo::AlignedBytes(Size);
+        auto* Buffer = reinterpret_cast<Enlighten::InputLightingBuffer*>(Memory.data());
+        *Buffer = { Id, Values, static_cast<uint32_t>(Size), 0, kPrecision };
+        memset(Buffer->GetValues(), 0, Size - sizeof(*Buffer));
+
+        return Buffer;
+    };
+
+    const auto MakeGrey = [](float Light, float Change) { return Enlighten::Float4(Light, Light, Light, Change); };
+    Geo::AlignedBytes Memories[2];
+    auto* Sky = MakeInput(Memories[0], Geo::kEnvironmentGuid, kSkyInputs);
+    auto* System = MakeInput(Memories[1], kSystemId, kSystemInputs);
+    Enlighten::StoreLightValue(Sky->GetValues(), kSkyInputs - 1, kPrecision, MakeGrey(kSkyLight, kSkyLight));
+    Enlighten::StoreLightValue(System->GetValues(), 0, kPrecision, MakeGrey(kSystemLight[0], kSystemLight[0]));
+    Enlighten::StoreLightValue(System->GetValues(), 1, kPrecision, MakeGrey(kSystemLight[1], kSystemLight[1]));
+
+    static constexpr size_t kPixels = size_t{ kLightmapWidth } * kLightmapHeight;
+    std::array<Enlighten::HalfColour, kPixels> Irradiance{};
+    std::array<Enlighten::PackedColour, kPixels> Directions{};
+    std::array<float, 3> History{};
+    const Enlighten::InputLightingBuffer* Inputs[] = { nullptr, System, nullptr };
+    Geo::AlignedBytes Scratch(Enlighten::GetIrradianceScratchSize(Core));
+    Enlighten::IrradianceTask Task{ &Core, Inputs, Sky, Irradiance.data(), kLightmapWidth, Directions.data(), kLightmapWidth,
+                                    { History }, 1.0f, 0.01f, 1.0e-4f, true };
+    uint32_t Solved = 0;
+    CHECK(Enlighten::SolveIrradiance(Task, { Scratch.data(), Scratch.size() }, Solved) == nullptr);
+    CHECK(Solved == kPixels);
+
+    // The roots of the weights are 15, 3, 15 and 3 of 15.
+    static constexpr double kScale = kClusterScale / 65535.0;
+    static constexpr double kExpected = kScale * (kSkyLight + kSystemLight[0] * 9.0 / 225.0 + kSystemLight[1]);
+
+    // Direction 7 is the seventh point of a Hammersley set of 255: 6 has the bits 00000110, the other way around 96 of 256.
+    static constexpr double kHeight = 2.0 * 96.0 / 256.0 - 1.0;
+    const double Radius = sqrt(1.0 - kHeight * kHeight);
+    const double Angle = 2.0 * std::numbers::pi * 6.5 / 255.0;
+    const auto ToByte = [](double Value) { return static_cast<int32_t>((Value * 0.5 + 0.5) * 255.0); };
+
+    for (size_t Pixel = 0; Pixel < kPixels; ++Pixel)
+    {
+        const auto Light = Enlighten::UnpackHalf4(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(&Irradiance[Pixel])));
+        CHECK(IsNear(Light.GetX(), kExpected, kTolerance));
+        CHECK(abs(Directions[Pixel].m_Red - ToByte(Radius * cos(Angle))) <= 1);
+        CHECK(abs(Directions[Pixel].m_Green - ToByte(Radius * sin(Angle))) <= 1);
+        CHECK(abs(Directions[Pixel].m_Blue - ToByte(kHeight)) <= 1);
+    }
+
+    // The same light again, nothing of it new: every pixel is kept. Then a change of 5 %, and all are solved.
+    Enlighten::StoreLightValue(Sky->GetValues(), kSkyInputs - 1, kPrecision, MakeGrey(kSkyLight, 0.0f));
+    Enlighten::StoreLightValue(System->GetValues(), 0, kPrecision, MakeGrey(kSystemLight[0], 0.0f));
+    Enlighten::StoreLightValue(System->GetValues(), 1, kPrecision, MakeGrey(kSystemLight[1], 0.0f));
+    CHECK(Enlighten::SolveIrradiance(Task, { Scratch.data(), Scratch.size() }, Solved) == nullptr);
+    CHECK(Solved == 0);
+    Enlighten::StoreLightValue(Sky->GetValues(), kSkyInputs - 1, kPrecision, MakeGrey(kSkyLight * 1.05f, kSkyLight * 0.05f));
+    CHECK(Enlighten::SolveIrradiance(Task, { Scratch.data(), Scratch.size() }, Solved) == nullptr);
+    CHECK(Solved == kPixels);
+
+    // Light of another system in the place of this one.
+    System->m_SystemId = { 1, 2 };
+    CHECK(Enlighten::SolveIrradiance(Task, { Scratch.data(), Scratch.size() }, Solved) != nullptr);
+    CHECK(Enlighten::SolveIrradiance(Task, { Scratch.data(), Scratch.size() / 2 }, Solved) != nullptr);
+}
+
 int main(void)
 {
     TestGuid();
@@ -1126,6 +1251,8 @@ int main(void)
     TestLamps();
     TestFlatLight();
     TestInputSum();
+    TestSky();
+    TestLightmap();
 
     printf(s_Failures == 0 ? "all lighting checks passed\n" : "%d lighting checks failed\n", s_Failures);
 
