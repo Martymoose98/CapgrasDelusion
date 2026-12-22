@@ -35,6 +35,16 @@ struct SetShaderResourceCommand // 0x1407A6E70
     void Replay(StateCache& Cache) const { Cache.SetShaderResource(m_pView, m_Register, m_Stages); }
 };
 
+struct SetConstantBufferCommand // 0x1407A6E90
+{
+    Buffer* m_pBuffer;
+    uint32_t m_Version;
+    uint32_t m_Register;
+    uint32_t m_Stages;
+
+    void Replay(StateCache& Cache) const { Cache.SetConstantBuffer(*m_pBuffer, m_Version, m_Register, m_Stages); }
+};
+
 struct SetSamplerCommand // 0x1407A70C0
 {
     ID3D11SamplerState* m_pState;
@@ -190,6 +200,11 @@ void CommandList::SetDescriptorSet(const DescriptorSet& Set)
         else if (Element.m_Type == DescriptorType::Sampler)
         {
             Record(SetSamplerCommand{ Element.m_Sampler->GetState(), Element.m_Register, Element.m_Stages });
+        }
+        else if (Element.m_Type == DescriptorType::ConstantBuffer)
+        {
+            const ConstantBufferView& View = *Element.m_Constants;
+            Record(SetConstantBufferCommand{ &View.GetBuffer(), View.GetVersion(), Element.m_Register, Element.m_Stages });
         }
     }
 }

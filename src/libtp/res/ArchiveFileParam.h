@@ -13,7 +13,7 @@ enum class ArchiveLoadKind : uint8_t
 {
     Whole = 0,    // read and unpacked in one piece at boot
     OnDemand = 1, // opened at boot, read file by file
-    Streamed = 2, // not opened at boot
+    Streamed = 2, // the same, but opened when the first file of it is asked for
     None = 0xFF,  // what a slot holds before it is filled
 };
 
@@ -24,12 +24,11 @@ enum class ArchiveLoadKind : uint8_t
 struct tpArchiveFileParam
 {
     static constexpr uint32_t kTypeId = 0x276C7934;
-    static constexpr uint32_t kOffsetUnit = 16;
 
     struct Archive
     {
         fnd::RelPtr<char> m_Name;
-        uint32_t m_Unknown04; // 4 in every archive; retail copies it into the archive's slot
+        uint32_t m_OffsetShift; // the files' offsets count in units of 1 << this; 4 in every archive (0x1408ECFF0, read)
         ArchiveLoadKind m_LoadKind;
         uint8_t m_Padding[3];
     };
@@ -45,7 +44,6 @@ struct tpArchiveFileParam
         uint8_t m_bCompressed;
         uint8_t m_Padding[2];
 
-        uint64_t GetOffset(void) const noexcept { return uint64_t{ m_OffsetInUnits } * kOffsetUnit; }
         uint64_t GetUnpackedSize(void) const noexcept { return uint64_t{ m_HeaderPartSize } + m_DataPartSize; }
     };
 

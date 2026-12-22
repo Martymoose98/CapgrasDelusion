@@ -66,6 +66,22 @@ void StateCache::SetShaderResource(ID3D11ShaderResourceView* View, uint32_t Regi
     }
 }
 
+void StateCache::SetConstantBuffer(Buffer& Source, uint32_t Version, uint32_t Register, uint32_t Stages)
+{
+    ID3D11Buffer* Constants = Source.GetBuffer();
+    Source.FlushVersion(*m_pContext, Version);
+
+    if ((Stages & StageMask_Vertex) != 0)
+    {
+        m_pContext->VSSetConstantBuffers(Register, 1, &Constants);
+    }
+
+    if ((Stages & StageMask_Pixel) != 0)
+    {
+        m_pContext->PSSetConstantBuffers(Register, 1, &Constants);
+    }
+}
+
 void StateCache::SetSampler(ID3D11SamplerState* State, uint32_t Register, uint32_t Stages)
 {
     if ((Stages & StageMask_Pixel) != 0)

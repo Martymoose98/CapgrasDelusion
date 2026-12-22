@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <cstring>
 
+#include "capgras/ByteRange.h"
 #include "capgras/Log.h"
+#include "libtp/gx/GxCentral.h"
+#include "libtp/xon/Bxon.h"
 
 namespace tp::gx
 {
@@ -26,8 +29,35 @@ static rhi::TextureType GetTextureType(TexDimension Dimension)
     }
 }
 
-bool ResTexture::CreateTexture(rhi::Device& Device, const char* Name, const tpGxTexHead& Head, std::span<const uint8_t> Data)
+void ResTexture::Init(void)
 {
+    const capgras::ByteRange Bytes(GetHeader().data(), GetHeader().size());
+
+    if (xon::IsBxon(Bytes, GetHeader().data(), sizeof(tpGxTexHead)))
+    {
+        m_pHead = reinterpret_cast<const xon::BxonHeader*>(GetHeader().data())->GetPayload<tpGxTexHead>();
+    }
+
+    // Ours checks the header against its own bytes; retail takes it as it is.
+    if (m_pHead == nullptr || !m_pHead->IsIntact(Bytes) || !GxCentral::GetInstance().CreateResTexture(*this))
+    {
+        capgras::Log("%s: no texture could be made of it", GetName());
+        m_pHead = nullptr;
+    }
+}
+
+void ResTexture::Release(void)
+{
+    GxCentral::GetInstance().Forget(*this);
+    m_View.Reset();
+    m_Texture.Reset();
+    m_pHead = nullptr;
+}
+
+bool ResTexture::CreateTexture(rhi::Device& Device)
+{
+    const tpGxTexHead& Head = *m_pHead;
+
     if (Head.m_Kind >= 1 && Head.m_Kind <= 5)
     {
         capgras::NotBuilt(0x1407DC580, "textures of kind 1 to 5, whose pixels go along with the creation; copied like the others");
@@ -42,55 +72,47 @@ bool ResTexture::CreateTexture(rhi::Device& Device, const char* Name, const tpGx
     Desc.m_MipCount = Head.m_MipCount;
     Desc.m_Format = Head.GetFormat();
 
-    m_pHead = &Head;
-    m_Data = Data;
-    m_bHasPixels = false;
-    m_Texture = Device.CreateTexture(Name, Desc);
+    m_Texture = Device.CreateTexture(GetName(), Desc);
     m_View = m_Texture ? Device.CreateTextureView(*m_Texture) : rhi::RefPtr<rhi::TextureView>();
 
     return static_cast<bool>(m_View);
 }
 
-bool ResTexture::CopyToGpu(rhi::Device& Device, rhi::CommandList& Commands)
+rhi::RefPtr<rhi::Texture> ResTexture::CopyToGpu(rhi::Device& Device, rhi::CommandList& Commands)
 {
     if (!m_View)
     {
-        return false;
-    }
-
-    if (m_bHasPixels)
-    {
-        return true;
+        return {};
     }
 
     rhi::TextureDesc Desc = m_Texture->GetDesc();
     Desc.m_Flags = rhi::TextureFlag_CopySource_maybe;
     Desc.m_Usage = rhi::TextureUsage::Upload;
-    m_Upload = Device.CreateTexture("upload_texture", Desc);
-    uint8_t* Target = m_Upload ? m_Upload->Map() : nullptr;
+    rhi::RefPtr<rhi::Texture> Upload = Device.CreateTexture("upload_texture", Desc);
+    uint8_t* Target = Upload ? Upload->Map() : nullptr;
 
     if (Target == nullptr)
     {
-        return false;
+        return {};
     }
 
     const tpGxTexHead::Subresource* Sources = m_pHead->m_Subresources.Get();
-    const uint32_t Count = m_Upload->GetSubresourceCount();
+    const uint32_t Count = Upload->GetSubresourceCount();
     bool IsComplete = Count <= m_pHead->m_SubresourceCount;
 
     for (uint32_t Index = 0; IsComplete && Index < Count; ++Index)
     {
         const tpGxTexHead::Subresource& Source = Sources[Index];
-        const rhi::SubresourceLayout& Layout = m_Upload->GetSubresourceLayout(Index);
+        const rhi::SubresourceLayout& Layout = Upload->GetSubresourceLayout(Index);
         const size_t RowSize = static_cast<size_t>(std::min(Source.m_RowPitch, Layout.m_RowPitch));
 
         // Ours: the header was checked against its own size, this checks it against the bytes that are there.
         const uint64_t End = Source.m_Offset + Source.m_SlicePitch * Source.m_Depth;
-        IsComplete = End <= m_Data.size() && Source.m_RowCount == Layout.m_RowCount && Source.m_Depth == Layout.m_Depth;
+        IsComplete = End <= GetData().size() && Source.m_RowCount == Layout.m_RowCount && Source.m_Depth == Layout.m_Depth;
 
         for (uint32_t Slice = 0; IsComplete && Slice < Layout.m_Depth; ++Slice)
         {
-            const uint8_t* From = m_Data.data() + Source.m_Offset + Source.m_SlicePitch * Slice;
+            const uint8_t* From = GetData().data() + Source.m_Offset + Source.m_SlicePitch * Slice;
             uint8_t* To = Target + Layout.m_Offset + Layout.m_SlicePitch * Slice;
 
             for (uint32_t Row = 0; Row < Layout.m_RowCount; ++Row)
@@ -100,22 +122,20 @@ bool ResTexture::CopyToGpu(rhi::Device& Device, rhi::CommandList& Commands)
         }
     }
 
-    m_Upload->Unmap();
+    Upload->Unmap();
 
     if (!IsComplete)
     {
-        capgras::Log("a texture's subresources do not fit its data");
-        return false;
+        capgras::Log("%s: its subresources do not fit its data", GetName());
+        return {};
     }
 
     for (uint32_t Index = 0; Index < Count; ++Index)
     {
-        Commands.CopyTextureRegion(*m_Texture, Index, *m_Upload, Index);
+        Commands.CopyTextureRegion(*m_Texture, Index, *Upload, Index);
     }
 
-    m_bHasPixels = true;
-
-    return true;
+    return Upload;
 }
 
 } // namespace tp::gx

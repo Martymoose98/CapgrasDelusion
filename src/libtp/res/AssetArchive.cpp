@@ -10,6 +10,7 @@ namespace tp::res
 {
 
 static constexpr int32_t kMaxPath = 256;
+static constexpr uint32_t kMaxOffsetShift = 31; // ours: beyond it an offset would not fit 64 bits
 static constexpr uint64_t kSmallestRead = 0x10000; // ours: less than this is not worth a second trip to the disk
 
 /**
@@ -68,7 +69,7 @@ bool AssetArchive::Open(const char* Folder, const char* Root, std::string& Error
 
         Archive.m_Path.Format("%s%s", Folder, Entry.m_Name.Get());
         Archive.m_LoadKind = Entry.m_LoadKind;
-        Archive.m_Unknown10C = Entry.m_Unknown04;
+        Archive.m_OffsetShift = Entry.m_OffsetShift;
 
         if (Archive.m_LoadKind == ArchiveLoadKind::Whole)
         {
@@ -77,10 +78,9 @@ bool AssetArchive::Open(const char* Folder, const char* Root, std::string& Error
                 return false;
             }
         }
-        else
+        else if (Archive.m_LoadKind == ArchiveLoadKind::OnDemand)
         {
-            // Like retail, a missing archive is no failure here; reading from it is. Retail opens only OnDemand ones now and leaves
-            // Streamed ones to its stream reader. That is not built yet, so ours opens both.
+            // Like retail, a missing archive is no failure here; reading from it is.
             OpenOnDemand(Archive);
         }
     }
@@ -172,7 +172,9 @@ bool AssetArchive::IsParamIntact(void) const noexcept
 
     for (uint32_t Index = 0; Index < m_pParam->m_ArchiveCount; ++Index)
     {
-        if (!Bytes.ContainsText(GetArchive(Index).m_Name.Get()))
+        const tpArchiveFileParam::Archive& Archive = GetArchive(Index);
+
+        if (!Bytes.ContainsText(Archive.m_Name.Get()) || Archive.m_OffsetShift > kMaxOffsetShift)
         {
             return false;
         }
@@ -191,9 +193,9 @@ bool AssetArchive::IsParamIntact(void) const noexcept
     return true;
 }
 
-const tpArchiveFileParam::File* AssetArchive::Find(const char* Name) const noexcept
+const tpArchiveFileParam::File* AssetArchive::Find(const fnd::HashTextPtr& Name) const noexcept
 {
-    const uint32_t Hash = fnd::HashText(Name);
+    const uint32_t Hash = Name.GetHash();
     const tpArchiveFileParam::File* Begin = m_pParam->m_Files.Get();
     const tpArchiveFileParam::File* End = Begin + m_pParam->m_FileCount;
 
@@ -202,7 +204,7 @@ const tpArchiveFileParam::File* AssetArchive::Find(const char* Name) const noexc
 
     for (; Candidate != End && Candidate->m_Name.m_Hash == Hash; ++Candidate)
     {
-        if (strcmp(Candidate->m_Name.m_Text.Get(), Name) == 0)
+        if (strcmp(Candidate->m_Name.m_Text.Get(), Name.GetText()) == 0)
         {
             return Candidate;
         }
@@ -211,12 +213,12 @@ const tpArchiveFileParam::File* AssetArchive::Find(const char* Name) const noexc
     return nullptr;
 }
 
-bool AssetArchive::ReadFile(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error) const
+bool AssetArchive::ReadFile(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error)
 {
     return ReadBegin(File, File.GetUnpackedSize(), Unpacked, Error);
 }
 
-bool AssetArchive::ReadHeaderPart(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error) const
+bool AssetArchive::ReadHeaderPart(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error)
 {
     return ReadBegin(File, File.m_HeaderPartSize, Unpacked, Error);
 }
@@ -225,14 +227,13 @@ bool AssetArchive::ReadHeaderPart(const tpArchiveFileParam::File& File, std::vec
  * @brief Unpacks the first WantedSize bytes of a file, reading no more of the archive than that takes. Ours.
  */
 bool AssetArchive::ReadBegin(const tpArchiveFileParam::File& File, uint64_t WantedSize, std::vector<uint8_t>& Unpacked,
-                             std::string& Error) const
+                             std::string& Error)
 {
-    const Slot& Archive = m_Slots[File.m_Archive];
+    Slot& Archive = m_Slots[File.m_Archive];
+    const uint64_t Offset = GetFileOffset(File);
 
     if (Archive.m_LoadKind == ArchiveLoadKind::Whole)
     {
-        const uint64_t Offset = File.GetOffset();
-
         if (File.m_bCompressed != 0 || File.m_StoredSize != File.GetUnpackedSize() || Offset > Archive.m_Whole.size() ||
             WantedSize > Archive.m_Whole.size() - Offset)
         {
@@ -244,6 +245,15 @@ bool AssetArchive::ReadBegin(const tpArchiveFileParam::File& File, uint64_t Want
         Unpacked.assign(Stored, Stored + WantedSize);
 
         return true;
+    }
+
+    {
+        const std::lock_guard<std::mutex> Guard(m_ReadLock);
+
+        if (Archive.m_pFile == nullptr && Archive.m_LoadKind == ArchiveLoadKind::Streamed)
+        {
+            OpenOnDemand(Archive);
+        }
     }
 
     if (Archive.m_pFile == nullptr)
@@ -274,7 +284,7 @@ bool AssetArchive::ReadBegin(const tpArchiveFileParam::File& File, uint64_t Want
         {
             const std::lock_guard<std::mutex> Guard(m_ReadLock);
 
-            if (!Archive.m_pFile->Seek(static_cast<int64_t>(File.GetOffset() + Done)) ||
+            if (!Archive.m_pFile->Seek(static_cast<int64_t>(Offset + Done)) ||
                 Archive.m_pFile->Read(Packed.data(), Packed.size()) != Packed.size())
             {
                 Error = std::string("cannot read from ") + Archive.m_Path.Get();

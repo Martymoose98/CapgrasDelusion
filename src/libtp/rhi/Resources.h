@@ -146,6 +146,42 @@ private:
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_View;
 };
 
+/**
+ * @brief Constants for shaders, several versions of them behind one Direct3D buffer. Class name from RTTI. A version is written as
+ * ordinary memory while commands are recorded; the replay copies it into Direct3D's buffer when it is bound (0x1407A1A10, read).
+ */
+class Buffer final : public ReferenceObject
+{
+public:
+    /** @param Size of one version, a multiple of 16. */
+    bool Initialize(Device& Owner, uint32_t Size, uint32_t VersionCount);
+
+    uint8_t* GetMemory(uint32_t Version) noexcept { return m_Memory.data() + size_t{ m_Size } * Version; }
+    ID3D11Buffer* GetBuffer(void) const noexcept { return m_Buffer.Get(); }
+
+    /** @brief Copies a version into Direct3D's buffer. Retail skips it when that version is there already. */
+    void FlushVersion(ID3D11DeviceContext& Context, uint32_t Version);
+
+private:
+    uint32_t m_Size = 0;
+    std::vector<uint8_t> m_Memory;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> m_Buffer;
+};
+
+/** @brief One version of a buffer, for a shader. Class name from RTTI; the version is at +0x80 (0x1407A7580, read). */
+class ConstantBufferView final : public ReferenceObject
+{
+public:
+    bool Initialize(Device& Owner, Buffer& Source, uint32_t Version);
+
+    Buffer& GetBuffer(void) const noexcept { return *m_Buffer; }
+    uint32_t GetVersion(void) const noexcept { return m_Version; }
+
+private:
+    RefPtr<Buffer> m_Buffer;
+    uint32_t m_Version = 0;
+};
+
 /** @brief Retail's description of a sampler, 52 bytes (0x1407A2050, read). The names are ours. */
 struct SamplerDesc
 {
@@ -228,7 +264,7 @@ enum class DescriptorType : uint8_t
 
 /**
  * @brief The resources a pipeline reads. Class name from RTTI. Retail splits it into a layout {register, count, stages} and the
- * objects; ours keeps both in one list and has the two kinds a texture needs.
+ * objects; ours keeps both in one list and has no unordered access yet.
  */
 class DescriptorSet final : public ReferenceObject
 {
@@ -240,8 +276,10 @@ public:
         uint32_t m_Stages;
         RefPtr<TextureView> m_View;
         RefPtr<Sampler> m_Sampler;
+        RefPtr<ConstantBufferView> m_Constants;
     };
 
+    void SetConstants(uint32_t Register, uint32_t Stages, RefPtr<ConstantBufferView> View);
     void SetTexture(uint32_t Register, uint32_t Stages, RefPtr<TextureView> View);
     void SetSampler(uint32_t Register, uint32_t Stages, RefPtr<Sampler> State);
 

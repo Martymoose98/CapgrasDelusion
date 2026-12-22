@@ -48,8 +48,17 @@ Example (`replicant_pack.py info` on `tex_fishs030`): header part 1,944 bytes, d
 `tex_fishs030.xap`; three files `fishs030_1.bc.rtex` (data +0x0), `.orm.rtex` (+0x2AAE0), `.n.rtex` (+0x40060).
 
 The engine side: `tp::res::ResourcePack` (constructor `sub_1407B8720`; its name is a `tp::fnd::Text<128>`), loaded
-through `tp::res::ResourceLoader` / `AssetArchive` with `tp::res::DecompressZstd` (RTTI). The magic is never compared
-as a 32-bit immediate in the image (measured: no `PACK` constant), so the loader trusts the index.
+through `tp::res::ResourceLoader` / `AssetArchive` with `tp::res::DecompressZstd` (RTTI). The magic and the version are compared
+together, as one 64-bit number (read: `sub_1408EDEA0`).
+
+**How a PACK is loaded** (read, unless marked). `ResourceLoader` 0x14086d5e0 looks the name up and hands a new pack to the thread
+"ResLoad", which looks in a developer's folder first and then in the archives (0x14086d720, 0x14086d960); "ResDecompress"
+threads unpack. `sub_1408EDEE0` then makes a resource of the first asset and of every file, by the last part of its name
+("rtex", "bxon", 43 kinds in all), and notes the imports. Once a frame, `sub_14086DFB0` asks for the packs that a loaded one
+imports, waits for them, and has "ResSetup" initialise the resources. A pack nobody holds any more goes away three frames later
+on "ResRelease". The states carry the names the game's own debug print gives them (0x1407b9770): Newborn, Req_Load, LoadFile,
+CreateAsset, Loaded, LoadFailed, Wait_Depend, Req_Init, Init, Complete, Ready, Req_Release, Release, Destory (sic),
+Error_not_found, Error_not_found_DependResource.
 
 ## BXON
 

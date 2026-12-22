@@ -107,7 +107,7 @@ static const char* CheckPack(const tp::res::ResourcePack& Pack, const tpArchiveF
 
 static Counts VerifyPart(const Game::Part& Part, bool Full)
 {
-    const tp::res::AssetArchive& Archive = *Part.m_pArchive;
+    tp::res::AssetArchive& Archive = *Part.m_pArchive;
 
     // In the order they lie on the disk.
     std::vector<const tpArchiveFileParam::File*> Entries(Archive.GetFileCount());

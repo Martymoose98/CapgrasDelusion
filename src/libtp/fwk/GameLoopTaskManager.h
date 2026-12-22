@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "libtp/fwk/GameLoopTask.h"
@@ -9,7 +10,7 @@ namespace tp::fwk
 {
 
 /**
- * @brief Owns no task, but moves each through its states and runs the frame's phases over the running ones. The class name is
+ * @brief Moves each task through its states and runs the frame's phases over the running ones. The class name is
  * retail's (RTTI), where it is a singleton. Its intrusive lists are std::vector here; the orders are the same.
  */
 class GameLoopTaskManager
@@ -22,7 +23,13 @@ public:
      * @brief The task starts at the next SystemUpdate. 0x14003BF10, and 0x14003BF70 for a scene controller (read).
      * @param Priority higher runs earlier; of two equal ones, the newer.
      */
-    void Add(GameLoopTask& Task, int32_t Priority, bool StartsRunning, GameLoopTask::Group Group = GameLoopTask::Group::System);
+    void Add(GameLoopTask& Task, int32_t Priority, bool StartsRunning, GameLoopTask::Group Group = GameLoopTask::Group::Engine);
+
+    /** @brief The same for a task the manager deletes when it has ended. */
+    void Add(std::unique_ptr<GameLoopTask> Task, int32_t Priority, bool StartsRunning, GameLoopTask::Group Group);
+
+    /** @brief Ends a task with the next SystemUpdate, unless it is ending already. Read where it is inlined, 0x140051DD0. */
+    void RequestFinalize(GameLoopTask& Task) noexcept;
 
     /** @brief One step of every task's state. 0x14003C2E0 (read). */
     void SystemUpdate(void);

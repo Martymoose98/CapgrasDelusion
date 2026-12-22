@@ -13,13 +13,13 @@ struct Game
 {
     struct Part
     {
-        std::string m_Name; // "base game", or the DLC's folder
+        std::string m_Name; // "base game", "dlc01" or the folder
         std::unique_ptr<tp::res::AssetArchive> m_pArchive;
     };
 
     struct FoundFile
     {
-        const tp::res::AssetArchive* m_pArchive = nullptr;
+        tp::res::AssetArchive* m_pArchive = nullptr;
         const tp::res::tpArchiveFileParam::File* m_pFile = nullptr;
     };
 

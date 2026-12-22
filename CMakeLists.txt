@@ -37,14 +37,21 @@ add_library(libtp STATIC
     src/libtp/fnd/Hash.cpp
     src/libtp/fnd/Hash.h
     src/libtp/fnd/RelPtr.h
+    src/libtp/fnd/SharedHandle.h
     src/libtp/fnd/Text.h
     src/libtp/fs/File.cpp
     src/libtp/fs/File.h
     src/libtp/fwk/GameLoopTask.h
     src/libtp/fwk/GameLoopTaskManager.cpp
     src/libtp/fwk/GameLoopTaskManager.h
+    src/libtp/fwk/ResourceManager.cpp
+    src/libtp/fwk/ResourceManager.h
+    src/libtp/fwk/Scene.cpp
+    src/libtp/fwk/Scene.h
     src/libtp/fwk/Win32Application.cpp
     src/libtp/fwk/Win32Application.h
+    src/libtp/gx/GxCentral.cpp
+    src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
     src/libtp/gx/GxRenderSystem.h
     src/libtp/gx/ResTexture.cpp
@@ -54,8 +61,14 @@ add_library(libtp STATIC
     src/libtp/res/ArchiveFileParam.h
     src/libtp/res/AssetArchive.cpp
     src/libtp/res/AssetArchive.h
+    src/libtp/res/AssetArchiveContainer.cpp
+    src/libtp/res/AssetArchiveContainer.h
     src/libtp/res/DecompressZstd.cpp
     src/libtp/res/DecompressZstd.h
+    src/libtp/res/Resource.cpp
+    src/libtp/res/Resource.h
+    src/libtp/res/ResourceLoader.cpp
+    src/libtp/res/ResourceLoader.h
     src/libtp/res/ResourcePack.cpp
     src/libtp/res/ResourcePack.h
     src/libtp/rhi/CommandList.cpp
@@ -75,23 +88,27 @@ add_library(libtp STATIC
     src/libtp/rhi/Swapchain.h
     src/libtp/thread/Thread.cpp
     src/libtp/thread/Thread.h
-    src/libtp/xon/Bxon.h)
+    src/libtp/xon/Bxon.h
+    src/libtp/xon/ResXon.h)
 target_include_directories(libtp PUBLIC src)
 target_compile_definitions(libtp PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_link_libraries(libtp PUBLIC zstd_decoder d3d11 dxgi dxguid PRIVATE capgras_options)
 
 add_library(game STATIC
     src/game/GameApplication.cpp
-    src/game/GameApplication.h)
+    src/game/GameApplication.h
+    src/game/SceneBoot.cpp
+    src/game/SceneBoot.h
+    src/game/TaskResource.cpp
+    src/game/TaskResource.h)
 target_link_libraries(game PUBLIC libtp PRIVATE capgras_options)
 
 add_executable(capgras_files
+    programs/capgras_files/Game.cpp
+    programs/capgras_files/Game.h
     programs/capgras_files/main.cpp
     programs/capgras_files/Verify.cpp
-    programs/capgras_files/Verify.h
-    programs/common/Game.cpp
-    programs/common/Game.h)
-target_include_directories(capgras_files PRIVATE programs)
+    programs/capgras_files/Verify.h)
 target_link_libraries(capgras_files PRIVATE libtp capgras_options)
 
 add_executable(capgras WIN32
@@ -99,10 +116,7 @@ add_executable(capgras WIN32
     programs/capgras/Capture.h
     programs/capgras/main.cpp
     programs/capgras/TextureViewTask.cpp
-    programs/capgras/TextureViewTask.h
-    programs/common/Game.cpp
-    programs/common/Game.h)
-target_include_directories(capgras PRIVATE programs)
+    programs/capgras/TextureViewTask.h)
 target_link_libraries(capgras PRIVATE game capgras_options d3dcompiler winmm)
 
 enable_testing()

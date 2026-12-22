@@ -291,6 +291,38 @@ bool RenderTargetView::Initialize(Device& Owner, Texture& Target)
     return true;
 }
 
+// ---- Buffer --------------------------------------------------------------------------------------------------------
+
+bool Buffer::Initialize(Device& Owner, uint32_t Size, uint32_t VersionCount)
+{
+    const CD3D11_BUFFER_DESC Desc(Size, D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE);
+
+    m_Size = Size;
+    m_Memory.assign(size_t{ Size } * VersionCount, 0);
+
+    return Check(Owner.GetDirect3D().CreateBuffer(&Desc, nullptr, &m_Buffer), "a constant buffer");
+}
+
+void Buffer::FlushVersion(ID3D11DeviceContext& Context, uint32_t Version)
+{
+    D3D11_MAPPED_SUBRESOURCE Mapped = {};
+
+    if (Check(Context.Map(m_Buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped), "to map a constant buffer"))
+    {
+        memcpy(Mapped.pData, GetMemory(Version), m_Size);
+        Context.Unmap(m_Buffer.Get(), 0);
+    }
+}
+
+bool ConstantBufferView::Initialize(Device&, Buffer& Source, uint32_t Version)
+{
+    Source.AddRef();
+    m_Buffer = RefPtr<Buffer>::Adopt(&Source);
+    m_Version = Version;
+
+    return true;
+}
+
 // ---- Sampler -------------------------------------------------------------------------------------------------------
 
 bool Sampler::Initialize(Device& Owner, const SamplerDesc& Desc)
@@ -382,12 +414,17 @@ bool PipelineState::Initialize(Device& Owner, Shader& Vertex, Shader& Pixel)
 
 void DescriptorSet::SetTexture(uint32_t Register, uint32_t Stages, RefPtr<TextureView> View)
 {
-    m_Elements.push_back({ DescriptorType::ShaderResource, Register, Stages, std::move(View), {} });
+    m_Elements.push_back({ DescriptorType::ShaderResource, Register, Stages, std::move(View), {}, {} });
 }
 
 void DescriptorSet::SetSampler(uint32_t Register, uint32_t Stages, RefPtr<Sampler> State)
 {
-    m_Elements.push_back({ DescriptorType::Sampler, Register, Stages, {}, std::move(State) });
+    m_Elements.push_back({ DescriptorType::Sampler, Register, Stages, {}, std::move(State), {} });
+}
+
+void DescriptorSet::SetConstants(uint32_t Register, uint32_t Stages, RefPtr<ConstantBufferView> View)
+{
+    m_Elements.push_back({ DescriptorType::ConstantBuffer, Register, Stages, {}, {}, std::move(View) });
 }
 
 } // namespace tp::rhi

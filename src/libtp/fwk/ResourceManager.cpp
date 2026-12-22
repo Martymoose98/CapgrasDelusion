@@ -1,0 +1,87 @@
+#include "libtp/fwk/ResourceManager.h"
+
+#include "capgras/Log.h"
+#include "libtp/gx/ResTexture.h"
+#include "libtp/xon/ResXon.h"
+
+namespace tp::fwk
+{
+
+/** @brief A kind of file whose class is not built yet, and where retail keeps that class's type information. */
+struct UnbuiltKind
+{
+    const char* m_Extension;
+    uint64_t m_ClassInfo;
+};
+
+// The order of 0x14003D990, then of 0x14007CA60, which adds the Cavia formats.
+static constexpr UnbuiltKind kUnbuiltKinds[] = {
+    { "xap", 0x1451EC370 },        { "shbin", 0x1451A78A0 },  { "rmesh", 0x1451EC5B0 },  { "rskl", 0x1451EC2B0 },
+    { "cjf", 0x1451EC190 },        { "cta", 0x1451EC250 },    { "pbs", 0x1451EBB00 },    { "pbc", 0x1451EBB60 },
+    { "cmfl", 0x1451EBD60 },       { "cuf", 0x1451EC310 },    { "bact", 0x1415561D0 },   { "tanda", 0x1451A7840 },
+    { "bfnt", 0x1451EB8D0 },       { "efd", 0x1451EBCA0 },    { "system_sse", 0x14513FD80 }, { "uvlmap", 0x14513FEA0 },
+    { "ps_sse", 0x14513FDE0 },     { "albedo", 0x14513FE40 }, { "blvl", 0x14176F380 },   { "msp", 0x14176F320 },
+    { "cgol", 0x14512CE20 },       { "mdvl", 0x14512D1E0 },   { "timl", 0x14512D300 },   { "ctf", 0x14512D000 },
+    { "ctfl", 0x14512D000 },       { "scrl", 0x14512FB80 },   { "act", 0x14512D0C0 },    { "emt", 0x14512D060 },
+    { "emtl", 0x14512D060 },       { "tkd", 0x14512FBE0 },    { "tnd", 0x14512FBE0 },    { "lpdl", 0x14512D180 },
+    { "crvl", 0x14512CFA0 },       { "cmpl", 0x14512CEE0 },   { "pakl", 0x14512D240 },   { "raw", 0x14512D2A0 },
+    { "cap", 0x14512CDC0 },        { "inw", 0x14512D120 },    { "txd", 0x14512FC40 },    { "cjfs", 0x14512CE80 },
+    { "cpfl", 0x14512CF40 },
+};
+
+ResourceManager& ResourceManager::GetInstance(void)
+{
+    static ResourceManager s_Instance;
+
+    return s_Instance;
+}
+
+void ResourceManager::SetDataFolders(const char* DataFolder, const char* LooseFolder)
+{
+    m_DataFolder.Set(DataFolder);
+    m_LooseFolder.Set(LooseFolder);
+}
+
+void ResourceManager::RegisterKinds(void)
+{
+    m_Factory.Register("bxon", [](void) { return std::make_unique<xon::ResXon>(); });
+    m_Factory.Register("rtex", [](void) { return std::make_unique<gx::ResTexture>(); });
+
+    for (const UnbuiltKind& Kind : kUnbuiltKinds)
+    {
+        const auto Report = [&Kind](void) -> std::unique_ptr<res::Resource>
+        {
+            capgras::NotBuilt(Kind.m_ClassInfo, (std::string("the class of .") + Kind.m_Extension + " files").c_str());
+            return nullptr;
+        };
+
+        m_Factory.Register(Kind.m_Extension, Report);
+    }
+}
+
+bool ResourceManager::Initialize(void)
+{
+    if (m_bIsOpen)
+    {
+        return true;
+    }
+
+    std::string Error;
+    RegisterKinds();
+    m_bIsOpen = m_Loader.Initialize(m_Factory, m_DataFolder.Get(), m_LooseFolder.Get(), Error);
+
+    if (!m_bIsOpen)
+    {
+        capgras::Log("no game data: %s", Error.c_str());
+    }
+
+    return m_bIsOpen;
+}
+
+void ResourceManager::Finalize(void)
+{
+    m_Loader.Finalize();
+    m_bIsOpen = false;
+}
+
+} // namespace tp::fwk

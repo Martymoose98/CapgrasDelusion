@@ -1,12 +1,26 @@
 #include "game/GameApplication.h"
 
 #include "capgras/Log.h"
+#include "game/SceneBoot.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
+#include "libtp/fwk/ResourceManager.h"
+#include "libtp/fwk/Scene.h"
+#include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
 
+using tp::fwk::GameLoopTask;
 using tp::fwk::GameLoopTaskManager;
+using tp::fwk::MainSceneController;
+using tp::fwk::ResourceManager;
 using tp::fwk::Win32::LaunchParams;
+using tp::gx::GxCentral;
 using tp::gx::GxRenderSystem;
+
+// The priorities of 0x14007C710.
+static constexpr int32_t kResourcePriority = 119;
+static constexpr int32_t kSceneControllerPriority = 116;
+
+GameApplication* GameApplication::s_pInstance = nullptr;
 
 static constexpr int64_t kFinalizeTimeoutMs = 60000; // 0x140068DC0
 static constexpr uint32_t kBackBufferFormat = 28;    // tp::rhi's number for R8G8B8A8_UNORM; which one retail asks for is not read
@@ -14,7 +28,7 @@ static constexpr uint32_t kBackBufferFormat = 28;    // tp::rhi's number for R8G
 bool GameApplication::OnInitialize(LaunchParams& Params)
 {
     capgras::NotBuilt(0x140075060, "Steam: SteamAPI_RestartAppIfNecessary and SteamAPI_Init");
-    capgras::NotBuilt(0x14003D8C0, "tp::fwk::ResourceManager's data folders, data/ and ../build_assets/rom/pc/");
+    ResourceManager::GetInstance().SetDataFolders((m_GameFolder + "data/").c_str(), "../build_assets/rom/pc/");
 
     Params.m_Monitor = -1;
     Params.m_WindowWidth = kDefaultWidth;
@@ -34,10 +48,7 @@ bool GameApplication::OnWindowCreated(const LaunchParams& Params)
     }
 
     capgras::NotBuilt(0x140069BA0, "the window message hooks of Dear ImGui and the system IME (0x140069E20)");
-    capgras::NotBuilt(0x14007C710, "the first tasks: TaskSound (priority 120), one of 119, MainSceneController (116) with SceneBoot");
-
-    // SceneBoot loads three PACKs and then calls slot 3. Without it there is nothing to wait for.
-    SetBootFinished();
+    AddFirstTasks();
 
     GameLoopTaskManager& Tasks = GameLoopTaskManager::GetInstance();
 
@@ -55,8 +66,35 @@ bool GameApplication::OnWindowCreated(const LaunchParams& Params)
     return true;
 }
 
+/** @brief 0x14007C710 (read). */
+void GameApplication::AddFirstTasks(void)
+{
+    GameLoopTaskManager& Tasks = GameLoopTaskManager::GetInstance();
+    s_pInstance = this;
+
+    capgras::NotBuilt(0x140052C50, "tp::fwk::TaskSound (priority 120)");
+    Tasks.Add(m_TaskResource, kResourcePriority, true);
+
+    MainSceneController& Scenes = MainSceneController::GetInstance();
+    Tasks.Add(Scenes, kSceneControllerPriority, true, GameLoopTask::Group::Game);
+    Scenes.SetNextScene(&SceneBoot::Create);
+}
+
+void GameApplication::OnBootFinished(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Resident)
+{
+    s_pInstance->SetBootFinished();
+
+    capgras::NotBuilt(0x14007FD60, "SystemTask (priority 123)");
+    capgras::NotBuilt(0x140080110, "TaskAppRender (122): the renderer");
+    capgras::NotBuilt(0x140082250, "UIDrawTask (121)");
+    capgras::NotBuilt(0x14007C2F0, "ActorTask (112)");
+    capgras::NotBuilt(0x140082400, "UIUpdateTask (102)");
+
+    s_pInstance->AddRenderTask(Resident);
+}
+
 /**
- * @brief The graphics part of 0x140068030. The decompiler fails on that function, so only its calls are read.
+ * @brief The graphics and resource parts of 0x140068030. The decompiler fails on that function, so only its calls are read.
  */
 bool GameApplication::InitializeSystems(const LaunchParams& Params)
 {
@@ -70,7 +108,14 @@ bool GameApplication::InitializeSystems(const LaunchParams& Params)
     Desc.m_Swapchain.m_hWindow = GetWindow();
     Desc.m_bDebugLayer = m_bDebugLayer;
 
-    return GxRenderSystem::GetInstance().Initialize(Desc);
+    if (!GxRenderSystem::GetInstance().Initialize(Desc))
+    {
+        return false;
+    }
+
+    GxCentral::GetInstance().Initialize(GxRenderSystem::GetInstance().GetDevice());
+
+    return ResourceManager::GetInstance().Initialize();
 }
 
 void GameApplication::GameMain(void)
@@ -137,5 +182,7 @@ void GameApplication::OnFinalize(void)
         capgras::Log("a task did not end in time");
     }
 
+    ResourceManager::GetInstance().Finalize();
+    GxCentral::GetInstance().Finalize();
     GxRenderSystem::GetInstance().Finalize();
 }

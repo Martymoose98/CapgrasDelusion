@@ -31,13 +31,13 @@ public:
         None = 7, // no change asked for
     };
 
-    /** @brief The order in which the manager ends tasks: the highest group first. */
+    /** @brief The order in which the manager ends tasks: the highest group first. The names are ours. */
     enum class Group : uint32_t
     {
-        System = 0,
-        Low_maybe = 1,
-        SceneController = 2,
-        Scene_maybe = 4,
+        Engine = 0, // there from the start: sound, resources
+        Unknown1 = 1,
+        Game = 2, // the scenes, and what the end of the boot adds
+        Unknown4 = 4,
     };
 
     GameLoopTask(void) = default;
@@ -67,7 +67,8 @@ public:
 private:
     friend class GameLoopTaskManager;
 
-    Group m_Group = Group::System;
+    Group m_Group = Group::Engine;
+    bool m_bAutoDelete = false; // +0x98
     State m_State = State::Created;
     State m_NextState = State::None;
     int32_t m_Priority = 0;

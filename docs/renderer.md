@@ -290,7 +290,7 @@ allocator. The replay functions are 16-byte thunks 0x14079d830..0x14079d9c0 that
 | SetViewports 0x14079d660 | 0x1407a71b0 | RSSetViewports (24-byte D3D11_VIEWPORT entries) |
 | SetScissorRects 0x14079d370 | 0x1407a6ff0 | RSSetScissorRects |
 | SetStencilRef 0x14079d420 | 0x1407a7020 | stored in the StateCache (+0x2534), applied by the flush |
-| UpdateBuffer_maybe 0x14079cbb0 | 0x1407a1f10 | Map, memcpy, Unmap |
+| ReadBuffer_maybe 0x14079cbb0 | 0x1407a1f10 | Map for reading, memcpy into the buffer's own memory, Unmap |
 | ResolveQuery_maybe 0x14079cf10, 0x14079c7a0, 0x14079c8a0, 0x14079cc50 | 0x14079f250 / 0x1407a6ba0 / 0x1407a6d20 / 0x1407a6e20 | query End / GetData (not read in full) |
 
 **Descriptor sets -> D3D11 bindings.** A descriptor set layout is a list of elements `{register, count, stage mask}`

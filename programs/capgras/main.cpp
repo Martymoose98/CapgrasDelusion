@@ -1,6 +1,6 @@
 /**
- * @brief capgras: the reconstruction of the game's own program. It starts as retail does (WinMain, 0x1400B1310, read) and, until
- * there is a game to show, shows a texture.
+ * @brief capgras: the reconstruction of the game's own program. It starts and boots as retail does (WinMain, 0x1400B1310, read)
+ * and, until there is a renderer to show the game, shows textures.
  */
 #include <cfloat>
 #include <cstdlib>
@@ -16,6 +16,7 @@
 #include "capgras/Log.h"
 #include "game/GameApplication.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
+#include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxRenderSystem.h"
 
 static constexpr int32_t kExitFailure = 1;
@@ -23,13 +24,14 @@ static constexpr int32_t kExitUsage = 2;
 static constexpr UINT kTimerPeriodMs = 1;
 static constexpr int32_t kViewWidth = 1280;
 static constexpr int32_t kViewHeight = 720;
-static constexpr int32_t kViewPriority = 100;    // ours, below retail's sound and scene tasks
-static constexpr uint64_t kFramesBeforeCapture = 3; // the first pictures are of frames recorded before the texture was there
+static constexpr int32_t kViewPriority = 122;       // that of TaskAppRender, whose place it takes
+static constexpr uint64_t kFramesBeforeCapture = 3; // a frame is shown one frame after it was recorded
+static constexpr const char* kDlcFolder = "dlc/dlc01/";
 
 /** @brief The command line. Ours: retail takes none. */
 struct Options
 {
-    std::string m_GameFolder = ".";
+    std::string m_GameFolder; // empty, or ending in a slash; empty is retail's way, the working folder
     std::string m_PackName;
     std::string m_TextureName;
     std::string m_CapturePath;
@@ -65,7 +67,7 @@ static bool ParseOptions(int32_t Count, char** Arguments, Options& Result)
 
         if (Name == "--game")
         {
-            Result.m_GameFolder = Value;
+            Result.m_GameFolder = std::string(Value) + "/";
         }
         else if (Name == "--texture")
         {
@@ -89,18 +91,19 @@ static bool ParseOptions(int32_t Count, char** Arguments, Options& Result)
         }
     }
 
-    return !Result.m_PackName.empty();
+    return true;
 }
 
 /**
- * @brief The game's application with the texture task added. Ours.
+ * @brief The game's application with the texture view in the place of the renderer. Ours.
  */
 class ViewerApplication final : public GameApplication
 {
 public:
     explicit ViewerApplication(const Options& Chosen)
-        : m_Options(Chosen), m_View(Chosen.m_GameFolder, Chosen.m_PackName, Chosen.m_TextureName, *this)
+        : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this)
     {
+        SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
     }
 
@@ -128,22 +131,35 @@ protected:
             return false;
         }
 
-        tp::fwk::GameLoopTaskManager::GetInstance().Add(m_View, kViewPriority, true);
+        // Retail leaves this to tp::dlc::GameContentManager, once Steam says that the DLC is installed.
+        const std::string DlcRoot = m_Options.m_GameFolder + kDlcFolder;
+        std::string Error;
+
+        if (!tp::fwk::ResourceManager::GetInstance().GetLoader().GetArchives().AddArchive(DlcRoot.c_str(), Error))
+        {
+            capgras::Log("no DLC: %s", Error.c_str());
+        }
 
         return true;
     }
 
+    void AddRenderTask(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Resident) override
+    {
+        m_View.SetResidentPack(Resident);
+        tp::fwk::GameLoopTaskManager::GetInstance().Add(m_View, kViewPriority, true, tp::fwk::GameLoopTask::Group::Game);
+    }
+
     void OnFrameRendered(void) override
     {
-        ++m_RenderedFrames;
+        const uint64_t DrawnFrames = m_View.GetDrawnFrames();
 
-        if (!m_Options.m_CapturePath.empty() && m_RenderedFrames == kFramesBeforeCapture)
+        if (!m_Options.m_CapturePath.empty() && DrawnFrames == kFramesBeforeCapture)
         {
             tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
             m_bCaptureFailed = !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), m_Options.m_CapturePath.c_str());
         }
 
-        if (m_Options.m_FrameCount != 0 && m_RenderedFrames >= m_Options.m_FrameCount)
+        if (m_Options.m_FrameCount != 0 && DrawnFrames >= m_Options.m_FrameCount)
         {
             RequestClose();
         }
@@ -152,7 +168,6 @@ protected:
 private:
     Options m_Options;
     TextureViewTask m_View;
-    uint64_t m_RenderedFrames = 0;
     bool m_bCaptureFailed = false;
 };
 
@@ -178,9 +193,10 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 
     if (!ParseOptions(__argc, __argv, Chosen))
     {
-        capgras::Log("capgras --game <game folder> --texture <PACK> [--first <texture>] [--no-focus]\n"
+        capgras::Log("capgras [--game <game folder>] [--texture <PACK>] [--first <texture>] [--no-focus]\n"
                      "        [--frames <count>] [--capture <out.bmp>] [--d3d-debug]\n"
-                     "Left and right show the PACK's other textures, Escape closes the window.");
+                     "Without --texture it shows the textures the game's own boot loads.\n"
+                     "Arrows choose a texture, Enter shows it alone or all of them, Escape closes the window.");
         return kExitUsage;
     }
 

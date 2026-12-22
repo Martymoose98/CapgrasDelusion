@@ -22,7 +22,7 @@ The engine side (read): `sub_1408ED1F0` builds `<data>/info.arc`, loads it throu
 `ZSTD_getDecompressedSize` of the first frame, decompress in a static workspace of 0x40000 bytes), checks the BXON with `sub_14086F4C0`
 (version 3, type id `0x276C7934`), then loads an optional `directory.arc` (a second BXON checked by `sub_14086F4A0`,
 type id `0x1B7BB062`; not shipped) and opens each archive by its load kind: 0 -> `sub_1408ED730` (load whole), 1 ->
-`sub_1408ED8F0` (open for reads; a failure is ignored), 2 -> nothing yet. Each archive slot is 304 bytes
+`sub_1408ED8F0` (open for reads; a failure is ignored), 2 -> nothing until the first file of it is asked for. Each archive slot is 304 bytes
 (`tp::fnd::Text<256>` path, kind, the entry's word at +0x04, the unpacked bytes, the open file).
 
 One index and its archives are a `tp::res::AssetArchive` (192 bytes). A `tp::res::AssetArchiveContainer` holds one of its own
@@ -42,7 +42,7 @@ payload:
 
 archive entry (12):
   +0x00 rel  -> name ("common.arc"), relative to the index's folder
-  +0x04 u32  4 (always; meaning unknown)
+  +0x04 u32  4 (always): the files' offsets count in units of 1 << this (read: sub_1408ECFF0)
   +0x08 u8   load kind: 0 = whole (loaded at boot), 1 = on demand, 2 = streamed
   +0x09 u8[3] padding ('@')
 
@@ -59,8 +59,8 @@ file entry (28):
 ```
 
 **Name hash: 32-bit FNV-1** (multiply by 0x01000193, then xor the byte; basis 0x811C9DC5) over the UTF-8 path
-(measured: matches every shipped entry). `replicant_arc.py hash <name>` computes it; `ArchiveIndex.find` binary-searches
-like the engine.
+(measured: matches every shipped entry). `replicant_arc.py hash <name>` computes it. The engine walks the sorted hashes from the
+front and compares nothing else (read: `sub_1408ECFF0`); `ArchiveIndex.find` binary-searches and compares the name.
 
 **Offsets are in 16-byte units.** The archives are 12.8 GB at most, so `u32 * 16` reaches 64 GB. Frames in
 `init.arc` / `stream.arc` start on 16-byte boundaries (the 4-byte zstd magic `28 B5 2F FD` is at `offset16 * 16`).

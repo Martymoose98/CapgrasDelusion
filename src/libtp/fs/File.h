@@ -33,7 +33,7 @@ public:
     /** @brief The file's size; the position stays. 0x1407B28F0 (read). */
     int64_t GetSize(void) const noexcept;
 
-    /** @brief Ours: retail's seek has not been looked for. */
+    /** @brief From the start of the file. 0x1407B2B40 (inferred from its callers). */
     bool Seek(int64_t Offset) noexcept;
 
     /** @brief Reads up to Size bytes and returns how many there were. 0x1407B2B20 (read). */

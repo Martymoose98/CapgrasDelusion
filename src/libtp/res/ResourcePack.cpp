@@ -6,8 +6,118 @@
 namespace tp::res
 {
 
-ResourcePack::ResourcePack(const fnd::HashTextPtr& Name) noexcept : m_Name(Name.GetText()), m_Key(Name.GetHash(), m_Name.Get())
+ResourcePack::ResourcePack(const fnd::HashTextPtr& Name, IResourceLoader* Loader) noexcept
+    : m_Name(Name.GetText()), m_Key(Name.GetHash(), m_Name.Get()), m_pLoader(Loader)
 {
+}
+
+void ResourcePack::ReleaseHandle(void) noexcept
+{
+    if (--m_HandleCount == 0 && m_pLoader != nullptr)
+    {
+        m_pLoader->RequestRelease(*this);
+    }
+}
+
+void ResourcePack::CreateResources(const ResourceFactory& Factory)
+{
+    const auto Add = [this, &Factory](const xon::hash_utf8_ptr& Name, const uint8_t* Document, uint32_t Size) -> Resource*
+    {
+        std::unique_ptr<Resource> Made = Factory.Create(Name.m_Text.Get());
+
+        if (Made == nullptr)
+        {
+            return nullptr;
+        }
+
+        Made->SetHeader(Name.Get(), { Document, Size });
+        m_Resources.push_back(std::move(Made));
+
+        return m_Resources.back().get();
+    };
+
+    // Retail looks at the first asset only; no pack has two.
+    if (!GetAssets().empty())
+    {
+        const PackHeader::Asset& Asset = GetAssets().front();
+        Add(Asset.m_Name, Asset.m_Document.Get(), Asset.m_DocumentSize);
+    }
+
+    for (const PackHeader::File& File : GetFiles())
+    {
+        Resource* Made = Add(File.m_Name, File.m_Document.Get(), File.m_DocumentSize);
+
+        if (Made != nullptr)
+        {
+            Made->SetData(GetData(File));
+        }
+    }
+
+    for (const PackHeader::Import& Import : GetImports())
+    {
+        m_Depends.push_back({ Import.m_Name.Get(), {} });
+    }
+}
+
+void ResourcePack::InitResources(void)
+{
+    for (const std::unique_ptr<Resource>& Part : m_Resources)
+    {
+        Part->Init();
+    }
+}
+
+void ResourcePack::ReleaseResources(void)
+{
+    for (const std::unique_ptr<Resource>& Part : m_Resources)
+    {
+        Part->Release();
+    }
+
+    m_Resources.clear();
+    m_Depends.clear();
+}
+
+Resource* ResourcePack::FindOwnResource(uint32_t Hash) const noexcept
+{
+    for (const std::unique_ptr<Resource>& Part : m_Resources)
+    {
+        if (Part->GetHash() == Hash)
+        {
+            return Part.get();
+        }
+    }
+
+    return nullptr;
+}
+
+Resource* ResourcePack::Find(const fnd::HashTextPtr& Name) const
+{
+    Resource* Found = FindOwnResource(Name.GetHash());
+
+    for (const Depend& Needed : m_Depends)
+    {
+        Found = Found == nullptr && Needed.m_Pack ? Needed.m_Pack->FindOwnResource(Name.GetHash()) : Found;
+    }
+
+    // Retail collects the packs behind the packs once (0x1407B8DC0) and looks through them last.
+    for (const Depend& Needed : m_Depends)
+    {
+        Found = Found == nullptr && Needed.m_Pack ? Needed.m_Pack->Find(Name) : Found;
+    }
+
+    return Found;
+}
+
+const char* GetStateName(ResourcePack::State State) noexcept
+{
+    static constexpr const char* kNames[] = {
+        "Newborn",     "Req_Load", "LoadFile", "CreateAsset", "Loaded", "LoadFailed",  "Wait_Depend",
+        "Req_Init",    "Init",     "Complete", "Ready",       "Req_Release", "Release", "Destory", // the typing error is retail's
+        "Error_not_found", "Error_not_found_DependResource",
+    };
+
+    return kNames[static_cast<int32_t>(State)];
 }
 
 bool ResourcePack::Load(std::vector<uint8_t> Unpacked, std::string& Error)

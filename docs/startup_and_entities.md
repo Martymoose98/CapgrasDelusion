@@ -79,7 +79,9 @@ threads - that would change the game's arithmetic, which retail never rounded do
 **The window** (0x1407bdf80, read): class "WindowClass1", in the middle of the chosen monitor, with a frame but no resizing; one flag
 makes it borderless in the largest 16:9 area. **The boot** (app slot 1, 0x140068e80, read) runs on the main thread, before
 "AppGameMain" exists: it starts every system, adds the first tasks and then runs the frame phases in a loop, without a
-picture, until app slot 3 ends it. That `SceneBoot` calls slot 3 is inferred.
+picture, until app slot 3 ends it. `SceneBoot` calls slot 3 (read: 0x14007c8a0) when its three PACKs and 55 resident assets are
+there, and adds `SystemTask` (priority 123), `TaskAppRender` (122), `UIDrawTask` (121), `ActorTask` (112) and `UIUpdateTask`
+(102). Before it there are only `TaskSound` (120), `TaskResource` (119) and `MainSceneController` (116) (read: 0x14007c710).
 
 **The task manager** (0x14003c2e0, read): a task is created, initialised until it says it is done, then running or paused; the
 running ones are sorted by priority, highest first and the newer first among equals. At the end the manager ends the tasks

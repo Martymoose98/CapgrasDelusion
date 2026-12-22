@@ -41,19 +41,25 @@ public:
     const tpArchiveFileParam::File& GetFile(uint32_t Index) const noexcept { return m_pParam->m_Files.Get()[Index]; }
 
     /**
-     * @brief The file called Name, or null. A binary search over the hashes. Inferred: the files are sorted for one, but retail's
-     * function has not been read.
+     * @brief The file called Name, or null. 0x1408ECFF0 (read) walks the sorted hashes from the front and compares nothing else;
+     * ours searches in halves and compares the name too.
      */
-    const tpArchiveFileParam::File* Find(const char* Name) const noexcept;
+    const tpArchiveFileParam::File* Find(const fnd::HashTextPtr& Name) const noexcept;
+
+    /** @brief Where a file starts, in the archive's file or in its unpacked bytes. */
+    uint64_t GetFileOffset(const tpArchiveFileParam::File& File) const noexcept
+    {
+        return uint64_t{ File.m_OffsetInUnits } << GetArchive(File.m_Archive).m_OffsetShift;
+    }
 
     /**
-     * @brief Reads one file and unpacks it: a whole PACK. Several threads may call it at once. Ours, from the format: retail reads
-     * through its stream buffers, which are not built yet.
+     * @brief Reads one file and unpacks it: a whole PACK. Several threads may call it at once. 0x14086D960 (read) does the same in
+     * blocks that the threads "ResDecompress" unpack while the next ones are read; ours takes the file in one piece.
      */
-    bool ReadFile(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error) const;
+    bool ReadFile(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error);
 
     /** @brief ReadFile for the PACK's header part alone, which costs no more than reading that much. */
-    bool ReadHeaderPart(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error) const;
+    bool ReadHeaderPart(const tpArchiveFileParam::File& File, std::vector<uint8_t>& Unpacked, std::string& Error);
 
 private:
     /** @brief One archive. Retail's is 304 bytes with the same fields. */
@@ -61,14 +67,14 @@ private:
     {
         fnd::Text<256> m_Path;
         ArchiveLoadKind m_LoadKind = ArchiveLoadKind::None;
-        uint32_t m_Unknown10C = 0;
+        uint32_t m_OffsetShift = 0;
         std::vector<uint8_t> m_Whole;
         std::unique_ptr<fs::File> m_pFile;
     };
 
     bool LoadWhole(const char* Path, std::vector<uint8_t>& Unpacked, std::string& Error) const;
     bool OpenOnDemand(Slot& Archive) const;
-    bool ReadBegin(const tpArchiveFileParam::File& File, uint64_t WantedSize, std::vector<uint8_t>& Unpacked, std::string& Error) const;
+    bool ReadBegin(const tpArchiveFileParam::File& File, uint64_t WantedSize, std::vector<uint8_t>& Unpacked, std::string& Error);
     bool IsParamIntact(void) const noexcept;
 
     fnd::Text<64> m_Root;
@@ -77,7 +83,7 @@ private:
     const tpArchiveFileParam* m_pParam = nullptr;
     std::vector<uint8_t> m_Directory;
     const ArchiveDirectory_maybe* m_pDirectory = nullptr;
-    mutable std::mutex m_ReadLock; // ours: a seek and its read belong together
+    std::mutex m_ReadLock; // ours: a seek and its read belong together
 };
 
 } // namespace tp::res

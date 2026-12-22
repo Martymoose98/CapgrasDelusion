@@ -38,6 +38,11 @@ public:
     RefPtr<Texture> CreateTexture(const char* Name, const TextureDesc& Desc) { return Create<Texture>(ObjectName(Name), Desc); }
     RefPtr<TextureView> CreateTextureView(Texture& Source) { return Create<TextureView>(Source); }
     RefPtr<RenderTargetView> CreateRenderTargetView(Texture& Target) { return Create<RenderTargetView>(Target); }
+    RefPtr<Buffer> CreateBuffer(uint32_t Size, uint32_t VersionCount) { return Create<Buffer>(Size, VersionCount); }
+    RefPtr<ConstantBufferView> CreateConstantBufferView(Buffer& Source, uint32_t Version)
+    {
+        return Create<ConstantBufferView>(Source, Version);
+    }
     RefPtr<Sampler> CreateSampler(const SamplerDesc& Desc) { return Create<Sampler>(Desc); }
     RefPtr<Shader> CreateShader(StageMask Stage, std::span<const uint8_t> Bytecode) { return Create<Shader>(Stage, Bytecode); }
     RefPtr<PipelineState> CreatePipelineState(Shader& Vertex, Shader& Pixel) { return Create<PipelineState>(Vertex, Pixel); }

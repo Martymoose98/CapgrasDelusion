@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#include "common/Game.h"
+#include "Game.h"
 #include "Verify.h"
 #include "libtp/gx/TexHead.h"
 #include "libtp/res/ResourcePack.h"
@@ -81,7 +81,7 @@ static int32_t List(const Game& Installed, const char* Pattern)
 
             if (MatchesPattern(Name, Pattern))
             {
-                printf("%-12s %12llu %10u %10u %10u  %s\n", Archive.GetArchive(File.m_Archive).m_Name.Get(), File.GetOffset(),
+                printf("%-12s %12llu %10u %10u %10u  %s\n", Archive.GetArchive(File.m_Archive).m_Name.Get(), Archive.GetFileOffset(File),
                        File.m_StoredSize, File.m_HeaderPartSize, File.m_DataPartSize, Name);
             }
         }

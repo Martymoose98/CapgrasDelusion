@@ -1,45 +1,43 @@
 #pragma once
 
-#include <cstdint>
-#include <span>
-
 #include "libtp/gx/TexHead.h"
+#include "libtp/res/Resource.h"
 #include "libtp/rhi/Device.h"
 
 namespace tp::gx
 {
 
-/**
- * @brief A .rtex on the GPU. Class name from RTTI, where it is also a tp::res::Resource; that comes with the resource manager. The
- * header and the data must outlive CopyToGpu.
- */
-class ResTexture
+/** @brief A .rtex of a loaded PACK, on the GPU. Class name and base from RTTI (vtable 0x140CE2C80). */
+class ResTexture final : public res::Resource
 {
 public:
-    ResTexture(void) = default;
+    /** @brief Finds the header and hands the texture to GxCentral. 0x1407DC300 (read). */
+    void Init(void) override;
 
-    ResTexture(const ResTexture&) = delete;
-    ResTexture& operator=(const ResTexture&) = delete;
+    /** @brief 0x1407DC4F0 (read). */
+    void Release(void) override;
 
     /**
      * @brief The texture and its view, still without pixels. 0x1407DC580 (read). Retail may leave out the largest mips to stay
      * inside a budget (0x1407D0400); ours has no budget.
      */
-    bool CreateTexture(rhi::Device& Device, const char* Name, const tpGxTexHead& Head, std::span<const uint8_t> Data);
+    bool CreateTexture(rhi::Device& Device);
 
-    /** @brief Fills an "upload_texture" from the data part and records its copy. 0x1407DC820 (read). */
-    bool CopyToGpu(rhi::Device& Device, rhi::CommandList& Commands);
+    /**
+     * @brief Fills an "upload_texture" from the data part and records its copy. 0x1407DC820 (read).
+     * @return the upload texture, which must live until the copy has been replayed; null when there is nothing to copy.
+     */
+    rhi::RefPtr<rhi::Texture> CopyToGpu(rhi::Device& Device, rhi::CommandList& Commands);
 
+    /** @brief The header, or null for a damaged file. Known after Init. */
+    const tpGxTexHead* GetTexHead(void) const noexcept { return m_pHead; }
     const rhi::RefPtr<rhi::Texture>& GetTexture(void) const noexcept { return m_Texture; }
     const rhi::RefPtr<rhi::TextureView>& GetTextureView(void) const noexcept { return m_View; }
 
 private:
     const tpGxTexHead* m_pHead = nullptr;
-    std::span<const uint8_t> m_Data;
     rhi::RefPtr<rhi::Texture> m_Texture;
     rhi::RefPtr<rhi::TextureView> m_View;
-    rhi::RefPtr<rhi::Texture> m_Upload; // kept until the copy has been replayed; retail leaves that to its garbage collector
-    bool m_bHasPixels = false;
 };
 
 } // namespace tp::gx

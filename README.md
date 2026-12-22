@@ -6,9 +6,9 @@ reconstruction that runs on your own copy of the game.
 
 > *Capgras delusion: the belief that someone has been replaced by an identical double.*
 
-**Status: the first code.** The file layer finds, unpacks and opens every file of the game and its DLC. The program starts the way
-the game does, up to its frame loop, and shows a texture through the engine's graphics layer on Direct3D 11. There is no game
-to play yet.
+**Status: it boots.** The program starts the way the game does, runs the game's own boot scene, which loads the engine's resident
+files through the resource loader and its threads, and shows their textures through the engine's graphics layer on Direct3D 11.
+There is no game to play yet.
 
 **There are no game files in this repository.** You need your own copy of the game to use the tools.
 
@@ -56,11 +56,12 @@ capgras_files extract "<game folder>" chara/boss/tkh/tkh020/tex_tkh020 tex_tkh02
 capgras_files verify  "<game folder>"
 ```
 
-`capgras` is the game's own program in the making. For now it opens the window and shows one PACK's textures. Left and right
-change the texture, Escape closes the window:
+`capgras` is the game's own program in the making. For now it boots and shows the textures the boot has loaded, or those of any
+PACK. The arrows choose a texture, Enter shows it alone or all of them, Escape closes the window:
 
 ```
-capgras --game "<game folder>" --texture gimmick/fish/fishs030/tex_fishs030
+capgras --game "<game folder>"
+capgras --game "<game folder>" --texture chara/boss/tkh/tkh020/tex_tkh020
 ```
 
 What it reaches and does not have yet, it says once: `not built yet: <address in the game> <what>`.

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/Game.h"
+#include "Game.h"
 
 /**
  * @brief Opens every file of the game as a PACK and prints what was counted, one summary per index. Ours.

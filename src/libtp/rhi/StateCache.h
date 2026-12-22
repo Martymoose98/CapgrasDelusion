@@ -8,12 +8,13 @@
 namespace tp::rhi
 {
 
+class Buffer;
 class Device;
 class PipelineState;
 
 /**
  * @brief What the replayed commands set, handed to Direct3D 11 only when a draw needs it and only where it changed. Class name from
- * RTTI. Retail also keeps constant buffers, unordered access views, vertex and index buffers and the other stages.
+ * RTTI. Retail also keeps unordered access views, vertex and index buffers and the other stages.
  */
 class StateCache
 {
@@ -32,6 +33,9 @@ public:
 
     /** @brief 0x1407A7440 (read). */
     void SetShaderResource(ID3D11ShaderResourceView* View, uint32_t Register, uint32_t Stages) noexcept;
+
+    /** @brief Fills the buffer with one of its versions and binds it. 0x1407A7580 (read); retail binds with the next draw. */
+    void SetConstantBuffer(Buffer& Source, uint32_t Version, uint32_t Register, uint32_t Stages);
 
     /** @brief 0x1407A7ED0 (read at its caller 0x1407A70C0, which knows only the pixel and compute stages). */
     void SetSampler(ID3D11SamplerState* State, uint32_t Register, uint32_t Stages);

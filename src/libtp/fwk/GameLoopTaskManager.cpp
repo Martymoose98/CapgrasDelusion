@@ -26,6 +26,24 @@ void GameLoopTaskManager::Add(GameLoopTask& Task, int32_t Priority, bool StartsR
     m_Tasks.push_back(&Task);
 }
 
+void GameLoopTaskManager::Add(std::unique_ptr<GameLoopTask> Task, int32_t Priority, bool StartsRunning, GameLoopTask::Group Group)
+{
+    Task->m_bAutoDelete = true;
+    Add(*Task.release(), Priority, StartsRunning, Group);
+}
+
+void GameLoopTaskManager::RequestFinalize(GameLoopTask& Task) noexcept
+{
+    const GameLoopTask::State Now = Task.m_State;
+    const bool IsEnding = Now == GameLoopTask::State::Finalizing || Now == GameLoopTask::State::Finalized_maybe ||
+                          Now == GameLoopTask::State::Dead;
+
+    if (!IsEnding)
+    {
+        Task.m_NextState = GameLoopTask::State::Finalizing;
+    }
+}
+
 /** @brief In front of the first task whose priority is not higher. 0x14003C5F0 (read). */
 void GameLoopTaskManager::InsertByPriority(TaskList& List, GameLoopTask& Task)
 {
@@ -124,6 +142,12 @@ void GameLoopTaskManager::SystemUpdate(void)
         {
             Task.m_State = State::Dead;
             m_Finalizing.erase(m_Finalizing.begin() + static_cast<ptrdiff_t>(Index));
+
+            if (Task.m_bAutoDelete)
+            {
+                std::erase(m_Tasks, &Task);
+                delete &Task;
+            }
         }
         else
         {
@@ -154,11 +178,9 @@ bool GameLoopTaskManager::FinalizeGroups(uint32_t FirstGroup, uint32_t LastGroup
 
     for (GameLoopTask* Task : m_Tasks)
     {
-        const bool IsEnding = Task->m_State == State::Finalizing || Task->m_State == State::Finalized_maybe || Task->m_State == State::Dead;
-
-        if (IsInGroups(Task) && !IsEnding)
+        if (IsInGroups(Task))
         {
-            Task->m_NextState = State::Finalizing;
+            RequestFinalize(*Task);
         }
     }
 
@@ -184,24 +206,24 @@ bool GameLoopTaskManager::FinalizeGroups(uint32_t FirstGroup, uint32_t LastGroup
 
 bool GameLoopTaskManager::Finalize(int64_t TimeoutMs)
 {
-    static constexpr uint32_t kSystem = static_cast<uint32_t>(GameLoopTask::Group::System);
-    static constexpr uint32_t kLow = static_cast<uint32_t>(GameLoopTask::Group::Low_maybe);
-    static constexpr uint32_t kSceneController = static_cast<uint32_t>(GameLoopTask::Group::SceneController);
-    static constexpr uint32_t kScene = static_cast<uint32_t>(GameLoopTask::Group::Scene_maybe);
+    static constexpr uint32_t kEngine = static_cast<uint32_t>(GameLoopTask::Group::Engine);
+    static constexpr uint32_t kUnknown1 = static_cast<uint32_t>(GameLoopTask::Group::Unknown1);
+    static constexpr uint32_t kGame = static_cast<uint32_t>(GameLoopTask::Group::Game);
+    static constexpr uint32_t kLast = static_cast<uint32_t>(GameLoopTask::Group::Unknown4);
 
     uint64_t DeadlineMs = GetTickCount64() + static_cast<uint64_t>(TimeoutMs);
 
-    if (!FinalizeGroups(kSceneController, kScene, DeadlineMs))
+    if (!FinalizeGroups(kGame, kLast, DeadlineMs))
     {
         DeadlineMs += kExtraTimeMs;
     }
 
-    if (!FinalizeGroups(kLow, kLow, DeadlineMs))
+    if (!FinalizeGroups(kUnknown1, kUnknown1, DeadlineMs))
     {
         DeadlineMs += kExtraTimeMs;
     }
 
-    const bool AllEnded = FinalizeGroups(kSystem, kSystem, DeadlineMs);
+    const bool AllEnded = FinalizeGroups(kEngine, kEngine, DeadlineMs);
     m_Tasks.clear();
 
     return AllEnded;

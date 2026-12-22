@@ -1,9 +1,12 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
+#include "game/TaskResource.h"
 #include "libtp/fwk/GameLoopTask.h"
 #include "libtp/fwk/Win32Application.h"
+#include "libtp/res/ResourcePack.h"
 
 /**
  * @brief NieR Replicant's application. Class name and virtual functions are retail's (RTTI, vtable 0x140AC7C58).
@@ -11,6 +14,15 @@
 class GameApplication : public tp::fwk::Win32::Application
 {
 public:
+    /** @brief Where the game is, ending in a slash. Ours: retail has only its working folder, which is the default. */
+    void SetGameFolder(std::string Folder) { m_GameFolder = std::move(Folder); }
+
+    /**
+     * @brief SceneBoot is done: ends the boot loop and adds the tasks of the running game. 0x14007C8A0 (read).
+     * @param Resident the pack with the engine's own textures and shaders, which the renderer keeps.
+     */
+    static void OnBootFinished(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Resident);
+
     /** @brief Turns on Direct3D's own checks. Ours; set it before Run. */
     void SetDebugLayer(bool IsOn) noexcept { m_bDebugLayer = IsOn; }
 
@@ -28,18 +40,26 @@ protected:
     void OnFinalize(void) override;
 
     /** @brief Slot 3, 0x1400B12F0 (read): ends the boot loop. */
-    void SetBootFinished(void) noexcept { m_bBootFinished = true; }
+    virtual void SetBootFinished(void) noexcept { m_bBootFinished = true; }
+
+    /** @brief The place of retail's TaskAppRender, for the programs built on this class. Ours. */
+    virtual void AddRenderTask(const tp::fnd::SharedHandle<tp::res::ResourcePack>&) {}
 
     /** @brief The last frame's lists are replayed and its picture is not shown yet. Ours, for the programs built on this class. */
     virtual void OnFrameRendered(void) {}
 
 private:
     bool InitializeSystems(const tp::fwk::Win32::LaunchParams& Params);
+    void AddFirstTasks(void);
     void RunFrame(void);
 
     static constexpr int32_t kDefaultWidth = 1920;
     static constexpr int32_t kDefaultHeight = 1080;
 
+    static GameApplication* s_pInstance; // 0x1417B8DF8
+
+    std::string m_GameFolder;
+    TaskResource m_TaskResource;
     bool m_bBootFinished = false; // +0x328
     bool m_bDebugLayer = false;
     int64_t m_LastTime = 0;

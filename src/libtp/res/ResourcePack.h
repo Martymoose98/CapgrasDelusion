@@ -1,6 +1,8 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
@@ -8,7 +10,9 @@
 #include "capgras/ByteRange.h"
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/RelPtr.h"
+#include "libtp/fnd/SharedHandle.h"
 #include "libtp/fnd/Text.h"
+#include "libtp/res/Resource.h"
 #include "libtp/xon/Bxon.h"
 
 namespace tp::res
@@ -70,15 +74,62 @@ static_assert(sizeof(PackHeader::Asset) == 20);
 static_assert(sizeof(PackHeader::File) == 20);
 static_assert(sizeof(PackHeader) == 0x2C);
 
+class ResourcePack;
+
+/** @brief Loads PACKs by name. Class name and the two functions are retail's (RTTI, vtable 0x140CEB960). */
+class IResourceLoader
+{
+public:
+    virtual fnd::SharedHandle<ResourcePack> Load(const fnd::HashTextPtr& Name) = 0;
+
+    /** @brief The last handle to a pack is gone. */
+    virtual void RequestRelease(ResourcePack& Pack) = 0;
+
+protected:
+    ~IResourceLoader(void) = default;
+};
+
 /**
- * @brief One opened PACK. The class name, the virtual destructor and the constructor are retail's. Retail's class is also a
- * tp::mem::Allocatable, the node of a SharedHandle and of the loader's map, lists and queue (RTTI); those come with the loader.
+ * @brief One PACK: its bytes, the resources made from its files and the packs it depends on. The class name, the virtual destructor
+ * and the constructor are retail's. Retail's class is also a node of the loader's map, lists and queue (RTTI); ours are
+ * containers of the loader.
  */
 class ResourcePack
 {
 public:
-    /** @brief Keeps the hash and a copy of the name, cut to 127 characters. 0x1407B8720 (read). */
-    explicit ResourcePack(const fnd::HashTextPtr& Name) noexcept;
+    /** @brief Where a pack is on its way. The names are retail's own, from its debug print 0x1407B9770 (read). */
+    enum class State : int32_t
+    {
+        Newborn = 0,
+        ReqLoad = 1,
+        LoadFile = 2,
+        CreateAsset = 3,
+        Loaded = 4,
+        LoadFailed = 5,
+        WaitDepend = 6,
+        ReqInit = 7,
+        Init = 8,
+        Complete = 9,
+        Ready = 10,
+        ReqRelease = 11,
+        Release = 12,
+        Destroy = 13,
+        ErrorNotFound = 14,
+        ErrorNotFoundDependResource = 15,
+    };
+
+    /** @brief Another pack this one needs: its name from the import table and, once asked for, the pack. */
+    struct Depend
+    {
+        fnd::HashTextPtr m_Name;
+        fnd::SharedHandle<ResourcePack> m_Pack;
+    };
+
+    /**
+     * @brief Keeps the hash and a copy of the name, cut to 127 characters. 0x1407B8720 (read).
+     * @param Loader is told when the last handle goes; null for a pack that nobody shares.
+     */
+    explicit ResourcePack(const fnd::HashTextPtr& Name, IResourceLoader* Loader = nullptr) noexcept;
     virtual ~ResourcePack(void) = default;
 
     ResourcePack(const ResourcePack&) = delete;
@@ -86,7 +137,7 @@ public:
 
     /**
      * @brief Takes the unpacked bytes, the whole PACK or its header part alone, and checks that everything the tables point at is
-     * inside. Ours: retail's loader has not been read, and compares no magic anywhere (measured).
+     * inside. Ours: retail compares the magic and the version in one go (0x1408EDEA0, read) and trusts the rest.
      */
     bool Load(std::vector<uint8_t> Unpacked, std::string& Error);
 
@@ -118,12 +169,50 @@ public:
      */
     std::span<const uint8_t> GetData(const PackHeader::File& File) const noexcept;
 
+    /**
+     * @brief Makes a resource of the asset and of every file whose kind the factory knows, and notes the packs to wait for.
+     * 0x1408EDEE0 (read).
+     */
+    void CreateResources(const ResourceFactory& Factory);
+
+    /** @brief Init and Release of every resource. 0x1407B8BD0 and 0x1407B8AE0 (read). */
+    void InitResources(void);
+    void ReleaseResources(void);
+
+    /** @brief The resource called Name in this pack, in the packs it depends on, or in theirs; or null. 0x1407B9260 (read). */
+    Resource* Find(const fnd::HashTextPtr& Name) const;
+
+    const std::vector<std::unique_ptr<Resource>>& GetResources(void) const noexcept { return m_Resources; }
+    std::vector<Depend>& GetDepends(void) noexcept { return m_Depends; }
+    const std::vector<Depend>& GetDepends(void) const noexcept { return m_Depends; }
+
+    State GetState(void) const noexcept { return m_State; }
+    void SetState(State Value) noexcept { m_State = Value; }
+
+    /** @brief 0x1407B4310 and 0x1407B3F50 (read): neither is true for a pack that failed. */
+    bool IsLoading(void) const noexcept { return m_State < State::Ready; }
+    bool IsReady(void) const noexcept { return m_State == State::Ready; }
+
+    /** @brief For SharedHandle. */
+    void AddHandle(void) noexcept { ++m_HandleCount; }
+    void ReleaseHandle(void) noexcept;
+    int32_t GetHandleCount(void) const noexcept { return m_HandleCount; }
+
 private:
     bool IsIntact(std::string& Error) const;
+    Resource* FindOwnResource(uint32_t Hash) const noexcept;
 
     fnd::Text<128> m_Name;
     fnd::HashTextPtr m_Key; // points at m_Name
     std::vector<uint8_t> m_Bytes;
+    IResourceLoader* m_pLoader;
+    std::atomic<int32_t> m_HandleCount = 0;
+    std::atomic<State> m_State = State::Newborn;
+    std::vector<std::unique_ptr<Resource>> m_Resources;
+    std::vector<Depend> m_Depends;
 };
+
+/** @brief The state's name as retail prints it. */
+const char* GetStateName(ResourcePack::State State) noexcept;
 
 } // namespace tp::res

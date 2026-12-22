@@ -230,7 +230,7 @@ static void TestTaskManager(void)
     Manager.Add(High, 5, true);
     Manager.Add(Newer, 1, true);
     Manager.Add(Paused, 9, false);
-    Manager.Add(Scene, 3, true, tp::fwk::GameLoopTask::Group::SceneController);
+    Manager.Add(Scene, 3, true, tp::fwk::GameLoopTask::Group::Game);
 
     Manager.SystemUpdate();
     Manager.RunOnUpdate(Frame);
