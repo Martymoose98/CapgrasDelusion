@@ -474,8 +474,7 @@ What uses the id is not read.
   3, 4, 5 the same, clamped; 6 shadow (less or equal, white border) and 7 the same for reversed depth (greater or equal, black border).
 - **The linear depth** (read in `linear_depth_c`): near / (depth * (near - far) + far), so 1 at the far plane. `gUVToView` is what a place
   on the screen, from -1 to 1, is multiplied by together with it: the far plane's half size (read in the shaders that use it).
-- **Exposure by stage** (measured in `stage_base_environment.bxon`; that these are the limits is inferred): the least and the greatest EV at
-  +348 and +352, for an indoor stage 9 and 11, for one in the sun 13 to 14.5.
+- **Sun, shadows and exposure by stage**: [formats/stage_environment.md](formats/stage_environment.md).
 
 ### 7.1 The constants of a frame
 
@@ -507,7 +506,8 @@ lights and settings: our buffers (`src/libtp/rs/SystemBuffers.*`) agree with wha
 - **The shadows' settings** go the same way: the stage's record from +0x214 on, blended by `StageEnvironmentManager`, into the settings
   +0x42c (0x1403617d0), and from there UpdateSystemBuffer fills the parameters of PassShadow (0x1408b6190) and PassShadowBlur
   (0x1408c81d0). The record has the colour (+0x214), four constant biases (+0x224), slope (+0x234), lambda (+0x238), normal offset
-  (+0x23c), four splits (+0x240; metres, for the mode that takes them as given, 0x140898a1f), the blur's sharpness (+0x250), the blend between cascades (+0x254), four biases towards the
+  (+0x23c), four splits (+0x240; metres, for the mode that takes them as given, 0x140898a1f), the blur's sharpness (+0x250), the blend
+  between cascades (+0x254), four biases towards the
   camera (+0x258; the name is inferred), the number of cascades less one, the mode and the blur's switch (three bytes at +0x268), and two
   distances (+0x26c; that they are where the shadows begin to fade and end is inferred).
 - **`gCameraDir` points to the viewer**: it is the camera's z axis, and the camera looks along -z.

@@ -143,6 +143,8 @@ add_library(libtp STATIC
     src/libtp/gx/ResShader.h
     src/libtp/gx/ResTexture.cpp
     src/libtp/gx/ResTexture.h
+    src/libtp/gx/SceneExposure.cpp
+    src/libtp/gx/SceneExposure.h
     src/libtp/gx/SceneLight.h
     src/libtp/gx/SceneMesh.cpp
     src/libtp/gx/SceneMesh.h
@@ -409,6 +411,8 @@ add_library(game STATIC
     src/game/SoundMap.h
     src/game/StageEnvironment.cpp
     src/game/StageEnvironment.h
+    src/game/StageEnvironmentManager.cpp
+    src/game/StageEnvironmentManager.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TaskSound.cpp

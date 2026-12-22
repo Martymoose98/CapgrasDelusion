@@ -153,9 +153,8 @@ emulator). The pattern is a number of `<LEVEL>_env.bxon`, below (inferred: the n
 | water | ordinary meshes; the material's master is a water one (`master_rs_xlu_water`, `master_rs_opaque_water`) | |
 | wind | `param/common/wind_param`, `<LEVEL>_wind.bxon` | only plants need it |
 
-Known in the stage's record beside what [title_scene.md](../title_scene.md) lists (inferred from the values and the names in them): the
-sun's colour at +4, its intensity at +20 (100,000 by day) and two angles in degrees at +24; the PACK of the sky light at +44 (hash) and
-+48 (pointer), its intensity at +36; the sky texture's PACK at +1244 and +1248; near and far at +232 and +236; fogs from +616 on.
+The two kinds of records are in [stage_environment.md](stage_environment.md). Beside that (inferred from the values and the names in them):
+the PACK of the sky light at +44 (hash) and +48 (pointer), its intensity at +36; the sky texture's PACK at +1244 and +1248.
 
 ### The one to begin with: `a_mount_field_01`
 
@@ -182,5 +181,4 @@ material.
 
 - The mesh's fields +44 and +66.
 - 1,105 entries of the `.uvlmap` files name no mesh of their level; 97 of them have the id of a moved gimmick.
-- The fields of the environment records as a whole.
 - Where the game waits for the meshes: `CGameTask` was not seen asking for them.
