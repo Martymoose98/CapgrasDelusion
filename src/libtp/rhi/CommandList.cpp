@@ -233,8 +233,8 @@ struct CopyTextureRegionCommand // 0x1407A6970
     {
         ID3D11DeviceContext& Context = Cache.GetContext();
         m_pSource->FlushMapped(Context);
-        Context.CopySubresourceRegion(m_pTarget->GetResource(), m_TargetSubresource, m_TargetPlace.m_X, m_TargetPlace.m_Y, m_TargetPlace.m_Z,
-                                      m_pSource->GetResource(), m_SourceSubresource, m_bIsWhole ? nullptr : &m_Box);
+        Context.CopySubresourceRegion(m_pTarget->GetResource(), m_TargetSubresource, m_TargetPlace.m_X, m_TargetPlace.m_Y,
+                                      m_TargetPlace.m_Z, m_pSource->GetResource(), m_SourceSubresource, m_bIsWhole ? nullptr : &m_Box);
     }
 };
 
