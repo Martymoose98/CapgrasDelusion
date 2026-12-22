@@ -81,6 +81,8 @@ public:
     /** @brief Null for a number that is none. A part of 0x1403B4810 (read). */
     const ItemRecord* Find(int32_t Number) const noexcept;
 
+    std::span<const ItemRecord> GetRecords(void) const noexcept { return m_Records; }
+
 private:
     CItemDatabase(void) = default;
 

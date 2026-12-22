@@ -21,6 +21,7 @@
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
 #include "game/GameDifficult.h"
+#include "game/GameMenus.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
 #include "game/HitStop.h"
@@ -205,7 +206,14 @@ void CGameTask::Update(float DeltaSeconds)
             capgras::Log("the player uses what is there");
         }
 
+        GameMenus::GetInstance().UpdateHome(InputManager::GetInstance().GetMenuInput(), InputManager::GetInstance().IsWindowActive());
         SkipMan::GetInstance().Update(DeltaSeconds, InputManager::GetInstance().GetSkipInput());
+
+        // Under the player's own menus everything stands still. Not whenever all are paused: a script does that, too, before a map ends.
+        if (GameMenus::GetInstance().IsPlayersMenuOpen())
+        {
+            break;
+        }
 
         // Everything else goes by the clock of the scene while there is one.
         DeltaSeconds = CEventMan::GetInstance().Execute(DeltaSeconds);
