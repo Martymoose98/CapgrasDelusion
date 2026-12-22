@@ -1,6 +1,7 @@
 #include "game/OptionMenu.h"
 
 #include <algorithm>
+#include <iterator>
 
 #include "capgras/Log.h"
 
@@ -31,6 +32,15 @@ enum RowName : int32_t
     RowName_Easy = 6760000,
     RowName_Normal = 6760100,
     RowName_Hard = 6760200,
+};
+
+/** @brief The rows of the page of the others. */
+enum Other : int32_t
+{
+    Other_AllDefaults = 0,
+    Other_Load = 1,
+    Other_Title = 2,
+    Other_Quit = 3,
 };
 
 OptionMenuRootSequence::OptionMenuRootSequence(OptionView& View, bool IsFromHome, const OptionProgress& Progress)
@@ -90,13 +100,30 @@ void OptionMenuRootSequence::ShowList(bool IsFirst, OptionPage Page, int32_t Cho
     Refresh();
 }
 
-/** @brief The values and arrows as they are now. 0x140496170 and 0x1404947E0 (read). */
+/** @brief Of the page of the others: loading and the way to the title are for the home. 0x1404944A0 (read) says it for every page. */
+bool OptionMenuRootSequence::IsUsable(size_t Row) const noexcept
+{
+    const bool IsForHomeOnly = m_Page == OptionPage::Others && (Row == Other_Load || Row == Other_Title);
+
+    return !IsForHomeOnly || m_bIsFromHome;
+}
+
+/** @brief 0x140496170 and 0x1404947E0 (read), and 0x140499490 (read) for the first list, which says how difficult the game is. */
 void OptionMenuRootSequence::Refresh(void)
 {
     static constexpr int32_t kLevels[] = { RowName_Easy, RowName_Normal, RowName_Hard };
 
-    for (OptionRow& Row : m_Rows)
+    for (size_t Index = 0; Index < m_Rows.size(); ++Index)
     {
+        OptionRow& Row = m_Rows[Index];
+        Row.m_bIsUsable = m_bIsFirst || IsUsable(Index);
+
+        if (m_bIsFirst && Row.m_NameText == RowName_Difficulty)
+        {
+            const uint32_t Level = m_View.GetSettings().m_Difficulty;
+            Row.m_Value = Level < std::size(kLevels) ? kLevels[Level] : -1;
+        }
+
         if (m_Page == OptionPage::Difficulty && !m_bIsFirst)
         {
             const auto Level = std::ranges::find(kLevels, Row.m_NameText);
@@ -113,6 +140,7 @@ void OptionMenuRootSequence::Refresh(void)
         Row.m_Value = Place >= 0 ? Field.m_Values[static_cast<size_t>(Place)].m_Text : GetOption(*m_Copy, Field);
         Row.m_bCanGoLeft = CanChangeOption(*m_Copy, Field, true, m_bIsFromHome);
         Row.m_bCanGoRight = CanChangeOption(*m_Copy, Field, false, m_bIsFromHome);
+        Row.m_bIsUsable = Row.m_bCanGoLeft || Row.m_bCanGoRight;
     }
 
     OptionView::Page Shown;
@@ -173,13 +201,13 @@ void OptionMenuRootSequence::Update(const MenuInput& Input, float DeltaSeconds)
     const OptionRow& Row = m_Rows[static_cast<size_t>(m_Selection.GetSelection())];
     const bool HasValue = Row.m_pField != nullptr && Row.m_Kind != Kind::Button;
     const bool IsHit = Input.IsClicked() && m_View.FindRowAt(Input.m_MouseX, Input.m_MouseY) == m_Selection.GetSelection() - m_FirstRow;
-    const bool IsRight = IsHit && m_View.IsRightHalf(Input.m_MouseX, Input.m_MouseY);
+    const OptionArrow Arrow = IsHit && HasValue ? m_View.FindArrowAt(Input.m_MouseX, Input.m_MouseY) : OptionArrow::None;
 
-    if (HasValue && (Input.IsLeftPressed() || (IsHit && !IsRight)))
+    if (HasValue && (Input.IsLeftPressed() || Arrow == OptionArrow::Left))
     {
         Change(true);
     }
-    else if (HasValue && (Input.IsRightPressed() || IsRight))
+    else if (HasValue && (Input.IsRightPressed() || Arrow == OptionArrow::Right))
     {
         Change(false);
     }
@@ -337,17 +365,7 @@ void OptionMenuRootSequence::DecideDifficulty(int32_t NameText)
 
 void OptionMenuRootSequence::DecideOthers(int32_t Row)
 {
-    enum Other : int32_t
-    {
-        Other_AllDefaults = 0,
-        Other_Load = 1,
-        Other_Title = 2,
-        Other_Quit = 3,
-    };
-
-    const bool IsForHomeOnly = Row == Other_Load || Row == Other_Title;
-
-    if (IsForHomeOnly && !m_bIsFromHome)
+    if (!IsUsable(static_cast<size_t>(Row)))
     {
         m_View.PlaySe(OptionSound::Refused);
         return;

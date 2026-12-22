@@ -1085,6 +1085,8 @@ add_library(game STATIC
     src/game/TitleScreen.h
     src/game/UIManager.cpp
     src/game/UIManager.h
+    src/game/UiColors.cpp
+    src/game/UiColors.h
     src/game/UiFont.h
     src/game/VariableGauge.cpp
     src/game/VariableGauge.h

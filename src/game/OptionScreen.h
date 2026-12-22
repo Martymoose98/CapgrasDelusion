@@ -4,8 +4,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
+#include "game/ButtonHelp.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/MenuScreen.h"
@@ -18,9 +21,9 @@
 #include "libtp/tanda/Node.h"
 
 /**
- * @brief The options' menu on the screen: white on the dark from the title, black on the pages of the book from the home. Ours; in retail
- * these are SystemOptionBaseWidget and BookOptionBaseWidget with their parts. How the pages follow each other is inferred from the names in
- * the file, and so is the book behind the second one.
+ * @brief The options' menu on the screen. From the title it is black on the pages of the book: BookOptionBaseWidget with the book and its
+ * table behind it. From the home it is white, over the dark that the home leaves there: SystemOptionBaseWidget. 0x14048F6E0 and 0x140490140
+ * (read). The class is ours.
  */
 class OptionScreen final : public MenuScreen, public OptionView
 {
@@ -73,14 +76,31 @@ private:
         Pack_Window,
         Pack_Select,
         Pack_Mark,
+        Pack_Help,
+        Pack_Colors,
+        Pack_Line,
+        Pack_Arrow,
+        Pack_Check,
+        Pack_Icon,
+        Pack_TitleIcon,
         Pack_Count,
     };
 
     /** @brief One of the pages that lie in the file for the lists. */
     struct List
     {
+        /** @brief A row and its parts, each null if it has none. */
+        struct Row
+        {
+            tp::tanda::CompositionNode* m_pNode = nullptr;
+            tp::tanda::CompositionNode* m_pLine = nullptr;         // behind the name of the chosen one
+            tp::tanda::CompositionNode* m_pIndentedLine = nullptr; // the same for a name that begins further in
+            tp::tanda::CompositionNode* m_pIcon = nullptr;
+        };
+
         const tp::tanda::CompositionNode* m_pPage = nullptr;
-        std::array<tp::tanda::CompositionNode*, kRows> m_Rows = {};
+        tp::tanda::CompositionNode* m_pList = nullptr;
+        std::array<Row, kRows> m_Rows = {};
     };
 
     struct Look;
@@ -90,16 +110,22 @@ private:
     /** @brief From the home all of the game stands still; UIManager counts who asks for it. */
     void HoldGame(bool IsHeld);
     bool CreatePicture(void);
-    bool FindList(const tp::tanda::CompositionNode& Page, const char* ListLayer, const char* RowPrefix, List& Found) const;
-    void ShowRow(tp::tanda::CompositionNode& Place, const OptionRow* pRow, bool IsChosen) const;
+    void SetWindowFiles(void);
+    bool LoadTexts(void);
+    bool UpdateLanguage(void);
+    bool FindList(size_t Number);
+    void Turn(size_t Number);
+    void ShowScrollBar(const List& Shown, size_t First, size_t Count) const;
+    void ShowRow(const List::Row& Place, const OptionRow* pRow, bool IsChosen) const;
     void ShowValue(const tp::tanda::CompositionNode& Place, const OptionRow& Row) const;
+    void SetRowText(const tp::tanda::CompositionNode& Place, const char* Layer, const std::string& Text, bool IsUsable) const;
     std::string GetText(int32_t Number) const;
     std::string GetHelpText(const OptionRow& Row) const;
 
     std::span<const OptionSettingItemListParam::Item> GetList(const char* FileName) const override;
     void ShowPage(const Page& Shown) override;
     int32_t FindRowAt(float X, float Y) const override;
-    bool IsRightHalf(float X, float Y) const override;
+    OptionArrow FindArrowAt(float X, float Y) const override;
     void OpenWindow(uint32_t Number) override;
     bool IsWindowOpen(void) const override { return m_Window.IsOpen() || m_SavingSeconds > 0.0f || m_ReportToOpen != 0; }
     bool HasSaidYes(void) const override { return m_bHasSaidYes; }
@@ -114,14 +140,18 @@ private:
     TextLanguage m_Language = TextLanguage::English;
     bool m_bIsFromHome = false;
     std::array<tp::fnd::SharedHandle<tp::res::ResourcePack>, Pack_Count> m_Packs;
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_NewFont;               // of another language, while it is loaded
+    std::vector<tp::fnd::SharedHandle<tp::res::ResourcePack>> m_OldFonts; // texts that are not shown may still have their letters
     UiFont m_Font;
     CTextDataMan m_Texts;
     InfoWindowTexts m_WindowTexts;
-    std::unique_ptr<tp::tanda::CompositionNode> m_Back;
-    std::unique_ptr<tp::tanda::CompositionNode> m_Book; // only from the home
+    std::unique_ptr<tp::tanda::CompositionNode> m_Back; // only from the title, as the next one
+    std::unique_ptr<tp::tanda::CompositionNode> m_Book;
     std::unique_ptr<tp::tanda::CompositionNode> m_Root;
     std::array<List, 3> m_Lists; // the title's own, the pages, the settings
-    size_t m_ShownList = 0;
+    std::optional<size_t> m_ShownList;
+    std::optional<std::array<float, 3>> m_Grey;
+    ButtonHelp m_Help;
     WindowInfoWidget m_WindowWidget;
     InfoWindow m_Window;
     bool m_bHasSaidYes = false;

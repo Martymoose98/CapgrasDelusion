@@ -84,11 +84,12 @@ void ButtonSigns::SetFiles(const tp::res::ResourcePack& Signs, const tp::res::Re
     m_pMouse = FindPayload<MouseSigns>(Signs, "ui_mouse_icon_param.bxon");
     const auto* const pDefaults = FindPayload<KeyConfigTypeParam>(Keys, "keyconf_param.bxon");
 
-    if (!m_bHasSettings && pDefaults != nullptr)
+    if (pDefaults != nullptr)
     {
-        std::copy(std::begin(pDefaults->m_PadButtons), std::end(pDefaults->m_PadButtons), m_Settings.m_PadButtons.begin());
-        std::copy(std::begin(pDefaults->m_Keys), std::end(pDefaults->m_Keys), m_Settings.m_Keys.begin());
-        std::copy(std::begin(pDefaults->m_OtherKeys), std::end(pDefaults->m_OtherKeys), m_Settings.m_OtherKeys.begin());
+        std::copy(std::begin(pDefaults->m_PadButtons), std::end(pDefaults->m_PadButtons), m_Usual.m_PadButtons.begin());
+        std::copy(std::begin(pDefaults->m_Keys), std::end(pDefaults->m_Keys), m_Usual.m_Keys.begin());
+        std::copy(std::begin(pDefaults->m_OtherKeys), std::end(pDefaults->m_OtherKeys), m_Usual.m_OtherKeys.begin());
+        SetSettings(m_bHasSettings ? m_Settings : m_Usual);
     }
 
     tp::tanda::SetTextPictures(this);
@@ -102,9 +103,15 @@ void ButtonSigns::Finalize(void) noexcept
     m_pMouse = nullptr;
 }
 
+/** @brief A new player's save has 0xFF for every button and key, which stands for the usual ones; a single one is a button for nothing. */
 void ButtonSigns::SetSettings(const Settings& Value) noexcept
 {
-    m_Settings = Value;
+    const auto Choose = [](const auto& Given, const auto& Usual)
+    { return std::ranges::all_of(Given, [](uint8_t Button) { return Button == kUsual; }) ? Usual : Given; };
+
+    m_Settings.m_PadButtons = Choose(Value.m_PadButtons, m_Usual.m_PadButtons);
+    m_Settings.m_Keys = Choose(Value.m_Keys, m_Usual.m_Keys);
+    m_Settings.m_OtherKeys = Choose(Value.m_OtherKeys, m_Usual.m_OtherKeys);
     m_bHasSettings = true;
 }
 

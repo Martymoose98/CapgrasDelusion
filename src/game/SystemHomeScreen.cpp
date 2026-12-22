@@ -311,9 +311,14 @@ void SystemHomeScreen::ShowQuest(void)
 
 void SystemHomeScreen::Open(void)
 {
+    m_Back->PlayMarker("open", true);
+    ShowPage();
+}
+
+void SystemHomeScreen::ShowPage(void)
+{
     m_bHasPage = true;
     m_Help.Show(kHelp);
-    m_Back->PlayMarker("open", true);
     m_Root->PlayMarker("show", true);
     m_pAll->PlayMarker("open", true);
     m_pAll->FindComposition(kCentralLayer)->PlayMarker("open", true);

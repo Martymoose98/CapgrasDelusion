@@ -51,10 +51,12 @@ class SystemHomeView
 public:
     virtual ~SystemHomeView(void) = default;
 
+    /** @brief The background, and the page on it. */
     virtual void Open(void) = 0;
 
     /** @brief The buttons and all that is written go, and the background stays. */
     virtual void HidePage(void) = 0;
+    virtual void ShowPage(void) = 0;
     virtual void Close(void) = 0;
     virtual bool IsOpened(void) const = 0;
     virtual bool IsGone(void) const = 0;
@@ -69,7 +71,8 @@ public:
  * @brief The menu that the player's button opens. Class name from RTTI (vtable 0x140BFEA98). No cursor goes over its four buttons: a
  * direction opens what is there at once (0x1404D4F60, read). What is behind them are menus of their own; whoever has opened this one asks
  * for GetChoice() and opens them. Behind the lists of things and weapons this one stays as their background, and closes with them
- * (0x1404D7480, read). Not built: magic on the buttons and the orders, whose pages belong to this menu.
+ * (0x1404D7480, read). Behind the options it stays too, but after them it is there again (0x1404D5840 and 0x1404D4890, read). Not built:
+ * magic on the buttons and the orders, whose pages belong to this menu.
  */
 class SystemHomeRootSequence
 {
@@ -97,9 +100,10 @@ public:
     /** @brief Nothing of it is seen any more. */
     bool IsDone(void) const noexcept { return m_State == State::Gone; }
 
-    /** @brief It waits behind the list that was chosen, until GoOn(). */
+    /** @brief It waits behind what was chosen, until it goes with it or is there again. */
     bool IsBehind(void) const noexcept { return m_State == State::Behind; }
     void GoOn(void);
+    void Return(void);
 
     /** @brief Whether a direction would count now. */
     bool IsListening(void) const noexcept { return m_State == State::Waits; }
@@ -121,6 +125,7 @@ private:
 
     /** @brief A part of 0x1404D4F60 (read). */
     void Choose(HomeButton Button);
+    void ShowButtons(void);
     void Close(void);
 
     SystemHomeView& m_View;

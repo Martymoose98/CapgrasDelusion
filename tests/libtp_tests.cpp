@@ -3912,7 +3912,8 @@ static void TestOptionSettings(void)
     CHECK(CanChangeOption(*New, Voice, true, false) && !CanChangeOption(*New, Voice, true, true));
     auto Hidden = std::make_unique<SystemSaveData>(*New);
     Hidden->m_HidesHud = 1;
-    CHECK(CanChangeOption(*New, *FindOptionField(30056700), true, true) && !CanChangeOption(*Hidden, *FindOptionField(30056700), true, true));
+    CHECK(CanChangeOption(*New, *FindOptionField(30056700), true, true));
+    CHECK(!CanChangeOption(*Hidden, *FindOptionField(30056700), true, true));
     const OptionField& Music = *FindOptionField(30070100);
     CHECK(CanChangeOption(*New, Music, true, true) && !CanChangeOption(*New, Music, false, true));
 
@@ -3955,7 +3956,7 @@ public:
     }
 
     int32_t FindRowAt(float, float) const override { return -1; }
-    bool IsRightHalf(float, float) const override { return false; }
+    OptionArrow FindArrowAt(float, float) const override { return OptionArrow::None; }
     void OpenWindow(uint32_t Number) override { m_Window = Number; }
     bool IsWindowOpen(void) const override { return m_Window != 0; }
     bool HasSaidYes(void) const override { return m_bSaysYes; }
@@ -4086,6 +4087,7 @@ static void TestOptionMenu(void)
     Menu Title(View, false, {});
     Title.Start();
     CHECK(View.m_Shown.m_bIsFirst && Title.IsListening());
+    CHECK(View.m_Rows[1].m_Value == 6760100 && View.m_Rows[1].m_bIsUsable); // the first list says how difficult the game is
     Press(Title, &MenuInput::m_KeyDecide);
     CHECK(!View.m_Shown.m_bIsFirst && View.m_Shown.m_Which == OptionPage::Settings);
     Press(Title, &MenuInput::m_KeyDown, 4);
@@ -4162,6 +4164,18 @@ static void TestOptionMenu(void)
     Title.Update({}, kFrame);
     CHECK(Title.IsDone() && Title.GetResult() == Menu::Result::None);
 
+    // From the title there is nothing to load and no way to the title: these rows are grey, and nothing comes of them.
+    Menu Again(View, false, {});
+    Again.Start();
+    Press(Again, &MenuInput::m_KeyDecide);
+    Press(Again, &MenuInput::m_KeyUp);
+    Press(Again, &MenuInput::m_KeyDecide);
+    CHECK(View.m_Shown.m_Which == OptionPage::Others && View.m_Rows[0].m_bIsUsable);
+    CHECK(!View.m_Rows[1].m_bIsUsable && !View.m_Rows[2].m_bIsUsable && View.m_Rows[3].m_bIsUsable);
+    Press(Again, &MenuInput::m_KeyDown);
+    Press(Again, &MenuInput::m_KeyDecide);
+    CHECK(View.m_Window == 0 && !Again.IsDone());
+
     // The home begins with the settings and leads to the title.
     FakeOptionView HomeView;
     Menu Home(HomeView, true, {});
@@ -4170,6 +4184,7 @@ static void TestOptionMenu(void)
     Press(Home, &MenuInput::m_KeyUp);
     Press(Home, &MenuInput::m_KeyDecide);
     CHECK(HomeView.m_Shown.m_Which == OptionPage::Others);
+    CHECK(HomeView.m_Rows[1].m_bIsUsable && HomeView.m_Rows[2].m_bIsUsable);
     Press(Home, &MenuInput::m_KeyDown, 2);
     Press(Home, &MenuInput::m_KeyDecide);
     CHECK(HomeView.Answer(true) == kToTitle);

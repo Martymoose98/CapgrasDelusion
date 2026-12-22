@@ -325,7 +325,7 @@ void GameMenus::CloseOptions(void)
 }
 
 /**
- * @brief The parts of 0x140496820 (read) that leave the game.
+ * @brief After the options the home is there again; else the parts of 0x140496820 (read) that leave the game.
  *
  * DELIBERATE DEVIATION: in retail the options stay open behind the menu of the save files and are there again when nothing is loaded, and
  * the picture fades before the map ends. Here the map goes on, and it ends at once.
@@ -340,7 +340,18 @@ void GameMenus::UpdateOptions(void)
     }
 
     const Result Next = GetOptionsResult();
+    auto* const pHome = FindScreen<SystemHomeScreen>(Menu::Home);
     CloseOptions();
+
+    if (pHome != nullptr && Next == Result::None)
+    {
+        pHome->Return();
+        m_bIsHomeAsked = true;
+    }
+    else if (pHome != nullptr)
+    {
+        pHome->GoOn();
+    }
 
     switch (Next)
     {

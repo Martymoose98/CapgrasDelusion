@@ -35,8 +35,17 @@ struct OptionRow
     bool m_bIsMarked = false; // the difficulty that is chosen
     bool m_bCanGoLeft = false;
     bool m_bCanGoRight = false;
-    const OptionField* m_pField = nullptr; // null for one without a value
-    int32_t m_Value = -1;                  // of a bar how many steps, of a language the number of its picture, else a text
+    bool m_bIsUsable = true;               // else it is grey
+    const OptionField* m_pField = nullptr; // null for one that the player cannot change here
+    int32_t m_Value = -1;                  // of a bar how many steps, of a language the number of its picture, else a text; -1 for none
+};
+
+/** @brief One of the two arrows beside a value. */
+enum class OptionArrow : uint32_t
+{
+    None,
+    Left,
+    Right,
 };
 
 /** @brief What the options' menu asks of its picture and of the game. Ours, so that a test can do without them. */
@@ -62,8 +71,8 @@ public:
     /** @brief The row under the pointer, whose place is 0 to 1 over the picture, counted from the top of the window; -1 for none. */
     virtual int32_t FindRowAt(float X, float Y) const = 0;
 
-    /** @brief Whether the pointer is on the left or the right half of a row's value; false for the left one. */
-    virtual bool IsRightHalf(float X, float Y) const = 0;
+    /** @brief The arrow under the pointer, in any of the rows. */
+    virtual OptionArrow FindArrowAt(float X, float Y) const = 0;
 
     /** @brief A window with a question or something to know, by its number. */
     virtual void OpenWindow(uint32_t Number) = 0;
@@ -112,6 +121,9 @@ public:
     /** @brief Whether a button would count now. */
     bool IsListening(void) const noexcept { return m_State == State::Chooses && !m_View.IsWindowOpen(); }
 
+    /** @brief The values and arrows as they are now; also to be called when the texts have changed. */
+    void Refresh(void);
+
 private:
     enum class State : uint32_t
     {
@@ -137,7 +149,7 @@ private:
     };
 
     void ShowList(bool IsFirst, OptionPage Page, int32_t Chosen);
-    void Refresh(void);
+    bool IsUsable(size_t Row) const noexcept;
     void Scroll(void) noexcept;
 
     void Decide(void);

@@ -22,7 +22,7 @@ the type information.
 | 10 | `LargeMapRootSequence` | the map of the place | yes, but for some signs |
 | 11 | `DebolMapRootSequence` | the map of the world | - |
 | 12 | `NameInputRootSequence` | the player's name | yes |
-| 13 | `OptionMenuRootSequence` | options | begun: it works, but its picture is not right |
+| 13 | `OptionMenuRootSequence` | options | yes, but for some pages |
 | 14 | `GameOverRootSequence` | game over | yes |
 | 15 | `WarpRootSequence` | travel | - |
 | 16, 17, 18 | `ResurrectMagicSequence`, `LostSaveDataSequence`, `ResurrectSaveDataSequence` | parts of the last endings | - |
@@ -166,13 +166,21 @@ beside the count.
 
 ## 6. The options
 
-`OptionMenuRootSequence` (vtable 0x140BE4540, core 0x140496820, read) has two looks. The title opens it as a part of the game of its own
-(`_StartOption`, 0x140709150), white on the dark; the home opens it over the map, black on the pages of the book.
+`OptionMenuRootSequence` (vtable 0x140BE4540, core 0x140496820, read) has two looks, which are two widgets (0x14048F6E0 and 0x140490140,
+read):
+
+| Opened by | Widget | Composition | Behind it |
+|---|---|---|---|
+| the title, as a part of the game of its own (`_StartOption`, 0x140709150) | `BookOptionBaseWidget` | `menu_setting`, black | the book on its table |
+| the home | `SystemOptionBaseWidget` | `system_option`, white | the dark that the home leaves there, and the map |
+
+The file has every row for both: a marker, `book` or `system`, gives its texts and lines the colour and makes the parts of the other look
+transparent. The title has one list more in front of the others, with the difficulty. It lies in the upper half of a page of double height,
+and the page and the book glide up and down together. After the options the home menu is there again (0x1404D4890, read).
 
 **The lists are data.** `ui/menu_param/ui_option_setting_param` has a file for each page with its rows: the numbers of the name and of the
 line that explains it, what kind of row it is (an empty line, a button, a value, a bar) and whether it depends on the one above
-(`src/game/OptionList.h`). Which file a page takes depends on how far the player has come (0x14048CB70, read). In front of the title's there
-is one list more, with the difficulty.
+(`src/game/OptionList.h`). Which file a page takes depends on how far the player has come (0x14048CB70, read).
 
 | Page | What it has | Where in the save's settings |
 |---|---|---|
@@ -187,14 +195,22 @@ is one list more, with the difficulty.
 
 **How it works** (`src/game/OptionMenu.h`). All changes are made in a copy of the settings. "Apply" takes over the page and saves; who
 leaves a changed page is asked. The volumes are heard while the bar moves, and go back with "no". Voices and texts can only be changed from
-the title (0x1404944A0, read); for another language of the texts the player is asked once more. A choice of the graphics sets seven values
-at once, and changing one of them makes it the player's own (0x140491210, read).
+the title (0x1404944A0, read); what cannot be changed is grey (0x1404A2340, read). For another language of the texts the player is asked
+once more, and then the menu itself changes to it; retail turns the picture dark meanwhile, ours does not. A choice of the graphics sets
+seven values at once, and changing one of them makes it the player's own (0x140491210, read).
 
-**What a setting does** is in `src/game/SystemSettings.h`. These count now: the four volumes, voices and texts, subtitles, the gauges of the
-player and of the boss, the small map, dashing by itself, the button to decide, the camera's directions, distance, speeds, delays, shaking
-and pull, the difficulty, the changing resolution and the other music. The others are kept and saved, but nothing goes by them yet.
+**What a setting does** is in `src/game/SystemSettings.h`. All are kept and saved. This is what goes by them, and what nothing goes by yet:
 
-**Not right yet**: from the title the names of the rows are nearly black on the dark background, the mark of the chosen row is not seen, and
-the first list, before the settings, is drawn wrongly. The look from the home has not been seen in a run.
+| Page | Counts | Has no effect yet |
+|---|---|---|
+| language | voices, texts, subtitles | the layout of the keyboard |
+| game | the whole display, the player's gauges, the boss's gauge, the small map, dashing by itself, the button to decide | vibration, the enemies' gauges, the log of texts, the counter of blows, the mark on the target, playing in the background, the quick change of weapons |
+| camera | both directions, the distance, both speeds, both rates of the turning by itself and of the following, the speed and the moment of the swing, shaking, the pull | the distance in fights, both speeds with magic, the speeds for bosses, for looking and for the locked target, the exchange of the sticks |
+| screen | the changing resolution | everything else |
+| sound | the four volumes, the other music | the speakers, sound in the background |
+| automatic fighting | - | everything |
 
-**Not built**: the pages for brightness, size of the window and the player's own keys, clothes, the greeting, the licences and the credits.
+The difficulty counts at once.
+
+**Not built**: the pages for brightness, size of the window and the controls, clothes, the greeting, the licences and the credits. Their rows
+are there, but nothing opens.

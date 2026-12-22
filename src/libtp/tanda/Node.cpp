@@ -235,6 +235,18 @@ std::array<float, 3> TextNode::GetColor(void) const noexcept
     return m_Color.value_or(std::to_array(GetLayer()->GetSource<TextSource>().m_Color));
 }
 
+std::optional<NodeBase::Overlay> TextNode::GetOverlay(void) const noexcept
+{
+    std::optional<Overlay> Cover = NodeBase::GetOverlay();
+
+    if (Cover && m_Color)
+    {
+        std::ranges::copy(*m_Color, Cover->m_Color);
+    }
+
+    return Cover;
+}
+
 std::vector<std::string_view> TextNode::BreakText(std::string_view Text, const ResFontSdf& Font, LineBreak Kind) const
 {
     return tanda::BreakText(Text, GetLayer()->GetSource<TextSource>(), Font, Kind);
@@ -328,7 +340,7 @@ static std::unique_ptr<NodeBase> CreateNode(const Layer& Source, CompositionNode
     {
         const EffectType Kind = static_cast<EffectType>(*Effect.Get());
 
-        if (Kind != EffectType::Mask && (Kind != EffectType::ColorOverlay || Source.m_Type == LayerType::Text))
+        if (Kind != EffectType::Mask && Kind != EffectType::ColorOverlay)
         {
             capgras::NotBuilt(0x14083A630, "most effects of UI layers: gradients, hue and saturation, glows and shadows");
         }

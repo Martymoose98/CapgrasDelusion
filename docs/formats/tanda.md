@@ -60,7 +60,7 @@ the pen (0x14005BD90 and 0x140059690, read). They are 0 in all others. A pad's b
 |---|---|---|
 | 1 | Mask: outline keys, the layer is cut along them | yes, along straight edges |
 | 2 | HueSaturation | no |
-| 3 | ColorOverlay: tables of mode keys, colour keys and number keys, the last for its strength | yes, but for texts |
+| 3 | ColorOverlay: tables of mode keys, colour keys and number keys, the last for its strength | yes |
 | 4 | OuterGlow | no |
 | 5 | Gradient | no |
 | 6 | DropShadow | no |
@@ -68,6 +68,12 @@ the pen (0x14005BD90 and 0x140059690, read). They are 0 in all others. A pad's b
 A colour overlay lies over the layer's picture; if the layer is a composition, over the pictures right in it, and none further in
 (0x14083A420). Mode 4 at its full strength multiplies the picture by the colour. In every other case the colour covers the picture by its
 strength, whatever the mode (0x140060830, read). The bars of the [gauges](../gauges.md) are one grey picture, coloured in this way.
+
+**Texts** are drawn once for each of their effects: the shadow, the glow, the letters themselves, the gradient, and last the letters again
+in the colour of the overlay, blended by its mode (0x140058FC0 with 0x140065C10, read). So a file can have a text that is dark on one
+marker and white on another. When the program gives a text a colour, the overlay takes that one too (0x14083C640 with 0x140091250, read).
+Such colours have names, in `font_color_set.bxon` of the PACK `param/xon/font_color_set`: seven records of 40 bytes with the hash and the
+name, then red, green, blue and alpha for the letters and for their outline, to be raised to the power of 2.2 (`src/game/UiColors.h`).
 
 A mask goes for everything in the layer, also for compositions further in (inferred). Its corners are in the layer's own coordinates, as in the
 frame of the small map (measured). Retail's shader leaves the points outside away; ours cuts the pictures along the edges before they are drawn.

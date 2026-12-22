@@ -98,6 +98,20 @@ private:
     const PadSigns* m_pPad = nullptr;
     const KeySigns* m_pKeys = nullptr;
     const MouseSigns* m_pMouse = nullptr;
+    /** @brief What a save has for a button or a key that nobody chose. */
+    static constexpr uint8_t kUsual = 0xFF;
+
+    static constexpr Settings MakeUsual(void) noexcept
+    {
+        Settings All;
+        All.m_PadButtons.fill(kUsual);
+        All.m_Keys.fill(kUsual);
+        All.m_OtherKeys.fill(kUsual);
+
+        return All;
+    }
+
     Settings m_Settings;
+    Settings m_Usual = MakeUsual(); // until the files say what the usual ones are
     bool m_bHasSettings = false;
 };

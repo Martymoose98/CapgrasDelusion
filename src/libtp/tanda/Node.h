@@ -89,8 +89,11 @@ public:
         float m_Strength = 0.0f;
     };
 
-    /** @brief The layer's own overlay, or that of the composition it is in; none further out. 0x14083A420 and 0x14083A1D0 (read). */
-    std::optional<Overlay> GetOverlay(void) const noexcept;
+    /**
+     * @brief The layer's own overlay, or that of the composition it is in; none further out. 0x14083A420 and slot 3, which is 0x14083A280
+     * (read).
+     */
+    virtual std::optional<Overlay> GetOverlay(void) const noexcept;
 
     /**
      * @brief The corners along which this layer is cut now, with all that is in it, in its own coordinates; empty for no mask. That a mask
@@ -197,6 +200,9 @@ public:
     /** @brief A colour in place of the layer's own, or that one again. 0x1404EE410 (read) for a widget's text. */
     void SetColor(const std::optional<std::array<float, 3>>& Color) noexcept { m_Color = Color; }
     std::array<float, 3> GetColor(void) const noexcept;
+
+    /** @brief With a colour from the program, the overlay has that one too. 0x14083C640 with 0x140091250 (read). */
+    std::optional<Overlay> GetOverlay(void) const noexcept override;
 
     /** @brief Null when the PACK does not have it. 0x140839410 (read). */
     const gx::ResTexture* GetTexture(const FontGlyph& Glyph) const { return m_Textures.at(Glyph.m_TextureIndex); }

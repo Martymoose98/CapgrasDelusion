@@ -85,6 +85,16 @@ void SystemSettings::ApplyInput(const SystemSaveData& Settings)
         InputManager::GetInstance().SetWalkKeys({ static_cast<tp::hid::KeyCode>(Keys[0]), static_cast<tp::hid::KeyCode>(Keys[1]),
                                                   static_cast<tp::hid::KeyCode>(Keys[2]), static_cast<tp::hid::KeyCode>(Keys[3]) });
     }
+
+    // Which of the action keys they are: 0x1403D1E10 (read).
+    static constexpr size_t kMenuKey = 8;
+    static constexpr size_t kMapKey = 9;
+
+    if (Settings.m_ActionKeys[kMenuKey] <= tp::hid::kLastKeyCode && Settings.m_ActionKeys[kMapKey] <= tp::hid::kLastKeyCode)
+    {
+        InputManager::GetInstance().SetMenuKeys({ static_cast<tp::hid::KeyCode>(Settings.m_ActionKeys[kMenuKey]),
+                                                  static_cast<tp::hid::KeyCode>(Settings.m_ActionKeys[kMapKey]) });
+    }
 }
 
 /** @brief Which place is for what is inferred from the names in the menu; the other bars belong to fights, which the camera cannot yet. */
