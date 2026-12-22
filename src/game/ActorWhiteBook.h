@@ -82,6 +82,12 @@ public:
     /** @brief Another set of places, by its name; none for the usual one. 0x14063B4E0 (read). */
     void ChooseSet(const char* Name) noexcept;
 
+    /**
+     * @brief While a magic goes on, the book has other places, and they go by where that aims instead of where the body looks. 0x14063B3C0
+     * (read); until ReturnToPlayer.
+     */
+    void SetPlaceOfMagic(const char* SetName, const tp::K_MATH::CVector& Direction) noexcept;
+
     /** @brief 0x1406BBF10 (read): one of BookLocationSet::m_ByShooting. */
     void SetShootingMode(uint8_t Mode) noexcept { m_ShootingMode = Mode; }
 
@@ -176,6 +182,8 @@ private:
     bool m_bWithEffect = false;                // +0x15240, the next time it comes or goes
     const BookEffect* m_pEffect = nullptr;     // +0x153E8, bits for those that begin in this frame
     const BookLocationSet* m_pSet = nullptr;   // +0x15350
+    const BookLocationSet* m_pSetOfMagic = nullptr; // +0x15358
+    tp::K_MATH::CVector m_WayOfMagic;          // +0x15360, over the ground
     const BookLocation* m_pLedPlace = nullptr; // of the work of a BookForceChaseParam
     tp::K_MATH::CMatrix m_LedTurn;
     tp::K_MATH::CMatrix m_LimitAxes;                          // +0x15320, of the work of a BookDeltaLimitAxis

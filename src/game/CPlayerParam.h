@@ -63,6 +63,10 @@ public:
     void SetMagic(float Value) noexcept;
 
     int32_t GetMagicAttack_maybe(void) const override;
+
+    /** @brief What magic takes of endurance and guard: the level's numbers without the weapon. 0x1404081C0 and 0x140408260 (read). */
+    int32_t GetMagicEnduranceAttack(void) const noexcept { return m_EnduranceAttack; }
+    int32_t GetMagicGuardAttack(void) const noexcept { return m_GuardAttack; }
     int32_t GetAttack(void) const override;
     int32_t GetGuardAttack(void) const override;
     int32_t GetEnduranceAttack(void) const override;

@@ -210,6 +210,14 @@ public:
 
     /** @brief Whether a button that was pressed waits until it can be used. +0x300 of the controller. */
     virtual void KeepWishes(bool /*Value*/) noexcept {}
+
+    /** @brief An action has a word for the magic that goes on: a RaiseFlag, with its number. 0x14053C590 (read). */
+    virtual void TellMagic(uint8_t /*Flag*/, float /*Number*/) {}
+
+    /** @brief The action of a magic begins: that is let go now; or is over, and then it does not wait any longer. In 0x140587580 and
+     * 0x140587430 (read). */
+    virtual void OnMagicAction(Wish /*Which*/, bool /*Begins*/) {}
+
     virtual void ForgetWishes(void) noexcept {}
 
     /** @brief A button as it is asked for: down, gone down in this frame, down for a while now, let go. */

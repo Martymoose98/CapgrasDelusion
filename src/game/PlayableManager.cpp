@@ -22,6 +22,7 @@ static constexpr const char* kSpecFile = "player_spec_app.bxon";
 static constexpr const char* kBookFile = "book_spec_app.bxon";
 static constexpr const char* kStatusFile = "status_spec.bxon";
 static constexpr const char* kBattleFile = "battle_status_app.bxon";
+static constexpr const char* kMagicFile = "magic_spec_app.bxon";
 static constexpr const char* kActionFolder = "param/action/";
 static constexpr const char* kModelFolder = "snow/chara/";
 
@@ -140,6 +141,13 @@ static const char* GetModelName(const PlayerSeed& Seed, uint32_t Clothes) noexce
     const char* const pName = Seed.m_Models[Clothes < PlayerSeed::kClothes ? Clothes : 0].Get();
 
     return pName != nullptr && *pName != '\0' ? pName : Seed.m_Models[0].Get();
+}
+
+const MagicSpecPackage* PlayableManager::FindMagicSpec(void) const noexcept
+{
+    capgras::ByteRange Bytes(nullptr, 0);
+
+    return FindPayload<MagicSpecPackage>(kMagicFile, Bytes);
 }
 
 const PlayerCommonSpec* PlayableManager::FindCommonSpec(void) const noexcept

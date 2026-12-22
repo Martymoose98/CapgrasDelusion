@@ -301,6 +301,8 @@ bool ActorPlayable::ExecuteSecond(float Seconds)
 
 void ActorPlayable::Recover(float Seconds)
 {
+    m_Magic.Update(Seconds);
+
     auto* const pNumbers = dynamic_cast<CPlayerParam*>(GetParameters());
     const StatusSpecLevel* const pLevel = pNumbers != nullptr ? pNumbers->GetLevelSpec() : nullptr;
 
@@ -310,7 +312,7 @@ void ActorPlayable::Recover(float Seconds)
     }
 
     const auto* const pDamage = dynamic_cast<const StateActionDamage*>(GetState());
-    m_Recovery.Update(Seconds, *pNumbers, *pLevel, IsAlive() && (pDamage == nullptr || !pDamage->IsDead()), true);
+    m_Recovery.Update(Seconds, *pNumbers, *pLevel, IsAlive() && (pDamage == nullptr || !pDamage->IsDead()), m_Magic.IsMagicFree());
 
     if (m_bMagicStaysFull)
     {
@@ -344,6 +346,7 @@ void ActorPlayable::OnWall(const CollisionHit& Wall) { ScriptWallLights::GetInst
 void ActorPlayable::LastUpdate(float Seconds)
 {
     ActorActionBody::LastUpdate(Seconds);
+    m_Magic.LastUpdate();
     ScriptWallLights::GetInstance().Update();
 
     if (m_HeadBone >= 0 && !m_bProhibitsNeck)
@@ -392,6 +395,7 @@ void ActorPlayable::ResetStatus(void)
     }
 
     StandStill();
+    m_Magic.Clear();
     GetController() = {};
     RequestState(std::make_unique<StateActionMove>(*this));
     ChangeState();

@@ -10,6 +10,7 @@
 #include "game/ActorPlayable.h"
 #include "game/ActorWhiteBook.h"
 #include "game/BattleStatus.h"
+#include "game/MagicSpec.h"
 #include "game/PlayerSpec.h"
 #include "game/StatusSpec.h"
 #include "libtp/fnd/RelPtr.h"
@@ -102,6 +103,9 @@ public:
     /** @brief What is the same for all players, and when there is a fight; null without the files. 0x14063D160 (read). */
     const PlayerCommonSpec* FindCommonSpec(void) const noexcept;
     const BattleStatusSetting* FindBattleSetting(void) const noexcept;
+
+    /** @brief The numbers of the magics; null without the file. +0x1138. */
+    const MagicSpecPackage* FindMagicSpec(void) const noexcept;
 
     /** @brief The option that makes a long run a dash, for whoever is played. */
     void SetDashesByItself(bool Value) noexcept;

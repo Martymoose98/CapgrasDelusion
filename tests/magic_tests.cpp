@@ -8,6 +8,7 @@
 #include <memory>
 #include <numbers>
 
+#include "game/ActionMagic.h"
 #include "game/BulletMan.h"
 #include "game/CNormalBullet.h"
 #include "game/DamageMan.h"
@@ -255,11 +256,46 @@ static void TestShots(void)
     CHECK(Aims.GetFor(3)->m_Actor == Other.GetHandle() && Aims.GetFor(4)->m_Actor == One.GetHandle());
 }
 
+/** @brief The numbers of the dark blast: how far it is charged, and where it aims. */
+static void TestBlast(void)
+{
+    using Blast = snow::ActionMagicBlackBullet;
+
+    static constexpr float kPi = std::numbers::pi_v<float>;
+
+    snow::MagicHead Head = {};
+    CHECK(Blast::CountSteps(&Head, 5.0f, -1) == 0 && Blast::CountSteps(nullptr, 5.0f, -1) == 0);
+    Head.m_StepSeconds = 1.0f;
+    Head.m_Steps = 7;
+    CHECK(Blast::CountSteps(&Head, 0.99f, -1) == 0 && Blast::CountSteps(&Head, 3.5f, -1) == 3);
+    CHECK(Blast::CountSteps(&Head, 9.0f, -1) == 7 && Blast::CountSteps(&Head, 9.0f, 4) == 4);
+
+    CHECK(IsNear(Blast::GetAngles({ 0.0f, 0.0f, 1.0f }), {}));
+    CHECK(IsNear(Blast::GetAngles({ 1.0f, 0.0f, 0.0f }), { 0.0f, kPi * 0.5f, 0.0f }));
+    CHECK(IsNear(Blast::GetAngles({ 0.0f, -1.0f, 1.0f }), { kPi * 0.25f, 0.0f, 0.0f }));
+
+    // The matrix that is made of them looks along the direction again.
+    const CVector Way = { 0.48f, -0.6f, 0.64f };
+    const CVector Angles = Blast::GetAngles(Way);
+    const CMatrix Turned = tp::K_MATH::MakeRotationY(Angles.m_Y) * tp::K_MATH::MakeRotationX(Angles.m_X);
+    CHECK(IsNear(Turned.GetColumn(tp::K_MATH::kForwardColumn), Way));
+
+    // The file's own numbers: from 2 to 30 degrees, from 25 m to 3 m.
+    const snow::GroundReach Reach = { { 0.034907f, 0.5236f }, { 25.0f, 3.0f } };
+    CHECK(IsNear(Blast::GetGroundReach(Reach, 0.0f), 25.0f) && IsNear(Blast::GetGroundReach(Reach, 1.0f), 3.0f));
+    CHECK(IsNear(Blast::GetGroundReach(Reach, (0.034907f + 0.5236f) * 0.5f), 14.0f));
+
+    CHECK(IsNear(Blast::LimitYaw(1.0f, 0.2f, 0.5f), 0.7f) && IsNear(Blast::LimitYaw(0.4f, 0.2f, 0.5f), 0.4f));
+    CHECK(IsNear(Blast::LimitYaw(-3.0f, 3.0f, 0.5f), -3.0f)); // round the back: only 0.28 apart
+    CHECK(IsNear(Blast::LimitYaw(-2.0f, 3.0f, 0.5f), 3.5f - 2.0f * kPi));
+}
+
 int main(void)
 {
     TestFlight();
     TestHits();
     TestShots();
+    TestBlast();
 
     printf(s_Failures == 0 ? "all magic checks passed\n" : "%d magic checks failed\n", s_Failures);
 

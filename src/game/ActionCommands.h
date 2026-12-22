@@ -733,6 +733,7 @@ struct RaiseFlag
         Flag_NoLongerRollsOver = 40,
         kPlainFlags = 41,
         Flag_StopRise = 44,
+        Flag_MagicAsUsual = 60,  // from here on magic is as if there were no blow. +0x3C0 of the controller
         Flag_MayJump = 45,
         Flag_MayNotJump = 46, // until the action is over
         Flag_NoDash = 49,
@@ -753,6 +754,11 @@ struct RaiseFlag
         Flag_KeepsTarget = 104,  // whoever is aimed at now stays the one until
         Flag_ForgetsTarget = 105,
         Flag_DashMayBegin = 127, // a foot is where a run can go over into a dash
+        Flag_Magic135 = 135, // these five go to the magic that waits for them, 0x14053C590
+        Flag_MagicShoots = 136,
+        Flag_Magic137 = 137,
+        Flag_LanceFlies = 139,
+        Flag_Magic140 = 140,
     };
 
     uint32_t m_Type;

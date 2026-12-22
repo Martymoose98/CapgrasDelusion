@@ -631,6 +631,10 @@ add_library(game STATIC
     src/game/ActionEffects.cpp
     src/game/ActionEffects.h
     src/game/ActionStateController.h
+    src/game/ActionMagic.cpp
+    src/game/ActionMagic.h
+    src/game/ActionMagicController.cpp
+    src/game/ActionMagicController.h
     src/game/ActionSounds.cpp
     src/game/ActionSounds.h
     src/game/ActionTargets.cpp
@@ -876,6 +880,8 @@ add_library(game STATIC
     src/game/LoadingScreen.cpp
     src/game/LoadingScreen.h
     src/game/LookDirection.h
+    src/game/MagicSpec.cpp
+    src/game/MagicSpec.h
     src/game/MapInfoWindow.cpp
     src/game/MapInfoWindow.h
     src/game/MapPaths.cpp

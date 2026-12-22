@@ -127,9 +127,21 @@ bool RaiseFightFlag(ActorActionBody& Actor, const command::RaiseFlag& Raised) no
         Controller.m_DodgeSide = 0;
         break;
 
+    case Flags::Flag_MagicAsUsual:
+        Controller.m_bMagicAsUsual = true;
+        break;
+
     case Flags::Flag_KeepsTarget:
     case Flags::Flag_ForgetsTarget:
         Actor.KeepTarget(Raised.m_Flag == Flags::Flag_KeepsTarget);
+        break;
+
+    case Flags::Flag_Magic135:
+    case Flags::Flag_MagicShoots:
+    case Flags::Flag_Magic137:
+    case Flags::Flag_LanceFlies:
+    case Flags::Flag_Magic140:
+        Actor.TellMagic(Raised.m_Flag, Raised.m_Number);
         break;
 
     default:

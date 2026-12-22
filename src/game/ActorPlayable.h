@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 
+#include "game/ActionMagicController.h"
 #include "game/ActorActionBody.h"
 #include "game/LerpParameter.h"
 #include "game/PlayerNeckController.h"
@@ -187,11 +188,14 @@ public:
     bool IsComboForbidden(void) const noexcept override { return IsForbidden(Forbidden_Combo); }
     void KeepWishes(bool Value) noexcept override { m_bKeepsWishes = Value; }
     void ForgetWishes(void) noexcept override { m_KeptButtons = {}; }
+    void TellMagic(uint8_t Flag, float Number) override { m_Magic.OnMessage(Flag, Number); }
+    void OnMagicAction(Wish Which, bool Begins) override { m_Magic.OnAction(Which, Begins); }
+    const ActionMagicController& GetMagic(void) const noexcept { return m_Magic; }
 
     /** @brief At the start of the story there are only quick blows, on both buttons. +0x6B774, _SetPlayerLimitMode. */
     void SetLimited(bool Value) noexcept { m_bIsLimited = Value; }
 
-    /** @brief 467 and 468: whether it can do something now, if the action lets it in. 0x1406B67F0 (read), but for magic. */
+    /** @brief 467 and 468: whether it can do something now, if the action lets it in. 0x1406B67F0 (read), but for riding. */
     bool CanDo(Wish Which, bool Always = false) const noexcept;
 
     /** @brief 283: 0x14066DFF0 (read). */
@@ -293,7 +297,7 @@ public:
     std::string GetLandAction(MoveKind From, int32_t Side, bool GoesOn) const override;
 
 protected:
-    /** @brief 448: 0x1406CDEC0 (read), but for magic, the finisher and changing the weapon. */
+    /** @brief 448: 0x1406CDEC0 (read), but for the finisher and changing the weapon. */
     void DecideWishes(void) override;
 
     /** @brief 0x1406742E0 (read), and what a script wants of it: in 0x1406C4430 (read). */
@@ -331,6 +335,16 @@ private:
 
     bool DecideBlow(Wish Which);
 
+    /** @brief Strikes, and nothing of the blow says yet that magic is free. 0x1406BFB00 (read). */
+    bool IsInAttack(void) const noexcept;
+
+    /** @brief One of the magics begins, or is let go. A part of 0x1406CDEC0 (read), but for what is said when there is no power for it. */
+    /** @return whether it does something for one that is let go */
+    bool DecideMagic(Wish Which);
+
+    /** @brief The action with which a magic is let go, if there is one. In 0x1406CDEC0 (read). */
+    bool LetMagicGo(Wish Which, AttackKey::Press How);
+
     // A hit, in PlayerHits.cpp.
     const DamageSpec::HitBall* FindHitBall(int32_t Ball) const noexcept;
     Reeling ChooseReeling(DamageInfo& Hit, uint32_t& Answers) const noexcept;
@@ -354,6 +368,7 @@ private:
     std::string GetStart(MoveKind From) const;
 
     PlayerRecovery m_Recovery;                   // +0x60788
+    ActionMagicController m_Magic{ *this };      // +0x67CA0
     bool m_bMagicStaysFull = false;              // +0x6B780
     PlayerInput m_Input;                         // +0x15CE8 and on
     ButtonStates m_Buttons;                      // +0x15CD8

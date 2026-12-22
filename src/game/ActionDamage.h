@@ -2,10 +2,13 @@
 
 #include <vector>
 
+#include "game/DamageInfo.h"
 #include "game/FightCommands.h"
 
 namespace snow
 {
+
+struct AttackStrength;
 
 /** @brief One hit of an action while it lasts. Class name from RTTI (vtable 0x140C19280). */
 class ActionDamageObject
@@ -19,6 +22,9 @@ public:
     void Update(const ActorActionBody& Attacker, uint32_t SharedBlow, float Seconds);
 
     uint32_t GetBlow(void) const noexcept { return m_Blow; }
+
+    /** @brief What the row says about a hit; not where it is, whose, and whom it meets. A part of 0x140371D40 (read). */
+    static DamageInfo MakeHit(const command::DamageHitSpec& Spec, const AttackStrength& Strength) noexcept;
 
 private:
     const command::DamageHit* m_pCommand; // +0x20 to +0x30; the file stays

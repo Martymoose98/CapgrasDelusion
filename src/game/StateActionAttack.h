@@ -17,7 +17,7 @@ public:
 
     Wish GetWish(void) const noexcept override { return m_Asked; }
 
-    /** @brief 4 and 5: 0x140587580 and 0x140587430 (read), but for magic. */
+    /** @brief 4 and 5: 0x140587580 and 0x140587430 (read). */
     void OnStart(void) override;
     void OnEnd(void) override;
 

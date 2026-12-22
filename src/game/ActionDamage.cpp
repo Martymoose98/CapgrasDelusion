@@ -79,6 +79,28 @@ static uint32_t GetFlags(const DamageHitSpec& Spec) noexcept
            If(Spec.m_bUnknown800, DamageFlag_Unknown800);
 }
 
+DamageInfo ActionDamageObject::MakeHit(const DamageHitSpec& Spec, const AttackStrength& Strength) noexcept
+{
+    const auto Take = [](int32_t Value, float Rate, int32_t Least)
+    { return std::max(static_cast<int32_t>(std::lround(static_cast<float>(Value) * Rate)), Least); };
+
+    DamageInfo Hit;
+    Hit.m_Kind = GetKind(Spec);
+    Hit.m_Life = Take(Strength.m_Life, Spec.m_LifeRate, Spec.m_Least.m_Life);
+    Hit.m_Endurance = Take(Strength.m_Endurance, Spec.m_EnduranceRate, std::max(Spec.m_Least.m_Endurance, Strength.m_LeastEndurance));
+    Hit.m_Guard = Take(Strength.m_Guard, Spec.m_GuardRate, Spec.m_Least.m_Guard);
+    Hit.m_ThrowForce = Spec.m_ThrowForce;
+    Hit.m_Bonus = Spec.m_Bonus;
+    Hit.m_Flags = GetFlags(Spec) | Strength.m_Flags | DamageFlag_InWorld;
+    Hit.m_Size = Spec.m_Size;
+    Hit.m_Extent = { Spec.m_Extent[0], Spec.m_Extent[1], Spec.m_Extent[2] };
+    Hit.m_Ring = Spec.m_bHasRing == 1 ? Spec.m_Ring : -1.0f;
+    Hit.m_pLeast = &Spec.m_Least;
+    Hit.m_pSpec = &Spec;
+
+    return Hit;
+}
+
 void ActionDamageObject::Update(const ActorActionBody& Attacker, uint32_t SharedBlow, float Seconds)
 {
     static constexpr uint8_t kAimsAtTarget = 1;
@@ -105,30 +127,14 @@ void ActionDamageObject::Update(const ActorActionBody& Attacker, uint32_t Shared
         capgras::NotBuilt(0x140537470, "blows that ask first for whom the player aims at");
     }
 
-    const AttackStrength Strength = Attacker.GetAttackStrength();
-    const auto Take = [](int32_t Value, float Rate, int32_t Least)
-    { return std::max(static_cast<int32_t>(std::lround(static_cast<float>(Value) * Rate)), Least); };
-
-    DamageInfo Hit;
+    DamageInfo Hit = MakeHit(Spec, Attacker.GetAttackStrength());
     Hit.m_Matrix = GetActionPlace(Attacker, m_pCommand->m_Place);
     Hit.m_Attacker = Attacker.GetHandle();
-    Hit.m_Kind = GetKind(Spec);
     Hit.m_Reach = Spec.m_AimsAt == kAimsAtTarget ? DamageInfo::Reach::Target : DamageInfo::Reach::Near;
     Hit.m_Blow = m_Blow;
-    Hit.m_Life = Take(Strength.m_Life, Spec.m_LifeRate, Spec.m_Least.m_Life);
-    Hit.m_Endurance = Take(Strength.m_Endurance, Spec.m_EnduranceRate, std::max(Spec.m_Least.m_Endurance, Strength.m_LeastEndurance));
-    Hit.m_Guard = Take(Strength.m_Guard, Spec.m_GuardRate, Spec.m_Least.m_Guard);
-    Hit.m_ThrowForce = Spec.m_ThrowForce;
-    Hit.m_Bonus = Spec.m_Bonus;
     Hit.m_Point = Hit.m_Matrix.GetColumn(tp::K_MATH::kTranslationColumn);
     Hit.m_Direction = Attacker.GetMatrix().GetColumn(tp::K_MATH::kForwardColumn);
-    Hit.m_Flags = GetFlags(Spec) | Strength.m_Flags | DamageFlag_InWorld;
     Hit.m_Teams = Spec.m_bNoTeams != 0 ? 0 : Attacker.GetTargets();
-    Hit.m_Size = Spec.m_Size;
-    Hit.m_Extent = { Spec.m_Extent[0], Spec.m_Extent[1], Spec.m_Extent[2] };
-    Hit.m_Ring = Spec.m_bHasRing == 1 ? Spec.m_Ring : -1.0f;
-    Hit.m_pLeast = &Spec.m_Least;
-    Hit.m_pSpec = &Spec;
 
     const auto& Angles = m_pCommand->m_Place.m_Angles;
 
