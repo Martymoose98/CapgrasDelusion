@@ -6,6 +6,7 @@
 #include "game/ActionTargets.h"
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
+#include "game/CaviaRandom.h"
 #include "game/GameProgress.h"
 
 /** @brief Commands about the script itself: what it waits for, how long, and which script comes next. */
@@ -73,36 +74,22 @@ static bool Wait1Frame(ScriptCall& Call)
 
 // ---- chance -----------------------------------------------------------------------------------------------------------------------------
 
-static constexpr int32_t kHighestRandom = 0x7FFF;
-
-/** @brief The generator of Microsoft's C runtime, with a number of the scripts' own at 0x141209220. */
-static int32_t GetRandom(void) noexcept
-{
-    static constexpr uint32_t kFactor = 0x343FD;
-    static constexpr uint32_t kSummand = 0x269EC3;
-    static constexpr uint32_t kLowBits = 16;
-    static uint32_t s_Seed = 1;
-    s_Seed = s_Seed * kFactor + kSummand;
-
-    return static_cast<int32_t>(s_Seed >> kLowBits) & kHighestRandom;
-}
-
 /** @brief A whole number from the first to the last, both included. 0x1406EBE80 (read), which divides by 0 if the range is empty. */
 static void GetRandI(ScriptCall& Call)
 {
     const int32_t First = Call.GetInt(0);
     const int32_t Count = Call.GetInt(1) - First + 1;
 
-    Call.Answer(Count != 0 ? First + GetRandom() % Count : First);
+    Call.Answer(Count != 0 ? First + GetCaviaRandom() % Count : First);
 }
 
 /** @brief A number from the first to the last, both included. 0x1406EBDC0 (read). */
 static void GetRandF(ScriptCall& Call)
 {
-    static constexpr float kScale = 1.0f / static_cast<float>(kHighestRandom); // 0x140ABEBE0
+    static constexpr float kScale = 1.0f / static_cast<float>(kHighestCaviaRandom); // 0x140ABEBE0
     const float First = Call.GetFloat(0);
 
-    Call.Answer(static_cast<float>(GetRandom()) * (Call.GetFloat(1) - First) * kScale + First);
+    Call.Answer(static_cast<float>(GetCaviaRandom()) * (Call.GetFloat(1) - First) * kScale + First);
 }
 
 // ---- pauses -----------------------------------------------------------------------------------------------------------------------------

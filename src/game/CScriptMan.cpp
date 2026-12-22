@@ -15,6 +15,7 @@
 #include "game/ScreenFade.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptCommands.h"
+#include "game/ScriptEffects.h"
 #include "game/ScriptScenes.h"
 #include "game/ScriptShapes.h"
 #include "libtp/gi/GiManager.h"
@@ -458,6 +459,7 @@ void CScriptMan::Unload(void) noexcept
 {
     ScriptScenes::GetInstance().Clear();
     ScriptShapes::GetInstance().Clear();
+    ScriptEffects::GetInstance().Clear();
     ScriptActors::GetInstance().Clear();
     m_Phase.Close();
     ScriptCallbacks::GetInstance().Clear();

@@ -108,8 +108,8 @@ read).
 What people do by themselves is a small program in their model's PACK, in another language (tagscript). A script can take over: then a
 person does one motion after the other, and the script goes on when one is at its end.
 
-**Small scenes** hold what is always in the same place. They are `EVMT` files in one PACK, `snow/scene/emt_all`, 314 in all, named
-`<map>_emt<number>.emtl`. A scene is a list of nodes, and a node's name says what stands there: `actor_<model>_<number>`,
+**Small scenes** hold what is always in the same place. They are `EVMT` files in one PACK, `snow/scene/emt_all`, 315 in all, most of them
+named `<map>_emt<number>.emtl`. A scene is a list of nodes, and a node's name says what stands there: `actor_<model>_<number>`,
 `effect_<number>_...`, `sound_<number>_...` or `light_...` (0x14041C860, read). Measured: 2,601 effects, 1,189 sounds and 636 actors, none
 of which moves. 489 of the actors are doors; the rest are flags, mill wheels, gears, curtains and the like. A script loads a scene, puts it
 up as a part of one of eight groups, and takes the group away again.
@@ -189,7 +189,7 @@ Compared in the same way (measured):
 
 The places with a button were only read, not compared.
 
-Up to the end of `start` the maps' scripts reach **272** different commands, and **129** of them are built, which make nine of ten calls
+Up to the end of `start` the maps' scripts reach **272** different commands, and **134** of them are built, which make nine of ten calls
 there. That is the measure of progress; the tool prints it, together with what the scripts do in the ten seconds after that.
 
 ## Not known yet

@@ -63,6 +63,10 @@ public:
     void SetModelScale(const tp::K_MATH::CVector& Scale) noexcept { m_ModelScale = Scale; }
     void SetModelOffset(const tp::K_MATH::CVector& Offset) noexcept { m_ModelOffset = Offset; }
 
+protected:
+    /** @brief Whether its own walls and floors are in the way. 0x140353150 for each (read). */
+    void SetCollisionEnabled(bool IsEnabled) noexcept;
+
 private:
     static constexpr int32_t kPlacedCount = 8; // by group; 6 is not used
 

@@ -731,6 +731,8 @@ add_library(game STATIC
     src/game/ScriptCommandsTalk.cpp
     src/game/ScriptCommandsUpper.cpp
     src/game/ScriptCommandsWorld.cpp
+    src/game/ScriptEffects.cpp
+    src/game/ScriptEffects.h
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
     src/game/ScriptScenes.cpp
