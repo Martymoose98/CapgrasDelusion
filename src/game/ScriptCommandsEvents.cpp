@@ -102,19 +102,16 @@ static void SetWeaponPositionInEvent(ScriptCall& Call)
     snow::PlayableManager::GetInstance().SetWeaponInHandInScenes(Call.GetInt(0) != 0);
 }
 
-/** @brief The picture comes out of the colour that a scene has laid over it: _FadeIn with the scenes' own cover. 0x1406E90A0 (read). */
+/** @brief The picture comes out of the colour that a scene has laid over it: _FadeIn with the scenes' own cover; nothing reads its third number. 0x1406E90A0 (read). */
 static void FadeInEvent(ScriptCall& Call)
 {
     const auto Colour = static_cast<ScreenFade::Colour>(Call.GetInt(1));
-    const int32_t Place = Call.GetInt(2);
     const bool IsKnown =
         Colour == ScreenFade::Colour::Black || Colour == ScreenFade::Colour::White || Colour == ScreenFade::Colour::OtherWhite;
 
     if (IsKnown)
     {
-        ScreenFade& Cover = ScreenFade::GetSceneInstance();
-        Cover.SetPriority(Place == 1 ? ScreenFade::kBelowWindows : Place == 3 ? ScreenFade::kBetween : ScreenFade::kAboveAll);
-        Cover.ShowPicture(Colour, Call.GetFloat(0));
+        ScreenFade::GetSceneInstance().ShowPicture(Colour, Call.GetFloat(0));
     }
 }
 

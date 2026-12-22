@@ -25,6 +25,16 @@ public:
     /** @brief 0x140341340 and 0x140341BD0 (read): so high over the actor's place. */
     void LookAt(const CActor& Actor, float Height) noexcept;
 
+    /**
+     * @brief The same, but it follows only in part: on the ground a line leads from the camera to Middle, and of the actor's way beside the
+     * line, up, and along it only these shares count. 0x140341600 (read).
+     */
+    void LookAtInPart(const CActor& Actor, float Height, const tp::K_MATH::CVector& Middle, const tp::K_MATH::CVector& Shares) noexcept;
+
+    /** @brief Where that looks, for an actor who is there. In 0x14033E070 (read). */
+    static tp::K_MATH::CVector FindTargetInPart(const tp::K_MATH::CVector& Eye, const tp::K_MATH::CVector& Actor,
+                                                const tp::K_MATH::CVector& Middle, const tp::K_MATH::CVector& Shares) noexcept;
+
     /** @brief How much it sees, radians, reached within some seconds. 0x140340FE0 (read). */
     void SetFieldOfView(float Radians, float Seconds) noexcept;
 
@@ -39,5 +49,8 @@ private:
     tp::K_MATH::CVector m_Target;              // +0x3A0
     CActor::Handle m_Watched;                  // +0x4E0
     float m_Height = 0.0f;                     // +0x5F0
+    bool m_bFollowsInPart = false;             // +0x618
+    tp::K_MATH::CVector m_Shares;              // +0x620
+    tp::K_MATH::CVector m_Middle;              // +0x630
     tp::mot::CAtanNoSec<float> m_ViewChanging; // +0xA8
 };

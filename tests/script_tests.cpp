@@ -1025,6 +1025,13 @@ static void TestCameraCommands(void)
     Cameras.Update(kSeconds);
     CHECK(IsNear(Cameras.GetState().m_Eye, {}) && IsNear(Cameras.GetState().m_Forward, { 0.0f, 0.0f, 1.0f }));
 
+    // Follows in part: ten metres along the line and three beside it, of which half, and a quarter of the way up.
+    const tp::K_MATH::CVector InPart =
+        CFixPositionCamera::FindTargetInPart({}, { 3.0f, 4.0f, 10.0f }, { 0.0f, 0.0f, 20.0f }, { 0.0f, 0.25f, 0.5f });
+    const float OnGround = std::sqrt(3.0f * 3.0f + 10.0f * 10.0f);
+    CHECK(IsNear(InPart, { 0.0f, 1.0f, 0.5f * OnGround }));
+    CHECK(IsNear(CFixPositionCamera::FindTargetInPart({}, { 3.0f, 4.0f, 10.0f }, { 1.0f, 9.0f, 20.0f }, {}), { 1.0f, 0.0f, 20.0f }));
+
     // Ten metres to the side, at the same place: nothing is to be seen of it before the change.
     CHECK(Call("_SetFixedCamera", { -10.0f, 0.0f, 10.0f, 0.0f, 0.0f, 10.0f }));
     Cameras.Update(kSeconds);

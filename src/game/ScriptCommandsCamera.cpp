@@ -93,6 +93,24 @@ static void SetFixedCameraToActor(ScriptCall& Call)
     }
 }
 
+/** @brief From a place at the player, whom it follows only in part, on the line to another place. 0x1406F9B60 (read). */
+static void SetFixedCameraToPlayerInPart(ScriptCall& Call)
+{
+    const CActor* const pPlayer = ScriptActors::GetInstance().FindUnique(ScriptActors::kPlayer);
+    const CVector Middle = { Call.GetFloat(3), Call.GetFloat(4), Call.GetFloat(5) };
+    CFixPositionCamera& Camera = CFixPositionCamera::GetInstance();
+    Camera.SetPlace({ Call.GetFloat(0), Call.GetFloat(1), Call.GetFloat(2) });
+
+    if (pPlayer != nullptr)
+    {
+        Camera.LookAtInPart(*pPlayer, Call.GetFloat(6), Middle, { Call.GetFloat(7), Call.GetFloat(8), Call.GetFloat(9) });
+    }
+    else
+    {
+        Camera.LookAtPlace(Middle);
+    }
+}
+
 /** @brief 0x1406F79C0 (read). */
 static void SetPath(ScriptCall& Call)
 {
@@ -439,6 +457,7 @@ std::span<const ScriptCommand> GetCameraCommands(void) noexcept
         { "_SetFixedCamera", &SetFixedCamera },
         { "_SetFixedCameraToActor", &SetFixedCameraToActor<false> },
         { "_SetFixedCameraToPlayer", &SetFixedCameraToActor<true> },
+        { "_SetFixedCameraToPlayerWithAxisRate", &SetFixedCameraToPlayerInPart },
         { "_SetFreeCameraDirection", &SetFreeCameraDirection },
 
         { "_CancelPlayerDefaultStatusReserve", &CancelReservedStatus },
