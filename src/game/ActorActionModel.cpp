@@ -160,6 +160,13 @@ void ActorActionModel::PlayActionMotion(const char* Name, float StartFrame, floa
         m_pBlend = nullptr;
     }
 
+    if (m_NextStart)
+    {
+        StartFrame = *m_NextStart;
+        BlendFrames = 0.0f;
+        m_NextStart.reset();
+    }
+
     m_MotionWork.Play(Name, BlendFrames, BlendCurve, StartFrame);
 }
 

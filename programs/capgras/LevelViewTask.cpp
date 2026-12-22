@@ -610,7 +610,7 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
         CameraManager::GetInstance().Update(0.0f);
     }
 
-    if (!m_ModelChoice.m_Call.empty() && HasStarted && pPlayer != nullptr)
+    if (!m_ModelChoice.m_Call.empty() && HasStarted && pPlayer != nullptr && (m_ModelChoice.m_SecondsToCall -= DeltaSeconds) <= 0.0f)
     {
         ScriptCallbacks::GetInstance().Request(m_ModelChoice.m_Call.c_str());
         m_ModelChoice.m_Call.clear();

@@ -48,6 +48,9 @@ public:
      */
     bool AddMotions(const res::Kpk& Package) { return m_Motions.Add(Package); }
 
+    /** @brief Nobody may play one of the others any more. */
+    void KeepFirstMotions(int32_t Packages) noexcept { m_Motions.KeepFirst(Packages); }
+
     const MotionPackages& GetMotions(void) const noexcept { return m_Motions; }
 
     /** @brief 0x140846B20 (read). */

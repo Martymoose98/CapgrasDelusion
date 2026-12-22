@@ -321,7 +321,7 @@ const char* Options::GetUsage(void) noexcept
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
            "           [--capture-scene <seconds of a scene>,...]: a picture at each, numbered from 1, and then it ends\n"
-           "           [--call <function of the map's script>], as soon as that runs\n"
+           "           [--call <function of the map's script>[,<seconds>]], as soon as that runs, or later\n"
            "           [--people]: the log says every ten seconds how the people of the map get on\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
            "                    [,slot1 to ,slot4][,lock][,hunt: goes to the nearest enemy and strikes]_...]\n"
@@ -522,7 +522,9 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     }
     else if (Name == "--call")
     {
-        m_Model.m_Call = Value;
+        const char* const pSeconds = strchr(Value, ',');
+        m_Model.m_Call = pSeconds != nullptr ? std::string(Value, pSeconds) : std::string(Value);
+        m_Model.m_SecondsToCall = pSeconds != nullptr ? strtof(pSeconds + 1, nullptr) : 0.0f;
     }
     else if (Name == "--hands")
     {

@@ -153,6 +153,10 @@ struct EventEffect
     int32_t m_Number = 0;       // +0x94
     std::string m_PathFile;     // an animation that moves it; empty: none
     float m_PathOffset = 0.0f;  // seconds; the animation is so much further on
+    std::string m_Model;        // +0xA8, of an actor that it goes with; empty: none
+    int32_t m_ModelNumber = 0;
+    int32_t m_Part = 0;         // +0xB0, the place on that model; one that it does not have, and the actor's own counts
+    tp::K_MATH::CVector m_Point; // +0x80, where it stands without either of them
     float m_Start = 0.0f;       // +0x98
     float m_End = 0.0f;         // +0x9C
     EventPlace m_Place;

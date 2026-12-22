@@ -48,7 +48,8 @@ bool IsEventDue(float Start, float Now, float Before, bool IsFirst) noexcept;
  * @brief The actors of a scene of the story: their files, who is there in a cut, what they play and where they stand. A part of retail's
  * CEventMan, which makes them in 0x140378370 and moves them in 0x140397930; the name is ours.
  *
- * Not built: actors of the map that a scene takes for its own, the player among them. Here every scene brings all of its actors itself.
+ * Whoever stands in the map with the model of a line acts in the scene, and gets their old life back afterwards; only for the others the
+ * scene makes actors of its own. Not built: Emil, who goes with the player.
  */
 class EventActors
 {
@@ -59,8 +60,14 @@ public:
     /** @brief A command of the lists beside the text, which have to stay. The cuts are numbered from 1 on. */
     void Add(const EventCutMaterial& Command, int32_t Cut) { m_Materials.push_back({ &Command, Cut }); }
 
-    /** @brief Makes them, once their files are there; nobody sees them yet. */
+    /** @brief Finds them in the map or makes them, once their files are there; nobody sees those yet. As the scene starts. */
     void Create(const EventSceneText& Text);
+
+    /**
+     * @brief The scene is over: whoever is played goes on where somebody has played them, and everybody can be seen. 0x14039BB10 and a part
+     * of 0x14039D4B0 (read).
+     */
+    void Finish(const EventSceneText& Text, bool IsSkipped);
 
     /**
      * @brief They come and go with a cut, those of the first block with the scene. Parts of 0x14039C2E0 and 0x14039D030 (read).
@@ -75,8 +82,8 @@ public:
      */
     void Run(const EventBlock& Block, float Now, float Before, bool IsFirst);
 
-    /** @brief They leave the map. */
-    void Remove(void);
+    /** @brief The scene's own ones leave the map, the others do what they did before. 0x140396140 and a part of 0x140396FA0 (read). */
+    void Remove(bool IsSkipped);
 
     /** @brief One of a block by the model and its number there, or null. 0x140392880 (read). */
     CActorModelBase* Find(const EventBlock& Block, const std::string& Model, int32_t Number) const;
@@ -87,9 +94,35 @@ private:
     {
         const EventModel* m_pLine = nullptr;
         CActor::Handle m_Actor;         // +0x80
+        bool m_bIsOfMap = false;        // +0x93
         tp::K_MATH::CMatrix m_Kept;     // +0xA0: where its motion begins, and how far it has come since
         bool m_bRootMoves = false;      // +0xE0
+        int32_t m_LastMotion = tp::mot::MotionPackages::kNoMotion; // +0xE4: how it is at the end of the block,
+        tp::K_MATH::CMatrix m_End;                                 // +0xF0: and where
         bool m_bHasAddedMotion = false; // +0x150
+        bool m_bGoesOver = false;       // somebody plays the player, and afterwards the game goes on
+    };
+
+    /** @brief Somebody of the map, and what they get back. 184 bytes in retail, in a list at +0xDA40. */
+    struct Guest
+    {
+        CActor::Handle m_Actor;
+        int32_t m_LastMotion = tp::mot::MotionPackages::kNoMotion; // +0x08: what they do after a scene that was skipped,
+        tp::K_MATH::CMatrix m_End;                                 // +0x10: and where
+        tp::K_MATH::CMatrix m_Before;                              // +0x50
+        float m_FrameBefore = 0.0f;                                // of their motion; +0x14C of the line in retail
+        bool m_bHadPhysics = true;                                 // +0x90
+        bool m_bIsKaine = false;                                   // ours, and
+        bool m_bWasPresent = false;                                // +0x92: only she can be away
+        int32_t m_Packages = 0;                                    // ours: how many of the PACKs with motions are their own
+    };
+
+    /** @brief What a MOTION line comes to. */
+    struct MotionStart
+    {
+        int32_t m_Motion = tp::mot::MotionPackages::kNoMotion;
+        float m_Frame = 0.0f;
+        EventMotion::Root m_Root = EventMotion::Root::Stays;
     };
 
     struct ModelFiles
@@ -101,12 +134,19 @@ private:
 
     ModelFiles LoadModel(const std::string& Folder, const std::string& Name) const;
     CActorModelBase* CreateActor(const std::string& Model) const;
+    void AddMotions(CActorModelBase& Actor, const std::string& Model) const;
+    CActorModelBase* FindInMap(const EventModel& Line) const;
+    Guest* FindGuest(const CActor::Handle& Which) noexcept;
+    void Invite(CActorModelBase& Actor, const std::string& Model);
+    void FindEnd(Role& Part, const EventBlock& Block);
+    MotionStart GetMotionStart(const Role& Part, const EventMotion& Line);
     static CActorModelBase* GetActor(const Role& Part) noexcept;
     Role* FindRole(const EventBlock& Block, const std::string& Model, int32_t Number);
 
     void SetMaterials(const EventBlock& Block, int32_t Cut) const;
+    void HandWeapon(const EventBlock& Block);
     void Place(Role& Part, float Seconds) const;
-    void Play(Role& Part, const EventMotion& Line, float BlockLength) const;
+    void Play(Role& Part, const EventMotion& Line, float BlockLength);
 
     struct MaterialEntry
     {
@@ -116,6 +156,7 @@ private:
 
     std::vector<MaterialEntry> m_Materials;
     std::map<std::string, ModelFiles> m_Files;
-    std::map<std::pair<std::string, int32_t>, CActor::Handle> m_Actors; // +0x18: by model and number, for all cuts
+    std::map<std::pair<std::string, int32_t>, CActor::Handle> m_Actors; // +0x18: its own, by model and number, for all cuts
+    std::vector<Guest> m_Guests;
     std::map<const EventBlock*, std::vector<Role>> m_Roles;
 };

@@ -5175,6 +5175,39 @@ static void TestMotionManagers(void)
     CHECK(IsWithin(Manager.GetMatrices()[2].m_Rows[1][0], 2.0f));
 }
 
+/** @brief A scene of the story brings motions along and takes them away again: whoever plays one of them stops, and nothing else does. */
+static void TestMotionsThatGo(void)
+{
+    using tp::mot::MotionChannel;
+
+    static constexpr int32_t kOwnMotions = 2;
+
+    const std::vector<uint8_t> SkeletonFile = MakeSkeleton();
+    const std::vector<uint8_t> Package = MakeMotionPackage({ MakeMotion(false), MakeMotion(true) });
+    const tp::mot::Cjf Skeleton{ std::span<const uint8_t>(SkeletonFile) };
+
+    tp::mot::CMotionManagerBase Manager;
+    Manager.AddChannel(3, MotionChannel::Mode::Replace);
+    Manager.SetSkeleton(&Skeleton);
+    CHECK(Manager.AddMotions(tp::res::Kpk(Package)) && Manager.AddMotions(tp::res::Kpk(Package)));
+    CHECK(Manager.GetMotions().GetPackageCount() == 2 && Manager.GetMotions().GetCount() == 2 * kOwnMotions);
+
+    // The last motion is one of the scene's, while one of its own still fades out.
+    MotionChannel& Channel = *Manager.GetChannel(0);
+    CHECK(Manager.Play(0, { .m_Motion = 0, .m_bLoops = true }) && Manager.Play(0, { .m_Motion = kOwnMotions, .m_BlendTime = 1.0f }));
+
+    Manager.KeepFirstMotions(1);
+    CHECK(Manager.GetMotions().GetCount() == kOwnMotions && !Manager.GetMotions().Get(kOwnMotions).IsValid());
+    CHECK(Channel.StopFrom(kOwnMotions) && Channel.GetCurrent() == nullptr);
+
+    CHECK(Manager.Play(0, { .m_Motion = 1 }) && !Channel.StopFrom(kOwnMotions));
+    CHECK(Channel.GetCurrent() != nullptr && Channel.GetCurrent()->GetMotion() == 1);
+
+    // As many as there are, or more, change nothing.
+    Manager.KeepFirstMotions(5);
+    CHECK(Manager.GetMotions().GetPackageCount() == 1);
+}
+
 /** @brief A step without time, as a model gets one after its actor has moved, must not end a motion that has only just begun to come in. */
 static void TestFadeWithoutTime(void)
 {
@@ -7081,6 +7114,7 @@ int main(void)
     TestEnvironmentAreas();
     TestMotionFiles();
     TestMotionManagers();
+    TestMotionsThatGo();
     TestFadeWithoutTime();
     TestSunDirection();
     TestCollisionFile();

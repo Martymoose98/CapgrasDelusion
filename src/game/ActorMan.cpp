@@ -142,10 +142,7 @@ void ActorMan::Execute(float Seconds)
 
 void ActorMan::Update(float Seconds)
 {
-    if ((CScriptMan::GetInstance().GetPause() & (CScriptMan::Pause_Actors | CScriptMan::Pause_Fight)) != 0)
-    {
-        return;
-    }
+    const bool StandStill = (CScriptMan::GetInstance().GetPause() & (CScriptMan::Pause_Actors | CScriptMan::Pause_Fight)) != 0;
 
     static constexpr uint32_t kMovesAlone = CActor::Kind_Player | CActor::Kind_Level | CActor::Kind_Event;
 
@@ -158,6 +155,18 @@ void ActorMan::Update(float Seconds)
             continue;
         }
 
+        // Who acts in a scene of the story is left out of every pause (0x1400E3880 with 1023, read).
+        if (auto* const pModel = Actor->IsMovedByScene() ? dynamic_cast<CActorModelBase*>(Actor.get()) : nullptr)
+        {
+            pModel->UpdateInScene(Seconds);
+            continue;
+        }
+
+        if (StandStill)
+        {
+            continue;
+        }
+
         if ((Actor->GetKind() & kMovesAlone) == 0)
         {
             Together.push_back(Actor.get());
@@ -166,14 +175,14 @@ void ActorMan::Update(float Seconds)
 
         const float Own = Seconds * Actor->GetSpeed();
         Actor->UpdateModel(Own);
-
-        if (!Actor->IsMovedByScene())
-        {
-            Actor->CollideWithLevel(Seconds, m_Frame);
-            Actor->ApplyWay();
-        }
-
+        Actor->CollideWithLevel(Seconds, m_Frame);
+        Actor->ApplyWay();
         Actor->LastUpdate(Own);
+    }
+
+    if (StandStill)
+    {
+        return;
     }
 
     const CActor* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
@@ -186,12 +195,7 @@ void ActorMan::Update(float Seconds)
         {
             const float Own = Seconds * pActor->GetSpeed();
             pActor->UpdateModel(Own);
-
-            if (!pActor->IsMovedByScene())
-            {
-                m_Movement.Move(Index, Seconds, m_Frame);
-            }
-
+            m_Movement.Move(Index, Seconds, m_Frame);
             pActor->LastUpdate(Own);
         }
     }

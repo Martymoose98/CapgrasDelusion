@@ -85,7 +85,9 @@ struct WeaponSpec
     int32_t m_Number;              // +0x10, by which the save knows it
     int32_t m_NameText;            // +0x14, in nier_text.txd: 0x1404D8100 (read)
     int32_t m_DescriptionTexts[4]; // +0x18, one for each level: 0x1403B6C22 (read)
-    uint8_t m_Unknown28[44];       //
+    uint8_t m_Unknown28[20];       //
+    Offset m_OnBackInScene;        // +0x3C, of those who play them in a scene
+    Offset m_OnBoysBackInScene;    // +0x48
     Offset m_OnBack;               // +0x54, of all players but the first Nier
     Offset m_OnBoysBack;           // +0x60
     Offset m_InHand;               // +0x6C

@@ -80,6 +80,9 @@ static constexpr std::string_view kScene = "// a comment\r\n"
                                            "MOTION=SOMEBODY,1,runs,6,1,60,1.5,7,3\r\n"
                                            "ADD_MOTION=SOMEBODY,0,smiles,0,0,0,1.00,0,1\r\n"
                                            "SCREEN=A_card,6,12\r\n"
+                                           "EFFECT=440,0,Way.emt,12,60,30\r\n"
+                                           "EFFECT=7,1,0.5,-1,2,6,12\r\n"
+                                           "EFFECT=9,0,SOMEBODY,1,40,0,30\r\n"
                                            "END_CUT=\r\n"
                                            "$\r\n";
 
@@ -123,6 +126,20 @@ static void TestText(void)
     CHECK(IsNear(Runs.m_BlendSeconds, 0.1) && IsNear(Runs.m_Start, 1.0) && Runs.m_Speed == 1.5f && Runs.m_Frame == 7.0f);
     CHECK(Second.m_Motions[1].m_bIsAdded && Second.m_Motions[1].m_Root == EventMotion::Root::AtFirstSample);
     CHECK(Second.m_Cards.size() == 1 && Second.m_Cards[0].m_Name == "A_card" && IsNear(Second.m_Cards[0].m_End, 0.2));
+
+    // Effects go along an animation, stand at a point, or are on a part of an actor. The second number belongs to none of that.
+    CHECK(Second.m_Effects.size() == 3);
+    const EventEffect& OnPath = Second.m_Effects[0];
+    CHECK(OnPath.m_Number == 440 && OnPath.m_PathFile == "Way.emt" && OnPath.m_Model.empty() && IsNear(OnPath.m_PathOffset, 0.5));
+    CHECK(IsNear(OnPath.m_Start, 0.2) && IsNear(OnPath.m_End, 1.0));
+
+    const EventEffect& AtPoint = Second.m_Effects[1];
+    CHECK(AtPoint.m_PathFile.empty() && AtPoint.m_Model.empty() && IsNear(AtPoint.m_Start, 0.1) && IsNear(AtPoint.m_End, 0.2));
+    CHECK(AtPoint.m_Point.m_X == 0.5f && AtPoint.m_Point.m_Y == -1.0f && AtPoint.m_Point.m_Z == 2.0f);
+
+    const EventEffect& OnActor = Second.m_Effects[2];
+    CHECK(OnActor.m_Model == "somebody" && OnActor.m_ModelNumber == 1 && OnActor.m_Part == 40 && OnActor.m_PathFile.empty());
+    CHECK(OnActor.m_Start == 0.0f && IsNear(OnActor.m_End, 0.5));
 
     const EventSceneLine Line(" KEY = 0x10, text ,-2.5e1;7");
     CHECK(Line.GetKey() == "KEY" && Line.GetCount() == 4 && Line.GetInt(0) == 16 && Line.GetInt(1, 5) == 5);

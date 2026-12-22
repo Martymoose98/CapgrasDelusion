@@ -8,6 +8,8 @@
 
 #include "capgras/ByteRange.h"
 #include "capgras/Log.h"
+#include "game/ActorMan.h"
+#include "game/ActorPlayable.h"
 #include "game/AssetManager.h"
 #include "game/CCamera.h"
 #include "game/CCaptionText.h"
@@ -132,7 +134,6 @@ void CEventMan::SetScene(EventSceneText Text, std::map<std::string, CEmtCameraPl
     m_Text = std::move(Text);
     m_Cameras = std::move(Cameras);
     m_LoadStep = !m_Text.m_Cuts.empty() ? LoadStep::Done : LoadStep::Failed;
-    m_Actors.Create(m_Text);
     m_Effects.Open();
     EventCards::GetInstance().Create();
     capgras::Log("%s: %zu cuts, %.2f s", m_Name.c_str(), m_Text.m_Cuts.size(), m_Text.m_Length);
@@ -265,6 +266,15 @@ void CEventMan::EndBlock(const EventBlock& Block)
     }
 }
 
+/** @brief In 0x14039BB10 (read). */
+static void TellEverybody(int32_t Message)
+{
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        Actor->HandleMessage({ Message });
+    }
+}
+
 bool CEventMan::Start(const StartValues& Values)
 {
     if (!IsLoaded())
@@ -289,13 +299,16 @@ bool CEventMan::Start(const StartValues& Values)
     Cameras.Add(Camera);
     Cameras.SetActive(Camera, Values.m_CameraBlendIn, CameraBlend::FromPicture);
 
-    // Whoever is played is not there, unless a cut takes them for one of its actors.
+    m_Actors.Create(m_Text);
+
     if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
     {
-        m_bWasPlayerShown = pPlayer->IsShown();
+        pPlayer->EnterScene();
         pPlayer->SetShown(false);
+        snow::PlayableManager::GetInstance().SetWeaponShownByScene(true);
     }
 
+    TellEverybody(ActorMessage::kSceneBegins);
     SetCamera(m_Text.m_Cuts[0]);
     Camera.MoveTo(static_cast<float>(m_Text.m_Cuts[0].m_Camera.m_Start));
     BeginBlock(m_Text.m_Scene);
@@ -480,7 +493,15 @@ float CEventMan::Execute(float DeltaSeconds)
 
     ScriptCaptions::GetInstance().UpdateScene(Passed);
     m_Lights.Shine(m_Cut + 1, static_cast<float>(m_SceneTime), static_cast<float>(m_TimeInCut));
-    m_Effects.Update(m_Cut + 1, static_cast<float>(m_SceneTime), static_cast<float>(m_TimeInCut));
+
+    const auto FindActor = [this](const EventEffect& Line, int32_t Cut)
+    {
+        const EventBlock& Block = Cut == 0 ? m_Text.m_Scene : m_Text.m_Cuts[static_cast<size_t>(Cut) - 1];
+
+        return m_Actors.Find(Block, Line.m_Model, Line.m_ModelNumber);
+    };
+
+    m_Effects.Update(m_Cut + 1, static_cast<float>(m_SceneTime), static_cast<float>(m_TimeInCut), FindActor);
 
     return Passed;
 }
@@ -543,10 +564,8 @@ void CEventMan::Finish(bool IsSkipped)
     EndBlock(m_Text.m_Cuts[m_Cut]);
     CPathCamera::GetInstance().Stop();
 
-    if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
-    {
-        pPlayer->SetShown(m_bWasPlayerShown);
-    }
+    m_Actors.Finish(m_Text, IsSkipped);
+    TellEverybody(ActorMessage::kSceneIsOver);
 
     // Retail can be told to leave the board once (+0x271960, read); by whom was not seen.
     ScriptCaptions& Captions = ScriptCaptions::GetInstance();
@@ -612,7 +631,7 @@ void CEventMan::ReleaseNow(void)
     m_bIsRunning = false;
     m_FramesToRelease = 0;
     m_LoadStep = LoadStep::Nothing;
-    m_Actors.Remove();
+    m_Actors.Remove(m_bIsSkipped);
     EventCards::GetInstance().Release();
     m_Lights.Clear();
     m_Effects.Clear();

@@ -40,6 +40,9 @@ public:
     /** @brief All its motions, at once. 0x140842AC0 and 0x140403620 (read). */
     void Stop(void) noexcept;
 
+    /** @brief Those from this number on, whose file goes. True if the current one was among them. Ours. */
+    bool StopFrom(int32_t FirstMotion) noexcept;
+
     /** @brief One step of time. 0x14083FBD0 and 0x140400F40 (read). */
     void Advance(float Seconds) noexcept;
 

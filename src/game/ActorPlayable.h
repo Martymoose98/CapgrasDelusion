@@ -115,6 +115,13 @@ public:
 
     /** @brief Where its weapon is now, in the hand or on the back. 0x1406BBF20 (read). */
     tp::K_MATH::CMatrix GetWeaponPlace(void) const noexcept;
+
+    /**
+     * @brief Where it is on somebody who plays this player in a scene. A part of 0x14063D700, with 0x1406BC7E0 and 0x1406BC440 (read). Not
+     * built: how it is moved for the clothes of the android (+0x64030).
+     * @param GoesOver in the last cut, where it has to be as in the game
+     */
+    tp::K_MATH::CMatrix GetWeaponPlaceOn(const CActorModelBase& Other, bool IsInHand, bool GoesOver) const noexcept;
     tp::K_MATH::CVector GetSoundPlace(command::SoundSource Source) const noexcept override;
 
     /** @brief Takes the weapon in the hand or puts it away. +0x6BA51. */
@@ -220,6 +227,20 @@ public:
      * (read), but for the parts of it that belong to fighting.
      */
     void ResetStatus(void);
+
+    /**
+     * @brief A scene of the story has the player, who does nothing else: 0x1406CBC10 (read), where a state of its own, StateActionCutScene,
+     * stands for that.
+     */
+    void EnterScene(void);
+
+    void LeaveScene(void);
+
+    /**
+     * @brief The player stands there as somebody else did, who has played them in a scene. 0x14039BB10 and 465, 0x1406B7320 (read).
+     * @param Motion what the other one was doing, and at which frame: standing about goes on from there.
+     */
+    void StandLike(const tp::K_MATH::CMatrix& Place, const std::string& Motion, float Frame);
 
     /**
      * @brief The same as soon as it stands there anyway; until then it is not allowed anything. What a script has made it do meanwhile goes

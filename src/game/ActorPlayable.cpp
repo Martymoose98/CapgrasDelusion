@@ -188,6 +188,57 @@ CMatrix ActorPlayable::GetWeaponPlace(void) const noexcept
     return m_WeaponWay.IsGoing() ? BlendPlaces(m_WeaponFrom, Place, m_WeaponWay.Get()) : Place;
 }
 
+CMatrix ActorPlayable::GetWeaponPlaceOn(const CActorModelBase& Other, bool IsInHand, bool GoesOver) const noexcept
+{
+    /** @brief From the place on the model of a scene to that on the player's own, by the numbers of the players: 0x141300340. */
+    struct WayOver
+    {
+        CVector m_Angles; // about y first
+        CVector m_Place;
+    };
+
+    static constexpr uint8_t kThird = 3;
+    static const WayOver kOfBoy = { { -0.027648f, 0.00806f, -0.051644f }, { -0.262427f, 0.089454f, -0.028694f } };
+    static const WayOver kOfThird = { { -0.027593f, 0.008053f, -0.051611f }, { -0.262426f, 0.089443f, -0.028687f } };
+    static const WayOver kOfOthers = { { 0.00449f, 0.201056f, -0.128466f }, { -0.289738f, 0.067072f, 0.004025f } };
+
+    const int32_t Number = IsInHand ? PlayerPart::Number_Hand : PlayerPart::Number_Sheathe;
+    const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen());
+    const bool IsBoy = m_PlayerNumber == PlayerSeed::kBoy;
+    CMatrix Place = Other.GetPartPlace(Number);
+
+    const auto Move = [&Place](const float (&Offset)[3])
+    { Place.SetColumn(tp::K_MATH::kTranslationColumn, tp::K_MATH::Transform(Place, { Offset[0], Offset[1], Offset[2] })); };
+
+    if (!GoesOver)
+    {
+        if (pSpec != nullptr && !IsInHand)
+        {
+            Move((IsBoy ? pSpec->m_OnBoysBackInScene : pSpec->m_OnBackInScene).m_Place);
+        }
+
+        return Place;
+    }
+
+    if (pSpec != nullptr && !IsInHand)
+    {
+        const WayOver& Over = IsBoy ? kOfBoy : m_PlayerNumber == kThird ? kOfThird : kOfOthers;
+        Place = Place * tp::K_MATH::MakeTransform(Over.m_Place, tp::K_MATH::MakeRotationYxz(Over.m_Angles), 1.0f);
+    }
+
+    if (const PlayerPart* const pPart = FindPart(Number))
+    {
+        Move(pPart->m_Offset);
+    }
+
+    if (pSpec != nullptr)
+    {
+        Move((IsInHand ? (IsBoy ? pSpec->m_InBoysHand : pSpec->m_InHand) : (IsBoy ? pSpec->m_OnBoysBack : pSpec->m_OnBack)).m_Place);
+    }
+
+    return Place;
+}
+
 void ActorPlayable::MoveWeapon(float Seconds) noexcept
 {
     static constexpr float kCurve = 0.25f;
@@ -324,6 +375,39 @@ void ActorPlayable::ResetStatus(void)
     RequestState(std::make_unique<StateActionMove>(*this));
     ChangeState();
     m_ForbiddenNow = kEverything;
+}
+
+/** @brief Not built: its shots go (0x14053C9D0), and the pad does not shake any more. */
+void ActorPlayable::EnterScene(void)
+{
+    ResetStatus();
+    m_Hands = {};
+    SetMovedByScene(true);
+    CameraManager::GetInstance().GetShakes().StopAll();
+}
+
+void ActorPlayable::LeaveScene(void)
+{
+    SetMovedByScene(false);
+    ResetStatus();
+}
+
+/** @brief Not built: hair and cloth go on as they hang (0x140152560), here they come to rest; and the tired way to stand. */
+void ActorPlayable::StandLike(const CMatrix& Place, const std::string& Motion, float Frame)
+{
+    static constexpr const char* kWithWeapon[] = { "_sws_idle_lp", "_swl_idle_lp", "_spr_idle_lp" };
+    static constexpr const char* kIdle = "_idle_lp";
+    static constexpr float kDepth = 500.0f; // as in PlaceAt
+    static constexpr float kAbove = 0.05f;
+
+    const auto IsPlaying = [&Motion](const char* pName) { return Motion.find(pName) != std::string::npos; };
+
+    SetWeaponInHand(std::ranges::any_of(kWithWeapon, IsPlaying));
+    PlaceAt(Place, false);
+    PutOnFloor(kDepth, false, kAbove);
+    ResetStatus();
+    SetNextStart(IsPlaying(kIdle) ? Frame : 0.0f);
+    GetPhysics().RequestReset(true);
 }
 
 void ActorPlayable::UpdateReserved(void)

@@ -40,6 +40,24 @@ void MotionChannel::Stop(void) noexcept
     }
 }
 
+bool MotionChannel::StopFrom(int32_t FirstMotion) noexcept
+{
+    const MotionPlayer* const pCurrent = GetCurrent();
+    const bool IsCurrent = pCurrent != nullptr && pCurrent->GetMotion() >= FirstMotion;
+
+    for (MotionPlayer& Player : m_Players)
+    {
+        if (Player.GetMotion() >= FirstMotion)
+        {
+            Player.Stop();
+        }
+    }
+
+    m_Current = IsCurrent ? -1 : m_Current;
+
+    return IsCurrent;
+}
+
 void MotionChannel::SetMode(Mode ChannelMode) noexcept
 {
     m_Mode = ChannelMode;

@@ -93,6 +93,19 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     return true;
 }
 
+std::string CActorModelBase::GetModelName(void) const
+{
+    const std::string Path = m_Pack ? m_Pack->GetName().GetText() : "";
+    std::string Name = Path.substr(Path.find_last_of('/') + 1);
+
+    for (char& Letter : Name)
+    {
+        Letter = static_cast<char>(tolower(static_cast<unsigned char>(Letter)));
+    }
+
+    return Name;
+}
+
 void CActorModelBase::ShowParts(uint32_t Group, bool Shows)
 {
     const auto [Switched, IsNew] = m_ShownParts.insert({ Group, Shows });
@@ -241,7 +254,7 @@ void CActorModelBase::PrepareExecute(float Seconds)
 {
     m_Motion.Update(Seconds, GetScaledPlace());
 
-    if (!m_Motion.IsNew())
+    if (!m_Motion.IsNew() && !IsMovedByScene())
     {
         AdjustPose(Seconds);
     }
@@ -258,7 +271,7 @@ void CActorModelBase::UpdateModel(float Seconds)
     m_Motion.MoveTo(Place);
     m_Physics.UpdateNew(Seconds, GetPosition());
 
-    if (m_Motion.IsNew())
+    if (m_Motion.IsNew() && !IsMovedByScene())
     {
         AdjustPose(Seconds);
     }

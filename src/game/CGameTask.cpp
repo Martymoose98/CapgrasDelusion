@@ -413,9 +413,15 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     DamageMan::GetInstance().Clear();
     Actors.DeleteRemoved();
 
-    // Behind an information window, for one, everybody stands still.
+    // Behind an information window, for one, everybody stands still, but for those who act in a scene.
     if ((CScriptMan::GetInstance().GetPause() & CScriptMan::Pause_Fight) != 0)
     {
+        if (CEventMan::GetInstance().IsRunning())
+        {
+            Players.UpdateModel(DeltaSeconds);
+            Actors.Update(DeltaSeconds);
+        }
+
         return;
     }
 

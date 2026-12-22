@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <string>
 
 #include "game/ActorEffects.h"
 #include "game/ActorMotion.h"
@@ -34,6 +35,9 @@ public:
      */
     bool SetModel(tp::fnd::SharedHandle<tp::res::ResourcePack> Pack);
     bool HasModel(void) const noexcept { return static_cast<bool>(m_Pack); }
+
+    /** @brief The model's name in small letters, without its folder; empty without one. */
+    std::string GetModelName(void) const;
 
     /** @brief Plays a motion of the model on a channel. 0x140159860 (read), but for its table of blend times. */
     bool Play(int32_t Channel, const tp::mot::MotionOrder& Order);
@@ -85,6 +89,10 @@ public:
     /** @brief 158: 0x14015A4A0 (read). */
     void UpdateModel(float Seconds) override;
 
+    /** @brief The model of an actor that a scene of the story moves: nothing else has a say in it. Ours. */
+    void AdvanceInScene(float Seconds) { CActorModelBase::PrepareExecute(Seconds); }
+    void UpdateInScene(float Seconds) { CActorModelBase::UpdateModel(Seconds); }
+
     /** @brief 160: 0x140156C60 (read). */
     void Draw(void) override;
 
@@ -106,7 +114,10 @@ protected:
     /** @brief Whether its own walls and floors are in the way. 0x140353150 for each (read). */
     void SetCollisionEnabled(bool IsEnabled) noexcept;
 
-    /** @brief 255: what a class does to the pose of the motions before it is seen. Swinging bones feel it in the next step. */
+    /**
+     * @brief 255: what a class does to the pose of the motions before it is seen. Swinging bones feel it in the next step. Not while a
+     * scene of the story moves the actor (inferred: retail leaves such an actor out of everything else, +0x13E4).
+     */
     virtual void AdjustPose(float /*Seconds*/) {}
 
 private:

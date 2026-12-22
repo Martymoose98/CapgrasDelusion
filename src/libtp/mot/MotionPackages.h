@@ -25,6 +25,10 @@ public:
     bool Add(const res::Kpk& Package);
     void Clear(void) noexcept { m_Packages.clear(); }
 
+    /** @brief Only the first few stay. Ours: retail empties the place of each. */
+    void KeepFirst(int32_t Packages) noexcept;
+    int32_t GetPackageCount(void) const noexcept { return static_cast<int32_t>(m_Packages.size()); }
+
     /** @brief 0x1408434A0 (read). */
     int32_t GetCount(void) const noexcept;
 

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -50,6 +51,12 @@ public:
     /** @brief 0x140677870 (read). The blend of a table that an action before has set wins over the command's own. */
     void PlayActionMotion(const char* Name, float StartFrame, float BlendFrames, float BlendCurve);
     void SetNextBlends(const command::SetBlends& Table) noexcept { m_pNextBlends = &Table; }
+
+    /**
+     * @brief The next motion of an action begins with this frame and at once, whatever the action says: +0x16470 and +0x16474, which
+     * 0x1406B7320 sets (read; that they are these two is inferred).
+     */
+    void SetNextStart(float Frame) noexcept { m_NextStart = Frame; }
 
     /** @brief How far the motion takes the actor along. +0x16234, +0x16238 and +0x16248. */
     void SetRootWayRate(float Rate, bool AlongStick) noexcept;
@@ -128,6 +135,7 @@ private:
     size_t m_StateNumber = 0;                            // +0x14448
     const command::SetBlends* m_pNextBlends = nullptr;   // +0x3BAE0
     const command::SetBlends::Entry* m_pBlend = nullptr; // +0x3BAE8, for the next motion
+    std::optional<float> m_NextStart;                    // +0x16474
     std::array<std::vector<int32_t>, 2> m_SharedJoints;  // of the works of SetBonePhysicsRate, by Scope
     float m_RootWayRate = 0.0f;                          // +0x16234
     float m_RootTurnRate = 0.0f;                         // +0x16238
