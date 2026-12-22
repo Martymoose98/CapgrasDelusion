@@ -56,7 +56,7 @@ float4 DepthPs(float4 Position : SV_Position) : SV_Target { return pow(texDepth.
 )hlsl";
 
 LevelViewTask::LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, float Ev)
-    : m_MapName(std::move(MapName)), m_Start(Start), m_Shown(std::min(Shown, kPictureCount - 1)), m_Ev(Ev)
+    : m_MapName(std::move(MapName)), m_Start(Start), m_Shown(std::min(Shown, kFinishedPicture)), m_Ev(Ev)
 {}
 
 static RefPtr<tp::rhi::Shader> Compile(tp::rhi::Device& Device, tp::rhi::StageMask Stage, const char* Entry)
@@ -99,6 +99,9 @@ bool LevelViewTask::Prepare(void)
     {
         List = Device.CreateCommandList(kListMemorySize);
     }
+
+    // 75 of the 76 stages name the display map without a curve (measured); the map's own stage is not known here yet.
+    m_Renderer.GetPfxSettings().m_DisplayMap.m_Kind = tp::gx::DisplayMapKind::None;
 
     return m_Renderer.Initialize(Device);
 }
@@ -252,7 +255,7 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
     m_View.m_Position = m_View.m_Position + Turned.GetColumn(2) * (-Forward * Speed) + Turned.GetColumn(0) * (Side * Speed);
     m_View.m_Position.m_Y += GetAxis(KeyCode::PageUp, KeyCode::PageDown) * Speed;
 
-    for (uint32_t Index = 0; Index < kPictureCount; ++Index)
+    for (uint32_t Index = 0; Index <= kFinishedPicture; ++Index)
     {
         if (Keys.IsPressed(static_cast<KeyCode>(static_cast<uint32_t>(KeyCode::Digit0) + Index)))
         {
@@ -305,6 +308,28 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     Game.Update(Frame.m_DeltaSeconds);
 }
 
+void LevelViewTask::RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window)
+{
+    const auto Set = RefPtr<tp::rhi::DescriptorSet>::Adopt(new tp::rhi::DescriptorSet());
+
+    for (uint32_t Index = 0; Index < tp::rs::System::kGBufferCount; ++Index)
+    {
+        Set->SetTexture(Index, tp::rhi::StageMask_Pixel, m_Renderer.GetGBuffer(Index));
+    }
+
+    Set->SetTexture(tp::rs::System::kGBufferCount, tp::rhi::StageMask_Pixel, m_Renderer.GetDepth());
+    Set->SetTexture(tp::rs::System::kGBufferCount + 1, tp::rhi::StageMask_Pixel, m_Renderer.GetLight());
+
+    const D3D11_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float>(Window.m_Width), static_cast<float>(Window.m_Height), 0.0f, 1.0f };
+    List.BeginRenderPass(GxRenderSystem::GetInstance().GetBackBufferTargets());
+    List.SetViewports({ &Viewport, 1 });
+    List.SetPipelineState(*m_Pictures[m_Shown]);
+    List.SetDescriptorSet(*Set);
+    List.Draw(kFullScreenVertices);
+    List.EndRenderPass();
+    List.ResetDescriptorSet(*Set);
+}
+
 void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 {
     if (m_bHasFailed || !m_bIsCollected)
@@ -323,24 +348,15 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 
     if (m_Renderer.Record(List, Meshes, m_Lights, m_Ev, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {
-        const auto Set = RefPtr<tp::rhi::DescriptorSet>::Adopt(new tp::rhi::DescriptorSet());
-
-        for (uint32_t Index = 0; Index < tp::rs::System::kGBufferCount; ++Index)
+        if (m_Shown == kFinishedPicture)
         {
-            Set->SetTexture(Index, tp::rhi::StageMask_Pixel, m_Renderer.GetGBuffer(Index));
+            m_Renderer.RecordOutput(List, Graphics.GetBackBufferTargets(), Window.m_Width, Window.m_Height);
+        }
+        else
+        {
+            RecordPicture(List, Window);
         }
 
-        Set->SetTexture(tp::rs::System::kGBufferCount, tp::rhi::StageMask_Pixel, m_Renderer.GetDepth());
-        Set->SetTexture(tp::rs::System::kGBufferCount + 1, tp::rhi::StageMask_Pixel, m_Renderer.GetLight());
-
-        const D3D11_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float>(Window.m_Width), static_cast<float>(Window.m_Height), 0.0f, 1.0f };
-        List.BeginRenderPass(Graphics.GetBackBufferTargets());
-        List.SetViewports({ &Viewport, 1 });
-        List.SetPipelineState(*m_Pictures[m_Shown]);
-        List.SetDescriptorSet(*Set);
-        List.Draw(kFullScreenVertices);
-        List.EndRenderPass();
-        List.ResetDescriptorSet(*Set);
         ++m_DrawnFrames;
     }
 

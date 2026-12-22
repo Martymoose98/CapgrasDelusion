@@ -1,22 +1,31 @@
 /**
  * @brief Checks of tp::rhi on a real device: what is recorded on one side has to come back from the GPU on the other. Ours. Needs no game
- * files.
+ * files; with the game's folder as its argument it also runs the game's own shaders and works out on the CPU what they should answer.
  */
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <iterator>
+#include <memory>
 #include <numbers>
 #include <numeric>
+#include <string>
 #include <vector>
 
 #include <d3dcompiler.h>
 
+#include "libtp/gx/GxRenderSystem.h"
+#include "libtp/gx/PfxSystem.h"
+#include "libtp/gx/ResShader.h"
+#include "libtp/res/AssetArchive.h"
 #include "libtp/rhi/Device.h"
 #include "libtp/rs/PassGroupLighting.h"
+#include "libtp/rs/PassOETF.h"
 
 using namespace tp::rhi;
 
@@ -262,7 +271,395 @@ static void TestLamps(void)
     CHECK(IsNear(Light.m_Center[1], 0.5f) && IsNear(Light.m_Radius, 1.5f * Root));
 }
 
-int main(void)
+// ---- The way to the screen -----------------------------------------------------------------------------------------
+
+using tp::gx::DisplayMapKind;
+using tp::gx::DisplayMapPass;
+
+/** @brief The four-point curve as the shader evaluates it. */
+static float EvaluateFourPoints(const tp::gx::CbFourPointToneCurve& Curve, float Light)
+{
+    if (Light >= Curve.m_TopStartX)
+    {
+        return Curve.m_TopStartY + (Light - Curve.m_TopStartX) * Curve.m_TopGrad;
+    }
+
+    if (Light >= Curve.m_MidEndX)
+    {
+        return Curve.m_ShoulderOffsetY - 1.0f / ((Light + Curve.m_ShoulderOffsetX) * Curve.m_ShoulderMul);
+    }
+
+    if (Light >= Curve.m_MidStartX)
+    {
+        return Curve.m_MidStartY + (Light - Curve.m_MidStartX) * Curve.m_MidGrad;
+    }
+
+    return Curve.m_ToeOffsetY - 1.0f / ((Light + Curve.m_ToeOffsetX) * Curve.m_ToeMul);
+}
+
+/** @brief The numbers behind the curves, held against what a curve has to do and not against how they are worked out. */
+static void TestDisplayMap(void)
+{
+    static constexpr float kStep = 1e-3f;
+    static constexpr float kPoints[][4][2] = {
+        { { 0.03f, 0.02f }, { 0.5f, 0.52f }, { 1.5f, 1.0f }, { 3.0f, 1.0f } },
+        { { 0.2f, 0.17f }, { 0.5f, 0.5f }, { 1.5f, 1.5f }, { 3.0f, 2.0f } },
+        { { 0.03f, 1.0f }, { 0.5f, 1.52f }, { 1.5f, 2.0f }, { 3.0f, 2.5f } }, // a toe that starts above the line
+    };
+
+    const auto IsNear = [](float Value, float Wanted, float Tolerance) { return std::abs(Value - Wanted) <= Tolerance; };
+
+    for (const auto& Points : kPoints)
+    {
+        tp::gx::DisplayMapSetting Setting;
+        memcpy(Setting.m_Points, Points, sizeof(Points));
+        const tp::gx::CbFourPointToneCurve Curve = DisplayMapPass::MakeFourPointCurve(Setting);
+        const auto Evaluate = [&Curve](float Light) { return EvaluateFourPoints(Curve, Light); };
+
+        // Black stays black, and the curve goes through both ends of the straight line without a jump or a bend.
+        CHECK(IsNear(Evaluate(0.0f), 0.0f, 1e-3f));
+
+        for (uint32_t Index = 0; Index < 2; ++Index)
+        {
+            const float X = Points[Index][0];
+            const float Before = (Evaluate(X - kStep) - Evaluate(X - 2.0f * kStep)) / kStep;
+            const float After = (Evaluate(X + 2.0f * kStep) - Evaluate(X + kStep)) / kStep;
+            CHECK(IsNear(Evaluate(X), Points[Index][1], 1e-4f) && IsNear(Evaluate(X - 1e-5f), Points[Index][1], 1e-3f));
+            CHECK(Index == 0 || IsNear(Before, After, 0.02f));
+        }
+
+        // Behind the third point the tangent goes on.
+        const float Top = Points[2][0];
+        CHECK(IsNear(Evaluate(Top - 1e-5f), Evaluate(Top), 1e-3f));
+        CHECK(IsNear((Evaluate(Top) - Evaluate(Top - kStep)) / kStep, Curve.m_TopGrad, 0.02f));
+    }
+
+    tp::gx::PfxSettings Settings;
+    Settings.m_DisplayMap.m_Kind = DisplayMapKind::Inui;
+    const tp::gx::CbTonemap Inui = DisplayMapPass::MakeTonemap(Settings, {});
+    const auto Evaluate = [&Inui](float Light) { return Inui.m_InuiM / (1.0f + std::pow(Light * Inui.m_InuiS, -Inui.m_InuiA)); };
+    const float Slope = (Evaluate(Inui.m_InuiBranch + kStep) - Evaluate(Inui.m_InuiBranch - kStep)) / (2.0f * kStep);
+    CHECK(IsNear(Evaluate(Inui.m_InuiBranch), 0.5f, 1e-5f) && IsNear(Slope, Inui.m_InuiSlope, 1e-3f));
+
+    // The numbers of the shaders: the plainest, the last, and what retail starts with.
+    CHECK(DisplayMapPass::GetPermutation(tp::gx::PfxSettings()) == 36);
+    Settings.m_DisplayMap.m_Kind = DisplayMapKind::None;
+    CHECK(DisplayMapPass::GetPermutation(Settings) == 0);
+    Settings.m_DisplayMap = { .m_Kind = DisplayMapKind::FourPoint,
+                              .m_EncodeStep = tp::gx::DisplayStep::InDisplayMap,
+                              .m_GamutStep = tp::gx::DisplayStep::InDisplayMap };
+    Settings.m_Output = tp::gx::DisplayOutput::Hlg;
+    Settings.m_Gradient.m_bEnabled = 1;
+    CHECK(DisplayMapPass::GetPermutation(Settings) == DisplayMapPass::kPermutationCount - 1);
+}
+
+/** @brief The bars round a picture of 16 to 9. */
+static void TestPicturePlace(void)
+{
+    const auto Is = [](const tp::rs::PassOETF::Rectangle& Place, float X, float Y, float Width, float Height)
+    { return Place.m_X == X && Place.m_Y == Y && Place.m_Width == Width && Place.m_Height == Height; };
+
+    CHECK(Is(tp::rs::PassOETF::FitPicture(1920, 1080, 1920, 1080), 0.0f, 0.0f, 1920.0f, 1080.0f));
+    CHECK(Is(tp::rs::PassOETF::FitPicture(1920, 1200, 1920, 1080), 0.0f, 60.0f, 1920.0f, 1080.0f));
+    CHECK(Is(tp::rs::PassOETF::FitPicture(3440, 1440, 2560, 1440), 440.0f, 0.0f, 2560.0f, 1440.0f));
+}
+
+// ---- The same with the game's shaders ------------------------------------------------------------------------------
+
+static constexpr uint32_t kRampSize = 256;
+static constexpr float kRampEnd = 4.0f; // the light at the right end
+static constexpr auto kRgba32Float = static_cast<Format>(1);
+
+using Pixel = std::array<float, 4>;
+
+static constexpr char kRampShaders[] = R"(
+float4 Cover(uint Id : SV_VertexID) : SV_Position { return float4(Id == 1 ? 3 : -1, Id == 2 ? 3 : -1, 0.25, 1); }
+float4 Ramp(float4 Position : SV_Position) : SV_Target { return float4(float3(1, 0.5, 0.25) * (Position.x / 256 * 4), 1); }
+
+Texture2D<float4> texPicture : register(t0);
+RWStructuredBuffer<float4> rwPixels : register(u1);
+[numthreads(8, 1, 1)]
+void Fetch(uint3 Id : SV_DispatchThreadID) { rwPixels[Id.x] = texPicture.Load(int3(Id.x, 0, 0)); }
+)";
+
+/** @brief Runs a pass over a row of ever brighter pixels and brings back what it makes of them. */
+class RampTest
+{
+public:
+    RampTest(Device& Owner, CommandList& List) : m_Owner(Owner), m_List(List)
+    {
+        PipelineDesc Desc;
+        Desc.m_VertexShader = Compile(Owner, StageMask_Vertex, kRampShaders, "Cover");
+        Desc.m_PixelShader = Compile(Owner, StageMask_Pixel, kRampShaders, "Ramp");
+        m_Ramp = Owner.CreatePipelineState(Desc);
+        m_Fetch = Owner.CreatePipelineState(Compile(Owner, StageMask_Compute, kRampShaders, "Fetch"));
+        m_Pixels =
+            Owner.CreateBuffer({ BufferFlag_UnorderedAccess, kRampSize * sizeof(Pixel), 1, nullptr, sizeof(Pixel), BufferMemory::Default });
+        CHECK(m_Source.Initialize(Owner, "ramp", kRgba32Float, kRampSize, 1));
+
+        m_Source.Begin(List);
+        List.SetPipelineState(*m_Ramp);
+        List.Draw(3);
+        List.EndRenderPass();
+        m_Input = Fetch(m_Source);
+    }
+
+    const tp::gx::PictureTarget& GetSource(void) const noexcept { return m_Source; }
+    const std::vector<Pixel>& GetInput(void) const noexcept { return m_Input; }
+
+    /** @brief Runs what is recorded, too. */
+    std::vector<Pixel> Fetch(const tp::gx::PictureTarget& Picture)
+    {
+        const auto Nothing = RefPtr<DrawLump>::Adopt(new DrawLump({}, {}));
+        const auto Set = RefPtr<DescriptorSet>::Adopt(new DescriptorSet());
+        Set->SetTexture(0, StageMask_Compute, Picture.m_View);
+        Set->SetOutput(1, StageMask_Compute, m_Owner.CreateUnorderedAccessView(*m_Pixels));
+
+        m_List.BeginRenderPass(*Nothing);
+        m_List.EndRenderPass();
+        m_List.SetPipelineState(*m_Fetch);
+        m_List.SetDescriptorSet(*Set);
+        m_List.Dispatch(kRampSize / 8, 1, 1);
+        m_List.ResetDescriptorSet(*Set);
+        const std::vector<uint32_t> Numbers = ReadNumbers(m_Owner, m_List, *m_Pixels);
+
+        std::vector<Pixel> Result(kRampSize);
+        memcpy(Result.data(), Numbers.data(), Numbers.size() * sizeof(uint32_t));
+
+        return Result;
+    }
+
+    /** @brief The greatest distance of a channel from what Wanted says for the same pixel of the ramp. */
+    float Compare(const std::vector<Pixel>& Seen, const std::function<Pixel(const Pixel&, float Place)>& Wanted) const
+    {
+        float Worst = 0.0f;
+
+        for (uint32_t Index = 0; Index < kRampSize; ++Index)
+        {
+            const Pixel Right = Wanted(m_Input[Index], (static_cast<float>(Index) + 0.5f) / static_cast<float>(kRampSize));
+
+            for (uint32_t Channel = 0; Channel < 3; ++Channel)
+            {
+                Worst = std::max(Worst, std::abs(Seen[Index][Channel] - Right[Channel]));
+            }
+        }
+
+        return Worst;
+    }
+
+private:
+    Device& m_Owner;
+    CommandList& m_List;
+    RefPtr<PipelineState> m_Ramp;
+    RefPtr<PipelineState> m_Fetch;
+    RefPtr<Buffer> m_Pixels;
+    tp::gx::PictureTarget m_Source;
+    std::vector<Pixel> m_Input;
+};
+
+/** @brief A curve that is applied to the brightness: the colour keeps its shade. */
+static Pixel MapBrightness(const Pixel& Color, const std::function<float(float)>& Curve)
+{
+    const float Brightness = Color[0] * 0.2126f + Color[1] * 0.7152f + Color[2] * 0.0722f;
+    const float Factor = Curve(Brightness) / Brightness;
+
+    return { Color[0] * Factor, Color[1] * Factor, Color[2] * Factor, 1.0f };
+}
+
+/** @brief The "Gran Turismo" curve as it was published ("HDR Theory and Practice", 2017), for a screen that ends at 1. */
+static float EvaluateGranTurismo(const tp::gx::DisplayMapSetting& Setting, float Light)
+{
+    const float A = Setting.m_Contrast;
+    const float M = Setting.m_MidStart;
+    const float LinearEnd = (1.0f - M) * Setting.m_MidLength / A;
+    const float ShoulderStart = M + LinearEnd;
+    const float ShoulderHeight = M + A * LinearEnd;
+    const float C2 = A / (1.0f - ShoulderHeight);
+    const float T = std::clamp(Light / M, 0.0f, 1.0f);
+    const float ToeWeight = 1.0f - T * T * (3.0f - 2.0f * T);
+    const float ShoulderWeight = Light >= ShoulderStart ? 1.0f : 0.0f;
+    const float Toe = M * std::pow(Light / M, Setting.m_Toe) + Setting.m_ToeOffset;
+    const float Shoulder = 1.0f - (1.0f - ShoulderHeight) * std::exp(-C2 * (Light - ShoulderStart));
+
+    return Toe * ToeWeight + (M + A * (Light - M)) * (1.0f - ToeWeight - ShoulderWeight) + Shoulder * ShoulderWeight;
+}
+
+static float EncodeSrgb(float Value) // IEC 61966-2-1
+{
+    return Value <= 0.0031308f ? Value * 12.92f : 1.055f * std::pow(Value, 1.0f / 2.4f) - 0.055f;
+}
+
+/** @brief The display map with each of its curves, and the transfer function behind it into a window's format. */
+static void TestPostEffects(Device& Owner, CommandList& List, tp::gx::ShaderPacks Packs)
+{
+    static constexpr float kTolerance = 2e-3f;
+    static constexpr float kColorStep = 1.0f / 255.0f;
+    static constexpr auto kRgb10A2 = static_cast<Format>(41);
+    static constexpr auto kRgba8 = static_cast<Format>(28);
+
+    RampTest Ramp(Owner, List);
+    tp::gx::PfxSystem Effects;
+    tp::gx::PictureTarget Picture;
+    CHECK(Effects.Initialize(Owner, Packs) && Picture.Initialize(Owner, "picture", kRgba32Float, kRampSize, 1));
+    tp::gx::PfxSettings& Settings = Effects.GetSettings();
+    tp::gx::DisplayMapSetting& Map = Settings.m_DisplayMap;
+    tp::gx::PfxSystem::Inputs Sources;
+    Sources.m_Color = Ramp.GetSource();
+
+    const auto Run = [&](void)
+    {
+        Effects.Render(List, Sources, Picture, 0);
+
+        return Ramp.Fetch(Picture);
+    };
+
+    // Without a curve only the player's gamma counts; without the effects not even that.
+    Map.m_Kind = DisplayMapKind::None;
+    Settings.m_UserGamma = 1.2f;
+    CHECK(Ramp.Compare(Run(), [](const Pixel& Color, float) -> Pixel
+                       { return { std::pow(Color[0], 1.2f), std::pow(Color[1], 1.2f), std::pow(Color[2], 1.2f) }; }) < kTolerance);
+    Settings.m_bEnabled = false;
+    CHECK(Ramp.Compare(Run(), [](const Pixel& Color, float) { return Color; }) == 0.0f);
+    Settings.m_bEnabled = true;
+    Settings.m_UserGamma = 1.0f;
+
+    Map.m_Kind = DisplayMapKind::GranTurismo;
+    CHECK(Ramp.Compare(Run(), [&Map](const Pixel& Color, float)
+                       { return MapBrightness(Color, [&Map](float Light) { return EvaluateGranTurismo(Map, Light); }); }) < kTolerance);
+
+    for (const bool IsByChannel : { false, true })
+    {
+        Map.m_Kind = DisplayMapKind::FourPoint;
+        Map.m_bByChannel = IsByChannel ? 1 : 0;
+        const tp::gx::CbFourPointToneCurve Curve = DisplayMapPass::MakeFourPointCurve(Map);
+        const auto Evaluate = [&Curve](float Light) { return EvaluateFourPoints(Curve, Light); };
+        CHECK(Ramp.Compare(Run(),
+                           [&](const Pixel& Color, float) -> Pixel
+                           {
+                               return IsByChannel ? Pixel{ Evaluate(Color[0]), Evaluate(Color[1]), Evaluate(Color[2]) }
+                                                  : MapBrightness(Color, Evaluate);
+                           }) < kTolerance);
+    }
+
+    // A green light that grows from the middle to the right end.
+    Map.m_Kind = DisplayMapKind::None;
+    Settings.m_Gradient.m_bEnabled = 1;
+    Settings.m_Gradient.m_bShines = 1;
+    Settings.m_Gradient.m_Direction[0] = 3.0f;
+    Settings.m_Gradient.m_Direction[1] = 0.0f;
+    Settings.m_Gradient.m_Color[1] = 0.5f;
+    CHECK(Ramp.Compare(Run(),
+                       [](const Pixel& Color, float Place) -> Pixel
+                       {
+                           const float Rate = std::clamp(2.0f * (Place - 0.5f), 0.0f, 1.0f);
+                           return { Color[0], Color[1] + Rate * 0.5f * std::max(1.0f - Color[1], 0.0f), Color[2] };
+                       }) < kTolerance);
+    Settings.m_Gradient.m_bEnabled = 0;
+
+    // As in a frame: ten bits of linear light, then a window of eight bits. It is wider than the picture, so there are bars at the sides.
+    static constexpr uint32_t kWindowWidth = kRampSize;
+    static constexpr uint32_t kWindowHeight = 72;
+    static constexpr uint32_t kPictureWidth = kWindowHeight * 16 / 9;
+    static constexpr uint32_t kBarWidth = (kWindowWidth - kPictureWidth) / 2;
+
+    tp::gx::PictureTarget Linear;
+    tp::gx::PictureTarget Window;
+    tp::rs::PassOETF Oetf;
+    CHECK(Linear.Initialize(Owner, "linear", kRgb10A2, kPictureWidth, kWindowHeight) && Oetf.Initialize(Owner, Packs));
+    CHECK(Window.Initialize(Owner, "window", kRgba8, kWindowWidth, kWindowHeight));
+    Effects.Render(List, Sources, Linear, 1);
+    Oetf.Record(List, Owner, Effects.GetFullScreen(), Settings, Linear, *Window.m_Lump, kWindowWidth, kWindowHeight, 1);
+    const std::vector<Pixel> Shown = Ramp.Fetch(Window);
+    float Worst = 0.0f;
+    float WorstBar = 0.0f;
+
+    for (uint32_t X = 0; X < kWindowWidth; ++X)
+    {
+        const bool IsBar = X < kBarWidth || X >= kBarWidth + kPictureWidth;
+        const float Light = (static_cast<float>(X - kBarWidth) + 0.5f) / static_cast<float>(kPictureWidth) * kRampEnd;
+        static constexpr float kShades[] = { 1.0f, 0.5f, 0.25f };
+
+        for (uint32_t Channel = 0; Channel < std::size(kShades); ++Channel)
+        {
+            // Half a step of ten bits is up to 1.6 steps of eight in the dark, where the curve is steep.
+            const float Wanted = IsBar ? 0.0f : EncodeSrgb(std::min(Light * kShades[Channel], 1.0f));
+            float& Limit = IsBar ? WorstBar : Worst;
+            Limit = std::max(Limit, std::abs(Shown[X][Channel] - Wanted));
+        }
+    }
+
+    CHECK(WorstBar == 0.0f && Worst <= 2.5f * kColorStep);
+    printf("the way to the screen: at most %.2f steps of 255 beside the sRGB curve\n", Worst / kColorStep);
+}
+
+/** @brief A PACK of the game's with its shaders and nothing else. */
+static std::unique_ptr<tp::res::ResourcePack> LoadShaders(tp::res::AssetArchive& Archive, const char* Name)
+{
+    const tp::fnd::HashTextPtr Key(Name);
+    const tp::res::tpArchiveFileParam::File* File = Archive.Find(Key);
+    auto Pack = std::make_unique<tp::res::ResourcePack>(Key);
+    std::vector<uint8_t> Bytes;
+    std::string Error = "not in the archives";
+
+    if (File == nullptr || !Archive.ReadFile(*File, Bytes, Error) || !Pack->Load(std::move(Bytes), Error))
+    {
+        printf("%s: %s\n", Name, Error.c_str());
+        return {};
+    }
+
+    tp::res::ResourceFactory Factory;
+    Factory.Register("shbin", [](void) { return std::make_unique<tp::gx::ResShader>(); });
+    Pack->CreateResources(Factory);
+    Pack->InitResources();
+
+    return Pack;
+}
+
+/** @brief Everything that needs the game. Its shaders are made by GxRenderSystem's device, which wants a window; it is never shown. */
+static void TestWithGame(const char* GameFolder)
+{
+    static constexpr uint32_t kWindowSize = 64;
+
+    tp::gx::GxRenderSystemDesc Desc;
+    Desc.m_Swapchain.m_Width = kWindowSize;
+    Desc.m_Swapchain.m_Height = kWindowSize;
+    Desc.m_Swapchain.m_Format = static_cast<Format>(28);
+    Desc.m_Swapchain.m_hWindow = CreateWindowExW(0, L"STATIC", L"rhi_tests", WS_OVERLAPPEDWINDOW, 0, 0, kWindowSize, kWindowSize, nullptr,
+                                                 nullptr, GetModuleHandleW(nullptr), nullptr);
+    Desc.m_bDebugLayer = true;
+
+    tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
+    tp::res::AssetArchive Archive;
+    std::string Error;
+    const bool IsOpen = Archive.Open((std::string(GameFolder) + "/data/").c_str(), nullptr, Error);
+    CHECK(IsOpen && Graphics.Initialize(Desc));
+
+    if (!IsOpen)
+    {
+        printf("%s\n", Error.c_str());
+        return;
+    }
+
+    {
+        const auto Effects = LoadShaders(Archive, tp::gx::PfxSystem::kShaderPackName);
+        const auto Resident = LoadShaders(Archive, "system/graphic/libtp/resident_shader");
+        CHECK(Effects && Resident);
+
+        if (Effects && Resident)
+        {
+            const std::array<const tp::res::ResourcePack*, 2> Packs = { Effects.get(), Resident.get() };
+            const RefPtr<CommandList> List = Graphics.GetDevice().CreateCommandList(kListSize);
+            TestPostEffects(Graphics.GetDevice(), *List, Packs);
+        }
+
+        CHECK(Graphics.GetDevice().ReportDebugMessages() == 0);
+    }
+
+    Graphics.Finalize();
+    DestroyWindow(Desc.m_Swapchain.m_hWindow);
+}
+
+int main(int Count, char** Arguments)
 {
     Device Owner;
 
@@ -276,7 +673,15 @@ int main(void)
     TestCompute(Owner, *List);
     TestDraw(Owner, *List);
     TestLamps();
+    TestDisplayMap();
+    TestPicturePlace();
     CHECK(Owner.ReportDebugMessages() == 0);
+
+    if (Count > 1)
+    {
+        TestWithGame(Arguments[1]);
+    }
+
     printf("rhi_tests: %u failures\n", s_FailureCount);
 
     return s_FailureCount == 0 ? 0 : 1;

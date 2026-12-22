@@ -33,6 +33,7 @@ bool System::Initialize(rhi::Device& Device)
     fwk::ResourceManager& Resources = fwk::ResourceManager::GetInstance();
     m_ResidentShaders = Resources.Load("system/graphic/libtp/resident_shader");
     m_Shaders = Resources.Load("system/graphic/libtp/rs_shader");
+    m_EffectShaders = Resources.Load(gx::PfxSystem::kShaderPackName);
 
     return true;
 }
@@ -45,9 +46,14 @@ void System::Finalize(void)
 /** @brief 0x1407EB1C0 does this for all 39 (read). */
 bool System::CreatePasses(void)
 {
-    if (!m_bHasPasses && m_ResidentShaders && m_ResidentShaders->IsReady() && m_Shaders && m_Shaders->IsReady())
+    const auto IsHere = [](const fnd::SharedHandle<res::ResourcePack>& Pack) { return Pack && Pack->IsReady(); };
+
+    if (!m_bHasPasses && IsHere(m_ResidentShaders) && IsHere(m_Shaders) && IsHere(m_EffectShaders))
     {
-        m_bHasPasses = m_LinearDepth.Initialize(*m_pDevice, *m_ResidentShaders) && m_GroupLighting.Initialize(*m_pDevice, *m_Shaders);
+        const std::array<const res::ResourcePack*, 2> EffectPacks = { m_EffectShaders.Get(), m_ResidentShaders.Get() };
+
+        m_bHasPasses = m_LinearDepth.Initialize(*m_pDevice, *m_ResidentShaders) && m_GroupLighting.Initialize(*m_pDevice, *m_Shaders) &&
+                       m_Effects.Initialize(*m_pDevice, EffectPacks) && m_Oetf.Initialize(*m_pDevice, EffectPacks);
     }
 
     return m_bHasPasses;
@@ -97,7 +103,8 @@ bool System::CreateTargets(uint32_t Width, uint32_t Height)
     m_Width = Width;
     m_Height = Height;
 
-    return m_LinearDepth.CreateTargets(*m_pDevice, Width, Height) && m_GroupLighting.CreateTargets(*m_pDevice, Width, Height);
+    return m_LinearDepth.CreateTargets(*m_pDevice, Width, Height) && m_GroupLighting.CreateTargets(*m_pDevice, Width, Height) &&
+           m_PostProcess.CreateTargets(*m_pDevice, Width, Height);
 }
 
 void System::UpdateSystemBuffer(const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t FrameSlot)
@@ -185,6 +192,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     const D3D11_RECT Scissor = { 0, 0, static_cast<LONG>(Width), static_cast<LONG>(Height) };
 
     UpdateSystemBuffer(Camera, Seconds, DeltaSeconds, FrameSlot);
+    m_FrameSlot = FrameSlot;
     ++m_Frame;
 
     Commands.BeginEvent(L"ClearPass");
@@ -215,7 +223,15 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     const PassGroupLighting::Inputs Sources = { m_SceneViews[FrameSlot], m_GBufferViews, m_LinearDepth.GetResult() };
     m_GroupLighting.Record(Commands, *m_pDevice, Sources, Lights, Ev, FrameSlot);
 
+    m_PostProcess.Record(Commands, m_Effects, { GetLight(), m_DepthView, m_LinearDepth.GetResult() }, FrameSlot);
+
     return true;
+}
+
+void System::RecordOutput(rhi::CommandList& Commands, const rhi::DrawLump& Window, uint32_t WindowWidth, uint32_t WindowHeight)
+{
+    m_Oetf.Record(Commands, *m_pDevice, m_Effects.GetFullScreen(), m_Effects.GetSettings(), m_PostProcess.GetResult(), Window, WindowWidth,
+                  WindowHeight, m_FrameSlot);
 }
 
 } // namespace tp::rs

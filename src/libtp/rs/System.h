@@ -4,12 +4,15 @@
 #include <cstdint>
 #include <span>
 
+#include "libtp/gx/PfxSystem.h"
 #include "libtp/gx/SceneMesh.h"
 #include "libtp/math/KMath.h"
 #include "libtp/rhi/Device.h"
 #include "libtp/rs/MaterialPassInitializers.h"
 #include "libtp/rs/PassGroupLighting.h"
 #include "libtp/rs/PassLinearDepthCompute.h"
+#include "libtp/rs/PassOETF.h"
+#include "libtp/rs/PassPostProcess.h"
 #include "libtp/rs/SystemBuffers.h"
 
 namespace tp::rs
@@ -27,7 +30,7 @@ struct SceneCamera
 /**
  * @brief The renderer of the scene. Class name from RTTI (tp::rs::System, a singleton with 39 passes; docs/renderer.md). Built so far: the
  * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute and PassGroupLighting: the lamps, but neither the sun nor the
- * light of the sky, and no shadows.
+ * light of the sky, and no shadows; then PassPostProcess with the display map alone, and PassOETF.
  */
 class System
 {
@@ -50,6 +53,15 @@ public:
     /** @brief The light that comes from everything the camera sees, before the exposure to a screen. */
     const rhi::RefPtr<rhi::TextureView>& GetLight(void) const noexcept { return m_GroupLighting.GetResult(); }
 
+    /** @brief What the post effects go by from the next Record on: a stage's settings. */
+    gx::PfxSettings& GetPfxSettings(void) noexcept { return m_Effects.GetSettings(); }
+
+    /** @brief The finished picture of the last Record, still linear: the place for the UI. */
+    const gx::PictureTarget& GetPicture(void) const noexcept { return m_PostProcess.GetResult(); }
+
+    /** @brief Brings the picture to the window, with black bars where it does not fit: the last pass. After a Record that worked. */
+    void RecordOutput(rhi::CommandList& Commands, const rhi::DrawLump& Window, uint32_t WindowWidth, uint32_t WindowHeight);
+
 private:
     static constexpr uint32_t kFramesInFlight = gx::SceneMesh::kFramesInFlight;
     static constexpr uint32_t kLightProbeSize = 64; // SystemCbLightProbe, by the shaders' reflection
@@ -64,12 +76,17 @@ private:
     rhi::Device* m_pDevice = nullptr;
     fnd::SharedHandle<res::ResourcePack> m_ResidentShaders; // system/graphic/libtp/resident_shader
     fnd::SharedHandle<res::ResourcePack> m_Shaders;         // system/graphic/libtp/rs_shader
+    fnd::SharedHandle<res::ResourcePack> m_EffectShaders;   // system/graphic/libtp/pfx_shader
     bool m_bHasPasses = false;
     PassLinearDepthCompute m_LinearDepth;
     PassGroupLighting m_GroupLighting;
+    gx::PfxSystem m_Effects; // slot 7
+    PassPostProcess m_PostProcess;
+    PassOETF m_Oetf;
     uint32_t m_Width = 0;
     uint32_t m_Height = 0;
     uint64_t m_Frame = 0;
+    uint32_t m_FrameSlot = 0; // of the last Record
     SystemCbScene m_Scene;
     rhi::RefPtr<rhi::Buffer> m_SceneConstants;
     std::array<rhi::RefPtr<rhi::ConstantBufferView>, kFramesInFlight> m_SceneViews;
