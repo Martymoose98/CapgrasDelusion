@@ -13,6 +13,9 @@
 class CTextDataMan
 {
 public:
+    /** @brief The one that the texts of a map take from: 0x1427E0590. The title still has one of its own. */
+    static CTextDataMan& GetInstance(void);
+
     /** @brief The PACK with the texts of the menus, and the file in it. */
     static constexpr const char* kCommonPackName = "snow/text/text_common";
     static constexpr const char* kCommonFileName = "nier_text.txd";
@@ -22,6 +25,7 @@ public:
 
     /** @brief "<NoText>" for a number that is not there. 0x1400D71D0 (read). */
     const std::string& Get(int32_t Number) const;
+    void Clear(void) noexcept { m_Texts.clear(); }
 
 private:
     std::map<int32_t, std::string> m_Texts;

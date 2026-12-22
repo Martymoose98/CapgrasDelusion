@@ -64,7 +64,7 @@ struct TalkRecord
     std::vector<TalkSentence> m_Sentences;
 };
 
-/** @brief The texts of the talks, by number: the PACK snow/text/talk_all has several files for each language. 0x1400D25B0 (read in part). */
+/** @brief The texts of the talks, by number: the PACK snow/text/talk_all has several files a language. 0x1400D25B0 (read in part). */
 class TalkTexts
 {
 public:
@@ -76,6 +76,9 @@ public:
     /** @brief The same for the text of one; false when it has no number. */
     bool Read(std::string_view Rows);
     void Clear(void) noexcept { m_Records.clear(); }
+
+    /** @brief Puts one there that is in no file. */
+    void Put(const TalkRecord& Record) { m_Records[Record.m_Number] = Record; }
 
     /** @brief Null for a number that is not there. */
     const TalkRecord* Find(int32_t Number) const noexcept;

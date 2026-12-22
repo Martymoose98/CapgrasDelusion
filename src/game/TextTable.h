@@ -1,5 +1,6 @@
 #pragma once
 
+#include <charconv>
 #include <cstdint>
 #include <string_view>
 
@@ -21,6 +22,16 @@ bool TakeTextRow(std::string_view& Rest, TextRow& Row);
 
 /** @brief The next column of a row, taken off Columns. */
 std::string_view TakeTextColumn(std::string_view& Columns);
+
+/** @brief A column as a number; Missing for an empty one and for anything else. */
+template <typename Number>
+Number ReadTextNumber(std::string_view Column, Number Missing) noexcept
+{
+    Number Value = Missing;
+    std::from_chars(Column.data(), Column.data() + Column.size(), Value);
+
+    return Value;
+}
 
 /** @brief How many characters a text has, which is UTF-8. */
 size_t CountCharacters(std::string_view Text) noexcept;

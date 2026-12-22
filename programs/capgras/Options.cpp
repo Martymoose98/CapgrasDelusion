@@ -7,6 +7,8 @@
 #include "game/CTitleTask.h"
 #include "game/GameSaveData.h"
 
+static constexpr int32_t kDecimal = 10; // for strtol and its like
+
 /** @brief A word of the command line and what it stands for. */
 template <typename T>
 struct NamedValue
@@ -67,8 +69,6 @@ static bool ParseName(const NamedValue<T> (&Known)[Count], const std::string& Te
 /** @brief "300:down,400:enter". */
 static bool ParseKeys(const std::string& Text, std::vector<KeyPress>& Result)
 {
-    static constexpr int32_t kDecimal = 10;
-
     for (size_t Start = 0; Start < Text.size();)
     {
         const size_t End = std::min(Text.find(',', Start), Text.size());
@@ -103,18 +103,12 @@ static std::vector<std::string> SplitNames(const std::string& Text)
     return Names;
 }
 
-/** @brief "35" or "6403,A_MOUNT_ROBOT": a number, and the PACK it is in. */
-static void ParseEffect(const char* Value, ModelChoice& Model)
+/** @brief "35", "efC_guard01" or "6403,A_MOUNT_ROBOT": a number or a name, and the PACK it is in. */
+static void ParseEffect(const std::string& Value, ModelChoice& Model)
 {
-    static constexpr int32_t kDecimal = 10;
-
-    char* pEnd = nullptr;
-    Model.m_Effect = strtoul(Value, &pEnd, kDecimal);
-
-    if (*pEnd == ',')
-    {
-        Model.m_EffectPack = pEnd + 1;
-    }
+    const size_t End = std::min(Value.find(','), Value.size());
+    Model.m_Effect = Value.substr(0, End);
+    Model.m_EffectPack = Value.substr(std::min(End + 1, Value.size()));
 }
 
 /** @brief Three numbers for a place, and if there are more, the degrees to the left and up. */
@@ -194,7 +188,7 @@ const char* Options::GetUsage(void) noexcept
            "capgras [--game <game folder>] --map <name>,...\n"
            "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 8] [--ev <exposure>]\n"
            "        [--stage <number>] [--entrance <number>] [--player <name>] [--detail 1|0.8|0.5|full] [--scripts]\n"
-           "        [--effect <number>[,<PACK>] --place <x>,[<y>],<z>]\n"
+           "        [--effect <number or name>[,<PACK>] --place <x>,[<y>],<z>]\n"
            "        [--auto-dash]\n"
            "capgras [--game <game folder>] --model <PACK> [--motion <name or number>] [--place <x>,[<y>],<z>[,<left>,<up>]]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
@@ -213,19 +207,21 @@ const char* Options::GetUsage(void) noexcept
            "With --auto-dash whoever runs for three seconds dashes: an option of the game's settings, off in a new save.\n"
            "With --scripts the map's own script brings the map and runs in it, as far as its commands are built. It also brings\n"
            "the next one, through a way out or with F or B at a door. --place says where the player goes when it is ready.\n"
-           "--effect starts one of the game's effects at --place, by the number that its scripts use, whenever it is over;\n"
+           "--effect starts one of the game's effects at --place, by the number or the name that it has, whenever it is over;\n"
            "without a PACK (A_MOUNT_ROBOT) it is one of those that characters share.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
            "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
-           "           [--radio <number>], which is said as soon as a map with --view is there\n"
+           "           [--radio <number>] [--talk <number>[,<kind of window>]] [--info <number>[,<number for a tag>]...]\n"
+           "           [--caption <number>], as soon as a map with --view is there\n"
+           "           [--flags <number>,...]: flags of the story that are on before a map with --scripts begins\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
            "           [--call <function of the map's script>], as soon as that runs\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use]_...]\n"
-           "           [--keys <frame>:up|down|left|right|enter|escape,...]\n"
-           "Keys come one after the other, none before its frame, and wait until the title listens. With --view the frames\n"
+           "           [--keys <frame>:up|down|left|right|enter|escape,...] [--type <the player's name>]\n"
+           "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";
 }
 
@@ -289,10 +285,30 @@ bool Options::ParseFlag(const std::string& Name)
     return true;
 }
 
+/** @brief Whole numbers with commas between them. */
+static bool ParseNumbers(const char* Value, std::vector<int32_t>& Numbers)
+{
+    while (true)
+    {
+        char* pRest = nullptr;
+        Numbers.push_back(static_cast<int32_t>(strtol(Value, &pRest, kDecimal)));
+
+        if (pRest == Value || (*pRest != ',' && *pRest != '\0'))
+        {
+            return false;
+        }
+
+        if (*pRest == '\0')
+        {
+            return true;
+        }
+
+        Value = pRest + 1;
+    }
+}
+
 bool Options::ParseValue(const std::string& Name, const char* Value)
 {
-    static constexpr int32_t kDecimal = 10;
-
     if (Name == "--start")
     {
         return ParseName(kStartModes, Value, m_StartMode);
@@ -311,6 +327,12 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     if (Name == "--keys")
     {
         return ParseKeys(Value, m_Keys);
+    }
+
+    if (Name == "--type")
+    {
+        m_TypedText = Value;
+        return true;
     }
 
     if (Name == "--save")
@@ -400,6 +422,24 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--radio")
     {
         m_Radio = static_cast<int32_t>(strtol(Value, nullptr, kDecimal));
+    }
+    else if (Name == "--talk")
+    {
+        char* pRest = nullptr;
+        m_Talk = static_cast<int32_t>(strtol(Value, &pRest, kDecimal));
+        m_TalkKind = *pRest == ',' ? static_cast<int32_t>(strtol(pRest + 1, nullptr, kDecimal)) : 0;
+    }
+    else if (Name == "--caption")
+    {
+        m_Caption = static_cast<int32_t>(strtol(Value, nullptr, kDecimal));
+    }
+    else if (Name == "--info")
+    {
+        return ParseNumbers(Value, m_Info);
+    }
+    else if (Name == "--flags")
+    {
+        return ParseNumbers(Value, m_Flags);
     }
     else if (Name == "--resolution")
     {
