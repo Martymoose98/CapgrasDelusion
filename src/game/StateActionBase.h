@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "game/AttackKey.h"
+
 namespace snow
 {
 
@@ -26,6 +28,9 @@ public:
 
     /** @brief 7. True when it is over; then the actor moves again. */
     virtual bool Update(float Seconds) = 0;
+
+    /** @brief What has asked for it. +0x1C. */
+    virtual Wish GetWish(void) const noexcept { return Wish::None; }
 
     /** @brief 11: at the end of the frame. */
     virtual void LastUpdate(float /*Seconds*/) {}

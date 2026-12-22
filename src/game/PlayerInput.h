@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "libtp/math/KMath.h"
 
 /** @brief A stick, or keys that stand for one: -1 to 1, right and up are positive. */
@@ -9,7 +11,19 @@ struct StickInput
     float m_Y = 0.0f;
 };
 
-/** @brief What the player's hands ask for in this frame. Retail has sixteen buttons more, for fighting. The name is ours. */
+/** @brief The buttons for fighting. What the four slots do is in the save: guarding, evading and magic. The names are ours. */
+enum class FightButton : uint8_t
+{
+    Light = 0, // logical button 0x200000A
+    Heavy = 1, // 0x200000B
+    Slot1 = 2, // 0x200000D to 0x2000010: the shoulder buttons and the triggers
+    Slot2 = 3,
+    Slot3 = 4,
+    Slot4 = 5,
+    Count = 6,
+};
+
+/** @brief What the player's hands ask for in this frame. Retail has some buttons more. The name is ours. */
 struct PlayerInput
 {
     StickInput m_Move;
@@ -18,6 +32,7 @@ struct PlayerInput
     bool m_bJumpPressed = false; // logical button 0x2000009
     bool m_bUsePressed = false;  // logical button 0x2000011: a door, somebody to talk to
     bool m_bResetsView = false;  // the right stick is pressed
+    uint8_t m_FightHeld = 0;     // a bit for each FightButton that is down
 };
 
 namespace snow

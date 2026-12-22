@@ -474,6 +474,7 @@ bool StateActionGlobal::UpdateJump(void)
         HasBegun = true;
     }
 
+    Controller.m_bHasJustJumped = HasJumped;
     m_bKeepsJump = !HasJumped && m_Actor.CanKeepJump() && (m_bKeepsJump || m_Actor.IsJumpPressed());
 
     return HasBegun;

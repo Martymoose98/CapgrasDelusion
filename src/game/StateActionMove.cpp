@@ -71,12 +71,29 @@ std::optional<StickThrow> StickHistory::Find(const RunStage& Stage, float LeastL
     return std::nullopt;
 }
 
+/** @brief Whoever only moves can do anything else at any time; but blows for which a button is held come out of others. */
+static void AllowWishes(ActionCancel& Cancel) noexcept
+{
+    using By = ActionCancel::By;
+    using What = ActionCancel::What;
+
+    Cancel.Set(What::Everything, By::Both, true);
+    Cancel.Set(What::Light, By::Held, false);
+    Cancel.Set(What::Heavy, By::Held, false);
+
+    for (const What Moving : { What::Move, What::Fall, What::Jump, What::OnGround })
+    {
+        Cancel.Set(Moving, By::Both, false);
+    }
+}
+
 void StateActionMove::OnStart(void)
 {
     ActionStateController& Controller = m_Actor.GetController();
     Controller.m_BodyUse = BodyUse::Mode;
     Controller.m_bBeginsAgain = true;
     m_bShowsFast = m_Actor.IsFastDash();
+    AllowWishes(Controller.m_Cancel);
 
     if (Controller.m_Side != ActionStateController::kFront && Controller.m_Mode == MoveMode::Brake)
     {

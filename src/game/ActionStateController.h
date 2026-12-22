@@ -1,6 +1,10 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
+
+#include "game/ActionCancel.h"
+#include "game/AttackKey.h"
 
 namespace snow
 {
@@ -68,7 +72,11 @@ struct ActionStateController
     bool m_bMayNotJump = false;                   // +0x3B0
     bool m_bIsBeginning = false;                  // +0x3B3, the first action of walking or running goes on
     MoveSetting m_Setting = MoveSetting::ByStick; // +0x3D0
+    bool m_bOutOfJump = false;                    // +0x3B2, the next blow is AttackKey::Situation::Jump
+    bool m_bOutOfDodge = false;                   // +0x3C3, or Situation::Dodge
+    int32_t m_DodgeSide = 0;                      // +0x3C4
     uint16_t m_MayBeCut = 0;                      // +0x3D4, a bit for each mode
+    ActionCancel m_Cancel;                        // +0x414
     GoOn m_GoOnAfter = GoOn::AsItWas;             // +0x420, left by the state that ends
     BodyUse m_BodyUse = BodyUse::Mode;            // +0x431
     int32_t m_Side = kFront;                      // +0x434
@@ -89,6 +97,11 @@ struct ActionStateController
     int32_t m_JumpCount = 0;                      // +0x470
     MoveKind m_JumpedFrom = MoveKind::Unknown;    // +0x4B0
     bool m_bMoveMayBegin = false;                 // +0x4C0
+    bool m_bHasJustJumped = false;                // +0x461, in this frame
+    AttackKey m_LastAttack;                       // +0x4D0, the blow that goes on
+    AttackKey m_AttackBefore;                     // +0x4F0
+
+    std::array<int32_t, static_cast<size_t>(Wish::Count)> m_AirCounts = {}; // +0x474, how often each was done since the last floor
 
     void StopDash(bool Entirely = true) noexcept
     {
@@ -105,7 +118,11 @@ struct ActionStateController
         m_bMayNotJump = false;
         m_bIsBeginning = false;
         m_Setting = MoveSetting::ByStick;
+        m_bOutOfJump = false;
+        m_bOutOfDodge = false;
+        m_DodgeSide = 0;
         m_MayBeCut = 0;
+        m_Cancel.Clear();
     }
 };
 

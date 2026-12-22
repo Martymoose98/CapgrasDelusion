@@ -81,6 +81,32 @@ void ActionCommandExecutorBase::Wait(void) noexcept
     }
 }
 
+void ActionCommandExecutorBase::WaitFor(float Seconds) noexcept
+{
+    if (m_Stack.empty())
+    {
+        return;
+    }
+
+    Entry& Current = m_Stack.back();
+
+    if (!Current.m_bHasWaited)
+    {
+        Current.m_WaitEnd = Current.m_Time + Seconds;
+    }
+
+    Current.m_bWaits = Current.m_Time < Current.m_WaitEnd;
+}
+
+void ActionCommandExecutorBase::Restart(void) noexcept
+{
+    if (!m_Stack.empty())
+    {
+        m_Stack.back().m_Next = kNotBegun;
+        m_Stack.back().m_Time = 0.0f;
+    }
+}
+
 void ActionCommandExecutorBase::CarryOut(const ActionCommand& Command)
 {
     if (Command.m_Type < m_Handlers.size() && m_Handlers[Command.m_Type] != nullptr)
@@ -106,8 +132,15 @@ bool ActionCommandExecutorBase::Update(float Seconds)
         // As in retail, a list that had called another one gets the step a second time when that one ends within it.
         m_Stack[Depth].m_Time += Seconds;
 
-        while (m_Stack[Depth].m_Next < Count)
+        // A list that begins again and again gets this far in one step.
+        for (int32_t Left = 2 * Count; m_Stack[Depth].m_Next < Count; --Left)
         {
+            if (Left <= 0)
+            {
+                return false;
+            }
+
+            m_Stack[Depth].m_bHasWaited = m_Stack[Depth].m_bWaits;
             m_Stack[Depth].m_bWaits = false;
             CarryOut(*List.m_Commands.Get()[m_Stack[Depth].m_Next].Get());
 

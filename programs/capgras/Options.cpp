@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 
 #include "game/CTitleTask.h"
 #include "game/GameSaveData.h"
@@ -139,7 +140,28 @@ static bool ParsePlace(const char* Value, ModelChoice& Model)
     return Model.m_bIsOnFloor || ParsePoint(Value, Point);
 }
 
-/** @brief Steps with a "_" between them, each "seconds:right,ahead", then how the camera is turned if it is, then ",jump" or ",use". */
+/** @brief The buttons for fighting that are down in a step: ",light", ",heavy", ",slot1" to ",slot4", as many as there are. */
+static const char* ParseFightButtons(const char* Value, uint8_t& Held)
+{
+    static constexpr const char* kNames[] = { ",light", ",heavy", ",slot1", ",slot2", ",slot3", ",slot4" };
+
+    for (size_t Index = 0; Index < std::size(kNames); ++Index)
+    {
+        if (strncmp(Value, kNames[Index], strlen(kNames[Index])) == 0)
+        {
+            Held |= static_cast<uint8_t>(1u << Index);
+
+            return ParseFightButtons(Value + strlen(kNames[Index]), Held);
+        }
+    }
+
+    return Value;
+}
+
+/**
+ * @brief Steps with a "_" between them, each "seconds:right,ahead", then how the camera is turned if it is, then ",jump" or ",use", then the
+ * buttons for fighting.
+ */
 static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
 {
     static constexpr int kStickValues = 3;
@@ -169,6 +191,7 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
         Value += Step.m_Input.m_bJumpPressed ? strlen(kJump) : 0;
         Step.m_Input.m_bUsePressed = strncmp(Value, kUse, strlen(kUse)) == 0;
         Value += Step.m_Input.m_bUsePressed ? strlen(kUse) : 0;
+        Value = ParseFightButtons(Value, Step.m_Input.m_FightHeld);
         Steps.push_back(Step);
 
         if (*Value != '\0' && *Value++ != '_')
@@ -215,7 +238,7 @@ const char* Options::GetUsage(void) noexcept
            "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
            "           [--radio <number>], which is said as soon as a map with --view is there\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
-           "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use]_...]\n"
+           "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,light][,heavy][,slot1]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape,...] [--type <the player's name>]\n"
            "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";

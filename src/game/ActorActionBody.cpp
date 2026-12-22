@@ -85,6 +85,9 @@ void ActorActionBody::OnActionStart(const char* Name) noexcept
         pNeck->SetSpeed(1.0f);
     }
 
+    m_Hits.EndAction();
+    m_Controller.m_Cancel.EndAction();
+    m_Controller.m_bOutOfJump = false;
     m_Controller.m_bIsBeginning = false;
     m_Controller.m_Setting = m_bActionSetsMove ? MoveSetting::ByStick : m_Controller.m_Setting;
     m_Controller.m_bMayNotJump = m_Controller.m_bMayNotJump && !m_bActionForbidsJump;
@@ -237,7 +240,7 @@ bool ActorActionBody::ExecuteThird(float Seconds)
     }
 
     m_GlobalState.Update(Seconds);
-    capgras::NotBuilt(0x1406CDEC0, "what the other buttons ask of the player: attack, dodge, magic");
+    DecideWishes();
     AddControlledWay(Seconds);
     AddRootWay(m_WeightedStick);
 
@@ -254,6 +257,13 @@ void ActorActionBody::LastUpdate(float Seconds)
     {
         m_pState->LastUpdate(Seconds);
     }
+
+    m_Hits.Update(*this, Seconds);
+
+    if (m_AirTime <= 0.0f && m_Controller.m_Mode != MoveMode::SecondJump)
+    {
+        m_Controller.m_AirCounts = {};
+    }
 }
 
 void ActorActionBody::ChangeState(void)
@@ -261,6 +271,9 @@ void ActorActionBody::ChangeState(void)
     m_pState->OnEnd();
     m_pState = std::move(m_pNextState);
     OnStateChange();
+    m_Hits.EndState();
+    KeepWishes(false);
+    ForgetWishes();
     m_Controller.ResetForState();
     m_pState->OnStart();
     m_Controller.m_GoOnAfter = GoOn::AsItWas;
@@ -273,6 +286,8 @@ void ActorActionBody::SetYaw(float Yaw) noexcept
     Matrix.SetColumn(tp::K_MATH::kTranslationColumn, Place);
     SetMatrix(Matrix);
 }
+
+bool ActorActionBody::IsJustMoving(void) const noexcept { return dynamic_cast<const StateActionMove*>(m_pState.get()) != nullptr; }
 
 float ActorActionBody::GetYaw(void) const noexcept
 {

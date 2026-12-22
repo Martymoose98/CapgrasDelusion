@@ -10,15 +10,23 @@
 #include <span>
 #include <vector>
 
+#include "ActionFile.h"
+#include "game/ActionCancel.h"
+#include "game/ActorMan.h"
 #include "game/ActorPlayable.h"
+#include "game/AttackKey.h"
+#include "game/BattleStatus.h"
 #include "game/CActorBodyBase.h"
 #include "game/CollisionWorld.h"
 #include "game/CParamSetForVehicle.h"
 #include "game/CPlayerParam.h"
 #include "game/DamageMan.h"
+#include "game/FightCommands.h"
 #include "game/GameSaveData.h"
+#include "game/HitStop.h"
 #include "game/ParameterSet.h"
 #include "game/PlayerSpec.h"
+#include "game/WeaponSpec.h"
 
 using Param::ParameterSetAccessor;
 using tp::K_MATH::CMatrix;
@@ -45,8 +53,8 @@ static void TestFormula(void)
         int32_t m_Attack;
         int32_t m_Defence;
         uint32_t m_Flags;
-        float m_Charge;
-        float m_ChargeChance;
+        float m_ThrowForce;
+        float m_Bonus;
         int32_t m_Damage;
     } kRetail[] = {
         { 9, 100, 0, 0.0f, 0.0f, 0 },
@@ -54,8 +62,8 @@ static void TestFormula(void)
         { 100, 50, 0, 0.0f, 0.0f, 38 },
         { 100, 50, DamageFlag_Middle, 0.0f, 0.0f, 47 },
         { 100, 50, DamageFlag_Heavy, 0.0f, 0.0f, 51 },
-        { 100, 50, DamageFlag_Charged, 0.5f, 0.0f, 39 },
-        { 100, 50, DamageFlag_ChargedMore, 2.0f, 1.0f, 57 },
+        { 100, 50, DamageFlag_Throws, 0.5f, 0.0f, 39 },
+        { 100, 50, DamageFlag_ThrowsFar, 2.0f, 1.0f, 57 },
         { 1000, 3000, DamageFlag_Heavy, 0.0f, 1.5f, 19 },
         { 7, 1000, 0, 0.0f, 0.0f, 0 },
         { 5000, 123, DamageFlag_Heavy | DamageFlag_Middle, 0.0f, 0.25f, 4831 },
@@ -65,8 +73,8 @@ static void TestFormula(void)
     {
         DamageInfo Hit;
         Hit.m_Flags = Case.m_Flags;
-        Hit.m_Charge = Case.m_Charge;
-        Hit.m_ChargeChance = Case.m_ChargeChance;
+        Hit.m_ThrowForce = Case.m_ThrowForce;
+        Hit.m_Bonus = Case.m_Bonus;
 
         CHECK(Param::CalcDamage(Case.m_Attack, Case.m_Defence, Hit) == Case.m_Damage);
     }
@@ -447,6 +455,265 @@ static void TestDamageMan(void)
     CHECK(Hits.GetHits().empty());
 }
 
+/** @brief The names of blows are those of the lists in the action files. */
+static void TestAttackKeys(void)
+{
+    using snow::AttackKey;
+
+    AttackKey Key;
+    CHECK(!Key.IsValid() && Key.GetName().empty());
+    Key = { 1,
+            AttackKey::kNoVariant,
+            AttackKey::Place::Ground,
+            AttackKey::Situation::Usual,
+            AttackKey::Press::Pressed,
+            AttackKey::Kind::Light,
+            AttackKey::Weapon::Sword,
+            0 };
+    CHECK(Key.IsValid() && Key.GetName() == "sws_spd_trg_def_g_c01");
+    Key.m_Kind = AttackKey::Kind::Heavy;
+    Key.m_Press = AttackKey::Press::Held;
+    Key.m_Place = AttackKey::Place::Air;
+    Key.m_Step = 12;
+    CHECK(Key.GetName() == "sws_hvy_hld_def_a_c12");
+    Key.m_Situation = AttackKey::Situation::Dodge;
+    Key.m_DodgeSide = 0;
+    CHECK(Key.GetName() == "sws_hvy_hld_ddgb_a_c12");
+    Key.m_DodgeSide = AttackKey::kDodgeForward;
+    CHECK(Key.GetName() == "sws_hvy_hld_ddgf_a_c12");
+}
+
+static void TestCancels(void)
+{
+    using snow::ActionCancel;
+    using snow::Wish;
+    using By = ActionCancel::By;
+    using What = ActionCancel::What;
+
+    ActionCancel Cancel;
+    CHECK(!Cancel.AllowsPressed(Wish::Light) && !Cancel.AllowsHeld(Wish::Light) && !Cancel.Allows(What::Move));
+    Cancel.Set(What::Light, By::Pressed, true);
+    Cancel.Set(What::Move, By::Both, true);
+    CHECK(Cancel.AllowsPressed(Wish::Light) && !Cancel.AllowsHeld(Wish::Light) && !Cancel.AllowsPressed(Wish::Heavy));
+    CHECK(Cancel.Allows(What::Move) && !Cancel.Allows(What::Fall));
+
+    // What an action has changed is again as before it, however often it did; what it has set for the state stays.
+    Cancel.SetForAction(What::Light, By::Pressed, false);
+    Cancel.SetForAction(What::Light, By::Pressed, true);
+    Cancel.SetForAction(What::Light, By::Pressed, false);
+    Cancel.SetForAction(What::Magic, By::Both, true);
+    Cancel.Set(What::Dodge, By::Both, true);
+    CHECK(!Cancel.AllowsPressed(Wish::Light) && Cancel.AllowsPressed(Wish::FirstMagic) && Cancel.AllowsHeld(Wish::LastMagic));
+    Cancel.EndAction();
+    CHECK(Cancel.AllowsPressed(Wish::Light) && !Cancel.AllowsPressed(Wish::FirstMagic) && Cancel.AllowsPressed(Wish::Dodge));
+
+    Cancel.Set(What::Everything, By::Both, true);
+    CHECK(Cancel.AllowsHeld(Wish::KaineDash) && Cancel.Allows(What::Weapon) && Cancel.Allows(What::OnGround));
+}
+
+static void TestHitStop(void)
+{
+    snow::HitStop& Stop = snow::HitStop::GetInstance();
+    Stop.Clear();
+    CHECK(Stop.GetRate() == 1.0f);
+
+    snow::HitStopSpec Spec = {};
+    Spec.m_Seconds = 0.5f;
+    Spec.m_Rate = 0.25f;
+    Spec.m_PauseFrames = 6.0f;
+    Stop.Start(Spec, nullptr);
+    CHECK(Stop.GetRate() == 0.0f);
+    Stop.Update(0.125f);
+    CHECK(Stop.GetRate() == 0.25f);
+    Stop.Update(0.375f);
+    CHECK(Stop.GetRate() == 1.0f);
+
+    // A weapon may make it longer and slower.
+    snow::HitRates Rates = {};
+    Rates.m_StopTime = 2.0f;
+    Rates.m_StopRate = 0.5f;
+    Spec.m_PauseFrames = 0.0f;
+    Stop.Start(Spec, &Rates);
+    CHECK(Stop.GetRate() == 0.125f);
+    Stop.Update(0.75f);
+    CHECK(Stop.GetRate() == 0.125f);
+    Stop.Update(0.25f);
+    CHECK(Stop.GetRate() == 1.0f);
+}
+
+static void TestSwingLevels(void)
+{
+    static constexpr snow::WeaponSwingPackage kLevels = { { 0.0f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f } };
+
+    CHECK(kLevels.FindLevel(0.0f) == 0 && kLevels.FindLevel(0.45f) == 4 && kLevels.FindLevel(0.5f) == 5 && kLevels.FindLevel(7.0f) == 9);
+}
+
+/** @brief One blow of the player from the button to the end, with a list as the game's are. */
+static void TestBlow(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+
+    using snow::ActionCancel;
+    using snow::command::DamageHit;
+    using snow::command::DamageHitSpec;
+    using snow::command::EndDamageHit;
+    using snow::command::WaitTime;
+
+    const auto Wait = [](int32_t Frames) { return ActionFile::Make(WaitTime::kType, Frames); };
+    const auto Allow = [](ActionCancel::What What)
+    { return ActionFile::Make(snow::command::SetCancel::kType, What, ActionCancel::By::Pressed, uint8_t{ 1 }, uint8_t{ 0 }); };
+
+    // Two hits of one group are one blow: half and all of what the player is worth, one and two metres ahead.
+    const auto Hit = [](float LifeRate, float Ahead)
+    {
+        DamageHit Command = {};
+        Command.m_Type = DamageHit::kType;
+        Command.m_Id = 1;
+        Command.m_Group = 1;
+        Command.m_Place.m_Offset[2] = Ahead;
+        Command.m_Place.m_Owner = snow::command::ActionPlace::Owner::Waist;
+        Command.m_Spec.m_LifeRate = LifeRate;
+        Command.m_Spec.m_Kind = DamageHitSpec::Kind::Second;
+        Command.m_Spec.m_Strength = 2;
+        Command.m_Spec.m_Size = 0.5f;
+        Command.m_Spec.m_Extent[0] = Command.m_Spec.m_Extent[1] = Command.m_Spec.m_Extent[2] = 1.0f;
+        ActionFile::Command Bytes(sizeof(Command));
+        memcpy(Bytes.data(), &Command, sizeof(Command));
+
+        return Bytes;
+    };
+
+    ActionFile Lists;
+    Lists.Add("sws_spd_trg_def_g_c01_begin", { Wait(3), Hit(0.5f, 1.0f), Hit(1.0f, 2.0f), Wait(6), ActionFile::Make(EndDamageHit::kType, 1),
+                                               Allow(ActionCancel::What::Light), Wait(12) });
+    Lists.Add("sws_spd_trg_def_g_c02_begin", { Wait(3) });
+    const std::vector<uint8_t> Bytes = Lists.Write();
+    const auto Actions = LoadActions(Bytes);
+
+    const LevelTable Levels;
+    auto Save = std::make_unique<GameSaveData>();
+    Save->Reset();
+    CPlayerParam Numbers(0, *Save);
+    Numbers.SetSpec(Levels.Get());
+
+    snow::RunnerSpec Runner = {};
+    Runner.m_WaistHeight = 0.7f;
+    Runner.m_Radius = 0.3f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeSquare());
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+
+    snow::ActorPlayable Player;
+    Player.SetRunnerSpec(Runner);
+    Player.SetParameters(&Numbers);
+    Player.AddActions(*Actions);
+    Player.PlaceAt({}, true);
+
+    PlayerInput Input;
+    const auto Go = [&Player, &Input](int32_t Frames)
+    {
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            DamageMan::GetInstance().Clear();
+            Player.SetInput(Input, kSeconds);
+            Player.PrepareExecute(kSeconds);
+            Player.Execute(kSeconds);
+            Player.UpdateModel(kSeconds);
+            Player.LastUpdate(kSeconds);
+        }
+    };
+    const auto IsDoing = [&Player](const char* Name)
+    {
+        const char* const pList = Player.GetCommands().GetListName();
+
+        return pList != nullptr && strcmp(pList, Name) == 0;
+    };
+    const auto GetHits = [](void) { return DamageMan::GetInstance().GetHits(); };
+
+    Go(2);
+    Input.m_FightHeld = 1u << static_cast<uint32_t>(FightButton::Light);
+    Go(1);
+    CHECK(IsDoing("sws_spd_trg_def_g_c01_begin") && Player.GetCurrentWish() == snow::Wish::Light && GetHits().empty());
+
+    // Nothing gets in before the action says so, and the button that stays down is not pressed again.
+    Go(4);
+    CHECK(GetHits().size() == 2);
+
+    if (GetHits().size() == 2)
+    {
+        const DamageInfo& First = GetHits()[0];
+        const DamageInfo& Second = GetHits()[1];
+        CHECK(First.m_Blow != 0 && First.m_Blow == Second.m_Blow && First.m_Kind == 2 && First.Has(DamageFlag_Heavy));
+        CHECK(First.m_Life == Numbers.GetAttack() / 2 && Second.m_Life == Numbers.GetAttack());
+        CHECK(std::fabs(Second.m_Point.m_Z - First.m_Point.m_Z - 1.0f) < 1e-5f && First.m_Point.m_Y > 0.5f);
+        CHECK(First.m_Attacker == Player.GetHandle() && (First.m_Teams & CActor::Kind_Enemy) != 0);
+    }
+
+    Go(4);
+    CHECK(GetHits().empty() && IsDoing("sws_spd_trg_def_g_c01_begin"));
+
+    // The next press leads on in the combo, and the end of it back to moving.
+    Input.m_FightHeld = 0;
+    Go(1);
+    Input.m_FightHeld = 1u << static_cast<uint32_t>(FightButton::Light);
+    Go(1);
+    CHECK(IsDoing("sws_spd_trg_def_g_c02_begin") && Player.GetController().m_LastAttack.m_Step == 2);
+    Go(6);
+    CHECK(Player.GetCurrentWish() == snow::Wish::None && !Player.GetController().m_LastAttack.IsValid());
+    DamageMan::GetInstance().Clear();
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
+static void TestBattleStatus(void)
+{
+    static constexpr float kSeconds = 0.5f;
+
+    using State = snow::BattleStatus::State;
+
+    snow::BattleStatusSetting Setting = {};
+    Setting.m_CalmSeconds = 2.0f;
+    Setting.m_Angles[0] = Setting.m_Angles[1] = 0.5f;
+    Setting.m_Heights[0] = Setting.m_Heights[1] = 4.0f;
+    Setting.m_Near = { { 0.0f, 0.0f, 12.0f }, 16.0f, 1.0f };
+    Setting.m_Battle = { { 0.0f, 0.0f, 6.0f }, 8.0f, 1.0f };
+
+    snow::BattleStatus& Status = snow::BattleStatus::GetInstance();
+    Status.Clear();
+    Fighter Player;
+    CActor* const pNobody = ActorMan::GetInstance().Create(ActorMan::ClassNumber::Event, {});
+    Status.Update(&Setting, &Player, kSeconds);
+    CHECK(Status.GetState() == State::None);
+
+    // Somebody who is no enemy does not count, wherever they are.
+    pNobody->SetPosition({ 0.0f, 0.0f, 6.0f });
+    Status.Update(&Setting, &Player, kSeconds);
+    CHECK(Status.GetState() == State::None);
+    ActorMan::GetInstance().Remove(*pNobody, true);
+
+    // Whoever is hit makes a fight of it, which is over a while after nobody is left.
+    const Fighter Enemy;
+    Status.Meet(Enemy, &Setting);
+    CHECK(Status.GetState() == State::Battle);
+
+    for (int32_t Step = 0; Step < 4; ++Step)
+    {
+        Status.Update(&Setting, &Player, kSeconds);
+        CHECK(Status.GetState() == State::Battle);
+    }
+
+    for (int32_t Step = 0; Step < 4; ++Step)
+    {
+        Status.Update(&Setting, &Player, kSeconds);
+    }
+
+    CHECK(Status.GetState() == State::None);
+    Status.Meet(Player, nullptr);
+    CHECK(Status.GetState() == State::None);
+    Status.Clear();
+}
+
 int main(void)
 {
     TestFormula();
@@ -457,6 +724,12 @@ int main(void)
     TestShield();
     TestPlayerIsHit();
     TestDamageMan();
+    TestAttackKeys();
+    TestCancels();
+    TestHitStop();
+    TestSwingLevels();
+    TestBlow();
+    TestBattleStatus();
 
     printf("combat_tests: %d failures\n", s_Failures);
 

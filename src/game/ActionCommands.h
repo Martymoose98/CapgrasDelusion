@@ -37,6 +37,23 @@ struct WaitForever
     uint32_t m_Type;
 };
 
+/** @brief Begins its own list once more. 0x14006A4A0 (read). */
+struct RestartList
+{
+    static constexpr uint32_t kType = 15;
+
+    uint32_t m_Type;
+};
+
+/** @brief Waits for so long, from here on. 0x14067F3F0 (read). */
+struct WaitFromHere
+{
+    static constexpr uint32_t kType = 17;
+
+    uint32_t m_Type;
+    int32_t m_Frames;
+};
+
 /** @brief Waits until the list goes on for so long. 0x14067F3A0 (read). */
 struct WaitTime
 {
@@ -83,15 +100,15 @@ struct CallListByWeaponNumber
     tp::fnd::RelPtr<Entry> m_Entries;
 };
 
-/** @brief By whether there is a fight: none, one, or one with a boss (inferred). 0x140678D50 (read). */
+/** @brief By whether there is a fight, or an enemy near by: BattleStatus. 0x140678D50 (read). */
 struct CallListByBattle
 {
     static constexpr uint32_t kType = 26;
 
     uint32_t m_Type;
     tp::fnd::RelPtr<char> m_None;
+    tp::fnd::RelPtr<char> m_Near;
     tp::fnd::RelPtr<char> m_Battle;
-    tp::fnd::RelPtr<char> m_OtherBattle;
 };
 
 /** @brief By whether the weapon may be drawn and put away by itself; a script may forbid it. 0x140678EF0 (read). */
@@ -223,6 +240,19 @@ struct PlayMotionByWeaponKind
     float m_BlendFrames;
     float m_BlendCurve;
     uint8_t m_Loop;
+};
+
+/** @brief Plays a motion. 0x14067C4E0 (read). */
+struct PlayMotion
+{
+    static constexpr uint32_t kType = 52;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Motion;
+    float m_StartFrame;
+    float m_BlendFrames;
+    float m_BlendCurve;
+    uint8_t m_Loop; // 0: as the motion says
 };
 
 /** @brief Plays one of four motions, by the weapon in the hand. 0x14067CAE0, 0x14069BBF0 and 0x140677870 (read). */
@@ -393,12 +423,18 @@ struct RaiseFlag
         Flag_StickInEnd = 27,
         Flag_MoveMayBegin = 34, // braking and landing may be cut short by walking
         Flag_MoveMayGoOn = 35,  // the same of landing while running
+        Flag_PlacesLink = 31,   // the next blow of a combo may be on the ground after one in the air, and the other way round
+        Flag_AttacksLink = 32,  // it may be the usual one after another situation; with an m_Value also in another place
         Flag_TurnRound = 36,    // the body turns to where the stick was thrown, in m_Number frames
         kPlainFlags = 41,
         Flag_StopRise = 44,
         Flag_MayJump = 45,
         Flag_MayNotJump = 46, // until the action is over
         Flag_NoDash = 49,
+        Flag_KeepsWishes = 50,   // a button that is pressed counts until it is used
+        Flag_ForgetsWishes = 51, // no longer; below 0 also what was pressed
+        Flag_OutOfJump = 52,     // AttackKey::Situation::Jump
+        Flag_NotOutOfJump = 53,
         Flag_Draws = 73,    // the action draws the weapon, also when it is cut short
         Flag_PutsAway = 74, // the same for putting it away
         Flag_WeaponInHand = 75,
@@ -407,6 +443,8 @@ struct RaiseFlag
         Flag_MayLean = 79,
         Flag_MayNotLean = 80, // with an m_Value the body is upright at once
         Flag_Upright = 81,
+        Flag_OutOfDodge = 87, // AttackKey::Situation::Dodge, with the side in m_Value
+        Flag_NotOutOfDodge = 88,
         Flag_DashMayBegin = 127, // a foot is where a run can go over into a dash
     };
 

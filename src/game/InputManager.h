@@ -68,6 +68,9 @@ public:
 private:
     void UpdatePlayerInput(void) noexcept;
 
+    /** @brief PlayerInput::m_FightHeld. */
+    uint8_t GetFightButtons(const tp::hid::Pad& PlayerPad) const noexcept;
+
     std::atomic<HWND> m_hWindow = nullptr; // set last, when the devices are there
     tp::hid::Keyboard::RawDevice* m_KeyboardDevice = nullptr;
     tp::hid::Mouse::RawDevice* m_MouseDevice = nullptr;

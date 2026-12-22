@@ -64,6 +64,13 @@ int32_t CPlayerParam::GetLife(void) const
     return GetRecord().m_Life;
 }
 
+int32_t CPlayerParam::GetPower(void) const noexcept
+{
+    const snow::StatusSpecLevel* const pLevel = FindLevel(GetLevel());
+
+    return pLevel != nullptr ? pLevel->m_Power : 0;
+}
+
 const snow::StatusSpecLevel* CPlayerParam::FindLevel(int32_t Level) const noexcept
 {
     const snow::StatusSpecLevel* const pLevels = m_pSpec != nullptr ? m_pSpec->m_Levels.Get() : nullptr;

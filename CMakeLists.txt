@@ -596,8 +596,12 @@ add_library(wwise STATIC
 target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 
 add_library(game STATIC
+    src/game/ActionCancel.cpp
+    src/game/ActionCancel.h
     src/game/ActionCommands.cpp
     src/game/ActionCommands.h
+    src/game/ActionDamage.cpp
+    src/game/ActionDamage.h
     src/game/ActionStateController.h
     src/game/ActionTargets.cpp
     src/game/ActionTargets.h
@@ -619,8 +623,12 @@ add_library(game STATIC
     src/game/AppSceneEnvironmentManager.h
     src/game/AssetManager.cpp
     src/game/AssetManager.h
+    src/game/AttackKey.cpp
+    src/game/AttackKey.h
     src/game/BackgroundScene.cpp
     src/game/BackgroundScene.h
+    src/game/BattleStatus.cpp
+    src/game/BattleStatus.h
     src/game/BgManager.cpp
     src/game/BgManager.h
     src/game/ButtonSelectionController.cpp
@@ -678,6 +686,8 @@ add_library(game STATIC
     src/game/EnemyParam.h
     src/game/EnvironmentAreas.cpp
     src/game/EnvironmentAreas.h
+    src/game/FightCommands.cpp
+    src/game/FightCommands.h
     src/game/GameApplication.cpp
     src/game/GameApplication.h
     src/game/GameDifficult.cpp
@@ -696,6 +706,8 @@ add_library(game STATIC
     src/game/GameWindows.h
     src/game/GroundMaterials.cpp
     src/game/GroundMaterials.h
+    src/game/HitStop.cpp
+    src/game/HitStop.h
     src/game/InfoWindow.cpp
     src/game/InfoWindow.h
     src/game/InputManager.cpp
@@ -733,6 +745,7 @@ add_library(game STATIC
     src/game/PlayerNeckController.cpp
     src/game/PlayerNeckController.h
     src/game/PlayerSpec.h
+    src/game/PlayerWishes.cpp
     src/game/RadioPlayer.cpp
     src/game/RadioPlayer.h
     src/game/RadioTexts.cpp
@@ -792,6 +805,8 @@ add_library(game STATIC
     src/game/StageFogs.h
     src/game/StageWind.cpp
     src/game/StageWind.h
+    src/game/StateActionAttack.cpp
+    src/game/StateActionAttack.h
     src/game/StateActionBase.h
     src/game/StateActionGlobal.cpp
     src/game/StateActionGlobal.h

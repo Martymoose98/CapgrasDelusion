@@ -1,0 +1,390 @@
+/** @brief What the buttons for fighting make the player do: the part of snow::ActorPlayable that has to do with it. */
+#include <algorithm>
+#include <iterator>
+#include <memory>
+
+#include "capgras/Log.h"
+#include "game/ActorPlayable.h"
+#include "game/BattleStatus.h"
+#include "game/CPlayerParam.h"
+#include "game/FightCommands.h"
+#include "game/GameProgress.h"
+#include "game/HitStop.h"
+#include "game/PlayableManager.h"
+#include "game/PlayerSpec.h"
+#include "game/StateActionAttack.h"
+#include "game/StateActionMove.h"
+#include "game/WeaponMan.h"
+
+namespace snow
+{
+
+/** @brief What a magic of the save's slots is among the wishes. 0x14063E5D0 (read). */
+static Wish GetWishOfMagic(int32_t Magic) noexcept
+{
+    static constexpr int32_t kFirst = 1;
+    static constexpr int32_t kWishes[] = { 1, 0, 5, 8, 7, 6, 11, 12, 10, 9, 13, 14 };
+
+    const int32_t Index = Magic - kFirst;
+
+    return Index >= 0 && Index < static_cast<int32_t>(std::size(kWishes)) ? static_cast<Wish>(kWishes[Index]) : Wish::None;
+}
+
+void ActorPlayable::SetInput(const PlayerInput& Input, float Seconds) noexcept
+{
+    static constexpr float kFramesPerSecond = 60.0f;
+
+    m_Input = Input;
+
+    const float LongPress = m_pCommon != nullptr ? m_pCommon->m_LongPress : 0.0f;
+    ButtonState Any;
+
+    // 0x1406B2430 (read).
+    for (size_t Index = 0; Index < m_Buttons.size(); ++Index)
+    {
+        ButtonState& Button = m_Buttons[Index];
+        const bool WasHeld = Button.m_bHeld;
+        Button.m_bHeld = (Input.m_FightHeld & (1u << Index)) != 0;
+        Button.m_bPressed = Button.m_bHeld && !WasHeld;
+        Button.m_bReleased = !Button.m_bHeld && WasHeld;
+        Button.m_bLong = false;
+
+        if (!Button.m_bHeld)
+        {
+            Button.m_Frames = 0.0f;
+        }
+        else if (WasHeld)
+        {
+            const float Before = Button.m_Frames;
+            Button.m_Frames += Seconds * kFramesPerSecond;
+            Button.m_bLong = Before < LongPress && Button.m_Frames >= LongPress;
+        }
+
+        Any.m_bHeld |= Button.m_bHeld;
+        Any.m_bPressed |= Button.m_bPressed;
+        Any.m_bLong |= Button.m_bLong;
+        Any.m_bReleased |= Button.m_bReleased;
+    }
+
+    if (!m_bKeepsWishes)
+    {
+        return;
+    }
+
+    // The latest button takes the place of what was kept: 0x1406BCB40 (read).
+    for (size_t Index = 0; Index < m_Buttons.size(); ++Index)
+    {
+        const ButtonState& Button = m_Buttons[Index];
+        ButtonState& Kept = m_KeptButtons[Index];
+        Kept.m_bHeld = Any.m_bHeld ? Button.m_bHeld : Kept.m_bHeld;
+        Kept.m_bPressed = Any.m_bPressed ? Button.m_bPressed : Kept.m_bPressed;
+        Kept.m_bLong = Any.m_bLong ? Button.m_bLong : Kept.m_bLong;
+        Kept.m_bReleased = Any.m_bReleased ? Button.m_bReleased : Kept.m_bReleased;
+    }
+}
+
+Wish ActorPlayable::GetWishOf(FightButton Button) const noexcept
+{
+    switch (Button)
+    {
+    case FightButton::Light:
+        return Wish::Light;
+
+    case FightButton::Heavy:
+        return m_bIsLimited ? Wish::Light : Wish::Heavy;
+
+    default:
+        break;
+    }
+
+    const GameSaveData& Save = GameProgress::GetInstance().GetData();
+    const auto& Slots = Save.m_bIsKaineStory == 1 ? Save.m_KaineMagicSlots : Save.m_MagicSlots;
+    const size_t Slot = static_cast<size_t>(Button) - static_cast<size_t>(FightButton::Slot1);
+
+    return Slot < std::size(Slots) ? GetWishOfMagic(Slots[Slot]) : Wish::None;
+}
+
+ActorPlayable::ButtonState ActorPlayable::GetButton(Wish Which, bool Always) const noexcept
+{
+    const ButtonStates& Buttons = m_bKeepsWishes && !Always ? m_KeptButtons : m_Buttons;
+    ButtonState Result;
+
+    for (size_t Index = 0; Index < Buttons.size(); ++Index)
+    {
+        if (GetWishOf(static_cast<FightButton>(Index)) != Which)
+        {
+            continue;
+        }
+
+        Result.m_bHeld |= Buttons[Index].m_bHeld;
+        Result.m_bPressed |= Buttons[Index].m_bPressed;
+        Result.m_bLong |= Buttons[Index].m_bLong;
+        Result.m_bReleased |= Buttons[Index].m_bReleased;
+    }
+
+    return Result;
+}
+
+bool ActorPlayable::CanDo(Wish Which, bool Always) const noexcept
+{
+    const ActionStateController& Controller = GetController();
+    const bool IsOverFloor = GetAirTime() > 0.0f;
+    const int32_t AirCount = Controller.m_AirCounts[static_cast<size_t>(Which)];
+
+    if (!IsAlive() || (!Always && !Controller.m_Cancel.AllowsPressed(Which) && !Controller.m_Cancel.AllowsHeld(Which)))
+    {
+        return false;
+    }
+
+    switch (Which)
+    {
+    case Wish::Light:
+    {
+        // In the air one row of quick blows; at the start of the story one blow.
+        const AttackKey& Last = Controller.m_LastAttack;
+        const bool IsInRow = Last.IsValid() && Last.m_Kind == AttackKey::Kind::Light && !m_bIsLimited;
+
+        return !IsOverFloor || IsInRow || AirCount <= 0;
+    }
+
+    case Wish::Heavy:
+        return !m_bIsLimited;
+
+    case Wish::Dodge:
+        return !IsOverFloor || AirCount <= 0;
+
+    case Wish::Guard:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+bool ActorPlayable::IsAskedFor(Wish Which) const noexcept
+{
+    return GetController().m_Cancel.AllowsPressed(Which) && GetButton(Which).m_bPressed;
+}
+
+bool ActorPlayable::DecideBlow(Wish Which)
+{
+    using Situation = AttackKey::Situation;
+
+    ActionStateController& Controller = GetController();
+
+    if (!CanDo(Which))
+    {
+        return false;
+    }
+
+    AttackKey Key;
+
+    if (IsAskedFor(Which))
+    {
+        Key.m_Press = AttackKey::Press::Pressed;
+    }
+    else if (Controller.m_Cancel.AllowsHeld(Which) && GetButton(Which).m_bLong)
+    {
+        Key.m_Press = AttackKey::Press::Held;
+    }
+    else
+    {
+        return false;
+    }
+
+    Key.m_Step = 1;
+    Key.m_Place = GetAirTime() > 0.0f ? AttackKey::Place::Air : AttackKey::Place::Ground;
+    Key.m_Kind = Which == Wish::Heavy ? AttackKey::Kind::Heavy : AttackKey::Kind::Light;
+    Key.m_Weapon = static_cast<AttackKey::Weapon>(GetWeaponKind());
+    Key.m_Situation = Situation::Usual;
+    Key.m_DodgeSide = AttackKey::kNoSide;
+
+    // Not built: out of a guard at the right moment (JustGuard), and out of a turn on the run.
+    if (Controller.m_bOutOfJump)
+    {
+        Key.m_Situation = Situation::Jump;
+    }
+    else if (Controller.m_bDashes)
+    {
+        Key.m_Situation = Situation::Dash;
+    }
+    else if (Controller.m_bOutOfDodge)
+    {
+        Key.m_Situation = Situation::Dodge;
+        Key.m_DodgeSide = Controller.m_DodgeSide;
+    }
+
+    // A combo that began in a dash or out of a dodge stays one.
+    const AttackKey& Last = Controller.m_LastAttack;
+
+    if (Last.IsValid() && GetCurrentWish() == Which && (Last.m_Situation == Situation::Dash || Last.m_Situation == Situation::Dodge))
+    {
+        Key.m_Situation = Last.m_Situation;
+    }
+
+    if (!Key.Resolve(*this))
+    {
+        return false;
+    }
+
+    RequestState(std::make_unique<StateActionAttack>(*this, Key, Which));
+
+    return true;
+}
+
+void ActorPlayable::DecideMoving(void)
+{
+    using What = ActionCancel::What;
+
+    ActionStateController& Controller = GetController();
+    const ActionCancel& Cancel = Controller.m_Cancel;
+    bool Moves = false;
+
+    switch (Controller.m_Mode)
+    {
+    case MoveMode::Walk:
+    case MoveMode::Run:
+    case MoveMode::Dash:
+        Moves = Cancel.Allows(What::Move) || (Cancel.Allows(What::OnGround) && !IsInAir());
+        break;
+
+    case MoveMode::Jump:
+    case MoveMode::SecondJump:
+        Moves = Cancel.Allows(What::Jump) && Controller.m_bHasJustJumped;
+        break;
+
+    case MoveMode::Fall:
+        Moves = Cancel.Allows(What::Fall);
+        break;
+
+    case MoveMode::Land:
+        Moves = Cancel.Allows(What::OnGround);
+        break;
+
+    default:
+        break;
+    }
+
+    if (Moves && !IsJustMoving())
+    {
+        RequestState(std::make_unique<StateActionMove>(*this));
+    }
+}
+
+void ActorPlayable::DecideWishes(void)
+{
+    // The first one that is let in wins. Not built: magic goes before all of these, and after the blows the finisher.
+    for (const Wish Which : { Wish::Light, Wish::Heavy })
+    {
+        if (DecideBlow(Which))
+        {
+            return;
+        }
+    }
+
+    if (IsAskedFor(Wish::Dodge) && CanDo(Wish::Dodge))
+    {
+        capgras::NotBuilt(0x14058D640, "evading");
+    }
+
+    if (IsAskedFor(Wish::Guard) && CanDo(Wish::Guard))
+    {
+        capgras::NotBuilt(0x140592D30, "guarding");
+    }
+
+    DecideMoving();
+}
+
+AttackStrength ActorPlayable::GetAttackStrength(void) const
+{
+    static constexpr uint32_t kFlagsOfWeapons[] = { DamageFlag_BySword, DamageFlag_ByLargeSword, DamageFlag_BySpear };
+
+    const Param::ParameterSetAccessor* const pNumbers = GetParameters();
+    const uint8_t Kind = GetWeaponKind();
+    AttackStrength Strength;
+
+    if (pNumbers == nullptr)
+    {
+        return Strength;
+    }
+
+    Strength.m_Life = pNumbers->GetAttack();
+    Strength.m_Endurance = pNumbers->GetEnduranceAttack();
+    Strength.m_Guard = pNumbers->GetGuardAttack();
+
+    if (Kind < std::size(kFlagsOfWeapons))
+    {
+        Strength.m_LeastEndurance = m_pDamageSpec != nullptr ? m_pDamageSpec->m_LeastEndurance[Kind] : 0;
+        Strength.m_Flags = kFlagsOfWeapons[Kind];
+    }
+
+    return Strength;
+}
+
+/** @brief What the weapon that is chosen can do at its level; null for none. */
+static const WeaponStrength* FindStrength(void) noexcept
+{
+    const int32_t Weapon = WeaponMan::GetChosen();
+    const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(Weapon);
+    const auto& Levels = GameProgress::GetInstance().GetData().m_WeaponLevels;
+    const bool HasLevel = pSpec != nullptr && Weapon >= 0 && static_cast<size_t>(Weapon) < std::size(Levels);
+
+    return HasLevel ? pSpec->GetStrength(Levels[Weapon]) : nullptr;
+}
+
+float ActorPlayable::GetWeaponLength(void) const noexcept
+{
+    static constexpr float kUsual = 1.5f; // 0x140ABF804
+
+    const WeaponStrength* const pStrength = FindStrength();
+
+    return pStrength != nullptr ? pStrength->m_Length : kUsual;
+}
+
+size_t ActorPlayable::GetSwingLevel(void) const noexcept
+{
+    const WeaponStrength* const pStrength = FindStrength();
+
+    return pStrength != nullptr ? WeaponMan::GetInstance().GetSwingLevel(CPlayerParam::Get(0).GetPower(), pStrength->m_Weight) : 0;
+}
+
+const HitRates* ActorPlayable::GetHitRates(const CActor& Target, const DamageInfo& Hit) const noexcept
+{
+    // The numbers of blows and magic that others do in the player's name, and the row for them.
+    static constexpr int32_t kFirstOfOthers = 2;
+    static constexpr int32_t kLastOfOthers = 11;
+    static constexpr size_t kRowOfOthers = 3;
+
+    if (m_pCommon == nullptr || (Target.GetKind() & Kind_Enemy) == 0)
+    {
+        return nullptr;
+    }
+
+    // Not built: those whose slot 53 says yes, and the blow with which a combo reaches its next grade (0x1406BAE50).
+    const auto& Rows = m_pCommon->m_ToEnemy.m_Usual;
+
+    if (Hit.m_Attacker == GetHandle())
+    {
+        const size_t Kind = GetWeaponKind();
+
+        return Kind < kRowOfOthers ? &Rows[Kind] : nullptr;
+    }
+
+    return Hit.m_Number >= kFirstOfOthers && Hit.m_Number <= kLastOfOthers ? &Rows[kRowOfOthers] : nullptr;
+}
+
+void ActorPlayable::OnOwnHit(CActor& Target, const DamageResult& Result, const DamageInfo& Hit)
+{
+    if (!Result.Has(DamageResult_None))
+    {
+        BattleStatus::GetInstance().Meet(Target, PlayableManager::GetInstance().FindBattleSetting());
+    }
+
+    // 0x1406A6D60 (read in parts). Not built: the pad that shakes, the camera that does, and the sparks.
+    if (Result.Has(DamageResult_Life) && Hit.m_pSpec != nullptr)
+    {
+        HitStop::GetInstance().Start(Hit.m_pSpec->m_Stop, Hit.m_pRates);
+    }
+}
+
+} // namespace snow

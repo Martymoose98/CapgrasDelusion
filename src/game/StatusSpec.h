@@ -24,7 +24,7 @@ struct StatusSpecLevel
     int32_t m_Unknown5C;
     int32_t m_Defence;            // +0x60
     int32_t m_MagicDefence_maybe; // +0x64
-    int32_t m_Unknown68;
+    int32_t m_Power;     // +0x68, against a weapon's weight: 0x140407D10
     int32_t m_NextLevel; // +0x6C: the experience, counted from the start, that leads to the next one
     int32_t m_Unknown70;
 };

@@ -8,6 +8,7 @@
 
 #include "capgras/ByteRange.h"
 #include "game/ActorPlayable.h"
+#include "game/BattleStatus.h"
 #include "game/PlayerSpec.h"
 #include "game/StatusSpec.h"
 #include "libtp/fnd/RelPtr.h"
@@ -90,11 +91,15 @@ public:
     /** @brief The places on a player for weapons and more, those of its clothes first; null for none. Part of 0x1406CCE20 (read). */
     std::array<const PlayerParts*, 2> FindParts(const PlayerSeed& Seed) const noexcept;
 
+    /** @brief What is the same for all players, and when there is a fight; null without the files. 0x14063D160 (read). */
+    const PlayerCommonSpec* FindCommonSpec(void) const noexcept;
+    const BattleStatusSetting* FindBattleSetting(void) const noexcept;
+
     /** @brief The option that makes a long run a dash, for whoever is played. */
     void SetDashesByItself(bool Value) noexcept;
 
     /** @brief What the hands ask of whoever is played, from now on. */
-    void SetInput(const PlayerInput& Input) noexcept;
+    void SetInput(const PlayerInput& Input, float Seconds) noexcept;
 
     /** @brief 0x14063C120 (read), "PlayableManager::Update": the motion goes on, and the player decides. */
     void Update(float Seconds);

@@ -59,6 +59,12 @@ public:
     /** @brief For a handler: the same command once more in the next step. */
     void Wait(void) noexcept;
 
+    /** @brief For a handler: waits at its command for so long, from the first time on that it is carried out. 0x14067F3F0 (read). */
+    void WaitFor(float Seconds) noexcept;
+
+    /** @brief For a handler: the list begins once more, at once. 0x14004DF40 (read). */
+    void Restart(void) noexcept;
+
     /** @brief For a handler: how long the list goes on. */
     float GetListTime(void) const noexcept { return m_Stack.empty() ? 0.0f : m_Stack.back().m_Time; }
 
@@ -70,6 +76,8 @@ private:
         int32_t m_Next = kNotBegun;       // +0x60
         float m_Time = 0.0f;              // +0x20
         bool m_bWaits = false;            // +0x2C
+        bool m_bHasWaited = false;        // the same, in the step before
+        float m_WaitEnd = 0.0f;           // +0x44
     };
 
     static constexpr int32_t kNotBegun = -1;
