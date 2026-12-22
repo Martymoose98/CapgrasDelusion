@@ -63,6 +63,13 @@ void ActionTargets::Remove(int32_t Id)
     m_Current = kNone; // Update finds the next
 }
 
+void ActionTargets::RemoveOf(const CActor::Handle& Actor)
+{
+    std::erase_if(m_Targets,
+                  [&Actor](const ActionTarget& Target) { return Target.m_Id == ActionTarget::kNoId && Target.m_Actor == Actor; });
+    m_Current = kNone;
+}
+
 void ActionTargets::Clear(void) noexcept
 {
     m_Targets.clear();
@@ -77,6 +84,14 @@ void ActionTargets::Update(const CMatrix* pPlayer, float PlayerRadius, bool IsPa
     if (pPlayer == nullptr || IsPaused)
     {
         return;
+    }
+
+    for (ActionTarget& Target : m_Targets)
+    {
+        if (const CActor* const pActor = Target.m_Id == ActionTarget::kNoId ? CActor::Find(Target.m_Actor) : nullptr)
+        {
+            Target.m_Place = pActor->GetMatrix(); // retail takes the bone 0x28 of it
+        }
     }
 
     for (size_t Index = 0; Index < m_Targets.size(); ++Index)
@@ -96,7 +111,7 @@ const ActionTarget* ActionTargets::GetCurrent(void) const noexcept
     return m_Current != kNone ? &m_Targets[m_Current] : nullptr;
 }
 
-bool ActionTargets::Press(void)
+bool ActionTargets::Press(CActor* pPlayer)
 {
     if (m_Current == kNone)
     {
@@ -104,7 +119,15 @@ bool ActionTargets::Press(void)
     }
 
     const ActionTarget Used = m_Targets[m_Current];
-    ScriptCallbacks::GetInstance().AnnounceUse(Used.m_Id);
+
+    if (Used.m_Id != ActionTarget::kNoId)
+    {
+        ScriptCallbacks::GetInstance().AnnounceUse(Used.m_Id);
+    }
+    else if (CActor* const pActor = CActor::Find(Used.m_Actor))
+    {
+        pActor->HandleMessage({ ActorMessage::kUsed, pPlayer });
+    }
 
     if (!Used.m_bStaysAfterUse)
     {

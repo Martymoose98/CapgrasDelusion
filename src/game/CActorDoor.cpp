@@ -1,0 +1,298 @@
+#include "game/CActorDoor.h"
+
+#include <cctype>
+#include <cmath>
+
+#include "capgras/Log.h"
+#include "game/ActionTargets.h"
+#include "game/PlayableManager.h"
+#include "game/ScriptCallbacks.h"
+
+using tp::K_MATH::CVector;
+
+static constexpr int kForwardColumn = 2;
+
+/** @brief The motions of a door that somebody opens by hand. The boy has his own, for his arms are shorter; the sides are 4 apart. */
+enum HandMotion : int32_t
+{
+    HandMotion_Closed = 4,
+    HandMotion_Opened = 5,
+    HandMotion_Closing = 6,
+    HandMotion_Opening = 7,
+
+    HandMotion_Side = 4,
+    HandMotion_Boy = 8,
+};
+
+/** @brief The motions of a door that opens by itself. */
+enum NearMotion : int32_t
+{
+    NearMotion_Closed = 0,
+    NearMotion_Opened = 1,
+    NearMotion_Closing = 2,
+    NearMotion_Opening = 3,
+};
+
+/** @brief 0x1403B0C50 (read). */
+static bool IsBoyPlayed(void) noexcept
+{
+    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+
+    return pPlayer != nullptr && pPlayer->GetPlayerNumber() == snow::PlayerSeed::kBoy;
+}
+
+static int32_t GetHandMotion(HandMotion Motion) noexcept
+{
+    return Motion + (IsBoyPlayed() ? HandMotion_Boy : 0);
+}
+
+void CActorDoor::Prepare(std::string_view ModelName)
+{
+    // The table at 0x1411010D0 has three rows for the doors in general, by the last letter of the model's name, and six for single ones,
+    // which are not here: they reach a little farther or nearer.
+    static constexpr float kHandReach = 0.9f;
+    static constexpr float kHandShowDistance = 7.2f;
+    static constexpr float kNearReach = 7.0f;
+    static constexpr float kNearCloseDistance = 20.0f;
+    static constexpr float kLeastPlayerFacing = 0.3f;
+    static constexpr float kAnyFacing = -1.0f;
+
+    const int Kind = ModelName.empty() ? '\0' : tolower(static_cast<unsigned char>(ModelName.back()));
+    const bool IsByHand = Kind == 'a' || Kind == 'b'; // with one leaf, or with two
+
+    m_Way = IsByHand ? Way::Hand : Way::Near;
+    m_Reach = IsByHand ? kHandReach : kNearReach;
+    m_ShowDistance = IsByHand ? kHandShowDistance : 0.0f;
+    m_CloseDistance = IsByHand ? 0.0f : kNearCloseDistance;
+    m_LeastPlayerFacing = kLeastPlayerFacing;
+    m_LeastFacing = kAnyFacing;
+
+    PlayNumber(IsByHand ? GetHandMotion(HandMotion_Closed) : NearMotion_Closed, true, 0.0f);
+    OfferUse();
+
+    const CVector Position = GetPosition();
+    capgras::Log("door %d, %.*s, is at (%.2f %.2f %.2f), with %d motions", m_Number, static_cast<int>(ModelName.size()), ModelName.data(),
+                 Position.m_X, Position.m_Y, Position.m_Z, GetMotion().IsCreated() ? GetMotion().GetMotions().GetCount() : 0);
+}
+
+void CActorDoor::PlayNumber(int32_t Motion, bool Loops, float BlendSeconds)
+{
+    if (!GetMotion().IsCreated() || Motion >= GetMotion().GetMotions().GetCount())
+    {
+        return;
+    }
+
+    tp::mot::MotionOrder Order;
+    Order.m_Motion = Motion;
+    Order.m_bLoops = Loops;
+    Order.m_BlendTime = BlendSeconds;
+    Play(0, Order);
+}
+
+bool CActorDoor::HasMotionEnded(void) noexcept
+{
+    const tp::mot::MotionChannel* const pChannel = GetMotion().IsCreated() ? GetMotion().GetChannel(0) : nullptr;
+
+    return pChannel == nullptr || pChannel->HasEnded();
+}
+
+int32_t CActorDoor::GetSideOf(const CActor& Other) const noexcept
+{
+    const CVector Forward = GetMatrix().GetColumn(kForwardColumn);
+    const CVector Way = Other.GetPosition() - GetPosition();
+
+    return Forward.m_X * Way.m_X + Forward.m_Y * Way.m_Y + Forward.m_Z * Way.m_Z > 0.0f ? 1 : 0;
+}
+
+/** @brief 0x14010D530 and 0x14010D700 (read). */
+void CActorDoor::Open(bool AtOnce)
+{
+    static constexpr float kBlendSeconds = 0.1f; // 0x140D4F044
+
+    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+
+    if (m_bIsOpen || pPlayer == nullptr)
+    {
+        return;
+    }
+
+    m_bIsOpen = true;
+    m_Side = GetSideOf(*pPlayer);
+
+    if (AtOnce)
+    {
+        PlayNumber(m_Way == Way::Near ? NearMotion_Opened : GetHandMotion(HandMotion_Opened), true, 0.0f);
+        return;
+    }
+
+    PlayNumber(m_Way == Way::Near ? NearMotion_Opening : GetHandMotion(HandMotion_Opening) + m_Side * HandMotion_Side, false,
+               kBlendSeconds);
+    ActionTargets::GetInstance().RemoveOf(GetHandle());
+    m_FramesToTell = kNothingToTell;
+}
+
+/** @brief 0x14010B7C0 (read). */
+void CActorDoor::Close(bool AtOnce)
+{
+    static constexpr float kBlendSeconds = 0.1f;
+
+    if (!m_bIsOpen)
+    {
+        return;
+    }
+
+    m_bIsOpen = false;
+
+    if (m_Way != Way::Near)
+    {
+        m_FramesToTell = 1;
+    }
+
+    if (AtOnce)
+    {
+        PlayNumber(m_Way == Way::Near ? NearMotion_Closed : GetHandMotion(HandMotion_Closed), true, 0.0f);
+        return;
+    }
+
+    PlayNumber(m_Way == Way::Near ? NearMotion_Closing : GetHandMotion(HandMotion_Closing) + m_Side * HandMotion_Side, false,
+               kBlendSeconds);
+}
+
+/** @brief The player can use it again. 0x14010BAA0 (read). */
+void CActorDoor::OfferUse(void)
+{
+    static constexpr float kReachUp = 2.0f; // 0x140D4F098
+
+    ActionTargets::GetInstance().RemoveOf(GetHandle());
+
+    if (m_Way == Way::Near || m_bIsLocked)
+    {
+        return;
+    }
+
+    ActionTarget New;
+    New.m_Id = ActionTarget::kNoId;
+    New.m_Actor = GetHandle();
+    New.m_Place = GetMatrix();
+    New.m_ShowDistance = m_ShowDistance;
+    New.m_Reach = m_Reach;
+    New.m_ReachUp = kReachUp;
+    New.m_LeastPlayerFacing = m_LeastPlayerFacing;
+    New.m_LeastFacing = m_LeastFacing;
+    New.m_bStaysAfterUse = true;
+    ActionTargets::GetInstance().Add(New);
+}
+
+/** @brief The script gets the door's number and the side on which the player is. */
+void CActorDoor::TellScript(const char* pFunction) const
+{
+    if (const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer(); pPlayer != nullptr && m_Number >= 0)
+    {
+        ScriptValues Arguments;
+        Arguments.Add(m_Number);
+        Arguments.Add(GetSideOf(*pPlayer));
+        ScriptCallbacks::GetInstance().Request(pFunction, &Arguments);
+    }
+}
+
+int32_t CActorDoor::HandleMessage(const ActorMessage& Message)
+{
+    const bool IsOn = Message.m_Value != 0;
+
+    switch (Message.m_Number)
+    {
+    case ActorMessage::kUsed:
+        if (!m_bIsLocked && m_Way != Way::Near && !m_bIsOpen)
+        {
+            capgras::NotBuilt(0x14010D649, "the player's hand at a door: it opens at once");
+            Open(false);
+            TellScript("PlayerActionDoor");
+        }
+
+        break;
+
+    case Message_Guard:
+        capgras::NotBuilt(0x14010D29C, "doors that stay shut while an enemy is near");
+        break;
+
+    case Message_Lock:
+        if (m_bIsLocked != IsOn)
+        {
+            m_bIsLocked = IsOn;
+            m_FramesToTell = kNothingToTell;
+            OfferUse();
+        }
+
+        break;
+
+    case Message_ClosesItself:
+        m_bClosesItself = IsOn;
+        break;
+
+    case Message_Show:
+        SetShown(IsOn);
+        break;
+
+    case Message_Open:
+        Open(IsOn);
+        break;
+
+    case Message_Close:
+        Close(IsOn);
+        break;
+
+    default:
+        break;
+    }
+
+    return 0;
+}
+
+bool CActorDoor::ExecuteThird(float /*Seconds*/)
+{
+    static constexpr float kInside = 0.5f; // 0x140D4F070
+
+    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+
+    if (pPlayer == nullptr || m_bIsLocked)
+    {
+        return true;
+    }
+
+    // It has closed: the script hears of it, and in the frame after that it can be used again.
+    if (m_FramesToTell >= 0 && HasMotionEnded())
+    {
+        if (--m_FramesToTell == 0)
+        {
+            TellScript("PlayerCloseDoor");
+        }
+
+        if (m_FramesToTell < 0)
+        {
+            OfferUse();
+        }
+    }
+
+    const CVector Way = pPlayer->GetPosition() - GetPosition();
+    const float Distance = sqrtf(Way.m_X * Way.m_X + Way.m_Y * Way.m_Y + Way.m_Z * Way.m_Z);
+
+    if (m_Way == Way::Near && !m_bIsOpen && Distance <= m_Reach - kInside)
+    {
+        Open(false);
+    }
+
+    const bool ShouldClose = m_Way == Way::Hand ? HasMotionEnded() : Distance >= m_CloseDistance;
+
+    if (m_bIsOpen && m_bClosesItself && ShouldClose)
+    {
+        Close(false);
+    }
+
+    return true;
+}
+
+void CActorDoor::OnRemove(void)
+{
+    ActionTargets::GetInstance().RemoveOf(GetHandle());
+    CActorModelBase::OnRemove();
+}

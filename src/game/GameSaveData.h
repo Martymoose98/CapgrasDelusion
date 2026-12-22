@@ -12,6 +12,7 @@ struct GameSaveData
 {
     static constexpr uint32_t kVersion = 200;
     static constexpr int32_t kNone = -1;
+    static constexpr size_t kFighterCount = 3;
     static constexpr size_t kItemCount = 768;
     static constexpr size_t kMagicSlotCount = 4;
     static constexpr size_t kWeaponCount = 64;
@@ -23,8 +24,11 @@ struct GameSaveData
     int32_t m_Entrance;                          // +0x0024: the point where the player comes in
     int32_t m_PlayerModel;                       // +0x0028
     char m_PlayerName[32];                       // +0x002C
-    int32_t m_Unread4C[3];                       // 100
-    uint8_t m_Unread58[48];                      //
+    int32_t m_Life[kFighterCount];               // +0x004C: of the player and two more
+    float m_MagicPower[kFighterCount];           // +0x0058
+    int32_t m_Level[kFighterCount];              // +0x0064: 0 is the first
+    int32_t m_Experience[kFighterCount];         // +0x0070
+    uint8_t m_Unread7C[12];                      //
     int32_t m_Weapon;                            // +0x0088
     int32_t m_Unread8C[5];                       // none
     int32_t m_MagicSlots[kMagicSlotCount];       // +0x00A0
@@ -46,7 +50,7 @@ struct GameSaveData
     int32_t m_MediatedQuest;                     // +0x070C
     float m_QuestPlace[2];                       // +0x0710: x and z of the mark on the map
     int32_t m_Unread718[8];                      // none
-    uint8_t m_Unread738[16];                     //
+    uint64_t m_Words[2];                         // +0x0738: which words are known, a flag each
     int32_t m_Unread748[41];                     // none
     uint8_t m_Unread7EC[20];                     //
     int32_t m_Unread800[4];                      // none
@@ -69,9 +73,10 @@ struct GameSaveData
     uint64_t m_SnowFlags[kFlagWords];            // +0x0C30
     uint8_t m_SnowCounters[kCounterCount];       // +0x0D30
     int32_t m_bIsKaineStory;                     // +0x0E30: on the way to ending E, with items and magic of her own
-    int32_t m_UnreadE34;                         // 100
-    float m_UnreadE38;                           // 50
-    int32_t m_UnreadE3C[2];                      //
+    int32_t m_KaineLife;                         // +0x0E34, and what goes with it
+    float m_KaineMagicPower;                     //
+    int32_t m_KaineLevel;                        //
+    int32_t m_KaineExperience;                   //
     uint8_t m_KaineItems[kItemCount];            // +0x0E44
     int32_t m_KaineMagicSlots[kMagicSlotCount];  // +0x1144
     uint8_t m_KaineMagic[16];                    // +0x1154: by number, 0 to 12
@@ -98,6 +103,7 @@ struct GameSaveData
 };
 
 static_assert(sizeof(GameSaveData) == 37472);
+static_assert(offsetof(GameSaveData, m_Life) == 0x4C && offsetof(GameSaveData, m_KaineLife) == 0xE34);
 static_assert(offsetof(GameSaveData, m_Weapon) == 0x88 && offsetof(GameSaveData, m_MagicSlots) == 0xA0);
 static_assert(offsetof(GameSaveData, m_Items) == 0xC0 && offsetof(GameSaveData, m_PlaySeconds) == 0x4A0);
 static_assert(offsetof(GameSaveData, m_WeaponLevels) == 0x4AC && offsetof(GameSaveData, m_Flags) == 0x500);

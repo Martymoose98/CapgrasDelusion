@@ -44,10 +44,17 @@ struct EmtHeader
         float m_FrameRate_maybe;
     };
 
+    /** @brief The nodes' names: where each begins in the text behind it. Read in 0x1403CECA0. */
+    struct Names
+    {
+        fnd::RelPtr<uint16_t> m_Offsets;
+        fnd::RelPtr<char> m_Text;
+    };
+
     struct Nodes
     {
         uint32_t m_Count;
-        fnd::RelPtr<uint32_t> m_Names;
+        fnd::RelPtr<Names> m_Names;
         fnd::RelPtr<fnd::RelPtr<Curve>> m_Curves; // m_CurvesPerNode for every node
         fnd::RelPtr<uint32_t> m_Lengths;
     };
@@ -63,15 +70,24 @@ struct EmtHeader
 static_assert(sizeof(EmtHeader::Curve) == 24);
 static_assert(sizeof(EmtHeader) == 20);
 
-/** @brief Plays the first node of an EMT animation. Class name from RTTI (vtable 0x140D06090), with CEmtManager (0x140D06080) in it. */
+/** @brief Plays one node of an EMT animation. Class name from RTTI (vtable 0x140D06090), with CEmtManager (0x140D06080) in it. */
 class CEmtPlayer
 {
 public:
     /** @brief A player without an animation: GetMatrix then says no. */
     CEmtPlayer(void) = default;
 
-    /** @brief @param Bytes the whole file, @param Header its start. A damaged file leaves the player without an animation. */
-    CEmtPlayer(const capgras::ByteRange& Bytes, const EmtHeader* Header) noexcept;
+    /**
+     * @brief A damaged file leaves the player without an animation.
+     * @param Bytes the whole file, @param Header its start, @param Node which one; effects have only the first
+     */
+    CEmtPlayer(const capgras::ByteRange& Bytes, const EmtHeader* Header, uint32_t Node = 0) noexcept;
+
+    /** @brief How many nodes a file has; 0 for a damaged one. 0x1403CED70 (read). */
+    static uint32_t GetNodeCount(const capgras::ByteRange& Bytes, const EmtHeader* Header) noexcept;
+
+    /** @brief The name of a node, or an empty text. 0x1403CECA0 (read). */
+    static const char* GetNodeName(const capgras::ByteRange& Bytes, const EmtHeader* Header, uint32_t Node) noexcept;
 
     /** @brief In frames, of which 60 make a second. 0x1403CEEA0 (read). */
     float GetLength(void) const noexcept { return static_cast<float>(m_FrameCount); }

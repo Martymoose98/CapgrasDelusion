@@ -578,6 +578,10 @@ add_library(game STATIC
     src/game/CAudioMan.h
     src/game/CActor.cpp
     src/game/CActor.h
+    src/game/CActorDoor.cpp
+    src/game/CActorDoor.h
+    src/game/CActorHumanNpc.cpp
+    src/game/CActorHumanNpc.h
     src/game/CActorModelBase.cpp
     src/game/CActorModelBase.h
     src/game/CCamera.cpp
@@ -641,15 +645,22 @@ add_library(game STATIC
     src/game/SceneSurroundings.h
     src/game/ScreenFade.cpp
     src/game/ScreenFade.h
+    src/game/ScriptActors.cpp
+    src/game/ScriptActors.h
     src/game/ScriptCallbacks.cpp
     src/game/ScriptCallbacks.h
     src/game/ScriptCommands.h
     src/game/ScriptCommandsFlow.cpp
+    src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp
     src/game/ScriptCommandsSound.cpp
     src/game/ScriptCommandsWorld.cpp
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
+    src/game/ScriptScenes.cpp
+    src/game/ScriptScenes.h
+    src/game/ScriptShapes.cpp
+    src/game/ScriptShapes.h
     src/game/ScriptSounds.cpp
     src/game/ScriptSounds.h
     src/game/ScriptState.cpp

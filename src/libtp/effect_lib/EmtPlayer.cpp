@@ -75,18 +75,54 @@ static float ReadSample(const Curve& Values, uint32_t Index) noexcept
     return (Values.m_Flags & Curve::Scaled) != 0 ? Result * Values.m_Factor + Values.m_Offset : Result;
 }
 
-CEmtPlayer::CEmtPlayer(const capgras::ByteRange& Bytes, const EmtHeader* Header) noexcept
+uint32_t CEmtPlayer::GetNodeCount(const capgras::ByteRange& Bytes, const EmtHeader* Header) noexcept
 {
     if (!Bytes.Contains(Header, sizeof(EmtHeader)) || memcmp(Header->m_Magic, kMagic, sizeof(kMagic)) != 0)
+    {
+        return 0;
+    }
+
+    const EmtHeader::Nodes* const Nodes = Header->m_Nodes.Get();
+
+    return Bytes.Contains(Nodes, sizeof(*Nodes)) ? Nodes->m_Count : 0;
+}
+
+const char* CEmtPlayer::GetNodeName(const capgras::ByteRange& Bytes, const EmtHeader* Header, uint32_t Node) noexcept
+{
+    const uint32_t Count = GetNodeCount(Bytes, Header);
+
+    if (Node >= Count)
+    {
+        return "";
+    }
+
+    const EmtHeader::Names* const Names = Header->m_Nodes.Get()->m_Names.Get();
+
+    if (!Bytes.Contains(Names, sizeof(*Names)) || !Bytes.ContainsArray(Names->m_Offsets.Get(), Count))
+    {
+        return "";
+    }
+
+    const char* const Text = Names->m_Text.Get() + Names->m_Offsets.Get()[Node];
+
+    return Bytes.ContainsText(Text) ? Text : "";
+}
+
+CEmtPlayer::CEmtPlayer(const capgras::ByteRange& Bytes, const EmtHeader* Header, uint32_t Node) noexcept
+{
+    const uint32_t NodeCount = GetNodeCount(Bytes, Header);
+
+    if (Node >= NodeCount)
     {
         return;
     }
 
     const EmtHeader::Length* Length = Header->m_Length.Get();
     const EmtHeader::Nodes* Nodes = Header->m_Nodes.Get();
+    const uint32_t CurvesPerNode = Header->m_CurvesPerNode;
 
-    if (Header->m_CurvesPerNode < CurveIndex_Count || !Bytes.Contains(Length, sizeof(*Length)) || !Bytes.Contains(Nodes, sizeof(*Nodes)) ||
-        Nodes->m_Count == 0 || Length->m_FrameCount == 0 || !Bytes.ContainsArray(Nodes->m_Curves.Get(), CurveIndex_Count))
+    if (CurvesPerNode != CurveIndex_Count || !Bytes.Contains(Length, sizeof(*Length)) || Length->m_FrameCount == 0 ||
+        !Bytes.ContainsArray(Nodes->m_Curves.Get(), (Node + 1) * CurvesPerNode))
     {
         return;
     }
@@ -95,7 +131,7 @@ CEmtPlayer::CEmtPlayer(const capgras::ByteRange& Bytes, const EmtHeader* Header)
 
     for (int Index = 0; Index < CurveIndex_Count; ++Index)
     {
-        Found[Index] = Nodes->m_Curves.Get()[Index].Get();
+        Found[Index] = Nodes->m_Curves.Get()[Node * CurvesPerNode + Index].Get();
 
         if (!IsPlayable(Bytes, Found[Index], Length->m_FrameCount))
         {

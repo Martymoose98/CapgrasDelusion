@@ -56,6 +56,9 @@ public:
     /** @brief The map that is there or on its way; empty for none. 0x14435AE60. */
     const char* GetMapName(void) const noexcept { return m_MapName.c_str(); }
 
+    /** @brief The map that a script has just named, before the next frame takes it, or else the one that is there. Retail has one name. */
+    const char* GetNamedMap(void) const noexcept { return m_NextMapName.empty() ? m_MapName.c_str() : m_NextMapName.c_str(); }
+
     /** @brief What the player's hands ask for in the next frame. Retail asks the devices itself (0x14443E400). */
     void SetPlayerInput(const PlayerInput& Input) noexcept { m_PlayerInput = Input; }
 

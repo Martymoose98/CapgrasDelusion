@@ -231,6 +231,7 @@ void GameApplication::OnFinalize(void)
     CSnowCamera::GetInstance().Finalize();
     snow::GroundMaterials::GetInstance().Finalize();
     ScriptSounds::GetInstance().Finalize();
+    CScriptMan::GetInstance().Finalize();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     BgManager::GetInstance().Finalize();

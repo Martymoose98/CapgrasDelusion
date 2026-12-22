@@ -4,6 +4,8 @@
 #include <iterator>
 
 #include "capgras/Log.h"
+#include "game/CActorDoor.h"
+#include "game/CActorHumanNpc.h"
 #include "game/CActorModelBase.h"
 
 ActorMan& ActorMan::GetInstance(void)
@@ -21,6 +23,12 @@ static std::unique_ptr<CActor> CreateByNumber(ActorMan::ClassNumber Number)
     {
     case ActorMan::ClassNumber::Event:
         return std::make_unique<CActorModelBase>(kEventChannels);
+
+    case ActorMan::ClassNumber::Door:
+        return std::make_unique<CActorDoor>();
+
+    case ActorMan::ClassNumber::HumanNpc:
+        return std::make_unique<CActorHumanNpc>();
 
     default:
         capgras::NotBuilt(0x14018E750, "the other classes of actors");

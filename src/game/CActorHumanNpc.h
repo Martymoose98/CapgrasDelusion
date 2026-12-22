@@ -1,0 +1,62 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <string>
+
+#include "game/CActorModelBase.h"
+
+/**
+ * @brief Somebody who lives in a map and can be spoken to. Class name from RTTI (vtable 0x140B27238), made by 0x140146D30 (read). Not
+ * built: what they do by themselves, which a small program in their PACK says (tagscript).
+ */
+class CActorHumanNpc final : public CActorModelBase
+{
+public:
+    static constexpr int32_t kTalkCount = 2; // what the script calls 0 and 1
+    static constexpr int32_t kNoTalk = -1;
+
+    CActorHumanNpc(void) noexcept : CActorModelBase(kChannels) {}
+
+    /**
+     * @brief What is said when the player speaks to them; kNoTalk takes it away. With the first one there the button can be used.
+     * 0x14019C600 and 0x140195D80 (read).
+     * @param ShowDistance how far away the marker shows, which depends on the kind of talk
+     */
+    void SetTalk(int32_t Slot, int32_t Talk, float ShowDistance = kShowDistance);
+    int32_t GetTalk(int32_t Slot) const noexcept;
+
+    /** @brief True once after the player has spoken to them. Ours: retail begins the talk where the message arrives. */
+    bool TakeSpokenTo(void) noexcept;
+
+    int32_t HandleMessage(const ActorMessage& Message) override;
+
+    /** @brief The motion in which they stand when nothing else is asked of them. */
+    void SetStanding(int32_t Motion) noexcept { m_Standing = Motion; }
+
+    /** @brief ScriptActors::PlayMotion with the number of the motion; without one it is over at once. */
+    void PlayForScript(int32_t Motion, int32_t Count, const char* pFunction);
+
+    /** @brief From how near the player can speak to them. +0x16DDC, which slot 417 (0x1401EE220) gives. */
+    void SetTalkDistance(float Distance) noexcept { m_TalkDistance = Distance; }
+
+    static constexpr float kShowDistance = 7.5f;      // 0x140B11738
+    static constexpr float kFarShowDistance = 30.0f;  // 0x140D4F0B0, for a talk of the kind 2 (0x1404DFAC0)
+
+protected:
+    bool ExecuteThird(float Seconds) override;
+    void OnRemove(void) override;
+
+private:
+    static constexpr int32_t kChannels = 2;
+
+    std::array<int32_t, kTalkCount> m_Talks = { kNoTalk, kNoTalk }; // +0x15A48, 0x768 bytes apart
+    float m_TalkDistance = 0.0f;                                    // +0x16DDC
+    bool m_bIsSpokenTo = false;
+
+    int32_t m_Standing = tp::mot::MotionPackages::kNoMotion;
+    int32_t m_ScriptMotion = tp::mot::MotionPackages::kNoMotion;
+    int32_t m_ScriptCount = 0;     // how often it still plays
+    bool m_bWaitsForEnd = false;   // of a motion that a script has asked for
+    std::string m_ScriptFunction;  // called then
+};
