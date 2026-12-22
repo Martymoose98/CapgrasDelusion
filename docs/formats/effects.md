@@ -85,7 +85,9 @@ differs from field to field; the code keeps the difference, because one number t
 +4C i32      starts again after its length
 +50 float    is added to the depth by which the effects are put in order
 +54 i32      takes only the place of whoever starts it, not the rotation
-+60 float[4] shakes the camera when it starts, if the first is positive and the third is not
++60 float[4] a push when it starts, if the first is positive and the third is not: radius, strength. It is added to the wind that particles
+             and swinging bones feel, away from the effect and weaker towards the radius (0x1407F7210, 0x14081B7D0, read). None of the
+             1,507 effects in `effect_com` has one (measured)
 +70 i32      1 or more: it is not drawn while its sphere is outside of the picture; radius +74, middle +80
 +90 i32      1 or more: nor when the camera is farther away than a distance, whose square is +94
 +98, +9C     from this distance to that one from the camera it fades in      +A0, +A4  and out

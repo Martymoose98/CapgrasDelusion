@@ -236,6 +236,17 @@ id from slot 10 (read: vtables, `System::System` 0x1407e30c0, `CreatePasses`).
 | `PassComposite` | `0x140cfd5f8` | +0x13D50 | 0x1408b25c0 | 0x1408b2710 | 0x1408b2760 | 41 |
 | `PassOETF` | `0x140cfdbc8` | +0x13E30 | 0x1408b2770 | 0x1408b2c20 | 0x1408b2f50 | 42 |
 
+**In C++** most of them are a file of the same name in `src/libtp/rs`. The others:
+
+| Pass | Where |
+|---|---|
+| PassClear, PassPreZ, PassGBuffer, the meshes of PassShadow | `System.cpp`, with the pipelines of `MaterialPassInitializers.h` |
+| PassTransparent, PassDistortion, PassDistortionTransparent, PassDepthOutDistortion, PassDepthOutTransparent | `PassMaterialEffects.h`; the last two are the same draws, earlier, for materials that write their depth |
+| PassEffectPreZ, PassEffectMeshGBuffer, PassEffectDistortionTransparent | models of effects, which ours draws with all other meshes in the passes above (`EffectMeshes.h`). So those that bend and shine through come before the sprites of effects in ours, and behind them in retail |
+| PassEffectDistortion | `PassEffectParticle.h` for its sprites; its models as above |
+| PassTanda | `src/libtp/fwk/tanda/RenderProcessDefault.h` |
+| PassAlbedo, PassComposite | never run in retail |
+
 What each pass reads and runs - the strings its functions (vtable slots 1-6 and `Initialize`) reference: PIX markers,
 draw lumps, constant buffers, bound texture names and `.shbin` shaders (measured: `rtti_vtables.py` strings + a scan of
 rip-relative `lea`s per function; the binding names are the shaders' own register names, so they say what is read):
@@ -687,7 +698,7 @@ records for areas (measured):
 Motion blur, lens blur, lens ghosts and the colours that drift apart at the edges (+292) are never on: nine functions of the game get hold of
 `GraphicsSettings`, and none writes their switches, which start at off (0x14003D060; read, and measured by a search for its address).
 The diffusion filter, the feedback blur, the glitch and the blur that runs away from a place (+164) follow numbers that the game's code sets in the object
-of the stage's surroundings: section 9.9 has who sets them. Of these ours has the glitch only, and nobody who asks for it yet.
+of the stage's surroundings: section 9.9 has who sets them, and what of it ours has.
 
 ### 8.3 What runs with the settings as they come
 

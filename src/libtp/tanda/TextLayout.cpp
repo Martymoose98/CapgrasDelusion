@@ -221,7 +221,9 @@ std::vector<Letter> LayOutText(std::string_view Text, const TextSource& Style, c
 
     for (const Line& Row : Lines)
     {
-        if (Style.m_bHasBox && Row.m_Width > BoxWidth)
+        const bool HasSeveral = Row.m_End - Row.m_First > 1; // a single letter stays, whatever its box
+
+        if (Style.m_bHasBox && HasSeveral && Row.m_Width > BoxWidth)
         {
             capgras::NotBuilt(0x14005BD90, "breaking a text's lines at the edge of its box");
         }
