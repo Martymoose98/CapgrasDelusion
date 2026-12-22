@@ -101,13 +101,14 @@ chooses the pattern and calls the function that makes one bullet, as often as th
 | +0x20, +0x24 | how many, and the seconds between them |
 | +0x28, +0x2C, +0x34, +0x38 | how the aims are looked for if none are given (0x1403138E0, inferred) |
 
-**The manager** (0x141164D80): 0x140317640 goes through the list, begins the bullets that are new (slot 162), drops those whose shooter is
-gone, and moves the others; 0x140318D70 calls slot 239 of each at the end of the frame. `CNormalBullet` (vtable 0x140B78780) has 13
-functions that are neither `CActor`'s nor `CBulletCtrl`'s. Not read: those functions, the ways to fly, and how a bullet finds whom it hits.
+**The manager** (0x141164D80): 0x140317640 goes through the list, begins the bullets that are new (slot 162), looks whether the two that a
+bullet knows are still there (shooter and target, inferred), and moves the bullets; 0x140318D70 calls slot 239 of each at the end of the
+frame. `CNormalBullet` (vtable 0x140B78780) has 12 functions that are neither `CActor`'s nor `CBulletCtrl`'s. Not read: those functions, the
+ways to fly, and how a bullet finds whom it hits.
 
 **The blast**: 0x140567F60 begins it, 0x140567790 is its frame, 0x140568450 a shot, 0x140568030 the charged one, 0x140568C90 aims. Its
 numbers are the first part of the spec: the first shot comes at once, the second after +0x3C (0.22 s), the others every +0x40 (0.105 s); the
-charged one uses row +0x30 (112) and lasts +0x0C (1 s). Rows 113 and 114 (+0x24, +0x28) are the shots while it is held (inferred). A magic
-pays when it begins (0x1405673C0) and at each step (0x1405670D0); both set the cost aside in `CPlayerParam` (+0x20, +0x60, +0x64), and the
-charged shot of the blast takes it out by slot 33. Not read: the shots and the aiming in full, the controller's frame (0x14053E560), and who
-lets go of a magic.
+charged one uses row +0x30 (112) and lasts +0x0C (1 s). Rows 113 and 114 (+0x24, +0x28) are the shots while it is held (inferred). It pays
+for each shot, 2, and for the charged one +0x38, 15, by slot 33 of `CPlayerParam`. Other magics set their cost aside while they are held,
+when they begin (0x1405673C0) and at each step (0x1405670D0): `CPlayerParam` +0x20, +0x60 and +0x64. Not read: the shots and the aiming in
+full, the controller's frame (0x14053E560), and who lets go of a magic.
