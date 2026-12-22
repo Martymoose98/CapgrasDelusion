@@ -152,6 +152,23 @@ static void SetCallback(ScriptCall& Call)
     AddCallback(Call, Kind, { Call.GetFloat(3), Call.GetFloat(4), Call.GetFloat(5), 0.0f });
 }
 
+/**
+ * @brief Where the player has to go to leave a place: its number, a direction in degrees, how far beyond the edge, and how far to the side.
+ * 0x1406EAD10 (read). Without it the scripts that send the player back at the edge of a map stopped, with everything on hold.
+ */
+static void GetWayOutOfArea(ScriptCall& Call)
+{
+    const float Angle = Call.GetFloat(1) * kRadiansPerDegree;
+    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+    const tp::K_MATH::CVector From = pPlayer != nullptr ? pPlayer->GetPosition() : tp::K_MATH::CVector{};
+    const tp::K_MATH::CVector Goal =
+        ScriptCallbacks::GetInstance().FindWayOut(Call.GetInt(0), From, { sinf(Angle), 0.0f, cosf(Angle) }, Call.GetFloat(2));
+
+    Call.Answer(Goal.m_X);
+    Call.m_Answers.Add(Goal.m_Y);
+    Call.m_Answers.Add(Goal.m_Z);
+}
+
 /** @brief 0x140702970 (read): whoever is there already counts as somebody who comes in. */
 static void SetEnterArea(ScriptCall& Call)
 {
@@ -387,6 +404,7 @@ static constexpr ScriptCommand kFlowCommands[] = {
     { "_SetGlobalTimerCallback", &SetCallback<Kind::RealTimer> },
     { "_SetMessageCallback", &SetCallback<Kind::Message> },
     { "_SetTimerCallback", &SetCallback<Kind::Timer> },
+    { "_GetEscapeSeekPositionFromArea", &GetWayOutOfArea },
     { "_SetTrapInCallback", &SetEnterArea },
     { "_SetTrapInCallback2", &SetEnterAreaFromOutside },
     { "_SetTrapOutCallback", &SetCallback<Kind::LeaveArea> },

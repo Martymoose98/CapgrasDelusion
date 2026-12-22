@@ -157,6 +157,15 @@ public:
     /** @brief A place of the map's table, or null. */
     const ScriptArea* FindArea(int32_t Number) const noexcept;
 
+    /**
+     * @brief Where somebody has to go who shall leave a place in a direction: so far beyond its edge. 0x140418E30 (read in part). Without
+     * the place it is where they are.
+     *
+     * Not read: how far to the side of the middle retail lets them (0x140416380 with the last two numbers). Ours goes straight on.
+     */
+    tp::K_MATH::CVector FindWayOut(int32_t Number, const tp::K_MATH::CVector& From, const tp::K_MATH::CVector& Direction,
+                                   float Distance) const noexcept;
+
     /** @brief Whether somebody is in a place, or goes through its gate. 0x140412040 (read). */
     bool IsInArea(int32_t Number, const tp::K_MATH::CVector& Now, const tp::K_MATH::CVector& Before) const noexcept;
 

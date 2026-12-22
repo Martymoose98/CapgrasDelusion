@@ -274,6 +274,15 @@ static void TestAreas(void)
           !IsIn(MakeArea(Shape::Cylinder, true, 1), { 13.9f, 6.1f, 20.0f }));
 
     // A gate along x, from 10 to 14, two metres up and down.
+    // Out of a box of 2 by 4, straight on and to the side, and out of a ball.
+    ScriptArea Way = MakeArea(Shape::Box, true, 1);
+    Way.m_HalfWidth = 1.0f;
+    Way.m_HalfDepth = 2.0f;
+    Way.m_Angle = 0.0f;
+    CHECK(std::abs(Way.GetWayToEdge({ 0.0f, 0.0f, 1.0f }) - 2.0f) < 1e-5f);
+    CHECK(std::abs(Way.GetWayToEdge({ -1.0f, 0.0f, 0.0f }) - 1.0f) < 1e-5f);
+    CHECK(MakeArea(Shape::Ball, true, 1).GetWayToEdge({ 1.0f, 0.0f, 0.0f }) == MakeArea(Shape::Ball, true, 1).m_HalfWidth);
+
     ScriptArea Gate = MakeArea(Shape::Line, true, 1);
     Gate.m_Unknown0C = 14.0f;
     Gate.m_HalfWidth = 5.0f;

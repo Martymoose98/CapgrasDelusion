@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <numbers>
+#include <cfloat>
 
 #include "capgras/ByteRange.h"
 
@@ -114,6 +115,21 @@ bool ScriptArea::IsReached(const CVector& Now, const CVector& Before) const noex
     default:
         return false;
     }
+}
+
+float ScriptArea::GetWayToEdge(const CVector& Direction) const noexcept
+{
+    if (GetShape() != Shape::Box)
+    {
+        return m_HalfWidth;
+    }
+
+    const float Sine = sinf(m_Angle);
+    const float Cosine = cosf(m_Angle);
+    const float Across = fabsf(Cosine * Direction.m_X - Sine * Direction.m_Z);
+    const float Along = fabsf(Cosine * Direction.m_Z + Sine * Direction.m_X);
+
+    return std::min(Across > 0.0f ? m_HalfWidth / Across : FLT_MAX, Along > 0.0f ? m_HalfDepth / Along : FLT_MAX);
 }
 
 bool ScriptTable::IsTable(std::span<const uint8_t> File) noexcept

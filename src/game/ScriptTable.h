@@ -60,6 +60,9 @@ struct ScriptArea
      * @param Before where they were a frame ago; only a line asks for it.
      */
     bool IsReached(const tp::K_MATH::CVector& Now, const tp::K_MATH::CVector& Before) const noexcept;
+
+    /** @brief How far it is from the middle to the edge, along a direction over the ground of a length of 1. In 0x140418E30 (read). */
+    float GetWayToEdge(const tp::K_MATH::CVector& Direction) const noexcept;
 };
 
 static_assert(sizeof(ScriptArea) == 96);

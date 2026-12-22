@@ -288,6 +288,37 @@ const ScriptArea* ScriptCallbacks::FindArea(int32_t Number) const noexcept
     return nullptr;
 }
 
+CVector ScriptCallbacks::FindWayOut(int32_t Number, const CVector& From, const CVector& Direction, float Distance) const noexcept
+{
+    CVector Center;
+    float ToEdge = 0.0f;
+
+    if (const ScriptArea* const pArea = FindArea(Number); pArea != nullptr)
+    {
+        Center = pArea->m_Center;
+        ToEdge = pArea->GetWayToEdge(Direction);
+    }
+    else
+    {
+        const auto Found = std::find_if(m_LevelAreas.begin(), m_LevelAreas.end(),
+                                        [Number](const ScriptLevelArea& Area) { return Area.m_Number == Number; });
+
+        if (Found == m_LevelAreas.end())
+        {
+            return From;
+        }
+
+        // Ours: by its longer side, whichever way it is turned.
+        Center = Found->m_Center;
+        ToEdge = std::max(Found->m_HalfSize.m_X, Found->m_HalfSize.m_Z);
+    }
+
+    const CVector Way = Center + Direction * ToEdge - From;
+    const float Left = Way.m_X * Direction.m_X + Way.m_Z * Direction.m_Z;
+
+    return From + Direction * (std::max(Left, 0.0f) + Distance);
+}
+
 bool ScriptCallbacks::IsInArea(int32_t Number, const CVector& Now, const CVector& Before) const noexcept
 {
     if (std::find(m_DisabledAreas.begin(), m_DisabledAreas.end(), Number) != m_DisabledAreas.end())
