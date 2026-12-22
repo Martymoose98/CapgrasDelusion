@@ -980,7 +980,10 @@ The rows make up 92 to 94 % of the work; the rest is what lies between the range
 - **The largest wait is retail's own.** `LumaPass` reads the brightness back in the frame that made it (section 10). The CPU stops until the GPU is done; then the
   GPU has nothing to do for 0.3 ms, and another 1.3 to 1.4 ms go by in `OETF`. The library has a fixed exposure, so nothing is read back, and neither wait is
   there. That the second one belongs to the readback is inferred from that. The result is used two frames later anyway, so it could be read then
-  (inferred, not tried).
+  (inferred, not tried); ours waits as retail does.
+- **Neither game stands still for it.** Retail hands the lists of the frame before to its replay thread at the start of a frame (0x14006929A), works out the
+  next frame meanwhile, and waits only at its end (0x140069491, read). The readback holds up that thread, so it costs a frame time only when replay and GPU
+  together take longer than the game's own work. Ours has the same order.
 - **The rest of the waiting is for the CPU.** In the harbour the replay takes 5.4 to 5.8 ms, with the debug layer, and the pre-Z and the G-buffer wait 1.4 and
   1.6 ms for their draws. Retail has a second thread for the replay, but only from 2,000 commands on (`CommandDeferredThread`, 0x14079F2F0, not
   built yet), and none of these views has as many (measured).

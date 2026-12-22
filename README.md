@@ -53,6 +53,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/kpk.md](docs/formats/kpk.md) | the packages of the older engine: models, motions, collision, scripts |
 | [docs/formats/collision.md](docs/formats/collision.md) | collision, the older engine's: the files and how the game asks what is in the way |
 | [docs/formats/actions.md](docs/formats/actions.md) | what characters do: lists of commands that play motions and wait for them |
+| [docs/formats/combat.md](docs/formats/combat.md) | fighting: how a blow becomes a hit and a hit damage, the enemies counted, the plan |
 | [docs/formats/scripts.md](docs/formats/scripts.md) | the scripts: which Lua, how a map's script runs, what it waits for, how much there is |
 | [docs/formats/script_tables.md](docs/formats/script_tables.md) | the tables that come with the scripts: points, entrances, places, people, enemies |
 | [docs/formats/motion.md](docs/formats/motion.md) | skeletons and motions, and how they are played |
