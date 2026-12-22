@@ -150,7 +150,7 @@ bool TitleScreen::OnInitialize(State)
         return FailWith("its 3D scene cannot be loaded");
     }
 
-    if (m_Scene.IsLoading())
+    if (m_Scene.IsLoading() || m_SceneView.IsLoading())
     {
         return false;
     }

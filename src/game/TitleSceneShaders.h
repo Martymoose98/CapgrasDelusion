@@ -5,10 +5,8 @@
  * The formulas are those of retail's compiled shaders, where a comment names one (read); everything else is ours.
  */
 static constexpr char kTitleSceneShaderSource[] = R"hlsl(
-static const float Pi = 3.14159265;
 static const uint MaxLights = 16;
 static const uint SampleCount = 4;
-static const float3 LuminanceWeights = float3(0.2126, 0.7152, 0.0722);
 
 // ---- What the passes share -----------------------------------------------------------------------------------------
 
@@ -16,7 +14,7 @@ struct Light
 {
     float3 Position;
     float InverseSquaredRange;
-    float3 Color;       // times the intensity, the exposure and 1 / Pi
+    float3 Color;       // with the intensity, the exposure and the light's share of its sphere in it
     float ConeScale;    // 0 for a point light
     float3 Direction;
     float ConeOffset;
@@ -123,7 +121,7 @@ float WidenRoughness(float Roughness, float3 Normal)
     return sqrt(min(Roughness * Roughness + Variance, 1.0));
 }
 
-// rs_single_spot_light_p and rs_single_point_light_p: Lambert and GGX, an inverse square falloff that ends at the range, a soft cone.
+// rs_tile_based_deferred_c: Lambert and GGX, an inverse square falloff that ends at the range, a soft cone.
 float3 ShadeLights(float3 Position, float3 Normal, float3 BaseColor, float Roughness, float Metalness)
 {
     float3 ToEye = normalize(Eye - Position);
@@ -157,7 +155,7 @@ float3 ShadeLights(float3 Position, float3 Normal, float3 BaseColor, float Rough
         float Visibility = 0.5 / max(NoL * (NoV * (1.0 - Alpha) + Alpha) + NoV * (NoL * (1.0 - Alpha) + Alpha), 0.00001);
         float3 Fresnel = lerp(Specular, Edge, pow(1.0 - LoH, 5.0));
 
-        Sum += Source.Color * Falloff * NoL * (Diffuse + Distribution * Visibility * Fresnel) / Pi;
+        Sum += Source.Color * Falloff * NoL * (Diffuse + Distribution * Visibility * Fresnel);
     }
 
     return Sum;
@@ -230,7 +228,16 @@ float4 WaterPs(Surface Input) : SV_Target
 
 // ---- The picture ---------------------------------------------------------------------------------------------------
 
+cbuffer PictureConstants : register(b0)
+{
+    float2 PixelSize;       // of the bloom's texture
+    float BloomFactor;
+    float SceneFactor;
+};
+
 Texture2DMS<float4, SampleCount> SceneSamples : register(t0);
+Texture2D BloomMap : register(t1);
+SamplerState BloomSampler : register(s0);
 
 float4 ScreenVs(uint Index : SV_VertexID) : SV_Position
 {
@@ -238,41 +245,47 @@ float4 ScreenVs(uint Index : SV_VertexID) : SV_Position
     return float4(Corner * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
 }
 
-// pfx_displaymap_p.12: the "Gran Turismo" curve with the constants of the title's display setting (docs/title_scene.md): a toe up to
-// Start, a straight middle, a shoulder that ends at 1.
-float MapLuminance(float Value)
-{
-    static const float Largest = 1.0;
-    static const float Contrast = 1.0;
-    static const float Start = 0.22;
-    static const float Length = 0.4;
-    static const float Toe = 1.33;
-
-    float Straight = (Largest - Start) * Length / Contrast;
-    float ShoulderStart = Start + Straight;
-    float ShoulderValue = Start + Contrast * Straight;
-    float Slope = Contrast * Largest / (Largest - ShoulderValue);
-
-    float ToeShare = 1.0 - smoothstep(0.0, Start, Value);
-    float ShoulderShare = step(ShoulderStart, Value);
-    float ToePart = Start * pow(Value / Start, Toe);
-    float Middle = Start + Contrast * (Value - Start);
-    float Shoulder = Largest - (Largest - ShoulderValue) * exp(-Slope * (Value - ShoulderStart) / Largest);
-
-    return ToePart * ToeShare + Middle * (1.0 - ToeShare - ShoulderShare) + Shoulder * ShoulderShare;
-}
-
-// The curve changes the luminance alone and keeps the hue, as retail's does. It comes before the mean of the samples, or an edge against
-// a bright light would keep its steps.
-float4 PicturePs(float4 Position : SV_Position) : SV_Target
+// The scene with one sample a pixel, for the bloom.
+float4 ResolvePs(float4 Position : SV_Position) : SV_Target
 {
     float3 Color = 0.0;
 
     for (uint Index = 0; Index < SampleCount; ++Index)
     {
-        float3 Sampled = max(SceneSamples.Load(int2(Position.xy), Index).rgb, 0.0);
-        float Luminance = max(dot(Sampled, LuminanceWeights), 0.00001);
-        Color += saturate(Sampled / Luminance * MapLuminance(Luminance)) / float(SampleCount);
+        Color += SceneSamples.Load(int2(Position.xy), Index).rgb / float(SampleCount);
+    }
+
+    return float4(Color, 1.0);
+}
+
+// Four samples, half a pixel of the small picture to each side, as in pfx_kawase_bloom_composite_p.
+float3 GetBloom(float2 Position)
+{
+    uint2 Size;
+    uint Samples;
+    SceneSamples.GetDimensions(Size.x, Size.y, Samples);
+    float2 Middle = Position / float2(Size);
+    float3 Sum = 0.0;
+
+    for (uint Index = 0; Index < 4; ++Index)
+    {
+        float2 Corner = float2(Index & 1, Index >> 1) - 0.5;
+        Sum += BloomMap.SampleLevel(BloomSampler, Middle + Corner * PixelSize, 0.0).rgb;
+    }
+
+    return Sum / 4.0 * BloomFactor;
+}
+
+// The title's display setting has no tone curve (pfx_displaymap_p.0, docs/title_scene.md): what is brighter than 1 is cut off. That comes
+// before the mean of the samples, or an edge against a bright light would keep its steps.
+float4 PicturePs(float4 Position : SV_Position) : SV_Target
+{
+    float3 Bloom = GetBloom(Position.xy);
+    float3 Color = 0.0;
+
+    for (uint Index = 0; Index < SampleCount; ++Index)
+    {
+        Color += saturate(SceneSamples.Load(int2(Position.xy), Index).rgb * SceneFactor + Bloom) / float(SampleCount);
     }
 
     // This view of the back buffer has no sRGB format, so the colours are encoded here (IEC 61966-2-1); the noise hides the steps in dark

@@ -4,15 +4,17 @@
 #include <cstdint>
 #include <vector>
 
+#include "game/StageEnvironment.h"
 #include "game/TitleScene.h"
+#include "libtp/gx/KawaseBloomPass.h"
 #include "libtp/gx/MaterialInstance.h"
 #include "libtp/gx/ResMesh.h"
 #include "libtp/rhi/Device.h"
 
 /**
  * @brief Draws a TitleScene from the game's own meshes, materials and textures. Ours: it stands where retail's renderer, tp::rs, will.
- * The surfaces, the lights and the tone curve follow retail's shaders (TitleSceneShaders.h), the frame does not: one lit pass instead of a
- * G-buffer, and a mirrored second view instead of reflections found in the picture.
+ * The surfaces, the lights, the bloom and the exposure follow retail's code and the title's record of the game's settings, the frame does
+ * not: one lit pass instead of a G-buffer, and a mirrored second view instead of reflections found in the picture.
  */
 class TitleSceneView
 {
@@ -28,8 +30,8 @@ public:
     /** @brief Lets go of everything; the render system has to be idle. */
     void Finalize(void);
 
-    /** @brief The scene's PACKs are still on their way. */
-    bool IsLoading(void) const { return m_pScene != nullptr && m_pScene->IsLoading(); }
+    /** @brief The scene's PACKs or the view's own are still on their way. */
+    bool IsLoading(void) const;
 
     /**
      * @brief Records the picture into every pixel of the back buffer. No pass may be open, and none is afterwards: a 2D layer goes on top
@@ -78,6 +80,13 @@ private:
         LightConstants m_Lights[kMaxLights];
     };
 
+    struct PictureConstants
+    {
+        float m_PixelSize[2];
+        float m_BloomFactor;
+        float m_SceneFactor;
+    };
+
     struct MaterialConstants
     {
         tp::K_MATH::CMatrix m_World;
@@ -118,7 +127,10 @@ private:
     bool CreatePipelines(void);
     bool CreateMeshPipelines(void);
     bool CreateTargets(uint32_t Width, uint32_t Height);
+    bool CreateTarget(Target& Result, uint32_t Width, uint32_t Height, uint32_t SampleCount, bool HasDepth);
     bool CreateDescriptors(void);
+    bool CreatePictureDescriptors(void);
+    bool ReadSettings(void);
 
     void CollectItems(void);
     void AddMesh(const MeshInstance& Instance, const tp::gx::ResMesh& Mesh);
@@ -129,21 +141,31 @@ private:
     void WriteViewConstants(uint32_t FrameSlot, float Seconds);
     void DrawScene(tp::rhi::CommandList& Commands, View From, uint32_t FrameSlot);
     void DrawItems(tp::rhi::CommandList& Commands, View From, Kind Wanted);
+    void DrawScreen(tp::rhi::CommandList& Commands, const wchar_t* Name, const tp::rhi::DrawLump& Lump,
+                    const tp::rhi::PipelineState& Pipeline, const tp::rhi::DescriptorSet& Descriptors);
 
     const TitleScene* m_pScene = nullptr;
+    StageEnvironmentFiles m_EnvironmentFiles;
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_BloomShaders;
+    const tp::gx::BloomSetting* m_pBloomSetting = nullptr; // in m_EnvironmentFiles
+    float m_Exposure = 1.0f;
     bool m_bCollected = false;
     uint32_t m_Frame = 0;
     uint32_t m_Width = 0;
     uint32_t m_Height = 0;
 
     PerView<ViewPipelines> m_Pipelines;
+    tp::rhi::RefPtr<tp::rhi::PipelineState> m_ResolvePipeline;
     tp::rhi::RefPtr<tp::rhi::PipelineState> m_PicturePipeline;
     tp::rhi::RefPtr<tp::rhi::Sampler> m_MaterialSampler;
     tp::rhi::RefPtr<tp::rhi::Sampler> m_ScreenSampler;
     PerView<tp::rhi::RefPtr<tp::rhi::Buffer>> m_ViewConstants;
 
     PerView<Target> m_Targets;
+    Target m_Resolved; // the main view with one sample a pixel
+    tp::gx::KawaseBloomPass m_Bloom;
     PerView<FrameDescriptors> m_ViewDescriptors;
+    tp::rhi::RefPtr<tp::rhi::DescriptorSet> m_ResolveDescriptors;
     tp::rhi::RefPtr<tp::rhi::DescriptorSet> m_PictureDescriptors;
     std::vector<DrawItem> m_Items;
 };

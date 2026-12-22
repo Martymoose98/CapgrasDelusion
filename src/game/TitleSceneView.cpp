@@ -28,16 +28,22 @@ static constexpr uint32_t kSampleCount = 4;                                     
 static constexpr uint32_t kFullScreenVertices = 3;
 static constexpr uint32_t kMaxAnisotropy = 8;
 static constexpr float kFarDepth = 1.0f;
-static constexpr float kColorGamma = 2.2f;     // retail raises a light's colour to a power (0x1408B96D8, read); which one is inferred
+static constexpr float kColorGamma = 2.2f;     // the power of a light's colour: 0x1408B96D8 with 0x140D4F09C (read)
 static constexpr float kWaterHeight = 0.0f;    // of msh_spl_msh_water (measured)
 static constexpr float kParkedHeight = -100.0f; // where the level's own flower stands (measured)
 static constexpr float kMirrorOverlap = 0.02f; // metres below the water that the mirrored view still draws, against a gap at the edge
 
+static constexpr float kExposureBase = 1.2f; // of the exposure at an EV of 0, 0x1408933F0 (read)
+
+/** @brief A light ends where it is no brighter than this: 2^(EV - 3) with an EV of 2. 0x140893510 with 0x14151DA34 (read). */
+static constexpr float kCutOffLuminance = 0.5f;
+
 /**
- * @brief The factor of every light, gExposureNormalizeFactor: 1 / (1.2 * 2^EV), 0x1408933F0 (read). That the title's EV is 0 is inferred:
- * with it the lights of the level give an ordinary picture.
+ * @brief What a light's intensity is divided by: a spot light's by pi, a point light's by the 4 * pi of the whole sphere. In
+ * rs_tile_based_deferred_c, which lights the title's groups of lights (read).
  */
-static constexpr float kExposure = 1.0f / 1.2f;
+static constexpr float kSpotLightFactor = std::numbers::inv_pi_v<float>;
+static constexpr float kPointLightFactor = std::numbers::inv_pi_v<float> / 4.0f;
 
 /** @brief The texture registers of the materials in TitleSceneShaders.h. */
 enum MaterialRegister : uint32_t
@@ -88,6 +94,12 @@ static RefPtr<tp::rhi::Shader> CompileShader(tp::rhi::StageMask Stage, const cha
     return GxRenderSystem::GetInstance().GetDevice().CreateShader(Stage, Bytes);
 }
 
+/** @brief The factor of every light, gExposureNormalizeFactor. 0x1408933F0 (read). */
+static float GetExposure(float Ev)
+{
+    return 1.0f / (kExposureBase * std::exp2(Ev));
+}
+
 static RefPtr<tp::rhi::DescriptorSet> CreateDescriptorSet(void)
 {
     return RefPtr<tp::rhi::DescriptorSet>::Adopt(new tp::rhi::DescriptorSet());
@@ -98,6 +110,8 @@ static RefPtr<tp::rhi::DescriptorSet> CreateDescriptorSet(void)
 bool TitleSceneView::Initialize(const TitleScene& Scene)
 {
     m_pScene = &Scene;
+    m_EnvironmentFiles.Load();
+    m_BloomShaders = tp::fwk::ResourceManager::GetInstance().Load(tp::gx::KawaseBloomPass::kShaderPackName);
 
     if (!CreatePipelines())
     {
@@ -106,20 +120,61 @@ bool TitleSceneView::Initialize(const TitleScene& Scene)
     }
 
     capgras::NotBuilt(0x1408AAE90, "tp::rs::PassSsrCompute: the water mirrors a second view of the scene instead");
-    capgras::NotBuilt(0x1408B1F00, "tp::rs::PassPostProcess: the title's bloom and its automatic exposure");
     capgras::NotBuilt(0x140359230, "the effects of effect/TITLE, 14901 for the flower and 14902 for the weapons");
 
     return true;
 }
 
+bool TitleSceneView::IsLoading(void) const
+{
+    const bool AreFilesLoading = m_EnvironmentFiles.IsLoading() || (m_BloomShaders && m_BloomShaders->IsLoading());
+
+    return m_pScene != nullptr && (m_pScene->IsLoading() || AreFilesLoading);
+}
+
+/** @brief What the title's record says about the picture. 0x140362D60 takes it in, 0x14035A120 hands it to the renderer (read). */
+bool TitleSceneView::ReadSettings(void)
+{
+    const StageEnvironmentRecord* Stage = m_EnvironmentFiles.FindStage(StageId::Title);
+    const DisplayMapSetting* DisplayMap = Stage != nullptr ? m_EnvironmentFiles.FindDisplayMapSetting(Stage->m_DisplayMapIndex) : nullptr;
+    m_pBloomSetting = Stage != nullptr ? m_EnvironmentFiles.FindBloomSetting(Stage->m_BloomIndex) : nullptr;
+
+    if (DisplayMap == nullptr || m_pBloomSetting == nullptr || !m_BloomShaders || !m_BloomShaders->IsReady())
+    {
+        return false;
+    }
+
+    // The game's own files have neither for the title.
+    if (Stage->m_bAutomaticExposure != 0)
+    {
+        capgras::NotBuilt(0x1408935E0, "the automatic exposure");
+    }
+
+    if (DisplayMap->m_Kind != DisplayMapKind::None)
+    {
+        capgras::NotBuilt(0x140900090, "tp::gx::DisplayMapPass: the tone curves");
+    }
+
+    m_Exposure = GetExposure(Stage->m_ManualEv);
+
+    return m_Bloom.Initialize(GxRenderSystem::GetInstance().GetDevice(), *m_BloomShaders);
+}
+
 void TitleSceneView::Finalize(void)
 {
+    m_Bloom.Finalize();
+    m_pBloomSetting = nullptr;
+    m_BloomShaders = {};
+    m_EnvironmentFiles.Finalize();
     m_Items.clear();
+    m_ResolveDescriptors.Reset();
     m_PictureDescriptors.Reset();
     m_ViewDescriptors = {};
     m_Targets = {};
+    m_Resolved = {};
     m_ViewConstants = {};
     m_Pipelines = {};
+    m_ResolvePipeline.Reset();
     m_PicturePipeline.Reset();
     m_MaterialSampler.Reset();
     m_ScreenSampler.Reset();
@@ -146,6 +201,15 @@ bool TitleSceneView::CreatePipelines(void)
 
     m_PicturePipeline = Device.CreatePipelineState(Picture);
 
+    Picture.m_PixelShader = CompileShader(tp::rhi::StageMask_Pixel, "ResolvePs");
+
+    if (!Picture.m_PixelShader)
+    {
+        return false;
+    }
+
+    m_ResolvePipeline = Device.CreatePipelineState(Picture);
+
     tp::rhi::SamplerDesc Repeating;
     Repeating.m_AddressU = 0;
     Repeating.m_AddressV = 0;
@@ -153,7 +217,7 @@ bool TitleSceneView::CreatePipelines(void)
     m_MaterialSampler = Device.CreateSampler(Repeating);
     m_ScreenSampler = Device.CreateSampler(tp::rhi::SamplerDesc());
 
-    bool IsComplete = m_PicturePipeline && m_MaterialSampler && m_ScreenSampler;
+    bool IsComplete = m_PicturePipeline && m_ResolvePipeline && m_MaterialSampler && m_ScreenSampler;
 
     for (RefPtr<tp::rhi::Buffer>& Constants : m_ViewConstants)
     {
@@ -222,49 +286,66 @@ bool TitleSceneView::CreateMeshPipelines(void)
     return true;
 }
 
-bool TitleSceneView::CreateTargets(uint32_t Width, uint32_t Height)
+bool TitleSceneView::CreateTarget(Target& Result, uint32_t Width, uint32_t Height, uint32_t SampleCount, bool HasDepth)
 {
     tp::rhi::Device& Device = GxRenderSystem::GetInstance().GetDevice();
+    RefPtr<tp::rhi::DepthStencilView> DepthTarget;
 
-    // The lists that name the old ones may still be on their way.
-    Device.WaitIdle();
+    tp::rhi::TextureDesc Desc;
+    Desc.m_Flags = tp::rhi::TextureFlag_RenderTarget | tp::rhi::TextureFlag_ShaderResource;
+    Desc.m_Width = Width;
+    Desc.m_Height = Height;
+    Desc.m_Format = kColorFormat;
+    Desc.m_SampleCount = SampleCount;
+    const RefPtr<tp::rhi::Texture> Color = Device.CreateTexture("title_scene_color", Desc);
 
-    for (size_t ViewIndex = 0; ViewIndex < m_Targets.size(); ++ViewIndex)
+    if (!Color)
     {
-        tp::rhi::TextureDesc Desc;
-        Desc.m_Flags = tp::rhi::TextureFlag_RenderTarget | tp::rhi::TextureFlag_ShaderResource;
-        Desc.m_Width = Width;
-        Desc.m_Height = Height;
-        Desc.m_Format = kColorFormat;
-        Desc.m_SampleCount = static_cast<View>(ViewIndex) == View::Main ? kSampleCount : 1;
-        const RefPtr<tp::rhi::Texture> Color = Device.CreateTexture("title_scene_color", Desc);
+        return false;
+    }
 
+    if (HasDepth)
+    {
         Desc.m_Flags = tp::rhi::TextureFlag_DepthStencil;
         Desc.m_Format = kDepthFormat;
         const RefPtr<tp::rhi::Texture> Depth = Device.CreateTexture("title_scene_depth", Desc);
+        DepthTarget = Depth ? Device.CreateDepthStencilView(*Depth) : RefPtr<tp::rhi::DepthStencilView>();
 
-        if (!Color || !Depth)
+        if (!DepthTarget)
         {
             return false;
         }
+    }
 
-        const RefPtr<tp::rhi::RenderTargetView> ColorTarget = Device.CreateRenderTargetView(*Color);
-        const RefPtr<tp::rhi::DepthStencilView> DepthTarget = Device.CreateDepthStencilView(*Depth);
-        Target& Result = m_Targets[ViewIndex];
-        Result.m_View = Device.CreateTextureView(*Color);
+    const RefPtr<tp::rhi::RenderTargetView> ColorTarget = Device.CreateRenderTargetView(*Color);
+    Result.m_View = Device.CreateTextureView(*Color);
 
-        if (!ColorTarget || !DepthTarget || !Result.m_View)
-        {
-            return false;
-        }
+    if (!ColorTarget || !Result.m_View)
+    {
+        return false;
+    }
 
-        Result.m_Lump = RefPtr<tp::rhi::DrawLump>::Adopt(new tp::rhi::DrawLump({ &ColorTarget, 1 }, DepthTarget));
+    Result.m_Lump = RefPtr<tp::rhi::DrawLump>::Adopt(new tp::rhi::DrawLump({ &ColorTarget, 1 }, DepthTarget));
+
+    return true;
+}
+
+bool TitleSceneView::CreateTargets(uint32_t Width, uint32_t Height)
+{
+    // The lists that name the old ones may still be on their way.
+    GxRenderSystem::GetInstance().WaitIdle();
+
+    if (!CreateTarget(m_Targets[static_cast<size_t>(View::Mirror)], Width, Height, 1, true) ||
+        !CreateTarget(m_Targets[static_cast<size_t>(View::Main)], Width, Height, kSampleCount, true) ||
+        !CreateTarget(m_Resolved, Width, Height, 1, false) || !m_Bloom.CreateTargets(*m_pBloomSetting, m_Resolved.m_View, Width, Height))
+    {
+        return false;
     }
 
     m_Width = Width;
     m_Height = Height;
 
-    return CreateDescriptors();
+    return CreateDescriptors() && CreatePictureDescriptors();
 }
 
 bool TitleSceneView::CreateDescriptors(void)
@@ -295,8 +376,38 @@ bool TitleSceneView::CreateDescriptors(void)
         }
     }
 
+    return true;
+}
+
+/** @brief For the two passes that read the scene. The bloom is not bound in the first: it is still to be drawn into then. */
+bool TitleSceneView::CreatePictureDescriptors(void)
+{
+    static_assert(sizeof(PictureConstants) % 16 == 0);
+
+    PictureConstants Constants = {};
+    Constants.m_PixelSize[0] = 1.0f / static_cast<float>(m_Bloom.GetWidth());
+    Constants.m_PixelSize[1] = 1.0f / static_cast<float>(m_Bloom.GetHeight());
+    Constants.m_BloomFactor = m_Bloom.GetBlurFactor();
+    Constants.m_SceneFactor = m_Bloom.GetBaseFactor();
+
+    tp::rhi::Device& Device = GxRenderSystem::GetInstance().GetDevice();
+    const RefPtr<tp::rhi::Buffer> Buffer = Device.CreateBuffer({ tp::rhi::BufferKind::Constant, sizeof(Constants), 1, &Constants });
+    const RefPtr<tp::rhi::ConstantBufferView> View = Buffer ? Device.CreateConstantBufferView(*Buffer, 0)
+                                                            : RefPtr<tp::rhi::ConstantBufferView>();
+
+    if (!View)
+    {
+        return false;
+    }
+
+    m_ResolveDescriptors = CreateDescriptorSet();
+    m_ResolveDescriptors->SetTexture(0, tp::rhi::StageMask_Pixel, m_Targets[static_cast<size_t>(View::Main)].m_View);
+
     m_PictureDescriptors = CreateDescriptorSet();
+    m_PictureDescriptors->SetConstants(0, tp::rhi::StageMask_Pixel, View);
     m_PictureDescriptors->SetTexture(0, tp::rhi::StageMask_Pixel, m_Targets[static_cast<size_t>(View::Main)].m_View);
+    m_PictureDescriptors->SetTexture(1, tp::rhi::StageMask_Pixel, m_Bloom.GetResult());
+    m_PictureDescriptors->SetSampler(0, tp::rhi::StageMask_Pixel, m_ScreenSampler);
 
     return true;
 }
@@ -540,12 +651,20 @@ static void SetVector(float (&Target)[3], const tp::K_MATH::CVector& Value)
     Target[2] = Value.m_Z;
 }
 
-static void SetColor(float (&Target)[3], const float (&Color)[4], float Intensity)
+static void SetColor(float (&Target)[3], const float (&Color)[4], float Factor)
 {
     for (size_t Channel = 0; Channel < _countof(Target); ++Channel)
     {
-        Target[Channel] = std::pow(Color[Channel], kColorGamma) * Intensity * kExposure * std::numbers::inv_pi_v<float>;
+        Target[Channel] = std::pow(Color[Channel], kColorGamma) * Factor;
     }
+}
+
+/** @brief A light's range, or less where it has faded away before. 0x140893380, called for every light by 0x1408B84B0 (read). */
+static float GetInverseSquaredRange(float Range, float ExposedIntensity)
+{
+    const float SquaredReach = ExposedIntensity / kCutOffLuminance;
+
+    return 1.0f / std::max(std::min(Range * Range, SquaredReach), FLT_EPSILON);
 }
 
 /** @brief The camera, its mirror image under the water, and the lights. */
@@ -567,8 +686,8 @@ void TitleSceneView::WriteViewConstants(uint32_t FrameSlot, float Seconds)
         {
             LightConstants& Light = Constants.m_Lights[Constants.m_LightCount++];
             SetVector(Light.m_Position, Source.m_Position);
-            SetColor(Light.m_Color, Source.m_Color, Source.m_Intensity);
-            Light.m_InverseSquaredRange = 1.0f / (Source.m_Range * Source.m_Range);
+            SetColor(Light.m_Color, Source.m_Color, Source.m_Intensity * m_Exposure * kPointLightFactor);
+            Light.m_InverseSquaredRange = GetInverseSquaredRange(Source.m_Range, Source.m_Intensity * m_Exposure);
             Light.m_ConeOffset = 1.0f; // the same in all directions
         }
     }
@@ -585,8 +704,8 @@ void TitleSceneView::WriteViewConstants(uint32_t FrameSlot, float Seconds)
             LightConstants& Light = Constants.m_Lights[Constants.m_LightCount++];
             SetVector(Light.m_Position, Source.m_Position);
             SetVector(Light.m_Direction, Source.m_Direction);
-            SetColor(Light.m_Color, Source.m_Color, Source.m_Intensity);
-            Light.m_InverseSquaredRange = 1.0f / (Source.m_Range * Source.m_Range);
+            SetColor(Light.m_Color, Source.m_Color, Source.m_Intensity * m_Exposure * kSpotLightFactor);
+            Light.m_InverseSquaredRange = GetInverseSquaredRange(Source.m_Range, Source.m_Intensity * m_Exposure);
             Light.m_ConeScale = 1.0f / std::max(InnerCosine - OuterCosine, FLT_EPSILON);
             Light.m_ConeOffset = -OuterCosine * Light.m_ConeScale;
         }
@@ -652,6 +771,18 @@ void TitleSceneView::DrawScene(tp::rhi::CommandList& Commands, View From, uint32
     Commands.EndEvent();
 }
 
+void TitleSceneView::DrawScreen(tp::rhi::CommandList& Commands, const wchar_t* Name, const tp::rhi::DrawLump& Lump,
+                                const tp::rhi::PipelineState& Pipeline, const tp::rhi::DescriptorSet& Descriptors)
+{
+    Commands.BeginEvent(Name);
+    Commands.BeginRenderPass(Lump);
+    Commands.SetPipelineState(Pipeline);
+    Commands.SetDescriptorSet(Descriptors);
+    Commands.Draw(kFullScreenVertices);
+    Commands.EndRenderPass();
+    Commands.EndEvent();
+}
+
 void TitleSceneView::Record(tp::rhi::CommandList& Commands, float Seconds, uint32_t Width, uint32_t Height)
 {
     const auto IsVisible = [](const MeshInstance& Instance) { return Instance.m_bVisible; };
@@ -662,19 +793,27 @@ void TitleSceneView::Record(tp::rhi::CommandList& Commands, float Seconds, uint3
         return;
     }
 
+    // Neither the settings nor which parts are shown change any more.
+    if (!m_bCollected)
+    {
+        if (!ReadSettings())
+        {
+            capgras::Log("the title's scene has no settings or shaders for its picture");
+            Finalize();
+
+            return;
+        }
+
+        CollectItems();
+        m_bCollected = true;
+    }
+
     if ((m_Width != Width || m_Height != Height) && !CreateTargets(Width, Height))
     {
         capgras::Log("the title's scene has no targets of %u x %u", Width, Height);
         Finalize();
 
         return;
-    }
-
-    // Which parts are shown does not change any more.
-    if (!m_bCollected)
-    {
-        CollectItems();
-        m_bCollected = true;
     }
 
     const uint32_t FrameSlot = m_Frame++ % kFramesInFlight;
@@ -685,11 +824,8 @@ void TitleSceneView::Record(tp::rhi::CommandList& Commands, float Seconds, uint3
     DrawScene(Commands, View::Mirror, FrameSlot);
     DrawScene(Commands, View::Main, FrameSlot);
 
-    Commands.BeginEvent(L"Picture");
-    Commands.BeginRenderPass(GxRenderSystem::GetInstance().GetBackBufferTargets());
-    Commands.SetPipelineState(*m_PicturePipeline);
-    Commands.SetDescriptorSet(*m_PictureDescriptors);
-    Commands.Draw(kFullScreenVertices);
-    Commands.EndRenderPass();
-    Commands.EndEvent();
+    DrawScreen(Commands, L"Resolve", *m_Resolved.m_Lump, *m_ResolvePipeline, *m_ResolveDescriptors);
+    m_Bloom.Record(Commands);
+    Commands.SetViewports({ &Viewport, 1 });
+    DrawScreen(Commands, L"Picture", GxRenderSystem::GetInstance().GetBackBufferTargets(), *m_PicturePipeline, *m_PictureDescriptors);
 }

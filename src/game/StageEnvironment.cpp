@@ -1,0 +1,65 @@
+#include "game/StageEnvironment.h"
+
+#include <utility>
+
+#include "capgras/ByteRange.h"
+#include "libtp/xon/ResXon.h"
+
+static constexpr uint32_t kStageCount = 76; // 0x1400713C0 (read)
+
+/** @brief The payload of stage_base_environment.bxon: the records themselves. The type name and id are the file's. */
+struct BaseEnvironmentSettings
+{
+    static constexpr uint32_t kTypeId = 0x0A5586F4;
+
+    StageEnvironmentRecord m_Stages[kStageCount];
+};
+
+/** @brief The payload of the other two: a count and the records. The type names and ids are the files'. */
+template <typename Record, uint32_t TypeId>
+struct SettingTable
+{
+    static constexpr uint32_t kTypeId = TypeId;
+
+    uint32_t m_Count;
+    tp::fnd::RelPtr<Record> m_Records;
+
+    const Record* Find(const capgras::ByteRange& Bytes, uint32_t Index) const noexcept
+    {
+        return Index < m_Count && Bytes.ContainsArray(m_Records.Get(), m_Count) ? m_Records.Get() + Index : nullptr;
+    }
+};
+
+using BloomSettings = SettingTable<tp::gx::BloomSetting, 0x1E81A29C>;
+using DisplayMapPreset = SettingTable<DisplayMapSetting, 0x861EC02D>;
+
+static const tp::xon::ResXon* FindFile(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Pack, const char* Name)
+{
+    return Pack && Pack->IsReady() ? dynamic_cast<const tp::xon::ResXon*>(Pack->Find(tp::fnd::HashTextPtr(Name))) : nullptr;
+}
+
+template <typename Table>
+static auto FindRecord(const tp::xon::ResXon* File, uint32_t Index) -> decltype(std::declval<Table>().m_Records.Get())
+{
+    const Table* Records = File != nullptr ? File->GetPayload<Table>() : nullptr;
+
+    return Records != nullptr ? Records->Find(capgras::ByteRange(File->GetHeader().data(), File->GetHeader().size()), Index) : nullptr;
+}
+
+const StageEnvironmentRecord* StageEnvironmentFiles::FindStage(StageId Stage) const
+{
+    const tp::xon::ResXon* File = FindFile(m_Pack, "stage_base_environment.bxon");
+    const auto* Settings = File != nullptr ? File->GetPayload<BaseEnvironmentSettings>() : nullptr;
+
+    return Settings != nullptr ? &Settings->m_Stages[static_cast<uint32_t>(Stage)] : nullptr;
+}
+
+const tp::gx::BloomSetting* StageEnvironmentFiles::FindBloomSetting(uint32_t Index) const
+{
+    return FindRecord<BloomSettings>(FindFile(m_Pack, "bloom_setting.bxon"), Index);
+}
+
+const DisplayMapSetting* StageEnvironmentFiles::FindDisplayMapSetting(uint32_t Index) const
+{
+    return FindRecord<DisplayMapPreset>(FindFile(m_Pack, "display_map_setting.bxon"), Index);
+}

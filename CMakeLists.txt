@@ -61,6 +61,8 @@ add_library(libtp STATIC
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
     src/libtp/gx/GxRenderSystem.h
+    src/libtp/gx/KawaseBloomPass.cpp
+    src/libtp/gx/KawaseBloomPass.h
     src/libtp/gx/MaterialInstance.cpp
     src/libtp/gx/MaterialInstance.h
     src/libtp/gx/MeshHead.cpp
@@ -207,6 +209,8 @@ add_library(game STATIC
     src/game/SceneBoot.h
     src/game/SoundMap.cpp
     src/game/SoundMap.h
+    src/game/StageEnvironment.cpp
+    src/game/StageEnvironment.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TaskSound.cpp

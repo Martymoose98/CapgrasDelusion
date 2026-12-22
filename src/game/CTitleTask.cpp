@@ -36,7 +36,6 @@ CTitleTask& CTitleTask::GetInstance(void)
 
 void CTitleTask::OnStart(int32_t)
 {
-    capgras::NotBuilt(0x140362D60, "the environment \"TITLE\": tone curve, bloom, exposure");
     capgras::NotBuilt(0x140359230, "the effects of effect/TITLE");
 
     m_bMenuReady = false;

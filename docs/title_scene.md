@@ -174,9 +174,16 @@ the 76 names is the executable's (0x1413060E0). Measured in that record; the rol
 - **No sky light and no cloud or fog texture is named**, and the directional lights' switch is off. The level's own lights are the
   only ones this file and the level give.
 - Near 0.05 and far 2500, as above.
-- Tone curve: `display_map_setting.bxon`, record 3: 1, 0.22, 0.4, 1.33, 0. Those are the usual constants of the "Gran Turismo" curve
-  (contrast, linear start, linear length, black tightness, pedestal), with a maximum of 1.
-- Bloom: record 4 of `bloom_setting.bxon`. Automatic exposure: limits 0.01 and 100, middle grey 0.18; whether it runs is not settled.
+- **Exposure: fixed.** The byte at +364, which would switch the automatic exposure on, is 0, and the EV at +228 is 0. 0x14035A120 hands
+  both to the renderer (read), so every light is multiplied by `1 / (1.2 * 2^0)`.
+- **No tone curve.** The index at +396 names record 3 of `display_map_setting.bxon`, and the byte at +8 of that record, the kind of curve, is
+  0. Kind 0 is the permutation of `pfx_displaymap_p` that only applies the player's gamma (0x140900090, read), so what is brighter than 1
+  is cut off. The record also has the constants of the "Gran Turismo" curve, which kind 1 would use.
+- **Bloom:** the index at +316 names record 4 of `bloom_setting.bxon`; section 7 says what is done with it.
+
+How the automatic exposure of the other stages works (read): the picture's mean luminance gives a target of `log2(8 * max(L, 1/16))`
+(0x1408933C0), a curve moves the target (0x1407DFBE0), and the EV follows it by `1 - exp(-dt * speed)` a frame between two limits
+(0x1408935E0).
 
 ## 6. Who runs it
 
@@ -199,11 +206,14 @@ the 76 names is the executable's (0x1413060E0). Measured in that record; the rol
 
 ## 7. How it is shaded
 
-Read from the game's compiled shaders (`rs_single_spot_light_p`, `gbuffer_pass_rs_*`, `tr_pass_rs_xlu_tex`, `pfx_displaymap_p`):
+Read from the game's compiled shaders (`rs_tile_based_deferred_c`, `gbuffer_pass_rs_*`, `tr_pass_rs_xlu_tex`, `pfx_*`):
 
 - **Lights**: Lambert plus GGX with the joint Smith term; the reflectance of a non-metal is 0.03, the roughness is squared and never
-  below 0.01. The falloff is `(1 - (d^2 / range^2)^2)^2 / d^2`, the cone's edge a squared ramp between the two cosines. A light's colour
-  is multiplied by its intensity, by an exposure factor `1 / (1.2 * 2^EV)` (0x1408933F0) and by 1 / pi. The title's EV was not found.
+  below 0.01. The falloff is `(1 - (d^2 / range^2)^2)^2 / d^2`, the cone's edge a squared ramp between the two cosines. A light's colour,
+  to the power of 2.2 (0x1408B96D8), is multiplied by its intensity and by the exposure factor `1 / (1.2 * 2^EV)` (0x1408933F0), and
+  divided by pi for a spot light, by 4 pi for a point light.
+- **A light's range** is the smaller of the file's and `sqrt(intensity * exposure / 0.5)`, the distance at which it has faded to an EV of 2
+  (0x140893380, 0x140893510). The title's point lights of intensity 2 end at 1.83 metres.
 - **The weapons** have a white, metallic base; their painted colours are in the `texEmissive` register, times 0.2 to 0.5, so they are
   seen without any light. The texture is not an sRGB one, and the shader does not convert it.
 - **The water** is `master_rs_opaque_water`: two normal maps that drift, over a flat dark violet. The master also has foam, but its
@@ -213,15 +223,17 @@ Read from the game's compiled shaders (`rs_single_spot_light_p`, `gbuffer_pass_r
 - **The flower** of the level stands at y = -100, a hundred metres under its lights and out of the camera's sight, and no code read here
   moves it (measured, read). `effect/TITLE` imports two flower meshes of its own, so the one on the screen comes with effect 14901
   (inferred).
-- **The tone curve** works on the luminance and keeps the hue.
+- **The bloom** is `tp::gx::KawaseBloomPass` (0x1408FEF50). At half the size, `pfx_bloom_brightness_p` keeps what is brighter than 0.15, up
+  to 2. Four pictures of a quarter to a 32nd of the size each blur the one before, across and then down (`pfx_gauss_5_p`). Then each is
+  added to the next larger one, times 3, and 0.3 of the sum, divided by 1 + 3 + 9 + 27, is added to the picture.
 
-`src/game/TitleSceneView.*` draws it this way (`capgras --ending d` or `e`), with these differences: one lit pass with four samples
-a pixel instead of a G-buffer, a mirrored second view instead of screen space reflections, an EV of 0, the level's flower lifted by 100
-metres in place of the effect's, and no bloom, automatic exposure or effects yet.
+`src/game/TitleSceneView.*` draws it this way (`capgras --ending d` or `e`), with the player's own copy of the settings and, for the bloom
+(`src/libtp/gx/KawaseBloomPass.*`), of the shaders. The differences: one lit pass with four samples a pixel instead of a G-buffer, a
+mirrored second view instead of screen space reflections, the level's flower lifted by 100 metres in place of the effect's, and no effects yet.
 
 ## 8. Not settled
 
 - What moves in the picture. Nothing in the code read here moves a mesh; the water and the flower may move in their materials, and the
   effect was not read.
 - Record type 8's fields from +0x30 on, and the lights' shadow bytes.
-- The title's exposure value, and whether the automatic exposure runs.
+- Whether the player's gamma is 1 when nothing was set (inferred).
