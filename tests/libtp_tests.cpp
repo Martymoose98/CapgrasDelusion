@@ -44,6 +44,7 @@
 #include "libtp/fwk/ActorManager.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/gx/MaterialInstance.h"
+#include "libtp/gx/MeshAsset.h"
 #include "libtp/gx/MeshHead.h"
 #include "libtp/gx/PassProgram.h"
 #include "libtp/gx/SceneExposure.h"
@@ -379,6 +380,70 @@ static void TestMaterial(void)
 
     Image[kMaterial] = 1; // another type
     CHECK(Asset.FindObject<tp::gx::tpGxMaterialInstanceV2>() == nullptr);
+}
+
+/** @brief A model with two levels and two materials: which one a slot gets. */
+static void TestMeshAsset(void)
+{
+    static const uint32_t kFirst = tp::fnd::HashText("a");
+    static const uint32_t kSecond = tp::fnd::HashText("b");
+    uint32_t Image[] = {
+        0x4E4F5842, 3, 0x38FB29F0, 8, 12, 0x00000061, 0x00000062, // BXON; the type name at [5] and the text behind it serve as names
+        1, 12, 0, 0, 4,                                           // 7: one object, no references; 11: its pointer
+        0x8DDAB24E, 0x3DCCCCCD, 2, 0, 2, 0,                       // 12: the model, not drawn below a tenth of the screen
+        kFirst, 0, 0, 0, 0, 0,                                    // 18: the first level, without a slot
+        kFirst, 0, 0, 0x3F000000, 1, 0,                           // 24: the second, from a half on
+        kFirst, 0, kSecond, 0,                                    // 30: its slot "a" has the material "b"
+        kFirst, 0, kSecond, 0,                                    // 34: the material "a", in the PACK "b"
+        kSecond, 0, kFirst, 0,                                    // 38: and the other way round
+    };
+
+    static constexpr size_t kFirstText = 5;
+    static constexpr size_t kModel = 12;
+    static constexpr size_t kLevels = 18;
+    static constexpr size_t kSlot = 30;
+    static constexpr size_t kMaterials = 34;
+    const auto Point = [&Image](size_t From, size_t To)
+    { Image[From] = static_cast<uint32_t>((static_cast<int64_t>(To) - static_cast<int64_t>(From)) * 4); };
+    Point(4, 7);
+    Point(8, 11);
+    Point(11, kModel);
+    Point(kModel + 3, kLevels);
+    Point(kModel + 5, kMaterials);
+    Point(kLevels + 1, kFirstText);
+    Point(kLevels + 5, kSlot);
+    Point(kLevels + 7, kFirstText);
+    Point(kLevels + 11, kSlot);
+    Point(kSlot + 1, kFirstText);
+    Point(kSlot + 3, kFirstText + 1);
+    Point(kMaterials + 1, kFirstText);
+    Point(kMaterials + 3, kFirstText + 1);
+    Point(kMaterials + 5, kFirstText + 1);
+    Point(kMaterials + 7, kFirstText);
+
+    tp::res::ResXonAssetParam Asset;
+    Asset.SetHeader(tp::fnd::HashTextPtr("a.xap"), { reinterpret_cast<const uint8_t*>(Image), sizeof(Image) });
+    const auto* Model = Asset.FindObject<tp::gx::tpGxMeshAssetV2>();
+
+    CHECK(Model != nullptr);
+
+    if (Model != nullptr)
+    {
+        const auto IsIn = [Model](uint32_t Level, const char* SlotName, const char* PackName)
+        {
+            const tp::gx::tpGxMeshAssetV2::Material* Material = Model->FindMaterial(Level, SlotName);
+
+            return Material != nullptr && strcmp(Material->m_PackName.m_Text.Get(), PackName) == 0;
+        };
+
+        CHECK(Model->GetLevels().size() == 2 && Model->GetLevels()[1].m_ScreenSize == 0.5f);
+        CHECK(IsIn(1, "a", "a")); // through the material "b"
+        CHECK(IsIn(0, "a", "b")); // this level has no slot, so it is the first material
+        CHECK(IsIn(1, "c", "b") && Model->FindMaterial(2, "a") == nullptr);
+    }
+
+    Point(kSlot + 1, 1000); // a name outside the file
+    CHECK(Asset.FindObject<tp::gx::tpGxMeshAssetV2>() == nullptr);
 }
 
 /** @brief The inverse of a projection, by going there and back; and the scene's constants as the shaders have them. */
@@ -2080,6 +2145,18 @@ static void TestPartGroups(void)
     CHECK(IsSwitched("base_pg001_shadow", true, false, true));
     CHECK(IsSwitched("base_pg002", false, true, true)); // another group
     CHECK(IsSwitched("base", false, true, true));
+
+    // A part that stands in for others in the shadow maps, a mesh that casts none, and a group that is switched.
+    const auto Is = [](const PartVisibility& Part, bool IsShown, bool CastsShadow)
+    { return Part.m_bShown == IsShown && Part.m_bCastsShadow == CastsShadow; };
+
+    BgManager::StaticMesh Mesh;
+    CHECK(Is(Mesh.GetPart("base"), true, false) && Is(Mesh.GetPart("shadow"), false, false));
+    Mesh.m_bCastsShadow = true;
+    CHECK(Is(Mesh.GetPart("base"), true, true) && Is(Mesh.GetPart("shadow"), false, true));
+    Mesh.m_Switches = { { 1, false } };
+    CHECK(Is(Mesh.GetPart("base_pg001s"), false, true) && Is(Mesh.GetPart("base_pg001"), false, false));
+    CHECK(Is(BgManager::InstancedMesh::GetPart("shadow"), true, true) && Is(BgManager::InstancedMesh::GetPart("a_shadow"), false, true));
 }
 
 static bool IsWithin(float Value, float Expected, float Tolerance = 0.0001f)
@@ -4207,6 +4284,7 @@ int main(void)
     TestTexHead();
     TestMeshHead();
     TestMaterial();
+    TestMeshAsset();
     TestPassProgram();
     TestProjection();
     TestSceneConstants();

@@ -74,6 +74,9 @@ public:
     /** @brief Which of its parts are seen, by the names of their nodes. In 0x1406DC950 (read). */
     void SetPartVisibility(const std::function<PartVisibility(const char* PartName)>& Choose);
 
+    /** @brief Only the first Count of its places cast a shadow; at the start all do. In 0x14086AFE0 (read), one place at a time. */
+    void SetShadowPlaces(uint32_t Count) noexcept { m_ShadowPlaceCount = Count; }
+
     /** @brief The parts that take part in the pass. 0x140907690 for one place, 0x140906EA0 for many (read). */
     void Draw(rhi::CommandList& Commands, const MeshPassContext& Context) const;
 
@@ -147,6 +150,7 @@ private:
     const ResMesh* m_pMesh = nullptr;
     Kind m_Kind = Kind::Fixed;
     uint32_t m_InstanceCount = 1;
+    uint32_t m_ShadowPlaceCount = 1; // of them those that cast a shadow
     K_MATH::BoundingBox m_WorldBox;
     K_MATH::CVector m_Place;
     MeshTraits m_Traits;

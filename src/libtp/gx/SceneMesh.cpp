@@ -9,6 +9,7 @@
 
 #include "capgras/Log.h"
 #include "libtp/gx/GxCentral.h"
+#include "libtp/gx/MeshAsset.h"
 #include "libtp/gx/ResTexture.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/rs/SystemBuffers.h"
@@ -36,40 +37,6 @@ struct InstanceTransform
 };
 
 static_assert(sizeof(InstanceTransform) == 96);
-
-/** @brief The mesh among a PACK's files; of several the first, which is the most detailed (docs/formats/levels.md). */
-static const ResMesh* FindMesh(const res::ResourcePack& Pack)
-{
-    for (const std::unique_ptr<res::Resource>& File : Pack.GetResources())
-    {
-        const auto* Mesh = dynamic_cast<const ResMesh*>(File.get());
-
-        if (Mesh != nullptr && Mesh->GetMeshHead() != nullptr && strstr(Mesh->GetName(), ".lod") == nullptr)
-        {
-            return Mesh;
-        }
-    }
-
-    return nullptr;
-}
-
-/** @brief The material PACK for a slot: the slot has its name without the folder and "mtl_". */
-static const IAssetMaterialV2* FindMaterial(const res::ResourcePack& MeshPack, const char* SlotName)
-{
-    const std::string Wanted = std::string("mtl_") + SlotName;
-
-    for (const res::ResourcePack::Depend& Needed : MeshPack.GetDepends())
-    {
-        const std::string Name = Needed.m_Name.GetText();
-
-        if (Needed.m_Pack && _stricmp(Name.substr(Name.rfind('/') + 1).c_str(), Wanted.c_str()) == 0)
-        {
-            return Needed.m_Pack->GetAsset<AssetMaterialInstanceV2>();
-        }
-    }
-
-    return nullptr;
-}
 
 template <typename T>
 static rhi::RefPtr<rhi::ConstantBufferView> CreateConstants(rhi::Device& Device, const T* Values, uint32_t Size)
@@ -148,6 +115,7 @@ void SceneMesh::SetPartVisibility(const std::function<PartVisibility(const char*
 bool SceneMesh::CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix> Worlds)
 {
     m_InstanceCount = static_cast<uint32_t>(Worlds.size());
+    m_ShadowPlaceCount = m_InstanceCount;
     SetBox(Worlds);
 
     if (m_Kind == Kind::Placed)
@@ -329,11 +297,18 @@ bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPac
     static constexpr VariantOverride kInstancing[] = { { "TPSVAR_ENABLE_INSTANCING", 1 } };
     static constexpr VariantOverride kLightmap[] = { { "TPSVAR_ENABLE_LIGHTMAP", 1 } }; // in 0x140046390
 
-    m_pMesh = FindMesh(MeshPack);
+    static constexpr uint32_t kFinestLevel = 0;
+
+    const auto* Asset = MeshPack.GetAsset<AssetMeshV2>();
+    m_pMesh = Asset != nullptr ? Asset->GetMesh(kFinestLevel) : nullptr;
     m_Kind = MeshKind;
 
-    if (m_pMesh == nullptr || Worlds.empty() || (Lightmap != nullptr && !CreateLightmapUvs(Device, *Lightmap)) ||
-        !CreateWorld(Device, Worlds) || !CreateBones(Device))
+    if (m_pMesh == nullptr || m_pMesh->GetMeshHead() == nullptr || Worlds.empty())
+    {
+        return false;
+    }
+
+    if ((Lightmap != nullptr && !CreateLightmapUvs(Device, *Lightmap)) || !CreateWorld(Device, Worlds) || !CreateBones(Device))
     {
         return false;
     }
@@ -342,7 +317,7 @@ bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPac
 
     for (const tpGxMeshHead::MaterialSlot& Slot : Head.GetMaterials())
     {
-        const IAssetMaterialV2* Material = FindMaterial(MeshPack, Slot.m_Name.Get());
+        const IAssetMaterialV2* Material = Asset->FindMaterial(kFinestLevel, Slot.m_Name.Get());
         m_Materials.push_back(Material != nullptr ? CreateParameters(Device, *Material) : MaterialParameters());
 
         if (Material == nullptr)
@@ -499,6 +474,13 @@ void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context)
         return rhi::RefPtr<rhi::ConstantBufferView>::Adopt(const_cast<rhi::ConstantBufferView*>(View));
     };
 
+    const uint32_t PlaceCount = Context.m_bIsShadowMap ? m_ShadowPlaceCount : m_InstanceCount;
+
+    if (PlaceCount == 0)
+    {
+        return;
+    }
+
     for (const Part& One : m_Parts)
     {
         const PassMaterial* Material = One.m_Passes[Context.m_Pass];
@@ -555,7 +537,7 @@ void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context)
         }
 
         Commands.SetIndexBuffer(*One.m_pShape->m_Indices);
-        Commands.DrawIndexed(One.m_IndexCount, One.m_FirstIndex, 0, m_InstanceCount);
+        Commands.DrawIndexed(One.m_IndexCount, One.m_FirstIndex, 0, PlaceCount);
     }
 }
 

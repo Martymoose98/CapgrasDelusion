@@ -65,16 +65,29 @@ void ApplyPartGroup(const char* PartName, uint32_t Group, bool Shows, PartVisibi
     }
 }
 
+/** @brief A part whose name has Mark in it stands in for others in the shadow maps, and the camera does not see it. */
+static PartVisibility GetPartByName(const char* PartName, const char* Mark)
+{
+    return { strstr(PartName, Mark) == nullptr, true };
+}
+
 PartVisibility BgManager::StaticMesh::GetPart(const char* PartName) const
 {
-    PartVisibility Part;
+    PartVisibility Part = GetPartByName(PartName, "shadow");
 
     for (const GroupSwitch& Switch : m_Switches)
     {
         ApplyPartGroup(PartName, Switch.m_Group, Switch.m_bShows, Part);
     }
 
+    Part.m_bCastsShadow = Part.m_bCastsShadow && m_bCastsShadow;
+
     return Part;
+}
+
+PartVisibility BgManager::InstancedMesh::GetPart(const char* PartName)
+{
+    return GetPartByName(PartName, "_shadow");
 }
 
 float BgManager::StaticMesh::GetCameraFade(const CVector& Camera) const noexcept
@@ -431,7 +444,7 @@ void BgManager::AddInstance(const LevelStaticMesh& Record)
 
     if (Mesh.m_Instances.size() < InstancedMesh::kMaxInstances)
     {
-        Mesh.m_Instances.push_back({ MakeTransform(Record.m_Position, Record.m_Rotation, Record.m_Scale), Record.m_Unknown66 });
+        Mesh.m_Instances.push_back({ MakeTransform(Record.m_Position, Record.m_Rotation, Record.m_Scale), Record.m_bCastsShadow != 0 });
     }
 }
 
@@ -444,7 +457,7 @@ void BgManager::AddStaticMesh(const LevelStaticMesh& Record)
     Mesh->m_Rotation = Record.m_Rotation;
     Mesh->m_Scale = Record.m_Scale;
     Mesh->m_World = MakeTransform(Record.m_Position, Record.m_Rotation, Record.m_Scale);
-    Mesh->m_Unknown66 = Record.m_Unknown66;
+    Mesh->m_bCastsShadow = Record.m_bCastsShadow != 0;
     Mesh->m_bFades_maybe = Record.m_bFades_maybe != 0;
     Mesh->m_bCameraFade = Record.m_bCameraFade != 0;
     Mesh->m_CameraFade = Record.m_CameraFade;

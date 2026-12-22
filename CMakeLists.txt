@@ -143,6 +143,8 @@ add_library(libtp STATIC
     src/libtp/gx/MaterialInstance.h
     src/libtp/gx/MaterialPipeline.cpp
     src/libtp/gx/MaterialPipeline.h
+    src/libtp/gx/MeshAsset.cpp
+    src/libtp/gx/MeshAsset.h
     src/libtp/gx/MeshHead.cpp
     src/libtp/gx/MeshHead.h
     src/libtp/gx/PartVisibility.h

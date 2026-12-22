@@ -84,7 +84,7 @@ lengths.
 ```
 6  rectangle light    +08 position  +14 quaternion  +24 width  +28 1  +2C height  +30 colour rgba  +40 intensity
 8  mesh               +08 position  +14 quaternion  +24 scale  +28 PACK name  +30 unknown, not used  +44 three floats, unknown
-                      +50 fades: near, far, offset in y, half height  +60 unknown  +64 kind  +65 unknown  +66 unknown, given to the mesh
+                      +50 fades: near, far, offset in y, half height  +60 unknown  +64 kind  +65 unknown  +66 casts a shadow
                       +67 fades, how is not known  +68 fades by +50
 10 point light        +08 position  +14 not used  +24 range  +28 colour  +38 intensity  +3C shadow (0 everywhere)  +3D bounced light only
 11 spot light         title_scene.md, section 3.1
@@ -123,6 +123,11 @@ exception; what it means for the light is inferred):
 | 0 | 34 | no | probes only |
 
 Retail only asks whether it is 1, and does not keep it (0x1400F30D0, read): 0, 2 and 3 are placed and drawn alike.
+
+**What casts a shadow:** a mesh whose byte +66 is set, and no other (0x1400F19B0 and 0x1400498C0 for a mesh of its own, 0x14061E3F0 and
+0x14086AFE0 for each place of one of many, read). In `a_center_village_01` that is 474 of 4,242 records, in `a_desert_town_01` 4 of 34
+(measured). A part whose name has `shadow` in it, or `_shadow` for one of many, is not seen by the camera and only casts one (0x1406DC620,
+0x14061CA20, read): the towns have simple stand-ins of that kind for whole rows of houses.
 
 **A mesh that fades** (kind of fade +68) is there from the far distance on and gone at the near one, in between in a straight line; the
 camera counts only when it is within the half height of the mesh's middle (0x1400EF720, read).
@@ -179,6 +184,6 @@ material.
 
 ## 4. Not settled
 
-- The mesh's fields +44 and +66.
+- The mesh's fields +44.
 - 1,105 entries of the `.uvlmap` files name no mesh of their level; 97 of them have the id of a moved gimmick.
 - Where the game waits for the meshes: `CGameTask` was not seen asking for them.
