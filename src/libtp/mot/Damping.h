@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
+#include <type_traits>
 
 #include "libtp/math/KMath.h"
 
@@ -15,10 +17,12 @@ inline float GetDistance(const K_MATH::CVector& Way) noexcept { return sqrtf(Way
 
 /**
  * @brief A value that goes a share of the way to its goal in each step, not less than m_MinStep and not more than m_MaxStep. Class name
- * from RTTI: CDampNo<K_MATH::CVector> (vtable 0x140AE36B0, step 0x140044950, read) and CDampNo<float> (0x140AE1BF8). Retail strings them on
- * lists that step them all (0x1403FBF50); ours are stepped by whoever has them.
+ * from RTTI: CDampNo<K_MATH::CVector> (vtable 0x140AE36B0, step 0x140044950, read) and CDampNo<float> (0x140AE1BF8, step 0x14010FCB0, read).
+ * Retail strings them on lists that step them all (0x1403FBF50); ours are stepped by whoever has them.
+ * @tparam ByWay as CDampNo<math::Vec3> has it (0x140647AB0, read), which is the other vector's twin but for a slip: with a smallest or a
+ * largest step it multiplies the whole way by the step, not its direction. A short way takes longer, a long one goes too far.
  */
-template <typename T>
+template <typename T, bool ByWay = false>
 class CDampNo
 {
 public:
@@ -50,7 +54,15 @@ public:
         if (Distance > 0.0f)
         {
             const float Step = std::min(std::max(Share * Distance, m_MinStep * Frames), m_MaxStep * Frames);
-            m_Value = Step >= Distance ? m_Goal : m_Value + Way * (Step / Distance);
+
+            if constexpr (std::is_same_v<T, float>)
+            {
+                m_Value += Step >= Distance ? Way : copysignf(Step, Way);
+            }
+            else
+            {
+                m_Value = Step >= Distance ? m_Goal : m_Value + Way * (ByWay ? Step : Step / Distance);
+            }
         }
     }
 
@@ -59,6 +71,43 @@ public:
     float m_Rate = 0.0f;        // +0x30
     float m_MinStep = 0.0f;     // +0x34
     float m_MaxStep = kNoLimit; // +0x38
+};
+
+/** @brief The same for an angle, which goes the shorter way round. Class name from RTTI (vtable 0x140AE7D48, step 0x140136570, read). */
+class CDampRad
+{
+public:
+    /** @brief Frames of 1/60 s. */
+    void Step(float Frames) noexcept
+    {
+        if (m_Rate >= 1.0f)
+        {
+            m_Value = Wrap(m_Goal);
+            return;
+        }
+
+        const float Way = Wrap(m_Goal - m_Value);
+        const float Share = std::min(Frames * m_Rate, 1.0f);
+        const float Step = std::min(std::max(Share * fabsf(Way), m_MinStep * Frames), m_MaxStep * Frames);
+        m_Value = Wrap(m_Value + copysignf(std::min(Step, fabsf(Way)), Way));
+    }
+
+    float m_Value = 0.0f; // +0x10, from -pi to pi
+    float m_Goal = 0.0f;  // +0x18
+    float m_Rate = 0.0f;
+    float m_MinStep = 0.0f;
+    float m_MaxStep = CDampNo<float>::kNoLimit;
+
+private:
+    static float Wrap(float Angle) noexcept
+    {
+        static constexpr float kPi = std::numbers::pi_v<float>;
+        static constexpr float kTurn = 2.0f * kPi;
+
+        const float Rest = fmodf(Angle, kTurn);
+
+        return Rest > kPi ? Rest - kTurn : Rest < -kPi ? Rest + kTurn : Rest;
+    }
 };
 
 /** @brief A value on its way to another at an even speed. Class name from RTTI (vtable 0x140AF4D80, step 0x14004B9B0, read). */
@@ -102,53 +151,41 @@ public:
     T m_Goal = {};           // +0x24
 };
 
-/** @brief The same, but slowly at both ends, along an arc tangent. Class name from RTTI (vtable 0x140AE1C08, step 0x14010FBD0, read). */
+/**
+ * @brief A value on its way to another in a given time, slowly at both ends: along an arcus tangent. Class name from RTTI, there for float
+ * (step 0x14010FBD0) and math::Vec3 (0x140647980); both read.
+ */
 template <typename T>
 class CAtanNoSec
 {
 public:
-    /** @param Sharpness from 0 for an even speed to 1. Inlined in 0x140125C10 (read). */
-    void Start(const T& From, const T& Goal, float Seconds, float Sharpness) noexcept
-    {
-        static constexpr float kSharpest = 16.0f; // 0x140ABDC40
-        static constexpr float kEvenest = 0.01f;  // 0x140D4F030
-
-        m_Start = Seconds > 0.0f ? From : Goal;
-        m_Goal = Goal;
-        m_Value = m_Start;
-        m_Time = 0.0f;
-        m_Duration = std::max(Seconds, 0.0f);
-        m_Sharpness = std::clamp(Sharpness * kSharpest, kEvenest, kSharpest);
-    }
-
     void Step(float Seconds) noexcept
     {
-        static constexpr float kMiddle = 0.5f;
-
         if (m_Time >= m_Duration)
         {
             return;
         }
 
-        m_Time = std::min(m_Time + Seconds, m_Duration);
+        m_Time += Seconds;
 
         if (m_Time >= m_Duration)
         {
+            m_Time = m_Duration;
             m_Value = m_Goal;
             return;
         }
 
-        const float End = atanf(m_Sharpness * kMiddle);
-        const float Share = (atanf((m_Time / m_Duration - kMiddle) * m_Sharpness) + End) * (kMiddle / End);
-        m_Value = (m_Goal - m_Start) * Share + m_Start;
+        const float Half = atanf(m_Bend * 0.5f);
+        const float Part = (atanf((m_Time / m_Duration - 0.5f) * m_Bend) + Half) * (0.5f / Half);
+        m_Value = (m_Goal - m_Start) * Part + m_Start;
     }
 
-    T m_Value = {};           // +0x10
-    float m_Time = 0.0f;      // +0x18
-    float m_Duration = 0.0f;  // +0x1C
-    T m_Start = {};           // +0x20
-    T m_Goal = {};            // +0x24
-    float m_Sharpness = 1.0f; // +0x28
+    T m_Value = {};
+    T m_Start = {};
+    T m_Goal = {};
+    float m_Time = 0.0f;
+    float m_Duration = 0.0f;
+    float m_Bend = 0.0f; // the steeper in the middle the larger
 };
 
 } // namespace tp::mot

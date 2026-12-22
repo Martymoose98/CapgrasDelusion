@@ -79,8 +79,8 @@ public:
     void Update(float Seconds, const tp::K_MATH::CMatrix& Head, bool IsMoving) noexcept;
 
     /** @brief The angles now: to the left, and down. */
-    float GetYaw(void) const noexcept { return m_Yaw.GetValue(); }
-    float GetPitch(void) const noexcept { return m_Pitch.GetValue(); }
+    float GetYaw(void) const noexcept { return m_Yaw.Get(); }
+    float GetPitch(void) const noexcept { return m_Pitch.Get(); }
     Target GetTarget(void) const noexcept { return m_Target; }
 
     /** @brief Whether the head is not straight ahead. */
@@ -99,28 +99,28 @@ private:
     std::optional<tp::K_MATH::CVector> FindTargetPlace(void) const;
     void Look(Target At, const CActor::Handle& Actor, const tp::K_MATH::CVector& Place, float Distance) noexcept;
 
-    /** @brief Whether something of a kind may be looked at from there. 0x140623540 (read). IsCurrent: what is looked at already may go a little
-     * further away. */
+    /** @brief Whether something of a kind may be looked at from there. 0x140623540 (read). IsCurrent: what is looked at already may go a
+     * little further away. */
     bool CanSee(Target At, const tp::K_MATH::CVector& Place, const tp::K_MATH::CMatrix& Head, float Distance, bool IsCurrent) const;
 
     /** @brief The nearest of a kind, and then that is looked at. 0x140621E90 (read). */
     bool LookAtActor(Target At, uint32_t Kinds, const CActor& Self, const tp::K_MATH::CMatrix& Head);
     bool LookAtPoint(const tp::K_MATH::CMatrix& Head);
 
-    const NeckSpec* m_pSpec = nullptr;                    // +0x00
-    lerp_parameter m_Yaw;                                 // +0x10
-    lerp_parameter m_Pitch;                               // +0xB0
-    Target m_Target = Target::None;                       // +0x154
-    CActor::Handle m_Actor;                               // +0x158
-    tp::K_MATH::CVector m_Place;                          // +0x160
-    float m_Distance = 0.0f;                              // +0x170, of a point with one of its own
-    std::vector<Point> m_Points;                          // +0x178
-    Target m_Next = Target::Enemy;                        // +0xFB0, what is searched for next
-    float m_SearchTime = 0.0f;                            // +0xFE0, until then nothing is
-    std::array<bool, 2> m_bIsActive = { true, true };     // +0xFE8
-    float m_Speed = 1.0f;                                 // +0xFEC
-    std::optional<tp::K_MATH::CVector> m_ForcedPoint;     // +0xFF2
-    lerp_parameter m_YawRate;                             // +0x10A0: the rate itself grows slowly
+    const NeckSpec* m_pSpec = nullptr;                // +0x00
+    lerp_parameter<float> m_Yaw;                      // +0x10
+    lerp_parameter<float> m_Pitch;                    // +0xB0
+    Target m_Target = Target::None;                   // +0x154
+    CActor::Handle m_Actor;                           // +0x158
+    tp::K_MATH::CVector m_Place;                      // +0x160
+    float m_Distance = 0.0f;                          // +0x170, of a point with one of its own
+    std::vector<Point> m_Points;                      // +0x178
+    Target m_Next = Target::Enemy;                    // +0xFB0, what is searched for next
+    float m_SearchTime = 0.0f;                        // +0xFE0, until then nothing is
+    std::array<bool, 2> m_bIsActive = { true, true }; // +0xFE8
+    float m_Speed = 1.0f;                             // +0xFEC
+    std::optional<tp::K_MATH::CVector> m_ForcedPoint; // +0xFF2
+    lerp_parameter<float> m_YawRate;                  // +0x10A0: the rate itself grows slowly
 };
 
 } // namespace snow

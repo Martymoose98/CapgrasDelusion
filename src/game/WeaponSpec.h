@@ -29,19 +29,19 @@ struct WeaponSpec
         float m_Place[3];
     };
 
-    tp::xon::hash_utf8_ptr m_Name;       // "sword010"
-    uint8_t m_Unknown00[8];              //
-    tp::fnd::RelPtr<char> m_Title;       // +0x08, in Japanese
-    tp::fnd::RelPtr<char> m_Model;       // +0x0C, "sword010"; the last digit gives way to the weapon's level
-    int32_t m_Number;                    // +0x10, by which the save knows it
-    uint8_t m_Unknown14[64];             //
-    Offset m_OnBack;                     // +0x54, of all players but the first Nier
-    Offset m_OnBoysBack;                 // +0x60
-    Offset m_InHand;                     // +0x6C
-    Offset m_InBoysHand;                 // +0x78
-    uint8_t m_Unknown84[232];            // for each level, how it fights
-    WeaponKind m_Kind;                   // +0x16C
-    uint8_t m_Unknown16D[7];             //
+    tp::xon::hash_utf8_ptr m_Name; // "sword010"
+    uint8_t m_Unknown00[8];        //
+    tp::fnd::RelPtr<char> m_Title; // +0x08, in Japanese
+    tp::fnd::RelPtr<char> m_Model; // +0x0C, "sword010"; the last digit gives way to the weapon's level
+    int32_t m_Number;              // +0x10, by which the save knows it
+    uint8_t m_Unknown14[64];       //
+    Offset m_OnBack;               // +0x54, of all players but the first Nier
+    Offset m_OnBoysBack;           // +0x60
+    Offset m_InHand;               // +0x6C
+    Offset m_InBoysHand;           // +0x78
+    uint8_t m_Unknown84[232];      // for each level, how it fights
+    WeaponKind m_Kind;             // +0x16C
+    uint8_t m_Unknown16D[7];       //
 };
 
 static_assert(offsetof(WeaponSpec, m_Number) == 0x18 && offsetof(WeaponSpec, m_OnBack) == 0x5C);

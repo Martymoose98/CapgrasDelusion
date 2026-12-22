@@ -21,3 +21,6 @@ bool TakeTextRow(std::string_view& Rest, TextRow& Row);
 
 /** @brief The next column of a row, taken off Columns. */
 std::string_view TakeTextColumn(std::string_view& Columns);
+
+/** @brief How many characters a text has, which is UTF-8. */
+size_t CountCharacters(std::string_view Text) noexcept;

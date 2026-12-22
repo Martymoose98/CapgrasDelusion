@@ -311,7 +311,7 @@ static void SetSpeedDirection(ActionCommandExecutorBase& Executor, const ActionC
 
 static void ForceMove(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
-    GetActor(Executor).GetController().m_Setting = static_cast<MoveSetting>(Command.As<command::ForceMoveType>().m_MoveType);
+    GetActor(Executor).SetMoveSetting(static_cast<MoveSetting>(Command.As<command::ForceMoveType>().m_MoveType));
 }
 
 static void RaiseFlag(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
@@ -319,9 +319,9 @@ static void RaiseFlag(ActionCommandExecutorBase& Executor, const ActionCommand& 
     using Flags = command::RaiseFlag;
 
     ActorActionBody& Actor = GetActor(Executor);
-    const uint8_t Flag = Command.As<Flags>().m_Flag;
+    const Flags& Raised = Command.As<Flags>();
 
-    switch (Flag)
+    switch (Raised.m_Flag)
     {
     case Flags::Flag_StopRise:
         Actor.SetRiseSpeed(0.0f);
@@ -337,23 +337,49 @@ static void RaiseFlag(ActionCommandExecutorBase& Executor, const ActionCommand& 
 
     case Flags::Flag_Draws:
     case Flags::Flag_PutsAway:
-        Actor.SetWeaponAfterAction(Flag == Flags::Flag_Draws);
+        Actor.SetWeaponAfterAction(Raised.m_Flag == Flags::Flag_Draws);
         break;
 
     case Flags::Flag_WeaponInHand:
     case Flags::Flag_WeaponAway:
-        Actor.SetWeaponInHand(Flag == Flags::Flag_WeaponInHand);
+        Actor.SetWeaponInHand(Raised.m_Flag == Flags::Flag_WeaponInHand);
         Actor.SetWeaponAfterAction(std::nullopt);
         break;
 
     case Flags::Flag_MoveWeapon:
-        Actor.MoveWeapon(Command.As<Flags>().m_Value);
+        Actor.MoveWeapon(Raised.m_Number);
+        break;
+
+    case Flags::Flag_NoDash:
+        Actor.GetController().StopDash(Raised.m_Value == 0);
+        break;
+
+    case Flags::Flag_DashMayBegin:
+        Actor.GetController().m_bDashMayBegin = true;
+        break;
+
+    case Flags::Flag_MayLean:
+        Actor.SetMayLean(true);
+        break;
+
+    case Flags::Flag_MayNotLean:
+        Actor.SetMayLean(false);
+
+        if (Raised.m_Value != 0)
+        {
+            Actor.StandUpright(true);
+        }
+
+        break;
+
+    case Flags::Flag_Upright:
+        Actor.StandUpright(Raised.m_Value != 0);
         break;
 
     default:
-        Actor.SetFlag(Flag, true);
+        Actor.RaiseFlag(Raised);
 
-        if (Flag >= Flags::kPlainFlags)
+        if (Raised.m_Flag >= Flags::kPlainFlags)
         {
             capgras::NotBuilt(0x14069AAB0, "most of the flags that actions raise");
         }

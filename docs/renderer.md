@@ -1,6 +1,6 @@
 # NieR Replicant ver.1.22474487139 - the renderer (libtp `tp::rhi` + `tp::rs`)
 
-Read from the PC version's code on 2026-12-21. Nothing was run.
+Read from the PC version's code from 2026-12-21 on. The game itself was not run; section 11 measures our program.
 How sure each claim is, the exe the addresses belong to and the naming rules: [README](../README.md#how-to-read-the-notes).
 
 Tools (in `tools/`):
@@ -491,11 +491,13 @@ In C++: `src/libtp/rs/DynamicResolution.*`, `src/libtp/gx/DepthUpsamplePass.*`, 
 ---
 
 - **The lamps** (read: 0x1408b84b0 from 0x1408b9330 on, the shader `rs_tile_based_deferred_c`, whose reflection names every field). A lamp
-  is 88 bytes: place and "is it a spot", a sphere for the culling, colour to the power of 2.2 times the intensity (not exposed: the
-  shader's last step multiplies the sum of all lamps by `gExposureNormalizeFactor`; only the range follows the exposure), range with 1 /
-  range and 1 / range squared, direction, cosine of half the outer angle and one over the difference of the two cosines. The sphere round
-  a cone of half angle a and range r: up to 45 degrees at r / (2 cos a) with that radius, else at r cos a with r sin a (0x1408940b0). The
-  light is added to what the third target of the G-buffer holds, which is the light that surfaces give off themselves.
+  is 88 bytes: place and "is it a spot", a sphere for the culling, colour to the power of 2.2 times the intensity (not exposed: the shader's
+  last step multiplies the sum of all lamps by `gExposureNormalizeFactor`; only the range follows the exposure), range with 1 / range and 1
+  / range squared, direction, cosine of half the outer angle and one over the difference of the two cosines. The sphere round a cone of half
+  angle a and range r: up to 45 degrees at r / (2 cos a) with that radius, else at r cos a with r sin a (0x1408940b0). The light is added to
+  what the third target of the G-buffer holds, which is the light that surfaces give off themselves. A lamp of an effect is of another kind:
+  without +0x28 it reaches as far as its range says and falls off with a number of its own, 4, and with +0x2C it looks the same at every
+  exposure (0x140893420).
 - **The sun and the sky** (read: `PassLighting` 0x1408ba550, 0x1408bb880, 0x1408bae20). One triangle over the picture is added to the light
   that the lamps gave, only where something was drawn (it lies at the far plane, the depth test is "greater"). Which of the 128 shaders
   `rs_df_lighting_p.%d` runs is a sum: 1 added to the target instead of reading the G-buffer's light (always, 0x1407eb1c0), 2 the sky's light
@@ -599,9 +601,10 @@ Behind the lighting, onto the lit picture, in this order (read):
 
 In C++: `src/libtp/rs/PassMaterialEffects.*`, `src/libtp/gx/PassBindings.*`.
 
-**The particles** come last. PassEffectParticle 0x1408a67f0 draws meshes among them, then the sprites of the whole frame from one vertex buffer, in
-runs with the same shader, blend, depth test and texture (0x14081f5d0). PassEffectDistortion 0x1408c1960 does the same with the sprites that bend a
-copy of the picture. Who gets into the buffer, and in which order: [effects.md](formats/effects.md), section 8. In C++:
+**The particles** come last, behind the depth of field, the distorting and the transparent meshes (the order of `CreatePasses`, measured).
+PassEffectParticle 0x1408a67f0 draws meshes among them, then the sprites of the whole frame from one vertex buffer, in runs with the same
+shader, blend, depth test and texture (0x14081f5d0). PassEffectDistortion 0x1408c1960 does the same with the sprites that bend a copy of the
+picture. Who gets into the buffer, and in which order: [effects.md](formats/effects.md), section 8. In C++:
 `src/libtp/rs/PassEffectParticle.*`, `src/libtp/effect_lib/EffectDrawList.*` and `EffectShaders.*`.
 
 ## 8. The way to the screen
@@ -677,7 +680,7 @@ records for areas (measured):
 Motion blur, lens blur, lens ghosts and the colours that drift apart at the edges (+292) are never on: nine functions of the game get hold of
 `GraphicsSettings`, and none writes their switches, which start at off (0x14003D060; read, and measured by a search for its address).
 The diffusion filter, the feedback blur, the glitch and the blur that runs away from a place (+164) follow numbers that the game's code sets in the object
-of the stage's surroundings (0x14035A120, read); who sets those is not read.
+of the stage's surroundings: section 9.9 has who sets them. Of these ours has the glitch only, and nobody who asks for it yet.
 
 ### 8.3 What runs with the settings as they come
 
@@ -839,7 +842,7 @@ The colour counts as it is stored: the game takes it to the power of 2.2 (0x1407
 
 `PassShadowVolumeTexture` 0x1408C9DC0 (read) is something else, in spite of the name: 80 x 45 x 32 cells from 0.1 m to 32.1 m, one shadow lookup each, a blur over
 5 x 5 x 5 cells, and 85 % of the last frame. It runs first in the frame, so with the shadow maps of the last one. The blur divides by 126 instead of 125.
-System hands it to the effects (0x1407E7BA9), which are not built; `PassVolumeFog` does not read it.
+System hands it to the effects (0x1407E7BA9), whose lit sprites read it; `PassVolumeFog` does not.
 
 In C++: `src/libtp/rs/PassSsao*`, `PassSSAOComposite.*`, `PassSsr*`, `PassFog.*`, `FogConstants.*`, `PassVolumeFog.*`, `PassShadowVolumeTexture.*`,
 `src/game/StageFogs.*`.
@@ -858,6 +861,61 @@ sharp at any distance.
 A stage gives the distance of the focus, the metres that are sharp round it, the ways to the complete blur, the width of the curve, the limit, the kind, and
 which sides count. `dof_setting.bxon` has 1,730 records like that, but nothing reads the file (measured).
 
+### 9.9 Blurs and faults that the game calls for
+
+Four effects do not come from a stage's record, and a fifth changes what comes from it. The game's code
+asks for them through one object, 0x14372A0D0, and never touches the renderer itself. It is reached by 85 calls and 37 writes, and all that ask for an
+effect are below (measured, by a search for its address; what each does is read).
+
+- 0x14035B290 moves its numbers on by a frame (`CGameTask`, `CTitleTask`). 0x14035A120 hands them to `GraphicsSettings`, from where 0x1407EDD40 takes
+  them to the settings of the chain. 0x14035B880 sets all of it back.
+- Byte +0 says whether the object is at work: `CGameTask` and `CTitleTask` set it and clear it, `CTaskMenu` clears it.
+
+| Effect | Settings of the chain | Function | What it takes |
+|---|---|---|---|
+| feedback blur, as `CameraBlur` | +244, flag +248 | 0x14035BB30 | seconds, strength, decay: it stays for the seconds, then loses the decay's part in every frame, until 0.005. Not while a cross-fade runs |
+| feedback blur, as cross-fade | the same | 0x14035BB70 | seconds, strength: falls to 0 in a straight line |
+| radial blur | place +144, numbers +152, +156, +160, flags +164, +165 | 0x14035C420 | a place in the world, A, B, seconds: A / 5 goes to +152, B to +160 and falls to 0 in a straight line, +156 is 1 |
+| | | 0x14035C3D0 | the same with a number for +156 |
+| | | 0x14035C570 | the same, A as it is, with flag +165 |
+| | | 0x14035C480 | a place on the screen, 0 to 1 |
+| | | 0x14035C000 | an angle: its sine and cosine are the place, and +165 is set |
+| | | 0x14035C5C0, 0x14035C660 | pixels of the screen |
+| | | 0x14035C4F0 | all numbers at once, and nothing falls |
+| diffusion filter | +476, +480, flag +484 | 0x14035BF80 | two numbers, and for each the seconds to rise, to stay and to fall; the first goes to +480, the second to +476 |
+| glitch | +440 to +468, flag +472 | 0x14035C0C0 | the name of a record in `glitch_param.bxon`, and the way there from the one before |
+| | | 0x14035BBC0 | the same file, for a moment, with some chance in the numbers |
+| less colour | saturation, +176 | 0x14035C370 | on or off, and what the stage's saturation is multiplied with |
+
+**Who calls them.** Classes from RTTI, the way up to them by calls and vtables (measured); the names of the Lua commands are those of the scripts' table.
+A bare address is a caller for which no class was found.
+
+| Who | Functions |
+|---|---|
+| events of the scripts, `ScriptEventItem` slot 1, in 0x140397930 | a list of effects with a time each, by kind (+72): 1 camera blur, 2 radial blur in the world or on the screen, 3 cross-fade, 4 radial blur by an angle, **5 diffusion filter, the only place that asks for it**. A second list sets the radial blur anew (0x14039975C), and a third one single numbers of both (0x14039B22E) |
+| Lua: `_SetRadialBlur` 0x140700C60, `_SetRadialBlurSnow` 0x140700DA0, `_SetCrossFade` 0x1406F87D0, `_SetGlitchFilter` 0x1406FB3F0 | one each |
+| commands of an action (docs/formats/actions.md): type 149 0x14067A5E0, types 150 and 151 (inferred from their order in 0x140696390) 0x14069C790 and 0x14069C960 | camera blur; radial blur in the world, with a number for +156 |
+| the same commands when they are over: `snow::command::CameraBlur::Work` 0x140553CC0, `RadialBlur::Work` 0x140553D90 (destructors) | set theirs to 0 |
+| the player, `snow::ActorPlayable`: hit (slot 171, 0x1406AC6B0) | glitch |
+| the player: messages (slot 180, 0x1406C4E60, 0x1406A8C90), slot 313 (0x1406C4430); 0x140629230, which `ActorPlayable` and `ActionMagicController` reach | radial blur |
+| slow time for the player, 0x14063FA30, from `CGameTask`'s frame (inferred from what it does with the clock) | radial blur, numbers +360 to +368 of the player's table, and camera blur, +372 to +380 |
+| slot 173 of `BlackLance`, `BlackGLance`, `BlackRoundBlade`, `ActorBlackHand`, `ActorBlackWall`, `ActorBlackZSlash`, `ActorBlackDrainLaser` and `ActorPlayable`, all by 0x1406A6D60; `ActorBlackWall` 0x14062B130; `CActorBomb` 0x140161B50 | radial blur |
+| enemies, radial blur in the world | `CActorBoarRide` 0x1400F6590, `CActorCasketBox` 0x1401A1930, `CStateDamageCrash_Human` 0x1401CC1B0 and for Hansel 0x1401DB5A0, `CStateAttackTumble_SVC` 0x1405DBFA0 |
+| enemies, radial blur in pixels (0x1403598E0) | the giants' `EarthSpike` 0x1401B2960 and `MeteorSwarm` 0x1401B3540, `DashStab_Hansel` 0x1401CF1E0, `Tackle_Goose` 0x1402729C0, `Attack_GMR` 0x1402CD6D0, `Attack_GMC` 0x1402D2870, `Roar_GMC` 0x1402D4590, and 0x14040CB20 |
+| the mermaid, both blurs | `Mermaid1Down` 0x1405E5440, `Mermaid1TentacleStomp` 0x1405EDA50, `Mermaid2Down` 0x1405F8430, `Mermaid2Stomp` 0x1405FAC40, `Mermaid2VoiceBeam` 0x1405FF1F0, `MermaidTentacleAtkVertical` 0x140615600; radial only `Mermaid1VoiceBeam` 0x1405E74A0; camera only `MermaidNeedleExplosion` 0x140634D40, `MermaidNeedleFall` 0x140635920 |
+| `StateActionStartCA` 0x1405860D0, `StateDataHookWarp` 0x1405C45E0 | both blurs |
+| `StateActionStartCA` 0x1405832C0, `CActorCADummy` 0x14036CC70, both by 0x14036C9A0 | radial blur in pixels |
+| `CActorHasScript` slot 2, 0x14011A440: messages (inferred) | both blurs |
+| `BattleScCrisisWidgetN` and `D`, 0x1404447B0: little life is left (inferred from the name) | less colour, and camera blur (0x140444F30) |
+
+- In a menu (byte +1, which `SystemHomeRootSequence`, `SystemShortRootSequence`, `OptionMenuRootSequence`, `LargeMapRootSequence`,
+  `QuickMagicEditSequence` and `KaineTutorialSequence` set) the glitch has upper limits, +1208 to +1224, which the Lua
+  commands `_SetInMenuGlitch...PowerMax` set (0x1406FC3D0 to 0x1406FC490).
+- +1229 and +1230 are the options for the dark corners and the mirrored light: with one at 0 a stage's settings do not count (0x14035ACDD, 0x14035AD71).
+  0x1403B3E30 and the option menu (0x140494D20) set them, and +1228, which 0x14035A120 does not read.
+- **The motion blur is asked for and never drawn.** The action command of type 152 (0x14067C5B0) calls 0x14035C380, and 0x14035B290 lets the number
+  fade, but 0x14035A120 does not hand it on, and nobody else reads the object (read; measured by the same search).
+
 ---
 
 ## 10. Retail's own faults, kept
@@ -874,6 +932,8 @@ Ours does the same, so that the pictures are the same. When options are built, t
 | `PassSsrCompute`, section 9.1 | every second ray ends on the pixel where it starts | always; the blur hides it |
 | the fogs' switches, section 9.3 | are read by nobody | a stage that switches its fog off |
 | the colour filter's switch | on the way to the renderer another byte takes its place (0x14036A843), which is 1 for every stage and 0 only without one (0x140366B62): the filter is on in every stage | records that have numbers and the switch off |
+| the motion blur, section 9.9 | actions ask for it, and the number goes nowhere | actions with command 152 |
+| `LumaPass`, section 8.4 | copies the brightness and reads it back at once (0x1408F3134 and 0x1408F3180), and the replay maps it without a choice (0x14079EB00): the CPU waits for the GPU, and then the GPU for the CPU | every frame of a stage with automatic exposure; section 11 has what it costs |
 | the display map, [stage_environment.md](formats/stage_environment.md) | writes the contrast twice and the length of the middle never | no record of the game uses either |
 | `DofPass`, section 9.8 | takes the colours a pixel further right and down than the depths that it weighs them with; the disk is laid out in pixels of the whole picture, but used on a quarter of it, so it reaches one pixel far | always; hardly visible |
 | the same | `copy_buffer_edge_p` mixes the last drawn column and row with the ones before them, half and half | the scene is drawn smaller |
@@ -883,7 +943,54 @@ Ours does the same, so that the pictures are the same. When options are built, t
 
 ---
 
-## 11. Not established yet
+## 11. What a frame costs the GPU
+
+Measured with `capgras --view <map> --show 8 --frames 900 --gpu-times <out.csv>` on a desktop card of the RDNA 2 generation at 1920 x 1080: our program, not the game. Two
+timestamps stand round every named range of a frame (`tp::rhi::EventTimer`). Medians of 225 frames in milliseconds, the mean of two runs; for no range
+above 0.02 ms were the two runs more than 2.5 % apart. The Direct3D debug layer was on, nobody stood in the maps, and the card's clock was not recorded.
+
+| Pass | village, `a_center_village_01` | harbour, `a_seaside_town_01` | desert, `a_desert_field_01` | library, `a_south_mansion_02` |
+|---|---|---|---|---|
+| Pre-Z | 0.005 | 0.133 | 0.033 | 0.011 |
+| G-Buffer | 0.099 | 0.297 | 0.098 | 0.119 |
+| Linear Depth, twice | 0.066 | 0.064 | 0.062 | 0.064 |
+| SsaoCompute, SSAOComposite | 0.091 | 0.087 | 0.064 | 0.218 |
+| SsrCompute, SsrRayResolve, SsrRayBilateral, SsrComposite | | | | 0.154 |
+| DirectionalShadow, ShadowProjection | 0.041 | 0.033 | 0.076 | 0.002 |
+| Shadow Volume Texture | 0.022 | 0.012 | 0.021 | 0.011 |
+| Group Lighting: which lamp reaches which tile | 0.084 | 0.082 | 0.067 | 0.120 |
+| Lighting | 0.072 | 0.058 | 0.029 | 0.085 |
+| PseudoLightAccum: for the exposure | 0.033 | 0.029 | 0.022 | 0.045 |
+| Texture Sky and its copy | 0.030 | 0.025 | 0.026 | 0.024 |
+| Fog | 0.064 | 0.050 | 0.051 | 0.026 |
+| Volume Fog: the light in the air | 0.109 | 0.097 | 0.106 | |
+| Distortion: the water, with its copy | | 0.232 | 0.022 | |
+| Effect Particle | 0.001 | | 0.059 | |
+| VelocityPass, TaaPass | 0.120 | 0.094 | 0.075 | 0.119 |
+| Heat Shimmer | | | 0.038 | |
+| LumaPass, BrightnessPass, KawaseBloomPass | 0.155 | 0.145 | 0.119 | 0.089 |
+| LightShaftPass | 0.053 | 0.053 | 0.045 | |
+| ColorFilterPass | 0.039 | 0.039 | 0.039 | 0.040 |
+| FxaaPass, DisplayMap, OETF | 0.085 | 0.081 | 0.066 | 0.085 |
+| **all the work** | **1.26** | **1.71** | **1.22** | **1.30** |
+| **from the first command to the last, with waits** | **2.6 to 2.9** | **6.0 to 6.3** | **3.6 to 4.0** | **1.2 to 1.5** |
+
+The rows make up 92 to 94 % of the work; the rest is what lies between the ranges, and passes under 0.01 ms. The depth of field is off in these views.
+
+- **Work and time are two things.** The first numbers said 1.3 ms for `OETF`, a single draw over the picture that takes 0.03. The GPU was faster than the
+  thread that replays the commands, and the time it spent waiting counted for whatever range was open. So the timer gives the replay a head start: 40 copies
+  of 64 MB in front of each frame, 4.4 ms that count for nobody.
+- **The largest wait is retail's own.** `LumaPass` reads the brightness back in the frame that made it (section 10). The CPU stops until the GPU is done; then the
+  GPU has nothing to do for 0.3 ms, and another 1.3 to 1.4 ms go by in `OETF`. The library has a fixed exposure, so nothing is read back, and neither wait is
+  there. That the second one belongs to the readback is inferred from that. The result is used two frames later anyway, so it could be read then
+  (inferred, not tried).
+- **The rest of the waiting is for the CPU.** In the harbour the replay takes 5.4 to 5.8 ms, with the debug layer, and the pre-Z and the G-buffer wait 1.4 and
+  1.6 ms for their draws. Retail has a second thread for the replay, but only from 2,000 commands on (`CommandDeferredThread`, 0x14079F2F0, not
+  built yet), and none of these views has as many (measured).
+
+---
+
+## 12. Not established yet
 
 - The rest of `SceneTraverse` (lists of nodes, shadow maps); most of the System vtable (42 slots, about 14 read).
 - `SetupPassResource` (`sub_14089EF60`): whether transient targets alias memory.

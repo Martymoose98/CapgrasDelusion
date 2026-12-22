@@ -99,11 +99,18 @@ const char* ResEfd::GetTextureName(int32_t Index) const noexcept
     return Record != nullptr && memchr(Record->m_Text, '\0', sizeof(Record->m_Text)) != nullptr ? Record->m_Text : nullptr;
 }
 
-effect_lib::CEmtPlayer ResEfd::GetAnimation(int32_t Index) const noexcept
+effect_lib::CEmtPlayer ResEfd::GetAnimation(int32_t Index, uint32_t Node) const noexcept
 {
     const capgras::ByteRange Bytes(GetHeader().data(), GetHeader().size());
 
-    return effect_lib::CEmtPlayer(Bytes, reinterpret_cast<const effect_lib::EmtHeader*>(m_Animations.GetPart(Index)));
+    return effect_lib::CEmtPlayer(Bytes, reinterpret_cast<const effect_lib::EmtHeader*>(m_Animations.GetPart(Index)), Node);
+}
+
+uint32_t ResEfd::GetAnimationNodeCount(int32_t Index) const noexcept
+{
+    const capgras::ByteRange Bytes(GetHeader().data(), GetHeader().size());
+
+    return effect_lib::CEmtPlayer::GetNodeCount(Bytes, reinterpret_cast<const effect_lib::EmtHeader*>(m_Animations.GetPart(Index)));
 }
 
 } // namespace tp::eft

@@ -12,7 +12,8 @@ struct PlayerSeed;
 
 /**
  * @brief The actor that is played: Nier at any age, or Kaine. Class name from RTTI (vtable 0x140C92E68, 507 functions). Built so far: it
- * stands, walks, runs, jumps and falls, by the stick and one button, carries a weapon and looks about. Not built: feet that find the ground.
+ * stands, walks, runs, dashes, jumps and falls, by the stick and one button, carries a weapon and looks about. Not built: feet that find
+ * the ground.
  */
 class ActorPlayable final : public ActorActionBody
 {
@@ -67,11 +68,12 @@ public:
     bool IsJumpPressed(void) const noexcept override { return m_Input.m_bJumpPressed; }
     uint8_t GetPlayerNumber(void) const noexcept override { return m_PlayerNumber; }
 
-    // 391 to 399, for hands that carry nothing: 0x1406BA1A0, 0x1406BA780, 0x1406B9F80, 0x1406BA3A0, 0x1406B99C0, 0x1406B9500, 0x1406B9710
-    // and 0x1406B9CB0 (read).
+    // 391 to 399, for hands that carry nothing: 0x1406BA1A0, 0x1406BA780, 0x1406B9F80, 0x1406B9320, 0x1406BA3A0, 0x1406B99C0, 0x1406B9500,
+    // 0x1406B9710 and 0x1406B9CB0 (read).
     std::string GetStandAction(void) const override;
     std::string GetWalkAction(int32_t Side, bool Begins) const override;
     std::string GetRunAction(int32_t Side, bool Begins) const override;
+    std::string GetDashAction(int32_t Side, bool Begins) const override;
     std::string GetBrakeAction(int32_t Side) const override;
     std::string GetJumpAction(MoveKind From, bool Begins) const override;
     std::string GetSecondJumpAction(MoveKind From) const override;
@@ -91,18 +93,22 @@ private:
     /** @brief The head with the axes of an actor. 280: 0x1401552B0 (read). */
     tp::K_MATH::CMatrix GetHeadPlace(void) const noexcept;
 
-    PlayerInput m_Input;                       // +0x15CE8 and on
-    uint8_t m_PlayerNumber = 0;                // PlayerSeed::m_Number
-    const PlayerParts* m_pPartsOfClothes = nullptr; // +0x64020
-    const PlayerParts* m_pParts = nullptr;     // +0x64018
-    bool m_bHasWeaponInHand = false;           // +0x6BA51
-    bool m_bShowsWeapon = true;                // +0x6BA52
-    bool m_bMayDraw = true;                    // +0x6BBF2, the other way round
-    bool m_bProhibitsNeck = false;             // +0x6BA58
-    int32_t m_HeadBone = tp::mot::Cjf::kNoBone; // +0x62C48
-    tp::K_MATH::CMatrix m_WeaponFrom;          // +0x6BA70
-    lerp_parameter m_WeaponWay{ 0.001f, 0.001f }; // +0x6BAB0, set up in 0x1406CB170
-    player_neck_controller m_Neck;                       // +0x6C5D8
+    /** @brief How the names of actions begin: of those that dash, and of those in the air. */
+    std::string GetDash(void) const;
+    std::string GetStart(MoveKind From) const;
+
+    PlayerInput m_Input;                                                // +0x15CE8 and on
+    uint8_t m_PlayerNumber = 0;                                         // PlayerSeed::m_Number
+    const PlayerParts* m_pPartsOfClothes = nullptr;                     // +0x64020
+    const PlayerParts* m_pParts = nullptr;                              // +0x64018
+    bool m_bHasWeaponInHand = false;                                    // +0x6BA51
+    bool m_bShowsWeapon = true;                                         // +0x6BA52
+    bool m_bMayDraw = true;                                             // +0x6BBF2, the other way round
+    bool m_bProhibitsNeck = false;                                      // +0x6BA58
+    int32_t m_HeadBone = tp::mot::Cjf::kNoBone;                         // +0x62C48
+    tp::K_MATH::CMatrix m_WeaponFrom;                                   // +0x6BA70
+    lerp_parameter<float> m_WeaponWay = { 0.0f, 0.1f, 0.001f, 0.001f }; // +0x6BAB0, set up in 0x1406CB170
+    player_neck_controller m_Neck;                                      // +0x6C5D8
 };
 
 } // namespace snow

@@ -1,10 +1,12 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <vector>
 
 #include "game/StageEnvironment.h"
+#include "libtp/effect_lib/EffectHarmonics.h"
 #include "libtp/gi/RuntimeManager.h"
 #include "libtp/gx/PfxSettings.h"
 #include "libtp/gx/SceneExposure.h"
@@ -28,6 +30,26 @@ struct SkySettings
     tp::K_MATH::CVector m_Angles;
     float m_MultipliedColor[4] = {};
     float m_AddedColor[4] = {};
+};
+
+/** @brief StageParticleLight on its way through the settings, where its colours have a byte for each channel. */
+struct ParticleLightSettings
+{
+    using Color = std::array<uint8_t, 4>;
+
+    struct Side
+    {
+        Color m_Color = {};
+        float m_Intensity = 0.0f;
+        float m_AngleX = 0.0f; // degrees
+        float m_AngleY = 0.0f;
+    };
+
+    Color m_AmbientColor = {};
+    float m_AmbientIntensity = 0.0f;
+    std::array<Side, StageParticleLight::kSideCount> m_Sides;
+    float m_SunShare = 1.0f;
+    bool m_bHasOwnLight = false;
 };
 
 /**
@@ -67,6 +89,8 @@ struct StageSettings
     float m_ParticleColor[4] = { 1.0f, 1.0f, 1.0f, 1.0f }; // with its brightness
     float m_ParticleFadeStart = 10000.0f;                  // 0x14006F820
     float m_ParticleFadeEnd = 50000.0f;
+
+    ParticleLightSettings m_ParticleLight;
 };
 
 /**
@@ -128,6 +152,9 @@ private:
 
 /** @brief From the settings of a stage to those of the renderer. 0x14035A120 and 0x1403617D0 (read), then 0x1407EDD40 for the shadows. */
 tp::rs::SunLight MakeSunLight(const StageSettings& Settings) noexcept;
+
+/** @brief The light on lit particles. 0x1403F70E0 with 0x1403F63B0 (read). */
+tp::effect_lib::EffectLighting MakeParticleLighting(const StageSettings& Settings) noexcept;
 tp::gx::ExposureSettings MakeExposureSettings(const StageSettings& Settings) noexcept;
 tp::gx::LuminanceMeasure MakeLuminanceMeasure(const StageSettings& Settings) noexcept; // 0x1407EDD40 (read)
 tp::gi::GiSettings MakeGiSettings(const StageSettings& Settings) noexcept;             // 0x140081BE0 (read)

@@ -211,9 +211,20 @@ bool PlayableManager::CreatePlayer(void)
     const auto [pOfClothes, pCommon] = FindParts(*pSeed);
     Made->SetParts(pOfClothes, pCommon);
     Made->SetSeed(*pSeed);
+    Made->SetDashesByItself(m_bDashesByItself);
     m_Player = std::move(Made);
 
     return true;
+}
+
+void PlayableManager::SetDashesByItself(bool Value) noexcept
+{
+    m_bDashesByItself = Value;
+
+    if (m_Player)
+    {
+        m_Player->SetDashesByItself(Value);
+    }
 }
 
 void PlayableManager::SetInput(const PlayerInput& Input) noexcept

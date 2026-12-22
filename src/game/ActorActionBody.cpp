@@ -6,6 +6,7 @@
 
 #include "capgras/Log.h"
 #include "game/PlayerNeckController.h"
+#include "game/StateActionMove.h"
 
 namespace snow
 {
@@ -48,7 +49,19 @@ static CVector OnlyHeight(const CVector& Vector) noexcept { return { 0.0f, Vecto
 /** @brief How far the stick is out, 0 to 1. */
 static float GetStickLength(const CVector& Stick) noexcept { return std::min(GetLength(Stick), 1.0f); }
 
-ActorActionBody::ActorActionBody(void) : ActorActionModel(*this), m_MoveState(*this) { m_Rates.fill(1.0f); }
+ActorActionBody::ActorActionBody(void) : ActorActionModel(*this), m_GlobalState(*this), m_pState(std::make_unique<StateActionMove>(*this))
+{
+    m_Rates.fill(1.0f);
+    m_FrameRates.fill(1.0f);
+    m_pState->OnStart();
+}
+
+void ActorActionBody::SetRunnerSpec(const RunnerSpec& Spec) noexcept
+{
+    m_pSpec = &Spec;
+    m_SideStep.m_Rate = Spec.m_LeanSideRate;
+    m_LeanTurn.m_Rate = Spec.m_LeanTurnRate;
+}
 
 void ActorActionBody::SetStick(const CVector& Direction) noexcept
 {
@@ -73,14 +86,35 @@ void ActorActionBody::OnActionStart(const char* Name) noexcept
     }
 
     m_Controller.m_bIsBeginning = false;
-    m_Controller.m_Setting = MoveSetting::ByStick;
+    m_Controller.m_Setting = m_bActionSetsMove ? MoveSetting::ByStick : m_Controller.m_Setting;
+    m_Controller.m_bMayNotJump = m_Controller.m_bMayNotJump && !m_bActionForbidsJump;
+    m_bActionSetsMove = false;
+    m_bActionForbidsJump = false;
     m_Rates.fill(1.0f);
     m_bBrakesAtOnce = false;
     m_GroundDirection = SpeedDirection::ByFacing;
     m_AirDirection = SpeedDirection::OfStage;
-    m_bMayJump = true;
     GetMotionWork().SetSpeed(1.0f);
 }
+
+void ActorActionBody::SetMayJump(bool Value) noexcept
+{
+    m_Controller.m_bMayNotJump = !Value;
+    m_bActionForbidsJump = !Value;
+}
+
+void ActorActionBody::SetMoveSetting(MoveSetting Value) noexcept
+{
+    m_Controller.m_Setting = Value;
+    m_bActionSetsMove = true;
+}
+
+bool ActorActionBody::IsFastDash(void) const noexcept
+{
+    return m_pSpec != nullptr && m_pSpec->m_FastDashTime >= 0.0f && m_Controller.m_DashTime >= m_pSpec->m_FastDashTime;
+}
+
+bool ActorActionBody::IsStickOutForDash(void) const noexcept { return GetStickLength(m_Stick) >= GetDashStage().m_StickLength; }
 
 MoveKind ActorActionBody::GetMoveKind(bool Always) const noexcept
 {
@@ -106,7 +140,25 @@ MoveKind ActorActionBody::GetMoveKind(bool Always) const noexcept
 
 const MoveStage* ActorActionBody::GetMoveStage(bool Always) const noexcept
 {
-    // Retail looks at the mode first: a dash, and what follows it in the air, has a stage of its own.
+    const bool IsOffGround =
+        m_Controller.m_Mode == MoveMode::Jump || m_Controller.m_Mode == MoveMode::SecondJump || m_Controller.m_Mode == MoveMode::Fall;
+
+    // A dash goes on without the stick, but not while it turns round.
+    if (IsDashing() && (Always || !IsTurningDash()))
+    {
+        return &GetDashStage();
+    }
+
+    if (IsDashing() || (IsOffGround && m_Controller.m_bDashes))
+    {
+        return Always || GetStickLength(m_WeightedStick) > 0.0f ? &GetDashStage() : nullptr;
+    }
+
+    if (m_Controller.m_Mode == MoveMode::Land && m_Controller.m_bDashes && IsStickOutForDash())
+    {
+        return &GetDashStage();
+    }
+
     switch (GetMoveKind(Always))
     {
     case MoveKind::Walk:
@@ -122,8 +174,16 @@ const MoveStage* ActorActionBody::GetMoveStage(bool Always) const noexcept
 
 const AirStage& ActorActionBody::GetAirStage(void) const noexcept
 {
-    const bool IsSecond =
-        m_Controller.m_Mode == MoveMode::SecondJump || (m_Controller.m_Mode == MoveMode::Fall && m_Controller.m_bHasJumpedTwice);
+    const bool IsFall = m_Controller.m_Mode == MoveMode::Fall;
+    const bool IsSecond = m_Controller.m_Mode == MoveMode::SecondJump || (IsFall && m_Controller.m_bHasJumpedTwice);
+
+    if (m_Controller.m_bDashes && (IsFall || IsSecond || m_Controller.m_Mode == MoveMode::Jump))
+    {
+        const bool IsFast = IsFastDash();
+
+        return IsSecond ? (IsFast ? m_pSpec->m_SecondFastDashJump : m_pSpec->m_SecondDashJump)
+                        : (IsFast ? m_pSpec->m_FastDashJump : m_pSpec->m_DashJump);
+    }
 
     return IsSecond ? m_pSpec->m_SecondJump : m_pSpec->m_Jump;
 }
@@ -131,9 +191,10 @@ const AirStage& ActorActionBody::GetAirStage(void) const noexcept
 bool ActorActionBody::CanJump(void) const noexcept
 {
     const MoveMode Mode = m_Controller.m_Mode;
+    const float LateTime = (IsDashing() ? m_pSpec->m_DashJump : m_pSpec->m_Jump).m_LateTime;
 
-    return m_bMayJump && Mode != MoveMode::Jump && Mode != MoveMode::SecondJump && m_Controller.m_JumpCount <= 0 && !m_bHasLanded &&
-           m_pSpec->m_Jump.m_LateTime >= m_AirTime;
+    return !m_Controller.m_bMayNotJump && Mode != MoveMode::Jump && Mode != MoveMode::SecondJump && m_Controller.m_JumpCount <= 0 &&
+           !m_bHasLanded && LateTime >= m_AirTime;
 }
 
 bool ActorActionBody::CanJumpAgain(void) const noexcept
@@ -142,17 +203,21 @@ bool ActorActionBody::CanJumpAgain(void) const noexcept
 
     const MoveMode Mode = m_Controller.m_Mode;
 
-    return m_AirTime > 0.0f && m_bMayJump && !m_Controller.m_bHasJumpedTwice && m_Controller.m_JumpCount < kMostJumps && !CanKeepJump() &&
-           (Mode == MoveMode::Jump || Mode == MoveMode::Fall);
+    return m_AirTime > 0.0f && !m_Controller.m_bMayNotJump && !m_Controller.m_bHasJumpedTwice && m_Controller.m_JumpCount < kMostJumps &&
+           !CanKeepJump() && (Mode == MoveMode::Jump || Mode == MoveMode::Fall);
 }
 
 bool ActorActionBody::CanKeepJump(void) const noexcept
 {
-    return m_Controller.m_Mode == MoveMode::Jump && m_pSpec->m_SecondJump.m_LateTime > m_Controller.m_ModeTime;
+    const AirStage& Second = m_Controller.m_bDashes ? m_pSpec->m_SecondDashJump : m_pSpec->m_SecondJump;
+
+    return m_Controller.m_Mode == MoveMode::Jump && Second.m_LateTime > m_Controller.m_ModeTime;
 }
 
 void ActorActionBody::PrepareExecute(float Seconds)
 {
+    m_FrameRates.fill(1.0f);
+
     // The commands see the motion as the last frame has shown it.
     UpdateActions(Seconds);
     ActorActionModel::PrepareExecute(Seconds);
@@ -165,12 +230,48 @@ bool ActorActionBody::ExecuteThird(float Seconds)
         return true;
     }
 
-    m_MoveState.Update(Seconds);
+    if (m_pState->Update(Seconds))
+    {
+        RequestState(std::make_unique<StateActionMove>(*this));
+        ChangeState();
+    }
+
+    m_GlobalState.Update(Seconds);
     capgras::NotBuilt(0x1406CDEC0, "what the other buttons ask of the player: attack, dodge, magic");
     AddControlledWay(Seconds);
     AddRootWay(m_WeightedStick);
 
     return true;
+}
+
+void ActorActionBody::LastUpdate(float Seconds)
+{
+    if (m_pNextState != nullptr)
+    {
+        ChangeState();
+    }
+    else
+    {
+        m_pState->LastUpdate(Seconds);
+    }
+}
+
+void ActorActionBody::ChangeState(void)
+{
+    m_pState->OnEnd();
+    m_pState = std::move(m_pNextState);
+    OnStateChange();
+    m_Controller.ResetForState();
+    m_pState->OnStart();
+    m_Controller.m_GoOnAfter = GoOn::AsItWas;
+}
+
+void ActorActionBody::SetYaw(float Yaw) noexcept
+{
+    const CVector Place = GetPosition();
+    CMatrix Matrix = tp::K_MATH::MakeRotationY(Yaw);
+    Matrix.SetColumn(tp::K_MATH::kTranslationColumn, Place);
+    SetMatrix(Matrix);
 }
 
 float ActorActionBody::GetYaw(void) const noexcept
@@ -221,7 +322,8 @@ CVector ActorActionBody::UpdateSpeed(float Seconds) noexcept
     const float Before = GetLength(m_Speed);
     const float OwnAcceleration = IsOverFloor ? Air.m_Acceleration : pStage != nullptr ? pStage->m_Acceleration : 0.0f;
     const float Added = GetRate(Rate::Acceleration) * OwnAcceleration * GetRate(Rate::Stick) * Seconds;
-    const float Braking = GetRate(Rate::Braking) * (IsOverFloor ? Air.m_Braking : pStage != nullptr ? pStage->m_Braking : 0.0f);
+    const float OwnBraking = IsOverFloor ? Air.m_Braking : pStage != nullptr ? pStage->m_Braking : 0.0f;
+    const float Braking = GetRate(Rate::Braking) * (IsTurningDash() ? GetDashStage().m_StopBraking : OwnBraking);
     const SpeedDirection InAir = m_AirDirection == SpeedDirection::OfStage ? Air.m_Direction : m_AirDirection;
 
     if (GetStickLength(m_WeightedStick) > 0.0f)
@@ -694,6 +796,75 @@ bool ActorActionBody::CollideWithFloor(float Seconds)
     return HasFloor;
 }
 
+/** @brief The part of the way from From to To. Inlined in 0x1406735C0 (read). */
+static float GetPart(float Value, float From, float To) noexcept
+{
+    return Value <= From ? 0.0f : Value >= To ? 1.0f : (Value - From) / (To - From);
+}
+
+void ActorActionBody::StandUpright(bool AtOnce) noexcept
+{
+    m_SideStep.m_Goal = 0.0f;
+    m_LeanTurn.m_Goal = 0.0f;
+    m_Lean.m_Goal = 0.0f;
+
+    if (AtOnce)
+    {
+        m_SideStep.m_Value = 0.0f;
+        m_LeanTurn.m_Value = 0.0f;
+        m_Lean.m_Value = 0.0f;
+    }
+}
+
+void ActorActionBody::UpdateLean(float Seconds) noexcept
+{
+    static constexpr float kLeastRate = 0.001f;
+
+    const MoveStage* const pStage = m_bMayLean ? GetMoveStage(false) : nullptr;
+
+    if (pStage == nullptr || pStage->m_LeanAngle <= 0.0f || GetLength(m_Speed) < pStage->m_LeanLeastSpeed)
+    {
+        StandUpright(false);
+        m_Lean.m_Rate = m_pSpec->m_LeanEndRate;
+    }
+    else
+    {
+        m_LeanTurn.m_Goal = m_TurnStep;
+
+        // It leans to the inside of the turn, the more the faster it turns.
+        const float Part = GetPart(std::fabs(m_LeanTurn.m_Value), pStage->m_LeanFrom * Seconds, pStage->m_LeanTo * Seconds);
+        const float Goal = std::copysign(Part * pStage->m_LeanAngle, m_LeanTurn.m_Value > 0.0f ? -1.0f : 1.0f);
+        const float Lean = m_Lean.m_Value;
+        const bool GoesBack = Lean * Goal >= 0.0f ? std::fabs(Lean) > std::fabs(Goal) : Part <= 0.0f;
+        const float ByAngle = GetPart(std::fabs(Lean), 0.0f, pStage->m_LeanFullAngle);
+        const float Back = pStage->m_LeanBackRate * (pStage->m_bLeanBackEvenly != 0 ? 1.0f : ByAngle);
+        m_Lean.m_Goal = Goal;
+        m_Lean.m_Rate = std::max(pStage->m_LeanRate + (GoesBack ? -Back : pStage->m_LeanFurtherRate * ByAngle), kLeastRate);
+
+        const float SideStep = GetPart(std::fabs(Lean), 0.0f, pStage->m_LeanAngle) * pStage->m_LeanSideStep;
+        m_SideStep.m_Value = Lean < 0.0f ? -SideStep : SideStep;
+        m_SideStep.m_Goal = m_SideStep.m_Value;
+    }
+
+    const float Frames = Seconds * kFramesPerSecond;
+    m_SideStep.Step(Frames);
+    m_LeanTurn.Step(Frames);
+    m_Lean.Step(Frames);
+}
+
+CMatrix ActorActionBody::GetModelPlace(void) const noexcept
+{
+    if (m_Lean.m_Value == 0.0f && m_SideStep.m_Value == 0.0f)
+    {
+        return GetMatrix();
+    }
+
+    CMatrix Lean = tp::K_MATH::MakeRotationZ(m_Lean.m_Value);
+    Lean.SetColumn(tp::K_MATH::kTranslationColumn, { m_SideStep.m_Value, 0.0f, 0.0f });
+
+    return GetMatrix() * Lean;
+}
+
 void ActorActionBody::UpdateModel(float Seconds)
 {
     if (m_pSpec != nullptr)
@@ -708,7 +879,7 @@ void ActorActionBody::UpdateModel(float Seconds)
             m_Matrix.SetColumn(tp::K_MATH::kTranslationColumn, Place);
         }
 
-        capgras::NotBuilt(0x1406735C0, "leaning into a turn");
+        UpdateLean(Seconds);
     }
 
     ApplyWay();

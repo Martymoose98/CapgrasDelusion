@@ -54,8 +54,8 @@ CMatrix BlendPlaces(const CMatrix& From, const CMatrix& To, float Share) noexcep
                     tp::K_MATH::MakeRotationX(LerpAngle(First.m_X, Last.m_X, Share)) *
                     tp::K_MATH::MakeRotationZ(LerpAngle(First.m_Z, Last.m_Z, Share));
 
-    Place.SetColumn(tp::K_MATH::kTranslationColumn, tp::K_MATH::Lerp(From.GetColumn(tp::K_MATH::kTranslationColumn),
-                                                                    To.GetColumn(tp::K_MATH::kTranslationColumn), Share));
+    Place.SetColumn(tp::K_MATH::kTranslationColumn,
+                    tp::K_MATH::Lerp(From.GetColumn(tp::K_MATH::kTranslationColumn), To.GetColumn(tp::K_MATH::kTranslationColumn), Share));
 
     return Place;
 }

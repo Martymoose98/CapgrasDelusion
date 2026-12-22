@@ -4,6 +4,7 @@
 #include <span>
 #include <vector>
 
+#include "libtp/effect_lib/EffectHarmonics.h"
 #include "libtp/effect_lib/EffectMath.h"
 #include "libtp/eft/EfdRecords.h"
 
@@ -21,22 +22,21 @@ struct EffectVertex
     Vector4 m_Position; // in the world
     Vector4 m_Color;
     float m_Texture[2];
-    float m_NextTexture[2]; // the picture after this one,
-    float m_NextShare;      // and how much of it is seen
-    float m_Normal[3];
-    Vector4 m_Middle; // of the four; w, 1 or -1, turns the light round
+    float m_Detail[3];  // where the next picture of the texture is, and how much of it is seen; of a lit sprite its normal
+    float m_Tangent[3]; // only for the shaders with a normal map, which are not built
+    Vector4 m_Middle;   // of the four; w says where the sun's shadow comes from: 1 from its maps, -1 from the shadow volume
 };
 
-static_assert(offsetof(EffectVertex, m_NextTexture) == 40);
-static_assert(offsetof(EffectVertex, m_Normal) == 52);
+static_assert(offsetof(EffectVertex, m_Detail) == 40);
+static_assert(offsetof(EffectVertex, m_Tangent) == 52);
 static_assert(sizeof(EffectVertex) == 80);
 
-/** @brief The shaders by ParticleRecord::m_Shader: those that a level uses. The names are ours. */
+/** @brief The shaders by ParticleRecord::m_Shader: those that are built. The names are ours. */
 enum class EffectShader : uint32_t
 {
     Plain = 0,
     Distortion = 2,
-    Lit = 4,
+    Lit = 4, // and soft
     Soft = 6,
     SoftBlended = 10, // goes over from one picture of the texture into the next
 };
@@ -88,15 +88,18 @@ struct EffectModel
     const char* m_MeshName = "";    // of a PACK that the file's PACK needs; the text is the file's and may fill all of its place
     const void* m_pOwner = nullptr; // the particle: the same as long as it lives
     CMatrix m_World;
+    Vector4 m_Color;
+    float m_Age = 0.0f;
 };
 
-/** @brief A lamp of an effect: a flame's light. It shines like the lamps of the level (0x140837D39, read). */
+/** @brief A lamp of an effect: a flame's light. It goes among the lamps of the level (0x140837D39, read). */
 struct EffectLight
 {
     Vector4 m_Position;
     Vector4 m_Color;
     float m_Intensity = 0.0f;
     float m_Range = 0.0f;
+    bool m_bIsPhysical = false; // like a lamp of the level; four in all files are
 };
 
 /** @brief All that the effects give to a frame. */
@@ -106,6 +109,7 @@ struct EffectDrawLists
 
     float m_FadeStart = 10000.0f; // metres from the camera: from here on every sprite is seen less and less
     float m_FadeEnd = 50000.0f;
+    EffectLighting m_Lighting;
     std::vector<EffectLight> m_Lights;
     std::vector<EffectModel> m_Models; // with the scene's meshes
     EffectDrawList m_Blended;    // PassEffectParticle

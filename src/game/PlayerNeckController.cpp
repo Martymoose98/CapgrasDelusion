@@ -59,7 +59,7 @@ void player_neck_controller::Reset(bool AtOnce) noexcept
     m_Target = Target::None;
     m_Actor = {};
 
-    for (lerp_parameter* const pAngle : { &m_Yaw, &m_Pitch })
+    for (lerp_parameter<float>* const pAngle : { &m_Yaw, &m_Pitch })
     {
         if (AtOnce || m_pSpec == nullptr)
         {
@@ -67,7 +67,7 @@ void player_neck_controller::Reset(bool AtOnce) noexcept
         }
         else
         {
-            pAngle->GoTo(0.0f, m_pSpec->m_ReturnRate);
+            pAngle->Start(pAngle->Get(), 0.0f, LerpOption::ByRate(m_pSpec->m_ReturnRate));
         }
     }
 }
@@ -124,9 +124,9 @@ static float GetPitchOf(const CVector& Direction) noexcept
 
 bool player_neck_controller::CanSee(Target At, const CVector& Place, const CMatrix& Head, float Distance, bool IsCurrent) const
 {
-    static constexpr float kFurther = 1.0f;       // metres
-    static constexpr float kFurtherAngle = 5.0f;  // degrees
-    static constexpr float kHalfTurn = 180.0f;    // from here on an angle is no limit
+    static constexpr float kFurther = 1.0f;      // metres
+    static constexpr float kFurtherAngle = 5.0f; // degrees
+    static constexpr float kHalfTurn = 180.0f;   // from here on an angle is no limit
     static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / kHalfTurn;
     static constexpr uint32_t kFloorsAndWalls = 3;
 
@@ -228,7 +228,7 @@ void player_neck_controller::Choose(float Seconds, const CActor& Self, const CMa
         return;
     }
 
-    m_YawRate.Step(Seconds);
+    m_YawRate.Update(Seconds);
 
     if (m_ForcedPoint)
     {
@@ -326,17 +326,17 @@ void player_neck_controller::Update(float Seconds, const CMatrix& Head, bool IsM
                    m_Speed;
         };
 
-        m_YawRate.GoTo(GetRate(GetYaw(), Yaw), kRateOfRate);
-        m_Yaw.GoTo(Yaw, m_YawRate.GetValue());
-        m_Pitch.GoTo(Pitch, GetRate(GetPitch(), Pitch));
+        m_YawRate.Start(m_YawRate.Get(), GetRate(GetYaw(), Yaw), LerpOption::ByRate(kRateOfRate));
+        m_Yaw.Start(GetYaw(), Yaw, LerpOption::ByRate(m_YawRate.Get()));
+        m_Pitch.Start(GetPitch(), Pitch, LerpOption::ByRate(GetRate(GetPitch(), Pitch)));
     }
     else if (m_Target != Target::None)
     {
         Reset(false);
     }
 
-    m_Yaw.Step(Seconds);
-    m_Pitch.Step(Seconds);
+    m_Yaw.Update(Seconds);
+    m_Pitch.Update(Seconds);
 }
 
 } // namespace snow

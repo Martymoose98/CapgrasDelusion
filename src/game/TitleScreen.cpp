@@ -12,6 +12,7 @@
 using tp::fwk::tanda::RenderProcessDefault;
 using tp::gx::GxRenderSystem;
 using tp::tanda::CompositionNode;
+using tp::tanda::FindFont;
 using tp::tanda::NodeBase;
 using tp::tanda::ResFontSdf;
 using tp::tanda::TextNode;
@@ -58,46 +59,6 @@ static NodeBase* FindByPath(NodeBase* Root, const char* Path)
     return Found;
 }
 
-/** @brief The PACK that brings a language's font with it: the table at 0x140AC6180 (read). */
-static const char* GetLanguagePackName(TextLanguage Language)
-{
-    switch (Language)
-    {
-    case TextLanguage::Japanese:
-        return "ui/lang/lang_jp";
-    case TextLanguage::SimplifiedChinese:
-        return "ui/lang/lang_cn_s";
-    case TextLanguage::TraditionalChinese:
-        return "ui/lang/lang_cn_o";
-    case TextLanguage::Korean:
-        return "ui/lang/lang_kr";
-    default:
-        return "ui/lang/lang_en";
-    }
-}
-
-/** @brief The first font among the packs that Pack depends on; null when there is none. 0x1408392A0 (read). */
-static const ResFontSdf* FindFont(const tp::res::ResourcePack& Pack)
-{
-    for (const auto& Entry : Pack.GetDepends())
-    {
-        if (!Entry.m_Pack)
-        {
-            continue;
-        }
-
-        for (const auto& File : Entry.m_Pack->GetResources())
-        {
-            if (const auto* Font = dynamic_cast<const ResFontSdf*>(File.get()))
-            {
-                return Font;
-            }
-        }
-    }
-
-    return nullptr;
-}
-
 TitleScreen::TitleScreen(const InputManager& Input, TitleMenuRootSequence::StartMode Mode, TextLanguage Language,
                          const TitleSaveInfo& Saves)
     : m_Input(Input), m_StartMode(Mode), m_Language(Language), m_Saves(Saves),
@@ -119,7 +80,7 @@ bool TitleScreen::OnInitialize(State)
     if (m_Packs.empty())
     {
         m_Packs[RenderProcessDefault::kShaderPackName] = {};
-        m_Packs[GetLanguagePackName(m_Language)] = {};
+        m_Packs[GetFontPackName(m_Language)] = {};
         m_Packs[CTextDataMan::kCommonPackName] = {};
 
         for (const TitleNode Node : kDrawOrder)
@@ -235,7 +196,7 @@ bool TitleScreen::CreateNodes(void)
  */
 void TitleScreen::SetTexts(void)
 {
-    const tp::res::ResourcePack& LanguagePack = *m_Packs[GetLanguagePackName(m_Language)];
+    const tp::res::ResourcePack& LanguagePack = *m_Packs[GetFontPackName(m_Language)];
     const ResFontSdf* Font = FindFont(LanguagePack);
     auto* Copyright = dynamic_cast<TextNode*>(FindByPath(FindNode(TitleNode::Title), "txt_all/copyright_txt"));
 
@@ -251,7 +212,7 @@ void TitleScreen::SetTexts(void)
 
 void TitleScreen::SetWindowFiles(void)
 {
-    const tp::res::ResourcePack& LanguagePack = *m_Packs[GetLanguagePackName(m_Language)];
+    const tp::res::ResourcePack& LanguagePack = *m_Packs[GetFontPackName(m_Language)];
     m_WindowTexts.Load(*m_Packs[InfoWindowTexts::kPackName], m_Language);
 
     WindowInfoWidget::Files Files;

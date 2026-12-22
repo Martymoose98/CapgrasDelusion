@@ -30,7 +30,8 @@ std::span<const WeaponSpec> snow::WeaponSpecPackage::Get(std::span<const uint8_t
     }
 
     const std::span<const WeaponSpec> Weapons(m_Weapons.Get(), static_cast<size_t>(m_Count));
-    const auto HasModel = [&Bytes](const WeaponSpec& Weapon) { return Weapon.m_Model.Get() != nullptr && Bytes.ContainsText(Weapon.m_Model.Get()); };
+    const auto HasModel = [&Bytes](const WeaponSpec& Weapon)
+    { return Weapon.m_Model.Get() != nullptr && Bytes.ContainsText(Weapon.m_Model.Get()); };
 
     return std::all_of(Weapons.begin(), Weapons.end(), HasModel) ? Weapons : std::span<const WeaponSpec>();
 }
@@ -72,7 +73,7 @@ int32_t WeaponMan::GetWeaponOfItem(int32_t Item) noexcept
     const int32_t Number = Item - kFirstItem;
 
     return GetLevelOfItem(Item) >= 0 && Number % kItemsPerLevel < static_cast<int32_t>(GameSaveData::kWeaponCount) ? Number % kItemsPerLevel
-                                                                                                                  : -1;
+                                                                                                                   : -1;
 }
 
 int32_t WeaponMan::GetLevelOfItem(int32_t Item) noexcept
@@ -203,8 +204,9 @@ CActorWeapon* WeaponMan::GetCurrent(void) noexcept
 {
     const WeaponSpec* const pSpec = FindSpec(GetChosen());
 
-    return pSpec != nullptr && static_cast<size_t>(pSpec->m_Kind) < m_Slots.size() ? m_Slots[static_cast<size_t>(pSpec->m_Kind)].m_Actor.get()
-                                                                                    : nullptr;
+    return pSpec != nullptr && static_cast<size_t>(pSpec->m_Kind) < m_Slots.size()
+               ? m_Slots[static_cast<size_t>(pSpec->m_Kind)].m_Actor.get()
+               : nullptr;
 }
 
 void WeaponMan::Place(const CMatrix& Matrix, bool IsShown) noexcept

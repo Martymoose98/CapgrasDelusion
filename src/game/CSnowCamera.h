@@ -1,60 +1,125 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
-#include "game/CActor.h"
+#include "game/ActorActionBody.h"
 #include "game/CCamera.h"
+#include "game/LerpParameter.h"
 #include "game/PlayerInput.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/res/ResourcePack.h"
 
-/** @brief How a stick turns the camera about one axis. 52 bytes; the names are ours. */
+/** @brief How the stick turns the camera about one axis. Rates are shares of what is left in a sixtieth of a second. 0x140647460 (read). */
 struct CameraRotateParam
 {
-    float m_DeadZone;
-    float m_Unknown04;
-    float m_TopSpeed; // degrees a second
-    float m_SpeedUp;  // seconds until the camera turns with all of it
-    float m_Unknown10[3];
-    float m_SlowDown; // seconds until it stands
-    float m_Unknown20[5];
+    float m_DeadZone;    // of the stick; what is left of it counts from 0 to 1
+    int32_t m_Unhurried; // frames until a stick that is let go has its effect
+    float m_Unknown08;   // 130 and 90; nothing was seen to read what the camera makes of it
+    float m_Rate;        // +0x0C, to the speed that the stick asks for
+    float m_RateSeconds; // until this rate is the one that counts, after another stage
+    float m_RateCurve;
+    float m_TurnBackRate; // +0x18, when the stick points the other way
+    float m_LetGoRate;    // +0x1C, to a stop
+    float m_LetGoSeconds;
+    float m_LetGoCurve;
+    float m_Unknown28[3];
 };
 
 static_assert(sizeof(CameraRotateParam) == 52);
 
+/** @brief How the camera turns after a player who looks elsewhere. 0x14064C4D0 (read). Angles in degrees. */
+struct CameraSwingParam
+{
+    float m_Delay;      // seconds
+    float m_YawOutside; // it begins from here on,
+    float m_PitchOutside;
+    float m_YawInside; // and ends so near to it
+    float m_PitchInside;
+    float m_YawRate; // +0x14, the share of what is left in a sixtieth of a second,
+    float m_PitchRate;
+    float m_YawSpeed; // +0x1C, but no more degrees a second than this
+    float m_PitchSpeed;
+    float m_YawSpeedRate; // +0x24, how that speed is reached
+    float m_PitchSpeedRate;
+    float m_StartRate; // +0x2C, how the whole begins
+    float m_StopRate;  // +0x30, and how it ends
+    int32_t m_Unknown34;
+};
+
+static_assert(sizeof(CameraSwingParam) == 56);
+
 /**
  * @brief How the camera follows in one situation. A value of -10000 is left to the record's base stage. The places are those in 0x140649300
- * (read), the names ours.
+ * and the functions that use them (read), the names ours.
  */
 struct CameraStage
 {
     static constexpr float kNotSet = -10000.0f;
 
-    uint8_t m_Unknown00[4];
-    float m_DistanceOffset;  // +0x04, metres on top of the distance that the scene or a script sets
-    float m_DistanceSeconds; // +0x08, until it is there
-    uint8_t m_Unknown0C[12];
+    float m_DistanceRate;
+    float m_DistanceOffset; // +0x04, metres on top of the distance that the scene or a script sets
+    float m_DistanceSeconds;
+    float m_DistanceCurve;
+    float m_DistanceScale;   // +0x10
+    float m_GreatestOfAll;   // +0x14
     float m_TargetOffset[3]; // +0x18, from the feet to what it looks at
-    uint8_t m_Unknown24[20];
-    float m_FarthestLag; // +0x38, metres that what it looks at may be behind the player: 0x140654290 (read)
-    uint8_t m_Unknown3C[32];
+    float m_OffsetSeconds;
+    float m_OffsetCurve;
+    float m_FollowRate; // +0x2C, how what it looks at comes after the player
+    float m_FollowSeconds;
+    float m_FollowCurve;
+    float m_FarthestLag; // +0x38, metres that it may be behind
+    float m_LagSeconds;
+    float m_LagCurve;
+    float m_HeightRateNear; // +0x44, the same for its height, by how far that is off,
+    float m_HeightRateFar;
+    float m_HeightNear; // +0x4C, from here
+    float m_HeightFar;  // to there
+    float m_HeightSeconds;
+    float m_HeightCurve;
     float m_Pitch;        // +0x5C, degrees, looking down is positive
     float m_LowestPitch;  // +0x60
     float m_HighestPitch; // +0x64
-    uint8_t m_Unknown68[20];
+    float m_Unknown68[2];
+    float m_ResetSeconds; // +0x70, when it goes back behind the player
+    float m_ResetCurve;
+    float m_ResetHandOver;
     CameraRotateParam m_Yaw;           // +0x7C
     CameraRotateParam m_PitchRotation; // +0xB0
-    float m_NarrowestView;             // +0xE4, degrees, and up to +0xF0: beyond these, stages change neither view nor distance
+    float m_NarrowestView;             // +0xE4, degrees, and up to +0xF0: beyond these, nothing below changes the view or the distance
     float m_WidestView;
     float m_LeastDistance;
     float m_GreatestDistance;
-    uint8_t m_UnknownF4[300];
+    float m_ForEnemies_maybe[12]; // +0xF4, how it goes back when there are many. 0x14064D440
+    int32_t m_TurningPulls;       // +0x124, not 0: turning quickly pulls the camera nearer; 0: it changes the view
+    float m_Unknown128;
+    float m_TurningRate; // +0x12C
+    float m_TurnedRate;
+    float m_TurningPull;       // +0x134, metres
+    float m_TurningSpeedLeast; // +0x138, degrees a second, from which it begins
+    float m_TurningSpeedMost;
+    float m_Unknown140;
+    float m_LookUpPitchFar;  // +0x144, looking up further than this brings the camera nearer, when it is far away,
+    float m_LookUpPitchNear; // and when it is near
+    float m_LookUpFar;       // +0x14C, metres
+    float m_LookUpNear;
+    float m_Unknown154[2];
+    float m_LookUpDistance; // +0x15C, metres, looking up as far as it goes
+    float m_LookUpRate;
+    float m_ShoulderPitch;     // +0x164, looking up further than this it looks past the player,
+    float m_ShoulderOffset[3]; // by this much to the left, up and ahead
+    float m_ShoulderRate;
+    float m_Unknown178[14];
+    CameraSwingParam m_Swing;       // +0x1B0
+    CameraSwingParam m_SwingAtOnce; // +0x1E8, for a setting that no menu was seen to offer
 };
 
 static_assert(sizeof(CameraStage) == 544);
-static_assert(offsetof(CameraStage, m_NarrowestView) == 0xE4);
+static_assert(offsetof(CameraStage, m_NarrowestView) == 0xE4 && offsetof(CameraStage, m_ShoulderPitch) == 0x164);
+static_assert(offsetof(CameraStage, m_Swing) == 0x1B0);
 
 /** @brief One of the two in the file, copied as it is to +0x540 of the camera. 0x140657450 (read). */
 struct CameraRecord
@@ -76,29 +141,82 @@ struct CameraRecord
 
 static_assert(sizeof(CameraRecord) == 26756);
 
+/** @brief How the mouse's movements are smoothed: quick ones have their effect sooner. 0x140646F00 (read). */
+struct MouseSmoothing
+{
+    float m_CountRate[2]; // from the first to the second,
+    float m_CountStopRate;
+    float m_Counts[2]; // for so many counts in a frame
+    float m_TurnRate[2];
+    float m_TurnStopRate;
+    float m_TurnSpeeds[2]; // degrees a second
+};
+
+/** @brief What the ten steps of an option in the menu mean. Class name from RTTI (snow::camera_option), names of the fields ours. */
+struct CameraOptionTables
+{
+    static constexpr int32_t kSteps = 10;
+
+    float m_Distance[2][kSteps]; // metres more, without and with enemies
+    float m_StickSpeed[kSteps];  // +0x50
+    float m_MouseSpeed[kSteps];  // +0x78
+    float m_StickRate[2][kSteps];
+    float m_SwingDelay[kSteps]; // +0xF0
+    float m_SwingSpeed[kSteps];
+    float m_Unknown140[kSteps];
+    float m_FollowRate[kSteps]; // +0x168
+    float m_HeightRate[kSteps]; // +0x190
+    float m_Unknown1B8[kSteps];
+};
+
 /** @brief The payload of game_camera_param.bxon, as far as it is read. The type name and id are the file's. */
 struct GameCameraParam
 {
     static constexpr uint32_t kTypeId = 0x482ED3C0;
 
     uint8_t m_Unknown0000[8208];
-    float m_Radius; // of the camera itself. Retail's pointer to all this, 0x1432E82C0, begins here.
-    uint8_t m_Unknown2014[84];
-    uint32_t m_RecordCount;
+    float m_Radius;       // of the camera itself. Retail's pointer to all this, 0x1432E82C0, begins here.
+    float m_FromWallRate; // +0x04, how it goes back from a wall
+    float m_Unknown2018[6];
+    float m_StickSpeed; // +0x20, degrees a second
+    float m_MouseSpeed; // +0x24, degrees a second for a count in every sixtieth of one
+    float m_MouseMost[2];
+    MouseSmoothing m_Mouse; // +0x30
+    uint32_t m_RecordCount; // +0x58
     tp::fnd::RelPtr<CameraRecord> m_Records;
+    uint8_t m_Unknown2070[36];
+    CameraOptionTables m_Options; // +0x84
 };
 
-static_assert(sizeof(GameCameraParam) == 8304);
+static_assert(offsetof(GameCameraParam, m_RecordCount) == 8296 && offsetof(GameCameraParam, m_Options) == 8340);
+
+/** @brief The player's options for the camera, steps from 1 to 10. Every new save has these: 0x1403B3110 (read). */
+struct CameraSettings
+{
+    bool m_bInvertsYaw = false;
+    bool m_bInvertsPitch = false;
+    int32_t m_Distance = 5;
+    int32_t m_YawSpeed = 5;
+    int32_t m_PitchSpeed = 5;
+    int32_t m_FollowRate = 5;
+    int32_t m_HeightRate = 5;
+    int32_t m_YawRate = 5;
+    int32_t m_PitchRate = 5;
+    int32_t m_SwingSpeed = 5;
+    int32_t m_SwingDelay = 5;
+    bool m_bTurningPulls = true;
+};
 
 /**
  * @brief The camera behind the player, turned by the right stick or the mouse. Class name from RTTI (vtable 0x140C82270, 54 functions, over
- * CFreeCamera). Only its main lines are built: it looks at a point above the player's feet from the distance for standing, turns at
- * retail's speeds and between retail's limits, and stays in front of walls. Retail's (0x14064B110 and what it calls, 80 KB) also lags and
- * swings after the player, comes nearer when it looks up, changes with every action, and keeps an enemy in sight.
+ * CFreeCamera). It comes after the player with a lag, slower in height, turns after them when they walk elsewhere, comes nearer when it is
+ * turned quickly, when it looks up and in front of walls. Not built, for they need it: what fights, weapons and scripts do with it.
  */
 class CSnowCamera final : public CCamera
 {
 public:
+    CSnowCamera(void);
+
     /** @brief 0x14511D640. */
     static CSnowCamera& GetInstance(void);
 
@@ -107,39 +225,159 @@ public:
     bool AreFilesLoading(void) const noexcept { return m_Files && m_Files->IsLoading(); }
     void Finalize(void) noexcept;
 
-    /** @brief Whom it follows, beginning from behind. 0x140648FA0 (read in parts). */
-    void Follow(const CActor& Actor, bool IsBoy);
+    void SetSettings(const CameraSettings& Settings) noexcept { m_Settings = Settings; }
 
-    /** @brief Turns it by the stick and the mouse. In retail part of slot 8, 0x140648880 (read). */
-    void Turn(const PlayerInput& Input, float Seconds) noexcept;
+    /** @brief Whom it follows, beginning from behind. 0x140648FA0 and 0x140648D80 (read). */
+    void Follow(const snow::ActorActionBody& Actor, bool IsBoy);
 
-    void Calculate(bool IsActive) override;
+    /** @brief 38: how far it is from what it looks at, reached by a rate; 1 is at once. 0x140648E90 (read). */
+    void SetDistance(float Metres, float Rate) noexcept;
+
+    /** @brief 53: back behind the player at once. 0x140654AF0 (read) without the way there. */
+    void LookFromBehind(void) noexcept;
+
+    /** @brief What the player's hands do in this frame. */
+    void SetInput(const PlayerInput& Input) noexcept;
+
+    /** @brief 7 to 11: 0x140647D30, 0x1406491A0, 0x140649190 and 0x140647970, then 0x1403426F0 (read). */
+    void Calculate(bool IsActive, float Seconds) override;
 
     float GetYaw(void) const noexcept { return m_Yaw; }
     float GetPitch(void) const noexcept { return m_Pitch; }
+    float GetDistance(void) const noexcept { return m_EyeDistance; }
+    const tp::K_MATH::CVector& GetTarget(void) const noexcept { return m_Target; }
 
 private:
-    /** @brief One axis of the stick, which takes a moment to have its effect. */
-    struct Turning
-    {
-        float m_Speed = 0.0f; // radians a second
+    using Vector = tp::K_MATH::CVector;
 
-        float Update(float Stick, const CameraRotateParam& Param, float Seconds) noexcept;
+    /** @brief The camera's angle about one axis, in steps of a frame. +0x9FB0 and +0xA2E8, 824 bytes. */
+    class Turning
+    {
+    public:
+        void SetParam(const CameraRotateParam& Param, bool AtOnce) noexcept;
+        void Prepare(float Seconds) noexcept;
+
+        /** @brief 0x140647460 (read). @param Step what the stick asks for in this frame, radians. */
+        void TurnByStick(float Stick, float Step, float Rate, float Seconds) noexcept;
+
+        /** @brief 0x140646F00 (read). @param Speed degrees a second for a count in every sixtieth of one. */
+        void TurnByMouse(float Counts, float Speed, float Most, const MouseSmoothing& Smoothing, float Seconds) noexcept;
+
+        void Stop(void) noexcept { m_Step.Set(0.0f); }
+
+        lerp_parameter<float> m_Step = { 0.0f, 0.1f, 1e-4f, 1e-4f };
+        lerp_parameter<float> m_Rate = { 0.0f, 0.1f, 1e-3f, 1e-3f };      // +0x140
+        lerp_parameter<float> m_LetGoRate = { 0.0f, 0.1f, 1e-3f, 1e-3f }; // +0x1E0
+        int32_t m_LetGoFrames = 0;                                        // +0x280
+        bool m_bTurns = false;                                            // +0x284
+        lerp_parameter<float> m_Counts = { 0.0f, 0.1f, 1e-3f, 1e-3f };    // +0x288
+        float m_Factor = 1.0f;                                            // +0x328, less near the last angle
+        const CameraRotateParam* m_pParam = nullptr;                      // +0x330
     };
 
-    /** @brief The numbers for standing. The first Nier has another record over the one for all. 0x140648D80, 0x140657450 (read). */
-    void ReadStage(bool IsBoy);
+    /** @brief Turns the camera to an angle, besides the player's hands. Nine of 688 bytes at +0x8640, each for both axes. */
+    class Rotator
+    {
+    public:
+        void Start(float From, float To, const LerpOption& Option) noexcept;
+        void End(float Rate) noexcept;
 
-    /** @brief Nearer to its target when something is in between. 0x1403426F0 (read), but that retail's goes back from a wall slowly. */
-    tp::K_MATH::CVector StayInFrontOfWalls(tp::K_MATH::CVector Target, tp::K_MATH::CVector Eye) const noexcept;
+        /** @brief 0x14064B6B0 (read): the step of this frame. */
+        float Update(float Angle, float Seconds, bool IsTurnedByHand) noexcept;
+
+        bool m_bIsOn = false;
+        bool m_bEnds = false;
+        lerp_parameter<float> m_Angle = { 0.0f, 0.1f, 1e-4f, 1e-4f };
+        lerp_parameter<float> m_Step = { 0.0f, 1.0f, 1e-3f, 1e-5f }; // +0xA8
+        float m_MostSpeed = -1.0f;                                   // +0x14C, degrees a second
+    };
+
+    /** @brief One axis of 0x14064C4D0. */
+    struct Swing
+    {
+        float m_Seconds = 0.0f;                                     // since it could begin
+        bool m_bIsOn = false;                                       // turns already
+        lerp_parameter<float> m_Start = { 0.0f, 0.0f, 0.0f, 0.0f }; // +0xC6D8, 0 to 1
+        lerp_parameter<float> m_Speed = { 0.0f, 0.0f, 0.0f, 0.0f }; // +0xC778, degrees a second
+    };
+
+    /** @brief The numbers. The first Nier has another record over the one for all. 0x140648D80, 0x140657450 (read). */
+    void ReadStages(bool IsBoy);
+    void TakeStages(const GameCameraParam& Param, bool IsBoy) noexcept;
+    void Begin(const snow::ActorActionBody& Actor);
+
+    /** @brief 0x140655440 (read) for who does not fight. */
+    size_t ChooseStage(const snow::ActorActionBody& Actor) const noexcept;
+
+    /** @brief 0x140649300 (read). */
+    void UseStage(size_t Index, bool AtOnce);
+
+    /** @brief Whether the stage may change the view and the distance as they are. Inlined at many places. */
+    bool IsWithinLimits(void) const noexcept;
+
+    void PullWhileTurning(void) noexcept;                                        // 0x14064EA90 (read)
+    void LookUp(float Seconds) noexcept;                                         // 0x1406504F0 (read)
+    void UpdateDistance(float Seconds) noexcept;                                 // 0x140658C10 (read)
+    void UpdateWanted(const snow::ActorActionBody& Actor, float Seconds);        // 0x14065AA30 (read)
+    void UpdateHeightRate(float Seconds) noexcept;                               // 0x14065B560 (read)
+    void TurnByHand(float Seconds) noexcept;                                     // 0x14064E320 (read)
+    void SwingAfter(const snow::ActorActionBody& Actor, float Seconds) noexcept; // 0x14064C4D0 (read)
+    void EndSwing(Swing& Which, Rotator& Turner) noexcept;
+    void SwingAxis(Swing& Which, Rotator& Turner, const CameraSwingParam& Param, float Angle, float Target, bool IsYaw,
+                   float Seconds) noexcept;
+    void UpdateAngles(const snow::ActorActionBody& Actor, float Seconds) noexcept; // 0x140658900, 0x14064BA70 (read)
+    void FollowTarget(float Seconds) noexcept;                                     // 0x14064EE80 (read)
+    void LimitLag(void) noexcept;                                                  // 0x140654290 (read)
+
+    /** @brief Nearer to its target when something is in between, and slowly back again. 0x1403426F0 (read). */
+    void StayInFrontOfWalls(const snow::ActorActionBody& Actor, float Seconds);
+
+    Vector GetPlaceOf(const snow::ActorActionBody& Actor) const noexcept; // 0x140652700
+    const CameraStage& GetStage(void) const noexcept { return m_Stages[m_Stage]; }
+
+    static constexpr size_t kDistanceLayers = 12;
+    static constexpr size_t kViewLayers = 4;
+    static constexpr size_t kOffsetLayers = 3;
+    static constexpr size_t kRateLayers = 3;
 
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;
-    CActor::Handle m_Followed; // +0xCF04
-    CameraStage m_Stage = {};  // +0x760, and a pointer to the one in use at +0x6DC0
-    bool m_bHasStage = false;
-    float m_Radius = 0.25f; // what 0x1406481E0 says without a file
-    float m_Yaw = 0.0f;     // radians
-    float m_Pitch = 0.0f;   // radians
-    Turning m_YawTurning;
-    Turning m_PitchTurning;
+    const GameCameraParam* m_pParam = nullptr;
+    CameraSettings m_Settings;
+    PlayerInput m_Input;
+    CActor::Handle m_Followed;                                    // +0xCF04
+    std::array<CameraStage, CameraRecord::kStages> m_Stages = {}; // the first set at +0x760
+    size_t m_Stage = 0;                                           // +0x6DD6
+    bool m_bHasStage = false;                                     // +0x6DC0
+
+    LayeredValue<float, kDistanceLayers> m_Distance{ 1.0f };           // +0x6DD8, metres
+    LayeredValue<float, kViewLayers> m_View{ 30.0f };                  // +0x7640, degrees
+    LayeredValue<Vector, kOffsetLayers> m_TargetOffset{ {} };          // +0x7908
+    LayeredValue<float, kRateLayers> m_FollowRate{ 0.1f };             // +0x7BE8
+    LayeredValue<float, kRateLayers> m_FarthestLag{ 5.0f };            // +0x7E00
+    LayeredValue<float, 2> m_HeightRate{ 0.0f };                       // +0x8158
+    lerp_parameter<float> m_HeightNear = { 0.0f, 0.1f, 1e-3f, 1e-4f }; // +0x8018
+    lerp_parameter<float> m_HeightFar = { 1.0f, 0.1f, 1e-3f, 1e-4f };  // +0x80B8
+    lerp_parameter<float> m_Height = { 0.0f, 0.1f, 1e-3f, 1e-4f };     // +0x82C0, of the target
+
+    Vector m_Target;      // +0x3A0, what it looks at
+    Vector m_Wanted;      // +0x3B0, what it should look at
+    float m_Yaw = 0.0f;   // +0x9E90, radians
+    float m_Pitch = 0.0f; // +0x9F30
+
+    Turning m_YawTurning;           // +0x9FB0
+    Turning m_PitchTurning;         // +0xA2E8
+    float m_YawStep = 0.0f;         // +0xA620, all that has turned it in the last frame
+    float m_HandSeconds = 0.0f;     // +0xA628
+    bool m_bIsTurnedByHand = false; // +0xA62C
+    Swing m_YawSwing;               // +0xC6D0
+    Swing m_PitchSwing;             // +0xC820
+    Rotator m_YawRotator;           // +0x8640, the first of the nine
+    Rotator m_PitchRotator;         // +0x8798
+
+    float m_EyeDistance = 0.0f;                                            // +0x3E0
+    bool m_bIsMouse = false;                                               // the mouse was what turned it last
+    float m_LookUpWeight = 0.0f;                                           // +0xB774
+    lerp_parameter<float> m_LookedDistance = { 0.0f, 0.1f, 1e-3f, 1e-3f }; // +0xB900
+    lerp_parameter<Vector> m_Shoulder = { Vector{}, 0.1f, 0.0f, 1e-3f };   // +0xB820
+    lerp_parameter<float> m_PulledIn = { 0.0f, 0.1f, 1e-3f, 1e-3f };       // the manager's, 0x1432E7E28: metres in front of a wall
 };

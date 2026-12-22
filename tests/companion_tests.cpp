@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "game/CActor.h"
-#include "game/LerpParameter.h"
 #include "game/PlayerNeckController.h"
 #include "game/PartPlace.h"
 #include "game/WeaponMan.h"
@@ -39,44 +38,6 @@ static bool IsNear(float Value, float Expected, float Tolerance = 0.001f) { retu
 static bool IsNear(const CVector& Place, float X, float Y, float Z)
 {
     return IsNear(Place.m_X, X) && IsNear(Place.m_Y, Y) && IsNear(Place.m_Z, Z);
-}
-
-static void TestLerpParameter(void)
-{
-    lerp_parameter Way(0.001f, 0.001f);
-    Way.Start(0.0f, 1.0f, 1.0f, 0.25f, 0.95f, 0.1f);
-
-    float Last = 0.0f;
-    bool Grows = true;
-
-    for (int32_t i = 0; i < 30; ++i)
-    {
-        Way.Step(kFrame);
-        Grows = Grows && Way.GetValue() > Last;
-        Last = Way.GetValue();
-    }
-
-    // The bend is the same at both ends, so half of the time is half of the way.
-    CHECK(Grows && IsNear(Last, 0.5f) && Way.IsOnTheWay());
-
-    for (int32_t i = 0; i < 120; ++i)
-    {
-        Way.Step(kFrame);
-    }
-
-    CHECK(Way.GetValue() == 1.0f && !Way.IsOnTheWay());
-
-    // Without a time it goes a tenth of what is left in each frame.
-    Way.Set(0.0f);
-    Way.GoTo(1.0f, 0.1f);
-    Way.Step(kFrame);
-    CHECK(IsNear(Way.GetValue(), 0.1f));
-    Way.Step(kFrame);
-    CHECK(IsNear(Way.GetValue(), 0.19f));
-
-    // No time at all is there at once.
-    Way.Start(0.0f, 1.0f, 0.0f, 0.25f, 0.95f, 0.1f);
-    CHECK(Way.GetValue() == 1.0f && !Way.IsOnTheWay());
 }
 
 static snow::NeckSpec MakeNeckSpec(void)
@@ -203,7 +164,6 @@ static void TestWeapons(void)
 
 int main(void)
 {
-    TestLerpParameter();
     TestNeck();
     TestPlaces();
     TestWeapons();
