@@ -12,6 +12,7 @@
 #include "game/BgManager.h"
 #include "game/CGameTask.h"
 #include "game/CLightMan.h"
+#include "game/CollisionWorld.h"
 #include "game/InputManager.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -115,7 +116,6 @@ void LevelViewTask::CollectMeshes(void)
     tp::rhi::Device& Device = GxRenderSystem::GetInstance().GetDevice();
     const BgManager& Background = BgManager::GetInstance();
     std::vector<size_t> PartCounts(static_cast<size_t>(tp::rs::MaterialPass::Count));
-    tp::K_MATH::BoundingBox Whole; // to begin in the middle of it
 
     const auto Add = [&](const tp::res::ResourcePack& Pack, std::span<const tp::K_MATH::CMatrix> Worlds, tp::gx::SceneMesh::Kind MeshKind)
     {
@@ -132,7 +132,7 @@ void LevelViewTask::CollectMeshes(void)
             PartCounts[Pass] += Mesh->GetPartCount(Pass);
         }
 
-        Whole.Add(Mesh->GetWorldBox());
+        m_Whole.Add(Mesh->GetWorldBox());
         m_Meshes.push_back(std::move(Mesh));
     };
 
@@ -153,10 +153,22 @@ void LevelViewTask::CollectMeshes(void)
         Add(*Source.m_Pack, Worlds, tp::gx::SceneMesh::Kind::Instanced);
     }
 
-    m_View = m_Start.value_or(ViewPoint{ (Whole.m_Min + Whole.m_Max) * 0.5f });
+    m_View = m_Start.value_or(ViewPoint{ (m_Whole.m_Min + m_Whole.m_Max) * 0.5f });
     capgras::Log("%s: %zu meshes from (%.1f %.1f %.1f) to (%.1f %.1f %.1f); draws: pre-Z %zu, G-buffer %zu, transparent %zu",
-                 m_MapName.c_str(), m_Meshes.size(), Whole.m_Min.m_X, Whole.m_Min.m_Y, Whole.m_Min.m_Z, Whole.m_Max.m_X, Whole.m_Max.m_Y,
-                 Whole.m_Max.m_Z, PartCounts[0], PartCounts[1], PartCounts[4]);
+                 m_MapName.c_str(), m_Meshes.size(), m_Whole.m_Min.m_X, m_Whole.m_Min.m_Y, m_Whole.m_Min.m_Z, m_Whole.m_Max.m_X,
+                 m_Whole.m_Max.m_Y, m_Whole.m_Max.m_Z, PartCounts[0], PartCounts[1], PartCounts[4]);
+}
+
+/** @brief The highest floor at the model's place: under a roof or a bridge the height has to be given. */
+void LevelViewTask::PutModelOnFloor(void)
+{
+    tp::K_MATH::CVector& Place = m_ModelChoice.m_Place.m_Position;
+    Place.m_Y = m_Whole.m_Max.m_Y;
+
+    const CollisionHit Floor = CollisionWorld::GetInstance().CheckFloor(Place, 0.0f, m_Whole.m_Max.m_Y - m_Whole.m_Min.m_Y);
+    Place.m_Y = Floor.m_bHit ? Floor.m_Point.m_Y : 0.0f;
+    capgras::Log(Floor.m_bHit ? "the floor at (%.1f %.1f) is at %.2f" : "no floor at (%.1f %.1f), so the model stands at %.2f", Place.m_X,
+                 Place.m_Z, Place.m_Y);
 }
 
 void LevelViewTask::CollectLights(void)
@@ -322,6 +334,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         {
             CollectMeshes();
             CollectLights();
+
+            if (m_ModelChoice.m_bIsOnFloor)
+            {
+                PutModelOnFloor();
+            }
         }
 
         CreateModel();

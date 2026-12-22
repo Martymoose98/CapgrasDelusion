@@ -28,12 +28,13 @@ struct ModelChoice
     std::string m_PackName; // empty: none
     std::string m_Motion;   // its name or number; empty: the first
     ViewPoint m_Place;
+    bool m_bIsOnFloor = false; // the height of m_Place is then found when the map is there
 };
 
 /**
  * @brief Loads a map, or a character, or both, and shows what tp::rs draws of it, with a camera that flies. Ours: W, A, S, D and the arrows
- * or a pad's sticks move and turn it, Page Up and Page Down lift it, Shift makes it faster, the space bar takes the character's next motion,
- * 0 to 8 choose what is shown.
+ * or a pad's sticks move and turn it, Page Up and Page Down lift it, Shift makes it faster, the space bar takes the character's next
+ * motion, 0 to 8 choose what is shown.
  */
 class LevelViewTask final : public tp::fwk::GameLoopTask
 {
@@ -54,6 +55,7 @@ private:
 
     bool Prepare(void);
     void CollectMeshes(void);
+    void PutModelOnFloor(void);
     void CollectLights(void);
     void CreateModel(void);
     void MoveCamera(float DeltaSeconds);
@@ -80,6 +82,7 @@ private:
 
     tp::rs::System m_Renderer;
     std::vector<std::unique_ptr<tp::gx::SceneMesh>> m_Meshes;
+    tp::K_MATH::BoundingBox m_Whole; // round all of them
     std::vector<tp::rs::GroupLight> m_Lights;
     std::array<tp::rhi::RefPtr<tp::rhi::CommandList>, kFramesInFlight> m_Lists;
     std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, kPictureCount> m_Pictures;
