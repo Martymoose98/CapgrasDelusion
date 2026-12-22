@@ -17,8 +17,20 @@ CActorVehicle::CActorVehicle(int32_t ChannelCount) noexcept : CActorBodyBase(Cha
 int32_t CActorVehicle::FindNumber(MotionNumber Number)
 {
     static constexpr const char* kNames[] = {
-        "_01_stay^lo_01",        "_01_walk^lo_01", "_01_dash^lo_01",        "_01_run^lo_01", "_01_stayrot^l^lo_01",
-        "_01_stayturn^l^lo_01", "_01_stay^lo_04", "_01_stayrot^l^lo_04", "_01_stayturn^l^lo_04",
+        "_01_stay^lo_01",         "_01_walk^lo_01",         "_01_dash^lo_01",        "_01_run^lo_01",
+        "_01_stayrot^l^lo_01",    "_01_stayturn^l^lo_01",   "_01_stay^lo_04",        "_01_stayrot^l^lo_04",
+        "_01_stayturn^l^lo_04",   "_02_land_01",            "_at_attack_01",         "_at_attack_02",
+        "_at_attack_03",          "_at_attack_04",          "_at_attack_05",         "_at_attack_06",
+        "_df_guardstay^lo_01",    "_df_guardwalk^f^lo_01",  "_df_guardwalk^l^lo_01", "_df_guard_01",
+        "_df_break_01",           "_df_guardrot^l^lo_01",   "_df_guardturn^l^lo_01", "_dm_damageS^b_01",
+        "_dm_damageS^l_01",       "_dm_damageS^l_02",       "_dm_damageS^r_01",      "_dm_damageS^r_02",
+        "_dm_damageM^b_01",       "_dm_damageM^l_01",       "_dm_damageM^l_02",      "_dm_damageM^r_01",
+        "_dm_damageM^r_02",       "_dm_damageL^f_01",       "_dm_damageL^f^lo_01",   "_dm_damageL^f^re_01",
+        "_dm_damageL^f^die_01",   "_dm_damageL^b_01",       "_dm_damageL^b^lo_01",   "_dm_damageL^b^re_01",
+        "_dm_damageL^b^die_01",   "_dm_blow^f_01",          "_dm_blowDamage^f_01",   "_dm_damageL^f^lo_01",
+        "_dm_blowDamage^f^re_01", "_dm_damageL^f^die_01",   "_dm_blow^f_02",         "_dm_blowDamage^f_02",
+        "_dm_damageL^b^lo_01",    "_dm_blowDamage^f^re_02", "_dm_damageL^b^die_01",  "_dm_die_01",
+        "_dm_die_02",
     };
     static_assert(std::size(kNames) == static_cast<size_t>(MotionNumber::Count));
 
@@ -171,4 +183,5 @@ void CActorVehicle::UpdateModel(float Seconds)
     }
 
     CActorBodyBase::UpdateModel(Seconds);
+    m_HitFlags = 0;
 }

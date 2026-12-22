@@ -1,10 +1,11 @@
 # Event scenes (`EID_...`)
 
 How sure each claim is and the naming rules: [README](../../README.md#how-to-read-the-notes).
-In C++: `src/game/CEventMan.h` (a scene from its loading to its end), `src/game/EventSceneText.h` (the timeline), `src/game/CPathCamera.h` and
-`src/libtp/effect_lib/EmtPlayer.h` (the camera), `src/game/ScriptEventItem.h` and `src/game/ScriptCommandsEvents.cpp` (what scripts do with it).
-Status: the cuts with their cameras, the clock, light and picture, fades and the end work; actors, lights, effects, captions and written
-cards do not yet, and neither do the scenes without a text. Section 7 is the plan, section 8 what is open.
+In C++, all in `src/game/`: `CEventMan.h` (a scene from its loading to its end), `EventSceneText.h` (the timeline), `EventActors.h`,
+`EventLights.h`, `EventEffects.h`, `EventCards.h` (what is in a cut), `CPathCamera.h` with `src/libtp/effect_lib/EmtPlayer.h` (the camera),
+`SkipMan.h` (skipping), `ScriptEventItem.h` and `ScriptCommandsEvents.cpp` (what scripts do with it).
+Status: the first scene of the game can be seen from beginning to end. Scenes without a text do not work yet, nor do blurs, curves and
+actors that the map has already. Section 7 is the plan, section 8 what is open.
 
 ## 1. Played by the engine, not films
 
@@ -58,7 +59,7 @@ What a line does is inferred from its name and its numbers, unless something els
 | `CAMERA=file,first,last` | 1,273 | one a cut: its camera, and from which frame to which; the cut is as long as that. 4 have a place and angles too, by which the whole path is moved (read) |
 | `<MODEL>=motion,-1,0` | 5,324 | an actor of this cut; the same model again is its number 1, 2 and so on. 110 names |
 | `OFFSET`, `ROTATE`, `SCALE` | 6,374 each | belong to the actor or the effect in the line before |
-| `MOTION=model,number,motion,first,loop,blend,speed,...` | 4,184 | what the actor plays from a frame on; `ADD_MOTION` (53) adds one on top |
+| `MOTION=model,number,motion,blend,loop,first,speed,start,root` | 4,184 | what the actor plays from the frame `first` on, beginning with the motion's own frame `start`; `ADD_MOTION` (53) adds one on top (read; section 6) |
 | `DRAW=model,number,on,frame` | 15,938 | seen or not; also `DRAW_PARTS` (973), `DRAW_EFFECT` (219), `DRAW_WHITE_BOOK` (58) |
 | `AREA=number,first,frames` | 1,722 | light and picture of the cut (section 5): from 0 on one of the scene's own areas, -n is area n of the map. A fifth value is the number of a wind (read) |
 | `EFFECT=number,index,path,first,last` | 913 | an effect that is moved by an `EVMT`; `G_EFFECT` (148) |
@@ -67,7 +68,8 @@ What a line does is inferred from its name and its numbers, unless something els
 | `CAMERA_BLUR`, `RADIAL_BLUR`, `DIRECTION_BLUR`, `CROSS_FADE` | 50, 18, 8, 3 | picture effects |
 | `TIME_CURVE` | 10 | makes the scene's own time slower or faster |
 | `Z_NEAR`, `EFFECT_SPEED`, `TRANSLUCENT_SORT`, `CUT_NAME` | 1,273 each | one a cut |
-| `CHARA_LIGHT_INDEX`, `CHARA_BONE_EXEC` | 5,322 each | one an actor; not read |
+| `CHARA_BONE_EXEC=model,number,on` | 5,322 | whether hair and cloth of the actor swing (read) |
+| `CHARA_LIGHT_INDEX` | 5,322 | one an actor, -1 in all but one; not read |
 | `OBJ_MESSAGE` | 56 | a message to an actor of the map |
 | `APP_VALUE_CURVE`, `CAMERA_BLUR_CURVE`, `GRID_LIGHT_INDEX`, `LIGHT`, `END_CUT`, `DRAW_EVENT_END` | 14 in all | |
 
@@ -95,6 +97,18 @@ are left out: those have been switched off, and are not in the `.bact` (measured
 | 224 | EventCutFilterDirectionBlur | 2 | 240 | EventCutCreateBloodParticle | 2 |
 
 The lights are the bulk of it: spotlights at fixed places, with colour, radius, angles, shadow and their own frames, for one cut each.
+
+Where the fields are in the binary form was found by comparing every command with its XML (measured, all scenes). Frames are whole numbers,
+angles degrees, colours four floats from 0 to 1, and a text is an offset from its own place.
+
+| Command | Compared | Fields |
+|---|---|---|
+| 227, light | 4,681 | +4 colour, +20 first and +24 last frame, +36 and +40 from where to where it fades, +52 shadow, +53 for the bounced light, +54 kind (4 spot at a place, 1 point at a place, 3 spot on an `EVMT`), +60 place, +72 radius, +76 brightness, +108 and +112 the cone's two angles, +128 offset, +140 angles, +152 to +164 biases of the shadow, +168 size of its map: 1024, 512 or 256 |
+| 216, effect | 552 | +4 name, +8 number, +16 first and +20 last frame, +24 `EVMT`, +28 frames by which that is ahead, +36 size, +48 offset, +60 angles |
+| 215, area | 290 | +4 number as in the text, +8 first frame, +12 frames |
+| 234, material | 2,197 | +4 model, +8 number, +12 material, +20 last frame, +24 name of the number, +28 four numbers, +48 kind (3 by name, 2 the reflector's scale, 1 the rim light's) |
+
+A light shines down its own y axis. One whose fading ends before it begins comes instead of going (0x140397930, read).
 
 ## 3. The clock
 
@@ -177,8 +191,21 @@ runs (0x14039C2E0, read).
 No other camera is taken as long as the scene's own has not come to its end (0x140343330, read). So after a scene that was skipped it stays,
 until the script's function takes another one.
 
-An actor's motions for the scene are added to its own, `<model>` and then `<model>_f` (0x140378370, 0x140151D40, read), so a line finds a
-motion by its name in either.
+**Actors.** An actor's motions for the scene are added to its own, `<model>` and then `<model>_f` (0x140378370, 0x140151D40, read), so a line
+finds a motion by its name in either; if there is none, by what stands behind the first `_`. An actor stays the same from cut to cut, by its
+model and its number, and is hidden where a cut does not have it. It stands at
+
+    place of its line * EVMT, if it has one * where its motion begins
+
+(0x140397930, read). What the last of the three is, the last number of `MOTION` says: 0 leaves it as it was, 1 (4,007 of 4,237 lines, measured)
+takes the start out of the motion's header, 2 the place where an actor of the map stood before, 3 goes along with the motion, 4 is 1 and 3.
+With `ADD_MOTION` the first motion moves nothing below the bone `Head` (0x14039C2E0, read), and the second one is a difference that is put on
+top: the face.
+
+**Cards.** `SCREEN` names a layer of the composition in `rich_<scene>`. Which layer that is says `rich_<scene>_widget.bxon` in
+`ui/widget_param`; the names there are not always those of the layers (measured).
+
+**Captions** come from the file with the scene's name, which has one entry, and are written on the board that opens with the scene.
 
 ## 7. The plan
 
@@ -187,18 +214,18 @@ the ruins with written cards, without actors; the other nine have the player, th
 
 | | Part | |
 |---|---|---|
-| 1 | reader of `event.scrl` | works; the lists of commands are not read |
+| 1 | reader of `event.scrl` | works, and of the lists: lights, effects, areas, materials |
 | 2 | `CEventMan`: load, cuts, clock, end and the script's function; the commands of the scripts | works |
 | 3 | `CEmtCameraPlayer`, and `CPathCamera`, which follows it | works |
 | 4 | the position of a sound in our Wwise, and `MA_` events | works |
 | 5 | the scene's areas from 64 on | works |
-| 6 | actors of a scene: made and removed by the cut, placed, shown, their motions added by name | models, motions of all versions and swinging bones are there |
-| 7 | the lights of the cuts | spotlights with shadows are there |
-| 8 | the scene's effects, by number and moved by an `EVMT` | effects by name and by number are there |
-| 9 | captions by the scene's clock, and the written cards | captions of scripts and compositions are there |
+| 6 | actors of a scene: made and removed by the cut, placed, shown, their motions added by name | works; actors that the map has already are not taken, nor moved by an `EVMT` |
+| 7 | the lights of the cuts | works for those at a fixed place, without curves |
+| 8 | the scene's effects, by number or name and moved by an `EVMT` | works, but not on somebody's bone |
+| 9 | captions by the scene's clock, and the written cards | works |
 | 10 | fades | works |
 
-The blur of one cut, changes of materials and the shaking of the controller can follow later without a hole in it. No other first scene
+The blur of one cut and the shaking of the controller are missing. No other first scene
 needs a time curve. What the others add: messages to actors of the map, the book as an actor (`DRAW_WHITE_BOOK`), radial blur, single shaders.
 
 A test for part 6: the motions in `_cmpl` and `_f_jp_cmpl` have 97 or 177 tracks, the player's model in the first scene has 177 bones. Its
@@ -207,7 +234,6 @@ a second one on top, give the same matrices in retail's own code and in ours, wi
 
 ## 8. Not settled
 
-- What the last fields of `MOTION` and the two `CHARA_` lines mean, and the fields of the commands in the `.bact`; the XML names them.
-
+- What `CHARA_LIGHT_INDEX` does, and the fields of the commands that are not in the table of section 2; the XML names them.
 - The 7th to 12th curve of a camera.
 - How far a scene may run ahead of its sound when the sound is not there yet.

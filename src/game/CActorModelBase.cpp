@@ -1,12 +1,13 @@
 #include "game/CActorModelBase.h"
 
-#include "game/PartPlace.h"
 #include <numbers>
+#include <utility>
 #include <vector>
 
 #include "capgras/Log.h"
 #include "game/BgManager.h"
 #include "game/CollisionWorld.h"
+#include "game/PartPlace.h"
 #include "libtp/gx/GxRenderSystem.h"
 #include "libtp/gx/ResMesh.h"
 #include "libtp/math/VectorMath.h"
@@ -44,7 +45,7 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
 
     RemoveCollision();
     m_Mesh.reset();
-    m_PartGroups.clear();
+    m_ShownParts.clear();
     m_Physics.Clear();
     m_Parts = {};
     m_Pack = {};
@@ -91,28 +92,30 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     return true;
 }
 
-void CActorModelBase::SetPartGroupShown(uint32_t Group, bool Shows)
+void CActorModelBase::ShowParts(uint32_t Group, bool Shows)
 {
-    std::erase_if(m_PartGroups, [Group](const std::pair<uint32_t, bool>& Known) { return Known.first == Group; });
-    m_PartGroups.emplace_back(Group, Shows);
+    const auto [Switched, IsNew] = m_ShownParts.insert({ Group, Shows });
 
-    if (m_Mesh == nullptr)
+    if (!IsNew && std::exchange(Switched->second, Shows) == Shows)
     {
         return;
     }
 
-    m_Mesh->SetPartVisibility(
-        [this](const char* PartName)
-        {
-            tp::gx::PartVisibility Part;
-
-            for (const auto& [Number, IsShown] : m_PartGroups)
+    if (m_Mesh)
+    {
+        m_Mesh->SetPartVisibility(
+            [this](const char* PartName)
             {
-                ApplyPartGroup(PartName, Number, IsShown, Part);
-            }
+                PartVisibility Part;
 
-            return Part;
-        });
+                for (const auto& [Other, IsShown] : m_ShownParts)
+                {
+                    ApplyPartGroup(PartName, Other, IsShown, Part);
+                }
+
+                return Part;
+            });
+    }
 }
 
 bool CActorModelBase::Play(int32_t Channel, const tp::mot::MotionOrder& Order) { return m_Motion.Play(Channel, Order); }

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "libtp/gx/PassConstants.h"
 #include "libtp/math/BoundingBox.h"
 #include "libtp/math/KMath.h"
 #include "libtp/rhi/CommandList.h"
@@ -26,6 +27,8 @@ struct SpotLightDescription
     float m_NormalOffsetScale = 0.0f;
     float m_CameraBias = 0.0f;
     uint32_t m_MapSize = 1024;
+
+    bool operator==(const SpotLightDescription&) const noexcept = default;
 };
 
 /** @brief CbLightPosition, of every lamp that is drawn by itself; names and layout by the shaders' reflection. */
@@ -66,13 +69,16 @@ static_assert(offsetof(CbSpotLightShadow, m_ConstantBias) == 84);
 static_assert(sizeof(CbSpotLightShadow) == 96);
 
 /**
- * @brief A lamp that shines into a cone and throws shadows, with its map. Class name from RTTI (vtable 0x140CE9930). Ours does not move:
- * those of the levels never do, and retail works its constants out again only when something of it has changed.
+ * @brief A lamp that shines into a cone and throws shadows, with its map. Class name from RTTI (vtable 0x140CE9930). Its constants are
+ * worked out again only when something of it has changed, as in retail.
  */
 class SceneSpotLight
 {
 public:
     bool Initialize(rhi::Device& Device, const SpotLightDescription& Description);
+
+    /** @brief The same lamp, but it has moved or is brighter now; once a frame at most. Its map stays, and with it the map's size. */
+    void Update(const SpotLightDescription& Description) noexcept;
 
     /** @brief Alone enough for CanReach; Initialize does it too. */
     void SetDescription(const SpotLightDescription& Description) noexcept { m_Description = Description; }
@@ -96,9 +102,21 @@ public:
     const rhi::DrawLump& GetMapTarget(void) const noexcept { return *m_MapTarget; }
 
 private:
+    struct CbLightColor
+    {
+        float m_Color[4] = {}; // the fourth, a falloff, no shader reads
+    };
+
+    void WriteConstants(void) noexcept;
+
     SpotLightDescription m_Description;
+    PassConstants<CbLightPosition> m_PositionBuffer;
+    PassConstants<CbLightColor> m_ColorBuffer;
+    PassConstants<CbSpotLight> m_ConeBuffer;
+    PassConstants<CbSpotLightShadow> m_ShadowBuffer;
+    uint32_t m_Version = 0; // of the buffers, that is written next: the one before may still be in use
     rhi::RefPtr<rhi::ConstantBufferView> m_Position;
-    rhi::RefPtr<rhi::ConstantBufferView> m_Color; // CbLightColor
+    rhi::RefPtr<rhi::ConstantBufferView> m_Color;
     rhi::RefPtr<rhi::ConstantBufferView> m_Cone;
     rhi::RefPtr<rhi::ConstantBufferView> m_Shadow;
     rhi::RefPtr<rhi::TextureView> m_Map;

@@ -260,6 +260,7 @@ uint8_t InputManager::GetFightButtons(const tp::hid::Pad& PlayerPad) const noexc
         { tp::hid::PAD_X, KeyCode::Oem2, tp::hid::MOUSE_LEFT },   { tp::hid::PAD_Y, KeyCode::Oem6, tp::hid::MOUSE_RIGHT },
         { tp::hid::PAD_LEFT_SHOULDER, KeyCode::Q, 0 },            { tp::hid::PAD_RIGHT_SHOULDER, KeyCode::E, 0 },
         { tp::hid::PAD_LEFT_TRIGGER, KeyCode::Control, 0 },       { tp::hid::PAD_RIGHT_TRIGGER, KeyCode::Shift, 0 },
+        { tp::hid::PAD_RIGHT_THUMB, KeyCode::None, 0 }, // which key it has is not read
     };
 
     uint8_t Held = 0;

@@ -190,7 +190,7 @@ void CActorHumanNpc::ChooseParts(std::string_view Model, int32_t Choice)
 
     for (int32_t Index = 0; Choice >= 0 && Index < kChoiceCount; ++Index)
     {
-        SetPartGroupShown(kFirstChoice + kChoiceStep * static_cast<uint32_t>(Index), Index == Choice);
+        ShowParts(kFirstChoice + kChoiceStep * static_cast<uint32_t>(Index), Index == Choice);
     }
 
     for (const Rule& Next : kRules)
@@ -201,7 +201,7 @@ void CActorHumanNpc::ChooseParts(std::string_view Model, int32_t Choice)
 
         if (IsOfIt)
         {
-            SetPartGroupShown(Next.m_Group, Next.m_bShows);
+            ShowParts(Next.m_Group, Next.m_bShows);
         }
     }
 }

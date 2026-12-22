@@ -7,7 +7,6 @@
 #include <cfloat>
 #include <cstdlib>
 #include <cstring>
-#include <filesystem>
 #include <iterator>
 #include <memory>
 #include <string>
@@ -446,6 +445,60 @@ protected:
         InputManager::GetInstance().Update(Keys, tp::hid::MouseRawState(), Pads, true);
     }
 
+    void Capture(const std::string& Path)
+    {
+        tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
+        m_bCaptureFailed |= !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), Path.c_str());
+    }
+
+    /** @brief "out.bmp" becomes "out_2.bmp". */
+    void CaptureNumber(size_t Number)
+    {
+        std::string Path = m_Options.m_CapturePath;
+        Path.insert(std::min(Path.rfind('.'), Path.size()), "_" + std::to_string(Number));
+        Capture(Path);
+    }
+
+    /** @brief --capture-frame. The first picture has the name given there, those after it have their number in it. */
+    void CaptureFrame(void)
+    {
+        const std::vector<uint64_t>& Wanted = m_Options.m_CaptureFrames;
+        const auto Found = std::find(Wanted.begin(), Wanted.end(), m_ShownFrames);
+
+        if (m_Options.m_CapturePath.empty() || Found == Wanted.end())
+        {
+            return;
+        }
+
+        if (Found == Wanted.begin())
+        {
+            Capture(m_Options.m_CapturePath);
+        }
+        else
+        {
+            CaptureNumber(static_cast<size_t>(Found - Wanted.begin()) + 1);
+        }
+    }
+
+    /** @brief --capture-scene: "out.bmp" becomes "out_1.bmp" for the first time, and so on. */
+    void CaptureScene(void)
+    {
+        const std::vector<float>& Times = m_Options.m_CaptureSceneTimes;
+        const CEventMan& Scenes = CEventMan::GetInstance();
+
+        if (m_CapturedTimes == Times.size() || !Scenes.IsRunning() || Scenes.GetSceneTime() < Times[m_CapturedTimes])
+        {
+            return;
+        }
+
+        CaptureNumber(++m_CapturedTimes);
+
+        if (m_CapturedTimes == Times.size())
+        {
+            RequestClose();
+        }
+    }
+
     void OnFrameRendered(void) override
     {
         if (m_Maps.IsDone() || m_Level.HasFailed())
@@ -468,7 +521,14 @@ protected:
             RequestClose();
         }
 
-        Capture();
+        if (!m_Options.m_CaptureSceneTimes.empty())
+        {
+            CaptureScene();
+        }
+        else
+        {
+            CaptureFrame();
+        }
 
         m_GpuTimes.Update(tp::gx::GxRenderSystem::GetInstance().GetDevice(), m_ShownFrames);
 
@@ -479,29 +539,6 @@ protected:
     }
 
 private:
-    /** @brief The pictures that the command line asks for. The first has the name given there, the next ones out_2.bmp and so on. */
-    void Capture(void)
-    {
-        const std::vector<uint64_t>& Wanted = m_Options.m_CaptureFrames;
-        const auto Found = std::find(Wanted.begin(), Wanted.end(), m_ShownFrames);
-
-        if (m_Options.m_CapturePath.empty() || Found == Wanted.end())
-        {
-            return;
-        }
-
-        std::filesystem::path Path = m_Options.m_CapturePath;
-
-        if (Found != Wanted.begin())
-        {
-            const std::string Number = "_" + std::to_string(Found - Wanted.begin() + 1);
-            Path.replace_filename(Path.stem().string() + Number + Path.extension().string());
-        }
-
-        tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
-        m_bCaptureFailed |= !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), Path.string().c_str());
-    }
-
     /** @brief Whether this is the game from its title on, and not something to look at. */
     bool IsPlayed(void) const noexcept
     {
@@ -529,6 +566,7 @@ private:
     uint64_t m_ListeningFrames = 0;
     GpuTimes m_GpuTimes;
     bool m_bCaptureFailed = false;
+    size_t m_CapturedTimes = 0; // of --capture-scene
     bool m_bIsClosing = false;
 };
 

@@ -3,12 +3,17 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 
 #include "game/CAudioMan.h"
+#include "game/EventActors.h"
+#include "game/EventEffects.h"
+#include "game/EventLights.h"
 #include "game/EventSceneText.h"
 #include "libtp/effect_lib/EmtPlayer.h"
 #include "libtp/fnd/SharedHandle.h"
+#include "libtp/fwk/ResActionCommand.h"
 #include "libtp/res/ResourcePack.h"
 
 /**
@@ -105,6 +110,8 @@ private:
     void ReleaseNow(void);
     void UpdateLoading(void);
     void LoadParts(void);
+    void ReadLists(void);
+    void ReadCommand(const tp::fwk::ActionCommand& Command, int32_t Cut);
     std::map<std::string, tp::effect_lib::CEmtCameraPlayer> FindCameras(void) const;
 
     /** @brief How far the scene goes in this frame, in seconds. */
@@ -115,6 +122,7 @@ private:
     void NextCut(double TimeInCut);
     void SetCamera(const EventBlock& Cut);
     void BeginBlock(const EventBlock& Block);
+    void EndBlock(const EventBlock& Block);
 
     /** @brief What lies between two times. 0x140397930 (read), as far as it is built. */
     void Run(const EventBlock& Block, float Now, float Before, bool IsFirst);
@@ -124,6 +132,10 @@ private:
     LoadStep m_LoadStep = LoadStep::Nothing;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_TextPack;                          // +0x299998
     std::map<std::string, tp::fnd::SharedHandle<tp::res::ResourcePack>> m_CameraPacks; // by the name in the text
+    EventActors m_Actors;
+    EventLights m_Lights;
+    EventEffects m_Effects;
+    std::set<uint32_t> m_UnbuiltCommands; // that the log has already
     std::map<std::string, tp::effect_lib::CEmtCameraPlayer> m_Cameras;
     EventSceneText m_Text;
 

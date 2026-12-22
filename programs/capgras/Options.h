@@ -52,6 +52,7 @@ struct Options
 
     std::string m_CapturePath;
     std::vector<uint64_t> m_CaptureFrames = { kFirstShownFrame }; // the second picture and those after it have their number in the name
+    std::vector<float> m_CaptureSceneTimes; // seconds of a scene, rising: a picture at each, instead of the one above
     uint64_t m_FrameCount = 0;    // 0: until the window is closed
     std::vector<float> m_FrameTimes; // seconds that the frames count, over and over; empty: by the clock
     std::string m_GpuTimesPath;   // empty: nothing is measured
