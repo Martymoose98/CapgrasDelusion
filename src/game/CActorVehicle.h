@@ -62,7 +62,8 @@ public:
         FirstBlown = 41, // to 50, through the air
         Die = 51,
         DieOther = 52,
-        Count = 53,
+        BlowOfThrower = 53, // ours: 68 in retail, where each class has its own from 65 on
+        Count = 54,
     };
 
     /** @brief What the hits of this frame have done to it. The bits of +0x15888; the names are ours. */
@@ -126,11 +127,20 @@ public:
      * player, whom it sees or who has hit it. */
     const CActor* FindTarget(void);
 
+    /** @brief It is after somebody no longer. 0x14019D000 (read). */
+    void ForgetTarget(void) noexcept { m_Target = {}; }
+
+    /** @brief Whether whom it is after is so near that it does not mind its area. In 0x14019B090 (read). */
+    bool IsNearTarget(void) const noexcept;
+
     /** @brief A throw of the dice. 0x1402A41F0 (read), but for its timer 3 (slot 114), with which the wish is a quarter greater: who starts
      * that one was not read. */
     bool WantsToAttack(void) const noexcept;
 
     CAttacker& GetAttacker(void) noexcept { return m_Attacker; }
+
+    /** @brief The name of a motion that each class has for itself; null for one that is the same for all. */
+    virtual const char* GetOwnMotionName(MotionNumber /*Number*/) const noexcept { return nullptr; }
 
     /**
      * @brief 331: what it strikes with in this frame of a motion.

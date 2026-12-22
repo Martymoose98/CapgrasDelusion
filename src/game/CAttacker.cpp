@@ -1,5 +1,7 @@
 #include "game/CAttacker.h"
 
+#include <utility>
+
 #include "capgras/Log.h"
 #include "game/CActorVehicle.h"
 #include "game/DamageInfo.h"
@@ -89,8 +91,10 @@ void CAttacker::Update(CActorVehicle& Who)
     }
 
     Hits Asked;
+    const float Frame = Who.GetMotionFrame();
+    const float Before = std::exchange(m_FrameBefore, Frame);
 
-    if (!Who.GetAttackHits(Asked, *Who.GetPlayingNumber(), Who.GetMotionFrame()))
+    if (!Who.GetAttackHits(Asked, *Who.GetPlayingNumber(), Frame))
     {
         // The next hit belongs to another blow.
         m_Blows = {};
@@ -107,7 +111,7 @@ void CAttacker::Update(CActorVehicle& Who)
             continue;
         }
 
-        if (m_Blows[Index] == 0)
+        if (m_Blows[Index] == 0 || (Before < Hit.m_NewBlowAt && Hit.m_NewBlowAt <= Frame))
         {
             m_Blows[Index] = DamageMan::GetInstance().MakeBlow(Hit.m_Kind);
         }

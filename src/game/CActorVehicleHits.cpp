@@ -144,6 +144,22 @@ const CActor* CActorVehicle::FindTarget(void)
     return pPlayer;
 }
 
+bool CActorVehicle::IsNearTarget(void) const noexcept
+{
+    static constexpr float kNear = 1.5f; // parts of the reach of its blows
+
+    const CActor* const pKnown = Find(m_Target);
+
+    if (pKnown == nullptr)
+    {
+        return false;
+    }
+
+    const CVector Way = pKnown->GetPosition() - GetPosition();
+
+    return std::hypot(Way.m_X, Way.m_Z) <= m_Numbers.GetAttackReach() * kNear;
+}
+
 bool CActorVehicle::WantsToAttack(void) const noexcept
 {
     static constexpr float kPercent = 100.0f;

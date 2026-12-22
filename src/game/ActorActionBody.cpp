@@ -314,6 +314,7 @@ void ActorActionBody::ChangeState(void)
     m_Controller.ResetForState();
     m_pState->OnStart();
     m_Controller.m_GoOnAfter = GoOn::AsItWas;
+    m_Controller.m_DodgedTo = ActionStateController::kNoSide;
 }
 
 CVector ActorActionBody::GetDirectionAt(float Angle) const noexcept

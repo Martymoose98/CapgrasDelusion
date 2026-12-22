@@ -457,7 +457,12 @@ void ScriptActors::PutGroup(int32_t Group)
 
     for (const EnemyPlace& Somebody : EnemyGroups::Spread(EnemyGroups::Find(Map, Scripts.GetGameTable(), Group)))
     {
-        const CActorModelBase* const pEnemy = Put(Kind::Enemy, Somebody.m_Enemy, Group, Somebody.m_Place);
+        CActorModelBase* const pEnemy = Put(Kind::Enemy, Somebody.m_Enemy, Group, Somebody.m_Place);
+
+        if (auto* const pFighter = dynamic_cast<CActorVehicle*>(pEnemy))
+        {
+            pFighter->SetMoveArea(Somebody.m_MoveArea);
+        }
 
         if (pEnemy != nullptr)
         {

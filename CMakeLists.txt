@@ -678,6 +678,12 @@ add_library(game STATIC
     src/game/CActorBodyBase.h
     src/game/CActorMachomanLeader.cpp
     src/game/CActorMachomanLeader.h
+    src/game/CActorPriest.cpp
+    src/game/CActorPriest.h
+    src/game/CActorShade.cpp
+    src/game/CActorShade.h
+    src/game/CActorSmallman.cpp
+    src/game/CActorSmallman.h
     src/game/CActorVehicle.cpp
     src/game/CActorVehicle.h
     src/game/CAttacker.cpp
@@ -985,6 +991,8 @@ add_library(game STATIC
     src/game/StateActionBase.h
     src/game/StateActionDamage.cpp
     src/game/StateActionDamage.h
+    src/game/StateActionDodge.cpp
+    src/game/StateActionDodge.h
     src/game/StateActionDrawn.cpp
     src/game/StateActionDrawn.h
     src/game/StateActionEvent.cpp

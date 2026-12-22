@@ -14,6 +14,7 @@
 #include "game/PlayableManager.h"
 #include "game/PlayerSpec.h"
 #include "game/StateActionAttack.h"
+#include "game/StateActionDodge.h"
 #include "game/StateActionMove.h"
 #include "game/WeaponMan.h"
 
@@ -327,7 +328,10 @@ void ActorPlayable::DecideWishes(void)
 
     if (IsAskedFor(Wish::Dodge) && CanDo(Wish::Dodge))
     {
-        capgras::NotBuilt(0x14058D640, "evading");
+        capgras::NotBuilt(0x14058DED0, "evading round an enemy (StateActionRoundDodge): the player evades straight on");
+        RequestState(std::make_unique<StateActionDodge>(*this, GetStick()));
+
+        return;
     }
 
     if (IsAskedFor(Wish::Guard) && CanDo(Wish::Guard))

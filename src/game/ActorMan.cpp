@@ -10,6 +10,8 @@
 #include "game/CActorMachomanLeader.h"
 #include "game/CActorModelBase.h"
 #include "game/CActorPartner.h"
+#include "game/CActorPriest.h"
+#include "game/CActorSmallman.h"
 #include "game/CScriptMan.h"
 #include "game/PlayableManager.h"
 
@@ -45,6 +47,18 @@ static std::unique_ptr<CActor> CreateByNumber(ActorMan::ClassNumber Number)
 
     case ActorMan::ClassNumber::MachomanLeader:
         return std::make_unique<CActorMachomanLeader>();
+
+    case ActorMan::ClassNumber::SmallmanSword:
+        return std::make_unique<CActorSmallmanSword>();
+
+    case ActorMan::ClassNumber::SmallmanArcher:
+        return std::make_unique<CActorSmallmanArcher>();
+
+    case ActorMan::ClassNumber::SmallmanMagic:
+        return std::make_unique<CActorSmallmanMagic>();
+
+    case ActorMan::ClassNumber::Priest:
+        return std::make_unique<CActorPriest>();
 
     default:
         capgras::NotBuilt(0x14018E750, "the other classes of actors");

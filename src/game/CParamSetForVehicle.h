@@ -20,8 +20,8 @@ public:
     struct Distances
     {
         float m_AttackReach = 0.0f;
-        float m_Roll_maybe = 0.0f; // of the large shade: an attack from further away
-        float m_Dash = 0.0f;
+        float m_Roll_maybe = 0.0f; // of the large shade: an attack from further away; of one that throws: nearer it does not come
+        float m_Dash = 0.0f;       // of one that throws: as far as that
         float m_Far = 0.0f; // whoever is further away does not matter
     };
 
@@ -31,6 +31,9 @@ public:
     float GetAttackReach(void) const noexcept { return m_Distances.m_AttackReach; }
     float GetRollDistance(void) const noexcept { return m_Distances.m_Roll_maybe; }
     float GetFarDistance(void) const noexcept { return m_Distances.m_Far; }
+
+    /** @brief 0x140197F90 (read). */
+    float GetDashDistance(void) const noexcept { return m_Distances.m_Dash; }
 
     int32_t GetMagicAttack_maybe(void) const override { return Get(Value::MagicAttack); }
     int32_t GetAttack(void) const override { return Get(Value::Attack); }
