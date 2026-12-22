@@ -2,9 +2,15 @@
 
 #include "capgras/Log.h"
 #include "game/CSaveDataMan.h"
+#include "game/CScriptMan.h"
 #include "game/FlagPoints.h"
+#include "game/GameMenus.h"
+#include "game/LoadingScreen.h"
 
-/** @brief Commands about saving, and the mail boxes and places of travelling where it is done. */
+/**
+ * @brief Commands about saving, the mail boxes and places of travelling where it is done, what is seen while a map loads, and what follows
+ * when the player dies.
+ */
 
 /** @brief 0x1406F4D30 (read). In spite of its name the scripts also open the mail boxes with it. */
 static void SetActiveWarpPoint(ScriptCall& Call)
@@ -65,7 +71,76 @@ static bool StartSaveAfterD(ScriptCall&)
     return false;
 }
 
+/**
+ * @brief The menu after the player's death: the same map again, or the title. 0x140708120 (read). The script that calls it has gone back to
+ * the last copy of the progress before, and never gets any further: its map goes. The steps are the lines of retail's source.
+ */
+static bool StartGameOver(ScriptCall& Call)
+{
+    static constexpr int32_t kChoiceAwaited = 1259;
+    static constexpr int32_t kPauseEnds = 1261;
+    static constexpr int32_t kMapEnds = 1269;
+    static constexpr uint32_t kHeldBits = 0x5AF; // not the scripts, since this one waits here
+
+    CScriptMan& Scripts = CScriptMan::GetInstance();
+    GameMenus& Menus = GameMenus::GetInstance();
+
+    switch (Call.m_State.m_Step)
+    {
+    case ScriptState::kStart:
+        Scripts.SetPause(kHeldBits);
+        Menus.OpenGameOver();
+        Call.m_State.m_Step = kChoiceAwaited;
+        break;
+
+    case kChoiceAwaited:
+        if (!Menus.IsGameOverDone())
+        {
+            break;
+        }
+
+        if (Menus.GetGameOverResult() == GameOverRootSequence::Result::Title)
+        {
+            capgras::Log("the player gives up: the title comes next");
+            Scripts.SetNextPart(CScriptMan::NextPart::Title);
+        }
+        else
+        {
+            capgras::Log("the player tries again: the map begins anew");
+            Scripts.RestartPhase(true);
+        }
+
+        Menus.CloseGameOver();
+        Call.m_State.m_Step = kPauseEnds;
+        break;
+
+    case kPauseEnds:
+        Scripts.SetPause(0);
+        Call.m_State.m_Step = kMapEnds;
+        break;
+
+    default:
+        break;
+    }
+
+    return true;
+}
+
+/** @brief 0x1406F1B40 (read). */
+static void RequestSeriousDiary(ScriptCall&)
+{
+    LoadingScreen::GetInstance().RequestSeriousDiary();
+}
+
+/** @brief 0x1406F1B10 (read): the next map is loaded by a world that is made of numbers. */
+static void RequestDigitalLoading(ScriptCall&)
+{
+    capgras::NotBuilt(0x1406F1B10, "the loading screen of the new ending");
+}
+
 static constexpr ScriptCommand kSavingCommands[] = {
+    { "_RequestSeriousDiaryLoading", &RequestSeriousDiary },
+    { "_RequestDigitalizeLoading", &RequestDigitalLoading },
     { "_SetActiveWarpPoint", &SetActiveWarpPoint },
     { "_SetDisactiveWarpPoint", &SetInactiveWarpPoint },
     { "_SetActiveFlagPoint", &SetActiveFlagPoint },
@@ -74,6 +149,7 @@ static constexpr ScriptCommand kSavingCommands[] = {
     { "_StartGameSave", &StartGameSave },
     { "_StartOptionSave", &StartOptionSave },
     { "_StartSaveDEnd", &StartSaveAfterD },
+    { "_StartGameOver", &StartGameOver },
 };
 
 std::span<const ScriptCommand> GetSavingCommands(void) noexcept

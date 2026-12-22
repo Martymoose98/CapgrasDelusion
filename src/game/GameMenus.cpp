@@ -2,6 +2,7 @@
 
 #include "capgras/Log.h"
 #include "game/GameProgress.h"
+#include "game/GameOverScreen.h"
 #include "game/GameSaveDataManager.h"
 #include "game/NameInputScreen.h"
 #include "game/SaveMenuScreen.h"
@@ -22,6 +23,7 @@ static Screen* FindScreen(Menu Number)
 static TitleScreen* FindTitle(void) { return FindScreen<TitleScreen>(Menu::Title); }
 static NameInputScreen* FindName(void) { return FindScreen<NameInputScreen>(Menu::NameInput); }
 static SaveMenuScreen* FindSaves(void) { return FindScreen<SaveMenuScreen>(Menu::Saveload); }
+static GameOverScreen* FindGameOver(void) { return FindScreen<GameOverScreen>(Menu::GameOver); }
 
 GameMenus& GameMenus::GetInstance(void)
 {
@@ -259,4 +261,26 @@ void GameMenus::CloseSaveMenu(void)
 bool GameMenus::IsSaveMenuClosed(void) const
 {
     return !UIManager::GetInstance().IsOpen(Menu::Saveload);
+}
+
+void GameMenus::OpenGameOver(void)
+{
+    UIManager::GetInstance().Open(Menu::GameOver);
+}
+
+bool GameMenus::IsGameOverDone(void) const
+{
+    return UIManager::GetInstance().IsDone(Menu::GameOver);
+}
+
+GameOverRootSequence::Result GameMenus::GetGameOverResult(void) const
+{
+    const GameOverScreen* const pScreen = FindGameOver();
+
+    return pScreen != nullptr ? pScreen->GetResult() : GameOverRootSequence::Result::Again;
+}
+
+void GameMenus::CloseGameOver(void)
+{
+    UIManager::GetInstance().Close(Menu::GameOver);
 }

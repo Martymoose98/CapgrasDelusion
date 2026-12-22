@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 
+#include "game/GameOverMenu.h"
 #include "game/MenuInput.h"
 #include "game/SaveMenu.h"
 #include "game/TitleMenu.h"
@@ -42,6 +43,14 @@ public:
     std::optional<std::string> GetName(void) const;
     void CloseNameInput(void);
     bool IsNameInputClosed(void) const;
+
+    /** @brief Number 14. */
+    void OpenGameOver(void);
+    bool IsGameOverDone(void) const;
+
+    /** @brief What the player has chosen. If nobody can be asked the game goes on again. */
+    GameOverRootSequence::Result GetGameOverResult(void) const;
+    void CloseGameOver(void);
 
     /**
      * @brief Number 2, which the player's button opens over a map, and what they choose there. 0x140087328 (read), which also opens it when
