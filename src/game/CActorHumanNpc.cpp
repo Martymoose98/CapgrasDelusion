@@ -11,38 +11,62 @@ void CActorHumanNpc::OnRemove(void)
     CActorModelBase::OnRemove();
 }
 
-void CActorHumanNpc::SetTalk(int32_t Slot, int32_t Talk, float ShowDistance)
+/** @brief The place where the button works goes with them. A part of 0x14019C600 and 0x14019C3E0 (read). */
+void CActorHumanNpc::HangTarget(float ShowDistance)
 {
     static constexpr float kLeastPlayerFacing = 0.35f; // 0x140ACD6E0: the player has to look at them, more or less
     static constexpr float kReachUp = 1.0f;            // 0x140D4F090
 
+    ActionTarget New;
+    New.m_Id = ActionTarget::kNoId;
+    New.m_Actor = GetHandle();
+    New.m_Place = GetMatrix();
+    New.m_ShowDistance = ShowDistance;
+    New.m_Reach = m_TalkDistance;
+    New.m_ReachUp = kReachUp;
+    New.m_LeastPlayerFacing = kLeastPlayerFacing;
+    New.m_bStaysAfterUse = true;
+    ActionTargets::GetInstance().Add(New);
+}
+
+void CActorHumanNpc::SetTalk(int32_t Slot, int32_t Talk, float ShowDistance)
+{
     if (Slot < 0 || Slot >= kTalkCount)
     {
         return;
     }
 
     m_Talks[static_cast<size_t>(Slot)] = Talk < 0 ? kNoTalk : Talk;
+    m_TalkCallbacks[static_cast<size_t>(Slot)] = {};
+    m_bIsBusy = false;
 
     if (Slot != 0)
     {
         return;
     }
 
-    ActionTargets& Targets = ActionTargets::GetInstance();
-    Targets.RemoveOf(GetHandle());
+    ActionTargets::GetInstance().RemoveOf(GetHandle());
 
     if (Talk >= 0)
     {
-        ActionTarget New;
-        New.m_Id = ActionTarget::kNoId;
-        New.m_Actor = GetHandle();
-        New.m_Place = GetMatrix();
-        New.m_ShowDistance = ShowDistance;
-        New.m_Reach = m_TalkDistance;
-        New.m_ReachUp = kReachUp;
-        New.m_LeastPlayerFacing = kLeastPlayerFacing;
-        New.m_bStaysAfterUse = true;
-        Targets.Add(New);
+        HangTarget(ShowDistance);
+    }
+}
+
+void CActorHumanNpc::SetTalkCallback(int32_t Slot, const TalkCallback& New, float ShowDistance)
+{
+    SetTalk(Slot, kNoTalk);
+
+    if (Slot < 0 || Slot >= kTalkCount || New.m_Function.empty())
+    {
+        return;
+    }
+
+    m_TalkCallbacks[static_cast<size_t>(Slot)] = New;
+
+    if (Slot == 0)
+    {
+        HangTarget(ShowDistance);
     }
 }
 

@@ -21,6 +21,7 @@
 #include "game/CTalkWindow.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
+#include "game/GameProgress.h"
 #include "game/GameWindows.h"
 #include "game/InputManager.h"
 #include "game/MapInfoWindow.h"
@@ -454,6 +455,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             }
 
             snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
+
+            for (const int32_t Flag : m_Flags)
+            {
+                GameProgress::GetInstance().SetFlag(GameProgress::Set::Game, Flag, true);
+            }
 
             if (m_ModelChoice.m_bRunsScript)
             {

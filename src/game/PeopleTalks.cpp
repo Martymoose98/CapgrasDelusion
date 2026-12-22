@@ -8,6 +8,7 @@
 #include "game/GameRandom.h"
 #include "game/PlayableManager.h"
 #include "game/RadioWindow.h"
+#include "game/ScriptCallbacks.h"
 
 /** @brief The two talks of a person: the scripts call them 0 and 1. */
 static constexpr int32_t kByButton = 0;
@@ -38,15 +39,43 @@ void PeopleTalks::Update(void)
             continue;
         }
 
-        if (pPerson->TakeSpokenTo() && pPerson->GetTalk(kByButton) >= 0 && !CTalkWindow::GetInstance().IsOpen())
+        if (pPerson->TakeSpokenTo() && !pPerson->IsBusy() && !CTalkWindow::GetInstance().IsOpen())
         {
-            CTalkWindow::GetInstance().Start(pPerson->GetTalk(kByButton));
+            Speak(*pPerson);
         }
 
-        if (pPerson->GetTalk(kInPassing) >= 0)
+        if (HasAnything(*pPerson, kInPassing) && !pPerson->IsBusy())
         {
             SayInPassing(*pPerson, pPlayer->GetPosition());
         }
+    }
+}
+
+bool PeopleTalks::HasAnything(const CActorHumanNpc& Person, int32_t Slot) noexcept
+{
+    return Person.GetTalk(Slot) >= 0 || !Person.GetTalkCallback(Slot).m_Function.empty();
+}
+
+/** @brief If the script wants to do it itself, that comes first. 0x1402FE840 (read). */
+bool PeopleTalks::CallScript(CActorHumanNpc& Person, int32_t Slot)
+{
+    const CActorHumanNpc::TalkCallback& Wanted = Person.GetTalkCallback(Slot);
+
+    if (Wanted.m_Function.empty())
+    {
+        return false;
+    }
+
+    Person.SetBusy(ScriptCallbacks::GetInstance().Request(Wanted.m_Function.c_str(), &Wanted.m_Arguments));
+
+    return true;
+}
+
+void PeopleTalks::Speak(CActorHumanNpc& Person)
+{
+    if (!CallScript(Person, kByButton) && Person.GetTalk(kByButton) >= 0)
+    {
+        CTalkWindow::GetInstance().Start(Person.GetTalk(kByButton));
     }
 }
 
@@ -67,6 +96,12 @@ void PeopleTalks::SayInPassing(CActorHumanNpc& Person, const tp::K_MATH::CVector
     const bool IsNear = Distance < kViewDistance;
     const bool IsSeen = IsNear && Way.m_X * Ahead.m_X + Way.m_Z * Ahead.m_Z >= kLeastFacing * Distance;
     bool& WasSeen = m_Seen[&Person];
+
+    if (IsSeen && !WasSeen && CallScript(Person, kInPassing))
+    {
+        WasSeen = true;
+        return;
+    }
 
     if (IsSeen && !WasSeen && GameRandom::GetFloat(0.0f, 100.0f) <= kChancePercent)
     {

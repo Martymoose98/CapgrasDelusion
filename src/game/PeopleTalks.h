@@ -20,7 +20,10 @@ public:
     void Clear(void) noexcept { m_Seen.clear(); }
 
 private:
+    void Speak(CActorHumanNpc& Person);
     void SayInPassing(CActorHumanNpc& Person, const tp::K_MATH::CVector& Player);
+    static bool HasAnything(const CActorHumanNpc& Person, int32_t Slot) noexcept;
+    static bool CallScript(CActorHumanNpc& Person, int32_t Slot);
 
     std::map<const CActor*, bool> m_Seen; // whether the player has been in their view since coming near; +0x16918 of the person
 };

@@ -142,6 +142,50 @@ static void SetEventActionTalk(ScriptCall& Call)
     }
 }
 
+/** @brief The function gets the number of the person and the two values behind its name. 0x14019C3E0 (read). */
+static void SetPersonCallback(ScriptCall& Call, size_t FunctionPlace, float ShowDistance)
+{
+    CActorHumanNpc* const pPerson = ScriptActors::GetInstance().FindPerson(Call.GetInt(0));
+    const int32_t Slot = Call.GetInt(1);
+
+    if (pPerson == nullptr || Slot < 0 || Slot >= CActorHumanNpc::kTalkCount)
+    {
+        return;
+    }
+
+    CActorHumanNpc::TalkCallback New;
+    New.m_Function = Call.GetText(FunctionPlace);
+    New.m_Arguments.Add(Call.GetInt(0));
+    New.m_Arguments[1] = Call.m_Arguments[FunctionPlace + 1];
+    New.m_Arguments[2] = Call.m_Arguments[FunctionPlace + 2];
+    New.m_Arguments.m_Count = 3;
+    pPerson->SetTalkCallback(Slot, New, ShowDistance);
+
+    const tp::K_MATH::CVector Place = pPerson->GetPosition();
+    capgras::Log("person %d at (%.2f %.2f %.2f) calls %s", Call.GetInt(0), Place.m_X, Place.m_Y, Place.m_Z, New.m_Function.c_str());
+}
+
+/** @brief A person, which of their two occasions, a function and two values for it. 0x1406F9170 (read). */
+static void SetEventActionCallback(ScriptCall& Call)
+{
+    SetPersonCallback(Call, 2, CActorHumanNpc::kShowDistance);
+}
+
+/** @brief The same with a kind before the function: 1 is seen from far away. 0x1406F9060 (read); what 2 changes was not. */
+static void SetEventActionCallback2(ScriptCall& Call)
+{
+    SetPersonCallback(Call, 3, Call.GetInt(2) == 1 ? CActorHumanNpc::kFarShowDistance : CActorHumanNpc::kShowDistance);
+}
+
+/** @brief 0x1406E8AA0 and 0x1406E8A20 (read), which send different messages. */
+static void EndEventAction(ScriptCall& Call)
+{
+    if (CActorHumanNpc* const pPerson = ScriptActors::GetInstance().FindPerson(Call.GetInt(0)))
+    {
+        pPerson->SetBusy(false);
+    }
+}
+
 /** @brief 0x1407021C0 (read): the scripts have numbers of their own for the kinds of the window. */
 static void SetTalkWindowSize(ScriptCall& Call)
 {
@@ -311,6 +355,8 @@ static constexpr auto kCommands = std::to_array<ScriptCommand>({
     { "_CloseRadioWindowForEvent", &CloseRadioWindowForEvent },
     { "_CloseTalkWindow", &DoNothing },
     { "_CloseTalkWindowImage", &DoNothing },
+    { "_EndEventActionCallback", &EndEventAction },
+    { "_EndEventActionTalk", &EndEventAction },
     { "_ForceCloseRadioWindow", &ForceCloseRadioWindow },
     { "_OpenCaptionBoard", &ChangeCaptionBoard },
     { "_PlayInfoItem", &PlayInfoItem },
@@ -319,6 +365,8 @@ static constexpr auto kCommands = std::to_array<ScriptCommand>({
     { "_Set2DInfo", &Set2DInfo },
     { "_SetCaption", &SetCaption },
     { "_SetCaptionBoardVisible", &ChangeCaptionBoard },
+    { "_SetEventActionCallback", &SetEventActionCallback },
+    { "_SetEventActionCallback2", &SetEventActionCallback2 },
     { "_SetEventActionTalk", &SetEventActionTalk },
     { "_SetQSTTextId", &SetQstTextId },
     { "_SetQSTTextItem", &SetQstTextItem },
