@@ -80,8 +80,15 @@ public:
     const tp::hid::Pad& GetPad(void) const noexcept { return m_Pads[m_PlayerPad]; }
     const tp::hid::PadRawState& GetPadState(void) const noexcept { return m_Pads[m_PlayerPad].GetState(); }
 
-    /** @brief While something of a program's own lies over the game that wants the pointer. Ours. */
-    void SetPointerNeeded(bool Value) noexcept { m_bNeedsPointer = Value; }
+    /** @brief Whether the pointer is held for the game, as in retail, or whatever that does, for a program that has a use for it. Ours. */
+    enum class PointerUse : uint8_t
+    {
+        Game,
+        Free,
+        Held,
+    };
+
+    void SetPointerUse(PointerUse Value) noexcept { m_PointerUse = Value; }
 
     /**
      * @brief Whether the player last used a pad, for texts that name buttons. 0x14443E48C (read where it is used: the signs of 0x14008EC00
@@ -100,10 +107,10 @@ public:
     /** @brief From pixels of the client area; outside of it the values are below 0 or above 1. */
     UnitPoint ToUnitPoint(int32_t X, int32_t Y) const;
 
-private:
-    /** @brief The end of 0x1403D4740 (read): tells the mouse what has changed. */
+    /** @brief The end of 0x1403D4740 (read): tells the mouse what has changed. Update does it by itself unless it is given the states. */
     void UpdatePointer(void);
 
+private:
     void UpdatePlayerInput(void) noexcept;
 
     /** @brief PlayerInput::m_FightHeld. */
@@ -122,7 +129,7 @@ private:
     bool m_bIsPadInUse = false;                                  // 0x14443E48C
     bool m_bHasOnlyMoved = false;                                // 0x14443E48D: the mouse, since a key or a button was used
     bool m_bHoldsPointer = false;                                // 0x14443E48F
-    bool m_bNeedsPointer = false;                                // ours
+    PointerUse m_PointerUse = PointerUse::Game;                  // ours
     bool m_bDecidesWithA = true;
     WalkKeys m_WalkKeys;
     MenuKeys m_MenuKeys;

@@ -154,7 +154,10 @@ void SceneViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
     // The scripts are held all the time, so none of them begins the story of its map.
     CScriptMan::GetInstance().SetPause(CScriptMan::Pause_Scripts | CScriptMan::Pause_Timers);
-    InputManager::GetInstance().SetPointerNeeded(m_Step != Step::Plays);
+
+    // The mouse turns the camera that flies, and nothing else.
+    using PointerUse = InputManager::PointerUse;
+    InputManager::GetInstance().SetPointerUse(m_Level.HasFreeCamera() ? PointerUse::Held : PointerUse::Free);
 
     switch (m_Step)
     {
@@ -181,11 +184,11 @@ void SceneViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         }
         else if (CScriptMan::GetInstance().HasFailed() || CGameTask::GetInstance().HasFailed())
         {
-            EndScene("its map cannot be loaded");
+            EndScene("its map cannot be loaded", false);
         }
         else if (IsTooLate() || m_Input.GetMenuInput().IsKeyCancelPressed())
         {
-            EndScene(IsTooLate() ? "its map does not come" : "nobody waited for its map");
+            EndScene(IsTooLate() ? "its map does not come" : "nobody waited for its map", false);
         }
 
         break;
@@ -204,7 +207,7 @@ void SceneViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         }
         else if (!ScriptEventItem::GetInstance().IsWaiting() || IsTooLate())
         {
-            EndScene("it does not begin");
+            EndScene("it does not begin", false);
         }
 
         break;
@@ -406,7 +409,7 @@ void SceneViewTask::Choose(size_t Scene)
 
     if (!Chosen.IsPlayable())
     {
-        EndScene(Chosen.GetState());
+        EndScene(Chosen.GetState(), false);
         return;
     }
 
@@ -462,15 +465,22 @@ void SceneViewTask::LoadScene(void)
     m_bIsPaused = false;
     m_bNeedsSound = false;
     m_bHasPicture = false;
+    m_TestJumps = 0;
     SetStep(Step::SceneComes);
 }
 
-void SceneViewTask::EndScene(const std::string& Result)
+void SceneViewTask::EndScene(const std::string& Result, bool HasPlayed)
 {
     static constexpr float kSoundSeconds = 0.3f;
 
     m_Message = GetScene().m_Name + ": " + Result;
     capgras::Log("scene %s", m_Message.c_str());
+
+    if (m_TestRun && !HasPlayed)
+    {
+        m_NotPlayed.push_back(m_Message);
+    }
+
     ScriptSounds::GetInstance().StopSe(ScriptSounds::kSceneSlot, kSoundSeconds);
 
     if (m_Step == Step::SceneComes || m_Step == Step::Plays)
@@ -560,7 +570,7 @@ void SceneViewTask::UpdatePlaying(void)
     {
         char Result[64];
         snprintf(Result, sizeof(Result), "played to its end, %zu cuts, %.1f s", GetScene().m_CutCount, GetScene().m_Seconds);
-        EndScene(Result);
+        EndScene(Result, true);
         return;
     }
 
@@ -586,7 +596,7 @@ void SceneViewTask::UpdatePlaying(void)
     {
         char Result[64];
         snprintf(Result, sizeof(Result), "left after %.1f s", Scenes.GetSceneTime());
-        EndScene(Result);
+        EndScene(Result, true);
         return;
     }
 
@@ -595,7 +605,7 @@ void SceneViewTask::UpdatePlaying(void)
         SetPaused(!m_bIsPaused);
     }
 
-    if (IsPressed(static_cast<KeyCode>(static_cast<uint8_t>(KeyCode::A) + ('r' - 'a')), tp::hid::PAD_Y))
+    if (IsPressed(tp::hid::GetLetterKey('r'), tp::hid::PAD_Y))
     {
         GoTo(0.0);
     }
@@ -627,13 +637,13 @@ void SceneViewTask::UpdatePlaying(void)
         m_Level.SetFreeCamera(!m_Level.HasFreeCamera());
     }
 
-    if (IsPressed(static_cast<KeyCode>(static_cast<uint8_t>(KeyCode::A) + ('t' - 'a')), tp::hid::PAD_LEFT_SHOULDER))
+    if (IsPressed(tp::hid::GetLetterKey('t'), tp::hid::PAD_LEFT_SHOULDER))
     {
         m_bShowsCaptions = !m_bShowsCaptions;
         GameWindows::GetInstance().SetCaptionsShown(m_bShowsCaptions);
     }
 
-    if (IsPressed(static_cast<KeyCode>(static_cast<uint8_t>(KeyCode::A) + ('h' - 'a')), tp::hid::PAD_RIGHT_SHOULDER))
+    if (IsPressed(tp::hid::GetLetterKey('h'), tp::hid::PAD_RIGHT_SHOULDER))
     {
         m_bShowsKeys = !m_bShowsKeys;
     }
@@ -658,9 +668,10 @@ void SceneViewTask::BeginNextTest(void)
         const auto First = std::ranges::find(m_TestOrder, m_TestRun->m_First, [&Scenes](size_t Index) { return Scenes[Index].m_Folder; });
         m_NextTest = First != m_TestOrder.end() ? static_cast<size_t>(First - m_TestOrder.begin()) : 0;
     }
-    else if (m_Message.find("played") == std::string::npos)
+
+    if (m_bIsDone)
     {
-        m_TestResults.push_back(m_Message);
+        return; // a few frames may still follow
     }
 
     if (m_NextTest == m_TestOrder.size())
@@ -675,9 +686,9 @@ void SceneViewTask::BeginNextTest(void)
 
 void SceneViewTask::LogTest(void) const
 {
-    capgras::Log("test of the scenes: %zu, of which %zu were not played", m_TestOrder.size(), m_TestResults.size());
+    capgras::Log("test of the scenes: %zu, of which %zu were not played", m_TestOrder.size(), m_NotPlayed.size());
 
-    for (const std::string& Result : m_TestResults)
+    for (const std::string& Result : m_NotPlayed)
     {
         capgras::Log("not played: %s", Result.c_str());
     }
@@ -709,11 +720,24 @@ void SceneViewTask::AdvanceTest(void)
         m_NameForPicture = GetScene().m_Name;
     }
 
-    if (End < GetScene().m_Seconds && Scenes.IsRunning() && Scenes.GetSceneTime() >= End)
+    if (m_TestRun->m_Seconds <= 0.0f || !Scenes.IsRunning() || (m_TestJumps == 0 && Scenes.GetSceneTime() < End))
+    {
+        return;
+    }
+
+    // One jump a frame, so that each has its picture.
+    const std::vector<EventBlock>& Cuts = Scenes.GetText().m_Cuts;
+    const size_t Goals[] = { Cuts.size() - 1, Cuts.size() / 2, 0 };
+
+    if (m_TestJumps < static_cast<int32_t>(std::size(Goals)))
+    {
+        GoTo(Cuts[Goals[m_TestJumps++]].m_Beginning);
+    }
+    else
     {
         char Result[64];
-        snprintf(Result, sizeof(Result), "played for %.1f s of %.1f", Scenes.GetSceneTime(), GetScene().m_Seconds);
-        EndScene(Result);
+        snprintf(Result, sizeof(Result), "played for %.1f s of %.1f, with %d jumps", End, GetScene().m_Seconds, m_TestJumps);
+        EndScene(Result, true);
     }
 }
 
@@ -804,8 +828,8 @@ void SceneViewTask::AddWaiting(void)
     if (m_Step == Step::ListComes)
     {
         const size_t Done = m_Scenes.GetFileCount() - m_Scenes.GetFilesLeft();
-        AddLine("Looking through the scenes: " + std::to_string(Done) + " of " + std::to_string(m_Scenes.GetFileCount()), kCanvas.m_X / 2.0f,
-                kMiddle, kRowSize, kGrey, TextAlignX::Center);
+        const std::string Text = "Looking through the scenes: " + std::to_string(Done) + " of " + std::to_string(m_Scenes.GetFileCount());
+        AddLine(Text, kCanvas.m_X / 2.0f, kMiddle, kRowSize, kGrey, TextAlignX::Center);
     }
 }
 
@@ -825,12 +849,15 @@ void SceneViewTask::AddKeys(void)
     const std::string Cut = std::to_string(Scenes.GetCut() + 1) + "/" + std::to_string(GetScene().m_CutCount);
     const std::string Time = GetTime(Scenes.GetSceneTime()) + " / " + GetTime(GetScene().m_Seconds);
 
-    const char* const pKeys =
-        HasPad ? (IsFree ? "Sticks: fly    X: back to the scene's camera    A: pause    Left, Right: 5 s    Up, Down: cut    B: list"
-                         : "A: pause    Left, Right: 5 s    Up, Down: cut    Y: again    X: free camera    LB: texts    RB: hide    B: list")
-               : (IsFree ? "W A S D, mouse, Shift: fly    F: back to the scene's camera    Space: pause    Left, Right: 5 s    Esc: list"
-                         : "Space: pause    Left, Right: 5 s    Up, Down: cut    R: again    F: free camera    T: texts    H: hide    Esc: list");
+    // For the scene's camera and for the one that flies, on the keyboard and on a pad.
+    static constexpr const char* kKeys[2][2] = {
+        { "Space: pause    Left, Right: 5 s    Up, Down: cut    R: again    F: free camera    T: texts    H: hide    Esc: list",
+          "W A S D, Q, E, mouse, Shift: fly    Wheel: zoom    C: level    F: the scene's camera    Space: pause    Esc: list" },
+        { "A: pause    Left, Right: 5 s    Up, Down: cut    Y: again    X: free camera    LB: texts    RB: hide    B: list",
+          "Sticks, triggers: fly    L3: level    X: the scene's camera    A: pause    Left, Right: 5 s    Up, Down: cut    B: list" },
+    };
 
+    const char* const pKeys = kKeys[HasPad ? 1 : 0][IsFree ? 1 : 0];
     m_Renderer.AddRectangle({ 0.0f, kStripTop }, kCanvas, kBehind);
     AddLine(pKeys, kLeft, kKeysLine, kKeysSize, kPaper);
     AddLine((m_bIsPaused ? "paused    " : "") + Cut + "    " + Time, kRight, kKeysLine, kKeysSize, kPaper, TextAlignX::Right);

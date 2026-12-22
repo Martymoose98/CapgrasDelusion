@@ -6,8 +6,8 @@
    "layer": "game",
    "part": "menus",
    "bytes": 1214199,
-   "built": 295,
-   "share": 14.0
+   "built": 300,
+   "share": 15.0
   },
   {
    "layer": "game",
@@ -27,15 +27,15 @@
    "layer": "game",
    "part": "actors (base, objects, people)",
    "bytes": 340860,
-   "built": 139,
+   "built": 140,
    "share": 46.0
   },
   {
    "layer": "game",
    "part": "script commands",
    "bytes": 181528,
-   "built": 368,
-   "share": 35.0
+   "built": 373,
+   "share": 37.0
   },
   {
    "layer": "game",
@@ -69,8 +69,8 @@
    "layer": "game",
    "part": "world and stage",
    "bytes": 73702,
-   "built": 32,
-   "share": 84.0
+   "built": 33,
+   "share": 85.0
   },
   {
    "layer": "game",
@@ -90,7 +90,7 @@
    "layer": "game",
    "part": "application",
    "bytes": 43763,
-   "built": 39,
+   "built": 41,
    "share": 38.0
   },
   {
@@ -153,15 +153,15 @@
    "layer": "game",
    "part": "unknown",
    "bytes": 1176926,
-   "built": 637,
-   "share": 39.0
+   "built": 653,
+   "share": 40.0
   },
   {
    "layer": "snow",
    "part": "player and partners",
    "bytes": 410315,
-   "built": 268,
-   "share": 39.0
+   "built": 306,
+   "share": 44.0
   },
   {
    "layer": "snow",
@@ -181,8 +181,8 @@
    "layer": "snow",
    "part": "action commands",
    "bytes": 166140,
-   "built": 74,
-   "share": 13.0
+   "built": 84,
+   "share": 14.0
   },
   {
    "layer": "snow",
@@ -230,8 +230,8 @@
    "layer": "snow",
    "part": "unknown",
    "bytes": 81467,
-   "built": 28,
-   "share": 23.0
+   "built": 32,
+   "share": 24.0
   },
   {
    "layer": "libtp",
@@ -279,7 +279,7 @@
    "layer": "libtp",
    "part": "tp::tanda",
    "bytes": 28343,
-   "built": 34,
+   "built": 35,
    "share": 29.0
   },
   {
@@ -356,7 +356,7 @@
    "layer": "libtp",
    "part": "unknown",
    "bytes": 368797,
-   "built": 184,
+   "built": 186,
    "share": 25.0
   },
   {
@@ -419,11 +419,15 @@
    "layer": "unknown",
    "part": "unknown",
    "bytes": 413715,
-   "built": 233,
+   "built": 234,
    "share": 31.0
   }
  ],
  "dates": {
+  "329ab3b": "2026-12-22",
+  "2b680d5": "2026-12-22",
+  "4b8d760": "2026-12-22",
+  "05755d4": "2026-12-22",
   "39b655c": "2026-12-22",
   "eaf2838": "2026-12-22",
   "968e4da": "2026-12-22",

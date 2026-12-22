@@ -80,6 +80,10 @@ public:
     /** @brief Parts of its mesh are seen, or not any more: those with the group's number in their names. 0x14015A050 (read). */
     void ShowParts(uint32_t Group, bool Shows);
 
+    /** @brief All groups that were ever switched, and how; to give them back later. Ours. */
+    const std::map<uint32_t, bool>& GetShownParts(void) const noexcept { return m_ShownParts; }
+    void SetShownParts(const std::map<uint32_t, bool>& Parts);
+
     /** @brief What is drawn of it, or null. */
     tp::gx::SceneMesh* GetMesh(void) const noexcept { return m_Mesh.get(); }
 
@@ -127,6 +131,7 @@ private:
     void RemoveCollision(void) noexcept;
     void MoveCollision(const tp::K_MATH::CMatrix& Place);
     tp::K_MATH::CMatrix GetScaledPlace(void) const noexcept;
+    void ApplyShownParts(void);
 
     int32_t m_ChannelCount;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack; // +0x8C70

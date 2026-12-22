@@ -34,6 +34,7 @@
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
+#include "game/CActorModelBase.h"
 #include "game/CollisionWorld.h"
 #include "game/GameApplication.h"
 #include "game/GameDifficult.h"
@@ -463,8 +464,12 @@ protected:
                 {
                     if (const CollisionHit Hit = CollisionWorld::GetInstance().CheckLine(From, From + Way, ToMask(Group)); Hit.m_bHit)
                     {
-                        capgras::Log("  %.1f up, towards %.1f,%.1f: group %d at %.2f,%.2f,%.2f, instance 0x%08X", Height, Way.m_X, Way.m_Z,
-                                     static_cast<int32_t>(Group), Hit.m_Point.m_X, Hit.m_Point.m_Y, Hit.m_Point.m_Z, Hit.m_Instance);
+                        const auto* const pOwner =
+                            dynamic_cast<const CActorModelBase*>(CActor::Find({ Hit.m_Owner.m_Index, Hit.m_Owner.m_Serial }));
+                        const std::string Whose = pOwner != nullptr ? pOwner->GetModelName() : "the level";
+
+                        capgras::Log("  %.1f up, towards %.1f,%.1f: group %d at %.2f,%.2f,%.2f, instance 0x%08X of %s", Height, Way.m_X, Way.m_Z,
+                                     static_cast<int32_t>(Group), Hit.m_Point.m_X, Hit.m_Point.m_Y, Hit.m_Point.m_Z, Hit.m_Instance, Whose.c_str());
                     }
                 }
             }
@@ -493,6 +498,8 @@ protected:
 
         tp::hid::Keyboard::KeySet Keys;
         std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads;
+        tp::hid::MouseRawState Mouse;
+        Mouse.m_Wheel = m_WheelSum;
         const KeyPress* const pNext = m_NextKey < m_Options.m_Keys.size() ? &m_Options.m_Keys[m_NextKey] : nullptr;
 
         m_ListeningFrames = IsListening() ? m_ListeningFrames + 1 : 0;
@@ -510,12 +517,26 @@ protected:
 
         if (pNext != nullptr && m_KeyFramesLeft > 0)
         {
-            Keys.set(static_cast<size_t>(pNext->m_Key), pNext->m_PadButtons == 0);
+            Keys.set(static_cast<size_t>(pNext->m_Key), pNext->IsKey());
             Pads[0].m_bIsConnected = pNext->m_PadButtons != 0;
             Pads[0].m_Buttons = pNext->m_PadButtons;
         }
 
-        InputManager::GetInstance().Update(Keys, tp::hid::MouseRawState(), Pads, true);
+        // A mouse that only the test moves is in the middle of the window all the time, as when it is held.
+        if (const bool HasMouse = std::ranges::any_of(m_Options.m_Keys, [](const KeyPress& Press) { return !Press.m_Mouse.IsNone(); }))
+        {
+            const bool IsMoving = pNext != nullptr && m_KeyFramesLeft > 0;
+            m_WheelSum += IsMoving ? pNext->m_Mouse.m_Wheel : 0;
+            Mouse.m_bIsValid = HasMouse;
+            Mouse.m_X = 1;
+            Mouse.m_Y = 1;
+            Mouse.m_MovedX = IsMoving ? pNext->m_Mouse.m_X : 0;
+            Mouse.m_MovedY = IsMoving ? pNext->m_Mouse.m_Y : 0;
+            Mouse.m_Wheel = m_WheelSum;
+        }
+
+        InputManager::GetInstance().Update(Keys, Mouse, Pads, true);
+        InputManager::GetInstance().UpdatePointer();
         LogPlace();
     }
 
@@ -690,6 +711,7 @@ private:
     size_t m_NextKey = 0; // of the command line
     uint64_t m_KeyFramesLeft = 0;
     uint64_t m_ListeningFrames = 0;
+    int32_t m_WheelSum = 0; // of a mouse that the command line moves
     GpuTimes m_GpuTimes;
     BindingReport m_Bindings;
     bool m_bCaptureFailed = false;

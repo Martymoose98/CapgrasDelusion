@@ -93,6 +93,20 @@ void CActorModelBase::ShowParts(uint32_t Group, bool Shows)
         return;
     }
 
+    ApplyShownParts();
+}
+
+void CActorModelBase::SetShownParts(const std::map<uint32_t, bool>& Parts)
+{
+    if (m_ShownParts != Parts)
+    {
+        m_ShownParts = Parts;
+        ApplyShownParts();
+    }
+}
+
+void CActorModelBase::ApplyShownParts(void)
+{
     if (m_Mesh)
     {
         m_Mesh->SetPartVisibility(
@@ -188,10 +202,15 @@ void CActorModelBase::RemoveCollision(void) noexcept
     }
 }
 
-/** @brief With two bones and more the collision hangs on them, and their matrices bring it to its place. */
+/**
+ * @brief With two bones and more the collision hangs on them, and their matrices bring it to its place. In 0x14015A4A0 and 0x140159060 (read).
+ *
+ * The files of the collision count the bones without the first, the root of all: both functions hand on the matrices from the second on.
+ */
 void CActorModelBase::MoveCollision(const CMatrix& Place)
 {
     static constexpr size_t kBonesThatMove = 2;
+    static constexpr size_t kRootBones = 1;
 
     std::vector<CMatrix> Bones;
 
@@ -216,7 +235,7 @@ void CActorModelBase::MoveCollision(const CMatrix& Place)
         }
 
         World.Move(Placed, CMatrix());
-        World.MoveWithBones(Placed, Bones.data());
+        World.MoveWithBones(Placed, Bones.data() + kRootBones);
     }
 }
 

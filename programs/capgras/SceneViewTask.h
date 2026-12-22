@@ -31,7 +31,7 @@ public:
     /** @brief For tests: all scenes, one after the other. */
     struct TestRun
     {
-        float m_Seconds = 0.0f; // of each scene; 0: to its end
+        float m_Seconds = 0.0f; // of each scene, and then its last cut, one in the middle and the first are gone to; 0: to its end
         std::string m_First;    // the scene to begin with; empty: the first of all
     };
 
@@ -93,8 +93,12 @@ private:
     bool IsMapThere(void) const;
     void LoadScene(void);
 
-    /** @brief Back to the list. @param Result what the log and the list say about it */
-    void EndScene(const std::string& Result);
+    /**
+     * @brief Back to the list.
+     * @param Result what the log and the list say about it
+     * @param HasPlayed whether it has been seen, all or a part of it
+     */
+    void EndScene(const std::string& Result, bool HasPlayed);
 
     /** @brief Whether the step that it is in takes longer than it ever should. */
     bool IsTooLate(void) const noexcept;
@@ -150,9 +154,10 @@ private:
     std::optional<TestRun> m_TestRun;
     std::vector<size_t> m_TestOrder;
     size_t m_NextTest = 0;
-    std::vector<std::string> m_TestResults; // of those that did not come to their end
+    std::vector<std::string> m_NotPlayed; // what became of them
     std::string m_NameForPicture;
     bool m_bHasPicture = false;
+    int32_t m_TestJumps = 0; // that have been in this scene
 
     std::array<tp::fnd::SharedHandle<tp::res::ResourcePack>, Pack_Count> m_Packs;
     const tp::tanda::ResFontSdf* m_pFont = nullptr;

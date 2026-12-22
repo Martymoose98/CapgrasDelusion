@@ -51,6 +51,18 @@ void EventEffects::Load(const std::string& Folder)
     }
 }
 
+void EventEffects::SetShown(int32_t Cut, const EventSwitch& Switch) noexcept
+{
+    for (Entry& Effect : m_Effects)
+    {
+        if (Effect.m_Cut == Cut && Effect.m_Line.m_Name.empty() && Effect.m_Line.m_Number == Switch.m_Number &&
+            Effect.m_Line.m_Index == Switch.m_Index)
+        {
+            Effect.m_bIsShown = Switch.m_bIsOn;
+        }
+    }
+}
+
 /** @brief Its line places it in what the animation or the actor says. One that is over by itself begins again, as in retail. */
 void EventEffects::Move(Entry& Effect, float Seconds, const ActorFinder& FindActor)
 {
@@ -87,6 +99,7 @@ void EventEffects::Move(Entry& Effect, float Seconds, const ActorFinder& FindAct
     {
         const CVector& Size = Line.m_Place.m_Scale;
         pEffect->SetTransform(Place);
+        pEffect->SetShown(Effect.m_bIsShown);
         pEffect->SetScale({ Size.m_X, Size.m_Y, Size.m_Z, 0.0f });
     }
 }
@@ -117,6 +130,7 @@ void EventEffects::EndCut(int32_t Cut) noexcept
         {
             SnowEffectMan::GetInstance().Stop(Effect.m_Effect, true);
             Effect.m_Effect = {};
+            Effect.m_bIsShown = true;
         }
     }
 }

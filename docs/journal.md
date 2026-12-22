@@ -3,6 +3,21 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-22 - Magic, ladders, doors, and a viewer for the scenes
+
+![The book in the air beside the player, and a large spear of red signs that it has made](journal/2026_12_22_magic.jpg)
+![The list of weapons, with the picture and the values of the chosen one](journal/2026_12_22_weapons.jpg)
+
+- The book casts its first two spells, the dark blast and the dark lance. The player guards, also while walking, and keeps an enemy in view.
+- Ladders are climbed, and doors are opened by hand: the player goes up to them, and through with the leaf.
+- The scenes of the story can be looked at one by one, with steps, jumps from cut to cut and a free camera. 135 of the 136 play to their end;
+  48 of them lack nothing that we know of, the others mostly blurs and moving lights. The game has no such viewer. None has been laid beside
+  the original yet.
+- Found on the way: some people had no hair. Its shader asks for something that their models do not have, and such a part was left out in
+  silence. And half of an open sliding door was still there, unseen, because its walls hung on the wrong bone.
+- The game is made for 60 pictures a second and holds itself there; this one goes by the time that has passed. At 240 a turn stopped six
+  degrees short of its goal, until it was tested at 30, 60, 144 and 240.
+
 ## 2026-12-22 - Enemies that strike back, and a cat
 
 ![A white cat that lies and looks about, and the same cat on its back](journal/2026_12_22_cat.jpg)

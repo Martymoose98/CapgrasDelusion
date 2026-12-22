@@ -14,8 +14,8 @@ namespace snow
 class ActorPlayable;
 
 /**
- * @brief The player's hand at a door: goes to where the motion begins, then the door opens, and the motion takes the player through it,
- * past walls that do not turn with the leaves. Class name from RTTI (vtable 0x140C944B0), of the kind StateActionSpecial. Not built: the
+ * @brief The player's hand at a door: goes to where the motion begins, then the door opens, and the motion takes the player through it.
+ * Class name from RTTI (vtable 0x140C944B0), of the kind StateActionSpecial. Not built: the
  * camera of its own that a script can ask for (_ReserveDoorCamera, 0x14010E180); the door of the ship, "door001_mermaid_01_a", whose walls
  * count for the player; and doors behind which a talk begins (+0x6E960 of the player).
  */

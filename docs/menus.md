@@ -81,8 +81,11 @@ read). On the right side a thing has its explanation and how many of how many th
 | two-handed | to 22 | to 25 | to 28 | to 31 | to 35 | over 35 |
 | spear | to 25 | to 27 | to 30 | to 32 | over 32 | - |
 
-(0x1404078E0, read.) Retail also opens these lists with buttons of the pad, while they are held or for good; that is not built, nor are the
-pictures of the weapons and their words.
+(0x1404078E0, read.) Retail also opens these lists with buttons of the pad, while they are held or for good; that is not built, nor are the words
+on weapons.
+
+**The picture of a weapon** (0x140446410, read; `src/game/WeaponPicture.h`) is a part of its own, with a layer for each of the three kinds. The
+picture is among those that all documents share, by the name of the weapon's model, whose last digit is the level.
 
 ## 3. Things
 

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "game/CActorModelBase.h"
+#include "game/EventPast.h"
 #include "game/EventPaths.h"
 #include "game/EventSceneText.h"
 #include "libtp/fnd/RelPtr.h"
@@ -86,6 +87,12 @@ public:
      */
     void Run(const EventBlock& Block, float Now, float Before, bool IsFirst);
 
+    /**
+     * @brief Everybody is as the cuts before one leave them, whatever has been: which parts of them are seen, what they do and where they
+     * stand, and who has the weapon. Ours; between two cuts.
+     */
+    void CatchUp(const EventSceneText& Text, int32_t Cut, const EventPast& Past);
+
     /** @brief The scene's own ones leave the map, the others do what they did before. 0x140396140 and a part of 0x140396FA0 (read). */
     void Remove(bool IsSkipped);
 
@@ -147,6 +154,14 @@ private:
     static CActorModelBase* GetActor(const Role& Part) noexcept;
     Role* FindRole(const EventBlock& Block, const std::string& Model, int32_t Number);
 
+    /** @brief The last one that somebody had in the cuts before one, or in the block for the whole scene. */
+    Role* FindRoleBefore(const EventSceneText& Text, int32_t Cut, const EventActorLine& Who);
+
+    /** @brief DRAW and DRAW_PARTS, whose group 0 is the weapon of whoever plays the player. */
+    static void Show(CActorModelBase& Actor, const EventShow& Line);
+    void CatchUpMotions(const EventSceneText& Text, int32_t Cut, const EventPast& Past);
+    void CatchUpGuests(const EventSceneText& Text, int32_t Cut);
+
     void SetMaterials(const EventBlock& Block, int32_t Cut) const;
     void HandWeapon(const EventBlock& Block);
     void Place(Role& Part, float Now, float Seconds) const;
@@ -164,4 +179,7 @@ private:
     std::map<std::pair<std::string, int32_t>, CActor::Handle> m_Actors; // +0x18: its own, by model and number, for all cuts
     std::vector<Guest> m_Guests;
     std::map<const EventBlock*, std::vector<Role>> m_Roles;
+
+    /** @brief Ours, for CatchUp: which of their parts were switched when the scene began. */
+    std::vector<std::pair<CActor::Handle, std::map<uint32_t, bool>>> m_PartsBefore;
 };

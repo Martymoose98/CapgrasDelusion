@@ -68,6 +68,7 @@ bool SystemShortScreen::OnInitialize(State)
                                                 menu_parts::kCirclePackName,
                                                 menu_parts::kCheckPackName,
                                                 menu_parts::kArrowPackName,
+                                                WeaponPicture::kPart.m_PackName,
                                                 ButtonHelp::kPackName,
                                                 RenderProcessDefault::kShaderPackName,
                                                 GetFontPackName(m_Font.m_Language),
@@ -143,6 +144,12 @@ bool SystemShortScreen::CreatePicture(void)
 
     menu_parts::Attach(*m_Root, "arrow_outline_up", *m_Packs[Pack_Arrow], menu_parts::kArrowUp);
     menu_parts::Attach(*m_Root, "arrow_outline_down", *m_Packs[Pack_Arrow], menu_parts::kArrowDown);
+
+    if (const CompositionNode* const pPage = m_Root->FindComposition(kWeaponLayer))
+    {
+        m_WeaponPicture.Create(*pPage, "arms_img", *m_Packs[Pack_Weapon]);
+    }
+
     pList->PlayMarker("init_position");
     SetLayerShown(*pList, kLastButtonLayer, false);
     SetLayerShown(*m_Root, kItemLayer, m_Kind == Kind::Items);
@@ -172,6 +179,7 @@ bool SystemShortScreen::OnFinalize(void)
 
     m_Buttons = {};
     m_Circles = {};
+    m_WeaponPicture.Clear();
     m_Root.reset();
     m_Help.Clear();
     m_Renderer.Finalize();
@@ -334,8 +342,8 @@ void SystemShortScreen::ShowWeapon(int32_t Weapon)
     m_Font.SetText(*pPage, "arms_category_txt", m_Texts.Get(KindText));
     m_Font.SetText(*pPage, "arms_lv_txt", m_Texts.Get(QuickText_Level));
     m_Font.SetText(*pPage, "arms_lv_num_txt", std::to_string(GetLevel(Weapon) + 1));
-    SetLayerShown(*pPage, "arms_img", false);
-    capgras::NotBuilt(0x1404463D0, "the picture of a weapon and its words in the menus");
+    m_WeaponPicture.Show(*pNew, GetLevel(Weapon));
+    capgras::NotBuilt(0x1404CBF40, "the words on a weapon in the menus");
 }
 
 int32_t SystemShortScreen::FindPlaceAt(float X, float Y) const

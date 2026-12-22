@@ -11,6 +11,7 @@
 #include "game/SystemShort.h"
 #include "game/TextDataMan.h"
 #include "game/UiFont.h"
+#include "game/WeaponPicture.h"
 #include "libtp/fwk/tanda/RenderProcessDefault.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/tanda/Node.h"
@@ -18,7 +19,7 @@
 /**
  * @brief The list of things or weapons on the screen. Ours; in retail its widgets (SystemShortWidget, SystemShortBtnListWidget,
  * SystemShortItemWidget and SystemShortWeaponWidget) hang in the UI's task. The home menu stays behind it as the background. Not built: the
- * weapon's picture and its words, and that the rows glide when the list goes on.
+ * words on a weapon, and that the rows glide when the list goes on.
  */
 class SystemShortScreen final : public MenuScreen, public SystemShortView
 {
@@ -60,6 +61,7 @@ private:
         Pack_Circle,
         Pack_Check,
         Pack_Arrow,
+        Pack_Weapon,
         Pack_Help,
         Pack_Shaders,
         Pack_Font,
@@ -94,6 +96,7 @@ private:
     std::unique_ptr<tp::tanda::CompositionNode> m_Root;
     std::array<tp::tanda::CompositionNode*, kRows> m_Buttons = {}; // menu_btn_01 to 10
     std::array<tp::tanda::CompositionNode*, kRows> m_Circles = {}; // round the row of the cursor
+    WeaponPicture m_WeaponPicture;
     int32_t m_ShownRows = 0;
     SystemShortRootSequence m_Sequence;
     tp::fwk::tanda::RenderProcessDefault m_Renderer;

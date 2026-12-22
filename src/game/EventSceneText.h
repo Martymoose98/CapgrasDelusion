@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -152,6 +153,7 @@ struct EventEffect
 {
     std::string m_Name;         // for one that has no number; only in the lists beside the text
     int32_t m_Number = 0;       // +0x94
+    int32_t m_Index = 0;        // +0x96, of those with one number, for DRAW_EFFECT
     std::string m_PathFile;     // an animation that moves it; empty: none
     float m_PathOffset = 0.0f;  // seconds; the animation is so much further on
     std::string m_Model;        // +0xA8, of an actor that it goes with; empty: none
@@ -171,6 +173,39 @@ struct EventCard
     float m_End = 0.0f;   // +0x44
 };
 
+/** @brief Something of the map or of the scene is seen from a frame on, or not any more. In retail with DRAW, by a kind at +0x4F. */
+struct EventSwitch
+{
+    enum class Kind : uint8_t
+    {
+        Effect,    // DRAW_EFFECT: one of this block's, by its number and its index
+        LampGroup, // of the map: EventCutDrawBGLight
+        MapParts,  // a group of parts of the map's meshes: EventCutBGPartsVisible
+    };
+
+    Kind m_Kind = Kind::Effect;
+    int32_t m_Number = 0; // +0x4C
+    int32_t m_Index = 0;
+    bool m_bIsOn = false; // +0x4E
+    float m_Frame = 0.0f; // +0x48
+};
+
+/** @brief DRAW_WHITE_BOOK: the book of the game comes and flies beside somebody of the scene. */
+struct EventBook : EventActorLine
+{
+    enum class Place : int32_t
+    {
+        Left = 0,
+        Above = 1,
+        Right = 2,
+    };
+
+    float m_Start = 0.0f;                // seconds; +0x48
+    Place m_Place = Place::Left;         // +0x4C
+    bool m_bWithEffect = false;          // +0x4E
+    std::optional<bool> m_OnlyPresence;  // +0x58 and +0x59: it is only there, or not any more, and stays with whom it was
+};
+
 /** @brief What happens in a cut, or in the whole scene. 0x2D10 bytes in retail; the parts that are built. */
 struct EventBlock
 {
@@ -182,6 +217,8 @@ struct EventBlock
     std::vector<EventModel> m_Models;   // at most 160, +0x100
     std::vector<EventMotion> m_Motions; // at most 128, +0x1E00
     std::vector<EventShow> m_Shows;     // at most 128, +0xE00
+    std::vector<EventSwitch> m_Switches; // among those
+    std::vector<EventBook> m_Books;      // and these
     float m_NearClip = 0.0f;    // +0x80
     float m_EffectSpeed = 1.0f; // +0x90
     bool m_bIsLast = false;     // +0x84: END_CUT

@@ -35,7 +35,7 @@ the table below.
 | the home menu, with the lists of things and weapons: healing, changing the weapon; the small map and the large one; shops and the smith | the book |
 | talking to people, with voices, choices and what follows from them; information windows, captions; people who notice the player, turn to them and move their lips; towns whose people stay, wander and walk their ways | |
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, bring people, animals, groups of enemies, things and doors into them, and take life from the player who falls | what animals and enemies do by themselves, most fights, quests, most scenes of the story |
-| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand, the book that flies along; Kaine goes along, over walls and round them; the player walks, runs, dashes, dodges, guards, climbs ladders, turns round, jumps, falls and strikes by the game's own numbers and lists, with the game's camera behind; the dark blast and the dark lance | the other magic |
+| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand, the book that flies along; Kaine goes along, over walls and round them; the player walks, runs, dashes, dodges, guards, climbs ladders, opens doors, turns round, jumps, falls and strikes by the game's own numbers and lists, with the game's camera behind; the dark blast and the dark lance | the other magic |
 | the first fights, with large and small shades that strike back, blood and footprints on the ground, and the game over; Kaine, who goes with the player; the village's cats | all other enemies and animals, companions who fight |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
@@ -88,7 +88,7 @@ the table below.
 | [docs/sound_in_maps.md](docs/sound_in_maps.md) | what a map asks the sound engine for, and from where it is heard |
 | [docs/formats/global_illumination.md](docs/formats/global_illumination.md) | Enlighten's systems and probe sets, lightmap UVs, albedo; how lightmaps and probes are solved |
 | [docs/gauges.md](docs/gauges.md) | the bars for life and magic: their picture, what they show and how they move |
-| [docs/formats/event_scenes.md](docs/formats/event_scenes.md) | the scenes of the story: how many, their files, the clock they run by, and the plan to show them |
+| [docs/formats/event_scenes.md](docs/formats/event_scenes.md) | the scenes of the story: how many, their files, the clock they run by, how far they can be seen, and the viewer |
 | [docs/formats/path_scenes.md](docs/formats/path_scenes.md) | the small scenes in a running map: ways for the camera, the player and others |
 | [docs/magic.md](docs/magic.md) | the magic of the book: which there are, how bullets are made, and magic power |
 | [docs/menus.md](docs/menus.md) | the menus by number, the home menu, and the table of things that the player can have |
@@ -145,7 +145,7 @@ capgras --game "<game folder>" --start menu --language jp
 | the home menu: things, weapons, healing | P | Start | |
 | the large map | M | Back | |
 | writes into the log where the player stands (ours, for reporting faults) | F9 | | |
-| with `--view`: the parts of the picture, one by one, and the finished one (ours) | F1 to F7, F8 | | |
+| the parts of the picture, one by one, and the finished one (ours) | F1 to F7, F8 | | |
 
 If you have played the game on this PC, the title takes the language, the buttons, the keys and the endings from your save. The game's own
 save file is only read, never written, and `--save none` leaves it alone. What you save here goes into a folder of this program's own,
@@ -166,7 +166,8 @@ capgras --game "<game folder>" --scenes EID_0050_a0010
 | 5 seconds back or on | Left, Right | D-pad |
 | a cut back or on | Down, Up | D-pad |
 | from its beginning | R | Y |
-| a camera that flies, also while the scene is held | F; then W, A, S, D, the mouse and Shift | X; then the sticks |
+| a camera that flies, also while the scene is held | F; then W, A, S, D, Q and E for down and up, the mouse, Shift | X; then sticks, triggers |
+| ... zoom, and level it | the wheel, C | -, press the left stick |
 | captions on or off | T | LB |
 | hide this line of keys | H | RB |
 | back to the list | Escape | B |

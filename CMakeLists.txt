@@ -836,6 +836,8 @@ add_library(game STATIC
     src/game/EventEffects.h
     src/game/EventLights.cpp
     src/game/EventLights.h
+    src/game/EventPast.cpp
+    src/game/EventPast.h
     src/game/EventPaths.cpp
     src/game/EventPaths.h
     src/game/EventSceneLists.cpp
@@ -1142,6 +1144,8 @@ add_library(game STATIC
     src/game/WayTrail.h
     src/game/WeaponMan.cpp
     src/game/WeaponMan.h
+    src/game/WeaponPicture.cpp
+    src/game/WeaponPicture.h
     src/game/WeaponSpec.h
     src/game/WeaponTexts.cpp
     src/game/WeaponTexts.h
