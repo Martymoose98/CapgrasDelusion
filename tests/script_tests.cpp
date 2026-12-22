@@ -582,7 +582,7 @@ static void TestProgress(void)
     Progress.AddMoney(20000000);
     CHECK(Progress.GetData().m_Money == 9999999);
 
-    CHECK(Progress.GetLife() == Progress.GetMaxLife());
+    CHECK(Progress.GetLife() == 100); // of whoever begins; without the table of the levels more would be possible, in retail too
     Progress.SetLife(-5);
     CHECK(Progress.GetLife() == 0 && Progress.GetData().m_Life[1] != 0);
     Progress.SetLife(1000000);

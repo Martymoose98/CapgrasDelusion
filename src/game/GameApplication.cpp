@@ -9,6 +9,7 @@
 #include "game/BgManager.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/GameDifficult.h"
 #include "game/GroundMaterials.h"
 #include "game/InputManager.h"
 #include "game/PhysicsBoneManager.h"
@@ -231,6 +232,7 @@ void GameApplication::OnFinalize(void)
     }
 
     snow::PlayableManager::GetInstance().Finalize();
+    snow::GameDifficult::GetInstance().Finalize();
     WeaponMan::GetInstance().Finalize();
     CSnowCamera::GetInstance().Finalize();
     snow::GroundMaterials::GetInstance().Finalize();

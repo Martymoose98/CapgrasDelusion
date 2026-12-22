@@ -189,6 +189,13 @@ int32_t ScriptTable::GetInt(int32_t Sheet, int32_t Row, int32_t Column) const no
     return pCell != nullptr ? static_cast<int32_t>(pCell->m_Value) : 0;
 }
 
+bool ScriptTable::IsEmpty(int32_t Sheet, int32_t Row, int32_t Column) const noexcept
+{
+    const ScriptCell* const pCell = FindCell(Sheet, Row, Column);
+
+    return pCell == nullptr || pCell->m_Kind == ScriptCell::Kind::Empty;
+}
+
 float ScriptTable::GetFloat(int32_t Sheet, int32_t Row, int32_t Column) const noexcept
 {
     return std::bit_cast<float>(GetInt(Sheet, Row, Column));
