@@ -27,7 +27,10 @@
 #include "libtp/fnd/Text.h"
 #include "libtp/fwk/ActorManager.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
+#include "libtp/gx/MaterialInstance.h"
+#include "libtp/gx/MeshHead.h"
 #include "libtp/gx/TexHead.h"
+#include "libtp/res/ResXonAssetParam.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/tanda/Node.h"
 #include "libtp/xon/Bxon.h"
@@ -203,6 +206,134 @@ static void TestTexHead(void)
 
     Image[6] = 0x0101FF00; // a format byte past the table
     CHECK(Texture.GetFormat() == tp::rhi::Format::Unknown);
+}
+
+static void TestMeshHead(void)
+{
+    // One triangle: a bone called "abc", one shape with positions only, one material slot "abc", one submesh. The pointers are 0
+    // here and set below.
+    static constexpr uint32_t kOne = 0x3F800000; // 1.0f
+    static uint32_t Image[] = {
+        0, 0, 0, kOne, kOne, 0,                    // the box: 0 to (1, 1, 0)
+        36, 0x80000000, 6, 0x80000024, 0x40000000, // 36 bytes of vertices, 6 of indices behind them, the flags
+        1, 0, 0, 0, 1, 0, 1, 0, 1, 0,              // counts and pointers: bones, skin, shapes, material slots, submeshes
+        0, 0xFFFFFFFF, 0, 0, 0, kOne, kOne, kOne, kOne, 0, 0, 0, // the bone
+        0, 0, 0, 3, 3, 2, 0, 1, 0, 0,              // the shape: 3 vertices, 3 indices of 2 bytes, 1 stream
+        0, 0, 0,                                   // the material slot
+        0, 0, 0, 3, 0, 0, 0, kOne, kOne, 0,        // the submesh
+        0x00636261,                                // "abc"
+        0, 0, 0, 12, 0, 0,                         // the stream: positions of 12 bytes
+    };
+
+    static constexpr size_t kWord = sizeof(uint32_t);
+    static constexpr size_t kBone = sizeof(tp::gx::tpGxMeshHead) / kWord;
+    static constexpr size_t kShape = kBone + sizeof(tp::gx::tpGxMeshHead::Bone) / kWord;
+    static constexpr size_t kSlot = kShape + sizeof(tp::gx::tpGxMeshHead::Shape) / kWord;
+    static constexpr size_t kSubMesh = kSlot + sizeof(tp::gx::tpGxMeshHead::MaterialSlot) / kWord;
+    static constexpr size_t kName = kSubMesh + sizeof(tp::gx::tpGxMeshHead::SubMesh) / kWord;
+    static constexpr size_t kStream = kName + 1;
+
+    const auto Point = [](size_t From, size_t To) { Image[From] = static_cast<uint32_t>((To - From) * kWord); };
+    Point(12, kBone);
+    Point(16, kShape);
+    Point(18, kSlot);
+    Point(20, kSubMesh);
+    Point(kBone, kName);
+    Point(kShape + 8, kStream);
+    Point(kSlot, kName);
+    Point(kSlot + 1, kName);
+
+    static const uint16_t kIndices[] = { 0, 1, 2, 0 }; // 36 bytes of positions stand before them
+    std::vector<uint8_t> Data(36 + sizeof(kIndices), 0);
+    memcpy(Data.data() + 36, kIndices, sizeof(kIndices));
+
+    const tp::gx::tpGxMeshHead& Mesh = *reinterpret_cast<const tp::gx::tpGxMeshHead*>(Image);
+    const capgras::ByteRange Bytes(Image, sizeof(Image));
+
+    CHECK(Mesh.IsIntact(Bytes) && Mesh.FitsData(Data));
+    CHECK(strcmp(Mesh.GetMaterials()[0].m_Name.Get(), "abc") == 0);
+    CHECK(tp::gx::tpGxMeshHead::GetStreams(Mesh.GetShapes()[0])[0].m_Stride == 12);
+    CHECK(!Mesh.FitsData({ Data.data(), 36 + 5 }));
+    CHECK(!Mesh.IsIntact(capgras::ByteRange(Image, sizeof(Image) - 1)));
+
+    Data[36] = 3; // a fourth vertex
+    CHECK(!Mesh.FitsData(Data));
+    Data[36] = 0;
+
+    // Damage: with any one word wrong, the checks themselves may not leave the image. A crash is the failure here.
+    for (uint32_t& Word : Image)
+    {
+        for (const uint32_t Value : { 0u, 4u, 0x7FFFFFFFu, 0x80000000u, 0xFFFFFFFFu })
+        {
+            const uint32_t Right = Word;
+            Word = Value;
+
+            if (Mesh.IsIntact(Bytes))
+            {
+                Mesh.FitsData(Data);
+            }
+
+            Word = Right;
+        }
+    }
+
+    CHECK(Mesh.IsIntact(Bytes) && Mesh.FitsData(Data));
+
+    using tp::gx::MeshSemantic;
+    CHECK(tp::rhi::GetDxgiFormat(tp::gx::GetStreamFormat(MeshSemantic::Position, 12)) == DXGI_FORMAT_R32G32B32_FLOAT);
+    CHECK(tp::rhi::GetDxgiFormat(tp::gx::GetStreamFormat(MeshSemantic::Tangent, 4)) == DXGI_FORMAT_R8G8B8A8_SNORM);
+    CHECK(tp::rhi::GetDxgiFormat(tp::gx::GetStreamFormat(MeshSemantic::TexCoord, 4)) == DXGI_FORMAT_R16G16_FLOAT);
+    CHECK(tp::rhi::GetDxgiFormat(tp::gx::GetStreamFormat(MeshSemantic::BoneWeight, 8)) == DXGI_FORMAT_R32G32_FLOAT);
+    CHECK(tp::gx::GetStreamFormat(MeshSemantic::Normal, 12) == tp::rhi::Format::Unknown);
+}
+
+static void TestMaterial(void)
+{
+    // A .xap with one material: a parameter "abc" of 0.5 and a texture register "abc" with the file "abc".
+    static const uint32_t kNameHash = tp::fnd::HashText("abc");
+    uint32_t Image[] = {
+        0x4E4F5842, 3, 0x38FB29F0, 8, 8, 0x00636261,        // BXON; the type name at +0x14 serves as every name below
+        1, 12, 0, 0,                                        // +0x18: one object, no references
+        4,                                                  // +0x28: its pointer
+        0x3ABE8760, kNameHash, 0, 1, 32, 1, 80, 0, 0, 0, 0, 0x0101, // +0x2C
+        kNameHash, 0, 0, 1, 4,                              // +0x5C: the constant buffer
+        kNameHash, 0, 0x3F000000, 0, 0, 0, 0, 0, 0,         // +0x70: its parameter
+        kNameHash, 0, kNameHash, 0, 0,                      // +0x94: the texture
+    };
+
+    static constexpr size_t kText = 5;
+    static constexpr size_t kMaterial = 11;
+    static constexpr size_t kBuffer = 23;
+    static constexpr size_t kParameter = 28;
+    static constexpr size_t kTexture = 37;
+    const auto Point = [&Image](size_t From, size_t To)
+    { Image[From] = static_cast<uint32_t>((static_cast<int64_t>(To) - static_cast<int64_t>(From)) * 4); };
+    Point(7, 10);
+    Point(kMaterial + 2, kText);
+    Point(kMaterial + 4, kBuffer);
+    Point(kMaterial + 6, kTexture);
+    Point(kBuffer + 1, kText);
+    Point(kBuffer + 4, kParameter);
+    Point(kParameter + 1, kText);
+    Point(kTexture + 1, kText);
+    Point(kTexture + 3, kText);
+
+    tp::res::ResXonAssetParam Asset;
+    Asset.SetHeader(tp::fnd::HashTextPtr("abc.xap"), { reinterpret_cast<const uint8_t*>(Image), sizeof(Image) });
+    const auto* Material = Asset.FindObject<tp::gx::tpGxMaterialInstanceV2>();
+
+    CHECK(Material != nullptr);
+
+    if (Material != nullptr)
+    {
+        CHECK(Material->m_Blend == tp::gx::MaterialBlend::AlphaTest && Material->m_bTwoSided_maybe == 1);
+        CHECK(Material->FindParameter("abc") != nullptr && Material->FindParameter("abc")[0] == 0.5f);
+        CHECK(Material->FindTexture("abc") != nullptr && strcmp(Material->FindTexture("abc")->m_File.m_Text.Get(), "abc") == 0);
+        CHECK(Material->FindParameter("abd") == nullptr && Material->FindTexture("abd") == nullptr);
+    }
+
+    Image[kMaterial] = 1; // another type
+    CHECK(Asset.FindObject<tp::gx::tpGxMaterialInstanceV2>() == nullptr);
 }
 
 /**
@@ -1098,6 +1229,8 @@ int main(void)
     TestBxon();
     TestPack();
     TestTexHead();
+    TestMeshHead();
+    TestMaterial();
     TestTaskManager();
     TestSafeHandle();
     TestCHandleMan();

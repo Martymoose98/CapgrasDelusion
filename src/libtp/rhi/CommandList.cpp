@@ -88,6 +88,7 @@ struct DrawCommand // 0x1407A6B10
 struct SetVertexBufferCommand // 0x1407A7100
 {
     const VertexBufferView* m_pView;
+    uint32_t m_Slot;
 
     void Replay(StateCache& Cache) const
     {
@@ -96,7 +97,7 @@ struct SetVertexBufferCommand // 0x1407A7100
         ID3D11Buffer* Source = m_pView->GetBuffer().GetBuffer();
 
         m_pView->GetBuffer().FlushVersion(Cache.GetContext(), m_pView->GetVersion());
-        Cache.GetContext().IASetVertexBuffers(0, 1, &Source, &Stride, &Offset);
+        Cache.GetContext().IASetVertexBuffers(m_Slot, 1, &Source, &Stride, &Offset);
     }
 };
 
@@ -293,9 +294,9 @@ void CommandList::Draw(uint32_t VertexCount, uint32_t InstanceCount, uint32_t Fi
     ++m_CommandCount;
 }
 
-void CommandList::SetVertexBuffer(const VertexBufferView& View)
+void CommandList::SetVertexBuffer(const VertexBufferView& View, uint32_t Slot)
 {
-    Record(SetVertexBufferCommand{ &View });
+    Record(SetVertexBufferCommand{ &View, Slot });
 }
 
 void CommandList::SetIndexBuffer(const IndexBufferView& View)

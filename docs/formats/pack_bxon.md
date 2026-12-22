@@ -3,8 +3,8 @@
 Tools: `tools/replicant_pack.py` (`info`, `extract`, `census`). Reader: `tools/replicant_fmt.py` `Pack`, `Bxon`.
 In C++: `src/libtp/res/ResourcePack.h`, `src/libtp/xon/Bxon.h`.
 Status: **container layouts complete** - every PACK in the game (19,162 + 473 DLC, 107,735 entries) parses with the
-layouts below and 0 failures (measured, census). Payload schemas: three decoded (`tpArchiveFileParam`, `tpGxTexHead`,
-the list part of `tpXonAssetHeader`), `tpGxMeshHead` in part, the other 89 types not yet.
+layouts below and 0 failures (measured, census). Payload schemas: decoded are `tpArchiveFileParam`, `tpGxTexHead`,
+`tpGxMeshHead` but for its skin and the list part of `tpXonAssetHeader`; the other 88 types not yet.
 
 Conventions used by both formats (libtp-wide):
 - **Relative pointers**: an `s32` offset counted from the address of the field that holds it; 0 means null.
@@ -29,7 +29,7 @@ vertex and index buffers) is handed to the GPU and can be dropped.
 0x1C u32     asset count         0x20 rel -> assets   (20 bytes each)
 0x24 u32     file count          0x28 rel -> files    (20 bytes each)
 
-import (12):  u32 FNV-1 hash of the PACK name | rel -> name ("chara/boss/tkh/tkh020/tex_tkh020") | u32 0
+import (12):  u32 FNV-1 hash of the PACK name | rel -> name ("chara/boss/tkh/tkh020/tex_tkh020") | u32 flags
 asset  (20):  u32 FNV-1 hash of the name | rel -> name ("msh_tkh020.xap") | u32 header-document size
               | rel -> header document (BXON) | rel -> a second blob (always "\x05error" in the shipped data)
 file   (20):  u32 FNV-1 hash of the name | rel -> name ("tkh020.rmesh") | u32 header-document size
@@ -39,6 +39,10 @@ file   (20):  u32 FNV-1 hash of the name | rel -> name ("tkh020.rmesh") | u32 he
 
 - **Imports** are other PACKs this one needs loaded first: a mesh imports its materials, a material imports its
   texture PACK, the master material `material/master/master_rs_mlayer0` and `system/graphic/gx_resident`.
+- An import with one of the two low **flag** bits set is not loaded: the loader hands its PACK reader the filter
+  `(flags & 3) == 0` (read: 0x14086b7c0, asked in `sub_1408EDEE0`). The set ones are the shader programs of debug views that the
+  master materials name (`debug_uv_pass_*`, `debug_lightmap_pass_*`, `albedo_pass_*`); of the 81 in `common.arc` 54 were
+  not shipped, so a loader without the filter fails every master material (measured).
 - **Assets** (`.xap`) are the PACK's public face: every PACK has exactly one, a `tpXonAssetHeader` (19,162 of them).
 - **Files** carry the content: a texture (`.rtex`, `tpGxTexHead`), a mesh (`.rmesh`, `tpGxMeshHead`), a parameter
   document (`.bxon`, 92 types), a shader (`.shbin`, raw `TPSB`), or a raw older format (`.cmfl`, `.mdvl`, `.emt` ...).
@@ -97,6 +101,6 @@ sample of the game, 92 headers had both lists, 78 neither, 16 references only, 1
 ### The 92 payload types
 
 The full list with counts is in `asset_catalogue.md`. Decoded so far: `tpArchiveFileParam` (`archives.md`),
-`tpGxTexHead` (`textures.md`), `tpGxMeshHead` in part (`meshes_materials.md`). The rest - `WeaponSpecPackage`,
+`tpGxTexHead` (`textures.md`), `tpGxMeshHead` but for its skin (`meshes_materials.md`). The rest - `WeaponSpecPackage`,
 `EnemySpecPackage`, `LevelData`, `WidgetParam`, `ExEnvironmentSettings` ... - are game parameters; a generic dumper
 needs their schemas, which the exe holds as `XonIDDataClassInfo` registrations (not read yet).

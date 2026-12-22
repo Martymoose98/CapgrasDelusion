@@ -61,6 +61,12 @@ add_library(libtp STATIC
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
     src/libtp/gx/GxRenderSystem.h
+    src/libtp/gx/MaterialInstance.cpp
+    src/libtp/gx/MaterialInstance.h
+    src/libtp/gx/MeshHead.cpp
+    src/libtp/gx/MeshHead.h
+    src/libtp/gx/ResMesh.cpp
+    src/libtp/gx/ResMesh.h
     src/libtp/gx/ResShader.cpp
     src/libtp/gx/ResShader.h
     src/libtp/gx/ResTexture.cpp
@@ -82,6 +88,7 @@ add_library(libtp STATIC
     src/libtp/res/AssetArchiveContainer.h
     src/libtp/res/DecompressZstd.cpp
     src/libtp/res/DecompressZstd.h
+    src/libtp/res/ResXonAssetParam.h
     src/libtp/res/Resource.cpp
     src/libtp/res/Resource.h
     src/libtp/res/ResourceLoader.cpp

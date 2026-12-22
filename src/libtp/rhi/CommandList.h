@@ -41,8 +41,8 @@ public:
     /** @brief 0x14079C650 (read). */
     void Draw(uint32_t VertexCount, uint32_t InstanceCount = 1, uint32_t FirstVertex = 0, uint32_t FirstInstance = 0);
 
-    /** @brief Slot 0. Fills the buffer first if it has versions. 0x14079D470 (read at its replay, 0x1407A7100). */
-    void SetVertexBuffer(const VertexBufferView& View);
+    /** @brief Fills the buffer first if it has versions. 0x14079D470 (read); retail takes several slots in one call. */
+    void SetVertexBuffer(const VertexBufferView& View, uint32_t Slot = 0);
 
     /** @brief 0x14079D250 (read at its replay, 0x1407A6EB0). */
     void SetIndexBuffer(const IndexBufferView& View);

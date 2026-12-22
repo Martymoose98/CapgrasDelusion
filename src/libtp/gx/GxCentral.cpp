@@ -1,5 +1,6 @@
 #include "libtp/gx/GxCentral.h"
 
+#include "libtp/gx/ResMesh.h"
 #include "libtp/gx/ResTexture.h"
 
 namespace tp::gx
@@ -30,6 +31,11 @@ bool GxCentral::CreateResTexture(ResTexture& Texture)
     m_Pending.push_back(&Texture);
 
     return true;
+}
+
+bool GxCentral::CreateResMesh(ResMesh& Mesh)
+{
+    return m_pDevice != nullptr && Mesh.CreateBuffers(*m_pDevice);
 }
 
 void GxCentral::Forget(ResTexture& Texture)
