@@ -55,6 +55,9 @@ public:
     /** @brief A place that goes before everything else, or no longer. +0xFF2. */
     void SetForcedPoint(const std::optional<tp::K_MATH::CVector>& Place) noexcept { m_ForcedPoint = Place; }
 
+    /** @brief The book goes before all but a forced point. +0xFF0, the command NeckRotationToWhiteBook. */
+    void SetLooksAtBook(bool Value) noexcept { m_bLooksAtBook = Value; }
+
     /**
      * @brief Something in the map that is worth a look, by a number of the script's, seen from Distance on; 0 for the player's own.
      * 0x1406FE5A0, 0x1406E8DF0 and 0x1406E5C10 (read).
@@ -119,6 +122,7 @@ private:
     float m_SearchTime = 0.0f;                        // +0xFE0, until then nothing is
     std::array<bool, 2> m_bIsActive = { true, true }; // +0xFE8
     float m_Speed = 1.0f;                             // +0xFEC
+    bool m_bLooksAtBook = false;                      // +0xFF0
     std::optional<tp::K_MATH::CVector> m_ForcedPoint; // +0xFF2
     lerp_parameter<float> m_YawRate;                  // +0x10A0: the rate itself grows slowly
 };

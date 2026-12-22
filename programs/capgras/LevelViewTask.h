@@ -49,6 +49,7 @@ struct ModelChoice
     std::vector<HandStep> m_Hands;     // instead of the devices
     std::optional<int32_t> m_Weapon;   // the number of the player's; none: the one of the save
     bool m_bDrawsWeapon = false;       // it begins in the hand
+    bool m_bHasBook = false;           // the one that flies along, also if the save has none
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
     bool m_bDashesByItself = false;    // whoever runs for some seconds
     bool m_bMovesPlayer = false;       // then m_Place is where the player goes when the script is ready

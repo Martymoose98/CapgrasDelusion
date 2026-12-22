@@ -26,11 +26,12 @@ void ActorPlayable::SetSeed(const PlayerSeed& Seed)
 {
     m_PlayerNumber = Seed.m_Number;
     GetMotionWork().CollectNames();
+    m_WaistOffset = { 0.0f, GetRunnerSpec().m_WaistHeight, 0.0f };
     m_HeadBone = FindBone("HEAD");
     m_Neck.SetSpec(&GetRunnerSpec().m_Neck);
     m_Neck.Reset(true);
     OnWeaponChange();
-    capgras::NotBuilt(0x1406C40A0, "the book, feet that find the ground");
+    capgras::NotBuilt(0x1406C40A0, "feet that find the ground");
 }
 
 void ActorPlayable::SetParts(const PlayerParts* pOfClothes, const PlayerParts* pCommon) noexcept
@@ -75,6 +76,10 @@ CMatrix ActorPlayable::GetPartPlace(int32_t Number) const noexcept
     if (pPart->m_Owner == PlayerPart::Owner::Weapon)
     {
         pOwner = WeaponMan::GetInstance().GetCurrent();
+    }
+    else if (pPart->m_Owner == PlayerPart::Owner::Book)
+    {
+        pOwner = PlayableManager::GetInstance().GetBook();
     }
 
     pOwner = pOwner != nullptr ? pOwner : this;
@@ -200,6 +205,19 @@ void ActorPlayable::LastUpdate(float Seconds)
     if (m_HeadBone >= 0 && !m_bProhibitsNeck)
     {
         m_Neck.Choose(Seconds, *this, GetHeadPlace());
+    }
+}
+
+void ActorPlayable::OnActionStart(const char* Name) noexcept
+{
+    ActorActionBody::OnActionStart(Name);
+    m_Neck.SetLooksAtBook(false);
+
+    if (ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook())
+    {
+        pBook->Lead(nullptr, {});
+        pBook->SetSideOfAction(std::nullopt);
+        pBook->EndLimit();
     }
 }
 

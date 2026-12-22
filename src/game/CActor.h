@@ -107,6 +107,9 @@ public:
     /** @brief 191: the middle of the sphere that keeps it off walls. 0x1400BEB70. */
     virtual tp::K_MATH::CVector GetWaist(void) const noexcept;
 
+    /** @brief And from its feet to there, along its own axes. +0x1C0. */
+    const tp::K_MATH::CVector& GetWaistOffset(void) const noexcept { return m_WaistOffset; }
+
     /** @brief 192: a place over its feet. 0x1400EA450. */
     virtual tp::K_MATH::CVector GetShin(void) const noexcept;
 

@@ -609,6 +609,8 @@ add_library(game STATIC
     src/game/ActorPlayable.h
     src/game/ActorTask.cpp
     src/game/ActorTask.h
+    src/game/ActorWhiteBook.cpp
+    src/game/ActorWhiteBook.h
     src/game/AppSceneEnvironmentManager.cpp
     src/game/AppSceneEnvironmentManager.h
     src/game/AssetManager.cpp

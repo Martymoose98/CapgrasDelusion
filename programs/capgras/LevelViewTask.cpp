@@ -454,6 +454,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
             GameSaveData& Data = GameProgress::GetInstance().GetData();
             Data.m_Weapon = m_ModelChoice.m_Weapon.value_or(Data.m_Weapon);
+            Data.m_bHasWhiteBook = m_ModelChoice.m_bHasBook ? 1 : Data.m_bHasWhiteBook;
             snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
 
             if (m_ModelChoice.m_bRunsScript)
@@ -657,6 +658,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     CGameTask::GetInstance().Draw();
     AddActor(snow::PlayableManager::GetInstance().GetPlayer());
     AddActor(WeaponMan::GetInstance().GetCurrent());
+    AddActor(snow::PlayableManager::GetInstance().GetBook());
 
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
     {

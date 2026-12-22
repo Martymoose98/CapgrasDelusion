@@ -207,7 +207,8 @@ const char* Options::GetUsage(void) noexcept
            "a character (snow/chara/nier010), which stands in the map if there is a --view as well, on its floor when --place\n"
            "leaves the height out; the space bar takes its next motion. --entrance brings the player into the map, at that\n"
            "point of the map's script (1 is where most are entered): nierB, or the --player nierT, nierY, nierF or kaineE.\n"
-           "--weapon <number>[,drawn] gives the player another weapon than the save's, 0 to 50, at first in the hand if wanted.\n"
+           "--weapon <number>[,drawn] gives the player another weapon than the save's, 0 to 50, at first in the hand if wanted;\n"
+           "--book the book that flies along.\n"
            "Then the game's camera follows, and it is played: W, A, S, D or the left stick walk, Alt slowly, the space bar or A\n"
            "jumps, twice, the mouse, the arrows or the right stick turn the camera. With --camera the view stays.\n"
            "With --auto-dash whoever runs for three seconds dashes: an option of the game's settings, off in a new save.\n"
@@ -268,6 +269,10 @@ bool Options::ParseFlag(const std::string& Name)
     else if (Name == "--scripts")
     {
         m_Model.m_bRunsScript = true;
+    }
+    else if (Name == "--book")
+    {
+        m_Model.m_bHasBook = true;
     }
     else if (Name == "--auto-dash")
     {

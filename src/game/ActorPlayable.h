@@ -49,6 +49,14 @@ public:
     void SetMayDraw(bool Value) noexcept { m_bMayDraw = Value; }
     bool MayDraw(void) const noexcept override { return m_bMayDraw; }
 
+    /** @brief Whether the player is at ease, as in a village: a script says so. +0x6B761. */
+    void SetRelaxed(bool Value) noexcept { m_bIsRelaxed = Value; }
+    bool IsRelaxed(void) const noexcept { return m_bIsRelaxed; }
+
+    /** @brief From where the map is seen, and what the player may do there: a script says so. +0x6B775. Only the book asks for it yet. */
+    void SetShootingMode(uint8_t Value) noexcept { m_ShootingMode = Value; }
+    uint8_t GetShootingMode(void) const noexcept { return m_ShootingMode; }
+
     /** @brief 492: the strap at its back swings as the kind of the weapon wants it. 0x1406C2AC0 and 0x140623FB0 (read). */
     void OnWeaponChange(void);
 
@@ -59,6 +67,9 @@ public:
 
     uint8_t GetWeaponInHand(void) const noexcept override;
     uint8_t GetWeaponKind(void) const noexcept override;
+
+    /** @brief 320: what the action before has asked of the book goes back, too. */
+    void OnActionStart(const char* Name) noexcept override;
 
     void PrepareExecute(float Seconds) override;
 
@@ -105,6 +116,8 @@ private:
     bool m_bShowsWeapon = true;                                         // +0x6BA52
     bool m_bMayDraw = true;                                             // +0x6BBF2, the other way round
     bool m_bProhibitsNeck = false;                                      // +0x6BA58
+    bool m_bIsRelaxed = false;                                          // +0x6B761
+    uint8_t m_ShootingMode = 0;                                         // +0x6B775
     int32_t m_HeadBone = tp::mot::Cjf::kNoBone;                         // +0x62C48
     tp::K_MATH::CMatrix m_WeaponFrom;                                   // +0x6BA70
     lerp_parameter<float> m_WeaponWay = { 0.0f, 0.1f, 0.001f, 0.001f }; // +0x6BAB0, set up in 0x1406CB170
