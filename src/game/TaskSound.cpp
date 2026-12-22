@@ -39,21 +39,7 @@ bool TaskSound::OnInitialize(State)
     if (!m_List)
     {
         m_List = tp::fwk::ResourceManager::GetInstance().Load(snow::SoundMap::kPackName);
-
-        AkInitSettings Settings;
-        Settings.m_SoundFolder = m_GameFolder + kSoundFolder;
-        Settings.m_ProgramPath = m_GameFolder + kProgramName;
-        Settings.m_Language = m_VoiceLanguage;
-        Settings.m_OutputFile = m_OutputFile;
-        m_Engine.Init(Settings);
-        m_bIsRunning = true;
-        m_NextObject = kFirstObject;
-        m_Engine.RegisterGameObject(kListenerObject, "Listener(Default).0");
-        m_Engine.SetDefaultListener(kListenerObject);
-        m_Engine.RegisterGameObject(kGlobalObject, "audio_global_obj");
-        m_Engine.RegisterGameObject(kEffectObject, "effects");
-        m_Engine.RegisterGameObject(kMusicObject, "BGM ch.0");
-        m_Engine.PostEvent(AkGetIdFromString(kStartMusicEvent), kGlobalObject);
+        StartEngine();
     }
 
     if (m_List && m_List->IsLoading())
@@ -65,6 +51,41 @@ bool TaskSound::OnInitialize(State)
     StartBgm(); // that somebody has asked for meanwhile
 
     return true;
+}
+
+void TaskSound::StartEngine(void)
+{
+    AkInitSettings Settings;
+    Settings.m_SoundFolder = m_GameFolder + kSoundFolder;
+    Settings.m_ProgramPath = m_GameFolder + kProgramName;
+    Settings.m_Language = m_VoiceLanguage;
+    Settings.m_OutputFile = m_OutputFile;
+    m_Engine.Init(Settings);
+    m_bIsRunning = true;
+    m_NextObject = kFirstObject;
+    m_Engine.RegisterGameObject(kListenerObject, "Listener(Default).0");
+    m_Engine.SetDefaultListener(kListenerObject);
+    m_Engine.RegisterGameObject(kGlobalObject, "audio_global_obj");
+    m_Engine.RegisterGameObject(kEffectObject, "effects");
+    m_Engine.RegisterGameObject(kMusicObject, "BGM ch.0");
+    m_Engine.PostEvent(AkGetIdFromString(kStartMusicEvent), kGlobalObject);
+}
+
+void TaskSound::SetVoiceLanguage(const std::string& Language)
+{
+    if (m_VoiceLanguage == Language)
+    {
+        return;
+    }
+
+    m_VoiceLanguage = Language;
+
+    if (m_bIsRunning)
+    {
+        m_Engine.Term();
+        StartEngine();
+        StartBgm();
+    }
 }
 
 bool TaskSound::OnFinalize(void)

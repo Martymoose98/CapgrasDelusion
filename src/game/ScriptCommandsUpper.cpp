@@ -154,11 +154,30 @@ static bool StartTitle(ScriptCall& Call)
     return !Menus.IsTitleClosed();
 }
 
-/** @brief 0x140709150 (read): the options' menu, and then the title again. */
-static bool StartOption(ScriptCall&)
+/**
+ * @brief 0x140709150 (read): the options' menu, and then the title again. Not built: when the language of the texts is another than that of
+ * the save files after an ending, retail has the title tell the player so and opens the options once more.
+ */
+static bool StartOption(ScriptCall& Call)
 {
-    capgras::NotBuilt(0x140709150, "the options' menu");
-    CScriptMan::GetInstance().SetNextPart(NextPart::Title);
+    static constexpr int32_t kEndAwaited = 410;
+
+    GameMenus& Menus = GameMenus::GetInstance();
+
+    if (Call.m_State.m_Step == ScriptState::kStart)
+    {
+        Menus.OpenOptions(false);
+        Call.m_State.m_Step = kEndAwaited;
+    }
+
+    if (!Menus.IsOptionsDone())
+    {
+        return true;
+    }
+
+    const bool IsQuit = Menus.GetOptionsResult() == OptionMenuRootSequence::Result::Quit;
+    Menus.CloseOptions();
+    CScriptMan::GetInstance().SetNextPart(IsQuit ? NextPart::End : NextPart::Title);
 
     return false;
 }

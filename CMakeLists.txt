@@ -887,6 +887,14 @@ add_library(game STATIC
     src/game/NameInput.h
     src/game/NameInputScreen.cpp
     src/game/NameInputScreen.h
+    src/game/OptionList.cpp
+    src/game/OptionList.h
+    src/game/OptionMenu.cpp
+    src/game/OptionMenu.h
+    src/game/OptionScreen.cpp
+    src/game/OptionScreen.h
+    src/game/OptionSettings.cpp
+    src/game/OptionSettings.h
     src/game/ParameterSet.cpp
     src/game/ParameterSet.h
     src/game/PartPlace.cpp
@@ -1045,6 +1053,8 @@ add_library(game STATIC
     src/game/SystemHome.h
     src/game/SystemHomeScreen.cpp
     src/game/SystemHomeScreen.h
+    src/game/SystemSettings.cpp
+    src/game/SystemSettings.h
     src/game/SystemShort.cpp
     src/game/SystemShort.h
     src/game/SystemShortScreen.cpp
@@ -1075,6 +1085,8 @@ add_library(game STATIC
     src/game/TitleScreen.h
     src/game/UIManager.cpp
     src/game/UIManager.h
+    src/game/UiColors.cpp
+    src/game/UiColors.h
     src/game/UiFont.h
     src/game/VariableGauge.cpp
     src/game/VariableGauge.h

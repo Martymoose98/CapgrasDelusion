@@ -16,6 +16,7 @@
 #include "game/FightCommands.h"
 #include "game/FootSteps.h"
 #include "game/GameProgress.h"
+#include "game/GameRandom.h"
 #include "game/PlayableManager.h"
 #include "game/PlayerNeckController.h"
 #include "game/ScreenFade.h"

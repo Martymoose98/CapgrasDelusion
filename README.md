@@ -20,15 +20,15 @@ quests and most scenes are missing. Every picture, text, mesh and sound comes ou
 | Works | Not yet |
 |---|---|
 | start-up, boot scene, archives, resource loader | |
-| logos, "press any button", main menu, difficulty, questions and messages, in nine languages | options, the attract movie |
+| logos, "press any button", main menu, difficulty, questions and messages, in nine languages | the attract movie |
 | the save file, byte for byte as the game writes it: saving at the mail boxes and "Continue"; ours go into a folder of their own, and the game's is only read | the settings alone, files of earlier versions |
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings; lines that people say while the game goes on, with voice and subtitle | |
 | the menu's 3D scene, with the same renderer as the maps | |
 | every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, colour curves, depth of field, shafts of light, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky, flames, spray and dust | |
 | how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction; steps, by the ground they fall on; blows | what a blow sounds like when it meets |
-| "New Game", by the game's own scripts: from the title over the player's name into the first map of the story; saving at the mail boxes, "Continue", and the menu when the player has died | options, travelling, the endings |
-| the home menu, with the lists of things and weapons: healing, changing the weapon; the small map and the large one; shops and the smith | the book, options |
+| "New Game", by the game's own scripts: from the title over the player's name into the first map of the story; saving at the mail boxes, "Continue", and the menu when the player has died | options (begun), travelling, the endings |
+| the home menu, with the lists of things and weapons: healing, changing the weapon; the small map and the large one; shops and the smith | the book |
 | talking to people, with voices, choices and what follows from them; information windows, captions; people who notice the player, turn to them and move their lips; towns whose people stay, wander and walk their ways | |
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, bring people, animals, groups of enemies, things and doors into them, and take life from the player who falls | what animals and enemies do by themselves, most fights, quests, most scenes of the story |
 | characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand, the book that flies along; Kaine goes along, over walls and round them; the player walks, runs, dashes, dodges, turns round, jumps, falls and strikes by the game's own numbers and lists, with the game's camera behind | guarding, magic |

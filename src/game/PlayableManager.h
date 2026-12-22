@@ -146,7 +146,7 @@ private:
 
     std::string m_Name = "nierB"; // whom the first village knows
     uint32_t m_Clothes = 0;
-    bool m_bDashesByItself = false; // as in a new save
+    bool m_bDashesByItself = false; // until SystemSettings has the save's
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Model;
     std::vector<tp::fnd::SharedHandle<tp::res::ResourcePack>> m_Actions;

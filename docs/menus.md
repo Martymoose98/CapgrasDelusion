@@ -22,8 +22,8 @@ the type information.
 | 10 | `LargeMapRootSequence` | the map of the place | yes, but for some signs |
 | 11 | `DebolMapRootSequence` | the map of the world | - |
 | 12 | `NameInputRootSequence` | the player's name | yes |
-| 13 | `OptionMenuRootSequence` | options | - |
-| 14 | `GameOverRootSequence` | game over | - |
+| 13 | `OptionMenuRootSequence` | options | yes, but for some pages |
+| 14 | `GameOverRootSequence` | game over | yes |
 | 15 | `WarpRootSequence` | travel | - |
 | 16, 17, 18 | `ResurrectMagicSequence`, `LostSaveDataSequence`, `ResurrectSaveDataSequence` | parts of the last endings | - |
 | 19 | `QuickMagicEditSequence` | magic on the buttons | - |
@@ -59,7 +59,7 @@ Four buttons in a cross. No cursor goes from one to the other: a direction opens
 | | Without the book | With it | Switch |
 |---|---|---|---|
 | up | things | magic | 1, 3 |
-| left | options | options | - |
+| left | options | options | yes |
 | right | orders | orders | 5 |
 | down | weapons | book | 2, 4 |
 
@@ -163,3 +163,54 @@ left. It takes the price and up to three materials of the next level, and only a
 
 Not built: the pictures of the kinds of things, the bar beside the list, the colour of a value that goes down, and the pointer on the arrows
 beside the count.
+
+## 6. The options
+
+`OptionMenuRootSequence` (vtable 0x140BE4540, core 0x140496820, read) has two looks, which are two widgets (0x14048F6E0 and 0x140490140,
+read):
+
+| Opened by | Widget | Composition | Behind it |
+|---|---|---|---|
+| the title, as a part of the game of its own (`_StartOption`, 0x140709150) | `BookOptionBaseWidget` | `menu_setting`, black | the book on its table |
+| the home | `SystemOptionBaseWidget` | `system_option`, white | the dark that the home leaves there, and the map |
+
+The file has every row for both: a marker, `book` or `system`, gives its texts and lines the colour and makes the parts of the other look
+transparent. The title has one list more in front of the others, with the difficulty. It lies in the upper half of a page of double height,
+and the page and the book glide up and down together. After the options the home menu is there again (0x1404D4890, read).
+
+**The lists are data.** `ui/menu_param/ui_option_setting_param` has a file for each page with its rows: the numbers of the name and of the
+line that explains it, what kind of row it is (an empty line, a button, a value, a bar) and whether it depends on the one above
+(`src/game/OptionList.h`). Which file a page takes depends on how far the player has come (0x14048CB70, read).
+
+| Page | What it has | Where in the save's settings |
+|---|---|---|
+| language | voices, texts, subtitles, keyboard | +74 to +80 |
+| game | vibration, what lies over the map, playing in the background, dashing by itself, the button to decide | +84 to +8E, +154, +16F |
+| camera | directions, distances, speeds, shaking, the stick | +A0 to +DD, +16D, +16E |
+| screen | brightness, window, graphics | +E0 to +FC |
+| sound | four volumes, speakers, sound in the background, other music | +10C to +121 |
+| automatic fighting | on or off, and what it does; in the easiest game only | +122, +170 to +175 |
+| controls | layouts of the pad, the player's own keys | +123 to +14D |
+| others | all defaults; from the home also loading and the way to the title; the end | - |
+
+**How it works** (`src/game/OptionMenu.h`). All changes are made in a copy of the settings. "Apply" takes over the page and saves; who
+leaves a changed page is asked. The volumes are heard while the bar moves, and go back with "no". Voices and texts can only be changed from
+the title (0x1404944A0, read); what cannot be changed is grey (0x1404A2340, read). For another language of the texts the player is asked
+once more, and then the menu itself changes to it; retail turns the picture dark meanwhile, ours does not. A choice of the graphics sets
+seven values at once, and changing one of them makes it the player's own (0x140491210, read).
+
+**What a setting does** is in `src/game/SystemSettings.h`. All are kept and saved. This is what goes by them, and what nothing goes by yet:
+
+| Page | Counts | Has no effect yet |
+|---|---|---|
+| language | voices, texts, subtitles | the layout of the keyboard |
+| game | the whole display, the player's gauges, the boss's gauge, the small map, dashing by itself, the button to decide | vibration, the enemies' gauges, the log of texts, the counter of blows, the mark on the target, playing in the background, the quick change of weapons |
+| camera | both directions, the distance, both speeds, both rates of the turning by itself and of the following, the speed and the moment of the swing, shaking, the pull | the distance in fights, both speeds with magic, the speeds for bosses, for looking and for the locked target, the exchange of the sticks |
+| screen | the changing resolution | everything else |
+| sound | the four volumes, the other music | the speakers, sound in the background |
+| automatic fighting | - | everything |
+
+The difficulty counts at once.
+
+**Not built**: the pages for brightness, size of the window and the controls, clothes, the greeting, the licences and the credits. Their rows
+are there, but nothing opens.

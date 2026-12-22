@@ -5,6 +5,7 @@
 
 #include "game/GameOverMenu.h"
 #include "game/MenuInput.h"
+#include "game/OptionMenu.h"
 #include "game/SaveMenu.h"
 #include "game/ShopRegister.h"
 #include "game/TitleMenu.h"
@@ -44,6 +45,14 @@ public:
     std::optional<std::string> GetName(void) const;
     void CloseNameInput(void);
     bool IsNameInputClosed(void) const;
+
+    /** @brief Number 13. @param IsFromHome over a map, which stands still meanwhile */
+    void OpenOptions(bool IsFromHome);
+    bool IsOptionsDone(void) const;
+
+    /** @brief What the player wants next. */
+    OptionMenuRootSequence::Result GetOptionsResult(void) const;
+    void CloseOptions(void);
 
     /** @brief Number 14. */
     void OpenGameOver(void);
@@ -88,6 +97,11 @@ public:
     bool IsSaveMenuClosed(void) const;
 
 private:
+    /** @brief The options that the home has opened: what follows them. */
+    void UpdateOptions(void);
+    void UpdateLoad(void);
+
+    bool m_bLoadsOverMap = false; // the menu of the save files is open over a map
     bool m_bIsHomeAsked = false; // from its opening until the choice was looked at
     bool m_bOpensWithoutFocus = false;
     bool m_bWasWindowActive = false;

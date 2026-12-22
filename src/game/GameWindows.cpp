@@ -18,6 +18,7 @@
 #include "game/QuestTable.h"
 #include "game/RadioWindow.h"
 #include "game/ShopRegister.h"
+#include "game/SystemSettings.h"
 #include "game/UIManager.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -232,10 +233,15 @@ void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTa
 
     if (Which == Side::BelowFade)
     {
+        const SystemSettings& Settings = SystemSettings::GetInstance();
         const auto Gauges = BattleGauges::GetInstance().GetRoots();
-        Roots.assign(Gauges.begin(), Gauges.end());
-        Roots.insert(Roots.end(), { MiniMap::GetInstance().GetRoot(), RadioWindow::GetInstance().GetRoot(),
-                                    EventCards::GetInstance().GetRoot() });
+        const bool ShowsPlayer = Settings.ShowsPlayerGauges();
+        Roots = { ShowsPlayer ? Gauges[0] : nullptr,
+                  ShowsPlayer ? Gauges[1] : nullptr,
+                  Settings.ShowsBossGauge() ? Gauges[2] : nullptr,
+                  Settings.ShowsSmallMap() ? MiniMap::GetInstance().GetRoot() : nullptr,
+                  RadioWindow::GetInstance().GetRoot(),
+                  EventCards::GetInstance().GetRoot() };
     }
     else
     {

@@ -53,6 +53,8 @@
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
 #include "game/GameOverMenu.h"
+#include "game/OptionMenu.h"
+#include "game/OptionSettings.h"
 #include "game/GameSaveDataManager.h"
 #include "game/GroundMaterials.h"
 #include "game/InfoWindow.h"
@@ -3862,6 +3864,335 @@ public:
     bool m_bCanGo = true;
 };
 
+/** @brief The settings in their places: every step of every row, and what a new player has. */
+static void TestOptionSettings(void)
+{
+    auto New = std::make_unique<SystemSaveData>();
+    New->Reset(static_cast<uint32_t>(TextLanguage::English));
+
+    // Each row is in one place only, and a value that comes round is the one from before.
+    std::set<uint32_t> Places;
+    std::set<int32_t> Names;
+
+    for (const OptionField& Field : GetOptionFields())
+    {
+        CHECK(Places.insert(Field.m_Place).second && Names.insert(Field.m_NameText).second);
+        CHECK(FindOptionField(Field.m_NameText) == &Field);
+        CHECK(Field.m_Form == OptionForm::Bar || Field.m_Values.empty() || FindOptionValue(*New, Field) >= 0);
+
+        auto Changed = std::make_unique<SystemSaveData>(*New);
+        const size_t Steps = Field.m_Form == OptionForm::Bar ? 1 : std::max<size_t>(Field.m_Values.size(), 2);
+
+        for (size_t Step = 0; Step < Steps; ++Step)
+        {
+            ChangeOption(*Changed, Field, true);
+            CHECK((GetOption(*Changed, Field) == GetOption(*New, Field)) == (Step + 1 == Steps && Field.m_Form != OptionForm::Bar));
+        }
+
+        CHECK(Field.m_Form != OptionForm::Bar || GetOption(*Changed, Field) == GetOption(*New, Field) - 1);
+        ChangeOption(*Changed, Field, true);
+        CHECK(IsOptionPageChanged(Field.m_Page, *Changed, *New));
+        CopyOptionPage(Field.m_Page, *New, *Changed);
+        CHECK(!IsOptionPageChanged(Field.m_Page, *Changed, *New) && memcmp(Changed.get(), New.get(), sizeof(*New)) == 0);
+    }
+
+    // A new player has the middle graphics, and going to the right makes them better.
+    const OptionField& Preset = *FindOptionField(OptionText_Preset);
+    auto Graphics = std::make_unique<SystemSaveData>(*New);
+    CHECK(Graphics->m_GraphicsPreset == 2 && Graphics->m_TextureFilter == 2 && Graphics->m_Detail == 1);
+    ChangeOption(*Graphics, Preset, false);
+    CHECK(Graphics->m_GraphicsPreset == 1 && Graphics->m_TextureFilter == 1 && Graphics->m_Detail == 2);
+    ChangeOption(*Graphics, *FindOptionField(30064100), true);
+    CHECK(Graphics->m_GraphicsPreset == 0 && Graphics->m_HasAmbientOcclusion == 0);
+    ChangeOption(*Graphics, Preset, true);
+    CHECK(Graphics->m_GraphicsPreset == 3 && Graphics->m_ShadowQuality == 2 && Graphics->m_HasAntiAliasing == 0);
+
+    // What cannot be changed: the languages from the home, the parts of a HUD that is off, a full bar.
+    const OptionField& Voice = *FindOptionField(OptionText_Voice);
+    CHECK(CanChangeOption(*New, Voice, true, false) && !CanChangeOption(*New, Voice, true, true));
+    auto Hidden = std::make_unique<SystemSaveData>(*New);
+    Hidden->m_HidesHud = 1;
+    CHECK(CanChangeOption(*New, *FindOptionField(30056700), true, true));
+    CHECK(!CanChangeOption(*Hidden, *FindOptionField(30056700), true, true));
+    const OptionField& Music = *FindOptionField(30070100);
+    CHECK(CanChangeOption(*New, Music, true, true) && !CanChangeOption(*New, Music, false, true));
+
+    // Automatic fighting is for the easiest game, and goes with it.
+    auto Easy = std::make_unique<SystemSaveData>(*New);
+    CHECK(!CanChangeOption(*New, *FindOptionField(OptionText_AutoBattle), false, true));
+    Easy->m_Difficulty = 0;
+    CHECK(CanChangeOption(*Easy, *FindOptionField(OptionText_AutoBattle), false, true));
+    Easy->m_HasAutoBattle = 1;
+    CopyOptionPage(OptionPage::Difficulty, *New, *Easy);
+    CHECK(Easy->m_Difficulty == 1 && Easy->m_HasAutoBattle == 0);
+}
+
+/** @brief The options' menu without its pictures, with a list for every page made of the settings that belong to it. */
+class FakeOptionView final : public OptionView
+{
+public:
+    using Item = OptionSettingItemListParam::Item;
+    using Kind = OptionSettingItemListParam::Kind;
+
+    FakeOptionView(void) { m_Settings->Reset(static_cast<uint32_t>(TextLanguage::English)); }
+
+    std::span<const Item> GetList(const char* FileName) const override
+    {
+        List& Made = m_Lists[FileName];
+
+        if (Made.m_Items == nullptr)
+        {
+            Made.m_Items = std::make_unique<Item[]>(kMostRows);
+            Fill(Made, FileName);
+        }
+
+        return { Made.m_Items.get(), Made.m_Count };
+    }
+
+    void ShowPage(const Page& Shown) override
+    {
+        m_Shown = Shown;
+        m_Rows.assign(Shown.m_Rows.begin(), Shown.m_Rows.end());
+    }
+
+    int32_t FindRowAt(float, float) const override { return -1; }
+    OptionArrow FindArrowAt(float, float) const override { return OptionArrow::None; }
+    void OpenWindow(uint32_t Number) override { m_Window = Number; }
+    bool IsWindowOpen(void) const override { return m_Window != 0; }
+    bool HasSaidYes(void) const override { return m_bSaysYes; }
+    void PlaySe(OptionSound) override {}
+    void Close(void) override {}
+    bool IsGone(void) const override { return true; }
+    const SystemSaveData& GetSettings(void) const override { return *m_Settings; }
+    void PreviewVolumes(const SystemSaveData& Settings) override { m_HeardMusic = Settings.m_MusicVolume; }
+
+    void Store(const SystemSaveData& Settings) override
+    {
+        *m_Settings = Settings;
+        ++m_Stored;
+    }
+
+    /** @brief The player answers what is asked. */
+    uint32_t Answer(bool IsYes)
+    {
+        m_bSaysYes = IsYes;
+
+        return std::exchange(m_Window, 0);
+    }
+
+    std::unique_ptr<SystemSaveData> m_Settings = std::make_unique<SystemSaveData>();
+    Page m_Shown;
+    std::vector<OptionRow> m_Rows;
+    uint32_t m_Window = 0;
+    bool m_bSaysYes = false;
+    int32_t m_HeardMusic = -1;
+    int32_t m_Stored = 0;
+
+private:
+    static constexpr size_t kMostRows = 32;
+
+    struct List
+    {
+        std::unique_ptr<Item[]> m_Items; // they cannot be copied
+        size_t m_Count = 0;
+    };
+
+    static void Fill(List& Made, const std::string& FileName)
+    {
+        const auto Add = [&Made](int32_t Name, Kind What)
+        {
+            Item& New = Made.m_Items[Made.m_Count++];
+            New.m_NameText = Name;
+            New.m_Kind = What;
+        };
+
+        if (FileName == GetFirstOptionListName({}))
+        {
+            Add(6720000, Kind::Button);
+            Add(6720400, Kind::Button);
+            Add(-1, Kind::Space);
+            Add(6731000, Kind::Button);
+            return;
+        }
+
+        for (int32_t Page = 0; Page < static_cast<int32_t>(OptionPage::Count); ++Page)
+        {
+            if (FileName != GetOptionListName(static_cast<OptionPage>(Page), {}))
+            {
+                continue;
+            }
+
+            if (Page == static_cast<int32_t>(OptionPage::Settings) || Page == static_cast<int32_t>(OptionPage::Others))
+            {
+                for (int32_t Row = 0; Row < 8; ++Row)
+                {
+                    Add(Row + 1, Kind::Button);
+                }
+
+                return;
+            }
+
+            if (Page == static_cast<int32_t>(OptionPage::Difficulty))
+            {
+                for (const int32_t Name : { 6760000, 6760100, 6760200, 6731000 })
+                {
+                    Add(Name, Kind::Button);
+                }
+
+                return;
+            }
+
+            for (const OptionField& Field : GetOptionFields())
+            {
+                if (static_cast<int32_t>(Field.m_Page) == Page)
+                {
+                    Add(Field.m_NameText, Field.m_Form == OptionForm::Bar ? Kind::Bar : Kind::Value);
+                }
+            }
+
+            Add(-1, Kind::Space);
+            Add(OptionText_Apply, Kind::Button);
+            Add(OptionText_Defaults, Kind::Button);
+        }
+    }
+
+    mutable std::map<std::string, List> m_Lists;
+};
+
+static void TestOptionMenu(void)
+{
+    using Menu = OptionMenuRootSequence;
+
+    static constexpr float kFrame = 1.0f / 60.0f;
+    static constexpr uint32_t kSaveChanges = 2263;
+    static constexpr uint32_t kDefaults = 2262;
+    static constexpr uint32_t kOtherLanguage = 2716;
+    static constexpr uint32_t kAutoBattle = 2270;
+    static constexpr uint32_t kToTitle = 2260;
+
+    const auto Press = [](Menu& Pressed, uint8_t MenuInput::*Button, int32_t Times = 1)
+    {
+        for (int32_t Time = 0; Time < Times; ++Time)
+        {
+            MenuInput Input;
+            Input.m_bIsActive = true;
+            Input.*Button = BUTTON_PRESSED | BUTTON_HELD;
+            Pressed.Update(Input, kFrame);
+            Pressed.Update({}, kFrame);
+        }
+    };
+
+    // From the title over the settings to the sound: one hears a bar move, and leaving asks.
+    FakeOptionView View;
+    Menu Title(View, false, {});
+    Title.Start();
+    CHECK(View.m_Shown.m_bIsFirst && Title.IsListening());
+    CHECK(View.m_Rows[1].m_Value == 6760100 && View.m_Rows[1].m_bIsUsable); // the first list says how difficult the game is
+    Press(Title, &MenuInput::m_KeyDecide);
+    CHECK(!View.m_Shown.m_bIsFirst && View.m_Shown.m_Which == OptionPage::Settings);
+    Press(Title, &MenuInput::m_KeyDown, 4);
+    Press(Title, &MenuInput::m_KeyDecide);
+    CHECK(View.m_Shown.m_Which == OptionPage::Sound && View.m_Rows[0].m_Value == 10 && !View.m_Rows[0].m_bCanGoRight);
+    Press(Title, &MenuInput::m_KeyLeft, 3);
+    CHECK(View.m_HeardMusic == 7 && View.m_Settings->m_MusicVolume == 10 && View.m_Rows[0].m_Value == 7);
+
+    // No: as before, and back at the row that led here.
+    Press(Title, &MenuInput::m_KeyCancel);
+    CHECK(View.m_Window == kSaveChanges);
+    View.Answer(false);
+    Title.Update({}, kFrame);
+    CHECK(View.m_HeardMusic == 10 && View.m_Stored == 0 && View.m_Shown.m_Which == OptionPage::Settings && View.m_Shown.m_Chosen == 4);
+
+    // Yes: saved, and back.
+    Press(Title, &MenuInput::m_KeyDecide);
+    Press(Title, &MenuInput::m_KeyLeft);
+    Press(Title, &MenuInput::m_KeyCancel);
+    CHECK(View.Answer(true) == kSaveChanges);
+    Title.Update({}, kFrame);
+    Title.Update({}, kFrame);
+    CHECK(View.m_Stored == 1 && View.m_Settings->m_MusicVolume == 9 && View.m_Shown.m_Which == OptionPage::Settings);
+
+    // "Default" fills the page anew, over the empty line; it counts only with "apply".
+    Press(Title, &MenuInput::m_KeyDecide);
+    Press(Title, &MenuInput::m_KeyUp);
+    Press(Title, &MenuInput::m_KeyDecide);
+    CHECK(View.Answer(true) == kDefaults);
+    Title.Update({}, kFrame);
+    CHECK(View.m_Rows[0].m_Value == 10 && View.m_Settings->m_MusicVolume == 9);
+    Press(Title, &MenuInput::m_KeyUp);
+    Press(Title, &MenuInput::m_KeyDecide);
+    CHECK(View.m_Stored == 2 && View.m_Settings->m_MusicVolume == 10 && View.m_Shown.m_Which == OptionPage::Sound);
+
+    // Nothing is changed now, so nobody asks. Another language of the texts is asked about once more.
+    Press(Title, &MenuInput::m_KeyCancel);
+    CHECK(View.m_Window == 0 && View.m_Shown.m_Which == OptionPage::Settings);
+    Press(Title, &MenuInput::m_KeyUp, 4);
+    Press(Title, &MenuInput::m_KeyDecide);
+    Press(Title, &MenuInput::m_KeyDown);
+    Press(Title, &MenuInput::m_KeyRight);
+    Press(Title, &MenuInput::m_KeyCancel);
+    CHECK(View.Answer(true) == kSaveChanges);
+    Title.Update({}, kFrame);
+    CHECK(View.m_Stored == 2 && View.Answer(true) == kOtherLanguage);
+    Title.Update({}, kFrame);
+    CHECK(View.m_Stored == 3 && View.m_Settings->m_TextLanguage == static_cast<uint32_t>(TextLanguage::French));
+
+    // The easiest game asks whether it shall fight by itself.
+    Title.Update({}, kFrame);
+    Press(Title, &MenuInput::m_KeyCancel);
+    CHECK(View.m_Shown.m_bIsFirst);
+    Press(Title, &MenuInput::m_KeyDown);
+    Press(Title, &MenuInput::m_KeyDecide);
+    CHECK(View.m_Shown.m_Which == OptionPage::Difficulty && View.m_Shown.m_Chosen == 1 && View.m_Rows[1].m_bIsMarked);
+    Press(Title, &MenuInput::m_KeyUp);
+    Press(Title, &MenuInput::m_KeyDecide);
+    CHECK(View.m_Rows[0].m_bIsMarked && View.m_Settings->m_Difficulty == 1);
+    Press(Title, &MenuInput::m_KeyCancel);
+    CHECK(View.Answer(true) == kSaveChanges);
+    Title.Update({}, kFrame);
+    CHECK(View.m_Settings->m_Difficulty == 0);
+    Title.Update({}, kFrame);
+    CHECK(View.Answer(true) == kAutoBattle);
+    Title.Update({}, kFrame);
+    CHECK(View.m_Shown.m_Which == OptionPage::AutoBattle && View.m_Settings->m_HasAutoBattle == 0);
+    Press(Title, &MenuInput::m_KeyCancel);
+    View.Answer(true);
+    Title.Update({}, kFrame);
+    Title.Update({}, kFrame);
+    CHECK(View.m_Settings->m_HasAutoBattle == 1 && View.m_Shown.m_bIsFirst);
+    Press(Title, &MenuInput::m_KeyCancel);
+    Title.Update({}, kFrame);
+    CHECK(Title.IsDone() && Title.GetResult() == Menu::Result::None);
+
+    // From the title there is nothing to load and no way to the title: these rows are grey, and nothing comes of them.
+    Menu Again(View, false, {});
+    Again.Start();
+    Press(Again, &MenuInput::m_KeyDecide);
+    Press(Again, &MenuInput::m_KeyUp);
+    Press(Again, &MenuInput::m_KeyDecide);
+    CHECK(View.m_Shown.m_Which == OptionPage::Others && View.m_Rows[0].m_bIsUsable);
+    CHECK(!View.m_Rows[1].m_bIsUsable && !View.m_Rows[2].m_bIsUsable && View.m_Rows[3].m_bIsUsable);
+    Press(Again, &MenuInput::m_KeyDown);
+    Press(Again, &MenuInput::m_KeyDecide);
+    CHECK(View.m_Window == 0 && !Again.IsDone());
+
+    // The home begins with the settings and leads to the title.
+    FakeOptionView HomeView;
+    Menu Home(HomeView, true, {});
+    Home.Start();
+    CHECK(!HomeView.m_Shown.m_bIsFirst);
+    Press(Home, &MenuInput::m_KeyUp);
+    Press(Home, &MenuInput::m_KeyDecide);
+    CHECK(HomeView.m_Shown.m_Which == OptionPage::Others);
+    CHECK(HomeView.m_Rows[1].m_bIsUsable && HomeView.m_Rows[2].m_bIsUsable);
+    Press(Home, &MenuInput::m_KeyDown, 2);
+    Press(Home, &MenuInput::m_KeyDecide);
+    CHECK(HomeView.Answer(true) == kToTitle);
+    Home.Update({}, kFrame);
+    Home.Update({}, kFrame);
+    CHECK(Home.IsDone() && Home.GetResult() == Menu::Result::Title);
+}
+
 static void TestGameOver(void)
 {
     using Menu = GameOverRootSequence;
@@ -7164,6 +7495,8 @@ int main(void)
     TestSaveData();
     TestSaveFolder();
     TestSaveMenu();
+    TestOptionSettings();
+    TestOptionMenu();
     TestGameOver();
     TestFlagPoints();
     TestInput();

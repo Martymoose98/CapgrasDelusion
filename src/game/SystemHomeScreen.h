@@ -41,6 +41,9 @@ public:
     bool IsBehind(void) const noexcept { return m_Root != nullptr && m_Sequence.IsBehind(); }
     void GoOn(void) { m_Sequence.GoOn(); }
 
+    /** @brief What was before it is over, and the player chooses again. */
+    void Return(void) { m_Sequence.Return(); }
+
     /** @brief Whether a key would count now. For tests. */
     bool IsListening(void) const noexcept { return m_Root != nullptr && m_Sequence.IsListening(); }
 
@@ -76,6 +79,7 @@ private:
 
     void Open(void) override;
     void HidePage(void) override;
+    void ShowPage(void) override;
     void Close(void) override;
     bool IsOpened(void) const override;
     bool IsGone(void) const override;

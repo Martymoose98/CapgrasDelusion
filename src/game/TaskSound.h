@@ -51,8 +51,13 @@ public:
     /** @brief The event of a voice; 0 without sound, and for a line that nobody speaks. */
     uint32_t FindVoice(const char* Name) const { return m_bIsReady ? m_Numbers.FindVoice(Name) : 0; }
 
-    /** @brief The voices as the packages name them: "english(us)" or "japanese(jp)". Before the engine starts. */
-    void SetVoiceLanguage(const std::string& Language) { m_VoiceLanguage = Language; }
+    /**
+     * @brief The voices as the packages name them: "english(us)" or "japanese(jp)".
+     *
+     * DELIBERATE DEVIATION: retail exchanges the three banks of the voices (0x1403C9440, read). Ours has read all banks at once, so when it
+     * is running already it starts anew, and the music with it. Only the title's options can ask for that, where nothing else is heard.
+     */
+    void SetVoiceLanguage(const std::string& Language);
 
     /** @brief The other voices are the Japanese. 0x1403B06C0 (read). */
     bool HasEnglishVoices(void) const noexcept { return m_VoiceLanguage != "japanese(jp)"; }
@@ -96,6 +101,8 @@ public:
     void SetValue(const char* Name, float Value, float Seconds, AkGameObjectId ObjectId = kAkInvalidGameObject);
 
 private:
+    void StartEngine(void);
+
     /** @brief The event of the music that shall play, if there is a list to find it in. */
     void StartBgm(void);
 

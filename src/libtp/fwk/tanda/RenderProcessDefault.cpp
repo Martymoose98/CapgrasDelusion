@@ -417,16 +417,43 @@ void RenderProcessDefault::AddTextPicture(const tp::tanda::Letter& Part, const t
     Add(Picture);
 }
 
+/**
+ * @brief The letters as they are, then once more in the colour of the overlay, if there is one: 0x140058FC0 (read) does it in passes, of
+ * which these are the numbers 0 and 1.
+ */
 void RenderProcessDefault::AddText(const tp::tanda::TextNode& Node)
 {
+    static constexpr float kLeastStrength = 0.01f;
+
+    AddLetters(Node, nullptr);
+
+    const std::optional<tp::tanda::NodeBase::Overlay> Cover = Node.GetOverlay();
+
+    if (Cover && Cover->m_Strength > kLeastStrength)
+    {
+        AddLetters(Node, &*Cover);
+    }
+}
+
+/**
+ * @brief One pass of 0x140065C10 (read): without a cover the letters as they are, with one all in its colour. Pictures between the letters
+ * are only in the first.
+ */
+void RenderProcessDefault::AddLetters(const tp::tanda::TextNode& Node, const tp::tanda::NodeBase::Overlay* pCover)
+{
     const auto& Source = Node.GetLayer()->GetSource<tp::tanda::TextSource>();
-    const std::array<float, 3> Color = Node.GetColor();
+    const std::array<float, 3> Color = pCover != nullptr ? std::to_array(pCover->m_Color) : Node.GetColor();
+    const float Opacity = pCover != nullptr ? pCover->m_Strength * Node.GetOpacity() : Node.GetOpacity();
 
     for (const tp::tanda::Letter& Part : Node.GetLetters())
     {
         if (Part.m_pGlyph == nullptr)
         {
-            AddTextPicture(Part, Node);
+            if (pCover == nullptr)
+            {
+                AddTextPicture(Part, Node);
+            }
+
             continue;
         }
 
@@ -440,7 +467,7 @@ void RenderProcessDefault::AddText(const tp::tanda::TextNode& Node)
 
         Quad Picture = {};
         Picture.m_pTexture = &Texture->GetTextureView();
-        Picture.m_BlendMode = Node.GetLayer()->m_BlendMode;
+        Picture.m_BlendMode = pCover != nullptr ? pCover->m_BlendMode : Node.GetLayer()->m_BlendMode;
 
         for (uint32_t Index = 0; Index < kCornersPerQuad; ++Index)
         {
@@ -454,11 +481,11 @@ void RenderProcessDefault::AddText(const tp::tanda::TextNode& Node)
             Corner.m_TexCoord[0] = IsRight ? Glyph.m_Right : Glyph.m_Left;
             Corner.m_TexCoord[1] = IsBottom ? Glyph.m_Bottom : Glyph.m_Top;
             std::copy(Color.begin(), Color.end(), Corner.m_Color);
-            Corner.m_Color[3] = Node.GetOpacity();
+            Corner.m_Color[3] = Opacity;
             std::copy(std::begin(Source.m_OutlineColor), std::end(Source.m_OutlineColor), Corner.m_Color1);
             Corner.m_Color2[1] = Node.GetOutlineWidth();
             Corner.m_Flags = VertexFlag_DistanceField | (uint32_t{ Glyph.m_Channel } << kChannelShift) |
-                             (Glyph.m_UsesMedian != 0 ? VertexFlag_DistanceFieldRgb : 0u);
+                             (Glyph.m_UsesMedian != 0 ? VertexFlag_DistanceFieldRgb : 0u) | (pCover != nullptr ? VertexFlag_Tint : 0u);
         }
 
         Add(Picture);

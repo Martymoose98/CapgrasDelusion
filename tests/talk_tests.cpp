@@ -872,6 +872,7 @@ class FakeHome final : public SystemHomeView
 public:
     void Open(void) override { m_bIsShown = m_bHasPage = true; }
     void HidePage(void) override { m_bHasPage = false; }
+    void ShowPage(void) override { m_bHasPage = true; }
     void Close(void) override { m_bIsShown = false; }
     bool IsOpened(void) const override { return m_bIsShown; }
     bool IsGone(void) const override { return !m_bIsShown; }
@@ -1197,6 +1198,18 @@ static void TestHome(void)
     Menu.Update(Click);
     Menu.Update(None);
     CHECK(Menu.IsDone() && Menu.GetChoice() == HomeEntry::Orders);
+
+    // Behind the options it waits as well, but it is there again after them.
+    MenuInput Left;
+    Left.m_bIsActive = true;
+    Left.m_KeyLeft = BUTTON_PRESSED;
+    Menu.Start(Early);
+    Menu.Update(None);
+    Menu.Update(Left);
+    CHECK(Menu.IsBehind() && Menu.GetChoice() == HomeEntry::Options && View.m_bIsShown && !View.m_bHasPage);
+    Menu.Return();
+    Menu.Update(None);
+    CHECK(Menu.IsListening() && !Menu.GetChoice() && View.m_bHasPage && View.m_Looks[1] == HomeLook::Normal);
 }
 
 /** @brief A list that is there and gone at once; the thing with the number 9 does nothing. */

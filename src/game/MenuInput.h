@@ -61,6 +61,17 @@ struct MenuInput
     bool IsMenuPressed(void) const noexcept { return m_bIsActive && (m_Menu & BUTTON_PRESSED) != 0; }
     bool IsMapPressed(void) const noexcept { return m_bIsActive && (m_Map & BUTTON_PRESSED) != 0; }
 
+    /** @brief 0x140078090 and 0x140078270 (read). */
+    bool IsLeftPressed(void) const noexcept
+    {
+        return m_bIsActive && ((m_PadLeft | m_StickLeft | m_KeyLeft | m_KeyWalkLeft) & BUTTON_PRESSED) != 0;
+    }
+
+    bool IsRightPressed(void) const noexcept
+    {
+        return m_bIsActive && ((m_PadRight | m_StickRight | m_KeyRight | m_KeyWalkRight) & BUTTON_PRESSED) != 0;
+    }
+
     /** @brief 0x140078070 (read). */
     bool IsClicked(void) const noexcept { return m_bIsActive && (m_MouseLeft & BUTTON_PRESSED) != 0; }
 

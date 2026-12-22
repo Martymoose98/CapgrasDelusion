@@ -96,7 +96,7 @@ public:
 
 private:
     static constexpr uint32_t kFramesInFlight = 2;
-    static constexpr uint32_t kMaxQuads = 2048; // ours
+    static constexpr uint32_t kMaxQuads = 4096; // ours; the letters of many texts are drawn twice
     static constexpr uint32_t kBlendModeCount = 4;
 
     /** @brief What the vertex shader reads: a row-major matrix at b0. */
@@ -120,6 +120,7 @@ private:
     void AddSpriteShape(const tp::tanda::SpriteShapeNode& Node);
     void AddShape(const tp::tanda::ShapeNode& Node);
     void AddText(const tp::tanda::TextNode& Node);
+    void AddLetters(const tp::tanda::TextNode& Node, const tp::tanda::NodeBase::Overlay* pCover);
 
     /** @brief A picture inside a text, white, with the text's opacity. 0x140059690 (read). */
     void AddTextPicture(const tp::tanda::Letter& Part, const tp::tanda::TextNode& Node);

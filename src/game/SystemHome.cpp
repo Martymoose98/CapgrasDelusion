@@ -22,7 +22,11 @@ void SystemHomeRootSequence::Start(const Offers& Given)
     m_Choice.reset();
     m_State = State::Opens;
     m_View.Open();
+    ShowButtons();
+}
 
+void SystemHomeRootSequence::ShowButtons(void)
+{
     for (size_t Button = 0; Button < m_Offers.size(); ++Button)
     {
         m_View.SetButtonLook(static_cast<HomeButton>(Button), m_Offers[Button].m_bCanUse ? HomeLook::Normal : HomeLook::Refused);
@@ -73,7 +77,7 @@ void SystemHomeRootSequence::Choose(HomeButton Button)
     m_View.SetButtonLook(Button, HomeLook::Chosen);
     m_Choice = Wanted.m_Entry;
 
-    if (Wanted.m_Entry == HomeEntry::Items || Wanted.m_Entry == HomeEntry::Weapons)
+    if (IsOptions || Wanted.m_Entry == HomeEntry::Items || Wanted.m_Entry == HomeEntry::Weapons)
     {
         m_View.HidePage();
         m_State = State::Behind;
@@ -90,6 +94,19 @@ void SystemHomeRootSequence::GoOn(void)
     {
         Close();
     }
+}
+
+void SystemHomeRootSequence::Return(void)
+{
+    if (m_State != State::Behind)
+    {
+        return;
+    }
+
+    m_Choice.reset();
+    m_State = State::Opens;
+    m_View.ShowPage();
+    ShowButtons();
 }
 
 void SystemHomeRootSequence::Close(void)
