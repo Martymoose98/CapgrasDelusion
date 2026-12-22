@@ -198,9 +198,6 @@ public:
     /** @brief How easily it swings its weapon, 0 to 9. */
     virtual size_t GetSwingLevel(void) const noexcept { return 0; }
 
-    /** @brief 194: a place on it that has a number; its own for one that there is not. */
-    virtual tp::K_MATH::CMatrix GetPartPlace(int32_t /*Number*/) const noexcept { return GetMatrix(); }
-
     /** @brief Whether every blow is the first of a combo. A bit of +0x6B754. */
     virtual bool IsComboForbidden(void) const noexcept { return false; }
 
@@ -229,6 +226,12 @@ public:
     virtual void SetWeaponInHand(bool /*Value*/) noexcept {}
     virtual void MoveWeapon(float /*Seconds*/) noexcept {}
     virtual bool MayDraw(void) const noexcept { return true; }
+
+    /** @brief During this action the weapon hangs on other bones; an empty name stands for the place of the actor. */
+    virtual void SetWeaponBones(const char* /*InHand*/, const char* /*Away*/) {}
+
+    /** @brief Whether it keeps an eye on somebody, whom the player has chosen. 0x1406BFB40 (read). Not built: whom. */
+    virtual bool IsLockedOn(void) const noexcept { return false; }
 
     /** @brief What turns its head, or null. */
     virtual player_neck_controller* GetNeck(void) noexcept { return nullptr; }

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "game/ActionCommands.h"
 #include "game/ActionEffects.h"
@@ -68,6 +69,16 @@ public:
     const command::ReserveCallCommandList* FindMessageOfStateBefore(const char* Name, bool Forget);
     void LeaveMessage(const command::ReserveCallCommandList& Command, bool ForNextState);
 
+    /** @brief Until when a command's change stays. */
+    enum class Scope : uint8_t
+    {
+        Action = 0,
+        State = 1,
+    };
+
+    /** @brief How much of the motion a joint keeps. Of two for the same joint the first counts. 0x14067EB70 and 0x140565C00 (read). */
+    void SetMotionShare(const char* Joint, float Share, float Seconds, Scope Until);
+
     /** @brief The effects that go with the action, or with the state. */
     EffectWork& GetEffectWork(bool OfState) noexcept { return OfState ? m_StateEffects : m_ActionEffects; }
     FootStepWork& GetFootStepWork(bool OfState) noexcept { return OfState ? m_StateSteps : m_ActionSteps; }
@@ -93,6 +104,8 @@ private:
 
     static const command::ReserveCallCommandList* Take(MessageMap& Messages, uint32_t Hash, bool Forget);
 
+    void EndMotionShares(Scope Until) noexcept;
+
     MotionWork m_MotionWork;                                        // +0x163C0
     ActionCommandExecutor m_Commands;                               // +0x14450
     std::array<const command::RaiseFlag*, kFlagCount> m_Flags = {}; // retail has a list for each in the executor's map, at +0xB08
@@ -106,6 +119,7 @@ private:
     size_t m_StateNumber = 0;                            // +0x14448
     const command::SetBlends* m_pNextBlends = nullptr;   // +0x3BAE0
     const command::SetBlends::Entry* m_pBlend = nullptr; // +0x3BAE8, for the next motion
+    std::array<std::vector<int32_t>, 2> m_SharedJoints;  // of the works of SetBonePhysicsRate, by Scope
     float m_RootWayRate = 0.0f;                          // +0x16234
     float m_RootTurnRate = 0.0f;                         // +0x16238
     bool m_bRootAlongStick = false;                      // +0x16248
