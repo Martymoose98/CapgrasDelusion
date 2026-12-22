@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#include "Game.h"
+#include "common/Game.h"
 #include "Verify.h"
 #include "libtp/gx/TexHead.h"
 #include "libtp/res/ResourcePack.h"

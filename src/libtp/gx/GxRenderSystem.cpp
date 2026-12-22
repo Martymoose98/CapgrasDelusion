@@ -1,0 +1,52 @@
+#include "libtp/gx/GxRenderSystem.h"
+
+#include "capgras/Log.h"
+
+namespace tp::gx
+{
+
+GxRenderSystem& GxRenderSystem::GetInstance(void)
+{
+    static GxRenderSystem s_Instance;
+
+    return s_Instance;
+}
+
+bool GxRenderSystem::Initialize(const GxRenderSystemDesc& Desc)
+{
+    m_Device = std::make_unique<rhi::Device>();
+
+    if (!m_Device->Initialize(Desc.m_bDebugLayer))
+    {
+        Finalize();
+        return false;
+    }
+
+    // Retail first looks for a size the monitor has, out of a list of allowed ones; that is for full screen.
+    m_Swapchain = m_Device->CreateSwapchain("main_swapchain", Desc.m_Swapchain);
+
+    if (!m_Swapchain)
+    {
+        Finalize();
+        return false;
+    }
+
+    m_BackBufferTargets = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({ &m_Swapchain->GetRenderTarget(), 1 }));
+    capgras::NotBuilt(0x1408911D0, "the transient render targets, sized for 16:9");
+
+    return true;
+}
+
+void GxRenderSystem::Finalize(void)
+{
+    m_BackBufferTargets.Reset();
+    m_Swapchain.Reset();
+    m_Device.reset();
+}
+
+void GxRenderSystem::ReadyToNextFrame(void)
+{
+    m_Device->ReportDebugMessages();
+}
+
+} // namespace tp::gx

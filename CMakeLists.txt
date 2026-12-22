@@ -32,12 +32,23 @@ target_compile_options(capgras_options INTERFACE /W4 /WX /permissive- /utf-8 /Zc
 
 add_library(libtp STATIC
     src/capgras/ByteRange.h
+    src/capgras/Log.cpp
+    src/capgras/Log.h
     src/libtp/fnd/Hash.cpp
     src/libtp/fnd/Hash.h
     src/libtp/fnd/RelPtr.h
     src/libtp/fnd/Text.h
     src/libtp/fs/File.cpp
     src/libtp/fs/File.h
+    src/libtp/fwk/GameLoopTask.h
+    src/libtp/fwk/GameLoopTaskManager.cpp
+    src/libtp/fwk/GameLoopTaskManager.h
+    src/libtp/fwk/Win32Application.cpp
+    src/libtp/fwk/Win32Application.h
+    src/libtp/gx/GxRenderSystem.cpp
+    src/libtp/gx/GxRenderSystem.h
+    src/libtp/gx/ResTexture.cpp
+    src/libtp/gx/ResTexture.h
     src/libtp/gx/TexHead.cpp
     src/libtp/gx/TexHead.h
     src/libtp/res/ArchiveFileParam.h
@@ -47,19 +58,52 @@ add_library(libtp STATIC
     src/libtp/res/DecompressZstd.h
     src/libtp/res/ResourcePack.cpp
     src/libtp/res/ResourcePack.h
+    src/libtp/rhi/CommandList.cpp
+    src/libtp/rhi/CommandList.h
+    src/libtp/rhi/CommandQueue.cpp
+    src/libtp/rhi/CommandQueue.h
+    src/libtp/rhi/Device.cpp
+    src/libtp/rhi/Device.h
     src/libtp/rhi/Format.cpp
     src/libtp/rhi/Format.h
+    src/libtp/rhi/ReferenceObject.h
+    src/libtp/rhi/Resources.cpp
+    src/libtp/rhi/Resources.h
+    src/libtp/rhi/StateCache.cpp
+    src/libtp/rhi/StateCache.h
+    src/libtp/rhi/Swapchain.cpp
+    src/libtp/rhi/Swapchain.h
+    src/libtp/thread/Thread.cpp
+    src/libtp/thread/Thread.h
     src/libtp/xon/Bxon.h)
 target_include_directories(libtp PUBLIC src)
-target_link_libraries(libtp PUBLIC zstd_decoder PRIVATE capgras_options)
+target_compile_definitions(libtp PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+target_link_libraries(libtp PUBLIC zstd_decoder d3d11 dxgi dxguid PRIVATE capgras_options)
+
+add_library(game STATIC
+    src/game/GameApplication.cpp
+    src/game/GameApplication.h)
+target_link_libraries(game PUBLIC libtp PRIVATE capgras_options)
 
 add_executable(capgras_files
-    programs/capgras_files/Game.cpp
-    programs/capgras_files/Game.h
     programs/capgras_files/main.cpp
     programs/capgras_files/Verify.cpp
-    programs/capgras_files/Verify.h)
+    programs/capgras_files/Verify.h
+    programs/common/Game.cpp
+    programs/common/Game.h)
+target_include_directories(capgras_files PRIVATE programs)
 target_link_libraries(capgras_files PRIVATE libtp capgras_options)
+
+add_executable(capgras WIN32
+    programs/capgras/Capture.cpp
+    programs/capgras/Capture.h
+    programs/capgras/main.cpp
+    programs/capgras/TextureViewTask.cpp
+    programs/capgras/TextureViewTask.h
+    programs/common/Game.cpp
+    programs/common/Game.h)
+target_include_directories(capgras PRIVATE programs)
+target_link_libraries(capgras PRIVATE game capgras_options d3dcompiler winmm)
 
 enable_testing()
 add_executable(libtp_tests tests/libtp_tests.cpp)
@@ -71,7 +115,7 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT capgras_files)
 set_target_properties(zstd_decoder PROPERTIES FOLDER third_party)
 
-foreach(TARGET_NAME libtp capgras_files libtp_tests)
+foreach(TARGET_NAME libtp game capgras capgras_files libtp_tests)
     get_target_property(TARGET_SOURCES ${TARGET_NAME} SOURCES)
     source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${TARGET_SOURCES})
 endforeach()

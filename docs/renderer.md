@@ -284,7 +284,7 @@ allocator. The replay functions are 16-byte thunks 0x14079d830..0x14079d9c0 that
 | BeginEvent 0x14079cae0 / EndEvent 0x14079ca80 | 0x1407a6d70 / 0x1407a6d60 | annotation BeginEvent / EndEvent |
 | BeginRenderPass 0x14079c220 / EndRenderPass 0x14079c6c0 | 0x1407a6f30 -> StateCache::SetRenderTargets 0x1407a7a40 | CSSetUnorderedAccessViews(null), OMSetRenderTargets |
 | SetPipelineState 0x14079d310 | 0x1407a6f20 -> StateCache::SetPipelineState 0x1407a76c0 | compute PSO: CSSetShader at once; graphics: deferred to FlushGraphicsState |
-| SetDescriptorSet_maybe 0x14079cf90 (and ResetDescriptorBindings_maybe 0x14079cca0) | CBV 0x1407a6e70, SRV 0x1407a6e90, UAV 0x1407a7040, sampler 0x1407a70c0 | the stage's *SetConstantBuffers / *SetShaderResources / UAVs / *SetSamplers |
+| SetDescriptorSet_maybe 0x14079cf90 (and ResetDescriptorBindings_maybe 0x14079cca0) | SRV 0x1407a6e70, CBV 0x1407a6e90, UAV 0x1407a7040, sampler 0x1407a70c0 | the stage's *SetConstantBuffers / *SetShaderResources / UAVs / *SetSamplers |
 | SetIndexBuffer 0x14079d250 | 0x1407a6eb0 | IASetIndexBuffer (cached) |
 | SetVertexBuffers 0x14079d470 | 0x1407a7100 | IASetVertexBuffers |
 | SetViewports 0x14079d660 | 0x1407a71b0 | RSSetViewports (24-byte D3D11_VIEWPORT entries) |
@@ -294,7 +294,8 @@ allocator. The replay functions are 16-byte thunks 0x14079d830..0x14079d9c0 that
 | ResolveQuery_maybe 0x14079cf10, 0x14079c7a0, 0x14079c8a0, 0x14079cc50 | 0x14079f250 / 0x1407a6ba0 / 0x1407a6d20 / 0x1407a6e20 | query End / GetData (not read in full) |
 
 **Descriptor sets -> D3D11 bindings.** A descriptor set layout is a list of elements `{register, count, stage mask}`
-typed 1 SRV, 2 UAV, 3 CBV, 4 sampler; binding a set records one bind command per element, and bit 0x20 of the stage
+typed 1 CBV, 2 UAV, 3 SRV, 4 sampler (read: the binder behind type 1 fills the 14 registers that
+`VSSetConstantBuffers` gets); binding a set records one bind command per element, and bit 0x20 of the stage
 mask selects the compute path (read: 0x14079cca0, executors 0x1407a6e70 / 0x1407a6e90). The set's elements are kept in
 `DescriptorSetLayoutElement` maps keyed by a 64-bit value and resource names in `DescriptorResourceInfo` maps keyed by a
 `HashText<16>` (measured: RTTI names) - so shader reflection names ("texGBuffer0", "CbScene") are how passes bind
@@ -333,6 +334,24 @@ keyed by a 64-bit value (measured: RTTI `MapBase<unsigned __int64, PipelineState
 Slot 0 deleting destructor 0x1407a9d10; 13-15 return the queue (+0xA0); 16-21 return members (+0x258, +0x260,
 +0x268, +0x280); 24 ExecuteCommandList, 25 Signal, 26 Wait, 27 KickQueue_maybe 0x1407aa270, 28 WaitIdle_maybe 0x1407aaf80,
 29 / 30 the queue's two GPU timestamps (+0x768 / +0x770) that feed dynamic resolution. The rest is not read.
+
+---
+
+### 4.5 Swap chain, uploads and the end of a frame (read)
+
+- `tp::gx::GxRenderSystem` (singleton 0x14003edb0) owns the device and the "main_swapchain" (0x1407d3a10). The game thread calls
+  its four steps: `GxExecuteCommand` 0x1407d3530 (kicks the queue) opens the frame; at its end come the wait for the queue
+  0x1407d43c0, `GxPresent` 0x1407d4000 and `GxReadyToNextFrame` 0x1407d40f0 (dead objects, and a resize if one was asked for).
+  So the GPU replays the last frame's lists while the tasks record the next ones.
+- `tp::rhi::Swapchain` 0x1407a1140: `CreateSwapChainForHwnd` with FLIP_DISCARD, and DISCARD if that fails; alpha ignored,
+  mode switch allowed. Present 0x1407a15f0 is `Present(0, TEST)`, then `Present(1, 0)`.
+- **Texture uploads**: `tp::gx::ResTexture` 0x1407dc820 makes a staging texture "upload_texture", writes into plain memory that
+  stands for it, and records one `CopyTextureRegion` per subresource. The replay copies the memory into the staging texture
+  first (0x14079df20).
+- The object `BeginRenderPass` takes is a `tp::rhi::DrawLump` (inferred from its size: count +0xA4, colours +0xA8, depth +0xE8,
+  240 bytes in all).
+- The device builds five shaders of its own, embedded in the exe: `full_screen_vs`, `clear_color_ps`, `full_screen_tex_vv`,
+  `generate_mip_p`, `resolve_msaa_p`. No recorded command calls `ClearRenderTargetView`, so clears are draws (inferred).
 
 ---
 

@@ -6,8 +6,9 @@ reconstruction that runs on your own copy of the game.
 
 > *Capgras delusion: the belief that someone has been replaced by an identical double.*
 
-**Status: the first code.** The file layer works: it finds, unpacks and opens every file of the game and its DLC. The rest is
-notes and tools.
+**Status: the first code.** The file layer finds, unpacks and opens every file of the game and its DLC. The program starts the way
+the game does, up to its frame loop, and shows a texture through the engine's graphics layer on Direct3D 11. There is no game
+to play yet.
 
 **There are no game files in this repository.** You need your own copy of the game to use the tools.
 
@@ -55,6 +56,15 @@ capgras_files extract "<game folder>" chara/boss/tkh/tkh020/tex_tkh020 tex_tkh02
 capgras_files verify  "<game folder>"
 ```
 
+`capgras` is the game's own program in the making. For now it opens the window and shows one PACK's textures. Left and right
+change the texture, Escape closes the window:
+
+```
+capgras --game "<game folder>" --texture gimmick/fish/fishs030/tex_fishs030
+```
+
+What it reaches and does not have yet, it says once: `not built yet: <address in the game> <what>`.
+
 `verify` opens every file and counts what is in them: 19,162 files and 107,735 entries in the base game, 473 files in the DLC. It
 unpacks only the part that holds the tables and documents. With `--full` it unpacks every byte, which takes as long as reading the
 whole game from the disk.
@@ -62,8 +72,10 @@ whole game from the disk.
 | Folder | What it holds |
 |---|---|
 | `src/libtp/` | the engine's code, rebuilt; the folders follow its namespaces |
+| `src/game/` | the game's own classes |
 | `src/capgras/` | our own helpers |
-| `programs/capgras_files/` | the program |
+| `programs/capgras/` | the game's program |
+| `programs/capgras_files/` | the file tool |
 | `tests/` | checks that need no game files |
 
 ## Tools

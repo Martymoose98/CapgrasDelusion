@@ -48,6 +48,69 @@ DXGI_FORMAT GetDxgiFormat(Format Value) noexcept
     return Index < _countof(kDxgiOfFormat) ? kDxgiOfFormat[Index] : DXGI_FORMAT_UNKNOWN;
 }
 
+FormatLayout GetFormatLayout(DXGI_FORMAT Value) noexcept
+{
+    static constexpr uint32_t kBcBlockSize = 4;
+
+    switch (Value)
+    {
+    case DXGI_FORMAT_BC1_UNORM:
+    case DXGI_FORMAT_BC1_UNORM_SRGB:
+    case DXGI_FORMAT_BC4_UNORM:
+        return { kBcBlockSize, 8 };
+    case DXGI_FORMAT_BC2_UNORM:
+    case DXGI_FORMAT_BC2_UNORM_SRGB:
+    case DXGI_FORMAT_BC3_UNORM:
+    case DXGI_FORMAT_BC3_UNORM_SRGB:
+    case DXGI_FORMAT_BC5_UNORM:
+    case DXGI_FORMAT_BC6H_UF16:
+    case DXGI_FORMAT_BC6H_SF16:
+    case DXGI_FORMAT_BC7_UNORM:
+    case DXGI_FORMAT_BC7_UNORM_SRGB:
+        return { kBcBlockSize, 16 };
+    case DXGI_FORMAT_R32G32B32A32_FLOAT:
+        return { 1, 16 };
+    case DXGI_FORMAT_R32G32B32_FLOAT:
+        return { 1, 12 };
+    case DXGI_FORMAT_R32G32_FLOAT:
+    case DXGI_FORMAT_R16G16B16A16_FLOAT:
+        return { 1, 8 };
+    case DXGI_FORMAT_R32_FLOAT:
+    case DXGI_FORMAT_R16G16_FLOAT:
+    case DXGI_FORMAT_R8G8B8A8_UNORM:
+    case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
+    case DXGI_FORMAT_B8G8R8A8_UNORM:
+    case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
+    case DXGI_FORMAT_B8G8R8X8_UNORM:
+    case DXGI_FORMAT_B8G8R8X8_UNORM_SRGB:
+        return { 1, 4 };
+    case DXGI_FORMAT_R16_FLOAT:
+    case DXGI_FORMAT_R8G8_UNORM:
+        return { 1, 2 };
+    case DXGI_FORMAT_R8_UNORM:
+        return { 1, 1 };
+    default:
+        return {};
+    }
+}
+
+bool IsSrgbFormat(DXGI_FORMAT Value) noexcept
+{
+    switch (Value)
+    {
+    case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
+    case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
+    case DXGI_FORMAT_B8G8R8X8_UNORM_SRGB:
+    case DXGI_FORMAT_BC1_UNORM_SRGB:
+    case DXGI_FORMAT_BC2_UNORM_SRGB:
+    case DXGI_FORMAT_BC3_UNORM_SRGB:
+    case DXGI_FORMAT_BC7_UNORM_SRGB:
+        return true;
+    default:
+        return false;
+    }
+}
+
 const char* GetDxgiFormatName(DXGI_FORMAT Value) noexcept
 {
     switch (Value)

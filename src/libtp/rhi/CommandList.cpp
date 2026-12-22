@@ -1,0 +1,237 @@
+#include "libtp/rhi/CommandList.h"
+
+#include <algorithm>
+#include <new>
+#include <type_traits>
+
+#include "capgras/Log.h"
+
+namespace tp::rhi
+{
+
+// ---- The commands: what is recorded, and what its replay does ------------------------------------------------------
+
+struct SetRenderTargetsCommand // 0x1407A6F30
+{
+    uint32_t m_Count;
+    ID3D11RenderTargetView* m_Targets[DrawLump::kMaxTargets];
+
+    void Replay(StateCache& Cache) const { Cache.SetRenderTargets({ m_Targets, m_Count }); }
+};
+
+struct SetPipelineStateCommand // 0x1407A6F20
+{
+    const PipelineState* m_pState;
+
+    void Replay(StateCache& Cache) const { Cache.SetPipelineState(*m_pState); }
+};
+
+struct SetShaderResourceCommand // 0x1407A6E70
+{
+    ID3D11ShaderResourceView* m_pView;
+    uint32_t m_Register;
+    uint32_t m_Stages;
+
+    void Replay(StateCache& Cache) const { Cache.SetShaderResource(m_pView, m_Register, m_Stages); }
+};
+
+struct SetSamplerCommand // 0x1407A70C0
+{
+    ID3D11SamplerState* m_pState;
+    uint32_t m_Register;
+    uint32_t m_Stages;
+
+    void Replay(StateCache& Cache) const { Cache.SetSampler(m_pState, m_Register, m_Stages); }
+};
+
+struct SetViewportsCommand // 0x1407A71B0
+{
+    uint32_t m_Count;
+    const D3D11_VIEWPORT* m_pViewports;
+
+    void Replay(StateCache& Cache) const { Cache.GetContext().RSSetViewports(m_Count, m_pViewports); }
+};
+
+struct DrawCommand // 0x1407A6B10
+{
+    uint32_t m_VertexCount;
+    uint32_t m_InstanceCount;
+    uint32_t m_FirstVertex;
+    uint32_t m_FirstInstance;
+
+    void Replay(StateCache& Cache) const
+    {
+        Cache.FlushForDraw();
+
+        if (m_FirstInstance != 0 || m_InstanceCount > 1)
+        {
+            Cache.GetContext().DrawInstanced(m_VertexCount, m_InstanceCount, m_FirstVertex, m_FirstInstance);
+        }
+        else
+        {
+            Cache.GetContext().Draw(m_VertexCount, m_FirstVertex);
+        }
+    }
+};
+
+struct CopyTextureRegionCommand // 0x1407A6970
+{
+    Texture* m_pTarget;
+    uint32_t m_TargetSubresource;
+    Texture* m_pSource;
+    uint32_t m_SourceSubresource;
+
+    void Replay(StateCache& Cache) const
+    {
+        ID3D11DeviceContext& Context = Cache.GetContext();
+        m_pSource->FlushMapped(Context);
+        Context.CopySubresourceRegion(m_pTarget->GetResource(), m_TargetSubresource, 0, 0, 0, m_pSource->GetResource(), m_SourceSubresource,
+                                      nullptr);
+    }
+};
+
+struct BeginEventCommand // 0x1407A6D70
+{
+    const wchar_t* m_Name;
+
+    void Replay(StateCache& Cache) const { Cache.GetAnnotation().BeginEvent(m_Name); }
+};
+
+struct EndEventCommand // 0x1407A6D60
+{
+    void Replay(StateCache& Cache) const { Cache.GetAnnotation().EndEvent(); }
+};
+
+// ---- Recording -----------------------------------------------------------------------------------------------------
+
+void* CommandList::Allocate(size_t Size) noexcept
+{
+    static constexpr size_t kAlignment = alignof(std::max_align_t);
+
+    const size_t Start = (m_MemoryUsed + kAlignment - 1) / kAlignment * kAlignment;
+
+    if (Start + Size > m_MemorySize)
+    {
+        capgras::Log("a command list is full: %zu bytes", m_MemorySize);
+        return nullptr;
+    }
+
+    m_MemoryUsed = Start + Size;
+
+    return m_Memory.get() + Start;
+}
+
+template <typename T>
+void CommandList::Record(const T& Command)
+{
+    static_assert(std::is_trivially_destructible_v<T>); // Reset runs no destructors
+
+    void* NodeMemory = Allocate(sizeof(Node));
+    void* DataMemory = Allocate(sizeof(T));
+
+    if (NodeMemory == nullptr || DataMemory == nullptr)
+    {
+        return;
+    }
+
+    Node* Added = new (NodeMemory) Node();
+    Added->m_pData = new (DataMemory) T(Command);
+    Added->m_pReplay = [](const void* Data, StateCache& Cache) { static_cast<const T*>(Data)->Replay(Cache); };
+
+    (m_pLast != nullptr ? m_pLast->m_pNext : m_pFirst) = Added;
+    m_pLast = Added;
+}
+
+void CommandList::Reset(void) noexcept
+{
+    m_MemoryUsed = 0;
+    m_pFirst = nullptr;
+    m_pLast = nullptr;
+    m_pRenderPass = nullptr;
+    m_pPipelineState = nullptr;
+    m_CommandCount = 0;
+}
+
+void CommandList::BeginRenderPass(const DrawLump& Targets)
+{
+    if (m_pRenderPass != nullptr)
+    {
+        return;
+    }
+
+    SetRenderTargetsCommand Command = {};
+
+    for (const RefPtr<RenderTargetView>& Target : Targets.GetTargets())
+    {
+        Command.m_Targets[Command.m_Count++] = Target->GetView();
+    }
+
+    Record(Command);
+    m_pRenderPass = &Targets;
+}
+
+void CommandList::SetPipelineState(const PipelineState& State)
+{
+    if (m_pPipelineState != &State)
+    {
+        Record(SetPipelineStateCommand{ &State });
+        m_pPipelineState = &State;
+    }
+}
+
+void CommandList::SetDescriptorSet(const DescriptorSet& Set)
+{
+    for (const DescriptorSet::Element& Element : Set.GetElements())
+    {
+        if (Element.m_Type == DescriptorType::ShaderResource)
+        {
+            Record(SetShaderResourceCommand{ Element.m_View->GetView(), Element.m_Register, Element.m_Stages });
+        }
+        else if (Element.m_Type == DescriptorType::Sampler)
+        {
+            Record(SetSamplerCommand{ Element.m_Sampler->GetState(), Element.m_Register, Element.m_Stages });
+        }
+    }
+}
+
+void CommandList::SetViewports(std::span<const D3D11_VIEWPORT> Viewports)
+{
+    D3D11_VIEWPORT* Copy = static_cast<D3D11_VIEWPORT*>(Allocate(Viewports.size_bytes()));
+
+    if (Copy != nullptr)
+    {
+        std::copy(Viewports.begin(), Viewports.end(), Copy);
+        Record(SetViewportsCommand{ static_cast<uint32_t>(Viewports.size()), Copy });
+    }
+}
+
+void CommandList::Draw(uint32_t VertexCount, uint32_t InstanceCount, uint32_t FirstVertex, uint32_t FirstInstance)
+{
+    Record(DrawCommand{ VertexCount, InstanceCount, FirstVertex, FirstInstance });
+    ++m_CommandCount;
+}
+
+void CommandList::CopyTextureRegion(Texture& Target, uint32_t TargetSubresource, Texture& Source, uint32_t SourceSubresource)
+{
+    Record(CopyTextureRegionCommand{ &Target, TargetSubresource, &Source, SourceSubresource });
+}
+
+void CommandList::BeginEvent(const wchar_t* Name)
+{
+    Record(BeginEventCommand{ Name });
+}
+
+void CommandList::EndEvent(void)
+{
+    Record(EndEventCommand{});
+}
+
+void CommandList::Replay(StateCache& Cache) const
+{
+    for (const Node* Command = m_pFirst; Command != nullptr; Command = Command->m_pNext)
+    {
+        Command->m_pReplay(Command->m_pData, Cache);
+    }
+}
+
+} // namespace tp::rhi

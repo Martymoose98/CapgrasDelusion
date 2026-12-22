@@ -76,6 +76,15 @@ threads - that would change the game's arithmetic, which retail never rounded do
 | Frame | `MainUpdateExec` 0x14075EAF0: message pump, engine clock clamped to 30-60 Hz, the update passes, the ordering-table render | `GameApplication::RunFrame_maybe` 0x140069200 (below) |
 | Shutdown | `MainCleanup`, Wwise term | `GameMain` tail: legacy shutdown (0x140405e60), graphics central, then `timeEndPeriod` in `WinMain` |
 
+**The window** (0x1407bdf80, read): class "WindowClass1", in the middle of the chosen monitor, with a frame but no resizing; one flag
+makes it borderless in the largest 16:9 area. **The boot** (app slot 1, 0x140068e80, read) runs on the main thread, before
+"AppGameMain" exists: it starts every system, adds the first tasks and then runs the frame phases in a loop, without a
+picture, until app slot 3 ends it. That `SceneBoot` calls slot 3 is inferred.
+
+**The task manager** (0x14003c2e0, read): a task is created, initialised until it says it is done, then running or paused; the
+running ones are sorted by priority, highest first and the newer first among equals. At the end the manager ends the tasks
+group by group, with 60 seconds for all of them (0x14003bfd0).
+
 ### 3.2 Replicant's frame (`GameApplication::RunFrame_maybe`, 0x140069200, read; Hex-Rays fails on it)
 
 1. marker "RenderLoop"; `tp::fwk::GameLoopTaskManager::SystemUpdate_maybe` 0x14003c2e0 (marker "SystemUpdate");

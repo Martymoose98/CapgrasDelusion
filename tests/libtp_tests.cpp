@@ -13,6 +13,7 @@
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/Text.h"
+#include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/gx/TexHead.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/xon/Bxon.h"
@@ -190,6 +191,60 @@ static void TestTexHead(void)
     CHECK(Texture.GetFormat() == tp::rhi::Format::Unknown);
 }
 
+/**
+ * @brief Writes down what the manager calls, and needs two frames to start.
+ */
+class RecordingTask final : public tp::fwk::GameLoopTask
+{
+public:
+    RecordingTask(char Letter, std::string& Record) : m_Letter(Letter), m_Record(Record) {}
+
+    bool OnInitialize(State) override { return ++m_InitializeCalls == 2; }
+    bool OnFinalize(void) override
+    {
+        m_Record += '-';
+        m_Record += m_Letter;
+
+        return true;
+    }
+    void OnUpdate(const tp::fwk::FrameInfo&) override { m_Record += m_Letter; }
+
+private:
+    char m_Letter;
+    std::string& m_Record;
+    int32_t m_InitializeCalls = 0;
+};
+
+static void TestTaskManager(void)
+{
+    std::string Record;
+    RecordingTask Low('l', Record);
+    RecordingTask High('h', Record);
+    RecordingTask Newer('n', Record);
+    RecordingTask Paused('p', Record);
+    RecordingTask Scene('s', Record);
+    tp::fwk::GameLoopTaskManager Manager;
+    const tp::fwk::FrameInfo Frame;
+
+    Manager.Add(Low, 1, true);
+    Manager.Add(High, 5, true);
+    Manager.Add(Newer, 1, true);
+    Manager.Add(Paused, 9, false);
+    Manager.Add(Scene, 3, true, tp::fwk::GameLoopTask::Group::SceneController);
+
+    Manager.SystemUpdate();
+    Manager.RunOnUpdate(Frame);
+    CHECK(Record.empty()); // nobody has finished starting
+
+    Manager.SystemUpdate();
+    Manager.RunOnUpdate(Frame);
+    CHECK(Record == "hsnl"); // by priority, the newer of two equal ones first, the paused one not at all
+
+    Record.clear();
+    CHECK(Manager.Finalize(1000));
+    CHECK(Record == "-s-l-h-n-p"); // the higher group first
+}
+
 static void TestZstdVersion(void)
 {
     // Retail's copy of zstd has this size built in: 2 * 80132 bytes for a window of 0 (read at 0x14090AB60).
@@ -205,6 +260,7 @@ int main(void)
     TestBxon();
     TestPack();
     TestTexHead();
+    TestTaskManager();
     TestZstdVersion();
 
     printf("libtp_tests: %d failures\n", s_Failures);

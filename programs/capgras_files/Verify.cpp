@@ -192,7 +192,8 @@ bool Verify(const Game& Installed, bool Full)
         printf("%s\n", Part.m_Name.c_str());
         printf("  files in the index       %8u\n", Part.m_pArchive->GetFileCount());
         printf("  opened as a PACK         %8llu\n", Total.m_Opened);
-        printf("  entries in them          %8llu  (%llu assets, %llu files)\n", Total.m_Assets + Total.m_Files, Total.m_Assets, Total.m_Files);
+        printf("  entries in them          %8llu  (%llu assets, %llu files)\n", Total.m_Assets + Total.m_Files, Total.m_Assets,
+               Total.m_Files);
         printf("  textures                 %8llu  (%llu with a known format)\n", Total.m_Textures, Total.m_KnownFormats);
         printf("  failures                 %8llu\n", Total.m_Failures);
         printf("  unpacked %llu bytes (%s) in %.1f s\n", Total.m_UnpackedBytes, Full ? "whole files" : "header parts", Seconds.count());
