@@ -16,7 +16,7 @@ public:
     static constexpr int32_t kTalkCount = 2; // what the script calls 0 and 1
     static constexpr int32_t kNoTalk = -1;
 
-    CActorHumanNpc(void) noexcept : CActorModelBase(kChannels) {}
+    CActorHumanNpc(void) noexcept : CActorModelBase(kChannels) { SetKind(Kind_Person); }
 
     /**
      * @brief What is said when the player speaks to them; kNoTalk takes it away. With the first one there the button can be used.

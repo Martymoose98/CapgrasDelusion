@@ -118,6 +118,8 @@ the side, 171 holds it back along some axes, as when the player dodges.
 
 With `_ForceActivateMagicBookModel(1, 1)` it appears out of the effect `efP_wBook_warpEn`; the other one is for vanishing.
 
+With `--scripts` the map's own script decides, and without the flags of the story it takes the book away.
+
 The flight was compared with the game's own code (measured): 18,000 frames in six runs, with a player who runs, jumps to other places and
 turns, walls, a camera, changes of sets and places, actions that lead it, and a book that comes and goes. The greatest difference is 0.02
 mm, and the side is the same in every frame. Whether there is a wall was answered for both by the same rule, so the questions to the level

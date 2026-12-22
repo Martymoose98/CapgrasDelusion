@@ -1,8 +1,8 @@
 #include "game/ScriptCommands.h"
 
-#include "capgras/Log.h"
 #include "game/GameProgress.h"
 #include "game/PlayableManager.h"
+#include "game/ScriptActors.h"
 #include "game/WeaponMan.h"
 
 /** @brief What the scripts do with those who go with the player, and with what the player carries and looks at. */
@@ -251,20 +251,15 @@ static void SetShootingMode(ScriptCall& Call)
 /** @brief 0x140703D60 (read): whose they are, and whether they come to rest before they are seen, with those of the weapon. */
 static void ResetBones(ScriptCall& Call)
 {
-    static constexpr int32_t kPlayer = -1; // 0x140419730
+    const bool BeforeSeen = Call.GetInt(1) != 0;
+    auto* const pActor = dynamic_cast<CActorModelBase*>(ScriptActors::GetInstance().FindUnique(Call.GetInt(0)));
 
-    if (Call.GetInt(0) != kPlayer)
+    if (pActor == nullptr)
     {
-        capgras::NotBuilt(0x140703D60, "swinging bones that a script hangs up anew, of others than the player");
         return;
     }
 
-    const bool BeforeSeen = Call.GetInt(1) != 0;
-
-    if (ActorPlayable* const pPlayer = GetPlayer())
-    {
-        pPlayer->GetPhysics().RequestReset(BeforeSeen);
-    }
+    pActor->GetPhysics().RequestReset(BeforeSeen);
 
     if (BeforeSeen)
     {
