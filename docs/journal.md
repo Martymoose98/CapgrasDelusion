@@ -3,6 +3,15 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-22 - Characters that move
+
+![The player's character, leaning forward](journal/2026_12_22_characters.jpg)
+
+- The game's characters and weapons can be shown with their motions: mesh, materials, a skeleton of up to 234 bones, and up to four bones
+  for each vertex. In this picture a simple lamp of ours stands in for the light.
+- The two motion systems of the game are both there: that of the 2010 game, which still moves most characters, and libtp's.
+- Hair, cloth and belts do not swing yet.
+
 ## 2026-12-22 - Sun and shadows
 
 ![A canyon and a factory in the sun, with shadows on the cliffs](journal/2026_12_22_sun_and_shadows.jpg)

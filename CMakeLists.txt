@@ -427,6 +427,8 @@ add_executable(capgras WIN32
     programs/capgras/LevelViewTask.h
     programs/capgras/MapLoadTask.cpp
     programs/capgras/MapLoadTask.h
+    programs/capgras/MovingModel.cpp
+    programs/capgras/MovingModel.h
     programs/capgras/Options.cpp
     programs/capgras/Options.h
     programs/capgras/TextureViewTask.cpp
