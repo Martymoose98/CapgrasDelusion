@@ -58,11 +58,17 @@ public:
     /** @brief 0x1403BD940 (read). */
     void SetMagic(int32_t Magic, bool IsLearned) noexcept;
 
+    /** @brief That a page about playing has been there: from then on it is in the menu. 0x1403BE570 (read). */
+    void SetTutorialSeen(int32_t Tutorial) noexcept;
+
     /** @brief How many of an item there are. 0x1403BBDA0 (read). Numbers from 1000 on are weapons, which are not built. */
     int32_t GetItemCount(int32_t Item) const noexcept;
 
     /** @brief 0x1403BE1A0 (read), without the limit of each kind of item, which is in a table that is not built (0x1403B68C0). */
     void SetItemCount(int32_t Item, int32_t Count) noexcept;
+
+    /** @brief The level of who is played, from 0. */
+    int32_t GetLevel(void) const noexcept { return m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineLevel : m_Data.m_Level[0]; }
 
     /** @brief The player's own. 0x1403BBEC0 (read). */
     int32_t GetLife(void) const noexcept;

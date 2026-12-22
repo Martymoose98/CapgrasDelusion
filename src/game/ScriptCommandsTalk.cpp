@@ -1,3 +1,4 @@
+#include "game/InputManager.h"
 #include "game/ScriptCommands.h"
 
 #include <array>
@@ -315,10 +316,47 @@ static void CloseCaptionWindow(ScriptCall& Call)
     ScriptCaptions::GetInstance().Close(Call.GetInt(0) != 0);
 }
 
-/** @brief The black belts above and below the picture. 0x1406EE3C0, 0x1406E5CF0, 0x1406E5D00 and 0x1406F85D0 (read). */
-static void ChangeCaptionBoard(ScriptCall&)
+/** @brief The black belts above and below the picture. 0x1406EE3C0 and 0x1400CCEE0 (read). */
+static void OpenCaptionBoard(ScriptCall&)
 {
-    capgras::NotBuilt(0x1404510F0, "the captions below the picture, with the black belts");
+    ScriptCaptions::GetInstance().GetBoard().Open(false);
+}
+
+/** @brief 0x1406E5D00 (read). */
+static void CloseCaptionBoardOnlyBelt(ScriptCall&)
+{
+    ScriptCaptions::GetInstance().GetBoard().Close(false);
+}
+
+/** @brief With the note about skipping, and what is written over the whole picture. 0x1406E5CF0 and 0x1400CC380 (read). */
+static void CloseCaptionBoard(ScriptCall&)
+{
+    ScriptCaptions& Captions = ScriptCaptions::GetInstance();
+    Captions.GetBoard().Close(false);
+    Captions.GetBoard().HideSkipNote();
+    Captions.ClosePicture();
+}
+
+/** @brief 0x1406F85D0 (read). */
+static void SetCaptionBoardVisible(ScriptCall& Call)
+{
+    ScriptCaptions::GetInstance().GetBoard().SetBeltsShown(Call.GetInt(0) != 0);
+}
+
+// ---- pages about playing ----------------------------------------------------------------------------------------------------------------
+
+/** @brief The page, by its number among the information windows, which begin with these. 0x140702B10 (read). */
+static void SetTutorial(ScriptCall& Call)
+{
+    static constexpr int32_t kFirstWindow = 2000;
+
+    GameProgress::GetInstance().SetTutorialSeen(Call.GetInt(0) - kFirstWindow);
+}
+
+/** @brief 0x1406EDB10 (read): scripts have another page for the keyboard. */
+static void IsUserOperateWithPad(ScriptCall& Call)
+{
+    Call.Answer(InputManager::GetInstance().IsPadInUse() ? 1 : 0);
 }
 
 // ---- what the menu says about the next step ---------------------------------------------------------------------------------------------
@@ -351,8 +389,8 @@ static void SetQstTextItem(ScriptCall& Call)
 
 static constexpr auto kCommands = std::to_array<ScriptCommand>({
     { "_Close2DInfoWindow", &Close2DInfoWindow },
-    { "_CloseCaptionBoard", &ChangeCaptionBoard },
-    { "_CloseCaptionBoardOnlyBelt", &ChangeCaptionBoard },
+    { "_CloseCaptionBoard", &CloseCaptionBoard },
+    { "_CloseCaptionBoardOnlyBelt", &CloseCaptionBoardOnlyBelt },
     { "_CloseCaptionWindow", &CloseCaptionWindow },
     { "_CloseRadioWindow", &CloseRadioWindow },
     { "_CloseRadioWindowAfterNowSentence", &CloseRadioWindowAfterNowSentence },
@@ -362,13 +400,14 @@ static constexpr auto kCommands = std::to_array<ScriptCommand>({
     { "_EndEventActionCallback", &EndEventAction },
     { "_EndEventActionTalk", &EndEventAction },
     { "_ForceCloseRadioWindow", &ForceCloseRadioWindow },
-    { "_OpenCaptionBoard", &ChangeCaptionBoard },
+    { "_IsUserOperateWithPad", &IsUserOperateWithPad },
+    { "_OpenCaptionBoard", &OpenCaptionBoard },
     { "_PlayInfoItem", &PlayInfoItem },
     { "_PlayInfoMoney", &PlayInfoMoney },
     { "_PlayInfoQuest", &PlayInfoQuest },
     { "_Set2DInfo", &Set2DInfo },
     { "_SetCaption", &SetCaption },
-    { "_SetCaptionBoardVisible", &ChangeCaptionBoard },
+    { "_SetCaptionBoardVisible", &SetCaptionBoardVisible },
     { "_SetEventActionCallback", &SetEventActionCallback },
     { "_SetEventActionCallback2", &SetEventActionCallback2 },
     { "_SetEventActionTalk", &SetEventActionTalk },
@@ -381,6 +420,7 @@ static constexpr auto kCommands = std::to_array<ScriptCommand>({
     { "_SetTalkSelectItem", &SetTalkSelectItem },
     { "_SetTalkSelectTitle", &SetTalkSelectTitle },
     { "_SetTalkWindowSize", &SetTalkWindowSize },
+    { "_SetTutorial", &SetTutorial },
     { "_Start2DInfo", &Start2DInfo },
     { "_StartCaption", &StartCaption },
     { "_StartInfoItem", &StartInfoItem },
