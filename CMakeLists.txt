@@ -1,0 +1,47 @@
+cmake_minimum_required(VERSION 3.24)
+project(CapgrasDelusion LANGUAGES C CXX)
+
+if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "CapgrasDelusion builds with MSVC for x64 only, like the game.")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# ---- zstd ----------------------------------------------------------------------------------------------------------
+# Downloaded at configure time, so none of its files are in this repository. Only the decoder is built. Its own CMake
+# project is too old for current CMake, so SOURCE_SUBDIR names a folder without one and the target is declared here.
+include(FetchContent)
+FetchContent_Declare(zstd
+    GIT_REPOSITORY https://github.com/facebook/zstd.git
+    GIT_TAG v1.3.8
+    GIT_SHALLOW TRUE
+    SOURCE_SUBDIR lib)
+FetchContent_MakeAvailable(zstd)
+
+file(GLOB ZSTD_SOURCES CONFIGURE_DEPENDS ${zstd_SOURCE_DIR}/lib/common/*.c ${zstd_SOURCE_DIR}/lib/decompress/*.c)
+add_library(zstd_decoder STATIC ${ZSTD_SOURCES})
+target_include_directories(zstd_decoder SYSTEM PUBLIC ${zstd_SOURCE_DIR}/lib PRIVATE ${zstd_SOURCE_DIR}/lib/common)
+target_compile_definitions(zstd_decoder PRIVATE XXH_NAMESPACE=ZSTD_ ZSTD_LEGACY_SUPPORT=0)
+target_compile_options(zstd_decoder PRIVATE /W0)
+
+# ---- our code ------------------------------------------------------------------------------------------------------
+add_library(capgras_options INTERFACE)
+target_compile_options(capgras_options INTERFACE /W4 /WX /permissive- /utf-8 /Zc:__cplusplus)
+
+add_library(libtp STATIC
+    src/libtp/fnd/Hash.cpp
+    src/libtp/fnd/Hash.h
+    src/libtp/fnd/RelPtr.h
+    src/libtp/fnd/Text.h)
+target_include_directories(libtp PUBLIC src)
+target_link_libraries(libtp PUBLIC zstd_decoder PRIVATE capgras_options)
+
+add_executable(capgras_files programs/capgras_files/main.cpp)
+target_link_libraries(capgras_files PRIVATE libtp capgras_options)
+
+enable_testing()
+add_executable(libtp_tests tests/libtp_tests.cpp)
+target_link_libraries(libtp_tests PRIVATE libtp capgras_options)
+add_test(NAME libtp_tests COMMAND libtp_tests)
