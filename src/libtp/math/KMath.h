@@ -45,11 +45,21 @@ struct CMatrix
     }
 };
 
+/** @brief Actors and cameras have their left in the first column and look along the third. */
+static constexpr int kLeftColumn = 0;
+static constexpr int kUpColumn = 1;
+static constexpr int kForwardColumn = 2;
 static constexpr int kTranslationColumn = 3;
 
 CVector operator+(const CVector& Left, const CVector& Right) noexcept;
 CVector operator-(const CVector& Left, const CVector& Right) noexcept;
 CVector operator*(const CVector& Left, float Factor) noexcept;
+
+float DotProduct(const CVector& Left, const CVector& Right) noexcept;
+float GetLength(const CVector& Vector) noexcept;
+
+/** @brief The vector with length 1; one without a length stays as it is. */
+CVector GetDirection(const CVector& Vector) noexcept;
 
 CMatrix operator*(const CMatrix& Left, const CMatrix& Right) noexcept;
 

@@ -26,6 +26,7 @@
 #include "cgl/collision/CgoData.h"
 #include "cgl/collision/CollisionManager.h"
 #include "cgl/collision/Volumes.h"
+#include "game/ActorActionBody.h"
 #include "game/ActorMan.h"
 #include "game/BgManager.h"
 #include "game/CActor.h"
@@ -39,6 +40,7 @@
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/LevelWorkID.h"
+#include "game/PlayerInput.h"
 #include "game/ScriptTable.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
@@ -49,6 +51,7 @@
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/SafeHandle.h"
 #include "libtp/fnd/Text.h"
+#include "libtp/fwk/ActionCommandExecutor.h"
 #include "libtp/fwk/ActorManager.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/gx/MaterialInstance.h"
@@ -4745,6 +4748,16 @@ static void TestActor(void)
     // Over the edge there is no floor, and it stays where it is.
     Walker->SetPosition({ 30.0f, 1.0f, 0.0f });
     CHECK(!Walker->PutOnFloor(5.0f, false, 0.1f) && Walker->GetPosition().m_Y == 1.0f);
+    Walker->SetWay({ 0.0f, -0.5f, 0.0f });
+    CHECK(!Walker->CollideWithLevel(kSeconds, 0) && Walker->IsInAir() && Walker->GetWay().m_Y == -0.5f);
+    Walker->ApplyWay();
+
+    // A way that leads through the floor ends on it.
+    Walker->SetPosition({ 2.0f, 0.3f, 0.0f });
+    Walker->SetWay({ 0.4f, -0.8f, 0.0f });
+    CHECK(Walker->CollideWithLevel(kSeconds, 0) && !Walker->IsInAir());
+    Walker->ApplyWay();
+    CHECK(std::fabs(Walker->GetPosition().m_Y) < 1e-4f && Walker->GetPosition().m_X > 2.1f && Walker->GetPosition().m_X < 2.2f);
 
     Walker.reset();
     CHECK(CActor::Find(Which) == nullptr);
@@ -4778,6 +4791,340 @@ static void TestActorMan(void)
 
     Actors.Remove(*pSecond, true);
     CHECK(CActor::Find(Second) == nullptr && Actors.GetActors().empty());
+}
+
+/** @brief A .bact file, put together from lists of commands. Its texts, lists and commands lie one behind the other. */
+class ActionFile
+{
+public:
+    using Command = std::vector<uint8_t>;
+
+    /** @brief The bytes of a command's fields; a text becomes a pointer to one. */
+    template <typename... T>
+    static Command Make(uint32_t Type, T... Fields)
+    {
+        Command Bytes(sizeof(Type));
+        memcpy(Bytes.data(), &Type, sizeof(Type));
+        (Append(Bytes, &Fields, sizeof(Fields)), ...);
+
+        return Bytes;
+    }
+
+    void Add(const char* Name, std::vector<Command> Commands) { m_Lists[tp::fnd::HashText(Name)] = { Name, std::move(Commands) }; }
+
+    std::vector<uint8_t> Write(void) const
+    {
+        static constexpr uint32_t kHeaderSize = 20;
+        static constexpr uint32_t kVersion = 3;
+
+        std::vector<uint8_t> File = { 'B', 'X', 'O', 'N' };
+        const auto Put = [&File](auto Value) { Append(File, &Value, sizeof(Value)); };
+        const auto Point = [&File](size_t From) // from there to the end
+        {
+            const int32_t Way = static_cast<int32_t>(File.size() - From);
+            memcpy(File.data() + From, &Way, sizeof(Way));
+        };
+
+        Put(kVersion);
+        Put(tp::fwk::ActionCommandParam::kTypeId);
+        Put(uint32_t{});
+        Put(static_cast<int32_t>(kHeaderSize - 16 + sizeof(uint32_t))); // over the type's name, which is empty
+        Point(12);
+        Put(uint32_t{});
+        Put(static_cast<uint32_t>(m_Lists.size()));
+        Put(static_cast<int32_t>(sizeof(int32_t)));
+
+        const size_t First = File.size();
+        File.resize(First + m_Lists.size() * sizeof(tp::fwk::ActionCommandList));
+        size_t At = First;
+
+        for (const auto& [Hash, List] : m_Lists)
+        {
+            const uint32_t Count = static_cast<uint32_t>(List.m_Commands.size());
+            memcpy(File.data() + At, &Hash, sizeof(Hash));
+            memcpy(File.data() + At + 16, &Count, sizeof(Count));
+            Point(At + 4);
+            Append(File, List.m_Name.c_str(), List.m_Name.size() + 1);
+            Point(At + 20);
+
+            const size_t Pointers = File.size();
+            File.resize(Pointers + Count * sizeof(int32_t));
+
+            for (uint32_t Index = 0; Index < Count; ++Index)
+            {
+                Point(Pointers + Index * sizeof(int32_t));
+                Append(File, List.m_Commands[Index].data(), List.m_Commands[Index].size());
+            }
+
+            At += sizeof(tp::fwk::ActionCommandList);
+        }
+
+        return File;
+    }
+
+private:
+    struct List
+    {
+        std::string m_Name;
+        std::vector<Command> m_Commands;
+    };
+
+    static void Append(std::vector<uint8_t>& Bytes, const void* pBytes, size_t Count)
+    {
+        Bytes.insert(Bytes.end(), static_cast<const uint8_t*>(pBytes), static_cast<const uint8_t*>(pBytes) + Count);
+    }
+
+    std::map<uint32_t, List> m_Lists;
+};
+
+/** @brief Commands for a test: write down a number, call a list, wait for so long. */
+enum TestCommand : uint32_t
+{
+    TestCommand_Note,
+    TestCommand_Call,
+    TestCommand_Wait,
+    kTestCommands,
+};
+
+static std::vector<uint32_t> s_Notes;
+
+static std::unique_ptr<tp::fwk::ResActionCommand> LoadActions(const std::vector<uint8_t>& File)
+{
+    auto Loaded = std::make_unique<tp::fwk::ResActionCommand>();
+    Loaded->SetHeader(tp::fnd::HashTextPtr("test.bact"), File);
+    Loaded->Init();
+
+    return Loaded;
+}
+
+static void TestActionCommands(void)
+{
+    using tp::fwk::ActionCommand;
+    using tp::fwk::ActionCommandExecutorBase;
+
+    static const ActionCommandExecutorBase::Handler kHandlers[kTestCommands] = {
+        [](ActionCommandExecutorBase&, const ActionCommand& Command) { s_Notes.push_back((&Command.m_Type)[1]); },
+        [](ActionCommandExecutorBase& Executor, const ActionCommand& Command) { Executor.Call((&Command.m_Type)[1]); },
+        [](ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+        {
+            if (Executor.GetListTime() < Command.As<std::pair<uint32_t, float>>().second)
+            {
+                Executor.Wait();
+            }
+        },
+    };
+
+    const auto Note = [](uint32_t Number) { return ActionFile::Make(TestCommand_Note, Number); };
+    const auto Call = [](const char* Name) { return ActionFile::Make(TestCommand_Call, tp::fnd::HashText(Name)); };
+
+    ActionFile Common;
+    Common.Add("run", { Note(1), Call("inner"), Note(4), ActionFile::Make(TestCommand_Wait, 0.5f), Note(5) });
+    Common.Add("inner", { Note(2), ActionFile::Make(TestCommand_Wait, 0.25f), Note(3) });
+    Common.Add("endless", { Note(9), Call("endless") });
+    ActionFile Own;
+    Own.Add("inner", { Note(7) });
+
+    const std::vector<uint8_t> CommonBytes = Common.Write();
+    const std::vector<uint8_t> OwnBytes = Own.Write();
+    const auto CommonFile = LoadActions(CommonBytes);
+    const auto OwnFile = LoadActions(OwnBytes);
+    CHECK(CommonFile->GetParam() != nullptr && CommonFile->Find(tp::fnd::HashText("inner")) != nullptr);
+    CHECK(OwnFile->Find(tp::fnd::HashText("run")) == nullptr);
+
+    // What need not wait is done at once, in the list that is called too; the caller goes on when that one is over.
+    ActionCommandExecutorBase Executor(kHandlers);
+    Executor.AddFile(*CommonFile);
+    s_Notes.clear();
+    CHECK(!Executor.Play("walk") && Executor.Play("run") && s_Notes == std::vector<uint32_t>({ 1, 2 }));
+    CHECK(strcmp(Executor.GetListName(), "inner") == 0 && !Executor.Update(0.125f) && s_Notes.size() == 2);
+    CHECK(!Executor.Update(0.125f) && s_Notes == std::vector<uint32_t>({ 1, 2, 3, 4 }) && strcmp(Executor.GetListName(), "run") == 0);
+    CHECK(Executor.Update(0.5f) && s_Notes.back() == 5 && !Executor.IsPlaying());
+
+    // A list of the file that came last wins, and one that calls itself comes to an end.
+    Executor.AddFile(*OwnFile);
+    s_Notes.clear();
+    CHECK(Executor.Play("run") && s_Notes == std::vector<uint32_t>({ 1, 7, 4 }));
+    CHECK(Executor.Play("endless") && !Executor.IsPlaying() && s_Notes.back() == 9);
+
+    // Damaged: cut off anywhere, the file has nothing, or at least nothing that reaches past its end.
+    for (size_t Size = 0; Size < CommonBytes.size(); Size += 4)
+    {
+        LoadActions({ CommonBytes.begin(), CommonBytes.begin() + static_cast<ptrdiff_t>(Size) });
+    }
+}
+
+static void TestTurnByCamera(void)
+{
+    using tp::K_MATH::CVector;
+
+    // Straight on, up in the picture is where the camera looks, and right is its right.
+    const tp::K_MATH::CMatrix Ahead;
+    CHECK(IsNear(snow::TurnByCamera(Ahead, { 0.0f, 1.0f }), { 0.0f, 0.0f, 1.0f }));
+    CHECK(IsNear(snow::TurnByCamera(Ahead, { 0.5f, 0.0f }), { -0.5f, 0.0f, 0.0f }));
+    CHECK(IsNear(snow::TurnByCamera(Ahead, { 0.04f, 0.0f }), CVector()));
+
+    // Looking down or up changes nothing, and in a corner it is not longer.
+    static constexpr float kSteep = 1.2f;
+    const CVector Down = snow::TurnByCamera(tp::K_MATH::MakeRotationX(kSteep), { 1.0f, 1.0f });
+    const CVector Up = snow::TurnByCamera(tp::K_MATH::MakeRotationX(-kSteep), { 1.0f, 1.0f });
+    CHECK(IsNear(Down, Up) && IsNear(tp::K_MATH::GetLength(Down), 1.0f) && Down.m_X < 0.0f && Down.m_Z > 0.0f);
+}
+
+/** @brief The sticks and the button of the game, out of the devices. */
+static void TestPlayerInput(void)
+{
+    using tp::hid::KeyCode;
+
+    InputManager Manager;
+    tp::hid::Keyboard::KeySet Keys;
+    std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads;
+    const PlayerInput& Input = Manager.GetPlayerInput();
+    Manager.Update(Keys, {}, Pads, true);
+
+    // Two keys are a corner of the stick; with the walking key it is a small way out.
+    Keys.set(static_cast<size_t>(KeyCode::W));
+    Keys.set(static_cast<size_t>(KeyCode::D));
+    Keys.set(static_cast<size_t>(KeyCode::Space));
+    Manager.Update(Keys, {}, Pads, true);
+    CHECK(IsNear(Input.m_Move.m_X, sqrtf(0.5f)) && IsNear(Input.m_Move.m_Y, sqrtf(0.5f)) && Input.m_bJumpPressed);
+    Keys.reset(static_cast<size_t>(KeyCode::D));
+    Keys.set(static_cast<size_t>(KeyCode::Alt));
+    Manager.Update(Keys, {}, Pads, true);
+    CHECK(Input.m_Move.m_X == 0.0f && Input.m_Move.m_Y > 0.1f && Input.m_Move.m_Y < 0.5f && !Input.m_bJumpPressed);
+
+    // The pad's stick is all the way out a little before its rim.
+    static constexpr int32_t kNearRim = 31000;
+    Keys.reset();
+    Pads[0].m_bIsConnected = true;
+    Pads[0].m_Buttons = tp::hid::PAD_A;
+    Pads[0].m_LeftStickX = -kNearRim;
+    Pads[0].m_RightStickX = kNearRim;
+    Manager.Update(Keys, {}, Pads, true);
+    CHECK(Input.m_Move.m_X == -1.0f && Input.m_Look.m_X > 0.5f && Input.m_bJumpPressed);
+
+    Manager.Update(Keys, {}, Pads, false);
+    CHECK(Input.m_Move.m_X == 0.0f && Input.m_Look.m_X == 0.0f && !Input.m_bJumpPressed);
+}
+
+/** @brief Numbers to move by, near those of the game. */
+static std::unique_ptr<snow::RunnerSpec> MakeRunnerSpec(void)
+{
+    auto Spec = std::make_unique<snow::RunnerSpec>();
+    memset(Spec.get(), 0, sizeof(*Spec));
+    Spec->m_WaistHeight = 1.0f;
+    Spec->m_Radius = 0.5f;
+    Spec->m_Gravity = 5.0f;
+    Spec->m_StopTime = 0.075f;
+    Spec->m_HighFall = 8.0f;
+
+    for (snow::MoveStage* const pStage : { &Spec->m_Walk, static_cast<snow::MoveStage*>(&Spec->m_Run) })
+    {
+        pStage->m_Speed = 1.0f;
+        pStage->m_Acceleration = 60.0f;
+        pStage->m_Braking = 60.0f;
+        pStage->m_TurnSpeed = 10.0f;
+        pStage->m_StickLength = 0.1f;
+    }
+
+    Spec->m_Run.m_Speed = 6.0f;
+    Spec->m_Run.m_StickLength = 0.85f;
+    Spec->m_Jump = { 16.0f, 1.0f, 60.0f, 60.0f, 1.0f, 1.0f, 1.0f, snow::SpeedDirection::ByStick, {}, 0.1f };
+    Spec->m_SecondJump = { 12.0f, 1.0f, 60.0f, 60.0f, 1.0f, 1.0f, 1.0f, snow::SpeedDirection::ByStick, {}, 0.3f };
+
+    return Spec;
+}
+
+/** @brief Somebody on a square of twenty metres, with a stick and a button, without a model and without actions. */
+static void TestPlayerMoves(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+
+    class Walker final : public snow::ActorActionBody
+    {
+    public:
+        bool m_bJumps = false;
+
+        bool IsJumpPressed(void) const noexcept override { return m_bJumps; }
+
+        void Go(int32_t Frames)
+        {
+            for (int32_t Frame = 0; Frame < Frames; ++Frame)
+            {
+                PrepareExecute(kSeconds);
+                Execute(kSeconds);
+                UpdateModel(kSeconds);
+                m_bJumps = false;
+            }
+        }
+    };
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(20.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+
+    const std::unique_ptr<snow::RunnerSpec> Spec = MakeRunnerSpec();
+    auto Who = std::make_unique<Walker>();
+    Who->SetRunnerSpec(*Spec);
+    Who->PlaceAt({}, true);
+    Who->Go(3);
+    CHECK(!Who->IsInAir() && Who->GetController().m_Mode == snow::MoveMode::Stand && IsNear(Who->GetPosition(), {}));
+
+    // The stick a little out walks, all the way out runs, in both cases at the speed of the numbers after a moment.
+    Who->SetStick({ 0.0f, 0.0f, 0.5f });
+    Who->Go(30);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Walk && IsNear(tp::K_MATH::GetLength(Who->GetSpeedVector()), 1.0f));
+    Who->SetStick({ 0.0f, 0.0f, 1.0f });
+    Who->Go(30);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Run && IsNear(tp::K_MATH::GetLength(Who->GetSpeedVector()), 6.0f));
+    CHECK(IsNear(Who->GetLastWay().m_Z, 6.0f * kSeconds) && Who->GetPosition().m_Y == 0.0f);
+
+    // It turns to where the stick points, not at once, and walks on in that direction.
+    Who->SetStick({ 1.0f, 0.0f, 0.0f });
+    Who->Go(1);
+    CHECK(Who->GetMatrix().GetColumn(tp::K_MATH::kForwardColumn).m_Z > 0.5f);
+    Who->Go(40);
+    CHECK(Who->GetMatrix().GetColumn(tp::K_MATH::kForwardColumn).m_X > 0.999f && Who->GetLastWay().m_X > 0.09f);
+
+    // Let go, it stands after a moment.
+    Who->SetStick({});
+    Who->Go(20);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Stand && tp::K_MATH::GetLength(Who->GetLastWay()) < 0.001f);
+
+    // A jump goes up, comes down where it began, and can be repeated once in the air, but no more.
+    Who->m_bJumps = true;
+    Who->Go(1);
+    float Highest = 0.0f;
+    int32_t Frames = 0;
+
+    for (; Frames < 120 && (Frames < 5 || Who->IsInAir()); ++Frames)
+    {
+        Who->Go(1);
+        Highest = std::max(Highest, Who->GetPosition().m_Y);
+    }
+
+    // The floor's height comes out of a ray, so it is not exactly the square's.
+    CHECK(Highest > 2.0f && Highest < 3.0f && Frames > 30 && Frames < 60 && std::fabs(Who->GetPosition().m_Y) < 1e-4f);
+    Who->Go(10);
+    Who->m_bJumps = true;
+    Who->Go(25);
+    CHECK(Who->IsInAir());
+    Who->m_bJumps = true;
+    Who->Go(2);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::SecondJump && Who->GetRiseSpeed() > 5.0f);
+    Who->Go(25);
+    Who->m_bJumps = true;
+    Who->Go(2);
+    CHECK(Who->GetController().m_JumpCount == 2 && Who->GetRiseSpeed() < 5.0f);
+
+    // Over the edge it falls.
+    Who->Go(120);
+    Who->SetStick({ 1.0f, 0.0f, 0.0f });
+    Who->Go(150);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Fall && Who->GetPosition().m_Y < -1.0f && Who->GetController().m_bFallsDeep);
+
+    Who.reset();
+    World.RemoveAll();
+    World.Unload(Floor);
 }
 
 int main(void)
@@ -4851,6 +5198,10 @@ int main(void)
     TestScriptTable();
     TestActor();
     TestActorMan();
+    TestActionCommands();
+    TestTurnByCamera();
+    TestPlayerInput();
+    TestPlayerMoves();
     TestSpotLight();
     TestStageEnvironment();
     TestLocalSkyLight();

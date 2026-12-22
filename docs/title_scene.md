@@ -267,13 +267,11 @@ the flower and the swords is inferred.
 **14902, `efG_title_sword01`**, is one emitter without a picture that starts another effect, `efG_title_sword01_c` (inferred: its number is
 at +0xD8). That has five emitters of the petal mesh, whose material glows ten times (measured). They bear one or two petals every 1, 1.5 or
 6 seconds that live 13 to 17 seconds (emitter +0x14, +0x20, +0x2C; the interval is read in 0x1408CFD60, the number in 0x1408D0DE5), so
-about 80 are in the air (computed). Where a petal starts and how it flies is decided by 0x1408D27D0, 8,457 bytes, and 0x1408D48E0,
-3,631 bytes, of which only the beginning was read. **The petals are not built**, and capgras says so when it reaches them.
+about 80 are in the air (computed). How a petal flies: [effects.md](formats/effects.md).
 
-In C++: `src/libtp/eft/ResEfd.*`, `src/libtp/effect_lib/EmtPlayer.*` and `src/game/TitleEffects.*`.
+In C++: `src/libtp/eft/ResEfd.*`, `src/libtp/effect_lib/` and `src/game/SnowEffectMan.*`.
 
 ## 9. Not settled
 
-- How the petals fly.
 - Record type 8's fields from +0x30 on, and the lights' shadow bytes.
 - Whether the player's gamma is 1 when nothing was set (inferred).

@@ -63,6 +63,9 @@ public:
     const Cmf& GetCurrentData(void) const noexcept;
     std::span<const MotionPlayer> GetPlayers(void) const noexcept { return m_Players; }
 
+    /** @brief How fast the current motion goes. Slot 16 of snow::MotionWork, 0x140675D00 (read at its caller). */
+    void SetSpeed(float Speed) noexcept;
+
     /** @brief How much the channel counts, reached within some seconds. Inlined in 0x140675500 (read). */
     void SetWeight(float Weight, float Seconds) noexcept;
     float GetWeight(void) const noexcept { return m_Weight; }

@@ -53,6 +53,11 @@ struct StageSettings
     tp::gx::SsaoSetting m_Ssao;
     tp::gx::SsrSetting m_Reflections;
     StageFogs m_Fogs = {};
+
+    // Of particles. An area could set these too; none says anything else than its stage (measured).
+    float m_ParticleColor[4] = { 1.0f, 1.0f, 1.0f, 1.0f }; // with its brightness
+    float m_ParticleFadeStart = 10000.0f;                  // 0x14006F820
+    float m_ParticleFadeEnd = 50000.0f;
 };
 
 /**

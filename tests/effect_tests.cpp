@@ -1,0 +1,536 @@
+/**
+ * @brief Checks of the effects (tp::effect_lib) that need no game files: the numbers they draw, their curves, and a small file of our own
+ * whose particles go where a sheet of paper says. Ours. A failed check prints its line; the exit code is the number of failures.
+ */
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <limits>
+#include <memory>
+#include <vector>
+
+#include "libtp/effect_lib/CEffectMan.h"
+#include "libtp/effect_lib/EffectCurve.h"
+#include "libtp/effect_lib/EffectRandom.h"
+#include "libtp/effect_lib/SimplexNoise.h"
+#include "libtp/eft/ResEfd.h"
+#include "libtp/res/Kpk.h"
+
+using namespace tp;
+using effect_lib::CEffect;
+using effect_lib::CEffectMan;
+using effect_lib::CParticleStatus;
+using effect_lib::CurvePlace;
+using effect_lib::EffectDrawLists;
+using effect_lib::EffectVertex;
+using eft::EffectRecord;
+using eft::EmitterRecord;
+using eft::ParticleRecord;
+
+static int32_t s_Failures = 0;
+
+#define CHECK(Condition) Check((Condition), #Condition, __LINE__)
+
+static void Check(bool Passed, const char* Condition, int32_t Line)
+{
+    if (!Passed)
+    {
+        printf("line %d: %s\n", Line, Condition);
+        ++s_Failures;
+    }
+}
+
+static bool IsNear(float Left, float Right, float Tolerance = 1e-4f)
+{
+    return std::fabs(Left - Right) <= Tolerance;
+}
+
+/** @brief The records of a file with one effect, one emitter and one particle, all of which mean "nothing special". */
+struct SmallFile
+{
+    static constexpr uint32_t kPartCount = 8;
+
+    EffectRecord m_Effect = {};
+    EmitterRecord m_Emitter = {};
+    ParticleRecord m_Particle = {};
+    std::vector<eft::CurveRecord> m_Curves;
+
+    SmallFile(void)
+    {
+        std::fill(std::begin(m_Effect.m_Emitters), std::end(m_Effect.m_Emitters), -1);
+        m_Effect.m_Emitters[0] = 0;
+        m_Effect.m_Length = 100.0f;
+        m_Effect.m_bLoops = 1;
+
+        m_Emitter.m_Life = 100.0f;
+        m_Emitter.m_Count = 1;
+        m_Emitter.m_MaxCount = 32;
+        m_Emitter.m_Width = 1.0f;
+        m_Emitter.m_Height = 2.0f;
+        m_Emitter.m_EmitterFacing = -1;
+
+        // Every number of a curve, a table or an animation is -1 for none.
+        for (int32_t* Number = &m_Emitter.m_CountCurve; Number <= &m_Emitter.m_BirthAnimation; ++Number)
+        {
+            *Number = -1;
+        }
+
+        m_Emitter.m_Textures[0] = 0;
+        m_Emitter.m_FacingCurve = -1;
+        m_Emitter.m_TakenOpacityCurve = -1;
+
+        m_Particle.m_Blend = ParticleRecord::Blend_Alpha;
+        m_Particle.m_DepthTest = ParticleRecord::DepthTest_InFront;
+        m_Particle.m_Color = { 0.5f, 0.25f, 1.0f, 1.0f };
+        std::fill(std::begin(m_Particle.m_ChildEffects), std::end(m_Particle.m_ChildEffects), -1);
+        m_Particle.m_Colors = -1;
+        m_Particle.m_OpacityCurve = -1;
+        m_Particle.m_BrightnessCurve = -1;
+        std::fill(std::begin(m_Particle.m_SizeCurves), std::end(m_Particle.m_SizeCurves), -1);
+        std::fill(std::begin(m_Particle.m_SpeedCurves), std::end(m_Particle.m_SpeedCurves), ParticleRecord::kNoSpeedCurves);
+        m_Particle.m_TurningCurve = -1;
+        m_Particle.m_TurbulenceCurve = -1;
+    }
+
+    /** @brief The bytes of the .efd: a KPK whose tables begin with "CTFd". */
+    std::vector<uint8_t> Write(void) const
+    {
+        static constexpr char kEffectName[32] = "small";
+        static constexpr char kTextureName[64] = "dot";
+        const uint32_t One = 1;
+
+        std::vector<uint8_t> Parts[kPartCount];
+        AddTable(Parts[0], &m_Effect, 1);
+        AddTable(Parts[1], &m_Emitter, 1);
+        AddTable(Parts[2], &m_Particle, 1);
+        AddTable(Parts[3], m_Curves.data(), static_cast<uint32_t>(m_Curves.size()));
+        Add(Parts[5], &One, sizeof(One));
+        Add(Parts[5], kTextureName, sizeof(kTextureName));
+        Add(Parts[7], &One, sizeof(One));
+        Add(Parts[7], kEffectName, sizeof(kEffectName));
+
+        const res::KpkHeader Header = { { 'K', 'P' }, res::KpkHeader::kNarrow, 0x7F, kPartCount, 137 };
+        uint32_t Tables[2 * kPartCount + 1] = {}; // places, sizes, and the length of a name
+        uint32_t End = sizeof(Header) + sizeof(Tables);
+
+        for (uint32_t Index = 0; Index < kPartCount; ++Index)
+        {
+            Tables[Index] = Parts[Index].empty() ? 0 : End;
+            Tables[kPartCount + Index] = static_cast<uint32_t>(Parts[Index].size());
+            End += static_cast<uint32_t>(Parts[Index].size());
+        }
+
+        std::vector<uint8_t> File;
+        Add(File, &Header, sizeof(Header));
+        Add(File, Tables, sizeof(Tables));
+
+        for (const std::vector<uint8_t>& Part : Parts)
+        {
+            Add(File, Part.data(), Part.size());
+        }
+
+        return File;
+    }
+
+private:
+    static void Add(std::vector<uint8_t>& Target, const void* Source, size_t Size)
+    {
+        const auto* const First = static_cast<const uint8_t*>(Source);
+        Target.insert(Target.end(), First, First + Size);
+    }
+
+    template <typename Record>
+    static void AddTable(std::vector<uint8_t>& Target, const Record* Records, uint32_t Count)
+    {
+        const eft::EffectTableHeader Header = { { 'C', 'T', 'F', 'd' }, 0, Count, 0 };
+        Add(Target, &Header, sizeof(Header));
+        Add(Target, Records, Count * sizeof(Record));
+    }
+};
+
+/** @brief An effect of a SmallFile at work. */
+class Stage
+{
+public:
+    explicit Stage(const SmallFile& Source, const K_MATH::CMatrix& Place = {}) : m_Bytes(Source.Write())
+    {
+        m_File.SetHeader(fnd::HashTextPtr("small.efd"), m_Bytes);
+        m_File.Init();
+        LookFrom({ 0.0f, 0.0f, 10.0f });
+        m_Handle = m_Manager.Create(m_File, 0, Place);
+    }
+
+    /** @brief The camera looks along -z. */
+    void LookFrom(const K_MATH::CVector& Place)
+    {
+        K_MATH::CMatrix View;
+        View.SetColumn(K_MATH::kTranslationColumn, Place * -1.0f);
+        m_Manager.SetCamera(View, K_MATH::MakeProjection(1.0f, 1.0f, 0.1f, 1000.0f), 0.1f);
+    }
+
+    /** @brief The first frame passes no time. */
+    void Run(int32_t Frames, float Seconds)
+    {
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            m_Manager.Update(Seconds);
+        }
+    }
+
+    CEffect* GetEffect(void) { return m_Manager.Find(m_Handle); }
+
+    std::vector<CParticleStatus> GetParticles(void)
+    {
+        std::vector<CParticleStatus> Result;
+
+        if (GetEffect() != nullptr)
+        {
+            GetEffect()->GetParts()[0]->ForEach([&Result](const CParticleStatus& Particle) { Result.push_back(Particle); });
+        }
+
+        return Result;
+    }
+
+    const EffectDrawLists& Draw(void)
+    {
+        m_Lists.Clear();
+        m_Manager.Draw(m_Lists);
+
+        return m_Lists;
+    }
+
+    CEffectMan& GetManager(void) { return m_Manager; }
+    const eft::ResEfd& GetFile(void) const { return m_File; }
+
+private:
+    std::vector<uint8_t> m_Bytes;
+    eft::ResEfd m_File;
+    CEffectMan m_Manager;
+    effect_lib::CEffectHandle m_Handle;
+    EffectDrawLists m_Lists;
+};
+
+/** @brief The first numbers of Microsoft's rand() after srand(1), which are known everywhere. */
+static void TestRandom(void)
+{
+    effect_lib::EffectRandom Random(1);
+    static constexpr uint32_t kExpected[] = { 41, 18467, 6334, 26500, 19169, 15724, 11478, 29358 };
+
+    for (const uint32_t Number : kExpected)
+    {
+        CHECK(Random.Draw() == Number);
+    }
+
+    for (int32_t Index = 0; Index < 1000; ++Index)
+    {
+        const float Number = Random.DrawAround(2.0f);
+        CHECK(Number >= -2.0f && Number <= 2.0f);
+    }
+}
+
+static void TestCurve(void)
+{
+    eft::CurveRecord Samples = {};
+
+    for (uint32_t Index = 0; Index < eft::CurveRecord::kSampleCount; ++Index)
+    {
+        Samples.m_Values[Index] = static_cast<float>(Index * Index);
+    }
+
+    CHECK(Evaluate(Samples, CurvePlace::Make(0.0f)) == 0.0f && Evaluate(Samples, CurvePlace::Make(3.0f)) == 9.0f);
+    CHECK(IsNear(Evaluate(Samples, CurvePlace::Make(3.5f)), 12.5f) && Evaluate(Samples, CurvePlace::Make(31.0f)) == 961.0f);
+    CHECK(Evaluate(Samples, CurvePlace::Make(200.0f)) == 961.0f && Evaluate(Samples, CurvePlace::Make(-4.0f)) == 0.0f);
+    CHECK(Evaluate(Samples, CurvePlace::Make(std::numeric_limits<float>::quiet_NaN())) == 0.0f);
+
+    // Pairs of time and value: 0 at the start, 10 in the middle, 0 at the end.
+    eft::CurveRecord Keys = { 3, { 0.0f, 0.0f, 0.5f, 10.0f, 1.0f, 0.0f } };
+    CHECK(IsNear(Evaluate(Keys, CurvePlace::Make(7.75f)), 5.0f) && IsNear(Evaluate(Keys, CurvePlace::Make(15.5f)), 10.0f));
+}
+
+/** @brief What every simplex noise has: nothing at the corners of its grid, and never more than 1. */
+static void TestNoise(void)
+{
+    CHECK(IsNear(effect_lib::GetSimplexNoise(0.0f, 0.0f, 0.0f, 0.0f), 0.0f));
+
+    effect_lib::EffectRandom Random(5);
+    float Largest = 0.0f;
+
+    for (int32_t Index = 0; Index < 20000; ++Index)
+    {
+        const float X = Random.DrawAround(50.0f);
+        const float Y = Random.DrawAround(50.0f);
+        const float Z = Random.DrawAround(50.0f);
+        const float W = Random.DrawAround(50.0f);
+        const float Value = effect_lib::GetSimplexNoise(X, Y, Z, W);
+        Largest = std::max(Largest, std::fabs(Value));
+
+        CHECK(IsNear(Value, effect_lib::GetSimplexNoise(X + 1e-4f, Y, Z, W), 1e-2f));
+    }
+
+    CHECK(Largest > 0.5f && Largest <= 1.0f);
+}
+
+/** @brief The speed and the acceleration of the record, without a random part: s = v t + a t t. */
+static void TestFlight(void)
+{
+    SmallFile File;
+    File.m_Emitter.m_Speed = 3.0f; // along z
+    File.m_Emitter.m_Acceleration = { 0.0f, -2.0f, 0.0f, 0.0f };
+    File.m_Emitter.m_Middle = { 1.0f, 2.0f, 3.0f, 0.0f };
+
+    Stage Test(File);
+    Test.Run(1, 0.1f);
+    std::vector<CParticleStatus> Particles = Test.GetParticles();
+    CHECK(Particles.size() == 1);
+
+    if (Particles.size() != 1)
+    {
+        return;
+    }
+
+    CHECK(Particles[0].m_Age == 0.0f && IsNear(Particles[0].m_Transform.m_Rows[2][3], 3.0f));
+
+    // The speed of a frame is that at its end, so the way is a sum: 0.1 * 2 * (0.1 + 0.2 + ... + 1.0).
+    Test.Run(10, 0.1f);
+    Particles = Test.GetParticles();
+    CHECK(IsNear(Particles[0].m_Age, 1.0f) && IsNear(Particles[0].m_Transform.m_Rows[0][3], 1.0f));
+    CHECK(IsNear(Particles[0].m_Transform.m_Rows[1][3], 2.0f - 1.1f) && IsNear(Particles[0].m_Transform.m_Rows[2][3], 6.0f));
+}
+
+static void TestBirths(void)
+{
+    SmallFile File;
+    File.m_Emitter.m_Count = 2;
+    File.m_Emitter.m_Interval = 0.25f;
+    File.m_Emitter.m_Life = 0.9f;
+    File.m_Emitter.m_MaxCount = 7;
+
+    // Two at the start and two more every quarter of a second, until there are seven; the first go after 0.9 seconds.
+    Stage Test(File);
+    Test.Run(1, 0.05f);
+    CHECK(Test.GetParticles().size() == 2);
+    Test.Run(7, 0.05f);
+    CHECK(Test.GetParticles().size() == 4);
+    Test.Run(9, 0.05f);
+    CHECK(Test.GetParticles().size() == 7);
+    Test.Run(3, 0.05f);
+    CHECK(Test.GetParticles().size() == 5);
+
+    // A stopped effect bears no more; without a time to fade it is gone at once.
+    Test.GetEffect()->Stop(false);
+    Test.Run(1, 0.05f);
+    CHECK(Test.GetEffect() != nullptr && Test.GetEffect()->IsFinished());
+    Test.Run(4, 0.05f);
+    CHECK(Test.GetEffect() == nullptr && Test.GetManager().GetCount() == 0);
+    CHECK(Test.GetManager().Find(Test.GetManager().Create(Test.GetFile(), 1, {})) == nullptr);
+}
+
+/** @brief The same seed gives the same, another one something else. */
+static void TestSeeds(void)
+{
+    SmallFile File;
+    File.m_Emitter.m_Count = 8;
+    File.m_Emitter.m_OuterRadius = 1.0f;
+    File.m_Emitter.m_Extent = { 1.0f, 1.0f, 1.0f, 0.0f };
+    File.m_Emitter.m_VolumeAngles = { -3.0f, 3.0f, -3.0f, 3.0f };
+
+    Stage First(File);
+    Stage Second(File);
+    First.Run(1, 0.1f);
+    Second.Run(1, 0.1f);
+    const std::vector<CParticleStatus> Particles = First.GetParticles();
+    const std::vector<CParticleStatus> Others = Second.GetParticles();
+    CHECK(Particles.size() == 8 && Others.size() == 8);
+
+    for (size_t Index = 0; Index < std::min(Particles.size(), Others.size()); ++Index)
+    {
+        const effect_lib::Vector4 Place = effect_lib::GetTranslation(Particles[Index].m_Transform);
+        CHECK(memcmp(&Particles[Index].m_Transform, &Others[Index].m_Transform, sizeof(K_MATH::CMatrix)) == 0);
+        CHECK(effect_lib::GetLength(Place) <= 1.0001f);
+        CHECK(Index == 0 || Place.m_X != effect_lib::GetTranslation(Particles[Index - 1].m_Transform).m_X);
+    }
+}
+
+/** @brief A sprite seen from the side of the camera: its corners, its colour, its part of the texture. */
+static void TestSprite(void)
+{
+    SmallFile File;
+    File.m_Particle.m_Shader = static_cast<uint32_t>(effect_lib::EffectShader::Soft);
+    File.m_Particle.m_TextureWidth = 0.25f;
+    File.m_Particle.m_TextureHeight = 0.5f;
+    File.m_Particle.m_StepU = 0.25f;
+    File.m_Particle.m_StepTime = 1.0f;
+
+    K_MATH::CMatrix Place;
+    Place.SetColumn(K_MATH::kTranslationColumn, { 5.0f, 0.0f, 0.0f });
+    Stage Test(File, Place);
+    Test.LookFrom({ 5.0f, 0.0f, 10.0f });
+    Test.GetManager().SetSceneColor({ 2.0f, 2.0f, 2.0f, 1.0f });
+    Test.Run(1, 0.1f);
+
+    const effect_lib::EffectDrawList& Blended = Test.Draw().m_Blended;
+    CHECK(Blended.GetRuns().size() == 1 && Blended.GetVertices().size() == 4 && Test.Draw().m_Distortion.GetRuns().empty());
+
+    if (Blended.GetVertices().size() != 4)
+    {
+        return;
+    }
+
+    const EffectVertex& LeftBelow = Blended.GetVertices()[0];
+    const EffectVertex& RightAbove = Blended.GetVertices()[3];
+    CHECK(IsNear(LeftBelow.m_Position.m_X, 4.0f) && IsNear(LeftBelow.m_Position.m_Y, -2.0f) && IsNear(LeftBelow.m_Position.m_Z, 0.0f));
+    CHECK(IsNear(RightAbove.m_Position.m_X, 6.0f) && IsNear(RightAbove.m_Position.m_Y, 2.0f));
+    CHECK(IsNear(LeftBelow.m_Texture[0], 0.0f) && IsNear(LeftBelow.m_Texture[1], 0.5f) && IsNear(RightAbove.m_Texture[0], 0.25f));
+    CHECK(IsNear(RightAbove.m_Texture[1], 0.0f) && IsNear(LeftBelow.m_Color.m_X, 1.0f) && IsNear(LeftBelow.m_Color.m_Z, 2.0f));
+    CHECK(Blended.GetRuns()[0].m_Kind.m_Texture == 0 && Blended.GetRuns()[0].m_QuadCount == 1);
+
+    // After five seconds it shows the second picture of the second row.
+    Test.Run(50, 0.1f);
+    const EffectVertex& Later = Test.Draw().m_Blended.GetVertices()[0];
+    CHECK(IsNear(Later.m_Texture[0], 0.25f, 1e-3f) && IsNear(Later.m_Texture[1], 1.0f));
+}
+
+/** @brief What is not in the picture is not drawn, if the effect says so; and it goes from far to near. */
+static void TestOrder(void)
+{
+    SmallFile File;
+    File.m_Effect.m_OutOfView = EffectRecord::Unseen_NotDrawn;
+    File.m_Effect.m_Radius = 1.0f;
+    File.m_Emitter.m_Count = 12;
+    File.m_Emitter.m_OuterRadius = 4.0f;
+    File.m_Emitter.m_Extent = { 1.0f, 1.0f, 1.0f, 0.0f };
+    File.m_Emitter.m_VolumeAngles = { -3.0f, 3.0f, -3.0f, 3.0f };
+    File.m_Emitter.m_SortCount = 100;
+
+    Stage Test(File);
+    Test.Run(1, 0.1f);
+    const std::span<const EffectVertex> Vertices = Test.Draw().m_Blended.GetVertices();
+    CHECK(Vertices.size() == 48);
+
+    const auto GetDistance = [](const EffectVertex& Vertex)
+    { return effect_lib::GetLength(Vertex.m_Middle - effect_lib::Vector4{ 0.0f, 0.0f, 10.0f, 1.0f }); };
+
+    for (size_t Index = 4; Index < Vertices.size(); Index += 4)
+    {
+        CHECK(GetDistance(Vertices[Index]) <= GetDistance(Vertices[Index - 4]));
+    }
+
+    // Only the first three are put in order: the three farthest.
+    float Third = GetDistance(Vertices[8]);
+    File.m_Emitter.m_SortCount = 3;
+    Stage Partly(File);
+    Partly.Run(1, 0.1f);
+    CHECK(Partly.Draw().m_Blended.GetVertices().size() == 48 && GetDistance(Partly.Draw().m_Blended.GetVertices()[8]) == Third);
+
+    Test.LookFrom({ 0.0f, 0.0f, -10.0f });
+    CHECK(Test.Draw().m_Blended.GetVertices().empty());
+    Test.LookFrom({ 12.0f, 0.0f, 10.0f });
+    CHECK(Test.Draw().m_Blended.GetVertices().empty());
+
+    File.m_Effect.m_FarAway = EffectRecord::Unseen_NotDrawn;
+    File.m_Effect.m_SquaredDistance = 81.0f;
+    Stage Far(File);
+    Far.Run(1, 0.1f);
+    CHECK(Far.Draw().m_Blended.GetVertices().empty());
+    Far.LookFrom({ 0.0f, 0.0f, 8.0f });
+    CHECK(!Far.Draw().m_Blended.GetVertices().empty());
+}
+
+/** @brief A particle starts an effect after a quarter of a second, here the same one again, whose particle does the same. */
+static void TestChildren(void)
+{
+    SmallFile File;
+    File.m_Emitter.m_Speed = 1.0f;
+    File.m_Particle.m_ChildEffects[0] = 0;
+    File.m_Particle.m_ChildDelays[0] = 0.25f;
+
+    Stage Test(File);
+    Test.Run(3, 0.1f);
+    CHECK(Test.GetManager().GetCount() == 1);
+    Test.Run(1, 0.1f);
+    CHECK(Test.GetManager().GetCount() == 2);
+    Test.Run(3, 0.1f);
+    CHECK(Test.GetManager().GetCount() == 3);
+
+    // It starts where the particle is by then, 0.3 metres along z.
+    std::vector<float> Places;
+    Test.GetManager().ForEach([&Places](const CEffect& Effect) { Places.push_back(Effect.GetTransform().m_Rows[2][3]); });
+    CHECK(Places.size() == 3 && IsNear(Places[0], 0.0f) && IsNear(Places[1], 0.3f) && IsNear(Places[2], 0.6f));
+}
+
+static void TestModel(void)
+{
+    SmallFile File;
+    File.m_Particle.m_Kind = ParticleRecord::Kind_Model;
+    File.m_Particle.m_Facing = ParticleRecord::Facing_Space;
+    File.m_Particle.m_Size[0] = 2.0f;
+    File.m_Particle.m_Size[1] = 3.0f;
+    File.m_Particle.m_Size[2] = 4.0f;
+    File.m_Emitter.m_Middle = { 1.0f, 0.0f, 0.0f, 0.0f };
+    strcpy_s(File.m_Particle.m_MeshName, "msh_cube");
+
+    Stage Test(File);
+    Test.Run(1, 0.1f);
+    const EffectDrawLists& Lists = Test.Draw();
+    CHECK(Lists.m_Models.size() == 1 && Lists.m_Blended.GetVertices().empty());
+
+    if (Lists.m_Models.size() == 1)
+    {
+        const float(&Rows)[4][4] = Lists.m_Models[0].m_World.m_Rows;
+        CHECK(strcmp(Lists.m_Models[0].m_MeshName, "msh_cube") == 0 && Rows[0][3] == 1.0f);
+        CHECK(IsNear(Rows[0][0], 2.0f) && IsNear(Rows[1][1], 3.0f) && IsNear(Rows[2][2], 4.0f) && IsNear(Rows[0][1], 0.0f));
+    }
+}
+
+/** @brief A lamp that takes a second to get bright and is gone after two. */
+static void TestLight(void)
+{
+    SmallFile File;
+    File.m_Effect.m_bLights = 1;
+    File.m_Emitter.m_Middle = { 0.0f, 1.0f, 0.0f, 0.0f };
+    File.m_Emitter.m_LightLength = 2.0f;
+    File.m_Emitter.m_LightIntensity = 10.0f;
+    File.m_Emitter.m_LightRange = 3.0f;
+    File.m_Emitter.m_LightFadeIn = 1.0f;
+    File.m_Emitter.m_LightColors = -1;
+    File.m_Emitter.m_LightIntensityCurve = -1;
+    File.m_Emitter.m_LightRangeCurve = -1;
+
+    Stage Test(File);
+    Test.GetEffect()->SetScale({ 2.0f, 2.0f, 2.0f, 2.0f });
+    Test.Run(6, 0.1f);
+    const std::vector<effect_lib::EffectLight> Lights = Test.Draw().m_Lights;
+    CHECK(Lights.size() == 1);
+
+    if (Lights.size() == 1)
+    {
+        CHECK(IsNear(Lights[0].m_Intensity, 5.0f) && IsNear(Lights[0].m_Range, 6.0f) && IsNear(Lights[0].m_Position.m_Y, 2.0f));
+        CHECK(Lights[0].m_Color.m_X == 1.0f);
+    }
+
+    Test.Run(10, 0.1f);
+    CHECK(Test.Draw().m_Lights.size() == 1 && IsNear(Test.Draw().m_Lights[0].m_Intensity, 10.0f));
+    Test.Run(8, 0.1f);
+    CHECK(Test.Draw().m_Lights.empty());
+}
+
+int main(void)
+{
+    TestRandom();
+    TestCurve();
+    TestNoise();
+    TestFlight();
+    TestBirths();
+    TestSeeds();
+    TestSprite();
+    TestOrder();
+    TestChildren();
+    TestModel();
+    TestLight();
+
+    printf("effect_tests: %d failures\n", s_Failures);
+
+    return s_Failures;
+}

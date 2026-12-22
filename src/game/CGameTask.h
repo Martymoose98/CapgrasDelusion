@@ -5,6 +5,7 @@
 #include <string>
 
 #include "game/CTask.h"
+#include "game/PlayerInput.h"
 
 /**
  * @brief The Cavia game itself: brings a map, lets it run and lets go of it when a script asks for another. One map at a time; what lies
@@ -55,6 +56,9 @@ public:
     /** @brief The map that is there or on its way; empty for none. 0x14435AE60. */
     const char* GetMapName(void) const noexcept { return m_MapName.c_str(); }
 
+    /** @brief What the player's hands ask for in the next frame. Retail asks the devices itself (0x14443E400). */
+    void SetPlayerInput(const PlayerInput& Input) noexcept { m_PlayerInput = Input; }
+
     Step GetStep(void) const noexcept { return m_Step; }
     bool IsMapRunning(void) const noexcept { return m_Step == Step::MapLeft; }
 
@@ -64,12 +68,14 @@ public:
 private:
     void BeginMap(void);
     void PlacePlayer(void);
+    void UpdateCamera(float DeltaSeconds);
     void ReleaseMap(void);
 
     Step m_Step = Step::Start;      // +0x58
     std::string m_MapName;
     std::string m_NextMapName;
     std::optional<int32_t> m_Entrance; // 0x144374A44
+    PlayerInput m_PlayerInput;
     bool m_bIsEndRequested = false; // +0x6C
     bool m_bHasFailed = false;
 };

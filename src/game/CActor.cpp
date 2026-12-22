@@ -9,8 +9,17 @@ using tp::K_MATH::CMatrix;
 using tp::K_MATH::CVector;
 
 static constexpr CVector kNowhere = {};
+static constexpr float kGap = 0.01f; // metres between an actor and what it has touched: 0x140D4F030
 
 static bool IsZero(const CVector& Vector) noexcept { return Vector.m_X == 0.0f && Vector.m_Y == 0.0f && Vector.m_Z == 0.0f; }
+
+/** @brief The number that a level gives to water and to falls: not 0, which is none, nor the last one. */
+static bool IsDeadly(const CollisionHit& Hit) noexcept
+{
+    static constexpr int32_t kNone = 0xFF;
+
+    return Hit.m_bHit && Hit.m_Number != 0 && Hit.m_Number != kNone;
+}
 
 CActor::HandleMan& CActor::GetHandles(void)
 {
@@ -44,12 +53,351 @@ void CActor::ExecuteFirst(float Seconds)
     }
 }
 
-void CActor::CollideWithLevel(void)
+CVector CActor::GetWaist(void) const noexcept { return tp::K_MATH::Transform(m_Matrix, m_WaistOffset); }
+
+CVector CActor::GetShin(void) const noexcept
 {
-    if (m_bHasWay)
+    static constexpr CVector kShin = { 0.0f, 0.25f, 0.0f };
+
+    return GetPosition() + kShin;
+}
+
+float CActor::GetDeadlyFall(void) const noexcept
+{
+    static constexpr float kDeadlyFall = 20.0f;
+
+    return kDeadlyFall;
+}
+
+bool CActor::LooksForWalls(uint32_t Frame) const noexcept
+{
+    static constexpr uint32_t kEveryEighth = 7;
+
+    return m_WallFrames > 0 || ((Frame ^ m_Number) & kEveryEighth) == 0;
+}
+
+void CActor::OnDeadlyGround(const CollisionHit& /*Ground*/)
+{
+    capgras::NotBuilt(0x1400E36B0, "the splash of whoever falls into water");
+    OnDeadlyFall();
+}
+
+bool CActor::PushOverGround(CVector& Center, const CollisionHit& Wall, float Distance) noexcept
+{
+    static constexpr float kNearlyLevel = 0.999f;
+
+    const float Height = Center.m_Y - Wall.m_Point.m_Y;
+    const float Squared = Distance * Distance - Height * Height;
+
+    if (std::fabs(Wall.m_Normal.m_Y) > kNearlyLevel || Squared < 0.0f)
     {
-        capgras::NotBuilt(0x1400DC360, "the way of an actor against the level; it goes through walls");
+        return false;
     }
+
+    const CVector From = Center - Wall.m_Point;
+    CVector Out = tp::K_MATH::GetDirection({ From.m_X, 0.0f, From.m_Z });
+
+    if (tp::K_MATH::DotProduct(Out, Wall.m_Normal) < 0.0f)
+    {
+        Out = Out * -1.0f;
+    }
+
+    Center = Out * std::sqrt(Squared) + Wall.m_Point + CVector{ 0.0f, Height, 0.0f };
+
+    return true;
+}
+
+void CActor::Touch(const CollisionHit& Hit, Touched& Told)
+{
+    const bool IsFloor = Hit.m_Group == static_cast<int32_t>(CollisionGroup::Floor);
+    bool& IsTold = IsFloor ? Told.m_bFloor : Told.m_bWall;
+
+    if (IsTold || (!IsFloor && PassesWalls()))
+    {
+        return;
+    }
+
+    IsTold = true;
+
+    if (IsFloor)
+    {
+        OnLanding(Hit);
+    }
+    else
+    {
+        OnWall(Hit);
+    }
+}
+
+/** @brief A ray from the waist, then one from the shin. How long the way is between the two. */
+float CActor::StopAtLevel(Touched& Told)
+{
+    CollisionWorld& World = CollisionWorld::GetInstance();
+
+    if (const float Length = tp::K_MATH::GetLength(m_Way); Length > 0.0f)
+    {
+        const CVector Direction = tp::K_MATH::GetDirection(m_Way);
+        const CVector Waist = GetWaist();
+
+        if (const CollisionHit Hit = World.CheckRay(Waist, Direction, Length, GetWallGroups()); Hit.m_bHit)
+        {
+            const bool IsFloor = Hit.m_Group == static_cast<int32_t>(CollisionGroup::Floor);
+            CVector Next = Waist + m_Way;
+
+            if (IsFloor)
+            {
+                Next = Hit.m_Point;
+            }
+            else if (!PassesWalls())
+            {
+                Next = Hit.m_Point - Direction * (GetRadius() + kGap);
+            }
+
+            Touch(Hit, Told);
+            SetWay(Next - Waist);
+        }
+    }
+
+    const float Length = tp::K_MATH::GetLength(m_Way);
+
+    if (Length > 0.0f)
+    {
+        const CollisionHit Hit = World.CheckRay(GetShin(), tp::K_MATH::GetDirection(m_Way), Length, GetWallGroups());
+
+        if (Hit.m_bHit)
+        {
+            m_bHasWay = m_Way.m_Y < 0.0f || IsClimbing_maybe() || IsFlying_maybe();
+            m_Way = m_bHasWay ? CVector{ 0.0f, m_Way.m_Y, 0.0f } : kNowhere;
+            Touch(Hit, Told);
+        }
+    }
+
+    return Length;
+}
+
+/** @brief Out of the walls round it, twice at most, sideways only. How long the way is then. */
+float CActor::LeaveWalls(Touched& Told, float Length)
+{
+    static constexpr int32_t kPushes = 2;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    const float Radius = GetRadius();
+    const CVector Waist = GetWaist();
+    CVector Next = Waist + m_Way;
+    bool IsAtWall = false;
+    m_WallFrames = std::max(m_WallFrames - 1, 0);
+
+    for (int32_t Push = 0; Push < kPushes; ++Push)
+    {
+        const CollisionHit Hit = World.CheckSphere(Next, Radius, GetCeilingGroups());
+
+        if (!Hit.m_bHit)
+        {
+            break;
+        }
+
+        if (!PushOverGround(Next, Hit, Radius + kGap))
+        {
+            Next = Waist;
+        }
+
+        SetWay(Next - Waist);
+
+        if (!Told.m_bWall)
+        {
+            Told.m_bWall = true;
+            OnWall(Hit);
+        }
+
+        IsAtWall = true;
+        m_WallFrames = kFramesAtWall;
+    }
+
+    if (!IsAtWall)
+    {
+        return Length;
+    }
+
+    // Not through the next wall.
+    const float Pushed = tp::K_MATH::GetLength(m_Way);
+    const CVector Direction = Pushed > 0.0f ? tp::K_MATH::GetDirection(m_Way) : kNowhere;
+
+    if (const CollisionHit Hit = World.CheckRay(GetShin(), Direction, Pushed, GetCeilingGroups()); Hit.m_bHit)
+    {
+        m_Way = kNowhere;
+        m_bHasWay = false;
+
+        if (!Told.m_bWall)
+        {
+            Told.m_bWall = true;
+            OnWall(Hit);
+        }
+    }
+
+    return Pushed;
+}
+
+void CActor::FindFloor(Touched& Told, float Seconds)
+{
+    static constexpr float kOverWaist = 0.1f;
+    static constexpr float kLeastAbove = 0.4f;
+    static constexpr float kDepth = 2.5f;
+    static constexpr float kDepthOfKind20 = 1.0f;
+    static constexpr float kNoFloor = 10.0f;     // on top of the depth
+    static constexpr float kSnap = 0.05f;        // metres in a sixtieth of a second
+    static constexpr float kSnapToFloor = 0.25f; // for who is kept on it
+    static constexpr float kFramesPerSecond = 60.0f;
+    static constexpr float kRises = 0.05f; // metres a second
+    static constexpr float kGoesUp = 1e-5f;
+    static constexpr float kHeldDown = -0.0156000005f; // 0x140AD78C0, not the nearest number to -0.0156
+    static constexpr float kLeastFall = 0.001f;
+    static constexpr float kFallsForever = 2.0f; // times the deadly fall, without a floor in sight
+
+    const CVector From = GetPosition();
+    const CVector To = From + m_Way;
+    const float WayUp = m_Way.m_Y;
+    const float OverFeet = std::max(m_WaistOffset.m_Y + GetRadius() + kOverWaist, kLeastAbove);
+    const float Above = std::max(From.m_Y - To.m_Y + OverFeet, OverFeet);
+    const float Depth = (GetKind() & Kind_Unknown20) != 0 ? kDepthOfKind20 : kDepth;
+    const CollisionHit Below = CollisionWorld::GetInstance().CheckFloor(To, Above, Above + Depth);
+
+    if (!Below.m_bHit)
+    {
+        m_FloorDistance = Depth + kNoFloor;
+
+        if (-WayUp <= kLeastFall || !IsFalling_maybe())
+        {
+            m_FallenWay = 0.0f;
+
+            return;
+        }
+
+        m_FallenWay -= WayUp;
+
+        if (CanFallToDeath_maybe() && m_FallenWay > GetDeadlyFall() * kFallsForever)
+        {
+            OnDeadlyFall();
+        }
+
+        return;
+    }
+
+    const float Rise = std::max(m_RiseSpeed, m_OtherRiseSpeed_maybe);
+    float Snap = !IsInAir() && Rise <= kGap && KeepsToFloor() ? kSnapToFloor : kSnap;
+    Snap *= Seconds * kFramesPerSecond;
+
+    if (IsFlying_maybe() || (Rise > kRises && WayUp > 0.0f))
+    {
+        Snap = 0.0f;
+    }
+
+    m_FloorPoint = Below.m_Point;
+    m_FloorNormal = Below.m_Normal;
+
+    if (Below.m_Point.m_Y < To.m_Y - Snap)
+    {
+        m_FloorDistance = std::max(kGap, To.m_Y - Below.m_Point.m_Y);
+
+        return;
+    }
+
+    SetWay(Below.m_Point - From);
+    m_Floor = Below;
+
+    if (WayUp <= kGoesUp && CanFallToDeath_maybe() && m_FallenWay > GetDeadlyFall())
+    {
+        OnDeadlyFall();
+    }
+
+    if (m_FloorDistance != 0.0f || LandsAlways())
+    {
+        OnLanding(Below);
+        m_FloorDistance = 0.0f;
+    }
+
+    if (Find({ Below.m_Owner.m_Index, Below.m_Owner.m_Serial }) == nullptr && IsDeadly(Below) && CanFallToDeath_maybe())
+    {
+        OnDeadlyGround(Below);
+    }
+
+    m_RiseSpeed = std::max(m_RiseSpeed, kHeldDown);
+    Told.m_bFloor = true;
+    m_FallenWay = 0.0f;
+}
+
+/** @brief Water, and falls that kill: on the way, or for who is in the air just above. */
+void CActor::FindDeadlyGround(void)
+{
+    static constexpr CVector kOver = { 0.0f, 1.0f, 0.0f };
+
+    if ((GetKind() & Kind_Unknown20) != 0 || !CanFallToDeath_maybe())
+    {
+        return;
+    }
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    const uint32_t Trigger = ToMask(CollisionGroup::Trigger);
+    const CVector From = GetPosition();
+    const CVector To = From + m_Way;
+    CollisionHit Hit = World.CheckLine(From, To, Trigger);
+
+    if (!IsDeadly(Hit) && IsInAir())
+    {
+        Hit = World.CheckLine(To + kOver, To, Trigger);
+    }
+
+    if (IsDeadly(Hit))
+    {
+        OnDeadlyGround(Hit);
+    }
+}
+
+bool CActor::CollideWithLevel(float Seconds, uint32_t Frame)
+{
+    static constexpr float kPartOfRadius = 0.5f;
+
+    if (!m_bHasWay || !CollidesWithLevel())
+    {
+        return false;
+    }
+
+    Touched Told;
+    float Length = StopAtLevel(Told);
+
+    if (!PassesWalls() && GetRadius() > 0.0f && (LooksForWalls(Frame) || Told.m_bWall || Told.m_bFloor))
+    {
+        Length = LeaveWalls(Told, Length);
+    }
+
+    if (Length > GetRadius() * kPartOfRadius)
+    {
+        const float Left = tp::K_MATH::GetLength(m_Way);
+        const CVector Direction = Left > 0.0f ? tp::K_MATH::GetDirection(m_Way) : kNowhere;
+        const CVector Shin = GetShin();
+        const CollisionHit Hit = CollisionWorld::GetInstance().CheckRay(Shin, Direction, Left, GetWallGroups());
+
+        if (Hit.m_bHit)
+        {
+            SetWay(Hit.m_Point - Direction * kGap - Shin);
+            const bool IsFloor = Hit.m_Group == static_cast<int32_t>(CollisionGroup::Floor);
+
+            if (IsFloor && !Told.m_bFloor)
+            {
+                Told.m_bFloor = true;
+                OnLanding(Hit);
+            }
+            else if (!IsFloor && !Told.m_bWall)
+            {
+                Told.m_bWall = true;
+                OnWall(Hit);
+            }
+        }
+    }
+
+    FindFloor(Told, Seconds);
+    FindDeadlyGround();
+
+    return Told.m_bWall || Told.m_bFloor;
 }
 
 void CActor::SetWay(const CVector& Way) noexcept

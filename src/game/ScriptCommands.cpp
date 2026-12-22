@@ -9,6 +9,7 @@
 #include "game/CScriptMan.h"
 #include "game/GameFlags.h"
 #include "game/PlayableManager.h"
+#include "game/SnowEffectMan.h"
 
 using Callbacks = ScriptCallbacks;
 using Set = GameFlags::Set;
@@ -308,6 +309,23 @@ static void SwitchLights(ScriptCall& Call)
     }
 }
 
+/** @brief A group of the level's effects. 0x140706EF0 and 0x140707140 (read). */
+template <bool IsOn>
+static void SwitchEffects(ScriptCall& Call)
+{
+    const uint32_t Group = static_cast<uint32_t>(Call.GetInt(0)); // a negative one is too large, as in retail
+    SnowEffectMan& Effects = SnowEffectMan::GetInstance();
+
+    if constexpr (IsOn)
+    {
+        Effects.StartGroup(Group);
+    }
+    else
+    {
+        Effects.StopGroup(Group);
+    }
+}
+
 // ---- the player -------------------------------------------------------------------------------------------------------------------------
 
 /** @brief One of the three numbers of the player's place; 0 without a player. 0x1406EBBA0 (read) and the two like it. */
@@ -392,6 +410,8 @@ static constexpr ScriptCommand kPhaseCommands[] = {
 
     { "_ActivateLightWithGroup", &SwitchLights<true> },
     { "_DeactivateLightWithGroup", &SwitchLights<false> },
+    { "_SnowCreateEnvironmentEffect", &SwitchEffects<true> },
+    { "_SnowRemoveEnvironmentEffect", &SwitchEffects<false> },
     { "_TerrainPartsInvisible", &ShowParts<false> },
     { "_TerrainPartsVisible", &ShowParts<true> },
 

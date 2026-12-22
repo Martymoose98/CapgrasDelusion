@@ -9,6 +9,8 @@
 #include "game/AppSceneEnvironmentManager.h"
 #include "game/EnvironmentAreas.h"
 
+static constexpr float kFullChannel = 255.0f;
+
 // ---- What a stage and its areas set --------------------------------------------------------------------------------
 
 static void SetClamped(float (&Target)[4], const float (&Source)[4]) noexcept
@@ -99,6 +101,16 @@ static StageSettings MakeSettings(const StageEnvironmentRecord& Stage, const Sta
     Result.m_Gradient = MakeGradient(Stage.m_Gradient);
     Result.m_Reflections = Stage.m_Reflections;
     Result.m_Fogs = Stage.m_Fogs;
+
+    for (size_t Channel = 0; Channel < std::size(Result.m_ParticleColor); ++Channel)
+    {
+        // On its way through the settings it is a colour of four bytes.
+        const auto Byte = static_cast<uint8_t>(std::clamp(Stage.m_ParticleColor[Channel], 0.0f, 1.0f) * kFullChannel);
+        Result.m_ParticleColor[Channel] = static_cast<float>(Byte) / kFullChannel * Stage.m_ParticleBrightness;
+    }
+
+    Result.m_ParticleFadeStart = Stage.m_ParticleFadeStart;
+    Result.m_ParticleFadeEnd = std::max(Stage.m_ParticleFadeStart, Stage.m_ParticleFadeEnd);
 
     return Result;
 }
@@ -495,6 +507,9 @@ static StageSettings Blend(const StageSettings& From, const StageSettings& To, f
 
     BlendPictureEffects(Result, From, To, Share);
     Result.m_Fogs = BlendFogs(From.m_Fogs, To.m_Fogs, Share);
+    std::copy(std::begin(To.m_ParticleColor), std::end(To.m_ParticleColor), Result.m_ParticleColor);
+    Result.m_ParticleFadeStart = To.m_ParticleFadeStart;
+    Result.m_ParticleFadeEnd = To.m_ParticleFadeEnd;
 
     return Result;
 }

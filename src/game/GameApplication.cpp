@@ -1,11 +1,14 @@
 #include "game/GameApplication.h"
 
+#include <algorithm>
+
 #include "capgras/Log.h"
 #include "game/ActorMan.h"
 #include "game/AppSceneEnvironmentManager.h"
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
 #include "game/CScriptMan.h"
+#include "game/CSnowCamera.h"
 #include "game/InputManager.h"
 #include "game/PlayableManager.h"
 #include "game/ResCJFS.h"
@@ -167,20 +170,26 @@ void GameApplication::UpdateInput(float DeltaSeconds)
 
 /**
  * @brief 0x140069200 (read). The GPU works on the last frame's lists while the tasks make the next ones.
+ *
+ * A frame that took longer than a thirtieth of a second counts as one, so whoever falls while something is loaded does not go through the
+ * floor. Ours on purpose: retail also counts a frame as a sixtieth when it was shorter, and so the game runs too fast on a screen of more
+ * than 60 Hz. Here it goes by the time that has passed.
  */
 void GameApplication::RunFrame(void)
 {
+    static constexpr float kLongestFrame = 1.0f / 30.0f; // seconds, 0x140D4F038
+
     GxRenderSystem& Graphics = GxRenderSystem::GetInstance();
     Graphics.ExecuteCommand();
 
-    // Ours: retail's frame clock is not read yet. Present waits for the vertical blank and so sets the pace.
+    // Present waits for the vertical blank and so sets the pace.
     LARGE_INTEGER Now;
     LARGE_INTEGER Frequency;
     QueryPerformanceCounter(&Now);
     QueryPerformanceFrequency(&Frequency);
 
     const int64_t Elapsed = m_LastTime != 0 ? Now.QuadPart - m_LastTime : 0;
-    m_Frame.m_DeltaSeconds = static_cast<float>(Elapsed) / static_cast<float>(Frequency.QuadPart);
+    m_Frame.m_DeltaSeconds = std::min(static_cast<float>(Elapsed) / static_cast<float>(Frequency.QuadPart), kLongestFrame);
     m_LastTime = Now.QuadPart;
 
     GameLoopTaskManager& Tasks = GameLoopTaskManager::GetInstance();
@@ -217,6 +226,7 @@ void GameApplication::OnFinalize(void)
     }
 
     snow::PlayableManager::GetInstance().Finalize();
+    CSnowCamera::GetInstance().Finalize();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     BgManager::GetInstance().Finalize();
