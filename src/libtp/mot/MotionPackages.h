@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "libtp/mot/Cmf.h"
@@ -29,6 +30,9 @@ public:
 
     /** @brief A motion, or an invalid one for a number that is not there. 0x1408432A0 (read). */
     Cmf Get(int32_t Index) const noexcept { return Cmf(GetBytes(Index)); }
+
+    /** @brief The name of a motion, or nothing for a number that is not there. 0x1408465B0 (read at its callers). */
+    std::string GetName(int32_t Index) const;
 
     /** @brief A motion's number by its name, whatever the case of its letters, or kNoMotion. 0x140846520 (read). */
     int32_t Find(const char* Name) const noexcept;

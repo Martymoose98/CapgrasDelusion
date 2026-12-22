@@ -1,0 +1,192 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+
+#include "game/ActorActionModel.h"
+#include "game/PlayerSpec.h"
+#include "game/StateActionMove.h"
+
+namespace snow
+{
+
+/** @brief What a factor is for. Retail's numbers, by the functions that ask for them (0x140670A40, read). */
+enum class Rate : uint8_t
+{
+    Time = 4, // of its own way and turn
+    TopSpeed = 5,
+    Acceleration = 6,
+    Braking = 7,
+    Stick = 8,
+    TurnSpeed = 9,
+    TurnAcceleration = 10,
+    TurnBraking = 11,
+    Gravity = 12,
+    JumpSpeed = 14,
+};
+
+/**
+ * @brief An actor that acts and moves by itself: its speed follows the stick, it turns to where it goes, jumps, falls, and stays off walls
+ * and on floors. Class name from RTTI (vtable 0x140C89000). The numbers come from a RunnerSpec. Not built: other actors in the way, the
+ * way another actor pushes it, and that it leans into a turn.
+ */
+class ActorActionBody : public ActorActionModel
+{
+public:
+    ActorActionBody(void);
+
+    /** @brief 369: 0x140674010 (read). The row has to stay. */
+    void SetRunnerSpec(const RunnerSpec& Spec) noexcept { m_pSpec = &Spec; }
+    const RunnerSpec& GetRunnerSpec(void) const noexcept { return *m_pSpec; }
+
+    ActionStateController& GetController(void) noexcept { return m_Controller; }
+    const ActionStateController& GetController(void) const noexcept { return m_Controller; }
+
+    /** @brief The stick as a direction in the world, up to 1 long, and the same with its factor. +0x15FC8 and +0x15FD4. */
+    void SetStick(const tp::K_MATH::CVector& Direction) noexcept;
+    const tp::K_MATH::CVector& GetStick(void) const noexcept { return m_Stick; }
+    const tp::K_MATH::CVector& GetWeightedStick(void) const noexcept { return m_WeightedStick; }
+
+    /** @brief How it goes over the ground of itself, in metres a second. +0x5FDF4. */
+    const tp::K_MATH::CVector& GetSpeedVector(void) const noexcept { return m_Speed; }
+
+    /** @brief Metres a second, up is positive. +0x1F4. */
+    float GetRiseSpeed(void) const noexcept { return m_RiseSpeed; }
+    void SetRiseSpeed(float Speed) noexcept { m_RiseSpeed = Speed; }
+
+    /** @brief How long it has not stood on anything, how far down it has come in that time, and whether it has just landed. */
+    float GetAirTime(void) const noexcept { return m_AirTime; }
+    float GetFallDepth(void) const noexcept { return m_FallDepth; }
+    bool HasLanded(void) const noexcept { return m_bHasLanded; }
+
+    /** @brief What the stick asks for: nothing, to walk or to run. 0x1406700B0 (read). */
+    MoveKind GetMoveKind(bool Always) const noexcept;
+
+    /** @brief The numbers for what it does, or null when it stands. 0x14066FAD0 (read). */
+    const MoveStage* GetMoveStage(bool Always) const noexcept;
+
+    /** @brief And those that change them in the air. 0x14066FA50 (read). */
+    const AirStage& GetAirStage(void) const noexcept;
+
+    /** @brief 374: 0x1406712B0 (read). */
+    bool IsDashing(void) const noexcept { return m_Controller.m_Mode == MoveMode::Dash; }
+
+    /** @brief 380 and 381, whether it may walk and run; 383 and 384, whether it may jump, and once more in the air. */
+    virtual bool CanMove(void) const noexcept { return true; }
+    virtual bool CanRun(void) const noexcept { return true; }
+    virtual bool CanJump(void) const noexcept;
+    virtual bool CanJumpAgain(void) const noexcept;
+
+    /** @brief 386: a second jump that is asked for now is kept until it may begin. 0x140671370 (read). */
+    bool CanKeepJump(void) const noexcept;
+
+    /** @brief 388: whether the button for jumping went down. */
+    virtual bool IsJumpPressed(void) const noexcept { return false; }
+
+    // 391 to 399: the names of the actions for what it does. An empty one stands for no action.
+    virtual std::string GetStandAction(void) const { return {}; }
+    virtual std::string GetWalkAction(int32_t /*Side*/, bool /*Begins*/) const { return {}; }
+    virtual std::string GetRunAction(int32_t /*Side*/, bool /*Begins*/) const { return {}; }
+    virtual std::string GetBrakeAction(int32_t /*Side*/) const { return {}; }
+    virtual std::string GetJumpAction(MoveKind /*From*/, bool /*Begins*/) const { return {}; }
+    virtual std::string GetSecondJumpAction(MoveKind /*From*/) const { return {}; }
+    virtual std::string GetFallAction(MoveKind /*From*/) const { return {}; }
+    virtual std::string GetLandAction(MoveKind /*From*/, int32_t /*Side*/, bool /*GoesOn*/) const { return {}; }
+
+    // For the commands.
+
+    /** @brief Who it is of the five that can be played, and what it has in its hand: 0 nothing, 1 to 3 the kinds of weapons. */
+    virtual uint8_t GetPlayerNumber(void) const noexcept { return 0; }
+    virtual uint8_t GetWeaponInHand(void) const noexcept { return 0; }
+
+    /** @brief The part of a factor that belongs to the action. 0x140676460 (read). */
+    void SetRate(Rate Which, float Value) noexcept { m_Rates[static_cast<size_t>(Which)] = Value; }
+    float GetRate(Rate Which) const noexcept { return m_Rates[static_cast<size_t>(Which)]; }
+    void SetBrakesAtOnce(bool Value) noexcept { m_bBrakesAtOnce = Value; }
+
+    void SetGroundDirection(SpeedDirection Value) noexcept { m_GroundDirection = Value; }
+    void SetAirDirection(SpeedDirection Value) noexcept { m_AirDirection = Value; }
+    void SetMayJump(bool Value) noexcept { m_bMayJump = Value; }
+
+    void OnActionStart(const char* Name) noexcept override;
+
+    // One frame.
+
+    /** @brief 307, then the motions. 0x140672AF0 (read). */
+    void PrepareExecute(float Seconds) override;
+
+    /** @brief 310, then the model. 0x140671680 (read) without the other actors, and 0x140668FA0. */
+    void UpdateModel(float Seconds) override;
+
+    /** @brief 13 and 14: 0x14066FDC0, 0x1401BB660 (read). */
+    uint32_t GetWallGroups(void) const noexcept override;
+    uint32_t GetCeilingGroups(void) const noexcept override;
+
+    /** @brief 191 and 192: 0x14066FDE0, 0x1406706B0 (read). */
+    tp::K_MATH::CVector GetWaist(void) const noexcept override;
+    tp::K_MATH::CVector GetShin(void) const noexcept override;
+
+    /** @brief 462: takes the way of this frame against walls and ceilings, then floors. 0x14066BE20 (read). */
+    bool CollideWithWalls(float Seconds);
+
+    /** @brief 463: finds the floor for the way of this frame, and lands. 0x14066D0B0 (read). */
+    bool CollideWithFloor(float Seconds);
+
+    // The way of a frame, each part on its own. The first three are 456 to 458.
+
+    /** @brief 0x14066ED80 (read). */
+    tp::K_MATH::CVector GetControlledWay(float Seconds) noexcept;
+
+    /** @brief The speed over the ground grows or shrinks. 0x14066EE70 (read). */
+    tp::K_MATH::CVector UpdateSpeed(float Seconds) noexcept;
+
+    /** @brief The part of the way that goes up. 0x14066ECA0 (read). */
+    float UpdateRise(float Seconds) noexcept;
+
+    /** @brief 459: the angle that it turns in this frame, to where it goes. 0x14066E0A0 (read). */
+    float UpdateTurn(float Seconds) noexcept;
+
+protected:
+    /** @brief 308: what it decides, and the way that follows from it. 0x140672B70 (read). */
+    bool ExecuteThird(float Seconds) override;
+
+    /** @brief 165: 0x1400E2590 is empty for a player (inferred). */
+    void OnLanding(const CollisionHit& /*Floor*/) override {}
+
+private:
+    static constexpr size_t kRateCount = 15;
+
+    /** @brief 450: 0x1406742F0 (read). */
+    void AddControlledWay(float Seconds) noexcept;
+
+    /** @brief 417 and 0x140670700 (read). */
+    float GetYaw(void) const noexcept;
+    float GetTurnSpeed(void) const noexcept;
+
+    void StopAtWall(const CollisionHit& Wall, const tp::K_MATH::CVector& Direction, float Length, float Radius,
+                    tp::K_MATH::CVector& Next) const noexcept;
+    void CollideWithCeiling(tp::K_MATH::CVector& Next, float Radius) const noexcept;
+
+    const RunnerSpec* m_pSpec = nullptr;                         // +0x62D70
+    ActionStateController m_Controller;                          // +0x15CB8
+    StateActionMove m_MoveState;                                 // the state at +0x16200, the only one that is built
+    std::array<float, kRateCount> m_Rates;                       // +0x601E0, there with twelve parts each
+    tp::K_MATH::CVector m_Stick;                                 // +0x15FC8
+    tp::K_MATH::CVector m_WeightedStick;                         // +0x15FD4
+    tp::K_MATH::CVector m_LastStick;                             // +0x5FDE8, its last direction
+    tp::K_MATH::CVector m_Speed;                                 // +0x5FDF4
+    SpeedDirection m_GroundDirection = SpeedDirection::ByFacing; // +0x5FDC2
+    SpeedDirection m_AirDirection = SpeedDirection::OfStage;     // +0x5FDC3
+    bool m_bBrakesAtOnce = false;                                // +0x60780
+    bool m_bMayJump = true;                                      // +0x16068, the other way round
+    float m_TurnStep = 0.0f;                                     // +0x5FDE4, of this frame
+    float m_TurnSpeed = 0.0f;                                    // +0x5FE00
+    float m_AngleToGo = 0.0f;                                    // +0x5FE08
+    float m_AirTime = 0.0f;                                      // +0x5FE0C
+    float m_FallDepth = 0.0f;                                    // +0x5FE10
+    float m_StuckTime = 0.0f;                                    // +0x5FE14
+    bool m_bHasLanded = false;                                   // +0x5FE18
+    CollisionHit m_LastWall;                                     // +0x62BA0
+};
+
+} // namespace snow

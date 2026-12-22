@@ -44,6 +44,20 @@ std::span<const uint8_t> MotionPackages::GetBytes(int32_t Index) const noexcept
     return {};
 }
 
+std::string MotionPackages::GetName(int32_t Index) const
+{
+    const std::span<const uint8_t> Bytes = GetBytes(Index);
+
+    if (Bytes.size() < sizeof(CmfHeader))
+    {
+        return {};
+    }
+
+    const char* const pName = reinterpret_cast<const CmfHeader*>(Bytes.data())->m_Name;
+
+    return std::string(pName, strnlen(pName, CmfHeader::kNameSize));
+}
+
 int32_t MotionPackages::Find(const char* Name) const noexcept
 {
     for (int32_t Index = 0; Name != nullptr && Index < GetCount(); ++Index)

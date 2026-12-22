@@ -86,6 +86,10 @@ public:
     /** @brief -1 to 1, up is positive. 0x1407C1880 (read). */
     float GetLeftStickY(void) const noexcept;
 
+    /** @brief The same of the right stick. 0x1407C1920 and 0x1407C19C0 (inferred from the left one). */
+    float GetRightStickX(void) const noexcept;
+    float GetRightStickY(void) const noexcept;
+
 private:
     PadRawState m_State;
     uint32_t m_Pressed = 0;

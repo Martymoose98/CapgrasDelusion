@@ -5,9 +5,10 @@
 #include <span>
 #include <utility>
 
-#include "capgras/ByteRange.h"
 #include "capgras/Log.h"
 #include "game/AssetManager.h"
+#include "libtp/fnd/Hash.h"
+#include "libtp/fwk/ResActionCommand.h"
 #include "libtp/xon/ResXon.h"
 
 namespace snow
@@ -15,6 +16,8 @@ namespace snow
 
 static constexpr const char* kParamPack = "param/xon/player_param"; // 0x1412FDFF0
 static constexpr const char* kSeedFile = "player_seed_app.bxon";    // 0x1412FE000
+static constexpr const char* kSpecFile = "player_spec_app.bxon";
+static constexpr const char* kActionFolder = "param/action/";
 
 PlayableManager& PlayableManager::GetInstance(void)
 {
@@ -37,29 +40,54 @@ void PlayableManager::LoadFiles(void)
     }
 }
 
-const PlayerSeed* PlayableManager::FindSeed(const char* Name) const noexcept
+template <typename T>
+const T* PlayableManager::FindPayload(const char* File, capgras::ByteRange& Bytes) const noexcept
 {
     const auto* const pFile =
-        m_Files && m_Files->IsReady() ? dynamic_cast<const tp::xon::ResXon*>(m_Files->Find(tp::fnd::HashTextPtr(kSeedFile))) : nullptr;
-    const auto* const pPackage = pFile != nullptr ? pFile->GetPayload<PlayerSeedPackage>() : nullptr;
+        m_Files && m_Files->IsReady() ? dynamic_cast<const tp::xon::ResXon*>(m_Files->Find(tp::fnd::HashTextPtr(File))) : nullptr;
 
-    if (pPackage == nullptr)
+    if (pFile == nullptr)
     {
         return nullptr;
     }
 
-    const capgras::ByteRange Bytes(pFile->GetHeader().data(), pFile->GetHeader().size());
+    Bytes = capgras::ByteRange(pFile->GetHeader().data(), pFile->GetHeader().size());
 
-    if (!Bytes.ContainsArray(pPackage->m_Seeds.Get(), pPackage->m_Count))
+    return pFile->GetPayload<T>();
+}
+
+/** @brief A row of a table by its name, or null. */
+template <typename Row>
+static const Row* FindRow(const Row* pRows, uint32_t Count, const char* Name, const capgras::ByteRange& Bytes) noexcept
+{
+    if (Name == nullptr || !Bytes.ContainsArray(pRows, Count))
     {
         return nullptr;
     }
 
-    const std::span<const PlayerSeed> Seeds(pPackage->m_Seeds.Get(), pPackage->m_Count);
-    const uint32_t Hash = tp::fnd::HashTextPtr(Name).GetHash();
-    const auto Found = std::find_if(Seeds.begin(), Seeds.end(), [Hash](const PlayerSeed& Seed) { return Seed.m_Name.m_Hash == Hash; });
+    const std::span<const Row> Rows(pRows, Count);
+    const uint32_t Hash = tp::fnd::HashText(Name);
+    const auto Found = std::find_if(Rows.begin(), Rows.end(), [Hash](const Row& Candidate) { return Candidate.m_Name.m_Hash == Hash; });
 
-    return Found != Seeds.end() ? &*Found : nullptr;
+    return Found != Rows.end() ? &*Found : nullptr;
+}
+
+const PlayerSeed* PlayableManager::FindSeed(const char* Name) const noexcept
+{
+    capgras::ByteRange Bytes(nullptr, 0);
+    const auto* const pPackage = FindPayload<PlayerSeedPackage>(kSeedFile, Bytes);
+
+    return pPackage != nullptr ? FindRow(pPackage->m_Seeds.Get(), pPackage->m_Count, Name, Bytes) : nullptr;
+}
+
+const RunnerSpec* PlayableManager::FindRunnerSpec(const PlayerSeed& Seed) const noexcept
+{
+    capgras::ByteRange Bytes(nullptr, 0);
+    const auto* const pPackage = FindPayload<PlayerSpecPackage>(kSpecFile, Bytes);
+    const PlayerSetup* const pSetup =
+        pPackage != nullptr ? FindRow(pPackage->m_Setups.Get(), pPackage->m_SetupCount, Seed.m_Setup.Get(), Bytes) : nullptr;
+
+    return pSetup != nullptr ? FindRow(pPackage->m_Runners.Get(), pPackage->m_RunnerCount, pSetup->m_Runner.Get(), Bytes) : nullptr;
 }
 
 /** @brief The model for the clothes; those that a player does not have look like the first. */
@@ -83,8 +111,38 @@ bool PlayableManager::LoadPlayer(void)
     std::string Name = std::string("snow/chara/") + GetModelName(*pSeed, m_Clothes);
     std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
     m_Model = AssetManager::GetInstance().Load(AssetManager::Owner::Always, Name.c_str());
+    m_Actions.clear();
+
+    for (const tp::fnd::RelPtr<char>& File : std::span(pSeed->m_ActionFiles.Get(), pSeed->m_ActionCount))
+    {
+        m_Actions.push_back(
+            AssetManager::GetInstance().Load(AssetManager::Owner::Always, (std::string(kActionFolder) + File.Get()).c_str()));
+    }
 
     return true;
+}
+
+bool PlayableManager::IsLoading(void) const noexcept
+{
+    return (m_Model && m_Model->IsLoading()) ||
+           std::any_of(m_Actions.begin(), m_Actions.end(), [](const auto& Pack) { return Pack && Pack->IsLoading(); });
+}
+
+/** @brief The files of actions in a PACK. */
+static void AddActions(ActorPlayable& Player, const tp::fnd::SharedHandle<tp::res::ResourcePack>& Pack)
+{
+    if (!Pack || !Pack->IsReady())
+    {
+        return;
+    }
+
+    for (const std::unique_ptr<tp::res::Resource>& File : Pack->GetResources())
+    {
+        if (const auto* const pActions = dynamic_cast<const tp::fwk::ResActionCommand*>(File.get()))
+        {
+            Player.AddActions(*pActions);
+        }
+    }
 }
 
 bool PlayableManager::CreatePlayer(void)
@@ -97,10 +155,32 @@ bool PlayableManager::CreatePlayer(void)
         return false;
     }
 
+    if (const RunnerSpec* const pSpec = FindRunnerSpec(*pSeed))
+    {
+        Made->SetRunnerSpec(*pSpec);
+    }
+    else
+    {
+        capgras::Log("no numbers say how %s moves", m_Name.c_str());
+    }
+
+    for (const auto& Pack : m_Actions)
+    {
+        AddActions(*Made, Pack);
+    }
+
     Made->SetSeed(*pSeed);
     m_Player = std::move(Made);
 
     return true;
+}
+
+void PlayableManager::SetInput(const PlayerInput& Input) noexcept
+{
+    if (m_Player)
+    {
+        m_Player->SetInput(Input);
+    }
 }
 
 void PlayableManager::Update(float Seconds)
@@ -132,6 +212,7 @@ void PlayableManager::Draw(void)
 void PlayableManager::Finalize(void) noexcept
 {
     m_Player.reset();
+    m_Actions.clear();
     m_Model.Reset();
     m_Files.Reset();
 }
