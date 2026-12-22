@@ -45,10 +45,17 @@ public:
     rhi::Swapchain& GetSwapchain(void) const noexcept { return *m_Swapchain; }
     const rhi::DrawLump& GetBackBufferTargets(void) const noexcept { return *m_BackBufferTargets; }
 
+    /**
+     * @brief The back buffer again, but it takes linear colours and mixes them as such. Ours, for the UI: retail draws it into a
+     * linear picture that PassOETF encodes at the end.
+     */
+    const rhi::DrawLump& GetLinearBackBufferTargets(void) const noexcept { return *m_LinearBackBufferTargets; }
+
 private:
     std::unique_ptr<rhi::Device> m_Device;
     rhi::RefPtr<rhi::Swapchain> m_Swapchain;
     rhi::RefPtr<rhi::DrawLump> m_BackBufferTargets;
+    rhi::RefPtr<rhi::DrawLump> m_LinearBackBufferTargets;
 };
 
 } // namespace tp::gx

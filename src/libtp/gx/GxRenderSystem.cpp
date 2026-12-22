@@ -32,6 +32,17 @@ bool GxRenderSystem::Initialize(const GxRenderSystemDesc& Desc)
     }
 
     m_BackBufferTargets = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({ &m_Swapchain->GetRenderTarget(), 1 }));
+
+    const rhi::Format LinearFormat = rhi::GetSrgbFormat(Desc.m_Swapchain.m_Format);
+    const rhi::RefPtr<rhi::RenderTargetView> LinearView = m_Device->CreateRenderTargetView(m_Swapchain->GetBackBuffer(), LinearFormat);
+
+    if (!LinearView)
+    {
+        Finalize();
+        return false;
+    }
+
+    m_LinearBackBufferTargets = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({ &LinearView, 1 }));
     capgras::NotBuilt(0x1408911D0, "the transient render targets, sized for 16:9");
 
     return true;
@@ -39,6 +50,7 @@ bool GxRenderSystem::Initialize(const GxRenderSystemDesc& Desc)
 
 void GxRenderSystem::Finalize(void)
 {
+    m_LinearBackBufferTargets.Reset();
     m_BackBufferTargets.Reset();
     m_Swapchain.Reset();
     m_Device.reset();

@@ -6,9 +6,10 @@ reconstruction that runs on your own copy of the game.
 
 > *Capgras delusion: the belief that someone has been replaced by an identical double.*
 
-**Status: it boots.** The program starts the way the game does, runs the game's own boot scene, which loads the engine's resident
-files through the resource loader and its threads, and shows their textures through the engine's graphics layer on Direct3D 11.
-There is no game to play yet.
+**Status: it reaches the main menu.** The program starts the way the game does, runs the game's own boot scene, shows the start-up
+logos and "press any button", and comes to the main menu, which you can walk through with keyboard, mouse or pad. All of it is drawn
+from your copy of the game, by the rebuilt engine: archives, resource loader, UI animation and the Direct3D 11 layer. New Game does
+not lead anywhere yet.
 
 **There are no game files in this repository.** You need your own copy of the game to use the tools.
 
@@ -26,10 +27,12 @@ There is no game to play yet.
 | [docs/renderer.md](docs/renderer.md) | a frame from start to finish: threads, pass order, what each pass reads, dynamic resolution, materials |
 | [docs/startup_and_entities.md](docs/startup_and_entities.md) | from `WinMain` to the first frame, the two entity systems, middleware versions |
 | [docs/title_scene.md](docs/title_scene.md) | the main menu's 3D scene: when it is shown, its level, lights and camera |
+| [docs/title_screen.md](docs/title_screen.md) | the logos and the main menu, step by step |
 | [docs/formats/archives.md](docs/formats/archives.md) | `info.arc` and the zstd `.arc` archives |
 | [docs/formats/pack_bxon.md](docs/formats/pack_bxon.md) | PACK containers and BXON documents |
 | [docs/formats/textures.md](docs/formats/textures.md) | `.rtex` textures and their DDS conversion |
 | [docs/formats/meshes_materials.md](docs/formats/meshes_materials.md) | `.rmesh` meshes and materials (partly decoded) |
+| [docs/formats/tanda.md](docs/formats/tanda.md) | `.tanda` compositions, the user interface |
 | [docs/formats/asset_catalogue.md](docs/formats/asset_catalogue.md) | every file type in the game, with counts |
 | [docs/formats/audio_movies_text.md](docs/formats/audio_movies_text.md) | sound, movies and text |
 
@@ -57,11 +60,19 @@ capgras_files extract "<game folder>" chara/boss/tkh/tkh020/tex_tkh020 tex_tkh02
 capgras_files verify  "<game folder>"
 ```
 
-`capgras` is the game's own program in the making. For now it boots and shows the textures the boot has loaded, or those of any
-PACK. The arrows choose a texture, Enter shows it alone or all of them, Escape closes the window:
+`capgras` is the game's own program in the making. It plays the start-up logos and comes to the main menu; any button skips a logo.
+`--start menu` goes straight there, and `--language` takes another one than Windows has (jp, en, fr, de, it, es, cs, ct, kr):
 
 ```
 capgras --game "<game folder>"
+capgras --game "<game folder>" --start menu --language jp
+```
+
+It also shows textures: those the boot has loaded, or those of any PACK. The arrows choose one, Enter shows it alone or all of them,
+Escape closes the window:
+
+```
+capgras --game "<game folder>" --textures
 capgras --game "<game folder>" --texture chara/boss/tkh/tkh020/tex_tkh020
 ```
 

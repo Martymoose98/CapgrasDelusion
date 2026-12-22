@@ -274,10 +274,10 @@ bool TextureView::Initialize(Device& Owner, Texture& Source)
     return true;
 }
 
-bool RenderTargetView::Initialize(Device& Owner, Texture& Target)
+bool RenderTargetView::Initialize(Device& Owner, Texture& Target, Format ViewFormat)
 {
     D3D11_RENDER_TARGET_VIEW_DESC View = {};
-    View.Format = GetDxgiFormat(Target.GetDesc().m_Format);
+    View.Format = GetDxgiFormat(ViewFormat == Format::Unknown ? Target.GetDesc().m_Format : ViewFormat);
     View.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
 
     if (!Check(Owner.GetDirect3D().CreateRenderTargetView(Target.GetResource(), &View, &m_View), "a render target view"))
@@ -291,23 +291,50 @@ bool RenderTargetView::Initialize(Device& Owner, Texture& Target)
     return true;
 }
 
+bool DepthStencilView::Initialize(Device& Owner, Texture& Target)
+{
+    D3D11_DEPTH_STENCIL_VIEW_DESC View = {};
+    View.Format = GetDxgiFormat(Target.GetDesc().m_Format);
+    View.ViewDimension = Target.GetDesc().m_SampleCount > 1 ? D3D11_DSV_DIMENSION_TEXTURE2DMS : D3D11_DSV_DIMENSION_TEXTURE2D;
+
+    if (!Check(Owner.GetDirect3D().CreateDepthStencilView(Target.GetResource(), &View, &m_View), "a depth view"))
+    {
+        return false;
+    }
+
+    Target.AddRef();
+    m_Texture = RefPtr<Texture>::Adopt(&Target);
+
+    return true;
+}
+
 // ---- Buffer --------------------------------------------------------------------------------------------------------
 
-bool Buffer::Initialize(Device& Owner, uint32_t Size, uint32_t VersionCount)
+bool Buffer::Initialize(Device& Owner, const BufferDesc& Desc)
 {
-    const CD3D11_BUFFER_DESC Desc(Size, D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE);
+    static constexpr UINT kBindFlags[] = { D3D11_BIND_CONSTANT_BUFFER, D3D11_BIND_VERTEX_BUFFER, D3D11_BIND_INDEX_BUFFER };
 
-    m_Size = Size;
-    m_Memory.assign(size_t{ Size } * VersionCount, 0);
+    const bool IsFixed = Desc.m_pInitialData != nullptr;
+    const CD3D11_BUFFER_DESC Direct3DDesc(Desc.m_Size, kBindFlags[static_cast<uint32_t>(Desc.m_Kind)],
+                                          IsFixed ? D3D11_USAGE_IMMUTABLE : D3D11_USAGE_DYNAMIC, IsFixed ? 0 : D3D11_CPU_ACCESS_WRITE);
+    const D3D11_SUBRESOURCE_DATA Initial = { Desc.m_pInitialData, 0, 0 };
 
-    return Check(Owner.GetDirect3D().CreateBuffer(&Desc, nullptr, &m_Buffer), "a constant buffer");
+    m_Size = Desc.m_Size;
+    m_Memory.assign(IsFixed ? 0 : size_t{ Desc.m_Size } * Desc.m_VersionCount, 0);
+
+    return Check(Owner.GetDirect3D().CreateBuffer(&Direct3DDesc, IsFixed ? &Initial : nullptr, &m_Buffer), "a buffer");
 }
 
 void Buffer::FlushVersion(ID3D11DeviceContext& Context, uint32_t Version)
 {
+    if (m_Memory.empty())
+    {
+        return;
+    }
+
     D3D11_MAPPED_SUBRESOURCE Mapped = {};
 
-    if (Check(Context.Map(m_Buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped), "to map a constant buffer"))
+    if (Check(Context.Map(m_Buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped), "to map a buffer"))
     {
         memcpy(Mapped.pData, GetMemory(Version), m_Size);
         Context.Unmap(m_Buffer.Get(), 0);
@@ -319,6 +346,26 @@ bool ConstantBufferView::Initialize(Device&, Buffer& Source, uint32_t Version)
     Source.AddRef();
     m_Buffer = RefPtr<Buffer>::Adopt(&Source);
     m_Version = Version;
+
+    return true;
+}
+
+bool VertexBufferView::Initialize(Device&, Buffer& Source, uint32_t Version, uint32_t Stride)
+{
+    Source.AddRef();
+    m_Buffer = RefPtr<Buffer>::Adopt(&Source);
+    m_Version = Version;
+    m_Stride = Stride;
+
+    return true;
+}
+
+bool IndexBufferView::Initialize(Device&, Buffer& Source, uint32_t Version, uint32_t IndexSize)
+{
+    Source.AddRef();
+    m_Buffer = RefPtr<Buffer>::Adopt(&Source);
+    m_Version = Version;
+    m_Format = IndexSize == sizeof(uint32_t) ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT;
 
     return true;
 }
@@ -367,6 +414,8 @@ bool Shader::Initialize(Device& Owner, StageMask Stage, std::span<const uint8_t>
 
     if (Stage == StageMask_Vertex)
     {
+        m_Bytecode.assign(Bytecode.begin(), Bytecode.end());
+
         return Check(Direct3D.CreateVertexShader(Bytecode.data(), Bytecode.size(), nullptr, &m_VertexShader), "a vertex shader");
     }
 
@@ -380,30 +429,79 @@ bool Shader::Initialize(Device& Owner, StageMask Stage, std::span<const uint8_t>
     return false;
 }
 
-bool PipelineState::Initialize(Device& Owner, Shader& Vertex, Shader& Pixel)
+/** @brief The UI's modes with retail's factors (read); that its factor 6 is the target's colour is inferred. */
+static D3D11_RENDER_TARGET_BLEND_DESC GetBlendDesc(BlendMode Mode)
 {
-    Vertex.AddRef();
-    Pixel.AddRef();
-    m_VertexShader = RefPtr<Shader>::Adopt(&Vertex);
-    m_PixelShader = RefPtr<Shader>::Adopt(&Pixel);
+    D3D11_RENDER_TARGET_BLEND_DESC Blend = {};
+    Blend.BlendEnable = Mode != BlendMode::Opaque;
+    Blend.SrcBlend = D3D11_BLEND_SRC_ALPHA;
+    Blend.DestBlend = D3D11_BLEND_ONE;
+    Blend.BlendOp = D3D11_BLEND_OP_ADD;
+    Blend.SrcBlendAlpha = D3D11_BLEND_ONE;
+    Blend.DestBlendAlpha = D3D11_BLEND_ZERO;
+    Blend.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    Blend.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+
+    switch (Mode)
+    {
+    case BlendMode::Opaque:
+        Blend.SrcBlend = D3D11_BLEND_ONE;
+        Blend.DestBlend = D3D11_BLEND_ZERO;
+        break;
+    case BlendMode::Alpha: // 0x1400642D0
+        Blend.DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+        break;
+    case BlendMode::Multiply: // 0x140064300
+        Blend.SrcBlend = D3D11_BLEND_DEST_COLOR;
+        Blend.DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+        Blend.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+        break;
+    case BlendMode::Add: // 0x140064340
+        break;
+    case BlendMode::Subtract: // 0x140064370
+        Blend.BlendOp = D3D11_BLEND_OP_REV_SUBTRACT;
+        break;
+    }
+
+    return Blend;
+}
+
+bool PipelineState::Initialize(Device& Owner, const PipelineDesc& Desc)
+{
+    if (!Desc.m_VertexShader || !Desc.m_PixelShader)
+    {
+        return false;
+    }
+
+    m_VertexShader = Desc.m_VertexShader;
+    m_PixelShader = Desc.m_PixelShader;
+    m_Topology = Desc.m_Topology;
 
     D3D11_BLEND_DESC Blend = {};
-    Blend.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
-    Blend.RenderTarget[0].DestBlend = D3D11_BLEND_ZERO;
-    Blend.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
-    Blend.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
-    Blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
-    Blend.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-    Blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    Blend.RenderTarget[0] = GetBlendDesc(Desc.m_Blend);
 
     CD3D11_DEPTH_STENCIL_DESC DepthStencil(D3D11_DEFAULT);
-    DepthStencil.DepthEnable = FALSE;
-    DepthStencil.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+    DepthStencil.DepthEnable = Desc.m_bDepthTest || Desc.m_bDepthWrite;
+    DepthStencil.DepthWriteMask = Desc.m_bDepthWrite ? D3D11_DEPTH_WRITE_MASK_ALL : D3D11_DEPTH_WRITE_MASK_ZERO;
+    DepthStencil.DepthFunc = Desc.m_bDepthTest ? Desc.m_DepthFunction : D3D11_COMPARISON_ALWAYS;
 
     CD3D11_RASTERIZER_DESC Rasterizer(D3D11_DEFAULT);
-    Rasterizer.CullMode = D3D11_CULL_NONE;
+    Rasterizer.CullMode = Desc.m_CullMode;
+    Rasterizer.FrontCounterClockwise = Desc.m_bFrontCounterClockwise;
 
     ID3D11Device& Direct3D = Owner.GetDirect3D();
+
+    if (!Desc.m_InputElements.empty())
+    {
+        const std::span<const uint8_t> Bytecode = m_VertexShader->GetBytecode();
+        const HRESULT Result = Direct3D.CreateInputLayout(Desc.m_InputElements.data(), static_cast<UINT>(Desc.m_InputElements.size()),
+                                                          Bytecode.data(), Bytecode.size(), &m_InputLayout);
+
+        if (!Check(Result, "an input layout"))
+        {
+            return false;
+        }
+    }
 
     return Check(Direct3D.CreateBlendState(&Blend, &m_BlendState), "a blend state") &&
            Check(Direct3D.CreateDepthStencilState(&DepthStencil, &m_DepthStencilState), "a depth state") &&

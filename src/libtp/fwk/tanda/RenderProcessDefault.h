@@ -1,0 +1,115 @@
+#pragma once
+
+#include <map>
+#include <vector>
+
+#include "libtp/res/ResourcePack.h"
+#include "libtp/rhi/Device.h"
+#include "libtp/tanda/Node.h"
+
+namespace tp::fwk::tanda
+{
+
+/**
+ * @brief Draws compositions: every picture becomes four vertices, and neighbours with the same texture and blending one draw. Class
+ * name from RTTI (vtable 0x140D4EBF0). The vertex, the shaders and the blend modes are retail's. Not here yet: effects, masks and
+ * the depth that they use.
+ */
+class RenderProcessDefault
+{
+public:
+    /** @brief The PACK with the four UI shaders. */
+    static constexpr const char* kShaderPackName = "system/graphic/libtp/tanda_shader";
+
+    /** @brief One corner. 72 bytes, as the vertex shader's input says and 0x140064050 writes them (read). */
+    struct Vertex
+    {
+        float m_Position[3];
+        float m_TexCoord[2];
+        float m_Color[4];
+        float m_Color1[3];        // of an outline or a gradient; what each of these is for depends on the flags
+        float m_Color2[2];        // of a text: its value in the distance field, and the outline's width
+        float m_HueSaturation[3]; // hue, saturation and lightness added to the colour
+        uint32_t m_Flags;
+    };
+
+    static_assert(sizeof(Vertex) == 72);
+
+    /** @brief What Vertex::m_Flags tells the pixel shader (read in its bytecode). The names are ours. */
+    enum VertexFlag : uint32_t
+    {
+        VertexFlag_Tint = 2,                  // the vertex colour instead of the texture's
+        VertexFlag_HueSaturation = 4,
+        VertexFlag_DistanceFieldRgb = 0x200000,  // the distance is the middle one of red, green and blue
+        VertexFlag_DistanceField = 0x100000,     // the distance is one channel, chosen by the two bits from bit 22 on
+    };
+
+    /** @brief A picture to draw, for nodes that are not sprites: a letter of a text. */
+    struct Quad
+    {
+        Vertex m_Corners[4]; // left top, right top, left bottom, right bottom
+        const rhi::RefPtr<rhi::TextureView>* m_pTexture = nullptr;
+        uint8_t m_BlendMode = 0;
+    };
+
+    /** @brief The pipelines and buffers. 0x140055C30 (read in part: the decompiler fails on it). */
+    bool Initialize(rhi::Device& Device, const res::ResourcePack& Shaders);
+    void Finalize(void);
+
+    /** @brief Forgets the last frame's pictures; Frame chooses the half of the buffers that the GPU is not reading. */
+    void BeginFrame(uint64_t Frame);
+
+    /** @brief Adds a composition, its lowest layer first. The order is that of 0x140057110 (read). */
+    void Add(const tp::tanda::CompositionNode& Root);
+    void Add(const Quad& Picture);
+
+    /** @brief Copies that must happen outside a pass, before Record. */
+    void RecordUploads(rhi::CommandList& Commands);
+
+    /** @brief The draws, inside the caller's pass. The canvas fills the target. */
+    void Record(rhi::CommandList& Commands, const tp::tanda::Vector2& CanvasSize);
+
+private:
+    static constexpr uint32_t kFramesInFlight = 2;
+    static constexpr uint32_t kMaxQuads = 2048; // ours
+    static constexpr uint32_t kBlendModeCount = 4;
+
+    /** @brief What the vertex shader reads: a row-major matrix at b0. */
+    struct SceneConstants
+    {
+        float m_ViewProjection[4][4];
+    };
+
+    struct Batch
+    {
+        const rhi::RefPtr<rhi::TextureView>* m_pTexture;
+        uint32_t m_Blend;
+        bool m_bSimple; // no flags set: the short pixel shader will do
+        uint32_t m_FirstQuad;
+        uint32_t m_QuadCount;
+    };
+
+    void AddSprite(const tp::tanda::SpriteNode& Node);
+    void AddShape(const tp::tanda::ShapeNode& Node);
+    rhi::DescriptorSet& GetDescriptors(const rhi::RefPtr<rhi::TextureView>& Texture);
+
+    rhi::Device* m_pDevice = nullptr;
+    rhi::RefPtr<rhi::PipelineState> m_SimplePipelines[kBlendModeCount];
+    rhi::RefPtr<rhi::PipelineState> m_FullPipelines[kBlendModeCount];
+    rhi::RefPtr<rhi::Buffer> m_Vertices;
+    rhi::RefPtr<rhi::VertexBufferView> m_VertexViews[kFramesInFlight];
+    rhi::RefPtr<rhi::IndexBufferView> m_Indices;
+    rhi::RefPtr<rhi::Buffer> m_Constants;
+    rhi::RefPtr<rhi::ConstantBufferView> m_ConstantViews[kFramesInFlight];
+    rhi::RefPtr<rhi::Sampler> m_Sampler;
+    rhi::RefPtr<rhi::Texture> m_White;
+    rhi::RefPtr<rhi::Texture> m_WhiteUpload;
+    rhi::RefPtr<rhi::TextureView> m_WhiteView;
+    std::map<const rhi::TextureView*, rhi::RefPtr<rhi::DescriptorSet>> m_Descriptors[kFramesInFlight];
+    std::vector<Batch> m_Batches;
+    uint32_t m_FrameSlot = 0;
+    uint32_t m_QuadCount = 0;
+    bool m_bWhiteCopied = false;
+};
+
+} // namespace tp::fwk::tanda

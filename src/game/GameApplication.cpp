@@ -1,6 +1,7 @@
 #include "game/GameApplication.h"
 
 #include "capgras/Log.h"
+#include "game/InputManager.h"
 #include "game/ResLevel.h"
 #include "game/SceneBoot.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
@@ -135,6 +136,11 @@ void GameApplication::GameMain(void)
     Graphics.WaitIdle();
 }
 
+void GameApplication::UpdateInput(float DeltaSeconds)
+{
+    InputManager::GetInstance().Update(DeltaSeconds);
+}
+
 /**
  * @brief 0x140069200 (read). The GPU works on the last frame's lists while the tasks make the next ones.
  */
@@ -157,7 +163,8 @@ void GameApplication::RunFrame(void)
     Tasks.SystemUpdate();
     Tasks.RunOnBeginFrame(m_Frame);
     Tasks.RunOnPreUpdate(m_Frame);
-    capgras::NotBuilt(0x140406210, "RunFrame_LegacyPreUpdate: the Cavia clock, pads and sound");
+    capgras::NotBuilt(0x140406210, "RunFrame_LegacyPreUpdate: the Cavia clock and sound");
+    UpdateInput(m_Frame.m_DeltaSeconds);
     Tasks.RunOnUpdate(m_Frame);
     Tasks.RunOnPostUpdate(m_Frame);
     Tasks.RunOnDrawUpdate(m_Frame);

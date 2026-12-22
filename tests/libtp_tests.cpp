@@ -6,7 +6,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -17,6 +19,8 @@
 #include "game/CHandleMan.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
+#include "game/InputManager.h"
+#include "game/TitleMenu.h"
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/SafeHandle.h"
@@ -25,6 +29,7 @@
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/gx/TexHead.h"
 #include "libtp/res/ResourcePack.h"
+#include "libtp/tanda/Node.h"
 #include "libtp/xon/Bxon.h"
 
 static int32_t s_Failures = 0;
@@ -252,6 +257,109 @@ static void TestTaskManager(void)
     Record.clear();
     CHECK(Manager.Finalize(1000));
     CHECK(Record == "-s-l-h-n-p"); // the higher group first
+}
+
+/** @brief Makes a relative pointer reach Target. */
+template <typename T>
+static void SetRelPtr(tp::fnd::RelPtr<T>& Pointer, const void* Target)
+{
+    const int32_t Offset = static_cast<int32_t>(static_cast<const uint8_t*>(Target) - reinterpret_cast<const uint8_t*>(&Pointer));
+    memcpy(static_cast<void*>(&Pointer), &Offset, sizeof(Offset));
+}
+
+static bool IsNear(float Value, float Expected)
+{
+    static constexpr float kTolerance = 0.0001f;
+
+    return Value > Expected - kTolerance && Value < Expected + kTolerance;
+}
+
+static void TestTandaTracks(void)
+{
+    using tp::tanda::Interpolation;
+
+    // Held for a second, then a line, then a curve that starts and ends flat, then nothing more.
+    struct
+    {
+        tp::tanda::Table<tp::tanda::ScalarKey> m_Track;
+        tp::tanda::ScalarKey m_Keys[4] = {
+            { 1.0f, 10.0f, 10.0f, 10.0f, Interpolation::Hold, {} },
+            { 2.0f, 20.0f, 20.0f, 20.0f, Interpolation::Linear, {} },
+            { 3.0f, 0.0f, 0.0f, 0.0f, Interpolation::Bezier, {} },
+            { 4.0f, 8.0f, 8.0f, 8.0f, Interpolation::Hold, {} },
+        };
+    } Image;
+
+    Image.m_Track.m_Count = 4;
+    SetRelPtr(Image.m_Track.m_First, Image.m_Keys);
+
+    CHECK(tp::tanda::Evaluate(Image.m_Track, 0.0f) == 10.0f); // before the first key
+    CHECK(tp::tanda::Evaluate(Image.m_Track, 1.9f) == 10.0f);
+    CHECK(IsNear(tp::tanda::Evaluate(Image.m_Track, 2.25f), 15.0f));
+    CHECK(tp::tanda::Evaluate(Image.m_Track, 9.0f) == 8.0f); // after the last
+
+    // Controls on the ends make a straight line, as in retail; others bend it.
+    CHECK(IsNear(tp::tanda::Evaluate(Image.m_Track, 3.25f), 2.0f));
+    Image.m_Keys[2].m_ControlOut = 4.0f;
+    CHECK(IsNear(tp::tanda::Evaluate(Image.m_Track, 3.5f), 0.375f * 4.0f + 0.375f * 8.0f + 0.125f * 8.0f));
+
+    Image.m_Track.m_Count = 0;
+    CHECK(tp::tanda::Evaluate(Image.m_Track, 1.0f) == 0.0f);
+}
+
+/** @brief A composition like the title's: "open" leads to "show", which repeats, and "close" to a marker that does not exist. */
+static void TestTandaMarkers(void)
+{
+    static constexpr char kNames[4][8] = { "open", "show", "close", "gone" };
+
+    struct
+    {
+        tp::tanda::Composition m_Scene;
+        tp::tanda::Marker m_Markers[3];
+        char m_Names[4][8];
+    } Image = {};
+
+    memcpy(Image.m_Names, kNames, sizeof(kNames));
+
+    static constexpr float kTimes[] = { 0.0f, 2.0f, 2.5f };
+    static constexpr size_t kFollowers[] = { 1, 1, 3 };
+
+    for (size_t Index = 0; Index < std::size(kTimes); ++Index)
+    {
+        tp::tanda::Marker& Moment = Image.m_Markers[Index];
+        Moment.m_Name.m_Hash = tp::fnd::HashText(kNames[Index]);
+        Moment.m_NextName.m_Hash = tp::fnd::HashText(kNames[kFollowers[Index]]);
+        Moment.m_Time = kTimes[Index];
+        SetRelPtr(Moment.m_Name.m_Text, Image.m_Names[Index]);
+        SetRelPtr(Moment.m_NextName.m_Text, Image.m_Names[kFollowers[Index]]);
+    }
+
+    Image.m_Scene.m_End = 3.0f;
+    Image.m_Scene.m_Markers.m_Count = static_cast<uint32_t>(std::size(kTimes));
+    SetRelPtr(Image.m_Scene.m_Markers.m_First, Image.m_Markers);
+
+    const tp::tanda::ResTanda Document;
+    const tp::res::ResourcePack Pack(tp::fnd::HashTextPtr("test"));
+    tp::tanda::CompositionNode Node(nullptr, nullptr, Image.m_Scene, Document, Pack);
+
+    Node.Update(3.5f); // no marker: from the end back to the start
+    CHECK(Node.GetTime() == 0.0f && !Node.IsAtMarker("open"));
+
+    CHECK(Node.PlayMarker("open") && !Node.PlayMarker("nothing"));
+    Node.Update(1.0f);
+    CHECK(Node.PlayMarker("open") && Node.GetTime() == 1.0f); // asked for again, it goes on
+    CHECK(Node.PlayMarker("open", true) && Node.GetTime() == 0.0f);
+
+    Node.Update(2.25f);
+    CHECK(Node.IsAtMarker("show") && Node.GetTime() == 2.0f);
+    Node.Update(0.25f);
+    CHECK(Node.GetTime() == 2.25f);
+    Node.Update(0.25f);
+    CHECK(Node.IsAtMarker("show") && Node.GetTime() == 2.0f); // it repeats
+
+    CHECK(Node.PlayMarker("close"));
+    Node.Update(1.0f);
+    CHECK(Node.IsAtMarker("close") && Node.GetTime() == 3.0f); // nothing follows: it stays at the end
 }
 
 struct HandledObject
@@ -506,7 +614,7 @@ static void TestPartGroups(void)
     CHECK(IsSwitched("base", false, true, true));
 }
 
-static bool IsNear(float Value, float Expected, float Tolerance = 0.0001f)
+static bool IsWithin(float Value, float Expected, float Tolerance = 0.0001f)
 {
     return fabsf(Value - Expected) < Tolerance;
 }
@@ -522,8 +630,9 @@ static void TestTitleCamera(void)
 
     // The numbers of docs/title_scene.md, which a separate program worked out.
     const CameraState& State = Cameras.GetState();
-    CHECK(IsNear(State.m_Eye.m_X, -0.734527f) && IsNear(State.m_Eye.m_Y, 5.082444f) && IsNear(State.m_Eye.m_Z, -21.897434f));
-    CHECK(IsNear(State.m_Forward.m_X, 0.073054f) && IsNear(State.m_Forward.m_Y, -0.155889f) && IsNear(State.m_Forward.m_Z, 0.985069f));
+    CHECK(IsWithin(State.m_Eye.m_X, -0.734527f) && IsWithin(State.m_Eye.m_Y, 5.082444f) && IsWithin(State.m_Eye.m_Z, -21.897434f));
+    CHECK(IsWithin(State.m_Forward.m_X, 0.073054f) && IsWithin(State.m_Forward.m_Y, -0.155889f));
+    CHECK(IsWithin(State.m_Forward.m_Z, 0.985069f));
 
     // A light of the title at (-2.77, 0.814, -3.147): right of the middle, below it.
     const tp::K_MATH::CMatrix Clip = State.GetProjection(kAspect) * State.m_View;
@@ -538,7 +647,7 @@ static void TestTitleCamera(void)
         }
     }
 
-    CHECK(IsNear(Out[0] / Out[3], 0.57f, 0.01f) && IsNear(Out[1] / Out[3], -0.40f, 0.01f) && IsNear(Out[3], 18.99f, 0.01f));
+    CHECK(IsWithin(Out[0] / Out[3], 0.57f, 0.01f) && IsWithin(Out[1] / Out[3], -0.40f, 0.01f) && IsWithin(Out[3], 18.99f, 0.01f));
     CHECK(Out[2] / Out[3] > 0.99f && Out[2] / Out[3] < 1.0f); // near the far end of the depth range, as 0.05 to 2500 makes it
 }
 
@@ -586,6 +695,401 @@ static void TestZstdVersion(void)
     CHECK(ZSTD_estimateDStreamSize(0) == 160264);
 }
 
+/**
+ * @brief Plays the title's markers without pictures. The seconds are those of the game's .tanda files, a marker's time to the next one.
+ */
+class FakeTitleView final : public TitleMenuView
+{
+public:
+    void PlayMarker(TitleNode Node, TitleMarker Marker, bool IsForced) override
+    {
+        const auto Found = m_Markers.find(Node);
+
+        if (IsForced || Found == m_Markers.end() || Found->second.m_Marker != Marker)
+        {
+            m_Markers[Node] = { Marker, 0.0f, true };
+        }
+
+        if (Marker == TitleMarker::In)
+        {
+            m_Order += Node == TitleNode::Warning2 ? 'w' : Node == TitleNode::SquareEnix ? 's' : Node == TitleNode::Toylogic ? 't' : 'b';
+        }
+    }
+
+    bool IsAtMarker(TitleNode Node, TitleMarker Marker) const override
+    {
+        const auto Found = m_Markers.find(Node);
+
+        return Found != m_Markers.end() && Found->second.m_bIsAtMarker && Found->second.m_Marker == Marker;
+    }
+
+    void SetLayerVisible(TitleNode Node, const char* Layer, bool IsVisible) override
+    {
+        const std::string Name = std::to_string(static_cast<uint32_t>(Node)) + ":" + Layer;
+
+        if (IsVisible)
+        {
+            m_Visible.insert(Name);
+        }
+        else
+        {
+            m_Visible.erase(Name);
+        }
+    }
+
+    int32_t FindButtonAt(float, float Y) const override { return static_cast<int32_t>(Y); }
+    void PlaySe(TitleSound Sound) override { m_Sounds.push_back(Sound); }
+    void OpenDialog(TitleDialog Dialog) override { m_Dialogs.push_back(Dialog); }
+    DialogAnswer GetDialogAnswer(TitleDialog) override { return m_Answer; }
+    void StartMovie(const char* Name) override { m_Movies.push_back(Name); }
+
+    void Advance(float DeltaSeconds)
+    {
+        for (auto& [Node, State] : m_Markers)
+        {
+            State.m_Seconds += DeltaSeconds;
+            const bool IsList = Node == TitleNode::MenuList;
+
+            switch (State.m_Marker)
+            {
+            case TitleMarker::Open:
+                GoOn(State, IsList ? 0.833f : 2.0f, TitleMarker::Show);
+                break;
+            case TitleMarker::Close:
+                GoOn(State, IsList ? 0.833f : 0.984f, TitleMarker::Hide);
+                break;
+            case TitleMarker::In:
+                GoOn(State, 0.634f, TitleMarker::Show);
+                break;
+            case TitleMarker::Out:
+                GoOn(State, 0.367f, TitleMarker::Hide);
+                break;
+            case TitleMarker::Enter:
+                State.m_bIsAtMarker = State.m_Seconds < 0.667f; // goes on to one the title does not know
+                break;
+            default:
+                break;
+            }
+        }
+    }
+
+    std::string m_Order;
+    std::set<std::string> m_Visible;
+    std::vector<TitleSound> m_Sounds;
+    std::vector<TitleDialog> m_Dialogs;
+    std::vector<std::string> m_Movies;
+    DialogAnswer m_Answer = DialogAnswer::Pending;
+
+private:
+    struct NodeState
+    {
+        TitleMarker m_Marker = TitleMarker::Hide;
+        float m_Seconds = 0.0f;
+        bool m_bIsAtMarker = false;
+    };
+
+    static void GoOn(NodeState& State, float Seconds, TitleMarker Next)
+    {
+        if (State.m_Seconds >= Seconds)
+        {
+            State.m_Marker = Next;
+            State.m_Seconds = 0.0f;
+        }
+    }
+
+    std::map<TitleNode, NodeState> m_Markers;
+};
+
+/** @brief A title and its view, stepped together. The frame time is chosen so that no wait ends exactly on a frame. */
+struct TitleBench
+{
+    using Title = TitleMenuRootSequence;
+
+    static constexpr float kFrame = 0.016f;
+
+    explicit TitleBench(TextLanguage Language, const TitleSaveInfo& Saves = {}) : m_Title(m_View, Language, Saves) {}
+
+    void Step(const MenuInput& Input = {})
+    {
+        m_Title.Update(Input, kFrame);
+        m_View.Advance(kFrame);
+    }
+
+    /** @return the seconds it took. */
+    float RunUntil(Title::State State, float MostSeconds = 60.0f)
+    {
+        float Seconds = 0.0f;
+
+        while ((m_Title.GetState() != State || m_Title.IsInTransition()) && Seconds < MostSeconds)
+        {
+            Step();
+            Seconds += kFrame;
+        }
+
+        return Seconds;
+    }
+
+    /** @brief Lets every transition end, and those that begin when it has ended. */
+    void Settle(void)
+    {
+        static constexpr int32_t kQuietFrames = 3;
+
+        for (int32_t Quiet = 0; Quiet < kQuietFrames; ++Quiet)
+        {
+            Step();
+
+            if (m_Title.IsInTransition())
+            {
+                Quiet = -1;
+            }
+        }
+    }
+
+    void Press(uint8_t MenuInput::*Button)
+    {
+        MenuInput Input;
+        Input.m_bIsActive = true;
+        Input.*Button = BUTTON_PRESSED | BUTTON_HELD;
+        Step(Input);
+        Settle();
+    }
+
+    void PressAny(void)
+    {
+        MenuInput Input;
+        Input.m_bHasAnyButton = true;
+        Step(Input);
+    }
+
+    void GoToMainMenu(void)
+    {
+        m_Title.Start(Title::StartMode::PressAnyButton);
+        Settle();
+        PressAny();
+        RunUntil(Title::State::MainMenu);
+        Settle();
+        m_View.m_Sounds.clear();
+    }
+
+    FakeTitleView m_View;
+    Title m_Title;
+};
+
+static void TestTitleLogos(void)
+{
+    using Title = TitleMenuRootSequence;
+
+    TitleBench English(TextLanguage::English);
+    English.m_Title.Start(Title::StartMode::Logos);
+    const float Seconds = English.RunUntil(Title::State::PressAnyButton);
+
+    // Two logos of 0.634 + 5 + 0.367 seconds, 1 second, and the title's 2 seconds of opening.
+    CHECK(English.m_View.m_Order == "sbt");
+    CHECK(Seconds > 15.0f && Seconds < 15.3f);
+
+    TitleBench Japanese(TextLanguage::Japanese);
+    Japanese.m_Title.Start(Title::StartMode::Logos);
+    Japanese.RunUntil(Title::State::PressAnyButton);
+    CHECK(Japanese.m_View.m_Order == "wbst");
+    CHECK(Japanese.m_View.m_Visible.count("0:rubi_01jp") == 1 && Japanese.m_View.m_Visible.count("0:mark_r") == 1);
+    CHECK(Japanese.m_View.m_Visible.count("0:mark_tm") == 0);
+
+    // A button during each logo leaves only the transitions and the last second.
+    TitleBench Skipped(TextLanguage::English);
+    Skipped.m_Title.Start(Title::StartMode::Logos);
+    float SkippedSeconds = 0.0f;
+
+    while (Skipped.m_Title.GetState() == Title::State::Logos && SkippedSeconds < 60.0f)
+    {
+        Skipped.PressAny();
+        Skipped.Step();
+        SkippedSeconds += 2 * TitleBench::kFrame;
+    }
+
+    CHECK(SkippedSeconds > 3.0f && SkippedSeconds < 3.3f);
+}
+
+static void TestTitleFlow(void)
+{
+    using Title = TitleMenuRootSequence;
+
+    TitleBench Bench(TextLanguage::English);
+    const Title& Menu = Bench.m_Title;
+    Bench.GoToMainMenu();
+    CHECK(Menu.GetState() == Title::State::MainMenu && Menu.GetSelection() == 0);
+    CHECK(Menu.GetButtonText(0) == TitleText::NewGame && Menu.GetButtonText(3) == TitleText::Quit);
+    CHECK(Menu.IsButtonEnabled(1)); // Load Game without a save
+
+    // One picture in each of the three layers of each button, and nothing for the other texts and languages.
+    CHECK(Bench.m_View.m_Visible.count("2:off_txtimg/off_newgame_02en") == 1);
+    CHECK(Bench.m_View.m_Visible.count("5:enter_txtimg/on_quit_02en") == 1);
+    CHECK(Bench.m_View.m_Visible.size() == 3 * 4 + 1); // and mark_tm
+
+    Bench.Press(&MenuInput::m_PadUp);
+    CHECK(Menu.GetSelection() == 3 && Bench.m_View.IsAtMarker(TitleNode::Button4, TitleMarker::Select));
+    CHECK(Bench.m_View.IsAtMarker(TitleNode::Button1, TitleMarker::Normal));
+    Bench.Press(&MenuInput::m_KeyDown);
+    CHECK(Menu.GetSelection() == 0);
+    CHECK((Bench.m_View.m_Sounds == std::vector<TitleSound>{ TitleSound::Cursor, TitleSound::Cursor }));
+
+    Bench.Press(&MenuInput::m_KeyDecide);
+    CHECK(Menu.GetState() == Title::State::Difficulty && Menu.GetSelection() == 1);
+    CHECK(Menu.GetButtonText(1) == TitleText::Normal && !Menu.IsButtonEnabled(3));
+
+    Bench.Press(&MenuInput::m_PadUp);
+    Bench.Press(&MenuInput::m_PadUp);
+    CHECK(Menu.GetSelection() == 2); // over the empty button
+
+    Bench.Press(&MenuInput::m_PadCancel);
+    CHECK(Menu.GetState() == Title::State::MainMenu && Menu.GetSelection() == 0);
+    Bench.Press(&MenuInput::m_KeyDecide);
+    Bench.Press(&MenuInput::m_StickDown);
+    Bench.Press(&MenuInput::m_PadDecide);
+    CHECK(Menu.IsDone() && Menu.GetResult() == Title::Result::NewGame && Menu.GetDifficulty() == Title::Difficulty::Hard);
+    CHECK(Bench.m_View.IsAtMarker(TitleNode::Title, TitleMarker::Hide));
+}
+
+static void TestTitleWindows(void)
+{
+    using Title = TitleMenuRootSequence;
+
+    TitleSaveInfo Saves;
+    Saves.m_bHasSave = true;
+    TitleBench Bench(TextLanguage::French, Saves);
+    Bench.GoToMainMenu();
+    CHECK(Bench.m_Title.GetSelection() == 1); // Load Game
+
+    // The window of "quit": nothing else counts while it is open.
+    Bench.Press(&MenuInput::m_PadDown);
+    Bench.Press(&MenuInput::m_PadDown);
+    Bench.Press(&MenuInput::m_PadDecide);
+    CHECK((Bench.m_View.m_Dialogs == std::vector<TitleDialog>{ TitleDialog::Quit }));
+    Bench.Press(&MenuInput::m_PadDown);
+    CHECK(Bench.m_Title.GetSelection() == 3);
+
+    Bench.m_View.m_Answer = DialogAnswer::No;
+    Bench.Settle();
+    CHECK(!Bench.m_Title.IsQuitRequested() && Bench.m_Title.GetState() == Title::State::MainMenu);
+    Bench.m_View.m_Answer = DialogAnswer::Yes;
+    Bench.Press(&MenuInput::m_PadDecide);
+    CHECK(Bench.m_Title.IsQuitRequested());
+
+    // Cancel, then nothing for 30 seconds: a movie, and the title comes back.
+    Bench.Press(&MenuInput::m_KeyCancel);
+    CHECK(Bench.m_Title.GetState() == Title::State::PressAnyButton && !Bench.m_Title.IsButtonEnabled(0));
+    const float Seconds = Bench.RunUntil(Title::State::Movie);
+    CHECK(Seconds > 29.0f && Seconds < 31.1f);
+    Bench.RunUntil(Title::State::PressAnyButton);
+    CHECK((Bench.m_View.m_Movies == std::vector<std::string>{ "MOVIE_ATRACT_REPLICANT" }));
+    CHECK(Bench.m_View.IsAtMarker(TitleNode::Title, TitleMarker::Show));
+}
+
+static void TestTitleRepeat(void)
+{
+    TitleBench Bench(TextLanguage::English);
+    Bench.GoToMainMenu();
+
+    MenuInput Input;
+    Input.m_bIsActive = true;
+    Input.m_PadDown = BUTTON_PRESSED | BUTTON_HELD;
+    Bench.Step(Input);
+    Input.m_PadDown = BUTTON_HELD;
+
+    // 13 frames of 16 ms pass 0.2 seconds, then 6 frames pass 0.09.
+    static constexpr int32_t kFirstFrames = 13;
+    static constexpr int32_t kNextFrames = 6;
+
+    for (int32_t Frame = 0; Frame < kFirstFrames - 1; ++Frame)
+    {
+        Bench.Step(Input);
+    }
+
+    CHECK(Bench.m_View.m_Sounds.size() == 1);
+
+    for (int32_t Frame = 0; Frame < 1 + 3 * kNextFrames; ++Frame)
+    {
+        Bench.Step(Input);
+    }
+
+    CHECK(Bench.m_View.m_Sounds.size() == 5);
+
+    // The mouse only counts when it moves, and nothing counts in a window that is not active.
+    MenuInput Mouse;
+    Mouse.m_bIsActive = true;
+    Mouse.m_MouseY = 2.0f;
+    Bench.Step(Mouse);
+    CHECK(Bench.m_Title.GetSelection() == 1);
+    Mouse.m_bHasMouseMoved = true;
+    Bench.Step(Mouse);
+    CHECK(Bench.m_Title.GetSelection() == 2);
+    Mouse.m_bIsActive = false;
+    Mouse.m_MouseY = 0.0f;
+    Bench.Step(Mouse);
+    CHECK(Bench.m_Title.GetSelection() == 2);
+}
+
+static void TestInput(void)
+{
+    using tp::hid::KeyCode;
+
+    // Every number is given once, but for the many virtual keys the engine does not know.
+    std::set<KeyCode> Codes;
+    int32_t Known = 0;
+
+    for (uint32_t VirtualKey = 0; VirtualKey < tp::hid::kKeyCount; ++VirtualKey)
+    {
+        const KeyCode Code = tp::hid::GetKeyCode(VirtualKey);
+        Known += Code != KeyCode::None ? 1 : 0;
+        Codes.insert(Code);
+    }
+
+    CHECK(Known == static_cast<int32_t>(tp::hid::kLastKeyCode));
+    CHECK(Codes.size() == tp::hid::kLastKeyCode + 1);
+    CHECK(tp::hid::GetKeyCode('W') == KeyCode::W && tp::hid::GetKeyCode(VK_RETURN) == KeyCode::Enter);
+
+    InputManager Manager;
+    tp::hid::Keyboard::KeySet Keys;
+    tp::hid::MouseRawState Mouse;
+    std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads;
+    const MenuInput& Input = Manager.GetMenuInput();
+
+    // A key held while the window becomes active is not pressed.
+    Keys.set(static_cast<size_t>(KeyCode::Enter));
+    Manager.Update(Keys, Mouse, Pads, false);
+    Manager.Update(Keys, Mouse, Pads, true);
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Input.m_bIsActive && Input.m_KeyDecide == BUTTON_HELD && !Input.IsDecidePressed() && !Input.m_bHasAnyButton);
+
+    Keys.reset();
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Input.m_KeyDecide == BUTTON_RELEASED);
+    Keys.set(static_cast<size_t>(KeyCode::Escape));
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Input.IsCancelPressed() && Input.m_bHasAnyButton && !Input.m_bHasAnyPadButton);
+
+    // The second pad takes over with its first button. Its stick points up more than right.
+    static constexpr int32_t kFarOut = 30000;
+    static constexpr int32_t kInDeadZone = 7000;
+    Pads[1].m_bIsConnected = true;
+    Pads[1].m_Buttons = tp::hid::PAD_A;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Input.IsDecidePressed() && Input.m_bHasAnyPadButton);
+
+    Pads[1].m_Buttons = 0;
+    Pads[1].m_LeftStickY = kInDeadZone;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Input.m_StickUp == 0);
+    Pads[1].m_LeftStickX = kFarOut - 1;
+    Pads[1].m_LeftStickY = kFarOut;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Input.m_StickUp == (BUTTON_PRESSED | BUTTON_HELD) && Input.m_StickDown == 0 && !Input.m_bHasAnyButton);
+
+    // Nothing counts without the window.
+    Pads[1].m_Buttons = tp::hid::PAD_B;
+    Manager.Update(Keys, Mouse, Pads, false);
+    CHECK(!Input.m_bIsActive && !Input.IsCancelPressed() && !Input.m_bHasAnyButton);
+}
+
 int main(void)
 {
     TestHash();
@@ -602,6 +1106,13 @@ int main(void)
     TestPartGroups();
     TestTitleCamera();
     TestLevel();
+    TestTandaTracks();
+    TestTandaMarkers();
+    TestTitleLogos();
+    TestTitleFlow();
+    TestTitleWindows();
+    TestTitleRepeat();
+    TestInput();
     TestZstdVersion();
 
     printf("libtp_tests: %d failures\n", s_Failures);

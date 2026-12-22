@@ -10,7 +10,8 @@ In C++: `src/game/TitleScene.h` (the whole scene for whoever draws it), `TitleBG
 ## 1. The short version
 
 - **A new player sees no 3D scene.** The menu draws it only when the system save says that ending D or ending E was reached (section
-  2). Before that the scene is loaded and stays undrawn, and the 2D menu stands alone (read).
+  2). Before that the scene is loaded and stays undrawn, and the 2D menu stands alone on black (read; the menu's
+  side is in [title_screen.md](title_screen.md)).
 - With ending D it is **one flower**, with ending E **the three weapons**. Both are parts of the same mesh; one group of parts is shown
   and the other hidden, and each has its own lights.
 - The scene is the level `level/new/title_01`: **three meshes at the origin, two sets of lights, nothing else** (measured).

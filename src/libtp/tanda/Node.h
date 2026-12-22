@@ -1,0 +1,180 @@
+#pragma once
+
+#include <memory>
+#include <vector>
+
+#include "libtp/res/ResourcePack.h"
+#include "libtp/tanda/ResTanda.h"
+
+namespace tp::gx
+{
+class ResTexture;
+}
+
+namespace tp::tanda
+{
+
+class CompositionNode;
+
+/** @brief Rotation, scale and movement in the plane: x' = m[0][0] x + m[0][1] y + m[0][2]. Retail uses 4 x 4 matrices. */
+struct Affine
+{
+    float m_Rows[2][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f } };
+
+    Vector2 Apply(const Vector2& Point) const noexcept;
+
+    /** @brief First Inner, then this. */
+    Affine operator*(const Affine& Inner) const noexcept;
+};
+
+/**
+ * @brief A layer that is on the screen. Class name, vtable (0x140CE8A50) and the derived classes from RTTI; the order of a frame,
+ * update, properties, visibility, positions, is that of 0x140838720 (read).
+ */
+class NodeBase
+{
+public:
+    /** @param Source the layer, or null for the root composition. */
+    NodeBase(const Layer* Source, CompositionNode* Owner) noexcept : m_pLayer(Source), m_pOwner(Owner) {}
+    virtual ~NodeBase(void) = default;
+
+    NodeBase(const NodeBase&) = delete;
+    NodeBase& operator=(const NodeBase&) = delete;
+
+    /** @brief Slot 1. */
+    virtual void Update(float) {}
+
+    /** @brief Slot 2. */
+    virtual Vector2 GetSize(void) const noexcept { return {}; }
+
+    /** @brief 0 for the root. */
+    uint32_t GetNameHash(void) const noexcept { return m_pLayer != nullptr ? m_pLayer->m_Name.m_Hash : 0; }
+    const Layer* GetLayer(void) const noexcept { return m_pLayer; }
+    CompositionNode* GetOwner(void) const noexcept { return m_pOwner; }
+
+    void SetVisible(bool Value) noexcept { m_bVisible = Value; }
+    bool IsVisible(void) const noexcept { return m_bVisible; }
+
+    /** @brief Whether anything of it shows this frame: visible, within its time, neither transparent nor flat. */
+    bool IsDrawn(void) const noexcept { return m_bDrawn; }
+    float GetOpacity(void) const noexcept { return m_WorldOpacity; }
+    const Affine& GetWorld(void) const noexcept { return m_World; }
+
+    /** @brief The properties at the owner's time, and whether the layer shows. 0x14083B140 and 0x14083AD20 (read). */
+    void Evaluate(float OwnerTime, float OwnerOpacity, bool OwnerDrawn) noexcept;
+
+    /** @brief The matrix from the one it moves with. 0x14083AE20 (read). */
+    void ComputeWorld(const Affine& Parent) noexcept;
+
+private:
+    const Layer* m_pLayer;
+    CompositionNode* m_pOwner;
+    Vector2 m_Anchor;
+    Vector2 m_Position;
+    Vector2 m_Scale = { 1.0f, 1.0f };
+    float m_Rotation = 0.0f;
+    float m_Opacity = 1.0f;
+    float m_WorldOpacity = 1.0f;
+    Affine m_World;
+    bool m_bVisible = true;
+    bool m_bDrawn = false;
+};
+
+/** @brief A picture. Class name from RTTI (vtable 0x140CE8868). */
+class SpriteNode final : public NodeBase
+{
+public:
+    SpriteNode(const Layer* Source, CompositionNode* Owner, const Sprite* Picture, const gx::ResTexture* Texture) noexcept
+        : NodeBase(Source, Owner), m_pSprite(Picture), m_pTexture(Texture)
+    {
+    }
+
+    /** @brief 0x140838D20 (read). */
+    Vector2 GetSize(void) const noexcept override;
+
+    /** @brief Null when the file has no such sprite or texture. */
+    const Sprite* GetSprite(void) const noexcept { return m_pSprite; }
+    const gx::ResTexture* GetTexture(void) const noexcept { return m_pTexture; }
+
+private:
+    const Sprite* m_pSprite;
+    const gx::ResTexture* m_pTexture;
+};
+
+/** @brief A filled area. Class name from RTTI (vtable 0x140CF0F40). */
+class ShapeNode final : public NodeBase
+{
+public:
+    static constexpr size_t kCornerCount = 4;
+
+    using NodeBase::NodeBase;
+
+    /** @brief The corners around the area. Only shapes with four are built: those the title has. */
+    std::span<const float[2]> GetCorners(void) const noexcept;
+
+    /** @brief 0x140876F30 (read). */
+    void GetFillColor(float (&Color)[3]) const noexcept;
+};
+
+/** @brief A text. Class name from RTTI (vtable 0x140CE8AA0). Not drawn yet: fonts are not built. */
+class TextNode final : public NodeBase
+{
+public:
+    using NodeBase::NodeBase;
+};
+
+/** @brief An instance of a composition with a time of its own. Class name from RTTI (vtable 0x140CE56D0). */
+class CompositionNode final : public NodeBase
+{
+public:
+    /**
+     * @brief Makes a node of every layer, and of the layers of the compositions they show.
+     * @param Pack holds the document and its textures, and must outlive the node.
+     */
+    CompositionNode(const Layer* Source, CompositionNode* Owner, const Composition& Scene, const ResTanda& Document,
+                    const res::ResourcePack& Pack);
+
+    /** @brief Null and a line in the log when the PACK has no such file or the file no such composition. */
+    static std::unique_ptr<CompositionNode> Create(const res::ResourcePack& Pack, const char* FileName, const char* CompositionName);
+
+    /**
+     * @brief Moves the time on. At the end of a marker's stretch the marker that follows it takes over, or it starts again; without a
+     * marker the whole composition repeats. 0x1407F2030 (read).
+     */
+    void Update(float DeltaSeconds) override;
+
+    /** @brief 0x1407F1E60 (read). */
+    Vector2 GetSize(void) const noexcept override;
+
+    /**
+     * @brief Goes to a marker. Asking for the current one changes nothing unless Restart is set. 0x1407F1BE0 and 0x1407F1D50 (read).
+     * @return false when there is none of that name.
+     */
+    bool PlayMarker(const char* Name, bool Restart = false);
+    bool IsAtMarker(const char* Name) const noexcept;
+
+    /** @brief The layer of that name in this composition; null when there is none. */
+    NodeBase* Find(const char* LayerName) const noexcept;
+    CompositionNode* FindComposition(const char* LayerName) const noexcept;
+
+    /** @brief Everything a frame needs, for the root: time, properties, positions. 0x140838720 (read). */
+    void UpdateTree(float DeltaSeconds);
+
+    float GetTime(void) const noexcept { return m_Time; }
+    const std::vector<std::unique_ptr<NodeBase>>& GetChildren(void) const noexcept { return m_Children; }
+
+private:
+    const Marker* FindMarker(uint32_t NameHash) const noexcept;
+    void SetMarker(const Marker& Target, bool Restart) noexcept;
+    void UpdateChildren(float DeltaSeconds);
+    void EvaluateChildren(void) noexcept;
+    void ComputeChildWorlds(void) noexcept;
+
+    const Composition& m_Composition;
+    const Marker* m_pMarker = nullptr;
+    float m_Time = 0.0f;
+    std::vector<std::unique_ptr<NodeBase>> m_Children; // the topmost first
+    std::vector<const NodeBase*> m_ChildParents;       // the node each child moves with
+};
+
+} // namespace tp::tanda

@@ -1,0 +1,46 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "game/TitleMenu.h"
+#include "libtp/hid/Keyboard.h"
+
+/** @brief A key that is pressed for a moment at a frame of the title, for tests. */
+struct KeyPress
+{
+    uint64_t m_Frame;
+    tp::hid::KeyCode m_Key;
+};
+
+/** @brief The command line. Ours: retail takes none. */
+struct Options
+{
+    static constexpr uint64_t kFirstShownFrame = 3; // a frame is shown one frame after it was recorded
+
+    std::string m_GameFolder; // empty, or ending in a slash; empty is retail's way, the working folder
+    TitleMenuRootSequence::StartMode m_StartMode = TitleMenuRootSequence::StartMode::Logos;
+    TextLanguage m_Language = GetUserTextLanguage();
+
+    bool m_bShowsTextures = false;
+    std::string m_PackName;
+    std::string m_TextureName;
+
+    std::string m_CapturePath;
+    uint64_t m_CaptureFrame = kFirstShownFrame;
+    uint64_t m_FrameCount = 0;    // 0: until the window is closed
+    std::vector<KeyPress> m_Keys; // empty: the player's own devices
+    bool m_bDebugLayer = false;
+    bool m_bTakeFocus = true;
+
+    /** @brief What to write when the command line is not understood. */
+    static const char* GetUsage(void) noexcept;
+
+    /** @brief False when there is an option or a value that is not known. */
+    bool Parse(int32_t Count, char** Arguments);
+
+private:
+    bool ParseFlag(const std::string& Name);
+    bool ParseValue(const std::string& Name, const char* Value);
+};

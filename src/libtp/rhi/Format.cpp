@@ -111,6 +111,13 @@ bool IsSrgbFormat(DXGI_FORMAT Value) noexcept
     }
 }
 
+Format GetSrgbFormat(Format Value) noexcept
+{
+    const Format Next = static_cast<Format>(static_cast<uint32_t>(Value) + 1);
+
+    return !IsSrgbFormat(GetDxgiFormat(Value)) && IsSrgbFormat(GetDxgiFormat(Next)) ? Next : Value;
+}
+
 const char* GetDxgiFormatName(DXGI_FORMAT Value) noexcept
 {
     switch (Value)

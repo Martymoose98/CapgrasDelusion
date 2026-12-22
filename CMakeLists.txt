@@ -55,14 +55,24 @@ add_library(libtp STATIC
     src/libtp/fwk/Scene.h
     src/libtp/fwk/Win32Application.cpp
     src/libtp/fwk/Win32Application.h
+    src/libtp/fwk/tanda/RenderProcessDefault.cpp
+    src/libtp/fwk/tanda/RenderProcessDefault.h
     src/libtp/gx/GxCentral.cpp
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
     src/libtp/gx/GxRenderSystem.h
+    src/libtp/gx/ResShader.cpp
+    src/libtp/gx/ResShader.h
     src/libtp/gx/ResTexture.cpp
     src/libtp/gx/ResTexture.h
     src/libtp/gx/TexHead.cpp
     src/libtp/gx/TexHead.h
+    src/libtp/hid/Keyboard.cpp
+    src/libtp/hid/Keyboard.h
+    src/libtp/hid/Mouse.cpp
+    src/libtp/hid/Mouse.h
+    src/libtp/hid/Pad.cpp
+    src/libtp/hid/Pad.h
     src/libtp/math/KMath.cpp
     src/libtp/math/KMath.h
     src/libtp/res/ArchiveFileParam.h
@@ -93,13 +103,19 @@ add_library(libtp STATIC
     src/libtp/rhi/StateCache.h
     src/libtp/rhi/Swapchain.cpp
     src/libtp/rhi/Swapchain.h
+    src/libtp/tanda/Node.cpp
+    src/libtp/tanda/Node.h
+    src/libtp/tanda/ResTanda.cpp
+    src/libtp/tanda/ResTanda.h
+    src/libtp/tanda/TandaParam.cpp
+    src/libtp/tanda/TandaParam.h
     src/libtp/thread/Thread.cpp
     src/libtp/thread/Thread.h
     src/libtp/xon/Bxon.h
     src/libtp/xon/ResXon.h)
 target_include_directories(libtp PUBLIC src)
 target_compile_definitions(libtp PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-target_link_libraries(libtp PUBLIC zstd_decoder d3d11 dxgi dxguid PRIVATE capgras_options)
+target_link_libraries(libtp PUBLIC zstd_decoder d3d11 dinput8 dxgi dxguid xinput9_1_0 PRIVATE capgras_options)
 
 add_library(game STATIC
     src/game/ActorTask.cpp
@@ -115,8 +131,11 @@ add_library(game STATIC
     src/game/CTitleTask.h
     src/game/GameApplication.cpp
     src/game/GameApplication.h
+    src/game/InputManager.cpp
+    src/game/InputManager.h
     src/game/LightManager.cpp
     src/game/LightManager.h
+    src/game/MenuInput.h
     src/game/ResLevel.cpp
     src/game/ResLevel.h
     src/game/SceneBoot.cpp
@@ -125,8 +144,12 @@ add_library(game STATIC
     src/game/TaskResource.h
     src/game/TitleBG.cpp
     src/game/TitleBG.h
+    src/game/TitleMenu.cpp
+    src/game/TitleMenu.h
     src/game/TitleScene.cpp
-    src/game/TitleScene.h)
+    src/game/TitleScene.h
+    src/game/TitleScreen.cpp
+    src/game/TitleScreen.h)
 target_link_libraries(game PUBLIC libtp PRIVATE capgras_options)
 
 add_executable(capgras_files
@@ -141,6 +164,8 @@ add_executable(capgras WIN32
     programs/capgras/Capture.cpp
     programs/capgras/Capture.h
     programs/capgras/main.cpp
+    programs/capgras/Options.cpp
+    programs/capgras/Options.h
     programs/capgras/TextureViewTask.cpp
     programs/capgras/TextureViewTask.h)
 target_link_libraries(capgras PRIVATE game capgras_options d3dcompiler winmm)

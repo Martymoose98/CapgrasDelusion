@@ -26,11 +26,13 @@ void StateCache::Reset(void)
     m_Pixel = StageResources();
     std::fill(std::begin(m_Targets), std::end(m_Targets), nullptr);
     m_TargetCount = 0;
+    m_pDepth = nullptr;
     m_bTargetsDirty = false;
 }
 
-void StateCache::SetRenderTargets(std::span<ID3D11RenderTargetView* const> Targets)
+void StateCache::SetRenderTargets(std::span<ID3D11RenderTargetView* const> Targets, ID3D11DepthStencilView* Depth)
 {
+    m_pDepth = Depth;
     std::copy(Targets.begin(), Targets.end(), m_Targets);
     m_TargetCount = static_cast<uint32_t>(Targets.size());
 
@@ -103,7 +105,7 @@ void StateCache::FlushForDraw(void)
 
     if (m_bTargetsDirty)
     {
-        m_pContext->OMSetRenderTargets(m_TargetCount, m_Targets, nullptr);
+        m_pContext->OMSetRenderTargets(m_TargetCount, m_Targets, m_pDepth);
         m_bTargetsDirty = false;
     }
 }
@@ -124,7 +126,7 @@ void StateCache::FlushPipelineState(void)
     m_pContext->RSSetState(State.GetRasterizerState());
     m_pContext->VSSetShader(State.GetVertexShader().GetVertexShader(), nullptr, 0);
     m_pContext->PSSetShader(State.GetPixelShader().GetPixelShader(), nullptr, 0);
-    m_pContext->IASetInputLayout(nullptr);
+    m_pContext->IASetInputLayout(State.GetInputLayout());
     m_pContext->IASetPrimitiveTopology(State.GetTopology());
 
     m_pState = m_pNextState;

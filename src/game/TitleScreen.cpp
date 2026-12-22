@@ -1,0 +1,274 @@
+#include "game/TitleScreen.h"
+
+#include <cstring>
+
+#include "capgras/Log.h"
+#include "libtp/fwk/ResourceManager.h"
+#include "libtp/gx/GxCentral.h"
+#include "libtp/gx/GxRenderSystem.h"
+
+using tp::fwk::tanda::RenderProcessDefault;
+using tp::gx::GxRenderSystem;
+using tp::tanda::CompositionNode;
+using tp::tanda::NodeBase;
+
+static constexpr uint32_t kListMemorySize = 0x100000;
+static constexpr float kBlack[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+static constexpr char kPathSeparator = '/';
+
+/** @brief One node of every file the title shows, in the order of drawing: the black picture, the logos, the title. */
+static constexpr TitleNode kDrawOrder[] = { TitleNode::Fade, TitleNode::LogoBackground, TitleNode::Title };
+
+static constexpr TitleNode kAllNodes[] = {
+    TitleNode::Title,   TitleNode::MenuList, TitleNode::Button1,    TitleNode::Button2,  TitleNode::Button3,        TitleNode::Button4,
+    TitleNode::Warning, TitleNode::Warning2, TitleNode::SquareEnix, TitleNode::Toylogic, TitleNode::LogoBackground, TitleNode::Fade,
+};
+
+/** @brief The part of a path before the first separator, which is then taken off. */
+static std::string TakeFirst(const char*& Path)
+{
+    const char* End = strchr(Path, kPathSeparator);
+    const std::string First = End != nullptr ? std::string(Path, End) : std::string(Path);
+    Path = End != nullptr ? End + 1 : Path + strlen(Path);
+
+    return First;
+}
+
+/** @brief The node at the end of a path below Root; Root itself for an empty path, null when there is none. */
+static NodeBase* FindByPath(NodeBase* Root, const char* Path)
+{
+    NodeBase* Found = Root;
+
+    while (Found != nullptr && *Path != '\0')
+    {
+        const std::string Name = TakeFirst(Path);
+        const auto* Parent = dynamic_cast<const CompositionNode*>(Found);
+        Found = Parent != nullptr ? Parent->Find(Name.c_str()) : nullptr;
+    }
+
+    return Found;
+}
+
+TitleScreen::TitleScreen(const InputManager& Input, TitleMenuRootSequence::StartMode Mode, TextLanguage Language)
+    : m_Input(Input), m_StartMode(Mode), m_Language(Language)
+{
+}
+
+bool TitleScreen::FailWith(const std::string& Reason)
+{
+    capgras::Log("the title screen: %s", Reason.c_str());
+    m_bFailed = true;
+
+    return true; // there is nothing to wait for
+}
+
+/** @brief Called every frame until the files are there. */
+bool TitleScreen::OnInitialize(State)
+{
+    if (m_Packs.empty())
+    {
+        m_Packs[RenderProcessDefault::kShaderPackName] = {};
+
+        for (const TitleNode Node : kDrawOrder)
+        {
+            m_Packs[GetTitleNodePath(Node).m_Pack] = {};
+        }
+
+        for (auto& [Name, Pack] : m_Packs)
+        {
+            Pack = tp::fwk::ResourceManager::GetInstance().Load(Name.c_str());
+        }
+    }
+
+    for (const auto& [Name, Pack] : m_Packs)
+    {
+        if (Pack && Pack->IsLoading())
+        {
+            return false;
+        }
+    }
+
+    for (const auto& [Name, Pack] : m_Packs)
+    {
+        if (!Pack || !Pack->IsReady())
+        {
+            return FailWith(Name + " cannot be loaded");
+        }
+    }
+
+    tp::rhi::Device& Device = GxRenderSystem::GetInstance().GetDevice();
+
+    if (!m_Renderer.Initialize(Device, *m_Packs[RenderProcessDefault::kShaderPackName]) || !CreateNodes())
+    {
+        return FailWith("it cannot be drawn");
+    }
+
+    for (tp::rhi::RefPtr<tp::rhi::CommandList>& List : m_Lists)
+    {
+        List = Device.CreateCommandList(kListMemorySize);
+    }
+
+    m_Menu = std::make_unique<TitleMenuRootSequence>(*this, m_Language, TitleSaveInfo());
+    m_Menu->Start(m_StartMode);
+
+    return true;
+}
+
+bool TitleScreen::CreateNodes(void)
+{
+    for (const TitleNode Node : kDrawOrder)
+    {
+        const TitleNodePath Path = GetTitleNodePath(Node);
+        const char* Rest = Path.m_Layer;
+        const std::string Composition = TakeFirst(Rest);
+
+        // The menu's file is not called like its PACK, title_menu, but title.tanda, as its composition.
+        std::unique_ptr<CompositionNode> Root = CompositionNode::Create(*m_Packs[Path.m_Pack], (Composition + ".tanda").c_str(),
+                                                                        Composition.c_str());
+
+        if (!Root)
+        {
+            return false;
+        }
+
+        m_Roots[Path.m_Pack] = std::move(Root);
+    }
+
+    for (const TitleNode Node : kAllNodes)
+    {
+        const TitleNodePath Path = GetTitleNodePath(Node);
+        const char* Rest = Path.m_Layer;
+        TakeFirst(Rest);
+        m_Nodes[Node] = dynamic_cast<CompositionNode*>(FindByPath(m_Roots[Path.m_Pack].get(), Rest));
+
+        if (m_Nodes[Node] == nullptr)
+        {
+            capgras::Log("%s has no composition %s", Path.m_Pack, Path.m_Layer);
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/** @brief The render system is idle by now, so nothing recorded is still in use. */
+bool TitleScreen::OnFinalize(void)
+{
+    for (tp::rhi::RefPtr<tp::rhi::CommandList>& List : m_Lists)
+    {
+        List.Reset();
+    }
+
+    m_Menu.reset();
+    m_Nodes.clear();
+    m_Roots.clear();
+    m_Renderer.Finalize();
+    m_Packs.clear();
+
+    return true;
+}
+
+CompositionNode* TitleScreen::FindNode(TitleNode Node) const
+{
+    const auto Found = m_Nodes.find(Node);
+
+    return Found != m_Nodes.end() ? Found->second : nullptr;
+}
+
+void TitleScreen::PlayMarker(TitleNode Node, TitleMarker Marker, bool IsForced)
+{
+    if (!FindNode(Node)->PlayMarker(GetTitleMarkerName(Marker), IsForced))
+    {
+        capgras::Log("%s has no marker %s", GetTitleNodePath(Node).m_Layer, GetTitleMarkerName(Marker));
+    }
+}
+
+bool TitleScreen::IsAtMarker(TitleNode Node, TitleMarker Marker) const
+{
+    return FindNode(Node)->IsAtMarker(GetTitleMarkerName(Marker));
+}
+
+void TitleScreen::SetLayerVisible(TitleNode Node, const char* Layer, bool IsVisible)
+{
+    NodeBase* Found = FindByPath(FindNode(Node), Layer);
+
+    if (Found == nullptr)
+    {
+        capgras::Log("%s has no layer %s", GetTitleNodePath(Node).m_Layer, Layer);
+        return;
+    }
+
+    Found->SetVisible(IsVisible);
+}
+
+/** @brief The whole area of a button's composition. Retail has hit layers for this (0x140089DF0), which are not read yet. */
+int32_t TitleScreen::FindButtonAt(float X, float Y) const
+{
+    static constexpr TitleNode kButtons[] = { TitleNode::Button1, TitleNode::Button2, TitleNode::Button3, TitleNode::Button4 };
+
+    const tp::tanda::Vector2 Point = { X * kCanvasSize.m_X, Y * kCanvasSize.m_Y };
+
+    for (int32_t Index = 0; Index < static_cast<int32_t>(std::size(kButtons)); ++Index)
+    {
+        const CompositionNode& Button = *FindNode(kButtons[Index]);
+        const tp::tanda::Vector2 LeftTop = Button.GetWorld().Apply({});
+        const tp::tanda::Vector2 RightBottom = Button.GetWorld().Apply(Button.GetSize());
+
+        if (Point.m_X >= LeftTop.m_X && Point.m_X < RightBottom.m_X && Point.m_Y >= LeftTop.m_Y && Point.m_Y < RightBottom.m_Y)
+        {
+            return Index;
+        }
+    }
+
+    return -1;
+}
+
+void TitleScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
+{
+    if (m_bFailed)
+    {
+        return;
+    }
+
+    m_Menu->Update(m_Input.GetMenuInput(), Frame.m_DeltaSeconds);
+
+    for (const auto& [Name, Root] : m_Roots)
+    {
+        Root->UpdateTree(Frame.m_DeltaSeconds);
+    }
+}
+
+void TitleScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
+{
+    if (m_bFailed)
+    {
+        return;
+    }
+
+    GxRenderSystem& Graphics = GxRenderSystem::GetInstance();
+    const tp::rhi::SwapchainDesc& Window = Graphics.GetSwapchain().GetDesc();
+    const D3D11_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float>(Window.m_Width), static_cast<float>(Window.m_Height), 0.0f, 1.0f };
+    tp::rhi::CommandList& List = *m_Lists[Frame.m_Index % kFramesInFlight];
+
+    m_Renderer.BeginFrame(Frame.m_Index);
+
+    for (const TitleNode Node : kDrawOrder)
+    {
+        m_Renderer.Add(*m_Roots[GetTitleNodePath(Node).m_Pack]);
+    }
+
+    List.Reset();
+    List.BeginEvent(L"TitleScreen");
+    tp::gx::GxCentral::GetInstance().RecordInitCommands(List);
+    m_Renderer.RecordUploads(List);
+
+    List.ClearTarget(Graphics.GetLinearBackBufferTargets(), kBlack);
+    List.BeginRenderPass(Graphics.GetLinearBackBufferTargets());
+    List.SetViewports({ &Viewport, 1 });
+    m_Renderer.Record(List, kCanvasSize);
+    List.EndRenderPass();
+    List.EndEvent();
+
+    Graphics.GetDevice().ExecuteCommandList(List);
+    ++m_DrawnFrames;
+}
