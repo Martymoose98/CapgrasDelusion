@@ -84,10 +84,21 @@ public:
      */
     bool IsPadInUse(void) const noexcept { return m_bIsPadInUse; }
 
+    /**
+     * @brief Whether the pointer is to be hidden and held in the middle, so that the mouse turns the camera: while the game is played with
+     * the mouse and no menu is there. A mouse that is moved alone does not begin it, a key or a button does; and it begins only over the
+     * window. 0x1403D3F20 with 0x1403D3410 (read).
+     */
+    bool ChooseHoldsPointer(bool IsPlayed) const;
+    bool HoldsPointer(void) const noexcept { return m_bHoldsPointer; }
+
     /** @brief From pixels of the client area; outside of it the values are below 0 or above 1. */
     UnitPoint ToUnitPoint(int32_t X, int32_t Y) const;
 
 private:
+    /** @brief The end of 0x1403D4740 (read): tells the mouse what has changed. */
+    void UpdatePointer(void);
+
     void UpdatePlayerInput(void) noexcept;
 
     /** @brief PlayerInput::m_FightHeld. */
@@ -104,6 +115,8 @@ private:
     uint32_t m_PlayerPad = 0;                                    // 0x14443E488
     bool m_bWasInactive = true;                                  // +0x674
     bool m_bIsPadInUse = false;                                  // 0x14443E48C
+    bool m_bHasOnlyMoved = false;                                // 0x14443E48D: the mouse, since a key or a button was used
+    bool m_bHoldsPointer = false;                                // 0x14443E48F
     bool m_bDecidesWithA = true;
     WalkKeys m_WalkKeys;
     MenuKeys m_MenuKeys;

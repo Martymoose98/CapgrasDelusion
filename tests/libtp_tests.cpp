@@ -4151,6 +4151,56 @@ static void TestInput(void)
     CHECK(!Input.m_bIsActive && !Input.IsCancelPressed() && !Input.m_bHasAnyButton);
 }
 
+/** @brief When the pointer belongs to the game: 0x1403D3F20 and 0x1403D3410. */
+static void TestHeldPointer(void)
+{
+    using tp::hid::KeyCode;
+
+    static constexpr int32_t kWay = 25;
+
+    InputManager Manager;
+    tp::hid::Keyboard::KeySet Keys;
+    tp::hid::MouseRawState Mouse;
+    std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads;
+
+    // Not without a mouse, and not while nothing is played.
+    Manager.Update(Keys, Mouse, Pads, true);
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(!Manager.ChooseHoldsPointer(true));
+
+    Mouse.m_bIsValid = true;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Manager.ChooseHoldsPointer(true) && !Manager.ChooseHoldsPointer(false));
+
+    // A mouse that is only moved keeps its pointer, until a key is used. As long as it is free it does not turn the camera.
+    Mouse.m_MovedX = kWay;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(!Manager.ChooseHoldsPointer(true) && Manager.GetPlayerInput().m_LookMouse.m_X == 0.0f);
+
+    Mouse.m_MovedX = 0;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(!Manager.ChooseHoldsPointer(true));
+
+    Keys.set(static_cast<size_t>(KeyCode::W));
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Manager.ChooseHoldsPointer(true));
+
+    // The pad frees it, a button of the mouse takes it again, and another window has it for itself.
+    Keys.reset();
+    Pads[0].m_bIsConnected = true;
+    Pads[0].m_Buttons = tp::hid::PAD_A;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(!Manager.ChooseHoldsPointer(true));
+
+    Pads[0].m_Buttons = 0;
+    Mouse.m_Held = tp::hid::MOUSE_LEFT;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Manager.ChooseHoldsPointer(true));
+
+    Manager.Update(Keys, Mouse, Pads, false);
+    CHECK(!Manager.ChooseHoldsPointer(true));
+}
+
 /** @brief A font document with a wide, a narrow and an empty glyph, for a size of 10, as a PACK would hold it. */
 static std::vector<uint8_t> MakeFontDocument(void)
 {
@@ -7023,6 +7073,7 @@ int main(void)
     TestGameOver();
     TestFlagPoints();
     TestInput();
+    TestHeldPointer();
     TestFont();
     TestZstdVersion();
     TestKpk();

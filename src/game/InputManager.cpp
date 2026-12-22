@@ -3,6 +3,13 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <utility>
+
+#include "game/CGameTask.h"
+#include "game/CTalkWindow.h"
+#include "game/MapInfoWindow.h"
+#include "game/PlayableManager.h"
+#include "game/UIManager.h"
 
 using tp::hid::Keyboard;
 using tp::hid::KeyCode;
@@ -126,6 +133,43 @@ void InputManager::Update(float DeltaSeconds)
     const bool IsActive = GetForegroundWindow() == hWindow;
     const Keyboard::KeySet Keys = m_KeyboardDevice != nullptr ? m_KeyboardDevice->GetState() : Keyboard::KeySet();
     Update(Keys, m_MouseDevice != nullptr ? m_MouseDevice->GetState() : MouseRawState(), Pads, IsActive);
+    UpdatePointer();
+}
+
+bool InputManager::ChooseHoldsPointer(bool IsPlayed) const
+{
+    if (!IsPlayed || !IsWindowActive() || !m_Mouse.GetState().m_bIsValid || m_bIsPadInUse || m_bHasOnlyMoved)
+    {
+        return false;
+    }
+
+    if (m_bHoldsPointer)
+    {
+        return true;
+    }
+
+    const UnitPoint Pointer = ToUnitPoint(m_Mouse.GetState().m_X, m_Mouse.GetState().m_Y);
+
+    return Pointer.m_X >= 0.0f && Pointer.m_X <= 1.0f && Pointer.m_Y >= 0.0f && Pointer.m_Y <= 1.0f;
+}
+
+void InputManager::UpdatePointer(void)
+{
+    // Retail asks a flag at 0x14130B72C for the first (what sets it was not found), and 0x140086B60 for the menus and windows. A talk frees
+    // the pointer only while it offers a choice there; ours does for every talk.
+    const bool IsPlayed = CGameTask::GetInstance().IsMapRunning() && snow::PlayableManager::GetInstance().GetPlayer() != nullptr;
+    const bool HasMenu = UIManager::GetInstance().IsAnyOpen() || CTalkWindow::GetInstance().IsOpen() ||
+                         MapInfoWindow::GetInstance().IsOpen();
+    const bool Holds = ChooseHoldsPointer(IsPlayed && !HasMenu);
+
+    if (std::exchange(m_bHoldsPointer, Holds) == Holds || m_MouseDevice == nullptr)
+    {
+        return;
+    }
+
+    m_MouseDevice->SetPointerShown(!Holds);
+    m_MouseDevice->SetHeldInMiddle(Holds);
+    m_MouseDevice->SetKeptInside(Holds);
 }
 
 void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mouse, const std::array<PadRawState, kPadCount>& Pads,
@@ -215,6 +259,15 @@ void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mou
         m_bIsPadInUse = false;
     }
 
+    if (AnyMouseBits != 0 || m_Keyboard.IsAnyHeld())
+    {
+        m_bHasOnlyMoved = false;
+    }
+    else if (HasMoved && !m_bHoldsPointer)
+    {
+        m_bHasOnlyMoved = true;
+    }
+
     // Of the pad all but the triggers and pressing the sticks. A key or a button of the mouse counts for as long as it is held.
     static constexpr uint32_t kAnyButtonOfScenes = 0xFFFF;
     const uint32_t PadPressed = PlayerPad.GetPressed();
@@ -297,7 +350,10 @@ void InputManager::UpdatePlayerInput(void) noexcept
                                      PlayerPad.GetLeftStickY() + GetKeyAxis(m_Keyboard, m_WalkKeys.m_Forward, m_WalkKeys.m_Back) * KeyWay);
     m_PlayerInput.m_Look = { std::clamp(PlayerPad.GetRightStickX() + GetKeyAxis(m_Keyboard, KeyCode::Right, KeyCode::Left), -1.0f, 1.0f),
                              std::clamp(PlayerPad.GetRightStickY() + GetKeyAxis(m_Keyboard, KeyCode::Up, KeyCode::Down), -1.0f, 1.0f) };
-    m_PlayerInput.m_LookMouse = { static_cast<float>(Mouse.m_MovedX), static_cast<float>(Mouse.m_MovedY) };
+
+    // A free pointer turns nothing. 0x1403D36F0 (read).
+    m_PlayerInput.m_LookMouse = { m_bHoldsPointer ? static_cast<float>(Mouse.m_MovedX) : 0.0f,
+                                  m_bHoldsPointer ? static_cast<float>(Mouse.m_MovedY) : 0.0f };
     m_PlayerInput.m_bJumpPressed = (PlayerPad.GetPressed() & tp::hid::PAD_A) != 0 || m_Keyboard.IsPressed(kJumpKey);
     m_PlayerInput.m_bUsePressed = (PlayerPad.GetPressed() & tp::hid::PAD_B) != 0 || m_Keyboard.IsPressed(kUseKey);
     m_PlayerInput.m_bResetsView = (PlayerPad.GetPressed() & tp::hid::PAD_RIGHT_THUMB) != 0;
