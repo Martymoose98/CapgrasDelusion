@@ -191,6 +191,13 @@ public:
           m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves))
     {
         m_Level.SetDetail(Chosen.m_Detail);
+        m_Level.SetLanguage(ChooseLanguage(Chosen, Saves));
+
+        if (Chosen.m_Radio)
+        {
+            m_Level.SetRadio(*Chosen.m_Radio);
+        }
+
         ApplyInputSettings(Saves);
         ApplySoundSettings(Saves);
         ApplyScriptSettings(Chosen, Saves);

@@ -32,4 +32,18 @@ uint32_t TakeCharacter(std::string_view& Text) noexcept;
  */
 std::vector<Letter> LayOutText(std::string_view Text, const TextSource& Style, const ResFontSdf& Font);
 
+/** @brief Where a line that is too long may be broken. */
+enum class LineBreak : uint8_t
+{
+    Words,      // at a space
+    Characters, // anywhere, but that some signs must not begin a line and others not end one: Japanese and Chinese
+};
+
+/**
+ * @brief The lines of a text as far as its box is wide, each a piece of Text; line ends of its own count, too. After 0x1404ECFB0 (read),
+ * which lets the engine lay the text out and moves the ends of its lines. Ours keeps all letters of a word that is wider than the box,
+ * where retail loses one at each break.
+ */
+std::vector<std::string_view> BreakText(std::string_view Text, const TextSource& Style, const ResFontSdf& Font, LineBreak Kind);
+
 } // namespace tp::tanda

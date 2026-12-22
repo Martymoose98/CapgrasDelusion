@@ -653,6 +653,8 @@ add_library(game STATIC
     src/game/GameSaveData.h
     src/game/GameSaveDataManager.cpp
     src/game/GameSaveDataManager.h
+    src/game/GameWindows.cpp
+    src/game/GameWindows.h
     src/game/GroundMaterials.cpp
     src/game/GroundMaterials.h
     src/game/InfoWindow.cpp
@@ -679,6 +681,12 @@ add_library(game STATIC
     src/game/PlayerInput.cpp
     src/game/PlayerInput.h
     src/game/PlayerSpec.h
+    src/game/RadioPlayer.cpp
+    src/game/RadioPlayer.h
+    src/game/RadioTexts.cpp
+    src/game/RadioTexts.h
+    src/game/RadioWindow.cpp
+    src/game/RadioWindow.h
     src/game/ResCJFS.h
     src/game/ResKpk.h
     src/game/ResLevel.cpp
@@ -695,6 +703,7 @@ add_library(game STATIC
     src/game/ScriptCommandsFlow.cpp
     src/game/ScriptCommandsProgress.cpp
     src/game/ScriptCommandsSound.cpp
+    src/game/ScriptCommandsTalk.cpp
     src/game/ScriptCommandsWorld.cpp
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
@@ -726,10 +735,16 @@ add_library(game STATIC
     src/game/TaskResource.h
     src/game/TaskSound.cpp
     src/game/TaskSound.h
+    src/game/TextCalls.cpp
+    src/game/TextCalls.h
     src/game/TextDataMan.cpp
     src/game/TextDataMan.h
+    src/game/TextLanguage.cpp
+    src/game/TextLanguage.h
     src/game/TextTable.cpp
     src/game/TextTable.h
+    src/game/TextTags.cpp
+    src/game/TextTags.h
     src/game/TitleBG.cpp
     src/game/TitleBG.h
     src/game/TitleMenu.cpp
@@ -740,10 +755,13 @@ add_library(game STATIC
     src/game/TitleSceneView.h
     src/game/TitleScreen.cpp
     src/game/TitleScreen.h
+    src/game/UiFont.h
     src/game/WindAreaSettingMan.cpp
     src/game/WindAreaSettingMan.h
     src/game/WindowInfoWidget.cpp
-    src/game/WindowInfoWidget.h)
+    src/game/WindowInfoWidget.h
+    src/game/WindowRadioWidget.cpp
+    src/game/WindowRadioWidget.h)
 target_link_libraries(game PUBLIC cgl libtp wwise d3dcompiler PRIVATE capgras_options lua)
 
 add_executable(capgras_files
@@ -822,13 +840,17 @@ add_executable(script_tests tests/script_tests.cpp)
 target_link_libraries(script_tests PRIVATE game capgras_options)
 add_test(NAME script_tests COMMAND script_tests)
 
+add_executable(talk_tests tests/talk_tests.cpp)
+target_link_libraries(talk_tests PRIVATE game capgras_options)
+add_test(NAME talk_tests COMMAND talk_tests)
+
 # ---- how the solution looks in Visual Studio -----------------------------------------------------------------------
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT capgras_files)
 set_target_properties(lua zstd_decoder PROPERTIES FOLDER third_party)
 
 foreach(TARGET_NAME bones_tests enlighten libtp wwise game capgras_files icon_from_game effect_tests enlighten_tests libtp_tests
-        rhi_tests script_tests)
+        rhi_tests script_tests talk_tests)
     get_target_property(TARGET_SOURCES ${TARGET_NAME} SOURCES)
     source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${TARGET_SOURCES})
 endforeach()

@@ -39,6 +39,9 @@ public:
         AkCallbackFunc m_pCallback = nullptr;
         void* m_pCookie = nullptr;
         uint32_t m_Flags = 0; // +0x60
+
+        /** @brief Milliseconds of its first sound; 0 before that begins, and for one without an end. As the callback AK_Duration tells. */
+        float m_Duration = 0.0f;
     };
 
     /** @brief 0x1409B5690 (read). */
@@ -47,6 +50,9 @@ public:
     void AddAction(AkPlayingId Id);    // 0x1409B5610 (inferred from its callers)
     void RemoveAction(AkPlayingId Id); // 0x1409B6CF0 (read)
     void AddSound(AkPlayingId Id);
+
+    /** @brief A sound of it has begun, whose length is known from now on; that of the first one counts. */
+    void SetDuration(AkPlayingId Id, float Milliseconds);
     void RemoveSound(AkPlayingId Id);
 
     /** @brief Empty when it is over. */

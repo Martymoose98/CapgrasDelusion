@@ -145,6 +145,13 @@ void CAudioMan::Stop(SoundHandle Which, float Seconds)
     }
 }
 
+float CAudioMan::GetDuration(SoundHandle Which) const
+{
+    const Sound* Found = Find(Which);
+
+    return Found != nullptr ? TaskSound::GetInstance().GetDuration(Found->m_PlayingId) : 0.0f;
+}
+
 void CAudioMan::Update(void)
 {
     const auto IsPlaying = [](const Sound& Entry) { return TaskSound::GetInstance().IsPlaying(Entry.m_PlayingId); };
