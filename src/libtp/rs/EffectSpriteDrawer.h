@@ -45,6 +45,9 @@ public:
     /** @brief @param TargetCount how many pictures the pass writes. */
     bool Initialize(rhi::Device& Device, uint32_t TargetCount);
 
+    /** @brief How the sprites of a kind are drawn: all of it but the shaders and the corners. A part of 0x14081D480 (read). */
+    static rhi::PipelineDesc MakeState(const effect_lib::EffectRunKind& Kind, uint32_t TargetCount);
+
     /** @brief Draws the lists one after the other into Target. Once a frame. */
     void Record(rhi::CommandList& Commands, std::span<const effect_lib::EffectDrawList* const> Lists, const rhi::DrawLump& Target,
                 const Frame& Sources, const Binder& Bind, uint32_t FrameSlot);

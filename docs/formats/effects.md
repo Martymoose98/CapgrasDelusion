@@ -365,7 +365,8 @@ becomes blended.
 **The shaders 14 to 19** (read; compared with retail's own, no difference above 5e-7) write a surface into the G-buffer (0x1408A4F90),
 behind the meshes, and the lamps, the sun and its shadows light it with them. They take four textures: colour and opacity; occlusion,
 roughness and metal; normals; light of its own, which alone takes the particle's colour. From the probes of the map they add the light from
-everywhere. The corners' normals are bent like those of shader 4; a stripe is flat between two of its points. The patterns repeat every four
+everywhere. The normal is turned round on what counts as the front, and that is the side from which the corners run counter-clockwise
+(0x14081E5B0): so a sprite is lit on the side that one sees. The corners' normals are bent like those of shader 4; a stripe is flat between two of its points. The patterns repeat every four
 pixels.
 
 **The light of shader 4** (read; compared with retail's own shader, no difference) is the sun and everything else, each as nine functions on
