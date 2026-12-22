@@ -1,0 +1,55 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+#include "libtp/fnd/RelPtr.h"
+
+namespace snow
+{
+
+/** @brief What somebody who fights on the player's side is worth at one level. The names are ours, by where CPlayerParam puts them. */
+struct StatusSpecLevel
+{
+    int32_t m_Life;
+    int32_t m_Unknown04[5];
+    float m_Magic; // +0x18
+    int32_t m_Unknown1C[6];
+    int32_t m_Guard; // +0x34
+    int32_t m_Unknown38[5];
+    int32_t m_Attack;          // +0x4C
+    int32_t m_MagicAttack;     // +0x50
+    int32_t m_GuardAttack;     // +0x54
+    int32_t m_EnduranceAttack; // +0x58
+    int32_t m_Unknown5C;
+    int32_t m_Defence;            // +0x60
+    int32_t m_MagicDefence_maybe; // +0x64
+    int32_t m_Unknown68;
+    int32_t m_NextLevel; // +0x6C: the experience, counted from the start, that leads to the next one
+    int32_t m_Unknown70;
+};
+
+static_assert(offsetof(StatusSpecLevel, m_Guard) == 0x34 && offsetof(StatusSpecLevel, m_Defence) == 0x60);
+static_assert(sizeof(StatusSpecLevel) == 116);
+
+/** @brief The levels of one, from the first on. */
+struct StatusSpec
+{
+    uint32_t m_Count;
+    tp::fnd::RelPtr<StatusSpecLevel> m_Levels;
+};
+
+static_assert(sizeof(StatusSpec) == 8);
+
+/** @brief The payload of status_spec.bxon in param/xon/player_param. The type name and id are the file's. */
+struct StatusSpecPackage
+{
+    static constexpr uint32_t kTypeId = 0x955CE662;
+    static constexpr uint32_t kSpecCount = 7;
+
+    StatusSpec m_Specs[kSpecCount]; // the first is for whoever is played, but for one seed, which has the second: 0x1406CCE20 (read)
+};
+
+static_assert(sizeof(StatusSpecPackage) == 56);
+
+} // namespace snow

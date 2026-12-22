@@ -7,9 +7,12 @@
 
 #include "capgras/Log.h"
 #include "game/CCamera.h"
+#include "game/CPlayerParam.h"
+#include "game/DamageInfo.h"
 #include "game/PartPlace.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
+#include "game/PlayerSpec.h"
 #include "game/WeaponMan.h"
 
 namespace snow
@@ -136,6 +139,8 @@ uint8_t ActorPlayable::GetWeaponInHand(void) const noexcept { return m_bHasWeapo
 
 void ActorPlayable::OnWeaponChange(void)
 {
+    CPlayerParam::Get(0).SetWeapon(WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen()));
+
     static constexpr const char* kSheathes[] = { "right_sheathe_sws", "right_sheathe_swl", "right_sheathe_spr" };
     static constexpr const char* kBone = "RightSheathe";
 
@@ -202,6 +207,38 @@ void ActorPlayable::LastUpdate(float Seconds)
         m_Neck.Choose(Seconds, *this, GetHeadPlace());
     }
 }
+
+bool ActorPlayable::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
+{
+    static constexpr float kWithoutGuard = 0.1f; // 0x140D4F044
+
+    if (Find(Hit.m_Attacker) == nullptr)
+    {
+        return false;
+    }
+
+    if (Hit.Has(DamageFlag_Unknown1000000) && IsAlive())
+    {
+        CActorBodyBase::TakeHit(Hit, Result, Ball);
+        return true;
+    }
+
+    capgras::NotBuilt(0x1406C7B90, "how the player guards, evades and reels");
+
+    if (!CActorBodyBase::TakeHit(Hit, Result, Ball))
+    {
+        return false;
+    }
+
+    if (Result.Has(DamageResult_Life) && m_pDamageSpec != nullptr && !Hit.IsElectric())
+    {
+        SetUnhittableTime(m_pDamageSpec->m_UnhittableTime * (Result.Has(DamageResult_GuardEmpty) ? kWithoutGuard : 1.0f));
+    }
+
+    return true;
+}
+
+void ActorPlayable::OnDeath(void) { capgras::NotBuilt(0x1400FC210, "the end of the player: the fall and the game over"); }
 
 void ActorPlayable::PrepareExecute(float Seconds)
 {
