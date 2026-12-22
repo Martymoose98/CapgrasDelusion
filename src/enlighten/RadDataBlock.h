@@ -1,0 +1,363 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
+#include "enlighten/GeoGuid.h"
+
+namespace Enlighten
+{
+
+/**
+ * @brief What a data block holds: the number beside its length. The numbers are retail's: 0x14072ACA0, which turns the bytes of every
+ * kind around for other machines, has a case for each (read). The names come from retail's error texts where it has one; "Unknown" says
+ * it has none.
+ */
+enum class RadDataType : uint16_t
+{
+    None = 0,
+    Radiosity = 1,             // RadSystemCore::m_RadiosityPrecomp
+    InputWorkspace = 4,        // InputWorkspace::m_InputWorkspacePrecomp
+    ProbeSet = 5,              // RadProbeSetCore::m_ProbeSetPrecomp, a list of its own for every probe
+    ClusterMaterials = 6,      // ClusterAlbedoWorkspaceMaterialData::m_ClusterMaterials
+    MaterialGuids = 8,         // ClusterAlbedoWorkspaceMaterialData::m_MaterialGuids
+    ProjectedPoints = 15,      // InputWorkspace::m_ProjectedPointData; empty in all of the game's files
+    OctreeInterpolation = 17,  // RadProbeSetCore::m_InterpolationData, probes in an octree
+    RegularInterpolation = 18, // the same for a regular grid; not in the game's files
+    ProbeVisibility = 20,      // RadProbeSetCore, block 3; the name is ours, from its use in probe interpolation (inferred)
+    InputUnknown22 = 22,       // InputWorkspace, block 2: 16 bytes for each cluster
+    InputUnknown23 = 23,       // InputWorkspace, block 3: 32 bytes for each cluster; the light of probes on a system needs it
+    EntireProbeSet = 24,       // RadProbeSetCore::m_EntireProbeSetPrecomp, one list for a group of probes
+    ProbeSetDebug = 26,        // RadProbeSetCore::m_ProbeSetDebugData
+    Resampling = 27,           // RadSystemCore::m_ResamplingData
+};
+
+/**
+ * @brief Where a block of precomputed data is, how long, and of which kind. A header holds several of them; in a file the address is
+ * whatever it was when the file was made, and loading replaces it. Read in 0x1407953A0 and 0x14072ACA0.
+ */
+struct RadDataBlock
+{
+    void* m_Data;
+    int32_t m_Length;
+    RadDataType m_Type;
+    uint16_t m_Version; // for a solver's lists: 0 for the plain code, 1 for the code with SSE (0x140762B40, read); all of the game's are 1
+
+    template <typename T>
+    const T* Get(void) const noexcept
+    {
+        return static_cast<const T*>(m_Data);
+    }
+
+    std::span<const uint8_t> GetBytes(void) const noexcept
+    {
+        return { static_cast<const uint8_t*>(m_Data), m_Data != nullptr && m_Length > 0 ? static_cast<size_t>(m_Length) : 0 };
+    }
+};
+
+static_assert(sizeof(RadDataBlock) == 16);
+
+// ---- the signatures ------------------------------------------------------------------------------------------------
+
+inline constexpr uint32_t MakeSignature(const char (&Text)[5]) noexcept
+{
+    return static_cast<uint32_t>(static_cast<uint8_t>(Text[0])) | static_cast<uint32_t>(static_cast<uint8_t>(Text[1])) << 8 |
+           static_cast<uint32_t>(static_cast<uint8_t>(Text[2])) << 16 | static_cast<uint32_t>(static_cast<uint8_t>(Text[3])) << 24;
+}
+
+inline constexpr uint32_t kRadiositySignature = MakeSignature("GESG");
+inline constexpr uint32_t kInputWorkspaceSignature = MakeSignature("GEIW");
+inline constexpr uint32_t kClusterTreeSignature = MakeSignature("GEDG");
+inline constexpr uint32_t kProbeSetSignature = MakeSignature("GESH"); // both kinds of probe set
+inline constexpr uint32_t kProbeOctreeSignature = MakeSignature("GEPO");
+inline constexpr uint32_t kProbeVisibilitySignature = MakeSignature("GEPV");
+inline constexpr uint32_t kProbeDebugSignature = MakeSignature("GEPD");
+inline constexpr uint32_t kResamplingSignature = MakeSignature("GERD");
+inline constexpr uint32_t kVisibilitySignature = MakeSignature("GEVS");
+
+inline constexpr uint32_t kRadiosityVersion = 37;
+inline constexpr uint32_t kProbeSetVersion = 40;
+inline constexpr uint32_t kResamplingVersion = 2;
+inline constexpr uint32_t kVisibilityVersion = 5;
+inline constexpr uint32_t kClusterTreeVersion = 12;
+
+// ---- what lies at the start of each kind ---------------------------------------------------------------------------
+// The layouts are read from the functions that turn the bytes around, 0x140729A50 to 0x14072B5B0 and 0x1407357A0 to 0x140735990, and
+// measured: every block of every file of the game ends where they say.
+
+/** @brief How the light of the clusters of all systems in reach falls on a lightmap. Kind 1. */
+struct RadiosityHeader
+{
+    /** @brief Pixels of the lightmap that are solved together: they share their list of clusters. */
+    struct PixelGroup
+    {
+        uint16_t m_PixelCount;
+        uint16_t m_QuadCount; // squares of 2 by 2 pixels whose own four bytes are stored here; the squares of all groups are all squares
+        uint32_t m_Unknown04; // 0 in all files
+        uint16_t m_ClusterCount;
+        uint8_t m_WeightShift; // 1: half a byte for every pixel and cluster
+        uint8_t m_Unknown0B;   // 0 in all files
+        uint16_t m_SystemCount;
+        uint16_t m_Unknown0E;  // 0 in all files
+        int32_t m_DataOffset;  // from this record
+        uint32_t m_Unknown14[3];
+    };
+
+    uint32_t m_Signature;
+    uint32_t m_Version;
+    int32_t m_GroupCount;
+    int32_t m_SystemCount;
+    uint16_t m_Width;
+    uint16_t m_Height;
+    uint16_t m_MaxPixelCount; // of a group
+    uint16_t m_MaxQuadCount;
+    uint32_t m_PixelCount; // that are used
+    uint32_t m_QuadCount;
+
+    std::span<const PixelGroup> GetGroups(void) const noexcept
+    {
+        return { reinterpret_cast<const PixelGroup*>(this + 1), static_cast<size_t>(m_GroupCount) };
+    }
+
+    /** @brief The systems whose clusters light this one, in the order their buffers have to be given in. The sky is the first. */
+    std::span<const Geo::GeoGuid> GetSystems(void) const noexcept
+    {
+        return { reinterpret_cast<const Geo::GeoGuid*>(GetGroups().data() + m_GroupCount), static_cast<size_t>(m_SystemCount) };
+    }
+
+    /** @brief How many values the input lighting of each system has: its clusters and the nodes above them. */
+    std::span<const int32_t> GetInputSizes(void) const noexcept
+    {
+        return { reinterpret_cast<const int32_t*>(GetSystems().data() + m_SystemCount), static_cast<size_t>(m_SystemCount) };
+    }
+};
+
+static_assert(sizeof(RadiosityHeader) == 32);
+static_assert(sizeof(RadiosityHeader::PixelGroup) == 32);
+
+/** @brief The surface of a system, cut into clusters of samples. Kind 4. */
+struct InputWorkspaceHeader
+{
+    float m_BoxMin[4];  // the fourth is 0
+    float m_BoxSize[4]; // inferred
+    uint32_t m_Signature;
+    int32_t m_SampleCount; // four times the last of the cluster starts: samples are kept in fours
+    int32_t m_ClusterCount;
+    int32_t m_NodeCount;           // of the tree, the clusters included: the length of the input lighting
+    int32_t m_SampleOffset;        // u32 for each sample
+    int32_t m_ClusterOffset;       // 32 bytes for each cluster
+    int32_t m_ClusterByteOffset;   // one byte for each cluster
+    int32_t m_ClusterStartsOffset; // u32 for each cluster and one more: its first sample, in fours
+    int32_t m_TreeOffset;
+    int32_t m_Unknown44;
+};
+
+static_assert(sizeof(InputWorkspaceHeader) == 0x48);
+
+/** @brief The tree over the clusters, inside kind 4. Two bytes for every node follow; the first ones are the clusters' sizes. */
+struct ClusterTreeHeader
+{
+    uint32_t m_Signature;
+    uint32_t m_Version;
+    int32_t m_ClusterCount;
+    int32_t m_InnerNodeCount;
+};
+
+static_assert(sizeof(ClusterTreeHeader) == 16);
+
+/** @brief Which material each sample of a cluster has. Kind 6. Offsets count from the header. */
+struct ClusterMaterialsHeader
+{
+    uint32_t m_Size;
+    uint32_t m_KeyCount;
+    uint32_t m_ClusterCount;
+    uint32_t m_SampleCount;
+    uint32_t m_KeyOffset;     // u64 each
+    uint32_t m_CountOffset;   // u16 for each cluster: how many of the pairs are its own
+    uint32_t m_PairOffset;    // two u16 each, as many as all counts together
+    uint32_t m_SampleUvOffset; // two u16 for each sample, a place in the albedo texture (inferred)
+    uint32_t m_WeightOffset;   // two bytes for each sample; the name is inferred
+};
+
+static_assert(sizeof(ClusterMaterialsHeader) == 36);
+
+/** @brief The meshes of a system and what they are made of. Kind 8. Offsets count from the header. */
+struct MaterialGuidsHeader
+{
+    /** @brief A mesh of the level. */
+    struct Instance
+    {
+        Geo::GeoGuid m_Id; // the same as in the system's .uvlmap (measured, all 364 systems)
+        uint32_t m_Unknown10;
+        uint16_t m_Unknown14;
+        uint16_t m_Unknown16;
+    };
+
+    struct Range
+    {
+        uint32_t m_Count;
+        uint32_t m_First;
+    };
+
+    uint32_t m_Size;
+    uint32_t m_InstanceCount;
+    uint32_t m_InstanceOffset;
+    uint32_t m_RangeCount;
+    uint32_t m_RangeOffset;
+    uint32_t m_GeometryCount;
+    uint32_t m_GeometryOffset; // 32 bytes each
+    uint32_t m_MaterialCount;
+    uint32_t m_MaterialOffset; // 24 bytes each
+};
+
+static_assert(sizeof(MaterialGuidsHeader) == 36);
+static_assert(sizeof(MaterialGuidsHeader::Instance) == 24);
+
+/** @brief A list of 16 or 32 bytes for each cluster. Kinds 22 and 23. */
+struct ClusterListHeader
+{
+    uint32_t m_Count;
+    uint32_t m_Unknown04[3];
+};
+
+static_assert(sizeof(ClusterListHeader) == 16);
+
+/** @brief How light falls on every probe by itself. Kind 5: the game's files have it, the game leaves it out. */
+struct ProbeSetHeader
+{
+    struct Probe
+    {
+        uint16_t m_ClusterCount;
+        uint8_t m_CoefficientCount; // 4: spherical harmonics of the first order
+        uint8_t m_Unknown03;
+        uint16_t m_SystemCount;
+        uint16_t m_Culled; // 0xFFFF: no light reaches it; IsProbeCulled, 0x140766FF0 (read)
+        float m_Unknown08;
+        uint32_t m_DataOffset; // from this record
+    };
+
+    uint32_t m_Signature;
+    uint32_t m_Version;
+    int32_t m_ProbeCount;
+    uint16_t m_SystemCount;
+    uint16_t m_Unknown0E;
+};
+
+static_assert(sizeof(ProbeSetHeader) == 16);
+static_assert(sizeof(ProbeSetHeader::Probe) == 16);
+
+/** @brief How light falls on the probes, a group of near ones at a time. Kind 24. */
+struct EntireProbeSetHeader
+{
+    struct ProbeGroup
+    {
+        uint16_t m_ProbeCount;
+        uint16_t m_ClusterCount;
+        uint16_t m_SystemCount;
+        uint8_t m_Unknown06; // 1 to 6
+        uint8_t m_Unknown07; // no larger than the one before
+        int32_t m_DataOffset; // from this record
+        uint32_t m_Unknown0C; // 0 in all files
+    };
+
+    uint32_t m_Signature;
+    uint32_t m_Version;
+    int32_t m_GroupCount;
+    int32_t m_SystemCount;
+
+    std::span<const ProbeGroup> GetGroups(void) const noexcept
+    {
+        return { reinterpret_cast<const ProbeGroup*>(this + 1), static_cast<size_t>(m_GroupCount) };
+    }
+
+    std::span<const Geo::GeoGuid> GetSystems(void) const noexcept
+    {
+        return { reinterpret_cast<const Geo::GeoGuid*>(GetGroups().data() + m_GroupCount), static_cast<size_t>(m_SystemCount) };
+    }
+
+    std::span<const int32_t> GetInputSizes(void) const noexcept
+    {
+        return { reinterpret_cast<const int32_t*>(GetSystems().data() + m_SystemCount), static_cast<size_t>(m_SystemCount) };
+    }
+};
+
+static_assert(sizeof(EntireProbeSetHeader) == 16);
+static_assert(sizeof(EntireProbeSetHeader::ProbeGroup) == 16);
+
+/** @brief Where the probes of a set are. Kind 17. */
+struct ProbeOctreeHeader
+{
+    static constexpr size_t kMaxLevels = 7;
+    static constexpr size_t kProbesPerNode = 27; // 3 by 3 by 3, the corners of its eight parts
+    static constexpr size_t kChildrenPerNode = 8;
+
+    struct Node
+    {
+        uint32_t m_Probes[kProbesPerNode];
+        uint32_t m_Unknown6C;
+        uint16_t m_Children[kChildrenPerNode];
+    };
+
+    uint32_t m_Signature;
+    uint32_t m_Version;
+    uint16_t m_NodeCount;         // 0: only the 27 probes of the root follow
+    uint16_t m_EnvironmentValues; // for each probe: how much of the sky it sees
+    int32_t m_ProbeCount;
+    int32_t m_ProbesOfLevel[kMaxLevels];
+    int32_t m_VirtualProbeCount; // probes between two others, worked out from them after the solve
+    int32_t m_VirtualProbesOfLevel[kMaxLevels];
+};
+
+static_assert(sizeof(ProbeOctreeHeader) == 76);
+static_assert(sizeof(ProbeOctreeHeader::Node) == 128);
+
+/** @brief A signature, a version and how many records follow. Kinds 20 (96 bytes for each node) and 26 (a float for each probe). */
+struct ProbeListHeader
+{
+    uint32_t m_Signature;
+    uint32_t m_Version;
+    int32_t m_Count;
+};
+
+static_assert(sizeof(ProbeListHeader) == 12);
+
+/** @brief How the solved lightmap goes back onto the clusters, for the next bounce. Kind 27. */
+struct ResamplingHeader
+{
+    uint32_t m_Signature;
+    uint32_t m_Version;
+    int32_t m_ClusterCount;
+    int32_t m_FloatCount;
+    int32_t m_EntryCount; // the sum of the clusters' own counts, u16 each, behind the header
+    uint32_t m_Unknown14[3];
+};
+
+static_assert(sizeof(ResamplingHeader) == 32);
+
+/** @brief How the clusters shadow each other. Has no block of its own; the text of retail calls it PrecomputedVisibilityData. */
+struct VisibilityHeader
+{
+    uint32_t m_Signature;
+    uint32_t m_Version;
+    Geo::GeoGuid m_SystemId;
+    uint32_t m_Unknown18[4];
+    uint32_t m_FirstPartSize;
+    uint32_t m_SecondPartSize; // 1452 in all files
+
+    /** @brief 0x14075FF30 (read). */
+    uint32_t GetSize(void) const noexcept { return m_FirstPartSize + m_SecondPartSize; }
+};
+
+static_assert(sizeof(VisibilityHeader) == 48);
+
+/**
+ * @brief Holds a block against its kind's layout, to the last byte. Ours: retail compares signature and version and trusts the rest.
+ * @return null, or what is wrong.
+ */
+const char* FindFault(RadDataType Type, std::span<const uint8_t> Block) noexcept;
+
+/** @brief The same for the visibility data. */
+const char* FindVisibilityFault(std::span<const uint8_t> Block) noexcept;
+
+} // namespace Enlighten

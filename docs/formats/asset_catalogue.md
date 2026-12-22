@@ -40,18 +40,18 @@ folder and the bytes.
 | Magic | Count | Extensions | Identification |
 |---|---|---|---|
 | `TPSB` | 33,366 | `<number>.shbin`, `.shbin` | precompiled shaders (`material/` 32,857, `system/` 509); measured by folder |
-| `tQ\x10\xAD` | 21,763 | `.ps_sse`, `.system_sse` | Enlighten precomputed data, SSE platform build: probe sets and radiosity systems (`level/`); inferred from `tp::gi::ResEnlightenProbe` / `ResEnlightenSystem` |
+| `tQ\x10\xAD` | 21,763 | `.ps_sse`, `.system_sse` | Enlighten precomputed data: 21,399 probe sets and 364 systems (`level/`); `global_illumination.md` |
 | `EVMT` | 3,451 | `.emtl`, `.emt`, `.emtbakl` | Cavia effect emitters / timelines, played by `cgl::CEmtManager` (inferred) |
 | `KPKy` | 1,676 | `.mdvl` 813, `.cmpl` 566, `.cgol` 107, `.pak` 98, `.pakl` 86, `.ps3l` 4, `.binl` 1, `.wepl` 1 | Cavia `KPK` packages of numbered parts ([kpk.md](kpk.md)); `.cgol` = collision (`cgl::collision::CgoData`), `.mdvl` models, `.ps3l` a PS3 leftover; paths inside read `C:/work/snow/main/design/graphic...` |
 | `0.2.` + variants | ~1,200 | `.<lang>.cap` | captions: tab-separated text, one file per language (cs ct de en es fr it ja kr) |
 | `KPK\x7F` | 870 | `.cmfl` 684, `.efd` 186 | KPK packages of `CMF\x01` motion files (`.cmfl`, names like `dyw010_facial_closedeyes_ad`) and effect data; [kpk.md](kpk.md) |
 | `\xEF\xBB\xBF<` | 409 | `.act` 405, `.lvl` 4 | **XML** (UTF-8 BOM): `<xon:Document ...>` event action documents |
-| `UVLM` | 364 | `.uvlmap` | Enlighten lightmap UVs (`tp::gi::ResEnlightenLightmapUV`) |
+| `UVLM` | 364 | `.uvlmap` | Enlighten lightmap UVs (`tp::gi::ResEnlightenLightmapUV`); `global_illumination.md` |
 | `CPF\x02`, `CPFd`, `//..` | 464 | `.scrl`, `.scrll` | paths / script lists (`CPF` binary, `//` a text form) |
 | `CJF\x01` | 264 | `.cjf` 162, `.cjfs` 102 | skeletons (`tp::mot::ResCJF`, `ResCJFS`); [motion.md](motion.md) |
 | `MTMI` | 214 | `.timl` | timing lists with motion names (`SMS010_01_DASH^LO_01`) (`old_resource/timing/`) |
 | `CTF\x01`, `CTFg`, `CTFi`, `[def` | 227 | `.ctfl`, `.ctf`, `.pbs` | `CTFi` = physics-bone settings (`tp::mot::ResPBS`), others not identified |
-| `ALBD` | 154 | `.albedo` | Enlighten albedo (`tp::gi::ResEnlightenAlbedo`) |
+| `ALBD` | 154 | `.albedo` | Enlighten albedo (`tp::gi::ResEnlightenAlbedo`); `global_illumination.md` |
 | `sall` | 90 | `.binl` | not identified (`old_resource/`, `conv_resource/`) |
 | `CURV` | 22 | `.crvl` | curves |
 | `1000`, `1..0`, `2000`, `1100`, `1...` | ~70 | `.<lang>.tkd`, `.inw`, `.raw`, `.txd`, `.tnd` | per-language text data (tab-separated, starting with a version number) |
