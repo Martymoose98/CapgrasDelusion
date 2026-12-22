@@ -30,8 +30,9 @@ efd_info.bxon
 
 **Numbers** (0x1403573E0, read) are how scripts and the older code start everything else, 0 to 16,383. Of the five tables one is for
 characters (1,189 effects, all in `effect_com`), one for the stages, two for events and one for the rest. The names in a PACK's own list
-lead to the rows of the tables, all 2,258 of them (measured), and the PACK that comes last has a number that two have. A script asks for a
-PACK by its name. In C++: `SnowEffectMan::LoadPack` and `CreateByNumber`, `src/game/EffectNumbers.h`.
+lead to the rows of the tables, all 2,258 of them (measured), and of two PACKs with the same number the later one has it (inferred: what
+fills the table was not seen). A second function (0x140358910) can take another effect instead, by a table of names and a switch, which is
+not built. A script asks for a PACK by its name. In C++: `SnowEffectMan::LoadPack` and `CreateByNumber`, `src/game/EffectNumbers.h`.
 
 Numbers in the tables are what the older code and the scripts use (0x1403573E0). The level's records do not use them.
 

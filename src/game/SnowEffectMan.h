@@ -127,7 +127,10 @@ private:
 
     SnowEffectMan(void) = default;
 
-    /** @brief Finds the files in the PACKs that have come, and the numbers of their effects. The later one counts, as in retail. */
+    /**
+     * @brief Finds the files in the PACKs that have come, and the numbers of their effects. The later one counts: inferred, for what fills
+     * retail's table (0x1432F5E20) was not seen.
+     */
     void OpenPacks(void);
     static void ReadNames(EffectPack& Pack);
     const EffectPack* FindPack(const std::string& Name) const noexcept;
