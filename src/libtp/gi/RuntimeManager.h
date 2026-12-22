@@ -145,6 +145,12 @@ public:
     /** @brief Whether the last pass found nothing to do. */
     bool HasSettled(void);
 
+    /**
+     * @brief Whether the light may be looked at: six passes have gone since the lights or their surroundings have changed. 0x14071A2F0 with
+     * the ends of 0x1407201B0 (read). True without anything to light.
+     */
+    bool IsReadyToShow(void);
+
 private:
     static void ThreadMain(void* Argument); // 0x140721870 (read)
 
@@ -176,6 +182,9 @@ private:
     bool m_bHasWork = false;
     bool m_bQuit = false;
     bool m_bHasSettled = false;
+    int32_t m_PassesUntilShown = 0; // +0x800
+    bool m_bHasChanged = false;     // +0x7FC: the lights or their surroundings, since the last pass was asked for
+    size_t m_LastLightCount = 0;
     bool m_bIsRunning = false;
 };
 

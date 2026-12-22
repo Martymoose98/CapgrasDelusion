@@ -29,7 +29,13 @@ public:
     /** @param Saves what the system save says: after ending D or E the 3D scene is seen behind the menu. */
     TitleScreen(const InputManager& Input, TitleMenuRootSequence::StartMode Mode, TextLanguage Language, const TitleSaveInfo& Saves);
 
+    /** @brief Where it begins the next time it is shown. */
+    void SetStartMode(TitleMenuRootSequence::StartMode Mode) noexcept { m_StartMode = Mode; }
+
     bool HasFailed(void) const noexcept { return m_bFailed; }
+
+    /** @brief Nothing of it is there: it was not shown yet, or it is over. */
+    bool IsClosed(void) const noexcept { return m_Packs.empty(); }
 
     /** @brief Null until the files are there. */
     const TitleMenuRootSequence* GetMenu(void) const noexcept { return m_Menu.get(); }
