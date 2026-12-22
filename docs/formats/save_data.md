@@ -46,6 +46,7 @@ In memory at 0x1411fdf80. 0x1403b3030 makes a new one, 0x1403b3840 fills in the 
 | 0xF9 | u8 | 0 | dynamic resolution: the scene may be drawn at 0.75 to 1 of its size when the GPU does not keep up (0x1403b3e30) |
 | 0x10C | i32 × 4 | 10 | volumes of music, effects, the system and voices, 0 to 10 (0x1403b3e30) |
 | 0x121 | u8 | 0 | the player wants the music of NieR:Automata: scripts ask for it, and the title plays an ending's music |
+| 0x125 | u8[15] | | the buttons of the pad for the same actions, by a number from 0 to 15 (0x1403b3360) |
 | 0x134 | u8[15] | | the keys for the game's actions, by the engine's key numbers; the first two are jump and use (0x1403d1e10) |
 | 0x143 | u8[11] | | the keys that stand for the sticks; the first four are forward, back, left, right |
 | 0x153 | | | starts an area of 32768 bytes; the sizes of the parts of the file stand in it from 0x155 on |

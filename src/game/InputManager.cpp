@@ -199,7 +199,18 @@ void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mou
     m_MenuInput.m_KeyWalkLeft = GetKeyBits(m_Keyboard, m_WalkKeys.m_Left);
     m_MenuInput.m_KeyWalkRight = GetKeyBits(m_Keyboard, m_WalkKeys.m_Right);
 
-    m_MenuInput.m_bHasAnyButton = m_MenuInput.m_bHasAnyPadButton || m_Mouse.GetPressed() != 0 || m_Keyboard.IsAnyPressed();
+    const bool HasDeskButton = m_Mouse.GetPressed() != 0 || m_Keyboard.IsAnyPressed();
+    m_MenuInput.m_bHasAnyButton = m_MenuInput.m_bHasAnyPadButton || HasDeskButton;
+
+    if (m_MenuInput.m_bHasAnyPadButton || Now != 0)
+    {
+        m_bIsPadInUse = true;
+    }
+    else if (HasDeskButton || HasMoved)
+    {
+        m_bIsPadInUse = false;
+    }
+
     UpdatePlayerInput();
 }
 

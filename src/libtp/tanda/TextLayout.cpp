@@ -1,6 +1,7 @@
 #include "libtp/tanda/TextLayout.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string_view>
 
 #include "capgras/Log.h"
@@ -107,6 +108,18 @@ static float GetFirstBaseline(const TextSource& Style, const tpTandaFontSdfParam
     }
 }
 
+/** @brief The code before the number of a picture. */
+static constexpr uint32_t kPictureCode = 1;
+
+/** @brief The picture whose number comes next in the text; none if nobody knows it. */
+static TextPictures::Picture TakePicture(std::string_view& Text)
+{
+    const uint32_t Number = Text.empty() ? 0 : TakeCharacter(Text);
+    const TextPictures* const pPictures = GetTextPictures();
+
+    return pPictures != nullptr ? pPictures->Find(Number) : TextPictures::Picture();
+}
+
 /** @brief A glyph as the text shows it; null for what has none. */
 static const FontGlyph* FindShownGlyph(const ResFontSdf& Font, uint32_t Code) noexcept
 {
@@ -148,9 +161,33 @@ std::vector<Letter> LayOutText(std::string_view Text, const TextSource& Style, c
             continue;
         }
 
+        if (Code == kPictureCode)
+        {
+            const TextPictures::Picture Picture = TakePicture(Text);
+
+            if (Picture.m_pSprite == nullptr)
+            {
+                continue;
+            }
+
+            // In its own size, whatever that of the letters is. At the beginning of a line its origin counts twice, as in retail.
+            const Sprite& Source = *Picture.m_pSprite;
+            Line& Current = Lines.back();
+            Current.m_Width = IsLineStart ? -Source.m_OriginX : Current.m_Width;
+            IsLineStart = false;
+
+            const float Left = Current.m_Width - Source.m_OriginX;
+            const float Top = -Source.m_OriginY;
+            Letters.push_back({ nullptr, Left, Top, Left + static_cast<float>(Source.m_Width), Top + static_cast<float>(Source.m_Height),
+                                Picture });
+            Current.m_Width += Source.m_Advance;
+            Current.m_End = Letters.size();
+            continue;
+        }
+
         if (Code <= kLastFormatCode)
         {
-            capgras::NotBuilt(0x14005CEE0, "the codes for icons, sizes and colours inside a text");
+            capgras::NotBuilt(0x14005CEE0, "the codes for sizes, colours and fonts inside a text");
             continue;
         }
 
@@ -169,7 +206,7 @@ std::vector<Letter> LayOutText(std::string_view Text, const TextSource& Style, c
         const float Left = Current.m_Width + Scale * Style.m_ScaleX * Glyph->m_OffsetX;
         const float Top = Scale * Style.m_ScaleY * Glyph->m_OffsetY;
         Letters.push_back({ Glyph, Left, Top, Left + Scale * Style.m_ScaleX * static_cast<float>(Glyph->m_Width),
-                            Top + Scale * Style.m_ScaleY * static_cast<float>(Glyph->m_Height) });
+                            Top + Scale * Style.m_ScaleY * static_cast<float>(Glyph->m_Height), {} });
         Current.m_Width += Glyph->m_Advance * Spacing;
         Current.m_End = Letters.size();
     }
@@ -182,28 +219,41 @@ std::vector<Letter> LayOutText(std::string_view Text, const TextSource& Style, c
     const float BoxY = Style.m_bHasBox ? Style.m_BoxY : 0.0f;
     float Baseline = GetFirstBaseline(Style, Param, Scale, LineHeight * static_cast<float>(Lines.size()));
 
-    for (const Line& Part : Lines)
+    for (const Line& Row : Lines)
     {
-        if (Style.m_bHasBox && Part.m_Width > BoxWidth)
+        if (Style.m_bHasBox && Row.m_Width > BoxWidth)
         {
             capgras::NotBuilt(0x14005BD90, "breaking a text's lines at the edge of its box");
         }
 
-        const float ShiftX = BoxX + GetLineShift(Style.m_AlignX, BoxWidth, Part.m_Width);
+        const float ShiftX = BoxX + GetLineShift(Style.m_AlignX, BoxWidth, Row.m_Width);
 
-        for (size_t Index = Part.m_First; Index < Part.m_End; ++Index)
+        for (size_t Index = Row.m_First; Index < Row.m_End; ++Index)
         {
-            Letters[Index].m_Left += ShiftX;
-            Letters[Index].m_Right += ShiftX;
-            Letters[Index].m_Top += BoxY + Baseline;
-            Letters[Index].m_Bottom += BoxY + Baseline;
+            Letter& Part = Letters[Index];
+            Part.m_Left += ShiftX;
+            Part.m_Right += ShiftX;
+            Part.m_Top += BoxY + Baseline;
+            Part.m_Bottom += BoxY + Baseline;
+
+            // Pictures stand on whole pixels (0x140059690, read).
+            if (Part.m_pGlyph == nullptr)
+            {
+                const float Left = std::floor(Part.m_Left);
+                const float Top = std::floor(Part.m_Top);
+                Part.m_Right += Left - Part.m_Left;
+                Part.m_Bottom += Top - Part.m_Top;
+                Part.m_Left = Left;
+                Part.m_Top = Top;
+            }
         }
 
         Baseline += LineHeight;
     }
 
     // A space has no picture.
-    std::erase_if(Letters, [](const Letter& Value) { return Value.m_pGlyph->m_Width == 0 && Value.m_pGlyph->m_Height == 0; });
+    std::erase_if(Letters, [](const Letter& Value)
+                  { return Value.m_pGlyph != nullptr && Value.m_pGlyph->m_Width == 0 && Value.m_pGlyph->m_Height == 0; });
 
     return Letters;
 }
@@ -224,16 +274,18 @@ static size_t GetFittingSize(std::string_view Line, const TextSource& Style, con
     for (std::string_view Rest = Line; !Rest.empty();)
     {
         const size_t Position = Line.size() - Rest.size();
-        const FontGlyph* const pGlyph = FindShownGlyph(Font, TakeCharacter(Rest));
+        const uint32_t Code = TakeCharacter(Rest);
+        const Sprite* const pPicture = Code == kPictureCode ? TakePicture(Rest).m_pSprite : nullptr;
+        const FontGlyph* const pGlyph = Code != kPictureCode ? FindShownGlyph(Font, Code) : nullptr;
 
-        if (pGlyph == nullptr)
+        if (pGlyph == nullptr && pPicture == nullptr)
         {
             continue;
         }
 
-        Pen = IsFirst ? -pGlyph->m_OffsetX * Spacing : Pen;
+        const float Start = pPicture != nullptr ? -pPicture->m_OriginX : -pGlyph->m_OffsetX * Spacing;
+        Pen = (IsFirst ? Start : Pen) + (pPicture != nullptr ? pPicture->m_Advance : pGlyph->m_Advance * Spacing);
         IsFirst = false;
-        Pen += pGlyph->m_Advance * Spacing;
 
         if (Pen > Style.m_BoxWidth)
         {
