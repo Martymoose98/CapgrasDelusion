@@ -89,6 +89,9 @@ CQuaternion GetRotation(const CMatrix& Matrix) noexcept;
 /** @brief Turns by the three angles of Euler, in radians: about x first, then y, then z. 0x1408CBC00 (read). */
 CQuaternion MakeRotation(const CVector& Angles) noexcept;
 
+/** @brief The same in another order: about y first, then x, then z. 0x140072280 (read). */
+CQuaternion MakeRotationYxz(const CVector& Angles) noexcept;
+
 /** @brief From one rotation to another on the shorter way, Passed from 0 to 1. 0x14010ABD0 (read). */
 CQuaternion Slerp(const CQuaternion& From, const CQuaternion& To, float Passed) noexcept;
 

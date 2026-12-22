@@ -19,6 +19,7 @@
 #include "libtp/rs/PassPseudoLightAccumBuffer.h"
 #include "libtp/rs/PassShadow.h"
 #include "libtp/rs/PassShadowBlur.h"
+#include "libtp/rs/PassTextureSky.h"
 #include "libtp/rs/SceneLights.h"
 #include "libtp/rs/SystemBuffers.h"
 
@@ -36,15 +37,16 @@ struct SceneCamera
 
 /**
  * @brief The renderer of the scene. Class name from RTTI (tp::rs::System, a singleton with 39 passes; docs/renderer.md). Built so far: the
- * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute, PassShadow, PassShadowBlur,
- * PassGroupLighting and PassLighting: the lamps and the sun with its shadows, but not the light of the sky; PassPseudoLightAccumBuffer;
- * then PassPostProcess and PassOETF.
+ * scene's constants, PassClear, PassPreZ, PassTextureSky, PassGBuffer, PassLinearDepthCompute, PassShadow, PassShadowBlur,
+ * PassGroupLighting and PassLighting: the lamps, the sun with its shadows and the sky; PassPseudoLightAccumBuffer; then PassPostProcess
+ * and PassOETF.
  */
 class System
 {
 public:
     /** @brief The G-buffer's targets by what the shaders write into them (texGBuffer0 to 4, read in the shaders). */
     static constexpr uint32_t kGBufferCount = 5;
+    static constexpr uint32_t kGBufferLight = 2; // the light that surfaces give off, and the sky
 
     /** @brief Brings the renderer's own shaders, too: System waits for them in Record. */
     bool Initialize(rhi::Device& Device);
@@ -70,6 +72,9 @@ public:
      * PfxSettings; while it is off, retail measures a brightness of 0, which asks for -1, and so does this.
      */
     std::optional<float> GetMeasuredEv(void) const noexcept;
+
+    /** @brief The sky without the scene, for what lets it through or takes its colour (texSky): target 17. Empty before the first Record. */
+    const rhi::RefPtr<rhi::TextureView>& GetSky(void) const noexcept { return m_TextureSky.GetCopy(); }
 
     /** @brief The finished picture of the last Record, still linear: the place for the UI. */
     const gx::PictureTarget& GetPicture(void) const noexcept { return m_PostProcess.GetResult(); }
@@ -101,6 +106,7 @@ private:
     bool m_bHasPasses = false;
     PassLinearDepthCompute m_LinearDepth;
     PassLinearDepthCompute m_LinearDepthAndHalf;
+    PassTextureSky m_TextureSky;
     PassShadow m_Shadow;
     PassShadowBlur m_ShadowBlur;
     PassGroupLighting m_GroupLighting;

@@ -31,6 +31,7 @@
 #include "libtp/rs/LightUnits.h"
 #include "libtp/rs/PassGroupLighting.h"
 #include "libtp/rs/PassLighting.h"
+#include "libtp/rs/PassTextureSky.h"
 #include "libtp/rs/PassOETF.h"
 #include "libtp/rs/PassPseudoLightAccumBuffer.h"
 #include "libtp/rs/ShadowCascades.h"
@@ -326,6 +327,27 @@ static void TestSunCascades(void)
     // Behind the camera there is nothing to throw a shadow on.
     const tp::K_MATH::BoundingBox Behind = { { -5.0f, -5.0f, 10.0f }, { 5.0f, 5.0f, 20.0f } };
     CHECK(!tp::rs::MakeSunCascades(Settings, Camera, kDown, Behind, kMapSize).m_bIsUsed[0]);
+}
+
+/** @brief The dome of the sky: turned and stretched, but not moved, and as bright as the exposure makes it. */
+static void TestTextureSky(void)
+{
+    static constexpr float kEv = 3.0f;
+    static constexpr float kExposure = 1.0f / (1.2f * 8.0f);
+
+    tp::rs::SceneSkySphere Sky;
+    Sky.m_Scale = { 2.0f, 3.0f, 4.0f };
+    Sky.m_Rotation = tp::K_MATH::MakeRotationYxz({ 0.0f, std::numbers::pi_v<float> / 2.0f, 0.0f });
+    Sky.m_MultipliedColor[0] = 100.0f;
+    Sky.m_AddedColor[1] = 10.0f;
+
+    const tp::rs::CbSky Constants = tp::rs::PassTextureSky::MakeConstants(Sky, kEv);
+    const auto IsNear = [](float Value, float Wanted) { return std::abs(Value - Wanted) < 1e-5f; };
+    CHECK(IsNear(Constants.m_MulColor[0], 100.0f * kExposure) && IsNear(Constants.m_AddColor[1], 10.0f * kExposure));
+
+    // x goes to -z, and z to x.
+    CHECK(IsNear(Constants.m_World[2][0], -2.0f) && IsNear(Constants.m_World[1][1], 3.0f) && IsNear(Constants.m_World[0][2], 4.0f));
+    CHECK(Constants.m_World[0][3] == 0.0f && Constants.m_World[1][3] == 0.0f && Constants.m_World[2][3] == 0.0f);
 }
 
 /** @brief Which lighting shader a frame gets, by what it has. */
@@ -1330,6 +1352,7 @@ int main(int Count, char** Arguments)
     TestLamps();
     TestLightingVariants(Owner);
     TestSunCascades();
+    TestTextureSky();
     TestDisplayMap();
     TestPicturePlace();
     TestTextures(Owner, *List);

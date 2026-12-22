@@ -45,6 +45,7 @@ which every number was different, and with one switch at a time. Most groups lie
 | not named | +488 | +500 | 1099 |
 | shadows of the sun | +532 | +544 | 1080 |
 | only the two distances of the shadows | +620 | +632 | 1081 |
+| picture of the sky: PACK, scale, angles, two colours and how bright | +1244 | +856 | 1101 |
 | fogs, five groups | from +628 | from +640 | 1082 to 1086 |
 
 The names of the groups are read from where the values go (0x14035A120, 0x1403617D0); that a group belongs to fog is inferred.
@@ -68,7 +69,7 @@ same:
 - The offset along the normal of the shadows is left out, so it jumps when the way ends (0x14036BB03).
 
 Ours was compared with retail's code on all 76 stages with their own areas: all numbers, and twelve ways with changing steps in each. All
-1,050,948 values agree (measured).
+1,183,500 values agree (measured).
 
 ## 4. The exposure
 
@@ -102,7 +103,23 @@ smaller mips are for rougher surfaces; BC6H, 64 to 1024 pixels a side (measured)
   reflections can be moved to where they belong. Our box is that of retail's 0x1400F13D0 for 500 random records (measured). The renderer
   takes the first of them; what is missing becomes `default.skylight.s.rtex` (0x1407E8710, read).
 
-## 6. Not settled
+## 6. The picture of the sky: `bg/skytexture/*`
+
+`PassTextureSky` (0x1408C70B0, read) draws it into the third target of the G-buffer, after the first pass over the depth and before the
+materials. It takes no notice of the depth, so everything solid is drawn over it, and the lighting leaves alone what nothing was drawn
+on.
+
+- **The dome** is the mesh `bg/skydome/default/msh_skydome`, 396 vertices, 135 m wide each way before it is scaled by 3 to 5 (measured). It
+  stands at the middle of the world, is turned about y, then x, then z, and does not follow the camera (read).
+- **The colour** is `texture * colour * brightness + second colour * second brightness`, times the exposure (read). The textures are 4096 x
+  1024; a stage without one gets `default_sky_sphere.bc.rtex`.
+- The pass has two more ways: a panorama over the whole picture, by a switch that nothing was found to set, and a cube map, which no sky
+  of the game is (measured). They are not built.
+- A copy at a quarter of the size (target 17) is made when the scene has a fog that takes its colour from the sky (read). Ours makes it always.
+
+500 random skies give the same constants as retail's code (measured).
+
+## 7. Not settled
 
 - The groups without a name, and the numbers at the end of the records (wind and rain are among them, inferred).
 - The six numbers for the measuring of the picture, one by one.

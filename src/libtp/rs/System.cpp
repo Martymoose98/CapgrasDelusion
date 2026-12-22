@@ -57,7 +57,8 @@ bool System::CreatePasses(void)
                        m_PseudoLight.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
                        m_GroupLighting.Initialize(*m_pDevice, *m_Shaders) && m_Lighting.Initialize(*m_pDevice, m_Shaders) &&
                        m_Shadow.Initialize(*m_pDevice) && m_ShadowBlur.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
-                       m_Effects.Initialize(*m_pDevice, *m_EffectShaders, *m_ResidentShaders) && m_Oetf.Initialize(*m_pDevice, m_Effects);
+                       m_Effects.Initialize(*m_pDevice, *m_EffectShaders, *m_ResidentShaders) && m_Oetf.Initialize(*m_pDevice, m_Effects) &&
+                       m_TextureSky.Initialize(*m_pDevice, *m_Shaders, m_Effects, FindResidentTexture("default_sky_sphere.bc.rtex"));
     }
 
     return m_bHasPasses;
@@ -110,6 +111,11 @@ bool System::CreateTargets(uint32_t Width, uint32_t Height)
     if (!m_LinearDepth.CreateTargets(*m_pDevice, Width, Height) || !m_GroupLighting.CreateTargets(*m_pDevice, Width, Height) ||
         !m_LinearDepthAndHalf.CreateTargets(*m_pDevice, Width, Height) || !m_PseudoLight.CreateTargets(*m_pDevice, Width, Height) ||
         !m_ShadowBlur.CreateTargets(*m_pDevice, Width, Height) || !m_PostProcess.CreateTargets(*m_pDevice, Width, Height))
+    {
+        return false;
+    }
+
+    if (!m_TextureSky.CreateTargets(*m_pDevice, Targets[kGBufferLight], Width, Height))
     {
         return false;
     }
@@ -227,6 +233,13 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     DrawMeshes(Commands, Meshes, MaterialPass::PreZ, FrameSlot);
     Commands.EndRenderPass();
     Commands.EndEvent();
+
+    if (Lights.m_pSkySphere != nullptr)
+    {
+        m_TextureSky.Record(Commands, *Lights.m_pSkySphere, m_SceneViews[FrameSlot], m_GBufferViews[kGBufferLight], Lights.m_Ev, FrameSlot);
+        Commands.SetViewports({ &Viewport, 1 });
+        Commands.SetScissorRects({ &Scissor, 1 });
+    }
 
     Commands.BeginEvent(L"G-Buffer");
     Commands.BeginRenderPass(*m_GBufferLump);

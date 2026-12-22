@@ -528,6 +528,7 @@ lights and settings: our buffers (`src/libtp/rs/SystemBuffers.*`) agree with wha
 | 6 | R32_FLOAT | full | linear depth |
 | 8, 9 | R16G16B16A16_FLOAT | full | 9 is the copy of the picture for distortion |
 | 10 | **R10G10B10A2_UNORM** | full | the finished picture, linear, with the UI on it |
+| 17 | as 2 | a quarter | the sky alone; materials read it as `texSky` |
 | 18 | R16G16_FLOAT | by a factor, System +0x51B0 | |
 | 19 | R16G16_FLOAT | half | |
 | 20, 21, 23 | R16G16B16A16_FLOAT | half | |

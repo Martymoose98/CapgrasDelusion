@@ -257,6 +257,8 @@ add_library(libtp STATIC
     src/libtp/rs/PassShadow.h
     src/libtp/rs/PassShadowBlur.cpp
     src/libtp/rs/PassShadowBlur.h
+    src/libtp/rs/PassTextureSky.cpp
+    src/libtp/rs/PassTextureSky.h
     src/libtp/rs/SceneLights.h
     src/libtp/rs/ScreenPass.cpp
     src/libtp/rs/ScreenPass.h

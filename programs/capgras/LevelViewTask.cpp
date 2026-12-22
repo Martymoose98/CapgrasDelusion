@@ -456,6 +456,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     Lights.m_MeasuredEv = m_Exposure.GetMeasuredEv().value_or(Lights.m_Ev + Surroundings.m_Exposure.m_Compensation);
     Lights.m_pSky = AppSceneEnvironmentManager::GetInstance().GetSkyLight();
     Lights.m_pSecondSky = AppSceneEnvironmentManager::GetInstance().GetSecondSkyLight();
+    Lights.m_pSkySphere = AppSceneEnvironmentManager::GetInstance().GetSkySphere();
 
     const std::span<const tp::gx::SceneLocalSkyLight> LocalSkies = BgManager::GetInstance().GetSceneLocalSkyLights();
     Lights.m_pLocalSky = !LocalSkies.empty() ? &LocalSkies.front() : nullptr;

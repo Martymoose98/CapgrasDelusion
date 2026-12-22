@@ -3974,6 +3974,12 @@ static void TestStageEnvironment(void)
     Area.m_SkyLight.m_SpecularIntensity = 4000.0f;
     Area.m_bHasSky = 1;
 
+    Stage.m_Sky.m_MultipliedColor[2] = 0.5f;
+    Stage.m_Sky.m_MultipliedBrightness = 2000.0f;
+    Area.m_Sky.m_AddedColor[1] = 0.25f;
+    Area.m_Sky.m_AddedBrightness = 400.0f;
+    Area.m_bHasSkyPicture = 1;
+
     // Retail gives the contrast the length of the middle, and leaves the length at 0.4.
     tp::gx::DisplayMapSetting Maps[2];
     Maps[1].m_Kind = tp::gx::DisplayMapKind::GranTurismo;
@@ -4008,6 +4014,7 @@ static void TestStageEnvironment(void)
     CHECK(Settings.m_DisplayMap.m_Contrast == 0.4f + (0.75f - 0.4f) * 0.25f);
     CHECK(Settings.m_Gradient.m_bEnabled == 1 && Settings.m_Gradient.m_Offset == 0.5f && Settings.m_Gradient.m_Direction[0] == 1.0f);
 
+    CHECK(Settings.m_Sky.m_MultipliedColor[2] == 750.0f && Settings.m_Sky.m_AddedColor[1] == 25.0f);
     CHECK(Settings.m_SkyLight.m_SpecularIntensity == 7000.0f && !Settings.m_SkyLight.m_bHasReferenceEv);
 
     // The switch at once, and with it the limits, which a fixed exposure does not have.

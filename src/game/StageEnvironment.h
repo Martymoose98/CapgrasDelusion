@@ -43,6 +43,21 @@ struct StageSkyLight
 
 static_assert(sizeof(StageSkyLight) == 24);
 
+/** @brief The picture of the sky on its dome. */
+struct StageSky
+{
+    tp::xon::hash_utf8_ptr m_PackName; // "bg/skytexture/..."; without one it is the renderer's default
+    float m_Unknown8[3];               // kept with the others, but nobody asks for it; 0 in the stages looked at
+    tp::K_MATH::CVector m_Scale;
+    tp::K_MATH::CVector m_Angles; // radians; about y first, then x, then z
+    float m_MultipliedColor[4];
+    float m_MultipliedBrightness;
+    float m_AddedColor[4];
+    float m_AddedBrightness;
+};
+
+static_assert(sizeof(StageSky) == 84);
+
 /** @brief How bright the picture of a stage is taken (0x14035A120, read). */
 struct StageExposure
 {
@@ -126,7 +141,9 @@ struct StageEnvironmentRecord
     uint8_t m_bReflections;
     uint8_t m_Unknown1E5[47];
     StageShadows m_Shadows;
-    uint8_t m_Unknown274[828];
+    uint8_t m_Unknown274[616];
+    StageSky m_Sky;
+    uint8_t m_Unknown530[128];
 };
 
 static_assert(offsetof(StageEnvironmentRecord, m_Sun) == 4);
@@ -140,6 +157,7 @@ static_assert(offsetof(StageEnvironmentRecord, m_Gradient) == 404);
 static_assert(offsetof(StageEnvironmentRecord, m_ReflectionIntensity) == 480);
 static_assert(offsetof(StageEnvironmentRecord, m_bReflections) == 484);
 static_assert(offsetof(StageEnvironmentRecord, m_Shadows) == 532);
+static_assert(offsetof(StageEnvironmentRecord, m_Sky) == 1244);
 static_assert(sizeof(StageEnvironmentRecord) == 1456);
 
 /**
@@ -168,7 +186,9 @@ struct StageAreaRecord
     StageGradient m_Gradient;
     uint8_t m_Unknown1C4[92];
     StageShadows m_Shadows;
-    uint8_t m_Unknown280[431];
+    uint8_t m_Unknown280[216];
+    StageSky m_Sky;
+    uint8_t m_Unknown3AC[131];
     uint8_t m_bHasSun;
     uint8_t m_bHasSky;
     uint8_t m_bHasSecondSky;
@@ -185,7 +205,9 @@ struct StageAreaRecord
     uint8_t m_Unknown442[3];
     uint8_t m_bHasExposure;
     uint8_t m_bHasDisplayMap;
-    uint8_t m_Unknown447[9];
+    uint8_t m_Unknown447[6];
+    uint8_t m_bHasSkyPicture;
+    uint8_t m_Unknown44E[2];
 
     /** @brief The numbers it holds for, by the place in the list. */
     uint32_t GetNumber(int32_t Index) const noexcept;
@@ -203,6 +225,8 @@ static_assert(offsetof(StageAreaRecord, m_bHasSun) == 1071);
 static_assert(offsetof(StageAreaRecord, m_bHasGradient) == 1089);
 static_assert(offsetof(StageAreaRecord, m_bHasExposure) == 1093);
 static_assert(offsetof(StageAreaRecord, m_bHasDisplayMap) == 1094);
+static_assert(offsetof(StageAreaRecord, m_Sky) == 856);
+static_assert(offsetof(StageAreaRecord, m_bHasSkyPicture) == 1101);
 static_assert(sizeof(StageAreaRecord) == 1104);
 
 /** @brief The way the sun's light goes. AppSceneEnvironmentManager, 0x140072670 (read). */
