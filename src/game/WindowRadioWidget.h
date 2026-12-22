@@ -27,6 +27,9 @@ public:
     /** @brief Until its picture of closing is over. 0x1404A94B0 (read). */
     bool IsOpen(void) const noexcept;
 
+    /** @brief Its picture of opening is over, and the one of closing has not begun. 0x1404A9360 (read). */
+    bool IsReady(void) const noexcept;
+
     void SetTexts(const std::string& Talker, const std::string& Message);
 
     /** @brief How much of the message's letters is there; the name is always there. */

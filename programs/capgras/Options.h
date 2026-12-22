@@ -14,6 +14,7 @@ struct KeyPress // in the menus
 {
     uint64_t m_Frame;
     tp::hid::KeyCode m_Key;
+    uint32_t m_PadButtons; // PadButtons, instead of a key
 };
 
 /** @brief The command line. Ours: retail takes none. */

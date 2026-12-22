@@ -218,11 +218,21 @@ time the player comes into their view, it is said with a chance of one in five, 
 **Their view** is in columns 6 to 9 of the table `unique_npc_base`, twice a distance and a full angle in degrees (0x14041F8F0, 0x14019D1C0,
 read). In the first they notice the player; they lose them out of the second, whose distance is the sum of both. It goes from head to head,
 to the sides as far as up and down, and no wall may be between (0x1402B0020). Whoever has not been in the outer view a frame before is not
-noticed: who appears right in front of somebody hears nothing.
+noticed: who appears right in front of somebody hears nothing. All 50 people of the first village see 5 m and 45 degrees, and 7 m and 70
+for the second (measured; so they lose the player at 12 m).
 
 In the place of a number a script can give a function of its own (`_SetEventActionCallback`: the person, which of the two talks, the
 function, two values for it; 0x1406F9170, read). It gets the person's number and the two values. From then on the script is busy with that
 person, and nobody can speak to them, until it says that it is over. The shopkeepers work that way (measured).
+
+**While they talk.** With each sentence its two actors, columns 11 and 12, are told that they talk with each other, and the two from before
+that it is over (messages 39 and 40, 0x1404E1B60, read). A person then plays the motion in column 12 of `unique_npc_base`, and on the
+channel above the one for the lips, `_facial_lip_ad`, a difference; afterwards the motion in which they stand, column 11 (0x1401EF2D0).
+While the book speaks the player is only told to look. The heads that turn to each other are not built here.
+
+**Shops.** `_SetShopInfo` makes one of nine shops: 0 for things, 1 for making weapons better (`CShopItem`, `CShopCombine`). `_AddShopItem`
+puts a thing on sale with a share of its price, 1.0 in 2,079 calls and 0.8 in 189 (measured), and `_StartShop` opens the menu, which is not
+built (0x1400D16A0, 0x1400D06D0, 0x1400D1870, read).
 
 ## 5. Information windows
 

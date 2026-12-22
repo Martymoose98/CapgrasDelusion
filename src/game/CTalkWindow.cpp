@@ -203,7 +203,7 @@ static CActor* FindTalkActor(int32_t Number)
         return snow::PlayableManager::GetInstance().GetPlayer();
     }
 
-    return Number != TalkSentence::kNobody ? ScriptActors::GetInstance().Find(Number) : nullptr;
+    return Number != TalkSentence::kNobody ? ScriptActors::GetInstance().FindUnique(Number) : nullptr;
 }
 
 /**

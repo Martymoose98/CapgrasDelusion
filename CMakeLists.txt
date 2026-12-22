@@ -798,6 +798,7 @@ add_library(game STATIC
     src/game/ScriptCommandsGauges.cpp
     src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp
+    src/game/ScriptCommandsShops.cpp
     src/game/ScriptCommandsSound.cpp
     src/game/ScriptCommandsTalk.cpp
     src/game/ScriptCommandsUpper.cpp
@@ -816,6 +817,8 @@ add_library(game STATIC
     src/game/ScriptState.h
     src/game/ScriptTable.cpp
     src/game/ScriptTable.h
+    src/game/ShopRegister.cpp
+    src/game/ShopRegister.h
     src/game/SnowBonePhysicsBinder.cpp
     src/game/SnowBonePhysicsBinder.h
     src/game/SnowEffectMan.cpp
