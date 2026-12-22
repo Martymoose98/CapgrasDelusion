@@ -194,4 +194,17 @@ CMatrix MakeProjection(float VerticalFieldOfView, float Aspect, float Near, floa
     return Result;
 }
 
+CMatrix InverseProjection(const CMatrix& Projection) noexcept
+{
+    CMatrix Result;
+    Result.m_Rows[0][0] = 1.0f / Projection.m_Rows[0][0];
+    Result.m_Rows[1][1] = 1.0f / Projection.m_Rows[1][1];
+    Result.m_Rows[2][2] = 0.0f;
+    Result.m_Rows[2][3] = -1.0f;
+    Result.m_Rows[3][2] = 1.0f / Projection.m_Rows[2][3];
+    Result.m_Rows[3][3] = Projection.m_Rows[2][2] / Projection.m_Rows[2][3];
+
+    return Result;
+}
+
 } // namespace tp::K_MATH

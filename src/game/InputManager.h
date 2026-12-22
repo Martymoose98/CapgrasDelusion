@@ -54,6 +54,10 @@ public:
     /** @brief 0x140075F30 (read). */
     const MenuInput& GetMenuInput(void) const noexcept { return m_MenuInput; }
 
+    /** @brief The devices as this frame sees them; of the pads the player's. Ours, for the camera that looks at a map. */
+    const tp::hid::Keyboard& GetKeyboard(void) const noexcept { return m_Keyboard; }
+    const tp::hid::PadRawState& GetPadState(void) const noexcept { return m_Pads[m_PlayerPad].GetState(); }
+
     /** @brief From pixels of the client area; outside of it the values are below 0 or above 1. */
     UnitPoint ToUnitPoint(int32_t X, int32_t Y) const;
 

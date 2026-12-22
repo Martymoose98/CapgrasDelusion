@@ -14,6 +14,7 @@
 #include <timeapi.h>
 
 #include "Capture.h"
+#include "LevelViewTask.h"
 #include "MapLoadTask.h"
 #include "Options.h"
 #include "TextureViewTask.h"
@@ -157,6 +158,7 @@ class CapgrasApplication final : public GameApplication
 public:
     CapgrasApplication(const Options& Chosen, const GameSaveDataManager& Saves)
         : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this), m_Maps(Chosen.m_MapNames),
+          m_Level(Chosen.m_ViewedMap, Chosen.m_ViewPoint, Chosen.m_ShownPicture),
           m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves))
     {
         ApplyInputSettings(Saves);
@@ -166,7 +168,10 @@ public:
         SetSound(Chosen.m_bHasSound);
     }
 
-    bool HasFailed(void) const noexcept { return m_bCaptureFailed || m_View.HasFailed() || m_Maps.HasFailed() || m_Title.HasFailed(); }
+    bool HasFailed(void) const noexcept
+    {
+        return m_bCaptureFailed || m_View.HasFailed() || m_Maps.HasFailed() || m_Level.HasFailed() || m_Title.HasFailed();
+    }
 
 protected:
     bool OnInitialize(tp::fwk::Win32::LaunchParams& Params) override
@@ -219,6 +224,12 @@ protected:
             return;
         }
 
+        if (!m_Options.m_ViewedMap.empty())
+        {
+            tp::fwk::GameLoopTaskManager::GetInstance().Add(m_Level, kViewPriority, true, tp::fwk::GameLoopTask::Group::Game);
+            return;
+        }
+
         tp::fwk::GameLoopTask& Shown = m_Options.m_bShowsTextures ? static_cast<tp::fwk::GameLoopTask&>(m_View) : m_Title;
         tp::fwk::GameLoopTaskManager::GetInstance().Add(Shown, kViewPriority, true, tp::fwk::GameLoopTask::Group::Game);
     }
@@ -246,12 +257,12 @@ protected:
 
     void OnFrameRendered(void) override
     {
-        if (m_Maps.IsDone())
+        if (m_Maps.IsDone() || m_Level.HasFailed())
         {
             RequestClose();
         }
 
-        const uint64_t DrawnFrames = m_View.GetDrawnFrames() + m_Title.GetDrawnFrames();
+        const uint64_t DrawnFrames = m_View.GetDrawnFrames() + m_Level.GetDrawnFrames() + m_Title.GetDrawnFrames();
         const TitleMenuRootSequence* Menu = m_Title.GetMenu();
 
         const bool IsOver = m_Title.HasFailed() || (Menu != nullptr && (Menu->IsQuitRequested() || Menu->IsDone()));
@@ -279,6 +290,7 @@ private:
     Options m_Options;
     TextureViewTask m_View;
     MapLoadTask m_Maps;
+    LevelViewTask m_Level;
     TitleScreen m_Title;
     bool m_bCaptureFailed = false;
     bool m_bIsClosing = false;

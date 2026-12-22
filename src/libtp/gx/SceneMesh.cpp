@@ -1,0 +1,327 @@
+#include "libtp/gx/SceneMesh.h"
+
+#include <algorithm>
+#include <cstring>
+#include <map>
+#include <numeric>
+#include <string>
+#include <tuple>
+
+#include "capgras/Log.h"
+#include "libtp/gx/GxCentral.h"
+#include "libtp/gx/ResTexture.h"
+#include "libtp/res/ResourcePack.h"
+#include "libtp/rs/SystemBuffers.h"
+
+namespace tp::gx
+{
+
+/** @brief Where a mesh is, now and in the last frame, and its place in the lightmap. The names are the shaders'. */
+struct SystemCbMesh
+{
+    rs::Matrix3x4 m_World;
+    rs::Matrix3x4 m_PreviousWorld;
+    float m_LightmapUvLinearTransform[4] = { 1.0f, 0.0f, 0.0f, 1.0f };
+    float m_LightmapUvTranslation[2] = {};
+    float m_Padding[2] = {};
+};
+
+static_assert(sizeof(SystemCbMesh) == 128);
+
+/** @brief One place of an instanced mesh, as the shaders read it (its stride in their code). */
+struct InstanceTransform
+{
+    rs::Matrix3x4 m_World;
+    rs::Matrix3x4 m_PreviousWorld;
+};
+
+static_assert(sizeof(InstanceTransform) == 96);
+
+/** @brief The mesh among a PACK's files; of several the first, which is the most detailed (docs/formats/levels.md). */
+static const ResMesh* FindMesh(const res::ResourcePack& Pack)
+{
+    for (const std::unique_ptr<res::Resource>& File : Pack.GetResources())
+    {
+        const auto* Mesh = dynamic_cast<const ResMesh*>(File.get());
+
+        if (Mesh != nullptr && Mesh->GetMeshHead() != nullptr && strstr(Mesh->GetName(), ".lod") == nullptr)
+        {
+            return Mesh;
+        }
+    }
+
+    return nullptr;
+}
+
+/** @brief The material PACK for a slot: the slot has its name without the folder and "mtl_". */
+static const IAssetMaterialV2* FindMaterial(const res::ResourcePack& MeshPack, const char* SlotName)
+{
+    const std::string Wanted = std::string("mtl_") + SlotName;
+
+    for (const res::ResourcePack::Depend& Needed : MeshPack.GetDepends())
+    {
+        const std::string Name = Needed.m_Name.GetText();
+
+        if (Needed.m_Pack && _stricmp(Name.substr(Name.rfind('/') + 1).c_str(), Wanted.c_str()) == 0)
+        {
+            return Needed.m_Pack->GetAsset<AssetMaterialInstanceV2>();
+        }
+    }
+
+    return nullptr;
+}
+
+template <typename T>
+static rhi::RefPtr<rhi::ConstantBufferView> CreateConstants(rhi::Device& Device, const T* Values, uint32_t Size)
+{
+    const rhi::RefPtr<rhi::Buffer> Buffer = Device.CreateBuffer({ rhi::BufferFlag_Constant, Size, 1, Values });
+
+    return Buffer ? Device.CreateConstantBufferView(*Buffer, 0) : rhi::RefPtr<rhi::ConstantBufferView>();
+}
+
+template <typename T>
+static rhi::RefPtr<rhi::BufferView> CreateElements(rhi::Device& Device, const std::vector<T>& Values)
+{
+    const uint32_t Size = static_cast<uint32_t>(Values.size() * sizeof(T));
+    const rhi::RefPtr<rhi::Buffer> Buffer = Device.CreateBuffer({ rhi::BufferFlag_ShaderResource, Size, 1, Values.data(), sizeof(T) });
+
+    return Buffer ? Device.CreateBufferView(*Buffer) : rhi::RefPtr<rhi::BufferView>();
+}
+
+bool SceneMesh::CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix> Worlds)
+{
+    m_InstanceCount = static_cast<uint32_t>(Worlds.size());
+
+    if (!m_bIsInstanced)
+    {
+        SystemCbMesh Constants;
+        Constants.m_World = rs::Matrix3x4(Worlds.front());
+        Constants.m_PreviousWorld = Constants.m_World;
+        m_MeshConstants = CreateConstants(Device, &Constants, sizeof(Constants));
+
+        return static_cast<bool>(m_MeshConstants);
+    }
+
+    // Retail sorts the places in sight to the front of the index list; ours draws all.
+    std::vector<InstanceTransform> Transforms;
+    std::vector<uint32_t> Indices(Worlds.size());
+    std::iota(Indices.begin(), Indices.end(), 0);
+
+    for (const K_MATH::CMatrix& World : Worlds)
+    {
+        Transforms.push_back({ rs::Matrix3x4(World), rs::Matrix3x4(World) });
+    }
+
+    m_InstanceTransforms = CreateElements(Device, Transforms);
+    m_InstanceIndices = CreateElements(Device, Indices);
+
+    return m_InstanceTransforms && m_InstanceIndices;
+}
+
+SceneMesh::MaterialParameters SceneMesh::CreateParameters(rhi::Device& Device, const IAssetMaterialV2& Material) const
+{
+    MaterialParameters Result;
+    Result.m_pMaterial = &Material;
+    const std::span<const tpGxMaterialV2::ConstantBuffer> Buffers = Material.GetConstantBuffers();
+
+    for (size_t Index = 0; Index < Buffers.size(); ++Index)
+    {
+        std::vector<uint8_t> Values(Buffers[Index].m_Size);
+        Material.FillConstants(Index, Values.data());
+        Result.m_Constants.push_back(CreateConstants(Device, Values.data(), Buffers[Index].m_Size));
+    }
+
+    return Result;
+}
+
+std::unique_ptr<SceneMesh::PassMaterial> SceneMesh::CreatePass(rhi::Device& Device, const MaterialParameters& Source,
+                                                               const MaterialPipelineInitializerBase& Pass,
+                                                               const MeshVariation& Variation) const
+{
+    auto Result = std::make_unique<PassMaterial>();
+    Result->m_Pipeline = Pass.Create(Device, *Source.m_pMaterial, Variation);
+
+    if (Result->m_Pipeline == nullptr)
+    {
+        return nullptr;
+    }
+
+    const std::span<const tpGxMaterialV2::ConstantBuffer> Buffers = Source.m_pMaterial->GetConstantBuffers();
+    const std::span<const tpGxMaterialInstanceV2::Texture> Slots = Source.m_pMaterial->GetTextureSlots();
+    const rhi::RefPtr<rhi::Sampler>& Sampler = GxCentral::GetInstance().GetSampler(Pass.GetSampler());
+
+    // What the material brings is the same in every frame; the scene's constants are set when it is drawn.
+    for (rhi::RefPtr<rhi::DescriptorSet>& Set : Result->m_Descriptors)
+    {
+        Set = rhi::RefPtr<rhi::DescriptorSet>::Adopt(new rhi::DescriptorSet(Result->m_Pipeline->m_Layout));
+
+        // Nothing for what nobody sets, or the last draw's textures would stay. Probes and lightmaps are not built yet.
+        for (const rhi::DescriptorSetLayout::Element& Known : Result->m_Pipeline->m_Layout->GetElements())
+        {
+            if (Known.m_Type == rhi::DescriptorType::ShaderResource)
+            {
+                Set->SetTexture(Known.m_Name.c_str(), {});
+            }
+            else if (Known.m_Type == rhi::DescriptorType::Sampler)
+            {
+                Set->SetSampler(Known.m_Name.c_str(), Sampler);
+            }
+        }
+
+        for (size_t Index = 0; Index < Buffers.size(); ++Index)
+        {
+            Set->SetConstants(Buffers[Index].m_Name.m_Text.Get(), Source.m_Constants[Index]);
+        }
+
+        for (size_t Index = 0; Index < Slots.size(); ++Index)
+        {
+            const ResTexture* Texture = Source.m_pMaterial->GetTexture(Index);
+
+            if (Texture != nullptr)
+            {
+                Set->SetTexture(Slots[Index].m_Register.m_Text.Get(), Texture->GetTextureView(), Sampler);
+            }
+        }
+
+        if (m_bIsInstanced)
+        {
+            Set->SetTexture("SystemBuffInstanceTrans", m_InstanceTransforms);
+            Set->SetTexture("SystemBuffInstanceIndex", m_InstanceIndices);
+        }
+        else
+        {
+            Set->SetConstants("SystemCbMesh", m_MeshConstants);
+        }
+    }
+
+    return Result;
+}
+
+bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPack, std::span<const K_MATH::CMatrix> Worlds,
+                           bool bIsInstanced)
+{
+    static constexpr uint32_t kFullPrecisionUvBit = 0x100;
+    static constexpr VariantOverride kInstancing[] = { { "TPSVAR_ENABLE_INSTANCING", 1 } };
+
+    m_pMesh = FindMesh(MeshPack);
+    m_bIsInstanced = bIsInstanced;
+
+    if (m_pMesh == nullptr || Worlds.empty() || !CreateWorld(Device, Worlds))
+    {
+        return false;
+    }
+
+    const tpGxMeshHead& Head = GetHead();
+
+    for (const tpGxMeshHead::MaterialSlot& Slot : Head.GetMaterials())
+    {
+        const IAssetMaterialV2* Material = FindMaterial(MeshPack, Slot.m_Name.Get());
+        m_Materials.push_back(Material != nullptr ? CreateParameters(Device, *Material) : MaterialParameters());
+
+        if (Material == nullptr)
+        {
+            capgras::Log("%s: no material for %s", MeshPack.GetName().GetText(), Slot.m_Name.Get());
+        }
+    }
+
+    // The same material needs another pipeline for vertices with another number of bones.
+    std::map<std::tuple<uint32_t, uint32_t, uint32_t>, const PassMaterial*> Known;
+    const std::span<const MaterialPipelineInitializerBase* const> Passes = GetMaterialPasses();
+
+    for (const tpGxMeshHead::SubMesh& Source : Head.GetSubMeshes())
+    {
+        const tpGxMeshHead::Shape& Shape = Head.GetShapes()[Source.m_Shape];
+        const MaterialParameters& Material = m_Materials[Source.m_Material];
+        Part New;
+        New.m_pShape = &m_pMesh->GetShapes()[Source.m_Shape];
+        New.m_FirstIndex = Source.m_FirstIndex;
+        New.m_IndexCount = Source.m_IndexCount;
+
+        if (Material.m_pMaterial == nullptr || !New.m_pShape->m_Indices)
+        {
+            continue;
+        }
+
+        MeshVariation Variation;
+        Variation.m_Overrides = m_bIsInstanced ? std::span<const VariantOverride>(kInstancing) : std::span<const VariantOverride>();
+        Variation.m_InfluencesPerVertex = Shape.m_InfluencesPerVertex;
+        Variation.m_bFullPrecisionUv = (Head.m_Flags & kFullPrecisionUvBit) != 0;
+
+        for (uint32_t Pass = 0; Pass < Passes.size(); ++Pass)
+        {
+            const auto [Place, IsNew] = Known.insert({ { Source.m_Material, Shape.m_InfluencesPerVertex, Pass }, nullptr });
+
+            if (IsNew)
+            {
+                if (std::unique_ptr<PassMaterial> Made = CreatePass(Device, Material, *Passes[Pass], Variation))
+                {
+                    Place->second = Made.get();
+                    m_PassMaterials.push_back(std::move(Made));
+                }
+            }
+
+            New.m_Passes.push_back(Place->second);
+        }
+
+        m_Parts.push_back(std::move(New));
+    }
+
+    return !m_Parts.empty();
+}
+
+size_t SceneMesh::GetPartCount(uint32_t Pass) const noexcept
+{
+    return static_cast<size_t>(
+        std::count_if(m_Parts.begin(), m_Parts.end(), [Pass](const Part& One) { return One.m_Passes[Pass] != nullptr; }));
+}
+
+void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context) const
+{
+    const auto Hold = [](const rhi::ConstantBufferView* View)
+    {
+        if (View != nullptr)
+        {
+            const_cast<rhi::ConstantBufferView*>(View)->AddRef();
+        }
+
+        return rhi::RefPtr<rhi::ConstantBufferView>::Adopt(const_cast<rhi::ConstantBufferView*>(View));
+    };
+
+    for (const Part& One : m_Parts)
+    {
+        const PassMaterial* Material = One.m_Passes[Context.m_Pass];
+
+        if (Material == nullptr)
+        {
+            continue;
+        }
+
+        const ScenePassPipeline& Pipeline = *Material->m_Pipeline;
+        const auto HasStream = [&One](const VertexStream& Stream)
+        { return One.m_pShape->Find(Stream.m_Semantic, Stream.m_SemanticIndex) != nullptr; };
+
+        // Retail binds nothing for a stream the shape does not have; ours leaves the part out, so that it is noticed.
+        if (!std::all_of(Pipeline.m_Streams.begin(), Pipeline.m_Streams.end(), HasStream))
+        {
+            continue;
+        }
+
+        rhi::DescriptorSet& Set = *Material->m_Descriptors[Context.m_FrameSlot];
+        Set.SetConstants("SystemCbScene", Hold(Context.m_pScene));
+        Set.SetConstants("SystemCbLightProbe", Hold(Context.m_pLightProbe));
+
+        Commands.SetPipelineState(*Pipeline.m_State);
+        Commands.SetDescriptorSet(Set);
+
+        for (uint32_t Slot = 0; Slot < Pipeline.m_Streams.size(); ++Slot)
+        {
+            const VertexStream& Stream = Pipeline.m_Streams[Slot];
+            Commands.SetVertexBuffer(*One.m_pShape->Find(Stream.m_Semantic, Stream.m_SemanticIndex), Slot);
+        }
+
+        Commands.SetIndexBuffer(*One.m_pShape->m_Indices);
+        Commands.DrawIndexed(One.m_IndexCount, One.m_FirstIndex, 0, m_InstanceCount);
+    }
+}
+
+} // namespace tp::gx

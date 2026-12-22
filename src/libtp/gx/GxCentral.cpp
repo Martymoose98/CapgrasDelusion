@@ -13,8 +13,40 @@ GxCentral& GxCentral::GetInstance(void)
     return s_Instance;
 }
 
+void GxCentral::Initialize(rhi::Device& Device)
+{
+    static constexpr uint32_t kBestAnisotropy = 16; // the first of the five settings; the others are 8, 4, 2 and 2 (0x1403B3E30, read)
+
+    m_pDevice = &Device;
+
+    rhi::SamplerDesc Desc;
+    Desc.m_AddressU = 0;
+    Desc.m_AddressV = 0;
+    Desc.m_AddressW = 0;
+    m_LinearWrap = Device.CreateSampler(Desc);
+
+    Desc.m_MaxAnisotropy = kBestAnisotropy;
+    m_AnisotropicWrap = Device.CreateSampler(Desc);
+
+    Desc.m_MaxAnisotropy = 0;
+    Desc.m_bMinLinear = 0;
+    Desc.m_bMagLinear = 0;
+    Desc.m_bMipLinear = 0;
+    m_PointWrap = Device.CreateSampler(Desc);
+}
+
+const rhi::RefPtr<rhi::Sampler>& GxCentral::GetSampler(MaterialPipelineInitializerBase::PassSampler Wanted) const noexcept
+{
+    using PassSampler = MaterialPipelineInitializerBase::PassSampler;
+
+    return Wanted == PassSampler::Default ? m_AnisotropicWrap : Wanted == PassSampler::PointWrap ? m_PointWrap : m_LinearWrap;
+}
+
 void GxCentral::Finalize(void)
 {
+    m_PointWrap.Reset();
+    m_LinearWrap.Reset();
+    m_AnisotropicWrap.Reset();
     m_Pending.clear();
     m_Uploads = {};
     m_pDevice = nullptr;

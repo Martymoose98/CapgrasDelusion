@@ -108,9 +108,11 @@ const char* Options::GetUsage(void) noexcept
            "        [--ending a|b|c|d|e] [--save <file>|none]\n"
            "capgras [--game <game folder>] --textures | --texture <PACK> [--first <texture>]\n"
            "capgras [--game <game folder>] --map <name>,...\n"
+           "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 6]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
-           "The third loads maps, one after the other, says what is in them and ends; nothing draws a map yet.\n"
+           "The third loads maps, one after the other, says what is in them and ends. The fourth draws one, without its lights\n"
+           "yet: W, A, S, D and the arrows or a pad fly through it, Shift is faster, 0 to 6 show the parts of the G-buffer.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug]\n"
@@ -207,6 +209,22 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     {
         m_MapNames = SplitNames(Value);
         return !m_MapNames.empty();
+    }
+    else if (Name == "--view")
+    {
+        m_ViewedMap = Value;
+    }
+    else if (Name == "--camera")
+    {
+        ViewPoint& Point = m_ViewPoint.emplace();
+        static constexpr int kNumbers = 5;
+
+        return sscanf_s(Value, "%f,%f,%f,%f,%f", &Point.m_Position.m_X, &Point.m_Position.m_Y, &Point.m_Position.m_Z, &Point.m_Yaw,
+                        &Point.m_Pitch) == kNumbers;
+    }
+    else if (Name == "--show")
+    {
+        m_ShownPicture = strtoul(Value, nullptr, kDecimal);
     }
     else if (Name == "--first")
     {

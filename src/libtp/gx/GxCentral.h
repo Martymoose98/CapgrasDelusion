@@ -5,6 +5,7 @@
 #include <mutex>
 #include <vector>
 
+#include "libtp/gx/MaterialPipeline.h"
 #include "libtp/rhi/Device.h"
 
 namespace tp::gx
@@ -22,7 +23,8 @@ class GxCentral
 public:
     static GxCentral& GetInstance(void);
 
-    void Initialize(rhi::Device& Device) noexcept { m_pDevice = &Device; }
+    /** @brief Makes the samplers too. 0x1407D1120 (read). */
+    void Initialize(rhi::Device& Device);
     void Finalize(void);
 
     /** @brief Creates the texture and notes that its pixels are to be copied. 0x1407D0AC0 (read). */
@@ -37,6 +39,9 @@ public:
     /** @brief The texture goes away; forget it if it is still noted. Ours: retail's note holds a handle to the pack instead. */
     void Forget(ResTexture& Texture);
 
+    /** @brief The sampler for the textures of a pass that have none of their own. 0x1407D0360 and 0x1407D0380 (read). */
+    const rhi::RefPtr<rhi::Sampler>& GetSampler(MaterialPipelineInitializerBase::PassSampler Wanted) const noexcept;
+
     /** @brief Records the noted copies. Call it once a frame. Retail keeps them in a list of its own, InitCommands (RTTI). */
     void RecordInitCommands(rhi::CommandList& Commands);
 
@@ -48,6 +53,9 @@ private:
     std::vector<ResTexture*> m_Pending;
     std::array<std::vector<rhi::RefPtr<rhi::Texture>>, kFramesInFlight> m_Uploads; // kept until their copies have been replayed
     size_t m_Frame = 0;
+    rhi::RefPtr<rhi::Sampler> m_PointWrap;       // +0x1D8, the first of six in a row
+    rhi::RefPtr<rhi::Sampler> m_LinearWrap;      // +0x1E0
+    rhi::RefPtr<rhi::Sampler> m_AnisotropicWrap; // +0x218: the player's setting for the filtering of textures
 };
 
 } // namespace tp::gx

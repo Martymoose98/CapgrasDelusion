@@ -71,6 +71,8 @@ add_library(libtp STATIC
     src/libtp/gx/Material.h
     src/libtp/gx/MaterialInstance.cpp
     src/libtp/gx/MaterialInstance.h
+    src/libtp/gx/MaterialPipeline.cpp
+    src/libtp/gx/MaterialPipeline.h
     src/libtp/gx/MeshHead.cpp
     src/libtp/gx/MeshHead.h
     src/libtp/gx/PassProgram.cpp
@@ -81,6 +83,8 @@ add_library(libtp STATIC
     src/libtp/gx/ResShader.h
     src/libtp/gx/ResTexture.cpp
     src/libtp/gx/ResTexture.h
+    src/libtp/gx/SceneMesh.cpp
+    src/libtp/gx/SceneMesh.h
     src/libtp/gx/TexHead.cpp
     src/libtp/gx/TexHead.h
     src/libtp/hid/Keyboard.cpp
@@ -134,6 +138,10 @@ add_library(libtp STATIC
     src/libtp/rhi/Swapchain.h
     src/libtp/rs/MaterialPassInitializers.cpp
     src/libtp/rs/MaterialPassInitializers.h
+    src/libtp/rs/System.cpp
+    src/libtp/rs/System.h
+    src/libtp/rs/SystemBuffers.cpp
+    src/libtp/rs/SystemBuffers.h
     src/libtp/tanda/Node.cpp
     src/libtp/tanda/Node.h
     src/libtp/tanda/ResFontSdf.cpp
@@ -352,6 +360,8 @@ add_executable(capgras WIN32
     programs/capgras/Capture.cpp
     programs/capgras/Capture.h
     programs/capgras/main.cpp
+    programs/capgras/LevelViewTask.cpp
+    programs/capgras/LevelViewTask.h
     programs/capgras/MapLoadTask.cpp
     programs/capgras/MapLoadTask.h
     programs/capgras/Options.cpp

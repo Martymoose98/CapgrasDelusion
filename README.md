@@ -17,7 +17,7 @@ your copy of the game, through the rebuilt engine.
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices, 3D sound |
 | the menu's 3D scene: meshes, materials, lights, water | the game's full renderer; the scene has a small one of its own |
-| loading every map: meshes, lights, areas, ladders | drawing a map; the characters, effects and sounds in it |
+| loading every map: meshes, lights, areas, ladders; drawing its meshes into the G-buffer | light, shadows and sky; the characters, effects and sounds in it |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository.** You need your own copy of the game, and the programs only read it.
@@ -103,7 +103,15 @@ capgras --game "<game folder>" --textures
 capgras --game "<game folder>" --texture chara/boss/tkh/tkh020/tex_tkh020
 ```
 
-And it loads maps, one after the other, and says what is in them. Nothing draws a map yet:
+And it shows a map, so far without its lights, its sky and whoever lives there: the depth and the G-buffer passes of the game's renderer,
+with the game's own shaders. W, A, S, D and the arrows or a pad fly through it, Page Up and Page Down lift the camera, Shift is faster, and
+0 to 6 show the parts of the G-buffer:
+
+```
+capgras --game "<game folder>" --view a_stone_field_02 --camera 3,149.5,-14,12,-3
+```
+
+Or it loads maps, one after the other, and says what is in them:
 
 ```
 capgras --game "<game folder>" --map a_mount_field_01,a_desert_field_02

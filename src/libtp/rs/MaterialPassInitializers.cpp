@@ -91,6 +91,7 @@ class PreZPassInitializer final : public MaterialPSOInitializer
 {
 public:
     const char* GetPassName(void) const noexcept override { return "pre_z_pass"; }
+    PassSampler GetSampler(void) const noexcept override { return PassSampler::LinearWrap; }
 
     /** @brief 0x1408A1020 (read), shared with the G-buffer. */
     bool IsTarget(const gx::MaterialFlags& Flags) const noexcept override { return !IsTransparent(Flags); }
@@ -146,6 +147,7 @@ class ShadowPassInitializer final : public MaterialPSOInitializer
 {
 public:
     const char* GetPassName(void) const noexcept override { return "shadow_pass"; }
+    PassSampler GetSampler(void) const noexcept override { return PassSampler::LinearWrap; }
     bool IsTarget(const gx::MaterialFlags& Flags) const noexcept override { return CastsShadow(Flags); }
 
 protected:
@@ -266,6 +268,14 @@ const MaterialPSOInitializer& MaterialPSOInitializer::Get(MaterialPass Pass) noe
     return *s_All[static_cast<size_t>(Pass)];
 }
 
+void MaterialPSOInitializer::RegisterAll(void)
+{
+    for (uint32_t Pass = 0; Pass < static_cast<uint32_t>(MaterialPass::Count); ++Pass)
+    {
+        gx::RegisterMaterialPass(Get(static_cast<MaterialPass>(Pass)));
+    }
+}
+
 // ---- The vertices --------------------------------------------------------------------------------------------------
 
 /** @brief The semantics in the order of gx::MeshSemantic (0x14151C150 with tp::rhi's own names of them, read). */
@@ -274,7 +284,7 @@ static constexpr const char* kSemantics[] = {
 };
 
 /** @brief A stream's format as a tp::rhi number. 0x140878760 with the tables at 0x140CF1028 (read). */
-static rhi::Format GetStreamFormat(const VertexStream& Stream, const MeshVariation& Variation) noexcept
+static rhi::Format GetStreamFormat(const gx::VertexStream& Stream, const gx::MeshVariation& Variation) noexcept
 {
     static constexpr uint32_t kFormats[] = { 4, 31, 31, 28, 18, 30, 0, 7 };
     static constexpr uint32_t kFullPrecisionUv = 7;
@@ -298,7 +308,7 @@ static rhi::Format GetStreamFormat(const VertexStream& Stream, const MeshVariati
 }
 
 /** @brief One stream for each input of the vertex shader; false for an input no mesh has. In 0x14084CC50 (read). */
-static bool ListStreams(const rhi::Shader& Vertex, std::vector<VertexStream>& Streams)
+static bool ListStreams(const rhi::Shader& Vertex, std::vector<gx::VertexStream>& Streams)
 {
     for (const rhi::ShaderReflection::Input& Wanted : Vertex.GetReflection().m_Inputs)
     {
@@ -320,7 +330,7 @@ static bool ListStreams(const rhi::Shader& Vertex, std::vector<VertexStream>& St
 // ---- Putting it together -------------------------------------------------------------------------------------------
 
 gx::VariantValues MaterialPSOInitializer::ChooseVariants(const gx::AssetPassProgram& Program, const gx::IAssetMaterialV2& Material,
-                                                         const MeshVariation& Variation) const
+                                                         const gx::MeshVariation& Variation) const
 {
     const gx::MaterialFlags Flags = Material.GetFlags();
     gx::VariantValues Values = Program.GetDefaults();
@@ -330,7 +340,7 @@ gx::VariantValues MaterialPSOInitializer::ChooseVariants(const gx::AssetPassProg
         Material.FindVariant(Program.GetVariants()[Index].m_Name.m_Hash, Values[Index]);
     }
 
-    for (const VariantOverride& Set : Variation.m_Overrides)
+    for (const gx::VariantOverride& Set : Variation.m_Overrides)
     {
         Program.SetVariant(Values, Set.m_Name, Set.m_Value);
     }
@@ -362,8 +372,8 @@ gx::VariantValues MaterialPSOInitializer::ChooseVariants(const gx::AssetPassProg
     return Values;
 }
 
-std::unique_ptr<MaterialPipeline> MaterialPSOInitializer::Create(rhi::Device& Device, const gx::IAssetMaterialV2& Material,
-                                                                 const MeshVariation& Variation) const
+std::unique_ptr<gx::ScenePassPipeline> MaterialPSOInitializer::Create(rhi::Device& Device, const gx::IAssetMaterialV2& Material,
+                                                                      const gx::MeshVariation& Variation) const
 {
     const gx::AssetPassProgram* Program = Material.FindPassProgram(GetPassName());
     const gx::MaterialFlags Flags = Material.GetFlags();
@@ -375,7 +385,7 @@ std::unique_ptr<MaterialPipeline> MaterialPSOInitializer::Create(rhi::Device& De
 
     const gx::tpGxPassProgram::Entry* Entry = Program->FindEntry(ChooseVariants(*Program, Material, Variation));
     const gx::AssetPassProgram::Shaders Shaders = Entry != nullptr ? Program->GetShaders(*Entry) : gx::AssetPassProgram::Shaders();
-    auto Pipeline = std::make_unique<MaterialPipeline>();
+    auto Pipeline = std::make_unique<gx::ScenePassPipeline>();
 
     if (!Shaders.m_Vertex || !ListStreams(*Shaders.m_Vertex, Pipeline->m_Streams))
     {
@@ -384,7 +394,7 @@ std::unique_ptr<MaterialPipeline> MaterialPSOInitializer::Create(rhi::Device& De
 
     std::vector<D3D11_INPUT_ELEMENT_DESC> Elements;
 
-    for (const VertexStream& Stream : Pipeline->m_Streams)
+    for (const gx::VertexStream& Stream : Pipeline->m_Streams)
     {
         const UINT Slot = static_cast<UINT>(Elements.size());
         const DXGI_FORMAT Format = rhi::GetDxgiFormat(GetStreamFormat(Stream, Variation));

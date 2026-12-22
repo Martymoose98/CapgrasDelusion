@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "LevelViewTask.h"
 #include "game/TitleMenu.h"
 #include "libtp/hid/Keyboard.h"
 
@@ -32,6 +33,9 @@ struct Options
     std::string m_TextureName;
 
     std::vector<std::string> m_MapNames; // empty: the title
+    std::string m_ViewedMap;             // empty: none is shown
+    std::optional<ViewPoint> m_ViewPoint;
+    uint32_t m_ShownPicture = 0;
 
     std::string m_CapturePath;
     uint64_t m_CaptureFrame = kFirstShownFrame;

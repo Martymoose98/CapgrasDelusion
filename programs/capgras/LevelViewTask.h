@@ -1,0 +1,64 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "libtp/fwk/GameLoopTask.h"
+#include "libtp/gx/SceneMesh.h"
+#include "libtp/rhi/Device.h"
+#include "libtp/rs/System.h"
+
+/** @brief A place to look from: metres, and degrees to the left and up. */
+struct ViewPoint
+{
+    tp::K_MATH::CVector m_Position;
+    float m_Yaw = 0.0f;
+    float m_Pitch = 0.0f;
+};
+
+/**
+ * @brief Loads a map and shows what tp::rs draws of it, with a camera that flies. Ours: W, A, S, D and the arrows or a pad's sticks move
+ * and turn it, Page Up and Page Down lift it, Shift makes it faster, 0 to 6 choose what is shown.
+ */
+class LevelViewTask final : public tp::fwk::GameLoopTask
+{
+public:
+    LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown);
+
+    void OnUpdate(const tp::fwk::FrameInfo& Frame) override;
+    void OnDrawUpdate(const tp::fwk::FrameInfo& Frame) override;
+    bool OnFinalize(void) override;
+
+    bool HasFailed(void) const noexcept { return m_bHasFailed; }
+    uint64_t GetDrawnFrames(void) const noexcept { return m_DrawnFrames; }
+
+private:
+    static constexpr uint32_t kFramesInFlight = tp::gx::SceneMesh::kFramesInFlight;
+    static constexpr uint32_t kPictureCount = 7;
+
+    bool Prepare(void);
+    void CollectMeshes(void);
+    void MoveCamera(float DeltaSeconds);
+    tp::rs::SceneCamera MakeCamera(void) const;
+
+    std::string m_MapName;
+    std::optional<ViewPoint> m_Start;
+    ViewPoint m_View;
+    uint32_t m_Shown = 0;
+    float m_Seconds = 0.0f;
+    float m_DeltaSeconds = 0.0f;
+    bool m_bIsPrepared = false;
+    bool m_bIsCollected = false;
+    bool m_bHasFailed = false;
+    uint64_t m_DrawnFrames = 0;
+
+    tp::rs::System m_Renderer;
+    std::vector<std::unique_ptr<tp::gx::SceneMesh>> m_Meshes;
+    std::array<tp::rhi::RefPtr<tp::rhi::CommandList>, kFramesInFlight> m_Lists;
+    std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, kPictureCount> m_Pictures;
+    tp::rhi::RefPtr<tp::rhi::Sampler> m_Sampler;
+};

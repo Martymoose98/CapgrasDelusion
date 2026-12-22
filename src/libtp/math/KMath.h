@@ -75,4 +75,7 @@ CMatrix Inverse(const CMatrix& Matrix) noexcept;
 /** @brief Right-handed, depth 0 at Near and 1 at Far, w = -z. 0x1403F15F0 (read), which works out the cotangent itself. */
 CMatrix MakeProjection(float VerticalFieldOfView, float Aspect, float Near, float Far) noexcept;
 
+/** @brief The inverse of what MakeProjection makes. Ours; Inverse is for matrices that place something. */
+CMatrix InverseProjection(const CMatrix& Projection) noexcept;
+
 } // namespace tp::K_MATH

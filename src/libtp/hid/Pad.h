@@ -75,6 +75,7 @@ public:
     void Update(const PadRawState& State);
 
     bool IsConnected(void) const noexcept { return m_State.m_bIsConnected; }
+    const PadRawState& GetState(void) const noexcept { return m_State; }
     uint32_t GetPressed(void) const noexcept { return m_Pressed; }
     uint32_t GetHeld(void) const noexcept { return m_Held; }
     uint32_t GetReleased(void) const noexcept { return m_Released; }

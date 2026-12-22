@@ -7,7 +7,7 @@
 #include "libtp/fwk/GameLoopTask.h"
 
 /**
- * @brief Brings maps, one after the other, and says what is in them. Ours: nothing draws a map yet, so this is how loading is tried out.
+ * @brief Brings maps, one after the other, and says what is in them. Ours, to try out loading; LevelViewTask shows one.
  */
 class MapLoadTask final : public tp::fwk::GameLoopTask
 {

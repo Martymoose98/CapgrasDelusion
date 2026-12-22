@@ -372,6 +372,25 @@ static void TestMaterial(void)
     CHECK(Asset.FindObject<tp::gx::tpGxMaterialInstanceV2>() == nullptr);
 }
 
+/** @brief The inverse of a projection, by going there and back; and the scene's constants as the shaders have them. */
+static void TestProjection(void)
+{
+    const tp::K_MATH::CMatrix Projection = tp::K_MATH::MakeProjection(1.0f, 1.5f, 0.1f, 100.0f);
+    const tp::K_MATH::CMatrix Both = tp::K_MATH::InverseProjection(Projection) * Projection;
+
+    for (int Row = 0; Row < 4; ++Row)
+    {
+        for (int Column = 0; Column < 4; ++Column)
+        {
+            CHECK(std::abs(Both.m_Rows[Row][Column] - (Row == Column ? 1.0f : 0.0f)) < 1e-5f);
+        }
+    }
+
+    // The near plane is 0 and the far one 1, for what lies along -z.
+    const auto GetDepth = [&Projection](float Z) { return (Projection.m_Rows[2][2] * Z + Projection.m_Rows[2][3]) / -Z; };
+    CHECK(std::abs(GetDepth(-0.1f)) < 1e-6f && std::abs(GetDepth(-100.0f) - 1.0f) < 1e-5f);
+}
+
 static void TestPassProgram(void)
 {
     // A PACK with one asset, "a.b": a pass program with two switches, "a.b" of 0 or 1 and "def" of 2 or 5, and one entry, for 1 and 5.
@@ -3490,6 +3509,7 @@ int main(void)
     TestMeshHead();
     TestMaterial();
     TestPassProgram();
+    TestProjection();
     TestTaskManager();
     TestSafeHandle();
     TestCHandleMan();

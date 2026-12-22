@@ -77,7 +77,7 @@ void MapLoadTask::ReportMaterials(void)
     using tp::rs::MaterialPass;
 
     static constexpr size_t kPassCount = static_cast<size_t>(MaterialPass::Count);
-    static constexpr tp::rs::VariantOverride kInstancing[] = { { "TPSVAR_ENABLE_INSTANCING", 1 } };
+    static constexpr tp::gx::VariantOverride kInstancing[] = { { "TPSVAR_ENABLE_INSTANCING", 1 } };
 
     tp::rhi::Device& Device = tp::gx::GxRenderSystem::GetInstance().GetDevice();
     std::set<std::pair<const tp::gx::IAssetMaterialV2*, bool>> Done;
@@ -95,8 +95,8 @@ void MapLoadTask::ReportMaterials(void)
                 continue;
             }
 
-            tp::rs::MeshVariation Variation;
-            Variation.m_Overrides = IsInstanced ? std::span<const tp::rs::VariantOverride>(kInstancing) : Variation.m_Overrides;
+            tp::gx::MeshVariation Variation;
+            Variation.m_Overrides = IsInstanced ? std::span<const tp::gx::VariantOverride>(kInstancing) : Variation.m_Overrides;
 
             for (size_t Pass = 0; Pass < kPassCount; ++Pass)
             {
