@@ -119,17 +119,28 @@ void Keyboard::Update(const KeySet& Down)
     m_Held = Down;
 }
 
-bool Keyboard::IsAnyPressed(void) const
+/** @brief Of those that the engine knows. */
+static bool HasKnownKey(const Keyboard::KeySet& Keys)
 {
     for (size_t Key = 1; Key <= kLastKeyCode; ++Key)
     {
-        if (m_Pressed.test(Key))
+        if (Keys.test(Key))
         {
             return true;
         }
     }
 
     return false;
+}
+
+bool Keyboard::IsAnyPressed(void) const
+{
+    return HasKnownKey(m_Pressed);
+}
+
+bool Keyboard::IsAnyHeld(void) const
+{
+    return HasKnownKey(m_Held);
 }
 
 /**

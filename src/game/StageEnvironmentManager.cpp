@@ -8,6 +8,7 @@
 
 #include "capgras/Log.h"
 #include "game/AppSceneEnvironmentManager.h"
+#include "game/AssetManager.h"
 #include "game/EnvironmentAreas.h"
 #include "libtp/rs/LightUnits.h"
 
@@ -418,11 +419,57 @@ bool StageEnvironmentManager::SetStageOfMap(const char* MapName)
         return false;
     }
 
-    const std::span<const StageAreaRecord> Areas = m_Files.FindAreas(MapName);
+    const std::span<const StageAreaRecord> Areas = m_Files.FindAreas(MakeStageName(MapName).c_str());
     SetStage(*Record, Areas, m_Files.GetTables());
     capgras::Log("%s: surroundings %u, %zu records for its areas", MapName, static_cast<uint32_t>(Stage), Areas.size());
 
     return ChangeTo(EnvironmentAreas::kMapPattern, 0.0f);
+}
+
+bool StageEnvironmentManager::AddEventStage(const char* EventName)
+{
+    if (m_Numbers.empty())
+    {
+        return false;
+    }
+
+    const std::span<const StageAreaRecord> Areas = m_Files.FindAreas(EventName);
+    m_Numbers.resize(kNumberCount);
+    m_Numbers.resize(kNumberCount + kEventNumberCount, m_Base);
+    ApplyAreas(kNumberCount, kEventNumberCount, Areas, m_Files.GetTables());
+
+    // All pictures of the scene's areas, so that none is missing when a cut asks for it. Retail loads them here as well.
+    for (uint32_t Number = kNumberCount; Number < m_Numbers.size(); ++Number)
+    {
+        const StageSettings& Settings = m_Numbers[Number];
+
+        for (const char* const pPack : { Settings.m_SkyLight.m_PackName, Settings.m_SecondSkyLight.m_PackName, Settings.m_Sky.m_PackName,
+                                         Settings.m_GradationMapName, Settings.m_CubemapFogName })
+        {
+            if (pPack != nullptr)
+            {
+                AssetManager::GetInstance().Load(AssetManager::Owner::EventScene, pPack);
+            }
+        }
+    }
+
+    return !Areas.empty();
+}
+
+/** @brief What the records say, over the settings of a part of the numbers. */
+void StageEnvironmentManager::ApplyAreas(uint32_t First, uint32_t Count, std::span<const StageAreaRecord> Areas,
+                                         const StageSettingTables& Tables)
+{
+    for (const StageAreaRecord& Area : Areas)
+    {
+        for (int32_t Index = 0; Index < Area.m_NumberCount; ++Index)
+        {
+            if (const uint32_t Number = Area.GetNumber(Index); Number < Count)
+            {
+                ApplyArea(m_Numbers[First + Number], Area, Tables);
+            }
+        }
+    }
 }
 
 bool StageEnvironmentManager::SetStage(StageId Stage)
@@ -442,19 +489,10 @@ bool StageEnvironmentManager::SetStage(StageId Stage)
 void StageEnvironmentManager::SetStage(const StageEnvironmentRecord& Stage, std::span<const StageAreaRecord> Areas,
                                        const StageSettingTables& Tables)
 {
-    m_Numbers.assign(kNumberCount, MakeSettings(Stage, Tables));
+    m_Base = MakeSettings(Stage, Tables);
+    m_Numbers.assign(kNumberCount, m_Base);
     m_Number = kNoNumber;
-
-    for (const StageAreaRecord& Area : Areas)
-    {
-        for (int32_t Index = 0; Index < Area.m_NumberCount; ++Index)
-        {
-            if (const uint32_t Number = Area.GetNumber(Index); Number < kNumberCount)
-            {
-                ApplyArea(m_Numbers[Number], Area, Tables);
-            }
-        }
-    }
+    ApplyAreas(0, kNumberCount, Areas, Tables);
 
     if (Stage.m_Exposure.m_CurveIndex != 0)
     {

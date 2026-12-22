@@ -1,12 +1,12 @@
 #include "game/WindAreaSettingMan.h"
 
 #include <algorithm>
-#include <cctype>
 #include <numbers>
 #include <string>
 
 #include "capgras/ByteRange.h"
 #include "game/AssetManager.h"
+#include "game/StageEnvironment.h"
 #include "libtp/xon/ResXon.h"
 
 using tp::K_MATH::CVector;
@@ -57,31 +57,55 @@ void WindAreaSettingMan::Finalize(void) noexcept
     m_Files = {};
 }
 
-bool WindAreaSettingMan::SetStageOfMap(const char* MapName)
+std::span<const WindAreaRecord> WindAreaSettingMan::FindAreas(const char* StageName) const
 {
-    std::string Name = MapName;
-    std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(toupper(Letter)); });
-    Name += kFileEnding;
-
+    const std::string Name = std::string(StageName) + kFileEnding;
     const auto* const pFile =
         m_Files && m_Files->IsReady() ? dynamic_cast<const tp::xon::ResXon*>(m_Files->Find(tp::fnd::HashTextPtr(Name.c_str()))) : nullptr;
     const auto* const pSettings = pFile != nullptr ? pFile->GetPayload<WindEnvironmentSettings>() : nullptr;
 
-    SetStage(pSettings != nullptr ? pSettings->Get(pFile->GetHeader()) : std::span<const WindAreaRecord>());
+    return pSettings != nullptr ? pSettings->Get(pFile->GetHeader()) : std::span<const WindAreaRecord>();
+}
 
-    return ChangeTo(0, 0.0f) && pSettings != nullptr;
+bool WindAreaSettingMan::SetStageOfMap(const char* MapName)
+{
+    const std::span<const WindAreaRecord> Areas = FindAreas(MakeStageName(MapName).c_str());
+    SetStage(Areas);
+
+    return ChangeTo(0, 0.0f) && !Areas.empty();
+}
+
+bool WindAreaSettingMan::AddEventStage(const char* EventName)
+{
+    const std::span<const WindAreaRecord> Areas = FindAreas(EventName);
+
+    if (m_NumberCount == 0)
+    {
+        return false;
+    }
+
+    m_NumberCount = kNumberCount + kEventNumberCount;
+    SetWinds(kNumberCount, kEventNumberCount, Areas);
+
+    return !Areas.empty();
 }
 
 void WindAreaSettingMan::SetStage(std::span<const WindAreaRecord> Areas) noexcept
 {
+    m_Now = m_From = {};
+    m_NumberCount = kNumberCount;
+    m_Seconds = m_Passed = 0.0f;
+    m_Number = kNoNumber;
+    SetWinds(0, kNumberCount, Areas);
+}
+
+/** @brief Those of a map, or of a scene behind them. */
+void WindAreaSettingMan::SetWinds(uint32_t First, uint32_t Count, std::span<const WindAreaRecord> Areas) noexcept
+{
     static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f; // 0x140D4F034
     static constexpr uint32_t kDecimal = 10;
 
-    m_Now = m_From = {};
-    m_Winds = {};
-    m_bHasWinds = true;
-    m_Seconds = m_Passed = 0.0f;
-    m_Number = kNoNumber;
+    std::fill_n(m_Winds.begin() + First, Count, Wind());
 
     for (const WindAreaRecord& Area : Areas)
     {
@@ -90,9 +114,10 @@ void WindAreaSettingMan::SetStage(std::span<const WindAreaRecord> Areas) noexcep
             const uint8_t* const pDigits = Area.m_Numbers.Get() + WindAreaRecord::kDigitCount * static_cast<ptrdiff_t>(Index);
             const uint32_t Number = pDigits[0] + kDecimal * pDigits[1];
 
-            if (Number < m_Winds.size())
+            if (Number < Count)
             {
-                m_Winds[Number] = { { Area.m_AngleX * kRadiansPerDegree, Area.m_AngleY * kRadiansPerDegree, 0.0f }, Area.m_Strength };
+                m_Winds[First + Number] = { { Area.m_AngleX * kRadiansPerDegree, Area.m_AngleY * kRadiansPerDegree, 0.0f },
+                                            Area.m_Strength };
             }
         }
     }
@@ -100,7 +125,7 @@ void WindAreaSettingMan::SetStage(std::span<const WindAreaRecord> Areas) noexcep
 
 bool WindAreaSettingMan::ChangeTo(uint32_t Number, float Seconds) noexcept
 {
-    if (!m_bHasWinds || Number >= m_Winds.size())
+    if (Number >= m_NumberCount)
     {
         return false;
     }
@@ -121,7 +146,7 @@ bool WindAreaSettingMan::ChangeTo(uint32_t Number, float Seconds) noexcept
 
 void WindAreaSettingMan::Update(float Seconds) noexcept
 {
-    if (!m_bHasWinds)
+    if (m_NumberCount == 0)
     {
         m_Now.m_Strength = 0.0f;
         return;

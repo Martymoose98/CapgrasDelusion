@@ -111,6 +111,9 @@ public:
     /** @brief Whether any key the engine knows went down in this frame. 0x1403D24F0 (read). */
     bool IsAnyPressed(void) const;
 
+    /** @brief Whether any of them is down. 0x1403D2740 (read). */
+    bool IsAnyHeld(void) const;
+
 private:
     KeySet m_Pressed;
     KeySet m_Held;

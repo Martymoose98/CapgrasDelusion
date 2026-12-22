@@ -18,6 +18,7 @@
 #include "wwise/CAkMusicNode.h"
 #include "wwise/CAkMusicRenderer.h"
 #include "wwise/CAkPlayingMgr.h"
+#include "wwise/CAkPositionRepository.h"
 #include "wwise/CAkRTPCMgr.h"
 #include "wwise/CAkRegistryMgr.h"
 #include "wwise/CAkSinkFile.h"
@@ -117,6 +118,12 @@ public:
     void RenderAudio(void);
 
     const CAkPlayingMgr& GetPlayingMgr(void) const noexcept { return m_PlayingMgr; }
+
+    /** @brief For events posted with AkCallback_EnableGetSourcePlayPosition. AK::SoundEngine::GetSourcePlayPosition, 0x1409747E0 (read). */
+    std::optional<int32_t> GetSourcePlayPosition(AkPlayingId Id, bool IsExtrapolated) const
+    {
+        return m_Positions.GetSourcePlayPosition(Id, IsExtrapolated, CAkPositionRepository::Clock::now());
+    }
 
     // ---- For tests: without threads and without a device
 
@@ -320,6 +327,7 @@ private:
     AkGameObjectId m_ListenerId = kAkInvalidGameObject;
     CAkModulatorMgr m_Modulators;
     CAkPlayingMgr m_PlayingMgr;
+    CAkPositionRepository m_Positions;
     CAkURenderer m_Renderer{ m_PlayingMgr };
     CAkLEngine m_LEngine{ [this](const AkFxSlot& Slot) { return CreateEffect(Slot); } };
     std::vector<CAkBus*> m_DuckingBuses;

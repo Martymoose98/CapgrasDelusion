@@ -1,5 +1,7 @@
 #include "game/AssetManager.h"
 
+#include <algorithm>
+
 #include "libtp/fwk/ResourceManager.h"
 
 using tp::fnd::SharedHandle;
@@ -43,6 +45,13 @@ SharedHandle<ResourcePack> AssetManager::Load(Owner List, const char* Name)
     }
 
     return Pack;
+}
+
+bool AssetManager::IsLoading(Owner List) const noexcept
+{
+    const std::vector<AssetInfo>& Assets = m_Lists[static_cast<size_t>(List)];
+
+    return std::any_of(Assets.begin(), Assets.end(), [](const AssetInfo& Asset) { return Asset.m_Pack->IsLoading(); });
 }
 
 void AssetManager::ReleaseMap(void) noexcept

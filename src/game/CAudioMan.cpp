@@ -40,7 +40,7 @@ std::unique_ptr<GameObject> CAudioMan::TakeObject(void)
     return std::make_unique<GameObject>("SoundPool");
 }
 
-SoundHandle CAudioMan::Start(uint32_t EventId, GameObject* Object, const CVector* Position, float Volume, float Seconds)
+SoundHandle CAudioMan::Start(uint32_t EventId, GameObject* Object, const CVector* Position, float Volume, float Seconds, bool KeepsPosition)
 {
     if (EventId == 0 || m_Sounds.size() == kMaxSounds || !TaskSound::GetInstance().IsRunning())
     {
@@ -69,7 +69,7 @@ SoundHandle CAudioMan::Start(uint32_t EventId, GameObject* Object, const CVector
 
     New.m_EventId = EventId;
     New.m_ObjectId = Object->GetId();
-    New.m_PlayingId = Object->PostEvent(EventId);
+    New.m_PlayingId = Object->PostEvent(EventId, KeepsPosition);
 
     if (New.m_PlayingId == kAkInvalidPlayingId)
     {
@@ -107,6 +107,33 @@ SoundHandle CAudioMan::PlayVoice(const char* LineName, float Volume)
     static constexpr const char* kPrefix = "ra_";
 
     return Start(TaskSound::GetInstance().FindVoice((std::string(kPrefix) + LineName).c_str()), nullptr, nullptr, Volume, 0.0f);
+}
+
+SoundHandle CAudioMan::PlayScene(const char* Name, float Volume, float Seconds)
+{
+    const uint32_t EventId = TaskSound::GetInstance().FindVoice(Name);
+
+    if (EventId == 0 && TaskSound::GetInstance().IsRunning())
+    {
+        capgras::Log("there is no sound called %s", Name);
+    }
+
+    return Start(EventId, nullptr, nullptr, Volume, Seconds, true);
+}
+
+SoundHandle CAudioMan::FindScene(const char* Name) const noexcept
+{
+    const auto IsIt = [EventId = AkGetIdFromString(Name)](const Sound& Entry) { return Entry.m_EventId == EventId; };
+    const auto Found = std::find_if(m_Sounds.begin(), m_Sounds.end(), IsIt);
+
+    return { Found != m_Sounds.end() ? Found->m_Number : 0 };
+}
+
+double CAudioMan::GetPosition(SoundHandle Which) const
+{
+    const Sound* Found = Find(Which);
+
+    return Found != nullptr ? TaskSound::GetInstance().GetSourcePosition(Found->m_PlayingId) : 0.0;
 }
 
 const CAudioMan::Sound* CAudioMan::Find(SoundHandle Which) const noexcept

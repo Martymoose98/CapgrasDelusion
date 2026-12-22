@@ -35,6 +35,13 @@ struct PlayerInput
     uint8_t m_FightHeld = 0;     // a bit for each FightButton that is down
 };
 
+/** @brief What counts while a scene runs. The name is ours. */
+struct SkipInput
+{
+    bool m_bHasAny = false; // a button, a stick, a key or a button of the mouse. 0x1403BFD40 (read)
+    bool m_bSkips = false;  // Start or Escape went down. 0x1403BFF40 (read)
+};
+
 namespace snow
 {
 

@@ -1,7 +1,5 @@
 #include "game/ButtonSelectionController.h"
 
-#include <algorithm>
-
 static constexpr float kFirstRepeatSeconds = 0.2f; // 0x1400828F0
 static constexpr float kNextRepeatSeconds = 0.09f; // 0x1400828F0
 
@@ -12,6 +10,40 @@ void ButtonSelectionController::Reset(int32_t Count, Orientation Direction, int3
     m_Selection = Selection;
     m_RepeatTime = 0.0f;
     m_RepeatDelay = kFirstRepeatSeconds;
+    SetLimits(kAllButtons, true);
+}
+
+void ButtonSelectionController::SetLimits(uint32_t UsableBits, bool GoesRound) noexcept
+{
+    m_UsableBits = UsableBits;
+    m_bGoesRound = GoesRound;
+}
+
+/** @brief To the next button that can be chosen; without one the selection stays. */
+void ButtonSelectionController::Move(int32_t Direction, bool GoesRound) noexcept
+{
+    if (m_Selection < 0)
+    {
+        m_Selection = 0;
+        return;
+    }
+
+    for (int32_t Distance = 1; Distance < m_Count; ++Distance)
+    {
+        const int32_t Wanted = m_Selection + Direction * Distance;
+        const int32_t Next = GoesRound ? (Wanted + m_Count) % m_Count : Wanted;
+
+        if (Next < 0 || Next >= m_Count)
+        {
+            return;
+        }
+
+        if (IsUsable(Next))
+        {
+            m_Selection = Next;
+            return;
+        }
+    }
 }
 
 void ButtonSelectionController::Update(const MenuInput& Input, int32_t Hovered, float DeltaSeconds) noexcept
@@ -37,7 +69,7 @@ void ButtonSelectionController::Update(const MenuInput& Input, int32_t Hovered, 
     const bool HasStepped = Step(PadBack, -1, DeltaSeconds) || Step(PadOn, 1, DeltaSeconds) || Step(StickBack, -1, DeltaSeconds) ||
                             Step(StickOn, 1, DeltaSeconds) || Step(KeyBack, -1, DeltaSeconds) || Step(KeyOn, 1, DeltaSeconds);
 
-    if (!HasStepped && Hovered >= 0 && Hovered < m_Count)
+    if (!HasStepped && Hovered >= 0 && Hovered < m_Count && IsUsable(Hovered))
     {
         m_Selection = Hovered;
     }
@@ -57,7 +89,7 @@ bool ButtonSelectionController::Step(uint8_t Button, int32_t Direction, float De
     {
         m_RepeatTime = 0.0f;
         m_RepeatDelay = kFirstRepeatSeconds;
-        m_Selection = m_Selection >= 0 ? (m_Selection + m_Count + Direction) % m_Count : 0;
+        Move(Direction, m_bGoesRound);
 
         return IsHeld;
     }
@@ -73,7 +105,7 @@ bool ButtonSelectionController::Step(uint8_t Button, int32_t Direction, float De
     {
         m_RepeatTime = 0.0f;
         m_RepeatDelay = kNextRepeatSeconds;
-        m_Selection = m_Selection >= 0 ? std::clamp(m_Selection + Direction, 0, m_Count - 1) : 0;
+        Move(Direction, false);
     }
 
     return true;

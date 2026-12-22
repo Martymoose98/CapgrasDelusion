@@ -110,8 +110,10 @@ The place is cut into cells, at least four for each enemy; the cells are shuffle
 floor (0x140423EB0 and 0x14041ED60, read). All of them get the group's number, and a script waits until no more than so many of it are left:
 that is how a fight ends. Who loses the last life does not count any more, even while they still fall (0x1401990B0, read).
 
-What people do by themselves is a small program in their model's PACK, in another language (tagscript). A script can take over: then a
-person does one motion after the other, and the script goes on when one is at its end.
+What people and common enemies do by themselves is not in any script: they are state machines in C++ (`CStateMachine<CActorVehicle>` and
+the like, from RTTI). One says what they want, such as to stay, to wander or to talk, another how they move for it. A script can take over:
+then somebody is in the state `CStateScript`, walks where they are told, turns round, plays a motion, and the script goes on when that is
+done (0x1401D1340 and 0x1401A69A0, read). Who has not arrived after twice the time that the way takes is put there.
 
 **Small scenes** hold what is always in the same place. They are `EVMT` files in one PACK, `snow/scene/emt_all`, 315 in all, most of them
 named `<map>_emt<number>.emtl`. A scene is a list of nodes, and a node's name says what stands there: `actor_<model>_<number>`,
@@ -195,17 +197,20 @@ Compared in the same way (measured):
 - the places that scripts watch: 9,366 random points round 669 of them, no difference;
 - the places of the enemies in a group: 9,956 in 819 areas of the maps, each with one to 24 of them, no difference;
 - the fades: 11,673 steps, no difference;
+- how people turn, arrive and slow down when a script leads them: 3,000 and twice 4,000 cases, no difference over 0.000001;
 - the memory of a new game: of its 37,472 bytes 2 differ, which the game itself leaves as they were.
 
 The places with a button were only read, not compared.
 
-Up to the end of `start` the maps' scripts reach **276** different commands, and **153** of them are built, which make nine of ten calls
+Up to the end of `start` the maps' scripts reach **276** different commands, and **170** of them are built, which make nine of ten calls
 there. That is the measure of progress; the tool prints it, together with what the scripts do in the ten seconds after that.
 
 ## 8. tagscript, the language of the actors
 
-People, animals, enemies and bullets have programs of their own, in a language of Cavia's that the program calls `tagscript`
-(`tagscript::Machine` in RTTI, a part of `CActorHasScript`). Nothing of it is rebuilt yet; this is what it is.
+Animals, bosses and bullets have programs of their own, in a language of Cavia's that the program calls `tagscript` (`tagscript::Machine`
+in RTTI). Four classes have the machine through `CActorHasScript`: `CActorAnimal`, `CActorAnimalHasTwoSequencer`, `CActorBossBaseModel` and
+`CActorBoss_Tool`; beside them `CScriptBullet` and `ActorDataBall`. People and common enemies have none. Nothing of it is rebuilt yet; this
+is what it is.
 
 **The file** is a `.binl` in a PACK beside the bullets', one for each model that has a program. It is made of chunks: a mark of four
 letters, the number of bytes, the bytes. The whole is `sall`; in it are `strd` (names and programs), `dstd`, `extd`, `info`, and `sary`,
@@ -216,14 +221,17 @@ the list of the programs with 12 bytes each, sorted by name (0x140116C80, read).
 two for the length of what follows, then that. One of them (0x24) calls a function of the program by its number, and gives it values off
 the stack.
 
-Measured over the 85 files:
+The files are there in two sets, which have 39 of 46 names in common, but no file with the same content. Which one the game loads is not
+known yet. Measured, all 5,699,824 bytes of code can be read this way:
 
-| What | Count |
-|---|---|
-| programs | 390 |
-| functions in them | 23,016 |
-| instructions | 700,286, in 5,699,824 bytes, all of which can be read this way |
-| calls of the game | 81,302, of 610 different functions |
+| What | `conv_resource` | `old_resource` |
+|---|---|---|
+| files | 43 | 42 |
+| programs | 153 | 237 |
+| functions in them | 9,850 | 13,166 |
+| instructions | 308,900 | 391,386 |
+| calls of the game | 38,515 | 42,787 |
+| different functions called | 538 | 562 |
 
 The functions that they call are in four places of the program with 115,000 bytes of code between them (0x14011A440, 0x1401277A0,
 0x140330FA0 and 0x140104E50, read). Simple programs need few: that of an animal between 57 and 88 different ones, the one called `none` 46.

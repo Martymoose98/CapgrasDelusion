@@ -51,6 +51,7 @@ public:
 
     /** @brief The setting that exchanges A and B, 0x1411FE00E: true in a new system save. */
     void SetDecidesWithA(bool Value) noexcept { m_bDecidesWithA = Value; }
+    bool DecidesWithA(void) const noexcept { return m_bDecidesWithA; }
 
     /** @brief 0x140075F30 (read). */
     const MenuInput& GetMenuInput(void) const noexcept { return m_MenuInput; }
@@ -58,9 +59,18 @@ public:
     /** @brief The sticks and buttons of the game itself. Nothing while the window is not the active one. Part of 0x1406BCB40 (read). */
     const PlayerInput& GetPlayerInput(void) const noexcept { return m_PlayerInput; }
 
+    /** @brief Nothing while the window is not the active one, as above. */
+    const SkipInput& GetSkipInput(void) const noexcept { return m_SkipInput; }
+
     /** @brief The devices as this frame sees them; of the pads the player's. Ours, for the camera that looks at a map. */
     const tp::hid::Keyboard& GetKeyboard(void) const noexcept { return m_Keyboard; }
     const tp::hid::PadRawState& GetPadState(void) const noexcept { return m_Pads[m_PlayerPad].GetState(); }
+
+    /**
+     * @brief Whether the player last used a pad, for texts that name buttons. 0x14443E48C (read where it is used: the signs of 0x14008EC00
+     * and the shaking of 0x1400760B0); what sets it was not found, so when it changes is ours.
+     */
+    bool IsPadInUse(void) const noexcept { return m_bIsPadInUse; }
 
     /** @brief From pixels of the client area; outside of it the values are below 0 or above 1. */
     UnitPoint ToUnitPoint(int32_t X, int32_t Y) const;
@@ -81,8 +91,10 @@ private:
     std::array<uint8_t, tp::hid::kPadCount> m_StickDirections = {};
     uint32_t m_PlayerPad = 0;                                    // 0x14443E488
     bool m_bWasInactive = true;                                  // +0x674
+    bool m_bIsPadInUse = false;                                  // 0x14443E48C
     bool m_bDecidesWithA = true;
     WalkKeys m_WalkKeys;
     MenuInput m_MenuInput;                                       // +0x13F8
     PlayerInput m_PlayerInput;
+    SkipInput m_SkipInput;
 };

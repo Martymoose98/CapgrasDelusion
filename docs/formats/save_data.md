@@ -1,11 +1,12 @@
 # The save file: GAMEDATA
 
-One file per player holds the settings and all save files of the PC version. Read from the PC executable on 2026-12-21, only as far as
-the title screen needs it. No real save file was looked at; the sizes, the version and the checksums were checked by running the game's
-own functions for them on files made for it. How sure each claim is and the naming rules:
-[README](../../README.md#how-to-read-the-notes).
+One file per player holds the settings and all save files of the PC version. Read from the PC executable on 2026-12-21 and 22. No real
+save file was looked at. What this project writes was compared with what the game's own functions make of the same data, run in an
+emulator: a new player's settings, a file with a save in it, and the way back; all bytes are the same (measured). How sure each claim is
+and the naming rules: [README](../../README.md#how-to-read-the-notes).
 
-In C++: `src/game/GameSaveDataManager.h`. It only reads.
+In C++: `src/game/GameSaveDataManager.h`. **It never writes into a folder of the game**: ours go to `CapgrasDelusion\save` in the player's
+local data, and the game's own file is only read, when there is none of ours yet.
 
 ## Where
 
@@ -46,6 +47,7 @@ In memory at 0x1411fdf80. 0x1403b3030 makes a new one, 0x1403b3840 fills in the 
 | 0xF9 | u8 | 0 | dynamic resolution: the scene may be drawn at 0.75 to 1 of its size when the GPU does not keep up (0x1403b3e30) |
 | 0x10C | i32 × 4 | 10 | volumes of music, effects, the system and voices, 0 to 10 (0x1403b3e30) |
 | 0x121 | u8 | 0 | the player wants the music of NieR:Automata: scripts ask for it, and the title plays an ending's music |
+| 0x125 | u8[15] | | the buttons of the pad for the same actions, by a number from 0 to 15 (0x1403b3360) |
 | 0x134 | u8[15] | | the keys for the game's actions, by the engine's key numbers; the first two are jump and use (0x1403d1e10) |
 | 0x143 | u8[11] | | the keys that stand for the sticks; the first four are forward, back, left, right |
 | 0x153 | | | starts an area of 32768 bytes; the sizes of the parts of the file stand in it from 0x155 on |
@@ -89,6 +91,23 @@ means (read); `src/game/GameSaveData.h` has all of it, with what a new game puts
 | 0xC30 | u64 × 32 | 0 | flags of the new version |
 | 0xD30 | u8[256] | 0 | its counters |
 | 0xE30 | i32 | 0 | 1 on the way to ending E, with items at 0xE44 and magic at 0x1144 and 0x1154 of its own |
+| 0x117E | i16, u8 × 6 | 0xFF, 0 | when it was saved, in local time: year, month, day, hour, minute, second, day of the week |
+| 0x9250 | u32 | | the checksum |
+
+## Saving
+
+0x1403be880 makes a save file out of the game as it stands, 0x1403bea20 then adds the sums up, and the whole file is written (read):
+
+1. The player gets all life and magic power back.
+2. The version becomes 200, the word at 0x24 the number of the mail box, and the date is set.
+3. The block is copied into its place, field by field up to 0xC30, so that what lies between the fields is not taken along.
+4. In the settings the file's bit is set, and for the first three files the language of the last save.
+5. The sizes of the parts are written to 0x155, then the sums: of the settings, and of the first six files that are there.
+
+Going back, 0x1403be800 takes only the first part of a file of version 132 and leaves the additions as a new game has them.
+
+A file is saved at a mail box ([game_flow.md](../game_flow.md), section 5). Its number, 13001 to 13018, stands in the place of the entrance,
+and with it the game knows where the player goes on.
 
 ## Open
 

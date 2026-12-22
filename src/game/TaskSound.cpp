@@ -142,9 +142,11 @@ void TaskSound::PlaceListener(const tp::K_MATH::CVector& Position, const tp::K_M
     PlaceObject(kListenerObject, Position, Front, Up);
 }
 
-AkPlayingId TaskSound::PostEvent(uint32_t EventId, AkGameObjectId ObjectId)
+AkPlayingId TaskSound::PostEvent(uint32_t EventId, AkGameObjectId ObjectId, bool KeepsPosition)
 {
-    return m_bIsRunning ? m_Engine.PostEvent(EventId, ObjectId) : kAkInvalidPlayingId;
+    const uint32_t Flags = KeepsPosition ? AkCallback_EnableGetSourcePlayPosition : 0;
+
+    return m_bIsRunning ? m_Engine.PostEvent(EventId, ObjectId, Flags) : kAkInvalidPlayingId;
 }
 
 void TaskSound::PostGlobalEvent(const char* Name)
@@ -166,6 +168,13 @@ float TaskSound::GetDuration(AkPlayingId PlayingId) const
     const std::optional<CAkPlayingMgr::Entry> Entry = m_Engine.GetPlayingMgr().Find(PlayingId);
 
     return Entry ? Entry->m_Duration / static_cast<float>(kAkMillisecondsPerSecond) : 0.0f;
+}
+
+double TaskSound::GetSourcePosition(AkPlayingId PlayingId) const
+{
+    const std::optional<int32_t> Milliseconds = m_Engine.GetSourcePlayPosition(PlayingId, true);
+
+    return Milliseconds ? static_cast<double>(*Milliseconds) / kAkMillisecondsPerSecond : 0.0;
 }
 
 void TaskSound::SetValue(const char* Name, float Value, float Seconds, AkGameObjectId ObjectId)
