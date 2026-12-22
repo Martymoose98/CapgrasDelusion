@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -79,6 +80,8 @@ public:
     /** @brief The numbers it moves by, or null. Part of 0x1406CCE20 (read). */
     const RunnerSpec* FindRunnerSpec(const PlayerSeed& Seed) const noexcept;
 
+    /** @brief The places on a player for weapons and more, those of its clothes first; null for none. Part of 0x1406CCE20 (read). */
+    std::array<const PlayerParts*, 2> FindParts(const PlayerSeed& Seed) const noexcept;
     /** @brief The option that makes a long run a dash, for whoever is played. */
     void SetDashesByItself(bool Value) noexcept;
 

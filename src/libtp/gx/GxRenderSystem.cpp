@@ -1,6 +1,7 @@
 #include "libtp/gx/GxRenderSystem.h"
 
 #include "capgras/Log.h"
+#include "libtp/gx/GxCentral.h"
 
 namespace tp::gx
 {
@@ -58,6 +59,7 @@ void GxRenderSystem::Finalize(void)
 
 void GxRenderSystem::ReadyToNextFrame(void)
 {
+    GxCentral::GetInstance().ReadyToNextFrame();
     m_Device->ReportDebugMessages();
 }
 

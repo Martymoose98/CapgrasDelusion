@@ -129,6 +129,27 @@ uint32_t CEmtPlayer::GetNodeCount(const capgras::ByteRange& Bytes, const EmtHead
     return Nodes->m_Count;
 }
 
+const char* CEmtPlayer::GetNodeName(const capgras::ByteRange& Bytes, const EmtHeader* Header, uint32_t Node) noexcept
+{
+    const uint32_t Count = GetNodeCount(Bytes, Header);
+
+    if (Node >= Count)
+    {
+        return "";
+    }
+
+    const EmtHeader::Names* const Names = Header->m_Nodes.Get()->m_Names.Get();
+
+    if (!Bytes.Contains(Names, sizeof(*Names)) || !Bytes.ContainsArray(Names->m_Offsets.Get(), Count))
+    {
+        return "";
+    }
+
+    const char* const Text = Names->m_Text.Get() + Names->m_Offsets.Get()[Node];
+
+    return Bytes.ContainsText(Text) ? Text : "";
+}
+
 CEmtPlayer::CEmtPlayer(const capgras::ByteRange& Bytes, const EmtHeader* Header, uint32_t Node) noexcept
 {
     if (Node >= GetNodeCount(Bytes, Header))
