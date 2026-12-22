@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "game/ActionCamera.h"
+#include "game/ActionDamage.h"
 #include "game/ActorActionModel.h"
 #include "game/PlayerInput.h"
 #include "game/PlayerSpec.h"
@@ -36,6 +37,16 @@ enum class Rate : uint8_t
     Gravity = 12,
     Push = 13, // of the ways that others and actions add
     JumpSpeed = 14,
+};
+
+/** @brief What the blows of somebody are worth before the action's own numbers. 357 to 360. */
+struct AttackStrength
+{
+    int32_t m_Life = 0;
+    int32_t m_Endurance = 0;
+    int32_t m_Guard = 0;
+    int32_t m_LeastEndurance = 0;
+    uint32_t m_Flags = 0; // DamageFlag
 };
 
 /**
@@ -177,6 +188,32 @@ public:
     virtual std::string GetFallAction(MoveKind /*From*/) const { return {}; }
     virtual std::string GetLandAction(MoveKind /*From*/, int32_t /*Side*/, bool /*GoesOn*/) const { return {}; }
 
+    // Fighting.
+
+    /** @brief What its action strikes with now. */
+    ActionDamageList& GetHits(void) noexcept { return m_Hits; }
+
+    virtual AttackStrength GetAttackStrength(void) const { return {}; }
+
+    /** @brief How easily it swings its weapon, 0 to 9. */
+    virtual size_t GetSwingLevel(void) const noexcept { return 0; }
+
+    /** @brief 194: a place on it that has a number; its own for one that there is not. */
+    virtual tp::K_MATH::CMatrix GetPartPlace(int32_t /*Number*/) const noexcept { return GetMatrix(); }
+
+    /** @brief Whether every blow is the first of a combo. A bit of +0x6B754. */
+    virtual bool IsComboForbidden(void) const noexcept { return false; }
+
+    /** @brief Whether a button that was pressed waits until it can be used. +0x300 of the controller. */
+    virtual void KeepWishes(bool /*Value*/) noexcept {}
+    virtual void ForgetWishes(void) noexcept {}
+
+    /** @brief What the state that is on was asked for by. 466: 0x1406BB530 (read). */
+    Wish GetCurrentWish(void) const noexcept { return m_pState->GetWish(); }
+
+    /** @brief Whether it moves about and does nothing else. */
+    bool IsJustMoving(void) const noexcept;
+
     // For the commands.
 
     /** @brief Who it is of the five that can be played, and what it has in its hand: 0 nothing, 1 to 3 the kinds of weapons. */
@@ -274,6 +311,9 @@ protected:
     /** @brief 165: 0x1400E2590 is empty for a player (inferred). */
     void OnLanding(const CollisionHit& /*Floor*/) override {}
 
+    /** @brief 448: what is asked of it beside moving; a new state may come of it. */
+    virtual void DecideWishes(void) {}
+
     StateActionBase* GetState(void) const noexcept { return m_pState.get(); }
 
     /** @brief The next state takes the place of the one that is on. 0x140599440 (read). */
@@ -331,6 +371,7 @@ private:
     bool m_bStaysInPlace = false;                                // +0x5FE19
     float m_LastingSpeedRate = 1.0f;                             // +0x60300, the part of Rate::TopSpeed that scripts set
     bool m_bBrakesAtOnce = false;                                // +0x60780
+    ActionDamageList m_Hits;                                     // +0x607B8
     std::optional<bool> m_WeaponAfterAction;                     // +0xC34 of the flags that the action has raised
     bool m_bActionForbidsJump = false;                           // +0xC54 of the executor: goes back when the action is over,
     bool m_bActionSetsMove = false;                              // and so does this

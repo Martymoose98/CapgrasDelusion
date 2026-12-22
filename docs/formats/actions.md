@@ -113,7 +113,10 @@ and at +16 the angle (97) or whether it stays level (101).
 
 The numbers are for thirty frames in a second: a frame of 1/60 s moves the body by half the speed, and in every second frame the speed
 loses its rate. Below a square of 0.0005 the push is gone. So one of speed v and rate r goes about v / r metres. Both steps are scaled by
-the length of the frame, so the way does not depend on it.
+the length of the frame, so the way does not depend on it. A character keeps eight pushes at most; the oldest goes first.
+
+Measured: 4,500 steps of random pushes in an emulator with the game's own functions, no difference above 1e-6. The third quick blow of the
+small sword pushes by 0.15 and 0.2: 18 frames, 0.65 m. The first two have no push.
 
 ## 6. What an action does to the camera
 
@@ -138,4 +141,10 @@ Six commands have the same head (read: 0x140564AD0, 0x140564E10):
 | 200 | CameraAnglePitch | radians downwards; +52: in the world (1), or from where the body looks |
 
 The last byte of the first five says whether the layer goes as soon as the player's hands turn the camera. 191 and 192 do nothing while the
-view or the distance is outside of what the camera's own file allows for them (0x140653200).
+view or the distance is outside of what the camera's own file allows for them (0x140653200). A layer that the hands have ended goes back
+once more when its action ends, from where it was then: so does the game.
+
+**What turns the camera has an order** (read: 0x140125260, 0x140658900). There are nine places for it, and all that are on are added up.
+One that begins is refused while a higher one is on, and ends those below. Known are 0, the swing behind a player who walks, which begins
+anew when any other has been on; 5, command 200; 6, a script's turn to behind the player; 7, a script's turn to a direction. The player's
+hands end 0 and 5, but not what a script does.

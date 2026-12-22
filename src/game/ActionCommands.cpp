@@ -9,7 +9,9 @@
 #include "capgras/Log.h"
 #include "game/ActionEffects.h"
 #include "game/ActorActionBody.h"
+#include "game/BattleStatus.h"
 #include "game/CCamera.h"
+#include "game/FightCommands.h"
 #include "game/FootSteps.h"
 #include "game/GameProgress.h"
 #include "game/PlayableManager.h"
@@ -63,10 +65,15 @@ static void CallForWeaponNumber(ActionCommandExecutorBase& Executor, const Actio
     Executor.Call(Found != Entries.end() ? Found->m_List.Get() : Lists.m_Default.Get());
 }
 
-/** @brief Nobody fights yet: 0x14065D5C0 is not built. */
 static void CallForBattle(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
-    Executor.Call(Command.As<command::CallListByBattle>().m_None.Get());
+    const auto& Lists = Command.As<command::CallListByBattle>();
+    const BattleStatus::State State = BattleStatus::GetInstance().GetState();
+
+    Executor.Call((State == BattleStatus::State::Battle ? Lists.m_Battle
+                   : State == BattleStatus::State::Near ? Lists.m_Near
+                                                        : Lists.m_None)
+                      .Get());
 }
 
 /** @brief Not built: what a fight, an event and a load on the shoulders say to it (0x1406BF9C0). */
@@ -174,6 +181,12 @@ static void LeaveMessage(ActionCommandExecutorBase& Executor, const ActionComman
 }
 
 static void PlayMotion(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Motion = Command.As<command::PlayMotion>();
+    GetActor(Executor).PlayActionMotion(Motion.m_Motion.Get(), Motion.m_StartFrame, Motion.m_BlendFrames, Motion.m_BlendCurve);
+}
+
+static void PlayMotionOfHand(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
     const auto& Motion = Command.As<command::PlayMotionByWeapon>();
     ActorActionBody& Actor = GetActor(Executor);
@@ -347,6 +360,13 @@ static void SetBlends(ActionCommandExecutorBase& Executor, const ActionCommand& 
 }
 
 static void WaitForever(ActionCommandExecutorBase& Executor, const ActionCommand&) { Executor.Wait(); }
+
+static void RestartList(ActionCommandExecutorBase& Executor, const ActionCommand&) { Executor.Restart(); }
+
+static void WaitFromHere(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    Executor.WaitFor(static_cast<float>(Command.As<command::WaitFromHere>().m_Frames) / kFramesPerSecond);
+}
 
 static void WaitTime(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
@@ -582,6 +602,11 @@ static void RaiseFlag(ActionCommandExecutorBase& Executor, const ActionCommand& 
         break;
 
     default:
+        if (RaiseFightFlag(Actor, Raised))
+        {
+            break;
+        }
+
         Actor.RaiseFlag(Raised);
 
         if (Raised.m_Flag >= Flags::kPlainFlags)
@@ -602,7 +627,6 @@ static void DoNothing(ActionCommandExecutorBase&, const ActionCommand&)
 
 // The words in brackets are the classes that the commands leave behind, from RTTI.
 static constexpr char kMagicSpeed[] = "slower motions while magic is held (MotionSpeedOnMagicCharge)";
-static constexpr char kCancel[] = "what may cut an action short, beside walking (ActionCancel)";
 static constexpr char kFeet[] = "feet that find the ground (FootIKType)";
 static constexpr char kBones[] = "how cloth and hair swing during an action (SetBonePhysicsRate)";
 static constexpr char kDamage[] = "whether the player can be hurt during an action (DamageHitStatus)";
@@ -615,6 +639,8 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
 
     Handlers[command::CallList::kType] = &CallListNamed;
     Handlers[command::WaitForever::kType] = &WaitForever;
+    Handlers[command::RestartList::kType] = &RestartList;
+    Handlers[command::WaitFromHere::kType] = &WaitFromHere;
     Handlers[command::WaitTime::kType] = &WaitTime;
     Handlers[command::CallListByPlayer::kType] = &CallForPlayer;
     Handlers[command::CallListByWeaponKind::kType] = &CallForWeaponKind;
@@ -631,7 +657,8 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::CallListByMessage::kTypeOfStateBefore] = &CallForMessage;
     Handlers[command::ReserveCallCommandList::kType] = &LeaveMessage;
     Handlers[command::ReserveCallCommandList::kTypeForNextState] = &LeaveMessage;
-    Handlers[command::PlayMotionByWeapon::kType] = &PlayMotion;
+    Handlers[command::PlayMotion::kType] = &PlayMotion;
+    Handlers[command::PlayMotionByWeapon::kType] = &PlayMotionOfHand;
     Handlers[command::PlayMotionByWeaponKind::kType] = &PlayMotionOfKind;
     Handlers[command::NeckRotationActive::kType] = &SetNeckActive;
     Handlers[command::NeckRotationSpeedRate::kType] = &SetNeckSpeed;
@@ -683,13 +710,14 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
 
     // What standing, walking and jumping ask for beside. The numbers are the types.
     Handlers[59] = &DoNothing<0x14067CED0, kMagicSpeed>;
-    Handlers[105] = &DoNothing<0x140677BD0, kCancel>;
     Handlers[109] = &DoNothing<0x14067B7D0, kFeet>;
     Handlers[118] = &DoNothing<0x14067EB70, kBones>;
     Handlers[131] = &DoNothing<0x14067B360, kDamage>;
     Handlers[142] = &DoNothing<0x14067DD90, kSound>;
     Handlers[147] = &DoNothing<0x14067BF30, kSound>;
     Handlers[149] = &DoNothing<0x14067A5E0, kBlur>;
+
+    AddFightHandlers(Handlers);
 
     return Handlers;
 }

@@ -28,6 +28,7 @@
 #include <Windows.h>
 #include <ShlObj.h>
 
+#include "ActionFile.h"
 #include "cgl/collision/CgoData.h"
 #include "cgl/collision/CollisionManager.h"
 #include "cgl/collision/Volumes.h"
@@ -5691,114 +5692,25 @@ static void TestActorMan(void)
     CHECK(CActor::Find(Second) == nullptr && Actors.GetActors().empty());
 }
 
-/** @brief A .bact file, put together from lists of commands. Its texts, lists and commands lie one behind the other. */
-class ActionFile
-{
-public:
-    using Command = std::vector<uint8_t>;
-
-    /** @brief The bytes of a command's fields; a text becomes a pointer to one. */
-    template <typename... T>
-    static Command Make(uint32_t Type, T... Fields)
-    {
-        Command Bytes(sizeof(Type));
-        memcpy(Bytes.data(), &Type, sizeof(Type));
-        (Append(Bytes, &Fields, sizeof(Fields)), ...);
-
-        return Bytes;
-    }
-
-    void Add(const char* Name, std::vector<Command> Commands) { m_Lists[tp::fnd::HashText(Name)] = { Name, std::move(Commands) }; }
-
-    std::vector<uint8_t> Write(void) const
-    {
-        static constexpr uint32_t kHeaderSize = 20;
-        static constexpr uint32_t kVersion = 3;
-
-        std::vector<uint8_t> File = { 'B', 'X', 'O', 'N' };
-        const auto Put = [&File](auto Value) { Append(File, &Value, sizeof(Value)); };
-        const auto Point = [&File](size_t From) // from there to the end
-        {
-            const int32_t Way = static_cast<int32_t>(File.size() - From);
-            memcpy(File.data() + From, &Way, sizeof(Way));
-        };
-
-        Put(kVersion);
-        Put(tp::fwk::ActionCommandParam::kTypeId);
-        Put(uint32_t{});
-        Put(static_cast<int32_t>(kHeaderSize - 16 + sizeof(uint32_t))); // over the type's name, which is empty
-        Point(12);
-        Put(uint32_t{});
-        Put(static_cast<uint32_t>(m_Lists.size()));
-        Put(static_cast<int32_t>(sizeof(int32_t)));
-
-        const size_t First = File.size();
-        File.resize(First + m_Lists.size() * sizeof(tp::fwk::ActionCommandList));
-        size_t At = First;
-
-        for (const auto& [Hash, List] : m_Lists)
-        {
-            const uint32_t Count = static_cast<uint32_t>(List.m_Commands.size());
-            memcpy(File.data() + At, &Hash, sizeof(Hash));
-            memcpy(File.data() + At + 16, &Count, sizeof(Count));
-            Point(At + 4);
-            Append(File, List.m_Name.c_str(), List.m_Name.size() + 1);
-            Point(At + 20);
-
-            const size_t Pointers = File.size();
-            File.resize(Pointers + Count * sizeof(int32_t));
-
-            for (uint32_t Index = 0; Index < Count; ++Index)
-            {
-                Point(Pointers + Index * sizeof(int32_t));
-                Append(File, List.m_Commands[Index].data(), List.m_Commands[Index].size());
-            }
-
-            At += sizeof(tp::fwk::ActionCommandList);
-        }
-
-        return File;
-    }
-
-private:
-    struct List
-    {
-        std::string m_Name;
-        std::vector<Command> m_Commands;
-    };
-
-    static void Append(std::vector<uint8_t>& Bytes, const void* pBytes, size_t Count)
-    {
-        Bytes.insert(Bytes.end(), static_cast<const uint8_t*>(pBytes), static_cast<const uint8_t*>(pBytes) + Count);
-    }
-
-    std::map<uint32_t, List> m_Lists;
-};
-
-/** @brief Commands for a test: write down a number, call a list, wait for so long. */
+/** @brief Commands for a test: write down a number, call a list, wait in two ways, begin again. */
 enum TestCommand : uint32_t
 {
     TestCommand_Note,
     TestCommand_Call,
     TestCommand_Wait,
+    TestCommand_WaitFromHere,
+    TestCommand_Restart,
     kTestCommands,
 };
 
 static std::vector<uint32_t> s_Notes;
 
-static std::unique_ptr<tp::fwk::ResActionCommand> LoadActions(const std::vector<uint8_t>& File)
-{
-    auto Loaded = std::make_unique<tp::fwk::ResActionCommand>();
-    Loaded->SetHeader(tp::fnd::HashTextPtr("test.bact"), File);
-    Loaded->Init();
-
-    return Loaded;
-}
-
 static void TestActionCommands(void)
 {
     using tp::fwk::ActionCommand;
     using tp::fwk::ActionCommandExecutorBase;
+
+    static constexpr size_t kNotesOfLoop = 6;
 
     static const ActionCommandExecutorBase::Handler kHandlers[kTestCommands] = {
         [](ActionCommandExecutorBase&, const ActionCommand& Command) { s_Notes.push_back((&Command.m_Type)[1]); },
@@ -5808,6 +5720,15 @@ static void TestActionCommands(void)
             if (Executor.GetListTime() < Command.As<std::pair<uint32_t, float>>().second)
             {
                 Executor.Wait();
+            }
+        },
+        [](ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+        { Executor.WaitFor(Command.As<std::pair<uint32_t, float>>().second); },
+        [](ActionCommandExecutorBase& Executor, const ActionCommand&)
+        {
+            if (s_Notes.size() < kNotesOfLoop)
+            {
+                Executor.Restart();
             }
         },
     };
@@ -5843,6 +5764,24 @@ static void TestActionCommands(void)
     s_Notes.clear();
     CHECK(Executor.Play("run") && s_Notes == std::vector<uint32_t>({ 1, 7, 4 }));
     CHECK(Executor.Play("endless") && !Executor.IsPlaying() && s_Notes.back() == 9);
+
+    // Two waits from where they stand follow each other; a list that begins again does so at once, and its time with it.
+    ActionFile Waits;
+    const ActionFile::Command WaitFromHere = ActionFile::Make(TestCommand_WaitFromHere, 0.5f);
+    const ActionFile::Command Again = ActionFile::Make(TestCommand_Restart);
+    Waits.Add("waits", { Note(1), WaitFromHere, Note(2), WaitFromHere, Note(3) });
+    Waits.Add("loop", { Note(1), WaitFromHere, Note(2), Again });
+    const std::vector<uint8_t> WaitBytes = Waits.Write();
+    const auto WaitFile = LoadActions(WaitBytes);
+    Executor.RemoveFiles();
+    Executor.AddFile(*WaitFile);
+    s_Notes.clear();
+    CHECK(Executor.Play("waits") && !Executor.Update(0.25f) && s_Notes.size() == 1);
+    CHECK(!Executor.Update(0.25f) && s_Notes.size() == 2 && !Executor.Update(0.25f) && s_Notes.size() == 2);
+    CHECK(Executor.Update(0.25f) && s_Notes == std::vector<uint32_t>({ 1, 2, 3 }));
+    s_Notes.clear();
+    CHECK(Executor.Play("loop") && !Executor.Update(0.5f) && s_Notes == std::vector<uint32_t>({ 1, 2, 1 }));
+    CHECK(!Executor.Update(0.25f) && s_Notes.size() == 3 && !Executor.Update(0.25f) && s_Notes.size() == 5 && Executor.Update(0.5f));
 
     // Damaged: cut off anywhere, the file has nothing, or at least nothing that reaches past its end.
     for (size_t Size = 0; Size < CommonBytes.size(); Size += 4)
@@ -6386,7 +6325,7 @@ static void TestScriptMode(void)
     {
         for (int32_t Frame = 0; Frame < Frames; ++Frame)
         {
-            Who->SetInput(Held);
+            Who->SetInput(Held, kSeconds);
             Who->PrepareExecute(kSeconds);
             Who->Execute(kSeconds);
             Who->UpdateModel(kSeconds);
@@ -6524,7 +6463,7 @@ static void TestActionPushes(void)
     {
         for (int32_t Frame = 0; Frame < Frames; ++Frame)
         {
-            Who.SetInput(Held);
+            Who.SetInput(Held, Seconds);
             Who.PrepareExecute(Seconds);
             Who.Execute(Seconds);
             Who.UpdateModel(Seconds);

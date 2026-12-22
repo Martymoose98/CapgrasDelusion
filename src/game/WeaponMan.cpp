@@ -17,6 +17,7 @@ using tp::K_MATH::CMatrix;
 
 static constexpr const char* kParamPack = "param/xon/weapon_param"; // 0x14122D3F8
 static constexpr const char* kSpecFile = "weapon_spec.bxon";        // 0x14122D400
+static constexpr const char* kSwingFile = "weapon_swing_app.bxon";
 static constexpr const char* kModelFolder = "snow/weapon/";
 static constexpr int32_t kKaineWeapon = 14;
 
@@ -49,6 +50,39 @@ void WeaponMan::LoadFiles(void)
     {
         m_Files = AssetManager::GetInstance().Load(AssetManager::Owner::Always, kParamPack);
     }
+}
+
+size_t snow::WeaponSwingPackage::FindLevel(float Share) const noexcept
+{
+    size_t Level = 0;
+
+    while (Level + 1 < kLevels && m_Shares[Level + 1] <= Share)
+    {
+        ++Level;
+    }
+
+    return Level;
+}
+
+const snow::WeaponStrength* WeaponMan::FindChosenStrength(void) const noexcept
+{
+    const WeaponSpec* const pSpec = FindSpec(GetChosen());
+
+    if (pSpec == nullptr || pSpec->m_Number < 0 || static_cast<size_t>(pSpec->m_Number) >= GameSaveData::kWeaponCount)
+    {
+        return nullptr;
+    }
+
+    return pSpec->GetStrength(GameProgress::GetInstance().GetData().m_WeaponLevels[pSpec->m_Number]);
+}
+
+size_t WeaponMan::GetSwingLevel(int32_t Power, int32_t Weight) const noexcept
+{
+    const auto* const pFile =
+        m_Files && m_Files->IsReady() ? dynamic_cast<const tp::xon::ResXon*>(m_Files->Find(tp::fnd::HashTextPtr(kSwingFile))) : nullptr;
+    const auto* const pPackage = pFile != nullptr ? pFile->GetPayload<snow::WeaponSwingPackage>() : nullptr;
+
+    return pPackage != nullptr && Weight > 0 ? pPackage->FindLevel(static_cast<float>(Power) / static_cast<float>(Weight)) : 0;
 }
 
 const WeaponSpec* WeaponMan::FindSpec(int32_t Weapon) const noexcept

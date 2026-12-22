@@ -59,6 +59,9 @@ public:
     /** @brief The sticks and buttons of the game itself. Nothing while the window is not the active one. Part of 0x1406BCB40 (read). */
     const PlayerInput& GetPlayerInput(void) const noexcept { return m_PlayerInput; }
 
+    /** @brief Nothing while the window is not the active one, as above. */
+    const SkipInput& GetSkipInput(void) const noexcept { return m_SkipInput; }
+
     /** @brief The devices as this frame sees them; of the pads the player's. Ours, for the camera that looks at a map. */
     const tp::hid::Keyboard& GetKeyboard(void) const noexcept { return m_Keyboard; }
     const tp::hid::PadRawState& GetPadState(void) const noexcept { return m_Pads[m_PlayerPad].GetState(); }
@@ -75,6 +78,9 @@ public:
 private:
     void UpdatePlayerInput(void) noexcept;
 
+    /** @brief PlayerInput::m_FightHeld. */
+    uint8_t GetFightButtons(const tp::hid::Pad& PlayerPad) const noexcept;
+
     std::atomic<HWND> m_hWindow = nullptr; // set last, when the devices are there
     tp::hid::Keyboard::RawDevice* m_KeyboardDevice = nullptr;
     tp::hid::Mouse::RawDevice* m_MouseDevice = nullptr;
@@ -90,4 +96,5 @@ private:
     WalkKeys m_WalkKeys;
     MenuInput m_MenuInput;                                       // +0x13F8
     PlayerInput m_PlayerInput;
+    SkipInput m_SkipInput;
 };

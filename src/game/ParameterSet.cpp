@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "game/GameRandom.h"
+#include "game/PlayerSpec.h"
 
 namespace Param
 {
@@ -20,15 +21,15 @@ int32_t CalcDamage(int32_t Attack, int32_t Defence, const DamageInfo& Hit) noexc
     static constexpr float kLight = 0.98400003f;
     static constexpr float kMiddle = 0.98699999f;
     static constexpr float kHeavy = 0.99000001f;
-    static constexpr float kUncharged = 0.98000002f;
-    static constexpr float kFullCharge = 0.0099999998f;
+    static constexpr float kThrown = 0.98000002f;
+    static constexpr float kFullForce = 0.0099999998f;
 
     float Rate = kLight;
 
-    if (Hit.Has(DamageFlag_Charged | DamageFlag_ChargedMore))
+    if (Hit.Has(DamageFlag_Throws | DamageFlag_ThrowsFar))
     {
-        const float Charge = std::min(1.0f, Hit.m_Charge);
-        Rate = Charge * Charge * kFullCharge + kUncharged;
+        const float Force = std::min(1.0f, Hit.m_ThrowForce);
+        Rate = Force * Force * kFullForce + kThrown;
     }
     else if (Hit.Has(DamageFlag_Heavy))
     {
@@ -49,9 +50,9 @@ int32_t CalcDamage(int32_t Attack, int32_t Defence, const DamageInfo& Hit) noexc
         Left *= Rate;
     }
 
-    const float ChargeChance = std::min(1.0f, Hit.m_ChargeChance);
+    const float Bonus = std::min(1.0f, Hit.m_Bonus);
     const float Less = static_cast<float>(GameRandom::Get()) * kChance * kPartOfGreatest * Full;
-    const float More = ChargeChance * ChargeChance * kChance * static_cast<float>(GameRandom::Get()) * kPartOfGreatest * Full;
+    const float More = Bonus * Bonus * kChance * static_cast<float>(GameRandom::Get()) * kPartOfGreatest * Full;
 
     return static_cast<int32_t>(static_cast<float>(static_cast<int32_t>(Left)) - Less) + static_cast<int32_t>(More);
 }
@@ -107,7 +108,7 @@ int32_t ParameterSetAccessor::DamageLife(int32_t Attack, uint32_t HitFlags, bool
         }
     }
 
-    const float LifeRate = pHit != nullptr ? pHit->m_LifeRate : 1.0f;
+    const float LifeRate = pHit != nullptr && pHit->m_pRates != nullptr ? pHit->m_pRates->m_Life : 1.0f;
     const int32_t Before = GetLife();
     int32_t Lost = std::max(static_cast<int32_t>(static_cast<float>(Damage) * m_LifeRate * LifeRate), Least);
 

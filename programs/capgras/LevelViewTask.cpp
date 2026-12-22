@@ -22,6 +22,7 @@
 #include "game/CSnowCamera.h"
 #include "game/CTalkWindow.h"
 #include "game/CollisionWorld.h"
+#include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/GameProgress.h"
 #include "game/GameWindows.h"
@@ -283,6 +284,25 @@ bool LevelViewTask::IsPlaying(void) const noexcept
     return !m_Start && snow::PlayableManager::GetInstance().GetPlayer() != nullptr;
 }
 
+void LevelViewTask::LogDeeds(void) noexcept
+{
+    const snow::ActorPlayable& Player = *snow::PlayableManager::GetInstance().GetPlayer();
+    const char* const pName = Player.GetCommands().GetListName();
+    const size_t HitCount = DamageMan::GetInstance().GetHits().size();
+
+    if (pName != m_pDeed)
+    {
+        capgras::Log("%.2f s: the player does %s", m_PlayedSeconds, pName != nullptr ? pName : "nothing");
+        m_pDeed = pName;
+    }
+
+    if (HitCount != m_HitCount)
+    {
+        capgras::Log("%.2f s: %zu hits in the world", m_PlayedSeconds, HitCount);
+        m_HitCount = HitCount;
+    }
+}
+
 PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
 {
     const std::vector<HandStep>& Hands = m_ModelChoice.m_Hands;
@@ -296,6 +316,7 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
 
     // The way to a map takes a while that is not the same twice, and nobody moves behind the loading screen.
     m_PlayedSeconds += LoadingScreen::GetInstance().IsVisible() ? 0.0f : DeltaSeconds;
+    LogDeeds();
 
     if (m_Hand < Hands.size() && Hands[m_Hand].m_Seconds <= m_PlayedSeconds)
     {
