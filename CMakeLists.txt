@@ -816,6 +816,8 @@ add_library(game STATIC
     src/game/EventEffects.h
     src/game/EventLights.cpp
     src/game/EventLights.h
+    src/game/EventPaths.cpp
+    src/game/EventPaths.h
     src/game/EventSceneText.cpp
     src/game/EventSceneText.h
     src/game/FightCommands.cpp

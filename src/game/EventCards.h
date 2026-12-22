@@ -19,6 +19,22 @@ struct WidgetName
 static_assert(sizeof(WidgetName) == 8);
 
 /**
+ * @brief A card in the lists of a scene: EventCutScreen, the same as a line SCREEN. Its places in the file are from all 8 of them, compared
+ * with the XML beside each list (measured).
+ */
+struct EventCutScreen
+{
+    static constexpr uint32_t kType = 218;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Name;
+    int32_t m_StartFrame;
+    int32_t m_EndFrame;
+};
+
+static_assert(sizeof(EventCutScreen) == 16);
+
+/**
  * @brief The payload of the files in ui/widget_param: a widget's composition, and the layers behind the names that the program has for
  * them. The type's name and number are in the files.
  */

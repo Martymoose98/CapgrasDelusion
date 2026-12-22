@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "game/CActorModelBase.h"
+#include "game/EventPaths.h"
 #include "game/EventSceneText.h"
 #include "libtp/fnd/RelPtr.h"
 
@@ -145,7 +146,7 @@ private:
 
     void SetMaterials(const EventBlock& Block, int32_t Cut) const;
     void HandWeapon(const EventBlock& Block);
-    void Place(Role& Part, float Seconds) const;
+    void Place(Role& Part, float Now, float Seconds) const;
     void Play(Role& Part, const EventMotion& Line, float BlockLength);
 
     struct MaterialEntry
@@ -156,6 +157,7 @@ private:
 
     std::vector<MaterialEntry> m_Materials;
     std::map<std::string, ModelFiles> m_Files;
+    EventPaths m_Paths;
     std::map<std::pair<std::string, int32_t>, CActor::Handle> m_Actors; // +0x18: its own, by model and number, for all cuts
     std::vector<Guest> m_Guests;
     std::map<const EventBlock*, std::vector<Role>> m_Roles;

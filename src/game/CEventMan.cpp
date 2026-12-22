@@ -205,6 +205,16 @@ void CEventMan::ReadCommand(const tp::fwk::ActionCommand& Command, int32_t Cut)
         m_Actors.Add(Command.As<EventCutMaterial>(), Cut);
         break;
 
+    case EventCutScreen::kType:
+    {
+        const auto& Source = Command.As<EventCutScreen>();
+        EventBlock& Block = Cut == 0 ? m_Text.m_Scene : m_Text.m_Cuts[static_cast<size_t>(Cut) - 1];
+        Block.m_Cards.push_back({ Source.m_Name.Get() != nullptr ? Source.m_Name.Get() : "",
+                                  static_cast<float>(Source.m_StartFrame) * kSecondsPerFrame,
+                                  static_cast<float>(Source.m_EndFrame) * kSecondsPerFrame });
+        break;
+    }
+
     case EventAreaParam::kType:
     {
         const auto& Source = Command.As<EventAreaParam>();

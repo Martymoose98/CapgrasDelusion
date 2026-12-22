@@ -165,6 +165,8 @@ void EventActors::Load(const std::string& Folder, const EventSceneText& Text)
     {
         for (const EventModel& Line : Block.m_Models)
         {
+            m_Paths.Load(Folder, Line.m_PathFile);
+
             if (!m_Files.contains(Line.m_Name))
             {
                 m_Files.emplace(Line.m_Name, LoadModel(Folder, Line.m_Name));
@@ -403,6 +405,8 @@ void EventActors::FindEnd(Role& Part, const EventBlock& Block)
 
 void EventActors::Create(const EventSceneText& Text)
 {
+    m_Paths.Open();
+
     const auto CreateBlock = [this, &Text](const EventBlock& Block)
     {
         const bool IsLast = &Block == &Text.m_Scene || &Block == &Text.m_Cuts.back();
@@ -558,6 +562,7 @@ void EventActors::Remove(bool IsSkipped)
     m_Actors.clear();
     m_Roles.clear();
     m_Files.clear();
+    m_Paths.Clear();
     m_Materials.clear();
 }
 
@@ -695,7 +700,11 @@ void EventActors::EndBlock(const EventBlock& Block)
 // ---- While a cut runs -------------------------------------------------------------------------------------------------------------------
 
 /** @brief Its line places it, then where its motion begins; the motion goes on after that. 0x140397930 (read). */
-void EventActors::Place(Role& Part, float Seconds) const
+/**
+ * @brief Where its line has it, in what an animation says, where its motion begins. In 0x140397930 (read); that the animation goes by the
+ * time in the cut is inferred.
+ */
+void EventActors::Place(Role& Part, float Now, float Seconds) const
 {
     CActorModelBase* const pActor = GetActor(Part);
 
@@ -704,15 +713,13 @@ void EventActors::Place(Role& Part, float Seconds) const
         return;
     }
 
-    if (!Part.m_pLine->m_PathFile.empty())
-    {
-        capgras::NotBuilt(0x140396830, "actors of a scene that an animation moves");
-    }
+    CMatrix Moved;
+    m_Paths.GetMatrix(Part.m_pLine->m_PathFile, Part.m_pLine->m_PathStart + Now, Moved);
 
     const EventPlace& Line = Part.m_pLine->m_Place;
     const bool HasSize = Line.m_Scale.m_X != 0.0f || Line.m_Scale.m_Y != 0.0f || Line.m_Scale.m_Z != 0.0f;
 
-    pActor->PlaceAt(Line.GetMatrix() * Part.m_Kept, false);
+    pActor->PlaceAt(Line.GetMatrix() * Moved * Part.m_Kept, false);
     pActor->SetModelScale(HasSize ? Line.m_Scale : CVector(1.0f, 1.0f, 1.0f));
     pActor->AdvanceInScene(Seconds);
 
@@ -790,7 +797,7 @@ void EventActors::Run(const EventBlock& Block, float Now, float Before, bool IsF
 
     for (Role& Part : m_Roles[&Block])
     {
-        Place(Part, IsFirst ? 0.0f : Now - Before);
+        Place(Part, Now, IsFirst ? 0.0f : Now - Before);
     }
 
     // All that have been due so far, one after the other: the last one says how it is.
