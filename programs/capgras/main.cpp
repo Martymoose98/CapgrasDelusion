@@ -11,6 +11,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <Windows.h>
 #include <timeapi.h>
@@ -28,12 +29,15 @@
 #include "game/CTitleTask.h"
 #include "game/GameApplication.h"
 #include "game/GameDifficult.h"
+#include "game/GameMenus.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
 #include "game/LoadingScreen.h"
 #include "game/NameInputScreen.h"
 #include "game/SaveMenuScreen.h"
 #include "game/ScriptSounds.h"
+#include "game/SystemHomeScreen.h"
+#include "game/SystemShortScreen.h"
 #include "game/TaskSound.h"
 #include "game/TextInput.h"
 #include "game/TitleScreen.h"
@@ -269,6 +273,8 @@ public:
         LoadingScreen::GetInstance().SetLanguage(ChooseLanguage(Chosen, Saves));
         m_Name.SetLanguage(ChooseLanguage(Chosen, Saves));
         m_SaveMenu.SetLanguage(ChooseLanguage(Chosen, Saves));
+        m_Home.SetLanguage(ChooseLanguage(Chosen, Saves));
+        m_Quick.SetLanguage(ChooseLanguage(Chosen, Saves));
         m_Name.SetTypedText({ Chosen.m_TypedText.begin(), Chosen.m_TypedText.end() });
 
         if (const SystemSaveData* const pSystem = Saves.GetSystemData())
@@ -283,6 +289,7 @@ public:
 
         m_Level.SetInfo(Chosen.m_Info);
         m_Level.SetFlags(Chosen.m_Flags);
+        m_Level.SetThings(Chosen.m_Things);
         m_Level.SetCaption(Chosen.m_Caption);
 
         if (Chosen.m_Talk)
@@ -298,6 +305,8 @@ public:
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
         SetSound(Chosen.m_bHasSound);
+
+        GameMenus::GetInstance().SetOpensWithoutFocus(Chosen.m_bPausesWithoutFocus && Chosen.m_bTakeFocus && !Chosen.m_bIsHidden);
 
         if (!Chosen.m_bHasScenes)
         {
@@ -377,8 +386,10 @@ protected:
         Tasks.Add(m_Level, kViewPriority, true, GameLoopTask::Group::Game);
         Tasks.Add(LoadingScreen::GetInstance(), kLoadingPriority, true, GameLoopTask::Group::Game);
 
-        // The mail boxes are also in a map that is only looked at.
+        // The mail boxes are also in a map that is only looked at, and so is the player's own menu.
         UIManager::GetInstance().Register(UIManager::Menu::Saveload, m_SaveMenu);
+        UIManager::GetInstance().Register(UIManager::Menu::Home, m_Home);
+        UIManager::GetInstance().Register(UIManager::Menu::Quick, m_Quick);
 
         if (IsPlayed())
         {
@@ -400,6 +411,16 @@ protected:
         if (!m_SaveMenu.IsClosed())
         {
             return m_SaveMenu.IsListening();
+        }
+
+        if (!m_Quick.IsClosed())
+        {
+            return m_Quick.IsListening();
+        }
+
+        if (!m_Home.IsClosed())
+        {
+            return m_Home.IsListening();
         }
 
         return m_Name.IsClosed() ? !IsPlayed() || CScriptMan::GetInstance().GetGame().IsRunning() : m_Name.IsListening();
@@ -450,6 +471,35 @@ protected:
         m_bCaptureFailed |= !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), Path.c_str());
     }
 
+    /** @brief "out.bmp" becomes "out_2.bmp". */
+    void CaptureNumber(size_t Number)
+    {
+        std::string Path = m_Options.m_CapturePath;
+        Path.insert(std::min(Path.rfind('.'), Path.size()), "_" + std::to_string(Number));
+        Capture(Path);
+    }
+
+    /** @brief --capture-frame. The first picture has the name given there, those after it have their number in it. */
+    void CaptureFrame(void)
+    {
+        const std::vector<uint64_t>& Wanted = m_Options.m_CaptureFrames;
+        const auto Found = std::find(Wanted.begin(), Wanted.end(), m_ShownFrames);
+
+        if (m_Options.m_CapturePath.empty() || Found == Wanted.end())
+        {
+            return;
+        }
+
+        if (Found == Wanted.begin())
+        {
+            Capture(m_Options.m_CapturePath);
+        }
+        else
+        {
+            CaptureNumber(static_cast<size_t>(Found - Wanted.begin()) + 1);
+        }
+    }
+
     /** @brief --capture-scene: "out.bmp" becomes "out_1.bmp" for the first time, and so on. */
     void CaptureScene(void)
     {
@@ -461,9 +511,7 @@ protected:
             return;
         }
 
-        std::string Path = m_Options.m_CapturePath;
-        Path.insert(std::min(Path.rfind('.'), Path.size()), "_" + std::to_string(++m_CapturedTimes));
-        Capture(Path);
+        CaptureNumber(++m_CapturedTimes);
 
         if (m_CapturedTimes == Times.size())
         {
@@ -497,9 +545,9 @@ protected:
         {
             CaptureScene();
         }
-        else if (!m_Options.m_CapturePath.empty() && m_ShownFrames == m_Options.m_CaptureFrame)
+        else
         {
-            Capture(m_Options.m_CapturePath);
+            CaptureFrame();
         }
 
         m_GpuTimes.Update(tp::gx::GxRenderSystem::GetInstance().GetDevice(), m_ShownFrames);
@@ -531,6 +579,8 @@ private:
     TitleScreen m_Title;
     NameInputScreen m_Name{ InputManager::GetInstance() };
     SaveMenuScreen m_SaveMenu{ InputManager::GetInstance() };
+    SystemHomeScreen m_Home{ InputManager::GetInstance() };
+    SystemShortScreen m_Quick{ InputManager::GetInstance() };
     uint64_t m_DrawnLayers = 0;
     uint64_t m_ShownFrames = 0;
     size_t m_NextKey = 0; // of the command line

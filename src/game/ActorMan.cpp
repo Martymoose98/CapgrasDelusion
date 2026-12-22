@@ -25,7 +25,12 @@ static std::unique_ptr<CActor> CreateByNumber(ActorMan::ClassNumber Number)
     switch (Number)
     {
     case ActorMan::ClassNumber::Event:
-        return std::make_unique<CActorModelBase>(kEventChannels);
+    {
+        auto Thing = std::make_unique<CActorModelBase>(kEventChannels);
+        Thing->SetKind(CActor::Kind_Event);
+
+        return Thing;
+    }
 
     case ActorMan::ClassNumber::Door:
         return std::make_unique<CActorDoor>();
@@ -127,7 +132,7 @@ void ActorMan::Execute(float Seconds)
 
 void ActorMan::Update(float Seconds)
 {
-    static constexpr uint32_t kMovesAlone = CActor::Kind_Player | CActor::Kind_Level | CActor::Kind_Unknown100;
+    static constexpr uint32_t kMovesAlone = CActor::Kind_Player | CActor::Kind_Level | CActor::Kind_Event;
 
     std::vector<CActor*> Together;
 

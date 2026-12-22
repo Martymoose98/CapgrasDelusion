@@ -308,11 +308,13 @@ way.
 the other, the 16 nearest to the player first. Each looks for the first one ahead that its new place would be inside of: the player,
 wherever that is, then its neighbours in this list, 12 up and 12 down, in the village 6. It goes on beside that one, no further than it
 wanted to go, and if somebody is there, too, it stops. Weight does not count here, and nobody is pushed: only the player pushes. After 80
-ways in a frame the rest have to wait. These numbers are a table's, a row for each of 19 maps and one for all others
+ways in a frame the rest have to wait; the things that scripts place are of a kind (0x100) that takes no turn, or the walkers of a full town
+would never get one. These numbers are a table's, a row for each of 19 maps and one for all others
 (`actor_movement_param.bxon`). Who is turned aside or stopped hears of it (message 0x3E), and so does whom the player runs into.
 
 Who is in the way at all is up to each: people and enemies have two switches, to be gone round and to go round others, and lose them when
-they die, ride, or walk a path that somebody blocks. The player loses them at doors and on ladders, and for 0.13 s after a script has let go.
+they die or ride. Who walks a path and has somebody else in front goes through everybody for three seconds, but stops for the player
+(0x1401EF0C0). The player loses the switches at doors and on ladders, and for 0.13 s after a script has let go.
 
 **Water and sand** (0x14066BE20, its end): a trigger with a number under the player, or closer than half a step, ends in
 `StateActionDrawn`: the action `drawn_water` or `drawn_sand`, and the script's own `PlayerDrawnCallback` with the number, which decides what

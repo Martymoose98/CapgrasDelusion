@@ -235,6 +235,22 @@ bool ScriptCallbacks::Request(const char* pFunction, const ScriptValues* pArgume
     return true;
 }
 
+const ScriptArea* ScriptCallbacks::FindArea(int32_t Number) const noexcept
+{
+    for (const ScriptTable* const pTable : m_Tables)
+    {
+        for (const ScriptArea& Area : pTable->GetAreas())
+        {
+            if (Area.m_Number == Number)
+            {
+                return &Area;
+            }
+        }
+    }
+
+    return nullptr;
+}
+
 bool ScriptCallbacks::IsInArea(int32_t Number, const CVector& Now, const CVector& Before) const noexcept
 {
     if (std::find(m_DisabledAreas.begin(), m_DisabledAreas.end(), Number) != m_DisabledAreas.end())

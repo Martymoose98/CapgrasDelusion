@@ -53,7 +53,7 @@ public:
         Kind_Unknown10 = 0x010, // enemies strike it, the player does not
         Kind_Person = 0x020,    // of a map: 0x14019DF50. No fall is deep to them: 0x1400DC360
         Kind_Level = 0x080,     // 0x1400F0BB0
-        Kind_Unknown100 = 0x100, // the actor manager does not move it, as it does not move the player and the level
+        Kind_Event = 0x100,     // things that scripts place: 0x140165010. They take no turn among those who move
         Kind_Default = 0x200,   // 0x1401189D0
         Kind_Unknown800 = 0x800, // everybody strikes it
     };

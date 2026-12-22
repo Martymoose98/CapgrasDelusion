@@ -5,6 +5,9 @@
 
 #include "capgras/Log.h"
 #include "game/ActorMotion.h"
+#include "game/CaviaRandom.h"
+#include "game/ScriptCallbacks.h"
+#include "game/ScriptTable.h"
 
 using tp::K_MATH::CVector;
 using tp::mot::MotionPackages;
@@ -71,7 +74,18 @@ bool CActorVehicle::PlayIndex(int32_t Motion, const MotionWish& Wish)
     Order.m_Speed = IsAtOnce ? Wish.m_Speed : Before;
     m_Runner.SetMotionSpeed(Wish.m_Speed, IsAtOnce);
 
+    if (Wish.m_StartShare > 0.0f)
+    {
+        const tp::mot::Cmf Data = GetMotion().GetMotions().Get(Motion);
+        Order.m_Frame = Data.IsValid() ? Wish.m_StartShare * static_cast<float>(Data.GetFrameCount() - 1) : 0.0f;
+    }
+
     return Play(0, Order);
+}
+
+void CActorVehicle::OnWall(const CollisionHit& Wall)
+{
+    StateMessages::GetInstance().Send(StateMessage::kAtWall, *this, *this, &Wall);
 }
 
 bool CActorVehicle::PlayIndexAndStop(int32_t Motion, const MotionWish& Wish)
@@ -130,9 +144,30 @@ void CActorVehicle::OnBlocked(CActor& Other)
     StateMessages::GetInstance().Send(StateMessage::kTouched, Other, *this, &kGoesOn);
 }
 
+bool CActorVehicle::IsInMoveArea(void) const
+{
+    return m_MoveArea < 0 || ScriptCallbacks::GetInstance().IsInArea(m_MoveArea, GetPosition(), GetPosition());
+}
+
+CVector CActorVehicle::GetHome(const CVector& Start) const
+{
+    const ScriptCallbacks& Areas = ScriptCallbacks::GetInstance();
+    const ScriptArea* const pArea = m_MoveArea >= 0 ? Areas.FindArea(m_MoveArea) : nullptr;
+
+    return pArea == nullptr || Areas.IsInArea(m_MoveArea, Start, Start) ? Start : pArea->m_Center;
+}
+
 bool CActorVehicle::ExecuteFourth(float Seconds)
 {
+    static constexpr float kLooksEach = 1.0f; // second, on average
+
     m_Steering.Execute(Seconds);
+
+    if (GetCaviaShare() * kLooksEach <= Seconds && !IsInMoveArea())
+    {
+        StateMessages::GetInstance().Send(StateMessage::kOutside, *this, *this);
+    }
+
     m_Runner.Execute();
 
     return CActorBodyBase::ExecuteFourth(Seconds);

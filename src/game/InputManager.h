@@ -56,6 +56,9 @@ public:
     /** @brief 0x140075F30 (read). */
     const MenuInput& GetMenuInput(void) const noexcept { return m_MenuInput; }
 
+    /** @brief Whether the player is with this window and not with another one. */
+    bool IsWindowActive(void) const noexcept { return !m_bWasInactive; }
+
     /** @brief The sticks and buttons of the game itself. Nothing while the window is not the active one. Part of 0x1406BCB40 (read). */
     const PlayerInput& GetPlayerInput(void) const noexcept { return m_PlayerInput; }
 

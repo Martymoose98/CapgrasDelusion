@@ -1,10 +1,10 @@
 #include "game/CActorHumanNpc.h"
 
 #include <algorithm>
+#include <cctype>
 #include <memory>
 #include <utility>
 
-#include "capgras/Log.h"
 #include "game/ActionTargets.h"
 #include "game/ActorMan.h"
 #include "game/CCamera.h"
@@ -89,17 +89,17 @@ bool CActorHumanNpc::TakeSpokenTo(void) noexcept
 }
 
 /**
- * @brief What is there beside all their states: it hears that a script takes over, and that it lets go. Class name from RTTI (vtable
- * 0x140B27FF8, its messages in 0x1402FE7A0, read in parts). Not built: the messages of who comes near.
+ * @brief What is there beside all their states: it hears that a script or a talk takes over, and that it lets go. Class name from RTTI
+ * (vtable 0x140B27FF8, its messages in 0x1402FE7A0, read). Not built: what they do when somebody comes near, and turning into an enemy.
  */
 class CGlobalState_H_NPC final : public CState<CActorVehicle>
 {
 public:
-    explicit CGlobalState_H_NPC(CStateMachine<CActorVehicle>& Wishes) noexcept : m_Wishes(Wishes) {}
+    CGlobalState_H_NPC(CStateMachine<CActorVehicle>& Wishes, LifePlan& Plan) noexcept : m_Wishes(Wishes), m_Plan(Plan) {}
 
     bool Execute(CActorVehicle& /*Who*/, float /*Seconds*/) override { return false; }
 
-    bool HandleMessage(CActorVehicle& /*Who*/, const StateMessage& Message) override
+    bool HandleMessage(CActorVehicle& Who, const StateMessage& Message) override
     {
         switch (Message.m_Number)
         {
@@ -116,8 +116,7 @@ public:
         }
 
         case StateMessage::kEndScript:
-            capgras::NotBuilt(0x1401EE980, "what people do by themselves: they stand");
-            m_Wishes.SetCurrent(nullptr);
+            m_Wishes.SetCurrent(std::make_unique<CStateLive_Human>(Who, m_Plan, Message.m_pDetails == &StateMessage::kAfterTalk));
             return true;
 
         default:
@@ -127,6 +126,7 @@ public:
 
 private:
     CStateMachine<CActorVehicle>& m_Wishes;
+    LifePlan& m_Plan;
 };
 
 CActorHumanNpc::CActorHumanNpc(void) : m_Wishes(*this)
@@ -138,7 +138,7 @@ CActorHumanNpc::CActorHumanNpc(void) : m_Wishes(*this)
     m_HitRadius = 0.5f;
     m_Weight = kKilograms;
     m_WaistOffset = { 0.0f, 1.0f, 0.0f };
-    m_Wishes.SetGlobal(std::make_unique<CGlobalState_H_NPC>(m_Wishes));
+    m_Wishes.SetGlobal(std::make_unique<CGlobalState_H_NPC>(m_Wishes, m_Plan));
 }
 
 void CActorHumanNpc::SpeakTo(const CActor& Player, int32_t Talk)
@@ -152,6 +152,59 @@ void CActorHumanNpc::StandIdly(void)
     if (!PlayIndexAndStop(m_Standing, {}))
     {
         CActorHuman::StandIdly();
+    }
+}
+
+int32_t CActorHumanNpc::GetIdleMotion(void)
+{
+    return m_Standing != tp::mot::MotionPackages::kNoMotion ? m_Standing : CActorHuman::GetIdleMotion();
+}
+
+void CActorHumanNpc::Live(const LifePlan& Plan)
+{
+    m_Plan = Plan;
+    m_Wishes.SetCurrent(std::make_unique<CStateLive_Human>(*this, m_Plan, false));
+}
+
+void CActorHumanNpc::ChooseParts(std::string_view Model, int32_t Choice)
+{
+    static constexpr uint32_t kFirstChoice = 100;
+    static constexpr uint32_t kChoiceStep = 100;
+    static constexpr int32_t kChoiceCount = 9;
+
+    /** @brief Retail asks for the number of the model's class; all models of one of these begin alike. */
+    struct Rule
+    {
+        std::string_view m_Model;
+        uint32_t m_Group;
+        bool m_bShows;
+    };
+
+    static constexpr Rule kRules[] = {
+        { "KAINE", 1, false }, // but late in the story, two of its bits: not asked for here
+        { "POPOL", 3, false },
+        { "DYG", 0, false },
+        { "DYG", 1, true },
+        { "TYG", 1, false },
+        { "SYD", 100, false },
+        { "SYD", 200, false },
+    };
+
+    for (int32_t Index = 0; Choice >= 0 && Index < kChoiceCount; ++Index)
+    {
+        ShowParts(kFirstChoice + kChoiceStep * static_cast<uint32_t>(Index), Index == Choice);
+    }
+
+    for (const Rule& Next : kRules)
+    {
+        const bool IsOfIt = Model.size() >= Next.m_Model.size() &&
+                            std::equal(Next.m_Model.begin(), Next.m_Model.end(), Model.begin(),
+                                       [](unsigned char Left, unsigned char Right) { return Left == toupper(Right); });
+
+        if (IsOfIt)
+        {
+            ShowParts(Next.m_Group, Next.m_bShows);
+        }
     }
 }
 
@@ -342,7 +395,7 @@ void CActorHumanNpc::StopLips(void)
 {
     if (tp::mot::MotionChannel* const pFace = GetMotion().GetChannel(kFaceChannel))
     {
-        pFace->Reset();
+        pFace->Stop();
     }
 }
 

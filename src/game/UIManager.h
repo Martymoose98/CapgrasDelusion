@@ -69,7 +69,7 @@ public:
     bool IsReady(Menu Number) const noexcept;
     bool IsDone(Menu Number) const noexcept;
     bool IsOpen(Menu Number) const noexcept;
-    bool IsAnyOpen(void) const noexcept;
+    bool IsAnyOpen(void) const noexcept { return CountOpen() > 0; }
 
     /** @brief 0x140087A00 and 0x1400864C0 (read). */
     void SetAllowed(Switch Which, bool Value) noexcept { m_IsAllowed[static_cast<size_t>(Which)] = Value; }
@@ -81,6 +81,12 @@ public:
     /** @brief Who has registered for a number, or null. */
     MenuScreen* GetScreen(Menu Number) const noexcept { return m_Entries[static_cast<size_t>(Number)].m_pScreen; }
 
+    /**
+     * @brief All of the game stands still from the first menu that asks for it to the last that lets go: one of the player's menus may open
+     * before the one before it is gone. Retail sets the same bits in each of them (0x1404D5970, read).
+     */
+    void HoldGame(bool IsHeld);
+
 private:
     struct Entry
     {
@@ -88,6 +94,10 @@ private:
         bool m_bIsWanted = false; // from Open to Close; the task itself follows a frame later
     };
 
+    int32_t CountOpen(void) const noexcept;
+
     std::array<Entry, static_cast<size_t>(Menu::Count)> m_Entries;
+    int32_t m_HoldCount = 0;
+    uint32_t m_PauseBefore = 0;
     std::array<bool, static_cast<size_t>(Switch::Count)> m_IsAllowed = { true, true, true, true, true, true, true }; // +0x89
 };

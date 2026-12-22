@@ -45,6 +45,7 @@
 #include "game/CCamera.h"
 #include "game/CHandleMan.h"
 #include "game/CModelMotionManager.h"
+#include "game/CStateSeekByPath.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
 #include "game/CameraShakes.h"
@@ -67,6 +68,7 @@
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/StateActionMove.h"
+#include "game/StateMessages.h"
 #include "game/TextTable.h"
 #include "game/TitleMenu.h"
 #include "libtp/effect_lib/EmtPlayer.h"
@@ -1661,6 +1663,17 @@ static void TestSoundPaths(void)
     CHECK(Two.size() == 2 && Two[1].m_Nearest.m_X == 10.0f && Two[1].m_Nearest.m_Z == 0.0f);
     CHECK(Graph.FindNearest(1, Listener, 9).size() == 3 && Graph.FindNearest(2, Listener, 9).size() == 1);
     CHECK(Graph.FindNearest(3, Listener, 9).empty() && !Graph.HasLine(3) && Graph.HasLine(2));
+
+    // Ways: along the stretch where somebody stands, also if its nearer end is behind them. None for who is there or cannot get there.
+    using Way = std::vector<uint32_t>;
+    const auto IsFree = [](const tp::K_MATH::CVector&, const tp::K_MATH::CVector&) { return true; };
+    const auto IsOtherLine = [](const tp::K_MATH::CVector& From, const tp::K_MATH::CVector& To)
+    { return From.m_Z == 1.0f || To.m_Z == 1.0f; };
+    CHECK(Graph.FindWay({ 4.0f, 0.0f, 0.0f }, 3, IsFree) == Way({ 0, 1, 3 }));
+    CHECK(Graph.FindWay({ 7.0f, 0.0f, 0.0f }, 3, IsFree) == Way({ 0, 1, 3 }));
+    CHECK(Graph.FindWay({ 7.0f, 0.0f, 0.0f }, 0, IsFree) == Way({ 1, 0 }) && Graph.FindWay({ 7.0f, 0.0f, 0.0f }, 1, IsFree).empty());
+    CHECK(Graph.FindWay({ 4.0f, 0.0f, 0.4f }, 5, IsFree).empty() && Graph.FindWay({ 4.0f, 0.0f, 0.4f }, 5, IsOtherLine) == Way({ 4, 5 }));
+    CHECK(Graph.FindWay({ 4.0f, 0.0f, 0.0f }, kPointCount, IsFree).empty() && PathGraph().FindWay({}, 0, IsFree).empty());
 
     // A file that ends too early, a neighbour that is not there, and something else altogether.
     CHECK(PathGraph::Read(std::span<const uint8_t>(File).first(File.size() - 1)).IsEmpty());
@@ -6448,6 +6461,66 @@ static void TestActorMovement(void)
     CHECK(!Villager.IsSolid() && !Villager.KeepsOthersOut());
 }
 
+/** @brief Whoever walks a path stops for the player and goes through anybody else for three seconds, but only if they are in front. */
+static void TestWalkersInWay(void)
+{
+    static constexpr float kSeconds = 0.5f;
+    static constexpr uint32_t kPointCount = 2;
+    static constexpr int32_t kThroughSteps = 6; // three seconds
+
+    std::vector<uint8_t> File(2 * sizeof(uint32_t) + kPointCount * sizeof(uint32_t));
+    memcpy(File.data(), "CPFd", 4);
+    memcpy(File.data() + sizeof(uint32_t), &kPointCount, sizeof(kPointCount));
+    AppendPathPoint(File, 0, { 0.0f, 0.0f, 0.0f }, 1, { 1 });
+    AppendPathPoint(File, 1, { 0.0f, 0.0f, 30.0f }, 0, { 0 });
+    const PathGraph Net = PathGraph::Read(File);
+
+    CActorHumanNpc Walker;
+    CActorHumanNpc Ahead;
+    CActorHumanNpc Behind;
+    Ahead.SetPosition({ 0.0f, 0.0f, 1.0f });
+    Behind.SetPosition({ 0.0f, 0.0f, -1.0f });
+
+    const auto Touch = [&Walker](CStateSeekByPath_Human& Way, const CActor& Other)
+    { return Way.HandleMessage(Walker, { Other.GetHandle(), Walker.GetHandle(), StateMessage::kTouched, 0.0f, nullptr }); };
+
+    // Without a way yet they only stop.
+    CStateSeekByPath_Human Way(Net, 1, false);
+    CHECK(Touch(Way, Ahead) && Walker.IsSolid());
+
+    // The first steps may stand a while; then there is a way.
+    CollisionWorld::GetInstance().RemoveAll();
+    Way.Enter(Walker);
+
+    for (int32_t Step = 0; Step < 20; ++Step)
+    {
+        Walker.GetSteering().LastUpdate(kSeconds);
+        Walker.GetSteering().Execute(kSeconds);
+        Way.Execute(Walker, kSeconds);
+    }
+
+    CHECK(!Touch(Way, Behind) && Walker.IsSolid());
+    CHECK(Touch(Way, Ahead) && !Walker.IsSolid() && !Walker.KeepsOthersOut());
+
+    for (int32_t Step = 0; Step < kThroughSteps; ++Step)
+    {
+        CHECK(!Walker.IsSolid());
+        Way.Execute(Walker, kSeconds);
+    }
+
+    CHECK(Walker.IsSolid() && Walker.KeepsOthersOut());
+
+    // The player is not gone through.
+    Ahead.SetKind(CActor::Kind_Player);
+    CHECK(Touch(Way, Ahead) && Walker.IsSolid());
+
+    // Whoever stops walking is in the way again.
+    Ahead.SetKind(CActor::Kind_Person);
+    CHECK(Touch(Way, Ahead) && !Walker.IsSolid());
+    Way.Exit(Walker);
+    CHECK(Walker.IsSolid());
+}
+
 /** @brief What scripts make the player do: walk to a place, look round, play an action; then the hands count again. */
 static void TestScriptMode(void)
 {
@@ -6843,6 +6916,7 @@ int main(void)
     TestPlayerDashes();
     TestActorCrowd();
     TestActorMovement();
+    TestWalkersInWay();
     TestScriptMode();
     TestActionPushes();
     TestCameraShakes();
