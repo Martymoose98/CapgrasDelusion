@@ -15,7 +15,7 @@ your copy of the game, through the rebuilt engine.
 | logos, "press any button", main menu, difficulty, questions and messages, in nine languages | options, the attract movie |
 | your save file: its settings and what it says about the title (read only) | loading and saving a game |
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
-| effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices |
+| effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings; lines that people say while the game goes on, with voice and subtitle | talks, and the voices in them |
 | the menu's 3D scene, with the same renderer as the maps | |
 | every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, colour curves, depth of field, shafts of light, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky, flames, spray and dust | people and enemies in it |
 | how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction | steps, blows, and all else that needs the game to run |
@@ -149,6 +149,12 @@ Or a character with its motions; the space bar goes on to the next one. With `--
 
 ```
 capgras --game "<game folder>" --model snow/chara/nier010
+```
+
+`--effect` starts one of the game's effects at `--place`, by the number that its scripts use, and again whenever it is over:
+
+```
+capgras --game "<game folder>" --view a_mount_field_01 --camera -29,72,-49 --show 8 --effect 173 --place -29,71,-56
 ```
 
 Or it loads maps, one after the other, and says what is in them:

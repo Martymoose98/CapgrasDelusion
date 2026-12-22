@@ -110,6 +110,48 @@ void SceneMesh::SetWorld(const K_MATH::CMatrix& World)
     memcpy(m_WorldConstants->GetMemory(m_CurrentWorld), &Constants, sizeof(Constants));
     m_World = World;
     SetBox({ &World, 1 });
+
+    if (!m_bHasOwnValues)
+    {
+        return;
+    }
+
+    for (Level& One : m_Levels)
+    {
+        for (MaterialParameters& Material : One.m_Materials)
+        {
+            for (OwnConstants& Own : Material.m_OwnConstants)
+            {
+                memcpy(Own.m_Buffer->GetMemory(m_CurrentWorld), Own.m_Values.data(), Own.m_Values.size());
+            }
+        }
+    }
+}
+
+void SceneMesh::SetMaterialValue(const char* Name, std::span<const float> Values) noexcept
+{
+    const uint32_t Hash = fnd::HashTextPtr(Name).GetHash();
+
+    for (Level& One : m_Levels)
+    {
+        for (MaterialParameters& Material : One.m_Materials)
+        {
+            for (size_t Index = 0; Index < Material.m_OwnConstants.size(); ++Index)
+            {
+                OwnConstants& Own = Material.m_OwnConstants[Index];
+                const tpGxMaterialV2::Parameter* const Found = Material.m_pMaterial->GetConstantBuffers()[Index].Find(Hash);
+
+                if (Found == nullptr || !Own.m_Buffer || Found->m_Offset >= Own.m_Values.size())
+                {
+                    continue;
+                }
+
+                const size_t Size = std::min<size_t>(Values.size(), Found->m_Count) * sizeof(float);
+                memcpy(Own.m_Values.data() + Found->m_Offset, Values.data(), std::min(Size, Own.m_Values.size() - Found->m_Offset));
+                m_bHasOwnValues = true;
+            }
+        }
+    }
 }
 
 void SceneMesh::SetPartVisibility(const std::function<PartVisibility(const char* PartName)>& Choose)
@@ -384,6 +426,20 @@ SceneMesh::MaterialParameters SceneMesh::CreateParameters(rhi::Device& Device, c
         std::vector<uint8_t> Values(Buffers[Index].m_Size);
         Material.FillConstants(Index, Values.data());
         Result.m_Constants.push_back(CreateConstants(Device, Values.data(), Buffers[Index].m_Size));
+
+        if (m_Kind == Kind::Placed)
+        {
+            OwnConstants& Own = Result.m_OwnConstants.emplace_back();
+            Own.m_Buffer = Device.CreateBuffer({ rhi::BufferFlag_Constant, Buffers[Index].m_Size, kWorldCount });
+
+            for (uint32_t Slot = 0; Own.m_Buffer && Slot < kWorldCount; ++Slot)
+            {
+                Own.m_Views[Slot] = Device.CreateConstantBufferView(*Own.m_Buffer, Slot);
+                memcpy(Own.m_Buffer->GetMemory(Slot), Values.data(), Values.size());
+            }
+
+            Own.m_Values = std::move(Values);
+        }
     }
 
     return Result;
@@ -394,6 +450,7 @@ std::unique_ptr<SceneMesh::PassMaterial> SceneMesh::CreatePass(rhi::Device& Devi
                                                                const MeshVariation& Variation) const
 {
     auto Result = std::make_unique<PassMaterial>();
+    Result->m_pParameters = &Source;
     Result->m_pMaterial = Source.m_pMaterial;
     Result->m_Pipeline = Pass.Create(Device, *Source.m_pMaterial, Variation);
 
@@ -790,6 +847,12 @@ void SceneMesh::DrawLevel(rhi::CommandList& Commands, const MeshPassContext& Con
         if (m_Kind == Kind::Placed)
         {
             Set.SetConstants("SystemCbMesh", m_WorldViews[m_CurrentWorld]);
+
+            for (size_t Index = 0; m_bHasOwnValues && Index < Material->m_pParameters->m_OwnConstants.size(); ++Index)
+            {
+                const char* const Name = Material->m_pMaterial->GetConstantBuffers()[Index].m_Name.m_Text.Get();
+                Set.SetConstants(Name, Material->m_pParameters->m_OwnConstants[Index].m_Views[m_CurrentWorld]);
+            }
         }
 
         if (!m_Bones.empty())

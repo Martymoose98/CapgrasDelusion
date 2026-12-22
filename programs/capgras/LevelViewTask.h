@@ -15,6 +15,7 @@
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/TextLanguage.h"
+#include "libtp/effect_lib/CEffectMan.h"
 #include "libtp/fwk/GameLoopTask.h"
 #include "libtp/gx/PassConstants.h"
 #include "libtp/gx/SceneMesh.h"
@@ -48,6 +49,8 @@ struct ModelChoice
     std::vector<HandStep> m_Hands;     // instead of the devices
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
     bool m_bMovesPlayer = false;       // then m_Place is where the player goes when the script is ready
+    std::optional<uint32_t> m_Effect;  // by its number, at m_Place, again and again
+    std::string m_EffectPack;          // where it is; empty: with those of the characters
 };
 
 /**
@@ -92,6 +95,9 @@ private:
 
     /** @brief The motion with a number, or the next one behind it that has more than one frame. */
     bool PlayMotion(int32_t Motion);
+
+    /** @brief Starts the chosen effect, and again when it is over. */
+    void KeepEffect(void);
 
     /** @brief Whether the game's camera follows a player: with a --camera of its own the view stays where it is. */
     bool IsPlaying(void) const noexcept;
@@ -143,6 +149,8 @@ private:
     tp::rs::System m_Renderer;
     BackgroundScene m_Background;
     EffectMeshes m_EffectMeshes;
+    tp::effect_lib::CEffectHandle m_ChosenEffect;
+    bool m_bHasShownEffect = false;
     std::array<tp::rhi::RefPtr<tp::rhi::CommandList>, kFramesInFlight> m_Lists;
     std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, kPictureCount> m_Pictures;
     tp::rhi::RefPtr<tp::rhi::PipelineState> m_FadePicture;

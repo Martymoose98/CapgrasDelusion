@@ -178,11 +178,6 @@ void CEffectPartsBase::Initialize(const CMatrix& Base)
     m_PathAngles = ToVector(m_Emitter.m_PathRotation);
     m_NextBirth = m_Emitter.m_Interval > 0.0f ? DrawInterval(GetCameraDistance(Base)) + m_Emitter.m_Delay : -1.0f;
 
-    if (m_Emitter.m_Wind > 0.0f)
-    {
-        capgras::NotBuilt(0x14081B7D0, "tp::effect_lib: the wind on particles");
-    }
-
     if (m_Emitter.m_bTurbulence != 0 && m_Emitter.m_WhirlStrength != 0.0f)
     {
         capgras::NotBuilt(0x1408CD5E0, "tp::effect_lib: the whirl round a point");
@@ -196,11 +191,6 @@ void CEffectPartsBase::Initialize(const CMatrix& Base)
     if (m_Emitter.m_bSpreadBirths != 0)
     {
         capgras::NotBuilt(0x1408217C0, "tp::effect_lib: births between two places of the emitter");
-    }
-
-    if (m_Emitter.m_BirthAnimation >= 0)
-    {
-        capgras::NotBuilt(0x1408D0BB2, "tp::effect_lib: births at the nodes of an animation");
     }
 }
 
@@ -326,7 +316,7 @@ CParticleStatus* CEffectPartsBase::Take(void)
         m_FreeTail = -1;
     }
 
-    const bool bFirst = m_Emitter.m_bNewestFirst != 0;
+    const bool bFirst = m_Emitter.m_bNewestFirst != 0 && IsMadeOfSprites();
     Particle.m_Next = bFirst ? m_Head : -1;
     Particle.m_Previous = bFirst ? -1 : m_Tail;
 
@@ -434,6 +424,7 @@ void CEffectPartsBase::UpdatePlace(float Seconds, const CMatrix& Base)
         Local = Multiply(Local, MakeScale(Scale));
     }
 
+    m_Local = Local;
     m_World = Multiply(Base, Local);
 
     if (m_Emitter.m_Wind > 0.0f || m_Emitter.m_CurvedSpeedCurve >= 0)
@@ -548,10 +539,44 @@ void CEffectPartsBase::UpdateBirths(const CMatrix& Base)
     Bear(m_World, 0.0f);
 }
 
+void CEffectPartsBase::BearAtNodes(const CMatrix& World, float Age)
+{
+    const Vector4 Scale = ToVector(m_Emitter.m_AnimationScale);
+    const Vector4 Shift = m_Emitter.m_bScalesPlaces != 0 ? Scale : Scale * m_Effect.GetScale();
+    const uint32_t NodeCount = m_File.GetAnimationNodeCount(m_Emitter.m_BirthAnimation);
+
+    // Retail does not look whether a node is hidden, and then has the place of the one before it.
+    CMatrix Node;
+
+    for (uint32_t Number = 0; Number < NodeCount; ++Number)
+    {
+        CParticleStatus* const Particle = Create(World, static_cast<int32_t>(Number), Age);
+
+        if (Particle == nullptr)
+        {
+            continue;
+        }
+
+        ++m_BirthCount;
+        CMatrix Moved;
+
+        if (m_File.GetAnimation(m_Emitter.m_BirthAnimation, Number).GetMatrix(0.0f, Moved))
+        {
+            Node = Moved;
+        }
+
+        Moved = Node;
+        SetTranslation(Moved, GetTranslation(Moved) * Shift);
+        Particle->m_Transform = Multiply(Particle->m_Transform, Moved);
+        Particle->m_Speed = TransformDirection(Moved, Particle->m_Speed);
+    }
+}
+
 void CEffectPartsBase::Bear(const CMatrix& World, float Age)
 {
     if (m_Emitter.m_BirthAnimation >= 0)
     {
+        BearAtNodes(World, Age);
         return;
     }
 
@@ -588,9 +613,16 @@ void CEffectPartsBase::Bear(const CMatrix& World, float Age)
 
 CParticleStatus* CEffectPartsBase::Create(const CMatrix& World, int32_t Number, float Age)
 {
+    // The others do not keep to the number of the record: there are as many as retail's class has room for.
     const int32_t MaxCount = m_Emitter.m_MaxCount > 0 ? m_Emitter.m_MaxCount : kDefaultMaxCount;
 
-    if (m_Count == m_Storage.size() || static_cast<int32_t>(m_Count) >= MaxCount)
+    if (m_Count == m_Storage.size() || (IsMadeOfSprites() && static_cast<int32_t>(m_Count) >= MaxCount))
+    {
+        return nullptr;
+    }
+
+    // 0x1407FCAD0 (read): one without a mesh is not born, so it draws no random numbers and starts no effects.
+    if (m_Particle.m_Kind == ParticleRecord::Kind_Model && m_Particle.m_MeshName[0] == '\0')
     {
         return nullptr;
     }
@@ -600,6 +632,7 @@ CParticleStatus* CEffectPartsBase::Create(const CMatrix& World, int32_t Number, 
     if (Particle != nullptr)
     {
         InitializeParticle(*Particle, World, Number, Age);
+        OnBorn(*Particle);
     }
 
     return Particle;
@@ -1021,8 +1054,33 @@ void CEffectPartsBase::TurnParticle(CParticleStatus& Particle, const CurvePlace&
     }
 }
 
+void CEffectPartsBase::BlowParticle(CParticleStatus& Particle, const CurvePlace& Place, Vector4& Speed) const
+{
+    static constexpr float kLeastShare = 0.4f; // some particles are lighter than others
+    static constexpr float kShareSpread = 0.8f;
+    static constexpr float kLeastPace = 0.003f; // how much of the difference is made up for in a frame
+    static constexpr float kPaceSpread = 0.017f;
+
+    const Vector4& Wind = m_Manager.GetWind();
+
+    if (m_Emitter.m_Wind <= 0.0f || !IsNotZero(Wind))
+    {
+        return;
+    }
+
+    const float Lightness = static_cast<float>(Particle.m_Random) * EffectRandom::kPerNumber;
+    const float Strength = m_Emitter.m_Wind * EvaluateOrOne(m_Emitter.m_WindCurve, Place);
+    const Vector4 Blown = Wind * ((Lightness * kShareSpread + kLeastShare) * Strength);
+    const Vector4 Aim = m_Particle.m_bWorld != 0 ? Blown : TransformPoint(m_ToLocal, Blown);
+
+    Particle.m_Push = Particle.m_Push + (Aim - Particle.m_Push) * (Lightness * kPaceSpread + kLeastPace);
+    Speed = Speed + Particle.m_Push;
+}
+
 void CEffectPartsBase::PushParticle(CParticleStatus& Particle, const CurvePlace& Place, const Vector4& Position, Vector4& Speed)
 {
+    BlowParticle(Particle, Place, Speed);
+
     if (m_Emitter.m_bTurbulence == 0)
     {
         return;
@@ -1058,6 +1116,8 @@ void CEffectPartsBase::UpdateParticle(CParticleStatus& Particle, float Seconds)
 
         SetTranslation(Particle.m_Transform, Position);
     }
+
+    OnMoved(Particle, Seconds);
 
     for (uint32_t Index = 0; Index < ParticleRecord::kChildCount; ++Index)
     {

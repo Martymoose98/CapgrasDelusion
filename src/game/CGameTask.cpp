@@ -124,6 +124,7 @@ void CGameTask::Update(float DeltaSeconds)
             if (m_Entrance)
             {
                 Players.LoadPlayer();
+                SnowEffectMan::GetInstance().LoadCommon();
             }
 
             m_Step = Step::MeshesLoaded;

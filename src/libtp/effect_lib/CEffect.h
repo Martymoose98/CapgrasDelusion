@@ -42,6 +42,7 @@ public:
     /** @brief The size of the whole. 0x1408CFA20 (read). */
     void SetScale(const Vector4& Scale) noexcept { m_Scale = Scale; }
 
+    float GetSpeed(void) const noexcept { return m_Speed; }
     void SetSpeed(float Speed) noexcept { m_Speed = Speed < 0.0f ? 0.0f : Speed; }
     void SetColor(const Vector4& Color) noexcept { m_Color = Color; }
 
@@ -50,6 +51,9 @@ public:
 
     /** @brief 0x1408CF4B0 (read). */
     bool IsLooping(void) const noexcept;
+
+    /** @brief Whether it only fades. */
+    bool IsStopped(void) const noexcept { return m_FadeTime >= 0.0f; }
 
     bool IsFinished(void) const noexcept { return m_FramesLeft >= 0; }
 
@@ -62,8 +66,11 @@ public:
     /** @brief The depth by which the effects are put in order, below 0 in front of the camera. 0x1408CFC50 (read). */
     float GetSortDepth(void) const noexcept;
 
-    /** @brief Sorts the particles and gives them to the lists of the frame. 0x1408CDA90 (read). */
-    void Draw(EffectDrawLists& Lists);
+    /**
+     * @brief Sorts the particles and gives them to the lists of the frame. 0x1408CDA90 (read).
+     * @param bHidden the camera cannot see it. Then, as when it has faded away, only its meshes go on, for which the scene decides.
+     */
+    void Draw(EffectDrawLists& Lists, bool bHidden);
 
     /** @brief The lamps of its emitters, as they shine now. 0x1408CEA70 (read). */
     void AddLights(std::vector<EffectLight>& Lights) const;

@@ -55,6 +55,7 @@ which every number was different, and with one switch at a time. Most groups lie
 | volume fog: colour, range in metres, anisotropy, scattering for each metre, sharpness of the blur, switch | +748 | +760 | 1084 |
 | fog of the sky's picture: start, end, clip distance, density, switch, mode | +784 | +796 | 1085 |
 | opacity of particles by distance: start, end, a second pair that counts if it is not below 0 | +1328 | +940 | 1068 |
+| light on lit particles: a colour from everywhere and its strength; twice two angles in degrees (about y, about x), a colour and a strength; the share of the sun; a switch | +1344 | +956 | 1069 |
 | colour of particles that are not lit, and a factor | +1428 | +1040 | 1070 |
 | fog of a cube map: PACK, start, end, falloff away from the light, three angles in degrees, density, switch, mode | +804 | +816 | 1086 |
 | picture of the sky: PACK, scale, angles, two colours and how bright | +1244 | +856 | 1101 |
@@ -83,11 +84,12 @@ smoothing, and the distances between which the shadows fade.
 ## 3. From one area to another
 
 0x140367100 starts a way of some seconds from what is set now to the settings of another number, 0x1403674E0 goes along it: every number on
-a straight line, the sun's angles too; switches and whole numbers change at once (read). Two things are odd in retail, and ours does the
+a straight line, the sun's angles too; switches and whole numbers change at once (read). Some things are odd in retail, and ours does the
 same:
 
 - From an automatic exposure to a fixed one the limits jump at once.
-- The offset along the normal of the shadows is left out, so it jumps when the way ends (0x14036BB03).
+- The offset along the normal of the shadows is left out, so it jumps when the way ends (0x14036BB03). So are the angles of the two lights
+  on particles (measured).
 
 Ours was compared with retail's code on all 76 stages with their own areas: all numbers, and twelve ways with changing steps in each. All
 1,183,500 values agree (measured). The depth of field, the colours, the light streaks and shafts and the heat shimmer came later: that they

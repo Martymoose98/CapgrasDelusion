@@ -4,7 +4,9 @@
 #include <cmath>
 
 #include "capgras/Log.h"
+#include "libtp/effect_lib/CEffectCrossParts.h"
 #include "libtp/effect_lib/CEffectMan.h"
+#include "libtp/effect_lib/CEffectTraceParts.h"
 #include "libtp/eft/ResEfd.h"
 
 namespace tp::effect_lib
@@ -88,8 +90,21 @@ CEffect::CEffect(CEffectMan& Manager, const eft::ResEfd& File, const EffectRecor
         }
 
         const int32_t MaxCount = Emitter->m_MaxCount > 0 ? Emitter->m_MaxCount : kDefaultMaxCount;
-        m_Parts[Index] =
-            std::make_unique<CEffectPartsBase>(*this, m_Manager, File, *Emitter, *Particle, GetCapacity(Particle->m_Kind, MaxCount));
+        const uint32_t Capacity = GetCapacity(Particle->m_Kind, MaxCount);
+
+        if (Particle->m_Kind == ParticleRecord::Kind_Trace || Particle->m_Kind == ParticleRecord::Kind_Trace5)
+        {
+            m_Parts[Index] = std::make_unique<CEffectTraceParts>(*this, m_Manager, File, *Emitter, *Particle, Capacity);
+        }
+        else if (Particle->m_Kind == ParticleRecord::Kind_Cross)
+        {
+            m_Parts[Index] = std::make_unique<CEffectCrossParts>(*this, m_Manager, File, *Emitter, *Particle, Capacity);
+        }
+        else
+        {
+            m_Parts[Index] = std::make_unique<CEffectPartsBase>(*this, m_Manager, File, *Emitter, *Particle, Capacity);
+        }
+
         m_Parts[Index]->Initialize(Transform);
         m_bHasChildren = m_bHasChildren || m_Parts[Index]->HasChildren();
     }
@@ -321,19 +336,20 @@ float CEffect::GetOpacityByDistance(void) const noexcept
     return Opacity;
 }
 
-void CEffect::Draw(EffectDrawLists& Lists)
+void CEffect::Draw(EffectDrawLists& Lists, bool bHidden)
 {
     Vector4 Color = GetColor();
-    Color.m_W *= GetOpacityByDistance();
 
-    if (Color.m_W <= 0.0f)
+    if (!bHidden)
     {
-        return;
+        const float Opacity = GetOpacityByDistance();
+        Color.m_W *= Opacity;
+        bHidden = Opacity <= 0.0f;
     }
 
     for (const auto& Parts : m_Parts)
     {
-        if (Parts != nullptr && Parts->GetTime() >= Parts->GetEmitter().m_Delay)
+        if (Parts != nullptr && Parts->GetTime() >= Parts->GetEmitter().m_Delay && (!bHidden || Parts->IsMadeOfMeshes()))
         {
             Parts->SortByDistance();
             Parts->Draw(Color, Lists);
@@ -391,6 +407,8 @@ void CEffect::AddLight(const CEffectPartsBase& Parts, std::vector<EffectLight>& 
     Light.m_Intensity = Intensity * Parts.GetLightShareAt(Light.m_Position) * m_Opacity;
     Light.m_Range = Emitter.m_LightRange * Parts.EvaluateOrOne(Emitter.m_LightRangeCurve, Place) *
                     std::max({ m_Scale.m_X, m_Scale.m_Y, m_Scale.m_Z });
+
+    Light.m_bIsPhysical = Emitter.m_bLightIsPhysical != 0;
 
     if (Light.m_Intensity > 0.0f && Light.m_Range > 0.0f)
     {
