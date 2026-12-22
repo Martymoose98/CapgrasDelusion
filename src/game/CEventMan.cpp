@@ -86,11 +86,13 @@ void CEventMan::LoadParts(void)
         capgras::Log("%s has lines %s, which are not built", m_Name.c_str(), Key.c_str());
     }
 
+    m_Curves.Set(&*m_TextPack);
     ReadLists();
 
     const std::string Folder = MakeLower("snow/event/" + m_Name + "/");
     m_Actors.Load(Folder, m_Text);
     m_Effects.Load(Folder);
+    m_Lights.Load(Folder);
     EventCards::GetInstance().Load(m_Name);
 
     for (const EventBlock& Cut : m_Text.m_Cuts)
@@ -141,6 +143,7 @@ void CEventMan::SetScene(EventSceneText Text, std::map<std::string, CEmtCameraPl
     m_Cameras = std::move(Cameras);
     m_LoadStep = !m_Text.m_Cuts.empty() ? LoadStep::Done : LoadStep::Failed;
     m_Effects.Open();
+    m_Lights.Open();
     EventCards::GetInstance().Create();
     capgras::Log("%s: %zu cuts, %.2f s", m_Name.c_str(), m_Text.m_Cuts.size(), m_Text.m_Length);
 }
@@ -195,7 +198,7 @@ void CEventMan::BeginBlock(const EventBlock& Block)
         pBook->SetInScene(false);
     }
 
-    m_Actors.BeginBlock(Block, &Block == &m_Text.m_Scene ? 0 : m_Cut + 1);
+    m_Actors.BeginBlock(Block);
     Run(Block, 0.0f, -1.0f, true);
 }
 
@@ -204,7 +207,7 @@ bool CEventMan::IsCommandBuilt(uint32_t Type) noexcept
     static constexpr uint32_t kBuilt[] = { EventCutBase::kType,  EventCutCamera::kType,   EventCutModel::kType,  EventCutEnd::kType,
                                            EventCutLight::kType, EventCutEffect::kType,   EventCutFade::kType,   EventAreaParam::kType,
                                            EventCutScreen::kType, EventCutMaterial::kType, EventCutMapParts::kType,
-                                           EventCutMapLights::kType, EventCutBook::kType };
+                                           EventCutMapLights::kType, EventCutBook::kType,    EventCutDrawShader::kType };
 
     return std::ranges::find(kBuilt, Type) != std::end(kBuilt) || IsEventBlur(Type);
 }
@@ -248,14 +251,12 @@ void CEventMan::ReadCommand(const tp::fwk::ActionCommand& Command, int32_t Cut)
     {
         const auto& Source = Command.As<EventCutMapLights>();
 
-        if (Source.m_Group == EventCutMapLights::kDefaultGroup)
+        if (Source.m_Group != EventCutMapLights::kDefaultGroup)
         {
-            capgras::NotBuilt(0x1403F7090, "scenes that turn off the map's lamps of no group");
-            break;
+            Block.m_Switches.push_back({ EventSwitch::Kind::LampGroup, Source.m_Group, 0, Source.m_bIsOn != 0,
+                                         static_cast<float>(Source.m_StartFrame_maybe) });
         }
 
-        Block.m_Switches.push_back({ EventSwitch::Kind::LampGroup, Source.m_Group, 0, Source.m_bIsOn != 0,
-                                     static_cast<float>(Source.m_StartFrame_maybe) });
         break;
     }
 
@@ -264,7 +265,7 @@ void CEventMan::ReadCommand(const tp::fwk::ActionCommand& Command, int32_t Cut)
         break;
 
     case EventCutLight::kType:
-        m_Lights.Add(Command.As<EventCutLight>(), Cut);
+        m_Lights.Add(Command.As<EventCutLight>(), Cut, m_Curves);
         break;
 
     case EventCutEffect::kType:
@@ -272,8 +273,19 @@ void CEventMan::ReadCommand(const tp::fwk::ActionCommand& Command, int32_t Cut)
         break;
 
     case EventCutMaterial::kType:
-        m_Actors.Add(Command.As<EventCutMaterial>(), Cut);
+        m_Actors.Add(Command.As<EventCutMaterial>(), Cut, m_Curves);
         break;
+
+    case EventCutDrawShader::kType:
+    {
+        const auto& Source = Command.As<EventCutDrawShader>();
+        Block.m_Shaders.push_back({ { GetEventModelName(Source.m_Model), Source.m_ModelNumber },
+                                    static_cast<float>(Source.m_StartFrame),
+                                    static_cast<float>(Source.m_ChangeFrames),
+                                    Source.m_ShaderSeconds,
+                                    Source.m_bIsVisible != 0 });
+        break;
+    }
 
     case EventCutScreen::kType:
     {
@@ -346,7 +358,7 @@ void CEventMan::EndBlock(const EventBlock& Block)
 {
     RestoreLampGroups();
     m_Actors.EndBlock(Block);
-    m_Effects.EndCut(&Block == &m_Text.m_Scene ? 0 : m_Cut + 1);
+    m_Effects.EndCut(GetNumber(Block));
 
     for (const EventCard& Card : Block.m_Cards)
     {
@@ -723,7 +735,7 @@ void CEventMan::RunSwitches(const EventBlock& Block, float Now, float Before, bo
         switch (Switch.m_Kind)
         {
         case EventSwitch::Kind::Effect:
-            m_Effects.SetShown(&Block == &m_Text.m_Scene ? 0 : m_Cut + 1, Switch);
+            m_Effects.SetShown(GetNumber(Block), Switch);
             break;
         case EventSwitch::Kind::LampGroup:
             CLightMan::GetInstance().SetGroupOn(static_cast<uint8_t>(Switch.m_Number), Switch.m_bIsOn);
@@ -768,7 +780,12 @@ void CEventMan::Run(const EventBlock& Block, float Now, float Before, bool IsFir
         }
     }
 
-    m_Actors.Run(Block, Now, Before, IsFirst);
+    m_Actors.Run(Block, { .m_Cut = GetNumber(Block),
+                          .m_Now = Now,
+                          .m_Before = Before,
+                          .m_bIsFirst = IsFirst,
+                          .m_TimeInCut = static_cast<float>(m_TimeInCut),
+                          .m_ShaderTime = m_ShaderTime });
 
     for (const EventCard& Card : Block.m_Cards)
     {
@@ -802,7 +819,7 @@ void CEventMan::Run(const EventBlock& Block, float Now, float Before, bool IsFir
         }
     }
 
-    RunEventBlurs(Block, Now, Before, IsFirst, m_TextPack ? &*m_TextPack : nullptr);
+    RunEventBlurs(Block, Now, Before, IsFirst, m_Curves);
 }
 
 // ---- The end ----------------------------------------------------------------------------------------------------------------------------
@@ -894,6 +911,7 @@ void CEventMan::ReleaseNow(void)
     m_Text = {};
     m_Cameras.clear();
     m_CameraPacks.clear();
+    m_Curves.Set(nullptr);
     m_TextPack.Reset();
     AssetManager::GetInstance().Release(AssetManager::Owner::EventScene);
 }

@@ -5,8 +5,8 @@ In C++, all in `src/game/`: `CEventMan.h` (a scene from its loading to its end),
 (the same out of lists of commands), `EventActors.h`,
 `EventLights.h`, `EventEffects.h`, `EventCards.h` (what is in a cut), `EventPaths.h` (what moves it), `CPathCamera.h` with `src/libtp/effect_lib/EmtPlayer.h` (the camera),
 `SkipMan.h` (skipping), `ScriptEventItem.h` and `ScriptCommandsEvents.cpp` (what scripts do with it).
-Status: 135 of the 136 can be played from beginning to end, each in its map; the last one is a test that no script names. 48 of them lack
-nothing that we know of, the others mostly blurs, and lights and materials that change. Of each a small picture from its middle was looked at, of
+Status: 135 of the 136 can be played from beginning to end, each in its map; the last one is a test that no script names. 104 of them lack
+nothing that we know of, most of the others only messages to people of the map. Of each a small picture from its middle was looked at, of
 about fifteen more than that. Only the timeline and the camera were compared with the game itself (section 3), and no picture.
 Section 7 is the plan and what became of it, section 8 how to look at them, section 9 what is open. The small scenes in a running map are
 of another kind: [path_scenes.md](path_scenes.md).
@@ -112,14 +112,15 @@ angles degrees, colours four floats from 0 to 1, and a text is an offset from it
 
 | Command | Compared | Fields |
 |---|---|---|
-| 227, light | 4,681 | +4 colour, +20 first and +24 last frame, +36 and +40 from where to where it fades, +52 shadow, +53 for the bounced light, +54 kind (4 spot at a place, 1 point at a place, 3 spot on an `EVMT`), +60 place, +72 radius, +76 brightness, +108 and +112 the cone's two angles, +128 offset, +140 angles, +152 to +164 biases of the shadow, +168 size of its map: 1024, 512 or 256 |
+| 227, light | 4,681 | +4 colour, +20 first and +24 last frame, +28 frames by which its `EVMT` is ahead and +32 its name, +36 and +40 from where to where it fades, +44 and +48 names of curves for its brightness and its place, +52 shadow, +53 for the bounced light, +54 kind (4 spot at a place, 1 point at a place, 3 spot on an `EVMT`), +55 and +56 whether it goes by those curves, +60 place, +72 radius, +76 brightness, +108 and +112 the cone's two angles, +128 offset, +140 angles, +152 to +164 biases of the shadow, +168 size of its map: 1024, 512 or 256 |
 | 216, effect | 552 | +4 name, +8 number, +16 first and +20 last frame, +24 `EVMT`, +28 frames by which that is ahead, +36 size, +48 offset, +60 angles |
 | 215, area | 290 | +4 number as in the text, +8 first frame, +12 frames |
 | 218, card | 8 | +4 name, +8 first and +12 last frame, as a line `SCREEN` |
-| 228, shader | 43 | +4 model, +8 number, +12 first frame, +16 frames that it takes, +20 seconds, +24 whether the model is seen. Its shader then goes by the time since (0x140397930, read in parts) |
+| 228, shader | 43 | +4 model, +8 number, +12 first frame, +16 frames that it takes, +20 seconds, +24 whether the model is seen. Within the frames it comes or goes (its alpha), and the clock of its shaders began so many seconds before (0x140397930, read) |
 | 211, cut | 186 | +8 where the picture begins, 0.05 if the XML does not say |
 | 212, camera | 186 | +4 file, +8 first and +12 last frame, as a line `CAMERA` |
 | 213, model | 1,214 | +4 model, +8 group of the map's actors or -1, +12 first and +16 last frame, +20 `EVMT`, +24 whether hair and cloth swing, +26 whether they begin anew, +30 shadow of the spotlights, +32 size, +44 offset, +56 angles; then five times a count and an offset: +68 motions, +76 added motions, +84 parts, +92 curves, +100 ways to dissolve |
+| ... a way to dissolve, 76 bytes | 38 | +0 number of a curve in `curve_param.bxon`, for the radius of a ball in which nothing of the model is left; +4 its middle, +16 two thresholds of the noise, +24 how far the edge glows, +28 and +48 colours of that glow with their strength behind, +68 how far outside the ball it goes on, +72 whether the middle counts from the world and not from the actor. A number below 0 leaves what the material has |
 | ... a motion of it, 20 bytes | 1,271 | +0 name, +4 always 1, the speed (inferred), +8 first frame, +12 the motion's own frame to begin with, +16 loop, +17 the last number of `MOTION` |
 | ... parts of it, 12 bytes | 53 | +0 group, +8 seen or not |
 | 214, end | 25 | nothing |
@@ -130,9 +131,9 @@ angles degrees, colours four floats from 0 to 1, and a text is an offset from it
 | 236, blur that stays | 15 | +4 first and +8 last frame, these two as floats, +12 how it grows away from the place, +16 strength, +20 place on the screen, +28 length, +32 name of its curves in `event_curve.bxon`, +36 one way instead of away from the place, +37 whether it has curves |
 | 226, parts of the map | 296 | +4 group of parts, +8 first frame, +12 seen or not |
 | 232, message | 99 | +4 model, +8 number, +12 first frame, +16 message, +20 its value |
-| 237, the map's lamps | 201 | +8 group, +9 on or off |
+| 237, the map's lamps | 201 | +8 group, 0 for DEFAULT, +9 on or off |
 | 239, book | 4 | +4 model beside whom it flies |
-| 234, material | 2,197 | +4 model, +8 number, +12 material, +20 last frame, +24 name of the number, +28 four numbers, +48 kind (3 by name, 2 the reflector's scale, 1 the rim light's) |
+| 234, material | 2,197 | +4 model, +8 number, +12 material, +16 first and +20 last frame, both as floats, +24 name of the number, +28 four numbers, +44 name of its curves, +48 kind (3 by name, 2 the reflector's scale, 1 the rim light's), +49 whether it has curves |
 
 A scene without a text has all of its timeline in these lists, one a cut, with the times counted from the beginning of the cut as in the
 text. A model's last frame is the length of its cut in all but a few.
@@ -169,6 +170,18 @@ Checked (measured): retail's own 0x140391A20 was given the timeline of the first
 the positions of a sound, and with a skip, and ours the same. In 25,000 frames the cut, the times and the camera's time are the same. The camera
 of its 19 cuts was compared at 19,317 times: place and field of view are the same to the last bit, the directions within a millionth.
 
+### Curves
+
+`event_curve.bxon` has five lists of curves with names, each a count and an offset: +0 the brightness of a light, one curve; +8 is empty in all 39
+files; +16 a blur, five: its place on the screen, how it grows, strength and length; +24 a material, four: its four numbers; +32 the place of a
+light, six: x, y, z and three angles in degrees. A set is the hash of its name, the name, its first and last frame, and then the curves (measured in
+all files, by the names that the commands use). What a curve is made of is in 0x1407CD690 (read): points with a slope on either side, a cubic line
+between them, and for each end one of five ways to go on: hold, repeat, repeat on top of the last value, swing back, go straight on.
+
+They go by the frames of the cut: the lights and blurs by its time, materials and the radius of a ball by whole frames, a material's from its first
+frame on (0x140397930, read). A light with a curve for its brightness does not fade besides, and one with a curve for its place forgets the place that
+its command says. A material has its own numbers again when the command's frames are over.
+
 ## 4. The camera
 
 An `EVMT` as for the small scenes of a map ([title_scene.md](../title_scene.md), section 8), but with a second table: its header has at +20
@@ -185,6 +198,11 @@ version 1.2 on each has its own length.
 (0x1403CEEC0, read.) The place and the field of view go in a straight line between two frames. **A second has 60 frames whatever the file
 says**: 0x1403D01F0 sets it, and many files say 30. The camera looks against its third axis: 0x140341810 turns it half round about y before
 it goes to the renderer (read).
+
+A file can have lights as well (measured on two): +28 is the number of their curves, 17, and +32 their table. 0 is a kind, 1 to 3 the colour, 5 to
+7 angles, 8 to 10 place, 11 whether it has highlights (inferred), 12 range, 13 brightness, 15 how soft the edge of the cone is and 16 the inner angle,
+both in radians: the outer angle is wider by half of the softness. Such a light shines against its third axis, where one that a command places shines
+against its second (0x1403CF2F0 and 0x140397930, read).
 
 ## 5. Light and picture
 
@@ -261,7 +279,7 @@ actor's place and turn with the height of the player's waist (0x140638EA0), and 
 (0x140638750). With each cut it is gone again (0x140638080, read). Two lines have two words more, which only say whether it is there.
 
 **What else a cut switches** stands in retail in the same table as `DRAW` (0x140397930, read): `DRAW_EFFECT=number,index,on,frame` hides one of
-the cut's effects, which goes on unseen; 237 a group of the map's lamps, until the cut ends (0x1403F6F90); 226 a group of parts of all of the
+the cut's effects, which goes on unseen; 237 a group of the map's lamps, until the cut ends (0x1403F6F90), or with the group 0 those lights that the game's own code makes (0x1403F7090, read; ours has none); 226 a group of parts of all of the
 map's meshes, which stays so.
 
 **The weapon** goes to whoever plays the player in a cut, unless they do it themselves (0x14063D130). It hangs on the place 201 of the
@@ -286,15 +304,14 @@ the ruins with written cards, without actors; the other nine have the player, th
 | 4 | the position of a sound in our Wwise, and `MA_` events | works |
 | 5 | the scene's areas from 64 on | works |
 | 6 | actors of a scene: made and removed by the cut, placed, shown, their motions added by name | works, with those of the map but for Emil |
-| 7 | the lights of the cuts | works for those at a fixed place, without curves |
+| 7 | the lights of the cuts | works, with those of an `EVMT` and those that go by a curve |
 | 8 | the scene's effects, by number or name, at a point, on an `EVMT` or on an actor | works; the lists beside the text have no actors yet |
 | 9 | captions by the scene's clock, and the written cards | works |
 | 10 | fades | works |
 
 **The last scene of the first map, `EID_0050_a0050`**, has 11 cuts and 162 seconds. In two of them an `EVMT` moves the sister, and the names
-of the makers are cards out of the lists (218). Missing in it is what comes over her skin: models of their own, `sick_yonah_...`, which the
-lists bring in and move (213, `EventCutModel`; they are there now), and which become visible by a number of their shader within some seconds (228,
-`EventCutDrawShader`).
+of the makers are cards out of the lists (218). What comes over her skin are models of their own, which the lists bring in and move (213), and
+which become visible within some seconds (228).
 
 The shaking of the controller is missing. No other first scene needs a time curve. What the others add: messages to actors of the map, single
 shaders.
@@ -322,15 +339,11 @@ What they lack, by the number of scenes; one can lack several things:
 
 | Scenes | What | Where it comes from |
 |---|---|---|
-| 71 | nothing that we know of | |
-| 24 | lights that move, or change by a curve | 227 of the kind 3, or with a curve |
+| 104 | nothing that we know of | |
 | 19 | messages to actors of the map | `OBJ_MESSAGE`, 232; there is nobody in the viewer's maps who could hear them |
-| 18 | materials that change while a cut runs | 234 with a curve, or not from the first frame on |
-| 9 | shaders that begin at a moment | 228 |
-| 7 | actors that dissolve | the last part of 213 |
 | 4 | slow motion | `TIME_CURVE` |
-| 4 | the map's lamps that belong to no group, off | 237 with the group 0 (0x1403F7090) |
-| 3 each | a light of the text, values on a curve | `LIGHT`, `GRID_LIGHT_INDEX`; `APP_VALUE_CURVE` |
+| 4 | values on a curve | `APP_VALUE_CURVE`, the curves of 213 |
+| 3 | a light of the text | `LIGHT`, `GRID_LIGHT_INDEX` |
 | 1 each | blood, the light of effects, an end of its own, a shadow that is switched, a blur along a curve | 240, 238, `DRAW_EVENT_END`, `CHANGE_SHADOW_ENABLE`, `CAMERA_BLUR_CURVE` |
 
 What the list cannot know: music that a script starts beside the scene is not heard, and actors who stand in the map in the game are missing, or

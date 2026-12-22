@@ -1,81 +1,55 @@
 #include "game/EventCurves.h"
 
 #include <algorithm>
-#include <cfloat>
 
 #include "capgras/ByteRange.h"
 #include "libtp/fnd/Hash.h"
+#include "libtp/xon/ResXon.h"
 
-/** @brief How steep the line is at a point; 0 for one that says nothing about it. */
-static float GetSlope(const float (&Way)[2]) noexcept
+void EventCurves::Set(const tp::res::ResourcePack* pFiles) noexcept
 {
-    static constexpr float kNothing = 1.0e-7f;
-
-    return Way[0] > kNothing || Way[0] < -kNothing ? Way[1] / Way[0] : 0.0f;
+    const auto* const pFile =
+        pFiles != nullptr ? dynamic_cast<const tp::xon::ResXon*>(pFiles->Find(tp::fnd::HashTextPtr("event_curve.bxon"))) : nullptr;
+    m_pPackage = pFile != nullptr ? pFile->GetPayload<EventCurveParamPackage>() : nullptr;
+    m_File = pFile != nullptr ? pFile->GetHeader() : std::span<const uint8_t>();
 }
 
-float EventCurve::Get(float X) const noexcept
-{
-    const std::span<const Key> Keys(m_Keys.Get(), static_cast<size_t>(std::max(m_Count, 0)));
-
-    if (Keys.empty())
-    {
-        return 0.0f;
-    }
-
-    const auto Next = std::ranges::upper_bound(Keys, X, {}, &Key::m_X);
-
-    if (Next == Keys.begin())
-    {
-        return Keys.front().m_Y;
-    }
-
-    const Key& From = *(Next - 1);
-
-    if (Next == Keys.end() || From.m_X == X)
-    {
-        return From.m_Y;
-    }
-
-    // A point without a way out holds its number until the next one, and one with an endless way jumps there at once.
-    if (From.m_Out[0] == 0.0f && From.m_Out[1] == 0.0f)
-    {
-        return From.m_Y;
-    }
-
-    if (From.m_Out[0] == FLT_MAX && From.m_Out[1] == FLT_MAX)
-    {
-        return Next->m_Y;
-    }
-
-    const float Length = Next->m_X - From.m_X;
-    const float Share = (X - From.m_X) / Length;
-    const float Rise = Next->m_Y - From.m_Y;
-    const float Start = GetSlope(From.m_Out) * Length;
-    const float End = GetSlope(Next->m_In) * Length;
-
-    return From.m_Y + Share * (Start + Share * (3.0f * Rise - 2.0f * Start - End + Share * (Start + End - 2.0f * Rise)));
-}
-
-const EventBlurCurves* EventCurveParamPackage::FindBlur(const char* Name, std::span<const uint8_t> File) const noexcept
+template <typename Set>
+static const Set* FindSet(const EventCurveParamPackage::List<Set>& List, const char* Name, std::span<const uint8_t> File) noexcept
 {
     const capgras::ByteRange Bytes(File.data(), File.size());
+    const bool HasName = Name != nullptr && *Name != '\0';
 
-    if (Name == nullptr || *Name == '\0' || m_BlurCount <= 0 || !Bytes.ContainsArray(m_Blurs.Get(), static_cast<uint32_t>(m_BlurCount)))
+    if (!HasName || List.m_Count <= 0 || !Bytes.ContainsArray(List.m_Sets.Get(), static_cast<uint32_t>(List.m_Count)))
     {
         return nullptr;
     }
 
-    const uint32_t Hash = tp::fnd::HashText(Name);
-    const std::span<const EventBlurCurves> Blurs(m_Blurs.Get(), static_cast<size_t>(m_BlurCount));
-    const auto Found = std::ranges::find(Blurs, Hash, &EventBlurCurves::m_Hash);
+    const std::span<const Set> Sets(List.m_Sets.Get(), static_cast<size_t>(List.m_Count));
+    const auto Found = std::ranges::find(Sets, tp::fnd::HashText(Name), &Set::m_Hash);
 
-    if (Found == Blurs.end() ||
-        !std::ranges::all_of(Found->m_Curves, [&Bytes](const EventCurve& Curve)
-                             { return Curve.m_Count >= 0 && Bytes.ContainsArray(Curve.m_Keys.Get(), static_cast<uint32_t>(Curve.m_Count)); }))
-    {
-        return nullptr;
-    }
+    const auto IsWhole = [&Bytes](const tp::K_MATH::KeyCurve& Curve)
+    { return Curve.m_KeyCount >= 0 && Bytes.ContainsArray(Curve.m_Keys.Get(), static_cast<uint32_t>(Curve.m_KeyCount)); };
 
-    return &*Found;
+    return Found != Sets.end() && std::ranges::all_of(Found->m_Curves, IsWhole) ? &*Found : nullptr;
+}
+
+const EventLightCurve* EventCurves::FindLight(const char* Name) const noexcept
+{
+    return m_pPackage != nullptr ? FindSet(m_pPackage->m_Lights, Name, m_File) : nullptr;
+}
+
+const EventBlurCurves* EventCurves::FindBlur(const char* Name) const noexcept
+{
+    return m_pPackage != nullptr ? FindSet(m_pPackage->m_Blurs, Name, m_File) : nullptr;
+}
+
+const EventMaterialCurves* EventCurves::FindMaterial(const char* Name) const noexcept
+{
+    return m_pPackage != nullptr ? FindSet(m_pPackage->m_Materials, Name, m_File) : nullptr;
+}
+
+const EventPlaceCurves* EventCurves::FindPlace(const char* Name) const noexcept
+{
+    return m_pPackage != nullptr ? FindSet(m_pPackage->m_Places, Name, m_File) : nullptr;
 }

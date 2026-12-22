@@ -2873,6 +2873,32 @@ static void TestKeyCurve(void)
     CHECK(std::abs(Evaluate(Bent, 0.3f) - 0.11238842f) < kTolerance);
     CHECK(std::abs(Evaluate(Bent, 0.77f) - 0.61446494f) < kTolerance);
     CHECK(Evaluate(FileCurve(), 0.5f) == 0.0f);
+
+    // Beyond its ends, by what each kind means, for a line from 1 to 3 that takes two seconds.
+    using Outside = tp::K_MATH::KeyCurve::Outside;
+    static constexpr float kNear = 1e-5f;
+
+    const auto MakeLine = [](Outside Kind) -> FileCurve
+    {
+        const auto Number = static_cast<uint8_t>(Kind);
+
+        return { .m_Kinds = { Number, Number, 1, 0 },
+                 .m_KeyCount = 2,
+                 .m_Keys = { { 1.0f, 1.0f, 1.0f, 0.5f, 1.0f, 1.0f }, { 3.0f, 3.0f, 1.0f, 1.0f, 1.0f, 2.0f } } };
+    };
+
+    const FileCurve Again = MakeLine(Outside::Repeats);
+    CHECK(std::abs(Evaluate(Again, 5.5f) - 1.5f) < kNear && std::abs(Evaluate(Again, -1.5f) - 2.5f) < kNear);
+
+    const FileCurve OnTop = MakeLine(Outside::RepeatsOnTop);
+    CHECK(std::abs(Evaluate(OnTop, 5.5f) - 5.5f) < kNear && std::abs(Evaluate(OnTop, -1.5f) + 1.5f) < kNear);
+
+    const FileCurve Swing = MakeLine(Outside::Swings);
+    CHECK(std::abs(Evaluate(Swing, 3.5f) - 2.5f) < kNear && std::abs(Evaluate(Swing, 5.5f) - 1.5f) < kNear);
+    CHECK(std::abs(Evaluate(Swing, 0.5f) - 1.5f) < kNear && std::abs(Evaluate(Swing, -1.5f) - 2.5f) < kNear);
+
+    const FileCurve On = MakeLine(Outside::GoesOn);
+    CHECK(std::abs(Evaluate(On, 4.0f) - 5.0f) < kNear && std::abs(Evaluate(On, 0.0f) - 0.5f) < kNear);
 }
 
 /** @brief The same way: what 0x1408FBEE0 makes of numbers that are all different, with both of retail's mistakes in it. */

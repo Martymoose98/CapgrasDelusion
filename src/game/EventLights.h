@@ -1,9 +1,13 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <vector>
 
 #include "game/CLightMan.h"
+#include "game/EventCurves.h"
+#include "game/EventPaths.h"
 #include "libtp/fnd/RelPtr.h"
 
 /**
@@ -25,11 +29,12 @@ struct EventCutLight
     float m_Color[4];
     int32_t m_StartFrame;
     int32_t m_EndFrame;
-    int32_t m_Unread1C[2];
+    int32_t m_PathFramesAhead; // pass_frame_
+    tp::fnd::RelPtr<char> m_PathFile; // for SpotPath
     int32_t m_FadeStart; // vanish_start_sec_, but frames; -1 for none
     int32_t m_FadeEnd;
-    tp::fnd::RelPtr<char> m_PathFile;
-    int32_t m_Unread30;
+    tp::fnd::RelPtr<char> m_IntensityCurve; // their names
+    tp::fnd::RelPtr<char> m_PlaceCurve;
     uint8_t m_bCastsShadow;
     uint8_t m_bLightsSurfaces;  // is_lighting_gi_
     Kind m_Kind;
@@ -58,6 +63,7 @@ struct EventCutLight
     uint8_t m_PaddingA9[3];
 };
 
+static_assert(offsetof(EventCutLight, m_PathFile) == 32 && offsetof(EventCutLight, m_IntensityCurve) == 44);
 static_assert(offsetof(EventCutLight, m_bCastsShadow) == 52);
 static_assert(offsetof(EventCutLight, m_Position) == 60);
 static_assert(offsetof(EventCutLight, m_InnerAngle) == 108);
@@ -71,8 +77,14 @@ static_assert(sizeof(EventCutLight) == 172);
 class EventLights
 {
 public:
-    /** @brief One of a list, which has to stay. The cuts are numbered from 1 on; 0 is for the whole scene. */
-    void Add(const EventCutLight& Light, int32_t Cut);
+    /** @brief One of a list, which has to stay, as the curves do. The cuts are numbered from 1 on; 0 is for the whole scene. */
+    void Add(const EventCutLight& Light, int32_t Cut, const EventCurves& Curves);
+
+    /** @brief Asks for the animations that move some of them. Folder is the scene's own, with a / at its end. */
+    void Load(const std::string& Folder);
+
+    /** @brief Once the files are there. */
+    void Open(void) { m_Paths.Open(); }
 
     /** @brief Puts those that shine at this moment into CLightMan, in place of those of the frame before. */
     void Shine(int32_t Cut, float SceneSeconds, float CutSeconds) const;
@@ -83,10 +95,16 @@ private:
     struct Entry
     {
         const EventCutLight* m_pLight = nullptr;
-        int32_t m_Cut = 0; // 0 for the whole scene
+        const EventLightCurve* m_pIntensity = nullptr; // +0x148, null without
+        const EventPlaceCurves* m_pPlace = nullptr;    // +0x138, likewise
+        int32_t m_Cut = 0;                             // 0 for the whole scene
     };
 
+    /** @brief As it is now: what a command says, an animation or a curve. */
+    std::optional<SpotLight> Describe(const Entry& Listed, float Now) const;
+
     std::vector<Entry> m_Lights;
+    EventPaths m_Paths;
 };
 
 /** @brief How bright a light is that comes or goes: up to its end when that lies before its start. In 0x140397930 (read). */

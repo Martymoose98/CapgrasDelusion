@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "game/DissolveBall.h"
 #include "libtp/math/KMath.h"
 
 /** @brief A line of an event.scrl in its words: what it is about, and then its values. */
@@ -233,6 +234,23 @@ struct EventBook : EventActorLine
     std::optional<bool> m_OnlyPresence;  // +0x58 and +0x59: it is only there, or not any more, and stays with whom it was
 };
 
+/** @brief Somebody becomes visible or vanishes within a time, and their shaders begin at a moment of their own. Only lists have it. */
+struct EventShader : EventActorLine
+{
+    float m_StartFrame = 0.0f;    // +0x48
+    float m_ChangeFrames = 0.0f;  // +0x50, 0 for at once
+    float m_ShaderSeconds = 0.0f; // +0x54, how long ago they began; below 0 they go on
+    bool m_bIsVisible = true;     // +0x4E
+};
+
+/** @brief Somebody dissolves in a ball whose radius goes by a curve. 88 bytes in retail; only lists have it. */
+struct EventDissolve : EventActorLine
+{
+    int32_t m_Curve = -1;       // +0x08, CurveManager's
+    bool m_bIsAbsolute = false; // +0x0C, else the ball counts from the actor's place
+    DissolveBall m_Ball;        // without its radius
+};
+
 /** @brief What happens in a cut, or in the whole scene. 0x2D10 bytes in retail; the parts that are built. */
 struct EventBlock
 {
@@ -247,6 +265,8 @@ struct EventBlock
     std::vector<EventShow> m_Shows;     // at most 128, +0xE00
     std::vector<EventSwitch> m_Switches; // among those
     std::vector<EventBook> m_Books;      // and these
+    std::vector<EventShader> m_Shaders;  // and these
+    std::vector<EventDissolve> m_Dissolves; // +0x2680
     float m_NearClip = 0.0f;    // +0x80
     float m_EffectSpeed = 1.0f; // +0x90
     bool m_bIsLast = false;     // +0x84: END_CUT

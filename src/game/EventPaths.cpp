@@ -11,6 +11,8 @@
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/res/ResFile.h"
 
+static constexpr float kFramesPerSecond = 60.0f;
+
 /** @brief "A_way.emt" becomes "a_way". */
 static std::string MakePathName(std::string File)
 {
@@ -65,15 +67,29 @@ void EventPaths::Open(void)
 
         const std::span<const uint8_t> File = pFile->GetHeader();
         const auto* const pHeader = reinterpret_cast<const tp::effect_lib::EmtHeader*>(File.data());
-        Way.m_Player = tp::effect_lib::CEmtPlayer(capgras::ByteRange(File.data(), File.size()), pHeader);
+        const capgras::ByteRange Bytes(File.data(), File.size());
+        Way.m_Player = tp::effect_lib::CEmtPlayer(Bytes, pHeader);
+        Way.m_Light = tp::effect_lib::CEmtLightPlayer(Bytes, pHeader);
     }
+}
+
+const EventPaths::Path* EventPaths::Find(const std::string& File) const
+{
+    const auto Way = !File.empty() ? m_Paths.find(MakePathName(File)) : m_Paths.end();
+
+    return Way != m_Paths.end() ? &Way->second : nullptr;
 }
 
 bool EventPaths::GetMatrix(const std::string& File, float Seconds, tp::K_MATH::CMatrix& Result) const
 {
-    static constexpr float kFramesPerSecond = 60.0f;
+    const Path* const pWay = Find(File);
 
-    const auto Way = !File.empty() ? m_Paths.find(MakePathName(File)) : m_Paths.end();
+    return pWay != nullptr && pWay->m_Player.GetMatrix(Seconds * kFramesPerSecond, Result);
+}
 
-    return Way != m_Paths.end() && Way->second.m_Player.GetMatrix(Seconds * kFramesPerSecond, Result);
+std::optional<tp::effect_lib::CEmtLightPlayer::Light> EventPaths::GetLight(const std::string& File, float Seconds) const
+{
+    const Path* const pWay = Find(File);
+
+    return pWay != nullptr && pWay->m_Light.IsReady() ? std::optional(pWay->m_Light.GetLight(Seconds * kFramesPerSecond)) : std::nullopt;
 }

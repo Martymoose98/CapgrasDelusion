@@ -6,32 +6,31 @@
 #include <span>
 
 #include "libtp/fnd/RelPtr.h"
+#include "libtp/math/KeyCurve.h"
+#include "libtp/res/ResourcePack.h"
 
-/** @brief A number that changes along a line through some points, each with a slope on either side. 0x1407CD690 (read). */
-struct EventCurve
+/** @brief Some curves that belong together, by a name. They go by the frames of a cut. */
+template <size_t Count>
+struct EventCurveSet
 {
-    struct Key
-    {
-        float m_X;
-        float m_Y;
-        float m_In[2]; // the way of the line into the point, along x and y
-        float m_Out[2];
-    };
-
-    uint8_t m_Before; // what is before the first point: 0 the first number again, which is all that is built
-    uint8_t m_After;
-    uint8_t m_bIsInFile;
-    uint8_t m_Filler;
-    int32_t m_Count;
-    tp::fnd::RelPtr<Key> m_Keys;
-
-    float Get(float X) const noexcept;
+    uint32_t m_Hash;
+    tp::fnd::RelPtr<char> m_Name;
+    float m_FirstFrame;
+    float m_LastFrame;
+    std::array<tp::K_MATH::KeyCurve, Count> m_Curves;
 };
 
-static_assert(sizeof(EventCurve) == 12 && sizeof(EventCurve::Key) == 24);
+/** @brief How bright a light is. */
+using EventLightCurve = EventCurveSet<1>;
 
-/** @brief The five numbers of a blur that runs away from somewhere, by the frame of the cut. */
-struct EventBlurCurves
+/** @brief The four numbers of a constant of a material. */
+using EventMaterialCurves = EventCurveSet<4>;
+
+/** @brief Where a light is, and three angles in degrees. */
+using EventPlaceCurves = EventCurveSet<6>;
+
+/** @brief The five numbers of a blur that runs away from somewhere. */
+struct EventBlurCurves : EventCurveSet<5>
 {
     enum Number : size_t
     {
@@ -40,27 +39,47 @@ struct EventBlurCurves
         Number_DistancePower,
         Number_Strength,
         Number_Length,
-        Number_Count,
     };
-
-    uint32_t m_Hash;
-    tp::fnd::RelPtr<char> m_Name;
-    float m_FirstFrame;
-    float m_LastFrame;
-    std::array<EventCurve, Number_Count> m_Curves;
 };
 
-static_assert(sizeof(EventBlurCurves) == 76);
+static_assert(sizeof(EventLightCurve) == 28 && sizeof(EventMaterialCurves) == 64);
+static_assert(sizeof(EventPlaceCurves) == 88 && sizeof(EventBlurCurves) == 76);
 
-/** @brief event_curve.bxon, by its names and sizes (measured). Those for lights, times and materials are not built. */
+/** @brief event_curve.bxon, by its names and sizes (measured, all 39). */
 struct EventCurveParamPackage
 {
     static constexpr uint32_t kTypeId = 0x5C92DC95;
 
-    uint32_t m_Unknown00[4]; // two lists
-    int32_t m_BlurCount;
-    tp::fnd::RelPtr<EventBlurCurves> m_Blurs;
+    template <typename Set>
+    struct List
+    {
+        int32_t m_Count;
+        tp::fnd::RelPtr<Set> m_Sets;
+    };
 
-    /** @brief Null for none by that name, or when the file is not whole. */
-    const EventBlurCurves* FindBlur(const char* Name, std::span<const uint8_t> File) const noexcept;
+    List<EventLightCurve> m_Lights;
+    uint32_t m_Unknown08[2]; // a list that is empty in all files
+    List<EventBlurCurves> m_Blurs;         // +0x10
+    List<EventMaterialCurves> m_Materials; // +0x18
+    List<EventPlaceCurves> m_Places;       // +0x20
+};
+
+static_assert(sizeof(EventCurveParamPackage) == 40);
+
+/** @brief The curves of a scene. Ours; retail looks for each as it reads the lists (0x140378370). */
+class EventCurves
+{
+public:
+    /** @brief The PACK of the scene's text has them; null for none. It has to stay. */
+    void Set(const tp::res::ResourcePack* pFiles) noexcept;
+
+    // Null for a name that there is not, or when the file is not whole.
+    const EventLightCurve* FindLight(const char* Name) const noexcept;
+    const EventBlurCurves* FindBlur(const char* Name) const noexcept;
+    const EventMaterialCurves* FindMaterial(const char* Name) const noexcept;
+    const EventPlaceCurves* FindPlace(const char* Name) const noexcept;
+
+private:
+    const EventCurveParamPackage* m_pPackage = nullptr;
+    std::span<const uint8_t> m_File;
 };

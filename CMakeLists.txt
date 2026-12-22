@@ -927,6 +927,9 @@ add_library(game STATIC
     src/game/MenuInput.h
     src/game/ModelParts.cpp
     src/game/ModelParts.h
+    src/game/CurveManager.cpp
+    src/game/CurveManager.h
+    src/game/DissolveBall.h
     src/game/ModelRimFlash.cpp
     src/game/ModelRimFlash.h
     src/game/MotionBinder.cpp

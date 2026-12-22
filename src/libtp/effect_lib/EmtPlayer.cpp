@@ -310,4 +310,34 @@ CEmtCameraPlayer::View CEmtCameraPlayer::GetView(float Seconds) const noexcept
              m_Curves.GetValue(CurveIndex_FieldOfView, Frame) };
 }
 
+CEmtLightPlayer::CEmtLightPlayer(const capgras::ByteRange& Bytes, const EmtHeader* Header, uint32_t Light)
+{
+    const auto* const pHeader = static_cast<const EmtLightHeader*>(Header);
+
+    // Where the length begins right behind the smaller start there is no table of lights.
+    if (IsAnimation(Bytes, Header) && Bytes.Contains(pHeader, sizeof(*pHeader)) &&
+        reinterpret_cast<const uint8_t*>(Header->m_Length.Get()) >= reinterpret_cast<const uint8_t*>(pHeader + 1))
+    {
+        m_Curves.Set(Bytes, Header, pHeader->m_Lights.Get(), pHeader->m_CurvesPerLight, Light, CurveIndex_Count);
+    }
+}
+
+CEmtLightPlayer::Light CEmtLightPlayer::GetLight(float Frame) const noexcept
+{
+    if (!IsReady())
+    {
+        return {};
+    }
+
+    const K_MATH::CVector Color = m_Curves.GetVector(CurveIndex_Color, Frame);
+    const K_MATH::CVector Position = m_Curves.GetVector(CurveIndex_Position, Frame);
+
+    return { .m_Matrix = K_MATH::MakeTransform(Position, m_Curves.GetRotation(CurveIndex_Rotation, Frame), 1.0f),
+             .m_Color = { Color.m_X, Color.m_Y, Color.m_Z },
+             .m_Range = m_Curves.GetValue(CurveIndex_Range, Frame),
+             .m_Intensity = m_Curves.GetValue(CurveIndex_Intensity, Frame),
+             .m_InnerAngle = m_Curves.GetValue(CurveIndex_InnerAngle, Frame),
+             .m_Softness = m_Curves.GetValue(CurveIndex_Softness, Frame) };
+}
+
 } // namespace tp::effect_lib

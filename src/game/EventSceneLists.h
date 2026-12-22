@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 
+#include "game/DissolveBall.h"
 #include "game/EventSceneText.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/res/ResourcePack.h"
@@ -67,6 +68,16 @@ struct EventCutModel
         uint8_t m_Padding9[3];
     };
 
+    /** @brief dissolve_param_. 38 compared. */
+    struct Dissolve
+    {
+        int32_t m_Curve; // CurveManager's, for the radius
+        float m_Center[3];
+        DissolveLook m_Look;
+        uint8_t m_bIsAbsolute; // else from the actor's place
+        uint8_t m_Padding73[3];
+    };
+
     uint32_t m_Type;
     tp::fnd::RelPtr<char> m_Model;
     int32_t m_Group; // of the map's actors, or -1
@@ -91,11 +102,12 @@ struct EventCutModel
     int32_t m_CurveCount;
     tp::fnd::RelPtr<uint8_t> m_Curves;
     int32_t m_DissolveCount;
-    tp::fnd::RelPtr<uint8_t> m_Dissolves;
+    tp::fnd::RelPtr<Dissolve> m_Dissolves;
 };
 
 static_assert(sizeof(EventCutModel::Motion) == 20);
 static_assert(sizeof(EventCutModel::Parts) == 12);
+static_assert(sizeof(EventCutModel::Dissolve) == 76);
 static_assert(offsetof(EventCutModel, m_bThrowsSpotShadow) == 30);
 static_assert(offsetof(EventCutModel, m_MotionCount) == 68);
 static_assert(sizeof(EventCutModel) == 108);
@@ -179,6 +191,23 @@ struct EventCutSteadyBlur
 
 static_assert(sizeof(EventCutSteadyBlur) == 40);
 
+/** @brief SnAct_EventCutDrawShader. All 43 compared. */
+struct EventCutDrawShader
+{
+    static constexpr uint32_t kType = 228;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Model;
+    int32_t m_ModelNumber;
+    int32_t m_StartFrame;
+    int32_t m_ChangeFrames;
+    float m_ShaderSeconds; // so long ago the time of its shaders began
+    uint8_t m_bIsVisible;
+    uint8_t m_Padding25[3];
+};
+
+static_assert(sizeof(EventCutDrawShader) == 28);
+
 /** @brief SnAct_EventCutBGPartsVisible. 296 compared. */
 struct EventCutMapParts
 {
@@ -197,7 +226,11 @@ static_assert(sizeof(EventCutMapParts) == 16);
 struct EventCutMapLights
 {
     static constexpr uint32_t kType = 237;
-    static constexpr uint8_t kDefaultGroup = 0; // DEFAULT in the XML, and another case in 0x140397930
+    /**
+     * @brief DEFAULT in the XML: no group of the map's, but the lights that the game's own code makes: 0x1403F7090 and +0x1FB0 of CLightMan
+     * (read). In ours nobody makes any.
+     */
+    static constexpr uint8_t kDefaultGroup = 0;
 
     uint32_t m_Type;
     int32_t m_StartFrame_maybe; // 0 in all

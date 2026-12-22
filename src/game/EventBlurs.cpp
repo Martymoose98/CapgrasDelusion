@@ -3,10 +3,8 @@
 #include <numbers>
 
 #include "game/EventActors.h"
-#include "game/EventCurves.h"
 #include "game/EventSceneLists.h"
 #include "game/ScreenEffects.h"
-#include "libtp/xon/ResXon.h"
 
 using snow::ScreenEffects;
 
@@ -85,30 +83,17 @@ bool ReadEventBlur(const tp::fwk::ActionCommand& Command, EventBlock& Block)
     }
 }
 
-static const EventBlurCurves* FindCurves(const EventBlur& Blur, const tp::res::ResourcePack* pFiles)
-{
-    if (Blur.m_Curves.empty() || pFiles == nullptr)
-    {
-        return nullptr;
-    }
-
-    const auto* const pFile = dynamic_cast<const tp::xon::ResXon*>(pFiles->Find(tp::fnd::HashTextPtr("event_curve.bxon")));
-    const auto* const pPackage = pFile != nullptr ? pFile->GetPayload<EventCurveParamPackage>() : nullptr;
-
-    return pPackage != nullptr ? pPackage->FindBlur(Blur.m_Curves.c_str(), pFile->GetHeader()) : nullptr;
-}
-
 /** @brief Its length is that of the shader: 0x14035C4F0 takes it as it is (read). */
-static void TellSteadyBlur(const EventBlur& Blur, float Now, const tp::res::ResourcePack* pFiles)
+static void TellSteadyBlur(const EventBlur& Blur, float Now, const EventCurves& Curves)
 {
     ScreenEffects::Blur Look = { Blur.m_Length, Blur.m_Strength, Blur.m_DistancePower };
     float X = Blur.m_Place.m_X;
     float Y = Blur.m_Place.m_Y;
 
-    if (const EventBlurCurves* const pCurves = FindCurves(Blur, pFiles))
+    if (const EventBlurCurves* const pCurves = Curves.FindBlur(Blur.m_Curves.c_str()))
     {
         const auto Get = [pCurves, Frame = Now * kFramesPerSecond](EventBlurCurves::Number Which)
-        { return pCurves->m_Curves[Which].Get(Frame); };
+        { return pCurves->m_Curves[Which].Evaluate(Frame); };
 
         X = Get(EventBlurCurves::Number_X);
         Y = Get(EventBlurCurves::Number_Y);
@@ -146,7 +131,7 @@ static void StartBlur(const EventBlur& Blur)
     }
 }
 
-void RunEventBlurs(const EventBlock& Block, float Now, float Before, bool IsFirst, const tp::res::ResourcePack* pFiles)
+void RunEventBlurs(const EventBlock& Block, float Now, float Before, bool IsFirst, const EventCurves& Curves)
 {
     for (const EventBlur& Blur : Block.m_Blurs)
     {
@@ -154,7 +139,7 @@ void RunEventBlurs(const EventBlock& Block, float Now, float Before, bool IsFirs
         {
             if (Now >= Blur.m_Start && Now <= Blur.m_End)
             {
-                TellSteadyBlur(Blur, Now, pFiles);
+                TellSteadyBlur(Blur, Now, Curves);
             }
         }
         else if (IsEventDue(Blur.m_Start, Now, Before, IsFirst))

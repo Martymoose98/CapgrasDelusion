@@ -1,5 +1,6 @@
 #include "game/CompanionMan.h"
 #include "game/CrisisPicture.h"
+#include "game/CurveManager.h"
 #include "game/GameApplication.h"
 
 #include <algorithm>
@@ -258,6 +259,7 @@ void GameApplication::OnFinalize(void)
     AppDecalManager::GetInstance().Finalize();
     snow::FootStepPrinter::GetInstance().Finalize();
     snow::ModelRimFlashFile::GetInstance().Finalize();
+    snow::CurveManager::GetInstance().Finalize();
     snow::CrisisPicture::GetInstance().Finalize();
     camera_shaker::GetInstance().Finalize();
     snow::GroundMaterials::GetInstance().Finalize();

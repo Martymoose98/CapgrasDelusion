@@ -8,6 +8,7 @@
 
 #include "game/CAudioMan.h"
 #include "game/EventActors.h"
+#include "game/EventCurves.h"
 #include "game/EventEffects.h"
 #include "game/EventLights.h"
 #include "game/EventSceneText.h"
@@ -88,6 +89,9 @@ public:
     int32_t GetCut(void) const noexcept { return m_Cut; }
     double GetSceneTime(void) const noexcept { return m_SceneTime; }
 
+    /** @brief The clock of all shaders, in seconds, before each frame: some models of a scene begin theirs at a moment. */
+    void SetShaderTime(float Seconds) noexcept { m_ShaderTime = Seconds; }
+
     // For a program in which one goes back and on in a scene. Ours: the game never does any of this.
 
     const EventSceneText& GetText(void) const noexcept { return m_Text; }
@@ -143,6 +147,9 @@ private:
     void NextCut(double TimeInCut);
     void SetCamera(const EventBlock& Cut);
     void BeginBlock(const EventBlock& Block);
+
+    /** @brief Cuts are numbered from 1 on where things belong to them; 0 is the whole scene. */
+    int32_t GetNumber(const EventBlock& Block) const noexcept { return &Block == &m_Text.m_Scene ? 0 : m_Cut + 1; }
     void EndBlock(const EventBlock& Block);
 
     /** @brief What lies between two times. 0x140397930 (read), as far as it is built. */
@@ -157,6 +164,7 @@ private:
     LoadStep m_LoadStep = LoadStep::Nothing;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_TextPack;                          // +0x299998
     std::map<std::string, tp::fnd::SharedHandle<tp::res::ResourcePack>> m_CameraPacks; // by the name in the text
+    EventCurves m_Curves; // of m_TextPack
     EventActors m_Actors;
     EventLights m_Lights;
     EventEffects m_Effects;
@@ -168,6 +176,7 @@ private:
     SoundClock m_Clock;
     int32_t m_FramesToRelease = 0;    // +0x2718FC
     int32_t m_Cut = 0;                // +0x1605B0
+    float m_ShaderTime = 0.0f;        // ours: retail asks the renderer
     double m_SceneTime = 0.0;         // +0x2718D0
     double m_TimeInCut = 0.0;         // +0x2718E0, not beyond its end
     double m_WholeTimeInCut = 0.0;    // +0x2718E8, beyond it

@@ -4,12 +4,14 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "game/ActorEffects.h"
 #include "game/ActorMotion.h"
 #include "game/ActorPhysics.h"
 #include "game/CActor.h"
+#include "game/DissolveBall.h"
 #include "game/ModelParts.h"
 #include "game/ModelRimFlash.h"
 #include "libtp/fnd/SharedHandle.h"
@@ -88,6 +90,9 @@ public:
     /** @brief The same as the fourth number of its colour, which counts while the first is 1. +0x8E4C, 0x140158E20 (read). */
     void SetColorAlpha(float Value) noexcept { m_ColorAlpha = Value; }
     float GetColorAlpha(void) const noexcept { return m_ColorAlpha; }
+
+    /** @brief From now on what of it lies in a ball is gone, if it can dissolve. 0x14039BFA0 (read). */
+    void SetDissolveBall(const DissolveBall& Ball) noexcept { m_DissolveBall = Ball; }
 
     /** @brief 232: it is fainter in this frame, by a pattern that leaves out some of its pixels. 0x140156EE0 (read). */
     void AddDither(float Share) noexcept { m_NextDither *= Share; }
@@ -187,6 +192,7 @@ private:
     void TurnEyes(void) noexcept;
 
     void ApplyFading(void) noexcept;
+    void ApplyDissolveBall(void) noexcept;
     void ApplyRimLight(void) noexcept;
 
     int32_t m_ChannelCount;
@@ -205,6 +211,7 @@ private:
     tp::K_MATH::CVector m_ModelOffset;                           // +0x8E30
     float m_Opacity = 1.0f;                                      // +0x14F0
     float m_ColorAlpha = 1.0f;                                   // +0x8E4C
+    std::optional<DissolveBall> m_DissolveBall;                  // +0x8E60
     float m_NextDither = 1.0f;                                   // the product of the numbers at +0x14FC, up to 32
     float m_Dither = 1.0f;                                       // +0x1580
     snow::ModelRimFlashes m_RimFlashes;                          // +0x13D48

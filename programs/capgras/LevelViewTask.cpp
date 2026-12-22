@@ -22,6 +22,7 @@
 #include "game/CAudioMan.h"
 #include "game/CCaptionText.h"
 #include "game/CCamera.h"
+#include "game/CEventMan.h"
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
@@ -854,6 +855,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     const float GameSeconds = m_bIsHeld ? 0.0f : Frame.m_DeltaSeconds;
     m_DeltaSeconds = Frame.m_DeltaSeconds;
     m_Seconds += GameSeconds;
+    CEventMan::GetInstance().SetShaderTime(m_Seconds);
 
     if (!m_bIsPrepared)
     {

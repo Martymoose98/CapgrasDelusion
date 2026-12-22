@@ -504,30 +504,6 @@ static void TestScreenEffects(void)
     Picture.Reset();
 }
 
-/** @brief Between two points the line goes by their slopes; before the first and behind the last it stays. */
-static void TestEventCurve(void)
-{
-    struct File
-    {
-        EventCurve m_Curve;
-        EventCurve::Key m_Keys[3];
-    };
-
-    static constexpr int32_t kKeysOffset = offsetof(File, m_Keys) - offsetof(EventCurve, m_Keys);
-
-    // The first way is a straight line, the second one starts and ends flat.
-    File Data = {};
-    Data.m_Curve.m_Count = 3;
-    memcpy(&Data.m_Curve.m_Keys, &kKeysOffset, sizeof(kKeysOffset));
-    Data.m_Keys[0] = { 10.0f, 1.0f, { 1.0f, 0.0f }, { 1.0f, 0.5f } };
-    Data.m_Keys[1] = { 20.0f, 6.0f, { 2.0f, 1.0f }, { 1.0f, 0.0f } };
-    Data.m_Keys[2] = { 30.0f, 2.0f, { 1.0f, 0.0f }, { 1.0f, 0.0f } };
-
-    CHECK(Data.m_Curve.Get(0.0f) == 1.0f && Data.m_Curve.Get(10.0f) == 1.0f && Data.m_Curve.Get(40.0f) == 2.0f);
-    CHECK(std::fabs(Data.m_Curve.Get(14.0f) - 3.0f) < 1.0e-5f && std::fabs(Data.m_Curve.Get(25.0f) - 4.0f) < 1.0e-5f);
-    CHECK(std::fabs(Data.m_Curve.Get(22.5f) - 5.375f) < 1.0e-5f);
-}
-
 /** @brief The same for a scene that has no text: what its lists say of an actor becomes the lines that a text would have. */
 static void TestLists(void)
 {
@@ -602,7 +578,7 @@ static void TestLights(void)
     Source.m_Intensity = 7.0f;
 
     EventLights Lights;
-    Lights.Add(Source, 2);
+    Lights.Add(Source, 2, EventCurves());
     const std::vector<SpotLight>& Shining = CLightMan::GetInstance().GetSceneSpotLights();
 
     for (const auto& [Cut, Seconds, IsOn] : { std::tuple(1, 1.5f, false), std::tuple(2, 0.9f, false), std::tuple(2, 2.1f, false),
@@ -617,6 +593,90 @@ static void TestLights(void)
     CHECK(Shining[0].m_Intensity == 7.0f && Shining[0].m_OuterAngle > Shining[0].m_InnerAngle);
     Lights.Clear();
     CHECK(Shining.empty());
+}
+
+/** @brief A light that an animation has, in a file without anything else, which says nothing but the same in every frame. */
+static void TestLightPath(void)
+{
+    using tp::effect_lib::CEmtLightPlayer;
+    using tp::effect_lib::EmtLightHeader;
+
+    static constexpr uint32_t kCurves = 17;
+
+    struct File
+    {
+        EmtLightHeader m_Header = {};
+        EmtHeader::Length m_Length = { 10, 60.0f };
+        EmtHeader::Nodes m_Lights = {};
+        tp::fnd::RelPtr<EmtHeader::Curve> m_Table[kCurves] = {};
+        EmtHeader::Curve m_Curves[kCurves] = {};
+    } Data;
+
+    const auto Point = [](auto& Offset, const auto& Target)
+    {
+        const auto Way = static_cast<int32_t>(reinterpret_cast<const uint8_t*>(&Target) - reinterpret_cast<const uint8_t*>(&Offset));
+        memcpy(&Offset, &Way, sizeof(Way));
+    };
+
+    memcpy(Data.m_Header.m_Magic, "EVMT", sizeof(Data.m_Header.m_Magic));
+    Data.m_Header.m_VersionMajor = 1;
+    Data.m_Header.m_CurvesPerLight = kCurves;
+    Data.m_Lights.m_Count = 1;
+    Point(Data.m_Header.m_Length, Data.m_Length);
+    Point(Data.m_Header.m_Lights, Data.m_Lights);
+    Point(Data.m_Lights.m_Curves, Data.m_Table);
+
+    for (uint32_t Index = 0; Index < kCurves; ++Index)
+    {
+        // No rotation; everything else is the number of its curve.
+        const float Value = Index >= 5 && Index < 8 ? 0.0f : static_cast<float>(Index);
+        Data.m_Curves[Index].m_Flags = EmtHeader::Curve::Constant;
+        memcpy(&Data.m_Curves[Index].m_Values, &Value, sizeof(Value));
+        Point(Data.m_Table[Index], Data.m_Curves[Index]);
+    }
+
+    const CEmtLightPlayer::Light Light = CEmtLightPlayer(capgras::ByteRange(&Data, sizeof(Data)), &Data.m_Header).GetLight(3.0f);
+    CHECK(Light.m_Color[0] == 1.0f && Light.m_Color[2] == 3.0f && Light.m_Range == 12.0f && Light.m_Intensity == 13.0f);
+    CHECK(Light.m_InnerAngle == 16.0f && Light.m_Softness == 15.0f);
+    CHECK(Light.m_Matrix.GetColumn(tp::K_MATH::kTranslationColumn).m_Y == 9.0f);
+
+    // Older files have no room for lights, and one that is cut off has none either.
+    Data.m_Header.m_CurvesPerLight = kCurves - 1;
+    CHECK(!CEmtLightPlayer(capgras::ByteRange(&Data, sizeof(Data)), &Data.m_Header).IsReady());
+    Data.m_Header.m_CurvesPerLight = kCurves;
+    CHECK(!CEmtLightPlayer(capgras::ByteRange(&Data, sizeof(Data) - 1), &Data.m_Header).IsReady());
+}
+
+/** @brief What a command about an actor says of the ball in which they dissolve. */
+static void TestDissolveLines(void)
+{
+    struct Source
+    {
+        EventCutModel m_Model = {};
+        EventCutModel::Dissolve m_Dissolve = {};
+        char m_Name[8] = "WHO010";
+    } Data;
+
+    const auto Point = [](auto& Offset, const auto& Target)
+    {
+        const auto Way = static_cast<int32_t>(reinterpret_cast<const uint8_t*>(&Target) - reinterpret_cast<const uint8_t*>(&Offset));
+        memcpy(&Offset, &Way, sizeof(Way));
+    };
+
+    Data.m_Model.m_Type = EventCutModel::kType;
+    Data.m_Model.m_DissolveCount = 1;
+    Data.m_Dissolve.m_Curve = 4;
+    Data.m_Dissolve.m_Center[1] = 230.0f;
+    Data.m_Dissolve.m_Look.m_FadeDistance = 25.6f;
+    Data.m_Dissolve.m_bIsAbsolute = 1;
+    Point(Data.m_Model.m_Model, Data.m_Name);
+    Point(Data.m_Model.m_Dissolves, Data.m_Dissolve);
+
+    EventBlock Block;
+    AddEventModel(Data.m_Model, Block);
+    CHECK(Block.m_Dissolves.size() == 1 && Block.m_Dissolves[0].m_Model == "who010" && Block.m_Dissolves[0].m_Curve == 4);
+    CHECK(Block.m_Dissolves[0].m_bIsAbsolute && Block.m_Dissolves[0].m_Ball.m_Center[1] == 230.0f);
+    CHECK(Block.m_Dissolves[0].m_Ball.m_Look.m_FadeDistance == 25.6f && Block.m_Dissolves[0].m_Ball.m_Look.m_Thresholds[0] == -1.0f);
 }
 
 /** @brief What brings the note and what skips, from a pad and from the keyboard. */
@@ -794,7 +854,8 @@ int main(void)
     TestLists();
     TestBlurLines();
     TestScreenEffects();
-    TestEventCurve();
+    TestLightPath();
+    TestDissolveLines();
     TestLights();
     TestSkipInput();
     TestPosition();

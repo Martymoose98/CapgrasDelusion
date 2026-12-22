@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "game/CActorModelBase.h"
+#include "game/EventCurves.h"
 #include "game/EventPast.h"
 #include "game/EventPaths.h"
 #include "game/EventSceneText.h"
@@ -62,8 +63,8 @@ public:
     /** @brief Whether a scene would find a model, its own or one that others have too. Ours, for who wants to know before. */
     static bool IsModelThere(const std::string& Folder, const std::string& Name);
 
-    /** @brief A command of the lists beside the text, which have to stay. The cuts are numbered from 1 on. */
-    void Add(const EventCutMaterial& Command, int32_t Cut) { m_Materials.push_back({ &Command, Cut }); }
+    /** @brief A command of the lists beside the text, which have to stay, as the curves do. The cuts are numbered from 1 on. */
+    void Add(const EventCutMaterial& Command, int32_t Cut, const EventCurves& Curves);
 
     /** @brief Finds them in the map or makes them, once their files are there; nobody sees those yet. As the scene starts. */
     void Create(const EventSceneText& Text);
@@ -76,16 +77,23 @@ public:
 
     /**
      * @brief They come and go with a cut, those of the first block with the scene. Parts of 0x14039C2E0 and 0x14039D030 (read).
-     * @param Cut from 1 on, or 0 for the first block
      */
-    void BeginBlock(const EventBlock& Block, int32_t Cut);
+    void BeginBlock(const EventBlock& Block);
     void EndBlock(const EventBlock& Block);
 
-    /**
-     * @brief What a block asks of them between two times; the first time what stands at its beginning, too.
-     * @param Now and Before in seconds since the block began
-     */
-    void Run(const EventBlock& Block, float Now, float Before, bool IsFirst);
+    /** @brief A moment of a block: what is due between two times, in seconds since it began. */
+    struct Moment
+    {
+        int32_t m_Cut = 0; // from 1 on, or 0 for the first block
+        float m_Now = 0.0f;
+        float m_Before = 0.0f;
+        bool m_bIsFirst = false;   // what stands at the beginning is due, too
+        float m_TimeInCut = 0.0f;  // +0x2718E0 of CEventMan: some things go by that in the first block as well
+        float m_ShaderTime = 0.0f; // the clock of all shaders
+    };
+
+    /** @brief What a block asks of them at a moment. */
+    void Run(const EventBlock& Block, const Moment& At);
 
     /**
      * @brief Everybody is as the cuts before one leave them, whatever has been: which parts of them are seen, what they do and where they
@@ -161,8 +169,11 @@ private:
     static void Show(CActorModelBase& Actor, const EventShow& Line);
     void CatchUpMotions(const EventSceneText& Text, int32_t Cut, const EventPast& Past);
     void CatchUpGuests(const EventSceneText& Text, int32_t Cut);
+    void CatchUpOpacity(const EventSceneText& Text, int32_t Cut) const;
 
-    void SetMaterials(const EventBlock& Block, int32_t Cut) const;
+    void SetMaterials(const EventBlock& Block, const Moment& At);
+    void RunShaders(const EventBlock& Block, const Moment& At) const;
+    void Dissolve(const EventBlock& Block, const Moment& At) const;
     void HandWeapon(const EventBlock& Block);
     void Place(Role& Part, float Now, float Seconds) const;
     void Play(Role& Part, const EventMotion& Line, float BlockLength);
@@ -170,7 +181,9 @@ private:
     struct MaterialEntry
     {
         const EventCutMaterial* m_pCommand = nullptr;
+        const EventMaterialCurves* m_pCurves = nullptr; // +0x88, null without
         int32_t m_Cut = 0;
+        bool m_bIsSet = false;
     };
 
     std::vector<MaterialEntry> m_Materials;

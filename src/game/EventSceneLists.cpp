@@ -86,6 +86,15 @@ void AddEventModel(const EventCutModel& Source, EventBlock& Block)
         Block.m_Shows.push_back({ Who, Parts.m_Number, Parts.m_bIsVisible != 0, static_cast<float>(Parts.m_StartFrame_maybe) });
     }
 
+    for (const EventCutModel::Dissolve& Entry : std::span(Source.m_Dissolves.Get(), static_cast<size_t>(Source.m_DissolveCount)))
+    {
+        EventDissolve& New = Block.m_Dissolves.emplace_back(EventDissolve{ Who });
+        New.m_Curve = Entry.m_Curve;
+        New.m_bIsAbsolute = Entry.m_bIsAbsolute != 0;
+        std::ranges::copy(Entry.m_Center, New.m_Ball.m_Center);
+        New.m_Ball.m_Look = Entry.m_Look;
+    }
+
     Block.m_Models.push_back(std::move(Model));
 }
 
