@@ -15,10 +15,15 @@ In C++: `src/game/TitleMenu.h` (the logic), `src/game/InputManager.h` (the input
 | The list `menu_list` with four buttons | `TitleMenuButtonListWidget` | vtable 0x140c07428 |
 | One button `menu_btn` | `TitleMenuButtonWidget` | vtable 0x140c073c0 |
 | The logos | `LogoBaseWidget` | vtable 0x140c07500 |
-| The black picture over everything | `CommonFadeWidget` (`ui/tanda/common/filter`) | vtable 0x140bbd210 |
+| The black picture between the 3D scene and the menu | `CommonFadeWidget` (`ui/tanda/common/filter`) | vtable 0x140bbd210 |
 | The 3D scene behind it (level, effects, camera) | `CTitleTask`, `snow::TitleBG` | vtable 0x140baafb8; not read further |
 
 `CTitleTask` has nothing to do with the menu: it loads the level "TITLE" and `effect/TITLE` (0x14042cbf0) and draws them (read).
+**A new player sees the menu on plain black.** The sequence puts the black picture up before anything else (`black`, at once), at the
+lowest place of the drawing order (0x1404eeb60). It is taken away (`black_close`) only when the system save has flag 8 or 32
+(0x1404ef6c0, read), which is also what makes `CTitleTask` choose one of its two scenes (0x14042ce60). That the flags are two of the
+endings, and that a lower order is further back, is inferred; the logos would not be visible otherwise.
+
 The step of the game that owns both (0x14070ae10) waits for the 3D scene, opens menu number 0 of the menu manager, which is the title
 sequence (0x140085ba0), and reads the choice from the context when the sequence has ended.
 
@@ -80,7 +85,7 @@ Each step waits for the transition of the step before it. The seconds count only
 
 `bg` starts with `in` (0x1404f3ab0), plays with force, and lies under all of them. Any button (section 3) sets the timer to 5 seconds,
 which ends the current logo a frame later. The last 1 second has its own timer and cannot be skipped. Then the language's layers of
-`title` are chosen, `title` opens, and the fade is taken away.
+`title` are chosen and `title` opens.
 
 ### 2.2 Press any button
 
@@ -88,7 +93,7 @@ which ends the current logo a frame later. The last 1 second has its own timer a
 
 - Any button of any pad, key of the keyboard or button of the mouse: one frame later button 2 plays `enter`, sound 120022
   (`gamestart`) is played, and state 3 follows. The pad that was used becomes the player's pad.
-- 30 seconds without: `title` closes, the fade goes to black, and a movie plays: `MOVIE_ATRACT_REPLICANT` first, then
+- 30 seconds without: `title` closes, the black picture comes back if it was away, and a movie plays: `MOVIE_ATRACT_REPLICANT` first, then
   `MOVIE_ATRACT_GESTALT`, taking turns. Any pad button or Escape ends it. Back in state 2, `title` opens again.
 
 State 3 loads the system save, or creates one with default settings when there is none; an error shows a message and leads back to
@@ -113,8 +118,8 @@ state 2. The main menu then comes in: `menu_list` closes, its texts change while
 Three buttons: Easy, Normal, Hard; the fourth is empty and disabled.
 
 - Normal and Hard: `enter`, `title` closes, result 0. The difficulty is the button's number (0, 1, 2), stored at 0x1411fdfa8.
-- Easy: `enter`, then a yes/no window (2270) that offers the automatic battle mode. No: `title` closes, the fade goes to black,
-  result 0. Yes: the options open on top, at the settings of that mode, and the game starts when they are closed.
+- Easy: `enter`, then a yes/no window (2270) that offers the automatic battle mode. No: `title` closes, the
+  black picture comes back, result 0. Yes: the options open on top, at the settings of that mode, and the game starts when they are closed.
 - Cancel: the main menu's texts at once, with *New Game* selected; sound 7; state 5.
 
 ## 3. Input
