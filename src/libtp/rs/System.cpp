@@ -59,7 +59,8 @@ bool System::CreatePasses(void)
     if (!m_bHasPasses && IsHere(m_ResidentShaders) && IsHere(m_Shaders) && IsHere(m_EffectShaders) && IsHere(m_Textures))
     {
         m_bHasPasses = m_LinearDepth.Initialize(*m_pDevice, *m_ResidentShaders) && m_GroupLighting.Initialize(*m_pDevice, *m_Shaders) &&
-                       m_Lighting.Initialize(*m_pDevice, m_Shaders) &&
+                       m_Lighting.Initialize(*m_pDevice, m_Shaders) && m_Shadow.Initialize(*m_pDevice) &&
+                       m_ShadowBlur.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
                        m_Effects.Initialize(*m_pDevice, *m_EffectShaders, *m_ResidentShaders) && m_Oetf.Initialize(*m_pDevice, m_Effects);
     }
 
@@ -111,7 +112,7 @@ bool System::CreateTargets(uint32_t Width, uint32_t Height)
     m_Height = Height;
 
     if (!m_LinearDepth.CreateTargets(*m_pDevice, Width, Height) || !m_GroupLighting.CreateTargets(*m_pDevice, Width, Height) ||
-        !m_PostProcess.CreateTargets(*m_pDevice, Width, Height))
+        !m_ShadowBlur.CreateTargets(*m_pDevice, Width, Height) || !m_PostProcess.CreateTargets(*m_pDevice, Width, Height))
     {
         return false;
     }
@@ -259,18 +260,45 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     Commands.EndRenderPass();
     m_LinearDepth.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, FrameSlot);
 
+    const bool HasSun = Lights.m_Sun.m_Intensity > 0.0f;
+    const rhi::RefPtr<rhi::ConstantBufferView> Resolution = m_pDevice->CreateConstantBufferView(*m_ResolutionConstants, FrameSlot);
+
+    if (HasSun)
+    {
+        const float HalfHeight = std::tan(Camera.m_VerticalFieldOfView / 2.0f);
+        const float Aspect = static_cast<float>(Width) / static_cast<float>(Height);
+        const ShadowCamera Seen = { Camera.m_View, HalfHeight * Aspect, HalfHeight, Camera.m_Far };
+        m_Shadow.Record(Commands, *m_pDevice, Meshes, *m_SceneViews[FrameSlot], Lights.m_Sun.m_Shadows, Seen, Lights.m_Sun.m_Direction,
+                        FrameSlot);
+
+        const PassShadowBlur::Inputs Sources = { m_SceneViews[FrameSlot], Resolution, m_LinearDepth.GetResult() };
+        m_ShadowBlur.Record(Commands, *m_pDevice, m_Shadow, Sources, Lights.m_Sun.m_ShadowBlur, FrameSlot);
+        Commands.BeginRenderPass(*m_NoTargets);
+        Commands.EndRenderPass();
+    }
+
     const rhi::RefPtr<rhi::TextureView> SkinTable = FindResidentTexture("preintegrated_skin_lut.rtex");
     const PassGroupLighting::Inputs Sources = { m_SceneViews[FrameSlot], m_GBufferViews, m_LinearDepth.GetResult(), SkinTable };
     m_GroupLighting.Record(Commands, *m_pDevice, Sources, Lights.m_Lamps, Lights.m_Ev, FrameSlot);
 
     PassLighting::Inputs Light;
     Light.m_Scene = m_SceneViews[FrameSlot];
-    Light.m_Resolution = m_pDevice->CreateConstantBufferView(*m_ResolutionConstants, FrameSlot);
+    Light.m_Resolution = Resolution;
     Light.m_Light = m_pDevice->CreateConstantBufferView(*m_LightConstants, FrameSlot);
     Light.m_GBuffer = m_GBufferViews;
     Light.m_LinearDepth = m_LinearDepth.GetResult();
     Light.m_SkinTable = SkinTable;
-    Light.m_bHasSun = Lights.m_Sun.m_Intensity > 0.0f;
+    Light.m_bHasSun = HasSun;
+
+    if (HasSun)
+    {
+        Light.m_Shadow = m_Shadow.GetConstants();
+        Light.m_ShadowMask = m_ShadowBlur.GetResult();
+    }
+
+    // The shadow maps have left their own viewport behind.
+    Commands.SetViewports({ &Viewport, 1 });
+    Commands.SetScissorRects({ &Scissor, 1 });
     m_Lighting.Record(Commands, *m_LightingLump, Light);
 
     Commands.BeginRenderPass(*m_NoTargets);

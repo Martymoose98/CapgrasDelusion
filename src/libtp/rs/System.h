@@ -14,6 +14,8 @@
 #include "libtp/rs/PassLinearDepthCompute.h"
 #include "libtp/rs/PassOETF.h"
 #include "libtp/rs/PassPostProcess.h"
+#include "libtp/rs/PassShadow.h"
+#include "libtp/rs/PassShadowBlur.h"
 #include "libtp/rs/SystemBuffers.h"
 
 namespace tp::rs
@@ -34,6 +36,8 @@ struct SunLight
     float m_Color[3] = { 1.0f, 1.0f, 1.0f }; // as a picture stores it
     float m_Intensity = 0.0f;                // lux; 0: there is none
     K_MATH::CVector m_Direction = { 0.0f, -1.0f, 0.0f }; // the way the light goes
+    SunShadowSettings m_Shadows;
+    PassShadowBlur::Settings m_ShadowBlur;
 };
 
 /** @brief What lights a scene, and how bright a picture is made of it. */
@@ -46,8 +50,9 @@ struct SceneLights
 
 /**
  * @brief The renderer of the scene. Class name from RTTI (tp::rs::System, a singleton with 39 passes; docs/renderer.md). Built so far: the
- * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute, PassGroupLighting and PassLighting: the lamps and the sun,
- * but not the light of the sky, and no shadows; then PassPostProcess with the display map alone, and PassOETF.
+ * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute, PassShadow, PassShadowBlur,
+ * PassGroupLighting and PassLighting: the lamps and the sun with its shadows, but not the light of the sky; then PassPostProcess with the
+ * display map alone, and PassOETF.
  */
 class System
 {
@@ -101,6 +106,8 @@ private:
     fnd::SharedHandle<res::ResourcePack> m_Textures;        // system/graphic/libtp/resident_texture
     bool m_bHasPasses = false;
     PassLinearDepthCompute m_LinearDepth;
+    PassShadow m_Shadow;
+    PassShadowBlur m_ShadowBlur;
     PassGroupLighting m_GroupLighting;
     PassLighting m_Lighting;
     gx::PfxSystem m_Effects; // slot 7

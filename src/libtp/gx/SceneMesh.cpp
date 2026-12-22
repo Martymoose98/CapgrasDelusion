@@ -90,6 +90,15 @@ static rhi::RefPtr<rhi::BufferView> CreateElements(rhi::Device& Device, const st
 
 bool SceneMesh::CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix> Worlds)
 {
+    const tpGxMeshHead& Head = GetHead();
+    const K_MATH::BoundingBox Box = { { Head.m_BoxMin[0], Head.m_BoxMin[1], Head.m_BoxMin[2] },
+                                      { Head.m_BoxMax[0], Head.m_BoxMax[1], Head.m_BoxMax[2] } };
+
+    for (const K_MATH::CMatrix& World : Worlds)
+    {
+        m_WorldBox.Add(K_MATH::MakeBox(Box.GetCorners(), World));
+    }
+
     m_InstanceCount = static_cast<uint32_t>(Worlds.size());
 
     if (!m_bIsInstanced)
@@ -309,6 +318,7 @@ void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context)
         rhi::DescriptorSet& Set = *Material->m_Descriptors[Context.m_FrameSlot];
         Set.SetConstants("SystemCbScene", Hold(Context.m_pScene));
         Set.SetConstants("SystemCbLightProbe", Hold(Context.m_pLightProbe));
+        Set.SetConstants("SystemCbShadowGenerate", Hold(Context.m_pShadow));
 
         Commands.SetPipelineState(*Pipeline.m_State);
         Commands.SetDescriptorSet(Set);

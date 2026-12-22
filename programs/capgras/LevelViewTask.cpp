@@ -108,38 +108,12 @@ bool LevelViewTask::Prepare(void)
     return m_Renderer.Initialize(Device);
 }
 
-/** @brief The corners of everything, to begin in the middle of it. */
-struct Bounds
-{
-    tp::K_MATH::CVector m_Min = { 1e9f, 1e9f, 1e9f };
-    tp::K_MATH::CVector m_Max = { -1e9f, -1e9f, -1e9f };
-
-    void Add(const tp::K_MATH::CVector& Point) noexcept
-    {
-        m_Min = { std::min(m_Min.m_X, Point.m_X), std::min(m_Min.m_Y, Point.m_Y), std::min(m_Min.m_Z, Point.m_Z) };
-        m_Max = { std::max(m_Max.m_X, Point.m_X), std::max(m_Max.m_Y, Point.m_Y), std::max(m_Max.m_Z, Point.m_Z) };
-    }
-
-    void Add(const tp::gx::tpGxMeshHead& Mesh, const tp::K_MATH::CMatrix& World) noexcept
-    {
-        for (uint32_t Corner = 0; Corner < 8; ++Corner)
-        {
-            const float X = (Corner & 1) != 0 ? Mesh.m_BoxMax[0] : Mesh.m_BoxMin[0];
-            const float Y = (Corner & 2) != 0 ? Mesh.m_BoxMax[1] : Mesh.m_BoxMin[1];
-            const float Z = (Corner & 4) != 0 ? Mesh.m_BoxMax[2] : Mesh.m_BoxMin[2];
-            const auto Row = [&World, X, Y, Z](int Index)
-            { return World.m_Rows[Index][0] * X + World.m_Rows[Index][1] * Y + World.m_Rows[Index][2] * Z + World.m_Rows[Index][3]; };
-            Add({ Row(0), Row(1), Row(2) });
-        }
-    }
-};
-
 void LevelViewTask::CollectMeshes(void)
 {
     tp::rhi::Device& Device = GxRenderSystem::GetInstance().GetDevice();
     const BgManager& Background = BgManager::GetInstance();
     std::vector<size_t> PartCounts(static_cast<size_t>(tp::rs::MaterialPass::Count));
-    Bounds Whole;
+    tp::K_MATH::BoundingBox Whole; // to begin in the middle of it
 
     const auto Add = [&](const tp::res::ResourcePack& Pack, std::span<const tp::K_MATH::CMatrix> Worlds, bool bIsInstanced)
     {
@@ -156,11 +130,7 @@ void LevelViewTask::CollectMeshes(void)
             PartCounts[Pass] += Mesh->GetPartCount(Pass);
         }
 
-        for (const tp::K_MATH::CMatrix& World : Worlds)
-        {
-            Whole.Add(Mesh->GetHead(), World);
-        }
-
+        Whole.Add(Mesh->GetWorldBox());
         m_Meshes.push_back(std::move(Mesh));
     };
 
