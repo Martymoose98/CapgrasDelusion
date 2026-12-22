@@ -614,24 +614,22 @@ float ActorActionBody::UpdateRise(float Seconds) noexcept
     return m_RiseSpeed * Seconds;
 }
 
-/** @brief Near its goal it turns by a part of what is left, so many times a second. Inlined in 0x14066E0A0 (read). */
-static float ApproachAngle(float From, float To, float Part, int32_t Steps) noexcept
+/**
+ * @brief Near its goal it turns by a part of what is left, sixty times a second. Inlined in 0x14066E0A0 (read).
+ *
+ * Differs from retail on purpose: there it is as many steps as the frame has whole sixtieths. Retail's frames have at least one; ours can be
+ * shorter, and with no step at all the turn would stop before its goal. So all of them are one, and a part of a step counts as well.
+ */
+static float ApproachAngle(float From, float To, float Part, float Steps) noexcept
 {
-    float Angle = From;
+    float Left = To - From;
 
-    for (int32_t Step = 0; Step < Steps; ++Step)
+    if (std::fabs(Left) >= kPi)
     {
-        float Left = To - Angle;
-
-        if (std::fabs(Left) >= kPi)
-        {
-            Left += Left <= 0.0f ? kTurn : -kTurn;
-        }
-
-        Angle = WrapByRemainder(Left * Part + Angle);
+        Left += Left <= 0.0f ? kTurn : -kTurn;
     }
 
-    return Angle;
+    return WrapByRemainder(Left * (1.0f - std::pow(1.0f - Part, Steps)) + From);
 }
 
 float ActorActionBody::UpdateTurn(float Seconds) noexcept
@@ -706,7 +704,7 @@ float ActorActionBody::UpdateTurn(float Seconds) noexcept
     if (Step * kStepsToGoal >= std::fabs(ToGo))
     {
         const float Distance = ToGo == 0.0f ? 0.0f : std::clamp(std::fabs(ToGo) / (Step * kNearestSteps), 0.0f, 1.0f);
-        Goal = ApproachAngle(Yaw, Goal, Distance * kFastPart + kSlowPart, static_cast<int32_t>(Seconds * kFramesPerSecond));
+        Goal = ApproachAngle(Yaw, Goal, Distance * kFastPart + kSlowPart, Seconds * kFramesPerSecond);
     }
 
     m_AngleToGo = m_BodyTurn == BodyTurn::ByMovement ? ToGo : 0.0f;

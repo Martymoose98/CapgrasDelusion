@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <numbers>
 #include <span>
 #include <vector>
 
@@ -1457,6 +1458,66 @@ static void TestGuardWalk(void)
     CHECK(Speed.GetRate() == 1.0f);
 }
 
+/** @brief The player turns to where the stick points, all the way, however many pictures a second there are. */
+static void TestTurnAtAnyFrameRate(void)
+{
+    static constexpr float kQuarterTurn = std::numbers::pi_v<float> / 2.0f;
+    static constexpr float kNearlyThere = 0.01f; // radians
+    static constexpr float kSeconds = 2.0f;
+    static constexpr float kFrameRates[] = { 30.0f, 60.0f, 144.0f, 240.0f };
+
+    ActionFile Lists;
+    Lists.Add("run_f", { ActionFile::Make(snow::command::WaitForever::kType) });
+    const std::vector<uint8_t> Bytes = Lists.Write();
+    const auto Actions = LoadActions(Bytes);
+
+    snow::RunnerSpec Runner = {};
+    Runner.m_WaistHeight = 0.7f;
+    Runner.m_Radius = 0.3f;
+    Runner.m_Gravity = 1.0f;
+    Runner.m_Walk.m_StickLength = 0.1f;
+    Runner.m_Run.m_StickLength = Runner.m_Dash.m_StickLength = 0.5f;
+
+    Runner.m_Walk.m_TurnSpeed = Runner.m_Run.m_TurnSpeed = Runner.m_Dash.m_TurnSpeed = 10.0f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeSquare());
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+
+    for (const float FrameRate : kFrameRates)
+    {
+        snow::ActorPlayable Player;
+        Player.SetRunnerSpec(Runner);
+        Player.AddActions(*Actions);
+        Player.PlaceAt({}, true);
+
+        PlayerInput Input;
+        Input.m_Move = { 1.0f, 0.0f };
+        const float FrameSeconds = 1.0f / FrameRate;
+
+        for (int32_t Frame = 0; Frame < static_cast<int32_t>(kSeconds * FrameRate); ++Frame)
+        {
+            Player.SetInput(Input, FrameSeconds);
+            Player.PrepareExecute(FrameSeconds);
+            Player.Execute(FrameSeconds);
+            Player.UpdateModel(FrameSeconds);
+            Player.LastUpdate(FrameSeconds);
+        }
+
+        const float Missing = std::fabs(std::fabs(Player.GetYaw()) - kQuarterTurn);
+
+        if (Missing >= kNearlyThere)
+        {
+            printf("at %.0f pictures a second the turn stops %.3f radians short\n", FrameRate, Missing);
+        }
+
+        CHECK(Missing < kNearlyThere);
+    }
+
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
 int main(void)
 {
     TestFormula();
@@ -1480,6 +1541,7 @@ int main(void)
     TestLadder();
     TestDoor();
     TestGuardWalk();
+    TestTurnAtAnyFrameRate();
 
     printf("combat_tests: %d failures\n", s_Failures);
 

@@ -534,18 +534,18 @@ void CSnowCamera::Turning::TurnByStick(float Stick, float Step, float Rate, floa
         const bool TurnsBack = (Now < 0.0f || Step <= 0.0f) && (Now > 0.0f || Step >= 0.0f);
         const float Share = std::clamp((TurnsBack ? m_pParam->m_TurnBackRate : m_Rate.Get()) * Rate, 0.0f, 1.0f);
         m_bTurns = true;
-        m_LetGoFrames = 0;
+        m_LetGoFrames = 0.0f;
         m_Step.Start(Now, Step * m_Factor, LerpOption::ByRate(Share));
     }
-    else if (m_bTurns && m_LetGoFrames < m_pParam->m_Unhurried)
+    else if (m_bTurns && m_LetGoFrames < static_cast<float>(m_pParam->m_Unhurried))
     {
-        ++m_LetGoFrames;
+        m_LetGoFrames += Seconds * kFramesPerSecond;
     }
     else
     {
         m_Step.Start(Now, 0.0f, LerpOption::ByRate(std::clamp(m_LetGoRate.Get() * Rate, 0.0f, 1.0f)));
         m_bTurns = false;
-        m_LetGoFrames = 0;
+        m_LetGoFrames = 0.0f;
     }
 
     m_Step.Update(Seconds);
@@ -595,7 +595,7 @@ void CSnowCamera::Turning::TurnByMouse(float Counts, float Speed, float Most, co
         m_bTurns = true;
     }
 
-    m_LetGoFrames = 0;
+    m_LetGoFrames = 0.0f;
     m_Step.Update(Seconds);
 }
 

@@ -303,7 +303,7 @@ private:
         lerp_parameter_rad m_Step = { 0.0f, 0.1f, 1e-4f, 1e-4f };
         lerp_parameter<float> m_Rate = { 0.0f, 0.1f, 1e-3f, 1e-3f };      // +0x140
         lerp_parameter<float> m_LetGoRate = { 0.0f, 0.1f, 1e-3f, 1e-3f }; // +0x1E0
-        int32_t m_LetGoFrames = 0;                                        // +0x280
+        float m_LetGoFrames = 0.0f;                                       // +0x280, whole ones in retail
         bool m_bTurns = false;                                            // +0x284
         lerp_parameter<float> m_Counts = { 0.0f, 0.1f, 1e-3f, 1e-3f };    // +0x288
         float m_Factor = 1.0f;                                            // +0x328, less near the last angle
