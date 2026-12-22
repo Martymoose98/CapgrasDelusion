@@ -8,7 +8,7 @@
 #include "game/BgManager.h"
 #include "game/CCamera.h"
 #include "game/CTitleTask.h"
-#include "game/LightManager.h"
+#include "game/CLightMan.h"
 
 /** @brief A mesh to draw: which one, where, and whether at all. */
 struct MeshInstance

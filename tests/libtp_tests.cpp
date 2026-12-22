@@ -25,9 +25,11 @@
 #include "game/CHandleMan.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
+#include "game/EnvironmentAreas.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
+#include "game/LevelWorkID.h"
 #include "game/TextTable.h"
 #include "game/TitleMenu.h"
 #include "libtp/effect_lib/EmtPlayer.h"
@@ -2008,7 +2010,7 @@ static void TestLevel(void)
     if (Level != nullptr)
     {
         const LevelRecord* Record = Level->m_Layers.Get()->m_Groups.Get()->m_Records.Get()->Get();
-        CHECK(Level->m_Layers.Get()->m_Id == 12 && Level->m_Layers.Get()->m_Groups.Get()->m_Id == 6);
+        CHECK(Level->m_Layers.Get()->m_Id == xp::LevelWorkID::Lighting && Level->m_Layers.Get()->m_Groups.Get()->m_Id == 6);
         CHECK(Record->m_Type == LevelRecordType::PointLight);
         CHECK(static_cast<const LevelPointLight*>(Record)->m_Intensity == 2.0f);
     }
@@ -3330,6 +3332,53 @@ static void TestKpk(void)
     CHECK(!Kpk::IsKpk(File) && Kpk(File).GetCount() == 0);
 }
 
+static void TestLevelRecords(void)
+{
+    // The names by which scripts call the layers.
+    CHECK(xp::FindLevelWorkID("Efect1") == xp::LevelWorkID::Efect1 && xp::FindLevelWorkID("Sound2") == xp::LevelWorkID::Sound2);
+    CHECK(xp::FindLevelWorkID("Effect") == xp::LevelWorkID::Max && xp::GetName(xp::LevelWorkID::Max) == nullptr);
+    CHECK(strcmp(xp::GetName(xp::LevelWorkID::ObjDisable), "ObjDisable") == 0);
+
+    BgManager Background;
+    CHECK(Background.AddProhibitedLayer(xp::LevelWorkID::Event) && !Background.AddProhibitedLayer(xp::LevelWorkID::Event));
+    CHECK(Background.IsProhibitedLayer(xp::LevelWorkID::Event) && !Background.IsProhibitedLayer(xp::LevelWorkID::Enemy));
+    Background.ClearProhibitedLayers();
+    CHECK(!Background.IsProhibitedLayer(xp::LevelWorkID::Event));
+
+    // A mesh that goes away between 3 and 1 metres from the camera, whose middle is a metre above its place.
+    BgManager::StaticMesh Mesh;
+    Mesh.m_CameraFade = { 1.0f, 3.0f, 1.0f, 5.0f };
+    CHECK(Mesh.GetCameraFade({ 0.0f, 1.0f, 0.0f }) == 1.0f);
+    Mesh.m_bCameraFade = true;
+    CHECK(Mesh.GetCameraFade({ 0.0f, 1.0f, 0.5f }) == 0.0f && Mesh.GetCameraFade({ 2.0f, 1.0f, 0.0f }) == 0.5f);
+    CHECK(Mesh.GetCameraFade({ 0.0f, 1.0f, 4.0f }) == 1.0f && Mesh.GetCameraFade({ 0.0f, 6.5f, 0.0f }) == 1.0f);
+}
+
+static void TestEnvironmentAreas(void)
+{
+    constexpr float kHalfPi = std::numbers::pi_v<float> / 2.0f;
+
+    // Long in x, and turned so that it is long in z.
+    EnvironmentAreas Areas;
+    Areas.Add({ { 10.0f, 0.0f, 0.0f }, {}, { 100.0f, 100.0f, 100.0f }, EnvironmentAreas::kMapPattern, 1.0f });
+    Areas.Add({ { 10.0f, 0.0f, 0.0f }, { 0.0f, kHalfPi, 0.0f }, { 4.0f, 1.0f, 1.0f }, 2, 1.0f });
+    Areas.Add({ { 10.0f, 0.0f, 0.0f }, {}, { 2.0f, 2.0f, 2.0f }, 3, 1.0f });
+
+    const auto GetPattern = [&Areas](const tp::K_MATH::CVector& Point)
+    {
+        const EnvironmentArea* Area = Areas.Find(Point);
+        return Area != nullptr ? Area->m_Pattern : EnvironmentAreas::kMapPattern;
+    };
+
+    CHECK(GetPattern({ 10.0f, 0.0f, 3.5f }) == 2 && GetPattern({ 10.0f, 0.0f, 0.5f }) == 2);
+    CHECK(GetPattern({ 11.5f, 0.0f, 0.0f }) == 3 && GetPattern({ 13.5f, 0.0f, 0.0f }) == EnvironmentAreas::kMapPattern);
+
+    // About y first, then x: the long side ends up in y. The other way round it would lie in z.
+    Areas.Clear();
+    Areas.Add({ {}, { kHalfPi, kHalfPi, 0.0f }, { 4.0f, 1.0f, 1.0f }, 1, 1.0f });
+    CHECK(GetPattern({ 0.0f, 3.5f, 0.0f }) == 1 && GetPattern({ 0.0f, 0.0f, 3.5f }) == EnvironmentAreas::kMapPattern);
+}
+
 int main(void)
 {
     TestHash();
@@ -3381,6 +3430,8 @@ int main(void)
     TestFont();
     TestZstdVersion();
     TestKpk();
+    TestLevelRecords();
+    TestEnvironmentAreas();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 

@@ -2,17 +2,47 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
+#include <numbers>
 
+#include "capgras/ByteRange.h"
 #include "capgras/Log.h"
-#include "game/LightManager.h"
+#include "game/AssetManager.h"
+#include "game/CLightMan.h"
+#include "game/EnvironmentAreas.h"
 #include "libtp/fnd/Text.h"
-#include "libtp/fwk/ResourceManager.h"
+#include "libtp/xon/ResXon.h"
 
 using tp::fnd::TextFormat;
-using tp::fwk::ResourceManager;
 using tp::K_MATH::CVector;
 using tp::res::ResourcePack;
+
+static constexpr float kDegreeToRadian = std::numbers::pi_v<float> / 180.0f;
+static constexpr const char* kMeshParamPack = "param/common/mesh_asset_param";
+static constexpr const char* kMeshParamFile = "msh_asset_param.bxon";
+
+/**
+ * @brief The meshes of the levels that are drawn as one of many, sorted by hash. The type name and id are the file's. 0x14061B870 (read)
+ * looks a mesh up in a table of this shape; that it is this file is inferred.
+ */
+struct AppMeshAssetParamData
+{
+    static constexpr uint32_t kTypeId = 0xC37BE7AE;
+
+    struct Entry
+    {
+        tp::xon::hash_utf8_ptr m_PackName;
+        uint8_t m_Unknown08;
+        uint8_t m_Filler[3];
+        uint32_t m_Unknown0C[2];
+    };
+
+    uint32_t m_Count;
+    tp::fnd::RelPtr<Entry> m_Entries;
+};
+
+static_assert(sizeof(AppMeshAssetParamData::Entry) == 20);
 
 static constexpr CVector kSpotLightForward = { 0.0f, -1.0f, 0.0f }; // 0x140663290
 static constexpr int32_t kPartGroupLength = 32;                     // the size of the three texts in 0x1406DC950
@@ -45,6 +75,27 @@ PartVisibility BgManager::StaticMesh::GetPart(const char* PartName) const
     return Part;
 }
 
+float BgManager::StaticMesh::GetCameraFade(const CVector& Camera) const noexcept
+{
+    const CVector Offset = m_Position + CVector{ 0.0f, m_CameraFade.m_OffsetY, 0.0f } - Camera;
+
+    if (!m_bCameraFade || fabsf(Offset.m_Y) > m_CameraFade.m_HalfHeight)
+    {
+        return 1.0f;
+    }
+
+    const float Distance = sqrtf(Offset.m_X * Offset.m_X + Offset.m_Y * Offset.m_Y + Offset.m_Z * Offset.m_Z);
+
+    if (Distance > m_CameraFade.m_Far)
+    {
+        return 1.0f;
+    }
+
+    const float Range = m_CameraFade.m_Far - m_CameraFade.m_Near;
+
+    return Distance < m_CameraFade.m_Near || Range == 0.0f ? 0.0f : (Distance - m_CameraFade.m_Near) / Range;
+}
+
 BgManager& BgManager::GetInstance(void)
 {
     static BgManager s_Instance;
@@ -57,7 +108,26 @@ void BgManager::Load(const char* Level)
     std::string Name = TextFormat<64>("snow/bg/%s", Level).Get();
     std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
 
-    m_Level = ResourceManager::GetInstance().Load(Name.c_str());
+    AssetManager& Assets = AssetManager::GetInstance();
+    m_MeshParam = Assets.Load(AssetManager::Owner::Always, kMeshParamPack);
+    m_Level = Assets.Load(AssetManager::Owner::Level, Name.c_str());
+}
+
+bool BgManager::AddProhibitedLayer(xp::LevelWorkID Layer)
+{
+    if (IsProhibitedLayer(Layer))
+    {
+        return false;
+    }
+
+    m_ProhibitedLayers.push_back(Layer);
+
+    return true;
+}
+
+bool BgManager::IsProhibitedLayer(xp::LevelWorkID Layer) const noexcept
+{
+    return std::find(m_ProhibitedLayers.begin(), m_ProhibitedLayers.end(), Layer) != m_ProhibitedLayers.end();
 }
 
 static bool HasPackFailed(const tp::fnd::SharedHandle<ResourcePack>& Pack) noexcept
@@ -69,7 +139,10 @@ bool BgManager::HasFailed(void) const noexcept
 {
     const auto HasMeshFailed = [](const std::unique_ptr<StaticMesh>& Mesh) { return HasPackFailed(Mesh->m_Pack); };
 
-    return HasPackFailed(m_Level) || std::any_of(m_StaticMeshes.begin(), m_StaticMeshes.end(), HasMeshFailed);
+    const auto HasInstancedFailed = [](const auto& Entry) { return HasPackFailed(Entry.second.m_Pack); };
+
+    return HasPackFailed(m_Level) || std::any_of(m_StaticMeshes.begin(), m_StaticMeshes.end(), HasMeshFailed) ||
+           std::any_of(m_InstancedMeshes.begin(), m_InstancedMeshes.end(), HasInstancedFailed);
 }
 
 /** @brief The first level of a pack or of the packs it imports. Retail asks for it by its class (0x1407B40B0, read). */
@@ -96,28 +169,30 @@ static const ResLevel* FindLevel(const ResourcePack& Pack)
     return nullptr;
 }
 
-void BgManager::CreateFromLevel(void)
+const LevelData* BgManager::GetLevel(void) const noexcept
 {
     const ResLevel* Resource = m_Level ? FindLevel(*m_Level) : nullptr;
-    const LevelData* Level = Resource != nullptr ? Resource->GetLevel() : nullptr;
+
+    return Resource != nullptr ? Resource->GetLevel() : nullptr;
+}
+
+void BgManager::CreateFromLevel(void)
+{
+    const LevelData* Level = GetLevel();
 
     if (Level == nullptr)
     {
         return;
     }
 
-    capgras::NotBuilt(0x1400F2810, "the layers of a level that BgManager refuses");
-
-    for (const LevelData::Layer& Layer : std::span(Level->m_Layers.Get(), Level->m_LayerCount))
-    {
-        for (const LevelData::Group& Group : std::span(Layer.m_Groups.Get(), Layer.m_GroupCount))
+    Level->ForEachRecord(
+        [this](const LevelData::Layer& Layer, const LevelData::Group& Group, const LevelRecord& Record)
         {
-            for (const auto& Record : std::span(Group.m_Records.Get(), Group.m_RecordCount))
+            if (!IsProhibitedLayer(Layer.m_Id))
             {
-                AddRecord(Group.m_Id, *Record.Get());
+                AddRecord(Group.m_Id, Record);
             }
-        }
-    }
+        });
 }
 
 void BgManager::AddRecord(uint8_t Group, const LevelRecord& Record)
@@ -125,10 +200,130 @@ void BgManager::AddRecord(uint8_t Group, const LevelRecord& Record)
     switch (Record.m_Type)
     {
     case LevelRecordType::StaticMesh:
-        AddStaticMesh(static_cast<const LevelStaticMesh&>(Record));
+    {
+        const auto& Source = static_cast<const LevelStaticMesh&>(Record);
+
+        if (CanBeInstanced(Source))
+        {
+            AddInstance(Source);
+        }
+        else
+        {
+            AddStaticMesh(Source);
+        }
+
+        break;
+    }
+
+    case LevelRecordType::RectangleLight:
+    case LevelRecordType::PointLight:
+    case LevelRecordType::SpotLight:
+        AddLight(Group, Record);
         break;
 
-    case LevelRecordType::PointLight:
+    case LevelRecordType::ClipBoxes:
+        m_ClipBoxes.push_back(&static_cast<const LevelClipBoxes&>(Record));
+        break;
+
+    case LevelRecordType::LocalSkyLight:
+    {
+        // 0x1400EF050 (read)
+        const auto& Source = static_cast<const LevelLocalSkyLight&>(Record);
+        m_LocalSkyLights.push_back({ AssetManager::GetInstance().Load(AssetManager::Owner::Level, GetRecordName(Record)), &Source });
+
+        break;
+    }
+
+    case LevelRecordType::Gimmick:
+    {
+        // 0x1400F2F00 (read)
+        const auto& Source = static_cast<const LevelGimmick&>(Record);
+        const char* Name = GetRecordName(Record);
+        m_Gimmicks.push_back({ Name != nullptr ? Name : "", Source.m_Position, Source.m_Angles, Source.m_Scale });
+
+        break;
+    }
+
+    case LevelRecordType::EmtGimmick:
+    {
+        // 0x1400F33D0 (read)
+        const auto& Source = static_cast<const LevelEmtGimmick&>(Record);
+        const char* Name = GetRecordName(Record);
+        const char* Slash = Name != nullptr ? strrchr(Name, '/') : nullptr;
+
+        if (Source.m_Number >= 0 && Source.m_Kind == LevelEmtGimmick::kPlayed)
+        {
+            m_EmtGimmicks.push_back({ Slash != nullptr ? Slash + 1 : Name, Source.m_Number, Source.m_Id });
+        }
+
+        break;
+    }
+
+    case LevelRecordType::LadderEnd:
+    {
+        // 0x1400EEFD0 (read)
+        const auto& Source = static_cast<const LevelLadderEnd&>(Record);
+        m_LadderEnds.push_back({ Source.m_Ladder, Source.m_Position, Source.m_Angles });
+
+        break;
+    }
+
+    case LevelRecordType::EnvironmentArea:
+    {
+        // 0x1406627F0 (read)
+        const auto& Source = static_cast<const LevelEnvironmentArea&>(Record);
+        EnvironmentAreas::GetInstance().Add(
+            { Source.m_Position, Source.m_Angles * kDegreeToRadian, Source.m_HalfSize, Source.m_Pattern, Source.m_BlendSeconds_maybe });
+
+        break;
+    }
+
+    case LevelRecordType::Effect:
+        capgras::NotBuilt(0x140356C30, "SnowEffectMan, which keeps the effects of a level");
+        break;
+
+    case LevelRecordType::Sound:
+        capgras::NotBuilt(0x1403C90A0, "CAudioMan's list of the sounds that come from places in a level");
+        break;
+
+    case LevelRecordType::EventBox:
+    case LevelRecordType::EventCylinder:
+        capgras::NotBuilt(0x140411E10, "the places in a level that the scripts watch");
+        break;
+
+    case LevelRecordType::Character:
+    case LevelRecordType::Object:
+        capgras::NotBuilt(0x14041BCA0, "CScriptMan's list of the places for characters and objects");
+        break;
+
+    case LevelRecordType::ActorPointLight:
+    case LevelRecordType::ActorSpotLight:
+        capgras::NotBuilt(0x1401495E0, "ActorMan::Create for a level's lights that are actors");
+        break;
+
+    default:
+        break; // retail has a function that does nothing for every other number, the gray boxes' among them
+    }
+}
+
+void BgManager::AddLight(uint8_t Group, const LevelRecord& Record)
+{
+    CLightMan& Lights = CLightMan::GetInstance();
+
+    if (Record.m_Type == LevelRecordType::RectangleLight)
+    {
+        const auto& Source = static_cast<const LevelRectangleLight&>(Record);
+        RectangleLight Light;
+        Light.m_Position = Source.m_Position;
+        Light.m_Rotation = Source.m_Rotation;
+        std::copy(std::begin(Source.m_Color), std::end(Source.m_Color), Light.m_Color);
+        Light.m_Intensity = Source.m_Intensity;
+        Light.m_Width = Source.m_Width;
+        Light.m_Height = Source.m_Height;
+        Light.m_Group = Group;
+        Lights.Add(Light);
+    }
+    else if (Record.m_Type == LevelRecordType::PointLight)
     {
         const auto& Source = static_cast<const LevelPointLight&>(Record);
         PointLight Light;
@@ -137,12 +332,17 @@ void BgManager::AddRecord(uint8_t Group, const LevelRecord& Record)
         Light.m_Range = Source.m_Range;
         Light.m_Intensity = Source.m_Intensity;
         Light.m_Group = Group;
-        LightManager::GetInstance().Add(Light);
 
-        break;
+        if (Source.m_bOnlyBounced != 0)
+        {
+            Lights.AddBounced(Light);
+        }
+        else
+        {
+            Lights.Add(Light);
+        }
     }
-
-    case LevelRecordType::SpotLight:
+    else
     {
         const auto& Source = static_cast<const LevelSpotLight&>(Record);
         SpotLight Light;
@@ -154,26 +354,63 @@ void BgManager::AddRecord(uint8_t Group, const LevelRecord& Record)
         Light.m_InnerAngle = Source.m_InnerAngle;
         Light.m_OuterAngle = Source.m_OuterAngle;
         Light.m_Group = Group;
-        LightManager::GetInstance().Add(Light);
+        Lights.Add(Light);
+    }
+}
 
-        break;
+/** @brief The first test of 0x1400F30D0, with 0x14061B870 (read). */
+bool BgManager::CanBeInstanced(const LevelStaticMesh& Record) const noexcept
+{
+    const bool IsAlone = Record.m_Kind_maybe == LevelStaticMesh::kNeverInstanced || Record.m_bFades_maybe != 0 || Record.m_bCameraFade != 0;
+
+    if (IsAlone || !m_MeshParam || !m_MeshParam->IsReady())
+    {
+        return false;
     }
 
-    default:
-        capgras::NotBuilt(0x140661580, "a record of a level that is neither a mesh nor a point or spot light");
-        break;
+    const auto* File = dynamic_cast<const tp::xon::ResXon*>(m_MeshParam->Find(tp::fnd::HashTextPtr(kMeshParamFile)));
+    const auto* Table = File != nullptr ? File->GetPayload<AppMeshAssetParamData>() : nullptr;
+
+    if (Table == nullptr ||
+        !capgras::ByteRange(File->GetHeader().data(), File->GetHeader().size()).ContainsArray(Table->m_Entries.Get(), Table->m_Count))
+    {
+        return false;
+    }
+
+    const std::span<const AppMeshAssetParamData::Entry> Entries(Table->m_Entries.Get(), Table->m_Count);
+    const auto IsMesh = [&Record](const auto& Entry) { return Entry.m_PackName.m_Hash == Record.m_PackName.m_Hash; };
+
+    return std::any_of(Entries.begin(), Entries.end(), IsMesh);
+}
+
+void BgManager::AddInstance(const LevelStaticMesh& Record)
+{
+    InstancedMesh& Mesh = m_InstancedMeshes[Record.m_PackName.m_Hash];
+
+    if (!Mesh.m_Pack)
+    {
+        Mesh.m_Pack = AssetManager::GetInstance().Load(AssetManager::Owner::InstancedMesh, GetRecordName(Record));
+    }
+
+    if (Mesh.m_Instances.size() < InstancedMesh::kMaxInstances)
+    {
+        Mesh.m_Instances.push_back({ MakeTransform(Record.m_Position, Record.m_Rotation, Record.m_Scale), Record.m_Unknown66 });
     }
 }
 
 void BgManager::AddStaticMesh(const LevelStaticMesh& Record)
 {
     auto Mesh = std::make_unique<StaticMesh>();
-    Mesh->m_Pack = ResourceManager::GetInstance().Load(Record.m_PackName.Get());
+    Mesh->m_Pack = AssetManager::GetInstance().Load(AssetManager::Owner::Level, GetRecordName(Record));
     Mesh->m_Id = Record.m_Id;
     Mesh->m_Position = Record.m_Position;
     Mesh->m_Rotation = Record.m_Rotation;
     Mesh->m_Scale = Record.m_Scale;
     Mesh->m_World = MakeTransform(Record.m_Position, Record.m_Rotation, Record.m_Scale);
+    Mesh->m_Unknown66 = Record.m_Unknown66;
+    Mesh->m_bFades_maybe = Record.m_bFades_maybe != 0;
+    Mesh->m_bCameraFade = Record.m_bCameraFade != 0;
+    Mesh->m_CameraFade = Record.m_CameraFade;
 
     m_StaticMeshes.push_back(std::move(Mesh));
 }
@@ -182,7 +419,40 @@ bool BgManager::AreMeshesReady(void) const noexcept
 {
     const auto IsReady = [](const std::unique_ptr<StaticMesh>& Mesh) { return Mesh->m_Pack->IsReady(); };
 
-    return std::all_of(m_StaticMeshes.begin(), m_StaticMeshes.end(), IsReady);
+    return std::all_of(m_StaticMeshes.begin(), m_StaticMeshes.end(), IsReady) && !IsLoading();
+}
+
+bool BgManager::IsLoading(void) const noexcept
+{
+    const auto IsMeshLoading = [](const std::unique_ptr<StaticMesh>& Mesh) { return Mesh->m_Pack->IsLoading(); };
+    const auto IsInstancedLoading = [](const auto& Entry) { return Entry.second.m_Pack->IsLoading(); };
+    const auto IsSkyLightLoading = [](const LocalSkylightData& SkyLight) { return SkyLight.m_Pack->IsLoading(); };
+
+    return (m_Level && m_Level->IsLoading()) || std::any_of(m_StaticMeshes.begin(), m_StaticMeshes.end(), IsMeshLoading) ||
+           std::any_of(m_InstancedMeshes.begin(), m_InstancedMeshes.end(), IsInstancedLoading) ||
+           std::any_of(m_LocalSkyLights.begin(), m_LocalSkyLights.end(), IsSkyLightLoading);
+}
+
+std::vector<BgManager::Ladder> BgManager::MakeLadders(void) const
+{
+    std::vector<LadderEnd> Ends = m_LadderEnds;
+    const auto IsBefore = [](const LadderEnd& Left, const LadderEnd& Right) { return Left.m_Number > Right.m_Number; };
+    std::stable_sort(Ends.begin(), Ends.end(), IsBefore);
+
+    std::vector<Ladder> Ladders;
+
+    for (size_t Index = 0; Index + 1 < Ends.size(); Index += 2)
+    {
+        const LadderEnd& First = Ends[Index];
+        const LadderEnd& Second = Ends[Index + 1];
+        const bool IsFirstLower = First.m_Position.m_Y <= Second.m_Position.m_Y;
+        const float Turn = First.m_Angles.m_Y * kDegreeToRadian;
+
+        Ladders.push_back({ IsFirstLower ? First.m_Position : Second.m_Position, IsFirstLower ? Second.m_Position : First.m_Position,
+                            { sinf(Turn), 0.0f, cosf(Turn) }, First.m_Number });
+    }
+
+    return Ladders;
 }
 
 void BgManager::SetPartGroupShown(uint32_t Group, bool Shows)
@@ -195,6 +465,14 @@ void BgManager::SetPartGroupShown(uint32_t Group, bool Shows)
 
 void BgManager::Unload(void) noexcept
 {
+    // These two point into the level.
+    m_ClipBoxes.clear();
+    m_EmtGimmicks.clear();
+
     m_StaticMeshes.clear();
+    m_InstancedMeshes.clear();
+    m_LocalSkyLights.clear();
+    m_Gimmicks.clear();
+    m_LadderEnds.clear();
     m_Level.Reset();
 }

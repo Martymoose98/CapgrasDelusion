@@ -243,17 +243,25 @@ target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 add_library(game STATIC
     src/game/ActorTask.cpp
     src/game/ActorTask.h
+    src/game/AssetManager.cpp
+    src/game/AssetManager.h
     src/game/BgManager.cpp
     src/game/BgManager.h
     src/game/ButtonSelectionController.cpp
     src/game/ButtonSelectionController.h
     src/game/CCamera.cpp
     src/game/CCamera.h
+    src/game/CGameTask.cpp
+    src/game/CGameTask.h
     src/game/CHandleMan.h
+    src/game/CLightMan.cpp
+    src/game/CLightMan.h
     src/game/CTask.cpp
     src/game/CTask.h
     src/game/CTitleTask.cpp
     src/game/CTitleTask.h
+    src/game/EnvironmentAreas.cpp
+    src/game/EnvironmentAreas.h
     src/game/GameApplication.cpp
     src/game/GameApplication.h
     src/game/GameSaveDataManager.cpp
@@ -262,8 +270,8 @@ add_library(game STATIC
     src/game/InfoWindow.h
     src/game/InputManager.cpp
     src/game/InputManager.h
-    src/game/LightManager.cpp
-    src/game/LightManager.h
+    src/game/LevelWorkID.cpp
+    src/game/LevelWorkID.h
     src/game/MenuInput.h
     src/game/ResKpk.h
     src/game/ResLevel.cpp
@@ -302,10 +310,12 @@ target_link_libraries(game PUBLIC libtp wwise d3dcompiler PRIVATE capgras_option
 add_executable(capgras_files
     programs/capgras_files/Game.cpp
     programs/capgras_files/Game.h
+    programs/capgras_files/Levels.cpp
+    programs/capgras_files/Levels.h
     programs/capgras_files/main.cpp
     programs/capgras_files/Verify.cpp
     programs/capgras_files/Verify.h)
-target_link_libraries(capgras_files PRIVATE libtp capgras_options)
+target_link_libraries(capgras_files PRIVATE game libtp capgras_options)
 
 # The game's icon is taken from the builder's own copy, at build time, and never from here. A program that has it in it is for the
 # builder alone.
@@ -335,6 +345,8 @@ add_executable(capgras WIN32
     programs/capgras/Capture.cpp
     programs/capgras/Capture.h
     programs/capgras/main.cpp
+    programs/capgras/MapLoadTask.cpp
+    programs/capgras/MapLoadTask.h
     programs/capgras/Options.cpp
     programs/capgras/Options.h
     programs/capgras/TextureViewTask.cpp

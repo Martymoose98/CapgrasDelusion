@@ -41,7 +41,7 @@ void TitleScene::Finalize(void)
     }
     else
     {
-        LightManager::GetInstance().Clear();
+        CLightMan::GetInstance().Clear();
         TitleBG::GetInstance().Release();
     }
 
@@ -108,7 +108,7 @@ void TitleScene::CollectScene(void)
         m_Meshes.push_back({ Mesh->m_Pack->GetName().GetText(), Mesh->m_World, IsShown, Mesh.get() });
     }
 
-    const LightManager& Lights = LightManager::GetInstance();
+    const CLightMan& Lights = CLightMan::GetInstance();
     const auto IsOn = [&Lights](const auto& Light) { return Lights.IsGroupOn(Light.m_Group); };
 
     m_Light = {};

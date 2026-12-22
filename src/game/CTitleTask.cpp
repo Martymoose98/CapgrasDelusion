@@ -3,7 +3,7 @@
 #include <numbers>
 
 #include "game/BgManager.h"
-#include "game/LightManager.h"
+#include "game/CLightMan.h"
 #include "game/TitleBG.h"
 
 using snow::TitleBG;
@@ -48,7 +48,7 @@ void CTitleTask::OnStart(int32_t)
 void CTitleTask::OnEnd(int32_t)
 {
     m_Effects.Finalize();
-    LightManager::GetInstance().Clear();
+    CLightMan::GetInstance().Clear();
     CameraManager::GetInstance().Remove(m_Camera);
     TitleBG::GetInstance().Release();
 }
@@ -56,7 +56,7 @@ void CTitleTask::OnEnd(int32_t)
 void CTitleTask::ShowScene(uint32_t PartGroup, uint32_t HiddenPartGroup, uint8_t LightGroup, uint8_t HiddenLightGroup)
 {
     BgManager& Background = BgManager::GetInstance();
-    LightManager& Lights = LightManager::GetInstance();
+    CLightMan& Lights = CLightMan::GetInstance();
 
     TitleBG::GetInstance().Show();
     Background.SetPartGroupShown(PartGroup, true);

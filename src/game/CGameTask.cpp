@@ -1,0 +1,123 @@
+#include "game/CGameTask.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "capgras/Log.h"
+#include "game/AssetManager.h"
+#include "game/BgManager.h"
+#include "game/CLightMan.h"
+#include "game/EnvironmentAreas.h"
+
+CGameTask& CGameTask::GetInstance(void)
+{
+    static CGameTask s_Instance;
+
+    return s_Instance;
+}
+
+void CGameTask::LoadMap(const char* Name)
+{
+    m_NextMapName = Name != nullptr ? Name : "";
+    m_NextMapName.resize(std::min(m_NextMapName.size(), kMaxNameLength));
+    m_bHasFailed = false;
+}
+
+void CGameTask::Update(float)
+{
+    BgManager& Background = BgManager::GetInstance();
+
+    switch (m_Step)
+    {
+    case Step::Start:
+        capgras::NotBuilt(0x140711270, "what the game loads once: captions, windows, the companions' models");
+        capgras::NotBuilt(0x14070EF30, "the start of the managers of actors, bullets, enemies and curves");
+        Background.ClearProhibitedLayers();
+        m_Step = Step::MapNamed;
+
+        [[fallthrough]];
+
+    case Step::MapNamed:
+        if (m_NextMapName.empty())
+        {
+            break;
+        }
+
+        // 0x140711660
+        m_MapName = std::exchange(m_NextMapName, {});
+        m_bIsEndRequested = false;
+        Background.Load(m_MapName.c_str());
+        capgras::NotBuilt(0x1400720C0, "AppSceneEnvironmentManager's part of loading a map: sky, clouds, the tables of the surroundings");
+        m_Step = Step::LevelLoaded;
+
+        break;
+
+    case Step::LevelLoaded:
+        if (Background.HasFailed())
+        {
+            capgras::Log("there is no map called %s", m_MapName.c_str());
+            m_bHasFailed = true;
+            ReleaseMap();
+        }
+        else if (Background.IsLevelReady())
+        {
+            // 0x140711460
+            capgras::NotBuilt(0x140362D60, "the surroundings of the map's stage, and 0x1406609A0, its wind");
+            Background.CreateFromLevel();
+
+            capgras::NotBuilt(0x1403F5130, "making scene nodes of CLightMan's lights");
+            capgras::NotBuilt(0x14041AEF0, "CScriptMan's part of loading a map: characters and objects");
+            capgras::NotBuilt(0x14070F8A0, "loading the player, the weapons and the map's effects");
+            m_Step = Step::MeshesLoaded;
+        }
+
+        break;
+
+    case Step::MeshesLoaded:
+        // Where retail waits for the meshes was not seen; it does without those that are not there.
+        if (!Background.IsLoading())
+        {
+            BeginMap();
+            m_Step = Step::MapLeft;
+        }
+
+        break;
+
+    case Step::MapLeft:
+        capgras::NotBuilt(0x14070D9B0, "CGameTask::Update: a frame of the game");
+
+        if (m_bIsEndRequested)
+        {
+            ReleaseMap();
+        }
+
+        break;
+
+    case Step::MapReleased:
+        m_Step = Step::MapNamed;
+        break;
+    }
+}
+
+/** @brief The parts of 0x14070F310 and 0x14070FDE0 (read) that have to do with the level. */
+void CGameTask::BeginMap(void)
+{
+    capgras::NotBuilt(0x1400F19B0, "putting the level's meshes into the scene, each with its part of Enlighten's light");
+    capgras::NotBuilt(0x1400F13D0, "making tp::gx::SceneLocalSkyLight of the level's local sky lights");
+    capgras::NotBuilt(0x14070F310, "cameras, player and characters at the start of a map");
+
+    CLightMan::GetInstance().SetAllGroupsOn();
+}
+
+/** @brief The part of 0x1407103A0 (read) that has to do with the level. */
+void CGameTask::ReleaseMap(void)
+{
+    CLightMan::GetInstance().Clear();
+    EnvironmentAreas::GetInstance().Clear();
+    BgManager::GetInstance().Unload();
+    AssetManager::GetInstance().ReleaseMap();
+
+    m_MapName.clear();
+    m_bIsEndRequested = false;
+    m_Step = Step::MapReleased;
+}

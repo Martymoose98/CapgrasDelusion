@@ -1,6 +1,6 @@
 /**
  * @brief capgras: the reconstruction of the game's own program. It starts and boots as retail does (WinMain, 0x1400B1310, read) and
- * comes to the title screen. On request it shows textures instead.
+ * comes to the title screen. On request it shows textures or loads maps instead.
  */
 #include <algorithm>
 #include <cfloat>
@@ -14,6 +14,7 @@
 #include <timeapi.h>
 
 #include "Capture.h"
+#include "MapLoadTask.h"
 #include "Options.h"
 #include "TextureViewTask.h"
 #include "capgras/Log.h"
@@ -155,7 +156,7 @@ class CapgrasApplication final : public GameApplication
 {
 public:
     CapgrasApplication(const Options& Chosen, const GameSaveDataManager& Saves)
-        : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this),
+        : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this), m_Maps(Chosen.m_MapNames),
           m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves))
     {
         ApplyInputSettings(Saves);
@@ -165,7 +166,7 @@ public:
         SetSound(Chosen.m_bHasSound);
     }
 
-    bool HasFailed(void) const noexcept { return m_bCaptureFailed || m_View.HasFailed() || m_Title.HasFailed(); }
+    bool HasFailed(void) const noexcept { return m_bCaptureFailed || m_View.HasFailed() || m_Maps.HasFailed() || m_Title.HasFailed(); }
 
 protected:
     bool OnInitialize(tp::fwk::Win32::LaunchParams& Params) override
@@ -211,6 +212,13 @@ protected:
     void AddRenderTask(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Resident) override
     {
         m_View.SetResidentPack(Resident);
+
+        if (!m_Options.m_MapNames.empty())
+        {
+            tp::fwk::GameLoopTaskManager::GetInstance().Add(m_Maps, kViewPriority, true, tp::fwk::GameLoopTask::Group::Game);
+            return;
+        }
+
         tp::fwk::GameLoopTask& Shown = m_Options.m_bShowsTextures ? static_cast<tp::fwk::GameLoopTask&>(m_View) : m_Title;
         tp::fwk::GameLoopTaskManager::GetInstance().Add(Shown, kViewPriority, true, tp::fwk::GameLoopTask::Group::Game);
     }
@@ -238,6 +246,11 @@ protected:
 
     void OnFrameRendered(void) override
     {
+        if (m_Maps.IsDone())
+        {
+            RequestClose();
+        }
+
         const uint64_t DrawnFrames = m_View.GetDrawnFrames() + m_Title.GetDrawnFrames();
         const TitleMenuRootSequence* Menu = m_Title.GetMenu();
 
@@ -265,6 +278,7 @@ protected:
 private:
     Options m_Options;
     TextureViewTask m_View;
+    MapLoadTask m_Maps;
     TitleScreen m_Title;
     bool m_bCaptureFailed = false;
     bool m_bIsClosing = false;

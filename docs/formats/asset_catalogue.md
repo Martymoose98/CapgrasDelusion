@@ -22,7 +22,7 @@ Top-level folders (files in `info.arc`): `snow` 6,479, `bg` 5,756, `chara` 2,489
 | ExEnvironmentSettings | 178 | `.bxon` | per-area environment (`param/`) |
 | WindEnvironmentSettings | 161 | `.bxon` | per-area wind |
 | tpTandaParam | 146 | `.tanda` | Tanda UI layouts (`ui/`) |
-| LevelData | 69 | `.blvl` | levels (`level/`) |
+| LevelData | 69 | `.blvl` | levels (`level/`): [levels.md](levels.md) |
 | EventCurveParamPackage | 39 | `.bxon` | event curves |
 | OptionSettingItemListParam | 30 | `.bxon` | options menu |
 | tpMotPhyBoneCollision | 16 | `.pbc` | physics-bone collision (`chara/`) |

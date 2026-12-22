@@ -17,6 +17,7 @@ your copy of the game, through the rebuilt engine.
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices, 3D sound |
 | the menu's 3D scene: meshes, materials, lights, water | the game's full renderer; the scene has a small one of its own |
+| loading every map: meshes, lights, areas, ladders | drawing a map; the characters, effects and sounds in it |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository.** You need your own copy of the game, and the programs only read it.
@@ -41,6 +42,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/title_screen.md](docs/title_screen.md) | the logos and the main menu, step by step |
 | [docs/formats/archives.md](docs/formats/archives.md) | `info.arc` and the zstd `.arc` archives |
 | [docs/formats/pack_bxon.md](docs/formats/pack_bxon.md) | PACK containers and BXON documents |
+| [docs/formats/levels.md](docs/formats/levels.md) | levels, how a map is loaded, and what it takes to draw one |
 | [docs/formats/kpk.md](docs/formats/kpk.md) | the packages of the older engine: models, motions, collision, scripts |
 | [docs/formats/textures.md](docs/formats/textures.md) | `.rtex` textures and their DDS conversion |
 | [docs/formats/tanda.md](docs/formats/tanda.md) | `.tanda` compositions, the user interface |
@@ -100,6 +102,12 @@ capgras --game "<game folder>" --textures
 capgras --game "<game folder>" --texture chara/boss/tkh/tkh020/tex_tkh020
 ```
 
+And it loads maps, one after the other, and says what is in them. Nothing draws a map yet:
+
+```
+capgras --game "<game folder>" --map a_mount_field_01,a_desert_field_02
+```
+
 What it reaches and does not have yet, it says once: `not built yet: <address in the game> <what>`. `capgras --help` lists the options
 for tests.
 
@@ -109,8 +117,11 @@ for tests.
 capgras_files list    "<game folder>" "chara/boss/*"
 capgras_files info    "<game folder>" chara/boss/tkh/tkh020/tex_tkh020
 capgras_files extract "<game folder>" chara/boss/tkh/tkh020/tex_tkh020 tex_tkh020.pack
+capgras_files levels  "<game folder>"
 capgras_files verify  "<game folder>"
 ```
+
+`levels` reads the 69 levels, counts what stands in them and looks for everything they name.
 
 `verify` opens every file and counts what is in them: 19,162 files and 107,735 entries in the base game, 473 files in the DLC. It
 unpacks only the part that holds the tables and documents. With `--full` it unpacks every byte, which takes as long as reading the

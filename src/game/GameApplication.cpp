@@ -1,6 +1,7 @@
 #include "game/GameApplication.h"
 
 #include "capgras/Log.h"
+#include "game/AssetManager.h"
 #include "game/InputManager.h"
 #include "game/ResKpk.h"
 #include "game/ResLevel.h"
@@ -207,6 +208,7 @@ void GameApplication::OnFinalize(void)
         capgras::Log("a task did not end in time");
     }
 
+    AssetManager::GetInstance().Finalize();
     ResourceManager::GetInstance().Finalize();
     GxCentral::GetInstance().Finalize();
     GxRenderSystem::GetInstance().Finalize();
