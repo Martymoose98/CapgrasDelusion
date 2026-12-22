@@ -60,6 +60,9 @@ public:
     /** @brief Whether anything of it shows this frame: visible, within its time, neither transparent nor flat. */
     bool IsDrawn(void) const noexcept { return m_bDrawn; }
     float GetOpacity(void) const noexcept { return m_WorldOpacity; }
+
+    /** @brief What the program adds to the composition's own opacity, 1 for nothing. */
+    void SetFade(float Opacity) noexcept { m_Fade = Opacity; }
     const Affine& GetWorld(void) const noexcept { return m_World; }
 
     /** @brief The properties at the owner's time, and whether the layer shows. 0x14083B140 and 0x14083AD20 (read). */
@@ -76,6 +79,7 @@ private:
     Vector2 m_Scale = { 1.0f, 1.0f };
     float m_Rotation = 0.0f;
     float m_Opacity = 1.0f;
+    float m_Fade = 1.0f;
     float m_WorldOpacity = 1.0f;
     Affine m_World;
     bool m_bVisible = true;
@@ -129,6 +133,9 @@ public:
      * takes the text from the widget (0x14083CA30, 0x1408390C0, read).
      */
     void SetText(const std::string& Text, const ResFontSdf& Font, const res::ResourcePack& FontPack);
+
+    /** @brief The lines that a text would have in this node's box. */
+    std::vector<std::string_view> BreakText(std::string_view Text, const ResFontSdf& Font, LineBreak Kind) const;
 
     const std::vector<Letter>& GetLetters(void) const noexcept { return m_Letters; }
 

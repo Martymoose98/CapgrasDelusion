@@ -12,6 +12,7 @@ namespace tp::rhi
 
 class Buffer;
 class Device;
+class EventTimer;
 class PipelineState;
 class ShaderResourceView;
 
@@ -55,8 +56,18 @@ public:
     /** @brief 0x1407A7F50 (read). */
     void FlushForDispatch(void);
 
+    /** @brief A named range, for frame captures and for the timer, if there is one. */
+    void BeginEvent(const wchar_t* Name);
+    void EndEvent(void);
+
+    /** @brief Around a command that waits until the GPU is done with all before it, for the timer. Ours. */
+    void BeginReadBack(void);
+    void EndReadBack(void);
+
+    /** @brief Null for none. Ours. */
+    void SetTimer(EventTimer* Timer) noexcept { m_pTimer = Timer; }
+
     ID3D11DeviceContext& GetContext(void) const noexcept { return *m_pContext; }
-    ID3DUserDefinedAnnotation& GetAnnotation(void) const noexcept { return *m_pAnnotation; }
 
 private:
     static constexpr uint32_t kStageCount = 6;
@@ -101,6 +112,7 @@ private:
 
     ID3D11DeviceContext* m_pContext = nullptr;
     ID3DUserDefinedAnnotation* m_pAnnotation = nullptr;
+    EventTimer* m_pTimer = nullptr;
 
     const PipelineState* m_pState = nullptr;     // +0x30
     const PipelineState* m_pNextState = nullptr; // +0x38

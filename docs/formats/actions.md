@@ -50,7 +50,7 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 82 | a factor for top speed, acceleration, braking, the stick, turning, and how turning grows and shrinks (**SpeedControl**) |
 | 91 | whether the speed goes where the character looks or where the stick points, on the ground and in the air (**RunnerMoveType**) |
 | 92 | walks, runs or dashes whatever the stick says (**ForceMoveType**) |
-| 164 | raises a flag. 34 and 35: from now on walking may cut the action short; 45 and 46: jumping is allowed, is not |
+| 164 | raises a flag; two numbers go with some of them. 34 and 35: from now on walking may cut the action short; 45 and 46: jumping is allowed, is not; 127: a run may become a dash here, 49: no dash; 80 and 79: no leaning, leaning again; 81: upright. In a chain of actions 2 leads on to the next `_exec`, 3 to the `_end`, 26 and 27 to the `_end` when the stick is out by so much, or is not, 14 and 15 the same to the `_exec`, 4 ends the state, and 36 turns the body round in so many frames |
 
 Reached by walking and jumping, not built (names from RTTI): 27, which puts the weapon away (ours), 59 MotionSpeedOnMagicCharge, 87
 ForceInputDirection, 105 what may cut the action short beside walking, 108 FootStepReserve, 109 FootIKType, 118 SetBonePhysicsRate, 131

@@ -5,6 +5,7 @@
 #include <iterator>
 #include <numbers>
 #include <span>
+#include <utility>
 
 #include <d3dcompiler.h>
 
@@ -18,9 +19,11 @@
 #include "game/CSnowCamera.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
+#include "game/GameWindows.h"
 #include "game/InputManager.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
+#include "game/RadioWindow.h"
 #include "game/ScreenFade.h"
 #include "game/SnowEffectMan.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -154,6 +157,35 @@ static tp::K_MATH::CMatrix MakePlace(const ViewPoint& Point) noexcept
     Place.SetColumn(tp::K_MATH::kTranslationColumn, Point.m_Position);
 
     return Place;
+}
+
+void LevelViewTask::KeepEffect(void)
+{
+    SnowEffectMan& Effects = SnowEffectMan::GetInstance();
+
+    if (!m_ModelChoice.m_EffectPack.empty())
+    {
+        Effects.LoadPack(m_ModelChoice.m_EffectPack.c_str()); // a new map lets go of it
+    }
+
+    if (Effects.IsLoading() || Effects.IsPlaying(m_ChosenEffect))
+    {
+        return;
+    }
+
+    const uint32_t Number = *m_ModelChoice.m_Effect;
+    m_ChosenEffect = Effects.CreateByNumber(Number, MakePlace(m_ModelChoice.m_Place));
+
+    if (!Effects.IsPlaying(m_ChosenEffect))
+    {
+        capgras::Log("there is no effect %u", Number);
+        m_ModelChoice.m_Effect.reset();
+    }
+    else if (!m_bHasShownEffect)
+    {
+        m_bHasShownEffect = true;
+        capgras::Log("effect %u begins after %.1f seconds", Number, m_Seconds);
+    }
 }
 
 bool LevelViewTask::PlayMotion(int32_t Motion)
@@ -388,10 +420,14 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
         Place.SetColumn(tp::K_MATH::kTranslationColumn, m_ModelChoice.m_Place.m_Position);
         pPlayer->PlaceAt(Place, true);
         CSnowCamera::GetInstance().Follow(*pPlayer, pPlayer->GetPlayerNumber() == snow::PlayerSeed::kBoy);
-        CameraManager::GetInstance().Update();
+        CameraManager::GetInstance().Update(0.0f);
     }
 
-    Scripts.Update(DeltaSeconds);
+    // What the first script says would be lost if the texts were not there.
+    if (!GameWindows::GetInstance().IsLoading())
+    {
+        Scripts.Update(DeltaSeconds);
+    }
 }
 
 void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
@@ -407,10 +443,14 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
         if (!m_MapName.empty())
         {
+            GameWindows::GetInstance().Load(m_Language);
+
             if (!m_ModelChoice.m_Player.empty())
             {
                 snow::PlayableManager::GetInstance().Choose(m_ModelChoice.m_Player, 0);
             }
+
+            snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
 
             if (m_ModelChoice.m_bRunsScript)
             {
@@ -420,6 +460,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             {
                 Game.LoadMap(m_MapName.c_str(), m_ModelChoice.m_Entrance);
             }
+        }
+
+        if (m_ModelChoice.m_Effect)
+        {
+            SnowEffectMan::GetInstance().LoadCommon();
         }
 
         if (!m_ModelChoice.m_PackName.empty())
@@ -436,6 +481,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 
     const bool IsLoading = (m_ModelPack && m_ModelPack->IsLoading()) || StageEnvironmentManager::GetInstance().IsLoading() ||
+                           GameWindows::GetInstance().IsLoading() ||
                            snow::app_physics_bone_manager::GetInstance().IsLoading();
 
     if (!m_bIsCollected && (!HasMap() || Game.IsMapRunning()) && !IsLoading && !CScriptMan::GetInstance().IsChangingMap())
@@ -459,6 +505,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
         CreateModel();
         m_bIsCollected = true;
+
+        if (m_Radio)
+        {
+            RadioWindow::GetInstance().Set(*std::exchange(m_Radio, std::nullopt));
+        }
     }
 
     if (!m_bFollowsGame)
@@ -481,11 +532,18 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         UpdateListener();
     }
 
+    if (m_bIsCollected && m_ModelChoice.m_Effect)
+    {
+        KeepEffect();
+    }
+
     if (m_bIsCollected && StageEnvironmentManager::GetInstance().HasStage())
     {
         UpdateEnvironment(Frame.m_DeltaSeconds);
     }
 
+    const char* const pPhase = CScriptMan::GetInstance().GetPhaseName();
+    GameWindows::GetInstance().Update(Frame.m_DeltaSeconds, pPhase[0] != '\0' ? pPhase : m_MapName.c_str());
     UpdateScripts(Frame.m_DeltaSeconds);
 
     // A script has asked for the next map. What is drawn goes before the level that it was made from, and not while the last picture is
@@ -495,6 +553,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         GxRenderSystem::GetInstance().GetDevice().WaitIdle();
         m_EffectMeshes.Clear();
         m_Background.Clear();
+        GameWindows::GetInstance().CloseAll();
         m_bIsCollected = false;
     }
 
@@ -610,9 +669,9 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     SnowEffectMan& Effects = SnowEffectMan::GetInstance();
     Effects.Draw(Camera, static_cast<float>(Window.m_Width) / static_cast<float>(Window.m_Height));
     m_Renderer.SetEffects(&Effects.GetDrawLists(), &Effects.GetTextures());
-    m_EffectMeshes.Update(Effects, Meshes);
+    m_EffectMeshes.Update(Effects, m_Seconds, Meshes);
 
-    // Ours: the solver gets the lamps of the level alone, since those of the effects flicker. What retail's gets was not looked at.
+    // The solver leaves out the lamps of effects, as retail's does: it wants a switch that none of them has on (0x14071DE30, read).
     m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()), Camera.m_View);
     Effects.AddLamps(Lights);
 
@@ -623,6 +682,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     {
         if (m_Shown == kFinishedPicture)
         {
+            GameWindows::GetInstance().Record(List, m_Renderer.GetPicture(), Frame.m_Index);
             m_Renderer.RecordOutput(List, Graphics.GetBackBufferTargets(), Window.m_Width, Window.m_Height);
         }
         else
@@ -646,9 +706,10 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 /** @brief The render system is idle by now, so nothing recorded is still in use. */
 bool LevelViewTask::OnFinalize(void)
 {
+    GameWindows::GetInstance().Finalize();
     m_Background.Clear();
     m_EffectMeshes.Clear();
-    SnowEffectMan::GetInstance().Clear();
+    SnowEffectMan::GetInstance().Finalize();
     ActorMan::GetInstance().DeleteAll();
     m_ModelPack.Reset();
     tp::gi::GiManager::GetInstance().Finalize();

@@ -250,26 +250,36 @@ struct ReadBufferCommand // 0x1407A1F10
 {
     Buffer* m_pSource;
 
-    void Replay(StateCache& Cache) const { m_pSource->ReadBack(Cache.GetContext()); }
+    void Replay(StateCache& Cache) const
+    {
+        Cache.BeginReadBack();
+        m_pSource->ReadBack(Cache.GetContext());
+        Cache.EndReadBack();
+    }
 };
 
 struct ReadTextureCommand // 0x1407A6E10
 {
     Texture* m_pSource;
 
-    void Replay(StateCache& Cache) const { m_pSource->ReadBack(Cache.GetContext()); }
+    void Replay(StateCache& Cache) const
+    {
+        Cache.BeginReadBack();
+        m_pSource->ReadBack(Cache.GetContext());
+        Cache.EndReadBack();
+    }
 };
 
 struct BeginEventCommand // 0x1407A6D70
 {
     const wchar_t* m_Name;
 
-    void Replay(StateCache& Cache) const { Cache.GetAnnotation().BeginEvent(m_Name); }
+    void Replay(StateCache& Cache) const { Cache.BeginEvent(m_Name); }
 };
 
 struct EndEventCommand // 0x1407A6D60
 {
-    void Replay(StateCache& Cache) const { Cache.GetAnnotation().EndEvent(); }
+    void Replay(StateCache& Cache) const { Cache.EndEvent(); }
 };
 
 // ---- Recording -----------------------------------------------------------------------------------------------------

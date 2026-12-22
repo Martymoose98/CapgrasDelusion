@@ -94,35 +94,9 @@ InfoWindowText ParseInfoWindowText(std::string_view Title, std::string_view Text
     return Result;
 }
 
-/** @brief The languages' names in the files' names. */
-static const char* GetFileLanguage(TextLanguage Language)
-{
-    switch (Language)
-    {
-    case TextLanguage::Japanese:
-        return "ja";
-    case TextLanguage::French:
-        return "fr";
-    case TextLanguage::German:
-        return "de";
-    case TextLanguage::Italian:
-        return "it";
-    case TextLanguage::Spanish:
-        return "es";
-    case TextLanguage::SimplifiedChinese:
-        return "cs";
-    case TextLanguage::TraditionalChinese:
-        return "ct";
-    case TextLanguage::Korean:
-        return "kr";
-    default:
-        return "en";
-    }
-}
-
 bool InfoWindowTexts::Load(const tp::res::ResourcePack& Pack, TextLanguage Language)
 {
-    const std::string FileName = std::string("InfoWindow.") + GetFileLanguage(Language) + ".inw";
+    const std::string FileName = std::string("InfoWindow.") + GetTextFileLanguage(Language) + ".inw";
     const tp::res::Resource* File = Pack.Find(tp::fnd::HashTextPtr(FileName.c_str()));
 
     if (File == nullptr)

@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "libtp/res/Resource.h"
+#include "libtp/res/ResourcePack.h"
 #include "libtp/tanda/TandaParam.h"
 
 namespace tp::tanda
@@ -81,5 +82,8 @@ private:
     const tpTandaFontSdfParam* m_pParam = nullptr;
     std::vector<const FontGlyph*> m_ByCode;
 };
+
+/** @brief The first font among the PACKs that Pack depends on; null when there is none. 0x1408392A0 (read). */
+const ResFontSdf* FindFont(const res::ResourcePack& Pack);
 
 } // namespace tp::tanda

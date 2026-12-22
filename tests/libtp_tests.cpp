@@ -31,6 +31,7 @@
 #include "game/ActorMan.h"
 #include "game/BgManager.h"
 #include "game/CActor.h"
+#include "game/CCamera.h"
 #include "game/CHandleMan.h"
 #include "game/CModelMotionManager.h"
 #include "game/CTask.h"
@@ -40,6 +41,7 @@
 #include "game/GameSaveDataManager.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
+#include "game/LerpParameter.h"
 #include "game/LevelWorkID.h"
 #include "game/PlayerInput.h"
 #include "game/PathSounds.h"
@@ -47,6 +49,7 @@
 #include "game/ScriptTable.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
+#include "game/StateActionMove.h"
 #include "game/TextTable.h"
 #include "game/TitleMenu.h"
 #include "libtp/effect_lib/EmtPlayer.h"
@@ -2514,7 +2517,7 @@ static void TestTitleCamera(void)
     CameraManager Cameras;
     Cameras.Add(Camera);
     Cameras.SetActive(Camera);
-    Cameras.Update();
+    Cameras.Update(0.0f);
 
     // The numbers of docs/title_scene.md, which a separate program worked out.
     const CameraState& State = Cameras.GetState();
@@ -2662,6 +2665,51 @@ static void TestEmtPlayer(void)
     }
 
     CHECK(IsRefused);
+}
+
+/** @brief Samples for some frames only, and one without a passage to the next. */
+static void TestEmtKeys(void)
+{
+    using tp::effect_lib::CEmtPlayer;
+    using tp::effect_lib::EmtHeader;
+    using Curve = EmtHeader::Curve;
+
+    static constexpr uint32_t kPositionY = 21 + 7 * 6; // the curve's place in MakeEmt's file, in words
+
+    std::vector<uint32_t> File = MakeEmt();
+    const uint32_t Samples = static_cast<uint32_t>(File.size());
+    const uint32_t Keys = Samples + 2;
+    const uint32_t Jumps = Keys + 2;
+    const auto Point = [&File](uint32_t Word, uint32_t Target) { File[Word] = (Target - Word) * sizeof(uint32_t); };
+
+    File.resize(Jumps + 2);
+    File[Samples] = 2;
+    File[Samples + 1] = 100 | 200 << 16; // two samples of two bytes
+    File[Keys] = 2;
+    File[Keys + 1] = 0 | 1 << 16;
+    File[Jumps] = 1;
+    File[Jumps + 1] = 0;
+    Point(kPositionY + 1, Samples);
+    Point(kPositionY + 2, Keys);
+    Point(kPositionY + 3, Jumps);
+
+    const auto GetHeight = [&File](uint32_t Flags, float Frame)
+    {
+        File[kPositionY] = Flags;
+        tp::K_MATH::CMatrix Matrix;
+        const capgras::ByteRange Bytes(File.data(), File.size() * sizeof(uint32_t));
+        const CEmtPlayer Player(Bytes, reinterpret_cast<const EmtHeader*>(File.data()));
+
+        return Player.GetMatrix(Frame, Matrix) ? Matrix.m_Rows[1][3] : -1.0f;
+    };
+
+    static constexpr uint32_t kSparseShort = 0x10;
+    CHECK(GetHeight(Curve::SampleShort, 0.25f) == 125.0f);
+    CHECK(GetHeight(Curve::SampleShort | kSparseShort, 0.25f) == 125.0f);
+    CHECK(GetHeight(Curve::SampleShort | kSparseShort | Curve::JumpsByte, 0.25f) == 100.0f);
+
+    // As bytes the keys are 0 and 0: the last of them counts.
+    CHECK(GetHeight(Curve::SampleShort | Curve::SparseByte, 0.25f) == 200.0f);
 }
 
 static void TestLevel(void)
@@ -5429,6 +5477,275 @@ static void TestPlayerMoves(void)
     World.Unload(Floor);
 }
 
+/** @brief The camera's way of going from one value to another: by a rate, or in a time. */
+static void TestLerpParameter(void)
+{
+    static constexpr float kFrame = 1.0f / 60.0f;
+
+    // By a rate: the share of what is left in every sixtieth of a second.
+    lerp_parameter<float> ByRate = { 0.0f, 0.5f, 0.0f, 1e-3f };
+    ByRate.SetTarget(1.0f);
+    ByRate.Update(kFrame);
+    CHECK(IsWithin(ByRate.Get(), 0.5f));
+    ByRate.Update(kFrame);
+    CHECK(IsWithin(ByRate.Get(), 0.75f) && IsWithin(ByRate.GetStep(), 0.25f) && ByRate.IsGoing());
+    ByRate.Update(2.0f * kFrame);
+    CHECK(ByRate.Get() == 1.0f && !ByRate.IsGoing());
+
+    // It goes by a least step where the share would be smaller, but never past the target.
+    lerp_parameter<float> AtLeast = { 0.0f, 0.1f, 0.4f, 1e-3f };
+    AtLeast.SetTarget(1.0f);
+    AtLeast.Update(kFrame);
+    CHECK(IsWithin(AtLeast.Get(), 0.4f));
+    AtLeast.Update(kFrame);
+    AtLeast.Update(kFrame);
+    CHECK(AtLeast.Get() == 1.0f);
+
+    // In a time: slowly at both ends, half way after half of it, and there at the end.
+    LerpOption InTime = LerpOption::InTime(1.0f, 0.5f);
+    InTime.m_HandOver = 0.0f;
+    lerp_parameter<float> Timed;
+    Timed.Start(2.0f, 4.0f, InTime);
+    Timed.Update(0.25f);
+    CHECK(Timed.Get() > 2.0f && Timed.Get() < 2.5f && Timed.IsTimed());
+    Timed.Update(0.25f);
+    CHECK(IsWithin(Timed.Get(), 3.0f));
+    Timed.Update(0.6f);
+    CHECK(Timed.Get() == 4.0f && !Timed.IsGoing() && !Timed.IsTimed());
+
+    // The rate takes over near the end of the time.
+    lerp_parameter<float> HandedOver = { 0.0f, 0.1f, 0.0f, 1e-3f };
+    HandedOver.Start(0.0f, 1.0f, LerpOption::InTime(1.0f, 0.5f));
+    HandedOver.Update(0.85f);
+    const float Before = HandedOver.Get();
+    HandedOver.Update(kFrame);
+    CHECK(Before < 1.0f && IsWithin(HandedOver.Get(), Before + (1.0f - Before) * 0.1f) && HandedOver.IsTimed());
+
+    // Without a time, or with a rate of 1, it is there at once.
+    Timed.Start(0.0f, 7.0f, LerpOption::InTime(0.0f, 0.5f));
+    CHECK(Timed.Get() == 7.0f);
+    Timed.Start(0.0f, 8.0f, LerpOption::ByRate(1.0f));
+    CHECK(Timed.Get() == 8.0f);
+}
+
+/** @brief Values over one another, such as the camera's distance: the scene's, and what the player's movement adds. */
+static void TestLayeredValue(void)
+{
+    static constexpr float kFrame = 1.0f / 60.0f;
+
+    using Layers = LayeredValue<float, 3>;
+    const LerpOption AtOnce = LerpOption::InTime(0.0f, 0.0f);
+    Layers Value(10.0f);
+    Value.SetUp(0, Layers::Kind::Replaces, 6.0f, true);
+    Value.SetUp(1, Layers::Kind::Adds, 0.0f);
+    Value.SetUp(2, Layers::Kind::Replaces, 0.0f);
+    CHECK(Value.Get() == 6.0f);
+
+    Value.Start(1, -0.5f, AtOnce);
+    CHECK(Value.Get() == 5.5f && Value.Get(1) == 6.0f);
+    Value.Start(0, 4.5f, AtOnce);
+    CHECK(Value.Get() == 4.0f);
+
+    // One that replaces what is under it begins there, and goes back there.
+    Value.Start(2, 2.0f, LerpOption::ByRate(0.5f));
+    CHECK(Value.Get() == 4.0f);
+    Value.Update(kFrame);
+    CHECK(IsWithin(Value.Get(), 3.0f));
+    Value.End(2, LerpOption::ByRate(0.5f));
+    Value.Update(kFrame);
+    CHECK(IsWithin(Value.Get(), 3.5f) && !Value.IsOn(2));
+
+    for (int32_t Frame = 0; Frame < 60; ++Frame)
+    {
+        Value.Update(kFrame);
+    }
+
+    CHECK(Value.Get() == 4.0f);
+}
+
+/** @brief The stick thrown to the other side: through the middle, quickly enough, by somebody who runs. */
+static void TestStickHistory(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+    static constexpr float kRunning = 6.0f;
+
+    snow::RunStage Stage;
+    memset(&Stage, 0, sizeof(Stage));
+    Stage.m_TurnRoundSpeed = 4.0f;
+    Stage.m_TurnRoundAngle = 1.2217f;
+    Stage.m_TurnRoundTime = 0.16f;
+
+    const auto Throw = [&](float Speed, std::initializer_list<StickInput> Sticks)
+    {
+        snow::StickHistory History;
+
+        for (int32_t Frame = 0; Frame < 70; ++Frame)
+        {
+            History.Add({ 0.0f, 1.0f }, Speed, true, kSeconds);
+        }
+
+        for (const StickInput& Stick : Sticks)
+        {
+            History.Add(Stick, Speed, true, kSeconds);
+        }
+
+        return History;
+    };
+
+    const auto Straight = Throw(kRunning, { { 0.1f, 0.0f }, { 0.0f, -0.9f } }).Find(Stage, 0.7f);
+    CHECK(Straight.has_value() && Straight->m_From.m_Y == 1.0f && Straight->m_To.m_Y == -0.9f);
+    CHECK(!Throw(kRunning, {}).Find(Stage, 0.0f).has_value());
+
+    // Not out far enough yet, round the edge, too slow a runner, and too slow a hand.
+    const snow::StickHistory Half = Throw(kRunning, { { 0.0f, -0.5f } });
+    CHECK(Half.Find(Stage, 0.0f).has_value() && !Half.Find(Stage, 0.7f).has_value());
+    CHECK(!Throw(kRunning, { { 1.0f, 0.0f }, { 0.0f, -1.0f } }).Find(Stage, 0.7f).has_value());
+    CHECK(!Throw(3.0f, { { 0.0f, -1.0f } }).Find(Stage, 0.7f).has_value());
+    const StickInput Middle = {};
+    CHECK(!Throw(kRunning, { Middle, Middle, Middle, Middle, Middle, Middle, Middle, Middle, Middle, Middle, { 0.0f, -1.0f } })
+               .Find(Stage, 0.7f)
+               .has_value());
+}
+
+/** @brief Turning round on the run, the dash, and leaning into a turn. */
+static void TestPlayerDashes(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+    static constexpr uint32_t kTurnFrames = 8;
+
+    class Runner final : public snow::ActorActionBody
+    {
+    public:
+        std::string GetRunAction(int32_t, bool) const override { return "run"; }
+
+        void Hold(float X, float Y)
+        {
+            SetRawStick({ X, Y });
+            SetStick(snow::TurnByCamera(CameraManager::GetInstance().GetMatrix(), { X, Y }));
+        }
+
+        void Go(int32_t Frames)
+        {
+            for (int32_t Frame = 0; Frame < Frames; ++Frame)
+            {
+                PrepareExecute(kSeconds);
+                Execute(kSeconds);
+                UpdateModel(kSeconds);
+                LastUpdate(kSeconds);
+            }
+        }
+
+        float GetSpeedNow(void) const { return tp::K_MATH::GetLength(GetSpeedVector()); }
+        float GetAhead(const tp::K_MATH::CVector& Direction) const
+        {
+            return tp::K_MATH::DotProduct(GetMatrix().GetColumn(tp::K_MATH::kForwardColumn), Direction);
+        }
+
+        /** @brief How far the body leans to its left. */
+        float GetLean(void) const
+        {
+            return tp::K_MATH::DotProduct(GetModelPlace().GetColumn(tp::K_MATH::kUpColumn), GetMatrix().GetColumn(tp::K_MATH::kLeftColumn));
+        }
+    };
+
+    using Flags = snow::command::RaiseFlag;
+    const auto Raise = [](uint32_t Flag, float Number) { return ActionFile::Make(Flags::kType, Flag, 0, Number, 0u, 0); };
+    const auto Wait = [](int32_t Frames) { return ActionFile::Make(snow::command::WaitTime::kType, Frames); };
+
+    const auto SetFactor = [](snow::Rate Which, float Factor)
+    {
+        const uint32_t Kind = static_cast<uint32_t>(Which) - static_cast<uint32_t>(snow::Rate::TopSpeed);
+
+        return ActionFile::Make(snow::command::SpeedControl::kType, Factor, Kind);
+    };
+
+    // As the game's: the stick does nothing until the body is round.
+    ActionFile Lists;
+    Lists.Add("run", { Raise(Flags::Flag_DashMayBegin, 0.0f), Wait(4) });
+    Lists.Add("run_turn_begin",
+              { SetFactor(snow::Rate::Stick, 0.0f), SetFactor(snow::Rate::TurnSpeed, 0.0f),
+                Raise(Flags::Flag_TurnRound, static_cast<float>(kTurnFrames)), Wait(kTurnFrames + 1), SetFactor(snow::Rate::Stick, 1.0f),
+                SetFactor(snow::Rate::TurnSpeed, 1.0f), Wait(20), Raise(Flags::Flag_Over, 0.0f) });
+    const std::vector<uint8_t> Bytes = Lists.Write();
+    const auto Actions = LoadActions(Bytes);
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(200.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+
+    const std::unique_ptr<snow::RunnerSpec> Spec = MakeRunnerSpec();
+    Spec->m_Run.m_TurnRoundSpeed = 4.0f;
+    Spec->m_Run.m_TurnRoundAngle = 1.2217f;
+    Spec->m_Run.m_TurnRoundTime = 0.16f;
+    Spec->m_Run.m_TurnRoundStick = 0.7f;
+    Spec->m_Run.m_LeanFrom = 1.0f;
+    Spec->m_Run.m_LeanTo = 5.0f;
+    Spec->m_Run.m_LeanAngle = 0.25f;
+    Spec->m_Run.m_LeanFullAngle = 0.25f;
+    Spec->m_Run.m_LeanRate = 0.1f;
+    Spec->m_Run.m_LeanLeastSpeed = 2.0f;
+    Spec->m_LeanEndRate = 0.08f;
+    Spec->m_LeanTurnRate = 1.0f;
+    static_cast<snow::MoveStage&>(Spec->m_Dash) = Spec->m_Run;
+    Spec->m_Dash.m_Speed = 7.2f;
+    Spec->m_FastDash = Spec->m_Dash;
+    Spec->m_FastDash.m_Speed = 8.4f;
+    Spec->m_DashTime = 0.5f;
+    Spec->m_FastDashTime = 1.0f;
+
+    auto Who = std::make_unique<Runner>();
+    Who->SetRunnerSpec(*Spec);
+    Who->AddActions(*Actions);
+    Who->PlaceAt({}, true);
+    Who->Hold(0.0f, 1.0f);
+    Who->Go(30);
+    const tp::K_MATH::CVector First = Who->GetMatrix().GetColumn(tp::K_MATH::kForwardColumn);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Run && IsWithin(Who->GetSpeedNow(), 6.0f));
+
+    // The stick to the other side: it turns round in the time that the action says, and runs on when that is over.
+    Who->Hold(0.0f, -1.0f);
+    Who->Go(1);
+    CHECK(Who->GetController().m_BodyUse == snow::BodyUse::State && Who->GetAhead(First) > 0.99f && !Who->CanJump());
+    Who->Go(kTurnFrames / 2);
+    CHECK(std::fabs(Who->GetAhead(First)) < 0.5f);
+    Who->Go(kTurnFrames / 2 + 1);
+    CHECK(Who->GetAhead(First) < -0.999f && Who->GetController().m_BodyUse == snow::BodyUse::State);
+    Who->Go(20);
+    CHECK(Who->GetController().m_BodyUse == snow::BodyUse::Mode && Who->GetController().m_Mode == snow::MoveMode::Run && Who->CanJump());
+    CHECK(Who->GetAhead(First) < -0.999f && IsWithin(Who->GetSpeedNow(), 6.0f));
+
+    // Into a turn it leans to the inside, and comes upright again; the actor itself does not lean.
+    Who->Go(60);
+    CHECK(std::fabs(Who->GetLean()) < 0.001f);
+    const tp::K_MATH::CVector Left = Who->GetMatrix().GetColumn(tp::K_MATH::kLeftColumn);
+    Who->Hold(1.0f, -1.0f);
+    Who->Go(5);
+    const float Lean = Who->GetLean();
+    CHECK(std::fabs(Lean) > 0.02f && std::fabs(Lean) < 0.25f && (Lean > 0.0f) == (Who->GetAhead(Left) > 0.0f));
+    CHECK(IsWithin(Who->GetMatrix().GetColumn(tp::K_MATH::kUpColumn).m_Y, 1.0f));
+    Who->Go(90);
+    CHECK(std::fabs(Who->GetLean()) < 0.001f);
+
+    // A run goes on as a run unless the option says otherwise. Then it becomes a dash, later a fast one, until the stick is let go.
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Run && Who->GetController().m_RunTime == 0.0f);
+    Who->SetDashesByItself(true);
+    Who->Go(25);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Run);
+    Who->Go(20);
+    CHECK(Who->GetController().m_Mode == snow::MoveMode::Dash && !Who->IsFastDash() && IsWithin(Who->GetSpeedNow(), 7.2f));
+    Who->Go(60);
+    CHECK(Who->IsFastDash() && IsWithin(Who->GetSpeedNow(), 8.4f));
+    Who->Hold(0.0f, 0.0f);
+    Who->Go(4);
+    CHECK(Who->IsDashing());
+    Who->Go(3);
+    CHECK(!Who->IsDashing() && !Who->GetController().m_bDashes && !Who->IsFastDash());
+
+    Who.reset();
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
 int main(void)
 {
     TestHash();
@@ -5455,6 +5772,7 @@ int main(void)
     TestTitleCamera();
     TestRotations();
     TestEmtPlayer();
+    TestEmtKeys();
     TestLevel();
     TestVorbisTransform();
     TestVorbisCodebook();
@@ -5512,6 +5830,10 @@ int main(void)
     TestStageEnvironment();
     TestLocalSkyLight();
     TestSceneExposure();
+    TestLerpParameter();
+    TestLayeredValue();
+    TestStickHistory();
+    TestPlayerDashes();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 

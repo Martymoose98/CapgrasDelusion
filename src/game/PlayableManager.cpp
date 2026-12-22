@@ -170,9 +170,20 @@ bool PlayableManager::CreatePlayer(void)
     }
 
     Made->SetSeed(*pSeed);
+    Made->SetDashesByItself(m_bDashesByItself);
     m_Player = std::move(Made);
 
     return true;
+}
+
+void PlayableManager::SetDashesByItself(bool Value) noexcept
+{
+    m_bDashesByItself = Value;
+
+    if (m_Player)
+    {
+        m_Player->SetDashesByItself(Value);
+    }
 }
 
 void PlayableManager::SetInput(const PlayerInput& Input) noexcept

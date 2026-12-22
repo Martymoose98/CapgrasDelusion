@@ -125,16 +125,22 @@ add_library(libtp STATIC
     src/capgras/ByteRange.h
     src/libtp/effect_lib/CEffect.cpp
     src/libtp/effect_lib/CEffect.h
+    src/libtp/effect_lib/CEffectCrossParts.cpp
+    src/libtp/effect_lib/CEffectCrossParts.h
     src/libtp/effect_lib/CEffectMan.cpp
     src/libtp/effect_lib/CEffectMan.h
     src/libtp/effect_lib/CEffectPartsBase.cpp
     src/libtp/effect_lib/CEffectPartsBase.h
     src/libtp/effect_lib/CEffectPartsDraw.cpp
+    src/libtp/effect_lib/CEffectTraceParts.cpp
+    src/libtp/effect_lib/CEffectTraceParts.h
     src/libtp/effect_lib/CParticleStatus.h
     src/libtp/effect_lib/EffectCurve.cpp
     src/libtp/effect_lib/EffectCurve.h
     src/libtp/effect_lib/EffectDrawList.cpp
     src/libtp/effect_lib/EffectDrawList.h
+    src/libtp/effect_lib/EffectHarmonics.cpp
+    src/libtp/effect_lib/EffectHarmonics.h
     src/libtp/effect_lib/EffectMath.cpp
     src/libtp/effect_lib/EffectMath.h
     src/libtp/effect_lib/EffectRandom.h
@@ -355,6 +361,8 @@ add_library(libtp STATIC
     src/libtp/rhi/DescriptorSet.h
     src/libtp/rhi/Device.cpp
     src/libtp/rhi/Device.h
+    src/libtp/rhi/EventTimer.cpp
+    src/libtp/rhi/EventTimer.h
     src/libtp/rhi/Format.cpp
     src/libtp/rhi/Format.h
     src/libtp/rhi/PipelineState.cpp
@@ -584,6 +592,7 @@ target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 add_library(game STATIC
     src/game/ActionCommands.cpp
     src/game/ActionCommands.h
+    src/game/ActionStateController.h
     src/game/ActionTargets.cpp
     src/game/ActionTargets.h
     src/game/ActorActionBody.cpp
@@ -645,6 +654,8 @@ add_library(game STATIC
     src/game/CollisionWorld.h
     src/game/EffectMeshes.cpp
     src/game/EffectMeshes.h
+    src/game/EffectNumbers.cpp
+    src/game/EffectNumbers.h
     src/game/EnvironmentAreas.cpp
     src/game/EnvironmentAreas.h
     src/game/GameApplication.cpp
@@ -659,12 +670,15 @@ add_library(game STATIC
     src/game/GameSaveData.h
     src/game/GameSaveDataManager.cpp
     src/game/GameSaveDataManager.h
+    src/game/GameWindows.cpp
+    src/game/GameWindows.h
     src/game/GroundMaterials.cpp
     src/game/GroundMaterials.h
     src/game/InfoWindow.cpp
     src/game/InfoWindow.h
     src/game/InputManager.cpp
     src/game/InputManager.h
+    src/game/LerpParameter.h
     src/game/LevelWorkID.cpp
     src/game/LevelWorkID.h
     src/game/LoadingScreen.cpp
@@ -687,6 +701,12 @@ add_library(game STATIC
     src/game/PlayerInput.cpp
     src/game/PlayerInput.h
     src/game/PlayerSpec.h
+    src/game/RadioPlayer.cpp
+    src/game/RadioPlayer.h
+    src/game/RadioTexts.cpp
+    src/game/RadioTexts.h
+    src/game/RadioWindow.cpp
+    src/game/RadioWindow.h
     src/game/ResCJFS.h
     src/game/ResKpk.h
     src/game/ResLevel.cpp
@@ -708,6 +728,7 @@ add_library(game STATIC
     src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp
     src/game/ScriptCommandsSound.cpp
+    src/game/ScriptCommandsTalk.cpp
     src/game/ScriptCommandsUpper.cpp
     src/game/ScriptCommandsWorld.cpp
     src/game/ScriptManager.cpp
@@ -738,16 +759,29 @@ add_library(game STATIC
     src/game/StageFogs.h
     src/game/StageWind.cpp
     src/game/StageWind.h
+    src/game/StateActionBase.h
+    src/game/StateActionGlobal.cpp
+    src/game/StateActionGlobal.h
     src/game/StateActionMove.cpp
     src/game/StateActionMove.h
+    src/game/StateActionSequential.cpp
+    src/game/StateActionSequential.h
+    src/game/StateActionTurn.cpp
+    src/game/StateActionTurn.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TaskSound.cpp
     src/game/TaskSound.h
+    src/game/TextCalls.cpp
+    src/game/TextCalls.h
     src/game/TextDataMan.cpp
     src/game/TextDataMan.h
+    src/game/TextLanguage.cpp
+    src/game/TextLanguage.h
     src/game/TextTable.cpp
     src/game/TextTable.h
+    src/game/TextTags.cpp
+    src/game/TextTags.h
     src/game/TitleBG.cpp
     src/game/TitleBG.h
     src/game/TitleMenu.cpp
@@ -758,10 +792,13 @@ add_library(game STATIC
     src/game/TitleSceneView.h
     src/game/TitleScreen.cpp
     src/game/TitleScreen.h
+    src/game/UiFont.h
     src/game/WindAreaSettingMan.cpp
     src/game/WindAreaSettingMan.h
     src/game/WindowInfoWidget.cpp
-    src/game/WindowInfoWidget.h)
+    src/game/WindowInfoWidget.h
+    src/game/WindowRadioWidget.cpp
+    src/game/WindowRadioWidget.h)
 target_link_libraries(game PUBLIC cgl libtp wwise d3dcompiler PRIVATE capgras_options lua)
 
 add_executable(capgras_files
@@ -805,6 +842,8 @@ add_executable(capgras WIN32
     programs/capgras/capgras.manifest
     programs/capgras/Capture.cpp
     programs/capgras/Capture.h
+    programs/capgras/GpuTimes.cpp
+    programs/capgras/GpuTimes.h
     programs/capgras/main.cpp
     programs/capgras/LevelViewTask.cpp
     programs/capgras/LevelViewTask.h
@@ -840,13 +879,17 @@ add_executable(script_tests tests/script_tests.cpp)
 target_link_libraries(script_tests PRIVATE game capgras_options)
 add_test(NAME script_tests COMMAND script_tests)
 
+add_executable(talk_tests tests/talk_tests.cpp)
+target_link_libraries(talk_tests PRIVATE game capgras_options)
+add_test(NAME talk_tests COMMAND talk_tests)
+
 # ---- how the solution looks in Visual Studio -----------------------------------------------------------------------
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT capgras_files)
 set_target_properties(lua zstd_decoder PROPERTIES FOLDER third_party)
 
 foreach(TARGET_NAME bones_tests enlighten libtp wwise game capgras_files icon_from_game effect_tests enlighten_tests libtp_tests
-        rhi_tests script_tests)
+        rhi_tests script_tests talk_tests)
     get_target_property(TARGET_SOURCES ${TARGET_NAME} SOURCES)
     source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${TARGET_SOURCES})
 endforeach()

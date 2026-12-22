@@ -51,6 +51,13 @@ public:
     /** @brief Colour and brightness of the scene, for what is not lit. Set in 0x140835290 (read). */
     void SetSceneColor(const Vector4& Color) noexcept { m_SceneColor = Color; }
 
+    /**
+     * @brief Metres in a second, for the emitters that take it; 0 until somebody sets it. 0x14081B7D0 (read). Retail also knows winds that
+     * blow away from a place, which no file has.
+     */
+    void SetWind(const Vector4& Wind) noexcept { m_Wind = Wind; }
+    const Vector4& GetWind(void) const noexcept { return m_Wind; }
+
     /** @brief The sprites of all effects that are seen, from far to near. 0x14080DC00 and 0x1407FE7D0 (read). */
     void Draw(EffectDrawLists& Lists);
 
@@ -107,6 +114,7 @@ private:
     float m_Near = 0.0f;
     std::array<Vector4, kSideCount> m_Sides = {}; // planes that look into the picture
     Vector4 m_SceneColor = { 1.0f, 1.0f, 1.0f, 1.0f };
+    Vector4 m_Wind; // +0x641720
     CMatrix m_Billboard;
     CMatrix m_UprightBillboard;
 };

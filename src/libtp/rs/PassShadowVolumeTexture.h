@@ -32,7 +32,7 @@ static_assert(sizeof(CbShadowVolumeTexture) == 80);
 
 /**
  * @brief How much of the sun reaches each cell of a grid in front of the camera: 80 x 45 cells over the picture, 32 in depth. Class name from
- * RTTI (vtable 0x140D05558). Retail hands it to its effects (0x1407E7BA9, read), which are not built, so nothing reads it yet.
+ * RTTI (vtable 0x140D05558). System hands it to the effects (0x1407E7BA9, read), for sprites that are lit.
  */
 class PassShadowVolumeTexture
 {

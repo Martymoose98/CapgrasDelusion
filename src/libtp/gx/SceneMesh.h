@@ -75,6 +75,12 @@ public:
     /** @brief For a placed mesh: where it is from the next picture on. Its last place stays known, for the velocity. */
     void SetWorld(const K_MATH::CMatrix& World);
 
+    /**
+     * @brief For a placed mesh: other numbers for a constant of its materials, for those that have it. They count from the next SetWorld
+     * on. 0x14084CE80 with 0x14084E200 (read at their use).
+     */
+    void SetMaterialValue(const char* Name, std::span<const float> Values) noexcept;
+
     /** @brief Which of its parts are seen, by the names of their nodes. In 0x1406DC950 (read). */
     void SetPartVisibility(const std::function<PartVisibility(const char* PartName)>& Choose);
 
@@ -123,16 +129,28 @@ public:
     const K_MATH::BoundingBox& GetWorldBox(void) const noexcept { return m_WorldBox; }
 
 private:
+    static constexpr uint32_t kWorldCount = 3; // the last places of a placed mesh that may still be drawn with, 0x1408B5E00 (read)
+
+    /** @brief A constant buffer of a material whose numbers can change in every frame. */
+    struct OwnConstants
+    {
+        std::vector<uint8_t> m_Values;
+        rhi::RefPtr<rhi::Buffer> m_Buffer;
+        std::array<rhi::RefPtr<rhi::ConstantBufferView>, kWorldCount> m_Views;
+    };
+
     /** @brief A material with its numbers on the GPU. tp::gx::SceneMaterialParameterV2 (RTTI), 0x14084CE90 (read). */
     struct MaterialParameters
     {
         const IAssetMaterialV2* m_pMaterial = nullptr;
         std::vector<rhi::RefPtr<rhi::ConstantBufferView>> m_Constants; // in the order of the master's
+        std::vector<OwnConstants> m_OwnConstants;                      // likewise, only of a placed mesh
     };
 
     /** @brief A material in one pass, for the vertices of some of the shapes. */
     struct PassMaterial
     {
+        const MaterialParameters* m_pParameters = nullptr;
         const IAssetMaterialV2* m_pMaterial = nullptr;
         std::unique_ptr<ScenePassPipeline> m_Pipeline;
         std::array<rhi::RefPtr<rhi::DescriptorSet>, kFramesInFlight> m_Descriptors;
@@ -185,7 +203,6 @@ private:
 
     /** @brief How many of them a moving mesh has: one is written while the last two are still drawn with. +0x194 (read). */
     static constexpr uint32_t kBoneBufferCount = 3;
-    static constexpr uint32_t kWorldCount = 3; // the same for the place of a placed mesh, 0x1408B5E00 (read)
 
     bool CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix> Worlds);
     bool CreatePlaces(rhi::Device& Device, const K_MATH::CMatrix& World);
@@ -235,6 +252,7 @@ private:
     rhi::RefPtr<rhi::Buffer> m_WorldConstants;             // its SystemCbMesh, some of them
     std::array<rhi::RefPtr<rhi::ConstantBufferView>, kWorldCount> m_WorldViews;
     uint32_t m_CurrentWorld = 0;
+    bool m_bHasOwnValues = false; // the materials' numbers go with the world
     rhi::RefPtr<rhi::BufferView> m_InstanceTransforms;     // SystemBuffInstanceTrans
     std::vector<BoneBuffer> m_Bones;                       // +0x188; none for a mesh without a skin, one if it does not move
     uint32_t m_CurrentBones = 0;                           // +0x190
