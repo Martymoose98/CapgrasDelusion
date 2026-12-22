@@ -12,7 +12,7 @@ which hints a loading screen may show.
 | Way | Commands | Calls | Class (RTTI) | Text file |
 |---|---|---|---|---|
 | **talk**: a window at the bottom, with the speaker's name; the game waits, there can be choices | 15, 14 called | 7,152 | `CTalkWindow` | `talk_*.tkd` |
-| **radio**: a line at the bottom while the game goes on, usually with a voice | 8 | 3,476 | `CRadioWindow2dItem`, `WindowRadioWidget` | `radio_*.raw` |
+| **radio**: a line at the top left while the game goes on, usually with a voice | 8 | 3,476 | `CRadioWindow2dItem`, `WindowRadioWidget` | `radio_*.raw` |
 | **information**: a window in the middle: items, money, quests, hints, questions | 15, 11 called | 2,134 | `CInfoWindow2dItem`, `WindowInfo...Widget` | `InfoWindow.*.inw` |
 | **caption**: text over a picture or a black screen, by the clock | 13 | 242 | `CCaptionText`, `EventCaptionBoard...Widget` | `caption_*.cap` |
 | pictures over the screen, and those of the written stories | 7 | 20 | | |
@@ -56,8 +56,9 @@ the next sentences.
 | `InfoWindow` | 761 | 765 | | | the information windows |
 
 (Measured, for English; "with a voice" means that the sound banks have an event for the line's name.) The same number means another text in
-A and B. The game takes the letter from the script's name when it loads the map (0x14041A6F0, read). The tables name 8,273 of the 8,681
-voices that there are; most of the others belong to event scenes.
+A and B. The game takes the letter from the script's name when it loads the map (0x14041A6F0, read); X brings nothing new, and for E there
+is no file, so what was there stays (inferred). The tables name 8,273 of the 8,681 voices that there are; most of the others belong to event
+scenes.
 
 `talker_name.tnd` has the 104 names of speakers: a number, then the nine languages, as in `nier_text.txd`.
 
@@ -67,7 +68,7 @@ voices that there are; most of the others belong to event scenes.
 |---|---|
 | 0 | number |
 | 1 | the number to go on with (inferred), mostly empty |
-| 2, 3, 4 | of the whole talk; section 3 |
+| 2, 3, 4 | of the whole talk; section 4 |
 | 5 | name of the voice |
 | 6, 7 | two floats, empty but for one row; 7 is the size of the letters, usually 28 |
 | 8, 9 | calls to the script at the start and at the end of the sentence |
@@ -83,7 +84,7 @@ voices that there are; most of the others belong to event scenes.
 |---|---|
 | 0 | number |
 | 1 | the number to go on with |
-| 2 | importance, 0 to 4; section 4 |
+| 2 | importance, 0 to 4; section 3 |
 | 3 | `STREAM`: the sentence is there as long as its voice; `TIME`: for a time |
 | 4 | name of the voice |
 | 5 | seconds: behind the voice, or in all |
@@ -104,3 +105,43 @@ A text can have tags in angle brackets (measured over the English files): in tal
 `<NIER>` for the player's name 121, `<WAIT=n>` 119. In the information windows `<ALT=n>` 234 for choices, and names of things that are put
 in: `<TEXT>`, `<DEC>`, `<ITEM>`, `<NUM>`, `<QUEST>`, `<WORD>`, `<KEYCONF>`. 1,977 rows call a function of the script, `<CB=name>`, before or
 after they are shown.
+
+## 3. The radio
+
+(All read, unless something else is said. The program has it in `RadioPlayer`, `RadioWindow` and `WindowRadioWidget`.)
+
+**The picture** is the composition `radio` in `ui/tanda/window/radio` (`digi_radio` in the digital world): a strip at the top left with room
+for one line, and the speaker's name below it. It comes in 0.1 seconds and goes in as many (measured). Opening and closing post the sound
+events `window_radio_open` and `window_radio_close`.
+
+**A sentence** goes through these steps (the table at 0x1410EE2A8):
+
+| Step | What happens | Goes on |
+|---|---|---|
+| 1 | nothing | in the next frame |
+| 2 | the voice is awaited | when it is there, or after 3 seconds |
+| 3 | all letters of the line fade in | after 0.3 seconds |
+| 4 | the line stays for a time | after the sentence's seconds, with those of the voice if it is a `STREAM` whose voice never came |
+| 5 | the line stays while the voice is heard: a `STREAM` with one line | after the sentence's seconds, counted from the end of the voice |
+
+A text that is wider than the window is broken into lines, up to eight, which are shown **one after the other**. Each stays for its share of
+the voice: its letters by those of the whole text, each time without the last letter, which a function of the program loses. In Japanese and
+English the last one stays for the sentence's own seconds more; in the other languages every line stays for a second at least (0x1400C97D0,
+0x1400CAAE0). The last line waits for the end of the voice.
+
+Lines are broken at spaces. In Japanese and Chinese they are broken anywhere, but closing brackets, full stops and small kana do not begin a
+line, and opening brackets do not end one (0x1404ECFB0).
+
+**What comes when** (0x1400C9410). A number that is asked for while another is on is compared by importance:
+
+| The new one | is on: 0 to 3 | is on: 4 |
+|---|---|---|
+| 4 | cuts it off | waits in a queue of eight |
+| 0 to 3, less important than the one that is on | is dropped | is dropped |
+| 0 to 3, as important or more | comes after the sentence that is on; only one waits, a newer one takes its place | is dropped |
+
+What is dropped or cut off is not lost for the script: all its calls are made at once, those of the numbers behind it too. Between two
+numbers the window closes and opens again.
+
+**What stops it.** A talk that begins closes the radio. While a talk or an information window is open, or the game is paused, it stands
+still.

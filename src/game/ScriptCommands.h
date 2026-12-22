@@ -12,3 +12,6 @@ std::span<const ScriptCommand> GetPhaseCommands(void) noexcept;
 
 /** @brief Those about sound and music, which are the same for all scripts. */
 std::span<const ScriptCommand> GetSoundCommands(void) noexcept;
+
+/** @brief Those about what is said and written: the radio so far. */
+std::span<const ScriptCommand> GetTalkCommands(void) noexcept;

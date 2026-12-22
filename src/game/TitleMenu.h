@@ -5,23 +5,7 @@
 #include <string>
 
 #include "game/MenuInput.h"
-
-/** @brief The game's text languages. The numbers are retail's (0x1403B1AB0, read). */
-enum class TextLanguage : uint32_t
-{
-    Japanese = 1,
-    English = 2,
-    French = 3,
-    German = 4,
-    Italian = 5,
-    Spanish = 6,
-    SimplifiedChinese = 7,
-    TraditionalChinese = 8,
-    Korean = 9,
-};
-
-/** @brief The Windows user's language, English for one the game does not have. 0x1403B1AB0 (read). */
-TextLanguage GetUserTextLanguage(void) noexcept;
+#include "game/TextLanguage.h"
 
 /** @brief The compositions the title drives. */
 enum class TitleNode : uint32_t

@@ -5,6 +5,7 @@
 #include <iterator>
 #include <numbers>
 #include <span>
+#include <utility>
 
 #include <d3dcompiler.h>
 
@@ -17,8 +18,10 @@
 #include "game/CScriptMan.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
+#include "game/GameWindows.h"
 #include "game/InputManager.h"
 #include "game/PlayableManager.h"
+#include "game/RadioWindow.h"
 #include "game/SnowEffectMan.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gi/GiManager.h"
@@ -370,6 +373,8 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
         if (!m_MapName.empty())
         {
+            GameWindows::GetInstance().Load(m_Language);
+
             if (!m_ModelChoice.m_Player.empty())
             {
                 snow::PlayableManager::GetInstance().Choose(m_ModelChoice.m_Player, 0);
@@ -398,7 +403,8 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         return;
     }
 
-    const bool IsLoading = (m_ModelPack && m_ModelPack->IsLoading()) || StageEnvironmentManager::GetInstance().IsLoading();
+    const bool IsLoading = (m_ModelPack && m_ModelPack->IsLoading()) || StageEnvironmentManager::GetInstance().IsLoading() ||
+                           GameWindows::GetInstance().IsLoading();
 
     if (!m_bIsCollected && (m_MapName.empty() || Game.IsMapRunning()) && !IsLoading)
     {
@@ -421,6 +427,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
         CreateModel();
         m_bIsCollected = true;
+
+        if (m_Radio)
+        {
+            RadioWindow::GetInstance().Set(*std::exchange(m_Radio, std::nullopt));
+        }
     }
 
     ChoosePicture();
@@ -442,13 +453,22 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         UpdateEnvironment(Frame.m_DeltaSeconds);
     }
 
-    CScriptMan::GetInstance().Update(Frame.m_DeltaSeconds);
+    const char* const pPhase = CScriptMan::GetInstance().GetPhaseName();
+    GameWindows::GetInstance().Update(Frame.m_DeltaSeconds, pPhase[0] != '\0' ? pPhase : m_MapName.c_str());
+
+    // What the first script says would be lost if the texts were not there.
+    if (!GameWindows::GetInstance().IsLoading())
+    {
+        CScriptMan::GetInstance().Update(Frame.m_DeltaSeconds);
+    }
+
     Game.Update(Frame.m_DeltaSeconds);
 
     // A script has asked for the next map; this one has just gone.
     if (m_bIsCollected && m_ModelChoice.m_bRunsScript && !Game.IsMapRunning())
     {
         m_Background.Clear();
+        GameWindows::GetInstance().CloseAll();
         m_bIsCollected = false;
     }
 
@@ -551,6 +571,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     {
         if (m_Shown == kFinishedPicture)
         {
+            GameWindows::GetInstance().Record(List, m_Renderer.GetPicture(), Frame.m_Index);
             m_Renderer.RecordOutput(List, Graphics.GetBackBufferTargets(), Window.m_Width, Window.m_Height);
         }
         else
@@ -572,6 +593,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 /** @brief The render system is idle by now, so nothing recorded is still in use. */
 bool LevelViewTask::OnFinalize(void)
 {
+    GameWindows::GetInstance().Finalize();
     m_Background.Clear();
     m_EffectMeshes.Clear();
     SnowEffectMan::GetInstance().Clear();
