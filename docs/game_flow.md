@@ -76,13 +76,43 @@ them in the western languages and six in the others; the field itself takes twen
 Escape asks whether to go back to the title. The name goes into the save file's block. The same screen also asks for new names of old save
 files after a change of the language.
 
-## 5. How far the rebuilt one is
+## 5. The mail boxes, saving and "Continue"
+
+The PACK `snow/struct2bin/point_table` has a table of 51 places, `point_table.ctf`: a CTF of kind "g", version 102, with records of 160
+bytes (measured). The object that has it is at 0x144360D70.
+
+| Offset | Type | |
+|---|---|---|
+| 0x00 | i32 | number; the 18 mail boxes are 13001 to 13018 |
+| 0x04 | u32 | 0: a mail box; 1 to 3: the menu for travelling; more: a list of places |
+| 0x0C | i32 | text of its name; `<NAME>` in it stands for the player's |
+| 0x10 | char[64] | the map |
+| 0x50 | f32 × 4 | where the box is |
+| 0x60 | f32 × 4 | where the player stands when the game goes on |
+| 0x70 | f32 | the turn about the vertical axis, in degrees |
+
+A place counts once the map's script has said so, with `_SetActiveWarpPoint` for both kinds. Then a mail box glows (effect 504), and the
+player can use it from 1.2 m away and nearer, looking at it (0x1403B8640, read). That opens the menu of the save files: 0x1403B94C0, which
+hands it to `CSaveDataMan`.
+
+The menu (`SaveloadMenuRootSequence`, 0x1404BA850 for saving and 0x1404BA2C0 for loading, read) shows three files and begins at the newest.
+It asks before it makes, replaces or loads one, shows what it does for at least 0.75 seconds, and stays open after saving. On the way to
+ending E it shows three other files.
+
+Apart from the mail boxes only the scripts of the endings offer to save (`_StartGameSave`, 12 calls in 7 scripts). Nothing was found that
+saves without the player. `_BackupSaveData`, which most maps use, is a copy in memory for a restart of the map.
+
+"Continue" loads a file and begins the game at its map. As the entrance is a mail box's number, the player stands before that box
+(0x140414AE0, read).
+
+## 6. How far the rebuilt one is
 
 Built: the two scripts run as they are, with the title, the difficulty, a new game, the maps one after the other, and the way back to the
 title. The question for the name takes what is typed, also what Windows' own input methods write; the game's window for those and
-Steam's keyboard for pads are not built. The menus for the save files and the options are not built and lead back to the title. The loading
-screen has its first page, always with Yona, without the bar below; the diary is missing.
+Steam's keyboard for pads are not built. Saving at a mail box and "Continue" work, without the places for travelling and the save of
+ending D. The options are not built and lead back to the title. The loading screen has its first page, always with Yona, without the bar
+below; the diary is missing.
 
 Checked by playing it with written-down keys (measured): from the title's menu over "New Game" and the difficulty into the first map of the
-story, whose script runs; from there back to the title, by setting the number as the game's menus would; and from the village into two of
-the fields round it.
+story, whose script runs; from there back to the title, by setting the number as the game's menus would; from the village into two of
+the fields round it; at the village's mail box the game was saved, and "Continue" went on from there after a new start.

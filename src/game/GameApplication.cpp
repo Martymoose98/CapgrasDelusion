@@ -9,6 +9,8 @@
 #include "game/BgManager.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/FlagPoints.h"
+#include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
 #include "game/InputManager.h"
 #include "game/PhysicsBoneManager.h"
@@ -202,6 +204,7 @@ void GameApplication::RunFrame(void)
     Tasks.RunOnBeginFrame(m_Frame);
     Tasks.RunOnPreUpdate(m_Frame);
     capgras::NotBuilt(0x140406210, "RunFrame_LegacyPreUpdate: the Cavia clock and sound");
+    GameProgress::GetInstance().GetData().m_PlaySeconds += m_Frame.m_DeltaSeconds; // also in menus: a new game begins at 0
     UpdateInput(m_Frame.m_DeltaSeconds);
     Tasks.RunOnUpdate(m_Frame);
     Tasks.RunOnPostUpdate(m_Frame);
@@ -232,6 +235,7 @@ void GameApplication::OnFinalize(void)
 
     snow::PlayableManager::GetInstance().Finalize();
     WeaponMan::GetInstance().Finalize();
+    FlagPoints::GetInstance().Finalize();
     CSnowCamera::GetInstance().Finalize();
     snow::GroundMaterials::GetInstance().Finalize();
     ScriptSounds::GetInstance().Finalize();

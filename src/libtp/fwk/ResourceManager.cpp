@@ -38,7 +38,7 @@ struct UnbuiltKind
 static constexpr UnbuiltKind kUnbuiltKinds[] = {
     { "rskl", 0x1451EC2B0 },
     { "cta", 0x1451EC250 },    { "cuf", 0x1451EC310 },    { "msp", 0x14176F320 },
-    { "timl", 0x14512D300 },   { "ctf", 0x14512D000 },
+    { "timl", 0x14512D300 },
     { "ctfl", 0x14512D000 },       { "act", 0x14512D0C0 },    { "emt", 0x14512D060 },
     { "lpdl", 0x14512D180 },   { "crvl", 0x14512CFA0 },
     { "cpfl", 0x14512CF40 },
@@ -92,6 +92,9 @@ void ResourceManager::RegisterKinds(void)
     {
         m_Factory.Register(Extension, [](void) { return std::make_unique<res::ResFile>(); });
     }
+
+    // Tables of the older engine, like that of the mail boxes: the class of .ctf and .ctfl (0x14512D000), which 0x1403B8290 uses as bytes.
+    m_Factory.Register("ctf", [](void) { return std::make_unique<res::ResFile>(); });
 
     // Lines and lists of the older engine: ResSCRL (0x140C94F98), which only keeps the file's address.
     m_Factory.Register("scrl", [](void) { return std::make_unique<res::ResFile>(); });

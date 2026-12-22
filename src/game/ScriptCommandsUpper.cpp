@@ -6,9 +6,11 @@
 
 #include "capgras/Log.h"
 #include "game/CGameTask.h"
+#include "game/CSaveDataMan.h"
 #include "game/CScriptMan.h"
 #include "game/GameMenus.h"
 #include "game/GameProgress.h"
+#include "game/GameSaveDataManager.h"
 #include "game/LoadingScreen.h"
 #include "game/ScreenFade.h"
 
@@ -134,6 +136,14 @@ static bool StartTitle(ScriptCall& Call)
         // Whatever the choice was, nothing is left of the game before: 0x1404F0EA4 and 0x1404EF427 (read), both in the title's menu.
         GameProgress::GetInstance().StartNewGame();
         Scripts.SetNextPart(GetPartAfterTitle(*Choice));
+
+        if (*Choice == TitleResult::NewGame)
+        {
+            // 0x1404F0DE0: the difficulty belongs to the settings, not to the save file.
+            const auto Language = static_cast<uint32_t>(Scripts.GetSettings().m_Language);
+            GameSaveDataManager::GetInstance().ChangeSettings(Language).m_Difficulty = Menus.GetTitleDifficulty();
+        }
+
         capgras::Log("the title is over; part %d of the game comes next", static_cast<int32_t>(Scripts.GetNextPart()));
         Menus.CloseTitle();
         Call.m_State.m_Step = kEndAwaited;
@@ -151,11 +161,25 @@ static bool StartOption(ScriptCall&)
     return false;
 }
 
-/** @brief 0x140708DC0 (read): the menu with the save files. */
-static bool StartLoad(ScriptCall&)
+/** @brief "Continue": the menu with the save files, and then the game or the title again. 0x140708DC0 (read). */
+static bool StartLoad(ScriptCall& Call)
 {
-    capgras::NotBuilt(0x140708DC0, "the menu with the save files");
-    CScriptMan::GetInstance().SetNextPart(NextPart::Title);
+    static constexpr int32_t kEndAwaited = 1; // ours; retail's was not noted
+
+    CSaveDataMan& Saving = CSaveDataMan::GetInstance();
+
+    if (Call.m_State.m_Step == ScriptState::kStart)
+    {
+        Saving.BeginLoad();
+        Call.m_State.m_Step = kEndAwaited;
+    }
+
+    if (Saving.IsBusy())
+    {
+        return true;
+    }
+
+    CScriptMan::GetInstance().SetNextPart(Saving.HasSucceeded() ? NextPart::Game : NextPart::Title);
 
     return false;
 }

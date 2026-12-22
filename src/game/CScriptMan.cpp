@@ -9,6 +9,7 @@
 #include "game/ActionTargets.h"
 #include "game/AssetManager.h"
 #include "game/CGameTask.h"
+#include "game/CSaveDataMan.h"
 #include "game/GameProgress.h"
 #include "game/LoadingScreen.h"
 #include "game/PlayableManager.h"
@@ -66,6 +67,7 @@ bool PhaseScriptManager::Open(const char* pName, std::span<const uint8_t> Packag
     m_Machine.Register(GetFlowCommands());
     m_Machine.Register(GetPeopleCommands());
     m_Machine.Register(GetProgressCommands());
+    m_Machine.Register(GetSavingCommands());
     m_Machine.Register(GetSoundCommands());
     m_Machine.Register(GetTalkCommands());
     m_Machine.Register(GetWorldCommands());
@@ -420,8 +422,8 @@ void CScriptMan::UpdatePhase(void)
 
     const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
     ActionTargets::GetInstance().Update(pPlayer != nullptr ? &pPlayer->GetMatrix() : nullptr,
-                                        pPlayer != nullptr ? pPlayer->GetRadius() : 0.0f, m_Pause != 0);
-    m_Phase.Update(m_Frame, IsMapShown(), (m_Pause & Pause_Scripts) != 0);
+                                        pPlayer != nullptr ? pPlayer->GetRadius() : 0.0f, GetPause() != 0);
+    m_Phase.Update(m_Frame, IsMapShown(), (GetPause() & Pause_Scripts) != 0);
 }
 
 void CScriptMan::Update(float DeltaSeconds)
@@ -432,6 +434,7 @@ void CScriptMan::Update(float DeltaSeconds)
     }
 
     ScreenFade::GetInstance().Update(DeltaSeconds);
+    CSaveDataMan::GetInstance().Update();
     LookAtPlayer(DeltaSeconds);
 
     if (m_pTop->IsWanted())

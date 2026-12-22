@@ -4,6 +4,18 @@
 #include <cstring>
 #include <iterator>
 
+#include <Windows.h>
+
+GameSaveDate GameSaveDate::GetNow(void) noexcept
+{
+    SYSTEMTIME Now = {};
+    GetLocalTime(&Now);
+
+    return { static_cast<int16_t>(Now.wYear), static_cast<int8_t>(Now.wMonth),  static_cast<int8_t>(Now.wDay),
+             static_cast<int8_t>(Now.wHour),  static_cast<int8_t>(Now.wMinute), static_cast<int8_t>(Now.wSecond),
+             static_cast<int8_t>(Now.wDayOfWeek) };
+}
+
 void GameSaveData::Reset(void) noexcept
 {
     static constexpr int32_t kDaySeconds = 24 * 60 * 60;
@@ -60,7 +72,7 @@ void GameSaveData::Reset(void) noexcept
         m_KaineMagic[Magic] = 1;
     }
 
-    std::fill(std::begin(m_Unread117E), std::end(m_Unread117E), kNoByte);
+    memset(&m_Date, kNoByte, offsetof(GameSaveDate, m_DayOfWeek));
 
     for (Unread1198& Entry : m_Unread1198)
     {

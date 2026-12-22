@@ -13,13 +13,13 @@ your copy of the game, through the rebuilt engine.
 |---|---|
 | start-up, boot scene, archives, resource loader | the game behind the menu: a choice there ends the program |
 | logos, "press any button", main menu, difficulty, questions and messages, in nine languages | options, the attract movie |
-| your save file: its settings and what it says about the title (read only) | loading and saving a game |
+| the save file, byte for byte as the game writes it: saving at the mail boxes and "Continue"; ours go into a folder of their own, and the game's is only read | the settings alone, files of earlier versions |
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings; lines that people say while the game goes on, with voice and subtitle | talks, and the voices in them |
 | the menu's 3D scene, with the same renderer as the maps | |
 | every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, colour curves, depth of field, shafts of light, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky, flames, spray and dust | enemies in it |
 | how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction | steps, blows, and all else that needs the game to run |
-| "New Game", by the game's own scripts: from the title over the player's name into the first map of the story | "Continue", saving, options, the diary while a map loads |
+| "New Game", by the game's own scripts: from the title over the player's name into the first map of the story | options, the diary while a map loads |
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, bring people, animals, things and doors into them, and take life from the player who falls | what people do by themselves, talks, fights, quests |
 | characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand; the player walks, runs, dashes, turns round, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging; the camera of fights and scenes |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
@@ -61,7 +61,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/swinging_bones.md](docs/formats/swinging_bones.md) | hair, cloth, belts and tails: what swings, and how |
 | [docs/formats/textures.md](docs/formats/textures.md) | `.rtex` textures and their DDS conversion |
 | [docs/formats/tanda.md](docs/formats/tanda.md) | `.tanda` compositions, the user interface |
-| [docs/formats/save_data.md](docs/formats/save_data.md) | the save file, as far as the title reads it |
+| [docs/formats/save_data.md](docs/formats/save_data.md) | the save file |
 | [docs/formats/meshes_materials.md](docs/formats/meshes_materials.md) | `.rmesh` meshes and materials |
 | [docs/formats/asset_catalogue.md](docs/formats/asset_catalogue.md) | every file type in the game, with counts |
 | [docs/formats/sound_banks.md](docs/formats/sound_banks.md) | sound packages, banks, sound in space and Wwise's Vorbis |

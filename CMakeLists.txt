@@ -644,6 +644,8 @@ add_library(game STATIC
     src/game/CModelMotionManager.h
     src/game/CPhysicalChainModelBase.cpp
     src/game/CPhysicalChainModelBase.h
+    src/game/CSaveDataMan.cpp
+    src/game/CSaveDataMan.h
     src/game/CScriptMan.cpp
     src/game/CScriptMan.h
     src/game/CSnowCamera.cpp
@@ -660,6 +662,8 @@ add_library(game STATIC
     src/game/EffectNumbers.h
     src/game/EnvironmentAreas.cpp
     src/game/EnvironmentAreas.h
+    src/game/FlagPoints.cpp
+    src/game/FlagPoints.h
     src/game/GameApplication.cpp
     src/game/GameApplication.h
     src/game/GameMenus.cpp
@@ -723,6 +727,10 @@ add_library(game STATIC
     src/game/ResLevel.h
     src/game/RootScriptManager.cpp
     src/game/RootScriptManager.h
+    src/game/SaveMenu.cpp
+    src/game/SaveMenu.h
+    src/game/SaveMenuScreen.cpp
+    src/game/SaveMenuScreen.h
     src/game/SceneBoot.cpp
     src/game/SceneBoot.h
     src/game/SceneSurroundings.cpp
@@ -738,6 +746,7 @@ add_library(game STATIC
     src/game/ScriptCommandsFlow.cpp
     src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp
+    src/game/ScriptCommandsSaving.cpp
     src/game/ScriptCommandsSound.cpp
     src/game/ScriptCommandsTalk.cpp
     src/game/ScriptCommandsUpper.cpp

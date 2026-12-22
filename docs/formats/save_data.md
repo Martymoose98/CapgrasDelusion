@@ -1,11 +1,12 @@
 # The save file: GAMEDATA
 
-One file per player holds the settings and all save files of the PC version. Read from the PC executable on 2026-12-21, only as far as
-the title screen needs it. No real save file was looked at; the sizes, the version and the checksums were checked by running the game's
-own functions for them on files made for it. How sure each claim is and the naming rules:
-[README](../../README.md#how-to-read-the-notes).
+One file per player holds the settings and all save files of the PC version. Read from the PC executable on 2026-12-21 and 22. No real
+save file was looked at. What this project writes was compared with what the game's own functions make of the same data, run in an
+emulator: a new player's settings, a file with a save in it, and the way back; all bytes are the same (measured). How sure each claim is
+and the naming rules: [README](../../README.md#how-to-read-the-notes).
 
-In C++: `src/game/GameSaveDataManager.h`. It only reads.
+In C++: `src/game/GameSaveDataManager.h`. **It never writes into a folder of the game**: ours go to `CapgrasDelusion\save` in the player's
+local data, and the game's own file is only read, when there is none of ours yet.
 
 ## Where
 
@@ -89,6 +90,23 @@ means (read); `src/game/GameSaveData.h` has all of it, with what a new game puts
 | 0xC30 | u64 × 32 | 0 | flags of the new version |
 | 0xD30 | u8[256] | 0 | its counters |
 | 0xE30 | i32 | 0 | 1 on the way to ending E, with items at 0xE44 and magic at 0x1144 and 0x1154 of its own |
+| 0x117E | i16, u8 × 6 | 0xFF, 0 | when it was saved, in local time: year, month, day, hour, minute, second, day of the week |
+| 0x9250 | u32 | | the checksum |
+
+## Saving
+
+0x1403be880 makes a save file out of the game as it stands, 0x1403bea20 then adds the sums up, and the whole file is written (read):
+
+1. The player gets all life and magic power back.
+2. The version becomes 200, the word at 0x24 the number of the mail box, and the date is set.
+3. The block is copied into its place, field by field up to 0xC30, so that what lies between the fields is not taken along.
+4. In the settings the file's bit is set, and for the first three files the language of the last save.
+5. The sizes of the parts are written to 0x155, then the sums: of the settings, and of the first six files that are there.
+
+Going back, 0x1403be800 takes only the first part of a file of version 132 and leaves the additions as a new game has them.
+
+A file is saved at a mail box ([game_flow.md](../game_flow.md), section 5). Its number, 13001 to 13018, stands in the place of the entrance,
+and with it the game knows where the player goes on.
 
 ## Open
 

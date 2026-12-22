@@ -95,6 +95,7 @@ public:
     bool HasFailed(void) const noexcept { return m_bHasFailed; }
 
 private:
+    static bool UseMailBox(void);
     void ChoosePlayer(void) const;
     void BeginMap(void);
     void PlacePlayer(void);
