@@ -62,12 +62,14 @@ void CAkAudioMgr::PostEvent(uint32_t EventId)
 
 bool CAkAudioMgr::Load(void)
 {
-    if (!m_Codebooks.Load(m_Settings.m_ProgramPath) || !m_Banks.Load(m_Settings.m_SoundFolder, m_Settings.m_Language))
+    if (!m_Codebooks.Load(m_Settings.m_ProgramPath) || !m_Banks.OpenPackages(m_Settings.m_SoundFolder, m_Settings.m_Language) ||
+        !m_Banks.LoadAllBanks())
     {
         return false;
     }
 
-    capgras::Log("sound: %zu objects in the banks", m_Banks.GetObjectCount());
+    capgras::Log("sound: %zu banks, %zu events, %zu actions, %zu nodes, %zu buses", m_Banks.GetBankCount(), m_Index.m_Events.GetCount(),
+                 m_Index.m_Actions.GetCount(), m_Index.m_Nodes.GetCount(), m_Index.m_Buses.GetCount());
 
     return true;
 }
@@ -105,63 +107,71 @@ void CAkAudioMgr::HandleEvent(uint32_t EventId, uint32_t Depth)
 {
     static constexpr uint32_t kMaxDepth = 8; // ours: an event that posts itself would never end
 
-    for (const uint32_t ActionId : m_Banks.FindEvent(EventId))
-    {
-        const std::optional<AkActionInfo> Action = m_Banks.FindAction(ActionId);
+    const CAkEvent* Event = m_Index.m_Events.Find(EventId);
 
-        if (!Action)
+    if (Event == nullptr)
+    {
+        return;
+    }
+
+    for (const uint32_t ActionId : Event->GetActions())
+    {
+        const CAkAction* Action = m_Index.m_Actions.Find(ActionId);
+
+        if (Action == nullptr)
         {
             continue;
         }
 
-        if (Action->GetKind() == AkActionInfo::kSetState)
+        switch (Action->GetKind())
         {
-            m_States[Action->m_StateGroup] = Action->m_State;
+        case AkActionKind::SetState:
+            m_States[Action->GetStateGroupId()] = Action->GetStateId();
             UpdateMusic();
-        }
-        else if (Action->GetKind() == AkActionInfo::kPostEvent)
-        {
+            break;
+        case AkActionKind::PostEvent:
             if (Depth < kMaxDepth)
             {
-                HandleEvent(Action->m_TargetId, Depth + 1);
+                HandleEvent(Action->GetTargetId(), Depth + 1);
             }
-        }
-        else if (Action->GetKind() != AkActionInfo::kPlay)
-        {
+
+            break;
+        case AkActionKind::Play:
+            if (const CAkSound* Sound = FindNode<CAkSound>(Action->GetTargetId()))
+            {
+                PlaySound(*Sound);
+            }
+            else if (FindNode<CAkMusicSwitchCntr>(Action->GetTargetId()) != nullptr)
+            {
+                m_MusicSwitchId = Action->GetTargetId();
+                UpdateMusic();
+            }
+            else
+            {
+                capgras::Log("not built yet: sounds that are chosen by chance or by a switch");
+            }
+
+            break;
+        default:
             if (m_UnknownActions.insert(Action->GetKind()).second)
             {
-                capgras::Log("not built yet: sound actions of kind 0x%02X", Action->GetKind());
+                capgras::Log("not built yet: sound actions of kind 0x%02X", static_cast<uint32_t>(Action->GetKind()));
             }
-        }
-        else if (m_Banks.IsOfType(Action->m_TargetId, AkHircType::MusicSwitchCntr))
-        {
-            m_MusicSwitchId = Action->m_TargetId;
-            UpdateMusic();
-        }
-        else
-        {
-            PlaySound(Action->m_TargetId);
+
+            break;
         }
     }
 }
 
-void CAkAudioMgr::PlaySound(uint32_t SoundId)
+void CAkAudioMgr::PlaySound(const CAkSound& Sound)
 {
-    const std::optional<AkSoundInfo> Sound = m_Banks.FindSound(SoundId);
-
-    if (!Sound)
+    if (std::shared_ptr<const AkPcm> Pcm = GetPcm(Sound.GetSource()))
     {
-        capgras::Log("not built yet: sounds that are chosen by chance or by a switch");
-        return;
-    }
-
-    if (std::shared_ptr<const AkPcm> Pcm = GetPcm(Sound->m_Source))
-    {
-        m_Engine.PlaySound(std::move(Pcm), AkDecibelsToGain(m_Banks.GetVolumeDb(Sound->m_Params)));
+        m_Engine.PlaySound(std::move(Pcm), AkDecibelsToGain(Sound.GetTotalVolumeDb()));
     }
 }
 
-std::shared_ptr<const AkPcm> CAkAudioMgr::GetPcm(const AkBankSource& Source)
+std::shared_ptr<const AkPcm> CAkAudioMgr::GetPcm(const AkBankSourceData& Source)
 {
     const auto Known = m_Pcm.find(Source.m_SourceId);
 
@@ -194,43 +204,44 @@ std::shared_ptr<const AkPcm> CAkAudioMgr::GetPcm(const AkBankSource& Source)
 // ---- Music -----------------------------------------------------------------------------------------------------------------------
 
 /** @brief Goes down the tree, one state group per level: the branch of the state itself, or the one for any state. */
-uint32_t CAkAudioMgr::ChooseMusic(const AkMusicSwitchInfo& Switch) const
+uint32_t CAkAudioMgr::ChooseMusic(const CAkMusicSwitchCntr& Switch) const
 {
     static constexpr uint32_t kFirstChildMask = 0xFFFF;
     static constexpr uint32_t kChildCountShift = 16;
 
+    const std::vector<AkDecisionTreeNode>& Tree = Switch.GetTree();
     size_t Current = 0;
 
-    for (const uint32_t Group : Switch.m_StateGroups)
+    for (const CAkMusicSwitchCntr::Argument& Level : Switch.GetArguments())
     {
-        if (Current >= Switch.m_Nodes.size())
+        if (Current >= Tree.size())
         {
             return 0;
         }
 
-        const auto State = m_States.find(Group);
+        const auto State = m_States.find(Level.m_GroupId);
         const uint32_t Wanted = State != m_States.end() ? State->second : 0;
-        const size_t First = Switch.m_Nodes[Current].m_Target & kFirstChildMask;
-        const size_t End = First + (Switch.m_Nodes[Current].m_Target >> kChildCountShift);
-        size_t Best = Switch.m_Nodes.size();
+        const size_t First = Tree[Current].m_Target & kFirstChildMask;
+        const size_t End = First + (Tree[Current].m_Target >> kChildCountShift);
+        size_t Best = Tree.size();
 
-        for (size_t Child = First; Child < End && Child < Switch.m_Nodes.size(); ++Child)
+        for (size_t Child = First; Child < End && Child < Tree.size(); ++Child)
         {
-            const uint32_t Key = Switch.m_Nodes[Child].m_Key;
-            Best = Key == Wanted || (Key == 0 && Best == Switch.m_Nodes.size()) ? Child : Best;
+            const uint32_t Key = Tree[Child].m_Key;
+            Best = Key == Wanted || (Key == 0 && Best == Tree.size()) ? Child : Best;
         }
 
         Current = Best;
     }
 
-    return Current < Switch.m_Nodes.size() ? Switch.m_Nodes[Current].m_Target : 0;
+    return Current < Tree.size() ? Tree[Current].m_Target : 0;
 }
 
 void CAkAudioMgr::UpdateMusic(void)
 {
-    const std::optional<AkMusicSwitchInfo> Switch = m_Banks.FindMusicSwitch(m_MusicSwitchId);
+    const CAkMusicSwitchCntr* Switch = FindNode<CAkMusicSwitchCntr>(m_MusicSwitchId);
 
-    if (!Switch)
+    if (Switch == nullptr)
     {
         return;
     }
@@ -249,30 +260,30 @@ void CAkAudioMgr::UpdateMusic(void)
 
 bool CAkAudioMgr::AddPart(uint32_t SegmentId, std::vector<AkMusicPart>& Parts)
 {
-    const std::optional<AkMusicSegmentInfo> Segment = m_Banks.FindSegment(SegmentId);
+    const CAkMusicSegment* Segment = FindNode<CAkMusicSegment>(SegmentId);
 
-    if (!Segment)
+    if (Segment == nullptr)
     {
         return false;
     }
 
     AkMusicPart Part;
-    Part.m_Duration = ToFrames(Segment->m_ExitCue) - ToFrames(Segment->m_EntryCue);
+    Part.m_Duration = ToFrames(Segment->GetExitCue()) - ToFrames(Segment->GetEntryCue());
 
-    for (const uint32_t TrackId : Segment->m_Children)
+    for (const uint32_t TrackId : Segment->GetChildren())
     {
-        const std::optional<AkMusicTrackInfo> Track = m_Banks.FindTrack(TrackId);
+        const CAkMusicTrack* Track = FindNode<CAkMusicTrack>(TrackId);
 
-        if (!Track)
+        if (Track == nullptr)
         {
             continue;
         }
 
-        const float Gain = AkDecibelsToGain(m_Banks.GetVolumeDb(Track->m_Params));
+        const float Gain = AkDecibelsToGain(Track->GetTotalVolumeDb());
 
-        for (const AkTrackClip& Clip : Track->m_Clips)
+        for (const AkTrackSrcInfo& Clip : Track->GetPlaylist())
         {
-            for (const AkBankSource& Source : Track->m_Sources)
+            for (const AkBankSourceData& Source : Track->GetSources())
             {
                 std::shared_ptr<const AkPcm> Pcm = Source.m_SourceId == Clip.m_SourceId ? GetPcm(Source) : nullptr;
 
@@ -282,7 +293,7 @@ bool CAkAudioMgr::AddPart(uint32_t SegmentId, std::vector<AkMusicPart>& Parts)
                 }
 
                 const int64_t SourceStart = ToFrames(Clip.m_BeginTrim);
-                const int64_t Start = ToFrames(Clip.m_PlayAt + Clip.m_BeginTrim - Segment->m_EntryCue);
+                const int64_t Start = ToFrames(Clip.m_PlayAt + Clip.m_BeginTrim - Segment->GetEntryCue());
                 int64_t Length = ToFrames(Clip.m_SourceDuration + Clip.m_EndTrim) - SourceStart;
 
                 // The files round their times, so that a clip can end a frame before its segment, which would tick at every loop.
@@ -299,7 +310,7 @@ bool CAkAudioMgr::AddPart(uint32_t SegmentId, std::vector<AkMusicPart>& Parts)
 }
 
 /** @brief Turns the playlist's lines, a tree written down from the top, into steps. */
-static AkMusicStep BuildStep(const std::vector<AkPlaylistItem>& Items, size_t& Index, std::vector<uint32_t>& Segments)
+static AkMusicStep BuildStep(const std::vector<AkMusicRanSeqPlaylistItem>& Items, size_t& Index, std::vector<uint32_t>& Segments)
 {
     AkMusicStep Step;
 
@@ -308,9 +319,9 @@ static AkMusicStep BuildStep(const std::vector<AkPlaylistItem>& Items, size_t& I
         return Step;
     }
 
-    const AkPlaylistItem& Item = Items[Index];
+    const AkMusicRanSeqPlaylistItem& Item = Items[Index];
     ++Index;
-    Step.m_LoopCount = Item.m_LoopCount;
+    Step.m_LoopCount = static_cast<uint32_t>(Item.m_LoopCount);
 
     if (Item.m_ChildCount == 0)
     {
@@ -334,9 +345,9 @@ static AkMusicStep BuildStep(const std::vector<AkPlaylistItem>& Items, size_t& I
 
 std::unique_ptr<CAkMusicRenderer> CAkAudioMgr::CreateMusic(uint32_t PlaylistId)
 {
-    const std::optional<AkMusicPlaylistInfo> Playlist = m_Banks.FindPlaylist(PlaylistId);
+    const CAkMusicRanSeqCntr* Playlist = FindNode<CAkMusicRanSeqCntr>(PlaylistId);
 
-    if (!Playlist)
+    if (Playlist == nullptr)
     {
         return nullptr;
     }
@@ -344,7 +355,7 @@ std::unique_ptr<CAkMusicRenderer> CAkAudioMgr::CreateMusic(uint32_t PlaylistId)
     std::vector<uint32_t> Segments;
     std::vector<AkMusicPart> Parts;
     size_t Index = 0;
-    AkMusicStep Order = BuildStep(Playlist->m_Items, Index, Segments);
+    AkMusicStep Order = BuildStep(Playlist->GetPlaylist(), Index, Segments);
 
     for (const uint32_t Segment : Segments)
     {

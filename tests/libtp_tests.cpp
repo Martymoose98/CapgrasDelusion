@@ -37,6 +37,7 @@
 #include "libtp/tanda/Node.h"
 #include "libtp/xon/Bxon.h"
 #include "wwise/AkVorbisDecoder.h"
+#include "wwise/CAkEvent.h"
 #include "wwise/CAkLEngine.h"
 
 static int32_t s_Failures = 0;
@@ -509,6 +510,41 @@ static void TestMusicLoop(void)
     }
 
     CHECK(WrongCount == 0);
+}
+
+/** @brief Records as a bank has them, and how objects are held. */
+static void TestSoundObjects(void)
+{
+    // A number of two groups of seven bits: 1 * 128 + 2.
+    static constexpr uint8_t kVariable[] = { 0x81, 0x02 };
+    AkRecordReader Variable(kVariable);
+    CHECK(Variable.ReadVariable() == 130 && Variable.IsAtEnd());
+
+    // An event with two actions; the same one byte short.
+    static constexpr uint8_t kEvent[] = { 2, 1, 0, 0, 0, 2, 0, 0, 0 };
+    AkRecordReader Whole(kEvent);
+    CAkEvent Event(7);
+    CHECK(Event.SetInitialValues(Whole) && Event.GetActions() == std::vector<uint32_t>({ 1, 2 }));
+
+    AkRecordReader Short(std::span<const uint8_t>(kEvent).first(sizeof(kEvent) - 1));
+    CHECK(!CAkEvent(7).SetInitialValues(Short));
+
+    // "Set state" with its group and its state, and no properties.
+    static constexpr uint8_t kSetState[] = { 9, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0 };
+    AkRecordReader State(kSetState);
+    CAkAction Action(8, 0x1204);
+    CHECK(Action.SetInitialValues(State) && Action.GetKind() == AkActionKind::SetState);
+    CHECK(Action.GetTargetId() == 9 && Action.GetStateGroupId() == 5 && Action.GetStateId() == 6);
+
+    // Held by its maker and by one more: gone after the second release.
+    CAkIndexItem<CAkEvent> Table;
+    auto* Held = new CAkEvent(3);
+    Table.Add(Held);
+    CHECK(Table.FindAndAddRef(3) == Held && Table.FindAndAddRef(4) == nullptr);
+    Table.Release(Held);
+    CHECK(Table.GetCount() == 1);
+    Table.Release(Held);
+    CHECK(Table.GetCount() == 0);
 }
 
 static void TestTandaTracks(void)
@@ -1441,6 +1477,7 @@ int main(void)
     TestVorbisTransform();
     TestVorbisCodebook();
     TestMusicLoop();
+    TestSoundObjects();
     TestTandaTracks();
     TestTandaMarkers();
     TestTitleLogos();

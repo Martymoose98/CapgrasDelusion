@@ -2,7 +2,7 @@
 
 How a sound's number becomes samples. In C++: `src/game/SoundMap.h` and `TaskSound.h` (the game's side), `src/wwise/` (our stand-in for
 Audiokinetic's Wwise, whose code and headers are not used). Status: **enough for the title** - sounds, music with its loop, states and
-volumes. The banks are version 134 (Wwise 2019.2). wwiser documents the format far beyond what is here.
+volumes. The loader and the objects follow retail's functions; what plays them is still a small engine of our own. The banks are version 134 (Wwise 2019.2). wwiser documents the format far beyond what is here.
 
 ## From a number to an event
 
@@ -25,8 +25,24 @@ file (20): u32 id, u32 block size, u32 size, u32 first block, u32 language id
 ## Banks
 
 Chunks `name, u32 size`: `BKHD` (u32 version), `DIDX` (12 bytes per sound: id, offset in DATA, size), `DATA`, and `HIRC` with the objects:
-`u32 count`, then `u8 type, u32 size, u32 id, record`. The order of the records' fields is in `src/wwise/CAkBankMgr.cpp`. It was checked on
-all 30,681 sounds, containers and music objects of the base game: read this way, every record ends exactly where its size says (measured).
+`u32 count`, then `u8 type, u32 size, u32 id, record`. The loader is 0x1409ba9c0, the objects 0x1409bcc90, the part that every node has
+0x1409d4490 (read). The order of the records' fields is in `src/wwise/CAkParameterNodeBase.cpp`, `CAkEvent.cpp` and `CAkMusicNode.cpp`. It
+was checked on all 30,681 sounds, containers and music objects of the base game: read this way, every record ends exactly where its size
+says (measured).
+
+| Type | | Type | | Type | |
+|---|---|---|---|---|---|
+| 1 | state | 7 | actor mixer | 13 | music playlist |
+| 2 | sound | 8 | bus | 14 | attenuation |
+| 3 | action | 9 | blend container | 16, 17 | effects, shared and own |
+| 4 | event | 10 | music segment | 18 | auxiliary bus |
+| 5 | random or sequence container | 11 | music track | 19, 20, 22 | modulators |
+| 6 | switch container | 12 | music switch | 21 | output device |
+
+- The bank `init` comes first: its buses have to be there before a node names one, else the bank is refused. A parent may be missing; it
+  comes later in the bank and names its children.
+- Counts of actions, states and the numbers of RTPC properties are written in groups of seven bits, the highest first.
+- An object that two banks bring exists once and is counted. A bank that goes lets go of its objects, the last first.
 
 - An event (4) names actions (3); of these the title needs "play" 0x04, "set state" 0x12 and "post event" 0x21.
 - A sound (2) names a source. Its volume in decibels is the sum along its parents and their buses.
