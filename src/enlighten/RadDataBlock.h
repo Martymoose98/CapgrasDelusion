@@ -136,23 +136,41 @@ struct RadiosityHeader
 static_assert(sizeof(RadiosityHeader) == 32);
 static_assert(sizeof(RadiosityHeader::PixelGroup) == 32);
 
-/** @brief The surface of a system, cut into clusters of samples. Kind 4. */
+/**
+ * @brief The surface of a system, cut into clusters of samples. Kind 4. Four samples lie together in 16 bytes, a u32 for each: its first
+ * three bytes are the place, from the lowest corner of the cluster's box (0) to the highest (255); the fourth bytes of the first three
+ * samples are the normal that all four share, out of the surface, 0 for -1 and 254 for 1. Read in 0x14076BE80.
+ */
 struct InputWorkspaceHeader
 {
-    float m_BoxMin[4];  // the fourth is 0
-    float m_BoxSize[4]; // inferred
+    /** @brief The box around the samples, and for each axis the ends between which their normals lie, packed like the samples' own. */
+    struct Bounds
+    {
+        float m_Min[3];
+        uint32_t m_FirstNormal;
+        float m_Max[3];
+        uint32_t m_LastNormal;
+
+        bool HasOneNormal(void) const noexcept { return m_FirstNormal == m_LastNormal; }
+    };
+
+    static constexpr uint32_t kClustersPerBlock = 32;
+
+    float m_BoxMin[4]; // of the whole system; the fourth is 0
+    float m_BoxMax[4];
     uint32_t m_Signature;
     int32_t m_SampleCount; // four times the last of the cluster starts: samples are kept in fours
     int32_t m_ClusterCount;
     int32_t m_NodeCount;           // of the tree, the clusters included: the length of the input lighting
     int32_t m_SampleOffset;        // u32 for each sample
-    int32_t m_ClusterOffset;       // 32 bytes for each cluster
-    int32_t m_ClusterByteOffset;   // one byte for each cluster
+    int32_t m_ClusterOffset;       // Bounds for each cluster
+    int32_t m_BlockOffset;         // Bounds for each block of clusters
     int32_t m_ClusterStartsOffset; // u32 for each cluster and one more: its first sample, in fours
     int32_t m_TreeOffset;
     int32_t m_Unknown44;
 };
 
+static_assert(sizeof(InputWorkspaceHeader::Bounds) == 32);
 static_assert(sizeof(InputWorkspaceHeader) == 0x48);
 
 /** @brief The tree over the clusters, inside kind 4. Two bytes for every node follow; the first ones are the clusters' sizes. */
@@ -166,18 +184,34 @@ struct ClusterTreeHeader
 
 static_assert(sizeof(ClusterTreeHeader) == 16);
 
-/** @brief Which material each sample of a cluster has. Kind 6. Offsets count from the header. */
+/**
+ * @brief Which material each sample of a cluster has, and where its colour lies. Kind 6. Offsets count from the header. Read in
+ * 0x140725FA0 and 0x140726440.
+ */
 struct ClusterMaterialsHeader
 {
+    /** @brief A material of a cluster. Its samples follow those of the material before it. */
+    struct Part
+    {
+        uint16_t m_Weight; // of its samples together
+        uint16_t m_Material;
+    };
+
+    struct Texel
+    {
+        uint16_t m_X;
+        uint16_t m_Y;
+    };
+
     uint32_t m_Size;
     uint32_t m_KeyCount;
     uint32_t m_ClusterCount;
     uint32_t m_SampleCount;
     uint32_t m_KeyOffset;     // u64 each
-    uint32_t m_CountOffset;   // u16 for each cluster: how many of the pairs are its own
-    uint32_t m_PairOffset;    // two u16 each, as many as all counts together
-    uint32_t m_SampleUvOffset; // two u16 for each sample, a place in the albedo texture (inferred)
-    uint32_t m_WeightOffset;   // two bytes for each sample; the name is inferred
+    uint32_t m_CountOffset;   // u16 for each cluster: how many parts it has
+    uint32_t m_PartOffset;    // Part, as many as all counts together
+    uint32_t m_TexelOffset;   // Texel for each sample, in the lightmap's size
+    uint32_t m_WeightOffset;  // u16 for each sample
 };
 
 static_assert(sizeof(ClusterMaterialsHeader) == 36);

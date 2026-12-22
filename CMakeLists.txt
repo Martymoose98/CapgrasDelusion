@@ -30,25 +30,47 @@ target_compile_options(zstd_decoder PRIVATE /W0)
 add_library(capgras_options INTERFACE)
 target_compile_options(capgras_options INTERFACE /W4 /WX /permissive- /utf-8 /Zc:__cplusplus)
 
+# What every library uses to report.
+add_library(capgras_log STATIC
+    src/capgras/Log.cpp
+    src/capgras/Log.h)
+target_include_directories(capgras_log PUBLIC src)
+target_compile_definitions(capgras_log PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+target_link_libraries(capgras_log PRIVATE capgras_options)
+
 # Stands for the parts of Geomerics' Enlighten that the game links: our own code, from the game's program and files.
 add_library(enlighten STATIC
+    src/enlighten/DirectInputLighting.cpp
+    src/enlighten/DirectInputLighting.h
     src/enlighten/GeoGuid.h
+    src/enlighten/GeoHash.cpp
+    src/enlighten/GeoHash.h
     src/enlighten/GeoInputStream.cpp
     src/enlighten/GeoInputStream.h
+    src/enlighten/IndirectInputLighting.cpp
+    src/enlighten/IndirectInputLighting.h
+    src/enlighten/InputLight.h
+    src/enlighten/LightEvaluation.cpp
+    src/enlighten/LightEvaluation.h
+    src/enlighten/LightList.cpp
+    src/enlighten/LightList.h
+    src/enlighten/MaterialBuffers.cpp
+    src/enlighten/MaterialBuffers.h
+    src/enlighten/PreparedLight.cpp
+    src/enlighten/PreparedLight.h
     src/enlighten/RadDataBlock.cpp
     src/enlighten/RadDataBlock.h
     src/enlighten/RadProbeSetCore.cpp
     src/enlighten/RadProbeSetCore.h
     src/enlighten/SystemDataBlock.cpp
-    src/enlighten/SystemDataBlock.h)
+    src/enlighten/SystemDataBlock.h
+    src/enlighten/Vec128.h)
 target_include_directories(enlighten PUBLIC src)
 target_compile_definitions(enlighten PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-target_link_libraries(enlighten PRIVATE capgras_options)
+target_link_libraries(enlighten PRIVATE capgras_log capgras_options)
 
 add_library(libtp STATIC
     src/capgras/ByteRange.h
-    src/capgras/Log.cpp
-    src/capgras/Log.h
     src/libtp/effect_lib/EmtPlayer.cpp
     src/libtp/effect_lib/EmtPlayer.h
     src/libtp/eft/ResEfd.cpp
@@ -222,7 +244,7 @@ add_library(libtp STATIC
     src/libtp/xon/ResXon.h)
 target_include_directories(libtp PUBLIC src)
 target_compile_definitions(libtp PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-target_link_libraries(libtp PUBLIC enlighten zstd_decoder d3d11 d3dcompiler dinput8 dxgi dxguid xinput9_1_0 PRIVATE capgras_options)
+target_link_libraries(libtp PUBLIC capgras_log enlighten zstd_decoder d3d11 d3dcompiler dinput8 dxgi dxguid xinput9_1_0 PRIVATE capgras_options)
 
 # Stands for the parts of Audiokinetic's Wwise that the game links: our own code, from the public Vorbis specification and the game's files.
 add_library(wwise STATIC

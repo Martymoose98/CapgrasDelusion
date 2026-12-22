@@ -196,15 +196,13 @@ static const char* FindInputWorkspaceFault(std::span<const uint8_t> Block) noexc
 
     Walker.Align(kSimdAlignment);
     bInPlace = bInPlace && IsHere(Header->m_ClusterOffset);
-    Walker.Array<uint32_t[8]>(Clusters);
-    bInPlace = bInPlace && IsHere(Header->m_ClusterByteOffset);
-    Walker.Array<uint8_t>(Clusters);
+    Walker.Array<InputWorkspaceHeader::Bounds>(Clusters);
+    bInPlace = bInPlace && IsHere(Header->m_BlockOffset);
+    static constexpr uint64_t kPerBlock = InputWorkspaceHeader::kClustersPerBlock;
+    Walker.Array<InputWorkspaceHeader::Bounds>((Clusters + kPerBlock - 1) / kPerBlock);
 
-    // One record more than the clusters fill lies in between in half of the files; the offset says so.
     Walker.Align(kSimdAlignment);
-    const int64_t Gap = int64_t{ Header->m_ClusterStartsOffset } - static_cast<int64_t>(Walker.GetPosition());
-    bInPlace = bInPlace && (Gap == 0 || Gap == static_cast<int64_t>(kSimdAlignment));
-    Walker.Array<uint8_t>(Gap > 0 ? static_cast<uint64_t>(Gap) : 0);
+    bInPlace = bInPlace && IsHere(Header->m_ClusterStartsOffset);
     const auto* Starts = Walker.Array<int32_t>(Clusters + 1);
 
     Walker.Align(kSimdAlignment);
@@ -399,10 +397,10 @@ static const char* FindClusterMaterialsFault(std::span<const uint8_t> Block) noe
     }
 
     Walker.Align(kSimdAlignment);
-    bInPlace = bInPlace && Header->m_PairOffset == Walker.GetPosition();
-    Walker.Array<uint16_t[2]>(Pairs);
-    bInPlace = bInPlace && Header->m_SampleUvOffset == Walker.GetPosition();
-    Walker.Array<uint16_t[2]>(Header->m_SampleCount);
+    bInPlace = bInPlace && Header->m_PartOffset == Walker.GetPosition();
+    Walker.Array<ClusterMaterialsHeader::Part>(Pairs);
+    bInPlace = bInPlace && Header->m_TexelOffset == Walker.GetPosition();
+    Walker.Array<ClusterMaterialsHeader::Texel>(Header->m_SampleCount);
     bInPlace = bInPlace && Header->m_WeightOffset == Walker.GetPosition();
     Walker.Array<uint8_t[2]>(Header->m_SampleCount);
 
