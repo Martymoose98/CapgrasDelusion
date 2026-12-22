@@ -41,6 +41,11 @@ struct Options
     tp::gx::LodOption m_Detail;     // how near a mesh has to be for its finest level of detail
     ModelChoice m_Model;
     std::optional<int32_t> m_Radio; // a number of the radio that is heard over the viewed map
+    std::optional<int32_t> m_Talk;  // the same for a talk
+    int32_t m_TalkKind = 0;         // TalkWindowKind; 0 for the usual one
+    std::optional<int32_t> m_Caption;
+    std::vector<int32_t> m_Flags;   // of the story, for a script
+    std::vector<int32_t> m_Info;    // an information window, and the numbers for the tags in its text
     std::optional<float> m_ResolutionScale; // none: what the save says, and how fast the GPU is
 
     std::string m_CapturePath;

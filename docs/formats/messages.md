@@ -72,8 +72,8 @@ scenes.
 | 5 | name of the voice |
 | 6, 7 | two floats, empty but for one row; 7 is the size of the letters, usually 28 |
 | 8, 9 | calls to the script at the start and at the end of the sentence |
-| 10 | whether the talk turns the two actors to each other: -1 no, 0 yes, 2 back again; 1 not read |
-| 11, 12 | the numbers of two actors, who listens and who speaks |
+| 10 | whether the two look at each other, with their heads (0x14019C900): -1 no change, 0 yes, 2 no longer; 1 not read |
+| 11, 12 | the numbers of two actors, who listens and who speaks; -1 and 1025 are the player, 1025 for the book that is with them (0x14014B700; the book inferred from the names) |
 | 13 | 1: the sentence is left out, unless a flag of the save says otherwise |
 | 14 | number of the speaker's name |
 | 15 | the text |
@@ -96,8 +96,9 @@ scenes.
 
 ### Captions: 12 columns
 
-Number, lines (1 to 4), size of the letters, colour, four times (two pairs of start and end), seconds of fading in and out, a flag, the
-text. The files of the event scenes have the same columns, their first row the scene's version.
+Number, place (section 6), size of the letters, colour, four times (start and end for the Japanese voices, then for the English), seconds of
+fading in and out, 1 for a sentence that is left out, the text. The files of the event scenes have the same columns, their first row the
+scene's version.
 
 ### Tags
 
@@ -145,3 +146,83 @@ numbers the window closes and opens again.
 
 **What stops it.** A talk that begins closes the radio. While a talk or an information window is open, or the game is paused, it stands
 still.
+
+## 4. Talks
+
+(Read, unless something else is said. The program has it in `TalkPlayer`, `CTalkWindow` and `WindowTalkWidget`.)
+
+**The kind of a talk** (column 2) says how it goes on. Numbers of talks measured over the English files:
+
+| Kind | Talks | What happens behind a page |
+|---|---|---|
+| 0 | 3,617 | the player presses a button |
+| 1 | 280 | the same, but the next sentence comes below the last one |
+| 2 | 395 | it goes on by itself, as soon as the text is there: most of these have none, and only call the script |
+| 3 | 4 | as 0, and also when the voice is over |
+| -1 | 285 | as 0 |
+
+**Column 3** says from how far away somebody with this talk can be spoken to (0x1404DFAC0): 2 is 30 m, everything else 7.5 m. Column 4
+changes a flag at the start; what for was not read.
+
+**The window** opens, then the text comes. The first page of a sentence is there all at once, since no file gives the letters a time, up to
+a `<STOP>`, where a button is awaited, or a `<WAIT=seconds>`. A new page begins at `<PAGE>` and when the lines are used up. The game's
+clocks for the scripts stand still meanwhile, and while anything is paused the player's buttons do nothing (0x1406BCB40). The radio ends.
+
+There are 19 kinds of the window, made of 13 compositions in `ui/tanda/window/talk`. Lines per page (0x140C016D8, measured), and the
+number that a script gives to `_SetTalkWindowSize` (0x1407021C0):
+
+| Kind | Script | Composition | Lines |
+|---|---|---|---|
+| 1 | 0 | `talk_s` | 5 |
+| 2, 3 | -, 1 | `talk_m` | 7, 8 |
+| 4 | 2 | `talk_l` | 11 |
+| 5 to 8 | 3 to 6 | `talk_sel_3` to `talk_sel_6`, or with `_andq` | 4 to 7 |
+| 9, 10 | 7, 8 | `talk_m` | 8, 9 |
+| 11, 12, 13 | 9, 11, 12 | `talk_full`, `talk_full_w`, `talk_full_bg` | 12 |
+| 14 to 19 | 10, - | `talk_sel_2` to `talk_sel_6`, `talk_m` | 3 to 8 |
+
+**Choices** are at the end of a text: `<LIST=number>text</LIST>`, and the number is the talk that follows in the same window. What a script
+gets back is a call: the talk that was chosen has `<CB=function>` in its row. The first press of a direction only marks a choice, so the
+button that was for the text chooses nothing.
+
+**The calls** of a row are made when its sentence begins (column 8) and when it is over (column 9). Those of the last sentence wait until
+the window closes (0x1404E17D0, 0x1404E1790). The function gets the number of the actor who speaks first, then what the text says.
+
+**Two talks belong to a person** (`_SetEventActionTalk`). The first is the one for the button. The second is a number of the **radio**: each
+time the player comes into their view, it is said with a chance of one in five, and then never again (0x140195131, 0x1402FE7A0).
+
+In the place of a number a script can give a function of its own (`_SetEventActionCallback`: the person, which of the two talks, the
+function, two values for it; 0x1406F9170, read). It gets the person's number and the two values. From then on the script is busy with that
+person, and nobody can speak to them, until it says that it is over. The shopkeepers work that way (measured).
+
+## 5. Information windows
+
+(Read, unless something else is said. The program has it in `InfoWindow`, `MapInfoWindow` and `WindowInfoWidget`.)
+
+A window has a number, a title in some, a text and up to two choices. The game stands still while it is there, the scripts too.
+`<ALT=number,<CB=function>>text</ALT>` is a choice: first the function is called, then the window with that number comes; -1 is none.
+
+A script can put things into the text. The tags take the numbers of the command one after the other: `<ITEM>` two of them, the number of a
+thing and how many, `<QUEST>`, `<TEXT>` and `<NUM>` one, `<DEC_1>` one in hundredths (0x1400DAB50). The names come from `nier_text.txd`;
+which text belongs to a thing says `nier_item.itdll` (records of 64 bytes, the text at +0x0C), for a quest `nier_quest.qstl` (52 bytes, at
++0x04).
+
+## 6. Captions
+
+(Read, unless something else is said. The program has it in `CCaptionText`; the class of that name in the game has the texts and the
+pictures too.)
+
+A caption has its own clock, and all sentences count from its beginning (0x1400BA4B0). At the start of a sentence its picture opens, at the
+end it closes, and when the time of fading out is over too, the next one is looked at. A script that has asked with `_StartCaption` waits
+until the last one has gone; with `_SetCaption` it does not. A talk does not stop the clock, an information window does.
+
+Column 1 is the place (0x1400BA190). Scripts nearly always ask for the third:
+
+| Place | Composition of `ui/tanda/event/event_caption` | What it is |
+|---|---|---|
+| 1 | `caption_a` for one line, `caption_b` for several | the middle of a black picture |
+| 2 | another widget, not built here | below the picture, with black belts: the subtitles of a scene |
+| 3 | `caption_a` with its stroke | as 1, a stroke below the line |
+| 4, 5 | `caption_a_w`, `caption_b_w` | as 1 and 3, dark on white |
+
+The player's setting for subtitles (+0x7C of the system save) is asked for the second place only: talks and radio always have their text.

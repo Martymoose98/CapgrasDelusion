@@ -54,6 +54,9 @@ public:
     /** @brief The voices as the packages name them: "english(us)" or "japanese(jp)". Before the engine starts. */
     void SetVoiceLanguage(const std::string& Language) { m_VoiceLanguage = Language; }
 
+    /** @brief The other voices are the Japanese. 0x1403B06C0 (read). */
+    bool HasEnglishVoices(void) const noexcept { return m_VoiceLanguage != "japanese(jp)"; }
+
     /** @brief A group of states and the one that shall be on, by their names. 0x1407CB240 (read). */
     void SetState(const char* Group, const char* State);
 

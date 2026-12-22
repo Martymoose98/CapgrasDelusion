@@ -1,6 +1,8 @@
 #pragma once
 
+#include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -93,7 +95,7 @@ private:
 };
 
 /** @brief A picture. Class name from RTTI (vtable 0x140CE8868). */
-class SpriteNode final : public NodeBase
+class SpriteNode : public NodeBase
 {
 public:
     SpriteNode(const Layer* Source, CompositionNode* Owner, const Sprite* Picture, const gx::ResTexture* Texture) noexcept
@@ -111,6 +113,16 @@ public:
 private:
     const Sprite* m_pSprite;
     const gx::ResTexture* m_pTexture;
+};
+
+/** @brief A picture of which only what lies inside an outline is seen. Class name from RTTI (vtable 0x140CF0EE0). */
+class SpriteShapeNode final : public SpriteNode
+{
+public:
+    using SpriteNode::SpriteNode;
+
+    /** @brief The corners round it now, in the layer's own coordinates. That they go straight from key to key is inferred. */
+    std::vector<Vector2> GetCorners(void) const;
 };
 
 /** @brief A filled area. Class name from RTTI (vtable 0x140CF0F40). */
@@ -145,6 +157,10 @@ public:
 
     const std::vector<Letter>& GetLetters(void) const noexcept { return m_Letters; }
 
+    /** @brief A colour in place of the layer's own, or that one again. 0x1404EE410 (read) for a widget's text. */
+    void SetColor(const std::optional<std::array<float, 3>>& Color) noexcept { m_Color = Color; }
+    std::array<float, 3> GetColor(void) const noexcept;
+
     /** @brief Null when the PACK does not have it. 0x140839410 (read). */
     const gx::ResTexture* GetTexture(const FontGlyph& Glyph) const { return m_Textures.at(Glyph.m_TextureIndex); }
 
@@ -154,6 +170,7 @@ public:
 private:
     std::vector<Letter> m_Letters;
     std::vector<const gx::ResTexture*> m_Textures;
+    std::optional<std::array<float, 3>> m_Color;
     float m_OutlineWidth = 0.0f;
 };
 

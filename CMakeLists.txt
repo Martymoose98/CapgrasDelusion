@@ -146,6 +146,8 @@ add_library(libtp STATIC
     src/libtp/effect_lib/EffectRandom.h
     src/libtp/effect_lib/EffectShaders.cpp
     src/libtp/effect_lib/EffectShaders.h
+    src/libtp/effect_lib/EffectSolidShaders.cpp
+    src/libtp/effect_lib/EffectSolidShaders.h
     src/libtp/effect_lib/EffectTextures.cpp
     src/libtp/effect_lib/EffectTextures.h
     src/libtp/effect_lib/EmtPlayer.cpp
@@ -382,6 +384,8 @@ add_library(libtp STATIC
     src/libtp/rs/ComputePass.h
     src/libtp/rs/DynamicResolution.cpp
     src/libtp/rs/DynamicResolution.h
+    src/libtp/rs/EffectSpriteDrawer.cpp
+    src/libtp/rs/EffectSpriteDrawer.h
     src/libtp/rs/FogConstants.cpp
     src/libtp/rs/FogConstants.h
     src/libtp/rs/FrameConstants.cpp
@@ -393,6 +397,8 @@ add_library(libtp STATIC
     src/libtp/rs/PassBombCylinder.h
     src/libtp/rs/PassDOF.cpp
     src/libtp/rs/PassDOF.h
+    src/libtp/rs/PassEffectGBuffer.cpp
+    src/libtp/rs/PassEffectGBuffer.h
     src/libtp/rs/PassEffectParticle.cpp
     src/libtp/rs/PassEffectParticle.h
     src/libtp/rs/PassFog.cpp
@@ -638,6 +644,10 @@ add_library(game STATIC
     src/game/CGameTask.cpp
     src/game/CGameTask.h
     src/game/CHandleMan.h
+    src/game/CCaptionText.cpp
+    src/game/CCaptionText.h
+    src/game/CItemDatabase.cpp
+    src/game/CItemDatabase.h
     src/game/CLightMan.cpp
     src/game/CLightMan.h
     src/game/CModelMotionManager.cpp
@@ -650,8 +660,12 @@ add_library(game STATIC
     src/game/CSnowCamera.h
     src/game/CTask.cpp
     src/game/CTask.h
+    src/game/CTalkWindow.cpp
+    src/game/CTalkWindow.h
     src/game/CTitleTask.cpp
     src/game/CTitleTask.h
+    src/game/CaptionTexts.cpp
+    src/game/CaptionTexts.h
     src/game/CollisionWorld.cpp
     src/game/CollisionWorld.h
     src/game/EffectMeshes.cpp
@@ -687,6 +701,8 @@ add_library(game STATIC
     src/game/LevelWorkID.h
     src/game/LoadingScreen.cpp
     src/game/LoadingScreen.h
+    src/game/MapInfoWindow.cpp
+    src/game/MapInfoWindow.h
     src/game/MenuInput.h
     src/game/MotionBinder.cpp
     src/game/MotionBinder.h
@@ -702,6 +718,8 @@ add_library(game STATIC
     src/game/PathSounds.h
     src/game/PhysicalChainTables.cpp
     src/game/PhysicalChainTables.h
+    src/game/PeopleTalks.cpp
+    src/game/PeopleTalks.h
     src/game/PhysicsBoneManager.cpp
     src/game/PhysicsBoneManager.h
     src/game/PhysicsBoneParam.cpp
@@ -713,6 +731,8 @@ add_library(game STATIC
     src/game/PlayerNeckController.cpp
     src/game/PlayerNeckController.h
     src/game/PlayerSpec.h
+    src/game/QuestTable.cpp
+    src/game/QuestTable.h
     src/game/RadioPlayer.cpp
     src/game/RadioPlayer.h
     src/game/RadioTexts.cpp
@@ -784,6 +804,12 @@ add_library(game STATIC
     src/game/StateActionSequential.h
     src/game/StateActionTurn.cpp
     src/game/StateActionTurn.h
+    src/game/TalkPages.cpp
+    src/game/TalkPages.h
+    src/game/TalkPlayer.cpp
+    src/game/TalkPlayer.h
+    src/game/TalkTexts.cpp
+    src/game/TalkTexts.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TaskSound.cpp
@@ -819,7 +845,9 @@ add_library(game STATIC
     src/game/WindowInfoWidget.cpp
     src/game/WindowInfoWidget.h
     src/game/WindowRadioWidget.cpp
-    src/game/WindowRadioWidget.h)
+    src/game/WindowRadioWidget.h
+    src/game/WindowTalkWidget.cpp
+    src/game/WindowTalkWidget.h)
 target_link_libraries(game PUBLIC cgl libtp wwise d3dcompiler PRIVATE capgras_options lua)
 
 add_executable(capgras_files

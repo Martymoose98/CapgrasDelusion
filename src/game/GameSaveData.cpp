@@ -32,7 +32,7 @@ void GameSaveData::Reset(void) noexcept
     }
 
     std::fill(std::begin(m_Unread4F0), std::end(m_Unread4F0), kNone);
-    m_Unread704 = kNone;
+    m_NextStepItem = kNone;
     m_MediatedQuest = kNone;
     std::fill(std::begin(m_Unread718), std::end(m_Unread718), kNone);
     std::fill(std::begin(m_Unread748), std::end(m_Unread748), kNone);
