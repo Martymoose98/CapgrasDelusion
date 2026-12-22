@@ -150,6 +150,7 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
     static constexpr int kLookValues = 2;
     static constexpr const char* kJump = ",jump";
     static constexpr const char* kUse = ",use";
+    static constexpr const char* kLife = ",life=";
 
     while (*Value != '\0')
     {
@@ -173,6 +174,14 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
         Value += Step.m_Input.m_bJumpPressed ? strlen(kJump) : 0;
         Step.m_Input.m_bUsePressed = strncmp(Value, kUse, strlen(kUse)) == 0;
         Value += Step.m_Input.m_bUsePressed ? strlen(kUse) : 0;
+
+        if (strncmp(Value, kLife, strlen(kLife)) == 0)
+        {
+            char* pRest = nullptr;
+            Step.m_Life = static_cast<int32_t>(strtol(Value + strlen(kLife), &pRest, kDecimal));
+            Value = pRest;
+        }
+
         Steps.push_back(Step);
 
         if (*Value != '\0' && *Value++ != '_')
@@ -221,7 +230,7 @@ const char* Options::GetUsage(void) noexcept
            "           [--caption <number>], as soon as a map with --view is there\n"
            "           [--flags <number>,...]: flags of the story that are on before a map with --scripts begins\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
-           "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use]_...]\n"
+           "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape,...]\n"
            "Keys come one after the other, none before its frame, and wait until the title listens. With --view the frames\n"
            "count from when the map can be seen.";

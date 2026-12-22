@@ -5,6 +5,7 @@
 #include <iterator>
 
 #include "capgras/Log.h"
+#include "game/BattleGauges.h"
 #include "game/CCaptionText.h"
 #include "game/CItemDatabase.h"
 #include "game/CTalkWindow.h"
@@ -43,7 +44,8 @@ void GameWindows::Load(TextLanguage Language)
                                             WindowTalkWidget::kLinePackName, WindowTalkWidget::kArrowPackName, InfoWindowTexts::kPackName,
                                             WindowInfoWidget::kPackName, WindowInfoWidget::kMarkPackName,
                                             CTextDataMan::kCommonPackName, CItemDatabase::kPackName, QuestTable::kPackName,
-                                            CaptionTexts::kPackName, CaptionWidget::kPackName };
+                                            CaptionTexts::kPackName, CaptionWidget::kPackName, EventCaptionBoardWidget::kPackName,
+                                            BattleGaugeWidget::kPackName };
 
     for (size_t Index = 0; Index < Pack_Count; ++Index)
     {
@@ -85,7 +87,10 @@ void GameWindows::TakeFiles(void)
     CItemDatabase::GetInstance().Load(*m_Packs[Pack_Items]);
     QuestTable::GetInstance().Load(*m_Packs[Pack_Quests]);
 
-    ScriptCaptions::GetInstance().SetFiles(*m_Packs[Pack_CaptionPicture], *m_Packs[Pack_CaptionTexts], m_Font);
+    ScriptCaptions::GetInstance().SetFiles(*m_Packs[Pack_CaptionPicture], *m_Packs[Pack_CaptionBoard], *m_Packs[Pack_CaptionTexts],
+                                           m_Font);
+
+    BattleGauges::GetInstance().SetFiles(*m_Packs[Pack_Battle]);
 
     WindowInfoWidget::Files Info;
     Info.m_pWindow = &*m_Packs[Pack_InfoPicture];
@@ -129,6 +134,7 @@ void GameWindows::Finalize(void)
 {
     if (m_bIsReady)
     {
+        BattleGauges::GetInstance().Finalize();
         ScriptCaptions::GetInstance().Finalize();
         MapInfoWindow::GetInstance().Finalize();
         CTextDataMan::GetInstance().Clear();
@@ -171,6 +177,8 @@ void GameWindows::Update(float DeltaSeconds, const char* pPhase)
         CTalkWindow::GetInstance().Update(Input, DeltaSeconds);
     }
 
+    BattleGauges::GetInstance().Update(DeltaSeconds);
+
     // Its voice goes on, but its time stands still (0x1404AAB90, read).
     if (!HasInfo && !CTalkWindow::GetInstance().IsOpen())
     {
@@ -196,7 +204,10 @@ void GameWindows::CloseAll(void)
 void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTarget& Picture, uint64_t Frame)
 {
     // From the lowest up; the order is inferred.
-    const tp::tanda::CompositionNode* const Roots[] = { ScriptCaptions::GetInstance().GetRoot(), RadioWindow::GetInstance().GetRoot(),
+    const auto Gauges = BattleGauges::GetInstance().GetRoots();
+    const tp::tanda::CompositionNode* const Roots[] = { Gauges[0], Gauges[1], Gauges[2],
+                                                        ScriptCaptions::GetInstance().GetBoard().GetRoot(),
+                                                        ScriptCaptions::GetInstance().GetRoot(), RadioWindow::GetInstance().GetRoot(),
                                                         CTalkWindow::GetInstance().GetRoot(), MapInfoWindow::GetInstance().GetRoot() };
     const auto IsShown = [](const tp::tanda::CompositionNode* pRoot) { return pRoot != nullptr; };
 

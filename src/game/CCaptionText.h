@@ -5,6 +5,7 @@
 #include <string>
 
 #include "game/CaptionTexts.h"
+#include "game/EventCaptionBoardWidget.h"
 #include "game/UiFont.h"
 
 /** @brief What captions need from the outside. Ours: retail's calls its widgets directly. */
@@ -16,6 +17,9 @@ public:
     /** @brief The picture over which it is written comes, and with it the text. */
     virtual void OpenCaption(CaptionSentence::Place Place, const std::string& Text) = 0;
     virtual void CloseCaption(bool IsAtOnce) = 0;
+
+    /** @brief The time in which it goes is over too. What has no picture of going stays until then. */
+    virtual void EndCaption(void) {}
 };
 
 /**
@@ -78,32 +82,44 @@ private:
     std::unique_ptr<tp::tanda::CompositionNode> m_Root;
 };
 
-/** @brief The captions that the scripts ask for: texts, clock and picture together. Ours; retail has it all in CCaptionText. */
+/** @brief The captions that the scripts ask for: texts, clock and pictures together. Ours; retail has it all in CCaptionText. */
 class ScriptCaptions final : private CaptionView
 {
 public:
     static ScriptCaptions& GetInstance(void);
 
     /** @brief The PACKs must stay until Finalize. */
-    void SetFiles(const tp::res::ResourcePack& Picture, const tp::res::ResourcePack& Texts, const UiFont& Font);
+    void SetFiles(const tp::res::ResourcePack& Picture, const tp::res::ResourcePack& Board, const tp::res::ResourcePack& Texts,
+                  const UiFont& Font);
     void Finalize(void);
+
+    /** @brief Whether it is written on the board, which nobody opens but a script. */
+    bool NeedsBoard(int32_t Number) const;
 
     /** @brief _SetCaption (0x1406F85A0) and _StartCaption (0x140707660). */
     void Start(int32_t Number);
     bool IsPlaying(void) const noexcept { return m_Clock.IsPlaying(); }
     void Close(bool IsAtOnce) { m_Clock.Close(IsAtOnce); }
+
+    /** @brief Only what is over the whole picture goes; its time goes on. 0x140451820 (read). */
+    void ClosePicture(void) { m_Widget.Close(false); }
     void Update(float DeltaSeconds);
 
     /** @brief The picture, or null. */
     tp::tanda::CompositionNode* GetRoot(void) const noexcept { return m_Widget.GetRoot(); }
 
+    /** @brief The belts above and below, which scripts open for themselves; +0x518 of the object at 0x14277E230. */
+    EventCaptionBoardWidget& GetBoard(void) noexcept { return m_Board; }
+
 private:
     ScriptCaptions(void) : m_Clock(*this, m_Texts) {}
 
     void OpenCaption(CaptionSentence::Place Place, const std::string& Text) override;
-    void CloseCaption(bool IsAtOnce) override { m_Widget.Close(IsAtOnce); }
+    void CloseCaption(bool IsAtOnce) override;
+    void EndCaption(void) override { m_Board.SetText(""); }
 
     CaptionTexts m_Texts;
     CaptionWidget m_Widget;
+    EventCaptionBoardWidget m_Board;
     CCaptionText m_Clock;
 };

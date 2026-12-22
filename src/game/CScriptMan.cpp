@@ -68,6 +68,7 @@ bool PhaseScriptManager::Open(const char* pName, std::span<const uint8_t> Packag
     m_Machine.Register(GetProgressCommands());
     m_Machine.Register(GetSoundCommands());
     m_Machine.Register(GetTalkCommands());
+    m_Machine.Register(GetGaugeCommands());
     m_Machine.Register(GetWorldCommands());
 
     if (!m_Machine.RunChunk(Parts.GetBytes(Script), pName))

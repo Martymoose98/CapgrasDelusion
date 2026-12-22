@@ -62,6 +62,12 @@ public:
     const tp::hid::Keyboard& GetKeyboard(void) const noexcept { return m_Keyboard; }
     const tp::hid::PadRawState& GetPadState(void) const noexcept { return m_Pads[m_PlayerPad].GetState(); }
 
+    /**
+     * @brief Whether the player last used a pad, for texts that name buttons. 0x14443E48C, which stays as it is while nothing is used (that
+     * it means this is inferred from who reads it).
+     */
+    bool IsPadInUse(void) const noexcept { return m_bIsPadInUse; }
+
     /** @brief From pixels of the client area; outside of it the values are below 0 or above 1. */
     UnitPoint ToUnitPoint(int32_t X, int32_t Y) const;
 
@@ -78,6 +84,7 @@ private:
     std::array<uint8_t, tp::hid::kPadCount> m_StickDirections = {};
     uint32_t m_PlayerPad = 0;                                    // 0x14443E488
     bool m_bWasInactive = true;                                  // +0x674
+    bool m_bIsPadInUse = false;                                  // 0x14443E48C
     bool m_bDecidesWithA = true;
     WalkKeys m_WalkKeys;
     MenuInput m_MenuInput;                                       // +0x13F8

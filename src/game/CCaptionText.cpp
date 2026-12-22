@@ -72,6 +72,7 @@ void CCaptionText::Update(float DeltaSeconds)
     // The next one begins with its own time, which counts from the beginning of the caption too.
     if (m_Seconds >= End + Sentence.m_FadeOut)
     {
+        m_View.EndCaption();
         StartSentence(m_Sentence + 1);
     }
 }
@@ -156,9 +157,11 @@ ScriptCaptions& ScriptCaptions::GetInstance(void)
     return s_Instance;
 }
 
-void ScriptCaptions::SetFiles(const tp::res::ResourcePack& Picture, const tp::res::ResourcePack& Texts, const UiFont& Font)
+void ScriptCaptions::SetFiles(const tp::res::ResourcePack& Picture, const tp::res::ResourcePack& Board, const tp::res::ResourcePack& Texts,
+                              const UiFont& Font)
 {
     m_Widget.SetFiles(Picture, Font);
+    m_Board.SetFiles(Board, Font);
     m_Texts.Load(Texts, "caption_script", Font.m_Language);
 }
 
@@ -167,6 +170,15 @@ void ScriptCaptions::Finalize(void)
     m_Clock.Close(true);
     m_Texts.Clear();
     m_Widget = {};
+    m_Board = {};
+}
+
+bool ScriptCaptions::NeedsBoard(int32_t Number) const
+{
+    const CaptionRecord* const pRecord = m_Texts.Find(Number);
+
+    return pRecord != nullptr && !pRecord->m_Sentences.empty() &&
+           pRecord->m_Sentences.front().m_Place == CaptionSentence::Place::Board;
 }
 
 void ScriptCaptions::Start(int32_t Number)
@@ -180,13 +192,25 @@ void ScriptCaptions::Update(float DeltaSeconds)
 {
     m_Clock.Update(DeltaSeconds);
     m_Widget.Update(DeltaSeconds);
+    m_Board.Update(DeltaSeconds);
+}
+
+void ScriptCaptions::CloseCaption(bool IsAtOnce)
+{
+    m_Widget.Close(IsAtOnce);
+
+    if (IsAtOnce)
+    {
+        m_Board.SetText("");
+    }
 }
 
 void ScriptCaptions::OpenCaption(CaptionSentence::Place Place, const std::string& Text)
 {
     if (Place == CaptionSentence::Place::Board)
     {
-        capgras::NotBuilt(0x1404510F0, "the captions below the picture, with the black belts");
+        // Retail also asks the player's setting for subtitles here (0x1411FDFFC, read).
+        m_Board.SetText(ExpandTextTags(Text));
         return;
     }
 

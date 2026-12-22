@@ -221,8 +221,22 @@ Column 1 is the place (0x1400BA190). Scripts nearly always ask for the third:
 | Place | Composition of `ui/tanda/event/event_caption` | What it is |
 |---|---|---|
 | 1 | `caption_a` for one line, `caption_b` for several | the middle of a black picture |
-| 2 | another widget, not built here | below the picture, with black belts: the subtitles of a scene |
+| 2 | `event` of `ui/tanda/event/event_tile` | below the picture, on a black belt: the subtitles of a scene |
 | 3 | `caption_a` with its stroke | as 1, a stroke below the line |
 | 4, 5 | `caption_a_w`, `caption_b_w` | as 1 and 3, dark on white |
 
 The player's setting for subtitles (+0x7C of the system save) is asked for the second place only: talks and radio always have their text.
+(Read; not built.)
+
+**The board** is what the second place is written on (`EventCaptionBoardWidget`): one belt above and one below the picture. A caption does
+not open it. The script does (`_OpenCaptionBoard`, 0x1404510F0), also where nothing is said and the player only shall not act, and without
+it nothing can be read. The text has no picture of coming and going: it stands there from the start of its sentence until the time of fading
+out is over (0x1400BA190). `_CloseCaptionBoard` closes belts and what is over the whole picture, `_CloseCaptionBoardOnlyBelt` the belts
+alone. There is a second pair of belts, wholly black instead of letting a fifth of the picture through, and a note about skipping at the
+top.
+
+## 7. Pages about playing
+
+They are information windows with numbers from 2000 on. A script opens one with `_Start2DInfo` and says afterwards with `_SetTutorial` that
+it has been there (128 flags at +0x7F0 of the save, 0x1403BE570, read); that the menu lists those pages is inferred. Where a page differs
+between pad and keyboard, the script asks `_IsUserOperateWithPad` and takes another number.

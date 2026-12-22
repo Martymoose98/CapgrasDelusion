@@ -61,6 +61,8 @@ private:
         Pack_Quests,
         Pack_CaptionTexts,
         Pack_CaptionPicture,
+        Pack_CaptionBoard,
+        Pack_Battle, // the gauges
         Pack_Count,
     };
 

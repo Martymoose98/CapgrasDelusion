@@ -26,6 +26,7 @@
 #include "game/TalkTexts.h"
 #include "game/TextTable.h"
 #include "game/TextTags.h"
+#include "game/VariableGauge.h"
 
 static int32_t s_Failures = 0;
 
@@ -576,6 +577,69 @@ static void TestCaptions(void)
     CHECK(View.TakeLog() == "hide " && !Clock.IsPlaying());
 }
 
+/** @brief A gauge at the first level, whose whole bar is 0.24 long: a loss, a second one while the first still shows, and a gain. */
+static void TestGauge(void)
+{
+    static constexpr float kLength = 0.24f;
+    static constexpr float kNearEnough = 0.002f; // a frame more or less
+
+    VariableGauge Gauge(VariableGauge::kPlayerLife);
+    const auto Run = [&Gauge](float Seconds, float Share)
+    {
+        for (int32_t Frame = 0; Frame < ToFrames(Seconds); ++Frame)
+        {
+            Gauge.Update(kFrame, Share, 0.0f);
+        }
+    };
+    const auto IsAt = [&Gauge](float Bar, float Lag)
+    {
+        const BattleGaugeWidget& Widget = Gauge.GetWidget();
+
+        return std::abs(Widget.GetShare() - Bar) < kNearEnough && std::abs(Gauge.GetWidget().GetLag().m_Value - Lag * kLength) < kNearEnough;
+    };
+
+    // Closed, it follows nothing. Open, it has its value at once.
+    Run(0.1f, 0.3f);
+    CHECK(Gauge.GetLength() == 1.0f);
+    Gauge.Open();
+    Run(0.1f, 1.0f);
+    CHECK(std::abs(Gauge.GetLength() - kLength) < 0.0001f && IsAt(1.0f, 1.0f));
+
+    // What is lost is gone at once; the bar behind waits a second and takes 0.8 seconds for a whole one.
+    Run(0.9f, 0.5f);
+    CHECK(IsAt(0.5f, 1.0f));
+    Run(0.3f, 0.5f);
+    CHECK(IsAt(0.5f, 0.75f));
+    Run(0.3f, 0.5f);
+    CHECK(IsAt(0.5f, 0.5f));
+
+    // What comes back takes two seconds for a whole one.
+    Run(0.5f, 1.0f);
+    CHECK(IsAt(0.75f, 0.75f));
+    Run(0.6f, 1.0f);
+    CHECK(IsAt(1.0f, 1.0f));
+
+    // Another frame with the same value changes nothing, and an open one is not opened again.
+    Gauge.Open();
+    Run(0.1f, 1.0f);
+    CHECK(IsAt(1.0f, 1.0f));
+}
+
+/** @brief The pages about playing: the numbers of the windows begin with 2000. */
+static void TestTutorials(void)
+{
+    static constexpr std::string_view kScript = "_SetTutorial(2000) _SetTutorial(2074) _SetTutorial(1999) _SetTutorial(2128)";
+
+    GameProgress::GetInstance().StartNewGame();
+    ScriptManager Machine;
+    CHECK(Machine.Open());
+    Machine.Register(GetTalkCommands());
+    CHECK(Machine.RunChunk({ reinterpret_cast<const uint8_t*>(kScript.data()), kScript.size() }, "test"));
+
+    const GameSaveData& Data = GameProgress::GetInstance().GetData();
+    CHECK(Data.m_Tutorials[0] == 1 && Data.m_Tutorials[1] == 1ull << 10);
+}
+
 int main(void)
 {
     TestTexts();
@@ -589,6 +653,8 @@ int main(void)
     TestTalkPages();
     TestTalk();
     TestCaptions();
+    TestGauge();
+    TestTutorials();
 
     printf("talk_tests: %d failures\n", s_Failures);
 
