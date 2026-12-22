@@ -9,6 +9,7 @@
 #include <span>
 #include <thread>
 
+#include "cgl/collision/CgoData.h"
 #include "libtp/gx/TexHead.h"
 #include "libtp/mot/Cjf.h"
 #include "libtp/mot/Cmf.h"
@@ -32,6 +33,8 @@ struct Counts
     uint64_t m_PackageParts = 0; // that are not empty, those of packages in packages too
     uint64_t m_Motions = 0;
     uint64_t m_Skeletons = 0;
+    uint64_t m_Collisions = 0; // CGOL files
+    uint64_t m_CollisionMeshes = 0;
     uint64_t m_UnpackedBytes = 0;
     uint64_t m_Failures = 0;
 
@@ -46,6 +49,8 @@ struct Counts
         m_PackageParts += Other.m_PackageParts;
         m_Motions += Other.m_Motions;
         m_Skeletons += Other.m_Skeletons;
+        m_Collisions += Other.m_Collisions;
+        m_CollisionMeshes += Other.m_CollisionMeshes;
         m_UnpackedBytes += Other.m_UnpackedBytes;
         m_Failures += Other.m_Failures;
     }
@@ -56,8 +61,8 @@ static bool HasRightHash(const tp::xon::hash_utf8_ptr& Name)
     return tp::fnd::HashText(Name.m_Text.Get()) == Name.m_Hash;
 }
 
-/** @brief Whether bytes that begin as a motion or a skeleton can be read as one; anything else is not looked at. */
-static bool CheckMotion(std::span<const uint8_t> Bytes, Counts& Counted)
+/** @brief Whether bytes that begin as a motion, a skeleton or collision can be read as such; anything else is not looked at. */
+static bool CheckOldFile(std::span<const uint8_t> Bytes, Counts& Counted)
 {
     static constexpr size_t kMagicLength = 3;
 
@@ -73,6 +78,16 @@ static bool CheckMotion(std::span<const uint8_t> Bytes, Counts& Counted)
         ++Counted.m_Skeletons;
 
         return tp::mot::Cjf(Bytes).IsValid();
+    }
+
+    if (Bytes.size() >= kMagicLength && memcmp(Bytes.data(), "CGO", kMagicLength) == 0)
+    {
+        const cgl::collision::CgoData Data(Bytes);
+
+        ++Counted.m_Collisions;
+        Counted.m_CollisionMeshes += Data.GetMeshCount();
+
+        return Data.IsValid() && Data.GetUsedSize() == Bytes.size();
     }
 
     return true;
@@ -102,7 +117,7 @@ static bool CheckPackage(std::span<const uint8_t> File, Counts& Counted)
         ++Counted.m_PackageParts;
         End = Part.data() + Part.size();
 
-        if ((tp::res::Kpk::IsKpk(Part) && !CheckPackage(Part, Counted)) || !CheckMotion(Part, Counted))
+        if ((tp::res::Kpk::IsKpk(Part) && !CheckPackage(Part, Counted)) || !CheckOldFile(Part, Counted))
         {
             return false;
         }
@@ -154,7 +169,7 @@ static const char* CheckPack(const tp::res::ResourcePack& Pack, const tpArchiveF
             Problem = CheckPackage(Document, Counted) ? Problem : "an old package is damaged";
         }
 
-        Problem = CheckMotion(Document, Counted) ? Problem : "a skeleton or a motion is damaged";
+        Problem = CheckOldFile(Document, Counted) ? Problem : "a skeleton, a motion or collision is damaged";
 
         const tp::xon::BxonHeader* Bxon = tp::res::ResourcePack::GetBxon(File.m_Document.Get(), File.m_DocumentSize);
 
@@ -275,6 +290,7 @@ bool Verify(const Game& Installed, bool Full)
         printf("  textures                 %8llu  (%llu with a known format)\n", Total.m_Textures, Total.m_KnownFormats);
         printf("  old packages             %8llu  (%llu parts)\n", Total.m_Packages, Total.m_PackageParts);
         printf("  motions                  %8llu  (%llu skeletons)\n", Total.m_Motions, Total.m_Skeletons);
+        printf("  collision                %8llu  (%llu meshes)\n", Total.m_Collisions, Total.m_CollisionMeshes);
         printf("  failures                 %8llu\n", Total.m_Failures);
         printf("  unpacked %llu bytes (%s) in %.1f s\n", Total.m_UnpackedBytes, Full ? "whole files" : "header parts", Seconds.count());
 

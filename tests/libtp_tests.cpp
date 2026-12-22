@@ -21,11 +21,15 @@
 #define ZSTD_STATIC_LINKING_ONLY // ZSTD_estimateDStreamSize
 #include <zstd.h>
 
+#include "cgl/collision/CgoData.h"
+#include "cgl/collision/CollisionManager.h"
+#include "cgl/collision/Volumes.h"
 #include "game/BgManager.h"
 #include "game/CHandleMan.h"
 #include "game/CModelMotionManager.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
+#include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InfoWindow.h"
@@ -3805,6 +3809,223 @@ static void TestSunDirection(void)
 
     Stage.m_SunAzimuth = 90.0f;
     CHECK(IsNear(GetSunDirection(Stage), 0.0f, 0.0f, 1.0f));
+}
+
+/** @brief A CGOL file with one mesh: a flat square of Size metres round 0, its front up, of one material. */
+static std::vector<uint8_t> MakeCollisionFile(float Size, uint16_t Surface, uint16_t PartGroup)
+{
+    using namespace cgl::collision;
+
+    static constexpr uint32_t kCorners = 4;
+    static constexpr uint32_t kMeshOffset = sizeof(CgoHeader) + sizeof(uint32_t);
+    const float Half = Size / 2.0f;
+    const tp::K_MATH::CVector Corners[kCorners] = {
+        { -Half, 0.0f, -Half }, { -Half, 0.0f, Half }, { Half, 0.0f, Half }, { Half, 0.0f, -Half }
+    };
+    const CgoTriangle Triangles[] = { { { 0, 1, 2 }, Surface },
+                                      { { 0, 2, 3 }, Surface },
+                                      { { 0, 1, 1 }, Surface } }; // the last has no area
+    const char Name[CgoHeader::kNameSize] = "square";
+
+    CgoHeader Header = {};
+    memcpy(Header.m_Magic, CgoHeader::kMagic, sizeof(Header.m_Magic));
+    Header.m_HeaderSize = sizeof(CgoHeader);
+    Header.m_MeshCount = 1;
+    Header.m_MeshesOffset = sizeof(CgoHeader);
+    Header.m_NameCount = 1;
+    Header.m_NamesOffset = kMeshOffset + sizeof(CgoMesh) + sizeof(Corners) + sizeof(Triangles);
+
+    CgoMesh Record = {};
+    Record.m_VerticesOffset = kMeshOffset + sizeof(CgoMesh);
+    Record.m_TrianglesOffset = Record.m_VerticesOffset + sizeof(Corners);
+    Record.m_VertexCount = kCorners;
+    Record.m_TriangleCount = static_cast<uint16_t>(std::size(Triangles));
+    Record.m_Bone = CgoMesh::kNone;
+    Record.m_PartGroup = PartGroup;
+
+    std::vector<uint8_t> File;
+    const auto Append = [&File](const void* pBytes, size_t Count)
+    { File.insert(File.end(), static_cast<const uint8_t*>(pBytes), static_cast<const uint8_t*>(pBytes) + Count); };
+
+    Append(&Header, sizeof(Header));
+    Append(&kMeshOffset, sizeof(kMeshOffset));
+    Append(&Record, sizeof(Record));
+    Append(Corners, sizeof(Corners));
+    Append(Triangles, sizeof(Triangles));
+    Append(Name, sizeof(Name));
+
+    return File;
+}
+
+static void TestCollisionFile(void)
+{
+    using cgl::collision::CgoData;
+    using cgl::collision::CgoMesh;
+
+    std::vector<uint8_t> File = MakeCollisionFile(2.0f, 0x0301, CgoMesh::kNone);
+    const CgoData Data(File);
+    CHECK(Data.IsValid() && Data.GetMeshCount() == 1 && Data.GetUsedSize() == File.size());
+
+    const cgl::collision::MeshView Mesh = Data.GetMesh(0);
+    CHECK(strcmp(Mesh.m_pName, "square") == 0 && Mesh.m_Triangles.size() == 3 && Mesh.m_VertexCount == 4);
+    CHECK(Mesh.GetPosition(2).m_X == 1.0f && Mesh.GetPosition(2).m_Z == 1.0f && Data.GetMesh(1).m_Triangles.empty());
+
+    // One byte short the name is cut off; a corner that is not there would be read from somewhere else.
+    CHECK(!CgoData({ File.data(), File.size() - 1 }).IsValid() && !CgoData().IsValid());
+    const size_t FirstCorner = File.size() - cgl::collision::CgoHeader::kNameSize - 3 * sizeof(cgl::collision::CgoTriangle);
+    File[FirstCorner] = 4;
+    CHECK(!CgoData(File).IsValid());
+}
+
+static bool IsNear(const tp::K_MATH::CVector& Left, const tp::K_MATH::CVector& Right)
+{
+    static constexpr float kTolerance = 0.0001f;
+
+    return fabsf(Left.m_X - Right.m_X) < kTolerance && fabsf(Left.m_Y - Right.m_Y) < kTolerance && fabsf(Left.m_Z - Right.m_Z) < kTolerance;
+}
+
+static void TestCollisionWorld(void)
+{
+    static constexpr uint32_t kFloor = ToMask(CollisionGroup::Floor);
+    static constexpr uint32_t kBox = ToMask(CollisionGroup::Box);
+    static constexpr uint32_t kPartGroup = 5;
+    const tp::K_MATH::CVector Up = { 0.0f, 1.0f, 0.0f };
+    CollisionWorld World;
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(20.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    World.PlaceFixed(Floor, CollisionGroup::Floor, { 3, 7 }, nullptr);
+
+    // From above, and only from above; the triangle without an area is gone.
+    const CollisionHit Below = World.CheckFloor({ 4.0f, 0.5f, -3.0f }, 1.0f, 3.0f);
+    CHECK(Below.m_bHit && IsNear(Below.m_Point, { 4.0f, 0.0f, -3.0f }) && IsNear(Below.m_Normal, Up));
+    CHECK(Below.m_Material == 3 && Below.m_Number == 1 && Below.m_Group == 0 && Below.m_Owner.m_Index == 3 && Below.m_Owner.m_Serial == 7);
+    CHECK(World.GetManager().GetMesh(Floor.m_Entries[0].m_Mesh)->m_Triangles.size() == 2);
+    CHECK(!World.CheckLine({ 4.0f, -1.0f, -3.0f }, { 4.0f, 1.0f, -3.0f }, kFloor).m_bHit);
+    CHECK(!World.CheckFloor({ 4.0f, 0.5f, -3.0f }, 1.0f, 1.4f).m_bHit && !World.CheckFloor({ 14.0f, 0.5f, 0.0f }, 1.0f, 3.0f).m_bHit);
+    CHECK(!World.CheckLine({ 4.0f, 1.0f, 0.0f }, { 4.0f, -1.0f, 0.0f }, ToMask(CollisionGroup::Wall)).m_bHit);
+    CHECK(!World.CheckLine({ 4.0f, 1.0f, 0.0f }, { 4.0f, 1.0f, 0.0f }, kFloor).m_bHit);
+
+    // Over the edge a sphere touches it sideways: from (13, 4) to the edge at 10 it is 5 metres.
+    const CollisionHit Edge = World.CheckSphere({ 13.0f, 4.0f, 0.0f }, 5.5f, kFloor);
+    CHECK(Edge.m_bHit && IsNear(Edge.m_Point, { 10.0f, 0.0f, 0.0f }) && IsNear(Edge.m_Normal, { 0.6f, 0.8f, 0.0f }));
+    CHECK(!World.CheckSphere({ 13.0f, 4.0f, 0.0f }, 4.5f, kFloor).m_bHit);
+
+    const CollisionHit Swept = World.CheckCapsule({ -30.0f, 2.0f, 1.0f }, { 0.0f, 0.5f, 1.0f }, 0.75f, kFloor);
+    CHECK(Swept.m_bHit && IsNear(Swept.m_Point, { 0.0f, 0.0f, 1.0f }) && IsNear(Swept.m_Normal, Up));
+
+    // A thing that is moved: five metres up and stood on its edge, so that its front looks along -x. Its point goes with it.
+    CollisionMeshes Door = World.Load(MakeCollisionFile(2.0f, 0xFFFF, kPartGroup));
+    PlacedCollision Placed;
+    World.PlaceMovable(Door, CollisionGroup::Box, {}, Placed);
+    World.Move(Placed,
+               { { { 0.0f, -1.0f, 0.0f, 1.0f }, { 1.0f, 0.0f, 0.0f, 5.0f }, { 0.0f, 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 1.0f } } });
+
+    const CollisionHit Front = World.CheckLine({ -5.0f, 5.5f, 0.5f }, { 5.0f, 5.5f, 0.5f }, kFloor | kBox);
+    CHECK(Front.m_bHit && Front.m_Group == static_cast<int32_t>(CollisionGroup::Box) && IsNear(Front.m_Point, { 1.0f, 5.5f, 0.5f }));
+    CHECK(IsNear(Front.m_Normal, { -1.0f, 0.0f, 0.0f }) && IsNear(World.GetPointNow(Front), Front.m_Point));
+
+    World.Move(Placed,
+               { { { 1.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f, 9.0f }, { 0.0f, 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 1.0f } } });
+    CHECK(IsNear(World.GetPointNow(Front), { 0.5f, 9.0f, 0.5f }));
+    CHECK(World.CheckRay({ 0.5f, 12.0f, 0.5f }, { 0.0f, -1.0f, 0.0f }, 20.0f, kFloor | kBox).m_Instance == Front.m_Instance);
+
+    World.SetPartGroupEnabled(Placed, kPartGroup + 1, false);
+    CHECK(World.CheckRay({ 0.5f, 12.0f, 0.5f }, { 0.0f, -1.0f, 0.0f }, 20.0f, kBox).m_bHit);
+    World.SetPartGroupEnabled(Placed, kPartGroup, false);
+    CHECK(!World.CheckRay({ 0.5f, 12.0f, 0.5f }, { 0.0f, -1.0f, 0.0f }, 20.0f, kBox).m_bHit);
+    World.SetEnabled(Placed, true);
+    CHECK(World.CheckRay({ 0.5f, 12.0f, 0.5f }, { 0.0f, -1.0f, 0.0f }, 20.0f, kBox).m_bHit);
+
+    World.Remove(Placed);
+    CHECK(!World.CheckRay({ 0.5f, 12.0f, 0.5f }, { 0.0f, -1.0f, 0.0f }, 20.0f, kBox).m_bHit);
+    World.RemoveAll();
+    CHECK(!World.CheckFloor({ 4.0f, 0.5f, -3.0f }, 1.0f, 3.0f).m_bHit);
+}
+
+/** @brief The grid must not lose anything: what a world with many things finds is the nearest of what each of them alone gives. */
+static void TestCollisionGrid(void)
+{
+    using namespace cgl::collision;
+
+    static constexpr int kThings = 300;
+    static constexpr int kQuestions = 400;
+    static constexpr float kWide = 900.0f;
+    uint32_t State = 1;
+    const auto Random = [&State](float Low, float High)
+    {
+        State = State * 1664525u + 1013904223u; // a common pair for a generator of this kind
+
+        return Low + (High - Low) * static_cast<float>(State >> 8) / static_cast<float>(1u << 24);
+    };
+
+    struct Thing
+    {
+        ShapeSet m_Set;
+        CollisionManager m_Alone;
+    };
+
+    CollisionManager All;
+    std::vector<std::unique_ptr<Thing>> Things;
+
+    for (int Index = 0; Index < kThings; ++Index)
+    {
+        auto New = std::make_unique<Thing>();
+        const float Size = powf(2.0f, Random(-2.0f, 10.0f)); // from centimetres to more than the largest cells
+        const Sphere Ball = { { Random(-kWide, kWide), Random(-20.0f, 20.0f), Random(-kWide, kWide) }, Size * 0.25f };
+        New->m_Set.AddSphere(Ball, static_cast<uint16_t>(Index));
+        All.Place(All.AddShapes(New->m_Set), 1);
+        New->m_Alone.Place(New->m_Alone.AddShapes(New->m_Set), 1);
+        Things.push_back(std::move(New));
+    }
+
+    int Hits = 0;
+    int Wrong = 0;
+
+    for (int Index = 0; Index < kQuestions; ++Index)
+    {
+        const CVector From = { Random(-kWide, kWide), Random(-30.0f, 300.0f), Random(-kWide, kWide) };
+        const Segment Ray = MakeSegment(From, From + CVector{ Random(-400.0f, 400.0f), Random(-200.0f, 0.0f), Random(-400.0f, 400.0f) });
+        const Sphere Ball = { From, Random(0.1f, 60.0f) };
+        float NearestCut = FLT_MAX;
+        float NearestTouch = FLT_MAX;
+
+        for (const std::unique_ptr<Thing>& Other : Things)
+        {
+            NearestCut = std::min(NearestCut, Other->m_Alone.Cast(Ray, 0).m_Distance);
+            NearestTouch = std::min(NearestTouch, Other->m_Alone.Touch(Ball, 0).m_Distance);
+        }
+
+        Hits += NearestCut < FLT_MAX ? 1 : 0;
+        Wrong += All.Cast(Ray, 0).m_Distance != NearestCut ? 1 : 0;
+        Wrong += All.Touch(Ball, 0).m_Distance != NearestTouch ? 1 : 0;
+    }
+
+    CHECK(Wrong == 0 && Hits > kQuestions / 10 && Hits < kQuestions);
+}
+
+static void TestCollisionVolumes(void)
+{
+    using namespace cgl::collision;
+
+    // A flat ring and one point over it: the smallest sphere goes through the ring's two farthest points only if the third is inside.
+    const CVector Points[] = {
+        { 3.0f, 0.0f, 0.0f }, { -3.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 3.0f }, { 0.0f, 1.0f, 0.0f }, { 1.0f, 0.0f, 1.0f }
+    };
+    const Sphere Smallest = MakeSmallestSphere(Points);
+    CHECK(IsNear(Smallest.m_Center, {}) && fabsf(Smallest.m_Radius - 3.0f) < 0.0001f);
+    CHECK(MakeQuickSphere(Points).m_Radius > Smallest.m_Radius);
+
+    const AxisBox Box = MakeAxisBox(Points);
+    CHECK(IsNear(Box.m_Min, { -3.0f, 0.0f, 0.0f }) && IsNear(Box.m_Max, { 3.0f, 1.0f, 3.0f }));
+
+    // Whatever way the turned box lies, every point is in it.
+    const TurnedBox Turned = MakeTurnedBox(Points);
+
+    for (const CVector& Point : Points)
+    {
+        const CVector Inside = Absolute(Turn(Invert(Turned.m_Rotation), Point - Turned.m_Center));
+        CHECK(Inside.m_X <= Turned.m_HalfSize.m_X + 0.001f && Inside.m_Y <= Turned.m_HalfSize.m_Y + 0.001f &&
+              Inside.m_Z <= Turned.m_HalfSize.m_Z + 0.001f);
+    }
 }
 
 int main(void)

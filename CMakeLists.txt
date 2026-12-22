@@ -192,6 +192,27 @@ target_include_directories(libtp PUBLIC src)
 target_compile_definitions(libtp PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_link_libraries(libtp PUBLIC zstd_decoder d3d11 d3dcompiler dinput8 dxgi dxguid xinput9_1_0 PRIVATE capgras_options)
 
+# The collision of the older engine: what of its library cgl is not in the game's own classes.
+add_library(cgl STATIC
+    src/cgl/collision/BoxTests.cpp
+    src/cgl/collision/BoxTests.h
+    src/cgl/collision/CgoData.cpp
+    src/cgl/collision/CgoData.h
+    src/cgl/collision/CollisionManager.cpp
+    src/cgl/collision/CollisionManager.h
+    src/cgl/collision/Contacts.h
+    src/cgl/collision/MeshContacts.cpp
+    src/cgl/collision/PlaceGrid.cpp
+    src/cgl/collision/PlaceGrid.h
+    src/cgl/collision/ShapeContacts.cpp
+    src/cgl/collision/TriangleTests.cpp
+    src/cgl/collision/TriangleTests.h
+    src/cgl/collision/VectorMath.cpp
+    src/cgl/collision/VectorMath.h
+    src/cgl/collision/Volumes.cpp
+    src/cgl/collision/Volumes.h)
+target_link_libraries(cgl PUBLIC libtp PRIVATE capgras_options)
+
 # Stands for the parts of Audiokinetic's Wwise that the game links: our own code, from the public Vorbis specification and the game's files.
 add_library(wwise STATIC
     src/wwise/AkERPatterns.cpp
@@ -309,6 +330,8 @@ add_library(game STATIC
     src/game/CTask.h
     src/game/CTitleTask.cpp
     src/game/CTitleTask.h
+    src/game/CollisionWorld.cpp
+    src/game/CollisionWorld.h
     src/game/EnvironmentAreas.cpp
     src/game/EnvironmentAreas.h
     src/game/GameApplication.cpp
@@ -357,7 +380,7 @@ add_library(game STATIC
     src/game/TitleScreen.h
     src/game/WindowInfoWidget.cpp
     src/game/WindowInfoWidget.h)
-target_link_libraries(game PUBLIC libtp wwise d3dcompiler PRIVATE capgras_options)
+target_link_libraries(game PUBLIC cgl libtp wwise d3dcompiler PRIVATE capgras_options)
 
 add_executable(capgras_files
     programs/capgras_files/Game.cpp
