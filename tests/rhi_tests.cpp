@@ -737,6 +737,109 @@ static void TestTextures(Device& Owner, CommandList& List)
     CHECK(Exchange.Fetch(Uploaded).m_Pixels == Source.m_Pixels);
 }
 
+/** @brief The bytes of a texture on the GPU, rows without gaps. */
+static std::vector<uint8_t> ReadTexture(Device& Owner, CommandList& List, Texture& Source)
+{
+    TextureDesc Desc = Source.GetDesc();
+    Desc.m_Flags = 0;
+    Desc.m_Usage = TextureUsage::Readback;
+    const RefPtr<Texture> Copy = Owner.CreateTexture("readback", Desc);
+    CHECK(static_cast<bool>(Copy));
+
+    List.CopyTexture(*Copy, Source);
+    List.ReadTexture(*Copy);
+    Owner.ExecuteCommandList(List);
+    Owner.KickQueue();
+    Owner.WaitIdle();
+    List.Reset();
+
+    const SubresourceLayout& Layout = Copy->GetSubresourceLayout(0);
+
+    return { Copy->GetMemory(), Copy->GetMemory() + Layout.m_SlicePitch * Layout.m_Depth };
+}
+
+/** @brief Boxes of a volume, from one place to another; what lies round them has to stay. And one texel of blocks, which is a block. */
+static void TestTextureBoxes(Device& Owner, CommandList& List)
+{
+    static constexpr auto kRgba8 = static_cast<Format>(28);
+    static constexpr auto kBc1 = static_cast<Format>(52);
+    static constexpr uint32_t kWidth = 7;
+    static constexpr uint32_t kHeight = 5;
+    static constexpr uint32_t kDepth = 4;
+
+    struct BoxCopy
+    {
+        TexelOffset m_Target;
+        TexelOffset m_Source;
+        TexelExtent m_Size;
+    };
+
+    static constexpr BoxCopy kCopies[] = {
+        { { 0, 0, 0 }, { 0, 0, 0 }, { kWidth, kHeight, kDepth } },
+        { { 3, 1, 2 }, { 1, 2, 0 }, { 4, 3, 2 } },
+        { { 2, 0, 1 }, { 6, 4, 3 }, { 1, 1, 1 } },
+        { { 0, 2, 3 }, { 2, 0, 1 }, { 5, 2, 1 } },
+    };
+
+    TextureDesc Desc;
+    Desc.m_Type = TextureType::Texture3D;
+    Desc.m_Width = kWidth;
+    Desc.m_Height = kHeight;
+    Desc.m_DepthOrArraySize = kDepth;
+    Desc.m_Format = kRgba8;
+    const RefPtr<Texture> Target = Owner.CreateTexture("boxes", Desc);
+    Desc.m_Flags = 0;
+    Desc.m_Usage = TextureUsage::Upload;
+
+    std::vector<uint32_t> Wanted(size_t{ kWidth } * kHeight * kDepth);
+    std::vector<RefPtr<Texture>> Sources;
+
+    for (const BoxCopy& Copy : kCopies)
+    {
+        // Every texel of every source has a number of its own.
+        const RefPtr<Texture>& Source = Sources.emplace_back(Owner.CreateTexture("box source", Desc));
+        std::vector<uint32_t> Texels(Wanted.size());
+        std::iota(Texels.begin(), Texels.end(), static_cast<uint32_t>(Sources.size() * Wanted.size()));
+        memcpy(Source->Map(), Texels.data(), Texels.size() * sizeof(uint32_t));
+        Source->Unmap();
+        List.CopyTextureRegion(*Target, 0, Copy.m_Target, *Source, 0, Copy.m_Source, Copy.m_Size);
+
+        for (uint32_t Index = 0; Index < Copy.m_Size.m_Width * Copy.m_Size.m_Height * Copy.m_Size.m_Depth; ++Index)
+        {
+            const uint32_t X = Index % Copy.m_Size.m_Width;
+            const uint32_t Y = Index / Copy.m_Size.m_Width % Copy.m_Size.m_Height;
+            const uint32_t Z = Index / Copy.m_Size.m_Width / Copy.m_Size.m_Height;
+            const auto GetIndex = [X, Y, Z](const TexelOffset& Place)
+            { return ((Place.m_Z + Z) * kHeight + Place.m_Y + Y) * kWidth + Place.m_X + X; };
+            Wanted[GetIndex(Copy.m_Target)] = Texels[GetIndex(Copy.m_Source)];
+        }
+    }
+
+    const std::vector<uint8_t> Seen = ReadTexture(Owner, List, *Target);
+    CHECK(Seen.size() == Wanted.size() * sizeof(uint32_t) && memcmp(Seen.data(), Wanted.data(), Seen.size()) == 0);
+
+    // Two by two blocks of 8 bytes.
+    static constexpr uint32_t kBlocksWidth = 8;
+    static constexpr uint32_t kBlockTexels = 4;
+
+    Desc = {};
+    Desc.m_Width = Desc.m_Height = kBlocksWidth;
+    Desc.m_Format = kBc1;
+    const RefPtr<Texture> Blocks = Owner.CreateTexture("blocks", Desc);
+    Desc.m_Flags = 0;
+    Desc.m_Usage = TextureUsage::Upload;
+    const RefPtr<Texture> Source = Owner.CreateTexture("block source", Desc);
+    std::array<uint64_t, 4> Numbers = { 1, 2, 3, 4 };
+    memcpy(Source->Map(), Numbers.data(), sizeof(Numbers));
+    Source->Unmap();
+    List.CopyTextureRegion(*Blocks, 0, {}, *Source, 0, {}, { kBlocksWidth, kBlocksWidth, 1 });
+    List.CopyTextureRegion(*Blocks, 0, { 0, kBlockTexels, 0 }, *Source, 0, { kBlockTexels, 0, 0 }, { 1, 1, 1 });
+
+    Numbers[2] = Numbers[1];
+    const std::vector<uint8_t> SeenBlocks = ReadTexture(Owner, List, *Blocks);
+    CHECK(SeenBlocks.size() == sizeof(Numbers) && memcmp(SeenBlocks.data(), Numbers.data(), sizeof(Numbers)) == 0);
+}
+
 /** @brief What the passes hand to their shaders. */
 static void TestEffectConstants(void)
 {
@@ -2513,6 +2616,7 @@ int main(int Count, char** Arguments)
     TestDisplayMap();
     TestPicturePlace();
     TestTextures(Owner, *List);
+    TestTextureBoxes(Owner, *List);
     TestEffectConstants();
     CHECK(Owner.ReportDebugMessages() == 0);
 
