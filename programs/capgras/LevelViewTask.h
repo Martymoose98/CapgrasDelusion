@@ -1,10 +1,12 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -58,6 +60,7 @@ struct ModelChoice
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
     bool m_bDashesByItself = false;    // whoever runs for some seconds
     std::string m_Call;                // a function of the map's script, called once when that is ready; empty: none
+    bool m_bWatchesPeople = false;     // the log says how the people of the map get on
     bool m_bMovesPlayer = false;       // then m_Place is where the player goes when the script is ready
     std::string m_Effect;              // its number or name; it is at m_Place, again and again
     std::string m_EffectPack;          // where it is; empty: with those of the characters
@@ -182,6 +185,7 @@ private:
     };
 
     void LogLedPeople(float Seconds);
+    void LogPeople(float Seconds, double Milliseconds);
 
     /** @brief One of the renderer's pictures by itself, over the whole window. */
     void RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window);
@@ -212,6 +216,13 @@ private:
     float m_PlayedSeconds = 0.0f;
     bool m_bLogsLedPeople = false; // from --call on
     std::vector<LedPerson> m_LedPeople;
+
+    /** @brief For --people: where each was when the log last said something, and what the game's part of the frames has taken since. */
+    std::unordered_map<const CActor*, tp::K_MATH::CVector> m_PeopleBefore;
+    float m_PeopleSeconds = 0.0f;
+    std::chrono::steady_clock::time_point m_PeopleSince;
+    double m_GameMilliseconds = 0.0;
+    int32_t m_GameFrames = 0;
     size_t m_Hand = 0;      // the step in m_Hands that goes on
     const char* m_pDeed = nullptr; // what the player did in the frame before, with m_Hands
     size_t m_HitCount = 0;         // and how many hits there were

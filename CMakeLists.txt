@@ -718,8 +718,12 @@ add_library(game STATIC
     src/game/CStateEventTalk.cpp
     src/game/CStateEventTalk.h
     src/game/CStateMachine.h
+    src/game/CStateLive.cpp
+    src/game/CStateLive.h
     src/game/CStateScript.cpp
     src/game/CStateScript.h
+    src/game/CStateSeekByPath.cpp
+    src/game/CStateSeekByPath.h
     src/game/CSteeringState.cpp
     src/game/CSteeringState.h
     src/game/CTask.cpp
@@ -807,6 +811,8 @@ add_library(game STATIC
     src/game/LookDirection.h
     src/game/MapInfoWindow.cpp
     src/game/MapInfoWindow.h
+    src/game/MapPaths.cpp
+    src/game/MapPaths.h
     src/game/MenuParts.h
     src/game/MenuScreen.h
     src/game/MenuInput.h
@@ -824,6 +830,8 @@ add_library(game STATIC
     src/game/ParameterSet.h
     src/game/PartPlace.cpp
     src/game/PartPlace.h
+    src/game/PathGraph.cpp
+    src/game/PathGraph.h
     src/game/PathSounds.cpp
     src/game/PathSounds.h
     src/game/PhysicalChainTables.cpp

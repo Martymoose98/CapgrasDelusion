@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <iterator>
 #include <numbers>
@@ -757,8 +758,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         m_bIsCollected = false;
     }
 
+    const auto Begin = std::chrono::steady_clock::now();
     Game.Update(Frame.m_DeltaSeconds);
+    const std::chrono::duration<double, std::milli> Taken = std::chrono::steady_clock::now() - Begin;
     LogLedPeople(Frame.m_DeltaSeconds);
+    LogPeople(Frame.m_DeltaSeconds, Taken.count());
 
     if (m_bIsCollected)
     {
@@ -776,6 +780,76 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     {
         CGameTask::UpdateActors(Frame.m_DeltaSeconds);
     }
+}
+
+/** @brief For tests, with --people: how many of those with the same plan have gone somewhere, and what the game's part of a frame takes. */
+void LevelViewTask::LogPeople(float Seconds, double Milliseconds)
+{
+    static constexpr float kInterval = 10.0f;
+    static constexpr float kMoved = 0.5f; // metres
+    static constexpr const char* kPlans[] = { "stay", "wander", "go between two places", "circle" };
+
+    if (!m_ModelChoice.m_bWatchesPeople)
+    {
+        return;
+    }
+
+    if (m_GameFrames == 0)
+    {
+        m_PeopleSince = std::chrono::steady_clock::now();
+    }
+
+    m_PeopleSeconds += Seconds;
+    m_GameMilliseconds += Milliseconds;
+    ++m_GameFrames;
+
+    if (m_PeopleSeconds < kInterval)
+    {
+        return;
+    }
+
+    for (size_t Plan = 0; Plan < std::size(kPlans); ++Plan)
+    {
+        int32_t Count = 0;
+        int32_t Moved = 0;
+        float Way = 0.0f;
+
+        for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+        {
+            const auto* const pPerson = dynamic_cast<const CActorHumanNpc*>(Actor.get());
+
+            if (pPerson == nullptr || static_cast<size_t>(pPerson->GetPlan().m_Kind) != Plan)
+            {
+                continue;
+            }
+
+            const tp::K_MATH::CVector Now = pPerson->GetPosition();
+            const auto [Known, IsNew] = m_PeopleBefore.try_emplace(pPerson, Now);
+            const float Distance = std::hypot(Now.m_X - Known->second.m_X, Now.m_Z - Known->second.m_Z);
+
+            if (Plan != 0 && !IsNew && Distance <= kMoved)
+            {
+                capgras::Log("somebody who should %s is still at (%.2f %.2f %.2f)", kPlans[Plan], Now.m_X, Now.m_Y, Now.m_Z);
+            }
+
+            m_PeopleBefore[pPerson] = Now;
+            ++Count;
+            Moved += Distance > kMoved ? 1 : 0;
+            Way += Distance;
+        }
+
+        if (Count > 0)
+        {
+            capgras::Log("people who %s: %d, %d have moved, %.1f m all together", kPlans[Plan], Count, Moved, Way);
+        }
+    }
+
+    const std::chrono::duration<double, std::milli> Whole = std::chrono::steady_clock::now() - m_PeopleSince;
+    capgras::Log("the game's part of a frame: %.2f ms; a whole one, with its picture: %.2f ms; over %d frames",
+                 m_GameMilliseconds / m_GameFrames, Whole.count() / m_GameFrames, m_GameFrames);
+    m_PeopleSeconds = 0.0f;
+    m_GameMilliseconds = 0.0;
+    m_GameFrames = 0;
 }
 
 /**
