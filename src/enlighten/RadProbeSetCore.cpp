@@ -1,5 +1,7 @@
 #include "enlighten/RadProbeSetCore.h"
 
+#include <algorithm>
+
 namespace Enlighten
 {
 
@@ -97,6 +99,45 @@ const char* ProbeSetFile::FindFault(void) const noexcept
                               Octree->m_ProbeCount + Octree->m_VirtualProbeCount != m_Core.m_MetaData.m_NumProbesOutput))
     {
         return "a probe set's octree has another number of probes than the set";
+    }
+
+    const RadProbeSetMetaData& Meta = m_Core.m_MetaData;
+    const auto IsProbe = [&Meta](int32_t Probe) { return Probe >= 0 && Probe < Meta.m_NumProbes; };
+
+    if (Octree != nullptr)
+    {
+        int32_t Known = Meta.m_NumProbes;
+
+        // Most lie next to other virtual ones, which have to be worked out before them.
+        for (const ProbeOctreeHeader::VirtualProbe& Pair : Octree->GetVirtualProbes())
+        {
+            if (std::min(Pair.m_First, Pair.m_Second) < 0 || std::max(Pair.m_First, Pair.m_Second) >= Known)
+            {
+                return "a virtual probe lies between probes that are not there yet";
+            }
+
+            ++Known;
+        }
+    }
+
+    if (const auto* Set = m_Core.m_EntireProbeSetPrecomp.Get<EntireProbeSetHeader>(); Set != nullptr)
+    {
+        const auto HasItsProbes = [&IsProbe](const EntireProbeSetHeader::ProbeGroup& Group)
+        { return std::all_of(Group.GetLists().m_Probes, Group.GetLists().m_Probes + Group.m_ProbeCount, IsProbe); };
+
+        if (!std::ranges::all_of(Set->GetGroups(), HasItsProbes))
+        {
+            return "a group has probes that the set does not have";
+        }
+    }
+
+    // The first coefficient is the light as a whole; the next three are the axes in some order.
+    static constexpr uint8_t kAxisCount = 3;
+    const auto Axes = std::span(Meta.m_CoefficientOrder).subspan(1, kAxisCount);
+
+    if (!std::ranges::all_of(Axes, [](uint8_t Number) { return Number >= 1 && Number <= kAxisCount; }))
+    {
+        return "the coefficients of a probe set are in no known order";
     }
 
     return nullptr;

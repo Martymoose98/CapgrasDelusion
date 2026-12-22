@@ -69,6 +69,40 @@ static const T* AlignPointer(const void* Address, size_t Alignment) noexcept
     return reinterpret_cast<const T*>((reinterpret_cast<uintptr_t>(Address) + Alignment - 1) / Alignment * Alignment);
 }
 
+/**
+ * @brief Whether the clusters of a group are ones that their systems have. Those of the last system in the list of a lightmap, which is
+ * none, have no number and are never looked at.
+ * @param Sizes how many values each system has, less one.
+ */
+static bool AreClustersInside(std::span<const Geo::GeoGuid> Systems, std::span<const int32_t> Sizes, const uint16_t* ClustersOfSystem,
+                              std::span<const uint32_t> Clusters) noexcept
+{
+    size_t First = 0;
+
+    for (size_t System = 0; System < Systems.size(); ++System)
+    {
+        const size_t Count = ClustersOfSystem[System];
+
+        if (First + Count > Clusters.size())
+        {
+            return false;
+        }
+
+        const auto IsOutside = [Size = Sizes[System]](uint32_t Cluster) { return static_cast<int64_t>(Cluster) > Size; };
+
+        if (Systems[System] != Geo::kInvalidGuid && std::ranges::any_of(Clusters.subspan(First, Count), IsOutside))
+        {
+            return false;
+        }
+
+        First += Count;
+    }
+
+    return First == Clusters.size();
+}
+
+static constexpr const char* kWrongClusters = "a group has clusters that its systems do not have";
+
 RadiosityHeader::GroupLists RadiosityHeader::PixelGroup::GetLists(void) const noexcept
 {
     const size_t Clusters = m_ClusterCount;
@@ -145,7 +179,7 @@ static const char* FindRadiosityFault(std::span<const uint8_t> Block) noexcept
 
         Walker.Array<uint16_t>(Group.m_ClusterCount);
         Walker.Align(sizeof(uint32_t));
-        Walker.Array<uint32_t>(Group.m_ClusterCount); // which cluster
+        const auto* Clusters = Walker.Array<uint32_t>(Group.m_ClusterCount);
         const auto* ClustersOfSystem = Walker.Array<uint16_t>(Group.m_SystemCount);
         Walker.Array<uint16_t>(Group.m_SystemCount);
         Walker.Align(kSimdAlignment);
@@ -162,16 +196,9 @@ static const char* FindRadiosityFault(std::span<const uint8_t> Block) noexcept
             return kTooShort;
         }
 
-        uint32_t Clusters = 0;
-
-        for (uint32_t System = 0; System < Group.m_SystemCount; ++System)
+        if (!AreClustersInside(Header->GetSystems(), Header->GetInputSizes(), ClustersOfSystem, { Clusters, Group.m_ClusterCount }))
         {
-            Clusters += ClustersOfSystem[System];
-        }
-
-        if (Clusters != Group.m_ClusterCount)
-        {
-            return "a group of pixels has another number of clusters than its systems have together";
+            return kWrongClusters;
         }
 
         for (uint32_t Pixel = 0; Pixel < Group.m_PixelCount; ++Pixel)
@@ -326,10 +353,25 @@ static const char* FindProbeSetFault(std::span<const uint8_t> Block) noexcept
     return Walker.IsAtEnd() ? nullptr : kWrongEnd;
 }
 
+/** @brief Free bytes in front of the weights of a group of probes. */
+static constexpr size_t kGapBeforeWeights = 14;
+
+EntireProbeSetHeader::GroupLists EntireProbeSetHeader::ProbeGroup::GetLists(void) const noexcept
+{
+    const size_t Clusters = m_ClusterCount;
+    GroupLists Lists{};
+    Lists.m_ClusterScales = reinterpret_cast<const uint16_t*>(reinterpret_cast<const uint8_t*>(this) + m_DataOffset);
+    Lists.m_Clusters = AlignPointer<uint32_t>(Lists.m_ClusterScales + Clusters, sizeof(uint32_t));
+    Lists.m_ClustersOfSystem = reinterpret_cast<const uint16_t*>(Lists.m_Clusters + Clusters);
+    Lists.m_Weights = reinterpret_cast<const uint8_t*>(Lists.m_ClustersOfSystem + 2 * size_t{ m_SystemCount }) + kGapBeforeWeights;
+    Lists.m_Directions = Lists.m_Weights + (Clusters + 1) / 2 * m_ProbeCount;
+    Lists.m_Probes = AlignPointer<int32_t>(Lists.m_Directions + Clusters * m_ProbeCount, sizeof(uint32_t));
+
+    return Lists;
+}
+
 static const char* FindEntireProbeSetFault(std::span<const uint8_t> Block) noexcept
 {
-    static constexpr uint64_t kReadAhead = 14; // bytes kept free behind the weights
-
     LayoutWalker Walker(Block);
     const auto* Header = Walker.Header<EntireProbeSetHeader>();
 
@@ -375,15 +417,25 @@ static const char* FindEntireProbeSetFault(std::span<const uint8_t> Block) noexc
 
         Walker.Array<uint16_t>(Group.m_ClusterCount);
         Walker.Align(sizeof(uint32_t));
-        Walker.Array<uint32_t>(Group.m_ClusterCount); // which cluster
+        const auto* Clusters = Walker.Array<uint32_t>(Group.m_ClusterCount);
+        const auto* ClustersOfSystem = Walker.Array<uint16_t>(Group.m_SystemCount);
         Walker.Array<uint16_t>(Group.m_SystemCount);
-        Walker.Array<uint16_t>(Group.m_SystemCount);
-        Walker.Array<uint8_t>(uint64_t{ Group.m_ProbeCount } * Group.m_ClusterCount);
-        Walker.Array<uint8_t>(uint64_t{ Group.m_ProbeCount } * ((Group.m_ClusterCount + 1u) / 2));
-        Walker.Array<uint8_t>(kReadAhead);
+        Walker.Array<uint8_t>(kGapBeforeWeights);
+        Walker.Array<uint8_t>(uint64_t{ Group.m_ProbeCount } * ((Group.m_ClusterCount + 1u) / 2)); // weights
+        Walker.Array<uint8_t>(uint64_t{ Group.m_ProbeCount } * Group.m_ClusterCount);              // directions
         Walker.Align(sizeof(uint32_t));
         Walker.Array<int32_t>(Group.m_ProbeCount); // which probe
         Walker.Align(kSimdAlignment);
+
+        if (!Walker.IsInside())
+        {
+            return kTooShort;
+        }
+
+        if (!AreClustersInside(Header->GetSystems(), Header->GetInputSizes(), ClustersOfSystem, { Clusters, Group.m_ClusterCount }))
+        {
+            return kWrongClusters;
+        }
     }
 
     Walker.Array<uint8_t>(kSimdAlignment); // zeros, as behind the groups of pixels
@@ -476,6 +528,15 @@ static const char* FindMaterialGuidsFault(std::span<const uint8_t> Block) noexce
     return Walker.IsAtEnd() ? nullptr : kWrongEnd;
 }
 
+std::span<const ProbeOctreeHeader::VirtualProbe> ProbeOctreeHeader::GetVirtualProbes(void) const noexcept
+{
+    const size_t Values = (static_cast<size_t>(m_ProbeCount) + static_cast<size_t>(m_VirtualProbeCount)) * m_EnvironmentValues;
+    const auto* SkyOfProbes = reinterpret_cast<const float*>(this + 1);
+    const auto* Nodes = reinterpret_cast<const Node*>(SkyOfProbes + (Values + kSimdSamples - 1) / kSimdSamples * kSimdSamples);
+
+    return { reinterpret_cast<const VirtualProbe*>(Nodes + m_NodeCount), static_cast<size_t>(m_VirtualProbeCount) };
+}
+
 static const char* FindOctreeFault(std::span<const uint8_t> Block) noexcept
 {
     LayoutWalker Walker(Block);
@@ -508,7 +569,7 @@ static const char* FindOctreeFault(std::span<const uint8_t> Block) noexcept
     else
     {
         Walker.Array<ProbeOctreeHeader::Node>(Header->m_NodeCount);
-        Walker.Array<uint32_t[2]>(static_cast<uint64_t>(Header->m_VirtualProbeCount)); // the two probes it lies between (inferred)
+        Walker.Array<ProbeOctreeHeader::VirtualProbe>(static_cast<uint64_t>(Header->m_VirtualProbeCount));
     }
 
     return Walker.IsInside() && Walker.GetPosition() == Block.size() ? nullptr : kWrongEnd;

@@ -3,8 +3,8 @@
 The light that surfaces throw on each other. The game works it out while it runs, with Geomerics' Enlighten under `tp::gi`, from data made
 beforehand: which part of the level sees which. In C++: `src/enlighten/` (`SystemDataBlock.h`, `RadProbeSetCore.h`, `RadDataBlock.h`) and
 `src/libtp/gi/`. Status: **all five kinds are read to their last byte**, every file of the game (measured; `capgras_files verify` repeats
-it). Fields whose meaning is not known are called `m_Unknown..` in the C++. The solver is built for the lightmaps; the probes and their
-textures are not yet.
+it). Fields whose meaning is not known are called `m_Unknown..` in the C++. The solver is built for lightmaps and probes; what
+hands the light on to the renderer, and the probes' textures, are not yet.
 
 | File | In the game | Bytes | What it is | Class (RTTI) |
 |---|---|---|---|---|
@@ -266,6 +266,23 @@ lamps, albedo and skies at random).
    rests: after 5 to 12 solves on two levels with a sun and a sky (measured).
 
 The sun's part of step 1 is dimmed by its shadow (`DirectionalVisibility.h`, 0x1407395F0).
+
+## How the probes are solved
+
+`ProbeSolver.h`, 0x14073B710 with 0x1407337B0, from the same sums as the lightmaps. A probe's light is kept as spherical harmonics of the
+first order, twelve floats: for red, green and blue the light as a whole, and how much more of it comes from +x, +y and +z. For each cluster
+in reach `(1, x, y, z)` of its direction is added, times its light and its weight. Lists of a group of type 24, one behind the other:
+
+```
+u16 for each cluster: a scale for all probes            u32 for each cluster, on a multiple of 4: which one
+u16 for each system: how many clusters are its own      u16 for each system: not known
+14 bytes free
+half a byte for each probe and cluster: the root of the weight, filled up to whole bytes for each probe
+u8 for each probe and cluster: the direction            s32 for each probe, on a multiple of 4: which one
+```
+
+A group whose light has changed by less than 1 % is left alone, as with the lightmaps. A **virtual probe** is the mean of two others. The
+octree has the pairs: 890,673, and 609,575 of them name a virtual one, always one that comes before (measured), so the order matters.
 
 A quirk of the game that is kept: when only the sun reaches a cluster of a system that other lamps reach too, the last one to three of its
 fours take the normals of the next cluster's samples as well.

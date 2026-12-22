@@ -308,6 +308,17 @@ static_assert(sizeof(ProbeSetHeader::Probe) == 16);
 /** @brief How light falls on the probes, a group of near ones at a time. Kind 24. */
 struct EntireProbeSetHeader
 {
+    /** @brief The lists of a group, one behind the other in memory. */
+    struct GroupLists
+    {
+        const uint16_t* m_ClusterScales;    // for each cluster: what the weights of all probes are multiplied by
+        const uint32_t* m_Clusters;         // which one, among the values of its system; the systems follow each other
+        const uint16_t* m_ClustersOfSystem; // how many of the clusters belong to each system
+        const uint8_t* m_Weights;           // for each probe, half a byte for each cluster: the root of its weight
+        const uint8_t* m_Directions;        // for each probe, for each cluster: where its light comes from
+        const int32_t* m_Probes;            // which probe
+    };
+
     struct ProbeGroup
     {
         uint16_t m_ProbeCount;
@@ -317,6 +328,9 @@ struct EntireProbeSetHeader
         uint8_t m_Unknown07; // no larger than the one before
         int32_t m_DataOffset; // from this record
         uint32_t m_Unknown0C; // 0 in all files
+
+        /** @brief Read in 0x1407337B0. */
+        GroupLists GetLists(void) const noexcept;
     };
 
     uint32_t m_Signature;
@@ -357,6 +371,13 @@ struct ProbeOctreeHeader
         uint16_t m_Children[kChildrenPerNode];
     };
 
+    /** @brief The two that a virtual probe lies between: probes, or virtual ones before it. */
+    struct VirtualProbe
+    {
+        int32_t m_First;
+        int32_t m_Second;
+    };
+
     uint32_t m_Signature;
     uint32_t m_Version;
     uint16_t m_NodeCount;         // 0: only the 27 probes of the root follow
@@ -365,6 +386,9 @@ struct ProbeOctreeHeader
     int32_t m_ProbesOfLevel[kMaxLevels];
     int32_t m_VirtualProbeCount; // probes between two others, worked out from them after the solve
     int32_t m_VirtualProbesOfLevel[kMaxLevels];
+
+    /** @brief Those between two others, with the two that each is made from. 0x140738020 (read). */
+    std::span<const VirtualProbe> GetVirtualProbes(void) const noexcept;
 };
 
 static_assert(sizeof(ProbeOctreeHeader) == 76);

@@ -11,7 +11,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <numbers>
+#include <numeric>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "enlighten/BounceResampling.h"
@@ -25,6 +27,7 @@
 #include "enlighten/IrradianceSolver.h"
 #include "enlighten/LightList.h"
 #include "enlighten/MaterialBuffers.h"
+#include "enlighten/ProbeSolver.h"
 #include "enlighten/RadDataBlock.h"
 #include "enlighten/RadProbeSetCore.h"
 #include "enlighten/SystemDataBlock.h"
@@ -465,25 +468,43 @@ static Writer MakeProbeSetBlock(void)
     return Out;
 }
 
+/**
+ * @brief One group: the first probe sees the whole sky, the second the first cluster of the system without a direction, the third nothing.
+ */
 static Writer MakeEntireProbeSetBlock(void)
 {
     static constexpr uint16_t kSystems = 2;
-    static constexpr uint16_t kClusters = 5;
-    static constexpr size_t kReadAhead = 14;
+    static constexpr uint16_t kClusters = 5; // the sky, and four of the system
+    static constexpr size_t kGapBeforeWeights = 14;
+    static constexpr uint8_t kWeights[kProbes][(kClusters + 1) / 2] = { { 0x0F, 0, 0 }, { 0xF0, 0, 0 }, { 0, 0, 0 } };
 
     Writer Out;
     Out.Add(Enlighten::EntireProbeSetHeader{ Enlighten::kProbeSetSignature, Enlighten::kProbeSetVersion, 1, kSystems });
     const size_t Record = Out.Add(Enlighten::EntireProbeSetHeader::ProbeGroup{ kProbes, kClusters, kSystems, 2, 2, 0, 0 });
-    Out.Fill(kSystems, kSystemId);
-    Out.Fill<int32_t>(kSystems, kClusters);
+    Out.Add(Geo::kEnvironmentGuid);
+    Out.Add(kSystemId);
+    Out.Add(kSkyInputs);
+    Out.Add(kSystemInputs);
     Out.Align(kBlockAlignment);
     Out.Set(Record + offsetof(Enlighten::EntireProbeSetHeader::ProbeGroup, m_DataOffset), static_cast<int32_t>(Out.size() - Record));
 
-    Out.Fill<uint16_t>(kClusters, 1);
+    Out.Fill<uint16_t>(kClusters, UINT16_MAX);
     Out.Align(sizeof(uint32_t));
-    Out.Fill<uint32_t>(kClusters, 2);
-    Out.Fill<uint16_t>(kSystems + kSystems, 3);
-    Out.Fill<uint8_t>(size_t{ kProbes } * kClusters + size_t{ kProbes } * ((kClusters + 1) / 2) + kReadAhead, 4);
+    Out.Add(uint32_t{ kSkyInputs - 1 }); // the whole sky
+    Out.Add(uint32_t{ 0 });
+    Out.Fill<uint32_t>(3, 1);
+    Out.Add(uint16_t{ 1 }); // clusters of the sky
+    Out.Add(uint16_t{ 4 }); // of the system
+    Out.Fill<uint16_t>(kSystems, 0);
+    Out.Fill<uint8_t>(kGapBeforeWeights, 0);
+    Out.Add(kWeights);
+
+    for (int32_t Probe = 0; Probe < kProbes; ++Probe)
+    {
+        Out.Add(kClusterDirection);
+        Out.Fill<uint8_t>(kClusters - 1, 0);
+    }
+
     Out.Align(sizeof(uint32_t));
 
     for (int32_t Probe = 0; Probe < kProbes; ++Probe)
@@ -510,7 +531,8 @@ static Writer MakeOctreeBlock(void)
     Out.Add(Header);
     Out.Fill<float>(8, 0.5f); // five values, in fours
     Out.Add(Enlighten::ProbeOctreeHeader::Node{});
-    Out.Fill<uint64_t>(kVirtualProbes, 0);
+    Out.Add(Enlighten::ProbeOctreeHeader::VirtualProbe{ 0, 1 });
+    Out.Add(Enlighten::ProbeOctreeHeader::VirtualProbe{ 2, kProbes });
 
     return Out;
 }
@@ -533,6 +555,8 @@ static Writer MakeProbeSetFile(void)
     Meta.m_NumProbes = kProbes;
     Meta.m_NumProbesOutput = kProbes + kVirtualProbes;
     Meta.m_ShOrder = 4;
+    std::iota(Meta.m_CoefficientOrder.begin(), Meta.m_CoefficientOrder.end(), uint8_t{ 0 });
+    Meta.m_ShAxes[0][0] = Meta.m_ShAxes[1][1] = Meta.m_ShAxes[2][2] = 1.0f;
 
     Writer Out;
     Out.Add(Enlighten::kPrecomputedFileMagic);
@@ -1182,6 +1206,29 @@ static void TestSky(void)
     CHECK(GetRed(kSkyInputs) == 0.0f);
 }
 
+/** @brief kClusterDirection, the seventh point of a Hammersley set of 255: 6 has the bits 00000110, the other way around 96 of 256. */
+static std::array<double, 3> GetClusterDirection(void)
+{
+    static constexpr double kHeight = 2.0 * 96.0 / 256.0 - 1.0;
+    const double Radius = sqrt(1.0 - kHeight * kHeight);
+    const double Angle = 2.0 * std::numbers::pi * 6.5 / 255.0;
+
+    return { Radius * cos(Angle), Radius * sin(Angle), kHeight };
+}
+
+/** @brief Black light for the values of a system. */
+static Enlighten::InputLightingBuffer* MakeInputLighting(Geo::AlignedBytes& Memory, const Geo::GeoGuid& Id, int32_t Values)
+{
+    static constexpr auto kPrecision = Enlighten::PrecisionHint::Full;
+    const size_t Size = sizeof(Enlighten::InputLightingBuffer) + (Values + 1) * Enlighten::GetLightValueSize(kPrecision);
+    Memory = Geo::AlignedBytes(Size);
+    auto* Buffer = reinterpret_cast<Enlighten::InputLightingBuffer*>(Memory.data());
+    *Buffer = { Id, Values, static_cast<uint32_t>(Size), 0, kPrecision };
+    memset(Buffer->GetValues(), 0, Size - sizeof(*Buffer));
+
+    return Buffer;
+}
+
 static void TestLightmap(void)
 {
     static constexpr auto kPrecision = Enlighten::PrecisionHint::Full;
@@ -1197,21 +1244,10 @@ static void TestLightmap(void)
     Enlighten::RadSystemCore Core{};
     Core.m_RadiosityPrecomp = { Data.data(), static_cast<int32_t>(Data.size()), Enlighten::RadDataType::Radiosity, 1 };
 
-    const auto MakeInput = [](Geo::AlignedBytes& Memory, const Geo::GeoGuid& Id, int32_t Values)
-    {
-        const size_t Size = sizeof(Enlighten::InputLightingBuffer) + (Values + 1) * Enlighten::GetLightValueSize(kPrecision);
-        Memory = Geo::AlignedBytes(Size);
-        auto* Buffer = reinterpret_cast<Enlighten::InputLightingBuffer*>(Memory.data());
-        *Buffer = { Id, Values, static_cast<uint32_t>(Size), 0, kPrecision };
-        memset(Buffer->GetValues(), 0, Size - sizeof(*Buffer));
-
-        return Buffer;
-    };
-
     const auto MakeGrey = [](float Light, float Change) { return Enlighten::Float4(Light, Light, Light, Change); };
     Geo::AlignedBytes Memories[2];
-    auto* Sky = MakeInput(Memories[0], Geo::kEnvironmentGuid, kSkyInputs);
-    auto* System = MakeInput(Memories[1], kSystemId, kSystemInputs);
+    auto* Sky = MakeInputLighting(Memories[0], Geo::kEnvironmentGuid, kSkyInputs);
+    auto* System = MakeInputLighting(Memories[1], kSystemId, kSystemInputs);
     Enlighten::StoreLightValue(Sky->GetValues(), kSkyInputs - 1, kPrecision, MakeGrey(kSkyLight, kSkyLight));
     Enlighten::StoreLightValue(System->GetValues(), 0, kPrecision, MakeGrey(kSystemLight[0], kSystemLight[0]));
     Enlighten::StoreLightValue(System->GetValues(), 1, kPrecision, MakeGrey(kSystemLight[1], kSystemLight[1]));
@@ -1232,19 +1268,16 @@ static void TestLightmap(void)
     static constexpr double kScale = kClusterScale / 65535.0;
     static constexpr double kExpected = kScale * (kSkyLight + kSystemLight[0] * 9.0 / 225.0 + kSystemLight[1]);
 
-    // Direction 7 is the seventh point of a Hammersley set of 255: 6 has the bits 00000110, the other way around 96 of 256.
-    static constexpr double kHeight = 2.0 * 96.0 / 256.0 - 1.0;
-    const double Radius = sqrt(1.0 - kHeight * kHeight);
-    const double Angle = 2.0 * std::numbers::pi * 6.5 / 255.0;
+    const std::array<double, 3> Direction = GetClusterDirection();
     const auto ToByte = [](double Value) { return static_cast<int32_t>((Value * 0.5 + 0.5) * 255.0); };
 
     for (size_t Pixel = 0; Pixel < kPixels; ++Pixel)
     {
         const auto Light = Enlighten::UnpackHalf4(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(&Irradiance[Pixel])));
         CHECK(IsNear(Light.GetX(), kExpected, kTolerance));
-        CHECK(abs(Directions[Pixel].m_Red - ToByte(Radius * cos(Angle))) <= 1);
-        CHECK(abs(Directions[Pixel].m_Green - ToByte(Radius * sin(Angle))) <= 1);
-        CHECK(abs(Directions[Pixel].m_Blue - ToByte(kHeight)) <= 1);
+        CHECK(abs(Directions[Pixel].m_Red - ToByte(Direction[0])) <= 1);
+        CHECK(abs(Directions[Pixel].m_Green - ToByte(Direction[1])) <= 1);
+        CHECK(abs(Directions[Pixel].m_Blue - ToByte(Direction[2])) <= 1);
     }
 
     // The same light again, nothing of it new: every pixel is kept. Then a change of 5 %, and all are solved.
@@ -1261,6 +1294,77 @@ static void TestLightmap(void)
     System->m_SystemId = { 1, 2 };
     CHECK(Enlighten::SolveIrradiance(Task, { Scratch.data(), Scratch.size() }, Solved) != nullptr);
     CHECK(Enlighten::SolveIrradiance(Task, { Scratch.data(), Scratch.size() / 2 }, Solved) != nullptr);
+}
+
+static void TestProbeLight(void)
+{
+    static constexpr auto kPrecision = Enlighten::PrecisionHint::Full;
+    static constexpr float kSkyLight[] = { 4.0f, 2.0f, 1.0f };
+    static constexpr float kSystemLight = 3.0f;
+    static constexpr double kTolerance = 1.0e-4;
+
+    const Writer File = MakeProbeSetFile();
+    Geo::GeoMemoryStream Stream(File.GetSpan());
+    Enlighten::ProbeSetFile Probes;
+    CHECK(Probes.Load(Stream) == nullptr && Probes.FindFault() == nullptr);
+    const Enlighten::RadProbeSetCore& Core = Probes.GetCore();
+
+    Geo::AlignedBytes Memories[2];
+    auto* Sky = MakeInputLighting(Memories[0], Geo::kEnvironmentGuid, kSkyInputs);
+    auto* System = MakeInputLighting(Memories[1], kSystemId, kSystemInputs);
+    Enlighten::StoreLightValue(Sky->GetValues(), kSkyInputs - 1, kPrecision,
+                               Enlighten::Float4(kSkyLight[0], kSkyLight[1], kSkyLight[2], 1.0f));
+    Enlighten::StoreLightValue(System->GetValues(), 0, kPrecision,
+                               Enlighten::Float4(kSystemLight, kSystemLight, kSystemLight, kSystemLight));
+
+    const Enlighten::DirectionPalette Palette(Core.m_MetaData);
+    const Enlighten::InputLightingBuffer* Inputs[] = { nullptr, System };
+    std::array<Enlighten::ProbeLight, kProbes + kVirtualProbes> Light{};
+    std::vector<float> History(Enlighten::GetProbeHistoryCount(Core));
+    Geo::AlignedBytes Scratch(Enlighten::GetProbeScratchSize(Core));
+    Enlighten::EntireProbeSetTask Task{ &Core, Inputs, Sky, &Palette, Light, History, 0.01f, 1.0f };
+    uint32_t Solved = 0;
+    const auto Solve = [&Task, &Scratch, &Solved](void)
+    { return Enlighten::SolveEntireProbeSet(Task, { Scratch.data(), Scratch.size() }, Solved); };
+    CHECK(Solve() == nullptr && Solved == kProbes);
+
+    // The first probe has the sky's light from one direction; the second light from none.
+    const std::array<double, 3> Direction = GetClusterDirection();
+    const double Harmonics[] = { 1.0, Direction[0], Direction[1], Direction[2] };
+
+    for (size_t Colour = 0; Colour < Enlighten::ProbeLight::kColourCount; ++Colour)
+    {
+        for (size_t Number = 0; Number < Enlighten::ProbeLight::kCoefficientCount; ++Number)
+        {
+            const double First = kSkyLight[Colour] * Harmonics[Number];
+            const double Second = Number == 0 ? kSystemLight : 0.0;
+            CHECK(IsNear(Light[0].m_Coefficients[Colour][Number], First, kTolerance));
+            CHECK(IsNear(Light[1].m_Coefficients[Colour][Number], Second, kTolerance));
+            CHECK(Light[2].m_Coefficients[Colour][Number] == 0.0f);
+            CHECK(IsNear(Light[3].m_Coefficients[Colour][Number], (First + Second) * 0.5, kTolerance)); // the virtual ones
+            CHECK(IsNear(Light[4].m_Coefficients[Colour][Number], (First + Second) * 0.25, kTolerance)); // made from the other
+        }
+    }
+
+    // Nothing new: kept. Then small changes, which add up until they are enough.
+    Enlighten::StoreLightValue(Sky->GetValues(), kSkyInputs - 1, kPrecision,
+                               Enlighten::Float4(kSkyLight[0], kSkyLight[1], kSkyLight[2], 0.0f));
+    Enlighten::StoreLightValue(System->GetValues(), 0, kPrecision, Enlighten::Float4(kSystemLight, kSystemLight, kSystemLight, 0.0f));
+    CHECK(Solve() == nullptr && Solved == 0);
+    Enlighten::StoreLightValue(System->GetValues(), 0, kPrecision, Enlighten::Float4(kSystemLight, kSystemLight, kSystemLight, 0.04f));
+    CHECK(Solve() == nullptr && Solved == 0);
+    CHECK(Solve() == nullptr && Solved == kProbes);
+
+    // Without a threshold all are solved, whatever has changed.
+    Task.m_CoherenceThreshold = -1.0f;
+    CHECK(Solve() == nullptr && Solved == kProbes);
+
+    // Directions for other axes.
+    Enlighten::RadProbeSetMetaData Turned = Core.m_MetaData;
+    std::swap(Turned.m_ShAxes[0], Turned.m_ShAxes[1]);
+    const Enlighten::DirectionPalette Other(Turned);
+    Task.m_DirectionPalette = &Other;
+    CHECK(!Other.IsFor(Core.m_MetaData) && Solve() != nullptr);
 }
 
 static void TestSunShadows(void)
@@ -1361,6 +1465,7 @@ int main(void)
     TestInputSum();
     TestSky();
     TestLightmap();
+    TestProbeLight();
     TestSunShadows();
     TestBounce();
 

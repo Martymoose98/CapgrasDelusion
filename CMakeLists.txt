@@ -66,10 +66,14 @@ add_library(enlighten STATIC
     src/enlighten/MaterialBuffers.h
     src/enlighten/PreparedLight.cpp
     src/enlighten/PreparedLight.h
+    src/enlighten/ProbeSolver.cpp
+    src/enlighten/ProbeSolver.h
     src/enlighten/RadDataBlock.cpp
     src/enlighten/RadDataBlock.h
     src/enlighten/RadProbeSetCore.cpp
     src/enlighten/RadProbeSetCore.h
+    src/enlighten/SolverParts.cpp
+    src/enlighten/SolverParts.h
     src/enlighten/SystemDataBlock.cpp
     src/enlighten/SystemDataBlock.h
     src/enlighten/Vec128.h)
