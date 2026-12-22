@@ -53,6 +53,9 @@ public:
     /** @brief Back to swinging, for one joint or for all. 0x140844130 and 0x1408441B0 (read). */
     void FadeToPhysics(float Seconds, int32_t Joint) noexcept;
 
+    /** @brief How much of the motion the bone of a joint keeps, at once. A part of 0x140621C00 (read). */
+    void SetMotionShare(float Share, int32_t Joint) noexcept;
+
     /** @brief The state of the bones of a model with the same file. 0x140843D40 (read), but for a table that joins two different files. */
     void CopyState(const PhysicsBoneSet& Other) noexcept;
 

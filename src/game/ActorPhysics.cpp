@@ -75,6 +75,7 @@ void ActorPhysics::Clear(void) noexcept
     m_Binder.reset();
     m_Chains.clear();
     m_HasChainShape = {};
+    m_Shares.clear();
     m_bIsEnabled = true;
     m_bResets = m_bComesToRest = m_bRests = m_bMovesAlong = false;
     m_HoldFrames = 0;
@@ -119,6 +120,12 @@ void ActorPhysics::Create(const PhysicsFiles& Files, tp::mot::CMotionManagerBase
     {
         m_pManager->SetPhysicsBones(Files.m_Bones, Files.m_pCollision);
         m_pManager->SetPhysicsEnabled(false); // its steps are done here
+
+        // 0x140621510 (read).
+        for (const tp::mot::PhysicsBone& Bone : m_pManager->GetPhysicsBones().GetBones())
+        {
+            m_Shares.push_back({ Bone.GetJoint() });
+        }
     }
     else
     {
@@ -431,6 +438,45 @@ void ActorPhysics::ComeToRest(const CVector& Position)
     for (const float Step : kStepsToRest)
     {
         UpdateChains(Step, Position);
+    }
+}
+
+ActorPhysics::JointShare* ActorPhysics::FindShare(int32_t Joint) noexcept
+{
+    const auto Found = std::find_if(m_Shares.begin(), m_Shares.end(), [Joint](const JointShare& Next) { return Next.m_Joint == Joint; });
+
+    return Found != m_Shares.end() ? &*Found : nullptr;
+}
+
+void ActorPhysics::SetMotionShare(int32_t Joint, float Share, float Seconds) noexcept
+{
+    static constexpr float kCurve = 0.18f;
+    static constexpr float kLastRate = 0.08f;
+
+    if (JointShare* const pShare = FindShare(Joint))
+    {
+        LerpOption Option = LerpOption::InTime(Seconds, kCurve);
+        Option.m_Rate = kLastRate;
+        pShare->m_Value.Start(pShare->m_Value.Get(), Share, Option);
+    }
+}
+
+void ActorPhysics::EndMotionShare(int32_t Joint) noexcept
+{
+    static constexpr float kRate = 0.1f;
+
+    if (JointShare* const pShare = FindShare(Joint))
+    {
+        pShare->m_Value.Start(pShare->m_Value.Get(), 0.0f, LerpOption::ByRate(kRate));
+    }
+}
+
+void ActorPhysics::UpdateShares(float Seconds) noexcept
+{
+    for (JointShare& Next : m_Shares)
+    {
+        Next.m_Value.Update(Seconds);
+        m_pManager->GetPhysicsBones().SetMotionShare(std::clamp(Next.m_Value.Get(), 0.0f, 1.0f), Next.m_Joint);
     }
 }
 

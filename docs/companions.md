@@ -4,7 +4,7 @@ What hangs on the player, what the head turns to, and what flies along. The bone
 [formats/swinging_bones.md](formats/swinging_bones.md), the player's own steps in
 [startup_and_entities.md](startup_and_entities.md#43-the-player), the lists of commands that draw a weapon in
 [formats/actions.md](formats/actions.md). In C++: `src/game/WeaponMan.*`, `CActorWeapon.*`, `WeaponSpec.h`, `PartPlace.*`,
-`PlayerNeckController.*`, `LerpParameter.h`, `ActorWhiteBook.*`, `BookSpec.h`, and `ScriptCommandsCompanions.cpp` for the scripts' commands.
+`PlayerNeckController.*`, `HeadLook.*`, `LerpParameter.h`, `ActorWhiteBook.*`, `BookSpec.h`, and `ScriptCommandsCompanions.cpp` for the scripts' commands.
 How sure each claim is: [README](../README.md#how-to-read-the-notes).
 
 `capgras --view A_CENTER_VILLAGE_01 --entrance 1 --book` shows all three, `--weapon 21,drawn` with another weapon. Not built yet: those
@@ -43,12 +43,12 @@ may have a list of their own, which goes first (0x1406B9110).
 The bone on the back, `RightSheathe`, is one of those that swing. How it does depends on the kind of the weapon: three records of
 `physics_bone_param.bxon` take the place of the bone's own values when another weapon is chosen (0x1406C2AC0, 0x140623FB0).
 
-**In the hand or on the back** is one byte of the player, and the actions change it: a list draws the weapon at a frame of its motion.
-Outside a fight the lists put it away again, the one for walking after two seconds, the one for standing when its motion has gone round
-once, which takes twelve. A flag of the list says what the action is about, so that a drawing that is cut short leaves the weapon in the
-hand, and one for putting it away on the back (0x1405542B0). From one place to the other it can take some time (command 164, flag 77): then
-its place is worked out between the two, in a straight line and with each of three angles the shorter way round, slowly at first and at the
-end (`lerp_parameter<float>`, 0x14015CB00).
+**In the hand or on the back** is one byte of the player, and the actions change it: a list draws the weapon at a frame of its motion. While
+no enemy is near the lists put it away again, the one for walking after two seconds, the one for standing when its motion has gone round
+once, which takes twelve; most make no difference between an enemy near by and a fight (measured: 22 of 25). A flag of the list says what
+the action is about, so that a drawing that is cut short leaves the weapon in the hand, and one for putting it away on the back
+(0x1405542B0). From one place to the other it can take some time (command 164, flag 77): then its place is worked out between the two, in a
+straight line and with each of three angles the shorter way round, slowly at first and at the end (`lerp_parameter<float>`, 0x14015CB00).
 
 Not built: how a weapon follows the back of one of the clothes while doors are pushed open (0x1406BC8E0), and what a scene does with it.
 
@@ -83,6 +83,20 @@ begins softly. The turn is about two axes of the bone `HEAD`, z for up and down 
 
 Not built: 2 and 4, for which there are no talks and fights yet; 3; the body that turns after what is locked on to (0x1406C0FF0), the
 feet that find the ground (0x1406C02A0) and the first Nier's collar, which gives way to his head (0x1406C1530).
+
+**The heads of people** (`HeadLook`, +0x15720 of a person) are another thing, without a class name. Somebody whom a talk or a script leads
+looks at the other one or at a point; everybody else looks at whom they notice, and after a talk for 0.3 s and on at whom they spoke with,
+until they do not see them, if the head is let go in the same frame (0x1401989D0, 0x14019C720). What is more than 100 degrees to the side or
+80 up or down is not looked at, unless the head is led. The turn ends at 55 degrees to the side; up and down at 50, and at 10 for what is 40
+degrees to the side or more (0x1401EE540, 0x1401EC5E0). In each sixtieth of a second it goes a tenth of the way (0x14015F550). The way is
+measured from the head as it is already turned (0x140197710, 0x140151F80), so it comes to rest half-way there: at somebody 60 degrees to the
+side a head turns by 30.
+
+Compared with the game's own code (measured): 7,500 steps in five runs, with random heads, places, ranks and rates. The greatest difference is
+1.2e-7 radians, and whether they look at a place at all is the same in every step.
+
+Not built: whom they notice; that they nod (+0x15860); the state in which they turn faster and the angles are measured from the body
+(0x1401F0D60); the kinds of people who never turn (0x1401EE540).
 
 ## 3. The book
 
@@ -134,7 +148,8 @@ spells; the places that a scene (0x14063AE30) or a spell (0x14063B2F0) gives; th
 and `_SetWeaponAppearInAir` put the weapon in the hand or away, `_SetWeaponDraw` hides it, `_PlayerWeaponAppearActionEnable` keeps the
 actions from drawing it. For the head: `_SetNeckRotateActive`, `_SetPlayerProhibitNeckControl`, `_SetNeckRotateForcePoint` and
 `_ResetNeckRotateForcePoint` for one point before all else, `_SetNeckRotateTargetPoint`, `_EraseNeckRotateTargetPoint` and
-`_ClearNeckRotateTargetPoint` for the points of a map. `_SetUniqueActorResetPhysicalBone` hangs up anew what swings.
+`_ClearNeckRotateTargetPoint` for the points of a map. `_SetUniqueActorNeckRotateTargetPoint` and `_EraseUniqueActorTargetPoint` give a
+person of the story a point to look at. `_SetUniqueActorResetPhysicalBone` hangs up anew what swings.
 
 For the book: `_SetHaveWhiteBook`, `_ForceActivateMagicBookModel` and `_ResetActivateMagicBookModel` say whether it is there,
 `_SetWhiteBookLocation` and `_SetWhiteBookChangeLocationDisable` on which side and whether it may change it,

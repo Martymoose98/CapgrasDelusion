@@ -200,7 +200,12 @@ A new chain hangs straight down, even one that rests in the motion's pose, until
 as the motion has them. A chain that hangs straight down is not taken along, though it is asked for:
 the place it would go to is worked out from where it is (read: 0x1403FD810, 0x1403FC8A0).
 
-Not built: how strongly they swing during single motions (0x1406212D0, one model).
+An action can take the swinging away joint by joint (`SetBonePhysicsRate`, command 118; read: 0x14067EB70, 0x1406D09F0, 0x1406212D0,
+0x140621C00): a joint keeps a share of the motion, 0 to 1, and goes there in some seconds. When the action or the state is over, the share
+goes back to 0 by a tenth in each sixtieth of a second. So Nier's coat hangs quieter while he walks than while he runs. The weapon at his
+back has all of the motion from the start (0x1406C40A0), so it hangs still until his first action lets it swing.
+
+Not built: the same for single motions, which one model has (0x1401594A0).
 
 ## 8. The wind
 

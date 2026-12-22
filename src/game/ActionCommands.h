@@ -406,6 +406,28 @@ struct NeckRotationSpeedRate
     uint8_t m_Scope;
 };
 
+/** @brief By whether the actor keeps an eye on somebody whom the player has chosen. 0x140679260 (read). */
+struct CallListByLockOn
+{
+    static constexpr uint32_t kType = 36;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Locked;
+    tp::fnd::RelPtr<char> m_Not;
+};
+
+/** @brief By the colour over the picture, with which a map comes and goes. 0x140679070 (read). */
+struct CallListByFade
+{
+    static constexpr uint32_t kType = 44;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Clear; // and on the way to being covered in part
+    tp::fnd::RelPtr<char> m_Covered;
+    tp::fnd::RelPtr<char> m_Covers;
+    tp::fnd::RelPtr<char> m_Clears;
+};
+
 /** @brief By whether the book is there and has learned any magic. 0x140679FE0 (read). */
 struct CallListByMagic
 {
@@ -508,6 +530,28 @@ struct BookDeltaLimitAxis
     Axes m_Axes;
     uint8_t m_Unknown11;
     uint8_t m_Scope;
+};
+
+/** @brief How much of the motion a swinging joint keeps. Class name from RTTI; 0x14067EB70 (read). */
+struct SetBonePhysicsRate
+{
+    static constexpr uint32_t kType = 118;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Joint;
+    float m_MotionShare; // 0 swings freely, 1 does not swing
+    float m_Seconds;
+    uint8_t m_Scope; // ActorActionModel::Scope
+};
+
+/** @brief Other bones for the weapon while the action lasts. Class name from RTTI; 0x14067AE90 (read). */
+struct ChangeWeaponAttach
+{
+    static constexpr uint32_t kType = 121;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Away;
+    tp::fnd::RelPtr<char> m_InHand;
 };
 
 /** @brief Raises one of many flags. 0x14067C380 and 0x14069AAB0 (read). */

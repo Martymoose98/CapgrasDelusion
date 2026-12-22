@@ -6,6 +6,7 @@
 
 #include "game/ActorMan.h"
 #include "game/CollisionWorld.h"
+#include "game/LookDirection.h"
 #include "game/PlayableManager.h"
 #include "libtp/math/VectorMath.h"
 
@@ -104,25 +105,6 @@ std::optional<CVector> player_neck_controller::FindTargetPlace(void) const
     return pActor != nullptr ? std::optional(pActor->GetLookPlace()) : std::nullopt;
 }
 
-/** @brief Where Place is, seen from the head: a direction along its axes. */
-static CVector GetDirectionFrom(const CMatrix& Head, const CVector& Place) noexcept
-{
-    const CVector Way = Place - Head.GetColumn(tp::K_MATH::kTranslationColumn);
-
-    return tp::K_MATH::Normalize({ tp::K_MATH::Dot(Head.GetColumn(tp::K_MATH::kLeftColumn), Way),
-                                   tp::K_MATH::Dot(Head.GetColumn(tp::K_MATH::kUpColumn), Way),
-                                   tp::K_MATH::Dot(Head.GetColumn(tp::K_MATH::kForwardColumn), Way) });
-}
-
-/** @brief 0x1406DBD30 (read). */
-static float GetYawOf(const CVector& Direction) noexcept { return atan2f(Direction.m_X, Direction.m_Z); }
-
-/** @brief 0x1406DB8C0 (read): below 0 for what is above. */
-static float GetPitchOf(const CVector& Direction) noexcept
-{
-    return atan2f(-Direction.m_Y, sqrtf(Direction.m_X * Direction.m_X + Direction.m_Z * Direction.m_Z));
-}
-
 bool player_neck_controller::CanSee(Target At, const CVector& Place, const CMatrix& Head, float Distance, bool IsCurrent) const
 {
     static constexpr float kFurther = 1.0f;      // metres
@@ -139,14 +121,14 @@ bool player_neck_controller::CanSee(Target At, const CVector& Place, const CMatr
         return false;
     }
 
-    const CVector Direction = GetDirectionFrom(Head, Place);
+    const CVector Direction = look::GetDirection(Head, Place);
     const auto IsWithin = [IsCurrent](float Angle, float Degrees)
     {
         return Degrees <= 0.0f || Degrees >= kHalfTurn ||
                fabsf(Angle) <= (Degrees + (IsCurrent ? kFurtherAngle : 0.0f)) * kRadiansPerDegree;
     };
 
-    if (!IsWithin(GetYawOf(Direction), Limit.m_Yaw) || !IsWithin(GetPitchOf(Direction), Limit.m_Pitch))
+    if (!IsWithin(look::GetYaw(Direction), Limit.m_Yaw) || !IsWithin(look::GetPitch(Direction), Limit.m_Pitch))
     {
         return false;
     }
@@ -326,10 +308,10 @@ void player_neck_controller::Update(float Seconds, const CMatrix& Head, bool IsM
 
     if (const std::optional<CVector> Place = FindTargetPlace())
     {
-        const CVector Direction = GetDirectionFrom(Head, *Place);
-        const float Yaw = IsMoving ? std::clamp(GetYawOf(Direction), -m_pSpec->m_MovingYaw, m_pSpec->m_MovingYaw)
-                                   : std::clamp(GetYawOf(Direction), m_pSpec->m_YawMin, m_pSpec->m_YawMax);
-        const float Pitch = std::clamp(GetPitchOf(Direction), m_pSpec->m_PitchMin, m_pSpec->m_PitchMax);
+        const CVector Direction = look::GetDirection(Head, *Place);
+        const float Yaw = IsMoving ? std::clamp(look::GetYaw(Direction), -m_pSpec->m_MovingYaw, m_pSpec->m_MovingYaw)
+                                   : std::clamp(look::GetYaw(Direction), m_pSpec->m_YawMin, m_pSpec->m_YawMax);
+        const float Pitch = std::clamp(look::GetPitch(Direction), m_pSpec->m_PitchMin, m_pSpec->m_PitchMax);
 
         const auto GetRate = [this](float From, float To)
         {
