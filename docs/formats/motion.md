@@ -124,9 +124,14 @@ by the same number or by name, and writes one matrix an entry, in the order of t
 - in world space, since the root is the model's place in the world;
 - 48 bytes: the first three rows, one after the other, the translation in the fourth column. A bone that is missing gets the identity.
 
-The matrices go into a buffer of the mesh's object, which has several of them and takes them in turn (`+0x188`, 80 bytes each, the current
-one `+0x190`, their number `+0x194`, read). So the last frame's are still there in the entry before; that the shaders' `SystemBuffPrevBones`
-is that entry is inferred.
+The matrices go into a buffer of the mesh's object, `bonemtx_<mesh>`: 48 bytes an element, as many as the list has entries, identities at
+first (0x1407D6D60, read). A mesh that moves has three of them and takes them in turn (`+0x188`, 80 bytes each with the buffer at +0x10, the
+current one `+0x190`, their number `+0x194`). After the pose is written, 0x1407D5800 goes on to the next. It gives the materials the one
+just written as `SystemBuffBones` and the one before as `SystemBuffPrevBones` (0x1407D8F50, slots 3 and 4 of the names at 0x1413A56E0,
+read). Every level of detail gets the same buffer.
+
+A mesh without a skeleton file names bones of its own table instead. No binder was seen that fills their matrices; with the identities the
+mesh stays as it was made (inferred).
 
 ## 5. Two managers for the same work
 
