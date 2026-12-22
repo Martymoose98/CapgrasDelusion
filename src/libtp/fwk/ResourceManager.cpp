@@ -5,6 +5,7 @@
 #include "libtp/fwk/ResActionCommand.h"
 #include "libtp/gi/ResEnlightenAlbedo.h"
 #include "libtp/gi/ResEnlightenLightmapUV.h"
+#include "libtp/gi/ResEnlightenProbe.h"
 #include "libtp/gi/ResEnlightenSystem.h"
 #include "libtp/gx/Material.h"
 #include "libtp/gx/MeshAsset.h"
@@ -36,9 +37,7 @@ struct UnbuiltKind
 // The order of 0x14003D990, then of 0x14007CA60, which adds the Cavia formats. The game registers those that are built itself.
 static constexpr UnbuiltKind kUnbuiltKinds[] = {
     { "rskl", 0x1451EC2B0 },
-    { "cta", 0x1451EC250 },
-    { "cuf", 0x1451EC310 },
-    { "ps_sse", 0x14513FDE0 },     { "msp", 0x14176F320 },
+    { "cta", 0x1451EC250 },    { "cuf", 0x1451EC310 },    { "msp", 0x14176F320 },
     { "timl", 0x14512D300 },   { "ctf", 0x14512D000 },
     { "ctfl", 0x14512D000 },       { "act", 0x14512D0C0 },    { "emt", 0x14512D060 },
     { "emtl", 0x14512D060 },       { "tkd", 0x14512FBE0 },    { "tnd", 0x14512FBE0 },    { "lpdl", 0x14512D180 },
@@ -76,6 +75,7 @@ void ResourceManager::RegisterKinds(void)
     m_Factory.Register("tanda", [](void) { return std::make_unique<tanda::ResTanda>(); });
     m_Factory.Register("bfnt", [](void) { return std::make_unique<tanda::ResFontSdf>(); });
     m_Factory.Register("system_sse", [](void) { return std::make_unique<gi::ResEnlightenSystem>(); });
+    m_Factory.Register("ps_sse", [](void) { return std::make_unique<gi::ResEnlightenProbe>(); });
     m_Factory.Register("uvlmap", [](void) { return std::make_unique<gi::ResEnlightenLightmapUV>(); });
     m_Factory.Register("albedo", [](void) { return std::make_unique<gi::ResEnlightenAlbedo>(); });
 

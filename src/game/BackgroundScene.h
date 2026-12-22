@@ -42,8 +42,10 @@ public:
      * @brief The light that surfaces throw on each other: tells its solver what shines, brings the lightmaps that it has finished into
      * their textures, and has Lights point to them. Once a frame, before the picture is recorded, when the sun is set. The end of
      * tp::rs::System::SceneTraverse (0x1407EA961, read). tp::gi::GiManager has to be initialized before Collect.
+     * @param View the camera's: from the world to where it looks.
      */
-    void LightSurfaces(tp::rhi::CommandList& Commands, tp::rs::SceneLights& Lights, const tp::gi::GiSettings& Settings);
+    void LightSurfaces(tp::rhi::CommandList& Commands, tp::rs::SceneLights& Lights, const tp::gi::GiSettings& Settings,
+                       const tp::K_MATH::CMatrix& View);
 
 private:
     /** @brief A mesh whose parts can be switched. */

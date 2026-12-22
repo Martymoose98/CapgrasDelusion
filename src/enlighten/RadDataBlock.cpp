@@ -528,13 +528,30 @@ static const char* FindMaterialGuidsFault(std::span<const uint8_t> Block) noexce
     return Walker.IsAtEnd() ? nullptr : kWrongEnd;
 }
 
+/** @brief What follows the numbers for the sky, which fill up whole groups of four. */
+static const uint8_t* GetBehindSky(const ProbeOctreeHeader& Header) noexcept
+{
+    const size_t Values = (static_cast<size_t>(Header.m_ProbeCount) + static_cast<size_t>(Header.m_VirtualProbeCount)) *
+                          Header.m_EnvironmentValues;
+
+    return reinterpret_cast<const uint8_t*>(&Header + 1) + (Values + kSimdSamples - 1) / kSimdSamples * kSimdSamples * sizeof(float);
+}
+
+std::span<const ProbeOctreeHeader::Node> ProbeOctreeHeader::GetNodes(void) const noexcept
+{
+    return { reinterpret_cast<const Node*>(GetBehindSky(*this)), static_cast<size_t>(m_NodeCount) };
+}
+
+const uint32_t* ProbeOctreeHeader::GetRootProbes(void) const noexcept
+{
+    return m_NodeCount == 0 ? reinterpret_cast<const uint32_t*>(GetBehindSky(*this)) : nullptr;
+}
+
 std::span<const ProbeOctreeHeader::VirtualProbe> ProbeOctreeHeader::GetVirtualProbes(void) const noexcept
 {
-    const size_t Values = (static_cast<size_t>(m_ProbeCount) + static_cast<size_t>(m_VirtualProbeCount)) * m_EnvironmentValues;
-    const auto* SkyOfProbes = reinterpret_cast<const float*>(this + 1);
-    const auto* Nodes = reinterpret_cast<const Node*>(SkyOfProbes + (Values + kSimdSamples - 1) / kSimdSamples * kSimdSamples);
+    const std::span<const Node> Nodes = GetNodes();
 
-    return { reinterpret_cast<const VirtualProbe*>(Nodes + m_NodeCount), static_cast<size_t>(m_VirtualProbeCount) };
+    return { reinterpret_cast<const VirtualProbe*>(Nodes.data() + Nodes.size()), static_cast<size_t>(m_VirtualProbeCount) };
 }
 
 static const char* FindOctreeFault(std::span<const uint8_t> Block) noexcept

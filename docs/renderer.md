@@ -499,9 +499,10 @@ In C++: `src/libtp/rs/DynamicResolution.*`, `src/libtp/gx/DepthUpsamplePass.*`, 
 - **The sun and the sky** (read: `PassLighting` 0x1408ba550, 0x1408bb880, 0x1408bae20). One triangle over the picture is added to the light
   that the lamps gave, only where something was drawn (it lies at the far plane, the depth test is "greater"). Which of the 128 shaders
   `rs_df_lighting_p.%d` runs is a sum: 1 added to the target instead of reading the G-buffer's light (always, 0x1407eb1c0), 2 the sky's light
-  goes through the map's probes, 4 its soft light from a texture (nothing sets it), 8 the lamps' light from a texture (never), 16 the sun
-  has shadows, 32 there is a sky light, 64 there is a sun. The sun of a stage: colour +4, lux +20, and two angles, from straight up +24 and
-  round it +28; its light goes to (sin a cos b, -cos a, sin a sin b) (0x140072670).
+  goes through the map's probes (byte +0x118 of the sky's node, which 0x1400701f0 clears and nothing sets), 4 its soft light from a texture
+  (nothing sets it), 8 the lamps' light from a texture (never), 16 the sun has shadows, 32 there is a sky light, 64 there is a sun. The sun
+  of a stage: colour +4, lux +20, and two angles, from straight up +24 and round it +28; its light goes to
+  (sin a cos b, -cos a, sin a sin b) (0x140072670).
 - **The sun's shadows** (read: `PassShadow` 0x1408b48e0, 0x140897480, 0x140898390, 0x140897b50; `PassShadowBlur` 0x1408c81f0, 0x1408c8710). What
   the camera sees is cut into up to four parts: at given distances, or between even steps and even ratios (`even * (1 - r) + ratio * r`). Each
   part gets a map of 2048 x 2048 with 16 bits, in which 1 is next to the sun. A map covers what is in both the part and the box round the

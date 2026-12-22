@@ -229,7 +229,7 @@ const char* SystemDataBlock::Initialise(void)
         }
 
         RadDataBlock* const Blocks[] = { &Input->m_InputWorkspacePrecomp, &Input->m_ProjectedPointData, &Input->m_Unknown30,
-                                         &Input->m_Unknown40 };
+                                         &Input->m_ClusterProbeSampleBounceData };
 
         if (!PointBlocksBehind(reinterpret_cast<uint8_t*>(Input), sizeof(InputWorkspace), Blocks,
                                static_cast<uint64_t>(m_InputWorkspaceSize)))
@@ -360,7 +360,7 @@ const char* SystemDataBlock::FindFault(void) const noexcept
     }
 
     const RadDataBlock* const Blocks[] = { &m_pInputWorkspace->m_InputWorkspacePrecomp, &m_pInputWorkspace->m_ProjectedPointData,
-                                           &m_pInputWorkspace->m_Unknown30,             &m_pInputWorkspace->m_Unknown40,
+                                           &m_pInputWorkspace->m_Unknown30,             &m_pInputWorkspace->m_ClusterProbeSampleBounceData,
                                            &m_pMaterialData->m_ClusterMaterials,        &m_pMaterialData->m_MaterialGuids };
 
     for (const RadDataBlock* Block : Blocks)

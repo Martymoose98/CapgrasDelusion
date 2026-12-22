@@ -3,6 +3,17 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-22 - Light round everything
+
+![The player running through the grass of his village, lit from all sides](journal/2026_12_22_probes_village.jpg)
+![The entrance of a desert town, with every stone in its light](journal/2026_12_22_probes_desert.jpg)
+
+- What has no lightmap, characters and stones and all that is small, takes its light from a grid of probes that moves with the camera. With
+  that the renderer has everything that a level of the game asks of it, but for a few effects of the lens.
+- The whole of the light between surfaces is rebuilt from the game's code: lightmaps, probes, what they throw back, and the thread that
+  works on it while the game runs. Its results are equal to those of the game's own functions, bit by bit.
+- The maps have their sounds, from the right side and as loud as their distance makes them, and torches, spray and dust.
+
 ## 2026-12-22 - Walking through the maps
 
 ![The player running through the village's grass, with a shadow](journal/2026_12_22_running.jpg)

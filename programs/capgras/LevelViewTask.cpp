@@ -544,7 +544,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     m_EffectMeshes.Update(Effects, Meshes);
 
     // Ours: the solver gets the lamps of the level alone, since those of the effects flicker. What retail's gets was not looked at.
-    m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()));
+    m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()), Camera.m_View);
     Effects.AddLamps(Lights);
 
     m_Renderer.SetClipBoxes(BgManager::GetInstance().FindHiddenBoxes(
