@@ -2,7 +2,6 @@
 
 #include <array>
 #include <cstdint>
-#include <memory>
 #include <span>
 
 #include "libtp/gx/SceneMesh.h"
@@ -76,7 +75,7 @@ public:
 
     /** @brief The map of every spot light that has one. In 0x1408B6580 and in 0x1408B5E00 (read). */
     static void RecordSpotLights(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes,
-                                 const rhi::ConstantBufferView& Scene, std::span<const std::unique_ptr<gx::SceneSpotLight>> Lights,
+                                 const rhi::ConstantBufferView& Scene, std::span<const gx::SceneSpotLight* const> Lights,
                                  uint32_t FrameSlot);
 
     /** @brief How many maps the last Record has drawn, at least 1. 0x1408B61D0 (read). */

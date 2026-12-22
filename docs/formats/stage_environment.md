@@ -2,7 +2,7 @@
 
 Sun, sky, fog, exposure, shadows and the settings of the picture effects of every map, in `param/common/environment_common_param`. In C++:
 `src/game/StageEnvironment.h` (the records), `StageEnvironmentManager.h` (areas and the way between them),
-`src/libtp/gx/SceneExposure.h`.
+`AppSceneEnvironmentManager.h` (the light of the sky), `src/libtp/gx/Skylight.h`, `SceneExposure.h`.
 
 How each statement is known: **read** in the code, with the address; **measured** with a tool; **inferred**, which nothing has confirmed.
 
@@ -27,7 +27,7 @@ which every number was different, and with one switch at a time. Most groups lie
 | Group | Stage | Area | Switch |
 |---|---|---|---|
 | sun: colour, lux, two angles in degrees | +4 | +24 | 1071 |
-| sky light: PACK, intensity | +32 | +52 | 1072 |
+| sky light: soft and reflected brightness, reference EV, PACK, whether the EV counts | +32 | +52 | 1072 |
 | second sky light | +56 | +76 | 1073 |
 | not named | +88 | +100 | 1074 |
 | rim light of characters | +136 | +148 | 1075 |
@@ -68,7 +68,7 @@ same:
 - The offset along the normal of the shadows is left out, so it jumps when the way ends (0x14036BB03).
 
 Ours was compared with retail's code on all 76 stages with their own areas: all numbers, and twelve ways with changing steps in each. All
-975,204 values agree (measured).
+1,050,948 values agree (measured).
 
 ## 4. The exposure
 
@@ -86,7 +86,23 @@ never the length itself (0x140363A5B and 0x140365F5C, read). So the contrast is 
 Ours does the same. It does not show: only the "Gran Turismo" curve uses the two, and none of the four records of
 `display_map_setting.bxon` asks for that one (measured).
 
-## 5. Not settled
+## 5. The light of a sky: `bg/skylight/*`
+
+53 PACKs, for the skies of the stages and for single rooms. The object in the .xap (type hash 0x652A18DC, `tpGxSkyLight`) has the names of
+two cube maps and nine numbers a colour (0x1407F0600, read): soft light `*.d.rtex` (21 have one) and reflections `*.s.rtex` (all), whose
+smaller mips are for rougher surfaces; BC6H, 64 to 1024 pixels a side (measured).
+
+- **Which one:** the record's name. It is loaded when an area is entered, and the light changes when it is there; how bright it is
+  follows the way between the areas (0x1400729B0, 0x140073A80, read). A stage without a name asks for a PACK that was not shipped, so the
+  sky before it stays. The reference EV belongs to the picture and changes at once (measured).
+- **Soft light** comes from the nine numbers. The shader can take it from the cube map instead, but nothing asks for that. Both give nearly
+  the same picture (measured: 4 of 255 on average), and any axis turned round makes it worse.
+- **Outdoors the soft light is 0** in the stages looked at, since bounced light and probes give it.
+- **Rooms:** records of type 16 of a level name such a PACK, a box in which it counts, and where in it the picture was taken, so that
+  reflections can be moved to where they belong. Our box is that of retail's 0x1400F13D0 for 500 random records (measured). The renderer
+  takes the first of them; what is missing becomes `default.skylight.s.rtex` (0x1407E8710, read).
+
+## 6. Not settled
 
 - The groups without a name, and the numbers at the end of the records (wind and rain are among them, inferred).
 - The six numbers for the measuring of the picture, one by one.

@@ -2,6 +2,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActorMan.h"
+#include "game/AppSceneEnvironmentManager.h"
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
 #include "game/CScriptMan.h"
@@ -219,6 +220,7 @@ void GameApplication::OnFinalize(void)
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     BgManager::GetInstance().Finalize();
+    AppSceneEnvironmentManager::GetInstance().Finalize();
     StageEnvironmentManager::GetInstance().Finalize();
     AssetManager::GetInstance().Finalize();
     ResourceManager::GetInstance().Finalize();

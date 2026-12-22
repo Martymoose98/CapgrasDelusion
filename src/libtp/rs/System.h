@@ -38,7 +38,7 @@ struct SceneCamera
 /**
  * @brief The renderer of the scene. Class name from RTTI (tp::rs::System, a singleton with 39 passes; docs/renderer.md). Built so far: the
  * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute, PassShadow, PassShadowBlur,
- * PassGroupLighting and PassLighting: the lamps and the sun with its shadows, but not the light of the sky; PassDistortion,
+ * PassGroupLighting and PassLighting: the lamps, the sun and the light of the sky; PassDistortion,
  * PassDistortionTransparent and PassTransparent, without fog; PassPseudoLightAccumBuffer; then PassPostProcess and PassOETF.
  */
 class System
@@ -91,6 +91,7 @@ private:
     /** @brief One of the renderer's fixed textures ("env_brdf.rtex"). Slot 11, 0x1407E5AB0 (read). */
     rhi::RefPtr<rhi::TextureView> FindResidentTexture(const char* FileName) const;
     void UpdateIndirectLight(const SceneLights& Lights);
+    void SetSkyInputs(PassLighting::Inputs& Light, const SceneLights& Lights) const;
     gx::MeshPassContext MakeMeshContext(MaterialPass Pass, uint32_t FrameSlot) const;
     void DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, MaterialPass Pass, uint32_t FrameSlot) const;
 

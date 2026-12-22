@@ -3,6 +3,20 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-22 - Water, lamps and the light of the sky
+
+![A harbour with ships in front of white cliffs](journal/2026_12_22_harbour.jpg)
+![A hall with moonlight falling through its windows](journal/2026_12_22_hall.jpg)
+![A long hall, lit by two rows of lamps with beams of light, and the sun on its floor](journal/2026_12_22_lamps.jpg)
+
+- Water, glass, beams of light and glowing lamps are drawn, each in the pass that the game has for it, from the farthest to the nearest.
+- The sky gives its light and is reflected; rooms have reflections of their own. The sky itself is still black.
+- The picture goes through the game's chain of effects: smoothing of edges over time, bloom, and an exposure that follows the brightness
+  within the limits that each level sets.
+- Checked: the settings of all 76 stages, blended from area to area, are equal to the game's own in a million numbers.
+- Found on the way: a shadow mask that was still being written when the next shader wanted to read it. Direct3D hides such a mistake and
+  hands out black; only its debug layer says so.
+
 ## 2026-12-22 - Characters that move
 
 ![The player's character, leaning forward](journal/2026_12_22_characters.jpg)

@@ -88,19 +88,72 @@ static rhi::RefPtr<rhi::BufferView> CreateElements(rhi::Device& Device, const st
     return Buffer ? Device.CreateBufferView(*Buffer) : rhi::RefPtr<rhi::BufferView>();
 }
 
-bool SceneMesh::CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix> Worlds)
+void SceneMesh::SetBox(std::span<const K_MATH::CMatrix> Worlds) noexcept
 {
     const tpGxMeshHead& Head = GetHead();
     const K_MATH::BoundingBox Box = { { Head.m_BoxMin[0], Head.m_BoxMin[1], Head.m_BoxMin[2] },
                                       { Head.m_BoxMax[0], Head.m_BoxMax[1], Head.m_BoxMax[2] } };
+
+    m_WorldBox = {};
 
     for (const K_MATH::CMatrix& World : Worlds)
     {
         m_WorldBox.Add(K_MATH::MakeBox(Box.GetCorners(), World));
     }
 
-    m_InstanceCount = static_cast<uint32_t>(Worlds.size());
     m_Place = m_Kind == Kind::Moving ? (m_WorldBox.m_Min + m_WorldBox.m_Max) * 0.5f : Worlds.front().GetColumn(K_MATH::kTranslationColumn);
+
+}
+
+bool SceneMesh::CreatePlaces(rhi::Device& Device, const K_MATH::CMatrix& World)
+{
+    m_WorldConstants = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(SystemCbMesh), kWorldCount });
+
+    if (!m_WorldConstants)
+    {
+        return false;
+    }
+
+    for (uint32_t Index = 0; Index < kWorldCount; ++Index)
+    {
+        m_WorldViews[Index] = Device.CreateConstantBufferView(*m_WorldConstants, Index);
+    }
+
+    m_World = World;
+    SetWorld(World);
+
+    return true;
+}
+
+void SceneMesh::SetWorld(const K_MATH::CMatrix& World)
+{
+    SystemCbMesh Constants;
+    Constants.m_World = rs::Matrix3x4(World);
+    Constants.m_PreviousWorld = rs::Matrix3x4(m_World);
+
+    m_CurrentWorld = (m_CurrentWorld + 1) % kWorldCount;
+    memcpy(m_WorldConstants->GetMemory(m_CurrentWorld), &Constants, sizeof(Constants));
+    m_World = World;
+    SetBox({ &World, 1 });
+}
+
+void SceneMesh::SetPartVisibility(const std::function<PartVisibility(const char* PartName)>& Choose)
+{
+    for (Part& One : m_Parts)
+    {
+        One.m_Visibility = Choose(One.m_Name);
+    }
+}
+
+bool SceneMesh::CreateWorld(rhi::Device& Device, std::span<const K_MATH::CMatrix> Worlds)
+{
+    m_InstanceCount = static_cast<uint32_t>(Worlds.size());
+    SetBox(Worlds);
+
+    if (m_Kind == Kind::Placed)
+    {
+        return CreatePlaces(Device, Worlds.front());
+    }
 
     if (m_Kind != Kind::Instanced)
     {
@@ -307,6 +360,7 @@ bool SceneMesh::Initialize(rhi::Device& Device, const res::ResourcePack& MeshPac
         const tpGxMeshHead::Shape& Shape = Head.GetShapes()[Source.m_Shape];
         const MaterialParameters& Material = m_Materials[Source.m_Material];
         Part New;
+        New.m_Name = Shape.m_Bone < Head.m_BoneCount ? Head.GetBones()[Shape.m_Bone].m_Name.Get() : "";
         New.m_pShape = &m_pMesh->GetShapes()[Source.m_Shape];
         New.m_FirstIndex = Source.m_FirstIndex;
         New.m_IndexCount = Source.m_IndexCount;
@@ -448,8 +502,9 @@ void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context)
     for (const Part& One : m_Parts)
     {
         const PassMaterial* Material = One.m_Passes[Context.m_Pass];
+        const bool IsThere = Context.m_bIsShadowMap ? One.m_Visibility.m_bCastsShadow : One.m_Visibility.m_bShown;
 
-        if (Material == nullptr)
+        if (Material == nullptr || !IsThere)
         {
             continue;
         }
@@ -477,6 +532,11 @@ void SceneMesh::Draw(rhi::CommandList& Commands, const MeshPassContext& Context)
         if (Context.m_pBindings != nullptr)
         {
             Context.m_pBindings->Apply(Set, Material->m_pMaterial->GetMasterName());
+        }
+
+        if (m_Kind == Kind::Placed)
+        {
+            Set.SetConstants("SystemCbMesh", m_WorldViews[m_CurrentWorld]);
         }
 
         if (!m_Bones.empty())

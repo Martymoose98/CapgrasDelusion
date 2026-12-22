@@ -12,15 +12,12 @@
 #include "game/CollisionWorld.h"
 #include "game/ResLevel.h"
 #include "libtp/fnd/SharedHandle.h"
+#include "libtp/gx/SceneLight.h"
+#include "libtp/gx/PartVisibility.h"
 #include "libtp/math/KMath.h"
 #include "libtp/res/ResourcePack.h"
 
-/** @brief Whether a part of a mesh is seen, and whether it casts a shadow. */
-struct PartVisibility
-{
-    bool m_bShown = true;
-    bool m_bCastsShadow = true;
-};
+using tp::gx::PartVisibility;
 
 /**
  * @brief What switching a group of parts does to the part called PartName, which has "pg" and the group's number in its name or is not
@@ -174,6 +171,13 @@ public:
     const std::map<uint32_t, InstancedMesh>& GetInstancedMeshes(void) const noexcept { return m_InstancedMeshes; }
 
     std::span<const LocalSkylightData> GetLocalSkyLights(void) const noexcept { return m_LocalSkyLights; }
+
+    /** @brief Makes the lights of rooms out of the records and their PACKs, once these are loaded. 0x1400F13D0 (read). */
+    void CreateLocalSkyLights(void);
+
+    /** @brief What CreateLocalSkyLights made. The renderer takes the first (0x1407E8710, read). */
+    std::span<const tp::gx::SceneLocalSkyLight> GetSceneLocalSkyLights(void) const noexcept { return m_SceneLocalSkyLights; }
+
     std::span<const LevelClipBoxes* const> GetClipBoxes(void) const noexcept { return m_ClipBoxes; }
     std::span<const GimmickData> GetGimmicks(void) const noexcept { return m_Gimmicks; }
     std::span<const EMTGimmickInfo> GetEmtGimmicks(void) const noexcept { return m_EmtGimmicks; }
@@ -209,8 +213,15 @@ private:
     std::vector<EMTGimmickInfo> m_EmtGimmicks;                // +0x1152C0
     std::vector<LadderEnd> m_LadderEnds;                      // +0x117848
     std::vector<LocalSkylightData> m_LocalSkyLights;          // +0x117F50
+    std::vector<tp::gx::SceneLocalSkyLight> m_SceneLocalSkyLights; // +0x118020
     std::vector<xp::LevelWorkID> m_ProhibitedLayers;          // +0x1180D0
     std::vector<const LevelClipBoxes*> m_ClipBoxes;           // +0x122D18
     std::array<CollisionMeshes, CollisionWorld::kPlaces> m_CollisionMeshes;
     std::array<PlacedCollision, CollisionWorld::kPlaces> m_PlacedCollision; // only what belongs to a part group
 };
+
+/**
+ * @brief The light of a room, still without its picture: the record gives the box and the place of the picture from its own place.
+ * In 0x1400F13D0 (read).
+ */
+tp::gx::SceneLocalSkyLight MakeLocalSkyLight(const LevelLocalSkyLight& Record) noexcept;
