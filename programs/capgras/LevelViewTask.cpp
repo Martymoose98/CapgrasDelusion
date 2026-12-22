@@ -28,6 +28,7 @@
 #include "game/GameProgress.h"
 #include "game/GameWindows.h"
 #include "game/InputManager.h"
+#include "game/LoadingScreen.h"
 #include "game/MapInfoWindow.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
@@ -375,7 +376,9 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
     }
 
     PlayerInput Input;
-    m_PlayedSeconds += DeltaSeconds;
+
+    // The way to a map takes a while that is not the same twice, and nobody moves behind the loading screen.
+    m_PlayedSeconds += LoadingScreen::GetInstance().IsVisible() ? 0.0f : DeltaSeconds;
     LogDeeds();
 
     if (m_Hand < Hands.size() && Hands[m_Hand].m_Seconds <= m_PlayedSeconds)

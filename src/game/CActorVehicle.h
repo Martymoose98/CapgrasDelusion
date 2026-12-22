@@ -87,6 +87,8 @@ public:
         bool m_bAnew = false; // else one that plays already goes on
     };
 
+    static constexpr float kTalkBlendSeconds = 0.2f; // 0x140ABEBE4, into the motions of a talk and out of them
+
     /** @brief 0x14019E740 (read). */
     explicit CActorVehicle(int32_t ChannelCount = kChannels) noexcept;
 

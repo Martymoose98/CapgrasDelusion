@@ -5,28 +5,33 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "game/ButtonSigns.h"
 #include "game/CCaptionText.h"
 #include "game/CaptionTexts.h"
 #include "game/GameProgress.h"
 #include "game/InfoWindow.h"
+#include "game/InputManager.h"
 #include "game/RadioPlayer.h"
 #include "game/RadioTexts.h"
 #include "game/RadioWindow.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptCommands.h"
 #include "game/ScriptManager.h"
+#include "game/ShopRegister.h"
 #include "game/TalkPages.h"
 #include "game/TalkPlayer.h"
 #include "game/TalkTexts.h"
 #include "game/TextTable.h"
 #include "game/TextTags.h"
 #include "game/VariableGauge.h"
+#include "game/ViewCone.h"
 
 static int32_t s_Failures = 0;
 
@@ -55,15 +60,17 @@ public:
 
     void CloseWindow(bool IsAtOnce) override
     {
-        if (m_bIsOpen)
+        if (IsWindowOpen())
         {
             m_Log += IsAtOnce ? "hide " : "close ";
         }
 
+        m_GoneAt = m_bIsOpen && !IsAtOnce ? m_Seconds + m_ClosingSeconds : m_GoneAt;
         m_bIsOpen = false;
     }
 
-    bool IsWindowOpen(void) const override { return m_bIsOpen; }
+    bool IsWindowOpen(void) const override { return m_bIsOpen || m_Seconds < m_GoneAt; }
+    bool IsWindowReady(void) const override { return m_bIsOpen; }
     void ShowText(int32_t, const std::string& Text) override { m_Log += "[" + Text + "] "; }
 
     std::vector<std::string> BreakText(const std::string& Text) const override
@@ -96,6 +103,8 @@ public:
     std::string TakeLog(void) { return std::exchange(m_Log, {}); }
 
     float m_Seconds = 0.0f;
+    float m_ClosingSeconds = 0.0f; // how long its picture of closing takes
+    float m_GoneAt = 0.0f;
     float m_VoiceSeconds = 0.0f;
 
 private:
@@ -300,6 +309,33 @@ static void TestClose(void)
     Test.m_Player.Close(true);
     CHECK(Test.TakeAll() == "E1 S2 E2 hide " && !Test.m_Player.IsOpen());
     CHECK(Test.RunUntil("[three]") <= 13);
+
+    // A window that needs some frames to close is told so only once.
+    Test.m_Player.CloseAll();
+    Test.Run(3);
+    Test.TakeAll();
+    Test.m_View.m_ClosingSeconds = 0.25f;
+    Test.m_Player.Ask(1);
+    Test.RunUntil("close");
+    Test.Run(ToFrames(0.5f));
+    const std::string All = Test.TakeAll();
+    CHECK(All.find("close") != std::string::npos && All.find("close") == All.rfind("close") && !Test.m_Player.IsOpen());
+}
+
+/** @brief What is on sale: nine shops, a thing only once, and no goods where weapons are made better. */
+static void TestShops(void)
+{
+    ShopRegister& Shops = ShopRegister::GetInstance();
+    Shops.Clear();
+    CHECK(Shops.Find(0) == nullptr && !Shops.AddItem(0, 5, 1.0f));
+    CHECK(Shops.Set(0, ShopRegister::Kind::Items, 1) && !Shops.Set(9, ShopRegister::Kind::Items, 1));
+    CHECK(Shops.AddItem(0, 5, 1.0f) && Shops.AddItem(0, 6, -1.0f) && Shops.AddItem(0, 5, 0.8f));
+    CHECK(Shops.Find(0)->m_Items.size() == 2 && Shops.Find(0)->m_Items[0].m_PriceRate == 0.8f && Shops.Find(0)->m_Items[1].m_PriceRate == 0.0f);
+
+    Shops.SetTitle(0, 11);
+    CHECK(Shops.Find(0)->m_Title == 1);
+    CHECK(Shops.Set(1, ShopRegister::Kind::Weapons, 1) && !Shops.AddItem(1, 5, 1.0f) && !Shops.Set(0, ShopRegister::Kind::Weapons, 1));
+    CHECK(Shops.Set(0, ShopRegister::Kind::Items, 1) && Shops.Find(0)->m_Items.empty());
 }
 
 static void TestTags(void)
@@ -640,6 +676,64 @@ static void TestTutorials(void)
     CHECK(Data.m_Tutorials[0] == 1 && Data.m_Tutorials[1] == 1ull << 10);
 }
 
+/** @brief The same number in a text is a key or a button of the pad, by what was used last. */
+static void TestSigns(void)
+{
+    static constexpr uint32_t kFirstKey = 244;
+    static constexpr uint32_t kPadA = 100;
+    static constexpr uint32_t kNoSign = 124;
+
+    ButtonSigns& Signs = ButtonSigns::GetInstance();
+    InputManager& Input = InputManager::GetInstance();
+    ButtonSigns::Settings Settings;
+    Settings.m_PadButtons = { 5, 0xFF };
+    Settings.m_Keys = { static_cast<uint8_t>(tp::hid::KeyCode::F), 200 };
+    Signs.SetSettings(Settings);
+
+    const auto Use = [&Input](bool HasKey, bool HasButton)
+    {
+        tp::hid::Keyboard::KeySet Keys;
+        std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads;
+        Pads[0].m_bIsConnected = true;
+        Input.Update(Keys, {}, Pads, true);
+        Input.Update(Keys, {}, Pads, true);
+        Keys.set(static_cast<size_t>(tp::hid::KeyCode::W), HasKey);
+        Pads[0].m_Buttons = HasButton ? tp::hid::PAD_A : 0;
+        Input.Update(Keys, {}, Pads, true);
+    };
+
+    Use(true, false);
+    CHECK(!Input.IsPadInUse() && Signs.GetSignOfAction(0) == kFirstKey + static_cast<uint32_t>(tp::hid::KeyCode::F));
+    const uint32_t Revision = Signs.GetRevision();
+
+    // Nothing pressed changes nothing.
+    Use(false, false);
+    CHECK(!Input.IsPadInUse() && Signs.GetRevision() == Revision);
+
+    Use(false, true);
+    CHECK(Input.IsPadInUse() && Signs.GetSignOfAction(0) == kPadA && Signs.GetSignOfAction(1) == kNoSign);
+    CHECK(Signs.GetRevision() != Revision);
+
+    Use(true, false);
+    CHECK(!Input.IsPadInUse());
+    CHECK(Signs.FindName(kPadA) == nullptr); // without the game's files there are no names
+}
+
+/** @brief A head that looks along z, from a height of two metres. */
+static void TestView(void)
+{
+    static constexpr float kQuarter = 0.25f * std::numbers::pi_v<float>;
+
+    const ViewCone View = { 10.0f, kQuarter, 0.5f * kQuarter };
+    tp::K_MATH::CMatrix Head = tp::K_MATH::MakeRotationY(0.0f);
+    Head.SetColumn(tp::K_MATH::kTranslationColumn, { 1.0f, 2.0f, 3.0f });
+
+    CHECK(View.Contains(Head, { 1.0f, 2.0f, 12.9f }) && !View.Contains(Head, { 1.0f, 2.0f, 13.1f }));
+    CHECK(View.Contains(Head, { 5.9f, 2.0f, 8.0f }) && !View.Contains(Head, { 6.1f, 2.0f, 8.0f }));
+    CHECK(View.Contains(Head, { 1.0f, 4.0f, 8.0f }) && !View.Contains(Head, { 1.0f, 4.2f, 8.0f }));
+    CHECK(!View.Contains(Head, { 1.0f, 2.0f, 1.0f }) && !View.Contains(Head, { 1.0f, 5.0f, 3.0f }));
+}
+
 int main(void)
 {
     TestTexts();
@@ -655,6 +749,9 @@ int main(void)
     TestCaptions();
     TestGauge();
     TestTutorials();
+    TestShops();
+    TestSigns();
+    TestView();
 
     printf("talk_tests: %d failures\n", s_Failures);
 

@@ -599,6 +599,8 @@ add_library(wwise STATIC
 target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 
 add_library(game STATIC
+    src/game/ActionCamera.cpp
+    src/game/ActionCamera.h
     src/game/ActionCancel.cpp
     src/game/ActionCancel.h
     src/game/ActionCommands.cpp
@@ -608,6 +610,8 @@ add_library(game STATIC
     src/game/ActionEffects.cpp
     src/game/ActionEffects.h
     src/game/ActionStateController.h
+    src/game/ActionSounds.cpp
+    src/game/ActionSounds.h
     src/game/ActionTargets.cpp
     src/game/ActionTargets.h
     src/game/ActorActionBody.cpp
@@ -708,6 +712,8 @@ add_library(game STATIC
     src/game/CSnowCamera.h
     src/game/CStateDamage.cpp
     src/game/CStateDamage.h
+    src/game/CStateEventTalk.cpp
+    src/game/CStateEventTalk.h
     src/game/CStateMachine.h
     src/game/CStateScript.cpp
     src/game/CStateScript.h
@@ -766,6 +772,8 @@ add_library(game STATIC
     src/game/GameWindows.h
     src/game/GroundMaterials.cpp
     src/game/GroundMaterials.h
+    src/game/HeadLook.cpp
+    src/game/HeadLook.h
     src/game/HitStop.cpp
     src/game/HitStop.h
     src/game/InfoWindow.cpp
@@ -779,9 +787,12 @@ add_library(game STATIC
     src/game/LevelWorkID.h
     src/game/LoadingScreen.cpp
     src/game/LoadingScreen.h
+    src/game/LookDirection.h
     src/game/MapInfoWindow.cpp
     src/game/MapInfoWindow.h
     src/game/MenuInput.h
+    src/game/ModelParts.cpp
+    src/game/ModelParts.h
     src/game/MotionBinder.cpp
     src/game/MotionBinder.h
     src/game/MotionWork.cpp
@@ -851,6 +862,7 @@ add_library(game STATIC
     src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp
     src/game/ScriptCommandsSaving.cpp
+    src/game/ScriptCommandsShops.cpp
     src/game/ScriptCommandsSound.cpp
     src/game/ScriptCommandsTalk.cpp
     src/game/ScriptCommandsUpper.cpp
@@ -871,6 +883,8 @@ add_library(game STATIC
     src/game/ScriptState.h
     src/game/ScriptTable.cpp
     src/game/ScriptTable.h
+    src/game/ShopRegister.cpp
+    src/game/ShopRegister.h
     src/game/SnowBonePhysicsBinder.cpp
     src/game/SnowBonePhysicsBinder.h
     src/game/SkipMan.cpp
@@ -947,6 +961,8 @@ add_library(game STATIC
     src/game/UiFont.h
     src/game/VariableGauge.cpp
     src/game/VariableGauge.h
+    src/game/ViewCone.cpp
+    src/game/ViewCone.h
     src/game/WeaponMan.cpp
     src/game/WeaponMan.h
     src/game/WeaponSpec.h

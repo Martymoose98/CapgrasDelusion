@@ -3,6 +3,7 @@
  * the title screen and from there into the game. On request it shows textures or loads maps instead.
  */
 #include <algorithm>
+#include <array>
 #include <cfloat>
 #include <cstdlib>
 #include <cstring>
@@ -416,6 +417,7 @@ protected:
         }
 
         tp::hid::Keyboard::KeySet Keys;
+        std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads;
         const KeyPress* const pNext = m_NextKey < m_Options.m_Keys.size() ? &m_Options.m_Keys[m_NextKey] : nullptr;
 
         m_ListeningFrames = IsListening() ? m_ListeningFrames + 1 : 0;
@@ -433,10 +435,12 @@ protected:
 
         if (pNext != nullptr && m_KeyFramesLeft > 0)
         {
-            Keys.set(static_cast<size_t>(pNext->m_Key));
+            Keys.set(static_cast<size_t>(pNext->m_Key), pNext->m_PadButtons == 0);
+            Pads[0].m_bIsConnected = pNext->m_PadButtons != 0;
+            Pads[0].m_Buttons = pNext->m_PadButtons;
         }
 
-        InputManager::GetInstance().Update(Keys, tp::hid::MouseRawState(), {}, true);
+        InputManager::GetInstance().Update(Keys, tp::hid::MouseRawState(), Pads, true);
     }
 
     void OnFrameRendered(void) override

@@ -1,5 +1,6 @@
 #include "game/ActorActionModel.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <span>
@@ -54,10 +55,37 @@ void ActorActionModel::OnActionStart(const char* Name) noexcept
     m_Flags.fill(nullptr);
     m_ActionMessages.clear();
     m_ActionEffects.StopAll();
+    m_ActionSounds.StopAll();
     m_ActionSteps.Clear();
     m_RootWayRate = 0.0f;
     m_RootTurnRate = 0.0f;
     m_bRootAlongStick = false;
+    EndMotionShares(Scope::Action);
+}
+
+void ActorActionModel::SetMotionShare(const char* Joint, float Share, float Seconds, Scope Until)
+{
+    std::vector<int32_t>& Joints = m_SharedJoints[static_cast<size_t>(Until)];
+    const int32_t Bone = Joint != nullptr ? FindBone(Joint) : tp::mot::Cjf::kNoBone;
+
+    if (Bone >= 0 && std::find(Joints.begin(), Joints.end(), Bone) == Joints.end())
+    {
+        Joints.push_back(Bone);
+        GetPhysics().SetMotionShare(Bone, Share, Seconds);
+    }
+}
+
+/** @brief 0x140557330 (read). */
+void ActorActionModel::EndMotionShares(Scope Until) noexcept
+{
+    std::vector<int32_t>& Joints = m_SharedJoints[static_cast<size_t>(Until)];
+
+    for (const int32_t Bone : Joints)
+    {
+        GetPhysics().EndMotionShare(Bone);
+    }
+
+    Joints.clear();
 }
 
 void ActorActionModel::UpdateActions(float Seconds)
@@ -74,10 +102,25 @@ void ActorActionModel::UpdateEffects(void)
     if (!m_Commands.IsPlaying())
     {
         m_ActionEffects.StopAll();
+        m_ActionSounds.StopAll();
         m_ActionSteps.Clear();
     }
 
     CActorModelBase::UpdateEffects();
+    m_SoundSources.Update(*this);
+}
+
+tp::K_MATH::CVector ActorActionModel::GetSoundPlace(command::SoundSource Source) const noexcept
+{
+    switch (Source)
+    {
+    case command::SoundSource::Actor:
+        return GetPosition();
+    case command::SoundSource::Head:
+        return GetLookPlace();
+    default:
+        return GetWaist();
+    }
 }
 
 void ActorActionModel::OnStateChange(void) noexcept
@@ -85,12 +128,15 @@ void ActorActionModel::OnStateChange(void) noexcept
     m_Flags.fill(nullptr);
     m_ActionMessages.clear();
     m_ActionEffects.StopAll();
+    m_ActionSounds.StopAll();
     m_ActionSteps.Clear();
     m_StateMessages.clear();
     m_StateEffects.StopAll();
+    m_StateSounds.StopAll();
     m_StateSteps.Clear();
     m_StateNumber = (m_StateNumber + 1) % m_NextStateMessages.size();
     m_NextStateMessages[m_StateNumber].clear();
+    EndMotionShares(Scope::State);
 }
 
 void ActorActionModel::PlayActionMotion(const char* Name, float StartFrame, float BlendFrames, float BlendCurve)

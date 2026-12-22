@@ -202,7 +202,7 @@ Compared in the same way (measured):
 
 The places with a button were only read, not compared.
 
-Up to the end of `start` the maps' scripts reach **276** different commands, and **170** of them are built, which make nine of ten calls
+Up to the end of `start` the maps' scripts reach **276** different commands, and **191** of them are built, which make 95 of 100 calls
 there. That is the measure of progress; the tool prints it, together with what the scripts do in the ten seconds after that.
 
 ## 8. tagscript, the language of the actors
@@ -221,8 +221,9 @@ the list of the programs with 12 bytes each, sorted by name (0x140116C80, read).
 two for the length of what follows, then that. One of them (0x24) calls a function of the program by its number, and gives it values off
 the stack.
 
-The files are there in two sets, which have 39 of 46 names in common, but no file with the same content. Which one the game loads is not
-known yet. Measured, all 5,699,824 bytes of code can be read this way:
+The files are there in two sets, which have 39 of 46 names in common, but no file with the same content. The game loads those of
+`conv_resource`: it asks for one PACK, `snow/bullet/actor_script` (its name is in the program), which has no program itself and names 39 files
+of that set that it needs (measured). Measured, too, all 5,699,824 bytes of code can be read this way:
 
 | What | `conv_resource` | `old_resource` |
 |---|---|---|

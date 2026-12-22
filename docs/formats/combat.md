@@ -165,7 +165,7 @@ A shade leaves its group's list when it loses its last life (0x1401990B0), not w
 All shades number their motions alike: 0 to 8 for standing and walking, 10 to 15 for blows, 16 to 22 for the guard, 23 to 52 for being hit and dying (measured on the list that
 0x140005AA0 fills).
 
-*Measured* in a run from the title to the first fight, played by a test: the three large shades lose 2,000 each to 17 blows of the pipe at level 22, flinch, fall down, die, and the
+*Measured* in a run from the title to the first fight, played by a test: the three large shades lose 2,000 each to 15 hits of the pipe at level 22, flinch, fall down, die, and the
 script goes on and brings three more. Whether that is what the game itself takes from them was not compared; only the formula was (section 3).
 
 Nearly all common enemies take a hit in the same function (0x14019A230), and share 75 KB of `CActorVehicle` and `CActorHuman`. The small shade has 67 KB of its
