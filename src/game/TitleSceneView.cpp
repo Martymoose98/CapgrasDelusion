@@ -14,6 +14,7 @@
 #include "capgras/Log.h"
 #include "game/TitleSceneShaders.h"
 #include "libtp/gx/GxRenderSystem.h"
+#include "libtp/gx/PfxSystem.h"
 #include "libtp/gx/ResTexture.h"
 #include "libtp/res/ResXonAssetParam.h"
 
@@ -111,7 +112,7 @@ bool TitleSceneView::Initialize(const TitleScene& Scene)
 {
     m_pScene = &Scene;
     m_EnvironmentFiles.Load();
-    m_BloomShaders = tp::fwk::ResourceManager::GetInstance().Load(tp::gx::KawaseBloomPass::kShaderPackName);
+    m_BloomShaders = tp::fwk::ResourceManager::GetInstance().Load(tp::gx::PfxSystem::kShaderPackName);
 
     if (!CreatePipelines())
     {
@@ -145,7 +146,7 @@ bool TitleSceneView::ReadSettings(void)
     }
 
     // The game's own files have neither for the title.
-    if (Stage->m_bAutomaticExposure != 0)
+    if (Stage->m_Exposure.m_bIsAutomatic != 0)
     {
         capgras::NotBuilt(0x1408935E0, "the automatic exposure");
     }

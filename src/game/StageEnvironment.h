@@ -2,76 +2,192 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include "libtp/fwk/ResourceManager.h"
-#include "libtp/gx/KawaseBloomPass.h"
 #include "libtp/gx/PfxSettings.h"
 #include "libtp/math/KMath.h"
 #include "libtp/rs/SceneLights.h"
 
-/** @brief The stages in the order of the executable's table of names, 0x1413060E0 (read). Only the title so far; there are 76. */
+/** @brief The stages in the order of the executable's table of names, 0x1413060E0 (read). There are 76; only those that code asks for. */
 enum class StageId : uint32_t
 {
+    None = 0,  // "None": what a map without surroundings gets
     Title = 1, // "TITLE"
 };
 
+/** @brief The stage with a map's name in capitals, or None. 0x140366D40 and 0x1400713C0 (read). */
+StageId FindStageOfMap(const char* MapName);
+
+/** @brief The sun of a stage. */
+struct StageSun
+{
+    float m_Color[4];
+    float m_Intensity; // lux
+    float m_Zenith;    // degrees between straight up and the sun
+    float m_Azimuth;   // degrees round the vertical
+};
+
+static_assert(sizeof(StageSun) == 28);
+
+/** @brief How bright the picture of a stage is taken (0x14035A120, read). */
+struct StageExposure
+{
+    float m_LeastEv;
+    float m_GreatestEv;
+    float m_Compensation; // taken off what the picture asks for: more is brighter
+    float m_Speed;        // how much of the way is done in a second, as the power of e
+    uint8_t m_bIsAutomatic;
+    uint8_t m_Filler11[3];
+    uint32_t m_CurveIndex; // in exposure_offset_curve_setting.bxon; 0 in every stage and area, and that curve is empty (measured)
+    float m_Measure[6];    // how the picture is measured: tp::gx::LuminanceMeasure without its switch
+};
+
+static_assert(offsetof(StageExposure, m_bIsAutomatic) == 16);
+static_assert(sizeof(StageExposure) == 48);
+
+/** @brief A colour that grows across the finished picture; see tp::gx::ScreenGradientSetting, which it becomes. */
+struct StageGradient
+{
+    float m_Angle; // radians
+    float m_Offset;
+    float m_BandRange;
+    float m_Exponent;
+    float m_Color[4];
+    uint8_t m_bEnabled;
+    uint8_t m_bShines;
+    uint8_t m_Filler22[2];
+};
+
+static_assert(sizeof(StageGradient) == 36);
+
+/** @brief The shadows of the sun (0x1403617D0 and 0x1407EDD40, read). */
+struct StageShadows
+{
+    static constexpr uint32_t kCascades = tp::rs::kMaxCascades;
+
+    float m_Color[4];
+    float m_ConstantBias[kCascades];
+    float m_SlopeScaleBias;
+    float m_SplitRatio;
+    float m_NormalOffsetScale;
+    float m_Splits[kCascades]; // metres; for the split mode in which they are given
+    float m_BlurSharpness;
+    float m_BlendBand;
+    float m_CameraBias[kCascades];
+    uint8_t m_LastCascade; // the number of cascades less one
+    uint8_t m_SplitMode;
+    uint8_t m_bIsSmooth;
+    uint8_t m_Filler57;
+    float m_FadeStart; // metres from the camera
+    float m_FadeEnd;
+};
+
+static_assert(offsetof(StageShadows, m_LastCascade) == 84);
+static_assert(sizeof(StageShadows) == 96);
+
 /**
  * @brief The surroundings of a stage: a record of stage_base_environment.bxon, whose type is BaseEnvironmentSettings. The fields are named
- * after what 0x140362D60 and 0x14035A120 do with them (read); the rest is not taken apart (docs/title_scene.md).
+ * after what 0x140362D60, 0x14035A120 and 0x1403617D0 do with them (read); the rest is not taken apart (docs/title_scene.md).
  */
 struct StageEnvironmentRecord
 {
     uint32_t m_Unknown0;
-    float m_SunColor[4];
-    float m_SunIntensity;    // lux
-    float m_SunZenith;       // degrees between straight up and the sun
-    float m_SunAzimuth;      // degrees round the vertical
-    uint8_t m_Unknown20[196];
-    float m_ManualEv;
-    uint8_t m_Unknown1[84];
+    StageSun m_Sun;
+    uint8_t m_Unknown20[104];
+    tp::rs::CharacterLight m_CharacterLight;
+    float m_ManualEv; // for an exposure that is not automatic
+    float m_NearClip;
+    float m_FarClip;
+    uint8_t m_UnknownF0[76];
     uint32_t m_BloomIndex;
-    uint8_t m_Unknown2[44];
-    uint8_t m_bAutomaticExposure;
-    uint8_t m_Unknown3[31];
+    uint8_t m_Unknown140[28];
+    StageExposure m_Exposure;
     uint32_t m_DisplayMapIndex;
-    uint8_t m_Unknown4[80];
+    uint8_t m_Unknown190[4];
+    StageGradient m_Gradient;
+    uint8_t m_Unknown1B8[40];
     float m_ReflectionIntensity; // of what the screen space reflections find: cb_intensity of ssr_composite_p
     uint8_t m_bReflections;
-    uint8_t m_Unknown485[47];
-    float m_ShadowColor[4]; // +532, 0x214
-    float m_ShadowConstantBias[4];
-    float m_ShadowSlopeBias;
-    float m_ShadowSplitRatio;
-    float m_ShadowNormalOffset;
-    float m_ShadowSplits[4]; // metres; counts in split mode 1
-    float m_ShadowSharpness; // of the smoothing
-    float m_ShadowBlendBand;
-    float m_ShadowCameraBias[4];
-    uint8_t m_LastShadowCascade; // so 2 for three of them
-    uint8_t m_ShadowSplitMode;
-    uint8_t m_bSmoothShadows;
-    uint8_t m_Unknown619;
-    float m_ShadowFadeStart; // that these two are the limits is inferred
-    float m_ShadowFadeEnd;
-    uint8_t m_Unknown628[828];
+    uint8_t m_Unknown1E5[47];
+    StageShadows m_Shadows;
+    uint8_t m_Unknown274[828];
 };
 
-static_assert(offsetof(StageEnvironmentRecord, m_SunIntensity) == 20);
+static_assert(offsetof(StageEnvironmentRecord, m_Sun) == 4);
+static_assert(offsetof(StageEnvironmentRecord, m_CharacterLight) == 136);
 static_assert(offsetof(StageEnvironmentRecord, m_ManualEv) == 228);
 static_assert(offsetof(StageEnvironmentRecord, m_BloomIndex) == 316);
-static_assert(offsetof(StageEnvironmentRecord, m_bAutomaticExposure) == 364);
+static_assert(offsetof(StageEnvironmentRecord, m_Exposure) == 348);
 static_assert(offsetof(StageEnvironmentRecord, m_DisplayMapIndex) == 396);
+static_assert(offsetof(StageEnvironmentRecord, m_Gradient) == 404);
 static_assert(offsetof(StageEnvironmentRecord, m_ReflectionIntensity) == 480);
 static_assert(offsetof(StageEnvironmentRecord, m_bReflections) == 484);
-static_assert(offsetof(StageEnvironmentRecord, m_ShadowColor) == 532);
-static_assert(offsetof(StageEnvironmentRecord, m_ShadowFadeEnd) == 624);
+static_assert(offsetof(StageEnvironmentRecord, m_Shadows) == 532);
 static_assert(sizeof(StageEnvironmentRecord) == 1456);
 
-/** @brief The way the sun's light goes. AppSceneEnvironmentManager, 0x140072670 (read). */
-tp::K_MATH::CVector GetSunDirection(const StageEnvironmentRecord& Stage) noexcept;
+/**
+ * @brief What is different in some places of a stage: a record of <STAGE>_env.bxon, whose type is ExEnvironmentSettings. It holds for one
+ * or more numbers, which are those of the map's areas, and only its groups whose switch is on count. 0x140362D60 (read).
+ */
+struct StageAreaRecord
+{
+    static constexpr uint32_t kDigitCount = 2;
 
-/** @brief A stage's sun with its shadows. The settings go through 0x140362D60, 0x1403617D0 and 0x1407EDD40 (read). */
-tp::rs::SunLight GetSun(const StageEnvironmentRecord& Stage) noexcept;
+    uint8_t m_Unknown0[16];
+    int32_t m_NumberCount;
+    tp::fnd::RelPtr<uint8_t> m_Numbers; // two bytes each: ones, then tens
+    StageSun m_Sun;
+    uint8_t m_Unknown34[96];
+    tp::rs::CharacterLight m_CharacterLight;
+    float m_NearClip;
+    float m_FarClip;
+    float m_ManualEv;
+    uint8_t m_UnknownFC[108];
+    StageExposure m_Exposure;
+    uint32_t m_DisplayMapIndex;
+    uint8_t m_Unknown19C[4];
+    StageGradient m_Gradient;
+    uint8_t m_Unknown1C4[92];
+    StageShadows m_Shadows;
+    uint8_t m_Unknown280[431];
+    uint8_t m_bHasSun;
+    uint8_t m_bHasSky;
+    uint8_t m_bHasSecondSky;
+    uint8_t m_Unknown432;
+    uint8_t m_bHasRimLight;
+    uint8_t m_bHasReflector;
+    uint8_t m_bHasEyes;
+    uint8_t m_bHasManualEv;
+    uint8_t m_bHasClipPlanes;
+    uint8_t m_bHasShadows;
+    uint8_t m_bHasShadowFade; // the two distances alone
+    uint8_t m_Unknown43A[7];
+    uint8_t m_bHasGradient;
+    uint8_t m_Unknown442[3];
+    uint8_t m_bHasExposure;
+    uint8_t m_bHasDisplayMap;
+    uint8_t m_Unknown447[9];
+
+    /** @brief The numbers it holds for, by the place in the list. */
+    uint32_t GetNumber(int32_t Index) const noexcept;
+};
+
+static_assert(offsetof(StageAreaRecord, m_Sun) == 24);
+static_assert(offsetof(StageAreaRecord, m_CharacterLight) == 148);
+static_assert(offsetof(StageAreaRecord, m_ManualEv) == 248);
+static_assert(offsetof(StageAreaRecord, m_Exposure) == 360);
+static_assert(offsetof(StageAreaRecord, m_DisplayMapIndex) == 408);
+static_assert(offsetof(StageAreaRecord, m_Gradient) == 416);
+static_assert(offsetof(StageAreaRecord, m_Shadows) == 544);
+static_assert(offsetof(StageAreaRecord, m_bHasSun) == 1071);
+static_assert(offsetof(StageAreaRecord, m_bHasGradient) == 1089);
+static_assert(offsetof(StageAreaRecord, m_bHasExposure) == 1093);
+static_assert(offsetof(StageAreaRecord, m_bHasDisplayMap) == 1094);
+static_assert(sizeof(StageAreaRecord) == 1104);
+
+/** @brief The way the sun's light goes. AppSceneEnvironmentManager, 0x140072670 (read). */
+tp::K_MATH::CVector GetSunDirection(const StageSun& Sun) noexcept;
 
 /** @brief The parameter files of the stages' surroundings. What retail calls the object that holds them is not known; the name is ours. */
 class StageEnvironmentFiles
@@ -79,14 +195,21 @@ class StageEnvironmentFiles
 public:
     void Load(void) { m_Pack = tp::fwk::ResourceManager::GetInstance().Load("param/common/environment_common_param"); }
     void Finalize(void) { m_Pack = {}; }
+    bool HasFiles(void) const { return static_cast<bool>(m_Pack); }
     bool IsLoading(void) const { return m_Pack && m_Pack->IsLoading(); }
 
     /** @brief The record of a stage, or null without the file. 0x1400713C0 (read), which takes the stage's name. */
     const StageEnvironmentRecord* FindStage(StageId Stage) const;
 
+    /** @brief What is different in the areas of a map's stage; empty without the file. 0x140071EE0 (read). */
+    std::span<const StageAreaRecord> FindAreas(const char* MapName) const;
+
     /** @brief A record, or null without the file or behind its end. 0x140071460 and 0x140071830 (read). */
     const tp::gx::BloomSetting* FindBloomSetting(uint32_t Index) const;
     const tp::gx::DisplayMapSetting* FindDisplayMapSetting(uint32_t Index) const;
+
+    /** @brief All of them; empty without the file. */
+    std::span<const tp::gx::DisplayMapSetting> GetDisplayMapSettings(void) const;
 
 private:
     template <typename Table>

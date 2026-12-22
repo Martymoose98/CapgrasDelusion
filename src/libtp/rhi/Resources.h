@@ -107,8 +107,17 @@ public:
     /** @brief Copies what was written through Map into the staging texture, on the replaying thread. 0x14079DF20 (read). */
     void FlushMapped(ID3D11DeviceContext& Context);
 
+    /** @brief The memory of an upload or a readback texture, to look at: what the last replayed CommandList::ReadTexture has found. */
+    const uint8_t* GetMemory(void) const noexcept { return m_Memory.data(); }
+
+    /** @brief Copies what the GPU has written into the memory; for TextureUsage::Readback. It waits for the GPU. 0x14079EB00 (read). */
+    void ReadBack(ID3D11DeviceContext& Context);
+
 private:
     void ComputeLayouts(void);
+
+    /** @brief The rows of a subresource, between its memory and Direct3D's. */
+    void CopyRows(const SubresourceLayout& Layout, const D3D11_MAPPED_SUBRESOURCE& Mapped, bool IsUpload);
 
     TextureDesc m_Desc;
     Microsoft::WRL::ComPtr<ID3D11Resource> m_Resource;

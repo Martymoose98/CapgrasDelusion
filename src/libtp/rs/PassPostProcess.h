@@ -16,12 +16,14 @@ public:
         rhi::RefPtr<rhi::TextureView> m_Light; // the lit scene: linear, exposed
         rhi::RefPtr<rhi::TextureView> m_Depth;
         rhi::RefPtr<rhi::TextureView> m_LinearDepth;
+        gx::PictureTarget m_MeasuredLight;                 // target 23, PassPseudoLightAccumBuffer's
+        rhi::RefPtr<rhi::ConstantBufferView> m_Resolution; // CbDynamicResolution
     };
 
     /** @brief The finished picture, 10 bits a colour, linear. Target 10 of the frame, 0x1407EC6D0 (read). */
     bool CreateTargets(rhi::Device& Device, uint32_t Width, uint32_t Height);
 
-    /** @brief 0x1408B1F00 (read). Retail also hands over a half-size picture (target 23). */
+    /** @brief 0x1408B1F00 (read). */
     void Record(rhi::CommandList& Commands, gx::PfxSystem& Effects, const Inputs& Sources, uint32_t FrameSlot);
 
     /** @brief The UI is drawn into it as well; then PassOETF brings it to the window. */

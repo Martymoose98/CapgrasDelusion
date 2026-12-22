@@ -151,6 +151,9 @@ public:
     /** @brief 0x1400F2C10 and 0x1400EFFB0 (read), which lets go of the meshes a little later. */
     void Unload(void) noexcept;
 
+    /** @brief Gives back everything, before the resource manager ends. Ours. */
+    void Finalize(void) noexcept;
+
     /** @brief Forgets the layers to leave out. 0x1400F2460 (read), called once, when the game itself starts. */
     void ClearProhibitedLayers(void) noexcept { m_ProhibitedLayers.clear(); }
 

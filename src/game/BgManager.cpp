@@ -506,3 +506,9 @@ void BgManager::Unload(void) noexcept
     m_LadderEnds.clear();
     m_Level.Reset();
 }
+
+void BgManager::Finalize(void) noexcept
+{
+    Unload();
+    m_MeshParam.Reset();
+}
