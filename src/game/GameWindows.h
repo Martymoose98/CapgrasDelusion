@@ -61,6 +61,10 @@ private:
         Pack_Quests,
         Pack_CaptionTexts,
         Pack_CaptionPicture,
+        Pack_CaptionBoard,
+        Pack_Battle, // the gauges
+        Pack_Signs,  // of buttons and keys, inside texts
+        Pack_Keys,
         Pack_Count,
     };
 

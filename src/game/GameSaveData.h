@@ -54,7 +54,8 @@ struct GameSaveData
     int32_t m_Unread718[8];                      // none
     uint64_t m_Words[2];                         // +0x0738: which words are known, a flag each
     int32_t m_Unread748[41];                     // none
-    uint8_t m_Unread7EC[20];                     //
+    uint8_t m_Unread7EC[4];                      //
+    uint64_t m_Tutorials[2];                     // +0x07F0: which pages about playing have been there, for the menu; a flag each
     int32_t m_Unread800[4];                      // none
     uint32_t m_LoadingMessages;                  // +0x0810: a bit for each that may be shown while a map loads
     int32_t m_FishingLevel;                      // +0x0814
@@ -106,6 +107,7 @@ struct GameSaveData
 
 static_assert(sizeof(GameSaveData) == 37472);
 static_assert(offsetof(GameSaveData, m_Life) == 0x4C && offsetof(GameSaveData, m_KaineLife) == 0xE34);
+static_assert(offsetof(GameSaveData, m_Tutorials) == 0x7F0);
 static_assert(offsetof(GameSaveData, m_Weapon) == 0x88 && offsetof(GameSaveData, m_MagicSlots) == 0xA0);
 static_assert(offsetof(GameSaveData, m_Items) == 0xC0 && offsetof(GameSaveData, m_PlaySeconds) == 0x4A0);
 static_assert(offsetof(GameSaveData, m_WeaponLevels) == 0x4AC && offsetof(GameSaveData, m_Flags) == 0x500);
