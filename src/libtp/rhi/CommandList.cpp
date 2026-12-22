@@ -15,8 +15,9 @@ struct SetRenderTargetsCommand // 0x1407A6F30
 {
     uint32_t m_Count;
     ID3D11RenderTargetView* m_Targets[DrawLump::kMaxTargets];
+    ID3D11DepthStencilView* m_pDepth;
 
-    void Replay(StateCache& Cache) const { Cache.SetRenderTargets({ m_Targets, m_Count }); }
+    void Replay(StateCache& Cache) const { Cache.SetRenderTargets({ m_Targets, m_Count }, m_pDepth); }
 };
 
 struct SetPipelineStateCommand // 0x1407A6F20
@@ -82,6 +83,70 @@ struct DrawCommand // 0x1407A6B10
             Cache.GetContext().Draw(m_VertexCount, m_FirstVertex);
         }
     }
+};
+
+struct SetVertexBufferCommand // 0x1407A7100
+{
+    const VertexBufferView* m_pView;
+
+    void Replay(StateCache& Cache) const
+    {
+        const UINT Stride = m_pView->GetStride();
+        const UINT Offset = 0;
+        ID3D11Buffer* Source = m_pView->GetBuffer().GetBuffer();
+
+        m_pView->GetBuffer().FlushVersion(Cache.GetContext(), m_pView->GetVersion());
+        Cache.GetContext().IASetVertexBuffers(0, 1, &Source, &Stride, &Offset);
+    }
+};
+
+struct SetIndexBufferCommand // 0x1407A6EB0
+{
+    const IndexBufferView* m_pView;
+
+    void Replay(StateCache& Cache) const
+    {
+        m_pView->GetBuffer().FlushVersion(Cache.GetContext(), m_pView->GetVersion());
+        Cache.GetContext().IASetIndexBuffer(m_pView->GetBuffer().GetBuffer(), m_pView->GetFormat(), 0);
+    }
+};
+
+struct DrawIndexedCommand // 0x1407A6A70
+{
+    uint32_t m_IndexCount;
+    uint32_t m_FirstIndex;
+    int32_t m_BaseVertex;
+    uint32_t m_InstanceCount;
+
+    void Replay(StateCache& Cache) const
+    {
+        Cache.FlushForDraw();
+
+        if (m_InstanceCount > 1)
+        {
+            Cache.GetContext().DrawIndexedInstanced(m_IndexCount, m_InstanceCount, m_FirstIndex, m_BaseVertex, 0);
+        }
+        else
+        {
+            Cache.GetContext().DrawIndexed(m_IndexCount, m_FirstIndex, m_BaseVertex);
+        }
+    }
+};
+
+struct ClearTargetCommand // ours
+{
+    ID3D11RenderTargetView* m_pView;
+    float m_Color[4];
+
+    void Replay(StateCache& Cache) const { Cache.GetContext().ClearRenderTargetView(m_pView, m_Color); }
+};
+
+struct ClearDepthCommand // ours
+{
+    ID3D11DepthStencilView* m_pView;
+    float m_Depth;
+
+    void Replay(StateCache& Cache) const { Cache.GetContext().ClearDepthStencilView(m_pView, D3D11_CLEAR_DEPTH, m_Depth, 0); }
 };
 
 struct CopyTextureRegionCommand // 0x1407A6970
@@ -176,6 +241,8 @@ void CommandList::BeginRenderPass(const DrawLump& Targets)
         Command.m_Targets[Command.m_Count++] = Target->GetView();
     }
 
+    Command.m_pDepth = Targets.GetDepthView();
+
     Record(Command);
     m_pRenderPass = &Targets;
 }
@@ -224,6 +291,35 @@ void CommandList::Draw(uint32_t VertexCount, uint32_t InstanceCount, uint32_t Fi
 {
     Record(DrawCommand{ VertexCount, InstanceCount, FirstVertex, FirstInstance });
     ++m_CommandCount;
+}
+
+void CommandList::SetVertexBuffer(const VertexBufferView& View)
+{
+    Record(SetVertexBufferCommand{ &View });
+}
+
+void CommandList::SetIndexBuffer(const IndexBufferView& View)
+{
+    Record(SetIndexBufferCommand{ &View });
+}
+
+void CommandList::DrawIndexed(uint32_t IndexCount, uint32_t FirstIndex, int32_t BaseVertex, uint32_t InstanceCount)
+{
+    Record(DrawIndexedCommand{ IndexCount, FirstIndex, BaseVertex, InstanceCount });
+    ++m_CommandCount;
+}
+
+void CommandList::ClearTarget(const DrawLump& Targets, const float (&Color)[4])
+{
+    Record(ClearTargetCommand{ Targets.GetTargets().front()->GetView(), { Color[0], Color[1], Color[2], Color[3] } });
+}
+
+void CommandList::ClearDepth(const DrawLump& Targets, float Depth)
+{
+    if (Targets.GetDepthView() != nullptr)
+    {
+        Record(ClearDepthCommand{ Targets.GetDepthView(), Depth });
+    }
 }
 
 void CommandList::CopyTextureRegion(Texture& Target, uint32_t TargetSubresource, Texture& Source, uint32_t SourceSubresource)

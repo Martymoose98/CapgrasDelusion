@@ -41,6 +41,19 @@ public:
     /** @brief 0x14079C650 (read). */
     void Draw(uint32_t VertexCount, uint32_t InstanceCount = 1, uint32_t FirstVertex = 0, uint32_t FirstInstance = 0);
 
+    /** @brief Slot 0. Fills the buffer first if it has versions. 0x14079D470 (read at its replay, 0x1407A7100). */
+    void SetVertexBuffer(const VertexBufferView& View);
+
+    /** @brief 0x14079D250 (read at its replay, 0x1407A6EB0). */
+    void SetIndexBuffer(const IndexBufferView& View);
+
+    /** @brief 0x14079C5D0 (read at its replay, 0x1407A6A70). */
+    void DrawIndexed(uint32_t IndexCount, uint32_t FirstIndex = 0, int32_t BaseVertex = 0, uint32_t InstanceCount = 1);
+
+    /** @brief The first target and the depth of a pass, before its draws. Ours: retail clears by drawing. */
+    void ClearTarget(const DrawLump& Targets, const float (&Color)[4]);
+    void ClearDepth(const DrawLump& Targets, float Depth);
+
     /** @brief A whole subresource. 0x14079C3D0 (read); retail also takes a target position and a source box. */
     void CopyTextureRegion(Texture& Target, uint32_t TargetSubresource, Texture& Source, uint32_t SourceSubresource);
 

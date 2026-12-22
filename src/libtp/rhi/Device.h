@@ -37,15 +37,27 @@ public:
 
     RefPtr<Texture> CreateTexture(const char* Name, const TextureDesc& Desc) { return Create<Texture>(ObjectName(Name), Desc); }
     RefPtr<TextureView> CreateTextureView(Texture& Source) { return Create<TextureView>(Source); }
-    RefPtr<RenderTargetView> CreateRenderTargetView(Texture& Target) { return Create<RenderTargetView>(Target); }
-    RefPtr<Buffer> CreateBuffer(uint32_t Size, uint32_t VersionCount) { return Create<Buffer>(Size, VersionCount); }
+    RefPtr<RenderTargetView> CreateRenderTargetView(Texture& Target, Format ViewFormat = Format::Unknown)
+    {
+        return Create<RenderTargetView>(Target, ViewFormat);
+    }
+    RefPtr<DepthStencilView> CreateDepthStencilView(Texture& Target) { return Create<DepthStencilView>(Target); }
+    RefPtr<Buffer> CreateBuffer(const BufferDesc& Desc) { return Create<Buffer>(Desc); }
     RefPtr<ConstantBufferView> CreateConstantBufferView(Buffer& Source, uint32_t Version)
     {
         return Create<ConstantBufferView>(Source, Version);
     }
+    RefPtr<VertexBufferView> CreateVertexBufferView(Buffer& Source, uint32_t Version, uint32_t Stride)
+    {
+        return Create<VertexBufferView>(Source, Version, Stride);
+    }
+    RefPtr<IndexBufferView> CreateIndexBufferView(Buffer& Source, uint32_t Version, uint32_t IndexSize)
+    {
+        return Create<IndexBufferView>(Source, Version, IndexSize);
+    }
     RefPtr<Sampler> CreateSampler(const SamplerDesc& Desc) { return Create<Sampler>(Desc); }
     RefPtr<Shader> CreateShader(StageMask Stage, std::span<const uint8_t> Bytecode) { return Create<Shader>(Stage, Bytecode); }
-    RefPtr<PipelineState> CreatePipelineState(Shader& Vertex, Shader& Pixel) { return Create<PipelineState>(Vertex, Pixel); }
+    RefPtr<PipelineState> CreatePipelineState(const PipelineDesc& Desc) { return Create<PipelineState>(Desc); }
     RefPtr<CommandList> CreateCommandList(uint32_t MemorySize) { return RefPtr<CommandList>::Adopt(new CommandList(MemorySize)); }
     RefPtr<Swapchain> CreateSwapchain(const char* Name, const SwapchainDesc& Desc) { return Create<Swapchain>(ObjectName(Name), Desc); }
 

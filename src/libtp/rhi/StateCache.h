@@ -14,7 +14,7 @@ class PipelineState;
 
 /**
  * @brief What the replayed commands set, handed to Direct3D 11 only when a draw needs it and only where it changed. Class name from
- * RTTI. Retail also keeps unordered access views, vertex and index buffers and the other stages.
+ * RTTI. Retail also keeps unordered access views, vertex and index buffers and the other stages; ours sets the buffers directly.
  */
 class StateCache
 {
@@ -26,7 +26,7 @@ public:
     void Reset(void);
 
     /** @brief 0x1407A7A40 (read). */
-    void SetRenderTargets(std::span<ID3D11RenderTargetView* const> Targets);
+    void SetRenderTargets(std::span<ID3D11RenderTargetView* const> Targets, ID3D11DepthStencilView* Depth);
 
     /** @brief 0x1407A76C0 (read). */
     void SetPipelineState(const PipelineState& State) noexcept { m_pNextState = &State; }
@@ -69,6 +69,7 @@ private:
     StageResources m_Pixel;
     ID3D11RenderTargetView* m_Targets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
     uint32_t m_TargetCount = 0;
+    ID3D11DepthStencilView* m_pDepth = nullptr;
     bool m_bTargetsDirty = false;
 };
 

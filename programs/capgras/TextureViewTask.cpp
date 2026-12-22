@@ -240,7 +240,7 @@ bool TextureViewTask::AddTexture(const tp::gx::ResTexture& Texture)
     Shown->m_pTexture = &Texture;
     Shown->m_Flags |= tp::rhi::IsSrgbFormat(Format) ? ShaderFlag_EncodeSrgb : 0;
     Shown->m_Flags |= Format == DXGI_FORMAT_R8_UNORM || Format == DXGI_FORMAT_BC4_UNORM ? ShaderFlag_OneChannel : 0;
-    Shown->m_Constants = Device.CreateBuffer(sizeof(Constants), kFramesInFlight);
+    Shown->m_Constants = Device.CreateBuffer({ tp::rhi::BufferKind::Constant, sizeof(Constants), kFramesInFlight });
 
     if (!Shown->m_Constants)
     {
@@ -286,9 +286,11 @@ bool TextureViewTask::CreatePipelines(void)
 
     const auto CreatePipeline = [&Device, &Vertex](const char* Entry)
     {
-        const auto Pixel = CompileShader(Device, tp::rhi::StageMask_Pixel, Entry);
+        tp::rhi::PipelineDesc Desc;
+        Desc.m_VertexShader = Vertex;
+        Desc.m_PixelShader = CompileShader(Device, tp::rhi::StageMask_Pixel, Entry);
 
-        return Vertex && Pixel ? Device.CreatePipelineState(*Vertex, *Pixel) : tp::rhi::RefPtr<tp::rhi::PipelineState>();
+        return Device.CreatePipelineState(Desc);
     };
 
     m_BackgroundPipeline = CreatePipeline("BackgroundPs");

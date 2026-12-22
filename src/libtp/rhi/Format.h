@@ -31,6 +31,9 @@ FormatLayout GetFormatLayout(DXGI_FORMAT Value) noexcept;
 /** @brief Whether reading the format turns sRGB values into linear ones. Ours. */
 bool IsSrgbFormat(DXGI_FORMAT Value) noexcept;
 
+/** @brief The sRGB form of a format, which follows its plain form in libtp's list; the format itself when it has none. Ours. */
+Format GetSrgbFormat(Format Value) noexcept;
+
 /** @brief A DXGI format's name without its prefix, for the formats textures use; null for any other. Ours. */
 const char* GetDxgiFormatName(DXGI_FORMAT Value) noexcept;
 
