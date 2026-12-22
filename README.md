@@ -46,7 +46,9 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-The first line writes `build/CapgrasDelusion.slnx`, which opens in Visual Studio.
+The first line writes `build/CapgrasDelusion.slnx`, which opens in Visual Studio. Add
+`"-DCAPGRAS_GAME_PROGRAM=<the game's .exe>"` to it and your build of `capgras` gets the game's icon, taken from your copy. Keep such a
+build to yourself.
 
 ## Using it
 

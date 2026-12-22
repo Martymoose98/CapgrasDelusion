@@ -1,0 +1,35 @@
+// What Windows shows about the program. The product, the version and the fields are retail's; the company and the copyright say who
+// made what, so that nobody takes this program for the game.
+#include <winresrc.h>
+
+LANGUAGE LANG_JAPANESE, SUBLANG_JAPANESE_JAPAN
+
+@CAPGRAS_ICON_LINE@
+
+VS_VERSION_INFO VERSIONINFO
+    FILEVERSION 1, 0, 3, 0
+    PRODUCTVERSION 1, 0, 3, 0
+    FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+    FILEFLAGS 0
+    FILEOS VOS_NT_WINDOWS32
+    FILETYPE VFT_APP
+    FILESUBTYPE VFT2_UNKNOWN
+{
+    BLOCK "StringFileInfo"
+    {
+        BLOCK "041104b0"
+        {
+            VALUE "CompanyName", "Capgras Delusion, an unofficial fan project"
+            VALUE "FileDescription", "NieR Replicant ver.1.22474487139..."
+            VALUE "FileVersion", "1.0.3.0"
+            VALUE "LegalCopyright", L"The game and its files: \x00A9 2010, 2021 SQUARE ENIX CO., LTD. This program is not theirs."
+            VALUE "ProductName", "NieR Replicant ver.1.22474487139..."
+            VALUE "ProductVersion", "1.0.3.0"
+        }
+    }
+
+    BLOCK "VarFileInfo"
+    {
+        VALUE "Translation", 0x0411, 1200
+    }
+}

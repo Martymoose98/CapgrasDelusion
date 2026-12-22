@@ -141,7 +141,31 @@ add_executable(capgras_files
     programs/capgras_files/Verify.h)
 target_link_libraries(capgras_files PRIVATE libtp capgras_options)
 
+# The game's icon is taken from the builder's own copy, at build time, and never from here. A program that has it in it is for the
+# builder alone.
+set(CAPGRAS_GAME_PROGRAM "" CACHE FILEPATH "The game's program, from your own copy: capgras gets its icon")
+add_executable(icon_from_game programs/icon_from_game/main.cpp)
+target_link_libraries(icon_from_game PRIVATE capgras_options)
+target_compile_definitions(icon_from_game PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+
+set(CAPGRAS_ICON_LINE "// no icon: CAPGRAS_GAME_PROGRAM is not set")
+
+if(CAPGRAS_GAME_PROGRAM)
+    set(CAPGRAS_ICON_LINE "101 ICON \"game.ico\"")
+    add_custom_command(
+        OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/game.ico
+        COMMAND icon_from_game "${CAPGRAS_GAME_PROGRAM}" ${CMAKE_CURRENT_BINARY_DIR}/game.ico
+        DEPENDS icon_from_game
+        VERBATIM)
+    set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/capgras.rc PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/game.ico)
+endif()
+
+configure_file(programs/capgras/capgras.rc.in ${CMAKE_CURRENT_BINARY_DIR}/capgras.rc @ONLY)
+
 add_executable(capgras WIN32
+    ${CMAKE_CURRENT_BINARY_DIR}/capgras.rc
+    $<$<BOOL:${CAPGRAS_GAME_PROGRAM}>:${CMAKE_CURRENT_BINARY_DIR}/game.ico>
+    programs/capgras/capgras.manifest
     programs/capgras/Capture.cpp
     programs/capgras/Capture.h
     programs/capgras/main.cpp
@@ -161,7 +185,7 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT capgras_files)
 set_target_properties(zstd_decoder PROPERTIES FOLDER third_party)
 
-foreach(TARGET_NAME libtp game capgras capgras_files libtp_tests)
+foreach(TARGET_NAME libtp game capgras_files icon_from_game libtp_tests)
     get_target_property(TARGET_SOURCES ${TARGET_NAME} SOURCES)
     source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${TARGET_SOURCES})
 endforeach()

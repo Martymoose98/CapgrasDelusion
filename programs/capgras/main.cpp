@@ -25,6 +25,7 @@
 static constexpr int32_t kExitFailure = 1;
 static constexpr int32_t kExitUsage = 2;
 static constexpr UINT kTimerPeriodMs = 1;
+static constexpr uint32_t kIconNumber = 101;          // retail's; there only when the build was given the game's program
 static constexpr int32_t kViewPriority = 122;       // that of TaskAppRender, whose place it takes
 static constexpr uint64_t kKeyFrames = 8;           // how long a scripted key is held
 static constexpr const char* kDlcFolder = "dlc/dlc01/";
@@ -193,6 +194,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 
     tp::fwk::Win32::LaunchParams Params;
     Params.m_hInstance = hInstance;
+    Params.m_hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(kIconNumber));
     Params.m_ShowCommand = Chosen.m_bTakeFocus ? ShowCommand : SW_SHOWNOACTIVATE;
 
     const auto Application = std::make_unique<CapgrasApplication>(Chosen);
