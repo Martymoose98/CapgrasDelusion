@@ -5,6 +5,7 @@
 
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
+#include "game/CLightMan.h"
 #include "game/TitleBG.h"
 
 using snow::TitleBG;
@@ -47,10 +48,7 @@ void TitleScene::Finalize(void)
 
     CTaskManager::GetInstance().Unregister(Task);
     TitleBG::GetInstance().Update();
-    m_Meshes.clear();
-    m_Light = {};
     m_bInitialized = false;
-    m_bCollected = false;
 }
 
 bool TitleScene::IsLoading(void) const
@@ -84,35 +82,4 @@ void TitleScene::Update(float DeltaSeconds)
     // 0x140405A80
     Tasks.Draw();
     Tasks.ApplyRequests();
-
-    if (TitleBG::GetInstance().IsReady())
-    {
-        CollectScene();
-    }
-}
-
-void TitleScene::CollectScene(void)
-{
-    const bool IsShown = TitleBG::GetInstance().IsShown();
-
-    // Nothing of the level changes after it is shown, so once is enough.
-    if (m_bCollected)
-    {
-        return;
-    }
-
-    m_Meshes.clear();
-
-    for (const std::unique_ptr<BgManager::StaticMesh>& Mesh : BgManager::GetInstance().GetStaticMeshes())
-    {
-        m_Meshes.push_back({ Mesh->m_Pack->GetName().GetText(), Mesh->m_World, IsShown, Mesh.get() });
-    }
-
-    const CLightMan& Lights = CLightMan::GetInstance();
-    const auto IsOn = [&Lights](const auto& Light) { return Lights.IsGroupOn(Light.m_Group); };
-
-    m_Light = {};
-    std::copy_if(Lights.GetPointLights().begin(), Lights.GetPointLights().end(), std::back_inserter(m_Light.m_PointLights), IsOn);
-    std::copy_if(Lights.GetSpotLights().begin(), Lights.GetSpotLights().end(), std::back_inserter(m_Light.m_SpotLights), IsOn);
-    m_bCollected = IsShown;
 }

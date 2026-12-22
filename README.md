@@ -16,9 +16,9 @@ your copy of the game, through the rebuilt engine.
 | your save file: its settings and what it says about the title (read only) | loading and saving a game |
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices, 3D sound |
-| the menu's 3D scene: meshes, materials, lights, water | the game's full renderer; the scene has a small one of its own |
-| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, dark corners, mirrored light, bloom, an exposure that follows the picture | the sky and its light, light that surfaces pass on, light in the air; the characters, effects and sounds in it |
-| characters and their motions, compared with the game bone by bone | hair and cloth that swing |
+| the menu's 3D scene, with the same renderer as the maps | the petals that fly round the weapons |
+| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, dark corners, mirrored light, bloom, an exposure that follows the picture | the sky itself, light that surfaces pass on, light in the air; people, enemies, effects and sounds in it |
+| characters and their motions, compared with the game bone by bone; the player stands where a map begins | walking, a camera that follows; hair and cloth that swing |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.
@@ -119,6 +119,8 @@ finished picture, 0 a lamp of ours:
 ```
 capgras --game "<game folder>" --view a_mount_field_01 --camera 60,45,120,60,-15 --stage 36 --ev 13.5 --show 8
 ```
+
+With `--entrance 1` the player stands where the game puts him when he comes in there, and the camera behind him.
 
 Or a character with its motions; the space bar goes on to the next one. With `--view` it stands in the map, at `--place`:
 

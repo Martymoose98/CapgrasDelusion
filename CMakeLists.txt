@@ -493,6 +493,8 @@ add_library(game STATIC
     src/game/ResLevel.h
     src/game/SceneBoot.cpp
     src/game/SceneBoot.h
+    src/game/SceneSurroundings.cpp
+    src/game/SceneSurroundings.h
     src/game/ScriptTable.cpp
     src/game/ScriptTable.h
     src/game/SoundMap.cpp
@@ -513,15 +515,12 @@ add_library(game STATIC
     src/game/TextTable.h
     src/game/TitleBG.cpp
     src/game/TitleBG.h
-    src/game/TitleBloom.cpp
-    src/game/TitleBloom.h
     src/game/TitleEffects.cpp
     src/game/TitleEffects.h
     src/game/TitleMenu.cpp
     src/game/TitleMenu.h
     src/game/TitleScene.cpp
     src/game/TitleScene.h
-    src/game/TitleSceneShaders.h
     src/game/TitleSceneView.cpp
     src/game/TitleSceneView.h
     src/game/TitleScreen.cpp
