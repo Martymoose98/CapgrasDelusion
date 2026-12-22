@@ -25,6 +25,10 @@ struct ActorMessage
     static constexpr int32_t kTalksWith = 0x27;
     static constexpr int32_t kTalkIsOver = 0x28;
 
+    // To everybody in the map: 0x14039BB10 (read).
+    static constexpr int32_t kSceneBegins = 1002;
+    static constexpr int32_t kSceneIsOver = 1003;
+
     int32_t m_Number = 0;
     CActor* m_pFrom = nullptr;
     int32_t m_Value = 0;

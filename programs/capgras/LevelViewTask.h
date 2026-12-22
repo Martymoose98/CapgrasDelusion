@@ -58,6 +58,7 @@ struct ModelChoice
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
     bool m_bDashesByItself = false;    // whoever runs for some seconds
     std::string m_Call;                // a function of the map's script, called once when that is ready; empty: none
+    float m_SecondsToCall = 0.0f;      // and has run for so long
     bool m_bMovesPlayer = false;       // then m_Place is where the player goes when the script is ready
     std::string m_Effect;              // its number or name; it is at m_Place, again and again
     std::string m_EffectPack;          // where it is; empty: with those of the characters

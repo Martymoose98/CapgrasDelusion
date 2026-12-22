@@ -103,17 +103,33 @@ void EventEffects::Open(void)
     }
 }
 
-/** @brief Its line places it in what the animation says. One that is over by itself begins again, as in retail. */
-void EventEffects::Move(Entry& Effect, float Seconds)
+/** @brief Its line places it in what the animation or the actor says. One that is over by itself begins again, as in retail. */
+void EventEffects::Move(Entry& Effect, float Seconds, const ActorFinder& FindActor)
 {
     SnowEffectMan& Effects = SnowEffectMan::GetInstance();
     const EventEffect& Line = Effect.m_Line;
     const auto Way = m_Paths.find(MakePathName(Line.m_PathFile));
     CMatrix Moved;
 
-    if (Way != m_Paths.end())
+    if (!Line.m_Model.empty())
+    {
+        const CActorModelBase* const pActor = FindActor(Line, Effect.m_Cut);
+
+        // Without the actor retail does not even make it.
+        if (pActor == nullptr)
+        {
+            return;
+        }
+
+        Moved = tp::K_MATH::RemoveScale(Line.m_Part >= 0 ? pActor->GetPartPlace(Line.m_Part) : pActor->GetMatrix());
+    }
+    else if (Way != m_Paths.end())
     {
         Way->second.m_Player.GetMatrix((Seconds + Line.m_PathOffset) * kFramesPerSecond, Moved);
+    }
+    else
+    {
+        Moved.SetColumn(tp::K_MATH::kTranslationColumn, Line.m_Point);
     }
 
     const CMatrix Place = Line.m_Place.GetMatrix() * Moved;
@@ -132,7 +148,7 @@ void EventEffects::Move(Entry& Effect, float Seconds)
     }
 }
 
-void EventEffects::Update(int32_t Cut, float SceneSeconds, float CutSeconds)
+void EventEffects::Update(int32_t Cut, float SceneSeconds, float CutSeconds, const ActorFinder& FindActor)
 {
     for (Entry& Effect : m_Effects)
     {
@@ -141,7 +157,7 @@ void EventEffects::Update(int32_t Cut, float SceneSeconds, float CutSeconds)
 
         if (IsOn)
         {
-            Move(Effect, Now);
+            Move(Effect, Now, FindActor);
         }
         else if (Effect.m_Cut == 0 || Effect.m_Cut == Cut)
         {

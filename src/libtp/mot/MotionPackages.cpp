@@ -17,6 +17,14 @@ bool MotionPackages::Add(const res::Kpk& Package)
     return true;
 }
 
+void MotionPackages::KeepFirst(int32_t Packages) noexcept
+{
+    if (Packages >= 0 && Packages < GetPackageCount())
+    {
+        m_Packages.erase(m_Packages.begin() + Packages, m_Packages.end());
+    }
+}
+
 int32_t MotionPackages::GetCount(void) const noexcept
 {
     int32_t Count = 0;

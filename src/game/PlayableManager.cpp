@@ -375,8 +375,12 @@ void PlayableManager::Update(float Seconds)
 {
     if (m_Player)
     {
-        m_Player->PrepareExecute(Seconds * m_Player->GetSpeed());
-        m_Player->Execute(Seconds * m_Player->GetSpeed());
+        if (!m_Player->IsMovedByScene())
+        {
+            m_Player->PrepareExecute(Seconds * m_Player->GetSpeed());
+            m_Player->Execute(Seconds * m_Player->GetSpeed());
+        }
+
         WeaponMan::GetInstance().PrepareExecute(Seconds);
         WeaponMan::GetInstance().Execute(Seconds);
     }
@@ -390,15 +394,39 @@ void PlayableManager::Update(float Seconds)
     }
 }
 
+void PlayableManager::SetWeaponCarrier(const CActorModelBase* pActor, bool GoesOver) noexcept
+{
+    m_WeaponCarrier = pActor != nullptr ? pActor->GetHandle() : CActor::Handle();
+    m_bWeaponGoesOver = GoesOver;
+}
+
+void PlayableManager::PlaceWeapon(void)
+{
+    const auto* const pCarrier = dynamic_cast<const CActorModelBase*>(CActor::Find(m_WeaponCarrier));
+    const CActor& Owner = pCarrier != nullptr ? static_cast<const CActor&>(*pCarrier) : *m_Player;
+    const bool IsShown = Owner.IsShown() && m_Player->IsWeaponShown() && m_bShowsWeaponInScene;
+
+    WeaponMan::GetInstance().Place(pCarrier != nullptr
+                                       ? m_Player->GetWeaponPlaceOn(*pCarrier, m_bHasWeaponInHandInScenes, m_bWeaponGoesOver)
+                                       : m_Player->GetWeaponPlace(),
+                                   IsShown);
+}
+
 void PlayableManager::UpdateModel(float Seconds)
 {
     if (m_Player)
     {
-        m_Player->UpdateModel(Seconds * m_Player->GetSpeed());
-        m_Player->LastUpdate(Seconds * m_Player->GetSpeed());
+        if (m_Player->IsMovedByScene())
+        {
+            m_Player->UpdateInScene(Seconds);
+        }
+        else
+        {
+            m_Player->UpdateModel(Seconds * m_Player->GetSpeed());
+            m_Player->LastUpdate(Seconds * m_Player->GetSpeed());
+        }
 
-        // 0x14063D700, but for a script that hangs the weapon on somebody else.
-        WeaponMan::GetInstance().Place(m_Player->GetWeaponPlace(), m_Player->IsShown() && m_Player->IsWeaponShown());
+        PlaceWeapon();
         WeaponMan::GetInstance().UpdateModel(Seconds);
     }
 
@@ -414,6 +442,10 @@ void PlayableManager::Draw(void)
     if (m_Player && m_Player->IsShown())
     {
         m_Player->Draw();
+    }
+
+    if (m_Player)
+    {
         WeaponMan::GetInstance().Draw();
     }
 

@@ -132,14 +132,16 @@ void ActorMan::Update(float Seconds)
         }
 
         const float Own = Seconds * Actor->GetSpeed();
-        Actor->UpdateModel(Own);
 
-        if (!Actor->IsMovedByScene())
+        if (auto* const pModel = Actor->IsMovedByScene() ? dynamic_cast<CActorModelBase*>(Actor.get()) : nullptr)
         {
-            Actor->CollideWithLevel(Seconds, m_Frame);
-            Actor->ApplyWay();
+            pModel->UpdateInScene(Seconds);
+            continue;
         }
 
+        Actor->UpdateModel(Own);
+        Actor->CollideWithLevel(Seconds, m_Frame);
+        Actor->ApplyWay();
         Actor->LastUpdate(Own);
     }
 

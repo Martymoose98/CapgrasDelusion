@@ -9,6 +9,7 @@
 
 #include "capgras/Log.h"
 #include "game/CCamera.h"
+#include "game/CEventMan.h"
 #include "game/CollisionWorld.h"
 #include "game/GameProgress.h"
 #include "game/GameRandom.h"
@@ -84,6 +85,11 @@ void ActorWhiteBook::Follow(const CActor& Owner)
 
 bool ActorWhiteBook::IsPresent(void) const noexcept
 {
+    if (CEventMan::GetInstance().IsRunning())
+    {
+        return false;
+    }
+
     if (m_ForcedPresence)
     {
         return *m_ForcedPresence;

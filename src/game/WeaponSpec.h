@@ -64,7 +64,9 @@ struct WeaponSpec
     tp::fnd::RelPtr<char> m_Title; // +0x08, in Japanese
     tp::fnd::RelPtr<char> m_Model; // +0x0C, "sword010"; the last digit gives way to the weapon's level
     int32_t m_Number;              // +0x10, by which the save knows it
-    uint8_t m_Unknown14[64];       //
+    uint8_t m_Unknown14[40];       //
+    Offset m_OnBackInScene;        // +0x3C, of those who play them in a scene
+    Offset m_OnBoysBackInScene;    // +0x48
     Offset m_OnBack;               // +0x54, of all players but the first Nier
     Offset m_OnBoysBack;           // +0x60
     Offset m_InHand;               // +0x6C

@@ -126,11 +126,39 @@ bool ActorMotion::AddMotions(const tp::res::ResourcePack& Pack)
     return HasSome;
 }
 
+bool ActorMotion::KeepFirstMotions(int32_t Packages) noexcept
+{
+    if (!IsCreated())
+    {
+        return false;
+    }
+
+    m_Manager ? m_Manager->KeepFirstMotions(Packages) : m_OldManager->KeepFirstMotions(Packages);
+
+    const int32_t Left = GetMotions().GetCount();
+    bool HasStopped = false;
+
+    for (int32_t Channel = 0; GetChannel(Channel) != nullptr; ++Channel)
+    {
+        HasStopped |= GetChannel(Channel)->StopFrom(Left) && Channel == 0;
+    }
+
+    return HasStopped;
+}
+
 const tp::mot::MotionPackages& ActorMotion::GetMotions(void) const noexcept
 {
     static const tp::mot::MotionPackages kNone;
 
     return m_Manager ? m_Manager->GetMotions() : m_OldManager ? m_OldManager->GetMotions() : kNone;
+}
+
+tp::K_MATH::CMatrix ActorMotion::GetEndMatrix(int32_t Motion) const noexcept
+{
+    const tp::mot::Cmf Data = GetMotions().Get(Motion);
+    const float Last = static_cast<float>(std::max(Data.GetFrameCount() - 1, 0));
+
+    return Data.IsValid() ? Data.GetRoot(Last, IsNew() ? tp::mot::Engine::Libtp : tp::mot::Engine::Older) : tp::K_MATH::CMatrix();
 }
 
 const MotionChannel* ActorMotion::GetChannel(int32_t Channel) const noexcept

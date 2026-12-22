@@ -3,12 +3,18 @@
 #include <algorithm>
 #include <cctype>
 #include <initializer_list>
+#include <memory>
+#include <span>
 
 #include "capgras/Log.h"
 #include "game/ActorMan.h"
+#include "game/ActorPlayable.h"
 #include "game/AssetManager.h"
 #include "game/CScriptMan.h"
+#include "game/PlayableManager.h"
+#include "game/ScriptActors.h"
 #include "game/TaskSound.h"
+#include "game/WeaponMan.h"
 #include "libtp/fwk/ResourceManager.h"
 
 using tp::K_MATH::CMatrix;
@@ -29,6 +35,73 @@ enum EventChannel : int32_t
     Channel_Body = 0,
     Channel_Added = 1, // ADD_MOTION: the face
 };
+
+// ---- Who is who -------------------------------------------------------------------------------------------------------------------------
+
+static bool IsOneOf(std::span<const char* const> Names, const std::string& Name) noexcept
+{
+    return std::ranges::any_of(Names, [&Name](const char* pOther) { return Name == pOther; });
+}
+
+static bool HasPart(const std::string& Name, const char* pPart) noexcept { return Name.find(pPart) != std::string::npos; }
+
+/** @brief Whoever is played, as they stand in the map. 0x140395090 (read), with the names at 0x140B85700. */
+static bool IsPlayerThemselves(const std::string& Model) noexcept
+{
+    static constexpr const char* kNames[] = { "nier013", "nier014", "nier025", "kaine015" };
+
+    return IsOneOf(kNames, Model);
+}
+
+/** @brief Somebody whom the scene brings in their place. 0x140394E90 (read). */
+static bool IsPlayersPart(const std::string& Model) noexcept
+{
+    static constexpr const char* kNames[] = { "nier010", "nier011", "nier020", "nier030" };
+
+    return IsOneOf(kNames, Model) || IsPlayerThemselves(Model);
+}
+
+/** @brief 0x140394D30 and 0x140394F80 (read). */
+static bool IsCompanion(const std::string& Model) noexcept
+{
+    static constexpr const char* kNames[] = { "kaine010", "snow020", "snow030" };
+
+    return IsOneOf(kNames, Model);
+}
+
+/**
+ * @brief At the end of a scene the player's part does what the player will do in the game: there the motions have other names, for some of
+ * them one for each kind of weapon. In 0x140378370 (read).
+ */
+static std::string GetMotionOfGame(const std::string& Name, uint8_t WeaponKind)
+{
+    struct Row
+    {
+        const char* m_pInScene;
+        const char* m_pBefore; // the weapon
+        const char* m_pAfter;
+        bool m_bHasWeapon;
+    };
+
+    static constexpr Row kRows[] = {
+        { "_01_stay^lo_01", "", "_idle_lp", false },
+        { "_01_holdstay^s_01", "", "_idle_st", true },
+        { "_01_holdstay^lo_01", "", "_idle_lp", true },
+        { "_changeidle", "", "_changeIdle", true },
+        { "eid_9320_a0310_c14_", "eid_9320_a0310_c14", "", true },
+    };
+    static constexpr const char* kStays = "_stay_changeidle";
+    static constexpr const char* kWeapons[] = { "_sws", "_swl", "_spr" };
+
+    const auto Found = std::ranges::find_if(kRows, [&Name](const Row& Next) { return HasPart(Name, Next.m_pInScene); });
+
+    if (Found == std::end(kRows) || HasPart(Name, kStays) || (Found->m_bHasWeapon && WeaponKind >= std::size(kWeapons)))
+    {
+        return {};
+    }
+
+    return std::string(Found->m_pBefore) + (Found->m_bHasWeapon ? kWeapons[WeaponKind] : "") + Found->m_pAfter;
+}
 
 // ---- Files ------------------------------------------------------------------------------------------------------------------------------
 
@@ -108,6 +181,54 @@ void EventActors::Load(const std::string& Folder, const EventSceneText& Text)
 
 // ---- Coming and going -------------------------------------------------------------------------------------------------------------------
 
+/** @brief By the whole name; else by what stands behind the first "_". In 0x140378370 (read). */
+static int32_t FindMotion(const CActorModelBase& Actor, const std::string& Name)
+{
+    const int32_t Motion = Actor.GetMotion().Find(Name);
+    const size_t Mark = Name.find('_');
+
+    return Motion == MotionPackages::kNoMotion && Mark != std::string::npos ? Actor.GetMotion().Find(Name.substr(Mark)) : Motion;
+}
+
+/** @brief What a line makes somebody play in the end. In 0x140378370 (read). */
+EventActors::MotionStart EventActors::GetMotionStart(const Role& Part, const EventMotion& Line)
+{
+    static constexpr const char* kIdle = "_idle_lp";
+    static constexpr const char* kIdleWithWeapon = "_sws_idle_lp";
+
+    const CActorModelBase* const pActor = GetActor(Part);
+    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+    const Guest* const pGuest = FindGuest(Part.m_Actor);
+    MotionStart Start = { MotionPackages::kNoMotion, Line.m_Frame, Line.m_Root };
+
+    if (pActor == nullptr)
+    {
+        return Start;
+    }
+
+    // The player is seen as they stand about in the map, and that goes on. Retail asks for the names of three scenes; no other has the
+    // player themselves in it (measured).
+    if (pPlayer != nullptr && pGuest != nullptr && IsPlayerThemselves(Line.m_Model) && HasPart(Line.m_Motion, kIdle))
+    {
+        return { FindMotion(*pActor, pPlayer->HasWeaponInHand() ? kIdleWithWeapon : kIdle), pGuest->m_FrameBefore, Line.m_Root };
+    }
+
+    if (const std::string Name = Part.m_bGoesOver && pPlayer != nullptr && !Line.m_bIsAdded
+                                     ? GetMotionOfGame(Line.m_Motion, pPlayer->GetWeaponKind())
+                                     : std::string();
+        !Name.empty())
+    {
+        Start.m_Motion = FindMotion(*pActor, Name);
+        Start.m_Root = EventMotion::Root::Moves;
+    }
+    else
+    {
+        Start.m_Motion = FindMotion(*pActor, Line.m_Motion);
+    }
+
+    return Start;
+}
+
 CActorModelBase* EventActors::CreateActor(const std::string& Model) const
 {
     const auto Files = m_Files.find(Model);
@@ -125,41 +246,184 @@ CActorModelBase* EventActors::CreateActor(const std::string& Model) const
         return pActor;
     }
 
-    for (const SharedHandle<ResourcePack>& Motions : { Files->second.m_Motions, Files->second.m_FaceMotions })
-    {
-        if (Motions && Motions->IsReady() && !pActor->GetMotion().AddMotions(*Motions))
-        {
-            capgras::Log("there is no room for the motions %s", Motions->GetName().GetText());
-        }
-    }
-
+    AddMotions(*pActor, Model);
     pActor->SetMovedByScene(true);
     pActor->SetShown(false);
 
     return pActor;
 }
 
+void EventActors::AddMotions(CActorModelBase& Actor, const std::string& Model) const
+{
+    const auto Files = m_Files.find(Model);
+
+    if (Files == m_Files.end())
+    {
+        return;
+    }
+
+    for (const SharedHandle<ResourcePack>& Motions : { Files->second.m_Motions, Files->second.m_FaceMotions })
+    {
+        if (Motions && Motions->IsReady() && !Actor.GetMotion().AddMotions(*Motions))
+        {
+            capgras::Log("there is no room for the motions %s", Motions->GetName().GetText());
+        }
+    }
+}
+
+/** @brief The one with this number among those that stand there with the model. The beginning of 0x140378370 (read). */
+CActorModelBase* EventActors::FindInMap(const EventModel& Line) const
+{
+    if (IsPlayerThemselves(Line.m_Name))
+    {
+        return Line.m_Number == 0 ? snow::PlayableManager::GetInstance().GetPlayer() : nullptr;
+    }
+
+    if (IsCompanion(Line.m_Name))
+    {
+        capgras::NotBuilt(0x140394D30, "companions who act in a scene: it brings its own");
+        return nullptr;
+    }
+
+    const auto IsMeant = [this, &Line](const CActorModelBase* pActor)
+    {
+        const auto IsIt = [pActor](const auto& Own) { return Own.second == pActor->GetHandle(); };
+
+        return pActor != nullptr && !pActor->IsDead() && pActor->GetModelName() == Line.m_Name && std::ranges::none_of(m_Actors, IsIt);
+    };
+
+    std::vector<CActorModelBase*> Fitting;
+
+    if (Line.m_Group >= 0)
+    {
+        for (size_t Index = 0; CActor* const pActor = ScriptActors::GetInstance().Find(Line.m_Group, Index); ++Index)
+        {
+            Fitting.push_back(dynamic_cast<CActorModelBase*>(pActor));
+        }
+    }
+    else
+    {
+        for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+        {
+            Fitting.push_back(dynamic_cast<CActorModelBase*>(Actor.get()));
+        }
+    }
+
+    std::erase_if(Fitting, [&IsMeant](const CActorModelBase* pActor) { return !IsMeant(pActor); });
+
+    return static_cast<size_t>(Line.m_Number) < Fitting.size() ? Fitting[static_cast<size_t>(Line.m_Number)] : nullptr;
+}
+
+EventActors::Guest* EventActors::FindGuest(const CActor::Handle& Which) noexcept
+{
+    const auto Found = std::ranges::find_if(m_Guests, [&Which](const Guest& Who) { return Who.m_Actor == Which; });
+
+    return Found != m_Guests.end() ? &*Found : nullptr;
+}
+
+/** @brief The end of the case 46 of 0x140378370 (read). */
+void EventActors::Invite(CActorModelBase& Actor, const std::string& Model)
+{
+    if (FindGuest(Actor.GetHandle()) != nullptr)
+    {
+        return;
+    }
+
+    const tp::mot::MotionChannel* const pBody = Actor.GetMotion().GetChannel(Channel_Body);
+    const tp::mot::MotionPlayer* const pMotion = pBody != nullptr ? pBody->GetCurrent() : nullptr;
+
+    Guest& New = m_Guests.emplace_back();
+    New.m_Actor = Actor.GetHandle();
+    New.m_Before = Actor.GetMatrix();
+    New.m_FrameBefore = pMotion != nullptr ? pMotion->GetFrame() : 0.0f;
+    New.m_bHadPhysics = Actor.GetPhysics().IsEnabled();
+    New.m_Packages = Actor.GetMotion().GetMotions().GetPackageCount();
+
+    Actor.SetMovedByScene(true);
+    Actor.GetPhysics().SetEnabled(true);
+    Actor.GetMotion().StopUpperChannels();
+    AddMotions(Actor, Model);
+    capgras::Log("%s of the map takes part in a scene", Actor.GetModelName().c_str());
+}
+
+/** @brief How the lines of a block leave somebody. In the cases 46 and that of MOTION of 0x140378370 (read). */
+void EventActors::FindEnd(Role& Part, const EventBlock& Block)
+{
+    const CActorModelBase* const pActor = GetActor(Part);
+
+    if (pActor == nullptr)
+    {
+        return;
+    }
+
+    const CMatrix Place = Part.m_pLine->m_Place.GetMatrix();
+    Part.m_LastMotion = FindMotion(*pActor, Part.m_pLine->m_Motion);
+    Part.m_End = Place;
+
+    for (const EventMotion& Line : Block.m_Motions)
+    {
+        const bool IsMeant = !Line.m_bIsAdded && Line.IsFor(Part.m_pLine->m_Name, Part.m_pLine->m_Number);
+        const MotionStart Start = IsMeant ? GetMotionStart(Part, Line) : MotionStart();
+
+        if (Start.m_Motion == MotionPackages::kNoMotion)
+        {
+            continue;
+        }
+
+        Part.m_LastMotion = Start.m_Motion;
+
+        if (Start.m_Root == EventMotion::Root::AtFirstSample)
+        {
+            Part.m_End = Place * pActor->GetMotion().GetMotions().Get(Start.m_Motion).GetStartMatrix();
+        }
+        else if (Start.m_Root == EventMotion::Root::MovesFromFirst)
+        {
+            Part.m_End = Place * pActor->GetMotion().GetEndMatrix(Start.m_Motion);
+        }
+    }
+
+    if (Guest* const pGuest = FindGuest(Part.m_Actor))
+    {
+        pGuest->m_LastMotion = Part.m_LastMotion;
+        pGuest->m_End = Part.m_End;
+    }
+}
+
 void EventActors::Create(const EventSceneText& Text)
 {
-    const auto CreateBlock = [this](const EventBlock& Block)
+    const auto CreateBlock = [this, &Text](const EventBlock& Block)
     {
+        const bool IsLast = &Block == &Text.m_Scene || &Block == &Text.m_Cuts.back();
         std::vector<Role>& Roles = m_Roles[&Block];
 
         for (const EventModel& Line : Block.m_Models)
         {
-            const auto [Actor, IsNew] = m_Actors.try_emplace({ Line.m_Name, Line.m_Number });
-
-            if (IsNew)
-            {
-                const CActorModelBase* const pActor = CreateActor(Line.m_Name);
-                Actor->second = pActor != nullptr ? pActor->GetHandle() : CActor::Handle();
-            }
-
             Role& New = Roles.emplace_back();
             New.m_pLine = &Line;
-            New.m_Actor = Actor->second;
+            New.m_bGoesOver = IsLast && IsPlayersPart(Line.m_Name);
             New.m_bHasAddedMotion = std::ranges::any_of(Block.m_Motions, [&Line](const EventMotion& Other)
                                                         { return Other.m_bIsAdded && Other.IsFor(Line.m_Name, Line.m_Number); });
+
+            if (CActorModelBase* const pGuest = FindInMap(Line))
+            {
+                Invite(*pGuest, Line.m_Name);
+                New.m_bIsOfMap = true;
+                New.m_Actor = pGuest->GetHandle();
+            }
+            else
+            {
+                const auto [Actor, IsNew] = m_Actors.try_emplace({ Line.m_Name, Line.m_Number });
+
+                if (IsNew)
+                {
+                    const CActorModelBase* const pActor = CreateActor(Line.m_Name);
+                    Actor->second = pActor != nullptr ? pActor->GetHandle() : CActor::Handle();
+                }
+
+                New.m_Actor = Actor->second;
+            }
+
+            FindEnd(New, Block);
         }
     };
 
@@ -168,8 +432,103 @@ void EventActors::Create(const EventSceneText& Text)
     std::ranges::for_each(Text.m_Cuts, CreateBlock);
 }
 
-void EventActors::Remove(void)
+void EventActors::Finish(const EventSceneText& Text, bool IsSkipped)
 {
+    for (const Guest& Who : m_Guests)
+    {
+        if (CActor* const pActor = CActor::Find(Who.m_Actor))
+        {
+            pActor->SetMovedByScene(false);
+            pActor->SetShown(true);
+        }
+    }
+
+    snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+
+    if (pPlayer == nullptr)
+    {
+        return;
+    }
+
+    pPlayer->LeaveScene();
+    pPlayer->SetShown(true);
+    snow::PlayableManager::GetInstance().SetWeaponCarrier(nullptr, false);
+    snow::PlayableManager::GetInstance().SetWeaponShownByScene(true);
+
+    // Whoever has played them last.
+    const Role* pLast = nullptr;
+
+    for (size_t Cut = Text.m_Cuts.size(); Cut-- > 0 && pLast == nullptr;)
+    {
+        const std::vector<Role>& Roles = m_Roles[&Text.m_Cuts[Cut]];
+        const auto Found = std::ranges::find_if(Roles, [](const Role& Part) { return IsPlayersPart(Part.m_pLine->m_Name); });
+        pLast = Found != Roles.end() ? &*Found : nullptr;
+    }
+
+    if (const CActorModelBase* const pOther = pLast != nullptr ? GetActor(*pLast) : nullptr)
+    {
+        const tp::mot::MotionChannel* const pBody = pOther->GetMotion().GetChannel(Channel_Body);
+        const tp::mot::MotionPlayer* const pMotion = pBody != nullptr ? pBody->GetCurrent() : nullptr;
+        const std::string Motion = pOther->GetMotion().GetMotions().GetName(pLast->m_LastMotion);
+
+        pPlayer->StandLike(IsSkipped ? pLast->m_End : pOther->GetMatrix(), Motion, pMotion != nullptr ? pMotion->GetFrame() : 0.0f);
+
+        const CVector Place = pPlayer->GetPosition();
+        capgras::Log("the player goes on at (%.2f %.2f %.2f), after %s and its motion %s", Place.m_X, Place.m_Y, Place.m_Z,
+                     pLast->m_pLine->m_Name.c_str(), Motion.c_str());
+    }
+}
+
+/** @brief The idle motion of a model that libtp moves, by one of three names; else its first. In 0x140396140 (read). */
+static int32_t FindIdle(const ActorMotion& Motion)
+{
+    static constexpr const char* kNames[] = { "_idle_lp", "_idle1_lp", "_idle" };
+
+    for (const char* const pName : kNames)
+    {
+        if (const int32_t Found = Motion.IsNew() ? Motion.Find(pName) : MotionPackages::kNoMotion; Found != MotionPackages::kNoMotion)
+        {
+            return Found;
+        }
+    }
+
+    return 0;
+}
+
+void EventActors::Remove(bool IsSkipped)
+{
+    for (const Guest& Who : m_Guests)
+    {
+        auto* const pActor = dynamic_cast<CActorModelBase*>(CActor::Find(Who.m_Actor));
+
+        if (pActor == nullptr)
+        {
+            continue;
+        }
+
+        // Whoever is played goes on by themselves.
+        const bool IsPlayer = (pActor->GetKind() & CActor::Kind_Player) != 0;
+        pActor->SetMovedByScene(false);
+        pActor->GetPhysics().SetEnabled(Who.m_bHadPhysics);
+        pActor->GetMotion().SetBelowBoneMoved(Channel_Body, "Head", true);
+
+        if (!IsPlayer)
+        {
+            pActor->GetMotion().StopUpperChannels();
+        }
+
+        if (IsSkipped && !IsPlayer)
+        {
+            pActor->Play(Channel_Body, { .m_Motion = Who.m_LastMotion, .m_bLoops = true });
+            pActor->PlaceAt(Who.m_End, false);
+        }
+
+        if (pActor->GetMotion().KeepFirstMotions(Who.m_Packages) && !IsPlayer)
+        {
+            pActor->Play(Channel_Body, { .m_Motion = FindIdle(pActor->GetMotion()), .m_bLoops = true });
+        }
+    }
+
     for (const auto& [Name, Which] : m_Actors)
     {
         if (CActor* const pActor = CActor::Find(Which))
@@ -178,6 +537,7 @@ void EventActors::Remove(void)
         }
     }
 
+    m_Guests.clear();
     m_Actors.clear();
     m_Roles.clear();
     m_Files.clear();
@@ -209,15 +569,6 @@ CActorModelBase* EventActors::Find(const EventBlock& Block, const std::string& M
     const Role* const pPart = const_cast<EventActors*>(this)->FindRole(Block, Model, Number);
 
     return pPart != nullptr ? GetActor(*pPart) : nullptr;
-}
-
-/** @brief By the whole name; else by what stands behind the first "_". In 0x140378370 (read). */
-static int32_t FindMotion(const CActorModelBase& Actor, const std::string& Name)
-{
-    const int32_t Motion = Actor.GetMotion().Find(Name);
-    const size_t Mark = Name.find('_');
-
-    return Motion == MotionPackages::kNoMotion && Mark != std::string::npos ? Actor.GetMotion().Find(Name.substr(Mark)) : Motion;
 }
 
 /** @brief The end of 0x140397930 (read). Retail does it anew in every frame of the time that the command names. */
@@ -268,10 +619,41 @@ void EventActors::BeginBlock(const EventBlock& Block, int32_t Cut)
         pActor->GetPhysics().RequestReset(true);
         pActor->GetMotion().SetBelowBoneMoved(Channel_Body, "Head", !Part.m_bHasAddedMotion);
 
-        if (const int32_t Motion = FindMotion(*pActor, Part.m_pLine->m_Motion); Motion != MotionPackages::kNoMotion)
+        if (const int32_t Motion = FindMotion(*pActor, Part.m_pLine->m_Motion); !Part.m_bIsOfMap && Motion != MotionPackages::kNoMotion)
         {
             pActor->Play(Channel_Body, { Motion });
-            pActor->PrepareExecute(0.0f);
+            pActor->AdvanceInScene(0.0f);
+        }
+    }
+
+    // Whoever is played is only seen in a cut that says so, even if they act in it.
+    if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
+    {
+        pPlayer->SetShown(false);
+    }
+
+    HandWeapon(Block);
+}
+
+/** @brief The player's weapon goes to whoever plays them in this block, if they do not do it themselves. In 0x14039C2E0 (read). */
+void EventActors::HandWeapon(const EventBlock& Block)
+{
+    snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
+
+    for (const Role& Part : m_Roles[&Block])
+    {
+        if (!IsPlayersPart(Part.m_pLine->m_Name) || GetActor(Part) == nullptr)
+        {
+            continue;
+        }
+
+        const bool IsThemselves = Part.m_bIsOfMap;
+        Players.SetWeaponCarrier(IsThemselves ? nullptr : GetActor(Part), Part.m_bGoesOver || Block.m_bIsLast);
+        WeaponMan::GetInstance().RequestReset(true);
+
+        if (IsThemselves)
+        {
+            return;
         }
     }
 }
@@ -282,7 +664,7 @@ void EventActors::EndBlock(const EventBlock& Block)
     {
         if (CActorModelBase* const pActor = GetActor(Part))
         {
-            pActor->SetShown(false);
+            pActor->SetShown(Part.m_bIsOfMap);
             pActor->GetMotion().StopUpperChannels();
 
             if (pActor->GetMesh() != nullptr)
@@ -315,7 +697,7 @@ void EventActors::Place(Role& Part, float Seconds) const
 
     pActor->PlaceAt(Line.GetMatrix() * Part.m_Kept, false);
     pActor->SetModelScale(HasSize ? Line.m_Scale : CVector(1.0f, 1.0f, 1.0f));
-    pActor->PrepareExecute(Seconds);
+    pActor->AdvanceInScene(Seconds);
 
     if (Part.m_bRootMoves)
     {
@@ -329,30 +711,30 @@ void EventActors::Place(Role& Part, float Seconds) const
 }
 
 /** @brief The end of 0x140397930 (read), where the motions are. */
-void EventActors::Play(Role& Part, const EventMotion& Line, float BlockLength) const
+void EventActors::Play(Role& Part, const EventMotion& Line, float BlockLength)
 {
     static constexpr float kBlendBack = 0.2f; // 0x140ABEBE4
 
     CActorModelBase* const pActor = GetActor(Part);
-    const int32_t Motion = pActor != nullptr ? FindMotion(*pActor, Line.m_Motion) : MotionPackages::kNoMotion;
+    const MotionStart Start = GetMotionStart(Part, Line);
 
-    if (Motion == MotionPackages::kNoMotion)
+    if (Start.m_Motion == MotionPackages::kNoMotion)
     {
         capgras::Log("an actor of a scene, %s, has no motion %s", Line.m_Model.c_str(), Line.m_Motion.c_str());
         return;
     }
 
     tp::mot::MotionOrder Order;
-    Order.m_Motion = Motion;
-    Order.m_BlendTime = Line.m_Root == EventMotion::Root::WhereItWas && Line.m_BlendSeconds == 0.0f ? kBlendBack : Line.m_BlendSeconds;
+    Order.m_Motion = Start.m_Motion;
+    Order.m_BlendTime = Start.m_Root == EventMotion::Root::WhereItWas && Line.m_BlendSeconds == 0.0f ? kBlendBack : Line.m_BlendSeconds;
     Order.m_BlendTime = std::clamp(BlockLength - Line.m_Start, 0.0f, Order.m_BlendTime);
     Order.m_bLoops = Line.m_bLoops;
     Order.m_Start = tp::mot::MotionOrder::Start::AnewInPlace;
     Order.m_Speed = Line.m_Speed;
-    Order.m_Frame = Line.m_Frame;
+    Order.m_Frame = Start.m_Frame;
 
     pActor->Play(Line.m_bIsAdded ? Channel_Added : Channel_Body, Order);
-    pActor->PrepareExecute(0.0f);
+    pActor->AdvanceInScene(0.0f);
     Part.m_bRootMoves = false;
 
     if (Line.m_bIsAdded)
@@ -360,17 +742,20 @@ void EventActors::Play(Role& Part, const EventMotion& Line, float BlockLength) c
         return;
     }
 
-    if (Line.m_Root == EventMotion::Root::AtFirstSample || Line.m_Root == EventMotion::Root::MovesFromFirst)
+    const Guest* const pGuest = FindGuest(Part.m_Actor);
+
+    if (Start.m_Root == EventMotion::Root::AtFirstSample || Start.m_Root == EventMotion::Root::MovesFromFirst)
     {
-        Part.m_Kept = pActor->GetMotion().GetMotions().Get(Motion).GetStartMatrix();
+        Part.m_Kept = pActor->GetMotion().GetMotions().Get(Start.m_Motion).GetStartMatrix();
         pActor->PlaceAt(Part.m_Kept, false);
     }
-    else if (Line.m_Root == EventMotion::Root::WhereItWas)
+    else if (Start.m_Root == EventMotion::Root::WhereItWas && pGuest != nullptr)
     {
-        capgras::NotBuilt(0x140397930, "an actor of the map that plays in a scene where it stood before");
+        Part.m_Kept = pGuest->m_Before;
+        pActor->PlaceAt(Part.m_Kept, false);
     }
 
-    Part.m_bRootMoves = Line.m_Root == EventMotion::Root::Moves || Line.m_Root == EventMotion::Root::MovesFromFirst;
+    Part.m_bRootMoves = Start.m_Root == EventMotion::Root::Moves || Start.m_Root == EventMotion::Root::MovesFromFirst;
 }
 
 bool IsEventDue(float Start, float Now, float Before, bool IsFirst) noexcept
@@ -384,6 +769,7 @@ void EventActors::Run(const EventBlock& Block, float Now, float Before, bool IsF
 {
     static constexpr float kFramesPerSecond = 60.0f;
     static constexpr float kLate = 0.1f; // 0x140D4F044, of a frame
+    static constexpr int32_t kWeapon = 0; // of the parts of a player
 
     for (Role& Part : m_Roles[&Block])
     {
@@ -395,7 +781,13 @@ void EventActors::Run(const EventBlock& Block, float Now, float Before, bool IsF
 
     for (const EventShow& Line : Block.m_Shows)
     {
-        if (CActorModelBase* const pActor = Line.m_Frame <= Frame ? Find(Block, Line.m_Model, Line.m_Number) : nullptr)
+        CActorModelBase* const pActor = Line.m_Frame <= Frame ? Find(Block, Line.m_Model, Line.m_Number) : nullptr;
+
+        if (pActor != nullptr && Line.m_Parts == kWeapon && IsPlayersPart(Line.m_Model))
+        {
+            snow::PlayableManager::GetInstance().SetWeaponShownByScene(Line.m_bIsOn);
+        }
+        else if (pActor != nullptr)
         {
             Line.m_Parts == EventShow::kWhole ? pActor->SetShown(Line.m_bIsOn)
                                               : pActor->ShowParts(static_cast<uint32_t>(Line.m_Parts), Line.m_bIsOn);

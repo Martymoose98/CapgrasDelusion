@@ -5,6 +5,8 @@
 
 #include "capgras/Log.h"
 #include "game/CEventMan.h"
+#include "game/PlayableManager.h"
+#include "game/ScreenFade.h"
 #include "game/ScriptEventItem.h"
 #include "game/ScriptSounds.h"
 #include "game/SkipMan.h"
@@ -94,9 +96,34 @@ static void SetEventSkipEnable(ScriptCall& Call)
     Call.GetInt(0) != 0 ? SkipMan::GetInstance().Begin() : SkipMan::GetInstance().Reset();
 }
 
+/** @brief The player's weapon is in the hand of whoever plays them, or on their back. 0x1407067C0 (read). */
+static void SetWeaponPositionInEvent(ScriptCall& Call)
+{
+    snow::PlayableManager::GetInstance().SetWeaponInHandInScenes(Call.GetInt(0) != 0);
+}
+
+/** @brief The picture comes out of the colour that a scene has laid over it: _FadeIn with the scenes' own cover. 0x1406E90A0 (read). */
+static void FadeInEvent(ScriptCall& Call)
+{
+    const auto Colour = static_cast<ScreenFade::Colour>(Call.GetInt(1));
+    const int32_t Place = Call.GetInt(2);
+    const bool IsKnown =
+        Colour == ScreenFade::Colour::Black || Colour == ScreenFade::Colour::White || Colour == ScreenFade::Colour::OtherWhite;
+
+    if (IsKnown)
+    {
+        ScreenFade& Cover = ScreenFade::GetSceneInstance();
+        Cover.SetPriority(Place == 1 ? ScreenFade::kBelowWindows : Place == 3 ? ScreenFade::kBetween : ScreenFade::kAboveAll);
+        Cover.ShowPicture(Colour, Call.GetFloat(0));
+    }
+}
+
 // ---- its sound --------------------------------------------------------------------------------------------------------------------------
 
-/** @brief Retail gets the sound into memory with these, 0x1406F1350 and 0x1406E5C00 (read); ours plays it from the file. */
+/**
+ * @brief Retail gets the sound into memory with these, 0x1406F1350 and 0x1406E5C00 (read); ours plays it from the file. The two about the
+ * depth of field do nothing in retail either: 0x1406F2090 (read) looks at a value and forgets it.
+ */
 static void DoNothing(ScriptCall&) {}
 
 /** @brief 0x14070C520 (read). */
@@ -126,14 +153,18 @@ static void PlayMa(ScriptCall& Call)
 
 static constexpr ScriptCommand kEventCommands[] = {
     { "_ClearMa", &DoNothing },
+    { "_FadeInEvent", &FadeInEvent },
     { "_IsInEventScene", &IsInEventScene },
     { "_LoadEventScene", &LoadEventScene },
     { "_PlayMa", &PlayMa },
     { "_ReadyMa", &DoNothing },
+    { "_ResetForceDofCoc", &DoNothing },
     { "_SetAutoEventSkip", &SetAutoEventSkip },
     { "_SetDisableAutoEventSkipText", &SetDisableAutoEventSkipText },
     { "_SetEventMaName", &SetEventMaName },
     { "_SetEventSkipEnable", &SetEventSkipEnable },
+    { "_SetForceDofCoc", &DoNothing },
+    { "_SetWeaponPositionInEvent", &SetWeaponPositionInEvent },
     { "_StartEventScene", &StartEventScene },
     { "_StartEventScene2", &StartEventScene2 },
     { "_StartEventScene3", &StartEventScene3 },
