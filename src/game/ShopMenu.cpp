@@ -73,7 +73,7 @@ std::vector<ShopRow> ShopMenuRootSequence::MakeRowsToBuy(const ShopRegister::Sho
 
 std::vector<ShopRow> ShopMenuRootSequence::MakeRowsToSell(const ShopRegister::Shop& Shop)
 {
-    static constexpr uint32_t kFlagsForSale = 0x4F; // all but recipes and keys
+    static constexpr uint32_t kFlagsForSale = 0x4F; // all but documents and keys
 
     std::vector<ShopRow> Rows;
 
