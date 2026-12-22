@@ -101,7 +101,11 @@ public:
     void SetFlags(std::vector<int32_t> Flags) noexcept { m_Flags = std::move(Flags); }
 
     /** @brief What the player has in the map: numbers of things or weapons, and how many. */
-    void SetThings(std::vector<std::pair<int32_t, int32_t>> Things) noexcept { m_Things = std::move(Things); }
+    void SetThings(std::vector<std::pair<int32_t, int32_t>> Things, int32_t Money) noexcept
+    {
+        m_Things = std::move(Things);
+        m_Money = Money;
+    }
 
     /** @brief The same for a caption. */
     void SetCaption(std::optional<int32_t> Number) noexcept { m_Caption = Number; }
@@ -210,6 +214,7 @@ private:
     std::optional<int32_t> m_Caption;
     std::vector<int32_t> m_Flags;
     std::vector<std::pair<int32_t, int32_t>> m_Things;
+    int32_t m_Money = 0;
     ModelChoice m_ModelChoice;
     bool m_bFollowsGame = false;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_ModelPack;

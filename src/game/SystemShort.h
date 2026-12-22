@@ -4,7 +4,7 @@
 #include <span>
 #include <vector>
 
-#include "game/MenuInput.h"
+#include "game/MenuRepeat.h"
 
 /** @brief Its sounds, by the numbers of 0x1403CAA30. In 0x1404CDF10 (read), but for the step, which is inferred. */
 enum class QuickSound : uint32_t
@@ -74,9 +74,6 @@ private:
         Gone,
     };
 
-    /** @brief -1 up, 1 down, 0 for none; again and again while the button is held. How fast is ours. */
-    int32_t FindStep(const MenuInput& Input, float DeltaSeconds) noexcept;
-
     /** @brief The list goes on at the other end. */
     void Move(int32_t Cursor);
     void Close(void);
@@ -86,5 +83,5 @@ private:
     State m_State = State::Gone;
     int32_t m_Cursor = 0;
     int32_t m_First = 0;
-    float m_SecondsToRepeat = 0.0f;
+    MenuRepeat m_Steps;
 };

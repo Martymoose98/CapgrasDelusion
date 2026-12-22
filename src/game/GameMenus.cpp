@@ -5,6 +5,7 @@
 #include "game/GameSaveDataManager.h"
 #include "game/NameInputScreen.h"
 #include "game/SaveMenuScreen.h"
+#include "game/ShopScreen.h"
 #include "game/SystemHomeScreen.h"
 #include "game/SystemShortScreen.h"
 #include "game/TitleScreen.h"
@@ -144,11 +145,32 @@ void GameMenus::UpdateLargeMap(const MenuInput& Input)
     }
 }
 
+void GameMenus::OpenShop(const ShopRegister::Shop& Shop)
+{
+    if (ShopScreen* const pShop = FindScreen<ShopScreen>(Menu::Shop))
+    {
+        pShop->SetShop(Shop);
+        UIManager::GetInstance().Open(Menu::Shop);
+    }
+}
+
+bool GameMenus::IsShopOpen(void) const { return UIManager::GetInstance().IsOpen(Menu::Shop); }
+
+void GameMenus::UpdateShop(void)
+{
+    UIManager& Menus = UIManager::GetInstance();
+
+    if (Menus.IsOpen(Menu::Shop) && Menus.IsDone(Menu::Shop))
+    {
+        Menus.Close(Menu::Shop);
+    }
+}
+
 bool GameMenus::IsPlayersMenuOpen(void) const
 {
     const UIManager& Menus = UIManager::GetInstance();
 
-    return Menus.IsOpen(Menu::Home) || Menus.IsOpen(Menu::Quick) || Menus.IsOpen(Menu::LargeMap);
+    return Menus.IsOpen(Menu::Home) || Menus.IsOpen(Menu::Quick) || Menus.IsOpen(Menu::LargeMap) || Menus.IsOpen(Menu::Shop);
 }
 
 void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
