@@ -6,6 +6,7 @@
 
 #include "game/ActorMan.h"
 #include "game/CollisionWorld.h"
+#include "game/PlayableManager.h"
 #include "libtp/math/VectorMath.h"
 
 using tp::K_MATH::CMatrix;
@@ -234,6 +235,19 @@ void player_neck_controller::Choose(float Seconds, const CActor& Self, const CMa
     {
         Look(Target::Forced, {}, {}, 0.0f);
         return;
+    }
+
+    if (const ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook();
+        m_bLooksAtBook && pBook != nullptr && pBook->IsPresent())
+    {
+        Look(Target::Book, pBook->GetHandle(), {}, 0.0f);
+        return;
+    }
+
+    if (m_Target == Target::Book)
+    {
+        Reset(false);
+        m_bLooksAtBook = false;
     }
 
     if (m_Target != Target::None)

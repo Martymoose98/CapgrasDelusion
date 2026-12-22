@@ -1,0 +1,169 @@
+# Fighting: how a blow becomes a hit, and a hit damage
+
+Status: the numbers and the hits are built (sections 2 and 3), the blows, enemies and magic are not (the plan is section 5). How sure each claim is:
+[README](../../README.md#how-to-read-the-notes).
+The addresses are read unless it says otherwise; the names of functions are ours, those of classes from RTTI.
+
+## 1. How much there is
+
+| Part | Functions | Bytes |
+|---|---|---|
+| damage, bullets, magic | 837 | 322,320 |
+| enemies | 2,944 | 1,086,447 |
+| bosses | 2,199 | 802,242 |
+| player and companions | 1,843 | 582,406 |
+| commands of actions | 804 | 167,636 |
+
+By the [atlas](../atlas.md) (measured). The arithmetic in the middle is small: a list of hits, one test and four functions, about 10 KB. Nearly all
+the rest is behaviour: 42 classes `StateAction...` of the player, and 49 classes that belong to one small shade alone (measured).
+
+## 2. A hit
+
+**`DamageMan`** (0x1411AF350) has room for 1,024 hits. The list is emptied before the actors begin their frame. Whoever strikes puts a hit in
+(0x1403713C0), and `Execute` (0x140372570) tries them all once actors and bullets have decided what to do, but before the models follow
+(`CGameTask::Update`, 0x14070D9B0). Who strikes for longer makes a new hit in every frame, with the number of the same blow.
+
+| Offset | What |
+|---|---|
+| +0x00 | matrix: how the shape is turned, with the attacker or, by flag 0x10000, in the world |
+| +0x40, +0x48, +0x50 | handles: who strikes, who is meant, who is spared |
+| +0x58, +0x5C | kind, 1 to 3 (3 is magic); whom it is tried on: 0 only who is meant, 1 and 3 all, 2 those near by |
+| +0x60 | the number of the blow, counted for each kind by itself (0x1411AF340) |
+| +0x64, +0x68, +0x6C | strength against life, endurance, guard |
+| +0x70, +0x74 | how far it was charged; the same for the chance of more |
+| +0x80, +0x90 | the middle, always in the world; where it pushes, by flag 0x20 |
+| +0xA0, +0xA4 | flags; whom it can meet, a bit for each kind of actor (slot 48) |
+| +0xA8, +0xB0, +0xC0 | size; half of each axis as a part of it; thickness of a ring, below 0 for none |
+| +0xC4, +0xD0 | how many are tried at most; what kind of blow, a number of the game's |
+| +0xF0, +0xF8 | what the weapon's action says of the blow; a factor by weapon and enemy |
+
+What happens with it (0x14036F9B0), first with who is meant and then with the others:
+
+1. **Left out** are who is spared, the attacker (slot 78) and those of another kind. Whoever is meant may be of any kind.
+2. Slot 39 says whether it can be hit at all: not when it is dead.
+3. **The shape** against the actor's balls (slots 82 to 84: how many, how large, where; most have one round the waist). A ball against a ball (slot 212)
+   when the three axes are alike, else an ellipsoid that the ball's radius makes larger (slot 214). With a thickness it is the shell of a ball, cut off on each
+   axis (slot 213); there an extent below 0 is in metres.
+4. **Walls**: nothing of the groups floor, wall and box may stand between the attacker's waist and the ball, but for things of the attacker's own. Flag 0x800000
+   takes that away, and leaves the boxes for magic.
+5. **Once per blow** (slot 186): each actor remembers the last number of each kind. While the time at +0x270 runs, nothing hits it, except with flag 0x1000. For
+   the player that is 0.9 s after each hit but an electric one, and a tenth of it after one that broke the guard (0x1406C7B90; the row is the setup's second one in `player_spec_app.bxon`).
+6. Slot 171 takes the hit, and slot 173 tells the attacker about everybody whom the shape has touched, also when nothing came of it. With flag 0x80000000 the
+   first one who was hit ends it.
+
+A hit pushes away from the attacker, level with the ground; by flag 0x40 to the attacker's left or right, whichever is nearer (0x140372670).
+
+*Measured*: 1,500 random scenes with two to six actors and up to six hits, run through the game's own function in an emulator and through ours: the same
+actors, balls, order and results each time (1,473 meetings). 6,000 random shapes: no difference. Not covered by that: walls (read, and tested with ours only).
+
+33 functions make hits (measured: those that call one of the six which build one). The player's come from the action command 126, `snow::command::DamageHit`
+(0x14067B1D0), which has shape, place, times, effect and sound of the hit in its fields.
+
+**An enemy's blows are not in files.** `CAttacker` (0x1402A8560) asks the actor in every frame which of up to four hits its motion makes (slot 331),
+and every kind of enemy has its own function for that. The small shade with the sword (0x140242A70):
+
+| Motion | 10 | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|
+| hits in frames | 53 to 58 | 45 to 52 | 43 to 50 | 40 to 44 | 46 to 54, 65 to 72 | 91 to 98 |
+| flags | 0x200 | 0x200 | 0x204 | 0x204 | 0x200, 0x204 | 0x308 |
+
+*Measured*: that function run in an emulator for motions 0 to 119 and every eighth of a frame up to 120. The first and the last frame count, and no other motion strikes.
+
+## 3. Damage
+
+0x14016B5E0, 0x14016BB00, 0x14016B900 and 0x14016B7D0, for everybody alike:
+
+```
+steps  = whole part of (defence / attack * 100)
+damage = attack * f ^ steps  -  attack * 0.1 * chance  +  attack * 0.1 * charge^2 * chance
+```
+
+- `f` is 0.984. It is 0.987 and 0.99 for hits with the flags 4 and 8, and 0.98 to 0.99 by the charge for those with 0x80 or 0x100.
+- `chance` is a new random number from 0 to 1 each time. The result is a whole number, at least 1, then times a factor of the one who is hit.
+- Flag 0x10: no defence. Flag 1: the second defence, against magic (inferred).
+- Guard and endurance lose their number as it is, at least 1. The guard counts only when slot 298 says so, for the side the hit comes from. As long as
+  something of it was there, life and endurance are safe, even when that hit empties it; only one of at least one and a half times the full guard goes
+  through (0x1400FBCC0). An endurance of 0 staggers, and is full again after that.
+- A hit that costs one and a half times the full life marks the dead one (0x40000).
+- An empty guard is full again at once. An object's flags (+0x08, 7 at the start: alive, one that is not known, and this) can turn that off, and keep life, guard or
+  endurance from falling, or from falling below 1.
+- The player's guard may stop at a step: a hit that takes it from above the one to below the other leaves the other (slots 24 and 25).
+- The player's endurance is always 100. Nothing lowers it, so the player never staggers by it.
+
+*Measured* against the game's functions in an emulator, with random numbers: the formula (3,000), a whole hit on an enemy's numbers (4,000) and on the player's (1,500),
+all levels of all seven tables (693), all 1,196 enemies of the maps at random difficulties. No difference in any of them.
+
+**The player** (`CPlayerParam`). A weapon's number is a percentage of the player's own: attack = level's attack * weapon / 100 * (1 + words / 100)
+(0x140407ED0). Attack with magic starts from the same number, and takes the weapon's second percentage. The level's numbers are in `status_spec.bxon`: seven
+tables of 99 levels, 116 bytes each, the first one for whoever is played, the weapons in `weapon_spec.bxon` (38 of 380 bytes, four levels each, with what the
+smith wants for the next one), magic in `magic_spec_app.bxon`, how life and magic come back in 0x140544150.
+
+**An enemy** has 40 numbers. They come from the sheet `enemy_base` of the scripts' table of all maps (157 names), and the map's own sheet `enemy` replaces
+what it gives ([script_tables.md](script_tables.md); 0x140420050).
+
+| Column of `enemy` | What | From level 2 on |
+|---|---|---|
+| 0, 1 | the number by which scripts ask; the model | |
+| 3 | level | |
+| 18, 19 | how often it leaves something behind, and what (inferred) | |
+| 20 | life | * 1.2457 for every level above the first |
+| 21, 22 | endurance, guard | * (1 + 0.375 * level) |
+| 23, 24 | attack with magic (inferred), attack | * 1.2457 for every level above the first |
+| 25, 26 | against endurance, against guard | * (1 + 0.375 * level) |
+| 27, 28 | the two defences | * (1 + 0.375 * level) |
+
+What the map gives itself does not grow with the level.
+
+**The difficulty** (`snow::GameDifficult`, `game_difficult.bxon`): 112 bytes each for easy, normal and hard, and a fourth block that is multiplied on top
+in one case. 28 small functions from 0x14065F2D0 to 0x140660270 ask for one number each, 23 of them floats (measured).
+
+| Offset | What | Easy | Normal | Hard |
+|---|---|---|---|---|
+| 0x00 | the player's full life | 1.5 | 1 | 0.7 |
+| 0x04 | how fast magic comes back | 3 | 1 | 1 |
+| 0x08 | in slot 119 of the player, not read yet | 0.5 | 1 | 1.2 |
+| 0x0C, 0x10, 0x14 | enemies: life, attack, endurance | 1, 1, 1 | 1, 1, 1 | 3, 1, 3 |
+| 0x18, 0x1C, 0x20 | the same once flag 918 of the story is on (0x144374F90, 0x400000) | 1, 1, 1 | 1, 1, 1 | 15, 5, 15 |
+
+## 4. The enemies
+
+A model's name gives the kind of actor (289 names, a table that 0x140005AA0 fills), the kind its class (142 factories at 0x14110AC40). 81 of 84 tables of
+maps have enemies, 1,196 rows (measured); 470 of them are boxes to break. A row is a kind of enemy in a map; how many stand there the scripts say, by
+`enemy_group` too (55 tables, 1,176 rows).
+
+| Class | Rows | Maps | |
+|---|---|---|---|
+| `CActorSmallmanSword`, `Grapple`, `Archer` | 59, 34, 32 | 25, 15, 23 | small shades |
+| `CActorNormalmanSword`, `Archer` | 47, 22 | 18, 14 | shades as large as people |
+| `CActorMachomanLeader` | 45 | 23 | large shades |
+| `CActorPortal010` | 53 | 10 | machines that make others |
+| `CActorDemon` | 24 | 13 | robots |
+| `CActorAnimal` | 38 | 13 | animals |
+| `CActorBossBaseModel` | 37 | 19 | parts of the great bosses |
+
+**The first of the story**: prologue (`A_TOKYO_FIELD_01`): `MachomanLeader`, small shades with sword, bow and magic, `GiantCycrops`, `Priest`.
+A script asks for a row of `enemy_group`, which names rows of `enemy` and how many of each. The game's own reader (0x140423530), run in an emulator on the
+map's table, says that the first group is **three large shades** (`MML011`, level 25, 2,000 of life before the difficulty). The small shades begin with group 10,
+twenty at once. The plains in the north
+(`A_NORTH_FIELD_01`): the small shades and the leader, a boar, sheep. The first temple (`A_STONE_TEMPLE_01`): four more models of the small shade with the
+sword, and the leader. So **`CActorMachomanLeader` comes first**, then `CActorSmallmanSword`: with these two the first hours stand.
+
+Nearly all common enemies take a hit in the same function (0x14019A230), and share 75 KB of `CActorVehicle` and `CActorHuman`. The small shade has 67 KB of its
+own and with its family.
+
+## 5. The plan
+
+1. **Numbers** (built): the tables of weapons, levels, magic and difficulty, an enemy's 40 numbers, and the four functions of section 3, equal to the game's own.
+2. **Hits** (built): `DamageMan`, the shapes, whom a hit meets, once per blow, the times when nobody can be hit. How somebody is pushed back and reels belongs to
+   the states of 3 and 4: an enemy only writes down what has happened and sends itself an event (0x14019B5B0), and its state moves it; the player's blow moves the
+   player by three numbers of the action (length, time, angle; slot 409).
+3. **The player's blows**. The one-handed sword has 27 lists, which reach 218 lists by the names in their fields and 82 types of commands (measured); 56 of these types do nothing here
+   yet. Most are for the camera, sounds, effects and the weapon. Fighting needs 126, its neighbours 130 to 135 (`DamageHitStatus` is one of them) and
+   105, what may cut an action short; and the states Attack, Guard, JustGuard, Dodge, RoundDodge and Damage.
+4. **The large shade** (`CActorMachomanLeader`), which the story begins with, then the small one with the sword.
+5. **Magic**: `snow::ActionMagicBlackBullet` and the player's bullets, `BulletMan`.
+6. With 2 and 3: the blurs, the glitch and the loss of colour ([renderer.md](../renderer.md), section 9.9), which hits and little life ask for.
+
+Not settled: what slot 119 does with the difficulty (it says how much life the electric hits of some bosses take, numbers 257 and 258);
+hit stop, which is in none of the parts that were read so far; what `snow_enemy_spec.bxon` (104 KB) says beside the numbers above; how the enemies find each other
+and take turns; what a hit does with the flags above 0x200.

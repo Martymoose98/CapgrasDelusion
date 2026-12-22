@@ -1,19 +1,46 @@
 #pragma once
 
+#include <cstdint>
+#include <optional>
+
 #include "game/ActorActionBody.h"
 #include "game/LerpParameter.h"
 #include "game/PlayerNeckController.h"
 #include "game/PlayerInput.h"
+#include "game/ScriptAction.h"
 
 namespace snow
 {
 
+struct DamageSpec;
 struct PlayerSeed;
+
+/** @brief Retail's bits for what the player may not do. The names are ours. */
+enum Forbidden : uint32_t
+{
+    Forbidden_Move = 0x1,
+    Forbidden_Jump = 0x2,
+    Forbidden_Attack = 0x4, // nobody asks for these three yet
+    Forbidden_Guard = 0x20,
+    Forbidden_Dodge = 0x40,
+    Forbidden_Run = 0x2000,
+    Forbidden_Dash = 0x4000,
+    Forbidden_SecondJump = 0x8000,
+};
+
+/** @brief What happens before a reserved ActorPlayable::ResetStatus. Retail's numbers, +0x6BA48. */
+enum class StatusReserve : int32_t
+{
+    None = 0,
+    GoesOn = 1,
+    NoWayInAir = 2, // in the air it falls straight down
+    NoWay = 3,
+};
 
 /**
  * @brief The actor that is played: Nier at any age, or Kaine. Class name from RTTI (vtable 0x140C92E68, 507 functions). Built so far: it
- * stands, walks, runs, dashes, jumps and falls, by the stick and one button, carries a weapon and looks about. Not built: feet that find
- * the ground.
+ * stands, walks, runs, dashes, jumps and falls, by the stick and one button, carries a weapon and looks about, does what scripts say, and
+ * goes under in deep water. Not built: feet that find the ground.
  */
 class ActorPlayable final : public ActorActionBody
 {
@@ -26,6 +53,15 @@ public:
 
     /** @brief 501: the devices as this frame sees them. 0x1406C9750 and 0x1406BCB40 (read), but for what scripts and menus hold back. */
     void SetInput(const PlayerInput& Input) noexcept { m_Input = Input; }
+
+    /** @brief 370: how it takes hits. 0x140673FF0 (read). The row has to stay. */
+    void SetDamageSpec(const DamageSpec& Spec) noexcept { m_pDamageSpec = &Spec; }
+
+    /** @brief 70: enemies and what can be broken, and one more that is not known. 0x1400F88D0 (read). */
+    uint32_t GetTargets(void) const noexcept override { return Kind_Unknown001 | Kind_Enemy | Kind_Unknown800; }
+
+    /** @brief 82 to 84: a ball at each of some bones, out of a table that is not built: 0x1406BBAE0. So it is one round the waist. */
+    float GetHitBallRadius(int32_t /*Ball*/) const noexcept override { return GetRadius(); }
 
     /** @brief The places on it for weapons and more: those of its clothes, which go first, and the others. Part of 0x1406CCE20 (read). */
     void SetParts(const PlayerParts* pOfClothes, const PlayerParts* pCommon) noexcept;
@@ -49,7 +85,18 @@ public:
     void SetMayDraw(bool Value) noexcept { m_bMayDraw = Value; }
     bool MayDraw(void) const noexcept override { return m_bMayDraw; }
 
-    /** @brief 492: the strap at its back swings as the kind of the weapon wants it. 0x1406C2AC0 and 0x140623FB0 (read). */
+    /**
+     * @brief Whether the player is at ease, as in a village: _SetPlayerRelaxMode, 0x140700350 (read). +0x6B761. The book goes by it; how
+     * the player stands and walks among people does not yet.
+     */
+    void SetRelaxed(bool Value) noexcept { m_bIsRelaxed = Value; }
+    bool IsRelaxed(void) const noexcept { return m_bIsRelaxed; }
+
+    /** @brief From where the map is seen, and what the player may do there: a script says so. +0x6B775. Only the book asks for it yet. */
+    void SetShootingMode(uint8_t Value) noexcept { m_ShootingMode = Value; }
+    uint8_t GetShootingMode(void) const noexcept { return m_ShootingMode; }
+
+    /** @brief 492: the strap at its back and its numbers go by the weapon now. 0x1406C2AC0 and 0x140623FB0 (read). */
     void OnWeaponChange(void);
 
     player_neck_controller* GetNeck(void) noexcept override { return &m_Neck; }
@@ -60,13 +107,74 @@ public:
     uint8_t GetWeaponInHand(void) const noexcept override;
     uint8_t GetWeaponKind(void) const noexcept override;
 
+    /** @brief 320: what the action before has asked of the book goes back, too. */
+    void OnActionStart(const char* Name) noexcept override;
+
     void PrepareExecute(float Seconds) override;
 
     /** @brief 159: 0x1406C6F20 (read in parts). */
     void LastUpdate(float Seconds) override;
 
-    bool IsJumpPressed(void) const noexcept override { return m_Input.m_bJumpPressed; }
+    bool IsJumpPressed(void) const noexcept override { return m_Hands.m_bJumpPressed; }
     uint8_t GetPlayerNumber(void) const noexcept override { return m_PlayerNumber; }
+
+    // For scripts, talks and scenes.
+
+    /**
+     * @brief A script takes over and makes it do something; what it does last goes on until EndScriptMode. Asked for while it still looks
+     * round, the next action waits until it has. 0x1406CC460 (read).
+     */
+    void DoForScript(ScriptAction Action);
+
+    /** @brief The hands count again. _EndUniqueActorScriptMode, 0x1406E8BC0 (read at its command). */
+    void EndScriptMode(void) noexcept;
+
+    bool IsLedByScript(void) const noexcept { return m_ScriptAction.m_Kind != ScriptAction::Kind::None; }
+
+    /** @brief For the next DoForScript, and only for that one: +0x6B910, +0x6B914 and +0x6B918. */
+    void SetNextScriptSpeedMode(int32_t Mode) noexcept { m_NextSpeedMode = Mode; }
+    void SetNextScriptArrival(ScriptAction::Arrival Arrival) noexcept { m_NextArrival = Arrival; }
+    void SetNextScriptIgnored(float MetresOrDegrees) noexcept { m_NextIgnored = MetresOrDegrees; }
+
+    /**
+     * @brief Nothing of what it was doing goes on: it stands on the ground, for itself again. _SetPlayerDefaultStatus: slot 6, 0x1406CB320
+     * (read), but for the parts of it that belong to fighting.
+     */
+    void ResetStatus(void);
+
+    /**
+     * @brief The same as soon as it stands there anyway; until then it is not allowed anything. What a script has made it do meanwhile goes
+     * on. 0x1406CA8A0 and 0x1406C7920 (read).
+     */
+    void ReserveStatus(StatusReserve What) noexcept { m_Reserved = What; }
+    bool IsStatusReserved(void) const noexcept { return m_Reserved != StatusReserve::None; }
+
+    /** @brief Whether the devices count for the player: not while a script leads it or the game is paused. 0x1406BCB40 (read). */
+    bool AreHandsFree(void) const noexcept;
+
+    /** @brief What it may not do, a bit each of Forbidden: in this frame, or until a script allows it again (+0x6B754, +0x6B75C). */
+    void Forbid(uint32_t Actions) noexcept { m_ForbiddenNow |= Actions; }
+    void SetForbiddenByScript(uint32_t Actions, bool IsForbidden) noexcept;
+    bool IsForbidden(uint32_t Actions) const noexcept { return (m_ForbiddenNow & Actions) != 0; }
+
+    /** @brief _SetPlayerForceNoMove, 0x1406FF6B0: it stays where it is, whatever it does. +0x5FE1A; that its way is dropped is inferred. */
+    void SetForcedToStay(bool Value) noexcept { m_bIsForcedToStay = Value; }
+
+    // For StateActionEvent.
+    ScriptAction& GetScriptAction(void) noexcept { return m_ScriptAction; }
+    bool TakeNextScriptAction(void);
+    void FinishScriptAction(void);
+
+    std::optional<int32_t> GetScriptSpeedMode(void) const noexcept override;
+
+    // 380 to 385: 0x1406B6060, 0x1406B60A0, 0x1406B6040, 0x1406B5FF0 and 0x1406B5FA0 (read), but for riding.
+    bool CanMove(void) const noexcept override { return !IsForbidden(Forbidden_Move); }
+    bool CanRun(void) const noexcept override { return !IsForbidden(Forbidden_Run); }
+    bool CanDash(void) const noexcept override { return !IsForbidden(Forbidden_Dash) && ActorActionBody::CanDash(); }
+    bool CanJump(void) const noexcept override { return !IsForbidden(Forbidden_Jump) && ActorActionBody::CanJump(); }
+    bool CanJumpAgain(void) const noexcept override;
+
+    void UpdateModel(float Seconds) override;
 
     // 391 to 399, for hands that carry nothing: 0x1406BA1A0, 0x1406BA780, 0x1406B9F80, 0x1406B9320, 0x1406BA3A0, 0x1406B99C0, 0x1406B9500,
     // 0x1406B9710 and 0x1406B9CB0 (read).
@@ -81,6 +189,19 @@ public:
     std::string GetLandAction(MoveKind From, int32_t Side, bool GoesOn) const override;
 
 protected:
+    /** @brief 171: 0x1406C7B90 (read in parts): the numbers, and the time without hits. */
+    bool TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball) override;
+    void OnDeath(void) override;
+
+    bool ExecuteThird(float Seconds) override;
+
+    /** @brief 59: 0x1406BB580, metres. */
+    float GetDeadlyFall(void) const noexcept override;
+
+    /** @brief 176 and 178: 0x1406CB040 and 0x1406CB0E0 with 0x1406CB9D0 (read). */
+    void OnDeadlyFall(void) override;
+    void OnDeadlyGround(const CollisionHit& Ground) override;
+
     /** @brief 156: 0x1406C96D0 (read in parts). */
     bool ExecuteSecond(float Seconds) override;
 
@@ -95,9 +216,23 @@ private:
 
     /** @brief How the names of actions begin: of those that dash, and of those in the air. */
     std::string GetDash(void) const;
+
+    void UpdateReserved(void);
     std::string GetStart(MoveKind From) const;
 
-    PlayerInput m_Input;                                                // +0x15CE8 and on
+    PlayerInput m_Input;                         // +0x15CE8 and on
+    PlayerInput m_Hands;                         // of these what counts in this frame
+    ScriptAction m_ScriptAction;                 // +0x6B784
+    std::optional<ScriptAction> m_WaitingAction; // +0x6B840
+    StatusReserve m_Reserved = StatusReserve::None; // +0x6BA48
+    int32_t m_NextSpeedMode = 0;                 // +0x6B910
+    ScriptAction::Arrival m_NextArrival = ScriptAction::Arrival::OnTheSpot;
+    float m_NextIgnored = -1.0f;
+    uint32_t m_ForbiddenNow = 0;      // +0x6B754
+    uint32_t m_ForbiddenByScript = 0; // +0x6B75C
+    float m_NoJumpSeconds = 0.0f;     // +0x6B954
+    bool m_bIsForcedToStay = false;   // +0x5FE1A
+
     uint8_t m_PlayerNumber = 0;                                         // PlayerSeed::m_Number
     const PlayerParts* m_pPartsOfClothes = nullptr;                     // +0x64020
     const PlayerParts* m_pParts = nullptr;                              // +0x64018
@@ -105,10 +240,13 @@ private:
     bool m_bShowsWeapon = true;                                         // +0x6BA52
     bool m_bMayDraw = true;                                             // +0x6BBF2, the other way round
     bool m_bProhibitsNeck = false;                                      // +0x6BA58
+    bool m_bIsRelaxed = false;                                          // +0x6B761
+    uint8_t m_ShootingMode = 0;                                         // +0x6B775
     int32_t m_HeadBone = tp::mot::Cjf::kNoBone;                         // +0x62C48
     tp::K_MATH::CMatrix m_WeaponFrom;                                   // +0x6BA70
     lerp_parameter<float> m_WeaponWay = { 0.0f, 0.1f, 0.001f, 0.001f }; // +0x6BAB0, set up in 0x1406CB170
     player_neck_controller m_Neck;                                      // +0x6C5D8
+    const DamageSpec* m_pDamageSpec = nullptr;                          // +0x62D80
 };
 
 } // namespace snow

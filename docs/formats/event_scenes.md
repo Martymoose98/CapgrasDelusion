@@ -172,6 +172,9 @@ The last picture of the scene stays for three frames, then the scene is let go o
 scene that could not be loaded is over at once: the function is called with a 0 (0x140429440, read). Whoever is played is hidden while a scene
 runs (0x14039C2E0, read).
 
+No other camera is taken as long as the scene's own has not come to its end (0x140343330, read). So after a scene that was skipped it stays,
+until the script's function takes another one.
+
 An actor's motions for the scene are added to its own, `<model>` and then `<model>_f` (0x140378370, 0x140151D40, read), so a line finds a
 motion by its name in either.
 

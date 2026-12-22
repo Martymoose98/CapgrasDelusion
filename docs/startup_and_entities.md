@@ -298,6 +298,29 @@ result does not lead through a wall; if it does, there is no way at all.
 25 cm on the way down a slope, both for a frame of a sixtieth. Whoever hangs just over a floor for five seconds is put on it, and whoever
 falls for seven without getting anywhere goes back to the last one.
 
+**Others in the way** (0x140671680, 0x14014E240, 0x140148EF0; `src/game/ActorCrowd.h`): to each other actors are spheres with a weight, 70 for
+the player, 200 for a person, 10 to 500 for the rest. Whoever would end inside a heavier one is moved out of it over the ground, and pushes
+the lighter ones aside, with those that they run into. If one of them cannot give way the player stops where the two touch; somebody ahead
+is slid along once, and a second one ends the way.
+
+**Water and sand** (0x14066BE20, its end): a trigger with a number under the player, or closer than half a step, ends in
+`StateActionDrawn`: the action `drawn_water` or `drawn_sand`, and the script's own `PlayerDrawnCallback` with the number, which decides what
+follows. A fall counts as deadly after 180 m.
+
+**What scripts make the player do** (`StateActionEvent`; `src/game/ScriptAction.h`). A script takes the player over with
+`_StartUniqueActorScriptMode`; from then on the hands count for nothing, and one action follows the other: stand, turn to an angle or to a
+place, walk or run somewhere, play a motion so and so often. Each tells a function of the script when it is done.
+
+- Seeking holds the stick towards the goal and lets it go when the way that is left is the way it takes to stop. The last ten centimetres
+  are slid in a tenth of a second. After 20 seconds the player is put there, whatever was in the way.
+- Turning plays `stay_rotate_l` or `_r`, from 135 degrees on `stay_turn_l` or `_r`, and scales the turn of the motion to what is needed;
+  less than 6 degrees go evenly in a quarter of a second. What the script asks for meanwhile waits, and without anything new the player is
+  free after it.
+- `_SetPlayerDefaultStatus` ends whatever the player is doing. Its reserved form waits until they stand anyway, forbids everything until
+  then, and sends message 215.
+- A script can forbid running, jumping, dodging, guarding and attacking one by one (+0x6B75C). `_PlayerMoveEnable` and `_PlayerMoveDisable`
+  do the opposite of what they are called; the scripts only use the second, which then does nothing.
+
 **The camera** (`CSnowCamera`, 80 KB of code) follows in this order (0x14064B110 and what it calls; in C++ `src/game/CSnowCamera.h`):
 
 1. A stage of `game_camera_param.bxon` is chosen (0x140655440): a base, and over it twelve sets of four, for standing, walking, running and
@@ -319,11 +342,19 @@ falls for seven without getting anywhere goes back to the last one.
 goes along an arcus tangent in a given time and hands over to the first one near the end. The distance, the field of view and the point are
 stacks of such values, the lower ones for the scene and the scripts, the upper ones for what the player does.
 
+**Which camera** (`src/game/LevelCameras.h`, `CCamera.h`). Every map has a table of camera rows ([level_cameras.md](formats/level_cameras.md)).
+`_ChangeCameraStatus` takes one: it sets distance, view and height of the camera behind the player and how far the hands may turn it, or
+puts a `CFixPositionCamera` somewhere, which looks along a direction or at the player. `_ChangeCamera` changes between the two. The way from
+one camera to the next (0x140343D80) goes by what both look at, their angles and their distances; the other kind goes from where the picture
+was, evenly in place, yaw and pitch.
+
 *Measured*: 2,100 single steps of the player (speed, turn, rise, walls, floor, lean) with random states on three levels, in the game's own
 code in an emulator and here: no difference beyond the last digit. And both cameras, retail's in an emulator and the one here, behind the
 same player on the same levels: 3,000 frames of standing, walking, turning by stick and by mouse agree to a hundredth of a millimetre, near
-walls to a fifth of one. Not built: locking on to an enemy and making room for a group of them, the cameras of the scripts
-(`_ChangeCamera`), and passing from one camera to another.
+walls to a fifth of one; with rows of a map in between, too, but for a pitch limit that follows another one, which retail heeds a frame
+later. 800 random groups of up to 20 actors round the player push each other as in the game's code, to the last bit, and the two ways between
+cameras agree in 60 random cases. Not built: locking on to an enemy and making room for a group of them, the rails, and the cameras that look
+at an enemy.
 
 ### 4.4 What differs, in one table
 

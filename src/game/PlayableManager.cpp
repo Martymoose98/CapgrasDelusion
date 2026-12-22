@@ -7,6 +7,7 @@
 
 #include "capgras/Log.h"
 #include "game/AssetManager.h"
+#include "game/CPlayerParam.h"
 #include "game/WeaponMan.h"
 #include "libtp/fnd/Hash.h"
 #include "libtp/fwk/ResActionCommand.h"
@@ -18,7 +19,10 @@ namespace snow
 static constexpr const char* kParamPack = "param/xon/player_param"; // 0x1412FDFF0
 static constexpr const char* kSeedFile = "player_seed_app.bxon";    // 0x1412FE000
 static constexpr const char* kSpecFile = "player_spec_app.bxon";
+static constexpr const char* kBookFile = "book_spec_app.bxon";
+static constexpr const char* kStatusFile = "status_spec.bxon";
 static constexpr const char* kActionFolder = "param/action/";
+static constexpr const char* kModelFolder = "snow/chara/";
 
 PlayableManager& PlayableManager::GetInstance(void)
 {
@@ -81,14 +85,41 @@ const PlayerSeed* PlayableManager::FindSeed(const char* Name) const noexcept
     return pPackage != nullptr ? FindRow(pPackage->m_Seeds.Get(), pPackage->m_Count, Name, Bytes) : nullptr;
 }
 
+const PlayerSetup* PlayableManager::FindSetup(const PlayerSeed& Seed, const PlayerSpecPackage*& pPackage,
+                                               capgras::ByteRange& Bytes) const noexcept
+{
+    pPackage = FindPayload<PlayerSpecPackage>(kSpecFile, Bytes);
+
+    return pPackage != nullptr ? FindRow(pPackage->m_Setups.Get(), pPackage->m_SetupCount, Seed.m_Setup.Get(), Bytes) : nullptr;
+}
+
 const RunnerSpec* PlayableManager::FindRunnerSpec(const PlayerSeed& Seed) const noexcept
 {
     capgras::ByteRange Bytes(nullptr, 0);
-    const auto* const pPackage = FindPayload<PlayerSpecPackage>(kSpecFile, Bytes);
-    const PlayerSetup* const pSetup =
-        pPackage != nullptr ? FindRow(pPackage->m_Setups.Get(), pPackage->m_SetupCount, Seed.m_Setup.Get(), Bytes) : nullptr;
+    const PlayerSpecPackage* pPackage = nullptr;
+    const PlayerSetup* const pSetup = FindSetup(Seed, pPackage, Bytes);
 
     return pSetup != nullptr ? FindRow(pPackage->m_Runners.Get(), pPackage->m_RunnerCount, pSetup->m_Runner.Get(), Bytes) : nullptr;
+}
+
+const DamageSpec* PlayableManager::FindDamageSpec(const PlayerSeed& Seed) const noexcept
+{
+    capgras::ByteRange Bytes(nullptr, 0);
+    const PlayerSpecPackage* pPackage = nullptr;
+    const PlayerSetup* const pSetup = FindSetup(Seed, pPackage, Bytes);
+
+    return pSetup != nullptr ? FindRow(pPackage->m_Damages.Get(), pPackage->m_DamageCount, pSetup->m_Damage.Get(), Bytes) : nullptr;
+}
+
+const StatusSpec* PlayableManager::FindStatusSpec(const PlayerSeed& Seed) const noexcept
+{
+    static constexpr uint8_t kWithOwnSpec = 4;
+
+    capgras::ByteRange Bytes(nullptr, 0);
+    const auto* const pPackage = FindPayload<StatusSpecPackage>(kStatusFile, Bytes);
+    const StatusSpec* const pSpec = pPackage != nullptr ? &pPackage->m_Specs[Seed.m_Number == kWithOwnSpec ? 1 : 0] : nullptr;
+
+    return pSpec != nullptr && Bytes.ContainsArray(pSpec->m_Levels.Get(), pSpec->m_Count) ? pSpec : nullptr;
 }
 
 /** @brief The model for the clothes; those that a player does not have look like the first. */
@@ -115,7 +146,8 @@ std::array<const PlayerParts*, 2> PlayableManager::FindParts(const PlayerSeed& S
     {
         const PlayerParts* const pFound = FindRow(pPackage->m_Parts.Get(), pPackage->m_PartsCount, Name, Bytes);
 
-        return pFound != nullptr && pFound->m_Count > 0 && Bytes.ContainsArray(pFound->m_Parts.Get(), static_cast<uint32_t>(pFound->m_Count))
+        return pFound != nullptr && pFound->m_Count > 0 &&
+                       Bytes.ContainsArray(pFound->m_Parts.Get(), static_cast<uint32_t>(pFound->m_Count))
                    ? pFound
                    : nullptr;
     };
@@ -147,9 +179,15 @@ bool PlayableManager::LoadPlayer(void)
         return false;
     }
 
-    std::string Name = std::string("snow/chara/") + GetModelName(*pSeed, m_Clothes);
+    std::string Name = std::string(kModelFolder) + GetModelName(*pSeed, m_Clothes);
     std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
     m_Model = AssetManager::GetInstance().Load(AssetManager::Owner::Always, Name.c_str());
+
+    const char* const pBook = pSeed->m_Book.Get();
+    m_BookModel = pBook != nullptr && *pBook != '\0'
+                      ? AssetManager::GetInstance().Load(AssetManager::Owner::Always, (std::string(kModelFolder) + pBook).c_str())
+                      : tp::fnd::SharedHandle<tp::res::ResourcePack>();
+
     m_Actions.clear();
 
     for (const tp::fnd::RelPtr<char>& File : std::span(pSeed->m_ActionFiles.Get(), pSeed->m_ActionCount))
@@ -163,7 +201,7 @@ bool PlayableManager::LoadPlayer(void)
 
 bool PlayableManager::IsLoading(void) const noexcept
 {
-    return (m_Model && m_Model->IsLoading()) ||
+    return (m_Model && m_Model->IsLoading()) || (m_BookModel && m_BookModel->IsLoading()) ||
            std::any_of(m_Actions.begin(), m_Actions.end(), [](const auto& Pack) { return Pack && Pack->IsLoading(); });
 }
 
@@ -182,6 +220,26 @@ static void AddActions(ActorPlayable& Player, const tp::fnd::SharedHandle<tp::re
             Player.AddActions(*pActions);
         }
     }
+}
+
+/**
+ * @brief Deliberate difference from retail: there the player goes on from map to map and gets the numbers once, which fills life and magic
+ * up (0x140407A70). Ours is a new actor in each map, and keeps what it had.
+ */
+static void GiveNumbers(ActorPlayable& Player, const StatusSpec* pSpec) noexcept
+{
+    CPlayerParam& Numbers = CPlayerParam::Get(0);
+
+    if (Numbers.GetSpec() != pSpec)
+    {
+        Numbers.SetSpec(pSpec);
+    }
+    else
+    {
+        Numbers.SetLevel(Numbers.GetLevel(), false, false);
+    }
+
+    Player.SetParameters(&Numbers);
 }
 
 bool PlayableManager::CreatePlayer(void)
@@ -203,6 +261,13 @@ bool PlayableManager::CreatePlayer(void)
         capgras::Log("no numbers say how %s moves", m_Name.c_str());
     }
 
+    if (const DamageSpec* const pSpec = FindDamageSpec(*pSeed))
+    {
+        Made->SetDamageSpec(*pSpec);
+    }
+
+    GiveNumbers(*Made, FindStatusSpec(*pSeed));
+
     for (const auto& Pack : m_Actions)
     {
         AddActions(*Made, Pack);
@@ -211,10 +276,52 @@ bool PlayableManager::CreatePlayer(void)
     const auto [pOfClothes, pCommon] = FindParts(*pSeed);
     Made->SetParts(pOfClothes, pCommon);
     Made->SetSeed(*pSeed);
+
+    const CPlayerParam& Numbers = CPlayerParam::Get(0);
+    capgras::Log("the player: level %d, life %d of %d, attack %d, %d against a guard, %d against endurance", Numbers.GetLevel() + 1,
+                 Numbers.GetLife(), Numbers.GetMaxLife(), Numbers.GetAttack(), Numbers.GetGuardAttack(), Numbers.GetEnduranceAttack());
+
     Made->SetDashesByItself(m_bDashesByItself);
     m_Player = std::move(Made);
+    CreateBook();
 
     return true;
+}
+
+void PlayableManager::CreateBook(void)
+{
+    capgras::ByteRange Bytes(nullptr, 0);
+    const auto* const pSpec = FindPayload<WhiteBookSpecPackage>(kBookFile, Bytes);
+    auto Made = std::make_unique<ActorWhiteBook>();
+    m_Book.reset();
+
+    if (!m_BookModel || !Made->SetModel(m_BookModel))
+    {
+        return;
+    }
+
+    if (pSpec != nullptr && Bytes.ContainsArray(pSpec->m_Sets.Get(), pSpec->m_SetCount) &&
+        Bytes.ContainsArray(pSpec->m_IdleMotions.Get(), pSpec->m_IdleCount))
+    {
+        Made->SetSpec(pSpec);
+    }
+
+    Made->OnModelSet();
+    m_Book = std::move(Made);
+}
+
+void PlayableManager::RemovePlayer(void) noexcept
+{
+    m_Player.reset();
+    m_Book.reset();
+}
+
+void PlayableManager::Begin(void)
+{
+    if (m_Player && m_Book)
+    {
+        m_Book->Follow(*m_Player);
+    }
 }
 
 void PlayableManager::SetDashesByItself(bool Value) noexcept
@@ -244,6 +351,14 @@ void PlayableManager::Update(float Seconds)
         WeaponMan::GetInstance().PrepareExecute(Seconds);
         WeaponMan::GetInstance().Execute(Seconds);
     }
+
+    if (m_Player && m_Book)
+    {
+        m_Book->SetMayIdle(m_Player->IsRelaxed());
+        m_Book->SetShootingMode(m_Player->GetShootingMode());
+        m_Book->PrepareExecute(Seconds);
+        m_Book->Execute(Seconds);
+    }
 }
 
 void PlayableManager::UpdateModel(float Seconds)
@@ -257,6 +372,12 @@ void PlayableManager::UpdateModel(float Seconds)
         WeaponMan::GetInstance().Place(m_Player->GetWeaponPlace(), m_Player->IsShown() && m_Player->IsWeaponShown());
         WeaponMan::GetInstance().UpdateModel(Seconds);
     }
+
+    if (m_Player && m_Book)
+    {
+        m_Book->UpdateModel(Seconds);
+        m_Book->LastUpdate(Seconds);
+    }
 }
 
 void PlayableManager::Draw(void)
@@ -266,13 +387,19 @@ void PlayableManager::Draw(void)
         m_Player->Draw();
         WeaponMan::GetInstance().Draw();
     }
+
+    if (m_Book && m_Book->IsShown())
+    {
+        m_Book->Draw();
+    }
 }
 
 void PlayableManager::Finalize(void) noexcept
 {
-    m_Player.reset();
+    RemovePlayer();
     m_Actions.clear();
     m_Model.Reset();
+    m_BookModel.Reset();
     m_Files.Reset();
 }
 

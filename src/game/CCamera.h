@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "game/LerpParameter.h"
 #include "libtp/math/KMath.h"
 
 /** @brief What a camera of the Cavia side ends up with, for the renderer. */
@@ -50,20 +51,37 @@ public:
     const tp::K_MATH::CMatrix& GetMatrix(void) const noexcept { return m_Matrix; }
     float GetFieldOfView(void) const noexcept { return m_FieldOfView; }
 
-protected:
+    // 15 to 18: what the way from one camera to the next goes by. Without a target of its own it is what lies a metre ahead.
+    virtual tp::K_MATH::CVector GetTarget(void) const noexcept;
+    virtual float GetYaw(void) const noexcept { return GetYawOf(m_Matrix.GetColumn(tp::K_MATH::kForwardColumn)); }
+    virtual float GetPitch(void) const noexcept { return GetPitchOf(m_Matrix.GetColumn(tp::K_MATH::kForwardColumn)); }
+    virtual float GetDistance(void) const noexcept;
+
+    /** @brief The angles of a direction: 0x1406DBD30 and 0x1406DB8C0 (read at their callers); looking down is positive. */
+    static float GetYawOf(const tp::K_MATH::CVector& Direction) noexcept;
+    static float GetPitchOf(const tp::K_MATH::CVector& Direction) noexcept;
+
     /**
      * @brief Looks at a point from a distance. 0x1403405F0 (read): turned by the yaw about y, then by the pitch about its own x, then by
      * the roll about its own z, and moved back from the point along its third column.
      */
     static tp::K_MATH::CMatrix MakeOrbit(const tp::K_MATH::CVector& Point, float Yaw, float Pitch, float Roll, float Distance) noexcept;
 
+protected:
     tp::K_MATH::CMatrix m_Matrix; // +0x10
     float m_FieldOfView = 0.0f;   // +0xA0, vertical, in radians
 };
 
+/** @brief How the picture goes from one camera to the next. +0x120 of the manager. */
+enum class CameraBlend : int32_t
+{
+    ByTarget = 0,   // what they look at, their angles and distances, while both move
+    FromPicture = 2, // from where the picture was, which stays there; for the same camera, too
+};
+
 /**
  * @brief The cameras and which of them is shown. The object is at 0x1432E7A00 and has no type information, so the name is ours. Retail
- * can also blend from one camera to the next, shake, and split the picture; that is not built.
+ * can also shake and split the picture; that is not built.
  */
 class CameraManager
 {
@@ -74,9 +92,19 @@ public:
     void Add(CCamera& Camera);
     void Remove(CCamera& Camera) noexcept;
 
-    /** @brief Changes to a camera at once. 0x140343330 without its blend (read). */
-    void SetActive(CCamera& Camera);
+    /**
+     * @brief Changes to a camera, at once or within some seconds. 0x140343330 (read), but for the moments in which the pause forbids it. A
+     * scene keeps its camera until that is at its end; the script of a scene that was skipped takes it back itself.
+     */
+    void SetActive(CCamera& Camera, float Seconds = 0.0f, CameraBlend Blend = CameraBlend::ByTarget);
+    void SetActive(CCamera& Camera, const LerpOption& Option, CameraBlend Blend);
     bool IsActive(const CCamera& Camera) const noexcept { return m_pActive == &Camera; }
+
+    /** @brief The camera that was shown before, or null. */
+    const CCamera* GetBefore(void) const noexcept { return m_pBefore; }
+
+    /** @brief How such a way goes: slowly at both ends. In 0x140343330 and 0x140343650 (read). */
+    static LerpOption MakeOption(float Seconds) noexcept;
 
     /** @brief A scene has its own near plane, cut by cut (+0x2C8 and +0x2CC, 0x14039C2E0, read). */
     void SetClipPlanes(float Near, float Far) noexcept { m_ClipPlanes = { Near, Far }; }
@@ -92,15 +120,26 @@ public:
 
     const CameraState& GetState(void) const noexcept { return m_State; }
 
-    /** @brief The matrix of the active camera as it was last worked out. 0x140345D10 (read), but for its blend. */
-    tp::K_MATH::CMatrix GetMatrix(void) const noexcept { return m_pActive != nullptr ? m_pActive->GetMatrix() : tp::K_MATH::CMatrix(); }
+    /** @brief The matrix of the picture, also between two cameras. 0x140345D10 (read). */
+    const tp::K_MATH::CMatrix& GetMatrix(void) const noexcept { return m_Matrix; }
 
 private:
+    /** @brief The matrix and the view between two cameras. 0x140343D80 (measured in retail's code for both kinds). */
+    void Blend(float Seconds) noexcept;
+
     static constexpr float kNear = 0.05f; // 0x140345EE0; the record "TITLE" of the environment has the same two
     static constexpr float kFar = 2500.0f;
 
     std::vector<CCamera*> m_Cameras; // +0x130
     CCamera* m_pActive = nullptr;    // +0x00, an index there
+    CCamera* m_pBefore = nullptr;    // +0x04
+
+    CameraBlend m_Blend = CameraBlend::ByTarget;                   // +0x120
+    lerp_parameter<float> m_Weight = { 1.0f, 0.1f, 1e-3f, 1e-3f }; // +0x80, 1 when the active camera is all there is
+    tp::K_MATH::CMatrix m_From;                                    // +0x10, the picture when the change began
+    float m_ViewFrom = 0.0f;                                       // +0x50
+    tp::K_MATH::CMatrix m_Matrix;                                  // +0x240
+    float m_View = 0.0f;                                           // +0x2C0
     std::optional<std::pair<float, float>> m_ClipPlanes;
     CameraState m_State;
 };

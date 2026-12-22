@@ -216,7 +216,7 @@ public:
     void SetUp(size_t Index, Kind What, const T& Value, bool IsOn = false) noexcept
     {
         static constexpr float kRate = 0.1f;
-        static constexpr float kLeast = 0.001f;
+        static constexpr float kLeast = std::is_same_v<T, float> ? 0.001f : 0.0f; // a place comes to its goal without one
         static constexpr float kEpsilon = 0.001f;
 
         m_Layers[Index] = { Value, IsOn, false, What, { Value, kRate, kLeast, kEpsilon } };

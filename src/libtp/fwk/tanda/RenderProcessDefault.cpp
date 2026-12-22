@@ -188,6 +188,10 @@ void RenderProcessDefault::Add(const tp::tanda::CompositionNode& Root)
         {
             Add(*Inner);
         }
+        else if (const auto* Part = dynamic_cast<const tp::tanda::SpriteShapeNode*>(Child->get()))
+        {
+            AddSpriteShape(*Part);
+        }
         else if (const auto* Picture = dynamic_cast<const tp::tanda::SpriteNode*>(Child->get()))
         {
             AddSprite(*Picture);
@@ -236,6 +240,50 @@ void RenderProcessDefault::AddSprite(const tp::tanda::SpriteNode& Node)
     Add(Picture);
 }
 
+/** @brief A picture cut out along its corners: a fan of triangles from the first one, two to a quad. Ours; retail's was not read. */
+void RenderProcessDefault::AddSpriteShape(const tp::tanda::SpriteShapeNode& Node)
+{
+    static constexpr size_t kFewestCorners = 3;
+
+    const std::vector<Vector2> Corners = Node.GetCorners();
+    const Vector2 Size = Node.GetSize();
+
+    if (Node.GetSprite() == nullptr || Node.GetTexture() == nullptr || !Node.GetTexture()->GetTextureView() ||
+        Corners.size() < kFewestCorners || Size.m_X <= 0.0f || Size.m_Y <= 0.0f)
+    {
+        return;
+    }
+
+    const tp::tanda::Sprite& Source = *Node.GetSprite();
+
+    for (size_t First = 1; First + 1 < Corners.size(); First += 2)
+    {
+        // The third corner twice, where only one triangle is left. The second and the third are common to both triangles of a quad.
+        const size_t Last = std::min(First + 2, Corners.size() - 1);
+        const size_t Around[kCornersPerQuad] = { First, 0, First + 1, Last };
+
+        Quad Picture = {};
+        Picture.m_pTexture = &Node.GetTexture()->GetTextureView();
+        Picture.m_BlendMode = Node.GetLayer()->m_BlendMode;
+
+        for (uint32_t Index = 0; Index < kCornersPerQuad; ++Index)
+        {
+            const Vector2& Corner = Corners[Around[Index]];
+            const Vector2 Position = Node.GetWorld().Apply(Corner);
+
+            Vertex& New = Picture.m_Corners[Index];
+            New.m_Position[0] = Position.m_X;
+            New.m_Position[1] = Position.m_Y;
+            New.m_TexCoord[0] = Source.m_Left + (Source.m_Right - Source.m_Left) * Corner.m_X / Size.m_X;
+            New.m_TexCoord[1] = Source.m_Top + (Source.m_Bottom - Source.m_Top) * Corner.m_Y / Size.m_Y;
+            std::fill_n(New.m_Color, 3, 1.0f);
+            New.m_Color[3] = Node.GetOpacity();
+        }
+
+        Add(Picture);
+    }
+}
+
 /** @brief In place of 0x14005F860, which cuts any outline into triangles: a white texture in the shape's colour. */
 void RenderProcessDefault::AddShape(const tp::tanda::ShapeNode& Node)
 {
@@ -275,6 +323,7 @@ void RenderProcessDefault::AddShape(const tp::tanda::ShapeNode& Node)
 void RenderProcessDefault::AddText(const tp::tanda::TextNode& Node)
 {
     const auto& Source = Node.GetLayer()->GetSource<tp::tanda::TextSource>();
+    const std::array<float, 3> Color = Node.GetColor();
 
     for (const tp::tanda::Letter& Part : Node.GetLetters())
     {
@@ -301,7 +350,7 @@ void RenderProcessDefault::AddText(const tp::tanda::TextNode& Node)
             Corner.m_Position[1] = Position.m_Y;
             Corner.m_TexCoord[0] = IsRight ? Glyph.m_Right : Glyph.m_Left;
             Corner.m_TexCoord[1] = IsBottom ? Glyph.m_Bottom : Glyph.m_Top;
-            std::copy(std::begin(Source.m_Color), std::end(Source.m_Color), Corner.m_Color);
+            std::copy(Color.begin(), Color.end(), Corner.m_Color);
             Corner.m_Color[3] = Node.GetOpacity();
             std::copy(std::begin(Source.m_OutlineColor), std::end(Source.m_OutlineColor), Corner.m_Color1);
             Corner.m_Color2[1] = Node.GetOutlineWidth();

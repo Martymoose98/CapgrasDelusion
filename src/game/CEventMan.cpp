@@ -181,16 +181,11 @@ bool CEventMan::Start(const StartValues& Values)
     m_AreaBefore = StageEnvironmentManager::GetInstance().GetNumber();
     m_WindBefore = snow::WindAreaSettingMan::GetInstance().GetNumber();
 
-    if (Values.m_CameraBlendIn > 0.0f || Values.m_CameraBlendOut > 0.0f)
-    {
-        capgras::NotBuilt(0x140343330, "a camera that goes over into the next one");
-    }
-
     CameraManager& Cameras = CameraManager::GetInstance();
     CPathCamera& Camera = CPathCamera::GetInstance();
     Cameras.Remove(Camera);
     Cameras.Add(Camera);
-    Cameras.SetActive(Camera);
+    Cameras.SetActive(Camera, Values.m_CameraBlendIn, CameraBlend::FromPicture);
 
     // Whoever is played is not there, unless a cut takes them for one of its actors.
     if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
@@ -455,9 +450,8 @@ void CEventMan::ReleaseNow(void)
 
     if (IsLoaded() && Cameras.IsActive(CPathCamera::GetInstance()))
     {
-        Cameras.Remove(CPathCamera::GetInstance());
         Cameras.ResetClipPlanes();
-        Cameras.SetActive(CSnowCamera::GetInstance());
+        Cameras.SetActive(CSnowCamera::GetInstance(), m_Values.m_CameraBlendOut, CameraBlend::FromPicture);
 
         if (snow::PlayableManager::GetInstance().GetPlayer() != nullptr)
         {

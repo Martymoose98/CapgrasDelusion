@@ -187,11 +187,6 @@ void CEffectPartsBase::Initialize(const CMatrix& Base)
     {
         capgras::NotBuilt(0x140819E5B, "tp::effect_lib: particles along the way of the effect");
     }
-
-    if (m_Emitter.m_bSpreadBirths != 0)
-    {
-        capgras::NotBuilt(0x1408217C0, "tp::effect_lib: births between two places of the emitter");
-    }
 }
 
 void CEffectPartsBase::Restart(const CMatrix& Base)
@@ -535,8 +530,55 @@ void CEffectPartsBase::UpdateBirths(const CMatrix& Base)
         return;
     }
 
-    m_NextBirth = DrawInterval(GetCameraDistance(Base)) + m_Time;
+    const float Distance = GetCameraDistance(Base);
+
+    if (m_Emitter.m_bSpreadBirths != 0)
+    {
+        BearOnTheWay(Distance);
+        m_NextBirth = DrawInterval(Distance) + m_Time;
+        return;
+    }
+
+    m_NextBirth = DrawInterval(Distance) + m_Time;
     Bear(m_World, 0.0f);
+}
+
+/** @brief Between two transforms, number by number. 0x1408217C0 (read). */
+static CMatrix Mix(const CMatrix& From, const CMatrix& To, float Share) noexcept
+{
+    CMatrix Result;
+
+    for (size_t Row = 0; Row + 1 < std::size(Result.m_Rows); ++Row)
+    {
+        for (size_t Column = 0; Column < std::size(Result.m_Rows[Row]); ++Column)
+        {
+            Result.m_Rows[Row][Column] = (To.m_Rows[Row][Column] - From.m_Rows[Row][Column]) * Share + From.m_Rows[Row][Column];
+        }
+    }
+
+    return Result;
+}
+
+void CEffectPartsBase::BearOnTheWay(float Distance)
+{
+    static constexpr int32_t kMostBirths = 16;
+
+    const float Late = m_Time - m_NextBirth;
+    const float Left = GetShareLeft(Distance);
+    const float Stretch = Left == 0.0f ? kLongestStretch : 1.0f / Left;
+    const int32_t Count = std::min(static_cast<int32_t>(Late / (Stretch * m_Emitter.m_Interval)) + 1, kMostBirths);
+
+    if (Count <= 1)
+    {
+        Bear(m_World, 0.0f);
+        return;
+    }
+
+    for (int32_t Number = 0; Number < Count; ++Number)
+    {
+        const float Share = static_cast<float>(Number) / static_cast<float>(Count - 1);
+        Bear(Mix(m_LastWorld, m_World, Share), Share * Late);
+    }
 }
 
 void CEffectPartsBase::BearAtNodes(const CMatrix& World, float Age)
@@ -633,6 +675,7 @@ CParticleStatus* CEffectPartsBase::Create(const CMatrix& World, int32_t Number, 
     {
         InitializeParticle(*Particle, World, Number, Age);
         OnBorn(*Particle);
+        m_bHasMoved = false;
     }
 
     return Particle;
@@ -865,21 +908,6 @@ void CEffectPartsBase::InitializeLife(CParticleStatus& Particle, float Age)
     Particle.m_Age = Age > Particle.m_Life ? Particle.m_Life : Age;
 }
 
-/** @brief How many textures belong together. The same three groups as in 0x1408D27D0 (read). */
-static int32_t GetTexturesPerSet(uint32_t Shader) noexcept
-{
-    constexpr uint32_t kFirstWithFour = 14;
-    constexpr uint32_t kLastWithFour = 19;
-    constexpr uint32_t kWithTwo[] = { 1, 9, 12 };
-
-    if (Shader >= kFirstWithFour && Shader <= kLastWithFour)
-    {
-        return 4;
-    }
-
-    return std::find(std::begin(kWithTwo), std::end(kWithTwo), Shader) != std::end(kWithTwo) ? 2 : 1;
-}
-
 void CEffectPartsBase::InitializeLook(CParticleStatus& Particle)
 {
     EffectRandom& Random = GetRandom();
@@ -918,7 +946,7 @@ void CEffectPartsBase::InitializeLook(CParticleStatus& Particle)
 
     if (TextureCount > 0)
     {
-        const int32_t PerSet = GetTexturesPerSet(m_Particle.m_Shader);
+        const auto PerSet = static_cast<int32_t>(GetTexturesPerSet(m_Particle.m_Shader));
         const int32_t SetCount = (TextureCount - 1) / PerSet + 1;
         Particle.m_FirstTexture = TextureCount > PerSet ? static_cast<int32_t>(Random.Draw()) % SetCount * PerSet : 0;
     }
@@ -1118,6 +1146,7 @@ void CEffectPartsBase::UpdateParticle(CParticleStatus& Particle, float Seconds)
     }
 
     OnMoved(Particle, Seconds);
+    m_bHasMoved = true;
 
     for (uint32_t Index = 0; Index < ParticleRecord::kChildCount; ++Index)
     {
@@ -1147,7 +1176,15 @@ CMatrix CEffectPartsBase::GetChildTransform(const CParticleStatus& Particle) con
 
     if (Facing == ParticleRecord::Facing_SpaceAxis)
     {
-        capgras::NotBuilt(0x140801360, "tp::effect_lib: sprites that turn to the camera about one axis");
+        // The emitter gives the place alone. It is turned before that, so by its axes in the emitter; retail does the same.
+        Transform = TurnAboutAxis(Transform);
+
+        if (m_Particle.m_bWorld == 0)
+        {
+            SetTranslation(Transform, TransformPoint(m_World, GetTranslation(Transform)));
+        }
+
+        return Transform;
     }
 
     if (HasScreenAngle(Facing))

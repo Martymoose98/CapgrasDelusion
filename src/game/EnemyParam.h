@@ -1,0 +1,65 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+
+#include "game/ScriptTable.h"
+
+namespace snow
+{
+struct DifficultParam;
+}
+
+/**
+ * @brief What a kind of enemy is worth in a map: 40 numbers, most of them in the order of the columns of the sheet "enemy", from 2 on. The
+ * names are ours, by who asks for them; the others are kept as they are.
+ */
+struct EnemyParam
+{
+    static constexpr int32_t kColumnCount = 36;
+    static constexpr int32_t kFirstColumn = 2;
+
+    int32_t m_Unknown00;          // column 2
+    int32_t m_Level;              // 3
+    float m_Unknown08[13];        // 4 to 16
+    int32_t m_Unknown3C;          // 17
+    int32_t m_DropChance_maybe;   // 18
+    int32_t m_DropItem_maybe;     // 19
+    int32_t m_Life;               // 20
+    int32_t m_Endurance;          // 21
+    int32_t m_Guard;              // 22
+    int32_t m_MagicAttack_maybe;  // 23
+    int32_t m_Attack;             // 24
+    int32_t m_EnduranceAttack;    // 25
+    int32_t m_GuardAttack;        // 26
+    int32_t m_Defence;            // 27
+    int32_t m_MagicDefence_maybe; // 28
+    int32_t m_Unknown6C[5];       // 29 to 33
+    float m_Unknown80[4];         // 34 to 37
+    int64_t m_Unknown90[2];       // 0
+};
+
+static_assert(offsetof(EnemyParam, m_Life) == 0x48 && offsetof(EnemyParam, m_MagicDefence_maybe) == 0x68);
+static_assert(sizeof(EnemyParam) == 160);
+
+/** @brief The tables that an enemy's numbers come from. */
+class EnemyTables
+{
+public:
+    static constexpr const char* kSheet = "enemy";          // of a map
+    static constexpr const char* kBaseSheet = "enemy_base"; // of the table that is there in all maps
+
+    /** @brief A row of the base sheet, whose columns are one further to the left. False for an unknown name. 0x140424FB0 (read). */
+    static bool FindBase(const ScriptTable& Common, std::string_view Model, EnemyParam& Base) noexcept;
+
+    /** @brief The row of the map's sheet for the number by which a script asks, or -1. */
+    static int32_t FindRow(const ScriptTable& Map, int32_t Number) noexcept;
+
+    /**
+     * @brief The base with what the map says instead; what it does not say grows with the level. 0x140420050 (read).
+     * @param IsLate a bit of the story (0x144374F90, 0x400000): then the difficulty has other factors
+     */
+    static EnemyParam Make(const EnemyParam& Base, const ScriptTable& Map, int32_t Row, const snow::DifficultParam& Difficulty,
+                           bool IsLate) noexcept;
+};

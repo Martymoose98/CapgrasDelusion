@@ -13,8 +13,10 @@
 #include <string_view>
 #include <vector>
 
+#include "game/CCamera.h"
 #include "game/CEventMan.h"
 #include "game/CPathCamera.h"
+#include "game/CSnowCamera.h"
 #include "game/EventSceneText.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptCallbacks.h"
@@ -250,6 +252,12 @@ static void TestClock(void)
         Scenes.Execute(kFrame);
         ScreenFade::GetSceneInstance().Update(kFrame);
     }
+
+    // The camera of a skipped scene has not come to its end, so no other one was taken; now the script may.
+    CameraManager& Cameras = CameraManager::GetInstance();
+    CHECK(Cameras.IsActive(CPathCamera::GetInstance()));
+    Cameras.SetActive(CSnowCamera::GetInstance());
+    CHECK(!Cameras.IsActive(CPathCamera::GetInstance()));
 
     Call = Callbacks.TakeNext(false);
     CHECK(Call && Call->m_Function == "Skipped" && Call->m_Arguments[0].GetInt() == (Scenes.HasBeenSkipped() ? 1 : 0));
