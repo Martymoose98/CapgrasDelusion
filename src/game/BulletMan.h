@@ -24,8 +24,8 @@ struct BulletShot
 };
 
 /**
- * @brief Makes the bullets of everybody and takes them through every frame. The name is that of the original's markers ("BulletMan.Execute");
- * there is one, at 0x141164D80. The bullets are actors, but not of ActorMan's.
+ * @brief Makes the bullets of everybody and takes them through every frame. The name is that of the original's markers
+ * ("BulletMan.Execute"); there is one, at 0x141164D80. The bullets are actors, but not of ActorMan's.
  */
 class BulletMan
 {

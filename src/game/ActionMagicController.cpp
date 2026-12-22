@@ -66,16 +66,23 @@ bool ActionMagicController::Begin(Wish Which, bool InAttack)
         }
     }
 
-    if (Which != Wish::FirstMagic)
-    {
-        capgras::NotBuilt(0x14053D860, "the magics beside the dark blast");
+    static constexpr Wish kLance = static_cast<Wish>(static_cast<int32_t>(Wish::FirstMagic) + 1);
+    std::unique_ptr<ActionMagicBase> Made;
 
-        return false;
+    if (Which == Wish::FirstMagic)
+    {
+        Made = std::make_unique<ActionMagicBlackBullet>(m_Player);
+    }
+    else if (Which == kLance)
+    {
+        Made = std::make_unique<ActionMagicBlackLance>(m_Player);
+    }
+    else
+    {
+        capgras::NotBuilt(0x14053D860, "the magics beside the dark blast and the dark lance");
     }
 
-    auto Made = std::make_unique<ActionMagicBlackBullet>(m_Player);
-
-    if (!Made->Begin())
+    if (Made == nullptr || !Made->Begin())
     {
         return false;
     }

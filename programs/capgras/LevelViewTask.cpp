@@ -682,9 +682,9 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
         CameraManager::GetInstance().Update(0.0f);
     }
 
-    if (HasStarted && pPlayer != nullptr)
+    // The map's script has taken book and magic away by now, if the story has not come so far.
+    if ((HasStarted || !m_ModelChoice.m_bRunsScript) && pPlayer != nullptr)
     {
-        // The map's script has taken book and magic away by now, if the story has not come so far.
         const std::vector<int32_t> Magics = std::exchange(m_ModelChoice.m_Magics, {});
 
         for (size_t Slot = 0; Slot < Magics.size(); ++Slot)
@@ -693,7 +693,10 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
             GameProgress::GetInstance().SetMagicSlot(static_cast<int32_t>(Slot), Magics[Slot]);
             GameProgress::GetInstance().SetMagic(Magics[Slot], true);
         }
+    }
 
+    if (HasStarted && pPlayer != nullptr)
+    {
         for (const int32_t Group : std::exchange(m_ModelChoice.m_EnemyGroups, {}))
         {
             m_bLogsEnemies = true;

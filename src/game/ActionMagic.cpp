@@ -6,6 +6,7 @@
 
 #include "game/ActorPlayable.h"
 #include "game/ActorWhiteBook.h"
+#include "game/BlackLance.h"
 #include "game/BulletMan.h"
 #include "game/CCamera.h"
 #include "game/CPlayerParam.h"
@@ -313,7 +314,7 @@ void ActionMagicBlackBullet::Update(float Seconds)
     }
 }
 
-CVector ActionMagicBlackBullet::GetAngles(const CVector& Direction) noexcept
+CVector ActionMagicBase::GetAnglesOf(const CVector& Direction) noexcept
 {
     return { std::atan2(-Direction.m_Y, std::hypot(Direction.m_X, Direction.m_Z)), std::atan2(Direction.m_X, Direction.m_Z), 0.0f };
 }
@@ -372,13 +373,13 @@ void ActionMagicBlackBullet::Aim(void)
 
     if (pTarget != nullptr)
     {
-        Angles = GetAngles(tp::K_MATH::Normalize(pTarget->m_Place - From));
+        Angles = GetAnglesOf(tp::K_MATH::Normalize(pTarget->m_Place - From));
     }
     else
     {
         const CVector CameraWay = CameraManager::GetInstance().GetMatrix().GetColumn(tp::K_MATH::kForwardColumn);
         const CVector Far = tp::K_MATH::Normalize(FindPointInPicture(From, m_pSpec->m_Reticle, m_pSpec->m_Range, false) - From);
-        const float Down = GetAngles(Far).m_X;
+        const float Down = GetAnglesOf(Far).m_X;
         CVector Way = tp::K_MATH::Normalize(FindPointInPicture(From, m_pSpec->m_Reticle, m_pSpec->m_Range, true) - From);
 
         // Not into the ground before the player's feet, but level over it. Not built: to somebody who stands there (0x140542E20).
@@ -391,8 +392,8 @@ void ActionMagicBlackBullet::Aim(void)
             Way = tp::K_MATH::Normalize({ Point.m_X - From.m_X, 0.0f, Point.m_Z - From.m_Z });
         }
 
-        Angles = GetAngles(Way);
-        Angles.m_Y = LimitYaw(Angles.m_Y, GetAngles(CameraWay).m_Y, m_pSpec->m_MostYaw);
+        Angles = GetAnglesOf(Way);
+        Angles.m_Y = LimitYaw(Angles.m_Y, GetAnglesOf(CameraWay).m_Y, m_pSpec->m_MostYaw);
     }
 
     m_Pitch.m_Goal = Angles.m_X;
@@ -464,6 +465,329 @@ void ActionMagicBlackBullet::ShootCharged(void)
 
     Fire(m_pSpec->m_ChargedShot, ShotNumber::Charged, m_pSpec->m_Unknown44[2], Up, "efP_blackBulletChargeMuzzle01");
     Pay(m_pSpec->m_ChargedCost);
+}
+
+ActionMagicBlackLance::ActionMagicBlackLance(ActorPlayable& Player) noexcept
+    : ActionMagicBase(Player, static_cast<Wish>(static_cast<int32_t>(Wish::FirstMagic) + 1))
+{
+    // In 0x14053D860 (read), for 1/60 s.
+    m_Pitch.m_Rate = 0.13f;
+    m_Yaw.m_Rate = 0.13f;
+}
+
+BlackLance* ActionMagicBlackLance::Find(const Waiting& Which) noexcept { return dynamic_cast<BlackLance*>(CActor::Find(Which.m_Lance)); }
+
+bool ActionMagicBlackLance::Begin(void)
+{
+    const MagicSpecPackage* const pPackage = PlayableManager::GetInstance().FindMagicSpec();
+
+    if (pPackage == nullptr || PlayableManager::GetInstance().GetBook() == nullptr)
+    {
+        return false;
+    }
+
+    m_pSpec = &pPackage->m_Lance;
+    m_pHead = &m_pSpec->m_Head;
+    SetState(State::Held);
+
+    return true;
+}
+
+void ActionMagicBlackLance::End(void)
+{
+    DropLances();
+    ActionMagicBase::End();
+}
+
+float ActionMagicBlackLance::GetAngle(const BlackLanceSpec& Spec, int32_t Index, bool IsRight, float Time) noexcept
+{
+    const float Waiting = static_cast<float>(Index) * Spec.m_Spread / static_cast<float>(kLast);
+    const float Turned = Time >= 0.0f && Spec.m_SalvoSeconds > 0.0f ? Spec.m_Spread / Spec.m_SalvoSeconds * Time : 0.0f;
+    const float Left = std::max(Waiting - Turned, 0.0f);
+
+    return IsRight ? Left : -Left;
+}
+
+CMatrix ActionMagicBlackLance::GetPlace(const BlackLanceSpec& Spec, const CMatrix& Circle, float Angle) noexcept
+{
+    CMatrix Place = Circle * tp::K_MATH::MakeRotationZ(Spec.m_Roll) * tp::K_MATH::MakeRotationY(Angle);
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, tp::K_MATH::Transform(Place, { 0.0f, 0.0f, -Spec.m_Radius }));
+
+    return Place;
+}
+
+void ActionMagicBlackLance::MoveCircle(void)
+{
+    const ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook();
+
+    if (pBook == nullptr)
+    {
+        return;
+    }
+
+    const auto& Center = m_pSpec->m_Center;
+    m_Circle = tp::K_MATH::MakeRotationY(m_Yaw.m_Value) * tp::K_MATH::MakeRotationX(m_Pitch.m_Value);
+    m_Circle.SetColumn(tp::K_MATH::kTranslationColumn, tp::K_MATH::Transform(pBook->GetMatrix(), { Center[0], Center[1], Center[2] }));
+}
+
+void ActionMagicBlackLance::Aim(void)
+{
+    static constexpr float kMiddle[] = { 0.0f, 0.0f };
+
+    // From the place of the one that flies next.
+    const CVector From = GetPlace(*m_pSpec, m_Circle, 0.0f).GetColumn(tp::K_MATH::kTranslationColumn);
+    const TargetFinder& Targets = m_Player.GetTargetFinder();
+    const TargetFinder::Target* const pTarget = Targets.IsLocked() ? Targets.GetBest() : nullptr;
+
+    if (pTarget != nullptr)
+    {
+        m_Direction = tp::K_MATH::Normalize(pTarget->m_Place - From);
+    }
+    else
+    {
+        // Not built: the marks that find somebody near the middle of the picture (0x140542E20).
+        m_Direction = tp::K_MATH::Normalize(FindPointInPicture(From, kMiddle, m_pSpec->m_Range, true) - From);
+
+        const bool IsOverGround = GetAnglesOf(m_Direction).m_X > 0.0f &&
+                                  CollisionWorld::GetInstance()
+                                      .CheckRay(From, m_Direction, m_pSpec->m_GroundReach, ToMask(CollisionGroup::Floor))
+                                      .m_bHit;
+
+        if (IsOverGround)
+        {
+            m_Direction = tp::K_MATH::Normalize({ m_Direction.m_X, 0.0f, m_Direction.m_Z });
+        }
+    }
+
+    const CVector Angles = GetAnglesOf(m_Direction);
+    m_Pitch.m_Goal = Angles.m_X;
+    m_Yaw.m_Goal = Angles.m_Y;
+
+    if (!m_bHasAimed)
+    {
+        m_Pitch.m_Value = Angles.m_X;
+        m_Yaw.m_Value = Angles.m_Y;
+        m_bHasAimed = true;
+    }
+
+    m_Pitch.Step(1.0f);
+    m_Yaw.Step(1.0f);
+}
+
+void ActionMagicBlackLance::AddLance(void)
+{
+    if (m_Lances.size() > static_cast<size_t>(kLast))
+    {
+        return;
+    }
+
+    const CPlayerParam* const pNumbers = FindNumbers(m_Player);
+    const int32_t Index = static_cast<int32_t>(m_Lances.size());
+    AttackStrength Strength;
+
+    if (pNumbers != nullptr)
+    {
+        Strength.m_Life = static_cast<int32_t>(std::lround(GetStrength(1.0f)));
+        Strength.m_Endurance = pNumbers->GetMagicEnduranceAttack();
+        Strength.m_Guard = pNumbers->GetMagicGuardAttack();
+    }
+
+    auto Lance = std::make_unique<BlackLance>(*m_pSpec, Strength);
+    Lance->SetStart(GetPlace(*m_pSpec, m_Circle, GetAngle(*m_pSpec, Index, m_bIsRight, -1.0f)));
+    Lance->SetShooter(m_Player.GetHandle());
+    Lance->Begin();
+    const CActor::Handle Made = Lance->GetHandle();
+
+    if (BulletMan::GetInstance().Add(std::move(Lance)))
+    {
+        m_Lances.push_back({ Index, Made });
+    }
+}
+
+void ActionMagicBlackLance::PlaceLances(void)
+{
+    const auto FliesNow = [this](const Waiting& Which)
+    {
+        BlackLance* const pLance = Find(Which);
+
+        if (pLance == nullptr)
+        {
+            return true;
+        }
+
+        const float Angle = GetAngle(*m_pSpec, Which.m_Index, m_bIsRight, m_bFly ? m_FlyTime : -1.0f);
+        CMatrix Place = GetPlace(*m_pSpec, m_Circle, Angle);
+
+        if (!m_bFly || Angle != 0.0f)
+        {
+            pLance->Hover(Place);
+
+            return false;
+        }
+
+        // From there to where the player aims, wherever the circle still looks.
+        const CVector Angles = GetAnglesOf(m_Direction);
+        const CVector From = Place.GetColumn(tp::K_MATH::kTranslationColumn);
+        Place = tp::K_MATH::MakeRotationY(Angles.m_Y) * tp::K_MATH::MakeRotationX(Angles.m_X);
+        Place.SetColumn(tp::K_MATH::kTranslationColumn, From);
+        pLance->Hover(Place);
+        pLance->LetGo();
+
+        return true;
+    };
+
+    std::erase_if(m_Lances, FliesNow);
+}
+
+void ActionMagicBlackLance::DropLances(void)
+{
+    for (const Waiting& Which : m_Lances)
+    {
+        if (BlackLance* const pLance = Find(Which))
+        {
+            pLance->End();
+        }
+    }
+
+    m_Lances.clear();
+}
+
+void ActionMagicBlackLance::SetState(State Next)
+{
+    const bool IsFirst = GetState() != State::Held;
+    ActionMagicBase::SetState(Next);
+    ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook();
+
+    if (Next == State::Held)
+    {
+        if (IsFirst)
+        {
+            SetAside();
+        }
+
+        if (IsFirst && pBook != nullptr)
+        {
+            pBook->SetMode(ActorWhiteBook::Mode::Magic, false);
+            pBook->SetPlaceOfMagic(m_pSpec->m_Head.m_Place.Get(),
+                                   CameraManager::GetInstance().GetMatrix().GetColumn(tp::K_MATH::kForwardColumn));
+            m_bIsRight = pBook->GetSide() == ActorWhiteBook::Side::Right;
+        }
+
+        MoveCircle();
+        Aim();
+        MoveCircle();
+
+        if (!IsPausing())
+        {
+            AddLance();
+        }
+    }
+    else if (Next == State::LetGo)
+    {
+        m_bFly = false;
+        m_FlyTime = 0.0f;
+        m_FlyRate = 1.0f;
+
+        // One that was only touched has none yet.
+        if (m_Lances.empty())
+        {
+            AddLance();
+        }
+    }
+    else if (Next == State::Shoots)
+    {
+        m_Seconds = m_pSpec->m_Head.m_ShootSeconds;
+
+        if (pBook != nullptr)
+        {
+            pBook->SetMode(ActorWhiteBook::Mode::Open, false);
+        }
+    }
+    else if (pBook != nullptr)
+    {
+        pBook->ReturnToPlayer();
+    }
+}
+
+void ActionMagicBlackLance::OnStep(bool IsLast)
+{
+    AddLance();
+
+    if (ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook(); pBook != nullptr && IsLast)
+    {
+        pBook->SetMode(ActorWhiteBook::Mode::Magic, true);
+    }
+
+    ActionMagicBase::OnStep(IsLast);
+}
+
+void ActionMagicBlackLance::OnMessage(uint8_t Message, float Value)
+{
+    if (GetState() == State::LetGo && Message == Message_Drop)
+    {
+        DropLances();
+    }
+    else if (GetState() == State::LetGo && Message == Message_Fly)
+    {
+        m_bFly = true;
+        m_FlyRate = Value > 0.0f ? Value : 1.0f;
+    }
+
+    ActionMagicBase::OnMessage(Message, Value);
+}
+
+void ActionMagicBlackLance::LastUpdate(void)
+{
+    ActionMagicBase::LastUpdate();
+
+    if (ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook(); pBook != nullptr && !m_bIsOver && GetState() != State::Ends)
+    {
+        pBook->SetPlaceOfMagic(m_pSpec->m_Head.m_Place.Get(), m_Direction);
+    }
+}
+
+void ActionMagicBlackLance::Update(float Seconds)
+{
+    MoveCircle();
+    ActionMagicBase::Update(Seconds);
+
+    if (PlayableManager::GetInstance().GetBook() == nullptr)
+    {
+        m_bIsOver = true;
+
+        return;
+    }
+
+    switch (GetState())
+    {
+    case State::Held:
+        Aim();
+        PlaceLances();
+        break;
+
+    case State::LetGo:
+        Aim();
+        PlaceLances();
+
+        if (m_bFly && m_Lances.empty())
+        {
+            SetState(State::Shoots);
+        }
+
+        break;
+
+    case State::Shoots:
+        DropLances();
+        m_Seconds -= Seconds;
+        m_bIsOver = m_Seconds <= 0.0f;
+        break;
+
+    default:
+        m_bIsOver = true;
+        break;
+    }
+
+    m_FlyTime += m_bFly ? m_FlyRate * Seconds : 0.0f;
 }
 
 } // namespace snow

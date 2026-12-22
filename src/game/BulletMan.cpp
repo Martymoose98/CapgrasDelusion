@@ -48,7 +48,7 @@ const T* BulletMan::Find(const char* File, int32_t Number) const noexcept
 
     const std::span<const uint8_t> Bytes = pFile->GetHeader();
     const std::span<const T> Rows(reinterpret_cast<const T*>(Bytes.data()), Bytes.size() / sizeof(T));
-    const auto Found = std::lower_bound(Rows.begin(), Rows.end(), Number, [](const T& Row, int32_t Wanted) { return Row.m_Number < Wanted; });
+    const auto Found = std::ranges::lower_bound(Rows, Number, {}, &T::m_Number);
 
     return Found != Rows.end() && Found->m_Number == Number ? &*Found : nullptr;
 }

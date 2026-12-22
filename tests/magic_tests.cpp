@@ -1,6 +1,6 @@
 /**
- * @brief Checks of bullets and of the player's magic, without game files. Ours. A failed check prints its line; the exit code is the number of
- * failures. What is called retail's came out of the game's own code in an emulator.
+ * @brief Checks of bullets and of the player's magic, without game files. Ours. A failed check prints its line; the exit code is the number
+ * of failures. What is called retail's came out of the game's own code in an emulator.
  */
 #include <cmath>
 #include <cstdint>
@@ -270,13 +270,13 @@ static void TestBlast(void)
     CHECK(Blast::CountSteps(&Head, 0.99f, -1) == 0 && Blast::CountSteps(&Head, 3.5f, -1) == 3);
     CHECK(Blast::CountSteps(&Head, 9.0f, -1) == 7 && Blast::CountSteps(&Head, 9.0f, 4) == 4);
 
-    CHECK(IsNear(Blast::GetAngles({ 0.0f, 0.0f, 1.0f }), {}));
-    CHECK(IsNear(Blast::GetAngles({ 1.0f, 0.0f, 0.0f }), { 0.0f, kPi * 0.5f, 0.0f }));
-    CHECK(IsNear(Blast::GetAngles({ 0.0f, -1.0f, 1.0f }), { kPi * 0.25f, 0.0f, 0.0f }));
+    CHECK(IsNear(Blast::GetAnglesOf({ 0.0f, 0.0f, 1.0f }), {}));
+    CHECK(IsNear(Blast::GetAnglesOf({ 1.0f, 0.0f, 0.0f }), { 0.0f, kPi * 0.5f, 0.0f }));
+    CHECK(IsNear(Blast::GetAnglesOf({ 0.0f, -1.0f, 1.0f }), { kPi * 0.25f, 0.0f, 0.0f }));
 
     // The matrix that is made of them looks along the direction again.
     const CVector Way = { 0.48f, -0.6f, 0.64f };
-    const CVector Angles = Blast::GetAngles(Way);
+    const CVector Angles = Blast::GetAnglesOf(Way);
     const CMatrix Turned = tp::K_MATH::MakeRotationY(Angles.m_Y) * tp::K_MATH::MakeRotationX(Angles.m_X);
     CHECK(IsNear(Turned.GetColumn(tp::K_MATH::kForwardColumn), Way));
 
@@ -290,12 +290,69 @@ static void TestBlast(void)
     CHECK(IsNear(Blast::LimitYaw(-2.0f, 3.0f, 0.5f), 3.5f - 2.0f * kPi));
 }
 
+/** @brief Where the lances wait round the book, and when each of them flies. */
+static void TestLance(void)
+{
+    using Lance = snow::ActionMagicBlackLance;
+
+    static constexpr float kPi = std::numbers::pi_v<float>;
+
+    snow::BlackLanceSpec Spec = {};
+    Spec.m_SalvoSeconds = 1.1f;
+    Spec.m_Radius = 1.0f;
+    Spec.m_Spread = kPi;
+
+    // Half a circle for a full charge, to the side of the book.
+    CHECK(IsNear(Lance::GetAngle(Spec, 0, true, -1.0f), 0.0f) && IsNear(Lance::GetAngle(Spec, 7, true, -1.0f), kPi));
+    CHECK(IsNear(Lance::GetAngle(Spec, 7, false, -1.0f), -kPi));
+
+    // It turns, and one after the other comes to the front: the last after 1.1 s.
+    CHECK(Lance::GetAngle(Spec, 0, true, 0.0f) == 0.0f);
+    CHECK(Lance::GetAngle(Spec, 1, true, 0.15f) > 0.0f && Lance::GetAngle(Spec, 1, true, 0.16f) == 0.0f);
+    CHECK(Lance::GetAngle(Spec, 7, false, 1.09f) < 0.0f && Lance::GetAngle(Spec, 7, false, 1.11f) == 0.0f);
+
+    // The one ahead is a metre behind the middle, the last one before it, and looks back.
+    const CMatrix Circle = MakePlace(1.0f, 2.0f, 3.0f);
+    CHECK(IsNear(Lance::GetPlace(Spec, Circle, 0.0f).GetColumn(tp::K_MATH::kTranslationColumn), { 1.0f, 2.0f, 2.0f }));
+    const CMatrix Last = Lance::GetPlace(Spec, Circle, kPi);
+    CHECK(IsNear(Last.GetColumn(tp::K_MATH::kTranslationColumn), { 1.0f, 2.0f, 4.0f }));
+    CHECK(IsNear(Last.GetColumn(tp::K_MATH::kForwardColumn), { 0.0f, 0.0f, -1.0f }));
+
+    // Retail's own, 0x140574270, for a middle at 1 2 3 that looks 0.2 down and 0.7 to the side.
+    static constexpr struct
+    {
+        int32_t m_Index;
+        bool m_bIsRight;
+        float m_Time;
+        CVector m_Place;
+        CVector m_Forward;
+    } kRetail[] = {
+        { 1, true, -1.0f, { 0.102658f, 2.201250f, 2.607220f }, { 0.897342f, -0.201250f, 0.392780f } },
+        { 2, false, -1.0f, { 1.198265f, 2.083766f, 2.023438f }, { -0.198265f, -0.083766f, 0.976563f } },
+        { 1, false, 0.3f, { 0.368624f, 2.198669f, 2.250404f }, { 0.631376f, -0.198669f, 0.749596f } },
+        { 2, true, 0.3f, { 0.338268f, 2.200596f, 2.277593f }, { 0.661732f, -0.200596f, 0.722407f } },
+        { 7, false, 0.3f, { 1.985638f, 1.831135f, 2.998671f }, { -0.985638f, 0.168865f, 0.001329f } },
+    };
+
+    Spec.m_Roll = -3.0f / 180.0f * kPi;
+    CMatrix Turned = tp::K_MATH::MakeRotationY(0.7f) * tp::K_MATH::MakeRotationX(0.2f);
+    Turned.SetColumn(tp::K_MATH::kTranslationColumn, { 1.0f, 2.0f, 3.0f });
+
+    for (const auto& Case : kRetail)
+    {
+        const CMatrix Place = Lance::GetPlace(Spec, Turned, Lance::GetAngle(Spec, Case.m_Index, Case.m_bIsRight, Case.m_Time));
+        CHECK(IsNear(Place.GetColumn(tp::K_MATH::kTranslationColumn), Case.m_Place));
+        CHECK(IsNear(Place.GetColumn(tp::K_MATH::kForwardColumn), Case.m_Forward));
+    }
+}
+
 int main(void)
 {
     TestFlight();
     TestHits();
     TestShots();
     TestBlast();
+    TestLance();
 
     printf(s_Failures == 0 ? "all magic checks passed\n" : "%d magic checks failed\n", s_Failures);
 

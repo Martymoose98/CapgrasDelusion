@@ -4,8 +4,8 @@
 #include <cstdint>
 
 /**
- * @brief The three tables of the bullets, in snow/struct2bin/struct_2_bin: rows one behind the other, each with its number first. The files'
- * names are ShootAbilityOrigin, BulletAbilityOrigin and BulletAbilityEffectOrigin; the names of the fields are ours. Read at their users.
+ * @brief The three tables of the bullets, in snow/struct2bin/struct_2_bin: rows one behind the other, each with its number first. The
+ * files' names are ShootAbilityOrigin, BulletAbilityOrigin and BulletAbilityEffectOrigin; the names of the fields are ours. Read at their users.
  */
 
 /** @brief A shot: how many bullets, how and at whom. Read in 0x140312C90. */
@@ -138,8 +138,8 @@ struct BulletAbility
     BulletSound m_IsDestroyed; // +0xE4
 };
 
-static_assert(offsetof(BulletAbility, m_Life) == 0x2C && offsetof(BulletAbility, m_Size) == 0x54 && offsetof(BulletAbility, m_Begins) == 0xA4);
-static_assert(offsetof(BulletAbility, m_IsDestroyed) == 0xE4 && sizeof(BulletAbility) == 236);
+static_assert(offsetof(BulletAbility, m_Life) == 0x2C && offsetof(BulletAbility, m_Size) == 0x54);
+static_assert(offsetof(BulletAbility, m_Begins) == 0xA4 && offsetof(BulletAbility, m_IsDestroyed) == 0xE4 && sizeof(BulletAbility) == 236);
 
 /** @brief An effect by its number, none below 1. */
 struct BulletEffect
@@ -184,6 +184,6 @@ struct BulletLook
     uint8_t m_Unknown204[28];
 };
 
-static_assert(offsetof(BulletLook, m_FlyingNumbers) == 0x40 && offsetof(BulletLook, m_Expires) == 0xB0 && offsetof(BulletLook, m_Hurts) == 0xE4);
-static_assert(offsetof(BulletLook, m_GuardHeld) == 0x118 && offsetof(BulletLook, m_GuardBroken) == 0x14C);
+static_assert(offsetof(BulletLook, m_FlyingNumbers) == 0x40 && offsetof(BulletLook, m_Expires) == 0xB0);
+static_assert(offsetof(BulletLook, m_Hurts) == 0xE4 && offsetof(BulletLook, m_GuardHeld) == 0x118 && offsetof(BulletLook, m_GuardBroken) == 0x14C);
 static_assert(offsetof(BulletLook, m_LevelNumber) == 0x1B4 && offsetof(BulletLook, m_IsDestroyed) == 0x1EC && sizeof(BulletLook) == 544);

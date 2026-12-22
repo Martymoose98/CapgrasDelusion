@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include "game/AttackKey.h"
 #include "game/CActor.h"
@@ -33,7 +34,9 @@ public:
     /** @brief What an action's flag tells it. The numbers are those of command::RaiseFlag. */
     enum Message : uint8_t
     {
+        Message_Drop = 135,  // the lances are gone
         Message_Shoot = 136, // Flag_MagicShoots
+        Message_Fly = 139,   // Flag_LanceFlies, with how fast one follows the other
     };
 
     ActionMagicBase(ActorPlayable& Player, Wish Which) noexcept : m_Player(Player), m_Wish(Which) {}
@@ -74,6 +77,9 @@ public:
     /** @brief 17: whether another one of the same kind may take its place. 0x14053BF20 (read). */
     bool MayBeReplaced(void) const noexcept { return m_State != State::Held; }
 
+    /** @brief The angles of a direction: x down from level, y to the left of the world's z. 0x1406DB8C0 and 0x1406DBD30 (read). */
+    static tp::K_MATH::CVector GetAnglesOf(const tp::K_MATH::CVector& Direction) noexcept;
+
     Wish GetWish(void) const noexcept { return m_Wish; }
     bool IsOver(void) const noexcept { return m_bIsOver; }
 
@@ -89,6 +95,8 @@ public:
 
 protected:
     static constexpr float kFramesPerSecond = 60.0f;
+
+    bool IsPausing(void) const noexcept { return m_bIsPausing; }
 
     /** @brief Takes magic power, less by words on weapons; those are not built. 0x140406F70 (read). */
     void Pay(float Cost) const;
@@ -134,9 +142,6 @@ public:
     void OnMessage(uint8_t Message, float Value) override; // 0x140567980 (read)
     bool ChangesStance(void) const noexcept override { return false; }
 
-    /** @brief The angles of a direction: x down from level, y to the left of the world's z. 0x1406DB8C0 and 0x1406DBD30 (read). */
-    static tp::K_MATH::CVector GetAngles(const tp::K_MATH::CVector& Direction) noexcept;
-
     /** @brief How far away the ground must be, for a shot that looks so far down. In 0x140568C90 (read). */
     static float GetGroundReach(const GroundReach& Reach, float Pitch) noexcept;
 
@@ -165,6 +170,65 @@ private:
     tp::K_MATH::CMatrix m_Muzzle;                // +0xEC
     tp::mot::CDampRad m_Pitch;                   // +0x120
     tp::mot::CDampRad m_Yaw;                     // +0x148
+};
+
+class BlackLance;
+
+/**
+ * @brief The dark lance: a lance for the start and one more for each second, in half a circle round the book; let go, the circle turns and
+ * each flies when it looks ahead. Class name from RTTI (vtable 0x140C19FE0).
+ */
+class ActionMagicBlackLance final : public ActionMagicBase
+{
+public:
+    /** @brief And that is one more than there are steps. */
+    static constexpr int32_t kLast = 7;
+
+    explicit ActionMagicBlackLance(ActorPlayable& Player) noexcept;
+
+    bool Begin(void) override;                             // 0x1405771C0 (read)
+    void End(void) override;                               // 0x140574B30 (read)
+    void LastUpdate(void) override;                        // 0x1405761F0 (read)
+    void Update(float Seconds) override;                   // 0x140575F40 (read)
+    void SetState(State Next) override;                    // 0x140574870 (read)
+    void OnStep(bool IsLast) override;                     // 0x140575340 (read)
+    void OnMessage(uint8_t Message, float Value) override; // 0x140575EA0 (read)
+
+    /**
+     * @brief How far a lance is turned out of the way ahead: to the side of the book, and less the longer they fly already. In 0x140574270
+     * (read). @param Time below 0 for lances that wait @return radians, 0 for one whose turn it is
+     */
+    static float GetAngle(const BlackLanceSpec& Spec, int32_t Index, bool IsRight, float Time) noexcept;
+
+    /** @brief Where a lance is that is turned so far. In 0x140574270 (read). @param Circle its middle, and how it looks */
+    static tp::K_MATH::CMatrix GetPlace(const BlackLanceSpec& Spec, const tp::K_MATH::CMatrix& Circle, float Angle) noexcept;
+
+private:
+    struct Waiting
+    {
+        int32_t m_Index;
+        CActor::Handle m_Lance;
+    };
+
+    static BlackLance* Find(const Waiting& Which) noexcept;
+
+    void MoveCircle(void); // 0x140577E70 (read)
+    void Aim(void);        // 0x140572D00 (read), but for the same as with the blast
+    void AddLance(void);   // 0x140574B80 (read)
+    void PlaceLances(void); // 0x1405779F0 (read)
+    void DropLances(void); // 0x1405764B0 (read)
+
+    const BlackLanceSpec* m_pSpec = nullptr;    // +0xB0
+    tp::K_MATH::CMatrix m_Circle;               // +0xB8
+    tp::K_MATH::CVector m_Direction;            // +0xE8, where they fly to
+    bool m_bHasAimed = false;                   // +0xF4, the other way round
+    tp::mot::CDampRad m_Pitch;                  // +0xF8
+    tp::mot::CDampRad m_Yaw;                    // +0x120
+    bool m_bFly = false;                        // +0x154
+    float m_FlyTime = 0.0f;                     // +0x158
+    float m_FlyRate = 1.0f;                     // +0x15C
+    bool m_bIsRight = false;                    // +0x20
+    std::vector<Waiting> m_Lances;              // +0x1B8
 };
 
 } // namespace snow

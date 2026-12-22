@@ -414,6 +414,11 @@ bool ActorPlayable::DecideMagic(Wish Which)
     {
         if (!pMagic->IsHasty() && !Button.m_bReleased && Button.m_bHeld)
         {
+            if (pMagic->ChangesStance())
+            {
+                capgras::NotBuilt(0x1406CF3BE, "the pose of the player while a charge is held (StateActionMagicCharge)");
+            }
+
             return false;
         }
 
@@ -457,6 +462,10 @@ bool ActorPlayable::DecideMagic(Wish Which)
     if (IsAsked && CanDo(Which, true))
     {
         m_Magic.Begin(Which, IsInAttack());
+    }
+    else if (IsAsked && Button.m_bPressed && GameProgress::GetInstance().HasMagic(GetMagicOfWish(Which)))
+    {
+        capgras::NotBuilt(0x1406CA720, "what is said when there is not enough power for a magic");
     }
 
     return false;

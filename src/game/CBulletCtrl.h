@@ -28,8 +28,8 @@ struct BulletOrder
 };
 
 /**
- * @brief Something that has been shot: an actor of BulletMan's, which flies, meets the level and hurts whom it touches. Class name from RTTI
- * (vtable 0x140AE36D0, 248 functions, the first 234 of them CActor's). The names of the functions are ours; the number behind each is its
+ * @brief Something that has been shot: an actor of BulletMan's, which flies, meets the level and hurts whom it touches. Class name from
+ * RTTI (vtable 0x140AE36D0, 248 functions, the first 234 of them CActor's). The names of the functions are ours; the number behind each is its
  * place in the vtable.
  */
 class CBulletCtrl : public CActor

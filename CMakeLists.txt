@@ -687,6 +687,8 @@ add_library(game STATIC
     src/game/BattleGauges.h
     src/game/ButtonSelectionController.cpp
     src/game/ButtonSelectionController.h
+    src/game/BlackLance.cpp
+    src/game/BlackLance.h
     src/game/BulletAbility.h
     src/game/BulletAims.cpp
     src/game/BulletAims.h

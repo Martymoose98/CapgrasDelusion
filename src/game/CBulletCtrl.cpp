@@ -125,8 +125,8 @@ bool CBulletCtrl::Update(float Seconds)
 }
 
 /**
- * @brief Whether something is between the last place and the next one. In 0x140317640 and 0x140316630 (read). Not built: barriers that others
- * put up, and that the one who is met hears of it (slot 182).
+ * @brief Whether something is between the last place and the next one. In 0x140317640 and 0x140316630 (read). Not built: barriers that
+ * others put up, and that the one who is met hears of it (slot 182).
  */
 void CBulletCtrl::MeetLevel(void)
 {
