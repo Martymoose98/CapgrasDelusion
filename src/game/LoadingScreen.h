@@ -127,6 +127,9 @@ private:
     bool IsReadyToClose(float DeltaSeconds);
     void Close(void);
 
+    /** @brief Nothing of it is seen any more. */
+    void End(void);
+
     /** @brief 0x140472230 (read). */
     void Play(Motion Wanted);
     bool IsAtEnd(Motion Playing) const noexcept;

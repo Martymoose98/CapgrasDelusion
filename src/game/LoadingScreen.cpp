@@ -480,6 +480,13 @@ bool LoadingScreen::IsReadyToClose(float DeltaSeconds)
     return InputManager::GetInstance().GetMenuInput().m_bHasAnyButton;
 }
 
+void LoadingScreen::End(void)
+{
+    m_Phase = Phase::Off;
+    m_bIsForTitle = false;
+    capgras::Log("the loading screen was there for %.1f seconds, %llu pictures", m_ShownSeconds, m_DrawnFrames - m_FirstFrame);
+}
+
 void LoadingScreen::Close(void)
 {
     m_Phase = Phase::Closes;
@@ -563,9 +570,13 @@ void LoadingScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
     {
         Close();
     }
-    else if (m_bIsHideAsked && m_Phase == Phase::Shown && !(m_Root && m_Root->IsAtMarker("open")))
+    else if (m_bIsHideAsked && m_Phase == Phase::Shown && !m_Root)
     {
-        m_Phase = m_Root ? Phase::Fills : Phase::Off;
+        End(); // its files have come too late
+    }
+    else if (m_bIsHideAsked && m_Phase == Phase::Shown && !m_Root->IsAtMarker("open"))
+    {
+        m_Phase = Phase::Fills;
         m_Progress = 1.0f;
     }
 
@@ -589,9 +600,7 @@ void LoadingScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
     if (m_Phase == Phase::Closes && m_Root->IsAtMarker("hide"))
     {
-        m_Phase = Phase::Off;
-        m_bIsForTitle = false;
-        capgras::Log("the loading screen was there for %.1f seconds, %llu pictures", m_ShownSeconds, m_DrawnFrames - m_FirstFrame);
+        End();
     }
 }
 
