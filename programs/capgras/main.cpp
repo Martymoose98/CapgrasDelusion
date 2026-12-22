@@ -28,8 +28,10 @@
 #include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
 #include "game/LoadingScreen.h"
+#include "game/NameInputScreen.h"
 #include "game/ScriptSounds.h"
 #include "game/TaskSound.h"
+#include "game/TextInput.h"
 #include "game/TitleScreen.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -220,6 +222,13 @@ public:
         m_Level.SetDetail(Chosen.m_Detail);
         m_Level.SetLanguage(ChooseLanguage(Chosen, Saves));
         LoadingScreen::GetInstance().SetLanguage(ChooseLanguage(Chosen, Saves));
+        m_Name.SetLanguage(ChooseLanguage(Chosen, Saves));
+        m_Name.SetTypedText({ Chosen.m_TypedText.begin(), Chosen.m_TypedText.end() });
+
+        if (const SystemSaveData* const pSystem = Saves.GetSystemData())
+        {
+            m_Name.SetForbiddenName({ pSystem->m_ForbiddenName, strnlen(pSystem->m_ForbiddenName, sizeof(pSystem->m_ForbiddenName)) });
+        }
 
         if (Chosen.m_Radio)
         {
@@ -259,6 +268,7 @@ protected:
         else
         {
             AddMessageHook(&InputManager::GetInstance());
+            AddMessageHook(&TextInput::GetInstance());
         }
 
         return true;
@@ -308,21 +318,20 @@ protected:
         {
             m_Level.FollowGame();
             GameMenus::GetInstance().SetTitle(m_Title);
+            GameMenus::GetInstance().SetNameInput(m_Name);
             CScriptMan::GetInstance().StartGame(GetFirstPart(m_Options.m_StartMode));
         }
     }
 
-    /** @brief Whether a key would count now: the title may not be there yet, or not listen yet. */
-    bool IsListening(void)
+    /** @brief Whether a key would count now: a menu may not be there yet, or not listen yet. */
+    bool IsListening(void) const
     {
-        if (m_Title.IsClosed())
+        if (!m_Title.IsClosed())
         {
-            return m_bHasSeenTitle || !IsPlayed();
+            return m_Title.GetMenu() != nullptr && m_Title.GetMenu()->IsListening();
         }
 
-        m_bHasSeenTitle = true;
-
-        return m_Title.GetMenu() != nullptr && m_Title.GetMenu()->IsListening();
+        return m_Name.IsClosed() ? !IsPlayed() || CScriptMan::GetInstance().GetGame().IsRunning() : m_Name.IsListening();
     }
 
     /**
@@ -408,7 +417,7 @@ private:
     uint64_t GetDrawnLayers(void) const noexcept
     {
         return m_View.GetDrawnFrames() + m_Level.GetDrawnFrames() + m_Title.GetDrawnFrames() +
-               LoadingScreen::GetInstance().GetDrawnFrames();
+               m_Name.GetDrawnFrames() + LoadingScreen::GetInstance().GetDrawnFrames();
     }
 
     Options m_Options;
@@ -416,12 +425,12 @@ private:
     MapLoadTask m_Maps;
     LevelViewTask m_Level;
     TitleScreen m_Title;
+    NameInputScreen m_Name{ InputManager::GetInstance() };
     uint64_t m_DrawnLayers = 0;
     uint64_t m_ShownFrames = 0;
     size_t m_NextKey = 0; // of the command line
     uint64_t m_KeyFramesLeft = 0;
     uint64_t m_ListeningFrames = 0;
-    bool m_bHasSeenTitle = false;
     GpuTimes m_GpuTimes;
     bool m_bCaptureFailed = false;
     bool m_bIsClosing = false;

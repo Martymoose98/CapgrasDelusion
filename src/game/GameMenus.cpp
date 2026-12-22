@@ -1,5 +1,7 @@
 #include "game/GameMenus.h"
 
+#include "game/GameProgress.h"
+#include "game/NameInputScreen.h"
 #include "game/TitleScreen.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 
@@ -49,4 +51,42 @@ void GameMenus::CloseTitle(void)
 bool GameMenus::IsTitleClosed(void) const
 {
     return m_pTitle == nullptr || m_pTitle->IsClosed();
+}
+
+void GameMenus::OpenNameInput(void)
+{
+    if (m_pName != nullptr)
+    {
+        tp::fwk::GameLoopTaskManager::GetInstance().Add(*m_pName, kMenuPriority, true, tp::fwk::GameLoopTask::Group::Game);
+    }
+}
+
+bool GameMenus::IsNameInputDone(void) const
+{
+    return m_pName == nullptr || m_pName->HasFailed() || (m_pName->GetSequence() != nullptr && m_pName->GetSequence()->IsDone());
+}
+
+std::optional<std::string> GameMenus::GetName(void) const
+{
+    const NameInputRootSequence* const pSequence = m_pName != nullptr ? m_pName->GetSequence() : nullptr;
+
+    if (pSequence == nullptr)
+    {
+        return GameProgress::GetInstance().GetData().m_PlayerName;
+    }
+
+    return !pSequence->IsCancelled() ? std::optional(pSequence->GetName()) : std::nullopt;
+}
+
+void GameMenus::CloseNameInput(void)
+{
+    if (m_pName != nullptr)
+    {
+        tp::fwk::GameLoopTaskManager::GetInstance().RequestFinalize(*m_pName);
+    }
+}
+
+bool GameMenus::IsNameInputClosed(void) const
+{
+    return m_pName == nullptr || m_pName->IsClosed();
 }

@@ -216,8 +216,8 @@ const char* Options::GetUsage(void) noexcept
            "           [--radio <number>], which is said as soon as a map with --view is there\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use]_...]\n"
-           "           [--keys <frame>:up|down|left|right|enter|escape,...]\n"
-           "Keys come one after the other, none before its frame, and wait until the title listens. With --view the frames\n"
+           "           [--keys <frame>:up|down|left|right|enter|escape,...] [--type <the player's name>]\n"
+           "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";
 }
 
@@ -303,6 +303,12 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     if (Name == "--keys")
     {
         return ParseKeys(Value, m_Keys);
+    }
+
+    if (Name == "--type")
+    {
+        m_TypedText = Value;
+        return true;
     }
 
     if (Name == "--save")
