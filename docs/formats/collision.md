@@ -54,7 +54,7 @@ A mesh, 104 bytes, with its corners and then its triangles right behind it:
 0x1C float[4] sphere                   0x5C u16 number of corners
 0x2C float[4] turned box: its turn,    0x5E u16 number of triangles, 21,184 at most
 0x3C float[3] middle,                  0x60 u16 name; none if it is past the last one
-0x48 float[3] half size                0x62 u16 bone, 0xFFFF or 0 for none
+0x48 float[3] half size                0x62 u16 bone, without the root, so 0 is the second; or 0xFFFF
                                        0x64 u16 how the corners are stored:
                                             0 float[3]                         147,371 meshes
                                             1 float[3], hang on the mesh's bone    448

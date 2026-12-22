@@ -155,9 +155,6 @@ void CActorDoor::StartOpening(bool ByHand)
     m_bIsOpen = true;
     m_bIsOpenByHand = ByHand;
 
-    // Ours: the walls of such a door do not turn with it. By hand the player's motion leads past them; whoever finds it open walks through.
-    SetCollisionEnabled(m_Way == Way::Near || ByHand);
-
     const bool IsPushed = ByHand && m_bHasTwoLeaves && m_Side == 1;
     PlayNumber(m_Way == Way::Near ? NearMotion_Opening : GetHandMotion(HandMotion_Opening) + m_Side * HandMotion_Side, false,
                kBlendSeconds, IsPushed ? kPushedFrame : 0.0f);
@@ -178,7 +175,6 @@ void CActorDoor::Open(bool AtOnce)
     {
         m_bIsOpen = true;
         m_bIsOpenByHand = false;
-        SetCollisionEnabled(m_Way == Way::Near);
         PlayNumber(m_Way == Way::Near ? NearMotion_Opened : GetHandMotion(HandMotion_Opened), true, 0.0f);
 
         return;
@@ -200,7 +196,6 @@ void CActorDoor::Close(bool AtOnce)
     }
 
     m_bIsOpen = false;
-    SetCollisionEnabled(true);
 
     if (m_Way != Way::Near)
     {
@@ -353,13 +348,6 @@ bool CActorDoor::ExecuteThird(float /*Seconds*/)
     if (m_bIsOpen && m_bClosesItself && ShouldClose)
     {
         Close(false);
-    }
-
-    // Ours: one that has to stay open is a way for whoever walks, as soon as the hand is done with it.
-    if (m_bIsOpen && m_bIsOpenByHand && HasMotionEnded())
-    {
-        m_bIsOpenByHand = false;
-        SetCollisionEnabled(false);
     }
 
     return true;
