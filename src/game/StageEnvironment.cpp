@@ -35,7 +35,7 @@ struct SettingTable
 };
 
 using BloomSettings = SettingTable<tp::gx::BloomSetting, 0x1E81A29C>;
-using DisplayMapPreset = SettingTable<DisplayMapSetting, 0x861EC02D>;
+using DisplayMapPreset = SettingTable<tp::gx::DisplayMapSetting, 0x861EC02D>;
 
 static const tp::xon::ResXon* FindFile(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Pack, const char* Name)
 {
@@ -107,7 +107,7 @@ const tp::gx::BloomSetting* StageEnvironmentFiles::FindBloomSetting(uint32_t Ind
     return FindRecord<BloomSettings>(FindFile(m_Pack, "bloom_setting.bxon"), Index);
 }
 
-const DisplayMapSetting* StageEnvironmentFiles::FindDisplayMapSetting(uint32_t Index) const
+const tp::gx::DisplayMapSetting* StageEnvironmentFiles::FindDisplayMapSetting(uint32_t Index) const
 {
     return FindRecord<DisplayMapPreset>(FindFile(m_Pack, "display_map_setting.bxon"), Index);
 }

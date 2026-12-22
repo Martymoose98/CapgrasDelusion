@@ -45,7 +45,7 @@ void ScreenTriangle::Draw(rhi::CommandList& Commands) const
     Commands.Draw(static_cast<uint32_t>(std::size(kTriangle)));
 }
 
-static rhi::RefPtr<rhi::Shader> FindShader(const res::ResourcePack& Shaders, const char* FileName)
+rhi::RefPtr<rhi::Shader> FindShader(const res::ResourcePack& Shaders, const char* FileName)
 {
     auto* File = dynamic_cast<gx::ResShader*>(Shaders.Find(fnd::HashTextPtr(FileName)));
 
@@ -60,7 +60,11 @@ static rhi::RefPtr<rhi::Shader> FindShader(const res::ResourcePack& Shaders, con
 
 bool ScreenProgram::Initialize(rhi::Device& Device, const res::ResourcePack& Shaders, const char* FileName, rhi::PipelineDesc State)
 {
-    State.m_VertexShader = FindShader(Shaders, "rs_quad_vv.shbin");
+    if (!State.m_VertexShader)
+    {
+        State.m_VertexShader = FindShader(Shaders, "rs_quad_vv.shbin");
+    }
+
     State.m_PixelShader = FindShader(Shaders, FileName);
     State.m_InputElements = kElements;
     m_State = State.m_VertexShader && State.m_PixelShader ? Device.CreatePipelineState(State) : rhi::RefPtr<rhi::PipelineState>();

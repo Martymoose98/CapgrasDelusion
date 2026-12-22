@@ -23,7 +23,7 @@ struct ViewPoint
 
 /**
  * @brief Loads a map and shows what tp::rs draws of it, with a camera that flies. Ours: W, A, S, D and the arrows or a pad's sticks move
- * and turn it, Page Up and Page Down lift it, Shift makes it faster, 0 to 7 choose what is shown.
+ * and turn it, Page Up and Page Down lift it, Shift makes it faster, 0 to 8 choose what is shown.
  */
 class LevelViewTask final : public tp::fwk::GameLoopTask
 {
@@ -40,12 +40,16 @@ public:
 private:
     static constexpr uint32_t kFramesInFlight = tp::gx::SceneMesh::kFramesInFlight;
     static constexpr uint32_t kPictureCount = 8;
+    static constexpr uint32_t kFinishedPicture = kPictureCount; // behind the post effects, as the game shows it
 
     bool Prepare(void);
     void CollectMeshes(void);
     void CollectLights(void);
     void MoveCamera(float DeltaSeconds);
     tp::rs::SceneCamera MakeCamera(void) const;
+
+    /** @brief One of the renderer's pictures by itself, over the whole window. */
+    void RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window);
 
     std::string m_MapName;
     std::optional<ViewPoint> m_Start;
