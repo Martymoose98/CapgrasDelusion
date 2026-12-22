@@ -92,6 +92,9 @@ CAkPBI& CAkAudioMgr::StartSound(const CAkParameterNodeBase& Node, std::unique_pt
     Playing.SetEffects(std::move(Effects));
     Playing.SetNumber(++m_SoundCount);
 
+    const std::optional<CAkPlayingMgr::Entry> Event = m_PlayingMgr.Find(Playing.GetPlayingId());
+    Playing.SetPositionWanted(Event && (Event->m_Flags & AkCallback_EnableGetSourcePlayPosition) != 0);
+
     return Playing;
 }
 
@@ -183,6 +186,8 @@ void CAkAudioMgr::RenderAudio(void)
 
 void CAkAudioMgr::Perform(float* Output)
 {
+    const CAkPositionRepository::Clock::time_point Now = CAkPositionRepository::Clock::now();
+
     ProcessMsgQueue();
 
     if (m_RTPCMgr.HasBuiltIns())
@@ -220,6 +225,11 @@ void CAkAudioMgr::Perform(float* Output)
             m_PlayingMgr.SetDuration(Sound->GetPlayingId(), Sound->GetDuration());
             PrepareCrossFade(*Sound);
         }
+
+        if (const std::optional<AkSourcePosition> Position = Sound->GetSourcePosition())
+        {
+            m_Positions.UpdatePositionInfo(Sound->GetPlayingId(), Sound->GetNumber(), *Position, Now);
+        }
     }
 
     ++m_Tick;
@@ -233,6 +243,7 @@ void CAkAudioMgr::Perform(float* Output)
             Sound->GetContinuation()->Release(*this, Fade.IsRunning(m_Tick) ? &Fade : nullptr);
         }
 
+        m_Positions.RemoveSource(Sound->GetNumber());
         m_PlayingMgr.RemoveSound(Sound->GetPlayingId());
     }
 }

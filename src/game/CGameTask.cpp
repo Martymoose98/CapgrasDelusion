@@ -10,6 +10,7 @@
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
 #include "game/CAudioMan.h"
+#include "game/CEventMan.h"
 #include "game/CLightMan.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
@@ -151,13 +152,16 @@ void CGameTask::Update(float DeltaSeconds)
 
     case Step::MapLeft:
         capgras::NotBuilt(0x14070D9B0, "CGameTask::Update: all of a frame of the game but its actors");
-        Players.SetInput(m_PlayerInput);
+        Players.SetInput(CEventMan::GetInstance().IsRunning() ? PlayerInput() : m_PlayerInput);
 
         // Retail's player does this in 0x1406B3280 (read), and not while it does something that must not be interrupted.
         if (m_PlayerInput.m_bUsePressed && ActionTargets::GetInstance().Press(Players.GetPlayer()))
         {
             capgras::Log("the player uses what is there");
         }
+
+        // Everything else goes by the clock of the scene while there is one.
+        DeltaSeconds = CEventMan::GetInstance().Execute(DeltaSeconds);
 
         UpdateActors(DeltaSeconds);
         SnowEffectMan::GetInstance().Update(DeltaSeconds);
@@ -276,8 +280,9 @@ void CGameTask::UpdateCamera(float DeltaSeconds)
     if (snow::PlayableManager::GetInstance().GetPlayer() != nullptr)
     {
         CSnowCamera::GetInstance().SetInput(m_PlayerInput);
-        CameraManager::GetInstance().Update(DeltaSeconds);
     }
+
+    CameraManager::GetInstance().Update(DeltaSeconds);
 }
 
 void CGameTask::UpdateActors(float DeltaSeconds)
@@ -314,6 +319,7 @@ void CGameTask::Draw(void)
 /** @brief The part of 0x1407103A0 (read) that has to do with the level. */
 void CGameTask::ReleaseMap(void)
 {
+    CEventMan::GetInstance().Release(0);
     ScriptSounds::GetInstance().EndMap();
     CAudioMan::GetInstance().EndMap();
 

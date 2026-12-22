@@ -1,0 +1,120 @@
+#include "game/ScriptCommands.h"
+
+#include <cctype>
+#include <string>
+
+#include "capgras/Log.h"
+#include "game/CEventMan.h"
+#include "game/ScriptEventItem.h"
+#include "game/ScriptSounds.h"
+
+/** @brief Commands about the scenes of the story, which CEventMan plays, and their sounds. */
+
+// ---- the scene --------------------------------------------------------------------------------------------------------------------------
+
+/** @brief 0x1406EDF00 with 0x140419D90 (read). Retail loads on a thread of its own. */
+static void LoadEventScene(ScriptCall& Call)
+{
+    CEventMan::GetInstance().Load(Call.GetText(0));
+}
+
+/** @brief 0x14070C260 (read). */
+static bool WaitLoadEvent(ScriptCall&)
+{
+    return CEventMan::GetInstance().IsLoading();
+}
+
+/** @brief 0x1406F9310 (read). A scene without a sound of its own has the number -1 for a name. */
+static void SetEventMaName(ScriptCall& Call)
+{
+    CEventMan::GetInstance().SetSoundName(Call.GetText(0));
+}
+
+static void StartScene(ScriptCall& Call, const CEventMan::StartValues& Values)
+{
+    static constexpr size_t kKeepsBullets = 4;
+
+    if (Call.GetInt(kKeepsBullets) == 0)
+    {
+        capgras::NotBuilt(0x14014CB10, "a scene that stops everybody in the map");
+    }
+
+    if (!ScriptEventItem::GetInstance().Begin(Call.GetInt(0), Call.GetText(1), Values))
+    {
+        capgras::Log("a script starts a scene while another one runs");
+    }
+}
+
+/**
+ * @brief The cut where it begins, the function of the script that goes on when it is over, the seconds of the camera's way into the scene
+ * and out of it, and whether those in the map go on. 0x140707DC0 (read).
+ */
+static void StartEventScene(ScriptCall& Call)
+{
+    StartScene(Call, { Call.GetFloat(2), Call.GetFloat(3), true, true });
+}
+
+/** @brief What covers the picture at the end stays. 0x140707BB0 (read). */
+static void StartEventScene2(ScriptCall& Call)
+{
+    StartScene(Call, { Call.GetFloat(2), Call.GetFloat(3), false, true });
+}
+
+/** @brief Both can be chosen: whether the picture comes back, and whether the light of the map does. 0x140707C90 (read). */
+static void StartEventScene3(ScriptCall& Call)
+{
+    static constexpr size_t kShowsPicture = 5;
+    static constexpr size_t kRestoresArea = 6;
+
+    StartScene(Call, { Call.GetFloat(2), Call.GetFloat(3), Call.GetInt(kShowsPicture) != 0, Call.GetInt(kRestoresArea) != 0 });
+}
+
+/** @brief 0x1406ED240 (read): a flag that ScriptEventItem sets from the beginning of a scene to the call of the function. */
+static void IsInEventScene(ScriptCall& Call)
+{
+    Call.Answer(ScriptEventItem::GetInstance().IsWaiting() ? 1 : 0);
+}
+
+// ---- its sound --------------------------------------------------------------------------------------------------------------------------
+
+/** @brief Retail gets the sound into memory with these, 0x1406F1350 and 0x1406E5C00 (read); ours plays it from the file. */
+static void DoNothing(ScriptCall&) {}
+
+/** @brief 0x14070C520 (read). */
+static bool IsNotReady(ScriptCall&)
+{
+    return false;
+}
+
+/** @brief Name, one of eight slots, volume and seconds. 0x1406EEE40 (read). */
+static void PlayMa(ScriptCall& Call)
+{
+    std::string Name = Call.GetText(0);
+
+    for (char& Letter : Name)
+    {
+        Letter = static_cast<char>(tolower(static_cast<unsigned char>(Letter)));
+    }
+
+    const auto Slot = static_cast<size_t>(static_cast<uint32_t>(Call.GetInt(1)));
+    ScriptSounds::GetInstance().PlayScene(Name.c_str(), Slot, Call.GetFloat(2), Call.GetFloat(3));
+}
+
+static constexpr ScriptCommand kEventCommands[] = {
+    { "_ClearMa", &DoNothing },
+    { "_IsInEventScene", &IsInEventScene },
+    { "_LoadEventScene", &LoadEventScene },
+    { "_PlayMa", &PlayMa },
+    { "_ReadyMa", &DoNothing },
+    { "_SetEventMaName", &SetEventMaName },
+    { "_StartEventScene", &StartEventScene },
+    { "_StartEventScene2", &StartEventScene2 },
+    { "_StartEventScene3", &StartEventScene3 },
+    { "_WaitLoadEvent", &WaitLoadEvent },
+    { "_WaitReadyMa", &IsNotReady },
+};
+
+std::span<const ScriptCommand> GetEventCommands(void) noexcept
+{
+    return kEventCommands;
+}

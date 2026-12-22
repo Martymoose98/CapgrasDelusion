@@ -31,8 +31,11 @@ public:
     /** @brief A value that only its sounds follow, "yoroi" for example: what somebody wears. 0x1407CB0F0 (read). */
     void SetValue(const char* Name, float Value, float Seconds);
 
-    /** @brief The number of what has begun; 0 for nothing. 0x1407CA070 (read). */
-    AkPlayingId PostEvent(uint32_t EventId);
+    /**
+     * @brief The number of what has begun; 0 for nothing. 0x1407CA070 (read).
+     * @param KeepsPosition whether TaskSound::GetSourcePosition shall know it
+     */
+    AkPlayingId PostEvent(uint32_t EventId, bool KeepsPosition = false);
 
     AkGameObjectId GetId(void) const noexcept { return m_Id; }
 

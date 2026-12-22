@@ -39,7 +39,7 @@ static constexpr UnbuiltKind kUnbuiltKinds[] = {
     { "rskl", 0x1451EC2B0 },
     { "cta", 0x1451EC250 },    { "cuf", 0x1451EC310 },    { "msp", 0x14176F320 },
     { "timl", 0x14512D300 },   { "ctf", 0x14512D000 },
-    { "ctfl", 0x14512D000 },       { "act", 0x14512D0C0 },    { "emt", 0x14512D060 },
+    { "ctfl", 0x14512D000 },   { "act", 0x14512D0C0 },
     { "lpdl", 0x14512D180 },   { "crvl", 0x14512CFA0 },
     { "cpfl", 0x14512CF40 },
 };
@@ -82,6 +82,7 @@ void ResourceManager::RegisterKinds(void)
 
     // The scenes of a map's script: ResEMTL (0x140C86EB8), which only keeps the file's address.
     m_Factory.Register("emtl", [](void) { return std::make_unique<res::ResFile>(); });
+    m_Factory.Register("emt", [](void) { return std::make_unique<res::ResFile>(); });
 
     // The information windows' texts: ResINW (0x140C86FA0).
     m_Factory.Register("inw", [](void) { return std::make_unique<res::ResFile>(); });

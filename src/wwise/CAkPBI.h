@@ -33,6 +33,7 @@ public:
     bool IsOver(void) const override { return m_bIsOver; }
     void Restart(void) override;
     float GetDuration(void) override; // 0x140A20750 (read)
+    AkSourcePosition GetPosition(void) override;
 
 private:
     static constexpr int32_t kForever = -1;
@@ -205,6 +206,12 @@ public:
     /** @brief In milliseconds, at its own pitch. 0 when it has no end. */
     float GetDuration(void) { return m_Source->GetDuration(); }
 
+    /** @brief Whether the game wants to know where the sound is in its source: AkCallback_EnableGetSourcePlayPosition. */
+    void SetPositionWanted(bool IsWanted) noexcept { m_bIsPositionWanted = IsWanted; }
+
+    /** @brief Where it was when this tick began; nothing before it has begun, and when nobody wants to know. */
+    std::optional<AkSourcePosition> GetSourcePosition(void) const noexcept { return m_SourcePosition; }
+
     const std::shared_ptr<CAkContinuation>& GetContinuation(void) const noexcept { return m_Continuation; }
 
     /** @brief What comes after it is not its business any more. */
@@ -253,6 +260,8 @@ private:
     AkMixMatrix m_LastMatrix;
     float m_Priority = 0.0f;
     uint64_t m_Number = 0;
+    std::optional<AkSourcePosition> m_SourcePosition;
+    bool m_bIsPositionWanted = false;
     bool m_bHasJustBegun = false;
     bool m_bIsVirtual = false;
     bool m_bStartsAgain = false; // when it is heard again

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
+#include <utility>
 #include <vector>
 
 #include "libtp/math/KMath.h"
@@ -74,6 +76,16 @@ public:
 
     /** @brief Changes to a camera at once. 0x140343330 without its blend (read). */
     void SetActive(CCamera& Camera);
+    bool IsActive(const CCamera& Camera) const noexcept { return m_pActive == &Camera; }
+
+    /** @brief A scene has its own near plane, cut by cut (+0x2C8 and +0x2CC, 0x14039C2E0, read). */
+    void SetClipPlanes(float Near, float Far) noexcept { m_ClipPlanes = { Near, Far }; }
+
+    /** @brief From now on those of the surroundings again. */
+    void ResetClipPlanes(void) noexcept { m_ClipPlanes.reset(); }
+
+    /** @brief Near and far, or nothing as long as those of the surroundings are right. */
+    const std::optional<std::pair<float, float>>& GetClipPlanes(void) const noexcept { return m_ClipPlanes; }
 
     /** @brief Lets every camera work itself out and takes over the active one. 0x1403459A0 with 0x1403F1150 (read). */
     void Update(float Seconds);
@@ -89,5 +101,6 @@ private:
 
     std::vector<CCamera*> m_Cameras; // +0x130
     CCamera* m_pActive = nullptr;    // +0x00, an index there
+    std::optional<std::pair<float, float>> m_ClipPlanes;
     CameraState m_State;
 };
