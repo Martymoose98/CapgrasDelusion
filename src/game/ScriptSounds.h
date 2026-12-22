@@ -43,6 +43,9 @@ public:
     /** @brief _PlaySe (0x1406EF280) and _PlaySe3D (0x1406EF120). @param pPosition nullptr: it is nowhere in particular, as in retail */
     void PlaySe(uint32_t Number, size_t Slot, float Volume, float Seconds, const tp::K_MATH::CVector* pPosition = nullptr);
 
+    /** @brief _PlayMa: the sound of a scene, in a slot. 0x1404285E0 (read). */
+    void PlayScene(const char* Name, size_t Slot, float Volume, float Seconds);
+
     /** @brief _StopSe: all of a slot. */
     void StopSe(size_t Slot, float Seconds);
 
@@ -60,6 +63,8 @@ public:
     void SetOtherMusic(bool HasOther) noexcept { m_bHasOtherMusic = HasOther; }
 
 private:
+    void Keep(SoundHandle Sound, size_t Slot);
+
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_PathFiles;
     PathGraph m_Paths;
     std::vector<PathSound> m_PathSounds;
