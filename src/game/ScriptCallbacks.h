@@ -1,0 +1,167 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "game/ScriptState.h"
+#include "libtp/math/KMath.h"
+
+class ScriptTable;
+
+/** @brief A place out of a level that the scripts watch, a box or a cylinder: LevelEventBox and LevelEventCylinder. */
+struct ScriptLevelArea
+{
+    int32_t m_Number = 0;
+    bool m_bIsCylinder = false;
+    bool m_bHeightCounts = false;
+    tp::K_MATH::CVector m_Center;
+    tp::K_MATH::CVector m_Angles;   // radians
+    tp::K_MATH::CVector m_HalfSize; // of a cylinder: the radius, half its length and nothing
+
+    /** @brief 0x140410B10 and 0x140411080 (read). */
+    bool Contains(const tp::K_MATH::CVector& Point) const noexcept;
+};
+
+/**
+ * @brief What the scripts wait for: a function of the script is to be called when a time has passed, the player comes to a place, a
+ * message arrives. The object is at 0x14122D440; it has no type information, so the names are ours.
+ *
+ * Nothing calls a script from here. What has happened is kept until the script asks for the next call, one a frame at most.
+ */
+class ScriptCallbacks
+{
+public:
+    /** @brief The numbers are retail's (the commands give them to 0x1404117D0), the names ours. A higher number is served first. */
+    enum class Kind : int32_t
+    {
+        None = -1,
+        Timer = 0,      // stands still while the scripts are paused
+        RealTimer = 1,  // does not
+        ActorsDead = 2, // so many of one group of enemies
+        GroupsDead = 3,
+        EnterArea = 4,
+        LeaveArea = 5,
+        PlayerInBox = 6,
+        CameraEntersArea = 7,
+        CameraLeavesArea = 8,
+        PlayerDead = 9,
+        PlayerMoves = 10,
+        PadInput = 12,
+        ActorLife = 14,
+        PlayerLevel = 15,
+        Message = 16,
+        ActionTarget = 17, // a place where the player can press a button
+        UniqueActorLife = 18,
+        BoxGameClear = 19,
+        ItemCount = 20,
+    };
+
+    enum class Mode : int32_t
+    {
+        Once = 0,
+        Always = 1,
+    };
+
+    /** @brief What happens round the scripts in a frame. */
+    struct Frame
+    {
+        float m_DeltaSeconds = 0.0f;
+        bool m_bTimersPaused = false;
+        bool m_bHasPlayer = false;
+        tp::K_MATH::CVector m_Player;
+        tp::K_MATH::CVector m_PlayerBefore; // a frame ago
+    };
+
+    struct Call
+    {
+        std::string m_Function;
+        ScriptValues m_Arguments;
+    };
+
+    static constexpr size_t kCapacity = 256;
+    static constexpr size_t kRequestCapacity = 64;
+    static constexpr int32_t kMessageCount = 1024;
+    using Values = std::array<float, 4>;
+
+    static ScriptCallbacks& GetInstance(void);
+
+    /** @brief At the start and the end of a map: everything is forgotten, the places too. 0x140413390 (read). */
+    void Clear(void);
+
+    /** @brief Only what the scripts wait for. 0x140413660 (read). */
+    void ClearCallbacks(void);
+
+    /** @brief 0x140411EF0 (read): a table with places. It has to stay until Clear. */
+    void AddTable(const ScriptTable& Table) { m_Tables.push_back(&Table); }
+
+    /** @brief 0x140411E10 (read). */
+    void AddLevelArea(const ScriptLevelArea& Area) { m_LevelAreas.push_back(Area); }
+
+    /** @brief A place that nobody is ever in. 0x14040F410, 0x140411460 and 0x140411410 (read from the commands that call them). */
+    void DisableArea(int32_t Number);
+    void EnableArea(int32_t Number);
+    void EnableAllAreas(void) noexcept { m_DisabledAreas.clear(); }
+
+    /**
+     * @brief Waits for something. 0x1404117D0 (read). With all places taken it does nothing.
+     * @param pFunction the function of the script to call
+     * @param Id by which the script can take it back
+     * @param Number what it is about: a time in seconds, the number of a place or of a message
+     * @param Second what else there is to it
+     */
+    void Add(const char* pFunction, int32_t Id, Kind What, Mode Repeat, const Values& Details, const Frame& Now);
+
+    /** @brief 0x140413730 and 0x1404137D0 (read). An empty name stands for all of them. */
+    void Remove(int32_t Id);
+    void Remove(const char* pFunction);
+
+    /** @brief What the function gets when it is called. 0x140413A10 (read). */
+    void SetArguments(int32_t Id, const ScriptValues& Arguments);
+
+    /** @brief A message for the scripts. 0x14040F550 (read): it is lost if no function waits for it. */
+    void AnnounceMessage(int32_t Number) noexcept;
+
+    /** @brief Asks for a function at once, whatever happens: the game's own parts do. 0x140411C20 and 0x140413A70 (read), in one. */
+    bool Request(const char* pFunction, const ScriptValues* pArguments = nullptr);
+
+    /** @brief Looks what has happened. 0x140412690 (read). */
+    void Update(const Frame& Now);
+
+    /** @brief The next function to call, if there is one. 0x140413260 (read). */
+    std::optional<Call> TakeNext(bool TimersPaused);
+
+    /** @brief Whether somebody is in a place, or goes through its gate. 0x140412040 (read). */
+    bool IsInArea(int32_t Number, const tp::K_MATH::CVector& Now, const tp::K_MATH::CVector& Before) const noexcept;
+
+    size_t GetCount(void) const noexcept;
+
+private:
+    /** @brief Retail's is 1992 bytes. */
+    struct Callback
+    {
+        int32_t m_Id = 0;              // +0x00
+        Kind m_Kind = Kind::None;      // +0x04
+        Mode m_Mode = Mode::Once;      // +0x08
+        std::string m_Function;        // +0x0C
+        bool m_bHasHappened = false;   // +0x4C
+        int32_t m_Number = 0;          // +0x50
+        bool m_bWasInside = false;     // +0x54
+        float m_Seconds = 0.0f;        // +0x60
+        float m_SecondsLeft = 0.0f;    // +0x64
+        ScriptValues m_Arguments;      // +0x70
+    };
+
+    void UpdateOne(Callback& Waiting, const Frame& Now);
+    void ForgetMessage(const Callback& Waiting) noexcept;
+
+    std::vector<Callback> m_Callbacks;         // retail: 256 places, sorted by their kind
+    std::vector<Call> m_Requests;              // +0x80BE8, 64 places
+    std::array<bool, kMessageCount> m_Messages = {}; // +0x9F5E8
+    std::vector<const ScriptTable*> m_Tables;  // +0x7CB08
+    std::vector<ScriptLevelArea> m_LevelAreas; // +0x7CD78
+    std::vector<int32_t> m_DisabledAreas;      // +0x9F668
+    bool m_bHasOverflowed = false;             // ours, to say it once
+};

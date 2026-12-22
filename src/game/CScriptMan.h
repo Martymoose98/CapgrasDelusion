@@ -2,33 +2,39 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <string>
 
+#include "game/ScriptCallbacks.h"
+#include "game/ScriptManager.h"
 #include "game/ScriptTable.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/res/ResourcePack.h"
 
 /**
- * @brief The scripts of a map. Class name from RTTI (vtable 0x140BA6988, a CTask). Built so far: the tables that come with a script, for
- * the places in them; no script runs yet.
+ * @brief The script of a map ("phase" in the scripts' own words). Class name from RTTI (vtable 0x140BA68D0); it is a ScriptBase<0x190000>,
+ * where the number is the memory for Lua. Two more of the kind stand above it in retail, RootScriptManager for the way from the title to
+ * the game and GameScriptManager for the way from map to map; both are small and not built, and CScriptMan does their part.
+ *
+ * Only one function of the script runs at a time. The first is `load`, which names the level; when the map is there comes `start`; from
+ * then on those that the script itself has asked for (ScriptCallbacks), one after the other.
  */
-class CScriptMan
+class PhaseScriptManager
 {
 public:
-    static CScriptMan& GetInstance(void);
-
-    /** @brief Asks for a script with its tables. Most levels have one of their own name. 0x140415610 (read). */
-    void Load(const char* Name);
-    bool IsLoading(void) const noexcept { return m_Pack && m_Pack->IsLoading(); }
-
-    /** @brief The part of 0x140415150 (read) that has to do with the tables; the rest of it starts the program. */
-    void OpenTables(void);
-
-    /** @brief At the end of the map. */
-    void Unload(void) noexcept;
-
-    /** @brief A point of either table by its number. 0x14041E0F0 (read). */
-    bool FindPoint(int32_t Number, tp::K_MATH::CMatrix& Point) const noexcept;
+    /** @brief Where Update goes on. Retail keeps the number of the line in its source (0x140415710, read); the names are ours. */
+    enum class Step : int32_t
+    {
+        Start = 0,
+        MapAwaited = 1603,
+        StartHeld = 1646,
+        StartRuns = 1652,
+        CallHeld = 1709,
+        CallRuns = 1731,
+        CallEnded = 1736,
+        Idle = 1741,
+        Ended = 1745,
+    };
 
     /** @brief The map's own table, and the one with its cameras; without sheets if there is none. */
     enum Table : int32_t
@@ -38,10 +44,134 @@ public:
         Table_Count,
     };
 
+    /** @brief 0x1404150E0 and 0x140415050 (read). */
+    void Close(void) noexcept;
+
+    /** @brief The tables of a script's package. A part of 0x140415150 (read). The package has to stay. */
+    void OpenTables(const char* pName, std::span<const uint8_t> Package);
+
+    /**
+     * @brief Starts the machine, runs the map's script and the one that all maps share, and in them `load` to its end. 0x140415150 (read).
+     * @param pName in capitals
+     * @param Package the script's .pak
+     * @param Library the .pak of __lib__
+     * @return false if there is no script or it cannot be loaded.
+     */
+    bool Open(const char* pName, std::span<const uint8_t> Package, std::span<const uint8_t> Library);
+
+    /** @brief Lets it go. 0x140414240 (read). */
+    void Start(void) noexcept { m_bIsRunning = true; }
+
+    /** @brief The script asked for another map: nothing more of it runs. A part of 0x14041EA70 (read). */
+    void RequestEnd(void) noexcept { m_bIsRunning = false; }
+
+    /**
+     * @brief One frame. 0x140415710 (read).
+     * @param HasMapBegun the level is there, and whoever is in it
+     * @param IsHeld a pause that stops the scripts too
+     */
+    void Update(const ScriptCallbacks::Frame& Now, bool HasMapBegun, bool IsHeld);
+
+    bool IsOpen(void) const noexcept { return m_Machine.IsOpen(); }
+    bool HasEnded(void) const noexcept { return m_Step == Step::Ended; }
+    Step GetStep(void) const noexcept { return m_Step; }
     const ScriptTable& GetTable(Table Which) const noexcept { return m_Tables[Which]; }
+    const ScriptManager& GetMachine(void) const noexcept { return m_Machine; }
+
+    /** @brief Whether the callbacks are looked at while a function of the script runs. Off unless a script asks for it. */
+    void SetCallbacksDuringCalls(bool AreOn) noexcept { m_bCallbacksDuringCalls = AreOn; }
 
 private:
-    std::string m_Name;                                  // +0x172C, in capitals
-    tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack; // +0x1917B0
-    std::array<ScriptTable, Table_Count> m_Tables;       // +0x1917C0
+    bool ResumeStart(bool IsHeld);
+    void ResumeCall(bool IsHeld);
+    void BeginNext(const ScriptCallbacks::Frame& Now, bool IsHeld);
+
+    ScriptManager m_Machine;                       // +0x0008
+    Step m_Step = Step::Start;                     // +0x1718
+    bool m_bIsRunning = false;                     // +0x1721
+    std::array<ScriptTable, Table_Count> m_Tables; // +0x1917C0
+    bool m_bCallbacksDuringCalls = false;          // +0x191850
+};
+
+/**
+ * @brief The scripts of the game. Class name from RTTI (vtable 0x140BA6988, a CTask); the object is at 0x14484CF20. It has the script of
+ * the map that is there, brings the next one when a script asks for it, and knows what the commands ask about.
+ */
+class CScriptMan
+{
+public:
+    using Table = PhaseScriptManager::Table;
+    static constexpr Table Table_Map = Table::Table_Map;
+    static constexpr Table Table_Camera = Table::Table_Camera;
+
+    /** @brief What a pause stops, as far as it is known; the whole number is at 0x14435AF84. */
+    enum Pause : uint32_t
+    {
+        Pause_Scripts = 0x10,
+        Pause_Timers = 0x20, // of the scripts, _Wait among them
+    };
+
+    static CScriptMan& GetInstance(void);
+
+    /** @brief Asks for a script with its tables. Most levels have one of their own name. 0x140415610 (read). */
+    void Load(const char* pName);
+    bool IsLoading(void) const noexcept;
+
+    /** @brief The tables alone, for a map without its script. */
+    void OpenTables(void);
+
+    /**
+     * @brief Brings a map the way the game does: by its script, which then says what level it wants. What GameScriptManager and the
+     * command that it waits in do (0x140414AE0 and 0x140709BE0, read), as far as it is about the script.
+     * @param Entrance the number of the point where the player comes in; 0 counts as 1
+     */
+    void StartPhase(const char* pName, int32_t Entrance);
+
+    /** @brief The next map, for the script of this one. 0x14041EA70 (read). */
+    void ChangeMap(const char* pName, int32_t Entrance);
+
+    /** @brief One frame of the scripts; CGameTask's comes behind it. */
+    void Update(float DeltaSeconds);
+
+    /** @brief At the end of the map. */
+    void Unload(void) noexcept;
+
+    /** @brief A point of either table by its number. 0x14041E0F0 (read). */
+    bool FindPoint(int32_t Number, tp::K_MATH::CMatrix& Point) const noexcept;
+
+    const ScriptTable& GetTable(Table Which) const noexcept { return m_Phase.GetTable(Which); }
+    PhaseScriptManager& GetPhase(void) noexcept { return m_Phase; }
+    const char* GetPhaseName(void) const noexcept { return m_Name.c_str(); }
+
+    int32_t GetEntrance(void) const noexcept { return m_Entrance; }
+    float GetDeltaSeconds(void) const noexcept { return m_Frame.m_DeltaSeconds; }
+    const ScriptCallbacks::Frame& GetFrame(void) const noexcept { return m_Frame; }
+
+    /** @brief 0x1403B1370 and 0x1403B05A0 (read), which belong to an object that also has much else in it. */
+    void SetPause(uint32_t Bits) noexcept { m_Pause = Bits; }
+    uint32_t GetPause(void) const noexcept { return m_Pause; }
+
+    /** @brief Ours: whether maps come and go by their scripts. */
+    bool IsRunningPhases(void) const noexcept { return m_bRunsPhases; }
+
+    /** @brief Whether the script that was asked for is not there. Ours: retail would wait for ever. */
+    bool HasFailed(void) const noexcept { return m_bHasFailed; }
+
+    /** @brief Ours, for a program that runs a script without the rest of the game. */
+    void SetFrame(const ScriptCallbacks::Frame& Frame, int32_t Entrance) noexcept;
+
+private:
+    std::span<const uint8_t> GetPackage(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Pack, const std::string& Name) const;
+    void LookAtPlayer(float DeltaSeconds);
+
+    PhaseScriptManager m_Phase;                             // +0x0454A0
+    std::string m_Name;                                     // the phase's +0x172C, in capitals
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack;    // the phase's +0x1917B0
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_Library; // +0x1D6CF8
+    std::string m_NextName;                                 // 0x144374A24
+    int32_t m_Entrance = 0;                                 // 0x144374A44
+    ScriptCallbacks::Frame m_Frame;
+    uint32_t m_Pause = 0; // 0x14435AF84
+    bool m_bRunsPhases = false;
+    bool m_bHasFailed = false;
 };

@@ -1,0 +1,139 @@
+# The game's scripts (.lub)
+
+In C++: `src/game/ScriptManager.h` (the machine), `src/game/ScriptState.h` (what goes in and out of a command), `src/game/CScriptMan.h`
+(a map's script), `src/game/ScriptCallbacks.h` (what scripts wait for), `src/game/ScriptCommands.cpp` (the commands).
+Tool: `capgras_files scripts <game folder>` runs every script until its map is set up and says what is not built yet.
+Status: **the machine is complete, the commands are a beginning** (section 5). How sure each claim is:
+[README](../../README.md#how-to-read-the-notes).
+
+Everything that happens in a map apart from fights is decided by its script: who stands where, which doors open, what is said, when the
+music changes and what map comes next. The scripts are Cavia's of 2010, with additions for the new version.
+
+## 1. The machine
+
+**Lua 5.0.2** (read: the version is in the program), with `double` numbers. The scripts are compiled: every one of the 98 files that the
+game loads is bytecode, none is text (measured). They come as a part `<NAME>.lub` of a package ([kpk.md](kpk.md)), beside the tables of
+[script_tables.md](script_tables.md).
+
+All chunks have the same header (measured): version 0x50, little endian, `int` 4 bytes, `size_t` **4 bytes**, instructions of 4 bytes with
+6, 8, 9 and 9 bits, numbers of 8 bytes. Names of source files and line numbers were taken out.
+
+An untouched Lua 5.0.2 for 64 bits refuses these files, since its `size_t` has 8 bytes. What the game changed (read):
+
+| Where | What |
+|---|---|
+| 0x1403EC660, the header | wants 4 for the size of a `size_t` |
+| 0x1403ECE10, a text | reads its length from 4 bytes |
+| 0x1403F0690 and 0x1403F0640 | Lua's memory comes from the game's own heap; Lua has two macros for that |
+
+The rest was held against an untouched Lua, compiled for the purpose: 189 functions have the same instructions, and those of the rest that
+were looked at differ in what the compiler put inside them. That nothing else was changed is therefore likely, not proved (inferred).
+
+**Of Lua's libraries only `math` is open** (0x1403F03A0, read). The others are in the program, but nothing refers to the functions that
+would open them (measured). So a script has no `print`, `type`, `pairs`, `tostring`, no `string` or `table`, and no coroutines of its own.
+The scripts keep to that: `math` is all they use (measured).
+
+## 2. How a script runs
+
+Three machines stand above each other (RTTI): `RootScriptManager` has the way from the title to the game, `GameScriptManager` the way from
+map to map, `PhaseScriptManager` the script of the map that is there. Each upper one waits in a command until the one below it has ended.
+
+One function of a script runs at a time, as a coroutine (0x1403F04E0, 0x1403EFF30). A command is one of two kinds:
+
+- 917 commands of a map's 965 are done at once (0x1403EFD80);
+- 48 wait (0x1403EFD00): the coroutine sleeps, and the game asks the command once a frame whether it is done.
+
+Arguments, answers and what a waiting command remembers are lists of 13 values, each a number, a text of up to 126 bytes or something of the
+game's own.
+
+A map's script goes through these steps (0x140415150 and 0x140415710, read):
+
+1. The map's chunk runs, then the one that all maps share, `__lib__`. They only define functions. All 94 maps have `load` and `start`.
+2. `load` runs to its end at once. It names the level; most scripts have the name of theirs.
+3. When the level is there, `start` runs, over as many frames as it needs.
+4. From then on the script runs only when something happens that it has asked for: section 3.
+5. A command names the next script and the point where the player comes in. This script runs no further, and the map goes.
+
+## 3. What scripts wait for
+
+A script gives the game the name of one of its functions, a number to take the wish back by, whether it holds once or always, and what it
+is about. There is room for 256 of these (0x14122D440, read). In each frame the game looks which have come true, and then calls one function
+a frame until none is left. While a function runs nothing new counts, unless the script has switched that on.
+
+| Kind | What happens | Built |
+|---|---|---|
+| 0, 1 | a time has passed; kind 0 stands still in a pause | yes |
+| 2, 3 | so many enemies of a group, or of several, are dead | |
+| 4, 5 | the player comes to a place, or leaves it | yes |
+| 7, 8 | the same for the camera | |
+| 9, 10, 14, 15, 18 | the player dies or moves; the life or level of somebody | |
+| 12 | a button is pressed | |
+| 16 | another part of the game sends a message, one of 1,024 numbers | yes |
+| 17 | the player presses the button at a place that offers it | |
+| 20 | so many of an item are there | |
+
+If several have come true, the kind with the higher number is served first.
+
+The places are in the tables ([script_tables.md](script_tables.md), section 1) and in the levels ([levels.md](levels.md)), known by number.
+
+## 4. How much there is
+
+Measured over the 98 files that the game loads:
+
+| What | Count |
+|---|---|
+| scripts of maps | 94 |
+| functions in all scripts | 25,687 |
+| instructions | 1,561,202 |
+| calls of commands | 277,558 |
+| commands a map's script can call | 965, of which **791** are called |
+| ... of the two scripts above it | 25 and 40 |
+
+Ten commands make 58 % of the calls, a hundred 91 %. 27 of the 965 do nothing in this version: what they did in 2010 was taken out.
+What a command reads of its arguments, taken from its code, agrees with what the scripts give it for 758 of the 792 names that were
+compared; nearly all of the others take fewer than they are given.
+
+| Commands about | Names | Called | Calls |
+|---|---|---|---|
+| the player | 162 | 137 | 50,290 |
+| messages, radio and talk | 80 | 71 | 49,943 |
+| the makers' own log, which is empty | 4 | 2 | 40,644 |
+| what the script waits for | 78 | 66 | 35,956 |
+| flags and counters of the story | 50 | 36 | 32,550 |
+| people and enemies | 147 | 124 | 18,512 |
+| sound and music | 33 | 26 | 10,934 |
+| the camera | 124 | 102 | 8,812 |
+| items, shops and quests | 29 | 20 | 6,771 |
+| pauses and speed | 6 | 6 | 6,734 |
+| waiting | 13 | 13 | 4,425 |
+| doors and parts of the level | 11 | 8 | 4,169 |
+| maps and saving | 22 | 19 | 2,310 |
+| effects | 28 | 18 | 1,905 |
+| light, fog and picture | 16 | 15 | 687 |
+| fades, films and events | 26 | 20 | 492 |
+| everything else | 136 | 108 | 2,349 |
+
+The groups were made from the commands' names, so their borders are rough.
+
+**The story's memory** is two sets of 2,048 flags and 256 counters of one byte: the one of 2010 and one for the new version (0x1403B0B90,
+0x1403B0CF0, 0x1403B03F0, 0x1403B06A0, read).
+
+**A leftover:** the game's files also have an older state of 85 scripts, packed another way. Only one of them is the same as today's, and
+one belongs to a map that is gone (measured). Nothing that was read loads them.
+
+## 5. How far the rebuilt one is
+
+**The machine was compared with the game's own** (measured): the game's Lua ran in an emulator, with the scripts of all 94 maps, each from
+`load` to the end of `start`. 30 commands ran there as the game's own code (waits, flags, counters, pauses and chance), and all others
+answered 0. The rebuilt machine makes the same 16,844 calls in the same order with the same arguments. That goes for a mistake in one script
+too: with no flag of the story set, it calls a function that does not exist, and its `start` ends there in both.
+
+The places that scripts watch were compared in the same way: 9,366 random points round 669 of them, no difference.
+
+Up to the end of `start` the maps' scripts reach **272** different commands. How many of them are built is the measure of progress; the tool
+prints it, together with what the scripts do in the ten seconds after that.
+
+## Not known yet
+
+- What most of the pause bits stop.
+- `tagscript`, Cavia's second language, which actors use.

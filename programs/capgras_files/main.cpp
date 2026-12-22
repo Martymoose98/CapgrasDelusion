@@ -11,6 +11,7 @@
 
 #include "Game.h"
 #include "Levels.h"
+#include "Scripts.h"
 #include "Verify.h"
 #include "libtp/gx/TexHead.h"
 #include "libtp/res/ResourcePack.h"
@@ -24,6 +25,8 @@ static int32_t PrintUsage(void)
          "capgras_files info    <game folder> <name>        what is in one file\n"
          "capgras_files extract <game folder> <name> <out>  one file, unpacked, as a PACK\n"
          "capgras_files levels  <game folder>               reads every level and looks for all it names\n"
+         "capgras_files scripts <game folder> [name]        runs every script, or one, until its map is set up;\n"
+         "                                                  <name> --trace prints every command it calls\n"
          "capgras_files verify  <game folder> [--full]      opens every file and counts; --full unpacks every byte");
 
     return kExitUsage;
@@ -229,11 +232,13 @@ static int32_t Run(int32_t ArgumentCount, char** Arguments)
     const bool IsList = strcmp(Command, "list") == 0 && ArgumentCount <= 4;
     const bool IsInfo = strcmp(Command, "info") == 0 && ArgumentCount == 4;
     const bool IsLevels = strcmp(Command, "levels") == 0 && ArgumentCount == 3;
+    const bool IsTraced = strcmp(Command, "scripts") == 0 && ArgumentCount == 5 && strcmp(Arguments[4], "--trace") == 0;
+    const bool IsScripts = IsTraced || (strcmp(Command, "scripts") == 0 && ArgumentCount <= 4);
     const bool IsFullVerify = strcmp(Command, "verify") == 0 && ArgumentCount == 4 && strcmp(Arguments[3], "--full") == 0;
     const bool IsVerify = IsFullVerify || (strcmp(Command, "verify") == 0 && ArgumentCount == 3);
     const bool IsExtract = strcmp(Command, "extract") == 0 && ArgumentCount == 5;
 
-    if (!IsList && !IsInfo && !IsExtract && !IsLevels && !IsVerify)
+    if (!IsList && !IsInfo && !IsExtract && !IsLevels && !IsScripts && !IsVerify)
     {
         return PrintUsage();
     }
@@ -258,6 +263,11 @@ static int32_t Run(int32_t ArgumentCount, char** Arguments)
     if (IsLevels)
     {
         return CheckLevels(Installed) ? 0 : kExitFailure;
+    }
+
+    if (IsScripts)
+    {
+        return CheckScripts(Installed, ArgumentCount >= 4 ? Arguments[3] : "", IsTraced) ? 0 : kExitFailure;
     }
 
     if (IsVerify)
