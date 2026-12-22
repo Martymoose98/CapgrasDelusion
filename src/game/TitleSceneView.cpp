@@ -119,7 +119,7 @@ bool TitleSceneView::Initialize(const TitleScene& Scene)
         return false;
     }
 
-    capgras::NotBuilt(0x1408AAE90, "tp::rs::PassSsrCompute: the water mirrors a second view of the scene instead");
+    capgras::NotBuilt(0x1408AAE90, "tp::rs::PassSsrCompute: the water mirrors a second view instead, the weapons mirror nothing");
 
     return true;
 }
@@ -155,6 +155,7 @@ bool TitleSceneView::ReadSettings(void)
     }
 
     m_Exposure = GetExposure(Stage->m_ManualEv);
+    m_ReflectionIntensity = Stage->m_bReflections != 0 ? Stage->m_ReflectionIntensity : 0.0f;
 
     return m_Bloom.Initialize(GxRenderSystem::GetInstance().GetDevice(), *m_BloomShaders);
 }
@@ -717,6 +718,7 @@ void TitleSceneView::WriteViewConstants(uint32_t FrameSlot, float Seconds)
     Constants.m_Seconds = Seconds;
     Constants.m_ClipPlane[3] = 1.0f; // cuts nothing off
     Constants.m_WaterHeight = kWaterHeight;
+    Constants.m_ReflectionIntensity = m_ReflectionIntensity;
 
     for (const PointLight& Source : Lights.m_PointLights)
     {

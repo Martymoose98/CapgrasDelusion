@@ -26,13 +26,18 @@ struct StageEnvironmentRecord
     uint8_t m_bAutomaticExposure;
     uint8_t m_Unknown3[31];
     uint32_t m_DisplayMapIndex;
-    uint8_t m_Unknown4[1056];
+    uint8_t m_Unknown4[80];
+    float m_ReflectionIntensity; // of what the screen space reflections find: cb_intensity of ssr_composite_p
+    uint8_t m_bReflections;
+    uint8_t m_Unknown5[971];
 };
 
 static_assert(offsetof(StageEnvironmentRecord, m_ManualEv) == 228);
 static_assert(offsetof(StageEnvironmentRecord, m_BloomIndex) == 316);
 static_assert(offsetof(StageEnvironmentRecord, m_bAutomaticExposure) == 364);
 static_assert(offsetof(StageEnvironmentRecord, m_DisplayMapIndex) == 396);
+static_assert(offsetof(StageEnvironmentRecord, m_ReflectionIntensity) == 480);
+static_assert(offsetof(StageEnvironmentRecord, m_bReflections) == 484);
 static_assert(sizeof(StageEnvironmentRecord) == 1456);
 
 /** @brief Which curve pfx_displaymap_p applies. The numbers are read from 0x140900090, the names from the shaders' code. */

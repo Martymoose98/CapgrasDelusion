@@ -76,7 +76,8 @@ private:
         float m_ClipPlane[4];
         float m_WaterHeight;
         uint32_t m_LightCount;
-        float m_Padding[2];
+        float m_ReflectionIntensity;
+        float m_Padding;
         LightConstants m_Lights[kMaxLights];
     };
 
@@ -154,6 +155,7 @@ private:
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_BloomShaders;
     const tp::gx::BloomSetting* m_pBloomSetting = nullptr; // in m_EnvironmentFiles
     float m_Exposure = 1.0f;
+    float m_ReflectionIntensity = 0.0f;
     bool m_bCollected = false;
     bool m_bEffectsCollected = false;
     uint32_t m_Frame = 0;

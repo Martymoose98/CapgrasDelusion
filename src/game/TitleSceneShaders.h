@@ -28,7 +28,8 @@ cbuffer ViewConstants : register(b0)
     float4 ClipPlane;
     float WaterHeight;
     uint LightCount;
-    float2 ViewPadding;
+    float ReflectionIntensity;
+    float ViewPadding;
     Light Lights[MaxLights];
 };
 
@@ -198,13 +199,22 @@ float3 GetReflection(float3 Position, float3 Direction)
         float Distance = lerp(Nearest, Farthest, (float(Index) + 0.5) / float(StepCount));
         float3 Hit = Position + float3(Direction.x, max(Direction.y, 0.0), Direction.z) * Distance;
         float4 Screen = mul(ViewProjection, float4(Hit.x, 2.0 * WaterHeight - Hit.y, Hit.z, 1.0));
-        Sum += min(ReflectionMap.SampleLevel(ScreenSampler, Screen.xy / Screen.w * float2(0.5, -0.5) + 0.5, 0.0).rgb, 4.0);
+        Sum += ReflectionMap.SampleLevel(ScreenSampler, Screen.xy / Screen.w * float2(0.5, -0.5) + 0.5, 0.0).rgb;
     }
 
     return Sum / float(StepCount);
 }
 
-// master_rs_opaque_water. Its mirror image is ours: retail finds the reflections in the picture itself (ssr_compute).
+// How much of a reflection comes back: ssr_composite_p. Retail lays it over every surface, ours only over the water.
+float3 WeighReflection(float3 ToEye, float3 Normal, float3 BaseColor, float Roughness, float Metalness)
+{
+    float3 Specular = lerp(0.03, BaseColor, Metalness);
+    float3 Fresnel = lerp(Specular, 1.0, pow(saturate(1.0 - dot(Normal, ToEye)), 5.0));
+    return Fresnel * saturate(1.0 - Roughness) * ReflectionIntensity;
+}
+
+// master_rs_opaque_water. Its mirror image is ours: retail finds the reflections in the picture itself (ssr_compute). As there, the ray
+// leaves along the mean of the waves' normal and the flat surface's.
 float4 WaterPs(Surface Input) : SV_Target
 {
     float3 First = UnpackNormal(NormalMap.Sample(MaterialSampler, GetLayerUv(Input.TexCoord, 0)).xy) * float3(-1.0, -1.0, 1.0);
@@ -218,12 +228,14 @@ float4 WaterPs(Surface Input) : SV_Target
     BaseColor += Foam * FoamMaskMap.Sample(MaterialSampler, Input.TexCoord).r;
 
     float3 Orm = OrmMap.Sample(MaterialSampler, Input.TexCoord).rgb;
-    float3 Lit = ShadeLights(Input.WorldPosition, Normal, BaseColor, WidenRoughness(Orm.g, Normal), Orm.b);
+    float Roughness = WidenRoughness(Orm.g, Normal);
+    float3 Lit = ShadeLights(Input.WorldPosition, Normal, BaseColor, Roughness, Orm.b);
 
     float3 ToEye = normalize(Eye - Input.WorldPosition);
-    float Fresnel = lerp(0.03, 1.0, pow(1.0 - saturate(dot(Normal, ToEye)), 5.0));
+    float3 RayNormal = normalize(Normal + normalize(Input.Normal));
+    float3 Mirrored = GetReflection(Input.WorldPosition, reflect(-ToEye, RayNormal));
 
-    return float4(Lit + GetReflection(Input.WorldPosition, reflect(-ToEye, Normal)) * Fresnel * Orm.r, 1.0);
+    return float4(Lit + Mirrored * WeighReflection(ToEye, Normal, BaseColor, Roughness, Orm.b), 1.0);
 }
 
 // ---- The picture ---------------------------------------------------------------------------------------------------

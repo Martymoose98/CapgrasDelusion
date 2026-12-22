@@ -179,6 +179,8 @@ the 76 names is the executable's (0x1413060E0). Measured in that record; the rol
 - **No tone curve.** The index at +396 names record 3 of `display_map_setting.bxon`, and the byte at +8 of that record, the kind of curve,
   is 0. Kind 0 is the permutation of `pfx_displaymap_p` that only applies the player's gamma (0x140900090, read), so what is brighter than 1
   is cut off. The record also has the constants of the "Gran Turismo" curve, which kind 1 would use.
+- **Screen space reflections are on**, by the byte at +484, with an intensity of **7** at +480 (0x140364913 and 0x14035A120, read). The
+  records next to it have them off.
 - **Bloom:** the index at +316 names record 4 of `bloom_setting.bxon`; section 7 says what is done with it.
 
 How the automatic exposure of the other stages works (read): the picture's mean luminance gives a target of `log2(8 * max(L, 1/16))`
@@ -219,6 +221,9 @@ Read from the game's compiled shaders (`rs_tile_based_deferred_c`, `gbuffer_pass
 - **The water** is `master_rs_opaque_water`: two normal maps that drift, over a flat dark violet. The master also has foam, but its
   register is called `texFoamMask` and the title's material sets `texFoamIntensity`, a name that no longer exists: the master's default,
   black, stays, and there is no foam (measured in the files).
+- **Reflections** (`ssr_composite_p`, over every surface): what the ray finds, times the Fresnel term, times 1 - roughness, times the
+  intensity. The water's roughness is 0 (measured), so a bright thing in it is as bright as itself or brighter. The ray leaves along the
+  mean of the waves' normal and the flat surface's (`ssr_compute_q1_c`), which makes the image calmer than the waves are.
 - **The wall** is black and takes no light; only its alpha grows towards the ground. It hides where the water ends.
 - **The flower** of the level stands at y = -100, a hundred metres under its lights and out of the camera's sight, and no code read here
   moves it (measured, read). The one on the screen comes with effect 14901 (section 8).
@@ -228,7 +233,7 @@ Read from the game's compiled shaders (`rs_tile_based_deferred_c`, `gbuffer_pass
 
 `src/game/TitleSceneView.*` draws it this way (`capgras --ending d` or `e`), with the player's own copy of the settings and, for the bloom
 (`src/libtp/gx/KawaseBloomPass.*`), of the shaders. The differences: one lit pass with four samples a pixel instead of a G-buffer, a
-mirrored second view instead of screen space reflections, and no petals round the weapons.
+mirrored second view instead of screen space reflections, which only the water shows, and no petals round the weapons.
 
 ## 8. The effects
 
@@ -260,8 +265,8 @@ the flower and the swords is inferred.
   (-3.118, -1.579); the animation, turned by 180 degrees, has (-3.118, -1.579) (measured).
 
 **14902, `efG_title_sword01`**, is one emitter without a picture that starts another effect, `efG_title_sword01_c` (inferred: its number is
-at +0xD8). That has five emitters of the petal mesh, whose material glows ten times (measured). They bear one or two petals every 1, 1.5 or 6
-seconds that live 13 to 17 seconds (emitter +0x14, +0x20, +0x2C; the interval is read in 0x1408CFD60, the number in 0x1408D0DE5), so
+at +0xD8). That has five emitters of the petal mesh, whose material glows ten times (measured). They bear one or two petals every 1, 1.5 or
+6 seconds that live 13 to 17 seconds (emitter +0x14, +0x20, +0x2C; the interval is read in 0x1408CFD60, the number in 0x1408D0DE5), so
 about 80 are in the air (computed). Where a petal starts and how it flies is decided by 0x1408D27D0, 8,457 bytes, and 0x1408D48E0,
 3,631 bytes, of which only the beginning was read. **The petals are not built**, and capgras says so when it reaches them.
 
@@ -270,5 +275,6 @@ In C++: `src/libtp/eft/ResEfd.*`, `src/libtp/effect_lib/EmtPlayer.*` and `src/ga
 ## 9. Not settled
 
 - How the petals fly.
+- What the weapons mirror: in retail the reflections lie over them too.
 - Record type 8's fields from +0x30 on, and the lights' shadow bytes.
 - Whether the player's gamma is 1 when nothing was set (inferred).
