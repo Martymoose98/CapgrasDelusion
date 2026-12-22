@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstring>
 #include <span>
+#include <utility>
 
 #include "capgras/Log.h"
 #include "libtp/gi/EnlightenAssets.h"
@@ -68,18 +69,23 @@ bool GiManager::EnlTexture::Initialize(rhi::Device& Device, const char* Name, rh
     return bIsWhole;
 }
 
-void GiManager::EnlTexture::Write(size_t Copy, const void* Pixels, size_t RowSize, uint32_t FirstSlice, uint32_t EndSlice)
+void GiManager::EnlTexture::Write(size_t Copy, const void* Pixels, size_t PixelSize, const Enlighten::GridBox& Box)
 {
     rhi::Texture& Target = *m_Copies[Copy];
     const rhi::SubresourceLayout& Layout = Target.GetSubresourceLayout(0);
+    const size_t SourceRowSize = Target.GetDesc().m_Width * PixelSize;
+    const size_t RowSize = static_cast<size_t>(Box.m_Max.m_X - Box.m_Min.m_X) * PixelSize;
+    const size_t Left = static_cast<size_t>(Box.m_Min.m_X) * PixelSize;
     const auto* Source = static_cast<const uint8_t*>(Pixels);
-    uint8_t* Memory = Target.Map();
+    uint8_t* Memory = Target.Map() + Layout.m_Offset;
 
-    for (uint32_t Row = FirstSlice * Layout.m_RowCount; Row < EndSlice * Layout.m_RowCount; ++Row)
+    for (auto Slice = static_cast<size_t>(Box.m_Min.m_Z); Slice < static_cast<size_t>(Box.m_Max.m_Z); ++Slice)
     {
-        const uint32_t Slice = Row / Layout.m_RowCount;
-        uint8_t* Place = Memory + Layout.m_Offset + Slice * Layout.m_SlicePitch + Row % Layout.m_RowCount * Layout.m_RowPitch;
-        memcpy(Place, Source + Row * RowSize, RowSize);
+        for (auto Row = static_cast<size_t>(Box.m_Min.m_Y); Row < static_cast<size_t>(Box.m_Max.m_Y); ++Row)
+        {
+            const uint8_t* From = Source + (Slice * Layout.m_RowCount + Row) * SourceRowSize;
+            memcpy(Memory + Slice * Layout.m_SlicePitch + Row * Layout.m_RowPitch + Left, From + Left, RowSize);
+        }
     }
 
     Target.Unmap();
@@ -119,25 +125,37 @@ bool GiManager::CreateProbeTextures(void)
     return bIsWhole && m_ProbeConstants;
 }
 
-void GiManager::ProbeTexture::Record(rhi::CommandList& Commands, const void* Texels, size_t TexelSize, const Enlighten::GridBox& Change)
+void GiManager::ProbeTexture::Record(rhi::CommandList& Commands, const void* Texels, size_t TexelSize,
+                                     std::span<const Enlighten::GridBox> Changes)
 {
-    if (Change.IsEmpty())
+    const rhi::TextureDesc& Desc = m_Volume.m_Texture->GetDesc();
+    const Enlighten::GridBox Whole = { {},
+                                       { static_cast<int32_t>(Desc.m_Width), static_cast<int32_t>(Desc.m_Height),
+                                         static_cast<int32_t>(Desc.m_DepthOrArraySize) } };
+    bool bIsWritten = false;
+
+    for (const Enlighten::GridBox& Change : std::exchange(m_bIsNew, false) ? std::span(&Whole, 1) : Changes)
     {
-        return;
+        if (Change.IsEmpty())
+        {
+            continue;
+        }
+
+        const rhi::TexelOffset Place = { static_cast<uint32_t>(Change.m_Min.m_X), static_cast<uint32_t>(Change.m_Min.m_Y),
+                                         static_cast<uint32_t>(Change.m_Min.m_Z) };
+        const rhi::TexelExtent Size = { static_cast<uint32_t>(Change.m_Max.m_X) - Place.m_X,
+                                        static_cast<uint32_t>(Change.m_Max.m_Y) - Place.m_Y,
+                                        static_cast<uint32_t>(Change.m_Max.m_Z) - Place.m_Z };
+
+        m_Volume.Write(m_NextCopy, Texels, TexelSize, Change);
+        Commands.CopyTextureRegion(*m_Volume.m_Texture, 0, Place, *m_Volume.m_Copies[m_NextCopy], 0, Place, Size);
+        bIsWritten = true;
     }
 
-    for (Enlighten::GridBox& Missing : m_Changes)
+    if (bIsWritten)
     {
-        Missing.Add(Change);
+        m_NextCopy = (m_NextCopy + 1) % kCopyCount;
     }
-
-    const size_t RowSize = m_Volume.m_Texture->GetDesc().m_Width * TexelSize;
-    Enlighten::GridBox& Missing = m_Changes[m_NextCopy];
-    m_Volume.Write(m_NextCopy, Texels, RowSize, static_cast<uint32_t>(Missing.m_Min.m_Z), static_cast<uint32_t>(Missing.m_Max.m_Z));
-    Commands.CopyTextureRegion(*m_Volume.m_Texture, 0, *m_Volume.m_Copies[m_NextCopy], 0);
-
-    Missing = {};
-    m_NextCopy = (m_NextCopy + 1) % kCopyCount;
 }
 
 /** @brief The end of 0x14071CD10 (read). */
@@ -145,25 +163,21 @@ void GiManager::RecordProbes(rhi::CommandList& Commands)
 {
     const auto Record = [this, &Commands](const Enlighten::PppiManager& Probes, const rs::SystemCbLightProbe& Constants)
     {
+        // The probes of a level that has gone leave changes, too, and those are told only once.
+        m_ProbeIndirection.Record(Commands, Probes.GetIndirection().data(), sizeof(Enlighten::PppiManager::BlockReference),
+                                  Probes.GetChangedWindows());
+
+        for (size_t Colour = 0; Colour < m_ProbeAtlas.size(); ++Colour)
+        {
+            m_ProbeAtlas[Colour].Record(Commands, Probes.GetAtlas(Colour).data(), sizeof(Enlighten::HalfColour),
+                                        std::span(&Probes.GetChangedAtlas(), 1));
+        }
+
         m_bHasProbes = Probes.GetProbeSetCount() != 0;
 
         if (!m_bHasProbes)
         {
             return;
-        }
-
-        Enlighten::GridBox Changed;
-
-        for (size_t Window = 0; Window < static_cast<size_t>(Enlighten::PppiManager::kWindowCount); ++Window)
-        {
-            Changed.Add(Probes.GetChangedWindow(Window));
-        }
-
-        m_ProbeIndirection.Record(Commands, Probes.GetIndirection().data(), sizeof(Enlighten::PppiManager::BlockReference), Changed);
-
-        for (size_t Colour = 0; Colour < m_ProbeAtlas.size(); ++Colour)
-        {
-            m_ProbeAtlas[Colour].Record(Commands, Probes.GetAtlas(Colour).data(), sizeof(Enlighten::HalfColour), Probes.GetChangedAtlas());
         }
 
         if (!m_LightProbes.m_Constants || memcmp(&m_LastProbeConstants, &Constants, sizeof(Constants)) != 0)
@@ -191,9 +205,10 @@ void GiManager::RecordTextures(rhi::CommandList& Commands)
         const auto Upload = [&Textures, &Commands](const Enlighten::SolvedLightmap& Solved)
         {
             const size_t Copy = Textures.m_NextCopy;
-            const size_t Width = static_cast<size_t>(Solved.m_Width);
-            Textures.m_Irradiance.Write(Copy, Solved.m_Irradiance.data(), Width * sizeof(Solved.m_Irradiance[0]));
-            Textures.m_Direction.Write(Copy, Solved.m_Directions.data(), Width * sizeof(Solved.m_Directions[0]));
+            const rhi::TextureDesc& Desc = Textures.m_Irradiance.m_Texture->GetDesc();
+            const Enlighten::GridBox Whole = { {}, { static_cast<int32_t>(Desc.m_Width), static_cast<int32_t>(Desc.m_Height), 1 } };
+            Textures.m_Irradiance.Write(Copy, Solved.m_Irradiance.data(), sizeof(Solved.m_Irradiance[0]), Whole);
+            Textures.m_Direction.Write(Copy, Solved.m_Directions.data(), sizeof(Solved.m_Directions[0]), Whole);
             Commands.CopyTextureRegion(*Textures.m_Irradiance.m_Texture, 0, *Textures.m_Irradiance.m_Copies[Copy], 0);
             Commands.CopyTextureRegion(*Textures.m_Direction.m_Texture, 0, *Textures.m_Direction.m_Copies[Copy], 0);
             Textures.m_NextCopy = (Copy + 1) % kCopyCount;

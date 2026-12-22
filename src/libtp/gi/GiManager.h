@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <span>
 #include <vector>
 
 #include "libtp/gi/LightProbes.h"
@@ -67,17 +68,20 @@ private:
         std::array<rhi::RefPtr<rhi::Texture>, kCopyCount> m_Copies;
 
         bool Initialize(rhi::Device& Device, const char* Name, rhi::TextureDesc Desc);
-        void Write(size_t Copy, const void* Pixels, size_t RowSize, uint32_t FirstSlice = 0, uint32_t EndSlice = 1);
+
+        /** @param Pixels of the whole texture, without gaps. */
+        void Write(size_t Copy, const void* Pixels, size_t PixelSize, const Enlighten::GridBox& Box);
     };
 
-    /** @brief A volume of the probes. Only the slices that have changed since a copy was written are written into it again. */
+    /** @brief A volume of the probes. Only what has changed is written into the next copy, and copied from there. */
     struct ProbeTexture
     {
         EnlTexture m_Volume;
-        std::array<Enlighten::GridBox, kCopyCount> m_Changes; // that each copy does not have yet
         size_t m_NextCopy = 0;
+        bool m_bIsNew = true; // the first copy is a whole one
 
-        void Record(rhi::CommandList& Commands, const void* Texels, size_t TexelSize, const Enlighten::GridBox& Change);
+        /** @brief 0x140723930 for each box, and 0x140723630 (read). */
+        void Record(rhi::CommandList& Commands, const void* Texels, size_t TexelSize, std::span<const Enlighten::GridBox> Changes);
     };
 
     struct LightmapTextures

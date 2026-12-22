@@ -80,6 +80,22 @@ struct SubresourceLayout
     uint64_t m_SlicePitch = 0;
 };
 
+/** @brief A place in a subresource. The three numbers that 0x14079C3D0 takes (read). */
+struct TexelOffset
+{
+    uint32_t m_X = 0;
+    uint32_t m_Y = 0;
+    uint32_t m_Z = 0;
+};
+
+/** @brief How large a box is. The same (read). */
+struct TexelExtent
+{
+    uint32_t m_Width = 1;
+    uint32_t m_Height = 1;
+    uint32_t m_Depth = 1;
+};
+
 /** @brief A texture. Class name from RTTI; slots 3, 4 and 6 of its vtable (0x140CD57B0) are Map, Unmap and GetSubresourceLayout. */
 class Texture final : public ReferenceObject
 {
