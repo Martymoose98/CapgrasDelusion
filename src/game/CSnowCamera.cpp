@@ -811,6 +811,11 @@ void CSnowCamera::EndForAction(snow::ActionLayer Layer, const LerpOption& Option
     }
 }
 
+bool CSnowCamera::IsNearEnoughToShake(float Farthest) const noexcept
+{
+    return IsWithinLimits() && m_Distance.GetLayer(Distance_Scene) <= Farthest;
+}
+
 void CSnowCamera::EndByHand(void) noexcept
 {
     static constexpr float kRate = 0.1f;

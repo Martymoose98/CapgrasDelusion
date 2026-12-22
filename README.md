@@ -11,7 +11,7 @@ your copy of the game, through the rebuilt engine.
 
 | Works | Not yet |
 |---|---|
-| start-up, boot scene, archives, resource loader | the game behind the menu: a choice there ends the program |
+| start-up, boot scene, archives, resource loader | |
 | logos, "press any button", main menu, difficulty, questions and messages, in nine languages | options, the attract movie |
 | the save file, byte for byte as the game writes it: saving at the mail boxes and "Continue"; ours go into a folder of their own, and the game's is only read | the settings alone, files of earlier versions |
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
@@ -52,6 +52,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/atlas.md](docs/atlas.md) | what the 43,183 functions of the program belong to, and how much of each part is rebuilt |
 | [docs/formats/levels.md](docs/formats/levels.md) | levels, how a map is loaded, and what it takes to draw one |
 | [docs/formats/level_cameras.md](docs/formats/level_cameras.md) | the camera rows of every map |
+| [docs/formats/camera_shake.md](docs/formats/camera_shake.md) | how the camera shakes |
 | [docs/formats/effects.md](docs/formats/effects.md) | `.efd` effects: emitters, particles, and what the levels use of them |
 | [docs/formats/stage_environment.md](docs/formats/stage_environment.md) | sun, shadows, fog and exposure of every map and its areas |
 | [docs/formats/kpk.md](docs/formats/kpk.md) | the packages of the older engine: models, motions, collision, scripts |
@@ -75,6 +76,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/event_scenes.md](docs/formats/event_scenes.md) | the scenes of the story: how many, their files, the clock they run by, and the plan to show them |
 | [docs/formats/event_scenes.md](docs/formats/event_scenes.md) | the scenes of the story: how many, their files, the clock they run by, and the plan to show them |
 | [docs/gauges.md](docs/gauges.md) | the bars for life and magic: their picture, what they show and how they move |
+| [docs/menus.md](docs/menus.md) | the menus by number, the home menu, and the table of things that the player can have |
 | [docs/formats/messages.md](docs/formats/messages.md) | talks, radio, information windows and captions: how much there is, the files of their texts, and how each of them goes |
 | [docs/formats/audio_movies_text.md](docs/formats/audio_movies_text.md) | sound, movies and text |
 

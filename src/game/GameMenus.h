@@ -6,24 +6,14 @@
 #include "game/SaveMenu.h"
 #include "game/TitleMenu.h"
 
-class NameInputScreen;
-class SaveMenuScreen;
-class TitleScreen;
-
 /**
- * @brief The menus that fill the screen between the maps, as the script above all others asks for them. Ours: it stands for UIManager
- * (0x14007DB30), which opens its menus by number (0x140086170), as far as they are built.
+ * @brief The menus that fill the screen between the maps, as the script above all others asks for them: what goes into them and what comes
+ * out. UIManager opens and closes them, by their number. Ours; in retail each menu has a context for it (TitleMenuContext for one).
  */
 class GameMenus
 {
 public:
     static GameMenus& GetInstance(void);
-
-    /** @brief Whose title it is; it has to stay. */
-    void SetTitle(TitleScreen& Title) noexcept { m_pTitle = &Title; }
-
-    void SetNameInput(NameInputScreen& Name) noexcept { m_pName = &Name; }
-    void SetSaveMenu(SaveMenuScreen& Saves) noexcept { m_pSaves = &Saves; }
 
     /** @brief Number 0. */
     void OpenTitle(TitleMenuRootSequence::StartMode Mode);
@@ -60,9 +50,4 @@ public:
     int32_t GetSaveSlot(void) const;
     void CloseSaveMenu(void);
     bool IsSaveMenuClosed(void) const;
-
-private:
-    TitleScreen* m_pTitle = nullptr;
-    NameInputScreen* m_pName = nullptr;
-    SaveMenuScreen* m_pSaves = nullptr;
 };

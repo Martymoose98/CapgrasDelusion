@@ -5,19 +5,25 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "game/ButtonSigns.h"
+#include "game/CItemDatabase.h"
+#include "game/CPlayerParam.h"
 #include "game/CCaptionText.h"
 #include "game/CaptionTexts.h"
 #include "game/GameProgress.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
+#include "game/ItemUse.h"
+#include "game/MenuScreen.h"
 #include "game/RadioPlayer.h"
 #include "game/RadioTexts.h"
 #include "game/RadioWindow.h"
@@ -30,8 +36,10 @@
 #include "game/TalkTexts.h"
 #include "game/TextTable.h"
 #include "game/TextTags.h"
+#include "game/UIManager.h"
 #include "game/VariableGauge.h"
 #include "game/ViewCone.h"
+#include "libtp/fwk/GameLoopTaskManager.h"
 
 static int32_t s_Failures = 0;
 
@@ -734,6 +742,113 @@ static void TestView(void)
     CHECK(!View.Contains(Head, { 1.0f, 2.0f, 1.0f }) && !View.Contains(Head, { 1.0f, 5.0f, 3.0f }));
 }
 
+/** @brief A file of three things, made up: one that heals half, one that is there once, and one that does something not built. */
+static void TestItems(void)
+{
+    static constexpr int32_t kHead[] = { 0x445449, 20091028, 32, 0, 3, 0, 0, 0 };
+    static constexpr ItemRecord kRecords[] = {
+        { 5, ItemRecord::Flag_Usable, 0, 1, 2, 10, 100, 1, { { ItemEffect::Kind::LifePercent, 50.0f } } },
+        { 6, 0x20, 0, 1, 2, -1, -1, 0, {} },
+        { 7, ItemRecord::Flag_Usable, 0, 1, 2, 10, 100, 2, { { ItemEffect::Kind::Attack, 200.0f }, { ItemEffect::Kind::Seconds, 30.0f } } },
+    };
+    std::vector<uint8_t> Bytes(sizeof(kHead) + sizeof(kRecords));
+    memcpy(Bytes.data(), kHead, sizeof(kHead));
+    memcpy(Bytes.data() + sizeof(kHead), kRecords, sizeof(kRecords));
+
+    CItemDatabase& Items = CItemDatabase::GetInstance();
+    CHECK(!Items.Load(std::span(Bytes).first(Bytes.size() - 1)) && Items.Find(5) == nullptr);
+    CHECK(Items.Load(Bytes) && Items.Find(5) != nullptr && Items.Find(4) == nullptr);
+    CHECK(Items.Find(5)->GetMostCount() == 10 && Items.Find(6)->GetMostCount() == 1);
+    CHECK(Items.Find(7)->GetEffectKinds() == 0x44 && Items.Find(7)->GetEffect(ItemEffect::Kind::Seconds) == 30.0f);
+    CHECK(Items.Find(7)->GetEffect(ItemEffect::Kind::Life) == 0.0f && !ItemUse::IsUsable(*Items.Find(6)));
+
+    // It heals only who is hurt, and then there is one less.
+    GameProgress& Progress = GameProgress::GetInstance();
+    CPlayerParam& Player = CPlayerParam::Get(0);
+    Player.SetMaxLife(100);
+    Player.SetLife(20);
+    CHECK(!ItemUse::Use(5));
+    Progress.SetItemCount(5, 3);
+    Progress.SetItemCount(7, 1);
+    CHECK(ItemUse::Use(5) && Player.GetLife() == 70 && Progress.GetItemCount(5) == 2);
+    CHECK(ItemUse::Use(5) && Player.GetLife() == 100 && Progress.GetItemCount(5) == 1);
+    CHECK(!ItemUse::Use(5) && Progress.GetItemCount(5) == 1 && !ItemUse::Use(7) && Progress.GetItemCount(7) == 1);
+
+    Progress.SetItemCount(5, 0);
+    Progress.SetItemCount(7, 0);
+    Items.Clear();
+}
+
+/** @brief A menu that is there at once, and over when it is told so. */
+class FakeMenu final : public MenuScreen
+{
+public:
+    bool IsReady(void) const noexcept override { return m_bIsThere; }
+    bool IsDone(void) const noexcept override { return m_bIsDone; }
+    bool IsClosed(void) const noexcept override { return !m_bIsThere; }
+
+    bool OnInitialize(State /*Next*/) override
+    {
+        m_bIsThere = true;
+        ++m_OpenCount;
+
+        return true;
+    }
+
+    bool OnFinalize(void) override
+    {
+        m_bIsThere = false;
+
+        return true;
+    }
+
+    bool m_bIsThere = false;
+    bool m_bIsDone = false;
+    int32_t m_OpenCount = 0;
+};
+
+/** @brief Menus by their number: one opens once, and one that nobody has holds nobody up. */
+static void TestMenus(void)
+{
+    using Menu = UIManager::Menu;
+
+    UIManager& Menus = UIManager::GetInstance();
+    tp::fwk::GameLoopTaskManager& Tasks = tp::fwk::GameLoopTaskManager::GetInstance();
+    static FakeMenu s_Home; // it has to stay
+
+    Menus.Open(Menu::Book);
+    CHECK(!Menus.IsOpen(Menu::Book) && Menus.IsReady(Menu::Book) && Menus.IsDone(Menu::Book) && !Menus.IsAnyOpen());
+
+    Menus.Register(Menu::Home, s_Home);
+    CHECK(!Menus.IsOpen(Menu::Home) && !Menus.IsReady(Menu::Home) && Menus.CanPlayerOpen());
+    Menus.Open(Menu::Home);
+    Menus.Open(Menu::Home);
+    CHECK(Menus.IsOpen(Menu::Home) && Menus.IsAnyOpen() && !Menus.CanPlayerOpen());
+
+    Tasks.SystemUpdate();
+    Tasks.SystemUpdate();
+    CHECK(s_Home.m_OpenCount == 1 && Menus.IsReady(Menu::Home) && !Menus.IsDone(Menu::Home));
+
+    // It is open until nothing of it is left.
+    Menus.Close(Menu::Home);
+    CHECK(Menus.IsOpen(Menu::Home));
+    Tasks.SystemUpdate();
+    Tasks.SystemUpdate();
+    CHECK(!Menus.IsOpen(Menu::Home) && Menus.CanPlayerOpen());
+
+    // The scripts' switches.
+    static constexpr UIManager::Switch kOne = UIManager::Switch::Book;
+    ScriptManager Machine;
+    const auto Run = [&Machine](std::string_view Script)
+    { return Machine.RunChunk({ reinterpret_cast<const uint8_t*>(Script.data()), Script.size() }, "menus"); };
+
+    CHECK(Machine.Open());
+    Machine.Register(GetMenuCommands());
+    CHECK(Run("_SnowMenuDisactive(4) _SystemMenuDisactive()") && !Menus.IsAllowed(kOne));
+    CHECK(Menus.IsAllowed(UIManager::Switch::Magic) && !Menus.CanPlayerOpen());
+    CHECK(Run("_SnowMenuActive(4) _SystemMenuActive()") && Menus.IsAllowed(kOne) && Menus.CanPlayerOpen());
+}
+
 int main(void)
 {
     TestTexts();
@@ -750,6 +865,8 @@ int main(void)
     TestGauge();
     TestTutorials();
     TestShops();
+    TestItems();
+    TestMenus();
     TestSigns();
     TestView();
 

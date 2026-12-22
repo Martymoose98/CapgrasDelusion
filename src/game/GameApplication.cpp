@@ -9,6 +9,7 @@
 #include "game/BgManager.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/CameraShaker.h"
 #include "game/FlagPoints.h"
 #include "game/GameDifficult.h"
 #include "game/GameProgress.h"
@@ -247,6 +248,7 @@ void GameApplication::OnFinalize(void)
     WeaponMan::GetInstance().Finalize();
     FlagPoints::GetInstance().Finalize();
     CSnowCamera::GetInstance().Finalize();
+    camera_shaker::GetInstance().Finalize();
     snow::GroundMaterials::GetInstance().Finalize();
     MapPaths::GetInstance().Finalize();
     CScriptMan::GetInstance().Finalize();
