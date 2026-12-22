@@ -155,10 +155,24 @@ static_assert(sizeof(RunnerSpec) == 2284);
 /** @brief How a character takes hits: another row of player_spec_app.bxon. The names are ours, by who asks for them. */
 struct DamageSpec
 {
+    /** @brief One of the balls that make up the body for a hit: at a bone, moved along its axes. Read in 0x1406BBA50 and 0x140619430. */
+    struct HitBall
+    {
+        float m_Radius;
+        float m_Offset[3];
+        float m_Angles_maybe[3]; // 0 in the file
+        tp::fnd::RelPtr<char> m_Bone;
+        uint32_t m_Unknown20[15]; // the same in all of them
+    };
+
+    static_assert(sizeof(HitBall) == 92);
+
     tp::xon::hash_utf8_ptr m_Name;
 
-    float m_UnhittableTime; // +0x00, seconds after a hit: 0x1406C7B90
-    float m_Unknown04[3];
+    float m_UnhittableTime; // +0x00, seconds after an electric hit: 0x1406C7B90
+    float m_Unknown04;
+    int32_t m_BallCount; // +0x08
+    tp::fnd::RelPtr<HitBall> m_Balls;
     float m_GuardAngle; // +0x10, the whole of it: 0x140670F30
     float m_Unknown14[22];
     int32_t m_LeastEndurance[3]; // +0x6C, that its blows take, by the kind of weapon: 0x140670BD0
