@@ -59,7 +59,7 @@ public:
     enum class Kind : uint8_t
     {
         Fixed,     // at one place
-        Placed,    // at one place that can change in every frame
+        Placed,    // at one place that can change in every frame; its bones, if any, can move in its own space
         Instanced, // at any number of places, with the shaders for that
         Moving,    // its bones get new matrices in every frame; they bring the mesh to its place, so the world is the identity
     };
@@ -68,8 +68,10 @@ public:
     bool Initialize(rhi::Device& Device, const res::ResourcePack& MeshPack, std::span<const K_MATH::CMatrix> Worlds, Kind MeshKind,
                     const MeshLightmap* Lightmap = nullptr);
 
-    /** @brief For a moving mesh, once a frame and before it is drawn: goes on to its next bones and lets the binder fill them. 0x1407D5800
-     * (read). */
+    /**
+     * @brief For a moving or a placed mesh, once a frame, after SetWorld and before it is drawn: goes on to its next bones and lets the
+     * binder fill them. 0x1407D5800 (read).
+     */
     void UpdateBones(IMotionBinder& Binder);
 
     /** @brief For a placed mesh: where it is from the next picture on. Its last place stays known, for the velocity. */
@@ -254,7 +256,7 @@ private:
     uint32_t m_CurrentWorld = 0;
     bool m_bHasOwnValues = false; // the materials' numbers go with the world
     rhi::RefPtr<rhi::BufferView> m_InstanceTransforms;     // SystemBuffInstanceTrans
-    std::vector<BoneBuffer> m_Bones;                       // +0x188; none for a mesh without a skin, one if it does not move
+    std::vector<BoneBuffer> m_Bones;                       // +0x188; none for a mesh without a skin, one if it cannot move
     uint32_t m_CurrentBones = 0;                           // +0x190
     std::vector<std::unique_ptr<PassMaterial>> m_PassMaterials;
 };

@@ -12,32 +12,6 @@ namespace tp::effect_lib
 
 using eft::ParticleRecord;
 
-void CRingBuff::Reset(uint32_t Capacity)
-{
-    m_Values.assign(Capacity, {});
-    m_Next = 0;
-    m_Count = 0;
-}
-
-void CRingBuff::Add(const Vector4& Value) noexcept
-{
-    const auto Capacity = static_cast<uint32_t>(m_Values.size());
-
-    m_Values[m_Next] = Value;
-    m_Next = (m_Next + 1) % Capacity;
-    m_Count = std::min(m_Count + 1, Capacity);
-}
-
-void CRingBuff::ReplaceNewest(const Vector4& Value) noexcept
-{
-    m_Values[m_Next != 0 ? m_Next - 1 : m_Values.size() - 1] = Value;
-}
-
-const Vector4& CRingBuff::Get(uint32_t Number) const noexcept
-{
-    return m_Values[(m_Next + m_Values.size() - m_Count + Number) % m_Values.size()];
-}
-
 static uint32_t GetPointCount(const ParticleRecord& Particle, uint32_t Capacity) noexcept
 {
     static constexpr uint32_t kMostOfOne = 256; // an emitter with a single particle has room for more
@@ -162,8 +136,8 @@ void CEffectTraceParts::OnMoved(CParticleStatus& Particle, float Seconds)
 
     if (Target.m_FrameCount % (Frames * (m_Particle.m_StripeInterval + 1)) != 0)
     {
-        Target.m_Points.ReplaceNewest(Place);
-        Target.m_Sides.ReplaceNewest(Side);
+        Target.m_Points.Replace(0, Place);
+        Target.m_Sides.Replace(0, Side);
     }
     else if (m_Particle.m_StripeSmoothing > 0)
     {
@@ -337,7 +311,10 @@ void CEffectTraceParts::DrawStripe(const CParticleStatus& Particle, const Vector
             ColorBefore = bFirst ? ColorNow : ColorBefore;
         }
 
-        AddQuad({ { CutBefore.m_Left, CutNow.m_Left, CutBefore.m_Right, CutNow.m_Right }, ColorBefore, ColorNow, Area }, Kind, List);
+        AddQuad({ { CutBefore.m_Left, CutNow.m_Left, CutBefore.m_Right, CutNow.m_Right },
+                  { ColorBefore, ColorNow, ColorBefore, ColorNow },
+                  Area },
+                Kind, List);
 
         CutBefore = CutNow;
         ColorBefore = ColorNow;

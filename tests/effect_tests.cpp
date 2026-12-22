@@ -868,6 +868,110 @@ static void TestSurface(void)
     }
 }
 
+/** @brief Where a particle that begins on the x axis is after a hundredth of a second near a point that pulls. */
+static float GetPulledPlace(float Start, float Strength)
+{
+    SmallFile File;
+    File.m_Emitter.m_Middle = { Start, 0.0f, 0.0f, 0.0f };
+    File.m_Emitter.m_bTurbulence = 1;
+    File.m_Emitter.m_PullInnerRadius = 1.0f;
+    File.m_Emitter.m_PullOuterRadius = 5.0f;
+    File.m_Emitter.m_PullStrength = Strength;
+
+    Stage Test(File);
+    Test.Run(1, 0.01f);
+    Test.Run(1, 0.01f);
+    const std::vector<CParticleStatus> Particles = Test.GetParticles();
+    CHECK(Particles.size() == 1);
+
+    return Particles.empty() ? 0.0f : Particles[0].m_Transform.m_Rows[0][3];
+}
+
+/** @brief Nothing within the inner radius, all of it from the outer one on, and the other way round for one that pushes. */
+static void TestPull(void)
+{
+    CHECK(IsNear(GetPulledPlace(0.5f, 2.0f), 0.5f));
+    CHECK(IsNear(GetPulledPlace(3.0f, 2.0f), 2.0f)); // half of 2 metres a hundredth of a second
+    CHECK(IsNear(GetPulledPlace(10.0f, 2.0f), 8.0f));
+    CHECK(IsNear(GetPulledPlace(3.0f, -2.0f), 4.0f));
+    CHECK(IsNear(GetPulledPlace(10.0f, -2.0f), 10.0f));
+}
+
+/** @brief A stripe between two points: its quads, the colours of its edges, and that it forgets its oldest points. */
+static void TestTwoPointTrace(void)
+{
+    static constexpr size_t kCorners = effect_lib::EffectDrawList::kCornerCount;
+
+    SmallFile File;
+    File.m_Particle.m_Kind = ParticleRecord::Kind_TwoPointTrace;
+    File.m_Particle.m_StripePoints = 2.0f; // of which it keeps twice as many
+    File.m_Particle.m_StripeOpacityCurve = -1;
+    File.m_Particle.m_Shader = static_cast<uint32_t>(effect_lib::EffectShader::Soft);
+
+    Stage Test(File);
+    Test.GetManager().SetSceneColor({ 1.0f, 1.0f, 1.0f, 1.0f });
+    Test.Run(1, 0.1f);
+    CHECK(Test.Draw().m_Blended.GetVertices().empty());
+
+    Test.GetEffect()->SetTraceColors({ 1.0f, 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f, 0.5f });
+
+    const auto Add = [&Test](float X) { Test.GetEffect()->SetTracePoints({ { X, 0.0f, 0.0f, 1.0f }, { X, 1.0f, 0.0f, 1.0f } }); };
+    Add(0.0f);
+    Add(1.0f);
+    Add(2.0f);
+
+    const std::vector<EffectVertex> Corners = Test.Draw().m_Blended.GetVertices();
+    CHECK(Corners.size() == 2 * kCorners);
+
+    if (Corners.size() != 2 * kCorners)
+    {
+        return;
+    }
+
+    // The second point's edge comes first, the older cut before the newer one; the texture runs upwards out of its area.
+    CHECK(IsNear(Corners[0].m_Position.m_X, 0.0f) && IsNear(Corners[0].m_Position.m_Y, 1.0f) && IsNear(Corners[0].m_Color.m_W, 0.5f));
+    CHECK(IsNear(Corners[3].m_Position.m_X, 1.0f) && IsNear(Corners[3].m_Position.m_Y, 0.0f) && IsNear(Corners[3].m_Color.m_W, 1.0f));
+    CHECK(IsNear(Corners[4].m_Texture[1] - Corners[5].m_Texture[1], Corners[0].m_Texture[1] - Corners[1].m_Texture[1]));
+
+    Add(3.0f);
+    Add(4.0f);
+    CHECK(Test.Draw().m_Blended.GetVertices().size() == 3 * kCorners);
+    CHECK(IsNear(Test.Draw().m_Blended.GetVertices()[0].m_Position.m_X, 1.0f));
+}
+
+/** @brief An effect that goes a metre in every frame: two particles for each picture, where it is and half of its way back. */
+static void TestAlongWay(void)
+{
+    static constexpr int32_t kFrames = 60;
+
+    SmallFile File;
+    File.m_Particle.m_bWorld = 1;
+    File.m_Particle.m_bAlongWay = 1;
+    File.m_Particle.m_AlongWayCount = 2;
+    File.m_Particle.m_AlongWayLength = 1.0f;
+
+    Stage Test(File);
+
+    for (int32_t Frame = 1; Frame <= kFrames; ++Frame)
+    {
+        K_MATH::CMatrix Place;
+        Place.SetColumn(K_MATH::kTranslationColumn, { static_cast<float>(Frame), 0.0f, 0.0f });
+        Test.GetEffect()->SetTransform(Place);
+        Test.Run(1, 0.1f);
+    }
+
+    std::vector<float> Places;
+
+    for (const CParticleStatus& Particle : Test.GetParticles())
+    {
+        Places.push_back(Particle.m_Transform.m_Rows[0][3]);
+    }
+
+    // The last place that it knows is that of the frame before; half of the 32 spans are 16 frames.
+    std::ranges::sort(Places);
+    CHECK(Places.size() == 2 && IsNear(Places.front(), kFrames - 1.0f - 16.0f) && IsNear(Places.back(), kFrames - 1.0f));
+}
+
 int main(void)
 {
     TestRandom();
@@ -890,6 +994,9 @@ int main(void)
     TestSpreadBirths();
     TestLists();
     TestSurface();
+    TestPull();
+    TestTwoPointTrace();
+    TestAlongWay();
 
     printf("effect_tests: %d failures\n", s_Failures);
 

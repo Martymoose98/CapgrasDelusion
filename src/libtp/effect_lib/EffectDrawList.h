@@ -148,6 +148,8 @@ struct EffectModel
     CMatrix m_World;
     Vector4 m_Color;
     float m_Age = 0.0f;
+    int32_t m_Motion = 0;     // the number of the motion, for a mesh with a skeleton
+    float m_MotionTime = 0.0f; // how long it has played
 };
 
 /** @brief A lamp of an effect: a flame's light. It goes among the lamps of the level (0x140837D39, read). */

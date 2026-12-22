@@ -134,7 +134,11 @@ add_library(libtp STATIC
     src/libtp/effect_lib/CEffectPartsDraw.cpp
     src/libtp/effect_lib/CEffectTraceParts.cpp
     src/libtp/effect_lib/CEffectTraceParts.h
+    src/libtp/effect_lib/CEffectTwoPointTraceParts.cpp
+    src/libtp/effect_lib/CEffectTwoPointTraceParts.h
     src/libtp/effect_lib/CParticleStatus.h
+    src/libtp/effect_lib/CRingBuff.cpp
+    src/libtp/effect_lib/CRingBuff.h
     src/libtp/effect_lib/EffectCurve.cpp
     src/libtp/effect_lib/EffectCurve.h
     src/libtp/effect_lib/EffectDrawList.cpp

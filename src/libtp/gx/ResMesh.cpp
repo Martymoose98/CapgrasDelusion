@@ -104,4 +104,25 @@ bool ResMesh::CreateShape(rhi::Device& Device, const tpGxMeshHead::Shape& Source
     return static_cast<bool>(Target.m_Indices);
 }
 
+const res::ResourcePack* FindMeshPack(const res::ResourcePack& Pack)
+{
+    for (const std::unique_ptr<res::Resource>& File : Pack.GetResources())
+    {
+        if (dynamic_cast<const ResMesh*>(File.get()) != nullptr)
+        {
+            return &Pack;
+        }
+    }
+
+    for (const res::ResourcePack::Depend& Needed : Pack.GetDepends())
+    {
+        if (const res::ResourcePack* pFound = Needed.m_Pack ? FindMeshPack(*Needed.m_Pack) : nullptr)
+        {
+            return pFound;
+        }
+    }
+
+    return nullptr;
+}
+
 } // namespace tp::gx

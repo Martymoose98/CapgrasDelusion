@@ -365,7 +365,7 @@ bool SceneMesh::CreateBones(rhi::Device& Device)
     static constexpr SkinMatrix kIdentity = { { { 1.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f, 0.0f } } };
 
     const size_t BoneCount = GetHead().GetSkinBones().size();
-    m_Bones.resize(BoneCount == 0 ? 0 : m_Kind == Kind::Moving ? kBoneBufferCount : 1);
+    m_Bones.resize(BoneCount == 0 ? 0 : m_Kind == Kind::Moving || m_Kind == Kind::Placed ? kBoneBufferCount : 1);
 
     for (BoneBuffer& Bones : m_Bones)
     {
@@ -386,7 +386,7 @@ bool SceneMesh::CreateBones(rhi::Device& Device)
 
 void SceneMesh::UpdateBones(IMotionBinder& Binder)
 {
-    if (m_Kind != Kind::Moving || m_Bones.empty())
+    if ((m_Kind != Kind::Moving && m_Kind != Kind::Placed) || m_Bones.empty())
     {
         return;
     }
@@ -397,7 +397,7 @@ void SceneMesh::UpdateBones(IMotionBinder& Binder)
     Binder.Update({ Matrices, Records.size() });
 
     // Round the bones with the radius that each record has. Inferred: what retail makes this box of is not read.
-    m_WorldBox = K_MATH::BoundingBox();
+    K_MATH::BoundingBox Box;
 
     for (size_t Index = 0; Index < Records.size(); ++Index)
     {
@@ -408,11 +408,13 @@ void SceneMesh::UpdateBones(IMotionBinder& Binder)
 
         const float Radius = Records[Index].m_Radius;
         const K_MATH::CVector Place = K_MATH::Transform(ToWorld, K_MATH::Inverse(ToBone).GetColumn(K_MATH::kTranslationColumn));
-        m_WorldBox.Add(Place - K_MATH::CVector{ Radius, Radius, Radius });
-        m_WorldBox.Add(Place + K_MATH::CVector{ Radius, Radius, Radius });
+        Box.Add(Place - K_MATH::CVector{ Radius, Radius, Radius });
+        Box.Add(Place + K_MATH::CVector{ Radius, Radius, Radius });
     }
 
-    m_Box = K_MATH::MakeOrientedBox(m_WorldBox, K_MATH::CMatrix());
+    // The world of a moving one is the identity.
+    m_WorldBox = K_MATH::MakeBox(Box.GetCorners(), m_World);
+    m_Box = K_MATH::MakeOrientedBox(Box, m_World);
 }
 
 SceneMesh::MaterialParameters SceneMesh::CreateParameters(rhi::Device& Device, const IAssetMaterialV2& Material) const
