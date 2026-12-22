@@ -39,6 +39,9 @@ public:
     /** @brief One step of time, and the place of the model in the world. 0x140401100 (read). */
     void Update(float Seconds, const tp::K_MATH::CMatrix& Root);
 
+    /** @brief The model somewhere else, and nothing in it moves: neither its motion nor what swings on it. Ours. */
+    void MoveTo(const tp::K_MATH::CMatrix& Root);
+
     /** @brief Whether sizes in the motions count. +0xD0. */
     void SetWithScale(bool WithScale) noexcept;
 
@@ -65,13 +68,15 @@ public:
 
     /**
      * @brief How far the motion of a channel takes the model during the last step, the way turned into the world. 0x140401530 (read), but
-     * for the case that a foot is on the ground.
+     * for the case that a foot is on the ground, which never comes about (docs/formats/swinging_bones.md).
      */
     tp::K_MATH::CMatrix GetRootStep(int32_t Channel) const noexcept;
 
 private:
     void MakePose(void);
     void MakeLocalMatrices(void);
+    void PlaceRoot(void);
+    bool IsMoved(void) const noexcept;
 
     tp::K_MATH::CMatrix m_Root;                                      // +0x00
     std::vector<tp::K_MATH::CMatrix> m_Local;                        // +0x40, one buffer for both in retail, with a state at +0x58

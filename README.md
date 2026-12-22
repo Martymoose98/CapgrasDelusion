@@ -19,7 +19,7 @@ your copy of the game, through the rebuilt engine.
 | the menu's 3D scene, with the same renderer as the maps | the petals that fly round the weapons |
 | every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, an exposure that follows the picture, the light that surfaces pass on, the sky | the light round characters; people, enemies, effects and sounds in it |
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua | most of what they call: people, doors, talks, cameras |
-| characters and their motions, compared with the game bone by bone; the player stands where a map begins | walking, a camera that follows; hair and cloth that swing |
+| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the player stands where a map begins | walking, a camera that follows |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.

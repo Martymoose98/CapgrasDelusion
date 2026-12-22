@@ -18,8 +18,8 @@ namespace tp::mot
 /**
  * @brief Moves one model: its skeleton, the packages its motions come from, and up to eight channels of motions laid over each other. Class
  * name from RTTI, as the base of SnowBonePhyMotionMan (vtable 0x140AF4D90); it has one virtual function, the destructor. Constructor
- * 0x140844340 (read). Not built: the feet that hold the model on the ground (+0x270), and the sizes that the game gives to single bones
- * (+0x380).
+ * 0x140844340 (read). Not built: the sizes that the game gives to single bones (+0x380). Left out: the feet that hold the model on the
+ * ground (+0x270), as nothing in the game ever names one.
  */
 class CMotionManagerBase
 {
@@ -107,7 +107,7 @@ public:
 
     /**
      * @brief How far the motion of a channel takes the model during the last step, the way turned into the world. 0x140846240 (read), but
-     * for the case that a foot is on the ground.
+     * for the case that a foot is on the ground, which never comes about (docs/formats/swinging_bones.md).
      */
     K_MATH::CMatrix GetRootStep(int32_t Channel) const noexcept;
 

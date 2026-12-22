@@ -11,12 +11,15 @@
 #include <string>
 #include <vector>
 
+#include "game/ActorPhysics.h"
 #include "game/CChainCollision.h"
 #include "game/CModelMotionManager.h"
 #include "game/CPhysicalChainModelBase.h"
 #include "game/PhysicalChainTables.h"
 #include "game/PhysicsBoneParam.h"
 #include "game/SnowBonePhysicsBinder.h"
+#include "game/StageWind.h"
+#include "game/WindAreaSettingMan.h"
 #include "libtp/fnd/Hash.h"
 #include "libtp/mot/CMotionManagerBase.h"
 #include "libtp/mot/Pbc.h"
@@ -669,6 +672,227 @@ static void TestBinder(void)
     CHECK(SnowBonePhysicsBinder::Create(Skeleton, { &Bone, 1 }, nullptr) == nullptr);
 }
 
+/** @brief A chain without limits on "hair" and the joints below it. */
+static ChainRecord MakeFreeChain(int32_t JointCount)
+{
+    ChainRecord Record = {};
+    strcpy_s(Record.m_FirstJoint, "hair");
+    Record.m_JointCount = JointCount;
+    Record.m_Spring = 1.0f;
+    Record.m_Damping = 4.0f;
+
+    for (float (&Limit)[2] : Record.m_Limits)
+    {
+        Limit[0] = -1.0f;
+        Limit[1] = 1.0f;
+    }
+
+    return Record;
+}
+
+/** @brief The chains of an actor of the older engine: when they swing, and when they are held still. */
+static void TestActorPhysicsOld(void)
+{
+    static constexpr uint32_t kVersion = 102;
+    static constexpr int32_t kTip = 3;
+
+    const auto MakeModel = [](std::span<const ChainRecord> Records)
+    {
+        FileBuilder Chains;
+        AddCtfHeader(Chains, '\0', kVersion, static_cast<uint32_t>(Records.size()));
+
+        for (const ChainRecord& Record : Records)
+        {
+            Chains.Add(Record);
+        }
+
+        return MakeKpk({ {}, MakeKpk({ {}, {}, MakeKpk({ {}, Chains.GetBytes(), {} }) }) });
+    };
+
+    const std::vector<uint8_t> SkeletonFile = MakeSkeleton();
+    const tp::mot::Cjf Skeleton{ std::span<const uint8_t>(SkeletonFile) };
+    CModelMotionManager Manager;
+    Manager.SetSkeleton(&Skeleton);
+    Manager.Update(0.0f, CMatrix());
+
+    const ChainRecord Good = MakeFreeChain(2);
+    const std::vector<uint8_t> Model = MakeModel({ &Good, 1 });
+    ActorPhysics Physics;
+    Physics.Create({ {}, nullptr, tp::res::Kpk(Model) }, nullptr, &Manager, "four", nullptr);
+    CHECK(Physics.HasBones());
+
+    // One frame of a model that has come to X by a way of its own.
+    const auto Step = [&](float X, float Way)
+    {
+        const CMatrix Place = MakePlace(X, 0.0f, 0.0f);
+        Manager.Update(kFrame, Place);
+        Physics.UpdateOld(kFrame, Place, { Way, 0.0f, 0.0f });
+
+        return GetPlace(Manager.GetMatrices()[kTip]);
+    };
+
+    CHECK(IsNear(Step(0.0f, 0.0f), 0.0f, kHeight - 1.0f, 0.0f));
+    CHECK(Step(0.5f, 0.5f).m_X < 0.3f);
+
+    // Too fast to swing: for one frame the motion has the joints, and then they swing from where they rest.
+    CHECK(IsNear(Step(3.5f, 3.0f), 4.5f, kHeight, 0.0f));
+    CHECK(IsNear(Step(3.5f, 0.0f), 3.5f, kHeight - 1.0f, 0.0f));
+    CHECK(Step(4.0f, 0.5f).m_X < 3.8f);
+
+    // Without a word they hang back a long way, and a reset hangs them up again.
+    CHECK(Step(104.0f, 0.0f).m_X < 103.5f);
+    Physics.RequestReset(true);
+    CHECK(IsNear(Step(4.0f, 0.0f), 4.0f, kHeight - 1.0f, 0.0f));
+
+    // Switched off, the motion has it.
+    Physics.SetEnabled(false);
+    CHECK(IsNear(Step(4.0f, 0.0f), 5.0f, kHeight, 0.0f));
+
+    // The mesh goes where the model stands in the end, and what swings goes with it.
+    Physics.SetEnabled(true);
+    Step(4.0f, 0.0f);
+    Manager.MoveTo(MakePlace(4.0f, 1.0f, 0.0f));
+    CHECK(IsNear(GetPlace(Manager.GetMatrices()[kTip]), 4.0f, kHeight, 0.0f));
+
+    // Moved on purpose: for that frame the motion has the joints, and then they swing on as if nothing had been. So it is for a chain that
+    // rests in the motion's pose; one that hangs down stays where it was, which is retail's doing.
+    ChainRecord InPose = Good;
+    InPose.m_bRestsInPose = 1;
+    const std::vector<uint8_t> PoseModel = MakeModel({ &InPose, 1 });
+    Manager.Update(0.0f, CMatrix());
+    Physics.Create({ {}, nullptr, tp::res::Kpk(PoseModel) }, nullptr, &Manager, "four", nullptr);
+    CHECK(IsNear(Step(0.0f, 0.0f), 1.0f, kHeight, 0.0f));
+
+    const auto StepAside = [&](float X)
+    {
+        const CMatrix Place = MakePlace(X, 0.0f, 0.5f);
+        Manager.Update(kFrame, Place);
+        Physics.UpdateOld(kFrame, Place, {});
+
+        return GetPlace(Manager.GetMatrices()[kTip]);
+    };
+
+    CHECK(StepAside(0.0f).m_Z < 0.4f);
+    Physics.HoldStill(1);
+    Physics.MoveAlong();
+    CHECK(IsNear(StepAside(100.0f), 101.0f, kHeight, 0.5f));
+    const CVector Moved = StepAside(100.0f);
+    CHECK(Moved.m_X > 100.5f && Moved.m_Z < 0.49f);
+
+    // One chain that cannot be made: only the last one takes the others with it.
+    const ChainRecord Chains[] = { MakeFreeChain(3), Good, MakeFreeChain(3) };
+    const std::vector<uint8_t> LastIsGood = MakeModel({ Chains, 2 });
+    Physics.Create({ {}, nullptr, tp::res::Kpk(LastIsGood) }, nullptr, &Manager, "four", nullptr);
+    CHECK(Physics.HasBones());
+
+    const std::vector<uint8_t> LastIsBad = MakeModel(Chains);
+    Physics.Create({ {}, nullptr, tp::res::Kpk(LastIsBad) }, nullptr, &Manager, "four", nullptr);
+    CHECK(!Physics.HasBones());
+}
+
+/** @brief The same for a model that libtp moves. */
+static void TestActorPhysicsNew(void)
+{
+    static constexpr int32_t kTip = 3;
+
+    const std::vector<uint8_t> SkeletonFile = MakeSkeleton();
+    const tp::mot::Cjf Skeleton{ std::span<const uint8_t>(SkeletonFile) };
+    const tp::mot::PbsBone Bone = MakeFreeBone(false);
+    tp::mot::CMotionManagerBase Manager;
+    Manager.SetSkeleton(&Skeleton);
+    Manager.Update(0.0f, CMatrix());
+
+    ActorPhysics Physics;
+    Physics.Create({ { &Bone, 1 }, nullptr, {} }, &Manager, nullptr, "four", nullptr);
+    CHECK(Physics.HasBones());
+
+    const auto Step = [&](float X)
+    {
+        const CMatrix Place = MakePlace(X, 0.0f, 0.0f);
+        Manager.Update(0.0f, Place);
+        Physics.UpdateNew(kFrame, GetPlace(Place));
+
+        return GetPlace(Manager.GetMatrices()[kTip]);
+    };
+
+    Physics.RequestReset(true);
+    CHECK(IsNear(Step(0.0f), 0.0f, kHeight - 1.0f, 0.0f, 0.01f));
+    CHECK(Step(0.5f).m_X < 0.4f);
+
+    // Asked to come to rest, it is there in the same frame.
+    Physics.RequestRest();
+    CHECK(IsNear(Step(0.5f), 0.5f, kHeight - 1.0f, 0.0f, 0.01f));
+
+    const float Behind = Step(1.0f).m_X;
+    CHECK(Behind < 0.95f);
+    Physics.MoveAlong();
+    CHECK(fabsf(Step(101.0f).m_X - Behind - 100.0f) < 0.1f);
+
+    Physics.SetEnabled(false);
+    CHECK(IsNear(Step(101.0f), 102.0f, kHeight, 0.0f));
+}
+
+/** @brief The wind of a stage's areas, and the way from one to another. */
+static void TestStageWind(void)
+{
+    static constexpr uint32_t kAreas = 2;
+    static constexpr float kAngles[kAreas][2] = { { 90.0f, 0.0f }, { 0.0f, 30.0f } };
+    static constexpr float kStrengths[kAreas] = { 1.0f, 3.0f };
+    static constexpr uint8_t kNumbers[kAreas][snow::WindAreaRecord::kDigitCount] = { { 0, 0 }, { 2, 1 } };
+    static constexpr size_t kPointerInSettings = 4;
+
+    FileBuilder File;
+    File.Add(static_cast<int32_t>(kAreas));
+    File.AddZeros(sizeof(uint32_t));
+    const size_t Records = File.AddZeros(kAreas * sizeof(snow::WindAreaRecord));
+    File.Link(kPointerInSettings, Records);
+
+    for (size_t Index = 0; Index < kAreas; ++Index)
+    {
+        const size_t Record = Records + Index * sizeof(snow::WindAreaRecord);
+        File.Write(Record + offsetof(snow::WindAreaRecord, m_NumberCount), int32_t{ 1 });
+        File.Write(Record + offsetof(snow::WindAreaRecord, m_AngleY), kAngles[Index][0]);
+        File.Write(Record + offsetof(snow::WindAreaRecord, m_AngleX), kAngles[Index][1]);
+        File.Write(Record + offsetof(snow::WindAreaRecord, m_Strength), kStrengths[Index]);
+        const size_t Digits = File.Add(kNumbers[Index][0]);
+        File.Add(kNumbers[Index][1]);
+        File.Link(Record + offsetof(snow::WindAreaRecord, m_Numbers), Digits);
+    }
+
+    const auto* const pSettings = reinterpret_cast<const snow::WindEnvironmentSettings*>(File.GetBytes().data());
+    CHECK(pSettings->Get(File.GetBytes()).size() == kAreas);
+    CHECK(pSettings->Get({ File.GetBytes().data(), File.GetSize() - 1 }).empty());
+
+    snow::WindAreaSettingMan& Area = snow::WindAreaSettingMan::GetInstance();
+    CHECK(!Area.ChangeTo(0, 0.0f)); // there is no stage yet
+    Area.SetStage(pSettings->Get(File.GetBytes()));
+    CHECK(Area.GetStrength() == 0.0f && !Area.ChangeTo(snow::WindAreaSettingMan::kNumberCount, 0.0f));
+
+    CHECK(Area.ChangeTo(0, 5.0f)); // the first one comes at once
+    Area.Update(kFrame);
+    CHECK(Area.GetStrength() == 1.0f && IsNear(Area.GetDirection(), 1.0f, 0.0f, 0.0f));
+
+    CHECK(Area.ChangeTo(12, 2.0f));
+    Area.Update(1.0f);
+    CHECK(Area.GetStrength() == 2.0f);
+    Area.Update(1.0f);
+    CHECK(Area.GetStrength() == 3.0f && IsNear(Area.GetDirection(), 0.0f, -0.5f, 0.866f));
+
+    // It blows about there, now stronger, now weaker.
+    StageWind& Wind = StageWind::GetInstance();
+    CHECK(IsNear(Wind.GetWindAt({}), 0.0f, 0.0f, 0.0f, 1e-9f));
+    Wind.Update(kFrame);
+    const CVector First = Wind.GetWindAt({});
+    Wind.Update(kFrame);
+    const CVector Second = Wind.GetWindAt({});
+    CHECK(First.m_Z > 0.0f && Second.m_Z > 0.0f && First.m_Z != Second.m_Z);
+
+    CHECK(Area.ChangeTo(1, 0.0f)); // an area that the file does not name
+    Area.Update(kFrame);
+    Wind.Update(kFrame);
+    CHECK(IsNear(Wind.GetWindAt({}), 0.0f, 0.0f, 0.0f, 1e-9f));
+}
+
 int main(void)
 {
     TestPbs();
@@ -680,6 +904,9 @@ int main(void)
     TestChain();
     TestChainShapes();
     TestBinder();
+    TestActorPhysicsOld();
+    TestActorPhysicsNew();
+    TestStageWind();
 
     printf("bones_tests: %d failures\n", s_Failures);
 

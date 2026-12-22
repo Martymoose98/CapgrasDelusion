@@ -65,7 +65,7 @@ struct physics_bone_param_package
         int32_t m_Shapes[kShapesPerJoint];
     };
 
-    /** @brief How much a bone of a .pbs answers to the wind; this and all bones above it. */
+    /** @brief How much a bone of a .pbs answers to the wind; this one, and below it always the first child. */
     struct WindJoint
     {
         tp::xon::hash_utf8_ptr m_Joint;

@@ -3,9 +3,10 @@
 Tool: `capgras_files verify <game folder>` reads every one of them.
 In C++: `src/libtp/mot/` (`Pbs`, `Pbc`, `PhysicsBone`, `PhysicsBoneSet`, `CPhysicalBoneCollision`) for libtp's bones;
 `src/game/PhysicalChainTables.*`, `CPhysicalChainModelBase.*`, `CChainCollision.*` for the older engine's chains;
-`src/game/SnowBonePhysicsBinder.*`, which lets the first kind swing on a model that the older engine moves; `src/game/PhysicsBoneParam.*`.
+`src/game/SnowBonePhysicsBinder.*`, which lets the first kind swing on a model that the older engine moves; `src/game/ActorPhysics.*`,
+which decides in every actor when they swing; `src/game/PhysicsBoneParam.*`; `src/game/WindAreaSettingMan.*` and `StageWind.*`.
 Status: **the files are complete but for one number that is 1 everywhere and the records for sheathed weapons. Both systems step as in
-retail**, compared with the game's own code: section 7.
+retail**, compared with the game's own code: section 9.
 
 Hair, coats, belts, straps and tails are not in the motions. The game has two systems for them, one for each of its engines, and a table
 that corrects both.
@@ -14,7 +15,7 @@ that corrects both.
 |---|---|---|---|
 | `.pbs` | 28, 19 more in the DLC | the bones of a new model that swing: 941, of which 388 in the 16 files that differ | `tp::mot::ResPBS` |
 | `.pbc` | 16, 19 more in the DLC | spheres and capsules that keep them out: 126, 59 in the 11 that differ | `tp::mot::ResPBC` |
-| in `.mdvl` | 68 of 655 with a skeleton | chains of an old model: 531; 20 models also have shapes, 53 in all | `CPhysicalChainModelBase` |
+| in `.mdvl` | 68 of 655 with a skeleton | chains of an old model: 531; 20 of the models also have shapes, with those of one without chains 53 | `CPhysicalChainModelBase` |
 | `param/xon/physics_bone_overwrite` | 1 | other values for 11 models with chains and 27 with a `.pbs` | `snow::app_physics_bone_manager` |
 
 All counted by reading the files (measured). A `.pbs` lies beside the mesh of the three heroes, one boss and the weapons with straps; the
@@ -113,7 +114,7 @@ with the hash and the name of a model in small letters, or of a joint or a motio
 
 - **Models with chains** (32 bytes): shapes of 48 bytes, which take the place of the model's own with the same number; chains by their
   first joint, 40 bytes, with pull, spring, bounce and wind (below 0 for the model's own) and four shapes; motions.
-- **Models with a `.pbs`** (24 bytes): how much a joint and all bones above it answer to the wind, 12 bytes; motions.
+- **Models with a `.pbs`** (24 bytes): how much a joint, and below it always the first child, answers to the wind, 12 bytes; motions.
 - **Sheathed weapons** (72 bytes): three records for the three kinds of weapon at the player's side. Not taken apart.
 
 An entry for a motion, 44 bytes, says how strongly the bones swing while it plays, for the model or joint by joint. One model has some.
@@ -172,6 +173,69 @@ A model that goes more than two metres in one frame holds its chains still for t
 matrix out of the capsule's space instead of the one into it, so a capsule that lies aslant is felt beside its place (read: 0x1400A3530).
 And the question whether a chain has limits at all leaves out the least one of the third axis (read: 0x1403FCF90).
 
-The first table of an `.mdvl`, 44 bytes a record, is about something else: `char[32]` motion, `f32` first and last frame, `i32` foot. While
-that motion is between those frames the foot stays where it is on the ground, and the model moves over it. 17 models carry the same two
-records, for a motion that only one of them has (measured).
+**The first table** of an `.mdvl`, 44 bytes a record, is about something else: `char[32]` motion, `f32` first and last frame, `i32` foot. While
+that motion is between those frames the foot is to stay where it is on the ground, and the model to move over it. **It never does.** 17
+files have the same two records, for a walk of one enemy. Retail looks for the motion with its letters as they are, and the file has them
+in small ones; and for bones called `LTOEBASE` and `RTOEBASE`, which no such skeleton has. Its own code finds neither in any of the 17
+(measured: 0x140404740 in an emulator). The lists of feet that the two motion managers could choose from by themselves are never filled
+(read: 0x140400B60, 0x140845980). So this is not in our code.
+
+## 7. In the actors
+
+`CActorModelBase` makes what swings with the model and steps it once a frame (read: 0x140155BE0, 0x140157350, 0x140157A50, 0x140153A50,
+0x14015A4A0):
+
+| The model is moved by | and has | Then |
+|---|---|---|
+| libtp (`.cjf`) | a `.pbs` | its manager steps the bones, once the model is at its place |
+| the older engine | a `.pbs` | `SnowBonePhysicsBinder` takes over the pose, steps them and gives the joints back |
+| the older engine | only chains | they are stepped after the motion, before the actor moves |
+
+What an actor or a script can ask for: to hang them up anew, and if it wants with the twelve steps of section 5; to put them where they rest
+(libtp only); to take them along when the model is put somewhere else; to hold chains for some frames; to switch them off. A model that
+is placed more than two metres away has them hung up anew by itself (read: 0x14015C010).
+
+While chains are held the joints stay as the motion has them. A chain that hangs straight down is not taken along, though it is asked for:
+the place it would go to is worked out from where it is (read: 0x1403FD810, 0x1403FC8A0).
+
+Not built: how strongly they swing during single motions (0x1406212D0, one model), and the weapon at the player's side (0x1406C0120).
+
+## 8. The wind
+
+`param/common/wind_param` has a `<STAGE>_wind.bxon` for 161 stages, type `WindEnvironmentSettings`, id 0x61D9A959: `i32` count and `ptr` to
+records of 36 bytes, 814 in all (measured).
+
+```
+0x00 u8[16]   not known, not read
+0x10 i32, ptr numbers of areas: two bytes each, ones and tens
+0x18 f32      angle about y in degrees     the wind blows along z, turned about x first and then about y
+0x1C f32      angle about x
+0x20 f32      strength
+```
+
+These areas are the wind's own: the player's place does not change them, only a script (`_SetActiveArea`) or a film does. A map begins with
+number 0 (read: 0x140711460, 0x1406609A0, 0x1406613D0). On the way from one to another the strength goes along a straight line, while the
+angles run ahead of it, because each step begins where the last one ended (read: 0x1406608E0).
+
+What blows is that direction with 0.4 of a random one added, times twice the strength, times 0.2 to 1.8 by chance, times a gust. The gust
+changes about twice a minute: mostly 0.6 to 1.4, seldom 0.05 to 0.15 or 5 to 8 (read: 0x1403C15C0). Swinging bones get 0.02 of it, and half
+of that at the root (read: 0x1403C1850, 0x140158270). Winds that blow out of a point, from effects and bullets, are not built.
+
+## 9. What was checked
+
+The game's own functions ran in an emulator beside ours, on the files of the game with its own motions, 200 to 300 steps for each model.
+The script was the same for both: steps of 0 to 0.1 seconds, a model that walks and turns and is sometimes put somewhere else, wind, resets,
+motions that fade. All measured:
+
+| What | Compared | Ends of the bones: median, worst |
+|---|---|---|
+| libtp's bones | the 16 `.pbs` files that differ, 4,939 steps | 0 to 8e-6 m; 1.5e-5 to 2e-4 m, in two files 7e-4 and 1.1e-3 m |
+| the same on the older engine's skeleton | 5 models | worst 1.2e-4 m |
+| the older chains | all 68 models | 1e-6 m; 65 below 1e-3 m, the others 3e-3, 6e-3 and 1.6e-2 m in one step |
+| the wind | two stages, 800 frames | the same to the last bit but one: 3e-7 of its strength |
+
+The worst are single steps in which a bone just touches a shape or just does not. They die away, because every bone is pulled back to where
+it rests: no run ended apart from retail's.
+
+Not compared, only read: the rules of section 7, the values of the overwriting table and its shapes. `tests/bones_tests.cpp` checks those
+rules, but from the same reading.

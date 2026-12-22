@@ -158,7 +158,7 @@ emulator). The pattern is a number of `<LEVEL>_env.bxon`, below (inferred: the n
 | the sky light | the record names `bg/skylight/...` | one cube map; local ones from records of type 16 |
 | bounced light | `<level>_gi`: `.system_sse` and `.uvlmap` for the meshes, `.ps_sse` for the probes; `<level>_gi_albedo` | by the mesh's id |
 | water | ordinary meshes; the material's master is a water one (`master_rs_xlu_water`, `master_rs_opaque_water`) | |
-| wind | `param/common/wind_param`, `<LEVEL>_wind.bxon` | only plants need it |
+| wind | `param/common/wind_param`, `<LEVEL>_wind.bxon` | plants and what swings on characters: [swinging_bones.md](swinging_bones.md) |
 
 The two kinds of records are in [stage_environment.md](stage_environment.md). Beside that (inferred from the values and the names in them):
 the PACK of the sky light at +44 (hash) and +48 (pointer), its intensity at +36; the sky texture's PACK at +1244 and +1248.

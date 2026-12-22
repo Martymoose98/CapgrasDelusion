@@ -36,6 +36,13 @@ public:
     /** @brief One step of time at a place in the world. */
     void Update(float Seconds, const tp::K_MATH::CMatrix& Place);
 
+    /** @brief The model somewhere else, as it is. Ours: retail writes the place into the manager. */
+    void MoveTo(const tp::K_MATH::CMatrix& Place);
+
+    /** @brief The one of the two managers that moves the model; the other one is null. */
+    tp::mot::CMotionManagerBase* GetManager(void) const noexcept { return m_Manager.get(); }
+    CModelMotionManager* GetOldManager(void) const noexcept { return m_OldManager.get(); }
+
     /** @brief How far the motion of a channel went in the last step, turned into the world. */
     tp::K_MATH::CMatrix GetRootStep(int32_t Channel) const noexcept;
 

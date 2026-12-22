@@ -5,8 +5,10 @@
 #include "capgras/Log.h"
 #include "libtp/gx/GxRenderSystem.h"
 #include "libtp/gx/ResMesh.h"
+#include "libtp/math/VectorMath.h"
 
 using tp::K_MATH::CMatrix;
+using tp::K_MATH::CVector;
 using tp::res::ResourcePack;
 
 /** @brief The PACK with the mesh: this one or one that it needs. */
@@ -39,6 +41,7 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
 
     RemoveCollision();
     m_Mesh.reset();
+    m_Physics.Clear();
     m_Pack = {};
 
     if (!Pack || !Pack->IsReady())
@@ -72,6 +75,10 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
 
     m_Pack = std::move(Pack);
     PlaceCollision();
+
+    // What swings is hung up in the pose at rest.
+    m_Motion.Update(0.0f, GetScaledPlace());
+    m_Physics.Create(*m_Pack, m_Motion);
     PrepareExecute(0.0f);
 
     return true;
@@ -155,7 +162,11 @@ CMatrix CActorModelBase::GetScaledPlace(void) const noexcept
     return Place;
 }
 
-void CActorModelBase::PrepareExecute(float Seconds) { m_Motion.Update(Seconds, GetScaledPlace()); }
+void CActorModelBase::PrepareExecute(float Seconds)
+{
+    m_Motion.Update(Seconds, GetScaledPlace());
+    m_Physics.UpdateOld(Seconds, GetMatrix(), GetLastWay());
+}
 
 void CActorModelBase::UpdateModel(float Seconds)
 {
@@ -163,7 +174,8 @@ void CActorModelBase::UpdateModel(float Seconds)
 
     // The motion has gone on in PrepareExecute; since then the actor has moved.
     const CMatrix Place = GetScaledPlace();
-    m_Motion.Update(0.0f, Place);
+    m_Motion.MoveTo(Place);
+    m_Physics.UpdateNew(Seconds, GetPosition());
     MoveCollision(Place);
 }
 
@@ -196,6 +208,23 @@ bool CActorModelBase::PutOnFloor(float Depth, bool Always, float Above)
 
 void CActorModelBase::PlaceAt(const CMatrix& Matrix, bool OnFloor)
 {
+    static constexpr float kFar = 2.0f;   // 0x140D4F098
+    static constexpr float kNear = 0.01f; // 0x140D4F030
+
+    const CVector Before = GetPosition();
     CActor::PlaceAt(Matrix, OnFloor);
-    m_Motion.Update(0.0f, GetScaledPlace());
+    const float Way = tp::K_MATH::GetLength(GetPosition() - Before);
+
+    if (Way > kFar)
+    {
+        m_Physics.RequestReset(false);
+    }
+
+    if (Way > kNear && !m_Motion.IsNew())
+    {
+        PrepareExecute(0.0f);
+        return;
+    }
+
+    m_Motion.MoveTo(GetScaledPlace());
 }

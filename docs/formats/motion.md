@@ -5,7 +5,7 @@ In C++: `src/libtp/mot/` (the formats, the channels, `tp::mot::CMotionManagerBas
 `src/game/MotionBinder.h` (the older engine's side), `src/game/ResCJFS.h`.
 Status: **the two formats are complete but for a flag and three floats, and poses are worked out as in retail.** All 919 skeletons and
 26,840 motions of the base game read to the last track (measured). Poses were compared with the game's own code, bone by bone: section 6.
-Not built: the foot that holds a model on the ground. What swings is in [swinging_bones.md](swinging_bones.md).
+What swings is in [swinging_bones.md](swinging_bones.md), and why no foot ever holds a model on the ground.
 
 Both formats come from Cavia's engine and are raw files without type information. Every place in them is counted from the start of the file.
 

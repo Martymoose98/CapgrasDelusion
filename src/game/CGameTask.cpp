@@ -10,8 +10,11 @@
 #include "game/CLightMan.h"
 #include "game/CScriptMan.h"
 #include "game/EnvironmentAreas.h"
+#include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
 #include "game/StageEnvironmentManager.h"
+#include "game/StageWind.h"
+#include "game/WindAreaSettingMan.h"
 
 static constexpr int32_t kFirstEntrance = 1; // 0x140414AE0: also for 0
 
@@ -28,6 +31,13 @@ void CGameTask::LoadMap(const char* Name, std::optional<int32_t> Entrance)
     m_NextMapName = Name != nullptr ? Name : "";
     m_NextMapName.resize(std::min(m_NextMapName.size(), kMaxNameLength));
     m_bHasFailed = false;
+}
+
+/** @brief Those that stay for good and that a map cannot begin without. */
+static bool AreFilesLoading(void)
+{
+    return StageEnvironmentManager::GetInstance().IsLoading() || snow::WindAreaSettingMan::GetInstance().IsLoading() ||
+           snow::app_physics_bone_manager::GetInstance().IsLoading();
 }
 
 void CGameTask::Update(float DeltaSeconds)
@@ -56,6 +66,8 @@ void CGameTask::Update(float DeltaSeconds)
         m_bIsEndRequested = false;
         Background.Load(m_MapName.c_str());
         StageEnvironmentManager::GetInstance().LoadFiles();
+        snow::WindAreaSettingMan::GetInstance().LoadFiles();
+        snow::app_physics_bone_manager::GetInstance().LoadFiles();
 
         if (m_Entrance)
         {
@@ -79,7 +91,7 @@ void CGameTask::Update(float DeltaSeconds)
             m_bHasFailed = true;
             ReleaseMap();
         }
-        else if (Background.IsLevelReady() && !StageEnvironmentManager::GetInstance().IsLoading() && !Players.AreFilesLoading())
+        else if (Background.IsLevelReady() && !AreFilesLoading() && !Players.AreFilesLoading())
         {
             // 0x140711460
             if (!StageEnvironmentManager::GetInstance().SetStageOfMap(m_MapName.c_str()))
@@ -87,7 +99,11 @@ void CGameTask::Update(float DeltaSeconds)
                 capgras::Log("%s: there are no surroundings", m_MapName.c_str());
             }
 
-            capgras::NotBuilt(0x1406609A0, "the wind of the map's stage");
+            if (!snow::WindAreaSettingMan::GetInstance().SetStageOfMap(m_MapName.c_str()))
+            {
+                capgras::Log("%s: there is no wind", m_MapName.c_str());
+            }
+
             Background.CreateFromLevel();
 
             capgras::NotBuilt(0x1403F5130, "making scene nodes of CLightMan's lights");
@@ -179,12 +195,14 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     ActorMan& Actors = ActorMan::GetInstance();
     snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
 
+    snow::WindAreaSettingMan::GetInstance().Update(DeltaSeconds);
     Actors.DeleteRemoved();
     Actors.PrepareExecute(DeltaSeconds);
     Players.Update(DeltaSeconds);
     Players.UpdateModel(DeltaSeconds);
     Actors.Execute(DeltaSeconds);
     Actors.Update(DeltaSeconds);
+    StageWind::GetInstance().Update(DeltaSeconds);
 }
 
 void CGameTask::Draw(void)
@@ -202,6 +220,7 @@ void CGameTask::ReleaseMap(void)
     CScriptMan::GetInstance().Unload();
     CollisionWorld::GetInstance().RemoveAll();
     CLightMan::GetInstance().Clear();
+    StageWind::GetInstance().Clear();
     EnvironmentAreas::GetInstance().Clear();
     BgManager::GetInstance().Unload();
     AssetManager::GetInstance().ReleaseMap();

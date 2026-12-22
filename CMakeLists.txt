@@ -525,6 +525,8 @@ add_library(game STATIC
     src/game/ActorMan.h
     src/game/ActorMotion.cpp
     src/game/ActorMotion.h
+    src/game/ActorPhysics.cpp
+    src/game/ActorPhysics.h
     src/game/ActorPlayable.cpp
     src/game/ActorPlayable.h
     src/game/ActorTask.cpp
@@ -585,6 +587,8 @@ add_library(game STATIC
     src/game/MotionBinder.h
     src/game/PhysicalChainTables.cpp
     src/game/PhysicalChainTables.h
+    src/game/PhysicsBoneManager.cpp
+    src/game/PhysicsBoneManager.h
     src/game/PhysicsBoneParam.cpp
     src/game/PhysicsBoneParam.h
     src/game/PlayableManager.cpp
@@ -617,6 +621,8 @@ add_library(game STATIC
     src/game/StageEnvironmentManager.h
     src/game/StageFogs.cpp
     src/game/StageFogs.h
+    src/game/StageWind.cpp
+    src/game/StageWind.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TaskSound.cpp
@@ -637,6 +643,8 @@ add_library(game STATIC
     src/game/TitleSceneView.h
     src/game/TitleScreen.cpp
     src/game/TitleScreen.h
+    src/game/WindAreaSettingMan.cpp
+    src/game/WindAreaSettingMan.h
     src/game/WindowInfoWidget.cpp
     src/game/WindowInfoWidget.h)
 target_link_libraries(game PUBLIC cgl libtp wwise d3dcompiler PRIVATE capgras_options lua)

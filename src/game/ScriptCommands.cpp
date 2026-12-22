@@ -9,6 +9,7 @@
 #include "game/CScriptMan.h"
 #include "game/GameFlags.h"
 #include "game/PlayableManager.h"
+#include "game/WindAreaSettingMan.h"
 
 using Callbacks = ScriptCallbacks;
 using Set = GameFlags::Set;
@@ -308,6 +309,12 @@ static void SwitchLights(ScriptCall& Call)
     }
 }
 
+/** @brief 0x1406F4B20 (read): the wind of another area, within some seconds. */
+static void SetWindArea(ScriptCall& Call)
+{
+    snow::WindAreaSettingMan::GetInstance().ChangeTo(static_cast<uint32_t>(Call.GetInt(0)), Call.GetFloat(1));
+}
+
 // ---- the player -------------------------------------------------------------------------------------------------------------------------
 
 /** @brief One of the three numbers of the player's place; 0 without a player. 0x1406EBBA0 (read) and the two like it. */
@@ -392,6 +399,7 @@ static constexpr ScriptCommand kPhaseCommands[] = {
 
     { "_ActivateLightWithGroup", &SwitchLights<true> },
     { "_DeactivateLightWithGroup", &SwitchLights<false> },
+    { "_SetActiveArea", &SetWindArea },
     { "_TerrainPartsInvisible", &ShowParts<false> },
     { "_TerrainPartsVisible", &ShowParts<true> },
 

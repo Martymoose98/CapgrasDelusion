@@ -80,6 +80,16 @@ void CModelMotionManager::Update(float Seconds, const CMatrix& Root)
     m_bHasMatrices = false;
 }
 
+void CModelMotionManager::MoveTo(const CMatrix& Root)
+{
+    m_Root = Root;
+
+    if (m_pSkeleton != nullptr && !m_Local.empty())
+    {
+        PlaceRoot();
+    }
+}
+
 /** @brief The channels laid over each other, each where its current motion and its mask have a bone. 0x1403FEE70 (read). */
 void CModelMotionManager::MakePose(void)
 {
@@ -123,9 +133,7 @@ void CModelMotionManager::MakePose(void)
 
 void CModelMotionManager::MakeLocalMatrices(void)
 {
-    const bool Moves = std::any_of(m_Channels.begin(), m_Channels.end(),
-                                   [](const std::unique_ptr<MotionChannel>& Channel) { return Channel->IsPlaying(); });
-
+    const bool Moves = IsMoved();
     m_Local.resize(m_Pose.size());
 
     // The model at rest has no sizes, even if the skeleton names some.
@@ -136,8 +144,20 @@ void CModelMotionManager::MakeLocalMatrices(void)
 
     if (!m_Local.empty())
     {
-        m_Local[0] = Moves && m_bRootMoves ? m_Root * MakeMatrix(m_Pose[0], false) : m_Root;
+        PlaceRoot();
     }
+}
+
+bool CModelMotionManager::IsMoved(void) const noexcept
+{
+    return std::any_of(m_Channels.begin(), m_Channels.end(),
+                       [](const std::unique_ptr<MotionChannel>& Channel) { return Channel->IsPlaying(); });
+}
+
+void CModelMotionManager::PlaceRoot(void)
+{
+    m_Local[0] = IsMoved() && m_bRootMoves ? m_Root * MakeMatrix(m_Pose[0], false) : m_Root;
+    m_bHasMatrices = false;
 }
 
 CMatrix& CModelMotionManager::ChangeLocalMatrix(int32_t Bone) noexcept

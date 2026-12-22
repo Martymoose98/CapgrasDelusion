@@ -128,6 +128,18 @@ void ActorMotion::Update(float Seconds, const CMatrix& Place)
     }
 }
 
+void ActorMotion::MoveTo(const CMatrix& Place)
+{
+    if (m_Manager)
+    {
+        m_Manager->Update(0.0f, Place);
+    }
+    else if (m_OldManager)
+    {
+        m_OldManager->MoveTo(Place);
+    }
+}
+
 CMatrix ActorMotion::GetRootStep(int32_t Channel) const noexcept
 {
     return m_Manager ? m_Manager->GetRootStep(Channel) : m_OldManager ? m_OldManager->GetRootStep(Channel) : CMatrix();
