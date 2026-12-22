@@ -42,6 +42,8 @@ target_link_libraries(capgras_log PRIVATE capgras_options)
 add_library(enlighten STATIC
     src/enlighten/BounceResampling.cpp
     src/enlighten/BounceResampling.h
+    src/enlighten/CpuWorker.cpp
+    src/enlighten/CpuWorker.h
     src/enlighten/DirectInputLighting.cpp
     src/enlighten/DirectInputLighting.h
     src/enlighten/DirectionalVisibility.cpp
