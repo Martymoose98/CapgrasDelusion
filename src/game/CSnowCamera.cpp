@@ -249,6 +249,8 @@ void CSnowCamera::Follow(const snow::ActorActionBody& Actor, bool IsBoy)
 
 void CSnowCamera::Begin(const snow::ActorActionBody& Actor)
 {
+    m_Looks.fill({});
+    m_HandsRate = 1.0f;
     UseStage(0, true);
     LookFromBehind();
     SetDistance(kSceneDistance, 1.0f);
@@ -267,7 +269,7 @@ void CSnowCamera::LookFromBehind(void) noexcept
 {
     const CActor* const pActor = CActor::Find(m_Followed);
 
-    if (pActor == nullptr || !m_bHasStage)
+    if (pActor == nullptr || !m_bHasStage || IsHeldByLook())
     {
         return;
     }
@@ -314,7 +316,7 @@ void CSnowCamera::TurnFromBehind(float Yaw, float Pitch, const LerpOption& Optio
 {
     const CActor* const pActor = CActor::Find(m_Followed);
 
-    if (pActor == nullptr || !m_bHasStage || !ClaimTurner(Turner_FromBehind, false, true))
+    if (pActor == nullptr || !m_bHasStage || IsHeldByLook() || !ClaimTurner(Turner_FromBehind, false, true))
     {
         return;
     }
@@ -598,7 +600,7 @@ void CSnowCamera::Turning::TurnByMouse(float Counts, float Speed, float Most, co
 }
 
 /** @brief 0x14034A210 (read). */
-bool CSnowCamera::ClaimTurner(TurnerNumber Number, bool IfNotByHand, bool AtOnce) noexcept
+bool CSnowCamera::ClaimTurner(TurnerNumber Number, bool IfNotByHand, bool AtOnce, bool StopsHands) noexcept
 {
     static constexpr float kEndRate = 0.2f;
 
@@ -611,19 +613,21 @@ bool CSnowCamera::ClaimTurner(TurnerNumber Number, bool IfNotByHand, bool AtOnce
     {
         Turner& Before = m_Turners[Other];
 
-        if (Before.m_Yaw.m_bIsOn || Before.m_Pitch.m_bIsOn)
+        if (Before.IsOn())
         {
             return false;
         }
 
-        Before = {};
+        Before.m_Yaw.Stop();
+        Before.m_Pitch.Stop();
     }
 
     for (size_t Other = 0; Other < Number; ++Other)
     {
         if (AtOnce)
         {
-            m_Turners[Other] = {};
+            m_Turners[Other].m_Yaw.Stop();
+            m_Turners[Other].m_Pitch.Stop();
         }
         else
         {
@@ -632,20 +636,25 @@ bool CSnowCamera::ClaimTurner(TurnerNumber Number, bool IfNotByHand, bool AtOnce
         }
     }
 
-    m_YawTurning.Stop();
-    m_PitchTurning.Stop();
+    if (StopsHands)
+    {
+        m_YawTurning.Stop();
+        m_PitchTurning.Stop();
+    }
 
     return true;
 }
 
-void CSnowCamera::Rotator::Start(float From, float To, const LerpOption& Option, bool EndsByHand) noexcept
+void CSnowCamera::Rotator::Start(float From, float To, const LerpOption& Option, bool EndsByHand, bool EndsThere) noexcept
 {
     m_Step.Set(0.0f);
     m_Step.SetRate(1.0f);
     m_bIsOn = true;
     m_bEnds = false;
+    m_bEndsThere = EndsThere;
     m_bEndsByHand = EndsByHand;
     m_Angle.Start(From, To, Option);
+    m_bIsStarting = m_Angle.IsTimed();
 }
 
 void CSnowCamera::Rotator::End(const LerpOption& Option) noexcept
@@ -657,6 +666,7 @@ void CSnowCamera::Rotator::End(const LerpOption& Option) noexcept
 
     m_bIsOn = false;
     m_bEnds = true;
+    m_bIsStarting = false;
     m_Angle.Set(0.0f);
     m_Step.Start(m_Step.Get(), 0.0f, Option);
 }
@@ -681,7 +691,8 @@ float CSnowCamera::Rotator::Update(float Angle, float Seconds, bool IsTurnedByHa
 
         m_Angle.Update(Seconds);
 
-        if (m_Angle.IsGoing())
+        // A way for which there was a time ends when that is over.
+        if (m_Angle.IsGoing() && (!m_bIsStarting || m_Angle.IsTimed()))
         {
             float Step = m_Angle.GetStep();
 
@@ -701,8 +712,20 @@ float CSnowCamera::Rotator::Update(float Angle, float Seconds, bool IsTurnedByHa
             return m_Step.Get();
         }
 
+        const float Goal = m_Angle.GetTarget();
+        m_Angle.SetValue(Goal);
         const float Last = m_Angle.GetStep();
-        *this = { .m_MostSpeed = m_MostSpeed };
+
+        if (m_bEndsThere)
+        {
+            Stop();
+        }
+        else
+        {
+            m_Angle.Set(Goal);
+            m_Step.Set(0.0f);
+            m_bIsStarting = false;
+        }
 
         return Last;
     }
@@ -991,9 +1014,9 @@ void CSnowCamera::TurnByHand(float Seconds) noexcept
     const CameraOptionTables& Options = m_pParam->m_Options;
     const float YawSign = m_Settings.m_bInvertsYaw ? 1.0f : -1.0f;
     const float PitchSign = m_Settings.m_bInvertsPitch ? 1.0f : -1.0f;
-    const StickInput& Mouse = m_Input.m_LookMouse;
-    const StickInput Stick = { CutDeadZone(m_Input.m_Look.m_X, Stage.m_Yaw.m_DeadZone),
-                               CutDeadZone(m_Input.m_Look.m_Y, Stage.m_PitchRotation.m_DeadZone) };
+    const StickInput Mouse = { m_Input.m_LookMouse.m_X * m_HandsRate, m_Input.m_LookMouse.m_Y * m_HandsRate };
+    const StickInput Stick = { CutDeadZone(m_Input.m_Look.m_X, Stage.m_Yaw.m_DeadZone) * m_HandsRate,
+                               CutDeadZone(m_Input.m_Look.m_Y, Stage.m_PitchRotation.m_DeadZone) * m_HandsRate };
 
     m_YawTurning.Prepare(Seconds);
     m_PitchTurning.Prepare(Seconds);
@@ -1115,12 +1138,13 @@ void CSnowCamera::SwingAfter(const snow::ActorActionBody& Actor, float Seconds) 
     }
 }
 
-void CSnowCamera::UpdateAngles(const snow::ActorActionBody& Actor, float Seconds) noexcept
+void CSnowCamera::UpdateAngles(snow::ActorActionBody& Actor, float Seconds) noexcept
 {
     static constexpr float kSlowsDown = 30.0f * kRadiansPerDegree; // so near to the last angle it turns more slowly
 
     const CameraStage& Stage = GetStage();
     TurnByHand(Seconds);
+    UpdateLooks(Actor, Seconds);
     SwingAfter(Actor, Seconds);
 
     m_YawStep = m_YawTurning.m_Step.Get();
@@ -1255,7 +1279,7 @@ void CSnowCamera::StayInFrontOfWalls(const snow::ActorActionBody& Actor, float S
 
 void CSnowCamera::Calculate(bool IsActive, float Seconds)
 {
-    const auto* const pActor = dynamic_cast<const snow::ActorActionBody*>(CActor::Find(m_Followed));
+    auto* const pActor = dynamic_cast<snow::ActorActionBody*>(CActor::Find(m_Followed));
 
     if (!IsActive || pActor == nullptr || !m_bHasStage)
     {

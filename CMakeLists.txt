@@ -756,6 +756,7 @@ add_library(game STATIC
     src/game/CScriptMan.h
     src/game/CSnowCamera.cpp
     src/game/CSnowCamera.h
+    src/game/CSnowCameraLooks.cpp
     src/game/CStateBattle.cpp
     src/game/CStateBattle.h
     src/game/CStateDamage.cpp
@@ -777,6 +778,8 @@ add_library(game STATIC
     src/game/CTalkWindow.h
     src/game/CTitleTask.cpp
     src/game/CTitleTask.h
+    src/game/CameraLook.cpp
+    src/game/CameraLook.h
     src/game/CameraShaker.cpp
     src/game/CameraShaker.h
     src/game/CameraShakes.cpp

@@ -99,6 +99,8 @@ public:
     const TargetFinder& GetTargetFinder(void) const noexcept { return m_Targets; }
 
     bool IsLockedOn(void) const noexcept override { return m_Targets.IsLocked(); }
+    std::optional<LookTarget> GetLockedTarget(void) const noexcept override;
+    void Unlock(void) noexcept override { m_Targets.Unlock(); }
     bool IsAimingAt(const CActor& Other) const noexcept override;
     void KeepTarget(bool Value) noexcept override;
     void AimAtGuarded(const CActor* pWhom) noexcept override;

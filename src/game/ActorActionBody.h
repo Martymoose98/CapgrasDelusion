@@ -10,6 +10,7 @@
 #include "game/ActionCamera.h"
 #include "game/ActionDamage.h"
 #include "game/ActorActionModel.h"
+#include "game/CameraLook.h"
 #include "game/HitStatus.h"
 #include "game/PlayerInput.h"
 #include "game/PlayerSpec.h"
@@ -271,6 +272,10 @@ public:
 
     /** @brief Whether it keeps an eye on somebody, whom the player has chosen. 0x1406BFB40 (read). Not built: whom. */
     virtual bool IsLockedOn(void) const noexcept { return false; }
+
+    /** @brief Whom, for the camera; and the camera's word that it is over, when it cannot keep an eye on them any more. */
+    virtual std::optional<LookTarget> GetLockedTarget(void) const noexcept { return {}; }
+    virtual void Unlock(void) noexcept {}
 
     /** @brief What turns its head, or null. */
     virtual player_neck_controller* GetNeck(void) noexcept { return nullptr; }
