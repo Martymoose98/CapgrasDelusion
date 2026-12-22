@@ -32,6 +32,14 @@ public:
     /** @brief Where it begins the next time it is shown. */
     void SetStartMode(TitleMenuRootSequence::StartMode Mode) noexcept { m_StartMode = Mode; }
 
+    /** @brief Whether there are save files now, for the next time it is shown; what an ending changes stays as it was. */
+    void UpdateSaves(const TitleSaveInfo& Saves) noexcept
+    {
+        m_Saves.m_bHasSave = Saves.m_bHasSave;
+        m_Saves.m_bIsNewGameLocked = Saves.m_bIsNewGameLocked;
+        m_Saves.m_LastSaveLanguage = Saves.m_LastSaveLanguage;
+    }
+
     bool HasFailed(void) const noexcept { return m_bFailed; }
 
     /** @brief Nothing of it is there: it was not shown yet, or it is over. */

@@ -228,6 +228,8 @@ person, and nobody can speak to them, until it says that it is over. The shopkee
 **While they talk.** With each sentence its two actors, columns 11 and 12, are told that they talk with each other, and the two from before
 that it is over (messages 39 and 40, 0x1404E1B60, read). A person then plays the motion in column 12 of `unique_npc_base`, and on the
 channel above the one for the lips, `_facial_lip_ad`, a difference; afterwards the motion in which they stand, column 11 (0x1401EF2D0).
+Who still walks or turns, or is led by a script, does not do it at once: their state gets the message 0x50 or 0x51 with the motion. That of
+the script plays it, too, and no longer waits for what it did before (0x1401D1504, read).
 While the book speaks the player is only told to look. The heads that turn to each other are not built here.
 
 **Shops.** `_SetShopInfo` makes one of nine shops: 0 for things, 1 for making weapons better (`CShopItem`, `CShopCombine`). `_AddShopItem`

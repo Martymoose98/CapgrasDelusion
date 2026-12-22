@@ -31,6 +31,9 @@ public:
     /** @brief What stands on the lower belt; empty takes it away. 0x140451E80 and 0x1404513F0 (read). */
     void SetText(const std::string& Text);
 
+    /** @brief What the note at the top says. 0x140451DD0 (read). */
+    void SetSkipText(const std::string& Text);
+
     /** @brief The note at the top that says how to skip a scene. "show", "show02" for a moment, "show03" to stay. */
     void PlaySkipNote(const char* Marker);
 

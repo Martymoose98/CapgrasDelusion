@@ -686,6 +686,73 @@ static void TestTalk(void)
     Actors.DeleteAll();
 }
 
+/** @brief A script leads somebody. Without a model there is no way in the motions, so nobody comes far. */
+static void TestLeading(void)
+{
+    using ActionKind = snow::ScriptAction::Kind;
+    static constexpr float kFrame = 1.0f / 60.0f;
+    static constexpr float kQuarter = std::numbers::pi_v<float> / 2.0f;
+
+    ActorMan& Actors = ActorMan::GetInstance();
+    auto& Person = static_cast<CActorHumanNpc&>(*Actors.Create(ActorMan::ClassNumber::HumanNpc, {}));
+    Person.GetRunner().SetSpeeds({ 1.0f, 4.0f, std::numbers::pi_v<float>, 0.0f });
+
+    int32_t DoneCount = 0;
+    const auto OnDone = [&DoneCount](void) { ++DoneCount; };
+
+    const auto Run = [&Person](float Seconds)
+    {
+        for (float Time = 0.0f; Time < Seconds; Time += kFrame)
+        {
+            Person.Execute(kFrame);
+            Person.UpdateModel(kFrame);
+        }
+    };
+
+    // Who is not led does not hear it, and the script goes on.
+    Person.DoForScript({ .m_Kind = ActionKind::Look, .m_Yaw = kQuarter, .m_OnDone = OnDone });
+    CHECK(DoneCount == 1);
+
+    Person.SetScriptMode(true);
+    Person.DoForScript({ .m_Kind = ActionKind::Look, .m_Yaw = kQuarter, .m_OnDone = OnDone });
+    Run(0.25f);
+    const CVector Half = Person.GetMatrix().GetColumn(2);
+    CHECK(DoneCount == 1 && Half.m_X > 0.5f && Half.m_X < 0.9f);
+    Run(0.5f);
+    CHECK(DoneCount == 2 && Person.GetMatrix().GetColumn(2).m_X > 0.999f);
+
+    // Two metres at one metre a second: the script waits for four seconds, then puts them there.
+    Person.DoForScript({ .m_Kind = ActionKind::Seek, .m_Goal = { 0.0f, 0.0f, 2.0f }, .m_OnDone = OnDone });
+    Run(3.5f);
+    CHECK(DoneCount == 2 && Person.GetPosition().m_Z == 0.0f);
+    Run(1.0f);
+    CHECK(DoneCount == 3 && Person.GetPosition().m_Z == 2.0f);
+    Run(1.0f);
+    CHECK(DoneCount == 3);
+
+    // Somebody talks: who is led leaves it to the script's state, which then does no more of what it did.
+    const int32_t NoMotion = tp::mot::MotionPackages::kNoMotion;
+    Person.DoForScript({ .m_Kind = ActionKind::Look, .m_Yaw = 0.0f, .m_OnDone = OnDone });
+    Person.HandleMessage({ ActorMessage::kTalksWith, &Person });
+    Run(2.0f);
+    CHECK(DoneCount == 3 && Person.GetSteering().GetCurrent() == nullptr);
+
+    Person.SetScriptMode(false);
+    CHECK(!Person.HandleStateMessage({ .m_Number = StateMessage::kScriptStay }));
+
+    // Who is not led does it at once, and without a motion for it stands.
+    CHECK(!Person.HandleStateMessage({ .m_Number = StateMessage::kTalkMotion, .m_pDetails = &NoMotion }));
+    Person.HandleMessage({ ActorMessage::kTalksWith, &Person, 1 });
+    Run(kFrame);
+    CHECK(Person.GetSteering().GetCurrent() == nullptr);
+    Person.HandleMessage({ ActorMessage::kTalkIsOver, &Person });
+    Run(kFrame);
+    CHECK(Person.GetSteering().GetCurrent() != nullptr);
+
+    CHECK(CRunner::StepAngle(3.0f, -3.0f, 0.1f) > 3.05f && CRunner::StepAngle(0.1f, -0.1f, 0.5f) == -0.1f);
+    Actors.DeleteAll();
+}
+
 /** @brief A script waits until enough of a group are dead. */
 static void TestGroupCallbacks(void)
 {
@@ -852,6 +919,7 @@ int main(void)
     TestPhase();
     TestActionTargets();
     TestTalk();
+    TestLeading();
     TestGroupCallbacks();
     TestSceneNames();
     TestProgress();

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 
 #include "game/CTitleTask.h"
 #include "game/GameSaveData.h"
@@ -121,6 +122,18 @@ static void ParseEffect(const std::string& Value, ModelChoice& Model)
     Model.m_EffectPack = Value.substr(std::min(End + 1, Value.size()));
 }
 
+/** @brief The name of a scene, and the number of the cut where it begins, from 1 on. */
+static void ParseScene(const std::string& Value, ModelChoice& Model)
+{
+    const size_t Comma = Value.find(',');
+    Model.m_Scene = Value.substr(0, Comma);
+
+    if (Comma != std::string::npos)
+    {
+        Model.m_SceneCut = strtol(Value.c_str() + Comma + 1, nullptr, kDecimal) - 1;
+    }
+}
+
 /** @brief Three numbers for a place, and if there are more, the degrees to the left and up. */
 static bool ParsePoint(const char* Value, ViewPoint& Point)
 {
@@ -149,7 +162,28 @@ static bool ParsePlace(const char* Value, ModelChoice& Model)
     return Model.m_bIsOnFloor || ParsePoint(Value, Point);
 }
 
-/** @brief Steps with a "_" between them, each "seconds:right,ahead", then how the camera is turned if it is, then ",jump" or ",use". */
+/** @brief The buttons for fighting that are down in a step: ",light", ",heavy", ",slot1" to ",slot4", as many as there are. */
+static const char* ParseFightButtons(const char* Value, uint8_t& Held)
+{
+    static constexpr const char* kNames[] = { ",light", ",heavy", ",slot1", ",slot2", ",slot3", ",slot4" };
+
+    for (size_t Index = 0; Index < std::size(kNames); ++Index)
+    {
+        if (strncmp(Value, kNames[Index], strlen(kNames[Index])) == 0)
+        {
+            Held |= static_cast<uint8_t>(1u << Index);
+
+            return ParseFightButtons(Value + strlen(kNames[Index]), Held);
+        }
+    }
+
+    return Value;
+}
+
+/**
+ * @brief Steps with a "_" between them, each "seconds:right,ahead", then how the camera is turned if it is, then ",jump" or ",use", then the
+ * buttons for fighting.
+ */
 static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
 {
     static constexpr int kStickValues = 3;
@@ -188,6 +222,8 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
             Value = pRest;
         }
 
+        Value = ParseFightButtons(Value, Step.m_Input.m_FightHeld);
+
         Steps.push_back(Step);
 
         if (*Value != '\0' && *Value++ != '_')
@@ -202,12 +238,12 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
 const char* Options::GetUsage(void) noexcept
 {
     return "capgras [--game <game folder>] [--start logos|title|menu] [--language jp|en|fr|de|it|es|cs|ct|kr]\n"
-           "        [--ending a|b|c|d|e] [--save <file>|none]\n"
+           "        [--ending a|b|c|d|e] [--save <file>|none] [--save-folder <folder>]\n"
            "capgras [--game <game folder>] --textures | --texture <PACK> [--first <texture>]\n"
            "capgras [--game <game folder>] --map <name>,...\n"
            "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 8] [--ev <exposure>]\n"
            "        [--stage <number>] [--entrance <number>] [--player <name>] [--detail 1|0.8|0.5|full] [--scripts]\n"
-           "        [--effect <number or name>[,<PACK>] --place <x>,[<y>],<z>]\n"
+           "        [--effect <number or name>[,<PACK>] --place <x>,[<y>],<z>] [--scene <name>[,<cut>]]\n"
            "        [--auto-dash]\n"
            "capgras [--game <game folder>] --model <PACK> [--motion <name or number>] [--place <x>,[<y>],<z>[,<left>,<up>]]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
@@ -229,17 +265,22 @@ const char* Options::GetUsage(void) noexcept
            "the next one, through a way out or with F or B at a door. --place says where the player goes when it is ready.\n"
            "--effect starts one of the game's effects at --place, by the number or the name that it has, whenever it is over;\n"
            "without a PACK (A_MOUNT_ROBOT) it is one of those that characters share.\n"
+           "--scene plays a scene of the story in the map, from its beginning with its sound, or from a cut on without it.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
-           "--save reads another save file than the player's own, or none. No save file is ever written.\n"
+           "--save reads another save file than the last one, or none. The game saves into a folder of this program's own\n"
+           "(CapgrasDelusion\\save in the player's local data) or into --save-folder, never into the game's; with --save none\n"
+           "it saves only if there is a --save-folder.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
            "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
+           "           [--no-scenes]: those of the story are over as soon as a script starts them\n"
            "           [--radio <number>] [--talk <number>[,<kind of window>]] [--info <number>[,<number for a tag>]...]\n"
            "           [--caption <number>], as soon as a map with --view is there\n"
            "           [--flags <number>,...]: flags of the story that are on before a map with --scripts begins\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
            "           [--call <function of the map's script>], as soon as that runs\n"
-           "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>]_...]\n"
+           "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
+           "                    [,slot1 to ,slot4]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape|pad,...] [--type <the player's name>]\n"
            "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";
@@ -284,6 +325,10 @@ bool Options::ParseFlag(const std::string& Name)
     else if (Name == "--no-sound")
     {
         m_bHasSound = false;
+    }
+    else if (Name == "--no-scenes")
+    {
+        m_bHasScenes = false;
     }
     else if (Name == "--scripts")
     {
@@ -364,6 +409,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
         m_bUsesSave = strcmp(Value, kNoSave) != 0;
         m_SavePath = m_bUsesSave ? Value : "";
     }
+    else if (Name == "--save-folder")
+    {
+        m_SaveFolder = Value;
+    }
     else if (Name == "--game")
     {
         m_GameFolder = std::string(Value) + "/";
@@ -430,6 +479,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--effect")
     {
         ParseEffect(Value, m_Model);
+    }
+    else if (Name == "--scene")
+    {
+        ParseScene(Value, m_Model);
     }
     else if (Name == "--show")
     {

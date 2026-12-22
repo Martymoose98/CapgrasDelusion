@@ -1,0 +1,120 @@
+#include "game/FightCommands.h"
+
+#include "game/ActorActionBody.h"
+
+namespace snow
+{
+
+using Executor = tp::fwk::ActionCommandExecutorBase;
+using tp::fwk::ActionCommand;
+
+static ActorActionBody& GetActor(const Executor& Runs) noexcept
+{
+    return static_cast<const ActionCommandExecutor&>(Runs).GetActor();
+}
+
+static void SetCancel(Executor& Runs, const ActionCommand& Command)
+{
+    using Scope = command::SetCancel::Scope;
+
+    const auto& New = Command.As<command::SetCancel>();
+
+    if (New.m_What > static_cast<uint8_t>(ActionCancel::What::Everything))
+    {
+        return;
+    }
+
+    ActionCancel& Cancel = GetActor(Runs).GetController().m_Cancel;
+    const auto What = static_cast<ActionCancel::What>(New.m_What);
+    const auto By = static_cast<ActionCancel::By>(New.m_By);
+
+    if (New.m_Scope == Scope::Action)
+    {
+        Cancel.SetForAction(What, By, New.m_bValue != 0);
+    }
+    else if (New.m_Scope == Scope::State)
+    {
+        Cancel.Set(What, By, New.m_bValue != 0);
+    }
+}
+
+static void StartHit(Executor& Runs, const ActionCommand& Command)
+{
+    GetActor(Runs).GetHits().Add(Command.As<command::DamageHit>());
+}
+
+static void EndHit(Executor& Runs, const ActionCommand& Command)
+{
+    GetActor(Runs).GetHits().End(Command.As<command::EndDamageHit>().m_Id);
+}
+
+static void SetSpeedBySwingLevel(Executor& Runs, const ActionCommand& Command)
+{
+    ActorActionBody& Actor = GetActor(Runs);
+    Actor.GetMotionWork().SetSpeed(Command.As<command::MotionSpeedBySwingLevel>().m_Speeds[Actor.GetSwingLevel()]);
+}
+
+static void SetGravity(Executor& Runs, const ActionCommand& Command)
+{
+    GetActor(Runs).SetRate(Rate::Gravity, Command.As<command::GravityControl>().m_Rate);
+}
+
+void AddFightHandlers(std::span<Executor::Handler> Handlers) noexcept
+{
+    Handlers[command::MotionSpeedBySwingLevel::kType] = &SetSpeedBySwingLevel;
+    Handlers[command::GravityControl::kType] = &SetGravity;
+    Handlers[command::SetCancel::kType] = &SetCancel;
+    Handlers[command::DamageHit::kType] = &StartHit;
+    Handlers[command::EndDamageHit::kType] = &EndHit;
+}
+
+bool RaiseFightFlag(ActorActionBody& Actor, const command::RaiseFlag& Raised) noexcept
+{
+    using Flags = command::RaiseFlag;
+
+    static constexpr int32_t kLastDodgeSide = 4;
+
+    ActionStateController& Controller = Actor.GetController();
+
+    switch (Raised.m_Flag)
+    {
+    case Flags::Flag_KeepsWishes:
+        Actor.KeepWishes(true);
+        break;
+
+    case Flags::Flag_ForgetsWishes:
+        Actor.KeepWishes(false);
+
+        if (Raised.m_Value < 0)
+        {
+            Actor.ForgetWishes();
+        }
+
+        break;
+
+    case Flags::Flag_OutOfJump:
+        Controller.m_bOutOfJump = true;
+        break;
+
+    case Flags::Flag_NotOutOfJump:
+        Controller.m_bOutOfJump = false;
+        break;
+
+    case Flags::Flag_OutOfDodge:
+        Controller.m_bOutOfDodge = true;
+        Controller.m_DodgeSide = Raised.m_Value >= 0 && Raised.m_Value < kLastDodgeSide ? Raised.m_Value : kLastDodgeSide;
+        break;
+
+    case Flags::Flag_NotOutOfDodge:
+        Controller.m_bOutOfDodge = false;
+        Controller.m_DodgeSide = 0;
+        break;
+
+    default:
+        return false;
+    }
+
+    return true;
+}
+
+} // namespace snow

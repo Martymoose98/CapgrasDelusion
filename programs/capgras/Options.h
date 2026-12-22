@@ -28,6 +28,7 @@ struct Options
     uint32_t m_Endings = 0;                 // EndingFlag; none: those of the save
     std::string m_SavePath;                 // empty: the player's own file, which is only read
     bool m_bUsesSave = true;
+    std::string m_SaveFolder; // where ours go; empty: the usual folder, or none without the player's saves
 
     bool m_bShowsTextures = false;
     std::string m_PackName;
@@ -60,6 +61,7 @@ struct Options
     bool m_bTakeFocus = true;
     bool m_bIsHidden = false; // the window is never shown, but everything is drawn
     bool m_bHasSound = true;
+    bool m_bHasScenes = true;
     std::string m_SoundFile; // in place of the speakers; empty for the speakers
 
     /** @brief What to write when the command line is not understood. */

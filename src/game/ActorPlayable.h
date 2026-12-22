@@ -13,6 +13,8 @@ namespace snow
 {
 
 struct DamageSpec;
+struct HitRates;
+struct PlayerCommonSpec;
 struct PlayerSeed;
 
 /** @brief Retail's bits for what the player may not do. The names are ours. */
@@ -20,9 +22,13 @@ enum Forbidden : uint32_t
 {
     Forbidden_Move = 0x1,
     Forbidden_Jump = 0x2,
-    Forbidden_Attack = 0x4, // nobody asks for these three yet
+    Forbidden_Attack = 0x4,
+    Forbidden_Magic = 0x8,
     Forbidden_Guard = 0x20,
     Forbidden_Dodge = 0x40,
+    Forbidden_Combo = 0x200, // each blow is the first
+    Forbidden_Heavy = 0x800,
+    Forbidden_AttackInAir = 0x1000,
     Forbidden_Run = 0x2000,
     Forbidden_Dash = 0x4000,
     Forbidden_SecondJump = 0x8000,
@@ -52,7 +58,7 @@ public:
     void SetSeed(const PlayerSeed& Seed);
 
     /** @brief 501: the devices as this frame sees them. 0x1406C9750 and 0x1406BCB40 (read), but for what scripts and menus hold back. */
-    void SetInput(const PlayerInput& Input) noexcept { m_Input = Input; }
+    void SetInput(const PlayerInput& Input, float Seconds) noexcept;
 
     /** @brief 370: how it takes hits. 0x140673FF0 (read). The row has to stay. */
     void SetDamageSpec(const DamageSpec& Spec) noexcept { m_pDamageSpec = &Spec; }
@@ -67,7 +73,7 @@ public:
     void SetParts(const PlayerParts* pOfClothes, const PlayerParts* pCommon) noexcept;
 
     /** @brief One of the places in the world; its own for one that there is not. 194: 0x1406BB070 (read). */
-    tp::K_MATH::CMatrix GetPartPlace(int32_t Number) const noexcept;
+    tp::K_MATH::CMatrix GetPartPlace(int32_t Number) const noexcept override;
 
     /** @brief Where its weapon is now, in the hand or on the back. 0x1406BBF20 (read). */
     tp::K_MATH::CMatrix GetWeaponPlace(void) const noexcept;
@@ -106,6 +112,30 @@ public:
 
     uint8_t GetWeaponInHand(void) const noexcept override;
     uint8_t GetWeaponKind(void) const noexcept override;
+
+    /** @brief 357 to 360: 0x1406B4A20, 0x14066F630, 0x140670BD0 and 0x14066F640 (read). */
+    AttackStrength GetAttackStrength(void) const override;
+    size_t GetSwingLevel(void) const noexcept override;
+
+    /** @brief 173: 0x1406C3650 (read in parts): the moment for which everything stands still. */
+    void OnOwnHit(CActor& Target, const DamageResult& Result, const DamageInfo& Hit) override;
+
+    /** @brief What is the same for all players; null for none. The file has to stay. */
+    void SetCommonSpec(const PlayerCommonSpec* pSpec) noexcept { m_pCommon = pSpec; }
+    const PlayerCommonSpec* GetCommonSpec(void) const noexcept { return m_pCommon; }
+
+    /** @brief What its weapon, or magic of those who go along, changes about a hit; null for nothing. In 0x1400E34B0 (read). */
+    const HitRates* GetHitRates(const CActor& Target, const DamageInfo& Hit) const noexcept;
+
+    bool IsComboForbidden(void) const noexcept override { return IsForbidden(Forbidden_Combo); }
+    void KeepWishes(bool Value) noexcept override { m_bKeepsWishes = Value; }
+    void ForgetWishes(void) noexcept override { m_KeptButtons = {}; }
+
+    /** @brief At the start of the story there are only quick blows, on both buttons. +0x6B774, _SetPlayerLimitMode. */
+    void SetLimited(bool Value) noexcept { m_bIsLimited = Value; }
+
+    /** @brief 467 and 468: whether it can do something now, if the action lets it in. 0x1406B67F0 (read), but for magic. */
+    bool CanDo(Wish Which, bool Always = false) const noexcept;
 
     /** @brief 283: 0x14066DFF0 (read). */
     float GetWeaponEffectSize(void) const noexcept override;
@@ -192,6 +222,9 @@ public:
     std::string GetLandAction(MoveKind From, int32_t Side, bool GoesOn) const override;
 
 protected:
+    /** @brief 448: 0x1406CDEC0 (read), but for magic, the finisher and changing the weapon. */
+    void DecideWishes(void) override;
+
     /** @brief 171: 0x1406C7B90 (read in parts): the numbers, and the time without hits. */
     bool TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball) override;
     void OnDeath(void) override;
@@ -212,6 +245,30 @@ protected:
     void AdjustPose(float Seconds) override;
 
 private:
+    /** @brief A button as it is asked for: down, gone down in this frame, down for a while now, let go. */
+    struct ButtonState
+    {
+        bool m_bHeld = false;
+        bool m_bPressed = false;
+        bool m_bLong = false; // in the one frame in which it becomes that
+        bool m_bReleased = false;
+        float m_Frames = 0.0f;
+    };
+
+    using ButtonStates = std::array<ButtonState, static_cast<size_t>(FightButton::Count)>;
+
+    /** @brief What a button stands for: 0x1406BA9C0 (read). */
+    Wish GetWishOf(FightButton Button) const noexcept;
+
+    /** @brief All buttons that stand for a wish, as one. 502: 0x1406BA9C0 (read). @param Always not what was kept, but this frame */
+    ButtonState GetButton(Wish Which, bool Always = false) const noexcept;
+
+    /** @brief Whether the action lets it in now: 496 and 497 with the masks of ActionCancel. */
+    bool IsAskedFor(Wish Which) const noexcept;
+
+    bool DecideBlow(Wish Which);
+    void DecideMoving(void);
+
     const PlayerPart* FindPart(int32_t Number) const noexcept;
 
     /** @brief How the names of actions begin: of those that dash, and of those in the air. */
@@ -221,6 +278,11 @@ private:
     std::string GetStart(MoveKind From) const;
 
     PlayerInput m_Input;                         // +0x15CE8 and on
+    ButtonStates m_Buttons;                      // +0x15CD8
+    ButtonStates m_KeptButtons;                  // +0x15E48
+    bool m_bKeepsWishes = false;                 // +0x15FB8
+    bool m_bIsLimited = false;                   // +0x6B774
+    const PlayerCommonSpec* m_pCommon = nullptr; // +0x64008
     PlayerInput m_Hands;                         // of these what counts in this frame
     ScriptAction m_ScriptAction;                 // +0x6B784
     std::optional<ScriptAction> m_WaitingAction; // +0x6B840
