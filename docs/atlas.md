@@ -1,0 +1,126 @@
+# What the program is made of
+
+A census of every function of NieR Replicant ver.1.22474487139's PC program: which part of the game it belongs to, and how much of that part
+is rebuilt here. Counted 2026-12-22 with [tools/function_census.py](../tools/function_census.py), which makes the whole table again from
+your own copy of the game in seconds.
+
+**43,183 functions, 10,918,367 bytes of code** (measured). 885 functions are rebuilt so far, 4.4 % of the bytes.
+
+## The layers
+
+| Layer | Functions | Bytes | Share of the code | Not only inferred (bytes) | Built (functions) | Built (bytes) |
+|---|---:|---:|---:|---:|---:|---:|
+| game | 21,272 | 5,262,072 | 48 % | 47 % | 197 | 2.0 % |
+| snow | 4,372 | 1,274,951 | 12 % | 52 % | 10 | 0.2 % |
+| libtp | 6,054 | 1,587,015 | 15 % | 51 % | 342 | 9.7 % |
+| middleware | 6,708 | 1,923,660 | 18 % | 15 % | 313 | 11 % |
+| runtime | 2,168 | 406,335 | 3.7 % | 16 % | 2 | 0.6 % |
+| unknown | 2,609 | 464,334 | 4.3 % | 11 % | 21 | 1.7 % |
+| **all** | **43,183** | **10,918,367** | | 40 % | **885** | **4.4 %** |
+
+- **game**: the code of the 2010 game and what was written for this version around it.
+- **snow**: the part of the new code that stands in the namespace of that name.
+- **libtp**: Toylogic's engine.
+- **middleware**: Wwise, Enlighten, Lua, zstd, Dear ImGui and a text-input library.
+- **runtime**: Microsoft's C, C++ and Concurrency runtime.
+
+So about 60 % of the program is the game itself, and a third is engine and middleware.
+
+## The parts
+
+| Layer | Part | Functions | Bytes | Not only inferred (bytes) | Built (functions) | Built (bytes) |
+|---|---|---:|---:|---:|---:|---:|
+| game | menus | 7,504 | 1,214,199 | 34 % | 67 | 2.3 % |
+| game | enemies | 2,944 | 1,086,447 | 77 % | - | - |
+| game | bosses | 1,016 | 393,251 | 72 % | 1 | 0.1 % |
+| game | actors (base, objects, people) | 1,119 | 340,860 | 85 % | 4 | 0.5 % |
+| game | script commands | 1,933 | 181,528 | 92 % | 3 | 0.8 % |
+| game | player and partners | 428 | 172,091 | 74 % | - | - |
+| game | combat (bullets, magic, damage) | 375 | 153,718 | 57 % | - | - |
+| game | events and scripts | 317 | 116,430 | 29 % | 1 | 0.0 % |
+| game | minigames | 178 | 79,151 | 15 % | - | - |
+| game | world and stage | 160 | 73,702 | 99 % | 20 | 41 % |
+| game | collision (cgl) | 237 | 70,154 | 13 % | - | - |
+| game | camera | 186 | 58,457 | 55 % | 4 | 4.1 % |
+| game | application | 220 | 43,763 | 98 % | 31 | 30 % |
+| game | parameters (xp) | 388 | 27,754 | 44 % | 1 | 0.2 % |
+| game | effects | 62 | 21,474 | 100 % | 6 | 7.7 % |
+| game | legacy resource formats | 150 | 18,402 | 68 % | 1 | 0.4 % |
+| game | saving | 71 | 17,835 | 40 % | 7 | 14 % |
+| game | game sound | 49 | 7,424 | 100 % | 4 | 25 % |
+| game | cgl base | 45 | 5,910 | 29 % | - | - |
+| game | action commands | 12 | 1,496 | 42 % | - | - |
+| game | movies | 6 | 1,100 | 100 % | - | - |
+| game | unknown | 3,872 | 1,176,926 | - | 47 | 1.8 % |
+| snow | player and partners | 1,415 | 410,315 | 53 % | - | - |
+| snow | bosses | 1,183 | 408,991 | 76 % | - | - |
+| snow | combat (bullets, magic, damage) | 462 | 168,602 | 39 % | - | - |
+| snow | action commands | 792 | 166,140 | 22 % | - | - |
+| snow | world and stage | 92 | 15,518 | 100 % | - | - |
+| snow | menus | 44 | 11,282 | 13 % | 10 | 19 % |
+| snow | game sound | 44 | 5,049 | 100 % | - | - |
+| snow | application | 28 | 4,912 | 100 % | - | - |
+| snow | effects | 26 | 2,589 | 100 % | - | - |
+| snow | camera | 2 | 86 | 100 % | - | - |
+| snow | unknown | 284 | 81,467 | - | - | - |
+| libtp | tp::effect_lib | 489 | 297,703 | 66 % | 3 | 2.0 % |
+| libtp | tp::gx | 1,143 | 281,130 | 54 % | 47 | 7.9 % |
+| libtp | tp::rs | 803 | 250,149 | 72 % | 15 | 5.1 % |
+| libtp | tp::rhi | 469 | 90,213 | 67 % | 98 | 38 % |
+| libtp | tp::fwk | 363 | 83,960 | 95 % | 59 | 46 % |
+| libtp | tp::gi | 202 | 36,079 | 52 % | - | - |
+| libtp | tp::tanda | 178 | 28,343 | 49 % | 30 | 26 % |
+| libtp | tp::movie | 135 | 24,309 | 33 % | - | - |
+| libtp | tp::debug | 165 | 24,163 | 52 % | - | - |
+| libtp | tp::mot | 82 | 23,583 | 100 % | 1 | 2.5 % |
+| libtp | tp::res | 145 | 21,188 | 95 % | 29 | 51 % |
+| libtp | tp::hid | 127 | 16,705 | 59 % | 16 | 37 % |
+| libtp | tp platform services | 164 | 15,468 | 62 % | - | - |
+| libtp | tp::eft | 107 | 11,550 | 100 % | - | - |
+| libtp | tp::sound | 27 | 8,698 | 100 % | 2 | 46 % |
+| libtp | tp base (fnd, mem, fs, thread, math) | 41 | 3,852 | 100 % | 17 | 42 % |
+| libtp | tp::xon | 13 | 1,125 | 86 % | 5 | 11 % |
+| libtp | unknown | 1,401 | 368,797 | - | 20 | 2.6 % |
+| middleware | Wwise | 4,341 | 1,144,941 | 14 % | 313 | 18 % |
+| middleware | Enlighten | 1,363 | 494,052 | 19 % | - | - |
+| middleware | Dear ImGui | 363 | 146,719 | - | - | - |
+| middleware | Lua 5.0.2 | 440 | 99,345 | 19 % | - | - |
+| middleware | zstd | 41 | 21,396 | 19 % | - | - |
+| middleware | text input | 160 | 17,207 | 25 % | - | - |
+| runtime | C, C++ and Concurrency runtime | 2,168 | 406,335 | 16 % | 2 | 0.6 % |
+| unknown | folded (identical code of unrelated classes) | 716 | 50,619 | 98 % | 1 | 0.0 % |
+| unknown | unknown | 1,893 | 413,715 | - | 20 | 1.9 % |
+
+"Not only inferred" is the share of the bytes with evidence of its own: a class name from the program's type information, a name table, an
+export, a source path (all *measured*), or a constructor or a name we gave after reading (*read*). The rest is *inferred* from the order of
+the functions and from their callers.
+
+## How it was done
+
+1. **Where functions are.** The exception directory lists most of them; the small ones without an entry were found by disassembling the
+   gaps.
+2. **Proof.** The virtual tables in the program's type information name a class for about a quarter of all functions. Tables of names give
+   the functions behind the script commands and Lua's own libraries. Exports, source paths and the magic number of zstd do the rest.
+3. **The order of the code.** The linker lays object files down one after the other, and each library in one piece. A hidden Markov model
+   walks along the functions, and callers and shared variables have their say.
+4. **What belongs to nobody.** The linker keeps one copy of identical functions. Where unrelated classes share one, it is counted as folded.
+
+## How far to trust it
+
+Every proved function was hidden once and labelled without its proof (measured, three runs):
+
+| What was hidden | Part right, all rows | Rows that would get a part | ... and right |
+|---|---:|---:|---:|
+| a random tenth of the functions | 96 % | 83 % | 99 % |
+| all functions of a tenth of the classes | 89 % | 75 % | 97 % |
+| 48 functions in a row | 89 % | 70 % | 97 % |
+
+The first line flatters, since a hidden function usually still has its own class to both sides. A part that was not found again in about 90
+of 100 cases gets no inferred functions at all: they are counted as "unknown". That is why the unknown rows are large, and why "actors",
+"world and stage" and some of the engine's parts are really bigger than the table says.
+
+## What is not known
+
+- Where one part ends and the next begins, in many places.
+- Quests and items: their code carries no class names.
+- How much of "game" is from 2010 and how much is new. Type information does not say it.
