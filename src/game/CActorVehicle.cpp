@@ -49,7 +49,13 @@ int32_t CActorVehicle::FindNumber(MotionNumber Number)
 
 bool CActorVehicle::HasMotion(MotionNumber Number) { return FindNumber(Number) != MotionPackages::kNoMotion; }
 
-bool CActorVehicle::PlayNumber(MotionNumber Number, const MotionWish& Wish) { return PlayIndex(FindNumber(Number), Wish); }
+bool CActorVehicle::PlayNumber(MotionNumber Number, const MotionWish& Wish)
+{
+    const bool Plays = PlayIndex(FindNumber(Number), Wish);
+    m_PlayingNumber = Plays ? std::optional(Number) : std::nullopt;
+
+    return Plays;
+}
 
 bool CActorVehicle::PlayIndex(int32_t Motion, const MotionWish& Wish)
 {
@@ -70,6 +76,7 @@ bool CActorVehicle::PlayIndex(int32_t Motion, const MotionWish& Wish)
     Order.m_Start = Wish.m_bAnew ? tp::mot::MotionOrder::Start::Anew : tp::mot::MotionOrder::Start::GoOn;
     Order.m_Speed = IsAtOnce ? Wish.m_Speed : Before;
     m_Runner.SetMotionSpeed(Wish.m_Speed, IsAtOnce);
+    m_PlayingNumber.reset();
 
     return Play(0, Order);
 }
@@ -120,6 +127,7 @@ bool CActorVehicle::ExecuteFourth(float Seconds)
 {
     m_Steering.Execute(Seconds);
     m_Runner.Execute();
+    m_Attacker.Update(*this);
 
     return CActorBodyBase::ExecuteFourth(Seconds);
 }

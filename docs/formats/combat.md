@@ -1,7 +1,7 @@
 # Fighting: how a blow becomes a hit, and a hit damage
 
-Status: the numbers, the hits, the player's blows and whom they are meant for are built (sections 2, 3 and 5), and the large shade as far as it stands, is hit and dies
-(section 4). Guarding, evading, what enemies do by themselves and magic are not (the plan is section 6). How sure each claim is:
+Status: the numbers, the hits, the player's blows and whom they are meant for are built (sections 2, 3 and 5), and the large shade, which fights back, with what its hits do to
+the player (section 4). Guarding, evading, the other enemies and magic are not (the plan is section 6). How sure each claim is:
 [README](../../README.md#how-to-read-the-notes).
 The addresses are read unless it says otherwise; the names of functions are ours, those of classes from RTTI.
 
@@ -47,8 +47,9 @@ What happens with it (0x14036F9B0), first with who is meant and then with the ot
    axis (slot 213); there an extent below 0 is in metres.
 4. **Walls**: nothing of the groups floor, wall and box may stand between the attacker's waist and the ball, but for things of the attacker's own. Flag 0x800000
    takes that away, and leaves the boxes for magic.
-5. **Once per blow** (slot 186): each actor remembers the last number of each kind. While the time at +0x270 runs, nothing hits it, except with flag 0x1000. For
-   the player that is 0.9 s after each hit but an electric one, and a tenth of it after one that broke the guard (0x1406C7B90; the row is the setup's second one in `player_spec_app.bxon`).
+5. **Once per blow** (slot 186): each actor remembers the last number of each kind. While the time at +0x270 runs, nothing hits it, except with flag 0x1000. The
+   player has such a time only after an electric hit: 0.9 s, and a tenth of it after one that broke the guard (0x1406C7B90; the row is the setup's second one in
+   `player_spec_app.bxon`). After all others it is the action of reeling that keeps the next hit away (section 4).
 6. Slot 171 takes the hit, and slot 173 tells the attacker about everybody whom the shape has touched, also when nothing came of it. With flag 0x80000000 the
    first one who was hit ends it.
 
@@ -69,6 +70,10 @@ and every kind of enemy has its own function for that. The small shade with the 
 | flags | 0x200 | 0x200 | 0x204 | 0x204 | 0x200, 0x204 | 0x308 |
 
 *Measured*: that function run in an emulator for motions 0 to 119 and every eighth of a frame up to 120. The first and the last frame count, and no other motion strikes.
+
+The large shade (0x1401FC870, read): 120 to 130, 83 to 104, 83.6 to 105, 123 to 128.5 with 167 to 174, 60 to 140 while it runs, and 190 to 248 for the great blow, which is worth half
+as much again and throws whoever it meets far away. A hit is a row of balls, each touching the next, from one numbered place of the model to another: for most blows the
+grip and the end of the weapon (0x1402A7A20). As long as the class answers with a hit it is one blow; the frame without one ends it.
 
 ## 3. Damage
 
@@ -165,8 +170,29 @@ A shade leaves its group's list when it loses its last life (0x1401990B0), not w
 All shades number their motions alike: 0 to 8 for standing and walking, 10 to 15 for blows, 16 to 22 for the guard, 23 to 52 for being hit and dying (measured on the list that
 0x140005AA0 fills).
 
-*Measured* in a run from the title to the first fight, played by a test: the three large shades lose 2,000 each to 15 hits of the pipe at level 22, flinch, fall down, die, and the
-script goes on and brings three more. Whether that is what the game itself takes from them was not compared; only the formula was (section 3).
+*Measured* in a run from the title to the first fight, played by a test that only strikes: the first large shade that reaches the player takes 809 of 14,580 life with one blow, and the player reels. Then
+the shades flinch more than they strike. Three die, three more, and five with 3,000 of life each after that. Whether that is what the game itself takes was not compared; only the formula was (section 3).
+
+**What it does by itself** (`CStateBattle_MML`, 0x1401E4A00). It thinks again whenever a deed is over (0x1402D9070): further away than 40 m it waits; after a blow, when the player is out of
+reach, and when it does not want to strike, it pauses; otherwise it strikes, or does what has to come before that. It turns until it looks at the player to within ten degrees, comes to within
+4 m, and takes one of four blows by chance (three for a model whose number ends in 1). Its class sets the distances (0x1401FBD30), its row in the map's table the rest:
+how far and how wide it sees (columns 4 and 5, inferred), how eager it is to run (6; below 0 it does not fight at all) and to strike (7). The chance to strike is the sum of the last two in percent, times
+a factor of the difficulty (0x1402A41F0).
+
+**When the player is hit** (0x1406C7B90). The action that is on says what a hit may do, with 14 bits (command 131, `DamageHitStatus`): whether it meets at all, takes life or guard, lets the
+player reel lightly, middling or heavily, throws or pushes. The class `snow::StateActionDamage` then plays an action that it finds by name (0x14058A220):
+
+```
+damage_reel_s_l
+|      |      |
+|      |      from where: f front, b back, l left, r right; and _a behind that in the air
+|      reel_s, reel_m, reel_l for a light, middle and heavy hit; blow thrown, hblow thrown far; then _down, _standup, _cancel
+damage, or dead
+```
+
+The motion, the sound, the shake of the camera, and that nothing hits the player meanwhile are all in that action. Who is thrown can catch themselves in the air or roll over on the ground with the
+buttons for jumping, guard and dodge, once the action lets them. Without life the state sends the map's script message 210, and the script ends the game; after a hit that hurt it sends 213 and 470.
+The player's body is seven balls for a hit: hips, chest, head, knees and feet.
 
 Nearly all common enemies take a hit in the same function (0x14019A230), and share 75 KB of `CActorVehicle` and `CActorHuman`. The small shade has 67 KB of its
 own and with its family.
@@ -230,9 +256,9 @@ the button, and the motion takes the player along. Not measured: any of it besid
    the states of 3 and 4: an enemy only writes down what has happened and sends itself an event (0x14019B5B0), and its state moves it; the player's blow moves the
    player by three numbers of the action (length, time, angle; slot 409).
 3. **The player's blows** (built, section 5). The one-handed sword has 27 lists, which reach 218 lists by the names in their fields and 82 types of commands (measured).
-   Still to come: the states Guard, JustGuard, Dodge, RoundDodge and Damage.
-4. **The large shade** (`CActorMachomanLeader`), which the story begins with: it can be hit and killed. Next its own states, waiting, coming near and striking, then the small one
-   with the sword.
+   Reeling and dying are built, too (section 4). Still to come: the states Guard, JustGuard, Dodge and RoundDodge.
+4. **The large shade** (`CActorMachomanLeader`), which the story begins with: it comes to the player, strikes, is hit and killed. Not built: the attack in which it rolls, going round the player
+   between two blows, and the bullets of two of its blows. Then the small one with the sword.
 5. **Magic**: `snow::ActionMagicBlackBullet` and the player's bullets, `BulletMan`.
 6. With 2 and 3: the blurs, the glitch and the loss of colour ([renderer.md](../renderer.md), section 9.9), which hits and little life ask for.
 

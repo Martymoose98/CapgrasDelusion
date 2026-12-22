@@ -18,3 +18,9 @@ inline int32_t GetCaviaRandom(void) noexcept
 
     return static_cast<int32_t>(s_State >> kLowBits) & kHighestCaviaRandom;
 }
+
+/** @brief A number between two others, both of them included. Inlined everywhere in retail. */
+inline float DrawBetween(float Least, float Most) noexcept
+{
+    return Least + (Most - Least) * static_cast<float>(GetCaviaRandom()) / static_cast<float>(kHighestCaviaRandom);
+}

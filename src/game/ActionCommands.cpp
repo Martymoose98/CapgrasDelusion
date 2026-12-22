@@ -673,7 +673,6 @@ static void DoNothing(ActionCommandExecutorBase&, const ActionCommand&)
 // The words in brackets are the classes that the commands leave behind, from RTTI.
 static constexpr char kMagicSpeed[] = "slower motions while magic is held (MotionSpeedOnMagicCharge)";
 static constexpr char kFeet[] = "feet that find the ground (FootIKType)";
-static constexpr char kDamage[] = "whether the player can be hurt during an action (DamageHitStatus)";
 static constexpr char kBlur[] = "a blurred picture during an action (CameraBlur)";
 
 static std::array<Handler, kCommandTypes> MakeHandlers(void)
@@ -759,7 +758,6 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     // What standing, walking and jumping ask for beside. The numbers are the types.
     Handlers[59] = &DoNothing<0x14067CED0, kMagicSpeed>;
     Handlers[109] = &DoNothing<0x14067B7D0, kFeet>;
-    Handlers[131] = &DoNothing<0x14067B360, kDamage>;
     Handlers[149] = &DoNothing<0x14067A5E0, kBlur>;
 
     AddFightHandlers(Handlers);

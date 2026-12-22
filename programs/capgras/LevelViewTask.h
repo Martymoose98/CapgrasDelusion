@@ -211,6 +211,7 @@ private:
     size_t m_Hand = 0;      // the step in m_Hands that goes on
     const char* m_pDeed = nullptr; // what the player did in the frame before, with m_Hands
     size_t m_HitCount = 0;         // and how many hits there were
+    int32_t m_PlayerLife = 0;      // the player's, when it was last told
     std::string m_Lives;           // and what life was left to the enemies
     CActor::Handle m_Model; // the character that is shown, one of ActorMan's
     int32_t m_Motion = -1;  // what it does

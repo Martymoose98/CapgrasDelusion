@@ -662,6 +662,8 @@ add_library(game STATIC
     src/game/CActorMachomanLeader.h
     src/game/CActorVehicle.cpp
     src/game/CActorVehicle.h
+    src/game/CAttacker.cpp
+    src/game/CAttacker.h
     src/game/CAudioMan.cpp
     src/game/CAudioMan.h
     src/game/CActor.cpp
@@ -710,6 +712,8 @@ add_library(game STATIC
     src/game/CScriptMan.h
     src/game/CSnowCamera.cpp
     src/game/CSnowCamera.h
+    src/game/CStateBattle.cpp
+    src/game/CStateBattle.h
     src/game/CStateDamage.cpp
     src/game/CStateDamage.h
     src/game/CStateEventTalk.cpp
@@ -774,6 +778,7 @@ add_library(game STATIC
     src/game/GroundMaterials.h
     src/game/HeadLook.cpp
     src/game/HeadLook.h
+    src/game/HitStatus.h
     src/game/HitStop.cpp
     src/game/HitStop.h
     src/game/InfoWindow.cpp
@@ -817,6 +822,7 @@ add_library(game STATIC
     src/game/PhysicsBoneParam.h
     src/game/PlayableManager.cpp
     src/game/PlayableManager.h
+    src/game/PlayerHits.cpp
     src/game/PlayerInput.cpp
     src/game/PlayerInput.h
     src/game/PlayerNeckController.cpp
@@ -906,6 +912,8 @@ add_library(game STATIC
     src/game/StateActionAttack.cpp
     src/game/StateActionAttack.h
     src/game/StateActionBase.h
+    src/game/StateActionDamage.cpp
+    src/game/StateActionDamage.h
     src/game/StateActionDrawn.cpp
     src/game/StateActionDrawn.h
     src/game/StateActionEvent.cpp
