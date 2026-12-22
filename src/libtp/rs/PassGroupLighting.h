@@ -21,7 +21,14 @@ struct GroupLight
     float m_Intensity = 0.0f;
     float m_InnerAngle = 0.0f; // radians, across the cone
     float m_OuterAngle = 0.0f;
+    float m_Falloff = 0.0f; // +0x24, only for one that is not physical; retail's effects have 4
     bool m_bIsSpot = false;
+
+    /** @brief +0x28. Weaker with the square of the distance, and it ends where it is too dark to be seen. The others end at their range. */
+    bool m_bIsPhysical = true;
+
+    /** @brief +0x2C. Its intensity is not that of a lamp in the world: it looks the same at every exposure, as a flame does. */
+    bool m_bIgnoresExposure = false;
 };
 
 /** @brief A lamp as the shader reads it; the names and the layout are the shader's own, by its reflection. */
@@ -72,8 +79,7 @@ public:
 
     /**
      * @brief A lamp in the shader's form. The exposure only says how far it reaches; the light itself is exposed by the shader. In
-     * 0x1408B84B0 (read). Not built are two values that a lamp of retail's has: the number at +0x2C, which makes it look the same at every
-     * exposure (0x140893420), and the byte at +0x28, without which its range is not shortened and its falloff is the number at +0x24.
+     * 0x1408B84B0 with 0x140893420 (read).
      */
     static PointSpotLight MakeLight(const GroupLight& Source, float Ev) noexcept;
 

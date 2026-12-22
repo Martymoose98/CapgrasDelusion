@@ -374,7 +374,7 @@ void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const g
     PassTransparent::Record(Commands, Sources, Lists.m_Transparent);
 }
 
-void System::RecordParticles(rhi::CommandList& Commands, const SceneCamera& Camera, uint32_t FrameSlot)
+void System::RecordParticles(rhi::CommandList& Commands, const SceneLights& Lights, const SceneCamera& Camera, uint32_t FrameSlot)
 {
     PassEffectParticle::Inputs Sources;
     Sources.m_pSprites = m_pSprites != nullptr ? &m_pSprites->m_Blended : nullptr;
@@ -385,6 +385,12 @@ void System::RecordParticles(rhi::CommandList& Commands, const SceneCamera& Came
     Sources.m_Far = Camera.m_Far;
     Sources.m_FadeStart = m_pSprites != nullptr ? m_pSprites->m_FadeStart : 0.0f;
     Sources.m_FadeEnd = m_pSprites != nullptr ? m_pSprites->m_FadeEnd : 1.0f;
+    Sources.m_Lighting = m_pSprites != nullptr ? m_pSprites->m_Lighting : effect_lib::EffectLighting();
+    Sources.m_Exposure = GetExposure(Lights.m_Ev);
+    Sources.m_Scene = m_SceneViews[FrameSlot];
+    Sources.m_Shadow = GetSunShadows(Lights.m_Sun);
+    Sources.m_ShadowVolume = m_ShadowVolume.GetResult();
+    Sources.m_ShadowVolumeConstants = m_ShadowVolume.GetConstants();
     Sources.m_Resolution = m_Resolution;
     Sources.m_Viewport = GetViewport();
     Sources.m_Scissor = GetScissor();
@@ -601,7 +607,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> 
 
     RecordOverLight(Commands, Lights, FrameSlot);
     RecordMaterialEffects(Commands, Seen, Lights, Camera, Light, FrameSlot);
-    RecordParticles(Commands, Camera, FrameSlot);
+    RecordParticles(Commands, Lights, Camera, FrameSlot);
 
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();

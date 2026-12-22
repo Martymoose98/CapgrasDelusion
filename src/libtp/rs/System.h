@@ -181,7 +181,7 @@ private:
     static inline const DefaultDynamicResolutionFrameDeltaTimeErrorEvaluator s_ResolutionEvaluator; // +0x14268
 
     /** @brief The sprites, behind everything else that is seen through. */
-    void RecordParticles(rhi::CommandList& Commands, const SceneCamera& Camera, uint32_t FrameSlot);
+    void RecordParticles(rhi::CommandList& Commands, const SceneLights& Lights, const SceneCamera& Camera, uint32_t FrameSlot);
 
     rhi::Device* m_pDevice = nullptr;
     const effect_lib::EffectDrawLists* m_pSprites = nullptr;

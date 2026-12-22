@@ -102,6 +102,20 @@ static std::vector<std::string> SplitNames(const std::string& Text)
     return Names;
 }
 
+/** @brief "35" or "6403,A_MOUNT_ROBOT": a number, and the PACK it is in. */
+static void ParseEffect(const char* Value, ModelChoice& Model)
+{
+    static constexpr int32_t kDecimal = 10;
+
+    char* pEnd = nullptr;
+    Model.m_Effect = strtoul(Value, &pEnd, kDecimal);
+
+    if (*pEnd == ',')
+    {
+        Model.m_EffectPack = pEnd + 1;
+    }
+}
+
 /** @brief Three numbers for a place, and if there are more, the degrees to the left and up. */
 static bool ParsePoint(const char* Value, ViewPoint& Point)
 {
@@ -137,6 +151,7 @@ const char* Options::GetUsage(void) noexcept
            "capgras [--game <game folder>] --map <name>,...\n"
            "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 8] [--ev <exposure>]\n"
            "        [--stage <number>] [--entrance <number>] [--player <name>] [--detail 1|0.8|0.5|full] [--scripts]\n"
+           "        [--effect <number>[,<PACK>] --place <x>,[<y>],<z>]\n"
            "capgras [--game <game folder>] --model <PACK> [--motion <name or number>] [--place <x>,[<y>],<z>[,<left>,<up>]]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
@@ -149,6 +164,8 @@ const char* Options::GetUsage(void) noexcept
            "leaves the height out; the space bar takes its next motion. --entrance brings the player into the map, at that\n"
            "point of the map's script (1 is where most are entered): nierB, or the --player nierT, nierY, nierF or kaineE.\n"
            "With --scripts the map's own script brings the map and runs in it, as far as its commands are built.\n"
+           "--effect starts one of the game's effects at --place, by the number that its scripts use, whenever it is over;\n"
+           "without a PACK (A_MOUNT_ROBOT) it is one of those that characters share.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>]\n"
@@ -282,6 +299,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--place")
     {
         return ParsePlace(Value, m_Model);
+    }
+    else if (Name == "--effect")
+    {
+        ParseEffect(Value, m_Model);
     }
     else if (Name == "--show")
     {

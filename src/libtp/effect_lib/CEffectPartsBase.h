@@ -31,6 +31,7 @@ class CEffectPartsBase
 public:
     CEffectPartsBase(CEffect& Effect, CEffectMan& Manager, const eft::ResEfd& File, const eft::EmitterRecord& Emitter,
                      const eft::ParticleRecord& Particle, uint32_t Capacity);
+    virtual ~CEffectPartsBase(void) = default;
 
     CEffectPartsBase(const CEffectPartsBase&) = delete;
     CEffectPartsBase& operator=(const CEffectPartsBase&) = delete;
@@ -92,7 +93,7 @@ public:
     /** @brief The matrix of a particle in the world. */
     CMatrix GetParticleWorld(const CParticleStatus& Particle) const noexcept;
 
-private:
+protected:
     /** @brief A part of a texture; left and right are exchanged when it is mirrored. */
     struct TextureArea
     {
@@ -110,6 +111,52 @@ private:
         float m_NextShare;
     };
 
+    /** @brief 0x1408D12A0 (read). */
+    Vector4 GetParticleColor(const CParticleStatus& Particle, const CurvePlace& Place) const noexcept;
+
+    /** @brief 0x1408D1870 and 0x1408D1C40 (read). */
+    TexturePlace GetTexturePlace(const CParticleStatus& Particle) const noexcept;
+
+    /** @brief What a kind of particles has on top of the others. Slot 11 of the classes, behind the birth. */
+    virtual void OnBorn(CParticleStatus&) {}
+
+    /** @brief Slot 3: after a particle has moved. */
+    virtual void OnMoved(CParticleStatus&, float) {}
+
+    /** @brief Slot 13: the particles as sprites, 0x1408040E0 (read), in its parts. @param EffectColor with the emitter's own opacity. */
+    virtual void DrawParticles(const Vector4& EffectColor, const EffectRunKind& Kind, EffectDrawList& List);
+
+    /** @brief Sprites and crosses are born by one function (0x1407FD9F0, read), the others by one of their own. */
+    bool IsMadeOfSprites(void) const noexcept
+    {
+        return m_Particle.m_Kind == eft::ParticleRecord::Kind_Sprite || m_Particle.m_Kind == eft::ParticleRecord::Kind_Cross;
+    }
+
+    /** @brief The number of a particle's place in the storage. */
+    size_t GetIndex(const CParticleStatus& Particle) const noexcept { return static_cast<size_t>(&Particle - m_Storage.data()); }
+
+    /** @brief How much of a sprite in space is seen by the angle at which the camera sees it. */
+    float GetFacingOpacity(const CMatrix& Transform) const noexcept;
+
+    /** @brief The size of the effect, times the curves for width and height if they count: x and y. */
+    Vector4 GetSpriteScale(const CurvePlace& Place) const noexcept;
+
+    /** @brief A quad without a second picture or normals. */
+    struct Quad
+    {
+        Vector4 m_Places[4]; // left below, left above, right below, right above
+        Vector4 m_ColorBelow;
+        Vector4 m_ColorAbove;
+        TextureArea m_Area;
+    };
+
+    /** @brief 0x1407FEE80 and 0x140800BA0 (read). */
+    void AddQuad(const Quad& Source, const EffectRunKind& Kind, EffectDrawList& List) const;
+
+    /** @brief The texture of a particle, for its run. */
+    int32_t GetTexture(const CParticleStatus& Particle) const noexcept;
+
+private:
     /** @brief Where an effect starts that a particle bears: as the sprite stands on the screen. 0x1408CFEA0 (read). */
     CMatrix GetChildTransform(const CParticleStatus& Particle) const;
 
@@ -150,6 +197,9 @@ private:
     void TurnParticle(CParticleStatus& Particle, const CurvePlace& Place, const Vector4& Speed, float Seconds);
     void PushParticle(CParticleStatus& Particle, const CurvePlace& Place, const Vector4& Position, Vector4& Speed);
 
+    /** @brief The wind of the scene. In 0x1408D48E0 (read). */
+    void BlowParticle(CParticleStatus& Particle, const CurvePlace& Place, Vector4& Speed) const;
+
     /** @brief The speed after its curves. Inlined in 0x1408D48E0 and 0x1408D1110 (read). */
     Vector4 ApplySpeedCurves(Vector4 Speed, const CurvePlace& Place) const noexcept;
 
@@ -158,6 +208,9 @@ private:
     void UpdatePlace(float Seconds, const CMatrix& Base);
     void UpdatePath(float Seconds);
     void UpdateBirths(const CMatrix& Base);
+
+    /** @brief A particle for every node of an animation, where the node is in the first frame. In 0x1408D0B50 (read). */
+    void BearAtNodes(const CMatrix& World, float Age);
 
     /** @brief Puts the list in the order of the distances. 0x140831B00 and 0x140828520 (read). */
     void Sort(void);
@@ -171,28 +224,21 @@ private:
     /** @brief The place of the emitter while it is drawn, if it turns to the camera. 0x1408CD320 (read). */
     CMatrix GetFacingWorld(void) const;
 
-    /** @brief 0x1408040E0 (read), in its parts. */
     void DrawSprites(Vector4 EffectColor, EffectDrawLists& Lists);
+
+    /** @brief The opacity of the emitter by its own time. */
+    float GetEmitterOpacity(void) const noexcept;
     void DrawSprite(CParticleStatus& Particle, const Vector4& EffectColor, EffectRunKind Kind, EffectDrawList& List);
     CMatrix GetSpriteTransform(const CParticleStatus& Particle, bool bBillboard) const;
 
-    /** @brief Slot 13 of the meshes: 0x140822B50 (read), which gives each its place. */
-    void DrawModels(EffectDrawLists& Lists) const;
-
-    /** @brief How much is seen of a sprite in space by the angle at which the camera sees it. */
-    float GetFacingOpacity(const CMatrix& Transform) const noexcept;
+    /** @brief Slot 13 of the meshes: 0x140822B50 with 0x140803A40 (read), its place and its colour. */
+    void DrawModels(Vector4 EffectColor, EffectDrawLists& Lists) const;
 
     /** @brief The angle on the screen at which it flies; with 0x1408D1110 (read). */
     float GetSpeedAngle(const CParticleStatus& Particle, const CurvePlace& Place) const noexcept;
 
-    /** @brief 0x1408D12A0 (read). */
-    Vector4 GetParticleColor(const CParticleStatus& Particle, const CurvePlace& Place) const noexcept;
-
     /** @brief Whether the record names a part of the texture; else a little less than the whole is shown. In 0x1408D1FC0 (read). */
     bool HasTextureArea(void) const noexcept;
-
-    /** @brief 0x1408D1870 and 0x1408D1C40 (read). */
-    TexturePlace GetTexturePlace(const CParticleStatus& Particle) const noexcept;
 
     /** @brief The picture number Step. 0x1408D1910 (read). */
     TextureArea GetTextureArea(const CParticleStatus& Particle, int32_t Step) const noexcept;
@@ -205,8 +251,10 @@ private:
     bool IsReducedByDistance(void) const noexcept;
     float GetCameraDistance(const CMatrix& Matrix) const noexcept;
     float GetScaleOfTime(void) const noexcept;
-    const eft::CurveRecord* GetCurve(int32_t Index) const noexcept;
     EffectRandom& GetRandom(void) const noexcept;
+
+protected:
+    const eft::CurveRecord* GetCurve(int32_t Index) const noexcept;
 
     CEffect& m_Effect;
     CEffectMan& m_Manager;
@@ -228,6 +276,7 @@ private:
     float m_DirectionYTurning = 0.0f; // +0x84
     Vector4 m_PathAngles;          // +0xA0
     CMatrix m_PathTransform;       // +0xB0
+    CMatrix m_Local;               // +0xF0, m_World without the effect's own place
     CMatrix m_World;               // +0x130
     CMatrix m_ToLocal;             // +0x170, for directions
     CMatrix m_LastWorld;           // +0x1B0

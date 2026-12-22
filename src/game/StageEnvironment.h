@@ -65,6 +65,33 @@ struct StageSkyLight
 
 static_assert(sizeof(StageSkyLight) == 24);
 
+/**
+ * @brief What lit particles are shown in (0x1403F63B0 and 0x1403F70E0, read): a colour from everywhere and two lights from the sides, which
+ * no shadow takes away, and the stage's sun with its shadow.
+ */
+struct StageParticleLight
+{
+    static constexpr uint32_t kSideCount = 2;
+
+    struct Side
+    {
+        float m_AngleY; // degrees
+        float m_AngleX;
+        float m_Color[4];
+        float m_Intensity;
+    };
+
+    float m_AmbientColor[4];
+    float m_AmbientIntensity;
+    Side m_Sides[kSideCount];
+    float m_SunShare;       // of the sun's own strength
+    uint8_t m_bHasOwnLight; // else all but the sun is the sun's colour with the strength of the sky's reflections; 61 of 76 stages have it
+    uint8_t m_Filler51[3];
+};
+
+static_assert(offsetof(StageParticleLight, m_SunShare) == 76);
+static_assert(sizeof(StageParticleLight) == 84);
+
 /** @brief The picture of the sky on its dome. */
 struct StageSky
 {
@@ -169,7 +196,8 @@ struct StageEnvironmentRecord
     StageSky m_Sky;
     float m_ParticleFadeStart; // metres from the camera: from here on a particle is seen less and less (0x140073A80, read)
     float m_ParticleFadeEnd;
-    uint8_t m_Unknown538[92];
+    uint8_t m_Unknown538[8];
+    StageParticleLight m_ParticleLight;
     float m_ParticleColor[4]; // of particles that are not lit (0x1403F70E0, read); white in every stage (measured)
     float m_ParticleBrightness;
     uint8_t m_Unknown5A8[8];
@@ -189,6 +217,7 @@ static_assert(offsetof(StageEnvironmentRecord, m_Shadows) == 532);
 static_assert(offsetof(StageEnvironmentRecord, m_Fogs) == 628);
 static_assert(offsetof(StageEnvironmentRecord, m_Sky) == 1244);
 static_assert(offsetof(StageEnvironmentRecord, m_ParticleFadeStart) == 1328);
+static_assert(offsetof(StageEnvironmentRecord, m_ParticleLight) == 1344);
 static_assert(offsetof(StageEnvironmentRecord, m_ParticleColor) == 1428);
 static_assert(sizeof(StageEnvironmentRecord) == 1456);
 
@@ -225,7 +254,11 @@ struct StageAreaRecord
     StageShadows m_Shadows;
     StageFogs m_Fogs;
     StageSky m_Sky;
-    uint8_t m_Unknown3AC[131];
+    uint8_t m_Unknown3AC[16];
+    StageParticleLight m_ParticleLight;
+    uint8_t m_Unknown410[29];
+    uint8_t m_bHasParticleLight;
+    uint8_t m_Unknown42E;
     uint8_t m_bHasSun;
     uint8_t m_bHasSky;
     uint8_t m_bHasSecondSky;
@@ -271,6 +304,8 @@ static_assert(offsetof(StageAreaRecord, m_Gradient) == 416);
 static_assert(offsetof(StageAreaRecord, m_Reflections) == 460);
 static_assert(offsetof(StageAreaRecord, m_Shadows) == 544);
 static_assert(offsetof(StageAreaRecord, m_Fogs) == 640);
+static_assert(offsetof(StageAreaRecord, m_ParticleLight) == 956);
+static_assert(offsetof(StageAreaRecord, m_bHasParticleLight) == 1069);
 static_assert(offsetof(StageAreaRecord, m_bHasSun) == 1071);
 static_assert(offsetof(StageAreaRecord, m_bHasGradient) == 1089);
 static_assert(offsetof(StageAreaRecord, m_bHasFog) == 1082);

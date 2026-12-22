@@ -25,14 +25,16 @@ struct EmtHeader
             SampleByte = 0x02,
             SampleShort = 0x04,
             SampleFloat = 0x06,
-            Sparse = 0x18, // not every frame has a sample: m_Keys says which
-            Jumps = 0x60,  // some frames have no passage to the next one: m_Jumps says which
+            Sparse = 0x18, // not every frame has a sample: m_Keys has the frames of those there are
+            SparseByte = 0x08,
+            Jumps = 0x60, // some samples have no passage to the next one: m_Jumps has their numbers
+            JumpsByte = 0x20,
             Scaled = 0x80,
         };
 
         uint32_t m_Flags;
         fnd::RelPtr<uint32_t> m_Values; // the number of samples, then the samples
-        fnd::RelPtr<uint32_t> m_Keys;
+        fnd::RelPtr<uint32_t> m_Keys;   // like that, in bytes or in two bytes each, as are the jumps
         fnd::RelPtr<uint32_t> m_Jumps;
         float m_Factor; // of a scaled curve: sample * factor + offset
         float m_Offset;
@@ -63,7 +65,7 @@ struct EmtHeader
 static_assert(sizeof(EmtHeader::Curve) == 24);
 static_assert(sizeof(EmtHeader) == 20);
 
-/** @brief Plays the first node of an EMT animation. Class name from RTTI (vtable 0x140D06090), with CEmtManager (0x140D06080) in it. */
+/** @brief Plays a node of an EMT animation. Class name from RTTI (vtable 0x140D06090), with CEmtManager (0x140D06080) in it. */
 class CEmtPlayer
 {
 public:
@@ -71,12 +73,18 @@ public:
     CEmtPlayer(void) = default;
 
     /** @brief @param Bytes the whole file, @param Header its start. A damaged file leaves the player without an animation. */
-    CEmtPlayer(const capgras::ByteRange& Bytes, const EmtHeader* Header) noexcept;
+    CEmtPlayer(const capgras::ByteRange& Bytes, const EmtHeader* Header, uint32_t Node = 0) noexcept;
+
+    /** @brief How many nodes an animation has, 0 for a damaged one. 0x1403CED70. */
+    static uint32_t GetNodeCount(const capgras::ByteRange& Bytes, const EmtHeader* Header) noexcept;
 
     /** @brief In frames, of which 60 make a second. 0x1403CEEA0 (read). */
     float GetLength(void) const noexcept { return static_cast<float>(m_FrameCount); }
 
-    /** @brief Position * rotation * scale at a time in frames, or false while the node is hidden. 0x1408CCE30 (read). */
+    /**
+     * @brief Position * rotation at a time in frames, or false while the node is hidden. 0x1408CCE30 (read). It reads the scale too, but
+     * then puts the position into the same place.
+     */
     bool GetMatrix(float Frame, K_MATH::CMatrix& Result) const noexcept;
 
 private:

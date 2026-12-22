@@ -134,6 +134,12 @@ Or a character with its motions; the space bar goes on to the next one. With `--
 capgras --game "<game folder>" --model snow/chara/nier010
 ```
 
+`--effect` starts one of the game's effects at `--place`, by the number that its scripts use, and again whenever it is over:
+
+```
+capgras --game "<game folder>" --view a_mount_field_01 --show 8 --effect 17 --place 0,70,0
+```
+
 Or it loads maps, one after the other, and says what is in them:
 
 ```

@@ -2389,6 +2389,51 @@ static void TestEmtPlayer(void)
     CHECK(IsRefused);
 }
 
+/** @brief Samples for some frames only, and one without a passage to the next. */
+static void TestEmtKeys(void)
+{
+    using tp::effect_lib::CEmtPlayer;
+    using tp::effect_lib::EmtHeader;
+    using Curve = EmtHeader::Curve;
+
+    static constexpr uint32_t kPositionY = 21 + 7 * 6; // the curve's place in MakeEmt's file, in words
+
+    std::vector<uint32_t> File = MakeEmt();
+    const uint32_t Samples = static_cast<uint32_t>(File.size());
+    const uint32_t Keys = Samples + 2;
+    const uint32_t Jumps = Keys + 2;
+    const auto Point = [&File](uint32_t Word, uint32_t Target) { File[Word] = (Target - Word) * sizeof(uint32_t); };
+
+    File.resize(Jumps + 2);
+    File[Samples] = 2;
+    File[Samples + 1] = 100 | 200 << 16; // two samples of two bytes
+    File[Keys] = 2;
+    File[Keys + 1] = 0 | 1 << 16;
+    File[Jumps] = 1;
+    File[Jumps + 1] = 0;
+    Point(kPositionY + 1, Samples);
+    Point(kPositionY + 2, Keys);
+    Point(kPositionY + 3, Jumps);
+
+    const auto GetHeight = [&File](uint32_t Flags, float Frame)
+    {
+        File[kPositionY] = Flags;
+        tp::K_MATH::CMatrix Matrix;
+        const capgras::ByteRange Bytes(File.data(), File.size() * sizeof(uint32_t));
+        const CEmtPlayer Player(Bytes, reinterpret_cast<const EmtHeader*>(File.data()));
+
+        return Player.GetMatrix(Frame, Matrix) ? Matrix.m_Rows[1][3] : -1.0f;
+    };
+
+    static constexpr uint32_t kSparseShort = 0x10;
+    CHECK(GetHeight(Curve::SampleShort, 0.25f) == 125.0f);
+    CHECK(GetHeight(Curve::SampleShort | kSparseShort, 0.25f) == 125.0f);
+    CHECK(GetHeight(Curve::SampleShort | kSparseShort | Curve::JumpsByte, 0.25f) == 100.0f);
+
+    // As bytes the keys are 0 and 0: the last of them counts.
+    CHECK(GetHeight(Curve::SampleShort | Curve::SparseByte, 0.25f) == 200.0f);
+}
+
 static void TestLevel(void)
 {
     // One layer, one group, one point light: the tables of docs/title_scene.md behind a BXON header.
@@ -4806,6 +4851,7 @@ int main(void)
     TestTitleCamera();
     TestRotations();
     TestEmtPlayer();
+    TestEmtKeys();
     TestLevel();
     TestVorbisTransform();
     TestVorbisCodebook();

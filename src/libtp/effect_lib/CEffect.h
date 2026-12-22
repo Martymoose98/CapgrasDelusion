@@ -42,6 +42,7 @@ public:
     /** @brief The size of the whole. 0x1408CFA20 (read). */
     void SetScale(const Vector4& Scale) noexcept { m_Scale = Scale; }
 
+    float GetSpeed(void) const noexcept { return m_Speed; }
     void SetSpeed(float Speed) noexcept { m_Speed = Speed < 0.0f ? 0.0f : Speed; }
     void SetColor(const Vector4& Color) noexcept { m_Color = Color; }
 
@@ -50,6 +51,9 @@ public:
 
     /** @brief 0x1408CF4B0 (read). */
     bool IsLooping(void) const noexcept;
+
+    /** @brief Whether it only fades. */
+    bool IsStopped(void) const noexcept { return m_FadeTime >= 0.0f; }
 
     bool IsFinished(void) const noexcept { return m_FramesLeft >= 0; }
 

@@ -31,12 +31,40 @@ SnowEffectMan& SnowEffectMan::GetInstance(void)
 
 void SnowEffectMan::Load(const char* Level)
 {
-    std::string Name = Level;
-    std::ranges::transform(Name, Name.begin(), [](unsigned char Letter) { return static_cast<char>(std::toupper(Letter)); });
+    m_LevelName = Level;
+    std::ranges::transform(m_LevelName, m_LevelName.begin(), [](unsigned char Letter) { return static_cast<char>(std::toupper(Letter)); });
 
-    m_pFile = nullptr;
-    m_FileName = Name + ".efd";
-    m_Pack = tp::fwk::ResourceManager::GetInstance().Load(("effect/" + Name).c_str());
+    LoadPack(m_LevelName.c_str());
+}
+
+void SnowEffectMan::LoadPack(const char* Name)
+{
+    if (FindPack(Name) == nullptr)
+    {
+        m_Packs.push_back({ Name, tp::fwk::ResourceManager::GetInstance().Load((std::string("effect/") + Name).c_str()) });
+    }
+}
+
+void SnowEffectMan::LoadCommon(void)
+{
+    static constexpr const char* kCommonName = "effect_com";
+
+    m_Tables.Load();
+    LoadPack(kCommonName);
+    std::ranges::find(m_Packs, kCommonName, &EffectPack::m_Name)->m_bIsCommon = true;
+}
+
+bool SnowEffectMan::IsLoading(void) const noexcept
+{
+    return m_Tables.IsLoading() ||
+           std::ranges::any_of(m_Packs, [](const EffectPack& Pack) { return Pack.m_Pack && Pack.m_Pack->IsLoading(); });
+}
+
+const SnowEffectMan::EffectPack* SnowEffectMan::FindPack(const std::string& Name) const noexcept
+{
+    const auto Found = std::ranges::find(m_Packs, Name, &EffectPack::m_Name);
+
+    return Found != m_Packs.end() ? &*Found : nullptr;
 }
 
 void SnowEffectMan::AddLevelEffect(const LevelEffect& Record)
@@ -50,48 +78,77 @@ void SnowEffectMan::AddLevelEffect(const LevelEffect& Record)
     }
 }
 
-bool SnowEffectMan::OpenFile(void)
+void SnowEffectMan::ReadNames(EffectPack& Pack)
 {
-    if (m_pFile != nullptr || !m_Pack || !m_Pack->IsReady())
-    {
-        return m_pFile != nullptr;
-    }
-
-    m_pFile = dynamic_cast<const tp::eft::ResEfd*>(m_Pack->Find(tp::fnd::HashTextPtr(m_FileName.c_str())));
-
-    if (m_pFile != nullptr)
-    {
-        m_Textures.Add(*m_pFile, *m_Pack);
-    }
-
-    return m_pFile != nullptr;
-}
-
-int32_t SnowEffectMan::FindEffect(uint32_t Row) const
-{
-    const auto* const File = dynamic_cast<const tp::xon::ResXon*>(m_Pack->Find(tp::fnd::HashTextPtr(kInfoName)));
+    const auto* const File = dynamic_cast<const tp::xon::ResXon*>(Pack.m_Pack->Find(tp::fnd::HashTextPtr(kInfoName)));
     const tpEffectResourceInfo* const Info = File != nullptr ? File->GetPayload<tpEffectResourceInfo>() : nullptr;
 
-    if (Info == nullptr || Row >= Info->m_Count)
+    if (Info == nullptr)
     {
-        return -1;
+        return;
     }
 
     const capgras::ByteRange Bytes(File->GetHeader().data(), File->GetHeader().size());
 
     if (!Bytes.ContainsArray(Info->m_Names.Get(), Info->m_Count))
     {
-        return -1;
+        return;
     }
 
-    const char* const Name = Info->m_Names.Get()[Row].Get();
+    for (uint32_t Row = 0; Row < Info->m_Count; ++Row)
+    {
+        const char* const Name = Info->m_Names.Get()[Row].Get();
+        Pack.m_Names.push_back(Name != nullptr && Bytes.ContainsText(Name) ? Name : nullptr);
+    }
+}
 
-    return Name != nullptr && Bytes.ContainsText(Name) ? m_pFile->FindEffectIndex(Name) : -1;
+void SnowEffectMan::OpenPacks(void)
+{
+    for (EffectPack& Pack : m_Packs)
+    {
+        if (Pack.m_pFile == nullptr && Pack.m_Pack && Pack.m_Pack->IsReady())
+        {
+            Pack.m_pFile = dynamic_cast<const tp::eft::ResEfd*>(Pack.m_Pack->Find(tp::fnd::HashTextPtr((Pack.m_Name + ".efd").c_str())));
+
+            if (Pack.m_pFile != nullptr)
+            {
+                m_Textures.Add(*Pack.m_pFile, *Pack.m_Pack);
+                ReadNames(Pack);
+            }
+        }
+
+        if (Pack.m_pFile == nullptr || Pack.m_bIsNumbered || !m_Tables.IsReady())
+        {
+            continue;
+        }
+
+        for (uint32_t Row = 0; Row < Pack.m_Names.size(); ++Row)
+        {
+            const int32_t Effect = FindEffect(Pack, Row);
+
+            for (const uint32_t Number : Effect >= 0 ? m_Tables.Find(Pack.m_Names[Row]) : std::vector<uint32_t>())
+            {
+                m_Numbers[Number] = { Pack.m_pFile, Effect };
+            }
+        }
+
+        Pack.m_bIsNumbered = true;
+    }
+}
+
+int32_t SnowEffectMan::FindEffect(const EffectPack& Pack, uint32_t Row)
+{
+    const char* const Name = Row < Pack.m_Names.size() ? Pack.m_Names[Row] : nullptr;
+
+    return Name != nullptr ? Pack.m_pFile->FindEffectIndex(Name) : -1;
 }
 
 void SnowEffectMan::Start(std::vector<Item>& Items)
 {
-    if (!OpenFile())
+    OpenPacks();
+    const EffectPack* const Pack = FindPack(m_LevelName);
+
+    if (Pack == nullptr || Pack->m_pFile == nullptr)
     {
         return;
     }
@@ -106,7 +163,7 @@ void SnowEffectMan::Start(std::vector<Item>& Items)
         // Retail says nothing about those that the PACK does not have, which are 901 in all levels.
         const LevelEffect& Record = *Current.m_pRecord;
         const tp::K_MATH::CMatrix Place = tp::K_MATH::MakeTransform(Record.m_Position, Record.m_Rotation, 1.0f);
-        const tp::effect_lib::CEffectHandle Handle = m_Effects.Create(*m_pFile, FindEffect(Record.m_Number), Place);
+        const tp::effect_lib::CEffectHandle Handle = m_Effects.Create(*Pack->m_pFile, FindEffect(*Pack, Record.m_Number), Place);
 
         if (tp::effect_lib::CEffect* const Effect = m_Effects.Find(Handle))
         {
@@ -122,18 +179,55 @@ void SnowEffectMan::Start(std::vector<Item>& Items)
 
 tp::effect_lib::CEffectHandle SnowEffectMan::Create(const char* EffectName, const tp::K_MATH::CMatrix& Place)
 {
-    return OpenFile() ? m_Effects.Create(*m_pFile, m_pFile->FindEffectIndex(EffectName), Place) : tp::effect_lib::CEffectHandle();
+    OpenPacks();
+
+    for (auto Pack = m_Packs.rbegin(); Pack != m_Packs.rend(); ++Pack)
+    {
+        const int32_t Effect = Pack->m_pFile != nullptr ? Pack->m_pFile->FindEffectIndex(EffectName) : -1;
+
+        if (Effect >= 0)
+        {
+            return m_Effects.Create(*Pack->m_pFile, Effect, Place);
+        }
+    }
+
+    return {};
+}
+
+tp::effect_lib::CEffectHandle SnowEffectMan::CreateByNumber(uint32_t Number, const tp::K_MATH::CMatrix& Place)
+{
+    OpenPacks();
+    const auto Found = m_Numbers.find(Number);
+
+    return Found != m_Numbers.end() ? m_Effects.Create(*Found->second.m_pFile, Found->second.m_Effect, Place)
+                                    : tp::effect_lib::CEffectHandle();
+}
+
+void SnowEffectMan::Stop(tp::effect_lib::CEffectHandle Effect, bool bNow) noexcept
+{
+    if (tp::effect_lib::CEffect* const Found = m_Effects.Find(Effect))
+    {
+        Found->Stop(bNow);
+    }
+}
+
+void SnowEffectMan::Update(float DeltaSeconds)
+{
+    OpenPacks();
+    m_Effects.Update(DeltaSeconds);
 }
 
 /** @brief "effect/model/efg/efg_flower010/msh_efg_flower010" for its end. */
-const tp::res::ResourcePack* SnowEffectMan::FindMeshPack(const std::string& MeshName) const
+const tp::res::ResourcePack* SnowEffectMan::FindMeshPack(const tp::eft::ResEfd* pFile, const std::string& MeshName) const
 {
-    if (!m_Pack)
+    const auto Owner = std::ranges::find(m_Packs, pFile, &EffectPack::m_pFile);
+
+    if (pFile == nullptr || Owner == m_Packs.end())
     {
         return nullptr;
     }
 
-    for (const tp::res::ResourcePack::Depend& Needed : m_Pack->GetDepends())
+    for (const tp::res::ResourcePack::Depend& Needed : Owner->m_Pack->GetDepends())
     {
         const std::string Name = Needed.m_Name.GetText();
 
@@ -182,6 +276,7 @@ void SnowEffectMan::Draw(const tp::rs::SceneCamera& Camera, float Aspect)
     m_DrawLists.Clear();
     m_DrawLists.m_FadeStart = Stage.m_ParticleFadeStart;
     m_DrawLists.m_FadeEnd = Stage.m_ParticleFadeEnd;
+    m_DrawLists.m_Lighting = MakeParticleLighting(Stage);
     m_Effects.SetCamera(Camera.m_View, Projection, Camera.m_Near);
     m_Effects.SetSceneColor({ Color[0], Color[1], Color[2], Color[3] });
     m_Effects.Draw(m_DrawLists);
@@ -189,17 +284,22 @@ void SnowEffectMan::Draw(const tp::rs::SceneCamera& Camera, float Aspect)
 
 void SnowEffectMan::AddLamps(tp::rs::SceneLights& Lights)
 {
+    static constexpr float kFalloff = 4.0f; // in 0x140837D56 (read)
+
     m_Lamps.assign(Lights.m_Lamps.begin(), Lights.m_Lamps.end());
 
     for (const tp::effect_lib::EffectLight& Source : m_DrawLists.m_Lights)
     {
         tp::rs::GroupLight& Lamp = m_Lamps.emplace_back();
         Lamp.m_Position = { Source.m_Position.m_X, Source.m_Position.m_Y, Source.m_Position.m_Z };
-        Lamp.m_Color[0] = Source.m_Color.m_X;
-        Lamp.m_Color[1] = Source.m_Color.m_Y;
-        Lamp.m_Color[2] = Source.m_Color.m_Z;
+        Lamp.m_Color[0] = std::clamp(Source.m_Color.m_X, 0.0f, 1.0f);
+        Lamp.m_Color[1] = std::clamp(Source.m_Color.m_Y, 0.0f, 1.0f);
+        Lamp.m_Color[2] = std::clamp(Source.m_Color.m_Z, 0.0f, 1.0f);
         Lamp.m_Range = Source.m_Range;
         Lamp.m_Intensity = Source.m_Intensity;
+        Lamp.m_Falloff = kFalloff;
+        Lamp.m_bIsPhysical = Source.m_bIsPhysical;
+        Lamp.m_bIgnoresExposure = !Source.m_bIsPhysical;
     }
 
     Lights.m_Lamps = m_Lamps;
@@ -210,16 +310,38 @@ void SnowEffectMan::Clear(void)
     m_DrawLists.Clear();
     m_Effects.Clear();
 
-    if (m_pFile != nullptr)
-    {
-        m_Textures.Remove(*m_pFile);
-    }
-
     for (std::vector<Item>& Items : m_Items)
     {
         Items.clear();
     }
 
-    m_pFile = nullptr;
-    m_Pack = {};
+    for (EffectPack& Pack : m_Packs)
+    {
+        if (!Pack.m_bIsCommon && Pack.m_pFile != nullptr)
+        {
+            m_Textures.Remove(*Pack.m_pFile);
+        }
+
+        Pack.m_bIsNumbered = false;
+    }
+
+    std::erase_if(m_Packs, [](const EffectPack& Pack) { return !Pack.m_bIsCommon; });
+    m_LevelName.clear();
+    m_Numbers.clear();
+}
+
+void SnowEffectMan::Finalize(void)
+{
+    Clear();
+
+    for (const EffectPack& Pack : m_Packs)
+    {
+        if (Pack.m_pFile != nullptr)
+        {
+            m_Textures.Remove(*Pack.m_pFile);
+        }
+    }
+
+    m_Packs.clear();
+    m_Tables = {};
 }

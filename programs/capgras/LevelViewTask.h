@@ -13,6 +13,7 @@
 #include "game/SceneSurroundings.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
+#include "libtp/effect_lib/CEffectMan.h"
 #include "libtp/fwk/GameLoopTask.h"
 #include "libtp/gx/SceneMesh.h"
 #include "libtp/rhi/Device.h"
@@ -36,6 +37,8 @@ struct ModelChoice
     std::optional<int32_t> m_Entrance; // of the map, for the player
     std::string m_Player;              // who that is; empty: whom the game begins with
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
+    std::optional<uint32_t> m_Effect;  // by its number, at m_Place, again and again
+    std::string m_EffectPack;          // where it is; empty: with those of the characters
 };
 
 /**
@@ -75,6 +78,9 @@ private:
     /** @brief The motion with a number, or the next one behind it that has more than one frame. */
     bool PlayMotion(int32_t Motion);
 
+    /** @brief Starts the chosen effect, and again when it is over. */
+    void KeepEffect(void);
+
     /** @brief Behind the player, who looks ahead. Ours, until the game's camera is there. */
     void LookOverPlayer(void);
     void UpdateEnvironment(float DeltaSeconds);
@@ -110,6 +116,7 @@ private:
     tp::rs::System m_Renderer;
     BackgroundScene m_Background;
     EffectMeshes m_EffectMeshes;
+    tp::effect_lib::CEffectHandle m_ChosenEffect;
     std::array<tp::rhi::RefPtr<tp::rhi::CommandList>, kFramesInFlight> m_Lists;
     std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, kPictureCount> m_Pictures;
     tp::rhi::RefPtr<tp::rhi::Sampler> m_Sampler;
