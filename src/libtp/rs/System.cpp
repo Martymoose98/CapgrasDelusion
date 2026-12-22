@@ -195,6 +195,8 @@ void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Li
     gx::PfxCamera& EffectCamera = m_Effects.GetSettings().m_Camera;
     EffectCamera.m_InverseViewProjection = m_Scene.m_InverseViewProjection;
     EffectCamera.m_PreviousViewProjection = m_Scene.m_PreviousViewProjection;
+    m_Effects.GetSettings().m_View = Camera.m_View;
+    m_Effects.GetSettings().m_Projection = m_Scene.m_Projection;
 
     memcpy(m_SceneConstants->GetMemory(FrameSlot), &m_Scene, sizeof(m_Scene));
     m_Constants.Update(Lights, DeltaSeconds, m_Resolution, FrameSlot);
@@ -349,7 +351,7 @@ void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const g
     Sources.m_Viewport = GetViewport();
     Sources.m_Scissor = GetScissor();
 
-    // The order in which retail hands the lists over: docs/renderer.md, section 3. The depth of field will come behind the volume fog.
+    // The order in which retail hands the lists over: docs/renderer.md, section 3.
     m_Distortion.Record(Commands, m_Effects, Sources, Lists.m_DistortingDepthOut, GetLight());
     PassTransparent::Record(Commands, Sources, Lists.m_TransparentDepthOut);
 
@@ -361,6 +363,15 @@ void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const g
                                         Lights.m_Sun.m_Direction,
                                         m_Resolution.GetSize() };
     m_VolumeFog.Record(Commands, Air, Lights.m_Fogs.m_VolumeFog, *m_LightLump, FrameSlot);
+
+    gx::DofPass::Inputs Focus;
+    Focus.m_Color = { GetLight(), m_LightLump, m_Width, m_Height };
+    Focus.m_Depth = m_DepthView;
+    Focus.m_Resolution = Light.m_Resolution;
+    Focus.m_Viewport = GetViewport();
+    Focus.m_NearClip = m_Scene.m_NearClip;
+    Focus.m_FarClip = m_Scene.m_FarClip;
+    PassDOF::Record(Commands, m_Effects, Focus, FrameSlot);
 
     m_Distortion.Record(Commands, m_Effects, Sources, Lists.m_Distorting, GetLight());
 
@@ -579,10 +590,18 @@ bool System::Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> 
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();
 
-    m_PostProcess.Record(
-        Commands, m_Effects,
-        { GetLight(), m_DepthView, m_LinearDepth.GetResult(), m_PseudoLight.GetResult(), Resolution, m_Resolution.m_Downscale[0] },
-        FrameSlot);
+    m_Effects.SetGradingTable(m_ColorGrading.Record(*m_pDevice, Commands, m_Effects.GetSettings().m_Grading, FrameSlot));
+    m_Effects.SetGradationMap(m_GradationMap ? m_GradationMap : FindResidentTexture("gradation_map.rtex"));
+    m_Effects.SetShimmerWaves(FindResidentTexture("shimmer_distortion.rtex"));
+
+    const PassPostProcess::Inputs Finished = { &m_Scene,
+                                               GetLight(),
+                                               m_DepthView,
+                                               m_LinearDepth.GetResult(),
+                                               m_PseudoLight.GetResult(),
+                                               Resolution,
+                                               m_Resolution.m_Downscale[0] };
+    m_PostProcess.Record(Commands, m_Effects, Finished, FrameSlot);
 
     return true;
 }

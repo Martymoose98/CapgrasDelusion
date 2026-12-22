@@ -215,6 +215,147 @@ struct GlitchSetting
 
 static_assert(sizeof(GlitchSetting) == 36);
 
+/** @brief How what is out of focus gets blurred. 0x1408F5520 (read), which leaves the picture as it was for any other number. */
+enum class DofKind : uint8_t
+{
+    Gauss = 0, // across, then down
+    Disk = 1,  // 25 samples on a disk of a fixed size, like a lens draws a point
+};
+
+/** @brief What gets blurred: before the focus, behind it, or both. 0x1408F6C40 (read). */
+enum class DofSides : uint8_t
+{
+    Both = 0,
+    Front = 1,
+    Back = 2,
+};
+
+/**
+ * @brief The depth of field, in metres from the camera: a part of a stage's record and the layout of dof_setting.bxon, which no code reads
+ * (measured). PfxSystem's settings hold it from +392 on (read); the first fields have the names of the shader's constants.
+ */
+struct DofSetting
+{
+    float m_FocalDistance = 20.0f;
+    float m_FocalRange = 10.0f; // round that distance everything is sharp: half of it before, half behind
+    float m_FrontRange = 10.0f; // from there on to where the blur is complete
+    float m_BackRange = 10.0f;
+    float m_Deviation = 1.0f; // of the Gauss curve, in pixels of the picture at a quarter of its size
+    float m_LuminanceLimit = 100.0f;
+    uint8_t m_bEnabled = 0;
+    DofKind m_Kind = DofKind::Gauss;
+    DofSides m_Sides = DofSides::Both;
+    uint8_t m_Unknown27 = 1; // 1 in every record (measured), and no pass looks at it
+};
+
+static_assert(offsetof(DofSetting, m_bEnabled) == 24);
+static_assert(sizeof(DofSetting) == 28);
+
+/**
+ * @brief The colours of the picture, changed all alike: a part of a stage's record, which PfxSystem's settings hold in the same layout from
+ * +168 on (read). ColorFilterPass::MakeMatrix says what each number does; the names are after that.
+ */
+struct ColorFilterSetting
+{
+    float m_Contrast = 0.0f; // 0: as it was
+    float m_Hue = 0.0f;      // degrees
+    float m_Saturation = 1.0f;
+    float m_Gain = 1.0f;
+    float m_Grayscale = 0.0f; // these two from 0 to 1
+    float m_Sepia = 0.0f;
+    float m_Temperature = 6504.0f;        // kelvin: the picture is lit by a lamp like this
+    float m_NeutralTemperature = 6504.0f; // and this one counts as white
+    float m_Offset[3] = {};
+    float m_Scale[3] = { 1.0f, 1.0f, 1.0f };
+    float m_Tint = 0.0f; // of the first temperature
+    float m_NeutralTint = 0.0f;
+    uint8_t m_bEnabled = 0;
+    uint8_t m_bNegative = 0;
+    uint8_t m_Padding66[2] = {};
+};
+
+static_assert(offsetof(ColorFilterSetting, m_bEnabled) == 64);
+static_assert(sizeof(ColorFilterSetting) == 68);
+
+/** @brief Lines through what is very bright: a record of light_streak_setting.bxon. PfxSystem's settings from +268 on (read). */
+struct LightStreakSetting
+{
+    int32_t m_EndCount = 4; // two for every line; 2 to 8 count
+    float m_Decay = 0.9f;   // what is left of the light a pixel further
+    float m_Exposure = 0.01f;
+    uint8_t m_bEnabled = 0;
+    uint8_t m_Quality = 1; // 0 to 3
+    uint8_t m_Padding14[2] = {};
+};
+
+static_assert(sizeof(LightStreakSetting) == 16);
+
+/**
+ * @brief Light that shines past the things in front of the sky: a record of light_shaft_setting.bxon. PfxSystem's settings from +296 on
+ * (read). The light has a direction of its own, not that of the sun.
+ */
+struct LightShaftSetting
+{
+    float m_Zenith = 128.0f; // degrees, as StageSun has them
+    float m_Azimuth = 30.0f;
+    float m_DepthThreshold = 1.0f; // light comes from what is at least this deep in the depth buffer; 1 is the sky
+    float m_Intensity = 0.35f;
+    float m_Radius = 0.0f;         // pixels round the light's place in which nothing is blurred
+    float m_Decay = 0.95f;         // what is left of the light after a step
+    float m_NoiseFrequency = 2.0f; // the greatest number that the light is multiplied with, by chance for every pixel
+    uint8_t m_bEnabled = 0;
+    uint8_t m_Quality = 1; // 0 to 3
+    uint8_t m_Padding30[2] = {};
+};
+
+static_assert(sizeof(LightShaftSetting) == 32);
+
+/**
+ * @brief Hot air that trembles: two pictures of waves run over the screen. A part of a stage's record; PfxSystem's settings hold it from
+ * +488 on (read).
+ */
+struct HeatShimmerSetting
+{
+    float m_Scale0[2] = { 1.0f, 1.0f };  // how often the first one, which bends to the side, fits onto the screen
+    float m_Scale1[2] = { 1.0f, 1.0f };  // the second one: up and down
+    float m_Speed[2] = {};               // how many of its heights each goes up in a second
+    float m_Strength[2] = {};            // parts of the screen
+    float m_StartDistance = 10.0f;       // metres
+    float m_InterpolateDistance = 10.0f; // from the start to where it is as strong as it gets
+    uint8_t m_bEnabled = 0;
+    uint8_t m_Padding41[3] = {};
+};
+
+static_assert(sizeof(HeatShimmerSetting) == 44);
+
+/** @brief A row of colours by which the picture is painted over after its brightness. PfxSystem's settings from +420 on (read). */
+struct GradationMapSetting
+{
+    float m_GreatestLuma = 1.0f; // the right end of the row
+    float m_LeastLuma = 0.0f;    // what is darker counts as this
+    float m_BlendFactor = 0.0f;
+    float m_Gamma = 1.0f;
+    uint8_t m_bEnabled = 0;
+    uint8_t m_Padding17[3] = {};
+};
+
+static_assert(sizeof(GradationMapSetting) == 20);
+
+/**
+ * @brief A curve for each of the three colours, as 32 samples. Ours: retail keeps them on a node, tp::rs::ColorGradingTextureUpdater, and
+ * PfxSystem's settings have only the range and the switch, +532 and +536 (read). What goes in and what comes out is coded like HDR10.
+ */
+struct ColorGradingSetting
+{
+    static constexpr uint32_t kSampleCount = 32;
+
+    bool m_bEnabled = false;
+    float m_MaxRange = 100.0f; // the light that is the end of the code
+    float m_Samples[kSampleCount][3] = {};
+
+    bool operator==(const ColorGradingSetting&) const = default;
+};
+
 /**
  * @brief What the post effects are set to: the part of retail's 1,472 bytes that is built. 0x1407EDD40 fills them from
  * tp::fwk::GraphicsSettings once a frame (read); the initial values are those of 0x140896760 (read).
@@ -228,12 +369,21 @@ struct PfxSettings
     TaaSetting m_Taa;
     FxaaSetting m_Fxaa;
     BloomSetting m_Bloom;             // +108
+    ColorFilterSetting m_ColorFilter; // +168
+    LightStreakSetting m_LightStreak; // +268
+    LightShaftSetting m_LightShaft;   // +296
     SsaoSetting m_Ssao;               // +328
     SsrSetting m_Ssr;                 // +352
+    DofSetting m_Dof;                 // +392
+    GradationMapSetting m_Gradation;  // +420
     GlitchSetting m_Glitch;           // +440
+    HeatShimmerSetting m_HeatShimmer; // +488
+    ColorGradingSetting m_Grading;    // +532
     ScreenGradientSetting m_Gradient; // +1052
     PfxCamera m_Camera;
-    bool m_bCalibrates = false; // +1432: the screens on which the player sets up the display; the last pass leaves them as they are
+    K_MATH::CMatrix m_View;       // +1108, both for the light shafts
+    K_MATH::CMatrix m_Projection; // +1204
+    bool m_bCalibrates = false;   // +1432: the screens on which the player sets up the display; the last pass leaves them as they are
     LuminanceMeasure m_Measure;
 };
 

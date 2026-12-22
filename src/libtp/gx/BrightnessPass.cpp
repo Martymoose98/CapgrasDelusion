@@ -20,7 +20,9 @@ void BrightnessPass::Finalize(void)
 
 bool BrightnessPass::IsEnabled(const PfxSystem& Owner) const
 {
-    return Owner.GetSettings().m_Bloom.m_Kind != BloomKind::None;
+    const PfxSettings& Settings = Owner.GetSettings();
+
+    return Settings.m_Bloom.m_Kind != BloomKind::None || Settings.m_LightStreak.m_bEnabled != 0 || Settings.m_LightShaft.m_bEnabled != 0;
 }
 
 bool BrightnessPass::AllocateOutputs(PfxSystem& Owner)

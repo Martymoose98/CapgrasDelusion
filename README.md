@@ -17,7 +17,7 @@ your copy of the game, through the rebuilt engine.
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices, 3D sound |
 | the menu's 3D scene, with the same renderer as the maps | the petals that fly round the weapons |
-| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, an exposure that follows the picture, the light that surfaces pass on, the sky | the light round characters; people, enemies, effects and sounds in it |
+| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, colour curves, depth of field, shafts of light, an exposure that follows the picture, the light that surfaces pass on, the sky | the light round characters; people, enemies, effects and sounds in it |
 | characters and their motions, compared with the game bone by bone; the player stands where a map begins | walking, a camera that follows; hair and cloth that swing |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
