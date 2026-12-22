@@ -8,6 +8,7 @@
 #include "capgras/ByteRange.h"
 #include "game/ActorPlayable.h"
 #include "game/PlayerSpec.h"
+#include "game/StatusSpec.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/res/ResourcePack.h"
@@ -79,6 +80,12 @@ public:
     /** @brief The numbers it moves by, or null. Part of 0x1406CCE20 (read). */
     const RunnerSpec* FindRunnerSpec(const PlayerSeed& Seed) const noexcept;
 
+    /** @brief How it takes hits, or null. The same part of it. */
+    const DamageSpec* FindDamageSpec(const PlayerSeed& Seed) const noexcept;
+
+    /** @brief The numbers of its levels, or null. 0x14063C8E0 (read). */
+    const StatusSpec* FindStatusSpec(const PlayerSeed& Seed) const noexcept;
+
     /** @brief The option that makes a long run a dash, for whoever is played. */
     void SetDashesByItself(bool Value) noexcept;
 
@@ -97,6 +104,9 @@ public:
     void Finalize(void) noexcept;
 
 private:
+    /** @brief The rows that belong together. */
+    const PlayerSetup* FindSetup(const PlayerSeed& Seed, const PlayerSpecPackage*& pPackage, capgras::ByteRange& Bytes) const noexcept;
+
     /** @brief The payload of a file of the param PACK, with the bytes that it has to lie in. */
     template <typename T>
     const T* FindPayload(const char* File, capgras::ByteRange& Bytes) const noexcept;

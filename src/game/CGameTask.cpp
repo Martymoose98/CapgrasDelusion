@@ -12,7 +12,9 @@
 #include "game/CLightMan.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
+#include "game/GameDifficult.h"
 #include "game/GroundMaterials.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
@@ -78,6 +80,7 @@ void CGameTask::Update(float DeltaSeconds)
         if (m_Entrance)
         {
             snow::PlayableManager::GetInstance().LoadFiles();
+            snow::GameDifficult::GetInstance().LoadFiles();
             CSnowCamera::GetInstance().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
 
@@ -101,7 +104,8 @@ void CGameTask::Update(float DeltaSeconds)
             m_bHasFailed = true;
             ReleaseMap();
         }
-        else if (Background.IsLevelReady() && !AreFilesLoading() && !Players.AreFilesLoading())
+        else if (Background.IsLevelReady() && !AreFilesLoading() && !Players.AreFilesLoading() &&
+                 !snow::GameDifficult::GetInstance().AreFilesLoading())
         {
             // 0x140711460
             if (!StageEnvironmentManager::GetInstance().SetStageOfMap(m_MapName.c_str()))
@@ -241,11 +245,13 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
 
     snow::WindAreaSettingMan::GetInstance().Update(DeltaSeconds);
+    DamageMan::GetInstance().Clear();
     Actors.DeleteRemoved();
     Actors.PrepareExecute(DeltaSeconds);
     Players.Update(DeltaSeconds);
     Players.UpdateModel(DeltaSeconds);
     Actors.Execute(DeltaSeconds);
+    DamageMan::GetInstance().Execute();
     Actors.Update(DeltaSeconds);
     StageWind::GetInstance().Update(DeltaSeconds);
 
@@ -275,6 +281,7 @@ void CGameTask::ReleaseMap(void)
     // Retail keeps the player for the next map unless somebody else is played there.
     snow::PlayableManager::GetInstance().RemovePlayer();
     CameraManager::GetInstance().Remove(CSnowCamera::GetInstance());
+    DamageMan::GetInstance().Clear();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     CollisionWorld::GetInstance().RemoveAll();

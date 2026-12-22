@@ -23,6 +23,7 @@
 #include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
 #include "game/GameApplication.h"
+#include "game/GameDifficult.h"
 #include "game/GameMenus.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
@@ -168,6 +169,19 @@ static void ApplyScriptSettings(const Options& Chosen, const GameSaveDataManager
     ScriptSounds::GetInstance().SetOtherMusic(pSystem != nullptr && pSystem->m_HasTitleMusic != 0);
 }
 
+/** @brief How hard the game is, for a map that is started without the title. */
+static void ApplyDifficulty(const GameSaveDataManager& Saves)
+{
+    using snow::GameDifficult;
+
+    const SystemSaveData* const pSystem = Saves.GetSystemData();
+
+    if (pSystem != nullptr && pSystem->m_Difficulty < snow::DifficultParamPackage::kLevels)
+    {
+        GameDifficult::GetInstance().SetLevel(static_cast<GameDifficult::Level>(pSystem->m_Difficulty));
+    }
+}
+
 /** @brief The save's, but for the ending that the command line asks for, with its music and its 3D scene. */
 static TitleSaveInfo GetTitleInfo(const Options& Chosen, const GameSaveDataManager& Saves)
 {
@@ -221,6 +235,7 @@ public:
         ApplyInputSettings(Saves);
         ApplySoundSettings(Saves);
         ApplyScriptSettings(Chosen, Saves);
+        ApplyDifficulty(Saves);
         ApplyPictureSettings(Chosen, Saves);
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);

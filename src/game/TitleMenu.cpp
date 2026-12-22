@@ -4,6 +4,7 @@
 #include <iterator>
 
 #include "capgras/Log.h"
+#include "game/GameDifficult.h"
 
 static constexpr float kShortLogoSeconds = 2.0f;   // 0x1404EFAB0, for the two warnings
 static constexpr float kLogoSeconds = 5.0f;        // 0x1404EFAB0, and what any button sets the timer to
@@ -643,6 +644,7 @@ void TitleMenuRootSequence::UpdateDifficulty(const MenuInput& Input, float Delta
     {
         PlayEnter(m_Selection);
         m_Difficulty = static_cast<Difficulty>(m_Selection);
+        snow::GameDifficult::GetInstance().SetLevel(static_cast<snow::GameDifficult::Level>(m_Selection));
 
         if (m_Difficulty == Difficulty::Easy)
         {

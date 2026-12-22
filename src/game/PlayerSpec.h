@@ -119,13 +119,27 @@ struct RunnerSpec
 
 static_assert(sizeof(RunnerSpec) == 2284);
 
+/** @brief How a character takes hits: another row of player_spec_app.bxon. The names are ours, by who asks for them. */
+struct DamageSpec
+{
+    tp::xon::hash_utf8_ptr m_Name;
+
+    float m_UnhittableTime; // +0x00, seconds after a hit: 0x1406C7B90
+    float m_Unknown04[3];
+    float m_GuardAngle; // +0x10, the whole of it: 0x140670F30
+    float m_Unknown14[25];
+};
+
+static_assert(sizeof(DamageSpec) == 128);
+
 /** @brief Which rows of the tables make up a player, by their names: +0x2C of a PlayerSeed names a row. 208 bytes, read in 0x1406CCE20. */
 struct PlayerSetup
 {
     tp::xon::hash_utf8_ptr m_Name; // "PlayerBoy"
     uint32_t m_Unknown08[2];
     tp::fnd::RelPtr<char> m_Runner; // the name of a RunnerSpec
-    uint8_t m_Unknown14[188];
+    tp::fnd::RelPtr<char> m_Damage; // and of a DamageSpec
+    uint8_t m_Unknown18[184];
 };
 
 static_assert(sizeof(PlayerSetup) == 208);
@@ -137,7 +151,9 @@ struct PlayerSpecPackage
 
     uint32_t m_RunnerCount;
     tp::fnd::RelPtr<RunnerSpec> m_Runners; // by hash, like every table here
-    uint32_t m_Unknown08[14];              // seven more tables
+    uint32_t m_DamageCount;
+    tp::fnd::RelPtr<DamageSpec> m_Damages;
+    uint32_t m_Unknown10[12];              // six more tables
     uint32_t m_SetupCount;                 // +0x40
     tp::fnd::RelPtr<PlayerSetup> m_Setups;
 };
