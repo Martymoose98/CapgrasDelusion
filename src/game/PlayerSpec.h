@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "game/TargetSpec.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/xon/Bxon.h"
 
@@ -219,8 +220,9 @@ struct PlayerSetup
     uint32_t m_Unknown08[2];
     tp::fnd::RelPtr<char> m_Runner; // the name of a RunnerSpec
     tp::fnd::RelPtr<char> m_Damage; // +0x14, and of a DamageSpec
-    uint32_t m_Unknown18[2];
-    tp::fnd::RelPtr<char> m_Parts; // +0x20, of PlayerParts
+    uint32_t m_Unknown18;
+    tp::fnd::RelPtr<char> m_Target; // of a PlayerTargetSpec
+    tp::fnd::RelPtr<char> m_Parts;  // +0x20, of PlayerParts
     uint32_t m_Unknown24[3];
     uint32_t m_PartsOfClothesCount; // +0x30, and their PlayerParts, which go first
     tp::fnd::RelPtr<PlayerClothes> m_PartsOfClothes;
@@ -263,6 +265,15 @@ struct PlayerCommonSpec
 
 static_assert(offsetof(PlayerCommonSpec, m_ToEnemy) == 0x338 && offsetof(PlayerCommonSpec, m_ToSlot53) == 0x538);
 
+/** @brief A row of the table by which PlayerSetup names it; the file has one. */
+struct PlayerTargetSpec
+{
+    tp::xon::hash_utf8_ptr m_Name;
+    TargetSpec m_Spec;
+};
+
+static_assert(sizeof(PlayerTargetSpec) == 0xBC);
+
 /** @brief The payload of player_spec_app.bxon. The type name and id are the file's. */
 struct PlayerSpecPackage
 {
@@ -272,7 +283,9 @@ struct PlayerSpecPackage
     tp::fnd::RelPtr<RunnerSpec> m_Runners; // by hash, like every table here
     uint32_t m_DamageCount;
     tp::fnd::RelPtr<DamageSpec> m_Damages;
-    uint32_t m_Unknown10[4];               // two more tables
+    uint32_t m_Unknown10[2]; // one more table
+    uint32_t m_TargetCount;  // +0x18
+    tp::fnd::RelPtr<PlayerTargetSpec> m_Targets;
     uint32_t m_PartsCount;                 // +0x20
     tp::fnd::RelPtr<PlayerParts> m_Parts;
     uint32_t m_Unknown28[6]; // and three more

@@ -90,6 +90,7 @@ public:
     const RunnerSpec* FindRunnerSpec(const PlayerSeed& Seed) const noexcept;
 
     /** @brief How it takes hits, or null. The same part of it. */
+    const TargetSpec* FindTargetSpec(const PlayerSeed& Seed) const noexcept;
     const DamageSpec* FindDamageSpec(const PlayerSeed& Seed) const noexcept;
 
     /** @brief The numbers of its levels, or null. 0x14063C8E0 (read). */

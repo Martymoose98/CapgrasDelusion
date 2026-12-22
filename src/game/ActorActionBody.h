@@ -205,6 +205,28 @@ public:
     virtual void KeepWishes(bool /*Value*/) noexcept {}
     virtual void ForgetWishes(void) noexcept {}
 
+    /** @brief A button as it is asked for: down, gone down in this frame, down for a while now, let go. */
+    struct WishButton
+    {
+        bool m_bHeld = false;
+        bool m_bPressed = false;
+        bool m_bLong = false; // in the one frame in which it becomes that
+        bool m_bReleased = false;
+        float m_Frames = 0.0f;
+    };
+
+    /** @brief 502: all buttons that stand for a wish, as one. 0x1406BA9C0 (read). @param Always not what was kept, but this frame */
+    virtual WishButton GetWishButton(Wish /*Which*/, bool /*Always*/ = false) const noexcept { return {}; }
+
+    /** @brief Whoever it aims at now stays the one, or no longer. */
+    virtual void KeepTarget(bool /*Value*/) noexcept {}
+
+    /** @brief The command's fields have to stay. */
+    virtual void StartTargetTurn(const command::RotateToActionTarget& /*Turn*/) noexcept {}
+
+    /** @brief Whether it is the one whom a blow would turn to. */
+    virtual bool IsAimingAt(const CActor& /*Other*/) const noexcept { return false; }
+
     /** @brief What the state that is on was asked for by. 466: 0x1406BB530 (read). */
     Wish GetCurrentWish(void) const noexcept { return m_pState->GetWish(); }
 

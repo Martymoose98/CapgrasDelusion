@@ -625,6 +625,8 @@ add_library(game STATIC
     src/game/ActorCrowd.h
     src/game/ActorEffects.cpp
     src/game/ActorEffects.h
+    src/game/ActorKinds.cpp
+    src/game/ActorKinds.h
     src/game/ActorMan.cpp
     src/game/ActorMan.h
     src/game/ActorMotion.cpp
@@ -659,6 +661,8 @@ add_library(game STATIC
     src/game/ButtonSigns.h
     src/game/CActorBodyBase.cpp
     src/game/CActorBodyBase.h
+    src/game/CActorMachomanLeader.cpp
+    src/game/CActorMachomanLeader.h
     src/game/CActorVehicle.cpp
     src/game/CActorVehicle.h
     src/game/CAudioMan.cpp
@@ -671,6 +675,7 @@ add_library(game STATIC
     src/game/CActorHumanNpc.h
     src/game/CActorModelBase.cpp
     src/game/CActorModelBase.h
+    src/game/CActorVehicleHits.cpp
     src/game/CActorWeapon.cpp
     src/game/CActorWeapon.h
     src/game/CCamera.cpp
@@ -708,6 +713,8 @@ add_library(game STATIC
     src/game/CScriptMan.h
     src/game/CSnowCamera.cpp
     src/game/CSnowCamera.h
+    src/game/CStateDamage.cpp
+    src/game/CStateDamage.h
     src/game/CStateEventTalk.cpp
     src/game/CStateEventTalk.h
     src/game/CStateMachine.h
@@ -859,6 +866,7 @@ add_library(game STATIC
     src/game/ScriptCommandsCamera.cpp
     src/game/ScriptCommandsCompanions.cpp
     src/game/ScriptCommandsEvents.cpp
+    src/game/ScriptCommandsFight.cpp
     src/game/ScriptCommandsFlow.cpp
     src/game/ScriptCommandsGauges.cpp
     src/game/ScriptCommandsMenus.cpp
@@ -932,6 +940,11 @@ add_library(game STATIC
     src/game/TalkPlayer.h
     src/game/TalkTexts.cpp
     src/game/TalkTexts.h
+    src/game/TargetFinder.cpp
+    src/game/TargetFinder.h
+    src/game/TargetSpec.h
+    src/game/TargetTurn.cpp
+    src/game/TargetTurn.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TaskSound.cpp

@@ -22,7 +22,9 @@ static constexpr DifficultParam MakeUnchanged(void) noexcept
     Result.m_Unknown08 = 1.0f;
     Result.m_Enemy = { 1.0f, 1.0f, 1.0f };
     Result.m_LateEnemy = Result.m_Enemy;
-    std::fill(std::begin(Result.m_Unknown24), std::end(Result.m_Unknown24), 1.0f);
+    Result.m_LieLeast = 1.0f;
+    Result.m_LieMost = 1.0f;
+    std::fill(std::begin(Result.m_Unknown2C), std::end(Result.m_Unknown2C), 1.0f);
 
     return Result;
 }
