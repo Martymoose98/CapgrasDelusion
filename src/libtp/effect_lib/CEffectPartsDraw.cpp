@@ -559,9 +559,9 @@ void CEffectPartsBase::Draw(const Vector4& EffectColor, EffectDrawLists& Lists)
         return;
     }
 
-    if (m_Particle.m_Kind == ParticleRecord::Kind_TwoPointTrace || m_Particle.m_Kind == ParticleRecord::Kind_Cloth)
+    if (m_Particle.m_Kind == ParticleRecord::Kind_Cloth)
     {
-        capgras::NotBuilt(0x1407F9A30, "tp::effect_lib: stripes between two points, and cloth, which no level uses");
+        capgras::NotBuilt(0x1407F9A30, "tp::effect_lib: cloth, which no effect of the game uses");
         return;
     }
 
@@ -653,7 +653,8 @@ void CEffectPartsBase::DrawModels(Vector4 EffectColor, EffectDrawLists& Lists)
             }
 
             Color = Color * GetParticleColor(Particle, Place);
-            Lists.m_Models.push_back({ &m_File, m_Particle.m_MeshName, &Particle, World, Color, Particle.m_Age });
+            Lists.m_Models.push_back({ &m_File, m_Particle.m_MeshName, &Particle, World, Color, Particle.m_Age, m_Particle.m_ModelMotion,
+                                       Particle.m_MovedTime });
         });
 }
 
@@ -727,7 +728,7 @@ void CEffectPartsBase::AddQuad(const Quad& Source, const EffectRunKind& Kind, Ef
         const bool bRight = (Index & 2) != 0;
         EffectVertex& Vertex = Corners[Index];
         Vertex.m_Position = Places[Index];
-        Vertex.m_Color = bAbove ? Source.m_ColorAbove : Source.m_ColorBelow;
+        Vertex.m_Color = Source.m_Colors[Index];
         Vertex.m_Texture[0] = bRight ? Source.m_Area.m_Right : Source.m_Area.m_Left;
         Vertex.m_Texture[1] = bAbove ? Source.m_Area.m_Top : Source.m_Area.m_Bottom;
         Vertex.m_Middle = Middle;

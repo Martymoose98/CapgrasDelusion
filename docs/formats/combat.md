@@ -1,7 +1,7 @@
 # Fighting: how a blow becomes a hit, and a hit damage
 
 Status: the numbers, the hits, the player's blows and whom they are meant for are built (sections 2, 3 and 5), and the large shade, which fights back, with what its hits do to
-the player (section 4). Guarding, evading, the other enemies and magic are not (the plan is section 6). How sure each claim is:
+the player (section 4). Guarding, the other enemies and magic are not (the plan is section 6). How sure each claim is:
 [README](../../README.md#how-to-read-the-notes).
 The addresses are read unless it says otherwise; the names of functions are ours, those of classes from RTTI.
 
@@ -180,6 +180,16 @@ reach, and when it does not want to strike, it pauses; otherwise it strikes, or 
 how far and how wide it sees (columns 4 and 5, inferred), how eager it is to run (6; below 0 it does not fight at all) and to strike (7). The chance to strike is the sum of the last two in percent, times
 a factor of the difficulty (0x1402A41F0).
 
+Without a target a shade wanders about, and outside of the area that its row in `enemy_group` names (third column) it forgets the player and runs home, for 3 to 5 s: to where it was put, or to the
+middle of the area if that is outside of it (0x1401E7C80, 0x1401E6190). That is how the waves of the prologue come: they are put far away, and their area is the place of the fight.
+
+Between two blows the large shade waits 150 / ((0.7 to 1.3) * eagerness) seconds, times 1 to 2; the small ones 100 / ((1.2 to 2) * eagerness) and 0.5 to 1.5 more.
+
+**The small shades** have sizes and speeds in common (0x14022A0B0) and the same thoughts as the large one, each with something of its own:
+
+- With a sword (`CStateBattle_SMS`, 0x1402FA840): six blows, which reach 2, 1.5, 4, 4, 2.5 and 1 m, each times 0.8 to 1.2. Of those that reach the player the dice choose. Every hit that costs life makes it flinch.
+- With a bow (`CStateBattle_SMA`) and with magic (`CStateBattle_SMM`): within 25 m they throw, from further than 15 m away they may come nearer, and whoever is within 2 m gets one blow with what they hold (motion 68).
+
 **When the player is hit** (0x1406C7B90). The action that is on says what a hit may do, with 14 bits (command 131, `DamageHitStatus`): whether it meets at all, takes life or guard, lets the
 player reel lightly, middling or heavily, throws or pushes. The class `snow::StateActionDamage` then plays an action that it finds by name (0x14058A220):
 
@@ -244,6 +254,9 @@ hit, 40 for the one of the last half second. Command 88 (`RotateToActionTarget`)
 
 The right stick, pressed, locks on to the first one or lets go; held for 14 frames it turns the camera behind the player. When the locked one dies, the best one for the body is locked instead.
 
+**Evading** (`snow::StateActionDodge`, 0x14058D640) is a chain of actions like a blow: `dodge`, or `dashdodge` out of a dash, with `_f`, `_b`, `_l` or `_r` for the side of the body to which the stick
+points, and `_n` without the stick, which goes back. The front is narrower than the other three (common spec +0x60). That nothing hits the player meanwhile is in the actions.
+
 **Whether there is a fight** (0x14065D630, `battle_status_app.bxon`): an enemy in a ball before the camera and in sight, 16 m round a point 12 m ahead for "near", 8 m round
 one 6 m ahead for "fight", or one that has hit or was hit. It ends 5 s after the last one. Command 26 picks a list by it.
 
@@ -257,7 +270,7 @@ the button, and the motion takes the player along. Not measured: any of it besid
    the states of 3 and 4: an enemy only writes down what has happened and sends itself an event (0x14019B5B0), and its state moves it; the player's blow moves the
    player by three numbers of the action (length, time, angle; slot 409).
 3. **The player's blows** (built, section 5). The one-handed sword has 27 lists, which reach 218 lists by the names in their fields and 82 types of commands (measured).
-   Reeling and dying are built, too (section 4). Still to come: the states Guard, JustGuard, Dodge and RoundDodge.
+   Reeling and dying are built, too (section 4), and evading. Still to come: the states Guard and JustGuard, and RoundDodge, which goes round an enemy.
 4. **The large shade** (`CActorMachomanLeader`), which the story begins with: it comes to the player, strikes, is hit and killed. Not built: the attack in which it rolls, going round the player
    between two blows, and the bullets of two of its blows. Then the small one with the sword.
 5. **Magic**: `snow::ActionMagicBlackBullet` and the player's bullets, `BulletMan`.

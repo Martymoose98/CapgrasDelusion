@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 
+#include "game/ButtonHelp.h"
 #include "game/InputManager.h"
 #include "game/MenuScreen.h"
 #include "game/ShopMenu.h"
@@ -53,6 +54,7 @@ private:
         Pack_Line,
         Pack_Mark,
         Pack_Arrow,
+        Pack_Help,
         Pack_Shaders,
         Pack_Font,
         Pack_Texts,
@@ -84,6 +86,7 @@ private:
 
     /** @brief What the smith needs for it. 0x1404C6180 (read). */
     void ShowMaterials(const ShopRow* pRow);
+    void ShowHelp(void);
     void ShowMoney(const char* Layer, int32_t Title, int32_t Amount);
 
     /** @brief With what the language puts between thousands. 0x1404C6E60 (read). */
@@ -109,12 +112,15 @@ private:
     int32_t FindAnswerAt(float X, float Y) const override;
     bool IsConfirmAt(float X, float Y) const override;
     void PlaySe(ShopSound Sound) override;
+    void ShowForged(int32_t Item, int32_t OldLevel) override;
+    bool IsForgedShown(void) const override;
 
     const InputManager& m_Input;
     ShopRegister::Shop m_Shop;
     std::array<tp::fnd::SharedHandle<tp::res::ResourcePack>, Pack_Count> m_Packs;
     UiFont m_Font;
     CTextDataMan m_Texts;
+    ButtonHelp m_Help;
     std::unique_ptr<tp::tanda::CompositionNode> m_Root;
 
     // Parts of m_Root.
@@ -134,6 +140,7 @@ private:
     tp::rhi::RefPtr<tp::rhi::CommandList> m_Lists[kFramesInFlight];
     ShopMode m_Mode = ShopMode::Buy;
     bool m_bIsListOpen = false;
+    bool m_bHasChosen = false;
     bool m_bHoldsGame = false;
     bool m_bHasFailed = false;
 };

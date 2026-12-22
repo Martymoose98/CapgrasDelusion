@@ -25,6 +25,10 @@ struct ActorMessage
     static constexpr int32_t kTalksWith = 0x27;
     static constexpr int32_t kTalkIsOver = 0x28;
 
+    // To everybody in the map: 0x14039BB10 (read).
+    static constexpr int32_t kSceneBegins = 1002;
+    static constexpr int32_t kSceneIsOver = 1003;
+
     int32_t m_Number = 0;
     CActor* m_pFrom = nullptr;
     int32_t m_Value = 0;
@@ -53,6 +57,7 @@ public:
         Kind_Unknown10 = 0x010, // enemies strike it, the player does not
         Kind_Person = 0x020,    // of a map: 0x14019DF50. No fall is deep to them: 0x1400DC360
         Kind_Level = 0x080,     // 0x1400F0BB0
+        Kind_Event = 0x100,     // things that scripts place: 0x140165010. They take no turn among those who move
         Kind_Default = 0x200,   // 0x1401189D0
         Kind_Unknown800 = 0x800, // everybody strikes it
     };
@@ -167,14 +172,20 @@ public:
     /** @brief 43: whether others have to go round it. Nobody has to for CActor's own (0x14005E910); classes of people and enemies say yes. */
     virtual bool IsSolid(void) const noexcept { return false; }
 
+    /** @brief 40: whether it is there for the others at all; nothing to CActor's own. 0x14003CC50. */
+    virtual void SetInWay(bool /*Value*/) noexcept {}
+
     /** @brief 47: whether it keeps those outside that run into it and are lighter. 0x14003EA60. */
     virtual bool KeepsOthersOut(void) const noexcept { return true; }
 
     /** @brief 46: the lighter one gives way. 0x1400F0BA0; in kilograms, it seems: 70 for the player, 55 to 500 for others. */
     virtual float GetWeight(void) const noexcept { return m_Weight; }
 
-    /** @brief 167: somebody has run into it, or it into somebody. 0x14003CC50. */
+    /** @brief 167: somebody has run into it, or it into somebody, and one of them stops. 0x14003CC50. */
     virtual void OnTouch(CActor& /*Other*/) {}
+
+    /** @brief 168: somebody is in its way, and it tries to go on beside them. 0x14003CC50. */
+    virtual void OnBlocked(CActor& /*Other*/) {}
 
     /** @brief 210: whether another sphere is in its own. 0x1400EA570 (read). */
     bool IsTouching(const tp::K_MATH::CVector& Center, float Radius) const noexcept;

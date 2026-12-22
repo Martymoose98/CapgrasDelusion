@@ -71,6 +71,7 @@ bool System::CreatePasses(void)
                        m_SsrComposite.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
                        m_FurBlur.Initialize(*m_pDevice, *m_Shaders, *m_EffectShaders, *m_ResidentShaders) &&
                        m_GlitchNoise.Initialize(m_Effects) && m_BombCylinder.Initialize(*m_pDevice, *m_Shaders) &&
+                       m_Decals.Initialize(*m_pDevice, *m_Shaders) &&
                        m_Fog.Initialize(*m_pDevice, *m_ResidentShaders, *m_EffectShaders) &&
                        m_VolumeFog.Initialize(*m_pDevice, *m_Shaders, *m_EffectShaders) &&
                        m_ShadowVolume.Initialize(*m_pDevice, *m_ResidentShaders) &&
@@ -121,6 +122,7 @@ bool System::CreateTargets(uint32_t Width, uint32_t Height)
     m_NoTargets = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({}));
     m_PreZLump = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({}, DepthTarget));
     m_GBufferLump = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump(Targets, DepthTarget));
+    m_DecalLump = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump(std::span(Targets).first(PassDecal::kTargetCount), DepthTarget));
     m_Width = Width;
     m_Height = Height;
 
@@ -440,6 +442,29 @@ void System::RecordSolidSprites(rhi::CommandList& Commands, const SceneCamera& C
     m_LinearDepth.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, m_Resolution.GetSize(), FrameSlot);
 }
 
+void System::RecordDecals(rhi::CommandList& Commands, const SceneLights& Lights, uint32_t FrameSlot)
+{
+    if (Lights.m_Decals.empty())
+    {
+        return;
+    }
+
+    PassDecal::Inputs Sources;
+    Sources.m_Decals = Lights.m_Decals;
+    Sources.m_pTarget = m_DecalLump.Get();
+    Sources.m_Scene = m_SceneViews[FrameSlot];
+    Sources.m_Resolution = m_Constants.GetResolution(FrameSlot);
+    Sources.m_LightProbe = m_LightProbe;
+    Sources.m_LinearDepth = m_LinearDepth.GetResult();
+    Sources.m_pIndirectLight = &m_IndirectLight;
+    Sources.m_Size = m_Resolution.GetSize();
+    m_Decals.Record(Commands, *m_pDevice, Sources, FrameSlot);
+
+    // The depth has to be free before a shader reads it.
+    Commands.BeginRenderPass(*m_NoTargets);
+    Commands.EndRenderPass();
+}
+
 void System::RecordParticles(rhi::CommandList& Commands, const SceneLights& Lights, const SceneCamera& Camera, uint32_t FrameSlot)
 {
     if (m_pSprites == nullptr)
@@ -583,8 +608,9 @@ bool System::Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> 
     Commands.EndRenderPass();
     m_LinearDepth.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, Size, FrameSlot);
     RecordSolidSprites(Commands, Camera, FrameSlot);
+    RecordDecals(Commands, Lights, FrameSlot);
 
-    // Retail's second one stands behind the decals, which are not built.
+    // Decals do not change the depth, but this is where retail has its second one.
     m_LinearDepthAndHalf.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, Size, FrameSlot);
 
     const rhi::RefPtr<rhi::ConstantBufferView> Resolution = m_Constants.GetResolution(FrameSlot);

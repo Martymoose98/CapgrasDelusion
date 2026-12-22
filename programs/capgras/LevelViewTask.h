@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "game/AppDecalManager.h"
 #include "game/BackgroundScene.h"
 #include "game/CActorModelBase.h"
 #include "game/CEventMan.h"
@@ -61,6 +62,8 @@ struct ModelChoice
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
     bool m_bDashesByItself = false;    // whoever runs for some seconds
     std::string m_Call;                // a function of the map's script, called once when that is ready; empty: none
+    float m_SecondsToCall = 0.0f;      // and has run for so long
+    std::vector<int32_t> m_EnemyGroups; // of the map's table, put there at the same time
     bool m_bWatchesPeople = false;     // the log says how the people of the map get on
     bool m_bMovesPlayer = false;       // then m_Place is where the player goes when the script is ready
     std::string m_Effect;              // its number or name; it is at m_Place, again and again
@@ -135,6 +138,10 @@ private:
     bool Prepare(void);
     void PutModelOnFloor(void);
     void CreateModel(void);
+
+    /** @brief Puts the camera so far before the model that all of it is in the picture, as soon as its bones stand somewhere. */
+    void FrameModel(void) noexcept;
+
     CActorModelBase* GetModel(void) const noexcept { return static_cast<CActorModelBase*>(CActor::Find(m_Model)); }
 
     /** @brief The motion with a number, or the next one behind it that has more than one frame. */
@@ -204,6 +211,7 @@ private:
     std::string m_MapName;
     std::optional<ViewPoint> m_Start;
     ViewPoint m_View;
+    bool m_bFramesModel = false; // still to be done
     uint32_t m_Shown = 0;
     std::optional<float> m_Ev;
     std::optional<StageId> m_Stage;
@@ -233,6 +241,8 @@ private:
     const char* m_pDeed = nullptr; // what the player did in the frame before, with m_Hands
     size_t m_HitCount = 0;         // and how many hits there were
     int32_t m_PlayerLife = 0;      // the player's, when it was last told
+    bool m_bLogsEnemies = false;   // and how far away they are, every
+    float m_NextPlaces = 0.0f;     // few seconds
     std::string m_Lives;           // and what life was left to the enemies
     CActor::Handle m_Model; // the character that is shown, one of ActorMan's
     int32_t m_Motion = -1;  // what it does
@@ -250,6 +260,7 @@ private:
     BackgroundScene m_Background;
     EffectMeshes m_EffectMeshes;
     tp::effect_lib::CEffectHandle m_ChosenEffect;
+    AppDecalManager::Id m_ChosenDecal = 0;
     bool m_bHasShownEffect = false;
     std::array<tp::rhi::RefPtr<tp::rhi::CommandList>, kFramesInFlight> m_Lists;
     std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, kPictureCount> m_Pictures;

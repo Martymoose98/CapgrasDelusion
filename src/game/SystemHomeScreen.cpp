@@ -35,6 +35,13 @@ static constexpr const char* kCentralLayer = "home_btn_group";
 static constexpr const char* kStatusLayer = "status_txt";
 static constexpr const char* kQuestLayer = "quest_txt";
 static constexpr const char* kButtonLayers[] = { "menu_btn_01", "menu_btn_02", "menu_btn_03", "menu_btn_04" };
+/** @brief 0x1400C0FC0 (read). */
+static constexpr ButtonHelp::Entry kHelp[] = {
+    { ButtonHelp::Button::Stick, ButtonHelp::Words::Select },
+    { ButtonHelp::Button::Decide, ButtonHelp::Words::Confirm },
+    { ButtonHelp::Button::Back, ButtonHelp::Words::Back },
+};
+
 static constexpr const char* kLineLayers[] = { "01_category_txt", "02_category_txt", "03_category_txt" };
 
 /** @brief The texts, of those that all maps share. In 0x1404D76C0 and 0x1404D8100 (read). */
@@ -109,6 +116,7 @@ bool SystemHomeScreen::OnInitialize(State)
         const char* const Names[Pack_Count] = { kPackName,
                                                 kBackPackName,
                                                 menu_parts::kCirclePackName,
+                                                ButtonHelp::kPackName,
                                                 RenderProcessDefault::kShaderPackName,
                                                 GetFontPackName(m_Font.m_Language),
                                                 CTextDataMan::kCommonPackName };
@@ -158,6 +166,7 @@ bool SystemHomeScreen::CreatePicture(void)
 
     m_Font.m_pFont = tp::tanda::FindFont(*m_Packs[Pack_Font]);
     m_Font.m_pTextures = &*m_Packs[Pack_Font];
+    m_Help.Create(*m_Packs[Pack_Help], m_Font, m_Texts);
     m_Back = CompositionNode::Create(*m_Packs[Pack_Back], kBackFileName, kBackComposition);
     m_Root = CompositionNode::Create(*m_Packs[Pack_Picture], kFileName, kComposition);
     m_pAll = m_Root ? m_Root->FindComposition(kAllLayer) : nullptr;
@@ -202,6 +211,7 @@ bool SystemHomeScreen::OnFinalize(void)
     m_pAll = nullptr;
     m_Root.reset();
     m_Back.reset();
+    m_Help.Clear();
     m_Renderer.Finalize();
     m_Packs = {};
     m_bHasFailed = false;
@@ -302,6 +312,7 @@ void SystemHomeScreen::ShowQuest(void)
 void SystemHomeScreen::Open(void)
 {
     m_bHasPage = true;
+    m_Help.Show(kHelp);
     m_Back->PlayMarker("open", true);
     m_Root->PlayMarker("show", true);
     m_pAll->PlayMarker("open", true);
@@ -311,6 +322,7 @@ void SystemHomeScreen::Open(void)
 void SystemHomeScreen::HidePage(void)
 {
     m_bHasPage = false;
+    m_Help.Hide();
     m_Root->PlayMarker("close");
 }
 
@@ -361,6 +373,7 @@ void SystemHomeScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
     m_Sequence.Update(m_Input.GetMenuInput());
     m_Back->UpdateTree(Frame.m_DeltaSeconds);
     m_Root->UpdateTree(Frame.m_DeltaSeconds);
+    m_Help.Update(Frame.m_DeltaSeconds);
 }
 
 void SystemHomeScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
@@ -378,6 +391,11 @@ void SystemHomeScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     m_Renderer.BeginFrame(Frame.m_Index);
     m_Renderer.Add(*m_Back);
     m_Renderer.Add(*m_Root);
+
+    if (const CompositionNode* const pHelp = m_Help.GetRoot())
+    {
+        m_Renderer.Add(*pHelp);
+    }
 
     List.Reset();
     tp::gx::GxCentral::GetInstance().RecordInitCommands(List);

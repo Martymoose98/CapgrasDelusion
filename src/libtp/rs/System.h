@@ -16,6 +16,7 @@
 #include "libtp/rs/MaterialPassInitializers.h"
 #include "libtp/rs/ColorGradingTextureUpdater.h"
 #include "libtp/rs/PassBombCylinder.h"
+#include "libtp/rs/PassDecal.h"
 #include "libtp/rs/PassDOF.h"
 #include "libtp/rs/EffectSpriteDrawer.h"
 #include "libtp/rs/PassEffectGBuffer.h"
@@ -193,6 +194,9 @@ private:
     /** @brief The sprites that are surfaces, behind the meshes in the G-buffer, and the linear depth once more if there are some. */
     void RecordSolidSprites(rhi::CommandList& Commands, const SceneCamera& Camera, uint32_t FrameSlot);
 
+    /** @brief What is painted on the surfaces that are in the G-buffer by now. */
+    void RecordDecals(rhi::CommandList& Commands, const SceneLights& Lights, uint32_t FrameSlot);
+
     /** @brief The sprites, behind everything else that is seen through. */
     void RecordParticles(rhi::CommandList& Commands, const SceneLights& Lights, const SceneCamera& Camera, uint32_t FrameSlot);
 
@@ -223,6 +227,7 @@ private:
     PassFurBlur m_FurBlur;
     PassFog m_Fog;
     PassBombCylinder m_BombCylinder;
+    PassDecal m_Decals;
     PassVolumeFog m_VolumeFog;
     PassShadowVolumeTexture m_ShadowVolume;
     gx::PfxSystem m_Effects; // slot 7
@@ -255,6 +260,7 @@ private:
     rhi::RefPtr<rhi::DrawLump> m_NoTargets;
     rhi::RefPtr<rhi::DrawLump> m_PreZLump;    // "prez_lump"
     rhi::RefPtr<rhi::DrawLump> m_GBufferLump; // "gbuffer_lump"
+    rhi::RefPtr<rhi::DrawLump> m_DecalLump;   // "decal_lump4": without the last target
     rhi::RefPtr<rhi::DrawLump> m_LightingLump; // "lighting_lump"
     rhi::RefPtr<rhi::DrawLump> m_LightLump;    // the same without the depth
 };

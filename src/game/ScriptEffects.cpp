@@ -1,7 +1,7 @@
 #include "game/ScriptEffects.h"
 
 #include "capgras/Log.h"
-#include "game/CaviaRandom.h"
+#include "game/GameRandom.h"
 #include "game/SnowEffectMan.h"
 
 using tp::effect_lib::CEffect;
@@ -25,7 +25,7 @@ CEffectHandle ScriptEffects::Make(int32_t Number, const CMatrix& Where)
 
     if (CEffect* const pEffect = Effects.Find(New))
     {
-        const float Chance = static_cast<float>(GetCaviaRandom()) / static_cast<float>(kHighestCaviaRandom);
+        const float Chance = static_cast<float>(GameRandom::Get()) / static_cast<float>(GameRandom::kGreatest);
         pEffect->SetSpeed(kLeastSpeed + Chance * kSpeedRange);
     }
 

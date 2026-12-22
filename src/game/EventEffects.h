@@ -1,10 +1,12 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
 
+#include "game/CActorModelBase.h"
 #include "game/EventSceneText.h"
 #include "libtp/effect_lib/CEffectMan.h"
 #include "libtp/effect_lib/EmtPlayer.h"
@@ -58,8 +60,11 @@ public:
     /** @brief Once the files are there. */
     void Open(void);
 
+    /** @brief Finds the actor that an effect of a cut goes with, or null. */
+    using ActorFinder = std::function<const CActorModelBase*(const EventEffect& Line, int32_t Cut)>;
+
     /** @brief Starts, moves and stops them. The times are the seconds since the scene and the cut began. */
-    void Update(int32_t Cut, float SceneSeconds, float CutSeconds);
+    void Update(int32_t Cut, float SceneSeconds, float CutSeconds, const ActorFinder& FindActor);
 
     /** @brief Whatever belongs to a cut is gone with it, at once. In 0x14039D030 (read). */
     void EndCut(int32_t Cut) noexcept;
@@ -79,7 +84,7 @@ private:
         tp::effect_lib::CEmtPlayer m_Player;
     };
 
-    void Move(Entry& Effect, float Seconds);
+    void Move(Entry& Effect, float Seconds, const ActorFinder& FindActor);
 
     std::vector<Entry> m_Effects;
     std::map<std::string, Path> m_Paths; // by the name of the file, in small letters and without its ending

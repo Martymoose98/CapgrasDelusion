@@ -9,6 +9,7 @@
 #include "game/LerpParameter.h"
 #include "game/PlayerNeckController.h"
 #include "game/PlayerInput.h"
+#include "game/PlayerRecovery.h"
 #include "game/PlayerSpec.h"
 #include "game/ScriptAction.h"
 #include "game/TargetFinder.h"
@@ -67,8 +68,30 @@ public:
     /** @brief 370: how it takes hits. 0x140673FF0 (read). The row has to stay. */
     void SetDamageSpec(const DamageSpec& Spec) noexcept { m_pDamageSpec = &Spec; }
 
+    /**
+     * @brief 43 and 47: whether it goes round others, and they round it: 0x1406BE720 (read). Not built: in the boat it does not while it is
+     * in the air (+0x6B778), if a script says so.
+     */
+    bool IsSolid(void) const noexcept override
+    {
+        return m_bIsSolid && m_bIsInWay && CollidesWithLevel() && m_PassingSeconds <= 0.0f;
+    }
+    bool KeepsOthersOut(void) const noexcept override { return IsSolid(); }
+
+    /** @brief 506: what its states say, 0x1406CC360 (read): at a door, on a ladder and the like it goes through others. */
+    void SetSolid(bool Value) noexcept { m_bIsSolid = Value; }
+
+    /** @brief 40: 0x1406CC2D0 (read). */
+    void SetInWay(bool Value) noexcept override { m_bIsInWay = Value; }
+
+    /** @brief For so long it goes through others. +0x6B94C. */
+    void SetPassingSeconds(float Seconds) noexcept { m_PassingSeconds = Seconds; }
+
     /** @brief The next hit throws it over, however weak it is. For a script. */
     void SetThrownByNextHit(bool Value) noexcept { m_bIsThrownByNextHit = Value; }
+
+    /** @brief _SetPlayerMpFullMode: no magic costs anything, as long as it is on. +0x6B780. */
+    void SetMagicStaysFull(bool Value) noexcept { m_bMagicStaysFull = Value; }
 
     /** @brief Whom its blows are meant for. +0x64038. */
     TargetFinder& GetTargetFinder(void) noexcept { return m_Targets; }
@@ -96,6 +119,13 @@ public:
 
     /** @brief Where its weapon is now, in the hand or on the back. 0x1406BBF20 (read). */
     tp::K_MATH::CMatrix GetWeaponPlace(void) const noexcept;
+
+    /**
+     * @brief Where it is on somebody who plays this player in a scene. A part of 0x14063D700, with 0x1406BC7E0 and 0x1406BC440 (read). Not
+     * built: how it is moved for the clothes of the android (+0x64030).
+     * @param GoesOver in the last cut, where it has to be as in the game
+     */
+    tp::K_MATH::CMatrix GetWeaponPlaceOn(const CActorModelBase& Other, bool IsInHand, bool GoesOver) const noexcept;
     tp::K_MATH::CVector GetSoundPlace(command::SoundSource Source) const noexcept override;
 
     /** @brief Takes the weapon in the hand or puts it away. +0x6BA51. */
@@ -203,6 +233,20 @@ public:
     void ResetStatus(void);
 
     /**
+     * @brief A scene of the story has the player, who does nothing else: 0x1406CBC10 (read), where a state of its own, StateActionCutScene,
+     * stands for that.
+     */
+    void EnterScene(void);
+
+    void LeaveScene(void);
+
+    /**
+     * @brief The player stands there as somebody else did, who has played them in a scene. 0x14039BB10 and 465, 0x1406B7320 (read).
+     * @param Motion what the other one was doing, and at which frame: standing about goes on from there.
+     */
+    void StandLike(const tp::K_MATH::CMatrix& Place, const std::string& Motion, float Frame);
+
+    /**
      * @brief The same as soon as it stands there anyway; until then it is not allowed anything. What a script has made it do meanwhile goes
      * on. 0x1406CA8A0 and 0x1406C7920 (read).
      */
@@ -251,6 +295,9 @@ public:
 protected:
     /** @brief 448: 0x1406CDEC0 (read), but for magic, the finisher and changing the weapon. */
     void DecideWishes(void) override;
+
+    /** @brief 0x1406742E0 (read), and what a script wants of it: in 0x1406C4430 (read). */
+    void Recover(float Seconds) override;
 
     /** @brief 166: 0x1406C3F60 (read), but for other actors that are walls. */
     void OnWall(const CollisionHit& Wall) override;
@@ -306,6 +353,8 @@ private:
     void UpdateReserved(void);
     std::string GetStart(MoveKind From) const;
 
+    PlayerRecovery m_Recovery;                   // +0x60788
+    bool m_bMagicStaysFull = false;              // +0x6B780
     PlayerInput m_Input;                         // +0x15CE8 and on
     ButtonStates m_Buttons;                      // +0x15CD8
     ButtonStates m_KeptButtons;                  // +0x15E48
@@ -327,6 +376,9 @@ private:
     uint32_t m_ForbiddenNow = 0;      // +0x6B754
     uint32_t m_ForbiddenByScript = 0; // +0x6B75C
     float m_NoJumpSeconds = 0.0f;     // +0x6B954
+    float m_PassingSeconds = 0.0f;    // +0x6B94C
+    bool m_bIsSolid = true;           // +0x6B750
+    bool m_bIsInWay = true;           // +0x6B751
     bool m_bIsForcedToStay = false;   // +0x5FE1A
 
     uint8_t m_PlayerNumber = 0;                                         // PlayerSeed::m_Number

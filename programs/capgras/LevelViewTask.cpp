@@ -4,15 +4,18 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <iterator>
 #include <numbers>
 #include <span>
+#include <string_view>
 #include <utility>
 
 #include <d3dcompiler.h>
 
 #include "capgras/Log.h"
 #include "game/ActorMan.h"
+#include "game/AppDecalManager.h"
 #include "game/BgManager.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CActorVehicle.h"
@@ -36,6 +39,7 @@
 #include "game/PlayableManager.h"
 #include "game/RadioWindow.h"
 #include "game/ScreenFade.h"
+#include "game/ScriptActors.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptEventItem.h"
 #include "game/ScriptSounds.h"
@@ -53,6 +57,7 @@ using tp::rhi::RefPtr;
 static constexpr uint32_t kListMemorySize = 0x800000;
 static constexpr uint32_t kFullScreenVertices = 3;
 static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
+static constexpr float kFieldOfView = 50.0f * kRadiansPerDegree; // of our own camera, from top to bottom
 
 /** @brief Shows a target of the G-buffer. Ours: nothing lights it yet. Which value is where is read in the game's shaders. */
 static constexpr char kShaderSource[] = R"hlsl(
@@ -191,6 +196,16 @@ void LevelViewTask::KeepEffect(void)
     static constexpr int kDecimal = 10;
     const std::string Name = m_ModelChoice.m_Effect;
     const tp::K_MATH::CMatrix Place = MakePlace(m_ModelChoice.m_Place);
+
+    if (static constexpr std::string_view kDecal = "decal"; Name.starts_with(kDecal))
+    {
+        AppDecalManager& Decals = AppDecalManager::GetInstance();
+        const auto Kind = static_cast<int32_t>(strtol(Name.c_str() + kDecal.size(), nullptr, kDecimal));
+        m_ChosenDecal = Decals.Has(m_ChosenDecal) ? m_ChosenDecal : Decals.Create(Kind, Place);
+
+        return;
+    }
+
     const bool bIsNumber = Name.find_first_not_of("0123456789") == std::string::npos;
     m_ChosenEffect = bIsNumber ? Effects.CreateByNumber(static_cast<uint32_t>(strtoul(Name.c_str(), nullptr, kDecimal)), Place)
                                : Effects.Create(Name.c_str(), Place);
@@ -229,7 +244,10 @@ bool LevelViewTask::PlayMotion(int32_t Motion)
         tp::mot::MotionOrder Order;
         Order.m_Motion = Wanted;
         Order.m_BlendTime = m_Motion < 0 ? 0.0f : kBlendSeconds;
-        Order.m_bLoops = true;
+
+        // A pose is held: its end is not quite its beginning, and a dead dog would twitch.
+        Order.m_bLoops = Motions.GetName(Wanted).find("^pose") == std::string::npos;
+
         m_Motion = Wanted;
         capgras::Log("motion %d: %s, %d frames", Wanted, Data.GetName(), static_cast<int32_t>(Data.GetFrameCount()));
 
@@ -276,10 +294,29 @@ void LevelViewTask::CreateModel(void)
         capgras::Log("no motion %s", Motion.c_str());
     }
 
-    if (!m_Start)
+    m_View = m_Start.value_or(ViewPoint{ m_ModelChoice.m_Place.m_Position + kBefore });
+    m_bFramesModel = !m_Start;
+}
+
+void LevelViewTask::FrameModel(void) noexcept
+{
+    static constexpr float kPitch = -12.0f; // degrees, a little from above
+
+    const CActorModelBase* const pModel = GetModel();
+
+    if (pModel == nullptr || pModel->GetMesh() == nullptr || pModel->GetMesh()->GetWorldBox().IsEmpty())
     {
-        m_View = { m_ModelChoice.m_Place.m_Position + kBefore };
+        return;
     }
+
+    const tp::K_MATH::BoundingBox& Box = pModel->GetMesh()->GetWorldBox();
+    const tp::K_MATH::CVector Middle = (Box.m_Min + Box.m_Max) * 0.5f;
+    const float Radius = tp::K_MATH::GetLength(Box.m_Max - Box.m_Min) * 0.5f;
+    const float Distance = Radius / sinf(kFieldOfView * 0.5f);
+
+    m_View = { Middle, 0.0f, kPitch };
+    m_View.m_Position = Middle + MakePlace(m_View).GetColumn(2) * Distance;
+    m_bFramesModel = false;
 }
 
 bool LevelViewTask::IsPlaying(void) const noexcept
@@ -317,6 +354,29 @@ void LevelViewTask::LogDeeds(void) noexcept
         m_Lives = Lives;
     }
 
+    static constexpr float kPlacesInterval = 2.0f; // seconds
+
+    // How everybody comes nearer, for those that --enemies has put there.
+    if (m_bLogsEnemies && m_PlayedSeconds >= m_NextPlaces)
+    {
+        m_NextPlaces = m_PlayedSeconds + kPlacesInterval;
+        std::string Places;
+
+        for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+        {
+            const auto* const pEnemy = dynamic_cast<const CActorVehicle*>(Actor.get());
+
+            if (pEnemy != nullptr && pEnemy->GetParameters() != nullptr)
+            {
+                char Text[32] = {};
+                snprintf(Text, sizeof(Text), " %.1f", tp::K_MATH::GetLength(pEnemy->GetPosition() - Player.GetPosition()));
+                Places += Text;
+            }
+        }
+
+        capgras::Log("%.2f s: metres to the enemies:%s", m_PlayedSeconds, Places.c_str());
+    }
+
     const int32_t Life = Player.GetParameters() != nullptr ? Player.GetParameters()->GetLife() : 0;
 
     if (Life != m_PlayerLife)
@@ -329,6 +389,31 @@ void LevelViewTask::LogDeeds(void) noexcept
     {
         capgras::Log("%.2f s: %zu hits in the world", m_PlayedSeconds, HitCount);
         m_HitCount = HitCount;
+    }
+}
+
+/** @brief Whoever is next to the player and in the way: whether one makes room for the other shows in two of these lines. */
+static void LogNearestActor(const tp::K_MATH::CVector& Place, const CActor* pExcept = nullptr)
+{
+    const CActor* pNearest = nullptr;
+    float Nearest = 0.0f;
+
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        const float Distance = tp::K_MATH::GetLength(Actor->GetPosition() - Place);
+
+        if (Actor.get() != pExcept && Actor->IsSolid() && Actor->IsActive() && (pNearest == nullptr || Distance < Nearest))
+        {
+            pNearest = Actor.get();
+            Nearest = Distance;
+        }
+    }
+
+    if (pNearest != nullptr)
+    {
+        const tp::K_MATH::CVector Where = pNearest->GetPosition();
+        capgras::Log("the nearest one is at (%.3f %.3f %.3f), %.3f m away, of kind 0x%X, %.2f m wide", Where.m_X, Where.m_Y, Where.m_Z, Nearest,
+                     pNearest->GetKind(), pNearest->GetRadius());
     }
 }
 
@@ -412,6 +497,7 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
         const tp::K_MATH::CVector Place = Player.GetPosition();
         capgras::Log("%.2f s: the player is at (%.2f %.2f %.2f), in mode %d", m_PlayedSeconds, Place.m_X, Place.m_Y, Place.m_Z,
                      static_cast<int32_t>(Player.GetController().m_Mode));
+        LogNearestActor(Place);
     }
     else if (m_Hand > 0)
     {
@@ -450,6 +536,11 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
     static constexpr float kStickEnd = 32768.0f;
     static constexpr float kStickDeadZone = 0.2f;
 
+    if (m_bFramesModel)
+    {
+        FrameModel();
+    }
+
     const tp::hid::Keyboard& Keys = InputManager::GetInstance().GetKeyboard();
     const tp::hid::PadRawState& Pad = InputManager::GetInstance().GetPadState();
     const auto GetAxis = [&Keys](KeyCode Plus, KeyCode Minus)
@@ -481,8 +572,6 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
 
 tp::rs::SceneCamera LevelViewTask::MakeCamera(void) const
 {
-    static constexpr float kFieldOfView = 50.0f * kRadiansPerDegree;
-
     const StageSettings& Surroundings = StageEnvironmentManager::GetInstance().GetSettings();
 
     if (HasGameCamera())
@@ -584,7 +673,16 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
         CameraManager::GetInstance().Update(0.0f);
     }
 
-    if (!m_ModelChoice.m_Call.empty() && HasStarted && pPlayer != nullptr)
+    if (HasStarted && pPlayer != nullptr)
+    {
+        for (const int32_t Group : std::exchange(m_ModelChoice.m_EnemyGroups, {}))
+        {
+            m_bLogsEnemies = true;
+            ScriptActors::GetInstance().PutGroup(Group);
+        }
+    }
+
+    if (!m_ModelChoice.m_Call.empty() && HasStarted && pPlayer != nullptr && (m_ModelChoice.m_SecondsToCall -= DeltaSeconds) <= 0.0f)
     {
         ScriptCallbacks::GetInstance().Request(m_ModelChoice.m_Call.c_str());
         m_ModelChoice.m_Call.clear();
@@ -857,7 +955,9 @@ void LevelViewTask::LogPeople(float Seconds, double Milliseconds)
 
             if (Plan != 0 && !IsNew && Distance <= kMoved)
             {
-                capgras::Log("somebody who should %s is still at (%.2f %.2f %.2f)", kPlans[Plan], Now.m_X, Now.m_Y, Now.m_Z);
+                capgras::Log("somebody who should %s is still at (%.2f %.2f %.2f), %s", kPlans[Plan], Now.m_X, Now.m_Y, Now.m_Z,
+                             pPerson->IsSolid() ? "in everybody's way" : "in nobody's way");
+                LogNearestActor(Now, pPerson);
             }
 
             m_PeopleBefore[pPerson] = Now;
@@ -1032,6 +1132,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     // The solver leaves out the lamps of effects, as retail's does: it wants a switch that none of them has on (0x14071DE30, read).
     m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()), Camera.m_View);
     Effects.AddLamps(Lights);
+    Lights.m_Decals = AppDecalManager::GetInstance().GetDecals();
 
     m_Renderer.SetClipBoxes(BgManager::GetInstance().FindHiddenBoxes(
         tp::K_MATH::Inverse(Camera.m_View).GetColumn(tp::K_MATH::kTranslationColumn)));
@@ -1042,22 +1143,13 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
         {
             const tp::gx::PictureTarget& Picture = m_Renderer.GetPicture();
             const auto FrameSlot = static_cast<uint32_t>(Frame.m_Index % kFramesInFlight);
-            const bool CoversWindows = ScreenFade::GetInstance().CoversWindows();
+            GameWindows& Windows = GameWindows::GetInstance();
 
-            // That of a scene has the number 28, below any that a script gives, so its captions stay.
+            // The fades cover what is there while one plays, but no talk and no caption.
+            Windows.Record(List, Picture, Frame.m_Index, GameWindows::Side::BelowFade);
             RecordFade(List, Picture, ScreenFade::GetSceneInstance(), m_SceneFadeColour, FrameSlot);
-
-            if (!CoversWindows)
-            {
-                RecordFade(List, Picture, ScreenFade::GetInstance(), m_FadeColour, FrameSlot);
-            }
-
-            GameWindows::GetInstance().Record(List, Picture, Frame.m_Index);
-
-            if (CoversWindows)
-            {
-                RecordFade(List, Picture, ScreenFade::GetInstance(), m_FadeColour, FrameSlot);
-            }
+            RecordFade(List, Picture, ScreenFade::GetInstance(), m_FadeColour, FrameSlot);
+            Windows.Record(List, Picture, Frame.m_Index, GameWindows::Side::AboveFade);
 
             m_Renderer.RecordOutput(List, Graphics.GetBackBufferTargets(), Window.m_Width, Window.m_Height);
         }

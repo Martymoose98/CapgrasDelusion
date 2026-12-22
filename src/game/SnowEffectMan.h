@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "game/EffectNumbers.h"
+#include "game/EffectOtherNames.h"
 #include "game/ResLevel.h"
 #include "libtp/effect_lib/CEffectMan.h"
 #include "libtp/effect_lib/EffectDrawList.h"
@@ -62,11 +63,13 @@ public:
 
     /**
      * @brief The way for enemies, events and scripts to start an effect: by the number that retail's code and scripts give, 0x1403573E0
-     * (read). Its PACK has to be there: LoadCommon has those of effect_num_table.bxon, LoadPack the others'. What retail also does with the
-     * blood on the ground (0x14063F3D0) is not built.
+     * (read). Its PACK has to be there: LoadCommon has those of effect_num_table.bxon, LoadPack the others'.
      * @return for Find and Stop; names nothing if the number or its PACK is not there.
      */
     tp::effect_lib::CEffectHandle CreateByNumber(uint32_t Number, const tp::K_MATH::CMatrix& Place);
+
+    /** @brief Which effects stand in for others at the moment. */
+    EffectOtherNames& GetOtherNames(void) noexcept { return m_OtherNames; }
 
     /** @brief To move an effect, or to change its size, colour and speed. Null once it is gone, so ask again in every frame. */
     tp::effect_lib::CEffect* Find(tp::effect_lib::CEffectHandle Effect) const noexcept { return m_Effects.Find(Effect); }
@@ -143,6 +146,7 @@ private:
     std::vector<EffectPack> m_Packs; // in the order in which they were asked for
     std::string m_LevelName;         // of the one with the effects of the level's records
     EffectNumbers m_Tables;
+    EffectOtherNames m_OtherNames;
     std::unordered_map<uint32_t, NumberedEffect> m_Numbers;
     std::array<std::vector<Item>, kGroupCount + 1> m_Items; // +0x108, and one more for those without a group
     tp::effect_lib::CEffectMan m_Effects;

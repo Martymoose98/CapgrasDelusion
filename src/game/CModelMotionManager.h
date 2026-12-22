@@ -30,6 +30,9 @@ public:
     /** @brief Retail joins a model's own motions and those of its .cmpl files into one package before, in 0x1403F9950 (read). */
     bool AddMotions(const tp::res::Kpk& Package) { return m_Motions.Add(Package); }
 
+    /** @brief Nobody may play one of the others any more. */
+    void KeepFirstMotions(int32_t Packages) noexcept { m_Motions.KeepFirst(Packages); }
+
     /** @brief 0x140401880 (read) finds a motion by its name. */
     const tp::mot::MotionPackages& GetMotions(void) const noexcept { return m_Motions; }
 

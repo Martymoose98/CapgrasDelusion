@@ -7,6 +7,7 @@
 #include "capgras/Log.h"
 #include "game/ActionTargets.h"
 #include "game/ActorMan.h"
+#include "game/AppDecalManager.h"
 #include "game/AssetManager.h"
 #include "game/BattleStatus.h"
 #include "game/BgManager.h"
@@ -21,6 +22,7 @@
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
+#include "game/FootStepPrinter.h"
 #include "game/GameDifficult.h"
 #include "game/GameMenus.h"
 #include "game/GameProgress.h"
@@ -63,8 +65,17 @@ static bool AreFilesLoading(void)
 {
     return StageEnvironmentManager::GetInstance().IsLoading() || snow::WindAreaSettingMan::GetInstance().IsLoading() ||
            snow::app_physics_bone_manager::GetInstance().IsLoading() || CSnowCamera::GetInstance().AreFilesLoading() ||
-           camera_shaker::GetInstance().AreFilesLoading() || WeaponMan::GetInstance().AreFilesLoading() ||
-           CompanionMan::GetInstance().IsLoading() || FlagPoints::GetInstance().IsLoading();
+           camera_shaker::GetInstance().AreFilesLoading() || ActorMan::GetInstance().GetMovement().AreFilesLoading() ||
+           WeaponMan::GetInstance().AreFilesLoading() || CompanionMan::GetInstance().IsLoading() || FlagPoints::GetInstance().IsLoading();
+}
+
+/** @brief A map that is shown without phases has its level's name, in small letters; that of its script is the same in capitals. Ours. */
+static std::string ToScriptName(const std::string& MapName)
+{
+    std::string Name = MapName;
+    std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(toupper(Letter)); });
+
+    return Name;
 }
 
 void CGameTask::Update(float DeltaSeconds)
@@ -110,7 +121,10 @@ void CGameTask::Update(float DeltaSeconds)
             snow::GameDifficult::GetInstance().LoadFiles();
             CSnowCamera::GetInstance().LoadFiles();
             camera_shaker::GetInstance().LoadFiles();
+            ActorMan::GetInstance().GetMovement().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
+            snow::FootStepPrinter::GetInstance().LoadFiles();
+            AppDecalManager::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
             CompanionMan::GetInstance().Load();
             FlagPoints::GetInstance().LoadFiles();
@@ -118,6 +132,7 @@ void CGameTask::Update(float DeltaSeconds)
             if (!CScriptMan::GetInstance().IsRunningPhases())
             {
                 CScriptMan::GetInstance().Load(CScriptMan::FindName(m_MapName).c_str());
+                CScriptMan::GetInstance().Load(ToScriptName(m_MapName).c_str());
             }
         }
 
@@ -227,6 +242,8 @@ void CGameTask::Update(float DeltaSeconds)
 
         UpdateFight(DeltaSeconds);
         SnowEffectMan::GetInstance().Update(DeltaSeconds);
+        AppDecalManager::GetInstance().Update(DeltaSeconds);
+        UpdateCamera(DeltaSeconds);
         ScriptSounds::GetInstance().Update(CAudioMan::GetInstance().GetListenerPosition());
 
         if (m_bIsEndRequested)
@@ -320,9 +337,11 @@ void CGameTask::BeginMap(void)
     CLightMan::GetInstance().SetAllGroupsOn();
     SkipMan::GetInstance().SetAllowed(true);
     SnowEffectMan::GetInstance().StartUngrouped();
+    snow::FootStepPrinter::GetInstance().StartMap();
 
     if (m_Entrance)
     {
+        ActorMan::GetInstance().GetMovement().BeginMap(m_MapName);
         FlagPoints::GetInstance().BeginMap(m_MapName);
         PlacePlayer();
     }
@@ -363,6 +382,9 @@ void CGameTask::PlacePlayer(void)
     Players.GetPlayer()->PlaceAt(Place, true);
     Players.Begin();
     CompanionMan::GetInstance().BeginMap(*Players.GetPlayer());
+
+    const tp::K_MATH::CVector Begin = Players.GetPlayer()->GetPosition();
+    capgras::Log("the player begins at %.1f, %.1f, %.1f", Begin.m_X, Begin.m_Y, Begin.m_Z);
 
     CSnowCamera& Camera = CSnowCamera::GetInstance();
     Camera.Follow(*Players.GetPlayer(), Players.GetPlayer()->GetPlayerNumber() == snow::PlayerSeed::kBoy);
@@ -411,9 +433,15 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     DamageMan::GetInstance().Clear();
     Actors.DeleteRemoved();
 
-    // Behind an information window, for one, everybody stands still.
+    // Behind an information window, for one, everybody stands still, but for those who act in a scene.
     if ((CScriptMan::GetInstance().GetPause() & CScriptMan::Pause_Fight) != 0)
     {
+        if (CEventMan::GetInstance().IsRunning())
+        {
+            Players.UpdateModel(DeltaSeconds);
+            Actors.Update(DeltaSeconds);
+        }
+
         return;
     }
 
@@ -421,6 +449,7 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     Actors.PrepareExecute(DeltaSeconds);
     Players.Update(DeltaSeconds);
     Players.UpdateModel(DeltaSeconds);
+    snow::FootStepPrinter::GetInstance().Update(DeltaSeconds);
     Actors.Execute(DeltaSeconds);
     DamageMan::GetInstance().Execute();
     Actors.Update(DeltaSeconds);
@@ -476,6 +505,8 @@ void CGameTask::ReleaseMap(void)
     StageWind::GetInstance().Clear();
     EnvironmentAreas::GetInstance().Clear();
     SnowEffectMan::GetInstance().Clear();
+    AppDecalManager::GetInstance().Clear();
+    snow::FootStepPrinter::GetInstance().EndMap();
     snow::GroundMaterials::GetInstance().EndMap();
     BgManager::GetInstance().Unload();
     AssetManager::GetInstance().ReleaseMap();

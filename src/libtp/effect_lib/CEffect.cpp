@@ -7,6 +7,7 @@
 #include "libtp/effect_lib/CEffectCrossParts.h"
 #include "libtp/effect_lib/CEffectMan.h"
 #include "libtp/effect_lib/CEffectTraceParts.h"
+#include "libtp/effect_lib/CEffectTwoPointTraceParts.h"
 #include "libtp/eft/ResEfd.h"
 
 namespace tp::effect_lib
@@ -16,7 +17,8 @@ using eft::EffectRecord;
 using eft::EmitterRecord;
 using eft::ParticleRecord;
 
-static constexpr int32_t kFramesAfterEnd = 2; // in 0x1408CF5B0
+static constexpr int32_t kFramesAfterEnd = 2;    // in 0x1408CF5B0
+static constexpr uint32_t kLastPlaceCount = 34; // in 0x1408CF2A0
 
 /** @brief The sizes of retail's classes for each kind (0x1407F9A30, read): the smallest that is large enough. */
 static uint32_t GetCapacity(int32_t Kind, int32_t MaxCount) noexcept
@@ -66,6 +68,12 @@ CEffect::CEffect(CEffectMan& Manager, const eft::ResEfd& File, const EffectRecor
     constexpr int32_t kDefaultMaxCount = 32;
     m_bIsRoot = m_Record.m_bIsRoot != 0;
     SetTransform(Transform);
+    m_LastPlaces.Reset(kLastPlaceCount);
+
+    for (uint32_t Number = 0; Number < kLastPlaceCount; ++Number)
+    {
+        m_LastPlaces.Add(GetTranslation(m_Transform));
+    }
 
     if (m_Record.m_SpeedSpread > 0.0f)
     {
@@ -96,6 +104,10 @@ CEffect::CEffect(CEffectMan& Manager, const eft::ResEfd& File, const EffectRecor
         {
             m_Parts[Index] = std::make_unique<CEffectTraceParts>(*this, m_Manager, File, *Emitter, *Particle, Capacity);
         }
+        else if (Particle->m_Kind == ParticleRecord::Kind_TwoPointTrace)
+        {
+            m_Parts[Index] = std::make_unique<CEffectTwoPointTraceParts>(*this, m_Manager, File, *Emitter, *Particle, Capacity);
+        }
         else if (Particle->m_Kind == ParticleRecord::Kind_Cross)
         {
             m_Parts[Index] = std::make_unique<CEffectCrossParts>(*this, m_Manager, File, *Emitter, *Particle, Capacity);
@@ -110,6 +122,33 @@ CEffect::CEffect(CEffectMan& Manager, const eft::ResEfd& File, const EffectRecor
     }
 
     Seed.Draw();
+}
+
+const Vector4& CEffect::GetLastPlace(uint32_t Number) const noexcept
+{
+    return m_LastPlaces.Get(kLastPlaceCount - 1 - std::min(Number, kLastPlaceCount - 1));
+}
+
+void CEffect::SetTracePoints(const TracePoints& Points)
+{
+    for (const auto& Parts : m_Parts)
+    {
+        if (Parts != nullptr)
+        {
+            Parts->SetTracePoints(Points);
+        }
+    }
+}
+
+void CEffect::SetTraceColors(const Vector4& First, const Vector4& Second)
+{
+    for (const auto& Parts : m_Parts)
+    {
+        if (Parts != nullptr)
+        {
+            Parts->SetTraceColors(First, Second);
+        }
+    }
 }
 
 void CEffect::ChooseCommonSeed(const eft::ResEfd& File, EffectRandom& Seed)
@@ -249,6 +288,7 @@ void CEffect::Update(float Seconds)
         (bCommon ? m_CommonSeed : m_OwnSeed) = m_Random.GetSeed();
     }
 
+    m_LastPlaces.Add(GetTranslation(m_Transform));
     m_RealTime += Seconds;
     m_Time += Passed;
 

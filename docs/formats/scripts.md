@@ -233,8 +233,8 @@ there. That is the measure of progress; the tool prints it, together with what t
 
 Animals, bosses and bullets have programs of their own, in a language of Cavia's that the program calls `tagscript` (`tagscript::Machine`
 in RTTI). Four classes have the machine through `CActorHasScript`: `CActorAnimal`, `CActorAnimalHasTwoSequencer`, `CActorBossBaseModel` and
-`CActorBoss_Tool`; beside them `CScriptBullet` and `ActorDataBall`. People and common enemies have none. Nothing of it is rebuilt yet; this
-is what it is.
+`CActorBoss_Tool`; beside them `CScriptBullet` and `ActorDataBall`. People and common enemies have none. Rebuilt are
+the machine and what the cat needs (`src/tagscript` and `CActorHasScript`).
 
 **The file** is a `.binl` in a PACK beside the bullets', one for each model that has a program. It is made of chunks: a mark of four
 letters, the number of bytes, the bytes. The whole is `sall`; in it are `strd` (names and programs), `dstd`, `extd`, `info`, and `sary`,
@@ -242,8 +242,18 @@ the list of the programs with 12 bytes each, sorted by name (0x140116C80, read).
 20 bytes each (`smtb`), names (`dict`) and what a debugger wants (`debg`) (0x14010F340, read).
 
 **The machine** (0x1400FD210, read) has a stack of 4-byte values, floats as a rule, and 56 instructions. Each is two bytes for what it is,
-two for the length of what follows, then that. One of them (0x24) calls a function of the program by its number, and gives it values off
-the stack.
+two for the length of what follows, then that. One of them (0x24) calls a function of the game by its number, and gives it values off the
+stack. The programs use 28 of the 56. Ours was held against the game's own machine in an emulator, with made-up answers from the game: all
+functions of all 153 programs called and left the same, but for 36 that never end without the game, and so did a program of our own with
+all 56 (measured).
+
+**How a program lives** (0x140117030 and 0x140116A40, read). `%startup%` runs once, then `Initialize`. `Execute` runs over many frames: a
+function of the game says how many seconds it waits, and until then nothing of it runs. `Sync` is called each frame before it. To do
+something else, a program names another pair of such functions, and values for the second. Others of its functions hear when something
+happens, such as `OnMessage`, or `OnScriptEventMode` when a script leads the actor.
+
+**The cat** lies there. Every 15 to 60 seconds it stirs or yawns, and it turns its head to the player when they are near (read). It calls 36
+different functions of the game; the others that were counted for it below are in code that comes with every program and that nobody calls.
 
 The files are there in two sets, which have 39 of 46 names in common, but no file with the same content. The game loads those of
 `conv_resource`: it asks for one PACK, `snow/bullet/actor_script` (its name is in the program), which has no program itself and names 39

@@ -136,6 +136,24 @@ uint32_t ButtonSigns::GetSignOfAction(size_t Action) const noexcept
     return Button < std::size(kSignOfButton) ? kSignOfButton[Button] : kNothing;
 }
 
+uint32_t ButtonSigns::GetSignOfPlace(uint32_t Place) const noexcept
+{
+    const InputManager& Input = InputManager::GetInstance();
+
+    if (Place >= kPadSignCount)
+    {
+        return kNothing;
+    }
+
+    // FindName exchanges the first two of the desk's itself.
+    if (!Input.IsPadInUse())
+    {
+        return kFirstDeskSign + Place;
+    }
+
+    return kFirstPadSign + (Place < 2 && !Input.DecidesWithA() ? 1 - Place : Place);
+}
+
 /** @brief A magic lies on one of four buttons, or on none. 0x140090070 (read). */
 uint32_t ButtonSigns::GetSignOfMagic(uint32_t Magic) const noexcept
 {

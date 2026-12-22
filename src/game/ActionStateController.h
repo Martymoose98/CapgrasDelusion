@@ -65,6 +65,7 @@ enum class GoOn : int32_t
 struct ActionStateController
 {
     static constexpr int32_t kFront = 0; // the side to which it goes: also 1 back, 2 left, 3 right, for one that keeps an eye on somebody
+    static constexpr int32_t kNoSide = 4;
 
     float m_DashLetGoTime = 0.0f;                 // +0x39C, how long the stick has not asked for the dash, in the air
     MoveKind m_Kind = MoveKind::None;             // +0x3A0, what the stick asks for, and
@@ -80,6 +81,7 @@ struct ActionStateController
     uint16_t m_MayBeCut = 0;                      // +0x3D4, a bit for each mode
     ActionCancel m_Cancel;                        // +0x414
     GoOn m_GoOnAfter = GoOn::AsItWas;             // +0x420, left by the state that ends
+    int32_t m_DodgedTo = kNoSide;                 // +0x42C, left by a dodge, for a guard that follows it
     BodyUse m_BodyUse = BodyUse::Mode;            // +0x431
     int32_t m_Side = kFront;                      // +0x434
     MoveMode m_Mode = MoveMode::Stand;            // +0x438

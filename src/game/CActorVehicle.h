@@ -62,7 +62,8 @@ public:
         FirstBlown = 41, // to 50, through the air
         Die = 51,
         DieOther = 52,
-        Count = 53,
+        BlowOfThrower = 53, // ours: 68 in retail, where each class has its own from 65 on
+        Count = 54,
     };
 
     /** @brief What the hits of this frame have done to it. The bits of +0x15888; the names are ours. */
@@ -126,11 +127,20 @@ public:
      * player, whom it sees or who has hit it. */
     const CActor* FindTarget(void);
 
+    /** @brief It is after somebody no longer. 0x14019D000 (read). */
+    void ForgetTarget(void) noexcept { m_Target = {}; }
+
+    /** @brief Whether whom it is after is so near that it does not mind its area. In 0x14019B090 (read). */
+    bool IsNearTarget(void) const noexcept;
+
     /** @brief A throw of the dice. 0x1402A41F0 (read), but for its timer 3 (slot 114), with which the wish is a quarter greater: who starts
      * that one was not read. */
     bool WantsToAttack(void) const noexcept;
 
     CAttacker& GetAttacker(void) noexcept { return m_Attacker; }
+
+    /** @brief The name of a motion that each class has for itself; null for one that is the same for all. */
+    virtual const char* GetOwnMotionName(MotionNumber /*Number*/) const noexcept { return nullptr; }
 
     /**
      * @brief 331: what it strikes with in this frame of a motion.
@@ -189,6 +199,28 @@ public:
     /** @brief Whether a script leads from now on. 0x1406E8840 and 0x1407073E0 (read). */
     void SetScriptMode(bool IsOn);
 
+    /**
+     * @brief 43 and 47, and 40 to 42, which set them: 0x14019F980 and 0x14019F870, 0x14019FF20 to 0x14019FF60 (read). Not built: some
+     * enemies are not there for the others while they appear out of nothing (+0x143C0).
+     */
+    bool IsSolid(void) const noexcept override { return m_bIsSolid; }
+    bool KeepsOthersOut(void) const noexcept override { return m_bKeepsOthersOut; }
+    void SetSolid(bool Value) noexcept { m_bIsSolid = Value; }
+    void SetKeepsOthersOut(bool Value) noexcept { m_bKeepsOthersOut = Value; }
+
+    void SetInWay(bool Value) noexcept override
+    {
+        SetSolid(Value);
+        SetKeepsOthersOut(Value);
+    }
+
+    /** @brief 75: 0x14019F930 (read). */
+    bool IsInAir(void) const noexcept override { return m_FloorDistance != 0.0f; }
+
+    /** @brief 167 and 168: its states hear of it. 0x140199300 and 0x14019B050 (read). */
+    void OnTouch(CActor& Other) override;
+    void OnBlocked(CActor& Other) override;
+
     bool HasMotion(MotionNumber Number);
 
     /** @brief 379 and 383: a motion by its number, or by its place among those of the model. 0x140194F90 (read). */
@@ -203,9 +235,6 @@ public:
 
     /** @brief 158: 0x14019D400 (read): it turns, the next steering comes, it falls. */
     void UpdateModel(float Seconds) override;
-
-    /** @brief 167: 0x140199300 (read): the states hear of it. */
-    void OnTouch(CActor& Other) override;
 
     /** @brief The area of the map's table that it does not leave for long; below 0 it may go anywhere. 0x1402A63F0 (read). */
     void SetMoveArea(int32_t Area) noexcept { m_MoveArea = Area; }
@@ -240,6 +269,8 @@ private:
     Habits m_Habits;
     int32_t m_Variant = 0;       // +0x150B0
     Handle m_Target;
+    bool m_bIsSolid = true;                 // +0x150C4
+    bool m_bKeepsOthersOut = true;          // +0x150C5
     uint32_t m_HitFlags = 0;     // +0x15888
     bool m_bIsLying = false;     // +0x15905
     bool m_bHasVanished = false; // +0x14FDC

@@ -25,6 +25,9 @@ public:
     /** @brief The number of that effect, -1 for none. 0x14084BDC0 (read at its caller 0x1407E1590). */
     int32_t FindEffectIndex(const char* Name) const noexcept;
 
+    /** @brief And the name of a number; null for none. 0x14081B5E0 (read). */
+    const char* GetEffectName(int32_t Index) const noexcept;
+
     /** @brief Null for a number that is not in the file. */
     const EffectRecord* GetEffect(int32_t Index) const noexcept { return m_Effects.Get(Index); }
     const EmitterRecord* GetEmitter(int32_t Index) const noexcept { return m_Emitters.Get(Index); }

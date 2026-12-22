@@ -16,28 +16,6 @@
 using tp::K_MATH::CMatrix;
 using tp::res::ResourcePack;
 
-/** @brief The PACK with the mesh: this one or one that it needs. */
-static const ResourcePack* FindMeshPack(const ResourcePack& Pack)
-{
-    for (const std::unique_ptr<tp::res::Resource>& File : Pack.GetResources())
-    {
-        if (dynamic_cast<const tp::gx::ResMesh*>(File.get()) != nullptr)
-        {
-            return &Pack;
-        }
-    }
-
-    for (const ResourcePack::Depend& Needed : Pack.GetDepends())
-    {
-        if (const ResourcePack* pFound = Needed.m_Pack ? FindMeshPack(*Needed.m_Pack) : nullptr)
-        {
-            return pFound;
-        }
-    }
-
-    return nullptr;
-}
-
 CActorModelBase::~CActorModelBase(void) { RemoveCollision(); }
 
 bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
@@ -57,7 +35,7 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     }
 
     const bool HasSkeleton = m_Motion.Create(*Pack, m_ChannelCount, kPlayersPerChannel);
-    const ResourcePack* const pMeshPack = FindMeshPack(*Pack);
+    const ResourcePack* const pMeshPack = tp::gx::FindMeshPack(*Pack);
     tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
 
     if (pMeshPack != nullptr && Graphics.HasDevice())
@@ -91,6 +69,19 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     PrepareExecute(0.0f);
 
     return true;
+}
+
+std::string CActorModelBase::GetModelName(void) const
+{
+    const std::string Path = m_Pack ? m_Pack->GetName().GetText() : "";
+    std::string Name = Path.substr(Path.find_last_of('/') + 1);
+
+    for (char& Letter : Name)
+    {
+        Letter = static_cast<char>(tolower(static_cast<unsigned char>(Letter)));
+    }
+
+    return Name;
 }
 
 void CActorModelBase::ShowParts(uint32_t Group, bool Shows)
@@ -241,7 +232,7 @@ void CActorModelBase::PrepareExecute(float Seconds)
 {
     m_Motion.Update(Seconds, GetScaledPlace());
 
-    if (!m_Motion.IsNew())
+    if (!m_Motion.IsNew() && !IsMovedByScene())
     {
         AdjustPose(Seconds);
     }
@@ -258,7 +249,7 @@ void CActorModelBase::UpdateModel(float Seconds)
     m_Motion.MoveTo(Place);
     m_Physics.UpdateNew(Seconds, GetPosition());
 
-    if (m_Motion.IsNew())
+    if (m_Motion.IsNew() && !IsMovedByScene())
     {
         AdjustPose(Seconds);
     }

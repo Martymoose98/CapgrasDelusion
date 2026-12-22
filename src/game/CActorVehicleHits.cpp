@@ -6,10 +6,10 @@
 #include "capgras/Log.h"
 #include "game/CActorVehicle.h"
 #include "game/CCamera.h"
-#include "game/CaviaRandom.h"
 #include "game/CollisionWorld.h"
 #include "game/DamageInfo.h"
 #include "game/GameDifficult.h"
+#include "game/GameRandom.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
 #include "game/StateMessages.h"
@@ -144,6 +144,22 @@ const CActor* CActorVehicle::FindTarget(void)
     return pPlayer;
 }
 
+bool CActorVehicle::IsNearTarget(void) const noexcept
+{
+    static constexpr float kNear = 1.5f; // parts of the reach of its blows
+
+    const CActor* const pKnown = Find(m_Target);
+
+    if (pKnown == nullptr)
+    {
+        return false;
+    }
+
+    const CVector Way = pKnown->GetPosition() - GetPosition();
+
+    return std::hypot(Way.m_X, Way.m_Z) <= m_Numbers.GetAttackReach() * kNear;
+}
+
 bool CActorVehicle::WantsToAttack(void) const noexcept
 {
     static constexpr float kPercent = 100.0f;
@@ -155,7 +171,7 @@ bool CActorVehicle::WantsToAttack(void) const noexcept
 
     const snow::DifficultParam& Difficulty = snow::GameDifficult::GetInstance().Get();
     const float Wish = (std::max(m_Habits.m_Eagerness, 1.0f) + m_Habits.m_AttackWish) * Difficulty.m_AttackWish;
-    const float Dice = DrawBetween(0.0f, kPercent);
+    const float Dice = GameRandom::GetFloat(0.0f, kPercent);
 
     return std::max(Wish, Difficulty.m_AttackWishLeast) >= Dice;
 }
@@ -171,6 +187,7 @@ void CActorVehicle::OnDeath(void)
 {
     ScriptActors::GetInstance().Forget(*this);
     m_bHasHitBall = false;
+    SetSolid(false);
 }
 
 bool CActorVehicle::HasMotionEnded(void)

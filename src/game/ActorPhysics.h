@@ -83,6 +83,7 @@ public:
 
     /** @brief Whether they swing at all. +0x8F12. */
     void SetEnabled(bool Enabled) noexcept { m_bIsEnabled = Enabled; }
+    bool IsEnabled(void) const noexcept { return m_bIsEnabled; }
 
     /**
      * @brief After the older engine has moved the model: 0x140157350 and 0x140157A50 (read). Place is the actor's, LastWay how far it went

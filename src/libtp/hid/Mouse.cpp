@@ -1,6 +1,8 @@
 #include "libtp/hid/Mouse.h"
 
+#include <atomic>
 #include <memory>
+#include <mutex>
 
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
@@ -30,10 +32,7 @@ void Mouse::Update(const MouseRawState& State)
     m_State = State;
 }
 
-/**
- * @brief Class name from RTTI (vtable 0x140CE0638, in an unnamed namespace there). Retail's also hides the pointer and keeps it inside
- * the window (0x1407C48A0); ours leaves it alone.
- */
+/** @brief Class name from RTTI (vtable 0x140CE0638, in an unnamed namespace there). */
 class MouseRawDeviceWin32 final : public Mouse::RawDevice
 {
 public:
@@ -55,20 +54,37 @@ public:
     void Update(void) override
     {
         DIMOUSESTATE2 Report = {};
-        POINT Pointer = {};
+        POINT OnScreen = {};
         RECT Area = {};
+        const bool HasPointer = Read(Report) && GetCursorPos(&OnScreen) != FALSE;
+        POINT Pointer = OnScreen;
 
-        if (!Read(Report) || !GetCursorPos(&Pointer) || !ScreenToClient(m_hWindow, &Pointer) || !GetClientRect(m_hWindow, &Area))
+        if (!HasPointer || !ScreenToClient(m_hWindow, &Pointer) || !GetClientRect(m_hWindow, &Area))
         {
             m_State = MouseRawState();
             return;
         }
 
         const bool IsInside = PtInRect(&Area, Pointer) != FALSE;
+        const bool IsHeld = m_bIsHeldInMiddle && !m_bIsReleased && (!m_bWaitsForPointer || IsInside);
         m_State.m_MovedX = m_State.m_bIsValid ? Pointer.x - m_State.m_X : 0;
         m_State.m_MovedY = m_State.m_bIsValid ? Pointer.y - m_State.m_Y : 0;
         m_State.m_X = Pointer.x;
         m_State.m_Y = Pointer.y;
+
+        if (IsHeld)
+        {
+            PutInMiddle(Area, OnScreen);
+            m_bWaitsForPointer = false;
+        }
+
+        m_bWasHeld = IsHeld;
+
+        if (IsInside && !m_bIsReleased)
+        {
+            SetFrame(Area);
+        }
+
         m_State.m_Wheel += IsInside ? Report.lZ : 0;
         m_State.m_bIsValid = true;
 
@@ -83,7 +99,89 @@ public:
 
     const MouseRawState& GetState(void) const override { return m_State; }
 
+    void SetPointerShown(bool Value) override { m_bWantsShown = Value; }
+    void SetHeldInMiddle(bool Value) override { m_bIsHeldInMiddle = Value; }
+    void SetKeptInside(bool Value) override { m_bWantsInside = Value; }
+    void SetWindowActive(bool Value) override { m_bIsWindowActive = Value; }
+
+    void Apply(void) override
+    {
+        if (m_bIsWindowActive)
+        {
+            m_bIsReleased = false;
+        }
+        else if (!m_bIsReleased)
+        {
+            const std::lock_guard<std::mutex> Guard(m_FrameLock);
+            ClipCursor(nullptr);
+            m_Frame = {};
+            m_bWaitsForPointer = true;
+            m_bIsReleased = true;
+        }
+
+        if (const bool WantsShown = m_bWantsShown; WantsShown != m_bIsShown)
+        {
+            m_bIsShown = WantsShown;
+            ::ShowCursor(WantsShown);
+        }
+
+        const bool HasNewFrame = m_bHasNewFrame.exchange(false);
+
+        if (m_bWantsInside && (!m_bIsKeptInside || HasNewFrame))
+        {
+            const std::lock_guard<std::mutex> Guard(m_FrameLock);
+
+            // Ours: retail also takes the empty frame, of before the pointer was inside for the first time.
+            m_bIsKeptInside = !IsRectEmpty(&m_Frame) && ClipCursor(&m_Frame) != FALSE;
+        }
+        else if (!m_bWantsInside && m_bIsKeptInside)
+        {
+            ClipCursor(nullptr);
+            m_bIsKeptInside = false;
+        }
+    }
+
 private:
+    /** @brief Part of 0x1407C45C0 (read). */
+    void PutInMiddle(const RECT& Area, const POINT& OnScreen)
+    {
+        const POINT Middle = { Area.right / 2, Area.bottom / 2 };
+        POINT MiddleOnScreen = Middle;
+
+        if (!ClientToScreen(m_hWindow, &MiddleOnScreen))
+        {
+            return;
+        }
+
+        SetCursorPos(MiddleOnScreen.x, MiddleOnScreen.y);
+
+        // Ours: the way to the middle, when it is taken there for the first time, is none that the mouse has gone.
+        m_State.m_MovedX = m_bWasHeld ? OnScreen.x - MiddleOnScreen.x : 0;
+        m_State.m_MovedY = m_bWasHeld ? OnScreen.y - MiddleOnScreen.y : 0;
+        m_State.m_X = Middle.x;
+        m_State.m_Y = Middle.y;
+    }
+
+    /** @brief Where the window's inside is on the screen. Part of 0x1407C45C0 (read). */
+    void SetFrame(const RECT& Area)
+    {
+        POINT Corner = {};
+
+        if (!ClientToScreen(m_hWindow, &Corner))
+        {
+            return;
+        }
+
+        const RECT Frame = { Corner.x, Corner.y, Corner.x + Area.right, Corner.y + Area.bottom };
+        const std::lock_guard<std::mutex> Guard(m_FrameLock);
+
+        if (!EqualRect(&m_Frame, &Frame))
+        {
+            m_Frame = Frame;
+            m_bHasNewFrame = true;
+        }
+    }
+
     bool Read(DIMOUSESTATE2& Report)
     {
         if (!m_bIsAcquired)
@@ -106,6 +204,22 @@ private:
     ComPtr<IDirectInputDevice8W> m_Device;
     MouseRawState m_State;
     bool m_bIsAcquired = false;
+    bool m_bWasHeld = false; // in the frame before; ours
+
+    // Set by the game's thread, but for m_bIsWindowActive, and carried out by the window's.
+    std::atomic<bool> m_bWantsShown = true;      // +0x48
+    std::atomic<bool> m_bWantsInside = false;    // +0x49
+    std::atomic<bool> m_bIsHeldInMiddle = false; // +0x4A
+    std::atomic<bool> m_bIsWindowActive = true;  // +0x4B, the other way round
+
+    bool m_bIsShown = true;                       // +0x45
+    bool m_bIsKeptInside = false;                 // +0x46
+    std::atomic<bool> m_bIsReleased = false;      // +0x47
+    std::atomic<bool> m_bWaitsForPointer = false; // +0x78: until it is over the window again
+
+    std::mutex m_FrameLock; // +0x64
+    RECT m_Frame = {};      // +0x68
+    std::atomic<bool> m_bHasNewFrame = false; // +0x60
 };
 
 static std::unique_ptr<MouseRawDeviceWin32> s_Mouse; // 0x145146EB8
@@ -124,6 +238,22 @@ Mouse::RawDevice* InitializeMouse(HWND hWindow)
     }
 
     return s_Mouse.get();
+}
+
+void SetMouseWindowActive(bool Value)
+{
+    if (s_Mouse != nullptr)
+    {
+        s_Mouse->SetWindowActive(Value);
+    }
+}
+
+void ApplyMouse(void)
+{
+    if (s_Mouse != nullptr)
+    {
+        s_Mouse->Apply();
+    }
 }
 
 } // namespace tp::hid

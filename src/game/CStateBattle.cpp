@@ -2,33 +2,43 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 
 #include "capgras/Log.h"
 #include "game/CCamera.h"
 #include "game/CSteeringState.h"
-#include "game/CaviaRandom.h"
 #include "game/CollisionWorld.h"
+#include "game/GameRandom.h"
 
 using tp::K_MATH::CVector;
 using MotionNumber = CActorVehicle::MotionNumber;
 
 static constexpr float kPercent = 100.0f;
 
-/** @brief Between which two numbers the dice fall. Drawn where they are used: 0x1402D9070, 0x1402D9370, 0x1401E99C0, 0x1401E56E0. */
+/** @brief Between which two numbers the dice fall. Drawn where they are used: 0x1402D9070, 0x1402D9370, 0x1401E3480, 0x1401E56E0. */
 struct Range
 {
     float m_Least;
     float m_Most;
 
-    float Draw(void) const noexcept { return DrawBetween(m_Least, m_Most); }
+    float Draw(void) const noexcept { return GameRandom::GetFloat(m_Least, m_Most); }
 };
 
-static constexpr Range kPauseSeconds = { 1.0f, 2.0f };
+static constexpr Range kWaitSeconds = { 1.0f, 2.0f };
 static constexpr Range kApproachSeconds = { 5.0f, 8.0f };
 static constexpr Range kApproachReach = { 1.0f, 1.2f }; // parts of the reach of its blows
-static constexpr Range kReachAfterBlow = { 0.8f, 1.2f };
+static constexpr Range kReachOfBlow = { 0.8f, 1.2f };
 static constexpr Range kAimSeconds = { 0.4f, 0.6f }; // so long a blow still turns to the target
+
+static constexpr float kTenDegrees = 0.174533f;    // 0x140AF7DB4
+static constexpr float kTwentyDegrees = 0.349066f; // 0x140B57458
+
+/** @brief How likely it is to run and not to walk, in percent. */
+static float GetEagerness(const CActorVehicle& Who) noexcept
+{
+    return std::max(Who.GetHabits().m_Eagerness, 1.0f);
+}
 
 /** @brief On the ground. 0x1402B2A80 (read). */
 static float GetDistance(const CActor& From, const CActor& To) noexcept
@@ -53,130 +63,159 @@ static bool IsBlocked(const CActor& From, const CActor& To)
     return CollisionWorld::GetInstance().CheckLine(From.GetWaist(), To.GetWaist(), ToMask(CollisionGroup::Wall)).m_bHit;
 }
 
-void CStateBattle_MML::Enter(CActorVehicle& Who)
+// ---- what all of them do -----------------------------------------------------------------------------------------------------------
+
+void CStateBattle_Human::Enter(CActorVehicle& Who)
 {
     Begin(Who, Deed::Stand, 0.0f);
 }
 
-void CStateBattle_MML::Exit(CActorVehicle& Who)
+void CStateBattle_Human::Exit(CActorVehicle& Who)
 {
     Who.GetAttacker().Stop();
     Who.GetSteering().Stop();
 }
 
-void CStateBattle_MML::Begin(CActorVehicle& Who, Deed New, float Seconds)
+void CStateBattle_Human::Begin(CActorVehicle& Who, Deed New, float Seconds)
 {
     m_Deed = New;
     m_SecondsLeft = Seconds;
     m_GoalSeconds = 0.0f;
     m_bFollows = false;
 
-    if (New == Deed::Stand || New == Deed::IsTooFar || New == Deed::Pause)
+    if (New == Deed::Stand || New == Deed::IsTooFar)
     {
         Who.GetSteering().Change<CSteeringStay_Human>();
     }
 }
 
-void CStateBattle_MML::Follow(CActorVehicle& Who, const CActor& Target, bool Runs)
+void CStateBattle_Human::Follow(CActorVehicle& Who, const CActor& Target, bool Runs)
 {
     Who.GetSteering().Change<CSteeringSeek_Human>(Target.GetPosition(), Runs);
 }
 
-void CStateBattle_MML::Pause(CActorVehicle& Who, const CActor& Target)
+bool CStateBattle_Human::Aims(CActorVehicle& Who, const CActor& Target, float Angle)
 {
-    // Of three ways to spend the time retail also has going round; whether it stands or comes nearer goes by the room between them.
-    capgras::NotBuilt(0x1401E3480, "shades that go round the player between two blows");
-    Begin(Who, Deed::Pause, kPauseSeconds.Draw());
-    m_bFollows = GetDistance(Who, Target) > Who.GetNumbers().GetAttackReach();
+    static constexpr float kLongestTurn = 3.0f; // ours: the turn ends by itself before
 
-    if (m_bFollows)
+    if (GetAngleTo(Who, Target) <= Angle)
     {
-        m_SecondsLeft += 1.0f;
-        Follow(Who, Target, false);
+        return true;
     }
+
+    Begin(Who, Deed::Turn, kLongestTurn);
+    Who.GetSteering().Change<CSteeringTurn_Human>(Target.GetPosition());
+
+    return false;
 }
 
-void CStateBattle_MML::PrepareAttack(CActorVehicle& Who, const CActor& Target)
+void CStateBattle_Human::Approach(CActorVehicle& Who, const CActor& Target, float Reach)
 {
-    static constexpr float kWellAimed = 0.174533f; // 0x140AF7DB4, ten degrees
-    static constexpr int32_t kBlows = 4;
-    static constexpr int32_t kBlowsOfFirst = 3; // of a model whose number ends in 1
+    Begin(Who, Deed::Approach, kApproachSeconds.Draw());
+    m_Reach = Reach;
+    m_bRuns = GetEagerness(Who) >= GameRandom::GetFloat(0.0f, kPercent);
+    Follow(Who, Target, m_bRuns);
+}
 
-    const float Distance = GetDistance(Who, Target);
-    const CParamSetForVehicle& Numbers = Who.GetNumbers();
-
-    if (GetAngleTo(Who, Target) > kWellAimed)
-    {
-        static constexpr float kLongestTurn = 3.0f; // ours: the turn ends by itself before
-
-        Begin(Who, Deed::Turn, kLongestTurn);
-        Who.GetSteering().Change<CSteeringTurn_Human>(Target.GetPosition());
-
-        return;
-    }
-
-    if (Distance <= Numbers.GetRollDistance())
-    {
-        capgras::NotBuilt(0x1402D7240, "the attack in which the large shade rolls (CStateBattleRollingAttack_MML)");
-    }
-
-    if (Distance > Numbers.GetAttackReach())
-    {
-        Begin(Who, Deed::Approach, kApproachSeconds.Draw());
-        m_Reach = Numbers.GetAttackReach() * kApproachReach.Draw();
-        m_bRuns = std::max(Who.GetHabits().m_Eagerness, 1.0f) >= DrawBetween(0.0f, kPercent);
-        Follow(Who, Target, m_bRuns);
-
-        return;
-    }
-
-    if (IsBlocked(Who, Target))
-    {
-        Pause(Who, Target);
-
-        return;
-    }
-
-    // 0x1401E56E0 (read): it goes on turning for a moment.
-    const int32_t Blow = GetCaviaRandom() % (Who.GetVariant() == 1 ? kBlowsOfFirst : kBlows);
+void CStateBattle_Human::Strike(CActorVehicle& Who, MotionNumber Motion)
+{
     Begin(Who, Deed::Attack, 0.0f);
     m_TurnSeconds = kAimSeconds.Draw();
     Who.GetSteering().Stop();
-    Who.PlayNumber(static_cast<MotionNumber>(static_cast<int32_t>(MotionNumber::FirstAttack) + Blow),
-                   { .m_bLoops = false, .m_bAnew = true });
+    Who.PlayNumber(Motion, { .m_bLoops = false, .m_bAnew = true });
     Who.GetRunner().GoByMotion(1.0f, true);
     Who.GetAttacker().Start();
 }
 
-void CStateBattle_MML::Think(CActorVehicle& Who)
+void CStateBattle_Human::Pause(CActorVehicle& Who, const CActor& Target)
+{
+    capgras::NotBuilt(0x1401E3480, "shades that go round the player between two blows");
+    Begin(Who, Deed::Pause, DrawPause(GetEagerness(Who)));
+    SpendTime(Who, Target);
+}
+
+void CStateBattle_Human::SpendTime(CActorVehicle& Who, const CActor& Target)
+{
+    static constexpr float kMoreOnTheWay = 1.0f;
+
+    m_PartSeconds = kWaitSeconds.Draw();
+    m_GoalSeconds = 0.0f;
+    m_bFollows = GetDistance(Who, Target) > Who.GetNumbers().GetAttackReach();
+
+    if (m_bFollows)
+    {
+        m_PartSeconds += kMoreOnTheWay;
+        Follow(Who, Target, false);
+    }
+    else
+    {
+        Who.GetSteering().Change<CSteeringStay_Human>();
+    }
+}
+
+void CStateBattle_Human::GoHome(CActorVehicle& Who)
+{
+    static constexpr float kNear = 0.5f;
+    static constexpr float kAside = 5.0f; // so far from it at most, so that not all of them go to the same place
+    static constexpr Range kSeconds = { 3.0f, 5.0f };
+
+    Begin(Who, Deed::GoHome, kSeconds.Draw());
+    Who.ForgetTarget();
+
+    const CVector Direction = GameRandom::GetDirection();
+    const CVector Aside = tp::K_MATH::GetDirection({ Direction.m_X, 0.0f, Direction.m_Z }) * (GameRandom::GetShare() * kAside);
+    Who.GetSteering().Change<CSteeringSeek_Human>(Who.GetHome(m_Start) + Aside, true).m_Near = kNear;
+}
+
+bool CStateBattle_Human::HandleMessage(CActorVehicle& Who, const StateMessage& Message)
+{
+    if (Message.m_Number != StateMessage::kOutside)
+    {
+        return false;
+    }
+
+    if (m_Deed != Deed::GoHome && m_Deed != Deed::Attack)
+    {
+        GoHome(Who);
+    }
+
+    return true;
+}
+
+void CStateBattle_Human::ThinkAgain(CActorVehicle& Who)
 {
     const CActor* const pTarget = Who.FindTarget();
 
     if (pTarget == nullptr)
     {
+        capgras::NotBuilt(0x1401A5750, "shades that wander about as long as they see nobody (CStateBattlePatrol_Human)");
         Begin(Who, Deed::Stand, 0.0f);
-
-        return;
     }
-
-    const float Distance = GetDistance(Who, *pTarget);
-    const CParamSetForVehicle& Numbers = Who.GetNumbers();
-
-    if (Distance > Numbers.GetFarDistance())
+    else if (GetDistance(Who, *pTarget) > Who.GetNumbers().GetFarDistance())
     {
-        Begin(Who, Deed::IsTooFar, kPauseSeconds.Draw());
-    }
-    else if ((m_Deed == Deed::Attack && Distance > Numbers.GetAttackReach() * kReachAfterBlow.Draw()) || !Who.WantsToAttack())
-    {
-        Pause(Who, *pTarget);
+        Begin(Who, Deed::IsTooFar, kWaitSeconds.Draw());
     }
     else
     {
-        PrepareAttack(Who, *pTarget);
+        Think(Who, *pTarget);
     }
 }
 
-bool CStateBattle_MML::Go(CActorVehicle& Who, const CActor& Target, float Seconds)
+void CStateBattle_Human::Think(CActorVehicle& Who, const CActor& Target)
+{
+    const bool HasMissed = m_Deed == Deed::Attack && GetDistance(Who, Target) > Who.GetNumbers().GetAttackReach() * kReachOfBlow.Draw();
+
+    if (HasMissed || !Who.WantsToAttack())
+    {
+        Pause(Who, Target);
+    }
+    else
+    {
+        PrepareAttack(Who, Target);
+    }
+}
+
+bool CStateBattle_Human::Go(CActorVehicle& Who, const CActor& Target, float Seconds)
 {
     static constexpr float kGoalSeconds = 0.5f; // ours: retail's steering follows whoever it is after by itself
 
@@ -205,9 +244,19 @@ bool CStateBattle_MML::Go(CActorVehicle& Who, const CActor& Target, float Second
         return m_SecondsLeft <= 0.0f || Who.GetSteering().IsDone();
 
     case Deed::Approach:
-        if (GetDistance(Who, Target) <= m_Reach || m_SecondsLeft <= 0.0f)
+        if (GetDistance(Who, Target) <= m_Reach)
         {
             return true;
+        }
+
+        break;
+
+    case Deed::Pause:
+        m_PartSeconds -= Seconds;
+
+        if (m_PartSeconds <= 0.0f || (m_bFollows && GetDistance(Who, Target) <= Who.GetNumbers().GetAttackReach()))
+        {
+            SpendTime(Who, Target);
         }
 
         break;
@@ -225,8 +274,20 @@ bool CStateBattle_MML::Go(CActorVehicle& Who, const CActor& Target, float Second
     return m_SecondsLeft <= 0.0f;
 }
 
-bool CStateBattle_MML::Execute(CActorVehicle& Who, float Seconds)
+bool CStateBattle_Human::Execute(CActorVehicle& Who, float Seconds)
 {
+    if (m_Deed == Deed::GoHome)
+    {
+        m_SecondsLeft -= Seconds;
+
+        if (m_SecondsLeft <= 0.0f || Who.GetSteering().IsDone())
+        {
+            ThinkAgain(Who);
+        }
+
+        return false;
+    }
+
     const CActor* const pTarget = Who.FindTarget();
 
     // Whoever has lost sight of the player finishes the blow and then stands.
@@ -244,8 +305,161 @@ bool CStateBattle_MML::Execute(CActorVehicle& Who, float Seconds)
 
     if (m_Deed == Deed::Stand || Go(Who, *pTarget, Seconds))
     {
-        Think(Who);
+        ThinkAgain(Who);
     }
 
     return false;
+}
+
+// ---- the large shade -------------------------------------------------------------------------------------------------------------------
+
+float CStateBattle_MML::DrawPause(float Eagerness) const noexcept
+{
+    static constexpr float kSlowness = 150.0f;
+    static constexpr Range kMood = { 0.7f, 1.3f };
+    static constexpr Range kLonger = { 1.0f, 2.0f };
+
+    return kSlowness / (kMood.Draw() * Eagerness) * kLonger.Draw();
+}
+
+void CStateBattle_MML::PrepareAttack(CActorVehicle& Who, const CActor& Target)
+{
+    static constexpr int32_t kBlows = 4;
+    static constexpr int32_t kBlowsOfFirst = 3; // of a model whose number ends in 1
+
+    const float Distance = GetDistance(Who, Target);
+    const CParamSetForVehicle& Numbers = Who.GetNumbers();
+
+    if (!Aims(Who, Target, kTenDegrees))
+    {
+        return;
+    }
+
+    if (Distance <= Numbers.GetRollDistance())
+    {
+        capgras::NotBuilt(0x1402D7240, "the attack in which the large shade rolls (CStateBattleRollingAttack_MML)");
+    }
+
+    if (Distance > Numbers.GetAttackReach())
+    {
+        Approach(Who, Target, Numbers.GetAttackReach() * kApproachReach.Draw());
+    }
+    else if (IsBlocked(Who, Target))
+    {
+        Pause(Who, Target);
+    }
+    else
+    {
+        const int32_t Blow = GameRandom::Get() % (Who.GetVariant() == 1 ? kBlowsOfFirst : kBlows);
+        Strike(Who, static_cast<MotionNumber>(static_cast<int32_t>(MotionNumber::FirstAttack) + Blow));
+    }
+}
+
+// ---- the small ones --------------------------------------------------------------------------------------------------------------------
+
+/** @brief 0x1402FA840 and 0x1402F3FC0 (read). */
+static float DrawPauseOfSmall(float Eagerness) noexcept
+{
+    static constexpr float kSlowness = 100.0f;
+    static constexpr Range kMood = { 1.2f, 2.0f };
+    static constexpr Range kMore = { 0.5f, 1.5f };
+
+    return kSlowness / (kMood.Draw() * Eagerness) + kMore.Draw();
+}
+
+float CStateBattle_SMS::DrawPause(float Eagerness) const noexcept
+{
+    return DrawPauseOfSmall(Eagerness);
+}
+
+void CStateBattle_SMS::PrepareAttack(CActorVehicle& Who, const CActor& Target)
+{
+    static constexpr float kReaches[] = { 2.0f, 1.5f, 4.0f, 4.0f, 2.5f, 1.0f }; // metres, of its six blows
+    static constexpr float kReachOfSpecial = 4.5f;
+    static constexpr int32_t kNone = -1;
+
+    const float Distance = GetDistance(Who, Target);
+
+    if (Distance <= kReachOfSpecial)
+    {
+        capgras::NotBuilt(0x1402F93A0, "the special attack of the small shade (CStateBattleAttackSpecial_SMS)");
+    }
+
+    if (!Aims(Who, Target, kTwentyDegrees))
+    {
+        return;
+    }
+
+    // Among those that reach far enough the dice decide.
+    int32_t Best = kNone;
+    float BestDice = 0.0f;
+
+    for (int32_t Blow = 0; Blow < static_cast<int32_t>(std::size(kReaches)); ++Blow)
+    {
+        if (kReaches[Blow] * kReachOfBlow.Draw() < Distance)
+        {
+            continue;
+        }
+
+        const float Dice = GameRandom::GetShare();
+
+        if (Best == kNone || Dice > BestDice)
+        {
+            Best = Blow;
+            BestDice = Dice;
+        }
+    }
+
+    if (Best == kNone)
+    {
+        Approach(Who, Target, Who.GetNumbers().GetAttackReach() * kReachOfBlow.Draw());
+    }
+    else if (IsBlocked(Who, Target))
+    {
+        Pause(Who, Target);
+    }
+    else
+    {
+        Strike(Who, static_cast<MotionNumber>(static_cast<int32_t>(MotionNumber::FirstAttack) + Best));
+    }
+}
+
+float CStateBattle_Thrower::DrawPause(float Eagerness) const noexcept
+{
+    return DrawPauseOfSmall(Eagerness);
+}
+
+void CStateBattle_Thrower::Think(CActorVehicle& Who, const CActor& Target)
+{
+    const CParamSetForVehicle& Numbers = Who.GetNumbers();
+    const float Distance = GetDistance(Who, Target);
+
+    if (Distance <= Numbers.GetAttackReach() && Who.WantsToAttack())
+    {
+        PrepareAttack(Who, Target);
+
+        return;
+    }
+
+    if (Distance <= Numbers.GetDashDistance())
+    {
+        capgras::NotBuilt(0x1402F2560, "what the small shades throw (CStateBattleShoot_SMA, CStateBattleShot_SMM)");
+    }
+
+    if (Distance > Numbers.GetRollDistance() && GetEagerness(Who) >= GameRandom::GetFloat(0.0f, kPercent))
+    {
+        Approach(Who, Target, GameRandom::GetFloat(Numbers.GetRollDistance(), Numbers.GetDashDistance()));
+    }
+    else
+    {
+        Pause(Who, Target);
+    }
+}
+
+void CStateBattle_Thrower::PrepareAttack(CActorVehicle& Who, const CActor& Target)
+{
+    if (Aims(Who, Target, kTwentyDegrees))
+    {
+        Strike(Who, MotionNumber::BlowOfThrower);
+    }
 }

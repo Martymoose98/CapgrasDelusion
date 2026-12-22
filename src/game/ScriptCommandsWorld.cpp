@@ -91,6 +91,10 @@ static void SetPlayerFootEffectEnable(ScriptCall& Call)
     snow::GroundMaterials::GetInstance().GetSettings().m_bHidesFootEffects = Call.GetInt(0) <= 0;
 }
 
+/** @brief A table of effects that stand in for others, and whether it counts. 0x1407071B0 and 0x140707170 (read). */
+static void SetReplaceEffectXon(ScriptCall& Call) { SnowEffectMan::GetInstance().GetOtherNames().Choose(Call.GetText(0)); }
+static void SetIsReplaceEffectName(ScriptCall& Call) { SnowEffectMan::GetInstance().GetOtherNames().SetInUse(Call.GetInt(0) != 0); }
+
 /** @brief 0x1406F4B20 (read): the wind of another area, within some seconds. */
 static void SetWindArea(ScriptCall& Call)
 {
@@ -351,15 +355,15 @@ static void SetPlayerPositionToPoint(ScriptCall& Call)
 
 // ---- the picture ---------------------------------------------------------------------------------------------------------------------
 
-/** @brief The picture comes out of a colour, or goes into it. 0x1406E8F40 and 0x1406E9160 (read), which know three of them. */
+/**
+ * @brief The picture comes out of a colour, or goes into it. 0x1406E8F40 and 0x1406E9160 (read), which know three of them. The third value
+ * chooses a number for the fade, 26, 28 or 32, which retail keeps at +0x15C and never asks for: the fade is always above the gauges and
+ * the small map, and below talks and captions (GameWindows::Side).
+ */
 template <void (ScreenFade::*Change)(ScreenFade::Colour, float) noexcept>
 static void Fade(ScriptCall& Call)
 {
     const auto Colour = static_cast<ScreenFade::Colour>(Call.GetInt(1));
-    const int32_t Place = Call.GetInt(2);
-    ScreenFade::GetInstance().SetPriority(Place == 1   ? ScreenFade::kBelowWindows
-                                          : Place == 3 ? ScreenFade::kBetween
-                                                       : ScreenFade::kAboveAll);
 
     switch (Colour)
     {
@@ -432,6 +436,8 @@ static constexpr ScriptCommand kWorldCommands[] = {
     { "_SetWaterHeight", &SetWaterHeight },
     { "_SnowCreateEnvironmentEffect", &SwitchEffects<true> },
     { "_SnowRemoveEnvironmentEffect", &SwitchEffects<false> },
+    { "_SnowSetIsReplaceEffectName", &SetIsReplaceEffectName },
+    { "_SnowSetReplaceEffectXon", &SetReplaceEffectXon },
     { "_TerrainPartsInvisible", &ShowParts<false> },
     { "_TerrainPartsVisible", &ShowParts<true> },
     { "_FadeIn", &Fade<&ScreenFade::ShowPicture> },

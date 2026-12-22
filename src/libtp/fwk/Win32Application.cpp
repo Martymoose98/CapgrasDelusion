@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "capgras/Log.h"
+#include "libtp/hid/Mouse.h"
 
 namespace tp::fwk::Win32
 {
@@ -67,7 +68,8 @@ int32_t Application::Run(const LaunchParams& Params)
                 m_bRunning = false;
             }
 
-            capgras::NotBuilt(0x1407C3C40, "input: the two calls after every window message (with 0x1407C1310)");
+            hid::ApplyMouse();
+            capgras::NotBuilt(0x1407C1310, "input: the second call after every window message");
         }
 
         Sleep(0);
@@ -177,10 +179,12 @@ LRESULT CALLBACK Application::WindowProcedure(HWND hWindow, UINT Message, WPARAM
         if (LOWORD(wParam) == WA_INACTIVE)
         {
             Self->OnDeactivate();
+            hid::SetMouseWindowActive(false);
         }
         else if (!IsMinimized)
         {
             Self->OnActivate();
+            hid::SetMouseWindowActive(true);
         }
 
         return 0;

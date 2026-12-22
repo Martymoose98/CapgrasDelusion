@@ -5,6 +5,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActorMan.h"
+#include "game/AppDecalManager.h"
 #include "game/AppSceneEnvironmentManager.h"
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
@@ -12,6 +13,7 @@
 #include "game/CSnowCamera.h"
 #include "game/CameraShaker.h"
 #include "game/FlagPoints.h"
+#include "game/FootStepPrinter.h"
 #include "game/GameDifficult.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
@@ -250,11 +252,14 @@ void GameApplication::OnFinalize(void)
     WeaponMan::GetInstance().Finalize();
     FlagPoints::GetInstance().Finalize();
     CSnowCamera::GetInstance().Finalize();
+    AppDecalManager::GetInstance().Finalize();
+    snow::FootStepPrinter::GetInstance().Finalize();
     camera_shaker::GetInstance().Finalize();
     snow::GroundMaterials::GetInstance().Finalize();
     MapPaths::GetInstance().Finalize();
     CScriptMan::GetInstance().Finalize();
     ActorMan::GetInstance().DeleteAll();
+    ActorMan::GetInstance().GetMovement().Finalize();
     CScriptMan::GetInstance().Unload();
     BgManager::GetInstance().Finalize();
     AppSceneEnvironmentManager::GetInstance().Finalize();

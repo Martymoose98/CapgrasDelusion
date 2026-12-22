@@ -46,6 +46,9 @@ public:
     virtual void LastUpdate(float /*Seconds*/) {}
 
 protected:
+    /** @brief Of a state that a wish has begun: the body is its own, and in the air it counts. 0x14059BB50 and 0x1406C28C0 (read). */
+    void TakeBody(void) noexcept;
+
     ActorActionBody& m_Actor;
 };
 

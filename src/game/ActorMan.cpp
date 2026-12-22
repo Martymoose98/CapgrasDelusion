@@ -4,12 +4,17 @@
 #include <iterator>
 
 #include "capgras/Log.h"
+#include "game/ActorPlayable.h"
+#include "game/CActorAnimal.h"
 #include "game/CActorDoor.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CActorMachomanLeader.h"
 #include "game/CActorModelBase.h"
 #include "game/CActorPartner.h"
+#include "game/CActorPriest.h"
+#include "game/CActorSmallman.h"
 #include "game/CScriptMan.h"
+#include "game/PlayableManager.h"
 
 ActorMan& ActorMan::GetInstance(void)
 {
@@ -25,10 +30,18 @@ static std::unique_ptr<CActor> CreateByNumber(ActorMan::ClassNumber Number)
     switch (Number)
     {
     case ActorMan::ClassNumber::Event:
-        return std::make_unique<CActorModelBase>(kEventChannels);
+    {
+        auto Thing = std::make_unique<CActorModelBase>(kEventChannels);
+        Thing->SetKind(CActor::Kind_Event);
+
+        return Thing;
+    }
 
     case ActorMan::ClassNumber::Kaine:
         return std::make_unique<CActorKaine>();
+
+    case ActorMan::ClassNumber::Animal:
+        return std::make_unique<CActorAnimal>();
 
     case ActorMan::ClassNumber::Door:
         return std::make_unique<CActorDoor>();
@@ -38,6 +51,18 @@ static std::unique_ptr<CActor> CreateByNumber(ActorMan::ClassNumber Number)
 
     case ActorMan::ClassNumber::MachomanLeader:
         return std::make_unique<CActorMachomanLeader>();
+
+    case ActorMan::ClassNumber::SmallmanSword:
+        return std::make_unique<CActorSmallmanSword>();
+
+    case ActorMan::ClassNumber::SmallmanArcher:
+        return std::make_unique<CActorSmallmanArcher>();
+
+    case ActorMan::ClassNumber::SmallmanMagic:
+        return std::make_unique<CActorSmallmanMagic>();
+
+    case ActorMan::ClassNumber::Priest:
+        return std::make_unique<CActorPriest>();
 
     default:
         capgras::NotBuilt(0x14018E750, "the other classes of actors");
@@ -71,6 +96,7 @@ void ActorMan::Remove(CActor& Actor, bool Now)
         return;
     }
 
+    m_Movement.Forget(Actor);
     std::unique_ptr<CActor> Owned = std::move(*Found);
     m_Actors.erase(Found);
     Owned->OnRemove();
@@ -89,6 +115,7 @@ void ActorMan::DeleteRemoved(void)
 
 void ActorMan::DeleteAll(void) noexcept
 {
+    m_Movement.Clear();
     m_Actors.clear();
     m_Removed.clear();
 }
@@ -131,13 +158,13 @@ void ActorMan::Execute(float Seconds)
     }
 }
 
-/** @brief Not built: actors push each other out of the way (0x140148C50 and 0x14014B7A0). */
 void ActorMan::Update(float Seconds)
 {
-    if ((CScriptMan::GetInstance().GetPause() & (CScriptMan::Pause_Actors | CScriptMan::Pause_Fight)) != 0)
-    {
-        return;
-    }
+    const bool StandStill = (CScriptMan::GetInstance().GetPause() & (CScriptMan::Pause_Actors | CScriptMan::Pause_Fight)) != 0;
+
+    static constexpr uint32_t kMovesAlone = CActor::Kind_Player | CActor::Kind_Level | CActor::Kind_Event;
+
+    std::vector<CActor*> Together;
 
     for (const std::unique_ptr<CActor>& Actor : m_Actors)
     {
@@ -146,16 +173,49 @@ void ActorMan::Update(float Seconds)
             continue;
         }
 
-        const float Own = Seconds * Actor->GetSpeed();
-        Actor->UpdateModel(Own);
-
-        if (!Actor->IsMovedByScene())
+        // Who acts in a scene of the story is left out of every pause (0x1400E3880 with 1023, read).
+        if (auto* const pModel = Actor->IsMovedByScene() ? dynamic_cast<CActorModelBase*>(Actor.get()) : nullptr)
         {
-            Actor->CollideWithLevel(Seconds, m_Frame);
-            Actor->ApplyWay();
+            pModel->UpdateInScene(Seconds);
+            continue;
         }
 
+        if (StandStill)
+        {
+            continue;
+        }
+
+        if ((Actor->GetKind() & kMovesAlone) == 0)
+        {
+            Together.push_back(Actor.get());
+            continue;
+        }
+
+        const float Own = Seconds * Actor->GetSpeed();
+        Actor->UpdateModel(Own);
+        Actor->CollideWithLevel(Seconds, m_Frame);
+        Actor->ApplyWay();
         Actor->LastUpdate(Own);
+    }
+
+    if (StandStill)
+    {
+        return;
+    }
+
+    const CActor* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+    m_Movement.Begin(std::move(Together), pPlayer != nullptr ? pPlayer->GetPosition() : tp::K_MATH::CVector{});
+
+    for (size_t Index = 0; Index < m_Movement.GetActors().size(); ++Index)
+    {
+        // Another one may have had it removed.
+        if (CActor* const pActor = m_Movement.GetActors()[Index]; pActor != nullptr)
+        {
+            const float Own = Seconds * pActor->GetSpeed();
+            pActor->UpdateModel(Own);
+            m_Movement.Move(Index, Seconds, m_Frame);
+            pActor->LastUpdate(Own);
+        }
     }
 
     ++m_Frame;

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -9,6 +10,7 @@
 #include "game/ActionEffects.h"
 #include "game/ActionSounds.h"
 #include "game/CActorBodyBase.h"
+#include "game/FootStepPrinter.h"
 #include "game/FootSteps.h"
 #include "game/MotionWork.h"
 
@@ -51,6 +53,12 @@ public:
     void PlayActionMotion(const char* Name, float StartFrame, float BlendFrames, float BlendCurve);
     void SetNextBlends(const command::SetBlends& Table) noexcept { m_pNextBlends = &Table; }
 
+    /**
+     * @brief The next motion of an action begins with this frame and at once, whatever the action says: +0x16470 and +0x16474, which
+     * 0x1406B7320 sets (read; that they are these two is inferred).
+     */
+    void SetNextStart(float Frame) noexcept { m_NextStart = Frame; }
+
     /** @brief How far the motion takes the actor along. +0x16234, +0x16238 and +0x16248. */
     void SetRootWayRate(float Rate, bool AlongStick) noexcept;
     float GetRootWayRate(void) const noexcept { return m_RootWayRate; }
@@ -89,6 +97,9 @@ public:
     /** @brief Where a sound of its actions comes from. 0x1406C6F20 (read); one without a weapon has it at the waist (ours). */
     virtual tp::K_MATH::CVector GetSoundPlace(command::SoundSource Source) const noexcept;
 
+    /** @brief What sticks to its feet, for the prints: the left one, then the right one. */
+    FootStepPrinter::Feet& GetFeet(void) noexcept { return m_Feet; }
+
     /** @brief And when the action is at its end, too: 0x140669460 (read). */
     void UpdateEffects(void) override;
 
@@ -121,6 +132,7 @@ private:
     EffectWork m_StateEffects;                                      //
     FootStepWork m_ActionSteps;                                     // and the steps
     FootStepWork m_StateSteps;                                      //
+    FootStepPrinter::Feet m_Feet;                                   // +0x6D724
     SoundWork m_ActionSounds;                                       // and the sounds
     SoundWork m_StateSounds;                                        //
     ActorSoundSources m_SoundSources;                               // +0x6E920 of the player
@@ -128,6 +140,7 @@ private:
     size_t m_StateNumber = 0;                            // +0x14448
     const command::SetBlends* m_pNextBlends = nullptr;   // +0x3BAE0
     const command::SetBlends::Entry* m_pBlend = nullptr; // +0x3BAE8, for the next motion
+    std::optional<float> m_NextStart;                    // +0x16474
     std::array<std::vector<int32_t>, 2> m_SharedJoints;  // of the works of SetBonePhysicsRate, by Scope
     float m_RootWayRate = 0.0f;                          // +0x16234
     float m_RootTurnRate = 0.0f;                         // +0x16238

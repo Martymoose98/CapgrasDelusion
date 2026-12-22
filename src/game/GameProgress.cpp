@@ -1,6 +1,7 @@
 #include "game/GameProgress.h"
 
 #include <algorithm>
+#include <iterator>
 
 #include "capgras/Log.h"
 #include "game/CPlayerParam.h"
@@ -128,6 +129,52 @@ void GameProgress::SetMagic(int32_t Magic, bool IsLearned) noexcept
     else if (Magic >= kFirstMagic && Magic <= kLastMagic)
     {
         m_Data.m_Magic[Magic] = IsLearned ? 1 : 0;
+    }
+}
+
+int32_t GameProgress::GetMagicSlot(int32_t Slot) const noexcept
+{
+    const auto& Slots = m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineMagicSlots : m_Data.m_MagicSlots;
+
+    return IsInside(Slot, GameSaveData::kMagicSlotCount) ? Slots[Slot] : 0;
+}
+
+void GameProgress::SetMagicSlot(int32_t Slot, int32_t Magic) noexcept
+{
+    const bool IsKaine = m_Data.m_bIsKaineStory == 1;
+
+    if (IsInside(Slot, GameSaveData::kMagicSlotCount) && Magic >= 0 && Magic <= (IsKaine ? kLastKaineMagic : kLastMagic))
+    {
+        (IsKaine ? m_Data.m_KaineMagicSlots : m_Data.m_MagicSlots)[Slot] = Magic;
+    }
+}
+
+void GameProgress::SetDefaultMagicSlots(void) noexcept
+{
+    std::copy(std::begin(GameSaveData::kFirstMagicSlots), std::end(GameSaveData::kFirstMagicSlots), m_Data.m_MagicSlots);
+}
+
+void GameProgress::ClearMagicSlots(void) noexcept
+{
+    static constexpr int32_t kGuard = 1;
+    static constexpr int32_t kDodge = 2;
+
+    for (int32_t& Magic : m_Data.m_MagicSlots)
+    {
+        Magic = Magic == kGuard || Magic == kDodge ? Magic : 0;
+    }
+}
+
+void GameProgress::KeepMagicSlots(void) noexcept
+{
+    std::copy(std::begin(m_Data.m_MagicSlots), std::end(m_Data.m_MagicSlots), m_Data.m_MagicSlotsKept);
+}
+
+void GameProgress::RestoreMagicSlots(void) noexcept
+{
+    for (int32_t Slot = 0; Slot < static_cast<int32_t>(GameSaveData::kMagicSlotCount); ++Slot)
+    {
+        SetMagicSlot(Slot, m_Data.m_MagicSlotsKept[Slot]);
     }
 }
 

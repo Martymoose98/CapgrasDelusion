@@ -1,5 +1,7 @@
 #include "libtp/effect_lib/CEffectCrossParts.h"
 
+#include <algorithm>
+
 #include "libtp/effect_lib/EffectDrawList.h"
 
 namespace tp::effect_lib
@@ -32,8 +34,7 @@ void CEffectCrossParts::DrawParticles(const Vector4& EffectColor, const EffectRu
                 Shown.m_Places[1] = TransformPoint(World, Up - Side);
                 Shown.m_Places[2] = TransformPoint(World, Side - Up);
                 Shown.m_Places[3] = TransformPoint(World, Side + Up);
-                Shown.m_ColorBelow = Color;
-                Shown.m_ColorAbove = Color;
+                std::ranges::fill(Shown.m_Colors, Color);
                 Shown.m_Area = GetTexturePlace(Particle).m_Now;
                 AddQuad(Shown, Own, List);
             }

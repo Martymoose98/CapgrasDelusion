@@ -5,9 +5,10 @@ game, and the notes behind it: how its engine, renderer, start-up and file forma
 
 > *Capgras delusion: the belief that someone has been replaced by an identical double.*
 
-**Status: it reaches the main menu, and a free camera flies through its levels.** The program starts the way the game does, runs the game's own boot scene, plays the start-up
-logos and comes to the main menu, with its animation, texts, sounds, music and 3D scene. Every picture, text, mesh and sound comes out of
-your copy of the game, through the rebuilt engine.
+**Status: the beginning of the story can be played.** "New Game" leads from the main menu through the opening scene into the first map and
+its first fights, against enemies that strike back. The maps run by the game's own scripts: you walk from one to the next, talk to people,
+buy things, have your weapons made better, save and continue. The story can't be played through yet: magic, most enemies, the bosses,
+quests and most scenes are missing. Every picture, text, mesh and sound comes out of your copy of the game, through the rebuilt engine.
 
 | Works | Not yet |
 |---|---|
@@ -23,8 +24,8 @@ your copy of the game, through the rebuilt engine.
 | the home menu, with the lists of things and weapons: healing, changing the weapon; the small map and the large one; shops and the smith | the book |
 | talking to people, with voices, choices and what follows from them; information windows, captions; people who notice the player, turn to them and move their lips; towns whose people stay, wander and walk their ways | |
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, bring people, animals, groups of enemies, things and doors into them, and take life from the player who falls | what animals and enemies do by themselves, most fights, quests, most scenes of the story |
-| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand, the book that flies along; Kaine goes along, over walls and round them; the player walks, runs, dashes, turns round, jumps, falls and strikes by the game's own numbers and lists, with the game's camera behind | dodging, guarding, magic |
-| the first fights, with enemies that strike back, and the game over; Kaine, who goes with the player | all other enemies, companions who fight |
+| characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand, the book that flies along; Kaine goes along, over walls and round them; the player walks, runs, dashes, dodges, turns round, jumps, falls and strikes by the game's own numbers and lists, with the game's camera behind | guarding, magic |
+| the first fights, with large and small shades that strike back, blood and footprints on the ground, and the game over; Kaine, who goes with the player; the village's cats | all other enemies and animals, companions who fight |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.
@@ -76,6 +77,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/global_illumination.md](docs/formats/global_illumination.md) | Enlighten's systems and probe sets, lightmap UVs, albedo; how lightmaps and probes are solved |
 | [docs/gauges.md](docs/gauges.md) | the bars for life and magic: their picture, what they show and how they move |
 | [docs/formats/event_scenes.md](docs/formats/event_scenes.md) | the scenes of the story: how many, their files, the clock they run by, and the plan to show them |
+| [docs/magic.md](docs/magic.md) | the magic of the book: which there are, how bullets are made, and magic power |
 | [docs/menus.md](docs/menus.md) | the menus by number, the home menu, and the table of things that the player can have |
 | [docs/formats/messages.md](docs/formats/messages.md) | talks, radio, information windows and captions: how much there is, the files of their texts, and how each of them goes |
 | [docs/formats/audio_movies_text.md](docs/formats/audio_movies_text.md) | sound, movies and text |
@@ -105,22 +107,34 @@ The game's folder, as the programs want it, is the one with the game's `.exe` an
 
 After the build it is `build/Release/capgras.exe`. The examples leave the folder out: write the whole path, or go there first.
 
-It plays the start-up logos and comes to the main menu; any button skips a logo. `--start menu` goes straight there, and `--language`
-takes another one than your save or Windows has (jp, en, fr, de, it, es, cs, ct, kr):
+It plays the start-up logos and comes to the main menu, and "New Game" begins the story from there; any button skips a logo.
+`--start menu` goes straight to the menu, and `--language` takes another one than your save or Windows has (jp, en, fr, de, it, es, cs,
+ct, kr):
 
 ```
 capgras --game "<game folder>"
 capgras --game "<game folder>" --start menu --language jp
 ```
 
-| | Keyboard | Pad | Mouse |
+| In the menus | Keyboard | Pad | Mouse |
 |---|---|---|---|
 | choose | the arrows, W, A, S and D | D-pad, left stick | point at it |
 | decide | Enter | A | left button |
 | back | Escape | B | right button |
 
-If you have played the game on this PC, the title takes the language, the buttons, the keys and the endings from your save. The save
-file is only read, never written; `--save none` leaves it alone.
+| In the game | Keyboard | Pad | Mouse |
+|---|---|---|---|
+| walk | W, A, S and D; Alt slowly | left stick | |
+| look | the arrows | right stick | move it |
+| jump, once more in the air | space bar | A | |
+| strike, light and heavy | | X and Y | left and right button |
+| talk, open, take | F | B | |
+| the home menu: things, weapons, healing | P | Start | |
+| the large map | M | Back | |
+
+If you have played the game on this PC, the title takes the language, the buttons, the keys and the endings from your save. The game's own
+save file is only read, never written, and `--save none` leaves it alone. What you save here goes into a folder of this program's own,
+`CapgrasDelusion\save` in your local data, or into `--save-folder`.
 
 A new player's menu is on black and has no music, as in the game. `--ending a` to `--ending e` show it as a save sees it that has
 reached that ending: A, B, C and E have their music, and D and E a 3D scene behind the menu
@@ -134,34 +148,37 @@ capgras --game "<game folder>" --textures
 capgras --game "<game folder>" --texture chara/boss/tkh/tkh020/tex_tkh020
 ```
 
-And it shows a map with its lamps, its sky, its sun and their shadows, so far without whoever lives there. W, A, S, D and the
-arrows or a pad fly through it, Page Up and Page Down lift the camera, Shift is faster; 1 to 6 show the parts of the G-buffer, 8 the
-finished picture, with which it begins, 0 a lamp of ours:
+And it shows a map by itself, with its lamps, its sky, its sun and their shadows, but nobody in it. W, A, S, D and the arrows or a pad
+fly through it, Page Up and Page Down lift the camera, Shift is faster; 1 to 6 show the parts of the G-buffer, 8 the finished picture,
+with which it begins, 0 a lamp of ours:
 
 ```
 capgras --game "<game folder>" --view a_mount_field_01 --camera 60,45,120,60,-15 --stage 36 --ev 13.5
 ```
 
-With `--entrance` a map is played, from the point where the game lets the player in, 1 in most of them: W, A, S, D or the left stick
-walk, Alt slowly, the space bar or A jumps, once more in the air, and the mouse, the arrows or the right stick turn the camera.
+With `--entrance` you walk through that map, from the point where the game lets the player in, 1 in most of them: W, A, S, D or the left
+stick walk, Alt slowly, the space bar or A jumps, once more in the air, and the mouse, the arrows or the right stick turn the camera.
 `--auto-dash` is the game's option that makes a dash of a long run.
 
 ```
 capgras --game "<game folder>" --view a_center_village_01 --entrance 1
 ```
 
-With `--scripts` as well the map is brought by its own script, which then runs in it, and the game goes from map to map: through the ways
-out, or with F or B at a door. `--place` puts the player somewhere else as soon as the script is ready, here in front of the way out:
+With `--scripts` as well the map is brought by its own script, with the people and things in it, and the game goes from map to map:
+through the ways out, or with F or B at a door. `--place` puts the player somewhere else as soon as the script is ready, here in front
+of the way out:
 
 ```
 capgras --game "<game folder>" --view a_desert_field_02 --entrance 1 --scripts
 capgras --game "<game folder>" --view a_center_village_01 --entrance 1 --scripts --place -2,,-110
 ```
 
-Or a character with its motions; the space bar goes on to the next one. With `--view` it stands in the map, at `--place`:
+Or a character with its motions, all of it in the picture; the space bar goes on to the next motion. With `--view` it stands in the map,
+at `--place`:
 
 ```
 capgras --game "<game folder>" --model snow/chara/nier010
+capgras --game "<game folder>" --model snow/chara/cat010
 ```
 
 `--effect` starts one of the game's effects at `--place`, by its number or its name, and again whenever it is over:
@@ -258,6 +275,7 @@ unless a string in the program gives them, and `_maybe` marks one we are not sur
 - [Replicant2Blender](https://github.com/WoefulWolf/Replicant2Blender): imports meshes into Blender.
 - [NieR-Audio-Tools](https://github.com/NSACloud/NieR-Audio-Tools): audio for Replicant and Automata.
 - [NieR-Text-Tool](https://github.com/lehieugch68/NieR-Text-Tool): edits the game's text.
+- [Nier Together](https://github.com/CTRLDEVIL/nier-together): a mod that brings online co-op to Replicant and Automata.
 
 ## License
 

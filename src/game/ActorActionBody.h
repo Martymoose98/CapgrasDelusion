@@ -346,6 +346,9 @@ protected:
     /** @brief 448: what is asked of it beside moving; a new state may come of it. */
     virtual void DecideWishes(void) {}
 
+    /** @brief 451: what comes back over time. */
+    virtual void Recover(float /*Seconds*/) {}
+
     StateActionBase* GetState(void) const noexcept { return m_pState.get(); }
 
     /** @brief The next state takes the place of the one that is on. 0x140599440 (read). */

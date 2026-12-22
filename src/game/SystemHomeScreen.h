@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 
+#include "game/ButtonHelp.h"
 #include "game/InputManager.h"
 #include "game/MenuScreen.h"
 #include "game/SystemHome.h"
@@ -58,6 +59,7 @@ private:
         Pack_Picture,
         Pack_Back,
         Pack_Circle,
+        Pack_Help,
         Pack_Shaders,
         Pack_Font,
         Pack_Texts,
@@ -85,6 +87,7 @@ private:
     std::array<tp::fnd::SharedHandle<tp::res::ResourcePack>, Pack_Count> m_Packs;
     UiFont m_Font;
     CTextDataMan m_Texts;
+    ButtonHelp m_Help;
     std::unique_ptr<tp::tanda::CompositionNode> m_Back;
     std::unique_ptr<tp::tanda::CompositionNode> m_Root;
     tp::tanda::CompositionNode* m_pAll = nullptr;                          // home_menu_all, of m_Root

@@ -481,8 +481,8 @@ static CMatrix NormalizeAxes(const CMatrix& Matrix) noexcept
 /** @brief Turns the joint so that its bone points at the end of the string, and brings that back into the space of its parent. */
 void PhysicsBone::ApplyToPose(CMotionManagerBase& Manager, float MotionShare) const
 {
-    static constexpr float kNoShare = 0.0001f;      // 0x140D4F01C
-    static constexpr float kNoContact = 0.0000001f; // 0x140D4F018
+    static constexpr float kNoShare = 0.0001f; // 0x140D4F01C
+    static constexpr float kNoContact = tp::K_MATH::kEpsilon;
 
     CMatrix Aimed = m_JointMatrix;
 

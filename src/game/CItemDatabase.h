@@ -19,7 +19,7 @@ struct ItemEffect
         Defence = 8,
         MagicDefence = 9,
         Cure = 10,
-        Sow = 12,
+        Bait = 12, // for fishing: worms, small fish and a lure have it
     };
 
     Kind m_Kind;
@@ -33,8 +33,13 @@ struct ItemRecord
     enum Flag : uint32_t
     {
         Flag_Usable = 0x01,
-        Flag_Garden = 0x04,
-        Flag_Single = 0xF0, // recipes, keys, documents: there is one of each
+        Flag_Garden = 0x02,  // seeds, what makes them grow, and the harvest
+        Flag_Fishing = 0x04, // bait and fish
+        Flag_Material = 0x08,
+        Flag_Document = 0x10,
+        Flag_Key = 0x20,
+        Flag_Map = 0x40,
+        Flag_Single = 0xF0,  // documents, keys, maps and weapons: there is one of each
     };
 
     static constexpr size_t kMaxEffects = 4;

@@ -35,7 +35,8 @@ struct WidgetParam
 
     WidgetName m_Pack;
     WidgetName m_Composition;
-    uint8_t m_Unread10[4];
+    uint8_t m_Layer; // among all pictures of the user interface: GameWindows::Side
+    uint8_t m_Unread11[3];
     uint32_t m_LayerCount;
     tp::fnd::RelPtr<Layer> m_Layers;
     uint8_t m_Unread1C[0x18]; // 0 in the files of the cards

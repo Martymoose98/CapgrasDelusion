@@ -31,6 +31,9 @@ void StateActionEvent::OnStart(void)
 
 void StateActionEvent::OnEnd(void)
 {
+    static constexpr float kPassingSeconds = 0.13333334f; // 0x3E088889, so that it can step away from who is too near (inferred)
+
+    m_Player.SetPassingSeconds(kPassingSeconds);
     m_Player.SetRootWayRate(0.0f, false);
     m_Player.SetRootTurnRate(0.0f);
     m_Player.SetGroundDirection(SpeedDirection::ByFacing);

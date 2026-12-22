@@ -5,7 +5,7 @@
 
 #include "capgras/Log.h"
 #include "game/CActorVehicle.h"
-#include "game/CaviaRandom.h"
+#include "game/GameRandom.h"
 
 using tp::K_MATH::CVector;
 using Number = CActorVehicle::MotionNumber;
@@ -30,8 +30,8 @@ void CSteeringStay::Enter(CActorVehicle& Who)
     static constexpr float kSlowest = 0.8f; // 0x140D4F088
     static constexpr float kRange = 0.4f;   // 0x140AE9F4C
 
-    CActorVehicle::MotionWish Wish = { .m_Speed = kSlowest + GetCaviaShare() * kRange, .m_BlendSeconds = m_BlendSeconds };
-    Wish.m_StartShare = m_bBeginsAnywhere ? GetCaviaShare() : 0.0f;
+    CActorVehicle::MotionWish Wish = { .m_Speed = kSlowest + GameRandom::GetShare() * kRange, .m_BlendSeconds = m_BlendSeconds };
+    Wish.m_StartShare = m_bBeginsAnywhere ? GameRandom::GetShare() : 0.0f;
     Who.PlayIndex(m_Motion, Wish);
     Who.GetRunner().GoByMotion(m_GoRate, m_bAtOnce);
     Who.GetRunner().StopTurning();
@@ -122,7 +122,7 @@ void CSteeringWander_Human::Enter(CActorVehicle& Who)
 
 bool CSteeringWander_Human::Execute(CActorVehicle& Who, float Seconds)
 {
-    const auto DrawStep = [Seconds](void) { return (2.0f * GetCaviaShare() - 1.0f) * kWanderStep * Seconds * kFramesPerSecond; };
+    const auto DrawStep = [Seconds](void) { return (2.0f * GameRandom::GetShare() - 1.0f) * kWanderStep * Seconds * kFramesPerSecond; };
 
     const CVector Ahead = Who.GetMatrix().GetColumn(kForwardColumn);
     m_Offset.m_Z += DrawStep();

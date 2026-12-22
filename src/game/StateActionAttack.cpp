@@ -8,7 +8,7 @@ namespace snow
 void StateActionAttack::OnStart(void)
 {
     ActionStateController& Controller = m_Actor.GetController();
-    Controller.m_BodyUse = BodyUse::State;
+    TakeBody();
     Controller.m_AttackBefore = Controller.m_LastAttack;
     Controller.m_LastAttack = m_Key;
 
@@ -16,12 +16,6 @@ void StateActionAttack::OnStart(void)
     {
         m_Actor.SetWeaponInHand(true);
         Controller.StopDash();
-    }
-
-    // 0x1406C28C0 (read), for every state that a wish has begun.
-    if (m_Actor.GetAirTime() > 0.0f)
-    {
-        ++Controller.m_AirCounts[static_cast<size_t>(m_Asked)];
     }
 
     StateActionSequential::OnStart();

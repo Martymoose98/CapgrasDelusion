@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
-#include <iterator>
+#include <vector>
 
 #include "capgras/Log.h"
 #include "game/BattleGauges.h"
@@ -19,6 +19,7 @@
 #include "game/RadioWindow.h"
 #include "game/ShopRegister.h"
 #include "game/SystemSettings.h"
+#include "game/UIManager.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxRenderSystem.h"
 #include "libtp/tanda/ResFontSdf.h"
@@ -69,7 +70,10 @@ void GameWindows::TakeFiles(void)
 {
     const bool HasAll = std::all_of(m_Packs.begin(), m_Packs.end(), [](const auto& Pack) { return Pack && Pack->IsReady(); });
 
-    if (!HasAll || !m_Renderer.Initialize(tp::gx::GxRenderSystem::GetInstance().GetDevice(), *m_Packs[Pack_Shaders]))
+    const auto Initialize = [this](RenderProcessDefault& Renderer)
+    { return Renderer.Initialize(tp::gx::GxRenderSystem::GetInstance().GetDevice(), *m_Packs[Pack_Shaders]); };
+
+    if (!HasAll || !std::ranges::all_of(m_Renderers, Initialize))
     {
         capgras::Log("the windows over a map cannot be drawn: a file is missing");
         m_bHasFailed = true;
@@ -152,7 +156,11 @@ void GameWindows::Finalize(void)
         QuestTable::GetInstance().Clear();
         CTalkWindow::GetInstance().Finalize();
         RadioWindow::GetInstance().Finalize();
-        m_Renderer.Finalize();
+
+        for (RenderProcessDefault& Renderer : m_Renderers)
+        {
+            Renderer.Finalize();
+        }
     }
 
     m_Packs = {};
@@ -214,40 +222,54 @@ void GameWindows::CloseAll(void)
     MiniMap::GetInstance().Clear();
 }
 
-void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTarget& Picture, uint64_t Frame)
+void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTarget& Picture, uint64_t Frame, Side Which)
 {
-    // From the lowest up; the order is inferred.
-    const SystemSettings& Settings = SystemSettings::GetInstance();
-    const auto Gauges = BattleGauges::GetInstance().GetRoots();
-    const tp::tanda::CompositionNode* const Roots[] = { EventCards::GetInstance().GetRoot(),
-                                                        Settings.ShowsPlayerGauges() ? Gauges[0] : nullptr,
-                                                        Settings.ShowsPlayerGauges() ? Gauges[1] : nullptr,
-                                                        Settings.ShowsBossGauge() ? Gauges[2] : nullptr,
-                                                        Settings.ShowsSmallMap() ? MiniMap::GetInstance().GetRoot() : nullptr,
-                                                        ScriptCaptions::GetInstance().GetBoard().GetRoot(),
-                                                        ScriptCaptions::GetInstance().GetRoot(), RadioWindow::GetInstance().GetRoot(),
-                                                        CTalkWindow::GetInstance().GetRoot(), MapInfoWindow::GetInstance().GetRoot() };
-    const auto IsShown = [](const tp::tanda::CompositionNode* pRoot) { return pRoot != nullptr; };
-
-    if (!m_bIsReady || std::none_of(std::begin(Roots), std::end(Roots), IsShown))
+    if (!m_bIsReady)
     {
         return;
     }
 
+    std::vector<const tp::tanda::CompositionNode*> Roots; // from the lowest up; inside a layer the order is inferred
+
+    if (Which == Side::BelowFade)
+    {
+        const SystemSettings& Settings = SystemSettings::GetInstance();
+        const auto Gauges = BattleGauges::GetInstance().GetRoots();
+        const bool ShowsPlayer = Settings.ShowsPlayerGauges();
+        Roots = { ShowsPlayer ? Gauges[0] : nullptr,
+                  ShowsPlayer ? Gauges[1] : nullptr,
+                  Settings.ShowsBossGauge() ? Gauges[2] : nullptr,
+                  Settings.ShowsSmallMap() ? MiniMap::GetInstance().GetRoot() : nullptr,
+                  RadioWindow::GetInstance().GetRoot(),
+                  EventCards::GetInstance().GetRoot() };
+    }
+    else
+    {
+        // A shop shows the information window itself, for it is drawn over all of these.
+        const bool HasShop = UIManager::GetInstance().IsOpen(UIManager::Menu::Shop);
+        Roots = { ScriptCaptions::GetInstance().GetBoard().GetRoot(), ScriptCaptions::GetInstance().GetRoot(),
+                  CTalkWindow::GetInstance().GetRoot(), HasShop ? nullptr : MapInfoWindow::GetInstance().GetRoot() };
+    }
+
+    std::erase(Roots, nullptr);
+
+    if (Roots.empty())
+    {
+        return;
+    }
+
+    tp::fwk::tanda::RenderProcessDefault& Renderer = m_Renderers[static_cast<size_t>(Which)];
     Commands.BeginEvent(L"GameWindows");
-    m_Renderer.BeginFrame(Frame);
+    Renderer.BeginFrame(Frame);
 
     for (const tp::tanda::CompositionNode* const pRoot : Roots)
     {
-        if (pRoot != nullptr)
-        {
-            m_Renderer.Add(*pRoot);
-        }
+        Renderer.Add(*pRoot);
     }
 
-    m_Renderer.RecordUploads(Commands);
+    Renderer.RecordUploads(Commands);
     Picture.Begin(Commands);
-    m_Renderer.Record(Commands, kCanvas);
+    Renderer.Record(Commands, kCanvas);
     Commands.EndRenderPass();
     Commands.EndEvent();
 }

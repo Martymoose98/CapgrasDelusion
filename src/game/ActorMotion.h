@@ -31,6 +31,12 @@ public:
      */
     bool AddMotions(const tp::res::ResourcePack& Pack);
 
+    /**
+     * @brief Only the first PACKs' motions stay; who plays one of the others stops. True if the lowest channel did. Ours, for the end of a
+     * scene of the story.
+     */
+    bool KeepFirstMotions(int32_t Packages) noexcept;
+
     bool IsCreated(void) const noexcept { return m_Manager || m_OldManager; }
 
     /** @brief Whether libtp's manager moves it. 0x1403D09B0 (read). */
@@ -43,6 +49,10 @@ public:
      * what stands behind the model, from the first "_" on. 0x1403F8D70 (read).
      */
     int32_t Find(std::string_view Name) const;
+
+    /** @brief Where the last sample of a motion has the model. 0x140154E50 with -1 for the frame (read). */
+    tp::K_MATH::CMatrix GetEndMatrix(int32_t Motion) const noexcept;
+
     const tp::mot::MotionChannel* GetChannel(int32_t Channel) const noexcept;
     tp::mot::MotionChannel* GetChannel(int32_t Channel) noexcept;
     bool Play(int32_t Channel, const tp::mot::MotionOrder& Order);

@@ -33,7 +33,7 @@ name, 86 different ones (measured), of effects in `effect_com` that mostly have 
 16,383 (0x1403573E0, read). Of the five tables one is for characters (1,189 effects, all in `effect_com`), one for the stages, two for
 events and one for the rest. The names in a PACK's own list lead to the rows of the tables, all 2,258 of them (measured), and of two PACKs
 with the same number the later one has it (inferred: what fills the table was not seen). A second function (0x140358910) can take another
-effect instead, by a table of names and a switch, which is not built. A script asks for a PACK by its name. In C++:
+effect instead, by a table of names and a switch (section 9). A script asks for a PACK by its name. In C++:
 `SnowEffectMan::LoadPack`, `Create` and `CreateByNumber`, `src/game/EffectNumbers.h`.
 
 Numbers in the tables are what the older code and the scripts use (0x1403573E0). The level's records do not use them.
@@ -180,7 +180,9 @@ An emitter has a clock of its own, a place and rotation that may change, and a l
 
 **Turbulence** (0x1408D48E0, 0x140908AF0, read): a simplex noise in four dimensions, the place and the time, is asked three times, a little later each
 time, for x, y and z. `+33C * time` moves through it, and `+340 * 0.0025` is its scale. The answer times `100 * strength` (+344, over its life by the particle's +1B4) is added to a speed that keeps the
-part +348 of itself from frame to frame. +350, +360, +364 and +368 add a whirl round a point. This is not multiplied by the length of a frame.
+part +348 of itself from frame to frame. This is not multiplied by the length of a frame. With a +364 other than 0 a point pulls as well
+(0x1408CD5E0, read): it stands by +350 from the emitter, does nothing within +360, and pulls the harder the farther a particle is, up to
+`100 * +368` from +364 on. A +368 below 0 pushes away, and only within +364. 20 effects have it (measured).
 
 ## 5. The particle
 
@@ -196,7 +198,7 @@ part +348 of itself from frame to frame. +350, +360, +364 and +368 add a whirl r
 +5C, +60     length of a cycle, ± in frames (shaders 9 and 12)    +64 float  their strength
 +68, +6C     mirrored across, down: 1 at random, else always      +70 i32  no steps, only the random one
 +74 i32      1: mirrored at its edges, else repeated              +78 i32  after so many rounds it stays at the last picture
-+7C i32      every frame new ones along the way of the effect: +80 how many, +84 how long
++7C i32      every frame new ones along the way of the effect: +80 how many, +84 how much of its last 34 places, 1 for nearly all
 +88 i32      shader, below                             +8C i32  sign of the middle given to the shader
 +90, +94     how far the corners of a lit one look away from its middle, up and down, to the sides, in radians
 +98, +9C     seconds of fading in, fading out, if there is no curve
@@ -204,6 +206,7 @@ part +348 of itself from frame to frame. +350, +360, +364 and +368 add a whirl r
 +D8 i32[4]   effects it starts                         +E8, +F8, +108  after so long, then every so long, ±; +118 they go with it
 +130 float[3] the point it turns about                 +140 i32  one curve for all sizes      +144 i32  a new round begins from the first place
 +148 float[3] size of a mesh                           +154 to +160  ± for all, x, y, z
++164 i32     the motion that a mesh with a skeleton plays
 +174 float   a mesh with less opacity is not seen
              a stripe: section 8
 +178 float   how many points it has                    +B8 i32  frames between two of them, less 1
@@ -297,12 +300,25 @@ into the bend and keep their lengths). It has a width across the way and across 
 particle. In kind 5 the texture goes once along the stripe; kind 2 has it in three parts one above the other: the head, a middle for all
 quads but two, and the end.
 
+**A stripe between two points** (0x1407FE500, 0x140830420, 0x14080BE20, read) is kind 4: the trails of enemies' blades, and bands that hold
+two actors together. Nothing about its particle moves it. The game gives the two ends anew in every frame, and the stripe keeps
+twice as many as +178 says, 4 to 256; the texture goes along it once. Its two edges can have colours of their own. Three functions of the
+game give such points (0x14015B120, 0x140327FA0, 0x1406AA100). 11 effects are of this kind (measured). In C++: `CEffect::SetTracePoints`.
+
+**Along the way** (in 0x1408193A0, read) three effects bear all their particles anew for every picture, +80 of them, on a smooth curve through
+the places that the effect had in its last frames, the older the farther back.
+
 **A cross** (0x140802890, read) is two sprites that share their upright and stand in space.
 
 **A mesh** gets its place, and three constants of its materials (0x1408DDCE0, read): `gColorScale` the colour, `gAlphaThreshold` what is
 missing in opacity, `gOffsetTime` the time of its birth. The curve of its opacity counts twice, once more than for a sprite. 444 of the
 1,995 emitters of meshes name none (measured); those bear nothing (0x1407FCAD0, read). If a mesh that faces the camera has not moved in a
 frame, drawing gives its emitter a frame of no time (0x1408033A0, read), which bears the first one a frame early.
+
+Ten of the PACKs that they name hold no mesh but need two others (measured): a mesh with a skeleton, and motions for it. The sand on the
+wells of the desert is one, six belong to the fight with Kainé. Such a mesh plays the motion with the number +164 over and over, from
+its birth on and at the speed of the effect; the bones move in its own space (0x1408DE0E0, 0x1408DDEF0, read). Retail would let loose
+bones swing as well, but none of the ten has any (measured).
 
 **A lamp** (0x1408CEA70, 0x140837910, read) stands at the middle of its emitter and goes among the point lights of the level, at most 624 of
 them. There are 1,046 in all files, each with three switches (measured): +0x2C4 makes it a lamp like those of the level, which four are. The
@@ -357,7 +373,32 @@ the grid of `PassShadowVolumeTexture`. Everything else is a light of the stage's
 sides ([stage_environment.md](stage_environment.md)), and without it the sun's colour with the strength of the sky's reflections
 (0x1403F70E0, 0x1403F63B0). Three effects of all files bring a light of their own (+C4, +CC), which is not built.
 
-## 9. Not settled
+## 9. Blood on the ground
+
+Some of it is no effect but a **decal**: a box, along whose y axis a picture is painted on whatever lies in it. AppDecalManager
+(0x14006C360, 0x14006CDB0, 0x14006DD20, read) makes them out of the PACK `effect/decal/dcl_all`; the names of the fields are ours.
+
+- `decal_generate_param.bxon` has 16 kinds of 140 bytes: +00 and +04 how many frames one stays and fades; +08, +24, +28 half of its
+  height, width and length in metres; +0C and +18 its angles and by how much chance changes them; +30 to +3C where it ends on slopes,
+  and above and below its middle; +40 to +54 how it dissolves and grows when it comes and goes; +58 the pictures, +5A one of four lists;
+  +5C to +88 colours, opacity, how thickly it covers, and whether it is wound round its axis.
+- `decal_system_param.bxon` has the lists and the pictures. A list holds 32 or 8 decals, and the oldest gives way. The pictures are
+  colour, normals, occlusion with roughness and metal, and for some a light of their own.
+
+Kinds 0, 6, 7, 10, 11 and 13 are blood, the first of them yellow, 9 is a round shadow, 15 a film on the ground (seen). The numbers of
+kinds that an actor uses are in `actor_decal_setting.bxon`.
+
+**Feet** that come down in blood leave prints ([actions.md](actions.md), section 4): in that of effect 379 (0x14063F3D0) and of three
+kinds of decals, 6, 7 and 12 (0x14063F1E0, read).
+
+**Other names.** A script can have effects stand in for others: `_SnowSetReplaceEffectXon` names a table of
+`param/effect/effect_another_name`, `_SnowSetIsReplaceEffectName` switches it on until the map ends (0x140357810, 0x140358910, read).
+Ending E replaces 139 effects of the player's that way, two maps one each (measured).
+
+**`tp::eft::SimpleMassiveParticleMan`** is never started: the byte that would do so is 0 at the only place that sets it (0x14008175E,
+read).
+
+## 10. Not settled
 
 - The emitter's +10.
 - What shader 5 does, which no file uses.

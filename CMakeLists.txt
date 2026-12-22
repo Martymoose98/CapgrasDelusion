@@ -72,6 +72,17 @@ target_include_directories(capgras_log PUBLIC src)
 target_compile_definitions(capgras_log PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_link_libraries(capgras_log PRIVATE capgras_options)
 
+# The machine that runs the programs of animals and bosses.
+add_library(tagscript STATIC
+    src/tagscript/Machine.cpp
+    src/tagscript/Machine.h
+    src/tagscript/Program.cpp
+    src/tagscript/Program.h
+    src/tagscript/TagScriptMachine.cpp
+    src/tagscript/TagScriptMachine.h)
+target_include_directories(tagscript PUBLIC src)
+target_link_libraries(tagscript PRIVATE capgras_options)
+
 # Stands for the parts of Geomerics' Enlighten that the game links: our own code, from the game's program and files.
 add_library(enlighten STATIC
     src/enlighten/BounceResampling.cpp
@@ -135,7 +146,11 @@ add_library(libtp STATIC
     src/libtp/effect_lib/CEffectPartsDraw.cpp
     src/libtp/effect_lib/CEffectTraceParts.cpp
     src/libtp/effect_lib/CEffectTraceParts.h
+    src/libtp/effect_lib/CEffectTwoPointTraceParts.cpp
+    src/libtp/effect_lib/CEffectTwoPointTraceParts.h
     src/libtp/effect_lib/CParticleStatus.h
+    src/libtp/effect_lib/CRingBuff.cpp
+    src/libtp/effect_lib/CRingBuff.h
     src/libtp/effect_lib/EffectCurve.cpp
     src/libtp/effect_lib/EffectCurve.h
     src/libtp/effect_lib/EffectDrawList.cpp
@@ -268,6 +283,7 @@ add_library(libtp STATIC
     src/libtp/gx/ResTexture.h
     src/libtp/gx/SceneCulling.cpp
     src/libtp/gx/SceneCulling.h
+    src/libtp/gx/SceneDecal.h
     src/libtp/gx/SceneExposure.cpp
     src/libtp/gx/SceneExposure.h
     src/libtp/gx/SceneFog.h
@@ -400,6 +416,8 @@ add_library(libtp STATIC
     src/libtp/rs/PassBombCylinder.h
     src/libtp/rs/PassDOF.cpp
     src/libtp/rs/PassDOF.h
+    src/libtp/rs/PassDecal.cpp
+    src/libtp/rs/PassDecal.h
     src/libtp/rs/PassEffectGBuffer.cpp
     src/libtp/rs/PassEffectGBuffer.h
     src/libtp/rs/PassEffectParticle.cpp
@@ -629,6 +647,8 @@ add_library(game STATIC
     src/game/ActorKinds.h
     src/game/ActorMan.cpp
     src/game/ActorMan.h
+    src/game/ActorMovement.cpp
+    src/game/ActorMovement.h
     src/game/ActorMotion.cpp
     src/game/ActorMotion.h
     src/game/ActorPhysics.cpp
@@ -639,6 +659,8 @@ add_library(game STATIC
     src/game/ActorTask.h
     src/game/ActorWhiteBook.cpp
     src/game/ActorWhiteBook.h
+    src/game/AppDecalManager.cpp
+    src/game/AppDecalManager.h
     src/game/AppSceneEnvironmentManager.cpp
     src/game/AppSceneEnvironmentManager.h
     src/game/AreaMaps.cpp
@@ -661,12 +683,25 @@ add_library(game STATIC
     src/game/BattleGauges.h
     src/game/ButtonSelectionController.cpp
     src/game/ButtonSelectionController.h
+    src/game/ButtonHelp.cpp
+    src/game/ButtonHelp.h
     src/game/ButtonSigns.cpp
     src/game/ButtonSigns.h
+    src/game/CActorAnimal.cpp
+    src/game/CActorAnimal.h
     src/game/CActorBodyBase.cpp
     src/game/CActorBodyBase.h
+    src/game/CActorHasScript.cpp
+    src/game/CActorHasScript.h
+    src/game/CActorHasScriptNatives.cpp
     src/game/CActorMachomanLeader.cpp
     src/game/CActorMachomanLeader.h
+    src/game/CActorPriest.cpp
+    src/game/CActorPriest.h
+    src/game/CActorShade.cpp
+    src/game/CActorShade.h
+    src/game/CActorSmallman.cpp
+    src/game/CActorSmallman.h
     src/game/CActorVehicle.cpp
     src/game/CActorVehicle.h
     src/game/CAttacker.cpp
@@ -761,6 +796,8 @@ add_library(game STATIC
     src/game/EffectMeshes.h
     src/game/EffectNumbers.cpp
     src/game/EffectNumbers.h
+    src/game/EffectOtherNames.cpp
+    src/game/EffectOtherNames.h
     src/game/EnemyGroups.cpp
     src/game/EnemyGroups.h
     src/game/EnemyParam.cpp
@@ -783,6 +820,8 @@ add_library(game STATIC
     src/game/FightCommands.h
     src/game/FlagPoints.cpp
     src/game/FlagPoints.h
+    src/game/FootStepPrinter.cpp
+    src/game/FootStepPrinter.h
     src/game/FootSteps.cpp
     src/game/FootSteps.h
     src/game/GameApplication.cpp
@@ -879,6 +918,8 @@ add_library(game STATIC
     src/game/PlayerInput.h
     src/game/PlayerNeckController.cpp
     src/game/PlayerNeckController.h
+    src/game/PlayerRecovery.cpp
+    src/game/PlayerRecovery.h
     src/game/PlayerSpec.h
     src/game/PlayerWishes.cpp
     src/game/QuestTable.cpp
@@ -978,6 +1019,8 @@ add_library(game STATIC
     src/game/StateActionBase.h
     src/game/StateActionDamage.cpp
     src/game/StateActionDamage.h
+    src/game/StateActionDodge.cpp
+    src/game/StateActionDodge.h
     src/game/StateActionDrawn.cpp
     src/game/StateActionDrawn.h
     src/game/StateActionEvent.cpp
@@ -1062,7 +1105,7 @@ add_library(game STATIC
     src/game/WindowRadioWidget.h
     src/game/WindowTalkWidget.cpp
     src/game/WindowTalkWidget.h)
-target_link_libraries(game PUBLIC cgl libtp wwise d3dcompiler PRIVATE capgras_options lua)
+target_link_libraries(game PUBLIC cgl libtp tagscript wwise d3dcompiler PRIVATE capgras_options lua)
 
 add_executable(capgras_files
     programs/capgras_files/Game.cpp

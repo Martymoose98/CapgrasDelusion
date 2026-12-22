@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "libtp/effect_lib/CEffectPartsBase.h"
+#include "libtp/effect_lib/CRingBuff.h"
 #include "libtp/effect_lib/EffectDrawList.h"
 
 namespace tp::effect_lib
@@ -41,6 +42,12 @@ public:
 
     /** @brief The size of the whole. 0x1408CFA20 (read). */
     void SetScale(const Vector4& Scale) noexcept { m_Scale = Scale; }
+
+    /** @brief The next cut of its stripes between two points, once a frame. 0x1408CFB20 (read). */
+    void SetTracePoints(const TracePoints& Points);
+
+    /** @brief What the colours at the two edges of those stripes are multiplied by. 0x1408CFBC0 (read). */
+    void SetTraceColors(const Vector4& First, const Vector4& Second);
 
     float GetSpeed(void) const noexcept { return m_Speed; }
     void SetSpeed(float Speed) noexcept { m_Speed = Speed < 0.0f ? 0.0f : Speed; }
@@ -80,6 +87,10 @@ public:
 
     const Vector4& GetScale(void) const noexcept { return m_Scale; }
     const CMatrix& GetTransform(void) const noexcept { return m_Transform; }
+
+    /** @brief Where it was. 0x1408CF2A0 (read). @param Number of its frames since then, 0 for the last one; there are 34. */
+    const Vector4& GetLastPlace(uint32_t Number) const noexcept;
+
     const eft::EffectRecord& GetRecord(void) const noexcept { return m_Record; }
     const std::array<std::unique_ptr<CEffectPartsBase>, eft::EffectRecord::kEmitterCount>& GetParts(void) const noexcept { return m_Parts; }
     CEffectHandle GetHandle(void) const noexcept { return m_Handle; }
@@ -117,6 +128,7 @@ private:
     float m_Speed = 1.0f;                 // +0x60
     float m_OwnSpeed = 1.0f;              // +0x64, drawn at the start
     CMatrix m_Transform;                  // +0x70
+    CRingBuff m_LastPlaces;               // +0xB8, one for every frame
     float m_Opacity = 1.0f;               // +0x300
     Vector4 m_Color = { 1.0f, 1.0f, 1.0f, 1.0f }; // +0x310
     Vector4 m_Scale = { 1.0f, 1.0f, 1.0f, 1.0f }; // +0x4E0

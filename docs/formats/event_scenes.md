@@ -4,8 +4,8 @@ How sure each claim is and the naming rules: [README](../../README.md#how-to-rea
 In C++, all in `src/game/`: `CEventMan.h` (a scene from its loading to its end), `EventSceneText.h` (the timeline), `EventActors.h`,
 `EventLights.h`, `EventEffects.h`, `EventCards.h` (what is in a cut), `CPathCamera.h` with `src/libtp/effect_lib/EmtPlayer.h` (the camera),
 `SkipMan.h` (skipping), `ScriptEventItem.h` and `ScriptCommandsEvents.cpp` (what scripts do with it).
-Status: the first scene of the game can be seen from beginning to end. Scenes without a text do not work yet, nor do blurs, curves and
-actors that the map has already. Section 7 is the plan, section 8 what is open.
+Status: the first three scenes of the game can be seen from beginning to end, with the actors of their map. Scenes without a text do not
+work yet, nor do blurs and curves. Section 7 is the plan, section 8 what is open.
 
 ## 1. Played by the engine, not films
 
@@ -62,7 +62,9 @@ What a line does is inferred from its name and its numbers, unless something els
 | `MOTION=model,number,motion,blend,loop,first,speed,start,root` | 4,184 | what the actor plays from the frame `first` on, beginning with the motion's own frame `start`; `ADD_MOTION` (53) adds one on top (read; section 6) |
 | `DRAW=model,number,on,frame` | 15,938 | seen or not; also `DRAW_PARTS` (973), `DRAW_EFFECT` (219), `DRAW_WHITE_BOOK` (58) |
 | `AREA=number,first,frames` | 1,722 | light and picture of the cut (section 5): from 0 on one of the scene's own areas, -n is area n of the map. A fifth value is the number of a wind (read) |
-| `EFFECT=number,index,path,first,last` | 913 | an effect that is moved by an `EVMT`; `G_EFFECT` (148) |
+| `EFFECT=number,index,path,first,last,ahead` | 565 | an effect that is moved by an `EVMT`; `G_EFFECT` (92) |
+| `EFFECT=number,index,x,y,z,first,last` | 267 | one at a point; `G_EFFECT` (56) |
+| `EFFECT=number,index,model,number,part,first,last` | 81 | one at a place of an actor, by the number that the place has in the model; with a number that it does not have, at the actor |
 | `FADE_IN`, `FADE_OUT` | 55, 98 | colour, first and last frame |
 | `SCREEN=name,first,last` | 17 | a written card |
 | `CAMERA_BLUR`, `RADIAL_BLUR`, `DIRECTION_BLUR`, `CROSS_FADE` | 50, 18, 8, 3 | picture effects |
@@ -186,7 +188,7 @@ called (`ScriptEventItem`, 0x140429440, read).
 
 The last picture of the scene stays for three frames, then the scene is let go of, and one frame later the script's function is called. A
 scene that could not be loaded is over at once: the function is called with a 0 (0x140429440, read). Whoever is played is hidden while a scene
-runs (0x14039C2E0, read).
+runs, but for cuts that show them (0x14039C2E0, read).
 
 No other camera is taken as long as the scene's own has not come to its end (0x140343330, read). So after a scene that was skipped it stays,
 until the script's function takes another one.
@@ -201,6 +203,34 @@ model and its number, and is hidden where a cut does not have it. It stands at
 takes the start out of the motion's header, 2 the place where an actor of the map stood before, 3 goes along with the motion, 4 is 1 and 3.
 With `ADD_MOTION` the first motion moves nothing below the bone `Head` (0x14039C2E0, read), and the second one is a difference that is put on
 top: the face.
+
+An effect stands at its line's place * EVMT, point or part of the actor (0x140397930, read). The three forms of the line are from retail's
+own parser (measured).
+
+**Actors of the map.** Whoever stands there already takes part themselves, so that nobody is there twice. As the scene starts, 0x140378370
+looks for each name of a cut (read):
+
+| Name | Who |
+|---|---|
+| `nier013`, `nier014`, `nier025`, `kaine015` | whoever is played, as they stand |
+| `kaine010`; `snow020`, `snow030` | Kaine, whether she goes with the player or not; Emil |
+| with a group, the last value of the line | the actor of that group of the script's with this model, counted by the line's number |
+| any other | the same among all actors of the map |
+
+Only for those whom it does not find, the scene makes actors of its own; `nier010`, `nier011`, `nier020` and `nier030` are such players'
+parts. A guest gets the scene's motions beside its own. Afterwards everybody can be seen again, and those who were in a motion of the
+scene go over to `_idle_lp`, `_idle1_lp` or `_idle`; after a scene that was skipped they stand where the last cut would have left them
+(0x140396140, read).
+
+The player waits in a state of its own, `StateActionCutScene` (0x1406CBC10), and all actors get the message 1002 when a scene begins and
+1003 when it is over (0x14039BB10, read). At the end the player goes on where the last one stood who played them, in the hand what the
+name of the last motion says (`_sws_`, `_swl_`, `_spr_`), and an idle motion goes on at its frame. For that the last cut plays the game's
+own motions instead of the scene's: `_idle_lp` for `_01_stay^lo_01` and, by the kind of the weapon, `_sws_idle_lp` for
+`_01_holdstay^lo_01` (0x140378370, read).
+
+**The weapon** goes to whoever plays the player in a cut, unless they do it themselves (0x14063D130). It hangs on the place 201 of the
+model, or 200 in the hand, as `_SetWeaponPositionInEvent` says (0x14063D700, read). `DRAW_PARTS` with the group 0 shows it or hides it,
+for these models.
 
 **Cards.** `SCREEN` names a layer of the composition in `rich_<scene>`. Which layer that is says `rich_<scene>_widget.bxon` in
 `ui/widget_param`; the names there are not always those of the layers (measured).
@@ -219,9 +249,9 @@ the ruins with written cards, without actors; the other nine have the player, th
 | 3 | `CEmtCameraPlayer`, and `CPathCamera`, which follows it | works |
 | 4 | the position of a sound in our Wwise, and `MA_` events | works |
 | 5 | the scene's areas from 64 on | works |
-| 6 | actors of a scene: made and removed by the cut, placed, shown, their motions added by name | works; actors that the map has already are not taken, nor moved by an `EVMT` |
+| 6 | actors of a scene: made and removed by the cut, placed, shown, their motions added by name | works, with those of the map but for Emil; an `EVMT` does not move them yet |
 | 7 | the lights of the cuts | works for those at a fixed place, without curves |
-| 8 | the scene's effects, by number or name and moved by an `EVMT` | works, but not on somebody's bone |
+| 8 | the scene's effects, by number or name, at a point, on an `EVMT` or on an actor | works; the lists beside the text have no actors yet |
 | 9 | captions by the scene's clock, and the written cards | works |
 | 10 | fades | works |
 

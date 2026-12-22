@@ -18,9 +18,10 @@ using tp::K_MATH::CVector;
 
 static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
 
-// "enemy_group"; the third column names the area that they do not leave, which is not built.
+// "enemy_group"
 static constexpr int32_t kGroupColumn = 0;
 static constexpr int32_t kAreaColumn = 1;
+static constexpr int32_t kMoveAreaColumn = 2; // may be empty
 static constexpr int32_t kEnemyColumn = 3;
 static constexpr int32_t kCountColumn = 4; // a text
 static constexpr int32_t kFormationColumn = 5;
@@ -99,6 +100,12 @@ std::vector<EnemyGroupRow> EnemyGroups::Find(const ScriptTable& Map, const Scrip
         const std::string_view Count = Map.GetText(Sheet, Row, kCountColumn);
         std::from_chars(Count.data(), Count.data() + Count.size(), New.m_Count);
         New.m_Angle = Map.GetFloat(Sheet, Row, kAngleColumn) * kRadiansPerDegree;
+
+        if (const ScriptArea* const pMoveArea = Map.FindArea(Map.GetText(Sheet, Row, kMoveAreaColumn)))
+        {
+            New.m_MoveArea = pMoveArea->m_Number;
+        }
+
         Rows.push_back(New);
     }
 
@@ -229,6 +236,7 @@ std::vector<EnemyPlace> EnemyGroups::Spread(const std::vector<EnemyGroupRow>& Ro
             {
                 EnemyPlace New;
                 New.m_Enemy = Row.m_Enemy;
+                New.m_MoveArea = Row.m_MoveArea;
                 New.m_Place = tp::K_MATH::MakeRotationY(Row.m_Angle);
                 New.m_Place.SetColumn(tp::K_MATH::kTranslationColumn, Places[Next++]);
                 New.m_Turn = static_cast<float>(Index + 1) / static_cast<float>(Row.m_Count);

@@ -1,9 +1,9 @@
 #include "game/FootSteps.h"
 
-#include "capgras/Log.h"
 #include "game/ActionCommands.h"
 #include "game/ActorActionBody.h"
 #include "game/CollisionWorld.h"
+#include "game/FootStepPrinter.h"
 #include "game/GroundMaterials.h"
 
 namespace snow
@@ -75,9 +75,19 @@ static void TakeStep(ActorActionBody& Actor, const FootStepReserve& Step)
         Actor.PlaySe(pSound);
     }
 
-    if (Step.m_bPrints != 0)
+    if (Step.m_bPrints == 0)
     {
-        capgras::NotBuilt(0x14063F530, "the prints that feet leave behind");
+        return;
+    }
+
+    for (size_t Foot = 0; Foot < Actor.GetFeet().size(); ++Foot)
+    {
+        if (Step.m_Foot == FootStepReserve::Foot::Both || Step.m_Foot == static_cast<FootStepReserve::Foot>(Foot))
+        {
+            const CVector Forward = Actor.GetBonePlace(Actor.FindBone(kFeet[Foot])).GetColumn(tp::K_MATH::kForwardColumn);
+            FootStepPrinter::GetInstance().TakeStep(Actor, Actor.GetFeet()[Foot], Forward, FindGround(Actor, kFeet[Foot]),
+                                                    Step.m_Prints.Get());
+        }
     }
 }
 

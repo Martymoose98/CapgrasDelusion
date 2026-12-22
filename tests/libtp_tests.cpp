@@ -36,13 +36,16 @@
 #include "game/ActorActionBody.h"
 #include "game/ActorCrowd.h"
 #include "game/ActorMan.h"
+#include "game/ActorMovement.h"
 #include "game/ActorPlayable.h"
 #include "game/BgManager.h"
 #include "game/CActor.h"
+#include "game/CActorHumanNpc.h"
 #include "game/CActorModelBase.h"
 #include "game/CCamera.h"
 #include "game/CHandleMan.h"
 #include "game/CModelMotionManager.h"
+#include "game/CStateSeekByPath.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
 #include "game/CameraShakes.h"
@@ -68,6 +71,7 @@
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/StateActionMove.h"
+#include "game/StateMessages.h"
 #include "game/TextTable.h"
 #include "game/TitleMenu.h"
 #include "libtp/effect_lib/EmtPlayer.h"
@@ -94,6 +98,7 @@
 #include "libtp/res/ResourceLoader.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/rs/LightUnits.h"
+#include "libtp/rs/PassDecal.h"
 #include "libtp/rs/SystemBuffers.h"
 #include "libtp/tanda/Node.h"
 #include "libtp/xon/Bxon.h"
@@ -4463,6 +4468,56 @@ static void TestInput(void)
     CHECK(!Input.m_bIsActive && !Input.IsCancelPressed() && !Input.m_bHasAnyButton);
 }
 
+/** @brief When the pointer belongs to the game: 0x1403D3F20 and 0x1403D3410. */
+static void TestHeldPointer(void)
+{
+    using tp::hid::KeyCode;
+
+    static constexpr int32_t kWay = 25;
+
+    InputManager Manager;
+    tp::hid::Keyboard::KeySet Keys;
+    tp::hid::MouseRawState Mouse;
+    std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads;
+
+    // Not without a mouse, and not while nothing is played.
+    Manager.Update(Keys, Mouse, Pads, true);
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(!Manager.ChooseHoldsPointer(true));
+
+    Mouse.m_bIsValid = true;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Manager.ChooseHoldsPointer(true) && !Manager.ChooseHoldsPointer(false));
+
+    // A mouse that is only moved keeps its pointer, until a key is used. As long as it is free it does not turn the camera.
+    Mouse.m_MovedX = kWay;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(!Manager.ChooseHoldsPointer(true) && Manager.GetPlayerInput().m_LookMouse.m_X == 0.0f);
+
+    Mouse.m_MovedX = 0;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(!Manager.ChooseHoldsPointer(true));
+
+    Keys.set(static_cast<size_t>(KeyCode::W));
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Manager.ChooseHoldsPointer(true));
+
+    // The pad frees it, a button of the mouse takes it again, and another window has it for itself.
+    Keys.reset();
+    Pads[0].m_bIsConnected = true;
+    Pads[0].m_Buttons = tp::hid::PAD_A;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(!Manager.ChooseHoldsPointer(true));
+
+    Pads[0].m_Buttons = 0;
+    Mouse.m_Held = tp::hid::MOUSE_LEFT;
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Manager.ChooseHoldsPointer(true));
+
+    Manager.Update(Keys, Mouse, Pads, false);
+    CHECK(!Manager.ChooseHoldsPointer(true));
+}
+
 /** @brief A font document with a wide, a narrow and an empty glyph, for a size of 10, as a PACK would hold it. */
 static std::vector<uint8_t> MakeFontDocument(void)
 {
@@ -5437,6 +5492,39 @@ static void TestMotionManagers(void)
     CHECK(IsWithin(Manager.GetMatrices()[2].m_Rows[1][0], 2.0f));
 }
 
+/** @brief A scene of the story brings motions along and takes them away again: whoever plays one of them stops, and nothing else does. */
+static void TestMotionsThatGo(void)
+{
+    using tp::mot::MotionChannel;
+
+    static constexpr int32_t kOwnMotions = 2;
+
+    const std::vector<uint8_t> SkeletonFile = MakeSkeleton();
+    const std::vector<uint8_t> Package = MakeMotionPackage({ MakeMotion(false), MakeMotion(true) });
+    const tp::mot::Cjf Skeleton{ std::span<const uint8_t>(SkeletonFile) };
+
+    tp::mot::CMotionManagerBase Manager;
+    Manager.AddChannel(3, MotionChannel::Mode::Replace);
+    Manager.SetSkeleton(&Skeleton);
+    CHECK(Manager.AddMotions(tp::res::Kpk(Package)) && Manager.AddMotions(tp::res::Kpk(Package)));
+    CHECK(Manager.GetMotions().GetPackageCount() == 2 && Manager.GetMotions().GetCount() == 2 * kOwnMotions);
+
+    // The last motion is one of the scene's, while one of its own still fades out.
+    MotionChannel& Channel = *Manager.GetChannel(0);
+    CHECK(Manager.Play(0, { .m_Motion = 0, .m_bLoops = true }) && Manager.Play(0, { .m_Motion = kOwnMotions, .m_BlendTime = 1.0f }));
+
+    Manager.KeepFirstMotions(1);
+    CHECK(Manager.GetMotions().GetCount() == kOwnMotions && !Manager.GetMotions().Get(kOwnMotions).IsValid());
+    CHECK(Channel.StopFrom(kOwnMotions) && Channel.GetCurrent() == nullptr);
+
+    CHECK(Manager.Play(0, { .m_Motion = 1 }) && !Channel.StopFrom(kOwnMotions));
+    CHECK(Channel.GetCurrent() != nullptr && Channel.GetCurrent()->GetMotion() == 1);
+
+    // As many as there are, or more, change nothing.
+    Manager.KeepFirstMotions(5);
+    CHECK(Manager.GetMotions().GetPackageCount() == 1);
+}
+
 /** @brief A step without time, as a model gets one after its actor has moved, must not end a motion that has only just begun to come in. */
 static void TestFadeWithoutTime(void)
 {
@@ -5890,6 +5978,66 @@ static void TestEffectPlace(void)
 
     CHECK(snow::GroundMaterials::ToMaterial(-1) == snow::GroundMaterial::Stone);
     CHECK(snow::GroundMaterials::ToMaterial(99) == snow::GroundMaterial::Pipe);
+}
+
+/** @brief The constants of a decal: those of its shape are what the game's own function makes of the same numbers. */
+static void TestDecalConstants(void)
+{
+    static constexpr float kExpected[2][10] = {
+        { 0.309017f, 0.0f, 3.236068f, 0.05f, 0.025f, 0.05f, 40.0f, 0.25f, 0.8f, -1.0f },
+        { 0.9238795f, 0.5555702f, 2.7151091f, 0.1f, 0.025f, 0.0625f, 26.666666f, 0.0f, 0.2f, 0.65f },
+    };
+
+    tp::gx::SceneDecal Decals[2];
+    Decals[0].m_Size = { 1.3f, 0.1f, 0.7f };
+    Decals[0].m_AngleStart = 0.8f;
+    Decals[0].m_AngleEnd = 1.0f;
+    Decals[0].m_HeightStart = 0.5f;
+    Decals[0].m_HeightEnd = 1.0f;
+    Decals[0].m_Dissolved = 0.25f;
+    Decals[1].m_Size = { 1.3f, 0.2f, 0.7f };
+    Decals[1].m_AngleStart = 0.25f;
+    Decals[1].m_AngleEnd = 0.5f;
+    Decals[1].m_HeightStart = 0.25f;
+    Decals[1].m_HeightEnd = 0.5f;
+    Decals[1].m_Thickness = 0.2f;
+    Decals[1].m_CylinderRate = 0.65f;
+
+    for (size_t Index = 0; Index < std::size(Decals); ++Index)
+    {
+        Decals[Index].m_Place = tp::K_MATH::MakeRotationZ(0.7f);
+        const tp::rs::CbDecal Shape = tp::rs::PassDecal::MakeShape(Decals[Index]);
+        const float Found[] = { Shape.m_AngleFadeOutStartCosTheta,    Shape.m_AngleFadeOutEndCosTheta,
+                                Shape.m_AngleFadeOutReciprocalCosDifference, Shape.m_BoxHeight,
+                                Shape.m_HeightFadeOutStartBoxHeight,  Shape.m_HeightFadeOutEndBoxHeight,
+                                Shape.m_HeightFadeOutReciprocalRange, Shape.m_AlphaTestThreshold,
+                                Shape.m_Thickness,                    Shape.m_CylinderProjectionAngleRate };
+
+        for (size_t Number = 0; Number < std::size(Found); ++Number)
+        {
+            CHECK(fabsf(Found[Number] - kExpected[Index][Number]) < 0.00001f * (1.0f + fabsf(kExpected[Index][Number])));
+        }
+    }
+
+    // A corner of the box goes to its place in the world, and back.
+    Decals[0].m_Place = tp::K_MATH::MakeRotationY(0.4f);
+    Decals[0].m_Place.SetColumn(tp::K_MATH::kTranslationColumn, { 5.0f, -2.0f, 9.0f });
+    const tp::rs::CbDecalMatrix Matrix = tp::rs::PassDecal::MakeMatrix(Decals[0]);
+    const float Corner[4] = { 1.0f, -1.0f, 1.0f, 1.0f };
+    float World[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+
+    for (size_t Row = 0; Row < 3; ++Row)
+    {
+        World[Row] = std::inner_product(std::begin(Corner), std::end(Corner), Matrix.m_World[Row], 0.0f);
+    }
+
+    for (size_t Row = 0; Row < 3; ++Row)
+    {
+        CHECK(fabsf(std::inner_product(std::begin(World), std::end(World), Matrix.m_InvWorld[Row], 0.0f) - Corner[Row]) < 0.0001f);
+        CHECK(Matrix.m_WorldRotOnly[Row][3] == 0.0f);
+    }
+
+    CHECK(World[1] == -2.1f);
 }
 
 static void TestCollisionWorld(void)
@@ -6821,6 +6969,155 @@ static void TestActorCrowd(void)
     CHECK(!Light.HasWay());
 }
 
+/** @brief Who walks by itself gives way to the player and to others, stops when somebody else is there, too, and pushes nobody. */
+static void TestActorMovement(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+
+    class Person final : public CActor
+    {
+    public:
+        Person(float X, float Z)
+        {
+            m_WaistOffset = { 0.0f, 1.0f, 0.0f };
+            m_Radius = 0.5f;
+            m_Matrix.SetColumn(tp::K_MATH::kTranslationColumn, { X, 0.0f, Z });
+        }
+
+        bool IsSolid(void) const noexcept override { return m_bIsSolid; }
+        bool KeepsOthersOut(void) const noexcept override { return m_bKeepsOthersOut; }
+        bool CollidesWithLevel(void) const noexcept override { return false; }
+        void OnTouch(CActor&) override { ++m_Touched; }
+        void OnBlocked(CActor&) override { ++m_Blocked; }
+
+        bool m_bIsSolid = true;
+        bool m_bKeepsOthersOut = true;
+        int32_t m_Touched = 0;
+        int32_t m_Blocked = 0;
+    };
+
+    ActorMovement Movement;
+    const auto Go = [&Movement](Person& Who, const tp::K_MATH::CVector& Way, std::vector<CActor*> All)
+    {
+        Who.SetWay(Way);
+        Movement.Begin(std::move(All), {});
+        const std::vector<CActor*>& List = Movement.GetActors();
+        Movement.Move(static_cast<size_t>(std::find(List.begin(), List.end(), &Who) - List.begin()), kSeconds, 0);
+    };
+
+    // The nearest to the player come first.
+    Person Far(0.0f, 9.0f);
+    Person Near(0.0f, 2.0f);
+    Movement.Begin({ &Far, &Near }, {});
+    CHECK(Movement.GetActors() == std::vector<CActor*>({ &Near, &Far }));
+    Movement.Forget(Near);
+    CHECK(Movement.GetActors()[0] == nullptr);
+
+    // Alone it goes where it wants to.
+    Person Walker(0.0f, 0.0f);
+    Go(Walker, { 0.0f, 0.0f, 0.1f }, { &Walker, &Far });
+    CHECK(IsWithin(Walker.GetPosition().m_Z, 0.1f) && Walker.m_Blocked == 0);
+
+    // Past somebody who stands a little to the side, no further than it wanted, and that one stays where it is.
+    Person Aside(0.3f, 1.05f);
+    Go(Walker, { 0.0f, 0.0f, 0.1f }, { &Walker, &Aside });
+    CHECK(Walker.GetPosition().m_X < 0.0f && Walker.m_Blocked == 1 && Walker.m_Touched == 0);
+    CHECK(tp::K_MATH::GetLength(Walker.GetLastWay()) <= 0.1001f && Aside.GetPosition().m_X == 0.3f && !Aside.HasWay());
+    CHECK(tp::K_MATH::GetLength(Walker.GetPosition() - Aside.GetPosition()) >= 1.0f);
+
+    // Between two it stops. Of whom goes away nobody takes notice.
+    Person Middle(0.0f, 0.0f);
+    Person Left(-0.45f, 0.95f);
+    Person Right(0.45f, 0.95f);
+    Go(Middle, { 0.0f, 0.0f, 0.1f }, { &Middle, &Left, &Right });
+    CHECK(Middle.GetPosition().m_Z == 0.0f && Middle.m_Blocked == 2 && Middle.m_Touched == 1);
+    Go(Middle, { 0.0f, 0.0f, -0.1f }, { &Middle, &Left, &Right });
+    CHECK(IsWithin(Middle.GetPosition().m_Z, -0.1f));
+
+    // One that keeps nobody out goes through all, but hears of the first.
+    Middle.m_bKeepsOthersOut = false;
+    Middle.m_Touched = 0;
+    Go(Middle, { 0.0f, 0.0f, 0.2f }, { &Middle, &Left, &Right });
+    CHECK(IsWithin(Middle.GetPosition().m_Z, 0.1f) && Middle.m_Touched == 1);
+
+    // Those that are not solid are not there. After the last way of a frame nobody moves any more.
+    Middle.m_bKeepsOthersOut = true;
+    Left.m_bIsSolid = Right.m_bIsSolid = false;
+    Go(Middle, { 0.0f, 0.0f, 0.2f }, { &Middle, &Left, &Right });
+    CHECK(IsWithin(Middle.GetPosition().m_Z, 0.3f));
+
+    ActorStageMoveParam Row = {};
+    Movement.TakeRow(Row);
+    Go(Middle, { 0.0f, 0.0f, 0.2f }, { &Middle });
+    CHECK(IsWithin(Middle.GetPosition().m_Z, 0.3f) && !Middle.HasWay());
+
+    // People are in the way unless they are told not to be, and heavier than the player.
+    CActorHumanNpc Villager;
+    CHECK(Villager.IsSolid() && Villager.KeepsOthersOut() && Villager.GetWeight() == 200.0f);
+    Villager.HandleScriptMessage(208, 0);
+    CHECK(!Villager.IsSolid() && !Villager.KeepsOthersOut());
+}
+
+/** @brief Whoever walks a path stops for the player and goes through anybody else for three seconds, but only if they are in front. */
+static void TestWalkersInWay(void)
+{
+    static constexpr float kSeconds = 0.5f;
+    static constexpr uint32_t kPointCount = 2;
+    static constexpr int32_t kThroughSteps = 6; // three seconds
+
+    std::vector<uint8_t> File(2 * sizeof(uint32_t) + kPointCount * sizeof(uint32_t));
+    memcpy(File.data(), "CPFd", 4);
+    memcpy(File.data() + sizeof(uint32_t), &kPointCount, sizeof(kPointCount));
+    AppendPathPoint(File, 0, { 0.0f, 0.0f, 0.0f }, 1, { 1 });
+    AppendPathPoint(File, 1, { 0.0f, 0.0f, 30.0f }, 0, { 0 });
+    const PathGraph Net = PathGraph::Read(File);
+
+    CActorHumanNpc Walker;
+    CActorHumanNpc Ahead;
+    CActorHumanNpc Behind;
+    Ahead.SetPosition({ 0.0f, 0.0f, 1.0f });
+    Behind.SetPosition({ 0.0f, 0.0f, -1.0f });
+
+    const auto Touch = [&Walker](CStateSeekByPath_Human& Way, const CActor& Other)
+    { return Way.HandleMessage(Walker, { Other.GetHandle(), Walker.GetHandle(), StateMessage::kTouched, 0.0f, nullptr }); };
+
+    // Without a way yet they only stop.
+    CStateSeekByPath_Human Way(Net, 1, false);
+    CHECK(Touch(Way, Ahead) && Walker.IsSolid());
+
+    // The first steps may stand a while; then there is a way.
+    CollisionWorld::GetInstance().RemoveAll();
+    Way.Enter(Walker);
+
+    for (int32_t Step = 0; Step < 20; ++Step)
+    {
+        Walker.GetSteering().LastUpdate(kSeconds);
+        Walker.GetSteering().Execute(kSeconds);
+        Way.Execute(Walker, kSeconds);
+    }
+
+    CHECK(!Touch(Way, Behind) && Walker.IsSolid());
+    CHECK(Touch(Way, Ahead) && !Walker.IsSolid() && !Walker.KeepsOthersOut());
+
+    for (int32_t Step = 0; Step < kThroughSteps; ++Step)
+    {
+        CHECK(!Walker.IsSolid());
+        Way.Execute(Walker, kSeconds);
+    }
+
+    CHECK(Walker.IsSolid() && Walker.KeepsOthersOut());
+
+    // The player is not gone through.
+    Ahead.SetKind(CActor::Kind_Player);
+    CHECK(Touch(Way, Ahead) && Walker.IsSolid());
+
+    // Whoever stops walking is in the way again.
+    Ahead.SetKind(CActor::Kind_Person);
+    CHECK(Touch(Way, Ahead) && !Walker.IsSolid());
+    Way.Exit(Walker);
+    CHECK(Walker.IsSolid());
+}
+
 /** @brief What scripts make the player do: walk to a place, look round, play an action; then the hands count again. */
 static void TestScriptMode(void)
 {
@@ -7188,6 +7485,7 @@ int main(void)
     TestGameOver();
     TestFlagPoints();
     TestInput();
+    TestHeldPointer();
     TestFont();
     TestZstdVersion();
     TestKpk();
@@ -7195,11 +7493,13 @@ int main(void)
     TestEnvironmentAreas();
     TestMotionFiles();
     TestMotionManagers();
+    TestMotionsThatGo();
     TestFadeWithoutTime();
     TestSunDirection();
     TestCollisionFile();
     TestCollisionWorld();
     TestEffectPlace();
+    TestDecalConstants();
     TestCollisionGrid();
     TestCollisionVolumes();
     TestAbandonedPack();
@@ -7219,6 +7519,8 @@ int main(void)
     TestStickHistory();
     TestPlayerDashes();
     TestActorCrowd();
+    TestActorMovement();
+    TestWalkersInWay();
     TestScriptMode();
     TestActionPushes();
     TestCameraShakes();

@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 
+#include "game/ButtonHelp.h"
 #include "game/InputManager.h"
 #include "game/MenuScreen.h"
 #include "game/SystemShort.h"
@@ -59,6 +60,7 @@ private:
         Pack_Circle,
         Pack_Check,
         Pack_Arrow,
+        Pack_Help,
         Pack_Shaders,
         Pack_Font,
         Pack_Texts,
@@ -88,6 +90,7 @@ private:
     std::array<tp::fnd::SharedHandle<tp::res::ResourcePack>, Pack_Count> m_Packs;
     UiFont m_Font;
     CTextDataMan m_Texts;
+    ButtonHelp m_Help;
     std::unique_ptr<tp::tanda::CompositionNode> m_Root;
     std::array<tp::tanda::CompositionNode*, kRows> m_Buttons = {}; // menu_btn_01 to 10
     std::array<tp::tanda::CompositionNode*, kRows> m_Circles = {}; // round the row of the cursor

@@ -181,6 +181,33 @@ static void LearnMagic(ScriptCall& Call)
     }
 }
 
+/** @brief 0x1406ED400 (read). */
+static void IsLearnMagic(ScriptCall& Call)
+{
+    Call.Answer(Call.GetInt(0) > 0 && GameProgress::GetInstance().HasMagic(Call.GetInt(0)) ? 1 : 0);
+}
+
+/** @brief 0x1406FDF50 (read): whatever lies on a button is learned, too. */
+static void SetMagicSlot(ScriptCall& Call)
+{
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.SetMagicSlot(Call.GetInt(0), Call.GetInt(1));
+    Progress.SetMagic(Call.GetInt(1), true);
+}
+
+/** @brief 0x1406EB250 (read). */
+static void GetMagicSlot(ScriptCall& Call)
+{
+    Call.Answer(GameProgress::GetInstance().GetMagicSlot(Call.GetInt(0)));
+}
+
+/** @brief 0x1406F8990, 0x1406FDF40, 0x1406E4480 and 0x1406F34E0 (read): one call each. */
+template <void (GameProgress::*Function)(void) noexcept>
+static void ChangeMagicSlots(ScriptCall&)
+{
+    (GameProgress::GetInstance().*Function)();
+}
+
 /** @brief 0x1406FC0D0 (read): the book that speaks. */
 static void SetHaveWhiteBook(ScriptCall& Call)
 {
@@ -301,6 +328,13 @@ static constexpr ScriptCommand kProgressCommands[] = {
     { "_GetQSTDestinationX", &GetQuestPlace<0> },
     { "_GetQSTDestinationZ", &GetQuestPlace<1> },
     { "_LearnMagic", &LearnMagic },
+    { "_SetMagicSlot", &SetMagicSlot },
+    { "_GetMagicSlot", &GetMagicSlot },
+    { "_IsLearnMagic", &IsLearnMagic },
+    { "_SetDefaultMagicSetting", &ChangeMagicSlots<&GameProgress::SetDefaultMagicSlots> },
+    { "_SetMagicSettingNothing", &ChangeMagicSlots<&GameProgress::ClearMagicSlots> },
+    { "_BackupMagicSetting", &ChangeMagicSlots<&GameProgress::KeepMagicSlots> },
+    { "_RestoreMagicSetting", &ChangeMagicSlots<&GameProgress::RestoreMagicSlots> },
     { "_SetHaveWhiteBook", &SetHaveWhiteBook },
     { "_SetItemNum", &SetItemCount },
     { "_SetPlayerModel", &SetPlayerModel },

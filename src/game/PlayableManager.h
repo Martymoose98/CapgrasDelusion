@@ -117,11 +117,25 @@ public:
 
     void Draw(void);
 
+    /**
+     * @brief Somebody carries the player's weapon who plays them in a scene of the story; null: the player does. +0x115C, 0x14063D130
+     * (read).
+     * @param GoesOver in the last cut
+     */
+    void SetWeaponCarrier(const CActorModelBase* pActor, bool GoesOver) noexcept;
+
+    /** @brief Whether the scene shows the weapon. 0x1403C1130 (read), on the weapons themselves. */
+    void SetWeaponShownByScene(bool Value) noexcept { m_bShowsWeaponInScene = Value; }
+
+    /** @brief _SetWeaponPositionInEvent: in the hand, or on the back. +0x14D89 of the weapons in retail. */
+    void SetWeaponInHandInScenes(bool Value) noexcept { m_bHasWeaponInHandInScenes = Value; }
+
     /** @brief Lets go of everything, before the PACKs themselves go. Ours. */
     void Finalize(void) noexcept;
 
 private:
     void CreateBook(void); // 0x14063BEE0 (read)
+    void PlaceWeapon(void); // 0x14063D700 (read)
 
     /** @brief The rows that belong together. */
     const PlayerSetup* FindSetup(const PlayerSeed& Seed, const PlayerSpecPackage*& pPackage, capgras::ByteRange& Bytes) const noexcept;
@@ -139,6 +153,10 @@ private:
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_BookModel;
     std::unique_ptr<ActorPlayable> m_Player; // +0x10B0
     std::unique_ptr<ActorWhiteBook> m_Book;  // +0x10B8
+    CActor::Handle m_WeaponCarrier;          // +0x115C
+    bool m_bWeaponGoesOver = false;
+    bool m_bShowsWeaponInScene = true;
+    bool m_bHasWeaponInHandInScenes = false;
 };
 
 } // namespace snow

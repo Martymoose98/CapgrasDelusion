@@ -52,7 +52,10 @@ public:
     /** @brief Whom it goes with, from the start of a map on. Part of 0x14063CD50 (read). */
     void Follow(const CActor& Owner);
 
-    /** @brief Whether it is here at all: the player has it, and is seen. 36: 0x140639000 (read), but for scenes. */
+    /**
+     * @brief Whether it is here at all: the player has it, and is seen. In a scene of the story it is not, for that brings a book of its
+     * own. 36: 0x140639000 (read). Not built: scenes that show this one, +0x15200.
+     */
     bool IsPresent(void) const noexcept;
 
     /** @brief A script decides that, whatever the player has; or no longer. WithEffect: it comes and goes with light. +0x1523C, +0x15240.

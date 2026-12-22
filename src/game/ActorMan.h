@@ -4,6 +4,7 @@
 #include <memory>
 #include <vector>
 
+#include "game/ActorMovement.h"
 #include "game/CActor.h"
 
 /**
@@ -19,6 +20,11 @@ public:
     {
         Kaine = 2,      // CActorKaine; 3 to 5 are Emil and one more
         MachomanLeader = 12, // CActorMachomanLeader
+        SmallmanSword = 17,  // CActorSmallmanSword
+        SmallmanArcher = 19, // CActorSmallmanArcher
+        SmallmanMagic = 20,  // CActorSmallmanMagic
+        Priest = 26,         // CActorPriest
+        Animal = 142,        // CActorAnimal
         Door = 146,     // CActorDoor
         Event = 161,    // CActorEvent: a model that a script or an event places
         HumanNpc = 170, // CActorHumanNpc: what a person is whose model asks for nothing else (0x14014AE40)
@@ -50,11 +56,16 @@ public:
     /** @brief The actors decide what to do; one that is done with everything is removed. 0x14014B490 (read). */
     void Execute(float Seconds);
 
-    /** @brief The models follow, then the actors go their way against the level. 0x14014D890 and 0x14014DAC0 (read). */
+    /**
+     * @brief The models follow, then the actors go their way, round each other and against the level. 0x14014D890 (read). Not built: who is
+     * near is remembered for the steering of those that keep a distance (0x140148C50, +0x14BC).
+     */
     void Update(float Seconds);
 
     /** @brief The name is the marker's in CGameTask::Draw (0x14070CBD0). */
     void Draw(void);
+
+    ActorMovement& GetMovement(void) noexcept { return m_Movement; }
 
     /** @brief Those that are there, the oldest first. */
     const std::vector<std::unique_ptr<CActor>>& GetActors(void) const noexcept { return m_Actors; }
@@ -66,6 +77,7 @@ private:
     static bool TakesPart(const CActor& Actor) noexcept;
 
     std::vector<std::unique_ptr<CActor>> m_Actors;  // +0x00
+    ActorMovement m_Movement;                       // +0x66090 and its numbers
     uint32_t m_Frame = 0;                           // retail asks the game's clock: 0x144B1D358
     std::vector<std::unique_ptr<CActor>> m_Removed; // +0x66078
     uint32_t m_NextNumber = 0;                      // +0x67BA4

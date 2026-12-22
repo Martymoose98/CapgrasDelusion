@@ -235,24 +235,54 @@ static void ReadSwing(const EventSceneLine& Line, std::vector<EventModel>& Model
     }
 }
 
-/** @brief The cases 29 and 30 of 0x140378370 (read). The second word only tells lines with one number apart. */
+/**
+ * @brief The cases 29 and 30 of 0x140378370 (read). The second word only tells lines with one number apart. There are three forms: on an
+ * animation, on an actor and at a point (measured in retail's 0x140380470).
+ */
 static EventEffect ReadEffect(const EventSceneLine& Line)
 {
+    static constexpr std::string_view kPathEnding = ".emt";
+
     enum Word : size_t
     {
         Word_Number = 0,
-        Word_Path = 2,
-        Word_Start,
-        Word_End,
+        Word_Where = 2,
+
+        Word_PathStart = 3,
+        Word_PathEnd,
         Word_PathOffset,
+
+        Word_ModelNumber = 3,
+        Word_Part,
+
+        Word_Start = 5, // of the two other forms
+        Word_End,
     };
 
     EventEffect Effect;
+    const std::string Where = Line.GetText(Word_Where);
+    const bool IsOnPath = Where.find(kPathEnding) != std::string::npos;
+    const bool IsAtPoint = Where.find_first_not_of("+-.0123456789") == std::string::npos;
+
     Effect.m_Number = Line.GetInt(Word_Number);
-    Effect.m_PathFile = Line.GetText(Word_Path);
-    Effect.m_Start = Line.GetSeconds(Word_Start);
-    Effect.m_End = Line.GetSeconds(Word_End);
-    Effect.m_PathOffset = Line.GetSeconds(Word_PathOffset);
+    Effect.m_Start = Line.GetSeconds(IsOnPath ? Word_PathStart : Word_Start);
+    Effect.m_End = Line.GetSeconds(IsOnPath ? Word_PathEnd : Word_End);
+
+    if (IsOnPath)
+    {
+        Effect.m_PathFile = Where;
+        Effect.m_PathOffset = Line.GetSeconds(Word_PathOffset);
+    }
+    else if (IsAtPoint)
+    {
+        Effect.m_Point = { Line.GetFloat(Word_Where), Line.GetFloat(Word_Where + 1), Line.GetFloat(Word_Where + 2) };
+    }
+    else
+    {
+        Effect.m_Model = MakeLower(Where);
+        Effect.m_ModelNumber = Line.GetInt(Word_ModelNumber);
+        Effect.m_Part = Line.GetInt(Word_Part);
+    }
 
     return Effect;
 }

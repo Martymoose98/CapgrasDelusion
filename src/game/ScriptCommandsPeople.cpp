@@ -6,6 +6,7 @@
 
 #include "capgras/Log.h"
 #include "game/CActorDoor.h"
+#include "game/CActorHasScript.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CActorModelBase.h"
 #include "game/CompanionMan.h"
@@ -223,6 +224,10 @@ static void SetActorScriptMode(ScriptCall& Call)
         {
             pWho->SetScriptMode(IsOn);
         }
+        else if (auto* const pAnimal = dynamic_cast<CActorHasScript*>(pActor))
+        {
+            pAnimal->DoForScript({ .m_Kind = IsOn ? snow::ScriptAction::Kind::Stand : snow::ScriptAction::Kind::None });
+        }
 
         if (!IsForAll)
         {
@@ -239,6 +244,10 @@ static void Lead(ScriptCall& Call, const snow::ScriptAction& Action)
     if (auto* const pWho = dynamic_cast<CActorVehicle*>(pActor))
     {
         pWho->DoForScript(Action);
+    }
+    else if (auto* const pAnimal = dynamic_cast<CActorHasScript*>(pActor))
+    {
+        pAnimal->DoForScript(Action);
     }
     else if (pActor != nullptr && Action.m_OnDone)
     {

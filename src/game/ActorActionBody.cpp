@@ -274,6 +274,7 @@ bool ActorActionBody::ExecuteThird(float Seconds)
     m_HitStatus.Update(Seconds);
     m_GlobalState.Update(Seconds);
     DecideWishes();
+    Recover(Seconds);
     AddControlledWay(Seconds);
     AddRootWay(m_WeightedStick);
     AddPushes(Seconds);
@@ -314,6 +315,7 @@ void ActorActionBody::ChangeState(void)
     m_Controller.ResetForState();
     m_pState->OnStart();
     m_Controller.m_GoOnAfter = GoOn::AsItWas;
+    m_Controller.m_DodgedTo = ActionStateController::kNoSide;
 }
 
 CVector ActorActionBody::GetDirectionAt(float Angle) const noexcept

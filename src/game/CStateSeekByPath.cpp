@@ -5,8 +5,9 @@
 
 #include "game/CActorVehicle.h"
 #include "game/CSteeringState.h"
-#include "game/CaviaRandom.h"
 #include "game/CollisionWorld.h"
+#include "game/GameRandom.h"
+#include "game/StateMessages.h"
 
 using tp::K_MATH::CVector;
 
@@ -252,13 +253,13 @@ void CStateSeekByPath_Human::Enter(CActorVehicle& Who)
     static constexpr float kLeastPause = 1.0f;
     static constexpr float kPauseRange = 3.0f;
 
-    if (GetCaviaShare() <= kAtOnce)
+    if (GameRandom::GetShare() <= kAtOnce)
     {
         Begin(Who, Doing::Plans);
     }
     else
     {
-        Begin(Who, Doing::Stands, kLeastPause + GetCaviaShare() * kPauseRange);
+        Begin(Who, Doing::Stands, kLeastPause + GameRandom::GetShare() * kPauseRange);
     }
 }
 
@@ -269,6 +270,16 @@ bool CStateSeekByPath_Human::Execute(CActorVehicle& Who, float Seconds)
     const CVector Place = GetFlat(Who.GetPosition());
     const bool IsDone = Who.GetSteering().IsDone();
     m_Frames = Seconds * kFramesPerSecond;
+
+    if (m_ThroughSeconds > 0.0f)
+    {
+        m_ThroughSeconds -= Seconds;
+
+        if (m_ThroughSeconds <= 0.0f)
+        {
+            Who.SetInWay(true);
+        }
+    }
 
     switch (m_Doing)
     {
@@ -379,3 +390,29 @@ bool CStateSeekByPath_Human::Execute(CActorVehicle& Who, float Seconds)
 }
 
 void CStateSeekByPath_Human::LastUpdate(CActorVehicle& /*Who*/) { m_Ahead.Step(m_Frames); }
+
+void CStateSeekByPath_Human::Exit(CActorVehicle& Who) { Who.SetInWay(true); }
+
+bool CStateSeekByPath_Human::HandleMessage(CActorVehicle& Who, const StateMessage& Message)
+{
+    static constexpr float kThroughSeconds = 3.0f;
+
+    const CActor* const pOther = Message.m_Number == StateMessage::kTouched ? CActor::Find(Message.m_From) : nullptr;
+
+    if (pOther == nullptr || GetQuarter(Who, pOther->GetPosition()) != Quarter::Ahead)
+    {
+        return false;
+    }
+
+    if (!m_Way.empty() && (pOther->GetKind() & CActor::Kind_Player) == 0)
+    {
+        Who.SetInWay(false);
+        m_ThroughSeconds = kThroughSeconds;
+    }
+    else
+    {
+        Begin(Who, Doing::Stands);
+    }
+
+    return true;
+}

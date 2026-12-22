@@ -10,7 +10,7 @@
 using tp::K_MATH::CMatrix;
 using tp::K_MATH::CVector;
 
-static constexpr float kNearlyNothing = 0.000001f;   // the tolerance of Wild Magic's tests, which the game's collision library is made of
+static constexpr float kZeroTolerance = 0.000001f;   // the tolerance of Wild Magic's tests, which the game's collision library is made of
 static constexpr CVector kUp = { 0.0f, 1.0f, 0.0f }; // 0x140D4F0E0
 
 /** @brief Up to two places along a line. */
@@ -81,7 +81,7 @@ static Crossings CrossSphere(const CenteredSegment& Line, const CVector& Center,
     const float Square = (Middle * Middle + Radius * Radius) - tp::K_MATH::Dot(Way, Way);
     Crossings Found;
 
-    if (Square >= kNearlyNothing)
+    if (Square >= kZeroTolerance)
     {
         const float Half = sqrtf(Square);
         Found.Add(Middle - Half);
@@ -165,7 +165,7 @@ static Crossings CrossCapsule(const CenteredSegment& Line, const CenteredSegment
     // Seen from the capsule, whose middle line is the z axis. Retail has a mistake here, which is kept: it multiplies with the matrix out
     // of the capsule's space instead of the one into it, so that a capsule that lies aslant is felt a little beside its place.
     const CVector W = tp::K_MATH::Normalize(tp::K_MATH::Negate(Middle.m_Direction));
-    const CVector Other = fabsf(Middle.m_Direction.m_X) <= kNearlyNothing ? CVector{ 1.0f, 0.0f, 0.0f } : kUp;
+    const CVector Other = fabsf(Middle.m_Direction.m_X) <= kZeroTolerance ? CVector{ 1.0f, 0.0f, 0.0f } : kUp;
     const CVector U = tp::K_MATH::Normalize(tp::K_MATH::Cross(Other, W));
     const CVector V = tp::K_MATH::Cross(W, U);
     const CVector Way = Line.m_Center - Middle.m_Center;
@@ -201,7 +201,7 @@ static Crossings CrossCapsule(const CenteredSegment& Line, const CenteredSegment
         return Found;
     }
 
-    if (Square > kNearlyNothing)
+    if (Square > kZeroTolerance)
     {
         const float Root = sqrtf(Square);
 
@@ -240,15 +240,15 @@ static Crossings CrossCapsule(const CenteredSegment& Line, const CenteredSegment
 
         const float SphereSquare = B * B - C;
 
-        if (SphereSquare < -kNearlyNothing)
+        if (SphereSquare < -kZeroTolerance)
         {
             continue;
         }
 
-        const float Root = SphereSquare > kNearlyNothing ? sqrtf(SphereSquare) : 0.0f;
+        const float Root = SphereSquare > kZeroTolerance ? sqrtf(SphereSquare) : 0.0f;
         const float Places[2] = { -B - Root, Root - B };
 
-        for (int32_t Index = 0; Index < (SphereSquare > kNearlyNothing ? 2 : 1); ++Index)
+        for (int32_t Index = 0; Index < (SphereSquare > kZeroTolerance ? 2 : 1); ++Index)
         {
             const float Height = D.m_Z * Places[Index] + P.m_Z;
 

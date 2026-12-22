@@ -92,6 +92,13 @@ int32_t ResEfd::FindEffectIndex(const char* Name) const noexcept
     return -1;
 }
 
+const char* ResEfd::GetEffectName(int32_t Index) const noexcept
+{
+    const NameRecord* const pRecord = m_Names.Get(Index);
+
+    return pRecord != nullptr && memchr(pRecord->m_Text, '\0', sizeof(pRecord->m_Text)) != nullptr ? pRecord->m_Text : nullptr;
+}
+
 const char* ResEfd::GetTextureName(int32_t Index) const noexcept
 {
     const TextureNameRecord* Record = m_Textures.Get(Index);

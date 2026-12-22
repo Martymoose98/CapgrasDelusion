@@ -304,7 +304,7 @@ const char* Options::GetUsage(void) noexcept
            "With --scripts the map's own script brings the map and runs in it, as far as its commands are built. It also brings\n"
            "the next one, through a way out or with F or B at a door. --place says where the player goes when it is ready.\n"
            "--effect starts one of the game's effects at --place, by the number or the name that it has, whenever it is over;\n"
-           "without a PACK (A_MOUNT_ROBOT) it is one of those that characters share.\n"
+           "without a PACK (A_MOUNT_ROBOT) it is one of those that characters share. decal7 is blood on the ground, 0 to 15.\n"
            "--scene plays a scene of the story in the map, from its beginning with its sound, or from a cut on without it.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the last one, or none. The game saves into a folder of this program's own\n"
@@ -321,7 +321,9 @@ const char* Options::GetUsage(void) noexcept
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
            "           [--capture-scene <seconds of a scene>,...]: a picture at each, numbered from 1, and then it ends\n"
-           "           [--call <function of the map's script>], as soon as that runs\n"
+           "           [--call <function of the map's script>[,<seconds>]], as soon as that runs, or later\n"
+           "           [--enemies <number>,...]: groups of enemies out of the map's table, at the same time, and how\n"
+           "                    far away they are, every two seconds\n"
            "           [--people]: the log says every ten seconds how the people of the map get on\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
            "                    [,slot1 to ,slot4][,lock][,hunt: goes to the nearest enemy and strikes]_...]\n"
@@ -522,7 +524,9 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     }
     else if (Name == "--call")
     {
-        m_Model.m_Call = Value;
+        const char* const pSeconds = strchr(Value, ',');
+        m_Model.m_Call = pSeconds != nullptr ? std::string(Value, pSeconds) : std::string(Value);
+        m_Model.m_SecondsToCall = pSeconds != nullptr ? strtof(pSeconds + 1, nullptr) : 0.0f;
     }
     else if (Name == "--hands")
     {
@@ -569,6 +573,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--info")
     {
         return ParseNumbers(Value, m_Info);
+    }
+    else if (Name == "--enemies")
+    {
+        return ParseNumbers(Value, m_Model.m_EnemyGroups);
     }
     else if (Name == "--flags")
     {

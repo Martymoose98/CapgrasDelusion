@@ -42,6 +42,22 @@ public:
         /** @brief Reads it; once a frame. */
         virtual void Update(void) = 0;
         virtual const MouseRawState& GetState(void) const = 0;
+
+        /**
+         * @brief What the game wants of the pointer; Apply() does it. 0x1407C4890, 0x1407C4880 and 0x1407C4860 (read). That the last one
+         * can keep it in a part of the window is not built.
+         */
+        virtual void SetPointerShown(bool Value) = 0;
+
+        /** @brief Update() then puts it back in the middle every time, and how far it was from there is how far the mouse has moved. */
+        virtual void SetHeldInMiddle(bool Value) = 0;
+        virtual void SetKeptInside(bool Value) = 0;
+
+        /** @brief The pointer is free while another window is the active one. 0x1407C45A0 and 0x1407C45B0 (read). */
+        virtual void SetWindowActive(bool Value) = 0;
+
+        /** @brief On the window's thread: showing and hiding count for each thread by itself. 0x1407C48A0 (read). */
+        virtual void Apply(void) = 0;
     };
 
     /** @brief 0x1407C39A0 (read). */
@@ -62,5 +78,12 @@ private:
 
 /** @brief The Windows mouse, read through DirectInput like retail's. 0x1407C43C0 (read). Null when DirectInput has none. */
 Mouse::RawDevice* InitializeMouse(HWND hWindow);
+
+/**
+ * @brief For the window: when it becomes the active one or no longer is, and after each of its messages. 0x1407C3850, 0x1407C3880 and
+ * 0x1407C3C40 (read).
+ */
+void SetMouseWindowActive(bool Value);
+void ApplyMouse(void);
 
 } // namespace tp::hid

@@ -4,11 +4,11 @@
 #include <optional>
 
 #include "capgras/Log.h"
-#include "game/CItemDatabase.h"
 #include "game/GameProgress.h"
 #include "game/QuestTable.h"
 #include "game/TextDataMan.h"
 #include "game/TextTable.h"
+#include "game/WeaponMan.h"
 
 static constexpr std::string_view kNameTag = "NIER";
 
@@ -85,14 +85,14 @@ private:
 /** @brief 0x1400D92E0 (read): the name, and how many in brackets if it is not one. */
 static std::string GetItemText(int32_t Number, int32_t Count)
 {
-    const ItemRecord* const pItem = CItemDatabase::GetInstance().Find(Number);
+    const std::optional<ItemRecord> Item = WeaponMan::GetInstance().FindThing(Number);
 
-    if (pItem == nullptr)
+    if (!Item)
     {
         return "<ERROR UNDEFINED ITEM ID = " + std::to_string(Number) + ">";
     }
 
-    const std::string& Name = CTextDataMan::GetInstance().Get(pItem->m_NameText);
+    const std::string& Name = CTextDataMan::GetInstance().Get(Item->m_NameText);
 
     // The Japanese has other brackets, which are not here.
     return Count == 1 ? Name : Name + " (" + std::to_string(Count) + ")";

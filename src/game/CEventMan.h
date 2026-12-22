@@ -148,7 +148,6 @@ private:
     double m_WholeTimeInCut = 0.0;    // +0x2718E8, beyond it
     uint32_t m_AreaBefore = 0;        // +0x2718F4
     uint32_t m_WindBefore = 0;        // +0x2718F8
-    bool m_bWasPlayerShown = false;   // retail keeps it for every actor that a scene uses, in the list at +0xDA40
     bool m_bIsRunning = false;        // +0x160160
     bool m_bIsSkipped = false;        // +0x160164
     bool m_bIsOff = false;
