@@ -32,6 +32,7 @@ public:
     };
 
     static constexpr int32_t kPlayer = -1; // of the numbers by which scripts ask for somebody
+    static constexpr int32_t kNone = -1;   // of both kinds of numbers, for an actor without one
 
     static ScriptActors& GetInstance(void);
 
@@ -50,11 +51,20 @@ public:
      */
     CActorModelBase* Put(Kind What, int32_t Number, int32_t Id, const tp::K_MATH::CMatrix& Place);
 
+    /**
+     * @brief A group of enemies out of the map's table. Its number is also the one by which the script speaks of all of them.
+     * 0x140425BA0 (read).
+     */
+    void PutGroup(int32_t Group);
+
     /** @brief A thing with this model. 0x1406F0DD0 with 0x140147640 (read). */
     CActorModelBase* PutThing(std::string_view Name, int32_t Id, const tp::K_MATH::CMatrix& Place);
 
     /** @brief An actor with a model that was asked for; null if it is not there. 0x14041F1F0 (read). The scripts cannot find it yet. */
     CActorModelBase* Make(std::string_view Name, ActorMan::ClassNumber Class, const tp::K_MATH::CMatrix& Place) const;
+
+    /** @brief From now on the script knows them by this number, too. 0x140148A80 (read). */
+    void Add(const CActor& Actor, int32_t Id, int32_t Unique = kNone);
 
     /** @brief A person by their number, or the player. 0x140419730 (read). Null if they are not there. */
     CActor* FindUnique(int32_t Number) const noexcept;
@@ -74,6 +84,18 @@ public:
      */
     bool PlayMotion(int32_t Number, std::string_view Motion, int32_t Count, const char* pFunction);
 
+    /**
+     * @brief How many with this number of the script's are left: 0x1406E9C30 (read) and the scripts that wait for the end of a group. Who
+     * has died does not count any more, though they may still lie there.
+     */
+    int32_t Count(int32_t Id) const noexcept;
+
+    /**
+     * @brief Somebody does not count any more, and the script does not find them. 0x14014C9F0 (read), which retail's enemies call when
+     * they have lost their last life (0x1401990B0).
+     */
+    void Forget(const CActor& Actor) noexcept;
+
     /** @brief A motion for all with this number of the script's. */
     void PlayThingMotion(int32_t Id, std::string_view Motion, bool Loops);
 
@@ -83,8 +105,6 @@ public:
     void Clear(void) noexcept;
 
 private:
-    static constexpr int32_t kNone = -1;
-
     struct Model
     {
         std::string m_Name;                                  // as the tables have it

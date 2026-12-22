@@ -2,6 +2,7 @@
  * @brief Checks of the script machine that need no game files. Ours: the scripts in here are written for the test. A failed check prints
  * its line; the exit code is the number of failures.
  */
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -22,9 +23,11 @@
 #include "game/CFixPositionCamera.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/EnemyGroups.h"
 #include "game/GameProgress.h"
-#include "game/ScreenFade.h"
 #include "game/LevelCameras.h"
+#include "game/ScreenFade.h"
+#include "game/ScriptActors.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptCommands.h"
 #include "game/ScriptManager.h"
@@ -289,6 +292,62 @@ static void TestAreas(void)
     const ScriptLevelArea Pipe = { 1, true, true, { 1.0f, 2.0f, 3.0f }, {}, { 0.5f, 2.0f, 0.0f } };
     CHECK(Pipe.Contains({ 1.1f, 2.4f, 3.0f }) && Pipe.Contains({ 4.9f, 2.0f, 3.4f }) && !Pipe.Contains({ 5.1f, 2.0f, 3.0f }));
     CHECK(!Pipe.Contains({ 0.9f, 2.0f, 3.0f }) && !Pipe.Contains({ 3.0f, 2.6f, 3.0f }));
+}
+
+/** @brief Enemies of a group spread over their area. docs/formats/scripts.md tells of the check against the game. */
+static void TestGroups(void)
+{
+    const auto IsApart = [](const std::vector<CVector>& Places)
+    {
+        for (size_t First = 0; First < Places.size(); ++First)
+        {
+            for (size_t Second = First + 1; Second < Places.size(); ++Second)
+            {
+                if (Places[First] == Places[Second])
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    };
+
+    using Shape = ScriptArea::Shape;
+
+    for (const Shape What : { Shape::Box, Shape::Ball, Shape::Cylinder })
+    {
+        ScriptArea Area = MakeArea(What, true, 1);
+        Area.m_Angle = 1.0f;
+
+        const std::vector<CVector> Places = EnemyGroups::DrawPlaces(Area, 20);
+        CHECK(Places.size() == 20 && IsApart(Places));
+        CHECK(std::all_of(Places.begin(), Places.end(),
+                          [&Area](const CVector& Place)
+                          {
+                              const CVector Raised = { Place.m_X, Area.m_Center.m_Y, Place.m_Z };
+                              return Area.IsReached(Raised, Raised);
+                          }));
+        CHECK(EnemyGroups::DrawPlaces(Area, 1) == std::vector<CVector>{ Area.m_Center } && EnemyGroups::DrawPlaces(Area, 0).empty());
+    }
+
+    // Two kinds in one place share it, the third line has its own.
+    const ScriptArea Here = MakeArea(Shape::Box, true, 1);
+    const ScriptArea There = MakeArea(Shape::Ball, true, 2);
+    const std::vector<EnemyPlace> Places = EnemyGroups::Spread({ { 7, &Here, 2 }, { 8, &Here, 3 }, { 9, &There, 1 } });
+    CHECK(Places.size() == 6 && Places[1].m_Enemy == 7 && Places[2].m_Enemy == 8 && Places[5].m_Enemy == 9);
+    CHECK(Places[0].m_Turn == 0.5f && Places[1].m_Turn == 1.0f && Places[5].m_Turn == 1.0f);
+
+    std::vector<CVector> Shared;
+
+    for (const EnemyPlace& Place : Places)
+    {
+        Shared.push_back(Place.m_Place.GetColumn(tp::K_MATH::kTranslationColumn));
+    }
+
+    CHECK(Shared.back() == There.m_Center);
+    Shared.pop_back();
+    CHECK(IsApart(Shared));
 }
 
 /** @brief The names of all that is to be called now, one behind the other. */
@@ -627,6 +686,49 @@ static void TestTalk(void)
     Actors.DeleteAll();
 }
 
+/** @brief A script waits until enough of a group are dead. */
+static void TestGroupCallbacks(void)
+{
+    static constexpr int32_t kFirst = 5;
+    static constexpr int32_t kLast = 6;
+
+    ActorMan& Actors = ActorMan::GetInstance();
+    ScriptActors& Known = ScriptActors::GetInstance();
+    Known.Clear();
+    Callbacks& Waiting = Callbacks::GetInstance();
+    Waiting.Clear();
+    const Callbacks::Frame Frame;
+
+    CActor& One = *Actors.Create(ActorMan::ClassNumber::HumanNpc, {});
+    CActor& Two = *Actors.Create(ActorMan::ClassNumber::HumanNpc, {});
+    CActor& Three = *Actors.Create(ActorMan::ClassNumber::HumanNpc, {});
+    Known.Add(One, kFirst);
+    Known.Add(Two, kFirst);
+    Known.Add(Three, kLast);
+    CHECK(Known.Count(kFirst) == 2 && Known.Count(kLast) == 1 && Known.Count(ScriptActors::kNone) == 0);
+
+    Waiting.Add("one left", 1, Kind::ActorsDead, Mode::Once, { 0.0f, kFirst, 1.0f }, Frame);
+    Waiting.Add("none left", 2, Kind::ActorsDead, Mode::Once, { 0.0f, kFirst, 0.0f }, Frame);
+    Waiting.Add("all gone", 3, Kind::GroupsDead, Mode::Once, { 0.0f, kFirst, kLast, 0.0f }, Frame);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting).empty());
+
+    One.Die();
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "one left ");
+
+    Known.Forget(Two);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "none left " && Known.Find(kFirst) == &One);
+
+    Known.Remove(kLast);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "all gone ");
+
+    Known.Clear();
+    Actors.DeleteAll();
+}
+
 static void TestSceneNames(void)
 {
     using Part = ScriptScenes::Kind;
@@ -745,10 +847,12 @@ int main(void)
     TestGaps();
     TestCompiled();
     TestAreas();
+    TestGroups();
     TestCallbacks();
     TestPhase();
     TestActionTargets();
     TestTalk();
+    TestGroupCallbacks();
     TestSceneNames();
     TestProgress();
     TestFade();
