@@ -29,6 +29,7 @@ void TitleBG::Show(void)
     }
 
     m_State = State::Shown;
+    BgManager::GetInstance().PlaceCollision();
     capgras::NotBuilt(0x1400F0BB0, "BgManager's older model of the level, its local sky lights and gimmicks; the title has none");
 }
 

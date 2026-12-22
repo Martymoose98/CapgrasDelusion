@@ -41,6 +41,9 @@ public:
     /** @brief "GxReadyToNextFrame": retail collects dead objects here and resizes when asked. 0x1407D40F0 (read). */
     void ReadyToNextFrame(void);
 
+    /** @brief False in a program that draws nothing, like the tests. Ours. */
+    bool HasDevice(void) const noexcept { return m_Device != nullptr; }
+
     rhi::Device& GetDevice(void) const noexcept { return *m_Device; }
     rhi::Swapchain& GetSwapchain(void) const noexcept { return *m_Swapchain; }
     const rhi::DrawLump& GetBackBufferTargets(void) const noexcept { return *m_BackBufferTargets; }

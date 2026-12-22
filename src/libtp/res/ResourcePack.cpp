@@ -16,9 +16,27 @@ ResourcePack::ResourcePack(const fnd::HashTextPtr& Name, IResourceLoader* Loader
 
 void ResourcePack::ReleaseHandle(void) noexcept
 {
-    if (--m_HandleCount == 0 && m_pLoader != nullptr)
+    if (--m_HandleCount > 0)
+    {
+        return;
+    }
+
+    if (m_bIsAbandoned)
+    {
+        delete this;
+    }
+    else if (m_pLoader != nullptr)
     {
         m_pLoader->RequestRelease(*this);
+    }
+}
+
+void ResourcePack::Abandon(std::unique_ptr<ResourcePack> Pack) noexcept
+{
+    if (Pack->GetHandleCount() > 0)
+    {
+        Pack->m_pLoader = nullptr;
+        Pack.release()->m_bIsAbandoned = true;
     }
 }
 

@@ -301,6 +301,27 @@ target_include_directories(libtp PUBLIC src)
 target_compile_definitions(libtp PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_link_libraries(libtp PUBLIC capgras_log enlighten zstd_decoder d3d11 d3dcompiler dinput8 dxgi dxguid xinput9_1_0 PRIVATE capgras_options)
 
+# The collision of the older engine: what of its library cgl is not in the game's own classes.
+add_library(cgl STATIC
+    src/cgl/collision/BoxTests.cpp
+    src/cgl/collision/BoxTests.h
+    src/cgl/collision/CgoData.cpp
+    src/cgl/collision/CgoData.h
+    src/cgl/collision/CollisionManager.cpp
+    src/cgl/collision/CollisionManager.h
+    src/cgl/collision/Contacts.h
+    src/cgl/collision/MeshContacts.cpp
+    src/cgl/collision/PlaceGrid.cpp
+    src/cgl/collision/PlaceGrid.h
+    src/cgl/collision/ShapeContacts.cpp
+    src/cgl/collision/TriangleTests.cpp
+    src/cgl/collision/TriangleTests.h
+    src/cgl/collision/VectorMath.cpp
+    src/cgl/collision/VectorMath.h
+    src/cgl/collision/Volumes.cpp
+    src/cgl/collision/Volumes.h)
+target_link_libraries(cgl PUBLIC libtp PRIVATE capgras_options)
+
 # Stands for the parts of Audiokinetic's Wwise that the game links: our own code, from the public Vorbis specification and the game's files.
 add_library(wwise STATIC
     src/wwise/AkERPatterns.cpp
@@ -397,6 +418,12 @@ add_library(wwise STATIC
 target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 
 add_library(game STATIC
+    src/game/ActorMan.cpp
+    src/game/ActorMan.h
+    src/game/ActorMotion.cpp
+    src/game/ActorMotion.h
+    src/game/ActorPlayable.cpp
+    src/game/ActorPlayable.h
     src/game/ActorTask.cpp
     src/game/ActorTask.h
     src/game/AppSceneEnvironmentManager.cpp
@@ -409,6 +436,10 @@ add_library(game STATIC
     src/game/BgManager.h
     src/game/ButtonSelectionController.cpp
     src/game/ButtonSelectionController.h
+    src/game/CActor.cpp
+    src/game/CActor.h
+    src/game/CActorModelBase.cpp
+    src/game/CActorModelBase.h
     src/game/CCamera.cpp
     src/game/CCamera.h
     src/game/CGameTask.cpp
@@ -418,10 +449,14 @@ add_library(game STATIC
     src/game/CLightMan.h
     src/game/CModelMotionManager.cpp
     src/game/CModelMotionManager.h
+    src/game/CScriptMan.cpp
+    src/game/CScriptMan.h
     src/game/CTask.cpp
     src/game/CTask.h
     src/game/CTitleTask.cpp
     src/game/CTitleTask.h
+    src/game/CollisionWorld.cpp
+    src/game/CollisionWorld.h
     src/game/EnvironmentAreas.cpp
     src/game/EnvironmentAreas.h
     src/game/GameApplication.cpp
@@ -437,12 +472,16 @@ add_library(game STATIC
     src/game/MenuInput.h
     src/game/MotionBinder.cpp
     src/game/MotionBinder.h
+    src/game/PlayableManager.cpp
+    src/game/PlayableManager.h
     src/game/ResCJFS.h
     src/game/ResKpk.h
     src/game/ResLevel.cpp
     src/game/ResLevel.h
     src/game/SceneBoot.cpp
     src/game/SceneBoot.h
+    src/game/ScriptTable.cpp
+    src/game/ScriptTable.h
     src/game/SoundMap.cpp
     src/game/SoundMap.h
     src/game/StageEnvironment.cpp
@@ -474,7 +513,7 @@ add_library(game STATIC
     src/game/TitleScreen.h
     src/game/WindowInfoWidget.cpp
     src/game/WindowInfoWidget.h)
-target_link_libraries(game PUBLIC libtp wwise d3dcompiler PRIVATE capgras_options)
+target_link_libraries(game PUBLIC cgl libtp wwise d3dcompiler PRIVATE capgras_options)
 
 add_executable(capgras_files
     programs/capgras_files/Game.cpp
@@ -520,8 +559,6 @@ add_executable(capgras WIN32
     programs/capgras/LevelViewTask.h
     programs/capgras/MapLoadTask.cpp
     programs/capgras/MapLoadTask.h
-    programs/capgras/MovingModel.cpp
-    programs/capgras/MovingModel.h
     programs/capgras/Options.cpp
     programs/capgras/Options.h
     programs/capgras/TextureViewTask.cpp

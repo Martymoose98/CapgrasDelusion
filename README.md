@@ -48,6 +48,8 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/levels.md](docs/formats/levels.md) | levels, how a map is loaded, and what it takes to draw one |
 | [docs/formats/stage_environment.md](docs/formats/stage_environment.md) | sun, shadows, fog and exposure of every map and its areas |
 | [docs/formats/kpk.md](docs/formats/kpk.md) | the packages of the older engine: models, motions, collision, scripts |
+| [docs/formats/collision.md](docs/formats/collision.md) | collision, the older engine's: the files and how the game asks what is in the way |
+| [docs/formats/script_tables.md](docs/formats/script_tables.md) | the tables that come with the scripts: points, entrances, people, enemies |
 | [docs/formats/motion.md](docs/formats/motion.md) | skeletons and motions, and how they are played |
 | [docs/formats/textures.md](docs/formats/textures.md) | `.rtex` textures and their DDS conversion |
 | [docs/formats/tanda.md](docs/formats/tanda.md) | `.tanda` compositions, the user interface |

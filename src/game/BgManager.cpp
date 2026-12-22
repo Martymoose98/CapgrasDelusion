@@ -522,8 +522,30 @@ std::vector<BgManager::Ladder> BgManager::MakeLadders(void) const
     return Ladders;
 }
 
+void BgManager::PlaceCollision(void)
+{
+    if (!IsLevelReady())
+    {
+        return;
+    }
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    const tp::res::Kpk Files = FindCollision(*m_Level);
+
+    for (int32_t Place = 0; Place < CollisionWorld::kPlaces; ++Place)
+    {
+        m_CollisionMeshes[Place] = World.Load(Files.GetBytes(Place));
+        World.PlaceFixed(m_CollisionMeshes[Place], static_cast<CollisionGroup>(Place), {}, &m_PlacedCollision[Place]);
+    }
+}
+
 void BgManager::SetPartGroupShown(uint32_t Group, bool Shows)
 {
+    for (const PlacedCollision& Placed : m_PlacedCollision)
+    {
+        CollisionWorld::GetInstance().SetPartGroupEnabled(Placed, Group, Shows);
+    }
+
     for (const std::unique_ptr<StaticMesh>& Mesh : m_StaticMeshes)
     {
         Mesh->m_Switches.push_back({ Group, Shows });
@@ -532,6 +554,16 @@ void BgManager::SetPartGroupShown(uint32_t Group, bool Shows)
 
 void BgManager::Unload(void) noexcept
 {
+    for (PlacedCollision& Placed : m_PlacedCollision)
+    {
+        Placed.m_Entries.clear();
+    }
+
+    for (CollisionMeshes& Meshes : m_CollisionMeshes)
+    {
+        CollisionWorld::GetInstance().Unload(Meshes);
+    }
+
     // These two point into the level.
     m_ClipBoxes.clear();
     m_EmtGimmicks.clear();

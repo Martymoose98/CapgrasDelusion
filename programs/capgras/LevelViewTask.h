@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
-#include "MovingModel.h"
 #include "game/BackgroundScene.h"
+#include "game/CActorModelBase.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "libtp/fwk/GameLoopTask.h"
@@ -31,12 +31,15 @@ struct ModelChoice
     std::string m_PackName; // empty: none
     std::string m_Motion;   // its name or number; empty: the first
     ViewPoint m_Place;
+    bool m_bIsOnFloor = false; // the height of m_Place is then found when the map is there
+    std::optional<int32_t> m_Entrance; // of the map, for the player
+    std::string m_Player;              // who that is; empty: whom the game begins with
 };
 
 /**
  * @brief Loads a map, or a character, or both, and shows what tp::rs draws of it, with a camera that flies. Ours: W, A, S, D and the arrows
- * or a pad's sticks move and turn it, Page Up and Page Down lift it, Shift makes it faster, the space bar takes the character's next motion,
- * 0 to 8 choose what is shown.
+ * or a pad's sticks move and turn it, Page Up and Page Down lift it, Shift makes it faster, the space bar takes the character's next
+ * motion, 0 to 8 choose what is shown.
  */
 class LevelViewTask final : public tp::fwk::GameLoopTask
 {
@@ -61,7 +64,15 @@ private:
     static constexpr uint32_t kFinishedPicture = kPictureCount; // behind the post effects, as the game shows it
 
     bool Prepare(void);
+    void PutModelOnFloor(void);
     void CreateModel(void);
+    CActorModelBase* GetModel(void) const noexcept { return static_cast<CActorModelBase*>(CActor::Find(m_Model)); }
+
+    /** @brief The motion with a number, or the next one behind it that has more than one frame. */
+    bool PlayMotion(int32_t Motion);
+
+    /** @brief Behind the player, who looks ahead. Ours, until the game's camera is there. */
+    void LookOverPlayer(void);
     void UpdateEnvironment(float DeltaSeconds);
     void MoveCamera(float DeltaSeconds);
     tp::rs::SceneCamera MakeCamera(void) const;
@@ -76,7 +87,9 @@ private:
     std::optional<float> m_Ev;
     std::optional<StageId> m_Stage;
     ModelChoice m_ModelChoice;
-    MovingModel m_Model;
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_ModelPack;
+    CActor::Handle m_Model; // the character that is shown, one of ActorMan's
+    int32_t m_Motion = -1;  // what it does
     tp::gx::SceneExposure m_Exposure;
     float m_BlendSeconds = 0.0f; // into the area where the camera was last
     bool m_bIsPlaced = false;    // whether the camera's place has chosen the surroundings
