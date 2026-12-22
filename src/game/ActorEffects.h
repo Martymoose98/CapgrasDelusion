@@ -76,7 +76,7 @@ struct EffectLook
     uint8_t m_bByWeapon;           // +0x3E
     uint8_t m_bKeepsSize[3];       // +0x3F, the axes for which the weapon does not count
     uint8_t m_Unknown42;           // 2
-    uint8_t m_bNotAlways_maybe;    // +0x43, not while a certain actor (class number 31) is there
+    uint8_t m_bNotOnClass31;       // +0x43, blood of a finishing blow: not if it strikes an actor of the class number 31
     uint32_t m_Unknown44;          // 0
 };
 

@@ -49,6 +49,7 @@ struct CParticleStatus
     std::array<CEffectHandle, eft::ParticleRecord::kChildCount> m_Children; // +0x118
     uint16_t m_Random = 0;        // +0x160
     uint8_t m_Flags = 0;          // +0x162
+    float m_MovedTime = 0.0f;     // since it was born, whatever its age; ours, for the motions of meshes
     int32_t m_Next = -1;          // +0x170, places in the list of the emitter
     int32_t m_Previous = -1;      // +0x178
 

@@ -110,10 +110,15 @@ at the waist; these four go with the actor (0x1406C6F20, read). The place in the
 the same for the book (0x1406788B0, read). Most names are not those of sounds but of actions, `CCL_run_f_default_1`: what is worn and
 carried makes a noise of its own in each of them. The shared file of the players has 281 of 142 and 91 of 147 (measured).
 
-**Steps.** Command 108 has the frame at which a foot comes down, the last frame at which that still counts, the foot, and sets for effect,
-sound and print. When the motion is there, a ray from half a metre over the foot finds the ground (0x1406C3100, 0x140556700, read). The
-players' files have 838 of them (measured). Prints are not built. `_SetPlayerFootEffectEnable` switches the effects off, but for those
-commands that say otherwise.
+**Steps.** Command 108 has the frame at which a foot comes down, the last frame at which that still counts, the foot, and sets for
+effect, sound and print. When the motion is there, a ray from half a metre over the foot finds the ground (0x1406C3100, 0x140556700,
+read). The players' files have 838 of them (measured). `_SetPlayerFootEffectEnable` switches the effects off, but for those commands
+that say otherwise.
+
+**Prints** are effects as well (0x14063F530, 0x14063E8E0, read). `foot_step.bxon` has two sets, for the left and the right foot, each
+with three looks for every ground (84 bytes: an offset in metres and a look): bloody, wet, and plain. Only sand and snow keep a plain
+print, and no wet one has a name. A foot is bloody for five steps after it came down in blood ([effects.md](effects.md), section 9); the
+pool of effect 379 grows from 0.1 to 1.1 m within 5.5 seconds. A print stays for 3 seconds. The names of the fields are ours.
 
 ## 5. Pushes
 

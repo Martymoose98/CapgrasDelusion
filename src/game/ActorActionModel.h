@@ -10,6 +10,7 @@
 #include "game/ActionEffects.h"
 #include "game/ActionSounds.h"
 #include "game/CActorBodyBase.h"
+#include "game/FootStepPrinter.h"
 #include "game/FootSteps.h"
 #include "game/MotionWork.h"
 
@@ -96,6 +97,9 @@ public:
     /** @brief Where a sound of its actions comes from. 0x1406C6F20 (read); one without a weapon has it at the waist (ours). */
     virtual tp::K_MATH::CVector GetSoundPlace(command::SoundSource Source) const noexcept;
 
+    /** @brief What sticks to its feet, for the prints: the left one, then the right one. */
+    FootStepPrinter::Feet& GetFeet(void) noexcept { return m_Feet; }
+
     /** @brief And when the action is at its end, too: 0x140669460 (read). */
     void UpdateEffects(void) override;
 
@@ -128,6 +132,7 @@ private:
     EffectWork m_StateEffects;                                      //
     FootStepWork m_ActionSteps;                                     // and the steps
     FootStepWork m_StateSteps;                                      //
+    FootStepPrinter::Feet m_Feet;                                   // +0x6D724
     SoundWork m_ActionSounds;                                       // and the sounds
     SoundWork m_StateSounds;                                        //
     ActorSoundSources m_SoundSources;                               // +0x6E920 of the player

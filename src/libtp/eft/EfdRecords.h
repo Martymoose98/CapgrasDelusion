@@ -258,10 +258,10 @@ struct EmitterRecord
     float m_TurbulenceStrength;  // +0x344
     float m_TurbulenceKept;      // +0x348
     uint32_t m_Unknown34C;
-    Float4 m_WhirlPlace;         // +0x350
-    float m_WhirlRadius;         // +0x360
-    float m_WhirlStrength;       // +0x364
-    float m_WhirlUnknown;        // +0x368
+    Float4 m_PullPlace;          // +0x350, from the place of the emitter, along the axes of the world
+    float m_PullInnerRadius;     // +0x360, within it nothing pulls
+    float m_PullOuterRadius;     // +0x364, from there on it does not get stronger; 0: there is no pull
+    float m_PullStrength;        // +0x368, below 0 it pushes, and only within the outer radius
     int32_t m_EmitterFacing;     // +0x36C, while it is drawn the emitter turns to the camera: 0 altogether, 1 upright, -1 not
     int32_t m_Surface;           // +0x370, for the solid shaders: 0 or 1
     int32_t m_Unknown374;
@@ -302,7 +302,7 @@ static_assert(offsetof(EmitterRecord, m_LightLength) == 0x29C);
 static_assert(offsetof(EmitterRecord, m_bCommonSeed) == 0x2C8);
 static_assert(offsetof(EmitterRecord, m_AnimationScale) == 0x2D0);
 static_assert(offsetof(EmitterRecord, m_DirectionXTurning) == 0x320);
-static_assert(offsetof(EmitterRecord, m_WhirlPlace) == 0x350);
+static_assert(offsetof(EmitterRecord, m_PullPlace) == 0x350);
 static_assert(offsetof(EmitterRecord, m_bTurns) == 0x37C);
 static_assert(offsetof(EmitterRecord, m_Textures) == 0x3B8);
 static_assert(offsetof(EmitterRecord, m_Animation) == 0x3D8);
@@ -416,7 +416,8 @@ struct ParticleRecord
     float m_Size[3];             // +0x148; that it scales the mesh was checked against the level's flower (measured)
     float m_SizeSpread;          // +0x154
     float m_SizeSpreads[3];      // +0x158
-    uint8_t m_Unknown164[0x10];
+    int32_t m_ModelMotion;       // +0x164, of a mesh with a skeleton: the number of the motion that it plays, over and over
+    uint8_t m_Unknown168[0xC];
     float m_LeastOpacity;        // +0x174, of a mesh: below it nothing is seen
     float m_StripePoints;        // +0x178
     float m_StripeTwist;         // +0x17C

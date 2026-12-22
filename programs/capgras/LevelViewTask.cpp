@@ -7,12 +7,14 @@
 #include <iterator>
 #include <numbers>
 #include <span>
+#include <string_view>
 #include <utility>
 
 #include <d3dcompiler.h>
 
 #include "capgras/Log.h"
 #include "game/ActorMan.h"
+#include "game/AppDecalManager.h"
 #include "game/BgManager.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CActorVehicle.h"
@@ -191,6 +193,16 @@ void LevelViewTask::KeepEffect(void)
     static constexpr int kDecimal = 10;
     const std::string Name = m_ModelChoice.m_Effect;
     const tp::K_MATH::CMatrix Place = MakePlace(m_ModelChoice.m_Place);
+
+    if (static constexpr std::string_view kDecal = "decal"; Name.starts_with(kDecal))
+    {
+        AppDecalManager& Decals = AppDecalManager::GetInstance();
+        const auto Kind = static_cast<int32_t>(strtol(Name.c_str() + kDecal.size(), nullptr, kDecimal));
+        m_ChosenDecal = Decals.Has(m_ChosenDecal) ? m_ChosenDecal : Decals.Create(Kind, Place);
+
+        return;
+    }
+
     const bool bIsNumber = Name.find_first_not_of("0123456789") == std::string::npos;
     m_ChosenEffect = bIsNumber ? Effects.CreateByNumber(static_cast<uint32_t>(strtoul(Name.c_str(), nullptr, kDecimal)), Place)
                                : Effects.Create(Name.c_str(), Place);
@@ -1056,6 +1068,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     // The solver leaves out the lamps of effects, as retail's does: it wants a switch that none of them has on (0x14071DE30, read).
     m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()), Camera.m_View);
     Effects.AddLamps(Lights);
+    Lights.m_Decals = AppDecalManager::GetInstance().GetDecals();
 
     m_Renderer.SetClipBoxes(BgManager::GetInstance().FindHiddenBoxes(
         tp::K_MATH::Inverse(Camera.m_View).GetColumn(tp::K_MATH::kTranslationColumn)));

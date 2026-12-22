@@ -91,6 +91,10 @@ static void SetPlayerFootEffectEnable(ScriptCall& Call)
     snow::GroundMaterials::GetInstance().GetSettings().m_bHidesFootEffects = Call.GetInt(0) <= 0;
 }
 
+/** @brief A table of effects that stand in for others, and whether it counts. 0x1407071B0 and 0x140707170 (read). */
+static void SetReplaceEffectXon(ScriptCall& Call) { SnowEffectMan::GetInstance().GetOtherNames().Choose(Call.GetText(0)); }
+static void SetIsReplaceEffectName(ScriptCall& Call) { SnowEffectMan::GetInstance().GetOtherNames().SetInUse(Call.GetInt(0) != 0); }
+
 /** @brief 0x1406F4B20 (read): the wind of another area, within some seconds. */
 static void SetWindArea(ScriptCall& Call)
 {
@@ -432,6 +436,8 @@ static constexpr ScriptCommand kWorldCommands[] = {
     { "_SetWaterHeight", &SetWaterHeight },
     { "_SnowCreateEnvironmentEffect", &SwitchEffects<true> },
     { "_SnowRemoveEnvironmentEffect", &SwitchEffects<false> },
+    { "_SnowSetIsReplaceEffectName", &SetIsReplaceEffectName },
+    { "_SnowSetReplaceEffectXon", &SetReplaceEffectXon },
     { "_TerrainPartsInvisible", &ShowParts<false> },
     { "_TerrainPartsVisible", &ShowParts<true> },
     { "_FadeIn", &Fade<&ScreenFade::ShowPicture> },

@@ -135,7 +135,11 @@ add_library(libtp STATIC
     src/libtp/effect_lib/CEffectPartsDraw.cpp
     src/libtp/effect_lib/CEffectTraceParts.cpp
     src/libtp/effect_lib/CEffectTraceParts.h
+    src/libtp/effect_lib/CEffectTwoPointTraceParts.cpp
+    src/libtp/effect_lib/CEffectTwoPointTraceParts.h
     src/libtp/effect_lib/CParticleStatus.h
+    src/libtp/effect_lib/CRingBuff.cpp
+    src/libtp/effect_lib/CRingBuff.h
     src/libtp/effect_lib/EffectCurve.cpp
     src/libtp/effect_lib/EffectCurve.h
     src/libtp/effect_lib/EffectDrawList.cpp
@@ -268,6 +272,7 @@ add_library(libtp STATIC
     src/libtp/gx/ResTexture.h
     src/libtp/gx/SceneCulling.cpp
     src/libtp/gx/SceneCulling.h
+    src/libtp/gx/SceneDecal.h
     src/libtp/gx/SceneExposure.cpp
     src/libtp/gx/SceneExposure.h
     src/libtp/gx/SceneFog.h
@@ -400,6 +405,8 @@ add_library(libtp STATIC
     src/libtp/rs/PassBombCylinder.h
     src/libtp/rs/PassDOF.cpp
     src/libtp/rs/PassDOF.h
+    src/libtp/rs/PassDecal.cpp
+    src/libtp/rs/PassDecal.h
     src/libtp/rs/PassEffectGBuffer.cpp
     src/libtp/rs/PassEffectGBuffer.h
     src/libtp/rs/PassEffectParticle.cpp
@@ -641,6 +648,8 @@ add_library(game STATIC
     src/game/ActorTask.h
     src/game/ActorWhiteBook.cpp
     src/game/ActorWhiteBook.h
+    src/game/AppDecalManager.cpp
+    src/game/AppDecalManager.h
     src/game/AppSceneEnvironmentManager.cpp
     src/game/AppSceneEnvironmentManager.h
     src/game/AreaMaps.cpp
@@ -763,6 +772,8 @@ add_library(game STATIC
     src/game/EffectMeshes.h
     src/game/EffectNumbers.cpp
     src/game/EffectNumbers.h
+    src/game/EffectOtherNames.cpp
+    src/game/EffectOtherNames.h
     src/game/EnemyGroups.cpp
     src/game/EnemyGroups.h
     src/game/EnemyParam.cpp
@@ -785,6 +796,8 @@ add_library(game STATIC
     src/game/FightCommands.h
     src/game/FlagPoints.cpp
     src/game/FlagPoints.h
+    src/game/FootStepPrinter.cpp
+    src/game/FootStepPrinter.h
     src/game/FootSteps.cpp
     src/game/FootSteps.h
     src/game/GameApplication.cpp

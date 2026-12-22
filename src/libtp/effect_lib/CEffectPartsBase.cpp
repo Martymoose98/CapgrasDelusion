@@ -178,15 +178,6 @@ void CEffectPartsBase::Initialize(const CMatrix& Base)
     m_PathAngles = ToVector(m_Emitter.m_PathRotation);
     m_NextBirth = m_Emitter.m_Interval > 0.0f ? DrawInterval(GetCameraDistance(Base)) + m_Emitter.m_Delay : -1.0f;
 
-    if (m_Emitter.m_bTurbulence != 0 && m_Emitter.m_WhirlStrength != 0.0f)
-    {
-        capgras::NotBuilt(0x1408CD5E0, "tp::effect_lib: the whirl round a point");
-    }
-
-    if (m_Particle.m_bAlongWay != 0)
-    {
-        capgras::NotBuilt(0x140819E5B, "tp::effect_lib: particles along the way of the effect");
-    }
 }
 
 void CEffectPartsBase::Restart(const CMatrix& Base)
@@ -495,7 +486,8 @@ bool CEffectPartsBase::Update(float Seconds, const CMatrix& Base, bool bOnlyPlac
 
 bool CEffectPartsBase::AgeParticle(CParticleStatus& Particle)
 {
-    if (Particle.m_Age < Particle.m_Life)
+    // Those along the way of the effect are gone after one frame, whatever their age.
+    if (Particle.m_Age < Particle.m_Life && m_Particle.m_bAlongWay == 0)
     {
         return false;
     }
@@ -525,7 +517,13 @@ bool CEffectPartsBase::AgeParticle(CParticleStatus& Particle)
 
 void CEffectPartsBase::UpdateBirths(const CMatrix& Base)
 {
-    if (m_Particle.m_bAlongWay != 0 || m_NextBirth <= 0.0f || m_Time < m_NextBirth || !m_bBears)
+    if (m_Particle.m_bAlongWay != 0)
+    {
+        BearAlongWay();
+        return;
+    }
+
+    if (m_NextBirth <= 0.0f || m_Time < m_NextBirth || !m_bBears)
     {
         return;
     }
@@ -557,6 +555,33 @@ static CMatrix Mix(const CMatrix& From, const CMatrix& To, float Share) noexcept
     }
 
     return Result;
+}
+
+void CEffectPartsBase::BearAlongWay(void)
+{
+    static constexpr int32_t kSpans = 32; // in the whole way; the last two are never reached
+
+    const int32_t Count = std::max(m_Particle.m_AlongWayCount, 1);
+    const float Step = m_Particle.m_AlongWayLength / static_cast<float>(Count);
+    const auto GetPoint = [this](int32_t Number) { return m_Effect.GetLastPlace(static_cast<uint32_t>(std::max(Number, 0))); };
+    float Along = m_Particle.m_AlongWayLength - Step;
+
+    // From the farthest one, which is the oldest too, to the effect itself.
+    for (int32_t Number = Count - 1; Number >= 0; --Number)
+    {
+        const int32_t Span = std::min(static_cast<int32_t>(Along * static_cast<float>(kSpans)), kSpans - 2);
+        const float T = (Along - static_cast<float>(Span) / static_cast<float>(kSpans)) * static_cast<float>(kSpans);
+        const float T2 = T * T;
+        const float T3 = T2 * T;
+
+        const Vector4 Place = GetPoint(Span) * (T3 * 1.5f - T2 * 2.5f + 1.0f) + GetPoint(Span - 1) * (T2 - (T3 + T) * 0.5f) +
+                              GetPoint(Span + 1) * (T2 + T2 - T3 * 1.5f + T * 0.5f) + GetPoint(Span + 2) * ((T3 - T2) * 0.5f);
+
+        CMatrix World = m_World;
+        SetTranslation(World, Place);
+        Bear(World, std::max(static_cast<float>(Number) * m_Emitter.m_Life / static_cast<float>(Count), 0.0f));
+        Along -= Step;
+    }
 }
 
 void CEffectPartsBase::BearOnTheWay(float Distance)
@@ -702,6 +727,7 @@ void CEffectPartsBase::InitializeParticle(CParticleStatus& Particle, const CMatr
     Particle.m_Flags &= CParticleStatus::Flag_KeptAtBirth;
     Particle.m_Random = static_cast<uint16_t>(GetRandom().Draw());
     Particle.m_Push = {};
+    Particle.m_MovedTime = 0.0f;
     std::fill(std::begin(Particle.m_ScreenAngles), std::end(Particle.m_ScreenAngles), 0.0f);
 
     const auto InRow = static_cast<float>(Number);
@@ -1105,6 +1131,25 @@ void CEffectPartsBase::BlowParticle(CParticleStatus& Particle, const CurvePlace&
     Speed = Speed + Particle.m_Push;
 }
 
+Vector4 CEffectPartsBase::GetPull(const Vector4& Position) const noexcept
+{
+    static constexpr float kNearlyNothing = 1e-5f;
+
+    const float Range = m_Emitter.m_PullOuterRadius - m_Emitter.m_PullInnerRadius;
+    const Vector4 Way = GetTranslation(m_World) + ToVector(m_Emitter.m_PullPlace) - Position;
+    const float Distance = GetLength(Way);
+
+    if (Range <= kNearlyNothing || Distance < kNearlyNothing)
+    {
+        return {};
+    }
+
+    const float Outside = std::max(Distance - m_Emitter.m_PullInnerRadius, 0.0f);
+    const float Part = m_Emitter.m_PullStrength >= 0.0f ? std::min(Range, Outside) : std::max(Range - Outside, 0.0f);
+
+    return Normalize(Way) * (Part * (m_Emitter.m_PullStrength / Range));
+}
+
 void CEffectPartsBase::PushParticle(CParticleStatus& Particle, const CurvePlace& Place, const Vector4& Position, Vector4& Speed)
 {
     BlowParticle(Particle, Place, Speed);
@@ -1118,7 +1163,14 @@ void CEffectPartsBase::PushParticle(CParticleStatus& Particle, const CurvePlace&
     const float Time = m_Emitter.m_TurbulenceSpeed * m_Effect.GetRealTime() + static_cast<float>(m_Effect.GetNoisePhase()) * kNoisePhase;
     const Vector4 Noise = GetTurbulence(Position, Time, m_Emitter.m_TurbulenceScale * kNoiseScale);
 
-    Particle.m_Push = Particle.m_Push * m_Emitter.m_TurbulenceKept + Noise * (Strength * kNoiseForce);
+    Vector4 Force = Noise * (Strength * kNoiseForce);
+
+    if (m_Emitter.m_PullOuterRadius != 0.0f)
+    {
+        Force = Force + GetPull(Position) * kNoiseForce;
+    }
+
+    Particle.m_Push = Particle.m_Push * m_Emitter.m_TurbulenceKept + Force;
     Speed = Speed + Particle.m_Push;
 }
 
@@ -1145,6 +1197,7 @@ void CEffectPartsBase::UpdateParticle(CParticleStatus& Particle, float Seconds)
         SetTranslation(Particle.m_Transform, Position);
     }
 
+    Particle.m_MovedTime += Seconds;
     OnMoved(Particle, Seconds);
     m_bHasMoved = true;
 

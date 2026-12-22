@@ -201,9 +201,9 @@ CEffect* ActorEffects::Create(const EffectLook& Look, const CMatrix& Place)
 
 CEffectHandle ActorEffects::Start(const EffectLook& Look, const EffectPlace& Place)
 {
-    if (Look.m_bNotAlways_maybe != 0)
+    if (Look.m_bNotOnClass31 != 0)
     {
-        capgras::NotBuilt(0x1406A6310, "effects of an action that are left out while a certain actor is there");
+        capgras::NotBuilt(0x1406A6310, "whom a finishing blow strikes (snow::StateActionCriticalAttack +0xF0): one kind does not bleed");
     }
 
     if (Look.m_bByBlow != 0)

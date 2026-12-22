@@ -96,6 +96,7 @@
 #include "libtp/res/ResourceLoader.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/rs/LightUnits.h"
+#include "libtp/rs/PassDecal.h"
 #include "libtp/rs/SystemBuffers.h"
 #include "libtp/tanda/Node.h"
 #include "libtp/xon/Bxon.h"
@@ -5663,6 +5664,66 @@ static void TestEffectPlace(void)
     CHECK(snow::GroundMaterials::ToMaterial(99) == snow::GroundMaterial::Pipe);
 }
 
+/** @brief The constants of a decal: those of its shape are what the game's own function makes of the same numbers. */
+static void TestDecalConstants(void)
+{
+    static constexpr float kExpected[2][10] = {
+        { 0.309017f, 0.0f, 3.236068f, 0.05f, 0.025f, 0.05f, 40.0f, 0.25f, 0.8f, -1.0f },
+        { 0.9238795f, 0.5555702f, 2.7151091f, 0.1f, 0.025f, 0.0625f, 26.666666f, 0.0f, 0.2f, 0.65f },
+    };
+
+    tp::gx::SceneDecal Decals[2];
+    Decals[0].m_Size = { 1.3f, 0.1f, 0.7f };
+    Decals[0].m_AngleStart = 0.8f;
+    Decals[0].m_AngleEnd = 1.0f;
+    Decals[0].m_HeightStart = 0.5f;
+    Decals[0].m_HeightEnd = 1.0f;
+    Decals[0].m_Dissolved = 0.25f;
+    Decals[1].m_Size = { 1.3f, 0.2f, 0.7f };
+    Decals[1].m_AngleStart = 0.25f;
+    Decals[1].m_AngleEnd = 0.5f;
+    Decals[1].m_HeightStart = 0.25f;
+    Decals[1].m_HeightEnd = 0.5f;
+    Decals[1].m_Thickness = 0.2f;
+    Decals[1].m_CylinderRate = 0.65f;
+
+    for (size_t Index = 0; Index < std::size(Decals); ++Index)
+    {
+        Decals[Index].m_Place = tp::K_MATH::MakeRotationZ(0.7f);
+        const tp::rs::CbDecal Shape = tp::rs::PassDecal::MakeShape(Decals[Index]);
+        const float Found[] = { Shape.m_AngleFadeOutStartCosTheta,    Shape.m_AngleFadeOutEndCosTheta,
+                                Shape.m_AngleFadeOutReciprocalCosDifference, Shape.m_BoxHeight,
+                                Shape.m_HeightFadeOutStartBoxHeight,  Shape.m_HeightFadeOutEndBoxHeight,
+                                Shape.m_HeightFadeOutReciprocalRange, Shape.m_AlphaTestThreshold,
+                                Shape.m_Thickness,                    Shape.m_CylinderProjectionAngleRate };
+
+        for (size_t Number = 0; Number < std::size(Found); ++Number)
+        {
+            CHECK(fabsf(Found[Number] - kExpected[Index][Number]) < 0.00001f * (1.0f + fabsf(kExpected[Index][Number])));
+        }
+    }
+
+    // A corner of the box goes to its place in the world, and back.
+    Decals[0].m_Place = tp::K_MATH::MakeRotationY(0.4f);
+    Decals[0].m_Place.SetColumn(tp::K_MATH::kTranslationColumn, { 5.0f, -2.0f, 9.0f });
+    const tp::rs::CbDecalMatrix Matrix = tp::rs::PassDecal::MakeMatrix(Decals[0]);
+    const float Corner[4] = { 1.0f, -1.0f, 1.0f, 1.0f };
+    float World[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+
+    for (size_t Row = 0; Row < 3; ++Row)
+    {
+        World[Row] = std::inner_product(std::begin(Corner), std::end(Corner), Matrix.m_World[Row], 0.0f);
+    }
+
+    for (size_t Row = 0; Row < 3; ++Row)
+    {
+        CHECK(fabsf(std::inner_product(std::begin(World), std::end(World), Matrix.m_InvWorld[Row], 0.0f) - Corner[Row]) < 0.0001f);
+        CHECK(Matrix.m_WorldRotOnly[Row][3] == 0.0f);
+    }
+
+    CHECK(World[1] == -2.1f);
+}
+
 static void TestCollisionWorld(void)
 {
     static constexpr uint32_t kFloor = ToMask(CollisionGroup::Floor);
@@ -7120,6 +7181,7 @@ int main(void)
     TestCollisionFile();
     TestCollisionWorld();
     TestEffectPlace();
+    TestDecalConstants();
     TestCollisionGrid();
     TestCollisionVolumes();
     TestAbandonedPack();

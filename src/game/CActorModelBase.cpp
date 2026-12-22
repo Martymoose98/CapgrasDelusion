@@ -16,28 +16,6 @@
 using tp::K_MATH::CMatrix;
 using tp::res::ResourcePack;
 
-/** @brief The PACK with the mesh: this one or one that it needs. */
-static const ResourcePack* FindMeshPack(const ResourcePack& Pack)
-{
-    for (const std::unique_ptr<tp::res::Resource>& File : Pack.GetResources())
-    {
-        if (dynamic_cast<const tp::gx::ResMesh*>(File.get()) != nullptr)
-        {
-            return &Pack;
-        }
-    }
-
-    for (const ResourcePack::Depend& Needed : Pack.GetDepends())
-    {
-        if (const ResourcePack* pFound = Needed.m_Pack ? FindMeshPack(*Needed.m_Pack) : nullptr)
-        {
-            return pFound;
-        }
-    }
-
-    return nullptr;
-}
-
 CActorModelBase::~CActorModelBase(void) { RemoveCollision(); }
 
 bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
@@ -57,7 +35,7 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     }
 
     const bool HasSkeleton = m_Motion.Create(*Pack, m_ChannelCount, kPlayersPerChannel);
-    const ResourcePack* const pMeshPack = FindMeshPack(*Pack);
+    const ResourcePack* const pMeshPack = tp::gx::FindMeshPack(*Pack);
     tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
 
     if (pMeshPack != nullptr && Graphics.HasDevice())

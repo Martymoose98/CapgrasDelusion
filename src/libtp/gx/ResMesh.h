@@ -5,6 +5,7 @@
 
 #include "libtp/gx/MeshHead.h"
 #include "libtp/res/Resource.h"
+#include "libtp/res/ResourcePack.h"
 #include "libtp/rhi/Device.h"
 
 namespace tp::gx
@@ -56,5 +57,8 @@ private:
     const tpGxMeshHead* m_pHead = nullptr;
     std::vector<ShapeBuffers> m_Shapes;
 };
+
+/** @brief The PACK with the mesh: this one or one that it needs, or null. Ours, for models that are put together out of several PACKs. */
+const res::ResourcePack* FindMeshPack(const res::ResourcePack& Pack);
 
 } // namespace tp::gx

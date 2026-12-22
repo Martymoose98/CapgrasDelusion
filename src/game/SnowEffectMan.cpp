@@ -6,6 +6,7 @@
 
 #include "capgras/ByteRange.h"
 #include "capgras/Log.h"
+#include "game/FootStepPrinter.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/StageWind.h"
 #include "libtp/xon/ResXon.h"
@@ -51,13 +52,14 @@ void SnowEffectMan::LoadCommon(void)
     static constexpr const char* kCommonName = "effect_com";
 
     m_Tables.Load();
+    m_OtherNames.Load();
     LoadPack(kCommonName);
     std::ranges::find(m_Packs, kCommonName, &EffectPack::m_Name)->m_bIsCommon = true;
 }
 
 bool SnowEffectMan::IsLoading(void) const noexcept
 {
-    return m_Tables.IsLoading() ||
+    return m_Tables.IsLoading() || m_OtherNames.IsLoading() ||
            std::ranges::any_of(m_Packs, [](const EffectPack& Pack) { return Pack.m_Pack && Pack.m_Pack->IsLoading(); });
 }
 
@@ -181,10 +183,11 @@ void SnowEffectMan::Start(std::vector<Item>& Items)
 tp::effect_lib::CEffectHandle SnowEffectMan::Create(const char* EffectName, const tp::K_MATH::CMatrix& Place)
 {
     OpenPacks();
+    const char* const pName = m_OtherNames.Find(EffectName);
 
     for (auto Pack = m_Packs.rbegin(); Pack != m_Packs.rend(); ++Pack)
     {
-        const int32_t Effect = Pack->m_pFile != nullptr ? Pack->m_pFile->FindEffectIndex(EffectName) : -1;
+        const int32_t Effect = Pack->m_pFile != nullptr ? Pack->m_pFile->FindEffectIndex(pName) : -1;
 
         if (Effect >= 0)
         {
@@ -200,8 +203,18 @@ tp::effect_lib::CEffectHandle SnowEffectMan::CreateByNumber(uint32_t Number, con
     OpenPacks();
     const auto Found = m_Numbers.find(Number);
 
-    return Found != m_Numbers.end() ? m_Effects.Create(*Found->second.m_pFile, Found->second.m_Effect, Place)
-                                    : tp::effect_lib::CEffectHandle();
+    if (Found == m_Numbers.end())
+    {
+        return {};
+    }
+
+    snow::FootStepPrinter::GetInstance().OnEffect(Number, Place);
+
+    const NumberedEffect& Effect = Found->second;
+    const char* const pName = Effect.m_pFile->GetEffectName(Effect.m_Effect);
+
+    return pName != nullptr && m_OtherNames.Find(pName) != pName ? Create(pName, Place)
+                                                                 : m_Effects.Create(*Effect.m_pFile, Effect.m_Effect, Place);
 }
 
 void SnowEffectMan::Stop(tp::effect_lib::CEffectHandle Effect, bool bNow) noexcept
@@ -332,6 +345,7 @@ void SnowEffectMan::Clear(void)
     std::erase_if(m_Packs, [](const EffectPack& Pack) { return !Pack.m_bIsCommon; });
     m_LevelName.clear();
     m_Numbers.clear();
+    m_OtherNames.SetInUse(false);
 }
 
 void SnowEffectMan::Finalize(void)
@@ -348,4 +362,5 @@ void SnowEffectMan::Finalize(void)
 
     m_Packs.clear();
     m_Tables = {};
+    m_OtherNames = {};
 }
