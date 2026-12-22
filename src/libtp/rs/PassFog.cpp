@@ -75,6 +75,11 @@ void PassFog::Record(rhi::CommandList& Commands, const Inputs& Sources, const rh
         capgras::NotBuilt(0x1408B0370, "the fog that takes its colour from the picture of the sky");
     }
 
+    if (Fogs.m_CubemapFog.m_bIsVisible && !HasCubemapFog)
+    {
+        capgras::NotBuilt(0x140073A80, "the picture for the fog of a cube map");
+    }
+
     if (!Fogs.m_Fog.m_bIsVisible && !Fogs.m_HeightFog.m_bIsVisible && !HasCubemapFog)
     {
         return;

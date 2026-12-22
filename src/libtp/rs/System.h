@@ -16,6 +16,7 @@
 #include "libtp/rs/PassGroupLighting.h"
 #include "libtp/rs/PassLighting.h"
 #include "libtp/rs/PassLinearDepthCompute.h"
+#include "libtp/rs/PassMaterialEffects.h"
 #include "libtp/rs/PassOETF.h"
 #include "libtp/rs/PassPostProcess.h"
 #include "libtp/rs/PassPseudoLightAccumBuffer.h"
@@ -43,8 +44,9 @@ struct SceneCamera
 /**
  * @brief The renderer of the scene. Class name from RTTI (tp::rs::System, a singleton with 39 passes; docs/renderer.md). Built so far: the
  * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute, PassShadow, PassShadowBlur,
- * PassGroupLighting and PassLighting: the lamps and the sun with its shadows, but not the light of the sky; PassPseudoLightAccumBuffer;
- * PassSsaoCompute, PassSsrCompute and the passes that lay their results over the light; then PassPostProcess and PassOETF.
+ * PassGroupLighting and PassLighting: the lamps, the sun and the light of the sky; PassPseudoLightAccumBuffer; PassSsaoCompute,
+ * PassSsrCompute and the passes that lay their results over the light; PassFog; PassDistortion, PassDistortionTransparent and
+ * PassTransparent; then PassPostProcess and PassOETF.
  */
 class System
 {
@@ -102,7 +104,16 @@ private:
     /** @brief One of the renderer's fixed textures ("env_brdf.rtex"). Slot 11, 0x1407E5AB0 (read). */
     rhi::RefPtr<rhi::TextureView> FindResidentTexture(const char* FileName) const;
     void UpdateIndirectLight(const SceneLights& Lights);
+    void SetSkyInputs(PassLighting::Inputs& Light, const SceneLights& Lights) const;
+    gx::MeshPassContext MakeMeshContext(MaterialPass Pass, uint32_t FrameSlot) const;
     void DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, MaterialPass Pass, uint32_t FrameSlot) const;
+
+    /** @brief What the passes behind the lighting set for every mesh. 0x1408C3570, 0x1408C43A0 and 0x1408A5A00 (read). */
+    gx::PassBindings MakeEffectBindings(const PassLighting::Inputs& Light, uint32_t FrameSlot) const;
+
+    /** @brief The materials that distort and those that are seen through, in retail's order of the passes. */
+    void RecordMaterialEffects(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneCamera& Camera,
+                               const PassLighting::Inputs& Light, uint32_t FrameSlot);
 
     rhi::Device* m_pDevice = nullptr;
     fnd::SharedHandle<res::ResourcePack> m_ResidentShaders; // system/graphic/libtp/resident_shader
@@ -116,6 +127,7 @@ private:
     PassShadowBlur m_ShadowBlur;
     PassGroupLighting m_GroupLighting;
     PassLighting m_Lighting;
+    PassDistortion m_Distortion;
     PassPseudoLightAccumBuffer m_PseudoLight;
     PassSsaoCompute m_Ssao;
     PassSSAOComposite m_SsaoComposite;

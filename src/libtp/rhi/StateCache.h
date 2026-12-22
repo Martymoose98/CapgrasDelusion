@@ -89,6 +89,9 @@ private:
     void FlushComputeOutputs(void);
     void FlushTargets(void);
 
+    /** @brief Nobody reads a picture any more that is about to be a target. */
+    void StopReading(ID3D11View* Target);
+
     /** @brief One call per register that changed, as 0x1407A8260 does (read). */
     template <typename T, size_t Count>
     void Flush(Registers<T, Count>& Table, SetFunction<T> Function);

@@ -515,6 +515,43 @@ lights and settings: our buffers (`src/libtp/rs/SystemBuffers.*`) agree with wha
   its reflected picture, the light of the second kind and its reflected picture, the local sky's constants and picture. What is missing
   becomes the resident `default.skylight` textures, and a second sky that is missing becomes the first.
 
+### 7.2 Lamps that are drawn by themselves
+
+A spot light of a level that throws a shadow does not go into the group that the tiled lighting takes: `CLightMan` makes a
+`tp::gx::SceneSpotLight` of it (0x1403f4db0). Only 29 in 5 maps do, and no light that shines to all sides (measured).
+
+- **Its map** is 256, 512 or 1024 wide, with depth 1 at 0.1 m from the lamp and 0 at its range. The view looks along the light with z as its
+  up, or y where the light goes along z; the cotangent of half the outer angle is the only zoom (0x140850030). One buffer of 96 bytes serves
+  the pass that draws the map and the shader that reads it.
+- **Who is drawn into it**: everything whose ball touches the cone; the test takes the whole outer angle for half of it, so it keeps more
+  than it has to (0x1408b5e00).
+- **Its light** is a cone of eight sides, `tp::gx::ConeShape` (0x140878d00), in the lighting pass behind the sun, added wherever the picture
+  lies in front of the cone's far side (0x1408bab40). It fades with (1 - (distance / range)^4)^2 / distance^2 and, across the cone, with the
+  square of a straight line between the two cosines.
+
+In C++: `src/libtp/gx/SceneSpotLight.*`, `ConeShape.*`, `PassShadow::RecordSpotLights`, `PassLighting::DrawSpotLight`.
+
+### 7.3 What is seen through, and what bends the picture
+
+Behind the lighting, onto the lit picture, in this order (read):
+
+1. **PassDistortion** 0x1408c3ac0 copies the lit picture (target 9) and draws `distortion_pass`: glass, water, hot air. They read the copy at
+   a place that their normals move, and the linear depth, so that nothing in front of them is bent.
+2. **PassDistortionTransparent** 0x1408c4680 draws `distortion_tr_pass`: what such a material adds on top.
+3. **PassTransparent** 0x1408a5c90 draws `tr_pass`: panes, glows, beams of light, painted shadows. Then the bullets.
+
+- Each sets for every mesh: SystemCbLight (water gets that of the second sky), the sun's four shadow maps with SystemCbShadow, the local sky,
+  the skin and environment tables, the probes, and five buffers for the fogs, which these materials work out themselves
+  (0x1408c3570, 0x1408c43a0, 0x1408a5a00). `rs_fresnel_distortion` has switches for the fogs of its own.
+- **PassDepthOutDistortion** 0x1408c5710 and **PassDepthOutTransparent** 0x1408c6280 do the same earlier, in front of the volume fog and the depth of
+  field, for meshes with a material that writes a depth. One such part takes the whole mesh there (0x1407d76d0).
+- **The order** (0x1407e8710, 0x1408bf260): transparent and distorting meshes from the farthest to the nearest, by dot(place of the mesh - camera,
+  the camera's z axis), one number for the whole mesh. Behind them come the meshes at many places, unsorted, and unsorted are the distorting ones
+  that write a depth.
+- **PassDecal** 0x1408accb0 paints boxes with textures onto the G-buffer. No level has one (measured); who makes them is not read. Not built.
+
+In C++: `src/libtp/rs/PassMaterialEffects.*`, `src/libtp/gx/PassBindings.*`.
+
 ## 8. The way to the screen
 
 ### 8.1 The frame's targets
@@ -668,6 +705,7 @@ the sun as well.
 | the sky's picture | a blurred quarter of what `PassTextureSky` has drawn |
 | a cube map | over the sky, too |
 
+- `PassDistortionTransparent` gets no fogs either. Ours tells the materials nothing of the two fogs with a picture as long as the picture is missing.
 - With a fog and a height fog, one shader does both; the result is the same as one after the other (computed).
 - **The switches of the fog and of the height fog do nothing**: the nodes are made visible once (0x140072E40), and only copies read the switches (0x1400FF5DC, 0x140369DA0;
   read, that there is no other reader is inferred). 39 of the 76 stages have the fog's switch off (measured). The first layer of the height fog is on in 74 stages.

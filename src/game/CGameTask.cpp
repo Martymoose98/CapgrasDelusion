@@ -110,7 +110,7 @@ void CGameTask::Update(float)
 void CGameTask::BeginMap(void)
 {
     capgras::NotBuilt(0x1400F19B0, "putting the level's meshes into the scene, each with its part of Enlighten's light");
-    capgras::NotBuilt(0x1400F13D0, "making tp::gx::SceneLocalSkyLight of the level's local sky lights");
+    BgManager::GetInstance().CreateLocalSkyLights();
     capgras::NotBuilt(0x14070F310, "cameras, player and characters at the start of a map");
 
     CLightMan::GetInstance().SetAllGroupsOn();

@@ -156,4 +156,43 @@ void PassShadow::Record(rhi::CommandList& Commands, rhi::Device& Device, std::sp
     Commands.EndEvent();
 }
 
+void PassShadow::RecordSpotLights(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes,
+                                  const rhi::ConstantBufferView& Scene, std::span<const std::unique_ptr<gx::SceneSpotLight>> Lights,
+                                  uint32_t FrameSlot)
+{
+    static constexpr float kNothingNear = 0.0f; // 1 is next to the lamp
+
+    Commands.BeginEvent(L"SpotShadow");
+
+    for (const std::unique_ptr<gx::SceneSpotLight>& Light : Lights)
+    {
+        const uint32_t MapSize = Light->GetDescription().m_MapSize;
+        const D3D11_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float>(MapSize), static_cast<float>(MapSize), 0.0f, 1.0f };
+        const D3D11_RECT Scissor = { 0, 0, static_cast<LONG>(MapSize), static_cast<LONG>(MapSize) };
+
+        gx::MeshPassContext Context;
+        Context.m_Pass = static_cast<uint32_t>(MaterialPass::Shadow);
+        Context.m_FrameSlot = FrameSlot;
+        Context.m_pScene = &Scene;
+        Context.m_pShadow = Light->GetShadow().Get();
+
+        Commands.ClearDepth(Light->GetMapTarget(), kNothingNear);
+        Commands.BeginRenderPass(Light->GetMapTarget());
+        Commands.SetViewports({ &Viewport, 1 });
+        Commands.SetScissorRects({ &Scissor, 1 });
+
+        for (const gx::SceneMesh* Mesh : Meshes)
+        {
+            if (Light->CanReach(Mesh->GetWorldBox()))
+            {
+                Mesh->Draw(Commands, Context);
+            }
+        }
+
+        Commands.EndRenderPass();
+    }
+
+    Commands.EndEvent();
+}
+
 } // namespace tp::rs

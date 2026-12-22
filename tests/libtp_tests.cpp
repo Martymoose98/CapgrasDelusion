@@ -14,6 +14,7 @@
 #include <memory>
 #include <numbers>
 #include <numeric>
+#include <random>
 #include <set>
 #include <string>
 #include <vector>
@@ -46,6 +47,7 @@
 #include "libtp/gx/MeshHead.h"
 #include "libtp/gx/PassProgram.h"
 #include "libtp/gx/SceneExposure.h"
+#include "libtp/gx/SceneSpotLight.h"
 #include "libtp/gx/TexHead.h"
 #include "libtp/mot/CMotionManagerBase.h"
 #include "libtp/res/Kpk.h"
@@ -3932,6 +3934,113 @@ static void TestSunDirection(void)
     CHECK(IsNear(GetSunDirection(Sun), 0.0f, 0.0f, 1.0f));
 }
 
+/** @brief A lamp with a shadow map: points that are placed by hand on its axis and on the edge of its light, for many directions. */
+static void TestSpotLight(void)
+{
+    using tp::K_MATH::CVector;
+    static constexpr float kRange = 20.0f;
+    static constexpr float kNear = 0.1f;
+    static constexpr float kTolerance = 0.001f;
+    static constexpr uint32_t kDirectionCount = 500;
+
+    const auto Project = [](const tp::K_MATH::CMatrix& Matrix, const CVector& Point)
+    {
+        const CVector Clip = Transform(Matrix, Point);
+        const float* Row = Matrix.m_Rows[3];
+        const float W = Row[0] * Point.m_X + Row[1] * Point.m_Y + Row[2] * Point.m_Z + Row[3];
+
+        return CVector{ Clip.m_X / W, Clip.m_Y / W, Clip.m_Z / W };
+    };
+
+    const auto IsAt = [](const CVector& Value, const CVector& Expected)
+    {
+        const CVector Way = Value - Expected;
+
+        return std::abs(Way.m_X) + std::abs(Way.m_Y) + std::abs(Way.m_Z) < kTolerance;
+    };
+
+    std::mt19937 Random(29);
+    std::uniform_real_distribution<float> Side(-1.0f, 1.0f);
+    std::vector<CVector> Directions = { { 0.0f, -1.0f, 0.0f }, { 0.0f, 1.0f, 0.0f },  { 0.0f, 0.0f, 1.0f },
+                                        { 0.0f, 0.0f, -1.0f }, { 1.0f, 0.0f, 0.0f } };
+
+    while (Directions.size() < kDirectionCount)
+    {
+        const CVector Way = { Side(Random), Side(Random), Side(Random) };
+        const float Length = std::sqrt(Way.m_X * Way.m_X + Way.m_Y * Way.m_Y + Way.m_Z * Way.m_Z);
+
+        if (Length > 0.1f)
+        {
+            Directions.push_back(Way * (1.0f / Length));
+        }
+    }
+
+    bool AxisFits = true;
+    bool EdgeFits = true;
+    bool ConeFits = true;
+    bool ReachFits = true;
+    uint32_t LeftOut = 0;
+
+    for (const CVector& Direction : Directions)
+    {
+        tp::gx::SpotLightDescription Lamp;
+        Lamp.m_Position = { 3.0f, -2.0f, 7.0f };
+        Lamp.m_Direction = Direction;
+        Lamp.m_Range = kRange;
+        Lamp.m_OuterAngle = 1.2f;
+        Lamp.m_InnerAngle = 0.8f;
+
+        // Any direction at a right angle to the axis.
+        const CVector Other = std::abs(Direction.m_X) < 0.5f ? CVector{ 1.0f, 0.0f, 0.0f } : CVector{ 0.0f, 1.0f, 0.0f };
+        const float Share = Other.m_X * Direction.m_X + Other.m_Y * Direction.m_Y;
+        CVector Across = Other - Direction * Share;
+        Across = Across * (1.0f / std::sqrt(Across.m_X * Across.m_X + Across.m_Y * Across.m_Y + Across.m_Z * Across.m_Z));
+
+        const tp::K_MATH::CMatrix Matrix = tp::gx::SceneSpotLight::MakeShadowMatrix(Lamp);
+        AxisFits = AxisFits && IsAt(Project(Matrix, Lamp.m_Position + Direction * kNear), { 0.0f, 0.0f, 1.0f });
+        AxisFits = AxisFits && IsAt(Project(Matrix, Lamp.m_Position + Direction * kRange), { 0.0f, 0.0f, 0.0f });
+
+        const CVector Edge = Direction * std::cos(0.6f) + Across * std::sin(0.6f);
+        const CVector OnMap = Project(Matrix, Lamp.m_Position + Edge * 5.0f);
+        EdgeFits = EdgeFits && std::abs(std::hypot(OnMap.m_X, OnMap.m_Y) - 1.0f) < kTolerance;
+
+        // The end of the cone lies one range down the axis, and it is not mirrored.
+        const tp::gx::CbLightPosition Position = tp::gx::SceneSpotLight::MakePositionConstants(Lamp);
+        tp::K_MATH::CMatrix Place;
+        memcpy(Place.m_Rows, Position.m_LocalToWorld, sizeof(Position.m_LocalToWorld));
+        ConeFits = ConeFits && IsAt(Transform(Place, { 0.0f, -kRange, 0.0f }), Lamp.m_Position + Direction * kRange);
+        ConeFits = ConeFits && IsAt(Transform(Place, {}), Lamp.m_Position);
+
+        // A box that holds a point of the light can be reached by it.
+        tp::gx::SceneSpotLight Light;
+        Light.SetDescription(Lamp);
+        const float Turn = Side(Random) * 0.6f;
+        const CVector Lit = Lamp.m_Position + (Direction * std::cos(Turn) + Across * std::sin(Turn)) * (kRange * std::abs(Side(Random)));
+        tp::K_MATH::BoundingBox Box;
+        Box.Add(Lit);
+        Box.Add(Lit + CVector{ Side(Random), Side(Random), Side(Random) });
+        ReachFits = ReachFits && Light.CanReach(Box);
+
+        tp::K_MATH::BoundingBox Behind;
+        Behind.Add(Lamp.m_Position - Direction * kRange);
+        Behind.Add(Lamp.m_Position - Direction * kRange + CVector{ 1.0f, 1.0f, 1.0f });
+        LeftOut += Light.CanReach(Behind) ? 0 : 1;
+    }
+
+    CHECK(AxisFits);
+    CHECK(EdgeFits);
+    CHECK(ConeFits);
+    CHECK(ReachFits);
+    CHECK(LeftOut == Directions.size());
+
+    tp::gx::SpotLightDescription Lamp;
+    Lamp.m_OuterAngle = 1.2f;
+    Lamp.m_InnerAngle = 0.8f;
+    const tp::gx::CbSpotLight Cone = tp::gx::SceneSpotLight::MakeConeConstants(Lamp);
+    CHECK(IsNear(Cone.m_CosineOuter, 0.825336f) && IsNear(Cone.m_TangentOuter, 0.684137f));
+    CHECK(IsNear((std::cos(0.4f) - Cone.m_CosineOuter) * Cone.m_InverseCosineRange, 1.0f)); // full light within the inner angle
+}
+
 /** @brief Which surroundings a map gets, what its areas change in them, and the way from one to another. */
 static void TestStageEnvironment(void)
 {
@@ -3965,6 +4074,14 @@ static void TestStageEnvironment(void)
     Area.m_bHasShadowFade = 1;
     Area.m_Shadows.m_FadeEnd = 50.0f;
     Area.m_NearClip = 9.0f; // not switched on
+
+    const char SkyName[] = "bg/skylight/some_sky"; // near the record, since its pointer has 32 bits
+    SetRelPtr(Stage.m_SkyLight.m_PackName.m_Text, SkyName);
+    Stage.m_SkyLight.m_SpecularIntensity = 8000.0f;
+    Stage.m_SkyLight.m_ReferenceEv = 15.0f;
+    Stage.m_SkyLight.m_bHasReferenceEv = 1;
+    Area.m_SkyLight.m_SpecularIntensity = 4000.0f;
+    Area.m_bHasSky = 1;
 
     // Retail gives the contrast the length of the middle, and leaves the length at 0.4.
     tp::gx::DisplayMapSetting Maps[2];
@@ -4000,6 +4117,9 @@ static void TestStageEnvironment(void)
     Manager.Update(1.0f);
     CHECK(Settings.m_Sun.m_Intensity == 1000.0f && Settings.m_Sun.m_Color[2] == 1.0f && Settings.m_ManualEv == 12.0f);
 
+    CHECK(Settings.m_SkyLight.m_bHasReferenceEv && Settings.m_SkyLight.m_ReferenceEv == 15.0f);
+    CHECK(strcmp(Settings.m_SkyLight.m_PackName, SkyName) == 0 && Settings.m_SecondSkyLight.m_PackName == nullptr);
+
     const tp::rs::SunLight Sun = MakeSunLight(Settings);
     CHECK(Sun.m_Intensity == 1000.0f && Sun.m_Shadows.m_CascadeCount == 3 && Sun.m_Shadows.m_FadeEnd == 100.0f);
 
@@ -4019,6 +4139,7 @@ static void TestStageEnvironment(void)
     CHECK(Fogs.m_Fog.m_bIsVisible && Fogs.m_Fog.m_Mode == tp::gx::FogMode::ExponentialSquared && !Fogs.m_SkyTextureFog.m_bIsVisible);
     CHECK(Fogs.m_Fog.m_StartDistance == 2.5f && Fogs.m_Fog.m_EndDistance == 200.0f && Fogs.m_Fog.m_Density == 0.125f);
     CHECK(Fogs.m_Fog.m_Color[0] == 63.0f / 255.0f && Fogs.m_Fog.m_ClipDistance == -1.0f);
+    CHECK(Settings.m_SkyLight.m_SpecularIntensity == 7000.0f && !Settings.m_SkyLight.m_bHasReferenceEv);
 
     // The switch at once, and with it the limits, which a fixed exposure does not have.
     CHECK(!MakeExposureSettings(Settings).m_bIsAutomatic && Settings.m_Exposure.m_LeastEv == 5.0f);
@@ -4031,6 +4152,28 @@ static void TestStageEnvironment(void)
     CHECK(Settings.m_Sun.m_Intensity == 1000.0f && Settings.m_Shadows.m_FadeEnd == 100.0f);
 
     CHECK(Manager.ChangeTo(3, 0.0f) && Settings.m_Sun.m_Intensity == 3000.0f);
+}
+
+/** @brief The box and the place of a room's picture, for a record that is turned by a quarter about y. */
+static void TestLocalSkyLight(void)
+{
+    const float Half = std::numbers::sqrt2_v<float> / 2.0f;
+    const auto IsNear = [](const tp::K_MATH::CVector& Value, float X, float Y, float Z)
+    { return std::abs(Value.m_X - X) + std::abs(Value.m_Y - Y) + std::abs(Value.m_Z - Z) < 1e-5f; };
+
+    LevelLocalSkyLight Record = {};
+    Record.m_Position = { 10.0f, 0.0f, 0.0f };
+    Record.m_Rotation = { 0.0f, Half, 0.0f, Half };
+    Record.m_Intensity = 256.0f;
+    Record.m_bCorrectsParallax = 1;
+    Record.m_CaptureOffset = { 0.0f, 2.0f, 0.0f };
+    Record.m_Box = { { 1.0f, 0.0f, 0.0f }, { 0.0f, Half, 0.0f, Half }, { 4.0f, 3.0f, 2.0f } };
+
+    // x becomes -z, so the box lies there. Turned twice, it is the half turn.
+    const tp::gx::SceneLocalSkyLight Light = MakeLocalSkyLight(Record);
+    CHECK(Light.m_Intensity == 256.0f && Light.m_bCorrectsParallax);
+    CHECK(IsNear(Light.m_BoxPosition, 10.0f, 0.0f, -1.0f) && IsNear(Light.m_CaptureOffset, 0.0f, 2.0f, 1.0f));
+    CHECK(IsNear(Rotate(Light.m_BoxRotation, { 1.0f, 0.0f, 0.0f }), -1.0f, 0.0f, 0.0f) && Light.m_BoxHalfSize.m_X == 4.0f);
 }
 
 /** @brief A fixed exposure, one that follows the pictures, its limits, and one that has no pictures yet. */
@@ -4129,7 +4272,9 @@ int main(void)
     TestMotionFiles();
     TestMotionManagers();
     TestSunDirection();
+    TestSpotLight();
     TestStageEnvironment();
+    TestLocalSkyLight();
     TestSceneExposure();
 
     printf("libtp_tests: %d failures\n", s_Failures);

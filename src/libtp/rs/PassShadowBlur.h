@@ -44,6 +44,7 @@ private:
     ComputeTarget m_Mask;     // "ShadowProjection"
     ComputeTarget m_Smoothed; // "ShadowBlurCs"
     rhi::RefPtr<rhi::DrawLump> m_MaskLump;
+    rhi::RefPtr<rhi::DrawLump> m_NoTargets;
     rhi::RefPtr<rhi::Buffer> m_SmoothingConstants; // CbBilateralBlur2D
     uint32_t m_Width = 0;
     uint32_t m_Height = 0;

@@ -13,6 +13,7 @@
 #include "game/CLightMan.h"
 #include "game/EnvironmentAreas.h"
 #include "libtp/fnd/Text.h"
+#include "libtp/gx/Skylight.h"
 #include "libtp/xon/ResXon.h"
 
 using tp::fnd::TextFormat;
@@ -384,6 +385,12 @@ void BgManager::AddLight(uint8_t Group, const LevelRecord& Record)
         Light.m_InnerAngle = Source.m_InnerAngle;
         Light.m_OuterAngle = Source.m_OuterAngle;
         Light.m_Group = Group;
+        Light.m_bCastsShadow = Source.m_bCastsShadow != 0;
+        Light.m_ShadowMapSize = Source.GetShadowMapSize();
+        Light.m_ConstantBias = Source.m_ConstantBias;
+        Light.m_SlopeScaleBias = Source.m_SlopeScaleBias;
+        Light.m_NormalOffsetScale = Source.m_NormalOffsetScale;
+        Light.m_CameraBias = Source.m_CameraBias;
         Lights.Add(Light);
     }
 }
@@ -463,6 +470,36 @@ bool BgManager::IsLoading(void) const noexcept
            std::any_of(m_LocalSkyLights.begin(), m_LocalSkyLights.end(), IsSkyLightLoading);
 }
 
+tp::gx::SceneLocalSkyLight MakeLocalSkyLight(const LevelLocalSkyLight& Record) noexcept
+{
+    tp::gx::SceneLocalSkyLight Light;
+    Light.m_Intensity = Record.m_Intensity;
+    Light.m_bCorrectsParallax = Record.m_bCorrectsParallax != 0;
+
+    const tp::K_MATH::CVector FromPlaceToBox = Rotate(Record.m_Rotation, Record.m_Box.m_Center);
+    Light.m_BoxPosition = Record.m_Position + FromPlaceToBox;
+    Light.m_BoxRotation = Record.m_Rotation * Record.m_Box.m_Rotation;
+    Light.m_BoxHalfSize = Record.m_Box.m_HalfSize;
+    Light.m_CaptureOffset = Rotate(Record.m_Rotation, Record.m_CaptureOffset) - FromPlaceToBox;
+
+    return Light;
+}
+
+void BgManager::CreateLocalSkyLights(void)
+{
+    m_SceneLocalSkyLights.clear();
+
+    for (const LocalSkylightData& Source : m_LocalSkyLights)
+    {
+        const auto* Asset = Source.m_Pack->IsReady() ? Source.m_Pack->GetAsset<tp::gx::AssetSkylight>() : nullptr;
+
+        if (Asset != nullptr)
+        {
+            Asset->SetTo(m_SceneLocalSkyLights.emplace_back(MakeLocalSkyLight(*Source.m_pRecord)));
+        }
+    }
+}
+
 std::vector<BgManager::Ladder> BgManager::MakeLadders(void) const
 {
     std::vector<LadderEnd> Ends = m_LadderEnds;
@@ -501,6 +538,7 @@ void BgManager::Unload(void) noexcept
 
     m_StaticMeshes.clear();
     m_InstancedMeshes.clear();
+    m_SceneLocalSkyLights.clear();
     m_LocalSkyLights.clear();
     m_Gimmicks.clear();
     m_LadderEnds.clear();
