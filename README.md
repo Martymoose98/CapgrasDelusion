@@ -40,7 +40,7 @@ your copy of the game, through the rebuilt engine.
 |---|---|
 | [docs/journal.md](docs/journal.md) | what works, with pictures, in the order in which it began to |
 | [docs/engine_comparison.md](docs/engine_comparison.md) | Replicant's engine beside NieR:Automata's: what is shared (very little) and what is not |
-| [docs/renderer.md](docs/renderer.md) | a frame from start to finish: threads, pass order, what each pass reads, dynamic resolution, materials |
+| [docs/renderer.md](docs/renderer.md) | a frame from start to finish: threads, pass order, what each pass reads, dynamic resolution, materials, what each pass costs the GPU |
 | [docs/startup_and_entities.md](docs/startup_and_entities.md) | from `WinMain` to the first frame, the two entity systems, middleware versions |
 | [docs/title_scene.md](docs/title_scene.md) | the main menu's 3D scene: when it is shown, its level, lights and camera |
 | [docs/title_screen.md](docs/title_screen.md) | the logos and the main menu, step by step |

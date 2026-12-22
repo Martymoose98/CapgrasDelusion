@@ -199,6 +199,7 @@ const char* Options::GetUsage(void) noexcept
            "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
            "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
            "           [--radio <number>], which is said as soon as a map with --view is there\n"
+           "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape,...]";
 }
@@ -376,6 +377,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--capture")
     {
         m_CapturePath = Value;
+    }
+    else if (Name == "--gpu-times")
+    {
+        m_GpuTimesPath = Value;
     }
     else if (Name == "--capture-frame")
     {
