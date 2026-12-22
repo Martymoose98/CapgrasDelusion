@@ -57,8 +57,12 @@ static std::span<const uint8_t> FindBytes(HMODULE hModule, LPCWSTR Name, LPCWSTR
     const HRSRC hFound = FindResourceW(hModule, Name, Type);
     const HGLOBAL hLoaded = hFound != nullptr ? LoadResource(hModule, hFound) : nullptr;
 
-    return hLoaded != nullptr ? std::span<const uint8_t>(static_cast<const uint8_t*>(LockResource(hLoaded)), SizeofResource(hModule, hFound))
-                              : std::span<const uint8_t>();
+    if (hLoaded == nullptr)
+    {
+        return {};
+    }
+
+    return { static_cast<const uint8_t*>(LockResource(hLoaded)), SizeofResource(hModule, hFound) };
 }
 
 /** @brief The first icon group is the one that Explorer shows. */

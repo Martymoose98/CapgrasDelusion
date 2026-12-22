@@ -68,7 +68,8 @@ bool SoundMap::Initialize(const tp::res::ResourcePack& Pack)
         }
     };
 
-    if (!Bytes.ContainsArray(Param->m_Music.Get(), Param->m_MusicCount) || !Bytes.ContainsArray(Param->m_Effects.Get(), Param->m_EffectCount))
+    if (!Bytes.ContainsArray(Param->m_Music.Get(), Param->m_MusicCount) ||
+        !Bytes.ContainsArray(Param->m_Effects.Get(), Param->m_EffectCount))
     {
         return false;
     }
