@@ -3,6 +3,20 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-22 - New Game, and the first people
+
+![A ruined supermarket in blue light, with the player in dark clothes before the shelves](journal/2026_12_22_new_game.jpg)
+![The player before a fountain, on whose edge a woman sits and plays](journal/2026_12_22_fountain.jpg)
+
+- "New Game" leads from the title into the first map of the story. The way there is written in two small scripts of the game, which run as
+  they are. A name cannot be given yet, and nothing is saved.
+- The scripts put people into the maps, and doors that open. The people stand and sit where they belong, with their own motions, but they do
+  nothing by themselves.
+- The player has a life: a fall costs some of it and leads back to the entrance.
+- The weapon hangs on the back and can be drawn. All 38 come from the game's own table, but there is nobody to fight yet.
+- Found on the way: now and then a new game crashed, because the loading screen let go of memory that the graphics thread was still copying.
+  A test that fails with the old code guards it now, and 20 of 20 new games ended well after it was fixed.
+
 ## 2026-12-22 - From map to map
 
 ![The player running through a hazy desert, leaning into the bend, his long shadow beside him](journal/2026_12_22_desert_run.jpg)

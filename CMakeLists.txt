@@ -625,6 +625,10 @@ add_library(game STATIC
     src/game/CAudioMan.h
     src/game/CActor.cpp
     src/game/CActor.h
+    src/game/CActorDoor.cpp
+    src/game/CActorDoor.h
+    src/game/CActorHumanNpc.cpp
+    src/game/CActorHumanNpc.h
     src/game/CActorModelBase.cpp
     src/game/CActorModelBase.h
     src/game/CActorWeapon.cpp
@@ -660,6 +664,8 @@ add_library(game STATIC
     src/game/EnvironmentAreas.h
     src/game/GameApplication.cpp
     src/game/GameApplication.h
+    src/game/GameMenus.cpp
+    src/game/GameMenus.h
     src/game/GameProgress.cpp
     src/game/GameProgress.h
     src/game/GameRandom.cpp
@@ -679,11 +685,17 @@ add_library(game STATIC
     src/game/LerpParameter.h
     src/game/LevelWorkID.cpp
     src/game/LevelWorkID.h
+    src/game/LoadingScreen.cpp
+    src/game/LoadingScreen.h
     src/game/MenuInput.h
     src/game/MotionBinder.cpp
     src/game/MotionBinder.h
     src/game/MotionWork.cpp
     src/game/MotionWork.h
+    src/game/NameInput.cpp
+    src/game/NameInput.h
+    src/game/NameInputScreen.cpp
+    src/game/NameInputScreen.h
     src/game/PartPlace.cpp
     src/game/PartPlace.h
     src/game/PathSounds.cpp
@@ -711,23 +723,33 @@ add_library(game STATIC
     src/game/ResKpk.h
     src/game/ResLevel.cpp
     src/game/ResLevel.h
+    src/game/RootScriptManager.cpp
+    src/game/RootScriptManager.h
     src/game/SceneBoot.cpp
     src/game/SceneBoot.h
     src/game/SceneSurroundings.cpp
     src/game/SceneSurroundings.h
     src/game/ScreenFade.cpp
     src/game/ScreenFade.h
+    src/game/ScriptActors.cpp
+    src/game/ScriptActors.h
     src/game/ScriptCallbacks.cpp
     src/game/ScriptCallbacks.h
     src/game/ScriptCommands.h
     src/game/ScriptCommandsCompanions.cpp
     src/game/ScriptCommandsFlow.cpp
+    src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp
     src/game/ScriptCommandsSound.cpp
     src/game/ScriptCommandsTalk.cpp
+    src/game/ScriptCommandsUpper.cpp
     src/game/ScriptCommandsWorld.cpp
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
+    src/game/ScriptScenes.cpp
+    src/game/ScriptScenes.h
+    src/game/ScriptShapes.cpp
+    src/game/ScriptShapes.h
     src/game/ScriptSounds.cpp
     src/game/ScriptSounds.h
     src/game/ScriptState.cpp
@@ -767,6 +789,8 @@ add_library(game STATIC
     src/game/TextCalls.h
     src/game/TextDataMan.cpp
     src/game/TextDataMan.h
+    src/game/TextInput.cpp
+    src/game/TextInput.h
     src/game/TextLanguage.cpp
     src/game/TextLanguage.h
     src/game/TextTable.cpp

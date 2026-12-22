@@ -33,7 +33,9 @@ In memory at 0x1411fdf80. 0x1403b3030 makes a new one, 0x1403b3840 fills in the 
 |---|---|---|---|
 | 0x00 | u32 | 110 | version |
 | 0x04 | u32 | 0 | flags: the endings that were reached ([title_scene.md](../title_scene.md), section 2) |
+| 0x08 | char[32] | | a name that a new game may not take ([game_flow.md](../game_flow.md), section 4) |
 | 0x28 | u32 | 1 | difficulty: 0 easy, 1 normal, 2 hard |
+| 0x30 | u32 × 3 | 0 | clothes: of the player before and after the years between, and of Kaine (0x1403B04A0) |
 | 0x68 | u32 | 10 | version of the layout |
 | 0x6C | u8 | 0 | bit n: save file n is there |
 | 0x70 | u32 | 0 | text language of the last save; 0 before the first |
@@ -66,6 +68,10 @@ means (read); `src/game/GameSaveData.h` has all of it, with what a new game puts
 | 0x024 | i32 | 1 | the point where the player comes in |
 | 0x028 | i32 | 0 | who the player is |
 | 0x02C | char[32] | NIER | the player's name |
+| 0x04C | i32 × 3 | 100 | life: of the player and two more |
+| 0x058 | f32 × 3 | 0 | magic power |
+| 0x064 | i32 × 3 | 0 | level, 0 for the first |
+| 0x070 | i32 × 3 | 0 | experience |
 | 0x088 | i32 | 0 | the weapon that is chosen |
 | 0x08C | i32 × 4 | -1 | the one of each kind that was chosen last: swords, large swords, spears, and the first Nier's |
 | 0x0A0 | i32 × 4 | 0, 3, 1, 2 | the magic on the four buttons |

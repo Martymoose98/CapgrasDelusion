@@ -43,6 +43,7 @@
 #include "game/InputManager.h"
 #include "game/LerpParameter.h"
 #include "game/LevelWorkID.h"
+#include "game/NameInput.h"
 #include "game/PlayerInput.h"
 #include "game/PathSounds.h"
 #include "game/ScriptCommands.h"
@@ -2590,7 +2591,9 @@ static std::vector<uint32_t> MakeEmt(void)
     static constexpr uint32_t kCurves = kTable + kCurveCount;
     static constexpr uint32_t kSamples = kCurves + kCurveCount * kCurveWords;
 
-    std::vector<uint32_t> File(kSamples + 6);
+    static constexpr uint32_t kNames = kSamples + 6;
+
+    std::vector<uint32_t> File(kNames + 5);
     const auto SetFloat = [&File](uint32_t Word, float Value) { memcpy(&File[Word], &Value, sizeof(Value)); };
     const auto Point = [&File](uint32_t Word, uint32_t Target) { File[Word] = (Target - Word) * sizeof(uint32_t); };
 
@@ -2600,7 +2603,13 @@ static std::vector<uint32_t> MakeEmt(void)
     Point(4, kNodes);
     File[kLength] = 2;
     File[kNodes] = 1;
+    Point(kNodes + 1, kNames);
     Point(kNodes + 2, kTable);
+
+    Point(kNames, kNames + 2); // the one name begins 1 letter into the text
+    Point(kNames + 1, kNames + 3);
+    File[kNames + 2] = 1;
+    memcpy(&File[kNames + 3], "-node", 6);
 
     for (uint32_t Index = 0; Index < kCurveCount; ++Index)
     {
@@ -2642,10 +2651,16 @@ static void TestEmtPlayer(void)
     CHECK(Player.GetMatrix(0.25f, Matrix) && Matrix.m_Rows[0][3] == 0.5f);
     CHECK(!Player.GetMatrix(1.0f, Matrix));
 
-    // A file that ends too early has no animation, wherever it ends.
+    const capgras::ByteRange Whole(File.data(), Size);
+    CHECK(CEmtPlayer::GetNodeCount(Whole, Header) == 1 && strcmp(CEmtPlayer::GetNodeName(Whole, Header, 0), "node") == 0);
+    CHECK(*CEmtPlayer::GetNodeName(Whole, Header, 1) == '\0' && CEmtPlayer(Whole, Header, 1).GetLength() == 0.0f);
+    CHECK(*CEmtPlayer::GetNodeName(capgras::ByteRange(File.data(), Size - sizeof(uint32_t)), Header, 0) == '\0');
+
+    // A file that ends too early has no animation, wherever it ends; only the names stand behind the rest.
+    static constexpr size_t kNameBytes = 5 * sizeof(uint32_t);
     bool IsRefused = !CEmtPlayer().GetMatrix(0.0f, Matrix);
 
-    for (size_t Shorter = 0; Shorter + sizeof(uint32_t) <= Size; Shorter += sizeof(uint32_t))
+    for (size_t Shorter = 0; Shorter + kNameBytes <= Size - sizeof(uint32_t); Shorter += sizeof(uint32_t))
     {
         IsRefused = IsRefused && CEmtPlayer(capgras::ByteRange(File.data(), Shorter), Header).GetLength() == 0.0f;
     }
@@ -2925,6 +2940,145 @@ struct TitleBench
     FakeTitleView m_View;
     Title m_Title;
 };
+
+/** @brief Remembers what the question for a name shows, and answers as the test says. */
+class FakeNameView final : public NameInputView
+{
+public:
+    void ShowName(const std::string& Name, int32_t Letters, int32_t MostLetters) override
+    {
+        m_Name = Name;
+        m_Letters = Letters;
+        m_MostLetters = MostLetters;
+    }
+
+    std::string GetText(NameText Number) const override
+    {
+        return std::to_string(static_cast<int32_t>(Number)) + " " + NameInputRootSequence::kNameTag + "?";
+    }
+
+    bool HasLetters(const std::string& Name) const override { return Name.find('#') == std::string::npos; }
+
+    void OpenWindow(const std::string& Text, bool HasChoices) override
+    {
+        m_Window = Text;
+        m_bHasChoices = HasChoices;
+        m_Answer = Answer::Pending;
+        m_bHasField = false;
+    }
+
+    void ShowField(void) override { m_bHasField = true; }
+
+    Answer GetAnswer(void) const override { return m_Answer; }
+    void Close(void) override { m_bIsClosed = true; }
+    bool IsGone(void) const override { return m_bIsClosed; }
+
+    /** @brief Whether this text was the last window. */
+    bool HasShown(NameText Number, const std::string& Name, bool HasChoices) const
+    {
+        return m_Window == std::to_string(static_cast<int32_t>(Number)) + " " + Name + "?" && m_bHasChoices == HasChoices;
+    }
+
+    std::string m_Name;
+    std::string m_Window;
+    int32_t m_Letters = -1;
+    int32_t m_MostLetters = -1;
+    bool m_bHasChoices = false;
+    bool m_bHasField = true;
+    bool m_bIsClosed = false;
+    Answer m_Answer = Answer::Pending;
+};
+
+struct NameBench
+{
+    static constexpr float kFrame = 0.06f; // two of them are more than the field needs to be quiet
+
+    explicit NameBench(TextLanguage Language, const char* pForbidden = "") : m_Sequence(m_View, Language, pForbidden) { m_Sequence.Start(); }
+
+    void Press(uint8_t MenuInput::*Button)
+    {
+        MenuInput Input;
+        Input.m_bIsActive = true;
+        Input.*Button = BUTTON_PRESSED | BUTTON_HELD;
+        m_Sequence.Update({}, kFrame);
+        m_Sequence.Update(Input, kFrame);
+    }
+
+    /** @brief Writes, decides, and closes what came of it. */
+    void Try(std::u16string_view Letters, NameInputView::Answer Answer = NameInputView::Answer::No)
+    {
+        m_Sequence.Type(Letters);
+        Press(&MenuInput::m_KeyDecide);
+        m_View.m_Answer = Answer;
+        m_Sequence.Update({}, kFrame);
+    }
+
+    FakeNameView m_View;
+    NameInputRootSequence m_Sequence;
+};
+
+static void TestNameInput(void)
+{
+    using Answer = NameInputView::Answer;
+
+    NameBench English(TextLanguage::English, "Kaine");
+    CHECK(English.m_View.m_Name.empty() && English.m_View.m_Letters == 0 && English.m_View.m_MostLetters == 10);
+
+    // The button that has brought the question here does not decide at once.
+    MenuInput Decide;
+    Decide.m_bIsActive = true;
+    Decide.m_KeyDecide = BUTTON_PRESSED;
+    English.m_Sequence.Update(Decide, NameBench::kFrame);
+    CHECK(English.m_View.m_Window.empty());
+
+    English.Try(u"");
+    CHECK(English.m_View.HasShown(NameText::Empty, NameInputRootSequence::kNameTag, false));
+
+    English.Try(u"Kaine");
+    CHECK(English.m_View.HasShown(NameText::CannotBeUsed, NameInputRootSequence::kNameTag, false));
+
+    English.Try(u"\b\b\b\b\b\b\bAbcdefghij");
+    CHECK(English.m_View.HasShown(NameText::IsRight, "Abcdefghij", true) && English.m_View.m_Letters == 10);
+
+    // "No" leaves what was written; one letter more is too many, and the field takes twenty.
+    English.Try(u"k");
+    CHECK(English.m_View.HasShown(NameText::TooLong, NameInputRootSequence::kNameTag, false) && English.m_View.m_Name == "Abcdefghijk");
+    English.m_Sequence.Type(u"0123456789\r\n\x1B");
+    CHECK(English.m_View.m_Name == "Abcdefghijk012345678" && English.m_View.m_Letters == 20);
+
+    // A letter that UTF-16 writes as two is one, and goes at once.
+    NameBench Japanese(TextLanguage::Japanese);
+    CHECK(Japanese.m_View.m_MostLetters == 6);
+    Japanese.m_Sequence.Type(u"\U00020BB7\u91CE");
+    CHECK(Japanese.m_View.m_Letters == 2 && Japanese.m_View.m_Name == "\xF0\xA0\xAE\xB7\xE9\x87\x8E");
+    Japanese.m_Sequence.Type(u"\b\b");
+    CHECK(Japanese.m_View.m_Letters == 0 && Japanese.m_View.m_Name.empty());
+    Japanese.Try(u"1234567");
+    CHECK(Japanese.m_View.HasShown(NameText::TooLong, NameInputRootSequence::kNameTag, false));
+
+    // A letter that the font lacks only changes the question. While it is open nothing is written.
+    NameBench Other(TextLanguage::French);
+    Other.m_Sequence.Type(u"A#");
+    Other.Press(&MenuInput::m_KeyDecide);
+    CHECK(Other.m_View.HasShown(NameText::IsRightButLacksLetters, "A#", true));
+    Other.m_Sequence.Type(u"B");
+    CHECK(Other.m_View.m_Name == "A#" && !Other.m_Sequence.IsDone());
+    Other.m_View.m_Answer = Answer::Yes;
+    Other.m_Sequence.Update({}, NameBench::kFrame);
+    CHECK(Other.m_Sequence.IsDone() && !Other.m_Sequence.IsCancelled() && Other.m_Sequence.GetName() == "A#");
+
+    // Back to the title only after a question.
+    NameBench Leaving(TextLanguage::German);
+    Leaving.Press(&MenuInput::m_KeyCancel);
+    CHECK(Leaving.m_View.HasShown(NameText::Leave, NameInputRootSequence::kNameTag, true) && !Leaving.m_View.m_bHasField);
+    Leaving.m_View.m_Answer = Answer::No;
+    Leaving.m_Sequence.Update({}, NameBench::kFrame);
+    CHECK(!Leaving.m_Sequence.IsDone() && Leaving.m_View.m_bHasField);
+    Leaving.Press(&MenuInput::m_KeyCancel);
+    Leaving.m_View.m_Answer = Answer::Yes;
+    Leaving.m_Sequence.Update({}, NameBench::kFrame);
+    CHECK(Leaving.m_Sequence.IsDone() && Leaving.m_Sequence.IsCancelled());
+}
 
 static void TestTitleLogos(void)
 {
@@ -5783,6 +5937,7 @@ int main(void)
     TestTandaTracks();
     TestTandaMarkers();
     TestTitleLogos();
+    TestNameInput();
     TestTitleFlow();
     TestTitleWindows();
     TestTitleLocked();

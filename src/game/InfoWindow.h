@@ -107,6 +107,9 @@ public:
     int32_t GetChoice(void) const noexcept { return m_Choice; }
     bool IsOpen(void) const noexcept { return m_State != State::Closed; }
 
+    /** @brief Whether a button would count now. */
+    bool IsWaiting(void) const noexcept { return m_State == State::Choices || m_State == State::Waiting; }
+
 private:
     /** @brief One for retail's two: of the window (table 0x1412E2120) and of its text (table 0x1412E2158). */
     enum class State : uint32_t

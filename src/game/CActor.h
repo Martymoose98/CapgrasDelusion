@@ -9,6 +9,18 @@
 #include "game/CollisionWorld.h"
 #include "libtp/math/KMath.h"
 
+class CActor;
+
+/** @brief What one actor, or a script, tells another one. The name is ours; retail passes the parts one by one. */
+struct ActorMessage
+{
+    static constexpr int32_t kUsed = 0x11; // the player has pressed the button there: 0x14035CA50 (read)
+
+    int32_t m_Number = 0;
+    CActor* m_pFrom = nullptr;
+    int32_t m_Value = 0;
+};
+
 /**
  * @brief Whoever or whatever acts in a map: people, enemies, things, the level's old model. Class name from RTTI (vtable 0x140ADB180 with
  * 234 functions; 141 classes come from it). Built so far: its place, its way through a frame and the floor under it. The functions' names
@@ -74,6 +86,9 @@ public:
 
     /** @brief 160: hands over what is to be drawn. */
     virtual void Draw(void) {}
+
+    /** @brief 180: hears something. What the answer means depends on the message; 0 if it does not care. */
+    virtual int32_t HandleMessage(const ActorMessage& /*Message*/) { return 0; }
 
     // Its place.
 

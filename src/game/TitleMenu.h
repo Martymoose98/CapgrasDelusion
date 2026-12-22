@@ -220,6 +220,9 @@ public:
     TitleText GetButtonText(int32_t Button) const { return m_Texts.at(static_cast<size_t>(Button)); }
     bool IsButtonEnabled(int32_t Button) const { return m_IsEnabled.at(static_cast<size_t>(Button)); }
 
+    /** @brief Whether input would count now. Ours, for tests. */
+    bool IsListening(void) const;
+
     /** @brief While this is true, no input counts and no time passes. Slot 6, 0x140084030, and slot 7 of the widgets (read). */
     bool IsInTransition(void) const;
 

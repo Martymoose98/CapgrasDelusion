@@ -1,6 +1,7 @@
 #include "game/CGameTask.h"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 #include "capgras/Log.h"
@@ -13,6 +14,7 @@
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
 #include "game/EnvironmentAreas.h"
+#include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
@@ -120,11 +122,12 @@ void CGameTask::Update(float DeltaSeconds)
             Background.CreateFromLevel();
 
             capgras::NotBuilt(0x1403F5130, "making scene nodes of CLightMan's lights");
-            capgras::NotBuilt(0x14041AEF0, "CScriptMan's part of loading a map: characters and objects");
+            capgras::NotBuilt(0x14041AEF0, "CScriptMan's part of loading a map: objects and effects");
             SnowEffectMan::GetInstance().Load(m_MapName.c_str());
 
             if (m_Entrance)
             {
+                ChoosePlayer();
                 Players.LoadPlayer();
                 WeaponMan::GetInstance().Load();
                 SnowEffectMan::GetInstance().LoadCommon();
@@ -151,7 +154,7 @@ void CGameTask::Update(float DeltaSeconds)
         Players.SetInput(m_PlayerInput);
 
         // Retail's player does this in 0x1406B3280 (read), and not while it does something that must not be interrupted.
-        if (m_PlayerInput.m_bUsePressed && ActionTargets::GetInstance().Press())
+        if (m_PlayerInput.m_bUsePressed && ActionTargets::GetInstance().Press(Players.GetPlayer()))
         {
             capgras::Log("the player uses what is there");
         }
@@ -172,6 +175,45 @@ void CGameTask::Update(float DeltaSeconds)
         m_Step = Step::MapNamed;
         break;
     }
+}
+
+/**
+ * @brief Who is played, by the number that the scripts write into the save, and in which clothes. 0x1403B0540 and 0x1403B04A0 (read); in
+ * 0x14070F8A0. A map without its script keeps whom the viewer has.
+ */
+void CGameTask::ChoosePlayer(void) const
+{
+    static constexpr const char* kNames[] = { "nierB", "nierT", "nierY", "nierF", "kaineE" }; // 0x140B892A0
+    static constexpr size_t kModern = 1;
+    static constexpr size_t kFather = 3;
+    static constexpr size_t kKaine = 4;
+    static constexpr char kFatherScripts = 'X'; // the first letter of their names
+    static constexpr int32_t kYearsLaterFlags[] = { 556, 918 };
+
+    if (m_bKeepsPlayer || !CScriptMan::GetInstance().IsRunningPhases())
+    {
+        return;
+    }
+
+    const GameProgress& Progress = GameProgress::GetInstance();
+    const bool IsFather = CScriptMan::GetInstance().GetPhaseName()[0] == kFatherScripts;
+    const auto Wanted = static_cast<size_t>(Progress.GetData().m_PlayerModel);
+    const size_t Number = IsFather ? kFather : Wanted < std::size(kNames) ? Wanted : 0;
+    size_t Wardrobe = 0;
+
+    if (Number == kKaine)
+    {
+        Wardrobe = 2;
+    }
+    else if (std::any_of(std::begin(kYearsLaterFlags), std::end(kYearsLaterFlags),
+                         [&Progress](int32_t Flag) { return Progress.IsFlagOn(GameProgress::Set::Game, Flag); }))
+    {
+        Wardrobe = 1;
+    }
+
+    const bool HasOneSuit = IsFather || Number == kModern;
+    snow::PlayableManager::GetInstance().Choose(kNames[Number],
+                                                HasOneSuit ? 0 : CScriptMan::GetInstance().GetSettings().m_Clothes[Wardrobe]);
 }
 
 /** @brief The parts of 0x14070F310 and 0x14070FDE0 (read) that have to do with the level. */

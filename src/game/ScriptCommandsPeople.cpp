@@ -1,0 +1,284 @@
+#include "game/ScriptCommands.h"
+
+#include <cmath>
+#include <iterator>
+#include <numbers>
+
+#include "capgras/Log.h"
+#include "game/CActorDoor.h"
+#include "game/CActorModelBase.h"
+#include "game/CScriptMan.h"
+#include "game/ScriptActors.h"
+#include "game/ScriptScenes.h"
+
+/** @brief Commands about the people, animals, enemies, things and doors of a map. */
+
+using tp::K_MATH::CMatrix;
+using tp::K_MATH::CVector;
+using Kind = ScriptActors::Kind;
+
+static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
+static constexpr int kForwardColumn = 2;
+
+/** @brief Four arguments from First on: the place, and degrees to the left. */
+static CMatrix GetPlace(const ScriptCall& Call, size_t First) noexcept
+{
+    CMatrix Place = tp::K_MATH::MakeRotationY(Call.GetFloat(First + 3) * kRadiansPerDegree);
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, { Call.GetFloat(First), Call.GetFloat(First + 1), Call.GetFloat(First + 2) });
+
+    return Place;
+}
+
+/** @brief 0x1406EDE30 and 0x1406EDE60 (read). They count while the map loads. */
+static void LoadModel(ScriptCall& Call)
+{
+    ScriptActors::GetInstance().LoadModel(Call.GetText(0));
+}
+
+static void LoadModelsOfTable(ScriptCall&)
+{
+    ScriptActors::GetInstance().LoadModelsOfTable();
+}
+
+/** @brief Who, the script's number for them, and where. 0x1406F10F0, 0x1406F0810 and 0x1406F0110 (read). */
+template <Kind What>
+static void PutAtPlace(ScriptCall& Call)
+{
+    ScriptActors::GetInstance().Put(What, Call.GetInt(0), Call.GetInt(1), GetPlace(Call, 2));
+}
+
+/** @brief The same at a point of the map's table. */
+template <Kind What>
+static void PutAtPoint(ScriptCall& Call)
+{
+    if (CMatrix Place; CScriptMan::GetInstance().FindPoint(Call.GetInt(2), Place))
+    {
+        ScriptActors::GetInstance().Put(What, Call.GetInt(0), Call.GetInt(1), Place);
+    }
+}
+
+/** @brief A thing by its model, the script's number for it, and where. 0x1406F0DD0 and 0x1406F0D10 (read). */
+static void PutThingAtPlace(ScriptCall& Call)
+{
+    ScriptActors::GetInstance().PutThing(Call.GetText(0), Call.GetInt(1), GetPlace(Call, 2));
+}
+
+static void PutThingAtPoint(ScriptCall& Call)
+{
+    if (CMatrix Place; CScriptMan::GetInstance().FindPoint(Call.GetInt(2), Place))
+    {
+        ScriptActors::GetInstance().PutThing(Call.GetText(0), Call.GetInt(1), Place);
+    }
+}
+
+/** @brief All with this number. 0x1406F13F0 (read), which leaves the negative ones alone. */
+static void RemoveActors(ScriptCall& Call)
+{
+    if (Call.GetInt(0) >= 0)
+    {
+        ScriptActors::GetInstance().Remove(Call.GetInt(0));
+    }
+}
+
+/** @brief From one number to another, both included. 0x1406F1470 (read). */
+static void RemoveActorRange(ScriptCall& Call)
+{
+    for (int32_t Id = Call.GetInt(0); Id <= Call.GetInt(1); ++Id)
+    {
+        if (Id >= 0)
+        {
+            ScriptActors::GetInstance().Remove(Id);
+        }
+    }
+}
+
+/** @brief Whom the first argument means: a person by their own number, or the first with a number of the script's. */
+template <bool IsUnique>
+static CActor* FindActor(const ScriptCall& Call) noexcept
+{
+    const ScriptActors& Actors = ScriptActors::GetInstance();
+
+    return IsUnique ? Actors.FindUnique(Call.GetInt(0)) : Actors.Find(Call.GetInt(0));
+}
+
+/** @brief One of the three numbers of their place, 0 if they are not there. 0x1406EC630, 0x1406EA2B0 (read) and those like them. */
+template <bool IsUnique, float CVector::*Axis>
+static void GetPosition(ScriptCall& Call)
+{
+    const CActor* const pActor = FindActor<IsUnique>(Call);
+
+    Call.Answer(pActor != nullptr ? pActor->GetPosition().*Axis : 0.0f);
+}
+
+/** @brief Which way they look, in degrees to the left. 0x1406EC7A0 (read). */
+template <bool IsUnique>
+static void GetRotationY(ScriptCall& Call)
+{
+    const CActor* const pActor = FindActor<IsUnique>(Call);
+    const CVector Forwards = pActor != nullptr ? pActor->GetMatrix().GetColumn(kForwardColumn) : CVector{ 0.0f, 0.0f, 1.0f };
+
+    Call.Answer(atan2f(Forwards.m_X, Forwards.m_Z) / kRadiansPerDegree);
+}
+
+/** @brief To a place as high as the script says, not down to the floor. 0x1407039C0 (read). */
+static void SetPosition(ScriptCall& Call)
+{
+    if (CActor* const pActor = FindActor<true>(Call))
+    {
+        pActor->PlaceAt(GetPlace(Call, 1), false);
+    }
+}
+
+/** @brief The same with a point. 0x140703C70 (read). */
+static void SetPositionToPoint(ScriptCall& Call)
+{
+    CActor* const pActor = FindActor<true>(Call);
+    CMatrix Place;
+
+    if (pActor != nullptr && CScriptMan::GetInstance().FindPoint(Call.GetInt(1), Place))
+    {
+        pActor->PlaceAt(Place, false);
+    }
+}
+
+/** @brief Who, the motion, how often, and what the script does then. 0x140705350 (read). */
+static void PlayMotion(ScriptCall& Call)
+{
+    if (!ScriptActors::GetInstance().PlayMotion(Call.GetInt(0), Call.GetText(1), Call.GetInt(2), Call.GetText(3)))
+    {
+        capgras::NotBuilt(0x140705350, "motions that a script asks of the player and of those who go along");
+    }
+}
+
+/** @brief All with this number, to one place. 0x1406F56E0 (read). */
+static void SetActorsPosition(ScriptCall& Call)
+{
+    ScriptActors& Actors = ScriptActors::GetInstance();
+
+    for (size_t Index = 0; CActor* const pActor = Actors.Find(Call.GetInt(0), Index); ++Index)
+    {
+        pActor->PlaceAt(GetPlace(Call, 1), false);
+    }
+}
+
+/** @brief A motion for all with this number, for good or once. 0x1406FE0D0 (read). */
+static void SetActorsMotion(ScriptCall& Call)
+{
+    ScriptActors::GetInstance().PlayThingMotion(Call.GetInt(0), Call.GetText(1), Call.GetInt(2) != 0);
+}
+
+/** @brief Whether they are there for the player: 0x1406E3AA0 and 0x1406E8770 (read), but for some kinds that do more then. */
+template <bool IsActive>
+static void SetActive(ScriptCall& Call)
+{
+    if (CActor* const pActor = FindActor<true>(Call))
+    {
+        pActor->SetActive(IsActive);
+        pActor->SetShown(IsActive);
+    }
+}
+
+// ---- the scenes of a map, with its doors ------------------------------------------------------------------------------------------------
+
+/** @brief 0x1406EDED0 (read). */
+static void LoadScene(ScriptCall& Call)
+{
+    ScriptScenes::GetInstance().Load(Call.GetInt(0));
+}
+
+/** @brief Which one, in which group, and what of it. 0x1406F8D70 (read). */
+static void SetScene(ScriptCall& Call)
+{
+    ScriptScenes::GetInstance().Set(Call.GetInt(0), Call.GetInt(1), static_cast<ScriptScenes::Kind>(Call.GetInt(2)));
+}
+
+/** @brief A group, and what of it: 0 for all. 0x1406F1840 with 0x14041C4F0 (read). */
+static void RemoveScene(ScriptCall& Call)
+{
+    static constexpr int32_t kAll = 0;
+    static constexpr int32_t kActors = 1;
+
+    if (Call.GetInt(1) == kAll || Call.GetInt(1) == kActors)
+    {
+        ScriptScenes::GetInstance().RemoveGroup(Call.GetInt(0));
+    }
+
+    if (Call.GetInt(1) != kActors)
+    {
+        capgras::NotBuilt(0x14041C4F0, "taking away the effects, sounds and lamps of a scene");
+    }
+}
+
+/** @brief What to do with a door, and how. 0x1406E5F90 (read). */
+static void ControlDoor(ScriptCall& Call)
+{
+    static constexpr int32_t kMessages[] = { CActorDoor::Message_Lock, CActorDoor::Message_Open, CActorDoor::Message_Close,
+                                             CActorDoor::Message_Show };
+
+    CActor* const pDoor = ScriptScenes::GetInstance().Find(Call.GetInt(0));
+    const auto What = static_cast<uint32_t>(Call.GetInt(1));
+
+    if (pDoor != nullptr && What < std::size(kMessages))
+    {
+        pDoor->HandleMessage({ kMessages[What], nullptr, Call.GetInt(2) });
+    }
+}
+
+/** @brief 0x1406FCCB0 (read). */
+static void SetDoorLocked(ScriptCall& Call)
+{
+    if (CActor* const pDoor = ScriptScenes::GetInstance().Find(Call.GetInt(0)))
+    {
+        pDoor->HandleMessage({ CActorDoor::Message_Lock, nullptr, Call.GetInt(1) });
+    }
+}
+
+/** @brief 0x1406F8ED0 (read). */
+static void SetSceneActorShown(ScriptCall& Call)
+{
+    if (CActor* const pActor = ScriptScenes::GetInstance().Find(Call.GetInt(0)))
+    {
+        pActor->SetShown(Call.GetInt(1) != 0);
+    }
+}
+
+static constexpr ScriptCommand kPeopleCommands[] = {
+    { "_ControlDoor", &ControlDoor },
+    { "_LoadEmtScene", &LoadScene },
+    { "_RemoveScene", &RemoveScene },
+    { "_SetEmtScene", &SetScene },
+    { "_SetEmtSceneActorVisible", &SetSceneActorShown },
+    { "_SetLockDoor", &SetDoorLocked },
+
+    { "_ActivateUniqueActor", &SetActive<true> },
+    { "_DisactivateUniqueActor", &SetActive<false> },
+    { "_GetActorPosX", &GetPosition<false, &CVector::m_X> },
+    { "_GetActorPosY", &GetPosition<false, &CVector::m_Y> },
+    { "_GetActorPosZ", &GetPosition<false, &CVector::m_Z> },
+    { "_GetUniqueActorPosX", &GetPosition<true, &CVector::m_X> },
+    { "_GetUniqueActorPosY", &GetPosition<true, &CVector::m_Y> },
+    { "_GetUniqueActorPosZ", &GetPosition<true, &CVector::m_Z> },
+    { "_GetUniqueActorRotY", &GetRotationY<true> },
+    { "_LoadChara", &LoadModel },
+    { "_LoadCharaFromScript", &LoadModelsOfTable },
+    { "_PutActorEnemyToPoint", &PutAtPoint<Kind::Enemy> },
+    { "_PutActorEnemyToWorld", &PutAtPlace<Kind::Enemy> },
+    { "_PutActorNpcToPoint", &PutAtPoint<Kind::Common> },
+    { "_PutActorNpcToWorld", &PutAtPlace<Kind::Common> },
+    { "_PutModelToPoint", &PutThingAtPoint },
+    { "_PutModelToWorld", &PutThingAtPlace },
+    { "_PutUniqueActorToPoint", &PutAtPoint<Kind::Unique> },
+    { "_PutUniqueActorToWorld", &PutAtPlace<Kind::Unique> },
+    { "_RemoveActor", &RemoveActors },
+    { "_RemoveActorGroups", &RemoveActorRange },
+    { "_SetActorPosition", &SetActorsPosition },
+    { "_SetModelMotion", &SetActorsMotion },
+    { "_SetUniqueActorPosition", &SetPosition },
+    { "_SetUniqueActorPositionToPoint", &SetPositionToPoint },
+    { "_SetUniqueActorScriptActionSetMotion", &PlayMotion },
+};
+
+std::span<const ScriptCommand> GetPeopleCommands(void) noexcept
+{
+    return kPeopleCommands;
+}
