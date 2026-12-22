@@ -23,18 +23,8 @@ using eft::ParticleRecord;
 static constexpr float kOpaque = 255.0f;
 static constexpr float kLeastOpacity = 10.0f * 0.0001f; // 0x1413A5210 times 0x140D4F01C, a little less than 0.001f
 static constexpr float kNearlyOpaque = 0.95f;  // 0x140ACF140
+static constexpr float kSecondsPerFrame = 1.0f / 60.0f;
 static constexpr float kWholeNumber = 0.01f;   // in 0x1408D1910, on what should come out whole
-
-/** @brief Some shaders put the particle into the light, and then the scene's brightness does not count again. */
-static bool IsLit(uint32_t Shader) noexcept
-{
-    static constexpr uint32_t kLitShaders = 0x89A; // 1, 3, 4, 7 and 11: 0x1408040E0
-    static constexpr uint32_t kLastInMask = 11;
-    static constexpr uint32_t kFirstSolid = 14;
-    static constexpr uint32_t kLastSolid = 19;
-
-    return (Shader <= kLastInMask && (kLitShaders >> Shader & 1) != 0) || (Shader >= kFirstSolid && Shader <= kLastSolid);
-}
 
 static void Store(const Vector4& Source, float (&Target)[3]) noexcept
 {
@@ -65,6 +55,16 @@ static void BendNormals(const CMatrix& Shown, const ParticleRecord& Record,
         {
             Store(Cross({ Shown.m_Rows[0][1], Shown.m_Rows[1][1], Shown.m_Rows[2][1], 0.0f }, Normal), Corners[Index].m_Tangent);
         }
+    }
+}
+
+/** @brief The sprite's own axes: the other way of 0x1407FF8C0 (read), for shader 1, whose normals are in a texture. */
+static void SetPlainNormals(const CMatrix& Shown, EffectVertex (&Corners)[EffectDrawList::kCornerCount]) noexcept
+{
+    for (EffectVertex& Corner : Corners)
+    {
+        Store({ Shown.m_Rows[0][2], Shown.m_Rows[1][2], Shown.m_Rows[2][2], 0.0f }, Corner.m_Detail);
+        Store({ Shown.m_Rows[0][0], Shown.m_Rows[1][0], Shown.m_Rows[2][0], 0.0f }, Corner.m_Tangent);
     }
 }
 
@@ -99,12 +99,6 @@ static void SetFlatNormals(EffectVertex (&Corners)[EffectDrawList::kCornerCount]
         Store(Shown, Corner.m_Detail);
         Store(Tangent, Corner.m_Tangent);
     }
-}
-
-/** @brief These two have not been followed further than their selection: 10, 11 and 13 blend two pictures of the texture. */
-static bool BlendsPictures(uint32_t Shader) noexcept
-{
-    return Shader == static_cast<uint32_t>(EffectShader::SoftBlended) || Shader == 11 || Shader == 13;
 }
 
 /**
@@ -443,7 +437,8 @@ Vector4 CEffectPartsBase::GetParticleColor(const CParticleStatus& Particle, cons
 
     Color.m_W = Opacity;
 
-    const bool bUnlit = !IsLit(m_Particle.m_Shader) && m_Particle.m_Shader != static_cast<uint32_t>(EffectShader::Distortion) &&
+    const bool bUnlit = !IsLitShader(m_Particle.m_Shader) && !IsSolidShader(m_Particle.m_Shader) &&
+                        m_Particle.m_Shader != static_cast<uint32_t>(EffectShader::Distortion) &&
                         m_Particle.m_Kind != ParticleRecord::Kind_Model;
     const int32_t Brightness = m_Emitter.m_SceneBrightness;
 
@@ -555,10 +550,6 @@ void CEffectPartsBase::Draw(const Vector4& EffectColor, EffectDrawLists& Lists)
         return;
     }
 
-    const auto Shader = static_cast<EffectShader>(m_Particle.m_Shader);
-    const bool bKnownShader = Shader == EffectShader::Plain || Shader == EffectShader::Distortion || Shader == EffectShader::Lit ||
-                              Shader == EffectShader::Soft || Shader == EffectShader::SoftBlended || IsSolidShader(m_Particle.m_Shader);
-
     const Vector4 White = { 1.0f, 1.0f, 1.0f, EffectColor.m_W };
     const Vector4& Color = m_Particle.m_bIgnoresEffectColor != 0 ? White : EffectColor;
 
@@ -574,15 +565,9 @@ void CEffectPartsBase::Draw(const Vector4& EffectColor, EffectDrawLists& Lists)
         return;
     }
 
-    if (!bKnownShader)
-    {
-        capgras::NotBuilt(0x14081EBF0, "tp::effect_lib: the effects' shaders 1, 3, 5, 7 to 9 and 11 to 13");
-        return;
-    }
-
     const eft::EffectRecord& Effect = m_Effect.GetRecord();
 
-    if (Shader == EffectShader::Lit && Effect.m_bAmbient != 0 && (Effect.m_AmbientColors >= 0 || Effect.m_bAmbientOwn != 0))
+    if (IsLitShader(m_Particle.m_Shader) && Effect.m_bAmbient != 0 && (Effect.m_AmbientColors >= 0 || Effect.m_bAmbientOwn != 0))
     {
         capgras::NotBuilt(0x1408CE30F, "tp::effect_lib: an effect's own light on its particles, which three effects have");
     }
@@ -786,6 +771,26 @@ void CEffectPartsBase::SetSurface(EffectVertex (&Corners)[EffectDrawList::kCorne
     }
 }
 
+float CEffectPartsBase::GetFlowPhase(const CParticleStatus& Particle) const noexcept
+{
+    float Length = m_Particle.m_CycleLength;
+
+    if (Length <= 0.0f)
+    {
+        Length = Particle.m_Life == 0.0f ? 1.0f : std::fabs(Particle.m_Life);
+    }
+    else if (m_Particle.m_CycleSpread > 0)
+    {
+        const int32_t Frames = static_cast<int32_t>(Particle.m_Random) % (2 * m_Particle.m_CycleSpread) - m_Particle.m_CycleSpread;
+        Length += static_cast<float>(Frames) * kSecondsPerFrame;
+        Length = Length < 0.0f ? kSecondsPerFrame : Length;
+    }
+
+    const float Cycles = Particle.m_Age / Length;
+
+    return Cycles - static_cast<float>(static_cast<int32_t>(Cycles));
+}
+
 void CEffectPartsBase::DrawSprite(CParticleStatus& Particle, const Vector4& EffectColor, EffectRunKind Kind, EffectDrawList& List)
 {
     if (Particle.m_Size[0] <= 0.0f || Particle.m_Size[1] <= 0.0f)
@@ -854,10 +859,39 @@ void CEffectPartsBase::DrawSprite(CParticleStatus& Particle, const Vector4& Effe
         Vertex.m_Middle.m_W = m_Particle.m_bMiddleNegative != 0 ? -1.0f : 1.0f;
     }
 
-    if (Kind.m_Shader == static_cast<uint32_t>(EffectShader::Lit) || IsSolidShader(Kind.m_Shader))
+    if (IsAnyOf(Kind.m_Shader, { EffectShader::SoftFlow, EffectShader::Flow }))
+    {
+        // 0x1407FFEE0 (read).
+        const Vector4 Flow = { GetFlowPhase(Particle), m_Particle.m_CycleStrength, 0.0f, 0.0f };
+
+        for (EffectVertex& Vertex : Corners)
+        {
+            Store(Flow, Vertex.m_Detail);
+        }
+    }
+
+    if (Kind.m_Shader == static_cast<uint32_t>(EffectShader::BlendedLit))
+    {
+        // 0x1407FF3B0 (read): the normal takes the place of the next picture.
+        for (EffectVertex& Vertex : Corners)
+        {
+            std::copy(std::begin(Vertex.m_Detail), std::end(Vertex.m_Detail), Vertex.m_Tangent);
+        }
+    }
+
+    if (IsLitShader(Kind.m_Shader) || IsSolidShader(Kind.m_Shader))
     {
         // Of all that face the camera, only this one is shaded with its own rotation (0x140804255, read).
-        BendNormals(Facing == ParticleRecord::Facing_CameraLit ? GetParticleWorld(Particle) : Transform, m_Particle, Corners);
+        const CMatrix Shown = Facing == ParticleRecord::Facing_CameraLit ? GetParticleWorld(Particle) : Transform;
+
+        if (Kind.m_Shader == static_cast<uint32_t>(EffectShader::MappedLit))
+        {
+            SetPlainNormals(Shown, Corners);
+        }
+        else
+        {
+            BendNormals(Shown, m_Particle, Corners);
+        }
     }
 
     if (IsSolidShader(Kind.m_Shader))

@@ -33,6 +33,7 @@
 #include "game/ActorPlayable.h"
 #include "game/BgManager.h"
 #include "game/CActor.h"
+#include "game/CActorModelBase.h"
 #include "game/CCamera.h"
 #include "game/CHandleMan.h"
 #include "game/CModelMotionManager.h"
@@ -41,6 +42,7 @@
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/GameSaveDataManager.h"
+#include "game/GroundMaterials.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/LerpParameter.h"
@@ -4956,6 +4958,48 @@ static bool IsNear(const tp::K_MATH::CVector& Left, const tp::K_MATH::CVector& R
     return fabsf(Left.m_X - Right.m_X) < kTolerance && fabsf(Left.m_Y - Right.m_Y) < kTolerance && fabsf(Left.m_Z - Right.m_Z) < kTolerance;
 }
 
+/** @brief An effect at an actor: along the actor's axes, on the floor if it is to be there, and turned with it. */
+static void TestEffectPlace(void)
+{
+    static constexpr float kQuarter = std::numbers::pi_v<float> / 2.0f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Square = World.Load(MakeCollisionFile(20.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    PlacedCollision Floor;
+    World.PlaceMovable(Square, CollisionGroup::Floor, {}, Floor);
+
+    // It stands half a metre over the floor and looks along x.
+    CActorModelBase Actor;
+    tp::K_MATH::CMatrix Place = tp::K_MATH::MakeRotationY(kQuarter);
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, { 1.0f, 0.5f, 2.0f });
+    Actor.SetMatrix(Place);
+
+    alignas(4) uint8_t Bytes[sizeof(snow::EffectPlace)] = {};
+    auto& Wanted = *reinterpret_cast<snow::EffectPlace*>(Bytes);
+    Wanted.m_Offset[2] = 3.0f;
+    Wanted.m_Angles[1] = 90.0f;
+    tp::K_MATH::CMatrix Found = Actor.GetEffects().FindPlace(Wanted);
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kTranslationColumn), { 4.0f, 0.5f, 2.0f }));
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kForwardColumn), { 0.0f, 0.0f, -1.0f }));
+
+    Wanted.m_bOnFloor = 1;
+    Wanted.m_FloorAbove = 1.0f;
+    Wanted.m_FloorDepth = 2.0f;
+    Found = Actor.GetEffects().FindPlace(Wanted);
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kTranslationColumn), { 4.0f, 0.0f, 2.0f }));
+
+    // The floor is half a metre under it, but only a quarter is looked at.
+    Wanted.m_FloorDepth = 1.25f;
+    Found = Actor.GetEffects().FindPlace(Wanted);
+    CHECK(IsNear(Found.GetColumn(tp::K_MATH::kTranslationColumn), { 4.0f, 0.5f, 2.0f }));
+
+    World.Remove(Floor);
+    World.Unload(Square);
+
+    CHECK(snow::GroundMaterials::ToMaterial(-1) == snow::GroundMaterial::Stone);
+    CHECK(snow::GroundMaterials::ToMaterial(99) == snow::GroundMaterial::Pipe);
+}
+
 static void TestCollisionWorld(void)
 {
     static constexpr uint32_t kFloor = ToMask(CollisionGroup::Floor);
@@ -6138,6 +6182,7 @@ int main(void)
     TestSunDirection();
     TestCollisionFile();
     TestCollisionWorld();
+    TestEffectPlace();
     TestCollisionGrid();
     TestCollisionVolumes();
     TestAbandonedPack();

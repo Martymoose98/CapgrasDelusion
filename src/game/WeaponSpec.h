@@ -25,7 +25,8 @@ struct WeaponStrength
     int32_t m_Magic;
     int32_t m_Guard;     // against a guard
     int32_t m_Endurance; // against endurance
-    float m_Unknown10[4];
+    float m_EffectSize; // about its length in metres: a factor for the effects of its blows (0x14066DFF0)
+    float m_Unknown14[3];
 };
 
 static_assert(sizeof(WeaponStrength) == 32);

@@ -1,6 +1,8 @@
 #include "libtp/effect_lib/EffectShaders.h"
 
+#include <algorithm>
 #include <d3dcompiler.h>
+#include <iterator>
 #include <string>
 #include <wrl/client.h>
 
@@ -11,7 +13,7 @@ namespace tp::effect_lib
 {
 
 /**
- * @brief Written after the code of retail's shaders 0, 2, 4, 6 and 10; the names of the constants and textures are theirs. Retail has a
+ * @brief Written after the code of retail's shaders 0 to 13 but 5; the names of the constants and textures are theirs. Retail has a
  * vertex and a geometry shader for each of them, which for all but the lit one only leave out what the pixel shader does not ask for.
  */
 static constexpr char kSource[] = R"hlsl(
@@ -44,7 +46,8 @@ struct SpriteCorner
     float3 Position : POSITION;
     float4 Color : COLOR;
     float2 Texture : TEXCOORD0;
-    float3 Detail : TEXCOORD1; // the next picture of the texture and its share, or the normal
+    float3 Detail : TEXCOORD1; // the next picture of the texture and its share, or the phase and strength of a flow, or the normal
+    float3 Tangent : TANGENT;  // or the next picture, if there is a normal, too
     float4 Middle : TEXCOORD2; // of the sprite
 };
 
@@ -99,6 +102,37 @@ float GetSoftness(float SceneDepth, float4 Screen)
     return Softness * Softness;
 }
 
+/** 0 at a surface behind it and far in front of one. */
+float GetBand(float SceneDepth, float4 Screen)
+{
+    float Distance = SceneDepth - Screen.z;
+    float Band = max(min(Distance * zAlphaRevStart, 1.0) * (1.0 - min(abs(Distance) * zAlphaRevEnd, 1.0)), 0.0);
+
+    return Band * Band;
+}
+
+/** Two pictures of the texture, one going over into the other. */
+float4 GetBlended(float2 Now, float3 Next)
+{
+    return lerp(texData0.Sample(texData0_s, Now), texData0.Sample(texData0_s, Next.xy), Next.z);
+}
+
+/**
+ * The texture flows as a second one says: red and green where to, alpha how much is seen. It is stretched along the way for a cycle, and a
+ * second picture half a cycle later covers the jump back.
+ */
+float4 GetFlowing(float2 Place, float Phase, float Strength)
+{
+    float4 Flow = texData1.Sample(texData1_s, Place);
+    float2 Way = (Flow.xy * 2.0 - 1.0) * float2(1.0, -1.0);
+    float4 First = texData0.Sample(texData0_s, Way * Phase * Strength + Place);
+    float4 Second = texData0.Sample(texData0_s, Way * frac(Phase + 0.5) * Strength + Place);
+    float4 Color = lerp(First, Second, abs(Phase * 2.0 - 1.0));
+    Color.a *= Flow.a;
+
+    return Color;
+}
+
 [earlydepthstencil]
 float4 PlainMain(Corner Source) : SV_Target
 {
@@ -129,16 +163,44 @@ float4 DistortionMain(Corner Source) : SV_Target
 [earlydepthstencil]
 float4 SoftBlendedMain(Corner Source) : SV_Target
 {
-    float4 Now = texData0.Sample(texData0_s, Source.Texture);
-    float4 Next = texData0.Sample(texData0_s, Source.Next.xy);
-    float4 Color = lerp(Now, Next, Source.Next.z) * Source.Color;
+    float4 Color = GetBlended(Source.Texture, Source.Next) * Source.Color;
+    Color.a *= GetSoftness(texData2.Sample(texData2_s, GetPlace(Source.Screen, 0.0)).x, Source.Screen);
+
+    return Color;
+}
+
+[earlydepthstencil]
+float4 BlendedMain(Corner Source) : SV_Target
+{
+    return GetBlended(Source.Texture, Source.Next) * Source.Color;
+}
+
+[earlydepthstencil]
+float4 BandMain(Corner Source) : SV_Target
+{
+    float4 Color = texData0.Sample(texData0_s, Source.Texture) * Source.Color;
+    Color.a *= GetBand(texData2.Sample(texData2_s, GetPlace(Source.Screen, 0.0)).x, Source.Screen);
+
+    return Color;
+}
+
+[earlydepthstencil]
+float4 FlowMain(Corner Source) : SV_Target
+{
+    return GetFlowing(Source.Texture, Source.Next.x, Source.Next.y) * Source.Color;
+}
+
+[earlydepthstencil]
+float4 SoftFlowMain(Corner Source) : SV_Target
+{
+    float4 Color = GetFlowing(Source.Texture, Source.Next.x, Source.Next.y) * Source.Color;
     Color.a *= GetSoftness(texData2.Sample(texData2_s, GetPlace(Source.Screen, 0.0)).x, Source.Screen);
 
     return Color;
 }
 )hlsl";
 
-/** @brief What the lit sprites have on top of that: retail's shader 4. */
+/** @brief What the lit sprites have on top of that: retail's shaders 1, 3, 4, 7 and 11. */
 static constexpr char kLitSource[] = R"hlsl(
 cbuffer CbShadow : register(b1)
 {
@@ -192,6 +254,8 @@ struct LitCorner
     float Shadow : SHADOW_FACTOR; // below 0: to be read for each pixel
     float3 Normal : TEXCOORD1;
     float4 Screen : TEXCOORD2;
+    float3 Tangent : TANGENT; // or the next picture
+    float3 Binormal : BINORMAL;
 };
 
 /** The mean of 3 x 3 texels round a place, from four samples between them. */
@@ -302,6 +366,8 @@ LitCorner LitVertexMain(SpriteCorner Source)
     Result.Shadow = Source.Middle.w >= 0.0 ? GetSunShareOfCorner(Source.Middle.xyz, Source.Position) : Source.Middle.w;
     Result.Normal = -Source.Detail;
     Result.Screen = Plain.Screen;
+    Result.Tangent = Source.Tangent;
+    Result.Binormal = cross(Source.Detail, Source.Tangent);
 
     return Result;
 }
@@ -356,8 +422,8 @@ cbuffer CbShadowVolumeTexture : register(b3)
     float cb_far_fade_start_distance;
 };
 
-Texture3D texShadowVolume : register(t1);
-SamplerState texShadowVolume_s : register(s1);
+Texture3D texShadowVolume : register(t3);
+SamplerState texShadowVolume_s : register(s3);
 
 float3 GetLight(float3 Normal, float4 A[3], float4 B[3], float3 C)
 {
@@ -380,15 +446,14 @@ float GetSunShareOfPixel(float2 Place, float DepthShare)
     return lerp(cb_far_value, texShadowVolume.SampleLevel(texShadowVolume_s, float3(Place, Slice), 0.0).x, Nearness);
 }
 
-[earlydepthstencil]
-float4 LitMain(LitCorner Source) : SV_Target
+/** All light on a pixel. */
+float3 GetLightOn(LitCorner Source, float3 Normal, float2 Place)
 {
     float4 SunA[3] = { cAr, cAg, cAb };
     float4 SunB[3] = { cBr, cBg, cBb };
     float4 OtherA[3] = { cArs, cAgs, cAbs };
     float4 OtherB[3] = { cBrs, cBgs, cBbs };
 
-    float2 Place = GetPlace(Source.Screen, 0.0);
     float SunShare = Source.Shadow;
 
     if (SunShare < 0.0)
@@ -396,11 +461,64 @@ float4 LitMain(LitCorner Source) : SV_Target
         SunShare = GetSunShareOfPixel(Place, Source.Screen.z);
     }
 
-    float3 Sun = GetLight(Source.Normal, SunA, SunB, cC.xyz);
-    float3 Others = GetLight(Source.Normal, OtherA, OtherB, cCs.xyz);
+    float3 Sun = GetLight(Normal, SunA, SunB, cC.xyz);
+    float3 Others = GetLight(Normal, OtherA, OtherB, cCs.xyz);
 
+    return Sun * saturate(SunShare) + Others;
+}
+
+[earlydepthstencil]
+float4 LitMain(LitCorner Source) : SV_Target
+{
+    float2 Place = GetPlace(Source.Screen, 0.0);
     float4 Color = texData0.Sample(texData0_s, Source.Texture) * Source.Color;
-    Color.rgb *= Sun * saturate(SunShare) + Others;
+    Color.rgb *= GetLightOn(Source, Source.Normal, Place);
+    Color.a *= GetSoftness(texData2.Sample(texData2_s, Place).x, Source.Screen);
+
+    return Color;
+}
+
+[earlydepthstencil]
+float4 HardLitMain(LitCorner Source) : SV_Target
+{
+    float4 Color = texData0.Sample(texData0_s, Source.Texture) * Source.Color;
+    Color.rgb *= GetLightOn(Source, Source.Normal, GetPlace(Source.Screen, 0.0));
+
+    return Color;
+}
+
+[earlydepthstencil]
+float4 BandLitMain(LitCorner Source) : SV_Target
+{
+    float2 Place = GetPlace(Source.Screen, 0.0);
+    float4 Color = texData0.Sample(texData0_s, Source.Texture) * Source.Color;
+    Color.rgb *= GetLightOn(Source, Source.Normal, Place);
+    Color.a *= GetBand(texData2.Sample(texData2_s, Place).x, Source.Screen);
+
+    return Color;
+}
+
+[earlydepthstencil]
+float4 BlendedLitMain(LitCorner Source) : SV_Target
+{
+    float2 Place = GetPlace(Source.Screen, 0.0);
+    float4 Color = GetBlended(Source.Texture, Source.Tangent) * Source.Color;
+    Color.rgb *= GetLightOn(Source, Source.Normal, Place);
+    Color.a *= GetSoftness(texData2.Sample(texData2_s, Place).x, Source.Screen);
+
+    return Color;
+}
+
+/** With a texture of normals, which point away from the light like all of them here. */
+[earlydepthstencil]
+float4 MappedLitMain(LitCorner Source) : SV_Target
+{
+    float4 Color = texData0.Sample(texData0_s, Source.Texture) * Source.Color;
+    float3 InTexture = (texData1.Sample(texData1_s, Source.Texture).xyz - 0.5) * -2.0;
+    float3 Normal = normalize(InTexture.x * Source.Tangent + InTexture.y * Source.Binormal - InTexture.z * Source.Normal);
+
+    float2 Place = GetPlace(Source.Screen, 0.0);
+    Color.rgb *= GetLightOn(Source, Normal, Place);
     Color.a *= GetSoftness(texData2.Sample(texData2_s, Place).x, Source.Screen);
 
     return Color;
@@ -431,57 +549,59 @@ static rhi::RefPtr<rhi::Shader> Compile(rhi::Device& Device, rhi::StageMask Stag
     return Device.CreateShader(Stage, { static_cast<const uint8_t*>(Bytecode->GetBufferPointer()), Bytecode->GetBufferSize() });
 }
 
+/** @brief The three groups of programs that share their corners. */
+struct CornerProgram
+{
+    const char* m_Vertex;
+    const char* m_Geometry;
+};
+
+static constexpr CornerProgram kPlainCorners = { "VertexMain", "GeometryMain" };
+static constexpr CornerProgram kLitCorners = { "LitVertexMain", "LitGeometryMain" };
+static constexpr CornerProgram kSolidCorners = { "SolidVertexMain", "SolidGeometryMain" };
+
+struct ProgramSource
+{
+    EffectShader m_Shader;
+    const CornerProgram& m_Corners;
+    const char* m_Pixel;
+};
+
+static constexpr ProgramSource kPrograms[] = {
+    { EffectShader::Plain, kPlainCorners, "PlainMain" },
+    { EffectShader::MappedLit, kLitCorners, "MappedLitMain" },
+    { EffectShader::Distortion, kPlainCorners, "DistortionMain" },
+    { EffectShader::HardLit, kLitCorners, "HardLitMain" },
+    { EffectShader::Lit, kLitCorners, "LitMain" },
+    { EffectShader::Soft, kPlainCorners, "SoftMain" },
+    { EffectShader::BandLit, kLitCorners, "BandLitMain" },
+    { EffectShader::Band, kPlainCorners, "BandMain" },
+    { EffectShader::SoftFlow, kPlainCorners, "SoftFlowMain" },
+    { EffectShader::SoftBlended, kPlainCorners, "SoftBlendedMain" },
+    { EffectShader::BlendedLit, kLitCorners, "BlendedLitMain" },
+    { EffectShader::Flow, kPlainCorners, "FlowMain" },
+    { EffectShader::Blended, kPlainCorners, "BlendedMain" },
+    { EffectShader::SolidDithered, kSolidCorners, "SolidDitheredMain" },
+    { EffectShader::Solid, kSolidCorners, "SolidMain" },
+    { EffectShader::SolidSoftDithered, kSolidCorners, "SolidSoftDitheredMain" },
+    { EffectShader::SolidSoft, kSolidCorners, "SolidSoftMain" },
+    { EffectShader::SolidBandDithered, kSolidCorners, "SolidBandDitheredMain" },
+    { EffectShader::SolidBand, kSolidCorners, "SolidBandMain" },
+};
+
 EffectProgram BuildEffectProgram(rhi::Device& Device, EffectShader Shader)
 {
-    const bool bIsLit = Shader == EffectShader::Lit;
-    const bool bIsSolid = IsSolidShader(static_cast<uint32_t>(Shader));
-    const char* PixelEntry = nullptr;
+    const auto* const Source = std::ranges::find(kPrograms, Shader, &ProgramSource::m_Shader);
 
-    switch (Shader)
+    if (Source == std::end(kPrograms))
     {
-    case EffectShader::Plain:
-        PixelEntry = "PlainMain";
-        break;
-    case EffectShader::Distortion:
-        PixelEntry = "DistortionMain";
-        break;
-    case EffectShader::Lit:
-        PixelEntry = "LitMain";
-        break;
-    case EffectShader::Soft:
-        PixelEntry = "SoftMain";
-        break;
-    case EffectShader::SoftBlended:
-        PixelEntry = "SoftBlendedMain";
-        break;
-    case EffectShader::SolidDithered:
-        PixelEntry = "SolidDitheredMain";
-        break;
-    case EffectShader::Solid:
-        PixelEntry = "SolidMain";
-        break;
-    case EffectShader::SolidSoftDithered:
-        PixelEntry = "SolidSoftDitheredMain";
-        break;
-    case EffectShader::SolidSoft:
-        PixelEntry = "SolidSoftMain";
-        break;
-    case EffectShader::SolidBandDithered:
-        PixelEntry = "SolidBandDitheredMain";
-        break;
-    case EffectShader::SolidBand:
-        PixelEntry = "SolidBandMain";
-        break;
-    default:
         return {};
     }
 
     EffectProgram Program;
-    Program.m_Vertex =
-        Compile(Device, rhi::StageMask_Vertex, bIsSolid ? "SolidVertexMain" : (bIsLit ? "LitVertexMain" : "VertexMain"), "vs_5_0");
-    Program.m_Geometry =
-        Compile(Device, rhi::StageMask_Geometry, bIsSolid ? "SolidGeometryMain" : (bIsLit ? "LitGeometryMain" : "GeometryMain"), "gs_5_0");
-    Program.m_Pixel = Compile(Device, rhi::StageMask_Pixel, PixelEntry, "ps_5_0");
+    Program.m_Vertex = Compile(Device, rhi::StageMask_Vertex, Source->m_Corners.m_Vertex, "vs_5_0");
+    Program.m_Geometry = Compile(Device, rhi::StageMask_Geometry, Source->m_Corners.m_Geometry, "gs_5_0");
+    Program.m_Pixel = Compile(Device, rhi::StageMask_Pixel, Source->m_Pixel, "ps_5_0");
 
     return Program;
 }
