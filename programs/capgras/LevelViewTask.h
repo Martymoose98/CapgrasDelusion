@@ -9,7 +9,9 @@
 
 #include "MovingModel.h"
 #include "game/StageEnvironment.h"
+#include "game/StageEnvironmentManager.h"
 #include "libtp/fwk/GameLoopTask.h"
+#include "libtp/gx/SceneExposure.h"
 #include "libtp/gx/SceneMesh.h"
 #include "libtp/rhi/Device.h"
 #include "libtp/rs/System.h"
@@ -39,7 +41,12 @@ struct ModelChoice
 class LevelViewTask final : public tp::fwk::GameLoopTask
 {
 public:
-    LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, float Ev, StageId Stage, ModelChoice Model);
+    /**
+     * @param Ev the exposure; without one it is what the stage and the picture give.
+     * @param Stage whose surroundings the map gets; without one those of the stage with the map's name.
+     */
+    LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, std::optional<float> Ev,
+                  std::optional<StageId> Stage, ModelChoice Model);
 
     void OnUpdate(const tp::fwk::FrameInfo& Frame) override;
     void OnDrawUpdate(const tp::fwk::FrameInfo& Frame) override;
@@ -58,6 +65,7 @@ private:
     void PutModelOnFloor(void);
     void CollectLights(void);
     void CreateModel(void);
+    void UpdateEnvironment(float DeltaSeconds);
     void MoveCamera(float DeltaSeconds);
     tp::rs::SceneCamera MakeCamera(void) const;
 
@@ -68,11 +76,13 @@ private:
     std::optional<ViewPoint> m_Start;
     ViewPoint m_View;
     uint32_t m_Shown = 0;
-    float m_Ev = 0.0f; // the exposure; retail takes it from the map's record or from the picture
-    StageId m_Stage;
+    std::optional<float> m_Ev;
+    std::optional<StageId> m_Stage;
     ModelChoice m_ModelChoice;
     MovingModel m_Model;
-    StageEnvironmentFiles m_Environment;
+    tp::gx::SceneExposure m_Exposure;
+    float m_BlendSeconds = 0.0f; // into the area where the camera was last
+    bool m_bIsPlaced = false;    // whether the camera's place has chosen the surroundings
     float m_Seconds = 0.0f;
     float m_DeltaSeconds = 0.0f;
     bool m_bIsPrepared = false;

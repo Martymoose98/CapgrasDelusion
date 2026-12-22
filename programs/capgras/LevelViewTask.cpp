@@ -13,7 +13,9 @@
 #include "game/CGameTask.h"
 #include "game/CLightMan.h"
 #include "game/CollisionWorld.h"
+#include "game/EnvironmentAreas.h"
 #include "game/InputManager.h"
+#include "libtp/gi/ResEnlightenLightmapUV.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
 
@@ -56,8 +58,8 @@ float4 LitPs(float4 Position : SV_Position) : SV_Target { return float4(Encode(t
 float4 DepthPs(float4 Position : SV_Position) : SV_Target { return pow(texDepth.Load(int3(Position.xy, 0)), 200).xxxx; }
 )hlsl";
 
-LevelViewTask::LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, float Ev, StageId Stage,
-                             ModelChoice Model)
+LevelViewTask::LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, std::optional<float> Ev,
+                             std::optional<StageId> Stage, ModelChoice Model)
     : m_MapName(std::move(MapName)), m_Start(Start), m_Shown(std::min(Shown, kFinishedPicture)), m_Ev(Ev), m_Stage(Stage),
       m_ModelChoice(std::move(Model))
 {}
@@ -103,9 +105,8 @@ bool LevelViewTask::Prepare(void)
         List = Device.CreateCommandList(kListMemorySize);
     }
 
-    m_Environment.Load();
-
-    // Until a stage says otherwise: all but the first of the table name the display map without a curve (measured).
+    // A model alone can be put into the light of a stage too. Without one it is shown as it is, without a curve.
+    StageEnvironmentManager::GetInstance().LoadFiles();
     m_Renderer.GetPfxSettings().m_DisplayMap.m_Kind = tp::gx::DisplayMapKind::None;
 
     return m_Renderer.Initialize(Device);
@@ -117,11 +118,15 @@ void LevelViewTask::CollectMeshes(void)
     const BgManager& Background = BgManager::GetInstance();
     std::vector<size_t> PartCounts(static_cast<size_t>(tp::rs::MaterialPass::Count));
 
-    const auto Add = [&](const tp::res::ResourcePack& Pack, std::span<const tp::K_MATH::CMatrix> Worlds, tp::gx::SceneMesh::Kind MeshKind)
+    const tp::res::ResourcePack* Lighting = Background.GetLighting();
+    size_t LightmapCount = 0;
+
+    const auto Add = [&](const tp::res::ResourcePack& Pack, std::span<const tp::K_MATH::CMatrix> Worlds, tp::gx::SceneMesh::Kind MeshKind,
+                         const tp::gx::MeshLightmap* Lightmap)
     {
         auto Mesh = std::make_unique<tp::gx::SceneMesh>();
 
-        if (!Mesh->Initialize(Device, Pack, Worlds, MeshKind))
+        if (!Mesh->Initialize(Device, Pack, Worlds, MeshKind, Lightmap))
         {
             capgras::Log("%s cannot be drawn", Pack.GetName().GetText());
             return;
@@ -138,7 +143,10 @@ void LevelViewTask::CollectMeshes(void)
 
     for (const std::unique_ptr<BgManager::StaticMesh>& Source : Background.GetStaticMeshes())
     {
-        Add(*Source->m_Pack, { &Source->m_World, 1 }, tp::gx::SceneMesh::Kind::Fixed);
+        tp::gx::MeshLightmap Lightmap;
+        const bool HasLightmap = Lighting != nullptr && tp::gi::FindMeshLightmap(*Lighting, Source->m_Id, Lightmap);
+        LightmapCount += HasLightmap ? 1 : 0;
+        Add(*Source->m_Pack, { &Source->m_World, 1 }, tp::gx::SceneMesh::Kind::Fixed, HasLightmap ? &Lightmap : nullptr);
     }
 
     for (const auto& [Hash, Source] : Background.GetInstancedMeshes())
@@ -150,13 +158,14 @@ void LevelViewTask::CollectMeshes(void)
             Worlds.push_back(Place.m_World);
         }
 
-        Add(*Source.m_Pack, Worlds, tp::gx::SceneMesh::Kind::Instanced);
+        Add(*Source.m_Pack, Worlds, tp::gx::SceneMesh::Kind::Instanced, nullptr);
     }
 
     m_View = m_Start.value_or(ViewPoint{ (m_Whole.m_Min + m_Whole.m_Max) * 0.5f });
-    capgras::Log("%s: %zu meshes from (%.1f %.1f %.1f) to (%.1f %.1f %.1f); draws: pre-Z %zu, G-buffer %zu, transparent %zu",
+    capgras::Log("%s: %zu meshes from (%.1f %.1f %.1f) to (%.1f %.1f %.1f); draws: pre-Z %zu, G-buffer %zu, transparent %zu; "
+                 "%zu meshes with a lightmap",
                  m_MapName.c_str(), m_Meshes.size(), m_Whole.m_Min.m_X, m_Whole.m_Min.m_Y, m_Whole.m_Min.m_Z, m_Whole.m_Max.m_X,
-                 m_Whole.m_Max.m_Y, m_Whole.m_Max.m_Z, PartCounts[0], PartCounts[1], PartCounts[4]);
+                 m_Whole.m_Max.m_Y, m_Whole.m_Max.m_Z, PartCounts[0], PartCounts[1], PartCounts[4], LightmapCount);
 }
 
 /** @brief The highest floor at the model's place: under a roof or a bridge the height has to be given. */
@@ -293,10 +302,46 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
 tp::rs::SceneCamera LevelViewTask::MakeCamera(void) const
 {
     static constexpr float kFieldOfView = 50.0f * kRadiansPerDegree;
-    static constexpr float kNear = 0.1f;
-    static constexpr float kFar = 3000.0f;
 
-    return { tp::K_MATH::Inverse(MakePlace(m_View)), kFieldOfView, kNear, kFar };
+    const StageSettings& Surroundings = StageEnvironmentManager::GetInstance().GetSettings();
+
+    return { tp::K_MATH::Inverse(MakePlace(m_View)), kFieldOfView, Surroundings.m_NearClip, Surroundings.m_FarClip };
+}
+
+/** @brief Retail asks for the player's place and lets a script change the surroundings (LIB_SNOW_ENV_CB_ADD); here it is the camera's. */
+void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
+{
+    StageEnvironmentManager& Environment = StageEnvironmentManager::GetInstance();
+    const EnvironmentArea* Area = EnvironmentAreas::GetInstance().Find(m_View.m_Position);
+    const uint32_t Number = Area != nullptr ? Area->m_Pattern : EnvironmentAreas::kMapPattern;
+
+    if (!Environment.IsAt(Number))
+    {
+        // Out of an area the way takes as long as it took into it. The camera starts where it is, without a way.
+        m_BlendSeconds = Area != nullptr ? Area->m_BlendSeconds_maybe : m_BlendSeconds;
+        const float Seconds = m_bIsPlaced ? m_BlendSeconds : 0.0f;
+
+        if (Environment.ChangeTo(Number, Seconds))
+        {
+            capgras::Log("surroundings of area %u, within %.1f s", Number, Seconds);
+        }
+    }
+
+    m_bIsPlaced = true;
+    Environment.Update(DeltaSeconds);
+
+    const StageSettings& Surroundings = Environment.GetSettings();
+    const tp::gx::ExposureSettings Settings = MakeExposureSettings(Surroundings);
+
+    if (Settings.m_bIsAutomatic)
+    {
+        capgras::NotBuilt(0x1407DFE40, "the brightness of the picture, which an automatic exposure follows");
+    }
+
+    m_Exposure.SetSettings(Settings);
+    m_Exposure.Update(std::nullopt, DeltaSeconds);
+    m_Renderer.GetPfxSettings().m_DisplayMap = Surroundings.m_DisplayMap;
+    m_Renderer.GetPfxSettings().m_Gradient = Surroundings.m_Gradient;
 }
 
 void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
@@ -328,7 +373,9 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         return;
     }
 
-    if (!m_bIsCollected && (m_MapName.empty() || Game.IsMapRunning()) && !m_Model.IsLoading())
+    const bool IsLoading = m_Model.IsLoading() || StageEnvironmentManager::GetInstance().IsLoading();
+
+    if (!m_bIsCollected && (m_MapName.empty() || Game.IsMapRunning()) && !IsLoading)
     {
         if (!m_MapName.empty())
         {
@@ -341,6 +388,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             }
         }
 
+        if (m_Stage && !StageEnvironmentManager::GetInstance().SetStage(*m_Stage))
+        {
+            capgras::Log("there is no stage %u", static_cast<uint32_t>(*m_Stage));
+        }
+
         CreateModel();
         m_bIsCollected = true;
     }
@@ -348,6 +400,12 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     m_Model.Update(Frame.m_DeltaSeconds, MakePlace(m_ModelChoice.m_Place));
 
     MoveCamera(Frame.m_DeltaSeconds);
+
+    if (m_bIsCollected && StageEnvironmentManager::GetInstance().HasStage())
+    {
+        UpdateEnvironment(Frame.m_DeltaSeconds);
+    }
+
     Game.Update(Frame.m_DeltaSeconds);
 }
 
@@ -394,18 +452,14 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     List.Reset();
     tp::gx::GxCentral::GetInstance().RecordInitCommands(List);
 
-    tp::rs::SceneLights Lights = { m_Lights, {}, m_Ev };
-    const StageEnvironmentRecord* Stage = m_Environment.FindStage(m_Stage);
-
-    if (Stage != nullptr && static_cast<uint32_t>(m_Stage) != 0)
-    {
-        Lights.m_Sun = GetSun(*Stage);
-
-        if (const tp::gx::DisplayMapSetting* DisplayMap = m_Environment.FindDisplayMapSetting(Stage->m_DisplayMapIndex))
-        {
-            m_Renderer.GetPfxSettings().m_DisplayMap = *DisplayMap;
-        }
-    }
+    const StageEnvironmentManager& Environment = StageEnvironmentManager::GetInstance();
+    const StageSettings& Surroundings = Environment.GetSettings();
+    tp::rs::SceneLights Lights;
+    Lights.m_Lamps = m_Lights;
+    Lights.m_Sun = MakeSunLight(Surroundings);
+    Lights.m_Ev = m_Ev.value_or(Environment.HasStage() ? m_Exposure.GetEv() : 0.0f);
+    Lights.m_CharacterLight = Surroundings.m_CharacterLight;
+    Lights.m_MeasuredEv = m_Exposure.GetMeasuredEv();
 
     if (m_Renderer.Record(List, Meshes, Lights, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {
@@ -429,7 +483,6 @@ bool LevelViewTask::OnFinalize(void)
 {
     m_Meshes.clear();
     m_Model.Finalize();
-    m_Environment.Finalize();
     m_Renderer.Finalize();
     m_Lists = {};
     m_Pictures = {};

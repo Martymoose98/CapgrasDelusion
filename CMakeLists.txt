@@ -107,6 +107,8 @@ add_library(libtp STATIC
     src/libtp/gi/EnlightenAssets.h
     src/libtp/gi/LightmapUvMap.cpp
     src/libtp/gi/LightmapUvMap.h
+    src/libtp/gi/ResEnlightenLightmapUV.cpp
+    src/libtp/gi/ResEnlightenLightmapUV.h
     src/libtp/gx/CopyPass.cpp
     src/libtp/gx/CopyPass.h
     src/libtp/gx/DisplayMapPass.cpp
@@ -134,12 +136,15 @@ add_library(libtp STATIC
     src/libtp/gx/PfxSystem.h
     src/libtp/gx/PictureTarget.cpp
     src/libtp/gx/PictureTarget.h
+    src/libtp/gx/MeshLightmap.h
     src/libtp/gx/ResMesh.cpp
     src/libtp/gx/ResMesh.h
     src/libtp/gx/ResShader.cpp
     src/libtp/gx/ResShader.h
     src/libtp/gx/ResTexture.cpp
     src/libtp/gx/ResTexture.h
+    src/libtp/gx/SceneExposure.cpp
+    src/libtp/gx/SceneExposure.h
     src/libtp/gx/SceneLight.h
     src/libtp/gx/SceneMesh.cpp
     src/libtp/gx/SceneMesh.h
@@ -429,6 +434,8 @@ add_library(game STATIC
     src/game/SoundMap.h
     src/game/StageEnvironment.cpp
     src/game/StageEnvironment.h
+    src/game/StageEnvironmentManager.cpp
+    src/game/StageEnvironmentManager.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TaskSound.cpp

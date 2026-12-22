@@ -36,6 +36,7 @@
 #include "game/InputManager.h"
 #include "game/LevelWorkID.h"
 #include "game/StageEnvironment.h"
+#include "game/StageEnvironmentManager.h"
 #include "game/TextTable.h"
 #include "game/TitleMenu.h"
 #include "libtp/effect_lib/EmtPlayer.h"
@@ -48,6 +49,7 @@
 #include "libtp/gx/MaterialInstance.h"
 #include "libtp/gx/MeshHead.h"
 #include "libtp/gx/PassProgram.h"
+#include "libtp/gx/SceneExposure.h"
 #include "libtp/gx/TexHead.h"
 #include "libtp/mot/CMotionManagerBase.h"
 #include "libtp/res/Kpk.h"
@@ -3924,14 +3926,128 @@ static void TestSunDirection(void)
     const auto IsNear = [](const tp::K_MATH::CVector& Value, float X, float Y, float Z)
     { return std::abs(Value.m_X - X) + std::abs(Value.m_Y - Y) + std::abs(Value.m_Z - Z) < 1e-6f; };
 
+    StageSun Sun = {};
+    CHECK(IsNear(GetSunDirection(Sun), 0.0f, -1.0f, 0.0f)); // noon
+
+    Sun.m_Zenith = 90.0f;
+    CHECK(IsNear(GetSunDirection(Sun), 1.0f, 0.0f, 0.0f)); // on the horizon
+
+    Sun.m_Azimuth = 90.0f;
+    CHECK(IsNear(GetSunDirection(Sun), 0.0f, 0.0f, 1.0f));
+}
+
+/** @brief Which surroundings a map gets, what its areas change in them, and the way from one to another. */
+static void TestStageEnvironment(void)
+{
+    CHECK(FindStageOfMap("title") == StageId::Title && FindStageOfMap("TITLE") == StageId::Title);
+    CHECK(FindStageOfMap("not_a_map") == StageId::None);
+
     StageEnvironmentRecord Stage = {};
-    CHECK(IsNear(GetSunDirection(Stage), 0.0f, -1.0f, 0.0f)); // noon
+    Stage.m_Sun = { { 1.0f, 0.5f, 2.0f, 1.0f }, 1000.0f, 10.0f, 20.0f };
+    Stage.m_NearClip = 0.5f;
+    Stage.m_ManualEv = 12.0f;
+    Stage.m_Exposure.m_LeastEv = 1.0f;
+    Stage.m_Exposure.m_bIsAutomatic = 1;
+    Stage.m_Shadows.m_LastCascade = 2;
+    Stage.m_Shadows.m_FadeEnd = 100.0f;
+    Stage.m_Shadows.m_NormalOffsetScale = 1.0f;
 
-    Stage.m_SunZenith = 90.0f;
-    CHECK(IsNear(GetSunDirection(Stage), 1.0f, 0.0f, 0.0f)); // on the horizon
+    // For the numbers 3 and 12: another sun, a fixed exposure, and only the distances of the shadows.
+    struct
+    {
+        StageAreaRecord m_Area = {};
+        uint8_t m_Numbers[4] = { 3, 0, 2, 1 };
+    } Image;
 
-    Stage.m_SunAzimuth = 90.0f;
-    CHECK(IsNear(GetSunDirection(Stage), 0.0f, 0.0f, 1.0f));
+    StageAreaRecord& Area = Image.m_Area;
+    SetRelPtr(Area.m_Numbers, Image.m_Numbers);
+    Area.m_NumberCount = 2;
+    Area.m_Sun = { { 0.0f, 0.5f, 1.0f, 1.0f }, 3000.0f, 30.0f, 20.0f };
+    Area.m_bHasSun = 1;
+    Area.m_bHasExposure = 1;
+    Area.m_Exposure.m_LeastEv = 5.0f;
+    Area.m_bHasShadowFade = 1;
+    Area.m_Shadows.m_FadeEnd = 50.0f;
+    Area.m_NearClip = 9.0f; // not switched on
+
+    // Retail gives the contrast the length of the middle, and leaves the length at 0.4.
+    tp::gx::DisplayMapSetting Maps[2];
+    Maps[1].m_Kind = tp::gx::DisplayMapKind::GranTurismo;
+    Maps[1].m_MidLength = 0.75f;
+    Area.m_DisplayMapIndex = 1;
+    Area.m_bHasDisplayMap = 1;
+    Area.m_Gradient.m_Offset = 2.0f;
+    Area.m_Gradient.m_bEnabled = 1;
+    Area.m_bHasGradient = 1;
+
+    StageEnvironmentManager Manager;
+    Manager.SetStage(Stage, { &Area, 1 }, Maps);
+    CHECK(Manager.HasStage() && !Manager.HasNumber() && !Manager.ChangeTo(StageEnvironmentManager::kNumberCount, 0.0f));
+
+    const StageSettings& Settings = Manager.GetSettings();
+    CHECK(Manager.ChangeTo(0, 2.0f)); // there is nothing to come from
+    Manager.Update(1.0f);
+    CHECK(Settings.m_Sun.m_Intensity == 1000.0f && Settings.m_Sun.m_Color[2] == 1.0f && Settings.m_ManualEv == 12.0f);
+
+    const tp::rs::SunLight Sun = MakeSunLight(Settings);
+    CHECK(Sun.m_Intensity == 1000.0f && Sun.m_Shadows.m_CascadeCount == 3 && Sun.m_Shadows.m_FadeEnd == 100.0f);
+
+    CHECK(Manager.ChangeTo(12, 2.0f) && Manager.IsAt(12));
+    Manager.Update(0.5f);
+    CHECK(Settings.m_Sun.m_Intensity == 1500.0f && Settings.m_Sun.m_Zenith == 15.0f && Settings.m_Sun.m_Color[0] == 0.75f);
+    CHECK(Settings.m_Shadows.m_FadeEnd == 87.5f && Settings.m_Shadows.m_NormalOffsetScale == 1.0f && Settings.m_NearClip == 0.5f);
+
+    CHECK(Settings.m_DisplayMap.m_Kind == tp::gx::DisplayMapKind::GranTurismo && Settings.m_DisplayMap.m_MidLength == 0.4f);
+    CHECK(Settings.m_DisplayMap.m_Contrast == 0.4f + (0.75f - 0.4f) * 0.25f);
+    CHECK(Settings.m_Gradient.m_bEnabled == 1 && Settings.m_Gradient.m_Offset == 0.5f && Settings.m_Gradient.m_Direction[0] == 1.0f);
+
+    // The switch at once, and with it the limits, which a fixed exposure does not have.
+    CHECK(!MakeExposureSettings(Settings).m_bIsAutomatic && Settings.m_Exposure.m_LeastEv == 5.0f);
+
+    // Back again before it is there: from where it is.
+    CHECK(Manager.ChangeTo(0, 1.0f));
+    Manager.Update(0.5f);
+    CHECK(Settings.m_Sun.m_Intensity == 1250.0f && MakeExposureSettings(Settings).m_bIsAutomatic);
+    Manager.Update(5.0f);
+    CHECK(Settings.m_Sun.m_Intensity == 1000.0f && Settings.m_Shadows.m_FadeEnd == 100.0f);
+
+    CHECK(Manager.ChangeTo(3, 0.0f) && Settings.m_Sun.m_Intensity == 3000.0f);
+}
+
+/** @brief A fixed exposure, one that follows the pictures, its limits, and one that has no pictures yet. */
+static void TestSceneExposure(void)
+{
+    const auto IsNear = [](float Value, float Wanted) { return std::abs(Value - Wanted) < 1e-5f; };
+
+    tp::gx::ExposureSettings Settings = { true, 4.0f, 10.0f, 1.0f, std::numbers::ln2_v<float>, 13.0f };
+    tp::gx::SceneExposure Exposure;
+    Exposure.SetSettings(Settings);
+    Exposure.Update(std::nullopt, 1.0f);
+    CHECK(Exposure.GetEv() == 7.0f && !Exposure.GetMeasuredEv());
+
+    // It starts at what is measured. Then it goes half of the way in a second, to one less because of the compensation.
+    Exposure.Reset();
+    Exposure.Update(8.0f, 0.0f);
+    CHECK(IsNear(Exposure.GetEv(), 8.0f) && Exposure.GetMeasuredEv() == 8.0f);
+    Exposure.Update(8.0f, 1.0f);
+    CHECK(IsNear(Exposure.GetEv(), 7.5f));
+
+    // The mean of three pictures, so a flash counts for a third.
+    Exposure.Update(11.0f, 0.0f);
+    CHECK(IsNear(*Exposure.GetMeasuredEv(), 9.0f) && IsNear(Exposure.GetEv(), 7.5f));
+
+    for (int Frame = 0; Frame < 3; ++Frame)
+    {
+        Exposure.Update(18.0f, 100.0f);
+    }
+
+    CHECK(Exposure.GetEv() == 10.0f);
+
+    // Under a fixed one, two of the three are its own.
+    Settings.m_bIsAutomatic = false;
+    Exposure.SetSettings(Settings);
+    Exposure.Update(10.0f, 1.0f);
+    CHECK(Exposure.GetEv() == 13.0f && IsNear(*Exposure.GetMeasuredEv(), 12.0f));
 }
 
 /** @brief A CGOL file with one mesh: a flat square of Size metres round 0, its front up, of one material. */
@@ -4243,6 +4359,8 @@ int main(void)
     TestCollisionGrid();
     TestCollisionVolumes();
     TestAbandonedPack();
+    TestStageEnvironment();
+    TestSceneExposure();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 

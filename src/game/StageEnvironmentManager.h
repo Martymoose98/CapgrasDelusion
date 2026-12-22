@@ -1,0 +1,90 @@
+#pragma once
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+#include "game/StageEnvironment.h"
+#include "libtp/gx/PfxSettings.h"
+#include "libtp/gx/SceneExposure.h"
+#include "libtp/rs/SceneLights.h"
+
+/**
+ * @brief What is set at one place of a stage. The part of retail's 2,720 bytes that is built; the rest are the skies, fog, wind and the
+ * settings of the post effects.
+ */
+struct StageSettings
+{
+    StageSun m_Sun = {};
+    tp::rs::CharacterLight m_CharacterLight;
+    float m_NearClip = 0.1f; // 0x140361D10
+    float m_FarClip = 1000.0f;
+    float m_ManualEv = 15.0f;
+    StageExposure m_Exposure = {};
+    StageShadows m_Shadows = {};
+    tp::gx::DisplayMapSetting m_DisplayMap;
+    tp::gx::ScreenGradientSetting m_Gradient;
+};
+
+/**
+ * @brief The surroundings of the stage that is there, and the way from those of one of its areas to those of another. In retail an object
+ * at 0x14372A5D0 without type information; the name is ours.
+ */
+class StageEnvironmentManager
+{
+public:
+    /** @brief Numbers of areas; 0 is the stage itself. Retail has as many again for events (0x140362D60, read). */
+    static constexpr uint32_t kNumberCount = 64;
+
+    static StageEnvironmentManager& GetInstance(void);
+
+    /** @brief The files of all stages. Retail loads them once, for AppSceneEnvironmentManager. */
+    void LoadFiles(void);
+    bool IsLoading(void) const { return m_Files.IsLoading(); }
+
+    /** @brief Lets go of the files and of the stage; before the resource manager ends. */
+    void Finalize(void);
+
+    /** @brief The surroundings of a map, with those of its areas. 0x140711460 (read). False without the files. */
+    bool SetStageOfMap(const char* MapName);
+
+    /** @brief Those of any stage, without areas, which belong to a map. Ours, for looking at a map in another light. */
+    bool SetStage(StageId Stage);
+
+    /**
+     * @brief The settings of a stage for every number: the stage's own, and over them what its areas change. 0x140362D60 (read).
+     * @param DisplayMaps the records of display_map_setting.bxon, which the others name by number.
+     */
+    void SetStage(const StageEnvironmentRecord& Stage, std::span<const StageAreaRecord> Areas,
+                  std::span<const tp::gx::DisplayMapSetting> DisplayMaps);
+
+    /**
+     * @brief Goes to the settings of an area, at once or within some seconds. 0x140367100 (read). False for a number there is not. When it
+     * is at once and the picture is hidden, retail also resets the exposure (0x14042B3B0); here that is up to the caller.
+     */
+    bool ChangeTo(uint32_t Number, float Seconds);
+
+    /** @brief 0x1403674E0 (read): the numbers go along a straight line, the switches change at once. */
+    void Update(float DeltaSeconds);
+
+    bool HasStage(void) const noexcept { return !m_Numbers.empty(); }
+    bool HasNumber(void) const noexcept { return m_Number != kNoNumber; }
+    bool IsAt(uint32_t Number) const noexcept { return m_Number == Number; }
+    const StageSettings& GetSettings(void) const noexcept { return m_Current; }
+
+private:
+    static constexpr uint32_t kNoNumber = UINT32_MAX;
+
+    StageEnvironmentFiles m_Files;
+    std::vector<StageSettings> m_Numbers;
+    uint32_t m_Number = kNoNumber;
+    StageSettings m_From;
+    StageSettings m_To;
+    StageSettings m_Current;
+    float m_Seconds = 0.0f;
+    float m_Passed = 0.0f;
+};
+
+/** @brief From the settings of a stage to those of the renderer. 0x14035A120 and 0x1403617D0 (read), then 0x1407EDD40 for the shadows. */
+tp::rs::SunLight MakeSunLight(const StageSettings& Settings) noexcept;
+tp::gx::ExposureSettings MakeExposureSettings(const StageSettings& Settings) noexcept;

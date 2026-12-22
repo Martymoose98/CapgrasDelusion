@@ -464,12 +464,17 @@ What uses the id is not read.
   where a stage asks for it. Compared with retail's own code on 1,500 random cases (measured): the same parts are used, the matrices agree
   but for about 8 % that lie one step apart. With numbers that round better these are 0.2 %, so it is rounding: retail works out the corners
   from the inverse projection in floats, with a near plane at 5 cm.
+- **The bounced light in the G-buffer pass** (read: 0x1408a40f0, which sets it for every mesh, and the shaders). A mesh with an entry of its own
+  in the level's `.uvlmap` gets the switch `TPSVAR_ENABLE_LIGHTMAP` (0x140046390), a vertex buffer more with its places in the lightmap, and
+  the six numbers that move them there. The pass asks for `texIrradiance` and `texDirection` by the mesh's GUID (0x140712c90) and gives it
+  `black.bc.rtex` when there is no light yet. Every other mesh takes four textures of the probes, `black_volume.rtex` without any. The light is
+  the irradiance times (dot(normal, direction - 0.5) + 0.5, not below 0) / the direction's fourth number, times the exposure, and goes into
+  the third target.
 - **The fixed samplers** (read: 0x1407d1120), by the number that passes ask for: 0 point and 1 linear, both wrapping; 2 anisotropic, wrapping;
   3, 4, 5 the same, clamped; 6 shadow (less or equal, white border) and 7 the same for reversed depth (greater or equal, black border).
 - **The linear depth** (read in `linear_depth_c`): near / (depth * (near - far) + far), so 1 at the far plane. `gUVToView` is what a place
   on the screen, from -1 to 1, is multiplied by together with it: the far plane's half size (read in the shaders that use it).
-- **Exposure by stage** (measured in `stage_base_environment.bxon`; that these are the limits is inferred): the least and the greatest EV at
-  +348 and +352, for an indoor stage 9 and 11, for one in the sun 13 to 14.5.
+- **Sun, shadows and exposure by stage**: [formats/stage_environment.md](formats/stage_environment.md).
 
 ### 7.1 The constants of a frame
 
@@ -501,7 +506,8 @@ lights and settings: our buffers (`src/libtp/rs/SystemBuffers.*`) agree with wha
 - **The shadows' settings** go the same way: the stage's record from +0x214 on, blended by `StageEnvironmentManager`, into the settings
   +0x42c (0x1403617d0), and from there UpdateSystemBuffer fills the parameters of PassShadow (0x1408b6190) and PassShadowBlur
   (0x1408c81d0). The record has the colour (+0x214), four constant biases (+0x224), slope (+0x234), lambda (+0x238), normal offset
-  (+0x23c), four splits (+0x240; metres, for the mode that takes them as given, 0x140898a1f), the blur's sharpness (+0x250), the blend between cascades (+0x254), four biases towards the
+  (+0x23c), four splits (+0x240; metres, for the mode that takes them as given, 0x140898a1f), the blur's sharpness (+0x250), the blend
+  between cascades (+0x254), four biases towards the
   camera (+0x258; the name is inferred), the number of cascades less one, the mode and the blur's switch (three bytes at +0x268), and two
   distances (+0x26c; that they are where the shadows begin to fade and end is inferred).
 - **`gCameraDir` points to the viewer**: it is the camera's z axis, and the camera looks along -z.

@@ -162,6 +162,9 @@ public:
     /** @brief 0x1400F2C10 and 0x1400EFFB0 (read), which lets go of the meshes a little later. */
     void Unload(void) noexcept;
 
+    /** @brief Gives back everything, before the resource manager ends. Ours. */
+    void Finalize(void) noexcept;
+
     /** @brief Forgets the layers to leave out. 0x1400F2460 (read), called once, when the game itself starts. */
     void ClearProhibitedLayers(void) noexcept { m_ProhibitedLayers.clear(); }
 
@@ -180,6 +183,9 @@ public:
 
     /** @brief The level that is there, or null. Ours, for those who are not built yet and need its records. */
     const LevelData* GetLevel(void) const noexcept;
+
+    /** @brief The level's PACK "<level>_gi" with its bounced light, or null. Every level that has one needs it by itself (measured). */
+    const tp::res::ResourcePack* GetLighting(void) const noexcept;
 
 private:
     struct LadderEnd

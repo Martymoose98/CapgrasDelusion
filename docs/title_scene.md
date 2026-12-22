@@ -185,7 +185,7 @@ the 76 names is the executable's (0x1413060E0). Measured in that record; the rol
 
 How the automatic exposure of the other stages works (read): the picture's mean luminance gives a target of `log2(8 * max(L, 1/16))`
 (0x1408933C0), a curve moves the target (0x1407DFBE0), and the EV follows it by `1 - exp(-dt * speed)` a frame between two limits
-(0x1408935E0).
+(0x1408935E0). More in [formats/stage_environment.md](formats/stage_environment.md).
 
 ## 6. Who runs it
 
