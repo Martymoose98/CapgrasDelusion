@@ -37,10 +37,15 @@ add_library(libtp STATIC
     src/libtp/fnd/Hash.cpp
     src/libtp/fnd/Hash.h
     src/libtp/fnd/RelPtr.h
+    src/libtp/fnd/SafeHandle.h
     src/libtp/fnd/SharedHandle.h
     src/libtp/fnd/Text.h
     src/libtp/fs/File.cpp
     src/libtp/fs/File.h
+    src/libtp/fwk/Actor.cpp
+    src/libtp/fwk/Actor.h
+    src/libtp/fwk/ActorManager.cpp
+    src/libtp/fwk/ActorManager.h
     src/libtp/fwk/GameLoopTask.h
     src/libtp/fwk/GameLoopTaskManager.cpp
     src/libtp/fwk/GameLoopTaskManager.h
@@ -97,10 +102,13 @@ target_compile_definitions(libtp PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UN
 target_link_libraries(libtp PUBLIC zstd_decoder d3d11 dxgi dxguid PRIVATE capgras_options)
 
 add_library(game STATIC
+    src/game/ActorTask.cpp
+    src/game/ActorTask.h
     src/game/BgManager.cpp
     src/game/BgManager.h
     src/game/CCamera.cpp
     src/game/CCamera.h
+    src/game/CHandleMan.h
     src/game/CTask.cpp
     src/game/CTask.h
     src/game/CTitleTask.cpp

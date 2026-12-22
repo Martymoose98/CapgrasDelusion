@@ -88,7 +88,7 @@ void GameApplication::OnBootFinished(const tp::fnd::SharedHandle<tp::res::Resour
     capgras::NotBuilt(0x14007FD60, "SystemTask (priority 123)");
     capgras::NotBuilt(0x140080110, "TaskAppRender (122): the renderer");
     capgras::NotBuilt(0x140082250, "UIDrawTask (121)");
-    capgras::NotBuilt(0x14007C2F0, "ActorTask (112)");
+    GameLoopTaskManager::GetInstance().Add(s_pInstance->m_ActorTask, ActorTask::kPriority, true, GameLoopTask::Group::Game);
     capgras::NotBuilt(0x140082400, "UIUpdateTask (102)");
 
     s_pInstance->AddRenderTask(Resident);

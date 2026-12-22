@@ -14,11 +14,14 @@
 #include <zstd.h>
 
 #include "game/BgManager.h"
+#include "game/CHandleMan.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/RelPtr.h"
+#include "libtp/fnd/SafeHandle.h"
 #include "libtp/fnd/Text.h"
+#include "libtp/fwk/ActorManager.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/gx/TexHead.h"
 #include "libtp/res/ResourcePack.h"
@@ -251,6 +254,172 @@ static void TestTaskManager(void)
     CHECK(Record == "-s-l-h-n-p"); // the higher group first
 }
 
+struct HandledObject
+{
+    static constexpr uint32_t kCapacity = 3;
+    using Handle = tp::fnd::SafeHandle<HandledObject, kCapacity>;
+
+    Handle::Node m_Node{ *this };
+};
+
+static void TestSafeHandle(void)
+{
+    static_assert(tp::fwk::Actor::Handle::kIndexBits == 13 && tp::fwk::Actor::Handle::kNoSerial == 0x7FFFF); // read in 0x14003F1E0
+
+    CHECK(HandledObject::Handle().Get() == nullptr);
+
+    auto First = std::make_unique<HandledObject>();
+    auto Second = std::make_unique<HandledObject>();
+    const HandledObject::Handle Stale = First->m_Node.GetHandle();
+    CHECK(Stale.Get() == First.get());
+
+    First.reset();
+    CHECK(Stale.Get() == nullptr);
+
+    // Two more fill the table, the second of them in the place of the first object. The old handle does not find it.
+    HandledObject Third;
+    auto Fourth = std::make_unique<HandledObject>();
+    CHECK(Stale.Get() == nullptr);
+    CHECK(Fourth->m_Node.GetHandle().Get() == Fourth.get() && Third.m_Node.GetHandle().Get() == &Third);
+
+    {
+        const HandledObject TooMany;
+        CHECK(TooMany.m_Node.GetHandle().Get() == nullptr);
+    }
+
+    // The one without a place took nobody else's with it.
+    CHECK(Second->m_Node.GetHandle().Get() == Second.get());
+    CHECK(Fourth->m_Node.GetHandle().Get() == Fourth.get());
+}
+
+static void TestCHandleMan(void)
+{
+    CHandleMan<int, 3> Handles;
+    int Objects[4] = {};
+
+    CHandle<int> First = Handles.Allocate(Objects[0]);
+    const CHandle<int> Copy = First;
+    CHECK(First.m_Index == 2 && First.m_Serial == 2); // the last place and the first number, as 0x1400B1550 leaves them
+    CHECK(Handles.Find(First) == &Objects[0]);
+    CHECK(Handles.Find({}) == nullptr);
+
+    Handles.Release(First);
+    CHECK(Handles.Find(First) == nullptr && Handles.Find(Copy) == nullptr);
+
+    const CHandle<int> Second = Handles.Allocate(Objects[1]);
+    CHECK(Second.m_Index == Copy.m_Index && Second.m_Serial != Copy.m_Serial); // the place that was freed last
+    CHECK(Handles.Find(Copy) == nullptr && Handles.Find(Second) == &Objects[1]);
+
+    CHandle<int> Stale = Copy;
+    Handles.Release(Stale); // takes nothing from the new owner
+    CHECK(Handles.Find(Second) == &Objects[1]);
+
+    Handles.Allocate(Objects[2]);
+    Handles.Allocate(Objects[3]);
+    CHECK(Handles.Allocate(Objects[0]) == CHandle<int>()); // full
+}
+
+/** @brief Writes its letter and one for each call into a record. */
+class RecordingComponent final : public tp::fwk::ActorComponent
+{
+public:
+    RecordingComponent(char Letter, std::string& Record, int32_t FramesToCreate = 0)
+        : m_Letter(Letter), m_Record(Record), m_FramesToCreate(FramesToCreate)
+    {
+    }
+
+    bool IsCreated(void) override { return m_FramesToCreate == 0; }
+    void Create(void) override { --m_FramesToCreate; }
+    void OnActiveChanged(bool IsActive) override { Write(IsActive ? '+' : '-'); }
+    void OnPreUpdate(const tp::fwk::ActorFrame&) override { Write('1'); }
+    void OnUpdate(const tp::fwk::ActorFrame& Frame) override
+    {
+        Write('2');
+        m_LastDelta = Frame.m_ActorDeltaSeconds;
+    }
+    void OnPreUpdatePosition(const tp::fwk::ActorFrame&) override { Write('3'); }
+    void OnUpdatePosition(const tp::fwk::ActorFrame&) override { Write('4'); }
+    void OnPostUpdatePosition(const tp::fwk::ActorFrame&) override { Write('5'); }
+
+    float m_LastDelta = 0.0f;
+
+private:
+    void Write(char What)
+    {
+        m_Record += m_Letter;
+        m_Record += What;
+    }
+
+    char m_Letter;
+    std::string& m_Record;
+    int32_t m_FramesToCreate;
+};
+
+static void TestActorManager(void)
+{
+    static constexpr const char* kGroups[] = { "first", "second" };
+    std::string Record;
+    tp::fwk::ActorManager Manager;
+    Manager.Initialize(kGroups);
+
+    const auto Add = [&Manager, &Record](char Letter, uint8_t Group, int32_t FramesToCreate, tp::fwk::Actor* Parent)
+    {
+        tp::fwk::ActorSeed Seed;
+        Seed.m_Group = Group;
+
+        auto Made = std::make_unique<tp::fwk::Actor>(Seed);
+        Made->AddComponent(std::make_unique<RecordingComponent>(Letter, Record, FramesToCreate));
+        Made->SetParent(Parent);
+
+        return Manager.Add(std::move(Made));
+    };
+
+    // The later group first, to see that the order is the groups' and not the actors'.
+    const tp::fwk::Actor::Handle Late = Add('b', 1, 0, nullptr);
+    const tp::fwk::Actor::Handle Slow = Add('a', 0, 1, nullptr);
+    const tp::fwk::Actor::Handle Child = Add('c', 0, 0, Slow.Get());
+
+    Manager.CreateUpdate();
+    CHECK(Record == "b+"); // a needs a frame more, and c waits for a
+
+    Record.clear();
+    Manager.CreateUpdate();
+    CHECK(Record == "a+c+");
+
+    tp::fwk::FrameInfo Frame;
+    Frame.m_DeltaSeconds = 0.5f;
+    Late.Get()->SetTimeScale(0.5f);
+    auto Watched = std::make_unique<RecordingComponent>('w', Record);
+    const RecordingComponent& Watch = *Watched;
+    Late.Get()->AddComponent(std::move(Watched));
+
+    Record.clear();
+    Manager.PreUpdate(Frame);
+    Manager.Update(Frame);
+    Manager.PreUpdatePosition(Frame);
+    CHECK(Record == "a1c1b1w1a2c2b2w2a3c3b3w3"); // one phase over everybody, then the next
+    CHECK(Watch.m_LastDelta == 0.25f);
+
+    Record.clear();
+    Manager.RequestActive(*Child.Get(), false);
+    Manager.Update(Frame);
+    CHECK(Record == "a2c2b2w2"); // asked, but not changed before the next CreateUpdate
+    Record.clear();
+    Manager.CreateUpdate();
+    Manager.Update(Frame);
+    CHECK(Record == "c-a2b2w2");
+
+    Manager.RequestDestroy(*Slow.Get());
+    Manager.CreateUpdate();
+    CHECK(Slow.Get() != nullptr && Slow.Get()->GetState() == tp::fwk::Actor::State::Destroyed); // there until the frame ends
+    Manager.DestroyUpdate();
+    CHECK(Slow.Get() == nullptr && Manager.GetActorCount() == 2);
+
+    CHECK(Manager.Create("AreaActor", {}).Get() == nullptr); // a class nobody registered
+    Manager.Finalize();
+    CHECK(Late.Get() == nullptr && Manager.GetActorCount() == 0);
+}
+
 /** @brief Writes down what the task list calls: u update, l late update, d draw, + start, - end. */
 class RecordingCTask final : public CTask
 {
@@ -426,6 +595,9 @@ int main(void)
     TestPack();
     TestTexHead();
     TestTaskManager();
+    TestSafeHandle();
+    TestCHandleMan();
+    TestActorManager();
     TestCTaskManager();
     TestPartGroups();
     TestTitleCamera();
