@@ -95,6 +95,8 @@ add_library(libtp STATIC
     src/libtp/fnd/Text.h
     src/libtp/fs/File.cpp
     src/libtp/fs/File.h
+    src/libtp/fwk/ActionCommandExecutor.cpp
+    src/libtp/fwk/ActionCommandExecutor.h
     src/libtp/fwk/Actor.cpp
     src/libtp/fwk/Actor.h
     src/libtp/fwk/ActorManager.cpp
@@ -102,6 +104,8 @@ add_library(libtp STATIC
     src/libtp/fwk/GameLoopTask.h
     src/libtp/fwk/GameLoopTaskManager.cpp
     src/libtp/fwk/GameLoopTaskManager.h
+    src/libtp/fwk/ResActionCommand.cpp
+    src/libtp/fwk/ResActionCommand.h
     src/libtp/fwk/ResourceManager.cpp
     src/libtp/fwk/ResourceManager.h
     src/libtp/fwk/Scene.cpp
@@ -418,6 +422,12 @@ add_library(wwise STATIC
 target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 
 add_library(game STATIC
+    src/game/ActionCommands.cpp
+    src/game/ActionCommands.h
+    src/game/ActorActionBody.cpp
+    src/game/ActorActionBody.h
+    src/game/ActorActionModel.cpp
+    src/game/ActorActionModel.h
     src/game/ActorMan.cpp
     src/game/ActorMan.h
     src/game/ActorMotion.cpp
@@ -451,6 +461,8 @@ add_library(game STATIC
     src/game/CModelMotionManager.h
     src/game/CScriptMan.cpp
     src/game/CScriptMan.h
+    src/game/CSnowCamera.cpp
+    src/game/CSnowCamera.h
     src/game/CTask.cpp
     src/game/CTask.h
     src/game/CTitleTask.cpp
@@ -472,8 +484,13 @@ add_library(game STATIC
     src/game/MenuInput.h
     src/game/MotionBinder.cpp
     src/game/MotionBinder.h
+    src/game/MotionWork.cpp
+    src/game/MotionWork.h
     src/game/PlayableManager.cpp
     src/game/PlayableManager.h
+    src/game/PlayerInput.cpp
+    src/game/PlayerInput.h
+    src/game/PlayerSpec.h
     src/game/ResCJFS.h
     src/game/ResKpk.h
     src/game/ResLevel.cpp
@@ -488,6 +505,8 @@ add_library(game STATIC
     src/game/StageEnvironment.h
     src/game/StageEnvironmentManager.cpp
     src/game/StageEnvironmentManager.h
+    src/game/StateActionMove.cpp
+    src/game/StateActionMove.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TaskSound.cpp

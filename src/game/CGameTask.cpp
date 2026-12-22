@@ -9,6 +9,7 @@
 #include "game/BgManager.h"
 #include "game/CLightMan.h"
 #include "game/CScriptMan.h"
+#include "game/CSnowCamera.h"
 #include "game/EnvironmentAreas.h"
 #include "game/PlayableManager.h"
 #include "game/StageEnvironmentManager.h"
@@ -60,6 +61,7 @@ void CGameTask::Update(float DeltaSeconds)
         if (m_Entrance)
         {
             snow::PlayableManager::GetInstance().LoadFiles();
+            CSnowCamera::GetInstance().LoadFiles();
             CScriptMan::GetInstance().Load(m_MapName.c_str());
         }
 
@@ -75,7 +77,8 @@ void CGameTask::Update(float DeltaSeconds)
             m_bHasFailed = true;
             ReleaseMap();
         }
-        else if (Background.IsLevelReady() && !StageEnvironmentManager::GetInstance().IsLoading() && !Players.AreFilesLoading())
+        else if (Background.IsLevelReady() && !StageEnvironmentManager::GetInstance().IsLoading() && !Players.AreFilesLoading() &&
+                 !CSnowCamera::GetInstance().AreFilesLoading())
         {
             // 0x140711460
             if (!StageEnvironmentManager::GetInstance().SetStageOfMap(m_MapName.c_str()))
@@ -112,7 +115,9 @@ void CGameTask::Update(float DeltaSeconds)
 
     case Step::MapLeft:
         capgras::NotBuilt(0x14070D9B0, "CGameTask::Update: all of a frame of the game but its actors");
+        Players.SetInput(m_PlayerInput);
         UpdateActors(DeltaSeconds);
+        UpdateCamera(DeltaSeconds);
 
         if (m_bIsEndRequested)
         {
@@ -164,6 +169,22 @@ void CGameTask::PlacePlayer(void)
     }
 
     Players.GetPlayer()->PlaceAt(Place, true);
+
+    CSnowCamera& Camera = CSnowCamera::GetInstance();
+    Camera.Follow(*Players.GetPlayer(), Players.GetPlayer()->GetPlayerNumber() == snow::PlayerSeed::kBoy);
+    CameraManager::GetInstance().Add(Camera);
+    CameraManager::GetInstance().SetActive(Camera);
+    CameraManager::GetInstance().Update();
+}
+
+/** @brief At the end of 0x14070D9B0 (read), where retail names it UpdateGameCamera. */
+void CGameTask::UpdateCamera(float DeltaSeconds)
+{
+    if (snow::PlayableManager::GetInstance().GetPlayer() != nullptr)
+    {
+        CSnowCamera::GetInstance().Turn(m_PlayerInput, DeltaSeconds);
+        CameraManager::GetInstance().Update();
+    }
 }
 
 void CGameTask::UpdateActors(float DeltaSeconds)
@@ -190,6 +211,7 @@ void CGameTask::ReleaseMap(void)
 {
     // Retail keeps the player for the next map unless somebody else is played there.
     snow::PlayableManager::GetInstance().RemovePlayer();
+    CameraManager::GetInstance().Remove(CSnowCamera::GetInstance());
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     CollisionWorld::GetInstance().RemoveAll();

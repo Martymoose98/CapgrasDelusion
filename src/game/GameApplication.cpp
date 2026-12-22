@@ -6,6 +6,7 @@
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
 #include "game/CScriptMan.h"
+#include "game/CSnowCamera.h"
 #include "game/InputManager.h"
 #include "game/PlayableManager.h"
 #include "game/ResCJFS.h"
@@ -217,6 +218,7 @@ void GameApplication::OnFinalize(void)
     }
 
     snow::PlayableManager::GetInstance().Finalize();
+    CSnowCamera::GetInstance().Finalize();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     BgManager::GetInstance().Finalize();

@@ -5,9 +5,6 @@
 
 using namespace tp::K_MATH;
 
-static constexpr int kUpColumn = 1;
-static constexpr int kForwardColumn = 2;
-
 CMatrix CCamera::MakeOrbit(const CVector& Point, float Yaw, float Pitch, float Roll, float Distance) noexcept
 {
     CMatrix Result = MakeRotationY(Yaw) * MakeRotationX(Pitch) * MakeRotationZ(Roll);

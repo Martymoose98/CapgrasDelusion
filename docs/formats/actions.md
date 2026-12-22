@@ -1,0 +1,60 @@
+# Actions (.bact, ActionCommandParam)
+
+In C++: `src/libtp/fwk/ResActionCommand.h` (the file), `src/libtp/fwk/ActionCommandExecutor.h` (how a list is carried out),
+`src/game/ActionCommands.h` (the commands).
+Status: every list and command of the player's two files is found; 27 of the 241 types do something here, the rest say so in the log.
+How sure each claim is: [README](../../README.md#how-to-read-the-notes).
+
+What a character does, from standing to a blow with a spear, is a named **list of commands**: play this motion, wait for its 24th frame,
+make a sound, let the player jump again. The lists lie in `param/action/<name>`, one `.bact` each, a BXON document
+([pack_bxon.md](pack_bxon.md)) of the type `ActionCommandParam`. The player's are `player_default` with 1,199 lists, `player_default_attack`,
+`player_default_magic`, and one for who it is: `player_boy` has 148 (measured). The seed of a player names them
+(`player_seed_app.bxon`, 0x1406CC840, read), and **a list of the file that comes last wins** over one of the same name (0x14004D4C0, read).
+
+## 1. The file
+
+The payload is a count and a relative pointer to the lists, sorted by hash. A list is 24 bytes: hash and name, hash and name of a list for
+its end (no file of the player's uses it), a count, and a relative pointer to as many relative pointers to commands. A command is a type of
+32 bits and the fields of that type; texts in it are relative pointers.
+
+## 2. Carrying out a list
+
+0x14004D8D0 (read). The commands run one after the other, all in the same frame, until one of them says that it has to wait; then the same
+command is asked again in the next frame. A command can call another list, which is carried out in full before the next command. When the
+last list is at its end the action is over, and what the character does next is for its state to decide
+([startup_and_entities.md](../startup_and_entities.md#43-the-player)).
+
+Commands leave things behind: a factor for the speed, a message, a flag. Retail makes an object for each, of a class named after it
+(`snow::command::SpeedControl::Work` in the type information), and it takes back what it did when it is deleted: either when the next action
+begins, or when the state changes.
+
+## 3. The commands
+
+A type is the number of a handler in the table that 0x140696390 fills. The built ones (read; class names from RTTI in bold):
+
+| Type | What it does |
+|---|---|
+| 7 | calls a list |
+| 16, 18 | waits for good; until the list has gone on for so many frames |
+| 20 | calls one of five lists by who is played: the first Nier, the second, the one of the end, the one of the beginning, Kaine |
+| 21, 22, 24 | by the weapon that is chosen; by whether one is in the hand; by which one is |
+| 32 | by where the stick points: ahead, behind, left, right, or not at all |
+| 41, 43 | by whether a script moves the player; by the map |
+| 48, 49 | the list that was left for a message by this state, or by the one before, or else another one |
+| 50, 51 | leaves one, for this state or the next (**ReserveCallCommandList**) |
+| 55 | plays one of four motions, by the weapon in the hand: start frame, frames of blending, bend of the blending |
+| 60 | how fast the motion goes (**MotionSpeed**) |
+| 62 | how the next action blends in, by its name |
+| 67, 68, 72, 73 | waits for a frame; for one by the kind of weapon; for so many frames before the end; until the motion is blended in |
+| 74 | how much of the motion's own way the character goes (**MotionNALL**). Without it: none |
+| 82 | a factor for top speed, acceleration, braking, the stick, turning, and how turning grows and shrinks (**SpeedControl**) |
+| 91 | whether the speed goes where the character looks or where the stick points, on the ground and in the air (**RunnerMoveType**) |
+| 92 | walks, runs or dashes whatever the stick says (**ForceMoveType**) |
+| 164 | raises a flag. 34 and 35: from now on walking may cut the action short; 45 and 46: jumping is allowed, is not |
+
+Reached by walking and jumping, not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 87 ForceInputDirection, 105 what may cut the
+action short beside walking, 108 FootStepReserve, 109 FootIKType, 118 SetBonePhysicsRate, 131 DamageHitStatus, 139 Effect, 142 and 147
+Sound, 149 CameraBlur, 192 CameraDistanceOffset, 194 CameraTargetYLerpRate, 195 CameraTargetPosOffset, 200 CameraAnglePitch.
+
+**The motions' names do not fit the character.** The lists say `NIER020_run_lp` for all of them. The game compares only what follows the
+first `_`, in small letters, and takes the character's own (0x140674ED0, 0x140676030, read): the first Nier's `NIER013_run_lp`.

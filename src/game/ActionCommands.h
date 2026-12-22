@@ -1,0 +1,339 @@
+#pragma once
+
+#include <cstdint>
+#include <span>
+#include <unordered_map>
+
+#include "libtp/fnd/RelPtr.h"
+#include "libtp/fwk/ActionCommandExecutor.h"
+#include "libtp/xon/Bxon.h"
+
+namespace snow
+{
+
+class ActorActionBody;
+
+/**
+ * @brief The commands of the action files that are built. Their numbers are their places in the table that 0x140696390 fills. Where retail
+ * has a class for what a command leaves behind, the name is the one from its type information; the others are ours.
+ */
+namespace command
+{
+
+/** @brief Carries out one of the lists of the files. 0x14006A500 (read). */
+struct CallList
+{
+    static constexpr uint32_t kType = 7;
+
+    uint32_t m_Type;
+    tp::xon::hash_utf8_ptr m_List;
+};
+
+/** @brief Stays at the command for good: the action ends when another one begins. 0x140677C30 (read). */
+struct WaitForever
+{
+    static constexpr uint32_t kType = 16;
+
+    uint32_t m_Type;
+};
+
+/** @brief Waits until the list goes on for so long. 0x14067F3A0 (read). */
+struct WaitTime
+{
+    static constexpr uint32_t kType = 18;
+
+    uint32_t m_Type;
+    int32_t m_Frames;
+};
+
+/** @brief By who is played: PlayerSeed::m_Kind. 0x140679550 (read). */
+struct CallListByPlayer
+{
+    static constexpr uint32_t kType = 20;
+    static constexpr uint32_t kPlayers = 5;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Lists[kPlayers];
+};
+
+/** @brief By the weapon that is chosen, whether in the hand or on the back. 0x140679D00 (read). */
+struct CallListByWeaponKind
+{
+    static constexpr uint32_t kType = 21;
+    static constexpr uint32_t kWeapons = 3;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Lists[kWeapons];
+};
+
+/** @brief 0x140679BA0 (read). */
+struct CallListByArmed
+{
+    static constexpr uint32_t kType = 22;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Unarmed;
+    tp::fnd::RelPtr<char> m_Armed;
+};
+
+/** @brief The weapon in the hand: nothing, sword, large sword, spear. 0x140679DD0 (read). */
+struct CallListByWeapon
+{
+    static constexpr uint32_t kType = 24;
+    static constexpr uint32_t kHands = 4;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Lists[kHands];
+};
+
+/** @brief By where the stick points, seen from the character. 0x140699000 (read). */
+struct CallListByDirection
+{
+    static constexpr uint32_t kType = 32;
+
+    /** @brief Which of the four count. */
+    enum class Choice : uint8_t
+    {
+        Nearest = 0,
+        FrontBack = 1,
+        LeftRight = 2,
+        FrontOrSide = 3, // in front, or else to the left or to the right
+        BackOrSide = 4,  // as written in retail: behind, or else to the left or to the right
+    };
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Front;
+    tp::fnd::RelPtr<char> m_Back;
+    tp::fnd::RelPtr<char> m_Left;
+    tp::fnd::RelPtr<char> m_Right;
+    tp::fnd::RelPtr<char> m_None; // for a stick that is let go
+    float m_StickLength;
+    Choice m_Choice;
+};
+
+/** @brief While a script lets the player walk, or not. 0x140679940 (read). */
+struct CallListByScript
+{
+    static constexpr uint32_t kType = 41;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_ByScript[2];
+    tp::fnd::RelPtr<char> m_Free;
+};
+
+/** @brief By the map. 0x14069A130 (read). */
+struct CallListByMap
+{
+    static constexpr uint32_t kType = 43;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Default;
+    uint32_t m_Count;
+    tp::fnd::RelPtr<uint8_t> m_Maps; // a name and a map's number each
+};
+
+/** @brief The list that an earlier command has left for a message, or else another. 0x1406796F0 and 0x140699ED0 (read). */
+struct CallListByMessage
+{
+    static constexpr uint32_t kType = 48;              // left by this state
+    static constexpr uint32_t kTypeOfStateBefore = 49; // left by the one before
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Message;
+    tp::fnd::RelPtr<char> m_Default;
+    uint8_t m_bForget;
+};
+
+/** @brief Leaves a list for a message, or takes it back when none is named. 0x14069CBF0 and 0x14067E180 (read). */
+struct ReserveCallCommandList
+{
+    static constexpr uint32_t kType = 50;
+    static constexpr uint32_t kTypeForNextState = 51;
+
+    enum class Scope : uint8_t
+    {
+        Action = 0, // gone when the next action begins
+        State = 1,  // gone with the state
+    };
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Message;
+    tp::fnd::RelPtr<char> m_List;
+    uint8_t m_bReplace;
+    Scope m_Scope;
+};
+
+/** @brief Plays one of four motions, by the weapon in the hand. 0x14067CAE0, 0x14069BBF0 and 0x140677870 (read). */
+struct PlayMotionByWeapon
+{
+    static constexpr uint32_t kType = 55;
+    static constexpr uint32_t kHands = 4;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Motions[kHands];
+    float m_StartFrame;
+    float m_BlendFrames;
+    float m_BlendCurve;
+    uint8_t m_Loop; // 0: as the motion says
+};
+
+/** @brief How fast the motions go. 0x14067CCB0 and 0x140565E40 (read). */
+struct MotionSpeed
+{
+    static constexpr uint32_t kType = 60;
+
+    uint32_t m_Type;
+    float m_Speed;
+};
+
+/** @brief How the first motion of the next action blends in, by that action's name. 0x14067CB40 and 0x140669320 (read). */
+struct SetBlends
+{
+    static constexpr uint32_t kType = 62;
+
+    struct Entry
+    {
+        tp::xon::hash_utf8_ptr m_Action; // with an empty name for all the others
+        float m_BlendFrames;
+        float m_BlendCurve;
+        tp::fnd::RelPtr<char> m_Motion; // only for this one, or
+        uint8_t m_bNotThatMotion;       // only for others
+        uint8_t m_Filler[3];
+    };
+
+    uint32_t m_Type;
+    uint32_t m_Count;
+    tp::fnd::RelPtr<Entry> m_Entries;
+};
+
+static_assert(sizeof(SetBlends::Entry) == 24);
+
+/** @brief Waits for a frame of the motion, or its end. 0x14067F620 (read). */
+struct WaitForFrame
+{
+    static constexpr uint32_t kType = 67;
+
+    uint32_t m_Type;
+    float m_Frame;
+};
+
+/** @brief The same with a frame for each kind of weapon. 0x14067F7A0 (read). */
+struct WaitForFrameByWeaponKind
+{
+    static constexpr uint32_t kType = 68;
+
+    uint32_t m_Type;
+    float m_Frames[CallListByWeaponKind::kWeapons];
+};
+
+/** @brief Waits until so many frames are left of the motion; 0 for its end. 0x14067F500 (read). */
+struct WaitForMotionEnd
+{
+    static constexpr uint32_t kType = 72;
+
+    uint32_t m_Type;
+    float m_FramesBefore;
+};
+
+/** @brief 0x14067FA00 (read). */
+struct WaitForBlend
+{
+    static constexpr uint32_t kType = 73;
+
+    uint32_t m_Type;
+};
+
+/** @brief How far the motion itself takes the character along: none of it unless an action says so. 0x14067CBD0 (read). */
+struct MotionNALL
+{
+    static constexpr uint32_t kType = 74;
+
+    enum class Part : uint8_t
+    {
+        Way = 0,
+        Turn = 1,
+    };
+
+    uint32_t m_Type;
+    float m_Rate;
+    Part m_Part;
+    uint8_t m_bAlongStick; // the way of the motion, but where the stick points
+};
+
+/** @brief A factor for the numbers of RunnerSpec. 0x14067EEC0 (read). */
+struct SpeedControl
+{
+    static constexpr uint32_t kType = 82;
+    static constexpr uint8_t kKinds = 7;
+
+    uint32_t m_Type;
+    float m_Factor;
+    uint8_t m_Kind;    // Rate::TopSpeed and the ones after it
+    uint8_t m_bAtOnce; // of the top speed: faster is not braked but stopped
+};
+
+/** @brief What the speed goes by: a SpeedDirection. 0x14067EA90 (read). */
+struct RunnerMoveType
+{
+    static constexpr uint32_t kType = 91;
+
+    uint32_t m_Type;
+    uint8_t m_Direction;
+    uint8_t m_bOnGround;
+    uint8_t m_bInAir;
+};
+
+/** @brief Walks, runs or dashes whatever the stick says. 0x14067BBF0 (read). */
+struct ForceMoveType
+{
+    static constexpr uint32_t kType = 92;
+
+    uint32_t m_Type;
+    uint8_t m_MoveType; // a MoveSetting
+};
+
+/** @brief Raises one of many flags. 0x14067C380 and 0x14069AAB0 (read). */
+struct RaiseFlag
+{
+    static constexpr uint32_t kType = 164;
+
+    /** @brief The numbers below 41 only wait to be asked for. Named are those that somebody asks for here. */
+    enum Flag : uint8_t
+    {
+        Flag_MoveMayBegin = 34, // braking and landing may be cut short by walking
+        Flag_MoveMayGoOn = 35,  // the same of landing while running
+        kPlainFlags = 41,
+        Flag_StopRise = 44,
+        Flag_MayJump = 45,
+        Flag_MayNotJump = 46, // until the action is over
+    };
+
+    uint32_t m_Type;
+    uint8_t m_Flag;
+    int32_t m_Scope;
+};
+
+} // namespace command
+
+/** @brief Lists that wait for a message, by the hash of its name. */
+using MessageMap = std::unordered_map<uint32_t, const command::ReserveCallCommandList*>;
+
+/**
+ * @brief Carries out the actions of a character. Class name from RTTI (vtable 0x140C883C8). Retail's keeps what the commands leave behind
+ * as objects, which take it back when the action or the state is over; here ActorActionModel does.
+ */
+class ActionCommandExecutor final : public tp::fwk::ActionCommandExecutorBase
+{
+public:
+    explicit ActionCommandExecutor(ActorActionBody& Actor) noexcept;
+
+    /** @brief 0x140697FB0 (read): what the action before has left behind goes first. */
+    bool Play(const char* Name) override;
+
+    ActorActionBody& GetActor(void) const noexcept { return m_Actor; }
+
+private:
+    ActorActionBody& m_Actor; // +0xAE8, a handle
+};
+
+} // namespace snow
