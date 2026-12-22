@@ -9,6 +9,7 @@
 #include <d3dcompiler.h>
 
 #include "capgras/Log.h"
+#include "game/AppSceneEnvironmentManager.h"
 #include "game/BgManager.h"
 #include "game/CGameTask.h"
 #include "game/CLightMan.h"
@@ -317,6 +318,7 @@ void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
 
     m_bIsPlaced = true;
     Environment.Update(DeltaSeconds);
+    AppSceneEnvironmentManager::GetInstance().Update(Environment.GetSettings());
 
     const StageSettings& Surroundings = Environment.GetSettings();
     const tp::gx::ExposureSettings Settings = MakeExposureSettings(Surroundings);
@@ -442,7 +444,14 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     Lights.m_Sun = MakeSunLight(Surroundings);
     Lights.m_Ev = m_Ev.value_or(Environment.HasStage() ? m_Exposure.GetEv() : 0.0f);
     Lights.m_CharacterLight = Surroundings.m_CharacterLight;
-    Lights.m_MeasuredEv = m_Exposure.GetMeasuredEv();
+
+    // An automatic exposure ends where the picture's brightness less the compensation is, so without a measurement that is the best guess.
+    Lights.m_MeasuredEv = m_Exposure.GetMeasuredEv().value_or(Lights.m_Ev + Surroundings.m_Exposure.m_Compensation);
+    Lights.m_pSky = AppSceneEnvironmentManager::GetInstance().GetSkyLight();
+    Lights.m_pSecondSky = AppSceneEnvironmentManager::GetInstance().GetSecondSkyLight();
+
+    const std::span<const tp::gx::SceneLocalSkyLight> LocalSkies = BgManager::GetInstance().GetSceneLocalSkyLights();
+    Lights.m_pLocalSky = !LocalSkies.empty() ? &LocalSkies.front() : nullptr;
 
     if (m_Renderer.Record(List, Meshes, Lights, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {

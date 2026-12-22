@@ -31,6 +31,19 @@ struct StageSun
 
 static_assert(sizeof(StageSun) == 28);
 
+/** @brief The light of a sky: a PACK with its picture, and how bright it is. */
+struct StageSkyLight
+{
+    float m_DiffuseIntensity;
+    float m_SpecularIntensity;
+    float m_ReferenceEv;               // see tp::rs::SkyAdaptation
+    tp::xon::hash_utf8_ptr m_PackName; // "bg/skylight/..."
+    uint8_t m_bHasReferenceEv;
+    uint8_t m_Filler15[3];
+};
+
+static_assert(sizeof(StageSkyLight) == 24);
+
 /** @brief How bright the picture of a stage is taken (0x14035A120, read). */
 struct StageExposure
 {
@@ -95,7 +108,9 @@ struct StageEnvironmentRecord
 {
     uint32_t m_Unknown0;
     StageSun m_Sun;
-    uint8_t m_Unknown20[104];
+    StageSkyLight m_SkyLight;
+    StageSkyLight m_SecondSkyLight;
+    uint8_t m_Unknown50[56];
     tp::rs::CharacterLight m_CharacterLight;
     float m_ManualEv; // for an exposure that is not automatic
     float m_NearClip;
@@ -116,6 +131,7 @@ struct StageEnvironmentRecord
 };
 
 static_assert(offsetof(StageEnvironmentRecord, m_Sun) == 4);
+static_assert(offsetof(StageEnvironmentRecord, m_SkyLight) == 32);
 static_assert(offsetof(StageEnvironmentRecord, m_CharacterLight) == 136);
 static_assert(offsetof(StageEnvironmentRecord, m_ManualEv) == 228);
 static_assert(offsetof(StageEnvironmentRecord, m_BloomIndex) == 316);
@@ -139,7 +155,9 @@ struct StageAreaRecord
     int32_t m_NumberCount;
     tp::fnd::RelPtr<uint8_t> m_Numbers; // two bytes each: ones, then tens
     StageSun m_Sun;
-    uint8_t m_Unknown34[96];
+    StageSkyLight m_SkyLight;
+    StageSkyLight m_SecondSkyLight;
+    uint8_t m_Unknown64[48];
     tp::rs::CharacterLight m_CharacterLight;
     float m_NearClip;
     float m_FarClip;
@@ -175,6 +193,7 @@ struct StageAreaRecord
 };
 
 static_assert(offsetof(StageAreaRecord, m_Sun) == 24);
+static_assert(offsetof(StageAreaRecord, m_SkyLight) == 52);
 static_assert(offsetof(StageAreaRecord, m_CharacterLight) == 148);
 static_assert(offsetof(StageAreaRecord, m_ManualEv) == 248);
 static_assert(offsetof(StageAreaRecord, m_Exposure) == 360);

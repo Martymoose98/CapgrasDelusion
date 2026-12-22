@@ -6,6 +6,7 @@
 #include <limits>
 
 #include "capgras/Log.h"
+#include "game/AppSceneEnvironmentManager.h"
 #include "game/EnvironmentAreas.h"
 
 // ---- What a stage and its areas set --------------------------------------------------------------------------------
@@ -46,10 +47,24 @@ static tp::gx::ScreenGradientSetting MakeGradient(const StageGradient& Source) n
     return Result;
 }
 
+static SkyLightSettings MakeSkyLight(const StageSkyLight& Source) noexcept
+{
+    return { Source.m_DiffuseIntensity, Source.m_SpecularIntensity, Source.m_bHasReferenceEv != 0, Source.m_ReferenceEv,
+             Source.m_PackName.m_Text.Get() };
+}
+
 static StageSettings MakeSettings(const StageEnvironmentRecord& Stage, std::span<const tp::gx::DisplayMapSetting> DisplayMaps) noexcept
 {
-    StageSettings Result = { Stage.m_Sun,      Stage.m_CharacterLight, Stage.m_NearClip, Stage.m_FarClip,
-                             Stage.m_ManualEv, Stage.m_Exposure,       Stage.m_Shadows };
+    StageSettings Result;
+    Result.m_Sun = Stage.m_Sun;
+    Result.m_SkyLight = MakeSkyLight(Stage.m_SkyLight);
+    Result.m_SecondSkyLight = MakeSkyLight(Stage.m_SecondSkyLight);
+    Result.m_CharacterLight = Stage.m_CharacterLight;
+    Result.m_NearClip = Stage.m_NearClip;
+    Result.m_FarClip = Stage.m_FarClip;
+    Result.m_ManualEv = Stage.m_ManualEv;
+    Result.m_Exposure = Stage.m_Exposure;
+    Result.m_Shadows = Stage.m_Shadows;
 
     SetClamped(Result.m_Sun.m_Color, Stage.m_Sun.m_Color);
     SetClamped(Result.m_Shadows.m_Color, Stage.m_Shadows.m_Color);
@@ -69,6 +84,16 @@ static void ApplyArea(StageSettings& Target, const StageAreaRecord& Area, std::s
     {
         Target.m_Sun = Area.m_Sun;
         SetClamped(Target.m_Sun.m_Color, Area.m_Sun.m_Color);
+    }
+
+    if (Area.m_bHasSky != 0)
+    {
+        Target.m_SkyLight = MakeSkyLight(Area.m_SkyLight);
+    }
+
+    if (Area.m_bHasSecondSky != 0)
+    {
+        Target.m_SecondSkyLight = MakeSkyLight(Area.m_SecondSkyLight);
     }
 
     if (Area.m_bHasRimLight != 0)
@@ -261,6 +286,13 @@ static void BlendPictureEffects(StageSettings& Target, const StageSettings& From
     Blend(Gradient.m_Color, GradientFrom.m_Color, GradientTo.m_Color, Share);
 }
 
+/** @brief The reference EV changes at once, like the picture that it belongs to. */
+static void Blend(SkyLightSettings& Target, const SkyLightSettings& From, const SkyLightSettings& To, float Share) noexcept
+{
+    Target.m_DiffuseIntensity = Blend(From.m_DiffuseIntensity, To.m_DiffuseIntensity, Share);
+    Target.m_SpecularIntensity = Blend(From.m_SpecularIntensity, To.m_SpecularIntensity, Share);
+}
+
 static StageSettings Blend(const StageSettings& From, const StageSettings& To, float Share) noexcept
 {
     // What is not named below, the switches and whole numbers, is the target's from the start.
@@ -270,6 +302,8 @@ static StageSettings Blend(const StageSettings& From, const StageSettings& To, f
     Result.m_Sun.m_Intensity = Blend(From.m_Sun.m_Intensity, To.m_Sun.m_Intensity, Share);
     Result.m_Sun.m_Zenith = Blend(From.m_Sun.m_Zenith, To.m_Sun.m_Zenith, Share);
     Result.m_Sun.m_Azimuth = Blend(From.m_Sun.m_Azimuth, To.m_Sun.m_Azimuth, Share);
+    Blend(Result.m_SkyLight, From.m_SkyLight, To.m_SkyLight, Share);
+    Blend(Result.m_SecondSkyLight, From.m_SecondSkyLight, To.m_SecondSkyLight, Share);
 
     const tp::rs::CharacterLight& LightFrom = From.m_CharacterLight;
     const tp::rs::CharacterLight& LightTo = To.m_CharacterLight;
@@ -331,6 +365,13 @@ bool StageEnvironmentManager::ChangeTo(uint32_t Number, float Seconds)
 
     m_From = m_Number != kNoNumber ? m_Current : m_Numbers[Number];
     m_To = m_Numbers[Number];
+    // The pictures of the skies change when they are loaded, whatever the seconds say.
+    if (m_Files.HasFiles())
+    {
+        AppSceneEnvironmentManager::GetInstance().SetSkyLight(m_To.m_SkyLight.m_PackName);
+        AppSceneEnvironmentManager::GetInstance().SetSecondSkyLight(m_To.m_SecondSkyLight.m_PackName);
+    }
+
     m_Number = Number;
     m_Seconds = Seconds;
     m_Passed = 0.0f;

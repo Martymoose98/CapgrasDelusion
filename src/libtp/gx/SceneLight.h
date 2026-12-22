@@ -25,7 +25,7 @@ struct SceneSkyLight
     bool m_bHasReferenceEv = false;                        // +0x100
     float m_ReferenceEv = 0.0f;                            // +0x104, see SkyAdaptation
     K_MATH::CQuaternion m_Rotation;                        // +0x108, of the sky
-    float m_TextureEv = 0.0f;                              // +0x11C, for gSkyLightSpecularIntensity.w (what it is for is inferred)
+    float m_TextureEv = 7.0f;                              // +0x11C, for gSkyLightSpecularIntensity.w (what it is for is inferred)
     rhi::RefPtr<rhi::TextureView> m_Diffuse;               // +0x128, may be missing
     rhi::RefPtr<rhi::TextureView> m_Specular;              // +0x130
     K_MATH::CVector m_Harmonics[kHarmonicCount];           // +0x138, red, green and blue of the soft light

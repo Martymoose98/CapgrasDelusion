@@ -167,6 +167,17 @@ void System::DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMes
     }
 }
 
+/** @brief A picture that is missing becomes the resident one. In SceneTraverse, 0x1407E9FC1 and 0x1407EA402 (read). */
+void System::SetSkyInputs(PassLighting::Inputs& Light, const SceneLights& Lights) const
+{
+    const rhi::RefPtr<rhi::TextureView> Default = FindResidentTexture("default.skylight.s.rtex");
+    const auto GetReflection = [&Default](const auto* Sky) { return Sky != nullptr && Sky->m_Specular ? Sky->m_Specular : Default; };
+
+    Light.m_bHasSky = Lights.m_pSky != nullptr;
+    Light.m_SkyReflection = GetReflection(Lights.m_pSky);
+    Light.m_LocalReflectionCube = GetReflection(Lights.m_pLocalSky);
+}
+
 bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneLights& Lights,
                     const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t Width, uint32_t Height)
 {
@@ -242,6 +253,8 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     Light.m_SkinTable = SkinTable;
     Light.m_LocalReflection = m_Constants.GetLocalIbl(FrameSlot);
     Light.m_bHasSun = HasSun;
+    Light.m_EnvironmentBrdf = FindResidentTexture("env_brdf.rtex");
+    SetSkyInputs(Light, Lights);
 
     if (HasSun)
     {

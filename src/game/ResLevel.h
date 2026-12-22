@@ -167,8 +167,8 @@ struct LevelLocalSkyLight : LevelRecord
     tp::K_MATH::CVector m_Position;
     tp::K_MATH::CQuaternion m_Rotation;
     tp::xon::hash_utf8_ptr m_PackName;
-    float m_Unknown2C; // given to the light; 256 in all three
-    uint8_t m_Unknown30;
+    float m_Intensity; // 256 in all three
+    uint8_t m_bCorrectsParallax;
     uint8_t m_Filler[3];
     tp::K_MATH::CVector m_CaptureOffset; // from m_Position: where the picture was taken (inferred)
     LevelBox m_Box;                      // from m_Position too: where the light is used

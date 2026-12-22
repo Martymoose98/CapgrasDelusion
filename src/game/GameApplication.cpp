@@ -1,6 +1,7 @@
 #include "game/GameApplication.h"
 
 #include "capgras/Log.h"
+#include "game/AppSceneEnvironmentManager.h"
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
 #include "game/InputManager.h"
@@ -213,6 +214,7 @@ void GameApplication::OnFinalize(void)
     }
 
     BgManager::GetInstance().Finalize();
+    AppSceneEnvironmentManager::GetInstance().Finalize();
     StageEnvironmentManager::GetInstance().Finalize();
     AssetManager::GetInstance().Finalize();
     ResourceManager::GetInstance().Finalize();
