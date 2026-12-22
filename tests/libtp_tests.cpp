@@ -4215,6 +4215,7 @@ static void TestStageEnvironment(void)
     Stage.m_Shadows.m_LastCascade = 2;
     Stage.m_Shadows.m_FadeEnd = 100.0f;
     Stage.m_Shadows.m_NormalOffsetScale = 1.0f;
+    Stage.m_BouncedLight = { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, { 2.0f, 0.5f, 0.0f, 1.0f }, 800.0f, 10.0f, 1 };
 
     // For the numbers 3 and 12: another sun, a fixed exposure, and only the distances of the shadows.
     struct
@@ -4233,6 +4234,8 @@ static void TestStageEnvironment(void)
     Area.m_bHasShadowFade = 1;
     Area.m_Shadows.m_FadeEnd = 50.0f;
     Area.m_NearClip = 9.0f; // not switched on
+    Area.m_BouncedLight = { 5.0f, 2.0f, 3.0f, 4.0f, 5.0f, { 0.0f, 0.5f, 0.0f, 1.0f }, 0.0f, 10.0f, 0 };
+    Area.m_bHasBouncedLight = 1;
 
     const char SkyName[] = "bg/skylight/some_sky"; // near the record, since its pointer has 32 bits
     SetRelPtr(Stage.m_SkyLight.m_PackName.m_Text, SkyName);
@@ -4285,6 +4288,11 @@ static void TestStageEnvironment(void)
     CHECK(Settings.m_SkyLight.m_bHasReferenceEv && Settings.m_SkyLight.m_ReferenceEv == 15.0f);
     CHECK(strcmp(Settings.m_SkyLight.m_PackName, SkyName) == 0 && Settings.m_SecondSkyLight.m_PackName == nullptr);
 
+    const tp::gi::GiSettings Surfaces = MakeGiSettings(Settings);
+    CHECK(Surfaces.m_Strength == 1.0f && Surfaces.m_SunScale == 2.0f && Surfaces.m_SpotLightScale == 3.0f);
+    CHECK(Surfaces.m_PointLightScale == 4.0f && Surfaces.m_RectangleLightScale == 5.0f && Surfaces.m_bSky);
+    CHECK(Surfaces.m_SkyColor[0] == 1.0f && Surfaces.m_SkyColor[1] == 0.5f && Surfaces.m_SkyIntensity == 800.0f);
+
     const tp::rs::SunLight Sun = MakeSunLight(Settings);
     CHECK(Sun.m_Intensity == 1000.0f && Sun.m_Shadows.m_CascadeCount == 3 && Sun.m_Shadows.m_FadeEnd == 100.0f);
 
@@ -4298,6 +4306,8 @@ static void TestStageEnvironment(void)
     CHECK(Settings.m_Gradient.m_bEnabled == 1 && Settings.m_Gradient.m_Offset == 0.5f && Settings.m_Gradient.m_Direction[0] == 1.0f);
 
     CHECK(Settings.m_Sky.m_MultipliedColor[2] == 750.0f && Settings.m_Sky.m_AddedColor[1] == 25.0f);
+    CHECK(MakeGiSettings(Settings).m_Strength == 2.0f && MakeGiSettings(Settings).m_SkyIntensity == 600.0f);
+    CHECK(MakeGiSettings(Settings).m_SkyColor[0] == 0.75f && !MakeGiSettings(Settings).m_bSky);
     CHECK(Settings.m_Bloom.m_Intensity == 1.5f && std::abs(Settings.m_Ssao.m_Radius - 2.032f) < 1e-5f);
 
     // The fog changes its kind at once, its numbers bit by bit. It is there whether its switch is on or not.

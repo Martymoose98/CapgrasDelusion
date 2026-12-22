@@ -42,6 +42,8 @@ target_link_libraries(capgras_log PRIVATE capgras_options)
 add_library(enlighten STATIC
     src/enlighten/BounceResampling.cpp
     src/enlighten/BounceResampling.h
+    src/enlighten/CpuWorker.cpp
+    src/enlighten/CpuWorker.h
     src/enlighten/DirectInputLighting.cpp
     src/enlighten/DirectInputLighting.h
     src/enlighten/DirectionalVisibility.cpp
@@ -113,10 +115,16 @@ add_library(libtp STATIC
     src/libtp/gi/AlbedoMap.cpp
     src/libtp/gi/AlbedoMap.h
     src/libtp/gi/EnlightenAssets.h
+    src/libtp/gi/GiManager.cpp
+    src/libtp/gi/GiManager.h
     src/libtp/gi/LightmapUvMap.cpp
     src/libtp/gi/LightmapUvMap.h
+    src/libtp/gi/ResEnlightenAlbedo.h
     src/libtp/gi/ResEnlightenLightmapUV.cpp
     src/libtp/gi/ResEnlightenLightmapUV.h
+    src/libtp/gi/ResEnlightenSystem.h
+    src/libtp/gi/RuntimeManager.cpp
+    src/libtp/gi/RuntimeManager.h
     src/libtp/gx/BrightnessPass.cpp
     src/libtp/gx/BrightnessPass.h
     src/libtp/gx/ConeShape.cpp

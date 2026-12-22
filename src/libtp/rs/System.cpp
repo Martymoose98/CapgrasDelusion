@@ -151,6 +151,7 @@ void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Li
     m_Scene.SetCamera(Camera.m_View, Projection, Camera.m_Near, Camera.m_Far, m_Frame == 0);
     m_Scene.SetCharacterLight(Lights.m_CharacterLight);
     m_Scene.m_ExposureNormalizeFactor = GetExposure(Lights.m_Ev);
+    m_Scene.m_GiLightEvaluateScale = Lights.m_GiLightEvaluateScale;
     m_Scene.m_Time = Seconds;
     m_Scene.m_DeltaTime = DeltaSeconds;
     m_Scene.m_ScreenSize[0] = static_cast<float>(m_Width);

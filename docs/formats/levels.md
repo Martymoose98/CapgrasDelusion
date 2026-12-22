@@ -104,7 +104,8 @@ lengths.
 28 object             +08 position  +14 quaternion  +24 name  +2C group  +30 number
 ```
 
-Inferred: which length of a rectangle is which, the cylinder's two lengths, the effect's scale and number, "seconds" of type 26.
+A rectangle has its width along its x axis and its height along z; it is never seen, and only the light that surfaces throw back comes from
+it (0x14071E410, read). Inferred: the cylinder's two lengths, the effect's scale and number, "seconds" of type 26.
 
 **A mesh is drawn as one of many** when the table `msh_asset_param.bxon` (`param/common/mesh_asset_param`, 166 names) has it, its kind is
 not 1 and it does not fade (0x1400F30D0, 0x14061B870, read; that the table is this file is inferred from its layout). That is so for
