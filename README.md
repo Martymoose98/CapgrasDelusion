@@ -275,6 +275,7 @@ unless a string in the program gives them, and `_maybe` marks one we are not sur
 - [Replicant2Blender](https://github.com/WoefulWolf/Replicant2Blender): imports meshes into Blender.
 - [NieR-Audio-Tools](https://github.com/NSACloud/NieR-Audio-Tools): audio for Replicant and Automata.
 - [NieR-Text-Tool](https://github.com/lehieugch68/NieR-Text-Tool): edits the game's text.
+- [Nier Together](https://github.com/CTRLDEVIL/nier-together): a mod that brings online co-op to Replicant and Automata.
 
 ## License
 
