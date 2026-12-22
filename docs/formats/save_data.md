@@ -33,7 +33,9 @@ In memory at 0x1411fdf80. 0x1403b3030 makes a new one, 0x1403b3840 fills in the 
 |---|---|---|---|
 | 0x00 | u32 | 110 | version |
 | 0x04 | u32 | 0 | flags: the endings that were reached ([title_scene.md](../title_scene.md), section 2) |
+| 0x08 | char[32] | | a name that a new game may not take ([game_flow.md](../game_flow.md), section 4) |
 | 0x28 | u32 | 1 | difficulty: 0 easy, 1 normal, 2 hard |
+| 0x30 | u32 × 3 | 0 | clothes: of the player before and after the years between, and of Kaine (0x1403B04A0) |
 | 0x68 | u32 | 10 | version of the layout |
 | 0x6C | u8 | 0 | bit n: save file n is there |
 | 0x70 | u32 | 0 | text language of the last save; 0 before the first |

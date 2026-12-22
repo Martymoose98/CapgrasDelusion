@@ -684,6 +684,10 @@ add_library(game STATIC
     src/game/MotionBinder.h
     src/game/MotionWork.cpp
     src/game/MotionWork.h
+    src/game/NameInput.cpp
+    src/game/NameInput.h
+    src/game/NameInputScreen.cpp
+    src/game/NameInputScreen.h
     src/game/PathSounds.cpp
     src/game/PathSounds.h
     src/game/PhysicalChainTables.cpp
@@ -765,6 +769,8 @@ add_library(game STATIC
     src/game/TextCalls.h
     src/game/TextDataMan.cpp
     src/game/TextDataMan.h
+    src/game/TextInput.cpp
+    src/game/TextInput.h
     src/game/TextLanguage.cpp
     src/game/TextLanguage.h
     src/game/TextTable.cpp
