@@ -171,6 +171,7 @@ void CActorVehicle::OnDeath(void)
 {
     ScriptActors::GetInstance().Forget(*this);
     m_bHasHitBall = false;
+    SetSolid(false);
 }
 
 bool CActorVehicle::HasMotionEnded(void)

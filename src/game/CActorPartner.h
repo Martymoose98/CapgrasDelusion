@@ -62,6 +62,14 @@ public:
     void AppearNearPlayer(void);
 
     float GetRadius(void) const noexcept override { return kRadius; }
+
+    /**
+     * @brief 43 and 47: 0x14016EA10 (read), and 40, which sets the switch: 0x140170850. While a script leads they go through everybody. Not
+     * built: that they are in the way even then (+0x15B0E), and a switch that only Kaine has (+0x15C71).
+     */
+    bool IsSolid(void) const noexcept override { return m_bIsInWay && !IsLedByScript(); }
+    bool KeepsOthersOut(void) const noexcept override { return IsSolid(); }
+    void SetInWay(bool Value) noexcept override { m_bIsInWay = Value; }
     bool IsInAir(void) const noexcept override { return m_FloorDistance > 0.0f; }
 
     /** @brief 13 and 14: 0x14016DDB0 and 0x14016E790 (read): the walls for the computer's actors do not count for them. */
@@ -201,6 +209,7 @@ private:
 
     int32_t m_Area = kNoArea;                               // +0x15160 and +0x15168
     snow::ScriptAction m_Action;                            // +0x151C8 and +0x151D0
+    bool m_bIsInWay = true;                                 // +0x15B0D
     float m_ActionTime = 0.0f;                              // +0x15280
     bool m_bIsActionDone = false;                           // +0x15200
     HeadLook m_HeadLook;                                    // +0x15290

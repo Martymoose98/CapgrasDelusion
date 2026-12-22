@@ -81,7 +81,33 @@ Commands: `_SetMagicSlot` puts one on a button, and with that it is learned; `_L
 
 Not built: the words on weapons that make it come back faster; what a charge has set aside, and its marks on the gauge.
 
-## 5. What comes next
+## 5. What comes next, and how far it is read
 
 In the order in which the story needs it: the manager of the bullets and the maker, straight flight first; the controller, the states and
-the blast, tapped, held and charged; then the hand, the execution and the lance.
+the blast, tapped, held and charged, with what it costs; then the hand, the execution and the lance. Nothing of it is built. What follows is
+read, unless it says otherwise.
+
+**The maker** (0x140312C90) takes the number of a row, a factor for the strength, the handle of who shoots, a place with its direction, and
+what may be left out: a list of up to 64 aims, one target, a mask of the kinds that it may hit, and an order of 72 bytes (a kind, an
+attribute, a speed and a life of its own, or -1). Without a mask the row's +0x30 says whom it is for. It draws nothing and flies nothing: it
+chooses the pattern and calls the function that makes one bullet, as often as the row says.
+
+| Row of `ShootAbilityOrigin` | |
+|---|---|
+| +0x00, +0x04 | its number, the number of the bullet |
+| +0x08 | the pattern, 0 to 6: 0 one like the other (0x14031E6D0), 1 and 2 (0x14031DE60), 3 and 4 (0x14031E560), 5 directions worked out before (0x14031E040), 6 (0x14031CD00) |
+| +0x0C | turned about its way, in degrees |
+| +0x10 | above 0: a player's shot is turned up or down to who is aimed at, or along the ground |
+| +0x20, +0x24 | how many, and the seconds between them |
+| +0x28, +0x2C, +0x34, +0x38 | how the aims are looked for if none are given (0x1403138E0, inferred) |
+
+**The manager** (0x141164D80): 0x140317640 goes through the list, begins the bullets that are new (slot 162), drops those whose shooter is
+gone, and moves the others; 0x140318D70 calls slot 239 of each at the end of the frame. `CNormalBullet` (vtable 0x140B78780) has 13
+functions that are neither `CActor`'s nor `CBulletCtrl`'s. Not read: those functions, the ways to fly, and how a bullet finds whom it hits.
+
+**The blast**: 0x140567F60 begins it, 0x140567790 is its frame, 0x140568450 a shot, 0x140568030 the charged one, 0x140568C90 aims. Its
+numbers are the first part of the spec: the first shot comes at once, the second after +0x3C (0.22 s), the others every +0x40 (0.105 s); the
+charged one uses row +0x30 (112) and lasts +0x0C (1 s). Rows 113 and 114 (+0x24, +0x28) are the shots while it is held (inferred). A magic
+pays when it begins (0x1405673C0) and at each step (0x1405670D0); both set the cost aside in `CPlayerParam` (+0x20, +0x60, +0x64), and the
+charged shot of the blast takes it out by slot 33. Not read: the shots and the aiming in full, the controller's frame (0x14053E560), and who
+lets go of a magic.

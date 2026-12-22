@@ -13,7 +13,8 @@ class CActorVehicle;
 
 /**
  * @brief Goes to a point of the net of paths, along its stretches and round its corners. Class name from RTTI:
- * CStateSeekByPath_Human<CActorHumanNpc> (vtable 0x140B280F8). Not built: going round others and through doors (its numbers 5 to 7).
+ * CStateSeekByPath_Human<CActorHumanNpc> (vtable 0x140B280F8). Not built: two who agree on how to pass each other, and doors (its numbers 5
+ * to 7, and the messages 0x40 to 0x42).
  */
 class CStateSeekByPath_Human final : public CState<CActorVehicle>
 {
@@ -28,6 +29,15 @@ public:
 
     /** @brief 0x1401F0CE0 (read). */
     void LastUpdate(CActorVehicle& Who) override;
+
+    /** @brief 2: 0x1401EEB90 (read): others have to go round them again. */
+    void Exit(CActorVehicle& Who) override;
+
+    /**
+     * @brief 5: 0x1401EF0C0 (read). Whoever has the player in front of them stops, and then thinks about the way anew. With anybody else in
+     * front they go through everybody for three seconds.
+     */
+    bool HandleMessage(CActorVehicle& Who, const StateMessage& Message) override;
 
 private:
     /** @brief +0x50. */
@@ -86,5 +96,6 @@ private:
     Line m_Corner;                                        // +0x78
     bool m_bGlides = false;                               // +0xB20: the goal goes over from the last one
     tp::mot::CDampNo<tp::K_MATH::CVector> m_Ahead{ 0.04f }; // +0xB30, where they are heading
+    float m_ThroughSeconds = 0.0f; // +0xB80, that they still go through others
     float m_Frames = 0.0f;
 };

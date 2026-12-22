@@ -332,6 +332,31 @@ void LevelViewTask::LogDeeds(void) noexcept
     }
 }
 
+/** @brief Whoever is next to the player and in the way: whether one makes room for the other shows in two of these lines. */
+static void LogNearestActor(const tp::K_MATH::CVector& Place, const CActor* pExcept = nullptr)
+{
+    const CActor* pNearest = nullptr;
+    float Nearest = 0.0f;
+
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        const float Distance = tp::K_MATH::GetLength(Actor->GetPosition() - Place);
+
+        if (Actor.get() != pExcept && Actor->IsSolid() && Actor->IsActive() && (pNearest == nullptr || Distance < Nearest))
+        {
+            pNearest = Actor.get();
+            Nearest = Distance;
+        }
+    }
+
+    if (pNearest != nullptr)
+    {
+        const tp::K_MATH::CVector Where = pNearest->GetPosition();
+        capgras::Log("the nearest one is at (%.3f %.3f %.3f), %.3f m away, of kind 0x%X, %.2f m wide", Where.m_X, Where.m_Y, Where.m_Z, Nearest,
+                     pNearest->GetKind(), pNearest->GetRadius());
+    }
+}
+
 PlayerInput LevelViewTask::Hunt(void) const noexcept
 {
     static constexpr float kNearEnough = 2.0f;
@@ -412,6 +437,7 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
         const tp::K_MATH::CVector Place = Player.GetPosition();
         capgras::Log("%.2f s: the player is at (%.2f %.2f %.2f), in mode %d", m_PlayedSeconds, Place.m_X, Place.m_Y, Place.m_Z,
                      static_cast<int32_t>(Player.GetController().m_Mode));
+        LogNearestActor(Place);
     }
     else if (m_Hand > 0)
     {
@@ -853,7 +879,9 @@ void LevelViewTask::LogPeople(float Seconds, double Milliseconds)
 
             if (Plan != 0 && !IsNew && Distance <= kMoved)
             {
-                capgras::Log("somebody who should %s is still at (%.2f %.2f %.2f)", kPlans[Plan], Now.m_X, Now.m_Y, Now.m_Z);
+                capgras::Log("somebody who should %s is still at (%.2f %.2f %.2f), %s", kPlans[Plan], Now.m_X, Now.m_Y, Now.m_Z,
+                             pPerson->IsSolid() ? "in everybody's way" : "in nobody's way");
+                LogNearestActor(Now, pPerson);
             }
 
             m_PeopleBefore[pPerson] = Now;
