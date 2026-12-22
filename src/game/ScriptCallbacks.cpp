@@ -7,6 +7,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActionTargets.h"
+#include "game/ScriptActors.h"
 #include "game/ScriptTable.h"
 
 using tp::K_MATH::CMatrix;
@@ -110,6 +111,18 @@ void ScriptCallbacks::Add(const char* pFunction, int32_t Id, Kind What, Mode Rep
     case Kind::RealTimer:
         New.m_Seconds = Details[0];
         New.m_SecondsLeft = Details[0];
+        break;
+
+    case Kind::ActorsDead:
+        New.m_Number = static_cast<int32_t>(Details[1]);
+        New.m_LastNumber = New.m_Number;
+        New.m_MostLeft = static_cast<int32_t>(Details[2]);
+        break;
+
+    case Kind::GroupsDead:
+        New.m_Number = static_cast<int32_t>(Details[1]);
+        New.m_LastNumber = static_cast<int32_t>(Details[2]);
+        New.m_MostLeft = static_cast<int32_t>(Details[3]);
         break;
 
     case Kind::EnterArea:
@@ -258,6 +271,22 @@ void ScriptCallbacks::UpdateOne(Callback& Waiting, const Frame& Now)
         Waiting.m_SecondsLeft -= Now.m_DeltaSeconds;
         Waiting.m_bHasHappened = Waiting.m_SecondsLeft <= 0.0f;
         break;
+
+    case Kind::ActorsDead:
+    case Kind::GroupsDead:
+    {
+        // Retail waits a little longer while something of the player's goes on (0x14053BC00 with 8, not known what), and it takes a
+        // group below 0 for the first one; no script asks for one.
+        int32_t Left = 0;
+
+        for (int32_t Group = Waiting.m_Number; Group <= Waiting.m_LastNumber; ++Group)
+        {
+            Left += ScriptActors::GetInstance().Count(Group);
+        }
+
+        Waiting.m_bHasHappened = Left <= Waiting.m_MostLeft;
+        break;
+    }
 
     case Kind::EnterArea:
     case Kind::LeaveArea:

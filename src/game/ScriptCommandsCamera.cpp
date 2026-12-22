@@ -6,6 +6,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActorPlayable.h"
+#include "game/CActorHumanNpc.h"
 #include "game/CFixPositionCamera.h"
 #include "game/CSnowCamera.h"
 #include "game/CScriptMan.h"
@@ -257,14 +258,29 @@ static void Act(ScriptCall& Call, ScriptAction Action)
 }
 
 /** @brief 0x14070B2B0 (read), and 0x140705DD0 for the player. */
-static void StartScriptMode(ScriptCall& Call) { Act(Call, { .m_Kind = ScriptAction::Kind::Stand }); }
+static void StartScriptMode(ScriptCall& Call)
+{
+    if (auto* const pPerson = dynamic_cast<CActorHumanNpc*>(ScriptActors::GetInstance().FindUnique(Call.GetInt(0))))
+    {
+        pPerson->SetScriptMode(true);
+        return;
+    }
+
+    Act(Call, { .m_Kind = ScriptAction::Kind::Stand });
+}
 
 /** @brief 0x1406E8BC0 (read). */
 static void EndScriptMode(ScriptCall& Call)
 {
-    if (auto* const pPlayer = dynamic_cast<ActorPlayable*>(ScriptActors::GetInstance().FindUnique(Call.GetInt(0))))
+    CActor* const pActor = ScriptActors::GetInstance().FindUnique(Call.GetInt(0));
+
+    if (auto* const pPlayer = dynamic_cast<ActorPlayable*>(pActor))
     {
         pPlayer->EndScriptMode();
+    }
+    else if (auto* const pPerson = dynamic_cast<CActorHumanNpc*>(pActor))
+    {
+        pPerson->SetScriptMode(false);
     }
 }
 
