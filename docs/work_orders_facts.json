@@ -13,8 +13,8 @@
    "layer": "game",
    "part": "enemies",
    "bytes": 1086447,
-   "built": 74,
-   "share": 3.5
+   "built": 79,
+   "share": 3.7
   },
   {
    "layer": "game",
@@ -27,8 +27,8 @@
    "layer": "game",
    "part": "actors (base, objects, people)",
    "bytes": 340860,
-   "built": 158,
-   "share": 50.0
+   "built": 174,
+   "share": 52.0
   },
   {
    "layer": "game",
@@ -153,14 +153,14 @@
    "layer": "game",
    "part": "unknown",
    "bytes": 1176926,
-   "built": 692,
+   "built": 693,
    "share": 41.0
   },
   {
    "layer": "snow",
    "part": "player and partners",
    "bytes": 410315,
-   "built": 318,
+   "built": 319,
    "share": 46.0
   },
   {
@@ -419,11 +419,12 @@
    "layer": "unknown",
    "part": "unknown",
    "bytes": 413715,
-   "built": 237,
+   "built": 238,
    "share": 31.0
   }
  ],
  "dates": {
+  "522e9ab": "2026-12-22",
   "059e179": "2026-12-22",
   "b6ede8b": "2026-12-22",
   "329ab3b": "2026-12-22",

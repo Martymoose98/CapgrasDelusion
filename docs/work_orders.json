@@ -11,7 +11,8 @@
     { "at": "2026-12-22T11:30", "functions": 3801, "bytes": 2405754 },
     { "at": "2026-12-22T12:49", "functions": 4000, "bytes": 2551206 },
     { "at": "2026-12-22T14:38", "functions": 4086, "bytes": 2585819 },
-    { "at": "2026-12-22T18:03", "functions": 4208, "bytes": 2639997 }
+    { "at": "2026-12-22T18:03", "functions": 4208, "bytes": 2639997 },
+    { "at": "2026-12-22T18:36", "functions": 4232, "bytes": 2647667 }
   ],
   "groups": ["The way through the story", "Fighting", "People and animals", "Menus", "Picture", "Sound", "Engine and files", "Checks"],
   "orders": [
@@ -32,6 +33,7 @@
     { "group": "Engine and files", "status": "todo", "title": "Vibration, and pads that only DirectInput knows", "detail": "" },
     { "group": "Checks", "status": "todo", "title": "Side by side with the original", "detail": "The same places and moments in both, picture against picture." },
 
+    { "group": "People and animals", "status": "done", "commit": "522e9ab", "title": "Eagles that fly", "detail": "They hung in the air. Now they beat their wings, and lean into their curves." },
     { "group": "Fighting", "status": "done", "commit": "059e179", "title": "The dark hand", "detail": "With the flash, the sound and the blood of a blow that meets." },
     { "group": "Picture", "status": "done", "commit": "b6ede8b", "title": "The rest of the picture", "detail": "Eyes, blurs, dissolving, lights that move, glows and shadows of texts. All 39 passes have their place." },
     { "group": "Menus", "status": "done", "commit": "329ab3b", "title": "The pictures of the weapons", "detail": "In the list of weapons. The book and the information window still want them." },
