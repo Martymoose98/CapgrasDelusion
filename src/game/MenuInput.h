@@ -52,6 +52,9 @@ struct MenuInput
     /** @brief 0x1400782D0 (read): the windows with a choice take it for "decide" as well. */
     bool IsStartPressed(void) const noexcept { return m_bIsActive && (m_PadStart & BUTTON_PRESSED) != 0; }
 
+    /** @brief Ours: Escape alone, for what opens a menu; the pad's button for it is Start. */
+    bool IsKeyCancelPressed(void) const noexcept { return m_bIsActive && (m_KeyCancel & BUTTON_PRESSED) != 0; }
+
     /** @brief 0x140078070 (read). */
     bool IsClicked(void) const noexcept { return m_bIsActive && (m_MouseLeft & BUTTON_PRESSED) != 0; }
 

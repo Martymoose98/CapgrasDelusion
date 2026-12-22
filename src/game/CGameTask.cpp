@@ -20,6 +20,7 @@
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
 #include "game/GameDifficult.h"
+#include "game/GameMenus.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
 #include "game/HitStop.h"
@@ -62,6 +63,8 @@ static bool AreFilesLoading(void)
 
 void CGameTask::Update(float DeltaSeconds)
 {
+    static constexpr uint32_t kPauseOfAll = CScriptMan::Pause_Players | CScriptMan::Pause_Others;
+
     BgManager& Background = BgManager::GetInstance();
     snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
 
@@ -196,7 +199,14 @@ void CGameTask::Update(float DeltaSeconds)
             capgras::Log("the player uses what is there");
         }
 
+        GameMenus::GetInstance().UpdateHome(InputManager::GetInstance().GetMenuInput(), InputManager::GetInstance().IsWindowActive());
         SkipMan::GetInstance().Update(DeltaSeconds, InputManager::GetInstance().GetSkipInput());
+
+        // Under the player's own menus everything stands still.
+        if ((CScriptMan::GetInstance().GetPause() & kPauseOfAll) == kPauseOfAll)
+        {
+            break;
+        }
 
         // Everything else goes by the clock of the scene while there is one.
         DeltaSeconds = CEventMan::GetInstance().Execute(DeltaSeconds);

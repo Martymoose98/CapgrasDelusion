@@ -547,6 +547,18 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
                 GameProgress::GetInstance().SetFlag(GameProgress::Set::Game, Flag, true);
             }
 
+            for (const auto& [Thing, Count] : m_Things)
+            {
+                if (const int32_t Weapon = WeaponMan::GetWeaponOfItem(Thing); Weapon >= 0)
+                {
+                    Data.m_WeaponLevels[Weapon] = static_cast<int8_t>(WeaponMan::GetLevelOfItem(Thing));
+                }
+                else
+                {
+                    GameProgress::GetInstance().SetItemCount(Thing, Count);
+                }
+            }
+
             if (m_ModelChoice.m_bRunsScript)
             {
                 CScriptMan::GetInstance().StartPhase(CScriptMan::FindName(m_MapName).c_str(), m_ModelChoice.m_Entrance.value_or(0));

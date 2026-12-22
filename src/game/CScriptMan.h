@@ -109,6 +109,8 @@ public:
     /** @brief What a pause stops, as far as it is known; the whole number is at 0x14435AF84. */
     enum Pause : uint32_t
     {
+        Pause_Players = 0x01, // asked for in 0x14014B4D7 and 0x1406BCB40
+        Pause_Others = 0x02,  // in 0x14014BED7: everybody else
         Pause_Scripts = 0x10,
         Pause_Timers = 0x20, // of the scripts, _Wait among them
     };

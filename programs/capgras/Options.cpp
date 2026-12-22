@@ -134,6 +134,38 @@ static void ParseScene(const std::string& Value, ModelChoice& Model)
     }
 }
 
+/** @brief "5:3,1002": three of number 5, and one of number 1002. */
+static bool ParseThings(const char* Value, std::vector<std::pair<int32_t, int32_t>>& Things)
+{
+    while (*Value != '\0')
+    {
+        char* pRest = nullptr;
+        const int32_t Number = strtol(Value, &pRest, kDecimal);
+        int32_t Count = 1;
+
+        if (pRest == Value)
+        {
+            return false;
+        }
+
+        if (*pRest == ':')
+        {
+            Count = strtol(pRest + 1, &pRest, kDecimal);
+        }
+
+        Things.emplace_back(Number, Count);
+
+        if (*pRest != '\0' && *pRest != ',')
+        {
+            return false;
+        }
+
+        Value = *pRest == ',' ? pRest + 1 : pRest;
+    }
+
+    return true;
+}
+
 /** @brief Three numbers for a place, and if there are more, the degrees to the left and up. */
 static bool ParsePoint(const char* Value, ViewPoint& Point)
 {
@@ -270,12 +302,14 @@ const char* Options::GetUsage(void) noexcept
            "--save reads another save file than the last one, or none. The game saves into a folder of this program's own\n"
            "(CapgrasDelusion\\save in the player's local data) or into --save-folder, never into the game's; with --save none\n"
            "it saves only if there is a --save-folder.\n"
+           "The game opens its menu by itself when another window becomes the active one; not with --no-focus-pause.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
            "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
            "           [--no-scenes]: those of the story are over as soon as a script starts them\n"
            "           [--radio <number>] [--talk <number>[,<kind of window>]] [--info <number>[,<number for a tag>]...]\n"
            "           [--caption <number>], as soon as a map with --view is there\n"
            "           [--flags <number>,...]: flags of the story that are on before a map with --scripts begins\n"
+           "           [--things <number>[:<count>],...], what the player has in a map with --view; from 1000 on they are weapons\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
            "           [--call <function of the map's script>], as soon as that runs\n"
@@ -329,6 +363,10 @@ bool Options::ParseFlag(const std::string& Name)
     else if (Name == "--no-scenes")
     {
         m_bHasScenes = false;
+    }
+    else if (Name == "--no-focus-pause")
+    {
+        m_bPausesWithoutFocus = false;
     }
     else if (Name == "--scripts")
     {
@@ -517,6 +555,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--flags")
     {
         return ParseNumbers(Value, m_Flags);
+    }
+    else if (Name == "--things")
+    {
+        return ParseThings(Value, m_Things);
     }
     else if (Name == "--resolution")
     {

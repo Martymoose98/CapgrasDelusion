@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "LevelViewTask.h"
@@ -47,6 +48,7 @@ struct Options
     int32_t m_TalkKind = 0;         // TalkWindowKind; 0 for the usual one
     std::optional<int32_t> m_Caption;
     std::vector<int32_t> m_Flags;   // of the story, for a script
+    std::vector<std::pair<int32_t, int32_t>> m_Things; // that the player has: the number and how many
     std::vector<int32_t> m_Info;    // an information window, and the numbers for the tags in its text
     std::optional<float> m_ResolutionScale; // none: what the save says, and how fast the GPU is
 
@@ -62,6 +64,7 @@ struct Options
     bool m_bIsHidden = false; // the window is never shown, but everything is drawn
     bool m_bHasSound = true;
     bool m_bHasScenes = true;
+    bool m_bPausesWithoutFocus = true;
     std::string m_SoundFile; // in place of the speakers; empty for the speakers
 
     /** @brief What to write when the command line is not understood. */

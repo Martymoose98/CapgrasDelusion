@@ -41,6 +41,9 @@ public:
     /** @brief How many levels up the experience leads; each fills life and magic. 0x140407070 (read), slot 27. */
     bool LevelUp(void) noexcept;
 
+    /** @brief How much of it is missing for the next level; 0 at the last one. In 0x1404D8100 (read). */
+    int32_t GetMissingExperience(void) const noexcept;
+
     /** @brief The weapon that is chosen; its level is in the save. Without one the numbers stay as they are. */
     void SetWeapon(const snow::WeaponSpec* pWeapon) noexcept { m_pWeapon = pWeapon; }
 

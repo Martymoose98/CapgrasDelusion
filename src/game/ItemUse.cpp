@@ -1,5 +1,6 @@
 #include "game/ItemUse.h"
 
+#include <algorithm>
 #include <optional>
 
 #include "capgras/Log.h"
@@ -107,6 +108,16 @@ bool ItemUse::IsUsable(const ItemRecord& Item) noexcept
     return (Item.m_Flags & ItemRecord::Flag_Usable) != 0 || IsSeed;
 }
 
+bool ItemUse::HasUsable(void) noexcept
+{
+    return std::ranges::any_of(CItemDatabase::GetInstance().GetRecords(),
+                               [](const ItemRecord& Item)
+                               {
+                                   return (Item.m_Flags & ItemRecord::Flag_Usable) != 0 &&
+                                          GameProgress::GetInstance().GetItemCount(Item.m_Number) > 0;
+                               });
+}
+
 bool ItemUse::CanUse(int32_t Item) noexcept
 {
     const ItemRecord* const pItem = CItemDatabase::GetInstance().Find(Item);
@@ -123,7 +134,8 @@ bool ItemUse::CanUse(int32_t Item) noexcept
 
 bool ItemUse::Use(int32_t Item)
 {
-    static constexpr uint32_t kHealEffect = 610;
+    static constexpr uint32_t kHealEffect = 12;
+    static constexpr int32_t kHealPlace = 610; // on the player: 0x1400DF3F0 (read) asks slot 194 for it
     static constexpr uint32_t kUseSound = 21;
 
     if (!CanUse(Item))
@@ -137,7 +149,7 @@ bool ItemUse::Use(int32_t Item)
 
     if (const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
     {
-        SnowEffectMan::GetInstance().CreateByNumber(kHealEffect, pPlayer->GetWaistMatrix());
+        SnowEffectMan::GetInstance().CreateByNumber(kHealEffect, pPlayer->GetPartPlace(kHealPlace));
         capgras::NotBuilt(0x1406C9890, "what the player says when they have used a thing");
     }
 
