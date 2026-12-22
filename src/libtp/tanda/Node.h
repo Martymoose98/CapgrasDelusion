@@ -147,6 +147,13 @@ public:
     const Sprite* GetSprite(void) const noexcept { return m_pSprite; }
     const gx::ResTexture* GetTexture(void) const noexcept { return m_pTexture; }
 
+    /** @brief Another picture than that of the file. 0x140088FE0 with 0x140838E20 (read). */
+    void SetPicture(const TextPictures::Picture& New) noexcept
+    {
+        m_pSprite = New.m_pSprite;
+        m_pTexture = New.m_pTexture;
+    }
+
 private:
     const Sprite* m_pSprite;
     const gx::ResTexture* m_pTexture;

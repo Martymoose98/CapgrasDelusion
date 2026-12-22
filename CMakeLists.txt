@@ -1142,6 +1142,8 @@ add_library(game STATIC
     src/game/WayTrail.h
     src/game/WeaponMan.cpp
     src/game/WeaponMan.h
+    src/game/WeaponPicture.cpp
+    src/game/WeaponPicture.h
     src/game/WeaponSpec.h
     src/game/WeaponTexts.cpp
     src/game/WeaponTexts.h
