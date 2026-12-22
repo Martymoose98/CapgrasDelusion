@@ -78,6 +78,8 @@ target's sounds on the event's object, 4 and 5 the same for everything. In the b
 - A fade takes a whole number of steps, rounded up, counted in 21 ms. There are nine curves (0x140a05e40); on the way down each but the two
   S curves is mirrored. Ours give what retail's function gives, to the last or the last but one bit (5,427 values, retail's code run in an
   emulator).
+- In every step the engine takes its messages first, then moves all fades on to the next tick, and only then makes the sounds: a fade is
+  one step in when it is heard first (0x140990860). One that is started later in the step, by the music, waits a step and then does two.
 - "Stop" without a fade still lets the sound out over one step, "pause" and "resume" likewise.
 - A stop also forgets actions that wait below its target, a pause puts them aside, and they come back with the time they had left
   (0x140993ed0, 0x140990380, 0x140993630).
@@ -97,6 +99,11 @@ target's sounds on the event's object, 4 and 5 the same for everything. In the b
   for all objects.
 - Random: a number below the weight of what may be chosen is drawn, and the children are gone along until it is reached. The last ones
   (usually one) may not come again. Shuffled: nothing comes twice in a round (0x1409c2a30).
+- Between the children of one that plays on: 0 nothing, 1 and 2 a cross fade, 3 a pause, 4 on the sample, 5 at a fixed rate. The base game
+  has 0 and 2 (six that play on, 200 ms to 2 s). When a sound begins, the next one is chosen, to start at the sound's length less the
+  fade, which is at most half of it. The one then fades out while the other fades in, 1 in a line, 2 along a sine, which keeps the power
+  (0x140a0ee50, 0x140a0f3f0, 0x1409f2ff0). A sound that ends in the middle of the event's own fade hands the rest on to the next one
+  (0x140a0f690).
 - The chance itself is `x = x * 0x5851f42d4c957f2d + 1`, of which the upper 31 bits are used.
 
 ## Values, states and global settings
@@ -218,7 +225,7 @@ Checked: five of the title's files decode to the same samples as ffmpeg makes of
 
 ## Open
 
-- Cross fades between the sounds of a container that plays on (7 in the game), modulators.
+- Modulators.
 - Reading long files piece by piece: ours has a whole file in memory while it is heard, and decodes it bit by bit.
 - Music: segments that lead from one piece to another, short pieces on a trigger, playlists by chance. The game's banks have none.
 - 3D positions, attenuation and panning.

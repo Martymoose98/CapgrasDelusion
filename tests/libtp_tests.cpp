@@ -641,6 +641,7 @@ public:
     };
 
     uint32_t GetMusicTick(void) const override { return m_Tick; }
+    uint32_t GetFadeTick(void) const override { return m_FadeTick; }
     const CAkParameterNodeBase* FindMusicNode(uint32_t Id) const override { return m_Index.m_Nodes.Find(Id); }
     uint32_t GetGroupValue(bool, uint32_t, AkGameObjectId) const override { return m_State; }
     std::shared_ptr<const AkMedia> PrepareFile(const AkBankSourceData&) override { return nullptr; }
@@ -654,6 +655,7 @@ public:
     {
         for (; m_Tick < EndTick; ++m_Tick)
         {
+            m_FadeTick = m_Tick + 1;
             Music.PerformNextFrame();
 
             for (Clip& Playing : m_Clips)
@@ -674,6 +676,7 @@ public:
     std::vector<Clip> m_Clips;
     uint32_t m_State = 1;
     uint32_t m_Tick = 0;
+    uint32_t m_FadeTick = 0;
 };
 
 /** @brief An intro and a loop, then in the middle of it another piece that goes on from the same place. 48 frames are a millisecond. */
@@ -766,10 +769,11 @@ static void TestMusic(void)
     CHECK(Clips.size() == 5 && Clips[3].m_TrackId == 23 && Clips[3].m_SourceStart == 9152 && Clips[3].m_Frame == 23552);
     CHECK(Clips[4].m_TrackId == 23 && Clips[4].m_SourceStart == 0 && Clips[4].m_Frame == 24000 && Clips[3].m_End == 24000u);
 
-    // The old one gets quieter from tick to tick, and does not go round again; the new one gets louder.
+    // The old one gets quieter from tick to tick, and does not go round again; the new one gets louder. Both are told so after the fades
+    // of that tick were moved on: they stay where they are for it, and are two steps further in the next one.
     CHECK(Clips[2].m_End == 24000u && Clips[2].m_Gains.size() == 13);
-    CHECK(std::vector<float>(Clips[2].m_Gains.end() - 4, Clips[2].m_Gains.end()) == std::vector<float>({ 1.0f, 0.75f, 0.5f, 0.25f }));
-    CHECK(Clips[3].m_Gains == std::vector<float>({ 0.0f, 0.25f }) && Clips[4].m_Gains == std::vector<float>({ 0.25f, 0.5f, 0.75f }));
+    CHECK(std::vector<float>(Clips[2].m_Gains.end() - 4, Clips[2].m_Gains.end()) == std::vector<float>({ 1.0f, 0.5f, 0.25f, 0.0f }));
+    CHECK(Clips[3].m_Gains == std::vector<float>({ 0.0f, 0.5f }) && Clips[4].m_Gains == std::vector<float>({ 0.5f, 0.75f, 1.0f }));
 
     // No music for the third state, but the container goes on, until it is stopped.
     Music.SetGroup(true, kGroup, 3, kAkInvalidGameObject);
@@ -805,6 +809,7 @@ static void TestSoundSource(void)
     }
 
     CHECK(WrongCount == 0);
+    CHECK(std::abs(Source.GetDuration() - 14000.0f / 48000.0f) < 0.0001f && CAkFileSource(Looped, 0).GetDuration() == 0.0f);
 
     // At 32 kHz three frames become out of two. An octave up doubles the steps, after a ramp of 1024 frames.
     const auto Slow = std::make_shared<CountingMedia>(4000, 32000);
@@ -1124,6 +1129,12 @@ static void TestSoundFades(void)
     Fade.StartOrHasten(1.0f, 42, AkCurveInterpolation::Linear, 13);
     CHECK(Fade.GetValue(14) == 0.625f && Fade.GetValue(15) == 1.0f);
 
+    // Started after the fades have been moved on to tick 21: it does not move in that one, but is not late in the next.
+    Fade.Start(0.0f, 84, AkCurveInterpolation::Linear, 20, 21);
+    CHECK(Fade.GetValue(21) == 1.0f && Fade.GetValue(22) == 0.5f && Fade.GetValue(24) == 0.0f);
+    Fade.Start(1.0f, 21, AkCurveInterpolation::Linear, 30, 31);
+    CHECK(Fade.IsRunning(31) && Fade.GetValue(31) == 0.0f && !Fade.IsRunning(32) && Fade.GetValue(32) == 1.0f);
+
     CAkNodeModifiers Modifiers;
     Modifiers.SetAkProp(AkPropId_BusVolume, kAkInvalidGameObject, AkValueMeaning::Independent, -6.0f, 0, AkCurveInterpolation::Linear, 0);
     Modifiers.SetAkProp(AkPropId_BusVolume, 7, AkValueMeaning::Offset, -2.0f, 0, AkCurveInterpolation::Linear, 0);
@@ -1264,6 +1275,70 @@ static void TestSoundContainers(void)
     CHECK(IsNear(WeightedCounts[0], 1.0 / 3) && IsNear(WeightedCounts[1], 1.0 / 3) && IsNear(WeightedCounts[2], 1.0 / 6));
     CHECK(IsNear(EvenCounts[0], 0.25) && IsNear(EvenCounts[3], 0.25));
     CHECK(RepeatCount == 0 && WrongRoundCount == 0);
+}
+
+/** @brief Which sound a container's run goes over into, with one run inside another one. */
+static void TestSoundCrossFades(void)
+{
+    enum Id : uint32_t
+    {
+        Outer = 1,
+        Inner = 2,
+        FirstSound = 3,
+        SecondSound = 4,
+    };
+
+    CAkAudioLibIndex Index;
+
+    // A sequence that is gone through once, without a choice, and with a transition of 300 ms between its children.
+    using Transition = CAkRanSeqCntr::Transition;
+    const auto AddSequence = [&Index](uint32_t Id, uint16_t LoopCount, Transition Kind, std::initializer_list<uint32_t> Children)
+    {
+        static constexpr uint8_t kIsSequence = 1;
+        static constexpr uint8_t kIsContinuous = 1 << 3;
+        SoundRecord Record;
+        Record.PutNode().Put(LoopCount).Put(0u).Put(300.0f).Put(0.0f).Put(0.0f).Put<uint16_t>(0).Put(Kind).Put<uint8_t>(0);
+        Record.Put(kIsSequence).Put(kIsContinuous).Put(0u).Put(static_cast<uint16_t>(Children.size()));
+
+        for (const uint32_t Child : Children)
+        {
+            Record.Put(Child).Put(50000);
+        }
+
+        Record.AddTo<CAkRanSeqCntr>(Index, Id);
+
+        return dynamic_cast<const CAkRanSeqCntr*>(Index.m_Nodes.Find(Id));
+    };
+
+    const CAkRanSeqCntr* OuterNode = AddSequence(Outer, 0, Transition::CrossFadePower, { Inner });
+    const CAkRanSeqCntr* InnerNode = AddSequence(Inner, 1, Transition::CrossFadeAmplitude, { FirstSound, SecondSound });
+    const CAkRanSeqCntr* PlainNode = AddSequence(5, 1, Transition::None, { FirstSound, SecondSound });
+
+    const auto OuterRun = std::make_shared<CAkContinuation>(*OuterNode, AkPlayParams());
+    OuterRun->AddUser();
+    AkPlayParams Params;
+    Params.m_Continuation = OuterRun;
+    Params.m_FadeTime = 500;
+    const auto InnerRun = std::make_shared<CAkContinuation>(*InnerNode, Params);
+
+    // Not while two of its sounds play; then both in their order, and only the first with the fade of the event.
+    InnerRun->AddUser();
+    InnerRun->AddUser();
+    CHECK(!CAkContinuation::TakeCrossFade(InnerRun));
+    InnerRun->RemoveUser();
+    std::optional<CAkContinuation::Next> Next = CAkContinuation::TakeCrossFade(InnerRun);
+    CHECK(Next && Next->m_NodeId == FirstSound && Next->m_pContainer == InnerNode && Next->m_Params.m_Continuation == InnerRun);
+    CHECK(Next && Next->m_Params.m_FadeTime == 500 && Next->m_pContainer->GetTransitionTime() == 300.0f);
+    Next = CAkContinuation::TakeCrossFade(InnerRun);
+    CHECK(Next && Next->m_NodeId == SecondSound);
+
+    // Behind the end of the inner run comes the outer one, with its own transition.
+    Next = CAkContinuation::TakeCrossFade(InnerRun);
+    CHECK(Next && Next->m_NodeId == Inner && Next->m_pContainer == OuterNode && Next->m_Params.m_Continuation == OuterRun);
+
+    const auto PlainRun = std::make_shared<CAkContinuation>(*PlainNode, AkPlayParams());
+    PlainRun->AddUser();
+    CHECK(!CAkContinuation::TakeCrossFade(PlainRun) && !CAkContinuation::TakeCrossFade(nullptr));
 }
 
 /** @brief An event is over when neither an action nor a sound of it is left, and that is told once. */
@@ -3100,6 +3175,7 @@ int main(void)
     TestSoundFades();
     TestSoundValues();
     TestSoundContainers();
+    TestSoundCrossFades();
     TestPlayingIds();
     TestTandaTracks();
     TestTandaMarkers();

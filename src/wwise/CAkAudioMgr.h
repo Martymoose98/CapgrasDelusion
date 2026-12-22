@@ -118,6 +118,12 @@ public:
     /** @brief Starts a node, after its initial delay if it has one. False when there is nothing to start. 0x1409C2270 (read). */
     bool PlayNode(const AkNodeRef& Target, const AkPlayParams& Params);
 
+    /**
+     * @brief The same, that many frames from the start of this step. Always true: whether there is anything to start is seen then.
+     * @param IsOwnDelay the wait is the node's initial delay, which does not come once more
+     */
+    bool PlayNodeLater(const AkNodeRef& Target, const AkPlayParams& Params, uint64_t DelayFrames, bool IsOwnDelay);
+
     /** @brief The same without the delay. */
     bool StartNode(const AkNodeRef& Target, const AkPlayParams& Params);
     bool PlaySound(const CAkSound& Sound, const AkPlayParams& Params);
@@ -127,6 +133,9 @@ public:
     void EnqueueActionsOf(uint32_t EventId, AkPlayingId PlayingId, const std::shared_ptr<CAkRegisteredObj>& Object);
 
     void ExecuteOnSounds(const AkActionParams& Params);
+
+    /** @brief Fades one sound out. False when it is not there any more. */
+    bool StopSound(uint64_t Number, uint32_t Milliseconds, AkCurveInterpolation Curve);
 
     /** @brief The same for actions that wait. 0x140993ED0, 0x140990380 and 0x140993630 (read). */
     void ExecuteOnPending(const AkActionParams& Params);
@@ -211,6 +220,9 @@ private:
 
     /** @brief A sound with the effects of its node. */
     CAkPBI& StartSound(const CAkParameterNodeBase& Node, std::unique_ptr<CAkVPLSrc> Source, const AkPlayParams& Params);
+
+    /** @brief For a sound that has just begun: lets the next one of its run fade in when it comes to its end. 0x140A0F3F0 (read). */
+    void PrepareCrossFade(CAkPBI& Sound);
     void Post(Message Content);
 
     /** @brief Everything up to the last RenderAudio. */
@@ -242,6 +254,7 @@ private:
     // ---- For the music
 
     uint32_t GetMusicTick(void) const override { return m_Tick; }
+    uint32_t GetFadeTick(void) const override { return m_FadeTick; }
     const CAkParameterNodeBase* FindMusicNode(uint32_t Id) const override { return m_Index.m_Nodes.Find(Id); }
     uint32_t GetGroupValue(bool IsState, uint32_t GroupId, AkGameObjectId ObjectId) const override;
     std::shared_ptr<const AkMedia> PrepareFile(const AkBankSourceData& Source) override { return m_Media.Get(Source); }
@@ -272,7 +285,10 @@ private:
     std::deque<Message> m_Queue;
     uint32_t m_RenderCount = 0; // +0x7C: how many RenderAudio are in the queue
 
-    uint32_t m_Tick = 0;   // +0x78
+    uint64_t m_SoundCount = 0; // the last number that a sound has got
+
+    uint32_t m_Tick = 0;     // +0x78
+    uint32_t m_FadeTick = 0; // how far the fades have been moved on: m_Tick, or one more while the sounds are made
     PendingList m_Pending; // +0x28, by their ticks
     PendingList m_Paused;  // +0x50
 };

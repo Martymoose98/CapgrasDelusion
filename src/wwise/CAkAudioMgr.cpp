@@ -88,6 +88,7 @@ CAkPBI& CAkAudioMgr::StartSound(const CAkParameterNodeBase& Node, std::unique_pt
     }
 
     Playing.SetEffects(std::move(Effects));
+    Playing.SetNumber(++m_SoundCount);
 
     return Playing;
 }
@@ -172,6 +173,7 @@ void CAkAudioMgr::Perform(float* Output)
 {
     ProcessMsgQueue();
     ProcessPending();
+    m_FadeTick = m_Tick + 1;
     m_Music.PerformNextFrame();
     m_Renderer.UpdateVirtual();
 
@@ -180,16 +182,26 @@ void CAkAudioMgr::Perform(float* Output)
         Bus->UpdateDucking(m_Renderer.IsPlayingIn(*Bus), m_Tick);
     }
 
-    const std::vector<std::unique_ptr<CAkPBI>> Ended = m_Renderer.Render(m_LEngine, m_Tick, m_RTPCMgr);
-    m_LEngine.Perform(Output, { m_RTPCMgr, kAkInvalidGameObject, m_Tick });
+    const std::vector<std::unique_ptr<CAkPBI>> Ended = m_Renderer.Render(m_LEngine, m_FadeTick, m_RTPCMgr);
+    m_LEngine.Perform(Output, { m_RTPCMgr, kAkInvalidGameObject, m_FadeTick });
+
+    for (const std::unique_ptr<CAkPBI>& Sound : m_Renderer.GetSounds())
+    {
+        if (Sound->TakeBegin())
+        {
+            PrepareCrossFade(*Sound);
+        }
+    }
+
     ++m_Tick;
 
     for (const std::unique_ptr<CAkPBI>& Sound : Ended)
     {
         // What comes next is started first, so that the event is not over in between.
-        if (Sound->GetContinuation() && !Sound->WasStopped())
+        if (Sound->GetContinuation() && !Sound->HasFadedOut(m_Tick))
         {
-            Sound->GetContinuation()->Release(*this);
+            const CAkTransition& Fade = Sound->GetPlayStopFade();
+            Sound->GetContinuation()->Release(*this, Fade.IsRunning(m_Tick) ? &Fade : nullptr);
         }
 
         m_PlayingMgr.RemoveSound(Sound->GetPlayingId());
@@ -250,10 +262,14 @@ void CAkAudioMgr::EnqueueAction(AkPendingAction Pending, uint64_t ExtraFrames)
 {
     m_PlayingMgr.AddAction(Pending.m_PlayingId);
 
+    // What the engine starts itself is begun a step ahead, so that its file can be there in time.
+    static constexpr uint32_t kLookAhead = 1; // ticks; the default of retail's settings, which the game keeps (0x140974010, read)
+
     const uint64_t DelayFrames = Pending.m_pAction->GetDelayFrames() + ExtraFrames;
-    const auto DelayTicks = static_cast<uint32_t>(DelayFrames / kAkFramesPerTick);
+    const auto WholeTicks = static_cast<uint32_t>(DelayFrames / kAkFramesPerTick);
+    const uint32_t DelayTicks = WholeTicks - (Pending.m_pOwnAction ? std::min(WholeTicks, kLookAhead) : 0);
     Pending.m_LaunchTick = m_Tick + DelayTicks;
-    Pending.m_LaunchFrame = static_cast<uint32_t>(DelayFrames % kAkFramesPerTick);
+    Pending.m_LaunchFrame = static_cast<uint32_t>(DelayFrames - uint64_t{ DelayTicks } * kAkFramesPerTick);
 
     if (DelayTicks == 0)
     {
@@ -466,6 +482,17 @@ CAkNodeModifiers* CAkAudioMgr::FindModifiers(const AkNodeRef& Target)
     return Node != nullptr ? &Node->GetModifiers() : nullptr;
 }
 
+/** @brief An action that the engine has made itself, for the one that Params come from. */
+static AkPendingAction MakePlayAction(std::shared_ptr<CAkActionPlayAndContinue> Action, const AkPlayParams& Params)
+{
+    AkPendingAction Pending = Params.m_Cause;
+    Pending.m_pOwnAction = std::move(Action);
+    Pending.m_pAction = Pending.m_pOwnAction.get();
+    Pending.m_PauseCount = 0;
+
+    return Pending;
+}
+
 bool CAkAudioMgr::PlayNode(const AkNodeRef& Target, const AkPlayParams& Params)
 {
     const CAkParameterNodeBase* Node = !Target.m_bIsBus ? m_Index.m_Nodes.Find(Target.m_Id) : nullptr;
@@ -477,18 +504,19 @@ bool CAkAudioMgr::PlayNode(const AkNodeRef& Target, const AkPlayParams& Params)
     }
 
     // The delay counts from the frame on which the node would have started.
-    AkPendingAction Pending = Params.m_Cause;
-    Pending.m_pOwnAction = std::make_shared<CAkActionPlayAndContinue>(Target, Params);
-    Pending.m_pAction = Pending.m_pOwnAction.get();
-    Pending.m_PauseCount = 0;
+    const auto DelayFrames = static_cast<uint64_t>(std::llround(double{ Delay } * kAkSampleRate));
 
+    return PlayNodeLater(Target, Params, DelayFrames + Params.m_Cause.m_LaunchFrame, true);
+}
+
+bool CAkAudioMgr::PlayNodeLater(const AkNodeRef& Target, const AkPlayParams& Params, uint64_t DelayFrames, bool IsOwnDelay)
+{
     if (Params.m_Continuation)
     {
         Params.m_Continuation->AddUser();
     }
 
-    const uint64_t DelayFrames = static_cast<uint64_t>(std::llround(double{ Delay } * kAkSampleRate)) + Params.m_Cause.m_LaunchFrame;
-    EnqueueAction(std::move(Pending), DelayFrames);
+    EnqueueAction(MakePlayAction(std::make_shared<CAkActionPlayAndContinue>(Target, Params, IsOwnDelay), Params), DelayFrames);
 
     return true;
 }
@@ -536,6 +564,50 @@ bool CAkAudioMgr::PlaySound(const CAkSound& Sound, const AkPlayParams& Params)
     {
         Params.m_Continuation->AddUser();
     }
+
+    return true;
+}
+
+void CAkAudioMgr::PrepareCrossFade(CAkPBI& Sound)
+{
+    static constexpr float kMinDuration = 50.0f;        // milliseconds
+    static constexpr float kMaxShareOfDuration = 0.5f;
+
+    const float Duration = Sound.GetContinuation() && !Sound.WasStopped() ? Sound.GetDuration() : 0.0f;
+
+    if (Duration < kMinDuration)
+    {
+        return;
+    }
+
+    const std::optional<CAkContinuation::Next> Next = CAkContinuation::TakeCrossFade(Sound.GetContinuation());
+
+    if (!Next)
+    {
+        return;
+    }
+
+    const bool KeepsPower = Next->m_pContainer->GetTransition() == CAkRanSeqCntr::Transition::CrossFadePower;
+    const float FadeTime = std::min(Duration * kMaxShareOfDuration, Next->m_pContainer->GetTransitionTime());
+
+    auto Action = std::make_shared<CAkActionPlayAndContinue>(AkNodeRef{ Next->m_NodeId, false }, Next->m_Params, false);
+    Action->SetCrossFade(Sound.GetNumber(), static_cast<uint32_t>(FadeTime),
+                         KeepsPower ? AkCurveInterpolation::Sine : AkCurveInterpolation::Linear);
+    Sound.DropContinuation();
+
+    EnqueueAction(MakePlayAction(std::move(Action), Next->m_Params), AkMillisecondsToFrames(Duration - FadeTime));
+}
+
+bool CAkAudioMgr::StopSound(uint64_t Number, uint32_t Milliseconds, AkCurveInterpolation Curve)
+{
+    CAkPBI* Sound = m_Renderer.Find(Number);
+
+    if (Sound == nullptr)
+    {
+        return false;
+    }
+
+    Sound->Stop(Milliseconds, Curve, m_Tick);
 
     return true;
 }

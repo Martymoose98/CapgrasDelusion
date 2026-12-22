@@ -16,14 +16,14 @@ void CAkMusicCtx::Play(const AkMusicFade& Fade)
 
     const auto Milliseconds = static_cast<uint32_t>(std::max(Fade.m_TransitionTime, 0));
 
-    if (m_Fade.IsRunning(GetTick()))
+    if (m_Fade.IsRunning(GetFadeTick()))
     {
-        m_Fade.StartOrHasten(1.0f, Milliseconds, Fade.m_Curve, GetTick());
+        m_Fade.StartOrHasten(1.0f, Milliseconds, Fade.m_Curve, GetTick(), GetFadeTick());
     }
     else if (Milliseconds != 0)
     {
         m_Fade = CAkTransition(0.0f);
-        m_Fade.Start(1.0f, Milliseconds, Fade.m_Curve, GetTick());
+        m_Fade.Start(1.0f, Milliseconds, Fade.m_Curve, GetTick(), GetFadeTick());
         m_Fade.Delay(Fade.m_Offset / static_cast<int32_t>(kAkFramesPerTick));
     }
 
@@ -39,7 +39,7 @@ void CAkMusicCtx::Play(const AkMusicFade& Fade)
 
 void CAkMusicCtx::Stop(const AkMusicFade& Fade, uint32_t DelayFrames)
 {
-    const bool IsRunning = m_Fade.IsRunning(GetTick());
+    const bool IsRunning = m_Fade.IsRunning(GetFadeTick());
 
     if (IsPaused() || Fade.m_TransitionTime <= 0 || (!IsRunning && !IsPlaying()))
     {
@@ -47,7 +47,7 @@ void CAkMusicCtx::Stop(const AkMusicFade& Fade, uint32_t DelayFrames)
         return;
     }
 
-    m_Fade.StartOrHasten(0.0f, static_cast<uint32_t>(Fade.m_TransitionTime), Fade.m_Curve, GetTick());
+    m_Fade.StartOrHasten(0.0f, static_cast<uint32_t>(Fade.m_TransitionTime), Fade.m_Curve, GetTick(), GetFadeTick());
     m_bIsFadingOut = true;
 }
 
@@ -70,7 +70,7 @@ void CAkMusicCtx::StopNow(uint32_t DelayFrames)
 void CAkMusicCtx::Pause(uint32_t Milliseconds, AkCurveInterpolation Curve)
 {
     ++m_PauseCount;
-    m_PauseFade.StartOrHasten(0.0f, Milliseconds, Curve, GetTick());
+    m_PauseFade.StartOrHasten(0.0f, Milliseconds, Curve, GetTick(), GetFadeTick());
     m_Pause = m_Pause == PauseState::None ? PauseState::FadingOut : m_Pause;
 }
 
@@ -83,7 +83,7 @@ void CAkMusicCtx::Resume(uint32_t Milliseconds, AkCurveInterpolation Curve, bool
     }
 
     m_PauseCount = 0;
-    m_PauseFade.StartOrHasten(1.0f, Milliseconds, Curve, GetTick());
+    m_PauseFade.StartOrHasten(1.0f, Milliseconds, Curve, GetTick(), GetFadeTick());
     SetPaused(false);
     m_Pause = PauseState::None;
 }
@@ -98,7 +98,7 @@ void CAkMusicCtx::BeginTick(void)
 {
     VisitChildren([](CAkMusicCtx& Child) { Child.BeginTick(); });
 
-    if (m_bIsFadingOut && !m_Fade.IsRunning(GetTick()))
+    if (m_bIsFadingOut && !m_Fade.IsRunning(GetFadeTick()))
     {
         m_bIsFadingOut = false;
         StopNow(kWholeTick);
@@ -109,7 +109,7 @@ void CAkMusicCtx::BeginTick(void)
         m_Pause = PauseState::Paused;
         SetPaused(true);
     }
-    else if (m_Pause == PauseState::FadingOut && !m_PauseFade.IsRunning(GetTick()))
+    else if (m_Pause == PauseState::FadingOut && !m_PauseFade.IsRunning(GetFadeTick()))
     {
         m_Pause = PauseState::LastTick;
     }
@@ -125,7 +125,7 @@ float CAkMusicCtx::GetGain(void) const noexcept
 {
     const float Above = m_pParent != nullptr ? m_pParent->GetGain() : 1.0f;
 
-    return Above * m_Fade.GetValue(GetTick()) * m_PauseFade.GetValue(GetTick());
+    return Above * m_Fade.GetValue(GetFadeTick()) * m_PauseFade.GetValue(GetFadeTick());
 }
 
 int64_t CAkMatrixAwareCtx::GetNow(void) const noexcept

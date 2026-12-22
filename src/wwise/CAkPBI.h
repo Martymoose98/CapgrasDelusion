@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "wwise/AkMedia.h"
@@ -28,6 +29,7 @@ public:
     uint32_t Read(float* Output, uint32_t FrameCount) override;
     bool IsOver(void) const override { return m_bIsOver; }
     void Restart(void) override;
+    float GetDuration(void) override; // 0x140A20750 (read)
 
 private:
     static constexpr int32_t kForever = -1;
@@ -149,9 +151,27 @@ public:
     bool IsVirtual(void) const noexcept { return m_bIsVirtual; }
     void SetVirtual(bool IsVirtual) noexcept { m_bIsVirtual = IsVirtual; }
 
-    /** @brief Else it ends by itself, and what is meant to come after it does. */
+    /** @brief True from the moment on which it is told to end, even while it fades out. */
     bool WasStopped(void) const noexcept { return m_bIsStopping; }
+
+    /** @brief A sound that ends while it fades out hands the rest of the fade on to what comes after it. 0x140A0F690 (read). */
+    bool HasFadedOut(uint32_t Tick) const noexcept { return m_bIsStopping && !m_PlayStopFade.IsRunning(Tick); }
+    const CAkTransition& GetPlayStopFade(void) const noexcept { return m_PlayStopFade; }
+
+    /** @brief Its number is never used again. 0 until the engine gives it one. */
+    uint64_t GetNumber(void) const noexcept { return m_Number; }
+    void SetNumber(uint64_t Number) noexcept { m_Number = Number; }
+
+    /** @brief True once: after the first tick in which its source was there. */
+    bool TakeBegin(void) noexcept { return std::exchange(m_bHasJustBegun, false); }
+
+    /** @brief In milliseconds, at its own pitch. 0 when it has no end. */
+    float GetDuration(void) { return m_Source->GetDuration(); }
+
     const std::shared_ptr<CAkContinuation>& GetContinuation(void) const noexcept { return m_Continuation; }
+
+    /** @brief What comes after it is not its business any more. */
+    void DropContinuation(void) noexcept { m_Continuation.reset(); }
 
 private:
     /** @brief Goes on for as long as an effect has something left to say. False when there is nothing. */
@@ -181,6 +201,8 @@ private:
     uint32_t m_PauseCount = 0;               // +0x2B4
     std::optional<float> m_LastGain;         // empty until it has sounded
     float m_Priority = 0.0f;
+    uint64_t m_Number = 0;
+    bool m_bHasJustBegun = false;
     bool m_bIsVirtual = false;
     bool m_bStartsAgain = false; // when it is heard again
     bool m_bIsStopping = false;

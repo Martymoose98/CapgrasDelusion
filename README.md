@@ -121,7 +121,7 @@ whole game from the disk.
 |---|---|
 | `src/libtp/` | the engine's code, rebuilt; the folders follow its namespaces |
 | `src/game/` | the game's own classes |
-| `src/wwise/` | our stand-in for the sound engine the game licenses |
+| `src/wwise/` | the sound engine the game licenses, rebuilt from the game's own program |
 | `src/capgras/` | our own helpers |
 | `programs/capgras/` | the game's program |
 | `programs/capgras_files/` | the file tool |

@@ -53,6 +53,20 @@ uint32_t CAkFileSource::Read(float* Output, uint32_t FrameCount)
     return Done;
 }
 
+float CAkFileSource::GetDuration(void)
+{
+    if (!Open() || m_PlayCount == kForever)
+    {
+        return 0.0f;
+    }
+
+    const AkMediaFormat& Format = m_Reader->GetFormat();
+    const auto LoopFrames = static_cast<float>(Format.m_LoopEnd - Format.m_LoopStart);
+
+    return (LoopFrames * static_cast<float>(m_PlayCount - 1) + static_cast<float>(Format.m_FrameCount)) * kAkMillisecondsPerSecond /
+           static_cast<float>(Format.m_SampleRate);
+}
+
 void CAkFileSource::Restart(void)
 {
     m_PlaysLeft = m_PlayCount;
@@ -139,6 +153,11 @@ CAkPBI::CAkPBI(const CAkParameterNodeBase& Node, std::unique_ptr<CAkVPLSrc> Sour
     : m_Node(Node), m_pObject(Params.m_Cause.m_pObject), m_PlayingId(Params.m_Cause.m_PlayingId), m_Source(std::move(Source)),
       m_Continuation(Params.m_Continuation), m_Extra(Extra), m_StartFrame(Params.m_Cause.m_LaunchFrame)
 {
+    if (Params.m_RunningFade)
+    {
+        m_PlayStopFade = *Params.m_RunningFade;
+        m_bIsStopping = m_PlayStopFade.GetTarget() == 0.0f;
+    }
 }
 
 void CAkPBI::FadeIn(uint32_t Milliseconds, AkCurveInterpolation Curve, uint32_t Tick) noexcept
@@ -255,7 +274,7 @@ bool CAkPBI::PassVirtual(uint32_t FrameCount, float PitchCents)
 
 bool CAkPBI::Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values)
 {
-    if (m_bIsStopping && (m_bIsPaused || !m_LastGain))
+    if (m_bIsStopping && (m_bIsPaused || (!m_LastGain && !m_PlayStopFade.IsRunning(Tick))))
     {
         return false;
     }
@@ -327,6 +346,7 @@ bool CAkPBI::Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values)
     if (m_ChannelCount == 0)
     {
         m_ChannelCount = m_Source->GetChannelCount();
+        m_bHasJustBegun = true;
 
         for (const std::unique_ptr<CAkEffect>& Effect : m_Effects)
         {

@@ -11,6 +11,14 @@ CAkPBI& CAkURenderer::Add(std::unique_ptr<CAkPBI> Sound)
     return *m_Sounds.back();
 }
 
+CAkPBI* CAkURenderer::Find(uint64_t Number) const noexcept
+{
+    const auto IsIt = [Number](const std::unique_ptr<CAkPBI>& Sound) { return Sound->GetNumber() == Number; };
+    const auto Found = std::find_if(m_Sounds.begin(), m_Sounds.end(), IsIt);
+
+    return Found != m_Sounds.end() ? Found->get() : nullptr;
+}
+
 void CAkURenderer::Execute(const AkActionParams& Params, uint32_t Tick)
 {
     for (const std::unique_ptr<CAkPBI>& Sound : m_Sounds)

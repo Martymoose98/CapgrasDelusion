@@ -19,6 +19,7 @@ struct AkPlayParams
     AkPendingAction m_Cause; // whose object, event and time it takes
     uint32_t m_FadeTime = 0; // milliseconds
     AkCurveInterpolation m_FadeCurve = AkCurveInterpolation::Linear;
+    std::optional<CAkTransition> m_RunningFade;       // the rest of a fade of the sound before it; instead of m_FadeTime
     std::shared_ptr<CAkContinuation> m_Continuation; // what comes when this is over
 };
 
@@ -91,6 +92,22 @@ public:
     /** @brief How many rounds a run has, by chance if the bank says so; negative for no end. 0x1409C0AA0 (read). */
     int32_t ChooseRoundCount(void) const noexcept;
 
+    /** @brief What lies between two children of a run. */
+    enum class Transition : uint8_t
+    {
+        None = 0,
+        CrossFadeAmplitude = 1,
+        CrossFadePower = 2,
+        Delay = 3,
+        SampleAccurate = 4,
+        TriggerRate = 5,
+    };
+
+    Transition GetTransition(void) const noexcept { return m_Transition; }
+
+    /** @brief How long it takes, in milliseconds. 0x1409C37A0 (read), without what the game's values add to it: no bank does that. */
+    float GetTransitionTime(void) const noexcept { return m_TransitionTime; }
+
 private:
     enum class Mode : uint8_t
     {
@@ -116,7 +133,7 @@ private:
     uint16_t m_LoopCountMaximum = 0;
     float m_TransitionTime = 0.0f; // milliseconds
     uint16_t m_AvoidRepeatCount = 0;
-    uint8_t m_TransitionMode = 0; // 0: none; 1, 2: cross fade; 3: a pause; 4: on the sample; 5: at a fixed rate
+    Transition m_Transition = Transition::None;
     bool m_bIsShuffled = false;
     bool m_bIsWeighted = false;
     Mode m_Mode = Mode::Random;
@@ -155,8 +172,7 @@ public:
 
 /**
  * @brief A run of a continuous container: when all that it has started is over, the next child comes. Runs can lie in one another. Stands
- * for Wwise's CAkContinuationList and CAkContinuousPBI (0x1409EE080, read), which prepare the next child before the end of the one that
- * plays; ours starts it with the next step of the engine.
+ * for Wwise's CAkContinuationList and for the part of CAkContinuousPBI that uses it (0x140A0EE50 and 0x140A0F690, read).
  */
 class CAkContinuation : public std::enable_shared_from_this<CAkContinuation>
 {
@@ -170,26 +186,53 @@ public:
     void AddUser(void) noexcept { ++m_UserCount; }
     void RemoveUser(void) noexcept { --m_UserCount; }
 
-    /** @brief Something it has started is over; what comes next is started. */
-    void Release(CAkAudioMgr& Engine);
+    /**
+     * @brief Something it has started is over; what comes next is started.
+     * @param Fade the one that was under way when it ended; null for none
+     */
+    void Release(CAkAudioMgr& Engine, const CAkTransition* Fade = nullptr);
 
     /** @brief Starts the next child. False when the run is over, or its children have nothing to play. */
-    bool PlayNext(CAkAudioMgr& Engine);
+    bool PlayNext(CAkAudioMgr& Engine, const CAkTransition* Fade = nullptr);
+
+    /** @brief What comes next, already chosen and handed over: who takes it is a user of the run as before. */
+    struct Next
+    {
+        uint32_t m_NodeId;
+        AkPlayParams m_Params;
+        const CAkRanSeqCntr* m_pContainer; // whose transition leads to it
+    };
+
+    /**
+     * @brief For a sound that is to go over into the next one while it still plays: chooses that one ahead, in Run or in the runs around it
+     * if Run is over. Nothing if there is none, if something else plays in the run too, or if the container has no cross fade.
+     */
+    static std::optional<Next> TakeCrossFade(std::shared_ptr<CAkContinuation> Run);
 
 private:
+    /** @brief The next child, once for each: a choice is kept until it is used. */
+    std::optional<uint32_t> Peek(void);
+    AkPlayParams MakeParams(void);
+
     const CAkRanSeqCntr& m_Container;
     AkPlayParams m_Outer; // what the container itself was played with
     CAkRanSeqCntr::Choice m_Memory;
     int32_t m_RoundsLeft;
     uint32_t m_UserCount = 0;
+    std::optional<uint32_t> m_Chosen; // ahead, for the next time
+    bool m_bHasChosen = false;        // it can also be that there is none
     bool m_bIsFirst = true;
 };
 
-/** @brief A node whose turn comes later. After Wwise's class of that name, 0x503 (0x1409F2EC0, read at its callers). */
+/** @brief A node whose turn comes later. After Wwise's class of that name, 0x503 (0x1409F2EC0 and 0x1409F2FF0, read). */
 class CAkActionPlayAndContinue final : public CAkAction
 {
 public:
-    CAkActionPlayAndContinue(const AkNodeRef& Target, AkPlayParams Params) noexcept;
+    /** @param HasWaited the node's initial delay is over */
+    CAkActionPlayAndContinue(const AkNodeRef& Target, AkPlayParams Params, bool HasWaited) noexcept;
+
+    /** @brief Fades a sound out while the node fades in; if it has ended before, the node starts without a fade. */
+    void SetCrossFade(uint64_t SoundNumber, uint32_t Milliseconds, AkCurveInterpolation Curve) noexcept;
 
     void Execute(CAkAudioMgr& Engine, const AkPendingAction& Pending) override;
 
@@ -197,4 +240,8 @@ private:
     static constexpr uint16_t kType = 0x0503;
 
     AkPlayParams m_Params;
+    bool m_bHasWaited; // +0xCC
+    uint64_t m_FadingSound = 0;
+    uint32_t m_CrossFadeTime = 0; // milliseconds
+    AkCurveInterpolation m_CrossFadeCurve = AkCurveInterpolation::Linear;
 };

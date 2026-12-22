@@ -18,6 +18,12 @@ public:
 
     CAkPBI& Add(std::unique_ptr<CAkPBI> Sound);
 
+    /** @brief The sound with that number; null when it is over. */
+    CAkPBI* Find(uint64_t Number) const noexcept;
+
+    /** @brief All of them, the oldest first. */
+    const std::vector<std::unique_ptr<CAkPBI>>& GetSounds(void) const noexcept { return m_Sounds; }
+
     /** @brief Stop, pause or resume, for what matches. */
     void Execute(const AkActionParams& Params, uint32_t Tick);
 

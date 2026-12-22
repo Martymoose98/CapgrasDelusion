@@ -151,7 +151,7 @@ bool CAkRanSeqCntr::SetInitialValues(AkRecordReader& Record, CAkAudioLibIndex& I
     m_TransitionTime = Record.Read<float>();
     Record.Skip(2 * sizeof(float)); // bounds of a random part of it; none in the game's banks
     m_AvoidRepeatCount = Record.Read<uint16_t>();
-    m_TransitionMode = Record.Read<uint8_t>();
+    m_Transition = Record.Read<Transition>();
     m_bIsShuffled = Record.Read<uint8_t>() != 0;
     m_Mode = Record.Read<Mode>();
     m_Flags = Record.Read<uint8_t>();
@@ -267,9 +267,9 @@ bool CAkRanSeqCntr::PlayInternal(CAkAudioMgr& Engine, const AkPlayParams& Params
         return ChildId && Engine.PlayNode({ *ChildId, false }, Params);
     }
 
-    if (m_TransitionMode != 0)
+    if (m_Transition == Transition::SampleAccurate || m_Transition == Transition::TriggerRate)
     {
-        capgras::NotBuilt(0x1409C3BF0, "cross fades and pauses between the sounds of a continuous container");
+        capgras::NotBuilt(0x1409C3BF0, "sounds of a continuous container that follow on the sample or at a fixed rate");
     }
 
     if (Params.m_Continuation)
@@ -381,35 +381,62 @@ bool CAkLayerCntr::PlayInternal(CAkAudioMgr& Engine, const AkPlayParams& Params)
 
 // ---- What comes later ------------------------------------------------------------------------------------------------------------
 
-bool CAkContinuation::PlayNext(CAkAudioMgr& Engine)
+std::optional<uint32_t> CAkContinuation::Peek(void)
+{
+    if (!std::exchange(m_bHasChosen, true))
+    {
+        m_Chosen = m_Container.ChooseNext(m_Memory, m_RoundsLeft);
+    }
+
+    return m_Chosen;
+}
+
+AkPlayParams CAkContinuation::MakeParams(void)
+{
+    AkPlayParams Params;
+    Params.m_Cause = m_Outer.m_Cause;
+    Params.m_Continuation = shared_from_this();
+
+    // The fade and the place within the step are only for the first.
+    if (m_bIsFirst)
+    {
+        Params.m_FadeTime = m_Outer.m_FadeTime;
+        Params.m_FadeCurve = m_Outer.m_FadeCurve;
+        Params.m_RunningFade = m_Outer.m_RunningFade;
+    }
+    else
+    {
+        Params.m_Cause.m_LaunchFrame = 0;
+    }
+
+    return Params;
+}
+
+bool CAkContinuation::PlayNext(CAkAudioMgr& Engine, const CAkTransition* Fade)
 {
     static constexpr uint32_t kMaxEmptyChildren = 64; // ours: children without anything to play would be gone round forever
 
     for (uint32_t Tried = 0; Tried < kMaxEmptyChildren; ++Tried)
     {
-        const std::optional<uint32_t> ChildId = m_Container.ChooseNext(m_Memory, m_RoundsLeft);
+        const std::optional<uint32_t> ChildId = Peek();
 
         if (!ChildId)
         {
             return false;
         }
 
-        AkPlayParams Params;
-        Params.m_Cause = m_Outer.m_Cause;
-        Params.m_Continuation = shared_from_this();
+        m_bHasChosen = false;
+        AkPlayParams Params = MakeParams();
 
-        // The fade and the place within the step are only for the first.
-        if (m_bIsFirst)
+        if (Fade != nullptr)
         {
-            Params.m_FadeTime = m_Outer.m_FadeTime;
-            Params.m_FadeCurve = m_Outer.m_FadeCurve;
-        }
-        else
-        {
-            Params.m_Cause.m_LaunchFrame = 0;
+            Params.m_RunningFade = *Fade;
         }
 
-        const bool HasStarted = Engine.PlayNode({ *ChildId, false }, Params);
+        const bool IsLater = !m_bIsFirst && m_Container.GetTransition() == CAkRanSeqCntr::Transition::Delay;
+        const int32_t DelayFrames = IsLater ? AkMillisecondsToFrames(m_Container.GetTransitionTime()) : 0;
+        const bool HasStarted = IsLater ? Engine.PlayNodeLater({ *ChildId, false }, Params, DelayFrames, false)
+                                        : Engine.PlayNode({ *ChildId, false }, Params);
         m_bIsFirst = m_bIsFirst && !HasStarted;
 
         if (HasStarted)
@@ -421,28 +448,67 @@ bool CAkContinuation::PlayNext(CAkAudioMgr& Engine)
     return false;
 }
 
-void CAkContinuation::Release(CAkAudioMgr& Engine)
+void CAkContinuation::Release(CAkAudioMgr& Engine, const CAkTransition* Fade)
 {
     const std::shared_ptr<CAkContinuation> KeepAlive = shared_from_this();
     RemoveUser();
 
-    if (m_UserCount == 0 && !PlayNext(Engine) && m_Outer.m_Continuation)
+    if (m_UserCount == 0 && !PlayNext(Engine, Fade) && m_Outer.m_Continuation)
     {
-        m_Outer.m_Continuation->Release(Engine);
+        m_Outer.m_Continuation->Release(Engine, Fade);
     }
 }
 
-CAkActionPlayAndContinue::CAkActionPlayAndContinue(const AkNodeRef& Target, AkPlayParams Params) noexcept
-    : CAkAction(0, kType), m_Params(std::move(Params))
+std::optional<CAkContinuation::Next> CAkContinuation::TakeCrossFade(std::shared_ptr<CAkContinuation> Run)
+{
+    // A run inside another one is one of its users, until it is over.
+    while (Run && Run->m_UserCount == 1 && !Run->Peek())
+    {
+        Run = Run->m_Outer.m_Continuation;
+    }
+
+    if (!Run || Run->m_UserCount != 1)
+    {
+        return std::nullopt;
+    }
+
+    const CAkRanSeqCntr::Transition Kind = Run->m_Container.GetTransition();
+
+    if (Kind != CAkRanSeqCntr::Transition::CrossFadeAmplitude && Kind != CAkRanSeqCntr::Transition::CrossFadePower)
+    {
+        return std::nullopt;
+    }
+
+    Run->m_bHasChosen = false;
+
+    return Next{ *Run->m_Chosen, Run->MakeParams(), &Run->m_Container };
+}
+
+CAkActionPlayAndContinue::CAkActionPlayAndContinue(const AkNodeRef& Target, AkPlayParams Params, bool HasWaited) noexcept
+    : CAkAction(0, kType), m_Params(std::move(Params)), m_bHasWaited(HasWaited)
 {
     SetTarget(Target);
+}
+
+void CAkActionPlayAndContinue::SetCrossFade(uint64_t SoundNumber, uint32_t Milliseconds, AkCurveInterpolation Curve) noexcept
+{
+    m_FadingSound = SoundNumber;
+    m_CrossFadeTime = Milliseconds;
+    m_CrossFadeCurve = Curve;
 }
 
 void CAkActionPlayAndContinue::Execute(CAkAudioMgr& Engine, const AkPendingAction& Pending)
 {
     AkPlayParams Params = m_Params;
     Params.m_Cause.m_LaunchFrame = Pending.m_LaunchFrame;
-    Engine.StartNode(GetTarget(), Params);
+
+    if (m_FadingSound != 0 && Engine.StopSound(m_FadingSound, m_CrossFadeTime, m_CrossFadeCurve))
+    {
+        Params.m_FadeTime = m_CrossFadeTime;
+        Params.m_FadeCurve = m_CrossFadeCurve;
+    }
+
+    m_bHasWaited ? Engine.StartNode(GetTarget(), Params) : Engine.PlayNode(GetTarget(), Params);
 
     if (Params.m_Continuation)
     {

@@ -142,21 +142,22 @@ static AkCurveInterpolation MirrorCurve(AkCurveInterpolation Curve) noexcept
     return static_cast<AkCurveInterpolation>(kLastCurve - static_cast<uint8_t>(Curve));
 }
 
-void CAkTransition::Start(float To, uint32_t Milliseconds, AkCurveInterpolation Curve, uint32_t Tick) noexcept
+void CAkTransition::Start(float To, uint32_t Milliseconds, AkCurveInterpolation Curve, uint32_t Tick, uint32_t FadeTick) noexcept
 {
-    const bool IsMirrored = m_Domain != Domain::Unmirrored || IsRunning(Tick);
+    const bool IsMirrored = m_Domain != Domain::Unmirrored || IsRunning(FadeTick);
 
-    m_From = GetValue(Tick);
+    m_From = GetValue(FadeTick);
     m_To = To;
     m_Curve = IsMirrored && m_From >= m_To ? MirrorCurve(Curve) : Curve;
     m_StartTick = Tick;
+    m_HeldTick = FadeTick != Tick ? std::optional(FadeTick) : std::nullopt;
     m_TickCount = (Milliseconds + kAkMillisecondsPerTick - 1) / kAkMillisecondsPerTick;
 }
 
-void CAkTransition::StartOrHasten(float To, uint32_t Milliseconds, AkCurveInterpolation Curve, uint32_t Tick) noexcept
+void CAkTransition::StartOrHasten(float To, uint32_t Milliseconds, AkCurveInterpolation Curve, uint32_t Tick, uint32_t FadeTick) noexcept
 {
-    const uint32_t TicksLeft = To == m_To && IsRunning(Tick) ? m_StartTick + m_TickCount - Tick : 0;
-    Start(To, Milliseconds, Curve, Tick);
+    const uint32_t TicksLeft = To == m_To && IsRunning(FadeTick) ? m_StartTick + m_TickCount - Tick : 0;
+    Start(To, Milliseconds, Curve, Tick, FadeTick);
 
     if (TicksLeft != 0)
     {
@@ -171,7 +172,7 @@ float CAkTransition::GetValue(uint32_t Tick) const noexcept
         return m_To;
     }
 
-    if (GetElapsed(Tick) <= 0)
+    if (IsHeld(Tick) || GetElapsed(Tick) <= 0)
     {
         return m_From;
     }

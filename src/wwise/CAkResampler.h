@@ -24,6 +24,9 @@ public:
 
     /** @brief Plays again from its start, if it can. */
     virtual void Restart(void) {}
+
+    /** @brief How long it is with all its repetitions, in milliseconds; 0 when it has no end, or none that is known. */
+    virtual float GetDuration(void) { return 0.0f; }
 };
 
 /**

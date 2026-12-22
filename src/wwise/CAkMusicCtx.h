@@ -37,6 +37,9 @@ public:
 
     virtual uint32_t GetMusicTick(void) const = 0;
 
+    /** @brief How far the fades have been moved on: this tick while messages are handled, then the next one. */
+    virtual uint32_t GetFadeTick(void) const = 0;
+
     /** @brief Null when there is none. */
     virtual const CAkParameterNodeBase* FindMusicNode(uint32_t Id) const = 0;
 
@@ -134,6 +137,7 @@ private:
 
     void SetPaused(bool IsPaused);
     uint32_t GetTick(void) const { return m_Sequencer.m_Host.GetMusicTick(); }
+    uint32_t GetFadeTick(void) const { return m_Sequencer.m_Host.GetFadeTick(); }
 
     CAkTransition m_Fade{ 1.0f };      // +0x40
     CAkTransition m_PauseFade{ 1.0f }; // +0x48
