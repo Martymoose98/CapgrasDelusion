@@ -55,6 +55,13 @@ void ActorPlayable::SetSeed(const PlayerSeed& Seed)
     capgras::NotBuilt(0x1406C40A0, "feet that find the ground");
 }
 
+std::optional<LookTarget> ActorPlayable::GetLockedTarget(void) const noexcept
+{
+    const TargetFinder::Target* const pBest = m_Targets.IsLocked() ? m_Targets.GetBest() : nullptr;
+
+    return pBest != nullptr ? std::optional(LookTarget{ pBest->m_Actor, pBest->m_Ball }) : std::nullopt;
+}
+
 void ActorPlayable::SetParts(const PlayerParts* pOfClothes, const PlayerParts* pCommon) noexcept
 {
     m_pPartsOfClothes = pOfClothes;

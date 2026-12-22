@@ -351,6 +351,19 @@ place, walk or run somewhere, play a motion so and so often. Each tells a functi
 5. The walls (0x1403426F0): the point is pushed off them, and the eye comes to the near side of whatever is between the two. When the way is
    free again it goes back slowly.
 
+**Looking at somebody** (0x14064F630 and what it calls; `src/game/CameraLook.h`, `CSnowCameraLooks.cpp`). The camera behind the player can
+turn to five things by itself, a higher number goes before the lower ones: whoever has just struck the player (0), whom the player has locked
+on to (2), what a script names (4), and two more. How it does that is a row of `game_camera_param.bxon`, by name: 28 rows of 260 bytes. Only
+the lock-on is built, with the row `lock_on`:
+
+- The target need not be in the middle: near by, up to 2 m, it may stay 30 degrees to the side, from 7 m on a degree and a half. The camera
+  looks further down than straight at it, by 15 degrees near by and by nothing from 20 m on, between 30 up and 30 down. It comes up to 0.3 m
+  nearer.
+- It turns by 90 to 360 degrees a second, by how much is left, but slowly when the target is behind, and not at all when it is straight above
+  or below. An option of the game multiplies that by 0.1 to 2.
+- The stick turns the camera no more as long as that goes on, and scripts cannot put it behind the player.
+- It ends when the player lets go, and lets go itself when the camera is not one that can do this.
+
 `lerp_parameter` holds two ways of going to a target: `CDampNo` takes a share of what is left in each sixtieth of a second, `CAtanNoSec`
 goes along an arcus tangent in a given time and hands over to the first one near the end. The distance, the field of view and the point are
 stacks of such values, the lower ones for the scene and the scripts, the upper ones for what the player does.
@@ -367,7 +380,7 @@ same player on the same levels: 3,000 frames of standing, walking, turning by st
 walls to a fifth of one; with rows of a map in between, too, but for a pitch limit that follows another one, which retail heeds a frame
 later. 800 random groups of up to 20 actors round the player push each other as in the game's code, to the last bit, and the two ways between
 cameras agree in 60 random cases. So do 180 lists of up to 40 people that go their way at once, 2,487 in all, a quarter of them in
-somebody's way. Not built: locking on to an enemy and making room for a group of them, the rails, and the cameras that look
+somebody's way. The lock-on is read, but not compared yet. Not built: making room for a group of enemies, the rails, and the cameras that look
 at an enemy.
 
 ### 4.4 What differs, in one table

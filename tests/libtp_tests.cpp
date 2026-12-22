@@ -48,6 +48,7 @@
 #include "game/CStateSeekByPath.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
+#include "game/CameraLook.h"
 #include "game/CameraShakes.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
@@ -6658,6 +6659,68 @@ static void TestWalkersInWay(void)
     CHECK(Walker.IsSolid());
 }
 
+/** @brief Where the camera turns to when it keeps an eye on somebody, and when that is over. */
+static void TestCameraLook(void)
+{
+    static constexpr float kDegree = std::numbers::pi_v<float> / 180.0f;
+
+    class Target final : public CActor
+    {
+    public:
+        Target(float X, float Y, float Z)
+        {
+            m_WaistOffset = { 0.0f, 1.0f, 0.0f };
+            m_Matrix.SetColumn(tp::K_MATH::kTranslationColumn, { X, Y, Z });
+        }
+    };
+
+    CameraLookParam Param = {};
+    Param.m_BesideFar = 2.0f * kDegree;
+    Param.m_BesideNear = 30.0f * kDegree;
+    Param.m_BesideRange[0] = 2.0f;
+    Param.m_BesideRange[1] = 7.0f;
+    Param.m_Over[0] = Param.m_Over[1] = 15.0f;
+    Param.m_LowestPitch = -20.0f;
+    Param.m_HighestPitch = 40.0f;
+    Param.m_YawRate = { 0.05f, 0.1f, { 0.0f, 1.0f } };
+    Param.m_PitchRate = { 0.05f, 0.1f, { 0.0f, 1.0f } };
+    Param.m_YawSpeed[1] = 100.0f;
+    Param.m_PitchSpeed[1] = 50.0f;
+    Param.m_NearMore = 2.0f;
+    Param.m_NearBegin = 4.0f;
+    Param.m_NearEnd = 2.0f;
+    Param.m_EndsFrom = 20.0f;
+
+    // To the side, as high as the middle that is looked at: it turns all the way, less what the target may be off.
+    const Target Side(10.0f, 0.0f, 0.0f);
+    const CameraLook::View View = { { 0.0f, 1.0f, 0.0f }, { 15.0f * kDegree, 0.0f } };
+    CameraLook Look;
+    Look.Set(Param, { Side.GetHandle(), 0 });
+    CHECK(Look.Measure(View) && Look.MayBegin() && !Look.m_bIsBeside && Look.m_bIsLevel);
+    Look.Begin(false);
+    CHECK(Look.m_bIsOn && !Look.m_bIsLevel);
+    Look.SetRatesNow();
+    CHECK(Look.Measure(View) && IsWithin(Look.m_Goal.m_Yaw, 88.0f * kDegree) && IsWithin(Look.m_Goal.m_Pitch, 15.0f * kDegree));
+    CHECK(!Look.IsOver() && !Look.GetMoreDistance(6.0f) && Look.GetYawSpeed() == 100.0f && Look.GetPitchSpeed() == 50.0f);
+
+    // Inside of what it may be off nothing turns, unless the row says so.
+    const CameraLook::View Turned = { View.m_Place, { 15.0f * kDegree, 89.0f * kDegree } };
+    CHECK(Look.Measure(Turned) && Look.m_bIsBeside && Look.m_Goal.m_Yaw == Turned.m_Angles.m_Yaw);
+
+    // Near and below: the camera goes farther away, and looks no lower than it may.
+    const Target Below(0.0f, -30.0f, 3.0f);
+    Look.Clear();
+    CHECK(!Look.m_bIsOn && !Look.HasParam());
+    Look.Set(Param, { Below.GetHandle(), 0 });
+    CHECK(Look.Measure(View) && IsWithin(Look.m_Goal.m_Pitch, 40.0f * kDegree));
+    CHECK(Look.GetMoreDistance(6.0f) && IsWithin(*Look.GetMoreDistance(6.0f), 1.0f));
+
+    // It is over from 20 m on, and with somebody who is gone there is nothing to measure.
+    CHECK(Look.IsOver());
+    Look.Set(Param, {});
+    CHECK(!Look.Measure(View));
+}
+
 /** @brief What scripts make the player do: walk to a place, look round, play an action; then the hands count again. */
 static void TestScriptMode(void)
 {
@@ -7056,6 +7119,7 @@ int main(void)
     TestActorCrowd();
     TestActorMovement();
     TestWalkersInWay();
+    TestCameraLook();
     TestScriptMode();
     TestActionPushes();
     TestCameraShakes();
