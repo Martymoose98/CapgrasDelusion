@@ -213,6 +213,7 @@ public:
     {
         m_Level.SetDetail(Chosen.m_Detail);
         m_Level.SetLanguage(ChooseLanguage(Chosen, Saves));
+        LoadingScreen::GetInstance().SetLanguage(ChooseLanguage(Chosen, Saves));
 
         if (Chosen.m_Radio)
         {

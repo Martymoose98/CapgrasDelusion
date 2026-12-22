@@ -45,11 +45,24 @@ What happens in which order (0x140414AE0, 0x140709BE0, 0x140415710, 0x140710980,
 
 If there is no such script the game says so in a window and goes back to the title.
 
-## 3. How far the rebuilt one is
+## 3. The loading screen
+
+It has two pages (0x1400C5480, read), which take turns, but for two towns, where the second one always comes:
+
+- **Somebody who walks.** Yona, or later one of those who go with the player, and somebody else on the way to ending E. Three times in ten
+  the character stands. Else it walks or runs for 3 to 50 seconds, stumbles, and goes on (0x1400C5960). Beside it are the words for "now
+  loading" in the player's language, letter by letter, which move in one of three ways.
+- **A page of a diary** with one of 72 texts. Which of them may come is in the save file: 23 of the old game and 49 of the new one
+  (0x1400C4720).
+
+The ground is black, or white if the fade before it was white. The picture is `ui/tanda/load/loading`; the characters are in `ui/system`,
+whose documents lend their sprites to all others.
+
+## 4. How far the rebuilt one is
 
 Built: the two scripts run as they are, with the title, the difficulty, a new game, the maps one after the other, and the way back to the
 title. The menus for the name, the save files and the options are not built: a new game takes the usual name, and the other two lead back
-to the title. The loading screen is only black.
+to the title. The loading screen has its first page, always with Yona, without the bar below; the diary is missing.
 
 Checked by playing it with written-down keys (measured): from the title's menu over "New Game" and the difficulty into the first map of the
 story, whose script runs; from there back to the title, by setting the number as the game's menus would; and from the village into two of
