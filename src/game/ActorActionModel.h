@@ -47,6 +47,7 @@ public:
 
     /** @brief How far the motion takes the actor along. +0x16234, +0x16238 and +0x16248. */
     void SetRootWayRate(float Rate, bool AlongStick) noexcept;
+    float GetRootWayRate(void) const noexcept { return m_RootWayRate; }
     void SetRootTurnRate(float Rate) noexcept { m_RootTurnRate = Rate; }
 
     /** @brief 339: whether the motion has reached a frame or its end. 0x140667850 (read). */

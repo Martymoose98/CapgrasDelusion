@@ -45,6 +45,7 @@ void SceneSurroundings::SetLights(tp::rs::SceneLights& Lights, std::optional<flo
     Lights.m_CharacterLight = Settings.m_CharacterLight;
     Lights.m_pSky = Skies.GetSkyLight();
     Lights.m_pSecondSky = Skies.GetSecondSkyLight();
+    Lights.m_pSkySphere = Skies.GetSkySphere();
     Lights.m_pLocalSky = !LocalSkies.empty() ? &LocalSkies.front() : nullptr;
 
     // An automatic exposure ends where the picture's brightness less the compensation is, so without a measurement that is the best guess.

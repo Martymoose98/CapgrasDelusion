@@ -2,7 +2,7 @@
 
 In C++: `src/libtp/fwk/ResActionCommand.h` (the file), `src/libtp/fwk/ActionCommandExecutor.h` (how a list is carried out),
 `src/game/ActionCommands.h` (the commands).
-Status: every list and command of the player's two files is found; 27 of the 241 types do something here, the rest say so in the log.
+Status: every list and command of the player's two files is found; 26 of the 241 types do something here, the rest say so in the log.
 How sure each claim is: [README](../../README.md#how-to-read-the-notes).
 
 What a character does, from standing to a blow with a spear, is a named **list of commands**: play this motion, wait for its 24th frame,
@@ -14,7 +14,7 @@ make a sound, let the player jump again. The lists lie in `param/action/<name>`,
 ## 1. The file
 
 The payload is a count and a relative pointer to the lists, sorted by hash. A list is 24 bytes: hash and name, hash and name of a list for
-its end (no file of the player's uses it), a count, and a relative pointer to as many relative pointers to commands. A command is a type of
+its end (which none in these two files uses), a count, and a relative pointer to as many relative pointers to commands. A command is a type of
 32 bits and the fields of that type; texts in it are relative pointers.
 
 ## 2. Carrying out a list
@@ -52,9 +52,10 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 92 | walks, runs or dashes whatever the stick says (**ForceMoveType**) |
 | 164 | raises a flag. 34 and 35: from now on walking may cut the action short; 45 and 46: jumping is allowed, is not |
 
-Reached by walking and jumping, not built (names from RTTI): 59 MotionSpeedOnMagicCharge, 87 ForceInputDirection, 105 what may cut the
-action short beside walking, 108 FootStepReserve, 109 FootIKType, 118 SetBonePhysicsRate, 131 DamageHitStatus, 139 Effect, 142 and 147
-Sound, 149 CameraBlur, 192 CameraDistanceOffset, 194 CameraTargetYLerpRate, 195 CameraTargetPosOffset, 200 CameraAnglePitch.
+Reached by walking and jumping, not built (names from RTTI): 27, which puts the weapon away (ours), 59 MotionSpeedOnMagicCharge, 87
+ForceInputDirection, 105 what may cut the action short beside walking, 108 FootStepReserve, 109 FootIKType, 118 SetBonePhysicsRate, 131
+DamageHitStatus, 139 Effect, 142 and 147 Sound, 149 CameraBlur, 192 CameraDistanceOffset, 194 CameraTargetYLerpRate, 195
+CameraTargetPosOffset, 200 CameraAnglePitch.
 
 **The motions' names do not fit the character.** The lists say `NIER020_run_lp` for all of them. The game compares only what follows the
 first `_`, in small letters, and takes the character's own (0x140674ED0, 0x140676030, read): the first Nier's `NIER013_run_lp`.

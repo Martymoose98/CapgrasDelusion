@@ -13,18 +13,21 @@
 #include "libtp/gx/PartVisibility.h"
 #include "libtp/gx/PassBindings.h"
 #include "libtp/gx/ResMesh.h"
+#include "libtp/gx/SceneCulling.h"
 #include "libtp/math/BoundingBox.h"
 #include "libtp/math/KMath.h"
 
 namespace tp::gx
 {
 
+class AssetMeshV2;
+
 /** @brief What a pass gives every mesh it draws. Retail's scene pass pipeline (0x140906E20) carries the same. */
 struct MeshPassContext
 {
     uint32_t m_Pass = 0; // its number in GetMaterialPasses
     uint32_t m_FrameSlot = 0;
-    bool m_bIsShadowMap = false; // then the parts that cast a shadow are drawn, seen or not
+    uint32_t m_View = SceneView::kCamera; // whose parts and places are drawn
     const rhi::ConstantBufferView* m_pScene = nullptr;      // SystemCbScene
     const rhi::ConstantBufferView* m_pLightProbe = nullptr; // SystemCbLightProbe
     const rhi::ConstantBufferView* m_pShadow = nullptr;     // SystemCbShadowGenerate, for the shadow passes
@@ -40,12 +43,12 @@ struct MeshTraits
     bool m_bIsTransparent = false;
     bool m_bDistorts = false;
     bool m_bWritesDepth = false; // one part is enough to move the whole mesh to the lists of DepthOut
+    bool m_bCastsShadow = false;
 };
 
 /**
  * @brief A mesh in the scene with its materials, at one place or at many. Class names from RTTI: tp::gx::SceneMeshV2 for one place, a node of
- * the scene, and SceneInstancedMeshV2 for many; what they share is read in 0x1407D76D0 and 0x1407D7250. Ours is one class, and draws the
- * most detailed level of a mesh only: retail chooses by its size on the screen (0x1407D5200, read), which is not built yet.
+ * the scene, and SceneInstancedMeshV2 for many; what they share is read in 0x1407D76D0 and 0x1407D7250. Ours is one class.
  */
 class SceneMesh
 {
@@ -74,13 +77,40 @@ public:
     /** @brief Which of its parts are seen, by the names of their nodes. In 0x1406DC950 (read). */
     void SetPartVisibility(const std::function<PartVisibility(const char* PartName)>& Choose);
 
+    /** @brief Only the first Count of its places cast a shadow; at the start all do. In 0x14086AFE0 (read), one place at a time. */
+    void SetShadowPlaces(uint32_t Count) noexcept { m_ShadowPlaceCount = Count; }
+
+    /**
+     * @brief Leaves out, for everyone, the places that lie in one of the boxes. 0x1407D4D10 and 0x1408687A0 (read).
+     * @param Version another number whenever the boxes are others: what does not move is only looked at then.
+     */
+    void SetClipBoxes(std::span<const K_MATH::OrientedBox> Boxes, uint32_t Version) noexcept;
+
+    /**
+     * @brief Works out what of it a view sees, before it is drawn there: its places, its parts, and their level of detail. A mesh at one
+     * place has the level that the camera chose last in the shadow maps, too. 0x1407D5C30 and 0x1408698E0 (read).
+     */
+    void Cull(rhi::Device& Device, const CullView& View, uint32_t FrameSlot);
+
+    /** @brief What Cull has found for the view. */
+    bool IsSeen(uint32_t View) const noexcept;
+
+    /** @brief Whether some of it belongs into the shadow maps. */
+    bool CastsShadow(void) const noexcept;
+
     /** @brief The parts that take part in the pass. 0x140907690 for one place, 0x140906EA0 for many (read). */
     void Draw(rhi::CommandList& Commands, const MeshPassContext& Context) const;
 
-    /** @brief How many draws the last Initialize has prepared for a pass. Ours. */
+    /** @brief How many draws the last Initialize has prepared for a pass, at the first level of detail. Ours. */
     size_t GetPartCount(uint32_t Pass) const noexcept;
 
-    const tpGxMeshHead& GetHead(void) const noexcept { return *m_pMesh->GetMeshHead(); }
+    /** @brief Of the first level of detail. */
+    const tpGxMeshHead& GetHead(void) const noexcept { return *m_Levels.front().m_pMesh->GetMeshHead(); }
+
+    size_t GetLevelCount(void) const noexcept { return m_Levels.size(); }
+
+    /** @brief Adds the places and triangles of all of it at the finest level, and those that the camera sees. Ours, for tests. */
+    void CountPlaces(uint32_t& Places, uint32_t& Triangles, uint32_t& SeenPlaces, uint32_t& SeenTriangles) const noexcept;
 
     const MeshTraits& GetTraits(void) const noexcept { return m_Traits; }
     Kind GetKind(void) const noexcept { return m_Kind; }
@@ -116,6 +146,33 @@ private:
         uint32_t m_FirstIndex = 0;
         uint32_t m_IndexCount = 0;
         std::vector<const PassMaterial*> m_Passes; // by the pass's number; null where it has none
+        K_MATH::BoundingBox m_LocalBox;            // of its vertices
+        K_MATH::OrientedBox m_Box;                 // in the world, when the parts are looked at one by one
+        uint32_t m_HiddenViews = 0;                // a bit for each view that does not see it
+    };
+
+    /** @brief A level of detail: 144 bytes in retail (0x1407D7250, read). */
+    struct Level
+    {
+        const ResMesh* m_pMesh = nullptr;
+        std::vector<MaterialParameters> m_Materials;                    // by the mesh's slots
+        std::vector<rhi::RefPtr<rhi::VertexBufferView>> m_LightmapUvs; // by shape; none without a lightmap
+        std::vector<Part> m_Parts;
+    };
+
+    /** @brief One of many places. 112 bytes in retail (0x140868010, read). */
+    struct Place
+    {
+        K_MATH::OrientedBox m_Box;
+        bool m_bIsClipped = false;
+    };
+
+    /** @brief The places that a view sees at one level of detail: "inst_idx". */
+    struct PlaceList
+    {
+        std::array<rhi::RefPtr<rhi::Buffer>, kFramesInFlight> m_Buffers;
+        std::array<rhi::RefPtr<rhi::BufferView>, kFramesInFlight> m_Views; // SystemBuffInstanceIndex
+        uint32_t m_Count = 0;
     };
 
     /** @brief The matrices of the mesh's bones for one frame: "bonemtx_<name>". 0x1407D6D60 (read), which fills them with identities. */
@@ -133,24 +190,43 @@ private:
     bool CreatePlaces(rhi::Device& Device, const K_MATH::CMatrix& World);
     void SetBox(std::span<const K_MATH::CMatrix> Worlds) noexcept;
     bool CreateBones(rhi::Device& Device);
-    bool CreateLightmapUvs(rhi::Device& Device, const MeshLightmap& Lightmap);
+    bool CreateLightmapUvs(rhi::Device& Device, const MeshLightmap& Lightmap, Level& Target);
+
+    /** @brief The materials and the draws of a level of detail. 0x1407D7250 (read). */
+    void CreateLevel(rhi::Device& Device, const AssetMeshV2& Asset, uint32_t Index);
+
+    /** @brief The boxes of the parts, for a piece of a level without a skin. 0x1407D8B00 and 0x1407D9490 (read). */
+    void SetPartBoxes(const K_MATH::CMatrix& World) noexcept;
+    void CullPlaces(rhi::Device& Device, const CullView& View, uint32_t FrameSlot);
+    bool WritePlaces(rhi::Device& Device, PlaceList& List, std::span<const uint32_t> Places, uint32_t FrameSlot);
+    void DrawLevel(rhi::CommandList& Commands, const MeshPassContext& Context, const Level& Source, const PlaceList* Places) const;
+    const PlaceList& GetPlaces(uint32_t View, size_t Index) const noexcept { return m_PlaceLists[View * m_Levels.size() + Index]; }
 
     /** @brief A stream of a part's vertices, or null. The places in the lightmap are the only one that the mesh's file does not have. */
     static const rhi::VertexBufferView* FindStream(const Part& Owner, const VertexStream& Stream) noexcept;
 
     /** @brief What PassGBuffer sets for every mesh. 0x1408A40F0 (read). */
-    void SetIndirectLight(rhi::DescriptorSet& Set, const IndirectLight& Light) const;
+    void SetIndirectLight(rhi::DescriptorSet& Set, const IndirectLight& Light, bool HasLightmap) const;
     MaterialParameters CreateParameters(rhi::Device& Device, const IAssetMaterialV2& Material) const;
     std::unique_ptr<PassMaterial> CreatePass(rhi::Device& Device, const MaterialParameters& Source,
                                              const MaterialPipelineInitializerBase& Pass, const MeshVariation& Variation) const;
 
-    const ResMesh* m_pMesh = nullptr;
     Kind m_Kind = Kind::Fixed;
-    uint32_t m_InstanceCount = 1;
+    std::vector<Place> m_Places;     // of a mesh at many
+    uint32_t m_ShadowPlaceCount = 0; // of them those that cast a shadow
+    std::vector<PlaceList> m_PlaceLists; // of a mesh at many: by view, then by level of detail
+    std::vector<Level> m_Levels;         // +0xB8, the finest first
+    std::vector<float> m_LevelSizes;     // +0xF0: the size on the screen from which on each is used
+    float m_LeastSize = 0.0f;            // +0x174: nothing is drawn while it is smaller; 0: always drawn
+    uint32_t m_CurrentLevel = 0;         // +0x240, of a mesh at one place
+    uint32_t m_HiddenViews = 0;          // +0x68: a bit for each view that does not see it
+    bool m_bIsClipped = false;           // +0x6C
+    uint32_t m_ClipVersion = 0;
+    bool m_bHasPartBoxes = false;        // +0x268
+    K_MATH::OrientedBox m_Box;           // +0x20 of its place, of a mesh at one
     K_MATH::BoundingBox m_WorldBox;
     K_MATH::CVector m_Place;
     MeshTraits m_Traits;
-    std::vector<rhi::RefPtr<rhi::VertexBufferView>> m_LightmapUvs; // by shape; none without a lightmap
     Geo::GeoGuid m_LightmapId;
     std::array<float, 6> m_LightmapUvTransform = {};
     rhi::RefPtr<rhi::ConstantBufferView> m_MeshConstants;  // SystemCbMesh
@@ -159,12 +235,9 @@ private:
     std::array<rhi::RefPtr<rhi::ConstantBufferView>, kWorldCount> m_WorldViews;
     uint32_t m_CurrentWorld = 0;
     rhi::RefPtr<rhi::BufferView> m_InstanceTransforms;     // SystemBuffInstanceTrans
-    rhi::RefPtr<rhi::BufferView> m_InstanceIndices;        // SystemBuffInstanceIndex
     std::vector<BoneBuffer> m_Bones;                       // +0x188; none for a mesh without a skin, one if it does not move
     uint32_t m_CurrentBones = 0;                           // +0x190
-    std::vector<MaterialParameters> m_Materials;           // by the mesh's slots
     std::vector<std::unique_ptr<PassMaterial>> m_PassMaterials;
-    std::vector<Part> m_Parts;
 };
 
 } // namespace tp::gx

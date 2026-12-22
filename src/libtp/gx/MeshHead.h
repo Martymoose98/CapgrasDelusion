@@ -36,6 +36,7 @@ struct tpGxMeshHead
 {
     static constexpr uint32_t kTypeId = 0xB9470F88;
     static constexpr uint32_t kHasDataBit = 0x80000000;
+    static constexpr uint32_t kIsPieceOfLevelBit = 0x10000; // of m_Flags; its parts are left out one by one (0x1407D6D60, read)
     static constexpr size_t kFloatsPerVector = 3;
     static constexpr int32_t kNoParent = -1;
 

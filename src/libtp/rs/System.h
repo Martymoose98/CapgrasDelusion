@@ -26,6 +26,7 @@
 #include "libtp/rs/PassSsaoCompute.h"
 #include "libtp/rs/PassSsrComposite.h"
 #include "libtp/rs/PassSsrCompute.h"
+#include "libtp/rs/PassTextureSky.h"
 #include "libtp/rs/SceneLights.h"
 #include "libtp/rs/SystemBuffers.h"
 
@@ -43,7 +44,7 @@ struct SceneCamera
 
 /**
  * @brief The renderer of the scene. Class name from RTTI (tp::rs::System, a singleton with 39 passes; docs/renderer.md). Built so far: the
- * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute, PassShadow, PassShadowBlur,
+ * scene's constants, PassClear, PassPreZ, PassTextureSky, PassGBuffer, PassLinearDepthCompute, PassShadow, PassShadowBlur,
  * PassGroupLighting and PassLighting: the lamps, the sun and the light of the sky; PassPseudoLightAccumBuffer; PassSsaoCompute,
  * PassSsrCompute and the passes that lay their results over the light; PassFog; PassDistortion, PassDistortionTransparent and
  * PassTransparent; then PassPostProcess and PassOETF.
@@ -53,13 +54,14 @@ class System
 public:
     /** @brief The G-buffer's targets by what the shaders write into them (texGBuffer0 to 4, read in the shaders). */
     static constexpr uint32_t kGBufferCount = 5;
+    static constexpr uint32_t kGBufferLight = 2; // the light that surfaces give off, and the sky
 
     /** @brief Brings the renderer's own shaders, too: System waits for them in Record. */
     bool Initialize(rhi::Device& Device);
     void Finalize(void);
 
     /** @brief The passes that are built, in retail's order. False when the targets cannot be made or the shaders are not there yet. */
-    bool Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneLights& Lights,
+    bool Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> Meshes, const SceneLights& Lights,
                 const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t Width, uint32_t Height);
 
     /** @brief A target of the last Record, for a shader to read; null before it. */
@@ -82,11 +84,34 @@ public:
      */
     std::optional<float> GetMeasuredEv(void) const noexcept;
 
+    /** @brief The sky without the scene, for what lets it through or takes its colour (texSky): target 17. Empty before the first Record. */
+    const rhi::RefPtr<rhi::TextureView>& GetSky(void) const noexcept { return m_TextureSky.GetCopy(); }
+
     /** @brief The finished picture of the last Record, still linear: the place for the UI. */
     const gx::PictureTarget& GetPicture(void) const noexcept { return m_PostProcess.GetResult(); }
 
     /** @brief Brings the picture to the window, with black bars where it does not fit: the last pass. After a Record that worked. */
     void RecordOutput(rhi::CommandList& Commands, const rhi::DrawLump& Window, uint32_t WindowWidth, uint32_t WindowHeight);
+
+    /** @brief How detailed the player wants the scene. Ours: retail's is in GxCentral. */
+    void SetLodOption(const gx::LodOption& Option) noexcept { m_Lod = Option; }
+
+    /** @brief How much of the scene the last Record has drawn. Ours. */
+    struct SceneCounts
+    {
+        uint32_t m_Meshes = 0;
+        uint32_t m_SeenMeshes = 0;
+        uint32_t m_Places = 0; // one for a mesh that is drawn once
+        uint32_t m_SeenPlaces = 0;
+        uint32_t m_Triangles = 0; // of everything at its finest level of detail
+        uint32_t m_SeenTriangles = 0;
+        uint32_t m_Casters = 0; // meshes that throw a shadow
+    };
+
+    const SceneCounts& GetCounts(void) const noexcept { return m_Counts; }
+
+    /** @brief Nothing that lies in one of these is drawn, until the next call. Retail's are a node of the scene, tp::gx::SceneClipBox. */
+    void SetClipBoxes(std::vector<K_MATH::OrientedBox> Boxes);
 
 private:
     static constexpr uint32_t kFramesInFlight = gx::SceneMesh::kFramesInFlight;
@@ -123,6 +148,7 @@ private:
     bool m_bHasPasses = false;
     PassLinearDepthCompute m_LinearDepth;
     PassLinearDepthCompute m_LinearDepthAndHalf;
+    PassTextureSky m_TextureSky;
     PassShadow m_Shadow;
     PassShadowBlur m_ShadowBlur;
     PassGroupLighting m_GroupLighting;
@@ -137,6 +163,10 @@ private:
     gx::PfxSystem m_Effects; // slot 7
     PassPostProcess m_PostProcess;
     PassOETF m_Oetf;
+    gx::LodOption m_Lod;
+    SceneCounts m_Counts;
+    std::vector<K_MATH::OrientedBox> m_ClipBoxes;
+    uint32_t m_ClipVersion = 0; // another number for other boxes
     uint32_t m_Width = 0;
     uint32_t m_Height = 0;
     uint64_t m_Frame = 0;
