@@ -104,6 +104,20 @@ void CActorVehicle::DoForScript(const snow::ScriptAction& Action)
     }
 }
 
+void CActorVehicle::OnTouch(CActor& Other)
+{
+    static constexpr TouchDetails kStops = { true };
+
+    StateMessages::GetInstance().Send(StateMessage::kTouched, Other, *this, &kStops);
+}
+
+void CActorVehicle::OnBlocked(CActor& Other)
+{
+    static constexpr TouchDetails kGoesOn = { false };
+
+    StateMessages::GetInstance().Send(StateMessage::kTouched, Other, *this, &kGoesOn);
+}
+
 bool CActorVehicle::ExecuteFourth(float Seconds)
 {
     m_Steering.Execute(Seconds);

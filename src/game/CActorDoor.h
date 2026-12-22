@@ -35,6 +35,9 @@ public:
     bool IsOpen(void) const noexcept { return m_bIsOpen; }
     bool IsLocked(void) const noexcept { return m_bIsLocked; }
 
+    /** @brief 47: 0x14005E910 (read). Its leaves are part of the level. */
+    bool KeepsOthersOut(void) const noexcept override { return false; }
+
     /** @brief 0x14010D250 (read). */
     int32_t HandleMessage(const ActorMessage& Message) override;
 

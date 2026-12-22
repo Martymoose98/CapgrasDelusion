@@ -627,6 +627,8 @@ add_library(game STATIC
     src/game/ActorEffects.h
     src/game/ActorMan.cpp
     src/game/ActorMan.h
+    src/game/ActorMovement.cpp
+    src/game/ActorMovement.h
     src/game/ActorMotion.cpp
     src/game/ActorMotion.h
     src/game/ActorPhysics.cpp

@@ -303,6 +303,30 @@ void LevelViewTask::LogDeeds(void) noexcept
     }
 }
 
+/** @brief Whoever is next to the player and in the way: whether one makes room for the other shows in two of these lines. */
+static void LogNearestActor(const tp::K_MATH::CVector& Place)
+{
+    const CActor* pNearest = nullptr;
+    float Nearest = 0.0f;
+
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        const float Distance = tp::K_MATH::GetLength(Actor->GetPosition() - Place);
+
+        if (Actor->IsSolid() && Actor->IsActive() && (pNearest == nullptr || Distance < Nearest))
+        {
+            pNearest = Actor.get();
+            Nearest = Distance;
+        }
+    }
+
+    if (pNearest != nullptr)
+    {
+        const tp::K_MATH::CVector Where = pNearest->GetPosition();
+        capgras::Log("the nearest one is at (%.3f %.3f %.3f), %.3f m away", Where.m_X, Where.m_Y, Where.m_Z, Nearest);
+    }
+}
+
 PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
 {
     const std::vector<HandStep>& Hands = m_ModelChoice.m_Hands;
@@ -332,6 +356,7 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
         const tp::K_MATH::CVector Place = Player.GetPosition();
         capgras::Log("%.2f s: the player is at (%.2f %.2f %.2f), in mode %d", m_PlayedSeconds, Place.m_X, Place.m_Y, Place.m_Z,
                      static_cast<int32_t>(Player.GetController().m_Mode));
+        LogNearestActor(Place);
     }
     else if (m_Hand > 0)
     {

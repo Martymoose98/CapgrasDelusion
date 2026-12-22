@@ -76,6 +76,28 @@ public:
     /** @brief Whether a script leads from now on. 0x1406E8840 and 0x1407073E0 (read). */
     void SetScriptMode(bool IsOn);
 
+    /**
+     * @brief 43 and 47, and 40 to 42, which set them: 0x14019F980 and 0x14019F870, 0x14019FF20 to 0x14019FF60 (read). Not built: some
+     * enemies are not there for the others while they appear out of nothing (+0x143C0).
+     */
+    bool IsSolid(void) const noexcept override { return m_bIsSolid; }
+    bool KeepsOthersOut(void) const noexcept override { return m_bKeepsOthersOut; }
+    void SetSolid(bool Value) noexcept { m_bIsSolid = Value; }
+    void SetKeepsOthersOut(bool Value) noexcept { m_bKeepsOthersOut = Value; }
+
+    void SetInWay(bool Value) noexcept override
+    {
+        SetSolid(Value);
+        SetKeepsOthersOut(Value);
+    }
+
+    /** @brief 75: 0x14019F930 (read). */
+    bool IsInAir(void) const noexcept override { return m_FloorDistance != 0.0f; }
+
+    /** @brief 167 and 168: its states hear of it. 0x140199300 and 0x14019B050 (read). */
+    void OnTouch(CActor& Other) override;
+    void OnBlocked(CActor& Other) override;
+
     bool HasMotion(MotionNumber Number);
 
     /** @brief 379 and 383: a motion by its number, or by its place among those of the model. 0x140194F90 (read). */
@@ -98,6 +120,8 @@ protected:
 
 private:
     std::array<std::optional<int32_t>, static_cast<size_t>(MotionNumber::Count)> m_MotionsByNumber; // looked for once
+    bool m_bIsSolid = true;                 // +0x150C4
+    bool m_bKeepsOthersOut = true;          // +0x150C5
     CParamSetForVehicle m_Numbers;          // +0x150E8
     CRunner m_Runner;                       // +0x15400
     CStateMachine<CActorVehicle> m_Steering; // +0x15898

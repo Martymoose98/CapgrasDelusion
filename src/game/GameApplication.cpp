@@ -253,6 +253,7 @@ void GameApplication::OnFinalize(void)
     ScriptSounds::GetInstance().Finalize();
     CScriptMan::GetInstance().Finalize();
     ActorMan::GetInstance().DeleteAll();
+    ActorMan::GetInstance().GetMovement().Finalize();
     CScriptMan::GetInstance().Unload();
     BgManager::GetInstance().Finalize();
     AppSceneEnvironmentManager::GetInstance().Finalize();
