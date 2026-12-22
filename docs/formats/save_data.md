@@ -43,9 +43,9 @@ In memory at 0x1411fdf80. 0x1403b3030 makes a new one, 0x1403b3840 fills in the 
 | 0x8E | u8 | 1 | 1: A decides and B cancels; 0: the other way round |
 | 0xF9 | u8 | 0 | dynamic resolution: the scene may be drawn at 0.75 to 1 of its size when the GPU does not keep up (0x1403b3e30) |
 | 0x10C | i32 × 4 | 10 | volumes of music, effects, the system and voices, 0 to 10 (0x1403b3e30) |
-| 0x121 | u8 | 0 | the title plays an ending's music |
-| 0x134 | u8[15] | | the pad's buttons for the game's actions |
-| 0x143 | u8[11] | | the keys for them, by the engine's key numbers; the first four are forward, back, left, right |
+| 0x121 | u8 | 0 | the player wants the music of NieR:Automata: scripts ask for it, and the title plays an ending's music |
+| 0x134 | u8[15] | | the keys for the game's actions, by the engine's key numbers; the first two are jump and use (0x1403d1e10) |
+| 0x143 | u8[11] | | the keys that stand for the sticks; the first four are forward, back, left, right |
 | 0x153 | | | starts an area of 32768 bytes; the sizes of the parts of the file stand in it from 0x155 on |
 | 0x8154 | u32 | | the sum of all bytes before it (0x1403b2d40) |
 
@@ -55,9 +55,35 @@ In memory at 0x1411fdf80. 0x1403b3030 makes a new one, 0x1403b3840 fills in the 
   new game can be started. 6 is a copy the game makes for itself: 0x1403bf700 fills it and strikes the first six from the list. That this
   is ending D, and what brings the others back, is inferred from the texts of the windows.
 - The first word is the version, 200 or 132. The word at 37456 is the sum of the first 3104 bytes only (0x1403bbc50, 0x1403bd7b0): damage
-  behind them goes unnoticed. What is in the rest was not read.
+  behind them goes unnoticed.
+
+A save file is the memory in which the game works, written as it is: the block at 0x144374a20. The scripts' commands say what much of it
+means (read); `src/game/GameSaveData.h` has all of it, with what a new game puts there (0x1403bc6f0, measured).
+
+| Offset | Type | New | |
+|---|---|---|---|
+| 0x004 | char[32] | | the script of the map |
+| 0x024 | i32 | 1 | the point where the player comes in |
+| 0x028 | i32 | 0 | who the player is |
+| 0x02C | char[32] | NIER | the player's name |
+| 0x088 | i32 | 0 | the weapon in hand |
+| 0x0A0 | i32 × 4 | 0, 3, 1, 2 | the magic on the four buttons |
+| 0x0B0 | u8[12] | 0 | which magic is learned, by number |
+| 0x0BC | i32 | 0 | money |
+| 0x0C0 | u8[768] | 0 | how many of each item |
+| 0x3C0 | u64 × 12 | 0 | which items were seen |
+| 0x4A0 | f64 | 0 | seconds played |
+| 0x4AC | i8[64] | -1, two 0 | the level of each weapon, -1 for one that is not there |
+| 0x500 | u64 × 32 | 0 | flags of the story |
+| 0x600 | u8[256] | 0 | counters of the story |
+| 0x710 | f32 × 2 | 0 | the mark on the map |
+| 0x810 | u32 | 1 | what may be shown while a map loads; more of it at 0x1248 |
+| 0xB00 | u8 | 0 | the player has the book that speaks |
+| 0xC30 | u64 × 32 | 0 | flags of the new version |
+| 0xD30 | u8[256] | 0 | its counters |
+| 0xE30 | i32 | 0 | 1 on the way to ending E, with items at 0xE44 and magic at 0x1144 and 0x1154 of its own |
 
 ## Open
 
-- Everything in a save file but the version and the checksum.
+- In a save file: quests, words, fishing, the garden, and what `GameSaveData.h` calls unread.
 - The files of earlier versions.

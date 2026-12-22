@@ -92,6 +92,53 @@ static const T* FindFirst(const tp::res::ResourcePack& Pack) noexcept
     return nullptr;
 }
 
+void AppSceneEnvironmentManager::Picture::Load(const char* PackName)
+{
+    m_Wanted = tp::fwk::ResourceManager::GetInstance().Load(PackName);
+}
+
+void AppSceneEnvironmentManager::Picture::Update(bool IsCube)
+{
+    if (!m_Wanted || !m_Wanted->IsReady())
+    {
+        return;
+    }
+
+    const auto* Texture = FindFirst<tp::gx::ResTexture>(*m_Wanted);
+    const tp::gx::tpGxTexHead* Head = Texture != nullptr ? Texture->GetTexHead() : nullptr;
+
+    if (Head != nullptr && (Head->m_Dimension == tp::gx::TexDimension::Cube) == IsCube)
+    {
+        m_View = Texture->GetTextureView();
+        m_Current = m_Wanted;
+    }
+    else
+    {
+        capgras::Log("%s does not have the picture that is wanted", m_Wanted->GetName().GetText());
+    }
+
+    m_Wanted.Reset();
+}
+
+void AppSceneEnvironmentManager::SetGradationMap(const char* PackName)
+{
+    if (PackName == nullptr)
+    {
+        m_GradationMap = {};
+        return;
+    }
+
+    m_GradationMap.Load(PackName);
+}
+
+void AppSceneEnvironmentManager::SetCubemapFog(const char* PackName)
+{
+    if (PackName != nullptr)
+    {
+        m_CubemapFog.Load(PackName);
+    }
+}
+
 /** @brief The parts of CreateNodes, 0x140072E40, and 0x140073A80 (read) that have to do with the dome. */
 void AppSceneEnvironmentManager::UpdateSkySphere(const SkySettings& Settings)
 {
@@ -129,6 +176,8 @@ void AppSceneEnvironmentManager::Update(const StageSettings& Settings)
 {
     m_Sky.Update(Settings.m_SkyLight);
     m_SecondSky.Update(Settings.m_SecondSkyLight);
+    m_GradationMap.Update(false);
+    m_CubemapFog.Update(true);
     UpdateSkySphere(Settings.m_Sky);
 }
 
@@ -136,6 +185,6 @@ bool AppSceneEnvironmentManager::IsLoading(void) const
 {
     const auto IsSkyLoading = [](const Sky& Which) { return Which.m_Wanted && Which.m_Wanted->IsLoading(); };
 
-    return IsSkyLoading(m_Sky) || IsSkyLoading(m_SecondSky) || (m_Dome && m_Dome->IsLoading()) ||
-           (m_WantedTexture && m_WantedTexture->IsLoading());
+    return IsSkyLoading(m_Sky) || IsSkyLoading(m_SecondSky) || m_GradationMap.IsLoading() || m_CubemapFog.IsLoading() ||
+           (m_Dome && m_Dome->IsLoading()) || (m_WantedTexture && m_WantedTexture->IsLoading());
 }

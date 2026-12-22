@@ -12,6 +12,9 @@
 #include "enlighten/GeoInputStream.h"
 #include "enlighten/InputLight.h"
 #include "enlighten/MaterialBuffers.h"
+#include "enlighten/ProbeBounce.h"
+#include "enlighten/ProbeSolver.h"
+#include "enlighten/RadProbeSetCore.h"
 #include "enlighten/SystemDataBlock.h"
 #include "enlighten/Vec128.h"
 
@@ -32,10 +35,18 @@ struct SolvedLightmap
     uint32_t m_Version = 0;                 // one more with every solve that changed a pixel
 };
 
+/** @brief A set of probes and their light: that of the probes, and behind it that of the virtual ones. */
+struct SolvedProbes
+{
+    const RadProbeSetCore& m_ProbeSet;
+    std::span<const ProbeLight> m_Light;
+    uint32_t m_Version; // one more with every solve that changed a probe
+};
+
 /**
  * @brief Works on the light of all systems, a pass at a time: the sky, the shadows of the suns, the light on every system, then the
- * lightmaps, each of which gives its light back for the next pass. After retail's MultithreadCpuWorker (RTTI); its other half, the probes,
- * is not in here yet, and the queue of commands in front of it is not needed: the caller changes things between two updates.
+ * lightmaps, each of which gives its light back for the next pass, and the probes. After retail's MultithreadCpuWorker (RTTI); the queue of
+ * commands in front of it is not needed: the caller changes things between two updates.
  */
 class CpuWorker
 {
@@ -57,7 +68,11 @@ public:
     /** @brief The colours of a system's surfaces; without them it throws no light back. False when there is no such system. */
     bool SetAlbedo(const Geo::GeoGuid& SystemId, const TextureParams& Albedo);
 
-    void RemoveAllSystems(void) noexcept;
+    /** @brief Takes a set of probes of a level, a .ps_sse. Part of 0x14071B5B0 and 0x140778300 (read). @return null, or what is wrong. */
+    const char* AddProbeSet(Geo::IGeoInputStream& File);
+
+    /** @brief Lets go of all systems and probe sets. */
+    void RemoveAll(void) noexcept;
     size_t GetSystemCount(void) const noexcept { return m_Systems.size(); }
 
     /** @brief All lights from now on. Those of a kind are added up in the order given. */
@@ -69,8 +84,8 @@ public:
 
     /**
      * @brief Goes on with the pass, until it is back where it began or the time is over; then the next call takes it up. 0x14078E5E0 with
-     * 0x14077E9D0, 0x14077F770 and 0x14077F3B0 (read).
-     * @return whether nothing is left to do for the lights that there are: every lightmap has settled.
+     * 0x14077E9D0, 0x14077F770, 0x14077F3B0 and 0x14077E050 (read).
+     * @return whether nothing is left to do for the lights that there are: every lightmap and every probe has settled.
      */
     bool Update(Clock::duration AtMost);
 
@@ -78,8 +93,12 @@ public:
     size_t GetLightmapCount(void) const noexcept { return m_Lightmaps.size(); }
     const SolvedLightmap& GetLightmap(size_t Index) const noexcept { return *m_Lightmaps[Index]; }
 
+    size_t GetProbeSetCount(void) const noexcept { return m_ProbeSets.size(); }
+    SolvedProbes GetProbes(size_t Index) const noexcept;
+
 private:
     struct CpuSystem;
+    struct CpuProbeSet;
 
     enum class Phase : uint32_t
     {
@@ -92,13 +111,24 @@ private:
     void RunPhase(Clock::time_point End);
     void UpdateVisibility(CpuSystem& System) const;
     void UpdateInputLighting(CpuSystem& System);
+    void UpdateProbeBounce(CpuSystem& System);
+    void ListProbeSets(void);
     void SolveLightmap(CpuSystem& System);
+    void SolveProbes(CpuProbeSet& Set);
     void FindInputs(void);
-    bool HaveInputsSettled(const CpuSystem& System) const noexcept;
+    std::vector<const InputLightingBuffer*> FindInputs(std::span<const Geo::GeoGuid> Systems) const;
+    bool HaveSettled(std::span<const InputLightingBuffer* const> Inputs) const noexcept;
+    const DirectionPalette& GetPalette(const RadProbeSetMetaData& ProbeSet);
     const InputLightingBuffer* GetEnvironment(void) const noexcept;
 
     std::vector<std::unique_ptr<CpuSystem>> m_Systems;
     std::vector<const SolvedLightmap*> m_Lightmaps;
+    std::vector<std::unique_ptr<CpuProbeSet>> m_ProbeSets;
+    std::vector<std::unique_ptr<const DirectionPalette>> m_Palettes; // for each kind of axes among the probe sets
+    std::vector<InterpolationInputSet> m_InterpolationSets;          // the probe sets, for the systems without a lightmap
+    uint32_t m_ProbeListVersion = 0;                                 // one more with every new list
+    uint32_t m_ProbeLightVersion = 0;                                // one more whenever a probe has new light
+    bool m_bHasNewProbeSets = false;
 
     std::vector<InputLight> m_Lights;
     std::vector<const InputLightBase*> m_LightPointers;

@@ -1,13 +1,16 @@
 #include "game/TextTags.h"
 
 #include "capgras/Log.h"
+#include "game/GameProgress.h"
 #include "game/TextTable.h"
 
 std::string ExpandTextTags(std::string_view Text)
 {
-    // Retail's too as long as the player has not given a name; the save's name comes with the saves.
-    static constexpr std::string_view kPlayerName = "NIER";
     static constexpr std::string_view kNameTag = "NIER";
+
+    // Ours for a game that nobody has begun: there is no name yet. Retail has a switch that puts the same one in place of any.
+    const std::string_view GivenName = GameProgress::GetInstance().GetData().m_PlayerName;
+    const std::string_view PlayerName = !GivenName.empty() ? GivenName : kNameTag;
     std::string Shown;
 
     while (!Text.empty())
@@ -33,7 +36,7 @@ std::string ExpandTextTags(std::string_view Text)
 
         if (Tag == kNameTag)
         {
-            Shown += kPlayerName;
+            Shown += PlayerName;
         }
         else if (Tag.find("FONT") != std::string_view::npos)
         {

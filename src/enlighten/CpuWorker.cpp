@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 #include "capgras/Log.h"
 #include "enlighten/BounceResampling.h"
@@ -20,7 +21,7 @@ static constexpr float kOutputScale = 1.0f;
 static constexpr float kBounceScale = 0.9f; // 0x14130B9D8
 static constexpr float kCoherenceThreshold = 0.01f;
 static constexpr float kSolveAll = -1.0f;
-static constexpr float kLeastLight = 1.0e-4f; // in 0x14077F3B0
+static constexpr float kLeastLight = 1.0e-4f; // in 0x14077F3B0 and 0x140735430
 static constexpr bool kWithRebalancing = true;
 
 // ---- a system ------------------------------------------------------------------------------------------------------
@@ -44,6 +45,11 @@ struct CpuWorker::CpuSystem
     std::unique_ptr<PrecomputedVisibilityWorkspace> m_pVisibility;
     std::vector<SunShadow> m_Shadows; // one for each light, empty for those that are no suns
     bool m_bHasToSum = true;          // something that goes into the sum is new
+
+    // Without a lightmap: the light that comes back from its surroundings is that of the probes.
+    ProbeBounceWorkspace m_ProbeBounce;
+    uint32_t m_ProbeListVersion = 0; // of the list that m_ProbeBounce was made for
+    uint32_t m_ProbeLightVersion = 0;
 
     // With a lightmap.
     const RadSystemCore* m_pCore = nullptr;
@@ -101,6 +107,22 @@ void CpuWorker::CpuSystem::CreateBuffers(void)
     m_History.resize(SolverHistory::GetCount(*Radiosity));
 }
 
+/** @brief A set of probes at work. Retail's BaseProbeSet (RTTI). */
+struct CpuWorker::CpuProbeSet
+{
+    ProbeSetFile m_File;
+    std::vector<ProbeLight> m_Light;
+    std::vector<float> m_History;
+    std::vector<const InputLightingBuffer*> m_Inputs; // for each system that the probes see
+    bool m_bIsNew = true;                             // never solved
+    uint32_t m_Version = 0;
+
+    const EntireProbeSetHeader* GetHeader(void) const noexcept
+    {
+        return m_File.GetCore().m_EntireProbeSetPrecomp.Get<EntireProbeSetHeader>();
+    }
+};
+
 // ---- what there is to light ----------------------------------------------------------------------------------------
 
 CpuWorker::CpuWorker(void) = default;
@@ -152,30 +174,90 @@ bool CpuWorker::SetAlbedo(const Geo::GeoGuid& SystemId, const TextureParams& Alb
     return InitialiseAlbedoBufferFromTexture(*System.m_Data.GetMaterialData(), Albedo, *System.GetAlbedo());
 }
 
-void CpuWorker::RemoveAllSystems(void) noexcept
+const char* CpuWorker::AddProbeSet(Geo::IGeoInputStream& File)
 {
+    auto Set = std::make_unique<CpuProbeSet>();
+    const char* Fault = Set->m_File.Load(File, kProbeSetPartsOfTheGame);
+    Fault = Fault != nullptr ? Fault : Set->m_File.FindFault();
+
+    if (Fault != nullptr)
+    {
+        return Fault;
+    }
+
+    const RadProbeSetCore& Core = Set->m_File.GetCore();
+    const auto HasSameId = [&Core](const auto& Other)
+    { return Other->m_File.GetCore().m_MetaData.m_ProbeSetId == Core.m_MetaData.m_ProbeSetId; };
+
+    if (std::ranges::any_of(m_ProbeSets, HasSameId))
+    {
+        return "the probe set is there already";
+    }
+
+    Set->m_Light.resize(static_cast<size_t>(Core.m_MetaData.m_NumProbesOutput));
+
+    if (Set->GetHeader() != nullptr)
+    {
+        Set->m_History.resize(GetProbeHistoryCount(Core));
+        Set->m_Inputs = FindInputs(Set->GetHeader()->GetSystems());
+    }
+
+    m_ProbeSets.push_back(std::move(Set));
+    m_bHasNewProbeSets = true;
+
+    return nullptr;
+}
+
+SolvedProbes CpuWorker::GetProbes(size_t Index) const noexcept
+{
+    const CpuProbeSet& Set = *m_ProbeSets[Index];
+
+    return { Set.m_File.GetCore(), Set.m_Light, Set.m_Version };
+}
+
+void CpuWorker::RemoveAll(void) noexcept
+{
+    m_InterpolationSets.clear();
+    m_ProbeSets.clear();
     m_Systems.clear();
     m_Lightmaps.clear();
     m_Phase = Phase::Environment;
     m_NextTask = 0;
 }
 
-/** @brief The light of the systems that each lightmap names. A new system may be one that another was waiting for. 0x14078F650 (read). */
+/** @brief The light of systems, null for one that is not there. */
+std::vector<const InputLightingBuffer*> CpuWorker::FindInputs(std::span<const Geo::GeoGuid> Systems) const
+{
+    std::vector<const InputLightingBuffer*> Inputs;
+
+    for (const Geo::GeoGuid& Id : Systems)
+    {
+        const auto Found = std::ranges::find_if(m_Systems, [&Id](const auto& Other) { return Other->m_Data.GetId() == Id; });
+        Inputs.push_back(Found != m_Systems.end() ? (*Found)->GetInput() : nullptr);
+    }
+
+    return Inputs;
+}
+
+/**
+ * @brief For all lightmaps and probe sets: a new system may be one that they were waiting for. 0x14078F650, 0x14078E440 and 0x14072DFA0
+ * (read).
+ */
 void CpuWorker::FindInputs(void)
 {
     for (const auto& System : m_Systems)
     {
-        if (System->m_pCore == nullptr)
+        if (System->m_pCore != nullptr)
         {
-            continue;
+            System->m_Inputs = FindInputs(System->m_pCore->m_RadiosityPrecomp.Get<RadiosityHeader>()->GetSystems());
         }
+    }
 
-        System->m_Inputs.clear();
-
-        for (const Geo::GeoGuid& Id : System->m_pCore->m_RadiosityPrecomp.Get<RadiosityHeader>()->GetSystems())
+    for (const auto& Set : m_ProbeSets)
+    {
+        if (Set->GetHeader() != nullptr)
         {
-            const auto Found = std::ranges::find_if(m_Systems, [&Id](const auto& Other) { return Other->m_Data.GetId() == Id; });
-            System->m_Inputs.push_back(Found != m_Systems.end() ? (*Found)->GetInput() : nullptr);
+            Set->m_Inputs = FindInputs(Set->GetHeader()->GetSystems());
         }
     }
 }
@@ -224,12 +306,12 @@ bool CpuWorker::Update(Clock::duration AtMost)
 
 void CpuWorker::RunPhase(Clock::time_point End)
 {
-    // The tasks of a phase, one for each system. Retail shares them out to a group of threads; the game's group is one thread.
-    const auto RunTasks = [this, End](auto Task, Phase Next)
+    // Retail shares the tasks of a phase out to a group of threads; the game's group is one thread.
+    const auto RunTasks = [this, End](size_t Count, auto Task, Phase Next)
     {
-        while (m_NextTask < m_Systems.size())
+        while (m_NextTask < Count)
         {
-            (this->*Task)(*m_Systems[m_NextTask++]);
+            Task(m_NextTask++);
 
             if (Clock::now() >= End)
             {
@@ -237,7 +319,7 @@ void CpuWorker::RunPhase(Clock::time_point End)
             }
         }
 
-        if (m_NextTask >= m_Systems.size())
+        if (m_NextTask >= Count)
         {
             m_NextTask = 0;
             m_Phase = Next;
@@ -248,6 +330,7 @@ void CpuWorker::RunPhase(Clock::time_point End)
     {
     case Phase::Environment:
         m_bHasSolved = false;
+        ListProbeSets();
 
         // Also when it is the same as before: that is how a sky that was new becomes one that has not changed.
         if (!m_Environment.m_Buffer.empty())
@@ -269,11 +352,23 @@ void CpuWorker::RunPhase(Clock::time_point End)
         break;
 
     case Phase::InputLighting:
-        RunTasks(&CpuWorker::UpdateInputLighting, Phase::SolveTasks);
+        RunTasks(m_Systems.size(), [this](size_t Task) { UpdateInputLighting(*m_Systems[Task]); }, Phase::SolveTasks);
         break;
 
     case Phase::SolveTasks:
-        RunTasks(&CpuWorker::SolveLightmap, Phase::Environment);
+        RunTasks(m_Systems.size() + m_ProbeSets.size(),
+                 [this](size_t Task)
+                 {
+                     if (Task < m_Systems.size())
+                     {
+                         SolveLightmap(*m_Systems[Task]);
+                     }
+                     else
+                     {
+                         SolveProbes(*m_ProbeSets[Task - m_Systems.size()]);
+                     }
+                 },
+                 Phase::Environment);
         break;
     }
 }
@@ -308,6 +403,54 @@ void CpuWorker::UpdateVisibility(CpuSystem& System) const
     }
 }
 
+/** @brief 0x1407896C0 (read). */
+void CpuWorker::ListProbeSets(void)
+{
+    if (!std::exchange(m_bHasNewProbeSets, false))
+    {
+        return;
+    }
+
+    m_InterpolationSets.clear();
+
+    for (const auto& Set : m_ProbeSets)
+    {
+        m_InterpolationSets.emplace_back(Set->m_File.GetCore(), Set->m_Light);
+    }
+
+    ++m_ProbeListVersion;
+    ++m_ProbeLightVersion;
+}
+
+/**
+ * @brief A system without a lightmap gets its bounce from the probes round it. 0x14078E2E0 (read).
+ *
+ * DELIBERATE DEVIATION: retail does this, and adds up the system's light, in every pass. Here it waits until a probe has new light, since
+ * the same numbers would come out again (measured: the same light as retail's in every pass).
+ */
+void CpuWorker::UpdateProbeBounce(CpuSystem& System)
+{
+    const InputWorkspace& Workspace = *System.m_Data.GetInputWorkspace();
+
+    if (System.m_pCore != nullptr || m_InterpolationSets.empty() || !ProbeBounceWorkspace::IsPossible(Workspace))
+    {
+        return;
+    }
+
+    if (std::exchange(System.m_ProbeListVersion, m_ProbeListVersion) != m_ProbeListVersion)
+    {
+        System.m_ProbeBounce.FindProbes(Workspace, m_InterpolationSets);
+    }
+
+    if (std::exchange(System.m_ProbeLightVersion, m_ProbeLightVersion) == m_ProbeLightVersion)
+    {
+        return;
+    }
+
+    System.m_ProbeBounce.Update(Workspace, m_InterpolationSets, *System.GetBounce());
+    System.m_bHasToSum = true;
+}
+
 /** @brief The light of the lamps on a system, and the sum of all that it shines with. 0x14077E9D0 (read). */
 void CpuWorker::UpdateInputLighting(CpuSystem& System)
 {
@@ -327,6 +470,8 @@ void CpuWorker::UpdateInputLighting(CpuSystem& System)
 
     DoDirectInputLighting({ Workspace, m_LightPointers, Visibility.data(), System.GetDirect() }, { m_Scratch.data(), m_Scratch.size() });
 
+    UpdateProbeBounce(System);
+
     if (!System.m_bHasToSum && !System.GetDirect()->HasChanged() && System.GetInput()->HasSettled())
     {
         return;
@@ -338,12 +483,12 @@ void CpuWorker::UpdateInputLighting(CpuSystem& System)
     System.m_bHasToSum = false;
 }
 
-/** @brief 0x1407291D0 (read). */
-bool CpuWorker::HaveInputsSettled(const CpuSystem& System) const noexcept
+/** @brief These and the sky. 0x1407291D0 (read). */
+bool CpuWorker::HaveSettled(std::span<const InputLightingBuffer* const> Inputs) const noexcept
 {
     const auto IsSettled = [](const InputLightingBuffer* Input) { return Input == nullptr || Input->HasSettled(); };
 
-    return std::ranges::all_of(System.m_Inputs, IsSettled) && IsSettled(GetEnvironment());
+    return std::ranges::all_of(Inputs, IsSettled) && IsSettled(GetEnvironment());
 }
 
 /** @brief 0x14077F770 with 0x14077F3B0 (read). */
@@ -359,7 +504,7 @@ void CpuWorker::SolveLightmap(CpuSystem& System)
     Inputs.push_back(GetEnvironment());
     const bool bAreSameInputs = UpdateInputHash(Inputs, System.m_InputHash);
 
-    if (bAreSameInputs && !System.m_bIsNew && HaveInputsSettled(System))
+    if (bAreSameInputs && !System.m_bIsNew && HaveSettled(System.m_Inputs))
     {
         return;
     }
@@ -398,6 +543,51 @@ void CpuWorker::SolveLightmap(CpuSystem& System)
     DoResampleBounce({ System.m_pCore->m_ResamplingData.Get<ResamplingHeader>(), Lightmap.m_Irradiance.data(), Lightmap.m_Width,
                        { System.m_History }, kOutputScale, System.GetBounce() });
     System.m_bHasToSum = true;
+}
+
+/** @brief Retail keeps them in a map, by a hash of the axes (0x140778300, read). */
+const DirectionPalette& CpuWorker::GetPalette(const RadProbeSetMetaData& ProbeSet)
+{
+    const auto Found = std::ranges::find_if(m_Palettes, [&ProbeSet](const auto& Palette) { return Palette->IsFor(ProbeSet); });
+
+    return Found != m_Palettes.end() ? **Found : *m_Palettes.emplace_back(std::make_unique<const DirectionPalette>(ProbeSet));
+}
+
+/** @brief 0x14077E050 (read). Retail can leave out levels of the octree and solve a set every few passes; the game does neither. */
+void CpuWorker::SolveProbes(CpuProbeSet& Set)
+{
+    if (Set.GetHeader() == nullptr || (!Set.m_bIsNew && HaveSettled(Set.m_Inputs)))
+    {
+        return;
+    }
+
+    const RadProbeSetCore& Core = Set.m_File.GetCore();
+
+    if (const size_t Needed = GetProbeScratchSize(Core); m_Scratch.size() < Needed)
+    {
+        m_Scratch = Geo::AlignedBytes(Needed);
+    }
+
+    const EntireProbeSetTask Task = { &Core,
+                                      Set.m_Inputs,
+                                      GetEnvironment(),
+                                      &GetPalette(Core.m_MetaData),
+                                      Set.m_Light,
+                                      Set.m_History,
+                                      Set.m_bIsNew ? kSolveAll : kCoherenceThreshold,
+                                      kLeastLight };
+    uint32_t SolvedProbeCount = 0;
+
+    if (const char* Fault = SolveEntireProbeSet(Task, { m_Scratch.data(), m_Scratch.size() }, SolvedProbeCount); Fault != nullptr)
+    {
+        capgras::Log("the probes cannot be solved: %s", Fault);
+        return;
+    }
+
+    Set.m_bIsNew = false;
+    m_bHasSolved = true;
+    Set.m_Version += SolvedProbeCount != 0 ? 1 : 0;
+    m_ProbeLightVersion += SolvedProbeCount != 0 ? 1 : 0;
 }
 
 } // namespace Enlighten

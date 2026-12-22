@@ -5,12 +5,19 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <map>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
+#include "game/GameProgress.h"
 #include "game/RadioPlayer.h"
 #include "game/RadioTexts.h"
+#include "game/RadioWindow.h"
+#include "game/ScriptCallbacks.h"
+#include "game/ScriptCommands.h"
+#include "game/ScriptManager.h"
 #include "game/TextTable.h"
 #include "game/TextTags.h"
 
@@ -220,7 +227,9 @@ static void TestPages(void)
     const int32_t First = Test.RunUntil("[gh]");
     CHECK(std::abs(First - ToFrames(0.3f + 8.0f * 5.0f / 7.0f)) <= 3);
     const int32_t Second = Test.RunUntil("close");
-    CHECK(std::abs(Second - ToFrames(0.3f + 8.0f / 7.0f + 0.5f)) <= 3);
+
+    // Its own time would be over a moment before the voice, which it waits for.
+    CHECK(std::abs(First + Second - ToFrames(8.0f)) <= 4);
 
     // In a translation every line stays for a second at least, whatever the voice says; here there is none.
     Radio Short(kRows);
@@ -296,6 +305,51 @@ static void TestTags(void)
     CHECK(CountCharacters("a\xC3\xA9\xE3\x81\x82") == 3);
 }
 
+/** @brief A script says one number and waits for it, then another, and goes on. The texts call it back. */
+static void TestCommands(void)
+{
+    static constexpr std::string_view kScript = "function talk() _SetRadioStopEnableInScriptEvent(0) _StartRadio(21) _SetRadio(22) end";
+    static constexpr const char* kTexts = "21\t-1\t0\tTIME\t\t1\t\t<CB=Begun,7,2.5,word>\t<FLAG=B,5,TRUE>\t0\t7\tone\r\n"
+                                          "22\t-1\t0\tTIME\t\t1\t\t\t<CB=Over>\t0\t7\ttwo\r\n";
+    RadioWindow& Radio = RadioWindow::GetInstance();
+    ScriptCallbacks& Callbacks = ScriptCallbacks::GetInstance();
+    ScriptManager Machine;
+    Callbacks.Clear();
+    Radio.ReadTexts(kTexts);
+
+    CHECK(Machine.Open());
+    Machine.Register(GetTalkCommands());
+    CHECK(Machine.RunChunk({ reinterpret_cast<const uint8_t*>(kScript.data()), kScript.size() }, "test"));
+    CHECK(Machine.Begin("talk"));
+
+    int32_t Frames = 0;
+
+    while (Machine.Resume() && Frames < 1000)
+    {
+        Radio.Update(kFrame);
+        ++Frames;
+    }
+
+    CHECK(std::abs(Frames - ToFrames(1.3f)) <= 4);
+    CHECK(!Radio.EndsInEvents() && Radio.IsOpen());
+    CHECK(GameProgress::GetInstance().IsFlagOn(GameProgress::Set::Game, 5));
+
+    std::optional<ScriptCallbacks::Call> Call = Callbacks.TakeNext(false);
+    CHECK(Call && Call->m_Function == "Begun" && Call->m_Arguments.m_Count == 4);
+
+    if (Call)
+    {
+        ScriptValues& Arguments = Call->m_Arguments;
+        CHECK(Arguments[0].GetInt() == -1 && Arguments[1].GetInt() == 7 && Arguments[2].GetFloat() == 2.5f);
+        CHECK(std::string(Arguments[3].GetText()) == "word");
+    }
+
+    CHECK(!Callbacks.TakeNext(false));
+    Radio.CloseAll();
+    Call = Callbacks.TakeNext(false);
+    CHECK(Call && Call->m_Function == "Over");
+}
+
 int main(void)
 {
     TestTexts();
@@ -305,6 +359,7 @@ int main(void)
     TestOrder();
     TestClose();
     TestTags();
+    TestCommands();
 
     printf("talk_tests: %d failures\n", s_Failures);
 

@@ -40,7 +40,7 @@ struct InputWorkspace
     RadDataBlock m_InputWorkspacePrecomp;
     RadDataBlock m_ProjectedPointData;
     RadDataBlock m_Unknown30;
-    RadDataBlock m_Unknown40;
+    RadDataBlock m_ClusterProbeSampleBounceData; // where to look for probes for each cluster
 };
 
 static_assert(sizeof(InputWorkspace) == 0x50);

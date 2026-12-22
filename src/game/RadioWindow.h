@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "game/RadioPlayer.h"
@@ -25,8 +26,11 @@ public:
     void SetStoryPart(char Part);
     void Finalize(void);
 
+    /** @brief Ours, for a test without the game's files. */
+    void ReadTexts(std::string_view Rows) { m_Texts.Read(Rows); }
+
     /** @brief Asks for a number; importance decides when it comes. _SetRadio (0x140700F00) and others. */
-    void Set(int32_t Number) { m_Player.Ask(Number); }
+    void Set(int32_t Number);
     bool IsOpen(void) const noexcept { return m_Player.IsOpen(); }
     void Close(bool IsAtOnce) { m_Player.Close(IsAtOnce); }
     void CloseAll(void) { m_Player.CloseAll(); }

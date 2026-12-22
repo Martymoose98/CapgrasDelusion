@@ -52,7 +52,16 @@ struct StageSettings
     tp::gx::BloomSetting m_Bloom;
     tp::gx::SsaoSetting m_Ssao;
     tp::gx::SsrSetting m_Reflections;
+    tp::gx::DofSetting m_Dof;
+    tp::gx::ColorFilterSetting m_ColorFilter;
+    tp::gx::ColorGradingSetting m_Grading;
+    tp::gx::GradationMapSetting m_Gradation;
+    tp::gx::LightStreakSetting m_LightStreak;
+    tp::gx::LightShaftSetting m_LightShaft;
+    tp::gx::HeatShimmerSetting m_HeatShimmer;
+    const char* m_GradationMapName = nullptr; // the PACK of that one, in the files of the stages
     StageFogs m_Fogs = {};
+    const char* m_CubemapFogName = nullptr; // the PACK of its picture, in the files of the stages
 
     // Of particles. An area could set these too; none says anything else than its stage (measured).
     float m_ParticleColor[4] = { 1.0f, 1.0f, 1.0f, 1.0f }; // with its brightness
@@ -121,4 +130,4 @@ private:
 tp::rs::SunLight MakeSunLight(const StageSettings& Settings) noexcept;
 tp::gx::ExposureSettings MakeExposureSettings(const StageSettings& Settings) noexcept;
 tp::gx::LuminanceMeasure MakeLuminanceMeasure(const StageSettings& Settings) noexcept; // 0x1407EDD40 (read)
-tp::gi::GiSettings MakeGiSettings(const StageSettings& Settings) noexcept;            // 0x140081BE0 (read)
+tp::gi::GiSettings MakeGiSettings(const StageSettings& Settings) noexcept;             // 0x140081BE0 (read)

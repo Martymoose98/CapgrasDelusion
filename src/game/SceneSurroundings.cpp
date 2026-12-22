@@ -30,6 +30,14 @@ void SceneSurroundings::Update(tp::rs::System& Renderer, float DeltaSeconds)
     Effects.m_Bloom = Settings.m_Bloom;
     Effects.m_Ssao = Settings.m_Ssao;
     Effects.m_Ssr = Settings.m_Reflections;
+    Effects.m_Dof = Settings.m_Dof;
+    Effects.m_ColorFilter = Settings.m_ColorFilter;
+    Effects.m_Grading = Settings.m_Grading;
+    Effects.m_Gradation = Settings.m_Gradation;
+    Effects.m_LightStreak = Settings.m_LightStreak;
+    Effects.m_LightShaft = Settings.m_LightShaft;
+    Effects.m_HeatShimmer = Settings.m_HeatShimmer;
+    Renderer.SetGradationMap(AppSceneEnvironmentManager::GetInstance().GetGradationMap());
     Effects.m_Measure = MakeLuminanceMeasure(Settings);
 }
 
@@ -54,5 +62,6 @@ void SceneSurroundings::SetLights(tp::rs::SceneLights& Lights, std::optional<flo
     if (Environment.HasStage())
     {
         Lights.m_Fogs = MakeSceneFogs(Settings.m_Fogs);
+        Lights.m_Fogs.m_CubemapFog.m_Texture = Skies.GetCubemapFog();
     }
 }

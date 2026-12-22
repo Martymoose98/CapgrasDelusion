@@ -50,20 +50,17 @@ static CVector Cross(const CVector& Left, const CVector& Right) noexcept
 
 CMatrix operator*(const CMatrix& Left, const CMatrix& Right) noexcept
 {
+    const float(&L)[kRows][kRows] = Left.m_Rows;
+    const float(&R)[kRows][kRows] = Right.m_Rows;
     CMatrix Result;
 
+    // Added up in retail's order. What swings is worked out from its own last step, so the last bits do not stay the last ones.
     for (int Row = 0; Row < kRows; ++Row)
     {
         for (int Column = 0; Column < kRows; ++Column)
         {
-            float Sum = 0.0f;
-
-            for (int Index = 0; Index < kRows; ++Index)
-            {
-                Sum += Left.m_Rows[Row][Index] * Right.m_Rows[Index][Column];
-            }
-
-            Result.m_Rows[Row][Column] = Sum;
+            Result.m_Rows[Row][Column] = (L[Row][0] * R[0][Column] + L[Row][2] * R[2][Column]) +
+                                         (L[Row][1] * R[1][Column] + L[Row][3] * R[3][Column]);
         }
     }
 

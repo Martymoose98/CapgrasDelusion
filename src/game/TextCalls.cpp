@@ -4,7 +4,7 @@
 #include <string>
 
 #include "capgras/Log.h"
-#include "game/GameFlags.h"
+#include "game/GameProgress.h"
 #include "game/ScriptCallbacks.h"
 #include "game/TextTable.h"
 
@@ -64,7 +64,7 @@ static void SetFlag(std::string_view Rest)
         return;
     }
 
-    GameFlags::GetInstance().SetOn(GameFlags::Set::Game, Number, Rest == "TRUE");
+    GameProgress::GetInstance().SetFlag(GameProgress::Set::Game, Number, Rest == "TRUE");
 }
 
 void RunTextCalls(std::string_view Calls, int32_t FirstArgument)

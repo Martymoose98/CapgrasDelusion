@@ -56,6 +56,14 @@ void RadioWindow::Finalize(void)
 
 // ---- What the player asks for ----------------------------------------------------------------------------------------------------
 
+void RadioWindow::Set(int32_t Number)
+{
+    const RadioRecord* const pRecord = m_Texts.Find(Number);
+    capgras::Log(pRecord != nullptr ? "radio %d: %zu sentences" : "radio %d is not there", Number,
+                 pRecord != nullptr ? pRecord->m_Sentences.size() : 0);
+    m_Player.Ask(Number);
+}
+
 void RadioWindow::Update(float DeltaSeconds)
 {
     m_Player.Update(DeltaSeconds);
