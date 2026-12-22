@@ -275,6 +275,7 @@ add_library(libtp STATIC
     src/libtp/gx/PictureTarget.cpp
     src/libtp/gx/PictureTarget.h
     src/libtp/gx/MeshLightmap.h
+    src/libtp/gx/MeshSwitches.h
     src/libtp/gx/ResMesh.cpp
     src/libtp/gx/ResMesh.h
     src/libtp/gx/ResShader.cpp

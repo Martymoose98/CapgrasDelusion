@@ -1035,9 +1035,14 @@ them are parameters of the mesh's own materials:
 | `TPSVAR_ENABLE_RIM_EMISSIVE` | 16 | `gAppRimColor` |
 | `TPSVAR_ENABLE_SCANLINE` | 29 | `gAppScanlineParam` |
 | `TPSVAR_VERTEX_GLITCHING` | 61 | `gVertexSmallGlitch...`, `gVertexBigGlitch...` |
-| `TPSVAR_ENABLE_WORLD_OVERRIDE` | 4 | `gAppWorldRow0` to `2` |
+| `TPSVAR_ENABLE_WORLD_OVERRIDE` | 4, those of the eyes | `gAppWorldRow0` to `2`, `gApp1WorldRow0` to `2` |
 
 `TPUVAR_ENABLE_WETNESS` is a switch of the materials, which the same record can set as well (`gWetness`).
+
+**The eyes** are built. Their shaders bend what lies behind the cornea by the way the eyeball looks, and take that way from the mesh's own matrix, which for somebody with
+bones is no way at all. With the switch on they have a matrix for each eyeball: its bone, turned by (0, -90, 180) degrees (0x14015BA60 and 0x140151410, read). Who has
+bones named `LeftEye` or `RightEye` gets it (0x140151550), and people, players, companions and actors of scenes always. Without it the iris slid away from the
+pupil's place, the further the more somebody faced away from one side of the world, up to an eye that was all white (measured).
 
 **In a run** (measured: the plains with people, a harbour, a library, a desert, and the title after ending D; 1.4 million draws and dispatches). What is left:
 

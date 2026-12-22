@@ -10,6 +10,7 @@
 #include "libtp/gx/IMotionBinder.h"
 #include "libtp/gx/MaterialPipeline.h"
 #include "libtp/gx/MeshLightmap.h"
+#include "libtp/gx/MeshSwitches.h"
 #include "libtp/gx/PartVisibility.h"
 #include "libtp/gx/PassBindings.h"
 #include "libtp/gx/ResMesh.h"
@@ -66,7 +67,7 @@ public:
 
     /** @brief At Worlds.size() places. False when nothing can be drawn. Lightmap is null for a mesh that the probes light. */
     bool Initialize(rhi::Device& Device, const res::ResourcePack& MeshPack, std::span<const K_MATH::CMatrix> Worlds, Kind MeshKind,
-                    const MeshLightmap* Lightmap = nullptr);
+                    const MeshLightmap* Lightmap = nullptr, const MeshSwitches& Switches = {});
 
     /**
      * @brief For a moving or a placed mesh, once a frame, after SetWorld and before it is drawn: goes on to its next bones and lets the
@@ -219,7 +220,7 @@ private:
     bool CreateLightmapUvs(rhi::Device& Device, const MeshLightmap& Lightmap, Level& Target);
 
     /** @brief The materials and the draws of a level of detail. 0x1407D7250 (read). */
-    void CreateLevel(rhi::Device& Device, const AssetMeshV2& Asset, uint32_t Index);
+    void CreateLevel(rhi::Device& Device, const AssetMeshV2& Asset, uint32_t Index, const MeshSwitches& Switches);
 
     /** @brief The boxes of the parts, for a piece of a level without a skin. 0x1407D8B00 and 0x1407D9490 (read). */
     void SetPartBoxes(const K_MATH::CMatrix& World) noexcept;

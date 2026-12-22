@@ -1,5 +1,6 @@
 #include "game/CActorModelBase.h"
 
+#include <iterator>
 #include <numbers>
 #include <utility>
 #include <vector>
@@ -35,14 +36,22 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     }
 
     const bool HasSkeleton = m_Motion.Create(*Pack, m_ChannelCount, kPlayersPerChannel);
+
+    // 0x140156F00 (read) looks for these three and some more.
+    m_Head = FindBone("HEAD");
+    m_LeftEye = FindBone("LeftEye");
+    m_RightEye = FindBone("RightEye");
+
     const ResourcePack* const pMeshPack = tp::gx::FindMeshPack(*Pack);
     tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
 
     if (pMeshPack != nullptr && Graphics.HasDevice())
     {
         m_Mesh = std::make_unique<tp::gx::SceneMesh>();
+        tp::gx::MeshSwitches Switches;
+        Switches.m_bHasOwnWorlds = HasTurningEyes();
 
-        if (!m_Mesh->Initialize(Graphics.GetDevice(), *pMeshPack, { &kHere, 1 }, tp::gx::SceneMesh::Kind::Moving))
+        if (!m_Mesh->Initialize(Graphics.GetDevice(), *pMeshPack, { &kHere, 1 }, tp::gx::SceneMesh::Kind::Moving, nullptr, Switches))
         {
             m_Mesh.reset();
         }
@@ -65,7 +74,6 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     // What swings is hung up in the pose at rest.
     m_Motion.Update(0.0f, GetScaledPlace());
     m_Physics.Create(*m_Pack, m_Motion);
-    m_Head = FindBone("HEAD");
     PrepareExecute(0.0f);
 
     return true;
@@ -142,6 +150,16 @@ CMatrix CActorModelBase::GetHeadPlace(void) const noexcept
 
     // A bone of the neck points along its own x axis.
     return m_Head >= 0 ? GetBonePlace(m_Head) * snow::MakeTurnXyz({ -kQuarterTurn, -kQuarterTurn, 0.0f }) : GetMatrix();
+}
+
+CMatrix CActorModelBase::GetEyePlace(bool IsRight) const noexcept
+{
+    static constexpr float kHalfTurn = std::numbers::pi_v<float>;
+
+    const int32_t Eye = IsRight && m_RightEye >= 0 ? m_RightEye : m_LeftEye;
+
+    // How the bone of an eye lies: 0x140151410 (read).
+    return Eye >= 0 ? GetBonePlace(Eye) * snow::MakeTurnXyz({ 0.0f, -0.5f * kHalfTurn, kHalfTurn }) : GetHeadPlace();
 }
 
 CMatrix CActorModelBase::GetBonePlace(int32_t Bone) const noexcept
@@ -277,10 +295,31 @@ void CActorModelBase::UpdateModel(float Seconds)
     MoveCollision(Place);
 }
 
+void CActorModelBase::TurnEyes(void) noexcept
+{
+    static constexpr const char* kRows[][3] = { { "gAppWorldRow0", "gAppWorldRow1", "gAppWorldRow2" },
+                                                { "gApp1WorldRow0", "gApp1WorldRow1", "gApp1WorldRow2" } };
+
+    for (const bool IsRight : { false, true })
+    {
+        const CMatrix Place = GetEyePlace(IsRight);
+
+        for (size_t Row = 0; Row < std::size(kRows[IsRight]); ++Row)
+        {
+            m_Mesh->SetMaterialValue(kRows[IsRight][Row], Place.m_Rows[Row]);
+        }
+    }
+}
+
 void CActorModelBase::Draw(void)
 {
     if (m_Mesh && m_Motion.IsCreated())
     {
+        if (HasTurningEyes())
+        {
+            TurnEyes();
+        }
+
         m_Mesh->UpdateBones(*m_Motion.GetBinder());
     }
 }
