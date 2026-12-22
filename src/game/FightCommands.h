@@ -154,13 +154,17 @@ struct DamageHitSpec
     float m_EnduranceRate;
     float m_GuardRate;
     LeastDamage m_Least; // +0x14
-    uint8_t m_Unknown20[32];
+    uint8_t m_Unknown20[8];
+    float m_BloodAngles[3];      // +0x28, radians: how the blood that spurts out is turned, mostly like the blade
+    float m_BloodAngleSpread[3]; // +0x34, by chance so much more or less
     uint8_t m_bOneBlow; // +0x40, however long it lasts
     uint8_t m_bOnlyOne; // DamageFlag_OnlyOne
     uint8_t m_Unknown42[2];
     Kind m_Kind;
     uint8_t m_Strength; // +0x45, 1 middle, 2 heavy
-    uint8_t m_Unknown46[3];
+    uint8_t m_bBleeds; // +0x46
+    uint8_t m_bBleedsWidely; // +0x47, of thrusts: an effect of its own
+    uint8_t m_Unknown48;
     uint8_t m_Bullets; // +0x49, 1 one of them, 2 all
     uint8_t m_bSparesGuard;
     uint8_t m_bNoDefence;
@@ -182,10 +186,14 @@ struct DamageHitSpec
     uint8_t m_Throw;        // +0x94, 1 or 2: DamageFlag_Throws, DamageFlag_ThrowsFar
     uint8_t m_Filler95[3];
     HitStopSpec m_Stop; // +0x98
+    uint8_t m_UnknownB0[0x88];
+    float m_SwingAngles[3]; // +0x138, radians: the third says to which side the ground is stained
 };
 
 static_assert(offsetof(DamageHitSpec, m_bOneBlow) == 0x40 && offsetof(DamageHitSpec, m_Bullets) == 0x49);
 static_assert(offsetof(DamageHitSpec, m_Size) == 0x50 && offsetof(DamageHitSpec, m_Bonus) == 0x68);
+static_assert(offsetof(DamageHitSpec, m_BloodAngles) == 0x28 && offsetof(DamageHitSpec, m_bBleeds) == 0x46);
+static_assert(offsetof(DamageHitSpec, m_SwingAngles) == 0x138);
 static_assert(offsetof(DamageHitSpec, m_ThrowForce) == 0x80 && offsetof(DamageHitSpec, m_Stop) == 0x98);
 
 /** @brief One hit of a blow, from now on. Class name from RTTI; 0x14067B1D0 (read). */
@@ -203,6 +211,26 @@ struct DamageHit
 };
 
 static_assert(offsetof(DamageHit, m_Place) == 0x10 && offsetof(DamageHit, m_Spec) == 0x68);
+
+/**
+ * @brief How the blows of this action stain the ground. In retail it leaves command::ReserveGroundBloodParam::Work behind; 0x14067E2C0, and
+ * 0x1401920A0 which goes by it (read). A pair of numbers below 0 leaves it to the table of whoever is hit.
+ */
+struct ReserveGroundBlood
+{
+    static constexpr uint32_t kType = 129;
+
+    uint32_t m_Type;
+    int32_t m_Count[2];  // +0x04, of one hit: the least and the most
+    float m_Size[2];     // +0x0C
+    float m_Radius[2];   // +0x14, metres from whoever is hit
+    int32_t m_Limit;     // +0x1C, of the whole action; any number below 0
+    uint8_t m_bAround;   // +0x20, to all sides, instead of towards the attacker
+    uint8_t m_bBeginsAnew; // +0x21, those before it do not count for the limit
+    uint8_t m_Filler22[2];
+};
+
+static_assert(offsetof(ReserveGroundBlood, m_bAround) == 0x20 && sizeof(ReserveGroundBlood) == 36);
 
 /** @brief The end of the hits with an id, or of all. 0x14067B310 and 0x140561D30 (read). */
 struct EndDamageHit

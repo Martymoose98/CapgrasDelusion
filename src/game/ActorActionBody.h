@@ -11,6 +11,7 @@
 #include "game/ActionDamage.h"
 #include "game/ActorActionModel.h"
 #include "game/CameraLook.h"
+#include "game/HitBlood.h"
 #include "game/HitStatus.h"
 #include "game/PlayerInput.h"
 #include "game/PlayerSpec.h"
@@ -105,6 +106,7 @@ public:
     virtual std::optional<tp::K_MATH::CVector> GetTargetPlace(void) const noexcept { return std::nullopt; }
 
     ActionCamera& GetActionCamera(void) noexcept { return m_ActionCamera; }
+    GroundBloodWish& GetGroundBlood(void) noexcept { return m_GroundBlood; }
 
     /** @brief The same as the player holds it, before the camera turns it. +0x140 of the controller. */
     void SetRawStick(const StickInput& Stick) noexcept { m_RawStick = Stick; }
@@ -531,6 +533,7 @@ private:
     std::vector<PushEntry> m_Pushes;
     bool m_bEndsPushes[2] = {}; // with the action, with the state
     ActionCamera m_ActionCamera;
+    GroundBloodWish m_GroundBlood;
 };
 
 } // namespace snow

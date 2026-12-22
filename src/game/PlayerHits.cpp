@@ -8,6 +8,7 @@
 #include "game/ActorPlayable.h"
 #include "game/CCamera.h"
 #include "game/DamageInfo.h"
+#include "game/HitBlood.h"
 #include "game/ParameterSet.h"
 #include "game/PlayerSpec.h"
 #include "game/ScriptCallbacks.h"
@@ -15,6 +16,7 @@
 #include "game/StateActionDamage.h"
 #include "game/StateActionGuard.h"
 #include "game/StateActionLadder.h"
+#include "game/SystemSettings.h"
 #include "game/WeaponMan.h"
 
 namespace snow
@@ -207,14 +209,24 @@ static bool IsAllowed(Reeling Which, uint32_t Answers) noexcept
     }
 }
 
-void ActorPlayable::Bleed(void)
+void ActorPlayable::Bleed(const DamageInfo& Hit)
 {
     static constexpr uint32_t kBlood = 202;
+    static constexpr float kStepSeconds = 0.1f; // from one stain to the next
+
+    if (!SystemSettings::GetInstance().HasBlood())
+    {
+        return;
+    }
 
     CMatrix Place = GetMatrix();
     Place.SetColumn(tp::K_MATH::kTranslationColumn, GetWaist());
     SnowEffectMan::GetInstance().CreateByNumber(kBlood, Place);
-    capgras::NotBuilt(0x1406B7820, "stains of blood on the ground");
+
+    if (!IsInAir() && m_pCommon != nullptr)
+    {
+        HitBlood::GetInstance().StainRoundFeet(*this, m_pCommon->m_GroundBlood, HitBlood::DrawStainCount(Hit), kStepSeconds);
+    }
 }
 
 void ActorPlayable::PushByHit(const DamageInfo& Hit)
@@ -342,7 +354,7 @@ bool ActorPlayable::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
 
     if ((Answers & HitAnswer_Bleeds) != 0)
     {
-        Bleed();
+        Bleed(Hit);
     }
 
     if ((Answers & HitAnswer_IsPushed) != 0)

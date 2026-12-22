@@ -393,7 +393,7 @@ private:
     void PlayGuardSounds(const DamageInfo& Hit);
     bool GuardsInTime(const DamageInfo& Hit, const CActor& Attacker) const noexcept;
     bool IsInFront(const tp::K_MATH::CVector& Way, float Width) const noexcept;
-    void Bleed(void);
+    void Bleed(const DamageInfo& Hit);
     void PushByHit(const DamageInfo& Hit);
 
     /** @brief The button that locks on to somebody, lets go again, or turns the camera behind the player. 0x1406B5B20 (read), but for going

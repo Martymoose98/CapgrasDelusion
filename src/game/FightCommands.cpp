@@ -70,6 +70,11 @@ static void SetHitStatus(Executor& Runs, const ActionCommand& Command)
     }
 }
 
+static void ReserveGroundBlood(Executor& Runs, const ActionCommand& Command)
+{
+    GetActor(Runs).GetGroundBlood().Set(Command.As<command::ReserveGroundBlood>());
+}
+
 static void Rotate(Executor& Runs, const ActionCommand& Command)
 {
     GetActor(Runs).StartTargetTurn(Command.As<command::RotateToActionTarget>());
@@ -98,6 +103,7 @@ void AddFightHandlers(std::span<Executor::Handler> Handlers) noexcept
     Handlers[command::GravityControl::kType] = &SetGravity;
     Handlers[command::DamageHitStatus::kType] = &SetHitStatus;
     Handlers[command::RotateToActionTarget::kType] = &Rotate;
+    Handlers[command::ReserveGroundBlood::kType] = &ReserveGroundBlood;
     Handlers[command::SetCancel::kType] = &SetCancel;
     Handlers[command::DamageHit::kType] = &StartHit;
     Handlers[command::EndDamageHit::kType] = &EndHit;

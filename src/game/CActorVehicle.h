@@ -196,6 +196,8 @@ public:
         Large = 2,
     };
 
+    Bulk GetBulk(void) const noexcept { return m_Bulk; }
+
     /** @brief It is done with everything: the next frame is without it. +0x14FDC. */
     void Vanish(void) noexcept { m_bHasVanished = true; }
     bool HasVanished(void) const noexcept { return m_bHasVanished; }

@@ -110,9 +110,11 @@ public:
      * @param Kind the row of the table; 7 to 13 are the blood of enemies
      * @param Place its y axis stands on what is painted on
      * @param Delay seconds until it is seen
+     * @param Size a factor on its own size. Retail sets it afterwards, at +0x28; that it is for all three axes is inferred
      * @return 0 if there is no such kind, or its pictures are not there yet.
      */
-    Id Create(int32_t Kind, const tp::K_MATH::CMatrix& Place, float Delay = 0.0f, uint32_t Options = Option_None);
+    Id Create(int32_t Kind, const tp::K_MATH::CMatrix& Place, float Delay = 0.0f, uint32_t Options = Option_None,
+              float Size = 1.0f);
 
     bool Has(Id Decal) const noexcept { return Find(Decal) != nullptr; }
 

@@ -258,10 +258,12 @@ struct HitRates
     float m_Life;
     float m_StopRate; // of HitStopSpec: how fast the time goes, and
     float m_StopTime; // for how long
-    float m_Unknown10[12];
+    float m_Unknown10[2];
+    float m_BloodSize; // +0x18, of what spurts out: 0x1401920A0
+    float m_Unknown1C[9];
 };
 
-static_assert(sizeof(HitRates) == 64);
+static_assert(offsetof(HitRates, m_BloodSize) == 0x18 && sizeof(HitRates) == 64);
 
 /** @brief What is the same for all who can be played. The names are ours. */
 struct PlayerCommonSpec
@@ -300,7 +302,9 @@ struct PlayerCommonSpec
     tp::fnd::RelPtr<char> m_GuardSounds[4]; // +0x1AC, of a light, a middle and a heavy blow and of magic: 0x1406C7B90
     int32_t m_GuardLeftCount;               // +0x1BC
     tp::fnd::RelPtr<GuardLeft> m_GuardLeft;
-    uint8_t m_Unknown1C4[308];
+    uint8_t m_Unknown1C4[236];
+    int32_t m_GroundBlood[2]; // +0x2B0, two kinds of decals, by chance: 0x1406B7820
+    uint8_t m_Unknown2B8[64];
 
     /** @brief How the player lights up who has used a thing: at once, and as long as it works. 0x1406C9890 */
     struct ItemFlash
@@ -317,6 +321,7 @@ struct PlayerCommonSpec
 };
 
 static_assert(offsetof(PlayerCommonSpec, m_DodgeFrontWidth) == 0x60 && offsetof(PlayerCommonSpec, m_NoMagicSeconds) == 0x6C && offsetof(PlayerCommonSpec, m_GuardSounds) == 0x1AC &&
+              offsetof(PlayerCommonSpec, m_GroundBlood) == 0x2B0 &&
               offsetof(PlayerCommonSpec, m_ToEnemy) == 0x338 && offsetof(PlayerCommonSpec, m_ToSlot53) == 0x538);
 
 /** @brief A row of the table by which PlayerSetup names it; the file has one. */

@@ -892,6 +892,8 @@ add_library(game STATIC
     src/game/GuardWalk.h
     src/game/HeadLook.cpp
     src/game/HeadLook.h
+    src/game/HitBlood.cpp
+    src/game/HitBlood.h
     src/game/HitStatus.h
     src/game/HitStop.cpp
     src/game/HitStop.h
@@ -966,6 +968,8 @@ add_library(game STATIC
     src/game/PhysicsBoneManager.h
     src/game/PhysicsBoneParam.cpp
     src/game/PhysicsBoneParam.h
+    src/game/PlaceMath.cpp
+    src/game/PlaceMath.h
     src/game/PlaceMover.cpp
     src/game/PlaceMover.h
     src/game/PlayableManager.cpp
