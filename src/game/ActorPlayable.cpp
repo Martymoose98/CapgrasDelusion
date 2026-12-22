@@ -408,7 +408,7 @@ void ActorPlayable::RefuseMagic(void)
     }
 }
 
-void ActorPlayable::FadeNearCamera(void)
+void ActorPlayable::FadeNearCamera(float /*Seconds*/)
 {
     const CVector Camera = CameraManager::GetInstance().GetMatrix().GetColumn(tp::K_MATH::kTranslationColumn);
     const CVector Feet = GetPosition();

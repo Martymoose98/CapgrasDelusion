@@ -811,6 +811,8 @@ add_library(game STATIC
     src/game/CTitleTask.h
     src/game/CameraLook.cpp
     src/game/CameraLook.h
+    src/game/CameraDither.cpp
+    src/game/CameraDither.h
     src/game/CameraShaker.cpp
     src/game/CameraShaker.h
     src/game/CameraShakes.cpp

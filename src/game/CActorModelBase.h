@@ -12,11 +12,17 @@
 #include "game/ActorPhysics.h"
 #include "game/CActor.h"
 #include "game/DissolveBall.h"
+#include "game/LerpParameter.h"
 #include "game/ModelParts.h"
 #include "game/ModelRimFlash.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/gx/SceneMesh.h"
 #include "libtp/res/ResourcePack.h"
+
+namespace snow
+{
+struct CameraDitherModel;
+}
 
 /**
  * @brief An actor with a model: mesh, motions and collision out of one PACK. Class name from RTTI (vtable 0x140AF4308, 294 functions).
@@ -145,8 +151,18 @@ public:
     /** @brief 160: 0x140156C60 (read). */
     void Draw(void) override;
 
-    /** @brief 19: its own collision is not in the way. 0x140151BE0 (read). */
+    /** @brief 9 and 19: its own collision is not in the way. 0x140152610 and 0x140151BE0 (read). */
+    bool CollideWithLevel(float Seconds, uint32_t Frame) override;
     bool PutOnFloor(float Depth, bool Always, float Above) override;
+
+    /**
+     * @brief Takes the collision of its model away, for who is dead. 0x140158F50 (read). It stays away; retail brings it back with the next
+     * step on the ground, by the two functions above, which looks like an oversight.
+     */
+    void SetHasCollision(bool Value) noexcept;
+
+    /** @brief Whether its own walls and floors are in the way of a question. 0x140353150 for each (read). */
+    void SetCollisionEnabled(bool IsEnabled) noexcept;
 
     /** @brief 200: 0x14015C010 (read). */
     void PlaceAt(const tp::K_MATH::CMatrix& Matrix, bool OnFloor) override;
@@ -160,9 +176,6 @@ public:
     void SetModelOffset(const tp::K_MATH::CVector& Offset) noexcept { m_ModelOffset = Offset; }
 
 protected:
-    /** @brief Whether its own walls and floors are in the way. 0x140353150 for each (read). */
-    void SetCollisionEnabled(bool IsEnabled) noexcept;
-
     /**
      * @brief 255: what a class does to the pose of the motions before it is seen. Swinging bones feel it in the next step. Not while a
      * scene of the story moves the actor (inferred: retail leaves such an actor out of everything else, +0x13E4).
@@ -170,16 +183,21 @@ protected:
     virtual void AdjustPose(float /*Seconds*/) {}
 
     /**
-     * @brief 217: who gets into the camera's way fades away. 0x140152310 (read), for companions, enemies and people. Not built: a few large
-     * models have shapes of their own for that (0x14015CC90 with the file "camera_dither_collision"), and people of a crowd fade away when
-     * they are small in the picture.
+     * @brief 217: who gets into the camera's way fades away. 0x140152310 (read), for companions, enemies and people. Not built: people of
+     * a crowd fade away when they are small in the picture.
      */
-    virtual void FadeNearCamera(void);
+    virtual void FadeNearCamera(float Seconds);
 
     /** @brief How much is seen of who is so far from the camera. The same in 0x140152310 and 0x1406B57C0 (read). */
     static float GetShareSeen(float Distance, bool IsPlayer) noexcept;
 
 private:
+    /** @brief The same for a model with balls of its own for it. 0x14015CC90 (read). @return false for one without */
+    bool FadeByShapes(float Seconds);
+
+    /** @brief Whether the camera is in one of them, or so many metres next to it. */
+    bool HasCameraInShapes(const snow::CameraDitherModel& Model, float More) const noexcept;
+
     static constexpr int32_t kPlacedCount = 8; // by group; 6 is not used
 
     void PlaceCollision(void);
@@ -207,11 +225,15 @@ private:
     std::map<uint32_t, bool> m_ShownParts;               // by group, those that were switched
     std::array<CollisionMeshes, CollisionWorld::kPlaces> m_CollisionMeshes;
     std::array<PlacedCollision, kPlacedCount> m_PlacedCollision; // +0x8DC0
+    bool m_bHasCollision = true;                                 // +0x8E00
     tp::K_MATH::CVector m_ModelScale = { 1.0f, 1.0f, 1.0f };     // +0x8E20
     tp::K_MATH::CVector m_ModelOffset;                           // +0x8E30
     float m_Opacity = 1.0f;                                      // +0x14F0
     float m_ColorAlpha = 1.0f;                                   // +0x8E4C
     std::optional<DissolveBall> m_DissolveBall;                  // +0x8E60
+    const snow::CameraDitherModel* m_pNearShapes = nullptr;      // +0x14298, in a file that stays
+    bool m_bHasLookedForShapes = false;                          //
+    lerp_parameter<float> m_NearShare;                           // +0x142A0
     float m_NextDither = 1.0f;                                   // the product of the numbers at +0x14FC, up to 32
     float m_Dither = 1.0f;                                       // +0x1580
     snow::ModelRimFlashes m_RimFlashes;                          // +0x13D48

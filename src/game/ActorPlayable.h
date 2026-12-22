@@ -412,7 +412,7 @@ private:
     void LookForLadder(void);
 
     /** @brief 217: 0x1406B57C0 (read): by the way from the camera to the line between its feet and its eyes. */
-    void FadeNearCamera(void) override;
+    void FadeNearCamera(float Seconds) override;
 
     void DecideMoving(void);
 
