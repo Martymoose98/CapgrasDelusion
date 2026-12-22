@@ -61,6 +61,9 @@ public:
     MapEnd GetMapEnd(void) const noexcept { return m_MapEnd; }
     void ForgetMapEnd(void) noexcept { m_MapEnd = MapEnd::None; }
 
+    /** @brief Whoever was chosen is played, and not whom the save names. Ours, for tests. */
+    void KeepPlayer(void) noexcept { m_bKeepsPlayer = true; }
+
     /** @brief 0x140710980 (read). Retail does each step on a thread of its own (0x1403F2CD0) and looks here whether it is done. */
     void Update(float DeltaSeconds) override;
 
@@ -89,6 +92,7 @@ public:
     bool HasFailed(void) const noexcept { return m_bHasFailed; }
 
 private:
+    void ChoosePlayer(void) const;
     void BeginMap(void);
     void PlacePlayer(void);
     void UpdateCamera(float DeltaSeconds);
@@ -99,6 +103,7 @@ private:
     std::string m_NextMapName;
     std::optional<int32_t> m_Entrance; // 0x144374A44
     PlayerInput m_PlayerInput;
+    bool m_bKeepsPlayer = false;
     MapEnd m_MapEnd = MapEnd::None; // +0x6C
     bool m_bIsEndRequested = false; // as long as it is not done
     bool m_bHasFailed = false;

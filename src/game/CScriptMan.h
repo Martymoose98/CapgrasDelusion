@@ -117,6 +117,7 @@ public:
     struct Settings
     {
         uint32_t m_Endings = 0; // EndingFlag
+        std::array<uint32_t, 3> m_Clothes = {}; // SystemSaveData::m_Clothes
         TextLanguage m_Language = TextLanguage::English;
     };
 

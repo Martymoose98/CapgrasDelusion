@@ -292,11 +292,13 @@ void LoadingScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
         if (m_Phase != Phase::Shown)
         {
             m_Phase = Phase::Shown;
+            m_FirstFrame = m_DrawnFrames;
+            m_ShownSeconds = 0.0f;
             Choose();
         }
     }
 
-    // It fades in to the end before it goes (inferred).
+    // It fades in to the end before it goes: retail's bar has to be full first, and gets its value only then (0x1400C3CE0, 0x1400C5960).
     if (m_bIsHideAsked && !(m_Phase == Phase::Shown && m_Root && m_Root->IsAtMarker("open")))
     {
         m_bIsHideAsked = false;
@@ -312,6 +314,8 @@ void LoadingScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
         }
     }
 
+    m_ShownSeconds += Frame.m_DeltaSeconds;
+
     if (m_Phase == Phase::Off || !m_Root)
     {
         return;
@@ -323,6 +327,7 @@ void LoadingScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
     if (m_Phase == Phase::Closes && m_Root->IsAtMarker("hide"))
     {
         m_Phase = Phase::Off;
+        capgras::Log("the loading screen was there for %.1f seconds, %llu pictures", m_ShownSeconds, m_DrawnFrames - m_FirstFrame);
     }
 }
 

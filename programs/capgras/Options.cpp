@@ -200,7 +200,7 @@ const char* Options::GetUsage(void) noexcept
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
            "The third loads maps, one after the other, says what is in them and ends. The fourth draws one: W, A, S, D and\n"
            "the arrows or a pad fly through it, Shift is faster, 1 to 6 show the parts of the G-buffer, 7 what the map's\n"
-           "lamps and the sun light, 8 that as the game shows it, 0 a lamp of ours. Sky, sun, shadows and exposure are those\n"
+           "lamps and the sun light, 8 (at first) that as the game shows it, 0 a lamp of ours. Sky, sun, shadows and exposure are those\n"
            "of the map's stage, unless --stage names another or --ev says how bright. --detail is the game's own option: how\n"
            "large a mesh has to be on the screen for its finer levels of detail; full has nothing but the finest. The fifth draws\n"
            "a character (snow/chara/nier010), which stands in the map if there is a --view as well, on its floor when --place\n"
@@ -220,7 +220,9 @@ const char* Options::GetUsage(void) noexcept
            "           [--radio <number>], which is said as soon as a map with --view is there\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use]_...]\n"
-           "           [--keys <frame>:up|down|left|right|enter|escape,...]";
+           "           [--keys <frame>:up|down|left|right|enter|escape,...]\n"
+           "Keys come one after the other, none before its frame, and wait until the title listens. With --view the frames\n"
+           "count from when the map can be seen.";
 }
 
 bool Options::Parse(int32_t Count, char** Arguments)

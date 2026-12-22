@@ -451,6 +451,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             if (!m_ModelChoice.m_Player.empty())
             {
                 snow::PlayableManager::GetInstance().Choose(m_ModelChoice.m_Player, 0);
+                Game.KeepPlayer();
             }
 
             snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);

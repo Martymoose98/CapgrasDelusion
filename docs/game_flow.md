@@ -39,7 +39,9 @@ What happens in which order (0x140414AE0, 0x140709BE0, 0x140415710, 0x140710980,
 2. The map goes, with all that belongs to it.
 3. The loading screen comes. What is said over the radio is said to its end first.
 4. The script of the new map is loaded and runs its `load`, which names the level.
-5. The level comes, then the meshes, then the player at the point.
+5. The level comes, then the meshes, then the player at the point. Who that is, the script has written into the save file's block as a
+   number: 0 `nierB`, 1 `nierT`, 2 `nierY`, 3 `nierF`, 4 `kaineE` (0x1403B0540, read). The first map's writes 1. A script whose name
+   begins with X has `nierF`, whatever the number is.
 6. The light between the surfaces gets six passes after its last change (0x14071A2F0, 0x1407202F8).
 7. The loading screen goes, and only when it is gone does `start` run.
 
@@ -54,6 +56,9 @@ It has two pages (0x1400C5480, read), which take turns, but for two towns, where
   loading" in the player's language, letter by letter, which move in one of three ways.
 - **A page of a diary** with one of 72 texts. Which of them may come is in the save file: 23 of the old game and 49 of the new one
   (0x1400C4720).
+
+It is there for two seconds at least: one to fade in, by the picture's own marks, and one to fade out. When the map is ready the bar has to
+fill first, and it does not move before the picture has faded in (0x1400C3CE0, 0x1400C5960, read).
 
 The ground is black, or white if the fade before it was white. The picture is `ui/tanda/load/loading`; the characters are in `ui/system`,
 whose documents lend their sprites to all others.

@@ -110,4 +110,6 @@ private:
 
     tp::rhi::RefPtr<tp::rhi::CommandList> m_Lists[kFramesInFlight];
     uint64_t m_DrawnFrames = 0;
+    uint64_t m_FirstFrame = 0; // of those drawn, since it was shown
+    float m_ShownSeconds = 0.0f;
 };
