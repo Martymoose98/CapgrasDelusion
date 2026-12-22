@@ -373,6 +373,15 @@ const char* SystemDataBlock::FindFault(void) const noexcept
         }
     }
 
+    const int32_t ClusterCount = m_pInputWorkspace->m_InputWorkspacePrecomp.Get<InputWorkspaceHeader>()->m_ClusterCount;
+
+    const char* VisibilityFault = m_pVisibilityData != nullptr ? FindVisibilityFault(*m_pVisibilityData, ClusterCount) : nullptr;
+
+    if (VisibilityFault != nullptr)
+    {
+        return VisibilityFault;
+    }
+
     for (size_t Level = 0; Level < m_Cores.size(); ++Level)
     {
         const RadSystemCore& Core = *m_Cores[Level];
@@ -386,6 +395,16 @@ const char* SystemDataBlock::FindFault(void) const noexcept
 
         const int32_t Index = static_cast<int32_t>(Level);
         const auto* Radiosity = Core.m_RadiosityPrecomp.Get<RadiosityHeader>();
+
+        const auto* Resampling = Core.m_ResamplingData.Get<ResamplingHeader>();
+        const auto IsOutside = [Radiosity](const ResamplingHeader::SinglePixel& Pixel)
+        { return Pixel.m_X >= Radiosity->m_Width || Pixel.m_Y >= Radiosity->m_Height; };
+
+        if (Resampling->m_ClusterCount != ClusterCount || Resampling->m_StartCount != Radiosity->m_GroupCount + 1 ||
+            std::ranges::any_of(Resampling->GetSinglePixels(), IsOutside))
+        {
+            return "the way back from a lightmap to its system does not fit them";
+        }
 
         if (Core.m_SystemId != m_Id || Core.m_OutputWidth != Radiosity->m_Width || Core.m_OutputHeight != Radiosity->m_Height ||
             GetWidth(Index) != Radiosity->m_Width || GetHeight(Index) != Radiosity->m_Height)

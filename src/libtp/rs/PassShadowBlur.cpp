@@ -58,6 +58,7 @@ bool PassShadowBlur::CreateTargets(rhi::Device& Device, uint32_t Width, uint32_t
     }
 
     m_MaskLump = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({ &m_Mask.m_Target, 1 }));
+    m_NoTargets = rhi::RefPtr<rhi::DrawLump>::Adopt(new rhi::DrawLump({}));
 
     return true;
 }
@@ -106,6 +107,10 @@ void PassShadowBlur::Record(rhi::CommandList& Commands, rhi::Device& Device, con
     Smooth->SetConstants("CbBilateralBlur2D", Device.CreateConstantBufferView(*m_SmoothingConstants, FrameSlot));
     Smooth->SetTexture("src_texture", m_Mask.m_View);
     Smooth->SetOutput("dst_texture", m_Smoothed.m_Output);
+
+    // The mask has to be free before the compute shader reads it.
+    Commands.BeginRenderPass(*m_NoTargets);
+    Commands.EndRenderPass();
 
     Commands.BeginEvent(L"ShadowBlurCs");
     m_Smoothing.Dispatch(Commands, *Smooth, m_Width, m_Height);

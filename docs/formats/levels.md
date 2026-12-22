@@ -61,7 +61,7 @@ relative pointer.
 | 6 | rectangle light | 1,171 | 42 | `CLightMan`, at most 128 a group |
 | 8 | mesh | 32,105 | 65 | `BgManager` |
 | 10 | point light | 2,319 | 43 | `CLightMan`; 51 of them only for the bounced light |
-| 11 | spot light | 1,698 | 49 | `CLightMan` |
+| 11 | spot light | 1,698 | 49 | `CLightMan`; 29 of them, in 5 maps, throw a shadow |
 | 12 | effect | 5,545 | 57 | `SnowEffectMan` |
 | 13 | sound from a place | 330 | 63 | `CAudioMan` |
 | 15 | boxes in which nothing is drawn | 316 | 43 | `BgManager`, `tp::gx::SceneClipBox` |

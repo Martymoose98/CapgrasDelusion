@@ -121,10 +121,15 @@ struct LevelSpotLight : LevelRecord
     float m_Range;
     float m_Color[4];
     float m_Intensity;
-    float m_Shadow[4];
+    float m_ConstantBias; // of the shadow, as the next three: 0x14066349E, then 0x1403F4F90
+    float m_SlopeScaleBias;
+    float m_NormalOffsetScale;
+    float m_CameraBias;
     uint8_t m_bCastsShadow;
     uint8_t m_ShadowMapSize; // 0 is 1024, 1 is 512, anything else 256
     uint8_t m_Filler[2];
+
+    uint32_t GetShadowMapSize(void) const noexcept { return m_ShadowMapSize == 0 ? 1024u : m_ShadowMapSize == 1 ? 512u : 256u; }
 };
 
 /** @brief 0x140661970, which hands it to SnowEffectMan (0x140356C30). */

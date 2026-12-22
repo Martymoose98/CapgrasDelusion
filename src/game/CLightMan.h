@@ -27,6 +27,12 @@ struct SpotLight
     float m_InnerAngle = 0.0f; // radians, across the cone (0x1408B93DC, read)
     float m_OuterAngle = 0.0f;
     uint8_t m_Group = 0;
+    bool m_bCastsShadow = false; // then it is a node by itself, not one of a group: 0x1403F4DB0 (read)
+    uint32_t m_ShadowMapSize = 0;
+    float m_ConstantBias = 0.0f;
+    float m_SlopeScaleBias = 0.0f;
+    float m_NormalOffsetScale = 0.0f;
+    float m_CameraBias = 0.0f;
 };
 
 /** @brief A shining rectangle. 0x1403F4670 (read); which length is which is inferred. */

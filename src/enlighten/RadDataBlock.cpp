@@ -69,6 +69,40 @@ static const T* AlignPointer(const void* Address, size_t Alignment) noexcept
     return reinterpret_cast<const T*>((reinterpret_cast<uintptr_t>(Address) + Alignment - 1) / Alignment * Alignment);
 }
 
+/**
+ * @brief Whether the clusters of a group are ones that their systems have. Those of the last system in the list of a lightmap, which is
+ * none, have no number and are never looked at.
+ * @param Sizes how many values each system has, less one.
+ */
+static bool AreClustersInside(std::span<const Geo::GeoGuid> Systems, std::span<const int32_t> Sizes, const uint16_t* ClustersOfSystem,
+                              std::span<const uint32_t> Clusters) noexcept
+{
+    size_t First = 0;
+
+    for (size_t System = 0; System < Systems.size(); ++System)
+    {
+        const size_t Count = ClustersOfSystem[System];
+
+        if (First + Count > Clusters.size())
+        {
+            return false;
+        }
+
+        const auto IsOutside = [Size = Sizes[System]](uint32_t Cluster) { return static_cast<int64_t>(Cluster) > Size; };
+
+        if (Systems[System] != Geo::kInvalidGuid && std::ranges::any_of(Clusters.subspan(First, Count), IsOutside))
+        {
+            return false;
+        }
+
+        First += Count;
+    }
+
+    return First == Clusters.size();
+}
+
+static constexpr const char* kWrongClusters = "a group has clusters that its systems do not have";
+
 RadiosityHeader::GroupLists RadiosityHeader::PixelGroup::GetLists(void) const noexcept
 {
     const size_t Clusters = m_ClusterCount;
@@ -145,7 +179,7 @@ static const char* FindRadiosityFault(std::span<const uint8_t> Block) noexcept
 
         Walker.Array<uint16_t>(Group.m_ClusterCount);
         Walker.Align(sizeof(uint32_t));
-        Walker.Array<uint32_t>(Group.m_ClusterCount); // which cluster
+        const auto* Clusters = Walker.Array<uint32_t>(Group.m_ClusterCount);
         const auto* ClustersOfSystem = Walker.Array<uint16_t>(Group.m_SystemCount);
         Walker.Array<uint16_t>(Group.m_SystemCount);
         Walker.Align(kSimdAlignment);
@@ -162,16 +196,9 @@ static const char* FindRadiosityFault(std::span<const uint8_t> Block) noexcept
             return kTooShort;
         }
 
-        uint32_t Clusters = 0;
-
-        for (uint32_t System = 0; System < Group.m_SystemCount; ++System)
+        if (!AreClustersInside(Header->GetSystems(), Header->GetInputSizes(), ClustersOfSystem, { Clusters, Group.m_ClusterCount }))
         {
-            Clusters += ClustersOfSystem[System];
-        }
-
-        if (Clusters != Group.m_ClusterCount)
-        {
-            return "a group of pixels has another number of clusters than its systems have together";
+            return kWrongClusters;
         }
 
         for (uint32_t Pixel = 0; Pixel < Group.m_PixelCount; ++Pixel)
@@ -326,10 +353,25 @@ static const char* FindProbeSetFault(std::span<const uint8_t> Block) noexcept
     return Walker.IsAtEnd() ? nullptr : kWrongEnd;
 }
 
+/** @brief Free bytes in front of the weights of a group of probes. */
+static constexpr size_t kGapBeforeWeights = 14;
+
+EntireProbeSetHeader::GroupLists EntireProbeSetHeader::ProbeGroup::GetLists(void) const noexcept
+{
+    const size_t Clusters = m_ClusterCount;
+    GroupLists Lists{};
+    Lists.m_ClusterScales = reinterpret_cast<const uint16_t*>(reinterpret_cast<const uint8_t*>(this) + m_DataOffset);
+    Lists.m_Clusters = AlignPointer<uint32_t>(Lists.m_ClusterScales + Clusters, sizeof(uint32_t));
+    Lists.m_ClustersOfSystem = reinterpret_cast<const uint16_t*>(Lists.m_Clusters + Clusters);
+    Lists.m_Weights = reinterpret_cast<const uint8_t*>(Lists.m_ClustersOfSystem + 2 * size_t{ m_SystemCount }) + kGapBeforeWeights;
+    Lists.m_Directions = Lists.m_Weights + (Clusters + 1) / 2 * m_ProbeCount;
+    Lists.m_Probes = AlignPointer<int32_t>(Lists.m_Directions + Clusters * m_ProbeCount, sizeof(uint32_t));
+
+    return Lists;
+}
+
 static const char* FindEntireProbeSetFault(std::span<const uint8_t> Block) noexcept
 {
-    static constexpr uint64_t kReadAhead = 14; // bytes kept free behind the weights
-
     LayoutWalker Walker(Block);
     const auto* Header = Walker.Header<EntireProbeSetHeader>();
 
@@ -375,15 +417,25 @@ static const char* FindEntireProbeSetFault(std::span<const uint8_t> Block) noexc
 
         Walker.Array<uint16_t>(Group.m_ClusterCount);
         Walker.Align(sizeof(uint32_t));
-        Walker.Array<uint32_t>(Group.m_ClusterCount); // which cluster
+        const auto* Clusters = Walker.Array<uint32_t>(Group.m_ClusterCount);
+        const auto* ClustersOfSystem = Walker.Array<uint16_t>(Group.m_SystemCount);
         Walker.Array<uint16_t>(Group.m_SystemCount);
-        Walker.Array<uint16_t>(Group.m_SystemCount);
-        Walker.Array<uint8_t>(uint64_t{ Group.m_ProbeCount } * Group.m_ClusterCount);
-        Walker.Array<uint8_t>(uint64_t{ Group.m_ProbeCount } * ((Group.m_ClusterCount + 1u) / 2));
-        Walker.Array<uint8_t>(kReadAhead);
+        Walker.Array<uint8_t>(kGapBeforeWeights);
+        Walker.Array<uint8_t>(uint64_t{ Group.m_ProbeCount } * ((Group.m_ClusterCount + 1u) / 2)); // weights
+        Walker.Array<uint8_t>(uint64_t{ Group.m_ProbeCount } * Group.m_ClusterCount);              // directions
         Walker.Align(sizeof(uint32_t));
         Walker.Array<int32_t>(Group.m_ProbeCount); // which probe
         Walker.Align(kSimdAlignment);
+
+        if (!Walker.IsInside())
+        {
+            return kTooShort;
+        }
+
+        if (!AreClustersInside(Header->GetSystems(), Header->GetInputSizes(), ClustersOfSystem, { Clusters, Group.m_ClusterCount }))
+        {
+            return kWrongClusters;
+        }
     }
 
     Walker.Array<uint8_t>(kSimdAlignment); // zeros, as behind the groups of pixels
@@ -476,6 +528,15 @@ static const char* FindMaterialGuidsFault(std::span<const uint8_t> Block) noexce
     return Walker.IsAtEnd() ? nullptr : kWrongEnd;
 }
 
+std::span<const ProbeOctreeHeader::VirtualProbe> ProbeOctreeHeader::GetVirtualProbes(void) const noexcept
+{
+    const size_t Values = (static_cast<size_t>(m_ProbeCount) + static_cast<size_t>(m_VirtualProbeCount)) * m_EnvironmentValues;
+    const auto* SkyOfProbes = reinterpret_cast<const float*>(this + 1);
+    const auto* Nodes = reinterpret_cast<const Node*>(SkyOfProbes + (Values + kSimdSamples - 1) / kSimdSamples * kSimdSamples);
+
+    return { reinterpret_cast<const VirtualProbe*>(Nodes + m_NodeCount), static_cast<size_t>(m_VirtualProbeCount) };
+}
+
 static const char* FindOctreeFault(std::span<const uint8_t> Block) noexcept
 {
     LayoutWalker Walker(Block);
@@ -508,7 +569,7 @@ static const char* FindOctreeFault(std::span<const uint8_t> Block) noexcept
     else
     {
         Walker.Array<ProbeOctreeHeader::Node>(Header->m_NodeCount);
-        Walker.Array<uint32_t[2]>(static_cast<uint64_t>(Header->m_VirtualProbeCount)); // the two probes it lies between (inferred)
+        Walker.Array<ProbeOctreeHeader::VirtualProbe>(static_cast<uint64_t>(Header->m_VirtualProbeCount));
     }
 
     return Walker.IsInside() && Walker.GetPosition() == Block.size() ? nullptr : kWrongEnd;
@@ -555,6 +616,22 @@ static const char* FindClusterListFault(std::span<const uint8_t> Block, uint64_t
     return Walker.IsInside() && Walker.GetPosition() == Block.size() ? nullptr : kWrongEnd;
 }
 
+std::span<const ResamplingHeader::SinglePixel> ResamplingHeader::GetSinglePixels(void) const noexcept
+{
+    const size_t Clusters = static_cast<size_t>(m_ClusterCount);
+    const auto* Counts = reinterpret_cast<const uint16_t*>(this + 1);
+    const auto* Weighted = AlignPointer<WeightedPixel>(Counts + Clusters, kSimdAlignment);
+
+    return { AlignPointer<SinglePixel>(Weighted + m_WeightedPixelCount, kSimdAlignment), Clusters };
+}
+
+std::span<const uint32_t> ResamplingHeader::GetStarts(void) const noexcept
+{
+    const auto Pixels = GetSinglePixels();
+
+    return { AlignPointer<uint32_t>(Pixels.data() + Pixels.size(), kSimdAlignment), static_cast<size_t>(m_StartCount) };
+}
+
 static const char* FindResamplingFault(std::span<const uint8_t> Block) noexcept
 {
     LayoutWalker Walker(Block);
@@ -570,7 +647,7 @@ static const char* FindResamplingFault(std::span<const uint8_t> Block) noexcept
         return kWrongSignature;
     }
 
-    if (!AreCounts({ Header->m_ClusterCount, Header->m_FloatCount, Header->m_EntryCount }))
+    if (!AreCounts({ Header->m_ClusterCount, Header->m_StartCount - 1, Header->m_WeightedPixelCount }))
     {
         return kImpossibleCount;
     }
@@ -578,13 +655,13 @@ static const char* FindResamplingFault(std::span<const uint8_t> Block) noexcept
     const uint64_t Clusters = static_cast<uint64_t>(Header->m_ClusterCount);
     const auto* Counts = Walker.Array<uint16_t>(Clusters);
     Walker.Align(kSimdAlignment);
-    Walker.Array<uint16_t[4]>(static_cast<uint64_t>(Header->m_EntryCount)); // two u16 and four bytes more
+    Walker.Array<ResamplingHeader::WeightedPixel>(static_cast<uint64_t>(Header->m_WeightedPixelCount));
     Walker.Align(kSimdAlignment);
-    Walker.Array<uint16_t[4]>(Clusters);
+    const auto* Pixels = Walker.Array<ResamplingHeader::SinglePixel>(Clusters);
     Walker.Align(kSimdAlignment);
-    Walker.Array<float>(static_cast<uint64_t>(Header->m_FloatCount));
+    const auto* Starts = Walker.Array<uint32_t>(static_cast<uint64_t>(Header->m_StartCount));
 
-    if (Counts == nullptr)
+    if (Counts == nullptr || Pixels == nullptr || Starts == nullptr)
     {
         return kTooShort;
     }
@@ -596,9 +673,15 @@ static const char* FindResamplingFault(std::span<const uint8_t> Block) noexcept
         Entries += Counts[Cluster];
     }
 
-    if (Entries != static_cast<uint64_t>(Header->m_EntryCount))
+    if (Entries != static_cast<uint64_t>(Header->m_WeightedPixelCount) || Starts[0] != 0 || Starts[Header->m_StartCount - 1] != Clusters ||
+        !std::is_sorted(Starts, Starts + Header->m_StartCount))
     {
         return kImpossibleCount;
+    }
+
+    if (std::any_of(Pixels, Pixels + Clusters, [Clusters](const auto& Pixel) { return Pixel.m_Cluster >= Clusters; }))
+    {
+        return "light goes back onto a cluster that is not there";
     }
 
     return Walker.IsAtEnd() ? nullptr : kWrongEnd;
@@ -657,6 +740,109 @@ const char* FindVisibilityFault(std::span<const uint8_t> Block) noexcept
     }
 
     return Geo::AlignToDataBlock(Header->GetSize()) == Block.size() ? nullptr : kWrongEnd;
+}
+
+std::span<const uint8_t> VisibilityHeader::GetBlock(int32_t Index) const noexcept
+{
+    const auto* Bytes = reinterpret_cast<const uint8_t*>(this);
+    const auto* Starts = reinterpret_cast<const uint32_t*>(Bytes + m_BlockTableOffset);
+    const uint32_t End = Index + 1 < m_BlockCount ? Starts[Index + 1] : m_BlockSize;
+
+    return { Bytes + m_BlockOffset + Starts[Index], End - Starts[Index] };
+}
+
+size_t UnpackVisibilityBlock(std::span<const uint8_t> Packed, std::span<uint8_t> Target) noexcept
+{
+    static constexpr uint8_t kRepeats = 128;
+    size_t Written = 0;
+
+    const auto Write = [&Written, Target](uint8_t Byte)
+    {
+        if (Written < Target.size())
+        {
+            Target[Written] = Byte;
+        }
+
+        ++Written;
+    };
+
+    for (size_t Position = 0; Position < Packed.size();)
+    {
+        const uint8_t Code = Packed[Position++];
+
+        if (Code < kRepeats)
+        {
+            const auto Raw = Packed.subspan(Position, std::min<size_t>(Code, Packed.size() - Position));
+            std::for_each(Raw.begin(), Raw.end(), Write);
+            Position += Code;
+        }
+        else if (Position < Packed.size())
+        {
+            const uint8_t Byte = Packed[Position++];
+
+            for (int Left = Code - kRepeats; Left > 0; --Left)
+            {
+                Write(Byte);
+            }
+        }
+    }
+
+    return Written;
+}
+
+const char* FindVisibilityFault(const VisibilityHeader& Visibility, int32_t ClusterCount) noexcept
+{
+    static constexpr const char* kFault = "the visibility data of a system do not fit together";
+
+    if (Visibility.m_ClustersPerByte != 4 || Visibility.m_PlacesPerBlock != 4 || Visibility.m_BlockCount < 1 ||
+        Visibility.m_PlaceCount != Visibility.m_PlacesPerBlock * Visibility.m_BlockCount || Visibility.m_RingCount < 1 ||
+        Visibility.m_RingCount > static_cast<int32_t>(VisibilityHeader::kMaxRings) ||
+        Visibility.m_BlockTableOffset != static_cast<int32_t>(sizeof(VisibilityHeader)) ||
+        Visibility.m_BlockOffset != sizeof(VisibilityHeader) + sizeof(uint32_t) * static_cast<size_t>(Visibility.m_BlockCount))
+    {
+        return kFault;
+    }
+
+    int32_t Places = 0;
+
+    for (int32_t Ring = 0; Ring < Visibility.m_RingCount; ++Ring)
+    {
+        if (Visibility.m_FirstOfRing[Ring] != Places || Visibility.m_CountOfRing[Ring] == 0)
+        {
+            return kFault;
+        }
+
+        Places += Visibility.m_CountOfRing[Ring];
+    }
+
+    if (Places != Visibility.m_UsedPlaceCount || Places > Visibility.m_PlaceCount)
+    {
+        return kFault;
+    }
+
+    const auto* Starts = reinterpret_cast<const uint32_t*>(&Visibility + 1);
+
+    if (Starts[0] != 0 || !std::is_sorted(Starts, Starts + Visibility.m_BlockCount) ||
+        Starts[Visibility.m_BlockCount - 1] > Visibility.m_BlockSize)
+    {
+        return kFault;
+    }
+
+    const size_t PlaceSize = Visibility.GetPlaceSize(ClusterCount);
+
+    for (int32_t Block = 0; Block < Visibility.m_BlockCount; ++Block)
+    {
+        // The last block ends with the last place in use.
+        const int32_t PlacesLeft = Visibility.m_UsedPlaceCount - Block * Visibility.m_PlacesPerBlock;
+        const int32_t PlacesHeld = std::min(PlacesLeft, Visibility.m_PlacesPerBlock);
+
+        if (PlacesHeld <= 0 || UnpackVisibilityBlock(Visibility.GetBlock(Block), {}) != PlaceSize * static_cast<size_t>(PlacesHeld))
+        {
+            return "a block of visibility data does not unpack to its size";
+        }
+    }
+
+    return nullptr;
 }
 
 } // namespace Enlighten

@@ -5,72 +5,17 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
-#include <numbers>
 
 #include "capgras/Log.h"
-#include "enlighten/GeoHash.h"
 #include "enlighten/LightList.h"
+#include "enlighten/SolverParts.h"
 #include "enlighten/Vec128.h"
 
 namespace Enlighten
 {
 
-static constexpr size_t kClustersAtOnce = 16;
 static constexpr size_t kLaneCount = 4;
 static constexpr float kByteScale = 1.0f / 255.0f;
-
-// ---- the directions ------------------------------------------------------------------------------------------------
-
-/**
- * @brief The 256 directions that a byte can stand for: none at all, and 255 points spread evenly over the unit sphere, a Hammersley set.
- * Retail has them as a table (0x140CCA960) whose numbers were written down with six decimals; worked out like this, all are the same to
- * the last bit (measured).
- */
-class DirectionTable
-{
-public:
-    static constexpr size_t kCount = 256;
-
-    DirectionTable(void) noexcept
-    {
-        static constexpr size_t kPointCount = kCount - 1;
-        static constexpr int kIndexBits = 8;
-
-        m_Directions[0] = Float4(0.0f, 0.0f, 0.0f, 1.0f);
-
-        for (size_t Point = 0; Point < kPointCount; ++Point)
-        {
-            uint32_t Mirrored = 0; // the bits of the index the other way around
-
-            for (int Bit = 0; Bit < kIndexBits; ++Bit)
-            {
-                Mirrored |= (static_cast<uint32_t>(Point) >> Bit & 1) << (kIndexBits - 1 - Bit);
-            }
-
-            const float Z = 2.0f * static_cast<float>(Mirrored) / static_cast<float>(kCount) - 1.0f;
-            const float Radius = sqrtf(1.0f - Z * Z);
-            const float Angle = 2.0f * std::numbers::pi_v<float> * ((static_cast<float>(Point) + 0.5f) / static_cast<float>(kPointCount));
-            const float X = Radius * static_cast<float>(cos(static_cast<double>(Angle)));
-            const float Y = Radius * static_cast<float>(sin(static_cast<double>(Angle)));
-
-            m_Directions[Point + 1] = Float4(Round(X), Round(Y), Round(Z), 1.0f);
-        }
-    }
-
-    Float4 operator[](size_t Index) const noexcept { return m_Directions[Index]; }
-
-private:
-    static float Round(float Value) noexcept
-    {
-        static constexpr double kDecimals = 1.0e6;
-
-        return static_cast<float>(std::round(static_cast<double>(Value) * kDecimals) / kDecimals);
-    }
-
-    std::array<Float4, kCount> m_Directions;
-};
-
-static const DirectionTable s_Directions;
 
 // ---- the light of the clusters -------------------------------------------------------------------------------------
 
@@ -93,12 +38,6 @@ struct FourClusters
 
 /** @brief Sixteen clusters in the order that their weights are unpacked in: 0 2 4 6, 1 3 5 7, 8 10 12 14, 9 11 13 15. */
 using ClusterBlock = std::array<FourClusters, 4>;
-
-/** @brief The first cluster of a part of a block; the other three are every second one from there. */
-static constexpr size_t GetFirstOfPart(size_t Part) noexcept
-{
-    return Part / 2 * (2 * kLaneCount) + Part % 2;
-}
 
 static size_t GetBlockCount(const RadiosityHeader::PixelGroup& Group) noexcept
 {
@@ -152,9 +91,6 @@ private:
 static Float4 GatherClusters(const RadiosityHeader::PixelGroup& Group, const RadiosityHeader::GroupLists& Lists,
                              const InputLightingBuffer* const* Inputs, ClusterBlock* Blocks) noexcept
 {
-    static constexpr float kLargestRoot = 15.0f; // of a pixel's weight
-    static constexpr float kLargestScale = 65535.0f;
-    static constexpr float kWeightScale = 1.0f / (kLargestRoot * kLargestRoot * kLargestScale);
     BlockWriter Writer(Blocks);
     Float4 Total = Float4::Zero();
 
@@ -172,7 +108,7 @@ static Float4 GatherClusters(const RadiosityHeader::PixelGroup& Group, const Rad
                 continue;
             }
 
-            const float Scale = static_cast<float>(Lists.m_ClusterScales[Cluster]) * kWeightScale;
+            const float Scale = static_cast<float>(Lists.m_ClusterScales[Cluster]) * kClusterWeightScale;
             const Float4 Light = Float4::Splat(Scale) * LoadLightValue(Input->GetValues(), Lists.m_Clusters[Cluster], Input->m_Precision);
             Writer.Add(Light);
             Sum = Sum + Light;
@@ -190,29 +126,6 @@ static Float4 GatherClusters(const RadiosityHeader::PixelGroup& Group, const Rad
 }
 
 // ---- one pixel -----------------------------------------------------------------------------------------------------
-
-/** @brief The weights of sixteen clusters, from the eight bytes that hold their roots. */
-struct UnpackedWeights
-{
-    Float4 m_Parts[4]; // in the order of a ClusterBlock
-
-    explicit UnpackedWeights(const uint8_t* Packed) noexcept
-    {
-        static constexpr int kBitsPerRoot = 4;
-        static constexpr int16_t kRootMask = 0x0F;
-        const __m128i Zero = _mm_setzero_si128();
-        const __m128i Bytes = _mm_unpacklo_epi8(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(Packed)), Zero);
-        const __m128i EvenRoots = _mm_and_si128(Bytes, _mm_set1_epi16(kRootMask));
-        const __m128i OddRoots = _mm_srli_epi16(Bytes, kBitsPerRoot);
-        const __m128i Even = _mm_mullo_epi16(EvenRoots, EvenRoots);
-        const __m128i Odd = _mm_mullo_epi16(OddRoots, OddRoots);
-
-        m_Parts[0] = _mm_cvtepi32_ps(_mm_unpacklo_epi16(Even, Zero));
-        m_Parts[1] = _mm_cvtepi32_ps(_mm_unpacklo_epi16(Odd, Zero));
-        m_Parts[2] = _mm_cvtepi32_ps(_mm_unpackhi_epi16(Even, Zero));
-        m_Parts[3] = _mm_cvtepi32_ps(_mm_unpackhi_epi16(Odd, Zero));
-    }
-};
 
 /** @brief The light on one pixel. */
 static Float4 SolvePixel(std::span<const ClusterBlock> Blocks, const uint8_t* Weights, Float4 Scale) noexcept
@@ -246,6 +159,7 @@ static Float4 SolveDirection(std::span<const ClusterBlock> Blocks, const uint8_t
 {
     static constexpr float kLeastLight = 0.001f;
     const Float4 Half = Float4::Splat(0.5f);
+    const auto Table = GetSolverDirections();
     Float4 Sum = Float4::Zero();
 
     for (const ClusterBlock& Block : Blocks)
@@ -257,10 +171,10 @@ static Float4 SolveDirection(std::span<const ClusterBlock> Blocks, const uint8_t
             const Float4 Light = Block[Part].m_Luminance * Unpacked.m_Parts[Part];
             const uint8_t* First = Directions + GetFirstOfPart(Part);
 
-            Sum = Sum + s_Directions[First[0]] * Light.Splat<0>();
-            Sum = Sum + s_Directions[First[2]] * Light.Splat<1>();
-            Sum = Sum + s_Directions[First[4]] * Light.Splat<2>();
-            Sum = Sum + s_Directions[First[6]] * Light.Splat<3>();
+            Sum = Sum + Table[First[0]] * Light.Splat<0>();
+            Sum = Sum + Table[First[2]] * Light.Splat<1>();
+            Sum = Sum + Table[First[4]] * Light.Splat<2>();
+            Sum = Sum + Table[First[6]] * Light.Splat<3>();
         }
 
         Weights += kClustersAtOnce / 2;
@@ -389,71 +303,15 @@ private:
     uint32_t m_Before;
 };
 
-/**
- * @brief Pairs the systems that the data names with their light. A system that is not loaded, or whose light has another size, is black.
- * 0x14075E820 with 0x140762FD0 (read). So is the last one of every list, which is no system: it makes the clusters of a group an even
- * number, and has no number of its own for the one it adds. The game never has light for it.
- * @return null, or what is wrong.
- */
-static const char* FindInputs(const RadiosityHeader& Radiosity, const IrradianceTask& Task, const InputLightingBuffer** Inputs) noexcept
-{
-    const auto Systems = Radiosity.GetSystems();
-    const auto Sizes = Radiosity.GetInputSizes();
-
-    for (size_t Index = 0; Index < Systems.size(); ++Index)
-    {
-        const bool bIsSky = Systems[Index] == Geo::kEnvironmentGuid;
-        const InputLightingBuffer* Input = bIsSky ? Task.m_Environment : Task.m_InputLighting[Index];
-        Inputs[Index] = Systems[Index] != Geo::kInvalidGuid ? Input : nullptr;
-
-        if (Inputs[Index] == nullptr)
-        {
-            continue;
-        }
-
-        if (Input->m_SystemId != Systems[Index])
-        {
-            return "the input lighting is of other systems, or in another order";
-        }
-
-        if (Input->GetValueCount() != static_cast<size_t>(Sizes[Index]) + 1)
-        {
-            Inputs[Index] = nullptr;
-
-            if (bIsSky)
-            {
-                return "the light of the sky has another size than the data was made for";
-            }
-        }
-    }
-
-    return nullptr;
-}
-
 /** @brief Whether the history is of these systems and this scale; it is brought up to date. 0x14075FFB0 and in 0x140751FA0 (read). */
 static bool DoesHistoryHold(const RadiosityHeader& Radiosity, const InputLightingBuffer* const* Inputs, float Scale,
                             std::span<float> History) noexcept
 {
-    static constexpr uint32_t kSeed = 0xFAFAFAFA;
     static constexpr float kLeastDifference = 1.1920929e-07f; // FLT_EPSILON
-    static constexpr size_t kWordsPerGuid = sizeof(Geo::GeoGuid) / sizeof(uint32_t);
     float& StoredHash = History[static_cast<size_t>(Radiosity.m_GroupCount)];
     float& StoredScale = History[static_cast<size_t>(Radiosity.m_GroupCount) + 1];
-    uint32_t Hash = kSeed;
-
-    for (int32_t Index = 0; Index < Radiosity.m_SystemCount; ++Index)
-    {
-        const Geo::GeoGuid Id = Inputs[Index] != nullptr ? Inputs[Index]->m_SystemId : Geo::GeoGuid{};
-        Hash = Geo::HashWords(&Id, kWordsPerGuid, Hash);
-    }
-
-    const bool bIsSameHash = memcmp(&StoredHash, &Hash, sizeof(Hash)) == 0; // as bits: some of them are no number
+    const bool bIsSameHash = UpdateInputHash({ Inputs, static_cast<size_t>(Radiosity.m_SystemCount) }, StoredHash);
     const bool bIsSameScale = !(fabsf(Scale - StoredScale) > kLeastDifference);
-
-    if (!bIsSameHash)
-    {
-        memcpy(&StoredHash, &Hash, sizeof(Hash));
-    }
 
     if (!bIsSameScale)
     {
@@ -466,16 +324,14 @@ static bool DoesHistoryHold(const RadiosityHeader& Radiosity, const InputLightin
 /** @brief Adds up what has changed on a group, and says whether that is enough to solve it again. */
 static bool HasChangedEnough(Float4 GroupLight, float& Changed, float Threshold, float LeastLight) noexcept
 {
-    static constexpr float kThird = 1.0f / 3.0f;
     static constexpr float kSolved = -1.0f;
 
     if (Threshold > 0.0f)
     {
         const float Before = Changed > 0.0f ? Changed : 0.0f;
-        const float Light = Dot4(KeepXyz(Float4::Splat(kThird)), GroupLight).GetX();
         Changed = GroupLight.Splat<3>().GetX() + Before;
 
-        if (!(Changed / (Light + LeastLight) >= Threshold))
+        if (!(Changed / (GetMeanColour(GroupLight) + LeastLight) >= Threshold))
         {
             return false;
         }
@@ -549,7 +405,9 @@ const char* SolveIrradiance(const IrradianceTask& Task, std::span<uint8_t> Scrat
         return "too little scratch memory";
     }
 
-    if (const char* Fault = FindInputs(*Radiosity, Task, Inputs); Fault != nullptr)
+    if (const char* Fault =
+            FindInputs(Radiosity->GetSystems(), Radiosity->GetInputSizes(), Task.m_InputLighting, Task.m_Environment, Inputs);
+        Fault != nullptr)
     {
         return Fault;
     }

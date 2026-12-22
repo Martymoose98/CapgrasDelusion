@@ -2,7 +2,11 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
+#include <span>
 
+#include "libtp/gx/ConeShape.h"
+#include "libtp/gx/SceneSpotLight.h"
 #include "libtp/rs/ScreenPass.h"
 
 namespace tp::rs
@@ -10,7 +14,8 @@ namespace tp::rs
 
 /**
  * @brief The light that reaches the whole picture: the sun and the sky, added to what the lamps gave. Class name from RTTI (vtable
- * 0x140CFF2F8). Not built: the lamps that are drawn one by one because they have shadows ("Draw PointLight", "Draw SpotLight").
+ * 0x140CFF2F8). Then the lamps that are drawn one by one, because they have shadows: the spot lights. Not built: those that shine to
+ * all sides ("Draw PointLight"), which no level has.
  */
 class PassLighting
 {
@@ -43,12 +48,15 @@ public:
 
         rhi::RefPtr<rhi::TextureView> m_EnvironmentBrdf; // env_brdf
         rhi::RefPtr<rhi::TextureView> m_SkyReflection;   // texSpecularLD
+        rhi::RefPtr<rhi::TextureView> m_SecondSkyReflection; // of the second sky: only for water, which is drawn later
         rhi::RefPtr<rhi::ConstantBufferView> m_LocalReflection;
         rhi::RefPtr<rhi::TextureView> m_LocalReflectionCube;
 
         rhi::RefPtr<rhi::ConstantBufferView> m_LightProbe;
         rhi::RefPtr<rhi::TextureView> m_ProbeIndirection;
         std::array<rhi::RefPtr<rhi::TextureView>, 3> m_ProbeCoefficients;
+
+        std::span<const std::unique_ptr<gx::SceneSpotLight>> m_SpotLights;
 
         bool m_bHasSun = false;
         bool m_bHasSky = false;
@@ -67,10 +75,22 @@ public:
 private:
     const ScreenProgram* GetProgram(uint32_t Variant);
 
+    /** @brief For the shape of a lamp's light: added wherever something lies in front of its far side. */
+    bool InitializeSpotLights(void);
+
+    /** @brief The sun and the sky, over the whole picture. */
+    void DrawScreen(rhi::CommandList& Commands, const Inputs& Sources);
+
+    /** @brief 0x1408BAB40 (read). */
+    void DrawSpotLight(rhi::CommandList& Commands, const Inputs& Sources, const gx::SceneSpotLight& Light);
+
     rhi::Device* m_pDevice = nullptr;
     fnd::SharedHandle<res::ResourcePack> m_Shaders;
     ScreenTriangle m_Triangle;
     std::array<ScreenProgram, Variant_Count> m_Programs;
+    gx::ConeShape m_Cone;
+    rhi::RefPtr<rhi::PipelineState> m_SpotState;
+    rhi::RefPtr<rhi::DescriptorSetLayout> m_SpotLayout;
 };
 
 } // namespace tp::rs

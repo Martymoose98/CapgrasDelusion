@@ -163,10 +163,37 @@ void LevelViewTask::CollectMeshes(void)
     }
 
     m_View = m_Start.value_or(ViewPoint{ (Whole.m_Min + Whole.m_Max) * 0.5f });
-    capgras::Log("%s: %zu meshes from (%.1f %.1f %.1f) to (%.1f %.1f %.1f); draws: pre-Z %zu, G-buffer %zu, transparent %zu; "
-                 "%zu meshes with a lightmap",
+    capgras::Log("%s: %zu meshes from (%.1f %.1f %.1f) to (%.1f %.1f %.1f); draws: pre-Z %zu, G-buffer %zu, transparent %zu, "
+                 "distorting %zu; %zu meshes with a lightmap",
                  m_MapName.c_str(), m_Meshes.size(), Whole.m_Min.m_X, Whole.m_Min.m_Y, Whole.m_Min.m_Z, Whole.m_Max.m_X, Whole.m_Max.m_Y,
-                 Whole.m_Max.m_Z, PartCounts[0], PartCounts[1], PartCounts[4], LightmapCount);
+                 Whole.m_Max.m_Z, PartCounts[0], PartCounts[1], PartCounts[4], PartCounts[5], LightmapCount);
+}
+
+void LevelViewTask::AddShadowLight(const SpotLight& Source)
+{
+    tp::gx::SpotLightDescription Description;
+    Description.m_Position = Source.m_Position;
+    Description.m_Direction = Source.m_Direction;
+    std::copy_n(Source.m_Color, std::size(Description.m_Color), Description.m_Color);
+    Description.m_Range = Source.m_Range;
+    Description.m_Intensity = Source.m_Intensity;
+    Description.m_InnerAngle = Source.m_InnerAngle;
+    Description.m_OuterAngle = Source.m_OuterAngle;
+    Description.m_ConstantBias = Source.m_ConstantBias;
+    Description.m_SlopeScaleBias = Source.m_SlopeScaleBias;
+    Description.m_NormalOffsetScale = Source.m_NormalOffsetScale;
+    Description.m_CameraBias = Source.m_CameraBias;
+    Description.m_MapSize = Source.m_ShadowMapSize;
+
+    auto Light = std::make_unique<tp::gx::SceneSpotLight>();
+
+    if (Light->Initialize(GxRenderSystem::GetInstance().GetDevice(), Description))
+    {
+        capgras::Log("spot light with a shadow of %u at (%.1f %.1f %.1f) to (%.2f %.2f %.2f), range %.1f, intensity %.1f",
+                     Description.m_MapSize, Source.m_Position.m_X, Source.m_Position.m_Y, Source.m_Position.m_Z, Source.m_Direction.m_X,
+                     Source.m_Direction.m_Y, Source.m_Direction.m_Z, Source.m_Range, Source.m_Intensity);
+        m_SpotLights.push_back(std::move(Light));
+    }
 }
 
 void LevelViewTask::CollectLights(void)
@@ -184,6 +211,12 @@ void LevelViewTask::CollectLights(void)
 
     for (const SpotLight& Source : Lamps.GetSpotLights())
     {
+        if (Source.m_bCastsShadow)
+        {
+            AddShadowLight(Source);
+            continue;
+        }
+
         tp::rs::GroupLight& Light = m_Lights.emplace_back();
         Light.m_Position = Source.m_Position;
         Light.m_Direction = Source.m_Direction;
@@ -448,6 +481,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     const StageSettings& Surroundings = Environment.GetSettings();
     tp::rs::SceneLights Lights;
     Lights.m_Lamps = m_Lights;
+    Lights.m_SpotLights = m_SpotLights;
     Lights.m_Sun = MakeSunLight(Surroundings);
     Lights.m_Ev = m_Ev.value_or(Environment.HasStage() ? m_Exposure.GetEv() : 0.0f);
     Lights.m_CharacterLight = Surroundings.m_CharacterLight;
@@ -482,6 +516,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 bool LevelViewTask::OnFinalize(void)
 {
     m_Meshes.clear();
+    m_SpotLights.clear();
     m_Model.Finalize();
     m_Renderer.Finalize();
     m_Lists = {};
