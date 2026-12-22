@@ -42,6 +42,8 @@ target_link_libraries(capgras_log PRIVATE capgras_options)
 add_library(enlighten STATIC
     src/enlighten/BounceResampling.cpp
     src/enlighten/BounceResampling.h
+    src/enlighten/CpuWorker.cpp
+    src/enlighten/CpuWorker.h
     src/enlighten/DirectInputLighting.cpp
     src/enlighten/DirectInputLighting.h
     src/enlighten/DirectionalVisibility.cpp
@@ -113,10 +115,16 @@ add_library(libtp STATIC
     src/libtp/gi/AlbedoMap.cpp
     src/libtp/gi/AlbedoMap.h
     src/libtp/gi/EnlightenAssets.h
+    src/libtp/gi/GiManager.cpp
+    src/libtp/gi/GiManager.h
     src/libtp/gi/LightmapUvMap.cpp
     src/libtp/gi/LightmapUvMap.h
+    src/libtp/gi/ResEnlightenAlbedo.h
     src/libtp/gi/ResEnlightenLightmapUV.cpp
     src/libtp/gi/ResEnlightenLightmapUV.h
+    src/libtp/gi/ResEnlightenSystem.h
+    src/libtp/gi/RuntimeManager.cpp
+    src/libtp/gi/RuntimeManager.h
     src/libtp/gx/BrightnessPass.cpp
     src/libtp/gx/BrightnessPass.h
     src/libtp/gx/ConeShape.cpp
@@ -151,6 +159,8 @@ add_library(libtp STATIC
     src/libtp/gx/MaterialInstance.h
     src/libtp/gx/MaterialPipeline.cpp
     src/libtp/gx/MaterialPipeline.h
+    src/libtp/gx/MeshAsset.cpp
+    src/libtp/gx/MeshAsset.h
     src/libtp/gx/MeshHead.cpp
     src/libtp/gx/MeshHead.h
     src/libtp/gx/PartVisibility.h
@@ -171,6 +181,8 @@ add_library(libtp STATIC
     src/libtp/gx/ResShader.h
     src/libtp/gx/ResTexture.cpp
     src/libtp/gx/ResTexture.h
+    src/libtp/gx/SceneCulling.cpp
+    src/libtp/gx/SceneCulling.h
     src/libtp/gx/SceneExposure.cpp
     src/libtp/gx/SceneExposure.h
     src/libtp/gx/SceneFog.h
@@ -195,6 +207,8 @@ add_library(libtp STATIC
     src/libtp/hid/Pad.h
     src/libtp/math/BoundingBox.cpp
     src/libtp/math/BoundingBox.h
+    src/libtp/math/Frustum.cpp
+    src/libtp/math/Frustum.h
     src/libtp/math/KMath.cpp
     src/libtp/math/KMath.h
     src/libtp/mot/BonePose.cpp
@@ -305,6 +319,8 @@ add_library(libtp STATIC
     src/libtp/rs/PassSsrComposite.h
     src/libtp/rs/PassSsrCompute.cpp
     src/libtp/rs/PassSsrCompute.h
+    src/libtp/rs/PassTextureSky.cpp
+    src/libtp/rs/PassTextureSky.h
     src/libtp/rs/PassVolumeFog.cpp
     src/libtp/rs/PassVolumeFog.h
     src/libtp/rs/SceneBomb.h

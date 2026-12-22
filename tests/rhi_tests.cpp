@@ -40,6 +40,7 @@
 #include "libtp/rs/PassVolumeFog.h"
 #include "libtp/rs/PassGroupLighting.h"
 #include "libtp/rs/PassLighting.h"
+#include "libtp/rs/PassTextureSky.h"
 #include "libtp/rs/PassOETF.h"
 #include "libtp/rs/PassPseudoLightAccumBuffer.h"
 #include "libtp/rs/PassSSAOComposite.h"
@@ -430,6 +431,27 @@ static void TestSunCascades(void)
     // Behind the camera there is nothing to throw a shadow on.
     const tp::K_MATH::BoundingBox Behind = { { -5.0f, -5.0f, 10.0f }, { 5.0f, 5.0f, 20.0f } };
     CHECK(!tp::rs::MakeSunCascades(Settings, Camera, kDown, Behind, kMapSize).m_bIsUsed[0]);
+}
+
+/** @brief The dome of the sky: turned and stretched, but not moved, and as bright as the exposure makes it. */
+static void TestTextureSky(void)
+{
+    static constexpr float kEv = 3.0f;
+    static constexpr float kExposure = 1.0f / (1.2f * 8.0f);
+
+    tp::rs::SceneSkySphere Sky;
+    Sky.m_Scale = { 2.0f, 3.0f, 4.0f };
+    Sky.m_Rotation = tp::K_MATH::MakeRotationYxz({ 0.0f, std::numbers::pi_v<float> / 2.0f, 0.0f });
+    Sky.m_MultipliedColor[0] = 100.0f;
+    Sky.m_AddedColor[1] = 10.0f;
+
+    const tp::rs::CbSky Constants = tp::rs::PassTextureSky::MakeConstants(Sky, kEv);
+    const auto IsNear = [](float Value, float Wanted) { return std::abs(Value - Wanted) < 1e-5f; };
+    CHECK(IsNear(Constants.m_MulColor[0], 100.0f * kExposure) && IsNear(Constants.m_AddColor[1], 10.0f * kExposure));
+
+    // x goes to -z, and z to x.
+    CHECK(IsNear(Constants.m_World[2][0], -2.0f) && IsNear(Constants.m_World[1][1], 3.0f) && IsNear(Constants.m_World[0][2], 4.0f));
+    CHECK(Constants.m_World[0][3] == 0.0f && Constants.m_World[1][3] == 0.0f && Constants.m_World[2][3] == 0.0f);
 }
 
 /** @brief Which lighting shader a frame gets, by what it has. */
@@ -1695,7 +1717,8 @@ static float GetTransmittance(const tp::gx::SceneHeightFog::Layer& Layer, const 
 }
 
 /** @brief Each fog by itself and both together, over the floor and the wall; and nothing where nothing has been drawn. */
-static void TestFogs(Device& Owner, CommandList& List, PictureExchange& Exchange, const tp::res::ResourcePack& ResidentShaders)
+static void TestFogs(Device& Owner, CommandList& List, PictureExchange& Exchange, const tp::res::ResourcePack& ResidentShaders,
+                     const tp::res::ResourcePack& EffectShaders)
 {
     static constexpr float kSeen = 0.5f; // in the depth buffer; what counts is that it is not the far plane
     static constexpr auto kDepthFormat = static_cast<Format>(49);
@@ -1718,7 +1741,19 @@ static void TestFogs(Device& Owner, CommandList& List, PictureExchange& Exchange
 
     tp::rs::PassFog Pass;
     tp::rs::FogBuffers Buffers;
-    CHECK(Pass.Initialize(Owner, ResidentShaders) && Buffers.Initialize(Owner));
+    CHECK(Pass.Initialize(Owner, ResidentShaders, EffectShaders) && Pass.CreateTargets(Owner, RoomTest::kWidth, RoomTest::kHeight) &&
+          Buffers.Initialize(Owner));
+
+    // The sky has a quarter of the size. Its colours change in straight lines, which no blur bends.
+    static constexpr uint32_t kSkyDivisor = 4;
+    const auto GetSkyColor = [](float U, float V) -> Pixel { return { 0.2f + 0.6f * U, 0.3f, 0.9f - 0.5f * V, 1.0f }; };
+    const tp::gx::PictureTarget Sky =
+        Exchange.Upload(TestPicture(RoomTest::kWidth / kSkyDivisor, RoomTest::kHeight / kSkyDivisor,
+                                    [&](uint32_t X, uint32_t Y)
+                                    {
+                                        return GetSkyColor((static_cast<float>(X) + 0.5f) * kSkyDivisor / RoomTest::kWidth,
+                                                           (static_cast<float>(Y) + 0.5f) * kSkyDivisor / RoomTest::kHeight);
+                                    }));
 
     const auto Run = [&](const tp::gx::SceneFogs& Fogs, float DepthValue)
     {
@@ -1727,8 +1762,9 @@ static void TestFogs(Device& Owner, CommandList& List, PictureExchange& Exchange
         const tp::gx::PictureTarget Light = Exchange.Upload(Scene);
         const auto Lump = RefPtr<DrawLump>::Adopt(new DrawLump(Light.m_Lump->GetTargets(), DepthView));
         Buffers.Update(Fogs, RoomTest::kFar, FrameSlot);
-        const tp::rs::PassFog::Inputs Sources = { &Room.m_Scene, &Fogs, &Buffers.GetConstants(),
-                                                  Owner.CreateConstantBufferView(*Constants, 0), Distance.m_View };
+        const tp::rs::PassFog::Inputs Sources = { &Room.m_Scene,           &Fogs,
+                                                  &Buffers.GetConstants(), Owner.CreateConstantBufferView(*Constants, 0),
+                                                  Distance.m_View,         Sky.m_View };
         List.ClearDepth(*Lump, DepthValue);
         Pass.Record(List, Sources, *Lump, RoomTest::kWidth, RoomTest::kHeight, FrameSlot);
 
@@ -1795,6 +1831,54 @@ static void TestFogs(Device& Owner, CommandList& List, PictureExchange& Exchange
 
     printf("fogs: at most %.7f beside the formulas, %.7f beside a layer that is a hundredth denser\n", Worst, Noticed);
     CHECK(Worst < 0.0001f && Noticed > 0.0005f);
+
+    // The fog of the sky. Near the borders the picture on the other side comes in, so there only the colour counts that is the same
+    // everywhere.
+    static constexpr uint32_t kSideBorder = RoomTest::kWidth / 5;
+    static constexpr uint32_t kEndBorder = RoomTest::kHeight / 3;
+    static constexpr uint32_t kSameChannel = 1;
+    float WorstSky = 0.0f;
+    float GreatestShare = 0.0f;
+
+    for (const tp::gx::FogMode Mode : { tp::gx::FogMode::Linear, tp::gx::FogMode::Exponential, tp::gx::FogMode::ExponentialSquared })
+    {
+        for (const float Clip : { 2.8f, 10.0f })
+        {
+            tp::gx::SceneFogs SkyFogs;
+            SkyFogs.m_SkyTextureFog = { true, Mode, 1.0f, 4.0f, Clip, 0.7f };
+            const TestPicture Seen = Run(SkyFogs, kSeen);
+            CHECK(ComparePictures(Run(SkyFogs, 1.0f), Scene) == 0.0f);
+
+            // The same numbers as those of a plain fog, but the straight one is multiplied with its density here.
+            const tp::gx::SceneFog Same = { true, Mode, {}, 1.0f, 4.0f, Clip, 0.7f };
+            const float Factor = Mode == tp::gx::FogMode::Linear ? Same.m_Density : 1.0f;
+
+            for (uint32_t Y = 0; Y < RoomTest::kHeight; ++Y)
+            {
+                const float Share = GetFogShare(Same, RoomTest::GetDistance(Y, RoomTest::kHeight)) * Factor;
+                GreatestShare = std::max(GreatestShare, Share);
+
+                for (uint32_t X = 0; X < RoomTest::kWidth; ++X)
+                {
+                    const bool IsInside =
+                        X - kSideBorder < RoomTest::kWidth - 2 * kSideBorder && Y - kEndBorder < RoomTest::kHeight - 2 * kEndBorder;
+                    const Pixel Color =
+                        GetSkyColor((static_cast<float>(X) + 0.5f) / RoomTest::kWidth, (static_cast<float>(Y) + 0.5f) / RoomTest::kHeight);
+                    const Pixel& Below = Scene.At(static_cast<int32_t>(X), static_cast<int32_t>(Y));
+                    const Pixel& Got = Seen.At(static_cast<int32_t>(X), static_cast<int32_t>(Y));
+
+                    for (uint32_t Channel = 0; Channel < 3; ++Channel)
+                    {
+                        const float Difference = std::abs(Got[Channel] - std::lerp(Below[Channel], Color[Channel], Share));
+                        WorstSky = std::max(WorstSky, IsInside || Channel == kSameChannel ? Difference : 0.0f);
+                    }
+                }
+            }
+        }
+    }
+
+    printf("the fog of the sky: up to %.2f of it, at most %.5f beside the formula\n", GreatestShare, WorstSky);
+    CHECK(WorstSky < 0.002f && GreatestShare > 0.3f);
 
     // What materials get: all of it at once, and the second branch without any.
     Fogs.m_Fog.m_bIsVisible = true;
@@ -2387,7 +2471,7 @@ static void TestWithGame(const char* GameFolder)
                 TestPseudoLight(Graphics.GetDevice(), *List, Chain.GetExchange(), *Renderer, *Resident);
                 TestOcclusion(Graphics.GetDevice(), *List, Chain.GetExchange(), Chain.GetEffects(), *Resident);
                 TestReflections(Graphics.GetDevice(), *List, Chain.GetExchange(), *Renderer, *Resident);
-                TestFogs(Graphics.GetDevice(), *List, Chain.GetExchange(), *Resident);
+                TestFogs(Graphics.GetDevice(), *List, Chain.GetExchange(), *Resident, *Effects);
                 TestVolumeFog(Graphics.GetDevice(), *List, Chain.GetExchange(), *Renderer, *Effects);
                 TestShadowVolume(Graphics.GetDevice(), *List, *Resident);
                 TestBombs(Graphics.GetDevice(), *List, Chain.GetExchange(), *Renderer);
@@ -2425,6 +2509,7 @@ int main(int Count, char** Arguments)
     TestLamps();
     TestLightingVariants(Owner);
     TestSunCascades();
+    TestTextureSky();
     TestDisplayMap();
     TestPicturePlace();
     TestTextures(Owner, *List);

@@ -67,9 +67,11 @@ bool System::CreatePasses(void)
                        m_SsaoComposite.Initialize(*m_pDevice, m_Effects) && m_Ssr.Initialize(*m_pDevice, *m_ResidentShaders) &&
                        m_SsrComposite.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
                        m_FurBlur.Initialize(*m_pDevice, *m_Shaders, *m_EffectShaders, *m_ResidentShaders) &&
-                       m_GlitchNoise.Initialize(m_Effects) && m_BombCylinder.Initialize(*m_pDevice, *m_Shaders) && m_Fog.Initialize(*m_pDevice, *m_ResidentShaders) &&
+                       m_GlitchNoise.Initialize(m_Effects) && m_BombCylinder.Initialize(*m_pDevice, *m_Shaders) &&
+                       m_Fog.Initialize(*m_pDevice, *m_ResidentShaders, *m_EffectShaders) &&
                        m_VolumeFog.Initialize(*m_pDevice, *m_Shaders, *m_EffectShaders) &&
-                       m_ShadowVolume.Initialize(*m_pDevice, *m_ResidentShaders);
+                       m_ShadowVolume.Initialize(*m_pDevice, *m_ResidentShaders) &&
+                       m_TextureSky.Initialize(*m_pDevice, *m_Shaders, m_Effects, FindResidentTexture("default_sky_sphere.bc.rtex"));
     }
 
     return m_bHasPasses;
@@ -125,7 +127,13 @@ bool System::CreateTargets(uint32_t Width, uint32_t Height)
         !m_SsrComposite.CreateTargets(*m_pDevice, Width, Height) || !m_ShadowBlur.CreateTargets(*m_pDevice, Width, Height) ||
         !m_Distortion.CreateTargets(*m_pDevice, Width, Height) || !m_VolumeFog.CreateTargets(*m_pDevice, Width, Height) ||
         !m_FurBlur.CreateTargets(*m_pDevice, Width, Height) || !m_GlitchNoise.CreateTargets(*m_pDevice, Width, Height) ||
+        !m_Fog.CreateTargets(*m_pDevice, Width, Height) ||
         !m_PostProcess.CreateTargets(*m_pDevice, Width, Height))
+    {
+        return false;
+    }
+
+    if (!m_TextureSky.CreateTargets(*m_pDevice, Targets[kGBufferLight], Width, Height))
     {
         return false;
     }
@@ -176,8 +184,11 @@ void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Li
     m_Scene.SetCamera(Camera.m_View, Projection, Camera.m_Near, Camera.m_Far, m_Frame == 0);
     m_Scene.SetCharacterLight(Lights.m_CharacterLight);
     m_Scene.m_ExposureNormalizeFactor = GetExposure(Lights.m_Ev);
+    m_Scene.m_GiLightEvaluateScale = Lights.m_GiLightEvaluateScale;
     m_Scene.m_Time = Seconds;
     m_Scene.m_DeltaTime = DeltaSeconds;
+
+    // The whole size even when less is drawn, as in retail (0x1407EE51B), although the water's shaders would need the other one.
     m_Scene.m_ScreenSize[0] = static_cast<float>(m_Width);
     m_Scene.m_ScreenSize[1] = static_cast<float>(m_Height);
 
@@ -188,9 +199,9 @@ void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Li
     memcpy(m_SceneConstants->GetMemory(FrameSlot), &m_Scene, sizeof(m_Scene));
     m_Constants.Update(Lights, DeltaSeconds, m_Resolution, FrameSlot);
 
-    // A fog whose picture is not built has to be off for the materials, too: they would fade into black.
+    // A fog whose picture is missing has to be off for the materials, too: they would fade into black.
     gx::SceneFogs Fogs = Lights.m_Fogs;
-    Fogs.m_SkyTextureFog.m_bIsVisible = false;
+    Fogs.m_SkyTextureFog.m_bIsVisible = Fogs.m_SkyTextureFog.m_bIsVisible && Lights.m_pSkySphere != nullptr;
     Fogs.m_CubemapFog.m_bIsVisible = Fogs.m_CubemapFog.m_bIsVisible && Fogs.m_CubemapFog.m_Texture;
     m_Fogs.Update(Fogs, Camera.m_Far, FrameSlot);
 }
@@ -258,7 +269,8 @@ void System::RecordOverLight(rhi::CommandList& Commands, const SceneLights& Ligh
         m_SsaoComposite.Record(Commands, m_Ssao.GetResult(), Resolution, *m_LightLump, Size.m_Width, Size.m_Height);
     }
 
-    const PassFog::Inputs Sources = { &m_Scene, &Lights.m_Fogs, &m_Fogs.GetConstants(), Resolution, m_LinearDepth.GetResult() };
+    const PassFog::Inputs Sources = { &m_Scene, &Lights.m_Fogs, &m_Fogs.GetConstants(), Resolution, m_LinearDepth.GetResult(),
+                                      Lights.m_pSkySphere != nullptr ? GetSky() : rhi::RefPtr<rhi::TextureView>() };
     m_Fog.Record(Commands, Sources, *m_LightingLump, Size.m_Width, Size.m_Height, FrameSlot);
 
     const PassBombCylinder::Inputs Bombs = {
@@ -281,7 +293,6 @@ gx::PassBindings System::MakeEffectBindings(const PassLighting::Inputs& Light, u
     Bindings.AddConstants("SystemCbDynamicResolution", Light.m_Resolution);
     Bindings.AddConstants("SystemCbShadow", Light.m_Shadow);
 
-    // Not built: the blurred picture of the sky that one of the fogs takes its colour from.
     const FogConstants& Fogs = GetFogConstants();
     Bindings.AddConstants("SystemCbFogsBranch", Fogs.m_Branch);
     Bindings.AddConstants("SystemCbFogsBranch", Fogs.m_NoFogsBranch, kFresnelDistortion);
@@ -297,6 +308,7 @@ gx::PassBindings System::MakeEffectBindings(const PassLighting::Inputs& Light, u
                             PassSampler::ReverseShadow);
     }
 
+    Bindings.AddTexture("texSky", GetSky(), PassSampler::LinearWrap);
     Bindings.AddTexture("texSceneDepth", Light.m_LinearDepth, PassSampler::PointClamp);
     Bindings.AddTexture("texSpecularLD", Light.m_SkyReflection, PassSampler::LinearClamp);
     Bindings.AddTexture("texSpecularLD", Light.m_SecondSkyReflection, PassSampler::LinearClamp, kWater);
@@ -373,7 +385,20 @@ void System::SetSkyInputs(PassLighting::Inputs& Light, const SceneLights& Lights
     Light.m_LocalReflectionCube = GetReflection(Lights.m_pLocalSky);
 }
 
-bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneLights& Lights,
+void System::SetClipBoxes(std::vector<K_MATH::OrientedBox> Boxes)
+{
+    static constexpr size_t kMost = 64; // in 0x1407CF680 (read)
+
+    Boxes.resize(std::min(Boxes.size(), kMost));
+
+    if (Boxes != m_ClipBoxes)
+    {
+        m_ClipBoxes = std::move(Boxes);
+        ++m_ClipVersion;
+    }
+}
+
+bool System::Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> Meshes, const SceneLights& Lights,
                     const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t Width, uint32_t Height)
 {
     static constexpr float kNothing[4] = {};
@@ -396,6 +421,34 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     m_Exposures[m_Frame % kKeptExposures] = Lights.m_Ev;
     ++m_Frame;
 
+    // SceneTraverse puts what the camera sees on its lists, and what throws a shadow on others (0x1408BF260, read).
+    const gx::CullView View = gx::MakeCameraCullView(Camera.m_View, m_Scene.m_Projection, m_Lod);
+    std::vector<const gx::SceneMesh*> Seen;
+    std::vector<gx::SceneMesh*> Casters;
+    m_Counts = {};
+    m_Counts.m_Meshes = static_cast<uint32_t>(Meshes.size());
+
+    for (gx::SceneMesh* Mesh : Meshes)
+    {
+        Mesh->SetClipBoxes(m_ClipBoxes, m_ClipVersion);
+        Mesh->Cull(*m_pDevice, View, FrameSlot);
+
+        if (Mesh->IsSeen(View.m_Index))
+        {
+            Seen.push_back(Mesh);
+        }
+
+        if (Mesh->CastsShadow())
+        {
+            Casters.push_back(Mesh);
+        }
+
+        Mesh->CountPlaces(m_Counts.m_Places, m_Counts.m_Triangles, m_Counts.m_SeenPlaces, m_Counts.m_SeenTriangles);
+    }
+
+    m_Counts.m_SeenMeshes = static_cast<uint32_t>(Seen.size());
+    m_Counts.m_Casters = static_cast<uint32_t>(Casters.size());
+
     Commands.BeginEvent(L"ClearPass");
     Commands.ClearTarget(*m_GBufferLump, kNothing);
     Commands.ClearDepth(*m_GBufferLump, kFarDepth);
@@ -408,13 +461,21 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     Commands.BeginRenderPass(*m_PreZLump);
     Commands.SetViewports({ &Viewport, 1 });
     Commands.SetScissorRects({ &Scissor, 1 });
-    DrawMeshes(Commands, Meshes, MaterialPass::PreZ, FrameSlot);
+    DrawMeshes(Commands, Seen, MaterialPass::PreZ, FrameSlot);
     Commands.EndRenderPass();
     Commands.EndEvent();
 
+    if (Lights.m_pSkySphere != nullptr)
+    {
+        m_TextureSky.Record(Commands, *Lights.m_pSkySphere, m_SceneViews[FrameSlot], m_GBufferViews[kGBufferLight], Lights.m_Ev, Viewport,
+                            FrameSlot);
+        Commands.SetViewports({ &Viewport, 1 });
+        Commands.SetScissorRects({ &Scissor, 1 });
+    }
+
     Commands.BeginEvent(L"G-Buffer");
     Commands.BeginRenderPass(*m_GBufferLump);
-    DrawMeshes(Commands, Meshes, MaterialPass::GBuffer, FrameSlot);
+    DrawMeshes(Commands, Seen, MaterialPass::GBuffer, FrameSlot);
     Commands.EndRenderPass();
     Commands.EndEvent();
 
@@ -450,9 +511,9 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     {
         const float HalfHeight = std::tan(Camera.m_VerticalFieldOfView / 2.0f);
         const float Aspect = static_cast<float>(Width) / static_cast<float>(Height);
-        const ShadowCamera Seen = { Camera.m_View, HalfHeight * Aspect, HalfHeight, Camera.m_Near, Camera.m_Far };
-        m_Shadow.Record(Commands, *m_pDevice, Meshes, *m_SceneViews[FrameSlot], Lights.m_Sun.m_Shadows, Seen, Lights.m_Sun.m_Direction,
-                        FrameSlot);
+        const ShadowCamera Eye = { Camera.m_View, HalfHeight * Aspect, HalfHeight, Camera.m_Near, Camera.m_Far };
+        m_Shadow.Record(Commands, *m_pDevice, Casters, *m_SceneViews[FrameSlot], Lights.m_Sun.m_Shadows, Eye, View,
+                        Lights.m_Sun.m_Direction, FrameSlot);
 
         const PassShadowBlur::Inputs Sources = { m_SceneViews[FrameSlot], Resolution, m_LinearDepth.GetResult(), Size };
         m_ShadowBlur.Record(Commands, *m_pDevice, m_Shadow, Sources, Lights.m_Sun.m_ShadowBlur, FrameSlot);
@@ -462,7 +523,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
 
     if (!Lights.m_SpotLights.empty())
     {
-        PassShadow::RecordSpotLights(Commands, Meshes, *m_SceneViews[FrameSlot], Lights.m_SpotLights, FrameSlot);
+        PassShadow::RecordSpotLights(Commands, Casters, *m_SceneViews[FrameSlot], Lights.m_SpotLights, FrameSlot);
         Commands.BeginRenderPass(*m_NoTargets);
         Commands.EndRenderPass();
     }
@@ -506,14 +567,14 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();
 
-    if (std::any_of(Meshes.begin(), Meshes.end(), [](const gx::SceneMesh* Mesh) { return Mesh->GetTraits().m_bHasFur; }))
+    if (std::any_of(Seen.begin(), Seen.end(), [](const gx::SceneMesh* Mesh) { return Mesh->GetTraits().m_bHasFur; }))
     {
         const PassFurBlur::Inputs FurSources = { &m_Scene, Resolution, GetLight(), m_GBufferViews[0], m_GBufferViews[3], Size };
         m_FurBlur.Record(Commands, FurSources, *m_LightLump, FrameSlot);
     }
 
     RecordOverLight(Commands, Lights, FrameSlot);
-    RecordMaterialEffects(Commands, Meshes, Lights, Camera, Light, FrameSlot);
+    RecordMaterialEffects(Commands, Seen, Lights, Camera, Light, FrameSlot);
 
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();

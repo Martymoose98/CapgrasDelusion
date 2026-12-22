@@ -35,7 +35,7 @@ public:
     ActorMotion& GetMotion(void) noexcept { return m_Motion; }
 
     /** @brief What is drawn of it, or null. */
-    const tp::gx::SceneMesh* GetMesh(void) const noexcept { return m_Mesh.get(); }
+    tp::gx::SceneMesh* GetMesh(void) const noexcept { return m_Mesh.get(); }
 
     /** @brief 150: 0x1401571C0, 0x140157350 and 0x140157A50 (read), here one after the other and not on other threads. */
     void PrepareExecute(float Seconds) override;

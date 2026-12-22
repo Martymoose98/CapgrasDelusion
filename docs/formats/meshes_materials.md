@@ -26,10 +26,17 @@ The PACK's `.xap` asset holds one embedded object, the model (type hash 0x8DDAB2
 
 ```
 +0x00 u32 type | +0x04 float size on the screen below which nothing is drawn (0: never) | +0x08 u32 count, +0x0C rel -> levels
-level (24): u32 hash of its name | rel -> name of its .rmesh | float distance | float size on the screen | u32 count, rel -> materials
++0x10 u32 count, +0x14 rel -> materials
+level (24):    u32 hash of its name | rel -> name of its .rmesh | float distance | float size on the screen | u32 count, rel -> slots
+slot (16):     u32 hash, rel -> name of a material slot of the mesh | u32 hash, rel -> name of one of the materials
+material (16): u32 hash, rel -> name | u32 hash, rel -> name of its PACK
 ```
 
-Read: `sub_1407D76D0`, which copies them. Retail turns every size into a distance, for the view that is drawn
+It is a `tpGxMeshAssetV2` (the name is retail's), and `tp::gx::AssetMeshV2` hands it out. **The material of a slot** is the one that the
+level names for it, and its PACK can have another name than the slot; a slot that the level does not know gets the first material
+(0x1407D7250, 0x1408533B0, 0x1408532F0, read). In 12 of the levels' meshes, all of them stand-ins for shadows, the names differ (measured).
+
+Read: `sub_1407D76D0`, which copies the sizes. Retail turns every size into a distance, for the view that is drawn
 (`sub_1407D5C30`; `sub_140868010` for each place of a mesh that is drawn many times):
 
 `distance = sqrt(pi * R * R * |P00 * P11| / (2 * (Scale * Size)^2))`

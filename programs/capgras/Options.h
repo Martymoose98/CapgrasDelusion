@@ -38,6 +38,7 @@ struct Options
     uint32_t m_ShownPicture = 0;
     std::optional<float> m_Ev;      // none: what the stage and the picture give
     std::optional<StageId> m_Stage; // whose surroundings a map gets; none: its own
+    tp::gx::LodOption m_Detail;     // how near a mesh has to be for its finest level of detail
     ModelChoice m_Model;
     std::optional<float> m_ResolutionScale; // none: what the save says, and how fast the GPU is
 
