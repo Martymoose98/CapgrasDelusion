@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CapgrasDelusion: work orders</title>
+<meta name="description" content="How far the reconstruction of NieR Replicant ver.1.22474487139 has come, and what is being worked on.">
+<style>
+  :root {
+    color-scheme: light dark;
+    --ground: #e9ebe9;
+    --ink: #17191b;
+    --muted: #5a6063;
+    --track: #d3d7d4;
+    --rule: #bcc2be;
+    --life: #2c7d5b;
+    --over: 9px; /* so far the lines of a frame run past its corners */
+    --serif: "Palatino Linotype", "Book Antiqua", Palatino, "URW Palladio L", Georgia, serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ground: #15181a; --ink: #e4e7e4; --muted: #9aa2a0; --track: #2a2f31; --rule: #3c4345; --life: #4fae86; }
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 17px/1.55 var(--serif); }
+  .page { max-width: 860px; margin: 0 auto; padding: 40px 24px 72px; }
+  a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--muted); }
+  a:hover { text-decoration-color: currentColor; }
+  :focus-visible { outline: 2px solid var(--life); outline-offset: 3px; }
+
+  h1 { font-size: clamp(34px, 7vw, 52px); font-weight: 400; line-height: 1.1; margin: 0 0 10px; }
+  h2 { font-size: 25px; font-weight: 400; line-height: 1.2; margin: 64px 0 6px; }
+  p { margin: 0 0 14px; max-width: 66ch; }
+  .quiet { color: var(--muted); }
+  .numbers { font-variant-numeric: tabular-nums; }
+
+  /* The frame round the game's small map: four lines that cross at the corners. */
+  .framed { position: relative; margin: var(--over); }
+  .framed::before, .framed::after { content: ""; position: absolute; pointer-events: none; }
+  .framed::before { inset: 0 calc(-1 * var(--over)); border-block: 2px solid var(--ink); }
+  .framed::after { inset: calc(-1 * var(--over)) 0; border-inline: 2px solid var(--ink); }
+
+  .whole { margin-top: 40px; }
+  .whole-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 24px; margin-bottom: 14px; }
+  .whole-line b { font-weight: 400; font-size: clamp(56px, 13vw, 92px); line-height: 1; margin-right: 12px; }
+  .gauge { height: 30px; background: var(--track); }
+  .gauge i { display: block; height: 100%; width: 0; background: var(--life); }
+
+  .curve { position: relative; margin-top: 18px; }
+  .curve svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .curve text { font-family: var(--serif); font-size: 14px; fill: var(--muted); }
+  .curve .grid { stroke: var(--rule); stroke-width: 1; }
+  .curve .line { fill: none; stroke: var(--life); stroke-width: 2; stroke-linejoin: round; }
+  .curve .dot { fill: var(--life); stroke: var(--ground); stroke-width: 2; }
+  .curve .cross { stroke: var(--ink); stroke-width: 1; }
+  .tip {
+    position: absolute; top: 0; padding: 6px 10px; background: var(--ink); color: var(--ground); font-size: 14px; line-height: 1.35;
+    white-space: nowrap; pointer-events: none; transform: translateX(-50%);
+  }
+
+  .parts { display: grid; grid-template-columns: max-content 1fr max-content; gap: 9px 16px; align-items: center; margin: 18px 0 0; }
+  .parts .part { display: contents; }
+  .parts .bar { height: 12px; background: var(--track); }
+  .parts .bar i { display: block; height: 100%; background: var(--life); border-radius: 0 4px 4px 0; }
+  .parts .share { text-align: right; }
+
+  details { margin-top: 18px; }
+  summary { cursor: pointer; color: var(--muted); }
+  table { border-collapse: collapse; margin-top: 10px; font-size: 15px; }
+  th, td { text-align: left; font-weight: 400; padding: 4px 22px 4px 0; border-bottom: 1px solid var(--rule); }
+  td + td, th + th { text-align: right; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin: 18px 0 8px; }
+  .states { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+  .states button { font: inherit; color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: 6px 0; cursor: pointer; }
+  .states button:hover { color: var(--ink); }
+  .states button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
+  .controls input {
+    flex: 1 1 200px; min-width: 0; font: inherit; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--muted);
+    border-radius: 0; padding: 6px 2px;
+  }
+  .controls input::placeholder { color: var(--muted); opacity: 1; }
+
+  h3 { font-size: 18px; font-weight: 400; color: var(--muted); margin: 30px 0 4px; }
+  .orders { list-style: none; margin: 0; padding: 0; }
+  .orders li { display: grid; grid-template-columns: 5.2em 1fr max-content; gap: 0 14px; padding: 10px 0; border-top: 1px solid var(--rule); }
+  .orders .state { color: var(--muted); }
+  .orders [data-status="doing"] .state { color: var(--life); }
+  .orders .detail { color: var(--muted); font-size: 16px; }
+  .orders .when { color: var(--muted); font-size: 15px; }
+  .empty { padding: 22px 0; color: var(--muted); }
+  footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--rule); font-size: 15px; color: var(--muted); }
+
+  @media (max-width: 560px) {
+    .page { padding-inline: 20px; }
+    .curve text { font-size: 22px; }
+    .parts { display: block; }
+    .parts .part { display: grid; grid-template-columns: 1fr max-content; gap: 3px 12px; margin-bottom: 12px; }
+    .parts .bar { grid-column: 1 / -1; grid-row: 2; }
+    .orders li { grid-template-columns: 1fr max-content; }
+    .orders .text { grid-column: 1 / -1; grid-row: 2; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Work orders</h1>
+  <p><a href="https://github.com/Martymoose98/CapgrasDelusion">CapgrasDelusion</a> rebuilds NieR Replicant ver.1.22474487139 in C++, function by
+    function. This page says how far it has come and what is being worked on. It gives nothing of the story away.</p>
+
+  <section class="whole" aria-label="All of the game">
+    <div class="whole-line">
+      <div><b id="share" class="numbers"></b>of the code is rebuilt</div>
+      <div id="functions" class="quiet numbers"></div>
+    </div>
+    <div class="framed"><div class="gauge"><i id="gauge"></i></div></div>
+  </section>
+
+  <h2>Since the first line of code</h2>
+  <p class="quiet">The share of the game's code that is rebuilt, counted by a tool.</p>
+  <div class="curve" id="curve" tabindex="0" aria-label="A curve; the table below has its numbers. The arrow keys go from point to point."></div>
+  <details><summary>The numbers of the curve</summary><table id="curve-table"></table></details>
+
+  <h2>Part by part</h2>
+  <p class="quiet">The largest first. Enemies and bosses are what is hardly begun.</p>
+  <div class="parts" id="parts"></div>
+
+  <h2>The orders</h2>
+  <div class="controls">
+    <div class="states" id="states" role="group" aria-label="Which orders to show"></div>
+    <input id="search" type="search" placeholder="Search the orders" aria-label="Search the orders" autocomplete="off">
+  </div>
+  <div id="orders" aria-live="polite"><p class="empty">Loading the orders…</p></div>
+
+  <footer>
+    <p>"Rebuilt" means that a comment in the sources names an address in the function as the one that the code follows. How the count is made, and
+      how far to trust it, is in <a href="https://github.com/Martymoose98/CapgrasDelusion/blob/master/docs/atlas.md">the atlas</a>. Pictures are in
+      <a href="https://github.com/Martymoose98/CapgrasDelusion/blob/master/docs/journal.md">the journal</a>.</p>
+    <p>An unofficial fan project, not affiliated with or endorsed by Square Enix, Toylogic, Cavia or PlatinumGames.</p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+const REPOSITORY = "https://github.com/Martymoose98/CapgrasDelusion";
+const STATES = { doing: "In work", todo: "Open", done: "Done" };
+const PERCENT = 100;
+
+// The parts of the census, put together the way a player would.
+const AREAS = [
+  ["Menus", ["game|menus", "snow|menus"]],
+  ["Enemies", ["game|enemies"]],
+  ["Bosses", ["game|bosses", "snow|bosses"]],
+  ["The player and companions", ["game|player and partners", "snow|player and partners", "game|action commands", "snow|action commands"]],
+  ["People and things", ["game|actors (base, objects, people)"]],
+  ["Blows, bullets and magic", ["game|combat (bullets, magic, damage)", "snow|combat (bullets, magic, damage)"]],
+  ["Scripts and scenes", ["game|script commands", "game|events and scripts"]],
+  ["World, camera and collision", ["game|world and stage", "snow|world and stage", "game|camera", "game|collision (cgl)"]],
+  ["Toylogic's engine", ["libtp|*"]],
+  ["The sound engine", ["middleware|Wwise"]],
+  ["Light between surfaces", ["middleware|Enlighten"]],
+];
+
+const find = (id) => document.getElementById(id);
+
+function make(tag, attributes = {}, ...children) {
+  const node = document.createElement(tag);
+
+  for (const [name, value] of Object.entries(attributes)) {
+    node.setAttribute(name, value);
+  }
+
+  node.append(...children);
+  return node;
+}
+
+function makeSvg(tag, attributes = {}, text = "") {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+
+  for (const [name, value] of Object.entries(attributes)) {
+    node.setAttribute(name, value);
+  }
+
+  node.textContent = text;
+  return node;
+}
+
+const formatDay = (date) => date.toLocaleDateString("en", { day: "numeric", month: "short" });
+const formatTime = (date) => date.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+function showWhole(points, facts) {
+  const last = points[points.length - 1];
+
+  find("share").textContent = `${last.share.toFixed(0)} %`;
+  find("gauge").style.width = `${last.share}%`;
+  find("functions").textContent = `${last.functions.toLocaleString("en")} of ${facts.functions.toLocaleString("en")} functions`;
+}
+
+function showCurve(points) {
+  const WIDTH = 800, HEIGHT = 260, LEFT = 44, RIGHT = 60, TOP = 16, BOTTOM = 30, GRID_STEPS = 5;
+  const first = points[0].time, last = points[points.length - 1].time;
+  const greatest = Math.min(PERCENT, Math.ceil(points[points.length - 1].share / GRID_STEPS) * GRID_STEPS);
+  const getX = (time) => LEFT + (WIDTH - LEFT - RIGHT) * (time - first) / (last - first);
+  const getY = (share) => HEIGHT - BOTTOM - (HEIGHT - TOP - BOTTOM) * share / greatest;
+
+  const svg = makeSvg("svg", { viewBox: `0 0 ${WIDTH} ${HEIGHT}`, "aria-hidden": "true" });
+
+  for (let step = 0; step <= GRID_STEPS; ++step) {
+    const share = greatest * step / GRID_STEPS, y = getY(share);
+    svg.append(makeSvg("line", { class: "grid", x1: LEFT, x2: WIDTH - RIGHT, y1: y, y2: y }),
+      makeSvg("text", { x: LEFT - 8, y: y + 5, "text-anchor": "end" }, `${share.toFixed(0)}`));
+  }
+
+  for (const [point, anchor] of [[points[0], "start"], [points[points.length - 1], "end"]]) {
+    svg.append(makeSvg("text", { x: getX(point.time), y: HEIGHT - 6, "text-anchor": anchor }, `${formatDay(point.time)}, ${formatTime(point.time)}`));
+  }
+
+  const path = points.map((point, index) => `${index ? "L" : "M"}${getX(point.time).toFixed(1)} ${getY(point.share).toFixed(1)}`).join("");
+  const end = points[points.length - 1];
+  svg.append(makeSvg("path", { class: "line", d: path }),
+    makeSvg("text", { x: getX(end.time) + 10, y: getY(end.share) + 5 }, `${end.share.toFixed(0)} %`));
+
+  const cross = makeSvg("line", { class: "cross", y1: TOP, y2: HEIGHT - BOTTOM });
+  const dot = makeSvg("circle", { class: "dot", r: 5, cx: getX(end.time), cy: getY(end.share) });
+  cross.style.display = "none";
+  svg.append(cross, dot);
+
+  const tip = make("div", { class: "tip numbers", hidden: "" });
+  const curve = find("curve");
+  curve.replaceChildren(svg, tip);
+  let chosen = points.length - 1;
+
+  const choose = (index) => {
+    chosen = Math.max(0, Math.min(points.length - 1, index));
+    const point = points[chosen], x = getX(point.time);
+
+    cross.setAttribute("x1", x);
+    cross.setAttribute("x2", x);
+    cross.style.display = "";
+    dot.setAttribute("cx", x);
+    dot.setAttribute("cy", getY(point.share));
+
+    tip.hidden = false;
+    tip.replaceChildren(`${formatDay(point.time)}, ${formatTime(point.time)}`, make("br"),
+      `${point.share.toFixed(1)} %, ${point.functions.toLocaleString("en")} functions`);
+    const half = tip.offsetWidth / 2, wanted = x / WIDTH * curve.clientWidth;
+    tip.style.left = `${Math.max(half, Math.min(curve.clientWidth - half, wanted))}px`;
+  };
+
+  const leave = () => {
+    tip.hidden = true;
+    cross.style.display = "none";
+    dot.setAttribute("cx", getX(end.time));
+    dot.setAttribute("cy", getY(end.share));
+  };
+
+  curve.addEventListener("pointermove", (event) => {
+    const box = svg.getBoundingClientRect(), x = (event.clientX - box.left) / box.width * WIDTH;
+    const distances = points.map((point) => Math.abs(getX(point.time) - x));
+    choose(distances.indexOf(Math.min(...distances)));
+  });
+  curve.addEventListener("pointerleave", leave);
+  curve.addEventListener("blur", leave);
+  curve.addEventListener("keydown", (event) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+
+    if (step) {
+      event.preventDefault();
+      choose(tip.hidden ? chosen : chosen + step);
+    }
+  });
+
+  find("curve-table").replaceChildren(
+    make("tr", {}, make("th", {}, "Counted"), make("th", {}, "Functions"), make("th", {}, "Share of the code")),
+    ...points.map((point) => make("tr", { class: "numbers" }, make("td", {}, `${formatDay(point.time)}, ${formatTime(point.time)}`),
+      make("td", {}, point.functions.toLocaleString("en")), make("td", {}, `${point.share.toFixed(1)} %`))));
+}
+
+function showParts(facts) {
+  const areas = AREAS.map(([name, keys]) => {
+    const parts = facts.parts.filter((part) => keys.includes(`${part.layer}|${part.part}`) || keys.includes(`${part.layer}|*`));
+    const bytes = parts.reduce((sum, part) => sum + part.bytes, 0);
+
+    return { name, bytes, share: parts.reduce((sum, part) => sum + part.bytes * part.share, 0) / bytes };
+  }).sort((left, right) => right.bytes - left.bytes);
+
+  find("parts").replaceChildren(...areas.map(({ name, bytes, share }) => {
+    const fill = make("i");
+    fill.style.width = `${share}%`;
+    const said = share > 0 && share < 1 ? "under 1 %" : `${share.toFixed(0)} %`;
+
+    return make("div", { class: "part" }, make("div", { class: "name" }, name),
+      make("div", { class: "bar", title: `${name}: ${said} of ${(bytes / 1000).toFixed(0)} KB` }, fill),
+      make("div", { class: "share numbers" }, said));
+  }));
+}
+
+function showOrders(data, facts) {
+  let state = "doing", words = [];
+  const count = (wanted) => data.orders.filter((order) => wanted === "all" || order.status === wanted).length;
+  const buttons = Object.entries({ ...STATES, all: "All" }).map(([key, label]) => {
+    const button = make("button", { type: "button", class: "numbers" }, `${label} ${count(key)}`);
+    button.addEventListener("click", () => { state = key; draw(); });
+
+    return [key, button];
+  });
+
+  const drawOrder = (order) => {
+    const text = make("div", { class: "text" }, order.title);
+
+    if (order.detail) {
+      text.append(make("div", { class: "detail" }, order.detail));
+    }
+
+    const when = make("div", { class: "when numbers" });
+
+    if (order.commit) {
+      when.append(make("a", { href: `${REPOSITORY}/commit/${order.commit}` }, formatDay(new Date(`${facts.dates[order.commit]}T12:00`))));
+    }
+
+    return make("li", { "data-status": order.status }, make("div", { class: "state" }, STATES[order.status]), text, when);
+  };
+
+  const draw = () => {
+    for (const [key, button] of buttons) {
+      button.setAttribute("aria-pressed", String(key === state));
+    }
+
+    const shown = data.orders.filter((order) => (state === "all" || order.status === state) &&
+      words.every((word) => `${order.title} ${order.detail} ${order.group}`.toLowerCase().includes(word)));
+    const groups = data.groups.map((group) => [group, shown.filter((order) => order.group === group)]).filter(([, orders]) => orders.length);
+
+    find("orders").replaceChildren(...(groups.length
+      ? groups.flatMap(([group, orders]) => [make("h3", {}, group), make("ul", { class: "orders" }, ...orders.map(drawOrder))])
+      : [make("p", { class: "empty" }, "No order matches. Try another word, or show all of them.")]));
+  };
+
+  find("states").replaceChildren(...buttons.map(([, button]) => button));
+  find("search").addEventListener("input", (event) => {
+    words = event.target.value.toLowerCase().split(/\s+/).filter(Boolean);
+    draw();
+  });
+  draw();
+}
+
+async function load(name) {
+  const answer = await fetch(name, { cache: "no-cache" });
+
+  if (!answer.ok) {
+    throw new Error(`${name}: ${answer.status}`);
+  }
+
+  return answer.json();
+}
+
+Promise.all([load("work_orders.json"), load("work_orders_facts.json")]).then(([data, facts]) => {
+  const points = data.history.map((point) => ({ ...point, time: new Date(point.at), share: PERCENT * point.bytes / facts.bytes }));
+
+  showWhole(points, facts);
+  showCurve(points);
+  showParts(facts);
+  showOrders(data, facts);
+}).catch(() => {
+  find("orders").replaceChildren(make("p", { class: "empty" }, "The orders could not be loaded. Reload the page, or read work_orders.json in the repository."));
+});
+</script>
+</body>
+</html>

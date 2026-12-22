@@ -10,6 +10,13 @@ its first fights, against enemies that strike back. The maps run by the game's o
 buy things, have your weapons made better, save and continue. The story can't be played through yet: magic, most enemies, the bosses,
 quests and most scenes are missing. Every picture, text, mesh and sound comes out of your copy of the game, through the rebuilt engine.
 
+<a href="https://martymoose98.github.io/CapgrasDelusion/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/work_orders_dark.svg">
+    <img src="docs/work_orders_light.svg" alt="Work orders: how much of the game's code is rebuilt, and what is being worked on">
+  </picture>
+</a>
+
 | Works | Not yet |
 |---|---|
 | start-up, boot scene, archives, resource loader | |
@@ -43,6 +50,7 @@ quests and most scenes are missing. Every picture, text, mesh and sound comes ou
 
 | Read this | For |
 |---|---|
+| [Work orders](https://martymoose98.github.io/CapgrasDelusion/) | how far it has come, part by part, what is in work, and what is still open |
 | [docs/journal.md](docs/journal.md) | what works, with pictures, in the order in which it began to |
 | [docs/engine_comparison.md](docs/engine_comparison.md) | Replicant's engine beside NieR:Automata's: what is shared (very little) and what is not |
 | [docs/renderer.md](docs/renderer.md) | a frame from start to finish: threads, pass order, what each pass reads, dynamic resolution, materials, what each pass costs the GPU |
@@ -253,6 +261,7 @@ python tools/replicant_movie.py        "<game folder>/data/movie" movies
 | `rtti_names.py`, `rtti_vtables.py` | class names and virtual tables of any MSVC x64 program |
 | `middleware_versions.py` | the middleware version strings a program carries |
 | `function_match.py` | counts the functions two programs share |
+| `work_orders.py` | brings the page of the work orders and its cards up to date |
 | `fp_rounding_scan.py` | finds code that depends on the floating-point rounding mode |
 
 ## How to read the notes
