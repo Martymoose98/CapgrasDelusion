@@ -115,6 +115,7 @@ private:
     {
         std::string m_Name;                                  // as the tables have it
         tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack; // null if there is no such file
+        tp::fnd::SharedHandle<tp::res::ResourcePack> m_Program; // only animals have one
     };
 
     struct Placed

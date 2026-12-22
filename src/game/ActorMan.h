@@ -24,6 +24,7 @@ public:
         SmallmanArcher = 19, // CActorSmallmanArcher
         SmallmanMagic = 20,  // CActorSmallmanMagic
         Priest = 26,         // CActorPriest
+        Animal = 142,        // CActorAnimal
         Door = 146,     // CActorDoor
         Event = 161,    // CActorEvent: a model that a script or an event places
         HumanNpc = 170, // CActorHumanNpc: what a person is whose model asks for nothing else (0x14014AE40)

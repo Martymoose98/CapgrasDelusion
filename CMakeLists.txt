@@ -72,6 +72,17 @@ target_include_directories(capgras_log PUBLIC src)
 target_compile_definitions(capgras_log PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_link_libraries(capgras_log PRIVATE capgras_options)
 
+# The machine that runs the programs of animals and bosses.
+add_library(tagscript STATIC
+    src/tagscript/Machine.cpp
+    src/tagscript/Machine.h
+    src/tagscript/Program.cpp
+    src/tagscript/Program.h
+    src/tagscript/TagScriptMachine.cpp
+    src/tagscript/TagScriptMachine.h)
+target_include_directories(tagscript PUBLIC src)
+target_link_libraries(tagscript PRIVATE capgras_options)
+
 # Stands for the parts of Geomerics' Enlighten that the game links: our own code, from the game's program and files.
 add_library(enlighten STATIC
     src/enlighten/BounceResampling.cpp
@@ -676,8 +687,13 @@ add_library(game STATIC
     src/game/ButtonHelp.h
     src/game/ButtonSigns.cpp
     src/game/ButtonSigns.h
+    src/game/CActorAnimal.cpp
+    src/game/CActorAnimal.h
     src/game/CActorBodyBase.cpp
     src/game/CActorBodyBase.h
+    src/game/CActorHasScript.cpp
+    src/game/CActorHasScript.h
+    src/game/CActorHasScriptNatives.cpp
     src/game/CActorMachomanLeader.cpp
     src/game/CActorMachomanLeader.h
     src/game/CActorPriest.cpp
@@ -1079,7 +1095,7 @@ add_library(game STATIC
     src/game/WindowRadioWidget.h
     src/game/WindowTalkWidget.cpp
     src/game/WindowTalkWidget.h)
-target_link_libraries(game PUBLIC cgl libtp wwise d3dcompiler PRIVATE capgras_options lua)
+target_link_libraries(game PUBLIC cgl libtp tagscript wwise d3dcompiler PRIVATE capgras_options lua)
 
 add_executable(capgras_files
     programs/capgras_files/Game.cpp
