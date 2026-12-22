@@ -5,10 +5,14 @@
 
 #include "capgras/Log.h"
 #include "libtp/gx/BrightnessPass.h"
+#include "libtp/gx/ColorFilterPass.h"
 #include "libtp/gx/CopyPass.h"
 #include "libtp/gx/DepthUpsamplePass.h"
 #include "libtp/gx/FxaaPass.h"
+#include "libtp/gx/HeatShimmerPass.h"
 #include "libtp/gx/KawaseBloomPass.h"
+#include "libtp/gx/LightShaftPass.h"
+#include "libtp/gx/LightStreakPass.h"
 #include "libtp/gx/TaaPass.h"
 #include "libtp/gx/VelocityPass.h"
 
@@ -41,13 +45,17 @@ bool PfxSystem::Initialize(rhi::Device& Device, const res::ResourcePack& Shaders
     m_Chain.push_back(std::make_unique<DepthUpsamplePass>());
     m_Chain.push_back(std::make_unique<VelocityPass>());
     m_Chain.push_back(std::make_unique<TaaPass>());
+    m_Chain.push_back(std::make_unique<HeatShimmerPass>());
     m_Chain.push_back(std::move(Luma));
     m_Chain.push_back(std::make_unique<BrightnessPass>());
     m_Chain.push_back(std::make_unique<KawaseBloomPass>());
+    m_Chain.push_back(std::make_unique<LightStreakPass>());
+    m_Chain.push_back(std::make_unique<LightShaftPass>());
+    m_Chain.push_back(std::make_unique<ColorFilterPass>());
     m_Chain.push_back(std::make_unique<FxaaPass>());
     m_Chain.push_back(std::make_unique<DisplayMapPass>());
 
-    return m_Triangle.Initialize(Device) && m_Copy->Initialize(*this) &&
+    return m_Triangle.Initialize(Device) && m_Copy->Initialize(*this) && m_Dof.Initialize(*this) &&
            std::all_of(m_Chain.begin(), m_Chain.end(), [this](const auto& Pass) { return Pass->Initialize(*this); });
 }
 
@@ -59,8 +67,8 @@ void PfxSystem::Finalize(void)
 BorrowedTarget PfxSystem::Borrow(rhi::Format Format, float Scale)
 {
     const auto GetSize = [Scale](uint32_t Size) { return std::max(static_cast<uint32_t>(static_cast<float>(Size) * Scale), 1u); };
-    const uint32_t Width = GetSize(m_pSources->m_Color.m_Width);
-    const uint32_t Height = GetSize(m_pSources->m_Color.m_Height);
+    const uint32_t Width = GetSize(m_PoolWidth);
+    const uint32_t Height = GetSize(m_PoolHeight);
 
     const auto Free = std::find_if(m_Pool.begin(), m_Pool.end(),
                                    [&](const PooledTarget& Entry)
@@ -94,17 +102,30 @@ void PfxSystem::Draw(rhi::CommandList& Commands, const PictureTarget& Target, co
     Commands.EndRenderPass();
 }
 
-void PfxSystem::Render(rhi::CommandList& Commands, const Inputs& Sources, const PictureTarget& Output, uint32_t FrameSlot)
+void PfxSystem::SetPoolSize(const PictureTarget& Picture)
 {
-    const bool HasNewSize = m_PoolWidth != Sources.m_Color.m_Width || m_PoolHeight != Sources.m_Color.m_Height;
-
-    if (HasNewSize)
+    if (m_PoolWidth != Picture.m_Width || m_PoolHeight != Picture.m_Height)
     {
         m_Pool.clear();
-        m_PoolWidth = Sources.m_Color.m_Width;
-        m_PoolHeight = Sources.m_Color.m_Height;
+        m_PoolWidth = Picture.m_Width;
+        m_PoolHeight = Picture.m_Height;
+    }
+}
+
+void PfxSystem::RenderDepthOfField(rhi::CommandList& Commands, const DofPass::Inputs& Sources, uint32_t FrameSlot)
+{
+    if (!DofPass::IsEnabled(*this, Sources))
+    {
+        return;
     }
 
+    SetPoolSize(Sources.m_Color);
+    m_Dof.Execute(*this, Commands, Sources, FrameSlot);
+}
+
+void PfxSystem::Render(rhi::CommandList& Commands, const Inputs& Sources, const PictureTarget& Output, uint32_t FrameSlot)
+{
+    SetPoolSize(Sources.m_Color);
     m_pSources = &Sources;
     m_pOutput = &Output;
     m_FrameSlot = FrameSlot;

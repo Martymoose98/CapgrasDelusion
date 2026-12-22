@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "libtp/gx/SceneFog.h"
+#include "libtp/xon/Bxon.h"
 
 /**
  * @brief The fogs in the record of a stage or of one of its areas, with the same layout in both. What the numbers are for is read in
@@ -48,7 +49,7 @@ struct StageFogs
 
     struct CubemapFog
     {
-        uint32_t m_Texture[2]; // the hash and the place of its PACK's name (inferred)
+        uint32_t m_PackName[2]; // of its picture, "bg/cubemap_fog/..."
         float m_StartDistance;
         float m_EndDistance;
         float m_LightFalloff;
@@ -57,6 +58,9 @@ struct StageFogs
         uint8_t m_bEnabled;
         tp::gx::FogMode m_Mode;
         uint8_t m_Filler26[2];
+
+        /** @brief Null for none. Only a record in its file knows it: the name is given by how far away it lies, so a copy does not. */
+        const char* GetPackNameInFile(void) const noexcept;
     };
 
     Fog m_Fog;

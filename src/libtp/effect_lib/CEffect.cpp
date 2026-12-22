@@ -336,19 +336,20 @@ float CEffect::GetOpacityByDistance(void) const noexcept
     return Opacity;
 }
 
-void CEffect::Draw(EffectDrawLists& Lists)
+void CEffect::Draw(EffectDrawLists& Lists, bool bHidden)
 {
     Vector4 Color = GetColor();
-    Color.m_W *= GetOpacityByDistance();
 
-    if (Color.m_W <= 0.0f)
+    if (!bHidden)
     {
-        return;
+        const float Opacity = GetOpacityByDistance();
+        Color.m_W *= Opacity;
+        bHidden = Opacity <= 0.0f;
     }
 
     for (const auto& Parts : m_Parts)
     {
-        if (Parts != nullptr && Parts->GetTime() >= Parts->GetEmitter().m_Delay)
+        if (Parts != nullptr && Parts->GetTime() >= Parts->GetEmitter().m_Delay && (!bHidden || Parts->IsMadeOfMeshes()))
         {
             Parts->SortByDistance();
             Parts->Draw(Color, Lists);

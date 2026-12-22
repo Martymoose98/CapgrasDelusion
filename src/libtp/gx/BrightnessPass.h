@@ -17,8 +17,9 @@ struct CbBloomBrightness
 };
 
 /**
- * @brief What a bloom starts from: the light above a threshold, at half the size. A pixel's own light and that of its four neighbours count
- * without the brightest and the darkest of them, so that a single pixel does not flicker. Class name from RTTI (vtable 0x140D0AF70).
+ * @brief What a bloom, the light streaks and the light shafts start from: the light above a threshold, at half the size. A pixel's own
+ * light and that of its four neighbours count without the brightest and the darkest of them, so that a single pixel does not flicker. Class
+ * name from RTTI (vtable 0x140D0AF70).
  */
 class BrightnessPass final : public PfxPassBase<1, 1>
 {
@@ -31,7 +32,7 @@ public:
     void Execute(PfxSystem& Owner, rhi::CommandList& Commands) override; // 0x140901250 (read)
     void Finalize(void) override;
     bool AllocateOutputs(PfxSystem& Owner) override;       // 0x1409010B0 (read)
-    bool IsEnabled(const PfxSystem& Owner) const override; // 0x140901070 (read): for the light streaks and shafts, too, which are not built
+    bool IsEnabled(const PfxSystem& Owner) const override; // 0x140901070 (read): for the light streaks and shafts, too
 
 private:
     rs::ScreenProgram m_Program;

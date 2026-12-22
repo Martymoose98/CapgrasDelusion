@@ -75,7 +75,49 @@ const char* ProbeSetFile::Load(Geo::IGeoInputStream& Stream, uint32_t Parts)
     return Stream.IsOk() ? nullptr : "a probe set ends too early";
 }
 
-const char* ProbeSetFile::FindFault(void) const noexcept
+/** @brief The nodes name probes that the set has, and nodes behind them; so no way through them goes round in circles. */
+static const char* FindNodeFault(const ProbeOctreeHeader& Octree)
+{
+    static constexpr uint32_t kNoProbe = ~0u;
+    static constexpr size_t kMostNodesInARow = ProbeOctreeHeader::kMaxLevels - 2; // each half as wide as the one before; the last: 2 voxels
+    const auto ProbeCount = static_cast<uint32_t>(Octree.m_ProbeCount + Octree.m_VirtualProbeCount);
+    const auto IsProbe = [ProbeCount](uint32_t Probe) { return Probe == kNoProbe || Probe < ProbeCount; };
+    const std::span<const ProbeOctreeHeader::Node> Nodes = Octree.GetNodes();
+    std::vector<size_t> NodesAbove(Nodes.size());
+
+    if (Nodes.empty() && !std::ranges::all_of(ProbeOctreeHeader::kRootCorners,
+                                              [&](size_t Corner) { return IsProbe(Octree.GetRootProbes()[Corner]); }))
+    {
+        return "the corners of a probe set are probes that it does not have";
+    }
+
+    for (size_t Index = 0; Index < Nodes.size(); ++Index)
+    {
+        if (!std::ranges::all_of(Nodes[Index].m_Probes, IsProbe))
+        {
+            return "a node has probes that the set does not have";
+        }
+
+        for (const uint16_t Child : Nodes[Index].m_Children)
+        {
+            if (Child == ProbeOctreeHeader::Node::kNoChild)
+            {
+                continue;
+            }
+
+            if (Child == 0 || Child >= Nodes.size() - Index || NodesAbove[Index] + 1 >= kMostNodesInARow)
+            {
+                return "a node of a probe set has impossible parts";
+            }
+
+            NodesAbove[Index + Child] = NodesAbove[Index] + 1;
+        }
+    }
+
+    return nullptr;
+}
+
+const char* ProbeSetFile::FindFault(void) const
 {
     const RadDataBlock* const Blocks[kBlockCount] = { &m_Core.m_ProbeSetPrecomp, &m_Core.m_EntireProbeSetPrecomp,
                                                       &m_Core.m_InterpolationData, &m_Core.m_VisibilityData_maybe,
@@ -99,6 +141,17 @@ const char* ProbeSetFile::FindFault(void) const noexcept
                               Octree->m_ProbeCount + Octree->m_VirtualProbeCount != m_Core.m_MetaData.m_NumProbesOutput))
     {
         return "a probe set's octree has another number of probes than the set";
+    }
+
+    if (const char* Fault = Octree != nullptr ? FindNodeFault(*Octree) : nullptr; Fault != nullptr)
+    {
+        return Fault;
+    }
+
+    if (const auto* Visibility = m_Core.m_VisibilityData_maybe.Get<ProbeVisibilityHeader>();
+        Visibility != nullptr && Octree != nullptr && Visibility->m_NodeCount < Octree->m_NodeCount)
+    {
+        return "the corners of some nodes do not say which of the others they see";
     }
 
     const RadProbeSetMetaData& Meta = m_Core.m_MetaData;

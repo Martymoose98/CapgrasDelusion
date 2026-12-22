@@ -363,12 +363,15 @@ struct ProbeOctreeHeader
     static constexpr size_t kMaxLevels = 7;
     static constexpr size_t kProbesPerNode = 27; // 3 by 3 by 3, the corners of its eight parts
     static constexpr size_t kChildrenPerNode = 8;
+    static constexpr size_t kRootCorners[] = { 0, 1, 3, 4, 9, 10, 12, 13 }; // of the probes of a set without nodes; the rest is not used
 
     struct Node
     {
-        uint32_t m_Probes[kProbesPerNode];
-        uint32_t m_Unknown6C;
-        uint16_t m_Children[kChildrenPerNode];
+        static constexpr uint16_t kNoChild = 0xFFFF;
+
+        uint32_t m_Probes[kProbesPerNode]; // all bits set where there is none; the virtual ones count on behind the others
+        uint32_t m_PartLevels; // half a byte for each of its eight parts: 0 is the finest, 15 has no meaning of its own (0x1407370E0, read)
+        uint16_t m_Children[kChildrenPerNode]; // how many nodes further on each is
     };
 
     /** @brief The two that a virtual probe lies between: probes, or virtual ones before it. */
@@ -387,6 +390,12 @@ struct ProbeOctreeHeader
     int32_t m_VirtualProbeCount; // probes between two others, worked out from them after the solve
     int32_t m_VirtualProbesOfLevel[kMaxLevels];
 
+    /** @brief The first one is as large as the set. 0x140737D60 (read). */
+    std::span<const Node> GetNodes(void) const noexcept;
+
+    /** @brief The probes of a set without nodes: see kRootCorners. Null for others. 0x140737F40 (read). */
+    const uint32_t* GetRootProbes(void) const noexcept;
+
     /** @brief Those between two others, with the two that each is made from. 0x140738020 (read). */
     std::span<const VirtualProbe> GetVirtualProbes(void) const noexcept;
 };
@@ -394,7 +403,44 @@ struct ProbeOctreeHeader
 static_assert(sizeof(ProbeOctreeHeader) == 76);
 static_assert(sizeof(ProbeOctreeHeader::Node) == 128);
 
-/** @brief A signature, a version and how many records follow. Kinds 20 (96 bytes for each node) and 26 (a float for each probe). */
+/** @brief Which corners of a part of an octree see each other. Kind 20. In 0x140765140 (read). */
+struct ProbeVisibilityHeader
+{
+    struct Octant
+    {
+        static constexpr uint32_t kAllPairs = 0x0FFFFFFF;
+
+        uint32_t m_VisiblePairs; // a bit for each pair of corners: 0 and 1, 0 and 2, and so on to 6 and 7
+        uint8_t m_Reach[8];      // round each corner, where nothing hides it: 255 is the longest way in the part
+
+        /** @param First less than Second. */
+        bool IsPairVisible(int First, int Second) const noexcept
+        {
+            static constexpr int kFirstBits[] = { 0, 7, 13, 18, 22, 25, 27 }; // 0x140CCD720
+
+            return (m_VisiblePairs >> (kFirstBits[First] + Second - First - 1) & 1) != 0;
+        }
+    };
+
+    struct Node
+    {
+        Octant m_Octants[8];
+    };
+
+    uint32_t m_Signature;
+    uint32_t m_Version;
+    int32_t m_NodeCount;
+
+    std::span<const Node> GetNodes(void) const noexcept
+    {
+        return { reinterpret_cast<const Node*>(this + 1), static_cast<size_t>(m_NodeCount) };
+    }
+};
+
+static_assert(sizeof(ProbeVisibilityHeader) == 12);
+static_assert(sizeof(ProbeVisibilityHeader::Node) == 96);
+
+/** @brief A signature, a version and how many records follow. Kinds 20, see above, and 26 (a float for each probe). */
 struct ProbeListHeader
 {
     uint32_t m_Signature;

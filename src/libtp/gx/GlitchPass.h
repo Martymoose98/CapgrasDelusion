@@ -48,7 +48,7 @@ public:
 private:
     uint32_t Advance(void) noexcept;
 
-    std::array<uint32_t, 4> m_State = { 0x7F8B264A, 0x71793E99, 0xC75A5509, 0xE3B9B9A6 }; // 0x1407B44E0 (read)
+    std::array<uint32_t, 4> m_State = { 0x7F8B264A, 0x79713E99, 0x5A5509FB, 0xE3B9B9A6 }; // 0x1407B44E0 (read)
 };
 
 /**

@@ -264,7 +264,7 @@ rip-relative `lea`s per function; the binding names are the shaders' own registe
 | PassBombCylinder | texLinearDepth | rs_bomb_cylinder_vv/_p, rs_bomb_sphere_vv/_p | "BombPrecast"; Replicant's magic-bomb volumes (inferred) |
 | PassDepthOutDistortion / PassDepthOutTransparent | texSrc | copy_buffer_p, pfx_vv | `depthout_dist_lump`, `depthout_transparent_lump` |
 | PassVolumeFog | texLinearDepth, texShadow0..3, texColor, colorMap0 | rs_vfog_simple_vv, rs_vfog_simple_%d_p, rs_bilateral_filter_p, pfx_composite_blur_copy_p | "Ray March", "Bilateral Filter X/Y", "Upscale Blur" |
-| PassDOF | - | - | marker "Depth Of Field"; inferred to drive tp::gx::DofPass |
+| PassDOF | - | - | marker "Depth Of Field"; drives tp::gx::DofPass (read), section 9.8 |
 | PassDistortion / PassDistortionTransparent | texSrc | copy_buffer_p, pfx_vv + material shaders ("distortion_pass", "distortion_tr_pass") | copies the scene first ("CopyForDistortion") |
 | PassTransparent | texColor0, texColor1, bufParticles | material shaders ("tr_pass") | CbBarrage - the bullet-hell projectiles (inferred) |
 | PassEffectParticle / PassEffectDistortion / PassEffectDistortionTransparent | texSrc | copy_buffer_p, pfx_vv | `effect_particle_lump`, `effect_dist_lump`, `effect_dist_trans_lump` |
@@ -307,7 +307,7 @@ allocator. The replay functions are 16-byte thunks 0x14079d830..0x14079d9c0 that
 | Recorder | Executor | Direct3D 11 |
 |---|---|---|
 | CopyBuffer_maybe 0x14079c310 / CopyTexture_maybe 0x14079c370 | 0x1407a68d0 / 0x1407a6920 | CopyResource |
-| CopyTextureRegion 0x14079c3d0 | 0x1407a6970 | CopySubresourceRegion |
+| CopyTextureRegion 0x14079c3d0 | 0x1407a6970 | CopySubresourceRegion of a box, in the BC formats at least 4 x 4 texels |
 | Dispatch 0x14079c560 | 0x1407a6a30 | flush compute state, Dispatch |
 | DrawIndexed 0x14079c5d0 | 0x1407a6a70 | FlushGraphicsState, DrawIndexed / DrawIndexedInstanced |
 | Draw 0x14079c650 | 0x1407a6b10 | FlushGraphicsState, Draw / DrawInstanced |
@@ -501,9 +501,10 @@ In C++: `src/libtp/rs/DynamicResolution.*`, `src/libtp/gx/DepthUpsamplePass.*`, 
 - **The sun and the sky** (read: `PassLighting` 0x1408ba550, 0x1408bb880, 0x1408bae20). One triangle over the picture is added to the light
   that the lamps gave, only where something was drawn (it lies at the far plane, the depth test is "greater"). Which of the 128 shaders
   `rs_df_lighting_p.%d` runs is a sum: 1 added to the target instead of reading the G-buffer's light (always, 0x1407eb1c0), 2 the sky's light
-  goes through the map's probes, 4 its soft light from a texture (nothing sets it), 8 the lamps' light from a texture (never), 16 the sun
-  has shadows, 32 there is a sky light, 64 there is a sun. The sun of a stage: colour +4, lux +20, and two angles, from straight up +24 and
-  round it +28; its light goes to (sin a cos b, -cos a, sin a sin b) (0x140072670).
+  goes through the map's probes (byte +0x118 of the sky's node, which 0x1400701f0 clears and nothing sets), 4 its soft light from a texture
+  (nothing sets it), 8 the lamps' light from a texture (never), 16 the sun has shadows, 32 there is a sky light, 64 there is a sun. The sun
+  of a stage: colour +4, lux +20, and two angles, from straight up +24 and round it +28; its light goes to
+  (sin a cos b, -cos a, sin a sin b) (0x140072670).
 - **The sun's shadows** (read: `PassShadow` 0x1408b48e0, 0x140897480, 0x140898390, 0x140897b50; `PassShadowBlur` 0x1408c81f0, 0x1408c8710). What
   the camera sees is cut into up to four parts: at given distances, or between even steps and even ratios (`even * (1 - r) + ratio * r`). Each
   part gets a map of 2048 x 2048 with 16 bits, in which 1 is next to the sun. A map covers what is in both the part and the box round the
@@ -647,11 +648,11 @@ block from 0x1407EEC7D on, the initial values are in 0x140896760 (read).
 | 8 | BloomPass | +140 is 1 | |
 | 9 | KawaseBloomPass | +140 is 3 | on |
 | 10 | LightStreakPass | +280 | off |
-| 11 | LensBlurPass | +264 | off |
+| 11 | LensBlurPass | +264 | off, always |
 | 12 | LightShaftPass | +324 | off |
-| 13 | LensGhostPass | +264, as the lens blur | off |
-| 14 | ColorFilterPass | +232, +164, +292, +436, or +536 with a linear depth | off |
-| 15 | MotionBlurPass | +240 | off |
+| 13 | LensGhostPass | +264, as the lens blur | off, always |
+| 14 | ColorFilterPass | +232, +164, +292, +436, or +536 with a table of colours | off; a stage has it on |
+| 15 | MotionBlurPass | +240 | off, always |
 | 16 | FeedbackBlurPass | +248 and +244 above 0 | off |
 | 17 | FxaaPass | +104 | on |
 | 18 | DisplayMapPass | always | on |
@@ -662,6 +663,25 @@ block from 0x1407EEC7D on, the initial values are in 0x140896760 (read).
 - With byte +0 off, a `CopyPass` takes the place of the whole chain. `UpscalePass`, `SsaoPass`, `DofPass`, `CalibrationPass` and `GlitchPass` stand
   outside of it, for other passes of the frame.
 
+**Who switches them on.** The settings come from the stage and its areas, through `tp::fwk::GraphicsSettings`. Counted over the game's 76 stages and 2,037
+records for areas (measured):
+
+| Effect | Stages | Areas |
+|---|---|---|
+| table of colours (color_grading_setting) that is not the straight one | 56 | 161 |
+| colour filter, by its own switch, which retail does not follow (section 10) | 42 | 563 |
+| row of colours by brightness (gradation_map_setting) | 15 | 0 |
+| light shafts | 10 | 19 |
+| depth of field | 5 | 1,765 |
+| fog of a cube map | 2 | 69 |
+| heat shimmer | 2 | 1 |
+| light streaks | 0 | 1 |
+
+Motion blur, lens blur, lens ghosts and the colours that drift apart at the edges (+292) are never on: nine functions of the game get hold of
+`GraphicsSettings`, and none writes their switches, which start at off (0x14003D060; read, and measured by a search for its address).
+The diffusion filter, the feedback blur, the glitch and the blur that runs away from a place (+164) follow numbers that the game's code sets in the object
+of the stage's surroundings (0x14035A120, read); who sets those is not read.
+
 ### 8.3 What runs with the settings as they come
 
 | Pass | What it does (read, in the code and in the shaders) |
@@ -671,7 +691,25 @@ block from 0x1407EEC7D on, the initial values are in 0x140896760 (read).
 | `LumaPass` 0x1408F2A10 | the brightness of a picture, for the exposure: section 8.4 |
 | `BrightnessPass` 0x140901250 | half the size: the light above a threshold, up to a limit. Of five pixels the brightest and the darkest do not count |
 | `KawaseBloomPass` 0x1408FEF50 | four sizes, a quarter to a thirty-second (quality 0: an eighth and on), each blurred across and down with 5, 5, 7 or 15 samples by quality; from the smallest on each is added to the next larger one, times a weight; then picture * base rate + sum * intensity * blur rate / (1 + w + w^2 + w^3) |
+| `HeatShimmerPass` 0x1409067C0 | every pixel shows a place a little beside it, by two pictures of waves that run upwards. By the distance from a start on; not where something closer would show there |
+| `LightStreakPass` 0x1408FACB0 | coloured lines through what is very bright: half as many as there are ends, each in 3 passes of 4 samples to a side, or 4 of 8, with steps of 1, 4, 16 and 64 pixels |
+| `LightShaftPass` 0x1408FD860 | what is bright and as deep as the sky, times a number by chance for every pixel, is blurred four times towards the place where a light of its own direction is, with the same steps; then added |
+| `ColorFilterPass` 0x1408FC990 | the colours, in one draw: a matrix, a row of colours by the brightness, a table; see below |
 | `FxaaPass` 0x1408F4C00 | the published FXAA; quality 1 of 0 to 3 |
+
+**The colours.** `pfx_color_filter_p` comes in 32 kinds, one for every choice of five parts (read):
+
+- **The matrix**, 0x1408FBEE0, is a product. The first step is the hue, then saturation, gain, contrast (round 0.5), grey, sepia, negative, a factor and a sum for each
+  colour, and the temperature of the light: the colour of a lamp of one temperature over that of another. The fourth number that it is multiplied with is the
+  picture's alpha, which the passes before leave at 1.
+- **The row of colours**: the brightness (0.299, 0.587, 0.114), held within two limits and taken to a power, is the place in a picture; that colour is mixed in.
+- **The table** has 32 x 32 x 32 colours. The light over 100 is coded like HDR10 (ST 2084), looked up and decoded again. `tp::rs::ColorGradingTextureUpdater`
+  0x1407E0A30 fills it from one curve for each colour, sampled at 32 places; a curve for all three comes before them (0x140364145). The curves are cubic, from
+  point to point (0x1407CD690).
+- Two parts are not built: a blur that runs away from a place on the screen, and colours that drift apart, which is never on.
+
+The matrix agrees with that of retail's code for all 165 different filters of the game, and so do the 3,936 samples of the 41 tables; so do the numbers that light
+shafts, light streaks and heat shimmer hand to their shaders, for some settings of our own (measured: retail's functions were run in an emulator).
 
 - **TAA always has its lowest quality**: `UpdateSystemBuffer` writes a 0 over the setting (0x1407EF169, read). The three better shaders would follow the
   velocity, but they take 0.5 for "none" and one pixel for every 0.5 beyond it, and `VelocityPass` writes something else: with them a still picture would
@@ -809,9 +847,46 @@ System hands it to the effects (0x1407E7BA9), whose lit sprites read it; `PassVo
 In C++: `src/libtp/rs/PassSsao*`, `PassSSAOComposite.*`, `PassSsr*`, `PassFog.*`, `FogConstants.*`, `PassVolumeFog.*`, `PassShadowVolumeTexture.*`,
 `src/game/StageFogs.*`.
 
+### 9.8 The depth of field
+
+`PassDOF` 0x1408B1B40 and `tp::gx::DofPass` 0x1408F5520 (read) run behind the light in the air and in front of what is bent or seen through, so glass and water are
+sharp at any distance.
+
+1. The light and the depth are copied; what the scene does not fill, when it is drawn smaller, gets the colour of its edge.
+2. Half the size, two pictures at once: how far each pixel lies behind the focus, 0 to 1, and how far before it, each times the colour. Of four colours the
+   brightest counts no more than the second, and none more than a limit.
+3. A quarter of the size. Then each side by itself: a Gauss curve of eight samples across and down, or a disk of 25 samples; and back to half the size.
+4. The sides are laid over the sharp picture. Behind the focus the sharp one stays for the first quarter of the way; before it the blur reaches over edges.
+
+A stage gives the distance of the focus, the metres that are sharp round it, the ways to the complete blur, the width of the curve, the limit, the kind, and
+which sides count. `dof_setting.bxon` has 1,730 records like that, but nothing reads the file (measured).
+
 ---
 
-## 10. Not established yet
+## 10. Retail's own faults, kept
+
+Ours does the same, so that the pictures are the same. When options are built, these are the places to look at.
+
+| Where | What is wrong | When it shows |
+|---|---|---|
+| water and glass, section 6 | the shaders divide a pixel's place by the whole size and multiply it with the smaller one's part (0x1407EE51B) | the scene is drawn smaller |
+| `PassSsaoCompute`, section 6 | works out its places as if the drawn corner were the whole picture | the scene is drawn smaller |
+| `PassFurBlur`, sections 6 and 9.5 | the shaders take a length of 0 for every hair; its first half also looks in the wrong place in a smaller scene | the fur is not blurred at all |
+| `PassVolumeFog`, section 9.7 | the blur has no depth to stop at, and counts the middle pixel twice | always; hardly visible |
+| `PassShadowVolumeTexture`, section 9.7 | divides 125 cells by 126 | always; not visible |
+| `PassSsrCompute`, section 9.1 | every second ray ends on the pixel where it starts | always; the blur hides it |
+| the fogs' switches, section 9.3 | are read by nobody | a stage that switches its fog off |
+| the colour filter's switch | on the way to the renderer another byte takes its place (0x14036A843), which is 1 for every stage and 0 only without one (0x140366B62): the filter is on in every stage | records that have numbers and the switch off |
+| the display map, [stage_environment.md](formats/stage_environment.md) | writes the contrast twice and the length of the middle never | no record of the game uses either |
+| `DofPass`, section 9.8 | takes the colours a pixel further right and down than the depths that it weighs them with; the disk is laid out in pixels of the whole picture, but used on a quarter of it, so it reaches one pixel far | always; hardly visible |
+| the same | `copy_buffer_edge_p` mixes the last drawn column and row with the ones before them, half and half | the scene is drawn smaller |
+| `ColorFilterPass`, section 8.3 | the matrix for the hue has -0.283 where +0.715 belongs (0x1408FC0CB) | 3 records that turn the hue |
+| `LightShaftPass`, section 8.3 | how strong the light is goes by a column of the camera's matrix instead of the row that says where it looks (0x1408FDCB0) | the camera is turned away from the world's axis: the shafts get stronger or weaker with it |
+| `ColorFilterPass` | the tint of a lamp goes along one axis instead of across the line of the lamps, since a number is taken from itself (0x14090C78B) | 105 records with a tint |
+
+---
+
+## 11. Not established yet
 
 - The rest of `SceneTraverse` (lists of nodes, shadow maps); most of the System vtable (42 slots, about 14 read).
 - `SetupPassResource` (`sub_14089EF60`): whether transient targets alias memory.

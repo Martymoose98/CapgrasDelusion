@@ -275,10 +275,11 @@ every frame, not summed up; then the rotation, the wind, the turbulence, and the
 
 ## 8. The picture
 
-**Order** (0x14080DC00, 0x1407FE7D0, read): the effects are drawn from far to near by the depth of their place, plus +50. An effect that is not seen is
-left out but goes on. The effect also knows a 2 and a 3 at +70 and +90, by which it would end or halt while it is not seen; that has a switch which nothing
-that was found turns on. Within an effect the emitters come in their order, and the particles of one in the order of its list, unless +234
-sorts them: all of them, or, if there are more than twice as many as it says, only the first so many.
+**Order** (0x14080DC00, 0x1407FE7D0, read): the effects are drawn from far to near by the depth of their place, plus +50. An effect that is
+not seen, or has faded away with its distance, goes on, but only its meshes are still handed to the scene (0x1408CDA90, read), which decides
+for itself whether they are in the picture. The effect also knows a 2 and a 3 at +70 and +90, by which it would end or halt while it is not
+seen; that has a switch which nothing that was found turns on. Within an effect the emitters come in their order, and the particles of one
+in the order of its list, unless +234 sorts them: all of them, or, if there are more than twice as many as it says, only the first so many.
 
 **A sprite** (0x1408040E0, read) is four corners and no index: a geometry shader makes two triangles of a line with its two neighbours. A corner has 80 bytes: place,
 colour, two places in the texture, how far it is from the one to the other, a normal, and the middle of the four. The colour is `particle * its brightness curve * its

@@ -66,8 +66,11 @@ public:
     /** @brief The depth by which the effects are put in order, below 0 in front of the camera. 0x1408CFC50 (read). */
     float GetSortDepth(void) const noexcept;
 
-    /** @brief Sorts the particles and gives them to the lists of the frame. 0x1408CDA90 (read). */
-    void Draw(EffectDrawLists& Lists);
+    /**
+     * @brief Sorts the particles and gives them to the lists of the frame. 0x1408CDA90 (read).
+     * @param bHidden the camera cannot see it. Then, as when it has faded away, only its meshes go on, for which the scene decides.
+     */
+    void Draw(EffectDrawLists& Lists, bool bHidden);
 
     /** @brief The lamps of its emitters, as they shine now. 0x1408CEA70 (read). */
     void AddLights(std::vector<EffectLight>& Lights) const;

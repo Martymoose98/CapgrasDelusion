@@ -111,6 +111,11 @@ const MotionChannel* ActorMotion::GetChannel(int32_t Channel) const noexcept
     return m_Manager ? m_Manager->GetChannel(Channel) : m_OldManager ? m_OldManager->GetChannel(Channel) : nullptr;
 }
 
+MotionChannel* ActorMotion::GetChannel(int32_t Channel) noexcept
+{
+    return m_Manager ? m_Manager->GetChannel(Channel) : m_OldManager ? m_OldManager->GetChannel(Channel) : nullptr;
+}
+
 bool ActorMotion::Play(int32_t Channel, const tp::mot::MotionOrder& Order)
 {
     return m_Manager ? m_Manager->Play(Channel, Order) : m_OldManager && m_OldManager->Play(Channel, Order);
@@ -125,6 +130,18 @@ void ActorMotion::Update(float Seconds, const CMatrix& Place)
     else if (m_OldManager)
     {
         m_OldManager->Update(Seconds, Place);
+    }
+}
+
+void ActorMotion::MoveTo(const CMatrix& Place)
+{
+    if (m_Manager)
+    {
+        m_Manager->Update(0.0f, Place);
+    }
+    else if (m_OldManager)
+    {
+        m_OldManager->MoveTo(Place);
     }
 }
 

@@ -57,6 +57,9 @@ public:
 
     bool HasChildren(void) const noexcept;
 
+    /** @brief Slot 20: these are drawn even if the effect is hidden. 0x14081B7C0 (read), which counts them; 0 for all others. */
+    bool IsMadeOfMeshes(void) const noexcept { return m_Particle.m_Kind == eft::ParticleRecord::Kind_Model; }
+
     /** @brief Before Draw: the order of the particles, and how they fade near and far. 0x14082EB60 (read). */
     void SortByDistance(void);
 

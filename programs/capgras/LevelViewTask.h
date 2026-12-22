@@ -10,11 +10,13 @@
 #include "game/BackgroundScene.h"
 #include "game/CActorModelBase.h"
 #include "game/EffectMeshes.h"
+#include "game/PlayerInput.h"
 #include "game/SceneSurroundings.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "libtp/effect_lib/CEffectMan.h"
 #include "libtp/fwk/GameLoopTask.h"
+#include "libtp/gx/PassConstants.h"
 #include "libtp/gx/SceneMesh.h"
 #include "libtp/rhi/Device.h"
 #include "libtp/rs/System.h"
@@ -27,6 +29,13 @@ struct ViewPoint
     float m_Pitch = 0.0f;
 };
 
+/** @brief What the player's hands do from a moment on, for a test that nobody plays. */
+struct HandStep
+{
+    float m_Seconds = 0.0f; // since the player is there
+    PlayerInput m_Input;    // the button is pressed only once
+};
+
 /** @brief A character to show, and where. */
 struct ModelChoice
 {
@@ -36,15 +45,17 @@ struct ModelChoice
     bool m_bIsOnFloor = false; // the height of m_Place is then found when the map is there
     std::optional<int32_t> m_Entrance; // of the map, for the player
     std::string m_Player;              // who that is; empty: whom the game begins with
+    std::vector<HandStep> m_Hands;     // instead of the devices
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
+    bool m_bMovesPlayer = false;       // then m_Place is where the player goes when the script is ready
     std::optional<uint32_t> m_Effect;  // by its number, at m_Place, again and again
     std::string m_EffectPack;          // where it is; empty: with those of the characters
 };
 
 /**
- * @brief Loads a map, or a character, or both, and shows what tp::rs draws of it, with a camera that flies. Ours: W, A, S, D and the arrows
- * or a pad's sticks move and turn it, Page Up and Page Down lift it, Shift makes it faster, the space bar takes the character's next
- * motion, 0 to 8 choose what is shown.
+ * @brief Loads a map, or a character, or both, and shows what tp::rs draws of it. With a player at an entrance the game's own camera follows
+ * it, and keyboard, mouse or pad play. Otherwise the camera flies, which is ours: W, A, S, D and the arrows or a pad's sticks move and turn
+ * it, Page Up and Page Down lift it, Shift makes it faster, the space bar takes the character's next motion. 0 to 8 choose what is shown.
  */
 class LevelViewTask final : public tp::fwk::GameLoopTask
 {
@@ -81,17 +92,28 @@ private:
     /** @brief Starts the chosen effect, and again when it is over. */
     void KeepEffect(void);
 
-    /** @brief Behind the player, who looks ahead. Ours, until the game's camera is there. */
-    void LookOverPlayer(void);
+    /** @brief Whether the game's camera follows a player: with a --camera of its own the view stays where it is. */
+    bool IsPlaying(void) const noexcept;
+
+    /** @brief The devices, or what a test has written down for this moment. */
+    PlayerInput GetHands(float DeltaSeconds) noexcept;
+    void ChoosePicture(void) noexcept;
     void UpdateEnvironment(float DeltaSeconds);
     void MoveCamera(float DeltaSeconds);
     tp::rs::SceneCamera MakeCamera(void) const;
+
+    /** @brief The map's script, and what the player does for it. */
+    void UpdateScripts(float DeltaSeconds);
+
+    /** @brief What is heard is heard from the camera. */
+    void UpdateListener(void) const;
 
     /** @brief Says once how much of the map is drawn. */
     void LogCounts(void) const;
 
     /** @brief One of the renderer's pictures by itself, over the whole window. */
     void RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window);
+    void RecordFade(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window, uint32_t FrameSlot);
 
     std::string m_MapName;
     std::optional<ViewPoint> m_Start;
@@ -101,6 +123,8 @@ private:
     std::optional<StageId> m_Stage;
     ModelChoice m_ModelChoice;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_ModelPack;
+    float m_PlayedSeconds = 0.0f;
+    size_t m_Hand = 0;      // the step in m_Hands that goes on
     CActor::Handle m_Model; // the character that is shown, one of ActorMan's
     int32_t m_Motion = -1;  // what it does
     SceneSurroundings m_Surroundings;
@@ -117,7 +141,10 @@ private:
     BackgroundScene m_Background;
     EffectMeshes m_EffectMeshes;
     tp::effect_lib::CEffectHandle m_ChosenEffect;
+    bool m_bHasShownEffect = false;
     std::array<tp::rhi::RefPtr<tp::rhi::CommandList>, kFramesInFlight> m_Lists;
     std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, kPictureCount> m_Pictures;
+    tp::rhi::RefPtr<tp::rhi::PipelineState> m_FadePicture;
+    tp::gx::PassConstants<std::array<float, 4>> m_FadeColour; // red, green, blue, and how much of it
     tp::rhi::RefPtr<tp::rhi::Sampler> m_Sampler;
 };

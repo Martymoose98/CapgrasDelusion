@@ -19,10 +19,12 @@
 #include "Options.h"
 #include "TextureViewTask.h"
 #include "capgras/Log.h"
+#include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
 #include "game/GameApplication.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
+#include "game/ScriptSounds.h"
 #include "game/TaskSound.h"
 #include "game/TitleScreen.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
@@ -129,6 +131,8 @@ static void ApplySoundSettings(const GameSaveDataManager& Saves)
 
     if (const SystemSaveData* System = Saves.GetSystemData())
     {
+        // 0x140052E98 (read); that the number there is the save's is inferred.
+        TaskSound::GetInstance().SetVoiceLanguage(System->m_VoiceLanguage != 0 ? "english(us)" : "japanese(jp)");
         TaskSound::GetInstance().SetVolumes(static_cast<float>(System->m_MusicVolume) / kFullVolume,
                                             static_cast<float>(System->m_EffectVolume) / kFullVolume,
                                             static_cast<float>(System->m_SystemVolume) / kFullVolume,
@@ -146,6 +150,18 @@ static void ApplyPictureSettings(const Options& Chosen, const GameSaveDataManage
     const bool IsEnabled = System != nullptr && System->m_HasDynamicResolution != 0;
     tp::rs::System::SetDynamicResolution(tp::rs::DynamicResolutionSettings::Make(IsEnabled, kLeastScale, 1.0f, kTargetFps));
     tp::rs::System::ForceResolution(Chosen.m_ResolutionScale);
+}
+
+/** @brief What scripts ask about the player: the endings of all saves, the language, whose music it is to be. */
+static void ApplyScriptSettings(const Options& Chosen, const GameSaveDataManager& Saves)
+{
+    const SystemSaveData* const pSystem = Saves.GetSystemData();
+    CScriptMan::Settings New;
+    New.m_Language = ChooseLanguage(Chosen, Saves);
+    New.m_Endings = pSystem != nullptr ? pSystem->m_Endings : 0;
+
+    CScriptMan::GetInstance().SetSettings(New);
+    ScriptSounds::GetInstance().SetOtherMusic(pSystem != nullptr && pSystem->m_HasTitleMusic != 0);
 }
 
 /** @brief The save's, but for the ending that the command line asks for, with its music and its 3D scene. */
@@ -177,10 +193,12 @@ public:
         m_Level.SetDetail(Chosen.m_Detail);
         ApplyInputSettings(Saves);
         ApplySoundSettings(Saves);
+        ApplyScriptSettings(Chosen, Saves);
         ApplyPictureSettings(Chosen, Saves);
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
         SetSound(Chosen.m_bHasSound);
+        TaskSound::GetInstance().SetOutputFile(Chosen.m_SoundFile);
     }
 
     bool HasFailed(void) const noexcept

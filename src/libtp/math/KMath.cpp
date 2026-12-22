@@ -25,9 +25,21 @@ CVector operator*(const CVector& Left, float Factor) noexcept
     return { Left.m_X * Factor, Left.m_Y * Factor, Left.m_Z * Factor };
 }
 
-static float Dot(const CVector& Left, const CVector& Right) noexcept
+float DotProduct(const CVector& Left, const CVector& Right) noexcept
 {
     return Left.m_X * Right.m_X + Left.m_Y * Right.m_Y + Left.m_Z * Right.m_Z;
+}
+
+float GetLength(const CVector& Vector) noexcept
+{
+    return std::sqrt(DotProduct(Vector, Vector));
+}
+
+CVector GetDirection(const CVector& Vector) noexcept
+{
+    const float Length = GetLength(Vector);
+
+    return Length > 0.0f ? Vector * (1.0f / Length) : Vector;
 }
 
 static CVector Cross(const CVector& Left, const CVector& Right) noexcept
@@ -38,20 +50,17 @@ static CVector Cross(const CVector& Left, const CVector& Right) noexcept
 
 CMatrix operator*(const CMatrix& Left, const CMatrix& Right) noexcept
 {
+    const float(&L)[kRows][kRows] = Left.m_Rows;
+    const float(&R)[kRows][kRows] = Right.m_Rows;
     CMatrix Result;
 
+    // Added up in retail's order. What swings is worked out from its own last step, so the last bits do not stay the last ones.
     for (int Row = 0; Row < kRows; ++Row)
     {
         for (int Column = 0; Column < kRows; ++Column)
         {
-            float Sum = 0.0f;
-
-            for (int Index = 0; Index < kRows; ++Index)
-            {
-                Sum += Left.m_Rows[Row][Index] * Right.m_Rows[Index][Column];
-            }
-
-            Result.m_Rows[Row][Column] = Sum;
+            Result.m_Rows[Row][Column] = (L[Row][0] * R[0][Column] + L[Row][2] * R[2][Column]) +
+                                         (L[Row][1] * R[1][Column] + L[Row][3] * R[3][Column]);
         }
     }
 
@@ -109,11 +118,6 @@ CMatrix ScaleAxes(const CMatrix& Matrix, const CVector& Scale) noexcept
     Result.SetColumn(2, Matrix.GetColumn(2) * Scale.m_Z);
 
     return Result;
-}
-
-static float GetLength(const CVector& Vector) noexcept
-{
-    return sqrtf(Dot(Vector, Vector));
 }
 
 CVector GetScale(const CMatrix& Matrix) noexcept
@@ -279,7 +283,7 @@ CMatrix Inverse(const CMatrix& Matrix) noexcept
     const CVector Y = Matrix.GetColumn(1);
     const CVector Z = Matrix.GetColumn(2);
     const CVector Position = Matrix.GetColumn(kTranslationColumn);
-    const float Determinant = Dot(X, Cross(Y, Z));
+    const float Determinant = DotProduct(X, Cross(Y, Z));
 
     if (fabsf(Determinant) < kSmallestDeterminant)
     {
@@ -295,7 +299,7 @@ CMatrix Inverse(const CMatrix& Matrix) noexcept
         Result.m_Rows[Row][0] = Scaled.m_X;
         Result.m_Rows[Row][1] = Scaled.m_Y;
         Result.m_Rows[Row][2] = Scaled.m_Z;
-        Result.m_Rows[Row][kTranslationColumn] = -Dot(Scaled, Position);
+        Result.m_Rows[Row][kTranslationColumn] = -DotProduct(Scaled, Position);
     }
 
     return Result;

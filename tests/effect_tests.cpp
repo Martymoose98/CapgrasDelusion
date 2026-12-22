@@ -484,6 +484,13 @@ static void TestModel(void)
         CHECK(IsNear(Rows[0][0], 2.0f) && IsNear(Rows[1][1], 3.0f) && IsNear(Rows[2][2], 4.0f) && IsNear(Rows[0][1], 0.0f));
     }
 
+    // The scene decides about a mesh, even if the effect has left the picture; a sprite is gone with it.
+    File.m_Effect.m_OutOfView = EffectRecord::Unseen_NotDrawn;
+    Stage Aside(File);
+    Aside.LookFrom({ 1000.0f, 0.0f, 10.0f });
+    Aside.Run(1, 0.1f);
+    CHECK(Aside.GetEffect() != nullptr && !Aside.GetEffect()->IsSeen() && Aside.Draw().m_Models.size() == 1);
+
     // Without a mesh it is not even born.
     File.m_Particle.m_MeshName[0] = '\0';
     Stage Nameless(File);

@@ -88,6 +88,7 @@ CAkPBI& CAkAudioMgr::StartSound(const CAkParameterNodeBase& Node, std::unique_pt
         }
     }
 
+    Playing.SetAttenuation(m_Index.m_Attenuations.Find(Node.GetPlacing().m_AttenuationId));
     Playing.SetEffects(std::move(Effects));
     Playing.SetNumber(++m_SoundCount);
 
@@ -104,30 +105,40 @@ void CAkAudioMgr::Run(void)
 
     Load(); // without banks the game goes on in silence; every event ends at once
     m_Media.StartThread();
-    const bool HasDevice = m_Sink.Start();
+
+    if (!m_Settings.m_OutputFile.empty())
+    {
+        m_FileSink.Start(m_Settings.m_OutputFile) ? Play(m_FileSink) : PlaySilently();
+    }
+    else
+    {
+        m_Sink.Start() ? Play(m_Sink) : PlaySilently();
+    }
+}
+
+template <typename T>
+void CAkAudioMgr::Play(T& Sink)
+{
     std::vector<float> Samples(size_t{ kAkFramesPerTick } * kAkOutputChannels);
 
     while (!m_bIsEnding)
     {
-        // Without a device time goes on all the same, so that events come to their ends.
-        const bool HasRoom = HasDevice && m_Sink.WaitForRoom(kAkMillisecondsPerTick);
-
-        if (HasDevice && !HasRoom)
+        if (Sink.WaitForRoom(kAkMillisecondsPerTick))
         {
-            continue;
+            Perform(Samples.data());
+            Sink.Submit(Samples);
         }
+    }
+}
 
-        if (!HasDevice)
-        {
-            Sleep(kAkMillisecondsPerTick);
-        }
+void CAkAudioMgr::PlaySilently(void)
+{
+    std::vector<float> Samples(size_t{ kAkFramesPerTick } * kAkOutputChannels);
 
+    while (!m_bIsEnding)
+    {
+        Sleep(kAkMillisecondsPerTick);
         Perform(Samples.data());
-
-        if (HasDevice)
-        {
-            m_Sink.Submit(Samples);
-        }
     }
 }
 
@@ -173,6 +184,12 @@ void CAkAudioMgr::RenderAudio(void)
 void CAkAudioMgr::Perform(float* Output)
 {
     ProcessMsgQueue();
+
+    if (m_RTPCMgr.HasBuiltIns())
+    {
+        m_Registry.ForEach([this](const CAkRegisteredObj& Object) { UpdatePlace(Object); });
+    }
+
     ProcessPending();
     m_FadeTick = m_Tick + 1;
     m_Music.PerformNextFrame();
@@ -182,7 +199,10 @@ void CAkAudioMgr::Perform(float* Output)
         Sound->WantModulators();
     }
 
+    const CAkListener Listener = GetListener();
+
     m_Modulators.Move();
+    m_Renderer.UpdatePriorities(m_Tick, m_RTPCMgr, Listener);
     m_Renderer.UpdateVirtual();
 
     for (CAkBus* Bus : m_DuckingBuses)
@@ -190,7 +210,7 @@ void CAkAudioMgr::Perform(float* Output)
         Bus->UpdateDucking(m_Renderer.IsPlayingIn(*Bus), m_Tick);
     }
 
-    const std::vector<std::unique_ptr<CAkPBI>> Ended = m_Renderer.Render(m_LEngine, m_FadeTick, m_RTPCMgr);
+    const std::vector<std::unique_ptr<CAkPBI>> Ended = m_Renderer.Render(m_LEngine, m_FadeTick, m_RTPCMgr, Listener);
     m_LEngine.Perform(Output, { m_RTPCMgr, kAkInvalidGameObject, m_FadeTick });
 
     for (const std::unique_ptr<CAkPBI>& Sound : m_Renderer.GetSounds())
@@ -246,6 +266,11 @@ void CAkAudioMgr::EnqueueActionsOf(uint32_t EventId, AkPlayingId PlayingId, cons
     if (Event == nullptr)
     {
         return;
+    }
+
+    if (Object)
+    {
+        UpdatePlace(*Object); // a delay can follow the distance (0x14098F6D0, read)
     }
 
     for (const uint32_t ActionId : Event->GetActions())
@@ -541,7 +566,10 @@ bool CAkAudioMgr::PlaySound(const CAkSound& Sound, const AkPlayParams& Params)
     static constexpr uint32_t kPluginKindMask = 0xF;
     static constexpr uint32_t kSourcePlugin = 2;
 
-    const float Priority = Sound.GetPriority({ m_RTPCMgr, Params.m_Cause.GetObjectId(), m_Tick });
+    const AkSoundPlacing Placing = Sound.GetPlacing();
+    const CAkAttenuation* Attenuation = m_Index.m_Attenuations.Find(Placing.m_AttenuationId);
+    const float RadiusShare = AkGetRadiusShare(Placing, Attenuation, Params.m_Cause.m_pObject.get(), GetListener());
+    const float Priority = Sound.GetPriority({ m_RTPCMgr, Params.m_Cause.GetObjectId(), m_Tick }, RadiusShare);
     const CAkURenderer::Admission Admitted = m_Renderer.Admit(Sound, Params.m_Cause.m_pObject.get(), Priority, m_Tick);
 
     if (Admitted == CAkURenderer::Admission::Reject)
@@ -699,8 +727,32 @@ void CAkAudioMgr::ExecuteOnSounds(const AkActionParams& Params)
     m_Music.Execute(Params);
 }
 
+CAkListener CAkAudioMgr::GetListener(void) const
+{
+    const std::shared_ptr<CAkRegisteredObj> Object = m_Registry.Find(m_ListenerId);
+
+    return Object ? CAkListener(Object->GetTransform()) : CAkListener();
+}
+
+void CAkAudioMgr::UpdatePlace(const CAkRegisteredObj& Object)
+{
+    if (m_RTPCMgr.HasBuiltIns())
+    {
+        m_RTPCMgr.SetPlace(Object.GetId(), GetListener().GetPlace(Object.GetTransform().m_Position), m_Tick);
+    }
+}
+
+void CAkAudioMgr::Handle(const MsgPosition& Msg)
+{
+    if (const std::shared_ptr<CAkRegisteredObj> Object = m_Registry.Find(Msg.m_ObjectId))
+    {
+        Object->SetTransform(Msg.m_Transform);
+    }
+}
+
 void CAkAudioMgr::Handle(const MsgUnregister& Msg)
 {
+    m_RTPCMgr.RemoveObject(Msg.m_ObjectId);
     m_Registry.UnregisterObject(Msg.m_ObjectId);
     m_SwitchMgr.RemoveObject(Msg.m_ObjectId);
 }

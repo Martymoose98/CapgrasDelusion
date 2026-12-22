@@ -11,12 +11,17 @@
 #include "capgras/Log.h"
 #include "game/ActorMan.h"
 #include "game/BgManager.h"
+#include "game/CAudioMan.h"
+#include "game/CCamera.h"
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
+#include "game/CSnowCamera.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/InputManager.h"
+#include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
+#include "game/ScreenFade.h"
 #include "game/SnowEffectMan.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gi/GiManager.h"
@@ -60,6 +65,9 @@ float4 NormalPs(float4 Position : SV_Position) : SV_Target { return float4(texGB
 float4 OtherPs(float4 Position : SV_Position) : SV_Target { return float4(texGBuffer4.Load(int3(Position.xy, 0)).rgb, 1); }
 float4 LitPs(float4 Position : SV_Position) : SV_Target { return float4(Encode(texLight.Load(int3(Position.xy, 0)).rgb), 1); }
 float4 DepthPs(float4 Position : SV_Position) : SV_Target { return pow(texDepth.Load(int3(Position.xy, 0)), 200).xxxx; }
+
+cbuffer cbFade : register(b0) { float4 FadeColour; };
+float4 FadePs(float4 Position : SV_Position) : SV_Target { return FadeColour; }
 )hlsl";
 
 LevelViewTask::LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, std::optional<float> Ev,
@@ -104,6 +112,15 @@ bool LevelViewTask::Prepare(void)
         }
     }
 
+    Desc.m_PixelShader = Compile(Device, tp::rhi::StageMask_Pixel, "FadePs");
+    Desc.m_Blend = tp::rhi::BlendMode::Alpha;
+    m_FadePicture = Desc.m_PixelShader ? Device.CreatePipelineState(Desc) : RefPtr<tp::rhi::PipelineState>();
+
+    if (!m_FadePicture || !m_FadeColour.Initialize(Device))
+    {
+        return false;
+    }
+
     for (RefPtr<tp::rhi::CommandList>& List : m_Lists)
     {
         List = Device.CreateCommandList(kListMemorySize);
@@ -111,6 +128,7 @@ bool LevelViewTask::Prepare(void)
 
     // A model alone can be put into the light of a stage too. Without one it is shown as it is, without a curve.
     StageEnvironmentManager::GetInstance().LoadFiles();
+    snow::app_physics_bone_manager::GetInstance().LoadFiles();
     m_Renderer.GetPfxSettings().m_DisplayMap.m_Kind = tp::gx::DisplayMapKind::None;
 
     return tp::gi::GiManager::GetInstance().Initialize(Device) && m_Renderer.Initialize(Device);
@@ -159,6 +177,11 @@ void LevelViewTask::KeepEffect(void)
     {
         capgras::Log("there is no effect %u", Number);
         m_ModelChoice.m_Effect.reset();
+    }
+    else if (!m_bHasShownEffect)
+    {
+        m_bHasShownEffect = true;
+        capgras::Log("effect %u begins after %.1f seconds", Number, m_Seconds);
     }
 }
 
@@ -237,28 +260,51 @@ void LevelViewTask::CreateModel(void)
     }
 }
 
-void LevelViewTask::LookOverPlayer(void)
+bool LevelViewTask::IsPlaying(void) const noexcept
 {
-    static constexpr tp::K_MATH::CVector kBehind = { 0.0f, 1.9f, -4.0f }; // seen from the player, who looks along z
-    static constexpr float kHalfTurn = 180.0f;
-    static constexpr float kDown = -8.0f;
+    return !m_Start && snow::PlayableManager::GetInstance().GetPlayer() != nullptr;
+}
 
-    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
+{
+    const std::vector<HandStep>& Hands = m_ModelChoice.m_Hands;
 
-    if (pPlayer == nullptr)
+    if (Hands.empty())
     {
-        return;
+        return InputManager::GetInstance().GetPlayerInput();
     }
 
-    const tp::K_MATH::CMatrix& Place = pPlayer->GetMatrix();
-    const tp::K_MATH::CVector Ahead = Place.GetColumn(2);
-    const tp::K_MATH::CVector Feet = pPlayer->GetPosition();
-    capgras::Log("the player stands at (%.2f %.2f %.2f), %s", Feet.m_X, Feet.m_Y, Feet.m_Z,
-                 pPlayer->GetFloor().m_bHit ? "on the floor" : "without a floor");
+    PlayerInput Input;
+    m_PlayedSeconds += DeltaSeconds;
 
-    if (!m_Start)
+    if (m_Hand < Hands.size() && Hands[m_Hand].m_Seconds <= m_PlayedSeconds)
     {
-        m_View = { tp::K_MATH::Transform(Place, kBehind), atan2f(Ahead.m_X, Ahead.m_Z) / kRadiansPerDegree + kHalfTurn, kDown };
+        Input = Hands[m_Hand++].m_Input;
+        const snow::ActorPlayable& Player = *snow::PlayableManager::GetInstance().GetPlayer();
+        const tp::K_MATH::CVector Place = Player.GetPosition();
+        capgras::Log("%.2f s: the player is at (%.2f %.2f %.2f), in mode %d", m_PlayedSeconds, Place.m_X, Place.m_Y, Place.m_Z,
+                     static_cast<int32_t>(Player.GetController().m_Mode));
+    }
+    else if (m_Hand > 0)
+    {
+        Input = Hands[m_Hand - 1].m_Input;
+        Input.m_bJumpPressed = false;
+        Input.m_bUsePressed = false;
+    }
+
+    return Input;
+}
+
+void LevelViewTask::ChoosePicture(void) noexcept
+{
+    const tp::hid::Keyboard& Keys = InputManager::GetInstance().GetKeyboard();
+
+    for (uint32_t Index = 0; Index <= kFinishedPicture; ++Index)
+    {
+        if (Keys.IsPressed(static_cast<KeyCode>(static_cast<uint32_t>(KeyCode::Digit0) + Index)))
+        {
+            m_Shown = Index;
+        }
     }
 }
 
@@ -298,14 +344,6 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
     {
         PlayMotion(m_Motion + 1);
     }
-
-    for (uint32_t Index = 0; Index <= kFinishedPicture; ++Index)
-    {
-        if (Keys.IsPressed(static_cast<KeyCode>(static_cast<uint32_t>(KeyCode::Digit0) + Index)))
-        {
-            m_Shown = Index;
-        }
-    }
 }
 
 tp::rs::SceneCamera LevelViewTask::MakeCamera(void) const
@@ -314,10 +352,34 @@ tp::rs::SceneCamera LevelViewTask::MakeCamera(void) const
 
     const StageSettings& Surroundings = StageEnvironmentManager::GetInstance().GetSettings();
 
+    if (IsPlaying())
+    {
+        const CameraState& Camera = CameraManager::GetInstance().GetState();
+
+        return { Camera.m_View, Camera.m_VerticalFieldOfView, Surroundings.m_NearClip, Surroundings.m_FarClip };
+    }
+
     return { tp::K_MATH::Inverse(MakePlace(m_View)), kFieldOfView, Surroundings.m_NearClip, Surroundings.m_FarClip };
 }
 
-/** @brief Retail asks for the player's place and lets a script change the surroundings (LIB_SNOW_ENV_CB_ADD); here it is the camera's. */
+void LevelViewTask::UpdateListener(void) const
+{
+    CAudioMan& Sound = CAudioMan::GetInstance();
+
+    if (IsPlaying())
+    {
+        const CameraState& Camera = CameraManager::GetInstance().GetState();
+        const tp::K_MATH::CVector Player = snow::PlayableManager::GetInstance().GetPlayer()->GetPosition();
+        Sound.UpdateListener(Camera.m_Eye, Camera.m_Forward, Camera.m_Up, &Player);
+        return;
+    }
+
+    const tp::K_MATH::CMatrix Camera = MakePlace(m_View);
+    Sound.UpdateListener(m_View.m_Position, Camera.GetColumn(2) * -1.0f, Camera.GetColumn(1), nullptr);
+}
+
+/** @brief Retail asks for the player's place and lets a script change the surroundings (LIB_SNOW_ENV_CB_ADD); without a player it is the
+ * camera's here. */
 void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
 {
     StageEnvironmentManager& Environment = StageEnvironmentManager::GetInstance();
@@ -339,6 +401,26 @@ void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
     m_bIsPlaced = true;
     Environment.Update(DeltaSeconds);
     m_Surroundings.Update(m_Renderer, DeltaSeconds);
+}
+
+void LevelViewTask::UpdateScripts(float DeltaSeconds)
+{
+    CScriptMan& Scripts = CScriptMan::GetInstance();
+    snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+    const bool HasStarted = Scripts.GetPhase().GetStep() > PhaseScriptManager::Step::StartRuns && !Scripts.GetPhase().HasEnded();
+
+    // For a short way to a place: --place says where the player goes as soon as the script is ready.
+    if (m_ModelChoice.m_bMovesPlayer && m_ModelChoice.m_PackName.empty() && HasStarted && pPlayer != nullptr)
+    {
+        m_ModelChoice.m_bMovesPlayer = false;
+        tp::K_MATH::CMatrix Place = tp::K_MATH::MakeRotationY(m_ModelChoice.m_Place.m_Yaw * kRadiansPerDegree);
+        Place.SetColumn(tp::K_MATH::kTranslationColumn, m_ModelChoice.m_Place.m_Position);
+        pPlayer->PlaceAt(Place, true);
+        CSnowCamera::GetInstance().Follow(*pPlayer, pPlayer->GetPlayerNumber() == snow::PlayerSeed::kBoy);
+        CameraManager::GetInstance().Update();
+    }
+
+    Scripts.Update(DeltaSeconds);
 }
 
 void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
@@ -387,9 +469,10 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         return;
     }
 
-    const bool IsLoading = (m_ModelPack && m_ModelPack->IsLoading()) || StageEnvironmentManager::GetInstance().IsLoading();
+    const bool IsLoading = (m_ModelPack && m_ModelPack->IsLoading()) || StageEnvironmentManager::GetInstance().IsLoading() ||
+                           snow::app_physics_bone_manager::GetInstance().IsLoading();
 
-    if (!m_bIsCollected && (m_MapName.empty() || Game.IsMapRunning()) && !IsLoading)
+    if (!m_bIsCollected && (m_MapName.empty() || Game.IsMapRunning()) && !IsLoading && !CScriptMan::GetInstance().IsChangingMap())
     {
         if (!m_MapName.empty())
         {
@@ -409,11 +492,22 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         }
 
         CreateModel();
-        LookOverPlayer();
         m_bIsCollected = true;
     }
 
-    MoveCamera(Frame.m_DeltaSeconds);
+    ChoosePicture();
+
+    if (IsPlaying())
+    {
+        Game.SetPlayerInput(GetHands(Frame.m_DeltaSeconds));
+        m_View.m_Position = snow::PlayableManager::GetInstance().GetPlayer()->GetPosition(); // whose surroundings count
+    }
+    else
+    {
+        MoveCamera(Frame.m_DeltaSeconds);
+    }
+
+    UpdateListener();
 
     if (m_bIsCollected && m_ModelChoice.m_Effect)
     {
@@ -425,16 +519,19 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         UpdateEnvironment(Frame.m_DeltaSeconds);
     }
 
-    CScriptMan::GetInstance().Update(Frame.m_DeltaSeconds);
-    Game.Update(Frame.m_DeltaSeconds);
+    UpdateScripts(Frame.m_DeltaSeconds);
 
-    // A script has asked for the next map; this one has just gone.
-    if (m_bIsCollected && m_ModelChoice.m_bRunsScript && !Game.IsMapRunning())
+    // A script has asked for the next map. What is drawn goes before the level that it was made from, and not while the last picture is
+    // still being drawn on the other thread.
+    if (m_bIsCollected && CScriptMan::GetInstance().IsChangingMap())
     {
-        m_Background.Clear();
+        GxRenderSystem::GetInstance().GetDevice().WaitIdle();
         m_EffectMeshes.Clear();
+        m_Background.Clear();
         m_bIsCollected = false;
     }
+
+    Game.Update(Frame.m_DeltaSeconds);
 
     if (m_bIsCollected)
     {
@@ -455,6 +552,30 @@ void LevelViewTask::LogCounts(void) const
                  "%u meshes throw a shadow",
                  Counts.m_SeenMeshes, Counts.m_Meshes, Counts.m_SeenPlaces, Counts.m_Places, Counts.m_SeenTriangles, Counts.m_Triangles,
                  Counts.m_Casters);
+}
+
+/** @brief The colour over the picture that scripts put there. Retail draws it as a sprite of its user interface, `common_fade`. */
+void LevelViewTask::RecordFade(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window, uint32_t FrameSlot)
+{
+    const ScreenFade& Fade = ScreenFade::GetInstance();
+
+    if (Fade.GetCover() <= 0.0f)
+    {
+        return;
+    }
+
+    const float Colour = Fade.IsWhite() ? 1.0f : 0.0f;
+    const auto Set = RefPtr<tp::rhi::DescriptorSet>::Adopt(new tp::rhi::DescriptorSet());
+    Set->SetConstants(0, tp::rhi::StageMask_Pixel, m_FadeColour.Write(FrameSlot, { Colour, Colour, Colour, Fade.GetCover() }));
+
+    const D3D11_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float>(Window.m_Width), static_cast<float>(Window.m_Height), 0.0f, 1.0f };
+    List.BeginRenderPass(GxRenderSystem::GetInstance().GetBackBufferTargets());
+    List.SetViewports({ &Viewport, 1 });
+    List.SetPipelineState(*m_FadePicture);
+    List.SetDescriptorSet(*Set);
+    List.Draw(kFullScreenVertices);
+    List.EndRenderPass();
+    List.ResetDescriptorSet(*Set);
 }
 
 void LevelViewTask::RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window)
@@ -525,7 +646,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     m_EffectMeshes.Update(Effects, m_Seconds, Meshes);
 
     // The solver leaves out the lamps of effects, as retail's does: it wants a switch that none of them has on (0x14071DE30, read).
-    m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()));
+    m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()), Camera.m_View);
     Effects.AddLamps(Lights);
 
     m_Renderer.SetClipBoxes(BgManager::GetInstance().FindHiddenBoxes(
@@ -541,6 +662,8 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
         {
             RecordPicture(List, Window);
         }
+
+        RecordFade(List, Window, static_cast<uint32_t>(Frame.m_Index % kFramesInFlight));
 
         if (m_DrawnFrames == 0)
         {
@@ -565,6 +688,8 @@ bool LevelViewTask::OnFinalize(void)
     m_Renderer.Finalize();
     m_Lists = {};
     m_Pictures = {};
+    m_FadePicture = {};
+    m_FadeColour = {};
     m_Sampler.Reset();
 
     return true;

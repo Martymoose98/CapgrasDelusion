@@ -100,8 +100,12 @@ add_library(enlighten STATIC
     src/enlighten/LightList.h
     src/enlighten/MaterialBuffers.cpp
     src/enlighten/MaterialBuffers.h
+    src/enlighten/PppiManager.cpp
+    src/enlighten/PppiManager.h
     src/enlighten/PreparedLight.cpp
     src/enlighten/PreparedLight.h
+    src/enlighten/ProbeBounce.cpp
+    src/enlighten/ProbeBounce.h
     src/enlighten/ProbeSolver.cpp
     src/enlighten/ProbeSolver.h
     src/enlighten/RadDataBlock.cpp
@@ -159,6 +163,8 @@ add_library(libtp STATIC
     src/libtp/fnd/Text.h
     src/libtp/fs/File.cpp
     src/libtp/fs/File.h
+    src/libtp/fwk/ActionCommandExecutor.cpp
+    src/libtp/fwk/ActionCommandExecutor.h
     src/libtp/fwk/Actor.cpp
     src/libtp/fwk/Actor.h
     src/libtp/fwk/ActorManager.cpp
@@ -166,6 +172,8 @@ add_library(libtp STATIC
     src/libtp/fwk/GameLoopTask.h
     src/libtp/fwk/GameLoopTaskManager.cpp
     src/libtp/fwk/GameLoopTaskManager.h
+    src/libtp/fwk/ResActionCommand.cpp
+    src/libtp/fwk/ResActionCommand.h
     src/libtp/fwk/ResourceManager.cpp
     src/libtp/fwk/ResourceManager.h
     src/libtp/fwk/Scene.cpp
@@ -181,14 +189,18 @@ add_library(libtp STATIC
     src/libtp/gi/GiManager.h
     src/libtp/gi/LightmapUvMap.cpp
     src/libtp/gi/LightmapUvMap.h
+    src/libtp/gi/LightProbes.h
     src/libtp/gi/ResEnlightenAlbedo.h
     src/libtp/gi/ResEnlightenLightmapUV.cpp
     src/libtp/gi/ResEnlightenLightmapUV.h
+    src/libtp/gi/ResEnlightenProbe.h
     src/libtp/gi/ResEnlightenSystem.h
     src/libtp/gi/RuntimeManager.cpp
     src/libtp/gi/RuntimeManager.h
     src/libtp/gx/BrightnessPass.cpp
     src/libtp/gx/BrightnessPass.h
+    src/libtp/gx/ColorFilterPass.cpp
+    src/libtp/gx/ColorFilterPass.h
     src/libtp/gx/ConeShape.cpp
     src/libtp/gx/ConeShape.h
     src/libtp/gx/CopyPass.cpp
@@ -199,6 +211,8 @@ add_library(libtp STATIC
     src/libtp/gx/DepthUpsamplePass.h
     src/libtp/gx/DisplayMapPass.cpp
     src/libtp/gx/DisplayMapPass.h
+    src/libtp/gx/DofPass.cpp
+    src/libtp/gx/DofPass.h
     src/libtp/gx/FxaaPass.cpp
     src/libtp/gx/FxaaPass.h
     src/libtp/gx/GlitchPass.cpp
@@ -207,12 +221,18 @@ add_library(libtp STATIC
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
     src/libtp/gx/GxRenderSystem.h
+    src/libtp/gx/HeatShimmerPass.cpp
+    src/libtp/gx/HeatShimmerPass.h
     src/libtp/gx/IcosahedronShape.cpp
     src/libtp/gx/IcosahedronShape.h
     src/libtp/gx/IMotionBinder.h
     src/libtp/gx/IPfxPass.h
     src/libtp/gx/KawaseBloomPass.cpp
     src/libtp/gx/KawaseBloomPass.h
+    src/libtp/gx/LightShaftPass.cpp
+    src/libtp/gx/LightShaftPass.h
+    src/libtp/gx/LightStreakPass.cpp
+    src/libtp/gx/LightStreakPass.h
     src/libtp/gx/LumaPass.cpp
     src/libtp/gx/LumaPass.h
     src/libtp/gx/Material.cpp
@@ -271,36 +291,56 @@ add_library(libtp STATIC
     src/libtp/math/BoundingBox.h
     src/libtp/math/Frustum.cpp
     src/libtp/math/Frustum.h
+    src/libtp/math/KeyCurve.cpp
+    src/libtp/math/KeyCurve.h
     src/libtp/math/KMath.cpp
     src/libtp/math/KMath.h
+    src/libtp/math/VectorMath.h
+    src/libtp/math/XorShift128.h
+    src/libtp/mot/AimAxis.cpp
+    src/libtp/mot/AimAxis.h
     src/libtp/mot/BonePose.cpp
     src/libtp/mot/BonePose.h
     src/libtp/mot/CMotionManagerBase.cpp
     src/libtp/mot/CMotionManagerBase.h
+    src/libtp/mot/CPhysicalBoneCollision.cpp
+    src/libtp/mot/CPhysicalBoneCollision.h
     src/libtp/mot/Cjf.cpp
     src/libtp/mot/Cjf.h
     src/libtp/mot/CjfBinder.cpp
     src/libtp/mot/CjfBinder.h
     src/libtp/mot/Cmf.cpp
     src/libtp/mot/Cmf.h
+    src/libtp/mot/Damping.h
     src/libtp/mot/MotionChannel.cpp
     src/libtp/mot/MotionChannel.h
     src/libtp/mot/MotionPackages.cpp
     src/libtp/mot/MotionPackages.h
     src/libtp/mot/MotionPlayer.cpp
     src/libtp/mot/MotionPlayer.h
+    src/libtp/mot/Pbc.cpp
+    src/libtp/mot/Pbc.h
+    src/libtp/mot/Pbs.cpp
+    src/libtp/mot/Pbs.h
+    src/libtp/mot/PhysicsBone.cpp
+    src/libtp/mot/PhysicsBone.h
+    src/libtp/mot/PhysicsBoneSet.cpp
+    src/libtp/mot/PhysicsBoneSet.h
     src/libtp/mot/PoseInertia.cpp
     src/libtp/mot/PoseInertia.h
     src/libtp/mot/ResCJF.cpp
     src/libtp/mot/ResCJF.h
     src/libtp/mot/ResMotionPack.cpp
     src/libtp/mot/ResMotionPack.h
+    src/libtp/mot/ResPBC.h
+    src/libtp/mot/ResPBS.h
     src/libtp/res/ArchiveFileParam.h
     src/libtp/res/Asset.h
     src/libtp/res/AssetArchive.cpp
     src/libtp/res/AssetArchive.h
     src/libtp/res/AssetArchiveContainer.cpp
     src/libtp/res/AssetArchiveContainer.h
+    src/libtp/res/CtfTable.h
     src/libtp/res/DecompressZstd.cpp
     src/libtp/res/DecompressZstd.h
     src/libtp/res/Kpk.cpp
@@ -334,6 +374,8 @@ add_library(libtp STATIC
     src/libtp/rhi/StateCache.h
     src/libtp/rhi/Swapchain.cpp
     src/libtp/rhi/Swapchain.h
+    src/libtp/rs/ColorGradingTextureUpdater.cpp
+    src/libtp/rs/ColorGradingTextureUpdater.h
     src/libtp/rs/ComputePass.cpp
     src/libtp/rs/ComputePass.h
     src/libtp/rs/DynamicResolution.cpp
@@ -347,6 +389,8 @@ add_library(libtp STATIC
     src/libtp/rs/MaterialPassInitializers.h
     src/libtp/rs/PassBombCylinder.cpp
     src/libtp/rs/PassBombCylinder.h
+    src/libtp/rs/PassDOF.cpp
+    src/libtp/rs/PassDOF.h
     src/libtp/rs/PassEffectParticle.cpp
     src/libtp/rs/PassEffectParticle.h
     src/libtp/rs/PassFog.cpp
@@ -453,6 +497,9 @@ add_library(wwise STATIC
     src/wwise/AkRecordReader.h
     src/wwise/AkReverbDsp.cpp
     src/wwise/AkReverbDsp.h
+    src/wwise/AkSpeakerPan.cpp
+    src/wwise/AkSpeakerPan.h
+    src/wwise/AkTransform.h
     src/wwise/AkTypes.h
     src/wwise/AkVorbisCodebook.cpp
     src/wwise/AkVorbisDecoder.cpp
@@ -460,6 +507,8 @@ add_library(wwise STATIC
     src/wwise/AkVorbisMdct.cpp
     src/wwise/CAkAction.cpp
     src/wwise/CAkAction.h
+    src/wwise/CAkAttenuation.cpp
+    src/wwise/CAkAttenuation.h
     src/wwise/CAkAudioLibIndex.h
     src/wwise/CAkAudioMgr.cpp
     src/wwise/CAkAudioMgr.h
@@ -487,6 +536,8 @@ add_library(wwise STATIC
     src/wwise/CAkIndexable.h
     src/wwise/CAkLEngine.cpp
     src/wwise/CAkLEngine.h
+    src/wwise/CAkListener.cpp
+    src/wwise/CAkListener.h
     src/wwise/CAkMediaCache.cpp
     src/wwise/CAkMediaCache.h
     src/wwise/CAkMeterFX.cpp
@@ -505,6 +556,8 @@ add_library(wwise STATIC
     src/wwise/CAkNodeModifiers.h
     src/wwise/CAkPBI.cpp
     src/wwise/CAkPBI.h
+    src/wwise/CAkPath.cpp
+    src/wwise/CAkPath.h
     src/wwise/CAkParameterEQFX.cpp
     src/wwise/CAkParameterEQFX.h
     src/wwise/CAkParameterNodeBase.cpp
@@ -520,6 +573,8 @@ add_library(wwise STATIC
     src/wwise/CAkResampler.h
     src/wwise/CAkRoomVerbFX.cpp
     src/wwise/CAkRoomVerbFX.h
+    src/wwise/CAkSinkFile.cpp
+    src/wwise/CAkSinkFile.h
     src/wwise/CAkSinkXAudio2.cpp
     src/wwise/CAkSinkXAudio2.h
     src/wwise/CAkSrcLpHpFilter.cpp
@@ -533,10 +588,20 @@ add_library(wwise STATIC
 target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
 
 add_library(game STATIC
+    src/game/ActionCommands.cpp
+    src/game/ActionCommands.h
+    src/game/ActionTargets.cpp
+    src/game/ActionTargets.h
+    src/game/ActorActionBody.cpp
+    src/game/ActorActionBody.h
+    src/game/ActorActionModel.cpp
+    src/game/ActorActionModel.h
     src/game/ActorMan.cpp
     src/game/ActorMan.h
     src/game/ActorMotion.cpp
     src/game/ActorMotion.h
+    src/game/ActorPhysics.cpp
+    src/game/ActorPhysics.h
     src/game/ActorPlayable.cpp
     src/game/ActorPlayable.h
     src/game/ActorTask.cpp
@@ -551,12 +616,16 @@ add_library(game STATIC
     src/game/BgManager.h
     src/game/ButtonSelectionController.cpp
     src/game/ButtonSelectionController.h
+    src/game/CAudioMan.cpp
+    src/game/CAudioMan.h
     src/game/CActor.cpp
     src/game/CActor.h
     src/game/CActorModelBase.cpp
     src/game/CActorModelBase.h
     src/game/CCamera.cpp
     src/game/CCamera.h
+    src/game/CChainCollision.cpp
+    src/game/CChainCollision.h
     src/game/CGameTask.cpp
     src/game/CGameTask.h
     src/game/CHandleMan.h
@@ -564,8 +633,12 @@ add_library(game STATIC
     src/game/CLightMan.h
     src/game/CModelMotionManager.cpp
     src/game/CModelMotionManager.h
+    src/game/CPhysicalChainModelBase.cpp
+    src/game/CPhysicalChainModelBase.h
     src/game/CScriptMan.cpp
     src/game/CScriptMan.h
+    src/game/CSnowCamera.cpp
+    src/game/CSnowCamera.h
     src/game/CTask.cpp
     src/game/CTask.h
     src/game/CTitleTask.cpp
@@ -580,10 +653,16 @@ add_library(game STATIC
     src/game/EnvironmentAreas.h
     src/game/GameApplication.cpp
     src/game/GameApplication.h
+    src/game/GameProgress.cpp
+    src/game/GameProgress.h
+    src/game/GameRandom.cpp
+    src/game/GameRandom.h
+    src/game/GameSaveData.cpp
+    src/game/GameSaveData.h
     src/game/GameSaveDataManager.cpp
     src/game/GameSaveDataManager.h
-    src/game/GameFlags.cpp
-    src/game/GameFlags.h
+    src/game/GroundMaterials.cpp
+    src/game/GroundMaterials.h
     src/game/InfoWindow.cpp
     src/game/InfoWindow.h
     src/game/InputManager.cpp
@@ -593,8 +672,21 @@ add_library(game STATIC
     src/game/MenuInput.h
     src/game/MotionBinder.cpp
     src/game/MotionBinder.h
+    src/game/MotionWork.cpp
+    src/game/MotionWork.h
+    src/game/PathSounds.cpp
+    src/game/PathSounds.h
+    src/game/PhysicalChainTables.cpp
+    src/game/PhysicalChainTables.h
+    src/game/PhysicsBoneManager.cpp
+    src/game/PhysicsBoneManager.h
+    src/game/PhysicsBoneParam.cpp
+    src/game/PhysicsBoneParam.h
     src/game/PlayableManager.cpp
     src/game/PlayableManager.h
+    src/game/PlayerInput.cpp
+    src/game/PlayerInput.h
+    src/game/PlayerSpec.h
     src/game/ResCJFS.h
     src/game/ResKpk.h
     src/game/ResLevel.cpp
@@ -603,18 +695,29 @@ add_library(game STATIC
     src/game/SceneBoot.h
     src/game/SceneSurroundings.cpp
     src/game/SceneSurroundings.h
+    src/game/ScreenFade.cpp
+    src/game/ScreenFade.h
     src/game/ScriptCallbacks.cpp
     src/game/ScriptCallbacks.h
-    src/game/ScriptCommands.cpp
     src/game/ScriptCommands.h
+    src/game/ScriptCommandsFlow.cpp
+    src/game/ScriptCommandsProgress.cpp
+    src/game/ScriptCommandsSound.cpp
+    src/game/ScriptCommandsWorld.cpp
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
+    src/game/ScriptSounds.cpp
+    src/game/ScriptSounds.h
     src/game/ScriptState.cpp
     src/game/ScriptState.h
     src/game/ScriptTable.cpp
     src/game/ScriptTable.h
+    src/game/SnowBonePhysicsBinder.cpp
+    src/game/SnowBonePhysicsBinder.h
     src/game/SnowEffectMan.cpp
     src/game/SnowEffectMan.h
+    src/game/SoundGameObject.cpp
+    src/game/SoundGameObject.h
     src/game/SoundMap.cpp
     src/game/SoundMap.h
     src/game/StageEnvironment.cpp
@@ -623,6 +726,10 @@ add_library(game STATIC
     src/game/StageEnvironmentManager.h
     src/game/StageFogs.cpp
     src/game/StageFogs.h
+    src/game/StageWind.cpp
+    src/game/StageWind.h
+    src/game/StateActionMove.cpp
+    src/game/StateActionMove.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TaskSound.cpp
@@ -641,6 +748,8 @@ add_library(game STATIC
     src/game/TitleSceneView.h
     src/game/TitleScreen.cpp
     src/game/TitleScreen.h
+    src/game/WindAreaSettingMan.cpp
+    src/game/WindAreaSettingMan.h
     src/game/WindowInfoWidget.cpp
     src/game/WindowInfoWidget.h)
 target_link_libraries(game PUBLIC cgl libtp wwise d3dcompiler PRIVATE capgras_options lua)
@@ -698,6 +807,9 @@ add_executable(capgras WIN32
 target_link_libraries(capgras PRIVATE game capgras_options d3dcompiler winmm)
 
 enable_testing()
+add_executable(bones_tests tests/bones_tests.cpp)
+target_link_libraries(bones_tests PRIVATE game capgras_options)
+add_test(NAME bones_tests COMMAND bones_tests)
 add_executable(effect_tests tests/effect_tests.cpp)
 target_link_libraries(effect_tests PRIVATE libtp capgras_options)
 add_test(NAME effect_tests COMMAND effect_tests)
@@ -723,8 +835,8 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT capgras_files)
 set_target_properties(lua zstd_decoder PROPERTIES FOLDER third_party)
 
-foreach(TARGET_NAME enlighten libtp wwise game capgras_files icon_from_game effect_tests enlighten_tests libtp_tests rhi_tests
-        script_tests)
+foreach(TARGET_NAME bones_tests enlighten libtp wwise game capgras_files icon_from_game effect_tests enlighten_tests libtp_tests
+        rhi_tests script_tests)
     get_target_property(TARGET_SOURCES ${TARGET_NAME} SOURCES)
     source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${TARGET_SOURCES})
 endforeach()

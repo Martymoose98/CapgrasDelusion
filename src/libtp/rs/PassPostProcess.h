@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "libtp/gx/PfxSystem.h"
+#include "libtp/rs/SystemBuffers.h"
 
 namespace tp::rs
 {
@@ -13,6 +14,7 @@ class PassPostProcess
 public:
     struct Inputs
     {
+        const SystemCbScene* m_pScene = nullptr;
         rhi::RefPtr<rhi::TextureView> m_Light; // the lit scene: linear, exposed
         rhi::RefPtr<rhi::TextureView> m_Depth;
         rhi::RefPtr<rhi::TextureView> m_LinearDepth;

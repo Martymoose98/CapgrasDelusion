@@ -22,6 +22,9 @@ void PassPostProcess::Record(rhi::CommandList& Commands, gx::PfxSystem& Effects,
     Pictures.m_MeasuredColor = Sources.m_MeasuredLight;
     Pictures.m_Resolution = Sources.m_Resolution;
     Pictures.m_ResolutionScale = Sources.m_ResolutionScale;
+    Pictures.m_DeltaSeconds = Sources.m_pScene->m_DeltaTime;
+    Pictures.m_NearClip = Sources.m_pScene->m_NearClip;
+    Pictures.m_FarClip = Sources.m_pScene->m_FarClip;
 
     Commands.BeginEvent(L"PostProcess");
     Effects.Render(Commands, Pictures, m_Target, FrameSlot);

@@ -13,6 +13,13 @@
 #include "libtp/rs/SceneBomb.h"
 #include "libtp/rs/ShadowCascades.h"
 
+namespace tp::gi
+{
+
+struct LightProbes;
+
+} // namespace tp::gi
+
 namespace tp::rs
 {
 
@@ -78,6 +85,7 @@ struct SceneLights
     std::span<const SceneBomb> m_BombCylinders; // no light either, but retail has them in the same lists
     std::span<const SceneBomb> m_BombSpheres;
     const gx::ILightmapSource* m_pLightmaps = nullptr;
+    const gi::LightProbes* m_pLightProbes = nullptr; // for everything without a lightmap; null: no light from there
     float m_GiLightEvaluateScale = 1.0f; // what brings the light between surfaces back to its own size (0x1407EE634, read)
     std::optional<float> m_MeasuredEv; // see SkyAdaptation; without it a sky reflects as bright as it is
 };

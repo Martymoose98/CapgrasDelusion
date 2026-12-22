@@ -245,10 +245,7 @@ void CEffectMan::Draw(EffectDrawLists& Lists)
 
     for (const Entry& Current : Entries)
     {
-        if (Current.m_pEffect->IsSeen())
-        {
-            Current.m_pEffect->Draw(Lists);
-        }
+        Current.m_pEffect->Draw(Lists, !Current.m_pEffect->IsSeen());
     }
 }
 

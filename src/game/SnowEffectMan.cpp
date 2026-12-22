@@ -7,6 +7,7 @@
 #include "capgras/ByteRange.h"
 #include "capgras/Log.h"
 #include "game/StageEnvironmentManager.h"
+#include "game/StageWind.h"
 #include "libtp/xon/ResXon.h"
 
 /** @brief The payload of efd_info.bxon: a name for each row, or none. The type name and id are the file's. */
@@ -214,6 +215,9 @@ void SnowEffectMan::Stop(tp::effect_lib::CEffectHandle Effect, bool bNow) noexce
 void SnowEffectMan::Update(float DeltaSeconds)
 {
     OpenPacks();
+
+    const tp::K_MATH::CVector& Wind = StageWind::GetInstance().GetWind();
+    m_Effects.SetWind({ Wind.m_X, Wind.m_Y, Wind.m_Z, 0.0f });
     m_Effects.Update(DeltaSeconds);
 }
 

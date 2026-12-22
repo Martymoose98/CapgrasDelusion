@@ -51,6 +51,10 @@ struct SettingTable
 using BloomSettings = SettingTable<tp::gx::BloomSetting, 0x1E81A29C>;
 using DisplayMapPreset = SettingTable<tp::gx::DisplayMapSetting, 0x861EC02D>;
 using SSAOSettings = SettingTable<tp::gx::SsaoSetting, 0x31E016CC>;
+using ColorGradingPresets = SettingTable<ColorGradingPreset, 0x55BAACB2>;
+using GradationMapSettings = SettingTable<GradationMapRecord, 0x0C2EDBD9>;
+using LightShaftSettings = SettingTable<tp::gx::LightShaftSetting, 0xB0F0DDCF>;
+using LightStreakSettings = SettingTable<tp::gx::LightStreakSetting, 0x9E0844E8>;
 using ExEnvironmentSettings = SettingTable<StageAreaRecord, 0xB1ABDF2E>;
 
 static const tp::xon::ResXon* FindFile(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Pack, const char* Name)
@@ -152,11 +156,39 @@ static auto GetRecords(const tp::xon::ResXon* File)
     return First != nullptr ? std::span(First, File->GetPayload<Table>()->m_Count) : std::span(First, 0);
 }
 
+/** @brief The same for the curves, whose points lie behind the records: empty, with a line in the log, when some of them are missing. */
+static std::span<const ColorGradingPreset> GetGradings(const tp::xon::ResXon* File)
+{
+    const std::span<const ColorGradingPreset> Presets = GetRecords<ColorGradingPresets>(File);
+
+    const auto IsWhole = [File](const tp::K_MATH::KeyCurve& Curve)
+    {
+        const capgras::ByteRange Bytes(File->GetHeader().data(), File->GetHeader().size());
+
+        return Curve.m_KeyCount == 0 || (Curve.m_KeyCount > 0 && Curve.m_bIsInFile != 0 &&
+                                         Bytes.ContainsArray(Curve.m_Keys.Get(), static_cast<uint32_t>(Curve.m_KeyCount)));
+    };
+    const auto IsPresetWhole = [&IsWhole](const ColorGradingPreset& Preset)
+    { return IsWhole(Preset.m_Master) && std::all_of(std::begin(Preset.m_Colors), std::end(Preset.m_Colors), IsWhole); };
+
+    if (!std::all_of(Presets.begin(), Presets.end(), IsPresetWhole))
+    {
+        capgras::Log("color_grading_setting.bxon is damaged");
+        return {};
+    }
+
+    return Presets;
+}
+
 StageSettingTables StageEnvironmentFiles::GetTables(void) const
 {
     return { GetRecords<DisplayMapPreset>(FindFile(m_Pack, "display_map_setting.bxon")),
              GetRecords<BloomSettings>(FindFile(m_Pack, "bloom_setting.bxon")),
-             GetRecords<SSAOSettings>(FindFile(m_Pack, "ssao_setting.bxon")) };
+             GetRecords<SSAOSettings>(FindFile(m_Pack, "ssao_setting.bxon")),
+             GetGradings(FindFile(m_Pack, "color_grading_setting.bxon")),
+             GetRecords<GradationMapSettings>(FindFile(m_Pack, "gradation_map_setting.bxon")),
+             GetRecords<LightStreakSettings>(FindFile(m_Pack, "light_streak_setting.bxon")),
+             GetRecords<LightShaftSettings>(FindFile(m_Pack, "light_shaft_setting.bxon")) };
 }
 
 const tp::gx::DisplayMapSetting* StageEnvironmentFiles::FindDisplayMapSetting(uint32_t Index) const

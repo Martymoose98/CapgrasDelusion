@@ -1,5 +1,6 @@
 #include "game/InputManager.h"
 
+#include <algorithm>
 #include <cmath>
 
 using tp::hid::Keyboard;
@@ -142,6 +143,7 @@ void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mou
     const bool IsCounting = IsActive && !m_bWasInactive;
     m_bWasInactive = !IsActive;
     m_MenuInput = MenuInput();
+    m_PlayerInput = PlayerInput();
 
     if (!IsCounting)
     {
@@ -198,4 +200,51 @@ void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mou
     m_MenuInput.m_KeyWalkRight = GetKeyBits(m_Keyboard, m_WalkKeys.m_Right);
 
     m_MenuInput.m_bHasAnyButton = m_MenuInput.m_bHasAnyPadButton || m_Mouse.GetPressed() != 0 || m_Keyboard.IsAnyPressed();
+    UpdatePlayerInput();
+}
+
+/** @brief Two keys that stand for a stick: 1, -1, or 0 for none and both. 0x1403D1F30 (read). */
+static float GetKeyAxis(const Keyboard& Keys, KeyCode Positive, KeyCode Negative) noexcept
+{
+    return (Keys.IsHeld(Positive) ? 1.0f : 0.0f) - (Keys.IsHeld(Negative) ? 1.0f : 0.0f);
+}
+
+/** @brief The stick is all the way out before it touches its rim, and in the corners it is not out any further. In 0x1406BCB40. */
+static StickInput MakeStick(float X, float Y) noexcept
+{
+    static constexpr float kFullyOut = 0.9f;
+
+    StickInput Stick = { std::clamp(X / kFullyOut, -1.0f, 1.0f), std::clamp(Y / kFullyOut, -1.0f, 1.0f) };
+    const float Length = std::sqrt(Stick.m_X * Stick.m_X + Stick.m_Y * Stick.m_Y);
+
+    if (Length > 1.0f)
+    {
+        Stick.m_X /= Length;
+        Stick.m_Y /= Length;
+    }
+
+    return Stick;
+}
+
+void InputManager::UpdatePlayerInput(void) noexcept
+{
+    // In a new system save, from keyconf_param.bxon; the pad's buttons are those of 0x1403D1B60. Retail works the walking key's part of the
+    // way out from the two stages of RunnerSpec (0x1403D1C50, read), which gives this for all three rows.
+    static constexpr KeyCode kJumpKey = KeyCode::Space;
+    static constexpr KeyCode kUseKey = KeyCode::F;
+    static constexpr KeyCode kSlowKey = KeyCode::Alt;
+    static constexpr float kSlowWay = 0.2375f;
+
+    const Pad& PlayerPad = m_Pads[m_PlayerPad];
+    const float KeyWay = m_Keyboard.IsHeld(kSlowKey) ? kSlowWay : 1.0f;
+    const MouseRawState& Mouse = m_Mouse.GetState();
+
+    m_PlayerInput.m_Move = MakeStick(PlayerPad.GetLeftStickX() + GetKeyAxis(m_Keyboard, m_WalkKeys.m_Right, m_WalkKeys.m_Left) * KeyWay,
+                                     PlayerPad.GetLeftStickY() + GetKeyAxis(m_Keyboard, m_WalkKeys.m_Forward, m_WalkKeys.m_Back) * KeyWay);
+    m_PlayerInput.m_Look = { std::clamp(PlayerPad.GetRightStickX() + GetKeyAxis(m_Keyboard, KeyCode::Right, KeyCode::Left), -1.0f, 1.0f),
+                             std::clamp(PlayerPad.GetRightStickY() + GetKeyAxis(m_Keyboard, KeyCode::Up, KeyCode::Down), -1.0f, 1.0f) };
+    m_PlayerInput.m_LookMouse = { static_cast<float>(Mouse.m_MovedX), static_cast<float>(Mouse.m_MovedY) };
+    m_PlayerInput.m_bJumpPressed = (PlayerPad.GetPressed() & tp::hid::PAD_A) != 0 || m_Keyboard.IsPressed(kJumpKey);
+    m_PlayerInput.m_bUsePressed = (PlayerPad.GetPressed() & tp::hid::PAD_B) != 0 || m_Keyboard.IsPressed(kUseKey);
+    m_PlayerInput.m_bResetsView = (PlayerPad.GetPressed() & tp::hid::PAD_RIGHT_THUMB) != 0;
 }

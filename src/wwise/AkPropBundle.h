@@ -15,7 +15,11 @@ enum AkPropId : uint8_t
     AkPropId_HighPass = 4,
     AkPropId_BusVolume = 5,
     AkPropId_MakeUpGain = 6,
-    AkPropId_Priority = 7, // 0 to 100
+    AkPropId_Priority = 7,               // 0 to 100
+    AkPropId_PriorityDistanceOffset = 8, // what is added to it at the attenuation's radius
+    AkPropId_PanLeftRight = 12,          // -100 to 100
+    AkPropId_PanFrontRear = 13,          // -100: behind
+    AkPropId_CenterPercent = 14,
     AkPropId_DelayTime = 15,          // milliseconds
     AkPropId_TransitionTime = 16,     // milliseconds
     AkPropId_Probability = 17,        // percent
@@ -25,6 +29,8 @@ enum AkPropId : uint8_t
     AkPropId_OutputBusLowPass = 26,
     AkPropId_Loop = 58,               // how often a sound is played; 0: forever
     AkPropId_InitialDelay = 59,       // seconds
+    AkPropId_AttenuationId = 70,      // an object's number
+    AkPropId_SpacePercent = 71,       // how much of a sound in space is in space
 };
 
 /** @brief How the value of an action is meant. */

@@ -1,0 +1,97 @@
+#pragma once
+
+#include <array>
+#include <bitset>
+#include <cstdint>
+#include <string>
+
+#include "game/ActionCommands.h"
+#include "game/CActorModelBase.h"
+#include "game/MotionWork.h"
+
+namespace snow
+{
+
+/**
+ * @brief An actor whose doing comes from action files: lists of commands that play motions, wait for them, and change numbers. Class name
+ * from RTTI (its functions at 0x140C88478 and, for the actions, at 0x140C88F90), where CActorBodyBase is between it and CActorModelBase.
+ * Retail can carry out two actions at once, the second for the upper body; that is not built.
+ */
+class ActorActionModel : public CActorModelBase
+{
+public:
+    explicit ActorActionModel(ActorActionBody& Self) noexcept : m_MotionWork(GetMotion()), m_Commands(Self) {}
+
+    /** @brief One more file of actions, for a model that is set. The file has to stay. Part of 0x1406CC840 (read). */
+    void AddActions(const tp::fwk::ResActionCommand& File) { m_Commands.AddFile(File); }
+    void RemoveActions(void) noexcept { m_Commands.RemoveFiles(); }
+
+    /** @brief Slot 2 of the actions: 0x140677310 (read). False without such an action; the one before then goes on. */
+    bool PlayAction(const char* Name) { return m_Commands.Play(Name); }
+
+    /** @brief Slot 5 of the actions: 0x140677230 (read). Whether one goes on, or a list of that name does. */
+    bool IsActionPlaying(const char* Name = nullptr) const noexcept;
+
+    /** @brief 401: 0x140671570 (read). */
+    bool HasAction(const char* Name) const noexcept { return m_Commands.Has(Name); }
+
+    const ActionCommandExecutor& GetCommands(void) const noexcept { return m_Commands; }
+    MotionWork& GetMotionWork(void) noexcept { return m_MotionWork; }
+    const MotionWork& GetMotionWork(void) const noexcept { return m_MotionWork; }
+
+    // For the commands.
+
+    /** @brief 0x140677870 (read). The blend of a table that an action before has set wins over the command's own. */
+    void PlayActionMotion(const char* Name, float StartFrame, float BlendFrames, float BlendCurve);
+    void SetNextBlends(const command::SetBlends& Table) noexcept { m_pNextBlends = &Table; }
+
+    /** @brief How far the motion takes the actor along. +0x16234, +0x16238 and +0x16248. */
+    void SetRootWayRate(float Rate, bool AlongStick) noexcept;
+    float GetRootWayRate(void) const noexcept { return m_RootWayRate; }
+    void SetRootTurnRate(float Rate) noexcept { m_RootTurnRate = Rate; }
+
+    /** @brief 339: whether the motion has reached a frame or its end. 0x140667850 (read). */
+    bool IsAtFrame(float Frame) const noexcept { return m_MotionWork.GetFrame() >= Frame || m_MotionWork.HasEnded(); }
+
+    /** @brief A flag that a command has raised and that goes with the action: 0x140677150 and 0x140677340 (read). */
+    bool HasFlag(uint8_t Flag) const { return m_Flags.test(Flag); }
+    void SetFlag(uint8_t Flag, bool Value) { m_Flags.set(Flag, Value); }
+
+    /** @brief The list that waits for a message, and where new ones are left. */
+    const command::ReserveCallCommandList* FindMessage(const char* Name, bool Forget);
+    const command::ReserveCallCommandList* FindMessageOfStateBefore(const char* Name, bool Forget);
+    void LeaveMessage(const command::ReserveCallCommandList& Command, bool ForNextState);
+
+    /** @brief 320: 0x140669320 (read), before an action begins. What the one before has changed goes back. */
+    virtual void OnActionStart(const char* Name) noexcept;
+
+protected:
+    /** @brief 323: the way and the turn of the motion of this frame. 0x140667EB0 (read), but for a second action. */
+    void AddRootWay(const tp::K_MATH::CVector& Stick) noexcept;
+
+    /** @brief One step of the actions, before the motions go on. 0x140669510 (read). */
+    void UpdateActions(float Seconds) { m_Commands.Update(Seconds); }
+
+    /** @brief 317: a new state begins. Its messages are now those of the state before. 0x1406C2C50 (read). */
+    void OnStateChange(void) noexcept;
+
+private:
+    static constexpr size_t kFlagCount = 256;
+
+    static const command::ReserveCallCommandList* Take(MessageMap& Messages, uint32_t Hash, bool Forget);
+
+    MotionWork m_MotionWork;                             // +0x163C0
+    ActionCommandExecutor m_Commands;                    // +0x14450
+    std::bitset<kFlagCount> m_Flags;                     // retail has an object for each in the executor's map
+    MessageMap m_ActionMessages;                         // of the action, in the executor's map at +0xAF8
+    MessageMap m_StateMessages;                          // of the state, in the one at +0xB28
+    std::array<MessageMap, 2> m_NextStateMessages;       // +0x143E8: the state before has left the one, this one leaves the other
+    size_t m_StateNumber = 0;                            // +0x14448
+    const command::SetBlends* m_pNextBlends = nullptr;   // +0x3BAE0
+    const command::SetBlends::Entry* m_pBlend = nullptr; // +0x3BAE8, for the next motion
+    float m_RootWayRate = 0.0f;                          // +0x16234
+    float m_RootTurnRate = 0.0f;                         // +0x16238
+    bool m_bRootAlongStick = false;                      // +0x16248
+};
+
+} // namespace snow

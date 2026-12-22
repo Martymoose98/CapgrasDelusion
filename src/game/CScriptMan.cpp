@@ -2,12 +2,16 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/ActionTargets.h"
 #include "game/AssetManager.h"
 #include "game/CGameTask.h"
+#include "game/GameProgress.h"
 #include "game/PlayableManager.h"
+#include "game/ScreenFade.h"
 #include "game/ScriptCommands.h"
 #include "libtp/res/Kpk.h"
 #include "libtp/res/ResFile.h"
@@ -52,7 +56,10 @@ bool PhaseScriptManager::Open(const char* pName, std::span<const uint8_t> Packag
         return false;
     }
 
-    m_Machine.Register(GetPhaseCommands());
+    m_Machine.Register(GetFlowCommands());
+    m_Machine.Register(GetProgressCommands());
+    m_Machine.Register(GetSoundCommands());
+    m_Machine.Register(GetWorldCommands());
 
     if (!m_Machine.RunChunk(Parts.GetBytes(Script), pName))
     {
@@ -264,18 +271,35 @@ void CScriptMan::StartPhase(const char* pName, int32_t Entrance)
     Load(pName);
     m_Library = AssetManager::GetInstance().Load(AssetManager::Owner::Script, (std::string("snow/script/") + kLibraryName).c_str());
     m_NextName.clear();
-    m_Entrance = std::max(Entrance, kFirstEntrance);
+    SetNextPhase(m_Name.c_str(), std::max(Entrance, kFirstEntrance));
     m_bRunsPhases = true;
     m_bHasFailed = false;
 }
 
+void CScriptMan::SetNextPhase(const char* pName, int32_t Entrance) noexcept
+{
+    GameSaveData& Data = GameProgress::GetInstance().GetData();
+    strncpy_s(Data.m_Phase, pName, _TRUNCATE);
+    Data.m_Entrance = Entrance;
+}
+
+int32_t CScriptMan::GetEntrance(void) const noexcept
+{
+    return GameProgress::GetInstance().GetData().m_Entrance;
+}
+
 void CScriptMan::ChangeMap(const char* pName, int32_t Entrance)
 {
-    static constexpr size_t kLongestName = 32;
-
     m_Phase.RequestEnd();
-    m_NextName = std::string(pName).substr(0, kLongestName);
-    m_Entrance = Entrance;
+    SetNextPhase(pName, Entrance);
+    m_NextName = GameProgress::GetInstance().GetData().m_Phase;
+    CGameTask::GetInstance().RequestMapEnd();
+}
+
+void CScriptMan::RestartPhase(void)
+{
+    m_Phase.RequestEnd();
+    m_NextName = m_Name;
     CGameTask::GetInstance().RequestMapEnd();
 }
 
@@ -308,12 +332,13 @@ void CScriptMan::Update(float DeltaSeconds)
         // The old map has gone when nothing of it is left.
         if (CGameTask::GetInstance().GetMapName()[0] == '\0')
         {
-            StartPhase(std::exchange(m_NextName, {}).c_str(), m_Entrance);
+            StartPhase(std::exchange(m_NextName, {}).c_str(), GetEntrance());
         }
 
         return;
     }
 
+    ScreenFade::GetInstance().Update(DeltaSeconds);
     LookAtPlayer(DeltaSeconds);
 
     if (!m_Phase.IsOpen())
@@ -328,13 +353,10 @@ void CScriptMan::Update(float DeltaSeconds)
         m_Phase.Start();
     }
 
+    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+    ActionTargets::GetInstance().Update(pPlayer != nullptr ? &pPlayer->GetMatrix() : nullptr, pPlayer != nullptr ? pPlayer->GetRadius() : 0.0f,
+                                        m_Pause != 0);
     m_Phase.Update(m_Frame, CGameTask::GetInstance().IsMapRunning(), (m_Pause & Pause_Scripts) != 0);
-}
-
-void CScriptMan::SetFrame(const ScriptCallbacks::Frame& Frame, int32_t Entrance) noexcept
-{
-    m_Frame = Frame;
-    m_Entrance = Entrance;
 }
 
 void CScriptMan::Unload(void) noexcept

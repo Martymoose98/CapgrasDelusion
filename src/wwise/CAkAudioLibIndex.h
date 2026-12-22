@@ -1,6 +1,7 @@
 #pragma once
 
 #include "wwise/CAkAction.h"
+#include "wwise/CAkAttenuation.h"
 #include "wwise/CAkEvent.h"
 #include "wwise/CAkFxBase.h"
 #include "wwise/CAkIndexable.h"
@@ -20,6 +21,7 @@ public:
     CAkIndexItem<CAkFxBase> m_ShareSets; // plug-ins that several nodes can use
     CAkIndexItem<CAkFxBase> m_CustomFx;  // plug-ins of one node
     CAkIndexItem<CAkModulator> m_Modulators;
+    CAkIndexItem<CAkAttenuation> m_Attenuations; // +0x180
     CAkIndexItem<CAkBus> m_Buses;
     CAkIndexItem<CAkParameterNodeBase> m_Nodes;
     CAkIndexItem<CAkEvent> m_Events;

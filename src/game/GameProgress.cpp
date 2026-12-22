@@ -1,0 +1,161 @@
+#include "game/GameProgress.h"
+
+#include <algorithm>
+
+#include "capgras/Log.h"
+
+static constexpr int32_t kFlagsPerWord = 64;
+
+static bool IsInside(int32_t Number, size_t Count) noexcept
+{
+    return Number >= 0 && static_cast<size_t>(Number) < Count;
+}
+
+GameProgress& GameProgress::GetInstance(void)
+{
+    static GameProgress s_Instance;
+
+    return s_Instance;
+}
+
+void GameProgress::StartNewGame(void) noexcept
+{
+    m_Data.Reset();
+    m_Backup.Reset();
+}
+
+void GameProgress::Restore(void) noexcept
+{
+    static constexpr int32_t kKaineWeapon = 14;
+    static constexpr int32_t kFirstChangedModel = 3; // the same person as three numbers before, in other clothes (inferred)
+    const GameSaveData Before = m_Data;
+    m_Data = m_Backup;
+    m_Data.m_PlaySeconds = Before.m_PlaySeconds;
+
+    const int32_t Weapon = Before.m_bIsKaineStory == 1 ? kKaineWeapon : Before.m_Weapon;
+
+    if (IsInside(Weapon, GameSaveData::kWeaponCount) && m_Data.m_WeaponLevels[Weapon] >= 0)
+    {
+        m_Data.m_Weapon = m_Data.m_bIsKaineStory == 1 ? kKaineWeapon : Weapon;
+    }
+
+    const auto& MagicBefore = Before.m_bIsKaineStory == 1 ? Before.m_KaineMagicSlots : Before.m_MagicSlots;
+    auto& Magic = m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineMagicSlots : m_Data.m_MagicSlots;
+
+    for (size_t Slot = 0; Slot < GameSaveData::kMagicSlotCount; ++Slot)
+    {
+        if (MagicBefore[Slot] == 0 || HasMagic(MagicBefore[Slot]))
+        {
+            Magic[Slot] = MagicBefore[Slot];
+        }
+    }
+
+    if (m_Data.m_PlayerModel >= kFirstChangedModel)
+    {
+        m_Data.m_PlayerModel -= kFirstChangedModel;
+    }
+
+    if (m_Data.m_bIsKaineStory == 1)
+    {
+        capgras::NotBuilt(0x1403BDD5F, "giving Kaine her strength back at a restart");
+    }
+}
+
+bool GameProgress::IsFlagOn(Set Which, int32_t Flag) const noexcept
+{
+    const auto& Words = Which == Set::Game ? m_Data.m_Flags : m_Data.m_SnowFlags;
+
+    return IsInside(Flag, kFlagCount) && ((Words[Flag / kFlagsPerWord] >> (Flag % kFlagsPerWord)) & 1) != 0;
+}
+
+void GameProgress::SetFlag(Set Which, int32_t Flag, bool IsOn) noexcept
+{
+    if (!IsInside(Flag, kFlagCount))
+    {
+        return;
+    }
+
+    uint64_t& Word = (Which == Set::Game ? m_Data.m_Flags : m_Data.m_SnowFlags)[Flag / kFlagsPerWord];
+    const uint64_t Bit = 1ull << (Flag % kFlagsPerWord);
+
+    if (IsOn && (Word & Bit) == 0)
+    {
+        capgras::NotBuilt(0x1403B9930, "quests that go on with a flag of the story");
+    }
+
+    Word = IsOn ? Word | Bit : Word & ~Bit;
+}
+
+int32_t GameProgress::GetCounter(Set Which, int32_t Counter) const noexcept
+{
+    const auto& Counters = Which == Set::Game ? m_Data.m_Counters : m_Data.m_SnowCounters;
+
+    return IsInside(Counter, GameSaveData::kCounterCount) ? Counters[Counter] : 0;
+}
+
+void GameProgress::SetCounter(Set Which, int32_t Counter, int32_t Value) noexcept
+{
+    if (IsInside(Counter, GameSaveData::kCounterCount))
+    {
+        (Which == Set::Game ? m_Data.m_Counters : m_Data.m_SnowCounters)[Counter] = static_cast<uint8_t>(Value);
+    }
+}
+
+static constexpr int32_t kFirstMagic = 1;
+static constexpr int32_t kLastMagic = 10;
+static constexpr int32_t kLastKaineMagic = 12; // hers begin at 0
+
+bool GameProgress::HasMagic(int32_t Magic) const noexcept
+{
+    if (m_Data.m_bIsKaineStory == 1)
+    {
+        return Magic >= 0 && Magic <= kLastKaineMagic && m_Data.m_KaineMagic[Magic] != 0;
+    }
+
+    return Magic >= kFirstMagic && Magic <= kLastMagic && m_Data.m_Magic[Magic] != 0;
+}
+
+void GameProgress::SetMagic(int32_t Magic, bool IsLearned) noexcept
+{
+    if (m_Data.m_bIsKaineStory == 1)
+    {
+        if (Magic >= 0 && Magic <= kLastKaineMagic)
+        {
+            m_Data.m_KaineMagic[Magic] = IsLearned ? 1 : 0;
+        }
+    }
+    else if (Magic >= kFirstMagic && Magic <= kLastMagic)
+    {
+        m_Data.m_Magic[Magic] = IsLearned ? 1 : 0;
+    }
+}
+
+int32_t GameProgress::GetItemCount(int32_t Item) const noexcept
+{
+    const auto& Items = m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineItems : m_Data.m_Items;
+
+    return IsInside(Item, GameSaveData::kItemCount) ? Items[Item] : 0;
+}
+
+void GameProgress::SetItemCount(int32_t Item, int32_t Count) noexcept
+{
+    if (!IsInside(Item, GameSaveData::kItemCount))
+    {
+        return;
+    }
+
+    const auto Value = static_cast<uint8_t>(Count);
+    (m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineItems : m_Data.m_Items)[Item] = Value;
+
+    if (Value != 0)
+    {
+        m_Data.m_SeenItems[Item / kFlagsPerWord] |= 1ull << (Item % kFlagsPerWord);
+    }
+}
+
+void GameProgress::AddMoney(int32_t Amount) noexcept
+{
+    static constexpr int32_t kMost = 9999999;
+
+    m_Data.m_Money = std::clamp(m_Data.m_Money + Amount, 0, kMost);
+}
