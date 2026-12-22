@@ -10,6 +10,7 @@
 #include "libtp/math/KMath.h"
 
 class ScriptTable;
+struct ScriptArea;
 
 /** @brief A place out of a level that the scripts watch, a box or a cylinder: LevelEventBox and LevelEventCylinder. */
 struct ScriptLevelArea
@@ -135,6 +136,9 @@ public:
 
     /** @brief The next function to call, if there is one. 0x140413260 (read). */
     std::optional<Call> TakeNext(bool TimersPaused);
+
+    /** @brief A place of the map's table, or null. */
+    const ScriptArea* FindArea(int32_t Number) const noexcept;
 
     /** @brief Whether somebody is in a place, or goes through its gate. 0x140412040 (read). */
     bool IsInArea(int32_t Number, const tp::K_MATH::CVector& Now, const tp::K_MATH::CVector& Before) const noexcept;

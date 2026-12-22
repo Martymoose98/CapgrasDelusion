@@ -52,11 +52,12 @@ A line lies in a file "CPFd" (0x140408DE0, read):
 
 ```
 "CPFd", u32 count, u32 offset of each point from the start of the file
-point: f32 x, y, z   f32 a radius (inferred)   i32 number, by which it is asked for   u32 neighbours   u32 each neighbour
+point: f32 x, y, z   f32 a radius   i32 number, by which it is asked for   u32 neighbours   u32 each neighbour
 ```
 
 Of every stretch between two neighbours the point nearest to the listener is taken, and the nearest stretches get a sound each. One that
-has a stretch keeps it, the others change places (0x140420D10, read). The PACK `snow/path/ai_path_all` has up to three such files for a map,
+has a stretch keeps it, the others change places (0x140420D10, read). The radius is for people, who take the same files for their ways: from
+that near they are there (0x1402AD8F0, read). The PACK `snow/path/ai_path_all` has up to three such files for a map,
 and sounds take number 2 (0x140421710, read), which is `<map>_ai_path002.scrl` (inferred, but the numbers of the lines
 in it are those that the maps' scripts ask for: 1 and 2 in the eastern field, 1 to 3 in the cliff village). Of the maps whose scripts ask
 for lines of their own all but two levels, `B_CLIFF_VILLAGE_21` and `E_NORTH_FIELD_01`, have that file (measured; a function for the

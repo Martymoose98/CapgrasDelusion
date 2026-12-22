@@ -5,6 +5,7 @@
 
 #include "capgras/Log.h"
 #include "game/CActorVehicle.h"
+#include "game/CaviaRandom.h"
 
 using tp::K_MATH::CVector;
 using Number = CActorVehicle::MotionNumber;
@@ -23,6 +24,20 @@ static CVector GetFlatDirection(const CVector& From, const CVector& To) noexcept
 }
 
 // ---- standing ----------------------------------------------------------------------------------------------------------
+
+void CSteeringStay::Enter(CActorVehicle& Who)
+{
+    static constexpr float kSlowest = 0.8f; // 0x140D4F088
+    static constexpr float kRange = 0.4f;   // 0x140AE9F4C
+
+    CActorVehicle::MotionWish Wish = { .m_Speed = kSlowest + GetCaviaShare() * kRange, .m_BlendSeconds = m_BlendSeconds };
+    Wish.m_StartShare = m_bBeginsAnywhere ? GetCaviaShare() : 0.0f;
+    Who.PlayIndex(m_Motion, Wish);
+    Who.GetRunner().GoByMotion(m_GoRate, m_bAtOnce);
+    Who.GetRunner().StopTurning();
+}
+
+bool CSteeringStay::Execute(CActorVehicle& /*Who*/, float /*Seconds*/) { return IsTimeOver(); }
 
 void CSteeringStay_Human::Enter(CActorVehicle& Who)
 {
@@ -84,6 +99,70 @@ bool CSteeringTurn_Human::Execute(CActorVehicle& Who, float /*Seconds*/)
     Who.PlayNumber(Who.GetStandNumber(), { .m_BlendSeconds = m_BlendSeconds });
 
     return true;
+}
+
+// ---- going on ---------------------------------------------------------------------------------------------------------
+
+static constexpr float kFramesPerSecond = 60.0f;
+
+/** @brief 0x140305FF0 (read), in metres. */
+static constexpr float kWanderRadius = 0.5f;
+static constexpr float kWanderAhead = 40.0f;
+static constexpr float kWanderStep = 0.1f; // a frame
+
+void CSteeringWander_Human::Enter(CActorVehicle& Who)
+{
+    const CVector Ahead = Who.GetMatrix().GetColumn(kForwardColumn);
+    m_Offset = Ahead * kWanderStep;
+
+    Who.GetRunner().GoByMotion(m_GoRate, m_bAtOnce);
+    Who.GetRunner().TurnTo(Ahead, m_TurnRate, m_bAtOnce);
+    Who.PlayNumber(Number::Walk, { .m_Speed = m_MotionSpeed, .m_BlendSeconds = m_BlendSeconds, .m_bAnew = m_bAtOnce });
+}
+
+bool CSteeringWander_Human::Execute(CActorVehicle& Who, float Seconds)
+{
+    const auto DrawStep = [Seconds](void) { return (2.0f * GetCaviaShare() - 1.0f) * kWanderStep * Seconds * kFramesPerSecond; };
+
+    const CVector Ahead = Who.GetMatrix().GetColumn(kForwardColumn);
+    m_Offset.m_Z += DrawStep();
+    m_Offset.m_X += DrawStep();
+    m_Offset = (tp::K_MATH::GetLength(m_Offset) > 0.0f ? tp::K_MATH::GetDirection(m_Offset) : Ahead) * kWanderRadius;
+    Who.GetRunner().SetWanted(GetFlatDirection(Who.GetPosition(), Who.GetPosition() + Ahead * kWanderAhead + m_Offset));
+
+    return IsTimeOver();
+}
+
+// ---- going round -------------------------------------------------------------------------------------------------------
+
+void CSteeringCircle_Human::Enter(CActorVehicle& Who)
+{
+    static constexpr float kFastTurn = 3.0f; // 0x1401F0240 gives it
+
+    Who.GetRunner().GoByMotion(m_GoRate, m_bAtOnce);
+    Who.GetRunner().TurnTo(GetWayAlong(GetFlatDirection(Who.GetPosition(), m_Center)), kFastTurn, m_bAtOnce);
+    Who.PlayNumber(Number::Dash, { .m_Speed = m_MotionSpeed, .m_BlendSeconds = m_BlendSeconds, .m_bAnew = m_bAtOnce });
+}
+
+bool CSteeringCircle_Human::Execute(CActorVehicle& Who, float /*Seconds*/)
+{
+    Who.GetRunner().SetWanted(GetWayAlong(GetFlatDirection(Who.GetPosition(), m_Center)));
+
+    return IsTimeOver();
+}
+
+void CSteeringCircle_Human::LastUpdate(CActorVehicle& Who)
+{
+    static constexpr float kMostOff = 0.5f; // 0x140D4F070: further away it does not pull
+
+    const CVector Position = Who.GetPosition();
+    const CVector Next = Position + Who.GetWay();
+
+    if (std::fabs(tp::K_MATH::GetLength(GetFlatWay(Next, m_Center)) - m_Radius) <= kMostOff)
+    {
+        const CVector OnCircle = m_Center - GetFlatDirection(Next, m_Center) * m_Radius;
+        Who.SetWay({ OnCircle.m_X - Position.m_X, Who.GetWay().m_Y, OnCircle.m_Z - Position.m_Z });
+    }
 }
 
 // ---- going somewhere --------------------------------------------------------------------------------------------------

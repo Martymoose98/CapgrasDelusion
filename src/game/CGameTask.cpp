@@ -21,12 +21,14 @@
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
 #include "game/GameDifficult.h"
+#include "game/GameMenus.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
 #include "game/HitStop.h"
 #include "game/InputManager.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/LevelCameras.h"
+#include "game/MapPaths.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptSounds.h"
 #include "game/SkipMan.h"
@@ -116,7 +118,7 @@ void CGameTask::Update(float DeltaSeconds)
             }
         }
 
-        ScriptSounds::GetInstance().LoadFiles();
+        MapPaths::GetInstance().LoadFiles();
 
         capgras::NotBuilt(0x1400720C0, "AppSceneEnvironmentManager's part of loading a map: sky and clouds");
         m_Step = Step::LevelLoaded;
@@ -172,7 +174,7 @@ void CGameTask::Update(float DeltaSeconds)
         // Where retail waits for the meshes was not seen; it does without those that are not there.
         if (!Background.IsLoading() && !Players.IsLoading() && !CScriptMan::GetInstance().IsLoading() &&
             !SnowEffectMan::GetInstance().IsLoading() && !LevelCameras::GetInstance().IsLoading() &&
-            !ScriptSounds::GetInstance().IsLoading() && !WeaponMan::GetInstance().IsLoading())
+            !MapPaths::GetInstance().IsLoading() && !WeaponMan::GetInstance().IsLoading())
         {
             m_FilesSeconds = m_MapWatch.GetSeconds();
             BeginMap();
@@ -205,7 +207,14 @@ void CGameTask::Update(float DeltaSeconds)
             capgras::Log("the player uses what is there");
         }
 
+        GameMenus::GetInstance().UpdateHome(InputManager::GetInstance().GetMenuInput(), InputManager::GetInstance().IsWindowActive());
         SkipMan::GetInstance().Update(DeltaSeconds, InputManager::GetInstance().GetSkipInput());
+
+        // Under the player's own menus everything stands still. Not whenever all are paused: a script does that, too, before a map ends.
+        if (GameMenus::GetInstance().IsPlayersMenuOpen())
+        {
+            break;
+        }
 
         // Everything else goes by the clock of the scene while there is one.
         DeltaSeconds = CEventMan::GetInstance().Execute(DeltaSeconds);
@@ -314,7 +323,7 @@ void CGameTask::BeginMap(void)
 
     // 0x140415710 (read): the level's sounds, then the script goes on.
     CAudioMan::GetInstance().BeginMap();
-    ScriptSounds::GetInstance().BeginMap(m_MapName);
+    MapPaths::GetInstance().BeginMap(m_MapName);
 }
 
 /** @brief What 0x14070F310, 0x140414AE0 and 0x14070FDE0 (read) do for the player. */
@@ -433,6 +442,7 @@ void CGameTask::ReleaseMap(void)
     CEventMan::GetInstance().Release(0);
     FlagPoints::GetInstance().EndMap();
     ScriptSounds::GetInstance().EndMap();
+    MapPaths::GetInstance().EndMap();
     CAudioMan::GetInstance().EndMap();
 
     // Retail keeps the player for the next map unless somebody else is played there.

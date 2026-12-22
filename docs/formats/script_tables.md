@@ -91,6 +91,22 @@ stands at the point itself.
 
 Rows of a group that follow each other and name the same area share its places, so that nobody stands in somebody else.
 
-Before a map begins it asks for the models of all that the first three sheets name (0x14041B8D0, read). Of the 18 columns of
-`unique_npc_base` these are known (0x14041F8F0, read): 10 is how near the player has to be to speak to that person, 11 the motion in which
-they stand, 12 and 13 two more that go with talking. Motions are named without the model with which their full names begin.
+Before a map begins it asks for the models of all that the first three sheets name (0x14041B8D0, read).
+
+**`unique_npc_base`: the people** has 18 columns and 450 rows. The game takes a copy of a row for each person (0x14041F8F0, read):
+
+| Column | What |
+|---|---|
+| 0, 1 | the number of the person, and the model |
+| 2 | which of several parts of a kind the model shows, so that people with the same model do not look alike: 0, 1 or 2 |
+| 5 | a radius: 0.8 for all but one, and without effect, since 0.5 is written over it (0x1401EE540, read) |
+| 6 to 9 | how far and how wide they see, twice ([messages.md](messages.md)) |
+| 10 | how near the player has to be to speak to them |
+| 11 to 13 | the motion in which they stand, and two that go with talking, named without the model with which their full names begin |
+| 14 | 1 for the 75 who sit or lie: they do not turn round to anybody |
+| 15 | what they do by themselves: nothing for 374, 1 for 49 who wander, 2 for 23 who go between two places, 3 for 4 who circle |
+| 16 | where: the point of the map in the middle of the circle, or two points of the net of paths in one number, 712 for 7 and 12 |
+| 17 | the radius of the circle, 5.5 or 6 m. Of who wanders it would be the time, but no row has one |
+
+The parts are named `pg100`, `pg200` and so on in the mesh, and only the one that column 2 counts is shown. Some models have rules of
+their own beside that: the shopkeeper at the seaside never shows two of his parts (0x1401EEBC0, read).

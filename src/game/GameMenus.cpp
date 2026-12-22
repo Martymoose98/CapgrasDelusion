@@ -1,10 +1,13 @@
 #include "game/GameMenus.h"
 
+#include "capgras/Log.h"
 #include "game/GameProgress.h"
 #include "game/GameOverScreen.h"
 #include "game/GameSaveDataManager.h"
 #include "game/NameInputScreen.h"
 #include "game/SaveMenuScreen.h"
+#include "game/SystemHomeScreen.h"
+#include "game/SystemShortScreen.h"
 #include "game/TitleScreen.h"
 #include "game/UIManager.h"
 
@@ -113,6 +116,100 @@ void GameMenus::CloseNameInput(void)
 bool GameMenus::IsNameInputClosed(void) const
 {
     return !UIManager::GetInstance().IsOpen(Menu::NameInput);
+}
+
+/** @brief 0x1404C9550 (read). */
+static void OpenQuickMenu(SystemShortScreen::Kind Kind)
+{
+    if (auto* const pQuick = FindScreen<SystemShortScreen>(Menu::Quick))
+    {
+        pQuick->SetKind(Kind);
+    }
+
+    UIManager::GetInstance().Open(Menu::Quick);
+}
+
+bool GameMenus::IsPlayersMenuOpen(void) const
+{
+    const UIManager& Menus = UIManager::GetInstance();
+
+    return Menus.IsOpen(Menu::Home) || Menus.IsOpen(Menu::Quick);
+}
+
+void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
+{
+    m_bHasLostFocus = !IsWindowActive && (m_bHasLostFocus || m_bWasWindowActive);
+    m_bWasWindowActive = IsWindowActive;
+
+    UIManager& Menus = UIManager::GetInstance();
+    auto* const pHome = FindScreen<SystemHomeScreen>(Menu::Home);
+
+    if (pHome == nullptr)
+    {
+        return;
+    }
+
+    if (FindScreen<SystemShortScreen>(Menu::Quick) != nullptr && Menus.IsOpen(Menu::Quick))
+    {
+        if (Menus.IsDone(Menu::Quick))
+        {
+            Menus.Close(Menu::Quick);
+            pHome->GoOn();
+        }
+
+        return;
+    }
+
+    if (!Menus.IsOpen(Menu::Home))
+    {
+        const bool IsAsked = Input.IsStartPressed() || Input.IsKeyCancelPressed() || (m_bOpensWithoutFocus && m_bHasLostFocus);
+
+        if (IsAsked && Menus.CanPlayerOpen())
+        {
+            Menus.Open(Menu::Home);
+            m_bIsHomeAsked = true;
+            m_bHasLostFocus = false;
+        }
+
+        return;
+    }
+
+    if (pHome->IsDone())
+    {
+        Menus.Close(Menu::Home);
+    }
+
+    if (!m_bIsHomeAsked || !(pHome->IsBehind() || pHome->IsDone()))
+    {
+        return;
+    }
+
+    m_bIsHomeAsked = false;
+
+    if (const std::optional<HomeEntry> Choice = pHome->GetChoice())
+    {
+        capgras::Log("the player chooses number %d of the home menu", static_cast<int>(*Choice));
+
+        switch (*Choice)
+        {
+        case HomeEntry::Book:
+            Menus.Open(Menu::Book);
+            break;
+
+        case HomeEntry::Options:
+            Menus.Open(Menu::Options);
+            break;
+
+        case HomeEntry::Items:
+        case HomeEntry::Weapons:
+            OpenQuickMenu(*Choice == HomeEntry::Items ? SystemShortScreen::Kind::Items : SystemShortScreen::Kind::Weapons);
+            break;
+
+        default:
+            capgras::NotBuilt(0x1404D76C0, "magic and orders in the home menu");
+            break;
+        }
+    }
 }
 
 void GameMenus::OpenSaveMenu(SaveloadMenuRootSequence::Mode Purpose, int32_t SavePoint)
