@@ -464,6 +464,33 @@ protected:
         InputManager::GetInstance().Update(Keys, tp::hid::MouseRawState(), Pads, true);
     }
 
+    void Capture(const std::string& Path)
+    {
+        tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
+        m_bCaptureFailed |= !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), Path.c_str());
+    }
+
+    /** @brief --capture-scene: "out.bmp" becomes "out_1.bmp" for the first time, and so on. */
+    void CaptureScene(void)
+    {
+        const std::vector<float>& Times = m_Options.m_CaptureSceneTimes;
+        const CEventMan& Scenes = CEventMan::GetInstance();
+
+        if (m_CapturedTimes == Times.size() || !Scenes.IsRunning() || Scenes.GetSceneTime() < Times[m_CapturedTimes])
+        {
+            return;
+        }
+
+        std::string Path = m_Options.m_CapturePath;
+        Path.insert(std::min(Path.rfind('.'), Path.size()), "_" + std::to_string(++m_CapturedTimes));
+        Capture(Path);
+
+        if (m_CapturedTimes == Times.size())
+        {
+            RequestClose();
+        }
+    }
+
     void OnFrameRendered(void) override
     {
         if (m_Maps.IsDone() || m_Level.HasFailed())
@@ -486,10 +513,13 @@ protected:
             RequestClose();
         }
 
-        if (!m_Options.m_CapturePath.empty() && m_ShownFrames == m_Options.m_CaptureFrame)
+        if (!m_Options.m_CaptureSceneTimes.empty())
         {
-            tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
-            m_bCaptureFailed = !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), m_Options.m_CapturePath.c_str());
+            CaptureScene();
+        }
+        else if (!m_Options.m_CapturePath.empty() && m_ShownFrames == m_Options.m_CaptureFrame)
+        {
+            Capture(m_Options.m_CapturePath);
         }
 
         m_GpuTimes.Update(tp::gx::GxRenderSystem::GetInstance().GetDevice(), m_ShownFrames);
@@ -530,6 +560,7 @@ private:
     uint64_t m_ListeningFrames = 0;
     GpuTimes m_GpuTimes;
     bool m_bCaptureFailed = false;
+    size_t m_CapturedTimes = 0; // of --capture-scene
     bool m_bIsClosing = false;
 };
 

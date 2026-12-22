@@ -39,6 +39,7 @@ struct HandStep
     float m_Seconds = 0.0f; // since the player is there
     PlayerInput m_Input;    // the button is pressed only once
     std::optional<int32_t> m_Life; // what the player has from then on, for the gauges
+    bool m_bHunts = false;         // goes to the nearest enemy by itself, and strikes
 };
 
 /** @brief A character to show, and where. */
@@ -141,9 +142,16 @@ private:
     bool HasGameCamera(void) const noexcept { return IsPlaying() || CEventMan::GetInstance().HasCamera(); }
 
     /** @brief The devices, or what a test has written down for this moment. */
-    /** @brief For runs with --hands: which list of commands the player carries out, and how many hits there are, when that changes. */
-    void LogDeeds(void) noexcept;
     PlayerInput GetHands(float DeltaSeconds) noexcept;
+
+    /**
+     * @brief For runs with --hands: which list of commands the player carries out, how many hits there are, and
+     * what life the enemies have, when that changes.
+     */
+    void LogDeeds(void) noexcept;
+
+    /** @brief For HandStep::m_bHunts: what the hands do now. */
+    PlayerInput Hunt(void) const noexcept;
     void ChoosePicture(void) noexcept;
     void UpdateEnvironment(float DeltaSeconds);
     void MoveCamera(float DeltaSeconds);
@@ -207,6 +215,7 @@ private:
     size_t m_Hand = 0;      // the step in m_Hands that goes on
     const char* m_pDeed = nullptr; // what the player did in the frame before, with m_Hands
     size_t m_HitCount = 0;         // and how many hits there were
+    std::string m_Lives;           // and what life was left to the enemies
     CActor::Handle m_Model; // the character that is shown, one of ActorMan's
     int32_t m_Motion = -1;  // what it does
     SceneSurroundings m_Surroundings;

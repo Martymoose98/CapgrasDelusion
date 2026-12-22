@@ -76,10 +76,13 @@ public:
     void SetWorld(const K_MATH::CMatrix& World);
 
     /**
-     * @brief For a placed mesh: other numbers for a constant of its materials, for those that have it. They count from the next SetWorld
-     * on. 0x14084CE80 with 0x14084E200 (read at their use).
+     * @brief For a placed or a moving mesh: other numbers for a constant of its materials, for those that have it, or only of the one with
+     * this name. They count from the next SetWorld or UpdateBones on. 0x14084CE80 with 0x14084E200 (read at their use).
      */
-    void SetMaterialValue(const char* Name, std::span<const float> Values) noexcept;
+    void SetMaterialValue(const char* Name, std::span<const float> Values, const char* MaterialName = nullptr) noexcept;
+
+    /** @brief The materials have the numbers of their files again. */
+    void ResetMaterialValues(void);
 
     /** @brief Which of its parts are seen, by the names of their nodes. In 0x1406DC950 (read). */
     void SetPartVisibility(const std::function<PartVisibility(const char* PartName)>& Choose);
@@ -144,8 +147,11 @@ private:
     {
         const IAssetMaterialV2* m_pMaterial = nullptr;
         std::vector<rhi::RefPtr<rhi::ConstantBufferView>> m_Constants; // in the order of the master's
-        std::vector<OwnConstants> m_OwnConstants;                      // likewise, only of a placed mesh
+        std::vector<OwnConstants> m_OwnConstants;                      // likewise, of a placed or a moving one
     };
+
+    /** @brief Brings the numbers to the buffers with which the mesh is drawn next. */
+    void WriteOwnConstants(void) noexcept;
 
     /** @brief A material in one pass, for the vertices of some of the shapes. */
     struct PassMaterial
