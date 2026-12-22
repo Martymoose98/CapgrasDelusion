@@ -396,6 +396,15 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 }
 
+void LevelViewTask::LogCounts(void) const
+{
+    const tp::rs::System::SceneCounts& Counts = m_Renderer.GetCounts();
+    capgras::Log("the camera sees %u of %u meshes, at %u of %u places, with %u triangles; all of it at the finest level has %u; "
+                 "%u meshes throw a shadow",
+                 Counts.m_SeenMeshes, Counts.m_Meshes, Counts.m_SeenPlaces, Counts.m_Places, Counts.m_SeenTriangles, Counts.m_Triangles,
+                 Counts.m_Casters);
+}
+
 void LevelViewTask::RecordPicture(tp::rhi::CommandList& List, const tp::rhi::SwapchainDesc& Window)
 {
     const auto Set = RefPtr<tp::rhi::DescriptorSet>::Adopt(new tp::rhi::DescriptorSet());
@@ -428,7 +437,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     GxRenderSystem& Graphics = GxRenderSystem::GetInstance();
     const tp::rhi::SwapchainDesc& Window = Graphics.GetSwapchain().GetDesc();
     tp::rhi::CommandList& List = *m_Lists[Frame.m_Index % kFramesInFlight];
-    std::vector<const tp::gx::SceneMesh*> Meshes;
+    std::vector<tp::gx::SceneMesh*> Meshes;
     const std::span<const std::unique_ptr<tp::gx::SceneMesh>> Background = m_Background.GetMeshes();
     std::transform(Background.begin(), Background.end(), std::back_inserter(Meshes), [](const auto& Mesh) { return Mesh.get(); });
 
@@ -459,7 +468,11 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 
     m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()));
 
-    if (m_Renderer.Record(List, Meshes, Lights, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
+    const tp::rs::SceneCamera Camera = MakeCamera();
+    m_Renderer.SetClipBoxes(BgManager::GetInstance().FindHiddenBoxes(
+        tp::K_MATH::Inverse(Camera.m_View).GetColumn(tp::K_MATH::kTranslationColumn)));
+
+    if (m_Renderer.Record(List, Meshes, Lights, Camera, m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {
         if (m_Shown == kFinishedPicture)
         {
@@ -468,6 +481,11 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
         else
         {
             RecordPicture(List, Window);
+        }
+
+        if (m_DrawnFrames == 0)
+        {
+            LogCounts();
         }
 
         ++m_DrawnFrames;

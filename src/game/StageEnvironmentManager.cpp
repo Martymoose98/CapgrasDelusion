@@ -63,12 +63,25 @@ static SkyLightSettings MakeSkyLight(const StageSkyLight& Source) noexcept
              Source.m_PackName.m_Text.Get() };
 }
 
+static SkySettings MakeSky(const StageSky& Source) noexcept
+{
+    const auto Brighten = [](const float (&Color)[4], float Brightness, float (&Target)[4])
+    { std::transform(std::begin(Color), std::end(Color), Target, [Brightness](float Value) { return Value * Brightness; }); };
+
+    SkySettings Result = { Source.m_PackName.m_Text.Get(), Source.m_Scale, Source.m_Angles };
+    Brighten(Source.m_MultipliedColor, Source.m_MultipliedBrightness, Result.m_MultipliedColor);
+    Brighten(Source.m_AddedColor, Source.m_AddedBrightness, Result.m_AddedColor);
+
+    return Result;
+}
+
 static StageSettings MakeSettings(const StageEnvironmentRecord& Stage, const StageSettingTables& Tables) noexcept
 {
     StageSettings Result;
     Result.m_Sun = Stage.m_Sun;
     Result.m_SkyLight = MakeSkyLight(Stage.m_SkyLight);
     Result.m_SecondSkyLight = MakeSkyLight(Stage.m_SecondSkyLight);
+    Result.m_Sky = MakeSky(Stage.m_Sky);
     Result.m_CharacterLight = Stage.m_CharacterLight;
     Result.m_NearClip = Stage.m_NearClip;
     Result.m_FarClip = Stage.m_FarClip;
@@ -142,6 +155,11 @@ static void ApplyArea(StageSettings& Target, const StageAreaRecord& Area, const 
     if (Area.m_bHasSecondSky != 0)
     {
         Target.m_SecondSkyLight = MakeSkyLight(Area.m_SecondSkyLight);
+    }
+
+    if (Area.m_bHasSkyPicture != 0)
+    {
+        Target.m_Sky = MakeSky(Area.m_Sky);
     }
 
     if (Area.m_bHasBouncedLight != 0)
@@ -320,6 +338,11 @@ static float Blend(float From, float To, float Share) noexcept
     return std::abs(Value) < kSmallest ? 0.0f : Value;
 }
 
+static tp::K_MATH::CVector Blend(const tp::K_MATH::CVector& From, const tp::K_MATH::CVector& To, float Share) noexcept
+{
+    return { Blend(From.m_X, To.m_X, Share), Blend(From.m_Y, To.m_Y, Share), Blend(From.m_Z, To.m_Z, Share) };
+}
+
 template <size_t Count>
 static void Blend(float (&Target)[Count], const float (&From)[Count], const float (&To)[Count], float Share) noexcept
 {
@@ -391,6 +414,14 @@ static void Blend(SkyLightSettings& Target, const SkyLightSettings& From, const 
     Target.m_SpecularIntensity = Blend(From.m_SpecularIntensity, To.m_SpecularIntensity, Share);
 }
 
+static void Blend(SkySettings& Target, const SkySettings& From, const SkySettings& To, float Share) noexcept
+{
+    Target.m_Scale = Blend(From.m_Scale, To.m_Scale, Share);
+    Target.m_Angles = Blend(From.m_Angles, To.m_Angles, Share);
+    Blend(Target.m_MultipliedColor, From.m_MultipliedColor, To.m_MultipliedColor, Share);
+    Blend(Target.m_AddedColor, From.m_AddedColor, To.m_AddedColor, Share);
+}
+
 static StageSettings Blend(const StageSettings& From, const StageSettings& To, float Share) noexcept
 {
     // What is not named below, the switches and whole numbers, is the target's from the start.
@@ -402,6 +433,7 @@ static StageSettings Blend(const StageSettings& From, const StageSettings& To, f
     Result.m_Sun.m_Azimuth = Blend(From.m_Sun.m_Azimuth, To.m_Sun.m_Azimuth, Share);
     Blend(Result.m_SkyLight, From.m_SkyLight, To.m_SkyLight, Share);
     Blend(Result.m_SecondSkyLight, From.m_SecondSkyLight, To.m_SecondSkyLight, Share);
+    Blend(Result.m_Sky, From.m_Sky, To.m_Sky, Share);
 
     const tp::rs::CharacterLight& LightFrom = From.m_CharacterLight;
     const tp::rs::CharacterLight& LightTo = To.m_CharacterLight;
@@ -481,6 +513,7 @@ bool StageEnvironmentManager::ChangeTo(uint32_t Number, float Seconds)
     {
         AppSceneEnvironmentManager::GetInstance().SetSkyLight(m_To.m_SkyLight.m_PackName);
         AppSceneEnvironmentManager::GetInstance().SetSecondSkyLight(m_To.m_SecondSkyLight.m_PackName);
+        AppSceneEnvironmentManager::GetInstance().SetSkyTexture(m_To.m_Sky.m_PackName);
     }
 
     m_Number = Number;

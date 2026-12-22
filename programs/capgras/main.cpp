@@ -161,6 +161,7 @@ public:
           m_Level(Chosen.m_ViewedMap, Chosen.m_ViewPoint, Chosen.m_ShownPicture, Chosen.m_Ev, Chosen.m_Stage, Chosen.m_Model),
           m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves))
     {
+        m_Level.SetDetail(Chosen.m_Detail);
         ApplyInputSettings(Saves);
         ApplySoundSettings(Saves);
         SetGameFolder(Chosen.m_GameFolder);

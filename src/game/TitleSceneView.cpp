@@ -43,9 +43,9 @@ void TitleSceneView::CollectEffect(void)
     }
 }
 
-std::vector<const SceneMesh*> TitleSceneView::Update(void)
+std::vector<SceneMesh*> TitleSceneView::Update(void)
 {
-    std::vector<const SceneMesh*> Seen;
+    std::vector<SceneMesh*> Seen;
     m_Background.Update();
 
     for (const std::unique_ptr<SceneMesh>& Mesh : m_Background.GetMeshes())
@@ -103,7 +103,7 @@ void TitleSceneView::Record(tp::rhi::CommandList& Commands, float Seconds, uint3
 
     const CameraState& Camera = m_pScene->GetCamera();
     const tp::rs::SceneCamera Seen = { Camera.m_View, Camera.m_VerticalFieldOfView, Camera.m_Near, Camera.m_Far };
-    const std::vector<const SceneMesh*> Meshes = Update();
+    const std::vector<SceneMesh*> Meshes = Update();
 
     if (m_Renderer.Record(Commands, Meshes, Lights, Seen, Seconds, DeltaSeconds, Width, Height))
     {

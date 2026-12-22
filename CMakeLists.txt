@@ -151,6 +151,8 @@ add_library(libtp STATIC
     src/libtp/gx/MaterialInstance.h
     src/libtp/gx/MaterialPipeline.cpp
     src/libtp/gx/MaterialPipeline.h
+    src/libtp/gx/MeshAsset.cpp
+    src/libtp/gx/MeshAsset.h
     src/libtp/gx/MeshHead.cpp
     src/libtp/gx/MeshHead.h
     src/libtp/gx/PartVisibility.h
@@ -171,6 +173,8 @@ add_library(libtp STATIC
     src/libtp/gx/ResShader.h
     src/libtp/gx/ResTexture.cpp
     src/libtp/gx/ResTexture.h
+    src/libtp/gx/SceneCulling.cpp
+    src/libtp/gx/SceneCulling.h
     src/libtp/gx/SceneExposure.cpp
     src/libtp/gx/SceneExposure.h
     src/libtp/gx/SceneFog.h
@@ -195,6 +199,8 @@ add_library(libtp STATIC
     src/libtp/hid/Pad.h
     src/libtp/math/BoundingBox.cpp
     src/libtp/math/BoundingBox.h
+    src/libtp/math/Frustum.cpp
+    src/libtp/math/Frustum.h
     src/libtp/math/KMath.cpp
     src/libtp/math/KMath.h
     src/libtp/mot/BonePose.cpp
@@ -295,6 +301,8 @@ add_library(libtp STATIC
     src/libtp/rs/PassSsrComposite.h
     src/libtp/rs/PassSsrCompute.cpp
     src/libtp/rs/PassSsrCompute.h
+    src/libtp/rs/PassTextureSky.cpp
+    src/libtp/rs/PassTextureSky.h
     src/libtp/rs/SceneLights.h
     src/libtp/rs/ScreenPass.cpp
     src/libtp/rs/ScreenPass.h

@@ -1,5 +1,9 @@
 #include "game/AppSceneEnvironmentManager.h"
 
+#include <algorithm>
+#include <iterator>
+#include <utility>
+
 #include "capgras/Log.h"
 #include "libtp/gx/Skylight.h"
 
@@ -60,15 +64,78 @@ void AppSceneEnvironmentManager::SetSecondSkyLight(const char* PackName)
     m_SecondSky.Load(PackName);
 }
 
+void AppSceneEnvironmentManager::SetSkyTexture(const char* PackName)
+{
+    if (PackName == nullptr)
+    {
+        m_WantedTexture.Reset();
+        m_CurrentTexture.Reset();
+        m_SkySphere.m_Texture.Reset();
+        return;
+    }
+
+    m_WantedTexture = tp::fwk::ResourceManager::GetInstance().Load(PackName);
+}
+
+/** @brief The first resource of a kind, as 0x1407B40B0 finds it (read). */
+template <typename T>
+static const T* FindFirst(const tp::res::ResourcePack& Pack) noexcept
+{
+    for (const auto& File : Pack.GetResources())
+    {
+        if (const auto* Found = dynamic_cast<const T*>(File.get()))
+        {
+            return Found;
+        }
+    }
+
+    return nullptr;
+}
+
+/** @brief The parts of CreateNodes, 0x140072E40, and 0x140073A80 (read) that have to do with the dome. */
+void AppSceneEnvironmentManager::UpdateSkySphere(const SkySettings& Settings)
+{
+    if (!m_Dome)
+    {
+        m_Dome = tp::fwk::ResourceManager::GetInstance().Load("bg/skydome/default/msh_skydome");
+    }
+
+    if (m_SkySphere.m_pDome == nullptr && m_Dome->IsReady())
+    {
+        m_SkySphere.m_pDome = FindFirst<tp::gx::ResMesh>(*m_Dome);
+    }
+
+    if (m_WantedTexture && m_WantedTexture->IsReady())
+    {
+        const auto* Texture = FindFirst<tp::gx::ResTexture>(*m_WantedTexture);
+
+        if (Texture != nullptr && Texture->GetTexHead() != nullptr && Texture->GetTexHead()->m_Dimension == tp::gx::TexDimension::Cube)
+        {
+            capgras::NotBuilt(0x1408C7881, "a sky that is a cube map");
+        }
+
+        m_SkySphere.m_Texture = Texture != nullptr ? Texture->GetTextureView() : tp::rhi::RefPtr<tp::rhi::TextureView>();
+        m_CurrentTexture = std::move(m_WantedTexture);
+        m_WantedTexture.Reset();
+    }
+
+    m_SkySphere.m_Scale = Settings.m_Scale;
+    m_SkySphere.m_Rotation = tp::K_MATH::MakeRotationYxz(Settings.m_Angles);
+    std::copy(std::begin(Settings.m_MultipliedColor), std::end(Settings.m_MultipliedColor), m_SkySphere.m_MultipliedColor);
+    std::copy(std::begin(Settings.m_AddedColor), std::end(Settings.m_AddedColor), m_SkySphere.m_AddedColor);
+}
+
 void AppSceneEnvironmentManager::Update(const StageSettings& Settings)
 {
     m_Sky.Update(Settings.m_SkyLight);
     m_SecondSky.Update(Settings.m_SecondSkyLight);
+    UpdateSkySphere(Settings.m_Sky);
 }
 
 bool AppSceneEnvironmentManager::IsLoading(void) const
 {
     const auto IsSkyLoading = [](const Sky& Which) { return Which.m_Wanted && Which.m_Wanted->IsLoading(); };
 
-    return IsSkyLoading(m_Sky) || IsSkyLoading(m_SecondSky);
+    return IsSkyLoading(m_Sky) || IsSkyLoading(m_SecondSky) || (m_Dome && m_Dome->IsLoading()) ||
+           (m_WantedTexture && m_WantedTexture->IsLoading());
 }
