@@ -51,6 +51,7 @@ static constexpr NamedValue<tp::hid::KeyCode> kKeyNames[] = {
     { "right", tp::hid::KeyCode::Right },
     { "enter", tp::hid::KeyCode::Enter },
     { "escape", tp::hid::KeyCode::Escape },
+    { "m", tp::hid::KeyCode::M },
 };
 
 /** @brief Beside the keys: from then on a pad is what the player has used last. */
@@ -296,7 +297,7 @@ const char* Options::GetUsage(void) noexcept
            "leaves the height out; the space bar takes its next motion. --entrance brings the player into the map, at that\n"
            "point of the map's script (1 is where most are entered): nierB, or the --player nierT, nierY, nierF or kaineE.\n"
            "--weapon <number>[,drawn] gives the player another weapon than the save's, 0 to 50, at first in the hand if wanted;\n"
-           "--book the book that flies along.\n"
+           "--book the book that flies along, --kaine lets her go along.\n"
            "Then the game's camera follows, and it is played: W, A, S, D or the left stick walk, Alt slowly, the space bar or A\n"
            "jumps, twice, the mouse, the arrows or the right stick turn the camera. With --camera the view stays.\n"
            "With --auto-dash whoever runs for three seconds dashes: an option of the game's settings, off in a new save.\n"
@@ -388,6 +389,10 @@ bool Options::ParseFlag(const std::string& Name)
     else if (Name == "--book")
     {
         m_Model.m_bHasBook = true;
+    }
+    else if (Name == "--kaine")
+    {
+        m_Model.m_bHasKaine = true;
     }
     else if (Name == "--auto-dash")
     {
@@ -568,6 +573,12 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--flags")
     {
         return ParseNumbers(Value, m_Flags);
+    }
+    else if (Name == "--money")
+    {
+        m_Money = static_cast<int32_t>(strtol(Value, nullptr, kDecimal));
+
+        return m_Money >= 0;
     }
     else if (Name == "--things")
     {

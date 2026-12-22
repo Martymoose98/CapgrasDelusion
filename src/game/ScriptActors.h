@@ -14,6 +14,7 @@
 
 class CActorHumanNpc;
 class CActorModelBase;
+class CActorPartner;
 
 /**
  * @brief The people, animals and enemies that scripts bring into a map: loads their models and puts them where the script says. In retail
@@ -73,6 +74,9 @@ public:
 
     /** @brief The same, but only somebody who can be spoken to. */
     CActorHumanNpc* FindPerson(int32_t Number) const noexcept;
+
+    /** @brief One who goes along with the player: CompanionMan::Who. */
+    CActorPartner* FindPartner(int32_t Number) const noexcept;
 
     /** @brief One of those with this number of the script's. 0x14014B660 (read). */
     CActor* Find(int32_t Id, size_t Index = 0) const noexcept;

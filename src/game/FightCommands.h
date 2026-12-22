@@ -35,6 +35,24 @@ struct RotateToActionTarget
     uint8_t m_bByStick; // or to where the stick points, if that is quite elsewhere
 };
 
+/** @brief What hits may do to the actor, from now on. Class name from RTTI; 0x14067B360 (read). See snow::HitAnswer. */
+struct DamageHitStatus
+{
+    static constexpr uint32_t kType = 131;
+
+    enum class Scope : uint8_t
+    {
+        Action = 0,
+        State = 1,
+        Nothing = 2, // the command does nothing
+    };
+
+    uint32_t m_Type;
+    float m_Frames; // 0 in all of the game's files
+    Scope m_Scope;
+    uint32_t m_Answers;
+};
+
 /** @brief How much the actor falls during the action. Class name from RTTI; 0x14067BD00 (read). */
 struct GravityControl
 {

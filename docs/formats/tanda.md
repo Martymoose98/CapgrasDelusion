@@ -3,7 +3,7 @@
 The whole user interface is made of these: compositions of layers whose properties change over time, in the manner of After Effects.
 146 files under `ui/` (census). In C++: `src/libtp/tanda/TandaParam.h` (the file), `Node.h` (the playback),
 `src/libtp/fwk/tanda/RenderProcessDefault.h` (the drawing). Status: **sprites, shapes, compositions, markers and tracks are decoded**
-(measured on `title_menu`, `logo` and `filter`, read in the functions named below); texts too, effects in part, masks not.
+(measured on `title_menu`, `logo` and `filter`, read in the functions named below); texts too, effects in part.
 
 A PACK holds one `.tanda` file, often the `.rtex` atlas its sprites are cut from, and nothing says so but the names: a sprite carries
 the file name of its texture. A sprite whose name has a dot, such as `loading_yona.anim_yo_run_01`, is in the document of that name in
@@ -58,7 +58,7 @@ the pen (0x14005BD90 and 0x140059690, read). They are 0 in all others. A pad's b
 
 | Kind | Name | Built |
 |---|---|---|
-| 1 | Mask: outline keys, the layer is cut along them | no |
+| 1 | Mask: outline keys, the layer is cut along them | yes, along straight edges |
 | 2 | HueSaturation | no |
 | 3 | ColorOverlay: tables of mode keys, colour keys and number keys, the last for its strength | yes, but for texts |
 | 4 | OuterGlow | no |
@@ -68,6 +68,9 @@ the pen (0x14005BD90 and 0x140059690, read). They are 0 in all others. A pad's b
 A colour overlay lies over the layer's picture; if the layer is a composition, over the pictures right in it, and none further in
 (0x14083A420). Mode 4 at its full strength multiplies the picture by the colour. In every other case the colour covers the picture by its
 strength, whatever the mode (0x140060830, read). The bars of the [gauges](../gauges.md) are one grey picture, coloured in this way.
+
+A mask goes for everything in the layer, also for compositions further in (inferred). Its corners are in the layer's own coordinates, as in the
+frame of the small map (measured). Retail's shader leaves the points outside away; ours cuts the pictures along the edges before they are drawn.
 
 ## Playback
 

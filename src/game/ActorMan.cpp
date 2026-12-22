@@ -9,6 +9,8 @@
 #include "game/CActorHumanNpc.h"
 #include "game/CActorMachomanLeader.h"
 #include "game/CActorModelBase.h"
+#include "game/CActorPartner.h"
+#include "game/CScriptMan.h"
 #include "game/PlayableManager.h"
 
 ActorMan& ActorMan::GetInstance(void)
@@ -31,6 +33,9 @@ static std::unique_ptr<CActor> CreateByNumber(ActorMan::ClassNumber Number)
 
         return Thing;
     }
+
+    case ActorMan::ClassNumber::Kaine:
+        return std::make_unique<CActorKaine>();
 
     case ActorMan::ClassNumber::Door:
         return std::make_unique<CActorDoor>();
@@ -113,6 +118,11 @@ void ActorMan::PrepareExecute(float Seconds)
 
 void ActorMan::Execute(float Seconds)
 {
+    if ((CScriptMan::GetInstance().GetPause() & CScriptMan::Pause_Actors) != 0)
+    {
+        return;
+    }
+
     // An actor may make others, which wait for the next frame, and may remove others, too.
     std::vector<CActor::Handle> Present;
     std::transform(m_Actors.begin(), m_Actors.end(), std::back_inserter(Present), [](const auto& Actor) { return Actor->GetHandle(); });
@@ -132,6 +142,11 @@ void ActorMan::Execute(float Seconds)
 
 void ActorMan::Update(float Seconds)
 {
+    if ((CScriptMan::GetInstance().GetPause() & (CScriptMan::Pause_Actors | CScriptMan::Pause_Fight)) != 0)
+    {
+        return;
+    }
+
     static constexpr uint32_t kMovesAlone = CActor::Kind_Player | CActor::Kind_Level | CActor::Kind_Event;
 
     std::vector<CActor*> Together;
@@ -171,7 +186,12 @@ void ActorMan::Update(float Seconds)
         {
             const float Own = Seconds * pActor->GetSpeed();
             pActor->UpdateModel(Own);
-            m_Movement.Move(Index, Seconds, m_Frame);
+
+            if (!pActor->IsMovedByScene())
+            {
+                m_Movement.Move(Index, Seconds, m_Frame);
+            }
+
             pActor->LastUpdate(Own);
         }
     }

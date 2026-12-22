@@ -382,7 +382,6 @@ protected:
     float m_HitRadius = 0.0f;                          // +0x14B4
     bool m_bHasHitBall = true;                         // +0x13E7
 
-private:
     /** @brief Whom slots 165 and 166 have been told about in this frame: once each. */
     struct Touched
     {
@@ -390,6 +389,7 @@ private:
         bool m_bWall = false;
     };
 
+private:
     void Touch(const CollisionHit& Hit, Touched& Told);
     float StopAtLevel(Touched& Told);
     float LeaveWalls(Touched& Told, float Length);

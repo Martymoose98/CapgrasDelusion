@@ -643,6 +643,10 @@ add_library(game STATIC
     src/game/ActorWhiteBook.h
     src/game/AppSceneEnvironmentManager.cpp
     src/game/AppSceneEnvironmentManager.h
+    src/game/AreaMaps.cpp
+    src/game/AreaMaps.h
+    src/game/AreaPicture.cpp
+    src/game/AreaPicture.h
     src/game/AssetManager.cpp
     src/game/AssetManager.h
     src/game/AttackKey.cpp
@@ -667,6 +671,8 @@ add_library(game STATIC
     src/game/CActorMachomanLeader.h
     src/game/CActorVehicle.cpp
     src/game/CActorVehicle.h
+    src/game/CAttacker.cpp
+    src/game/CAttacker.h
     src/game/CAudioMan.cpp
     src/game/CAudioMan.h
     src/game/CActor.cpp
@@ -677,6 +683,8 @@ add_library(game STATIC
     src/game/CActorHumanNpc.h
     src/game/CActorModelBase.cpp
     src/game/CActorModelBase.h
+    src/game/CActorPartner.cpp
+    src/game/CActorPartner.h
     src/game/CActorVehicleHits.cpp
     src/game/CActorWeapon.cpp
     src/game/CActorWeapon.h
@@ -715,6 +723,8 @@ add_library(game STATIC
     src/game/CScriptMan.h
     src/game/CSnowCamera.cpp
     src/game/CSnowCamera.h
+    src/game/CStateBattle.cpp
+    src/game/CStateBattle.h
     src/game/CStateDamage.cpp
     src/game/CStateDamage.h
     src/game/CStateEventTalk.cpp
@@ -743,6 +753,8 @@ add_library(game STATIC
     src/game/CaptionTexts.h
     src/game/CollisionWorld.cpp
     src/game/CollisionWorld.h
+    src/game/CompanionMan.cpp
+    src/game/CompanionMan.h
     src/game/DamageInfo.cpp
     src/game/DamageInfo.h
     src/game/DamageMan.cpp
@@ -781,6 +793,10 @@ add_library(game STATIC
     src/game/GameDifficult.h
     src/game/GameMenus.cpp
     src/game/GameMenus.h
+    src/game/GameOverMenu.cpp
+    src/game/GameOverMenu.h
+    src/game/GameOverScreen.cpp
+    src/game/GameOverScreen.h
     src/game/GameProgress.cpp
     src/game/GameProgress.h
     src/game/GameRandom.cpp
@@ -795,6 +811,7 @@ add_library(game STATIC
     src/game/GroundMaterials.h
     src/game/HeadLook.cpp
     src/game/HeadLook.h
+    src/game/HitStatus.h
     src/game/HitStop.cpp
     src/game/HitStop.h
     src/game/InfoWindow.cpp
@@ -803,6 +820,8 @@ add_library(game STATIC
     src/game/InputManager.h
     src/game/ItemUse.cpp
     src/game/ItemUse.h
+    src/game/LargeMapScreen.cpp
+    src/game/LargeMapScreen.h
     src/game/LerpParameter.h
     src/game/LevelCameras.cpp
     src/game/LevelCameras.h
@@ -816,7 +835,10 @@ add_library(game STATIC
     src/game/MapPaths.cpp
     src/game/MapPaths.h
     src/game/MenuParts.h
+    src/game/MenuRepeat.h
     src/game/MenuScreen.h
+    src/game/MiniMap.cpp
+    src/game/MiniMap.h
     src/game/MenuInput.h
     src/game/ModelParts.cpp
     src/game/ModelParts.h
@@ -846,6 +868,7 @@ add_library(game STATIC
     src/game/PhysicsBoneParam.h
     src/game/PlayableManager.cpp
     src/game/PlayableManager.h
+    src/game/PlayerHits.cpp
     src/game/PlayerInput.cpp
     src/game/PlayerInput.h
     src/game/PlayerNeckController.cpp
@@ -888,6 +911,7 @@ add_library(game STATIC
     src/game/ScriptCommandsFight.cpp
     src/game/ScriptCommandsFlow.cpp
     src/game/ScriptCommandsGauges.cpp
+    src/game/ScriptCommandsMaps.cpp
     src/game/ScriptCommandsMenus.cpp
     src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp
@@ -915,8 +939,12 @@ add_library(game STATIC
     src/game/ScriptTable.h
     src/game/Shake.cpp
     src/game/Shake.h
+    src/game/ShopMenu.cpp
+    src/game/ShopMenu.h
     src/game/ShopRegister.cpp
     src/game/ShopRegister.h
+    src/game/ShopScreen.cpp
+    src/game/ShopScreen.h
     src/game/SnowBonePhysicsBinder.cpp
     src/game/SnowBonePhysicsBinder.h
     src/game/SkipMan.cpp
@@ -938,6 +966,8 @@ add_library(game STATIC
     src/game/StateActionAttack.cpp
     src/game/StateActionAttack.h
     src/game/StateActionBase.h
+    src/game/StateActionDamage.cpp
+    src/game/StateActionDamage.h
     src/game/StateActionDrawn.cpp
     src/game/StateActionDrawn.h
     src/game/StateActionEvent.cpp
@@ -1005,9 +1035,13 @@ add_library(game STATIC
     src/game/VariableGauge.h
     src/game/ViewCone.cpp
     src/game/ViewCone.h
+    src/game/WayTrail.cpp
+    src/game/WayTrail.h
     src/game/WeaponMan.cpp
     src/game/WeaponMan.h
     src/game/WeaponSpec.h
+    src/game/WeaponTexts.cpp
+    src/game/WeaponTexts.h
     src/game/WindAreaSettingMan.cpp
     src/game/WindAreaSettingMan.h
     src/game/WindowInfoWidget.cpp

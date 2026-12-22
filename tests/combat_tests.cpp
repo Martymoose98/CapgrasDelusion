@@ -385,11 +385,9 @@ static void TestShield(void)
     World.Unload(Floor);
 }
 
-/** @brief The player takes hits, and for a while afterwards none. */
+/** @brief The player takes hits, but none while an action keeps them away. */
 static void TestPlayerIsHit(void)
 {
-    static constexpr float kUnhittableTime = 0.9f;
-
     const LevelTable Levels;
     auto Save = std::make_unique<GameSaveData>();
     Save->Reset();
@@ -397,7 +395,6 @@ static void TestPlayerIsHit(void)
     Numbers.SetSpec(Levels.Get());
 
     snow::DamageSpec Spec = {};
-    Spec.m_UnhittableTime = kUnhittableTime;
 
     snow::RunnerSpec Runner = {};
     Runner.m_WaistHeight = 0.7f;
@@ -422,17 +419,21 @@ static void TestPlayerIsHit(void)
     };
 
     Strike(1, 0);
-    CHECK(Save->m_Life[0] == 70 && Player.GetUnhittableTime() == kUnhittableTime);
+    CHECK(Save->m_Life[0] == 70 && Player.GetUnhittableTime() == 0.0f);
+
+    // An action that lets no hit through.
+    snow::command::DamageHitStatus Status = {};
+    Player.GetHitStatus().Set(Status);
     Strike(2, 0);
     CHECK(Save->m_Life[0] == 70);
     Strike(3, DamageFlag_HitsAlways);
     CHECK(Save->m_Life[0] == 40);
 
-    Player.SetUnhittableTime(0.0f);
+    // The hit has begun a new state, and with that the answer was gone.
+    CHECK(Player.GetHitStatus().Get() == snow::HitAnswer_All);
     Strike(3, 0);
     CHECK(Save->m_Life[0] == 40);
     Strike(4, 0);
-    Player.SetUnhittableTime(0.0f);
     Strike(5, 0);
     CHECK(Save->m_Life[0] == 0 && !Player.IsAlive() && Enemy.m_Kills == 1);
 }

@@ -49,6 +49,15 @@ public:
 
     void SetWalkKeys(const WalkKeys& Value) noexcept { m_WalkKeys = Value; }
 
+    /** @brief The keys for the actions 0x2000012 and 0x2000013; these are the ones of a new system save (0x1403D1E10, read; measured). */
+    struct MenuKeys
+    {
+        tp::hid::KeyCode m_Menu = tp::hid::KeyCode::P;
+        tp::hid::KeyCode m_Map = tp::hid::KeyCode::M;
+    };
+
+    void SetMenuKeys(const MenuKeys& Value) noexcept { m_MenuKeys = Value; }
+
     /** @brief The setting that exchanges A and B, 0x1411FE00E: true in a new system save. */
     void SetDecidesWithA(bool Value) noexcept { m_bDecidesWithA = Value; }
     bool DecidesWithA(void) const noexcept { return m_bDecidesWithA; }
@@ -97,6 +106,7 @@ private:
     bool m_bIsPadInUse = false;                                  // 0x14443E48C
     bool m_bDecidesWithA = true;
     WalkKeys m_WalkKeys;
+    MenuKeys m_MenuKeys;
     MenuInput m_MenuInput;                                       // +0x13F8
     PlayerInput m_PlayerInput;
     SkipInput m_SkipInput;

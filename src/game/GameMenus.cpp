@@ -2,9 +2,11 @@
 
 #include "capgras/Log.h"
 #include "game/GameProgress.h"
+#include "game/GameOverScreen.h"
 #include "game/GameSaveDataManager.h"
 #include "game/NameInputScreen.h"
 #include "game/SaveMenuScreen.h"
+#include "game/ShopScreen.h"
 #include "game/SystemHomeScreen.h"
 #include "game/SystemShortScreen.h"
 #include "game/TitleScreen.h"
@@ -22,6 +24,7 @@ static Screen* FindScreen(Menu Number)
 static TitleScreen* FindTitle(void) { return FindScreen<TitleScreen>(Menu::Title); }
 static NameInputScreen* FindName(void) { return FindScreen<NameInputScreen>(Menu::NameInput); }
 static SaveMenuScreen* FindSaves(void) { return FindScreen<SaveMenuScreen>(Menu::Saveload); }
+static GameOverScreen* FindGameOver(void) { return FindScreen<GameOverScreen>(Menu::GameOver); }
 
 GameMenus& GameMenus::GetInstance(void)
 {
@@ -127,11 +130,49 @@ static void OpenQuickMenu(SystemShortScreen::Kind Kind)
     UIManager::GetInstance().Open(Menu::Quick);
 }
 
+void GameMenus::UpdateLargeMap(const MenuInput& Input)
+{
+    UIManager& Menus = UIManager::GetInstance();
+
+    if (Menus.IsOpen(Menu::LargeMap))
+    {
+        if (Menus.IsDone(Menu::LargeMap))
+        {
+            Menus.Close(Menu::LargeMap);
+        }
+    }
+    else if (Input.IsMapPressed() && Menus.CanPlayerOpen())
+    {
+        Menus.Open(Menu::LargeMap);
+    }
+}
+
+void GameMenus::OpenShop(const ShopRegister::Shop& Shop)
+{
+    if (ShopScreen* const pShop = FindScreen<ShopScreen>(Menu::Shop))
+    {
+        pShop->SetShop(Shop);
+        UIManager::GetInstance().Open(Menu::Shop);
+    }
+}
+
+bool GameMenus::IsShopOpen(void) const { return UIManager::GetInstance().IsOpen(Menu::Shop); }
+
+void GameMenus::UpdateShop(void)
+{
+    UIManager& Menus = UIManager::GetInstance();
+
+    if (Menus.IsOpen(Menu::Shop) && Menus.IsDone(Menu::Shop))
+    {
+        Menus.Close(Menu::Shop);
+    }
+}
+
 bool GameMenus::IsPlayersMenuOpen(void) const
 {
     const UIManager& Menus = UIManager::GetInstance();
 
-    return Menus.IsOpen(Menu::Home) || Menus.IsOpen(Menu::Quick);
+    return Menus.IsOpen(Menu::Home) || Menus.IsOpen(Menu::Quick) || Menus.IsOpen(Menu::LargeMap) || Menus.IsOpen(Menu::Shop);
 }
 
 void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
@@ -160,7 +201,7 @@ void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
 
     if (!Menus.IsOpen(Menu::Home))
     {
-        const bool IsAsked = Input.IsStartPressed() || Input.IsKeyCancelPressed() || (m_bOpensWithoutFocus && m_bHasLostFocus);
+        const bool IsAsked = Input.IsMenuPressed() || Input.IsKeyCancelPressed() || (m_bOpensWithoutFocus && m_bHasLostFocus);
 
         if (IsAsked && Menus.CanPlayerOpen())
         {
@@ -242,4 +283,26 @@ void GameMenus::CloseSaveMenu(void)
 bool GameMenus::IsSaveMenuClosed(void) const
 {
     return !UIManager::GetInstance().IsOpen(Menu::Saveload);
+}
+
+void GameMenus::OpenGameOver(void)
+{
+    UIManager::GetInstance().Open(Menu::GameOver);
+}
+
+bool GameMenus::IsGameOverDone(void) const
+{
+    return UIManager::GetInstance().IsDone(Menu::GameOver);
+}
+
+GameOverRootSequence::Result GameMenus::GetGameOverResult(void) const
+{
+    const GameOverScreen* const pScreen = FindGameOver();
+
+    return pScreen != nullptr ? pScreen->GetResult() : GameOverRootSequence::Result::Again;
+}
+
+void GameMenus::CloseGameOver(void)
+{
+    UIManager::GetInstance().Close(Menu::GameOver);
 }

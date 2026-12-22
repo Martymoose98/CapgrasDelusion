@@ -102,6 +102,34 @@ const WeaponSpec* WeaponMan::FindSpec(int32_t Weapon) const noexcept
     return Found != Weapons.end() ? &*Found : nullptr;
 }
 
+std::optional<ItemRecord> WeaponMan::FindThing(int32_t Item) const
+{
+    static constexpr uint32_t kWeaponFlag = 0x80; // one of those that there is one of
+
+    if (const ItemRecord* const pRecord = CItemDatabase::GetInstance().Find(Item))
+    {
+        return *pRecord;
+    }
+
+    const int32_t Weapon = GetWeaponOfItem(Item);
+    const snow::WeaponSpec* const pSpec = Weapon >= 0 ? FindSpec(Weapon) : nullptr;
+
+    if (pSpec == nullptr)
+    {
+        return std::nullopt;
+    }
+
+    ItemRecord Made = {};
+    Made.m_Number = Item;
+    Made.m_Flags = kWeaponFlag;
+    Made.m_NameText = pSpec->m_NameText;
+    Made.m_DescriptionText = pSpec->m_DescriptionTexts[GetLevelOfItem(Item)];
+    Made.m_SellPrice = pSpec->m_SellPrice;
+    Made.m_BuyPrice = pSpec->m_BuyPrice;
+
+    return Made;
+}
+
 int32_t WeaponMan::GetWeaponOfItem(int32_t Item) noexcept
 {
     const int32_t Number = Item - kFirstItem;

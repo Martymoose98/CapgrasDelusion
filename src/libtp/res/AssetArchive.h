@@ -47,6 +47,9 @@ public:
      */
     const tpArchiveFileParam::File* Find(const fnd::HashTextPtr& Name) const noexcept;
 
+    /** @brief The name of the first file with that hash; null when there is none. Ours, for tables that only keep hashes. */
+    const char* FindName(uint32_t Hash) const noexcept;
+
     /** @brief Where a file starts, in the archive's file or in its unpacked bytes. */
     uint64_t GetFileOffset(const tpArchiveFileParam::File& File) const noexcept
     {

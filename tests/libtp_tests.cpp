@@ -52,6 +52,7 @@
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
+#include "game/GameOverMenu.h"
 #include "game/GameSaveDataManager.h"
 #include "game/GroundMaterials.h"
 #include "game/InfoWindow.h"
@@ -79,6 +80,7 @@
 #include "libtp/fwk/ActionCommandExecutor.h"
 #include "libtp/fwk/ActorManager.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
+#include "libtp/fwk/tanda/RenderProcessDefault.h"
 #include "libtp/gx/MaterialInstance.h"
 #include "libtp/gx/MeshAsset.h"
 #include "libtp/gx/MeshHead.h"
@@ -3420,6 +3422,45 @@ static void TestPieceStreams(void)
     Budget.GiveBack(PieceBudget::kBytes);
 }
 
+/** @brief The page camera against the matrices as the game makes them: 0x140473A30 with 0x140471C70 (read). */
+static void TestPageCamera(void)
+{
+    using tp::K_MATH::CVector;
+    using PageCamera = tp::fwk::tanda::RenderProcessDefault::PageCamera;
+
+    static constexpr float kPitch = -0.17453292f;
+    static constexpr float kTargetX = 1200.0f;
+    static constexpr float kTargetY = 536.0f;
+    static constexpr float kPoints[][2] = { { 0.0f, 0.0f }, { 1200.0f, 536.0f }, { 1920.0f, 1080.0f }, { 700.0f, 900.0f } };
+
+    const PageCamera Camera = { { kTargetX, kTargetY }, kPitch };
+    const auto Dot = [](const CVector& A, const CVector& B) { return A.m_X * B.m_X + A.m_Y * B.m_Y + A.m_Z * B.m_Z; };
+
+    // From the eye: its own axes, of which the last looks away from the target; what is above has a smaller y.
+    const CVector Target = { kTargetX, kTargetY, 0.0f };
+    const CVector Eye = { Target.m_X, Target.m_Y + sinf(kPitch) * -1000.0f, cosf(kPitch) * -1000.0f };
+    const CVector Back = (Eye - Target) * (1.0f / sqrtf(Dot(Eye - Target, Eye - Target)));
+    const CVector Right = CVector{ -Back.m_Z, 0.0f, 0.0f } * (1.0f / fabsf(Back.m_Z)); // (0, -1, 0) x Back
+    const CVector Up = { 0.0f, -Right.m_X * Back.m_Z * -1.0f, -Right.m_X * Back.m_Y };  // Back x Right
+    const float View = 1.0f / tanf(0.5f);
+
+    for (const float(&Point)[2] : kPoints)
+    {
+        const CVector Way = CVector{ Point[0], Point[1], 0.0f } - Eye;
+        const float Depth = -Dot(Back, Way);
+        const float X = Dot(Right, Way) * View * 0.5625f / Depth;
+        const float Y = Dot(Up, Way) * View / Depth;
+        const tp::tanda::Vector2 Seen = Camera.Project({ Point[0], Point[1] });
+
+        CHECK(fabsf(Seen.m_X - (960.0f + 960.0f * X)) < 0.01f && fabsf(Seen.m_Y - (540.0f - 540.0f * Y)) < 0.01f);
+    }
+
+    // The target is in the middle, and what is lower is nearer, so it is wider.
+    const tp::tanda::Vector2 Middle = Camera.Project({ kTargetX, kTargetY });
+    CHECK(fabsf(Middle.m_X - 960.0f) < 0.01f && fabsf(Middle.m_Y - 540.0f) < 0.01f);
+    CHECK(Camera.Project({ 1300.0f, 900.0f }).m_X > Camera.Project({ 1300.0f, 200.0f }).m_X);
+}
+
 /** @brief A save file made here: the fields the title reads, save files in the places of SlotBits, and the checksums. */
 static std::vector<uint8_t> MakeSaveFile(uint32_t Endings, uint8_t SlotBits)
 {
@@ -3795,6 +3836,102 @@ static void TestSaveMenu(void)
     CHECK(MakeDateText(kDate, TextLanguage::German) == "23/04/2021 07:08:09");
     CHECK(MakeDateText(kDate, TextLanguage::Korean) == "2021/04/23 07:08:09");
     CHECK(MakePlayTimeText(3661.9) == "01:01:01" && MakePlayTimeText(1.0e9) == "99:59:59" && MakePlayTimeText(-1.0) == "00:00:00");
+}
+
+/** @brief The menu after the player's death without its pictures. */
+class FakeGameOverView final : public GameOverView
+{
+public:
+    void SetChosen(int32_t Button, bool IsChosen) override { m_Chosen = IsChosen ? Button : m_Chosen; }
+    void PlayEnter(int32_t Button) override { m_Entered = Button; }
+    int32_t FindButtonAt(float, float Y) const override { return static_cast<int32_t>(Y); }
+    void OpenQuestion(void) override { m_bIsQuestionOpen = true; }
+    bool IsQuestionOpen(void) const override { return m_bIsQuestionOpen; }
+    bool HasSaidYes(void) const override { return m_bSaysYes; }
+    void PlaySe(GameOverSound Sound) override { m_Sounds.push_back(Sound); }
+    void Close(void) override { m_bIsClosed = true; }
+    bool IsGone(void) const override { return m_bIsClosed && m_bCanGo; }
+
+    std::vector<GameOverSound> m_Sounds;
+    int32_t m_Chosen = -1;
+    int32_t m_Entered = -1;
+    bool m_bIsQuestionOpen = false;
+    bool m_bSaysYes = false;
+    bool m_bIsClosed = false;
+    bool m_bCanGo = true;
+};
+
+static void TestGameOver(void)
+{
+    using Menu = GameOverRootSequence;
+
+    static constexpr float kFrame = 1.0f / 60.0f;
+    static constexpr int32_t kHalfSecond = 30;
+
+    const auto Press = [](Menu& Pressed, uint8_t MenuInput::*Button)
+    {
+        MenuInput Input;
+        Input.m_bIsActive = true;
+        Input.*Button = BUTTON_PRESSED | BUTTON_HELD;
+        Pressed.Update(Input, kFrame);
+        Pressed.Update({}, kFrame);
+    };
+
+    const auto Wait = [](Menu& Waiting, int32_t Frames)
+    {
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            Waiting.Update({}, kFrame);
+        }
+    };
+
+    // Going on is chosen at first. Cancelling does nothing, and the answer comes when the picture is gone.
+    FakeGameOverView FirstView;
+    FirstView.m_bCanGo = false;
+    Menu First(FirstView);
+    CHECK(First.GetResult() == Menu::Result::None && !First.IsChoosing());
+    First.Start();
+    CHECK(FirstView.m_Chosen == 0 && First.IsChoosing());
+    Press(First, &MenuInput::m_PadCancel);
+    CHECK(First.IsChoosing());
+    Press(First, &MenuInput::m_PadDecide);
+    CHECK(FirstView.m_Entered == 0 && !FirstView.m_bIsQuestionOpen && !FirstView.m_bIsClosed);
+    Wait(First, kHalfSecond);
+    CHECK(FirstView.m_bIsClosed && First.GetResult() == Menu::Result::None);
+    FirstView.m_bCanGo = true;
+    Wait(First, 1);
+    CHECK(First.GetResult() == Menu::Result::Again);
+
+    // Leaving is asked about. No leads back to the buttons.
+    FakeGameOverView SecondView;
+    Menu Second(SecondView);
+    Second.Start();
+    Press(Second, &MenuInput::m_KeyDown); // the buttons stand side by side
+    CHECK(SecondView.m_Chosen == 0 && SecondView.m_Sounds.empty());
+    Press(Second, &MenuInput::m_KeyRight);
+    CHECK(SecondView.m_Chosen == 1 && (SecondView.m_Sounds == std::vector<GameOverSound>{ GameOverSound::Cursor }));
+    Press(Second, &MenuInput::m_KeyDecide);
+    CHECK(SecondView.m_bIsQuestionOpen && SecondView.m_Entered == -1);
+    SecondView.m_bIsQuestionOpen = false;
+    Wait(Second, 1);
+    CHECK(Second.IsChoosing());
+    Press(Second, &MenuInput::m_KeyDecide);
+    SecondView.m_bSaysYes = true;
+    SecondView.m_bIsQuestionOpen = false;
+    Wait(Second, kHalfSecond + 3);
+    CHECK(SecondView.m_Entered == 1 && Second.GetResult() == Menu::Result::Title);
+
+    // The mouse chooses and takes the button that is under it.
+    FakeGameOverView ThirdView;
+    Menu Third(ThirdView);
+    Third.Start();
+    MenuInput Mouse;
+    Mouse.m_bIsActive = true;
+    Mouse.m_bHasMouseMoved = true;
+    Mouse.m_MouseY = 1.0f;
+    Mouse.m_MouseLeft = BUTTON_PRESSED;
+    Third.Update(Mouse, kFrame);
+    CHECK(ThirdView.m_Chosen == 1 && ThirdView.m_bIsQuestionOpen);
 }
 
 /** @brief A mail box can be used on its map once the script says so, by whoever stands before it and looks at it. */
@@ -6878,10 +7015,12 @@ int main(void)
     TestTitleRepeat();
     TestInfoWindowText();
     TestInfoWindow();
+    TestPageCamera();
     TestPieceStreams();
     TestSaveData();
     TestSaveFolder();
     TestSaveMenu();
+    TestGameOver();
     TestFlagPoints();
     TestInput();
     TestFont();

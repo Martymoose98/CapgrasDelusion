@@ -15,16 +15,19 @@
 #include <utility>
 #include <vector>
 
+#include "game/AreaMaps.h"
 #include "game/ButtonSigns.h"
 #include "game/CItemDatabase.h"
 #include "game/CPlayerParam.h"
 #include "game/CScriptMan.h"
 #include "game/CCaptionText.h"
 #include "game/CaptionTexts.h"
+#include "game/GameMenus.h"
 #include "game/GameProgress.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
 #include "game/ItemUse.h"
+#include "game/LargeMapScreen.h"
 #include "game/MenuScreen.h"
 #include "game/RadioPlayer.h"
 #include "game/RadioTexts.h"
@@ -32,8 +35,10 @@
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptCommands.h"
 #include "game/ScriptManager.h"
+#include "game/ShopMenu.h"
 #include "game/ShopRegister.h"
 #include "game/SystemHome.h"
+#include "game/SystemHomeScreen.h"
 #include "game/SystemShort.h"
 #include "game/TalkPages.h"
 #include "game/TalkPlayer.h"
@@ -45,6 +50,7 @@
 #include "game/ViewCone.h"
 #include "game/WeaponSpec.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
+#include "libtp/fwk/tanda/RenderProcessDefault.h"
 
 static int32_t s_Failures = 0;
 
@@ -883,6 +889,258 @@ public:
     HomeSound m_LastSound = HomeSound::Close;
 };
 
+/** @brief A shop that is there and gone at once, and writes down what it is asked to show. */
+class FakeShop final : public ShopMenuView
+{
+public:
+    void Open(int32_t Title, bool MakesWeapons) override
+    {
+        m_Title = Title;
+        m_bMakesWeapons = MakesWeapons;
+        m_bIsShown = true;
+    }
+
+    void Close(void) override { m_bIsShown = false; }
+    bool IsOpened(void) const override { return m_bIsShown; }
+    bool IsGone(void) const override { return !m_bIsShown; }
+    void ShowButtons(std::optional<int32_t> Marked) override { m_Button = Marked; }
+    void OpenList(ShopMode) override { m_bHasList = true; }
+    void CloseList(void) override { m_bHasList = false; }
+
+    void ShowRows(ShopMode, std::span<const ShopRow> Rows, int32_t First, int32_t Marked, int32_t Sum) override
+    {
+        m_Rows.assign(Rows.begin(), Rows.end());
+        m_First = First;
+        m_Marked = Marked;
+        m_Sum = Sum;
+    }
+
+    void ShowRefusal(void) override {}
+    void ShowQuestion(ShopMode, std::optional<int32_t> Marked) override { m_Answer = Marked; }
+    int32_t FindButtonAt(float, float) const override { return -1; }
+    int32_t FindPlaceAt(float, float) const override { return -1; }
+    int32_t FindAnswerAt(float, float) const override { return -1; }
+    bool IsConfirmAt(float, float) const override { return false; }
+    void PlaySe(ShopSound Sound) override { m_LastSound = Sound; }
+
+    int32_t m_Title = -1;
+    bool m_bMakesWeapons = false;
+    bool m_bIsShown = false;
+    bool m_bHasList = false;
+    std::optional<int32_t> m_Button;
+    std::optional<int32_t> m_Answer;
+    std::vector<ShopRow> m_Rows;
+    int32_t m_First = 0;
+    int32_t m_Marked = 0;
+    int32_t m_Sum = 0;
+    ShopSound m_LastSound = ShopSound::Back;
+};
+
+/** @brief Buying and selling: what is offered, how many, and for how much. */
+static void TestShop(void)
+{
+    static constexpr float kStepSeconds = 1.0f / 60.0f;
+    static constexpr int32_t kFramesUntilList = 20; // more than the 0.28 seconds
+    static constexpr int32_t kHead[] = { 0x445449, 20091028, 32, 0, 4, 0, 0, 0 };
+    static constexpr ItemRecord kRecords[] = {
+        { 5, ItemRecord::Flag_Usable, 0, 1, 2, 10, 100, 0, {} },
+        { 6, 0x20, 0, 1, 2, -1, 500, 0, {} },
+        { 7, 0x08, 0, 1, 2, 30, 90, 0, {} },
+        { 8, 0x20, 0, 1, 2, 40, 80, 0, {} },
+    };
+    std::vector<uint8_t> Bytes(sizeof(kHead) + sizeof(kRecords));
+    memcpy(Bytes.data(), kHead, sizeof(kHead));
+    memcpy(Bytes.data() + sizeof(kHead), kRecords, sizeof(kRecords));
+    CHECK(CItemDatabase::GetInstance().Load(Bytes));
+
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.AddMoney(1000 - Progress.GetData().m_Money);
+    Progress.SetItemCount(5, 8);
+    Progress.SetItemCount(7, 4);
+    Progress.SetItemCount(8, 1);
+
+    ShopRegister::Shop Shop;
+    Shop.m_bIsThere = true;
+    Shop.m_Title = 3;
+    Shop.m_Items = { { 5, 1.5f }, { 6, 1.0f }, { 8, 1.0f }, { 99, 1.0f } };
+
+    // A key that the player has is not on sale again, and none is bought back; the rate goes for both ways.
+    const std::vector<ShopRow> ToBuy = ShopMenuRootSequence::MakeRowsToBuy(Shop);
+    CHECK(ToBuy.size() == 2 && ToBuy[0].m_Item == 5 && ToBuy[0].m_Price == 150 && ToBuy[0].m_Owned == 8 && ToBuy[0].m_Most == 2);
+    CHECK(ToBuy[1].m_Item == 6 && ToBuy[1].m_Price == 500 && ToBuy[1].m_Most == 1);
+
+    const std::vector<ShopRow> ToSell = ShopMenuRootSequence::MakeRowsToSell(Shop);
+    CHECK(ToSell.size() == 2 && ToSell[0].m_Item == 5 && ToSell[0].m_Price == 15 && ToSell[0].m_Most == 8);
+    CHECK(ToSell[1].m_Item == 7 && ToSell[1].m_Price == 30);
+
+    FakeShop View;
+    ShopMenuRootSequence Menu(View);
+    const auto Press = [&Menu](uint8_t MenuInput::*pButton)
+    {
+        MenuInput Input;
+        Input.m_bIsActive = true;
+        Input.*pButton = BUTTON_PRESSED;
+        Menu.Update(Input, kStepSeconds);
+    };
+    const auto Wait = [&Menu](int32_t Frames)
+    {
+        MenuInput Nothing;
+        Nothing.m_bIsActive = true;
+
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            Menu.Update(Nothing, kStepSeconds);
+        }
+    };
+
+    Menu.Start(Shop);
+    Wait(1);
+    CHECK(View.m_Title == 3 && View.m_Button == 0 && Menu.IsListening());
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(View.m_bHasList && !View.m_Button && View.m_Rows.size() == 2 && !Menu.IsListening());
+    Wait(kFramesUntilList);
+    CHECK(Menu.IsListening());
+
+    // Nothing chosen: nothing to ask. Two fit into the bag; one more and it is none again, one less and it is the most.
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(!View.m_Answer && View.m_LastSound == ShopSound::Refused);
+    Press(&MenuInput::m_KeyRight);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Sum == 300 && View.m_LastSound == ShopSound::Count);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Sum == 0 && View.m_LastSound == ShopSound::Count);
+    Press(&MenuInput::m_KeyLeft);
+    CHECK(View.m_Sum == 300);
+
+    // 500 more can be paid.
+    Press(&MenuInput::m_KeyDown);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Marked == 1 && View.m_Sum == 800);
+
+    // "No" changes nothing but the counts.
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(View.m_Answer == 0);
+    Press(&MenuInput::m_KeyRight);
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(!View.m_Answer && View.m_Sum == 0 && Progress.GetData().m_Money == 1000 && Progress.GetItemCount(6) == 0);
+
+    Press(&MenuInput::m_KeyRight);
+    Press(&MenuInput::m_KeyDecide);
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(Progress.GetData().m_Money == 500 && Progress.GetItemCount(6) == 1 && View.m_Rows.size() == 1);
+
+    // What costs more than there is cannot be chosen.
+    Progress.AddMoney(-400);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Sum == 0 && View.m_LastSound == ShopSound::Refused);
+
+    // Selling, with the button beside it.
+    Press(&MenuInput::m_KeyCancel);
+    CHECK(!View.m_bHasList && View.m_Button == 0);
+    Press(&MenuInput::m_KeyRight);
+    Press(&MenuInput::m_KeyDecide);
+    Wait(kFramesUntilList);
+    Press(&MenuInput::m_KeyRight);
+    Press(&MenuInput::m_KeyDown);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Sum == 45);
+    Press(&MenuInput::m_KeyDecide);
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(Progress.GetData().m_Money == 145 && Progress.GetItemCount(5) == 7 && Progress.GetItemCount(7) == 3);
+
+    Press(&MenuInput::m_KeyCancel);
+    Press(&MenuInput::m_KeyCancel);
+    Wait(1);
+    CHECK(Menu.IsDone() && !View.m_bIsShown);
+
+    // Where weapons are made better there are two buttons, with a gap between them, and without the weapons' file nothing to do.
+    Shop.m_Kind = ShopRegister::Kind::Weapons;
+    Menu.Start(Shop);
+    Wait(1);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_bMakesWeapons && View.m_Button == 2);
+    Press(&MenuInput::m_KeyRight);
+    CHECK(View.m_Button == 0);
+    Press(&MenuInput::m_KeyLeft);
+    Press(&MenuInput::m_KeyLeft);
+    Press(&MenuInput::m_KeyDecide);
+    CHECK(View.m_bHasList && View.m_Rows.empty());
+
+    for (const ItemRecord& Record : kRecords)
+    {
+        Progress.SetItemCount(Record.m_Number, 0);
+    }
+
+    CItemDatabase::GetInstance().Clear();
+}
+
+/** @brief Where things are on the maps, and that a sign points on the picture where somebody goes in the world. */
+static void TestAreaMaps(void)
+{
+    static constexpr float kNear = 0.001f;
+    const auto IsNear = [](float A, float B) { return std::abs(A - B) < kNear; };
+
+    CHECK(AreaMap::Get(AreaMap::kNone) == nullptr && AreaMap::Get(AreaMap::kCount) == nullptr);
+
+    const AreaMap& Village = *AreaMap::Get(0);
+    const tp::tanda::Vector2 Corner = Village.GetShare({ -140.0f, 5.0f, 140.0f });
+    CHECK(IsNear(Corner.m_X, -0.5f) && IsNear(Corner.m_Y, 0.5f));
+
+    // Two functions of the game, read one apart from the other: a step on the picture goes where the sign points.
+    for (int32_t Number = 0; Number < AreaMap::kCount; ++Number)
+    {
+        const AreaMap& Map = *AreaMap::Get(Number);
+        const float Width = std::abs(Map.m_OtherCorner[0] - Map.m_Corner[0]);
+        const float Height = std::abs(Map.m_OtherCorner[1] - Map.m_Corner[1]);
+
+        for (const auto& [X, Z] : { std::pair(1.0f, 0.0f), std::pair(0.0f, 1.0f), std::pair(-0.6f, 0.8f), std::pair(0.6f, -0.8f) })
+        {
+            const tp::tanda::Vector2 From = Map.GetShare({ 0.0f, 0.0f, 0.0f });
+            const tp::tanda::Vector2 To = Map.GetShare({ X, 0.0f, Z });
+            const float Turn = Map.GetTurn({ X, 0.0f, Z });
+
+            CHECK(IsNear((To.m_X - From.m_X) * Width, -std::sin(Turn)) && IsNear((To.m_Y - From.m_Y) * Height, std::cos(Turn)));
+        }
+    }
+}
+
+/** @brief A picture that is cut by a mask keeps its points where they were. */
+static void TestMask(void)
+{
+    using Renderer = tp::fwk::tanda::RenderProcessDefault;
+
+    static constexpr float kNear = 0.0001f;
+    std::vector<Renderer::Vertex> Picture(4);
+    const float Around[4][2] = { { 0.0f, 0.0f }, { 10.0f, 0.0f }, { 10.0f, 20.0f }, { 0.0f, 20.0f } };
+
+    for (size_t Index = 0; Index < Picture.size(); ++Index)
+    {
+        Picture[Index].m_Position[0] = Around[Index][0];
+        Picture[Index].m_Position[1] = Around[Index][1];
+        Picture[Index].m_TexCoord[0] = Around[Index][0] / 10.0f;
+        Picture[Index].m_TexCoord[1] = Around[Index][1] / 20.0f;
+    }
+
+    const std::vector<tp::tanda::Vector2> Mask = { { 4.0f, -5.0f }, { 4.0f, 8.0f }, { 30.0f, 8.0f }, { 30.0f, -5.0f } };
+    std::vector<tp::tanda::Vector2> Backwards(Mask.rbegin(), Mask.rend());
+
+    for (const auto& One : { Mask, Backwards })
+    {
+        const std::vector<Renderer::Vertex> Left = Renderer::Cut(Picture, One);
+        CHECK(Left.size() == 4);
+
+        for (const Renderer::Vertex& Corner : Left)
+        {
+            CHECK(Corner.m_Position[0] >= 4.0f && Corner.m_Position[0] <= 10.0f);
+            CHECK(Corner.m_Position[1] >= 0.0f && Corner.m_Position[1] <= 8.0f);
+            CHECK(std::abs(Corner.m_TexCoord[0] - Corner.m_Position[0] / 10.0f) < kNear);
+            CHECK(std::abs(Corner.m_TexCoord[1] - Corner.m_Position[1] / 20.0f) < kNear);
+        }
+    }
+
+    CHECK(Renderer::Cut(Picture, { { 40.0f, 0.0f }, { 50.0f, 0.0f }, { 50.0f, 9.0f } }).empty());
+}
+
 /** @brief The home menu: a direction opens what is there, if it may be opened. */
 static void TestHome(void)
 {
@@ -964,6 +1222,63 @@ public:
     std::pair<int32_t, int32_t> m_Shown = { -1, -1 }; // the place and the number
     int32_t m_Taken = -1;
 };
+
+/** @brief The home menu opens by itself when another window becomes the active one, if it may and the player could open it too. */
+static void TestHomeWithoutFocus(void)
+{
+    using Menu = UIManager::Menu;
+
+    static SystemHomeScreen s_Home(InputManager::GetInstance()); // it is never drawn: the tasks do not run here
+    UIManager& Menus = UIManager::GetInstance();
+    GameMenus& Game = GameMenus::GetInstance();
+    const auto Leave = [&Game](void)
+    {
+        Game.UpdateHome({}, true);
+        Game.UpdateHome({}, false);
+    };
+
+    Menus.Register(Menu::Home, s_Home);
+    Game.SetOpensWithoutFocus(true);
+
+    // A window that never was the active one has lost nothing.
+    Game.UpdateHome({}, false);
+    Game.UpdateHome({}, false);
+    CHECK(!Menus.IsOpen(Menu::Home));
+
+    CHECK(!Game.IsPlayersMenuOpen());
+    Leave();
+    CHECK(Menus.IsOpen(Menu::Home) && Game.IsPlayersMenuOpen());
+
+    // Once for each time.
+    Menus.Close(Menu::Home);
+    Game.UpdateHome({}, false);
+    CHECK(!Menus.IsOpen(Menu::Home));
+
+    // Not while the player must not open it.
+    Menus.SetAllowed(UIManager::Switch::All, false);
+    Leave();
+    CHECK(!Menus.IsOpen(Menu::Home));
+    Menus.SetAllowed(UIManager::Switch::All, true);
+
+    Game.SetOpensWithoutFocus(false);
+    Leave();
+    CHECK(!Menus.IsOpen(Menu::Home));
+
+    // The large map holds the game too; a pause that a script has made does not count as a menu.
+    static LargeMapScreen s_Map(InputManager::GetInstance());
+    Menus.Register(Menu::LargeMap, s_Map);
+    CHECK(!Game.IsPlayersMenuOpen());
+    MenuInput Map;
+    Map.m_bIsActive = true;
+    Map.m_Map = BUTTON_PRESSED;
+    Game.UpdateLargeMap(Map);
+    CHECK(Menus.IsOpen(Menu::LargeMap) && Game.IsPlayersMenuOpen());
+    Menus.Close(Menu::LargeMap);
+
+    CScriptMan::GetInstance().SetPause(CScriptMan::Pause_Actors | CScriptMan::Pause_Fight);
+    CHECK(!Game.IsPlayersMenuOpen());
+    CScriptMan::GetInstance().SetPause(0);
+}
 
 /** @brief The quick menu: twelve rows, of which ten are seen. */
 static void TestQuickMenu(void)
@@ -1069,6 +1384,10 @@ int main(void)
     TestMenus();
     TestHome();
     TestQuickMenu();
+    TestShop();
+    TestAreaMaps();
+    TestMask();
+    TestHomeWithoutFocus(); // the last one: it leaves its menu registered
     TestSigns();
     TestView();
 

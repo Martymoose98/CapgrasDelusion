@@ -18,8 +18,9 @@ the type information.
 | 4, 5 | `LostWhiteBookSequence`, `ResurrectWhiteBookSequence` | the book goes and comes back | - |
 | 6 | `RecordBookRootSequence` | letters and records | - |
 | 7, 8 | `SaveloadMenuRootSequence`, `SystemSaveloadMenuRootSequence` | save files; without the look of the book | 7 |
-| 9 | `ShopMenuRootSequence` | shop | - |
-| 10, 11 | `LargeMapRootSequence`, `DebolMapRootSequence` | maps | - |
+| 9 | `ShopMenuRootSequence` | shop, and the smith | yes, but for details |
+| 10 | `LargeMapRootSequence` | the map of the place | yes, but for some signs |
+| 11 | `DebolMapRootSequence` | the map of the world | - |
 | 12 | `NameInputRootSequence` | the player's name | yes |
 | 13 | `OptionMenuRootSequence` | options | - |
 | 14 | `GameOverRootSequence` | game over | - |
@@ -78,7 +79,7 @@ number. A row has 64 bytes:
 | +04 | what it is, one bit of: 1 can be used (20), 2 bait and for the garden (36), 4 seeds and the like (18), 8 materials (99), 0x10 recipes (29), 0x20 keys (80), 0x40 documents (20) |
 | +08 | 1 for 27 things that are worth more than others of their kind |
 | +0C, +10 | the texts of its name and its explanation: 2,000,000 and 2,200,000 more than 100 times the number |
-| +14, +18 | prices, -1 for none; the lower one is for selling (inferred) |
+| +14, +18 | prices for selling and for buying, -1 for none (0x1404C2520, read) |
 | +1C | how many effects follow |
 | +20 | up to four of them: a kind, and a number (float) |
 
@@ -87,3 +88,62 @@ The player can have 10 of what can be used, one of each recipe, key and document
 **What a thing does** depends on which kinds of effects it has together (0x1403B6FB0, 0x1406CF970, read): 1 heals so many percent of the
 life; 6, 7, 8 or 9 together with 2 raises attack, magic, defence or magic defence for so many seconds (which is which is inferred); 5 brings
 the companions back; 10 cures; 12 sows. Nobody can use what would do nothing: healing needs a wound (0x1406B6C00, read). Built is healing.
+
+## 4. Maps
+
+A level's script says with `_SetCurrentMap` which of 41 maps the player is on, and again on another floor. The table is at 0x1412060F0
+(measured), 104 bytes for each. `src/game/AreaMaps.h` has what is used of it; in the place of the names it keeps the hashes of the picture
+files, which the player's own archives turn into names again.
+
+| Offset | |
+|---|---|
+| +08 to +14 | two corners in the world, x and z each: what the picture shows |
+| +1C | by how many degrees the world is turned under the picture: 90 for four maps |
+| +2C, +30 | where the place is on the map of the world |
+| +34, +38 | how far the middle is from the picture's own, in its points |
+| +44 | the thing that is the map: 707 to 727. Without it there are signs, but no picture (0x1403B66F0, read) |
+| +48 | the text of the place's name |
+| +60 | the small map's widget; the large map shows the same picture |
+
+**From the world to the picture** (0x1403B7A30, read): turn, take the middle of the corners away, divide by the distance between them; that
+is a share from -0.5 to 0.5, and times the picture's size its place from the middle. A sign that points down is turned by 270 degrees, the
+map's own turn and the angle from x towards z (0x1403B7950, read). The two were read apart from each other and agree on all 41 maps
+(measured, in `talk_tests`).
+
+**The small map** (`src/game/MiniMap.h`) moves the picture so that the player is in the middle of a square with sides of 190, which a mask
+cuts out. It is there when nothing is paused, nobody speaks, no menu is open and no script has switched it off with `_MiniMapDisactive`
+(0x14045ACE2, read). The player's sign turns with the figure, and the cone behind it with the camera.
+
+**The large map** (`src/game/LargeMapScreen.h`) is menu 10. Its button is Back on a pad (0x1403D1B60, read) and M in a new system save
+(measured); the menus' buttons close it as well. It shows the whole picture with the name of the place, or text 1900100 without the map
+(0x14046D5C0, read).
+
+**Signs** (0x140458B40, read; the kinds are retail's numbers): enemies (18), which turn; friends (20); people who have something to say
+from near (16) or from afar (17), by the reach of their talk; the place to save, the ways out and the names of the places behind them. Not
+built: the goal of a quest and who gave it (13, 16), shops (5 to 12), animals (19), ways across the water (2), wells (15), and names that
+change with the story.
+
+## 5. Shops
+
+A script puts things on sale with `_SetShopInfo`, `_SetShopTitle` and `_AddShopItem`, and opens the menu with `_StartShop`, which waits
+until the player has left. `src/game/ShopMenu.h` is what the menu does, `src/game/ShopScreen.h` its picture. All of the game stands still
+meanwhile.
+
+**Buying and selling** (0x1404C0CB0 and the functions of its states, read). Three buttons: buy, sell, leave. The list shows eight things at
+a time. Up and down choose one, left and right how many. The count goes round: beyond the most it is none again, and below none the most
+that fits into the bag and can be paid. Then a question, and only its "yes" moves money and things.
+
+- A price is the thing's own times the share that the script gave, without what is behind the point (0x1400CFCC0, read). When the player
+sells something that the shop sells too, the same share counts; for anything else it is 1 (0x1400D0880, read).
+
+- Not on sale are recipes, keys, documents and weapons that the player has already (0x1400D0B70, read). Nobody buys recipes and keys.
+
+- Weapons are things with numbers from 1000 on, a hundred more for each level. Their prices and texts are in the weapon's own row
+(0x1403B6C22, read).
+
+**The smith** (0x1404C0ED0, 0x1404C21D0, read) is a shop of the other kind. The list has all of the player's weapons that have a level
+left. It takes the price and up to three materials of the next level, and only a weapon for which all of them are there can be chosen
+(0x1403B4ED0, read).
+
+Not built: the pictures of the kinds of things, the bar beside the list, the colour of a value that goes down, the window that says that a
+weapon is better now, and the two other buttons for the count.
