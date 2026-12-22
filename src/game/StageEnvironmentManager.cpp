@@ -32,6 +32,16 @@ static void SetDisplayMap(tp::gx::DisplayMapSetting& Target, std::span<const tp:
     Target.m_MidLength = MidLength;
 }
 
+/** @brief Takes over a record by its number; one that there is not leaves everything as it is. */
+template <typename Setting>
+static void SetRecord(Setting& Target, std::span<const Setting> Settings, uint32_t Index)
+{
+    if (Index < Settings.size())
+    {
+        Target = Settings[Index];
+    }
+}
+
 static tp::gx::ScreenGradientSetting MakeGradient(const StageGradient& Source) noexcept
 {
     tp::gx::ScreenGradientSetting Result;
@@ -53,7 +63,7 @@ static SkyLightSettings MakeSkyLight(const StageSkyLight& Source) noexcept
              Source.m_PackName.m_Text.Get() };
 }
 
-static StageSettings MakeSettings(const StageEnvironmentRecord& Stage, std::span<const tp::gx::DisplayMapSetting> DisplayMaps) noexcept
+static StageSettings MakeSettings(const StageEnvironmentRecord& Stage, const StageSettingTables& Tables) noexcept
 {
     StageSettings Result;
     Result.m_Sun = Stage.m_Sun;
@@ -68,14 +78,50 @@ static StageSettings MakeSettings(const StageEnvironmentRecord& Stage, std::span
 
     SetClamped(Result.m_Sun.m_Color, Stage.m_Sun.m_Color);
     SetClamped(Result.m_Shadows.m_Color, Stage.m_Shadows.m_Color);
-    SetDisplayMap(Result.m_DisplayMap, DisplayMaps, Stage.m_DisplayMapIndex);
+    SetDisplayMap(Result.m_DisplayMap, Tables.m_DisplayMaps, Stage.m_DisplayMapIndex);
+    SetRecord(Result.m_Bloom, Tables.m_Blooms, Stage.m_BloomIndex);
+    SetRecord(Result.m_Ssao, Tables.m_Occlusions, Stage.m_SsaoIndex);
     Result.m_Gradient = MakeGradient(Stage.m_Gradient);
+    Result.m_Reflections = Stage.m_Reflections;
+    Result.m_Fogs = Stage.m_Fogs;
 
     return Result;
 }
 
+static void ApplyAreaFogs(StageFogs& Target, const StageAreaRecord& Area) noexcept
+{
+    const StageFogs& Source = Area.m_Fogs;
+
+    if (Area.m_bHasFog != 0)
+    {
+        Target.m_Fog = Source.m_Fog;
+    }
+
+    if (Area.m_bHasHeightFog != 0)
+    {
+        std::copy(std::begin(Source.m_HeightLayers), std::end(Source.m_HeightLayers), Target.m_HeightLayers);
+        std::copy(std::begin(Source.m_bHeightLayers), std::end(Source.m_bHeightLayers), Target.m_bHeightLayers);
+        Target.m_bHeightFog = Source.m_bHeightFog;
+    }
+
+    if (Area.m_bHasVolumeFog != 0)
+    {
+        Target.m_VolumeFog = Source.m_VolumeFog;
+    }
+
+    if (Area.m_bHasSkyTextureFog != 0)
+    {
+        Target.m_SkyTextureFog = Source.m_SkyTextureFog;
+    }
+
+    if (Area.m_bHasCubemapFog != 0)
+    {
+        Target.m_CubemapFog = Source.m_CubemapFog;
+    }
+}
+
 /** @brief The switches of an area say which of its groups count. */
-static void ApplyArea(StageSettings& Target, const StageAreaRecord& Area, std::span<const tp::gx::DisplayMapSetting> DisplayMaps) noexcept
+static void ApplyArea(StageSettings& Target, const StageAreaRecord& Area, const StageSettingTables& Tables) noexcept
 {
     const tp::rs::CharacterLight& Light = Area.m_CharacterLight;
     tp::rs::CharacterLight& TargetLight = Target.m_CharacterLight;
@@ -153,13 +199,30 @@ static void ApplyArea(StageSettings& Target, const StageAreaRecord& Area, std::s
 
     if (Area.m_bHasDisplayMap != 0)
     {
-        SetDisplayMap(Target.m_DisplayMap, DisplayMaps, Area.m_DisplayMapIndex);
+        SetDisplayMap(Target.m_DisplayMap, Tables.m_DisplayMaps, Area.m_DisplayMapIndex);
     }
 
     if (Area.m_bHasGradient != 0)
     {
         Target.m_Gradient = MakeGradient(Area.m_Gradient);
     }
+
+    if (Area.m_bHasBloom != 0)
+    {
+        SetRecord(Target.m_Bloom, Tables.m_Blooms, Area.m_BloomIndex);
+    }
+
+    if (Area.m_bHasSsao != 0)
+    {
+        SetRecord(Target.m_Ssao, Tables.m_Occlusions, Area.m_SsaoIndex);
+    }
+
+    if (Area.m_bHasReflections != 0)
+    {
+        Target.m_Reflections = Area.m_Reflections;
+    }
+
+    ApplyAreaFogs(Target.m_Fogs, Area);
 }
 
 StageEnvironmentManager& StageEnvironmentManager::GetInstance(void)
@@ -195,7 +258,7 @@ bool StageEnvironmentManager::SetStageOfMap(const char* MapName)
     }
 
     const std::span<const StageAreaRecord> Areas = m_Files.FindAreas(MapName);
-    SetStage(*Record, Areas, m_Files.GetDisplayMapSettings(), m_Files.FindBloomSetting(Record->m_BloomIndex));
+    SetStage(*Record, Areas, m_Files.GetTables());
     capgras::Log("%s: surroundings %u, %zu records for its areas", MapName, static_cast<uint32_t>(Stage), Areas.size());
 
     return ChangeTo(EnvironmentAreas::kMapPattern, 0.0f);
@@ -210,22 +273,15 @@ bool StageEnvironmentManager::SetStage(StageId Stage)
         return false;
     }
 
-    SetStage(*Record, {}, m_Files.GetDisplayMapSettings(), m_Files.FindBloomSetting(Record->m_BloomIndex));
+    SetStage(*Record, {}, m_Files.GetTables());
 
     return ChangeTo(EnvironmentAreas::kMapPattern, 0.0f);
 }
 
 void StageEnvironmentManager::SetStage(const StageEnvironmentRecord& Stage, std::span<const StageAreaRecord> Areas,
-                                       std::span<const tp::gx::DisplayMapSetting> DisplayMaps, const tp::gx::BloomSetting* Bloom)
+                                       const StageSettingTables& Tables)
 {
-    StageSettings Whole = MakeSettings(Stage, DisplayMaps);
-
-    if (Bloom != nullptr)
-    {
-        Whole.m_Bloom = *Bloom;
-    }
-
-    m_Numbers.assign(kNumberCount, Whole);
+    m_Numbers.assign(kNumberCount, MakeSettings(Stage, Tables));
     m_Number = kNoNumber;
 
     for (const StageAreaRecord& Area : Areas)
@@ -234,7 +290,7 @@ void StageEnvironmentManager::SetStage(const StageEnvironmentRecord& Stage, std:
         {
             if (const uint32_t Number = Area.GetNumber(Index); Number < kNumberCount)
             {
-                ApplyArea(m_Numbers[Number], Area, DisplayMaps);
+                ApplyArea(m_Numbers[Number], Area, Tables);
             }
         }
     }
@@ -291,6 +347,33 @@ static void BlendPictureEffects(StageSettings& Target, const StageSettings& From
     Gradient.m_BandRange = Blend(GradientFrom.m_BandRange, GradientTo.m_BandRange, Share);
     Gradient.m_Exponent = Blend(GradientFrom.m_Exponent, GradientTo.m_Exponent, Share);
     Blend(Gradient.m_Color, GradientFrom.m_Color, GradientTo.m_Color, Share);
+
+    tp::gx::BloomSetting& Bloom = Target.m_Bloom;
+    Bloom.m_Intensity = Blend(From.m_Bloom.m_Intensity, To.m_Bloom.m_Intensity, Share);
+    Bloom.m_Unknown4 = Blend(From.m_Bloom.m_Unknown4, To.m_Bloom.m_Unknown4, Share);
+    Bloom.m_Threshold = Blend(From.m_Bloom.m_Threshold, To.m_Bloom.m_Threshold, Share);
+    Bloom.m_UpperLimit = Blend(From.m_Bloom.m_UpperLimit, To.m_Bloom.m_UpperLimit, Share);
+    Bloom.m_Deviation = Blend(From.m_Bloom.m_Deviation, To.m_Bloom.m_Deviation, Share);
+    Bloom.m_BlurRate = Blend(From.m_Bloom.m_BlurRate, To.m_Bloom.m_BlurRate, Share);
+    Bloom.m_BaseRate = Blend(From.m_Bloom.m_BaseRate, To.m_Bloom.m_BaseRate, Share);
+    Bloom.m_LevelWeight = Blend(From.m_Bloom.m_LevelWeight, To.m_Bloom.m_LevelWeight, Share);
+
+    tp::gx::SsaoSetting& Occlusion = Target.m_Ssao;
+    Occlusion.m_Radius = Blend(From.m_Ssao.m_Radius, To.m_Ssao.m_Radius, Share);
+    Occlusion.m_Bias = Blend(From.m_Ssao.m_Bias, To.m_Ssao.m_Bias, Share);
+    Occlusion.m_Intensity = Blend(From.m_Ssao.m_Intensity, To.m_Ssao.m_Intensity, Share);
+    Occlusion.m_AoScale = Blend(From.m_Ssao.m_AoScale, To.m_Ssao.m_AoScale, Share);
+    Occlusion.m_Sharpness = Blend(From.m_Ssao.m_Sharpness, To.m_Ssao.m_Sharpness, Share);
+
+    const tp::gx::SsrSetting& RaysFrom = From.m_Reflections;
+    const tp::gx::SsrSetting& RaysTo = To.m_Reflections;
+    tp::gx::SsrSetting& Rays = Target.m_Reflections;
+    Rays.m_MinThickness = Blend(RaysFrom.m_MinThickness, RaysTo.m_MinThickness, Share);
+    Rays.m_MaxThickness = Blend(RaysFrom.m_MaxThickness, RaysTo.m_MaxThickness, Share);
+    Rays.m_ThicknessMaxDistance = Blend(RaysFrom.m_ThicknessMaxDistance, RaysTo.m_ThicknessMaxDistance, Share);
+    Rays.m_TemporalRate = Blend(RaysFrom.m_TemporalRate, RaysTo.m_TemporalRate, Share);
+    Rays.m_Sharpness = Blend(RaysFrom.m_Sharpness, RaysTo.m_Sharpness, Share);
+    Rays.m_Intensity = Blend(RaysFrom.m_Intensity, RaysTo.m_Intensity, Share);
 }
 
 /** @brief The reference EV changes at once, like the picture that it belongs to. */
@@ -359,6 +442,7 @@ static StageSettings Blend(const StageSettings& From, const StageSettings& To, f
     Shadows.m_FadeEnd = Blend(ShadowsFrom.m_FadeEnd, ShadowsTo.m_FadeEnd, Share);
 
     BlendPictureEffects(Result, From, To, Share);
+    Result.m_Fogs = BlendFogs(From.m_Fogs, To.m_Fogs, Share);
 
     return Result;
 }

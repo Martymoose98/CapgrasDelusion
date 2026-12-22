@@ -334,6 +334,8 @@ void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
     Effects.m_DisplayMap = Surroundings.m_DisplayMap;
     Effects.m_Gradient = Surroundings.m_Gradient;
     Effects.m_Bloom = Surroundings.m_Bloom;
+    Effects.m_Ssao = Surroundings.m_Ssao;
+    Effects.m_Ssr = Surroundings.m_Reflections;
     Effects.m_Measure = MakeLuminanceMeasure(Surroundings);
 }
 
@@ -482,6 +484,11 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     Lights.m_Sun = MakeSunLight(Surroundings);
     Lights.m_Ev = m_Ev.value_or(Environment.HasStage() ? m_Exposure.GetEv() : 0.0f);
     Lights.m_CharacterLight = Surroundings.m_CharacterLight;
+
+    if (Environment.HasStage())
+    {
+        Lights.m_Fogs = MakeSceneFogs(Surroundings.m_Fogs);
+    }
 
     // An automatic exposure ends where the picture's brightness less the compensation is, so without a measurement that is the best guess.
     Lights.m_MeasuredEv = m_Exposure.GetMeasuredEv().value_or(Lights.m_Ev + Surroundings.m_Exposure.m_Compensation);

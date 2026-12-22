@@ -157,7 +157,7 @@ bool TitleSceneView::ReadSettings(void)
     }
 
     m_Exposure = GetExposure(Stage->m_ManualEv);
-    m_ReflectionIntensity = Stage->m_bReflections != 0 ? Stage->m_ReflectionIntensity : 0.0f;
+    m_ReflectionIntensity = Stage->m_Reflections.m_bEnabled != 0 ? Stage->m_Reflections.m_Intensity : 0.0f;
 
     return m_Bloom.Initialize(GxRenderSystem::GetInstance().GetDevice(), *m_BloomShaders);
 }

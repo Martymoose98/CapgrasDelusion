@@ -670,7 +670,53 @@ are off by default are not built. `rhi_tests <game folder>` runs the game's shad
 
 ---
 
-## 9. Not established yet
+## 9. What is laid over the light
+
+These passes run between the lighting and the post effects, in this order. Each one goes by settings of the stage (`docs/formats/stage_environment.md`).
+
+### 9.1 Reflections in the picture
+
+`PassSsrCompute` 0x1408AAE90 and `PassSsrComposite` 0x1408A9AF0 (read). Five of the 76 stages have them (measured).
+
+1. A compute shader follows the mirrored ray of every second pixel on each side through the half-size depth, in steps of some pixels, until it is behind the
+   depth by less than a thickness, which grows with the square of the distance. It writes where that is, how sure it is, and the pixel's own depth.
+   Four qualities take more and more steps.
+2. `ssr_ray_resolve_c` fetches the light there and mixes it with that of the last frame, held within the colours round the pixel.
+3. Two blurs, across and down, stop where the depth jumps. The blurred picture is what the next frame mixes with.
+4. `ssr_composite_p` adds it: times Schlick's formula with the surface's colour, times 1 - roughness, times the intensity.
+
+A ray of every other pixel ends where it starts: its first look goes one pixel back, which is as far as its start is off, so it lands on the pixel itself
+(read in the shader, measured with our run of it). The mixing and the blur hide it.
+
+### 9.2 Occlusion in the corners
+
+`PassSsaoCompute` 0x1408A8500 and `PassSSAOComposite` 0x1408A7DC0 (read). 73 of the 76 stages have it (measured). Horizon-based, from the half-size depth alone: the
+radius on the screen is radius * projection[1][1] * height / 2 at a distance of 1. Two blurs follow. The result is multiplied with all of the light, that of lamps and
+the sun as well.
+
+### 9.3 Fogs
+
+`PassFog` 0x1408AFAF0 (read) draws up to four, as one triangle at the far plane that passes only where something is in front of it: the sky gets no fog.
+
+| Fog | Formula |
+|---|---|
+| fog | way = (distance - start) / (end - start); covers way, 1 - e^(-density way) or 1 - e^(-(density way)^2), by its mode; nothing beyond the clip distance. Its colour is light, already exposed |
+| height fog, two layers | the density halves in 1000 / falloff metres of height and is constant below its height (the second layer: from the sky down); covered = 1 - 2^-(what lies along the ray), at most the greatest opacity. Shader and mixing both multiply the colour with what is covered |
+| the sky's picture | a blurred quarter of what `PassTextureSky` has drawn |
+| a cube map | over the sky, too |
+
+- `PassDistortionTransparent` gets no fogs either. Ours tells the materials nothing of the two fogs with a picture as long as the picture is missing.
+- With a fog and a height fog, one shader does both; the result is the same as one after the other (computed).
+- **The switches of the fog and of the height fog do nothing**: the nodes are made visible once (0x140072E40), and only copies read the switches (0x1400FF5DC, 0x140369DA0;
+  read, that there is no other reader is inferred). 39 of the 76 stages have the fog's switch off (measured). The first layer of the height fog is on in 74 stages.
+- `System`'s slot 20, 0x1407E5B60, hands seven things to materials that apply the fogs themselves: which fogs there are, the same with none for
+  `rs_fresnel_distortion`, the constants of the four, and the cube map (read).
+
+In C++: `src/libtp/rs/PassSsao*`, `PassSSAOComposite.*`, `PassSsr*`, `PassFog.*`, `FogConstants.*`, `src/game/StageFogs.*`.
+
+---
+
+## 10. Not established yet
 
 - The rest of `SceneTraverse` (lists of nodes, shadow maps); most of the System vtable (42 slots, about 14 read).
 - `SetupPassResource` (`sub_14089EF60`): whether transient targets alias memory.

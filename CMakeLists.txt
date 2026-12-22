@@ -165,6 +165,7 @@ add_library(libtp STATIC
     src/libtp/gx/ResTexture.h
     src/libtp/gx/SceneExposure.cpp
     src/libtp/gx/SceneExposure.h
+    src/libtp/gx/SceneFog.h
     src/libtp/gx/SceneLight.h
     src/libtp/gx/SceneSpotLight.cpp
     src/libtp/gx/SceneSpotLight.h
@@ -251,11 +252,15 @@ add_library(libtp STATIC
     src/libtp/rhi/Swapchain.h
     src/libtp/rs/ComputePass.cpp
     src/libtp/rs/ComputePass.h
+    src/libtp/rs/FogConstants.cpp
+    src/libtp/rs/FogConstants.h
     src/libtp/rs/FrameConstants.cpp
     src/libtp/rs/FrameConstants.h
     src/libtp/rs/LightUnits.h
     src/libtp/rs/MaterialPassInitializers.cpp
     src/libtp/rs/MaterialPassInitializers.h
+    src/libtp/rs/PassFog.cpp
+    src/libtp/rs/PassFog.h
     src/libtp/rs/PassGroupLighting.cpp
     src/libtp/rs/PassGroupLighting.h
     src/libtp/rs/PassLighting.cpp
@@ -270,10 +275,18 @@ add_library(libtp STATIC
     src/libtp/rs/PassPostProcess.h
     src/libtp/rs/PassPseudoLightAccumBuffer.cpp
     src/libtp/rs/PassPseudoLightAccumBuffer.h
+    src/libtp/rs/PassSSAOComposite.cpp
+    src/libtp/rs/PassSSAOComposite.h
     src/libtp/rs/PassShadow.cpp
     src/libtp/rs/PassShadow.h
     src/libtp/rs/PassShadowBlur.cpp
     src/libtp/rs/PassShadowBlur.h
+    src/libtp/rs/PassSsaoCompute.cpp
+    src/libtp/rs/PassSsaoCompute.h
+    src/libtp/rs/PassSsrComposite.cpp
+    src/libtp/rs/PassSsrComposite.h
+    src/libtp/rs/PassSsrCompute.cpp
+    src/libtp/rs/PassSsrCompute.h
     src/libtp/rs/SceneLights.h
     src/libtp/rs/ScreenPass.cpp
     src/libtp/rs/ScreenPass.h
@@ -488,6 +501,8 @@ add_library(game STATIC
     src/game/StageEnvironment.h
     src/game/StageEnvironmentManager.cpp
     src/game/StageEnvironmentManager.h
+    src/game/StageFogs.cpp
+    src/game/StageFogs.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
     src/game/TaskSound.cpp
