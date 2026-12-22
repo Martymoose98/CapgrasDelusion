@@ -19,8 +19,10 @@ namespace snow
 static constexpr const char* kParamPack = "param/xon/player_param"; // 0x1412FDFF0
 static constexpr const char* kSeedFile = "player_seed_app.bxon";    // 0x1412FE000
 static constexpr const char* kSpecFile = "player_spec_app.bxon";
+static constexpr const char* kBookFile = "book_spec_app.bxon";
 static constexpr const char* kStatusFile = "status_spec.bxon";
 static constexpr const char* kActionFolder = "param/action/";
+static constexpr const char* kModelFolder = "snow/chara/";
 
 PlayableManager& PlayableManager::GetInstance(void)
 {
@@ -144,7 +146,8 @@ std::array<const PlayerParts*, 2> PlayableManager::FindParts(const PlayerSeed& S
     {
         const PlayerParts* const pFound = FindRow(pPackage->m_Parts.Get(), pPackage->m_PartsCount, Name, Bytes);
 
-        return pFound != nullptr && pFound->m_Count > 0 && Bytes.ContainsArray(pFound->m_Parts.Get(), static_cast<uint32_t>(pFound->m_Count))
+        return pFound != nullptr && pFound->m_Count > 0 &&
+                       Bytes.ContainsArray(pFound->m_Parts.Get(), static_cast<uint32_t>(pFound->m_Count))
                    ? pFound
                    : nullptr;
     };
@@ -176,9 +179,15 @@ bool PlayableManager::LoadPlayer(void)
         return false;
     }
 
-    std::string Name = std::string("snow/chara/") + GetModelName(*pSeed, m_Clothes);
+    std::string Name = std::string(kModelFolder) + GetModelName(*pSeed, m_Clothes);
     std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
     m_Model = AssetManager::GetInstance().Load(AssetManager::Owner::Always, Name.c_str());
+
+    const char* const pBook = pSeed->m_Book.Get();
+    m_BookModel = pBook != nullptr && *pBook != '\0'
+                      ? AssetManager::GetInstance().Load(AssetManager::Owner::Always, (std::string(kModelFolder) + pBook).c_str())
+                      : tp::fnd::SharedHandle<tp::res::ResourcePack>();
+
     m_Actions.clear();
 
     for (const tp::fnd::RelPtr<char>& File : std::span(pSeed->m_ActionFiles.Get(), pSeed->m_ActionCount))
@@ -192,7 +201,7 @@ bool PlayableManager::LoadPlayer(void)
 
 bool PlayableManager::IsLoading(void) const noexcept
 {
-    return (m_Model && m_Model->IsLoading()) ||
+    return (m_Model && m_Model->IsLoading()) || (m_BookModel && m_BookModel->IsLoading()) ||
            std::any_of(m_Actions.begin(), m_Actions.end(), [](const auto& Pack) { return Pack && Pack->IsLoading(); });
 }
 
@@ -274,8 +283,45 @@ bool PlayableManager::CreatePlayer(void)
 
     Made->SetDashesByItself(m_bDashesByItself);
     m_Player = std::move(Made);
+    CreateBook();
 
     return true;
+}
+
+void PlayableManager::CreateBook(void)
+{
+    capgras::ByteRange Bytes(nullptr, 0);
+    const auto* const pSpec = FindPayload<WhiteBookSpecPackage>(kBookFile, Bytes);
+    auto Made = std::make_unique<ActorWhiteBook>();
+    m_Book.reset();
+
+    if (!m_BookModel || !Made->SetModel(m_BookModel))
+    {
+        return;
+    }
+
+    if (pSpec != nullptr && Bytes.ContainsArray(pSpec->m_Sets.Get(), pSpec->m_SetCount) &&
+        Bytes.ContainsArray(pSpec->m_IdleMotions.Get(), pSpec->m_IdleCount))
+    {
+        Made->SetSpec(pSpec);
+    }
+
+    Made->OnModelSet();
+    m_Book = std::move(Made);
+}
+
+void PlayableManager::RemovePlayer(void) noexcept
+{
+    m_Player.reset();
+    m_Book.reset();
+}
+
+void PlayableManager::Begin(void)
+{
+    if (m_Player && m_Book)
+    {
+        m_Book->Follow(*m_Player);
+    }
 }
 
 void PlayableManager::SetDashesByItself(bool Value) noexcept
@@ -305,6 +351,14 @@ void PlayableManager::Update(float Seconds)
         WeaponMan::GetInstance().PrepareExecute(Seconds);
         WeaponMan::GetInstance().Execute(Seconds);
     }
+
+    if (m_Player && m_Book)
+    {
+        m_Book->SetMayIdle(m_Player->IsRelaxed());
+        m_Book->SetShootingMode(m_Player->GetShootingMode());
+        m_Book->PrepareExecute(Seconds);
+        m_Book->Execute(Seconds);
+    }
 }
 
 void PlayableManager::UpdateModel(float Seconds)
@@ -318,6 +372,12 @@ void PlayableManager::UpdateModel(float Seconds)
         WeaponMan::GetInstance().Place(m_Player->GetWeaponPlace(), m_Player->IsShown() && m_Player->IsWeaponShown());
         WeaponMan::GetInstance().UpdateModel(Seconds);
     }
+
+    if (m_Player && m_Book)
+    {
+        m_Book->UpdateModel(Seconds);
+        m_Book->LastUpdate(Seconds);
+    }
 }
 
 void PlayableManager::Draw(void)
@@ -327,13 +387,19 @@ void PlayableManager::Draw(void)
         m_Player->Draw();
         WeaponMan::GetInstance().Draw();
     }
+
+    if (m_Book && m_Book->IsShown())
+    {
+        m_Book->Draw();
+    }
 }
 
 void PlayableManager::Finalize(void) noexcept
 {
-    m_Player.reset();
+    RemovePlayer();
     m_Actions.clear();
     m_Model.Reset();
+    m_BookModel.Reset();
     m_Files.Reset();
 }
 

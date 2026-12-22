@@ -273,6 +273,7 @@ void CGameTask::PlacePlayer(void)
     }
 
     Players.GetPlayer()->PlaceAt(Place, true);
+    Players.Begin();
 
     CSnowCamera& Camera = CSnowCamera::GetInstance();
     Camera.Follow(*Players.GetPlayer(), Players.GetPlayer()->GetPlayerNumber() == snow::PlayerSeed::kBoy);

@@ -1,8 +1,8 @@
 #include "game/ScriptCommands.h"
 
-#include "capgras/Log.h"
 #include "game/GameProgress.h"
 #include "game/PlayableManager.h"
+#include "game/ScriptActors.h"
 #include "game/WeaponMan.h"
 
 /** @brief What the scripts do with those who go with the player, and with what the player carries and looks at. */
@@ -162,25 +162,104 @@ static void ReleaseNeckPoint(ScriptCall&)
     }
 }
 
+// ---- the book ---------------------------------------------------------------------------------------------------------------------------
+
+using snow::ActorWhiteBook;
+
+static ActorWhiteBook* GetBook(void) noexcept { return snow::PlayableManager::GetInstance().GetBook(); }
+
+/** @brief 0x1406E93C0 (read): it is there or not, whatever the player has, and whether that is to be seen. */
+static void ForceBook(ScriptCall& Call)
+{
+    if (ActorWhiteBook* const pBook = GetBook())
+    {
+        pBook->ForcePresence(Call.GetInt(0) != 0, Call.GetInt(1) != 0);
+    }
+}
+
+/** @brief 0x1406F1C20 (read). */
+static void StopForcingBook(ScriptCall& Call)
+{
+    if (ActorWhiteBook* const pBook = GetBook())
+    {
+        pBook->ForcePresence(std::nullopt, Call.GetInt(0) != 0);
+    }
+}
+
+/** @brief 0x1407068D0 (read): 0 left, 1 right, 2 above, or else whichever is nearer. */
+static void SetSideOfBook(ScriptCall& Call)
+{
+    if (ActorWhiteBook* const pBook = GetBook())
+    {
+        const auto Where = static_cast<uint32_t>(Call.GetInt(0));
+        const bool IsSide = Where <= static_cast<uint32_t>(ActorWhiteBook::Side::Above);
+        pBook->SetSide(IsSide ? static_cast<ActorWhiteBook::Side>(Where) : ActorWhiteBook::Side::Nearer);
+    }
+}
+
+/** @brief 0x140706810 (read). */
+static void KeepSideOfBook(ScriptCall& Call)
+{
+    if (ActorWhiteBook* const pBook = GetBook())
+    {
+        pBook->SetKeepsSide(Call.GetInt(0) != 0);
+    }
+}
+
+/** @brief 0x1407068A0 (read). */
+static void ReturnBook(ScriptCall&)
+{
+    if (ActorWhiteBook* const pBook = GetBook())
+    {
+        pBook->ReturnToPlayer();
+    }
+}
+
+/** @brief 0x140706850 (read): the name of a set of places, or an empty one. */
+static void ChooseSetOfBook(ScriptCall& Call)
+{
+    if (ActorWhiteBook* const pBook = GetBook())
+    {
+        pBook->ChooseSet(Call.GetText(0));
+    }
+}
+
+/** @brief 0x140700350 (read): whether the player is at ease here. */
+static void SetRelaxed(ScriptCall& Call)
+{
+    if (ActorPlayable* const pPlayer = GetPlayer())
+    {
+        pPlayer->SetRelaxed(Call.GetInt(0) != 0);
+    }
+}
+
+/** @brief 0x1407019F0 (read): 1 to 3 for a map that is seen or played in another way, anything else for the usual one. */
+static void SetShootingMode(ScriptCall& Call)
+{
+    static constexpr int32_t kLastMode = 3;
+
+    const int32_t Mode = Call.GetInt(0);
+
+    if (ActorPlayable* const pPlayer = GetPlayer())
+    {
+        pPlayer->SetShootingMode(Mode > 0 && Mode <= kLastMode ? static_cast<uint8_t>(Mode) : 0);
+    }
+}
+
 // ---- the bones that swing ---------------------------------------------------------------------------------------------------------------
 
 /** @brief 0x140703D60 (read): whose they are, and whether they come to rest before they are seen, with those of the weapon. */
 static void ResetBones(ScriptCall& Call)
 {
-    static constexpr int32_t kPlayer = -1; // 0x140419730
+    const bool BeforeSeen = Call.GetInt(1) != 0;
+    auto* const pActor = dynamic_cast<CActorModelBase*>(ScriptActors::GetInstance().FindUnique(Call.GetInt(0)));
 
-    if (Call.GetInt(0) != kPlayer)
+    if (pActor == nullptr)
     {
-        capgras::NotBuilt(0x140703D60, "swinging bones that a script hangs up anew, of others than the player");
         return;
     }
 
-    const bool BeforeSeen = Call.GetInt(1) != 0;
-
-    if (ActorPlayable* const pPlayer = GetPlayer())
-    {
-        pPlayer->GetPhysics().RequestReset(BeforeSeen);
-    }
+    pActor->GetPhysics().RequestReset(BeforeSeen);
 
     if (BeforeSeen)
     {
@@ -208,6 +287,15 @@ static constexpr ScriptCommand kCompanionCommands[] = {
     { "_SetPlayerProhibitNeckControl", &ProhibitNeck },
 
     { "_SetUniqueActorResetPhysicalBone", &ResetBones },
+
+    { "_ForceActivateMagicBookModel", &ForceBook },
+    { "_ResetActivateMagicBookModel", &StopForcingBook },
+    { "_SetPlayerRelaxMode", &SetRelaxed },
+    { "_SetShootingMode", &SetShootingMode },
+    { "_SetWhiteBookChangeLocationDisable", &KeepSideOfBook },
+    { "_SetWhiteBookChaseControlParam", &ChooseSetOfBook },
+    { "_SetWhiteBookDefaultMode", &ReturnBook },
+    { "_SetWhiteBookLocation", &SetSideOfBook },
 };
 
 std::span<const ScriptCommand> GetCompanionCommands(void) noexcept { return kCompanionCommands; }
