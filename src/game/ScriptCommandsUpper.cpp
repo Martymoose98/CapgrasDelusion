@@ -1,6 +1,8 @@
 #include "game/ScriptCommands.h"
 
+#include <cstring>
 #include <optional>
+#include <string>
 
 #include "capgras/Log.h"
 #include "game/CGameTask.h"
@@ -158,13 +160,40 @@ static bool StartLoad(ScriptCall&)
     return false;
 }
 
-/** @brief 0x1407086E0 (read): asks for the player's name. The name of a new game stays as it is here. */
-static bool StartInputPlayerName(ScriptCall&)
+/** @brief Asks for the player's name, which goes into the save's block. 0x1407086E0 (read). */
+static bool StartInputPlayerName(ScriptCall& Call)
 {
-    capgras::NotBuilt(0x1407086E0, "the question for the player's name; it is the one of a new game");
-    CScriptMan::GetInstance().SetNextPart(NextPart::Game);
+    static constexpr int32_t kNameAwaited = 653;
+    static constexpr int32_t kEndAwaited = 654; // ours: retail's picture goes on by itself
 
-    return false;
+    GameMenus& Menus = GameMenus::GetInstance();
+
+    if (Call.m_State.m_Step == ScriptState::kStart)
+    {
+        Menus.OpenNameInput();
+        Call.m_State.m_Step = kNameAwaited;
+    }
+
+    if (Call.m_State.m_Step == kNameAwaited)
+    {
+        if (!Menus.IsNameInputDone())
+        {
+            return true;
+        }
+
+        const std::optional<std::string> Name = Menus.GetName();
+
+        if (Name)
+        {
+            strncpy_s(GameProgress::GetInstance().GetData().m_PlayerName, Name->c_str(), _TRUNCATE);
+        }
+
+        CScriptMan::GetInstance().SetNextPart(Name ? NextPart::Game : NextPart::Title);
+        Menus.CloseNameInput();
+        Call.m_State.m_Step = kEndAwaited;
+    }
+
+    return !Menus.IsNameInputClosed();
 }
 
 /** @brief 0x14003EA60 (read), which does nothing in this version: a lesson and a farewell of the trial versions of 2010. */

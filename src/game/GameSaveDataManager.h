@@ -17,7 +17,7 @@ struct SystemSaveData
 
     uint32_t m_Version;          // +0x00
     uint32_t m_Endings;          // +0x04, EndingFlag
-    uint8_t m_Unread08[0x20];
+    char m_ForbiddenName[0x20];  // +0x08: a new game may not take it; the one that was given up for ending D (inferred)
     uint32_t m_Difficulty;       // +0x28
     uint8_t m_Unread2C[4];
     uint32_t m_Clothes[3];       // +0x30: of the player before and after the years between, and of Kaine
