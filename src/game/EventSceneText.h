@@ -63,6 +63,25 @@ struct EventAreaChange
     uint32_t m_WindNumber = 0; // +0x4C
 };
 
+/**
+ * @brief The same change in the lists beside the text: EventAreaParam. Its places in the file are from 290 of them, compared with the XML
+ * beside each list (measured).
+ */
+struct EventAreaParam
+{
+    static constexpr uint32_t kType = 215;
+
+    uint32_t m_Type;
+    int32_t m_Number; // as in the text: below 0 it is one of the map
+    int32_t m_StartFrame;
+    int32_t m_ChangeFrames;
+};
+
+static_assert(sizeof(EventAreaParam) == 16);
+
+/** @brief Numbers from 0 on are the scene's own areas, those below 0 the map's. The case 24 of 0x140378370 (read). */
+uint32_t GetEventAreaNumber(int32_t Number) noexcept;
+
 /** @brief FADE_IN and FADE_OUT. */
 struct EventFade
 {
@@ -72,12 +91,92 @@ struct EventFade
     float m_End = 0.0f;
 };
 
+/** @brief An actor of a cut: a line that begins with the name of its model. 368 bytes in retail. */
+struct EventModel
+{
+    std::string m_Name;     // of the model, in small letters
+    int32_t m_Number = 0;   // of those with that name in this cut, in the order of their lines
+    std::string m_Motion;   // which it plays from the beginning of the cut on, if there is one of that name
+    std::string m_PathFile; // an animation that moves it; empty: none
+    float m_PathStart = 0.0f;
+    int32_t m_Group = -1;   // for one of a group of the map's actors
+    bool m_bSwings = true;  // +0x94, its hair and cloth: CHARA_BONE_EXEC
+    EventPlace m_Place;     // +0x10
+};
+
+/** @brief What the lines about an actor have in common: whom they mean. */
+struct EventActorLine
+{
+    std::string m_Model;
+    int32_t m_Number = 0;
+
+    bool IsFor(const std::string& Model, int32_t Number) const noexcept { return m_Number == Number && m_Model == Model; }
+};
+
+/** @brief MOTION and ADD_MOTION. 96 bytes in retail. */
+struct EventMotion : EventActorLine
+{
+    /** @brief Where the actor stands from then on. +0x5C. */
+    enum class Root : int32_t
+    {
+        Stays = 0,
+        AtFirstSample = 1,  // of the motion
+        WhereItWas = 2,     // before the scene
+        Moves = 3,          // with the motion
+        MovesFromFirst = 4, // both 1 and 3
+    };
+
+    std::string m_Motion;
+    bool m_bIsAdded = false;     // on top of the other one: +0x52 is its channel
+    float m_BlendSeconds = 0.0f; // +0x4C
+    bool m_bLoops = false;       // +0x5D
+    float m_Start = 0.0f;        // +0x48, seconds
+    float m_Speed = 1.0f;        // +0x54
+    float m_Frame = 0.0f;        // +0x58, of the motion, with which it begins
+    Root m_Root = Root::Stays;
+};
+
+/** @brief DRAW and DRAW_PARTS: an actor, or a part of it, is seen from a frame on, or not any more. */
+struct EventShow : EventActorLine
+{
+    static constexpr int32_t kWhole = -1;
+
+    int32_t m_Parts = kWhole; // or the number of a group of parts
+    bool m_bIsOn = false;
+    float m_Frame = 0.0f;
+};
+
+/** @brief EFFECT and G_EFFECT. 240 bytes in retail. */
+struct EventEffect
+{
+    std::string m_Name;         // for one that has no number; only in the lists beside the text
+    int32_t m_Number = 0;       // +0x94
+    std::string m_PathFile;     // an animation that moves it; empty: none
+    float m_PathOffset = 0.0f;  // seconds; the animation is so much further on
+    float m_Start = 0.0f;       // +0x98
+    float m_End = 0.0f;         // +0x9C
+    EventPlace m_Place;
+};
+
+/** @brief SCREEN: a written card lies over the picture. */
+struct EventCard
+{
+    std::string m_Name;
+    float m_Start = 0.0f; // +0x40
+    float m_End = 0.0f;   // +0x44
+};
+
 /** @brief What happens in a cut, or in the whole scene. 0x2D10 bytes in retail; the parts that are built. */
 struct EventBlock
 {
     EventCamera m_Camera;
     std::vector<EventAreaChange> m_Areas; // at most 64, +0x2280
     std::vector<EventFade> m_Fades;
+    std::vector<EventEffect> m_Effects; // at most 128, +0x600
+    std::vector<EventCard> m_Cards;     // +0x2500
+    std::vector<EventModel> m_Models;   // at most 160, +0x100
+    std::vector<EventMotion> m_Motions; // at most 128, +0x1E00
+    std::vector<EventShow> m_Shows;     // at most 128, +0xE00
     float m_NearClip = 0.0f;    // +0x80
     float m_EffectSpeed = 1.0f; // +0x90
     bool m_bIsLast = false;     // +0x84: END_CUT

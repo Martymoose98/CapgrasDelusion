@@ -10,6 +10,7 @@
 #include "game/CCaptionText.h"
 #include "game/CItemDatabase.h"
 #include "game/CTalkWindow.h"
+#include "game/EventCards.h"
 #include "game/InputManager.h"
 #include "game/MapInfoWindow.h"
 #include "game/PeopleTalks.h"
@@ -181,6 +182,7 @@ void GameWindows::Update(float DeltaSeconds, const char* pPhase)
     }
 
     BattleGauges::GetInstance().Update(DeltaSeconds);
+    EventCards::GetInstance().Update(DeltaSeconds);
 
     // Its voice goes on, but its time stands still (0x1404AAB90, read).
     if (!HasInfo && !CTalkWindow::GetInstance().IsOpen())
@@ -208,7 +210,7 @@ void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTa
 {
     // From the lowest up; the order is inferred.
     const auto Gauges = BattleGauges::GetInstance().GetRoots();
-    const tp::tanda::CompositionNode* const Roots[] = { Gauges[0], Gauges[1], Gauges[2],
+    const tp::tanda::CompositionNode* const Roots[] = { EventCards::GetInstance().GetRoot(), Gauges[0], Gauges[1], Gauges[2],
                                                         ScriptCaptions::GetInstance().GetBoard().GetRoot(),
                                                         ScriptCaptions::GetInstance().GetRoot(), RadioWindow::GetInstance().GetRoot(),
                                                         CTalkWindow::GetInstance().GetRoot(), MapInfoWindow::GetInstance().GetRoot() };

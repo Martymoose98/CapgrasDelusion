@@ -731,8 +731,16 @@ add_library(game STATIC
     src/game/EnemyParam.h
     src/game/EnvironmentAreas.cpp
     src/game/EnvironmentAreas.h
+    src/game/EventActors.cpp
+    src/game/EventActors.h
     src/game/EventCaptionBoardWidget.cpp
     src/game/EventCaptionBoardWidget.h
+    src/game/EventCards.cpp
+    src/game/EventCards.h
+    src/game/EventEffects.cpp
+    src/game/EventEffects.h
+    src/game/EventLights.cpp
+    src/game/EventLights.h
     src/game/EventSceneText.cpp
     src/game/EventSceneText.h
     src/game/FightCommands.cpp

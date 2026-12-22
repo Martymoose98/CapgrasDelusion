@@ -79,6 +79,9 @@ public:
     /** @brief 0x140846870 (read). */
     bool Loops(void) const noexcept { return m_pHeader != nullptr && (m_pHeader->m_Flags & CmfHeader::Loops) != 0; }
 
+    /** @brief Where the motion begins, as its header says it. 0x140403660 (read). */
+    K_MATH::CMatrix GetStartMatrix(void) const noexcept;
+
     /** @brief Whether any bone has sizes. 0x1408403E0 (read), which looks again at every step. */
     bool HasScales(void) const noexcept { return m_bHasScales; }
 

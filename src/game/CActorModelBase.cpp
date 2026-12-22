@@ -1,8 +1,10 @@
 #include "game/CActorModelBase.h"
 
+#include <utility>
 #include <vector>
 
 #include "capgras/Log.h"
+#include "game/BgManager.h"
 #include "libtp/gx/GxRenderSystem.h"
 #include "libtp/gx/ResMesh.h"
 #include "libtp/math/VectorMath.h"
@@ -40,6 +42,7 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
 
     RemoveCollision();
     m_Mesh.reset();
+    m_ShownParts.clear();
     m_Physics.Clear();
     m_Pack = {};
 
@@ -82,6 +85,32 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
     PrepareExecute(0.0f);
 
     return true;
+}
+
+void CActorModelBase::ShowParts(uint32_t Group, bool Shows)
+{
+    const auto [Switched, IsNew] = m_ShownParts.insert({ Group, Shows });
+
+    if (!IsNew && std::exchange(Switched->second, Shows) == Shows)
+    {
+        return;
+    }
+
+    if (m_Mesh)
+    {
+        m_Mesh->SetPartVisibility(
+            [this](const char* PartName)
+            {
+                PartVisibility Part;
+
+                for (const auto& [Other, IsShown] : m_ShownParts)
+                {
+                    ApplyPartGroup(PartName, Other, IsShown, Part);
+                }
+
+                return Part;
+            });
+    }
 }
 
 bool CActorModelBase::Play(int32_t Channel, const tp::mot::MotionOrder& Order) { return m_Motion.Play(Channel, Order); }

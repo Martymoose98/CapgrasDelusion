@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <iterator>
 #include <utility>
 
 #include "capgras/ByteRange.h"
@@ -9,8 +11,10 @@
 #include "game/AssetManager.h"
 #include "game/CCamera.h"
 #include "game/CCaptionText.h"
+#include "game/CLightMan.h"
 #include "game/CPathCamera.h"
 #include "game/CSnowCamera.h"
+#include "game/EventCards.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptSounds.h"
@@ -18,6 +22,8 @@
 #include "game/SnowEffectMan.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/WindAreaSettingMan.h"
+#include "libtp/fnd/Hash.h"
+#include "libtp/fwk/ResActionCommand.h"
 #include "libtp/res/ResFile.h"
 
 using tp::effect_lib::CEmtCameraPlayer;
@@ -72,6 +78,12 @@ void CEventMan::LoadParts(void)
     }
 
     m_Text = ReadEventSceneText(pText->GetHeader());
+    ReadLists();
+
+    const std::string Folder = MakeLower("snow/event/" + m_Name + "/");
+    m_Actors.Load(Folder, m_Text);
+    m_Effects.Load(Folder);
+    EventCards::GetInstance().Load(m_Name);
 
     for (const EventBlock& Cut : m_Text.m_Cuts)
     {
@@ -120,6 +132,9 @@ void CEventMan::SetScene(EventSceneText Text, std::map<std::string, CEmtCameraPl
     m_Text = std::move(Text);
     m_Cameras = std::move(Cameras);
     m_LoadStep = !m_Text.m_Cuts.empty() ? LoadStep::Done : LoadStep::Failed;
+    m_Actors.Create(m_Text);
+    m_Effects.Open();
+    EventCards::GetInstance().Create();
     capgras::Log("%s: %zu cuts, %.2f s", m_Name.c_str(), m_Text.m_Cuts.size(), m_Text.m_Length);
 }
 
@@ -168,7 +183,86 @@ void CEventMan::BeginBlock(const EventBlock& Block)
         CameraManager::GetInstance().SetClipPlanes(Block.m_NearClip, kFar);
     }
 
+    m_Actors.BeginBlock(Block, &Block == &m_Text.m_Scene ? 0 : m_Cut + 1);
     Run(Block, 0.0f, -1.0f, true);
+}
+
+/** @brief One command of the lists beside the text; what they do is the same as that of the lines. A part of 0x140389F40 (read). */
+void CEventMan::ReadCommand(const tp::fwk::ActionCommand& Command, int32_t Cut)
+{
+    switch (Command.m_Type)
+    {
+    case EventCutLight::kType:
+        m_Lights.Add(Command.As<EventCutLight>(), Cut);
+        break;
+
+    case EventCutEffect::kType:
+        m_Effects.Add(Command.As<EventCutEffect>(), Cut);
+        break;
+
+    case EventCutMaterial::kType:
+        m_Actors.Add(Command.As<EventCutMaterial>(), Cut);
+        break;
+
+    case EventAreaParam::kType:
+    {
+        const auto& Source = Command.As<EventAreaParam>();
+        const uint32_t Number = GetEventAreaNumber(Source.m_Number);
+        EventBlock& Block = Cut == 0 ? m_Text.m_Scene : m_Text.m_Cuts[static_cast<size_t>(Cut) - 1];
+        Block.m_Areas.push_back({ static_cast<float>(Source.m_StartFrame) * kSecondsPerFrame,
+                                  static_cast<float>(Source.m_ChangeFrames) * kSecondsPerFrame, Number, Number });
+        break;
+    }
+
+    default:
+        if (m_UnbuiltCommands.insert(Command.m_Type).second)
+        {
+            capgras::Log("%s: commands with the number %u are not built", m_Name.c_str(), Command.m_Type);
+        }
+
+        break;
+    }
+}
+
+/** @brief The lists are called "cut_01" and so on, and "cut_00" for the whole scene. */
+void CEventMan::ReadLists(void)
+{
+    m_Effects.Add(m_Text.m_Scene, 0);
+
+    for (size_t Cut = 0; Cut < m_Text.m_Cuts.size(); ++Cut)
+    {
+        m_Effects.Add(m_Text.m_Cuts[Cut], static_cast<int32_t>(Cut) + 1);
+    }
+
+    for (const std::unique_ptr<tp::res::Resource>& File : m_TextPack->GetResources())
+    {
+        const auto* const pLists = dynamic_cast<const tp::fwk::ResActionCommand*>(File.get());
+
+        for (int32_t Cut = 0; pLists != nullptr && Cut <= static_cast<int32_t>(m_Text.m_Cuts.size()); ++Cut)
+        {
+            char Name[16];
+            snprintf(Name, std::size(Name), "cut_%02d", Cut);
+
+            const tp::fwk::ActionCommandList* const pList = pLists->Find(tp::fnd::HashText(Name));
+
+            for (uint32_t Index = 0; pList != nullptr && Index < pList->m_Count; ++Index)
+            {
+                ReadCommand(*pList->m_Commands.Get()[Index].Get(), Cut);
+            }
+        }
+    }
+}
+
+/** @brief 0x14039D030 (read), as far as it is built. */
+void CEventMan::EndBlock(const EventBlock& Block)
+{
+    m_Actors.EndBlock(Block);
+    m_Effects.EndCut(&Block == &m_Text.m_Scene ? 0 : m_Cut + 1);
+
+    for (const EventCard& Card : Block.m_Cards)
+    {
+        EventCards::GetInstance().Hide(Card.m_Name);
+    }
 }
 
 bool CEventMan::Start(const StartValues& Values)
@@ -207,6 +301,7 @@ bool CEventMan::Start(const StartValues& Values)
     BeginBlock(m_Text.m_Scene);
     BeginBlock(m_Text.m_Cuts[0]);
     ScriptCaptions::GetInstance().GetBoard().Open(false);
+    ScriptCaptions::GetInstance().StartScene(m_Name);
     SkipMan::GetInstance().Reset();
     capgras::Log("%s begins", m_Name.c_str());
 
@@ -221,6 +316,7 @@ void CEventMan::JumpTo(int32_t Cut)
     }
 
     const EventBlock& Next = m_Text.m_Cuts[Cut];
+    EndBlock(m_Text.m_Cuts[m_Cut]);
     m_Cut = Cut;
     m_TimeInCut = m_WholeTimeInCut = 0.0;
     m_SceneTime = Next.m_Beginning;
@@ -308,6 +404,7 @@ bool CEventMan::UpdateSkip(void)
 
 void CEventMan::NextCut(double TimeInCut)
 {
+    EndBlock(m_Text.m_Cuts[m_Cut]);
     ++m_Cut;
     m_TimeInCut = m_WholeTimeInCut = TimeInCut;
 
@@ -381,25 +478,36 @@ float CEventMan::Execute(float DeltaSeconds)
     Run(*pCut, std::min(static_cast<float>(m_TimeInCut), Last), std::min(static_cast<float>(Before), Last), false);
     CPathCamera::GetInstance().MoveTo(static_cast<float>(pCut->m_Camera.m_Start + m_TimeInCut));
 
+    ScriptCaptions::GetInstance().UpdateScene(Passed);
+    m_Lights.Shine(m_Cut + 1, static_cast<float>(m_SceneTime), static_cast<float>(m_TimeInCut));
+    m_Effects.Update(m_Cut + 1, static_cast<float>(m_SceneTime), static_cast<float>(m_TimeInCut));
+
     return Passed;
-}
-
-/** @brief Whether something begins now: at the start of a block what stands at its beginning, later what lies between the two times. */
-static bool IsDue(float Start, float Now, float Before, bool IsFirst) noexcept
-{
-    static constexpr float kBeginning = 1.1920929e-07f; // 0x140AC7310
-
-    return (IsFirst && Start <= kBeginning) || (Start > Before && Start <= Now);
 }
 
 void CEventMan::Run(const EventBlock& Block, float Now, float Before, bool IsFirst)
 {
     for (const EventAreaChange& Change : Block.m_Areas)
     {
-        if (IsDue(Change.m_Start, Now, Before, IsFirst))
+        if (IsEventDue(Change.m_Start, Now, Before, IsFirst))
         {
             StageEnvironmentManager::GetInstance().ChangeTo(Change.m_Number, Change.m_Seconds);
             snow::WindAreaSettingMan::GetInstance().ChangeTo(Change.m_WindNumber, Change.m_Seconds);
+        }
+    }
+
+    m_Actors.Run(Block, Now, Before, IsFirst);
+
+    for (const EventCard& Card : Block.m_Cards)
+    {
+        if (IsEventDue(Card.m_Start, Now, Before, IsFirst))
+        {
+            EventCards::GetInstance().Show(Card.m_Name);
+        }
+
+        if (IsEventDue(Card.m_End, Now, Before, IsFirst))
+        {
+            EventCards::GetInstance().Hide(Card.m_Name);
         }
     }
 
@@ -411,7 +519,7 @@ void CEventMan::Run(const EventBlock& Block, float Now, float Before, bool IsFir
 
     for (const EventFade& Fade : Block.m_Fades)
     {
-        if (IsDue(Fade.m_Start, Now, Before, IsFirst))
+        if (IsEventDue(Fade.m_Start, Now, Before, IsFirst))
         {
             ScreenFade& Picture = ScreenFade::GetSceneInstance();
             const auto Colour = static_cast<ScreenFade::Colour>(Fade.m_Colour);
@@ -431,6 +539,8 @@ void CEventMan::Finish(bool IsSkipped)
     }
 
     m_bIsRunning = false;
+    EndBlock(m_Text.m_Scene);
+    EndBlock(m_Text.m_Cuts[m_Cut]);
     CPathCamera::GetInstance().Stop();
 
     if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
@@ -440,6 +550,8 @@ void CEventMan::Finish(bool IsSkipped)
 
     // Retail can be told to leave the board once (+0x271960, read); by whom was not seen.
     ScriptCaptions& Captions = ScriptCaptions::GetInstance();
+    CLightMan::GetInstance().SetSceneLights({}, {});
+    Captions.CloseAll();
     Captions.GetBoard().Close(false);
     Captions.GetBoard().HideSkipNote();
     Captions.ClosePicture();
@@ -500,6 +612,10 @@ void CEventMan::ReleaseNow(void)
     m_bIsRunning = false;
     m_FramesToRelease = 0;
     m_LoadStep = LoadStep::Nothing;
+    m_Actors.Remove();
+    EventCards::GetInstance().Release();
+    m_Lights.Clear();
+    m_Effects.Clear();
     m_Text = {};
     m_Cameras.clear();
     m_CameraPacks.clear();

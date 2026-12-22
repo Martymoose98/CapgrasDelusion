@@ -265,4 +265,17 @@ K_MATH::CMatrix Cmf::GetRoot(float Frame, Engine Reader) const noexcept
     return K_MATH::MakeTransform(Position, Rotation, 1.0f);
 }
 
+K_MATH::CMatrix Cmf::GetStartMatrix(void) const noexcept
+{
+    if (m_pHeader == nullptr)
+    {
+        return {};
+    }
+
+    const float* const Turn = m_pHeader->m_StartRotation;
+    const float* const Place = m_pHeader->m_StartPosition;
+
+    return K_MATH::MakeTransform({ Place[0], Place[1], Place[2] }, K_MATH::CQuaternion{ Turn[0], Turn[1], Turn[2], Turn[3] }, 1.0f);
+}
+
 } // namespace tp::mot

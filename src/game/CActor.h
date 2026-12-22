@@ -241,6 +241,13 @@ public:
     void SetShown(bool Value) noexcept { m_bIsShown = Value; }
     bool IsShown(void) const noexcept { return m_bIsShown; }
 
+    /**
+     * @brief A scene moves it: its motions go on with the scene, it goes nowhere by itself and decides nothing. In retail an actor of a
+     * scene stands still for every pause (0x1400E3880 with 1023, read), and a scene is one.
+     */
+    void SetMovedByScene(bool Value) noexcept { m_bIsMovedByScene = Value; }
+    bool IsMovedByScene(void) const noexcept { return m_bIsMovedByScene; }
+
     /** @brief How fast its time goes. +0x13DC. */
     void SetSpeed(float Value) noexcept { m_Speed = Value; }
     float GetSpeed(void) const noexcept { return m_Speed; }
@@ -380,6 +387,7 @@ private:
     uint32_t m_Number = 0;          // +0x1E0
     int32_t m_DeadFrames = 0;       // +0x1E8
     float m_Speed = 1.0f;           // +0x13DC
+    bool m_bIsMovedByScene = false;
     bool m_bIsActive = true;        // +0x13E4
     bool m_bIsShown = true;         // +0x13E5
     bool m_bHasOwnTime = false;     // +0x140B

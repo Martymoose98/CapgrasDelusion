@@ -91,7 +91,7 @@ void ActorMan::PrepareExecute(float Seconds)
 {
     for (const std::unique_ptr<CActor>& Actor : m_Actors)
     {
-        if (TakesPart(*Actor))
+        if (TakesPart(*Actor) && !Actor->IsMovedByScene())
         {
             Actor->PrepareExecute(Seconds * Actor->GetSpeed());
         }
@@ -108,7 +108,9 @@ void ActorMan::Execute(float Seconds)
     {
         CActor* const pActor = CActor::Find(Which);
 
-        if (pActor != nullptr && TakesPart(*pActor) && !pActor->Execute(Seconds * pActor->GetSpeed()))
+        const bool Decides = pActor != nullptr && TakesPart(*pActor) && !pActor->IsMovedByScene();
+
+        if (Decides && !pActor->Execute(Seconds * pActor->GetSpeed()))
         {
             Remove(*pActor);
         }
@@ -127,8 +129,13 @@ void ActorMan::Update(float Seconds)
 
         const float Own = Seconds * Actor->GetSpeed();
         Actor->UpdateModel(Own);
-        Actor->CollideWithLevel(Seconds, m_Frame);
-        Actor->ApplyWay();
+
+        if (!Actor->IsMovedByScene())
+        {
+            Actor->CollideWithLevel(Seconds, m_Frame);
+            Actor->ApplyWay();
+        }
+
         Actor->LastUpdate(Own);
     }
 
