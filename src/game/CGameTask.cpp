@@ -16,6 +16,7 @@
 #include "game/CLightMan.h"
 #include "game/CSaveDataMan.h"
 #include "game/CPlayerParam.h"
+#include "game/CurveManager.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
 #include "game/CameraShaker.h"
@@ -130,6 +131,7 @@ void CGameTask::Update(float DeltaSeconds)
             snow::GroundMaterials::GetInstance().LoadFiles();
             snow::FootStepPrinter::GetInstance().LoadFiles();
             snow::ModelRimFlashFile::GetInstance().LoadFiles();
+            snow::CurveManager::GetInstance().LoadFiles();
             snow::CrisisPicture::GetInstance().LoadFiles();
             AppDecalManager::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();

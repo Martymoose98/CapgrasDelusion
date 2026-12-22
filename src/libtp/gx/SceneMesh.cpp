@@ -146,7 +146,8 @@ void SceneMesh::ResetMaterialValues(void)
     }
 }
 
-void SceneMesh::SetMaterialValue(const char* Name, std::span<const float> Values, const char* MaterialName) noexcept
+template <typename Change>
+void SceneMesh::ChangeConstant(const char* Name, const char* MaterialName, const Change& Apply)
 {
     const uint32_t Hash = fnd::HashTextPtr(Name).GetHash();
 
@@ -168,17 +169,37 @@ void SceneMesh::SetMaterialValue(const char* Name, std::span<const float> Values
                 OwnConstants& Own = Material.m_OwnConstants[Index];
                 const tpGxMaterialV2::Parameter* const Found = Material.m_pMaterial->GetConstantBuffers()[Index].Find(Hash);
 
-                if (Found == nullptr || !Own.m_Buffer || Found->m_Offset >= Own.m_Values.size())
+                if (Found != nullptr && Own.m_Buffer && Found->m_Offset < Own.m_Values.size())
                 {
-                    continue;
+                    const size_t Size = std::min(Found->m_Count * sizeof(float), Own.m_Values.size() - Found->m_Offset);
+                    Apply(*Material.m_pMaterial, Index, *Found, std::span(Own.m_Values).subspan(Found->m_Offset, Size));
                 }
-
-                const size_t Size = std::min<size_t>(Values.size(), Found->m_Count) * sizeof(float);
-                memcpy(Own.m_Values.data() + Found->m_Offset, Values.data(), std::min(Size, Own.m_Values.size() - Found->m_Offset));
-                m_bHasOwnValues = true;
             }
         }
     }
+}
+
+void SceneMesh::SetMaterialValue(const char* Name, std::span<const float> Values, const char* MaterialName) noexcept
+{
+    ChangeConstant(Name, MaterialName,
+                   [this, Values](const IAssetMaterialV2&, size_t, const tpGxMaterialV2::Parameter&, std::span<uint8_t> Target)
+                   {
+                       memcpy(Target.data(), Values.data(), std::min(Values.size_bytes(), Target.size()));
+                       m_bHasOwnValues = true;
+                   });
+}
+
+void SceneMesh::ResetMaterialValue(const char* Name, const char* MaterialName)
+{
+    std::vector<uint8_t> Whole;
+
+    ChangeConstant(Name, MaterialName,
+                   [&Whole](const IAssetMaterialV2& Material, size_t Index, const tpGxMaterialV2::Parameter& Known, std::span<uint8_t> Target)
+                   {
+                       Whole.resize(Material.GetConstantBuffers()[Index].m_Size);
+                       Material.FillConstants(Index, Whole.data());
+                       memcpy(Target.data(), Whole.data() + Known.m_Offset, Target.size());
+                   });
 }
 
 void SceneMesh::SetPartVisibility(const std::function<PartVisibility(const char* PartName)>& Choose)

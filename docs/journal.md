@@ -3,6 +3,17 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-22 - Enemies that dissolve, blurs, and lights that move
+
+![An enemy of black and yellow letters bends over the player, and falls apart after the fight](journal/2026_12_22_dissolving.jpg)
+
+- What the check of the materials had found is built: enemies take shape out of nothing and dissolve, whoever stands in the camera's way fades,
+  weapons glow while a heavy blow is charged.
+- Scenes and actions get their blurs; in scenes, lights and materials change while a cut runs. 104 of the 136 lack nothing that we know of,
+  after 48 this morning. All but one were started once, with three jumps in each, and Direct3D's debug layer had nothing to say. They still
+  have to be laid beside the original.
+- Fades and blurs go by the time that has passed, not by pictures, so they last as long at 240 pictures a second as at 60.
+
 ## 2026-12-22 - Eyes that look at you
 
 ![The player's face twice: on the left with one white eye, on the right with both irises in their place](journal/2026_12_22_eyes.jpg)

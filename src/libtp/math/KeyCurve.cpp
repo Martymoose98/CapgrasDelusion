@@ -4,7 +4,6 @@
 #include <cmath>
 #include <limits>
 
-#include "capgras/Log.h"
 #include "libtp/math/KMath.h"
 
 namespace tp::K_MATH
@@ -44,20 +43,52 @@ static float Interpolate(const CurveKey& From, const CurveKey& To, float Time) n
 
 float KeyCurve::Evaluate(float Time) const noexcept
 {
-    const CurveKey* First = m_Keys.Get();
+    const CurveKey* pFirst = m_Keys.Get();
 
-    if (m_KeyCount <= 0 || First == nullptr)
+    if (m_KeyCount <= 0 || pFirst == nullptr)
     {
         return 0.0f;
     }
 
+    const CurveKey& First = *pFirst;
+    const CurveKey& Last = pFirst[m_KeyCount - 1];
+    const float Length = Last.m_Time - First.m_Time;
+    const bool IsBefore = Time < First.m_Time;
+    const Outside Kind = IsBefore ? m_Before : m_After;
+
+    if ((!IsBefore && Time <= Last.m_Time) || Kind == Outside::Holds || Length <= 0.0f)
+    {
+        return EvaluateInside(Time);
+    }
+
+    const float Passed = IsBefore ? First.m_Time - Time : Time - Last.m_Time;
+
+    if (Kind == Outside::GoesOn)
+    {
+        return IsBefore ? First.m_Value - GetSlope(First.m_In) * Passed : Last.m_Value + GetSlope(Last.m_Out) * Passed;
+    }
+
+    // Whole lengths of the curve, and what is left of the last one.
+    const float Times = std::trunc(Passed / Length);
+    const float Rest = Passed - Times * Length;
+    const bool RunsForward = Kind == Outside::Swings && static_cast<int32_t>(Times) % 2 == 0 ? IsBefore : !IsBefore;
+    const float Value = EvaluateInside(RunsForward ? First.m_Time + Rest : Last.m_Time - Rest);
+
+    if (Kind != Outside::RepeatsOnTop)
+    {
+        return Value;
+    }
+
+    const float Rise = (Last.m_Value - First.m_Value) * (Times + 1.0f);
+
+    return IsBefore ? Value - Rise : Value + Rise;
+}
+
+float KeyCurve::EvaluateInside(float Time) const noexcept
+{
+    const CurveKey* First = m_Keys.Get();
     const CurveKey* End = First + m_KeyCount;
     const CurveKey& Last = End[-1];
-
-    if ((Time < First->m_Time && m_KindBefore != 0) || (Time > Last.m_Time && m_KindAfter != 0))
-    {
-        capgras::NotBuilt(0x1407CD690, "a curve that goes on beyond its ends");
-    }
 
     if (Time <= First->m_Time)
     {

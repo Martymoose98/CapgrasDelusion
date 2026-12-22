@@ -87,6 +87,9 @@ public:
     /** @brief The materials have the numbers of their files again. */
     void ResetMaterialValues(void);
 
+    /** @brief The same for one constant, of all materials that have it or of the one with this name. */
+    void ResetMaterialValue(const char* Name, const char* MaterialName = nullptr);
+
     /** @brief Which of its parts are seen, by the names of their nodes. In 0x1406DC950 (read). */
     void SetPartVisibility(const std::function<PartVisibility(const char* PartName)>& Choose);
 
@@ -155,6 +158,10 @@ private:
 
     /** @brief Brings the numbers to the buffers with which the mesh is drawn next. */
     void WriteOwnConstants(void) noexcept;
+
+    /** @brief Hands the bytes of a constant to Apply, once for each material that has it. */
+    template <typename Change>
+    void ChangeConstant(const char* Name, const char* MaterialName, const Change& Apply);
 
     /** @brief A material in one pass, for the vertices of some of the shapes. */
     struct PassMaterial

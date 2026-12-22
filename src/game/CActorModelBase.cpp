@@ -345,7 +345,46 @@ void CActorModelBase::ApplyFading(void) noexcept
     {
         const float Alpha = m_Opacity < 1.0f ? m_Opacity : m_ColorAlpha;
         m_Mesh->SetMaterialValue("gAppAlpha", { &Alpha, 1 });
+        ApplyDissolveBall();
     }
+}
+
+/** @brief 0x140049760 (read). */
+void CActorModelBase::ApplyDissolveBall(void) noexcept
+{
+    if (!m_DissolveBall)
+    {
+        return;
+    }
+
+    const DissolveLook& Look = m_DissolveBall->m_Look;
+
+    const auto SetNumber = [this](const char* Name, float Value)
+    {
+        if (Value >= 0.0f)
+        {
+            m_Mesh->SetMaterialValue(Name, { &Value, 1 });
+        }
+    };
+
+    const auto SetColor = [this](const char* Name, const float (&Color)[4])
+    {
+        if (Color[0] > 0.0f || Color[1] > 0.0f || Color[2] > 0.0f)
+        {
+            m_Mesh->SetMaterialValue(Name, Color);
+        }
+    };
+
+    m_Mesh->SetMaterialValue("gAppDissolveSphereCenter", m_DissolveBall->m_Center);
+    m_Mesh->SetMaterialValue("gAppDissolveSphereRadius", { &m_DissolveBall->m_Radius, 1 });
+    SetNumber("gDissolveAlphaThreshold0", Look.m_Thresholds[0]);
+    SetNumber("gDissolveAlphaThreshold1", Look.m_Thresholds[1]);
+    SetNumber("gDissolveTransitionAlphaRate", Look.m_TransitionRate);
+    SetColor("gDissolveTransitionEmissive0", Look.m_FirstColor);
+    SetNumber("gDissolveTransitionEmissiveIntensity0", Look.m_FirstIntensity);
+    SetColor("gDissolveTransitionEmissive1", Look.m_SecondColor);
+    SetNumber("gDissolveTransitionEmissiveIntensity1", Look.m_SecondIntensity);
+    SetNumber("gDissolveSphereFadeOffsetDistance", Look.m_FadeDistance);
 }
 
 bool CActorModelBase::PlayRimFlash(const char* Name, int32_t Id)

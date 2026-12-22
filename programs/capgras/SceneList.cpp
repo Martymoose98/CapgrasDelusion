@@ -87,8 +87,9 @@ static const char* GetMeaning(uint32_t Command) noexcept
 {
     // The names in the XML beside the lists; see docs/formats/event_scenes.md.
     static constexpr std::pair<uint32_t, const char*> kMeanings[] = {
-        { 228, "shaders of their own" }, { 229, nullptr }, // the shaking of the controller, of which nothing is seen
-        { 232, "messages to the map" },  { 238, "the light of effects" },
+        { 229, nullptr }, // the shaking of the controller, of which nothing is seen
+        { 232, "messages to the map" },
+        { 238, "the light of effects" },
         { 240, "blood" },
     };
 
@@ -100,31 +101,9 @@ static const char* GetMeaning(uint32_t Command) noexcept
 /** @brief The same for commands that are built but for some kinds of them. */
 static const char* FindSpecialKind(const ActionCommand& Command) noexcept
 {
-    if (Command.m_Type == EventCutLight::kType)
-    {
-        const auto& Light = Command.As<EventCutLight>();
-        const bool IsFixed = Light.m_Kind == EventCutLight::Kind::PointFixed || Light.m_Kind == EventCutLight::Kind::SpotFixed;
-
-        return !IsFixed || Light.m_bHasIntensityCurve != 0 || Light.m_bHasPlaceCurve != 0 ? "lights that move or change" : nullptr;
-    }
-
     if (Command.m_Type == EventCutModel::kType)
     {
-        const auto& Model = Command.As<EventCutModel>();
-
-        return Model.m_CurveCount > 0 || Model.m_DissolveCount > 0 ? "actors that dissolve" : nullptr;
-    }
-
-    if (Command.m_Type == EventCutMapLights::kType)
-    {
-        return Command.As<EventCutMapLights>().m_Group == EventCutMapLights::kDefaultGroup ? "the map's lights" : nullptr;
-    }
-
-    if (Command.m_Type == EventCutMaterial::kType)
-    {
-        const auto& Material = Command.As<EventCutMaterial>();
-
-        return Material.m_StartFrame > 0.0f || Material.m_bHasCurve != 0 ? "materials that change" : nullptr;
+        return Command.As<EventCutModel>().m_CurveCount > 0 ? "values on a curve" : nullptr;
     }
 
     return nullptr;

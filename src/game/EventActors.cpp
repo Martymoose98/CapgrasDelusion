@@ -13,6 +13,7 @@
 #include "game/AssetManager.h"
 #include "game/CScriptMan.h"
 #include "game/CompanionMan.h"
+#include "game/CurveManager.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
 #include "game/TaskSound.h"
@@ -24,6 +25,8 @@ using tp::K_MATH::CVector;
 using tp::fnd::SharedHandle;
 using tp::mot::MotionPackages;
 using tp::res::ResourcePack;
+
+static constexpr float kFramesPerSecond = 60.0f;
 
 static std::string MakeLower(std::string Text)
 {
@@ -629,40 +632,138 @@ CActorModelBase* EventActors::Find(const EventBlock& Block, const std::string& M
     return pPart != nullptr ? GetActor(*pPart) : nullptr;
 }
 
-/** @brief The end of 0x140397930 (read). Retail does it anew in every frame of the time that the command names. */
-void EventActors::SetMaterials(const EventBlock& Block, int32_t Cut) const
+void EventActors::Add(const EventCutMaterial& Command, int32_t Cut, const EventCurves& Curves)
 {
-    for (const auto& [pCommand, Other] : m_Materials)
-    {
-        const char* const pModel = pCommand->m_Model.Get();
-        const bool IsMeant = Other == Cut && pModel != nullptr;
-        CActorModelBase* const pActor = IsMeant ? Find(Block, MakeLower(pModel), pCommand->m_ModelNumber) : nullptr;
+    const EventMaterialCurves* const pCurves = Command.m_bHasCurve != 0 ? Curves.FindMaterial(Command.m_Curve.Get()) : nullptr;
+    m_Materials.push_back({ &Command, pCurves, Cut });
+}
 
-        if (pActor == nullptr || pActor->GetMesh() == nullptr)
+/** @brief Whole frames since the cut began: 0x14039B370 (read). */
+static float GetWholeFrame(float Seconds) noexcept
+{
+    static constexpr float kAlmost = 0.01f; // of a frame
+
+    return std::trunc(Seconds * kFramesPerSecond + kAlmost);
+}
+
+/** @brief The frame up to which things are due. 0x140397930 (read). */
+static float GetDueFrame(float Seconds) noexcept
+{
+    static constexpr float kLate = 0.1f; // 0x140D4F044, of a frame
+
+    return std::max(Seconds * kFramesPerSecond - kLate, 0.0f);
+}
+
+/** @brief A constant has other values for a time, and then those of its material again. The end of 0x140397930 (read). */
+void EventActors::SetMaterials(const EventBlock& Block, const Moment& At)
+{
+    const float Frame = GetDueFrame(At.m_Now);
+
+    for (MaterialEntry& Entry : m_Materials)
+    {
+        const EventCutMaterial& Command = *Entry.m_pCommand;
+        const char* const pModel = Command.m_Model.Get();
+        const bool IsMeant = Entry.m_Cut == At.m_Cut && pModel != nullptr;
+        const bool IsOn = Command.m_StartFrame <= Frame && Frame <= Command.m_EndFrame;
+
+        if (!IsMeant || (!IsOn && !Entry.m_bIsSet))
         {
             continue;
         }
 
-        if (pCommand->m_StartFrame > 0.0f || pCommand->m_bHasCurve != 0)
+        CActorModelBase* const pActor = Find(Block, MakeLower(pModel), Command.m_ModelNumber);
+        const bool IsNamed = Command.m_Target == EventCutMaterial::Target::Named;
+        const bool IsRimLight = Command.m_Target == EventCutMaterial::Target::RimLight;
+        const char* const pName = IsNamed ? Command.m_Name.Get() : IsRimLight ? "gMaterialRimLightScale" : "gMaterialReflectorScale";
+
+        if (pActor == nullptr || pActor->GetMesh() == nullptr || pName == nullptr)
         {
-            capgras::NotBuilt(0x14084E200, "materials that change while a cut runs");
+            continue;
         }
 
-        const bool IsNamed = pCommand->m_Target == EventCutMaterial::Target::Named;
-        const bool IsRimLight = pCommand->m_Target == EventCutMaterial::Target::RimLight;
-        const char* const pName = IsNamed ? pCommand->m_Name.Get() : IsRimLight ? "gMaterialRimLightScale" : "gMaterialReflectorScale";
+        Entry.m_bIsSet = IsOn;
 
-        if (pName != nullptr)
+        if (!IsOn)
         {
-            pActor->GetMesh()->SetMaterialValue(pName, pCommand->m_Values, pCommand->m_Material.Get());
+            pActor->GetMesh()->ResetMaterialValue(pName, Command.m_Material.Get());
+            continue;
+        }
+
+        std::array<float, std::size(Command.m_Values)> Values = {};
+        std::ranges::copy(Command.m_Values, Values.begin());
+
+        for (size_t Index = 0; Entry.m_pCurves != nullptr && Index < Values.size(); ++Index)
+        {
+            Values[Index] = Entry.m_pCurves->m_Curves[Index].Evaluate(GetWholeFrame(At.m_TimeInCut) - Command.m_StartFrame);
+        }
+
+        pActor->GetMesh()->SetMaterialValue(pName, Values, Command.m_Material.Get());
+    }
+}
+
+/** @brief The case 3 of the switches in 0x140397930, from 0x14039ABF0 on (read). */
+void EventActors::RunShaders(const EventBlock& Block, const Moment& At) const
+{
+    const float Frame = GetDueFrame(At.m_Now);
+
+    for (const EventShader& Line : Block.m_Shaders)
+    {
+        CActorModelBase* const pActor = Line.m_StartFrame <= Frame ? Find(Block, Line.m_Model, Line.m_Number) : nullptr;
+
+        if (pActor == nullptr)
+        {
+            continue;
+        }
+
+        const float Share = Line.m_ChangeFrames > 0.0f ? std::min((Frame - Line.m_StartFrame) / Line.m_ChangeFrames, 1.0f) : 1.0f;
+
+        if (Line.m_bIsVisible || Share >= 1.0f)
+        {
+            pActor->SetShown(Line.m_bIsVisible);
+        }
+
+        pActor->SetOpacity(Line.m_bIsVisible ? Share : 1.0f - Share);
+
+        // Their clock is set as they begin. That the number is this constant is inferred, from its use in the shaders.
+        const bool IsBeginning = At.m_bIsFirst || Line.m_StartFrame > GetDueFrame(At.m_Before);
+
+        if (IsBeginning && Line.m_ShaderSeconds >= 0.0f && pActor->GetMesh() != nullptr)
+        {
+            const float Birth = At.m_ShaderTime - Line.m_ShaderSeconds;
+            pActor->GetMesh()->SetMaterialValue("gOffsetTime", { &Birth, 1 });
         }
     }
 }
 
-void EventActors::BeginBlock(const EventBlock& Block, int32_t Cut)
+/** @brief In 0x140397930, from 0x14039B370 on (read). */
+void EventActors::Dissolve(const EventBlock& Block, const Moment& At) const
 {
-    SetMaterials(Block, Cut);
+    for (const EventDissolve& Line : Block.m_Dissolves)
+    {
+        CActorModelBase* const pActor = Find(Block, Line.m_Model, Line.m_Number);
 
+        if (pActor == nullptr)
+        {
+            continue;
+        }
+
+        DissolveBall Ball = Line.m_Ball;
+        Ball.m_Radius = snow::CurveManager::GetInstance().Get(Line.m_Curve, GetWholeFrame(At.m_TimeInCut));
+
+        if (!Line.m_bIsAbsolute)
+        {
+            const CVector Place = pActor->GetPosition();
+            Ball.m_Center[0] += Place.m_X;
+            Ball.m_Center[1] += Place.m_Y;
+            Ball.m_Center[2] += Place.m_Z;
+        }
+
+        pActor->SetDissolveBall(Ball);
+    }
+}
+
+void EventActors::BeginBlock(const EventBlock& Block)
+{
     for (Role& Part : m_Roles[&Block])
     {
         CActorModelBase* const pActor = GetActor(Part);
@@ -751,8 +852,6 @@ EventActors::Role* EventActors::FindRoleBefore(const EventSceneText& Text, int32
 /** @brief Whoever has no motion in the cut goes on with the last one that they began. */
 void EventActors::CatchUpMotions(const EventSceneText& Text, int32_t Cut, const EventPast& Past)
 {
-    static constexpr float kFramesPerSecond = 60.0f;
-
     std::vector<CActor::Handle> Done;
 
     for (auto Motion = Past.m_Motions.rbegin(); Motion != Past.m_Motions.rend(); ++Motion)
@@ -816,6 +915,35 @@ void EventActors::CatchUpGuests(const EventSceneText& Text, int32_t Cut)
     }
 }
 
+/** @brief How much is there of the scene's own ones: they keep that from cut to cut. */
+void EventActors::CatchUpOpacity(const EventSceneText& Text, int32_t Cut) const
+{
+    for (const auto& [Name, Which] : m_Actors)
+    {
+        if (auto* const pActor = dynamic_cast<CActorModelBase*>(CActor::Find(Which)))
+        {
+            pActor->SetOpacity(1.0f);
+            pActor->SetDissolveBall({});
+        }
+    }
+
+    for (int32_t Index = 0; Index < Cut; ++Index)
+    {
+        const EventBlock& Block = Text.m_Cuts[static_cast<size_t>(Index)];
+
+        for (const EventShader& Line : Block.m_Shaders)
+        {
+            if (CActorModelBase* const pActor = Find(Block, Line.m_Model, Line.m_Number))
+            {
+                pActor->SetOpacity(Line.m_bIsVisible ? 1.0f : 0.0f);
+            }
+        }
+
+        const auto Length = static_cast<float>(Block.m_Camera.m_Length);
+        Dissolve(Block, { .m_Cut = Index + 1, .m_Now = Length, .m_TimeInCut = Length });
+    }
+}
+
 void EventActors::CatchUp(const EventSceneText& Text, int32_t Cut, const EventPast& Past)
 {
     snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
@@ -853,6 +981,7 @@ void EventActors::CatchUp(const EventSceneText& Text, int32_t Cut, const EventPa
 
     CatchUpMotions(Text, Cut, Past);
     CatchUpGuests(Text, Cut);
+    CatchUpOpacity(Text, Cut);
 
     for (int32_t Index = 0; Index < Cut; ++Index)
     {
@@ -970,18 +1099,15 @@ void EventActors::Show(CActorModelBase& Actor, const EventShow& Line)
     }
 }
 
-void EventActors::Run(const EventBlock& Block, float Now, float Before, bool IsFirst)
+void EventActors::Run(const EventBlock& Block, const Moment& At)
 {
-    static constexpr float kFramesPerSecond = 60.0f;
-    static constexpr float kLate = 0.1f; // 0x140D4F044, of a frame
-
     for (Role& Part : m_Roles[&Block])
     {
-        Place(Part, Now, IsFirst ? 0.0f : Now - Before);
+        Place(Part, At.m_Now, At.m_bIsFirst ? 0.0f : At.m_Now - At.m_Before);
     }
 
     // All that have been due so far, one after the other: the last one says how it is.
-    const float Frame = std::max(Now * kFramesPerSecond - kLate, 0.0f);
+    const float Frame = GetDueFrame(At.m_Now);
 
     for (const EventShow& Line : Block.m_Shows)
     {
@@ -995,11 +1121,16 @@ void EventActors::Run(const EventBlock& Block, float Now, float Before, bool IsF
 
     for (const EventMotion& Line : Block.m_Motions)
     {
-        Role* const pPart = IsEventDue(Line.m_Start, Now, Before, IsFirst) ? FindRole(Block, Line.m_Model, Line.m_Number) : nullptr;
+        const bool IsDue = IsEventDue(Line.m_Start, At.m_Now, At.m_Before, At.m_bIsFirst);
+        Role* const pPart = IsDue ? FindRole(Block, Line.m_Model, Line.m_Number) : nullptr;
 
         if (pPart != nullptr)
         {
             Play(*pPart, Line, static_cast<float>(Block.m_Camera.m_Length));
         }
     }
+
+    RunShaders(Block, At);
+    Dissolve(Block, At);
+    SetMaterials(Block, At);
 }

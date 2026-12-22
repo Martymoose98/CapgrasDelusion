@@ -80,9 +80,17 @@ struct EmtHeader
     fnd::RelPtr<Nodes> m_Cameras;
 };
 
+/** @brief Stands right behind the start in the files that have lights (measured on some of version 1.2). */
+struct EmtLightHeader : EmtHeader
+{
+    uint32_t m_CurvesPerLight;
+    fnd::RelPtr<Nodes> m_Lights;
+};
+
 static_assert(sizeof(EmtHeader::Curve) == 24);
 static_assert(sizeof(EmtHeader::OwnLength) == 12);
 static_assert(sizeof(EmtHeader) == 28);
+static_assert(sizeof(EmtLightHeader) == 36);
 
 /** @brief The curves of one node or one camera of an animation. Ours; the players of retail hold a pointer into the file. */
 class EmtCurves
@@ -191,6 +199,50 @@ private:
         CurveIndex_Position = 3,
         CurveIndex_FieldOfView = 6,
         CurveIndex_Count = 7, // of those that are played; newer files have six more
+    };
+
+    EmtCurves m_Curves;
+};
+
+/** @brief Plays a light of an EMT animation. cgl::CEmtLightPlayer by RTTI (vtable 0x140B08C10). */
+class CEmtLightPlayer
+{
+public:
+    CEmtLightPlayer(void) = default;
+
+    /** @brief @param Bytes the whole file, @param Header its start. Without a light in it there is nothing to play. */
+    CEmtLightPlayer(const capgras::ByteRange& Bytes, const EmtHeader* Header, uint32_t Light = 0);
+
+    bool IsReady(void) const noexcept { return m_Curves.GetFrameCount() != 0; }
+
+    struct Light
+    {
+        K_MATH::CMatrix m_Matrix; // shines against its third column
+        float m_Color[3] = {};
+        float m_Range = 0.0f;
+        float m_Intensity = 0.0f;
+        float m_InnerAngle = 0.0f; // radians, across the cone
+        float m_Softness = 0.0f;   // the outer angle is wider by half of it
+    };
+
+    /** @brief At a time in frames. 0x1403CF2F0 (read). */
+    Light GetLight(float Frame) const noexcept;
+
+private:
+    enum CurveIndex
+    {
+        CurveIndex_Kind = 0, // not used where a scene plays it
+        CurveIndex_Color = 1,
+        CurveIndex_Unknown4 = 4,
+        CurveIndex_Rotation = 5,
+        CurveIndex_Position = 8,
+        CurveIndex_IsSpecular_maybe = 11,
+        CurveIndex_Range = 12,
+        CurveIndex_Intensity = 13,
+        CurveIndex_Unknown14 = 14,
+        CurveIndex_Softness = 15,
+        CurveIndex_InnerAngle = 16,
+        CurveIndex_Count = 17,
     };
 
     EmtCurves m_Curves;
