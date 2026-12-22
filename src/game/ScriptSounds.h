@@ -16,6 +16,7 @@ class ScriptSounds
 {
 public:
     static constexpr size_t kSlots = 8; // 0x140428C20 (read)
+    static constexpr size_t kSceneSlot = 7; // where the scripts put the sound of a scene
 
     static ScriptSounds& GetInstance(void);
 
@@ -29,7 +30,7 @@ public:
     void PlaySe(uint32_t Number, size_t Slot, float Volume, float Seconds, const tp::K_MATH::CVector* pPosition = nullptr);
 
     /** @brief _PlayMa: the sound of a scene, in a slot. 0x1404285E0 (read). */
-    void PlayScene(const char* Name, size_t Slot, float Volume, float Seconds);
+    SoundHandle PlayScene(const char* Name, size_t Slot, float Volume, float Seconds);
 
     /** @brief _StopSe: all of a slot. */
     void StopSe(size_t Slot, float Seconds);

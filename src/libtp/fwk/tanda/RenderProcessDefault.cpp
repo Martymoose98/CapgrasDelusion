@@ -8,11 +8,13 @@
 #include <functional>
 #include <iterator>
 #include <optional>
+#include <string>
 #include <utility>
 
 #include "capgras/Log.h"
 #include "libtp/gx/ResShader.h"
 #include "libtp/gx/ResTexture.h"
+#include "libtp/tanda/TextLayout.h"
 
 namespace tp::fwk::tanda
 {
@@ -490,6 +492,72 @@ void RenderProcessDefault::AddLetters(const tp::tanda::TextNode& Node, const tp:
 
         Add(Picture);
     }
+}
+
+void RenderProcessDefault::AddText(std::string_view Text, const tp::tanda::TextSource& Style, const tp::tanda::ResFontSdf& Font,
+                                   const res::ResourcePack& FontPack, const Vector2& Place, float Opacity)
+{
+    if (Font.GetParam() == nullptr)
+    {
+        return;
+    }
+
+    std::vector<const gx::ResTexture*> Textures;
+
+    for (const tp::tanda::FontTexture& Texture : Font.GetParam()->m_Textures.Get())
+    {
+        const std::string FileName = std::string(Texture.m_Name.m_Text.Get()) + ".rtex";
+        Textures.push_back(dynamic_cast<const gx::ResTexture*>(FontPack.Find(fnd::HashTextPtr(FileName.c_str()))));
+    }
+
+    for (const tp::tanda::Letter& Part : tp::tanda::LayOutText(Text, Style, Font))
+    {
+        const tp::tanda::FontGlyph* const pGlyph = Part.m_pGlyph;
+        const gx::ResTexture* const pTexture =
+            pGlyph != nullptr && pGlyph->m_TextureIndex < Textures.size() ? Textures[pGlyph->m_TextureIndex] : nullptr;
+
+        if (pTexture == nullptr || !pTexture->GetTextureView())
+        {
+            continue;
+        }
+
+        Quad Picture = {};
+        Picture.m_pTexture = &pTexture->GetTextureView();
+
+        for (uint32_t Index = 0; Index < kCornersPerQuad; ++Index)
+        {
+            const bool IsRight = (Index & 1) != 0;
+            const bool IsBottom = (Index & 2) != 0;
+
+            Vertex& Corner = Picture.m_Corners[Index];
+            Corner.m_Position[0] = Place.m_X + (IsRight ? Part.m_Right : Part.m_Left);
+            Corner.m_Position[1] = Place.m_Y + (IsBottom ? Part.m_Bottom : Part.m_Top);
+            Corner.m_TexCoord[0] = IsRight ? pGlyph->m_Right : pGlyph->m_Left;
+            Corner.m_TexCoord[1] = IsBottom ? pGlyph->m_Bottom : pGlyph->m_Top;
+            std::copy(std::begin(Style.m_Color), std::end(Style.m_Color), Corner.m_Color);
+            Corner.m_Color[3] = Opacity;
+            Corner.m_Flags = VertexFlag_DistanceField | (uint32_t{ pGlyph->m_Channel } << kChannelShift) |
+                             (pGlyph->m_UsesMedian != 0 ? VertexFlag_DistanceFieldRgb : 0u);
+        }
+
+        Add(Picture);
+    }
+}
+
+void RenderProcessDefault::AddRectangle(const Vector2& LeftTop, const Vector2& RightBottom, const std::array<float, 4>& Color)
+{
+    Quad Picture = {};
+    Picture.m_pTexture = &m_WhiteView;
+
+    for (uint32_t Index = 0; Index < kCornersPerQuad; ++Index)
+    {
+        Vertex& Corner = Picture.m_Corners[Index];
+        Corner.m_Position[0] = (Index & 1) != 0 ? RightBottom.m_X : LeftTop.m_X;
+        Corner.m_Position[1] = (Index & 2) != 0 ? RightBottom.m_Y : LeftTop.m_Y;
+        std::copy(Color.begin(), Color.end(), Corner.m_Color);
+    }
+
+    Add(Picture);
 }
 
 /**

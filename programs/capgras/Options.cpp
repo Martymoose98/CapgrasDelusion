@@ -51,9 +51,24 @@ static constexpr NamedValue<tp::hid::KeyCode> kKeyNames[] = {
     { "right", tp::hid::KeyCode::Right },
     { "enter", tp::hid::KeyCode::Enter },
     { "escape", tp::hid::KeyCode::Escape },
-    { "m", tp::hid::KeyCode::M }, // the large map, and the home menu
-    { "p", tp::hid::KeyCode::P },
+    { "space", tp::hid::KeyCode::Space },
+    { "pageup", tp::hid::KeyCode::PageUp },
+    { "pagedown", tp::hid::KeyCode::PageDown },
 };
+
+/** @brief "a" to "z" and "0" to "9". */
+static bool ParseLetter(const std::string& Text, tp::hid::KeyCode& Result)
+{
+    if (Text.size() != 1 || !((Text[0] >= 'a' && Text[0] <= 'z') || (Text[0] >= '0' && Text[0] <= '9')))
+    {
+        return false;
+    }
+
+    const auto First = static_cast<int32_t>(Text[0] >= 'a' ? tp::hid::KeyCode::A : tp::hid::KeyCode::Digit0);
+    Result = static_cast<tp::hid::KeyCode>(First + Text[0] - (Text[0] >= 'a' ? 'a' : '0'));
+
+    return true;
+}
 
 /** @brief Beside the keys: from then on a pad is what the player has used last. */
 static constexpr const char* kPadName = "pad";
@@ -88,7 +103,7 @@ static bool ParseKeys(const std::string& Text, std::vector<KeyPress>& Result)
         {
             Press.m_PadButtons = tp::hid::PAD_LEFT_THUMB; // which does nothing in a menu
         }
-        else if (!ParseName(kKeyNames, Key, Press.m_Key))
+        else if (!ParseName(kKeyNames, Key, Press.m_Key) && !ParseLetter(Key, Press.m_Key))
         {
             return false;
         }
@@ -296,6 +311,7 @@ const char* Options::GetUsage(void) noexcept
            "        [--stage <number>] [--entrance <number>] [--player <name>] [--detail 1|0.8|0.5|full] [--scripts]\n"
            "        [--effect <number or name>[,<PACK>] --place <x>,[<y>],<z>] [--scene <name>[,<cut>]]\n"
            "        [--auto-dash]\n"
+           "capgras [--game <game folder>] --scenes [<name>[,<cut>]]\n"
            "capgras [--game <game folder>] --model <PACK> [--motion <name or number>] [--place <x>,[<y>],<z>[,<left>,<up>]]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
@@ -318,6 +334,9 @@ const char* Options::GetUsage(void) noexcept
            "--effect starts one of the game's effects at --place, by the number or the name that it has, whenever it is over;\n"
            "without a PACK (A_MOUNT_ROBOT) it is one of those that characters share. decal7 is blood on the ground, 0 to 15.\n"
            "--scene plays a scene of the story in the map, from its beginning with its sound, or from a cut on without it.\n"
+           "--scenes lists all scenes of the story and what each still lacks; the chosen one is played in its map. Meanwhile the space bar\n"
+           "holds it, Left and Right go 5 seconds back and on, Up and Down by a cut, R begins again, F lets the camera fly with W, A, S, D,\n"
+           "the mouse and Shift, T turns the texts off, H hides the line with the keys, and Escape goes back to the list.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the last one, or none. The game saves into a folder of this program's own\n"
            "(CapgrasDelusion\\save in the player's local data) or into --save-folder, never into the game's; with --save none\n"
@@ -333,6 +352,8 @@ const char* Options::GetUsage(void) noexcept
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
            "           [--capture-scene <seconds of a scene>,...]: a picture at each, numbered from 1, and then it ends\n"
+           "           [--scenes all[,<seconds>[,<name of the first>]]]: every scene in turn, to its end or for so long; with\n"
+           "                    --capture a picture of each from its middle, with its name\n"
            "           [--call <function of the map's script>[,<seconds>]], as soon as that runs, or later\n"
            "           [--enemies <number>,...]: groups of enemies out of the map's table, at the same time, and how\n"
            "                    far away they are, every two seconds\n"
@@ -340,9 +361,28 @@ const char* Options::GetUsage(void) noexcept
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
            "                    [,slot1 to ,slot4][,lock][,hunt[:<x>,<z>]: goes to the nearest enemy and strikes, or holds the\n"
            "                    buttons before it, and to a place when there is none]_...]\n"
-           "           [--keys <frame>:up|down|left|right|enter|escape|m|p|pad,...] [--type <the player's name>]\n"
+           "           [--keys <frame>:up|down|left|right|pageup|pagedown|enter|escape|space|pad|<letter or digit>,...]\n"
+           "           [--type <the player's name>]\n"
            "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";
+}
+
+/** @brief "all[,<seconds>[,<the first>]]" for a test, or "<name>[,<cut>]". */
+void Options::ParseSceneList(const std::string& Value)
+{
+    const size_t Comma = std::min(Value.find(','), Value.size());
+    const std::string Name = Value.substr(0, Comma);
+    const std::string Rest = Value.substr(std::min(Comma + 1, Value.size()));
+
+    if (Name != "all")
+    {
+        m_FirstScene = Name;
+        m_FirstSceneCut = Rest.empty() ? 0 : strtol(Rest.c_str(), nullptr, kDecimal) - 1;
+        return;
+    }
+
+    const size_t Second = Rest.find(',');
+    m_SceneTest = { strtof(Rest.c_str(), nullptr), Second != std::string::npos ? Rest.substr(Second + 1) : "" };
 }
 
 bool Options::Parse(int32_t Count, char** Arguments)
@@ -350,6 +390,19 @@ bool Options::Parse(int32_t Count, char** Arguments)
     for (int32_t Index = 1; Index < Count; ++Index)
     {
         const std::string Name = Arguments[Index];
+
+        // The only one whose value can be left out.
+        if (Name == "--scenes")
+        {
+            m_bShowsSceneList = true;
+
+            if (Index + 1 < Count && strncmp(Arguments[Index + 1], "--", 2) != 0)
+            {
+                ParseSceneList(Arguments[++Index]);
+            }
+
+            continue;
+        }
 
         if (ParseFlag(Name))
         {

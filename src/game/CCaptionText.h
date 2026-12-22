@@ -38,6 +38,9 @@ public:
     /** @brief One frame. 0x1400BA4B0 (read). */
     void Update(float DeltaSeconds);
 
+    /** @brief Goes on as if so much time had passed since its beginning, and what was said before had been read. Ours. */
+    void SkipTo(float Seconds);
+
     /** @brief Ends it. */
     void Close(bool IsAtOnce);
 
@@ -109,6 +112,9 @@ public:
 
     /** @brief 0x1400B9790 (read). */
     void UpdateScene(float Seconds) { m_SceneClock.Update(Seconds); }
+
+    /** @brief To a moment of the scene that has not come one frame after the other. Ours. */
+    void SkipSceneTo(float Seconds) { m_SceneClock.SkipTo(Seconds); }
 
     /** @brief Whatever is said, of a scene or not, is over. 0x1400B9B20 (read). */
     void CloseAll(void);

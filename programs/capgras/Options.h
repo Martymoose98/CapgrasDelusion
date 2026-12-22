@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "LevelViewTask.h"
+#include "SceneViewTask.h"
 #include "game/TitleMenu.h"
 #include "libtp/hid/Keyboard.h"
 
@@ -53,6 +54,11 @@ struct Options
     std::vector<int32_t> m_Info;    // an information window, and the numbers for the tags in its text
     std::optional<float> m_ResolutionScale; // none: what the save says, and how fast the GPU is
 
+    bool m_bShowsSceneList = false; // the viewer of the scenes, in place of the game
+    std::string m_FirstScene;       // which is played at once; empty: none
+    int32_t m_FirstSceneCut = 0;
+    std::optional<SceneViewTask::TestRun> m_SceneTest;
+
     std::string m_CapturePath;
     std::vector<uint64_t> m_CaptureFrames = { kFirstShownFrame }; // the second picture and those after it have their number in the name
     std::vector<float> m_CaptureSceneTimes; // seconds of a scene, rising: a picture at each, instead of the one above
@@ -87,5 +93,8 @@ struct Options
 
 private:
     bool ParseFlag(const std::string& Name);
+
+    /** @brief What can stand behind --scenes. */
+    void ParseSceneList(const std::string& Value);
     bool ParseValue(const std::string& Name, const char* Value);
 };

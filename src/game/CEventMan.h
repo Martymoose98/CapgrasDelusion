@@ -88,6 +88,25 @@ public:
     int32_t GetCut(void) const noexcept { return m_Cut; }
     double GetSceneTime(void) const noexcept { return m_SceneTime; }
 
+    // For a program in which one goes back and on in a scene. Ours: the game never does any of this.
+
+    const EventSceneText& GetText(void) const noexcept { return m_Text; }
+
+    /** @brief Whether anything is made of a command in the lists beside the text. */
+    static bool IsCommandBuilt(uint32_t Type) noexcept;
+
+    /**
+     * @brief Goes to the beginning of a cut, as if what lies before it had been. The sound ends, and until RestartSound the scene goes by
+     * the frames, however many there are and however long.
+     */
+    void GoToCut(int32_t Cut);
+
+    /** @brief The sound begins at the time of the scene, which goes by it again. */
+    void RestartSound(void);
+
+    /** @brief For who holds the game: the sound stands still too. */
+    void SetSoundPaused(bool IsPaused) const;
+
 private:
     enum class LoadStep
     {
@@ -105,6 +124,8 @@ private:
         double m_Position = 0.0;   // +0x271970: as far as it has been counted
         bool m_bWasAsked = false;  // ours, for the log: which of the two clocks it was in the frame before
         bool m_bWasPlaying = false;
+        bool m_bIsByFrames = false;  // ours, and
+        bool m_bWasRestarted = false; // no other sound with that name counts
     };
 
     void ReleaseNow(void);

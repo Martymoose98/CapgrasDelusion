@@ -45,6 +45,17 @@ void CAkURenderer::Execute(const AkActionParams& Params, uint32_t Tick)
     }
 }
 
+void CAkURenderer::Seek(AkPlayingId PlayingId, uint32_t Milliseconds)
+{
+    for (const std::unique_ptr<CAkPBI>& Sound : m_Sounds)
+    {
+        if (!Sound->IsMusic() && Sound->GetPlayingId() == PlayingId)
+        {
+            Sound->Seek(Milliseconds);
+        }
+    }
+}
+
 void CAkURenderer::UpdatePriorities(uint32_t Tick, const CAkRTPCMgr& Values, const CAkListener& Listener) noexcept
 {
     for (const std::unique_ptr<CAkPBI>& Sound : m_Sounds)

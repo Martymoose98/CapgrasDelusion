@@ -71,6 +71,12 @@ public:
 
     /** @brief 0x1403CBEE0 (read). */
     void Stop(SoundHandle Sound, float Seconds);
+
+    /** @brief It stands still, or goes on. Ours, for programs that can stop a scene. */
+    void SetPaused(SoundHandle Sound, bool IsPaused);
+
+    /** @brief It goes on from another place, in seconds, or begins there. Ours. */
+    void Seek(SoundHandle Sound, float Seconds);
     bool IsPlaying(SoundHandle Sound) const noexcept { return Find(Sound) != nullptr; } // 0x1403CB6D0 (read at its callers)
 
     /** @brief How long it is, in seconds; 0 as long as that is not known. 0x1403CB560 (read). */

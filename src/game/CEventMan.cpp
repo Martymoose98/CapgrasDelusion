@@ -17,6 +17,7 @@
 #include "game/CPathCamera.h"
 #include "game/CSnowCamera.h"
 #include "game/EventCards.h"
+#include "game/EventSceneLists.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptSounds.h"
@@ -73,13 +74,14 @@ void CEventMan::LoadParts(void)
 {
     const auto* const pText = dynamic_cast<const tp::res::ResFile*>(m_TextPack->Find(tp::fnd::HashTextPtr("event.scrl")));
 
-    if (pText == nullptr)
+    // The newer ones have only lists of commands.
+    m_Text = pText != nullptr ? ReadEventSceneText(pText->GetHeader()) : ReadEventSceneLists(*m_TextPack);
+
+    for (const std::string& Key : m_Text.m_UnbuiltLines)
     {
-        capgras::NotBuilt(0x140394520, "scenes that have only lists of commands and no text");
-        return;
+        capgras::Log("%s has lines %s, which are not built", m_Name.c_str(), Key.c_str());
     }
 
-    m_Text = ReadEventSceneText(pText->GetHeader());
     ReadLists();
 
     const std::string Folder = MakeLower("snow/event/" + m_Name + "/");
@@ -188,11 +190,42 @@ void CEventMan::BeginBlock(const EventBlock& Block)
     Run(Block, 0.0f, -1.0f, true);
 }
 
+bool CEventMan::IsCommandBuilt(uint32_t Type) noexcept
+{
+    static constexpr uint32_t kBuilt[] = { EventCutBase::kType,  EventCutCamera::kType,   EventCutModel::kType,  EventCutEnd::kType,
+                                           EventCutLight::kType, EventCutEffect::kType,   EventCutFade::kType,   EventAreaParam::kType,
+                                           EventCutScreen::kType, EventCutMaterial::kType };
+
+    return std::ranges::find(kBuilt, Type) != std::end(kBuilt);
+}
+
 /** @brief One command of the lists beside the text; what they do is the same as that of the lines. A part of 0x140389F40 (read). */
 void CEventMan::ReadCommand(const tp::fwk::ActionCommand& Command, int32_t Cut)
 {
+    EventBlock& Block = Cut == 0 ? m_Text.m_Scene : m_Text.m_Cuts[static_cast<size_t>(Cut) - 1];
+
     switch (Command.m_Type)
     {
+    case EventCutBase::kType:
+    case EventCutCamera::kType:
+        break; // read before all else
+
+    case EventCutModel::kType:
+        AddEventModel(Command.As<EventCutModel>(), Block);
+        break;
+
+    case EventCutEnd::kType:
+        Block.m_bIsLast = true;
+        break;
+
+    case EventCutFade::kType:
+    {
+        const auto& Source = Command.As<EventCutFade>();
+        Block.m_Fades.push_back({ Source.m_Colour, Source.m_bHidesPicture == 0, static_cast<float>(Source.m_StartFrame) * kSecondsPerFrame,
+                                  static_cast<float>(Source.m_EndFrame) * kSecondsPerFrame });
+        break;
+    }
+
     case EventCutLight::kType:
         m_Lights.Add(Command.As<EventCutLight>(), Cut);
         break;
@@ -208,7 +241,6 @@ void CEventMan::ReadCommand(const tp::fwk::ActionCommand& Command, int32_t Cut)
     case EventCutScreen::kType:
     {
         const auto& Source = Command.As<EventCutScreen>();
-        EventBlock& Block = Cut == 0 ? m_Text.m_Scene : m_Text.m_Cuts[static_cast<size_t>(Cut) - 1];
         Block.m_Cards.push_back({ Source.m_Name.Get() != nullptr ? Source.m_Name.Get() : "",
                                   static_cast<float>(Source.m_StartFrame) * kSecondsPerFrame,
                                   static_cast<float>(Source.m_EndFrame) * kSecondsPerFrame });
@@ -219,7 +251,6 @@ void CEventMan::ReadCommand(const tp::fwk::ActionCommand& Command, int32_t Cut)
     {
         const auto& Source = Command.As<EventAreaParam>();
         const uint32_t Number = GetEventAreaNumber(Source.m_Number);
-        EventBlock& Block = Cut == 0 ? m_Text.m_Scene : m_Text.m_Cuts[static_cast<size_t>(Cut) - 1];
         Block.m_Areas.push_back({ static_cast<float>(Source.m_StartFrame) * kSecondsPerFrame,
                                   static_cast<float>(Source.m_ChangeFrames) * kSecondsPerFrame, Number, Number });
         break;
@@ -347,13 +378,80 @@ void CEventMan::JumpTo(int32_t Cut)
     BeginBlock(Next);
 }
 
+// ---- Back and on ------------------------------------------------------------------------------------------------------------------------
+
+void CEventMan::GoToCut(int32_t Cut)
+{
+    if (!m_bIsRunning || Cut < 0 || Cut >= static_cast<int32_t>(m_Text.m_Cuts.size()))
+    {
+        return;
+    }
+
+    ScriptSounds::GetInstance().StopSe(ScriptSounds::kSceneSlot, 0.0f);
+    m_Clock = {};
+    m_Clock.m_bIsByFrames = true;
+
+    // The light that a cut before has chosen, if this one does not choose any.
+    const EventAreaChange* pArea = nullptr;
+
+    for (int32_t Index = 0; Index < Cut; ++Index)
+    {
+        const std::vector<EventAreaChange>& Areas = m_Text.m_Cuts[Index].m_Areas;
+        pArea = !Areas.empty() ? &Areas.back() : pArea;
+    }
+
+    if (pArea != nullptr)
+    {
+        StageEnvironmentManager::GetInstance().ChangeTo(pArea->m_Number, 0.0f);
+        snow::WindAreaSettingMan::GetInstance().ChangeTo(pArea->m_WindNumber, 0.0f);
+    }
+
+    const auto Beginning = static_cast<float>(m_Text.m_Cuts[Cut].m_Beginning);
+    ScreenFade::GetSceneInstance().ShowPicture(ScreenFade::Colour::Black, 0.0f);
+    EndBlock(m_Text.m_Scene);
+    BeginBlock(m_Text.m_Scene);
+    Run(m_Text.m_Scene, Beginning, 0.0f, false);
+    JumpTo(Cut);
+    CPathCamera::GetInstance().MoveTo(static_cast<float>(m_Text.m_Cuts[Cut].m_Camera.m_Start));
+
+    ScriptCaptions::GetInstance().StartScene(m_Name);
+    ScriptCaptions::GetInstance().SkipSceneTo(Beginning);
+}
+
+void CEventMan::RestartSound(void)
+{
+    if (!m_bIsRunning)
+    {
+        return;
+    }
+
+    m_Clock = {};
+    m_Clock.m_bWasRestarted = true;
+    m_Clock.m_Position = m_SceneTime;
+    m_Clock.m_Sound = ScriptSounds::GetInstance().PlayScene(m_SoundName.c_str(), ScriptSounds::kSceneSlot, 1.0f, 0.0f);
+    CAudioMan::GetInstance().Seek(m_Clock.m_Sound, static_cast<float>(m_SceneTime));
+}
+
+void CEventMan::SetSoundPaused(bool IsPaused) const
+{
+    CAudioMan& Audio = CAudioMan::GetInstance();
+    const bool IsKnown = Audio.IsPlaying(m_Clock.m_Sound) || m_Clock.m_bWasRestarted;
+
+    Audio.SetPaused(IsKnown ? m_Clock.m_Sound : Audio.FindScene(m_SoundName.c_str()), IsPaused);
+}
+
 // ---- The clock --------------------------------------------------------------------------------------------------------------------------
 
 double CEventMan::GetStep(double DeltaSeconds)
 {
     CAudioMan& Audio = CAudioMan::GetInstance();
 
-    if (!Audio.IsPlaying(m_Clock.m_Sound))
+    if (m_Clock.m_bIsByFrames)
+    {
+        return DeltaSeconds;
+    }
+
+    if (!Audio.IsPlaying(m_Clock.m_Sound) && !m_Clock.m_bWasRestarted)
     {
         m_Clock.m_Sound = Audio.FindScene(m_SoundName.c_str());
     }
@@ -382,7 +480,6 @@ bool CEventMan::UpdateSkip(void)
 {
     static constexpr float kMostSeconds = 1.0f;  // +0x27190C
     static constexpr float kNearlyThere = 0.8f;  // 0x140D4F088
-    static constexpr size_t kSoundSlot = 7;      // the one of _PlayMa in the scripts
     static constexpr auto kColour = ScreenFade::Colour::Black; // +0x271908
 
     ScreenFade& Fade = ScreenFade::GetSceneInstance();
@@ -410,7 +507,7 @@ bool CEventMan::UpdateSkip(void)
         m_bIsSkipped = true;
         SkipMan::GetInstance().Reset();
         Fade.HidePicture(kColour, Seconds);
-        ScriptSounds::GetInstance().StopSe(kSoundSlot, Seconds);
+        ScriptSounds::GetInstance().StopSe(ScriptSounds::kSceneSlot, Seconds);
 
         return false;
     }

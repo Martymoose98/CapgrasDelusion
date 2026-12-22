@@ -6,7 +6,6 @@
 #include <set>
 #include <string_view>
 
-#include "capgras/Log.h"
 
 using tp::K_MATH::CMatrix;
 using tp::K_MATH::CVector;
@@ -314,7 +313,6 @@ private:
     EventPlace* m_pPlace = nullptr; // 0x143782C98: whom OFFSET, ROTATE and SCALE are about
     bool m_bIsFirst = true;
     float m_Length = 0.0f; // of the cuts so far; retail adds them up in a float
-    std::set<std::string> m_Unknown;
 };
 
 /** @brief Opcode 4 (read): a cut without a camera does not count. */
@@ -408,11 +406,7 @@ void TextReader::Read(const EventSceneLine& Line)
     else if (Key != "CUT_NAME" && Key != "TRANSLUCENT_SORT")
     {
         m_pPlace = nullptr;
-
-        if (m_Unknown.insert(Key).second)
-        {
-            capgras::Log("a scene has lines %s, which are not built", Key.c_str());
-        }
+        m_Result.m_UnbuiltLines.insert(Key);
     }
 }
 

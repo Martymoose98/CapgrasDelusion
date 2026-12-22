@@ -123,6 +123,24 @@ public:
         m_TalkKind = Kind;
     }
 
+    // For SceneViewTask, which plays scenes in the maps that this one shows.
+
+    /** @brief A map that does not come is no reason to end the program: somebody else says so, and goes on. */
+    void OutliveMaps(void) noexcept { m_bOutlivesMaps = true; }
+
+    /** @brief The game stands still and its picture stays; only a free camera goes on. */
+    void SetHeld(bool Value) noexcept { m_bIsHeld = Value; }
+
+    /** @brief The camera that flies in place of the game's, from where that one is. */
+    void SetFreeCamera(bool Value) noexcept;
+    bool HasFreeCamera(void) const noexcept { return m_bHasFreeCamera; }
+
+    /** @brief A piece of the game's time of which nobody sees a picture. */
+    void AdvanceGame(float Seconds);
+
+    /** @brief Whether the map is there and can be seen. */
+    bool HasPicture(void) const noexcept { return m_bIsCollected; }
+
     void OnUpdate(const tp::fwk::FrameInfo& Frame) override;
     void OnDrawUpdate(const tp::fwk::FrameInfo& Frame) override;
     bool OnFinalize(void) override;
@@ -156,7 +174,10 @@ private:
     bool IsPlaying(void) const noexcept;
 
     /** @brief Whether the picture is that of the game's cameras. */
-    bool HasGameCamera(void) const noexcept { return IsPlaying() || CEventMan::GetInstance().HasCamera(); }
+    bool HasGameCamera(void) const noexcept
+    {
+        return !m_bHasFreeCamera && (IsPlaying() || CEventMan::GetInstance().HasCamera());
+    }
 
     /** @brief The devices, or what a test has written down for this moment. */
     PlayerInput GetHands(float DeltaSeconds) noexcept;
@@ -228,6 +249,9 @@ private:
     int32_t m_Money = 0;
     ModelChoice m_ModelChoice;
     bool m_bFollowsGame = false;
+    bool m_bOutlivesMaps = false;
+    bool m_bIsHeld = false;
+    bool m_bHasFreeCamera = false;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_ModelPack;
     float m_PlayedSeconds = 0.0f;
     bool m_bLogsLedPeople = false; // from --call on

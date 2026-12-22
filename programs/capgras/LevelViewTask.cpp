@@ -559,11 +559,38 @@ void LevelViewTask::ChoosePicture(void) noexcept
     }
 }
 
+void LevelViewTask::SetFreeCamera(bool Value) noexcept
+{
+    if (Value && !m_bHasFreeCamera)
+    {
+        const CameraState& Camera = CameraManager::GetInstance().GetState();
+        const tp::K_MATH::CVector& Forward = Camera.m_Forward;
+        m_View.m_Position = Camera.m_Eye;
+        m_View.m_Yaw = std::atan2(-Forward.m_X, -Forward.m_Z) / kRadiansPerDegree;
+        m_View.m_Pitch = std::asin(std::clamp(Forward.m_Y, -1.0f, 1.0f)) / kRadiansPerDegree;
+    }
+
+    m_bHasFreeCamera = Value;
+}
+
+void LevelViewTask::AdvanceGame(float Seconds)
+{
+    m_Seconds += Seconds;
+    ScreenFade::GetSceneInstance().Update(Seconds);
+    CGameTask::GetInstance().Update(Seconds);
+
+    if (m_bIsCollected && StageEnvironmentManager::GetInstance().HasStage())
+    {
+        UpdateEnvironment(Seconds);
+    }
+}
+
 void LevelViewTask::MoveCamera(float DeltaSeconds)
 {
     static constexpr float kWalkSpeed = 4.0f; // metres a second
     static constexpr float kFastFactor = 5.0f;
     static constexpr float kTurnSpeed = 90.0f; // degrees a second
+    static constexpr float kDegreesPerPixel = 0.1f; // of the mouse
     static constexpr float kSteepest = 89.0f;
     static constexpr float kStickEnd = 32768.0f;
     static constexpr float kStickDeadZone = 0.2f;
@@ -584,9 +611,22 @@ void LevelViewTask::MoveCamera(float DeltaSeconds)
         return std::abs(Part) > kStickDeadZone ? Part : 0.0f;
     };
 
+    // Over a scene the arrows are for its time, and the mouse turns the camera.
+    if (m_bHasFreeCamera)
+    {
+        const StickInput& Mouse = InputManager::GetInstance().GetPlayerInput().m_LookMouse;
+        m_View.m_Yaw -= Mouse.m_X * kDegreesPerPixel;
+        m_View.m_Pitch -= Mouse.m_Y * kDegreesPerPixel;
+    }
+    else
+    {
+        m_View.m_Yaw += GetAxis(KeyCode::Left, KeyCode::Right) * kTurnSpeed * DeltaSeconds;
+        m_View.m_Pitch += GetAxis(KeyCode::Up, KeyCode::Down) * kTurnSpeed * DeltaSeconds;
+    }
+
     const float Speed = kWalkSpeed * DeltaSeconds * (Keys.IsHeld(KeyCode::Shift) || Keys.IsHeld(KeyCode::LeftShift) ? kFastFactor : 1.0f);
-    m_View.m_Yaw += (GetAxis(KeyCode::Left, KeyCode::Right) - GetStick(Pad.m_RightStickX)) * kTurnSpeed * DeltaSeconds;
-    m_View.m_Pitch += (GetAxis(KeyCode::Up, KeyCode::Down) + GetStick(Pad.m_RightStickY)) * kTurnSpeed * DeltaSeconds;
+    m_View.m_Yaw -= GetStick(Pad.m_RightStickX) * kTurnSpeed * DeltaSeconds;
+    m_View.m_Pitch += GetStick(Pad.m_RightStickY) * kTurnSpeed * DeltaSeconds;
     m_View.m_Pitch = std::clamp(m_View.m_Pitch, -kSteepest, kSteepest);
 
     const tp::K_MATH::CMatrix Turned =
@@ -744,8 +784,9 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
 void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 {
     CGameTask& Game = CGameTask::GetInstance();
+    const float GameSeconds = m_bIsHeld ? 0.0f : Frame.m_DeltaSeconds;
     m_DeltaSeconds = Frame.m_DeltaSeconds;
-    m_Seconds += Frame.m_DeltaSeconds;
+    m_Seconds += GameSeconds;
 
     if (!m_bIsPrepared)
     {
@@ -820,7 +861,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         }
     }
 
-    m_bHasFailed = m_bHasFailed || Game.HasFailed() || CScriptMan::GetInstance().HasFailed();
+    m_bHasFailed = m_bHasFailed || (!m_bOutlivesMaps && (Game.HasFailed() || CScriptMan::GetInstance().HasFailed()));
 
     if (m_bHasFailed)
     {
@@ -894,7 +935,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         ChoosePicture();
     }
 
-    if (IsPlaying())
+    if (m_bHasFreeCamera)
+    {
+        MoveCamera(Frame.m_DeltaSeconds);
+    }
+    else if (IsPlaying())
     {
         Game.SetPlayerInput(GetHands(Frame.m_DeltaSeconds));
         m_View.m_Position = snow::PlayableManager::GetInstance().GetPlayer()->GetPosition(); // whose surroundings count
@@ -915,8 +960,12 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 
     const char* const pPhase = CScriptMan::GetInstance().GetPhaseName();
-    GameWindows::GetInstance().Update(Frame.m_DeltaSeconds, pPhase[0] != '\0' ? pPhase : m_MapName.c_str());
-    UpdateScripts(Frame.m_DeltaSeconds);
+    GameWindows::GetInstance().Update(GameSeconds, pPhase[0] != '\0' ? pPhase : m_MapName.c_str());
+
+    if (!m_bIsHeld)
+    {
+        UpdateScripts(Frame.m_DeltaSeconds);
+    }
 
     // A script has asked for the next map. What is drawn goes before the level that it was made from, and not while the last picture is
     // still being drawn on the other thread.
@@ -930,7 +979,12 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 
     const auto Begin = std::chrono::steady_clock::now();
-    Game.Update(Frame.m_DeltaSeconds);
+
+    if (!m_bIsHeld)
+    {
+        Game.Update(Frame.m_DeltaSeconds);
+    }
+
     const std::chrono::duration<double, std::milli> Taken = std::chrono::steady_clock::now() - Begin;
     LogLedPeople(Frame.m_DeltaSeconds);
     LogPeople(Frame.m_DeltaSeconds, Taken.count());
@@ -943,7 +997,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     // Behind the game, so that the light of a scene's cut comes with its camera.
     if (m_bIsCollected && StageEnvironmentManager::GetInstance().HasStage())
     {
-        UpdateEnvironment(Frame.m_DeltaSeconds);
+        UpdateEnvironment(GameSeconds);
     }
 
     // Without a map the game stands still, but a character alone shall move.
@@ -1181,6 +1235,12 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 
     m_Renderer.SetClipBoxes(BgManager::GetInstance().FindHiddenBoxes(
         tp::K_MATH::Inverse(Camera.m_View).GetColumn(tp::K_MATH::kTranslationColumn)));
+
+    // What the scene's camera has in focus is nowhere in particular for another one.
+    if (m_bHasFreeCamera)
+    {
+        m_Renderer.GetPfxSettings().m_Dof.m_bEnabled = false;
+    }
 
     if (m_Renderer.Record(List, Meshes, Lights, Camera, m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {

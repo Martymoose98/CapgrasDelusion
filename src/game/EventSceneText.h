@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -193,6 +194,7 @@ struct EventSceneText
     EventBlock m_Scene; // for all of it, with the times of the scene
     std::vector<EventBlock> m_Cuts;
     float m_Length = 0.0f; // all cuts together, in seconds
+    std::set<std::string> m_UnbuiltLines; // keys of lines that nothing is made of yet
 };
 
 /** @brief Reads an event.scrl. 0x140394260 and 0x140380470 for the lines, 0x140378370 for what they become (read). */

@@ -27,6 +27,9 @@ public:
     /** @brief Stop, pause or resume, for what matches. */
     void Execute(const AkActionParams& Params, uint32_t Tick);
 
+    /** @brief All that an event has started go on from there. */
+    void Seek(AkPlayingId PlayingId, uint32_t Milliseconds);
+
     /**
      * @brief One tick of everything, into the buses.
      * @return the sounds that are over; their events do not know it yet, so that what follows can still belong to them
