@@ -106,6 +106,7 @@ public:
     explicit CActorVehicle(int32_t ChannelCount = kChannels) noexcept;
 
     CRunner& GetRunner(void) noexcept { return m_Runner; }
+    const CRunner& GetRunner(void) const noexcept { return m_Runner; }
 
     /** @brief How it moves. +0x15898. */
     CStateMachine<CActorVehicle>& GetSteering(void) noexcept { return m_Steering; }
@@ -244,6 +245,10 @@ public:
         SetKeepsOthersOut(Value);
     }
 
+    /** @brief 105 and 313, which sets it: 0x14019F950 and 0x14019FEF0 (read). */
+    bool IsFlying_maybe(void) const noexcept override { return m_bIsFlying; }
+    void SetFlying(bool Value) noexcept { m_bIsFlying = Value; }
+
     /** @brief 75: 0x14019F930 (read). */
     bool IsInAir(void) const noexcept override { return m_FloorDistance != 0.0f; }
 
@@ -309,6 +314,7 @@ private:
     Habits m_Habits;
     int32_t m_Variant = 0;       // +0x150B0
     Handle m_Target;
+    bool m_bIsFlying = false;               // +0x150C0
     bool m_bIsSolid = true;                 // +0x150C4
     bool m_bKeepsOthersOut = true;          // +0x150C5
     uint32_t m_HitFlags = 0;     // +0x15888

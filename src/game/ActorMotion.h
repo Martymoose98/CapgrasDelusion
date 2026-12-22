@@ -57,6 +57,12 @@ public:
     tp::mot::MotionChannel* GetChannel(int32_t Channel) noexcept;
     bool Play(int32_t Channel, const tp::mot::MotionOrder& Order);
 
+    /**
+     * @brief From now on sizes in the motions count, which the older engine leaves out if nobody asks for them: birds hide their folded wings
+     * like that in the air. libtp's manager looks for itself. 0x140403330 (read).
+     */
+    void UseSizes(void) noexcept;
+
     /** @brief Whether a channel moves what hangs on a bone; it always moves the bone itself. 0x14015A1F0 with 0x1404034E0 (read). */
     void SetBelowBoneMoved(int32_t Channel, const char* BoneName, bool Moves) noexcept;
 

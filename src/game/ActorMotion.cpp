@@ -127,6 +127,14 @@ bool ActorMotion::AddMotions(const tp::res::ResourcePack& Pack)
     return HasSome;
 }
 
+void ActorMotion::UseSizes(void) noexcept
+{
+    if (m_OldManager)
+    {
+        m_OldManager->SetWithScale(true);
+    }
+}
+
 bool ActorMotion::KeepFirstMotions(int32_t Packages) noexcept
 {
     if (!IsCreated())

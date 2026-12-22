@@ -9,6 +9,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActorKinds.h"
+#include "game/CActorEagle.h"
 #include "game/ActorMan.h"
 #include "game/AssetManager.h"
 #include "game/CActorHumanNpc.h"
@@ -402,12 +403,15 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
     const bool IsPerson = What == Kind::Unique;
     const Entry Somebody = FindEntry(What, Number);
 
-    const ActorKind* const pKind = What == Kind::Enemy ? FindActorKind(Somebody.m_Name) : nullptr;
+    // Of the other animals only the eagle has a class here; the cat's needs numbers that only the sheet of enemies has.
+    const ActorKind* const pKnown = IsPerson ? nullptr : FindActorKind(Somebody.m_Name);
+    const bool IsEagle = pKnown != nullptr && pKnown->m_Class == ActorMan::ClassNumber::Eagle;
+    const ActorKind* const pKind = What == Kind::Enemy || IsEagle ? pKnown : nullptr;
     const ActorMan::ClassNumber Class = IsPerson           ? ActorMan::ClassNumber::HumanNpc
                                         : pKind != nullptr ? pKind->m_Class
                                                            : ActorMan::ClassNumber::Event;
 
-    // Retail asks the actor whether it climbs or flies. Without classes for the animals, birds are Common, so that sheet is left out.
+    // Retail asks the actor whether it can fly (106). Most animals have no class here, so all of their sheet is left out.
     CActorModelBase* const pActor = Make(Somebody.m_Name, Class, What == Kind::Common ? Place : FindNearestFloor(Place));
 
     if (pActor == nullptr)
@@ -429,7 +433,11 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
     static constexpr float kDepth = 0.1f;  // 0x14041ED60
     static constexpr float kAbove = 0.05f; // 0x140ABE628
     const bool IsAnimal = What == Kind::Common;
-    pActor->PutOnFloor(IsAnimal ? kAnimalDepth : kDepth, false, IsAnimal ? kAnimalAbove : kAbove);
+
+    if (!IsEagle)
+    {
+        pActor->PutOnFloor(IsAnimal ? kAnimalDepth : kDepth, false, IsAnimal ? kAnimalAbove : kAbove);
+    }
 
     Add(*pActor, Id, IsPerson ? Number : kNone);
 
@@ -456,7 +464,13 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
                      Position.m_Z);
     }
 
-    if (pKind != nullptr && pKind->m_Class == ActorMan::ClassNumber::Animal)
+    if (IsEagle)
+    {
+        auto& Eagle = static_cast<CActorEagle&>(*pActor);
+        Eagle.GetRunner().SetSpeeds(pKind->m_Speeds);
+        Eagle.Begin();
+    }
+    else if (pKind != nullptr && pKind->m_Class == ActorMan::ClassNumber::Animal)
     {
         const EnemyParam Numbers = FindNumbers(*pKind, Number);
         auto& Animal = static_cast<CActorHasScript&>(*pActor);

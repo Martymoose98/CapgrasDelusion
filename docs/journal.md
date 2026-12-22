@@ -3,6 +3,14 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-22 - Eagles that fly
+
+![An eagle with spread wings against a blue sky with clouds](journal/2026_12_22_eagles.jpg)
+
+- The eagles hung in the air and did not move. Now they beat their wings, sail in curves and lean into them.
+- They have two pairs of wings: folded ones for sitting, and spread ones. Their motions shrink the pair that is not needed, but the older engine
+  only heeds sizes for the few that ask for it, and here nobody asked. Two people of the story need the same.
+
 ## 2026-12-22 - The dark hand
 
 ![A huge fist of black and glowing red comes out of the book and strikes at an enemy](journal/2026_12_22_dark_hand.jpg)

@@ -24,6 +24,7 @@ public:
         SmallmanArcher = 19, // CActorSmallmanArcher
         SmallmanMagic = 20,  // CActorSmallmanMagic
         Priest = 26,         // CActorPriest
+        Eagle = 137,         // CActorEagle
         Animal = 142,        // CActorAnimal
         Door = 146,     // CActorDoor
         Event = 161,    // CActorEvent: a model that a script or an event places

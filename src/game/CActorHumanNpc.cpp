@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 #include <memory>
 #include <utility>
 
@@ -180,6 +181,8 @@ void CActorHumanNpc::ChooseParts(std::string_view Model, int32_t Choice)
         bool m_bShows;
     };
 
+    static constexpr std::string_view kWithSizes[] = { "DEBOL", "YONAH" }; // whose motions make bones larger and smaller
+
     static constexpr Rule kRules[] = {
         { "KAINE", 1, false }, // but late in the story, two of its bits: not asked for here
         { "POPOL", 3, false },
@@ -195,16 +198,23 @@ void CActorHumanNpc::ChooseParts(std::string_view Model, int32_t Choice)
         ShowParts(kFirstChoice + kChoiceStep * static_cast<uint32_t>(Index), Index == Choice);
     }
 
+    const auto IsOf = [Model](std::string_view Kind)
+    {
+        return Model.size() >= Kind.size() && std::equal(Kind.begin(), Kind.end(), Model.begin(), [](unsigned char Left, unsigned char Right)
+                                                         { return Left == toupper(Right); });
+    };
+
     for (const Rule& Next : kRules)
     {
-        const bool IsOfIt = Model.size() >= Next.m_Model.size() &&
-                            std::equal(Next.m_Model.begin(), Next.m_Model.end(), Model.begin(),
-                                       [](unsigned char Left, unsigned char Right) { return Left == toupper(Right); });
-
-        if (IsOfIt)
+        if (IsOf(Next.m_Model))
         {
             ShowParts(Next.m_Group, Next.m_bShows);
         }
+    }
+
+    if (std::any_of(std::begin(kWithSizes), std::end(kWithSizes), IsOf))
+    {
+        GetMotion().UseSizes();
     }
 }
 

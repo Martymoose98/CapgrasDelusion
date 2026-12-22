@@ -716,6 +716,8 @@ add_library(game STATIC
     src/game/CActorAnimal.h
     src/game/CActorBodyBase.cpp
     src/game/CActorBodyBase.h
+    src/game/CActorEagle.cpp
+    src/game/CActorEagle.h
     src/game/CActorHasScript.cpp
     src/game/CActorHasScript.h
     src/game/CActorHasScriptNatives.cpp
@@ -801,6 +803,8 @@ add_library(game STATIC
     src/game/CStateScript.h
     src/game/CStateSeekByPath.cpp
     src/game/CStateSeekByPath.h
+    src/game/CSteeringBird.cpp
+    src/game/CSteeringBird.h
     src/game/CSteeringState.cpp
     src/game/CSteeringState.h
     src/game/CTask.cpp

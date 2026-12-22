@@ -18,7 +18,9 @@
 #include <vector>
 
 #include "game/ActionTargets.h"
+#include "game/ActorKinds.h"
 #include "game/ActorMan.h"
+#include "game/CActorEagle.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CActorMachomanLeader.h"
 #include "game/CCamera.h"
@@ -1211,6 +1213,68 @@ static void TestAnimalPrograms(void)
     }
 }
 
+/** @brief An eagle without a model, over nothing: it flies on, turns round now and then, and leans into the curve. */
+static void TestEagle(void)
+{
+    static constexpr float kPi = std::numbers::pi_v<float>;
+    static constexpr float kFlySpeed = 5.0f;
+    static constexpr float kSeconds = 60.0f;
+    static constexpr int32_t kFewOf = 100;
+    static constexpr int kUp = 1;
+    static constexpr int kAhead = 2;
+
+    // One step: as far as asked, there if it is nearer, and round the short way for something behind.
+    const tp::K_MATH::CVector North = { 0.0f, 0.0f, 1.0f };
+    const tp::K_MATH::CVector Left = { 1.0f, 0.0f, 0.0f };
+    const tp::K_MATH::CVector Step = CRunner::StepDirection(North, Left, kPi / 6.0f);
+    CHECK(std::fabs(Step.m_X - 0.5f) < 1.0e-5f && std::fabs(Step.m_Y) < 1.0e-5f && Step.m_Z > 0.86f);
+    CHECK(CRunner::StepDirection(North, Left, kPi).m_X == 1.0f);
+    const tp::K_MATH::CVector Behind = tp::K_MATH::GetDirection({ -0.1f, 0.0f, -1.0f });
+    CHECK(CRunner::StepDirection(North, Behind, 0.1f).m_X < -0.09f);
+    const tp::K_MATH::CVector Rising = CRunner::StepDirection(North, tp::K_MATH::GetDirection({ 0.0f, 1.0f, 1.0f }), 0.1f);
+    CHECK(std::fabs(Rising.m_Y - std::sin(0.1f)) < 1.0e-5f && Rising.m_X == 0.0f);
+
+    ActorMan& Actors = ActorMan::GetInstance();
+
+    for (const float FrameRate : { 60.0f, 240.0f })
+    {
+        auto& Eagle = static_cast<CActorEagle&>(*Actors.Create(ActorMan::ClassNumber::Eagle, {}));
+        Eagle.SetPosition({ 0.0f, 50.0f, 0.0f });
+        Eagle.GetRunner().SetSpeeds(FindActorKind("eagle010")->m_Speeds);
+        Eagle.Begin();
+
+        float Path = 0.0f;
+        float MostLean = 0.0f;
+        int32_t OtherSide = 0;
+
+        const auto FrameCount = static_cast<int32_t>(kSeconds * FrameRate);
+
+        for (int32_t Frame = 0; Frame < FrameCount; ++Frame)
+        {
+            const tp::K_MATH::CVector Before = Eagle.GetPosition();
+            const tp::K_MATH::CVector AheadBefore = Eagle.GetMatrix().GetColumn(kAhead);
+            const float LeansLeft = tp::K_MATH::DotProduct(Eagle.GetModelPlace().GetColumn(kUp), Eagle.GetMatrix().GetColumn(0));
+            Eagle.Execute(1.0f / FrameRate);
+            Eagle.UpdateModel(1.0f / FrameRate);
+            Eagle.ApplyWay();
+            Path += tp::K_MATH::GetLength(Eagle.GetPosition() - Before);
+
+            // How far it leans says how fast it turns in the next frame, and to the same side; but when a curve ends, the way straight on is
+            // that of a frame ago, in retail too, and it turns back by that much.
+            const float TurnsLeft = AheadBefore.m_Z * Eagle.GetMatrix().GetColumn(kAhead).m_X -
+                                    AheadBefore.m_X * Eagle.GetMatrix().GetColumn(kAhead).m_Z;
+            OtherSide += TurnsLeft * LeansLeft < -1.0e-6f ? 1 : 0;
+            MostLean = std::max(MostLean, std::fabs(LeansLeft));
+        }
+
+        CHECK(std::fabs(Eagle.GetPosition().m_Y - 50.0f) < 0.01f);
+        CHECK(Path > kFlySpeed * kSeconds * 0.95f && Path < kFlySpeed * kSeconds * 1.01f);
+        CHECK(MostLean > 0.05f && MostLean < std::sin(kPi / 6.0f) + 0.01f);
+        CHECK(OtherSide * kFewOf < FrameCount);
+        Actors.DeleteAll();
+    }
+}
+
 int main(void)
 {
     TestValues();
@@ -1228,6 +1292,7 @@ int main(void)
     TestGroupCallbacks();
     TestLeadingActors();
     TestAnimalPrograms();
+    TestEagle();
     TestSceneNames();
     TestProgress();
     TestFade();
