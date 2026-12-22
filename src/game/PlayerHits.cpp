@@ -1,15 +1,19 @@
 /** @brief What a hit does to the player: the part of snow::ActorPlayable that has to do with it. */
 #include <algorithm>
+#include <cmath>
 #include <memory>
+#include <numbers>
 
 #include "capgras/Log.h"
 #include "game/ActorPlayable.h"
+#include "game/CCamera.h"
 #include "game/DamageInfo.h"
 #include "game/ParameterSet.h"
 #include "game/PlayerSpec.h"
 #include "game/ScriptCallbacks.h"
 #include "game/SnowEffectMan.h"
 #include "game/StateActionDamage.h"
+#include "game/StateActionGuard.h"
 #include "game/WeaponMan.h"
 
 namespace snow
@@ -50,6 +54,89 @@ CVector ActorPlayable::GetHitBallCenter(int32_t Ball) const noexcept
     }
 
     return tp::K_MATH::Transform(GetBonePlace(Bone), { pBall->m_Offset[0], pBall->m_Offset[1], pBall->m_Offset[2] });
+}
+
+/** @brief Whether a way points to where the body looks, or no more than half of a width beside it. In 0x140670F30 (read). */
+bool ActorPlayable::IsInFront(const CVector& Way, float Width) const noexcept
+{
+    const float Angle = CCamera::GetYawOf(Way) - CCamera::GetYawOf(GetMatrix().GetColumn(tp::K_MATH::kForwardColumn));
+
+    return std::hypot(Way.m_X, Way.m_Z) > 0.0f &&
+           std::fabs(std::remainder(Angle, 2.0f * std::numbers::pi_v<float>)) <= Width / 2.0f;
+}
+
+bool ActorPlayable::IsGuarding(const CVector& Way) const noexcept
+{
+    return m_pDamageSpec != nullptr && GetController().m_bGuardIsUp && IsInFront(Way, m_pDamageSpec->m_GuardAngle);
+}
+
+/**
+ * @brief In 0x1406C7B90 with 0x1406B2620 (read). For an attacker straight above retail compares the player's own direction in the world
+ * with the angle, so that it depends on where north is; here that is no guard.
+ */
+bool ActorPlayable::GuardsInTime(const DamageInfo& Hit, const CActor& Attacker) const noexcept
+{
+    static constexpr int32_t kBlow = 2; // no magic
+
+    const ActionStateController& Controller = GetController();
+    const bool IsReady = Controller.m_bGuardsInTime && !Controller.m_bGuardWasHeld && !m_bIsLimited && m_pDamageSpec != nullptr;
+    const bool Throws = Hit.Has(DamageFlag_Throws | DamageFlag_ThrowsFar);
+    const bool IsToBeGuarded = !Hit.Has(DamageFlag_HitsAlways) && (Hit.Has(DamageFlag_Unknown200) || (Hit.m_Kind == kBlow && !Throws));
+
+    // Not by GetPush: a direction of the hit's own counts without its flag, too.
+    const bool HasWay = tp::K_MATH::DotProduct(Hit.m_Direction, Hit.m_Direction) > 0.0f;
+    const CVector Back = HasWay ? Hit.m_Direction * -1.0f : Attacker.GetWaist() - GetWaist();
+
+    return IsReady && IsToBeGuarded && IsInFront(Back, m_pDamageSpec->m_InTimeAngle);
+}
+
+/** @brief A guard has held: by how strong the blow was, and by how much of the guard is left. In 0x1406C7B90 (read). */
+void ActorPlayable::PlayGuardSounds(const DamageInfo& Hit)
+{
+    enum Strength : size_t
+    {
+        Strength_Light = 0,
+        Strength_Middle = 1,
+        Strength_Heavy = 2,
+        Strength_Magic = 3,
+    };
+
+    static constexpr int32_t kMagic = 3;
+
+    const Param::ParameterSetAccessor* const pNumbers = GetParameters();
+
+    if (m_pCommon == nullptr || pNumbers == nullptr)
+    {
+        return;
+    }
+
+    const Strength Which = Hit.m_Kind == kMagic         ? Strength_Magic
+                           : Hit.Has(DamageFlag_Heavy)  ? Strength_Heavy
+                           : Hit.Has(DamageFlag_Middle) ? Strength_Middle
+                                                        : Strength_Light;
+
+    if (const char* const pName = m_pCommon->m_GuardSounds[Which].Get(); pName != nullptr && *pName != '\0')
+    {
+        PlaySe(pName);
+    }
+
+    const int32_t Full = pNumbers->GetMaxGuard();
+    const float Share = Full > 0 ? std::clamp(static_cast<float>(pNumbers->GetGuard()) / static_cast<float>(Full), 0.0f, 1.0f) : 1.0f;
+    const PlayerCommonSpec::GuardLeft* const pRows = m_pCommon->m_GuardLeft.Get();
+    const PlayerCommonSpec::GuardLeft* pNearest = nullptr;
+
+    for (int32_t Index = 0; pRows != nullptr && Index < m_pCommon->m_GuardLeftCount; ++Index)
+    {
+        if (pRows[Index].m_Share >= Share && (pNearest == nullptr || pRows[Index].m_Share < pNearest->m_Share))
+        {
+            pNearest = &pRows[Index];
+        }
+    }
+
+    if (pNearest != nullptr && pNearest->m_Sound.Get() != nullptr)
+    {
+        PlaySe(pNearest->m_Sound.Get());
+    }
 }
 
 /** @brief How the body answers, by the flags of the hit. In 0x1406C7B90 (read). */
@@ -187,9 +274,23 @@ bool ActorPlayable::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
     }
 
     m_Targets.Remember(*pAttacker, TargetFinder::Reason::Attacker);
-    capgras::NotBuilt(0x1406B2620, "the player's guard, and one that comes just in time");
-
     const Reeling Asked = ChooseReeling(Hit, Answers);
+
+    if (GuardsInTime(Hit, *pAttacker))
+    {
+        // Nothing is lost. Not built: what is seen and heard of it besides its action.
+        if (Hit.Has(DamageFlag_Unknown200))
+        {
+            Result.m_Flags |= DamageResult_InTime;
+            Find(Hit.m_Attacker)->HandleMessage({ ActorMessage::kGuardedInTime, this, 0 });
+        }
+
+        RequestState(std::make_unique<StateActionJustGuard>(*this, Hit.m_Attacker, Hit.m_Flags));
+        ChangeState();
+
+        return true;
+    }
+
     Reeling Which = Asked;
     Answers = Hit.Has(DamageFlag_HitsAlways) ? Answers | HitAnswer_All : Answers;
 
@@ -222,6 +323,7 @@ bool ActorPlayable::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
     {
         Result.m_Flags &= ~DamageResult_Life;
         Which = Reeling::GuardHeld;
+        PlayGuardSounds(Hit);
         Answers &= ~HitAnswer_Bleeds;
     }
     else if (Result.Has(DamageResult_GuardEmpty))

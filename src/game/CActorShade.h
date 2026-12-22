@@ -26,6 +26,9 @@ public:
     /** @brief 70: whom enemies strike. */
     uint32_t GetTargets(void) const noexcept override { return Kind_Player | Kind_Companion | Kind_Unknown10 | Kind_Unknown800; }
 
+    /** @brief 180: 0x140199A50 (read), of its messages only the one for a blow that was turned back. */
+    int32_t HandleMessage(const ActorMessage& Message) override;
+
     /** @brief 372: 0x1401FCFB0 (read). */
     bool HandleStateMessage(const StateMessage& Message) override { return m_Wishes.HandleMessage(Message); }
 

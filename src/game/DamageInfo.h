@@ -57,6 +57,7 @@ enum DamageResultFlag : uint32_t
     DamageResult_GuardEmpty = 0x800, // the guard is gone
     DamageResult_Staggers = 0x1000,  // the endurance is gone
     DamageResult_Invulnerable = 0x2000,
+    DamageResult_InTime = 0x20000, // guarded at the right moment
     DamageResult_Crushed = 0x40000,      // dead, by one and a half times the full life
     DamageResult_GuardThrough = 0x80000, // by one and a half times the full guard
     DamageResult_LifeKept = 0x10000000,  // would be dead, but keeps 1

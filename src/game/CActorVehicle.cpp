@@ -30,7 +30,11 @@ int32_t CActorVehicle::FindNumber(MotionNumber Number)
         "_dm_damageL^b^die_01",   "_dm_blow^f_01",          "_dm_blowDamage^f_01",   "_dm_damageL^f^lo_01",
         "_dm_blowDamage^f^re_01", "_dm_damageL^f^die_01",   "_dm_blow^f_02",         "_dm_blowDamage^f_02",
         "_dm_damageL^b^lo_01",    "_dm_blowDamage^f^re_02", "_dm_damageL^b^die_01",  "_dm_die_01",
-        "_dm_die_02",             "",
+        "_dm_die_02",             "_dm_fall^lo_01",         "_dm_faint^lo_01",       "_dm_flick_01",
+        "_01_stay^lo_02",         "_dmgAir",                "_dmgAirDrop",           "_dmgAirLand",
+        "_dmgSAir_f",             "_df_stepstay^lo_01",     "_df_step^b^lo_01",      "_df_step^l^lo_01",
+        "_df_step^r^lo_01",       "",                       "",                      "",
+        "",
     };
     static_assert(std::size(kNames) == static_cast<size_t>(MotionNumber::Count));
 

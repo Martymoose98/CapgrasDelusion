@@ -3,10 +3,12 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 #include "game/ActionCamera.h"
 #include "game/ActorActionBody.h"
 #include "game/CCamera.h"
+#include "game/CameraLook.h"
 #include "game/CameraStatus.h"
 #include "game/LerpParameter.h"
 #include "game/PlayerInput.h"
@@ -169,6 +171,7 @@ struct CameraOptionTables
     float m_FollowRate[kSteps]; // +0x168
     float m_HeightRate[kSteps]; // +0x190
     float m_Unknown1B8[kSteps];
+    float m_LockOnStrength[kSteps]; // +0x1E0, of its speeds and rates
 };
 
 /** @brief The payload of game_camera_param.bxon, as far as it is read. The type name and id are the file's. */
@@ -186,7 +189,9 @@ struct GameCameraParam
     MouseSmoothing m_Mouse; // +0x30
     uint32_t m_RecordCount; // +0x58
     tp::fnd::RelPtr<CameraRecord> m_Records;
-    uint8_t m_Unknown2070[36];
+    uint32_t m_LookCount;   // +0x60
+    tp::fnd::RelPtr<CameraLookParam> m_Looks;
+    uint8_t m_Unknown2078[28];
     CameraOptionTables m_Options; // +0x84
 };
 
@@ -206,6 +211,7 @@ struct CameraSettings
     int32_t m_PitchRate = 5;
     int32_t m_SwingSpeed = 5;
     int32_t m_SwingDelay = 5;
+    int32_t m_LockOnStrength = 5;
     bool m_bTurningPulls = true;
 };
 
@@ -308,15 +314,21 @@ private:
     class Rotator
     {
     public:
-        void Start(float From, float To, const LerpOption& Option, bool EndsByHand) noexcept; // 0x14034A210 (read)
+        /** @brief 0x14034A210 (read). @param EndsThere else it stays on, and follows its goal */
+        void Start(float From, float To, const LerpOption& Option, bool EndsByHand, bool EndsThere = true) noexcept;
         void End(const LerpOption& Option) noexcept;
+
+        /** @brief At once, and no step is left. */
+        void Stop(void) noexcept { *this = { .m_MostSpeed = m_MostSpeed }; }
 
         /** @brief 0x14064B6B0 (read): the step of this frame. */
         float Update(float Angle, float Seconds, bool IsTurnedByHand) noexcept;
 
         bool m_bIsOn = false;
         bool m_bEnds = false;
+        bool m_bEndsThere = true;   // +0x02
         bool m_bEndsByHand = false; // +0x03
+        bool m_bIsStarting = false; // +0x04, on its first way, for which there is a time
         lerp_parameter_rad m_Angle = { 0.0f, 0.1f, 1e-4f, 1e-4f };
         lerp_parameter_rad m_Step = { 0.0f, 1.0f, 1e-3f, 1e-5f }; // +0xA8
         float m_MostSpeed = -1.0f;                                // +0x14C, degrees a second
@@ -327,12 +339,15 @@ private:
     {
         Rotator m_Yaw;
         Rotator m_Pitch; // +0x158
+
+        bool IsOn(void) const noexcept { return m_Yaw.m_bIsOn || m_Pitch.m_bIsOn; }
     };
 
     /** @brief Whose they are; one with a higher number goes before those with a lower one. Only those that are built have a name. */
     enum TurnerNumber : size_t
     {
         Turner_Swing = 0,
+        Turner_LockOn = 2,
         Turner_Action = 5,
         Turner_FromBehind = 6,
         Turner_Script = 7,
@@ -343,7 +358,45 @@ private:
      * @brief Whether one may begin: 0x140125260 (read). None that goes before it may be on. Those behind it end, and the hands' last step.
      * @param IfNotByHand not while the player's hands turn the camera. @param AtOnce the others do not run out.
      */
-    bool ClaimTurner(TurnerNumber Number, bool IfNotByHand, bool AtOnce) noexcept;
+    bool ClaimTurner(TurnerNumber Number, bool IfNotByHand, bool AtOnce, bool StopsHands = true) noexcept;
+
+    /** @brief The five things that it can look at by itself; a higher one goes before the lower ones. Only one is built. */
+    enum LookNumber : size_t
+    {
+        Look_LockOn = 2, // whom the player has locked on to
+        kLooks = 5,
+    };
+
+    /** @brief The first word of each, set by 0x140656210 (read). */
+    static constexpr TurnerNumber GetTurner(LookNumber Number) noexcept
+    {
+        constexpr std::array<size_t, kLooks> kNumbers = { 1, 4, Turner_LockOn, 3, 8 };
+
+        return static_cast<TurnerNumber>(kNumbers[Number]);
+    }
+
+    // CSnowCameraLooks.cpp: the camera turns to somebody by itself.
+
+    /** @brief Every frame, after the hands and before the swing. 0x14064F630 (read), but for the looks that are not built. */
+    void UpdateLooks(snow::ActorActionBody& Actor, float Seconds) noexcept;
+    void UpdateLook(snow::ActorActionBody& Actor, LookNumber Number, float Seconds, bool& SetsDistance) noexcept;
+    bool KeepLockOn(snow::ActorActionBody& Actor, bool Starts) noexcept;
+    bool MayLockOn(const snow::ActorActionBody& Actor) const noexcept;
+    void StartLook(snow::ActorActionBody& Actor, LookNumber Number, const LookTarget& Target, const CameraLookParam* pParam,
+                   bool IsAgain) noexcept;
+    void EndLook(snow::ActorActionBody& Actor, LookNumber Number, const LerpOption& Option, bool TellsPlayer) noexcept;
+    void MeasureLook(LookNumber Number) noexcept;
+    void SetLookSpeeds(LookNumber Number, float Factor) noexcept;
+    void SetLookRates(LookNumber Number, float Factor) noexcept;
+    void TurnBoth(TurnerNumber Number, const CameraLook::Angles& Goal, const LerpOption& Option, bool EndsThere, bool EndsByHand,
+                  bool AtOnce) noexcept;
+    const CameraLookParam* FindLookParam(std::string_view Name) const noexcept;
+
+    /** @brief Whether a look keeps scripts from turning the camera. +0xA978 (read). */
+    bool IsHeldByLook(void) const noexcept;
+
+    /** @brief How strong the player wants it, 0 for not at all. In 0x14064F630 (read), +0x264 of the look. */
+    float GetLookFactor(void) const noexcept;
 
     /** @brief One axis of 0x14064C4D0. */
     struct Swing
@@ -380,7 +433,7 @@ private:
     void SwingAxis(Swing& Which, Rotator& Turner, const CameraSwingParam& Param, float Angle, float Target, bool IsYaw,
                    float Seconds) noexcept;
     void LimitYaw(float Before, float Seconds) noexcept;
-    void UpdateAngles(const snow::ActorActionBody& Actor, float Seconds) noexcept; // 0x140658900, 0x14064BA70 (read)
+    void UpdateAngles(snow::ActorActionBody& Actor, float Seconds) noexcept; // 0x140658900, 0x14064BA70 (read)
     void FollowTarget(float Seconds) noexcept;                                     // 0x14064EE80 (read)
     void LimitLag(void) noexcept;                                                  // 0x140654290 (read)
 
@@ -391,6 +444,7 @@ private:
     const CameraStage& GetStage(void) const noexcept { return m_Stages[m_Stage]; }
 
     static constexpr size_t kDistanceLayers = 12;
+    static constexpr size_t kLookLayer = 2; // of the distance
     static constexpr size_t kViewLayers = 4;
     static constexpr size_t kOffsetLayers = 3;
     static constexpr size_t kRateLayers = 3;
@@ -429,6 +483,8 @@ private:
     Swing m_YawSwing;                       // +0xC6D0
     Swing m_PitchSwing;                     // +0xC820
     std::array<Turner, kTurners> m_Turners; // +0x8640
+    std::array<CameraLook, kLooks> m_Looks; // +0xB9D8
+    float m_HandsRate = 1.0f;               // +0xA65C: a look can hold the hands
 
     bool m_bIsYawLimited = false;                                          // +0xAB30, the first of six
     float m_YawMiddle = 0.0f;                                              // +0xAB34, radians

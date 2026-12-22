@@ -15,6 +15,7 @@
 #include "game/PlayerSpec.h"
 #include "game/StateActionAttack.h"
 #include "game/StateActionDodge.h"
+#include "game/StateActionGuard.h"
 #include "game/StateActionMove.h"
 #include "game/WeaponMan.h"
 
@@ -269,8 +270,12 @@ bool ActorPlayable::DecideBlow(Wish Which)
     Key.m_Situation = Situation::Usual;
     Key.m_DodgeSide = AttackKey::kNoSide;
 
-    // Not built: out of a guard at the right moment (JustGuard), and out of a turn on the run.
-    if (Controller.m_bOutOfJump)
+    // Not built: out of a turn on the run.
+    if (!Controller.m_bGuardIsForgotten && dynamic_cast<const StateActionJustGuard*>(GetState()) != nullptr)
+    {
+        Key.m_Situation = Situation::JustGuard;
+    }
+    else if (Controller.m_bOutOfJump)
     {
         Key.m_Situation = Situation::Jump;
     }
@@ -514,9 +519,18 @@ void ActorPlayable::DecideWishes(void)
         return;
     }
 
-    if (IsAskedFor(Wish::Guard) && CanDo(Wish::Guard))
+    if (CanDo(Wish::Guard))
     {
-        capgras::NotBuilt(0x140592D30, "guarding");
+        // Not built: something at +0x3B8 of the controller keeps one from guarding with a button that is still held.
+        const bool IsPressed = IsAskedFor(Wish::Guard);
+        const bool IsHeld = GetController().m_Cancel.AllowsHeld(Wish::Guard) && GetWishButton(Wish::Guard).m_bHeld;
+
+        if (IsPressed || IsHeld)
+        {
+            RequestState(std::make_unique<StateActionGuard>(*this, IsPressed, !IsPressed && GetController().m_bGuardGoesOn));
+
+            return;
+        }
     }
 
     DecideMoving();
@@ -562,6 +576,25 @@ bool ActorPlayable::IsAimingAt(const CActor& Other) const noexcept
     const TargetFinder::Target* const pTarget = m_Targets.GetBest();
 
     return pTarget != nullptr && pTarget->m_Actor == Other.GetHandle();
+}
+
+void ActorPlayable::AimAtGuarded(const CActor* pWhom) noexcept
+{
+    static constexpr int32_t kFirstBall = 0;
+
+    if (pWhom == nullptr)
+    {
+        m_Targets.Forget(TargetFinder::Reason::Guarded);
+
+        return;
+    }
+
+    m_Targets.Remember(*pWhom, TargetFinder::Reason::Guarded, kFirstBall);
+
+    if (m_Targets.IsLocked())
+    {
+        m_Targets.Lock(*pWhom);
+    }
 }
 
 void ActorPlayable::KeepTarget(bool Value) noexcept

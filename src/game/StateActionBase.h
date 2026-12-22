@@ -42,6 +42,9 @@ public:
     /** @brief 12, with the number 1: a blow of the actor has met. */
     virtual void OnOwnHit(const CActor& /*Target*/, const DamageResult& /*Result*/, const DamageInfo& /*Hit*/) {}
 
+    /** @brief 12, with the numbers 5 and 6: Flag_StopsTime and Flag_PushesAttacker, which only a guard just in time understands. */
+    virtual void HandleFlag(uint8_t /*Flag*/) {}
+
     /** @brief 11: at the end of the frame. */
     virtual void LastUpdate(float /*Seconds*/) {}
 

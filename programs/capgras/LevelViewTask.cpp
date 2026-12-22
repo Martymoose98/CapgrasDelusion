@@ -394,6 +394,15 @@ void LevelViewTask::LogDeeds(void) noexcept
         m_PlayerMagic = Magic;
     }
 
+    const int32_t Guard = Player.GetParameters() != nullptr ? Player.GetParameters()->GetGuard() : 0;
+
+    if (Guard < m_PlayerGuard)
+    {
+        capgras::Log("%.2f s: guard of the player: %d of %d", m_PlayedSeconds, Guard, Player.GetParameters()->GetMaxGuard());
+    }
+
+    m_PlayerGuard = Guard;
+
     if (HitCount != m_HitCount)
     {
         capgras::Log("%.2f s: %zu hits in the world", m_PlayedSeconds, HitCount);
@@ -426,11 +435,13 @@ static void LogNearestActor(const tp::K_MATH::CVector& Place, const CActor* pExc
     }
 }
 
-PlayerInput LevelViewTask::Hunt(void) const noexcept
+PlayerInput LevelViewTask::Hunt(uint8_t Held) const noexcept
 {
     static constexpr float kNearEnough = 2.0f;
     static constexpr float kBlowSeconds = 0.4f; // from one press of the button to the next
     static constexpr float kPressSeconds = 0.1f;
+    static constexpr float kHoldSeconds = 1.2f; // so long another button is held, and
+    static constexpr float kTurnSeconds = 0.2f; // for the first part of that the player turns to the enemy
 
     const snow::ActorPlayable& Player = *snow::PlayableManager::GetInstance().GetPlayer();
     std::optional<tp::K_MATH::CVector> Nearest;
@@ -453,7 +464,9 @@ PlayerInput LevelViewTask::Hunt(void) const noexcept
         return Input;
     }
 
-    if (std::hypot(Nearest->m_X, Nearest->m_Z) > kNearEnough)
+    const bool Turns = Held != 0 && std::fmod(m_PlayedSeconds, kHoldSeconds) < kTurnSeconds;
+
+    if (Turns || std::hypot(Nearest->m_X, Nearest->m_Z) > kNearEnough)
     {
         // The two directions of the stick, as the camera has them.
         const tp::K_MATH::CMatrix& Camera = CameraManager::GetInstance().GetMatrix();
@@ -461,6 +474,10 @@ PlayerInput LevelViewTask::Hunt(void) const noexcept
         const tp::K_MATH::CVector Right = snow::TurnByCamera(Camera, { 1.0f, 0.0f });
         const float Length = tp::K_MATH::GetLength(*Nearest);
         Input.m_Move = { tp::K_MATH::DotProduct(*Nearest, Right) / Length, tp::K_MATH::DotProduct(*Nearest, Ahead) / Length };
+    }
+    else if (Held != 0)
+    {
+        Input.m_FightHeld = Held;
     }
     else if (std::fmod(m_PlayedSeconds, kBlowSeconds) < kPressSeconds)
     {
@@ -517,7 +534,7 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
 
     if (m_Hand > 0 && Hands[m_Hand - 1].m_bHunts)
     {
-        Input = Hunt();
+        Input = Hunt(Hands[m_Hand - 1].m_Input.m_FightHeld);
     }
 
     return Input;

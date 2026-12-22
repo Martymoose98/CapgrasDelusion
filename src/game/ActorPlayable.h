@@ -68,6 +68,7 @@ public:
 
     /** @brief 370: how it takes hits. 0x140673FF0 (read). The row has to stay. */
     void SetDamageSpec(const DamageSpec& Spec) noexcept { m_pDamageSpec = &Spec; }
+    const DamageSpec* GetDamageSpec(void) const noexcept { return m_pDamageSpec; }
 
     /**
      * @brief 43 and 47: whether it goes round others, and they round it: 0x1406BE720 (read). Not built: in the boat it does not while it is
@@ -99,12 +100,18 @@ public:
     const TargetFinder& GetTargetFinder(void) const noexcept { return m_Targets; }
 
     bool IsLockedOn(void) const noexcept override { return m_Targets.IsLocked(); }
+    std::optional<LookTarget> GetLockedTarget(void) const noexcept override;
+    void Unlock(void) noexcept override { m_Targets.Unlock(); }
     bool IsAimingAt(const CActor& Other) const noexcept override;
     void KeepTarget(bool Value) noexcept override;
+    void AimAtGuarded(const CActor* pWhom) noexcept override;
     void StartTargetTurn(const command::RotateToActionTarget& Turn) noexcept override;
 
     /** @brief 70: enemies and what can be broken, and one more that is not known. 0x1400F88D0 (read). */
     uint32_t GetTargets(void) const noexcept override { return Kind_Unknown001 | Kind_Enemy | Kind_Unknown800; }
+
+    /** @brief 298: 0x140670F30 with 0x1406BF4F0 (read), but for the guard that the game's easy mode raises by itself. */
+    bool IsGuarding(const tp::K_MATH::CVector& Way) const noexcept override;
 
     /** @brief 82 to 84: a ball at each of some bones, for 0x1406BBAE0, 0x1406BBB10 and 0x1406BBA50 (read). Not built: that an action has
      * others (DamageCollisionOverride, 0x14067AF80). */
@@ -278,6 +285,7 @@ public:
     // 380 to 385: 0x1406B6060, 0x1406B60A0, 0x1406B6040, 0x1406B5FF0 and 0x1406B5FA0 (read), but for riding.
     bool CanMove(void) const noexcept override { return !IsForbidden(Forbidden_Move); }
     bool CanRun(void) const noexcept override { return !IsForbidden(Forbidden_Run); }
+    bool CanGuard(void) const noexcept override { return !IsForbidden(Forbidden_Guard); }
     bool CanDash(void) const noexcept override { return !IsForbidden(Forbidden_Dash) && ActorActionBody::CanDash(); }
     bool CanJump(void) const noexcept override { return !IsForbidden(Forbidden_Jump) && ActorActionBody::CanJump(); }
     bool CanJumpAgain(void) const noexcept override;
@@ -348,6 +356,9 @@ private:
     // A hit, in PlayerHits.cpp.
     const DamageSpec::HitBall* FindHitBall(int32_t Ball) const noexcept;
     Reeling ChooseReeling(DamageInfo& Hit, uint32_t& Answers) const noexcept;
+    void PlayGuardSounds(const DamageInfo& Hit);
+    bool GuardsInTime(const DamageInfo& Hit, const CActor& Attacker) const noexcept;
+    bool IsInFront(const tp::K_MATH::CVector& Way, float Width) const noexcept;
     void Bleed(void);
     void PushByHit(const DamageInfo& Hit);
 

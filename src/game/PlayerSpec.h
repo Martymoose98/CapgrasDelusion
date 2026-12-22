@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "game/HitStop.h"
 #include "game/TargetSpec.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/xon/Bxon.h"
@@ -173,12 +174,17 @@ struct DamageSpec
     float m_Unknown04;
     int32_t m_BallCount; // +0x08
     tp::fnd::RelPtr<HitBall> m_Balls;
-    float m_GuardAngle; // +0x10, the whole of it: 0x140670F30
-    float m_Unknown14[22];
+    float m_GuardAngle;  // +0x10, the whole of it: 0x140670F30
+    float m_InTimeAngle; // +0x14, the same for a guard just in time: 0x1406B2620
+    HitStopSpec m_InTimeStops[3];  // +0x18, after that guard: of a light, a middle and a heavy blow (0x140593230),
+    float m_InTimePush;            // +0x60, how fast whoever has struck goes back,
+    float m_InTimePushFades;       // +0x64
+    uint8_t m_bInTimePushReplaces; // +0x68, or is that added to where they are pushed already?
+    uint8_t m_Filler69[3];
     int32_t m_LeastEndurance[3]; // +0x6C, that its blows take, by the kind of weapon: 0x140670BD0
 };
 
-static_assert(sizeof(DamageSpec) == 128);
+static_assert(sizeof(DamageSpec) == 128 && offsetof(DamageSpec, m_InTimePush) == 0x60 + sizeof(tp::xon::hash_utf8_ptr));
 
 /** @brief A place on a player, for weapons, effects and what is carried: a bone, and from there a way and a turn. Read in 0x1406BB070. */
 struct PlayerPart
@@ -274,12 +280,25 @@ struct PlayerCommonSpec
     float m_LongPressView; // +0x50, the same of the button for the view
     uint8_t m_Unknown054[12];
     float m_DodgeFrontWidth; // +0x60, radians: how far to the side a dodge still counts as one to the front
-    uint8_t m_Unknown064[724];
+    uint8_t m_Unknown064[328];
+
+    /** @brief What is heard besides when a guard has held and no more than this share of it is left. */
+    struct GuardLeft
+    {
+        tp::fnd::RelPtr<char> m_Sound;
+        float m_Share;
+    };
+
+    tp::fnd::RelPtr<char> m_GuardSounds[4]; // +0x1AC, of a light, a middle and a heavy blow and of magic: 0x1406C7B90
+    int32_t m_GuardLeftCount;               // +0x1BC
+    tp::fnd::RelPtr<GuardLeft> m_GuardLeft;
+    uint8_t m_Unknown1C4[372];
     RatesOfEnemy m_ToEnemy;  // +0x338
     RatesOfEnemy m_ToSlot53; // +0x538, for those whose slot 53 says yes
 };
 
-static_assert(offsetof(PlayerCommonSpec, m_DodgeFrontWidth) == 0x60 && offsetof(PlayerCommonSpec, m_ToEnemy) == 0x338 && offsetof(PlayerCommonSpec, m_ToSlot53) == 0x538);
+static_assert(offsetof(PlayerCommonSpec, m_DodgeFrontWidth) == 0x60 && offsetof(PlayerCommonSpec, m_GuardSounds) == 0x1AC &&
+              offsetof(PlayerCommonSpec, m_ToEnemy) == 0x338 && offsetof(PlayerCommonSpec, m_ToSlot53) == 0x538);
 
 /** @brief A row of the table by which PlayerSetup names it; the file has one. */
 struct PlayerTargetSpec

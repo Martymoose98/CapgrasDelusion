@@ -249,6 +249,7 @@ public:
     int32_t HandleMessage(const ActorMessage& Message) override
     {
         m_Kills += Message.m_Number == ActorMessage::kKilled ? 1 : 0;
+        m_GuardedInTime += Message.m_Number == ActorMessage::kGuardedInTime ? 1 : 0;
 
         return 0;
     }
@@ -258,6 +259,7 @@ public:
     uint32_t m_LastFlags = 0;
     int32_t m_OwnHits = 0;
     int32_t m_Kills = 0;
+    int32_t m_GuardedInTime = 0;
 };
 
 /** @brief A blow with the reach of an arm, a metre before whoever strikes. */
@@ -671,6 +673,169 @@ static void TestBlow(void)
     World.Unload(Floor);
 }
 
+/** @brief The player's guard from the button on: just in time, held, from behind, broken, and forbidden; with lists as the game's are. */
+static void TestGuard(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+    static constexpr int32_t kLong = 1000;
+
+    using snow::ActionCancel;
+    using snow::command::ModeActions;
+    using snow::command::RaiseFlag;
+    using snow::command::WaitForever;
+    using snow::command::WaitTime;
+
+    const auto Wait = [](int32_t Frames) { return ActionFile::Make(WaitTime::kType, Frames); };
+    const auto Raise = [](RaiseFlag::Flag Which)
+    {
+        RaiseFlag Command = {};
+        Command.m_Type = RaiseFlag::kType;
+        Command.m_Flag = Which;
+        ActionFile::Command Bytes(sizeof(Command));
+        memcpy(Bytes.data(), &Command, sizeof(Command));
+
+        return Bytes;
+    };
+    const auto Allow = [](ActionCancel::What What, ActionCancel::By By)
+    { return ActionFile::Make(snow::command::SetCancel::kType, What, By, uint8_t{ 1 }, uint8_t{ 0 }); };
+    const ActionFile::Command AllowGuard = Allow(ActionCancel::What::Guard, ActionCancel::By::Both);
+    const ActionFile::Command GuardUp = Raise(RaiseFlag::Flag_GuardUp);
+    const ActionFile::Command ReleasedEnds = Raise(static_cast<RaiseFlag::Flag>(RaiseFlag::Flag_ReleasedExec + 12));
+
+    // The text lies behind the command, and the pointer counts from itself.
+    static constexpr char kPrefix[] = "guard";
+    static constexpr int32_t kToText = sizeof(ModeActions) - offsetof(ModeActions, m_Prefix);
+    ActionFile::Command StandAsGuard = ActionFile::Make(ModeActions::kType, kToText, 0.0f, uint32_t{ 0 });
+    StandAsGuard.insert(StandAsGuard.end(), std::begin(kPrefix), std::end(kPrefix));
+
+    ActionFile Lists;
+    Lists.Add("stay_guard_begin", { GuardUp, Raise(RaiseFlag::Flag_GuardsInTime), Wait(4), Raise(RaiseFlag::Flag_GuardsTooLate), Wait(2) });
+    Lists.Add("guard_exec_01", { GuardUp, StandAsGuard, ActionFile::Make(WaitForever::kType) });
+    Lists.Add("guard_stay", { ReleasedEnds, Wait(kLong) }); // the mode's, while the state goes on
+    Lists.Add("stay_guard_end_01", { Raise(RaiseFlag::Flag_GuardDown), Wait(3) });
+    Lists.Add("just_guard_begin", { Wait(3) });
+    Lists.Add("guard_hit_s_f", { Wait(2), Raise(RaiseFlag::Flag_GuardGoesOn), AllowGuard, Wait(3) });
+    Lists.Add("guard_break_f", { Wait(3) });
+    const std::vector<uint8_t> Bytes = Lists.Write();
+    const auto Actions = LoadActions(Bytes);
+
+    const LevelTable Levels;
+    auto Save = std::make_unique<GameSaveData>();
+    Save->Reset();
+    CPlayerParam Numbers(0, *Save);
+    Numbers.SetSpec(Levels.Get());
+
+    snow::RunnerSpec Runner = {};
+    Runner.m_WaistHeight = 0.7f;
+    Runner.m_Radius = 0.3f;
+    Runner.m_Walk.m_StickLength = 0.1f; // or it runs without the stick
+    Runner.m_Run.m_StickLength = Runner.m_Dash.m_StickLength = 0.5f;
+
+    snow::DamageSpec Spec = {};
+    Spec.m_GuardAngle = 2.0f;
+    Spec.m_InTimeAngle = 2.0f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeSquare());
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+
+    snow::ActorPlayable Player;
+    Player.SetRunnerSpec(Runner);
+    Player.SetParameters(&Numbers);
+    Player.SetDamageSpec(Spec);
+    Player.AddActions(*Actions);
+    Player.PlaceAt({}, true);
+
+    Fighter Enemy;
+    uint32_t Blow = 0;
+    PlayerInput Input;
+
+    const auto Go = [&Player, &Input](int32_t Frames)
+    {
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            Player.SetInput(Input, kSeconds);
+            Player.PrepareExecute(kSeconds);
+            Player.Execute(kSeconds);
+            Player.UpdateModel(kSeconds);
+            Player.LastUpdate(kSeconds);
+        }
+    };
+    const auto Hold = [&Input](bool Value) { Input.m_FightHeld = Value ? 1u << static_cast<uint32_t>(FightButton::Slot3) : 0; };
+    const auto IsDoing = [&Player](const char* Name)
+    {
+        const char* const pList = Player.GetCommands().GetListName();
+
+        return pList != nullptr && strcmp(pList, Name) == 0;
+    };
+    const auto Strike = [&Enemy, &Player, &Blow](float Ahead, int32_t Guard)
+    {
+        Enemy.SetPosition({ 0.0f, 0.0f, Ahead });
+        DamageInfo Hit = MakeBlow(Enemy, ++Blow, CActor::Kind_Player);
+        Hit.m_Point = Player.GetWaist();
+        Hit.m_Guard = Guard;
+        Hit.m_Flags |= DamageFlag_Unknown200;
+        CActor* const Others[] = { &Player };
+        DamageMan::ExecuteHit(Hit, Others);
+    };
+
+    Go(2);
+
+    // In the first moment nothing is lost, and the attacker is told.
+    Hold(true);
+    Go(2);
+    CHECK(IsDoing("stay_guard_begin") && Player.GetCurrentWish() == snow::Wish::Guard);
+    Strike(1.0f, 20);
+    CHECK(IsDoing("just_guard_begin") && Save->m_Life[0] == 100 && Numbers.GetGuard() == 100);
+    CHECK(Enemy.m_GuardedInTime == 1 && (Enemy.m_LastFlags & DamageResult_InTime) != 0);
+    // The button is still down, and what it begins now is never at the right moment.
+    Go(6);
+    CHECK(IsDoing("stay_guard_begin") && Player.GetController().m_bGuardWasHeld);
+
+    // Later the guard loses what the blow takes, and goes on from the middle as long as the button is held.
+    Hold(false);
+    Go(1);
+    Hold(true);
+    Go(10);
+    CHECK(IsDoing("guard_stay") && Player.GetCurrentWish() == snow::Wish::Guard);
+    Strike(1.0f, 20);
+    CHECK(IsDoing("guard_hit_s_f") && Save->m_Life[0] == 100 && Numbers.GetGuard() == 80 && Enemy.m_GuardedInTime == 1);
+    Go(5);
+    CHECK(IsDoing("guard_stay") && Player.GetController().m_bGuardWasHeld);
+
+    // From behind it does not help.
+    Strike(-1.0f, 20);
+    CHECK(Save->m_Life[0] == 70 && Numbers.GetGuard() == 80);
+    Go(8);
+
+    // It breaks, and life is safe once more.
+    Hold(false);
+    Go(1);
+    Hold(true);
+    Go(10);
+    Strike(1.0f, 80);
+    CHECK(IsDoing("guard_break_f") && Save->m_Life[0] == 70);
+    Go(8);
+
+    // The button is let go, and a script forbids it.
+    Hold(false);
+    Go(1);
+    Hold(true);
+    Go(10);
+    Hold(false);
+    Go(2);
+    CHECK(IsDoing("stay_guard_end_01"));
+    Go(8);
+    CHECK(Player.GetCurrentWish() == snow::Wish::None);
+    Player.SetForbiddenByScript(snow::Forbidden_Guard, true);
+    Hold(true);
+    Go(3);
+    CHECK(Player.GetCurrentWish() == snow::Wish::None);
+
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
 /** @brief The large shade without a model, whose motions are over at once: it is hurt, dies, does not count any more, fades and is gone. */
 static void TestLargeShade(void)
 {
@@ -920,6 +1085,7 @@ int main(void)
     TestHitStop();
     TestSwingLevels();
     TestBlow();
+    TestGuard();
     TestBattleStatus();
     TestTargetFinder();
     TestLargeShade();
