@@ -17,9 +17,9 @@ class CActorModelBase;
  * half-way: the angle that is left is then as large as the one that it has turned. That is what retail's steps do (read: the parts of a
  * model, 0x140151F80, are placed after the turn, slot 255), and ours has to do the same.
  *
- * Whoever has one calls Choose() while the frame is worked out and Turn() on the pose. Not built here: whom they notice by themselves and
- * who sees whom (0x1402B0020), that they nod (0x1401989D0, +0x15860), and state 5, in which the rate is 0.15 and the angles are measured
- * from the body (0x1401F0D60 and 0x1401EE290).
+ * Whoever has one calls Choose() while the frame is worked out and Turn() on the pose. Whom they notice by themselves they know better
+ * (CActorHumanNpc::LookAround). Not built here: that they nod (0x1401989D0, +0x15860), and state 5, in which the rate is 0.15 and the
+ * angles are measured from the body (0x1401F0D60 and 0x1401EE290).
  */
 class HeadLook
 {
@@ -66,6 +66,9 @@ public:
 
     /** @brief The last one, or null: about whom Choose() wants to know whether they are seen. */
     const CActor* GetLast(void) const noexcept { return CActor::Find(m_Last); }
+
+    /** @brief Whom they look at, or null, but for the last one. */
+    const CActor* GetTarget(void) const noexcept { return CActor::Find(m_Target); }
 
     /** @brief Whom they have noticed by themselves, or nobody. For a head that is not led; a part of 0x1401989D0 (read). */
     void SetNoticed(const CActor* pOther) noexcept { m_Target = pOther != nullptr ? pOther->GetHandle() : CActor::Handle(); }

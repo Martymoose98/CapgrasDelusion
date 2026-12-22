@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <unordered_map>
@@ -376,6 +377,54 @@ struct RunnerMoveType
     uint8_t m_bInAir;
 };
 
+/** @brief The stick's direction as the action wants it, by where the body looks. Class name from RTTI; 0x14067BA10, 0x140560720 (read). */
+struct ForceInputDirection
+{
+    static constexpr uint32_t kType = 87;
+
+    uint32_t m_Type;
+    float m_Angle; // radians
+    float m_Length;
+    uint8_t m_bIsOn;             // until the action is over, or a command with a 0 here
+    uint8_t m_bOnlyWithoutStick; // the player's own direction goes first
+    uint8_t m_bMovesAtOnce;      // of the one with the 0: what the stick asks for next counts as if it had for a second
+};
+
+/** @brief Pushes the body along, and the push fades. Class name from RTTI; 0x140562460 (read). The part that both of them share. */
+struct OuterPower
+{
+    enum class Scope : uint8_t
+    {
+        Action = 0,
+        State = 1,
+        None = 2, // it only fades
+    };
+
+    uint32_t m_Type;
+    float m_Speed; // metres in a thirtieth of a second
+    float m_Rate;  // the share of it that goes in the same time
+    uint8_t m_bReplaces;
+    Scope m_Scope;
+};
+
+/** @brief By an angle to where it looks. 0x14067D3E0 (read). */
+struct OuterPowerByAngle : OuterPower
+{
+    static constexpr uint32_t kType = 97;
+
+    float m_Angle; // +16, radians
+};
+
+/** @brief Towards the target, or ahead when there is none. 0x14067DA60 (read). */
+struct OuterPowerToTarget : OuterPower
+{
+    static constexpr uint32_t kType = 101;
+
+    uint8_t m_bLevel; // +16, whatever the heights are
+};
+
+static_assert(sizeof(OuterPower) == 16);
+
 /** @brief Walks, runs or dashes whatever the stick says. 0x14067BBF0 (read). */
 struct ForceMoveType
 {
@@ -554,6 +603,99 @@ struct ChangeWeaponAttach
     tp::fnd::RelPtr<char> m_InHand;
 };
 
+/** @brief The part that all commands about a layer of the camera share. 0x140564AD0 (read). */
+struct CameraLayer
+{
+    enum class Scope : uint8_t
+    {
+        Action = 0,
+        State = 1,
+    };
+
+    struct Way
+    {
+        float m_Seconds;
+        float m_Curve;
+        float m_HandOver;
+        float m_Rate;
+        uint8_t m_bByRate; // 1, else in time
+    };
+
+    uint32_t m_Type;
+    uint8_t m_bStarts; // or goes back
+    Scope m_Scope;
+    uint8_t m_bNewWayBack;
+    Way m_In;   // +8
+    Way m_Back; // +28
+};
+
+/** @brief How much it sees. Class name from RTTI; 0x140563A30 (read). */
+struct CameraFov : CameraLayer
+{
+    static constexpr uint32_t kType = 191;
+
+    float m_Degrees;
+    uint8_t m_bAdds;
+    uint8_t m_bEndsByHand; // as soon as the player turns the camera
+};
+
+/** @brief So much further away. Class name from RTTI; 0x1405637B0 (read). */
+struct CameraDistanceOffset : CameraLayer
+{
+    static constexpr uint32_t kType = 192;
+
+    float m_Metres;
+    uint8_t m_bEndsByHand;
+};
+
+/** @brief How fast it comes after the player. Class name from RTTI; 0x140562F00 (read). */
+struct CameraTargetLerpRate : CameraLayer
+{
+    static constexpr uint32_t kType = 193;
+
+    float m_Rate;
+    uint8_t m_bEndsByHand;
+};
+
+/** @brief The same for the height alone. Class name from RTTI; 0x140562C00 (read). */
+struct CameraTargetYLerpRate : CameraLayer
+{
+    static constexpr uint32_t kType = 194;
+
+    float m_Rate;
+    uint8_t m_bEndsByHand;
+};
+
+/** @brief It looks past the player. Class name from RTTI; 0x140563480 (read). */
+struct CameraTargetPosOffset : CameraLayer
+{
+    static constexpr uint32_t kType = 195;
+
+    float m_Offset[3];
+    uint8_t m_bAdds;
+    uint8_t m_bEndsByHand;
+};
+
+/** @brief It looks down by an angle. Class name from RTTI; 0x1405632B0 (read). */
+struct CameraAnglePitch : CameraLayer
+{
+    static constexpr uint32_t kType = 200;
+
+    float m_Pitch;      // radians
+    uint8_t m_bInWorld; // else from where the body looks
+};
+
+/** @brief Shakes the camera by the name of a row. 0x14067A950 (read). */
+struct ShakeCamera
+{
+    static constexpr uint32_t kType = 188;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Name;
+};
+
+static_assert(offsetof(CameraLayer, m_Back) == 28 && sizeof(CameraLayer) == 48);
+
 /** @brief Raises one of many flags. 0x14067C380 and 0x14069AAB0 (read). */
 struct RaiseFlag
 {
@@ -566,9 +708,19 @@ struct RaiseFlag
         Flag_ToExec = 2,
         Flag_ToEnd = 3,
         Flag_Over = 4,          // the state is
+        Flag_MetExec = 5,       // the next part when a blow has met,
+        Flag_MetTargetExec = 6, // or the one whom the player aims at,
+        Flag_RisesExec = 7,     // when it goes up in a jump,
+        Flag_FallsExec = 8,     // when it goes up by less than m_Number, or down,
+        Flag_LandedExec = 9,    // when it stands on the ground,
+        Flag_PressedExec = 10,  // when the button that the state came from is pressed, is held, or is let go
+        Flag_HeldExec = 11,
+        Flag_ReleasedExec = 12,
         Flag_StickOutExec = 14, // the next part when the stick is out by m_Number or more, or
         Flag_StickInExec = 15,  // when it is no further out
-        Flag_StickOutEnd = 26,  // the same with the last part
+        Flag_GuardedExec_maybe = 16, // an event of the state that nobody sends here
+        Flag_MetEnd = 17,       // from here to 28 the same with the last part
+        Flag_StickOutEnd = 26,
         Flag_StickInEnd = 27,
         Flag_MoveMayBegin = 34, // braking and landing may be cut short by walking
         Flag_MoveMayGoOn = 35,  // the same of landing while running
@@ -594,6 +746,8 @@ struct RaiseFlag
         Flag_Upright = 81,
         Flag_OutOfDodge = 87, // AttackKey::Situation::Dodge, with the side in m_Value
         Flag_NotOutOfDodge = 88,
+        Flag_KeepsTarget = 104,  // whoever is aimed at now stays the one until
+        Flag_ForgetsTarget = 105,
         Flag_DashMayBegin = 127, // a foot is where a run can go over into a dash
     };
 
@@ -601,8 +755,8 @@ struct RaiseFlag
     uint8_t m_Flag;
     int32_t m_Value;
     float m_Number;
-    uint8_t m_Unknown10[4];
-    int32_t m_PartCount; // of further conditions for the stick
+    tp::fnd::RelPtr<char> m_Button; // for the three of buttons: another one than the state's own
+    int32_t m_PartCount;            // of further conditions for the stick, or for how long
 };
 
 } // namespace command

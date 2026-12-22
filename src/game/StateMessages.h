@@ -11,8 +11,23 @@
  */
 struct StateMessage
 {
-    static constexpr int32_t kEndScript = 0x14;   // 0x1406E8BC0 and 0x1406E8840
+    // Of hits, with the DamageResult. 0x14019B5B0.
+    static constexpr int32_t kHurt = 1; // also the last one
+    static constexpr int32_t kGuardHeld = 2;
+    static constexpr int32_t kGuardBroken = 3;
+    static constexpr int32_t kStaggered = 4;
+
+    static constexpr int32_t kBackToOwnState = 0x14; // 0x1401A5B60, when it has got over a hit
+    static constexpr int32_t kEndScript = 0x14;      // 0x1406E8BC0 and 0x1406E8840
     static constexpr int32_t kStartScript = 0x1D; // 0x14070B2B0 and 0x1407073E0
+
+    // The player speaks to somebody, with a SpokenTo; and it is over, whatever is still to be said. 0x1402FE7A0 and 0x1402FE720.
+    static constexpr int32_t kSpokenTo = 0x4B;
+    static constexpr int32_t kEndTalk = 0x4E;
+
+    // Somebody says a page, and is done with it; with the number of the motion for it (int32_t). 0x1401EF2D0.
+    static constexpr int32_t kTalkMotion = 0x50;
+    static constexpr int32_t kStandMotion = 0x51;
 
     // While a script leads, with a snow::ScriptAction.
     static constexpr int32_t kScriptStay = 0x55;
@@ -25,6 +40,13 @@ struct StateMessage
     int32_t m_Number = 0;             // +0x10
     float m_Delay = 0.0f;             // +0x14
     const void* m_pDetails = nullptr; // +0x18, only until it is handled; one with a delay has none
+};
+
+/** @brief The details of StateMessage::kSpokenTo. */
+struct SpokenTo
+{
+    int32_t m_Talk = -1;
+    bool m_bTurns = true; // to the player, before a word is said. Retail's own state knows it, from the table of people
 };
 
 /** @brief Brings the messages. In retail the object at 0x14115B320, without type information; the name is ours. */

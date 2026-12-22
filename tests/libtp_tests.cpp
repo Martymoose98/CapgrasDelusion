@@ -45,6 +45,7 @@
 #include "game/CModelMotionManager.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
+#include "game/CameraShakes.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
@@ -84,7 +85,9 @@
 #include "libtp/gx/TexHead.h"
 #include "libtp/mot/CMotionManagerBase.h"
 #include "libtp/res/Kpk.h"
+#include "libtp/res/PieceStream.h"
 #include "libtp/res/ResXonAssetParam.h"
+#include "libtp/res/ResourceLoader.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/rs/LightUnits.h"
 #include "libtp/rs/SystemBuffers.h"
@@ -3340,6 +3343,68 @@ static void TestInfoWindow(void)
     CHECK(Message.m_View.m_Order == "OTWCX" && Message.m_Window.GetChoice() == InfoWindow::kNoChoice);
 }
 
+/**
+ * @brief One thread reads, three unpack: every file comes out whole and in its order, although all of them together are many times what may
+ * wait in between, and whoever stops waits for nobody.
+ */
+static void TestPieceStreams(void)
+{
+    using tp::res::PieceBudget;
+    using tp::res::PieceStream;
+
+    static constexpr size_t kFiles = 60;
+    static constexpr size_t kPieces = 5; // of the largest size: 150 MB in all
+    static constexpr size_t kThreads = 3;
+
+    PieceBudget Budget;
+    std::array<std::vector<uint8_t>, kFiles> Orders;
+    std::array<size_t, kFiles> Sizes = {};
+
+    {
+        tp::res::JobThreads Unpackers;
+        CHECK(Unpackers.Start("Test", kThreads));
+
+        for (size_t File = 0; File < kFiles; ++File)
+        {
+            const auto Stream = std::make_shared<PieceStream>(Budget);
+
+            Unpackers.Push(
+                [Stream, &Order = Orders[File], &Size = Sizes[File]](void)
+                {
+                    for (PieceStream::Piece Next = Stream->Take(); !Next.empty(); Next = Stream->Take())
+                    {
+                        Order.push_back(Next.front());
+                        Size += Next.size();
+                    }
+                });
+
+            // Each file has another number of pieces, some have none; the last piece is a small one.
+            const size_t Count = File % (kPieces + 1);
+
+            for (size_t Piece = 0; Piece < Count; ++Piece)
+            {
+                const size_t Size = Piece + 1 < Count ? PieceBudget::kLargestPiece : File + 1;
+                Stream->Put(PieceStream::Piece(Size, static_cast<uint8_t>(Piece)));
+            }
+
+            Stream->End();
+        }
+    } // finishes the jobs
+
+    bool AreWhole = true;
+
+    for (size_t File = 0; File < kFiles; ++File)
+    {
+        const size_t Count = File % (kPieces + 1);
+        const size_t Wanted = Count > 0 ? (Count - 1) * PieceBudget::kLargestPiece + File + 1 : 0;
+        AreWhole &= Orders[File].size() == Count && std::is_sorted(Orders[File].begin(), Orders[File].end()) && Sizes[File] == Wanted;
+    }
+
+    CHECK(AreWhole);
+    Budget.Take(PieceBudget::kBytes); // all of it is free again, or this would wait for ever
+    Budget.GiveBack(PieceBudget::kBytes);
+}
+
 /** @brief A save file made here: the fields the title reads, save files in the places of SlotBits, and the checksums. */
 static std::vector<uint8_t> MakeSaveFile(uint32_t Endings, uint8_t SlotBits)
 {
@@ -6412,6 +6477,185 @@ static void TestScriptMode(void)
     World.Unload(Water);
 }
 
+/** @brief Pushes that fade and a stick that an action holds. The way is a sum that the test makes for itself, in thirtieths of a second. */
+static void TestActionPushes(void)
+{
+    static constexpr float kSpeed = 0.6f;
+    static constexpr float kRate = 0.18f;
+    static constexpr float kNothing = 0.0005f; // squared
+    static constexpr float kQuarterTurn = 0.5f * std::numbers::pi_v<float>;
+
+    using Power = snow::command::OuterPower;
+    using Input = snow::command::ForceInputDirection;
+
+    ActionFile Lists;
+    const auto Wait = [](int32_t Frames) { return ActionFile::Make(snow::command::WaitTime::kType, Frames); };
+    const auto Push = [](float Angle, uint8_t Replaces, Power::Scope Scope)
+    { return ActionFile::Make(snow::command::OuterPowerByAngle::kType, kSpeed, kRate, Replaces, Scope, uint16_t{ 0 }, Angle); };
+    const auto Hold = [](uint8_t IsOn, uint8_t OnlyWithoutStick, uint8_t MovesAtOnce)
+    { return ActionFile::Make(Input::kType, kQuarterTurn, 0.5f, IsOn, OnlyWithoutStick, MovesAtOnce, uint8_t{ 0 }); };
+
+    Lists.Add("blow", { Push(0.0f, 1, Power::Scope::Action), Wait(120) });
+    Lists.Add("blow_twice", { Push(0.0f, 1, Power::Scope::None), Push(kQuarterTurn, 1, Power::Scope::None), Wait(120) });
+    Lists.Add("hold", { Hold(1, 0, 0), Wait(5), Hold(0, 0, 1), Wait(120) });
+    Lists.Add("hold_if_free", { Hold(1, 1, 0), Wait(120) });
+    Lists.Add("bow", { Wait(120) });
+    const std::vector<uint8_t> Bytes = Lists.Write();
+    const auto Actions = LoadActions(Bytes);
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(200.0f, 0x0001, cgl::collision::CgoMesh::kNone));
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+    const std::unique_ptr<snow::RunnerSpec> Spec = MakeRunnerSpec();
+    float Wanted = 0.0f;
+
+    for (float Speed = kSpeed; Speed * Speed > kNothing; Speed *= 1.0f - kRate)
+    {
+        Wanted += Speed;
+    }
+
+    const auto Begin = [&](void)
+    {
+        auto Who = std::make_unique<snow::ActorPlayable>();
+        Who->SetRunnerSpec(*Spec);
+        Who->AddActions(*Actions);
+        Who->PlaceAt({}, true);
+
+        return Who;
+    };
+
+    const auto Go = [](snow::ActorPlayable& Who, const PlayerInput& Held, int32_t Frames, float Seconds)
+    {
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            Who.SetInput(Held, Seconds);
+            Who.PrepareExecute(Seconds);
+            Who.Execute(Seconds);
+            Who.UpdateModel(Seconds);
+            Who.LastUpdate(Seconds);
+        }
+    };
+
+    // It goes as far at any length of a frame, but for what a step is long.
+    for (const int32_t FramesPerSecond : { 60, 30, 120 })
+    {
+        static constexpr float kNear = 0.06f;
+
+        const float Seconds = 1.0f / static_cast<float>(FramesPerSecond);
+        const auto Who = Begin();
+        Who->DoForScript({ .m_Kind = snow::ScriptAction::Kind::Stand });
+        Go(*Who, {}, 2, Seconds);
+        Who->PlayAction("blow");
+        Go(*Who, {}, FramesPerSecond * 3 / 2, Seconds);
+        const tp::K_MATH::CVector Place = Who->GetPosition();
+        CHECK(std::fabs(Place.m_Z / Wanted - 1.0f) < (FramesPerSecond == 60 ? 0.001f : kNear) && IsWithin(Place.m_X, 0.0f));
+    }
+
+    static constexpr float kSixtieth = 1.0f / 60.0f;
+
+    // The next action takes a push away that belongs to the one before, and a second push the first.
+    const auto Who = Begin();
+    Who->DoForScript({ .m_Kind = snow::ScriptAction::Kind::Stand });
+    Go(*Who, {}, 2, kSixtieth);
+    Who->PlayAction("blow");
+    Go(*Who, {}, 3, kSixtieth);
+    const float Way = Who->GetPosition().m_Z;
+    CHECK(Way > 0.0f);
+    Who->PlayAction("bow");
+    Go(*Who, {}, 20, kSixtieth);
+    CHECK(IsWithin(Who->GetPosition().m_Z, Way));
+    Who->PlayAction("blow_twice");
+    Go(*Who, {}, 3, kSixtieth);
+    Who->PlayAction("bow");
+    Go(*Who, {}, 90, kSixtieth);
+    CHECK(IsWithin(Who->GetPosition().m_Z, Way) && std::fabs(Who->GetPosition().m_X / Wanted - 1.0f) < 0.001f);
+
+    // The stick: what the action says, or only while the player lets it go. It goes by where the body looks, which turns after it.
+    const auto GetHeld = [](const snow::ActorPlayable& Of) -> tp::K_MATH::CVector
+    {
+        const float Yaw = Of.GetYaw() + kQuarterTurn;
+
+        return { 0.5f * std::sin(Yaw), 0.0f, 0.5f * std::cos(Yaw) };
+    };
+
+    PlayerInput Ahead;
+    Ahead.m_Move = { 0.0f, 1.0f };
+    Who->PlayAction("hold");
+    Go(*Who, Ahead, 2, kSixtieth);
+    CHECK(std::fabs(Who->GetYaw()) > 0.0f && IsNear(Who->GetForcedStick({ 0.0f, 0.0f, 1.0f }), GetHeld(*Who)));
+    Go(*Who, Ahead, 10, kSixtieth);
+    CHECK(IsNear(Who->GetForcedStick({ 0.0f, 0.0f, 1.0f }), { 0.0f, 0.0f, 1.0f }));
+    Who->PlayAction("hold_if_free");
+    Go(*Who, {}, 2, kSixtieth);
+    CHECK(IsNear(Who->GetForcedStick({ 0.0f, 0.0f, 1.0f }), { 0.0f, 0.0f, 1.0f }) && IsNear(Who->GetForcedStick({}), GetHeld(*Who)));
+    Who->PlayAction("bow");
+    CHECK(IsNear(Who->GetForcedStick({}), {}));
+
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
+/** @brief The camera's shakes: how far, how long, and by which row. The sines go by chance, so only their bounds are known. */
+static void TestCameraShakes(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+    static constexpr float kAmplitude = 0.2f;
+
+    const CameraShakeParam Param = { { 0.5f, 40.0f, 1.0f, { kAmplitude, 0.0f, 0.0f } }, {} };
+    CameraShakes Shakes;
+    tp::K_MATH::CMatrix Matrix;
+
+    const auto Go = [&](int32_t Frames)
+    {
+        float Farthest = 0.0f;
+
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            Matrix = {};
+            Shakes.Update(Matrix, kSeconds);
+            const tp::K_MATH::CVector Place = Matrix.GetColumn(tp::K_MATH::kTranslationColumn);
+            CHECK(Place.m_Y == 0.0f && Place.m_Z == 0.0f);
+            Farthest = std::max(Farthest, std::fabs(Place.m_X));
+        }
+
+        return Farthest;
+    };
+
+    CHECK(Go(2) == 0.0f);
+
+    // It goes to the sides only, less and less, and is over after its half second.
+    Shakes.Start(ShakeLayer::Action, Param, 1.0f);
+    const float Early = Go(15);
+    const float Late = Go(15);
+    CHECK(Early > 0.5f * kAmplitude && Early <= kAmplitude && Late > 0.0f && Late <= 0.5f * kAmplitude + 0.001f);
+    CHECK(Go(5) == 0.0f);
+
+    // Stopped at once, or within a time; one without an end goes on until then.
+    CameraShakeParam Endless = Param;
+    Endless.m_Place.m_Seconds = 0.0f;
+    Shakes.Start(ShakeLayer::ScriptKey, Endless, 0.5f);
+    CHECK(Go(300) > 0.4f * kAmplitude && Go(60) <= 0.5f * kAmplitude);
+    Shakes.Stop(ShakeLayer::ScriptKey, 0.25f);
+    CHECK(Go(14) > 0.0f);
+    Go(2);
+    CHECK(Go(30) == 0.0f);
+    Shakes.Start(ShakeLayer::Hit, Endless, 1.0f);
+    Shakes.StopAll();
+    CHECK(Go(30) == 0.0f);
+
+    // A turn leaves the place alone.
+    const CameraShakeParam Turns = { {}, { 0.5f, 40.0f, 1.0f, { 0.0f, 0.0f, 0.01f } } };
+    CameraShakes Turning;
+    Turning.Start(ShakeLayer::Action, Turns, 1.0f);
+    Matrix = tp::K_MATH::MakeRotationY(1.0f);
+    Matrix.SetColumn(tp::K_MATH::kTranslationColumn, { 1.0f, 2.0f, 3.0f });
+    const tp::K_MATH::CVector Forward = Matrix.GetColumn(tp::K_MATH::kForwardColumn);
+    const tp::K_MATH::CVector Up = Matrix.GetColumn(tp::K_MATH::kUpColumn);
+    Turning.Update(Matrix, kSeconds);
+    CHECK(IsNear(Matrix.GetColumn(tp::K_MATH::kTranslationColumn), { 1.0f, 2.0f, 3.0f }));
+    CHECK(IsNear(Matrix.GetColumn(tp::K_MATH::kForwardColumn), Forward) && !IsNear(Matrix.GetColumn(tp::K_MATH::kUpColumn), Up));
+}
+
 int main(void)
 {
     TestHash();
@@ -6470,6 +6714,7 @@ int main(void)
     TestTitleRepeat();
     TestInfoWindowText();
     TestInfoWindow();
+    TestPieceStreams();
     TestSaveData();
     TestSaveFolder();
     TestSaveMenu();
@@ -6507,6 +6752,8 @@ int main(void)
     TestPlayerDashes();
     TestActorCrowd();
     TestScriptMode();
+    TestActionPushes();
+    TestCameraShakes();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 

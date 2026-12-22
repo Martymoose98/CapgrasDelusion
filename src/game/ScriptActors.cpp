@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/ActorKinds.h"
 #include "game/ActorMan.h"
 #include "game/AssetManager.h"
 #include "game/CActorHumanNpc.h"
@@ -15,6 +16,9 @@
 #include "game/CollisionWorld.h"
 #include "game/CompanionMan.h"
 #include "game/EnemyGroups.h"
+#include "game/EnemyParam.h"
+#include "game/GameDifficult.h"
+#include "game/GameProgress.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptCallbacks.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -36,8 +40,22 @@ static constexpr int32_t kNumberColumn = 0;
 static constexpr int32_t kNameColumn = 1;
 
 // Of unique_npc_base, by the way from its columns (0x14041F8F0) into the actor's own copy (0x1402A4490, read).
+static constexpr int32_t kInnerViewColumn = 6; // how far and, as a full angle in degrees, how wide they see
+static constexpr int32_t kOuterViewColumn = 8;
 static constexpr int32_t kTalkDistanceColumn = 10;
-static constexpr int32_t kStandMotionColumn = 11; // behind it those for talking and for after it
+static constexpr int32_t kStandMotionColumn = 11;
+static constexpr int32_t kTalkMotionColumn = 12;
+static constexpr int32_t kNoTurnColumn = 14;
+
+/** @brief Two columns: as wide to the sides as up and down. 0x14019D1C0 (read). */
+static ViewCone ReadView(const ScriptTable& Table, int32_t Sheet, int32_t Row, int32_t Column) noexcept
+{
+    static constexpr float kHalfRadiansPerDegree = 0.5f * std::numbers::pi_v<float> / 180.0f;
+
+    const float HalfAngle = Table.GetFloat(Sheet, Row, Column + 1) * kHalfRadiansPerDegree;
+
+    return { Table.GetFloat(Sheet, Row, Column), HalfAngle, HalfAngle };
+}
 
 static bool IsSameName(std::string_view Left, std::string_view Right) noexcept
 {
@@ -156,7 +174,11 @@ ScriptActors::Entry ScriptActors::FindEntry(Kind What, int32_t Number) const noe
     if (What == Kind::Unique)
     {
         Found.m_Motion = Table.GetText(Sheet, Row, kStandMotionColumn);
+        Found.m_TalkMotion = Table.GetText(Sheet, Row, kTalkMotionColumn);
+        Found.m_bTurnsToTalk = Table.GetInt(Sheet, Row, kNoTurnColumn) == 0;
         Found.m_TalkDistance = Table.GetFloat(Sheet, Row, kTalkDistanceColumn);
+        Found.m_InnerView = ReadView(Table, Sheet, Row, kInnerViewColumn);
+        Found.m_OuterView = ReadView(Table, Sheet, Row, kOuterViewColumn);
     }
 
     return Found;
@@ -324,21 +346,54 @@ static RunnerSpeeds GetSpeedsOfPeople(std::string_view Model) noexcept
     return Age == 'c' ? kChildren : Age == 'o' ? kOld : kOthers;
 }
 
+/** @brief What it is worth here, and then it begins to live. The numbers of 0x140420050 (read), which 0x1404264A0 gives it. */
+static void BeginEnemy(CActorVehicle& Enemy, const ActorKind& Kind, int32_t Number)
+{
+    static constexpr int32_t kLateFlag = 918; // of the story: then the difficulty has other factors
+
+    const CScriptMan& Scripts = CScriptMan::GetInstance();
+    const ScriptTable& Map = Scripts.GetTable(CScriptMan::Table_Map);
+    EnemyParam Base = {};
+
+    if (!EnemyTables::FindBase(Scripts.GetGameTable(), Kind.m_Model, Base))
+    {
+        capgras::Log("no numbers say what %s is worth", std::string(Kind.m_Model).c_str());
+    }
+
+    const bool IsLate = GameProgress::GetInstance().IsFlagOn(GameProgress::Set::Game, kLateFlag);
+    const EnemyParam Numbers =
+        EnemyTables::Make(Base, Map, EnemyTables::FindRow(Map, Number), snow::GameDifficult::GetInstance().Get(), IsLate);
+    Enemy.GetNumbers().Set(Numbers, true);
+    Enemy.SetParameters(&Enemy.GetNumbers());
+    Enemy.GetRunner().SetSpeeds(Kind.m_Speeds);
+    Enemy.Begin();
+    capgras::Log("%s, enemy %d: level %d, life %d", std::string(Kind.m_Model).c_str(), Number, Enemy.GetNumbers().GetLevel(),
+                 Enemy.GetNumbers().GetLife());
+}
+
 CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const tp::K_MATH::CMatrix& Place)
 {
     const bool IsPerson = What == Kind::Unique;
     const Entry Somebody = FindEntry(What, Number);
 
+    const ActorKind* const pKind = What == Kind::Enemy ? FindActorKind(Somebody.m_Name) : nullptr;
+    const ActorMan::ClassNumber Class = IsPerson           ? ActorMan::ClassNumber::HumanNpc
+                                        : pKind != nullptr ? pKind->m_Class
+                                                           : ActorMan::ClassNumber::Event;
+
     // Retail asks the actor whether it climbs or flies. Without classes for the animals, birds are Common, so that sheet is left out.
-    CActorModelBase* const pActor = Make(Somebody.m_Name, IsPerson ? ActorMan::ClassNumber::HumanNpc : ActorMan::ClassNumber::Event,
-                                         What == Kind::Common ? Place : FindNearestFloor(Place));
+    CActorModelBase* const pActor = Make(Somebody.m_Name, Class, What == Kind::Common ? Place : FindNearestFloor(Place));
 
     if (pActor == nullptr)
     {
         return nullptr;
     }
 
-    capgras::NotBuilt(0x1401EE540, "what people, animals and enemies do by themselves: here they only stand");
+    if (pKind == nullptr)
+    {
+        capgras::NotBuilt(0x1401EE540, "what people, animals and most enemies do by themselves: here they only stand");
+    }
+
     const int32_t Standing = PlayStanding(*pActor, Somebody.m_Motion);
 
     // Ours for animals: who stands on the ground would fall the last bit by themselves, and birds would not.
@@ -356,10 +411,19 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
         auto& Person = static_cast<CActorHumanNpc&>(*pActor);
         Person.SetTalkDistance(Somebody.m_TalkDistance);
         Person.SetStanding(Standing);
+        Person.SetTalking(Person.GetMotion().IsCreated() && !Somebody.m_TalkMotion.empty() ? Person.GetMotion().Find(Somebody.m_TalkMotion)
+                                                                                           : tp::mot::MotionPackages::kNoMotion);
+        Person.SetTurnsToTalk(Somebody.m_bTurnsToTalk);
+        Person.SetViews(Somebody.m_InnerView, Somebody.m_OuterView);
         Person.GetRunner().SetSpeeds(GetSpeedsOfPeople(Somebody.m_Name));
         const tp::K_MATH::CVector Position = pActor->GetPosition();
         capgras::Log("%s, number %d, is at (%.2f %.2f %.2f)", std::string(Somebody.m_Name).c_str(), Number, Position.m_X, Position.m_Y,
                      Position.m_Z);
+    }
+
+    if (pKind != nullptr)
+    {
+        BeginEnemy(static_cast<CActorVehicle&>(*pActor), *pKind, Number);
     }
 
     return pActor;

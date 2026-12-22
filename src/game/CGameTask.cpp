@@ -16,6 +16,7 @@
 #include "game/CSaveDataMan.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/CameraShaker.h"
 #include "game/CompanionMan.h"
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
@@ -36,6 +37,7 @@
 #include "game/StateMessages.h"
 #include "game/WeaponMan.h"
 #include "game/WindAreaSettingMan.h"
+#include "libtp/fwk/ResourceManager.h"
 
 static constexpr int32_t kFirstEntrance = 1; // 0x140414AE0: also for 0
 
@@ -58,7 +60,8 @@ static bool AreFilesLoading(void)
 {
     return StageEnvironmentManager::GetInstance().IsLoading() || snow::WindAreaSettingMan::GetInstance().IsLoading() ||
            snow::app_physics_bone_manager::GetInstance().IsLoading() || CSnowCamera::GetInstance().AreFilesLoading() ||
-           WeaponMan::GetInstance().AreFilesLoading() || CompanionMan::GetInstance().IsLoading() || FlagPoints::GetInstance().IsLoading();
+           camera_shaker::GetInstance().AreFilesLoading() || WeaponMan::GetInstance().AreFilesLoading() ||
+           CompanionMan::GetInstance().IsLoading() || FlagPoints::GetInstance().IsLoading();
 }
 
 void CGameTask::Update(float DeltaSeconds)
@@ -85,6 +88,8 @@ void CGameTask::Update(float DeltaSeconds)
         // 0x140711660. Four scripts name no level, those that show only texts. Retail looks for it all the same (read) and does without
         // (inferred).
         m_MapName = *std::exchange(m_NextMapName, std::nullopt);
+        m_MapWatch.Restart();
+        m_LoadedBefore = tp::fwk::ResourceManager::GetInstance().GetLoader().GetTimes();
         m_bIsEndRequested = false;
 
         if (!m_MapName.empty())
@@ -101,6 +106,7 @@ void CGameTask::Update(float DeltaSeconds)
             snow::PlayableManager::GetInstance().LoadFiles();
             snow::GameDifficult::GetInstance().LoadFiles();
             CSnowCamera::GetInstance().LoadFiles();
+            camera_shaker::GetInstance().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
             CompanionMan::GetInstance().Load();
@@ -130,6 +136,7 @@ void CGameTask::Update(float DeltaSeconds)
                  !snow::GameDifficult::GetInstance().AreFilesLoading())
         {
             // 0x140711460
+            m_LevelSeconds = m_MapWatch.GetSeconds();
             if (!m_MapName.empty())
             {
                 if (!StageEnvironmentManager::GetInstance().SetStageOfMap(m_MapName.c_str()))
@@ -169,7 +176,9 @@ void CGameTask::Update(float DeltaSeconds)
             !SnowEffectMan::GetInstance().IsLoading() && !LevelCameras::GetInstance().IsLoading() &&
             !ScriptSounds::GetInstance().IsLoading() && !WeaponMan::GetInstance().IsLoading())
         {
+            m_FilesSeconds = m_MapWatch.GetSeconds();
             BeginMap();
+            ReportTimes();
             m_Step = Step::MapLeft;
         }
 
@@ -218,6 +227,19 @@ void CGameTask::Update(float DeltaSeconds)
         m_Step = Step::MapNamed;
         break;
     }
+}
+
+void CGameTask::ReportTimes(void) const
+{
+    static constexpr double kMegabyte = 1024.0 * 1024.0;
+
+    const tp::res::LoadTimes Times = tp::fwk::ResourceManager::GetInstance().GetLoader().GetTimes() - m_LoadedBefore;
+
+    capgras::Log("%s: its level was there after %.2f s, all files after %.2f s, and it was put together in %.2f s", m_MapName.c_str(),
+                 m_LevelSeconds, m_FilesSeconds, m_MapWatch.GetSeconds() - m_FilesSeconds);
+    capgras::Log("%u files of %.0f MB: %.2f s of reading %.0f MB, %.2f s of unpacking, %.2f s of taking apart, %.2f s of setting up",
+                 Times.m_PackCount, static_cast<double>(Times.m_Bytes) / kMegabyte, Times.m_ReadSeconds,
+                 static_cast<double>(Times.m_StoredBytes) / kMegabyte, Times.m_UnpackSeconds, Times.m_CreateSeconds, Times.m_SetupSeconds);
 }
 
 /** @brief A mail box in reach opens the menu for saving: 0x1403B92E0, which retail's target calls, and 0x1406CC420 (read). */
@@ -424,6 +446,7 @@ void CGameTask::ReleaseMap(void)
     snow::HitStop::GetInstance().Clear();
     snow::BattleStatus::GetInstance().Clear();
     LevelCameras::GetInstance().Unload();
+    CameraManager::GetInstance().GetShakes().StopAll(); // in 0x140346320 (read); that it is called here is inferred
     CompanionMan::GetInstance().EndMap();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();

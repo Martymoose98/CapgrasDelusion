@@ -69,13 +69,16 @@ bool PhaseScriptManager::Open(const char* pName, std::span<const uint8_t> Packag
 
     m_Machine.Register(GetCompanionCommands());
     m_Machine.Register(GetEventCommands());
+    m_Machine.Register(GetFightCommands());
     m_Machine.Register(GetFlowCommands());
+    m_Machine.Register(GetMenuCommands());
     m_Machine.Register(GetPeopleCommands());
     m_Machine.Register(GetProgressCommands());
     m_Machine.Register(GetSavingCommands());
     m_Machine.Register(GetSoundCommands());
     m_Machine.Register(GetTalkCommands());
     m_Machine.Register(GetGaugeCommands());
+    m_Machine.Register(GetShopCommands());
     m_Machine.Register(GetWorldCommands());
     m_Machine.Register(GetCameraCommands()); // after the people: the player plays motions for scripts, too
 

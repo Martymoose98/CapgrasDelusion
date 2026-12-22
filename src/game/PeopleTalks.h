@@ -1,7 +1,6 @@
 #pragma once
 
-#include <map>
-
+#include "game/ActorPlayable.h"
 #include "game/CActorHumanNpc.h"
 
 /**
@@ -16,14 +15,9 @@ public:
     /** @brief One frame, unless something else is said or the game stands still. */
     void Update(void);
 
-    /** @brief Before the people of a map go. */
-    void Clear(void) noexcept { m_Seen.clear(); }
-
 private:
-    void Speak(CActorHumanNpc& Person);
-    void SayInPassing(CActorHumanNpc& Person, const tp::K_MATH::CVector& Player);
+    void Speak(CActorHumanNpc& Person, const snow::ActorPlayable& Player);
+    static void SayInPassing(CActorHumanNpc& Person, const snow::ActorPlayable& Player);
     static bool HasAnything(const CActorHumanNpc& Person, int32_t Slot) noexcept;
     static bool CallScript(CActorHumanNpc& Person, int32_t Slot);
-
-    std::map<const CActor*, bool> m_Seen; // whether the player has been in their view since coming near; +0x16918 of the person
 };

@@ -20,7 +20,8 @@ enum class FightButton : uint8_t
     Slot2 = 3,
     Slot3 = 4,
     Slot4 = 5,
-    Count = 6,
+    LockOn = 6, // the right stick, pressed: held for a while it is for the camera
+    Count = 7,
 };
 
 /** @brief What the player's hands ask for in this frame. Retail has some buttons more. The name is ours. */

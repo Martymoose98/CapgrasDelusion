@@ -3,6 +3,7 @@
  * the title screen and from there into the game. On request it shows textures or loads maps instead.
  */
 #include <algorithm>
+#include <array>
 #include <cfloat>
 #include <cstdlib>
 #include <cstring>
@@ -27,7 +28,6 @@
 #include "game/CTitleTask.h"
 #include "game/GameApplication.h"
 #include "game/GameDifficult.h"
-#include "game/GameMenus.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
 #include "game/LoadingScreen.h"
@@ -37,6 +37,7 @@
 #include "game/TaskSound.h"
 #include "game/TextInput.h"
 #include "game/TitleScreen.h"
+#include "game/UIManager.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -376,13 +377,14 @@ protected:
         Tasks.Add(m_Level, kViewPriority, true, GameLoopTask::Group::Game);
         Tasks.Add(LoadingScreen::GetInstance(), kLoadingPriority, true, GameLoopTask::Group::Game);
 
-        GameMenus::GetInstance().SetSaveMenu(m_SaveMenu); // the mail boxes are also in a map that is only looked at
+        // The mail boxes are also in a map that is only looked at.
+        UIManager::GetInstance().Register(UIManager::Menu::Saveload, m_SaveMenu);
 
         if (IsPlayed())
         {
             m_Level.FollowGame();
-            GameMenus::GetInstance().SetTitle(m_Title);
-            GameMenus::GetInstance().SetNameInput(m_Name);
+            UIManager::GetInstance().Register(UIManager::Menu::Title, m_Title);
+            UIManager::GetInstance().Register(UIManager::Menu::NameInput, m_Name);
             CScriptMan::GetInstance().StartGame(GetFirstPart(m_Options.m_StartMode));
         }
     }
@@ -416,6 +418,7 @@ protected:
         }
 
         tp::hid::Keyboard::KeySet Keys;
+        std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads;
         const KeyPress* const pNext = m_NextKey < m_Options.m_Keys.size() ? &m_Options.m_Keys[m_NextKey] : nullptr;
 
         m_ListeningFrames = IsListening() ? m_ListeningFrames + 1 : 0;
@@ -433,10 +436,39 @@ protected:
 
         if (pNext != nullptr && m_KeyFramesLeft > 0)
         {
-            Keys.set(static_cast<size_t>(pNext->m_Key));
+            Keys.set(static_cast<size_t>(pNext->m_Key), pNext->m_PadButtons == 0);
+            Pads[0].m_bIsConnected = pNext->m_PadButtons != 0;
+            Pads[0].m_Buttons = pNext->m_PadButtons;
         }
 
-        InputManager::GetInstance().Update(Keys, tp::hid::MouseRawState(), {}, true);
+        InputManager::GetInstance().Update(Keys, tp::hid::MouseRawState(), Pads, true);
+    }
+
+    void Capture(const std::string& Path)
+    {
+        tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
+        m_bCaptureFailed |= !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), Path.c_str());
+    }
+
+    /** @brief --capture-scene: "out.bmp" becomes "out_1.bmp" for the first time, and so on. */
+    void CaptureScene(void)
+    {
+        const std::vector<float>& Times = m_Options.m_CaptureSceneTimes;
+        const CEventMan& Scenes = CEventMan::GetInstance();
+
+        if (m_CapturedTimes == Times.size() || !Scenes.IsRunning() || Scenes.GetSceneTime() < Times[m_CapturedTimes])
+        {
+            return;
+        }
+
+        std::string Path = m_Options.m_CapturePath;
+        Path.insert(std::min(Path.rfind('.'), Path.size()), "_" + std::to_string(++m_CapturedTimes));
+        Capture(Path);
+
+        if (m_CapturedTimes == Times.size())
+        {
+            RequestClose();
+        }
     }
 
     void OnFrameRendered(void) override
@@ -461,10 +493,13 @@ protected:
             RequestClose();
         }
 
-        if (!m_Options.m_CapturePath.empty() && m_ShownFrames == m_Options.m_CaptureFrame)
+        if (!m_Options.m_CaptureSceneTimes.empty())
         {
-            tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
-            m_bCaptureFailed = !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), m_Options.m_CapturePath.c_str());
+            CaptureScene();
+        }
+        else if (!m_Options.m_CapturePath.empty() && m_ShownFrames == m_Options.m_CaptureFrame)
+        {
+            Capture(m_Options.m_CapturePath);
         }
 
         m_GpuTimes.Update(tp::gx::GxRenderSystem::GetInstance().GetDevice(), m_ShownFrames);
@@ -503,6 +538,7 @@ private:
     uint64_t m_ListeningFrames = 0;
     GpuTimes m_GpuTimes;
     bool m_bCaptureFailed = false;
+    size_t m_CapturedTimes = 0; // of --capture-scene
     bool m_bIsClosing = false;
 };
 

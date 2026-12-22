@@ -112,6 +112,17 @@ const DamageSpec* PlayableManager::FindDamageSpec(const PlayerSeed& Seed) const 
     return pSetup != nullptr ? FindRow(pPackage->m_Damages.Get(), pPackage->m_DamageCount, pSetup->m_Damage.Get(), Bytes) : nullptr;
 }
 
+const TargetSpec* PlayableManager::FindTargetSpec(const PlayerSeed& Seed) const noexcept
+{
+    capgras::ByteRange Bytes(nullptr, 0);
+    const PlayerSpecPackage* pPackage = nullptr;
+    const PlayerSetup* const pSetup = FindSetup(Seed, pPackage, Bytes);
+    const PlayerTargetSpec* const pRow =
+        pSetup != nullptr ? FindRow(pPackage->m_Targets.Get(), pPackage->m_TargetCount, pSetup->m_Target.Get(), Bytes) : nullptr;
+
+    return pRow != nullptr ? &pRow->m_Spec : nullptr;
+}
+
 const StatusSpec* PlayableManager::FindStatusSpec(const PlayerSeed& Seed) const noexcept
 {
     static constexpr uint8_t kWithOwnSpec = 4;
@@ -282,6 +293,7 @@ bool PlayableManager::CreatePlayer(void)
         Made->SetDamageSpec(*pSpec);
     }
 
+    Made->GetTargetFinder().SetSpec(FindTargetSpec(*pSeed));
     Made->SetCommonSpec(FindCommonSpec());
     GiveNumbers(*Made, FindStatusSpec(*pSeed));
 

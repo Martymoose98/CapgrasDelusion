@@ -1135,7 +1135,7 @@ bool CActorPartner::ExecuteThird(float Seconds)
     m_Weight = IsLedByScript() || m_JumpPause > 0.0f ? kImmovable : kWeight;
 
     m_HeadLook.SetNoticed(Find(m_Player));
-    m_HeadLook.Choose(Seconds, GetPartPlace(ModelParts::Number_Head));
+    m_HeadLook.Choose(Seconds, GetSightPlace()); // that of the body, not of the head: unlike people's it turns all the way
 
     if (IsLedByScript())
     {

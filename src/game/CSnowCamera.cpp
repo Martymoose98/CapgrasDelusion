@@ -5,6 +5,7 @@
 #include <cstring>
 #include <numbers>
 #include <span>
+#include <utility>
 
 #include "capgras/ByteRange.h"
 #include "capgras/Log.h"
@@ -31,12 +32,14 @@ enum DistanceLayer : size_t
     Distance_Scene = 0,
     Distance_Stage = 1,
     Distance_Turning = 4,
+    Distance_Action = 5,
 };
 
 enum ViewLayer : size_t
 {
     View_Scene = 0,
     View_Turning = 2,
+    View_Action = 3,
 };
 
 enum OffsetLayer : size_t
@@ -45,6 +48,8 @@ enum OffsetLayer : size_t
     Offset_Stage = 1,
     Offset_Action = 2,
 };
+
+static constexpr size_t kRateOfAction = 1; // the layer of the two rates
 
 static float WrapAngle(float Angle) noexcept { return std::remainder(Angle, kTurn); }
 
@@ -104,6 +109,7 @@ CSnowCamera::CSnowCamera(void)
     static constexpr float kView = 30.0f;
     static constexpr float kRate = 0.1f;
     static constexpr float kLag = 1.0f;
+    static constexpr float kEpsilonOfRate = 1e-4f;
     static constexpr size_t kReplacingDistance[] = { 6, 11 };
 
     m_Distance.SetUp(Distance_Scene, Kind::Replaces, 0.0f, true);
@@ -127,7 +133,7 @@ CSnowCamera::CSnowCamera(void)
 
     for (size_t Index = 0; Index < kRateLayers; ++Index)
     {
-        m_FollowRate.SetUp(Index, RateKind::Replaces, Index == 0 ? kRate : 0.0f, Index == 0);
+        m_FollowRate.SetUp(Index, RateKind::Replaces, Index == 0 ? kRate : 0.0f, Index == 0, kEpsilonOfRate);
         m_FarthestLag.SetUp(Index, RateKind::Replaces, Index == 0 ? kLag : 0.0f, Index == 0);
     }
 
@@ -271,8 +277,7 @@ void CSnowCamera::LookFromBehind(void) noexcept
     m_Pitch = GetStage().m_Pitch * kRadiansPerDegree;
     m_YawTurning.Stop();
     m_PitchTurning.Stop();
-    m_YawRotator = {};
-    m_PitchRotator = {};
+    m_Turners.fill({});
 }
 
 void CSnowCamera::BeginAgain(void)
@@ -287,44 +292,56 @@ void CSnowCamera::BeginAgain(void)
 
 void CSnowCamera::TurnTo(float Yaw, const LerpOption& Option) noexcept
 {
+    if (!ClaimTurner(Turner_Script, false, false))
+    {
+        return;
+    }
+
+    Rotator& Turner = m_Turners[Turner_Script].m_Yaw;
+
     if (Option.TakesTime())
     {
-        m_YawRotator.Start(m_Yaw, m_Yaw + WrapAngle(Yaw - m_Yaw), Option);
+        Turner.Start(m_Yaw, m_Yaw + WrapAngle(Yaw - m_Yaw), Option, false);
+
         return;
     }
 
     m_Yaw = WrapAngle(Yaw);
-    m_YawRotator = {};
+    Turner = {};
 }
 
 void CSnowCamera::TurnFromBehind(float Yaw, float Pitch, const LerpOption& Option) noexcept
 {
     const CActor* const pActor = CActor::Find(m_Followed);
 
-    if (pActor == nullptr || !m_bHasStage)
+    if (pActor == nullptr || !m_bHasStage || !ClaimTurner(Turner_FromBehind, false, true))
     {
         return;
     }
 
-    TurnTo(GetYawOf(pActor->GetMatrix().GetColumn(kForwardColumn)) + Yaw, Option);
+    Yaw += GetYawOf(pActor->GetMatrix().GetColumn(kForwardColumn));
     Pitch += GetStage().m_Pitch * kRadiansPerDegree;
+
+    Turner& Both = m_Turners[Turner_FromBehind];
 
     if (Option.TakesTime())
     {
-        m_PitchRotator.Start(m_Pitch, Pitch, Option);
+        Both.m_Yaw.Start(m_Yaw, m_Yaw + WrapAngle(Yaw - m_Yaw), Option, false);
+        Both.m_Pitch.Start(m_Pitch, Pitch, Option, false);
+
         return;
     }
 
+    m_Yaw = WrapAngle(Yaw);
     m_Pitch = Pitch;
-    m_PitchRotator = {};
+    Both = {};
 }
 
 void CSnowCamera::GoOnFrom(const CCamera& Other) noexcept
 {
     m_Yaw = Other.GetYaw();
     m_Pitch = Other.GetPitch();
-    m_YawRotator = {};
-    m_PitchRotator = {};
+    m_Turners.fill({});
     UpdateDistance(0.0f);
 
     const CMatrix& Matrix = Other.GetMatrix();
@@ -373,7 +390,8 @@ void CSnowCamera::UseStatus(const CameraStatus& Status, const LerpOption& Option
     const float HighestNow = std::min(m_HighestPitch.Get(), GetStage().m_HighestPitch);
 
     m_LowestPitch.Start(LowestNow, IsLimit(Lowest) ? Lowest : -kNoLimit, IsLimit(Lowest) && Lowest > LowestNow ? LimitOption : AtOnce);
-    m_HighestPitch.Start(HighestNow, IsLimit(Highest) ? Highest : kNoLimit, IsLimit(Highest) && Highest < HighestNow ? LimitOption : AtOnce);
+    m_HighestPitch.Start(HighestNow, IsLimit(Highest) ? Highest : kNoLimit,
+                         IsLimit(Highest) && Highest < HighestNow ? LimitOption : AtOnce);
 }
 
 /** @brief The first half and the end of 0x14064BA70 (read), for one of its six ranges. */
@@ -580,16 +598,57 @@ void CSnowCamera::Turning::TurnByMouse(float Counts, float Speed, float Most, co
 }
 
 /** @brief 0x14034A210 (read). */
-void CSnowCamera::Rotator::Start(float From, float To, const LerpOption& Option) noexcept
+bool CSnowCamera::ClaimTurner(TurnerNumber Number, bool IfNotByHand, bool AtOnce) noexcept
+{
+    static constexpr float kEndRate = 0.2f;
+
+    if (IfNotByHand && m_bIsTurnedByHand)
+    {
+        return false;
+    }
+
+    for (size_t Other = kTurners - 1; Other > Number; --Other)
+    {
+        Turner& Before = m_Turners[Other];
+
+        if (Before.m_Yaw.m_bIsOn || Before.m_Pitch.m_bIsOn)
+        {
+            return false;
+        }
+
+        Before = {};
+    }
+
+    for (size_t Other = 0; Other < Number; ++Other)
+    {
+        if (AtOnce)
+        {
+            m_Turners[Other] = {};
+        }
+        else
+        {
+            m_Turners[Other].m_Yaw.End(LerpOption::ByRate(kEndRate));
+            m_Turners[Other].m_Pitch.End(LerpOption::ByRate(kEndRate));
+        }
+    }
+
+    m_YawTurning.Stop();
+    m_PitchTurning.Stop();
+
+    return true;
+}
+
+void CSnowCamera::Rotator::Start(float From, float To, const LerpOption& Option, bool EndsByHand) noexcept
 {
     m_Step.Set(0.0f);
     m_Step.SetRate(1.0f);
     m_bIsOn = true;
     m_bEnds = false;
+    m_bEndsByHand = EndsByHand;
     m_Angle.Start(From, To, Option);
 }
 
-void CSnowCamera::Rotator::End(float Rate) noexcept
+void CSnowCamera::Rotator::End(const LerpOption& Option) noexcept
 {
     if (!m_bIsOn && !m_bEnds)
     {
@@ -599,16 +658,16 @@ void CSnowCamera::Rotator::End(float Rate) noexcept
     m_bIsOn = false;
     m_bEnds = true;
     m_Angle.Set(0.0f);
-    m_Step.Start(m_Step.Get(), 0.0f, LerpOption::ByRate(Rate));
+    m_Step.Start(m_Step.Get(), 0.0f, Option);
 }
 
 float CSnowCamera::Rotator::Update(float Angle, float Seconds, bool IsTurnedByHand) noexcept
 {
     static constexpr float kRateByHand = 0.2f;
 
-    if (m_bIsOn && IsTurnedByHand)
+    if (m_bIsOn && m_bEndsByHand && IsTurnedByHand)
     {
-        End(kRateByHand);
+        End(LerpOption::ByRate(kRateByHand));
     }
 
     if (m_bIsOn)
@@ -657,6 +716,124 @@ float CSnowCamera::Rotator::Update(float Angle, float Seconds, bool IsTurnedByHa
     m_bEnds = m_Step.IsGoing();
 
     return m_Step.Get();
+}
+
+void CSnowCamera::StartForAction(snow::ActionLayer Layer, const CVector& Value, bool Adds, bool EndsByHand,
+                                 const LerpOption& Option) noexcept
+{
+    using snow::ActionLayer;
+    using ViewKind = LayeredValue<float, kViewLayers>::Kind;
+    using OffsetKind = LayeredValue<Vector, kOffsetLayers>::Kind;
+
+    const bool NeedsRoom = Layer == snow::ActionLayer::View || Layer == snow::ActionLayer::Distance;
+
+    if (NeedsRoom && !IsWithinLimits())
+    {
+        return;
+    }
+
+    m_bEndsByHand[static_cast<size_t>(Layer)] = EndsByHand;
+
+    switch (Layer)
+    {
+    case snow::ActionLayer::View:
+        m_View.SetKind(View_Action, Adds ? ViewKind::Adds : ViewKind::Replaces);
+        m_View.Start(View_Action, Value.m_X, Option);
+        break;
+
+    case snow::ActionLayer::Distance:
+        m_Distance.Start(Distance_Action, Value.m_X, Option);
+        break;
+
+    case snow::ActionLayer::FollowRate:
+        m_FollowRate.Start(kRateOfAction, std::clamp(Value.m_X, 0.0f, 1.0f), Option);
+        break;
+
+    case snow::ActionLayer::HeightRate:
+        m_HeightRate.Start(kRateOfAction, Value.m_X, Option);
+        break;
+
+    case snow::ActionLayer::Offset:
+        m_TargetOffset.SetKind(Offset_Action, Adds ? OffsetKind::Adds : OffsetKind::Replaces);
+        m_TargetOffset.Start(Offset_Action, Value, Option);
+        break;
+
+    case snow::ActionLayer::Pitch:
+        m_Turners[Turner_FromBehind] = {};
+
+        if (!ClaimTurner(Turner_Action, true, true))
+        {
+            break;
+        }
+
+        if (Option.TakesTime())
+        {
+            m_Turners[Turner_Action].m_Pitch.Start(m_Pitch, WrapAngle(Value.m_X), Option, true);
+        }
+        else
+        {
+            m_Pitch = WrapAngle(Value.m_X);
+            m_Turners[Turner_Action].m_Pitch = {};
+        }
+
+        break;
+    }
+}
+
+void CSnowCamera::EndForAction(snow::ActionLayer Layer, const LerpOption& Option) noexcept
+{
+    // As in retail, a layer that the player's hands have ended goes back once more, from where it was then.
+    switch (Layer)
+    {
+    case snow::ActionLayer::View:
+        m_View.End(View_Action, Option);
+        break;
+
+    case snow::ActionLayer::Distance:
+        m_Distance.End(Distance_Action, Option);
+        break;
+
+    case snow::ActionLayer::FollowRate:
+        m_FollowRate.End(kRateOfAction, Option);
+        break;
+
+    case snow::ActionLayer::HeightRate:
+        m_HeightRate.End(kRateOfAction, Option);
+        break;
+
+    case snow::ActionLayer::Offset:
+        m_TargetOffset.End(Offset_Action, Option);
+        break;
+
+    case snow::ActionLayer::Pitch:
+        m_Turners[Turner_Action].m_Pitch.End(Option);
+        break;
+    }
+}
+
+bool CSnowCamera::IsNearEnoughToShake(float Farthest) const noexcept
+{
+    return IsWithinLimits() && m_Distance.GetLayer(Distance_Scene) <= Farthest;
+}
+
+void CSnowCamera::EndByHand(void) noexcept
+{
+    static constexpr float kRate = 0.1f;
+    static constexpr float kHeightRate = 0.06f;
+
+    if (!m_YawTurning.m_bTurns && !m_PitchTurning.m_bTurns)
+    {
+        return;
+    }
+
+    for (size_t Index = 0; Index < snow::kActionLayers; ++Index)
+    {
+        if (std::exchange(m_bEndsByHand[Index], false))
+        {
+            const auto Layer = static_cast<snow::ActionLayer>(Index);
+            EndForAction(Layer, LerpOption::ByRate(Layer == snow::ActionLayer::HeightRate ? kHeightRate : kRate));
+        }
+    }
 }
 
 void CSnowCamera::PullWhileTurning(void) noexcept
@@ -852,7 +1029,7 @@ void CSnowCamera::EndSwing(Swing& Which, Rotator& Turner) noexcept
     Which.m_Speed.Set(0.0f);
     Which.m_Seconds = 0.0f;
     Which.m_bIsOn = false;
-    Turner.End(GetStage().m_Swing.m_StopRate);
+    Turner.End(LerpOption::ByRate(GetStage().m_Swing.m_StopRate));
 }
 
 void CSnowCamera::SwingAxis(Swing& Which, Rotator& Turner, const CameraSwingParam& Param, float Angle, float Target, bool IsYaw,
@@ -872,7 +1049,11 @@ void CSnowCamera::SwingAxis(Swing& Which, Rotator& Turner, const CameraSwingPara
     Which.m_Start.Start(Which.m_Start.Get(), 1.0f, LerpOption::ByRate(Param.m_StartRate));
     Which.m_Start.Update(Seconds);
 
-    Turner.Start(Angle, Target, LerpOption::ByRate(Rate));
+    if (ClaimTurner(Turner_Swing, true, false))
+    {
+        Turner.Start(Angle, Target, LerpOption::ByRate(Rate), true);
+    }
+
     Which.m_bIsOn = true;
 
     if (std::fabs(WrapAngle(Target - Angle)) < kArrived)
@@ -895,10 +1076,13 @@ void CSnowCamera::SwingAfter(const snow::ActorActionBody& Actor, float Seconds) 
     const snow::MoveMode Mode = Actor.GetController().m_Mode;
     const bool Goes = Mode == snow::MoveMode::Walk || Mode == snow::MoveMode::Run || Mode == snow::MoveMode::Dash;
 
-    if (Param.m_Delay <= 0.0f || !Goes || m_bIsTurnedByHand || !IsWithinLimits())
+    const bool IsTurnedByOthers = std::any_of(m_Turners.begin() + Turner_Swing + 1, m_Turners.end(),
+                                              [](const Turner& Each) { return Each.m_Yaw.m_bIsOn || Each.m_Pitch.m_bIsOn; });
+
+    if (Param.m_Delay <= 0.0f || !Goes || m_bIsTurnedByHand || IsTurnedByOthers || !IsWithinLimits())
     {
-        EndSwing(m_YawSwing, m_YawRotator);
-        EndSwing(m_PitchSwing, m_PitchRotator);
+        EndSwing(m_YawSwing, m_Turners[Turner_Swing].m_Yaw);
+        EndSwing(m_PitchSwing, m_Turners[Turner_Swing].m_Pitch);
 
         return;
     }
@@ -912,20 +1096,22 @@ void CSnowCamera::SwingAfter(const snow::ActorActionBody& Actor, float Seconds) 
 
     if (std::fabs(YawLeft) > (m_YawSwing.m_bIsOn ? Param.m_YawInside : Param.m_YawOutside) * kRadiansPerDegree)
     {
-        SwingAxis(m_YawSwing, m_YawRotator, Param, m_Yaw, YawLeft <= 0.0f ? Yaw + YawInside : WrapAngle(Yaw - YawInside), true, Seconds);
+        SwingAxis(m_YawSwing, m_Turners[Turner_Swing].m_Yaw, Param, m_Yaw, YawLeft <= 0.0f ? Yaw + YawInside : WrapAngle(Yaw - YawInside),
+                  true, Seconds);
     }
     else
     {
-        EndSwing(m_YawSwing, m_YawRotator);
+        EndSwing(m_YawSwing, m_Turners[Turner_Swing].m_Yaw);
     }
 
     if (std::fabs(PitchLeft) > (m_PitchSwing.m_bIsOn ? Param.m_PitchInside : Param.m_PitchOutside) * kRadiansPerDegree)
     {
-        SwingAxis(m_PitchSwing, m_PitchRotator, Param, m_Pitch, Pitch + Param.m_PitchInside * kRadiansPerDegree, false, Seconds);
+        SwingAxis(m_PitchSwing, m_Turners[Turner_Swing].m_Pitch, Param, m_Pitch, Pitch + Param.m_PitchInside * kRadiansPerDegree, false,
+                  Seconds);
     }
     else
     {
-        EndSwing(m_PitchSwing, m_PitchRotator);
+        EndSwing(m_PitchSwing, m_Turners[Turner_Swing].m_Pitch);
     }
 }
 
@@ -937,12 +1123,19 @@ void CSnowCamera::UpdateAngles(const snow::ActorActionBody& Actor, float Seconds
     TurnByHand(Seconds);
     SwingAfter(Actor, Seconds);
 
-    m_YawStep = m_YawTurning.m_Step.Get() + m_YawRotator.Update(m_Yaw, Seconds, m_bIsTurnedByHand);
+    m_YawStep = m_YawTurning.m_Step.Get();
+    float PitchStep = m_PitchTurning.m_Step.Get();
+
+    for (Turner& Each : m_Turners)
+    {
+        m_YawStep += Each.m_Yaw.Update(m_Yaw, Seconds, m_bIsTurnedByHand);
+        PitchStep += Each.m_Pitch.Update(m_Pitch, Seconds, m_bIsTurnedByHand);
+    }
+
     const float Before = m_Yaw;
     m_Yaw = WrapAngle(m_Yaw + m_YawStep);
     LimitYaw(Before, Seconds);
 
-    const float PitchStep = m_PitchTurning.m_Step.Get() + m_PitchRotator.Update(m_Pitch, Seconds, m_bIsTurnedByHand);
     m_LowestPitch.Update(Seconds);
     m_HighestPitch.Update(Seconds);
     const float Lowest = std::max(Stage.m_LowestPitch, m_LowestPitch.Get()) * kRadiansPerDegree;
@@ -1070,6 +1263,7 @@ void CSnowCamera::Calculate(bool IsActive, float Seconds)
     }
 
     UseStage(ChooseStage(*pActor), false);
+    EndByHand();
     PullWhileTurning();
     LookUp(Seconds);
     UpdateDistance(Seconds);

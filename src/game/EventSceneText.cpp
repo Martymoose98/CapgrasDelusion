@@ -1,6 +1,7 @@
 #include "game/EventSceneText.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <set>
 #include <string_view>
@@ -117,27 +118,155 @@ static EventCamera ReadCamera(const EventSceneLine& Line)
     return Camera;
 }
 
-/** @brief The case 24 of 0x140378370 (read): numbers from 0 on are the scene's own areas, those below 0 the map's. */
-static EventAreaChange ReadArea(const EventSceneLine& Line)
+uint32_t GetEventAreaNumber(int32_t Number) noexcept
 {
     static constexpr int32_t kEventNumbers = 64;
+
+    if (Number < -kEventNumbers || Number > kEventNumbers)
+    {
+        return 0;
+    }
+
+    return static_cast<uint32_t>(Number < 0 ? -Number : Number + kEventNumbers);
+}
+
+/** @brief The case 24 of 0x140378370 (read). */
+static EventAreaChange ReadArea(const EventSceneLine& Line)
+{
     static constexpr size_t kWind = 4; // behind a switch of which nothing else is known
     static constexpr size_t kCountWithWind = 5;
 
     EventAreaChange Change;
-    const int32_t Number = Line.GetInt(0);
+    Change.m_Number = GetEventAreaNumber(Line.GetInt(0));
     Change.m_Start = Line.GetSeconds(1);
     Change.m_Seconds = Line.GetSeconds(2);
-
-    if (Number >= -kEventNumbers && Number <= kEventNumbers)
-    {
-        Change.m_Number = static_cast<uint32_t>(Number < 0 ? -Number : Number + kEventNumbers);
-    }
 
     const bool HasOwnWind = Line.GetCount() >= kCountWithWind && Line.GetInt(kWind - 1) == 0;
     Change.m_WindNumber = HasOwnWind ? static_cast<uint32_t>(Line.GetInt(kWind)) : Change.m_Number;
 
     return Change;
+}
+
+static std::string MakeLower(std::string Text)
+{
+    std::transform(Text.begin(), Text.end(), Text.begin(), [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
+
+    return Text;
+}
+
+/** @brief The case 46 of 0x140378370 with its part of 0x140380470 (read). */
+static EventModel ReadModel(const EventSceneLine& Line, const std::vector<EventModel>& Others)
+{
+    static constexpr std::string_view kPathEnding = ".emt";
+    static constexpr size_t kGroup = 3;
+
+    EventModel Model;
+    const std::string_view Path = Line.GetText(1);
+    Model.m_Name = MakeLower(Line.GetKey());
+    Model.m_Motion = Line.GetText(0);
+    Model.m_PathFile = Path.find(kPathEnding) != std::string_view::npos ? Path : std::string_view();
+    Model.m_PathStart = Line.GetSeconds(2);
+    Model.m_Group = Line.GetInt(kGroup, -1);
+    Model.m_Number = static_cast<int32_t>(std::ranges::count_if(
+        Others, [&Model](const EventModel& Other) { return Other.m_Name == Model.m_Name && Other.m_Group == Model.m_Group; }));
+
+    return Model;
+}
+
+/** @brief The cases 42 and 43 of 0x140378370 (read). */
+static EventMotion ReadMotion(const EventSceneLine& Line, bool IsAdded)
+{
+    enum Word : size_t
+    {
+        Word_Model,
+        Word_Number,
+        Word_Motion,
+        Word_Blend,
+        Word_Loops,
+        Word_Start,
+        Word_Speed,
+        Word_Frame,
+        Word_Root,
+    };
+
+    EventMotion Motion;
+    Motion.m_Model = MakeLower(Line.GetText(Word_Model));
+    Motion.m_Number = Line.GetInt(Word_Number);
+    Motion.m_Motion = Line.GetText(Word_Motion);
+    Motion.m_bIsAdded = IsAdded;
+    Motion.m_BlendSeconds = Line.GetSeconds(Word_Blend);
+    Motion.m_bLoops = Line.GetInt(Word_Loops) != 0;
+    Motion.m_Start = Line.GetSeconds(Word_Start);
+    Motion.m_Speed = Line.GetFloat(Word_Speed, 1.0f);
+    Motion.m_Frame = Line.GetFloat(Word_Frame);
+    Motion.m_Root = static_cast<EventMotion::Root>(Line.GetInt(Word_Root));
+
+    return Motion;
+}
+
+/** @brief The cases 35 and 36 of 0x140378370 (read): with a group of parts, all else stands one word further back. */
+static EventShow ReadShow(const EventSceneLine& Line, bool IsForParts)
+{
+    static constexpr size_t kParts = 2;
+    const size_t First = IsForParts ? kParts + 1 : kParts;
+
+    EventShow Show;
+    Show.m_Model = MakeLower(Line.GetText(0));
+    Show.m_Number = Line.GetInt(1);
+    Show.m_Parts = IsForParts ? Line.GetInt(kParts) : EventShow::kWhole;
+    Show.m_bIsOn = Line.GetInt(First) != 0;
+    Show.m_Frame = static_cast<float>(Line.GetInt(First + 1));
+
+    return Show;
+}
+
+/** @brief The case 45 of 0x140378370 (read), for an actor above it. Two more words are for the player in certain clothes only. */
+static void ReadSwing(const EventSceneLine& Line, std::vector<EventModel>& Models)
+{
+    static constexpr size_t kSwings = 2;
+    const std::string Name = MakeLower(Line.GetText(0));
+
+    for (EventModel& Model : Models)
+    {
+        if (Model.m_Name == Name && Model.m_Number == Line.GetInt(1))
+        {
+            Model.m_bSwings = Line.GetInt(kSwings) != 0;
+        }
+    }
+}
+
+/** @brief The cases 29 and 30 of 0x140378370 (read). The second word only tells lines with one number apart. */
+static EventEffect ReadEffect(const EventSceneLine& Line)
+{
+    enum Word : size_t
+    {
+        Word_Number = 0,
+        Word_Path = 2,
+        Word_Start,
+        Word_End,
+        Word_PathOffset,
+    };
+
+    EventEffect Effect;
+    Effect.m_Number = Line.GetInt(Word_Number);
+    Effect.m_PathFile = Line.GetText(Word_Path);
+    Effect.m_Start = Line.GetSeconds(Word_Start);
+    Effect.m_End = Line.GetSeconds(Word_End);
+    Effect.m_PathOffset = Line.GetSeconds(Word_PathOffset);
+
+    return Effect;
+}
+
+/** @brief Whether the program knows a line by this name: any other name is that of a model. In 0x140380470 (read). */
+static bool IsKnownKey(std::string_view Key) noexcept
+{
+    static constexpr std::string_view kKeys[] = {
+        "CAMERA_BLUR",       "RADIAL_BLUR",     "DIRECTION_BLUR", "CROSS_FADE",      "TIME_CURVE",
+        "DRAW_EFFECT",       "DRAW_WHITE_BOOK", "DRAW_EVENT_END", "OBJ_MESSAGE",     "CHARA_LIGHT_INDEX",
+        "APP_VALUE_CURVE",   "LIGHT",           "CAMERA_BLUR_CURVE", "GRID_LIGHT_INDEX",
+    };
+
+    return std::ranges::find(kKeys, Key) != std::end(kKeys);
 }
 
 /** @brief Reads line by line; what comes behind an actor, an effect or a camera moves it. */
@@ -180,6 +309,8 @@ void TextReader::EndBlock(void)
 
 void TextReader::Read(const EventSceneLine& Line)
 {
+    static constexpr size_t kWordsOfModel = 3; // and the name of the model
+
     const std::string& Key = Line.GetKey();
 
     if (Key.front() == '$')
@@ -206,6 +337,27 @@ void TextReader::Read(const EventSceneLine& Line)
     {
         m_Block.m_Fades.push_back({ Line.GetInt(0), Key == "FADE_IN", Line.GetSeconds(1), Line.GetSeconds(2) });
     }
+    else if (Key == "MOTION" || Key == "ADD_MOTION")
+    {
+        m_Block.m_Motions.push_back(ReadMotion(Line, Key != "MOTION"));
+    }
+    else if (Key == "DRAW" || Key == "DRAW_PARTS")
+    {
+        m_Block.m_Shows.push_back(ReadShow(Line, Key != "DRAW"));
+    }
+    else if (Key == "CHARA_BONE_EXEC")
+    {
+        ReadSwing(Line, m_Block.m_Models);
+    }
+    else if (Key == "EFFECT" || Key == "G_EFFECT")
+    {
+        m_Block.m_Effects.push_back(ReadEffect(Line));
+        m_pPlace = &m_Block.m_Effects.back().m_Place;
+    }
+    else if (Key == "SCREEN")
+    {
+        m_Block.m_Cards.push_back({ Line.GetText(0), Line.GetSeconds(1), Line.GetSeconds(2) });
+    }
     else if (Key == "Z_NEAR")
     {
         m_Block.m_NearClip = Line.GetFloat(0);
@@ -217,6 +369,11 @@ void TextReader::Read(const EventSceneLine& Line)
     else if (Key == "END_CUT")
     {
         m_Block.m_bIsLast = true;
+    }
+    else if (Line.GetCount() >= kWordsOfModel && !IsKnownKey(Key))
+    {
+        m_Block.m_Models.push_back(ReadModel(Line, m_Block.m_Models));
+        m_pPlace = &m_Block.m_Models.back().m_Place;
     }
     else if (Key != "CUT_NAME" && Key != "TRANSLUCENT_SORT")
     {

@@ -37,6 +37,9 @@ public:
     /** @brief Plays a motion; the others fade out. False if the channel is switched off. 0x1408421F0 and 0x140402D90 (read). */
     bool Play(const Cmf& Motion, const MotionOrder& Order);
 
+    /** @brief All its motions, at once. 0x140842AC0 and 0x140403620 (read). */
+    void Stop(void) noexcept;
+
     /** @brief One step of time. 0x14083FBD0 and 0x140400F40 (read). */
     void Advance(float Seconds) noexcept;
 

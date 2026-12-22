@@ -4,6 +4,10 @@
 
 #include "game/AttackKey.h"
 
+class CActor;
+struct DamageInfo;
+struct DamageResult;
+
 namespace snow
 {
 
@@ -34,6 +38,9 @@ public:
 
     /** @brief What has asked for it. +0x1C. */
     virtual Wish GetWish(void) const noexcept { return Wish::None; }
+
+    /** @brief 12, with the number 1: a blow of the actor has met. */
+    virtual void OnOwnHit(const CActor& /*Target*/, const DamageResult& /*Result*/, const DamageInfo& /*Hit*/) {}
 
     /** @brief 11: at the end of the frame. */
     virtual void LastUpdate(float /*Seconds*/) {}

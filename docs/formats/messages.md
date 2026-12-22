@@ -98,7 +98,7 @@ scenes.
 
 Number, place (section 6), size of the letters, colour, four times (start and end for the Japanese voices, then for the English), seconds of
 fading in and out, 1 for a sentence that is left out, the text. The files of the event scenes have the same columns, their first row the
-scene's version.
+scene's version; place, size and colour stand only there and hold for all rows (0x1400B9E20, read).
 
 ### Tags
 
@@ -216,13 +216,33 @@ the window closes (0x1404E17D0, 0x1404E1790). The function gets the number of th
 time the player comes into their view, it is said with a chance of one in five, and then never again (0x140195131, 0x1402FE7A0).
 
 **Their view** is in columns 6 to 9 of the table `unique_npc_base`, twice a distance and a full angle in degrees (0x14041F8F0, 0x14019D1C0,
-read). In the first they notice the player; they lose them out of the second, whose distance is the sum of both. It goes from head to head,
-to the sides as far as up and down, and no wall may be between (0x1402B0020). Whoever has not been in the outer view a frame before is not
-noticed: who appears right in front of somebody hears nothing.
+read). In the first they notice the player; they lose them out of the second, whose distance is the sum of both. It goes from the height of
+their eyes, with the axes of their head, to the chest of the player (0x140197710, 0x1400E0C50), to the sides as far as up and down, and no
+wall may be between (0x1402B0020). Whoever has not been in the outer view a frame before is not noticed: who appears right in front of
+somebody hears nothing. All 50 people of the first village see 5 m and 45 degrees, and 7 m and 70 for the second (measured; so they lose
+the player at 12 m).
 
 In the place of a number a script can give a function of its own (`_SetEventActionCallback`: the person, which of the two talks, the
 function, two values for it; 0x1406F9170, read). It gets the person's number and the two values. From then on the script is busy with that
 person, and nobody can speak to them, until it says that it is over. The shopkeepers work that way (measured).
+
+**When the player speaks to them** they get into a state of their own, `CStateEventTalk_Human` (0x1402FE7A0, 0x1402FE4F0, read). The game
+stands still, and if the player is more than 15 degrees to the side they turn round first, for five seconds at most; then the talk begins.
+Column 14 of the table says who does not turn: 75 of 450, those who sit, lie or lean (measured). The state ends with the talk, or with the
+message 0x4E.
+
+**While they talk.** With each sentence its two actors, columns 11 and 12, are told that they talk with each other, and the two from before
+that it is over (messages 39 and 40, 0x1404E1B60, read). A person then plays the motion in column 12 of `unique_npc_base`, and on the
+channel above the one for the lips, `_facial_lip_ad`, a difference; afterwards the motion in which they stand, column 11 (0x1401EF2D0). Who
+still walks or turns, or is led by a script, does not do it at once: their state gets the message 0x50 or 0x51 with the motion. That of the
+script plays it, too, and no longer waits for what it did before (0x1401D1504, read). Who only listens does not play that motion, and while
+the book speaks the player does not either: they are told to look at the other one, with their head. When a page is over, a person looks on
+for 0.3 seconds, and then for as long as they see the one they have looked at. The end of the talk (message 38, 0x1404E2E70) lets all heads
+go. For the player's head whoever they talk with goes before everything else (0x140673BE0, 0x140622B70).
+
+**Shops.** `_SetShopInfo` makes one of nine shops: 0 for things, 1 for making weapons better (`CShopItem`, `CShopCombine`). `_AddShopItem`
+puts a thing on sale with a share of its price, 1.0 in 2,079 calls and 0.8 in 189 (measured), and `_StartShop` opens the menu, which is not
+built (0x1400D16A0, 0x1400D06D0, 0x1400D1870, read).
 
 ## 5. Information windows
 
