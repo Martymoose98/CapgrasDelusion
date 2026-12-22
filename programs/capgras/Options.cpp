@@ -51,7 +51,8 @@ static constexpr NamedValue<tp::hid::KeyCode> kKeyNames[] = {
     { "right", tp::hid::KeyCode::Right },
     { "enter", tp::hid::KeyCode::Enter },
     { "escape", tp::hid::KeyCode::Escape },
-    { "m", tp::hid::KeyCode::M },
+    { "m", tp::hid::KeyCode::M }, // the large map, and the home menu
+    { "p", tp::hid::KeyCode::P },
 };
 
 /** @brief Beside the keys: from then on a pad is what the player has used last. */
@@ -338,7 +339,7 @@ const char* Options::GetUsage(void) noexcept
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
            "                    [,slot1 to ,slot4][,lock][,hunt[:<x>,<z>]: goes to the nearest enemy and strikes, or holds the\n"
            "                    buttons before it, and to a place when there is none]_...]\n"
-           "           [--keys <frame>:up|down|left|right|enter|escape|pad,...] [--type <the player's name>]\n"
+           "           [--keys <frame>:up|down|left|right|enter|escape|m|p|pad,...] [--type <the player's name>]\n"
            "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";
 }

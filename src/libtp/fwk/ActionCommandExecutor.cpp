@@ -130,8 +130,21 @@ void ActionCommandExecutorBase::CarryOut(const ActionCommand& Command)
 
 bool ActionCommandExecutorBase::Update(float Seconds)
 {
-    while (!m_Stack.empty())
+    static constexpr uint32_t kMostLists = 256; // in one step
+
+    for (uint32_t Lists = 0; !m_Stack.empty(); ++Lists)
     {
+        // Ours: where the command is missing that waits, a list that begins again and calls others would never let go.
+        if (Lists == kMostLists)
+        {
+            const char* const pOuter = m_Stack.front().m_pList->m_Name.m_Text.Get();
+            const char* const pInner = GetListName();
+            capgras::Log("the action %s goes round and never waits, in %s", pOuter != nullptr ? pOuter : "?",
+                         pInner != nullptr ? pInner : "?");
+
+            return false;
+        }
+
         // A handler that calls another list may move the entries, so they are asked for by number.
         const size_t Depth = m_Stack.size() - 1;
         const ActionCommandList& List = *m_Stack[Depth].m_pList;
