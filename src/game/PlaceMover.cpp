@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "game/CollisionWorld.h"
+
 namespace snow
 {
 
@@ -16,11 +18,12 @@ static float GetYawOf(const CMatrix& Place) noexcept
     return std::atan2(Forward.m_X, Forward.m_Z);
 }
 
-void PlaceMover::Start(const CMatrix& From, const CMatrix& To, float Rate) noexcept
+void PlaceMover::Start(const CMatrix& From, const CMatrix& To, float Rate, bool KeepsToFloor) noexcept
 {
     static constexpr float kLeastPart = 0.2f; // of its first step
 
     m_bIsGoing = true;
+    m_bKeepsToFloor = KeepsToFloor;
     m_Position.m_Value = From.GetColumn(tp::K_MATH::kTranslationColumn);
     m_Position.m_Goal = To.GetColumn(tp::K_MATH::kTranslationColumn);
     m_Position.m_Rate = Rate;
@@ -30,6 +33,7 @@ void PlaceMover::Start(const CMatrix& From, const CMatrix& To, float Rate) noexc
 
     // The height does not count here.
     const CVector Way = m_Position.m_Goal - m_Position.m_Value;
+    m_Place = m_Position.m_Value;
     m_Position.m_MinStep = std::hypot(Way.m_X, Way.m_Z) * Rate * kLeastPart;
 }
 
@@ -55,6 +59,16 @@ bool PlaceMover::Update(float Seconds) noexcept
     m_Position.m_Value = IsThere ? m_Position.m_Goal : m_Position.m_Value;
     m_Yaw.m_Value = IsTurned ? m_Yaw.m_Goal : m_Yaw.m_Value;
     m_bIsGoing = !IsThere || !IsTurned;
+    m_Place = m_Position.m_Value;
+
+    if (m_bKeepsToFloor)
+    {
+        static constexpr float kAbove = 1.0f;
+        static constexpr float kDepth = 2.0f;
+
+        const CollisionHit Floor = CollisionWorld::GetInstance().CheckFloor(m_Place, kAbove, kDepth);
+        m_Place = Floor.m_bHit ? Floor.m_Point : m_Place;
+    }
 
     return true;
 }
@@ -62,7 +76,7 @@ bool PlaceMover::Update(float Seconds) noexcept
 CMatrix PlaceMover::GetMatrix(void) const noexcept
 {
     CMatrix Place = tp::K_MATH::MakeRotationY(m_Yaw.m_Value);
-    Place.SetColumn(tp::K_MATH::kTranslationColumn, m_Position.m_Value);
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, m_Place);
 
     return Place;
 }

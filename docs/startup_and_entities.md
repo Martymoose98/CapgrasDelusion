@@ -329,6 +329,14 @@ rungs that are left. The button for doors lets go. A hit takes the player off. M
 neither fighting nor magic, the weapon is away, and a fight that nobody is near to any more is over at once. The script hears of it as
 `PlayerInLadderCallback` and `PlayerOutLadderCallback`; how the camera goes along is up to the script as well.
 
+**The hand at a door** (`StateActionOpenDoor`, 0x140585BD0, read; `src/game/StateActionOpenDoor.h`). The door asks the player for it with
+message 0x29, and without them it stays shut: in the air, in a fight's action, on a ladder or while a script leads them. The player first
+goes to the place that belongs to the door, a quarter of what is left in each frame: half a metre to the side and 0.89 m before a door with
+one leaf, in the middle and 0.92 m before one with two, 1 m for the boy. Only there the motion begins, and the leaf in the same frame.
+There are four: with one leaf pulled from either side, with two pulled from the one side and pushed from the other. The motion itself takes
+the player through, for the walls of a door do not turn with its leaves; until then neither the level nor anybody else is there for the
+body, and nobody can hit it. With two leaves that comes back at frame 195 or 105, and `_SetDoorMotionShort` ends it at 180 or 120.
+
 **What scripts make the player do** (`StateActionEvent`; `src/game/ScriptAction.h`). A script takes the player over with
 `_StartUniqueActorScriptMode`; from then on the hands count for nothing, and one action follows the other: stand, turn to an angle or to a
 place, walk or run somewhere, play a motion so and so often. Each tells a function of the script when it is done.

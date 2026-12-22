@@ -22,6 +22,8 @@ public:
     /** @brief 0x1406AFF30 and the end of 0x1406C6F20 (read). */
     StateActionLadder(ActorPlayable& Player, const Ladder& Where) noexcept;
 
+    bool HasHands(void) const noexcept override { return true; }
+
     /** @brief 4: 0x140595750 (read), but for what the player carries (0x1406CA3C0). */
     void OnStart(void) override;
 

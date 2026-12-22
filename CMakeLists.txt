@@ -1071,6 +1071,8 @@ add_library(game STATIC
     src/game/StateActionLadder.h
     src/game/StateActionMove.cpp
     src/game/StateActionMove.h
+    src/game/StateActionOpenDoor.cpp
+    src/game/StateActionOpenDoor.h
     src/game/StateActionSequential.cpp
     src/game/StateActionSequential.h
     src/game/StateActionTurn.cpp

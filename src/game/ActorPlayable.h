@@ -31,6 +31,7 @@ enum Forbidden : uint32_t
     Forbidden_Magic = 0x8,
     Forbidden_Guard = 0x20,
     Forbidden_Dodge = 0x40,
+    Forbidden_Special_maybe = 0x80, // doors
     Forbidden_Ladder = 0x100,
     Forbidden_Combo = 0x200, // each blow is the first
     Forbidden_Charge = 0x400, // nothing asks for it yet
@@ -151,7 +152,7 @@ public:
     void SetWeaponShown(bool Value) noexcept { m_bShowsWeapon = Value; }
     bool IsWeaponShown(void) const noexcept { return m_bShowsWeapon; }
     void SetMayDraw(bool Value) noexcept { m_bMayDraw = Value; }
-    bool MayDraw(void) const noexcept override { return m_bMayDraw && !IsOnLadder(); }
+    bool MayDraw(void) const noexcept override { return m_bMayDraw && HasFreeHands(); }
 
     /**
      * @brief Whether the player is at ease, as in a village: _SetPlayerRelaxMode, 0x140700350 (read). +0x6B761. The book goes by it; how
@@ -279,7 +280,20 @@ public:
     /** @brief _SetPlayerForceNoMove, 0x1406FF6B0: it stays where it is, whatever it does. +0x5FE1A; that its way is dropped is inferred. */
     void SetForcedToStay(bool Value) noexcept { m_bIsForcedToStay = Value; }
 
-    // For StateActionLadder.
+    // For StateActionLadder and StateActionOpenDoor.
+
+    /**
+     * @brief A state begins whose motions alone lead the body: nothing of moving and fighting goes on, and neither the stick nor gravity
+     * counts. What 0x140595750 and 0x1405830D0 have in common (read).
+     */
+    void BeginSpecial(void);
+    void EndSpecial(void) noexcept;
+
+    /** @brief 505: 0x1406BE0F0 (read), but for fishing and the like, and for a second kind of state that it allows. */
+    bool CanBeginSpecial(void) const noexcept;
+
+    /** @brief Whether the button for doors and people does something: a part of 0x1406BE240 (read). */
+    bool HasFreeHands(void) const noexcept { return GetState() == nullptr || !GetState()->HasHands(); }
 
     /** @brief What counts of the hands in this frame. */
     const PlayerInput& GetHands(void) const noexcept { return m_Hands; }

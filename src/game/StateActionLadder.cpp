@@ -28,26 +28,12 @@ void StateActionLadder::OnStart(void)
 {
     static constexpr float kAtEnd = 0.25f;
 
-    ActionStateController& Controller = m_Player.GetController();
     const bool WasInAir = m_Player.GetAirTime() > 0.0f;
-    const MoveMode Before = Controller.m_Mode;
 
-    Controller = {};
-    Controller.m_PreviousMode = Before;
-    Controller.m_BodyUse = BodyUse::State;
-    Controller.m_bMayNotJump = true;
-
-    m_Player.StopAction();
-    m_Player.StopMoving();
-    m_Player.StopRise();
-    m_Player.RemoveAllPushes();
+    m_Player.BeginSpecial();
     m_Player.ClearAirTime();
     m_Player.SetCollidesWithLevel(false);
     m_Player.SetSolid(false);
-    m_Player.ClearMagic();
-    m_Player.SetRateOfState(Rate::Stick, 0.0f);
-    m_Player.SetRateOfState(Rate::TurnSpeed, 0.0f);
-    m_Player.SetRateOfState(Rate::Gravity, 0.0f);
 
     const CVector Place = m_Player.GetPosition();
     const CVector Nearest = m_Ladder.GetNearestPlace(Place);
@@ -83,11 +69,7 @@ void StateActionLadder::LeaveLadder(void) noexcept
 void StateActionLadder::OnEnd(void)
 {
     LeaveLadder();
-    m_Player.SetRootWayRate(0.0f, false);
-    m_Player.SetRootTurnRate(0.0f);
-    m_Player.SetRateOfState(Rate::Stick, 1.0f);
-    m_Player.SetRateOfState(Rate::TurnSpeed, 1.0f);
-    m_Player.SetRateOfState(Rate::Gravity, 1.0f);
+    m_Player.EndSpecial();
 
     ScriptValues Arguments;
     Arguments.Add(m_Ladder.m_Number);

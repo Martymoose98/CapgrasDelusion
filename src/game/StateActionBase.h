@@ -46,6 +46,9 @@ public:
     /** @brief 12, with the numbers 5 and 6: Flag_StopsTime and Flag_PushesAttacker, which only a guard just in time understands. */
     virtual void HandleFlag(uint8_t /*Flag*/) {}
 
+    /** @brief Whether the hands belong to it alone: neither blows nor magic, evading or guarding, and nothing else to use. */
+    virtual bool HasHands(void) const noexcept { return false; }
+
     /** @brief What its actions choose the motions of a walk for, or null. */
     virtual GuardWalk* GetGuardWalk(void) noexcept { return nullptr; }
 
