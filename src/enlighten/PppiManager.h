@@ -123,7 +123,9 @@ public:
 
     /** @brief What has changed since ForgetChanges. */
     const GridBox& GetChangedAtlas(void) const noexcept { return m_ChangedAtlas; }
-    const GridBox& GetChangedWindow(size_t Window) const noexcept { return m_ChangedWindows[Window]; }
+
+    /** @brief A box for each grid, in the texture. */
+    std::span<const GridBox> GetChangedWindows(void) const noexcept { return m_ChangedWindows; }
     void ForgetChanges(void) noexcept; // 0x140792EC0 (read)
 
 private:

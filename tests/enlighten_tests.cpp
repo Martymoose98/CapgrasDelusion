@@ -1556,7 +1556,7 @@ static void TestProbeTextures(void)
     Probes.ForgetChanges();
     Probes.UpdateIndirection({ -4.0f, 5.0f, 6.0f });
     Update(Probes, false);
-    CHECK(Probes.GetChangedAtlas().IsEmpty() && Probes.GetChangedWindow(0).IsEmpty());
+    CHECK(Probes.GetChangedAtlas().IsEmpty() && Probes.GetChangedWindows()[0].IsEmpty());
 
     // However the grids got to where they are, all places with probes show the same as in new ones.
     for (const std::array<float, 3> Center : { std::array{ 40.0f, 0.0f, 0.0f }, std::array{ -70.0f, 33.0f, 90.0f },

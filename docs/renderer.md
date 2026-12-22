@@ -307,7 +307,7 @@ allocator. The replay functions are 16-byte thunks 0x14079d830..0x14079d9c0 that
 | Recorder | Executor | Direct3D 11 |
 |---|---|---|
 | CopyBuffer_maybe 0x14079c310 / CopyTexture_maybe 0x14079c370 | 0x1407a68d0 / 0x1407a6920 | CopyResource |
-| CopyTextureRegion 0x14079c3d0 | 0x1407a6970 | CopySubresourceRegion |
+| CopyTextureRegion 0x14079c3d0 | 0x1407a6970 | CopySubresourceRegion of a box, in the BC formats at least 4 x 4 texels |
 | Dispatch 0x14079c560 | 0x1407a6a30 | flush compute state, Dispatch |
 | DrawIndexed 0x14079c5d0 | 0x1407a6a70 | FlushGraphicsState, DrawIndexed / DrawIndexedInstanced |
 | Draw 0x14079c650 | 0x1407a6b10 | FlushGraphicsState, Draw / DrawInstanced |

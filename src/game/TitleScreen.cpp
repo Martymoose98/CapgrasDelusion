@@ -263,9 +263,10 @@ void TitleScreen::SetWindowFiles(void)
     m_WindowWidget.SetFiles(Files);
 }
 
-/** @brief The render system is idle by now, so nothing recorded is still in use. */
 bool TitleScreen::OnFinalize(void)
 {
+    GxRenderSystem::GetInstance().GetDevice().WaitIdle(); // the last picture may still be drawn on the other thread
+
     for (tp::rhi::RefPtr<tp::rhi::CommandList>& List : m_Lists)
     {
         List.Reset();

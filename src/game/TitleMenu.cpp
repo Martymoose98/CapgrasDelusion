@@ -654,7 +654,7 @@ void TitleMenuRootSequence::UpdateMainMenu(const MenuInput& Input, float DeltaSe
     }
 }
 
-/** @brief 0x1404F0DE0 (read), without what it does to a save with DLC items. */
+/** @brief 0x1404F0DE0 (read). That the memory of the last game is cleared here is left to whoever has opened the title. */
 void TitleMenuRootSequence::UpdateDifficulty(const MenuInput& Input, float DeltaSeconds)
 {
     if (m_bWaitsForDialog)
