@@ -5,7 +5,6 @@
 #include <iterator>
 
 #include "capgras/Log.h"
-#include "libtp/gx/GxCentral.h"
 
 namespace tp::rs
 {
@@ -77,7 +76,17 @@ bool EffectSpriteDrawer::Initialize(rhi::Device& Device, uint32_t TargetCount)
         { rhi::BufferFlag_Vertex, kMaxQuads * EffectDrawList::kCornerCount * sizeof(EffectVertex), kFramesInFlight });
     m_Constants = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(effect_lib::EffectFrameConstants), kFramesInFlight });
 
-    if (!m_Vertices || !m_Constants)
+    // In 0x14081D480 (read). It makes two more that do not blend the texels, and nobody was seen to choose them.
+    for (uint32_t Address = 0; Address < m_Samplers.size(); ++Address)
+    {
+        rhi::SamplerDesc Desc;
+        Desc.m_AddressU = Address; // 0 repeats, 1 mirrors
+        Desc.m_AddressV = Address;
+        Desc.m_AddressW = Address;
+        m_Samplers[Address] = Device.CreateSampler(Desc);
+    }
+
+    if (!m_Vertices || !m_Constants || !m_Samplers[0] || !m_Samplers[1])
     {
         return false;
     }
@@ -165,9 +174,7 @@ void EffectSpriteDrawer::UpdateConstants(const Frame& Sources, uint32_t FrameSlo
 void EffectSpriteDrawer::DrawList(rhi::CommandList& Commands, const EffectDrawList& List, uint32_t FirstQuad, const Frame& Sources,
                                   const Binder& Bind, uint32_t FrameSlot)
 {
-    using PassSampler = gx::MaterialPipelineInitializerBase::PassSampler;
     static constexpr const char* kTextureNames[EffectRunKind::kMaxTextures] = { "texData0", "texData1", "texData2", "texData3" };
-    const gx::GxCentral& Central = gx::GxCentral::GetInstance();
 
     for (const EffectRun& Run : List.GetRuns())
     {
@@ -194,13 +201,13 @@ void EffectSpriteDrawer::DrawList(rhi::CommandList& Commands, const EffectDrawLi
             continue;
         }
 
-        const PassSampler Sampler = Run.m_Kind.m_bClampsTexture ? PassSampler::LinearClamp : PassSampler::LinearWrap;
+        const rhi::RefPtr<rhi::Sampler>& Sampler = m_Samplers[Run.m_Kind.m_bMirrorsTexture ? 1 : 0];
         const auto Set = rhi::RefPtr<rhi::DescriptorSet>::Adopt(new rhi::DescriptorSet(Program.m_Layout));
         Set->SetConstants("cbChangesEveryFrame", m_ConstantViews[FrameSlot]);
 
         for (uint32_t Index = 0; Index < TextureCount; ++Index)
         {
-            Set->SetTexture(kTextureNames[Index], Textures[Index], Central.GetSampler(Sampler));
+            Set->SetTexture(kTextureNames[Index], Textures[Index], Sampler);
         }
 
         Bind(*Set, Run.m_Kind);

@@ -28,11 +28,13 @@ efd_info.bxon
   u32 count, rel -> rel[count]       each -> a name, or null
 ```
 
-**Numbers** (0x1403573E0, read) are how scripts and the older code start everything else, 0 to 16,383. Of the five tables one is for
-characters (1,189 effects, all in `effect_com`), one for the stages, two for events and one for the rest. The names in a PACK's own list
-lead to the rows of the tables, all 2,258 of them (measured), and of two PACKs with the same number the later one has it (inferred: what
-fills the table was not seen). A second function (0x140358910) can take another effect instead, by a table of names and a switch, which is
-not built. A script asks for a PACK by its name. In C++: `SnowEffectMan::LoadPack` and `CreateByNumber`, `src/game/EffectNumbers.h`.
+**Names and numbers** are how everything else is started. The player's actions ([actions.md](actions.md), types 137, 140 and 172) give a
+name, 86 different ones (measured), of effects in `effect_com` that mostly have no number. Scripts and the older code give a number, 0 to
+16,383 (0x1403573E0, read). Of the five tables one is for characters (1,189 effects, all in `effect_com`), one for the stages, two for
+events and one for the rest. The names in a PACK's own list lead to the rows of the tables, all 2,258 of them (measured), and of two PACKs
+with the same number the later one has it (inferred: what fills the table was not seen). A second function (0x140358910) can take another
+effect instead, by a table of names and a switch, which is not built. A script asks for a PACK by its name. In C++:
+`SnowEffectMan::LoadPack`, `Create` and `CreateByNumber`, `src/game/EffectNumbers.h`.
 
 Numbers in the tables are what the older code and the scripts use (0x1403573E0). The level's records do not use them.
 
@@ -193,7 +195,7 @@ part +348 of itself from frame to frame. +350, +360, +364 and +368 add a whirl r
 +54 float    delay before the first step               +58 i32  begins up to so many pictures later, at random
 +5C, +60     length of a cycle, ± in frames (shaders 9 and 12)    +64 float  their strength
 +68, +6C     mirrored across, down: 1 at random, else always      +70 i32  no steps, only the random one
-+74 i32      1: the texture does not repeat (inferred)            +78 i32  after so many rounds it stays at the last picture
++74 i32      1: mirrored at its edges, else repeated              +78 i32  after so many rounds it stays at the last picture
 +7C i32      every frame new ones along the way of the effect: +80 how many, +84 how long
 +88 i32      shader, below                             +8C i32  sign of the middle given to the shader
 +90, +94     how far the corners of a lit one look away from its middle, up and down, to the sides, in radians

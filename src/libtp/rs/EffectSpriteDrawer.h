@@ -75,6 +75,7 @@ private:
     rhi::Device* m_pDevice = nullptr;
     uint32_t m_TargetCount = 1;
     std::map<PipelineKey, Pipeline> m_Pipelines;
+    std::array<rhi::RefPtr<rhi::Sampler>, 2> m_Samplers; // "effect_sampler_l", which repeats a texture, and one that mirrors it
     rhi::RefPtr<rhi::Buffer> m_Vertices;
     rhi::RefPtr<rhi::Buffer> m_Constants;
     std::array<rhi::RefPtr<rhi::VertexBufferView>, kFramesInFlight> m_VertexViews;

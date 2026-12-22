@@ -173,18 +173,22 @@ void LevelViewTask::KeepEffect(void)
         return;
     }
 
-    const uint32_t Number = *m_ModelChoice.m_Effect;
-    m_ChosenEffect = Effects.CreateByNumber(Number, MakePlace(m_ModelChoice.m_Place));
+    static constexpr int kDecimal = 10;
+    const std::string Name = m_ModelChoice.m_Effect;
+    const tp::K_MATH::CMatrix Place = MakePlace(m_ModelChoice.m_Place);
+    const bool bIsNumber = Name.find_first_not_of("0123456789") == std::string::npos;
+    m_ChosenEffect = bIsNumber ? Effects.CreateByNumber(static_cast<uint32_t>(strtoul(Name.c_str(), nullptr, kDecimal)), Place)
+                               : Effects.Create(Name.c_str(), Place);
 
     if (!Effects.IsPlaying(m_ChosenEffect))
     {
-        capgras::Log("there is no effect %u", Number);
-        m_ModelChoice.m_Effect.reset();
+        capgras::Log("there is no effect %s", Name.c_str());
+        m_ModelChoice.m_Effect.clear();
     }
     else if (!m_bHasShownEffect)
     {
         m_bHasShownEffect = true;
-        capgras::Log("effect %u begins after %.1f seconds", Number, m_Seconds);
+        capgras::Log("effect %s begins after %.1f seconds", Name.c_str(), m_Seconds);
     }
 }
 
@@ -462,7 +466,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             }
         }
 
-        if (m_ModelChoice.m_Effect)
+        if (!m_ModelChoice.m_Effect.empty())
         {
             SnowEffectMan::GetInstance().LoadCommon();
         }
@@ -526,7 +530,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
     UpdateListener();
 
-    if (m_bIsCollected && m_ModelChoice.m_Effect)
+    if (m_bIsCollected && !m_ModelChoice.m_Effect.empty())
     {
         KeepEffect();
     }

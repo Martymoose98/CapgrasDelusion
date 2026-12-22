@@ -694,7 +694,7 @@ void CEffectPartsBase::DrawSprites(Vector4 EffectColor, EffectDrawLists& Lists)
     Kind.m_Shader = m_Particle.m_Shader;
     Kind.m_Blend = m_Particle.m_Blend;
     Kind.m_DepthTest = m_Particle.m_DepthTest;
-    Kind.m_bClampsTexture = m_Particle.m_bClampsTexture != 0;
+    Kind.m_bMirrorsTexture = m_Particle.m_bMirrorsTexture != 0;
 
     // What fades is no longer solid, but for the surfaces of the G-buffer, which get holes.
     if (Kind.m_Blend == ParticleRecord::Blend_None && !IsSolidShader(Kind.m_Shader) && EffectColor.m_W < kNearlyOpaque)

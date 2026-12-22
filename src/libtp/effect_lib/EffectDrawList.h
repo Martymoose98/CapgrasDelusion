@@ -82,7 +82,7 @@ struct EffectRunKind
     uint32_t m_Shader = 0;
     int32_t m_Blend = 0;
     int32_t m_DepthTest = 0;
-    bool m_bClampsTexture = false;
+    bool m_bMirrorsTexture = false; // at its edges; else it is repeated
 
     bool operator==(const EffectRunKind&) const noexcept = default;
 };

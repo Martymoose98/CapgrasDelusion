@@ -382,7 +382,7 @@ struct ParticleRecord
     int32_t m_FlipU;             // +0x68: 0 never, 1 at random, else always
     int32_t m_FlipV;             // +0x6C
     int32_t m_bNoSteps;          // +0x70
-    int32_t m_bClampsTexture;    // +0x74
+    int32_t m_bMirrorsTexture;   // +0x74, at its edges: two samplers, 0x14081EAC1 (read)
     int32_t m_StepRounds;        // +0x78
     int32_t m_bAlongWay;         // +0x7C
     int32_t m_AlongWayCount;     // +0x80
