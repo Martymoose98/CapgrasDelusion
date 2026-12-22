@@ -173,6 +173,9 @@ public:
     /** @brief The level that is there, or null. Ours, for those who are not built yet and need its records. */
     const LevelData* GetLevel(void) const noexcept;
 
+    /** @brief The level's PACK "<level>_gi" with its bounced light, or null. Every level that has one needs it by itself (measured). */
+    const tp::res::ResourcePack* GetLighting(void) const noexcept;
+
 private:
     struct LadderEnd
     {

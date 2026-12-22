@@ -88,7 +88,7 @@ index buffer per shape (read: `sub_140873DB0`). A submesh is one draw: a range o
 | 4 | TEXCOORD (index 0 to 3) | 4 | R16G16_FLOAT |
 | 5 | BONEINDEX | 4 | R8G8B8A8_UINT |
 | 6 | BONEWEIGHT | 4, 8 or 12 | floats, one fewer than the influences: the last weight is what is missing to 1 |
-| 7 | LIGHTMAPUV | 8 | R32G32_FLOAT (not seen in a file yet) |
+| 7 | LIGHTMAPUV | 8 | R32G32_FLOAT; never in a mesh, it comes from the level's [.uvlmap](global_illumination.md) |
 
 Read: the semantics in `sub_140878840` (tables 0x14151C150 and 0x14151C170, names at 0x14130DED0), the formats in `sub_140878760`
 (tables from 0x140CF1028; a switch in it selects 32-bit texture coordinates). Measured over the 74 meshes: the strides, unit tangents and,

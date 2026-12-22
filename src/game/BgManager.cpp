@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <numbers>
+#include <string_view>
 
 #include "capgras/ByteRange.h"
 #include "capgras/Log.h"
@@ -174,6 +175,35 @@ const LevelData* BgManager::GetLevel(void) const noexcept
     const ResLevel* Resource = m_Level ? FindLevel(*m_Level) : nullptr;
 
     return Resource != nullptr ? Resource->GetLevel() : nullptr;
+}
+
+/** @brief snow/bg/<level> needs level/<part>/<level>, and that the one with the light. */
+static const ResourcePack* FindLighting(const ResourcePack& Pack)
+{
+    static constexpr std::string_view kEnding = "_gi";
+
+    for (const ResourcePack::Depend& Needed : Pack.GetDepends())
+    {
+        const ResourcePack* Found = nullptr;
+
+        if (Needed.m_Pack)
+        {
+            const bool IsIt = std::string_view(Needed.m_Name.GetText()).ends_with(kEnding);
+            Found = IsIt ? Needed.m_Pack.Get() : FindLighting(*Needed.m_Pack);
+        }
+
+        if (Found != nullptr)
+        {
+            return Found;
+        }
+    }
+
+    return nullptr;
+}
+
+const ResourcePack* BgManager::GetLighting(void) const noexcept
+{
+    return m_Level && m_Level->IsReady() ? FindLighting(*m_Level) : nullptr;
 }
 
 void BgManager::CreateFromLevel(void)

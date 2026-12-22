@@ -464,6 +464,12 @@ What uses the id is not read.
   where a stage asks for it. Compared with retail's own code on 1,500 random cases (measured): the same parts are used, the matrices agree
   but for about 8 % that lie one step apart. With numbers that round better these are 0.2 %, so it is rounding: retail works out the corners
   from the inverse projection in floats, with a near plane at 5 cm.
+- **The bounced light in the G-buffer pass** (read: 0x1408a40f0, which sets it for every mesh, and the shaders). A mesh with an entry of its own
+  in the level's `.uvlmap` gets the switch `TPSVAR_ENABLE_LIGHTMAP` (0x140046390), a vertex buffer more with its places in the lightmap, and
+  the six numbers that move them there. The pass asks for `texIrradiance` and `texDirection` by the mesh's GUID (0x140712c90) and gives it
+  `black.bc.rtex` when there is no light yet. Every other mesh takes four textures of the probes, `black_volume.rtex` without any. The light is
+  the irradiance times (dot(normal, direction - 0.5) + 0.5, not below 0) / the direction's fourth number, times the exposure, and goes into
+  the third target.
 - **The fixed samplers** (read: 0x1407d1120), by the number that passes ask for: 0 point and 1 linear, both wrapping; 2 anisotropic, wrapping;
   3, 4, 5 the same, clamped; 6 shadow (less or equal, white border) and 7 the same for reversed depth (greater or equal, black border).
 - **The linear depth** (read in `linear_depth_c`): near / (depth * (near - far) + far), so 1 at the far plane. `gUVToView` is what a place
