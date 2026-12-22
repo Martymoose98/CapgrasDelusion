@@ -54,6 +54,7 @@ struct ModelChoice
     std::optional<int32_t> m_Weapon;   // the number of the player's; none: the one of the save
     bool m_bDrawsWeapon = false;       // it begins in the hand
     bool m_bHasBook = false;           // the one that flies along, also if the save has none
+    bool m_bHasKaine = false;          // who goes along
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
     bool m_bDashesByItself = false;    // whoever runs for some seconds
     std::string m_Call;                // a function of the map's script, called once when that is ready; empty: none

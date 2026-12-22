@@ -664,6 +664,8 @@ add_library(game STATIC
     src/game/CActorHumanNpc.h
     src/game/CActorModelBase.cpp
     src/game/CActorModelBase.h
+    src/game/CActorPartner.cpp
+    src/game/CActorPartner.h
     src/game/CActorWeapon.cpp
     src/game/CActorWeapon.h
     src/game/CCamera.cpp
@@ -717,6 +719,8 @@ add_library(game STATIC
     src/game/CaptionTexts.h
     src/game/CollisionWorld.cpp
     src/game/CollisionWorld.h
+    src/game/CompanionMan.cpp
+    src/game/CompanionMan.h
     src/game/DamageInfo.cpp
     src/game/DamageInfo.h
     src/game/DamageMan.cpp
@@ -939,6 +943,8 @@ add_library(game STATIC
     src/game/UiFont.h
     src/game/VariableGauge.cpp
     src/game/VariableGauge.h
+    src/game/WayTrail.cpp
+    src/game/WayTrail.h
     src/game/WeaponMan.cpp
     src/game/WeaponMan.h
     src/game/WeaponSpec.h

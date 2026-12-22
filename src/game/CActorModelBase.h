@@ -59,7 +59,8 @@ public:
     virtual bool HasPart(int32_t Number) const noexcept { return m_Parts.Find(Number) != ModelParts::kNone; }
     virtual tp::K_MATH::CMatrix GetPartPlace(int32_t Number) const noexcept;
 
-    /** @brief For AdjustPose(): turns the head down about its bone's z axis, then to the left about its x axis. 0x1401599E0 (read). */
+    /** @brief For AdjustPose(): turns the head down about its bone's z axis, then to the left about its x axis; not in a scene.
+     * 0x1401599E0 (read). */
     void TurnHead(float Yaw, float Pitch) noexcept;
 
     /** @brief 203: 0x140155120 (read): the head, if it has one. */

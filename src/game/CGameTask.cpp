@@ -16,6 +16,7 @@
 #include "game/CSaveDataMan.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/CompanionMan.h"
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
@@ -57,7 +58,7 @@ static bool AreFilesLoading(void)
 {
     return StageEnvironmentManager::GetInstance().IsLoading() || snow::WindAreaSettingMan::GetInstance().IsLoading() ||
            snow::app_physics_bone_manager::GetInstance().IsLoading() || CSnowCamera::GetInstance().AreFilesLoading() ||
-           WeaponMan::GetInstance().AreFilesLoading() || FlagPoints::GetInstance().IsLoading();
+           WeaponMan::GetInstance().AreFilesLoading() || CompanionMan::GetInstance().IsLoading() || FlagPoints::GetInstance().IsLoading();
 }
 
 void CGameTask::Update(float DeltaSeconds)
@@ -102,6 +103,7 @@ void CGameTask::Update(float DeltaSeconds)
             CSnowCamera::GetInstance().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
+            CompanionMan::GetInstance().Load();
             FlagPoints::GetInstance().LoadFiles();
 
             if (!CScriptMan::GetInstance().IsRunningPhases())
@@ -325,6 +327,7 @@ void CGameTask::PlacePlayer(void)
 
     Players.GetPlayer()->PlaceAt(Place, true);
     Players.Begin();
+    CompanionMan::GetInstance().BeginMap(*Players.GetPlayer());
 
     CSnowCamera& Camera = CSnowCamera::GetInstance();
     Camera.Follow(*Players.GetPlayer(), Players.GetPlayer()->GetPlayerNumber() == snow::PlayerSeed::kBoy);
@@ -421,6 +424,7 @@ void CGameTask::ReleaseMap(void)
     snow::HitStop::GetInstance().Clear();
     snow::BattleStatus::GetInstance().Clear();
     LevelCameras::GetInstance().Unload();
+    CompanionMan::GetInstance().EndMap();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     CollisionWorld::GetInstance().RemoveAll();

@@ -8,6 +8,7 @@
 #include "game/CActorDoor.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CActorModelBase.h"
+#include "game/CompanionMan.h"
 #include "game/CScriptMan.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptCallbacks.h"
@@ -236,6 +237,13 @@ static void SetActorsMotion(ScriptCall& Call)
 template <bool IsActive>
 static void SetActive(ScriptCall& Call)
 {
+    CompanionMan::GetInstance().SetPresent(static_cast<CompanionMan::Who>(Call.GetInt(0)), IsActive);
+
+    if (ScriptActors::GetInstance().FindPartner(Call.GetInt(0)) != nullptr)
+    {
+        return;
+    }
+
     if (CActor* const pActor = FindActor<true>(Call))
     {
         pActor->SetActive(IsActive);

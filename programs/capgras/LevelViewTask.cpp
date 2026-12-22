@@ -22,6 +22,7 @@
 #include "game/CSnowCamera.h"
 #include "game/CTalkWindow.h"
 #include "game/CollisionWorld.h"
+#include "game/CompanionMan.h"
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/GameProgress.h"
@@ -537,6 +538,12 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             GameSaveData& Data = GameProgress::GetInstance().GetData();
             Data.m_Weapon = m_ModelChoice.m_Weapon.value_or(Data.m_Weapon);
             Data.m_bHasWhiteBook = m_ModelChoice.m_bHasBook ? 1 : Data.m_bHasWhiteBook;
+
+            if (m_ModelChoice.m_bHasKaine)
+            {
+                CompanionMan::GetInstance().SetPresent(CompanionMan::Who::Kaine, true);
+            }
+
             snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
 
             for (const int32_t Flag : m_Flags)

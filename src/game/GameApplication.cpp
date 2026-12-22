@@ -1,3 +1,4 @@
+#include "game/CompanionMan.h"
 #include "game/GameApplication.h"
 
 #include <algorithm>
@@ -242,6 +243,7 @@ void GameApplication::OnFinalize(void)
         capgras::Log("a task did not end in time");
     }
 
+    CompanionMan::GetInstance().Finalize();
     snow::PlayableManager::GetInstance().Finalize();
     snow::GameDifficult::GetInstance().Finalize();
     WeaponMan::GetInstance().Finalize();
