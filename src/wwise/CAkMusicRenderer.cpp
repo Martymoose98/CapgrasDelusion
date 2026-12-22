@@ -1,131 +1,98 @@
 #include "wwise/CAkMusicRenderer.h"
 
 #include <algorithm>
+#include <iterator>
 
-#include "wwise/CAkLEngine.h"
-
-CAkMusicRenderer::CAkMusicRenderer(std::vector<AkMusicPart> Parts, AkMusicStep Order) : m_Parts(std::move(Parts)), m_Order(std::move(Order))
+bool CAkMusicRenderer::Play(const CAkMusicNode& Node, const AkPlayParams& Params)
 {
-    m_Cursors.push_back({ &m_Order });
+    auto New = std::make_unique<Music>(Music{ { m_Host, Params }, nullptr });
+    New->m_Ctx = CreateMusicContext(New->m_Sequencer, nullptr, Node.GetId());
+
+    if (!New->m_Ctx)
+    {
+        return false;
+    }
+
+    New->m_Ctx->Play({ static_cast<int32_t>(Params.m_FadeTime), Params.m_FadeCurve, 0 });
+    m_PlayingMgr.AddSound(Params.m_Cause.m_PlayingId);
+    m_Playing.push_back(std::move(New));
+
+    return true;
 }
 
-const AkMusicPart* CAkMusicRenderer::TakeNext(void)
+void CAkMusicRenderer::Execute(const AkActionParams& Params)
 {
-    // A group without anything to play in it would be gone round forever.
-    static constexpr uint32_t kMaxSteps = 1000;
-
-    for (uint32_t Step = 0; !m_Cursors.empty() && Step < kMaxSteps; ++Step)
+    for (const std::unique_ptr<Music>& Playing : m_Playing)
     {
-        Cursor& Top = m_Cursors.back();
-        const AkMusicStep& Current = *Top.m_pStep;
+        const AkPendingAction& Cause = Playing->m_Sequencer.m_Params.m_Cause;
 
-        if (Current.m_LoopCount != 0 && Top.m_Played >= Current.m_LoopCount)
+        if (!Params.Matches(Playing->m_Ctx->GetNode(), Cause.m_pObject.get(), Cause.m_PlayingId))
         {
-            m_Cursors.pop_back();
             continue;
         }
 
-        if (Current.m_Children.empty())
+        switch (Params.m_Kind)
         {
-            Top.m_Played += Current.m_LoopCount != 0 ? 1 : 0;
-
-            return Current.m_Part < m_Parts.size() ? &m_Parts[Current.m_Part] : nullptr;
-        }
-
-        const AkMusicStep& Child = Current.m_Children[Top.m_Child];
-        ++Top.m_Child;
-
-        if (Top.m_Child == Current.m_Children.size())
-        {
-            Top.m_Child = 0;
-            Top.m_Played += Current.m_LoopCount != 0 ? 1 : 0;
-        }
-
-        m_Cursors.push_back({ &Child });
-    }
-
-    return nullptr;
-}
-
-bool CAkMusicRenderer::IsReady(void) const
-{
-    const auto IsClipReady = [](const AkMusicClip& Clip) { return Clip.m_Media->IsReady(); };
-
-    const auto IsPartReady = [&IsClipReady](const AkMusicPart& Part)
-    { return std::all_of(Part.m_Clips.begin(), Part.m_Clips.end(), IsClipReady); };
-
-    return std::all_of(m_Parts.begin(), m_Parts.end(), IsPartReady);
-}
-
-uint32_t CAkMusicRenderer::Read(float* Output, uint32_t FrameCount)
-{
-    const int64_t End = m_Clock + FrameCount;
-    std::fill_n(Output, size_t{ FrameCount } * kAkOutputChannels, 0.0f);
-
-    while (!m_bIsOver && m_NextStart < End)
-    {
-        const AkMusicPart* Next = TakeNext();
-
-        if (Next == nullptr || Next->m_Duration <= 0)
-        {
-            m_bIsOver = true;
+        case AkActionKind::Stop:
+            Playing->m_Ctx->Stop({ static_cast<int32_t>(Params.m_TransitionTime), Params.m_Curve, 0 }, CAkMusicCtx::kWholeTick);
+            break;
+        case AkActionKind::Pause:
+            Playing->m_Ctx->Pause(Params.m_TransitionTime, Params.m_Curve);
+            break;
+        case AkActionKind::Resume:
+            Playing->m_Ctx->Resume(Params.m_TransitionTime, Params.m_Curve, Params.m_bIsMaster);
+            break;
+        default:
             break;
         }
-
-        Instance Playing;
-        Playing.m_pPart = Next;
-        Playing.m_Start = m_NextStart;
-        Playing.m_Readers.resize(Next->m_Clips.size());
-        m_Playing.push_back(std::move(Playing));
-        m_NextStart += Next->m_Duration;
     }
+}
 
-    for (Instance& Playing : m_Playing)
+void CAkMusicRenderer::SetGroup(bool IsState, uint32_t GroupId, uint32_t Value, AkGameObjectId ObjectId)
+{
+    for (const std::unique_ptr<Music>& Playing : m_Playing)
     {
-        for (size_t Index = 0; Index < Playing.m_Readers.size(); ++Index)
+        if (ObjectId == kAkInvalidGameObject || ObjectId == Playing->m_Sequencer.m_Params.m_Cause.GetObjectId())
         {
-            const AkMusicClip& Clip = Playing.m_pPart->m_Clips[Index];
-            const int64_t ClipStart = Playing.m_Start + Clip.m_Start;
-            const int64_t From = std::max({ m_Clock, ClipStart, Playing.m_Start });
-            const int64_t To = std::min(End, ClipStart + Clip.m_Length);
-
-            if (From >= To)
-            {
-                continue;
-            }
-
-            std::unique_ptr<AkSampleReader>& Reader = Playing.m_Readers[Index];
-
-            if (!Reader)
-            {
-                Reader = Clip.m_Media->Open();
-
-                if (!Reader)
-                {
-                    continue;
-                }
-
-                Reader->Seek(static_cast<uint64_t>(Clip.m_SourceStart + From - ClipStart));
-            }
-
-            const uint32_t ChannelCount = Reader->GetFormat().m_ChannelCount;
-            const auto Wanted = static_cast<uint32_t>(To - From);
-            m_Samples.resize(size_t{ Wanted } * ChannelCount);
-            const uint32_t Count = Reader->Read(m_Samples.data(), Wanted);
-            AkMixInto(Output + (From - m_Clock) * kAkOutputChannels, m_Samples.data(), ChannelCount, Count, Clip.m_Gain, 0.0f);
+            Playing->m_Ctx->OnGroupChanged(IsState, GroupId, Value);
         }
     }
+}
 
-    m_Clock = End;
+void CAkMusicRenderer::PerformNextFrame(void)
+{
+    for (const std::unique_ptr<Music>& Playing : m_Playing)
+    {
+        Playing->m_Ctx->BeginTick();
 
-    std::erase_if(m_Playing,
-                  [this](const Instance& Playing)
-                  {
-                      const auto IsClipOver = [this, &Playing](const AkMusicClip& Clip)
-                      { return Playing.m_Start + Clip.m_Start + Clip.m_Length <= m_Clock; };
+        if (Playing->m_Ctx->IsPlaying() && !Playing->m_Ctx->IsPaused())
+        {
+            Playing->m_Ctx->Process(Playing->m_Sequencer.m_Time, kAkFramesPerTick, std::nullopt);
+            Playing->m_Sequencer.m_Time += kAkFramesPerTick;
+        }
 
-                      return std::all_of(Playing.m_pPart->m_Clips.begin(), Playing.m_pPart->m_Clips.end(), IsClipOver);
-                  });
+        Playing->m_Ctx->EndTick();
+    }
 
-    return FrameCount;
+    // Whoever is told that it is over can start something new.
+    const auto IsThere = [](const std::unique_ptr<Music>& Playing) { return !Playing->m_Ctx->IsOver(); };
+    const auto FirstEnded = std::stable_partition(m_Playing.begin(), m_Playing.end(), IsThere);
+    const std::vector<std::unique_ptr<Music>> Ended(std::make_move_iterator(FirstEnded), std::make_move_iterator(m_Playing.end()));
+    m_Playing.erase(FirstEnded, m_Playing.end());
+
+    for (const std::unique_ptr<Music>& Music : Ended)
+    {
+        m_PlayingMgr.RemoveSound(Music->m_Sequencer.m_Params.m_Cause.m_PlayingId);
+    }
+}
+
+void CAkMusicRenderer::Clear(void)
+{
+    const std::vector<std::unique_ptr<Music>> Playing = std::move(m_Playing);
+    m_Playing.clear();
+
+    for (const std::unique_ptr<Music>& Music : Playing)
+    {
+        m_PlayingMgr.RemoveSound(Music->m_Sequencer.m_Params.m_Cause.m_PlayingId);
+    }
 }

@@ -39,11 +39,11 @@ struct AkInitSettings
  * The game's calls only put messages into the queue. They are carried out on the engine's own thread, "AK::EventManager", and only up to
  * the last call of RenderAudio, so that what the game does in one frame is heard together (0x140991480, read).
  */
-class CAkAudioMgr
+class CAkAudioMgr final : private CAkMusicHost
 {
 public:
     CAkAudioMgr(void) = default;
-    ~CAkAudioMgr(void) { Term(); }
+    ~CAkAudioMgr(void) override { Term(); }
 
     CAkAudioMgr(const CAkAudioMgr&) = delete;
     CAkAudioMgr& operator=(const CAkAudioMgr&) = delete;
@@ -107,6 +107,7 @@ public:
     void Perform(float* Output);
 
     size_t GetSoundCount(void) const noexcept { return m_Renderer.GetCount(); }
+    size_t GetMusicCount(void) const noexcept { return m_Music.GetCount(); }
     size_t GetPendingCount(void) const noexcept { return m_Pending.size(); }
 
     // ---- For actions, on the engine's thread
@@ -119,12 +120,12 @@ public:
     /** @brief The same without the delay. */
     bool StartNode(const AkNodeRef& Target, const AkPlayParams& Params);
     bool PlaySound(const CAkSound& Sound, const AkPlayParams& Params);
-    bool PlayMusic(const CAkMusicNode& Node, const AkPlayParams& Params);
+    bool PlayMusic(const CAkMusicNode& Node, const AkPlayParams& Params) { return m_Music.Play(Node, Params); }
 
     /** @brief All actions of an event, each at its time. 0x14098F880 (read). */
     void EnqueueActionsOf(uint32_t EventId, AkPlayingId PlayingId, const std::shared_ptr<CAkRegisteredObj>& Object);
 
-    void ExecuteOnSounds(const AkActionParams& Params) { m_Renderer.Execute(Params, m_Tick); }
+    void ExecuteOnSounds(const AkActionParams& Params);
 
     /** @brief The same for actions that wait. 0x140993ED0, 0x140990380 and 0x140993630 (read). */
     void ExecuteOnPending(const AkActionParams& Params);
@@ -214,7 +215,7 @@ private:
     void Handle(const MsgEventAction& Msg);
     void Handle(const MsgStopAll& Msg);
     void Handle(const MsgRTPC& Msg);
-    void Handle(const MsgSwitch& Msg) { m_SwitchMgr.SetSwitch(Msg.m_GroupId, Msg.m_ObjectId, Msg.m_SwitchId); }
+    void Handle(const MsgSwitch& Msg);
     void Handle(const MsgState& Msg) { SetState(Msg.m_GroupId, Msg.m_StateId); }
 
     void ExecuteOnEvent(const CAkEvent& Event, const AkActionParams& Params, uint32_t Depth);
@@ -231,20 +232,13 @@ private:
     template <typename Condition>
     void ExecuteOnPending(AkActionKind Kind, bool IsMaster, const Condition& IsMeant);
 
-    // ---- The music, still ours
+    // ---- For the music
 
-    /** @brief Starts what the states choose, if it is not playing already. */
-    void UpdateMusic(void);
-    uint32_t ChooseMusic(const CAkMusicSwitchCntr& Switch) const;
-    std::unique_ptr<CAkMusicRenderer> CreateMusic(uint32_t PlaylistId, float SwitchVolumeDb);
-    bool AddPart(uint32_t SegmentId, float SwitchVolumeDb, std::vector<AkMusicPart>& Parts);
-
-    /** @brief The node of that number if it is a T, else null. */
-    template <typename T>
-    const T* FindNode(uint32_t Id) const
-    {
-        return dynamic_cast<const T*>(m_Index.m_Nodes.Find(Id));
-    }
+    uint32_t GetMusicTick(void) const override { return m_Tick; }
+    const CAkParameterNodeBase* FindMusicNode(uint32_t Id) const override { return m_Index.m_Nodes.Find(Id); }
+    uint32_t GetGroupValue(bool IsState, uint32_t GroupId, AkGameObjectId ObjectId) const override;
+    std::shared_ptr<const AkMedia> PrepareFile(const AkBankSourceData& Source) override { return m_Media.Get(Source); }
+    void PlayClip(const AkMusicClipStart& Start, const AkPlayParams& Params) override;
 
     AkInitSettings m_Settings;
     AkVorbisCodebookMgr m_Codebooks;
@@ -257,6 +251,7 @@ private:
     CAkRegistryMgr m_Registry;
     CAkPlayingMgr m_PlayingMgr;
     CAkURenderer m_Renderer{ m_PlayingMgr };
+    CAkMusicRenderer m_Music{ *this, m_PlayingMgr };
     CAkSinkXAudio2 m_Sink;
 
     std::thread m_Thread;
@@ -270,8 +265,4 @@ private:
     uint32_t m_Tick = 0;   // +0x78
     PendingList m_Pending; // +0x28, by their ticks
     PendingList m_Paused;  // +0x50
-
-    AkPlayParams m_MusicParams;   // what has started the music system
-    uint32_t m_MusicSwitchId = 0; // 0: the music system is off
-    uint32_t m_MusicId = 0;       // the playlist that was started last
 };

@@ -44,11 +44,17 @@ public:
     /** @brief The same, but a fade that is on its way there already does not take longer because of it. */
     void StartOrHasten(float To, uint32_t Milliseconds, AkCurveInterpolation Curve, uint32_t Tick) noexcept;
 
+    /** @brief Lets the fade begin that much later, or with a negative number, as if it had begun earlier. */
+    void Delay(int32_t Ticks) noexcept { m_StartTick += static_cast<uint32_t>(Ticks); }
+
     float GetValue(uint32_t Tick) const noexcept;
     float GetTarget(void) const noexcept { return m_To; }
-    bool IsRunning(uint32_t Tick) const noexcept { return Tick - m_StartTick < m_TickCount; }
+    bool IsRunning(uint32_t Tick) const noexcept { return m_TickCount != 0 && GetElapsed(Tick) < static_cast<int64_t>(m_TickCount); }
 
 private:
+    /** @brief Negative for what has not begun. */
+    int64_t GetElapsed(uint32_t Tick) const noexcept { return static_cast<int32_t>(Tick - m_StartTick); }
+
     float m_From;
     float m_To;
     uint32_t m_StartTick = 0;

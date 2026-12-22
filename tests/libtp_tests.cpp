@@ -44,6 +44,7 @@
 #include "libtp/xon/Bxon.h"
 #include "wwise/AkVorbisDecoder.h"
 #include "wwise/CAkAction.h"
+#include "wwise/CAkAudioLibIndex.h"
 #include "wwise/CAkContainers.h"
 #include "wwise/CAkEvent.h"
 #include "wwise/CAkLEngine.h"
@@ -538,48 +539,228 @@ private:
     uint32_t m_SampleRate;
 };
 
-/** @brief A part once, then another one forever: every frame has the number of the source's frame that belongs there. */
-static void TestMusicLoop(void)
+/** @brief Writes records as a bank has them, field by field. */
+class SoundRecord
 {
-    static constexpr int64_t kIntro = 700;
-    static constexpr int64_t kLoop = 1000;
-    static constexpr int64_t kTail = 50; // of the second part, over the start of its next round
-
-    const auto Media = std::make_shared<CountingMedia>(kIntro + kLoop + kTail);
-
-    std::vector<AkMusicPart> Parts(2);
-    Parts[0] = { { { Media, 0, 0, kIntro, 1.0f } }, kIntro };
-    Parts[1] = { { { Media, 0, kIntro, kLoop + kTail, 1.0f } }, kLoop };
-    AkMusicStep Order;
-    Order.m_Children = { { 0, 1, {} }, { 1, 0, {} } };
-    CAkMusicRenderer Music(std::move(Parts), std::move(Order));
-
-    CHECK(!Music.IsReady());
-    Media->Finish();
-    CHECK(Music.IsReady());
-
-    static constexpr uint32_t kBlock = 128;
-    static constexpr int64_t kLength = kBlock * 40;
-    std::vector<float> Output(static_cast<size_t>(kLength) * kAkOutputChannels, 0.0f);
-
-    for (int64_t Frame = 0; Frame < kLength; Frame += kBlock)
+public:
+    template <typename T>
+    SoundRecord& Put(T Value)
     {
-        CHECK(Music.Read(Output.data() + Frame * kAkOutputChannels, kBlock) == kBlock && !Music.IsOver());
+        const auto* Bytes = reinterpret_cast<const uint8_t*>(&Value);
+        m_Bytes.insert(m_Bytes.end(), Bytes, Bytes + sizeof(T));
+
+        return *this;
     }
 
-    int32_t WrongCount = 0;
-
-    for (int64_t Frame = 0; Frame < kLength; ++Frame)
+    /** @brief What every node has, with nothing in it. */
+    SoundRecord& PutNode(void)
     {
-        const int64_t InLoop = Frame < kIntro ? 0 : (Frame - kIntro) % kLoop;
-        const bool HasTail = Frame >= kIntro + kLoop && InLoop < kTail;
-        const int64_t Expected = (Frame < kIntro ? Frame : kIntro + InLoop) + (HasTail ? kIntro + kLoop + InLoop : 0);
+        static constexpr size_t kSize = 26;
+        m_Bytes.resize(m_Bytes.size() + kSize, 0);
 
-        WrongCount += Output[static_cast<size_t>(Frame) * kAkOutputChannels] != static_cast<float>(Expected);
-        WrongCount += Output[static_cast<size_t>(Frame) * kAkOutputChannels + 1] != (HasTail ? 2.0f : 1.0f);
+        return *this;
     }
 
-    CHECK(WrongCount == 0);
+    /** @brief The common part of the music's nodes. The meter is 120 beats a minute, four to a bar. */
+    SoundRecord& PutMusicNode(std::initializer_list<uint32_t> Children)
+    {
+        Put<uint8_t>(0).PutNode().Put(static_cast<uint32_t>(Children.size()));
+
+        for (const uint32_t Child : Children)
+        {
+            Put(Child);
+        }
+
+        return Put(0.0).Put(0.0).Put(120.0f).Put<uint8_t>(4).Put<uint8_t>(4).Put<uint8_t>(1).Put(0u);
+    }
+
+    /** @param Milliseconds of both fades @param Sync, Entry, JumpTo as AkMusicTransitionRule has them */
+    SoundRecord& PutRule(int32_t Source, int32_t Target, int32_t Milliseconds, AkSyncType Sync, AkEntryType Entry, uint32_t JumpTo,
+                         bool HasPreEntry)
+    {
+        static constexpr uint32_t kLinear = 4;
+        Put(1u).Put(Source).Put(1u).Put(Target);
+        Put(Milliseconds).Put(kLinear).Put(0).Put(Sync).Put(0u).Put<uint8_t>(1);
+        Put(Milliseconds).Put(kLinear).Put(0).Put(0u).Put(JumpTo).Put<uint16_t>(JumpTo != 0 ? 1 : 0).Put(Entry);
+
+        return Put<uint8_t>(HasPreEntry ? 1 : 0).Put<uint8_t>(0).Put<uint8_t>(0);
+    }
+
+    SoundRecord& PutPlaylistItem(uint32_t SegmentId, uint32_t ItemId, uint32_t ChildCount, int16_t LoopCount)
+    {
+        Put(SegmentId).Put(ItemId).Put(ChildCount).Put(0u).Put(LoopCount).Put<int16_t>(0).Put<int16_t>(0);
+
+        return Put(50000u).Put<uint16_t>(0).Put<uint8_t>(0).Put<uint8_t>(0);
+    }
+
+    template <typename T>
+    void AddTo(CAkAudioLibIndex& Index, uint32_t Id) const
+    {
+        AkRecordReader Record(m_Bytes);
+        auto* Node = new T(Id);
+        Index.m_Nodes.Add(Node);
+        CHECK(Node->SetInitialValues(Record, Index));
+    }
+
+private:
+    std::vector<uint8_t> m_Bytes;
+};
+
+/** @brief Stands in for the sound engine: writes down which files the music starts, where, and how loud they are. */
+class RecordingMusicHost final : public CAkMusicHost
+{
+public:
+    struct Clip
+    {
+        uint32_t m_TrackId;
+        uint32_t m_SourceStart;
+        uint32_t m_Frame; // on which it is heard first
+        std::shared_ptr<AkMusicSound> m_Sound;
+        std::optional<uint32_t> m_End;
+        std::vector<float> m_Gains; // from the tick on in which it was started
+    };
+
+    uint32_t GetMusicTick(void) const override { return m_Tick; }
+    const CAkParameterNodeBase* FindMusicNode(uint32_t Id) const override { return m_Index.m_Nodes.Find(Id); }
+    uint32_t GetGroupValue(bool, uint32_t, AkGameObjectId) const override { return m_State; }
+    std::shared_ptr<const AkMedia> PrepareFile(const AkBankSourceData&) override { return nullptr; }
+
+    void PlayClip(const AkMusicClipStart& Start, const AkPlayParams&) override
+    {
+        m_Clips.push_back({ Start.m_Track.GetId(), Start.m_SourceStart, m_Tick * kAkFramesPerTick + Start.m_Delay, Start.m_Sound, {}, {} });
+    }
+
+    void Run(CAkMusicRenderer& Music, uint32_t EndTick)
+    {
+        for (; m_Tick < EndTick; ++m_Tick)
+        {
+            Music.PerformNextFrame();
+
+            for (Clip& Playing : m_Clips)
+            {
+                if (!Playing.m_End)
+                {
+                    const AkMusicSound& Sound = *Playing.m_Sound;
+                    Playing.m_Gains.push_back(Sound.m_bFadesOut ? 0.0f : Sound.m_Gain);
+                    const bool IsOver = Sound.m_bFadesOut || Sound.m_StopFrame < kAkFramesPerTick;
+                    const uint32_t End = m_Tick * kAkFramesPerTick + std::min(Sound.m_StopFrame, kAkFramesPerTick);
+                    Playing.m_End = IsOver ? std::optional(End) : std::nullopt;
+                }
+            }
+        }
+    }
+
+    CAkAudioLibIndex m_Index;
+    std::vector<Clip> m_Clips;
+    uint32_t m_State = 1;
+    uint32_t m_Tick = 0;
+};
+
+/** @brief An intro and a loop, then in the middle of it another piece that goes on from the same place. 48 frames are a millisecond. */
+static void TestMusic(void)
+{
+    static constexpr uint32_t kEntryCue = 0x0298DF12;
+    static constexpr uint32_t kExitCue = 0x5BBBD648;
+    static constexpr uint32_t kGroup = 5;
+    static constexpr int32_t kLookAhead = 10;
+    enum Id : uint32_t
+    {
+        Intro = 11,
+        Loop = 12,
+        Other = 13,
+        Long = 14,
+        FirstTrack = 21, // of the intro; the others follow
+        First = 31,
+        Second = 32,
+        SecondItem = 321,
+        Switch = 41,
+    };
+
+    RecordingMusicHost Host;
+    CAkAudioLibIndex& Index = Host.m_Index;
+
+    // Files that begin with the segment, but the loop's is entered 100 ms in, and heard 50 ms before its entry.
+    const auto AddSegment = [&Index](uint32_t SegmentId, double Entry, double Duration, double BeginTrim)
+    {
+        const uint32_t TrackId = SegmentId - Intro + FirstTrack;
+        SoundRecord Track;
+        Track.Put<uint8_t>(0).Put(1u).Put(0x00040001u).Put<uint8_t>(1).Put(SegmentId).Put(0u).Put<uint8_t>(0);
+        Track.Put(1u).Put(0u).Put(SegmentId).Put(0u).Put(-BeginTrim).Put(BeginTrim).Put(0.0).Put(Duration + BeginTrim).Put(1u).Put(0u);
+        Track.PutNode().Put<uint8_t>(0).Put(kLookAhead).AddTo<CAkMusicTrack>(Index, TrackId);
+
+        SoundRecord Segment;
+        Segment.PutMusicNode({ TrackId }).Put(Duration).Put(3u).Put(kEntryCue).Put(Entry).Put(0u);
+        Segment.Put(77u).Put(Entry + 40.0).Put(0u).Put(kExitCue).Put(Duration).Put(0u).AddTo<CAkMusicSegment>(Index, SegmentId);
+    };
+
+    AddSegment(Intro, 0.0, 100.0, 0.0);
+    AddSegment(Loop, 50.0, 250.0, 100.0);
+    AddSegment(Other, 0.0, 200.0, 0.0);
+    AddSegment(Long, 0.0, 5000.0, 0.0);
+
+    SoundRecord().PutMusicNode({ Intro, Loop }).Put(1u).PutRule(-1, -1, 0, AkSyncType::ExitCue, AkEntryType::EntryCue, 0, true)
+        .Put(3u).PutPlaylistItem(0, 310, 2, 1).PutPlaylistItem(Intro, 311, 0, 1).PutPlaylistItem(Loop, 312, 0, 0)
+        .AddTo<CAkMusicRanSeqCntr>(Index, First);
+    SoundRecord().PutMusicNode({ Other }).Put(1u).PutRule(-1, -1, 0, AkSyncType::ExitCue, AkEntryType::EntryCue, 0, false)
+        .Put(2u).PutPlaylistItem(0, 320, 1, 1).PutPlaylistItem(Other, SecondItem, 0, 0).AddTo<CAkMusicRanSeqCntr>(Index, Second);
+
+    // State 1 has the first playlist, state 2 the second one, and any other none.
+    SoundRecord().PutMusicNode({ First, Second }).Put(2u)
+        .PutRule(-1, -1, 0, AkSyncType::Immediate, AkEntryType::EntryCue, 0, false)
+        .PutRule(Loop, Second, 64, AkSyncType::Immediate, AkEntryType::SameTime, SecondItem, false)
+        .Put<uint8_t>(1).Put(1u).Put(uint32_t{ kGroup }).Put<uint8_t>(1).Put(3u * 12).Put<uint8_t>(0)
+        .Put(0u).Put(1u | 2u << 16).Put(50u | 100u << 16)
+        .Put(1u).Put(uint32_t{ First }).Put(50u | 100u << 16)
+        .Put(2u).Put(uint32_t{ Second }).Put(50u | 100u << 16).AddTo<CAkMusicSwitchCntr>(Index, Switch);
+
+    // Where a segment can be left: 24000 frames are a beat.
+    const auto* Segment = dynamic_cast<const CAkMusicSegment*>(Index.m_Nodes.Find(Long));
+    const auto Next = [Segment](int32_t Position, AkSyncType Sync, bool SkipsEntry = true, uint32_t Cue = 0)
+    { return Segment->GetExitSyncPos(Position, Sync, Cue, SkipsEntry); };
+    CHECK(Next(0, AkSyncType::Bar) == 96000 && Next(96000, AkSyncType::Bar) == 192000 && Next(96000, AkSyncType::Bar, false) == 96000);
+    CHECK(!Next(200000, AkSyncType::Bar) && Next(1, AkSyncType::Beat) == 24000 && Next(5, AkSyncType::Immediate) == 5);
+    CHECK(Next(0, AkSyncType::CustomCue) == 1920 && !Next(1920, AkSyncType::CustomCue) && Next(7, AkSyncType::ExitCue) == 240000);
+    CHECK(Next(0, AkSyncType::Cue, true, 77) == 1920 && Next(1920, AkSyncType::Cue) == 1920 && Next(1921, AkSyncType::Cue) == 240000);
+
+    CAkPlayingMgr PlayingMgr;
+    PlayingMgr.AddPlayingId(1, {});
+    CAkMusicRenderer Music(Host, PlayingMgr);
+    AkPlayParams Params;
+    Params.m_Cause.m_PlayingId = 1;
+    const auto* Container = dynamic_cast<const CAkMusicSwitchCntr*>(Index.m_Nodes.Find(Switch));
+    CHECK(Container != nullptr && Music.Play(*Container, Params));
+    PlayingMgr.RemoveAction(1);
+
+    // The loop's entries are 9600 frames apart, the first one at the intro's end.
+    static constexpr uint32_t kChangeTick = 20;
+    Host.Run(Music, kChangeTick);
+    const std::vector<RecordingMusicHost::Clip>& Clips = Host.m_Clips;
+    CHECK(Clips.size() == 3 && Clips[0].m_TrackId == 21 && Clips[0].m_SourceStart == 0 && Clips[0].m_Frame == 0 && Clips[0].m_End == 4800u);
+    CHECK(Clips[1].m_TrackId == 22 && Clips[1].m_SourceStart == 4800 && Clips[1].m_Frame == 2400 && Clips[1].m_End == 14400u);
+    CHECK(Clips[2].m_TrackId == 22 && Clips[2].m_SourceStart == 4800 && Clips[2].m_Frame == 12000 && !Clips[2].m_End);
+
+    // The fade of 64 ms has to be over when the two meet: 3072 frames from now, 9152 behind the loop's entry.
+    Music.SetGroup(true, kGroup, 2, kAkInvalidGameObject);
+    Music.SetGroup(true, kGroup, 2, kAkInvalidGameObject);
+    Host.Run(Music, kChangeTick + 6);
+    CHECK(Clips.size() == 5 && Clips[3].m_TrackId == 23 && Clips[3].m_SourceStart == 9152 && Clips[3].m_Frame == 23552);
+    CHECK(Clips[4].m_TrackId == 23 && Clips[4].m_SourceStart == 0 && Clips[4].m_Frame == 24000 && Clips[3].m_End == 24000u);
+
+    // The old one gets quieter from tick to tick, and does not go round again; the new one gets louder.
+    CHECK(Clips[2].m_End == 24000u && Clips[2].m_Gains.size() == 13);
+    CHECK(std::vector<float>(Clips[2].m_Gains.end() - 4, Clips[2].m_Gains.end()) == std::vector<float>({ 1.0f, 0.75f, 0.5f, 0.25f }));
+    CHECK(Clips[3].m_Gains == std::vector<float>({ 0.0f, 0.25f }) && Clips[4].m_Gains == std::vector<float>({ 0.25f, 0.5f, 0.75f }));
+
+    // No music for the third state, but the container goes on, until it is stopped.
+    Music.SetGroup(true, kGroup, 3, kAkInvalidGameObject);
+    Host.Run(Music, kChangeTick + 8);
+    const size_t Count = Clips.size();
+    CHECK(std::all_of(Clips.begin(), Clips.end(), [](const RecordingMusicHost::Clip& Clip) { return Clip.m_End.has_value(); }));
+    Host.Run(Music, kChangeTick + 40);
+    CHECK(Clips.size() == Count && Music.GetCount() == 1 && PlayingMgr.GetCount() == 1);
+    Music.Execute({});
+    Host.Run(Music, kChangeTick + 41);
+    CHECK(Music.GetCount() == 0 && PlayingMgr.GetCount() == 0);
 }
 
 /** @brief Loops, another rate, another pitch and the filters of a playing sound. */
@@ -2196,7 +2377,7 @@ int main(void)
     TestLevel();
     TestVorbisTransform();
     TestVorbisCodebook();
-    TestMusicLoop();
+    TestMusic();
     TestSoundSource();
     TestSoundObjects();
     TestSoundFades();

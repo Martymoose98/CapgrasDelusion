@@ -7,11 +7,6 @@
 
 #include "capgras/Log.h"
 
-static int64_t ToFrames(double Milliseconds) noexcept
-{
-    return std::llround(Milliseconds * kAkSampleRate / kAkMillisecondsPerSecond);
-}
-
 // ---- Start, end and the thread ---------------------------------------------------------------------------------------------------
 
 void CAkAudioMgr::Init(const AkInitSettings& Settings)
@@ -40,6 +35,7 @@ void CAkAudioMgr::Term(void)
     m_Media.Stop();
     m_Pending.clear();
     m_Paused.clear();
+    m_Music.Clear();
     m_Renderer.Clear();
 }
 
@@ -134,6 +130,7 @@ void CAkAudioMgr::Perform(float* Output)
 {
     ProcessMsgQueue();
     ProcessPending();
+    m_Music.PerformNextFrame();
     const std::vector<std::unique_ptr<CAkPBI>> Ended = m_Renderer.Render(Output, m_Tick, m_RTPCMgr);
     ++m_Tick;
 
@@ -483,23 +480,6 @@ bool CAkAudioMgr::PlaySound(const CAkSound& Sound, const AkPlayParams& Params)
     return true;
 }
 
-/** @brief Ours plays the one switch container that all of the game's music is below. */
-bool CAkAudioMgr::PlayMusic(const CAkMusicNode& Node, const AkPlayParams& Params)
-{
-    if (Node.GetType() != AkHircType::MusicSwitchCntr)
-    {
-        capgras::NotBuilt(0x140A371D0, "music that is played by itself, without the switch container");
-        return false;
-    }
-
-    m_MusicSwitchId = Node.GetId();
-    m_MusicParams = Params;
-    UpdateMusic();
-    m_MusicParams.m_Cause.m_LaunchFrame = 0; // what states choose later starts with a tick
-
-    return true;
-}
-
 void CAkAudioMgr::SetState(uint32_t GroupId, uint32_t StateId)
 {
     const std::optional<uint32_t> Milliseconds = m_StateMgr.SetState(GroupId, StateId);
@@ -528,7 +508,19 @@ void CAkAudioMgr::SetState(uint32_t GroupId, uint32_t StateId)
         }
     }
 
-    UpdateMusic();
+    m_Music.SetGroup(true, GroupId, StateId, kAkInvalidGameObject);
+}
+
+void CAkAudioMgr::Handle(const MsgSwitch& Msg)
+{
+    m_SwitchMgr.SetSwitch(Msg.m_GroupId, Msg.m_ObjectId, Msg.m_SwitchId);
+    m_Music.SetGroup(false, Msg.m_GroupId, Msg.m_SwitchId, Msg.m_ObjectId);
+}
+
+void CAkAudioMgr::ExecuteOnSounds(const AkActionParams& Params)
+{
+    m_Renderer.Execute(Params, m_Tick);
+    m_Music.Execute(Params);
 }
 
 void CAkAudioMgr::Handle(const MsgUnregister& Msg)
@@ -542,174 +534,21 @@ void CAkAudioMgr::Handle(const MsgRTPC& Msg)
     m_RTPCMgr.SetValue(Msg.m_ValueId, Msg.m_ObjectId, AkValueMeaning::Independent, Msg.m_Value, Msg.m_Milliseconds, Msg.m_Curve, m_Tick);
 }
 
-// ---- Music -----------------------------------------------------------------------------------------------------------------------
+// ---- For the music ---------------------------------------------------------------------------------------------------------------
 
-/** @brief Goes down the tree, one state group per level: the branch of the state itself, or the one for any state. */
-uint32_t CAkAudioMgr::ChooseMusic(const CAkMusicSwitchCntr& Switch) const
+uint32_t CAkAudioMgr::GetGroupValue(bool IsState, uint32_t GroupId, AkGameObjectId ObjectId) const
 {
-    static constexpr uint32_t kFirstChildMask = 0xFFFF;
-    static constexpr uint32_t kChildCountShift = 16;
-
-    const std::vector<AkDecisionTreeNode>& Tree = Switch.GetTree();
-    size_t Current = 0;
-
-    for (const CAkMusicSwitchCntr::Argument& Level : Switch.GetArguments())
-    {
-        if (Current >= Tree.size())
-        {
-            return 0;
-        }
-
-        const uint32_t Wanted = m_StateMgr.GetState(Level.m_GroupId);
-        const size_t First = Tree[Current].m_Target & kFirstChildMask;
-        const size_t End = First + (Tree[Current].m_Target >> kChildCountShift);
-        size_t Best = Tree.size();
-
-        for (size_t Child = First; Child < End && Child < Tree.size(); ++Child)
-        {
-            const uint32_t Key = Tree[Child].m_Key;
-            Best = Key == Wanted || (Key == 0 && Best == Tree.size()) ? Child : Best;
-        }
-
-        Current = Best;
-    }
-
-    return Current < Tree.size() ? Tree[Current].m_Target : 0;
+    return IsState ? m_StateMgr.GetState(GroupId) : m_SwitchMgr.GetSwitch(GroupId, ObjectId);
 }
 
-void CAkAudioMgr::UpdateMusic(void)
+/** @brief 0x140A2D840 (read): every piece of a file is a sound of its own, on its track. */
+void CAkAudioMgr::PlayClip(const AkMusicClipStart& Start, const AkPlayParams& Params)
 {
-    const CAkMusicSwitchCntr* Switch = FindNode<CAkMusicSwitchCntr>(m_MusicSwitchId);
+    auto Source = std::make_unique<CAkMusicSource>(Start.m_Media, Start.m_SourceStart, Start.m_bRepeats, Start.m_Sound);
+    AkPlayParams Own = Params;
+    Own.m_Continuation.reset();
 
-    if (Switch == nullptr)
-    {
-        return;
-    }
-
-    const uint32_t Chosen = ChooseMusic(*Switch);
-
-    if (Chosen == m_MusicId)
-    {
-        return;
-    }
-
-    m_MusicId = Chosen;
-
-    AkActionParams Old;
-    Old.m_Target.m_Id = m_MusicSwitchId;
-    ExecuteOnSounds(Old);
-
-    if (std::unique_ptr<CAkMusicRenderer> Music = Chosen != 0 ? CreateMusic(Chosen, Switch->GetTotalVolumeDb()) : nullptr)
-    {
-        m_Renderer.Add(std::make_unique<CAkPBI>(*Switch, std::move(Music), AkSoundParams(), m_MusicParams));
-    }
-}
-
-bool CAkAudioMgr::AddPart(uint32_t SegmentId, float SwitchVolumeDb, std::vector<AkMusicPart>& Parts)
-{
-    const CAkMusicSegment* Segment = FindNode<CAkMusicSegment>(SegmentId);
-
-    if (Segment == nullptr)
-    {
-        return false;
-    }
-
-    AkMusicPart Part;
-    Part.m_Duration = ToFrames(Segment->GetExitCue()) - ToFrames(Segment->GetEntryCue());
-
-    for (const uint32_t TrackId : Segment->GetChildren())
-    {
-        const CAkMusicTrack* Track = FindNode<CAkMusicTrack>(TrackId);
-
-        if (Track == nullptr)
-        {
-            continue;
-        }
-
-        // What is above the switch container is added while it plays.
-        const float Gain = AkDecibelsToGain(Track->GetTotalVolumeDb() - SwitchVolumeDb);
-
-        for (const AkTrackSrcInfo& Clip : Track->GetPlaylist())
-        {
-            for (const AkBankSourceData& Source : Track->GetSources())
-            {
-                if (Source.m_SourceId != Clip.m_SourceId)
-                {
-                    continue;
-                }
-
-                const int64_t SourceStart = ToFrames(Clip.m_BeginTrim);
-                const int64_t Start = ToFrames(Clip.m_PlayAt + Clip.m_BeginTrim - Segment->GetEntryCue());
-                int64_t Length = ToFrames(Clip.m_SourceDuration + Clip.m_EndTrim) - SourceStart;
-
-                // The files round their times, so that a clip can end a frame before its segment, which would tick at every loop.
-                Length += Start + Length == Part.m_Duration - 1 ? 1 : 0;
-                Part.m_Clips.push_back({ m_Media.Get(Source), Start, SourceStart, Length, Gain });
-                break;
-            }
-        }
-    }
-
-    Parts.push_back(std::move(Part));
-
-    return true;
-}
-
-/** @brief Turns the playlist's lines, a tree written down from the top, into steps. */
-static AkMusicStep BuildStep(const std::vector<AkMusicRanSeqPlaylistItem>& Items, size_t& Index, std::vector<uint32_t>& Segments)
-{
-    AkMusicStep Step;
-
-    if (Index >= Items.size())
-    {
-        return Step;
-    }
-
-    const AkMusicRanSeqPlaylistItem& Item = Items[Index];
-    ++Index;
-    Step.m_LoopCount = static_cast<uint32_t>(Item.m_LoopCount);
-
-    if (Item.m_ChildCount == 0)
-    {
-        Step.m_Part = Segments.size();
-        Segments.push_back(Item.m_SegmentId);
-        return Step;
-    }
-
-    if (Item.m_Order != 0)
-    {
-        capgras::Log("not built yet: music playlists in random order or one step at a time");
-    }
-
-    for (uint32_t Child = 0; Child < Item.m_ChildCount && Index < Items.size(); ++Child)
-    {
-        Step.m_Children.push_back(BuildStep(Items, Index, Segments));
-    }
-
-    return Step;
-}
-
-std::unique_ptr<CAkMusicRenderer> CAkAudioMgr::CreateMusic(uint32_t PlaylistId, float SwitchVolumeDb)
-{
-    const CAkMusicRanSeqCntr* Playlist = FindNode<CAkMusicRanSeqCntr>(PlaylistId);
-
-    if (Playlist == nullptr)
-    {
-        return nullptr;
-    }
-
-    std::vector<uint32_t> Segments;
-    std::vector<AkMusicPart> Parts;
-    size_t Index = 0;
-    AkMusicStep Order = BuildStep(Playlist->GetPlaylist(), Index, Segments);
-
-    for (const uint32_t Segment : Segments)
-    {
-        if (!AddPart(Segment, SwitchVolumeDb, Parts))
-        {
-            return nullptr;
-        }
-    }
-
-    return std::make_unique<CAkMusicRenderer>(std::move(Parts), std::move(Order));
+    CAkPBI& Playing =
+        m_Renderer.Add(std::make_unique<CAkPBI>(Start.m_Track, std::move(Source), Start.m_Track.ChooseRangedParameters(), Own));
+    Playing.SetMusicSound(Start.m_Sound, Start.m_Delay);
 }

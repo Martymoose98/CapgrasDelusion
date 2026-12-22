@@ -40,6 +40,46 @@ private:
     bool m_bIsOver = false;
 };
 
+/** @brief What the music asks of one of its pieces while that plays. Both hold it. */
+struct AkMusicSound
+{
+    float m_Gain = 1.0f;               // at the end of the tick
+    float m_LowPass = 0.0f;            // on top of what the nodes say
+    float m_HighPass = 0.0f;
+    uint32_t m_StopFrame = UINT32_MAX; // in this tick: it ends there, without a fade
+    bool m_bFadesOut = false;          // it ends with this tick, silent
+    bool m_bIsPaused = false;
+    uint64_t m_LateFrames = 0; // which it could not play, because its file was not there yet
+};
+
+/** @brief A piece of a file, from somewhere on. */
+class CAkMusicSource final : public CAkVPLSrc
+{
+public:
+    /** @param Start frames of the output */
+    CAkMusicSource(std::shared_ptr<const AkMedia> Media, uint32_t Start, bool IsRepeated, std::shared_ptr<AkMusicSound> Sound) noexcept
+        : m_Media(std::move(Media)), m_Start(Start), m_bIsRepeated(IsRepeated), m_Sound(std::move(Sound))
+    {
+    }
+
+    bool IsReady(void) const override { return m_Media == nullptr || m_Media->IsReady(); }
+    uint32_t GetChannelCount(void) override { return Open() ? m_Reader->GetFormat().m_ChannelCount : 0; }
+    uint32_t GetSampleRate(void) override { return Open() ? m_Reader->GetFormat().m_SampleRate : 0; }
+    uint32_t Read(float* Output, uint32_t FrameCount) override;
+    bool IsOver(void) const override { return m_bIsOver; }
+
+private:
+    bool Open(void);
+
+    std::shared_ptr<const AkMedia> m_Media;
+    std::unique_ptr<AkSampleReader> m_Reader;
+    uint32_t m_Start;
+    bool m_bIsRepeated;
+    std::shared_ptr<AkMusicSound> m_Sound;
+    uint64_t m_Position = 0;
+    bool m_bIsOver = false;
+};
+
 /** @brief What to do with running sounds and waiting actions, and with which. After Wwise's ActionParams (0x140A18050, read). */
 struct AkActionParams
 {
@@ -65,6 +105,18 @@ class CAkPBI
 public:
     /** @param Extra on top of what Node and all above it say: chosen by chance for this sound */
     CAkPBI(const CAkParameterNodeBase& Node, std::unique_ptr<CAkVPLSrc> Source, const AkSoundParams& Extra, const AkPlayParams& Params);
+
+    /**
+     * @brief Lets the music decide how loud it is and when it ends; actions only reach it by way of the music. After Wwise's CAkMusicPBI.
+     * @param Delay frames from the start of this tick; can be many ticks
+     */
+    void SetMusicSound(std::shared_ptr<AkMusicSound> Sound, uint32_t Delay) noexcept
+    {
+        m_MusicSound = std::move(Sound);
+        m_StartFrame = Delay;
+    }
+
+    bool IsMusic(void) const noexcept { return m_MusicSound != nullptr; }
 
     /** @brief The fade that a play action asks for. */
     void FadeIn(uint32_t Milliseconds, AkCurveInterpolation Curve, uint32_t Tick) noexcept;
@@ -100,7 +152,8 @@ private:
     std::vector<float> m_Samples; // of one tick
     std::shared_ptr<CAkContinuation> m_Continuation;
     AkSoundParams m_Extra;
-    uint32_t m_StartFrame; // within the first tick
+    uint32_t m_StartFrame; // from the start of the next tick
+    std::shared_ptr<AkMusicSound> m_MusicSound;
 
     CAkTransition m_PlayStopFade{ 1.0f };    // +0x208, its value at +0x240
     CAkTransition m_PauseResumeFade{ 1.0f }; // +0x210, its value at +0x244

@@ -2,8 +2,8 @@
 
 How a sound's number becomes samples. In C++: `src/game/SoundMap.h` and `TaskSound.h` (the game's side), `src/wwise/` (the sound engine
 rebuilt from the game's program; Audiokinetic's code and headers are not used). Status: **enough for the title** - sounds, music with its
-loop, states, volumes and fades. The loader, the objects, events, actions, containers, pitch and filters follow retail's functions; what
-plays the music is still ours. The banks are version 134 (Wwise 2019.2). wwiser documents the format far beyond what is here.
+loop and its changes from one piece to the next, states, volumes and fades. All of it follows retail's functions. The banks are version 134
+(Wwise 2019.2). wwiser documents the format far beyond what is here.
 
 ## From a number to an event
 
@@ -108,6 +108,37 @@ The bank `init` has a chunk `STMG` (0x1409bc690): `f32` volume below which nothi
 - `BGM_Fader` ends the music: the game turns it down frame by frame and then posts `music_stop` (0x1403c7e60).
 - A curve can have the scale "volume": its height h stands for 20 log10(1 + h) decibels below 0, and nothing is left at -1 (0x140981080).
 
+## Music
+
+One switch object holds all of it: 187 combinations of two groups of states lead to 174 playlists, 4 segments and 4 smaller switch objects
+(measured). Everything counts in frames: a time in milliseconds is rounded to the nearest one when the bank is read.
+
+- A **segment** has an entry and an exit (`u32` number, `f64` milliseconds; the first and the last marker). The next segment's entry lies on
+  this one's exit; what is before the one and behind the other sounds over the neighbour, if the rule between them allows it.
+- A **track** cuts pieces out of files, each with up to five curves: its volume (-1 to 0, retail adds 1), two filters, a fade in and one
+  out. A piece ends on the frame, without a fade; one with a fade in begins with a tick, a little more or less of the file being taken
+  (0x140a2f1d0).
+- A **playlist** is a tree of groups and segments, each with a number of rounds, 0 for ever. Three segments are always known ahead
+  (0x140a3fe40).
+- A file is started 190 ms before it is needed, unless it is played from its start, which is in the bank (0x140a3a860). A piece that begins
+  further in is therefore heard 190 ms after its event.
+
+A **rule** says how one piece gives way to another: the last one that fits is taken, and it can name segments as well as playlists
+(0x140a32150). It has a fade out and a fade in, each with a time, a curve and an offset, and
+
+- where the old one may be left: at once (84 of the 90 rules between playlists), at the next bar (3), at its exit (3);
+- where the new one is entered: at its entry, or as far in as the old one is (72 rules, all with the piece of the playlist to jump to). This
+  is how the calm and the wild version of a piece change places without missing a beat.
+
+The place where they meet is the first one that leaves time for the old one's fade, for the new one's and for the disk (0x140a41280). By
+the usual rule both fades take four seconds and cross in the middle, two seconds after the change of state. The old playlist goes on while
+it fades when its offset is positive; else it starts no segment behind that place. A change that leads to what is playing already leaves it
+alone, and takes back a fade that is under way.
+
+Checked: the title's music is the same to the bit for 230 s as when it was put together from the bank's numbers alone; four kinds of changes
+lie on the frame that the bank's numbers give, with both fades as the rules say and nothing else in the mix; all 187 states and those of the
+smaller switch objects were gone through.
+
 ## From a file to the speakers
 
 The game has 28,937 sound files (measured, both languages): 26,244 of one channel, 1,026 of those at 32 kHz, 2,552 of two and 141 of six;
@@ -151,6 +182,6 @@ Checked: five of the title's files decode to the same samples as ffmpeg makes of
 
 - Cross fades between the sounds of a container that plays on (7 in the game), modulators, buses that take back others (5).
 - Reading long files piece by piece: ours has a whole file in memory while it is heard, and decodes it bit by bit.
-- The music system: between pieces ours cuts.
+- Music: segments that lead from one piece to another, short pieces on a trigger, playlists by chance. The game's banks have none.
 - 3D positions, limits on the number of voices, effects.
 - The voices' table in `SoundParam`, and the effects' flags.

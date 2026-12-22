@@ -18,6 +18,23 @@ static constexpr uint32_t kAkMillisecondsPerSecond = 1000;
 /** @brief Rounded down, as in retail (0x14152EF04, measured: 21). */
 static constexpr uint32_t kAkMillisecondsPerTick = kAkFramesPerTick * kAkMillisecondsPerSecond / kAkSampleRate;
 
+/** @brief To the nearest frame. As the music engine does it everywhere (0x140A3A660, read). */
+constexpr int32_t AkMillisecondsToFrames(double Milliseconds) noexcept
+{
+    constexpr double kSecondsPerMillisecond = 0.001;
+    const double Frames = kAkSampleRate * Milliseconds * kSecondsPerMillisecond;
+
+    return static_cast<int32_t>(Frames <= 0.0 ? Frames - 0.5 : Frames + 0.5);
+}
+
+/** @brief 0x140A31510 (read). */
+constexpr int32_t AkFramesToMilliseconds(int64_t Frames) noexcept
+{
+    const double Milliseconds = static_cast<double>(Frames) * kAkMillisecondsPerSecond / kAkSampleRate;
+
+    return static_cast<int32_t>(Milliseconds <= 0.0 ? Milliseconds - 0.5 : Milliseconds + 0.5);
+}
+
 /** @brief Wwise's number for a name: FNV-1 with capital letters taken as small ones (0x1403CA110, read). */
 uint32_t AkGetIdFromString(const char* Name) noexcept;
 

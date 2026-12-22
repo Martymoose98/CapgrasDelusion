@@ -17,7 +17,8 @@ float AkGetLowPassFrequency(float Setting) noexcept
     static constexpr float kFull = 100.0f;
 
     const float Frequency =
-        Setting < kKnee ? (kKnee - Setting) * kHertzPerStep + kKneeFrequency : kLowest * std::pow(10.0f, (kFull - Setting) * kDecadesPerStep);
+        Setting < kKnee ? (kKnee - Setting) * kHertzPerStep + kKneeFrequency
+                        : kLowest * std::pow(10.0f, (kFull - Setting) * kDecadesPerStep);
 
     return std::min(Frequency, kHighest);
 }

@@ -284,9 +284,13 @@ void AkBankSourceData::Read(AkRecordReader& Record, bool HasPluginSettings)
 {
     static constexpr uint32_t kPluginKindMask = 0xF;
     static constexpr uint32_t kSourcePlugin = 2;
+    static constexpr uint8_t kInBank = 0;
+    static constexpr uint8_t kPrefetched = 1; // else it is only in a package
 
     m_PluginId = Record.Read<uint32_t>();
-    m_bStreamed = Record.Read<uint8_t>() != 0;
+    const uint8_t Place = Record.Read<uint8_t>();
+    m_bStreamed = Place != kInBank;
+    m_bIsPrefetched = Place == kPrefetched;
     m_SourceId = Record.Read<uint32_t>();
     m_InMemorySize = Record.Read<uint32_t>();
     m_Bits = Record.Read<uint8_t>();

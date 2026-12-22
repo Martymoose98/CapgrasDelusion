@@ -15,7 +15,7 @@ void CAkURenderer::Execute(const AkActionParams& Params, uint32_t Tick)
 {
     for (const std::unique_ptr<CAkPBI>& Sound : m_Sounds)
     {
-        if (!Params.Matches(&Sound->GetNode(), Sound->GetObject(), Sound->GetPlayingId()))
+        if (Sound->IsMusic() || !Params.Matches(&Sound->GetNode(), Sound->GetObject(), Sound->GetPlayingId()))
         {
             continue;
         }

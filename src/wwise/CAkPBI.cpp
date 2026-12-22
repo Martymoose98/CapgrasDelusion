@@ -53,6 +53,58 @@ uint32_t CAkFileSource::Read(float* Output, uint32_t FrameCount)
     return Done;
 }
 
+bool CAkMusicSource::Open(void)
+{
+    if (!m_Reader && !m_bIsOver)
+    {
+        m_Reader = m_Media ? m_Media->Open() : nullptr;
+        m_bIsOver = !m_Reader || m_Reader->GetFormat().m_FrameCount == 0;
+
+        if (!m_bIsOver)
+        {
+            const AkMediaFormat& Format = m_Reader->GetFormat();
+            const uint64_t Position = (m_Start + m_Sound->m_LateFrames) * Format.m_SampleRate / kAkSampleRate;
+            m_Position = m_bIsRepeated ? Position % Format.m_FrameCount : Position;
+            m_bIsOver = m_Position >= Format.m_FrameCount;
+        }
+
+        if (!m_bIsOver && m_Position != 0)
+        {
+            m_Reader->Seek(m_Position);
+        }
+    }
+
+    return m_Reader != nullptr;
+}
+
+uint32_t CAkMusicSource::Read(float* Output, uint32_t FrameCount)
+{
+    uint32_t Done = 0;
+
+    while (Open() && Done < FrameCount && !m_bIsOver)
+    {
+        const AkMediaFormat& Format = m_Reader->GetFormat();
+        const auto Count = static_cast<uint32_t>(std::min<uint64_t>(FrameCount - Done, Format.m_FrameCount - m_Position));
+
+        m_Reader->Read(Output + size_t{ Done } * Format.m_ChannelCount, Count);
+        Done += Count;
+        m_Position += Count;
+
+        if (m_Position == Format.m_FrameCount)
+        {
+            m_bIsOver = !m_bIsRepeated;
+            m_Position = 0;
+
+            if (m_bIsRepeated)
+            {
+                m_Reader->Seek(0);
+            }
+        }
+    }
+
+    return Done;
+}
+
 bool AkActionParams::Matches(const CAkParameterNodeBase* Node, const CAkRegisteredObj* Object, AkPlayingId PlayingId) const noexcept
 {
     if ((m_pObject != nullptr && m_pObject != Object) || (m_PlayingId != kAkInvalidPlayingId && m_PlayingId != PlayingId))
@@ -130,6 +182,12 @@ AkSoundParams CAkPBI::GetParams(uint32_t Tick, const CAkRTPCMgr& Values) const
     Params.m_LowPass += m_Extra.m_LowPass;
     Params.m_HighPass += m_Extra.m_HighPass;
 
+    if (m_MusicSound)
+    {
+        Params.m_LowPass += m_MusicSound->m_LowPass;
+        Params.m_HighPass += m_MusicSound->m_HighPass;
+    }
+
     return Params;
 }
 
@@ -140,18 +198,45 @@ bool CAkPBI::Render(float* Output, uint32_t Tick, const CAkRTPCMgr& Values)
         return false;
     }
 
-    if (m_bIsPaused || !m_Source->IsReady())
+    const bool IsMusicPaused = m_MusicSound && m_MusicSound->m_bIsPaused;
+    const uint32_t EndFrame = m_MusicSound ? std::min(m_MusicSound->m_StopFrame, kAkFramesPerTick) : kAkFramesPerTick;
+    const bool IsMusicEnding = m_MusicSound && (m_MusicSound->m_bFadesOut || EndFrame < kAkFramesPerTick);
+
+    if (IsMusicEnding && (IsMusicPaused || m_StartFrame >= EndFrame))
+    {
+        return false;
+    }
+
+    if (m_bIsPaused || IsMusicPaused)
     {
         return true;
     }
 
+    if (m_StartFrame >= kAkFramesPerTick)
+    {
+        m_StartFrame -= kAkFramesPerTick;
+        return true;
+    }
+
+    if (!m_Source->IsReady())
+    {
+        if (m_MusicSound)
+        {
+            m_MusicSound->m_LateFrames += kAkFramesPerTick - m_StartFrame;
+            m_StartFrame = 0;
+        }
+
+        return !IsMusicEnding;
+    }
+
     const AkSoundParams Params = GetParams(Tick, Values);
-    const float Gain =
-        AkDecibelsToGain(Params.m_VolumeDb) * Params.m_MuteRatio * m_PlayStopFade.GetValue(Tick) * m_PauseResumeFade.GetValue(Tick);
+    const float MusicGain = m_MusicSound ? (m_MusicSound->m_bFadesOut ? 0.0f : m_MusicSound->m_Gain) : 1.0f;
+    const float Gain = AkDecibelsToGain(Params.m_VolumeDb) * Params.m_MuteRatio * m_PlayStopFade.GetValue(Tick) *
+                       m_PauseResumeFade.GetValue(Tick) * MusicGain;
     const float LastGain = m_LastGain.value_or(Gain);
 
-    const uint32_t StartFrame = std::min(m_StartFrame, kAkFramesPerTick - 1);
-    const uint32_t FrameCount = kAkFramesPerTick - StartFrame;
+    const uint32_t StartFrame = std::min(m_StartFrame, EndFrame);
+    const uint32_t FrameCount = EndFrame - StartFrame;
     const uint32_t ChannelCount = m_Source->GetChannelCount();
     m_Samples.resize(size_t{ FrameCount } * ChannelCount);
 
@@ -159,7 +244,7 @@ bool CAkPBI::Render(float* Output, uint32_t Tick, const CAkRTPCMgr& Values)
     const uint32_t Count = m_Resampler.Process(*m_Source, m_Samples.data(), FrameCount, Params.m_PitchCents);
     m_Filter.Process(m_Samples.data(), ChannelCount, Count, Params.m_LowPass, Params.m_HighPass);
     AkMixInto(Output + size_t{ StartFrame } * kAkOutputChannels, m_Samples.data(), ChannelCount, Count, LastGain,
-              (Gain - LastGain) / static_cast<float>(FrameCount));
+              (Gain - LastGain) / static_cast<float>(std::max(FrameCount, 1u)));
 
     m_StartFrame = 0;
     m_LastGain = Gain;
@@ -170,5 +255,5 @@ bool CAkPBI::Render(float* Output, uint32_t Tick, const CAkRTPCMgr& Values)
         m_bIsPaused = true;
     }
 
-    return !m_Resampler.IsOver(*m_Source) && !(m_bIsStopping && !m_PlayStopFade.IsRunning(Tick));
+    return !IsMusicEnding && !m_Resampler.IsOver(*m_Source) && !(m_bIsStopping && !m_PlayStopFade.IsRunning(Tick));
 }

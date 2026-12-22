@@ -19,6 +19,9 @@ struct AkRtpcPoint
     uint32_t m_Interpolation; // 9: stays as it is until the next point
 };
 
+/** @brief The curve's height at Value, before it and behind it as at its ends. 0x140981080 (read). */
+float AkEvaluateCurve(const std::vector<AkRtpcPoint>& Points, float Value) noexcept;
+
 /** @brief The numbers of the properties that game values and states change; not the same as AkPropId (0x140D2A6E0, measured). */
 enum AkParamId : uint32_t
 {
@@ -44,7 +47,7 @@ struct AkRtpcSubscription
     uint8_t m_Scaling;
     std::vector<AkRtpcPoint> m_Points;
 
-    /** @brief The curve's height at Value. 0x140981080 (read). */
+    /** @brief The curve's height at Value, scaled. 0x140981080 (read). */
     float Evaluate(float Value) const noexcept;
 };
 

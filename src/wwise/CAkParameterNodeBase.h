@@ -176,6 +176,7 @@ struct AkBankSourceData
 {
     uint32_t m_PluginId = 0; // the codec; 0x00040001 is Vorbis
     bool m_bStreamed = false;
+    bool m_bIsPrefetched = false; // its first part is in the bank all the same
     uint32_t m_SourceId = 0;
     uint32_t m_InMemorySize = 0;
     uint8_t m_Bits = 0;

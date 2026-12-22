@@ -67,6 +67,34 @@ void CAkNodeModifiers::ReadStateChunk(AkRecordReader& Record)
 
 // ---- Curves ----------------------------------------------------------------------------------------------------------------------
 
+float AkEvaluateCurve(const std::vector<AkRtpcPoint>& Points, float Value) noexcept
+{
+    static constexpr uint32_t kConstant = 9;
+
+    if (Points.empty())
+    {
+        return 0.0f;
+    }
+
+    if (Value <= Points.front().m_From || Value >= Points.back().m_From)
+    {
+        return Value <= Points.front().m_From ? Points.front().m_To : Points.back().m_To;
+    }
+
+    const auto IsBeyond = [Value](const AkRtpcPoint& Point) { return Point.m_From > Value; };
+    const auto End = std::find_if(Points.begin(), Points.end(), IsBeyond);
+    const AkRtpcPoint& Start = *(End - 1);
+
+    if (Start.m_Interpolation == kConstant)
+    {
+        return Start.m_To;
+    }
+
+    const float Progress = (Value - Start.m_From) / (End->m_From - Start.m_From);
+
+    return AkInterpolate(Progress, Start.m_To, End->m_To, static_cast<AkCurveInterpolation>(Start.m_Interpolation));
+}
+
 float AkRtpcSubscription::Evaluate(float Value) const noexcept
 {
     enum Scaling : uint8_t
@@ -76,31 +104,9 @@ float AkRtpcSubscription::Evaluate(float Value) const noexcept
         Scaling_Decibels = 4,
     };
 
-    static constexpr uint32_t kConstant = 9;
     static constexpr float kLoudest = 4096.0f;
 
-    if (m_Points.empty())
-    {
-        return 0.0f;
-    }
-
-    float Height = m_Points.back().m_To;
-
-    if (Value <= m_Points.front().m_From)
-    {
-        Height = m_Points.front().m_To;
-    }
-    else if (Value < m_Points.back().m_From)
-    {
-        const auto IsBeyond = [Value](const AkRtpcPoint& Point) { return Point.m_From > Value; };
-        const auto End = std::find_if(m_Points.begin(), m_Points.end(), IsBeyond);
-        const AkRtpcPoint& Start = *(End - 1);
-        const float Progress = (Value - Start.m_From) / (End->m_From - Start.m_From);
-
-        Height = Start.m_Interpolation == kConstant
-                     ? Start.m_To
-                     : AkInterpolate(Progress, Start.m_To, End->m_To, static_cast<AkCurveInterpolation>(Start.m_Interpolation));
-    }
+    const float Height = AkEvaluateCurve(m_Points, Value);
 
     switch (m_Scaling)
     {

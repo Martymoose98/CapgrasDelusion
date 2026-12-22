@@ -153,6 +153,8 @@ add_library(wwise STATIC
     src/wwise/CAkAudioMgr.h
     src/wwise/CAkBankMgr.cpp
     src/wwise/CAkBankMgr.h
+    src/wwise/CAkChainCtx.cpp
+    src/wwise/CAkChainCtx.h
     src/wwise/CAkContainers.cpp
     src/wwise/CAkContainers.h
     src/wwise/CAkEvent.cpp
@@ -166,10 +168,14 @@ add_library(wwise STATIC
     src/wwise/CAkLEngine.h
     src/wwise/CAkMediaCache.cpp
     src/wwise/CAkMediaCache.h
+    src/wwise/CAkMusicCtx.cpp
+    src/wwise/CAkMusicCtx.h
     src/wwise/CAkMusicNode.cpp
     src/wwise/CAkMusicNode.h
     src/wwise/CAkMusicRenderer.cpp
     src/wwise/CAkMusicRenderer.h
+    src/wwise/CAkMusicSwitchCtx.cpp
+    src/wwise/CAkMusicSwitchCtx.h
     src/wwise/CAkNodeModifiers.cpp
     src/wwise/CAkNodeModifiers.h
     src/wwise/CAkPBI.cpp

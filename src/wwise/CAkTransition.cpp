@@ -171,7 +171,12 @@ float CAkTransition::GetValue(uint32_t Tick) const noexcept
         return m_To;
     }
 
-    const float Progress = static_cast<float>(Tick - m_StartTick) / static_cast<float>(m_TickCount);
+    if (GetElapsed(Tick) <= 0)
+    {
+        return m_From;
+    }
+
+    const float Progress = static_cast<float>(GetElapsed(Tick)) / static_cast<float>(m_TickCount);
 
     if (m_Domain == Domain::Decibels)
     {
