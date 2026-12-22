@@ -39,6 +39,7 @@ struct Options
     std::optional<float> m_Ev;      // none: what the stage and the picture give
     std::optional<StageId> m_Stage; // whose surroundings a map gets; none: its own
     ModelChoice m_Model;
+    std::optional<float> m_ResolutionScale; // none: what the save says, and how fast the GPU is
 
     std::string m_CapturePath;
     uint64_t m_CaptureFrame = kFirstShownFrame;

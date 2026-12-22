@@ -56,6 +56,7 @@ public:
         rhi::RefPtr<rhi::TextureView> m_LinearDepth;
         SunShadowViews m_Shadow;
         K_MATH::CVector m_SunDirection = { 0.0f, -1.0f, 0.0f }; // the way the light goes
+        RenderSize m_Size;                                      // of the lit scene; the pass's own targets are always filled
     };
 
     /** @brief 0x1408BC5A0 (read). */
@@ -88,8 +89,6 @@ private:
     gx::PassConstants<CbVolumeFog> m_Constants;
     std::array<gx::PassConstants<CbVolumeFogBlur>, kBlurCount> m_BlurConstants;
     std::array<gx::PictureTarget, kBlurCount + 1> m_Targets;
-    uint32_t m_Width = 0;
-    uint32_t m_Height = 0;
 };
 
 } // namespace tp::rs

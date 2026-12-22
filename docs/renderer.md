@@ -333,7 +333,8 @@ keyed by a 64-bit value (measured: RTTI `MapBase<unsigned __int64, PipelineState
 
 Slot 0 deleting destructor 0x1407a9d10; 13-15 return the queue (+0xA0); 16-21 return members (+0x258, +0x260,
 +0x268, +0x280); 24 ExecuteCommandList, 25 Signal, 26 Wait, 27 KickQueue_maybe 0x1407aa270, 28 WaitIdle_maybe 0x1407aaf80,
-29 / 30 the queue's two GPU timestamps (+0x768 / +0x770) that feed dynamic resolution. The rest is not read.
+29 / 30 the queue's two GPU timestamps (+0x768 / +0x770) that feed dynamic resolution: a command in the frame's first list and one in its last
+end two queries, and the second one waits right there, on the thread that replays, until both have an answer (0x1407A6D20, 0x1407A02C0). The rest is not read.
 
 ---
 
@@ -384,7 +385,20 @@ What uses the id is not read.
   +0x20 (`sub_140897170`). Disabled, both are 1.0. Shaders see it through the **CbDynamicResolution** constant buffer
   (string bound by Decal, FurBlur, SSR, sky, volume fog, pseudo light; measured).
 - **Limits**: 0.75 .. 1.0 of the output resolution by default; debug globals (0x1451a770a / 0x1451a7721) can force 0.75
-  or 1.0 (read). Who writes the settings at run time (`System` slot 26 region 0x1407eaca5) is not read.
+  or 1.0 (read).
+- **It is an option of the player's**, off in a fresh save: byte +0xF9 of the system data. `SystemSaveData::Apply` 0x1403B3E30 hands it to System's slot 37,
+  0x1407EAC20, with 0.75, 1 and 60 (read).
+- **What it means for the passes** (read): the targets keep their size, and the scene fills their upper left corner. Passes that draw into the lit scene, the
+  G-buffer or the depth set the smaller viewport with 0x140906DC0; compute passes get the smaller size in their constants and dispatch as many groups fewer;
+  shaders that look things up by a place on the screen multiply it with `dr_downscale`. Targets of a pass's own, a half or a quarter in size, are always filled.
+- **Back to the whole size**: `TaaPass` reads the colours from the corner and writes the whole picture. In front of it `DepthUpsamplePass` 0x140901DA0 does the
+  same for the depth. With the TAA off nothing would bring the colours back.
+- **Water and glass look in the wrong place while the scene is smaller.** Their shaders divide the pixel's place by `gScreenSize` and multiply it with
+  `dr_downscale`, so the first has to be the size that is drawn. Retail writes the whole size (0x1407EE51B, read), and so do we.
+- Two passes do not know about it: `PassSsaoCompute` works out its places as if the corner were everything, and the first half of `PassFurBlur` looks into the
+  G-buffer in the wrong place (read in the shaders and the constants). `edge_stretch_*`, which are in the PACK, are for this as well, but nothing names them.
+
+In C++: `src/libtp/rs/DynamicResolution.*`, `src/libtp/gx/DepthUpsamplePass.*`, `System::UpdateResolutionScale`; `--resolution 0.75` holds it at one scale.
 
 ---
 
@@ -714,7 +728,27 @@ the sun as well.
 - `System`'s slot 20, 0x1407E5B60, hands seven things to materials that apply the fogs themselves: which fogs there are, the same with none for
   `rs_fresnel_distortion`, the constants of the four, and the cube map (read).
 
-### 9.4 Light in the air
+### 9.4 Bombs
+
+`PassBombCylinder` 0x1408B1310 (read) paints what lies in the reach of a bomb, wherever the scene is in it: a line at the edge, a ring inside, and a colour that
+gets stronger from the middle out. Two lists of nodes, cylinders and `tp::rs::SceneBombSphere`. It draws the far side of a prism with ten sides, or of
+`tp::gx::IcosahedronShape`, wherever the scene lies in front of it, and works out from the depth where the scene is. Nothing makes such a node here yet: that is
+for the game's magic.
+
+### 9.5 Fur, and why it does nothing
+
+`PassFurBlur` 0x1408AE1E0 (read) runs right behind the measuring of the brightness, in a frame with a mesh of the master material `rs_fur`. It is made to draw the
+light out along the hairs: the material writes their direction where others write the normal. But `rs_fur_velocity_p` lets a hair through only where the
+alpha of that target is 0, and `rs_fur_blur_p` multiplies the length with the same alpha. So all eight looks go to the same pixel, and the picture stays as it is
+(read in both shaders, measured with our run of them).
+
+### 9.6 The disturbed picture
+
+`PassGlitchNoise` 0x1408BE350 and `tp::gx::GlitchPass` 0x140905550 (read) run over the finished picture, menus and films as well, when byte +472 of the post
+effects' settings is on: shake, drift, jitter, jump, and two sizes of blocks that change places. The chance in it is a xorshift generator that always starts the same.
+Who switches it on is not read.
+
+### 9.7 Light in the air
 
 `PassVolumeFog` 0x1408BCEA0 (read) runs behind the two DepthOut passes, so in front of most of what is seen through. 40 of the 76 stages have it (measured).
 
@@ -742,6 +776,6 @@ In C++: `src/libtp/rs/PassSsao*`, `PassSSAOComposite.*`, `PassSsr*`, `PassFog.*`
 - `SetupPassResource` (`sub_14089EF60`): whether transient targets alias memory.
 - Which targets each pass writes (section 8.1 has their formats).
 - The PSO cache (`PipelineStateManager`, `PipelineStateEntity`) and the descriptor-set layout builder.
-- The CommandDeferredThread split in detail; the GPU timestamp queries.
+- The CommandDeferredThread split in detail.
 - What most passes of the post-effect chain do in detail, and `tp::tanda`'s renderer.
 - What slot 7-9 counters and the pass ids are used for.

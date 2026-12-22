@@ -55,7 +55,10 @@ public:
     void Record(rhi::CommandList& Commands, const rhi::RefPtr<rhi::ConstantBufferView>& SceneView, const SystemCbScene& Scene,
                 const SunShadowViews& Shadow, uint32_t FrameSlot);
 
-    /** @brief One channel, 125/126 in full sun: the blur divides by one more than it adds up, in retail too. And where its cells are. 0x1408C9BC0 and 0x1408C9BB0 (read). */
+    /**
+     * @brief One channel, 125/126 in full sun: the blur divides by one more than it adds up, in retail too. And where its cells are.
+     * 0x1408C9BC0 and 0x1408C9BB0 (read).
+     */
     const rhi::RefPtr<rhi::TextureView>& GetResult(void) const noexcept { return m_Kept.m_View; }
     const rhi::RefPtr<rhi::ConstantBufferView>& GetConstants(void) const noexcept { return m_ConstantView; }
 

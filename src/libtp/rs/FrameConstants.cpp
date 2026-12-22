@@ -34,10 +34,8 @@ bool FrameConstants::Initialize(rhi::Device& Device)
            m_Resolution.Initialize(Device, sizeof(CbDynamicResolution));
 }
 
-void FrameConstants::Update(const SceneLights& Lights, float DeltaSeconds, uint32_t Width, uint32_t Height, uint32_t FrameSlot)
+void FrameConstants::Update(const SceneLights& Lights, float DeltaSeconds, const CbDynamicResolution& Resolution, uint32_t FrameSlot)
 {
-    static constexpr float kWholeResolution = 1.0f; // retail's scale while the option for it is off
-
     const gx::SceneSkyLight* SecondSky = Lights.m_pSecondSky != nullptr ? Lights.m_pSecondSky : Lights.m_pSky;
     const float SkyFactor = Lights.m_MeasuredEv ? m_SkyAdaptation.Update(Lights.m_pSky, *Lights.m_MeasuredEv, DeltaSeconds, false) : 1.0f;
 
@@ -45,7 +43,6 @@ void FrameConstants::Update(const SceneLights& Lights, float DeltaSeconds, uint3
     const SystemCbLight SecondLight = MakeLightConstants(Lights.m_Sun, SecondSky, Lights.m_Ev, SkyFactor);
     const SystemCbLocalIbl LocalIbl = MakeLocalIblConstants(Lights.m_pLocalSky, Lights.m_Ev);
     const SystemCbRimLight RimLight = MakeRimLightConstants(Lights.m_CharacterLight);
-    const CbDynamicResolution Resolution = CbDynamicResolution::Make(Width, Height, kWholeResolution);
 
     m_Light.Write(FrameSlot, &Light, sizeof(Light));
     m_SecondLight.Write(FrameSlot, &SecondLight, sizeof(SecondLight));

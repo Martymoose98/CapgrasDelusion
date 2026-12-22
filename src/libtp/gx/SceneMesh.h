@@ -39,6 +39,7 @@ struct MeshTraits
     bool m_bHasSolid = false;
     bool m_bIsTransparent = false;
     bool m_bDistorts = false;
+    bool m_bHasFur = false;      // +0x17D: for PassFurBlur
     bool m_bWritesDepth = false; // one part is enough to move the whole mesh to the lists of DepthOut
 };
 

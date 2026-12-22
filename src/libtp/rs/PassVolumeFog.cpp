@@ -41,9 +41,6 @@ bool PassVolumeFog::CreateTargets(rhi::Device& Device, uint32_t Width, uint32_t 
     static constexpr uint32_t kDownscale = 4;                     // 0x140D4F060 (read)
     static constexpr auto kFormat = static_cast<rhi::Format>(43); // R11G11B10_FLOAT
 
-    m_Width = Width;
-    m_Height = Height;
-
     return std::all_of(
         m_Targets.begin(), m_Targets.end(), [&](gx::PictureTarget& Target)
         { return Target.Initialize(Device, "Volume Fog", kFormat, std::max(Width / kDownscale, 1u), std::max(Height / kDownscale, 1u)); });
@@ -160,7 +157,7 @@ void PassVolumeFog::Record(rhi::CommandList& Commands, const Inputs& Sources, co
 
     Commands.BeginEvent(L"Upscale Blur");
     Commands.BeginRenderPass(Light);
-    gx::SetViewport(Commands, 0.0f, 0.0f, static_cast<float>(m_Width), static_cast<float>(m_Height));
+    gx::SetViewport(Commands, 0.0f, 0.0f, static_cast<float>(Sources.m_Size.m_Width), static_cast<float>(Sources.m_Size.m_Height));
     m_Upscale.Draw(Commands, *Set, m_Triangle);
     Commands.EndRenderPass();
     Commands.EndEvent();

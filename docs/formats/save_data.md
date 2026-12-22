@@ -41,6 +41,7 @@ In memory at 0x1411fdf80. 0x1403b3030 makes a new one, 0x1403b3840 fills in the 
 | 0x78 | u32 | 0 or 1 | language of the voices |
 | 0x8C | u8 | 0 | 1: the pad counts while the window is not active |
 | 0x8E | u8 | 1 | 1: A decides and B cancels; 0: the other way round |
+| 0xF9 | u8 | 0 | dynamic resolution: the scene may be drawn at 0.75 to 1 of its size when the GPU does not keep up (0x1403b3e30) |
 | 0x10C | i32 × 4 | 10 | volumes of music, effects, the system and voices, 0 to 10 (0x1403b3e30) |
 | 0x121 | u8 | 0 | the title plays an ending's music |
 | 0x134 | u8[15] | | the pad's buttons for the game's actions |

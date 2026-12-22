@@ -65,6 +65,7 @@ public:
         rhi::RefPtr<rhi::TextureView> m_BaseColor; // texGBuffer0
         rhi::RefPtr<rhi::TextureView> m_Surface;   // texGBuffer1
         rhi::RefPtr<rhi::TextureView> m_Normal;    // texGBuffer3
+        RenderSize m_Size;                         // of the lit scene
     };
 
     /** @brief 0x1408A9540 (read). It also loads ssr_downsample_p, which its Execute does not use. */

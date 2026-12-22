@@ -27,7 +27,9 @@ struct SystemSaveData
     uint32_t m_VoiceLanguage;    // +0x78
     uint8_t m_Unread7C[0x12];
     uint8_t m_DecidesWithA;      // +0x8E, 0 when A and B are exchanged
-    uint8_t m_Unread8F[0x7D];
+    uint8_t m_Unread8F[0x6A];
+    uint8_t m_HasDynamicResolution; // +0xF9
+    uint8_t m_UnreadFA[0x12];
     int32_t m_MusicVolume;       // +0x10C, 0 to 10, as the other three
     int32_t m_EffectVolume;      // +0x110
     int32_t m_SystemVolume;      // +0x114
@@ -42,6 +44,7 @@ struct SystemSaveData
 
 static_assert(offsetof(SystemSaveData, m_SlotBits) == 0x6C && offsetof(SystemSaveData, m_TextLanguage) == 0x74);
 static_assert(offsetof(SystemSaveData, m_DecidesWithA) == 0x8E && offsetof(SystemSaveData, m_HasTitleMusic) == 0x121);
+static_assert(offsetof(SystemSaveData, m_HasDynamicResolution) == 0xF9);
 static_assert(offsetof(SystemSaveData, m_WalkKeys) == 0x143 && offsetof(SystemSaveData, m_MusicVolume) == 0x10C);
 static_assert(offsetof(SystemSaveData, m_Checksum) == 0x8154 && sizeof(SystemSaveData) == 0x8158);
 

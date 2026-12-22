@@ -22,7 +22,7 @@ namespace tp::gx
  * LightStreak, LensBlur, LightShaft, LensGhost, ColorFilter, MotionBlur, FeedbackBlur, Fxaa, DisplayMap. Outside of it stand Upscale, Ssao,
  * Dof, Calibration, Glitch and two CopyPasses.
  *
- * Built are those that run with the settings as they come: Velocity, Taa, Luma, Brightness, KawaseBloom, Fxaa, DisplayMap and the copy.
+ * Built are those that run with the settings as they come: DepthUpsample, Velocity, Taa, Luma, Brightness, KawaseBloom, Fxaa, DisplayMap and the copy.
  * The others wait for a setting of a stage or a script that PfxSettings does not have yet.
  */
 class PfxSystem
@@ -40,6 +40,7 @@ public:
         PictureTarget m_LinearDepth;
         PictureTarget m_MeasuredColor;                     // half the size, for LumaPass: settings +1360. Without it nothing is measured
         rhi::RefPtr<rhi::ConstantBufferView> m_Resolution; // CbDynamicResolution: settings +1400
+        float m_ResolutionScale = 1.0f;                    // settings +1408: the part of the width that m_Color and m_Depth fill
     };
 
     /** @brief 0x1408960D0 (read). The PACKs, kShaderPackName and resident_shader, have to outlive the object. */

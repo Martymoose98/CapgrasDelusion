@@ -135,7 +135,7 @@ void PassSsrComposite::Record(rhi::CommandList& Commands, const Inputs& Sources,
     Set->SetTexture("texGBuffer1", Sources.m_Surface, Sampler);
     Set->SetTexture("texGBuffer3", Sources.m_Normal, Sampler);
     Commands.BeginRenderPass(Light);
-    gx::SetViewport(Commands, 0.0f, 0.0f, static_cast<float>(m_Width), static_cast<float>(m_Height));
+    gx::SetViewport(Commands, 0.0f, 0.0f, static_cast<float>(Sources.m_Size.m_Width), static_cast<float>(Sources.m_Size.m_Height));
     m_Composite.Draw(Commands, *Set, m_Triangle);
     Commands.EndRenderPass();
     Commands.EndEvent();

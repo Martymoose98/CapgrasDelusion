@@ -123,14 +123,22 @@ add_library(libtp STATIC
     src/libtp/gx/ConeShape.h
     src/libtp/gx/CopyPass.cpp
     src/libtp/gx/CopyPass.h
+    src/libtp/gx/CylinderShape.cpp
+    src/libtp/gx/CylinderShape.h
+    src/libtp/gx/DepthUpsamplePass.cpp
+    src/libtp/gx/DepthUpsamplePass.h
     src/libtp/gx/DisplayMapPass.cpp
     src/libtp/gx/DisplayMapPass.h
     src/libtp/gx/FxaaPass.cpp
     src/libtp/gx/FxaaPass.h
+    src/libtp/gx/GlitchPass.cpp
+    src/libtp/gx/GlitchPass.h
     src/libtp/gx/GxCentral.cpp
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
     src/libtp/gx/GxRenderSystem.h
+    src/libtp/gx/IcosahedronShape.cpp
+    src/libtp/gx/IcosahedronShape.h
     src/libtp/gx/IMotionBinder.h
     src/libtp/gx/IPfxPass.h
     src/libtp/gx/KawaseBloomPass.cpp
@@ -252,6 +260,8 @@ add_library(libtp STATIC
     src/libtp/rhi/Swapchain.h
     src/libtp/rs/ComputePass.cpp
     src/libtp/rs/ComputePass.h
+    src/libtp/rs/DynamicResolution.cpp
+    src/libtp/rs/DynamicResolution.h
     src/libtp/rs/FogConstants.cpp
     src/libtp/rs/FogConstants.h
     src/libtp/rs/FrameConstants.cpp
@@ -259,8 +269,14 @@ add_library(libtp STATIC
     src/libtp/rs/LightUnits.h
     src/libtp/rs/MaterialPassInitializers.cpp
     src/libtp/rs/MaterialPassInitializers.h
+    src/libtp/rs/PassBombCylinder.cpp
+    src/libtp/rs/PassBombCylinder.h
     src/libtp/rs/PassFog.cpp
     src/libtp/rs/PassFog.h
+    src/libtp/rs/PassFurBlur.cpp
+    src/libtp/rs/PassFurBlur.h
+    src/libtp/rs/PassGlitchNoise.cpp
+    src/libtp/rs/PassGlitchNoise.h
     src/libtp/rs/PassGroupLighting.cpp
     src/libtp/rs/PassGroupLighting.h
     src/libtp/rs/PassLighting.cpp
@@ -291,6 +307,7 @@ add_library(libtp STATIC
     src/libtp/rs/PassSsrCompute.h
     src/libtp/rs/PassVolumeFog.cpp
     src/libtp/rs/PassVolumeFog.h
+    src/libtp/rs/SceneBomb.h
     src/libtp/rs/SceneLights.h
     src/libtp/rs/ScreenPass.cpp
     src/libtp/rs/ScreenPass.h
