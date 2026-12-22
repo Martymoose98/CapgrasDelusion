@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "capgras/Log.h"
+#include "game/TaskSound.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -174,6 +175,7 @@ bool TitleScreen::OnInitialize(State)
 
     TitleSaveInfo Saves;
     Saves.m_bShowsScene = HasScene();
+    Saves.m_Endings = m_Endings;
     m_Menu = std::make_unique<TitleMenuRootSequence>(*this, m_Language, Saves);
     m_Menu->Start(m_StartMode);
 
@@ -309,6 +311,21 @@ int32_t TitleScreen::FindButtonAt(float X, float Y) const
     }
 
     return -1;
+}
+
+void TitleScreen::PlaySe(TitleSound Sound)
+{
+    TaskSound::GetInstance().PlaySe(static_cast<uint32_t>(Sound));
+}
+
+void TitleScreen::PlayBgm(uint32_t Number)
+{
+    TaskSound::GetInstance().PlayBgm(Number);
+}
+
+void TitleScreen::StopBgm(float Seconds)
+{
+    TaskSound::GetInstance().StopBgm(Seconds);
 }
 
 void TitleScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)

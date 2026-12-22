@@ -63,6 +63,7 @@ public:
     {
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
+        SetSound(Chosen.m_bHasSound);
     }
 
     bool HasFailed(void) const noexcept { return m_bCaptureFailed || m_View.HasFailed() || m_Title.HasFailed(); }

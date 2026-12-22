@@ -136,6 +136,10 @@ public:
     virtual int32_t FindButtonAt(float X, float Y) const;
 
     virtual void PlaySe(TitleSound Sound);
+
+    /** @brief The title's music, by its number in the sound table. It goes on when it is playing already. */
+    virtual void PlayBgm(uint32_t Number);
+    virtual void StopBgm(float Seconds);
     virtual void OpenDialog(TitleDialog Dialog);
     virtual DialogAnswer GetDialogAnswer(TitleDialog Dialog);
 
@@ -150,6 +154,7 @@ struct TitleSaveInfo
     bool m_bHasSave = false;
     bool m_bHasBrokenSave = false;
     bool m_bShowsScene = false; // flag 8 or 32: the 3D scene is seen behind the menu (0x1404EF6C0)
+    uint32_t m_Endings = 0;     // the flags of the endings seen, which choose the music (0x1404EF4A7)
 };
 
 /**
@@ -196,6 +201,7 @@ public:
     };
 
     static constexpr int32_t kButtonCount = 4;
+    static constexpr int32_t kNoMusic = -1;
 
     TitleMenuRootSequence(TitleMenuView& View, TextLanguage Language, const TitleSaveInfo& Saves);
 
@@ -236,6 +242,8 @@ private:
     void EnterMenu(State NewState);
     void FinishEnterMenu(void);
     void LeaveWith(Result Choice, bool IsClosing);
+    void UpdateMusic(void);
+    void StopMusic(void);
 
     bool HasWaited(float Seconds, float DeltaSeconds);
     bool UpdateSelection(const MenuInput& Input, float DeltaSeconds);
@@ -277,4 +285,6 @@ private:
     bool m_bIsDone = false;                             // +0xC7
     bool m_bWasButtonPressed = false;                   // +0xD8
     bool m_bIsQuitRequested = false;
+    int32_t m_Music = kNoMusic;                         // +0xE8
+    bool m_bIsMusicPlaying = false;                     // +0xEC
 };

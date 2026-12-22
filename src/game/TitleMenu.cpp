@@ -164,6 +164,13 @@ void TitleMenuView::PlaySe(TitleSound)
     capgras::NotBuilt(0x1403CAA30, "sound effects by number");
 }
 
+void TitleMenuView::PlayBgm(uint32_t)
+{
+    capgras::NotBuilt(0x1403CA110, "music by number");
+}
+
+void TitleMenuView::StopBgm(float) {}
+
 void TitleMenuView::OpenDialog(TitleDialog)
 {
     capgras::NotBuilt(0x14045F640, "the yes/no window: quit is answered with yes, the automatic battle mode with no");
@@ -280,9 +287,14 @@ void TitleMenuRootSequence::Update(const MenuInput& Input, float DeltaSeconds)
 
     if (m_bIsLeaving)
     {
-        capgras::NotBuilt(0x1403CA720, "the title's music (it stops here)");
+        StopMusic();
         m_bIsDone = true;
         return;
+    }
+
+    if (m_State == State::PressAnyButton || m_State == State::MainMenu || m_State == State::Difficulty)
+    {
+        UpdateMusic();
     }
 
     switch (m_State)
@@ -310,6 +322,59 @@ void TitleMenuRootSequence::Update(const MenuInput& Input, float DeltaSeconds)
         // Nothing leads here without a system save.
         break;
     }
+}
+
+/**
+ * @brief The last ending seen has its own music, except for one, which is silent; a new player hears nothing. 0x1404EF4A7 (read). That a
+ * setting can turn it off (0x1411FE0A1) is not built.
+ */
+void TitleMenuRootSequence::UpdateMusic(void)
+{
+    struct EndingMusic
+    {
+        uint32_t m_Flag;
+        int32_t m_Number;
+    };
+
+    static constexpr EndingMusic kMusic[] = { { 0x20, 130230 }, { 0x08, kNoMusic }, { 0x04, 130220 }, { 0x02, 130210 }, { 0x01, 130200 } };
+    int32_t Wanted = kNoMusic;
+
+    for (const EndingMusic& Entry : kMusic)
+    {
+        if ((m_Saves.m_Endings & Entry.m_Flag) != 0)
+        {
+            Wanted = Entry.m_Number;
+            break;
+        }
+    }
+
+    if (Wanted == m_Music)
+    {
+        return;
+    }
+
+    if (Wanted == kNoMusic)
+    {
+        StopMusic();
+        return;
+    }
+
+    m_Music = Wanted;
+    m_bIsMusicPlaying = true;
+    m_View.PlayBgm(static_cast<uint32_t>(Wanted));
+}
+
+void TitleMenuRootSequence::StopMusic(void)
+{
+    static constexpr float kFadeSeconds = 1.0f; // ours: retail says -1, for a length that its sound code chooses
+
+    if (m_bIsMusicPlaying)
+    {
+        m_View.StopBgm(kFadeSeconds);
+    }
+
+    m_Music = kNoMusic;
+    m_bIsMusicPlaying = false;
 }
 
 /** @brief The waits of 0x1404EFAB0: the time is tested before it is added, so a wait ends in the frame after it is over. */

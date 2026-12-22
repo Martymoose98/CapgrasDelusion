@@ -215,7 +215,7 @@ Read from the game's compiled shaders (`rs_single_spot_light_p`, `gbuffer_pass_r
   (inferred).
 - **The tone curve** works on the luminance and keeps the hue.
 
-`src/game/TitleSceneView.*` draws it this way (`capgras --scene flower|weapons`), with these differences: one lit pass with four samples
+`src/game/TitleSceneView.*` draws it this way (`capgras --ending d` or `e`), with these differences: one lit pass with four samples
 a pixel instead of a G-buffer, a mirrored second view instead of screen space reflections, an EV of 0, the level's flower lifted by 100
 metres in place of the effect's, and no bloom, automatic exposure or effects yet.
 

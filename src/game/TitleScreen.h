@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 
+#include "game/CTitleTask.h"
 #include "game/InputManager.h"
 #include "game/TextDataMan.h"
 #include "game/TitleMenu.h"
@@ -44,13 +45,16 @@ public:
     bool IsAtMarker(TitleNode Node, TitleMarker Marker) const override;
     void SetLayerVisible(TitleNode Node, const char* Layer, bool IsVisible) override;
     int32_t FindButtonAt(float X, float Y) const override;
+    void PlaySe(TitleSound Sound) override;
+    void PlayBgm(uint32_t Number) override;
+    void StopBgm(float Seconds) override;
 
 private:
     static constexpr size_t kFramesInFlight = 2; // one is recorded while the other is replayed
 
     bool FailWith(const std::string& Reason);
     bool CreateNodes(void);
-    bool HasScene(void) const noexcept { return m_Endings != 0; }
+    bool HasScene(void) const noexcept { return (m_Endings & (kEndingD | kEndingE)) != 0; }
 
     /** @brief The copyright line; the texts are looked up in the PACKs that OnInitialize has loaded. */
     void SetTexts(void);

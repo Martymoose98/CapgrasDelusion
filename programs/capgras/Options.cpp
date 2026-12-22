@@ -19,10 +19,9 @@ static constexpr NamedValue<TitleMenuRootSequence::StartMode> kStartModes[] = {
     { "menu", TitleMenuRootSequence::StartMode::MainMenu },
 };
 
-/** @brief The two 3D scenes of the title, by the ending that brings each. */
-static constexpr NamedValue<uint32_t> kScenes[] = {
-    { "flower", kEndingD },
-    { "weapons", kEndingE },
+/** @brief The last ending a save has seen: each has its music, and the last two have a 3D scene behind the menu. */
+static constexpr NamedValue<uint32_t> kEndings[] = {
+    { "a", kEndingA_maybe }, { "b", kEndingB_maybe }, { "c", kEndingC_maybe }, { "d", kEndingD }, { "e", kEndingE },
 };
 
 static constexpr NamedValue<TextLanguage> kLanguages[] = {
@@ -86,12 +85,12 @@ static bool ParseKeys(const std::string& Text, std::vector<KeyPress>& Result)
 const char* Options::GetUsage(void) noexcept
 {
     return "capgras [--game <game folder>] [--start logos|title|menu] [--language jp|en|fr|de|it|es|cs|ct|kr]\n"
-           "        [--scene flower|weapons]\n"
+           "        [--ending a|b|c|d|e]\n"
            "capgras [--game <game folder>] --textures | --texture <PACK> [--first <texture>]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
-           "--scene shows what stands behind the menu after ending D or E; a new player's menu is on black.\n"
-           "For tests: [--no-focus] [--frames <count>] [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug]\n"
+           "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
+           "For tests: [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug]\n"
            "           [--keys <frame>:up|down|enter|escape,...]";
 }
 
@@ -127,6 +126,10 @@ bool Options::ParseFlag(const std::string& Name)
     {
         m_bTakeFocus = false;
     }
+    else if (Name == "--no-sound")
+    {
+        m_bHasSound = false;
+    }
     else if (Name == "--textures")
     {
         m_bShowsTextures = true;
@@ -153,9 +156,9 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
         return ParseName(kLanguages, Value, m_Language);
     }
 
-    if (Name == "--scene")
+    if (Name == "--ending")
     {
-        return ParseName(kScenes, Value, m_Endings);
+        return ParseName(kEndings, Value, m_Endings);
     }
 
     if (Name == "--keys")

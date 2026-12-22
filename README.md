@@ -34,6 +34,7 @@ not lead anywhere yet.
 | [docs/formats/tanda.md](docs/formats/tanda.md) | `.tanda` compositions, the user interface |
 | [docs/formats/meshes_materials.md](docs/formats/meshes_materials.md) | `.rmesh` meshes and materials |
 | [docs/formats/asset_catalogue.md](docs/formats/asset_catalogue.md) | every file type in the game, with counts |
+| [docs/formats/sound_banks.md](docs/formats/sound_banks.md) | sound packages, banks and Wwise's Vorbis |
 | [docs/formats/audio_movies_text.md](docs/formats/audio_movies_text.md) | sound, movies and text |
 
 ## Building
@@ -70,8 +71,8 @@ capgras --game "<game folder>"
 capgras --game "<game folder>" --start menu --language jp
 ```
 
-Behind a new player's menu there is nothing, as in the game. `--scene weapons` and `--scene flower` show the 3D scene that the endings
-E and D bring ([docs/title_scene.md](docs/title_scene.md)).
+A new player's menu is on black and has no music, as in the game. `--ending a` to `--ending e` show it as a save sees it that has
+reached that ending: each has its music, and D and E a 3D scene behind the menu ([docs/title_scene.md](docs/title_scene.md)).
 
 It also shows textures: those the boot has loaded, or those of any PACK. The arrows choose one, Enter shows it alone or all of them,
 Escape closes the window:
@@ -91,6 +92,7 @@ whole game from the disk.
 |---|---|
 | `src/libtp/` | the engine's code, rebuilt; the folders follow its namespaces |
 | `src/game/` | the game's own classes |
+| `src/wwise/` | our stand-in for the sound engine the game licenses |
 | `src/capgras/` | our own helpers |
 | `programs/capgras/` | the game's program |
 | `programs/capgras_files/` | the file tool |

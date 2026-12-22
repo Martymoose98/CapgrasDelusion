@@ -129,6 +129,26 @@ target_include_directories(libtp PUBLIC src)
 target_compile_definitions(libtp PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_link_libraries(libtp PUBLIC zstd_decoder d3d11 dinput8 dxgi dxguid xinput9_1_0 PRIVATE capgras_options)
 
+# Stands for the parts of Audiokinetic's Wwise that the game links: our own code, from the public Vorbis specification and the game's files.
+add_library(wwise STATIC
+    src/wwise/AkVorbisCodebook.cpp
+    src/wwise/AkVorbisDecoder.cpp
+    src/wwise/AkVorbisDecoder.h
+    src/wwise/AkVorbisMdct.cpp
+    src/wwise/CAkAudioMgr.cpp
+    src/wwise/CAkAudioMgr.h
+    src/wwise/CAkBankMgr.cpp
+    src/wwise/CAkBankMgr.h
+    src/wwise/CAkFilePackage.cpp
+    src/wwise/CAkFilePackage.h
+    src/wwise/CAkLEngine.cpp
+    src/wwise/CAkLEngine.h
+    src/wwise/CAkMusicRenderer.cpp
+    src/wwise/CAkMusicRenderer.h
+    src/wwise/CAkSinkXAudio2.cpp
+    src/wwise/CAkSinkXAudio2.h)
+target_link_libraries(wwise PUBLIC libtp xaudio2 PRIVATE capgras_options)
+
 add_library(game STATIC
     src/game/ActorTask.cpp
     src/game/ActorTask.h
@@ -152,8 +172,12 @@ add_library(game STATIC
     src/game/ResLevel.h
     src/game/SceneBoot.cpp
     src/game/SceneBoot.h
+    src/game/SoundMap.cpp
+    src/game/SoundMap.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
+    src/game/TaskSound.cpp
+    src/game/TaskSound.h
     src/game/TextDataMan.cpp
     src/game/TextDataMan.h
     src/game/TitleBG.cpp
@@ -167,7 +191,7 @@ add_library(game STATIC
     src/game/TitleSceneView.h
     src/game/TitleScreen.cpp
     src/game/TitleScreen.h)
-target_link_libraries(game PUBLIC libtp d3dcompiler PRIVATE capgras_options)
+target_link_libraries(game PUBLIC libtp wwise d3dcompiler PRIVATE capgras_options)
 
 add_executable(capgras_files
     programs/capgras_files/Game.cpp
@@ -221,7 +245,7 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT capgras_files)
 set_target_properties(zstd_decoder PROPERTIES FOLDER third_party)
 
-foreach(TARGET_NAME libtp game capgras_files icon_from_game libtp_tests)
+foreach(TARGET_NAME libtp wwise game capgras_files icon_from_game libtp_tests)
     get_target_property(TARGET_SOURCES ${TARGET_NAME} SOURCES)
     source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${TARGET_SOURCES})
 endforeach()

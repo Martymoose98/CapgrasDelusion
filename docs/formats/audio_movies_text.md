@@ -15,7 +15,7 @@ banks as loose files under `data\sound` (`Init.bnk`, per-language folders, `Wwis
 `WwiseVoiceInfo.wai`) with bank format **113** (measured: `Init.bnk`).
 
 Existing tools read these: wwiser (banks, event names), vgmstream (`.wem` playback/conversion), QuickBMS Wwise
-scripts for unpacking AKPK. None written here.
+scripts for unpacking AKPK. What `capgras` plays of it is in [sound_banks.md](sound_banks.md).
 
 The engine side: `tp::sound::SoundManager` (`BankInfo`, `FileIdInfo`, `PrepareInfo`, `FilterNode`), `tp::sound::GameObject`,
 `tp::fwk::SoundObjPool`, `TaskSound`; the exe exports the Wwise API (329 exports) like Automata's does.

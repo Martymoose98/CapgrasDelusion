@@ -22,7 +22,7 @@ struct Options
     std::string m_GameFolder; // empty, or ending in a slash; empty is retail's way, the working folder
     TitleMenuRootSequence::StartMode m_StartMode = TitleMenuRootSequence::StartMode::Logos;
     TextLanguage m_Language = GetUserTextLanguage();
-    uint32_t m_Endings = 0; // EndingFlag; none, as for a new player: no 3D scene behind the menu
+    uint32_t m_Endings = 0; // EndingFlag; none, as for a new player: no music and no 3D scene
 
     bool m_bShowsTextures = false;
     std::string m_PackName;
@@ -34,6 +34,7 @@ struct Options
     std::vector<KeyPress> m_Keys; // empty: the player's own devices
     bool m_bDebugLayer = false;
     bool m_bTakeFocus = true;
+    bool m_bHasSound = true;
 
     /** @brief What to write when the command line is not understood. */
     static const char* GetUsage(void) noexcept;

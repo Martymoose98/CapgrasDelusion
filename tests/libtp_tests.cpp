@@ -2,12 +2,14 @@
  * @brief Checks of libtp and the game's classes that need no game files. Ours. A failed check prints its line; the exit code is the
  * number of failures.
  */
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <map>
 #include <memory>
+#include <numbers>
 #include <set>
 #include <string>
 #include <vector>
@@ -34,6 +36,8 @@
 #include "libtp/res/ResourcePack.h"
 #include "libtp/tanda/Node.h"
 #include "libtp/xon/Bxon.h"
+#include "wwise/AkVorbisDecoder.h"
+#include "wwise/CAkLEngine.h"
 
 static int32_t s_Failures = 0;
 
@@ -403,6 +407,108 @@ static bool IsNear(float Value, float Expected)
     static constexpr float kTolerance = 0.0001f;
 
     return Value > Expected - kTolerance && Value < Expected + kTolerance;
+}
+
+/** @brief The fast transform against the sum it stands for. */
+static void TestVorbisTransform(void)
+{
+    static constexpr uint32_t kBlockSizes[] = { 64, 256, 2048 };
+    static constexpr double kTolerance = 0.0001;
+
+    for (const uint32_t BlockSize : kBlockSizes)
+    {
+        std::vector<float> Input(BlockSize / 2);
+        std::vector<float> Output(BlockSize);
+        double WorstError = 0.0;
+
+        for (size_t Index = 0; Index < Input.size(); ++Index)
+        {
+            Input[Index] = static_cast<float>(Index * 7919 % 1000) / 500.0f - 1.0f;
+        }
+
+        AkVorbisMdct(BlockSize).Inverse(Input.data(), Output.data());
+
+        for (uint32_t Sample = 0; Sample < BlockSize; Sample += 7)
+        {
+            double Sum = 0.0;
+
+            for (uint32_t Index = 0; Index < BlockSize / 2; ++Index)
+            {
+                Sum += Input[Index] * std::cos(2.0 * std::numbers::pi / BlockSize * (Sample + 0.5 + BlockSize / 4.0) * (Index + 0.5));
+            }
+
+            WorstError = std::max(WorstError, std::abs(Sum - Output[Sample]));
+        }
+
+        CHECK(WorstError < kTolerance);
+    }
+}
+
+/** @brief Three words of 1, 2 and 2 bits: 0, 10 and 11, read from the first bit on. */
+static void TestVorbisCodebook(void)
+{
+    // 1 dimension (4 bits), 3 entries (14), not ordered (1), lengths of 1 bit (3), all used (1), lengths 1 2 2 (3), no values (1).
+    static constexpr uint32_t kBook = 1u | 3u << 4 | 0u << 18 | 1u << 19 | 0u << 22 | 0b110u << 23 | 0u << 26;
+
+    uint8_t Bytes[sizeof(kBook)];
+    memcpy(Bytes, &kBook, sizeof(kBook));
+    AkBitReader Setup(Bytes);
+    AkVorbisCodebook Book;
+    CHECK(Book.Unpack(Setup) && Setup.GetPosition() == 27);
+
+    static constexpr uint8_t kWords[] = { 0b01101 }; // 1 0, 1 1, 0
+    AkBitReader Words(kWords);
+    CHECK(Book.DecodeEntry(Words) == 1);
+    CHECK(Book.DecodeEntry(Words) == 2);
+    CHECK(Book.DecodeEntry(Words) == 0);
+}
+
+/** @brief A part once, then another one forever: every frame has the number of the source's frame that belongs there. */
+static void TestMusicLoop(void)
+{
+    static constexpr int64_t kIntro = 700;
+    static constexpr int64_t kLoop = 1000;
+    static constexpr int64_t kTail = 50; // of the second part, over the start of its next round
+
+    auto Pcm = std::make_shared<AkPcm>();
+    Pcm->m_ChannelCount = 2;
+    Pcm->m_SampleRate = kAkSampleRate;
+
+    for (int64_t Frame = 0; Frame < kIntro + kLoop + kTail; ++Frame)
+    {
+        Pcm->m_Samples.push_back(static_cast<float>(Frame));
+        Pcm->m_Samples.push_back(1.0f);
+    }
+
+    std::vector<AkMusicPart> Parts(2);
+    Parts[0] = { { { Pcm, 0, 0, kIntro, 1.0f } }, kIntro };
+    Parts[1] = { { { Pcm, 0, kIntro, kLoop + kTail, 1.0f } }, kLoop };
+    AkMusicStep Order;
+    Order.m_Children = { { 0, 1, {} }, { 1, 0, {} } };
+    CAkMusicRenderer Music(std::move(Parts), std::move(Order));
+
+    static constexpr uint32_t kBlock = 128;
+    static constexpr int64_t kLength = kBlock * 40;
+    std::vector<float> Output(static_cast<size_t>(kLength) * kAkOutputChannels, 0.0f);
+
+    for (int64_t Frame = 0; Frame < kLength; Frame += kBlock)
+    {
+        CHECK(Music.Render(Output.data() + Frame * kAkOutputChannels, kBlock, 1.0f, 1.0f));
+    }
+
+    int32_t WrongCount = 0;
+
+    for (int64_t Frame = 0; Frame < kLength; ++Frame)
+    {
+        const int64_t InLoop = Frame < kIntro ? 0 : (Frame - kIntro) % kLoop;
+        const bool HasTail = Frame >= kIntro + kLoop && InLoop < kTail;
+        const int64_t Expected = (Frame < kIntro ? Frame : kIntro + InLoop) + (HasTail ? kIntro + kLoop + InLoop : 0);
+
+        WrongCount += Output[static_cast<size_t>(Frame) * kAkOutputChannels] != static_cast<float>(Expected);
+        WrongCount += Output[static_cast<size_t>(Frame) * kAkOutputChannels + 1] != (HasTail ? 2.0f : 1.0f);
+    }
+
+    CHECK(WrongCount == 0);
 }
 
 static void TestTandaTracks(void)
@@ -1332,6 +1438,9 @@ int main(void)
     TestPartGroups();
     TestTitleCamera();
     TestLevel();
+    TestVorbisTransform();
+    TestVorbisCodebook();
+    TestMusicLoop();
     TestTandaTracks();
     TestTandaMarkers();
     TestTitleLogos();

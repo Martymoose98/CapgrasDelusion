@@ -4,6 +4,7 @@
 #include "game/InputManager.h"
 #include "game/ResLevel.h"
 #include "game/SceneBoot.h"
+#include "game/TaskSound.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/fwk/Scene.h"
@@ -20,6 +21,7 @@ using tp::gx::GxRenderSystem;
 
 // The priorities of 0x14007C710.
 static constexpr int32_t kResourcePriority = 119;
+static constexpr int32_t kSoundPriority = 120;
 static constexpr int32_t kSceneControllerPriority = 116;
 
 GameApplication* GameApplication::s_pInstance = nullptr;
@@ -74,7 +76,13 @@ void GameApplication::AddFirstTasks(void)
     GameLoopTaskManager& Tasks = GameLoopTaskManager::GetInstance();
     s_pInstance = this;
 
-    capgras::NotBuilt(0x140052C50, "tp::fwk::TaskSound (priority 120)");
+
+    if (m_bHasSound)
+    {
+        TaskSound::GetInstance().SetGameFolder(m_GameFolder);
+        Tasks.Add(TaskSound::GetInstance(), kSoundPriority, true);
+    }
+
     Tasks.Add(m_TaskResource, kResourcePriority, true);
 
     MainSceneController& Scenes = MainSceneController::GetInstance();

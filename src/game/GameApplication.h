@@ -27,6 +27,9 @@ public:
     /** @brief Turns on Direct3D's own checks. Ours; set it before Run. */
     void SetDebugLayer(bool IsOn) noexcept { m_bDebugLayer = IsOn; }
 
+    /** @brief Ours, for tests; set it before Run. */
+    void SetSound(bool IsOn) noexcept { m_bHasSound = IsOn; }
+
 protected:
     /** @brief Slot 0, 0x140069040 (read): Steam, the data folder, 1920 x 1080 and the title. */
     bool OnInitialize(tp::fwk::Win32::LaunchParams& Params) override;
@@ -67,6 +70,7 @@ private:
     ActorTask m_ActorTask;
     bool m_bBootFinished = false; // +0x328
     bool m_bDebugLayer = false;
+    bool m_bHasSound = true;
     int64_t m_LastTime = 0;
     tp::fwk::FrameInfo m_Frame;
 };
