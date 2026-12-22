@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 using tp::hid::Keyboard;
 using tp::hid::KeyCode;
@@ -237,6 +238,38 @@ static StickInput MakeStick(float X, float Y) noexcept
     return Stick;
 }
 
+/**
+ * @brief The pad's buttons are those of 0x1403D1B60 (read), the keys those of a new system save. That the mouse strikes is inferred: retail
+ * has the two blows on keys that nobody would look for, and five places for the mouse (0x1403D2EA0).
+ */
+uint8_t InputManager::GetFightButtons(const tp::hid::Pad& PlayerPad) const noexcept
+{
+    static constexpr struct
+    {
+        uint32_t m_Pad;
+        KeyCode m_Key;
+        uint8_t m_Mouse;
+    } kButtons[static_cast<size_t>(FightButton::Count)] = {
+        { tp::hid::PAD_X, KeyCode::Oem2, tp::hid::MOUSE_LEFT },   { tp::hid::PAD_Y, KeyCode::Oem6, tp::hid::MOUSE_RIGHT },
+        { tp::hid::PAD_LEFT_SHOULDER, KeyCode::Q, 0 },            { tp::hid::PAD_RIGHT_SHOULDER, KeyCode::E, 0 },
+        { tp::hid::PAD_LEFT_TRIGGER, KeyCode::Control, 0 },       { tp::hid::PAD_RIGHT_TRIGGER, KeyCode::Shift, 0 },
+    };
+
+    uint8_t Held = 0;
+
+    for (size_t Index = 0; Index < std::size(kButtons); ++Index)
+    {
+        const auto& Button = kButtons[Index];
+
+        if ((PlayerPad.GetHeld() & Button.m_Pad) != 0 || m_Keyboard.IsHeld(Button.m_Key) || (m_Mouse.GetHeld() & Button.m_Mouse) != 0)
+        {
+            Held |= static_cast<uint8_t>(1u << Index);
+        }
+    }
+
+    return Held;
+}
+
 void InputManager::UpdatePlayerInput(void) noexcept
 {
     // In a new system save, from keyconf_param.bxon; the pad's buttons are those of 0x1403D1B60. Retail works the walking key's part of the
@@ -258,4 +291,5 @@ void InputManager::UpdatePlayerInput(void) noexcept
     m_PlayerInput.m_bJumpPressed = (PlayerPad.GetPressed() & tp::hid::PAD_A) != 0 || m_Keyboard.IsPressed(kJumpKey);
     m_PlayerInput.m_bUsePressed = (PlayerPad.GetPressed() & tp::hid::PAD_B) != 0 || m_Keyboard.IsPressed(kUseKey);
     m_PlayerInput.m_bResetsView = (PlayerPad.GetPressed() & tp::hid::PAD_RIGHT_THUMB) != 0;
+    m_PlayerInput.m_FightHeld = GetFightButtons(PlayerPad);
 }
