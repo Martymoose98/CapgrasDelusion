@@ -259,6 +259,7 @@ add_library(libtp STATIC
     src/libtp/mot/CjfBinder.h
     src/libtp/mot/Cmf.cpp
     src/libtp/mot/Cmf.h
+    src/libtp/mot/Interpolators.h
     src/libtp/mot/MotionChannel.cpp
     src/libtp/mot/MotionChannel.h
     src/libtp/mot/MotionPackages.cpp
@@ -571,6 +572,7 @@ add_library(game STATIC
     src/game/MenuInput.h
     src/game/MotionBinder.cpp
     src/game/MotionBinder.h
+    src/game/LerpParameter.h
     src/game/MotionWork.cpp
     src/game/MotionWork.h
     src/game/PlayableManager.cpp

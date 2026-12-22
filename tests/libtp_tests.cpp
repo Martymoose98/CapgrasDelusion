@@ -39,6 +39,7 @@
 #include "game/GameSaveDataManager.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
+#include "game/LerpParameter.h"
 #include "game/LevelWorkID.h"
 #include "game/PlayerInput.h"
 #include "game/ScriptTable.h"
@@ -2256,7 +2257,7 @@ static void TestTitleCamera(void)
     CameraManager Cameras;
     Cameras.Add(Camera);
     Cameras.SetActive(Camera);
-    Cameras.Update();
+    Cameras.Update(0.0f);
 
     // The numbers of docs/title_scene.md, which a separate program worked out.
     const CameraState& State = Cameras.GetState();
@@ -5127,6 +5128,92 @@ static void TestPlayerMoves(void)
     World.Unload(Floor);
 }
 
+/** @brief The camera's way of going from one value to another: by a rate, or in a time. */
+static void TestLerpParameter(void)
+{
+    static constexpr float kFrame = 1.0f / 60.0f;
+
+    // By a rate: the share of what is left in every sixtieth of a second.
+    lerp_parameter<float> ByRate = { 0.0f, 0.5f, 0.0f, 1e-3f };
+    ByRate.SetTarget(1.0f);
+    ByRate.Update(kFrame);
+    CHECK(IsWithin(ByRate.Get(), 0.5f));
+    ByRate.Update(kFrame);
+    CHECK(IsWithin(ByRate.Get(), 0.75f) && IsWithin(ByRate.GetStep(), 0.25f) && ByRate.IsGoing());
+    ByRate.Update(2.0f * kFrame);
+    CHECK(ByRate.Get() == 1.0f && !ByRate.IsGoing());
+
+    // It goes by a least step where the share would be smaller, but never past the target.
+    lerp_parameter<float> AtLeast = { 0.0f, 0.1f, 0.4f, 1e-3f };
+    AtLeast.SetTarget(1.0f);
+    AtLeast.Update(kFrame);
+    CHECK(IsWithin(AtLeast.Get(), 0.4f));
+    AtLeast.Update(kFrame);
+    AtLeast.Update(kFrame);
+    CHECK(AtLeast.Get() == 1.0f);
+
+    // In a time: slowly at both ends, half way after half of it, and there at the end.
+    LerpOption InTime = LerpOption::InTime(1.0f, 0.5f);
+    InTime.m_HandOver = 0.0f;
+    lerp_parameter<float> Timed;
+    Timed.Start(2.0f, 4.0f, InTime);
+    Timed.Update(0.25f);
+    CHECK(Timed.Get() > 2.0f && Timed.Get() < 2.5f && Timed.IsTimed());
+    Timed.Update(0.25f);
+    CHECK(IsWithin(Timed.Get(), 3.0f));
+    Timed.Update(0.6f);
+    CHECK(Timed.Get() == 4.0f && !Timed.IsGoing() && !Timed.IsTimed());
+
+    // The rate takes over near the end of the time.
+    lerp_parameter<float> HandedOver = { 0.0f, 0.1f, 0.0f, 1e-3f };
+    HandedOver.Start(0.0f, 1.0f, LerpOption::InTime(1.0f, 0.5f));
+    HandedOver.Update(0.85f);
+    const float Before = HandedOver.Get();
+    HandedOver.Update(kFrame);
+    CHECK(Before < 1.0f && IsWithin(HandedOver.Get(), Before + (1.0f - Before) * 0.1f) && HandedOver.IsTimed());
+
+    // Without a time, or with a rate of 1, it is there at once.
+    Timed.Start(0.0f, 7.0f, LerpOption::InTime(0.0f, 0.5f));
+    CHECK(Timed.Get() == 7.0f);
+    Timed.Start(0.0f, 8.0f, LerpOption::ByRate(1.0f));
+    CHECK(Timed.Get() == 8.0f);
+}
+
+/** @brief Values over one another, such as the camera's distance: the scene's, and what the player's movement adds. */
+static void TestLayeredValue(void)
+{
+    static constexpr float kFrame = 1.0f / 60.0f;
+
+    using Layers = LayeredValue<float, 3>;
+    const LerpOption AtOnce = LerpOption::InTime(0.0f, 0.0f);
+    Layers Value(10.0f);
+    Value.SetUp(0, Layers::Kind::Replaces, 6.0f, true);
+    Value.SetUp(1, Layers::Kind::Adds, 0.0f);
+    Value.SetUp(2, Layers::Kind::Replaces, 0.0f);
+    CHECK(Value.Get() == 6.0f);
+
+    Value.Start(1, -0.5f, AtOnce);
+    CHECK(Value.Get() == 5.5f && Value.Get(1) == 6.0f);
+    Value.Start(0, 4.5f, AtOnce);
+    CHECK(Value.Get() == 4.0f);
+
+    // One that replaces what is under it begins there, and goes back there.
+    Value.Start(2, 2.0f, LerpOption::ByRate(0.5f));
+    CHECK(Value.Get() == 4.0f);
+    Value.Update(kFrame);
+    CHECK(IsWithin(Value.Get(), 3.0f));
+    Value.End(2, LerpOption::ByRate(0.5f));
+    Value.Update(kFrame);
+    CHECK(IsWithin(Value.Get(), 3.5f) && !Value.IsOn(2));
+
+    for (int32_t Frame = 0; Frame < 60; ++Frame)
+    {
+        Value.Update(kFrame);
+    }
+
+    CHECK(Value.Get() == 4.0f);
+}
+
 int main(void)
 {
     TestHash();
@@ -5206,6 +5293,8 @@ int main(void)
     TestStageEnvironment();
     TestLocalSkyLight();
     TestSceneExposure();
+    TestLerpParameter();
+    TestLayeredValue();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 

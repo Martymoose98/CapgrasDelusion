@@ -22,7 +22,7 @@ class TitleCamera final : public CCamera
 {
 public:
     /** @brief 0x14042D310 (read). */
-    void Calculate(bool IsActive) override;
+    void Calculate(bool IsActive, float Seconds) override;
 };
 
 /**
