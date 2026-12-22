@@ -6,6 +6,7 @@
 
 #include "capgras/ByteRange.h"
 #include "capgras/Log.h"
+#include "game/FootStepPrinter.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/StageWind.h"
 #include "libtp/xon/ResXon.h"
@@ -200,8 +201,14 @@ tp::effect_lib::CEffectHandle SnowEffectMan::CreateByNumber(uint32_t Number, con
     OpenPacks();
     const auto Found = m_Numbers.find(Number);
 
-    return Found != m_Numbers.end() ? m_Effects.Create(*Found->second.m_pFile, Found->second.m_Effect, Place)
-                                    : tp::effect_lib::CEffectHandle();
+    if (Found == m_Numbers.end())
+    {
+        return {};
+    }
+
+    snow::FootStepPrinter::GetInstance().OnEffect(Number, Place);
+
+    return m_Effects.Create(*Found->second.m_pFile, Found->second.m_Effect, Place);
 }
 
 void SnowEffectMan::Stop(tp::effect_lib::CEffectHandle Effect, bool bNow) noexcept

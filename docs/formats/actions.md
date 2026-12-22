@@ -98,5 +98,9 @@ with a look for each of 15 materials (0x14063C980, read): smoke on stone, sand, 
 
 **Steps.** Command 108 has the frame at which a foot comes down, the last frame at which that still counts, the foot, and sets for effect,
 sound and print. When the motion is there, a ray from half a metre over the foot finds the ground (0x1406C3100, 0x140556700, read). The
-players' files have 838 of them (measured). Prints are not built. `_SetPlayerFootEffectEnable` switches the effects off, but for those
-commands that say otherwise.
+players' files have 838 of them (measured). `_SetPlayerFootEffectEnable` switches the effects off, but for those commands that say otherwise.
+
+**Prints** are effects as well (0x14063F530, 0x14063E8E0, read). `foot_step.bxon` has two sets, for the left and the right foot, each with
+three looks for every ground (84 bytes: an offset in metres and a look): bloody, wet, and plain. Only sand and snow keep a plain print, and
+no wet one has a name. A foot is bloody for five steps after it came down in a pool, which begins where effect 379 does and grows from 0.1
+to 1.1 m within 5.5 seconds. A print stays for 3 seconds. The names of the fields are ours.

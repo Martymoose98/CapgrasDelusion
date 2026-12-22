@@ -15,6 +15,7 @@
 #include "game/CSnowCamera.h"
 #include "game/DamageMan.h"
 #include "game/EnvironmentAreas.h"
+#include "game/FootStepPrinter.h"
 #include "game/GameDifficult.h"
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
@@ -50,6 +51,15 @@ static bool AreFilesLoading(void)
     return StageEnvironmentManager::GetInstance().IsLoading() || snow::WindAreaSettingMan::GetInstance().IsLoading() ||
            snow::app_physics_bone_manager::GetInstance().IsLoading() || CSnowCamera::GetInstance().AreFilesLoading() ||
            WeaponMan::GetInstance().AreFilesLoading();
+}
+
+/** @brief A map that is shown without phases has its level's name, in small letters; that of its script is the same in capitals. Ours. */
+static std::string ToScriptName(const std::string& MapName)
+{
+    std::string Name = MapName;
+    std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(toupper(Letter)); });
+
+    return Name;
 }
 
 void CGameTask::Update(float DeltaSeconds)
@@ -93,11 +103,12 @@ void CGameTask::Update(float DeltaSeconds)
             snow::GameDifficult::GetInstance().LoadFiles();
             CSnowCamera::GetInstance().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
+            snow::FootStepPrinter::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
 
             if (!CScriptMan::GetInstance().IsRunningPhases())
             {
-                CScriptMan::GetInstance().Load(m_MapName.c_str());
+                CScriptMan::GetInstance().Load(ToScriptName(m_MapName).c_str());
             }
         }
 
@@ -248,6 +259,7 @@ void CGameTask::BeginMap(void)
     BgManager::GetInstance().PlaceCollision();
     CLightMan::GetInstance().SetAllGroupsOn();
     SnowEffectMan::GetInstance().StartUngrouped();
+    snow::FootStepPrinter::GetInstance().StartMap();
 
     if (m_Entrance)
     {
@@ -286,6 +298,9 @@ void CGameTask::PlacePlayer(void)
     Players.GetPlayer()->PlaceAt(Place, true);
     Players.Begin();
 
+    const tp::K_MATH::CVector Begin = Players.GetPlayer()->GetPosition();
+    capgras::Log("the player begins at %.1f, %.1f, %.1f", Begin.m_X, Begin.m_Y, Begin.m_Z);
+
     CSnowCamera& Camera = CSnowCamera::GetInstance();
     Camera.Follow(*Players.GetPlayer(), Players.GetPlayer()->GetPlayerNumber() == snow::PlayerSeed::kBoy);
     CameraManager::GetInstance().Add(Camera);
@@ -315,6 +330,7 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     Actors.PrepareExecute(DeltaSeconds);
     Players.Update(DeltaSeconds);
     Players.UpdateModel(DeltaSeconds);
+    snow::FootStepPrinter::GetInstance().Update(DeltaSeconds);
     Actors.Execute(DeltaSeconds);
     DamageMan::GetInstance().Execute();
     Actors.Update(DeltaSeconds);
@@ -362,6 +378,7 @@ void CGameTask::ReleaseMap(void)
     StageWind::GetInstance().Clear();
     EnvironmentAreas::GetInstance().Clear();
     SnowEffectMan::GetInstance().Clear();
+    snow::FootStepPrinter::GetInstance().EndMap();
     snow::GroundMaterials::GetInstance().EndMap();
     BgManager::GetInstance().Unload();
     AssetManager::GetInstance().ReleaseMap();

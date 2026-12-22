@@ -699,6 +699,8 @@ add_library(game STATIC
     src/game/EnemyParam.h
     src/game/EnvironmentAreas.cpp
     src/game/EnvironmentAreas.h
+    src/game/FootStepPrinter.cpp
+    src/game/FootStepPrinter.h
     src/game/FootSteps.cpp
     src/game/FootSteps.h
     src/game/GameApplication.cpp

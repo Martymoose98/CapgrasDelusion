@@ -10,6 +10,7 @@
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
 #include "game/GameDifficult.h"
+#include "game/FootStepPrinter.h"
 #include "game/GroundMaterials.h"
 #include "game/InputManager.h"
 #include "game/PhysicsBoneManager.h"
@@ -243,6 +244,7 @@ void GameApplication::OnFinalize(void)
     snow::GameDifficult::GetInstance().Finalize();
     WeaponMan::GetInstance().Finalize();
     CSnowCamera::GetInstance().Finalize();
+    snow::FootStepPrinter::GetInstance().Finalize();
     snow::GroundMaterials::GetInstance().Finalize();
     ScriptSounds::GetInstance().Finalize();
     CScriptMan::GetInstance().Finalize();

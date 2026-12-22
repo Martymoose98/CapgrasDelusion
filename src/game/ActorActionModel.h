@@ -7,6 +7,7 @@
 #include "game/ActionCommands.h"
 #include "game/ActionEffects.h"
 #include "game/CActorBodyBase.h"
+#include "game/FootStepPrinter.h"
 #include "game/FootSteps.h"
 #include "game/MotionWork.h"
 
@@ -72,6 +73,9 @@ public:
     EffectWork& GetEffectWork(bool OfState) noexcept { return OfState ? m_StateEffects : m_ActionEffects; }
     FootStepWork& GetFootStepWork(bool OfState) noexcept { return OfState ? m_StateSteps : m_ActionSteps; }
 
+    /** @brief What sticks to its feet, for the prints: the left one, then the right one. */
+    FootStepPrinter::Feet& GetFeet(void) noexcept { return m_Feet; }
+
     /** @brief And when the action is at its end, too: 0x140669460 (read). */
     void UpdateEffects(void) override;
 
@@ -102,6 +106,7 @@ private:
     EffectWork m_StateEffects;                                      //
     FootStepWork m_ActionSteps;                                     // and the steps
     FootStepWork m_StateSteps;                                      //
+    FootStepPrinter::Feet m_Feet;                                   // +0x6D724
     std::array<MessageMap, 2> m_NextStateMessages;       // +0x143E8: the state before has left the one, this one leaves the other
     size_t m_StateNumber = 0;                            // +0x14448
     const command::SetBlends* m_pNextBlends = nullptr;   // +0x3BAE0
