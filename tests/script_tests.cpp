@@ -15,11 +15,14 @@
 #include <vector>
 
 #include "game/ActionTargets.h"
+#include "game/ActorMan.h"
+#include "game/CActorHumanNpc.h"
 #include "game/CScriptMan.h"
 #include "game/GameProgress.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptManager.h"
+#include "game/ScriptScenes.h"
 #include "game/ScriptTable.h"
 #include "libtp/res/Kpk.h"
 
@@ -485,9 +488,9 @@ static void TestActionTargets(void)
 
     CHECK(StandAt(0.0f, 0.0f, 8.1f, 0.0f) == 1 && StandAt(0.0f, 0.0f, 7.9f, 0.0f) == 0);
     CHECK(StandAt(0.0f, 2.1f, 8.5f, 0.0f) == 0 && StandAt(0.0f, 0.0f, 8.5f, std::numbers::pi_v<float>) == 0);
-    CHECK(StandAt(1.5f, 0.0f, 9.8f, -1.5f) == 0 && !Targets.Press()); // too far to the side of the door
+    CHECK(StandAt(1.5f, 0.0f, 9.8f, -1.5f) == 0 && !Targets.Press(nullptr)); // too far to the side of the door
 
-    CHECK(StandAt(0.0f, 0.0f, 8.5f, 0.0f) == 1 && Targets.Press());
+    CHECK(StandAt(0.0f, 0.0f, 8.5f, 0.0f) == 1 && Targets.Press(nullptr));
     Waiting.Update(Frame);
     CHECK(TakeAll(Waiting) == "door " && Targets.GetTargets().size() == 1 && StandAt(0.0f, 0.0f, 8.5f, 0.0f) == 0);
 
@@ -519,6 +522,12 @@ static void TestProgress(void)
     CHECK(Progress.GetData().m_Money == 0);
     Progress.AddMoney(20000000);
     CHECK(Progress.GetData().m_Money == 9999999);
+
+    CHECK(Progress.GetLife() == Progress.GetMaxLife());
+    Progress.SetLife(-5);
+    CHECK(Progress.GetLife() == 0 && Progress.GetData().m_Life[1] != 0);
+    Progress.SetLife(1000000);
+    CHECK(Progress.GetLife() == Progress.GetMaxLife());
 
     // A restart takes back what was found since, but neither the time nor what is in the player's hands.
     Progress.SetItemCount(3, 5);
@@ -581,6 +590,50 @@ static void TestFade(void)
     CHECK(Fade.GetCover() == 0.0f);
 }
 
+/** @brief Somebody with a talk can be used wherever they go, hears of it once, and takes the place along when they are gone. */
+static void TestTalk(void)
+{
+    ActionTargets& Targets = ActionTargets::GetInstance();
+    Targets.Clear();
+    ActorMan& Actors = ActorMan::GetInstance();
+    auto& Person = static_cast<CActorHumanNpc&>(*Actors.Create(ActorMan::ClassNumber::HumanNpc, {}));
+    Person.SetTalkDistance(1.0f);
+
+    Person.SetTalk(1, 500);
+    CHECK(Targets.GetTargets().empty() && Person.GetTalk(0) == CActorHumanNpc::kNoTalk && Person.GetTalk(1) == 500);
+    Person.SetTalk(0, 400);
+    Person.SetTalk(0, 401);
+    CHECK(Targets.GetTargets().size() == 1 && Person.GetTalk(0) == 401 && Person.GetTalk(2) == CActorHumanNpc::kNoTalk);
+
+    tp::K_MATH::CMatrix Place;
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, { 5.0f, 0.0f, 5.0f });
+    Person.SetMatrix(Place);
+    tp::K_MATH::CMatrix Player;
+    Player.SetColumn(tp::K_MATH::kTranslationColumn, { 5.0f, 0.0f, 4.0f });
+    Targets.Update(&Player, 0.5f, false);
+    CHECK(Targets.Press(nullptr) && Person.TakeSpokenTo() && !Person.TakeSpokenTo());
+
+    Person.SetTalk(0, -1);
+    CHECK(Targets.GetTargets().empty() && Person.GetTalk(0) == CActorHumanNpc::kNoTalk && Person.GetTalk(1) == 500);
+    Person.SetTalk(0, 402);
+    Actors.Remove(Person);
+    CHECK(Targets.GetTargets().empty());
+    Actors.DeleteAll();
+}
+
+static void TestSceneNames(void)
+{
+    using Part = ScriptScenes::Kind;
+
+    const auto Door = ScriptScenes::ReadName("Actor_GATE001-HALL-A_601");
+    CHECK(Door.m_What == Part::Actor && Door.m_Text == "GATE001-HALL-A" && Door.m_Number == 601);
+
+    const auto Effect = ScriptScenes::ReadName("effect_12_3");
+    CHECK(Effect.m_What == Part::Effect && Effect.m_Text == "12" && Effect.m_Number == 3);
+    CHECK(ScriptScenes::ReadName("null_1").m_What == Part::None && ScriptScenes::ReadName("actor").m_What == Part::None);
+    CHECK(ScriptScenes::ReadName("light_7").m_Text == "7" && ScriptScenes::ReadName("light_7").m_Number == 7);
+}
+
 int main(void)
 {
     TestValues();
@@ -591,6 +644,8 @@ int main(void)
     TestCallbacks();
     TestPhase();
     TestActionTargets();
+    TestTalk();
+    TestSceneNames();
     TestProgress();
     TestFade();
 

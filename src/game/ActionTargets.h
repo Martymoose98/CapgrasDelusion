@@ -5,12 +5,16 @@
 #include <span>
 #include <vector>
 
+#include "game/CActor.h"
 #include "libtp/math/KMath.h"
 
 /** @brief A place where the player can press the button to do something: a door, a sign, something that glitters. 0xD8 bytes in retail. */
 struct ActionTarget
 {
+    static constexpr int32_t kNoId = -1;
+
     int32_t m_Id = 0;                   // +0x00, that of the callback which it calls
+    CActor::Handle m_Actor;             // +0x0C: somebody whom it goes along with, and who hears of it instead
     tp::K_MATH::CMatrix m_Place;        // +0x60
     float m_ShowDistance = 0.0f;        // +0x18: from there on its marker shows
     float m_Reach = 0.0f;               // +0x1C, without the player's own radius; below 0 any
@@ -26,8 +30,7 @@ struct ActionTarget
 };
 
 /**
- * @brief All such places of a map. The object is at 0x141196090, without type information; the name is ours. Not built: the markers, and
- * the places that belong to somebody or something that moves.
+ * @brief All such places of a map. The object is at 0x141196090, without type information; the name is ours. Not built: the markers.
  */
 class ActionTargets
 {
@@ -41,6 +44,9 @@ public:
 
     /** @brief 0x140360650 (read). */
     void Remove(int32_t Id);
+
+    /** @brief The one of an actor. 0x140360750 (read). */
+    void RemoveOf(const CActor::Handle& Actor);
     void Clear(void) noexcept;
 
     /** @brief Finds the nearest one that the player can use now. A part of 0x14035D740 (read). */
@@ -51,8 +57,11 @@ public:
     /** @brief The one that a press of the button would use, or null. +0xE040. */
     const ActionTarget* GetCurrent(void) const noexcept;
 
-    /** @brief The button was pressed: the script hears of it. A part of 0x14035CA50 (read). @return whether there was anything to use. */
-    bool Press(void);
+    /**
+     * @brief The button was pressed: the script hears of it, or the actor. A part of 0x14035CA50 (read).
+     * @return whether there was anything to use.
+     */
+    bool Press(CActor* pPlayer);
 
 private:
     static constexpr size_t kNone = static_cast<size_t>(-1);

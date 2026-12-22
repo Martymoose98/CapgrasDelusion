@@ -64,6 +64,18 @@ public:
     /** @brief 0x1403BE1A0 (read), without the limit of each kind of item, which is in a table that is not built (0x1403B68C0). */
     void SetItemCount(int32_t Item, int32_t Count) noexcept;
 
+    /** @brief The player's own. 0x1403BBEC0 (read). */
+    int32_t GetLife(void) const noexcept;
+
+    /**
+     * @brief What it can be at the player's level. CPlayerParam's 0x1403F2060 takes it out of a table of the levels that was not found:
+     * here it stays what a new game begins with (inferred that this is all of it).
+     */
+    int32_t GetMaxLife(void) const noexcept;
+
+    /** @brief Between nothing and the most. 0x140408410 (read). */
+    void SetLife(int32_t Value) noexcept;
+
     /** @brief 0x1403BBA80 (read): between nothing and 9,999,999. */
     void AddMoney(int32_t Amount) noexcept;
 

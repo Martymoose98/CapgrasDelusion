@@ -317,10 +317,11 @@ static void SetNextPhaseAndEntrance(ScriptCall& Call)
     CScriptMan::GetInstance().SetNextPhase(Call.GetText(0), Call.GetInt(1));
 }
 
-/** @brief 0x1406F34C0 and 0x1406F34D0 (read): the same map from its beginning. What the quick one leaves out was not read. */
+/** @brief 0x1406F34C0 and 0x1406F34D0 (read): the same map from its beginning. The script of the game treats both alike. */
+template <bool IsQuick>
 static void RestartPhase(ScriptCall&)
 {
-    CScriptMan::GetInstance().RestartPhase();
+    CScriptMan::GetInstance().RestartPhase(IsQuick);
 }
 
 static constexpr ScriptCommand kFlowCommands[] = {
@@ -374,8 +375,8 @@ static constexpr ScriptCommand kFlowCommands[] = {
     { "_GetNextPhase", &GetNextPhase },
     { "_GetSavePointUniqId", &GetEntrance },
     { "_LoadMap", &LoadMap },
-    { "_RestartPhase", &RestartPhase },
-    { "_RestartPhaseQuick", &RestartPhase },
+    { "_RestartPhase", &RestartPhase<false> },
+    { "_RestartPhaseQuick", &RestartPhase<true> },
     { "_SetNextPhase", &SetNextPhase },
     { "_SetNextPhaseScript", &SetNextPhaseAndEntrance },
 };

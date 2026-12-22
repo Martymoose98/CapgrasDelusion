@@ -29,6 +29,15 @@ public:
         MapReleased = 1444,  // the PACKs that belong to it
     };
 
+    /** @brief Why a map ends, for the script of the game. 0x140710940, 0x140710950 and 0x140710960 (read). */
+    enum class MapEnd : int32_t
+    {
+        None = 0,
+        NextMap = 2,
+        Restart = 3,
+        QuickRestart = 4,
+    };
+
     static constexpr size_t kMaxNameLength = 35; // 0x1406EDF30
 
     /** @brief 0x14130B720. */
@@ -41,8 +50,16 @@ public:
      */
     void LoadMap(const char* Name, std::optional<int32_t> Entrance = {});
 
-    /** @brief The end of the map that is there: what is left of the scripts' _ChangeMap here. 0x140710940 (read). */
-    void RequestMapEnd(void) noexcept { m_bIsEndRequested = true; }
+    /** @brief The end of the map that is there, or on its way. */
+    void RequestMapEnd(MapEnd Why = MapEnd::NextMap) noexcept
+    {
+        m_MapEnd = Why;
+        m_bIsEndRequested = true;
+    }
+
+    /** @brief Why the last map has ended; stays until the next one is asked for. 0x1407118F0 and 0x140710970 (read). */
+    MapEnd GetMapEnd(void) const noexcept { return m_MapEnd; }
+    void ForgetMapEnd(void) noexcept { m_MapEnd = MapEnd::None; }
 
     /** @brief 0x140710980 (read). Retail does each step on a thread of its own (0x1403F2CD0) and looks here whether it is done. */
     void Update(float DeltaSeconds) override;
@@ -56,11 +73,20 @@ public:
     /** @brief The map that is there or on its way; empty for none. 0x14435AE60. */
     const char* GetMapName(void) const noexcept { return m_MapName.c_str(); }
 
+    /** @brief The map that a script has just named, before the next frame takes it, or else the one that is there. Retail has one name. */
+    const char* GetNamedMap(void) const noexcept { return m_NextMapName.empty() ? m_MapName.c_str() : m_NextMapName.c_str(); }
+
     /** @brief What the player's hands ask for in the next frame. Retail asks the devices itself (0x14443E400). */
     void SetPlayerInput(const PlayerInput& Input) noexcept { m_PlayerInput = Input; }
 
     Step GetStep(void) const noexcept { return m_Step; }
     bool IsMapRunning(void) const noexcept { return m_Step == Step::MapLeft; }
+
+    /** @brief No map is there, on its way or being let go. What retail's flags at +0x68 and +0x6B say. */
+    bool IsWithoutMap(void) const noexcept
+    {
+        return (m_Step == Step::Start || m_Step == Step::MapNamed) && m_NextMapName.empty();
+    }
 
     /** @brief Whether the level could not be loaded. Ours: retail would wait for ever. */
     bool HasFailed(void) const noexcept { return m_bHasFailed; }
@@ -76,6 +102,7 @@ private:
     std::string m_NextMapName;
     std::optional<int32_t> m_Entrance; // 0x144374A44
     PlayerInput m_PlayerInput;
-    bool m_bIsEndRequested = false; // +0x6C
+    MapEnd m_MapEnd = MapEnd::None; // +0x6C
+    bool m_bIsEndRequested = false; // as long as it is not done
     bool m_bHasFailed = false;
 };
