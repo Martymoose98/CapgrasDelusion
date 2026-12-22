@@ -59,7 +59,7 @@ public:
 
     /** @brief 0x1408C70B0 (read). LightView is what the target of CreateTargets looks like to a shader. */
     void Record(rhi::CommandList& Commands, const SceneSkySphere& Sky, const rhi::RefPtr<rhi::ConstantBufferView>& Scene,
-                const rhi::RefPtr<rhi::TextureView>& LightView, float Ev, uint32_t FrameSlot);
+                const rhi::RefPtr<rhi::TextureView>& LightView, float Ev, const D3D11_VIEWPORT& Viewport, uint32_t FrameSlot);
 
     /**
      * @brief The sky alone, a quarter of the picture's width and height: target 17. Retail makes it only for a fog that takes its colour
@@ -73,7 +73,6 @@ private:
     gx::PassConstants<CbSky> m_Constants;
     rhi::RefPtr<rhi::TextureView> m_DefaultTexture;
     rhi::RefPtr<rhi::DrawLump> m_Target; // "texture_sky_lump"
-    D3D11_VIEWPORT m_Viewport = {};
     ScreenTriangle m_Triangle;
     ScreenProgram m_CopyProgram;
     gx::PictureTarget m_Copy; // "texture_sky_fog_copy_lump"

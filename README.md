@@ -17,7 +17,8 @@ your copy of the game, through the rebuilt engine.
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings | voices, 3D sound |
 | the menu's 3D scene, with the same renderer as the maps | the petals that fly round the weapons |
-| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, dark corners, mirrored light, bloom, an exposure that follows the picture, the light that surfaces pass on, the sky | the light round characters, light in the air; people, enemies, effects and sounds in it |
+| every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, an exposure that follows the picture, the light that surfaces pass on, the sky | the light round characters; people, enemies, effects and sounds in it |
+| the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua | most of what they call: people, doors, talks, cameras |
 | characters and their motions, compared with the game bone by bone; the player walks, runs, jumps and falls through a map by the game's own numbers, with the game's camera behind | fighting, dodging, doors; the finer movements of the camera; hair and cloth that swing |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
@@ -50,7 +51,8 @@ your copy of the game, through the rebuilt engine.
 | [docs/formats/kpk.md](docs/formats/kpk.md) | the packages of the older engine: models, motions, collision, scripts |
 | [docs/formats/collision.md](docs/formats/collision.md) | collision, the older engine's: the files and how the game asks what is in the way |
 | [docs/formats/actions.md](docs/formats/actions.md) | what characters do: lists of commands that play motions and wait for them |
-| [docs/formats/script_tables.md](docs/formats/script_tables.md) | the tables that come with the scripts: points, entrances, people, enemies |
+| [docs/formats/scripts.md](docs/formats/scripts.md) | the scripts: which Lua, how a map's script runs, what it waits for, how much there is |
+| [docs/formats/script_tables.md](docs/formats/script_tables.md) | the tables that come with the scripts: points, entrances, places, people, enemies |
 | [docs/formats/motion.md](docs/formats/motion.md) | skeletons and motions, and how they are played |
 | [docs/formats/textures.md](docs/formats/textures.md) | `.rtex` textures and their DDS conversion |
 | [docs/formats/tanda.md](docs/formats/tanda.md) | `.tanda` compositions, the user interface |
@@ -63,8 +65,10 @@ your copy of the game, through the rebuilt engine.
 
 ## Building
 
-Windows, Visual Studio 2026 with the C++ workload, and CMake 4.2 or newer. The first configure downloads zstd 1.3.8 from its own
-repository.
+Windows, Visual Studio 2026 with the C++ workload, and CMake 4.2 or newer. The first configure downloads two libraries that the game uses
+as well, from their makers: zstd 1.3.8, by Yann Collet and Facebook, and Lua 5.0.2, by Tecgraf, PUC-Rio. Each has its own licence; the
+texts come with the downloads. One file of Lua is changed in the build folder, the way the game has it changed: the loader of compiled
+scripts reads the sizes in them from 4 bytes, not 8.
 
 ```
 cmake --preset vs2026
@@ -128,6 +132,8 @@ walk, Alt slowly, the space bar or A jumps, once more in the air, and the mouse,
 capgras --game "<game folder>" --view a_center_village_01 --entrance 1
 ```
 
+With `--scripts` as well the map is brought by its own script, which then runs in it.
+
 Or a character with its motions; the space bar goes on to the next one. With `--view` it stands in the map, at `--place`:
 
 ```
@@ -150,10 +156,13 @@ capgras_files list    "<game folder>" "chara/boss/*"
 capgras_files info    "<game folder>" chara/boss/tkh/tkh020/tex_tkh020
 capgras_files extract "<game folder>" chara/boss/tkh/tkh020/tex_tkh020 tex_tkh020.pack
 capgras_files levels  "<game folder>"
+capgras_files scripts "<game folder>"
 capgras_files verify  "<game folder>"
 ```
 
 `levels` reads the 69 levels, counts what stands in them and looks for everything they name.
+
+`scripts` runs the scripts of all 94 maps until their map would be set up, and says which of their commands are not built yet.
 
 `verify` opens every file and counts what is in them: 19,162 files and 107,735 entries in the base game, 473 files in the DLC. It
 unpacks only the part that holds the tables and documents. With `--full` it unpacks every byte, which takes as long as reading the

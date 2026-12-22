@@ -11,6 +11,9 @@
 namespace tp::rs
 {
 
+DynamicResolutionSettings System::s_DynamicResolution;
+std::optional<float> System::s_ForcedScale;
+
 bool System::Initialize(rhi::Device& Device)
 {
     static constexpr SystemCbLightProbe kNoProbes;
@@ -61,10 +64,13 @@ bool System::CreatePasses(void)
                        m_Shadow.Initialize(*m_pDevice) && m_ShadowBlur.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
                        m_Effects.Initialize(*m_pDevice, *m_EffectShaders, *m_ResidentShaders) && m_Oetf.Initialize(*m_pDevice, m_Effects) &&
                        m_Distortion.Initialize(m_Effects) && m_Ssao.Initialize(*m_pDevice, *m_ResidentShaders) &&
-                       m_SsaoComposite.Initialize(*m_pDevice, m_Effects) &&
-                       m_Ssr.Initialize(*m_pDevice, *m_ResidentShaders) &&
+                       m_SsaoComposite.Initialize(*m_pDevice, m_Effects) && m_Ssr.Initialize(*m_pDevice, *m_ResidentShaders) &&
                        m_SsrComposite.Initialize(*m_pDevice, *m_Shaders, *m_ResidentShaders) &&
-                       m_Fog.Initialize(*m_pDevice, *m_ResidentShaders) &&
+                       m_FurBlur.Initialize(*m_pDevice, *m_Shaders, *m_EffectShaders, *m_ResidentShaders) &&
+                       m_GlitchNoise.Initialize(m_Effects) && m_BombCylinder.Initialize(*m_pDevice, *m_Shaders) &&
+                       m_Fog.Initialize(*m_pDevice, *m_ResidentShaders, *m_EffectShaders) &&
+                       m_VolumeFog.Initialize(*m_pDevice, *m_Shaders, *m_EffectShaders) &&
+                       m_ShadowVolume.Initialize(*m_pDevice, *m_ResidentShaders) &&
                        m_TextureSky.Initialize(*m_pDevice, *m_Shaders, m_Effects, FindResidentTexture("default_sky_sphere.bc.rtex"));
     }
 
@@ -119,7 +125,10 @@ bool System::CreateTargets(uint32_t Width, uint32_t Height)
         !m_LinearDepthAndHalf.CreateTargets(*m_pDevice, Width, Height) || !m_PseudoLight.CreateTargets(*m_pDevice, Width, Height) ||
         !m_Ssao.CreateTargets(*m_pDevice, Width, Height) || !m_Ssr.CreateTargets(*m_pDevice, Width, Height) ||
         !m_SsrComposite.CreateTargets(*m_pDevice, Width, Height) || !m_ShadowBlur.CreateTargets(*m_pDevice, Width, Height) ||
-        !m_Distortion.CreateTargets(*m_pDevice, Width, Height) || !m_PostProcess.CreateTargets(*m_pDevice, Width, Height))
+        !m_Distortion.CreateTargets(*m_pDevice, Width, Height) || !m_VolumeFog.CreateTargets(*m_pDevice, Width, Height) ||
+        !m_FurBlur.CreateTargets(*m_pDevice, Width, Height) || !m_GlitchNoise.CreateTargets(*m_pDevice, Width, Height) ||
+        !m_Fog.CreateTargets(*m_pDevice, Width, Height) ||
+        !m_PostProcess.CreateTargets(*m_pDevice, Width, Height))
     {
         return false;
     }
@@ -142,8 +151,32 @@ rhi::RefPtr<rhi::TextureView> System::FindResidentTexture(const char* FileName) 
     return File != nullptr ? File->GetTextureView() : rhi::RefPtr<rhi::TextureView>();
 }
 
-void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Lights, float Seconds, float DeltaSeconds,
-                                uint32_t FrameSlot)
+float System::UpdateResolutionScale(float DeltaSeconds) noexcept
+{
+    static constexpr float kSpareFps = 0.5f;
+
+    DynamicResolutionSample Sample;
+    Sample.m_GpuTimeUs = m_pDevice->GetGpuTimeUs();
+    Sample.m_CpuSeconds = DeltaSeconds;
+    Sample.m_TargetFps = s_DynamicResolution.m_TargetFps + kSpareFps;
+    m_ResolutionController.PushSample(Sample);
+
+    return s_ForcedScale.value_or(s_DynamicResolution.GetScale(m_ResolutionController.Update()));
+}
+
+D3D11_VIEWPORT System::GetViewport(void) const noexcept
+{
+    return { 0.0f, 0.0f, m_Resolution.m_DynamicSize[0], m_Resolution.m_DynamicSize[1], 0.0f, 1.0f };
+}
+
+D3D11_RECT System::GetScissor(void) const noexcept
+{
+    const RenderSize Size = m_Resolution.GetSize();
+
+    return { 0, 0, static_cast<LONG>(Size.m_Width), static_cast<LONG>(Size.m_Height) };
+}
+
+void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Lights, float Seconds, float DeltaSeconds, uint32_t FrameSlot)
 {
     const float Aspect = static_cast<float>(m_Width) / static_cast<float>(m_Height);
     const K_MATH::CMatrix Projection = K_MATH::MakeProjection(Camera.m_VerticalFieldOfView, Aspect, Camera.m_Near, Camera.m_Far);
@@ -154,6 +187,8 @@ void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Li
     m_Scene.m_GiLightEvaluateScale = Lights.m_GiLightEvaluateScale;
     m_Scene.m_Time = Seconds;
     m_Scene.m_DeltaTime = DeltaSeconds;
+
+    // The whole size even when less is drawn, as in retail (0x1407EE51B), although the water's shaders would need the other one.
     m_Scene.m_ScreenSize[0] = static_cast<float>(m_Width);
     m_Scene.m_ScreenSize[1] = static_cast<float>(m_Height);
 
@@ -162,11 +197,11 @@ void System::UpdateSystemBuffer(const SceneCamera& Camera, const SceneLights& Li
     EffectCamera.m_PreviousViewProjection = m_Scene.m_PreviousViewProjection;
 
     memcpy(m_SceneConstants->GetMemory(FrameSlot), &m_Scene, sizeof(m_Scene));
-    m_Constants.Update(Lights, DeltaSeconds, m_Width, m_Height, FrameSlot);
+    m_Constants.Update(Lights, DeltaSeconds, m_Resolution, FrameSlot);
 
-    // A fog whose picture is not built has to be off for the materials, too: they would fade into black.
+    // A fog whose picture is missing has to be off for the materials, too: they would fade into black.
     gx::SceneFogs Fogs = Lights.m_Fogs;
-    Fogs.m_SkyTextureFog.m_bIsVisible = false;
+    Fogs.m_SkyTextureFog.m_bIsVisible = Fogs.m_SkyTextureFog.m_bIsVisible && Lights.m_pSkySphere != nullptr;
     Fogs.m_CubemapFog.m_bIsVisible = Fogs.m_CubemapFog.m_bIsVisible && Fogs.m_CubemapFog.m_Texture;
     m_Fogs.Update(Fogs, Camera.m_Far, FrameSlot);
 }
@@ -212,15 +247,16 @@ void System::DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMes
     }
 }
 
-void System::RecordOverLight(rhi::CommandList& Commands, const gx::SceneFogs& Fogs, uint32_t FrameSlot)
+void System::RecordOverLight(rhi::CommandList& Commands, const SceneLights& Lights, uint32_t FrameSlot)
 {
     const gx::PfxSettings& Effects = m_Effects.GetSettings();
     const rhi::RefPtr<rhi::ConstantBufferView> Resolution = m_Constants.GetResolution(FrameSlot);
+    const RenderSize Size = m_Resolution.GetSize();
 
     if (Effects.m_Ssr.m_bEnabled != 0)
     {
-        const PassSsrComposite::Inputs Sources = { &m_Scene,          Resolution,        GetLight(),       m_Ssr.GetResult(),
-                                                   m_GBufferViews[0], m_GBufferViews[1], m_GBufferViews[3] };
+        const PassSsrComposite::Inputs Sources = { &m_Scene,          Resolution,        GetLight(),        m_Ssr.GetResult(),
+                                                   m_GBufferViews[0], m_GBufferViews[1], m_GBufferViews[3], Size };
         m_SsrComposite.Record(Commands, Sources, *m_LightLump, Effects.m_Ssr, FrameSlot);
     }
     else
@@ -230,18 +266,24 @@ void System::RecordOverLight(rhi::CommandList& Commands, const gx::SceneFogs& Fo
 
     if (Effects.m_Ssao.m_bEnabled != 0)
     {
-        m_SsaoComposite.Record(Commands, m_Ssao.GetResult(), Resolution, *m_LightLump, m_Width, m_Height);
+        m_SsaoComposite.Record(Commands, m_Ssao.GetResult(), Resolution, *m_LightLump, Size.m_Width, Size.m_Height);
     }
 
-    const PassFog::Inputs Sources = { &m_Scene, &Fogs, &m_Fogs.GetConstants(), Resolution, m_LinearDepth.GetResult() };
-    m_Fog.Record(Commands, Sources, *m_LightingLump, m_Width, m_Height, FrameSlot);
+    const PassFog::Inputs Sources = { &m_Scene, &Lights.m_Fogs, &m_Fogs.GetConstants(), Resolution, m_LinearDepth.GetResult(),
+                                      Lights.m_pSkySphere != nullptr ? GetSky() : rhi::RefPtr<rhi::TextureView>() };
+    m_Fog.Record(Commands, Sources, *m_LightingLump, Size.m_Width, Size.m_Height, FrameSlot);
+
+    const PassBombCylinder::Inputs Bombs = {
+        m_SceneViews[FrameSlot], Resolution, m_LinearDepth.GetResult(), Lights.m_BombCylinders, Lights.m_BombSpheres, Size
+    };
+    m_BombCylinder.Record(Commands, *m_pDevice, Bombs, *m_LightingLump, FrameSlot);
 }
 
 gx::PassBindings System::MakeEffectBindings(const PassLighting::Inputs& Light, uint32_t FrameSlot) const
 {
     using PassSampler = gx::PassBindings::PassSampler;
     static constexpr const char* kShadowNames[] = { "texShadow0", "texShadow1", "texShadow2", "texShadow3" };
-    static constexpr const char* kWater = "rs_xlu_water"; // it has the light of the second sky
+    static constexpr const char* kWater = "rs_xlu_water";                      // it has the light of the second sky
     static constexpr const char* kFresnelDistortion = "rs_fresnel_distortion"; // it shows a picture that has its fog already
 
     gx::PassBindings Bindings;
@@ -277,8 +319,26 @@ gx::PassBindings System::MakeEffectBindings(const PassLighting::Inputs& Light, u
     return Bindings;
 }
 
-void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneCamera& Camera,
-                                   const PassLighting::Inputs& Light, uint32_t FrameSlot)
+SunShadowViews System::GetSunShadows(const SunLight& Sun) const
+{
+    SunShadowViews Result;
+
+    if (Sun.m_Intensity > 0.0f && m_Shadow.GetConstants())
+    {
+        Result.m_Constants = m_Shadow.GetConstants();
+        Result.m_CascadeCount = m_Shadow.GetCascadeCount();
+
+        for (uint32_t Index = 0; Index < kMaxCascades; ++Index)
+        {
+            Result.m_Maps[Index] = m_Shadow.GetMap(Index);
+        }
+    }
+
+    return Result;
+}
+
+void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneLights& Lights,
+                                   const SceneCamera& Camera, const PassLighting::Inputs& Light, uint32_t FrameSlot)
 {
     const MaterialEffectMeshes Lists = MaterialEffectMeshes::Make(Meshes, Camera.m_View);
     const gx::PassBindings Bindings = MakeEffectBindings(Light, FrameSlot);
@@ -286,12 +346,21 @@ void System::RecordMaterialEffects(rhi::CommandList& Commands, std::span<const g
     Sources.m_Context = MakeMeshContext(MaterialPass::Transparent, FrameSlot);
     Sources.m_pBindings = &Bindings;
     Sources.m_pTarget = m_LightingLump.Get();
-    Sources.m_Viewport = { 0.0f, 0.0f, static_cast<float>(m_Width), static_cast<float>(m_Height), 0.0f, 1.0f };
-    Sources.m_Scissor = { 0, 0, static_cast<LONG>(m_Width), static_cast<LONG>(m_Height) };
+    Sources.m_Viewport = GetViewport();
+    Sources.m_Scissor = GetScissor();
 
-    // The order in which retail hands the lists over: docs/renderer.md, section 3. The fog and the depth of field will come between.
+    // The order in which retail hands the lists over: docs/renderer.md, section 3. The depth of field will come behind the volume fog.
     m_Distortion.Record(Commands, m_Effects, Sources, Lists.m_DistortingDepthOut, GetLight());
     PassTransparent::Record(Commands, Sources, Lists.m_TransparentDepthOut);
+
+    const PassVolumeFog::Inputs Air = { &m_Scene,
+                                        Light.m_Scene,
+                                        Light.m_Resolution,
+                                        Light.m_LinearDepth,
+                                        GetSunShadows(Lights.m_Sun),
+                                        Lights.m_Sun.m_Direction,
+                                        m_Resolution.GetSize() };
+    m_VolumeFog.Record(Commands, Air, Lights.m_Fogs.m_VolumeFog, *m_LightLump, FrameSlot);
 
     m_Distortion.Record(Commands, m_Effects, Sources, Lists.m_Distorting, GetLight());
 
@@ -341,8 +410,10 @@ bool System::Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> 
     }
 
     const uint32_t FrameSlot = static_cast<uint32_t>(m_Frame % kFramesInFlight);
-    const D3D11_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float>(Width), static_cast<float>(Height), 0.0f, 1.0f };
-    const D3D11_RECT Scissor = { 0, 0, static_cast<LONG>(Width), static_cast<LONG>(Height) };
+    m_Resolution = CbDynamicResolution::Make(Width, Height, UpdateResolutionScale(DeltaSeconds));
+    const RenderSize Size = m_Resolution.GetSize();
+    const D3D11_VIEWPORT Viewport = GetViewport();
+    const D3D11_RECT Scissor = GetScissor();
 
     UpdateSystemBuffer(Camera, Lights, Seconds, DeltaSeconds, FrameSlot);
     UpdateIndirectLight(Lights);
@@ -383,6 +454,8 @@ bool System::Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> 
     Commands.ClearDepth(*m_GBufferLump, kFarDepth);
     Commands.EndEvent();
 
+    m_ShadowVolume.Record(Commands, m_SceneViews[FrameSlot], m_Scene, GetSunShadows(Lights.m_Sun), FrameSlot);
+
     // Retail draws the parts sorted from near to far here (0x1408A3490, read), which changes the speed and not the picture.
     Commands.BeginEvent(L"Pre-Z");
     Commands.BeginRenderPass(*m_PreZLump);
@@ -394,7 +467,8 @@ bool System::Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> 
 
     if (Lights.m_pSkySphere != nullptr)
     {
-        m_TextureSky.Record(Commands, *Lights.m_pSkySphere, m_SceneViews[FrameSlot], m_GBufferViews[kGBufferLight], Lights.m_Ev, FrameSlot);
+        m_TextureSky.Record(Commands, *Lights.m_pSkySphere, m_SceneViews[FrameSlot], m_GBufferViews[kGBufferLight], Lights.m_Ev, Viewport,
+                            FrameSlot);
         Commands.SetViewports({ &Viewport, 1 });
         Commands.SetScissorRects({ &Scissor, 1 });
     }
@@ -408,18 +482,21 @@ bool System::Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> 
     // The targets have to be free before a shader reads them.
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();
-    m_LinearDepth.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, FrameSlot);
+    m_LinearDepth.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, Size, FrameSlot);
 
     // Retail's second one stands behind the decals, which are not built.
-    m_LinearDepthAndHalf.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, FrameSlot);
+    m_LinearDepthAndHalf.Record(Commands, *m_pDevice, m_DepthView, Camera.m_Near, Camera.m_Far, Size, FrameSlot);
 
     const rhi::RefPtr<rhi::ConstantBufferView> Resolution = m_Constants.GetResolution(FrameSlot);
     const gx::PfxSettings& Effects = m_Effects.GetSettings();
 
     if (Effects.m_Ssao.m_bEnabled != 0)
     {
-        const PassSsaoCompute::Inputs Sources = { m_LinearDepthAndHalf.GetHalf(), { m_Scene.m_UvToView[0], m_Scene.m_UvToView[1] },
-                                                  m_Scene.m_Projection.m_Rows[1][1], Camera.m_Near, Camera.m_Far };
+        const PassSsaoCompute::Inputs Sources = { m_LinearDepthAndHalf.GetHalf(),
+                                                  { m_Scene.m_UvToView[0], m_Scene.m_UvToView[1] },
+                                                  m_Scene.m_Projection.m_Rows[1][1],
+                                                  Camera.m_Near,
+                                                  Camera.m_Far };
         m_Ssao.Record(Commands, Sources, Effects.m_Ssao, FrameSlot);
     }
 
@@ -438,7 +515,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> 
         m_Shadow.Record(Commands, *m_pDevice, Casters, *m_SceneViews[FrameSlot], Lights.m_Sun.m_Shadows, Eye, View,
                         Lights.m_Sun.m_Direction, FrameSlot);
 
-        const PassShadowBlur::Inputs Sources = { m_SceneViews[FrameSlot], Resolution, m_LinearDepth.GetResult() };
+        const PassShadowBlur::Inputs Sources = { m_SceneViews[FrameSlot], Resolution, m_LinearDepth.GetResult(), Size };
         m_ShadowBlur.Record(Commands, *m_pDevice, m_Shadow, Sources, Lights.m_Sun.m_ShadowBlur, FrameSlot);
         Commands.BeginRenderPass(*m_NoTargets);
         Commands.EndRenderPass();
@@ -452,7 +529,9 @@ bool System::Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> 
     }
 
     const rhi::RefPtr<rhi::TextureView> SkinTable = FindResidentTexture("preintegrated_skin_lut.rtex");
-    const PassGroupLighting::Inputs Sources = { m_SceneViews[FrameSlot], m_GBufferViews, m_LinearDepth.GetResult(), SkinTable };
+    const PassGroupLighting::Inputs Sources = {
+        m_SceneViews[FrameSlot], m_GBufferViews, m_LinearDepth.GetResult(), SkinTable, Resolution, Size
+    };
     m_GroupLighting.Record(Commands, *m_pDevice, Sources, Lights.m_Lamps, Lights.m_Ev, FrameSlot);
 
     PassLighting::Inputs Light;
@@ -488,20 +567,29 @@ bool System::Record(rhi::CommandList& Commands, std::span<gx::SceneMesh* const> 
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();
 
-    RecordOverLight(Commands, Lights.m_Fogs, FrameSlot);
-    RecordMaterialEffects(Commands, Seen, Camera, Light, FrameSlot);
+    if (std::any_of(Seen.begin(), Seen.end(), [](const gx::SceneMesh* Mesh) { return Mesh->GetTraits().m_bHasFur; }))
+    {
+        const PassFurBlur::Inputs FurSources = { &m_Scene, Resolution, GetLight(), m_GBufferViews[0], m_GBufferViews[3], Size };
+        m_FurBlur.Record(Commands, FurSources, *m_LightLump, FrameSlot);
+    }
+
+    RecordOverLight(Commands, Lights, FrameSlot);
+    RecordMaterialEffects(Commands, Seen, Lights, Camera, Light, FrameSlot);
 
     Commands.BeginRenderPass(*m_NoTargets);
     Commands.EndRenderPass();
 
-    m_PostProcess.Record(Commands, m_Effects, { GetLight(), m_DepthView, m_LinearDepth.GetResult(), m_PseudoLight.GetResult(), Resolution },
-                         FrameSlot);
+    m_PostProcess.Record(
+        Commands, m_Effects,
+        { GetLight(), m_DepthView, m_LinearDepth.GetResult(), m_PseudoLight.GetResult(), Resolution, m_Resolution.m_Downscale[0] },
+        FrameSlot);
 
     return true;
 }
 
 void System::RecordOutput(rhi::CommandList& Commands, const rhi::DrawLump& Window, uint32_t WindowWidth, uint32_t WindowHeight)
 {
+    m_GlitchNoise.Record(Commands, m_Effects, m_PostProcess.GetResult(), m_Scene.m_Time, m_Scene.m_DeltaTime, m_FrameSlot);
     m_Oetf.Record(Commands, m_Effects, m_PostProcess.GetResult(), Window, WindowWidth, WindowHeight, m_FrameSlot);
 }
 

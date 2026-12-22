@@ -14,8 +14,8 @@ struct ScriptTableHeader
     char m_Magic[4];
     uint32_t m_Version_maybe; // 1
     uint32_t m_Unknown08;     // 0
-    uint32_t m_UnknownCount;  // of records of 96 bytes behind this header; nothing that was read uses them
-    uint32_t m_UnknownOffset;
+    uint32_t m_AreaCount;
+    uint32_t m_AreasOffset; // behind this header
     uint32_t m_Unknown14; // 0
     uint32_t m_Unknown18; // the same as m_SheetsOffset
     uint32_t m_SheetCount;
@@ -24,6 +24,45 @@ struct ScriptTableHeader
 };
 
 static_assert(sizeof(ScriptTableHeader) == 0x50);
+
+/**
+ * @brief A place that the scripts watch. Read in 0x140412300: the scripts know it by its number, and several with the same number are one
+ * place.
+ */
+struct ScriptArea
+{
+    enum class Shape : uint32_t
+    {
+        Box = 0,
+        Ball = 1,
+        Cylinder = 2,
+        Line = 4, // a gate between two points: what counts is to go through it
+    };
+
+    static constexpr uint32_t kShapeMask = 0xF;
+    static constexpr uint32_t kHeightCounts = 0x10; // without it the place reaches up and down for ever
+
+    tp::K_MATH::CVector m_Center; // of a line one end of it, and the first three floats behind it are the other end
+    float m_Unknown0C;            // 1
+    float m_HalfWidth;            // or the radius
+    float m_HalfHeight;
+    float m_HalfDepth; // of a line how far it reaches up and down
+    float m_Angle;     // radians, to the left; of a line not 0 if the gate is in the floor
+    char m_Name[32]; // not used
+    int32_t m_Number;
+    uint32_t m_Flags;
+    uint32_t m_Filler[6];
+
+    Shape GetShape(void) const noexcept { return static_cast<Shape>(m_Flags & kShapeMask); }
+
+    /**
+     * @brief Whether somebody is in it, or goes through it. 0x140412300, 0x140410E60 and 0x140410510 (read).
+     * @param Before where they were a frame ago; only a line asks for it.
+     */
+    bool IsReached(const tp::K_MATH::CVector& Now, const tp::K_MATH::CVector& Before) const noexcept;
+};
+
+static_assert(sizeof(ScriptArea) == 96);
 
 /** @brief One sheet of the table. */
 struct ScriptSheet
@@ -68,8 +107,9 @@ public:
     /** @brief The four letters at the start. */
     static bool IsTable(std::span<const uint8_t> File) noexcept;
 
-    bool IsValid(void) const noexcept { return !m_Sheets.empty(); }
+    bool IsValid(void) const noexcept { return !m_File.empty(); }
     std::span<const ScriptSheet> GetSheets(void) const noexcept { return m_Sheets; }
+    std::span<const ScriptArea> GetAreas(void) const noexcept { return m_Areas; }
 
     /** @brief A sheet's number, or kNotFound. 0x14042A9C0 (read). */
     int32_t FindSheet(std::string_view Name) const noexcept;
@@ -96,5 +136,6 @@ private:
     const ScriptCell* FindCell(int32_t Sheet, int32_t Row, int32_t Column) const noexcept;
 
     std::span<const uint8_t> m_File;
+    std::span<const ScriptArea> m_Areas;
     std::span<const ScriptSheet> m_Sheets;
 };

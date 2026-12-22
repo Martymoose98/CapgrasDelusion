@@ -1,8 +1,8 @@
 # Tables of the scripts (.settbll, .settbl, STBL)
 
 In C++: `src/game/ScriptTable.h` (the file), `src/game/CScriptMan.h` (the tables of a map).
-Status: **every one of the 531 sheets and 319,842 cells is read** (measured; 267 tables, of which 106 have no sheet); one array behind
-the header is not understood. What the columns mean is known for the sheet `point` only. How sure each claim is:
+Status: **every one of the 531 sheets and 319,842 cells is read** (measured; 267 tables, of which 106 have no sheet), and so are the places
+in front of them. What the columns mean is known for the sheet `point` only. How sure each claim is:
 [README](../../README.md#how-to-read-the-notes).
 
 A script comes as `snow/script/<NAME>`, a `.pak` ([kpk.md](kpk.md)) with the Lua program, `<NAME>.settbll` and `<NAME>_CAMERA.settbll`;
@@ -17,9 +17,24 @@ All numbers are 32 bits, little endian, and offsets count from the start of the 
 |---|---|
 | +00 | `STBL` |
 | +04 | 1 |
-| +0C, +10 | how many records of 96 bytes, and where: behind this header. Not every table has any, and nothing that was read uses them |
+| +0C, +10 | how many places, and where: behind this header |
 | +1C, +20 | how many sheets, and where; +18 has the same offset once more |
 | +24 | zeros up to +50 |
+
+**The places** are what the scripts watch: "when the player comes to number 6010". 4,719 of them are in 133 tables (measured), 96 bytes each
+(0x140412300, read). Several with the same number are one place.
+
+| Offset | What |
+|---|---|
+| +00 | the middle, in metres |
+| +10, +14, +18 | half the width, the height and the depth; of a round place the first is the radius |
+| +1C | how far it is turned to the left, in radians |
+| +20 | a name, not used |
+| +40 | the number |
+| +44 | the shape in the low 4 bits: 0 a box, 1 a ball, 2 a cylinder, 4 a gate. Bit 0x10: the height counts, else it has no end |
+
+Three quarters are boxes. A gate is a line from the three floats at +00 to those at +0C; it is reached by whoever goes through it. +18 is
+how far it reaches up and down, and if +1C is not 0 the gate lies in the floor, with that as its width to both sides.
 
 A sheet is 64 bytes: its name in 32, then its rows, its columns, the offset of its cells and zeros. The cells of a row stand side by side,
 eight bytes each: what the cell is, and its value.

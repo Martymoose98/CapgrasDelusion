@@ -17,6 +17,8 @@
 namespace tp::gx
 {
 
+static constexpr const char* kFurMaster = "rs_fur"; // in 0x1407D76D0 (read)
+
 /** @brief Where a mesh is, now and in the last frame, and its place in the lightmap. The names are the shaders'. */
 struct SystemCbMesh
 {
@@ -554,6 +556,7 @@ void SceneMesh::CreateLevel(rhi::Device& Device, const AssetMeshV2& Asset, uint3
         m_Traits.m_bIsTransparent |= IsTransparent;
         m_Traits.m_bDistorts |= Flags.m_bDistortion != 0;
         m_Traits.m_bWritesDepth |= Flags.m_bWritesDepth != 0;
+        m_Traits.m_bHasFur |= strcmp(Material.m_pMaterial->GetMasterName(), kFurMaster) == 0;
         m_Traits.m_bCastsShadow |= Flags.m_bCastsShadow != 0;
 
         MeshVariation Variation;

@@ -62,7 +62,11 @@ void CGameTask::Update(float DeltaSeconds)
         {
             snow::PlayableManager::GetInstance().LoadFiles();
             CSnowCamera::GetInstance().LoadFiles();
-            CScriptMan::GetInstance().Load(m_MapName.c_str());
+
+            if (!CScriptMan::GetInstance().IsRunningPhases())
+            {
+                CScriptMan::GetInstance().Load(m_MapName.c_str());
+            }
         }
 
         capgras::NotBuilt(0x1400720C0, "AppSceneEnvironmentManager's part of loading a map: sky and clouds");
@@ -153,7 +157,11 @@ void CGameTask::PlacePlayer(void)
 {
     snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
     CScriptMan& Scripts = CScriptMan::GetInstance();
-    Scripts.OpenTables();
+
+    if (!Scripts.IsRunningPhases())
+    {
+        Scripts.OpenTables();
+    }
 
     if (!Players.CreatePlayer())
     {

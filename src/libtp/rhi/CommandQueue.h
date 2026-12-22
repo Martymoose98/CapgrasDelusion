@@ -42,13 +42,24 @@ public:
     /** @brief Waits until the batch is replayed and the GPU has finished it. 0x1407A0650 (read). */
     void WaitIdle(void);
 
+    /**
+     * @brief How long the GPU has worked on the last batch that was waited for, in microseconds; 0 before the first, and when its clock was
+     * not steady. Retail has the two times apart, slots 29 and 30 of the device (+0x768 and +0x770, read), and works it out where it is
+     * needed.
+     */
+    int64_t GetGpuTimeUs(void) const noexcept { return m_GpuTimeUs; }
+
 private:
     static void ExecuteThreadEntry(void* Argument);
     void ExecuteThreadMain(void);
     void ReplayBatch(void);
+    bool ReadTime(ID3D11Query& Query, uint64_t& Time) const;
 
     ID3D11DeviceContext* m_pContext = nullptr;
     Microsoft::WRL::ComPtr<ID3D11Query> m_FrameQuery;
+    Microsoft::WRL::ComPtr<ID3D11Query> m_BeginQuery; // +0x80
+    Microsoft::WRL::ComPtr<ID3D11Query> m_EndQuery;   // +0x88
+    int64_t m_GpuTimeUs = 0;
     StateCache m_Cache;
     uint32_t m_Capacity = 0;
 

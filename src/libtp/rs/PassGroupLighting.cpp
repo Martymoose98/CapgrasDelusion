@@ -31,17 +31,13 @@ bool PassGroupLighting::Initialize(rhi::Device& Device, const res::ResourcePack&
     }
 
     m_LightInfo = Device.CreateBuffer({ rhi::BufferFlag_Constant, kConstantSize, kFramesInFlight });
-    m_Resolution = Device.CreateBuffer({ rhi::BufferFlag_Constant, kConstantSize, kFramesInFlight });
 
-    return m_LightInfo && m_Resolution && m_Program.Initialize(Device, Shaders, "rs_tile_based_deferred_c.shbin");
+    return m_LightInfo && m_Program.Initialize(Device, Shaders, "rs_tile_based_deferred_c.shbin");
 }
 
 bool PassGroupLighting::CreateTargets(rhi::Device& Device, uint32_t Width, uint32_t Height)
 {
     static constexpr auto kFormat = static_cast<rhi::Format>(13); // that of the G-buffer's own light, R16G16B16A16_FLOAT (inferred)
-
-    m_Width = Width;
-    m_Height = Height;
 
     return m_Target.Initialize(Device, "LightAccum", kFormat, Width, Height);
 }
@@ -123,16 +119,12 @@ void PassGroupLighting::Record(rhi::CommandList& Commands, rhi::Device& Device, 
     auto* Target = reinterpret_cast<PointSpotLight*>(m_Lights[FrameSlot]->GetMemory(0));
     std::transform(Lights.begin(), Lights.begin() + Count, Target, [Ev](const GroupLight& Light) { return MakeLight(Light, Ev); });
 
-    const float Width = static_cast<float>(m_Width);
-    const float Height = static_cast<float>(m_Height);
-    const float Resolution[] = { Width, Height, Width, Height, 1.0f, 1.0f, 1.0f, 1.0f };
     memcpy(m_LightInfo->GetMemory(FrameSlot), &Count, sizeof(Count));
-    memcpy(m_Resolution->GetMemory(FrameSlot), Resolution, sizeof(Resolution));
 
     const rhi::RefPtr<rhi::DescriptorSet> Set = m_Program.CreateSet();
     Set->SetConstants("SystemCbScene", Sources.m_Scene);
     Set->SetConstants("CbLightInfo", Device.CreateConstantBufferView(*m_LightInfo, FrameSlot));
-    Set->SetConstants("CbDynamicResolution", Device.CreateConstantBufferView(*m_Resolution, FrameSlot));
+    Set->SetConstants("CbDynamicResolution", Sources.m_Resolution);
     Set->SetTexture("rLightBuffer", m_LightViews[FrameSlot]);
     Set->SetTexture("texLinearDepth", Sources.m_LinearDepth);
 
@@ -147,7 +139,7 @@ void PassGroupLighting::Record(rhi::CommandList& Commands, rhi::Device& Device, 
     }
 
     Commands.BeginEvent(L"Group Lighting");
-    m_Program.Dispatch(Commands, *Set, m_Width, m_Height);
+    m_Program.Dispatch(Commands, *Set, Sources.m_Size.m_Width, Sources.m_Size.m_Height);
     Commands.EndEvent();
 }
 
