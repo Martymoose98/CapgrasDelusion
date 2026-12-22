@@ -31,6 +31,27 @@ struct StageSun
 
 static_assert(sizeof(StageSun) == 28);
 
+/**
+ * @brief The light that surfaces throw on each other (0x140362D60 and 0x140081BE0, read): how much of each kind of light goes into it, and
+ * its own sky, which is one colour and has nothing to do with the sky that is seen.
+ */
+struct StageBouncedLight
+{
+    float m_Strength; // of all of it, in the picture
+    float m_Sun;
+    float m_SpotLights;
+    float m_PointLights;
+    float m_RectangleLights;
+    float m_SkyColor[4];
+    float m_SkyIntensity;
+    float m_ProbeDistance_maybe; // from the camera, for the probes' textures: RuntimeManager +0x818
+    uint8_t m_bSky;
+    uint8_t m_Filler2D[3];
+};
+
+static_assert(offsetof(StageBouncedLight, m_SkyIntensity) == 36);
+static_assert(sizeof(StageBouncedLight) == 48);
+
 /** @brief The light of a sky: a PACK with its picture, and how bright it is. */
 struct StageSkyLight
 {
@@ -110,7 +131,8 @@ struct StageEnvironmentRecord
     StageSun m_Sun;
     StageSkyLight m_SkyLight;
     StageSkyLight m_SecondSkyLight;
-    uint8_t m_Unknown50[56];
+    uint8_t m_Unknown50[8];
+    StageBouncedLight m_BouncedLight;
     tp::rs::CharacterLight m_CharacterLight;
     float m_ManualEv; // for an exposure that is not automatic
     float m_NearClip;
@@ -133,6 +155,7 @@ struct StageEnvironmentRecord
 
 static_assert(offsetof(StageEnvironmentRecord, m_Sun) == 4);
 static_assert(offsetof(StageEnvironmentRecord, m_SkyLight) == 32);
+static_assert(offsetof(StageEnvironmentRecord, m_BouncedLight) == 88);
 static_assert(offsetof(StageEnvironmentRecord, m_CharacterLight) == 136);
 static_assert(offsetof(StageEnvironmentRecord, m_ManualEv) == 228);
 static_assert(offsetof(StageEnvironmentRecord, m_BloomIndex) == 316);
@@ -158,7 +181,7 @@ struct StageAreaRecord
     StageSun m_Sun;
     StageSkyLight m_SkyLight;
     StageSkyLight m_SecondSkyLight;
-    uint8_t m_Unknown64[48];
+    StageBouncedLight m_BouncedLight;
     tp::rs::CharacterLight m_CharacterLight;
     float m_NearClip;
     float m_FarClip;
@@ -180,7 +203,7 @@ struct StageAreaRecord
     uint8_t m_bHasSun;
     uint8_t m_bHasSky;
     uint8_t m_bHasSecondSky;
-    uint8_t m_Unknown432;
+    uint8_t m_bHasBouncedLight;
     uint8_t m_bHasRimLight;
     uint8_t m_bHasReflector;
     uint8_t m_bHasEyes;
@@ -210,6 +233,7 @@ struct StageAreaRecord
 
 static_assert(offsetof(StageAreaRecord, m_Sun) == 24);
 static_assert(offsetof(StageAreaRecord, m_SkyLight) == 52);
+static_assert(offsetof(StageAreaRecord, m_BouncedLight) == 100);
 static_assert(offsetof(StageAreaRecord, m_CharacterLight) == 148);
 static_assert(offsetof(StageAreaRecord, m_ManualEv) == 248);
 static_assert(offsetof(StageAreaRecord, m_SsaoIndex) == 324);

@@ -5,6 +5,7 @@
  */
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -17,6 +18,7 @@
 #include <vector>
 
 #include "enlighten/BounceResampling.h"
+#include "enlighten/CpuWorker.h"
 #include "enlighten/DirectInputLighting.h"
 #include "enlighten/DirectionalVisibility.h"
 #include "enlighten/EnvironmentLighting.h"
@@ -1367,6 +1369,67 @@ static void TestProbeLight(void)
     CHECK(!Other.IsFor(Core.m_MetaData) && Solve() != nullptr);
 }
 
+static void TestWorker(void)
+{
+    static constexpr int kMostPasses = 50;
+    static constexpr auto kNoLimit = std::chrono::hours(1);
+
+    const Writer File = MakeSystemFile();
+    Enlighten::CpuWorker Worker;
+    Geo::GeoMemoryStream First(File.GetSpan());
+    Geo::GeoMemoryStream Second(File.GetSpan());
+    CHECK(Worker.AddSystem(First) == nullptr);
+    CHECK(Worker.AddSystem(Second) != nullptr); // there already
+    CHECK(Worker.GetSystemCount() == 1 && Worker.GetLightmapCount() == 1);
+
+    const Enlighten::SolvedLightmap& Lightmap = Worker.GetLightmap(0);
+    CHECK(Lightmap.m_SystemId == kSystemId && Lightmap.m_Width == kLightmapWidth && Lightmap.m_Height == kLightmapHeight);
+
+    const auto Settle = [&Worker](void)
+    {
+        int Passes = 0;
+
+        while (!Worker.Update(kNoLimit) && Passes < kMostPasses)
+        {
+            ++Passes;
+        }
+
+        return Passes;
+    };
+
+    const auto GetRed = [&Lightmap](void)
+    { return Enlighten::UnpackHalf4(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(&Lightmap.m_Irradiance[0]))).GetX(); };
+
+    // Without any light the first solve gives a black lightmap, and that was all.
+    CHECK(Settle() < kMostPasses && GetRed() == 0.0f);
+
+    // A sky of 1 everywhere: the lightmap takes the value of its whole from it.
+    Worker.SetEnvironment(std::vector<Enlighten::Float4>(Enlighten::CpuWorker::kEnvironmentValueCount, Enlighten::Float4::Splat(1.0f)));
+    CHECK(Settle() < kMostPasses && GetRed() > 0.0f);
+    const float Red = GetRed();
+    const uint32_t Version = Lightmap.m_Version;
+
+    // Nothing new: nothing is solved. A brighter sky is something new.
+    CHECK(Worker.Update(kNoLimit) && Lightmap.m_Version == Version);
+    Worker.SetEnvironment(std::vector<Enlighten::Float4>(Enlighten::CpuWorker::kEnvironmentValueCount, Enlighten::Float4::Splat(2.0f)));
+    CHECK(!Worker.Update(kNoLimit) && Lightmap.m_Version == Version + 1);
+    CHECK(Settle() < kMostPasses && IsNear(GetRed(), 2.0 * Red, 1.0e-3 * Red));
+
+    // Without time a pass goes on where the last one stopped, and still comes to its end.
+    Worker.RemoveEnvironment();
+    int Steps = 0;
+
+    while (!Worker.Update(Enlighten::CpuWorker::Clock::duration::zero()) && Steps < 10 * kMostPasses)
+    {
+        ++Steps;
+    }
+
+    CHECK(Steps > 1 && Steps < 10 * kMostPasses && GetRed() == 0.0f);
+
+    Worker.RemoveAllSystems();
+    CHECK(Worker.GetSystemCount() == 0 && Worker.GetLightmapCount() == 0 && Worker.Update(kNoLimit));
+}
+
 static void TestSunShadows(void)
 {
     const Writer Data = MakeVisibility();
@@ -1468,6 +1531,7 @@ int main(void)
     TestProbeLight();
     TestSunShadows();
     TestBounce();
+    TestWorker();
 
     printf(s_Failures == 0 ? "all lighting checks passed\n" : "%d lighting checks failed\n", s_Failures);
 

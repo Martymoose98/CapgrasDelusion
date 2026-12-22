@@ -17,6 +17,7 @@
 #include "game/InputManager.h"
 #include "game/PlayableManager.h"
 #include "libtp/fwk/ResourceManager.h"
+#include "libtp/gi/GiManager.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
 
@@ -110,7 +111,7 @@ bool LevelViewTask::Prepare(void)
     StageEnvironmentManager::GetInstance().LoadFiles();
     m_Renderer.GetPfxSettings().m_DisplayMap.m_Kind = tp::gx::DisplayMapKind::None;
 
-    return m_Renderer.Initialize(Device);
+    return tp::gi::GiManager::GetInstance().Initialize(Device) && m_Renderer.Initialize(Device);
 }
 
 /** @brief The highest floor at the model's place: under a roof or a bridge the height has to be given. */
@@ -456,6 +457,8 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     m_Surroundings.SetLights(Lights, m_Ev);
     m_Background.SetLamps(Lights);
 
+    m_Background.LightSurfaces(List, Lights, MakeGiSettings(StageEnvironmentManager::GetInstance().GetSettings()));
+
     if (m_Renderer.Record(List, Meshes, Lights, MakeCamera(), m_Seconds, m_DeltaSeconds, Window.m_Width, Window.m_Height))
     {
         if (m_Shown == kFinishedPicture)
@@ -479,6 +482,7 @@ bool LevelViewTask::OnFinalize(void)
     m_Background.Clear();
     ActorMan::GetInstance().DeleteAll();
     m_ModelPack.Reset();
+    tp::gi::GiManager::GetInstance().Finalize();
     m_Renderer.Finalize();
     m_Lists = {};
     m_Pictures = {};

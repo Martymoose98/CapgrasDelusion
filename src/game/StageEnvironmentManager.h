@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "game/StageEnvironment.h"
+#include "libtp/gi/RuntimeManager.h"
 #include "libtp/gx/PfxSettings.h"
 #include "libtp/gx/SceneExposure.h"
 #include "libtp/rs/SceneLights.h"
@@ -34,6 +35,7 @@ struct StageSettings
     float m_ManualEv = 15.0f;
     StageExposure m_Exposure = {};
     StageShadows m_Shadows = {};
+    StageBouncedLight m_BouncedLight = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, { 1.0f, 1.0f, 1.0f, 1.0f }, 1.0f, 10.0f }; // 0x140361D10
     tp::gx::DisplayMapSetting m_DisplayMap;
     tp::gx::ScreenGradientSetting m_Gradient;
     tp::gx::BloomSetting m_Bloom;
@@ -103,3 +105,4 @@ private:
 tp::rs::SunLight MakeSunLight(const StageSettings& Settings) noexcept;
 tp::gx::ExposureSettings MakeExposureSettings(const StageSettings& Settings) noexcept;
 tp::gx::LuminanceMeasure MakeLuminanceMeasure(const StageSettings& Settings) noexcept; // 0x1407EDD40 (read)
+tp::gi::GiSettings MakeGiSettings(const StageSettings& Settings) noexcept;            // 0x140081BE0 (read)
