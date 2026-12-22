@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <utility>
 
 #include "libtp/fnd/Text.h"
 #include "libtp/res/ResourceLoader.h"
@@ -17,6 +18,12 @@ public:
 
     /** @brief The archives' folder, and a developer's folder of single files that is looked in first. 0x14003D8C0 (read). */
     void SetDataFolders(const char* DataFolder, const char* LooseFolder);
+
+    /**
+     * @brief Says which class the files with this extension become; before Initialize. Ours: in retail 0x14003D990 calls the game's own
+     * function for that (0x14007CA60).
+     */
+    void RegisterKind(const char* Extension, res::ResourceFactory::Creator Function) { m_Factory.Register(Extension, std::move(Function)); }
 
     /** @brief Registers the kinds of files and opens the archives; once. 0x14003D990 with 0x14007CA60 (read). */
     bool Initialize(void);

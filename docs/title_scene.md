@@ -4,6 +4,9 @@ What stands behind the title menu, where it stands, and when it is there. Read f
 the files it names; nothing was run. How sure each claim is, and which executable the addresses belong to:
 [README](../README.md#how-to-read-the-notes).
 
+In C++: `src/game/TitleScene.h` (the whole scene for whoever draws it), `TitleBG.h`, `BgManager.h`, `ResLevel.h`, `LightManager.h`,
+`CTitleTask.h`, `CCamera.h`, `CTask.h`.
+
 ## 1. The short version
 
 - **A new player sees no 3D scene.** The menu draws it only when the system save says that ending D or ending E was reached (section

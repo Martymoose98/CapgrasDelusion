@@ -58,6 +58,8 @@ add_library(libtp STATIC
     src/libtp/gx/ResTexture.h
     src/libtp/gx/TexHead.cpp
     src/libtp/gx/TexHead.h
+    src/libtp/math/KMath.cpp
+    src/libtp/math/KMath.h
     src/libtp/res/ArchiveFileParam.h
     src/libtp/res/AssetArchive.cpp
     src/libtp/res/AssetArchive.h
@@ -95,12 +97,28 @@ target_compile_definitions(libtp PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UN
 target_link_libraries(libtp PUBLIC zstd_decoder d3d11 dxgi dxguid PRIVATE capgras_options)
 
 add_library(game STATIC
+    src/game/BgManager.cpp
+    src/game/BgManager.h
+    src/game/CCamera.cpp
+    src/game/CCamera.h
+    src/game/CTask.cpp
+    src/game/CTask.h
+    src/game/CTitleTask.cpp
+    src/game/CTitleTask.h
     src/game/GameApplication.cpp
     src/game/GameApplication.h
+    src/game/LightManager.cpp
+    src/game/LightManager.h
+    src/game/ResLevel.cpp
+    src/game/ResLevel.h
     src/game/SceneBoot.cpp
     src/game/SceneBoot.h
     src/game/TaskResource.cpp
-    src/game/TaskResource.h)
+    src/game/TaskResource.h
+    src/game/TitleBG.cpp
+    src/game/TitleBG.h
+    src/game/TitleScene.cpp
+    src/game/TitleScene.h)
 target_link_libraries(game PUBLIC libtp PRIVATE capgras_options)
 
 add_executable(capgras_files
@@ -121,7 +139,7 @@ target_link_libraries(capgras PRIVATE game capgras_options d3dcompiler winmm)
 
 enable_testing()
 add_executable(libtp_tests tests/libtp_tests.cpp)
-target_link_libraries(libtp_tests PRIVATE libtp capgras_options)
+target_link_libraries(libtp_tests PRIVATE game capgras_options)
 add_test(NAME libtp_tests COMMAND libtp_tests)
 
 # ---- how the solution looks in Visual Studio -----------------------------------------------------------------------

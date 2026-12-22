@@ -1,6 +1,7 @@
 #include "game/GameApplication.h"
 
 #include "capgras/Log.h"
+#include "game/ResLevel.h"
 #include "game/SceneBoot.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -114,6 +115,8 @@ bool GameApplication::InitializeSystems(const LaunchParams& Params)
     }
 
     GxCentral::GetInstance().Initialize(GxRenderSystem::GetInstance().GetDevice());
+
+    ResourceManager::GetInstance().RegisterKind("blvl", &ResLevel::Create);
 
     return ResourceManager::GetInstance().Initialize();
 }

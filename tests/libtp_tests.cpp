@@ -1,15 +1,21 @@
 /**
- * @brief Checks of libtp that need no game files. Ours. A failed check prints its line; the exit code is the number of failures.
+ * @brief Checks of libtp and the game's classes that need no game files. Ours. A failed check prints its line; the exit code is the
+ * number of failures.
  */
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
 #define ZSTD_STATIC_LINKING_ONLY // ZSTD_estimateDStreamSize
 #include <zstd.h>
 
+#include "game/BgManager.h"
+#include "game/CTask.h"
+#include "game/CTitleTask.h"
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/Text.h"
@@ -245,6 +251,165 @@ static void TestTaskManager(void)
     CHECK(Record == "-s-l-h-n-p"); // the higher group first
 }
 
+/** @brief Writes down what the task list calls: u update, l late update, d draw, + start, - end. */
+class RecordingCTask final : public CTask
+{
+public:
+    RecordingCTask(char Letter, std::string& Record) : m_Letter(Letter), m_Record(Record) {}
+
+    void OnStart(int32_t Argument) override { Write('+', Argument); }
+    void OnEnd(int32_t Argument) override { Write('-', Argument); }
+    void Update(float) override { Write('u', 0); }
+    void LateUpdate(float) override { Write('l', 0); }
+    void Draw(void) override { Write('d', 0); }
+
+private:
+    void Write(char What, int32_t Argument)
+    {
+        m_Record += What;
+        m_Record += m_Letter;
+
+        if (Argument != 0)
+        {
+            m_Record += std::to_string(Argument);
+        }
+    }
+
+    char m_Letter;
+    std::string& m_Record;
+};
+
+static void TestCTaskManager(void)
+{
+    std::string Record;
+    RecordingCTask Late('z', Record);
+    RecordingCTask First('a', Record);
+    RecordingCTask Second('b', Record);
+    CTaskManager Manager;
+
+    CHECK(Manager.Register(Late, 1, true, 5, 0)); // updated last, drawn first
+    CHECK(Manager.Register(First, 2, true, 3));
+    CHECK(Manager.Register(Second, 3, false, 3));
+    CHECK(!Manager.Register(Second, 3, false, 3));
+    CHECK(Record == "+z+a");
+
+    Record.clear();
+    Manager.RequestChange(Second, true, 7, false);
+    CHECK(Record.empty() && !Second.IsActive()); // not before the next frame
+    Manager.ApplyRequests();
+    Manager.Update(0.0f);
+    Manager.LateUpdate(0.0f);
+    Manager.Draw();
+    CHECK(Record == "+b7uaubuzlalblzdzdadb"); // the lower priority first, the older of two equal ones first
+
+    Record.clear();
+    Manager.RequestChange(First, false, 4, false);
+    Manager.Update(0.0f);
+    CHECK(Record == "ubuz"); // whoever was asked to end is not updated any more
+
+    Record.clear();
+    Manager.RequestChange(First, true, 5, false); // does the waiting end first
+    CHECK(Record == "-a4");
+    Manager.ApplyRequests();
+    CHECK(Record == "-a4+a5");
+
+    Record.clear();
+    Manager.RequestChange(First, true, 6, true); // runs already
+    Manager.RequestChange(First, false, 8, true);
+    CHECK(Record == "-a8");
+}
+
+static void TestPartGroups(void)
+{
+    const auto IsSwitched = [](const char* Name, bool Shows, bool IsShown, bool CastsShadow)
+    {
+        PartVisibility Part;
+        ApplyPartGroup(Name, 1, Shows, Part);
+
+        return Part.m_bShown == IsShown && Part.m_bCastsShadow == CastsShadow;
+    };
+
+    CHECK(IsSwitched("base_pg001", false, false, false));
+    CHECK(IsSwitched("base_pg001", true, true, true));
+    CHECK(IsSwitched("base_pg001s", false, false, true));
+    CHECK(IsSwitched("base_pg001_shadow", true, false, true));
+    CHECK(IsSwitched("base_pg002", false, true, true)); // another group
+    CHECK(IsSwitched("base", false, true, true));
+}
+
+static bool IsNear(float Value, float Expected, float Tolerance = 0.0001f)
+{
+    return fabsf(Value - Expected) < Tolerance;
+}
+
+static void TestTitleCamera(void)
+{
+    static constexpr float kAspect = 16.0f / 9.0f;
+    TitleCamera Camera;
+    CameraManager Cameras;
+    Cameras.Add(Camera);
+    Cameras.SetActive(Camera);
+    Cameras.Update();
+
+    // The numbers of docs/title_scene.md, which a separate program worked out.
+    const CameraState& State = Cameras.GetState();
+    CHECK(IsNear(State.m_Eye.m_X, -0.734527f) && IsNear(State.m_Eye.m_Y, 5.082444f) && IsNear(State.m_Eye.m_Z, -21.897434f));
+    CHECK(IsNear(State.m_Forward.m_X, 0.073054f) && IsNear(State.m_Forward.m_Y, -0.155889f) && IsNear(State.m_Forward.m_Z, 0.985069f));
+
+    // A light of the title at (-2.77, 0.814, -3.147): right of the middle, below it.
+    const tp::K_MATH::CMatrix Clip = State.GetProjection(kAspect) * State.m_View;
+    const float Point[4] = { -2.770150f, 0.813600f, -3.147240f, 1.0f };
+    float Out[4] = {};
+
+    for (int Row = 0; Row < 4; ++Row)
+    {
+        for (int Column = 0; Column < 4; ++Column)
+        {
+            Out[Row] += Clip.m_Rows[Row][Column] * Point[Column];
+        }
+    }
+
+    CHECK(IsNear(Out[0] / Out[3], 0.57f, 0.01f) && IsNear(Out[1] / Out[3], -0.40f, 0.01f) && IsNear(Out[3], 18.99f, 0.01f));
+    CHECK(Out[2] / Out[3] > 0.99f && Out[2] / Out[3] < 1.0f); // near the far end of the depth range, as 0.05 to 2500 makes it
+}
+
+static void TestLevel(void)
+{
+    // One layer, one group, one point light: the tables of docs/title_scene.md behind a BXON header.
+    static uint32_t Image[] = {
+        0x4E4F5842, 3, LevelData::kTypeId, 8, 12, 0x0000004C, 0, // header, the type name "L", payload at [7]
+        1, 4,                                                    // one layer, right behind
+        12, 1, 4,                                                // layer 12, one group, right behind
+        6, 1, 4,                                                 // group 6, one record
+        4,                                                       // the record, right behind
+        10, 0x0C000001, 0, 0, 0, 0, 0, 0, 0, 0x3F800000,         // a point light at the origin with range 1
+        0, 0, 0, 0, 0x40000000, 0,                               // black, intensity 2
+    };
+
+    const auto Read = [](size_t Size)
+    {
+        auto Level = std::make_unique<ResLevel>();
+        Level->SetHeader(tp::fnd::HashTextPtr("test.blvl"), { reinterpret_cast<const uint8_t*>(Image), Size });
+        Level->Init();
+
+        return Level;
+    };
+
+    const std::unique_ptr<ResLevel> Whole = Read(sizeof(Image));
+    const LevelData* Level = Whole->GetLevel();
+    CHECK(Level != nullptr);
+
+    if (Level != nullptr)
+    {
+        const LevelRecord* Record = Level->m_Layers.Get()->m_Groups.Get()->m_Records.Get()->Get();
+        CHECK(Level->m_Layers.Get()->m_Id == 12 && Level->m_Layers.Get()->m_Groups.Get()->m_Id == 6);
+        CHECK(Record->m_Type == LevelRecordType::PointLight);
+        CHECK(static_cast<const LevelPointLight*>(Record)->m_Intensity == 2.0f);
+    }
+
+    CHECK(Read(sizeof(Image) - 4)->GetLevel() == nullptr); // the record is cut off
+}
+
 static void TestZstdVersion(void)
 {
     // Retail's copy of zstd has this size built in: 2 * 80132 bytes for a window of 0 (read at 0x14090AB60).
@@ -261,6 +426,10 @@ int main(void)
     TestPack();
     TestTexHead();
     TestTaskManager();
+    TestCTaskManager();
+    TestPartGroups();
+    TestTitleCamera();
+    TestLevel();
     TestZstdVersion();
 
     printf("libtp_tests: %d failures\n", s_Failures);

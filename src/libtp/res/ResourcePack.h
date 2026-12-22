@@ -26,8 +26,13 @@ struct PackHeader
     /** @brief Another PACK this one needs. */
     struct Import
     {
+        static constexpr uint32_t kDevelopersMask = 3;
+
         xon::hash_utf8_ptr m_Name;
-        uint32_t m_Unknown08; // 0 in every PACK
+        uint32_t m_Flags; // 0, or 1 for the shader programs of debug views, most of which were not shipped
+
+        /** @brief Whether the game loads it. The filter that the loader gives its reader, 0x14086B7C0 (read). */
+        bool IsWanted(void) const noexcept { return (m_Flags & kDevelopersMask) == 0; }
     };
 
     /** @brief The PACK's public face; every shipped PACK has one, a tpXonAssetHeader. */

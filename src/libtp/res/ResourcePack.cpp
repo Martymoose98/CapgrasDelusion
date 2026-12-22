@@ -55,7 +55,10 @@ void ResourcePack::CreateResources(const ResourceFactory& Factory)
 
     for (const PackHeader::Import& Import : GetImports())
     {
-        m_Depends.push_back({ Import.m_Name.Get(), {} });
+        if (Import.IsWanted())
+        {
+            m_Depends.push_back({ Import.m_Name.Get(), {} });
+        }
     }
 }
 
