@@ -36,6 +36,7 @@ struct HandStep
 {
     float m_Seconds = 0.0f; // since the player is there
     PlayerInput m_Input;    // the button is pressed only once
+    std::optional<int32_t> m_Life; // what the player has from then on, for the gauges
 };
 
 /** @brief A character to show, and where. */

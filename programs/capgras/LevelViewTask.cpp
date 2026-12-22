@@ -293,7 +293,14 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
 
     if (m_Hand < Hands.size() && Hands[m_Hand].m_Seconds <= m_PlayedSeconds)
     {
-        Input = Hands[m_Hand++].m_Input;
+        const HandStep& Step = Hands[m_Hand++];
+        Input = Step.m_Input;
+
+        if (Step.m_Life)
+        {
+            GameProgress::GetInstance().SetLife(*Step.m_Life);
+        }
+
         const snow::ActorPlayable& Player = *snow::PlayableManager::GetInstance().GetPlayer();
         const tp::K_MATH::CVector Place = Player.GetPosition();
         capgras::Log("%.2f s: the player is at (%.2f %.2f %.2f), in mode %d", m_PlayedSeconds, Place.m_X, Place.m_Y, Place.m_Z,
@@ -555,7 +562,14 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
         if (m_Caption)
         {
-            ScriptCaptions::GetInstance().Start(*std::exchange(m_Caption, std::nullopt));
+            ScriptCaptions& Captions = ScriptCaptions::GetInstance();
+
+            if (Captions.NeedsBoard(*m_Caption))
+            {
+                Captions.GetBoard().Open(false);
+            }
+
+            Captions.Start(*std::exchange(m_Caption, std::nullopt));
         }
 
         if (!m_Info.empty())

@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <functional>
+#include <iterator>
+#include <optional>
 
 #include "capgras/Log.h"
 #include "libtp/gx/ResShader.h"
@@ -207,6 +210,45 @@ void RenderProcessDefault::Add(const tp::tanda::CompositionNode& Root)
     }
 }
 
+void RenderProcessDefault::AddWithOverlay(const Quad& Picture, const tp::tanda::NodeBase& Node)
+{
+    using Overlay = tp::tanda::NodeBase::Overlay;
+
+    const std::optional<Overlay> Cover = Node.GetOverlay();
+
+    if (!Cover)
+    {
+        Add(Picture);
+        return;
+    }
+
+    // Only at its full strength it is multiplied; else, whatever the mode, it lies over the picture.
+    if (Cover->m_BlendMode == Overlay::kMultiply && Cover->m_Strength >= 1.0f)
+    {
+        Quad Colored = Picture;
+
+        for (Vertex& Corner : Colored.m_Corners)
+        {
+            std::transform(std::begin(Cover->m_Color), std::end(Cover->m_Color), Corner.m_Color, Corner.m_Color, std::multiplies<float>());
+        }
+
+        Add(Colored);
+        return;
+    }
+
+    Quad Layer = Picture;
+
+    for (Vertex& Corner : Layer.m_Corners)
+    {
+        std::copy(std::begin(Cover->m_Color), std::end(Cover->m_Color), Corner.m_Color);
+        Corner.m_Color[3] *= Cover->m_Strength;
+        Corner.m_Flags |= VertexFlag_Tint;
+    }
+
+    Add(Picture);
+    Add(Layer);
+}
+
 /** @brief 0x140059860 with 0x140065680 (read): the sprite's rectangle through the node's matrix, white, with its opacity. */
 void RenderProcessDefault::AddSprite(const tp::tanda::SpriteNode& Node)
 {
@@ -237,7 +279,7 @@ void RenderProcessDefault::AddSprite(const tp::tanda::SpriteNode& Node)
         Corner.m_Color[3] = Node.GetOpacity();
     }
 
-    Add(Picture);
+    AddWithOverlay(Picture, Node);
 }
 
 /** @brief A picture cut out along its corners: a fan of triangles from the first one, two to a quad. Ours; retail's was not read. */
@@ -280,7 +322,7 @@ void RenderProcessDefault::AddSpriteShape(const tp::tanda::SpriteShapeNode& Node
             New.m_Color[3] = Node.GetOpacity();
         }
 
-        Add(Picture);
+        AddWithOverlay(Picture, Node);
     }
 }
 
@@ -320,6 +362,36 @@ void RenderProcessDefault::AddShape(const tp::tanda::ShapeNode& Node)
 }
 
 /** @brief The plain letters of 0x140058FC0, as 0x1400669C0 writes them (read). Not here yet: glow, shadow and the second outline. */
+void RenderProcessDefault::AddTextPicture(const tp::tanda::Letter& Part, const tp::tanda::TextNode& Node)
+{
+    if (Part.m_Picture.m_pSprite == nullptr || Part.m_Picture.m_pTexture == nullptr || !Part.m_Picture.m_pTexture->GetTextureView())
+    {
+        return;
+    }
+
+    const tp::tanda::Sprite& Source = *Part.m_Picture.m_pSprite;
+    Quad Picture = {};
+    Picture.m_pTexture = &Part.m_Picture.m_pTexture->GetTextureView();
+    Picture.m_BlendMode = Node.GetLayer()->m_BlendMode;
+
+    for (uint32_t Index = 0; Index < kCornersPerQuad; ++Index)
+    {
+        const bool IsRight = (Index & 1) != 0;
+        const bool IsBottom = (Index & 2) != 0;
+        const Vector2 Position = Node.GetWorld().Apply({ IsRight ? Part.m_Right : Part.m_Left, IsBottom ? Part.m_Bottom : Part.m_Top });
+
+        Vertex& Corner = Picture.m_Corners[Index];
+        Corner.m_Position[0] = Position.m_X;
+        Corner.m_Position[1] = Position.m_Y;
+        Corner.m_TexCoord[0] = IsRight ? Source.m_Right : Source.m_Left;
+        Corner.m_TexCoord[1] = IsBottom ? Source.m_Bottom : Source.m_Top;
+        std::fill_n(Corner.m_Color, 3, 1.0f);
+        Corner.m_Color[3] = Node.GetOpacity();
+    }
+
+    Add(Picture);
+}
+
 void RenderProcessDefault::AddText(const tp::tanda::TextNode& Node)
 {
     const auto& Source = Node.GetLayer()->GetSource<tp::tanda::TextSource>();
@@ -327,6 +399,12 @@ void RenderProcessDefault::AddText(const tp::tanda::TextNode& Node)
 
     for (const tp::tanda::Letter& Part : Node.GetLetters())
     {
+        if (Part.m_pGlyph == nullptr)
+        {
+            AddTextPicture(Part, Node);
+            continue;
+        }
+
         const tp::tanda::FontGlyph& Glyph = *Part.m_pGlyph;
         const gx::ResTexture* Texture = Node.GetTexture(Glyph);
 

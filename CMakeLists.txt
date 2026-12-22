@@ -460,6 +460,7 @@ add_library(libtp STATIC
     src/libtp/tanda/TandaParam.h
     src/libtp/tanda/TextLayout.cpp
     src/libtp/tanda/TextLayout.h
+    src/libtp/tanda/TextPictures.h
     src/libtp/thread/Thread.cpp
     src/libtp/thread/Thread.h
     src/libtp/xon/Bxon.h
@@ -631,8 +632,14 @@ add_library(game STATIC
     src/game/BackgroundScene.h
     src/game/BgManager.cpp
     src/game/BgManager.h
+    src/game/BattleGaugeWidget.cpp
+    src/game/BattleGaugeWidget.h
+    src/game/BattleGauges.cpp
+    src/game/BattleGauges.h
     src/game/ButtonSelectionController.cpp
     src/game/ButtonSelectionController.h
+    src/game/ButtonSigns.cpp
+    src/game/ButtonSigns.h
     src/game/CActorBodyBase.cpp
     src/game/CActorBodyBase.h
     src/game/CActorVehicle.cpp
@@ -708,6 +715,8 @@ add_library(game STATIC
     src/game/EnemyParam.h
     src/game/EnvironmentAreas.cpp
     src/game/EnvironmentAreas.h
+    src/game/EventCaptionBoardWidget.cpp
+    src/game/EventCaptionBoardWidget.h
     src/game/FootSteps.cpp
     src/game/FootSteps.h
     src/game/GameApplication.cpp
@@ -801,6 +810,7 @@ add_library(game STATIC
     src/game/ScriptCommandsCompanions.cpp
     src/game/ScriptCommandsEvents.cpp
     src/game/ScriptCommandsFlow.cpp
+    src/game/ScriptCommandsGauges.cpp
     src/game/ScriptCommandsPeople.cpp
     src/game/ScriptCommandsProgress.cpp
     src/game/ScriptCommandsSound.cpp
@@ -886,6 +896,8 @@ add_library(game STATIC
     src/game/TitleScreen.cpp
     src/game/TitleScreen.h
     src/game/UiFont.h
+    src/game/VariableGauge.cpp
+    src/game/VariableGauge.h
     src/game/WeaponMan.cpp
     src/game/WeaponMan.h
     src/game/WeaponSpec.h

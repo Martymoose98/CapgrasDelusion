@@ -16,7 +16,7 @@ the file name of its texture. A sprite whose name has a dot, such as `loading_yo
 
 composition: u32 hash, rel name | float start, float end | u16 width, height | table -> markers | table -> rel -> layers
 marker (20): u32 hash, rel name | u32 hash, rel name of the marker that follows | float time
-sprite (48): u32 hash, rel name | u32 hash, rel name of the texture file | float u0, v0, u1, v1 | u32[3] 0 | u16 width, height
+sprite (48): u32 hash, rel name | u32 hash, rel name of the texture file | float u0, v0, u1, v1 | float advance, float[2] origin | u16 width, height
 ```
 
 Layer (48 bytes, then what it shows). The first layer of a composition is the topmost.
@@ -44,15 +44,35 @@ scale, rotation in radians, opacity from 0 to 1 (0x1408DEAE0 and the five functi
 number key (20): float time, value, control before, control after | u8 interpolation
 pair key   (32): float time, float[2] value, float[2] control before, float[2] control after | u8 interpolation
 colour key (20): float time, float[3] value | u8 interpolation
-outline key(24): float time, table -> float[2] corners
+outline key(12): float time, table -> float[2] corners
+mode key    (8): float time, u8 mode
 ```
 
 Interpolation 0 and 3 hold the value until the next key, 1 is a straight line, 2 a cubic Bezier curve whose inner points are this key's
 "control after" and the next one's "control before" (0x140064130, 0x1408DEB60). Colours only hold or go straight (0x140063F30).
 
+A sprite's advance and origin are for pictures inside a text: how far the pen goes on, and which point of the picture lies on the line at
+the pen (0x14005BD90 and 0x140059690, read). They are 0 in all others. A pad's button is 40 by 40, with 38 and (0, 28) (measured).
+
+**Effects.** Their numbers are in the game's own type information (0x14003A640, read), as those of the layers are:
+
+| Kind | Name | Built |
+|---|---|---|
+| 1 | Mask: outline keys, the layer is cut along them | no |
+| 2 | HueSaturation | no |
+| 3 | ColorOverlay: tables of mode keys, colour keys and number keys, the last for its strength | yes, but for texts |
+| 4 | OuterGlow | no |
+| 5 | Gradient | no |
+| 6 | DropShadow | no |
+
+A colour overlay lies over the layer's picture; if the layer is a composition, over the pictures right in it, and none further in
+(0x14083A420). Mode 4 at its full strength multiplies the picture by the colour. In every other case the colour covers the picture by its
+strength, whatever the mode (0x140060830, read). The bars of the [gauges](../gauges.md) are one grey picture, coloured in this way.
+
 ## Playback
 
 - An instance of a composition is a `CompositionNode` with its own time (0x1407F2030). Without a marker it repeats from start to end.
+- A widget can take the time into its own hands: then it says how far the composition is, from 0 to 1 (0x140437720). Gauges do this.
 - `PlayMarker` (0x1407F1BE0) sets the time to the marker's, unless that marker is playing already and the call does not force it.
 - When the time reaches the next marker, the marker named as follower takes over; if that is the same marker, the stretch starts again. So
   `open` leads to `show`, and `select` pulses for as long as nobody asks for something else.
@@ -80,8 +100,5 @@ the sRGB formats of the atlases). Ours draws through an sRGB view of the back bu
 
 ## Open
 
-- The `u32` before the properties, the three `u32` in a sprite.
-- The effects' records. The functions that look for them (0x14083A1D0, 0x14083A580 to 0x14083AA80) know a fill colour, a gradient, hue
-  and saturation, and two that only texts and outlined pictures get, a glow and a shadow (0x140059860, read). Which number is which was
-  not settled. `title_menu` has one, of kind 3, on the picture a button shows when it is pressed; it seems to be one of the last two,
-  which would change nothing there (inferred).
+- The `u32` before the properties.
+- The records of the effects that are not built, and the functions that look for them (0x14083A580 to 0x14083AA80).

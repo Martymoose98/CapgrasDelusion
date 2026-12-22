@@ -110,6 +110,7 @@ Behind a text's layer in a `.tanda` file (72 bytes):
 +0x43 u8        0 top, 1 middle, 2 bottom          +0x47 u8        1: it has a box
 ```
 
-The font's name matches no file, so the game takes the first font of the language's PACK that has the character (0x1400865b0, read).
-The characters 1 to 9 inside a text start codes for icons, sizes and colours (0x14005cee0); ours leaves them out, as well as breaking
-lines at the edge of the box.
+The font's name matches no file, so the game takes the first font of the language's PACK that has the character (0x1400865b0, read). The
+characters 1 to 9 inside a text start codes (0x14005cee0, read): 1 a picture, 2 a size, 3 colours, 4 a font, 5 another text. Ours has the
+pictures, whose numbers are in [messages.md](messages.md), section 2; it leaves the others out, as well as breaking lines at the edge of the
+box.
