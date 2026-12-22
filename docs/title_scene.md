@@ -12,8 +12,8 @@ In C++: `src/game/TitleScene.h` (the whole scene for whoever draws it), `TitleBG
 - **A new player sees no 3D scene.** The menu draws it only when the system save says that ending D or ending E was reached (section
   2). Before that the scene is loaded and stays undrawn, and the 2D menu stands alone on black (read; the menu's
   side is in [title_screen.md](title_screen.md)).
-- With ending D it is **one flower**, with ending E **the three weapons**. Both are parts of the same mesh; one group of parts is shown
-  and the other hidden, and each has its own lights.
+- With ending D it is **one flower**, with ending E **the three weapons**, and each has its own lights. The weapons are parts of the
+  level's mesh. That mesh has a flower too, but out of sight; the one that is seen comes with an effect, which also moves it (section 8).
 - The scene is the level `level/new/title_01`: **three meshes at the origin, two sets of lights, nothing else** (measured).
 - The **camera does not move**. It is set to the same numbers every frame (section 4).
 - No entity of either actor system takes part (section 6): the level belongs to `BgManager`, and `snow::TitleBG`, `CTitleTask` and
@@ -33,7 +33,7 @@ In C++: `src/game/TitleScene.h` (the whole scene for whoever draws it), `TitleBG
   menu's music as endings A, B and C would, and with bit 8 alone the menu has no music (0x1404EF2B0, read). That 8 is D and 0x20 is E is
   inferred from that order; what 0x10 is was not read.
 - The same two flags choose which of two 2D menu bases is shown (0x1404EF6C0, read).
-- The effect comes from `effect/TITLE`, at the origin, turned by 180 degrees about y (read). What it looks like was not looked at.
+- The effect comes from `effect/TITLE`, at the origin, turned by 180 degrees about y (read): section 8.
 - It happens once, on the first update after the menu widget has run (0x1404EF2B0 sets a byte of the task) and the level is loaded.
 
 **Parts by name** (0x1406DC950, read). A part of a mesh is named after its node. For group N the game looks for three texts in it:
@@ -176,8 +176,8 @@ the 76 names is the executable's (0x1413060E0). Measured in that record; the rol
 - Near 0.05 and far 2500, as above.
 - **Exposure: fixed.** The byte at +364, which would switch the automatic exposure on, is 0, and the EV at +228 is 0. 0x14035A120 hands
   both to the renderer (read), so every light is multiplied by `1 / (1.2 * 2^0)`.
-- **No tone curve.** The index at +396 names record 3 of `display_map_setting.bxon`, and the byte at +8 of that record, the kind of curve, is
-  0. Kind 0 is the permutation of `pfx_displaymap_p` that only applies the player's gamma (0x140900090, read), so what is brighter than 1
+- **No tone curve.** The index at +396 names record 3 of `display_map_setting.bxon`, and the byte at +8 of that record, the kind of curve,
+  is 0. Kind 0 is the permutation of `pfx_displaymap_p` that only applies the player's gamma (0x140900090, read), so what is brighter than 1
   is cut off. The record also has the constants of the "Gran Turismo" curve, which kind 1 would use.
 - **Bloom:** the index at +316 names record 4 of `bloom_setting.bxon`; section 7 says what is done with it.
 
@@ -221,19 +221,54 @@ Read from the game's compiled shaders (`rs_tile_based_deferred_c`, `gbuffer_pass
   black, stays, and there is no foam (measured in the files).
 - **The wall** is black and takes no light; only its alpha grows towards the ground. It hides where the water ends.
 - **The flower** of the level stands at y = -100, a hundred metres under its lights and out of the camera's sight, and no code read here
-  moves it (measured, read). `effect/TITLE` imports two flower meshes of its own, so the one on the screen comes with effect 14901
-  (inferred).
+  moves it (measured, read). The one on the screen comes with effect 14901 (section 8).
 - **The bloom** is `tp::gx::KawaseBloomPass` (0x1408FEF50). At half the size, `pfx_bloom_brightness_p` keeps what is brighter than 0.15, up
   to 2. Four pictures of a quarter to a 32nd of the size each blur the one before, across and then down (`pfx_gauss_5_p`). Then each is
   added to the next larger one, times 3, and 0.3 of the sum, divided by 1 + 3 + 9 + 27, is added to the picture.
 
 `src/game/TitleSceneView.*` draws it this way (`capgras --ending d` or `e`), with the player's own copy of the settings and, for the bloom
 (`src/libtp/gx/KawaseBloomPass.*`), of the shaders. The differences: one lit pass with four samples a pixel instead of a G-buffer, a
-mirrored second view instead of screen space reflections, the level's flower lifted by 100 metres in place of the effect's, and no effects yet.
+mirrored second view instead of screen space reflections, and no petals round the weapons.
 
-## 8. Not settled
+## 8. The effects
 
-- What moves in the picture. Nothing in the code read here moves a mesh; the water and the flower may move in their materials, and the
-  effect was not read.
+`effect/TITLE` holds one `.efd` (`tp::eft::ResEfd`) and four textures, and needs two mesh PACKs:
+`gimmick/extra/flower010/msh_flower010` and `effect/model/efg/efg_flower010/msh_efg_flower010`, a single petal. The file is a `KPK`, a
+container of numbered parts (magic, count, a version, the offsets, the sizes). Measured in this one file:
+
+| Part | Content | Records |
+|---|---|---|
+| 0 | effects, 240 bytes: the number, then up to 16 emitters, -1 for none | 7 |
+| 1 | emitters, 1,024 bytes: when, where, how fast | 31 |
+| 2 | the look of an emitter's particles, 448 bytes: kind, mesh name at +0x14, size at +0x148 | 31 |
+| 3 | curves over a life, 132 bytes: a count, then 32 floats | 36 |
+| 4 | colours over a life, 384 bytes: 32 times three floats | 13 |
+| 5 | texture names, 64 bytes | 4 |
+| 6 | a KPK of `EVMT` animations | 1 |
+| 7 | the effects' names, 32 bytes | 7 |
+
+Parts 0 to 4 begin with `CTFd`, 0, the count, 0. The record layouts are read where an address is given below, else inferred from the sizes.
+
+**14901, `efG_title_flower01`**, is one emitter with one particle: the mesh `msh_flower010`, five times its size, moved by the animation
+`efg_title_flower01` (emitter +0x3D8, 0x1408186A9, read). That is 480 frames at 60 a second, each with a scale, three angles and a position:
+the flower bobs by 7 centimetres and leans a little, once in eight seconds. That the numbers 14901 and 14902 are the effects named after
+the flower and the swords is inferred.
+
+- An `EVMT` has ten curves a node: scale, angles, position, visibility. The angles turn about x first, then y, then z, and go from frame to
+  frame as quaternions; everything else goes in a straight line (0x1408CCE30, 0x1408CBC00, 0x1408CBE00, read).
+- A check: the level's own flower, 100 metres below, is the same mesh. Fitting one to the other gives a size of 5.00001 and the place
+  (-3.118, -1.579); the animation, turned by 180 degrees, has (-3.118, -1.579) (measured).
+
+**14902, `efG_title_sword01`**, is one emitter without a picture that starts another effect, `efG_title_sword01_c` (inferred: its number is
+at +0xD8). That has five emitters of the petal mesh, whose material glows ten times (measured). They bear one or two petals every 1, 1.5 or 6
+seconds that live 13 to 17 seconds (emitter +0x14, +0x20, +0x2C; the interval is read in 0x1408CFD60, the number in 0x1408D0DE5), so
+about 80 are in the air (computed). Where a petal starts and how it flies is decided by 0x1408D27D0, 8,457 bytes, and 0x1408D48E0,
+3,631 bytes, of which only the beginning was read. **The petals are not built**, and capgras says so when it reaches them.
+
+In C++: `src/libtp/eft/ResEfd.*`, `src/libtp/effect_lib/EmtPlayer.*` and `src/game/TitleEffects.*`.
+
+## 9. Not settled
+
+- How the petals fly.
 - Record type 8's fields from +0x30 on, and the lights' shadow bytes.
 - Whether the player's gamma is 1 when nothing was set (inferred).

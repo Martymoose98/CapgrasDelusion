@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <numbers>
 #include <span>
@@ -30,7 +31,6 @@ static constexpr uint32_t kMaxAnisotropy = 8;
 static constexpr float kFarDepth = 1.0f;
 static constexpr float kColorGamma = 2.2f;     // the power of a light's colour: 0x1408B96D8 with 0x140D4F09C (read)
 static constexpr float kWaterHeight = 0.0f;    // of msh_spl_msh_water (measured)
-static constexpr float kParkedHeight = -100.0f; // where the level's own flower stands (measured)
 static constexpr float kMirrorOverlap = 0.02f; // metres below the water that the mirrored view still draws, against a gap at the edge
 
 static constexpr float kExposureBase = 1.2f; // of the exposure at an EV of 0, 0x1408933F0 (read)
@@ -120,7 +120,6 @@ bool TitleSceneView::Initialize(const TitleScene& Scene)
     }
 
     capgras::NotBuilt(0x1408AAE90, "tp::rs::PassSsrCompute: the water mirrors a second view of the scene instead");
-    capgras::NotBuilt(0x140359230, "the effects of effect/TITLE, 14901 for the flower and 14902 for the weapons");
 
     return true;
 }
@@ -181,6 +180,7 @@ void TitleSceneView::Finalize(void)
     m_Width = 0;
     m_Height = 0;
     m_bCollected = false;
+    m_bEffectsCollected = false;
     m_pScene = nullptr;
 }
 
@@ -470,17 +470,41 @@ void TitleSceneView::AddMesh(const MeshInstance& Instance, const tp::gx::ResMesh
         const uint32_t Bone = Head.GetShapes()[Part.m_Shape].m_Bone;
         const char* PartName = Bone < Head.m_BoneCount ? Head.GetBones()[Bone].m_Name.Get() : "";
 
-        if (Instance.GetPart(PartName).m_bShown && !AddItem(Instance, Mesh, Part))
+        if (Instance.GetPart(PartName).m_bShown && !AddItem(*Instance.m_pMesh->m_Pack, Mesh, Part, Instance.m_World, nullptr))
         {
             capgras::Log("%s: the part %s cannot be drawn", Mesh.GetName(), PartName);
         }
     }
 }
 
-bool TitleSceneView::AddItem(const MeshInstance& Instance, const tp::gx::ResMesh& Mesh, const tpGxMeshHead::SubMesh& Part)
+/** @brief The effect's file is not waited for: its meshes join the scene when they are there. */
+void TitleSceneView::CollectEffects(void)
+{
+    for (const EffectModel& Model : m_pScene->GetEffectModels())
+    {
+        m_bEffectsCollected = true;
+        const auto* Mesh = FindFirst<tp::gx::ResMesh>(*Model.m_pMeshPack);
+
+        if (Mesh == nullptr || Mesh->GetMeshHead() == nullptr)
+        {
+            continue;
+        }
+
+        for (const tpGxMeshHead::SubMesh& Part : Mesh->GetMeshHead()->GetSubMeshes())
+        {
+            if (!AddItem(*Model.m_pMeshPack, *Mesh, Part, Model.m_World, &Model))
+            {
+                capgras::Log("%s: a part cannot be drawn", Mesh->GetName());
+            }
+        }
+    }
+}
+
+bool TitleSceneView::AddItem(const tp::res::ResourcePack& MeshPack, const tp::gx::ResMesh& Mesh, const tpGxMeshHead::SubMesh& Part,
+                             const tp::K_MATH::CMatrix& World, const EffectModel* Mover)
 {
     const char* SlotName = Mesh.GetMeshHead()->GetMaterials()[Part.m_Material].m_Name.Get();
-    const tp::res::ResourcePack* Pack = FindMaterialPack(*Instance.m_pMesh->m_Pack, SlotName);
+    const tp::res::ResourcePack* Pack = FindMaterialPack(MeshPack, SlotName);
     const auto* Asset = Pack != nullptr ? FindFirst<tp::res::ResXonAssetParam>(*Pack) : nullptr;
     const auto* Material = Asset != nullptr ? Asset->FindObject<tpGxMaterialInstanceV2>() : nullptr;
 
@@ -488,6 +512,7 @@ bool TitleSceneView::AddItem(const MeshInstance& Instance, const tp::gx::ResMesh
     Item.m_pShape = &Mesh.GetShapes()[Part.m_Shape];
     Item.m_FirstIndex = Part.m_FirstIndex;
     Item.m_IndexCount = Part.m_IndexCount;
+    Item.m_pMover = Mover;
 
     if (Material == nullptr || !Item.m_pShape->m_Indices)
     {
@@ -503,13 +528,6 @@ bool TitleSceneView::AddItem(const MeshInstance& Instance, const tp::gx::ResMesh
             return false;
         }
     }
-
-    // DELIBERATE DIFFERENCE: the level's flower stands 100 metres under its lights, where retail's camera (0x14042D310) never sees it.
-    // What is seen there comes with the effect 14901, whose file has a flower of its own (inferred). Until there are effects, ours lifts
-    // this one.
-    tp::K_MATH::CMatrix World = Instance.m_World;
-    const bool IsParked = Part.m_BoxMax[1] < kParkedHeight / 2.0f;
-    World.m_Rows[1][tp::K_MATH::kTranslationColumn] -= IsParked ? kParkedHeight : 0.0f;
 
     if (!DescribeMaterial(World, *Pack, *Material, Item))
     {
@@ -608,21 +626,38 @@ bool TitleSceneView::DescribeMaterial(const tp::K_MATH::CMatrix& World, const tp
     }
 
     tp::rhi::Device& Device = GxRenderSystem::GetInstance().GetDevice();
+    const bool IsMoving = Item.m_pMover != nullptr;
+    Item.m_bTwoSided = Material.m_bTwoSided_maybe != 0;
+
     tp::rhi::BufferDesc Desc;
     Desc.m_Size = sizeof(Constants);
-    Desc.m_pInitialData = &Constants;
-    const RefPtr<tp::rhi::Buffer> Buffer = Device.CreateBuffer(Desc);
-    const RefPtr<tp::rhi::ConstantBufferView> View = Buffer ? Device.CreateConstantBufferView(*Buffer, 0)
-                                                            : RefPtr<tp::rhi::ConstantBufferView>();
+    Desc.m_VersionCount = IsMoving ? kFramesInFlight : 1;
+    Desc.m_pInitialData = IsMoving ? nullptr : &Constants;
+    Item.m_Constants = Device.CreateBuffer(Desc);
 
-    if (!View)
+    if (!Item.m_Constants)
     {
         return false;
     }
 
-    Item.m_bTwoSided = Material.m_bTwoSided_maybe != 0;
-    Item.m_Descriptors = CreateDescriptorSet();
-    Item.m_Descriptors->SetConstants(1, tp::rhi::StageMask_Vertex | tp::rhi::StageMask_Pixel, View);
+    for (uint32_t Slot = 0; Slot < kFramesInFlight; ++Slot)
+    {
+        const uint32_t Version = IsMoving ? Slot : 0;
+        const RefPtr<tp::rhi::ConstantBufferView> View = Device.CreateConstantBufferView(*Item.m_Constants, Version);
+
+        if (!View)
+        {
+            return false;
+        }
+
+        if (IsMoving)
+        {
+            memcpy(Item.m_Constants->GetMemory(Version), &Constants, sizeof(Constants));
+        }
+
+        Item.m_Descriptors[Slot] = CreateDescriptorSet();
+        Item.m_Descriptors[Slot]->SetConstants(1, tp::rhi::StageMask_Vertex | tp::rhi::StageMask_Pixel, View);
+    }
 
     for (const TextureSlot& Slot : Slots)
     {
@@ -636,7 +671,10 @@ bool TitleSceneView::DescribeMaterial(const tp::K_MATH::CMatrix& World, const tp
             return false;
         }
 
-        Item.m_Descriptors->SetTexture(Slot.m_Register, tp::rhi::StageMask_Pixel, Texture->GetTextureView());
+        for (const RefPtr<tp::rhi::DescriptorSet>& Descriptors : Item.m_Descriptors)
+        {
+            Descriptors->SetTexture(Slot.m_Register, tp::rhi::StageMask_Pixel, Texture->GetTextureView());
+        }
     }
 
     return true;
@@ -725,17 +763,30 @@ void TitleSceneView::WriteViewConstants(uint32_t FrameSlot, float Seconds)
     memcpy(m_ViewConstants[static_cast<size_t>(View::Mirror)]->GetMemory(FrameSlot), &Constants, sizeof(Constants));
 }
 
-void TitleSceneView::DrawItems(tp::rhi::CommandList& Commands, View From, Kind Wanted)
+void TitleSceneView::MoveItems(uint32_t FrameSlot)
+{
+    static_assert(offsetof(MaterialConstants, m_World) == 0);
+
+    for (const DrawItem& Item : m_Items)
+    {
+        if (Item.m_pMover != nullptr)
+        {
+            memcpy(Item.m_Constants->GetMemory(FrameSlot), &Item.m_pMover->m_World, sizeof(Item.m_pMover->m_World));
+        }
+    }
+}
+
+void TitleSceneView::DrawItems(tp::rhi::CommandList& Commands, View From, Kind Wanted, uint32_t FrameSlot)
 {
     for (const DrawItem& Item : m_Items)
     {
-        if (Item.m_Kind != Wanted)
+        if (Item.m_Kind != Wanted || (Item.m_pMover != nullptr && !Item.m_pMover->m_bVisible))
         {
             continue;
         }
 
         Commands.SetPipelineState(*m_Pipelines[static_cast<size_t>(From)][static_cast<size_t>(Wanted)][Item.m_bTwoSided]);
-        Commands.SetDescriptorSet(*Item.m_Descriptors);
+        Commands.SetDescriptorSet(*Item.m_Descriptors[FrameSlot]);
 
         for (uint32_t Slot = 0; Slot < _countof(kVertexAttributes); ++Slot)
         {
@@ -759,14 +810,14 @@ void TitleSceneView::DrawScene(tp::rhi::CommandList& Commands, View From, uint32
     Commands.BeginRenderPass(Lump);
     Commands.SetDescriptorSet(*m_ViewDescriptors[static_cast<size_t>(From)][FrameSlot]);
 
-    DrawItems(Commands, From, Kind::Standard);
+    DrawItems(Commands, From, Kind::Standard, FrameSlot);
 
     if (From == View::Main)
     {
-        DrawItems(Commands, From, Kind::Water);
+        DrawItems(Commands, From, Kind::Water, FrameSlot);
     }
 
-    DrawItems(Commands, From, Kind::Transparent);
+    DrawItems(Commands, From, Kind::Transparent, FrameSlot);
     Commands.EndRenderPass();
     Commands.EndEvent();
 }
@@ -808,6 +859,11 @@ void TitleSceneView::Record(tp::rhi::CommandList& Commands, float Seconds, uint3
         m_bCollected = true;
     }
 
+    if (!m_bEffectsCollected)
+    {
+        CollectEffects();
+    }
+
     if ((m_Width != Width || m_Height != Height) && !CreateTargets(Width, Height))
     {
         capgras::Log("the title's scene has no targets of %u x %u", Width, Height);
@@ -820,6 +876,7 @@ void TitleSceneView::Record(tp::rhi::CommandList& Commands, float Seconds, uint3
     const D3D11_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float>(Width), static_cast<float>(Height), 0.0f, 1.0f };
 
     WriteViewConstants(FrameSlot, Seconds);
+    MoveItems(FrameSlot);
     Commands.SetViewports({ &Viewport, 1 });
     DrawScene(Commands, View::Mirror, FrameSlot);
     DrawScene(Commands, View::Main, FrameSlot);

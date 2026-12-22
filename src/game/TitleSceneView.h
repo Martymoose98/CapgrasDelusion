@@ -99,6 +99,8 @@ private:
         float m_Padding[2];
     };
 
+    using FrameDescriptors = std::array<tp::rhi::RefPtr<tp::rhi::DescriptorSet>, kFramesInFlight>;
+
     /** @brief One submesh with its material. */
     struct DrawItem
     {
@@ -107,7 +109,9 @@ private:
         const tp::gx::ResMesh::ShapeBuffers* m_pShape = nullptr;
         uint32_t m_FirstIndex = 0;
         uint32_t m_IndexCount = 0;
-        tp::rhi::RefPtr<tp::rhi::DescriptorSet> m_Descriptors;
+        FrameDescriptors m_Descriptors;
+        const EffectModel* m_pMover = nullptr; // for a part that moves
+        tp::rhi::RefPtr<tp::rhi::Buffer> m_Constants;
     };
 
     /** @brief A picture with a depth that is drawn into and read later in the frame. */
@@ -119,8 +123,6 @@ private:
 
     using KindPipelines = std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, 2>; // by whether both sides are drawn
     using ViewPipelines = std::array<KindPipelines, static_cast<size_t>(Kind::Count)>;
-    using FrameDescriptors = std::array<tp::rhi::RefPtr<tp::rhi::DescriptorSet>, kFramesInFlight>;
-
     template <typename T>
     using PerView = std::array<T, static_cast<size_t>(View::Count)>;
 
@@ -133,14 +135,17 @@ private:
     bool ReadSettings(void);
 
     void CollectItems(void);
+    void CollectEffects(void);
     void AddMesh(const MeshInstance& Instance, const tp::gx::ResMesh& Mesh);
-    bool AddItem(const MeshInstance& Instance, const tp::gx::ResMesh& Mesh, const tp::gx::tpGxMeshHead::SubMesh& Part);
+    bool AddItem(const tp::res::ResourcePack& MeshPack, const tp::gx::ResMesh& Mesh, const tp::gx::tpGxMeshHead::SubMesh& Part,
+                 const tp::K_MATH::CMatrix& World, const EffectModel* Mover);
     bool DescribeMaterial(const tp::K_MATH::CMatrix& World, const tp::res::ResourcePack& Pack,
                           const tp::gx::tpGxMaterialInstanceV2& Material, DrawItem& Item);
 
     void WriteViewConstants(uint32_t FrameSlot, float Seconds);
+    void MoveItems(uint32_t FrameSlot);
     void DrawScene(tp::rhi::CommandList& Commands, View From, uint32_t FrameSlot);
-    void DrawItems(tp::rhi::CommandList& Commands, View From, Kind Wanted);
+    void DrawItems(tp::rhi::CommandList& Commands, View From, Kind Wanted, uint32_t FrameSlot);
     void DrawScreen(tp::rhi::CommandList& Commands, const wchar_t* Name, const tp::rhi::DrawLump& Lump,
                     const tp::rhi::PipelineState& Pipeline, const tp::rhi::DescriptorSet& Descriptors);
 
@@ -150,6 +155,7 @@ private:
     const tp::gx::BloomSetting* m_pBloomSetting = nullptr; // in m_EnvironmentFiles
     float m_Exposure = 1.0f;
     bool m_bCollected = false;
+    bool m_bEffectsCollected = false;
     uint32_t m_Frame = 0;
     uint32_t m_Width = 0;
     uint32_t m_Height = 0;

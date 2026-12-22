@@ -28,6 +28,7 @@
 #include "game/InputManager.h"
 #include "game/TextTable.h"
 #include "game/TitleMenu.h"
+#include "libtp/effect_lib/EmtPlayer.h"
 #include "libtp/fnd/Hash.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/fnd/SafeHandle.h"
@@ -1003,6 +1004,117 @@ static void TestTitleCamera(void)
     CHECK(Out[2] / Out[3] > 0.99f && Out[2] / Out[3] < 1.0f); // near the far end of the depth range, as 0.05 to 2500 makes it
 }
 
+/** @brief Whether two matrices turn alike. */
+static bool IsSameRotation(const tp::K_MATH::CMatrix& Left, const tp::K_MATH::CMatrix& Right)
+{
+    static constexpr float kTolerance = 0.00001f;
+
+    for (int Row = 0; Row < 3; ++Row)
+    {
+        for (int Column = 0; Column < 3; ++Column)
+        {
+            if (std::fabs(Left.m_Rows[Row][Column] - Right.m_Rows[Row][Column]) > kTolerance)
+            {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+static void TestRotations(void)
+{
+    using namespace tp::K_MATH;
+
+    // Three angles as a quaternion turn as the three matrices do, one after the other.
+    const CVector Angles = { 0.4f, -1.1f, 2.3f };
+    const CQuaternion Turn = MakeRotation(Angles);
+    const CMatrix Expected = MakeRotationZ(Angles.m_Z) * MakeRotationY(Angles.m_Y) * MakeRotationX(Angles.m_X);
+    CHECK(IsSameRotation(MakeTransform({}, Turn, 1.0f), Expected));
+
+    // Half of the way to an angle is half the angle, also when the second rotation is written with the other sign.
+    const CQuaternion Right = MakeRotation({ 0.0f, 0.0f, 1.0f });
+    const CQuaternion Negated = { -Right.m_X, -Right.m_Y, -Right.m_Z, -Right.m_W };
+    CHECK(IsSameRotation(MakeTransform({}, Slerp({}, Right, 0.5f), 1.0f), MakeRotationZ(0.5f)));
+    CHECK(IsSameRotation(MakeTransform({}, Slerp({}, Negated, 0.5f), 1.0f), MakeRotationZ(0.5f)));
+    CHECK(IsSameRotation(MakeTransform({}, Slerp(Turn, Turn, 0.5f), 1.0f), Expected));
+}
+
+/** @brief An EMT file of two frames: it moves by 2 along x in the first, and its node is hidden in the second. */
+static std::vector<uint32_t> MakeEmt(void)
+{
+    static constexpr uint32_t kCurveCount = 10;
+    static constexpr uint32_t kCurveWords = 6;
+    static constexpr uint32_t kLength = 5; // the places of the parts, in words
+    static constexpr uint32_t kNodes = 7;
+    static constexpr uint32_t kTable = 11;
+    static constexpr uint32_t kCurves = kTable + kCurveCount;
+    static constexpr uint32_t kSamples = kCurves + kCurveCount * kCurveWords;
+
+    std::vector<uint32_t> File(kSamples + 6);
+    const auto SetFloat = [&File](uint32_t Word, float Value) { memcpy(&File[Word], &Value, sizeof(Value)); };
+    const auto Point = [&File](uint32_t Word, uint32_t Target) { File[Word] = (Target - Word) * sizeof(uint32_t); };
+
+    memcpy(File.data(), "EVMT", 4);
+    Point(2, kLength);
+    File[3] = kCurveCount;
+    Point(4, kNodes);
+    File[kLength] = 2;
+    File[kNodes] = 1;
+    Point(kNodes + 2, kTable);
+
+    for (uint32_t Index = 0; Index < kCurveCount; ++Index)
+    {
+        const uint32_t Curve = kCurves + Index * kCurveWords;
+        Point(kTable + Index, Curve);
+        File[Curve] = tp::effect_lib::EmtHeader::Curve::Constant;
+        SetFloat(Curve + 1, Index < 3 ? 1.0f : 0.0f); // the scale is 1, everything else 0
+    }
+
+    const uint32_t PositionX = kCurves + 6 * kCurveWords;
+    File[PositionX] = tp::effect_lib::EmtHeader::Curve::SampleFloat;
+    Point(PositionX + 1, kSamples);
+    File[kSamples] = 3;
+    SetFloat(kSamples + 2, 2.0f);
+    SetFloat(kSamples + 3, 2.0f);
+
+    const uint32_t Visibility = kCurves + 9 * kCurveWords;
+    File[Visibility] = tp::effect_lib::EmtHeader::Curve::SampleByte;
+    Point(Visibility + 1, kSamples + 4);
+    File[kSamples + 4] = 3;
+    File[kSamples + 5] = 0x000001; // shown, hidden, hidden
+
+    return File;
+}
+
+static void TestEmtPlayer(void)
+{
+    using tp::effect_lib::CEmtPlayer;
+    using tp::effect_lib::EmtHeader;
+
+    const std::vector<uint32_t> File = MakeEmt();
+    const auto* Header = reinterpret_cast<const EmtHeader*>(File.data());
+    const size_t Size = File.size() * sizeof(uint32_t);
+    const CEmtPlayer Player(capgras::ByteRange(File.data(), Size), Header);
+    tp::K_MATH::CMatrix Matrix;
+
+    CHECK(Player.GetLength() == 2.0f);
+    CHECK(Player.GetMatrix(0.0f, Matrix) && Matrix.m_Rows[0][3] == 0.0f && Matrix.m_Rows[1][1] == 1.0f);
+    CHECK(Player.GetMatrix(0.25f, Matrix) && Matrix.m_Rows[0][3] == 0.5f);
+    CHECK(!Player.GetMatrix(1.0f, Matrix));
+
+    // A file that ends too early has no animation, wherever it ends.
+    bool IsRefused = !CEmtPlayer().GetMatrix(0.0f, Matrix);
+
+    for (size_t Shorter = 0; Shorter + sizeof(uint32_t) <= Size; Shorter += sizeof(uint32_t))
+    {
+        IsRefused = IsRefused && CEmtPlayer(capgras::ByteRange(File.data(), Shorter), Header).GetLength() == 0.0f;
+    }
+
+    CHECK(IsRefused);
+}
+
 static void TestLevel(void)
 {
     // One layer, one group, one point light: the tables of docs/title_scene.md behind a BXON header.
@@ -1827,6 +1939,8 @@ int main(void)
     TestCTaskManager();
     TestPartGroups();
     TestTitleCamera();
+    TestRotations();
+    TestEmtPlayer();
     TestLevel();
     TestVorbisTransform();
     TestVorbisCodebook();

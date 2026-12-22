@@ -34,6 +34,10 @@ add_library(libtp STATIC
     src/capgras/ByteRange.h
     src/capgras/Log.cpp
     src/capgras/Log.h
+    src/libtp/effect_lib/EmtPlayer.cpp
+    src/libtp/effect_lib/EmtPlayer.h
+    src/libtp/eft/ResEfd.cpp
+    src/libtp/eft/ResEfd.h
     src/libtp/fnd/Hash.cpp
     src/libtp/fnd/Hash.h
     src/libtp/fnd/RelPtr.h
@@ -221,6 +225,8 @@ add_library(game STATIC
     src/game/TextTable.h
     src/game/TitleBG.cpp
     src/game/TitleBG.h
+    src/game/TitleEffects.cpp
+    src/game/TitleEffects.h
     src/game/TitleMenu.cpp
     src/game/TitleMenu.h
     src/game/TitleScene.cpp

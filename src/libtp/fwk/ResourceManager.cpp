@@ -1,6 +1,7 @@
 #include "libtp/fwk/ResourceManager.h"
 
 #include "capgras/Log.h"
+#include "libtp/eft/ResEfd.h"
 #include "libtp/gx/ResMesh.h"
 #include "libtp/gx/ResShader.h"
 #include "libtp/gx/ResTexture.h"
@@ -25,7 +26,7 @@ static constexpr UnbuiltKind kUnbuiltKinds[] = {
     { "rskl", 0x1451EC2B0 },
     { "cjf", 0x1451EC190 },        { "cta", 0x1451EC250 },    { "pbs", 0x1451EBB00 },    { "pbc", 0x1451EBB60 },
     { "cmfl", 0x1451EBD60 },       { "cuf", 0x1451EC310 },    { "bact", 0x1415561D0 },
-    { "efd", 0x1451EBCA0 },        { "system_sse", 0x14513FD80 }, { "uvlmap", 0x14513FEA0 },
+    { "system_sse", 0x14513FD80 }, { "uvlmap", 0x14513FEA0 },
     { "ps_sse", 0x14513FDE0 },     { "albedo", 0x14513FE40 }, { "msp", 0x14176F320 },
     { "cgol", 0x14512CE20 },       { "mdvl", 0x14512D1E0 },   { "timl", 0x14512D300 },   { "ctf", 0x14512D000 },
     { "ctfl", 0x14512D000 },       { "scrl", 0x14512FB80 },   { "act", 0x14512D0C0 },    { "emt", 0x14512D060 },
@@ -50,6 +51,7 @@ void ResourceManager::SetDataFolders(const char* DataFolder, const char* LooseFo
 
 void ResourceManager::RegisterKinds(void)
 {
+    m_Factory.Register("efd", [](void) { return std::make_unique<eft::ResEfd>(); });
     m_Factory.Register("bxon", [](void) { return std::make_unique<xon::ResXon>(); });
     m_Factory.Register("xap", [](void) { return std::make_unique<res::ResXonAssetParam>(); });
     m_Factory.Register("rmesh", [](void) { return std::make_unique<gx::ResMesh>(); });

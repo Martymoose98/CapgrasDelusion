@@ -55,6 +55,12 @@ CVector Rotate(const CQuaternion& Rotation, const CVector& Vector) noexcept;
 /** @brief Position * Rotation * Scale. Inlined in 0x1400F19B0 (read). */
 CMatrix MakeTransform(const CVector& Position, const CQuaternion& Rotation, float Scale) noexcept;
 
+/** @brief Turns by the three angles of Euler, in radians: about x first, then y, then z. 0x1408CBC00 (read). */
+CQuaternion MakeRotation(const CVector& Angles) noexcept;
+
+/** @brief From one rotation to another on the shorter way, Passed from 0 to 1. 0x14010ABD0 (read). */
+CQuaternion Slerp(const CQuaternion& From, const CQuaternion& To, float Passed) noexcept;
+
 /** @brief Turns by an angle in radians about one of the three axes. */
 CMatrix MakeRotationX(float Angle) noexcept;
 CMatrix MakeRotationY(float Angle) noexcept;

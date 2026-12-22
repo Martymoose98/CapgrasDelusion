@@ -7,6 +7,7 @@
 
 #include "game/BgManager.h"
 #include "game/CCamera.h"
+#include "game/CTitleTask.h"
 #include "game/LightManager.h"
 
 /** @brief A mesh to draw: which one, where, and whether at all. */
@@ -59,6 +60,9 @@ public:
     std::span<const MeshInstance> GetMeshes(void) const noexcept { return m_Meshes; }
     const CameraState& GetCamera(void) const { return CameraManager::GetInstance().GetState(); }
     const LightState& GetLight(void) const noexcept { return m_Light; }
+
+    /** @brief The meshes of the title's effect. They come after the level; from then on their number stays, and they move. */
+    std::span<const EffectModel> GetEffectModels(void) const noexcept { return CTitleTask::GetInstance().GetEffectModels(); }
 
 private:
     void CollectScene(void);

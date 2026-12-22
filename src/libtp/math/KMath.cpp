@@ -6,6 +6,7 @@ namespace tp::K_MATH
 {
 
 static constexpr float kSmallestDeterminant = 0.0000001f; // 0x140341E60
+static constexpr float kNearlyEqualCosine = 0.99999f;       // 0x14010ABD0: above it a straight line is good enough
 static constexpr int kAxes = 3;
 static constexpr int kRows = 4;
 
@@ -74,6 +75,43 @@ CMatrix MakeTransform(const CVector& Position, const CQuaternion& Rotation, floa
     Result.SetColumn(kTranslationColumn, Position);
 
     return Result;
+}
+
+CQuaternion MakeRotation(const CVector& Angles) noexcept
+{
+    const float SineX = sinf(Angles.m_X / 2.0f);
+    const float SineY = sinf(Angles.m_Y / 2.0f);
+    const float SineZ = sinf(Angles.m_Z / 2.0f);
+    const float CosineX = cosf(Angles.m_X / 2.0f);
+    const float CosineY = cosf(Angles.m_Y / 2.0f);
+    const float CosineZ = cosf(Angles.m_Z / 2.0f);
+
+    return { SineX * CosineY * CosineZ - CosineX * SineY * SineZ, CosineX * SineY * CosineZ + SineX * CosineY * SineZ,
+             CosineX * CosineY * SineZ - SineX * SineY * CosineZ, CosineX * CosineY * CosineZ + SineX * SineY * SineZ };
+}
+
+CQuaternion Slerp(const CQuaternion& From, const CQuaternion& To, float Passed) noexcept
+{
+    const float Product = From.m_X * To.m_X + From.m_Y * To.m_Y + From.m_Z * To.m_Z + From.m_W * To.m_W;
+    const float Cosine = fabsf(Product);
+    float FromShare = 1.0f - Passed;
+    float ToShare = Passed;
+
+    if (Cosine <= kNearlyEqualCosine)
+    {
+        const float Angle = acosf(Cosine);
+        const float InverseSine = 1.0f / sqrtf(1.0f - Cosine * Cosine);
+        FromShare = sinf(FromShare * Angle) * InverseSine;
+        ToShare = sinf(ToShare * Angle) * InverseSine;
+    }
+
+    FromShare = Product < 0.0f ? -FromShare : FromShare;
+
+    const CQuaternion Sum = { From.m_X * FromShare + To.m_X * ToShare, From.m_Y * FromShare + To.m_Y * ToShare,
+                              From.m_Z * FromShare + To.m_Z * ToShare, From.m_W * FromShare + To.m_W * ToShare };
+    const float Length = sqrtf(Sum.m_X * Sum.m_X + Sum.m_Y * Sum.m_Y + Sum.m_Z * Sum.m_Z + Sum.m_W * Sum.m_W);
+
+    return { Sum.m_X / Length, Sum.m_Y / Length, Sum.m_Z / Length, Sum.m_W / Length };
 }
 
 CMatrix MakeRotationX(float Angle) noexcept

@@ -1,6 +1,7 @@
 #include "game/CTitleTask.h"
 
-#include "capgras/Log.h"
+#include <numbers>
+
 #include "game/BgManager.h"
 #include "game/LightManager.h"
 #include "game/TitleBG.h"
@@ -21,6 +22,8 @@ static constexpr uint32_t kWeaponParts = 2;
 static constexpr uint8_t kFlowerLights = 6;
 static constexpr uint8_t kWeaponLights = 7;
 
+static constexpr float kEffectYaw = std::numbers::pi_v<float>; // the effects stand at the origin, turned by 180 degrees: 0x140BAB270
+
 void TitleCamera::Calculate(bool)
 {
     m_FieldOfView = kCameraFieldOfView;
@@ -36,15 +39,15 @@ CTitleTask& CTitleTask::GetInstance(void)
 
 void CTitleTask::OnStart(int32_t)
 {
-    capgras::NotBuilt(0x140359230, "the effects of effect/TITLE");
-
     m_bMenuReady = false;
+    m_Effects.Load();
     CameraManager::GetInstance().Add(m_Camera);
     CameraManager::GetInstance().SetActive(m_Camera);
 }
 
 void CTitleTask::OnEnd(int32_t)
 {
+    m_Effects.Finalize();
     LightManager::GetInstance().Clear();
     CameraManager::GetInstance().Remove(m_Camera);
     TitleBG::GetInstance().Release();
@@ -62,7 +65,7 @@ void CTitleTask::ShowScene(uint32_t PartGroup, uint32_t HiddenPartGroup, uint8_t
     Lights.SetGroupOn(HiddenLightGroup, false);
 }
 
-void CTitleTask::Update(float)
+void CTitleTask::Update(float DeltaSeconds)
 {
     // Retail does not ask whether the level is ready: the title's sequence starts this task only then (0x14070AE10).
     if (m_bMenuReady && TitleBG::GetInstance().GetState() == TitleBG::State::Ready)
@@ -75,6 +78,13 @@ void CTitleTask::Update(float)
         {
             ShowScene(kFlowerParts, kWeaponParts, kFlowerLights, kWeaponLights);
         }
+    }
+
+    if (TitleBG::GetInstance().IsShown())
+    {
+        const TitleEffects::Number Effect = (m_Endings & kEndingE) != 0 ? TitleEffects::Number::Swords : TitleEffects::Number::Flower;
+        m_Effects.Create(Effect, tp::K_MATH::MakeRotationY(kEffectYaw));
+        m_Effects.Update(DeltaSeconds);
     }
 
     CameraManager::GetInstance().Update();
