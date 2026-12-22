@@ -146,6 +146,8 @@ add_library(libtp STATIC
     src/libtp/effect_lib/EffectRandom.h
     src/libtp/effect_lib/EffectShaders.cpp
     src/libtp/effect_lib/EffectShaders.h
+    src/libtp/effect_lib/EffectSolidShaders.cpp
+    src/libtp/effect_lib/EffectSolidShaders.h
     src/libtp/effect_lib/EffectTextures.cpp
     src/libtp/effect_lib/EffectTextures.h
     src/libtp/effect_lib/EmtPlayer.cpp
@@ -380,6 +382,8 @@ add_library(libtp STATIC
     src/libtp/rs/ComputePass.h
     src/libtp/rs/DynamicResolution.cpp
     src/libtp/rs/DynamicResolution.h
+    src/libtp/rs/EffectSpriteDrawer.cpp
+    src/libtp/rs/EffectSpriteDrawer.h
     src/libtp/rs/FogConstants.cpp
     src/libtp/rs/FogConstants.h
     src/libtp/rs/FrameConstants.cpp
@@ -391,6 +395,8 @@ add_library(libtp STATIC
     src/libtp/rs/PassBombCylinder.h
     src/libtp/rs/PassDOF.cpp
     src/libtp/rs/PassDOF.h
+    src/libtp/rs/PassEffectGBuffer.cpp
+    src/libtp/rs/PassEffectGBuffer.h
     src/libtp/rs/PassEffectParticle.cpp
     src/libtp/rs/PassEffectParticle.h
     src/libtp/rs/PassFog.cpp

@@ -212,6 +212,8 @@ void StateCache::FlushForDraw(void)
         FlushStage(Stage);
     }
 
+    // What a compute shader has read may be a target now, and has to leave its register first: see StopReading.
+    Flush(m_Resources[kComputeStage], &ID3D11DeviceContext::CSSetShaderResources);
     FlushTargets();
 }
 

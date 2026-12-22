@@ -1,6 +1,9 @@
 #pragma once
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
+#include <iterator>
 #include <span>
 #include <vector>
 
@@ -23,8 +26,9 @@ struct EffectVertex
     Vector4 m_Color;
     float m_Texture[2];
     float m_Detail[3];  // where the next picture of the texture is, and how much of it is seen; of a lit sprite its normal
-    float m_Tangent[3]; // only for the shaders with a normal map, which are not built
-    Vector4 m_Middle;   // of the four; w says where the sun's shadow comes from: 1 from its maps, -1 from the shadow volume
+    float m_Tangent[3]; // only for the shaders of PassEffectGBuffer, which have a normal map
+    Vector4 m_Middle;   // of the four; w says where the sun's shadow comes from: 1 from its maps, -1 from the shadow volume. For
+                        // PassEffectGBuffer x is the kind of the surface instead, as the G-buffer counts them
 };
 
 static_assert(offsetof(EffectVertex, m_Detail) == 40);
@@ -39,13 +43,42 @@ enum class EffectShader : uint32_t
     Lit = 4, // and soft
     Soft = 6,
     SoftBlended = 10, // goes over from one picture of the texture into the next
+
+    // Surfaces for the G-buffer, with colour, material, normals and light of their own. They differ in what cuts holes into them.
+    SolidDithered = 14,     // the opacity, by a pattern
+    Solid = 15,             // the opacity, at one threshold
+    SolidSoftDithered = 16, // the same as 14, and near a surface behind it
+    SolidSoft = 17,         // the same as 15, and by a pattern near a surface behind it
+    SolidBandDithered = 18, // the same as 16, and far from it
+    SolidBand = 19,         // the same as 17, and far from it
 };
+
+/** @brief Whether PassEffectGBuffer draws it. */
+constexpr bool IsSolidShader(uint32_t Shader) noexcept
+{
+    return Shader >= static_cast<uint32_t>(EffectShader::SolidDithered) && Shader <= static_cast<uint32_t>(EffectShader::SolidBand);
+}
+
+/** @brief How many textures belong together. The same three groups as in 0x1408D27D0 (read). */
+constexpr uint32_t GetTexturesPerSet(uint32_t Shader) noexcept
+{
+    constexpr uint32_t kWithTwo[] = { 1, 9, 12 };
+
+    if (IsSolidShader(Shader))
+    {
+        return 4; // colour, material, normals, light of its own
+    }
+
+    return std::find(std::begin(kWithTwo), std::end(kWithTwo), Shader) != std::end(kWithTwo) ? 2 : 1;
+}
 
 /** @brief What sprites have to share to be drawn at one go. Retail packs it into a key of 64 bits and three bytes. */
 struct EffectRunKind
 {
+    static constexpr size_t kMaxTextures = 4;
+
     const eft::ResEfd* m_pFile = nullptr;
-    int32_t m_Texture = -1; // in the file
+    std::array<int32_t, kMaxTextures> m_Textures = { -1, -1, -1, -1 }; // in the file; most shaders have one
     uint32_t m_Shader = 0;
     int32_t m_Blend = 0;
     int32_t m_DepthTest = 0;
@@ -112,10 +145,19 @@ struct EffectDrawLists
     EffectLighting m_Lighting;
     std::vector<EffectLight> m_Lights;
     std::vector<EffectModel> m_Models; // with the scene's meshes
-    EffectDrawList m_Blended;    // PassEffectParticle
+
+    // Three of PassEffectParticle, in this order. The first two write the depth, so what is behind them is hidden from the third.
+    EffectDrawList m_DepthOnly;
+    EffectDrawList m_Solid;
+    EffectDrawList m_Blended;
+
     EffectDrawList m_Distortion; // PassEffectDistortion
+    EffectDrawList m_GBuffer;    // PassEffectGBuffer
 
     void Clear(void) noexcept;
+
+    /** @brief Where a sprite goes. 0x14081B560 (read). */
+    EffectDrawList& Choose(const EffectRunKind& Kind) noexcept;
 };
 
 } // namespace tp::effect_lib

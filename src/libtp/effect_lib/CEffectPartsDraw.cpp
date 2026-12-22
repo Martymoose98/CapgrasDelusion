@@ -2,6 +2,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <numbers>
 #include <utility>
 #include <vector>
 
@@ -35,9 +36,16 @@ static bool IsLit(uint32_t Shader) noexcept
     return (Shader <= kLastInMask && (kLitShaders >> Shader & 1) != 0) || (Shader >= kFirstSolid && Shader <= kLastSolid);
 }
 
+static void Store(const Vector4& Source, float (&Target)[3]) noexcept
+{
+    Target[0] = Source.m_X;
+    Target[1] = Source.m_Y;
+    Target[2] = Source.m_Z;
+}
+
 /**
- * @brief A lit sprite is lit as if it were a cushion: its corners look away from its middle. 0x1407FF8C0 (read), for the shaders 3, 4, 7,
- * 11 and 14 to 19. @param Shown the sprite's own axes.
+ * @brief A lit sprite is lit as if it were a cushion: its corners look away from its middle. 0x1407FF8C0 for the shaders 3, 4, 7 and 11,
+ * and 0x1408001C0 for 14 to 19 (read), which alone take the tangents. @param Shown the sprite's own axes.
  */
 static void BendNormals(const CMatrix& Shown, const ParticleRecord& Record,
                         EffectVertex (&Corners)[EffectDrawList::kCornerCount]) noexcept
@@ -51,9 +59,45 @@ static void BendNormals(const CMatrix& Shown, const ParticleRecord& Record,
     for (uint32_t Index = 0; Index < EffectDrawList::kCornerCount; ++Index)
     {
         const Vector4 Normal = TransformDirection(Shown, { kSignX[Index] * X, kSignY[Index] * Y, Z, 0.0f });
-        Corners[Index].m_Detail[0] = Normal.m_X;
-        Corners[Index].m_Detail[1] = Normal.m_Y;
-        Corners[Index].m_Detail[2] = Normal.m_Z;
+        Store(Normal, Corners[Index].m_Detail);
+
+        if (IsSolidShader(Record.m_Shader))
+        {
+            Store(Cross({ Shown.m_Rows[0][1], Shown.m_Rows[1][1], Shown.m_Rows[2][1], 0.0f }, Normal), Corners[Index].m_Tangent);
+        }
+    }
+}
+
+/**
+ * @brief The normal of a flat quad, and as its tangent the x axis, turned on the shortest way that brings z to the normal. In 0x1408085F0
+ * (read), for a solid stripe.
+ */
+static void SetFlatNormals(EffectVertex (&Corners)[EffectDrawList::kCornerCount]) noexcept
+{
+    static constexpr float kStraight = 0.99999f; // 0x140AC7480
+    const Vector4& LeftAbove = Corners[1].m_Position;
+    Vector4 Normal = Cross(Corners[0].m_Position - LeftAbove, Corners[2].m_Position - LeftAbove);
+    Normal = IsNotZero(Normal) ? Normalize(Normal) : Normal;
+
+    Vector4 Tangent = { 1.0f, 0.0f, 0.0f, 0.0f };
+    Vector4 Shown = { 0.0f, 0.0f, 1.0f, 0.0f };
+
+    if (Normal.m_Z < -kStraight)
+    {
+        Tangent.m_X = -1.0f;
+        Shown.m_Z = -1.0f;
+    }
+    else if (Normal.m_Z <= kStraight && IsNotZero(Normal))
+    {
+        const float Share = 1.0f / (1.0f + Normal.m_Z);
+        Tangent = { 1.0f - Normal.m_X * Normal.m_X * Share, -Normal.m_X * Normal.m_Y * Share, -Normal.m_X, 0.0f };
+        Shown = Normal;
+    }
+
+    for (EffectVertex& Corner : Corners)
+    {
+        Store(Shown, Corner.m_Detail);
+        Store(Tangent, Corner.m_Tangent);
     }
 }
 
@@ -432,9 +476,38 @@ float CEffectPartsBase::GetSpeedAngle(const CParticleStatus& Particle, const Cur
     return -std::atan2(Seen.m_X, Seen.m_Y);
 }
 
+CMatrix CEffectPartsBase::TurnAboutAxis(const CMatrix& World) const
+{
+    static constexpr float kAlongTheView = 0.99999f; // 0x140801360: seen from its end, the axis says nothing
+    static const CMatrix s_QuarterTurn = MakeTurnX(std::numbers::pi_v<float> / 2.0f);
+
+    const CMatrix Seen = Multiply(m_Manager.GetView(), World);
+    const float(&Eye)[4] = Seen.m_Rows[2]; // the way to the camera, as the sprite sees it
+    CMatrix Result = World;
+
+    if (std::fabs(Eye[2]) < kAlongTheView)
+    {
+        CMatrix Turn = MakeTurnZ(std::atan2(-Eye[0], Eye[1]));
+
+        if (m_Emitter.m_Rotation.m_Z != 0.0f)
+        {
+            Turn = Multiply(Turn, MakeTurnY(m_Emitter.m_Rotation.m_Z));
+        }
+
+        Result = Multiply(Result, Turn);
+    }
+
+    return Multiply(Result, s_QuarterTurn);
+}
+
 CMatrix CEffectPartsBase::GetSpriteTransform(const CParticleStatus& Particle, bool bBillboard) const
 {
     const CMatrix World = GetParticleWorld(Particle);
+
+    if (m_Particle.m_Facing == ParticleRecord::Facing_SpaceAxis)
+    {
+        return TurnAboutAxis(World);
+    }
 
     if (!bBillboard)
     {
@@ -484,7 +557,7 @@ void CEffectPartsBase::Draw(const Vector4& EffectColor, EffectDrawLists& Lists)
 
     const auto Shader = static_cast<EffectShader>(m_Particle.m_Shader);
     const bool bKnownShader = Shader == EffectShader::Plain || Shader == EffectShader::Distortion || Shader == EffectShader::Lit ||
-                              Shader == EffectShader::Soft || Shader == EffectShader::SoftBlended;
+                              Shader == EffectShader::Soft || Shader == EffectShader::SoftBlended || IsSolidShader(m_Particle.m_Shader);
 
     const Vector4 White = { 1.0f, 1.0f, 1.0f, EffectColor.m_W };
     const Vector4& Color = m_Particle.m_bIgnoresEffectColor != 0 ? White : EffectColor;
@@ -501,9 +574,9 @@ void CEffectPartsBase::Draw(const Vector4& EffectColor, EffectDrawLists& Lists)
         return;
     }
 
-    if (!bKnownShader || m_Particle.m_Facing == ParticleRecord::Facing_SpaceAxis)
+    if (!bKnownShader)
     {
-        capgras::NotBuilt(0x14081EBF0, "tp::effect_lib: the effects' shaders that no level uses");
+        capgras::NotBuilt(0x14081EBF0, "tp::effect_lib: the effects' shaders 1, 3, 5, 7 to 9 and 11 to 13");
         return;
     }
 
@@ -525,8 +598,24 @@ void CEffectPartsBase::Draw(const Vector4& EffectColor, EffectDrawLists& Lists)
     m_World = KeptWorld;
 }
 
-void CEffectPartsBase::DrawModels(Vector4 EffectColor, EffectDrawLists& Lists) const
+/** @brief These face the camera. Retail compares once with and once without a sign, so what is below 0 does not. */
+static bool IsBillboard(int32_t Facing) noexcept
 {
+    return Facing == ParticleRecord::Facing_SpaceCamera || (Facing >= 0 && Facing < ParticleRecord::Facing_SpaceAxis) ||
+           Facing >= ParticleRecord::Facing_Count;
+}
+
+/** @brief Slot 13 of the meshes. 0x1408033A0 (read). */
+void CEffectPartsBase::DrawModels(Vector4 EffectColor, EffectDrawLists& Lists)
+{
+    // If no particle has been moved in this frame, retail turns them to the camera by a frame without time. That bears those that are due,
+    // and takes the emitter's own transform for the effect's, so that it counts twice.
+    if (!m_bHasMoved && IsBillboard(m_Particle.m_Facing))
+    {
+        Update(0.0f, CMatrix(m_World), false);
+    }
+
+    m_bHasMoved = false;
     EffectColor.m_W *= GetEmitterOpacity();
     const Vector4 Scale = m_Effect.GetScale();
     const Vector4 Pivot = ToVector(m_Particle.m_Pivot);
@@ -607,21 +696,13 @@ void CEffectPartsBase::DrawSprites(Vector4 EffectColor, EffectDrawLists& Lists)
     Kind.m_DepthTest = m_Particle.m_DepthTest;
     Kind.m_bClampsTexture = m_Particle.m_bClampsTexture != 0;
 
-    // What fades is no longer solid.
-    if (Kind.m_Blend == ParticleRecord::Blend_None && EffectColor.m_W < kNearlyOpaque)
+    // What fades is no longer solid, but for the surfaces of the G-buffer, which get holes.
+    if (Kind.m_Blend == ParticleRecord::Blend_None && !IsSolidShader(Kind.m_Shader) && EffectColor.m_W < kNearlyOpaque)
     {
         Kind.m_Blend = ParticleRecord::Blend_Alpha;
     }
 
-    if (Kind.m_Blend == ParticleRecord::Blend_None || Kind.m_Blend == ParticleRecord::Blend_DepthOnly)
-    {
-        capgras::NotBuilt(0x1408A4F90, "tp::rs::PassEffectGBuffer: sprites that hide what is behind them");
-        return;
-    }
-
-    EffectDrawList& List = Kind.m_Shader == static_cast<uint32_t>(EffectShader::Distortion) ? Lists.m_Distortion : Lists.m_Blended;
-
-    DrawParticles(EffectColor, Kind, List);
+    DrawParticles(EffectColor, Kind, Lists.Choose(Kind));
 }
 
 void CEffectPartsBase::DrawParticles(const Vector4& EffectColor, const EffectRunKind& Kind, EffectDrawList& List)
@@ -667,12 +748,42 @@ void CEffectPartsBase::AddQuad(const Quad& Source, const EffectRunKind& Kind, Ef
         Vertex.m_Middle = Middle;
     }
 
+    if (IsSolidShader(Kind.m_Shader))
+    {
+        SetFlatNormals(Corners);
+        SetSurface(Corners);
+    }
+
     List.Add(Kind, Corners);
 }
 
-int32_t CEffectPartsBase::GetTexture(const CParticleStatus& Particle) const noexcept
+std::array<int32_t, EffectRunKind::kMaxTextures> CEffectPartsBase::GetTextures(const CParticleStatus& Particle) const noexcept
 {
-    return Particle.m_FirstTexture >= 0 ? m_Emitter.m_Textures[Particle.m_FirstTexture] : -1;
+    std::array<int32_t, EffectRunKind::kMaxTextures> Textures = { -1, -1, -1, -1 };
+
+    for (uint32_t Index = 0; Index < GetTexturesPerSet(m_Particle.m_Shader); ++Index)
+    {
+        const size_t Number = static_cast<size_t>(Particle.m_FirstTexture) + Index;
+
+        if (Particle.m_FirstTexture >= 0 && Number < std::size(m_Emitter.m_Textures))
+        {
+            Textures[Index] = m_Emitter.m_Textures[Number];
+        }
+    }
+
+    return Textures;
+}
+
+void CEffectPartsBase::SetSurface(EffectVertex (&Corners)[EffectDrawList::kCornerCount]) const noexcept
+{
+    static constexpr float kSurfaces[] = { 1.0f, 11.0f };
+    const auto Number = static_cast<size_t>(m_Emitter.m_Surface);
+    const float Surface = Number < std::size(kSurfaces) ? kSurfaces[Number] : 0.0f;
+
+    for (EffectVertex& Corner : Corners)
+    {
+        Corner.m_Middle = { Surface, 0.0f, 0.0f, 1.0f };
+    }
 }
 
 void CEffectPartsBase::DrawSprite(CParticleStatus& Particle, const Vector4& EffectColor, EffectRunKind Kind, EffectDrawList& List)
@@ -691,8 +802,7 @@ void CEffectPartsBase::DrawSprite(CParticleStatus& Particle, const Vector4& Effe
     }
 
     const int32_t Facing = m_Particle.m_Facing;
-    const bool bBillboard = Facing == ParticleRecord::Facing_SpaceCamera || (Facing >= 0 && Facing < ParticleRecord::Facing_SpaceAxis) ||
-                            Facing >= ParticleRecord::Facing_Count;
+    const bool bBillboard = IsBillboard(Facing);
 
     if (Facing == ParticleRecord::Facing_CameraSpeed)
     {
@@ -744,13 +854,18 @@ void CEffectPartsBase::DrawSprite(CParticleStatus& Particle, const Vector4& Effe
         Vertex.m_Middle.m_W = m_Particle.m_bMiddleNegative != 0 ? -1.0f : 1.0f;
     }
 
-    if (Kind.m_Shader == static_cast<uint32_t>(EffectShader::Lit))
+    if (Kind.m_Shader == static_cast<uint32_t>(EffectShader::Lit) || IsSolidShader(Kind.m_Shader))
     {
         // Of all that face the camera, only this one is shaded with its own rotation (0x140804255, read).
         BendNormals(Facing == ParticleRecord::Facing_CameraLit ? GetParticleWorld(Particle) : Transform, m_Particle, Corners);
     }
 
-    Kind.m_Texture = GetTexture(Particle);
+    if (IsSolidShader(Kind.m_Shader))
+    {
+        SetSurface(Corners);
+    }
+
+    Kind.m_Textures = GetTextures(Particle);
     List.Add(Kind, Corners);
 }
 

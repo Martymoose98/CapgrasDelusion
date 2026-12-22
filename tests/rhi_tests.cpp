@@ -355,8 +355,28 @@ static void TestDraw(Device& Owner, CommandList& List)
         List.SetDescriptorSet(*Set);
         List.Dispatch(1, 1, 1);
 
-        const std::vector<uint32_t> Result = ReadNumbers(Owner, List, *Seen);
+        std::vector<uint32_t> Result = ReadNumbers(Owner, List, *Seen);
         CHECK(Result[0] == (IsDepth ? 250u : 500u) && Result[1] == (IsDepth ? 1000u : 0u));
+
+        // Read, drawn into right behind that, and read by the same view: Direct3D must not take the view away unnoticed.
+        const D3D11_RECT Whole = { 0, 0, kSize / 2, kSize / 2 };
+        List.SetPipelineState(*LookPipeline);
+        List.SetDescriptorSet(*Set);
+        List.Dispatch(1, 1, 1);
+        List.ResetDescriptorSet(*Set);
+        List.BeginRenderPass(*Lump);
+        List.SetPipelineState(IsDepth ? *Deepen : *Paint);
+        List.SetViewports({ &Viewport, 1 });
+        List.SetScissorRects({ &Whole, 1 });
+        List.Draw(3);
+        List.EndRenderPass();
+        List.BeginRenderPass(*Nothing);
+        List.EndRenderPass();
+        List.SetPipelineState(*LookPipeline);
+        List.SetDescriptorSet(*Set);
+        List.Dispatch(1, 1, 1);
+        Result = ReadNumbers(Owner, List, *Seen);
+        CHECK(Result[0] == (IsDepth ? 250u : 500u) && Result[1] == Result[0]);
     }
 }
 

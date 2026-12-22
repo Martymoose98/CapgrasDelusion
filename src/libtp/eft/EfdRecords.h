@@ -263,7 +263,7 @@ struct EmitterRecord
     float m_WhirlStrength;       // +0x364
     float m_WhirlUnknown;        // +0x368
     int32_t m_EmitterFacing;     // +0x36C, while it is drawn the emitter turns to the camera: 0 altogether, 1 upright, -1 not
-    int32_t m_Unknown370;
+    int32_t m_Surface;           // +0x370, for the solid shaders: 0 or 1
     int32_t m_Unknown374;
     int32_t m_bFadesByDistance;  // +0x378
     int32_t m_bTurns;            // +0x37C
