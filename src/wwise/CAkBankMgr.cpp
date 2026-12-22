@@ -218,16 +218,20 @@ bool CAkBankMgr::ProcessGlobalSettingsChunk(std::span<const uint8_t> Bytes)
         m_RTPCMgr.SetDefault(ValueId, Record.Read<float>());
         const uint32_t Ramp = Record.Read<uint32_t>();
         Record.Skip(2 * sizeof(float));
-        const uint8_t BuiltIn = Record.Read<uint8_t>();
+        const auto BuiltIn = Record.Read<AkBuiltInParam>();
 
         if (Ramp != 0)
         {
             capgras::NotBuilt(0x1409893D0, "values of the game that move at a set speed");
         }
 
-        if (BuiltIn != 0)
+        if (BuiltIn > AkBuiltInParam::Elevation)
         {
-            capgras::NotBuilt(0x140984450, "values that the engine sets itself: distance and direction");
+            capgras::NotBuilt(0x140984450, "values that the engine sets itself, but for distance and direction");
+        }
+        else if (BuiltIn != AkBuiltInParam::None)
+        {
+            m_RTPCMgr.SetBuiltIn(ValueId, BuiltIn);
         }
     }
 
@@ -369,6 +373,13 @@ bool CAkBankMgr::ProcessObject(AkHircType Type, uint32_t Id, std::span<const uin
                              auto Modulator = std::make_unique<CAkModulator>(Id, Kind);
                              return Modulator->SetInitialValues(Record) ? std::move(Modulator) : nullptr;
                          });
+    case AkHircType::Attenuation:
+        return AddObject(m_Index.m_Attenuations, Id, Slot,
+                         [Id, &Record](void)
+                         {
+                             auto Attenuation = std::make_unique<CAkAttenuation>(Id);
+                             return Attenuation->SetInitialValues(Record) ? std::move(Attenuation) : nullptr;
+                         });
     case AkHircType::Event:
         return AddObject(m_Index.m_Events, Id, Slot,
                          [Id, &Record](void)
@@ -412,7 +423,7 @@ bool CAkBankMgr::ProcessObject(AkHircType Type, uint32_t Id, std::span<const uin
                              return IsFine ? std::move(Node) : nullptr;
                          });
     default:
-        capgras::NotBuilt(0x1409BCC90, "Wwise's attenuations and output devices");
+        capgras::NotBuilt(0x1409BCC90, "Wwise's output devices");
         return true;
     }
 }
@@ -432,6 +443,7 @@ void CAkBankMgr::ReleaseItems(CAkUsageSlot& Slot)
             Table.Release(Fx);
         }
         void operator()(CAkModulator* Modulator) const { m_Index.m_Modulators.Release(Modulator); }
+        void operator()(CAkAttenuation* Attenuation) const { m_Index.m_Attenuations.Release(Attenuation); }
         void operator()(CAkBus* Bus) const { m_Index.m_Buses.Release(Bus); }
         void operator()(CAkParameterNodeBase* Node) const { m_Index.m_Nodes.Release(Node); }
         void operator()(CAkEvent* Event) const { m_Index.m_Events.Release(Event); }

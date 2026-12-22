@@ -20,6 +20,7 @@
 #include "wwise/CAkPlayingMgr.h"
 #include "wwise/CAkRTPCMgr.h"
 #include "wwise/CAkRegistryMgr.h"
+#include "wwise/CAkSinkFile.h"
 #include "wwise/CAkSinkXAudio2.h"
 #include "wwise/CAkStateMgr.h"
 #include "wwise/CAkURenderer.h"
@@ -30,6 +31,7 @@ struct AkInitSettings
     std::string m_SoundFolder; // with the packages, ending in a slash
     std::string m_ProgramPath; // the game's program, for the codebooks in it
     std::string m_Language;    // of the voices, as the packages name it
+    std::string m_OutputFile;  // a WAV file that gets what the speakers would; empty for the speakers. Ours, for tests
 };
 
 /**
@@ -61,6 +63,22 @@ public:
 
     void RegisterGameObject(AkGameObjectId Id, const std::string& Name) { Post(MsgRegister{ Id, Name }); }
     void UnregisterGameObject(AkGameObjectId Id) { Post(MsgUnregister{ Id }); }
+
+    /** @brief Where an object is, or a listener. What makes no sense is not taken. 0x14097A700 and 0x14097A720 (read). */
+    void SetPosition(AkGameObjectId Id, const AkTransform& Transform)
+    {
+        if (Transform.IsValid())
+        {
+            Post(MsgPosition{ Id, Transform });
+        }
+    }
+
+    /**
+     * @brief The object with whose ears everything is heard. 0x140979E30 (read).
+     *
+     * Differs from retail on purpose: there it can be several. The game names one.
+     */
+    void SetDefaultListener(AkGameObjectId Id) { Post(MsgListener{ Id }); }
 
     /**
      * @brief 0x140975C90 (read). An event that is not there ends at once: retail answers 0 instead, but ours may still be loading.
@@ -164,6 +182,17 @@ private:
         AkGameObjectId m_ObjectId;
     };
 
+    struct MsgPosition
+    {
+        AkGameObjectId m_ObjectId;
+        AkTransform m_Transform;
+    };
+
+    struct MsgListener
+    {
+        AkGameObjectId m_ObjectId;
+    };
+
     struct MsgEvent
     {
         uint32_t m_EventId;
@@ -208,11 +237,18 @@ private:
         uint32_t m_StateId;
     };
 
-    using Message =
-        std::variant<MsgRenderAudio, MsgRegister, MsgUnregister, MsgEvent, MsgEventAction, MsgStopAll, MsgRTPC, MsgSwitch, MsgState>;
+    using Message = std::variant<MsgRenderAudio, MsgRegister, MsgUnregister, MsgPosition, MsgListener, MsgEvent, MsgEventAction,
+                                 MsgStopAll, MsgRTPC, MsgSwitch, MsgState>;
     using PendingList = std::list<AkPendingAction>;
 
     void Run(void);
+
+    /** @brief Plays into Sink until the end, one step after the other. */
+    template <typename T>
+    void Play(T& Sink);
+
+    /** @brief Without a device time goes on all the same, so that events come to their ends. */
+    void PlaySilently(void);
     bool Load(void);
 
     /** @brief Null when it is not in the banks, or not built. */
@@ -220,6 +256,12 @@ private:
 
     /** @brief A sound with the effects of its node. */
     CAkPBI& StartSound(const CAkParameterNodeBase& Node, std::unique_ptr<CAkVPLSrc> Source, const AkPlayParams& Params);
+
+    /** @brief The ears as they are now; at the origin as long as there are none. */
+    CAkListener GetListener(void) const;
+
+    /** @brief The values that follow the place of an object. 0x1409CE1D0 (read). */
+    void UpdatePlace(const CAkRegisteredObj& Object);
 
     /** @brief Sets off, or shares, what a new sound follows. 0x1409EA990 (read). */
     void StartModulators(CAkPBI& Sound, const AkPlayParams& Params);
@@ -233,6 +275,8 @@ private:
     void Handle(const MsgRenderAudio&) {}
     void Handle(const MsgRegister& Msg) { m_Registry.RegisterObject(Msg.m_ObjectId, Msg.m_Name); }
     void Handle(const MsgUnregister& Msg);
+    void Handle(const MsgPosition& Msg);
+    void Handle(const MsgListener& Msg) { m_ListenerId = Msg.m_ObjectId; }
     void Handle(const MsgEvent& Msg);
     void Handle(const MsgEventAction& Msg);
     void Handle(const MsgStopAll& Msg);
@@ -273,6 +317,7 @@ private:
     CAkBankMgr m_Banks{ m_Index, m_StateMgr, m_RTPCMgr };
     CAkMediaCache m_Media{ m_Banks, m_Codebooks };
     CAkRegistryMgr m_Registry;
+    AkGameObjectId m_ListenerId = kAkInvalidGameObject;
     CAkModulatorMgr m_Modulators;
     CAkPlayingMgr m_PlayingMgr;
     CAkURenderer m_Renderer{ m_PlayingMgr };
@@ -280,6 +325,7 @@ private:
     std::vector<CAkBus*> m_DuckingBuses;
     CAkMusicRenderer m_Music{ *this, m_PlayingMgr };
     CAkSinkXAudio2 m_Sink;
+    CAkSinkFile m_FileSink;
 
     std::thread m_Thread;
     std::atomic<bool> m_bIsEnding = false;

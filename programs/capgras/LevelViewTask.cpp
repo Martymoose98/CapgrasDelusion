@@ -11,6 +11,7 @@
 #include "capgras/Log.h"
 #include "game/ActorMan.h"
 #include "game/BgManager.h"
+#include "game/CAudioMan.h"
 #include "game/CCamera.h"
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
@@ -315,6 +316,22 @@ tp::rs::SceneCamera LevelViewTask::MakeCamera(void) const
     return { tp::K_MATH::Inverse(MakePlace(m_View)), kFieldOfView, Surroundings.m_NearClip, Surroundings.m_FarClip };
 }
 
+void LevelViewTask::UpdateListener(void) const
+{
+    CAudioMan& Sound = CAudioMan::GetInstance();
+
+    if (IsPlaying())
+    {
+        const CameraState& Camera = CameraManager::GetInstance().GetState();
+        const tp::K_MATH::CVector Player = snow::PlayableManager::GetInstance().GetPlayer()->GetPosition();
+        Sound.UpdateListener(Camera.m_Eye, Camera.m_Forward, Camera.m_Up, &Player);
+        return;
+    }
+
+    const tp::K_MATH::CMatrix Camera = MakePlace(m_View);
+    Sound.UpdateListener(m_View.m_Position, Camera.GetColumn(2) * -1.0f, Camera.GetColumn(1), nullptr);
+}
+
 /** @brief Retail asks for the player's place and lets a script change the surroundings (LIB_SNOW_ENV_CB_ADD); without a player it is the
  * camera's here. */
 void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
@@ -417,6 +434,8 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     {
         MoveCamera(Frame.m_DeltaSeconds);
     }
+
+    UpdateListener();
 
     if (m_bIsCollected && StageEnvironmentManager::GetInstance().HasStage())
     {
