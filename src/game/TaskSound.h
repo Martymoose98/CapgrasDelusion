@@ -86,6 +86,12 @@ public:
 
     /** @brief 0x1407CB3E0 (read). */
     void StopEvent(uint32_t EventId, AkGameObjectId ObjectId, AkPlayingId PlayingId, float Seconds);
+
+    /** @brief A sound stands still, or goes on. Ours: whether the game ever asks for that was not seen. */
+    void SetEventPaused(uint32_t EventId, AkGameObjectId ObjectId, AkPlayingId PlayingId, bool IsPaused);
+
+    /** @brief Goes on from another place, in seconds. Ours. */
+    void SeekEvent(AkPlayingId PlayingId, float Seconds);
     bool IsPlaying(AkPlayingId PlayingId) const { return m_Engine.GetPlayingMgr().Find(PlayingId).has_value(); } // 0x1407C85C0
 
     /** @brief How long a sound that plays is, in seconds; 0 while the engine has not come to it yet, and for one without an end. */

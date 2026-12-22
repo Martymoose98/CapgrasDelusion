@@ -1,6 +1,7 @@
 #include "libtp/res/AssetArchiveContainer.h"
 
 #include <algorithm>
+#include <string_view>
 
 namespace tp::res
 {
@@ -53,6 +54,38 @@ const char* AssetArchiveContainer::FindName(uint32_t Hash)
     }
 
     return nullptr;
+}
+
+std::vector<std::string> AssetArchiveContainer::FindNames(const std::string& Beginning)
+{
+    std::vector<std::string> Names;
+
+    const auto AddFrom = [&Names, &Beginning](const AssetArchive& Archive)
+    {
+        for (uint32_t Index = 0; Index < Archive.GetFileCount(); ++Index)
+        {
+            const char* const pName = Archive.GetFile(Index).m_Name.m_Text.Get();
+
+            if (pName != nullptr && std::string_view(pName).starts_with(Beginning))
+            {
+                Names.emplace_back(pName);
+            }
+        }
+    };
+
+    if (m_bHasBase)
+    {
+        AddFrom(m_Base);
+    }
+
+    const std::lock_guard<std::mutex> Guard(m_Lock);
+
+    for (const AddedArchive& Other : m_Added)
+    {
+        AddFrom(*Other.m_pArchive);
+    }
+
+    return Names;
 }
 
 AssetArchiveContainer::FoundFile AssetArchiveContainer::Find(const fnd::HashTextPtr& Name)

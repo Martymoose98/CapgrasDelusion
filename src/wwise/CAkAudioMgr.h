@@ -97,6 +97,12 @@ public:
     void ExecuteActionOnEvent(uint32_t EventId, AkActionKind Kind, AkGameObjectId ObjectId, uint32_t Milliseconds,
                               AkCurveInterpolation Curve, AkPlayingId PlayingId = kAkInvalidPlayingId);
 
+    /**
+     * @brief What an event has started goes on from there, or begins there if it is not heard yet; not for music. Wwise has a call like it,
+     * SeekOnEvent; whether the game uses that was not looked for.
+     */
+    void SeekOnEvent(AkPlayingId PlayingId, uint32_t Milliseconds) { Post(MsgSeek{ PlayingId, Milliseconds }); }
+
     /** @param ObjectId kAkInvalidGameObject for everything */
     void StopAll(AkGameObjectId ObjectId = kAkInvalidGameObject) { Post(MsgStopAll{ ObjectId }); }
 
@@ -217,6 +223,12 @@ private:
         AkPlayingId m_PlayingId;
     };
 
+    struct MsgSeek
+    {
+        AkPlayingId m_PlayingId;
+        uint32_t m_Milliseconds;
+    };
+
     struct MsgStopAll
     {
         AkGameObjectId m_ObjectId;
@@ -245,7 +257,7 @@ private:
     };
 
     using Message = std::variant<MsgRenderAudio, MsgRegister, MsgUnregister, MsgPosition, MsgListener, MsgEvent, MsgEventAction,
-                                 MsgStopAll, MsgRTPC, MsgSwitch, MsgState>;
+                                 MsgSeek, MsgStopAll, MsgRTPC, MsgSwitch, MsgState>;
     using PendingList = std::list<AkPendingAction>;
 
     void Run(void);
@@ -286,6 +298,7 @@ private:
     void Handle(const MsgListener& Msg) { m_ListenerId = Msg.m_ObjectId; }
     void Handle(const MsgEvent& Msg);
     void Handle(const MsgEventAction& Msg);
+    void Handle(const MsgSeek& Msg) { m_Renderer.Seek(Msg.m_PlayingId, Msg.m_Milliseconds); }
     void Handle(const MsgStopAll& Msg);
     void Handle(const MsgRTPC& Msg);
     void Handle(const MsgSwitch& Msg);

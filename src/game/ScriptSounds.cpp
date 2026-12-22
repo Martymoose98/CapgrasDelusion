@@ -38,12 +38,17 @@ void ScriptSounds::PlaySe(uint32_t Number, size_t Slot, float Volume, float Seco
     }
 }
 
-void ScriptSounds::PlayScene(const char* Name, size_t Slot, float Volume, float Seconds)
+SoundHandle ScriptSounds::PlayScene(const char* Name, size_t Slot, float Volume, float Seconds)
 {
-    if (Slot < kSlots)
+    if (Slot >= kSlots)
     {
-        Keep(CAudioMan::GetInstance().PlayScene(Name, Volume, Seconds), Slot);
+        return {};
     }
+
+    const SoundHandle Sound = CAudioMan::GetInstance().PlayScene(Name, Volume, Seconds);
+    Keep(Sound, Slot);
+
+    return Sound;
 }
 
 void ScriptSounds::Keep(SoundHandle Sound, size_t Slot)

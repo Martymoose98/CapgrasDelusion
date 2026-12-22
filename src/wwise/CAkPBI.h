@@ -32,6 +32,7 @@ public:
     uint32_t Read(float* Output, uint32_t FrameCount) override;
     bool IsOver(void) const override { return m_bIsOver; }
     void Restart(void) override;
+    void Seek(uint32_t Milliseconds) override;
     float GetDuration(void) override; // 0x140A20750 (read)
     AkSourcePosition GetPosition(void) override;
 
@@ -44,6 +45,7 @@ private:
     std::shared_ptr<const AkMedia> m_Media;
     std::unique_ptr<AkSampleReader> m_Reader;
     uint64_t m_Position = 0;
+    uint32_t m_StartMilliseconds = 0; // where it begins once it can be opened
     int32_t m_PlayCount;
     int32_t m_PlaysLeft;
     bool m_bIsOver = false;
@@ -150,6 +152,9 @@ public:
 
     /** @brief Takes back one pause, or all of them. */
     void Resume(uint32_t Milliseconds, AkCurveInterpolation Curve, bool IsMaster, uint32_t Tick) noexcept;
+
+    /** @brief Goes on from another place in its file, or begins there. */
+    void Seek(uint32_t Milliseconds);
 
     /** @brief The envelopes and slow waves that it and the nodes above it follow. */
     void SetModulation(AkSoundModulation Modulation) noexcept { m_Modulation = std::move(Modulation); }

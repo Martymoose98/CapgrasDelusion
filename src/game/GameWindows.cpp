@@ -247,7 +247,8 @@ void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTa
     {
         // A shop shows the information window itself, for it is drawn over all of these.
         const bool HasShop = UIManager::GetInstance().IsOpen(UIManager::Menu::Shop);
-        Roots = { ScriptCaptions::GetInstance().GetBoard().GetRoot(), ScriptCaptions::GetInstance().GetRoot(),
+        ScriptCaptions& Captions = ScriptCaptions::GetInstance();
+        Roots = { m_bShowsCaptions ? Captions.GetBoard().GetRoot() : nullptr, m_bShowsCaptions ? Captions.GetRoot() : nullptr,
                   CTalkWindow::GetInstance().GetRoot(), HasShop ? nullptr : MapInfoWindow::GetInstance().GetRoot() };
     }
 

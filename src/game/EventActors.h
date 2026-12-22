@@ -58,6 +58,9 @@ public:
     /** @brief Asks for models and motions. Folder is the scene's own, with a / at its end. A part of 0x140380470 (read). */
     void Load(const std::string& Folder, const EventSceneText& Text);
 
+    /** @brief Whether a scene would find a model, its own or one that others have too. Ours, for who wants to know before. */
+    static bool IsModelThere(const std::string& Folder, const std::string& Name);
+
     /** @brief A command of the lists beside the text, which have to stay. The cuts are numbered from 1 on. */
     void Add(const EventCutMaterial& Command, int32_t Cut) { m_Materials.push_back({ &Command, Cut }); }
 

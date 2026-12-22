@@ -1,8 +1,8 @@
 #include "game/EventActors.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
-#include <initializer_list>
 #include <memory>
 #include <span>
 
@@ -102,16 +102,31 @@ static std::string GetMotionOfGame(const std::string& Name, uint8_t WeaponKind)
 
 // ---- Files ------------------------------------------------------------------------------------------------------------------------------
 
-static SharedHandle<ResourcePack> LoadIfThere(const std::string& Name)
+static bool IsPackThere(const std::string& Name)
 {
     tp::res::AssetArchiveContainer& Archives = tp::fwk::ResourceManager::GetInstance().GetLoader().GetArchives();
-    const bool IsThere = Archives.Find(tp::fnd::HashTextPtr(Name.c_str())).m_pFile != nullptr;
 
-    return IsThere ? AssetManager::GetInstance().Load(AssetManager::Owner::EventScene, Name.c_str()) : SharedHandle<ResourcePack>();
+    return Archives.Find(tp::fnd::HashTextPtr(Name.c_str())).m_pFile != nullptr;
+}
+
+static SharedHandle<ResourcePack> LoadIfThere(const std::string& Name)
+{
+    return IsPackThere(Name) ? AssetManager::GetInstance().Load(AssetManager::Owner::EventScene, Name.c_str()) : SharedHandle<ResourcePack>();
+}
+
+/** @brief Where a model can be, in the order in which ours looks. */
+static std::array<std::string, 4> GetModelPlaces(const std::string& Folder, const std::string& Name)
+{
+    return { Folder + "eventmodel/" + Name, "snow/chara/" + Name, "snow/obj/" + Name, "snow/weapon/" + Name };
+}
+
+bool EventActors::IsModelThere(const std::string& Folder, const std::string& Name)
+{
+    return std::ranges::any_of(GetModelPlaces(Folder, Name), &IsPackThere);
 }
 
 /** @brief The first of several that is there. */
-static SharedHandle<ResourcePack> LoadFirst(std::initializer_list<std::string> Names)
+static SharedHandle<ResourcePack> LoadFirst(std::span<const std::string> Names)
 {
     for (const std::string& Name : Names)
     {
@@ -144,12 +159,13 @@ EventActors::ModelFiles EventActors::LoadModel(const std::string& Folder, const 
     ModelFiles Files;
 
     CheckClothes(Name);
-    Files.m_Model = LoadFirst({ Own, "snow/chara/" + Name, "snow/obj/" + Name, "snow/weapon/" + Name });
+    Files.m_Model = LoadFirst(GetModelPlaces(Folder, Name));
     Files.m_Motions = LoadIfThere(Own + "_cmpl");
 
     // Faces go by the voices; not every scene has them in English.
     const bool IsEnglish = TaskSound::GetInstance().HasEnglishVoices();
-    Files.m_FaceMotions = IsEnglish ? LoadFirst({ Own + "_f_en_cmpl", Own + "_f_jp_cmpl" }) : LoadIfThere(Own + "_f_jp_cmpl");
+    const std::array<std::string, 2> Faces = { Own + "_f_en_cmpl", Own + "_f_jp_cmpl" };
+    Files.m_FaceMotions = IsEnglish ? LoadFirst(Faces) : LoadIfThere(Faces.back());
 
     if (!Files.m_Model)
     {

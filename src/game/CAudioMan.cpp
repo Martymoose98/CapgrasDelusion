@@ -172,6 +172,22 @@ void CAudioMan::Stop(SoundHandle Which, float Seconds)
     }
 }
 
+void CAudioMan::SetPaused(SoundHandle Which, bool IsPaused)
+{
+    if (const Sound* Found = Find(Which))
+    {
+        TaskSound::GetInstance().SetEventPaused(Found->m_EventId, Found->m_ObjectId, Found->m_PlayingId, IsPaused);
+    }
+}
+
+void CAudioMan::Seek(SoundHandle Which, float Seconds)
+{
+    if (const Sound* Found = Find(Which))
+    {
+        TaskSound::GetInstance().SeekEvent(Found->m_PlayingId, Seconds);
+    }
+}
+
 float CAudioMan::GetDuration(SoundHandle Which) const
 {
     const Sound* Found = Find(Which);

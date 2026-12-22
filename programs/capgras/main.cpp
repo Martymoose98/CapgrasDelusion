@@ -21,6 +21,7 @@
 #include "LevelViewTask.h"
 #include "MapLoadTask.h"
 #include "Options.h"
+#include "SceneViewTask.h"
 #include "TextureViewTask.h"
 #include "capgras/Log.h"
 #include "game/ActorPlayable.h"
@@ -63,6 +64,7 @@ static constexpr UINT kTimerPeriodMs = 1;
 static constexpr uint32_t kIconNumber = 101;          // retail's; there only when the build was given the game's program
 static constexpr int32_t kViewPriority = 122;       // that of TaskAppRender, whose place it takes
 static constexpr int32_t kLoadingPriority = 101;    // behind everything else that draws, so that it lies over it
+static constexpr int32_t kSceneListPriority = 100;  // over that, too
 static constexpr uint64_t kKeyFrames = 8;           // how long a scripted key is held
 static constexpr uint64_t kSteadyFrames = 3;        // a menu listens for a frame before it begins to open
 static constexpr const char* kDlcFolder = "dlc/dlc01/";
@@ -241,6 +243,13 @@ public:
             m_Level.SetRadio(*Chosen.m_Radio);
         }
 
+        m_Scenes.SetFirstScene(Chosen.m_FirstScene, Chosen.m_FirstSceneCut);
+
+        if (Chosen.m_SceneTest)
+        {
+            m_Scenes.SetTestRun(*Chosen.m_SceneTest);
+        }
+
         m_Level.SetInfo(Chosen.m_Info);
         m_Level.SetFlags(Chosen.m_Flags);
         m_Level.SetThings(Chosen.m_Things, Chosen.m_Money);
@@ -272,7 +281,7 @@ public:
     bool HasFailed(void) const noexcept
     {
         return m_bCaptureFailed || m_GpuTimes.HasFailed() || m_View.HasFailed() || m_Maps.HasFailed() || m_Level.HasFailed() ||
-               m_Title.HasFailed();
+               m_Title.HasFailed() || m_Scenes.HasFailed();
     }
 
 protected:
@@ -346,6 +355,11 @@ protected:
         UIManager::GetInstance().Register(UIManager::Menu::Quick, m_Quick);
         UIManager::GetInstance().Register(UIManager::Menu::LargeMap, m_LargeMap);
         UIManager::GetInstance().Register(UIManager::Menu::Shop, m_Shop);
+
+        if (m_Options.m_bShowsSceneList)
+        {
+            Tasks.Add(m_Scenes, kSceneListPriority, true, GameLoopTask::Group::Game);
+        }
 
         if (IsPlayed())
         {
@@ -517,9 +531,22 @@ protected:
         }
     }
 
+    /** @brief In a test of all scenes, "out.bmp" becomes "out_<name>.bmp". */
+    void CaptureNamedScene(void)
+    {
+        const std::string Name = m_Scenes.TakeNameForPicture();
+
+        if (!Name.empty() && !m_Options.m_CapturePath.empty())
+        {
+            std::string Path = m_Options.m_CapturePath;
+            Path.insert(std::min(Path.rfind('.'), Path.size()), "_" + Name);
+            Capture(Path);
+        }
+    }
+
     void OnFrameRendered(void) override
     {
-        if (m_Maps.IsDone() || m_Level.HasFailed())
+        if (m_Maps.IsDone() || m_Level.HasFailed() || m_Scenes.IsDone() || m_Scenes.HasFailed())
         {
             RequestClose();
         }
@@ -539,7 +566,11 @@ protected:
             RequestClose();
         }
 
-        if (!m_Options.m_CaptureSceneTimes.empty())
+        if (m_Options.m_SceneTest)
+        {
+            CaptureNamedScene();
+        }
+        else if (!m_Options.m_CaptureSceneTimes.empty())
         {
             CaptureScene();
         }
@@ -561,6 +592,7 @@ private:
     void SetLanguages(TextLanguage Language)
     {
         m_Level.SetLanguage(Language);
+        m_Scenes.SetLanguage(Language);
         LoadingScreen::GetInstance().SetLanguage(Language);
         m_Name.SetLanguage(Language);
         m_SaveMenu.SetLanguage(Language);
@@ -586,19 +618,21 @@ private:
     bool IsPlayed(void) const noexcept
     {
         return !m_Options.m_bShowsTextures && m_Options.m_MapNames.empty() && m_Options.m_ViewedMap.empty() &&
-               m_Options.m_Model.m_PackName.empty();
+               m_Options.m_Model.m_PackName.empty() && !m_Options.m_bShowsSceneList;
     }
 
     uint64_t GetDrawnLayers(void) const noexcept
     {
         return m_View.GetDrawnFrames() + m_Level.GetDrawnFrames() + m_Title.GetDrawnFrames() + m_Name.GetDrawnFrames() +
-               m_SaveMenu.GetDrawnFrames() + m_OptionMenu.GetDrawnFrames() + LoadingScreen::GetInstance().GetDrawnFrames();
+               m_SaveMenu.GetDrawnFrames() + m_OptionMenu.GetDrawnFrames() + m_Scenes.GetDrawnFrames() +
+               LoadingScreen::GetInstance().GetDrawnFrames();
     }
 
     Options m_Options;
     TextureViewTask m_View;
     MapLoadTask m_Maps;
     LevelViewTask m_Level;
+    SceneViewTask m_Scenes{ m_Level, InputManager::GetInstance() };
     TitleScreen m_Title;
     NameInputScreen m_Name{ InputManager::GetInstance() };
     SaveMenuScreen m_SaveMenu{ InputManager::GetInstance() };

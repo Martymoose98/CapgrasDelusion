@@ -1,11 +1,14 @@
 #pragma once
 
+#include <array>
 #include <map>
+#include <string_view>
 #include <vector>
 
 #include "libtp/res/ResourcePack.h"
 #include "libtp/rhi/Device.h"
 #include "libtp/tanda/Node.h"
+#include "libtp/tanda/ResFontSdf.h"
 
 namespace tp::fwk::tanda
 {
@@ -87,6 +90,18 @@ public:
 
     /** @brief With the colour that lies over its layer. 0x140060830 and 0x14005AA09 (read). */
     void AddWithOverlay(const Quad& Picture, const tp::tanda::NodeBase& Node);
+
+    /**
+     * @brief A text without a composition, for programs that write lines of their own. Ours.
+     * @param Style of which the text itself, the font's name and the box do not count
+     * @param Place where the line stands: the left end of its baseline, or the right one or the middle, as Style says
+     * @param Opacity 0 to 1
+     */
+    void AddText(std::string_view Text, const tp::tanda::TextSource& Style, const tp::tanda::ResFontSdf& Font,
+                 const res::ResourcePack& FontPack, const tp::tanda::Vector2& Place, float Opacity = 1.0f);
+
+    /** @brief A flat area. Ours, for the same programs. @param Color red, green, blue and opacity */
+    void AddRectangle(const tp::tanda::Vector2& LeftTop, const tp::tanda::Vector2& RightBottom, const std::array<float, 4>& Color);
 
     /** @brief Copies that must happen outside a pass, before Record. */
     void RecordUploads(rhi::CommandList& Commands);
