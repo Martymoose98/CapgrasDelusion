@@ -8,8 +8,10 @@
 #include "wwise/AkMedia.h"
 #include "wwise/AkTypes.h"
 #include "wwise/CAkAction.h"
+#include "wwise/CAkAttenuation.h"
 #include "wwise/CAkContainers.h"
 #include "wwise/CAkLEngine.h"
+#include "wwise/CAkListener.h"
 #include "wwise/CAkModulator.h"
 #include "wwise/CAkParameterNodeBase.h"
 #include "wwise/CAkResampler.h"
@@ -102,6 +104,20 @@ struct AkActionParams
     bool Matches(const CAkParameterNodeBase* Node, const CAkRegisteredObj* Object, AkPlayingId PlayingId) const noexcept;
 };
 
+/** @brief How far away a sound is, 1 at the attenuation's radius and behind it; 0 when that does not matter. 0x1409C6340 (read). */
+float AkGetRadiusShare(const AkSoundPlacing& Placing, const CAkAttenuation* Attenuation, const CAkRegisteredObj* Object,
+                       const CAkListener& Listener) noexcept;
+
+/** @brief What the distance between a sound and the listener does to it. */
+struct AkHearing
+{
+    AkVector m_Place; // from the listener's ears
+    float m_Distance = 0.0f;
+    float m_Gain = 1.0f;
+    float m_LowPass = 0.0f; // 0 to 100
+    float m_HighPass = 0.0f;
+};
+
 /**
  * @brief A sound that is playing. After Wwise's class of that name; its fades and pauses as in 0x1409EB300, 0x1409E9980, 0x1409EB570 and
  * 0x1409E8AB0 (read).
@@ -146,11 +162,19 @@ public:
         }
     }
 
+    /** @param Attenuation what its node names, or null */
+    void SetAttenuation(const CAkAttenuation* Attenuation) noexcept { m_pAttenuation = Attenuation; }
+
+    float GetRadiusShare(const CAkListener& Listener) const noexcept
+    {
+        return AkGetRadiusShare(m_Placing, m_pAttenuation, m_pObject.get(), Listener);
+    }
+
     /** @brief The effects of its node, at work on this sound alone. */
     void SetEffects(std::vector<std::unique_ptr<CAkEffect>> Effects) noexcept { m_Effects = std::move(Effects); }
 
     /** @brief One tick, into the first bus that mixes. False when it is over. */
-    bool Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values);
+    bool Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values, const CAkListener& Listener);
 
     const CAkParameterNodeBase& GetNode(void) const noexcept { return m_Node; }
     const CAkRegisteredObj* GetObject(void) const noexcept { return m_pObject.get(); }
@@ -191,6 +215,15 @@ private:
     bool ApplyEffects(uint32_t FrameCount, bool HasInput);
     AkSoundParams GetParams(uint32_t Tick, const CAkRTPCMgr& Values) const;
 
+    /** @brief Where it is, on its way if it has one. 0x1409D71C0 (read). */
+    AkVector GetPosition(uint32_t Tick) const noexcept;
+
+    /** @brief 0x14097E820 and 0x14097E470 (read). */
+    AkHearing Hear(uint32_t Tick, const CAkListener& Listener) const noexcept;
+
+    /** @brief Which channel goes to which speaker. 0x14097F370 and 0x14097F540 (read). */
+    AkMixMatrix GetMatrix(uint32_t OutputSpeakers, const AkHearing& Hearing) const;
+
     /** @brief One tick that nobody hears. False when it is over. */
     bool PassVirtual(uint32_t FrameCount, float PitchCents);
 
@@ -207,6 +240,9 @@ private:
     std::vector<float> m_Samples; // of one tick
     std::shared_ptr<CAkContinuation> m_Continuation;
     AkSoundParams m_Extra;
+    AkSoundPlacing m_Placing;
+    const CAkAttenuation* m_pAttenuation = nullptr; // +0x148
+    std::optional<uint32_t> m_PathTick;             // when it set out on its way
     uint32_t m_StartFrame; // from the start of the next tick
     std::shared_ptr<AkMusicSound> m_MusicSound;
 
@@ -214,6 +250,7 @@ private:
     CAkTransition m_PauseResumeFade{ 1.0f }; // +0x210, its value at +0x244
     uint32_t m_PauseCount = 0;               // +0x2B4
     std::optional<float> m_LastGain;         // empty until it has sounded
+    AkMixMatrix m_LastMatrix;
     float m_Priority = 0.0f;
     uint64_t m_Number = 0;
     bool m_bHasJustBegun = false;

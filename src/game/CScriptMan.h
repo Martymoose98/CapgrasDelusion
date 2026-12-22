@@ -117,7 +117,6 @@ public:
     {
         uint32_t m_Endings = 0; // EndingFlag
         TextLanguage m_Language = TextLanguage::English;
-        bool m_bHasOtherMusic = false; // that of the later game
     };
 
     static CScriptMan& GetInstance(void);

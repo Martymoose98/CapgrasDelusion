@@ -2,7 +2,9 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 
+#include "game/CAudioMan.h"
 #include "game/CHandleMan.h"
 #include "game/CollisionWorld.h"
 #include "libtp/math/KMath.h"
@@ -174,6 +176,14 @@ public:
     /** @brief 222: whether its time goes on as it is while the game's stands still or slows down. 0x1400EA810 (read). */
     virtual bool HasOwnTime(void) const noexcept { return m_bHasOwnTime; }
 
+    // What is heard of it.
+
+    /** @brief A sound of its own, by the event's name: it goes where the actor goes. 0x1400DE9B0 (read). */
+    SoundHandle PlaySe(const char* Name, float Volume = 1.0f, float Seconds = 0.0f);
+
+    /** @brief 148: once a frame, when it is where it will be drawn. The part of 0x1400E4290 (read) that has to do with sound. */
+    void UpdateSound(void);
+
     /** @brief 163, 183: about to be removed. */
     virtual void OnRemove(void) {}
 
@@ -256,4 +266,7 @@ private:
     bool m_bIsActive = true;        // +0x13E4
     bool m_bIsShown = true;         // +0x13E5
     bool m_bHasOwnTime = false;     // +0x140B
+
+    // +0x13F0, an ActorSoundObject. Retail's is there from the start, ours from the first sound on.
+    std::unique_ptr<tp::sound::GameObject> m_pSound;
 };

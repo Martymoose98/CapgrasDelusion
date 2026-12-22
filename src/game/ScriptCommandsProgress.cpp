@@ -224,12 +224,6 @@ static void HasSeenEnding(ScriptCall& Call)
     Call.Answer((CScriptMan::GetInstance().GetSettings().m_Endings & Ending) != 0 ? 1 : 0);
 }
 
-/** @brief 0x1406ECCF0 (read): the player has chosen the music of the later game. */
-static void IsAutomataBgmMode(ScriptCall& Call)
-{
-    Call.Answer(CScriptMan::GetInstance().GetSettings().m_bHasOtherMusic ? 1 : 0);
-}
-
 /** @brief 0 for Japanese, 1 for English and so on. 0x1406EAFC0 (read). */
 static void GetGameLanguage(ScriptCall& Call)
 {
@@ -285,7 +279,6 @@ static constexpr ScriptCommand kProgressCommands[] = {
     { "_SetQSTDestination", &SetQuestPlace },
 
     { "_GetGameLanguage", &GetGameLanguage },
-    { "_IsAutomataBgmMode", &IsAutomataBgmMode },
     { "_IsChunkInstalled", &AnswerYes },
     { "_IsClearDScenario", &HasSeenEnding<kEndingD> },
     { "_IsClearEScenario", &HasSeenEnding<kEndingE> },

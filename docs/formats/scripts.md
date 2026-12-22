@@ -157,7 +157,7 @@ Compared in the same way (measured):
 
 The places with a button were only read, not compared.
 
-Up to the end of `start` the maps' scripts reach **272** different commands, and **76** of them are built, which make four of five calls
+Up to the end of `start` the maps' scripts reach **272** different commands, and **95** of them are built, which make five of six calls
 there. That is the measure of progress; the tool prints it, together with what the scripts do in the ten seconds after that.
 
 ## Not known yet

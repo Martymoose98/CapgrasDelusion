@@ -99,6 +99,9 @@ private:
     /** @brief The map's script, and what the player does for it. */
     void UpdateScripts(float DeltaSeconds);
 
+    /** @brief What is heard is heard from the camera. */
+    void UpdateListener(void) const;
+
     /** @brief Says once how much of the map is drawn. */
     void LogCounts(void) const;
 

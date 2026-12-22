@@ -196,8 +196,8 @@ const char* Options::GetUsage(void) noexcept
            "the next one, through a way out or with F or B at a door. --place says where the player goes when it is ready.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
-           "For tests: [--hidden] [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>]\n"
-           "           [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
+           "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"
+           "           [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug] [--resolution <0.1 to 1>]\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use]_...]\n"
            "           [--keys <frame>:up|down|left|right|enter|escape,...]";
 }
@@ -290,6 +290,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--game")
     {
         m_GameFolder = std::string(Value) + "/";
+    }
+    else if (Name == "--sound-file")
+    {
+        m_SoundFile = Value;
     }
     else if (Name == "--texture")
     {

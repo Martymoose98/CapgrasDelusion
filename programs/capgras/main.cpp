@@ -24,6 +24,7 @@
 #include "game/GameApplication.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
+#include "game/ScriptSounds.h"
 #include "game/TaskSound.h"
 #include "game/TitleScreen.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
@@ -130,6 +131,8 @@ static void ApplySoundSettings(const GameSaveDataManager& Saves)
 
     if (const SystemSaveData* System = Saves.GetSystemData())
     {
+        // 0x140052E98 (read); that the number there is the save's is inferred.
+        TaskSound::GetInstance().SetVoiceLanguage(System->m_VoiceLanguage != 0 ? "english(us)" : "japanese(jp)");
         TaskSound::GetInstance().SetVolumes(static_cast<float>(System->m_MusicVolume) / kFullVolume,
                                             static_cast<float>(System->m_EffectVolume) / kFullVolume,
                                             static_cast<float>(System->m_SystemVolume) / kFullVolume,
@@ -156,9 +159,9 @@ static void ApplyScriptSettings(const Options& Chosen, const GameSaveDataManager
     CScriptMan::Settings New;
     New.m_Language = ChooseLanguage(Chosen, Saves);
     New.m_Endings = pSystem != nullptr ? pSystem->m_Endings : 0;
-    New.m_bHasOtherMusic = pSystem != nullptr && pSystem->m_HasTitleMusic != 0;
 
     CScriptMan::GetInstance().SetSettings(New);
+    ScriptSounds::GetInstance().SetOtherMusic(pSystem != nullptr && pSystem->m_HasTitleMusic != 0);
 }
 
 /** @brief The save's, but for the ending that the command line asks for, with its music and its 3D scene. */
@@ -195,6 +198,7 @@ public:
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
         SetSound(Chosen.m_bHasSound);
+        TaskSound::GetInstance().SetOutputFile(Chosen.m_SoundFile);
     }
 
     bool HasFailed(void) const noexcept

@@ -1,6 +1,7 @@
 #include "wwise/CAkPBI.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "wwise/CAkLEngine.h"
 #include "wwise/CAkRTPCMgr.h"
@@ -149,9 +150,23 @@ bool AkActionParams::Matches(const CAkParameterNodeBase* Node, const CAkRegister
     return m_pExceptions == nullptr || Node == nullptr || std::none_of(m_pExceptions->begin(), m_pExceptions->end(), IsAbove);
 }
 
+float AkGetRadiusShare(const AkSoundPlacing& Placing, const CAkAttenuation* Attenuation, const CAkRegisteredObj* Object,
+                       const CAkListener& Listener) noexcept
+{
+    const bool IsInSpace = Placing.m_pPositioning->m_bIsListenerRelative && Object != nullptr;
+    const float Radius = IsInSpace && Attenuation != nullptr ? Attenuation->GetRadius() : 0.0f;
+
+    if (Radius <= 0.0f)
+    {
+        return 0.0f;
+    }
+
+    return std::min(CAkListener::GetDistance(Listener.GetPlace(Object->GetTransform().m_Position)) / Radius, 1.0f);
+}
+
 CAkPBI::CAkPBI(const CAkParameterNodeBase& Node, std::unique_ptr<CAkVPLSrc> Source, const AkSoundParams& Extra, const AkPlayParams& Params)
     : m_Node(Node), m_pObject(Params.m_Cause.m_pObject), m_PlayingId(Params.m_Cause.m_PlayingId), m_Source(std::move(Source)),
-      m_Continuation(Params.m_Continuation), m_Extra(Extra), m_StartFrame(Params.m_Cause.m_LaunchFrame)
+      m_Continuation(Params.m_Continuation), m_Extra(Extra), m_Placing(Node.GetPlacing()), m_StartFrame(Params.m_Cause.m_LaunchFrame)
 {
     if (Params.m_RunningFade)
     {
@@ -223,6 +238,79 @@ AkSoundParams CAkPBI::GetParams(uint32_t Tick, const CAkRTPCMgr& Values) const
     return Params;
 }
 
+AkVector CAkPBI::GetPosition(uint32_t Tick) const noexcept
+{
+    if (!m_pObject)
+    {
+        return {};
+    }
+
+    const AkTransform& Object = m_pObject->GetTransform();
+    const AkPositioning& Positioning = *m_Placing.m_pPositioning;
+
+    if (Positioning.m_Path.empty())
+    {
+        return Object.m_Position;
+    }
+
+    // The way turns with the object.
+    return Object.ToWorld(CAkPath(Positioning.m_Path, Positioning.m_bLoopsPath, m_PathTick.value_or(Tick)).GetPosition(Tick));
+}
+
+AkHearing CAkPBI::Hear(uint32_t Tick, const CAkListener& Listener) const noexcept
+{
+    AkHearing Hearing;
+
+    if (!m_Placing.m_pPositioning->m_bIsListenerRelative)
+    {
+        return Hearing;
+    }
+
+    Hearing.m_Place = Listener.GetPlace(GetPosition(Tick));
+    Hearing.m_Distance = CAkListener::GetDistance(Hearing.m_Place);
+
+    if (m_pAttenuation != nullptr && m_Placing.m_pPositioning->m_bIsAttenuated)
+    {
+        Hearing.m_Gain = m_pAttenuation->Get(AkAttenuationCurve::Volume, Hearing.m_Distance, 1.0f);
+        Hearing.m_LowPass = std::max(m_pAttenuation->Get(AkAttenuationCurve::LowPass, Hearing.m_Distance, 0.0f), 0.0f);
+        Hearing.m_HighPass = std::max(m_pAttenuation->Get(AkAttenuationCurve::HighPass, Hearing.m_Distance, 0.0f), 0.0f);
+    }
+
+    return Hearing;
+}
+
+AkMixMatrix CAkPBI::GetMatrix(uint32_t OutputSpeakers, const AkHearing& Hearing) const
+{
+    const uint32_t Speakers = AkGetSpeakers(m_ChannelCount);
+    const AkPositioning& Positioning = *m_Placing.m_pPositioning;
+    const AkBalance& Balance = m_Placing.m_Balance;
+    const bool IsInSpace = Positioning.m_bIsListenerRelative && Positioning.m_Spatialization != AkSpatialization::None;
+
+    const AkMixMatrix Flat = Positioning.m_PannerType == AkPannerType::Balance
+                                 ? AkGetBalanceMatrix(Speakers, OutputSpeakers, Balance)
+                                 : AkGetMixMatrix(Speakers, OutputSpeakers, Balance.m_Center);
+
+    if (!IsInSpace)
+    {
+        return Flat;
+    }
+
+    AkSpaceSettings Settings;
+    Settings.m_Center = Balance.m_Center;
+
+    if (m_pAttenuation != nullptr && Positioning.m_bIsAttenuated && Hearing.m_Distance > 0.0f)
+    {
+        // The height does not count here.
+        const float FlatDistance = std::hypot(Hearing.m_Place.m_X, Hearing.m_Place.m_Z);
+        Settings.m_Spread = m_pAttenuation->Get(AkAttenuationCurve::Spread, FlatDistance, 0.0f);
+        Settings.m_Focus = m_pAttenuation->Get(AkAttenuationCurve::Focus, FlatDistance, 0.0f);
+    }
+
+    const AkMixMatrix Space = AkGetSpaceMatrix(Speakers, OutputSpeakers, Hearing.m_Place, Settings);
+
+    return m_Placing.m_SpaceShare < 1.0f ? AkBlend(Flat, Space, m_Placing.m_SpaceShare) : Space;
+}
+
 bool CAkPBI::ApplyEffects(uint32_t FrameCount, bool HasInput)
 {
     std::vector<float> Samples(size_t{ FrameCount } * m_ChannelCount);
@@ -273,7 +361,7 @@ bool CAkPBI::PassVirtual(uint32_t FrameCount, float PitchCents)
     return true;
 }
 
-bool CAkPBI::Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values)
+bool CAkPBI::Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values, const CAkListener& Listener)
 {
     if (m_bIsStopping && (m_bIsPaused || (!m_LastGain && !m_PlayStopFade.IsRunning(Tick))))
     {
@@ -311,10 +399,16 @@ bool CAkPBI::Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values)
         return !IsMusicEnding;
     }
 
+    if (!m_PathTick)
+    {
+        m_PathTick = Tick;
+    }
+
     const AkSoundParams Params = GetParams(Tick, Values);
+    const AkHearing Hearing = Hear(Tick, Listener);
     const float MusicGain = m_MusicSound ? (m_MusicSound->m_bFadesOut ? 0.0f : m_MusicSound->m_Gain) : 1.0f;
     float Gain = AkDecibelsToGain(Params.m_VolumeDb + Params.m_Output.m_VolumeDb) * Params.m_MuteRatio * m_PlayStopFade.GetValue(Tick) *
-                 m_PauseResumeFade.GetValue(Tick) * MusicGain;
+                 m_PauseResumeFade.GetValue(Tick) * MusicGain * Hearing.m_Gain;
 
     // 0x140A02570 (read) and what follows from it: too quiet to be worth the work.
     static constexpr float kThresholdDb = -80.0f; // the bank's global setting
@@ -377,9 +471,15 @@ bool CAkPBI::Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values)
     Count = IsEffectOver ? Count : FrameCount;
 
     m_Filter.Process(m_Samples.data(), m_ChannelCount, Count, Params.m_LowPass, Params.m_HighPass);
-    m_OutputFilter.Process(m_Samples.data(), m_ChannelCount, Count, Params.m_Output.m_LowPass, Params.m_Output.m_HighPass);
-    Engine.Mix(Params.m_pBus, m_Samples.data(), AkGetSpeakers(m_ChannelCount), StartFrame, Count, LastGain,
-               (Gain - LastGain) / static_cast<float>(std::max(FrameCount, 1u)));
+
+    // Of what the distance and the buses take away, the larger part counts.
+    m_OutputFilter.Process(m_Samples.data(), m_ChannelCount, Count, std::max(Params.m_Output.m_LowPass, Hearing.m_LowPass),
+                           std::max(Params.m_Output.m_HighPass, Hearing.m_HighPass));
+
+    const AkMixMatrix Matrix = GetMatrix(CAkLEngine::GetSpeakers(Params.m_pBus), Hearing);
+    const AkMixMatrix& LastMatrix = m_LastMatrix.m_OutputCount == Matrix.m_OutputCount ? m_LastMatrix : Matrix;
+    Engine.Mix(Params.m_pBus, m_Samples.data(), AkScale(LastMatrix, LastGain), AkScale(Matrix, Gain), StartFrame, Count, FrameCount);
+    m_LastMatrix = Matrix;
 
     m_StartFrame = 0;
     m_LastGain = Gain;

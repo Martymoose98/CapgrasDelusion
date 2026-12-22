@@ -31,7 +31,11 @@ public:
      * @brief One tick of everything, into the buses.
      * @return the sounds that are over; their events do not know it yet, so that what follows can still belong to them
      */
-    std::vector<std::unique_ptr<CAkPBI>> Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values);
+    std::vector<std::unique_ptr<CAkPBI>> Render(CAkLEngine& Engine, uint32_t Tick, const CAkRTPCMgr& Values,
+                                                const CAkListener& Listener);
+
+    /** @brief What moves away becomes less important. Once a tick. 0x1409EAD10 (read). */
+    void UpdatePriorities(uint32_t Tick, const CAkRTPCMgr& Values, const CAkListener& Listener) noexcept;
 
     /** @brief What becomes of a new sound where only so many are allowed. */
     enum class Admission : uint8_t

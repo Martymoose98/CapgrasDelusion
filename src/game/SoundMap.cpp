@@ -5,6 +5,7 @@
 
 #include "capgras/Log.h"
 #include "libtp/xon/ResXon.h"
+#include "wwise/AkTypes.h"
 
 namespace snow
 {
@@ -25,7 +26,7 @@ struct SoundParam
     uint32_t m_EffectCount;
     tp::fnd::RelPtr<Effect> m_Effects;
     uint32_t m_VoiceCount;
-    tp::fnd::RelPtr<uint8_t> m_Voices;
+    tp::fnd::RelPtr<tp::xon::hash_utf8_ptr> m_Voices;
 };
 
 static_assert(sizeof(SoundParam::Effect) == 12);
@@ -69,7 +70,8 @@ bool SoundMap::Initialize(const tp::res::ResourcePack& Pack)
     };
 
     if (!Bytes.ContainsArray(Param->m_Music.Get(), Param->m_MusicCount) ||
-        !Bytes.ContainsArray(Param->m_Effects.Get(), Param->m_EffectCount))
+        !Bytes.ContainsArray(Param->m_Effects.Get(), Param->m_EffectCount) ||
+        !Bytes.ContainsArray(Param->m_Voices.Get(), Param->m_VoiceCount))
     {
         return false;
     }
@@ -84,7 +86,19 @@ bool SoundMap::Initialize(const tp::res::ResourcePack& Pack)
         Add(Param->m_Effects.Get()[Index].m_Name, m_Effects);
     }
 
+    for (uint32_t Index = 0; Index < Param->m_VoiceCount; ++Index)
+    {
+        m_Voices.insert(Param->m_Voices.Get()[Index].m_Hash);
+    }
+
     return true;
+}
+
+uint32_t SoundMap::FindVoice(const char* Name) const noexcept
+{
+    const uint32_t Hash = AkGetIdFromString(Name);
+
+    return m_Voices.contains(Hash) ? Hash : 0;
 }
 
 uint32_t SoundMap::Find(const Numbers& Known, uint32_t Number)
