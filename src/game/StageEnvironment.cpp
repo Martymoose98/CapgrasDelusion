@@ -1,5 +1,7 @@
 #include "game/StageEnvironment.h"
 
+#include <cmath>
+#include <numbers>
 #include <utility>
 
 #include "capgras/ByteRange.h"
@@ -44,6 +46,16 @@ static auto FindRecord(const tp::xon::ResXon* File, uint32_t Index) -> decltype(
     const Table* Records = File != nullptr ? File->GetPayload<Table>() : nullptr;
 
     return Records != nullptr ? Records->Find(capgras::ByteRange(File->GetHeader().data(), File->GetHeader().size()), Index) : nullptr;
+}
+
+tp::K_MATH::CVector GetSunDirection(const StageEnvironmentRecord& Stage) noexcept
+{
+    static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
+
+    const float Zenith = Stage.m_SunZenith * kRadiansPerDegree;
+    const float Azimuth = Stage.m_SunAzimuth * kRadiansPerDegree;
+
+    return { std::sin(Zenith) * std::cos(Azimuth), -std::cos(Zenith), std::sin(Zenith) * std::sin(Azimuth) };
 }
 
 const StageEnvironmentRecord* StageEnvironmentFiles::FindStage(StageId Stage) const

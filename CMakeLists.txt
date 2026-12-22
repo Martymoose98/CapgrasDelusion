@@ -65,8 +65,6 @@ add_library(libtp STATIC
     src/libtp/gx/CopyPass.h
     src/libtp/gx/DisplayMapPass.cpp
     src/libtp/gx/DisplayMapPass.h
-    src/libtp/gx/FullScreen.cpp
-    src/libtp/gx/FullScreen.h
     src/libtp/gx/GxCentral.cpp
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
@@ -88,6 +86,8 @@ add_library(libtp STATIC
     src/libtp/gx/PfxSettings.h
     src/libtp/gx/PfxSystem.cpp
     src/libtp/gx/PfxSystem.h
+    src/libtp/gx/PictureTarget.cpp
+    src/libtp/gx/PictureTarget.h
     src/libtp/gx/ResMesh.cpp
     src/libtp/gx/ResMesh.h
     src/libtp/gx/ResShader.cpp
@@ -169,16 +169,21 @@ add_library(libtp STATIC
     src/libtp/rhi/Swapchain.h
     src/libtp/rs/ComputePass.cpp
     src/libtp/rs/ComputePass.h
+    src/libtp/rs/LightUnits.h
     src/libtp/rs/MaterialPassInitializers.cpp
     src/libtp/rs/MaterialPassInitializers.h
     src/libtp/rs/PassGroupLighting.cpp
     src/libtp/rs/PassGroupLighting.h
+    src/libtp/rs/PassLighting.cpp
+    src/libtp/rs/PassLighting.h
     src/libtp/rs/PassLinearDepthCompute.cpp
     src/libtp/rs/PassLinearDepthCompute.h
     src/libtp/rs/PassOETF.cpp
     src/libtp/rs/PassOETF.h
     src/libtp/rs/PassPostProcess.cpp
     src/libtp/rs/PassPostProcess.h
+    src/libtp/rs/ScreenPass.cpp
+    src/libtp/rs/ScreenPass.h
     src/libtp/rs/System.cpp
     src/libtp/rs/System.h
     src/libtp/rs/SystemBuffers.cpp

@@ -24,10 +24,23 @@ static constexpr UnbuiltPass kUnbuiltPasses[] = {
     { 0x1408F4C00, "tp::gx::FxaaPass" },
 };
 
-bool PfxSystem::Initialize(rhi::Device& Device, ShaderPacks Packs)
+bool PfxSystem::CreateProgram(rs::ScreenProgram& Program, const char* PixelShaderName, rhi::BlendMode Blend) const
+{
+    const bool IsResident = m_pShaders->Find(fnd::HashTextPtr(PixelShaderName)) == nullptr;
+
+    rhi::PipelineDesc State;
+    State.m_VertexShader = m_VertexShader;
+    State.m_Blend = Blend;
+
+    return m_VertexShader && Program.Initialize(*m_pDevice, IsResident ? *m_pResidentShaders : *m_pShaders, PixelShaderName, State);
+}
+
+bool PfxSystem::Initialize(rhi::Device& Device, const res::ResourcePack& Shaders, const res::ResourcePack& ResidentShaders)
 {
     m_pDevice = &Device;
-    m_Packs.assign(Packs.begin(), Packs.end());
+    m_pShaders = &Shaders;
+    m_pResidentShaders = &ResidentShaders;
+    m_VertexShader = rs::FindShader(Shaders, "pfx_vv.shbin");
     m_Copy = std::make_unique<CopyPass>();
     m_Chain.clear();
     m_Chain.push_back(std::make_unique<DisplayMapPass>());
@@ -37,11 +50,14 @@ bool PfxSystem::Initialize(rhi::Device& Device, ShaderPacks Packs)
         capgras::NotBuilt(Pass.m_Address, Pass.m_Name);
     }
 
-    return m_Screen.Initialize(Device) && m_Copy->Initialize(*this) &&
+    return m_Triangle.Initialize(Device) && m_Copy->Initialize(*this) &&
            std::all_of(m_Chain.begin(), m_Chain.end(), [this](const auto& Pass) { return Pass->Initialize(*this); });
 }
 
-void PfxSystem::Finalize(void) { *this = PfxSystem(); }
+void PfxSystem::Finalize(void)
+{
+    *this = PfxSystem();
+}
 
 void PfxSystem::Render(rhi::CommandList& Commands, const Inputs& Sources, const PictureTarget& Output, uint32_t FrameSlot)
 {

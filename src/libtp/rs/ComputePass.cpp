@@ -38,7 +38,7 @@ void ComputeProgram::Dispatch(rhi::CommandList& Commands, const rhi::DescriptorS
 bool ComputeTarget::Initialize(rhi::Device& Device, const char* Name, rhi::Format Format, uint32_t Width, uint32_t Height)
 {
     rhi::TextureDesc Desc;
-    Desc.m_Flags = rhi::TextureFlag_ShaderResource | rhi::TextureFlag_UnorderedAccess;
+    Desc.m_Flags = rhi::TextureFlag_ShaderResource | rhi::TextureFlag_UnorderedAccess | rhi::TextureFlag_RenderTarget;
     Desc.m_Width = Width;
     Desc.m_Height = Height;
     Desc.m_Format = Format;
@@ -50,9 +50,10 @@ bool ComputeTarget::Initialize(rhi::Device& Device, const char* Name, rhi::Forma
     }
 
     m_Output = Device.CreateUnorderedAccessView(*Target);
+    m_Target = Device.CreateRenderTargetView(*Target);
     m_View = Device.CreateTextureView(*Target);
 
-    return m_Output && m_View;
+    return m_Output && m_Target && m_View;
 }
 
 } // namespace tp::rs

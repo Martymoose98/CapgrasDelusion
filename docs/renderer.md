@@ -449,6 +449,14 @@ What uses the id is not read.
   1 / range squared, direction, cosine of half the outer angle and one over the difference of the two cosines. The sphere round a cone of half
   angle a and range r: up to 45 degrees at r / (2 cos a) with that radius, else at r cos a with r sin a (0x1408940b0). The light is added to
   what the third target of the G-buffer holds, which is the light that surfaces give off themselves.
+- **The sun and the sky** (read: `PassLighting` 0x1408ba550, 0x1408bb880, 0x1408bae20). One triangle over the picture is added to the light
+  that the lamps gave, only where something was drawn (it lies at the far plane, the depth test is "greater"). Which of the 128 shaders
+  `rs_df_lighting_p.%d` runs is a sum: 1 added to the target instead of reading the G-buffer's light (always, 0x1407eb1c0), 2 the sky's light
+  goes through the map's probes, 4 its soft light from a texture (nothing sets it), 8 the lamps' light from a texture (never), 16 the sun
+  has shadows, 32 there is a sky light, 64 there is a sun. The sun of a stage: colour +4, lux +20, and two angles, from straight up +24 and
+  round it +28; its light goes to (sin a cos b, -cos a, sin a sin b) (0x140072670).
+- **The fixed samplers** (read: 0x1407d1120), by the number that passes ask for: 0 point and 1 linear, both wrapping; 2 anisotropic, wrapping;
+  3, 4, 5 the same, clamped; 6 shadow (less or equal, white border) and 7 the same for reversed depth (greater or equal, black border).
 - **The linear depth** (read in `linear_depth_c`): near / (depth * (near - far) + far), so 1 at the far plane. `gUVToView` is what a place
   on the screen, from -1 to 1, is multiplied by together with it: the far plane's half size (read in the shaders that use it).
 - **Exposure by stage** (measured in `stage_base_environment.bxon`; that these are the limits is inferred): the least and the greatest EV at
@@ -520,8 +528,8 @@ block from 0x1407EEC7D on, the initial values are in 0x140896760 (read).
 | 3 | through four points: a hyperbola, a straight line between the first two points, a second hyperbola, and its tangent behind the third point (0x1408781D0) |
 
 - All of them work on the brightness (0.2126, 0.7152, 0.0722) and keep the shade; kind 3 can also take each colour by itself.
-- **Nearly every stage has kind 0**: `display_map_setting.bxon` has four records, 75 of the 76 stages name record 3 (kind 0), one names record 2
-  (kind 3) (measured). So the picture is the exposed light, cut off at 1.
+- **Every stage but number 0, the first of the table, has kind 0**: `display_map_setting.bxon` has four records, stages 1 to 75 name record 3 (kind 0),
+  stage 0 names record 2 (kind 3) (measured). So the picture is the exposed light, cut off at 1.
 - Nobody uses kind 1, and it would look wrong: `SetStage` writes the record's third number of the curve over the first and never sets the third
   (0x140363A5B and 0x140363A7D store to the same field; read).
 - The gradient lays a colour over the finished picture, growing in one direction: as light, or as a filter (the stage's record from +404 on).
@@ -533,7 +541,7 @@ block from 0x1407EEC7D on, the initial values are in 0x140896760 (read).
 HDR10 with 200 nits for a 1, HLG). For sRGB both are the same. The picture is always 16 to 9; `draw_constant_color_p` fills the rest of the window
 with black. That the light is stored in ten bits before it is encoded costs up to 1.6 steps of 255 in the darkest parts, in retail too (computed).
 
-In C++: `src/libtp/gx/PfxSystem.*`, `DisplayMapPass.*`, `CopyPass.*`, `FullScreen.*`, `src/libtp/rs/PassPostProcess.*`, `PassOETF.*`. Of the chain only the
+In C++: `src/libtp/gx/PfxSystem.*`, `DisplayMapPass.*`, `CopyPass.*`, `src/libtp/rs/PassPostProcess.*`, `PassOETF.*`. Of the chain only the
 display map is built. `rhi_tests <game folder>` runs the game's shaders over a ramp and compares them with the formulas.
 
 ---

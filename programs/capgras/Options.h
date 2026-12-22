@@ -37,6 +37,7 @@ struct Options
     std::optional<ViewPoint> m_ViewPoint;
     uint32_t m_ShownPicture = 0;
     float m_Ev = 0.0f;
+    uint32_t m_Stage = 0; // whose surroundings a map gets; 0: none
 
     std::string m_CapturePath;
     uint64_t m_CaptureFrame = kFirstShownFrame;
@@ -44,6 +45,7 @@ struct Options
     std::vector<KeyPress> m_Keys; // empty: the player's own devices
     bool m_bDebugLayer = false;
     bool m_bTakeFocus = true;
+    bool m_bIsHidden = false; // the window is never shown, but everything is drawn
     bool m_bHasSound = true;
 
     /** @brief What to write when the command line is not understood. */

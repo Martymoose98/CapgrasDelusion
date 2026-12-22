@@ -3,7 +3,7 @@
 #include <array>
 #include <cstdint>
 
-#include "libtp/gx/FullScreen.h"
+#include "libtp/gx/PictureTarget.h"
 
 namespace tp::gx
 {

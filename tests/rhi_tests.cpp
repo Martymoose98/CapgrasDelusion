@@ -19,12 +19,14 @@
 
 #include <d3dcompiler.h>
 
+#include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
 #include "libtp/gx/PfxSystem.h"
 #include "libtp/gx/ResShader.h"
 #include "libtp/res/AssetArchive.h"
 #include "libtp/rhi/Device.h"
 #include "libtp/rs/PassGroupLighting.h"
+#include "libtp/rs/PassLighting.h"
 #include "libtp/rs/PassOETF.h"
 
 using namespace tp::rhi;
@@ -106,7 +108,7 @@ static void TestCompute(Device& Owner, CommandList& List)
     CHECK(Names.m_ConstantBuffers[0].FindVariable("Nothing") == nullptr && Names.m_ConstantBuffers[0].m_Size == 32);
 
     const auto Layout = RefPtr<DescriptorSetLayout>::Adopt(new DescriptorSetLayout(*Pipeline));
-    CHECK(Layout->Has("rInput") && Layout->Has("rwOutput") && !Layout->Has("texPicture") && Layout->GetSamplerName("rInput")[0] == '\0');
+    CHECK(Layout->Has("rInput") && Layout->Has("rwOutput") && !Layout->Has("texPicture") && Layout->GetSamplerName("rInput").empty());
 
     // One buffer that the CPU writes, two that only the GPU sees, and the constants in two versions.
     const RefPtr<Buffer> Input = Owner.CreateBuffer({ BufferFlag_ShaderResource, kNumberBytes, 1, nullptr, sizeof(uint32_t) });
@@ -181,7 +183,7 @@ static void TestDraw(Device& Owner, CommandList& List)
     const auto LookLayout = RefPtr<DescriptorSetLayout>::Adopt(new DescriptorSetLayout(*LookPipeline));
     const RefPtr<Buffer> Seen =
         Owner.CreateBuffer({ BufferFlag_UnorderedAccess, 2 * sizeof(uint32_t), 1, nullptr, sizeof(uint32_t), BufferMemory::Default });
-    CHECK(LookPipeline && std::string(LookLayout->GetSamplerName("texPicture")) == "texPicture_s");
+    CHECK(LookPipeline && LookLayout->GetSamplerName("texPicture") == "texPicture_s");
 
     PipelineDesc Desc;
     Desc.m_VertexShader = Compile(Owner, StageMask_Vertex, kDrawShaders, "Cover");
@@ -269,6 +271,28 @@ static void TestLamps(void)
     Lamp.m_OuterAngle = std::numbers::pi_v<float> * 2.0f / 3.0f;
     Light = tp::rs::PassGroupLighting::MakeLight(Lamp, 10.0f);
     CHECK(IsNear(Light.m_Center[1], 0.5f) && IsNear(Light.m_Radius, 1.5f * Root));
+}
+
+/** @brief Which lighting shader a frame gets, by what it has. */
+static void TestLightingVariants(Device& Owner)
+{
+    using tp::rs::PassLighting;
+
+    PassLighting::Inputs Sources;
+    CHECK(PassLighting::ChooseVariant(Sources) == 1);
+
+    Sources.m_bHasSun = true;
+    CHECK(PassLighting::ChooseVariant(Sources) == 65);
+
+    static constexpr Format kR32Float = static_cast<Format>(10);
+
+    tp::rhi::TextureDesc Desc;
+    Desc.m_Format = kR32Float;
+    const RefPtr<tp::rhi::Texture> Mask = Owner.CreateTexture("mask", Desc);
+    Sources.m_ShadowMask = Owner.CreateTextureView(*Mask);
+    Sources.m_bHasSky = true;
+    Sources.m_bHasProbes = true;
+    CHECK(PassLighting::ChooseVariant(Sources) == 64 + 32 + 16 + 2 + 1);
 }
 
 // ---- The way to the screen -----------------------------------------------------------------------------------------
@@ -490,7 +514,8 @@ static float EncodeSrgb(float Value) // IEC 61966-2-1
 }
 
 /** @brief The display map with each of its curves, and the transfer function behind it into a window's format. */
-static void TestPostEffects(Device& Owner, CommandList& List, tp::gx::ShaderPacks Packs)
+static void TestPostEffects(Device& Owner, CommandList& List, const tp::res::ResourcePack& Shaders,
+                            const tp::res::ResourcePack& ResidentShaders)
 {
     static constexpr float kTolerance = 2e-3f;
     static constexpr float kColorStep = 1.0f / 255.0f;
@@ -500,7 +525,7 @@ static void TestPostEffects(Device& Owner, CommandList& List, tp::gx::ShaderPack
     RampTest Ramp(Owner, List);
     tp::gx::PfxSystem Effects;
     tp::gx::PictureTarget Picture;
-    CHECK(Effects.Initialize(Owner, Packs) && Picture.Initialize(Owner, "picture", kRgba32Float, kRampSize, 1));
+    CHECK(Effects.Initialize(Owner, Shaders, ResidentShaders) && Picture.Initialize(Owner, "picture", kRgba32Float, kRampSize, 1));
     tp::gx::PfxSettings& Settings = Effects.GetSettings();
     tp::gx::DisplayMapSetting& Map = Settings.m_DisplayMap;
     tp::gx::PfxSystem::Inputs Sources;
@@ -565,10 +590,10 @@ static void TestPostEffects(Device& Owner, CommandList& List, tp::gx::ShaderPack
     tp::gx::PictureTarget Linear;
     tp::gx::PictureTarget Window;
     tp::rs::PassOETF Oetf;
-    CHECK(Linear.Initialize(Owner, "linear", kRgb10A2, kPictureWidth, kWindowHeight) && Oetf.Initialize(Owner, Packs));
+    CHECK(Linear.Initialize(Owner, "linear", kRgb10A2, kPictureWidth, kWindowHeight) && Oetf.Initialize(Owner, Effects));
     CHECK(Window.Initialize(Owner, "window", kRgba8, kWindowWidth, kWindowHeight));
     Effects.Render(List, Sources, Linear, 1);
-    Oetf.Record(List, Owner, Effects.GetFullScreen(), Settings, Linear, *Window.m_Lump, kWindowWidth, kWindowHeight, 1);
+    Oetf.Record(List, Effects, Linear, *Window.m_Lump, kWindowWidth, kWindowHeight, 1);
     const std::vector<Pixel> Shown = Ramp.Fetch(Window);
     float Worst = 0.0f;
     float WorstBar = 0.0f;
@@ -647,9 +672,10 @@ static void TestWithGame(const char* GameFolder)
 
         if (Effects && Resident)
         {
-            const std::array<const tp::res::ResourcePack*, 2> Packs = { Effects.get(), Resident.get() };
             const RefPtr<CommandList> List = Graphics.GetDevice().CreateCommandList(kListSize);
-            TestPostEffects(Graphics.GetDevice(), *List, Packs);
+            tp::gx::GxCentral::GetInstance().Initialize(Graphics.GetDevice());
+            TestPostEffects(Graphics.GetDevice(), *List, *Effects, *Resident);
+            tp::gx::GxCentral::GetInstance().Finalize();
         }
 
         CHECK(Graphics.GetDevice().ReportDebugMessages() == 0);
@@ -673,6 +699,7 @@ int main(int Count, char** Arguments)
     TestCompute(Owner, *List);
     TestDraw(Owner, *List);
     TestLamps();
+    TestLightingVariants(Owner);
     TestDisplayMap();
     TestPicturePlace();
     CHECK(Owner.ReportDebugMessages() == 0);

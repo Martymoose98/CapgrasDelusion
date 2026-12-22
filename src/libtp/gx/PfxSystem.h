@@ -5,9 +5,9 @@
 #include <vector>
 
 #include "libtp/gx/DisplayMapPass.h"
-#include "libtp/gx/FullScreen.h"
 #include "libtp/gx/IPfxPass.h"
 #include "libtp/gx/PfxSettings.h"
+#include "libtp/rs/ScreenPass.h"
 
 namespace tp::gx
 {
@@ -35,8 +35,8 @@ public:
         PictureTarget m_LinearDepth;
     };
 
-    /** @brief 0x1408960D0 (read). The PACKs have to outlive the object. */
-    bool Initialize(rhi::Device& Device, ShaderPacks Packs);
+    /** @brief 0x1408960D0 (read). The PACKs, kShaderPackName and resident_shader, have to outlive the object. */
+    bool Initialize(rhi::Device& Device, const res::ResourcePack& Shaders, const res::ResourcePack& ResidentShaders);
     void Finalize(void);
 
     /** @brief What the next Render goes by. Slot 5, 0x1408960A0 (read); retail keeps two frames of them. */
@@ -48,18 +48,22 @@ public:
 
     // For the passes, during Initialize and Render.
     rhi::Device& GetDevice(void) const noexcept { return *m_pDevice; }
-    ShaderPacks GetShaders(void) const noexcept { return m_Packs; }
-    const FullScreen& GetFullScreen(void) const noexcept { return m_Screen; }
+    const rs::ScreenTriangle& GetTriangle(void) const noexcept { return m_Triangle; }
     const PictureTarget& GetOutput(void) const noexcept { return *m_pOutput; }
     uint32_t GetFrameSlot(void) const noexcept { return m_FrameSlot; }
+
+    /** @brief A pixel shader of either PACK behind pfx_vv. 0x14090C090 (read). */
+    bool CreateProgram(rs::ScreenProgram& Program, const char* PixelShaderName, rhi::BlendMode Blend = rhi::BlendMode::Opaque) const;
 
     /** @brief Slots 16 and 18, 0x140895FE0 and 0x140896000 (read): from CalibrationPass. */
     const DisplayRange& GetDisplayRange(void) const noexcept { return m_DisplayRange; }
 
 private:
     rhi::Device* m_pDevice = nullptr;
-    std::vector<const res::ResourcePack*> m_Packs;
-    FullScreen m_Screen; // +0x1188
+    const res::ResourcePack* m_pShaders = nullptr;
+    const res::ResourcePack* m_pResidentShaders = nullptr;
+    rhi::RefPtr<rhi::Shader> m_VertexShader; // pfx_vv
+    rs::ScreenTriangle m_Triangle;           // +0x1188, with four samplers of its own that are like GxCentral's
     PfxSettings m_Settings;
     DisplayRange m_DisplayRange;
     std::unique_ptr<IPfxPass> m_Copy; // +0x4418

@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "libtp/gx/GxCentral.h"
+
 namespace tp::rs
 {
 
@@ -18,7 +20,7 @@ struct CbOETF
 
 static_assert(sizeof(CbOETF) == 80);
 
-bool PassOETF::Initialize(rhi::Device& Device, gx::ShaderPacks Packs)
+bool PassOETF::Initialize(rhi::Device& Device, const gx::PfxSystem& Effects)
 {
     static constexpr float kBlack[4] = {};
 
@@ -27,7 +29,7 @@ bool PassOETF::Initialize(rhi::Device& Device, gx::ShaderPacks Packs)
         char Name[64];
         snprintf(Name, sizeof(Name), "pfx_manual_apply_oetf_p.%u.shbin", Index);
 
-        if (!m_Programs[Index].Initialize(Device, Packs, Name))
+        if (!Effects.CreateProgram(m_Programs[Index], Name))
         {
             return false;
         }
@@ -36,8 +38,8 @@ bool PassOETF::Initialize(rhi::Device& Device, gx::ShaderPacks Packs)
     m_Constants = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(CbOETF), kFramesInFlight });
     m_BarColor = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(kBlack), 1, kBlack });
 
-    return m_Constants && m_BarColor && m_Copy.Initialize(Device, Packs, "copy_buffer_p.shbin") &&
-           m_Bars.Initialize(Device, Packs, "draw_constant_color_p.shbin");
+    return m_Constants && m_BarColor && Effects.CreateProgram(m_Copy, "copy_buffer_p.shbin") &&
+           Effects.CreateProgram(m_Bars, "draw_constant_color_p.shbin");
 }
 
 PassOETF::Rectangle PassOETF::FitPicture(uint32_t WindowWidth, uint32_t WindowHeight, uint32_t PictureWidth,
@@ -66,10 +68,13 @@ PassOETF::Rectangle PassOETF::FitPicture(uint32_t WindowWidth, uint32_t WindowHe
     return Result;
 }
 
-void PassOETF::Record(rhi::CommandList& Commands, rhi::Device& Device, const gx::FullScreen& Screen, const gx::PfxSettings& Settings,
-                      const gx::PictureTarget& Picture, const rhi::DrawLump& Window, uint32_t WindowWidth, uint32_t WindowHeight,
-                      uint32_t FrameSlot)
+void PassOETF::Record(rhi::CommandList& Commands, const gx::PfxSystem& Effects, const gx::PictureTarget& Picture,
+                      const rhi::DrawLump& Window, uint32_t WindowWidth, uint32_t WindowHeight, uint32_t FrameSlot)
 {
+    using PassSampler = gx::MaterialPipelineInitializerBase::PassSampler;
+
+    rhi::Device& Device = Effects.GetDevice();
+    const gx::PfxSettings& Settings = Effects.GetSettings();
     const Rectangle Place = FitPicture(WindowWidth, WindowHeight, Picture.m_Width, Picture.m_Height);
     const float Width = static_cast<float>(WindowWidth);
     const float Height = static_cast<float>(WindowHeight);
@@ -84,7 +89,7 @@ void PassOETF::Record(rhi::CommandList& Commands, rhi::Device& Device, const gx:
         if (BarWidth > 0.0f && BarHeight > 0.0f)
         {
             gx::SetViewport(Commands, X, Y, BarWidth, BarHeight);
-            m_Bars.Draw(Commands, Screen, *Black);
+            m_Bars.Draw(Commands, *Black, Effects.GetTriangle());
         }
     };
 
@@ -100,16 +105,15 @@ void PassOETF::Record(rhi::CommandList& Commands, rhi::Device& Device, const gx:
 
     const bool ConvertsGamut = Settings.m_DisplayMap.m_GamutStep == gx::DisplayStep::InOetfPass;
     const uint32_t Index = static_cast<uint32_t>(Settings.m_Output) * 2 + (ConvertsGamut ? 1 : 0);
-    const gx::FullScreenProgram& Program = Settings.m_bCalibrates ? m_Copy : m_Programs[Index];
-    const rhi::RefPtr<rhi::Sampler>& Sampler = Screen.GetSampler(gx::FullScreen::SamplerKind::LinearClamp); // GxCentral's fifth is the same
+    const ScreenProgram& Program = Settings.m_bCalibrates ? m_Copy : m_Programs[Index];
 
     const rhi::RefPtr<rhi::DescriptorSet> Set = Program.CreateSet();
-    Set->SetTexture(Settings.m_bCalibrates ? "texSrc" : "tex_Color", Picture.m_View);
-    Set->SetSampler(Settings.m_bCalibrates ? "texSrc_s" : "tex_Color_s", Sampler);
+    Set->SetTexture(Settings.m_bCalibrates ? "texSrc" : "tex_Color", Picture.m_View,
+                    gx::GxCentral::GetInstance().GetSampler(PassSampler::LinearClamp));
     Set->SetConstants("CbOETF", Device.CreateConstantBufferView(*m_Constants, FrameSlot));
 
     gx::SetViewport(Commands, Place.m_X, Place.m_Y, Place.m_Width, Place.m_Height);
-    Program.Draw(Commands, Screen, *Set);
+    Program.Draw(Commands, *Set, Effects.GetTriangle());
     Commands.EndRenderPass();
     Commands.EndEvent();
 }

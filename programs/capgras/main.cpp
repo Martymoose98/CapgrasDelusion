@@ -158,7 +158,8 @@ class CapgrasApplication final : public GameApplication
 public:
     CapgrasApplication(const Options& Chosen, const GameSaveDataManager& Saves)
         : m_Options(Chosen), m_View(Chosen.m_PackName, Chosen.m_TextureName, *this), m_Maps(Chosen.m_MapNames),
-          m_Level(Chosen.m_ViewedMap, Chosen.m_ViewPoint, Chosen.m_ShownPicture, Chosen.m_Ev),
+          m_Level(Chosen.m_ViewedMap, Chosen.m_ViewPoint, Chosen.m_ShownPicture, Chosen.m_Ev,
+                  static_cast<StageId>(Chosen.m_Stage)),
           m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves))
     {
         ApplyInputSettings(Saves);
@@ -325,7 +326,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
     tp::fwk::Win32::LaunchParams Params;
     Params.m_hInstance = hInstance;
     Params.m_hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(kIconNumber));
-    Params.m_ShowCommand = Chosen.m_bTakeFocus ? ShowCommand : SW_SHOWNOACTIVATE;
+    Params.m_ShowCommand = Chosen.m_bIsHidden ? SW_HIDE : Chosen.m_bTakeFocus ? ShowCommand : SW_SHOWNOACTIVATE;
 
     GameSaveDataManager Saves;
     LoadSave(Chosen, Saves);

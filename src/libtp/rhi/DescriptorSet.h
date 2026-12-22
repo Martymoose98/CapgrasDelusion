@@ -49,8 +49,11 @@ public:
     const std::vector<Element>& GetElements(void) const noexcept { return m_Elements; }
     bool Has(const char* Name) const noexcept;
 
-    /** @brief The sampler that a shader reads this texture with, by its name; empty when the shaders do not say. */
-    const char* GetSamplerName(const char* Texture) const noexcept;
+    /**
+     * @brief The sampler that a shader reads this texture with, by its name: the one that the shader's file says, else the one that is
+     * called like the texture and "_s", which is how the renderer's own shaders have it. Empty when there is none.
+     */
+    std::string GetSamplerName(const char* Texture) const;
 
 private:
     void Add(const Shader& Source);

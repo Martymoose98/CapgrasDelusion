@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "libtp/gx/GxCentral.h"
 #include "libtp/gx/PfxSystem.h"
 
 namespace tp::gx
@@ -184,18 +185,20 @@ void DisplayMapPass::Finalize(void)
 
 void DisplayMapPass::Execute(PfxSystem& Owner, rhi::CommandList& Commands)
 {
+    using PassSampler = MaterialPipelineInitializerBase::PassSampler;
+
     rhi::Device& Device = Owner.GetDevice();
     const PfxSettings& Settings = Owner.GetSettings();
     const uint32_t FrameSlot = Owner.GetFrameSlot();
     const uint32_t Permutation = GetPermutation(Settings);
-    FullScreenProgram& Program = m_Programs[Permutation];
+    rs::ScreenProgram& Program = m_Programs[Permutation];
 
     if (!Program.m_State)
     {
         char Name[64];
         snprintf(Name, sizeof(Name), "pfx_displaymap_p.%u.shbin", Permutation);
 
-        if (!Program.Initialize(Device, Owner.GetShaders(), Name))
+        if (!Owner.CreateProgram(Program, Name))
         {
             return;
         }
@@ -209,17 +212,15 @@ void DisplayMapPass::Execute(PfxSystem& Owner, rhi::CommandList& Commands)
     memcpy(m_Gradient->GetMemory(FrameSlot), &Gradient, sizeof(Gradient));
 
     // Retail also fills a CbCasConst for sharpening, which none of the 96 shaders has.
-    const FullScreen& Screen = Owner.GetFullScreen();
     const rhi::RefPtr<rhi::DescriptorSet> Set = Program.CreateSet();
-    Set->SetTexture("tex_Color", m_Inputs[0]->m_View);
-    Set->SetSampler("tex_Color_s", Screen.GetSampler(FullScreen::SamplerKind::LinearClamp));
+    Set->SetTexture("tex_Color", m_Inputs[0]->m_View, GxCentral::GetInstance().GetSampler(PassSampler::LinearClamp));
     Set->SetConstants("CbTonemap", Device.CreateConstantBufferView(*m_Tonemap, FrameSlot));
     Set->SetConstants("CbFourPointToneCurve", Device.CreateConstantBufferView(*m_FourPointCurve, FrameSlot));
     Set->SetConstants("CbTonemapPostProcess", Device.CreateConstantBufferView(*m_Gradient, FrameSlot));
 
     Commands.BeginEvent(L"DisplayMap");
     Owner.GetOutput().Begin(Commands);
-    Program.Draw(Commands, Screen, *Set);
+    Program.Draw(Commands, *Set, Owner.GetTriangle());
     Commands.EndRenderPass();
     Commands.EndEvent();
 }

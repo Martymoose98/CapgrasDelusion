@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "game/StageEnvironment.h"
 #include "libtp/fwk/GameLoopTask.h"
 #include "libtp/gx/SceneMesh.h"
 #include "libtp/rhi/Device.h"
@@ -27,7 +28,7 @@ struct ViewPoint
 class LevelViewTask final : public tp::fwk::GameLoopTask
 {
 public:
-    LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, float Ev);
+    LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, float Ev, StageId Stage);
 
     void OnUpdate(const tp::fwk::FrameInfo& Frame) override;
     void OnDrawUpdate(const tp::fwk::FrameInfo& Frame) override;
@@ -55,6 +56,8 @@ private:
     ViewPoint m_View;
     uint32_t m_Shown = 0;
     float m_Ev = 0.0f; // the exposure; retail takes it from the map's record or from the picture
+    StageId m_Stage;
+    StageEnvironmentFiles m_Environment;
     float m_Seconds = 0.0f;
     float m_DeltaSeconds = 0.0f;
     bool m_bIsPrepared = false;

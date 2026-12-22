@@ -10,6 +10,7 @@
 #include "libtp/rhi/Device.h"
 #include "libtp/rs/MaterialPassInitializers.h"
 #include "libtp/rs/PassGroupLighting.h"
+#include "libtp/rs/PassLighting.h"
 #include "libtp/rs/PassLinearDepthCompute.h"
 #include "libtp/rs/PassOETF.h"
 #include "libtp/rs/PassPostProcess.h"
@@ -27,10 +28,26 @@ struct SceneCamera
     float m_Far = 1000.0f;
 };
 
+/** @brief tp::gx::SceneDirectionalLight (RTTI; its description is read in 0x1407DE1E0). */
+struct SunLight
+{
+    float m_Color[3] = { 1.0f, 1.0f, 1.0f }; // as a picture stores it
+    float m_Intensity = 0.0f;                // lux; 0: there is none
+    K_MATH::CVector m_Direction = { 0.0f, -1.0f, 0.0f }; // the way the light goes
+};
+
+/** @brief What lights a scene, and how bright a picture is made of it. */
+struct SceneLights
+{
+    std::span<const GroupLight> m_Lamps;
+    SunLight m_Sun;
+    float m_Ev = 0.0f;
+};
+
 /**
  * @brief The renderer of the scene. Class name from RTTI (tp::rs::System, a singleton with 39 passes; docs/renderer.md). Built so far: the
- * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute and PassGroupLighting: the lamps, but neither the sun nor the
- * light of the sky, and no shadows; then PassPostProcess with the display map alone, and PassOETF.
+ * scene's constants, PassClear, PassPreZ, PassGBuffer, PassLinearDepthCompute, PassGroupLighting and PassLighting: the lamps and the sun,
+ * but not the light of the sky, and no shadows; then PassPostProcess with the display map alone, and PassOETF.
  */
 class System
 {
@@ -43,7 +60,7 @@ public:
     void Finalize(void);
 
     /** @brief The passes that are built, in retail's order. False when the targets cannot be made or the shaders are not there yet. */
-    bool Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, std::span<const GroupLight> Lights, float Ev,
+    bool Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, const SceneLights& Lights,
                 const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t Width, uint32_t Height);
 
     /** @brief A target of the last Record, for a shader to read; null before it. */
@@ -71,15 +88,21 @@ private:
 
     /** @brief The camera of this frame and the last. 0x1407EDD40; what is read of it are the names in the shaders. */
     void UpdateSystemBuffer(const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t FrameSlot);
+    void UpdateLightBuffer(const SceneLights& Lights, uint32_t FrameSlot);
+
+    /** @brief One of the renderer's fixed textures ("env_brdf.rtex"). Slot 11, 0x1407E5AB0 (read). */
+    rhi::RefPtr<rhi::TextureView> FindResidentTexture(const char* FileName) const;
     void DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, MaterialPass Pass, uint32_t FrameSlot) const;
 
     rhi::Device* m_pDevice = nullptr;
     fnd::SharedHandle<res::ResourcePack> m_ResidentShaders; // system/graphic/libtp/resident_shader
     fnd::SharedHandle<res::ResourcePack> m_Shaders;         // system/graphic/libtp/rs_shader
     fnd::SharedHandle<res::ResourcePack> m_EffectShaders;   // system/graphic/libtp/pfx_shader
+    fnd::SharedHandle<res::ResourcePack> m_Textures;        // system/graphic/libtp/resident_texture
     bool m_bHasPasses = false;
     PassLinearDepthCompute m_LinearDepth;
     PassGroupLighting m_GroupLighting;
+    PassLighting m_Lighting;
     gx::PfxSystem m_Effects; // slot 7
     PassPostProcess m_PostProcess;
     PassOETF m_Oetf;
@@ -90,12 +113,15 @@ private:
     SystemCbScene m_Scene;
     rhi::RefPtr<rhi::Buffer> m_SceneConstants;
     std::array<rhi::RefPtr<rhi::ConstantBufferView>, kFramesInFlight> m_SceneViews;
+    rhi::RefPtr<rhi::Buffer> m_LightConstants;
+    rhi::RefPtr<rhi::Buffer> m_ResolutionConstants;
     rhi::RefPtr<rhi::ConstantBufferView> m_LightProbe;
     std::array<rhi::RefPtr<rhi::TextureView>, kGBufferCount> m_GBufferViews;
     rhi::RefPtr<rhi::TextureView> m_DepthView;
     rhi::RefPtr<rhi::DrawLump> m_NoTargets;
     rhi::RefPtr<rhi::DrawLump> m_PreZLump;    // "prez_lump"
     rhi::RefPtr<rhi::DrawLump> m_GBufferLump; // "gbuffer_lump"
+    rhi::RefPtr<rhi::DrawLump> m_LightingLump; // "lighting_lump"
 };
 
 } // namespace tp::rs

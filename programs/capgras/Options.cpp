@@ -109,15 +109,17 @@ const char* Options::GetUsage(void) noexcept
            "capgras [--game <game folder>] --textures | --texture <PACK> [--first <texture>]\n"
            "capgras [--game <game folder>] --map <name>,...\n"
            "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 8] [--ev <exposure>]\n"
+           "        [--stage <number>]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
-           "The third loads maps, one after the other, says what is in them and ends. The fourth draws one, without its sun\n"
-           "and sky yet: W, A, S, D and the arrows or a pad fly through it, Shift is faster, 1 to 6 show the parts of the\n"
-           "G-buffer, 7 what the map's lamps light, 8 that as the game shows it, 0 a lamp of ours.\n"
+           "The third loads maps, one after the other, says what is in them and ends. The fourth draws one, without the\n"
+           "sky yet and with the sun of --stage: W, A, S, D and the arrows or a pad fly through it, Shift is faster, 1 to 6\n"
+           "show the parts of the G-buffer, 7 what the map's lamps and the sun light, 8 that as the\n"
+           "game shows it, 0 a lamp of ours.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
-           "For tests: [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>] [--capture-frame <number>] [--d3d-debug]\n"
-           "           [--keys <frame>:up|down|left|right|enter|escape,...]";
+           "For tests: [--hidden] [--no-focus] [--no-sound] [--frames <count>] [--capture <out.bmp>]\n"
+           "           [--capture-frame <number>] [--d3d-debug] [--keys <frame>:up|down|left|right|enter|escape,...]";
 }
 
 bool Options::Parse(int32_t Count, char** Arguments)
@@ -151,6 +153,10 @@ bool Options::ParseFlag(const std::string& Name)
     else if (Name == "--no-focus")
     {
         m_bTakeFocus = false;
+    }
+    else if (Name == "--hidden")
+    {
+        m_bIsHidden = true;
     }
     else if (Name == "--no-sound")
     {
@@ -230,6 +236,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--ev")
     {
         m_Ev = strtof(Value, nullptr);
+    }
+    else if (Name == "--stage")
+    {
+        m_Stage = strtoul(Value, nullptr, kDecimal);
     }
     else if (Name == "--first")
     {

@@ -3,8 +3,8 @@
 #include <array>
 #include <cstdint>
 
-#include "libtp/gx/FullScreen.h"
-#include "libtp/gx/PfxSettings.h"
+#include "libtp/gx/PfxSystem.h"
+#include "libtp/rs/ScreenPass.h"
 
 namespace tp::rs
 {
@@ -28,12 +28,11 @@ public:
     };
 
     /** @brief 0x1408B2C20 (read). */
-    bool Initialize(rhi::Device& Device, gx::ShaderPacks Packs);
+    bool Initialize(rhi::Device& Device, const gx::PfxSystem& Effects);
 
-    /** @brief 0x1408B2F50 (read). Closes its render pass. */
-    void Record(rhi::CommandList& Commands, rhi::Device& Device, const gx::FullScreen& Screen, const gx::PfxSettings& Settings,
-                const gx::PictureTarget& Picture, const rhi::DrawLump& Window, uint32_t WindowWidth, uint32_t WindowHeight,
-                uint32_t FrameSlot);
+    /** @brief 0x1408B2F50 (read), by the settings of the effects. Closes its render pass. */
+    void Record(rhi::CommandList& Commands, const gx::PfxSystem& Effects, const gx::PictureTarget& Picture, const rhi::DrawLump& Window,
+                uint32_t WindowWidth, uint32_t WindowHeight, uint32_t FrameSlot);
 
     /**
      * @brief The largest 16 to 9 part of the window, placed as if the picture were shown in the middle in its own size. In 0x1408B2F50
@@ -44,9 +43,9 @@ public:
 private:
     static constexpr uint32_t kProgramCount = 6; // for each kind of screen without and with the change to the colours of Rec. 2020
 
-    std::array<gx::FullScreenProgram, kProgramCount> m_Programs; // pfx_manual_apply_oetf_p.0 to .5
-    gx::FullScreenProgram m_Copy;                                // for the calibration screens, which are encoded already
-    gx::FullScreenProgram m_Bars;
+    std::array<ScreenProgram, kProgramCount> m_Programs; // pfx_manual_apply_oetf_p.0 to .5
+    ScreenProgram m_Copy;                                // for the calibration screens, which are encoded already
+    ScreenProgram m_Bars;
     rhi::RefPtr<rhi::Buffer> m_Constants; // CbOETF
     rhi::RefPtr<rhi::Buffer> m_BarColor;  // CbDrawConstantColor
 };

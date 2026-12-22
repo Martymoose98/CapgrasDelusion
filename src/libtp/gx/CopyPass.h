@@ -1,6 +1,7 @@
 #pragma once
 
 #include "libtp/gx/IPfxPass.h"
+#include "libtp/rs/ScreenPass.h"
 
 namespace tp::gx
 {
@@ -16,7 +17,7 @@ public:
     void Finalize(void) override { m_Program = {}; }
 
 private:
-    FullScreenProgram m_Program;
+    rs::ScreenProgram m_Program;
 };
 
 } // namespace tp::gx

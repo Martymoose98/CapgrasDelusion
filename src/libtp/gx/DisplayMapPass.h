@@ -6,6 +6,7 @@
 
 #include "libtp/gx/IPfxPass.h"
 #include "libtp/gx/PfxSettings.h"
+#include "libtp/rs/ScreenPass.h"
 
 namespace tp::gx
 {
@@ -110,7 +111,7 @@ public:
     static CbFourPointToneCurve MakeFourPointCurve(const DisplayMapSetting& Setting) noexcept;
 
 private:
-    std::array<FullScreenProgram, kPermutationCount> m_Programs;
+    std::array<rs::ScreenProgram, kPermutationCount> m_Programs;
     rhi::RefPtr<rhi::Buffer> m_Tonemap;
     rhi::RefPtr<rhi::Buffer> m_FourPointCurve;
     rhi::RefPtr<rhi::Buffer> m_Gradient;
