@@ -355,6 +355,7 @@ void InputManager::UpdatePlayerInput(void) noexcept
     m_PlayerInput.m_LookMouse = { m_bHoldsPointer ? static_cast<float>(Mouse.m_MovedX) : 0.0f,
                                   m_bHoldsPointer ? static_cast<float>(Mouse.m_MovedY) : 0.0f };
     m_PlayerInput.m_bJumpPressed = (PlayerPad.GetPressed() & tp::hid::PAD_A) != 0 || m_Keyboard.IsPressed(kJumpKey);
+    m_PlayerInput.m_bJumpHeld = (PlayerPad.GetHeld() & tp::hid::PAD_A) != 0 || m_Keyboard.IsHeld(kJumpKey);
     m_PlayerInput.m_bUsePressed = (PlayerPad.GetPressed() & tp::hid::PAD_B) != 0 || m_Keyboard.IsPressed(kUseKey);
     m_PlayerInput.m_bResetsView = (PlayerPad.GetPressed() & tp::hid::PAD_RIGHT_THUMB) != 0;
     m_PlayerInput.m_FightHeld = GetFightButtons(PlayerPad);

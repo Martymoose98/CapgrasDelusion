@@ -39,6 +39,26 @@ int32_t ModelParts::Find(int32_t Number) const noexcept
     return Found != m_Numbers.end() ? static_cast<int32_t>(Found - m_Numbers.begin()) : kNone;
 }
 
+/** @brief A place from its three points. */
+static CMatrix MakePlace(const CVector& Origin, const CVector& ToAhead, const CVector& ToAbove) noexcept
+{
+    const CVector Ahead = tp::K_MATH::Normalize(ToAhead - Origin);
+    const CVector Left = tp::K_MATH::Normalize(tp::K_MATH::Cross(ToAbove - Origin, Ahead));
+
+    if (tp::K_MATH::Dot(Ahead, Ahead) <= 0.0f || tp::K_MATH::Dot(Left, Left) <= 0.0f)
+    {
+        return {};
+    }
+
+    CMatrix Place;
+    Place.SetColumn(tp::K_MATH::kLeftColumn, Left);
+    Place.SetColumn(tp::K_MATH::kUpColumn, tp::K_MATH::Cross(Ahead, Left));
+    Place.SetColumn(tp::K_MATH::kForwardColumn, Ahead);
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, Origin);
+
+    return Place;
+}
+
 CMatrix ModelParts::GetPlace(int32_t Index, const ActorMotion& Motion) const noexcept
 {
     const tp::mot::Cjf* const pSkeleton = Motion.GetSkeleton();
@@ -67,20 +87,19 @@ CMatrix ModelParts::GetPlace(int32_t Index, const ActorMotion& Motion) const noe
         return Sum;
     };
 
-    const CVector Origin = GetPoint(Part.m_Origin);
-    const CVector Ahead = tp::K_MATH::Normalize(GetPoint(Part.m_Ahead) - Origin);
-    const CVector Left = tp::K_MATH::Normalize(tp::K_MATH::Cross(GetPoint(Part.m_Above) - Origin, Ahead));
+    return MakePlace(GetPoint(Part.m_Origin), GetPoint(Part.m_Ahead), GetPoint(Part.m_Above));
+}
 
-    if (tp::K_MATH::Dot(Ahead, Ahead) <= 0.0f || tp::K_MATH::Dot(Left, Left) <= 0.0f)
+CMatrix ModelParts::GetPlaceAtRest(int32_t Index) const noexcept
+{
+    if (Index < 0 || Index >= GetCount())
     {
         return {};
     }
 
-    CMatrix Place;
-    Place.SetColumn(tp::K_MATH::kLeftColumn, Left);
-    Place.SetColumn(tp::K_MATH::kUpColumn, tp::K_MATH::Cross(Ahead, Left));
-    Place.SetColumn(tp::K_MATH::kForwardColumn, Ahead);
-    Place.SetColumn(tp::K_MATH::kTranslationColumn, Origin);
+    const CcfHeader::Part& Part = m_Parts[static_cast<size_t>(Index)];
+    const auto GetPoint = [](const CcfHeader::Point& Point)
+    { return CVector{ Point.m_Position[0], Point.m_Position[1], Point.m_Position[2] }; };
 
-    return Place;
+    return MakePlace(GetPoint(Part.m_Origin), GetPoint(Part.m_Ahead), GetPoint(Part.m_Above));
 }

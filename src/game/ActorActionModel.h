@@ -64,6 +64,9 @@ public:
     float GetRootWayRate(void) const noexcept { return m_RootWayRate; }
     void SetRootTurnRate(float Rate) noexcept { m_RootTurnRate = Rate; }
 
+    /** @brief And that along each axis of the world, until the next action. +0x1623C. */
+    void SetRootWayScale(const tp::K_MATH::CVector& Scale) noexcept { m_RootWayScale = Scale; }
+
     /** @brief 339: whether the motion has reached a frame or its end. 0x140667850 (read). */
     bool IsAtFrame(float Frame) const noexcept { return m_MotionWork.GetFrame() >= Frame || m_MotionWork.HasEnded(); }
 
@@ -144,6 +147,7 @@ private:
     std::array<std::vector<int32_t>, 2> m_SharedJoints;  // of the works of SetBonePhysicsRate, by Scope
     float m_RootWayRate = 0.0f;                          // +0x16234
     float m_RootTurnRate = 0.0f;                         // +0x16238
+    tp::K_MATH::CVector m_RootWayScale = { 1.0f, 1.0f, 1.0f }; // +0x1623C
     bool m_bRootAlongStick = false;                      // +0x16248
 };
 

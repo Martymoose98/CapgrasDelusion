@@ -58,6 +58,8 @@ public:
         Number_Head = 40, // between the eyes, looking ahead: 0x140197710
         Number_LeftHand = 200,
         Number_RightHand = 201,
+        Number_FirstLadder = 1000, // of a map: the two ends of a ladder, one after the other, and so on up to
+        Number_AfterLadders = 1128,
     };
 
     static constexpr int32_t kNone = -1;
@@ -75,6 +77,9 @@ public:
 
     /** @brief One of them in the world, by the bones as they are. 0x1403FD890 (read), which 0x140151F80 calls for all in each frame. */
     tp::K_MATH::CMatrix GetPlace(int32_t Index, const ActorMotion& Motion) const noexcept;
+
+    /** @brief The same of a model that nothing moves, as a map is. */
+    tp::K_MATH::CMatrix GetPlaceAtRest(int32_t Index) const noexcept;
 
 private:
     std::span<const CcfHeader::Number> m_Numbers;

@@ -78,6 +78,10 @@ relative pointer.
 (Records and levels measured; that makes 44,735 records.) **Everything the levels name is in the archives** but for the gray boxes, ten
 meshes in two of the levels nobody asks for, and one test mesh in `b_mermaid_field_03` (measured).
 
+**Most ladders are not in the levels.** Records of type 23 exist for the ship and for two early versions of it only. Everywhere else the
+ladders are still those of 2010: numbered places on the map's old model, 1000 to 1127, two for each ladder ([kpk.md](kpk.md); 0x1404091B0,
+read). The northern plain has four of them, the cliffs eight (measured). `src/game/Ladders.h` has both kinds in one list, as the game does.
+
 Angles are in degrees where a record has three of them, and quaternions x y z w where it has four numbers. Boxes are given by half their
 lengths.
 

@@ -14,6 +14,7 @@
 #include "game/SnowEffectMan.h"
 #include "game/StateActionDamage.h"
 #include "game/StateActionGuard.h"
+#include "game/StateActionLadder.h"
 #include "game/WeaponMan.h"
 
 namespace snow
@@ -274,7 +275,14 @@ bool ActorPlayable::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
     }
 
     m_Targets.Remember(*pAttacker, TargetFinder::Reason::Attacker);
-    const Reeling Asked = ChooseReeling(Hit, Answers);
+    Reeling Asked = ChooseReeling(Hit, Answers);
+
+    if (auto* const pLadder = dynamic_cast<StateActionLadder*>(GetState()))
+    {
+        pLadder->OnHit();
+        Asked = IsInAir() ? Reeling::Thrown : Asked;
+        Answers |= IsInAir() ? HitAnswer_IsThrown : 0u;
+    }
 
     if (GuardsInTime(Hit, *pAttacker))
     {

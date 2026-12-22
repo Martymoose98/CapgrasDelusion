@@ -87,6 +87,7 @@ public:
      */
     void Push(const tp::K_MATH::CVector& Speed, float Rate, int32_t Group);
     void RemovePushes(int32_t Group) noexcept; // 422: 0x140670D10 (read)
+    void RemoveAllPushes(void) noexcept { m_Pushes.clear(); } // the same with the group -1
     void PushByAction(const command::OuterPower& Command, const tp::K_MATH::CVector& Direction);
 
     /** @brief A direction by its angle to where the body looks. */
@@ -107,6 +108,17 @@ public:
 
     /** @brief It has no speed over the ground any more: 0x140670CD0. Nor in the air, nor a direction: with 0x140670C90 and 0x140670C60 (read). */
     void StopMoving(void) noexcept { m_Speed = {}; }
+
+    /** @brief As if it stood on something. +0x5FE0C. */
+    void ClearAirTime(void) noexcept { m_AirTime = 0.0f; }
+
+    /** @brief 12: +0x62C00. A state that leads the body along a wall itself switches the level off for it. */
+    void SetCollidesWithLevel(bool Value) noexcept { m_bCollidesWithLevel = Value; }
+    bool CollidesWithLevel(void) const noexcept override { return m_bCollidesWithLevel; }
+
+    /** @brief 0x1406713B0 (read). */
+    virtual bool IsOnLadder(void) const noexcept { return false; }
+
     void StandStill(void) noexcept;
 
     /**
@@ -300,7 +312,16 @@ public:
     /** @brief A part that is 1 again at the beginning of the next frame (0x140672AF0). */
     void SetRateForFrame(Rate Which, float Value) noexcept { m_FrameRates[static_cast<size_t>(Which)] = Value; }
 
-    float GetRate(Rate Which) const noexcept { return m_Rates[static_cast<size_t>(Which)] * m_FrameRates[static_cast<size_t>(Which)]; }
+    /** @brief The part of the state, which gives it back itself. 437 to 439: 0x140673C40, 0x140673FC0 and 0x140673C10 (read). */
+    void SetRateOfState(Rate Which, float Value) noexcept { m_StateRates[static_cast<size_t>(Which)] = Value; }
+
+    float GetRate(Rate Which) const noexcept
+    {
+        const auto Index = static_cast<size_t>(Which);
+
+        return m_Rates[Index] * m_FrameRates[Index] * m_StateRates[Index];
+    }
+
     void SetBrakesAtOnce(bool Value) noexcept { m_bBrakesAtOnce = Value; }
 
     void SetGroundDirection(SpeedDirection Value) noexcept { m_GroundDirection = Value; }
@@ -446,7 +467,8 @@ private:
 
     HeldRise m_HeldRise;
     std::array<float, kRateCount> m_Rates;                       // +0x601E0, there with twelve parts each: the one of the action,
-    std::array<float, kRateCount> m_FrameRates;                  // and those of a frame
+    std::array<float, kRateCount> m_FrameRates;                  // those of a frame,
+    std::array<float, kRateCount> m_StateRates;                  // and those of the state
     StickInput m_RawStick;                                       // +0x15DF8
     tp::K_MATH::CVector m_Stick;                                 // +0x15FC8
     tp::K_MATH::CVector m_WeightedStick;                         // +0x15FD4
@@ -455,6 +477,7 @@ private:
     SpeedDirection m_GroundDirection = SpeedDirection::ByFacing; // +0x5FDC2
     SpeedDirection m_AirDirection = SpeedDirection::OfStage;     // +0x5FDC3
     bool m_bStaysInPlace = false;                                // +0x5FE19
+    bool m_bCollidesWithLevel = true;                            // +0x62C00
     float m_LastingSpeedRate = 1.0f;                             // +0x60300, the part of Rate::TopSpeed that scripts set
     bool m_bBrakesAtOnce = false;                                // +0x60780
     ActionDamageList m_Hits;                                     // +0x607B8

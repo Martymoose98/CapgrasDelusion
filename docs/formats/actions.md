@@ -45,6 +45,7 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 39, 40 | by whether the book is there and knows any magic; by the side on which it is |
 | 41, 43 | by whether a script moves the player; by the map |
 | 44 | by the colour over the picture: gone, there, coming, going (0x140679070) |
+| 45 | by the first flag of the game, out of a few, that is on; else another list |
 | 48, 49 | the list that was left for a message by this state, or by the one before, or else another one |
 | 50, 51 | leaves one, for this state or the next (**ReserveCallCommandList**) |
 | 53, 55 | plays one of three motions, by the weapon that is chosen, or of four, by what is in the hand: start frame, frames of blending, bend of the blending |
@@ -56,7 +57,7 @@ A type is the number of a handler in the table that 0x140696390 fills. The built
 | 87 | holds the stick: a direction by an angle to where the body looks, and a length; always, or only while the player lets the stick go. A second one lets it go again, and can make what the stick asks for next count as if it had for a second (**ForceInputDirection**) |
 | 91 | whether the speed goes where the character looks or where the stick points, on the ground and in the air (**RunnerMoveType**) |
 | 92 | walks, runs or dashes whatever the stick says (**ForceMoveType**) |
-| 97, 101 | pushes the character, by an angle to where it looks, or towards its target (**OuterPower**, section 5) |
+| 97, 99, 101 | pushes the character, by an angle to where it looks (97 and 99 are the same), or towards its target (**OuterPower**, section 5) |
 | 108 | a foot comes down at a frame: dust or a splash, a sound, and a print, by the ground under it (**FootStepReserve**; section 4) |
 | 114, 115 | whether the head may turn, and how fast (**NeckRotationActive**, **NeckRotationSpeedRate**; [companions.md](../companions.md)) |
 | 116 | whether the head turns to the book (**NeckRotationToWhiteBook**) |
@@ -104,11 +105,12 @@ has to go bears nothing more, and fades. The number at +04 is for command 140.
 **The ground.** Command 139 names a set instead of an effect, `nier010_foot_eff_land` for example. `ground_material_app.bxon` has 37 of them
 with a look for each of 15 materials (0x14063C980, read): smoke on stone, sand, grass, splashes in water, snow.
 
-**Sounds.** 142 starts one by its name (+64), 147 the one that a set (+74) has for the ground (0x14067DD90, 0x14067BF30, read). Number and
-end are at +04 and +08 as for effects. The byte at +09 is where it is heard: 0 at the actor, 1 at the weapon, 2 at the head, everything else
-at the waist; these four go with the actor (0x1406C6F20, read). The place in the command does not count, but for finding the ground. 173 is
-the same for the book (0x1406788B0, read). Most names are not those of sounds but of actions, `CCL_run_f_default_1`: what is worn and
-carried makes a noise of its own in each of them. The shared file of the players has 281 of 142 and 91 of 147 (measured).
+**Sounds.** 142 starts one by its name (+64), 148 ends those of a number (+64; 0x14067F100, read), 147 the one that a set (+74) has for the
+ground (0x14067DD90, 0x14067BF30, read). Number and end are at +04 and +08 as for effects. The byte at +09 is where it is heard: 0 at the
+actor, 1 at the weapon, 2 at the head, everything else at the waist; these four go with the actor (0x1406C6F20, read). The place in the
+command does not count, but for finding the ground. 173 is the same for the book (0x1406788B0, read). Most names are not those of sounds but
+of actions, `CCL_run_f_default_1`: what is worn and carried makes a noise of its own in each of them. The shared file of the players has 281
+of 142 and 91 of 147 (measured).
 
 **Steps.** Command 108 has the frame at which a foot comes down, the last frame at which that still counts, the foot, and sets for
 effect, sound and print. When the motion is there, a ray from half a metre over the foot finds the ground (0x1406C3100, 0x140556700,

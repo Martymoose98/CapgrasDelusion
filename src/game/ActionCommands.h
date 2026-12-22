@@ -129,6 +129,27 @@ struct CallListByBattle
     tp::fnd::RelPtr<char> m_Battle;
 };
 
+/** @brief By the first flag of the game that is on, or else another one. 0x140679170 with 0x140698BA0 (read). */
+struct CallListByFlag
+{
+    static constexpr uint32_t kType = 45;
+
+    struct Entry
+    {
+        tp::fnd::RelPtr<char> m_List;
+        int32_t m_Flag;
+        uint8_t m_bOfNewVersion; // a GameProgress::Set
+        uint8_t m_Filler[3];
+    };
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Otherwise;
+    int32_t m_Count;
+    tp::fnd::RelPtr<Entry> m_Entries;
+};
+
+static_assert(sizeof(CallListByFlag::Entry) == 12);
+
 /** @brief By whether the weapon may be drawn and put away by itself; a script may forbid it. 0x140678EF0 (read). */
 struct CallListByMayDraw
 {
@@ -438,6 +459,7 @@ struct OuterPower
 struct OuterPowerByAngle : OuterPower
 {
     static constexpr uint32_t kType = 97;
+    static constexpr uint32_t kSameType = 99; // the same handler
 
     float m_Angle; // +16, radians
 };
@@ -807,6 +829,7 @@ struct RaiseFlag
         Flag_KeepsTarget = 104,  // whoever is aimed at now stays the one until
         Flag_ForgetsTarget = 105,
         Flag_DashMayBegin = 127, // a foot is where a run can go over into a dash
+        Flag_NoLadderJump = 131, // over the upper end of a ladder it is too late for a jump
         Flag_Magic135 = 135, // these five go to the magic that waits for them, 0x14053C590
         Flag_MagicShoots = 136,
         Flag_Magic137 = 137,

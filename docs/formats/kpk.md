@@ -66,7 +66,8 @@ hand holds something, where a sword begins and ends.
 A point is 36 bytes: `s16[4]` bones of the skeleton (below 0: none), `f32[4]` their weights, `f32[3]` where it is in the model at rest. The
 bones move the three points as they move a vertex. The first is the place, its z axis goes to the second, and its y axis more or less to
 the third. In the five models that were looked at (measured) 0 and 1 are the grip and the end of the weapon that the bone `RIGHTWEAPON`
-carries, 4 and 5 the right and the left foot, 40 the head between the eyes, 200 and 201 the left and the right hand. Players have none:
+carries, 4 and 5 the right and the left foot, 40 the head between the eyes, 200 and 201 the left and the right hand; on the model of a map
+1000 to 1127 are the ends of its ladders, two for each, and their z axis points to the side on which it is climbed. Players have none:
 theirs are in a table ([companions.md](../companions.md#1-the-weapon)). In C++: `src/game/ModelParts.*`.
 
 What is drawn comes from the new engine's `.rmesh` files. The old meshes are still loaded with every map: `BgManager` gives the level's

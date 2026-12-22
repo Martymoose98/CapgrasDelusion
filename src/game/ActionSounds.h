@@ -43,6 +43,18 @@ struct Sound
 
 static_assert(offsetof(Sound, m_Name) == 100);
 
+/** @brief Ends those of a number, of the action and of the state: 0x14067F100 (read). It has the fields of the one that starts them. */
+struct EndSound
+{
+    static constexpr uint32_t kType = 148;
+
+    uint32_t m_Type;
+    uint8_t m_Unused04[96];
+    int32_t m_Tag; // +0x64, below 0: all
+};
+
+static_assert(offsetof(EndSound, m_Tag) == 100);
+
 /** @brief The same with the sound that a set has for the ground, as for steps. 0x14067BF30 and 0x140668D20 (read). */
 struct SoundOfGround
 {
@@ -91,6 +103,9 @@ class SoundWork
 public:
     /** @brief 0x140561AB0 (read), but for its limits of 8 tags with 32 sounds each. */
     void Add(int32_t Tag, SoundHandle Sound);
+
+    /** @brief 0x140561FA0 (read). */
+    void Stop(int32_t Tag) noexcept;
 
     /** @brief 0x1405622B0 (read). */
     void StopAll(void) noexcept;

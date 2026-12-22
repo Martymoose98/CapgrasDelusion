@@ -114,6 +114,25 @@ static void CallForMayDraw(ActionCommandExecutorBase& Executor, const ActionComm
     Executor.Call(GetActor(Executor).MayDraw() ? Lists.m_MayDraw.Get() : Lists.m_MayNot.Get());
 }
 
+static void CallForFlag(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Lists = Command.As<command::CallListByFlag>();
+    const char* pList = Lists.m_Otherwise.Get();
+
+    for (const auto& Entry : std::span(Lists.m_Entries.Get(), static_cast<size_t>(Lists.m_Count)))
+    {
+        const GameProgress::Set Which = Entry.m_bOfNewVersion != 0 ? GameProgress::Set::Snow : GameProgress::Set::Game;
+
+        if (GameProgress::GetInstance().IsFlagOn(Which, Entry.m_Flag))
+        {
+            pList = Entry.m_List.Get();
+            break;
+        }
+    }
+
+    Executor.Call(pList);
+}
+
 static void CallForModeTime(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
     const auto& Lists = Command.As<command::CallListByModeTime>();
@@ -751,6 +770,7 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::CallListByBattle::kType] = &CallForBattle;
     Handlers[command::CallListByMayDraw::kType] = &CallForMayDraw;
     Handlers[command::CallListByModeTime::kType] = &CallForModeTime;
+    Handlers[command::CallListByFlag::kType] = &CallForFlag;
     Handlers[command::CallListByArmed::kType] = &CallForArmed;
     Handlers[command::CallListByWeapon::kType] = &CallForWeapon;
     Handlers[command::CallListByDirection::kType] = &CallForDirection;
@@ -794,6 +814,7 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::RaiseFlag::kType] = &RaiseFlag;
     Handlers[command::ForceInputDirection::kType] = &ForceInputDirection;
     Handlers[command::OuterPowerByAngle::kType] = &PushAlong;
+    Handlers[command::OuterPowerByAngle::kSameType] = &PushAlong;
     Handlers[command::OuterPowerToTarget::kType] = &PushToTarget;
 
     // 0x14067A660, 0x14067AB80 and 0x14067A520

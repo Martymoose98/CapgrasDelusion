@@ -59,6 +59,7 @@ void ActorActionModel::OnActionStart(const char* Name) noexcept
     m_ActionSteps.Clear();
     m_RootWayRate = 0.0f;
     m_RootTurnRate = 0.0f;
+    m_RootWayScale = { 1.0f, 1.0f, 1.0f };
     m_bRootAlongStick = false;
     EndMotionShares(Scope::Action);
 }
@@ -191,6 +192,8 @@ void ActorActionModel::AddRootWay(const CVector& Stick) noexcept
     {
         Way = Stick * (1.0f / StickLength) * tp::K_MATH::GetLength(Way);
     }
+
+    Way = { Way.m_X * m_RootWayScale.m_X, Way.m_Y * m_RootWayScale.m_Y, Way.m_Z * m_RootWayScale.m_Z };
 
     if (m_RootTurnRate != 0.0f)
     {

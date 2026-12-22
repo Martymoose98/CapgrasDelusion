@@ -14,6 +14,7 @@
 #include "game/CSnowCamera.h"
 #include "game/DamageInfo.h"
 #include "game/GameProgress.h"
+#include "game/Ladders.h"
 #include "game/PartPlace.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PlayableManager.h"
@@ -24,6 +25,7 @@
 #include "game/StateActionDrawn.h"
 #include "game/StateActionCutScene.h"
 #include "game/StateActionEvent.h"
+#include "game/StateActionLadder.h"
 #include "game/StateActionMove.h"
 #include "game/StatusSpec.h"
 #include "game/WeaponMan.h"
@@ -311,6 +313,12 @@ void ActorPlayable::Recover(float Seconds)
 {
     m_Magic.Update(Seconds);
 
+    // In 0x1406C4430: both hands are needed.
+    if (IsOnLadder())
+    {
+        SetWeaponInHand(false);
+    }
+
     auto* const pNumbers = dynamic_cast<CPlayerParam*>(GetParameters());
     const StatusSpecLevel* const pLevel = pNumbers != nullptr ? pNumbers->GetLevelSpec() : nullptr;
 
@@ -357,9 +365,38 @@ void ActorPlayable::LastUpdate(float Seconds)
     m_Magic.LastUpdate();
     ScriptWallLights::GetInstance().Update();
 
+    LookForLadder();
+
     if (m_HeadBone >= 0 && !m_bProhibitsNeck)
     {
         m_Neck.Choose(Seconds, *this, GetHeadPlace());
+    }
+}
+
+bool ActorPlayable::IsOnLadder(void) const noexcept { return dynamic_cast<const StateActionLadder*>(GetState()) != nullptr; }
+
+bool ActorPlayable::IsHeldByLadder(void) const noexcept
+{
+    const auto* const pLadder = dynamic_cast<const StateActionLadder*>(GetState());
+
+    return pLadder != nullptr && pLadder->IsHolding();
+}
+
+void ActorPlayable::LookForLadder(void)
+{
+    // That a player who goes under cannot reach for one is ours: retail does not ask.
+    if (IsOnLadder() || IsForbidden(Forbidden_Ladder) || !IsAlive() || dynamic_cast<const StateActionDamage*>(GetState()) != nullptr ||
+        dynamic_cast<const StateActionDrawn*>(GetState()) != nullptr)
+    {
+        return;
+    }
+
+    const CVector& Stick = GetStick();
+    const CVector Direction = tp::K_MATH::GetLength(Stick) > 0.0f ? tp::K_MATH::GetDirection(Stick) : CVector();
+
+    if (const Ladder* const pLadder = Ladders::GetInstance().Find(GetPosition(), Direction, GetAirTime() > 0.0f))
+    {
+        RequestState(std::make_unique<StateActionLadder>(*this, *pLadder));
     }
 }
 
