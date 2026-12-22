@@ -44,10 +44,13 @@
 #include "libtp/xon/Bxon.h"
 #include "wwise/AkVorbisDecoder.h"
 #include "wwise/CAkAction.h"
+#include "wwise/CAkContainers.h"
 #include "wwise/CAkEvent.h"
 #include "wwise/CAkLEngine.h"
 #include "wwise/CAkMusicRenderer.h"
 #include "wwise/CAkPlayingMgr.h"
+#include "wwise/CAkRTPCMgr.h"
+#include "wwise/CAkStateMgr.h"
 
 static int32_t s_Failures = 0;
 
@@ -601,6 +604,137 @@ static void TestSoundFades(void)
     CHECK(Modifiers.GetOffset(AkPropId_BusVolume, 7, 0) == -6.0f);
     Modifiers.SetMuteRatio(kAkInvalidGameObject, 0.0f, 42, AkCurveInterpolation::Linear, 0);
     CHECK(Modifiers.GetMuteRatio(7, 0) == 1.0f && Modifiers.GetMuteRatio(7, 1) == 0.5f && Modifiers.GetMuteRatio(7, 2) == 0.0f);
+}
+
+/** @brief Values of the game with a curve over them, and states, both as parts of a node's volume. */
+static void TestSoundValues(void)
+{
+    static constexpr float kTolerance = 0.001f;
+    static constexpr uint32_t kFader = 5;
+
+    CHECK(AkGetIdFromString("BGM_Fader") == AkGetIdFromString("bgm_fader") && AkGetIdFromString("init") == 0x50C63A23);
+
+    // The record of a fader: one curve over value 5, from silence at 0 to unchanged at 1, linear, for the volume of a bus.
+    static constexpr uint8_t kRtpcs[] = { 1, 0, 5, 0, 0, 0, 0, 2, 5, 9, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0x80, 0xBF, 4, 0, 0, 0,
+                                          0, 0, 0x80, 0x3F, 0, 0, 0, 0, 4, 0, 0, 0 };
+    AkRecordReader Rtpcs(kRtpcs);
+    CAkNodeModifiers Bus;
+    Bus.ReadRtpcs(Rtpcs);
+    CHECK(Rtpcs.IsAtEnd());
+
+    CAkRTPCMgr Values;
+    Values.SetDefault(kFader, 1.0f);
+    const auto GetVolume = [&Bus, &Values](AkGameObjectId ObjectId, uint32_t Tick)
+    {
+        AkSoundParams Params;
+        Bus.AddTo(Params, { Values, ObjectId, Tick });
+        return Params.m_VolumeDb;
+    };
+
+    CHECK(GetVolume(1, 0) == 0.0f);
+    Values.SetValue(kFader, kAkInvalidGameObject, AkValueMeaning::Independent, 0.5f, 0, AkCurveInterpolation::Linear, 0);
+    CHECK(std::abs(GetVolume(1, 0) + 6.0206f) < kTolerance);
+    Values.SetValue(kFader, 1, AkValueMeaning::Independent, 0.0f, 0, AkCurveInterpolation::Linear, 0);
+    CHECK(GetVolume(1, 0) == -4096.0f && std::abs(GetVolume(2, 0) + 6.0206f) < kTolerance);
+    Values.ResetValue(kFader, kAkInvalidGameObject, 42, AkCurveInterpolation::Linear, 10);
+    CHECK(Values.GetValue(kFader, 2, 11) == 0.75f && Values.GetValue(kFader, 2, 12) == 1.0f);
+
+    // Group 3 changes the volume; state 8 has the object 20 with -6 dB.
+    static constexpr uint8_t kStates[] = { 1, 0, 2, 1, 1, 3, 0, 0, 0, 0, 1, 8, 0, 0, 0, 20, 0, 0, 0 };
+    AkRecordReader States(kStates);
+    CAkNodeModifiers Node;
+    Node.ReadStateChunk(States);
+    CHECK(States.IsAtEnd() && Node.GetStateGroups().size() == 1 && Node.GetStateGroups()[0].m_States[0].second == 20);
+
+    static constexpr uint8_t kState[] = { 1, 0, 0, 0, 0, 0, 0xC0, 0xC0 };
+    AkRecordReader StateRecord(kState);
+    CAkState State(20);
+    CHECK(State.SetInitialValues(StateRecord) && State.Get(AkParamId_Volume) == -6.0f && State.Get(AkParamId_Pitch) == 0.0f);
+
+    CAkStateMgr Groups;
+    Groups.SetDefaultTransitionTime(3, 42);
+    Groups.AddTransition(3, 8, 0, 0);
+    CHECK(Groups.SetState(3, 8) == 42u && !Groups.SetState(3, 8) && Groups.SetState(3, 0) == 0u && Groups.GetState(3) == 0);
+
+    Node.SetState(3, &State, 42, 0);
+    AkSoundParams Params;
+    Node.AddTo(Params, { Values, 1, 1 });
+    CHECK(Params.m_VolumeDb == -3.0f);
+    Node.SetUsesStates(false);
+    Node.AddTo(Params, { Values, 1, 2 });
+    CHECK(Params.m_VolumeDb == -3.0f);
+
+    CAkSwitchMgr Switches;
+    Switches.SetSwitch(4, kAkInvalidGameObject, 1);
+    Switches.SetSwitch(4, 7, 2);
+    CHECK(Switches.GetSwitch(4, 7) == 2 && Switches.GetSwitch(4, 8) == 1 && Switches.GetSwitch(5, 7) == 0);
+    Switches.RemoveObject(7);
+    CHECK(Switches.GetSwitch(4, 7) == 1);
+}
+
+/** @brief Which child random and sequence containers choose. */
+static void TestSoundContainers(void)
+{
+    // There and back again.
+    AkSequenceInfo Sequence;
+    std::vector<uint16_t> Order;
+    uint32_t RoundCount = 0;
+
+    for (uint32_t Step = 0; Step < 9; ++Step)
+    {
+        bool IsRoundOver = false;
+        Order.push_back(Sequence.GetNext(4, true, IsRoundOver));
+        RoundCount += IsRoundOver ? 1 : 0;
+    }
+
+    CHECK(Order == std::vector<uint16_t>({ 0, 1, 2, 3, 2, 1, 0, 1, 2 }) && RoundCount == 1);
+
+    // One in a row never comes twice, and the weights hold.
+    static constexpr uint32_t kDrawCount = 40000;
+    const std::vector<AkPlaylistItem> Items = { { 1, 50000 }, { 2, 50000 }, { 3, 25000 }, { 4, 25000 } };
+    AkRandomInfo Weighted(Items);
+    AkRandomInfo Even(Items);
+    AkRandomInfo Shuffled(Items);
+    uint32_t WeightedCounts[4] = {};
+    uint32_t EvenCounts[4] = {};
+    uint32_t RepeatCount = 0;
+    uint32_t WrongRoundCount = 0;
+    uint16_t Last = 0xFFFF;
+    uint16_t LastShuffled = 0xFFFF;
+    uint32_t Seen = 0;
+
+    for (uint32_t Draw = 0; Draw < kDrawCount; ++Draw)
+    {
+        for (AkRandomInfo* Random : { &Weighted, &Even, &Shuffled })
+        {
+            if (Random->IsRoundOver())
+            {
+                Random->StartRound(Random == &Shuffled);
+            }
+        }
+
+        ++WeightedCounts[Weighted.Choose(false, true, 0)];
+        const uint16_t Now = Even.Choose(false, false, 1);
+        ++EvenCounts[Now];
+        RepeatCount += Now == Last ? 1 : 0;
+        Last = Now;
+
+        const uint16_t NowShuffled = Shuffled.Choose(true, false, 1);
+        RepeatCount += NowShuffled == LastShuffled ? 1 : 0;
+        LastShuffled = NowShuffled;
+        Seen |= 1u << NowShuffled;
+
+        if (Draw % 4 == 3)
+        {
+            WrongRoundCount += Seen != 0xF ? 1 : 0;
+            Seen = 0;
+        }
+    }
+
+    const auto IsNear = [](uint32_t Count, double Share) { return std::abs(Count / static_cast<double>(kDrawCount) - Share) < 0.01; };
+    CHECK(IsNear(WeightedCounts[0], 1.0 / 3) && IsNear(WeightedCounts[1], 1.0 / 3) && IsNear(WeightedCounts[2], 1.0 / 6));
+    CHECK(IsNear(EvenCounts[0], 0.25) && IsNear(EvenCounts[3], 0.25));
+    CHECK(RepeatCount == 0 && WrongRoundCount == 0);
 }
 
 /** @brief An event is over when neither an action nor a sound of it is left, and that is told once. */
@@ -1947,6 +2081,8 @@ int main(void)
     TestMusicLoop();
     TestSoundObjects();
     TestSoundFades();
+    TestSoundValues();
+    TestSoundContainers();
     TestPlayingIds();
     TestTandaTracks();
     TestTandaMarkers();

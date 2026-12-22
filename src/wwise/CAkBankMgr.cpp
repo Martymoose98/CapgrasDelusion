@@ -3,10 +3,12 @@
 #include <cstring>
 
 #include "capgras/Log.h"
+#include "wwise/CAkContainers.h"
 #include "wwise/CAkMusicNode.h"
 
 static constexpr const char* kPackageNames[] = { "info.pck", "media.pck", "stream.pck", "stream2.pck" };
 static constexpr uint32_t kInitBankId = 0x50C63A23; // the hash of "init"
+static constexpr size_t kAcousticTextureSize = 28;
 
 bool CAkBankMgr::OpenPackages(const std::string& Folder, const std::string& Language)
 {
@@ -147,7 +149,10 @@ bool CAkBankMgr::ReadBankFile(CAkFilePackage& Package, const AkFileEntry& Entry,
         }
         else if (IsTagged("STMG"))
         {
-            capgras::NotBuilt(0x1409BC690, "Wwise's global settings: voice limits, state transitions, switches, RTPC defaults");
+            if (!ProcessGlobalSettingsChunk(Package.Read(Offset, Header.m_Size)))
+            {
+                return false;
+            }
         }
         else if (IsTagged("ENVS"))
         {
@@ -175,6 +180,58 @@ void CAkBankMgr::AddMedia(CAkFilePackage& Package, const std::vector<MediaHeader
         ++File.m_RefCount;
         Slot.m_MediaIds.push_back(Header.m_Id);
     }
+}
+
+bool CAkBankMgr::ProcessGlobalSettingsChunk(std::span<const uint8_t> Bytes)
+{
+    static constexpr size_t kTransitionSize = 3 * sizeof(uint32_t);
+    static constexpr size_t kValueSize = 2 * sizeof(uint32_t) + 3 * sizeof(float) + sizeof(uint8_t);
+
+    AkRecordReader Record(Bytes);
+    Record.Skip(sizeof(float) + 2 * sizeof(uint16_t)); // the volume below which a sound is not played, and how many there may be
+
+    for (uint32_t Left = Record.ReadCount<uint32_t>(kTransitionSize); Left > 0; --Left)
+    {
+        const uint32_t GroupId = Record.Read<uint32_t>();
+        m_StateMgr.SetDefaultTransitionTime(GroupId, Record.Read<uint32_t>());
+
+        for (uint32_t LeftTimes = Record.ReadCount<uint32_t>(kTransitionSize); LeftTimes > 0; --LeftTimes)
+        {
+            const uint32_t FromId = Record.Read<uint32_t>();
+            const uint32_t ToId = Record.Read<uint32_t>();
+            m_StateMgr.AddTransition(GroupId, FromId, ToId, Record.Read<uint32_t>());
+        }
+    }
+
+    // Switches that follow a value of the game: the game has none.
+    if (Record.Read<uint32_t>() != 0)
+    {
+        capgras::NotBuilt(0x1409AF160, "switches that follow a value of the game");
+        return true;
+    }
+
+    for (uint32_t Left = Record.ReadCount<uint32_t>(kValueSize); Left > 0; --Left)
+    {
+        const uint32_t ValueId = Record.Read<uint32_t>();
+        m_RTPCMgr.SetDefault(ValueId, Record.Read<float>());
+        const uint32_t Ramp = Record.Read<uint32_t>();
+        Record.Skip(2 * sizeof(float));
+        const uint8_t BuiltIn = Record.Read<uint8_t>();
+
+        if (Ramp != 0)
+        {
+            capgras::NotBuilt(0x1409893D0, "values of the game that move at a set speed");
+        }
+
+        if (BuiltIn != 0)
+        {
+            capgras::NotBuilt(0x140984450, "values that the engine sets itself: distance and direction");
+        }
+    }
+
+    Record.Skip(uint64_t{ Record.ReadCount<uint32_t>(1) } * kAcousticTextureSize);
+
+    return Record.IsAtEnd();
 }
 
 // ---- Objects -----------------------------------------------------------------------------------------------------------------------
@@ -234,9 +291,11 @@ static std::unique_ptr<CAkParameterNodeBase> CreateNode(AkHircType Type, uint32_
     case AkHircType::MusicRanSeqCntr:
         return std::make_unique<CAkMusicRanSeqCntr>(Id);
     case AkHircType::RanSeqCntr:
+        return std::make_unique<CAkRanSeqCntr>(Id);
     case AkHircType::SwitchCntr:
+        return std::make_unique<CAkSwitchCntr>(Id);
     case AkHircType::LayerCntr:
-        return std::make_unique<CAkUnbuiltContainer>(Id, Type);
+        return std::make_unique<CAkLayerCntr>(Id);
     default:
         return nullptr;
     }
@@ -270,8 +329,24 @@ bool CAkBankMgr::ProcessObject(AkHircType Type, uint32_t Id, std::span<const uin
 {
     AkRecordReader Record(Bytes);
 
+    // What follows states is told when one changes.
+    const auto NoteStates = [this, Id](CAkNodeModifiers& Modifiers, bool IsBus)
+    {
+        for (const AkStateGroupChunk& Group : Modifiers.GetStateGroups())
+        {
+            m_Index.m_StateUsers.emplace(Group.m_GroupId, AkNodeRef{ Id, IsBus });
+        }
+    };
+
     switch (Type)
     {
+    case AkHircType::State:
+        return AddObject(m_Index.m_States, Id, Slot,
+                         [Id, &Record](void)
+                         {
+                             auto State = std::make_unique<CAkState>(Id);
+                             return State->SetInitialValues(Record) ? std::move(State) : nullptr;
+                         });
     case AkHircType::Event:
         return AddObject(m_Index.m_Events, Id, Slot,
                          [Id, &Record](void)
@@ -289,10 +364,12 @@ bool CAkBankMgr::ProcessObject(AkHircType Type, uint32_t Id, std::span<const uin
     case AkHircType::Bus:
     case AkHircType::AuxBus:
         return AddObject(m_Index.m_Buses, Id, Slot,
-                         [this, Id, &Record](void)
+                         [this, Id, &Record, &NoteStates](void)
                          {
                              auto Bus = std::make_unique<CAkBus>(Id);
-                             return Bus->SetInitialValues(Record, m_Index) ? std::move(Bus) : nullptr;
+                             const bool IsFine = Bus->SetInitialValues(Record, m_Index);
+                             NoteStates(Bus->GetModifiers(), true);
+                             return IsFine ? std::move(Bus) : nullptr;
                          });
     case AkHircType::Sound:
     case AkHircType::ActorMixer:
@@ -304,13 +381,15 @@ bool CAkBankMgr::ProcessObject(AkHircType Type, uint32_t Id, std::span<const uin
     case AkHircType::MusicSwitchCntr:
     case AkHircType::MusicRanSeqCntr:
         return AddObject(m_Index.m_Nodes, Id, Slot,
-                         [this, Type, Id, &Record](void)
+                         [this, Type, Id, &Record, &NoteStates](void)
                          {
                              std::unique_ptr<CAkParameterNodeBase> Node = CreateNode(Type, Id);
-                             return Node->SetInitialValues(Record, m_Index) ? std::move(Node) : nullptr;
+                             const bool IsFine = Node->SetInitialValues(Record, m_Index);
+                             NoteStates(Node->GetModifiers(), false);
+                             return IsFine ? std::move(Node) : nullptr;
                          });
     default:
-        capgras::NotBuilt(0x1409BCC90, "Wwise's states, attenuations, effects, modulators and output devices");
+        capgras::NotBuilt(0x1409BCC90, "Wwise's attenuations, effects, modulators and output devices");
         return true;
     }
 }
@@ -323,6 +402,7 @@ void CAkBankMgr::ReleaseItems(CAkUsageSlot& Slot)
     {
         CAkAudioLibIndex& m_Index;
 
+        void operator()(CAkState* State) const { m_Index.m_States.Release(State); }
         void operator()(CAkBus* Bus) const { m_Index.m_Buses.Release(Bus); }
         void operator()(CAkParameterNodeBase* Node) const { m_Index.m_Nodes.Release(Node); }
         void operator()(CAkEvent* Event) const { m_Index.m_Events.Release(Event); }

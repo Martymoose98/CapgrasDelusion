@@ -18,5 +18,11 @@ static constexpr uint32_t kAkMillisecondsPerSecond = 1000;
 /** @brief Rounded down, as in retail (0x14152EF04, measured: 21). */
 static constexpr uint32_t kAkMillisecondsPerTick = kAkFramesPerTick * kAkMillisecondsPerSecond / kAkSampleRate;
 
+/** @brief Wwise's number for a name: FNV-1 with capital letters taken as small ones (0x1403CA110, read). */
+uint32_t AkGetIdFromString(const char* Name) noexcept;
+
+/** @brief 31 bits by chance, from the same generator as AkRandom. */
+uint32_t AkRandomBits(void) noexcept;
+
 /** @brief From 0 up to, but not reaching, 1. Retail's generator, whose state is at 0x145227E48 (0x1409DCB10, read). */
 double AkRandom(void) noexcept;

@@ -26,13 +26,16 @@ public:
     /** @brief The engine hears what was asked for in this frame. 0x1407CA4B0 (read); in which phase retail does it is not. */
     void OnPostUpdate(const tp::fwk::FrameInfo& Frame) override;
 
+    /** @brief The player's settings, 0 to 1. What tp::fwk::SoundVolumeController does (0x14005E060 to 0x14005E200, read). */
+    void SetVolumes(float Music, float Effects, float System, float Voices);
+
     /** @brief A sound effect by its number. 0x1403CAA30 (read). */
     void PlaySe(uint32_t Number);
 
     /** @brief Music by its number, in place of any other; it goes on when it is playing already. 0x1403CA110 (read). */
     void PlayBgm(uint32_t Number);
 
-    /** @brief 0x1403CA720 (read): fades it out. */
+    /** @brief 0x1403CA720 (read): turns the fader down frame by frame, then stops the music. */
     void StopBgm(float Seconds);
 
 private:
@@ -41,5 +44,8 @@ private:
     snow::SoundMap m_Numbers;
     CAkAudioMgr m_Engine;
     uint32_t m_PlayingBgm = 0;
+    bool m_bIsFadingOut = false; // +0x13888
+    float m_FadeSeconds = 0.0f;  // +0x13880
+    float m_FadeElapsed = 0.0f;  // +0x13884
     bool m_bIsReady = false;
 };

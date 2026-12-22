@@ -70,6 +70,9 @@ struct AkPendingAction
     AkPlayingId m_PlayingId = kAkInvalidPlayingId;
     uint32_t m_PauseCount = 0;                   // +0x34
     std::shared_ptr<CAkRegisteredObj> m_pObject; // +0x40; null for an action on everything
+    std::shared_ptr<CAkAction> m_pOwnAction;     // m_pAction, when the engine has made it itself
+
+    AkGameObjectId GetObjectId(void) const noexcept { return m_pObject ? m_pObject->GetId() : kAkInvalidGameObject; }
 };
 
 /** @brief One thing an event does. After Wwise's class of that name, with a class below it for every kind. */
@@ -103,6 +106,8 @@ public:
 protected:
     /** @brief The part of the record that only this kind has. Slot 8. */
     virtual void SetActionParams(AkRecordReader&) {}
+
+    void SetTarget(const AkNodeRef& Target) noexcept { m_Target = Target; }
 
     /** @brief The five lowest bits of a byte. */
     void ReadCurve(AkRecordReader& Record);
@@ -188,7 +193,7 @@ private:
     AkValueMeaning m_Meaning = AkValueMeaning::Offset; // +0x54
 };
 
-/** @brief 0x140A164A0 and 0x140A16550 (read). What follows the game's values is not built yet, so nothing changes. */
+/** @brief 0x140A164A0 and 0x140A16550 (read). */
 class CAkActionSetGameParameter final : public CAkActionActive
 {
 public:

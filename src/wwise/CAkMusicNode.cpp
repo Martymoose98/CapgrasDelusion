@@ -1,6 +1,7 @@
 #include "wwise/CAkMusicNode.h"
 
 #include "wwise/CAkAudioLibIndex.h"
+#include "wwise/CAkAudioMgr.h"
 
 /*
  * The order of the fields was found on the game's banks, where every record of these kinds ends exactly where its size says; the functions
@@ -42,6 +43,11 @@ bool CAkMusicNode::SetMusicNodeParams(AkRecordReader& Record, CAkAudioLibIndex& 
     }
 
     return Record.IsFine();
+}
+
+bool CAkMusicNode::PlayInternal(CAkAudioMgr& Engine, const AkPlayParams& Params)
+{
+    return Engine.PlayMusic(*this, Params);
 }
 
 bool CAkMusicTransAware::SetMusicTransNodeParams(AkRecordReader& Record, CAkAudioLibIndex& Index)

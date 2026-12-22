@@ -62,6 +62,22 @@ void ReadRangedProps(AkRecordReader& Record, std::vector<AkRangedProp>& Props)
     }
 }
 
+float ChooseRanged(const std::vector<AkRangedProp>& Props, AkPropId Id) noexcept
+{
+    for (const AkRangedProp& Prop : Props)
+    {
+        if (Prop.m_Id == Id)
+        {
+            const auto Minimum = std::bit_cast<float>(Prop.m_Minimum);
+            const float Range = std::bit_cast<float>(Prop.m_Maximum) - Minimum;
+
+            return Minimum + (Range != 0.0f ? static_cast<float>(AkRandom() * Range) : 0.0f);
+        }
+    }
+
+    return 0.0f;
+}
+
 void AkRandomValue::Read(AkRecordReader& Record)
 {
     m_Base = Record.Read<float>();

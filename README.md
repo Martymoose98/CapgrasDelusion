@@ -15,7 +15,7 @@ your copy of the game, through the rebuilt engine.
 | logos, "press any button", main menu, difficulty, questions and messages, in nine languages | options, the attract movie |
 | your save file: its settings and what it says about the title (read only) | loading and saving a game |
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
-| effects and music, looped on the frame | voices, volume settings, 3D sound |
+| effects and music with your volume settings, looped on the frame | voices, 3D sound, sound effects such as reverb |
 | the menu's 3D scene: meshes, materials, lights, water | the game's full renderer; the scene has a small one of its own |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 

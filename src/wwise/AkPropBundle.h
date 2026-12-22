@@ -18,6 +18,16 @@ enum AkPropId : uint8_t
     AkPropId_DelayTime = 15,      // milliseconds
     AkPropId_TransitionTime = 16, // milliseconds
     AkPropId_Probability = 17,    // percent
+    AkPropId_Loop = 58,           // how often a sound is played; 0: forever
+    AkPropId_InitialDelay = 59,   // seconds
+};
+
+/** @brief How the value of an action is meant. */
+enum class AkValueMeaning : uint8_t
+{
+    Default = 0,
+    Independent = 1, // the new value itself
+    Offset = 2,      // on top of what it is now
 };
 
 /** @brief The properties of an object that differ from their defaults. Retail packs a count, the numbers and the values into one block. */
@@ -46,6 +56,9 @@ struct AkRangedProp
 
 /** @brief A count, the numbers, then the pairs of bounds. */
 void ReadRangedProps(AkRecordReader& Record, std::vector<AkRangedProp>& Props);
+
+/** @brief Something between the bounds of a property that is a float, by chance; 0 when it has none (0x1409E1E00, read). */
+float ChooseRanged(const std::vector<AkRangedProp>& Props, AkPropId Id) noexcept;
 
 /** @brief A value with a random part (0x140A15BB0, read). */
 struct AkRandomValue

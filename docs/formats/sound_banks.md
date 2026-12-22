@@ -81,7 +81,32 @@ target's sounds on the event's object, 4 and 5 the same for everything. In the b
 - "Stop" without a fade still lets the sound out over one step, "pause" and "resume" likewise.
 - A stop also forgets actions that wait below its target, a pause puts them aside, and they come back with the time they had left
   (0x140993ed0, 0x140990380, 0x140993630).
+- Everything that is started on a node takes the sum of the node's own properties, of all nodes above it and of the buses it goes through:
+  the bank's values, a part by chance, changes by actions, states, and curves over values of the game (0x1409ed1c0, 0x1409d1570).
 - An event is over when no action waits and no sound plays; then the caller is told (0x1409b5b30).
+
+## Containers
+
+| | Own part of the record, behind the common one | In the base game (measured) |
+|---|---|---|
+| random, sequence (0x1409c31d0) | `u16 rounds, u16 from, u16 to, f32 time, f32 from, f32 to, u16 avoid, u8 transition, u8 shuffled, u8 mode, u8 flags`, children, `u16` count of `u32 node, i32 weight` | 4,216; 115 play on by themselves, the others one child each time |
+| switch (0x140a0b0c0) | `u8 kind of group, u32 group, u32 default, u8 continuous`, children, cases with their nodes, settings of each node | 274, none continuous |
+| blend (0x140a0d440) | children, layers, `u8 continuous` | 839, none with layers |
+
+- Flags of a random container: 1 weighted, 2 starts anew every time, 4 a sequence turns back at its end, 8 goes on by itself, 16 one memory
+  for all objects.
+- Random: a number below the weight of what may be chosen is drawn, and the children are gone along until it is reached. The last ones
+  (usually one) may not come again. Shuffled: nothing comes twice in a round (0x1409c2a30).
+- The chance itself is `x = x * 0x5851f42d4c957f2d + 1`, of which the upper 31 bits are used.
+
+## Values, states and global settings
+
+The bank `init` has a chunk `STMG` (0x1409bc690): `f32` volume below which nothing plays (-80 dB), `u16` voices (256), `u16` virtual ones
+(50), 16 groups of states with the time a change takes, and 45 values the game can set, with their defaults.
+
+- `SYS_MASTER`, `BGM_MASTER`, `SE_MASTER` and `VOICE_MASTER` are the player's volumes, 0 to 1. Each is a curve over the volume of a bus.
+- `BGM_Fader` ends the music: the game turns it down frame by frame and then posts `music_stop` (0x1403c7e60).
+- A curve can have the scale "volume": its height h stands for 20 log10(1 + h) decibels below 0, and nothing is left at -1 (0x140981080).
 
 ## Vorbis (.wem, format 0xFFFF)
 
@@ -110,8 +135,7 @@ Checked: five of the title's files decode to the same samples as ffmpeg makes of
 
 ## Open
 
-- Random, sequence, switch and blend containers, and what follows the game's values (RTPCs, so also the volume sliders and the fader that
-  ends the title's music in retail; ours fades it out in one second).
+- Cross fades between the sounds of a container that plays on (7 in the game), modulators, buses that take back others (5).
 - Retail's own mixer, resampler and streaming: ours decodes a file as a whole before it plays.
 - The music system: between pieces ours cuts.
 - 3D positions, limits on the number of voices, effects.

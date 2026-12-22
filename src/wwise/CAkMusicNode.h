@@ -66,6 +66,8 @@ public:
 
     const AkMeterInfo& GetMeter(void) const noexcept { return m_Meter; }
 
+    bool PlayInternal(CAkAudioMgr& Engine, const AkPlayParams& Params) override;
+
 protected:
     bool SetMusicNodeParams(AkRecordReader& Record, CAkAudioLibIndex& Index);
 
@@ -106,6 +108,9 @@ class CAkMusicTrack final : public CAkParameterNodeBase
 {
 public:
     explicit CAkMusicTrack(uint32_t Id) noexcept : CAkParameterNodeBase(Id, AkHircType::MusicTrack) {}
+
+    /** @brief Only its segment plays it. */
+    bool PlayInternal(CAkAudioMgr&, const AkPlayParams&) override { return false; }
 
     bool SetInitialValues(AkRecordReader& Record, CAkAudioLibIndex& Index) override;
     const std::vector<AkBankSourceData>& GetSources(void) const noexcept { return m_Sources; }

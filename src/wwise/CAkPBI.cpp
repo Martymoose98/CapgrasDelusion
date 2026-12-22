@@ -2,15 +2,32 @@
 
 #include <algorithm>
 
+#include "capgras/Log.h"
 #include "wwise/CAkLEngine.h"
+#include "wwise/CAkRTPCMgr.h"
 
 bool CAkFileSource::Mix(float* Output, uint32_t FrameCount, float FromGain, float ToGain)
 {
     const AkPcm& Pcm = m_Media->m_Pcm;
-    AkMixInto(Output, Pcm, m_Position, FrameCount, FromGain, (ToGain - FromGain) / static_cast<float>(FrameCount));
-    m_Position += FrameCount;
+    const auto Length = static_cast<int64_t>(Pcm.GetFrameCount());
+    const float GainStep = (ToGain - FromGain) / static_cast<float>(FrameCount);
 
-    return m_Position < static_cast<int64_t>(Pcm.GetFrameCount());
+    for (uint32_t Done = 0; Done < FrameCount && Length > 0 && m_PlaysLeft != 0;)
+    {
+        const int64_t Count = std::min<int64_t>(FrameCount - Done, Length - m_Position);
+        const float Gain = FromGain + GainStep * static_cast<float>(Done);
+        AkMixInto(Output + size_t{ Done } * kAkOutputChannels, Pcm, m_Position, Count, Gain, GainStep);
+        m_Position += Count;
+        Done += static_cast<uint32_t>(Count);
+
+        if (m_Position == Length)
+        {
+            m_Position = 0;
+            m_PlaysLeft -= m_PlaysLeft > 0 ? 1 : 0;
+        }
+    }
+
+    return Length > 0 && m_PlaysLeft != 0;
 }
 
 bool AkActionParams::Matches(const CAkParameterNodeBase* Node, const CAkRegisteredObj* Object, AkPlayingId PlayingId) const noexcept
@@ -31,9 +48,9 @@ bool AkActionParams::Matches(const CAkParameterNodeBase* Node, const CAkRegister
     return m_pExceptions == nullptr || Node == nullptr || std::none_of(m_pExceptions->begin(), m_pExceptions->end(), IsAbove);
 }
 
-CAkPBI::CAkPBI(const CAkParameterNodeBase& Node, std::unique_ptr<CAkVPLSrc> Source, float BaseVolumeDb, const AkPendingAction& Cause)
-    : m_Node(Node), m_pObject(Cause.m_pObject), m_PlayingId(Cause.m_PlayingId), m_Source(std::move(Source)), m_BaseVolumeDb(BaseVolumeDb),
-      m_StartFrame(Cause.m_LaunchFrame)
+CAkPBI::CAkPBI(const CAkParameterNodeBase& Node, std::unique_ptr<CAkVPLSrc> Source, const AkSoundParams& Extra, const AkPlayParams& Params)
+    : m_Node(Node), m_pObject(Params.m_Cause.m_pObject), m_PlayingId(Params.m_Cause.m_PlayingId), m_Source(std::move(Source)),
+      m_Continuation(Params.m_Continuation), m_Extra(Extra), m_StartFrame(Params.m_Cause.m_LaunchFrame)
 {
 }
 
@@ -82,15 +99,25 @@ void CAkPBI::Resume(uint32_t Milliseconds, AkCurveInterpolation Curve, bool IsMa
     m_PauseResumeFade.StartOrHasten(1.0f, Milliseconds, Curve, Tick);
 }
 
-float CAkPBI::GetGain(uint32_t Tick) const noexcept
+float CAkPBI::GetGain(uint32_t Tick, const CAkRTPCMgr& Values) const
 {
-    const AkModifiedVolume Volume = m_Node.GetModifiedVolume(m_pObject ? m_pObject->GetId() : kAkInvalidGameObject, Tick);
+    const AkSoundParams Params = m_Node.GetAudioParameters({ Values, m_pObject ? m_pObject->GetId() : kAkInvalidGameObject, Tick });
 
-    return AkDecibelsToGain(m_BaseVolumeDb + Volume.m_OffsetDb) * Volume.m_MuteRatio * m_PlayStopFade.GetValue(Tick) *
+    if (Params.m_PitchCents + m_Extra.m_PitchCents != 0.0f)
+    {
+        capgras::NotBuilt(0x1409ED1C0, "sounds at another pitch than their own");
+    }
+
+    if (Params.m_LowPass + m_Extra.m_LowPass != 0.0f || Params.m_HighPass + m_Extra.m_HighPass != 0.0f)
+    {
+        capgras::NotBuilt(0x1409ED1C0, "low and high pass filters");
+    }
+
+    return AkDecibelsToGain(Params.m_VolumeDb + m_Extra.m_VolumeDb) * Params.m_MuteRatio * m_PlayStopFade.GetValue(Tick) *
            m_PauseResumeFade.GetValue(Tick);
 }
 
-bool CAkPBI::Render(float* Output, uint32_t Tick)
+bool CAkPBI::Render(float* Output, uint32_t Tick, const CAkRTPCMgr& Values)
 {
     if (m_bIsStopping && (m_bIsPaused || !m_LastGain))
     {
@@ -102,7 +129,7 @@ bool CAkPBI::Render(float* Output, uint32_t Tick)
         return true;
     }
 
-    const float Gain = GetGain(Tick);
+    const float Gain = GetGain(Tick, Values);
     const float LastGain = m_LastGain.value_or(Gain);
     const uint32_t StartFrame = std::min(m_StartFrame, kAkFramesPerTick - 1);
     const bool HasMore =

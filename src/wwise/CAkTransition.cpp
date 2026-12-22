@@ -6,17 +6,39 @@
 
 #include "wwise/AkTypes.h"
 
-double AkRandom(void) noexcept
+uint32_t AkGetIdFromString(const char* Name) noexcept
+{
+    static constexpr uint32_t kFnvOffset = 2166136261;
+    static constexpr uint32_t kFnvPrime = 16777619;
+
+    uint32_t Hash = kFnvOffset;
+
+    for (; *Name != 0; ++Name)
+    {
+        const bool IsCapital = *Name >= 'A' && *Name <= 'Z';
+        Hash = Hash * kFnvPrime ^ static_cast<uint8_t>(IsCapital ? *Name - 'A' + 'a' : *Name);
+    }
+
+    return Hash;
+}
+
+uint32_t AkRandomBits(void) noexcept
 {
     static constexpr uint64_t kMultiplier = 0x5851F42D4C957F2D;
     static constexpr uint32_t kUnusedBits = 33;
-    static constexpr double kRange = 2147483648.0; // 31 bits are used
 
     static uint64_t s_State = 0; // only the engine's thread asks
 
     s_State = s_State * kMultiplier + 1;
 
-    return static_cast<double>(s_State >> kUnusedBits) / kRange;
+    return static_cast<uint32_t>(s_State >> kUnusedBits);
+}
+
+double AkRandom(void) noexcept
+{
+    static constexpr double kRange = 2147483648.0; // of 31 bits
+
+    return AkRandomBits() / kRange;
 }
 
 // ---- Curves ----------------------------------------------------------------------------------------------------------------------
@@ -122,9 +144,11 @@ static AkCurveInterpolation MirrorCurve(AkCurveInterpolation Curve) noexcept
 
 void CAkTransition::Start(float To, uint32_t Milliseconds, AkCurveInterpolation Curve, uint32_t Tick) noexcept
 {
+    const bool IsMirrored = m_Domain != Domain::Unmirrored || IsRunning(Tick);
+
     m_From = GetValue(Tick);
     m_To = To;
-    m_Curve = m_From >= m_To ? MirrorCurve(Curve) : Curve;
+    m_Curve = IsMirrored && m_From >= m_To ? MirrorCurve(Curve) : Curve;
     m_StartTick = Tick;
     m_TickCount = (Milliseconds + kAkMillisecondsPerTick - 1) / kAkMillisecondsPerTick;
 }

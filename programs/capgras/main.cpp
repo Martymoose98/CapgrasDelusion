@@ -21,6 +21,7 @@
 #include "game/GameApplication.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
+#include "game/TaskSound.h"
 #include "game/TitleScreen.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -118,6 +119,20 @@ static void ApplyInputSettings(const GameSaveDataManager& Saves)
     }
 }
 
+/** @brief The save's four volumes, 0 to 10 each; without a save all are as loud as they can be. 0x1403B3E30 (read). */
+static void ApplySoundSettings(const GameSaveDataManager& Saves)
+{
+    static constexpr float kFullVolume = 10.0f;
+
+    if (const SystemSaveData* System = Saves.GetSystemData())
+    {
+        TaskSound::GetInstance().SetVolumes(static_cast<float>(System->m_MusicVolume) / kFullVolume,
+                                            static_cast<float>(System->m_EffectVolume) / kFullVolume,
+                                            static_cast<float>(System->m_SystemVolume) / kFullVolume,
+                                            static_cast<float>(System->m_VoiceVolume) / kFullVolume);
+    }
+}
+
 /** @brief The save's, but for the ending that the command line asks for, with its music and its 3D scene. */
 static TitleSaveInfo GetTitleInfo(const Options& Chosen, const GameSaveDataManager& Saves)
 {
@@ -144,6 +159,7 @@ public:
           m_Title(InputManager::GetInstance(), Chosen.m_StartMode, ChooseLanguage(Chosen, Saves), GetTitleInfo(Chosen, Saves))
     {
         ApplyInputSettings(Saves);
+        ApplySoundSettings(Saves);
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
         SetSound(Chosen.m_bHasSound);

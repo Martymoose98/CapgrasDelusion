@@ -33,6 +33,7 @@ public:
     {
         Linear,
         Decibels,
+        Unmirrored, // like Linear, but a first fade keeps its curve on the way down
     };
 
     explicit CAkTransition(float Value, Domain Kind = Domain::Linear) noexcept : m_From(Value), m_To(Value), m_Domain(Kind) {}

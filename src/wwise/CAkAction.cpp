@@ -4,6 +4,7 @@
 
 #include "capgras/Log.h"
 #include "wwise/CAkAudioMgr.h"
+#include "wwise/CAkContainers.h"
 
 std::unique_ptr<CAkAction> CAkAction::Create(uint32_t Id, uint16_t Type)
 {
@@ -117,7 +118,11 @@ void CAkActionPlay::Execute(CAkAudioMgr& Engine, const AkPendingAction& Pending)
         return;
     }
 
-    Engine.PlayNode(GetTarget(), Pending, GetTransitionTime(), GetCurve());
+    AkPlayParams Params;
+    Params.m_Cause = Pending;
+    Params.m_FadeTime = GetTransitionTime();
+    Params.m_FadeCurve = GetCurve();
+    Engine.PlayNode(GetTarget(), Params);
 }
 
 // ---- Acting on what is there -----------------------------------------------------------------------------------------------------
@@ -168,8 +173,7 @@ void CAkActionMute::Execute(CAkAudioMgr& Engine, const AkPendingAction& Pending)
     if (CAkNodeModifiers* Modifiers = Engine.FindModifiers(GetTarget()))
     {
         const float Ratio = GetKind() == AkActionKind::Mute ? 0.0f : 1.0f;
-        Modifiers->SetMuteRatio(Pending.m_pObject ? Pending.m_pObject->GetId() : kAkInvalidGameObject, Ratio, GetTransitionTime(),
-                                GetCurve(), Engine.GetTick());
+        Modifiers->SetMuteRatio(Pending.GetObjectId(), Ratio, GetTransitionTime(), GetCurve(), Engine.GetTick());
     }
 }
 
@@ -194,10 +198,9 @@ void CAkActionSetAkProp::Execute(CAkAudioMgr& Engine, const AkPendingAction& Pen
         const bool IsReset = Kind == AkActionKind::ResetPitch || Kind == AkActionKind::ResetVolume ||
                              Kind == AkActionKind::ResetBusVolume || Kind == AkActionKind::ResetLowPass ||
                              Kind == AkActionKind::ResetHighPass;
-        const AkGameObjectId ObjectId = Pending.m_pObject ? Pending.m_pObject->GetId() : kAkInvalidGameObject;
 
-        Modifiers->SetAkProp(m_Prop, ObjectId, IsReset ? AkValueMeaning::Default : m_Meaning, IsReset ? 0.0f : m_Value.Choose(),
-                             GetTransitionTime(), GetCurve(), Engine.GetTick());
+        Modifiers->SetAkProp(m_Prop, Pending.GetObjectId(), IsReset ? AkValueMeaning::Default : m_Meaning,
+                             IsReset ? 0.0f : m_Value.Choose(), GetTransitionTime(), GetCurve(), Engine.GetTick());
     }
 }
 
@@ -208,9 +211,19 @@ void CAkActionSetGameParameter::SetActionSpecificParams(AkRecordReader& Record)
     m_Value.Read(Record);
 }
 
-void CAkActionSetGameParameter::Execute(CAkAudioMgr&, const AkPendingAction&)
+void CAkActionSetGameParameter::Execute(CAkAudioMgr& Engine, const AkPendingAction& Pending)
 {
-    capgras::NotBuilt(0x140989090, "sounds that follow a value of the game");
+    const uint32_t Milliseconds = m_bBypassesTransition ? 0 : GetTransitionTime();
+    CAkRTPCMgr& Values = Engine.GetRTPCMgr();
+
+    if (GetKind() == AkActionKind::SetGameParameter)
+    {
+        Values.SetValue(GetTarget().m_Id, Pending.GetObjectId(), m_Meaning, m_Value.Choose(), Milliseconds, GetCurve(), Engine.GetTick());
+    }
+    else
+    {
+        Values.ResetValue(GetTarget().m_Id, Pending.GetObjectId(), Milliseconds, GetCurve(), Engine.GetTick());
+    }
 }
 
 // ---- States, switches and events ---------------------------------------------------------------------------------------------------
@@ -229,7 +242,7 @@ void CAkActionSetGroup::Execute(CAkAudioMgr& Engine, const AkPendingAction& Pend
     }
     else if (Pending.m_pObject)
     {
-        Engine.SetSwitch(m_GroupId, m_ValueId, *Pending.m_pObject);
+        Engine.GetSwitchMgr().SetSwitch(m_GroupId, Pending.GetObjectId(), m_ValueId);
     }
 }
 

@@ -8,17 +8,19 @@
 #include <mutex>
 #include <string>
 #include <thread>
-#include <unordered_map>
 #include <variant>
 
 #include "wwise/AkVorbisDecoder.h"
 #include "wwise/CAkBankMgr.h"
+#include "wwise/CAkContainers.h"
 #include "wwise/CAkMediaCache.h"
 #include "wwise/CAkMusicNode.h"
 #include "wwise/CAkMusicRenderer.h"
 #include "wwise/CAkPlayingMgr.h"
+#include "wwise/CAkRTPCMgr.h"
 #include "wwise/CAkRegistryMgr.h"
 #include "wwise/CAkSinkXAudio2.h"
+#include "wwise/CAkStateMgr.h"
 #include "wwise/CAkURenderer.h"
 
 /** @brief What the engine needs to know to start. */
@@ -78,8 +80,19 @@ public:
     /** @param ObjectId kAkInvalidGameObject for everything */
     void StopAll(AkGameObjectId ObjectId = kAkInvalidGameObject) { Post(MsgStopAll{ ObjectId }); }
 
-    /** @brief Ours, until the music follows the game's fader: ends the music. */
-    void StopMusic(float Seconds) { Post(MsgStopMusic{ static_cast<uint32_t>(Seconds * kAkMillisecondsPerSecond) }); }
+    /**
+     * @brief Moves a value that sounds can follow. 0x14097A890 (inferred from its message).
+     * @param ValueId the hash of its name in small letters
+     * @param ObjectId kAkInvalidGameObject for everything
+     */
+    void SetRTPCValue(uint32_t ValueId, float Value, AkGameObjectId ObjectId = kAkInvalidGameObject, uint32_t Milliseconds = 0,
+                      AkCurveInterpolation Curve = AkCurveInterpolation::Linear)
+    {
+        Post(MsgRTPC{ ValueId, Value, ObjectId, Milliseconds, Curve });
+    }
+
+    void SetSwitch(uint32_t GroupId, uint32_t SwitchId, AkGameObjectId ObjectId) { Post(MsgSwitch{ GroupId, SwitchId, ObjectId }); }
+    void PostState(uint32_t GroupId, uint32_t StateId) { Post(MsgState{ GroupId, StateId }); }
 
     /** @brief Lets the engine have all messages so far. Once a frame. 0x140993150 (inferred from the queue's side). */
     void RenderAudio(void);
@@ -100,7 +113,13 @@ public:
 
     uint32_t GetTick(void) const noexcept { return m_Tick; }
 
-    void PlayNode(const AkNodeRef& Target, const AkPendingAction& Cause, uint32_t FadeTime, AkCurveInterpolation FadeCurve);
+    /** @brief Starts a node, after its initial delay if it has one. False when there is nothing to start. 0x1409C2270 (read). */
+    bool PlayNode(const AkNodeRef& Target, const AkPlayParams& Params);
+
+    /** @brief The same without the delay. */
+    bool StartNode(const AkNodeRef& Target, const AkPlayParams& Params);
+    bool PlaySound(const CAkSound& Sound, const AkPlayParams& Params);
+    bool PlayMusic(const CAkMusicNode& Node, const AkPlayParams& Params);
 
     /** @brief All actions of an event, each at its time. 0x14098F880 (read). */
     void EnqueueActionsOf(uint32_t EventId, AkPlayingId PlayingId, const std::shared_ptr<CAkRegisteredObj>& Object);
@@ -114,7 +133,9 @@ public:
     CAkNodeModifiers* FindModifiers(const AkNodeRef& Target);
 
     void SetState(uint32_t GroupId, uint32_t StateId);
-    void SetSwitch(uint32_t GroupId, uint32_t SwitchId, CAkRegisteredObj& Object);
+    const CAkStateMgr& GetStateMgr(void) const noexcept { return m_StateMgr; }
+    CAkSwitchMgr& GetSwitchMgr(void) noexcept { return m_SwitchMgr; }
+    CAkRTPCMgr& GetRTPCMgr(void) noexcept { return m_RTPCMgr; }
 
 private:
     struct MsgRenderAudio
@@ -154,12 +175,30 @@ private:
         AkGameObjectId m_ObjectId;
     };
 
-    struct MsgStopMusic
+    struct MsgRTPC
     {
+        uint32_t m_ValueId;
+        float m_Value;
+        AkGameObjectId m_ObjectId;
         uint32_t m_Milliseconds;
+        AkCurveInterpolation m_Curve;
     };
 
-    using Message = std::variant<MsgRenderAudio, MsgRegister, MsgUnregister, MsgEvent, MsgEventAction, MsgStopAll, MsgStopMusic>;
+    struct MsgSwitch
+    {
+        uint32_t m_GroupId;
+        uint32_t m_SwitchId;
+        AkGameObjectId m_ObjectId;
+    };
+
+    struct MsgState
+    {
+        uint32_t m_GroupId;
+        uint32_t m_StateId;
+    };
+
+    using Message =
+        std::variant<MsgRenderAudio, MsgRegister, MsgUnregister, MsgEvent, MsgEventAction, MsgStopAll, MsgRTPC, MsgSwitch, MsgState>;
     using PendingList = std::list<AkPendingAction>;
 
     void Run(void);
@@ -170,16 +209,18 @@ private:
     void ProcessMsgQueue(void);
     void Handle(const MsgRenderAudio&) {}
     void Handle(const MsgRegister& Msg) { m_Registry.RegisterObject(Msg.m_ObjectId, Msg.m_Name); }
-    void Handle(const MsgUnregister& Msg) { m_Registry.UnregisterObject(Msg.m_ObjectId); }
+    void Handle(const MsgUnregister& Msg);
     void Handle(const MsgEvent& Msg);
     void Handle(const MsgEventAction& Msg);
     void Handle(const MsgStopAll& Msg);
-    void Handle(const MsgStopMusic& Msg);
+    void Handle(const MsgRTPC& Msg);
+    void Handle(const MsgSwitch& Msg) { m_SwitchMgr.SetSwitch(Msg.m_GroupId, Msg.m_ObjectId, Msg.m_SwitchId); }
+    void Handle(const MsgState& Msg) { SetState(Msg.m_GroupId, Msg.m_StateId); }
 
     void ExecuteOnEvent(const CAkEvent& Event, const AkActionParams& Params, uint32_t Depth);
 
     /** @brief At once, or into the list when the action has a delay. 0x14098F6D0 (read). */
-    void EnqueueAction(AkPendingAction Pending);
+    void EnqueueAction(AkPendingAction Pending, uint64_t ExtraFrames = 0);
     void InsertPending(AkPendingAction Pending);
     void ProcessPending(void);
 
@@ -195,8 +236,8 @@ private:
     /** @brief Starts what the states choose, if it is not playing already. */
     void UpdateMusic(void);
     uint32_t ChooseMusic(const CAkMusicSwitchCntr& Switch) const;
-    std::unique_ptr<CAkMusicRenderer> CreateMusic(uint32_t PlaylistId);
-    bool AddPart(uint32_t SegmentId, std::vector<AkMusicPart>& Parts);
+    std::unique_ptr<CAkMusicRenderer> CreateMusic(uint32_t PlaylistId, float SwitchVolumeDb);
+    bool AddPart(uint32_t SegmentId, float SwitchVolumeDb, std::vector<AkMusicPart>& Parts);
 
     /** @brief The node of that number if it is a T, else null. */
     template <typename T>
@@ -208,7 +249,10 @@ private:
     AkInitSettings m_Settings;
     AkVorbisCodebookMgr m_Codebooks;
     CAkAudioLibIndex m_Index;
-    CAkBankMgr m_Banks{ m_Index };
+    CAkStateMgr m_StateMgr;
+    CAkSwitchMgr m_SwitchMgr;
+    CAkRTPCMgr m_RTPCMgr;
+    CAkBankMgr m_Banks{ m_Index, m_StateMgr, m_RTPCMgr };
     CAkMediaCache m_Media{ m_Banks, m_Codebooks };
     CAkRegistryMgr m_Registry;
     CAkPlayingMgr m_PlayingMgr;
@@ -227,8 +271,7 @@ private:
     PendingList m_Pending; // +0x28, by their ticks
     PendingList m_Paused;  // +0x50
 
-    std::unordered_map<uint32_t, uint32_t> m_States; // by group
-    AkPendingAction m_MusicCause;                    // what has started the music system
-    uint32_t m_MusicSwitchId = 0;                    // 0: the music system is off
-    uint32_t m_MusicId = 0;                          // the playlist that was started last
+    AkPlayParams m_MusicParams;   // what has started the music system
+    uint32_t m_MusicSwitchId = 0; // 0: the music system is off
+    uint32_t m_MusicId = 0;       // the playlist that was started last
 };

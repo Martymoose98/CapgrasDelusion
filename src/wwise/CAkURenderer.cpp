@@ -1,6 +1,7 @@
 #include "wwise/CAkURenderer.h"
 
 #include <algorithm>
+#include <iterator>
 
 CAkPBI& CAkURenderer::Add(std::unique_ptr<CAkPBI> Sound)
 {
@@ -36,30 +37,17 @@ void CAkURenderer::Execute(const AkActionParams& Params, uint32_t Tick)
     }
 }
 
-void CAkURenderer::Render(float* Output, uint32_t Tick)
+std::vector<std::unique_ptr<CAkPBI>> CAkURenderer::Render(float* Output, uint32_t Tick, const CAkRTPCMgr& Values)
 {
     std::fill_n(Output, size_t{ kAkFramesPerTick } * kAkOutputChannels, 0.0f);
-    std::vector<AkPlayingId> Ended;
 
-    const auto IsOver = [&Ended, Output, Tick](const std::unique_ptr<CAkPBI>& Sound)
-    {
-        if (Sound->Render(Output, Tick))
-        {
-            return false;
-        }
+    const auto IsPlaying = [Output, Tick, &Values](const std::unique_ptr<CAkPBI>& Sound) { return Sound->Render(Output, Tick, Values); };
+    const auto FirstEnded = std::stable_partition(m_Sounds.begin(), m_Sounds.end(), IsPlaying);
 
-        Ended.push_back(Sound->GetPlayingId());
+    std::vector<std::unique_ptr<CAkPBI>> Ended(std::make_move_iterator(FirstEnded), std::make_move_iterator(m_Sounds.end()));
+    m_Sounds.erase(FirstEnded, m_Sounds.end());
 
-        return true;
-    };
-
-    std::erase_if(m_Sounds, IsOver);
-
-    // Told only now: a callback may post the next event.
-    for (const AkPlayingId Id : Ended)
-    {
-        m_PlayingMgr.RemoveSound(Id);
-    }
+    return Ended;
 }
 
 void CAkURenderer::Clear(void)

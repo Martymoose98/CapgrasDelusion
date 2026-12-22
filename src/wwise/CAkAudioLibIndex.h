@@ -4,6 +4,7 @@
 #include "wwise/CAkEvent.h"
 #include "wwise/CAkIndexable.h"
 #include "wwise/CAkParameterNodeBase.h"
+#include "wwise/CAkStateMgr.h"
 
 /**
  * @brief Every object of the loaded banks, by kind and number. After Wwise's class of that name; retail's is at 0x145227E08, a row of
@@ -13,8 +14,12 @@ class CAkAudioLibIndex
 {
 public:
     // Destroyed from the last to the first: what points comes after what it points at.
+    CAkIndexItem<CAkState> m_States;
     CAkIndexItem<CAkBus> m_Buses;
     CAkIndexItem<CAkParameterNodeBase> m_Nodes;
     CAkIndexItem<CAkEvent> m_Events;
     CAkIndexItem<CAkAction> m_Actions;
+
+    // Who follows a group of states. Who is gone is not found by its number any more.
+    std::unordered_multimap<uint32_t, AkNodeRef> m_StateUsers;
 };

@@ -134,8 +134,19 @@ void CAkAudioMgr::Perform(float* Output)
 {
     ProcessMsgQueue();
     ProcessPending();
-    m_Renderer.Render(Output, m_Tick);
+    const std::vector<std::unique_ptr<CAkPBI>> Ended = m_Renderer.Render(Output, m_Tick, m_RTPCMgr);
     ++m_Tick;
+
+    for (const std::unique_ptr<CAkPBI>& Sound : Ended)
+    {
+        // What comes next is started first, so that the event is not over in between.
+        if (Sound->GetContinuation() && !Sound->WasStopped())
+        {
+            Sound->GetContinuation()->Release(*this);
+        }
+
+        m_PlayingMgr.RemoveSound(Sound->GetPlayingId());
+    }
 }
 
 void CAkAudioMgr::ProcessMsgQueue(void)
@@ -188,14 +199,14 @@ void CAkAudioMgr::EnqueueActionsOf(uint32_t EventId, AkPlayingId PlayingId, cons
     }
 }
 
-void CAkAudioMgr::EnqueueAction(AkPendingAction Pending)
+void CAkAudioMgr::EnqueueAction(AkPendingAction Pending, uint64_t ExtraFrames)
 {
     m_PlayingMgr.AddAction(Pending.m_PlayingId);
 
-    const uint32_t DelayFrames = Pending.m_pAction->GetDelayFrames();
-    const uint32_t DelayTicks = DelayFrames / kAkFramesPerTick;
+    const uint64_t DelayFrames = Pending.m_pAction->GetDelayFrames() + ExtraFrames;
+    const auto DelayTicks = static_cast<uint32_t>(DelayFrames / kAkFramesPerTick);
     Pending.m_LaunchTick = m_Tick + DelayTicks;
-    Pending.m_LaunchFrame = DelayFrames % kAkFramesPerTick;
+    Pending.m_LaunchFrame = static_cast<uint32_t>(DelayFrames % kAkFramesPerTick);
 
     if (DelayTicks == 0)
     {
@@ -408,36 +419,111 @@ CAkNodeModifiers* CAkAudioMgr::FindModifiers(const AkNodeRef& Target)
     return Node != nullptr ? &Node->GetModifiers() : nullptr;
 }
 
-void CAkAudioMgr::PlayNode(const AkNodeRef& Target, const AkPendingAction& Cause, uint32_t FadeTime, AkCurveInterpolation FadeCurve)
+bool CAkAudioMgr::PlayNode(const AkNodeRef& Target, const AkPlayParams& Params)
 {
-    if (const CAkSound* Sound = FindNode<CAkSound>(Target.m_Id))
+    const CAkParameterNodeBase* Node = !Target.m_bIsBus ? m_Index.m_Nodes.Find(Target.m_Id) : nullptr;
+    const float Delay = Node != nullptr ? Node->ChooseInitialDelay({ m_RTPCMgr, Params.m_Cause.GetObjectId(), m_Tick }) : 0.0f;
+
+    if (Delay <= 0.0f)
     {
-        auto Source = std::make_unique<CAkFileSource>(m_Media.Get(Sound->GetSource()));
-        auto Playing = std::make_unique<CAkPBI>(*Sound, std::move(Source), Sound->GetTotalVolumeDb(), Cause);
-        m_Renderer.Add(std::move(Playing)).FadeIn(FadeTime, FadeCurve, m_Tick);
+        return StartNode(Target, Params);
     }
-    else if (FindNode<CAkMusicSwitchCntr>(Target.m_Id) != nullptr)
+
+    // The delay counts from the frame on which the node would have started.
+    AkPendingAction Pending = Params.m_Cause;
+    Pending.m_pOwnAction = std::make_shared<CAkActionPlayAndContinue>(Target, Params);
+    Pending.m_pAction = Pending.m_pOwnAction.get();
+    Pending.m_PauseCount = 0;
+
+    if (Params.m_Continuation)
     {
-        m_MusicSwitchId = Target.m_Id;
-        m_MusicCause = Cause;
-        UpdateMusic();
-        m_MusicCause.m_LaunchFrame = 0; // what states choose later starts with a tick
+        Params.m_Continuation->AddUser();
     }
-    else
+
+    const uint64_t DelayFrames = static_cast<uint64_t>(std::llround(double{ Delay } * kAkSampleRate)) + Params.m_Cause.m_LaunchFrame;
+    EnqueueAction(std::move(Pending), DelayFrames);
+
+    return true;
+}
+
+bool CAkAudioMgr::StartNode(const AkNodeRef& Target, const AkPlayParams& Params)
+{
+    CAkParameterNodeBase* Node = !Target.m_bIsBus ? m_Index.m_Nodes.Find(Target.m_Id) : nullptr;
+
+    return Node != nullptr && Node->PlayInternal(*this, Params);
+}
+
+bool CAkAudioMgr::PlaySound(const CAkSound& Sound, const AkPlayParams& Params)
+{
+    auto Source = std::make_unique<CAkFileSource>(m_Media.Get(Sound.GetSource()), Sound.GetProps().GetInt(AkPropId_Loop, 1));
+    CAkPBI& Playing = m_Renderer.Add(std::make_unique<CAkPBI>(Sound, std::move(Source), Sound.ChooseRangedParameters(), Params));
+    Playing.FadeIn(Params.m_FadeTime, Params.m_FadeCurve, m_Tick);
+
+    if (Params.m_Continuation)
     {
-        capgras::NotBuilt(0x1409C31D0, "sounds that are chosen by chance or by a switch, and blends");
+        Params.m_Continuation->AddUser();
     }
+
+    return true;
+}
+
+/** @brief Ours plays the one switch container that all of the game's music is below. */
+bool CAkAudioMgr::PlayMusic(const CAkMusicNode& Node, const AkPlayParams& Params)
+{
+    if (Node.GetType() != AkHircType::MusicSwitchCntr)
+    {
+        capgras::NotBuilt(0x140A371D0, "music that is played by itself, without the switch container");
+        return false;
+    }
+
+    m_MusicSwitchId = Node.GetId();
+    m_MusicParams = Params;
+    UpdateMusic();
+    m_MusicParams.m_Cause.m_LaunchFrame = 0; // what states choose later starts with a tick
+
+    return true;
 }
 
 void CAkAudioMgr::SetState(uint32_t GroupId, uint32_t StateId)
 {
-    m_States[GroupId] = StateId;
+    const std::optional<uint32_t> Milliseconds = m_StateMgr.SetState(GroupId, StateId);
+
+    if (!Milliseconds)
+    {
+        return;
+    }
+
+    const auto [First, Last] = m_Index.m_StateUsers.equal_range(GroupId);
+
+    for (auto User = First; User != Last; ++User)
+    {
+        CAkNodeModifiers* Modifiers = FindModifiers(User->second);
+
+        for (const AkStateGroupChunk& Group : Modifiers != nullptr ? Modifiers->GetStateGroups() : std::vector<AkStateGroupChunk>())
+        {
+            const auto IsNew = [StateId](const auto& State) { return State.first == StateId; };
+            const auto Found = std::find_if(Group.m_States.begin(), Group.m_States.end(), IsNew);
+
+            if (Group.m_GroupId == GroupId)
+            {
+                const CAkState* State = Found != Group.m_States.end() ? m_Index.m_States.Find(Found->second) : nullptr;
+                Modifiers->SetState(GroupId, State, *Milliseconds, m_Tick);
+            }
+        }
+    }
+
     UpdateMusic();
 }
 
-void CAkAudioMgr::SetSwitch(uint32_t, uint32_t, CAkRegisteredObj&)
+void CAkAudioMgr::Handle(const MsgUnregister& Msg)
 {
-    capgras::NotBuilt(0x1409AF890, "switches of the game's objects");
+    m_Registry.UnregisterObject(Msg.m_ObjectId);
+    m_SwitchMgr.RemoveObject(Msg.m_ObjectId);
+}
+
+void CAkAudioMgr::Handle(const MsgRTPC& Msg)
+{
+    m_RTPCMgr.SetValue(Msg.m_ValueId, Msg.m_ObjectId, AkValueMeaning::Independent, Msg.m_Value, Msg.m_Milliseconds, Msg.m_Curve, m_Tick);
 }
 
 // ---- Music -----------------------------------------------------------------------------------------------------------------------
@@ -458,8 +544,7 @@ uint32_t CAkAudioMgr::ChooseMusic(const CAkMusicSwitchCntr& Switch) const
             return 0;
         }
 
-        const auto State = m_States.find(Level.m_GroupId);
-        const uint32_t Wanted = State != m_States.end() ? State->second : 0;
+        const uint32_t Wanted = m_StateMgr.GetState(Level.m_GroupId);
         const size_t First = Tree[Current].m_Target & kFirstChildMask;
         const size_t End = First + (Tree[Current].m_Target >> kChildCountShift);
         size_t Best = Tree.size();
@@ -498,23 +583,13 @@ void CAkAudioMgr::UpdateMusic(void)
     Old.m_Target.m_Id = m_MusicSwitchId;
     ExecuteOnSounds(Old);
 
-    if (std::unique_ptr<CAkMusicRenderer> Music = Chosen != 0 ? CreateMusic(Chosen) : nullptr)
+    if (std::unique_ptr<CAkMusicRenderer> Music = Chosen != 0 ? CreateMusic(Chosen, Switch->GetTotalVolumeDb()) : nullptr)
     {
-        // The tracks' own volumes are in the clips.
-        m_Renderer.Add(std::make_unique<CAkPBI>(*Switch, std::move(Music), 0.0f, m_MusicCause));
+        m_Renderer.Add(std::make_unique<CAkPBI>(*Switch, std::move(Music), AkSoundParams(), m_MusicParams));
     }
 }
 
-void CAkAudioMgr::Handle(const MsgStopMusic& Msg)
-{
-    AkActionParams Params;
-    Params.m_Target.m_Id = m_MusicSwitchId;
-    Params.m_TransitionTime = Msg.m_Milliseconds;
-    ExecuteOnSounds(Params);
-    m_MusicId = 0;
-}
-
-bool CAkAudioMgr::AddPart(uint32_t SegmentId, std::vector<AkMusicPart>& Parts)
+bool CAkAudioMgr::AddPart(uint32_t SegmentId, float SwitchVolumeDb, std::vector<AkMusicPart>& Parts)
 {
     const CAkMusicSegment* Segment = FindNode<CAkMusicSegment>(SegmentId);
 
@@ -535,7 +610,8 @@ bool CAkAudioMgr::AddPart(uint32_t SegmentId, std::vector<AkMusicPart>& Parts)
             continue;
         }
 
-        const float Gain = AkDecibelsToGain(Track->GetTotalVolumeDb());
+        // What is above the switch container is added while it plays.
+        const float Gain = AkDecibelsToGain(Track->GetTotalVolumeDb() - SwitchVolumeDb);
 
         for (const AkTrackSrcInfo& Clip : Track->GetPlaylist())
         {
@@ -597,7 +673,7 @@ static AkMusicStep BuildStep(const std::vector<AkMusicRanSeqPlaylistItem>& Items
     return Step;
 }
 
-std::unique_ptr<CAkMusicRenderer> CAkAudioMgr::CreateMusic(uint32_t PlaylistId)
+std::unique_ptr<CAkMusicRenderer> CAkAudioMgr::CreateMusic(uint32_t PlaylistId, float SwitchVolumeDb)
 {
     const CAkMusicRanSeqCntr* Playlist = FindNode<CAkMusicRanSeqCntr>(PlaylistId);
 
@@ -613,7 +689,7 @@ std::unique_ptr<CAkMusicRenderer> CAkAudioMgr::CreateMusic(uint32_t PlaylistId)
 
     for (const uint32_t Segment : Segments)
     {
-        if (!AddPart(Segment, Parts))
+        if (!AddPart(Segment, SwitchVolumeDb, Parts))
         {
             return nullptr;
         }

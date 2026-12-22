@@ -21,8 +21,11 @@ public:
     /** @brief Stop, pause or resume, for what matches. */
     void Execute(const AkActionParams& Params, uint32_t Tick);
 
-    /** @brief One tick of everything, two channels, in place of what is in Output. */
-    void Render(float* Output, uint32_t Tick);
+    /**
+     * @brief One tick of everything, two channels, in place of what is in Output.
+     * @return the sounds that are over; their events do not know it yet, so that what follows can still belong to them
+     */
+    std::vector<std::unique_ptr<CAkPBI>> Render(float* Output, uint32_t Tick, const CAkRTPCMgr& Values);
 
     /** @brief Ends everything at once and tells who waits for it. */
     void Clear(void);

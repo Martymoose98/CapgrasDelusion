@@ -1,5 +1,185 @@
 #include "wwise/CAkNodeModifiers.h"
 
+#include <algorithm>
+#include <cmath>
+
+#include "capgras/Log.h"
+#include "wwise/CAkRTPCMgr.h"
+#include "wwise/CAkStateMgr.h"
+
+// ---- Reading ---------------------------------------------------------------------------------------------------------------------
+
+void CAkNodeModifiers::ReadRtpcs(AkRecordReader& Record)
+{
+    static constexpr size_t kMinSize = 14;
+
+    m_Rtpcs.resize(Record.ReadCount<uint16_t>(kMinSize));
+
+    for (AkRtpcSubscription& Curve : m_Rtpcs)
+    {
+        Curve.m_RtpcId = Record.Read<uint32_t>();
+        Curve.m_Type = Record.Read<uint8_t>();
+        Curve.m_Accumulation = Record.Read<uint8_t>();
+        Curve.m_ParamId = Record.ReadVariable();
+        Curve.m_CurveId = Record.Read<uint32_t>();
+        Curve.m_Scaling = Record.Read<uint8_t>();
+        Curve.m_Points.resize(Record.ReadCount<uint16_t>(sizeof(AkRtpcPoint)));
+
+        for (AkRtpcPoint& Point : Curve.m_Points)
+        {
+            Point = Record.Read<AkRtpcPoint>();
+        }
+
+        if (Curve.m_Type != AkRtpcSubscription::kGameValue)
+        {
+            capgras::NotBuilt(0x14098D540, "sounds that follow a modulator: envelopes and slow waves");
+        }
+    }
+}
+
+void CAkNodeModifiers::ReadStateChunk(AkRecordReader& Record)
+{
+    static constexpr size_t kPropertySize = 3;
+
+    m_StateParams.resize(Record.CheckCount(Record.ReadVariable(), kPropertySize));
+
+    for (uint32_t& ParamId : m_StateParams)
+    {
+        ParamId = Record.ReadVariable();
+        Record.Skip(2 * sizeof(uint8_t)); // how values of several groups are joined, and whether it is a volume
+    }
+
+    m_StateGroups.resize(Record.CheckCount(Record.ReadVariable(), sizeof(uint32_t) + 2 * sizeof(uint8_t)));
+
+    for (AkStateGroupChunk& Group : m_StateGroups)
+    {
+        Group.m_GroupId = Record.Read<uint32_t>();
+        Group.m_SyncType = Record.Read<uint8_t>();
+        Group.m_States.resize(Record.CheckCount(Record.ReadVariable(), 2 * sizeof(uint32_t)));
+
+        for (auto& [StateId, InstanceId] : Group.m_States)
+        {
+            StateId = Record.Read<uint32_t>();
+            InstanceId = Record.Read<uint32_t>();
+        }
+    }
+}
+
+// ---- Curves ----------------------------------------------------------------------------------------------------------------------
+
+float AkRtpcSubscription::Evaluate(float Value) const noexcept
+{
+    enum Scaling : uint8_t
+    {
+        Scaling_Volume = 2, // -1 to 0 to 1: from silence to unchanged to as loud as can be
+        Scaling_PowerOfTen = 3,
+        Scaling_Decibels = 4,
+    };
+
+    static constexpr uint32_t kConstant = 9;
+    static constexpr float kLoudest = 4096.0f;
+
+    if (m_Points.empty())
+    {
+        return 0.0f;
+    }
+
+    float Height = m_Points.back().m_To;
+
+    if (Value <= m_Points.front().m_From)
+    {
+        Height = m_Points.front().m_To;
+    }
+    else if (Value < m_Points.back().m_From)
+    {
+        const auto IsBeyond = [Value](const AkRtpcPoint& Point) { return Point.m_From > Value; };
+        const auto End = std::find_if(m_Points.begin(), m_Points.end(), IsBeyond);
+        const AkRtpcPoint& Start = *(End - 1);
+        const float Progress = (Value - Start.m_From) / (End->m_From - Start.m_From);
+
+        Height = Start.m_Interpolation == kConstant
+                     ? Start.m_To
+                     : AkInterpolate(Progress, Start.m_To, End->m_To, static_cast<AkCurveInterpolation>(Start.m_Interpolation));
+    }
+
+    switch (m_Scaling)
+    {
+    case Scaling_Volume:
+        if (std::abs(Height) >= 1.0f)
+        {
+            return std::copysign(kLoudest, Height);
+        }
+
+        return Height < 0.0f ? AkGainToDecibels(1.0f + Height) : -AkGainToDecibels(1.0f - Height);
+    case Scaling_PowerOfTen:
+        return std::pow(10.0f, Height);
+    case Scaling_Decibels:
+        return AkDecibelsToGain(Height);
+    default:
+        return Height;
+    }
+}
+
+// ---- What a property is now ------------------------------------------------------------------------------------------------------
+
+float CAkNodeModifiers::Sum(AkPropId Prop, AkParamId Param, const AkParamContext& Context) const noexcept
+{
+    float Value = m_Props.GetFloat(Prop, 0.0f) + GetOffset(Prop, Context.m_ObjectId, Context.m_Tick);
+
+    for (const AkRtpcSubscription& Curve : m_Rtpcs)
+    {
+        if (Curve.m_ParamId == Param && Curve.m_Type == AkRtpcSubscription::kGameValue)
+        {
+            Value += Curve.Evaluate(Context.m_Values.GetValue(Curve.m_RtpcId, Context.m_ObjectId, Context.m_Tick));
+        }
+    }
+
+    if (m_bUsesStates)
+    {
+        for (const AkStateGroupChunk& Group : m_StateGroups)
+        {
+            const auto Found = Group.m_Current.find(Param);
+            Value += Found != Group.m_Current.end() ? Found->second.GetValue(Context.m_Tick) : 0.0f;
+        }
+    }
+
+    return Value;
+}
+
+void CAkNodeModifiers::AddTo(AkSoundParams& Params, const AkParamContext& Context) const noexcept
+{
+    Params.m_VolumeDb += Sum(AkPropId_Volume, AkParamId_Volume, Context) + Sum(AkPropId_BusVolume, AkParamId_BusVolume, Context) +
+                         Sum(AkPropId_MakeUpGain, AkParamId_MakeUpGain, Context);
+    Params.m_PitchCents += Sum(AkPropId_Pitch, AkParamId_Pitch, Context);
+    Params.m_LowPass += Sum(AkPropId_LowPass, AkParamId_LowPass, Context);
+    Params.m_HighPass += Sum(AkPropId_HighPass, AkParamId_HighPass, Context);
+    Params.m_MuteRatio *= GetMuteRatio(Context.m_ObjectId, Context.m_Tick);
+}
+
+float CAkNodeModifiers::GetInitialDelay(const AkParamContext& Context) const noexcept
+{
+    return Sum(AkPropId_InitialDelay, AkParamId_InitialDelay, Context);
+}
+
+void CAkNodeModifiers::SetState(uint32_t GroupId, const CAkState* State, uint32_t Milliseconds, uint32_t Tick)
+{
+    for (AkStateGroupChunk& Group : m_StateGroups)
+    {
+        if (Group.m_GroupId != GroupId)
+        {
+            continue;
+        }
+
+        for (const uint32_t ParamId : m_StateParams)
+        {
+            CAkTransition& Value = Group.m_Current.try_emplace(ParamId, 0.0f, CAkTransition::Domain::Unmirrored).first->second;
+            Value.Start(State != nullptr ? State->Get(ParamId) : 0.0f, Milliseconds, AkCurveInterpolation::Linear, Tick);
+        }
+    }
+}
+
+// ---- Changes by actions ----------------------------------------------------------------------------------------------------------
+
 /** @brief The table at 0x140D2A840 says which properties are faded as a factor (measured); these are the ones in use. */
 static CAkTransition::Domain GetDomain(AkPropId Prop) noexcept
 {

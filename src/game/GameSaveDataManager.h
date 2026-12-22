@@ -27,7 +27,12 @@ struct SystemSaveData
     uint32_t m_VoiceLanguage;    // +0x78
     uint8_t m_Unread7C[0x12];
     uint8_t m_DecidesWithA;      // +0x8E, 0 when A and B are exchanged
-    uint8_t m_Unread8F[0x92];
+    uint8_t m_Unread8F[0x7D];
+    int32_t m_MusicVolume;       // +0x10C, 0 to 10, as the other three
+    int32_t m_EffectVolume;      // +0x110
+    int32_t m_SystemVolume;      // +0x114
+    int32_t m_VoiceVolume;       // +0x118
+    uint8_t m_Unread11C[5];
     uint8_t m_HasTitleMusic;     // +0x121, the setting for the title's music after an ending
     uint8_t m_Unread122[0x21];
     uint8_t m_WalkKeys[4];       // +0x143, KeyCode: forward, back, left, right
@@ -37,7 +42,7 @@ struct SystemSaveData
 
 static_assert(offsetof(SystemSaveData, m_SlotBits) == 0x6C && offsetof(SystemSaveData, m_TextLanguage) == 0x74);
 static_assert(offsetof(SystemSaveData, m_DecidesWithA) == 0x8E && offsetof(SystemSaveData, m_HasTitleMusic) == 0x121);
-static_assert(offsetof(SystemSaveData, m_WalkKeys) == 0x143);
+static_assert(offsetof(SystemSaveData, m_WalkKeys) == 0x143 && offsetof(SystemSaveData, m_MusicVolume) == 0x10C);
 static_assert(offsetof(SystemSaveData, m_Checksum) == 0x8154 && sizeof(SystemSaveData) == 0x8158);
 
 /**

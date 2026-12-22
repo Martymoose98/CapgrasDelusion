@@ -10,7 +10,9 @@
 #include "wwise/CAkNodeModifiers.h"
 
 class CAkAudioLibIndex;
+class CAkAudioMgr;
 class CAkBus;
+struct AkPlayParams;
 
 /** @brief The kinds of objects in a bank's HIRC part, as the loader tells them apart (0x1409BCC90, read). The names are Wwise's. */
 enum class AkHircType : uint8_t
@@ -31,34 +33,6 @@ enum class AkHircType : uint8_t
     AuxBus = 18,
 };
 
-/** @brief A curve point of an RTPC: from a game value to a property. */
-struct AkRtpcPoint
-{
-    float m_From;
-    float m_To;
-    uint32_t m_Interpolation;
-};
-
-/** @brief A property that follows a value of the game. */
-struct AkRtpcSubscription
-{
-    uint32_t m_RtpcId;
-    uint8_t m_Type;
-    uint8_t m_Accumulation;
-    uint32_t m_ParamId;
-    uint32_t m_CurveId;
-    uint8_t m_Scaling;
-    std::vector<AkRtpcPoint> m_Points;
-};
-
-/** @brief A group of states that a node follows, and the properties it has in each. */
-struct AkStateGroupChunk
-{
-    uint32_t m_GroupId;
-    uint8_t m_SyncType;
-    std::vector<std::pair<uint32_t, uint32_t>> m_States; // a state, and the object with its properties
-};
-
 struct AkFxSlot
 {
     uint8_t m_Index;
@@ -77,6 +51,13 @@ struct AkPositioning
     uint8_t m_Bits3d = 0;
 };
 
+/** @brief Up to four buses that get a copy of the sound. */
+struct AkAuxSends
+{
+    uint8_t m_Bits = 0;
+    uint32_t m_BusIds[4] = {};
+};
+
 /** @brief How many instances of a node there may be, and what becomes of those that are too many or too quiet. */
 struct AkAdvancedSettings
 {
@@ -85,13 +66,6 @@ struct AkAdvancedSettings
     uint16_t m_MaxInstances = 0; // 0: any number
     uint8_t m_BelowThresholdBehavior = 0;
     uint8_t m_HdrFlags = 0;
-};
-
-/** @brief What actions have changed about a volume, along the whole way up. */
-struct AkModifiedVolume
-{
-    float m_OffsetDb = 0.0f;
-    float m_MuteRatio = 1.0f;
 };
 
 /**
@@ -115,15 +89,22 @@ public:
 
     /** @brief What actions change while the game runs. */
     CAkNodeModifiers& GetModifiers(void) noexcept { return m_Modifiers; }
-    const std::vector<AkRtpcSubscription>& GetRtpcs(void) const noexcept { return m_Rtpcs; }
-    const std::vector<AkStateGroupChunk>& GetStateGroups(void) const noexcept { return m_StateGroups; }
     const AkPositioning& GetPositioning(void) const noexcept { return m_Positioning; }
 
     /** @brief Volume and make-up gain of this node, of all above it and of the buses, in decibels. RTPCs and states are not in it yet. */
     float GetTotalVolumeDb(void) const noexcept;
 
-    /** @brief What actions have changed on this node, all above it and the buses, for the object. */
-    AkModifiedVolume GetModifiedVolume(AkGameObjectId ObjectId, uint32_t Tick) const noexcept;
+    /** @brief This node, all above it and the buses, as they are now. Slot 42 (0x1409ED1C0, read). */
+    AkSoundParams GetAudioParameters(const AkParamContext& Context) const noexcept;
+
+    /** @brief The random parts, chosen anew for every sound, of this node and of all above it. */
+    AkSoundParams ChooseRangedParameters(void) const noexcept;
+
+    /** @brief In seconds, before the node starts at all; this node's own. 0x1409EDC20 (read). */
+    float ChooseInitialDelay(const AkParamContext& Context) const noexcept;
+
+    /** @brief Starts it, or what is below it. Slot 71. False when there was nothing to start. */
+    virtual bool PlayInternal(CAkAudioMgr& Engine, const AkPlayParams& Params) = 0;
 
     /**
      * @brief True for the target itself and for what is below it. The way goes up the parents, and from the first bus that is met up the
@@ -140,14 +121,6 @@ protected:
     bool SetNodeBaseParams(AkRecordReader& Record, CAkAudioLibIndex& Index);
 
 private:
-    void ReadFxChunk(AkRecordReader& Record);
-    void ReadPositioningParams(AkRecordReader& Record);
-    void ReadAuxParams(AkRecordReader& Record);
-    void ReadStateChunk(AkRecordReader& Record);
-    void ReadRtpcs(AkRecordReader& Record);
-
-    static constexpr size_t kAuxSendCount = 4;
-
     AkHircType m_Type;
     CAkParameterNodeBase* m_pParent = nullptr;
     CAkBus* m_pBus = nullptr;
@@ -157,14 +130,22 @@ private:
     CAkNodeModifiers m_Modifiers;
     std::vector<AkRangedProp> m_RangedProps;
     AkPositioning m_Positioning;
-    uint8_t m_AuxBits = 0;
-    uint32_t m_AuxBusIds[kAuxSendCount] = {};
+    AkAuxSends m_AuxSends;
     AkAdvancedSettings m_Settings;
-    std::vector<AkStateGroupChunk> m_StateGroups;
-    std::vector<AkRtpcSubscription> m_Rtpcs;
 };
 
-/** @brief A bus. Only its parent and its volume are read so far. */
+/** @brief How the sound of a bus takes back the volume of another while it is there. */
+struct AkDuckInfo
+{
+    uint32_t m_TargetBusId;
+    float m_VolumeDb;
+    int32_t m_FadeOutTime; // milliseconds
+    int32_t m_FadeInTime;
+    uint8_t m_Curve;
+    uint8_t m_TargetProp;
+};
+
+/** @brief A bus: a point where sounds are mixed and changed together. 0x14099BAD0, 0x14099B7D0 and 0x14099B6B0 (read). */
 class CAkBus final : public CAkIndexable
 {
 public:
@@ -180,6 +161,12 @@ private:
     CAkBus* m_pParent = nullptr;
     uint32_t m_DeviceShareSetId = 0; // of the highest bus: its output
     CAkNodeModifiers m_Modifiers;
+    uint16_t m_MaxInstances = 0;
+    uint32_t m_ChannelConfig = 0;
+    int32_t m_RecoveryTime = 0; // milliseconds, from the end of its sounds to the end of its ducking
+    float m_MaxDuckVolumeDb = 0.0f;
+    std::vector<AkDuckInfo> m_Ducks;
+    std::vector<AkFxSlot> m_Effects;
 };
 
 /** @brief Where the samples of a sound are (0x1409BB5D0, read at its callers). */
@@ -202,6 +189,7 @@ public:
     explicit CAkSound(uint32_t Id) noexcept : CAkParameterNodeBase(Id, AkHircType::Sound) {}
 
     bool SetInitialValues(AkRecordReader& Record, CAkAudioLibIndex& Index) override;
+    bool PlayInternal(CAkAudioMgr& Engine, const AkPlayParams& Params) override; // 0x1409EF0F0 (read)
     const AkBankSourceData& GetSource(void) const noexcept { return m_Source; }
 
 private:
@@ -231,16 +219,7 @@ public:
     explicit CAkActorMixer(uint32_t Id) noexcept : CAkContainerBase(Id, AkHircType::ActorMixer) {}
 
     bool SetInitialValues(AkRecordReader& Record, CAkAudioLibIndex& Index) override;
-};
 
-/**
- * @brief A random, sequence, switch or blend container: the common part is read, its own part is kept as bytes until it is built
- * (0x1409C31D0, 0x140A0B0C0, 0x140A0D440).
- */
-class CAkUnbuiltContainer final : public CAkParameterNodeBase
-{
-public:
-    using CAkParameterNodeBase::CAkParameterNodeBase;
-
-    bool SetInitialValues(AkRecordReader& Record, CAkAudioLibIndex& Index) override;
+    /** @brief It only holds properties. */
+    bool PlayInternal(CAkAudioMgr&, const AkPlayParams&) override { return false; }
 };
