@@ -98,7 +98,7 @@ void CGameTask::Update(float DeltaSeconds)
 
             if (!CScriptMan::GetInstance().IsRunningPhases())
             {
-                CScriptMan::GetInstance().Load(m_MapName.c_str());
+                CScriptMan::GetInstance().Load(CScriptMan::FindName(m_MapName).c_str());
             }
         }
 
@@ -324,12 +324,19 @@ void CGameTask::UpdateActors(float DeltaSeconds)
 
     for (const std::unique_ptr<CActor>& Actor : Actors.GetActors())
     {
+        Actor->UpdateEffects();
         Actor->UpdateSound();
     }
 
     if (snow::ActorPlayable* const pPlayer = Players.GetPlayer())
     {
+        pPlayer->UpdateEffects();
         pPlayer->UpdateSound();
+    }
+
+    if (snow::ActorWhiteBook* const pBook = Players.GetBook())
+    {
+        pBook->UpdateEffects();
     }
 }
 
@@ -358,6 +365,7 @@ void CGameTask::ReleaseMap(void)
     StageWind::GetInstance().Clear();
     EnvironmentAreas::GetInstance().Clear();
     SnowEffectMan::GetInstance().Clear();
+    snow::GroundMaterials::GetInstance().EndMap();
     BgManager::GetInstance().Unload();
     AssetManager::GetInstance().ReleaseMap();
 
