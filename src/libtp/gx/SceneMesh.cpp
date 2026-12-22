@@ -851,13 +851,6 @@ void SceneMesh::DrawLevel(rhi::CommandList& Commands, const MeshPassContext& Con
         }
 
         const ScenePassPipeline& Pipeline = *Material->m_Pipeline;
-        const auto HasStream = [&One](const VertexStream& Stream) { return FindStream(One, Stream) != nullptr; };
-
-        // Retail binds nothing for a stream the shape does not have; ours leaves the part out, so that it is noticed.
-        if (!std::all_of(Pipeline.m_Streams.begin(), Pipeline.m_Streams.end(), HasStream))
-        {
-            continue;
-        }
 
         rhi::DescriptorSet& Set = *Material->m_Descriptors[Context.m_FrameSlot];
         Set.SetConstants("SystemCbScene", Hold(Context.m_pScene));
@@ -906,7 +899,15 @@ void SceneMesh::DrawLevel(rhi::CommandList& Commands, const MeshPassContext& Con
 
         for (uint32_t Slot = 0; Slot < Pipeline.m_Streams.size(); ++Slot)
         {
-            Commands.SetVertexBuffer(*FindStream(One, Pipeline.m_Streams[Slot]), Slot);
+            if (const rhi::VertexBufferView* const pStream = FindStream(One, Pipeline.m_Streams[Slot]); pStream != nullptr)
+            {
+                Commands.SetVertexBuffer(*pStream, Slot);
+                continue;
+            }
+
+            // Retail binds nothing for a stream that the shape does not have, so what was drawn before stays bound. Ours are zeros. The hair of
+            // some people has no second texture coordinates (measured).
+            Commands.ClearVertexBuffer(Slot);
         }
 
         Commands.SetIndexBuffer(*One.m_pShape->m_Indices);

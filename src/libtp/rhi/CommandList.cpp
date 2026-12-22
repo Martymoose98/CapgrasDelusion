@@ -170,6 +170,19 @@ struct SetVertexBufferCommand // 0x1407A7100
     }
 };
 
+/** @brief Ours: the shader reads zeros from this slot. */
+struct ClearVertexBufferCommand
+{
+    uint32_t m_Slot;
+
+    void Replay(StateCache& Cache) const
+    {
+        ID3D11Buffer* const pNone = nullptr;
+        const UINT Nothing = 0;
+        Cache.GetContext().IASetVertexBuffers(m_Slot, 1, &pNone, &Nothing, &Nothing);
+    }
+};
+
 struct SetIndexBufferCommand // 0x1407A6EB0
 {
     const IndexBufferView* m_pView;
@@ -467,6 +480,11 @@ void CommandList::Draw(uint32_t VertexCount, uint32_t InstanceCount, uint32_t Fi
 void CommandList::SetVertexBuffer(const VertexBufferView& View, uint32_t Slot)
 {
     Record(SetVertexBufferCommand{ &View, Slot });
+}
+
+void CommandList::ClearVertexBuffer(uint32_t Slot)
+{
+    Record(ClearVertexBufferCommand{ Slot });
 }
 
 void CommandList::SetIndexBuffer(const IndexBufferView& View)

@@ -69,6 +69,9 @@ public:
     /** @brief Fills the buffer first if it has versions. 0x14079D470 (read); retail takes several slots in one call. */
     void SetVertexBuffer(const VertexBufferView& View, uint32_t Slot = 0);
 
+    /** @brief Nothing in this slot: what is drawn reads zeros. Ours. */
+    void ClearVertexBuffer(uint32_t Slot);
+
     /** @brief 0x14079D250 (read at its replay, 0x1407A6EB0). */
     void SetIndexBuffer(const IndexBufferView& View);
 
