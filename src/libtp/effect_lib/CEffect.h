@@ -67,6 +67,10 @@ public:
     /** @brief Counts the frames after the end. 0x1408CD910 (read). @return whether it can go. */
     bool CountDown(void) noexcept;
 
+    /** @brief A scene can hide one that goes on. +0x9E, and +0x210 says that somebody has set it (both read in 0x140397930). */
+    void SetShown(bool Value) noexcept { m_bIsShown = Value; }
+    bool IsShown(void) const noexcept { return m_bIsShown; }
+
     /** @brief Whether the camera can see it: not too far away, and its sphere in the picture. In 0x1407FE7D0 (read). */
     bool IsSeen(void) const noexcept;
 
@@ -134,6 +138,7 @@ private:
     Vector4 m_Scale = { 1.0f, 1.0f, 1.0f, 1.0f }; // +0x4E0
     int32_t m_FramesLeft = -1;            // +0x500, 0 or more once it is over
     std::array<std::unique_ptr<CEffectPartsBase>, eft::EffectRecord::kEmitterCount> m_Parts; // +0x590
+    bool m_bIsShown = true;               // +0x9E
     bool m_bIsNew = true;                 // +0x611
     bool m_bHasChildren = false;          // +0x619
     bool m_bIsRoot = false;               // +0x61A

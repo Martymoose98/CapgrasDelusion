@@ -13,7 +13,7 @@ namespace snow
 /**
  * @brief The book that flies along: Grimoire Weiss, or the black one in the prologue. Class name from RTTI (vtable 0x140C7EA48, 304
  * functions; made by 0x140636F40). It keeps to a place beside the player, on whichever side there is room, and turns where the player
- * turns. Not built: scenes and spells that put it somewhere else, and the flight of a book that cannot any more (0x14063B600).
+ * turns. Not built: spells that put it somewhere else, and the flight of a book that cannot any more (0x14063B600).
  */
 class ActorWhiteBook : public CActorModelBase
 {
@@ -54,13 +54,22 @@ public:
 
     /**
      * @brief Whether it is here at all: the player has it, and is seen. In a scene of the story it is not, for that brings a book of its
-     * own. 36: 0x140639000 (read). Not built: scenes that show this one, +0x15200.
+     * own, unless a cut asks for this one. 36: 0x140639000 (read).
      */
     bool IsPresent(void) const noexcept;
 
     /** @brief A script decides that, whatever the player has; or no longer. WithEffect: it comes and goes with light. +0x1523C, +0x15240.
      */
     void ForcePresence(std::optional<bool> Value, bool WithEffect) noexcept;
+
+    /**
+     * @brief It flies beside somebody of a scene, from now on and at once, as long as the cut goes on. 0x14063B040 (read).
+     * @param pWho null: beside whoever is played
+     */
+    void ShowInScene(const CActor* pWho, Side Where, bool WithEffect);
+
+    /** @brief Whether it is there while a scene runs. 0x14063B1A0, and 0x140638080 when a cut begins (read). */
+    void SetInScene(bool Value) noexcept;
 
     /** @brief 0x1406378B0 (read). With an effect: of coming, of going, or of the full spell. */
     void SetMode(Mode Next, bool WithEffect);
@@ -151,6 +160,9 @@ private:
     /** @brief The player's waist with the player's axes. 0x140638EA0 (read). */
     tp::K_MATH::CMatrix GetBase(const CActor& Owner) const noexcept;
 
+    /** @brief Whom it goes with in this frame: whoever the scene says while one runs. */
+    const CActor* FindOwner(void) const noexcept;
+
     /** @brief 0x140637680 (read): from there to a side. Not built: a player who is on a ladder, pushes a box, or carries something. */
     static tp::K_MATH::CVector GetWayTo(const BookLocation& Location, Side Where) noexcept;
     const BookLocationSet* FindSet(const char* Name) const noexcept;
@@ -159,7 +171,7 @@ private:
     /** @brief The inner part of 0x140639450: which side to change to. */
     Side ChooseSide(const tp::K_MATH::CMatrix& Base, const BookLocation& Location, Side Now) const;
 
-    /** @brief 0x140638750 (read), but for scenes. SwingingPlace: where it should be on its way round the player. */
+    /** @brief 0x140638750 (read). SwingingPlace: where it should be on its way round the player. */
     void GoAfterPlace(const BookLocation& Location, const tp::K_MATH::CVector& SwingingPlace, float Seconds) noexcept;
 
     void Turn(const BookLocation& Location, float Seconds) noexcept; // 0x1406380D0 (read)
@@ -170,6 +182,9 @@ private:
 
     const WhiteBookSpecPackage* m_pSpec = nullptr;
     CActor::Handle m_Owner;                    // +0x1509C
+    CActor::Handle m_SceneOwner;               // +0x150A4
+    bool m_bIsInScene = false;                 // +0x15200
+    bool m_bIsPlacedAnew = false;              // +0x151B8: the next time it is where it should be, without a way
     Mode m_Mode = Mode::New;                   // +0x15040
     float m_IdleTime = 0.0f;                   // +0x15048
     std::string m_IdleMotion;                  // +0x15050, the last one

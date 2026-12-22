@@ -51,6 +51,9 @@ public:
     /** @brief One of a list. The cuts are numbered from 1 on; 0 is for the whole scene. */
     void Add(const EventCutEffect& Source, int32_t Cut);
 
+    /** @brief DRAW_EFFECT: one of a cut is seen from now on, or not any more. */
+    void SetShown(int32_t Cut, const EventSwitch& Switch) noexcept;
+
     /** @brief Asks for all animations that they need. Folder is the scene's own, with a / at its end. */
     void Load(const std::string& Folder);
 
@@ -73,6 +76,7 @@ private:
         EventEffect m_Line;
         int32_t m_Cut = 0;
         tp::effect_lib::CEffectHandle m_Effect; // +0x90
+        bool m_bIsShown = true;                 // by the last switch of its cut
     };
 
     void Move(Entry& Effect, float Seconds, const ActorFinder& FindActor);

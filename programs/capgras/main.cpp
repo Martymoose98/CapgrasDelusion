@@ -426,6 +426,8 @@ protected:
 
         tp::hid::Keyboard::KeySet Keys;
         std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads;
+        tp::hid::MouseRawState Mouse;
+        Mouse.m_Wheel = m_WheelSum;
         const KeyPress* const pNext = m_NextKey < m_Options.m_Keys.size() ? &m_Options.m_Keys[m_NextKey] : nullptr;
 
         m_ListeningFrames = IsListening() ? m_ListeningFrames + 1 : 0;
@@ -443,12 +445,26 @@ protected:
 
         if (pNext != nullptr && m_KeyFramesLeft > 0)
         {
-            Keys.set(static_cast<size_t>(pNext->m_Key), pNext->m_PadButtons == 0);
+            Keys.set(static_cast<size_t>(pNext->m_Key), pNext->IsKey());
             Pads[0].m_bIsConnected = pNext->m_PadButtons != 0;
             Pads[0].m_Buttons = pNext->m_PadButtons;
         }
 
-        InputManager::GetInstance().Update(Keys, tp::hid::MouseRawState(), Pads, true);
+        // A mouse that only the test moves is in the middle of the window all the time, as when it is held.
+        if (const bool HasMouse = std::ranges::any_of(m_Options.m_Keys, [](const KeyPress& Press) { return !Press.m_Mouse.IsNone(); }))
+        {
+            const bool IsMoving = pNext != nullptr && m_KeyFramesLeft > 0;
+            m_WheelSum += IsMoving ? pNext->m_Mouse.m_Wheel : 0;
+            Mouse.m_bIsValid = HasMouse;
+            Mouse.m_X = 1;
+            Mouse.m_Y = 1;
+            Mouse.m_MovedX = IsMoving ? pNext->m_Mouse.m_X : 0;
+            Mouse.m_MovedY = IsMoving ? pNext->m_Mouse.m_Y : 0;
+            Mouse.m_Wheel = m_WheelSum;
+        }
+
+        InputManager::GetInstance().Update(Keys, Mouse, Pads, true);
+        InputManager::GetInstance().UpdatePointer();
     }
 
     void Capture(const std::string& Path)
@@ -621,6 +637,7 @@ private:
     size_t m_NextKey = 0; // of the command line
     uint64_t m_KeyFramesLeft = 0;
     uint64_t m_ListeningFrames = 0;
+    int32_t m_WheelSum = 0; // of a mouse that the command line moves
     GpuTimes m_GpuTimes;
     bool m_bCaptureFailed = false;
     size_t m_CapturedTimes = 0; // of --capture-scene

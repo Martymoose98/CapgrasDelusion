@@ -10,7 +10,9 @@
 #include "capgras/Log.h"
 #include "game/ActorMan.h"
 #include "game/ActorPlayable.h"
+#include "game/ActorWhiteBook.h"
 #include "game/AssetManager.h"
+#include "game/BgManager.h"
 #include "game/CCamera.h"
 #include "game/CCaptionText.h"
 #include "game/CLightMan.h"
@@ -186,6 +188,11 @@ void CEventMan::BeginBlock(const EventBlock& Block)
         CameraManager::GetInstance().SetClipPlanes(Block.m_NearClip, kFar);
     }
 
+    if (snow::ActorWhiteBook* const pBook = snow::PlayableManager::GetInstance().GetBook())
+    {
+        pBook->SetInScene(false);
+    }
+
     m_Actors.BeginBlock(Block, &Block == &m_Text.m_Scene ? 0 : m_Cut + 1);
     Run(Block, 0.0f, -1.0f, true);
 }
@@ -194,7 +201,8 @@ bool CEventMan::IsCommandBuilt(uint32_t Type) noexcept
 {
     static constexpr uint32_t kBuilt[] = { EventCutBase::kType,  EventCutCamera::kType,   EventCutModel::kType,  EventCutEnd::kType,
                                            EventCutLight::kType, EventCutEffect::kType,   EventCutFade::kType,   EventAreaParam::kType,
-                                           EventCutScreen::kType, EventCutMaterial::kType };
+                                           EventCutScreen::kType, EventCutMaterial::kType, EventCutMapParts::kType,
+                                           EventCutMapLights::kType, EventCutBook::kType };
 
     return std::ranges::find(kBuilt, Type) != std::end(kBuilt);
 }
@@ -225,6 +233,33 @@ void CEventMan::ReadCommand(const tp::fwk::ActionCommand& Command, int32_t Cut)
                                   static_cast<float>(Source.m_EndFrame) * kSecondsPerFrame });
         break;
     }
+
+    case EventCutMapParts::kType:
+    {
+        const auto& Source = Command.As<EventCutMapParts>();
+        Block.m_Switches.push_back({ EventSwitch::Kind::MapParts, Source.m_Number, 0, Source.m_bIsVisible != 0,
+                                     static_cast<float>(Source.m_StartFrame) });
+        break;
+    }
+
+    case EventCutMapLights::kType:
+    {
+        const auto& Source = Command.As<EventCutMapLights>();
+
+        if (Source.m_Group == EventCutMapLights::kDefaultGroup)
+        {
+            capgras::NotBuilt(0x1403F7090, "scenes that turn off the map's lamps of no group");
+            break;
+        }
+
+        Block.m_Switches.push_back({ EventSwitch::Kind::LampGroup, Source.m_Group, 0, Source.m_bIsOn != 0,
+                                     static_cast<float>(Source.m_StartFrame_maybe) });
+        break;
+    }
+
+    case EventCutBook::kType:
+        Block.m_Books.push_back({ { GetEventModelName(Command.As<EventCutBook>().m_Model), 0 } });
+        break;
 
     case EventCutLight::kType:
         m_Lights.Add(Command.As<EventCutLight>(), Cut);
@@ -295,9 +330,19 @@ void CEventMan::ReadLists(void)
     }
 }
 
+/** @brief Those that a cut has switched are as before. 0x1403F6F90 (read): retail keeps two words, one of them for the scenes. */
+void CEventMan::RestoreLampGroups(void) const
+{
+    for (uint8_t Group = 0; Group < CLightMan::kGroupCount; ++Group)
+    {
+        CLightMan::GetInstance().SetGroupOn(Group, (m_LampGroupsBefore & (1u << Group)) != 0);
+    }
+}
+
 /** @brief 0x14039D030 (read), as far as it is built. */
 void CEventMan::EndBlock(const EventBlock& Block)
 {
+    RestoreLampGroups();
     m_Actors.EndBlock(Block);
     m_Effects.EndCut(&Block == &m_Text.m_Scene ? 0 : m_Cut + 1);
 
@@ -314,6 +359,27 @@ static void TellEverybody(int32_t Message)
     {
         Actor->HandleMessage({ Message });
     }
+}
+
+/** @brief Ours, for GoToCut: how the parts of the map are that the scene switches. */
+void CEventMan::KeepMapParts(void)
+{
+    m_MapPartsBefore.clear();
+
+    const auto KeepBlock = [this](const EventBlock& Block)
+    {
+        for (const EventSwitch& Switch : Block.m_Switches)
+        {
+            if (Switch.m_Kind == EventSwitch::Kind::MapParts)
+            {
+                const auto Group = static_cast<uint32_t>(Switch.m_Number);
+                m_MapPartsBefore.try_emplace(Group, BgManager::GetInstance().FindPartGroup(Group));
+            }
+        }
+    };
+
+    KeepBlock(m_Text.m_Scene);
+    std::ranges::for_each(m_Text.m_Cuts, KeepBlock);
 }
 
 bool CEventMan::Start(const StartValues& Values)
@@ -333,6 +399,8 @@ bool CEventMan::Start(const StartValues& Values)
     m_SoundName = MakeLower(m_SoundName.empty() ? "ma_" + m_Name : m_SoundName);
     m_AreaBefore = StageEnvironmentManager::GetInstance().GetNumber();
     m_WindBefore = snow::WindAreaSettingMan::GetInstance().GetNumber();
+    m_LampGroupsBefore = CLightMan::GetInstance().GetGroupsOn();
+    KeepMapParts();
 
     CameraManager& Cameras = CameraManager::GetInstance();
     CPathCamera& Camera = CPathCamera::GetInstance();
@@ -387,35 +455,62 @@ void CEventMan::GoToCut(int32_t Cut)
         return;
     }
 
+    const EventBlock& Next = m_Text.m_Cuts[Cut];
+    const EventPast Past = FindEventPast(m_Text, Cut);
+    const auto Beginning = static_cast<float>(Next.m_Beginning);
+
     ScriptSounds::GetInstance().StopSe(ScriptSounds::kSceneSlot, 0.0f);
     m_Clock = {};
     m_Clock.m_bIsByFrames = true;
 
-    // The light that a cut before has chosen, if this one does not choose any.
-    const EventAreaChange* pArea = nullptr;
-
-    for (int32_t Index = 0; Index < Cut; ++Index)
-    {
-        const std::vector<EventAreaChange>& Areas = m_Text.m_Cuts[Index].m_Areas;
-        pArea = !Areas.empty() ? &Areas.back() : pArea;
-    }
-
-    if (pArea != nullptr)
-    {
-        StageEnvironmentManager::GetInstance().ChangeTo(pArea->m_Number, 0.0f);
-        snow::WindAreaSettingMan::GetInstance().ChangeTo(pArea->m_WindNumber, 0.0f);
-    }
-
-    const auto Beginning = static_cast<float>(m_Text.m_Cuts[Cut].m_Beginning);
-    ScreenFade::GetSceneInstance().ShowPicture(ScreenFade::Colour::Black, 0.0f);
+    // Out of the one that runs, and then as if all before the next had been, and nothing behind it.
+    EndBlock(m_Text.m_Cuts[m_Cut]);
     EndBlock(m_Text.m_Scene);
+    m_Actors.CatchUp(m_Text, Cut, Past);
+
+    for (const auto& [Group, Before] : m_MapPartsBefore)
+    {
+        BgManager::GetInstance().RestorePartGroup(Group, Before);
+    }
+
+    for (const EventSwitch& Switch : Past.m_MapParts)
+    {
+        BgManager::GetInstance().SetPartGroupShown(static_cast<uint32_t>(Switch.m_Number), Switch.m_bIsOn);
+    }
+
+    m_Cut = Cut;
+    m_TimeInCut = m_WholeTimeInCut = 0.0;
+    m_SceneTime = Next.m_Beginning;
     BeginBlock(m_Text.m_Scene);
     Run(m_Text.m_Scene, Beginning, 0.0f, false);
-    JumpTo(Cut);
-    CPathCamera::GetInstance().MoveTo(static_cast<float>(m_Text.m_Cuts[Cut].m_Camera.m_Start));
+    ApplyPicture(Past);
+
+    SetCamera(Next);
+    CPathCamera::GetInstance().MoveTo(static_cast<float>(Next.m_Camera.m_Start));
+    BeginBlock(Next);
 
     ScriptCaptions::GetInstance().StartScene(m_Name);
     ScriptCaptions::GetInstance().SkipSceneTo(Beginning);
+}
+
+/** @brief The light and the colour over the picture that a cut finds. */
+void CEventMan::ApplyPicture(const EventPast& Past) const
+{
+    if (Past.m_Area)
+    {
+        StageEnvironmentManager::GetInstance().ChangeTo(Past.m_Area->m_Number, 0.0f);
+        snow::WindAreaSettingMan::GetInstance().ChangeTo(Past.m_Area->m_WindNumber, 0.0f);
+    }
+
+    ScreenFade& Picture = ScreenFade::GetSceneInstance();
+    Picture.ShowPicture(ScreenFade::Colour::Black, 0.0f);
+
+    if (Past.m_Fade)
+    {
+        const auto Colour = static_cast<ScreenFade::Colour>(Past.m_Fade->m_Colour);
+        const float Seconds = Past.m_FadeSecondsLeft;
+        Past.m_Fade->m_bShowsPicture ? Picture.ShowPicture(Colour, Seconds) : Picture.HidePicture(Colour, Seconds);
+    }
 }
 
 void CEventMan::RestartSound(void)
@@ -613,6 +708,53 @@ float CEventMan::Execute(float DeltaSeconds)
     return Passed;
 }
 
+/** @brief What stands with the lines DRAW in retail but is about no actor. In 0x140397930 (read). */
+void CEventMan::RunSwitches(const EventBlock& Block, float Now, float Before, bool IsFirst)
+{
+    for (const EventSwitch& Switch : Block.m_Switches)
+    {
+        if (!IsEventDue(Switch.m_Frame * kSecondsPerFrame, Now, Before, IsFirst))
+        {
+            continue;
+        }
+
+        switch (Switch.m_Kind)
+        {
+        case EventSwitch::Kind::Effect:
+            m_Effects.SetShown(&Block == &m_Text.m_Scene ? 0 : m_Cut + 1, Switch);
+            break;
+        case EventSwitch::Kind::LampGroup:
+            CLightMan::GetInstance().SetGroupOn(static_cast<uint8_t>(Switch.m_Number), Switch.m_bIsOn);
+            break;
+        case EventSwitch::Kind::MapParts:
+            BgManager::GetInstance().SetPartGroupShown(static_cast<uint32_t>(Switch.m_Number), Switch.m_bIsOn);
+            break;
+        }
+    }
+
+    snow::ActorWhiteBook* const pBook = snow::PlayableManager::GetInstance().GetBook();
+
+    for (const EventBook& Line : Block.m_Books)
+    {
+        if (pBook == nullptr || !IsEventDue(Line.m_Start, Now, Before, IsFirst))
+        {
+            continue;
+        }
+
+        if (Line.m_OnlyPresence)
+        {
+            pBook->SetInScene(*Line.m_OnlyPresence);
+            continue;
+        }
+
+        using Side = snow::ActorWhiteBook::Side;
+        const Side Where = Line.m_Place == EventBook::Place::Above   ? Side::Above
+                           : Line.m_Place == EventBook::Place::Right ? Side::Right
+                                                                     : Side::Left;
+        pBook->ShowInScene(m_Actors.Find(Block, Line.m_Model, Line.m_Number), Where, Line.m_bWithEffect);
+    }
+}
+
 void CEventMan::Run(const EventBlock& Block, float Now, float Before, bool IsFirst)
 {
     for (const EventAreaChange& Change : Block.m_Areas)
@@ -638,6 +780,8 @@ void CEventMan::Run(const EventBlock& Block, float Now, float Before, bool IsFir
             EventCards::GetInstance().Hide(Card.m_Name);
         }
     }
+
+    RunSwitches(Block, Now, Before, IsFirst);
 
     // The one of a skipped scene must not be disturbed.
     if (m_bIsSkipped)

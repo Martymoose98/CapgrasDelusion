@@ -78,6 +78,12 @@ enum class KeyCode : uint8_t
     NonConvert = 109,
 };
 
+/** @brief The key of a letter from a to z, for those that have no name above. Ours. */
+constexpr KeyCode GetLetterKey(char Letter) noexcept
+{
+    return static_cast<KeyCode>(static_cast<uint8_t>(KeyCode::A) + (Letter - 'a'));
+}
+
 static constexpr uint32_t kLastKeyCode = 109;
 static constexpr uint32_t kKeyCount = 256;
 

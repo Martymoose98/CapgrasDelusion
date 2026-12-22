@@ -19,6 +19,8 @@
 
 #include "game/CCamera.h"
 #include "game/CEventMan.h"
+#include "game/EventPast.h"
+#include "game/EventSceneLists.h"
 #include "game/CPathCamera.h"
 #include "game/CLightMan.h"
 #include "game/CSnowCamera.h"
@@ -321,6 +323,128 @@ static void TestClock(void)
     CHECK(Scenes.HasBeenSkipped());
 }
 
+static const EventShow* FindParts(const EventPast& Past, int32_t Parts)
+{
+    const auto Found = std::ranges::find(Past.m_Parts, Parts, &EventShow::m_Parts);
+
+    return Found != Past.m_Parts.end() ? &*Found : nullptr;
+}
+
+/** @brief What cuts leave behind for those after them, whichever way one comes there. */
+static void TestPast(void)
+{
+    static constexpr std::string_view kCuts = "AREA=7,0\r\n"
+                                              "$\r\n"
+                                              "CAMERA=First_cam.emt,0,60\r\n"
+                                              "SOMEBODY=stands,-1,0\r\n"
+                                              "MOTION=SOMEBODY,0,sits,0,0,30,1.0,0,1\r\n"
+                                              "MOTION=SOMEBODY,0,never,0,0,90,1.0,0,1\r\n"
+                                              "DRAW_PARTS=SOMEBODY,0,1,0,0\r\n"
+                                              "DRAW_PARTS=SOMEBODY,0,2,1,30\r\n"
+                                              "DRAW_PARTS=SOMEBODY,0,3,1,61\r\n"
+                                              "DRAW=SOMEBODY,0,0,0\r\n"
+                                              "AREA=2,0\r\n"
+                                              "FADE_OUT=1,30,45\r\n"
+                                              "$\r\n"
+                                              "CAMERA=First_cam.emt,0,60\r\n"
+                                              "SOMEBODY=stands,-1,0\r\n"
+                                              "DRAW_PARTS=SOMEBODY,0,1,1,0\r\n"
+                                              "FADE_IN=1,30,90\r\n"
+                                              "$\r\n"
+                                              "CAMERA=Second_cam.emt,0,60\r\n"
+                                              "AREA=3,0\r\n"
+                                              "$\r\n";
+
+    const EventSceneText Scene = ReadEventSceneText(GetBytes(kCuts));
+    CHECK(Scene.m_Cuts.size() == 3);
+
+    const EventPast None = FindEventPast(Scene, 0);
+    CHECK(None.m_Parts.empty() && None.m_Motions.empty() && !None.m_Area && !None.m_Fade);
+
+    // The first cut hides one part and shows another; what stands behind its end is never reached, and the whole actor is no matter of it.
+    const EventPast First = FindEventPast(Scene, 1);
+    CHECK(First.m_Parts.size() == 2 && !FindParts(First, 1)->m_bIsOn && FindParts(First, 2)->m_bIsOn && FindParts(First, 3) == nullptr);
+    CHECK(First.m_Area && First.m_Area->m_Number == GetEventAreaNumber(2));
+    CHECK(First.m_Fade && !First.m_Fade->m_bShowsPicture && First.m_FadeSecondsLeft == 0.0f);
+    CHECK(First.m_Motions.size() == 2 && First.m_Motions[0].m_pLine == nullptr && IsNear(First.m_Motions[0].m_Seconds, 1.0));
+    CHECK(First.m_Motions[1].m_Name == "sits" && IsNear(First.m_Motions[1].m_Seconds, 0.5));
+
+    // The second one takes the first part back, chooses no light, and its fade still goes on when it ends.
+    const EventPast Second = FindEventPast(Scene, 2);
+    CHECK(Second.m_Parts.size() == 2 && FindParts(Second, 1)->m_bIsOn && FindParts(Second, 2)->m_bIsOn);
+    CHECK(Second.m_Area && Second.m_Area->m_Number == GetEventAreaNumber(2));
+    CHECK(Second.m_Fade && Second.m_Fade->m_bShowsPicture && IsNear(Second.m_FadeSecondsLeft, 0.5));
+    CHECK(Second.m_Motions.size() == 3 && IsNear(Second.m_Motions[1].m_Seconds, 1.5));
+
+    // Back and on in a running scene: the first cut leaves the picture dark, and nothing of that is there at its own beginning.
+    const std::vector<uint32_t> Path = MakeCamera(70, 70);
+    CEventMan& Scenes = CEventMan::GetInstance();
+    const ScreenFade& Fade = ScreenFade::GetSceneInstance();
+    Scenes.SetScene(ReadEventSceneText(GetBytes(kCuts)),
+                    { { "First_cam", MakePlayer(Path, Path.size()) }, { "Second_cam", MakePlayer(Path, Path.size()) } });
+    CHECK(Scenes.Start({}));
+    Scenes.GoToCut(1);
+    CHECK(Scenes.GetCut() == 1 && IsNear(Scenes.GetSceneTime(), 1.0) && Fade.GetCoverToCome() == 1.0f);
+    Scenes.GoToCut(2);
+    CHECK(Scenes.GetCut() == 2 && Fade.GetCoverToCome() == 0.0f);
+    Scenes.GoToCut(1);
+    CHECK(Scenes.GetCut() == 1 && Fade.GetCoverToCome() == 1.0f);
+    Scenes.GoToCut(0);
+    CHECK(Scenes.GetCut() == 0 && Scenes.GetSceneTime() == 0.0 && Fade.GetCoverToCome() == 0.0f);
+    Scenes.GoToCut(3);
+    CHECK(Scenes.GetCut() == 0 && Scenes.IsRunning());
+    Scenes.Release(0);
+}
+
+/** @brief The same for a scene that has no text: what its lists say of an actor becomes the lines that a text would have. */
+static void TestLists(void)
+{
+    // An offset counts from its own place, as in a file.
+    struct Source
+    {
+        EventCutModel m_Model = {};
+        EventCutModel::Motion m_Motions[2] = {};
+        EventCutModel::Parts m_Parts = {};
+        char m_Name[8] = "WHO010";
+        char m_First[8] = "stands";
+        char m_Second[8] = "sits";
+    } Data;
+
+    const auto Point = [](auto& Offset, const auto& Target)
+    {
+        const auto Way = static_cast<int32_t>(reinterpret_cast<const uint8_t*>(&Target) - reinterpret_cast<const uint8_t*>(&Offset));
+        memcpy(&Offset, &Way, sizeof(Way));
+    };
+
+    Data.m_Model.m_Type = EventCutModel::kType;
+    Data.m_Model.m_Group = -1;
+    Data.m_Model.m_StartFrame = 12;
+    Data.m_Model.m_EndFrame = 60;
+    Data.m_Model.m_MotionCount = 2;
+    Data.m_Model.m_PartsCount = 1;
+    Data.m_Motions[1].m_StartFrame = 30;
+    Data.m_Motions[1].m_Root = 1;
+    Data.m_Parts.m_Number = 100;
+    Point(Data.m_Model.m_Model, Data.m_Name);
+    Point(Data.m_Model.m_Motions, Data.m_Motions);
+    Point(Data.m_Model.m_Parts, Data.m_Parts);
+    Point(Data.m_Motions[0].m_Name, Data.m_First);
+    Point(Data.m_Motions[1].m_Name, Data.m_Second);
+
+    EventBlock Block;
+    AddEventModel(Data.m_Model, Block);
+    AddEventModel(Data.m_Model, Block);
+
+    CHECK(Block.m_Models.size() == 2 && Block.m_Models[0].m_Name == "who010" && Block.m_Models[1].m_Number == 1);
+    CHECK(Block.m_Models[0].m_Motion == "stands" && Block.m_Models[0].m_Group == -1);
+    CHECK(Block.m_Motions.size() == 4 && Block.m_Motions[1].m_Motion == "sits" && IsNear(Block.m_Motions[1].m_Start, 0.5));
+    CHECK(Block.m_Motions[0].m_Root == EventMotion::Root::Stays && Block.m_Motions[1].m_Root == EventMotion::Root::AtFirstSample);
+
+    // Away until its first frame, there until its last, and then its parts.
+    CHECK(Block.m_Shows.size() == 8 && !Block.m_Shows[0].m_bIsOn && Block.m_Shows[1].m_bIsOn && Block.m_Shows[1].m_Frame == 12.0f);
+    CHECK(!Block.m_Shows[2].m_bIsOn && Block.m_Shows[2].m_Frame == 61.0f && Block.m_Shows[3].m_Parts == 100);
+}
+
 /** @brief A light of a cut: it shines while the cut's time is in its own, and one that comes or goes does so evenly. */
 static void TestLights(void)
 {
@@ -534,6 +658,8 @@ int main(void)
     TestText();
     TestCamera();
     TestClock();
+    TestPast();
+    TestLists();
     TestLights();
     TestSkipInput();
     TestPosition();

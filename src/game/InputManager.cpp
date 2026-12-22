@@ -159,10 +159,17 @@ void InputManager::UpdatePointer(void)
     // the pointer only while it offers a choice there; ours does for every talk.
     const bool IsPlayed = CGameTask::GetInstance().IsMapRunning() && snow::PlayableManager::GetInstance().GetPlayer() != nullptr;
     const bool HasMenu = UIManager::GetInstance().IsAnyOpen() || CTalkWindow::GetInstance().IsOpen() ||
-                         MapInfoWindow::GetInstance().IsOpen() || m_bNeedsPointer;
-    const bool Holds = ChooseHoldsPointer(IsPlayed && !HasMenu);
+                         MapInfoWindow::GetInstance().IsOpen();
+    const bool IsWanted = m_PointerUse == PointerUse::Game ? IsPlayed && !HasMenu : m_PointerUse == PointerUse::Held;
+    const bool Holds = ChooseHoldsPointer(IsWanted);
 
     if (std::exchange(m_bHoldsPointer, Holds) == Holds || m_MouseDevice == nullptr)
+    {
+        return;
+    }
+
+    // The mouse of a test is none of the system's: nobody's pointer is to be taken for it.
+    if (Holds && !m_MouseDevice->GetState().m_bIsValid)
     {
         return;
     }

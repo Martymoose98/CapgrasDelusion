@@ -96,8 +96,8 @@ public:
     static bool IsCommandBuilt(uint32_t Type) noexcept;
 
     /**
-     * @brief Goes to the beginning of a cut, as if what lies before it had been. The sound ends, and until RestartSound the scene goes by
-     * the frames, however many there are and however long.
+     * @brief Goes to the beginning of a cut, as if all cuts before it had been and none behind it (EventPast). The sound ends, and until
+     * RestartSound the scene goes by the frames, however many there are and however long.
      */
     void GoToCut(int32_t Cut);
 
@@ -147,6 +147,10 @@ private:
 
     /** @brief What lies between two times. 0x140397930 (read), as far as it is built. */
     void Run(const EventBlock& Block, float Now, float Before, bool IsFirst);
+    void RunSwitches(const EventBlock& Block, float Now, float Before, bool IsFirst);
+    void RestoreLampGroups(void) const;
+    void KeepMapParts(void);
+    void ApplyPicture(const EventPast& Past) const;
 
     std::string m_Name;      // +0x160170
     std::string m_SoundName; // +0x160190
@@ -169,6 +173,8 @@ private:
     double m_WholeTimeInCut = 0.0;    // +0x2718E8, beyond it
     uint32_t m_AreaBefore = 0;        // +0x2718F4
     uint32_t m_WindBefore = 0;        // +0x2718F8
+    uint16_t m_LampGroupsBefore = 0;
+    std::map<uint32_t, std::optional<bool>> m_MapPartsBefore; // of those that the scene switches
     bool m_bIsRunning = false;        // +0x160160
     bool m_bIsSkipped = false;        // +0x160164
     bool m_bIsOff = false;

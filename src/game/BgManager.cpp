@@ -619,6 +619,36 @@ void BgManager::SetPartGroupShown(uint32_t Group, bool Shows)
     }
 }
 
+std::optional<bool> BgManager::FindPartGroup(uint32_t Group) const noexcept
+{
+    if (m_StaticMeshes.empty())
+    {
+        return {};
+    }
+
+    // All of them have the same switches.
+    const std::vector<StaticMesh::GroupSwitch>& Switches = m_StaticMeshes.front()->m_Switches;
+    const auto Last = std::find_if(Switches.rbegin(), Switches.rend(),
+                                   [Group](const StaticMesh::GroupSwitch& Switch) { return Switch.m_Group == Group; });
+
+    return Last != Switches.rend() ? std::optional(Last->m_bShows) : std::nullopt;
+}
+
+void BgManager::RestorePartGroup(uint32_t Group, std::optional<bool> Before)
+{
+    SetPartGroupShown(Group, Before.value_or(true));
+
+    for (const std::unique_ptr<StaticMesh>& Mesh : m_StaticMeshes)
+    {
+        std::erase_if(Mesh->m_Switches, [Group](const StaticMesh::GroupSwitch& Switch) { return Switch.m_Group == Group; });
+
+        if (Before)
+        {
+            Mesh->m_Switches.push_back({ Group, *Before });
+        }
+    }
+}
+
 void BgManager::Unload(void) noexcept
 {
     for (PlacedCollision& Placed : m_PlacedCollision)

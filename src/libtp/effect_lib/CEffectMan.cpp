@@ -231,6 +231,13 @@ void CEffectMan::Draw(EffectDrawLists& Lists)
     for (const uint32_t Index : m_Order)
     {
         CEffect& Effect = *m_Slots[Index].m_Effect;
+
+        // That a hidden one gives no light either is inferred.
+        if (!Effect.IsShown())
+        {
+            continue;
+        }
+
         Effect.AddLights(Lists.m_Lights);
 
         if (!Effect.IsFinished())

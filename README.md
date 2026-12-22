@@ -84,7 +84,7 @@ quests and most scenes are missing. Every picture, text, mesh and sound comes ou
 | [docs/sound_in_maps.md](docs/sound_in_maps.md) | what a map asks the sound engine for, and from where it is heard |
 | [docs/formats/global_illumination.md](docs/formats/global_illumination.md) | Enlighten's systems and probe sets, lightmap UVs, albedo; how lightmaps and probes are solved |
 | [docs/gauges.md](docs/gauges.md) | the bars for life and magic: their picture, what they show and how they move |
-| [docs/formats/event_scenes.md](docs/formats/event_scenes.md) | the scenes of the story: how many, their files, the clock they run by, and the plan to show them |
+| [docs/formats/event_scenes.md](docs/formats/event_scenes.md) | the scenes of the story: how many, their files, the clock they run by, how far they can be seen, and the viewer |
 | [docs/formats/path_scenes.md](docs/formats/path_scenes.md) | the small scenes in a running map: ways for the camera, the player and others |
 | [docs/magic.md](docs/magic.md) | the magic of the book: which there are, how bullets are made, and magic power |
 | [docs/menus.md](docs/menus.md) | the menus by number, the home menu, and the table of things that the player can have |
@@ -160,7 +160,8 @@ capgras --game "<game folder>" --scenes EID_0050_a0010
 | 5 seconds back or on | Left, Right | D-pad |
 | a cut back or on | Down, Up | D-pad |
 | from its beginning | R | Y |
-| a camera that flies, also while the scene is held | F; then W, A, S, D, the mouse and Shift | X; then the sticks |
+| a camera that flies, also while the scene is held | F; then W, A, S, D, Q and E for down and up, the mouse, Shift | X; then sticks, triggers |
+| ... zoom, and level it | the wheel, C | -, press the left stick |
 | captions on or off | T | LB |
 | hide this line of keys | H | RB |
 | back to the list | Escape | B |

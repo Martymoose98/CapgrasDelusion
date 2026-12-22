@@ -64,11 +64,18 @@ static bool ParseLetter(const std::string& Text, tp::hid::KeyCode& Result)
         return false;
     }
 
-    const auto First = static_cast<int32_t>(Text[0] >= 'a' ? tp::hid::KeyCode::A : tp::hid::KeyCode::Digit0);
-    Result = static_cast<tp::hid::KeyCode>(First + Text[0] - (Text[0] >= 'a' ? 'a' : '0'));
+    const auto Digit = static_cast<tp::hid::KeyCode>(static_cast<int32_t>(tp::hid::KeyCode::Digit0) + Text[0] - '0');
+    Result = Text[0] >= 'a' ? tp::hid::GetLetterKey(Text[0]) : Digit;
 
     return true;
 }
+
+/** @brief And what the mouse can do. */
+static constexpr NamedValue<KeyPress::MouseMove> kMouseNames[] = {
+    { "lookright", { 10, 0, 0 } },
+    { "lookdown", { 0, 10, 0 } },
+    { "wheel", { 0, 0, 30 } }, // a quarter of a turn
+};
 
 /** @brief Beside the keys: from then on a pad is what the player has used last. */
 static constexpr const char* kPadName = "pad";
@@ -103,7 +110,7 @@ static bool ParseKeys(const std::string& Text, std::vector<KeyPress>& Result)
         {
             Press.m_PadButtons = tp::hid::PAD_LEFT_THUMB; // which does nothing in a menu
         }
-        else if (!ParseName(kKeyNames, Key, Press.m_Key) && !ParseLetter(Key, Press.m_Key))
+        else if (!ParseName(kKeyNames, Key, Press.m_Key) && !ParseLetter(Key, Press.m_Key) && !ParseName(kMouseNames, Key, Press.m_Mouse))
         {
             return false;
         }
@@ -333,9 +340,10 @@ const char* Options::GetUsage(void) noexcept
            "--effect starts one of the game's effects at --place, by the number or the name that it has, whenever it is over;\n"
            "without a PACK (A_MOUNT_ROBOT) it is one of those that characters share. decal7 is blood on the ground, 0 to 15.\n"
            "--scene plays a scene of the story in the map, from its beginning with its sound, or from a cut on without it.\n"
-           "--scenes lists all scenes of the story and what each still lacks; the chosen one is played in its map. Meanwhile the space bar\n"
-           "holds it, Left and Right go 5 seconds back and on, Up and Down by a cut, R begins again, F lets the camera fly with W, A, S, D,\n"
-           "the mouse and Shift, T turns the texts off, H hides the line with the keys, and Escape goes back to the list.\n"
+           "--scenes lists all scenes of the story and what each still lacks; the chosen one is played in its map. Meanwhile the\n"
+           "space bar holds it, Left and Right go 5 seconds back and on, Up and Down by a cut, R begins again, T turns the texts\n"
+           "off, H hides the line with the keys, and Escape goes back to the list. F lets the camera fly from where it is: with\n"
+           "W, A, S, D, Q and E for down and up, the mouse and Shift; the wheel zooms, C levels it, F gives it back.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the last one, or none. The game saves into a folder of this program's own\n"
            "(CapgrasDelusion\\save in the player's local data) or into --save-folder, never into the game's; with --save none\n"
@@ -351,7 +359,8 @@ const char* Options::GetUsage(void) noexcept
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
            "           [--capture-scene <seconds of a scene>,...]: a picture at each, numbered from 1, and then it ends\n"
-           "           [--scenes all[,<seconds>[,<name of the first>]]]: every scene in turn, to its end or for so long; with\n"
+           "           [--scenes all[,<seconds>[,<name of the first>]]]: every scene in turn, to its end, or for so long and\n"
+           "                    then its last cut, one in the middle and the first; with\n"
            "                    --capture a picture of each from its middle, with its name\n"
            "           [--call <function of the map's script>[,<seconds>]], as soon as that runs, or later\n"
            "           [--enemies <number>,...]: groups of enemies out of the map's table, at the same time, and how\n"
@@ -360,7 +369,8 @@ const char* Options::GetUsage(void) noexcept
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
            "                    [,slot1 to ,slot4][,lock][,hunt[:<x>,<z>]: goes to the nearest enemy and strikes, or holds the\n"
            "                    buttons before it, and to a place when there is none]_...]\n"
-           "           [--keys <frame>:up|down|left|right|pageup|pagedown|enter|escape|space|pad|<letter or digit>,...] [--type <the player's name>]\n"
+           "           [--keys <frame>:up|down|left|right|pageup|pagedown|enter|escape|space|pad|<letter or digit>|\n"
+           "                    lookright|lookdown|wheel,...] [--type <the player's name>]\n"
            "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";
 }
