@@ -132,8 +132,11 @@ void PassShadow::Record(rhi::CommandList& Commands, rhi::Device& Device, std::sp
     for (uint32_t Cascade = 0; Cascade < m_CascadeCount; ++Cascade)
     {
         const Map& Target = m_Maps[Cascade];
-        const gx::MeshPassContext Context = { static_cast<uint32_t>(MaterialPass::Shadow), FrameSlot, &Scene, nullptr,
-                                              Target.m_Constants[FrameSlot].Get() };
+        gx::MeshPassContext Context;
+        Context.m_Pass = static_cast<uint32_t>(MaterialPass::Shadow);
+        Context.m_FrameSlot = FrameSlot;
+        Context.m_pScene = &Scene;
+        Context.m_pShadow = Target.m_Constants[FrameSlot].Get();
 
         Commands.BeginEvent((L"CascadeShadowMap" + std::to_wstring(Cascade)).c_str());
         Commands.ClearDepth(*Target.m_Lump, kNothingNear);

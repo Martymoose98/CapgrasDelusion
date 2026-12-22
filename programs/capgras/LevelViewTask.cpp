@@ -13,6 +13,7 @@
 #include "game/CGameTask.h"
 #include "game/CLightMan.h"
 #include "game/InputManager.h"
+#include "libtp/gi/ResEnlightenLightmapUV.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
 
@@ -117,11 +118,15 @@ void LevelViewTask::CollectMeshes(void)
     std::vector<size_t> PartCounts(static_cast<size_t>(tp::rs::MaterialPass::Count));
     tp::K_MATH::BoundingBox Whole; // to begin in the middle of it
 
-    const auto Add = [&](const tp::res::ResourcePack& Pack, std::span<const tp::K_MATH::CMatrix> Worlds, tp::gx::SceneMesh::Kind MeshKind)
+    const tp::res::ResourcePack* Lighting = Background.GetLighting();
+    size_t LightmapCount = 0;
+
+    const auto Add = [&](const tp::res::ResourcePack& Pack, std::span<const tp::K_MATH::CMatrix> Worlds, tp::gx::SceneMesh::Kind MeshKind,
+                         const tp::gx::MeshLightmap* Lightmap)
     {
         auto Mesh = std::make_unique<tp::gx::SceneMesh>();
 
-        if (!Mesh->Initialize(Device, Pack, Worlds, MeshKind))
+        if (!Mesh->Initialize(Device, Pack, Worlds, MeshKind, Lightmap))
         {
             capgras::Log("%s cannot be drawn", Pack.GetName().GetText());
             return;
@@ -138,7 +143,10 @@ void LevelViewTask::CollectMeshes(void)
 
     for (const std::unique_ptr<BgManager::StaticMesh>& Source : Background.GetStaticMeshes())
     {
-        Add(*Source->m_Pack, { &Source->m_World, 1 }, tp::gx::SceneMesh::Kind::Fixed);
+        tp::gx::MeshLightmap Lightmap;
+        const bool HasLightmap = Lighting != nullptr && tp::gi::FindMeshLightmap(*Lighting, Source->m_Id, Lightmap);
+        LightmapCount += HasLightmap ? 1 : 0;
+        Add(*Source->m_Pack, { &Source->m_World, 1 }, tp::gx::SceneMesh::Kind::Fixed, HasLightmap ? &Lightmap : nullptr);
     }
 
     for (const auto& [Hash, Source] : Background.GetInstancedMeshes())
@@ -150,13 +158,14 @@ void LevelViewTask::CollectMeshes(void)
             Worlds.push_back(Place.m_World);
         }
 
-        Add(*Source.m_Pack, Worlds, tp::gx::SceneMesh::Kind::Instanced);
+        Add(*Source.m_Pack, Worlds, tp::gx::SceneMesh::Kind::Instanced, nullptr);
     }
 
     m_View = m_Start.value_or(ViewPoint{ (Whole.m_Min + Whole.m_Max) * 0.5f });
-    capgras::Log("%s: %zu meshes from (%.1f %.1f %.1f) to (%.1f %.1f %.1f); draws: pre-Z %zu, G-buffer %zu, transparent %zu",
+    capgras::Log("%s: %zu meshes from (%.1f %.1f %.1f) to (%.1f %.1f %.1f); draws: pre-Z %zu, G-buffer %zu, transparent %zu; "
+                 "%zu meshes with a lightmap",
                  m_MapName.c_str(), m_Meshes.size(), Whole.m_Min.m_X, Whole.m_Min.m_Y, Whole.m_Min.m_Z, Whole.m_Max.m_X, Whole.m_Max.m_Y,
-                 Whole.m_Max.m_Z, PartCounts[0], PartCounts[1], PartCounts[4]);
+                 Whole.m_Max.m_Z, PartCounts[0], PartCounts[1], PartCounts[4], LightmapCount);
 }
 
 void LevelViewTask::CollectLights(void)
