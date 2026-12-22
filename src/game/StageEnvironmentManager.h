@@ -21,8 +21,8 @@ struct SkyLightSettings
 };
 
 /**
- * @brief What is set at one place of a stage. The part of retail's 2,720 bytes that is built; the rest are the pictures of the sky, fog,
- * wind and settings of the post effects.
+ * @brief What is set at one place of a stage. The part of retail's 2,720 bytes that is built; the rest are the pictures of the sky, wind and
+ * the settings of the post effects that are off in most stages.
  */
 struct StageSettings
 {
@@ -38,7 +38,10 @@ struct StageSettings
     StageBouncedLight m_BouncedLight = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, { 1.0f, 1.0f, 1.0f, 1.0f }, 1.0f, 10.0f }; // 0x140361D10
     tp::gx::DisplayMapSetting m_DisplayMap;
     tp::gx::ScreenGradientSetting m_Gradient;
-    tp::gx::BloomSetting m_Bloom; // the stage's own: what its areas change of it is not built
+    tp::gx::BloomSetting m_Bloom;
+    tp::gx::SsaoSetting m_Ssao;
+    tp::gx::SsrSetting m_Reflections;
+    StageFogs m_Fogs = {};
 };
 
 /**
@@ -68,11 +71,8 @@ public:
 
     /**
      * @brief The settings of a stage for every number: the stage's own, and over them what its areas change. 0x140362D60 (read).
-     * @param DisplayMaps the records of display_map_setting.bxon, which the others name by number.
-     * @param Bloom the stage's record of bloom_setting.bxon, or null.
      */
-    void SetStage(const StageEnvironmentRecord& Stage, std::span<const StageAreaRecord> Areas,
-                  std::span<const tp::gx::DisplayMapSetting> DisplayMaps, const tp::gx::BloomSetting* Bloom = nullptr);
+    void SetStage(const StageEnvironmentRecord& Stage, std::span<const StageAreaRecord> Areas, const StageSettingTables& Tables);
 
     /**
      * @brief Goes to the settings of an area, at once or within some seconds. 0x140367100 (read). False for a number there is not. When it

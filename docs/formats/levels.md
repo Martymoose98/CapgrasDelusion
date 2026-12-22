@@ -27,7 +27,7 @@ PACK).
 | lights | 0x1403F5130 | scene nodes of the lights, one a group for points and spots, one each for rectangles |
 | characters | 0x14041AEF0, 0x14070F8A0 | what the script asked for, the player, the weapons, the PACK `effect/<level>` |
 | scene | 0x14070F310 | meshes, local sky lights, gimmicks and ladders come into the scene; all light groups go on |
-| start | 0x14070FDE0 | the player is put at the entrance, the cameras start |
+| start | 0x14070FDE0 | the player is put at the entrance ([script_tables.md](script_tables.md)), the cameras start |
 | play | 0x14070D9B0 | every frame, until a script asks for another map |
 | let go | 0x1407103A0 | everything of the map goes; the next one starts when the loader is at rest |
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "game/CTask.h"
@@ -8,7 +9,7 @@
 /**
  * @brief The Cavia game itself: brings a map, lets it run and lets go of it when a script asks for another. One map at a time; what lies
  * behind a map's edge comes with the next one, after a loading screen. Class name from RTTI (vtable 0x140CC1698). Built so far: the way of
- * the level through it. The scripts, the player and the characters say so in the log when it is their turn.
+ * the level through it, and the player's to its entrance. The scripts and the characters say so in the log when it is their turn.
  */
 class CGameTask final : public CTask
 {
@@ -32,14 +33,24 @@ public:
     /** @brief 0x14130B720. */
     static CGameTask& GetInstance(void);
 
-    /** @brief The map to bring next: the scripts' _LoadMap. 0x1406EDF30 (read). The scripts write it in capitals. */
-    void LoadMap(const char* Name);
+    /**
+     * @brief The map to bring next: the scripts' _LoadMap. 0x1406EDF30 (read). The scripts write it in capitals.
+     * @param Entrance where the player comes in: the number of a point in the script's table (0x140414AE0, read). None: without the player,
+     * which is ours, to look at a level alone.
+     */
+    void LoadMap(const char* Name, std::optional<int32_t> Entrance = {});
 
     /** @brief The end of the map that is there: what is left of the scripts' _ChangeMap here. 0x140710940 (read). */
     void RequestMapEnd(void) noexcept { m_bIsEndRequested = true; }
 
     /** @brief 0x140710980 (read). Retail does each step on a thread of its own (0x1403F2CD0) and looks here whether it is done. */
     void Update(float DeltaSeconds) override;
+
+    /** @brief 0x14070CBD0 (read): the actors hand over what is to be drawn. */
+    void Draw(void) override;
+
+    /** @brief The part of 0x14070D9B0 (read) that has to do with actors, in its order. */
+    static void UpdateActors(float DeltaSeconds);
 
     /** @brief The map that is there or on its way; empty for none. 0x14435AE60. */
     const char* GetMapName(void) const noexcept { return m_MapName.c_str(); }
@@ -52,11 +63,13 @@ public:
 
 private:
     void BeginMap(void);
+    void PlacePlayer(void);
     void ReleaseMap(void);
 
     Step m_Step = Step::Start;      // +0x58
     std::string m_MapName;
     std::string m_NextMapName;
+    std::optional<int32_t> m_Entrance; // 0x144374A44
     bool m_bIsEndRequested = false; // +0x6C
     bool m_bHasFailed = false;
 };

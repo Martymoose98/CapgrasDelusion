@@ -21,6 +21,7 @@ public:
         Always = 0,        // the only list that outlives a map (0x140664400)
         Level = 2,         // the level and its meshes: 0x1400F2DC0, 0x1400F30D0
         InstancedMesh = 3, // 0x14061B130
+        Script = 5,        // 0x140415610
         Count = 7,
     };
 

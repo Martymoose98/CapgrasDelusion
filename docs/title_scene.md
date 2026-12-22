@@ -231,9 +231,9 @@ Read from the game's compiled shaders (`rs_tile_based_deferred_c`, `gbuffer_pass
   to 2. Four pictures of a quarter to a 32nd of the size each blur the one before, across and then down (`pfx_gauss_5_p`). Then each is
   added to the next larger one, times 3, and 0.3 of the sum, divided by 1 + 3 + 9 + 27, is added to the picture.
 
-`src/game/TitleSceneView.*` draws it this way (`capgras --ending d` or `e`), with the player's own copy of the settings and, for the bloom
-(`src/libtp/gx/KawaseBloomPass.*`), of the shaders. The differences: one lit pass with four samples a pixel instead of a G-buffer, a
-mirrored second view instead of screen space reflections, which only the water shows, and no petals round the weapons.
+`src/game/TitleSceneView.*` gives it to the same renderer as every map (`capgras --ending d` or `e`): the level through `BackgroundScene`, the
+stage's settings through `SceneSurroundings`, and what the effect moves as meshes at a place of their own. Missing are the petals round the
+weapons.
 
 ## 8. The effects
 
@@ -275,6 +275,5 @@ In C++: `src/libtp/eft/ResEfd.*`, `src/libtp/effect_lib/EmtPlayer.*` and `src/ga
 ## 9. Not settled
 
 - How the petals fly.
-- What the weapons mirror: in retail the reflections lie over them too.
 - Record type 8's fields from +0x30 on, and the lights' shadow bytes.
 - Whether the player's gamma is 1 when nothing was set (inferred).

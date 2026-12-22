@@ -22,6 +22,9 @@ struct Matrix3x4
 
     Matrix3x4(void) = default;
     explicit Matrix3x4(const K_MATH::CMatrix& Source) noexcept;
+
+    /** @brief With the last row again. */
+    K_MATH::CMatrix Expand(void) const noexcept;
 };
 
 /**
