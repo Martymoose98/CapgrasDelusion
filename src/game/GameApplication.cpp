@@ -2,6 +2,7 @@
 
 #include "capgras/Log.h"
 #include "game/InputManager.h"
+#include "game/ResKpk.h"
 #include "game/ResLevel.h"
 #include "game/SceneBoot.h"
 #include "game/TaskSound.h"
@@ -125,9 +126,15 @@ bool GameApplication::InitializeSystems(const LaunchParams& Params)
 
     GxCentral::GetInstance().Initialize(GxRenderSystem::GetInstance().GetDevice());
 
-    ResourceManager::GetInstance().RegisterKind("blvl", &ResLevel::Create);
+    // 0x14007CA60
+    ResourceManager& Resources = ResourceManager::GetInstance();
+    Resources.RegisterKind("blvl", &ResLevel::Create);
+    Resources.RegisterKind("cgol", &ResCGOL::Create);
+    Resources.RegisterKind("mdvl", &ResMDVL::Create);
+    Resources.RegisterKind("cmpl", &ResCMPL::Create);
+    Resources.RegisterKind("pakl", &ResPAKL::Create);
 
-    return ResourceManager::GetInstance().Initialize();
+    return Resources.Initialize();
 }
 
 void GameApplication::GameMain(void)

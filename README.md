@@ -41,6 +41,7 @@ your copy of the game, through the rebuilt engine.
 | [docs/title_screen.md](docs/title_screen.md) | the logos and the main menu, step by step |
 | [docs/formats/archives.md](docs/formats/archives.md) | `info.arc` and the zstd `.arc` archives |
 | [docs/formats/pack_bxon.md](docs/formats/pack_bxon.md) | PACK containers and BXON documents |
+| [docs/formats/kpk.md](docs/formats/kpk.md) | the packages of the older engine: models, motions, collision, scripts |
 | [docs/formats/textures.md](docs/formats/textures.md) | `.rtex` textures and their DDS conversion |
 | [docs/formats/tanda.md](docs/formats/tanda.md) | `.tanda` compositions, the user interface |
 | [docs/formats/save_data.md](docs/formats/save_data.md) | the save file, as far as the title reads it |

@@ -5,9 +5,11 @@
 #include <chrono>
 #include <cstdio>
 #include <mutex>
+#include <span>
 #include <thread>
 
 #include "libtp/gx/TexHead.h"
+#include "libtp/res/Kpk.h"
 #include "libtp/res/ResourcePack.h"
 
 using tp::res::PackHeader;
@@ -23,6 +25,8 @@ struct Counts
     uint64_t m_Files = 0;
     uint64_t m_Textures = 0;
     uint64_t m_KnownFormats = 0;
+    uint64_t m_Packages = 0;     // KPK files
+    uint64_t m_PackageParts = 0; // that are not empty, those of packages in packages too
     uint64_t m_UnpackedBytes = 0;
     uint64_t m_Failures = 0;
 
@@ -33,6 +37,8 @@ struct Counts
         m_Files += Other.m_Files;
         m_Textures += Other.m_Textures;
         m_KnownFormats += Other.m_KnownFormats;
+        m_Packages += Other.m_Packages;
+        m_PackageParts += Other.m_PackageParts;
         m_UnpackedBytes += Other.m_UnpackedBytes;
         m_Failures += Other.m_Failures;
     }
@@ -41,6 +47,39 @@ struct Counts
 static bool HasRightHash(const tp::xon::hash_utf8_ptr& Name)
 {
     return tp::fnd::HashText(Name.m_Text.Get()) == Name.m_Hash;
+}
+
+/** @brief Whether a KPK and every KPK in it can be read, and its last part ends where the file does. */
+static bool CheckPackage(std::span<const uint8_t> File, Counts& Counted)
+{
+    const tp::res::Kpk Package(File);
+
+    if (!Package.IsValid())
+    {
+        return false;
+    }
+
+    const uint8_t* End = nullptr;
+
+    for (int32_t Index = 0; Index < Package.GetCount(); ++Index)
+    {
+        const std::span<const uint8_t> Part = Package.GetBytes(Index);
+
+        if (Part.empty())
+        {
+            continue;
+        }
+
+        ++Counted.m_PackageParts;
+        End = Part.data() + Part.size();
+
+        if (tp::res::Kpk::IsKpk(Part) && !CheckPackage(Part, Counted))
+        {
+            return false;
+        }
+    }
+
+    return End == nullptr || End == File.data() + File.size();
 }
 
 /**
@@ -77,6 +116,14 @@ static const char* CheckPack(const tp::res::ResourcePack& Pack, const tpArchiveF
     {
         ++Counted.m_Files;
         Problem = HasRightHash(File.m_Name) ? Problem : "a file has the wrong hash";
+
+        const std::span<const uint8_t> Document(File.m_Document.Get(), File.m_DocumentSize);
+
+        if (tp::res::Kpk::IsKpk(Document))
+        {
+            ++Counted.m_Packages;
+            Problem = CheckPackage(Document, Counted) ? Problem : "an old package is damaged";
+        }
 
         const tp::xon::BxonHeader* Bxon = tp::res::ResourcePack::GetBxon(File.m_Document.Get(), File.m_DocumentSize);
 
@@ -195,6 +242,7 @@ bool Verify(const Game& Installed, bool Full)
         printf("  entries in them          %8llu  (%llu assets, %llu files)\n", Total.m_Assets + Total.m_Files, Total.m_Assets,
                Total.m_Files);
         printf("  textures                 %8llu  (%llu with a known format)\n", Total.m_Textures, Total.m_KnownFormats);
+        printf("  old packages             %8llu  (%llu parts)\n", Total.m_Packages, Total.m_PackageParts);
         printf("  failures                 %8llu\n", Total.m_Failures);
         printf("  unpacked %llu bytes (%s) in %.1f s\n", Total.m_UnpackedBytes, Full ? "whole files" : "header parts", Seconds.count());
 

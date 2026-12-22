@@ -42,9 +42,9 @@ folder and the bytes.
 | `TPSB` | 33,366 | `<number>.shbin`, `.shbin` | precompiled shaders (`material/` 32,857, `system/` 509); measured by folder |
 | `tQ\x10\xAD` | 21,763 | `.ps_sse`, `.system_sse` | Enlighten precomputed data, SSE platform build: probe sets and radiosity systems (`level/`); inferred from `tp::gi::ResEnlightenProbe` / `ResEnlightenSystem` |
 | `EVMT` | 3,451 | `.emtl`, `.emt`, `.emtbakl` | Cavia effect emitters / timelines, played by `cgl::CEmtManager` (inferred) |
-| `KPKy` | 1,676 | `.mdvl` 813, `.cmpl` 566, `.cgol` 107, `.pak` 98, `.pakl` 86, `.ps3l` 4, `.binl` 1, `.wepl` 1 | Cavia `KPK` packages, version field 3-5; `.cgol` = collision (`cgl::collision::CgoData`), `.mdvl` models, `.ps3l` a PS3 leftover; paths inside read `C:/work/snow/main/design/graphic...` |
+| `KPKy` | 1,676 | `.mdvl` 813, `.cmpl` 566, `.cgol` 107, `.pak` 98, `.pakl` 86, `.ps3l` 4, `.binl` 1, `.wepl` 1 | Cavia `KPK` packages of numbered parts ([kpk.md](kpk.md)); `.cgol` = collision (`cgl::collision::CgoData`), `.mdvl` models, `.ps3l` a PS3 leftover; paths inside read `C:/work/snow/main/design/graphic...` |
 | `0.2.` + variants | ~1,200 | `.<lang>.cap` | captions: tab-separated text, one file per language (cs ct de en es fr it ja kr) |
-| `KPK\x7F` | 870 | `.cmfl` 684, `.efd` 186 | KPK packages of `CMF\x01` motion files (`.cmfl`, names like `dyw010_facial_closedeyes_ad`) and effect data |
+| `KPK\x7F` | 870 | `.cmfl` 684, `.efd` 186 | KPK packages of `CMF\x01` motion files (`.cmfl`, names like `dyw010_facial_closedeyes_ad`) and effect data; [kpk.md](kpk.md) |
 | `\xEF\xBB\xBF<` | 409 | `.act` 405, `.lvl` 4 | **XML** (UTF-8 BOM): `<xon:Document ...>` event action documents |
 | `UVLM` | 364 | `.uvlmap` | Enlighten lightmap UVs (`tp::gi::ResEnlightenLightmapUV`) |
 | `CPF\x02`, `CPFd`, `//..` | 464 | `.scrl`, `.scrll` | paths / script lists (`CPF` binary, `//` a text form) |

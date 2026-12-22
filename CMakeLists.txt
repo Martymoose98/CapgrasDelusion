@@ -87,6 +87,8 @@ add_library(libtp STATIC
     src/libtp/hid/Pad.h
     src/libtp/math/KMath.cpp
     src/libtp/math/KMath.h
+    src/libtp/mot/ResMotionPack.cpp
+    src/libtp/mot/ResMotionPack.h
     src/libtp/res/ArchiveFileParam.h
     src/libtp/res/AssetArchive.cpp
     src/libtp/res/AssetArchive.h
@@ -94,6 +96,8 @@ add_library(libtp STATIC
     src/libtp/res/AssetArchiveContainer.h
     src/libtp/res/DecompressZstd.cpp
     src/libtp/res/DecompressZstd.h
+    src/libtp/res/Kpk.cpp
+    src/libtp/res/Kpk.h
     src/libtp/res/ResFile.h
     src/libtp/res/ResXonAssetParam.h
     src/libtp/res/Resource.cpp
@@ -261,6 +265,7 @@ add_library(game STATIC
     src/game/LightManager.cpp
     src/game/LightManager.h
     src/game/MenuInput.h
+    src/game/ResKpk.h
     src/game/ResLevel.cpp
     src/game/ResLevel.h
     src/game/SceneBoot.cpp

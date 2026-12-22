@@ -40,6 +40,7 @@
 #include "libtp/gx/MaterialInstance.h"
 #include "libtp/gx/MeshHead.h"
 #include "libtp/gx/TexHead.h"
+#include "libtp/res/Kpk.h"
 #include "libtp/res/ResXonAssetParam.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/tanda/Node.h"
@@ -3266,6 +3267,69 @@ static void TestSoundEffects(void)
     CHECK(std::abs(Sum / EffectRun::kRate) < 0.0005 && Distorted.GetPeakDb(30) < 0.0f && Distorted.GetPeakDb(30) > -20.0f);
 }
 
+/** @brief A package of three parts, the second empty: "one" with the bytes 1 2 3, and "THREE" with 4 5. */
+static std::vector<uint8_t> MakeKpk(bool IsWide, bool SwapsSizes)
+{
+    constexpr uint32_t kParts = 3;
+    constexpr uint32_t kNameLength = 8;
+    constexpr uint32_t kNarrowOffsets = 12;
+    constexpr uint32_t kWideOffsets = 16;
+
+    const uint32_t OffsetSize = IsWide ? sizeof(uint64_t) : sizeof(uint32_t);
+    const uint32_t OffsetsStart = IsWide ? kWideOffsets : kNarrowOffsets;
+    const uint32_t SizesStart = OffsetsStart + kParts * OffsetSize;
+    const uint32_t NamesStart = SizesStart + kParts * sizeof(uint32_t);
+    const uint32_t PartsStart = NamesStart + sizeof(uint32_t) + kParts * kNameLength;
+
+    std::vector<uint8_t> File(PartsStart + 6);
+    const auto Put = [&File](uint32_t Offset, uint32_t Value) { memcpy(File.data() + Offset, &Value, sizeof(Value)); };
+    const auto PutSize = [&](uint32_t Part, uint32_t Size)
+    { Put(SizesStart + Part * sizeof(uint32_t), SwapsSizes ? _byteswap_ulong(Size) : Size); };
+
+    memcpy(File.data(), IsWide ? "KP2y" : "KPKy", 4);
+    Put(4, kParts);
+    Put(OffsetsStart, PartsStart);
+    Put(OffsetsStart + 2 * OffsetSize, PartsStart + 4);
+    PutSize(0, 3);
+    PutSize(2, 2);
+    Put(NamesStart, kNameLength);
+    memcpy(File.data() + NamesStart + sizeof(uint32_t), "one", 4);
+    memcpy(File.data() + NamesStart + sizeof(uint32_t) + 2 * kNameLength, "THREE", 6);
+
+    const uint8_t Parts[] = { 1, 2, 3, 0, 4, 5 };
+    std::copy(std::begin(Parts), std::end(Parts), File.begin() + PartsStart);
+
+    return File;
+}
+
+static void TestKpk(void)
+{
+    using tp::res::Kpk;
+
+    for (const bool IsWide : { false, true })
+    {
+        for (const bool SwapsSizes : { false, true })
+        {
+            const std::vector<uint8_t> File = MakeKpk(IsWide, SwapsSizes);
+            const Kpk Package(File);
+
+            CHECK(Package.IsValid() && Package.GetCount() == 3 && Package.GetKind() == 'y');
+            CHECK(Package.GetBytes(0).size() == 3 && Package.GetBytes(0)[2] == 3);
+            CHECK(Package.GetPart(1) == nullptr && Package.GetBytes(1).empty());
+            CHECK(Package.GetSize(2) == 2 && Package.GetPart(2)[1] == 5);
+            CHECK(Package.GetPart(-1) == nullptr && Package.GetPart(3) == nullptr);
+            CHECK(Package.Find("ONE") == 0 && Package.Find("three") == 2 && Package.Find("two") == Kpk::kNotFound);
+        }
+    }
+
+    // One byte short, the last part is cut off; without its tables it is no package, and neither is another file.
+    std::vector<uint8_t> File = MakeKpk(false, false);
+    CHECK(!Kpk({ File.data(), File.size() - 1 }).IsValid());
+    CHECK(!Kpk({ File.data(), 20 }).IsValid() && !Kpk().IsValid());
+    File[1] = 'Q';
+    CHECK(!Kpk::IsKpk(File) && Kpk(File).GetCount() == 0);
+}
+
 int main(void)
 {
     TestHash();
@@ -3316,6 +3380,7 @@ int main(void)
     TestInput();
     TestFont();
     TestZstdVersion();
+    TestKpk();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 
