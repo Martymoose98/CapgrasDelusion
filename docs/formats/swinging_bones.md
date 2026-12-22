@@ -160,7 +160,8 @@ they are seen (read: 0x14015A4A0, the table at 0x140AF3DB0).
 Points on strings again, but worked out one after the other along the chain, each from the new place of the one before (read: 0x1403FBFB0):
 
 1. The first point goes to the first joint.
-2. A point goes on by its speed (metres in 1/60 s) times `n`, and a share of the way to its rest. The link before it gets its direction from
+2. A point goes on by its speed (metres in 1/60 s) times `n`, and a share of the way to its rest (in retail so much a frame, in ours so much
+   in 1/60 s, or cloth would be stiffer the more frames there are). The link before it gets its direction from
    that. If it leaves the limits, along all three axes of the joint before, it is brought back and the speed is lost.
 3. The end of the link is brought out of up to four shapes, one after the other, so that the link keeps its length: round a sphere, along a
    capsule or the side of a box. A speed into the shape is mirrored at 0.65 of its size, or multiplied with the table's bounce.

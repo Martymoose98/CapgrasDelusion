@@ -618,6 +618,57 @@ static void TestChain(void)
     CHECK(CPhysicalChainModelBase::Create(Record, Manager) == nullptr);
 }
 
+/** @brief How far a chain still hangs behind, a tenth of a second after its model has jumped half a metre. */
+static float GetLag(float FrameRate)
+{
+    static constexpr float kSeconds = 0.1f;
+    static constexpr float kJump = 0.5f;
+
+    const std::vector<uint8_t> SkeletonFile = MakeSkeleton();
+    const tp::mot::Cjf Skeleton{ std::span<const uint8_t>(SkeletonFile) };
+    CModelMotionManager Manager;
+    Manager.SetSkeleton(&Skeleton);
+    Manager.Update(0.0f, CMatrix());
+
+    ChainRecord Record = {};
+    strcpy_s(Record.m_FirstJoint, "hair");
+    Record.m_JointCount = 2;
+    Record.m_Pull = 0.1f;
+    Record.m_Damping = 4.0f;
+
+    for (float (&Limit)[2] : Record.m_Limits)
+    {
+        Limit[0] = -1.0f;
+        Limit[1] = 1.0f;
+    }
+
+    const std::unique_ptr<CPhysicalChainModelBase> pChain = CPhysicalChainModelBase::Create(Record, Manager);
+
+    if (pChain == nullptr)
+    {
+        return 0.0f;
+    }
+
+    Manager.Update(0.0f, MakePlace(kJump, 0.0f, 0.0f));
+
+    for (int32_t Step = 0; Step < static_cast<int32_t>(kSeconds * FrameRate + 0.5f); ++Step)
+    {
+        pChain->Update(1.0f / FrameRate);
+    }
+
+    return kJump - pChain->GetPoint(2).m_X;
+}
+
+/** @brief Cloth hangs as far behind at 240 frames a second as at 60. */
+static void TestChainAtAnyFrameRate(void)
+{
+    static constexpr float kTolerance = 0.02f; // metres
+
+    const float Lag = GetLag(60.0f);
+    CHECK(Lag > 0.05f);
+    CHECK(fabsf(GetLag(120.0f) - Lag) < kTolerance && fabsf(GetLag(240.0f) - Lag) < kTolerance);
+}
+
 /** @brief A capsule and a box right across the way of a link. */
 static void TestChainShapes(void)
 {
@@ -922,6 +973,7 @@ int main(void)
     TestPhysicsBone();
     TestWind();
     TestChain();
+    TestChainAtAnyFrameRate();
     TestChainShapes();
     TestBinder();
     TestActorPhysicsOld();

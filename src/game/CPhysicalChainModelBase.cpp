@@ -199,6 +199,11 @@ void CPhysicalChainBase::Integrate(float Seconds, const CVector& Root) noexcept
     static constexpr float kPartOfSpring = 0.005f;
 
     const float Frames = Seconds * kFramesPerSecond;
+
+    // Differs from retail on purpose: there the share is that of a frame, however short, and cloth would hang four times as stiff at 240
+    // frames a second. After whole sixtieths of a second it is the same.
+    const float Pull = m_Pull > 0.0f ? 1.0f - std::pow(1.0f - std::min(m_Pull, 1.0f), Frames) : 0.0f;
+
     m_Points[0].m_Value = Root;
     m_Points[0].m_Goal = Root;
 
@@ -209,7 +214,7 @@ void CPhysicalChainBase::Integrate(float Seconds, const CVector& Root) noexcept
         const CVector Rest = GetRestPosition(Index);
         const CVector& From = GetGoal(Index - 1);
 
-        const CVector Pulled = m_Pull > 0.0f ? Goal + (Rest - Goal) * m_Pull : Goal;
+        const CVector Pulled = Goal + (Rest - Goal) * Pull;
         CVector Direction = Current.m_Velocity.m_Value * Frames + Pulled - From;
 
         if (tp::K_MATH::HasLength(Direction))
