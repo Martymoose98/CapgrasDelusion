@@ -836,6 +836,8 @@ add_library(game STATIC
     src/game/EventLights.h
     src/game/EventPaths.cpp
     src/game/EventPaths.h
+    src/game/EventSceneLists.cpp
+    src/game/EventSceneLists.h
     src/game/EventSceneText.cpp
     src/game/EventSceneText.h
     src/game/FightCommands.cpp
@@ -1189,6 +1191,10 @@ add_executable(capgras WIN32
     programs/capgras/MapLoadTask.h
     programs/capgras/Options.cpp
     programs/capgras/Options.h
+    programs/capgras/SceneList.cpp
+    programs/capgras/SceneList.h
+    programs/capgras/SceneViewTask.cpp
+    programs/capgras/SceneViewTask.h
     programs/capgras/TextureViewTask.cpp
     programs/capgras/TextureViewTask.h)
 target_link_libraries(capgras PRIVATE game capgras_options d3dcompiler winmm)

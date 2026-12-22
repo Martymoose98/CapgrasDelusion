@@ -38,6 +38,9 @@ public:
     /** @brief The name of a file by its hash, in the same order; null when there is none. Ours. */
     const char* FindName(uint32_t Hash);
 
+    /** @brief The names of all files that begin so, those of every index, in no order. Ours. */
+    std::vector<std::string> FindNames(const std::string& Beginning);
+
 private:
     struct AddedArchive
     {

@@ -83,6 +83,23 @@ void CCaptionText::Update(float DeltaSeconds)
     }
 }
 
+void CCaptionText::SkipTo(float Seconds)
+{
+    m_Seconds = Seconds;
+
+    while (m_pRecord != nullptr)
+    {
+        const CaptionSentence& Sentence = m_pRecord->m_Sentences[m_Sentence];
+
+        if (Sentence.m_Ends[m_Voices] + Sentence.m_FadeOut > Seconds)
+        {
+            break;
+        }
+
+        StartSentence(m_Sentence + 1);
+    }
+}
+
 void CCaptionText::Close(bool IsAtOnce)
 {
     if (m_pRecord != nullptr || IsAtOnce)

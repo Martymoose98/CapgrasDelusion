@@ -184,6 +184,23 @@ void TaskSound::StopEvent(uint32_t EventId, AkGameObjectId ObjectId, AkPlayingId
     }
 }
 
+void TaskSound::SetEventPaused(uint32_t EventId, AkGameObjectId ObjectId, AkPlayingId PlayingId, bool IsPaused)
+{
+    if (m_bIsRunning)
+    {
+        m_Engine.ExecuteActionOnEvent(EventId, IsPaused ? AkActionKind::Pause : AkActionKind::Resume, ObjectId, 0,
+                                      AkCurveInterpolation::Linear, PlayingId);
+    }
+}
+
+void TaskSound::SeekEvent(AkPlayingId PlayingId, float Seconds)
+{
+    if (m_bIsRunning)
+    {
+        m_Engine.SeekOnEvent(PlayingId, ToMilliseconds(Seconds));
+    }
+}
+
 float TaskSound::GetDuration(AkPlayingId PlayingId) const
 {
     const std::optional<CAkPlayingMgr::Entry> Entry = m_Engine.GetPlayingMgr().Find(PlayingId);

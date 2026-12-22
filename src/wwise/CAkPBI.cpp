@@ -12,6 +12,11 @@ bool CAkFileSource::Open(void)
     {
         m_Reader = m_Media ? m_Media->Open() : nullptr;
         m_bIsOver = !m_Reader || m_Reader->GetFormat().m_FrameCount == 0;
+
+        if (!m_bIsOver && m_StartMilliseconds != 0)
+        {
+            Seek(m_StartMilliseconds);
+        }
     }
 
     return m_Reader != nullptr;
@@ -90,6 +95,21 @@ void CAkFileSource::Restart(void)
     {
         m_Reader->Seek(0);
     }
+}
+
+void CAkFileSource::Seek(uint32_t Milliseconds)
+{
+    m_StartMilliseconds = Milliseconds;
+
+    if (!m_Reader)
+    {
+        return;
+    }
+
+    const AkMediaFormat& Format = m_Reader->GetFormat();
+    m_Position = std::min(uint64_t{ Milliseconds } * Format.m_SampleRate / kAkMillisecondsPerSecond, Format.m_FrameCount);
+    m_bIsOver = m_Position == Format.m_FrameCount;
+    m_Reader->Seek(m_Position);
 }
 
 bool CAkMusicSource::Open(void)
@@ -230,6 +250,12 @@ void CAkPBI::Resume(uint32_t Milliseconds, AkCurveInterpolation Curve, bool IsMa
     m_bIsPausing = false;
     m_bIsPaused = false;
     m_PauseResumeFade.StartOrHasten(1.0f, Milliseconds, Curve, Tick);
+}
+
+void CAkPBI::Seek(uint32_t Milliseconds)
+{
+    m_Source->Seek(Milliseconds);
+    m_Resampler = CAkResampler();
 }
 
 AkSoundParams CAkPBI::GetParams(uint32_t Tick, const CAkRTPCMgr& Values) const

@@ -48,6 +48,9 @@ public:
         Count,
     };
 
+    /** @brief Whether captions are drawn at all; they go on unseen. Ours, for a program that can turn them off while a scene runs. */
+    void SetCaptionsShown(bool Value) noexcept { m_bShowsCaptions = Value; }
+
     /** @brief Draws the open ones of a side over the picture, outside any pass. */
     void Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTarget& Picture, uint64_t Frame, Side Which);
     void Finalize(void);
@@ -91,6 +94,7 @@ private:
     CTextDataMan m_Talkers;
     std::array<tp::fwk::tanda::RenderProcessDefault, static_cast<size_t>(Side::Count)> m_Renderers;
     char m_StoryPart = '\0';
+    bool m_bShowsCaptions = true;
     bool m_bIsReady = false;
     bool m_bHasFailed = false;
 };

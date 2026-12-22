@@ -145,6 +145,26 @@ If you have played the game on this PC, the title takes the language, the button
 save file is only read, never written, and `--save none` leaves it alone. What you save here goes into a folder of this program's own,
 `CapgrasDelusion\save` in your local data, or into `--save-folder`.
 
+**The scenes of the story** can be looked at one by one, which the game itself has nothing for. `--scenes` lists all that the archives
+have, with the map and the length of each and what is still missing in it; typing filters the list, and Enter plays the chosen one in its
+map, with sound, voices and captions:
+
+```
+capgras --game "<game folder>" --scenes
+capgras --game "<game folder>" --scenes EID_0050_a0010
+```
+
+| While a scene plays | Keyboard | Pad |
+|---|---|---|
+| hold it, and go on | space bar | A |
+| 5 seconds back or on | Left, Right | D-pad |
+| a cut back or on | Down, Up | D-pad |
+| from its beginning | R | Y |
+| a camera that flies, also while the scene is held | F; then W, A, S, D, the mouse and Shift | X; then the sticks |
+| captions on or off | T | LB |
+| hide this line of keys | H | RB |
+| back to the list | Escape | B |
+
 A new player's menu is on black and has no music, as in the game. `--ending a` to `--ending e` show it as a save sees it that has
 reached that ending: A, B, C and E have their music, and D and E a 3D scene behind the menu
 ([docs/title_scene.md](docs/title_scene.md)).
