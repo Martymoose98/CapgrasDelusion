@@ -20,7 +20,7 @@ static constexpr const char* kBaseRecord = "snow_camera_base";
 static constexpr const char* kBoyRecord = "boy_camera_base";
 static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
 static constexpr float kFieldOfView = 30.0f * kRadiansPerDegree; // the channel at +0x7640: 0x140656210 and 0x1406534F0 (read)
-static constexpr float kSceneDistance = 6.0f; // what every scene begins with: 0x14070E8E0 and 0x14070ECE0 (read)
+static constexpr float kSceneDistance = 6.0f;                    // what every scene begins with: 0x14070E8E0 and 0x14070ECE0 (read)
 
 /** @brief The numbers that a record sets, over those that are there. The first bytes of a stage are not all numbers, so only these. */
 static void TakeOver(const CameraStage& From, CameraStage& Into) noexcept

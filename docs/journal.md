@@ -3,6 +3,21 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-22 - Walking through the maps
+
+![The player running through the village's grass, with a shadow](journal/2026_12_22_running.jpg)
+![The grown player running through a street of white houses by the sea](journal/2026_12_22_street.jpg)
+
+- With keyboard, mouse or pad the player walks, runs, jumps twice and falls, against the walls and floors of the level, and the game's
+  camera follows. How fast, how high and how far away is all in the game's own tables: the boy runs at 6 metres a second, the grown Nier
+  at 7.
+- What a character does is a list of commands: play this motion, wait for its 24th frame, let the player jump again. The lists for
+  standing, walking and jumping are carried out; those for fighting come later.
+- Checked: speed, turning, falling, walls and floors against the game's own code in an emulator, in 3,400 random steps on three maps, and
+  the walls and floors of the other characters in 3,500. No difference but the rounding of floats.
+- Found on the way: the game counts a frame of less than a sixtieth of a second as a sixtieth, and so runs too fast on a quick screen. Not
+  so here.
+
 ## 2026-12-22 - The sky, and only what is seen
 
 ![The village again, now under a clouded sky](journal/2026_12_22_sky_village.jpg)

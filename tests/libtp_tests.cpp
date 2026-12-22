@@ -4743,6 +4743,16 @@ static void TestActor(void)
     // Over the edge there is no floor, and it stays where it is.
     Walker->SetPosition({ 30.0f, 1.0f, 0.0f });
     CHECK(!Walker->PutOnFloor(5.0f, false, 0.1f) && Walker->GetPosition().m_Y == 1.0f);
+    Walker->SetWay({ 0.0f, -0.5f, 0.0f });
+    CHECK(!Walker->CollideWithLevel(kSeconds, 0) && Walker->IsInAir() && Walker->GetWay().m_Y == -0.5f);
+    Walker->ApplyWay();
+
+    // A way that leads through the floor ends on it.
+    Walker->SetPosition({ 2.0f, 0.3f, 0.0f });
+    Walker->SetWay({ 0.4f, -0.8f, 0.0f });
+    CHECK(Walker->CollideWithLevel(kSeconds, 0) && !Walker->IsInAir());
+    Walker->ApplyWay();
+    CHECK(std::fabs(Walker->GetPosition().m_Y) < 1e-4f && Walker->GetPosition().m_X > 2.1f && Walker->GetPosition().m_X < 2.2f);
 
     Walker.reset();
     CHECK(CActor::Find(Which) == nullptr);

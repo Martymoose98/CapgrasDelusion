@@ -122,6 +122,10 @@ public:
     uint32_t GetWallGroups(void) const noexcept override;
     uint32_t GetCeilingGroups(void) const noexcept override;
 
+    /** @brief 191 and 192: 0x14066FDE0, 0x1406706B0 (read). */
+    tp::K_MATH::CVector GetWaist(void) const noexcept override;
+    tp::K_MATH::CVector GetShin(void) const noexcept override;
+
     /** @brief 462: takes the way of this frame against walls and ceilings, then floors. 0x14066BE20 (read). */
     bool CollideWithWalls(float Seconds);
 
@@ -151,10 +155,6 @@ protected:
 
 private:
     static constexpr size_t kRateCount = 15;
-
-    /** @brief 191 and 192: the middle of the sphere that keeps it off walls, and a place near its feet. 0x14066FDE0, 0x1406706B0 (read). */
-    tp::K_MATH::CVector GetWaist(void) const noexcept;
-    tp::K_MATH::CVector GetShin(void) const noexcept;
 
     /** @brief 450: 0x1406742F0 (read). */
     void AddControlledWay(float Seconds) noexcept;

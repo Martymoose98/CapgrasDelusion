@@ -382,31 +382,6 @@ void ActorActionBody::StopAtWall(const CollisionHit& Wall, const CVector& Direct
     Next = Wall.m_Point - Direction * (Radius >= Length ? Radius + kRayGap : Radius - kRayGap);
 }
 
-/** @brief The sphere next to what it has touched, moved only over the ground: a wall does not lift. 0x1400E0DE0 (read). */
-static bool PushOverGround(CVector& Center, const CollisionHit& Wall, float Distance) noexcept
-{
-    static constexpr float kNearlyLevel = 0.999f;
-
-    const float Height = Center.m_Y - Wall.m_Point.m_Y;
-    const float Squared = Distance * Distance - Height * Height;
-
-    if (std::fabs(Wall.m_Normal.m_Y) > kNearlyLevel || Squared < 0.0f)
-    {
-        return false;
-    }
-
-    CVector Out = GetDirection(WithoutHeight(Center - Wall.m_Point));
-
-    if (tp::K_MATH::DotProduct(Out, Wall.m_Normal) < 0.0f)
-    {
-        Out = Out * -1.0f;
-    }
-
-    Center = Out * std::sqrt(Squared) + Wall.m_Point + CVector{ 0.0f, Height, 0.0f };
-
-    return true;
-}
-
 /** @brief A wall for those who walk that lies flat has a floor of the other kind there, too: that one's slope counts. In 0x14066BE20. */
 static CVector GetSlopeAt(const CollisionHit& Wall, const CVector& Center) noexcept
 {
