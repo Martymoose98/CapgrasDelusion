@@ -7,6 +7,7 @@
 #include "capgras/Log.h"
 #include "game/ActionTargets.h"
 #include "game/ActorMan.h"
+#include "game/AppDecalManager.h"
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
 #include "game/CAudioMan.h"
@@ -104,6 +105,7 @@ void CGameTask::Update(float DeltaSeconds)
             CSnowCamera::GetInstance().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
             snow::FootStepPrinter::GetInstance().LoadFiles();
+            AppDecalManager::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
 
             if (!CScriptMan::GetInstance().IsRunningPhases())
@@ -194,6 +196,7 @@ void CGameTask::Update(float DeltaSeconds)
 
         UpdateActors(DeltaSeconds);
         SnowEffectMan::GetInstance().Update(DeltaSeconds);
+        AppDecalManager::GetInstance().Update(DeltaSeconds);
         UpdateCamera(DeltaSeconds);
         ScriptSounds::GetInstance().Update(CAudioMan::GetInstance().GetListenerPosition());
 
@@ -378,6 +381,7 @@ void CGameTask::ReleaseMap(void)
     StageWind::GetInstance().Clear();
     EnvironmentAreas::GetInstance().Clear();
     SnowEffectMan::GetInstance().Clear();
+    AppDecalManager::GetInstance().Clear();
     snow::FootStepPrinter::GetInstance().EndMap();
     snow::GroundMaterials::GetInstance().EndMap();
     BgManager::GetInstance().Unload();

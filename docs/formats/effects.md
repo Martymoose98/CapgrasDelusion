@@ -357,7 +357,32 @@ the grid of `PassShadowVolumeTexture`. Everything else is a light of the stage's
 sides ([stage_environment.md](stage_environment.md)), and without it the sun's colour with the strength of the sky's reflections
 (0x1403F70E0, 0x1403F63B0). Three effects of all files bring a light of their own (+C4, +CC), which is not built.
 
-## 9. Not settled
+## 9. Blood on the ground
+
+Some of it is no effect but a **decal**: a box, along whose y axis a picture is painted on whatever lies in it. AppDecalManager
+(0x14006C360, 0x14006CDB0, 0x14006DD20, read) makes them out of the PACK `effect/decal/dcl_all`; the names of the fields are ours.
+
+- `decal_generate_param.bxon` has 16 kinds of 140 bytes: +00 and +04 how many frames one stays and fades; +08, +24, +28 half of its
+  height, width and length in metres; +0C and +18 its angles and by how much chance changes them; +30 to +3C where it ends on slopes,
+  and above and below its middle; +40 to +54 how it dissolves and grows when it comes and goes; +58 the pictures, +5A one of four lists;
+  +5C to +88 colours, opacity, how thickly it covers, and whether it is wound round its axis.
+- `decal_system_param.bxon` has the lists and the pictures. A list holds 32 or 8 decals, and the oldest gives way. The pictures are
+  colour, normals, occlusion with roughness and metal, and for some a light of their own.
+
+Kinds 0, 6, 7, 10, 11 and 13 are blood, the first of them yellow, 9 is a round shadow, 15 a film on the ground (seen). The numbers of
+kinds that an actor uses are in `actor_decal_setting.bxon`.
+
+**Feet** that come down in blood leave prints ([actions.md](actions.md), section 4): in that of effect 379 (0x14063F3D0) and of three
+kinds of decals, 6, 7 and 12 (0x14063F1E0, read).
+
+**Other names.** A script can have effects stand in for others: `_SnowSetReplaceEffectXon` names a table of
+`param/effect/effect_another_name`, `_SnowSetIsReplaceEffectName` switches it on until the map ends (0x140357810, 0x140358910, read).
+Ending E replaces 139 effects of the player's that way, two maps one each (measured).
+
+**`tp::eft::SimpleMassiveParticleMan`** is never started: the byte that would do so is 0 at the only place that sets it (0x14008175E,
+read).
+
+## 10. Not settled
 
 - The emitter's +10.
 - What shader 5 does, which no file uses.

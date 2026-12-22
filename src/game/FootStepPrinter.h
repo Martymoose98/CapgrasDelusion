@@ -20,7 +20,7 @@ struct FootPrint;
 
 /**
  * @brief The prints that feet leave: in sand and snow always, and for some steps after blood. Prints are effects like others. Class name
- * and singleton from RTTI (vtable 0x140ABEBD0). Not built: blood that is painted on the ground (0x14006C360), which makes feet bloody, too.
+ * and singleton from RTTI (vtable 0x140ABEBD0).
  */
 class FootStepPrinter
 {
@@ -55,6 +55,12 @@ public:
     void OnEffect(uint32_t Number, const tp::K_MATH::CMatrix& Place);
 
     /**
+     * @brief The same for blood that is painted on the ground, if its kind is one for that. 0x14063F1E0 (read).
+     * @param IsSmall a foot stays bloody for two steps only
+     */
+    void OnDecal(uint32_t Decal, int32_t Kind, const tp::K_MATH::CVector& Place, float Seconds, float Delay, bool IsSmall);
+
+    /**
      * @brief A foot comes down. 0x14063F530 (read).
      * @param Forward the third axis of its bone
      * @param SetName "nier010_foot_step_default_l"
@@ -74,10 +80,13 @@ private:
     /** @brief ground_blood by its type information, 96 bytes there. */
     struct GroundBlood
     {
+        uint32_t m_Decal = 0;        // +0x20, of AppDecalManager; 0 for one that grows by itself
         tp::K_MATH::CVector m_Place; // +0x30
-        float m_SecondsLeft;         // +0x44
-        float m_Age;                 // +0x48
-        float m_Radius;              // +0x50
+        float m_SecondsLeft = 0.0f;  // +0x44
+        float m_Age = 0.0f;          // +0x48
+        float m_Radius = 0.0f;       // +0x50
+        float m_Delay = 0.0f;        // +0x54
+        bool m_bIsSmall = false;     // +0x58
     };
 
     /** @brief foot_stamp_object by its type information. */

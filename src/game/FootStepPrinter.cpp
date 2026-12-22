@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <iterator>
 
 #include "capgras/ByteRange.h"
 #include "game/ActorActionBody.h"
 #include "game/ActorEffects.h"
+#include "game/AppDecalManager.h"
 #include "game/AssetManager.h"
 #include "game/CollisionWorld.h"
 #include "game/GroundMaterials.h"
@@ -120,7 +122,32 @@ void FootStepPrinter::OnEffect(uint32_t Number, const CMatrix& Place)
 
     if (pPackage != nullptr && m_Pools.size() < kLimit)
     {
-        m_Pools.push_back({ Place.GetColumn(tp::K_MATH::kTranslationColumn), pPackage->m_PoolSeconds, 0.0f, pPackage->m_FirstRadius });
+        GroundBlood New;
+        New.m_Place = Place.GetColumn(tp::K_MATH::kTranslationColumn);
+        New.m_SecondsLeft = pPackage->m_PoolSeconds;
+        New.m_Radius = pPackage->m_FirstRadius;
+        m_Pools.push_back(New);
+    }
+}
+
+void FootStepPrinter::OnDecal(uint32_t Decal, int32_t Kind, const CVector& Place, float Seconds, float Delay, bool IsSmall)
+{
+    static constexpr int32_t kBloodyKinds[] = { 7, 12, 6 }; // two of the lists in actor_decal_setting.bxon, put together
+    static constexpr float kSmall = 0.6f;
+
+    const FootStepPackage* const pPackage = m_bIsMapRunning ? GetPackage() : nullptr;
+    const bool IsBloody = std::ranges::find(kBloodyKinds, Kind) != std::end(kBloodyKinds);
+
+    if (pPackage != nullptr && IsBloody && m_Pools.size() < kLimit)
+    {
+        GroundBlood New;
+        New.m_Decal = Decal;
+        New.m_Place = Place;
+        New.m_SecondsLeft = Seconds;
+        New.m_Radius = pPackage->m_PaintedRadius * (IsSmall ? kSmall : 1.0f);
+        New.m_Delay = Delay;
+        New.m_bIsSmall = IsSmall;
+        m_Pools.push_back(New);
     }
 }
 
@@ -154,6 +181,7 @@ void FootStepPrinter::TakeStep(ActorActionBody& Actor, Foot& Which, const CVecto
                                const char* SetName)
 {
     static constexpr float kFootLength = 0.26f;
+    static constexpr int32_t kStepsOfSmallPool = 2; // 0x1412FE21C
 
     const FootStepPackage* const pPackage = GetPackage();
 
@@ -173,15 +201,17 @@ void FootStepPrinter::TakeStep(ActorActionBody& Actor, Foot& Which, const CVecto
         return;
     }
 
-    const bool IsInPool = std::any_of(m_Pools.begin(), m_Pools.end(),
-                                      [&Ground](const GroundBlood& Pool)
-                                      { return tp::K_MATH::GetLength(Pool.m_Place - Ground.m_Point) <= Pool.m_Radius + kFootLength; });
+    const auto Pool = std::ranges::find_if(m_Pools,
+                                           [&Ground](const GroundBlood& Next) {
+                                               return tp::K_MATH::GetLength(Next.m_Place - Ground.m_Point) <= Next.m_Radius + kFootLength;
+                                           });
+    const bool IsInPool = Pool != m_Pools.end();
 
     if (IsInPool)
     {
         const bool WasBloody = Which.m_State == Foot::State::Bloody;
         Which.m_State = Foot::State::Bloody;
-        Which.m_StepsLeft = pPackage->m_Steps;
+        Which.m_StepsLeft = Pool->m_bIsSmall ? kStepsOfSmallPool : pPackage->m_Steps;
 
         if (!WasBloody)
         {
@@ -255,14 +285,25 @@ void FootStepPrinter::Update(float Seconds)
 
     for (GroundBlood& Pool : m_Pools)
     {
-        Pool.m_SecondsLeft -= Seconds;
-        Pool.m_Age += Seconds;
+        if (Pool.m_Delay > 0.0f)
+        {
+            Pool.m_Delay -= Seconds;
+            continue;
+        }
 
-        const float Part = std::min(Pool.m_Age, GrowSeconds) / GrowSeconds;
-        Pool.m_Radius = pPackage->m_FirstRadius + (pPackage->m_LastRadius - pPackage->m_FirstRadius) * Part;
+        Pool.m_SecondsLeft -= Seconds;
+
+        if (Pool.m_Decal == 0)
+        {
+            Pool.m_Age += Seconds;
+            const float Part = std::min(Pool.m_Age, GrowSeconds) / GrowSeconds;
+            Pool.m_Radius = pPackage->m_FirstRadius + (pPackage->m_LastRadius - pPackage->m_FirstRadius) * Part;
+        }
     }
 
-    std::erase_if(m_Pools, [](const GroundBlood& Pool) { return Pool.m_SecondsLeft <= 0.0f; });
+    const auto IsOver = [](const GroundBlood& Pool)
+    { return Pool.m_SecondsLeft <= 0.0f || (Pool.m_Decal != 0 && !AppDecalManager::GetInstance().Has(Pool.m_Decal)); };
+    std::erase_if(m_Pools, IsOver);
 }
 
 } // namespace snow

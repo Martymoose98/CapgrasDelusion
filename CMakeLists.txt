@@ -267,6 +267,7 @@ add_library(libtp STATIC
     src/libtp/gx/ResTexture.h
     src/libtp/gx/SceneCulling.cpp
     src/libtp/gx/SceneCulling.h
+    src/libtp/gx/SceneDecal.h
     src/libtp/gx/SceneExposure.cpp
     src/libtp/gx/SceneExposure.h
     src/libtp/gx/SceneFog.h
@@ -397,6 +398,8 @@ add_library(libtp STATIC
     src/libtp/rs/PassBombCylinder.h
     src/libtp/rs/PassDOF.cpp
     src/libtp/rs/PassDOF.h
+    src/libtp/rs/PassDecal.cpp
+    src/libtp/rs/PassDecal.h
     src/libtp/rs/PassEffectGBuffer.cpp
     src/libtp/rs/PassEffectGBuffer.h
     src/libtp/rs/PassEffectParticle.cpp
@@ -623,6 +626,8 @@ add_library(game STATIC
     src/game/ActorTask.h
     src/game/ActorWhiteBook.cpp
     src/game/ActorWhiteBook.h
+    src/game/AppDecalManager.cpp
+    src/game/AppDecalManager.h
     src/game/AppSceneEnvironmentManager.cpp
     src/game/AppSceneEnvironmentManager.h
     src/game/AssetManager.cpp
@@ -693,6 +698,8 @@ add_library(game STATIC
     src/game/EffectMeshes.h
     src/game/EffectNumbers.cpp
     src/game/EffectNumbers.h
+    src/game/EffectOtherNames.cpp
+    src/game/EffectOtherNames.h
     src/game/EnemyGroups.cpp
     src/game/EnemyGroups.h
     src/game/EnemyParam.cpp

@@ -209,7 +209,7 @@ const char* Options::GetUsage(void) noexcept
            "With --scripts the map's own script brings the map and runs in it, as far as its commands are built. It also brings\n"
            "the next one, through a way out or with F or B at a door. --place says where the player goes when it is ready.\n"
            "--effect starts one of the game's effects at --place, by the number or the name that it has, whenever it is over;\n"
-           "without a PACK (A_MOUNT_ROBOT) it is one of those that characters share.\n"
+           "without a PACK (A_MOUNT_ROBOT) it is one of those that characters share. decal7 is blood on the ground, 0 to 15.\n"
            "--ending shows the title of a save that has seen it: music, and after D and E a scene behind the menu.\n"
            "--save reads another save file than the player's own, or none. No save file is ever written.\n"
            "For tests: [--hidden] [--no-focus] [--no-sound | --sound-file <out.wav>] [--frames <count>]\n"

@@ -597,7 +597,8 @@ Behind the lighting, onto the lit picture, in this order (read):
 - **The order** (0x1407e8710, 0x1408bf260): transparent and distorting meshes from the farthest to the nearest, by dot(place of the mesh - camera,
   the camera's z axis), one number for the whole mesh. Behind them come the meshes at many places, unsorted, and unsorted are the distorting ones
   that write a depth.
-- **PassDecal** 0x1408accb0 paints boxes with textures onto the G-buffer. No level has one (measured); who makes them is not read. Not built.
+- **PassDecal** 0x1408accb0 paints boxes with textures onto the G-buffer, behind its meshes and sprites. No level has one (measured): they are
+  the blood of fights ([effects.md](formats/effects.md), section 9). In C++: `src/libtp/rs/PassDecal.*`.
 
 In C++: `src/libtp/rs/PassMaterialEffects.*`, `src/libtp/gx/PassBindings.*`.
 
@@ -608,8 +609,8 @@ shader, blend, depth test and texture (0x14081f5d0): first those that hide what 
 meshes of the G-buffer: its sprites are surfaces, and read the linear depth of what was drawn before them. After it retail makes the linear
 depth once more. Who gets into which buffer, and in which order: [effects.md](formats/effects.md), section 8. In C++:
 `src/libtp/rs/PassEffectParticle.*`, `PassEffectGBuffer.*`, `EffectSpriteDrawer.*`, `src/libtp/effect_lib/EffectDrawList.*`,
-`EffectShaders.*` and `EffectSolidShaders.*`. Not built: `tp::eft::SimpleMassiveParticleMan`, which draws right behind the particles
-(0x1408da670) and has nothing to do with the effect files.
+`EffectShaders.*` and `EffectSolidShaders.*`. `tp::eft::SimpleMassiveParticleMan` would draw right behind the particles (0x1408da670), but the
+game never starts it.
 
 ## 8. The way to the screen
 

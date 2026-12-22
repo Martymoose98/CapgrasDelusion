@@ -4,6 +4,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActorMan.h"
+#include "game/AppDecalManager.h"
 #include "game/AppSceneEnvironmentManager.h"
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
@@ -244,6 +245,7 @@ void GameApplication::OnFinalize(void)
     snow::GameDifficult::GetInstance().Finalize();
     WeaponMan::GetInstance().Finalize();
     CSnowCamera::GetInstance().Finalize();
+    AppDecalManager::GetInstance().Finalize();
     snow::FootStepPrinter::GetInstance().Finalize();
     snow::GroundMaterials::GetInstance().Finalize();
     ScriptSounds::GetInstance().Finalize();

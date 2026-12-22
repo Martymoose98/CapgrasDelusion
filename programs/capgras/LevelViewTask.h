@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "game/AppDecalManager.h"
 #include "game/BackgroundScene.h"
 #include "game/CActorModelBase.h"
 #include "game/EffectMeshes.h"
@@ -183,6 +184,7 @@ private:
     BackgroundScene m_Background;
     EffectMeshes m_EffectMeshes;
     tp::effect_lib::CEffectHandle m_ChosenEffect;
+    AppDecalManager::Id m_ChosenDecal = 0;
     bool m_bHasShownEffect = false;
     std::array<tp::rhi::RefPtr<tp::rhi::CommandList>, kFramesInFlight> m_Lists;
     std::array<tp::rhi::RefPtr<tp::rhi::PipelineState>, kPictureCount> m_Pictures;
