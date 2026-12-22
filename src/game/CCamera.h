@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
+#include <utility>
 #include <vector>
 
 #include "game/LerpParameter.h"
@@ -91,8 +93,8 @@ public:
     void Remove(CCamera& Camera) noexcept;
 
     /**
-     * @brief Changes to a camera, at once or within some seconds. 0x140343330 (read), but for the moments in which a scene or the pause
-     * forbids it.
+     * @brief Changes to a camera, at once or within some seconds. 0x140343330 (read), but for the moments in which the pause forbids it. A
+     * scene keeps its camera until that is at its end; the script of a scene that was skipped takes it back itself.
      */
     void SetActive(CCamera& Camera, float Seconds = 0.0f, CameraBlend Blend = CameraBlend::ByTarget);
     void SetActive(CCamera& Camera, const LerpOption& Option, CameraBlend Blend);
@@ -103,6 +105,15 @@ public:
 
     /** @brief How such a way goes: slowly at both ends. In 0x140343330 and 0x140343650 (read). */
     static LerpOption MakeOption(float Seconds) noexcept;
+
+    /** @brief A scene has its own near plane, cut by cut (+0x2C8 and +0x2CC, 0x14039C2E0, read). */
+    void SetClipPlanes(float Near, float Far) noexcept { m_ClipPlanes = { Near, Far }; }
+
+    /** @brief From now on those of the surroundings again. */
+    void ResetClipPlanes(void) noexcept { m_ClipPlanes.reset(); }
+
+    /** @brief Near and far, or nothing as long as those of the surroundings are right. */
+    const std::optional<std::pair<float, float>>& GetClipPlanes(void) const noexcept { return m_ClipPlanes; }
 
     /** @brief Lets every camera work itself out and takes over the active one. 0x1403459A0 with 0x1403F1150 (read). */
     void Update(float Seconds);
@@ -129,5 +140,6 @@ private:
     float m_ViewFrom = 0.0f;                                       // +0x50
     tp::K_MATH::CMatrix m_Matrix;                                  // +0x240
     float m_View = 0.0f;                                           // +0x2C0
+    std::optional<std::pair<float, float>> m_ClipPlanes;
     CameraState m_State;
 };

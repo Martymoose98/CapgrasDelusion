@@ -7,17 +7,20 @@
 #include "libtp/tanda/ResFontSdf.h"
 #include "libtp/tanda/TandaParam.h"
 
+#include "libtp/tanda/TextPictures.h"
+
 namespace tp::tanda
 {
 
 /** @brief A character in its place: the rectangle of its picture, in the coordinates of the text's layer. */
 struct Letter
 {
-    const FontGlyph* m_pGlyph;
+    const FontGlyph* m_pGlyph; // or null, for a picture
     float m_Left;
     float m_Top;
     float m_Right;
     float m_Bottom;
+    TextPictures::Picture m_Picture;
 };
 
 /**

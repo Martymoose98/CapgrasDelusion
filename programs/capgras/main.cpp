@@ -21,6 +21,8 @@
 #include "Options.h"
 #include "TextureViewTask.h"
 #include "capgras/Log.h"
+#include "game/ButtonSigns.h"
+#include "game/CEventMan.h"
 #include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
 #include "game/GameApplication.h"
@@ -30,6 +32,7 @@
 #include "game/InputManager.h"
 #include "game/LoadingScreen.h"
 #include "game/NameInputScreen.h"
+#include "game/SaveMenuScreen.h"
 #include "game/ScriptSounds.h"
 #include "game/TaskSound.h"
 #include "game/TextInput.h"
@@ -70,16 +73,36 @@ static void ChooseWindowSize(tp::fwk::Win32::LaunchParams& Params)
     }
 }
 
-/** @brief Reads the save file that the command line asks for. A file that cannot be used counts as none, as for a new player. */
+/** @brief Where the game is saved, and the save file: the one that the command line asks for, or the last one. A file that cannot be used counts as none, as for a new player. */
 static void LoadSave(const Options& Chosen, GameSaveDataManager& Saves)
 {
-    if (!Chosen.m_bUsesSave || Chosen.m_bShowsTextures)
+    if (Chosen.m_bShowsTextures)
     {
         return;
     }
 
+    if (!Chosen.m_SaveFolder.empty() || Chosen.m_bUsesSave)
+    {
+        Saves.SetFolder(Chosen.m_SaveFolder.empty() ? GameSaveDataManager::GetDefaultFolder() : std::filesystem::path(Chosen.m_SaveFolder));
+    }
+
+    if (!Chosen.m_bUsesSave)
+    {
+        return;
+    }
+
+    std::error_code Error;
+    std::filesystem::path File = Chosen.m_SavePath;
+
+    // The one that this program has written; before the first, the one of the game itself.
+    if (File.empty())
+    {
+        const std::filesystem::path Own = Saves.GetFilePath();
+        File = std::filesystem::is_regular_file(Own, Error) ? Own : GameSaveDataManager::FindPlayersFile();
+    }
+
     // Never the path: it has the player's name and number in it.
-    switch (Saves.Load(Chosen.m_SavePath.empty() ? GameSaveDataManager::FindPlayersFile() : std::filesystem::path(Chosen.m_SavePath)))
+    switch (Saves.Load(File))
     {
     case GameSaveDataManager::LoadResult::Loaded:
         capgras::Log("the save file has been read");
@@ -124,6 +147,13 @@ static void ApplyInputSettings(const GameSaveDataManager& Saves)
 
     const uint8_t(&Keys)[4] = System->m_WalkKeys;
     InputManager::GetInstance().SetDecidesWithA(System->m_DecidesWithA != 0);
+
+    ButtonSigns::Settings Signs;
+    std::copy(std::begin(System->m_ActionButtons), std::end(System->m_ActionButtons), Signs.m_PadButtons.begin());
+    std::copy(std::begin(System->m_ActionKeys), std::end(System->m_ActionKeys), Signs.m_Keys.begin());
+    const auto Others = std::copy(std::begin(System->m_WalkKeys), std::end(System->m_WalkKeys), Signs.m_OtherKeys.begin());
+    std::copy(std::begin(System->m_OtherKeys), std::end(System->m_OtherKeys), Others);
+    ButtonSigns::GetInstance().SetSettings(Signs);
 
     // A number that is no key would be damage the checksum did not find.
     if (std::all_of(std::begin(Keys), std::end(Keys), [](uint8_t Key) { return Key <= tp::hid::kLastKeyCode; }))
@@ -237,6 +267,7 @@ public:
         m_Level.SetLanguage(ChooseLanguage(Chosen, Saves));
         LoadingScreen::GetInstance().SetLanguage(ChooseLanguage(Chosen, Saves));
         m_Name.SetLanguage(ChooseLanguage(Chosen, Saves));
+        m_SaveMenu.SetLanguage(ChooseLanguage(Chosen, Saves));
         m_Name.SetTypedText({ Chosen.m_TypedText.begin(), Chosen.m_TypedText.end() });
 
         if (const SystemSaveData* const pSystem = Saves.GetSystemData())
@@ -266,6 +297,12 @@ public:
         SetGameFolder(Chosen.m_GameFolder);
         SetDebugLayer(Chosen.m_bDebugLayer);
         SetSound(Chosen.m_bHasSound);
+
+        if (!Chosen.m_bHasScenes)
+        {
+            CEventMan::GetInstance().SetOff();
+        }
+
         SetFrameTimes(Chosen.m_FrameTimes);
         TaskSound::GetInstance().SetOutputFile(Chosen.m_SoundFile);
     }
@@ -339,6 +376,8 @@ protected:
         Tasks.Add(m_Level, kViewPriority, true, GameLoopTask::Group::Game);
         Tasks.Add(LoadingScreen::GetInstance(), kLoadingPriority, true, GameLoopTask::Group::Game);
 
+        GameMenus::GetInstance().SetSaveMenu(m_SaveMenu); // the mail boxes are also in a map that is only looked at
+
         if (IsPlayed())
         {
             m_Level.FollowGame();
@@ -354,6 +393,11 @@ protected:
         if (!m_Title.IsClosed())
         {
             return m_Title.GetMenu() != nullptr && m_Title.GetMenu()->IsListening();
+        }
+
+        if (!m_SaveMenu.IsClosed())
+        {
+            return m_SaveMenu.IsListening();
         }
 
         return m_Name.IsClosed() ? !IsPlayed() || CScriptMan::GetInstance().GetGame().IsRunning() : m_Name.IsListening();
@@ -442,7 +486,7 @@ private:
     uint64_t GetDrawnLayers(void) const noexcept
     {
         return m_View.GetDrawnFrames() + m_Level.GetDrawnFrames() + m_Title.GetDrawnFrames() +
-               m_Name.GetDrawnFrames() + LoadingScreen::GetInstance().GetDrawnFrames();
+               m_Name.GetDrawnFrames() + m_SaveMenu.GetDrawnFrames() + LoadingScreen::GetInstance().GetDrawnFrames();
     }
 
     Options m_Options;
@@ -451,6 +495,7 @@ private:
     LevelViewTask m_Level;
     TitleScreen m_Title;
     NameInputScreen m_Name{ InputManager::GetInstance() };
+    SaveMenuScreen m_SaveMenu{ InputManager::GetInstance() };
     uint64_t m_DrawnLayers = 0;
     uint64_t m_ShownFrames = 0;
     size_t m_NextKey = 0; // of the command line
@@ -492,7 +537,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
     Params.m_hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(kIconNumber));
     Params.m_ShowCommand = Chosen.m_bIsHidden ? SW_HIDE : Chosen.m_bTakeFocus ? ShowCommand : SW_SHOWNOACTIVATE;
 
-    GameSaveDataManager Saves;
+    GameSaveDataManager& Saves = GameSaveDataManager::GetInstance();
     LoadSave(Chosen, Saves);
     const auto Application = std::make_unique<CapgrasApplication>(Chosen, Saves);
 

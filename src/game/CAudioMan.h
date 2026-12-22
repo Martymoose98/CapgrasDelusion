@@ -51,6 +51,18 @@ public:
      */
     SoundHandle PlayVoice(const char* LineName, float Volume = 1.0f);
 
+    /**
+     * @brief The one sound of a scene of the story, by its name: "ma_" and that of the scene. 0x1403CB100 and 0x1403CB160 (read at their
+     * caller, 0x140426AF0). How far it has come is known: it is the scene's clock.
+     */
+    SoundHandle PlayScene(const char* Name, float Volume, float Seconds);
+
+    /** @brief The one with that name, as long as it plays. 0x1403C8400 (read). */
+    SoundHandle FindScene(const char* Name) const noexcept;
+
+    /** @brief How far it has come, in seconds; only for that of a scene. 0x1403CB4F0 (read). */
+    double GetPosition(SoundHandle Sound) const;
+
     /** @brief For one that is on no object of somebody's own. */
     void SetPosition(SoundHandle Sound, const tp::K_MATH::CVector& Position);
 
@@ -137,7 +149,8 @@ private:
     };
 
     const Sound* Find(SoundHandle Which) const noexcept;
-    SoundHandle Start(uint32_t EventId, tp::sound::GameObject* Object, const tp::K_MATH::CVector* Position, float Volume, float Seconds);
+    SoundHandle Start(uint32_t EventId, tp::sound::GameObject* Object, const tp::K_MATH::CVector* Position, float Volume, float Seconds,
+                      bool KeepsPosition = false);
 
     /** @brief An object that is free, or a new one. snow::SoundPool, 0x1403CB3B0 (read). */
     std::unique_ptr<tp::sound::GameObject> TakeObject(void);

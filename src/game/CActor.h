@@ -144,6 +144,9 @@ public:
     /** @brief 203: where others look: 0x1400E0C50 for one without a head. */
     virtual tp::K_MATH::CVector GetLookPlace(void) const noexcept;
 
+    /** @brief What a gauge shows of its life, 0 to 1. Slot 299 of those that can be fought; the others never lose any here. */
+    virtual float GetLifeShare(void) const noexcept { return 1.0f; }
+
     /** @brief 207: how large that sphere is. 0x1400F06F0. */
     virtual float GetRadius(void) const noexcept { return m_Radius; }
 

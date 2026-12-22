@@ -1,0 +1,361 @@
+/**
+ * @brief Checks of the scenes of the story, without game files: their text, the camera's file, the clock, skipping, and where a sound is. Ours: the
+ * scene and the files in here are written for the test. A failed check prints its line; the exit code is the number of failures.
+ */
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <numbers>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "game/CCamera.h"
+#include "game/CEventMan.h"
+#include "game/CPathCamera.h"
+#include "game/CSnowCamera.h"
+#include "game/EventSceneText.h"
+#include "game/InputManager.h"
+#include "game/PlayerInput.h"
+#include "game/ScreenFade.h"
+#include "game/ScriptCallbacks.h"
+#include "game/ScriptEventItem.h"
+#include "game/SkipMan.h"
+#include "libtp/effect_lib/EmtPlayer.h"
+#include "wwise/CAkPositionRepository.h"
+
+using tp::effect_lib::CEmtCameraPlayer;
+using tp::effect_lib::EmtHeader;
+
+static int32_t s_Failures = 0;
+
+#define CHECK(Condition) Check((Condition), #Condition, __LINE__)
+
+static void Check(bool Passed, const char* Condition, int32_t Line)
+{
+    if (!Passed)
+    {
+        printf("line %d: %s\n", Line, Condition);
+        ++s_Failures;
+    }
+}
+
+static bool IsNear(double Left, double Right) noexcept
+{
+    static constexpr double kEnough = 1.0e-5;
+
+    return std::abs(Left - Right) < kEnough;
+}
+
+/** @brief Two cuts of 6 and 132 frames, and something of every kind of line that is built. */
+static constexpr std::string_view kScene = "// a comment\r\n"
+                                           "FADE_OUT=5,12,18\r\n"
+                                           "$\r\n"
+                                           "CUT_NAME=CUT\r\n"
+                                           "Z_NEAR=0.25\r\n"
+                                           "EFFECT_SPEED=2\r\n"
+                                           "  CAMERA=First_cam.emt,0,6\r\n"
+                                           "OFFSET=1.0,2.0,3.0\r\n"
+                                           "AREA=12,0\r\n"
+                                           "AREA=-1,3,30\r\n"
+                                           "AREA=-100,3,30,0,4\r\n"
+                                           "FADE_IN=1,0,6\r\n"
+                                           "SOMETHING=1\r\n"
+                                           "OFFSET=9,9,9\r\n"
+                                           "$\r\n"
+                                           "$\r\n"
+                                           "CAMERA=Second_cam.emt,2,134,0.5,0,0,0,0,0\r\n"
+                                           "END_CUT=\r\n"
+                                           "$\r\n";
+
+static std::span<const uint8_t> GetBytes(std::string_view Text) noexcept
+{
+    return { reinterpret_cast<const uint8_t*>(Text.data()), Text.size() };
+}
+
+static void TestText(void)
+{
+    const EventSceneText Scene = ReadEventSceneText(GetBytes(kScene));
+
+    CHECK(Scene.m_Cuts.size() == 2); // the empty block is none
+    CHECK(Scene.m_Scene.m_Fades.size() == 1 && !Scene.m_Scene.m_Fades[0].m_bShowsPicture && Scene.m_Scene.m_Fades[0].m_Colour == 5);
+    CHECK(IsNear(Scene.m_Scene.m_Fades[0].m_Start, 0.2) && IsNear(Scene.m_Scene.m_Fades[0].m_End, 0.3));
+
+    const EventBlock& First = Scene.m_Cuts[0];
+    CHECK(First.m_Camera.m_File == "First_cam" && First.m_Camera.m_Start == 0.0 && IsNear(First.m_Camera.m_Length, 0.1));
+    CHECK(First.m_Camera.m_Place.m_Offset.m_Y == 2.0f && First.m_NearClip == 0.25f && First.m_EffectSpeed == 2.0f && !First.m_bIsLast);
+
+    // A scene's own area, one of the map, and one that there is not; the wind goes along unless it has a number of its own.
+    CHECK(First.m_Areas.size() == 3 && First.m_Areas[0].m_Number == 76 && First.m_Areas[0].m_WindNumber == 76);
+    CHECK(First.m_Areas[1].m_Number == 1 && First.m_Areas[1].m_WindNumber == 1 && IsNear(First.m_Areas[1].m_Seconds, 0.5));
+    CHECK(First.m_Areas[2].m_Number == 0 && First.m_Areas[2].m_WindNumber == 4);
+
+    const EventBlock& Second = Scene.m_Cuts[1];
+    CHECK(IsNear(Second.m_Camera.m_Start, 2.0 / 60.0) && IsNear(Second.m_Camera.m_Length, 2.2) && IsNear(Second.m_Beginning, 0.1));
+    CHECK(Second.m_Camera.m_Place.m_Offset.m_X == 0.5f && Second.m_bIsLast && IsNear(Scene.m_Length, 2.3));
+
+    const EventSceneLine Line(" KEY = 0x10, text ,-2.5e1;7");
+    CHECK(Line.GetKey() == "KEY" && Line.GetCount() == 4 && Line.GetInt(0) == 16 && Line.GetInt(1, 5) == 5);
+    CHECK(Line.GetFloat(2) == -25.0f && Line.GetInt(3) == 7 && Line.GetInt(4, 9) == 9 && *Line.GetText(4) == '\0');
+    CHECK(EventSceneLine(" ;,").IsEmpty() && ReadEventSceneText({}).m_Cuts.empty());
+}
+
+/** @brief A file with one camera of 7 curves: it goes along x by a metre a frame, half turned about y, and opens by a tenth a frame. */
+static std::vector<uint32_t> MakeCamera(uint32_t FrameCount, uint32_t OwnFrameCount)
+{
+    static constexpr uint32_t kHeaderWords = 7;
+    static constexpr uint32_t kCurveCount = 7;
+    static constexpr uint32_t kCurveWords = sizeof(EmtHeader::Curve) / sizeof(uint32_t);
+    static constexpr uint32_t kLength = kHeaderWords;
+    static constexpr uint32_t kCameras = kLength + 2;
+    static constexpr uint32_t kTable = kCameras + 4;
+    static constexpr uint32_t kOwnLength = kTable + kCurveCount;
+    static constexpr uint32_t kCurves = kOwnLength + 3;
+    static constexpr uint32_t kSamples = kCurves + kCurveCount * kCurveWords;
+    static constexpr uint32_t kVersion = 1 | 2 << 16; // 1.2: the first with lengths of their own
+    static constexpr uint32_t kPositionX = 3;
+    static constexpr uint32_t kFieldOfView = 6;
+
+    std::vector<uint32_t> File(kSamples + 2 * (1 + size_t{ FrameCount }));
+    const auto SetFloat = [&File](uint32_t Word, float Value) { memcpy(&File[Word], &Value, sizeof(Value)); };
+    const auto Point = [&File](uint32_t Word, uint32_t Target) { File[Word] = (Target - Word) * sizeof(uint32_t); };
+
+    memcpy(File.data(), "EVMT", sizeof(uint32_t));
+    File[1] = kVersion;
+    Point(2, kLength);
+    File[5] = kCurveCount;
+    Point(6, kCameras);
+    File[kLength] = FrameCount;
+    SetFloat(kLength + 1, 30.0f); // which nobody believes
+    File[kCameras] = 1;
+    Point(kCameras + 2, kTable);
+    Point(kCameras + 3, kOwnLength);
+    File[kOwnLength] = OwnFrameCount;
+
+    for (uint32_t Index = 0; Index < kCurveCount; ++Index)
+    {
+        const uint32_t Curve = kCurves + Index * kCurveWords;
+        Point(kTable + Index, Curve);
+        File[Curve] = EmtHeader::Curve::Constant;
+    }
+
+    SetFloat(kCurves + kCurveWords + 1, std::numbers::pi_v<float> / 2.0f);
+
+    for (uint32_t Moving = 0; Moving < 2; ++Moving)
+    {
+        const uint32_t Curve = kCurves + (Moving == 0 ? kPositionX : kFieldOfView) * kCurveWords;
+        const uint32_t Samples = kSamples + Moving * (1 + FrameCount);
+        File[Curve] = EmtHeader::Curve::SampleFloat;
+        Point(Curve + 1, Samples);
+        File[Samples] = FrameCount;
+
+        for (uint32_t Frame = 0; Frame < FrameCount; ++Frame)
+        {
+            SetFloat(Samples + 1 + Frame, static_cast<float>(Frame) * (Moving == 0 ? 1.0f : 0.1f));
+        }
+    }
+
+    return File;
+}
+
+static CEmtCameraPlayer MakePlayer(const std::vector<uint32_t>& File, size_t Words)
+{
+    return { capgras::ByteRange(File.data(), Words * sizeof(uint32_t)), reinterpret_cast<const EmtHeader*>(File.data()) };
+}
+
+static void TestCamera(void)
+{
+    const std::vector<uint32_t> File = MakeCamera(13, 7);
+    const CEmtCameraPlayer Path = MakePlayer(File, File.size());
+
+    CHECK(Path.IsReady() && IsNear(Path.GetLength(), 7.0 / 60.0) && IsNear(Path.GetEnd(), 0.1));
+    CHECK(!MakePlayer(File, File.size() - 1).IsReady() && !CEmtCameraPlayer().IsReady());
+
+    const CEmtCameraPlayer::View View = Path.GetView(2.5f / 60.0f);
+    CHECK(IsNear(View.m_Matrix.m_Rows[0][3], 2.5) && IsNear(View.m_FieldOfView, 0.25) && IsNear(View.m_Matrix.m_Rows[0][2], 1.0));
+
+    // The camera looks along its third column, so against that of the file; it stops at its last sample.
+    CPathCamera Camera;
+    CHECK(!Camera.SetPath(CEmtCameraPlayer()) && Camera.SetPath(Path));
+    Camera.SetPlace(EventPlace{ { 0.0f, 5.0f, 0.0f } }.GetMatrix());
+    Camera.Start(0.0f, 1.0f);
+    Camera.MoveTo(1.0f / 60.0f);
+    CHECK(!Camera.HasEnded() && IsNear(Camera.GetMatrix().m_Rows[0][2], -1.0) && IsNear(Camera.GetMatrix().m_Rows[1][3], 5.0));
+    Camera.MoveTo(0.5f);
+    CHECK(Camera.HasEnded() && IsNear(Camera.GetMatrix().m_Rows[0][3], 6.0) && IsNear(Camera.GetFieldOfView(), 0.6));
+}
+
+/** @brief The scene of the test, ready to begin. */
+static CEventMan& PrepareScene(const std::vector<uint32_t>& First, const std::vector<uint32_t>& Second)
+{
+    CEventMan& Scenes = CEventMan::GetInstance();
+    Scenes.SetScene(ReadEventSceneText(GetBytes(kScene)), { { "First_cam", MakePlayer(First, First.size()) },
+                                                            { "Second_cam", MakePlayer(Second, Second.size()) } });
+
+    return Scenes;
+}
+
+/** @brief Without a sound the scene goes by the frames; the function of the script comes when it is over. */
+static void TestClock(void)
+{
+    static constexpr float kFrame = 1.0f / 60.0f;
+    static constexpr int32_t kTooMany = 400;
+
+    const std::vector<uint32_t> First = MakeCamera(6, 6);
+    const std::vector<uint32_t> Second = MakeCamera(140, 140);
+    CEventMan& Scenes = PrepareScene(First, Second);
+    ScriptEventItem& Item = ScriptEventItem::GetInstance();
+    ScriptCallbacks& Callbacks = ScriptCallbacks::GetInstance();
+    Callbacks.Clear();
+
+    CHECK(Item.Begin(0, "Over", {}) && !Item.Begin(0, "Another", {}) && Item.IsWaiting());
+    Item.Update();
+    CHECK(Scenes.IsRunning() && Scenes.GetCut() == 0 && ScreenFade::GetSceneInstance().GetCover() == 1.0f);
+
+    int32_t Frames = 0;
+    int32_t FirstOfSecondCut = 0;
+
+    for (; Scenes.IsRunning() && Frames < kTooMany; ++Frames)
+    {
+        Scenes.Execute(kFrame);
+        FirstOfSecondCut += Scenes.GetCut() == 0 ? 1 : 0;
+    }
+
+    // The first camera is at its last sample a frame before its cut is over, the second goes on behind its cut; either is seen a frame later.
+    CHECK(FirstOfSecondCut == 5 && Frames == 139 && Scenes.GetCut() == 1);
+    CHECK(!Callbacks.TakeNext(false));
+
+    for (Frames = 0; Item.IsWaiting() && Frames < kTooMany; ++Frames)
+    {
+        Item.Update();
+        Scenes.Execute(kFrame);
+    }
+
+    std::optional<ScriptCallbacks::Call> Call = Callbacks.TakeNext(false);
+    CHECK(Frames == 4 && Call && Call->m_Function == "Over" && Call->m_Arguments[0].GetInt() == 0 && !Scenes.IsLoaded());
+
+    // One that is not there is over at once, and one that is skipped says so.
+    Item.Begin(0, "Missing", {});
+    Item.Update();
+    Call = Callbacks.TakeNext(false);
+    CHECK(Call && Call->m_Function == "Missing" && !Item.IsWaiting());
+
+    PrepareScene(First, Second);
+    Item.Begin(1, "Skipped", {});
+    Item.Update();
+    CHECK(Scenes.GetCut() == 1 && IsNear(Scenes.GetSceneTime(), 0.1));
+    // Anything brings the note, at first Escape too; then that skips, but not in the first fifth of a second.
+    static constexpr int32_t kEarly = 5;
+    static constexpr int32_t kLater = 20;
+    static constexpr SkipInput kEscape = { true, true };
+    SkipMan& Skip = SkipMan::GetInstance();
+
+    for (Frames = 0; Item.IsWaiting() && Frames < kTooMany; ++Frames)
+    {
+        const bool IsPressed = Frames == 0 || Frames == kEarly || Frames == kLater;
+        Skip.Update(kFrame, IsPressed ? kEscape : SkipInput());
+        CHECK(Skip.IsWanted() == (Frames == kLater));
+        Item.Update();
+        Scenes.Execute(kFrame);
+        ScreenFade::GetSceneInstance().Update(kFrame);
+    }
+
+    // The camera of a skipped scene has not come to its end, so no other one was taken; now the script may.
+    CameraManager& Cameras = CameraManager::GetInstance();
+    CHECK(Cameras.IsActive(CPathCamera::GetInstance()));
+    Cameras.SetActive(CSnowCamera::GetInstance());
+    CHECK(!Cameras.IsActive(CPathCamera::GetInstance()));
+
+    Call = Callbacks.TakeNext(false);
+    CHECK(Call && Call->m_Function == "Skipped" && Call->m_Arguments[0].GetInt() == (Scenes.HasBeenSkipped() ? 1 : 0));
+    CHECK(Scenes.HasBeenSkipped());
+}
+
+/** @brief What brings the note and what skips, from a pad and from the keyboard. */
+static void TestSkipInput(void)
+{
+    struct Row
+    {
+        uint32_t m_PadButtons;
+        tp::hid::KeyCode m_Key;
+        bool m_bHasAny;
+        bool m_bSkips;
+    };
+
+    static constexpr Row kRows[] = {
+        { tp::hid::PAD_START, tp::hid::KeyCode::None, true, true },
+        { tp::hid::PAD_A, tp::hid::KeyCode::None, true, false },
+        { tp::hid::PAD_LEFT_STICK_X, tp::hid::KeyCode::None, true, false },
+        { tp::hid::PAD_LEFT_TRIGGER | tp::hid::PAD_RIGHT_THUMB, tp::hid::KeyCode::None, false, false },
+        { 0, tp::hid::KeyCode::Escape, true, true },
+        { 0, tp::hid::KeyCode::Space, true, false },
+    };
+
+    InputManager& Input = InputManager::GetInstance();
+
+    for (const Row& Wanted : kRows)
+    {
+        tp::hid::Keyboard::KeySet Keys;
+        std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads = {};
+        Pads[0].m_bIsConnected = true;
+        Input.Update(Keys, {}, Pads, true);
+        Input.Update(Keys, {}, Pads, true);
+        CHECK(!Input.GetSkipInput().m_bHasAny && !Input.GetSkipInput().m_bSkips);
+
+        Keys.set(static_cast<size_t>(Wanted.m_Key), Wanted.m_Key != tp::hid::KeyCode::None);
+        Pads[0].m_Buttons = Wanted.m_PadButtons;
+        Input.Update(Keys, {}, Pads, true);
+        CHECK(Input.GetSkipInput().m_bHasAny == Wanted.m_bHasAny && Input.GetSkipInput().m_bSkips == Wanted.m_bSkips);
+
+        // Holding Start or Escape is not enough.
+        Input.Update(Keys, {}, Pads, true);
+        CHECK(!Input.GetSkipInput().m_bSkips);
+    }
+
+    Input.Update({}, {}, {}, false);
+}
+
+static void TestPosition(void)
+{
+    using Clock = CAkPositionRepository::Clock;
+    using std::chrono::milliseconds;
+
+    static constexpr AkPlayingId kEvent = 3;
+    static constexpr uint32_t kRate = 48000;
+    const Clock::time_point Start;
+
+    CAkPositionRepository Positions;
+    CHECK(!Positions.GetSourcePlayPosition(kEvent, true, Start));
+
+    // Of two sounds the first counts, whatever the other one does.
+    Positions.UpdatePositionInfo(kEvent, 1, { kRate, 1.0f, 2 * kRate, kRate }, Start);
+    Positions.UpdatePositionInfo(kEvent, 2, { 0, 1.0f, 2 * kRate, kRate }, Start);
+    CHECK(Positions.GetSourcePlayPosition(kEvent, false, Start + milliseconds(20)) == 1000);
+    CHECK(Positions.GetSourcePlayPosition(kEvent, true, Start + milliseconds(20)) == 1020);
+    CHECK(Positions.GetSourcePlayPosition(kEvent, true, Start + milliseconds(5000)) == 2000);
+    CHECK(!Positions.GetSourcePlayPosition(kEvent + 1, true, Start));
+
+    Positions.UpdatePositionInfo(kEvent, 1, { kRate / 2, 0.0f, 2 * kRate, kRate }, Start + milliseconds(30));
+    CHECK(Positions.GetSourcePlayPosition(kEvent, true, Start + milliseconds(100)) == 500);
+    Positions.RemoveSource(1);
+    CHECK(Positions.GetSourcePlayPosition(kEvent, false, Start) == 0);
+    Positions.RemoveSource(2);
+    CHECK(!Positions.GetSourcePlayPosition(kEvent, false, Start));
+}
+
+int main(void)
+{
+    TestText();
+    TestCamera();
+    TestClock();
+    TestSkipInput();
+    TestPosition();
+
+    printf("scene_tests: %d failures\n", s_Failures);
+
+    return s_Failures;
+}

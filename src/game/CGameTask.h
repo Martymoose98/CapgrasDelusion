@@ -71,6 +71,7 @@ public:
     void Draw(void) override;
 
     /** @brief The part of 0x14070D9B0 (read) that has to do with actors, in its order. */
+    void UpdateFight(float DeltaSeconds);
     static void UpdateActors(float DeltaSeconds);
 
     /** @brief The map that is there or on its way; empty for none. 0x14435AE60. */
@@ -95,6 +96,7 @@ public:
     bool HasFailed(void) const noexcept { return m_bHasFailed; }
 
 private:
+    static bool UseMailBox(void);
     void ChoosePlayer(void) const;
     void BeginMap(void);
     void PlacePlayer(void);

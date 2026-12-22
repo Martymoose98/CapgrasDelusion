@@ -3,6 +3,23 @@
 #include <cstddef>
 #include <cstdint>
 
+/** @brief When a file was saved, in the player's own time. The numbers are those of Windows' SYSTEMTIME. 0x1407C3700 (read). */
+struct GameSaveDate
+{
+    int16_t m_Year;
+    int8_t m_Month;
+    int8_t m_Day;
+    int8_t m_Hour;
+    int8_t m_Minute;
+    int8_t m_Second;
+    int8_t m_DayOfWeek;
+
+    /** @brief 0x1407BF1B0 (read). */
+    static GameSaveDate GetNow(void) noexcept;
+};
+
+static_assert(sizeof(GameSaveDate) == 8);
+
 /**
  * @brief One save file: all that the game remembers of the player's way through it. The game works in this block itself (0x144374A20), and
  * saving writes it as it is. It has no type information; the names are ours, from the commands of the scripts that use them, and what
@@ -54,7 +71,8 @@ struct GameSaveData
     int32_t m_Unread718[8];                      // none
     uint64_t m_Words[2];                         // +0x0738: which words are known, a flag each
     int32_t m_Unread748[41];                     // none
-    uint8_t m_Unread7EC[20];                     //
+    uint8_t m_Unread7EC[4];                      //
+    uint64_t m_Tutorials[2];                     // +0x07F0: which pages about playing have been there, for the menu; a flag each
     int32_t m_Unread800[4];                      // none
     uint32_t m_LoadingMessages;                  // +0x0810: a bit for each that may be shown while a map loads
     int32_t m_FishingLevel;                      // +0x0814
@@ -69,7 +87,9 @@ struct GameSaveData
     uint8_t m_bHasWhiteBook;                     // +0x0B00
     uint8_t m_UnreadB01[167];                    //
     int32_t m_UnreadBA8;                         // none
-    uint8_t m_UnreadBAC[132];                    // the first two are 0xFF and 0x1F
+    uint8_t m_UnreadBAC[44];                     // the first two are 0xFF and 0x1F
+    uint8_t m_bIsQuickSave_maybe;                // +0x0BD8: only while a file is stored without the menu, which nothing asks for
+    uint8_t m_UnreadBD9[87];                     //
 
     // What the new version added.
     uint64_t m_SnowFlags[kFlagWords];            // +0x0C30
@@ -83,8 +103,8 @@ struct GameSaveData
     int32_t m_KaineMagicSlots[kMagicSlotCount];  // +0x1144
     uint8_t m_KaineMagic[16];                    // +0x1154: by number, 0 to 12
     uint8_t m_Unread1164[26];                    //
-    uint8_t m_Unread117E[7];                     // 255
-    uint8_t m_Unread1185[3];                     //
+    GameSaveDate m_Date;                         // +0x117E: of the save; a new game has 255 in all but the last byte
+    uint8_t m_Unread1186[2];                     //
     int32_t m_KaineMagicSlots2_maybe[kMagicSlotCount]; // +0x1188
 
     struct Unread1198
@@ -106,10 +126,12 @@ struct GameSaveData
 
 static_assert(sizeof(GameSaveData) == 37472);
 static_assert(offsetof(GameSaveData, m_Life) == 0x4C && offsetof(GameSaveData, m_KaineLife) == 0xE34);
+static_assert(offsetof(GameSaveData, m_Tutorials) == 0x7F0);
 static_assert(offsetof(GameSaveData, m_Weapon) == 0x88 && offsetof(GameSaveData, m_MagicSlots) == 0xA0);
 static_assert(offsetof(GameSaveData, m_Items) == 0xC0 && offsetof(GameSaveData, m_PlaySeconds) == 0x4A0);
 static_assert(offsetof(GameSaveData, m_WeaponLevels) == 0x4AC && offsetof(GameSaveData, m_Flags) == 0x500);
 static_assert(offsetof(GameSaveData, m_MediatedQuest) == 0x70C && offsetof(GameSaveData, m_LoadingMessages) == 0x810);
 static_assert(offsetof(GameSaveData, m_bHasWhiteBook) == 0xB00 && offsetof(GameSaveData, m_SnowFlags) == 0xC30);
 static_assert(offsetof(GameSaveData, m_KaineItems) == 0xE44 && offsetof(GameSaveData, m_KaineMagic) == 0x1154);
+static_assert(offsetof(GameSaveData, m_bIsQuickSave_maybe) == 0xBD8 && offsetof(GameSaveData, m_Date) == 0x117E);
 static_assert(offsetof(GameSaveData, m_Unread1198) == 0x1198 && offsetof(GameSaveData, m_Checksum) == 0x9250);

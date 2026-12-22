@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include "capgras/ByteRange.h"
 #include "libtp/fnd/RelPtr.h"
@@ -42,8 +43,8 @@ struct EmtHeader
 
     struct Length
     {
-        uint32_t m_FrameCount; // between the samples, of which there is one more
-        float m_FrameRate_maybe;
+        uint32_t m_FrameCount;
+        float m_FrameRate; // not used: every player takes 60 frames for a second (0x1403D01F0, read)
     };
 
     /** @brief The nodes' names: where each begins in the text behind it. Read in 0x1403CECA0. */
@@ -53,12 +54,20 @@ struct EmtHeader
         fnd::RelPtr<char> m_Text;
     };
 
+    /** @brief How long one node or camera is, from version 1.2 on. */
+    struct OwnLength
+    {
+        uint32_t m_FrameCount;
+        uint32_t m_Unknown4[2];
+    };
+
+    /** @brief A table of nodes, or of cameras. */
     struct Nodes
     {
         uint32_t m_Count;
         fnd::RelPtr<Names> m_Names;
-        fnd::RelPtr<fnd::RelPtr<Curve>> m_Curves; // m_CurvesPerNode for every node
-        fnd::RelPtr<uint32_t> m_Lengths;
+        fnd::RelPtr<fnd::RelPtr<Curve>> m_Curves; // the same number for every node
+        fnd::RelPtr<OwnLength> m_Lengths;
     };
 
     char m_Magic[4];
@@ -67,10 +76,44 @@ struct EmtHeader
     fnd::RelPtr<Length> m_Length;
     uint32_t m_CurvesPerNode;
     fnd::RelPtr<Nodes> m_Nodes;
+    uint32_t m_CurvesPerCamera;
+    fnd::RelPtr<Nodes> m_Cameras;
 };
 
 static_assert(sizeof(EmtHeader::Curve) == 24);
-static_assert(sizeof(EmtHeader) == 20);
+static_assert(sizeof(EmtHeader::OwnLength) == 12);
+static_assert(sizeof(EmtHeader) == 28);
+
+/** @brief The curves of one node or one camera of an animation. Ours; the players of retail hold a pointer into the file. */
+class EmtCurves
+{
+public:
+    /**
+     * @brief Looks for the curves of a node. False when it is not there or damaged, and then there is nothing to play.
+     * @param PerNode how many curves a node has in the file
+     * @param Needed how many of them are played
+     */
+    bool Set(const capgras::ByteRange& Bytes, const EmtHeader* Header, const EmtHeader::Nodes* Table, uint32_t PerNode, uint32_t Node,
+             uint32_t Needed);
+
+    uint32_t GetFrameCount(void) const noexcept { return m_FrameCount; }
+
+    /** @brief The samples on both sides of a time. 0x1408CBE00 and 0x1403CEA50 (read). */
+    void GetSamples(uint32_t Index, float Frame, float& Now, float& Next) const noexcept;
+
+    /** @brief On the straight line between the two. */
+    float GetValue(uint32_t Index, float Frame) const noexcept;
+
+    /** @brief Three curves, one after the other. */
+    K_MATH::CVector GetVector(uint32_t First, float Frame) const noexcept;
+
+    /** @brief The same for three angles, which go from sample to sample as a rotation. */
+    K_MATH::CQuaternion GetRotation(uint32_t First, float Frame) const noexcept;
+
+private:
+    std::vector<const EmtHeader::Curve*> m_Curves;
+    uint32_t m_FrameCount = 0;
+};
 
 /** @brief Plays a node of an EMT animation. Class name from RTTI (vtable 0x140D06090), with CEmtManager (0x140D06080) in it. */
 class CEmtPlayer
@@ -89,7 +132,7 @@ public:
     static const char* GetNodeName(const capgras::ByteRange& Bytes, const EmtHeader* Header, uint32_t Node) noexcept;
 
     /** @brief In frames, of which 60 make a second. 0x1403CEEA0 (read). */
-    float GetLength(void) const noexcept { return static_cast<float>(m_FrameCount); }
+    float GetLength(void) const noexcept { return static_cast<float>(m_Curves.GetFrameCount()); }
 
     /**
      * @brief Position * rotation at a time in frames, or false while the node is hidden. 0x1408CCE30 (read). It reads the scale too, but
@@ -107,11 +150,50 @@ private:
         CurveIndex_Count = 10,
     };
 
-    void GetSamples(int Index, float Frame, float& Now, float& Next) const noexcept;
-    float GetValue(int Index, float Frame) const noexcept;
+    EmtCurves m_Curves;
+};
 
-    const EmtHeader::Curve* m_pCurves[CurveIndex_Count] = {};
-    uint32_t m_FrameCount = 0;
+/** @brief Plays a camera of an EMT animation. cgl::CEmtCameraPlayer by RTTI (vtable 0x140B7D7A8). */
+class CEmtCameraPlayer
+{
+public:
+    static constexpr float kFramesPerSecond = 60.0f; // 0x1403D01F0 (read), whatever the file says
+
+    CEmtCameraPlayer(void) = default;
+
+    /** @brief @param Bytes the whole file, @param Header its start. A damaged file leaves the player without an animation. */
+    CEmtCameraPlayer(const capgras::ByteRange& Bytes, const EmtHeader* Header, uint32_t Camera = 0);
+
+    /** @brief How many cameras an animation has, 0 for a damaged one. 0x1403CED50. */
+    static uint32_t GetCameraCount(const capgras::ByteRange& Bytes, const EmtHeader* Header) noexcept;
+
+    bool IsReady(void) const noexcept { return m_Curves.GetFrameCount() != 0; }
+
+    /** @brief In seconds. 0x1403CEEB0 (read). */
+    float GetLength(void) const noexcept { return static_cast<float>(m_Curves.GetFrameCount()) / kFramesPerSecond; }
+
+    /** @brief The time of its last sample. 0x140340E70 (read). */
+    float GetEnd(void) const noexcept { return static_cast<float>(m_Curves.GetFrameCount() - 1) / kFramesPerSecond; }
+
+    struct View
+    {
+        K_MATH::CMatrix m_Matrix;   // looks against its third column
+        float m_FieldOfView = 0.0f; // radians
+    };
+
+    /** @brief Where it is at a time. 0x1403D0120 and 0x1403CEEC0 (read). */
+    View GetView(float Seconds) const noexcept;
+
+private:
+    enum CurveIndex
+    {
+        CurveIndex_Rotation = 0,
+        CurveIndex_Position = 3,
+        CurveIndex_FieldOfView = 6,
+        CurveIndex_Count = 7, // of those that are played; newer files have six more
+    };
+
+    EmtCurves m_Curves;
 };
 
 } // namespace tp::effect_lib

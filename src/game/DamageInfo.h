@@ -6,6 +6,16 @@
 #include "game/CActor.h"
 #include "libtp/math/KMath.h"
 
+namespace snow
+{
+struct HitRates;
+
+namespace command
+{
+struct DamageHitSpec;
+}
+} // namespace snow
+
 /** @brief What is special about a hit. +0xA0 of it. Only what was read has a name; the names are ours. */
 enum DamageFlag : uint32_t
 {
@@ -16,17 +26,21 @@ enum DamageFlag : uint32_t
     DamageFlag_NoDefence = 0x10,     // the defence does not count
     DamageFlag_HasDirection = 0x20,  // it pushes where m_Direction says
     DamageFlag_ByFacing = 0x40,      // it pushes to the side of the attacker
-    DamageFlag_Charged = 0x80,       // m_Charge says how strong it is
-    DamageFlag_ChargedMore = 0x100,  //
+    DamageFlag_Throws = 0x80,        // off the feet, with m_ThrowForce
+    DamageFlag_ThrowsFar = 0x100,    // the same, and rolling on (inferred)
     DamageFlag_HitsAlways = 0x1000,  // also somebody who has just been hit
     DamageFlag_HitsBullet = 0x2000,  // a bullet
     DamageFlag_HitsBullets = 0x4000, // all of them
     DamageFlag_InWorld = 0x10000,    // the matrix is a place in the world, and none of the attacker's
     DamageFlag_Ailments = 0x1E0000,  // four that stay for a while: 0x1400FC610
     DamageFlag_Drains = 0x600000,    // a part of the life goes over to the attacker
+    DamageFlag_Unknown800 = 0x800,
     DamageFlag_Unknown800000 = 0x800000,
     DamageFlag_Unknown1000000 = 0x1000000, // hits whatever stands against it
-    DamageFlag_OnlyOne = 0x80000000,       // is over with the first one that it meets
+    DamageFlag_BySword = 0x10000000,       // of the player: 0x1406B77C0
+    DamageFlag_ByLargeSword = 0x20000000,
+    DamageFlag_BySpear = 0x40000000,
+    DamageFlag_OnlyOne = 0x80000000, // is over with the first one that it meets
 };
 
 /** @brief What came of a hit. The first word of what the one who is hit writes down; the names are ours. */
@@ -87,8 +101,8 @@ struct DamageInfo
     int32_t m_Life = 0;                                  // +0x64, its strength against each of the three
     int32_t m_Endurance = 0;                             // +0x68
     int32_t m_Guard = 0;                                 // +0x6C
-    float m_Charge = 0.0f;                               // +0x70, up to 1
-    float m_ChargeChance = 0.0f;                         // +0x74, up to 1: a tenth more by its square and chance
+    float m_ThrowForce = 0.0f;                           // +0x70, up to 1; the stronger, the less a defence helps
+    float m_Bonus = 0.0f;                                // +0x74, up to 1: a tenth more by its square and chance
     tp::K_MATH::CVector m_Point;                         // +0x80, its middle, in the world in any case
     tp::K_MATH::CVector m_Direction;                     // +0x90
     uint32_t m_Flags = 0;                                // +0xA0, DamageFlag
@@ -100,7 +114,8 @@ struct DamageInfo
     int32_t m_Number = 0;                                // +0xD0, what kind of blow it is: the numbers are the game's
     int32_t m_LeastLife = 0;                             // +0xDC, without m_pLeast
     const LeastDamage* m_pLeast = nullptr;               // +0xF0, of a blow out of an action
-    float m_LifeRate = 1.0f;                             // +0xF8, by who is hit: 0x1400E34B0
+    const snow::HitRates* m_pRates = nullptr;            // +0xF8, by who is hit and with what: 0x1400E34B0
+    const snow::command::DamageHitSpec* m_pSpec = nullptr; // +0xF0, all that the action says
 
     bool Has(uint32_t Flags) const noexcept { return (m_Flags & Flags) != 0; }
 
