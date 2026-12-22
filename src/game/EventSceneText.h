@@ -93,6 +93,33 @@ struct EventFade
     float m_End = 0.0f;
 };
 
+/** @brief CAMERA_BLUR, RADIAL_BLUR, DIRECTION_BLUR and CROSS_FADE, and the commands for them: a blur of the whole picture. */
+struct EventBlur
+{
+    /** @brief +0x48 in retail. 5 is the diffusion filter, for which no scene asks (measured). */
+    enum class Kind : int32_t
+    {
+        Camera = 1,
+        Radial = 2,
+        CrossFade = 3,
+        Direction = 4,
+        Steady = 6, // as long as it is there it is told anew in every frame, along curves if it has some
+    };
+
+    Kind m_Kind = Kind::Camera;
+    float m_Start = 0.0f; // seconds
+    float m_End = 0.0f;
+    bool m_bIsOnScreen = false;  // +0x4C
+    bool m_bIsDirection = false; // likewise, of a steady one
+    tp::K_MATH::CVector m_Place; // in the world, or on the screen from 0 to 1
+    float m_Angle = 0.0f;        // degrees (inferred; it is 0 in all)
+    float m_Length = 0.0f;
+    float m_Strength = 0.0f;
+    float m_Decay = 0.0f; // of the camera's
+    float m_DistancePower = 1.0f;
+    std::string m_Curves; // their name in event_curve.bxon
+};
+
 /** @brief An actor of a cut: a line that begins with the name of its model. 368 bytes in retail. */
 struct EventModel
 {
@@ -212,6 +239,7 @@ struct EventBlock
     EventCamera m_Camera;
     std::vector<EventAreaChange> m_Areas; // at most 64, +0x2280
     std::vector<EventFade> m_Fades;
+    std::vector<EventBlur> m_Blurs; // +0xC00
     std::vector<EventEffect> m_Effects; // at most 128, +0x600
     std::vector<EventCard> m_Cards;     // +0x2500
     std::vector<EventModel> m_Models;   // at most 160, +0x100

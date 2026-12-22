@@ -24,9 +24,9 @@ namespace tp::gx
  * LightStreak, LensBlur, LightShaft, LensGhost, ColorFilter, MotionBlur, FeedbackBlur, Fxaa, DisplayMap. Outside of it stand Upscale, Ssao,
  * Dof, Calibration, Glitch and two CopyPasses.
  *
- * Built are those that a stage or one of its areas switches on: DepthUpsample, Velocity, Taa, HeatShimmer, Luma, Brightness, KawaseBloom,
- * LightStreak, LightShaft, ColorFilter, Fxaa, DisplayMap, the copy and Dof. MotionBlur, LensBlur and LensGhost are never on: no code writes
- * their switches (measured). DiffusionFilter and FeedbackBlur wait for the code of the game that sets them.
+ * Built are those that a stage or one of its areas switches on, and the two that code of the game asks for: DepthUpsample, Velocity, Taa,
+ * DiffusionFilter, HeatShimmer, Luma, Brightness, KawaseBloom, LightStreak, LightShaft, ColorFilter, FeedbackBlur, Fxaa, DisplayMap, the
+ * copy and Dof. MotionBlur, LensBlur and LensGhost are never on: no code writes their switches (measured).
  */
 class PfxSystem
 {

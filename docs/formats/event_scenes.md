@@ -71,11 +71,14 @@ What a line does is inferred from its name and its numbers, unless something els
 | `EFFECT=number,index,model,number,part,first,last` | 81 | one at a place of an actor, by the number that the place has in the model; with a number that it does not have, at the actor |
 | `FADE_IN`, `FADE_OUT` | 55, 98 | colour, first and last frame |
 | `SCREEN=name,first,last` | 17 | a written card |
-| `CAMERA_BLUR`, `RADIAL_BLUR`, `DIRECTION_BLUR`, `CROSS_FADE` | 50, 18, 8, 3 | picture effects |
+| `CAMERA_BLUR=strength,decay,first,last` | 50 | the last pictures shine through ([renderer.md](../renderer.md), 9.9) |
+| `RADIAL_BLUR=x,y,z,length,strength,flag,first,last` | 18 | away from a place in the world; without `z` from one on the screen, 0 to 1 |
+| `DIRECTION_BLUR=angle,length,strength,flag,first,last` | 8 | the same way everywhere |
+| `CROSS_FADE=first,last` | 3 | from the picture as it is to the next ones |
 | `TIME_CURVE` | 10 | makes the scene's own time slower or faster |
 | `Z_NEAR`, `EFFECT_SPEED`, `TRANSLUCENT_SORT`, `CUT_NAME` | 1,273 each | one a cut |
 | `CHARA_BONE_EXEC=model,number,on` | 5,322 | whether hair and cloth of the actor swing (read) |
-| `CHARA_LIGHT_INDEX` | 5,322 | one an actor, -1 in all but one; not read |
+| `CHARA_LIGHT_INDEX` | 5,322 | one an actor, -1 in all but one, and so it asks for nothing |
 | `OBJ_MESSAGE` | 56 | a message to an actor of the map |
 | `APP_VALUE_CURVE`, `CAMERA_BLUR_CURVE`, `GRID_LIGHT_INDEX`, `LIGHT`, `END_CUT`, `DRAW_EVENT_END` | 14 in all | |
 
@@ -121,6 +124,10 @@ angles degrees, colours four floats from 0 to 1, and a text is an offset from it
 | ... parts of it, 12 bytes | 53 | +0 group, +8 seen or not |
 | 214, end | 25 | nothing |
 | 217, fade | 27 | +4 first and +8 last frame, +12 out (1) or in, +13 colour: 1 black, 2 white |
+| 221, blur of the last pictures | 27 | +4 strength, +8 decay, +12 first and +16 last frame, as a line `CAMERA_BLUR` |
+| 223, blur away from a place | 6 | +4 place on the screen, +12 length, +16 strength, +20 first and +24 last frame |
+| 224, blur one way | 2 | +4 angle, +8 length, +12 strength, +16 first and +20 last frame |
+| 236, blur that stays | 15 | +4 first and +8 last frame, these two as floats, +12 how it grows away from the place, +16 strength, +20 place on the screen, +28 length, +32 name of its curves in `event_curve.bxon`, +36 one way instead of away from the place, +37 whether it has curves |
 | 226, parts of the map | 296 | +4 group of parts, +8 first frame, +12 seen or not |
 | 232, message | 99 | +4 model, +8 number, +12 first frame, +16 message, +20 its value |
 | 237, the map's lamps | 201 | +8 group, +9 on or off |
@@ -289,8 +296,8 @@ of the makers are cards out of the lists (218). Missing in it is what comes over
 lists bring in and move (213, `EventCutModel`; they are there now), and which become visible by a number of their shader within some seconds (228,
 `EventCutDrawShader`).
 
-The blur of one cut and the shaking of the controller are missing. No other first scene
-needs a time curve. What the others add: messages to actors of the map, radial blur, single shaders.
+The shaking of the controller is missing. No other first scene needs a time curve. What the others add: messages to actors of the map, single
+shaders.
 
 A test for part 6: the motions in `_cmpl` and `_f_jp_cmpl` have 97 or 177 tracks, the player's model in the first scene has 177 bones. Its
 skeleton is a `.cjfs`, so the older engine's manager moves it, which takes a track by its number. Five motions of both kinds, one of them with
@@ -315,8 +322,7 @@ What they lack, by the number of scenes; one can lack several things:
 
 | Scenes | What | Where it comes from |
 |---|---|---|
-| 48 | nothing that we know of | |
-| 48 | blurs | `CAMERA_BLUR`, `RADIAL_BLUR`, `DIRECTION_BLUR` and 221 to 236; the passes for them do not exist yet |
+| 71 | nothing that we know of | |
 | 24 | lights that move, or change by a curve | 227 of the kind 3, or with a curve |
 | 19 | messages to actors of the map | `OBJ_MESSAGE`, 232; there is nobody in the viewer's maps who could hear them |
 | 18 | materials that change while a cut runs | 234 with a curve, or not from the first frame on |
@@ -324,8 +330,8 @@ What they lack, by the number of scenes; one can lack several things:
 | 7 | actors that dissolve | the last part of 213 |
 | 4 | slow motion | `TIME_CURVE` |
 | 4 | the map's lamps that belong to no group, off | 237 with the group 0 (0x1403F7090) |
-| 3 each | cross-fades, a light of the text, values on a curve | `CROSS_FADE`; `LIGHT`, `GRID_LIGHT_INDEX`; `APP_VALUE_CURVE` |
-| 1 each | blood, the light of effects, an end of its own, a shadow that is switched | 240, 238, `DRAW_EVENT_END`, `CHANGE_SHADOW_ENABLE` |
+| 3 each | a light of the text, values on a curve | `LIGHT`, `GRID_LIGHT_INDEX`; `APP_VALUE_CURVE` |
+| 1 each | blood, the light of effects, an end of its own, a shadow that is switched, a blur along a curve | 240, 238, `DRAW_EVENT_END`, `CHANGE_SHADOW_ENABLE`, `CAMERA_BLUR_CURVE` |
 
 What the list cannot know: music that a script starts beside the scene is not heard, and actors who stand in the map in the game are missing, or
 stand still where the scene leaves their motion to them (two models in two scenes). Three models of six scenes bring no skeleton that we find, so
@@ -340,6 +346,6 @@ map had before their first cut.
 
 ## 9. Not settled
 
-- What `CHARA_LIGHT_INDEX` does, and the fields of the commands that are not in the table of section 2; the XML names them.
+- What `CHARA_LIGHT_INDEX` does in the one line where it is not -1, and the fields of the commands that are not in the table of section 2; the XML names them.
 - The 7th to 12th curve of a camera.
 - How far a scene may run ahead of its sound when the sound is not there yet.

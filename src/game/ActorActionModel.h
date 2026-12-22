@@ -111,6 +111,9 @@ public:
     /** @brief How much of the motion a joint keeps. Of two for the same joint the first counts. 0x14067EB70 and 0x140565C00 (read). */
     void SetMotionShare(const char* Joint, float Share, float Seconds, Scope Until);
 
+    /** @brief The camera's blur ends with the action, or with the state. The work of a command::CameraBlur. */
+    void KeepCameraBlur(Scope Until) noexcept { m_KeepsCameraBlur[static_cast<size_t>(Until)] = true; }
+
     /** @brief The effects that go with the action, or with the state. */
     EffectWork& GetEffectWork(bool OfState) noexcept { return OfState ? m_StateEffects : m_ActionEffects; }
     FootStepWork& GetFootStepWork(bool OfState) noexcept { return OfState ? m_StateSteps : m_ActionSteps; }
@@ -146,6 +149,7 @@ private:
     static const command::ReserveCallCommandList* Take(MessageMap& Messages, uint32_t Hash, bool Forget);
 
     void EndMotionShares(Scope Until) noexcept;
+    void EndCameraBlur(Scope Until) noexcept;
 
     MotionWork m_MotionWork;                                        // +0x163C0
     ActionCommandExecutor m_Commands;                               // +0x14450
@@ -169,6 +173,7 @@ private:
     const command::SetBlends::Entry* m_pBlend = nullptr; // +0x3BAE8, for the next motion
     std::optional<float> m_NextStart;                    // +0x16474
     std::array<std::vector<int32_t>, 2> m_SharedJoints;  // of the works of SetBonePhysicsRate, by Scope
+    std::array<bool, 2> m_KeepsCameraBlur = {};          // likewise
     float m_RootWayRate = 0.0f;                          // +0x16234
     float m_RootTurnRate = 0.0f;                         // +0x16238
     tp::K_MATH::CVector m_RootWayScale = { 1.0f, 1.0f, 1.0f }; // +0x1623C

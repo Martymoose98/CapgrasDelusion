@@ -18,9 +18,11 @@
 #include "game/CLightMan.h"
 #include "game/CPathCamera.h"
 #include "game/CSnowCamera.h"
+#include "game/EventBlurs.h"
 #include "game/EventCards.h"
 #include "game/EventSceneLists.h"
 #include "game/PlayableManager.h"
+#include "game/ScreenEffects.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptSounds.h"
 #include "game/SkipMan.h"
@@ -204,7 +206,7 @@ bool CEventMan::IsCommandBuilt(uint32_t Type) noexcept
                                            EventCutScreen::kType, EventCutMaterial::kType, EventCutMapParts::kType,
                                            EventCutMapLights::kType, EventCutBook::kType };
 
-    return std::ranges::find(kBuilt, Type) != std::end(kBuilt);
+    return std::ranges::find(kBuilt, Type) != std::end(kBuilt) || IsEventBlur(Type);
 }
 
 /** @brief One command of the lists beside the text; what they do is the same as that of the lines. A part of 0x140389F40 (read). */
@@ -292,7 +294,7 @@ void CEventMan::ReadCommand(const tp::fwk::ActionCommand& Command, int32_t Cut)
     }
 
     default:
-        if (m_UnbuiltCommands.insert(Command.m_Type).second)
+        if (!ReadEventBlur(Command, Block) && m_UnbuiltCommands.insert(Command.m_Type).second)
         {
             capgras::Log("%s: commands with the number %u are not built", m_Name.c_str(), Command.m_Type);
         }
@@ -799,6 +801,8 @@ void CEventMan::Run(const EventBlock& Block, float Now, float Before, bool IsFir
             Fade.m_bShowsPicture ? Picture.ShowPicture(Colour, Seconds) : Picture.HidePicture(Colour, Seconds);
         }
     }
+
+    RunEventBlurs(Block, Now, Before, IsFirst, m_TextPack ? &*m_TextPack : nullptr);
 }
 
 // ---- The end ----------------------------------------------------------------------------------------------------------------------------
@@ -811,6 +815,7 @@ void CEventMan::Finish(bool IsSkipped)
     }
 
     m_bIsRunning = false;
+    snow::ScreenEffects::GetInstance().Reset(); // 0x14039CC0E and 0x14039D6E6
     EndBlock(m_Text.m_Scene);
     EndBlock(m_Text.m_Cuts[m_Cut]);
     CPathCamera::GetInstance().Stop();

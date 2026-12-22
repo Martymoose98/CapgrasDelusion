@@ -19,6 +19,7 @@
 #include "game/GameRandom.h"
 #include "game/GuardWalk.h"
 #include "game/PlayableManager.h"
+#include "game/ScreenEffects.h"
 #include "game/PlayerNeckController.h"
 #include "game/ScreenFade.h"
 #include "game/WeaponMan.h"
@@ -343,6 +344,23 @@ static void SetMotionShare(ActionCommandExecutorBase& Executor, const ActionComm
     {
         GetActor(Executor).SetMotionShare(Rate.m_Joint.Get(), Rate.m_MotionShare, Rate.m_Seconds,
                                           static_cast<ActorActionModel::Scope>(Rate.m_Scope));
+    }
+}
+
+static void BlurCamera(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Blur = Command.As<command::CameraBlur>();
+
+    if (Blur.m_Scope > command::CameraBlur::kForGood)
+    {
+        return;
+    }
+
+    ScreenEffects::GetInstance().SetCameraBlur(Blur.m_Seconds, Blur.m_Strength, Blur.m_Decay);
+
+    if (Blur.m_Scope < command::CameraBlur::kForGood)
+    {
+        GetActor(Executor).KeepCameraBlur(static_cast<ActorActionModel::Scope>(Blur.m_Scope));
     }
 }
 
@@ -816,7 +834,6 @@ static void DoNothing(ActionCommandExecutorBase&, const ActionCommand&)
 // The words in brackets are the classes that the commands leave behind, from RTTI.
 static constexpr char kMagicSpeed[] = "slower motions while magic is held (MotionSpeedOnMagicCharge)";
 static constexpr char kFeet[] = "feet that find the ground (FootIKType)";
-static constexpr char kBlur[] = "a blurred picture during an action (CameraBlur)";
 static constexpr char kFace[] = "the face that belongs to an action (ActionFacialType)";
 static constexpr char kGroundBlood[] = "blood on the ground that an action asks for (ReserveGroundBloodParam)";
 static constexpr char kGlitch[] = "a picture that breaks up during an action";
@@ -863,6 +880,7 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::CallListByFade::kType] = &CallForFade;
     Handlers[command::SetBonePhysicsRate::kType] = &SetMotionShare;
     Handlers[command::ChangeWeaponAttach::kType] = &AttachWeapon;
+    Handlers[command::CameraBlur::kType] = &BlurCamera;
     Handlers[command::CallListByMagic::kType] = &CallForMagic;
     Handlers[command::CallListBySideOfBook::kType] = &CallForSideOfBook;
     Handlers[command::NeckRotationToWhiteBook::kType] = &SetNeckToBook;
@@ -918,10 +936,10 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     // What standing, walking and jumping ask for beside. The numbers are the types.
     Handlers[59] = &DoNothing<0x14067CED0, kMagicSpeed>;
     Handlers[109] = &DoNothing<0x14067B7D0, kFeet>;
-    Handlers[149] = &DoNothing<0x14067A5E0, kBlur>;
 
     // Nobody moves, turns or strikes in another way without these. 14 does nothing in retail either: its handler is empty.
     Handlers[14] = &DoAsLittle;
+    Handlers[152] = &DoAsLittle; // 0x14067C5B0 asks for a motion blur, which retail never draws (docs/renderer.md, section 9.9)
     Handlers[123] = &DoNothing<0x140677C50, kFace>;
     Handlers[129] = &DoNothing<0x14067E2C0, kGroundBlood>;
     Handlers[150] = &DoNothing<0x14067E080, kGlitch>;

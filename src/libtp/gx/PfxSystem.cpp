@@ -8,6 +8,8 @@
 #include "libtp/gx/ColorFilterPass.h"
 #include "libtp/gx/CopyPass.h"
 #include "libtp/gx/DepthUpsamplePass.h"
+#include "libtp/gx/DiffusionFilterPass.h"
+#include "libtp/gx/FeedbackBlurPass.h"
 #include "libtp/gx/FxaaPass.h"
 #include "libtp/gx/HeatShimmerPass.h"
 #include "libtp/gx/KawaseBloomPass.h"
@@ -45,6 +47,7 @@ bool PfxSystem::Initialize(rhi::Device& Device, const res::ResourcePack& Shaders
     m_Chain.push_back(std::make_unique<DepthUpsamplePass>());
     m_Chain.push_back(std::make_unique<VelocityPass>());
     m_Chain.push_back(std::make_unique<TaaPass>());
+    m_Chain.push_back(std::make_unique<DiffusionFilterPass>());
     m_Chain.push_back(std::make_unique<HeatShimmerPass>());
     m_Chain.push_back(std::move(Luma));
     m_Chain.push_back(std::make_unique<BrightnessPass>());
@@ -52,6 +55,7 @@ bool PfxSystem::Initialize(rhi::Device& Device, const res::ResourcePack& Shaders
     m_Chain.push_back(std::make_unique<LightStreakPass>());
     m_Chain.push_back(std::make_unique<LightShaftPass>());
     m_Chain.push_back(std::make_unique<ColorFilterPass>());
+    m_Chain.push_back(std::make_unique<FeedbackBlurPass>());
     m_Chain.push_back(std::make_unique<FxaaPass>());
     m_Chain.push_back(std::make_unique<DisplayMapPass>());
 

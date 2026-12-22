@@ -648,7 +648,7 @@ block from 0x1407EEC7D on, the initial values are in 0x140896760 (read).
 | 1 | DepthUpsamplePass | there is a depth and the resolution scale (+1408) is below 1 | |
 | 2 | VelocityPass | there is a depth and nobody has given a velocity (+1368) | on |
 | 3 | TaaPass | byte +100 | on |
-| 4 | DiffusionFilterPass | +484 | off |
+| 4 | DiffusionFilterPass | +484 | off, until the game's code asks for it (9.9) |
 | 5 | HeatShimmerPass | +528 | off |
 | 6 | LumaPass | always | on |
 | 7 | BrightnessPass | a bloom, +280 or +324 | on |
@@ -660,7 +660,7 @@ block from 0x1407EEC7D on, the initial values are in 0x140896760 (read).
 | 13 | LensGhostPass | +264, as the lens blur | off, always |
 | 14 | ColorFilterPass | +232, +164, +292, +436, or +536 with a table of colours | off; a stage has it on |
 | 15 | MotionBlurPass | +240 | off, always |
-| 16 | FeedbackBlurPass | +248 and +244 above 0 | off |
+| 16 | FeedbackBlurPass | +248 and +244 above 0 | off, until the game's code asks for it (9.9) |
 | 17 | FxaaPass | +104 | on |
 | 18 | DisplayMapPass | always | on |
 
@@ -901,7 +901,8 @@ A bare address is a caller for which no class was found.
 |---|---|
 | events of the scripts, `ScriptEventItem` slot 1, in 0x140397930 | a list of effects with a time each, by kind (+72): 1 camera blur, 2 radial blur in the world or on the screen, 3 cross-fade, 4 radial blur by an angle, **5 diffusion filter, the only place that asks for it**. A second list sets the radial blur anew (0x14039975C), and a third one single numbers of both (0x14039B22E) |
 | Lua: `_SetRadialBlur` 0x140700C60, `_SetRadialBlurSnow` 0x140700DA0, `_SetCrossFade` 0x1406F87D0, `_SetGlitchFilter` 0x1406FB3F0 | one each |
-| commands of an action (docs/formats/actions.md): type 149 0x14067A5E0, types 150 and 151 (inferred from their order in 0x140696390) 0x14069C790 and 0x14069C960 | camera blur; radial blur in the world, with a number for +156 |
+| commands of an action (docs/formats/actions.md): type 149 0x14067A5E0; type 151 0x14067E0E0, by 0x14069C960 (read; for one magic alone) | camera blur; radial blur in the world, with a number for +156 |
+| command of type 150, 0x14067E080 (read) | glitch |
 | the same commands when they are over: `snow::command::CameraBlur::Work` 0x140553CC0, `RadialBlur::Work` 0x140553D90 (destructors) | set theirs to 0 |
 | the player, `snow::ActorPlayable`: hit (slot 171, 0x1406AC6B0) | glitch |
 | the player: messages (slot 180, 0x1406C4E60, 0x1406A8C90), slot 313 (0x1406C4430); 0x140629230, which `ActorPlayable` and `ActionMagicController` reach | radial blur |
@@ -920,6 +921,14 @@ A bare address is a caller for which no class was found.
   commands `_SetInMenuGlitch...PowerMax` set (0x1406FC3D0 to 0x1406FC490).
 - +1229 and +1230 are the options for the dark corners and the mirrored light: with one at 0 a stage's settings do not count (0x14035ACDD, 0x14035AD71).
   0x1403B3E30 and the option menu (0x140494D20) set them, and +1228, which 0x14035A120 does not read.
+- **Built** are the four blurs, the soft picture and less colour. `ScreenEffects` stands where the object does (the name is ours). Those who ask in ours: the command
+  149, the scenes of the story, the three Lua commands for blurs, the small scenes along a path, and the player with less than 30 % of their life left. For that
+  `ui_crisis_param` says that the camera shakes, that time stops for a moment, that the last pictures shine through, and that the colours go down to three quarters.
+  Not built: the glitch, the blur by pixels, and whoever is not built themselves, among them the hit that takes a combo to its next grade.
+- **Shares go by time in ours, on purpose** (`gx/KeptShare.h`). Retail mixes the picture with the one before it by a fixed share a frame, and its frames are never shorter
+  than a sixtieth of a second. Ours are, and with 240 frames a second a blur would be gone four times too early. So a share p that stays of a frame becomes p to the power
+  of 60 times the frame's seconds, which is p itself at 60 frames a second. That holds for this blur, the smoothing of edges over time, the reflections and the
+  shadows in the air.
 - **The motion blur is asked for and never drawn.** The action command of type 152 (0x14067C5B0) calls 0x14035C380, and 0x14035B290 lets the number
   fade, but 0x14035A120 does not hand it on, and nobody else reads the object (read; measured by the same search).
 

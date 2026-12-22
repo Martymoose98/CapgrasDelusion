@@ -227,10 +227,14 @@ add_library(libtp STATIC
     src/libtp/gx/CylinderShape.h
     src/libtp/gx/DepthUpsamplePass.cpp
     src/libtp/gx/DepthUpsamplePass.h
+    src/libtp/gx/DiffusionFilterPass.cpp
+    src/libtp/gx/DiffusionFilterPass.h
     src/libtp/gx/DisplayMapPass.cpp
     src/libtp/gx/DisplayMapPass.h
     src/libtp/gx/DofPass.cpp
     src/libtp/gx/DofPass.h
+    src/libtp/gx/FeedbackBlurPass.cpp
+    src/libtp/gx/FeedbackBlurPass.h
     src/libtp/gx/FxaaPass.cpp
     src/libtp/gx/FxaaPass.h
     src/libtp/gx/GlitchPass.cpp
@@ -247,6 +251,7 @@ add_library(libtp STATIC
     src/libtp/gx/IPfxPass.h
     src/libtp/gx/KawaseBloomPass.cpp
     src/libtp/gx/KawaseBloomPass.h
+    src/libtp/gx/KeptShare.h
     src/libtp/gx/LightShaftPass.cpp
     src/libtp/gx/LightShaftPass.h
     src/libtp/gx/LightStreakPass.cpp
@@ -811,6 +816,8 @@ add_library(game STATIC
     src/game/CollisionWorld.h
     src/game/CompanionMan.cpp
     src/game/CompanionMan.h
+    src/game/CrisisPicture.cpp
+    src/game/CrisisPicture.h
     src/game/DamageInfo.cpp
     src/game/DamageInfo.h
     src/game/DamageMan.cpp
@@ -833,6 +840,10 @@ add_library(game STATIC
     src/game/EventCaptionBoardWidget.h
     src/game/EventCards.cpp
     src/game/EventCards.h
+    src/game/EventBlurs.cpp
+    src/game/EventBlurs.h
+    src/game/EventCurves.cpp
+    src/game/EventCurves.h
     src/game/EventEffects.cpp
     src/game/EventEffects.h
     src/game/EventLights.cpp
@@ -988,6 +999,8 @@ add_library(game STATIC
     src/game/SceneBoot.h
     src/game/SceneSurroundings.cpp
     src/game/SceneSurroundings.h
+    src/game/ScreenEffects.cpp
+    src/game/ScreenEffects.h
     src/game/ScreenFade.cpp
     src/game/ScreenFade.h
     src/game/ScriptActors.cpp

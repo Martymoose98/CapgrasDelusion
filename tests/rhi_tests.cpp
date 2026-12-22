@@ -25,6 +25,7 @@
 #include <d3dcompiler.h>
 
 #include "libtp/gx/ColorFilterPass.h"
+#include "libtp/gx/DiffusionFilterPass.h"
 #include "libtp/gx/DofPass.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -1440,6 +1441,9 @@ public:
         m_Far = Far;
     }
 
+    /** @brief How long a picture lasts from now on; 0 for pictures that stand by themselves. */
+    void SetFrameSeconds(float Seconds) noexcept { m_FrameSeconds = Seconds; }
+
     /** @param Scale the part of Color's width and height that is the picture; the rest is not to be seen. */
     TestPicture Run(const TestPicture& Color, const TestPicture* Depth = nullptr, float Scale = 1.0f)
     {
@@ -1457,6 +1461,7 @@ public:
         Sources.m_LinearDepth = m_LinearDepth;
         Sources.m_NearClip = m_Near;
         Sources.m_FarClip = m_Far;
+        Sources.m_DeltaSeconds = m_FrameSeconds;
         m_Effects.Render(m_List, Sources, Result, m_Frame++ % tp::gx::PfxSystem::kFramesInFlight);
 
         return m_Exchange.Fetch(Result);
@@ -1469,6 +1474,7 @@ private:
     tp::gx::PictureTarget m_LinearDepth;
     float m_Near = 0.0f;
     float m_Far = 0.0f;
+    float m_FrameSeconds = 0.0f;
     tp::gx::PfxSystem m_Effects;
     uint32_t m_Frame = 0;
 };
@@ -3641,6 +3647,132 @@ static void TestLightStreaks(ChainTest& Chain)
     Settings.m_Bloom = {};
 }
 
+/** @brief The last picture shines through the next ones, and it takes as long to go whatever the frame rate is. */
+static void TestFeedbackBlur(ChainTest& Chain)
+{
+    static constexpr uint32_t kSize = 32;
+    static constexpr float kStrength = 0.75f;
+    static constexpr float kTolerance = 4.0f * kHalfFloatStep;
+    static constexpr float kFrameRates[] = { 60.0f, 240.0f };
+    static constexpr float kSeconds = 0.1f;
+
+    const TestPicture First(kSize, kSize, MakeNoise);
+    const TestPicture Second(kSize, kSize, [](uint32_t X, uint32_t Y) { return MakeNoise(X + 17, Y + 5); });
+    tp::gx::FeedbackBlurSetting& Setting = Chain.GetSettings().m_FeedbackBlur;
+
+    for (const float FrameRate : kFrameRates)
+    {
+        Setting = { kStrength, 1 };
+        Chain.SetFrameSeconds(1.0f / FrameRate);
+        CHECK(ComparePictures(Chain.Run(First), First) < kTolerance);
+
+        const auto Count = static_cast<int32_t>(kSeconds * FrameRate + 0.5f);
+        TestPicture Seen = First;
+
+        for (int32_t Frame = 0; Frame < Count; ++Frame)
+        {
+            Seen = Chain.Run(Second);
+        }
+
+        const float Left = std::pow(kStrength, kSeconds * kFrameRates[0]);
+        const TestPicture Wanted(kSize, kSize,
+                                 [&](uint32_t X, uint32_t Y)
+                                 {
+                                     Pixel Result = Second.At(static_cast<int32_t>(X), static_cast<int32_t>(Y));
+
+                                     for (uint32_t Channel = 0; Channel < 3; ++Channel)
+                                     {
+                                         const float Before = First.At(static_cast<int32_t>(X), static_cast<int32_t>(Y))[Channel];
+                                         Result[Channel] += Left * (Before - Result[Channel]);
+                                     }
+
+                                     return Result;
+                                 });
+        CHECK(ComparePictures(Seen, Wanted) < 4.0f * kTolerance);
+
+        // Off for a picture, so that the next frame rate begins anew.
+        Setting = {};
+        Chain.Run(First);
+    }
+
+    Chain.SetFrameSeconds(0.0f);
+}
+
+/** @brief Along a direction, a pixel a step: the seven samples of the shader with their weights. */
+static void TestDirectionBlur(ChainTest& Chain)
+{
+    static constexpr uint32_t kSize = 64;
+    static constexpr int32_t kSteps = 7;
+    static constexpr float kOwnWeight = 0.22f;
+    static constexpr float kFirstWeight = 0.01f; // of the farthest, and each nearer one has so much more:
+    static constexpr float kNextWeight = 0.03f;
+    static constexpr float kSum = 0.92f;
+    static constexpr float kPartOfLength = 8.0f; // a step is an eighth
+    static constexpr float kBlend = 0.5f;
+
+    const TestPicture Source(kSize, kSize, MakeNoise);
+    Chain.GetSettings().m_RadialBlur = { { 1.0f, 0.0f }, kPartOfLength / static_cast<float>(kSize), 1.0f, kBlend, 1, 1 };
+
+    const TestPicture Wanted(kSize, kSize,
+                             [&](uint32_t X, uint32_t Y)
+                             {
+                                 const auto Row = static_cast<int32_t>(Y);
+                                 Pixel Result = Source.At(static_cast<int32_t>(X), Row);
+
+                                 for (uint32_t Channel = 0; Channel < 3; ++Channel)
+                                 {
+                                     const float Own = Result[Channel];
+                                     float Sum = kOwnWeight * Own;
+
+                                     for (int32_t Step = kSteps; Step > 0; --Step)
+                                     {
+                                         const auto Place = static_cast<int32_t>((X + static_cast<uint32_t>(Step)) % kSize);
+                                         Sum += (kFirstWeight + kNextWeight * static_cast<float>(kSteps - Step)) * Source.At(Place, Row)[Channel];
+                                     }
+
+                                     Result[Channel] = Own + kBlend * (Sum / kSum - Own);
+                                 }
+
+                                 return Result;
+                             });
+    const float Worst = ComparePictures(Chain.Run(Source), Wanted);
+    CHECK(Worst < 0.02f);
+    printf("the blur along a direction: at most %.5f beside its samples\n", Worst);
+
+    Chain.GetSettings().m_RadialBlur = {};
+}
+
+/** @brief The curve, and what becomes of a picture of one colour: the shaders work with squares. */
+static void TestDiffusion(ChainTest& Chain)
+{
+    static constexpr uint32_t kSize = 32;
+    static constexpr float kColor = 0.5f;
+    static constexpr float kVariance = 8.0f;
+    static constexpr float kBlend = 0.6f;
+
+    const tp::gx::CbDiffusion Curve = tp::gx::DiffusionFilterPass::MakeConstants(kSize, true, kVariance, kBlend);
+    float Sum = 0.0f;
+
+    for (const float Weight : Curve.m_Weights)
+    {
+        Sum += Weight;
+    }
+
+    CHECK(std::fabs(Sum - 1.0f) < 1.0e-5f && Curve.m_Offsets[1][1] == 0.5f / kSize && Curve.m_Offsets[8][1] == -0.5f / kSize);
+    CHECK(Curve.m_Offsets[7][1] == 6.5f / kSize && Curve.m_Offsets[7][0] == 0.0f && Curve.m_Weights[7] < Curve.m_Weights[1]);
+
+    Chain.GetSettings().m_Diffusion = { kVariance, kBlend, 1 };
+
+    const float Square = kColor * kColor;
+    const float Soft = Square * Square;
+    const float Both = Square + Soft - Square * Soft;
+    const float Wanted = kColor + kBlend * (std::max(Both, Square) - kColor);
+    const TestPicture Seen = Chain.Run(TestPicture(kSize, kSize, [](uint32_t, uint32_t) { return Pixel{ kColor, kColor, kColor, 1.0f }; }));
+    CHECK(std::fabs(Seen.At(kSize / 2, kSize / 2)[0] - Wanted) < 4.0f * kHalfFloatStep);
+
+    Chain.GetSettings().m_Diffusion = {};
+}
+
 /** @brief Waves that are the same everywhere move the whole picture, by a part of the strength that goes by the distance. */
 static void TestHeatShimmer(ChainTest& Chain)
 {
@@ -3886,6 +4018,9 @@ static void TestWithGame(const char* GameFolder)
                 TestLightShafts(Chain);
                 TestLightStreaks(Chain);
                 TestHeatShimmer(Chain);
+                TestFeedbackBlur(Chain);
+                TestDirectionBlur(Chain);
+                TestDiffusion(Chain);
             }
 
             tp::gx::GxCentral::GetInstance().Finalize();
