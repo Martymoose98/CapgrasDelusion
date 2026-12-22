@@ -48,6 +48,8 @@ struct ModelChoice
     std::optional<int32_t> m_Entrance; // of the map, for the player
     std::string m_Player;              // who that is; empty: whom the game begins with
     std::vector<HandStep> m_Hands;     // instead of the devices
+    std::optional<int32_t> m_Weapon;   // the number of the player's; none: the one of the save
+    bool m_bDrawsWeapon = false;       // it begins in the hand
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
     bool m_bDashesByItself = false;    // whoever runs for some seconds
     bool m_bMovesPlayer = false;       // then m_Place is where the player goes when the script is ready
@@ -104,10 +106,11 @@ public:
     bool HasFailed(void) const noexcept { return m_bHasFailed; }
     uint64_t GetDrawnFrames(void) const noexcept { return m_DrawnFrames; }
 
-private:
-    static constexpr uint32_t kFramesInFlight = tp::gx::SceneMesh::kFramesInFlight;
     static constexpr uint32_t kPictureCount = 8;
     static constexpr uint32_t kFinishedPicture = kPictureCount; // behind the post effects, as the game shows it
+
+private:
+    static constexpr uint32_t kFramesInFlight = tp::gx::SceneMesh::kFramesInFlight;
 
     bool HasMap(void) const noexcept { return m_bFollowsGame || !m_MapName.empty(); }
     bool Prepare(void);

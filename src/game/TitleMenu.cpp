@@ -240,6 +240,13 @@ bool TitleMenuRootSequence::IsInTransition(void) const
            IsAt(TitleNode::Fade, TitleMarker::BlackOpen);
 }
 
+bool TitleMenuRootSequence::IsListening(void) const
+{
+    const bool IsBusy = m_State == State::LoadSettings || m_State == State::CheckDlc || m_bOpensTitle || m_bFillsMenu || m_bIsLeaving;
+
+    return !m_bIsDone && !IsBusy && !IsInTransition();
+}
+
 void TitleMenuRootSequence::Update(const MenuInput& Input, float DeltaSeconds)
 {
     if (m_bIsDone || IsInTransition())

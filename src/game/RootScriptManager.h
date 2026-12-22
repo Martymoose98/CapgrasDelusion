@@ -102,6 +102,7 @@ private:
     enum class Step : int32_t
     {
         Runs = 1108,
+        RadioAwaited = 983,  // the sentence that is being said
         PhaseAwaited = 1021, // the files of the map's script
         Ended = 1115,
     };

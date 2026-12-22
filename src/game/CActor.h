@@ -37,7 +37,9 @@ public:
     enum Kind : uint32_t
     {
         Kind_Player = 0x002,    // 0x1406C40A0
-        Kind_Unknown20 = 0x020, // no fall is deep to it: 0x1400DC360
+        Kind_Companion = 0x004, // 0x14016F630
+        Kind_Enemy = 0x008,     // 0x1405B4D20 and many more
+        Kind_Person = 0x020,    // of a map: 0x14019DF50. No fall is deep to them: 0x1400DC360
         Kind_Level = 0x080,     // 0x1400F0BB0
         Kind_Default = 0x200,   // 0x1401189D0
     };
@@ -122,6 +124,9 @@ public:
 
     /** @brief 192: a place over its feet. 0x1400EA450. */
     virtual tp::K_MATH::CVector GetShin(void) const noexcept;
+
+    /** @brief 203: where others look: 0x1400E0C50 for one without a head. */
+    virtual tp::K_MATH::CVector GetLookPlace(void) const noexcept;
 
     /** @brief 208: how large that sphere is. 0x1400F06F0. */
     virtual float GetRadius(void) const noexcept { return m_Radius; }

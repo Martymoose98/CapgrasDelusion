@@ -5,9 +5,10 @@
 #include "game/ScriptManager.h"
 
 /**
- * @brief The commands that are built, for the script of a map, in six groups. Retail's table is at 0x1413069A0; it has 965 names. What is
+ * @brief The commands that are built, for the script of a map, in seven groups. Retail's table is at 0x1413069A0; it has 965 names. What is
  * missing here says so when a script calls it.
  */
+std::span<const ScriptCommand> GetCompanionCommands(void) noexcept;
 std::span<const ScriptCommand> GetFlowCommands(void) noexcept;
 std::span<const ScriptCommand> GetPeopleCommands(void) noexcept;
 std::span<const ScriptCommand> GetProgressCommands(void) noexcept;

@@ -20,6 +20,12 @@ namespace tp::tanda
 
 class CompositionNode;
 
+/**
+ * @brief The PACK whose documents lend their sprites to all others, by names such as "loading_yona.anim_yo_run_01"; null for none. It has
+ * to stay as long as nodes that were made meanwhile. In retail ui/system is always there; how it finds them was not read.
+ */
+void SetCommonPack(const res::ResourcePack* pPack) noexcept;
+
 /** @brief Rotation, scale and movement in the plane: x' = m[0][0] x + m[0][1] y + m[0][2]. Retail uses 4 x 4 matrices. */
 struct Affine
 {

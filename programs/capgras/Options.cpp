@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "game/CTitleTask.h"
+#include "game/GameSaveData.h"
 
 static constexpr int32_t kDecimal = 10; // for strtol and its like
 
@@ -198,12 +199,13 @@ const char* Options::GetUsage(void) noexcept
            "choose one, Enter shows it alone or all of them, Escape closes the window.\n"
            "The third loads maps, one after the other, says what is in them and ends. The fourth draws one: W, A, S, D and\n"
            "the arrows or a pad fly through it, Shift is faster, 1 to 6 show the parts of the G-buffer, 7 what the map's\n"
-           "lamps and the sun light, 8 that as the game shows it, 0 a lamp of ours. Sky, sun, shadows and exposure are those\n"
+           "lamps and the sun light, 8 (at first) that as the game shows it, 0 a lamp of ours. Sky, sun, shadows and exposure are those\n"
            "of the map's stage, unless --stage names another or --ev says how bright. --detail is the game's own option: how\n"
            "large a mesh has to be on the screen for its finer levels of detail; full has nothing but the finest. The fifth draws\n"
            "a character (snow/chara/nier010), which stands in the map if there is a --view as well, on its floor when --place\n"
            "leaves the height out; the space bar takes its next motion. --entrance brings the player into the map, at that\n"
            "point of the map's script (1 is where most are entered): nierB, or the --player nierT, nierY, nierF or kaineE.\n"
+           "--weapon <number>[,drawn] gives the player another weapon than the save's, 0 to 50, at first in the hand if wanted.\n"
            "Then the game's camera follows, and it is played: W, A, S, D or the left stick walk, Alt slowly, the space bar or A\n"
            "jumps, twice, the mouse, the arrows or the right stick turn the camera. With --camera the view stays.\n"
            "With --auto-dash whoever runs for three seconds dashes: an option of the game's settings, off in a new save.\n"
@@ -220,7 +222,9 @@ const char* Options::GetUsage(void) noexcept
            "           [--flags <number>,...]: flags of the story that are on before a map with --scripts begins\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use]_...]\n"
-           "           [--keys <frame>:up|down|left|right|enter|escape,...]";
+           "           [--keys <frame>:up|down|left|right|enter|escape,...]\n"
+           "Keys come one after the other, none before its frame, and wait until the title listens. With --view the frames\n"
+           "count from when the map can be seen.";
 }
 
 bool Options::Parse(int32_t Count, char** Arguments)
@@ -369,6 +373,15 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--player")
     {
         m_Model.m_Player = Value;
+    }
+    else if (Name == "--weapon")
+    {
+        char* pEnd = nullptr;
+        m_Model.m_Weapon = strtol(Value, &pEnd, kDecimal);
+        m_Model.m_bDrawsWeapon = strcmp(pEnd, ",drawn") == 0;
+
+        return pEnd != Value && (*pEnd == '\0' || m_Model.m_bDrawsWeapon) && *m_Model.m_Weapon >= 0 &&
+               *m_Model.m_Weapon < static_cast<int32_t>(GameSaveData::kWeaponCount);
     }
     else if (Name == "--entrance")
     {

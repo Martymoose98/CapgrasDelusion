@@ -9,6 +9,7 @@
 #include <iterator>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include <Windows.h>
 #include <timeapi.h>
@@ -42,6 +43,7 @@ static constexpr uint32_t kIconNumber = 101;          // retail's; there only wh
 static constexpr int32_t kViewPriority = 122;       // that of TaskAppRender, whose place it takes
 static constexpr int32_t kLoadingPriority = 101;    // behind everything else that draws, so that it lies over it
 static constexpr uint64_t kKeyFrames = 8;           // how long a scripted key is held
+static constexpr uint64_t kSteadyFrames = 3;        // a menu listens for a frame before it begins to open
 static constexpr const char* kDlcFolder = "dlc/dlc01/";
 
 /** @brief Retail's own size, 1920 x 1080, or the largest one below it that leaves the window's frame on the screen. Ours. */
@@ -164,6 +166,11 @@ static void ApplyScriptSettings(const Options& Chosen, const GameSaveDataManager
     New.m_Language = ChooseLanguage(Chosen, Saves);
     New.m_Endings = pSystem != nullptr ? pSystem->m_Endings : 0;
 
+    if (pSystem != nullptr)
+    {
+        std::copy(std::begin(pSystem->m_Clothes), std::end(pSystem->m_Clothes), New.m_Clothes.begin());
+    }
+
     CScriptMan::GetInstance().SetSettings(New);
     ScriptSounds::GetInstance().SetOtherMusic(pSystem != nullptr && pSystem->m_HasTitleMusic != 0);
 }
@@ -212,6 +219,7 @@ public:
     {
         m_Level.SetDetail(Chosen.m_Detail);
         m_Level.SetLanguage(ChooseLanguage(Chosen, Saves));
+        LoadingScreen::GetInstance().SetLanguage(ChooseLanguage(Chosen, Saves));
 
         if (Chosen.m_Radio)
         {
@@ -313,7 +321,23 @@ protected:
         }
     }
 
-    /** @brief The keys of the command line, if there are any: they count without the focus, so that tests need not take it. */
+    /** @brief Whether a key would count now: the title may not be there yet, or not listen yet. */
+    bool IsListening(void)
+    {
+        if (m_Title.IsClosed())
+        {
+            return m_bHasSeenTitle || !IsPlayed();
+        }
+
+        m_bHasSeenTitle = true;
+
+        return m_Title.GetMenu() != nullptr && m_Title.GetMenu()->IsListening();
+    }
+
+    /**
+     * @brief The keys of the command line, if there are any: they count without the focus, so that tests need not take it. They come one
+     * after the other, none before its frame, and wait for the title.
+     */
     void UpdateInput(float DeltaSeconds) override
     {
         if (m_Options.m_Keys.empty())
@@ -322,13 +346,25 @@ protected:
             return;
         }
 
-        const uint64_t Frame = GetDrawnFrames();
         tp::hid::Keyboard::KeySet Keys;
+        const KeyPress* const pNext = m_NextKey < m_Options.m_Keys.size() ? &m_Options.m_Keys[m_NextKey] : nullptr;
 
-        for (const KeyPress& Press : m_Options.m_Keys)
+        m_ListeningFrames = IsListening() ? m_ListeningFrames + 1 : 0;
+
+        if (pNext != nullptr && m_KeyFramesLeft == 0 && m_ShownFrames >= pNext->m_Frame && m_ListeningFrames >= kSteadyFrames)
         {
-            const bool IsDown = Frame >= Press.m_Frame && Frame < Press.m_Frame + kKeyFrames;
-            Keys.set(static_cast<size_t>(Press.m_Key), Keys.test(static_cast<size_t>(Press.m_Key)) || IsDown);
+            m_KeyFramesLeft = kKeyFrames;
+        }
+        else if (pNext != nullptr && m_KeyFramesLeft > 0)
+        {
+            // The last one of these frames is without the key, so that the same one can follow.
+            --m_KeyFramesLeft;
+            m_NextKey += m_KeyFramesLeft == 0 ? 1 : 0;
+        }
+
+        if (pNext != nullptr && m_KeyFramesLeft > 0)
+        {
+            Keys.set(static_cast<size_t>(pNext->m_Key));
         }
 
         InputManager::GetInstance().Update(Keys, tp::hid::MouseRawState(), {}, true);
@@ -341,7 +377,10 @@ protected:
             RequestClose();
         }
 
-        const uint64_t DrawnFrames = GetDrawnFrames();
+        // A picture can be made of several layers. With --view the count begins when the map can be seen.
+        const uint64_t DrawnLayers = GetDrawnLayers();
+        const bool HasDrawn = DrawnLayers != std::exchange(m_DrawnLayers, DrawnLayers);
+        m_ShownFrames += HasDrawn && (IsPlayed() || !LoadingScreen::GetInstance().IsVisible()) ? 1 : 0;
         const TitleMenuRootSequence* Menu = m_Title.GetMenu();
 
         const bool IsOver = m_Title.HasFailed() || (Menu != nullptr && Menu->IsQuitRequested());
@@ -353,15 +392,15 @@ protected:
             RequestClose();
         }
 
-        if (!m_Options.m_CapturePath.empty() && DrawnFrames == m_Options.m_CaptureFrame)
+        if (!m_Options.m_CapturePath.empty() && m_ShownFrames == m_Options.m_CaptureFrame)
         {
             tp::gx::GxRenderSystem& Graphics = tp::gx::GxRenderSystem::GetInstance();
             m_bCaptureFailed = !CaptureBackBuffer(Graphics.GetDevice(), Graphics.GetSwapchain(), m_Options.m_CapturePath.c_str());
         }
 
-        m_GpuTimes.Update(tp::gx::GxRenderSystem::GetInstance().GetDevice(), DrawnFrames);
+        m_GpuTimes.Update(tp::gx::GxRenderSystem::GetInstance().GetDevice(), m_ShownFrames);
 
-        if (m_Options.m_FrameCount != 0 && DrawnFrames >= m_Options.m_FrameCount)
+        if (m_Options.m_FrameCount != 0 && m_ShownFrames >= m_Options.m_FrameCount)
         {
             RequestClose();
         }
@@ -375,7 +414,7 @@ private:
                m_Options.m_Model.m_PackName.empty();
     }
 
-    uint64_t GetDrawnFrames(void) const noexcept
+    uint64_t GetDrawnLayers(void) const noexcept
     {
         return m_View.GetDrawnFrames() + m_Level.GetDrawnFrames() + m_Title.GetDrawnFrames() +
                LoadingScreen::GetInstance().GetDrawnFrames();
@@ -386,6 +425,12 @@ private:
     MapLoadTask m_Maps;
     LevelViewTask m_Level;
     TitleScreen m_Title;
+    uint64_t m_DrawnLayers = 0;
+    uint64_t m_ShownFrames = 0;
+    size_t m_NextKey = 0; // of the command line
+    uint64_t m_KeyFramesLeft = 0;
+    uint64_t m_ListeningFrames = 0;
+    bool m_bHasSeenTitle = false;
     GpuTimes m_GpuTimes;
     bool m_bCaptureFailed = false;
     bool m_bIsClosing = false;

@@ -100,8 +100,6 @@ void GxCentral::Forget(ResTexture& Texture)
 void GxCentral::RecordInitCommands(rhi::CommandList& Commands)
 {
     const std::lock_guard<std::mutex> Guard(m_Lock);
-    m_Frame = (m_Frame + 1) % kFramesInFlight;
-    m_Uploads[m_Frame].clear();
 
     for (ResTexture* Texture : m_Pending)
     {
@@ -114,6 +112,25 @@ void GxCentral::RecordInitCommands(rhi::CommandList& Commands)
     }
 
     m_Pending.clear();
+}
+
+void GxCentral::ReadyToNextFrame(void)
+{
+    const std::lock_guard<std::mutex> Guard(m_Lock);
+    m_Frame = (m_Frame + 1) % kFramesInFlight;
+    m_Uploads[m_Frame].clear();
+}
+
+size_t GxCentral::GetUploadCount(void) const noexcept
+{
+    size_t Count = 0;
+
+    for (const std::vector<rhi::RefPtr<rhi::Texture>>& Uploads : m_Uploads)
+    {
+        Count += Uploads.size();
+    }
+
+    return Count;
 }
 
 } // namespace tp::gx

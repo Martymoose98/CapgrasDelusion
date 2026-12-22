@@ -191,6 +191,10 @@ the window closes (0x1404E17D0, 0x1404E1790). The function gets the number of th
 **Two talks belong to a person** (`_SetEventActionTalk`). The first is the one for the button. The second is a number of the **radio**: each
 time the player comes into their view, it is said with a chance of one in five, and then never again (0x140195131, 0x1402FE7A0).
 
+In the place of a number a script can give a function of its own (`_SetEventActionCallback`: the person, which of the two talks, the
+function, two values for it; 0x1406F9170, read). It gets the person's number and the two values. From then on the script is busy with that
+person, and nobody can speak to them, until it says that it is over. The shopkeepers work that way (measured).
+
 ## 5. Information windows
 
 (Read, unless something else is said. The program has it in `InfoWindow`, `MapInfoWindow` and `WindowInfoWidget`.)
