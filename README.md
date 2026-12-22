@@ -5,9 +5,10 @@ game, and the notes behind it: how its engine, renderer, start-up and file forma
 
 > *Capgras delusion: the belief that someone has been replaced by an identical double.*
 
-**Status: it reaches the main menu, and a free camera flies through its levels.** The program starts the way the game does, runs the game's own boot scene, plays the start-up
-logos and comes to the main menu, with its animation, texts, sounds, music and 3D scene. Every picture, text, mesh and sound comes out of
-your copy of the game, through the rebuilt engine.
+**Status: the beginning of the story can be played.** "New Game" leads from the main menu through the opening scene into the first map and
+its first fights, against enemies that strike back. The maps run by the game's own scripts: you walk from one to the next, talk to people,
+buy things, have your weapons made better, save and continue. The story can't be played through yet: magic, most enemies, the bosses,
+quests and most scenes are missing. Every picture, text, mesh and sound comes out of your copy of the game, through the rebuilt engine.
 
 | Works | Not yet |
 |---|---|
@@ -106,22 +107,34 @@ The game's folder, as the programs want it, is the one with the game's `.exe` an
 
 After the build it is `build/Release/capgras.exe`. The examples leave the folder out: write the whole path, or go there first.
 
-It plays the start-up logos and comes to the main menu; any button skips a logo. `--start menu` goes straight there, and `--language`
-takes another one than your save or Windows has (jp, en, fr, de, it, es, cs, ct, kr):
+It plays the start-up logos and comes to the main menu, and "New Game" begins the story from there; any button skips a logo.
+`--start menu` goes straight to the menu, and `--language` takes another one than your save or Windows has (jp, en, fr, de, it, es, cs,
+ct, kr):
 
 ```
 capgras --game "<game folder>"
 capgras --game "<game folder>" --start menu --language jp
 ```
 
-| | Keyboard | Pad | Mouse |
+| In the menus | Keyboard | Pad | Mouse |
 |---|---|---|---|
 | choose | the arrows, W, A, S and D | D-pad, left stick | point at it |
 | decide | Enter | A | left button |
 | back | Escape | B | right button |
 
-If you have played the game on this PC, the title takes the language, the buttons, the keys and the endings from your save. The save
-file is only read, never written; `--save none` leaves it alone.
+| In the game | Keyboard | Pad | Mouse |
+|---|---|---|---|
+| walk | W, A, S and D; Alt slowly | left stick | |
+| look | the arrows | right stick | move it |
+| jump, once more in the air | space bar | A | |
+| strike, light and heavy | | X and Y | left and right button |
+| talk, open, take | F | B | |
+| the home menu: things, weapons, healing | P | Start | |
+| the large map | M | Back | |
+
+If you have played the game on this PC, the title takes the language, the buttons, the keys and the endings from your save. The game's own
+save file is only read, never written, and `--save none` leaves it alone. What you save here goes into a folder of this program's own,
+`CapgrasDelusion\save` in your local data, or into `--save-folder`.
 
 A new player's menu is on black and has no music, as in the game. `--ending a` to `--ending e` show it as a save sees it that has
 reached that ending: A, B, C and E have their music, and D and E a 3D scene behind the menu
@@ -135,24 +148,25 @@ capgras --game "<game folder>" --textures
 capgras --game "<game folder>" --texture chara/boss/tkh/tkh020/tex_tkh020
 ```
 
-And it shows a map with its lamps, its sky, its sun and their shadows, so far without whoever lives there. W, A, S, D and the
-arrows or a pad fly through it, Page Up and Page Down lift the camera, Shift is faster; 1 to 6 show the parts of the G-buffer, 8 the
-finished picture, with which it begins, 0 a lamp of ours:
+And it shows a map by itself, with its lamps, its sky, its sun and their shadows, but nobody in it. W, A, S, D and the arrows or a pad
+fly through it, Page Up and Page Down lift the camera, Shift is faster; 1 to 6 show the parts of the G-buffer, 8 the finished picture,
+with which it begins, 0 a lamp of ours:
 
 ```
 capgras --game "<game folder>" --view a_mount_field_01 --camera 60,45,120,60,-15 --stage 36 --ev 13.5
 ```
 
-With `--entrance` a map is played, from the point where the game lets the player in, 1 in most of them: W, A, S, D or the left stick
-walk, Alt slowly, the space bar or A jumps, once more in the air, and the mouse, the arrows or the right stick turn the camera.
+With `--entrance` you walk through that map, from the point where the game lets the player in, 1 in most of them: W, A, S, D or the left
+stick walk, Alt slowly, the space bar or A jumps, once more in the air, and the mouse, the arrows or the right stick turn the camera.
 `--auto-dash` is the game's option that makes a dash of a long run.
 
 ```
 capgras --game "<game folder>" --view a_center_village_01 --entrance 1
 ```
 
-With `--scripts` as well the map is brought by its own script, which then runs in it, and the game goes from map to map: through the ways
-out, or with F or B at a door. `--place` puts the player somewhere else as soon as the script is ready, here in front of the way out:
+With `--scripts` as well the map is brought by its own script, with the people and things in it, and the game goes from map to map:
+through the ways out, or with F or B at a door. `--place` puts the player somewhere else as soon as the script is ready, here in front
+of the way out:
 
 ```
 capgras --game "<game folder>" --view a_desert_field_02 --entrance 1 --scripts
