@@ -243,7 +243,12 @@ void RadioPlayer::Update(float DeltaSeconds)
 
     if (m_View.IsWindowOpen())
     {
-        m_View.CloseWindow(false);
+        // Once: while it closes it is not ready any more (0x1404AABEE, read).
+        if (m_View.IsWindowReady())
+        {
+            m_View.CloseWindow(false);
+        }
+
         return;
     }
 

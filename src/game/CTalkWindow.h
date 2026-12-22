@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "game/CActor.h"
 #include "game/TalkPlayer.h"
 #include "game/TalkTexts.h"
 #include "game/TextDataMan.h"
@@ -82,6 +83,9 @@ private:
     const tp::res::ResourcePack* m_pTextPack = nullptr;
     const CTextDataMan* m_pTalkers = nullptr;
     TextLanguage m_Language = TextLanguage::English;
+    CActor::Handle m_Listener; // +0x462F60: of the sentence that is there now
+    CActor::Handle m_Speaker;  // +0x462F58
+    std::vector<CActor::Handle> m_Told; // who has been in a sentence of this talk, some more than once
     TalkTexts m_Texts;
     WindowTalkWidget m_Widget;
     TalkPlayer m_Player;

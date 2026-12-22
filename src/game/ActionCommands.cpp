@@ -8,9 +8,11 @@
 
 #include "capgras/Log.h"
 #include "game/ActionEffects.h"
+#include "game/ActionSounds.h"
 #include "game/ActorActionBody.h"
 #include "game/BattleStatus.h"
 #include "game/CCamera.h"
+#include "game/CameraShaker.h"
 #include "game/FightCommands.h"
 #include "game/FootSteps.h"
 #include "game/GameProgress.h"
@@ -578,6 +580,14 @@ static void SetCameraPitch(ActionCommandExecutorBase& Executor, const ActionComm
     Actor.GetActionCamera().Apply(Set, ActionLayer::Pitch, { Set.m_Pitch + OfBody, 0.0f, 0.0f }, false, false);
 }
 
+static void ShakeCamera(ActionCommandExecutorBase&, const ActionCommand& Command)
+{
+    if (const char* const pName = Command.As<command::ShakeCamera>().m_Name.Get())
+    {
+        camera_shaker::GetInstance().ShakeByName(pName, ShakeLayer::Action);
+    }
+}
+
 static void ForceMove(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
     GetActor(Executor).SetMoveSetting(static_cast<MoveSetting>(Command.As<command::ForceMoveType>().m_MoveType));
@@ -673,7 +683,6 @@ static void DoNothing(ActionCommandExecutorBase&, const ActionCommand&)
 static constexpr char kMagicSpeed[] = "slower motions while magic is held (MotionSpeedOnMagicCharge)";
 static constexpr char kFeet[] = "feet that find the ground (FootIKType)";
 static constexpr char kDamage[] = "whether the player can be hurt during an action (DamageHitStatus)";
-static constexpr char kSound[] = "sounds of an action (Sound)";
 static constexpr char kBlur[] = "a blurred picture during an action (CameraBlur)";
 
 static std::array<Handler, kCommandTypes> MakeHandlers(void)
@@ -750,17 +759,17 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
         &SetCameraLayer<command::CameraTargetYLerpRate, HeightRate, &command::CameraTargetYLerpRate::m_Rate>;
     Handlers[command::CameraTargetPosOffset::kType] = &SetCameraOffset;
     Handlers[command::CameraAnglePitch::kType] = &SetCameraPitch;
+    Handlers[command::ShakeCamera::kType] = &ShakeCamera;
 
     // Those with files of their own.
     AddEffectCommands(Handlers);
+    AddSoundCommands(Handlers);
     AddFootStepCommands(Handlers);
 
     // What standing, walking and jumping ask for beside. The numbers are the types.
     Handlers[59] = &DoNothing<0x14067CED0, kMagicSpeed>;
     Handlers[109] = &DoNothing<0x14067B7D0, kFeet>;
     Handlers[131] = &DoNothing<0x14067B360, kDamage>;
-    Handlers[142] = &DoNothing<0x14067DD90, kSound>;
-    Handlers[147] = &DoNothing<0x14067BF30, kSound>;
     Handlers[149] = &DoNothing<0x14067A5E0, kBlur>;
 
     AddFightHandlers(Handlers);

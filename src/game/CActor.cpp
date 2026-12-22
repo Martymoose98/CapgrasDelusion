@@ -106,6 +106,14 @@ CVector CActor::GetLookPlace(void) const noexcept
     return GetPosition() + m_WaistOffset * kHeight;
 }
 
+CMatrix CActor::GetSightPlace(void) const noexcept
+{
+    CMatrix Place = GetMatrix();
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, CActor::GetLookPlace());
+
+    return Place;
+}
+
 CVector CActor::GetShin(void) const noexcept
 {
     static constexpr CVector kShin = { 0.0f, 0.25f, 0.0f };

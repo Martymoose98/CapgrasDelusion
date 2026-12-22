@@ -267,6 +267,7 @@ public:
     float GetYaw(void) const noexcept override { return m_Yaw; }
     float GetPitch(void) const noexcept override { return m_Pitch; }
     float GetDistance(void) const noexcept override { return m_EyeDistance; }
+    bool IsNearEnoughToShake(float Farthest) const noexcept override;
     tp::K_MATH::CVector GetTarget(void) const noexcept override { return m_Target; }
 
     /**

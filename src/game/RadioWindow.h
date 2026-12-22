@@ -58,6 +58,7 @@ private:
     void OpenWindow(int32_t Talker) override;
     void CloseWindow(bool IsAtOnce) override;
     bool IsWindowOpen(void) const override { return m_Widget.IsOpen(); }
+    bool IsWindowReady(void) const override { return m_Widget.IsReady(); }
     void ShowText(int32_t Talker, const std::string& Text) override;
     std::vector<std::string> BreakText(const std::string& Text) const override;
     void RunCalls(const std::string& Calls) override;

@@ -80,6 +80,7 @@ public:
 
     /** @brief Where its weapon is now, in the hand or on the back. 0x1406BBF20 (read). */
     tp::K_MATH::CMatrix GetWeaponPlace(void) const noexcept;
+    tp::K_MATH::CVector GetSoundPlace(command::SoundSource Source) const noexcept override;
 
     /** @brief Takes the weapon in the hand or puts it away. +0x6BA51. */
     void SetWeaponInHand(bool Value) noexcept override { m_bHasWeaponInHand = Value; }
@@ -112,6 +113,9 @@ public:
     void OnWeaponChange(void);
 
     player_neck_controller* GetNeck(void) noexcept override { return &m_Neck; }
+
+    /** @brief 180: in 0x1406C4E60 (read). Of a talk only the turn of the head is built. */
+    int32_t HandleMessage(const ActorMessage& Message) override;
 
     /** @brief Whether the head stays straight, for a script. +0x6BA58. */
     void SetProhibitsNeck(bool Value) noexcept { m_bProhibitsNeck = Value; }
@@ -278,9 +282,6 @@ private:
     const PlayerPart* FindPart(int32_t Number) const noexcept;
 
     tp::K_MATH::CMatrix GetWeaponBase(void) const noexcept;
-
-    /** @brief The head with the axes of an actor. 280: 0x1401552B0 (read). */
-    tp::K_MATH::CMatrix GetHeadPlace(void) const noexcept;
 
     /** @brief How the names of actions begin: of those that dash, and of those in the air. */
     std::string GetDash(void) const;

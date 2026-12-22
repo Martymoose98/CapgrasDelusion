@@ -176,6 +176,7 @@ void CameraManager::Update(float Seconds)
     }
 
     Blend(Seconds);
+    m_Shakes.Update(m_Matrix, Seconds);
     m_State.m_Eye = m_Matrix.GetColumn(kTranslationColumn);
     m_State.m_Forward = m_Matrix.GetColumn(kForwardColumn);
     m_State.m_Up = m_Matrix.GetColumn(kUpColumn);

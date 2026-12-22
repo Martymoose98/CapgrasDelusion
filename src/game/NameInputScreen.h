@@ -6,11 +6,11 @@
 
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
+#include "game/MenuScreen.h"
 #include "game/NameInput.h"
 #include "game/TextDataMan.h"
 #include "game/UiFont.h"
 #include "game/WindowInfoWidget.h"
-#include "libtp/fwk/GameLoopTask.h"
 #include "libtp/fwk/tanda/RenderProcessDefault.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/tanda/Node.h"
@@ -19,7 +19,7 @@
  * @brief The question for the player's name on the screen, as TitleScreen is for the title. Ours. Its yes/no windows are the usual
  * information windows, which look alike; retail's are part of this picture (window_yesno).
  */
-class NameInputScreen final : public tp::fwk::GameLoopTask, public NameInputView
+class NameInputScreen final : public MenuScreen, public NameInputView
 {
 public:
     static constexpr const char* kPackName = "ui/tanda/event/event_input_name"; // in the widget's parameters
@@ -37,8 +37,9 @@ public:
     const NameInputRootSequence* GetSequence(void) const noexcept { return m_Sequence.get(); }
     bool HasFailed(void) const noexcept { return m_bHasFailed; }
 
-    /** @brief Nothing of it is there: it was not shown yet, or it is over. */
-    bool IsClosed(void) const noexcept { return !m_Packs[Pack_Picture]; }
+    bool IsReady(void) const noexcept override { return m_bHasFailed || m_Sequence != nullptr; }
+    bool IsDone(void) const noexcept override { return m_bHasFailed || (m_Sequence != nullptr && m_Sequence->IsDone()); }
+    bool IsClosed(void) const noexcept override { return !m_Packs[Pack_Picture]; }
 
     /** @brief Whether a key would count now. For tests. */
     bool IsListening(void) const noexcept;

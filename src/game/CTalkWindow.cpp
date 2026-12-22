@@ -3,7 +3,9 @@
 #include "capgras/Log.h"
 #include "game/CAudioMan.h"
 #include "game/CScriptMan.h"
+#include "game/PlayableManager.h"
 #include "game/RadioWindow.h"
+#include "game/ScriptActors.h"
 #include "game/ScriptCallbacks.h"
 #include "game/TaskSound.h"
 #include "game/TextCalls.h"
@@ -188,12 +190,75 @@ void CTalkWindow::AnswerScript(int32_t Place)
     }
 }
 
-/** @brief 0x1404E38E0 and 0x1404E1B60 (read): messages to the two actors, who turn to each other and move while they talk. */
+/** @brief The book that is with the player: it has a number of its own. */
+static constexpr int32_t kBook = 1025;
+
+/** @brief Who has a number in a talk; the player stands for the book, too. 0x14014B700 (read). */
+static CActor* FindTalkActor(int32_t Number)
+{
+    static constexpr int32_t kPlayer = -1;
+
+    if (Number == kPlayer || Number == kBook)
+    {
+        return snow::PlayableManager::GetInstance().GetPlayer();
+    }
+
+    return Number != TalkSentence::kNobody ? ScriptActors::GetInstance().FindUnique(Number) : nullptr;
+}
+
+/**
+ * @brief Tells the two of a sentence that they talk with each other, and the two from before that it is over. Without a sentence nobody
+ * talks any more. 0x1404E38E0 and 0x1404E1B60 (read), and 0x1404E2E70 for the end: retail tells it to everybody whom the talk names, ours
+ * to those who have been in a sentence.
+ */
 void CTalkWindow::ShowSpeaking(const TalkSentence* pSentence)
 {
-    if (pSentence != nullptr && pSentence->m_Speaker != TalkSentence::kNobody)
+    static constexpr int32_t kOnlyLooks = 1;
+
+    CActor* const pListener = pSentence != nullptr ? FindTalkActor(pSentence->m_Listener) : nullptr;
+    CActor* const pSpeaker = pSentence != nullptr ? FindTalkActor(pSentence->m_Speaker) : nullptr;
+    CActor* const pOldListener = CActor::Find(m_Listener);
+    CActor* const pOldSpeaker = CActor::Find(m_Speaker);
+
+    if (pListener == pOldListener && pSpeaker == pOldSpeaker)
     {
-        capgras::NotBuilt(0x1404E1B60, "that the two who talk turn to each other and move");
+        return;
+    }
+
+    if (pOldListener != nullptr && pOldListener != pListener)
+    {
+        pOldListener->HandleMessage({ ActorMessage::kTalkIsOver, pOldSpeaker, kOnlyLooks });
+    }
+
+    if (pOldSpeaker != nullptr && pOldSpeaker != pSpeaker)
+    {
+        pOldSpeaker->HandleMessage({ ActorMessage::kTalkIsOver, pOldListener });
+    }
+
+    if (pListener != nullptr && pListener != pOldListener && pSpeaker != nullptr)
+    {
+        pListener->HandleMessage({ ActorMessage::kTalksWith, pSpeaker, kOnlyLooks });
+        m_Told.push_back(pListener->GetHandle());
+    }
+
+    if (pSpeaker != nullptr && (pSpeaker != pOldSpeaker || pListener != pOldListener))
+    {
+        pSpeaker->HandleMessage({ ActorMessage::kTalksWith, pListener, pSentence->m_Speaker == kBook ? kOnlyLooks : 0 });
+        m_Told.push_back(pSpeaker->GetHandle());
+    }
+
+    m_Listener = pListener != nullptr ? pListener->GetHandle() : CActor::Handle();
+    m_Speaker = pSpeaker != nullptr ? pSpeaker->GetHandle() : CActor::Handle();
+
+    if (pSentence == nullptr)
+    {
+        for (const CActor::Handle& Told : std::exchange(m_Told, {}))
+        {
+            if (CActor* const pActor = CActor::Find(Told))
+            {
+                pActor->HandleMessage({ ActorMessage::kTalkEnds });
+            }
+        }
     }
 }
 

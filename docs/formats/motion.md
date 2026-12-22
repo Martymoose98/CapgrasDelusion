@@ -98,6 +98,10 @@ In a step (0x14083FBD0, 0x14083F9C0) a motion goes on by speed * seconds * 60 fr
 133 of 145 loops that is the same as the first (measured, within 2 %, the first track aside). The weight follows a curve with an
 exponent, 1 for a straight line.
 
+Channel 0 replaces, and all above it are differences: so characters are set up (0x140045A80, 0x1400EC840, read). A model of the old kind
+has one list of motions, that of its `.mdvl` and those of the `.cmfl` files that come with it (0x1403F9950, read). There are the faces: 11
+of the 31 files of people have `_facial_lip_ad`, the lips of somebody who speaks, the others have none (measured).
+
 The pose of a channel is that of its first motion that counts, then for each further one a slerp by weight / (weight + the sum so far)
 (0x14083E000). Then the channels are laid over each other (0x140844AD0), each where its mask and its motion have a bone:
 

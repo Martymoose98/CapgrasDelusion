@@ -45,6 +45,7 @@
 #include "game/CModelMotionManager.h"
 #include "game/CTask.h"
 #include "game/CTitleTask.h"
+#include "game/CameraShakes.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
@@ -6634,6 +6635,67 @@ static void TestActionPushes(void)
     World.Unload(Floor);
 }
 
+/** @brief The camera's shakes: how far, how long, and by which row. The sines go by chance, so only their bounds are known. */
+static void TestCameraShakes(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+    static constexpr float kAmplitude = 0.2f;
+
+    const CameraShakeParam Param = { { 0.5f, 40.0f, 1.0f, { kAmplitude, 0.0f, 0.0f } }, {} };
+    CameraShakes Shakes;
+    tp::K_MATH::CMatrix Matrix;
+
+    const auto Go = [&](int32_t Frames)
+    {
+        float Farthest = 0.0f;
+
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            Matrix = {};
+            Shakes.Update(Matrix, kSeconds);
+            const tp::K_MATH::CVector Place = Matrix.GetColumn(tp::K_MATH::kTranslationColumn);
+            CHECK(Place.m_Y == 0.0f && Place.m_Z == 0.0f);
+            Farthest = std::max(Farthest, std::fabs(Place.m_X));
+        }
+
+        return Farthest;
+    };
+
+    CHECK(Go(2) == 0.0f);
+
+    // It goes to the sides only, less and less, and is over after its half second.
+    Shakes.Start(ShakeLayer::Action, Param, 1.0f);
+    const float Early = Go(15);
+    const float Late = Go(15);
+    CHECK(Early > 0.5f * kAmplitude && Early <= kAmplitude && Late > 0.0f && Late <= 0.5f * kAmplitude + 0.001f);
+    CHECK(Go(5) == 0.0f);
+
+    // Stopped at once, or within a time; one without an end goes on until then.
+    CameraShakeParam Endless = Param;
+    Endless.m_Place.m_Seconds = 0.0f;
+    Shakes.Start(ShakeLayer::ScriptKey, Endless, 0.5f);
+    CHECK(Go(300) > 0.4f * kAmplitude && Go(60) <= 0.5f * kAmplitude);
+    Shakes.Stop(ShakeLayer::ScriptKey, 0.25f);
+    CHECK(Go(14) > 0.0f);
+    Go(2);
+    CHECK(Go(30) == 0.0f);
+    Shakes.Start(ShakeLayer::Hit, Endless, 1.0f);
+    Shakes.StopAll();
+    CHECK(Go(30) == 0.0f);
+
+    // A turn leaves the place alone.
+    const CameraShakeParam Turns = { {}, { 0.5f, 40.0f, 1.0f, { 0.0f, 0.0f, 0.01f } } };
+    CameraShakes Turning;
+    Turning.Start(ShakeLayer::Action, Turns, 1.0f);
+    Matrix = tp::K_MATH::MakeRotationY(1.0f);
+    Matrix.SetColumn(tp::K_MATH::kTranslationColumn, { 1.0f, 2.0f, 3.0f });
+    const tp::K_MATH::CVector Forward = Matrix.GetColumn(tp::K_MATH::kForwardColumn);
+    const tp::K_MATH::CVector Up = Matrix.GetColumn(tp::K_MATH::kUpColumn);
+    Turning.Update(Matrix, kSeconds);
+    CHECK(IsNear(Matrix.GetColumn(tp::K_MATH::kTranslationColumn), { 1.0f, 2.0f, 3.0f }));
+    CHECK(IsNear(Matrix.GetColumn(tp::K_MATH::kForwardColumn), Forward) && !IsNear(Matrix.GetColumn(tp::K_MATH::kUpColumn), Up));
+}
+
 int main(void)
 {
     TestHash();
@@ -6732,6 +6794,7 @@ int main(void)
     TestActorCrowd();
     TestScriptMode();
     TestActionPushes();
+    TestCameraShakes();
 
     printf("libtp_tests: %d failures\n", s_Failures);
 
