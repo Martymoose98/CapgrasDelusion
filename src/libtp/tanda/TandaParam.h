@@ -143,6 +143,45 @@ struct ShapeSource
 
 static_assert(sizeof(ShapeSource) == 36);
 
+enum class TextAlignX : uint8_t
+{
+    Left = 0,
+    Right = 1,
+    Center = 2, // 3 to 5 spread the letters over the box
+};
+
+enum class TextAlignY : uint8_t
+{
+    Top = 0,
+    Middle = 1,
+    Bottom = 2,
+};
+
+/** @brief Behind a text's layer (0x14005CAE0, 0x14005BD90, 0x1400669C0, read). */
+struct TextSource
+{
+    fnd::RelPtr<char> m_Text; // what the artist saw; the game mostly shows another one
+    xon::hash_utf8_ptr m_FontName;
+    float m_Color[3];
+    float m_OutlineColor[3];
+    float m_BoxX; // from the layer's own zero
+    float m_BoxY;
+    float m_BoxWidth;
+    float m_BoxHeight;
+    float m_ScaleX; // of the letters, not of the space between them
+    float m_ScaleY;
+    int16_t m_Tracking;   // space between letters, in 2000ths of their width
+    int16_t m_LineHeight; // 0: 1.2 times the size
+    uint8_t m_Size;
+    uint8_t m_OutlineWidth; // in pixels
+    TextAlignX m_AlignX;
+    TextAlignY m_AlignY;
+    uint8_t m_Unknown[3];
+    bool m_bHasBox;
+};
+
+static_assert(sizeof(TextSource) == 72);
+
 /** @brief A named time, and the name of the marker that follows it when its stretch is over. */
 struct Marker
 {

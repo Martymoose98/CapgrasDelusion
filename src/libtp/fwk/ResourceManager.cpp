@@ -3,6 +3,8 @@
 #include "capgras/Log.h"
 #include "libtp/gx/ResShader.h"
 #include "libtp/gx/ResTexture.h"
+#include "libtp/res/ResFile.h"
+#include "libtp/tanda/ResFontSdf.h"
 #include "libtp/tanda/ResTanda.h"
 #include "libtp/xon/ResXon.h"
 
@@ -21,13 +23,13 @@ static constexpr UnbuiltKind kUnbuiltKinds[] = {
     { "xap", 0x1451EC370 },        { "rmesh", 0x1451EC5B0 },  { "rskl", 0x1451EC2B0 },
     { "cjf", 0x1451EC190 },        { "cta", 0x1451EC250 },    { "pbs", 0x1451EBB00 },    { "pbc", 0x1451EBB60 },
     { "cmfl", 0x1451EBD60 },       { "cuf", 0x1451EC310 },    { "bact", 0x1415561D0 },
-    { "bfnt", 0x1451EB8D0 },       { "efd", 0x1451EBCA0 },    { "system_sse", 0x14513FD80 }, { "uvlmap", 0x14513FEA0 },
+    { "efd", 0x1451EBCA0 },        { "system_sse", 0x14513FD80 }, { "uvlmap", 0x14513FEA0 },
     { "ps_sse", 0x14513FDE0 },     { "albedo", 0x14513FE40 }, { "blvl", 0x14176F380 },   { "msp", 0x14176F320 },
     { "cgol", 0x14512CE20 },       { "mdvl", 0x14512D1E0 },   { "timl", 0x14512D300 },   { "ctf", 0x14512D000 },
     { "ctfl", 0x14512D000 },       { "scrl", 0x14512FB80 },   { "act", 0x14512D0C0 },    { "emt", 0x14512D060 },
     { "emtl", 0x14512D060 },       { "tkd", 0x14512FBE0 },    { "tnd", 0x14512FBE0 },    { "lpdl", 0x14512D180 },
     { "crvl", 0x14512CFA0 },       { "cmpl", 0x14512CEE0 },   { "pakl", 0x14512D240 },   { "raw", 0x14512D2A0 },
-    { "cap", 0x14512CDC0 },        { "inw", 0x14512D120 },    { "txd", 0x14512FC40 },    { "cjfs", 0x14512CE80 },
+    { "cap", 0x14512CDC0 },        { "inw", 0x14512D120 },    { "cjfs", 0x14512CE80 },
     { "cpfl", 0x14512CF40 },
 };
 
@@ -50,6 +52,10 @@ void ResourceManager::RegisterKinds(void)
     m_Factory.Register("rtex", [](void) { return std::make_unique<gx::ResTexture>(); });
     m_Factory.Register("shbin", [](void) { return std::make_unique<gx::ResShader>(); });
     m_Factory.Register("tanda", [](void) { return std::make_unique<tanda::ResTanda>(); });
+    m_Factory.Register("bfnt", [](void) { return std::make_unique<tanda::ResFontSdf>(); });
+
+    // Retail's class for it is the game's ResTXD (0x140C95078), which does nothing with the bytes either.
+    m_Factory.Register("txd", [](void) { return std::make_unique<res::ResFile>(); });
 
     for (const UnbuiltKind& Kind : kUnbuiltKinds)
     {

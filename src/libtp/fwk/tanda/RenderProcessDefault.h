@@ -44,6 +44,8 @@ public:
         VertexFlag_DistanceField = 0x100000,     // the distance is one channel, chosen by the two bits from bit 22 on
     };
 
+    static constexpr uint32_t kChannelShift = 22;
+
     /** @brief A picture to draw, for nodes that are not sprites: a letter of a text. */
     struct Quad
     {
@@ -91,6 +93,7 @@ private:
 
     void AddSprite(const tp::tanda::SpriteNode& Node);
     void AddShape(const tp::tanda::ShapeNode& Node);
+    void AddText(const tp::tanda::TextNode& Node);
     rhi::DescriptorSet& GetDescriptors(const rhi::RefPtr<rhi::TextureView>& Texture);
 
     rhi::Device* m_pDevice = nullptr;

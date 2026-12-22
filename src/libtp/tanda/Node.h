@@ -1,10 +1,12 @@
 #pragma once
 
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "libtp/res/ResourcePack.h"
 #include "libtp/tanda/ResTanda.h"
+#include "libtp/tanda/TextLayout.h"
 
 namespace tp::gx
 {
@@ -116,11 +118,30 @@ public:
     void GetFillColor(float (&Color)[3]) const noexcept;
 };
 
-/** @brief A text. Class name from RTTI (vtable 0x140CE8AA0). Not drawn yet: fonts are not built. */
+/** @brief A text. Class name from RTTI (vtable 0x140CE8AA0). It shows nothing until it has a font. */
 class TextNode final : public NodeBase
 {
 public:
     using NodeBase::NodeBase;
+
+    /**
+     * @brief The text and its font, whose textures are in FontPack; both must outlive the node. Retail looks the font up when it draws and
+     * takes the text from the widget (0x14083CA30, 0x1408390C0, read).
+     */
+    void SetText(const std::string& Text, const ResFontSdf& Font, const res::ResourcePack& FontPack);
+
+    const std::vector<Letter>& GetLetters(void) const noexcept { return m_Letters; }
+
+    /** @brief Null when the PACK does not have it. 0x140839410 (read). */
+    const gx::ResTexture* GetTexture(const FontGlyph& Glyph) const { return m_Textures.at(Glyph.m_TextureIndex); }
+
+    /** @brief The width of the outline as the pixel shader wants it: 0 to 0.4 of the distance field. 0x1400669C0 (read). */
+    float GetOutlineWidth(void) const noexcept { return m_OutlineWidth; }
+
+private:
+    std::vector<Letter> m_Letters;
+    std::vector<const gx::ResTexture*> m_Textures;
+    float m_OutlineWidth = 0.0f;
 };
 
 /** @brief An instance of a composition with a time of its own. Class name from RTTI (vtable 0x140CE56D0). */

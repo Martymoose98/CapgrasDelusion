@@ -11,10 +11,13 @@ using tp::fwk::tanda::RenderProcessDefault;
 using tp::gx::GxRenderSystem;
 using tp::tanda::CompositionNode;
 using tp::tanda::NodeBase;
+using tp::tanda::ResFontSdf;
+using tp::tanda::TextNode;
 
 static constexpr uint32_t kListMemorySize = 0x100000;
 static constexpr float kBlack[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 static constexpr char kPathSeparator = '/';
+static constexpr int32_t kCopyrightText = 30300000; // 0x1404F1C00
 
 /** @brief One node of every file the title shows, in the order of drawing: the black picture, the logos, the title. */
 static constexpr TitleNode kDrawOrder[] = { TitleNode::Fade, TitleNode::LogoBackground, TitleNode::Title };
@@ -49,6 +52,46 @@ static NodeBase* FindByPath(NodeBase* Root, const char* Path)
     return Found;
 }
 
+/** @brief The PACK that brings a language's font with it: the table at 0x140AC6180 (read). */
+static const char* GetLanguagePackName(TextLanguage Language)
+{
+    switch (Language)
+    {
+    case TextLanguage::Japanese:
+        return "ui/lang/lang_jp";
+    case TextLanguage::SimplifiedChinese:
+        return "ui/lang/lang_cn_s";
+    case TextLanguage::TraditionalChinese:
+        return "ui/lang/lang_cn_o";
+    case TextLanguage::Korean:
+        return "ui/lang/lang_kr";
+    default:
+        return "ui/lang/lang_en";
+    }
+}
+
+/** @brief The first font among the packs that Pack depends on; null when there is none. 0x1408392A0 (read). */
+static const ResFontSdf* FindFont(const tp::res::ResourcePack& Pack)
+{
+    for (const auto& Entry : Pack.GetDepends())
+    {
+        if (!Entry.m_Pack)
+        {
+            continue;
+        }
+
+        for (const auto& File : Entry.m_Pack->GetResources())
+        {
+            if (const auto* Font = dynamic_cast<const ResFontSdf*>(File.get()))
+            {
+                return Font;
+            }
+        }
+    }
+
+    return nullptr;
+}
+
 TitleScreen::TitleScreen(const InputManager& Input, TitleMenuRootSequence::StartMode Mode, TextLanguage Language)
     : m_Input(Input), m_StartMode(Mode), m_Language(Language)
 {
@@ -68,6 +111,8 @@ bool TitleScreen::OnInitialize(State)
     if (m_Packs.empty())
     {
         m_Packs[RenderProcessDefault::kShaderPackName] = {};
+        m_Packs[GetLanguagePackName(m_Language)] = {};
+        m_Packs[CTextDataMan::kCommonPackName] = {};
 
         for (const TitleNode Node : kDrawOrder)
         {
@@ -102,6 +147,8 @@ bool TitleScreen::OnInitialize(State)
     {
         return FailWith("it cannot be drawn");
     }
+
+    SetTexts();
 
     for (tp::rhi::RefPtr<tp::rhi::CommandList>& List : m_Lists)
     {
@@ -149,6 +196,26 @@ bool TitleScreen::CreateNodes(void)
     }
 
     return true;
+}
+
+/**
+ * @brief What TitleMenuBaseWidget does when it is made, 0x1404F1C00 (read). The other text of the title, tag_txt, is for a player's name
+ * that the PC version never sets, so it stays empty.
+ */
+void TitleScreen::SetTexts(void)
+{
+    const tp::res::ResourcePack& LanguagePack = *m_Packs[GetLanguagePackName(m_Language)];
+    const ResFontSdf* Font = FindFont(LanguagePack);
+    auto* Copyright = dynamic_cast<TextNode*>(FindByPath(FindNode(TitleNode::Title), "txt_all/copyright_txt"));
+
+    if (Font == nullptr || Copyright == nullptr ||
+        !m_Texts.Load(*m_Packs[CTextDataMan::kCommonPackName], CTextDataMan::kCommonFileName, m_Language))
+    {
+        capgras::Log("the title screen has no copyright line: a font, a text or its layer is missing");
+        return;
+    }
+
+    Copyright->SetText(m_Texts.Get(kCopyrightText), *Font, LanguagePack);
 }
 
 /** @brief The render system is idle by now, so nothing recorded is still in use. */

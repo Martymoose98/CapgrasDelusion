@@ -755,6 +755,99 @@ static void TestInput(void)
     CHECK(!Input.m_bIsActive && !Input.IsCancelPressed() && !Input.m_bHasAnyButton);
 }
 
+/** @brief A font document with a wide, a narrow and an empty glyph, for a size of 10, as a PACK would hold it. */
+static std::vector<uint8_t> MakeFontDocument(void)
+{
+    using namespace tp::tanda;
+
+    struct Document
+    {
+        int32_t m_Header[5];
+        int32_t m_Param[11];
+        FontGlyph m_Glyphs[3];
+        int32_t m_Texture[3];
+        char m_Name[4];
+    };
+
+    static constexpr FontGlyph kGlyphs[] = {
+        { ' ', 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 5.0f, 0, 0, 0, 0, 0, 0 },
+        { 'A', 0.0f, 0.0f, 0.5f, 0.5f, 1.0f, -8.0f, 10.0f, 8, 8, 0, 2, 0, 0 },
+        { 0xA9, 0.5f, 0.0f, 1.0f, 0.5f, -1.0f, -8.0f, 20.0f, 18, 8, 0, 3, 1, 0 },
+    };
+
+    // The pointers count from where they are themselves.
+    const auto Distance = [](size_t From, size_t To) { return static_cast<int32_t>(To) - static_cast<int32_t>(From); };
+    const float Metrics[] = { 8.0f, -2.0f, 20.0f, 6.0f, 4.0f };
+
+    Document Font = {};
+    memcpy(&Font.m_Header[0], tp::xon::kBxonMagic, sizeof(tp::xon::kBxonMagic));
+    Font.m_Header[1] = static_cast<int32_t>(tp::xon::kBxonVersion);
+    Font.m_Header[2] = static_cast<int32_t>(tpTandaFontSdfParam::kTypeId);
+    Font.m_Header[3] = Distance(12, offsetof(Document, m_Name));
+    Font.m_Header[4] = Distance(16, offsetof(Document, m_Param));
+
+    const size_t Param = offsetof(Document, m_Param);
+    memcpy(&Font.m_Param[1], Metrics, sizeof(Metrics));
+    Font.m_Param[6] = 10;
+    Font.m_Param[7] = static_cast<int32_t>(std::size(kGlyphs));
+    Font.m_Param[8] = Distance(Param + 32, offsetof(Document, m_Glyphs));
+    Font.m_Param[9] = 1;
+    Font.m_Param[10] = Distance(Param + 40, offsetof(Document, m_Texture));
+    memcpy(Font.m_Glyphs, kGlyphs, sizeof(kGlyphs));
+    Font.m_Texture[1] = Distance(offsetof(Document, m_Texture) + 4, offsetof(Document, m_Name));
+    memcpy(Font.m_Name, "tex", sizeof(Font.m_Name));
+
+    const uint8_t* Bytes = reinterpret_cast<const uint8_t*>(&Font);
+
+    return std::vector<uint8_t>(Bytes, Bytes + sizeof(Font));
+}
+
+static void TestFont(void)
+{
+    using namespace tp::tanda;
+
+    std::string_view Text = "A\xC2\xA9\xE3\x81\x82\xF0\x9F\x8E\xAE\xC2";
+    CHECK(TakeCharacter(Text) == 'A');
+    CHECK(TakeCharacter(Text) == 0xA9);
+    CHECK(TakeCharacter(Text) == 0x3042);
+    CHECK(TakeCharacter(Text) == 0x1F3AE);
+    CHECK(TakeCharacter(Text) == 0xFFFD && Text.empty()); // cut off in the middle
+
+    const std::vector<uint8_t> Document = MakeFontDocument();
+    ResFontSdf Font;
+    Font.SetHeader(tp::fnd::HashTextPtr("font.bfnt"), Document);
+    Font.Init();
+    CHECK(Font.FindGlyph('A') != nullptr && Font.FindGlyph('B') == nullptr && Font.FindGlyph(0xFFFFFFFF) == nullptr);
+
+    // Twice the font's size: "A (c)" is 2 * (10 + 5 + 20) wide, less what the first letter would be away from the edge.
+    TextSource Style = {};
+    Style.m_Size = 20;
+    Style.m_ScaleX = 1.0f;
+    Style.m_ScaleY = 1.0f;
+    Style.m_BoxX = -100.0f;
+    Style.m_BoxY = 7.0f;
+    Style.m_BoxWidth = 200.0f;
+    Style.m_BoxHeight = 50.0f;
+    Style.m_bHasBox = true;
+
+    std::vector<Letter> Letters = LayOutText("A B\xC2\xA9", Style, Font);
+    CHECK(Letters.size() == 2); // the space has no picture, the font no B
+    CHECK(Letters[0].m_Left == -100.0f && Letters[0].m_Right == -84.0f);
+    CHECK(Letters[0].m_Top == 7.0f + 2 * (6.0f - 8.0f) && Letters[0].m_Bottom == Letters[0].m_Top + 16.0f);
+    CHECK(Letters[1].m_Left == -100.0f + 2 * (-1.0f + 15.0f - 1.0f));
+
+    Style.m_AlignX = TextAlignX::Center;
+    Letters = LayOutText("A \xC2\xA9", Style, Font);
+    CHECK(Letters[0].m_Left == -34.0f);
+
+    Style.m_AlignX = TextAlignX::Right;
+    Style.m_AlignY = TextAlignY::Bottom;
+    Style.m_LineHeight = 25;
+    Letters = LayOutText("A\r\nA", Style, Font);
+    CHECK(Letters.size() == 2 && Letters[0].m_Left == 82.0f && Letters[1].m_Left == 82.0f);
+    CHECK(Letters[0].m_Top == 7.0f && Letters[1].m_Top == 32.0f);
+}
+
 int main(void)
 {
     TestHash();
@@ -771,6 +864,7 @@ int main(void)
     TestTitleWindows();
     TestTitleRepeat();
     TestInput();
+    TestFont();
     TestZstdVersion();
 
     printf("libtp_tests: %d failures\n", s_Failures);

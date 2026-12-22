@@ -1,5 +1,6 @@
 #include "libtp/tanda/Node.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "capgras/Log.h"
@@ -105,6 +106,35 @@ void ShapeNode::GetFillColor(float (&Color)[3]) const noexcept
     tanda::Evaluate(GetLayer()->GetSource<ShapeSource>().m_FillColor, GetOwner()->GetTime(), Color);
 }
 
+// ---- TextNode ------------------------------------------------------------------------------------------------------
+
+void TextNode::SetText(const std::string& Text, const ResFontSdf& Font, const res::ResourcePack& FontPack)
+{
+    static constexpr float kWidestOutline = 0.8f;
+
+    const TextSource& Source = GetLayer()->GetSource<TextSource>();
+    m_Letters = LayOutText(Text, Source, Font);
+    m_Textures.clear();
+
+    if (Font.GetParam() == nullptr)
+    {
+        return;
+    }
+
+    const tpTandaFontSdfParam& Param = *Font.GetParam();
+
+    for (const FontTexture& Texture : Param.m_Textures.Get())
+    {
+        const std::string FileName = std::string(Texture.m_Name.m_Text.Get()) + ".rtex";
+        m_Textures.push_back(dynamic_cast<const gx::ResTexture*>(FontPack.Find(fnd::HashTextPtr(FileName.c_str()))));
+    }
+
+    // From pixels of the text's size to the distance field, which reaches half its size to either side of the letter's edge.
+    const float Pixels = static_cast<float>(Source.m_OutlineWidth) * 0.5f * static_cast<float>(Param.m_Size);
+    const float Width = Pixels / (static_cast<float>(Source.m_Size) * Param.m_DistanceSize);
+    m_OutlineWidth = std::clamp(Width, 0.0f, kWidestOutline) * 0.5f;
+}
+
 // ---- CompositionNode -----------------------------------------------------------------------------------------------
 
 static uint32_t GetDepth(const CompositionNode* Node) noexcept
@@ -152,7 +182,6 @@ static std::unique_ptr<NodeBase> CreateNode(const Layer& Source, CompositionNode
         break;
     }
     case LayerType::Text:
-        capgras::NotBuilt(0x14083C640, "the UI's real texts, which need its fonts");
         return std::make_unique<TextNode>(&Source, &Owner);
     case LayerType::Shape:
         return std::make_unique<ShapeNode>(&Source, &Owner);

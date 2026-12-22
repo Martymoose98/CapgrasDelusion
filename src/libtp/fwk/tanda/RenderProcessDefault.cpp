@@ -196,6 +196,10 @@ void RenderProcessDefault::Add(const tp::tanda::CompositionNode& Root)
         {
             AddShape(*Area);
         }
+        else if (const auto* Text = dynamic_cast<const tp::tanda::TextNode*>(Child->get()))
+        {
+            AddText(*Text);
+        }
     }
 }
 
@@ -267,6 +271,48 @@ void RenderProcessDefault::AddShape(const tp::tanda::ShapeNode& Node)
     Add(Picture);
 }
 
+/** @brief The plain letters of 0x140058FC0, as 0x1400669C0 writes them (read). Not here yet: glow, shadow and the second outline. */
+void RenderProcessDefault::AddText(const tp::tanda::TextNode& Node)
+{
+    const auto& Source = Node.GetLayer()->GetSource<tp::tanda::TextSource>();
+
+    for (const tp::tanda::Letter& Part : Node.GetLetters())
+    {
+        const tp::tanda::FontGlyph& Glyph = *Part.m_pGlyph;
+        const gx::ResTexture* Texture = Node.GetTexture(Glyph);
+
+        if (Texture == nullptr || !Texture->GetTextureView())
+        {
+            continue;
+        }
+
+        Quad Picture = {};
+        Picture.m_pTexture = &Texture->GetTextureView();
+        Picture.m_BlendMode = Node.GetLayer()->m_BlendMode;
+
+        for (uint32_t Index = 0; Index < kCornersPerQuad; ++Index)
+        {
+            const bool IsRight = (Index & 1) != 0;
+            const bool IsBottom = (Index & 2) != 0;
+            const Vector2 Position = Node.GetWorld().Apply({ IsRight ? Part.m_Right : Part.m_Left, IsBottom ? Part.m_Bottom : Part.m_Top });
+
+            Vertex& Corner = Picture.m_Corners[Index];
+            Corner.m_Position[0] = Position.m_X;
+            Corner.m_Position[1] = Position.m_Y;
+            Corner.m_TexCoord[0] = IsRight ? Glyph.m_Right : Glyph.m_Left;
+            Corner.m_TexCoord[1] = IsBottom ? Glyph.m_Bottom : Glyph.m_Top;
+            std::copy(std::begin(Source.m_Color), std::end(Source.m_Color), Corner.m_Color);
+            Corner.m_Color[3] = Node.GetOpacity();
+            std::copy(std::begin(Source.m_OutlineColor), std::end(Source.m_OutlineColor), Corner.m_Color1);
+            Corner.m_Color2[1] = Node.GetOutlineWidth();
+            Corner.m_Flags = VertexFlag_DistanceField | (uint32_t{ Glyph.m_Channel } << kChannelShift) |
+                             (Glyph.m_UsesMedian != 0 ? VertexFlag_DistanceFieldRgb : 0u);
+        }
+
+        Add(Picture);
+    }
+}
+
 void RenderProcessDefault::Add(const Quad& Picture)
 {
     if (m_QuadCount == kMaxQuads || m_pDevice == nullptr)
@@ -303,6 +349,7 @@ rhi::DescriptorSet& RenderProcessDefault::GetDescriptors(const rhi::RefPtr<rhi::
         Set->SetConstants(0, rhi::StageMask_Vertex, m_ConstantViews[m_FrameSlot]);
         Set->SetTexture(0, rhi::StageMask_Pixel, Texture);
         Set->SetSampler(0, rhi::StageMask_Pixel, m_Sampler);
+        Set->SetSampler(1, rhi::StageMask_Pixel, m_Sampler); // for a mask, which no picture has yet
     }
 
     return *Set;

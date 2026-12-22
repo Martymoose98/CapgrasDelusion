@@ -75,6 +75,7 @@ add_library(libtp STATIC
     src/libtp/res/AssetArchiveContainer.h
     src/libtp/res/DecompressZstd.cpp
     src/libtp/res/DecompressZstd.h
+    src/libtp/res/ResFile.h
     src/libtp/res/Resource.cpp
     src/libtp/res/Resource.h
     src/libtp/res/ResourceLoader.cpp
@@ -98,10 +99,14 @@ add_library(libtp STATIC
     src/libtp/rhi/Swapchain.h
     src/libtp/tanda/Node.cpp
     src/libtp/tanda/Node.h
+    src/libtp/tanda/ResFontSdf.cpp
+    src/libtp/tanda/ResFontSdf.h
     src/libtp/tanda/ResTanda.cpp
     src/libtp/tanda/ResTanda.h
     src/libtp/tanda/TandaParam.cpp
     src/libtp/tanda/TandaParam.h
+    src/libtp/tanda/TextLayout.cpp
+    src/libtp/tanda/TextLayout.h
     src/libtp/thread/Thread.cpp
     src/libtp/thread/Thread.h
     src/libtp/xon/Bxon.h
@@ -120,6 +125,8 @@ add_library(game STATIC
     src/game/SceneBoot.h
     src/game/TaskResource.cpp
     src/game/TaskResource.h
+    src/game/TextDataMan.cpp
+    src/game/TextDataMan.h
     src/game/TitleMenu.cpp
     src/game/TitleMenu.h
     src/game/TitleScreen.cpp

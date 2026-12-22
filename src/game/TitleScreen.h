@@ -5,6 +5,7 @@
 #include <string>
 
 #include "game/InputManager.h"
+#include "game/TextDataMan.h"
 #include "game/TitleMenu.h"
 #include "libtp/fwk/GameLoopTask.h"
 #include "libtp/fwk/tanda/RenderProcessDefault.h"
@@ -47,6 +48,9 @@ private:
     bool FailWith(const std::string& Reason);
     bool CreateNodes(void);
 
+    /** @brief The copyright line; the texts are looked up in the PACKs that OnInitialize has loaded. */
+    void SetTexts(void);
+
     /** @brief The composition node a TitleNode stands for; null when the file has none. */
     tp::tanda::CompositionNode* FindNode(TitleNode Node) const;
 
@@ -56,6 +60,7 @@ private:
     std::map<std::string, tp::fnd::SharedHandle<tp::res::ResourcePack>> m_Packs;
     std::map<std::string, std::unique_ptr<tp::tanda::CompositionNode>> m_Roots; // by PACK
     std::map<TitleNode, tp::tanda::CompositionNode*> m_Nodes;
+    CTextDataMan m_Texts;
     std::unique_ptr<TitleMenuRootSequence> m_Menu;
     tp::fwk::tanda::RenderProcessDefault m_Renderer;
     tp::rhi::RefPtr<tp::rhi::CommandList> m_Lists[kFramesInFlight];

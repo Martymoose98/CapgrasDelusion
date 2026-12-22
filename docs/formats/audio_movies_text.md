@@ -47,7 +47,53 @@ Sofdec `.usm` instead.
   `cs ct de en es fr it ja kr`. They open in any text editor once `replicant_pack.py extract` has written the
   `.header` blobs.
 - **Text tables** live in `snow/text/` (`text_common`, `talk_all`, `radio_all`, `info_all`, `caption_all` - names the
-  exe loads, measured from its strings); text ids are an enum (`xp::TextID`, RTTI).
-- **Fonts**: `ui/font/<lang>_0` PACKs, imported by `lang1.arc` / `lang2.arc`'s `lang_<lang>.xap`; SDF fonts
-  (`tpTandaFontSdfParam`, `tp::tanda::ResFontSdf`).
+  exe loads, measured from its strings); text ids are an enum (`xp::TextID`, RTTI). `nier_text.txd` in `text_common` has one text a
+  line: its number, then Japanese, English, French, German, Italian, Spanish, Simplified Chinese, Traditional Chinese and Korean, with
+  tabs between them. The class is `CTextDataMan` (0x1400d7bd0; the name is in one of its messages). It puts the player's name in the
+  place of `<NIER>`, and gives `<NoText>` for a number it does not have. In C++: `src/game/TextDataMan.h`.
 - lehieugch68's NieR Text Tool (README) is a community editor for the game's text; not tested here.
+
+## Fonts: .bfnt (tpTandaFontSdfParam)
+
+In C++: `src/libtp/tanda/ResFontSdf.h` (the file), `TextLayout.h` (the letters' places). Status: **decoded**, but for one number
+(measured on the English font, read in 0x140838250, 0x14005bd90 and 0x1400669c0).
+
+A PACK `ui/font/<language>_0` holds one `.bfnt` and its atlas, a `.rtex` of 8 bits a channel. A PACK `ui/lang/lang_<language>` only
+imports the fonts of a language: `jp`, `en` (all European ones), `cn_s`, `cn_o`, `kr` (table at 0x140ac6180).
+
+```
++0x00 rel       name
++0x04 float     baseline of a line that is centred or at the bottom of its box
++0x08 float     the lowest point, negative
++0x0C float     not known; twice the size
++0x10 float     baseline of the first line of a text at the top of its box
++0x14 float     how many pixels the distances reach from 0 to 1
++0x18 u16       the size all of this is measured in (52)
++0x1C table     -> glyphs (40 bytes, sorted by character)
++0x24 table     -> textures (12): u32 hash, rel name without ".rtex" | u16 width, height
+
+glyph: u32 character | float u0, v0, u1, v1 | float offset x, offset y (from the pen on the baseline, down is positive) | float advance
+       | u16 width, height | u8 texture | u8 channel | u8 1: the distance is the middle one of red, green and blue
+```
+
+Each of the four channels holds other letters. A value is the distance to the letter's edge, 0.5 on the edge. The pixel shader
+`tanda_2d_p` (read in its bytecode) turns it into coverage with a smooth step that is one pixel wide: from `0.5 - w / 2` to `0.5 + w / 2`,
+`w` being the sum of the distance's changes to the next pixel to the right and below. An outline moves the outer edge down to
+`0.5 - width` and fills the space between with the second colour.
+
+Behind a text's layer in a `.tanda` file (72 bytes):
+
+```
++0x00 rel       the artist's text                  +0x04 u32, rel  the font's name ("font_0", which is no file's name)
++0x0C float[3]  colour                             +0x18 float[3]  outline colour
++0x24 float[4]  box: x, y, width, height           +0x34 float[2]  scale of the letters
++0x3C i16       tracking, in 2000ths of a letter's own advance
++0x3E i16       line height (0: 1.2 times the size)
++0x40 u8        size                               +0x41 u8        outline width in pixels
++0x42 u8        0 left, 1 right, 2 centre, 3 to 5 justified
++0x43 u8        0 top, 1 middle, 2 bottom          +0x47 u8        1: it has a box
+```
+
+The font's name matches no file, so the game takes the first font of the language's PACK that has the character (0x1400865b0, read).
+The characters 1 to 9 inside a text start codes for icons, sizes and colours (0x14005cee0); ours leaves them out, as well as breaking
+lines at the edge of the box.

@@ -20,6 +20,13 @@ static bool IsSourceInside(const Layer& Value, const capgras::ByteRange& Bytes) 
         return Bytes.Contains(&Source, sizeof(Source)) && IsNameInside(Source, Bytes);
     }
 
+    if (Value.m_Type == LayerType::Text)
+    {
+        const TextSource& Source = Value.GetSource<TextSource>();
+
+        return Bytes.Contains(&Source, sizeof(Source)) && Bytes.ContainsText(Source.m_Text.Get());
+    }
+
     if (Value.m_Type != LayerType::Shape)
     {
         return true;

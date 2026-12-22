@@ -3,7 +3,7 @@
 The whole user interface is made of these: compositions of layers whose properties change over time, in the manner of After Effects.
 146 files under `ui/` (census). In C++: `src/libtp/tanda/TandaParam.h` (the file), `Node.h` (the playback),
 `src/libtp/fwk/tanda/RenderProcessDefault.h` (the drawing). Status: **sprites, shapes, compositions, markers and tracks are decoded**
-(measured on `title_menu`, `logo` and `filter`, read in the functions named below); texts and effects in part, masks not.
+(measured on `title_menu`, `logo` and `filter`, read in the functions named below); texts too, effects in part, masks not.
 
 A PACK holds one `.tanda` file, often the `.rtex` atlas its sprites are cut from, and nothing says so but the names: a sprite carries
 the file name of its texture. All pointers are relative to their own address; "table" is `u32 count, rel -> first`.
@@ -30,6 +30,7 @@ Layer (48 bytes, then what it shows). The first layer of a composition is the to
 +0x24 rel       properties
 +0x28 table     -> rel -> effects, each starting with its kind
 +0x30           sprite and composition: u32 hash, rel name in this file
+                text: 72 bytes, see [audio_movies_text.md](audio_movies_text.md)
                 shape: u32 kind, table -> outlines, table -> outline colours, table -> outline widths, table -> fill colours
 ```
 
@@ -78,4 +79,3 @@ the sRGB formats of the atlases). Ours draws through an sRGB view of the back bu
   and saturation, and two that only texts and outlined pictures get, a glow and a shadow (0x140059860, read). Which number is which was
   not settled. `title_menu` has one, of kind 3, on the picture a button shows when it is pressed; it seems to be one of the last two,
   which would change nothing there (inferred).
-- Text layers: their font and size. See [audio_movies_text.md](audio_movies_text.md) for the fonts and the texts.
