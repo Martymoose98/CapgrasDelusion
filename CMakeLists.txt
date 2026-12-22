@@ -451,6 +451,9 @@ add_library(wwise STATIC
     src/wwise/AkRecordReader.h
     src/wwise/AkReverbDsp.cpp
     src/wwise/AkReverbDsp.h
+    src/wwise/AkSpeakerPan.cpp
+    src/wwise/AkSpeakerPan.h
+    src/wwise/AkTransform.h
     src/wwise/AkTypes.h
     src/wwise/AkVorbisCodebook.cpp
     src/wwise/AkVorbisDecoder.cpp
@@ -458,6 +461,8 @@ add_library(wwise STATIC
     src/wwise/AkVorbisMdct.cpp
     src/wwise/CAkAction.cpp
     src/wwise/CAkAction.h
+    src/wwise/CAkAttenuation.cpp
+    src/wwise/CAkAttenuation.h
     src/wwise/CAkAudioLibIndex.h
     src/wwise/CAkAudioMgr.cpp
     src/wwise/CAkAudioMgr.h
@@ -485,6 +490,8 @@ add_library(wwise STATIC
     src/wwise/CAkIndexable.h
     src/wwise/CAkLEngine.cpp
     src/wwise/CAkLEngine.h
+    src/wwise/CAkListener.cpp
+    src/wwise/CAkListener.h
     src/wwise/CAkMediaCache.cpp
     src/wwise/CAkMediaCache.h
     src/wwise/CAkMeterFX.cpp
@@ -503,6 +510,8 @@ add_library(wwise STATIC
     src/wwise/CAkNodeModifiers.h
     src/wwise/CAkPBI.cpp
     src/wwise/CAkPBI.h
+    src/wwise/CAkPath.cpp
+    src/wwise/CAkPath.h
     src/wwise/CAkParameterEQFX.cpp
     src/wwise/CAkParameterEQFX.h
     src/wwise/CAkParameterNodeBase.cpp
@@ -518,6 +527,8 @@ add_library(wwise STATIC
     src/wwise/CAkResampler.h
     src/wwise/CAkRoomVerbFX.cpp
     src/wwise/CAkRoomVerbFX.h
+    src/wwise/CAkSinkFile.cpp
+    src/wwise/CAkSinkFile.h
     src/wwise/CAkSinkXAudio2.cpp
     src/wwise/CAkSinkXAudio2.h
     src/wwise/CAkSrcLpHpFilter.cpp
@@ -555,6 +566,8 @@ add_library(game STATIC
     src/game/BgManager.h
     src/game/ButtonSelectionController.cpp
     src/game/ButtonSelectionController.h
+    src/game/CAudioMan.cpp
+    src/game/CAudioMan.h
     src/game/CActor.cpp
     src/game/CActor.h
     src/game/CActorModelBase.cpp
@@ -588,6 +601,8 @@ add_library(game STATIC
     src/game/GameSaveDataManager.h
     src/game/GameFlags.cpp
     src/game/GameFlags.h
+    src/game/GroundMaterials.cpp
+    src/game/GroundMaterials.h
     src/game/InfoWindow.cpp
     src/game/InfoWindow.h
     src/game/InputManager.cpp
@@ -599,6 +614,8 @@ add_library(game STATIC
     src/game/MotionBinder.h
     src/game/MotionWork.cpp
     src/game/MotionWork.h
+    src/game/PathSounds.cpp
+    src/game/PathSounds.h
     src/game/PlayableManager.cpp
     src/game/PlayableManager.h
     src/game/PlayerInput.cpp
@@ -616,14 +633,19 @@ add_library(game STATIC
     src/game/ScriptCallbacks.h
     src/game/ScriptCommands.cpp
     src/game/ScriptCommands.h
+    src/game/ScriptCommandsSound.cpp
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
+    src/game/ScriptSounds.cpp
+    src/game/ScriptSounds.h
     src/game/ScriptState.cpp
     src/game/ScriptState.h
     src/game/ScriptTable.cpp
     src/game/ScriptTable.h
     src/game/SnowEffectMan.cpp
     src/game/SnowEffectMan.h
+    src/game/SoundGameObject.cpp
+    src/game/SoundGameObject.h
     src/game/SoundMap.cpp
     src/game/SoundMap.h
     src/game/StageEnvironment.cpp

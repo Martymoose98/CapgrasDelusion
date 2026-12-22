@@ -100,9 +100,10 @@ float AkEvaluateCurve(const std::vector<AkRtpcPoint>& Points, float Value) noexc
         return 0.0f;
     }
 
-    if (Value <= Points.front().m_From || Value >= Points.back().m_From)
+    // On the first point itself the curve counts already (0x140981080, read), and an S curve begins a little beside its point.
+    if (Value < Points.front().m_From || Value >= Points.back().m_From)
     {
-        return Value <= Points.front().m_From ? Points.front().m_To : Points.back().m_To;
+        return Value < Points.front().m_From ? Points.front().m_To : Points.back().m_To;
     }
 
     const auto IsBeyond = [Value](const AkRtpcPoint& Point) { return Point.m_From > Value; };
@@ -119,35 +120,31 @@ float AkEvaluateCurve(const std::vector<AkRtpcPoint>& Points, float Value) noexc
     return AkInterpolate(Progress, Start.m_To, End->m_To, static_cast<AkCurveInterpolation>(Start.m_Interpolation));
 }
 
-float AkRtpcSubscription::Evaluate(float Value) const noexcept
+float AkScaleCurveHeight(float Height, uint8_t Scaling) noexcept
 {
-    enum Scaling : uint8_t
-    {
-        Scaling_Volume = 2, // -1 to 0 to 1: from silence to unchanged to as loud as can be
-        Scaling_PowerOfTen = 3,
-        Scaling_Decibels = 4,
-    };
-
     static constexpr float kLoudest = 4096.0f;
 
-    const float Height = AkEvaluateCurve(m_Points, Value);
-
-    switch (m_Scaling)
+    switch (Scaling)
     {
-    case Scaling_Volume:
+    case AkCurveScaling_Volume:
         if (std::abs(Height) >= 1.0f)
         {
             return std::copysign(kLoudest, Height);
         }
 
         return Height < 0.0f ? AkGainToDecibels(1.0f + Height) : -AkGainToDecibels(1.0f - Height);
-    case Scaling_PowerOfTen:
+    case AkCurveScaling_PowerOfTen:
         return std::pow(10.0f, Height);
-    case Scaling_Decibels:
+    case AkCurveScaling_Decibels:
         return AkDecibelsToGain(Height);
     default:
         return Height;
     }
+}
+
+float AkRtpcSubscription::Evaluate(float Value) const noexcept
+{
+    return AkScaleCurveHeight(AkEvaluateCurve(m_Points, Value), m_Scaling);
 }
 
 // ---- What a property is now ------------------------------------------------------------------------------------------------------

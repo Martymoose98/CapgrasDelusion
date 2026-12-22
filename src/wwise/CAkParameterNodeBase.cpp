@@ -33,15 +33,43 @@ static void ReadFxSlots(AkRecordReader& Record, std::vector<AkFxSlot>& Slots)
     }
 }
 
-/** @brief 0x1409D48B0 (read). A path that a sound follows is passed over; nothing plays one yet. */
+/** @brief The ways that a sound can go: the points of all of them, then which belong to which, then how far chance takes them. */
+static void ReadPaths(AkRecordReader& Record, AkPositioning& Positioning)
+{
+    static constexpr size_t kVertexSize = 3 * sizeof(float) + sizeof(int32_t);
+    static constexpr size_t kPathSize = 2 * sizeof(uint32_t);
+    static constexpr size_t kRangeSize = 3 * sizeof(float);
+
+    Record.Skip(sizeof(uint8_t) + sizeof(int32_t)); // the order of several, the time between them
+    Positioning.m_Path.resize(Record.ReadCount<uint32_t>(kVertexSize));
+
+    for (AkPathVertex& Vertex : Positioning.m_Path)
+    {
+        Vertex.m_Position.m_X = Record.Read<float>();
+        Vertex.m_Position.m_Y = Record.Read<float>();
+        Vertex.m_Position.m_Z = Record.Read<float>();
+        Vertex.m_Milliseconds = Record.Read<int32_t>();
+    }
+
+    const uint32_t PathCount = Record.ReadCount<uint32_t>(kPathSize + kRangeSize);
+    Record.Skip(uint64_t{ PathCount } * (kPathSize + kRangeSize));
+
+    if (PathCount > 1)
+    {
+        capgras::NotBuilt(0x140A069B0, "sounds that choose between several ways");
+    }
+}
+
+/** @brief 0x1409D48B0 (read). */
 static AkPositioning ReadPositioningParams(AkRecordReader& Record)
 {
     static constexpr uint32_t kPannerShift = 2;
     static constexpr uint32_t kPathShift = 5;
     static constexpr uint8_t kTwoBits = 3;
-    static constexpr size_t kVertexSize = 3 * sizeof(float) + sizeof(int32_t);
-    static constexpr size_t kListItemSize = 2 * sizeof(uint32_t);
-    static constexpr size_t kListRangeSize = 3 * sizeof(float);
+    static constexpr uint8_t kIsAttenuated = 1 << 3;
+    static constexpr uint8_t kHoldsPlace = 1 << 4; // stays where its object was at its start
+    static constexpr uint8_t kLoopsPath = 1 << 6;
+    static constexpr uint8_t kAroundEmitter = 1; // else around the listener
 
     AkPositioning Positioning;
     const uint8_t Bits = Record.Read<uint8_t>();
@@ -53,21 +81,28 @@ static AkPositioning ReadPositioningParams(AkRecordReader& Record)
         return Positioning;
     }
 
-    Positioning.m_PannerType = Bits >> kPannerShift & kTwoBits;
-    Positioning.m_PathType = Bits >> kPathShift & kTwoBits;
+    Positioning.m_PannerType = static_cast<AkPannerType>(Bits >> kPannerShift & kTwoBits);
+    const uint8_t PathType = Bits >> kPathShift & kTwoBits;
 
     if (!Positioning.m_bIsListenerRelative)
     {
         return Positioning;
     }
 
-    Positioning.m_Bits3d = Record.Read<uint8_t>();
+    const uint8_t SpaceBits = Record.Read<uint8_t>();
+    Positioning.m_Spatialization = static_cast<AkSpatialization>(SpaceBits & kTwoBits);
+    Positioning.m_bIsAttenuated = (SpaceBits & kIsAttenuated) != 0;
+    Positioning.m_bLoopsPath = (SpaceBits & kLoopsPath) != 0;
 
-    if (Positioning.m_PathType == 1 || Positioning.m_PathType == 2)
+    if (PathType == 1 || PathType == 2)
     {
-        Record.Skip(sizeof(uint8_t) + sizeof(int32_t)); // the order of the paths, the time between them
-        Record.Skip(uint64_t{ Record.ReadCount<uint32_t>(kVertexSize) } * kVertexSize);
-        Record.Skip(uint64_t{ Record.ReadCount<uint32_t>(kListItemSize + kListRangeSize) } * (kListItemSize + kListRangeSize));
+        ReadPaths(Record, Positioning);
+    }
+
+    if ((SpaceBits & kHoldsPlace) != 0 || PathType > kAroundEmitter ||
+        Positioning.m_Spatialization == AkSpatialization::PositionAndDirection)
+    {
+        capgras::NotBuilt(0x1409D71C0, "sounds that keep their place, follow the listener or have a direction");
     }
 
     return Positioning;
@@ -204,17 +239,49 @@ const std::vector<AkFxSlot>& CAkParameterNodeBase::GetEffects(void) const noexce
     return Node->m_Effects;
 }
 
-float CAkParameterNodeBase::GetPriority(const AkParamContext& Context) const noexcept
+AkSoundPlacing CAkParameterNodeBase::GetPlacing(void) const noexcept
 {
-    static constexpr float kHighest = 100.0f;
+    static constexpr float kPercent = 0.01f;
+    static constexpr float kEverything = 100.0f;
+
     const CAkParameterNodeBase* Node = this;
 
-    for (uint32_t Depth = 0; Node->m_pParent != nullptr && (Node->m_PriorityAndMidiBits & 1) == 0 && Depth < kMaxDepth; ++Depth)
+    for (uint32_t Depth = 0; Node->m_pParent != nullptr && !Node->m_Positioning.m_bIsOwn && Depth < kMaxDepth; ++Depth)
     {
         Node = Node->m_pParent;
     }
 
-    return std::clamp(Node->m_Modifiers.GetPriority(Context), 0.0f, kHighest);
+    const AkPropBundle& Props = Node->GetProps();
+    const auto GetShare = [&Props](AkPropId Id) { return std::clamp(Props.GetFloat(Id, 0.0f) * kPercent / 2.0f + 0.5f, 0.0f, 1.0f); };
+
+    AkSoundPlacing Placing;
+    Placing.m_pPositioning = &Node->m_Positioning;
+    Placing.m_AttenuationId = static_cast<uint32_t>(Props.GetInt(AkPropId_AttenuationId, 0));
+    Placing.m_SpaceShare = Props.GetFloat(AkPropId_SpacePercent, kEverything) * kPercent;
+    Placing.m_Balance.m_Right = GetShare(AkPropId_PanLeftRight);
+    Placing.m_Balance.m_Front = GetShare(AkPropId_PanFrontRear);
+    Placing.m_Balance.m_Center = Props.GetFloat(AkPropId_CenterPercent, 0.0f) * kPercent;
+
+    return Placing;
+}
+
+float CAkParameterNodeBase::GetPriority(const AkParamContext& Context, float RadiusShare) const noexcept
+{
+    static constexpr float kHighest = 100.0f;
+    static constexpr float kDefaultOffset = -10.0f; // 0x14152EF70 (measured)
+    static constexpr uint8_t kHasOwn = 1 << 0;
+    static constexpr uint8_t kFollowsDistance = 1 << 1;
+    const CAkParameterNodeBase* Node = this;
+
+    for (uint32_t Depth = 0; Node->m_pParent != nullptr && (Node->m_PriorityAndMidiBits & kHasOwn) == 0 && Depth < kMaxDepth; ++Depth)
+    {
+        Node = Node->m_pParent;
+    }
+
+    const bool IsFollowing = (Node->m_PriorityAndMidiBits & kFollowsDistance) != 0;
+    const float Offset = IsFollowing ? Node->GetProps().GetFloat(AkPropId_PriorityDistanceOffset, kDefaultOffset) : 0.0f;
+
+    return std::clamp(Node->m_Modifiers.GetPriority(Context) + Offset * std::min(RadiusShare, 1.0f), 0.0f, kHighest);
 }
 
 const AkAdvancedSettings& CAkParameterNodeBase::GetVirtualSettings(void) const noexcept

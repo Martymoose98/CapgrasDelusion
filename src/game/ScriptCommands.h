@@ -9,3 +9,6 @@
  * the two scripts above it are at 0x141306570 and 0x141306710. What is missing here says so when a script calls it.
  */
 std::span<const ScriptCommand> GetPhaseCommands(void) noexcept;
+
+/** @brief Those about sound and music, which are the same for all scripts. */
+std::span<const ScriptCommand> GetSoundCommands(void) noexcept;

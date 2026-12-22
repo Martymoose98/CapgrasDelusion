@@ -94,6 +94,9 @@ private:
     void MoveCamera(float DeltaSeconds);
     tp::rs::SceneCamera MakeCamera(void) const;
 
+    /** @brief What is heard is heard from the camera. */
+    void UpdateListener(void) const;
+
     /** @brief Says once how much of the map is drawn. */
     void LogCounts(void) const;
 
