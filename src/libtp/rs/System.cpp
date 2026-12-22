@@ -1,24 +1,24 @@
 #include "libtp/rs/System.h"
 
-#include <cmath>
 #include <cstring>
 
 #include "libtp/fwk/ResourceManager.h"
+#include "libtp/gx/Exposure.h"
 
 namespace tp::rs
 {
 
 bool System::Initialize(rhi::Device& Device)
 {
-    static constexpr uint8_t kNoProbes[kLightProbeSize] = {};
+    static constexpr SystemCbLightProbe kNoProbes;
 
     m_pDevice = &Device;
     MaterialPSOInitializer::RegisterAll();
 
     m_SceneConstants = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(SystemCbScene), kFramesInFlight });
-    const rhi::RefPtr<rhi::Buffer> Probes = Device.CreateBuffer({ rhi::BufferFlag_Constant, kLightProbeSize, 1, kNoProbes });
+    const rhi::RefPtr<rhi::Buffer> Probes = Device.CreateBuffer({ rhi::BufferFlag_Constant, sizeof(kNoProbes), 1, &kNoProbes });
 
-    if (!m_SceneConstants || !Probes)
+    if (!m_SceneConstants || !Probes || !m_Constants.Initialize(Device))
     {
         return false;
     }
@@ -100,68 +100,28 @@ bool System::CreateTargets(uint32_t Width, uint32_t Height)
     return m_LinearDepth.CreateTargets(*m_pDevice, Width, Height) && m_GroupLighting.CreateTargets(*m_pDevice, Width, Height);
 }
 
-void System::UpdateSystemBuffer(const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t FrameSlot)
+void System::UpdateSystemBuffer(const SceneCamera& Camera, float Ev, float Seconds, float DeltaSeconds, uint32_t FrameSlot)
 {
     const float Aspect = static_cast<float>(m_Width) / static_cast<float>(m_Height);
     const K_MATH::CMatrix Projection = K_MATH::MakeProjection(Camera.m_VerticalFieldOfView, Aspect, Camera.m_Near, Camera.m_Far);
-    const K_MATH::CMatrix InverseView = K_MATH::Inverse(Camera.m_View);
-    const float HalfHeight = std::tan(Camera.m_VerticalFieldOfView / 2.0f);
-    const bool IsFirst = m_Frame == 0;
 
-    SystemCbScene& Scene = m_Scene;
-    Scene.m_PreviousView = Scene.m_View;
-    Scene.m_PreviousProjection = Scene.m_Projection;
-    Scene.m_PreviousViewProjection = Scene.m_ViewProjection;
-    Scene.m_PreviousInverseView = Scene.m_InverseView;
-    Scene.m_PreviousInverseProjection = Scene.m_InverseProjection;
-    Scene.m_PreviousInverseViewProjection = Scene.m_InverseViewProjection;
+    m_Scene.SetCamera(Camera.m_View, Projection, Camera.m_Near, Camera.m_Far, m_Frame == 0);
+    m_Scene.SetCharacterLight(m_Environment.m_CharacterLight);
+    m_Scene.m_ExposureNormalizeFactor = gx::GetExposureNormalizeFactor(Ev);
+    m_Scene.m_Time = Seconds;
+    m_Scene.m_DeltaTime = DeltaSeconds;
+    m_Scene.m_ScreenSize[0] = static_cast<float>(m_Width);
+    m_Scene.m_ScreenSize[1] = static_cast<float>(m_Height);
 
-    Scene.m_View = Matrix3x4(Camera.m_View);
-    Scene.m_Projection = Projection;
-    Scene.m_ViewProjection = Projection * Camera.m_View;
-    Scene.m_InverseView = Matrix3x4(InverseView);
-    Scene.m_InverseProjection = K_MATH::InverseProjection(Projection);
-    Scene.m_InverseViewProjection = InverseView * Scene.m_InverseProjection;
-
-    if (IsFirst)
-    {
-        Scene.m_PreviousView = Scene.m_View;
-        Scene.m_PreviousProjection = Scene.m_Projection;
-        Scene.m_PreviousViewProjection = Scene.m_ViewProjection;
-        Scene.m_PreviousInverseView = Scene.m_InverseView;
-        Scene.m_PreviousInverseProjection = Scene.m_InverseProjection;
-        Scene.m_PreviousInverseViewProjection = Scene.m_InverseViewProjection;
-    }
-
-    // From how the shaders use them: a place on the screen times the linear depth, which is 1 at the far plane. Retail's code is not read.
-    Scene.m_UvToView[0] = HalfHeight * Aspect * Camera.m_Far;
-    Scene.m_UvToView[1] = HalfHeight * Camera.m_Far;
-    Scene.m_FrustumCorner[0] = HalfHeight * Aspect * Camera.m_Far;
-    Scene.m_FrustumCorner[1] = HalfHeight * Camera.m_Far;
-    Scene.m_FrustumCorner[2] = Camera.m_Far;
-    Scene.m_NearClip = Camera.m_Near;
-    Scene.m_FarClip = Camera.m_Far;
-    Scene.m_CameraFov = Camera.m_VerticalFieldOfView;
-    Scene.m_Time = Seconds;
-    Scene.m_DeltaTime = DeltaSeconds;
-    Scene.m_ScreenSize[0] = static_cast<float>(m_Width);
-    Scene.m_ScreenSize[1] = static_cast<float>(m_Height);
-
-    for (int Row = 0; Row < 3; ++Row)
-    {
-        Scene.m_CameraSide[Row] = InverseView.m_Rows[Row][0];
-        Scene.m_CameraUp[Row] = InverseView.m_Rows[Row][1];
-        Scene.m_CameraDirection[Row] = -InverseView.m_Rows[Row][2]; // the camera looks along -z
-        Scene.m_CameraPosition[Row] = InverseView.m_Rows[Row][K_MATH::kTranslationColumn];
-    }
-
-    memcpy(m_SceneConstants->GetMemory(FrameSlot), &Scene, sizeof(Scene));
+    memcpy(m_SceneConstants->GetMemory(FrameSlot), &m_Scene, sizeof(m_Scene));
+    m_Constants.Update(m_Environment, Ev, DeltaSeconds, m_Width, m_Height, FrameSlot);
 }
 
 void System::DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, MaterialPass Pass,
                         uint32_t FrameSlot) const
 {
-    const gx::MeshPassContext Context = { static_cast<uint32_t>(Pass), FrameSlot, m_SceneViews[FrameSlot].Get(), m_LightProbe.Get() };
+    const gx::MeshPassContext Context = { static_cast<uint32_t>(Pass), FrameSlot, m_SceneViews[FrameSlot].Get(), m_LightProbe.Get(),
+                                          m_Constants.GetRimLight(FrameSlot).Get() };
 
     for (const gx::SceneMesh* Mesh : Meshes)
     {
@@ -184,7 +144,7 @@ bool System::Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* c
     const D3D11_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float>(Width), static_cast<float>(Height), 0.0f, 1.0f };
     const D3D11_RECT Scissor = { 0, 0, static_cast<LONG>(Width), static_cast<LONG>(Height) };
 
-    UpdateSystemBuffer(Camera, Seconds, DeltaSeconds, FrameSlot);
+    UpdateSystemBuffer(Camera, Ev, Seconds, DeltaSeconds, FrameSlot);
     ++m_Frame;
 
     Commands.BeginEvent(L"ClearPass");

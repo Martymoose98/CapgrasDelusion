@@ -61,6 +61,8 @@ add_library(libtp STATIC
     src/libtp/fwk/Win32Application.h
     src/libtp/fwk/tanda/RenderProcessDefault.cpp
     src/libtp/fwk/tanda/RenderProcessDefault.h
+    src/libtp/gx/Exposure.cpp
+    src/libtp/gx/Exposure.h
     src/libtp/gx/GxCentral.cpp
     src/libtp/gx/GxCentral.h
     src/libtp/gx/GxRenderSystem.cpp
@@ -84,6 +86,8 @@ add_library(libtp STATIC
     src/libtp/gx/ResShader.h
     src/libtp/gx/ResTexture.cpp
     src/libtp/gx/ResTexture.h
+    src/libtp/gx/SceneLight.cpp
+    src/libtp/gx/SceneLight.h
     src/libtp/gx/SceneMesh.cpp
     src/libtp/gx/SceneMesh.h
     src/libtp/gx/TexHead.cpp
@@ -159,6 +163,8 @@ add_library(libtp STATIC
     src/libtp/rhi/Swapchain.h
     src/libtp/rs/ComputePass.cpp
     src/libtp/rs/ComputePass.h
+    src/libtp/rs/FrameConstants.cpp
+    src/libtp/rs/FrameConstants.h
     src/libtp/rs/MaterialPassInitializers.cpp
     src/libtp/rs/MaterialPassInitializers.h
     src/libtp/rs/PassGroupLighting.cpp

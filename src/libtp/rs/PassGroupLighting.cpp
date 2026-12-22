@@ -7,6 +7,7 @@
 #include <iterator>
 #include <numbers>
 
+#include "libtp/gx/Exposure.h"
 #include "libtp/gx/GxCentral.h"
 
 namespace tp::rs
@@ -71,13 +72,12 @@ static void MakeConeSphere(const GroupLight& Source, float Range, PointSpotLight
 
 PointSpotLight PassGroupLighting::MakeLight(const GroupLight& Source, float Ev) noexcept
 {
-    static constexpr float kExposureBase = 1.2f;    // 0x1408933F0 (read)
     static constexpr float kCutOffLuminance = 0.5f; // 0x140893510 with 0x14151DA34 (read)
 
-    const float Intensity = Source.m_Intensity / (kExposureBase * std::exp2(Ev));
+    const float Exposed = Source.m_Intensity * gx::GetExposureNormalizeFactor(Ev);
 
     // It ends where it is too dark to be seen, if that is nearer. 0x140893380 (read).
-    const float Range = std::min(Source.m_Range, std::sqrt(Intensity / kCutOffLuminance));
+    const float Range = std::min(Source.m_Range, std::sqrt(Exposed / kCutOffLuminance));
 
     PointSpotLight Light = {};
     Light.m_WorldPosition[0] = Source.m_Position.m_X;
@@ -87,9 +87,10 @@ PointSpotLight PassGroupLighting::MakeLight(const GroupLight& Source, float Ev) 
     std::copy(std::begin(Light.m_WorldPosition), std::end(Light.m_WorldPosition), Light.m_Center);
     Light.m_Radius = Range;
 
+    // Not exposed: the shader multiplies the sum of all lamps by gExposureNormalizeFactor.
     for (size_t Channel = 0; Channel < std::size(Light.m_Color); ++Channel)
     {
-        Light.m_Color[Channel] = std::pow(Source.m_Color[Channel], kColorGamma) * Intensity;
+        Light.m_Color[Channel] = std::pow(Source.m_Color[Channel], kColorGamma) * Source.m_Intensity;
     }
 
     Light.m_Range = Range;

@@ -444,19 +444,52 @@ What uses the id is not read.
 
 ---
 
-- **The lamps** (read: 0x1408b84b0 from 0x1408b9330 on, the shader `rs_tile_based_deferred_c`, whose reflection names every field). A lamp is
-  88 bytes: place and "is it a spot", a sphere for the culling, colour to the power of 2.2 times the exposed intensity, range with 1 / range and
-  1 / range squared, direction, cosine of half the outer angle and one over the difference of the two cosines. The sphere round a cone of half
-  angle a and range r: up to 45 degrees at r / (2 cos a) with that radius, else at r cos a with r sin a (0x1408940b0). The light is added to
-  what the third target of the G-buffer holds, which is the light that surfaces give off themselves.
+- **The lamps** (read: 0x1408b84b0 from 0x1408b9330 on, the shader `rs_tile_based_deferred_c`, whose reflection names every field). A lamp
+  is 88 bytes: place and "is it a spot", a sphere for the culling, colour to the power of 2.2 times the intensity (not exposed: the
+  shader's last step multiplies the sum of all lamps by `gExposureNormalizeFactor`; only the range follows the exposure), range with 1 /
+  range and 1 / range squared, direction, cosine of half the outer angle and one over the difference of the two cosines. The sphere round
+  a cone of half angle a and range r: up to 45 degrees at r / (2 cos a) with that radius, else at r cos a with r sin a (0x1408940b0). The
+  light is added to what the third target of the G-buffer holds, which is the light that surfaces give off themselves.
 - **The linear depth** (read in `linear_depth_c`): near / (depth * (near - far) + far), so 1 at the far plane. `gUVToView` is what a place
   on the screen, from -1 to 1, is multiplied by together with it: the far plane's half size (read in the shaders that use it).
 - **Exposure by stage** (measured in `stage_base_environment.bxon`; that these are the limits is inferred): the least and the greatest EV at
   +348 and +352, for an indoor stage 9 and 11, for one in the sun 13 to 14.5.
 
+### 7.1 The constants of a frame
+
+Read in `SceneTraverse` 0x1407e8710 and `UpdateSystemBuffer` 0x1407edd40, and checked by running both in an emulator on random cameras,
+lights and settings: our buffers (`src/libtp/rs/SystemBuffers.*`) agree with what they write. Layouts are the shaders' (reflection).
+
+| Buffer | Bytes | In System | Filled by | From |
+|---|---|---|---|---|
+| CbDynamicResolution | 32 | +0x20 | 0x140897170 | the size of the targets and the scale of section 6 |
+| SystemCbScene | 912 | +0xA0 | UpdateSystemBuffer | the camera, the settings, a dozen fixed numbers |
+| SystemCbLight, twice | 272 | +0xC8, +0xF0 | SceneTraverse | the first `SceneDirectionalLight` and the first `SceneSkyLight` of each of two kinds (+0x1B0) |
+| SystemCbLocalIbl | 96 | +0x118 | SceneTraverse | the first `SceneLocalSkyLight` |
+| SystemCbRimLight | 96 | +0x190 | UpdateSystemBuffer | the settings |
+| SystemCbLightProbe | 64 | in `tp::gi::GiManager` | 0x140719fb0, 0x14071cd10 | the light probes of the map |
+
+- **The settings** are the block of `tp::fwk::GraphicsSettings` (0x1400687f0) behind its vtable: the game's render task hands it to
+  System's slot 26 at the start of a frame, slot 27 returns it. `StageEnvironmentManager` fills it, most of it in 0x14035a120, the light
+  on characters and their eyes in 0x1403617d0.
+- **Exposure**: light is multiplied by `1 / (1.2 * 2^EV)` before it goes into a target (0x1408933f0). A mean luminance L asks for `log2(8
+  * max(L, 1/16))` (0x1408933c0).
+- **The sun**: its colour to the power of 2.2, and in the fourth number lux times that factor. Its direction, the way the light goes,
+  comes from two angles of the stage: from straight above, and round the horizon (0x140072670).
+- **The sky**: two colours times two intensities times the factor, for the soft light and for reflections; nine numbers a colour for the
+  soft light; the inverse of the sky's rotation. A sky may name an exposure that belongs to its picture. Its reflections are then
+  multiplied by 2 to the power of (what the last pictures' brightness asks for - that exposure), which follows with 1 - 2 * seconds of the
+  old value kept. Without a sun its colour is white with 0 in the fourth number; without a sky both of its colours are 1.
+- **The rim light** and the "reflector" on characters are not multiplied by the exposure. The rim light's direction is (sin y, -cos y sin
+  x, -cos y cos x) of its two angles; the reflector becomes four numbers a colour of the first functions on a sphere.
+- **`gCameraDir` points to the viewer**: it is the camera's z axis, and the camera looks along -z.
+- **What the passes get** is a block of seven pointers a frame, System +0x5040, from slot 18 (0x1407e5b80): the light, the sky's soft and
+  its reflected picture, the light of the second kind and its reflected picture, the local sky's constants and picture. What is missing
+  becomes the resident `default.skylight` textures, and a second sky that is missing becomes the first.
+
 ## 8. Not established yet
 
-- `SceneTraverse` and `UpdateSystemBuffer` in detail; most of the System vtable (42 slots, about 8 read).
+- The rest of `SceneTraverse` (lists of nodes, shadow maps); most of the System vtable (42 slots, about 14 read).
 - `SetupPassResource` (`sub_14089EF60`): whether transient targets alias memory.
 - The targets each pass writes and their formats, but for the G-buffer's.
 - The PSO cache (`PipelineStateManager`, `PipelineStateEntity`) and the descriptor-set layout builder.

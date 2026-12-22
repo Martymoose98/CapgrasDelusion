@@ -7,6 +7,7 @@
 #include "libtp/gx/SceneMesh.h"
 #include "libtp/math/KMath.h"
 #include "libtp/rhi/Device.h"
+#include "libtp/rs/FrameConstants.h"
 #include "libtp/rs/MaterialPassInitializers.h"
 #include "libtp/rs/PassGroupLighting.h"
 #include "libtp/rs/PassLinearDepthCompute.h"
@@ -39,6 +40,9 @@ public:
     bool Initialize(rhi::Device& Device);
     void Finalize(void);
 
+    /** @brief The sun, the sky and what shines on characters, from the next Record on. */
+    void SetEnvironment(const SceneEnvironment& Environment) { m_Environment = Environment; }
+
     /** @brief The passes that are built, in retail's order. False when the targets cannot be made or the shaders are not there yet. */
     bool Record(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, std::span<const GroupLight> Lights, float Ev,
                 const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t Width, uint32_t Height);
@@ -52,13 +56,12 @@ public:
 
 private:
     static constexpr uint32_t kFramesInFlight = gx::SceneMesh::kFramesInFlight;
-    static constexpr uint32_t kLightProbeSize = 64; // SystemCbLightProbe, by the shaders' reflection
 
     bool CreateTargets(uint32_t Width, uint32_t Height);
     bool CreatePasses(void);
 
-    /** @brief The camera of this frame and the last. 0x1407EDD40; what is read of it are the names in the shaders. */
-    void UpdateSystemBuffer(const SceneCamera& Camera, float Seconds, float DeltaSeconds, uint32_t FrameSlot);
+    /** @brief The camera of this frame and the last, and the light. 0x1407EDD40 (read), and what 0x1407E8710 fills. */
+    void UpdateSystemBuffer(const SceneCamera& Camera, float Ev, float Seconds, float DeltaSeconds, uint32_t FrameSlot);
     void DrawMeshes(rhi::CommandList& Commands, std::span<const gx::SceneMesh* const> Meshes, MaterialPass Pass, uint32_t FrameSlot) const;
 
     rhi::Device* m_pDevice = nullptr;
@@ -70,6 +73,8 @@ private:
     uint32_t m_Width = 0;
     uint32_t m_Height = 0;
     uint64_t m_Frame = 0;
+    SceneEnvironment m_Environment;
+    FrameConstants m_Constants;
     SystemCbScene m_Scene;
     rhi::RefPtr<rhi::Buffer> m_SceneConstants;
     std::array<rhi::RefPtr<rhi::ConstantBufferView>, kFramesInFlight> m_SceneViews;
