@@ -28,11 +28,13 @@ efd_info.bxon
   u32 count, rel -> rel[count]       each -> a name, or null
 ```
 
-**Numbers** (0x1403573E0, read) are how scripts and the older code start everything else, 0 to 16,383. Of the five tables one is for
-characters (1,189 effects, all in `effect_com`), one for the stages, two for events and one for the rest. The names in a PACK's own list
-lead to the rows of the tables, all 2,258 of them (measured), and of two PACKs with the same number the later one has it (inferred: what
-fills the table was not seen). A second function (0x140358910) can take another effect instead, by a table of names and a switch, which is
-not built. A script asks for a PACK by its name. In C++: `SnowEffectMan::LoadPack` and `CreateByNumber`, `src/game/EffectNumbers.h`.
+**Names and numbers** are how everything else is started. The player's actions ([actions.md](actions.md), types 137, 140 and 172) give a
+name, 86 different ones (measured), of effects in `effect_com` that mostly have no number. Scripts and the older code give a number, 0 to
+16,383 (0x1403573E0, read). Of the five tables one is for characters (1,189 effects, all in `effect_com`), one for the stages, two for
+events and one for the rest. The names in a PACK's own list lead to the rows of the tables, all 2,258 of them (measured), and of two PACKs
+with the same number the later one has it (inferred: what fills the table was not seen). A second function (0x140358910) can take another
+effect instead, by a table of names and a switch, which is not built. A script asks for a PACK by its name. In C++:
+`SnowEffectMan::LoadPack`, `Create` and `CreateByNumber`, `src/game/EffectNumbers.h`.
 
 Numbers in the tables are what the older code and the scripts use (0x1403573E0). The level's records do not use them.
 
@@ -110,7 +112,8 @@ An emitter has a clock of its own, a place and rotation that may change, and a l
 +1C float    delay before the first
 +20 i32      how many at once                          +24 i32  ± of it
 +28 i32      at most so many alive                     +2C float  seconds between two births; 0: born once
-+30 float    ± of it                                   +34 i32  spreads births over the way the emitter went since the last frame
++30 float    ± of it                                   +34 i32  all births that were due since the last frame, 16 at most, spread over
+             the way that the emitter went; else one a frame
 +38, +3C     from this distance to that one from the camera ...
 +40 float    ... it bears fewer: 1 is none at all
 +388 curve   number at once, over the length
@@ -164,6 +167,7 @@ An emitter has a clock of its own, a place and rotation that may change, and a l
 +38C curve   opacity over the emitter's life           +3F0 curve  opacity by the angle to the camera
 +3F4 curve   is taken away from the opacity, over its life
 +36C i32     0: while it is drawn the whole emitter turns to the camera; 1: and stays upright; -1: no
++370 i32     the kind of surface for the shaders 14 to 19: 0 or 1, which are 1 and 11 in the G-buffer
 +374 i32     takes the ambient light that the effect has set up
 +3B8 i32[8]  textures; one is drawn at random, two or four belong together for some shaders
 
@@ -191,7 +195,7 @@ part +348 of itself from frame to frame. +350, +360, +364 and +368 add a whirl r
 +54 float    delay before the first step               +58 i32  begins up to so many pictures later, at random
 +5C, +60     length of a cycle, ± in frames (shaders 9 and 12)    +64 float  their strength
 +68, +6C     mirrored across, down: 1 at random, else always      +70 i32  no steps, only the random one
-+74 i32      1: the texture does not repeat (inferred)            +78 i32  after so many rounds it stays at the last picture
++74 i32      1: mirrored at its edges, else repeated              +78 i32  after so many rounds it stays at the last picture
 +7C i32      every frame new ones along the way of the effect: +80 how many, +84 how long
 +88 i32      shader, below                             +8C i32  sign of the middle given to the shader
 +90, +94     how far the corners of a lit one look away from its middle, up and down, to the sides, in radians
@@ -226,7 +230,7 @@ are 18 classes: `CEffectSpriteParts` for 9, 32, 128 or 320 particles, `CEffectCr
 | 0, 3 | faces the camera; turned by its angle about z. 3 shades it with that rotation |
 | 1 | faces the camera but stays upright |
 | 2 | faces the camera, its up is the direction it flies in |
-| 4 | turned in space, then towards the camera about one axis |
+| 4 | turned in space, then about its own z towards the camera (0x140801360, read); that z is its upright |
 | 5 | turned in space, as seen from the camera |
 | 6, 7 | along its speed, in space |
 | -1 | turned in space |
@@ -297,7 +301,8 @@ quads but two, and the end.
 
 **A mesh** gets its place, and three constants of its materials (0x1408DDCE0, read): `gColorScale` the colour, `gAlphaThreshold` what is
 missing in opacity, `gOffsetTime` the time of its birth. The curve of its opacity counts twice, once more than for a sprite. 444 of the
-1,995 emitters of meshes name none (measured); those bear nothing (0x1407FCAD0, read).
+1,995 emitters of meshes name none (measured); those bear nothing (0x1407FCAD0, read). If a mesh that faces the camera has not moved in a
+frame, drawing gives its emitter a frame of no time (0x1408033A0, read), which bears the first one a frame early.
 
 **A lamp** (0x1408CEA70, 0x140837910, read) stands at the middle of its emitter and goes among the point lights of the level, at most 624 of
 them. There are 1,046 in all files, each with three switches (measured): +0x2C4 makes it a lamp like those of the level, which four are. The
@@ -314,6 +319,20 @@ opacity go down to 0.02 of itself between two distances that the stage sets: 1 a
 | 10 | the same, with two pictures of the texture that go over into each other |
 | 2 | bends what is behind it: red and green of the texture say how far, its opacity how much |
 | 4 | like 6, but lit |
+| 15 | a surface for the G-buffer, with holes where the opacity of the texture is below what the colour lacks: the blood of a hit, among 147 effects |
+| 17 | the same, and near a surface behind it holes in a pattern: the black magic, among 55 effects |
+| 14, 16, 18, 19 | the same with other holes; seven emitters in all |
+
+**Five lists** (0x14081B560, read) take the sprites, by blend and shader: those that only hide, those of the shaders 14 to 19, the solid
+ones (blend 0), the blended ones, and those of shader 2. PassEffectParticle draws the first, the third and the fourth, one after the other:
+the first two write the depth, so they hide blended ones behind them, whatever their order. A solid one whose effect fades below 0.95
+becomes blended.
+
+**The shaders 14 to 19** (read; compared with retail's own, no difference above 5e-7) write a surface into the G-buffer (0x1408A4F90),
+behind the meshes, and the lamps, the sun and its shadows light it with them. They take four textures: colour and opacity; occlusion,
+roughness and metal; normals; light of its own, which alone takes the particle's colour. From the probes of the map they add the light from
+everywhere. The corners' normals are bent like those of shader 4; a stripe is flat between two of its points. The patterns repeat every four
+pixels.
 
 **The light of shader 4** (read; compared with retail's own shader, no difference) is the sun and everything else, each as nine functions on
 a sphere, looked up with the normal. A sprite is lit as if it were a cushion: its corners look away from its middle, as it stands on the
@@ -325,5 +344,5 @@ sides ([stage_environment.md](stage_environment.md)), and without it the sun's c
 
 ## 9. Not settled
 
-- The emitter's +10 and +370.
-- What the shaders do that no level uses: 15 and 17 have the most emitters of those, 539 and 67, which are solid and lit.
+- The emitter's +10.
+- What the shaders 1, 3, 5, 7 to 9 and 11 to 13 do.

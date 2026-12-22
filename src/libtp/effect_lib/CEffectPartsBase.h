@@ -1,10 +1,12 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
 #include "libtp/effect_lib/CParticleStatus.h"
 #include "libtp/effect_lib/EffectCurve.h"
+#include "libtp/effect_lib/EffectDrawList.h"
 #include "libtp/effect_lib/EffectRandom.h"
 #include "libtp/effect_lib/EmtPlayer.h"
 
@@ -18,9 +20,6 @@ namespace tp::effect_lib
 
 class CEffect;
 class CEffectMan;
-class EffectDrawList;
-struct EffectDrawLists;
-struct EffectRunKind;
 
 /**
  * @brief One emitter at work: its clock, its place, its particles. Class name from RTTI. Retail has a class for each kind and number of
@@ -57,8 +56,8 @@ public:
 
     bool HasChildren(void) const noexcept;
 
-    /** @brief Slot 20: these are drawn even if the effect is hidden. 0x14081B7C0 (read), which counts them; 0 for all others. */
-    bool IsMadeOfMeshes(void) const noexcept { return m_Particle.m_Kind == eft::ParticleRecord::Kind_Model; }
+    /** @brief Slot 20: meshes are drawn even if the effect is hidden. 0x14081B7C0 (read), which counts them; 0 for all others. */
+    bool IsDrawnHidden(void) const noexcept { return m_Particle.m_Kind == eft::ParticleRecord::Kind_Model && m_Count > 0; }
 
     /** @brief Before Draw: the order of the particles, and how they fade near and far. 0x14082EB60 (read). */
     void SortByDistance(void);
@@ -156,8 +155,11 @@ protected:
     /** @brief 0x1407FEE80 and 0x140800BA0 (read). */
     void AddQuad(const Quad& Source, const EffectRunKind& Kind, EffectDrawList& List) const;
 
-    /** @brief The texture of a particle, for its run. */
-    int32_t GetTexture(const CParticleStatus& Particle) const noexcept;
+    /** @brief The textures of a particle, for its run: one, two or four, by the shader. */
+    std::array<int32_t, EffectRunKind::kMaxTextures> GetTextures(const CParticleStatus& Particle) const noexcept;
+
+    /** @brief Gives a quad the emitter's kind of surface, as the G-buffer counts them. 0x140834AB0 (read): 0 is 1, 1 is 11, others 0. */
+    void SetSurface(EffectVertex (&Corners)[EffectDrawList::kCornerCount]) const noexcept;
 
 private:
     /** @brief Where an effect starts that a particle bears: as the sprite stands on the screen. 0x1408CFEA0 (read). */
@@ -212,6 +214,9 @@ private:
     void UpdatePath(float Seconds);
     void UpdateBirths(const CMatrix& Base);
 
+    /** @brief All births that were due since the last one, along the way that the emitter went in this frame. In 0x1408193A0 (read). */
+    void BearOnTheWay(float Distance);
+
     /** @brief A particle for every node of an animation, where the node is in the first frame. In 0x1408D0B50 (read). */
     void BearAtNodes(const CMatrix& World, float Age);
 
@@ -229,13 +234,16 @@ private:
 
     void DrawSprites(Vector4 EffectColor, EffectDrawLists& Lists);
 
+    /** @brief Turned about its own z towards the camera, and z made its upright: Facing_SpaceAxis. 0x140801360 (read). */
+    CMatrix TurnAboutAxis(const CMatrix& World) const;
+
     /** @brief The opacity of the emitter by its own time. */
     float GetEmitterOpacity(void) const noexcept;
     void DrawSprite(CParticleStatus& Particle, const Vector4& EffectColor, EffectRunKind Kind, EffectDrawList& List);
     CMatrix GetSpriteTransform(const CParticleStatus& Particle, bool bBillboard) const;
 
     /** @brief Slot 13 of the meshes: 0x140822B50 with 0x140803A40 (read), its place and its colour. */
-    void DrawModels(Vector4 EffectColor, EffectDrawLists& Lists) const;
+    void DrawModels(Vector4 EffectColor, EffectDrawLists& Lists);
 
     /** @brief The angle on the screen at which it flies; with 0x1408D1110 (read). */
     float GetSpeedAngle(const CParticleStatus& Particle, const CurvePlace& Place) const noexcept;
@@ -290,6 +298,7 @@ protected:
     int32_t m_FreeHead = -1;
     int32_t m_FreeTail = -1;
     uint32_t m_Count = 0;
+    bool m_bHasMoved = false; // +0x3E0, only for meshes: a particle has been moved since the last one was born or drawn
 };
 
 } // namespace tp::effect_lib

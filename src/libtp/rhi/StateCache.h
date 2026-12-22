@@ -100,8 +100,8 @@ private:
     void FlushComputeOutputs(void);
     void FlushTargets(void);
 
-    /** @brief Nobody reads a picture any more that is about to be a target. */
-    void StopReading(ID3D11View* Target);
+    /** @brief Nobody reads a picture any more that is about to be written. @return whether one of the first StageCount stages did. */
+    bool StopReading(ID3D11View* Target, uint32_t StageCount = kStageCount);
 
     /** @brief One call per register that changed, as 0x1407A8260 does (read). */
     template <typename T, size_t Count>

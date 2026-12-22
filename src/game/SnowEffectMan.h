@@ -54,13 +54,14 @@ public:
     void StopGroup(uint32_t Group);
 
     /**
-     * @brief Starts an effect by its name, from the PACK that came last of those that have it.
+     * @brief Starts an effect by its name, from the PACK that came last of those that have it. The player's actions do that: their effects
+     * are in the common PACK (LoadCommon), and most have no number.
      * @return names nothing while the PACK is still on its way, or if there is no such effect.
      */
     tp::effect_lib::CEffectHandle Create(const char* EffectName, const tp::K_MATH::CMatrix& Place);
 
     /**
-     * @brief The way for characters, events and scripts to start an effect: by the number that retail's code and scripts give, 0x1403573E0
+     * @brief The way for enemies, events and scripts to start an effect: by the number that retail's code and scripts give, 0x1403573E0
      * (read). Its PACK has to be there: LoadCommon has those of effect_num_table.bxon, LoadPack the others'. What retail also does with the
      * blood on the ground (0x14063F3D0) is not built.
      * @return for Find and Stop; names nothing if the number or its PACK is not there.

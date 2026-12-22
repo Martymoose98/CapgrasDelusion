@@ -349,7 +349,7 @@ void CEffect::Draw(EffectDrawLists& Lists, bool bHidden)
 
     for (const auto& Parts : m_Parts)
     {
-        if (Parts != nullptr && Parts->GetTime() >= Parts->GetEmitter().m_Delay && (!bHidden || Parts->IsMadeOfMeshes()))
+        if (Parts != nullptr && Parts->GetTime() >= Parts->GetEmitter().m_Delay && (!bHidden || Parts->IsDrawnHidden()))
         {
             Parts->SortByDistance();
             Parts->Draw(Color, Lists);
