@@ -380,7 +380,9 @@ same player on the same levels: 3,000 frames of standing, walking, turning by st
 walls to a fifth of one; with rows of a map in between, too, but for a pitch limit that follows another one, which retail heeds a frame
 later. 800 random groups of up to 20 actors round the player push each other as in the game's code, to the last bit, and the two ways between
 cameras agree in 60 random cases. So do 180 lists of up to 40 people that go their way at once, 2,487 in all, a quarter of them in
-somebody's way. The lock-on is read, but not compared yet. Not built: making room for a group of enemies, the rails, and the cameras that look
+somebody's way. The lock-on, too, is *measured*:
+twelve walks of 600 frames with two targets that move, change, are let go and lie up to 16 m away, by stick, by mouse, with commands of actions and rows of scripts between them, and no
+difference above 0.0007 m, the most that any of the numbers has. Its rows for a map seen from above and for two large enemies are not built, and not tried. Not built: making room for a group of enemies, the rails, and the cameras that look
 at an enemy.
 
 ### 4.4 What differs, in one table
