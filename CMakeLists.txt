@@ -833,6 +833,7 @@ add_library(game STATIC
     src/game/MapPaths.cpp
     src/game/MapPaths.h
     src/game/MenuParts.h
+    src/game/MenuRepeat.h
     src/game/MenuScreen.h
     src/game/MiniMap.cpp
     src/game/MiniMap.h
@@ -936,8 +937,12 @@ add_library(game STATIC
     src/game/ScriptTable.h
     src/game/Shake.cpp
     src/game/Shake.h
+    src/game/ShopMenu.cpp
+    src/game/ShopMenu.h
     src/game/ShopRegister.cpp
     src/game/ShopRegister.h
+    src/game/ShopScreen.cpp
+    src/game/ShopScreen.h
     src/game/SnowBonePhysicsBinder.cpp
     src/game/SnowBonePhysicsBinder.h
     src/game/SkipMan.cpp
@@ -1033,6 +1038,8 @@ add_library(game STATIC
     src/game/WeaponMan.cpp
     src/game/WeaponMan.h
     src/game/WeaponSpec.h
+    src/game/WeaponTexts.cpp
+    src/game/WeaponTexts.h
     src/game/WindAreaSettingMan.cpp
     src/game/WindAreaSettingMan.h
     src/game/WindowInfoWidget.cpp

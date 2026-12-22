@@ -638,6 +638,8 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
                 GameProgress::GetInstance().SetFlag(GameProgress::Set::Game, Flag, true);
             }
 
+            GameProgress::GetInstance().AddMoney(m_Money);
+
             for (const auto& [Thing, Count] : m_Things)
             {
                 if (const int32_t Weapon = WeaponMan::GetWeaponOfItem(Thing); Weapon >= 0)
