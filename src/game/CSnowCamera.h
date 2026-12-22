@@ -240,6 +240,15 @@ public:
     /** @brief The same with everything else: nothing of what a script or a fight has made of it is left. 0x140648D80 (read). */
     void BeginAgain(void);
 
+    /** @brief So far to the left of behind the player, and lower than usual; radians. 0x140654D80 (read). */
+    void TurnFromBehind(float Yaw, float Pitch, const LerpOption& Option) noexcept;
+
+    /** @brief To an angle about the axis that points up. 0x140349C90 (read). */
+    void TurnTo(float Yaw, const LerpOption& Option) noexcept;
+
+    /** @brief It goes on from where another camera is. 0x140647E90 (read), but for a scene's camera. */
+    void GoOnFrom(const CCamera& Other) noexcept;
+
     /** @brief What the player's hands do in this frame. */
     void SetInput(const PlayerInput& Input) noexcept;
 

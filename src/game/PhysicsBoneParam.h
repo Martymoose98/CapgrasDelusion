@@ -4,6 +4,7 @@
 #include <span>
 
 #include "libtp/fnd/RelPtr.h"
+#include "libtp/mot/Pbs.h"
 #include "libtp/xon/Bxon.h"
 
 namespace snow
@@ -114,13 +115,35 @@ struct physics_bone_param_package
         ParamList<Motion> m_Motions;
     };
 
-    /** @brief How a weapon hangs at the player's side: one for each kind of weapon. Used by the players alone (0x1406BBD10). */
+    /**
+     * @brief How the bone "RightSheathe" of a player swings, on which the weapon hangs: one record for each kind of weapon. They are the
+     * values of a PbsBone, which they take the place of. 0x1406BBD10 and 0x140623FB0 (read).
+     */
     struct Sheathe
     {
-        tp::xon::hash_utf8_ptr m_Name;
-        float m_Unknown08[15];
-        uint8_t m_Unknown44;
-        uint8_t m_Filler45[3];
+        tp::xon::hash_utf8_ptr m_Name; // "right_sheathe_sws", "right_sheathe_swl", "right_sheathe_spr"
+        float m_MotionShare;
+        float m_Stiffness;
+        float m_Damping;
+        float m_LimitMin2;
+        float m_LimitMax2;
+        float m_LimitMin3;
+        float m_LimitMax3;
+        float m_Bounce;
+        float m_Stretch;
+        float m_StretchSpring;
+        float m_StretchDamping;
+        float m_StretchPower;
+        float m_Length;
+        float m_Slack;
+        float m_Unknown40; // not read
+        uint8_t m_bHangsAlongAxis;
+        uint8_t m_bHalfSphere;
+        uint8_t m_StretchEffect;
+        uint8_t m_Filler47;
+
+        /** @brief The same as a record of a .pbs, but for the axis, which is that of the player's own. 0x140623FB0 (read). */
+        tp::mot::PbsBone MakeBone(const char* Joint) const noexcept;
     };
 
     ParamList<ChainModel> m_ChainModels;
@@ -130,6 +153,9 @@ struct physics_bone_param_package
     /** @brief The entry for a model by its name in small letters, or null. 0x14015D300 and 0x14015D5D0 (read). */
     const ChainModel* FindChainModel(const char* Name) const noexcept;
     const BoneModel* FindBoneModel(const char* Name) const noexcept;
+
+    /** @brief The record by its name, or null. 0x1406BBD10 (read). */
+    const Sheathe* FindSheathe(const char* Name) const noexcept;
 
     /** @brief Whether everything in it is inside the file. Ours. */
     bool IsIntact(std::span<const uint8_t> File) const noexcept;

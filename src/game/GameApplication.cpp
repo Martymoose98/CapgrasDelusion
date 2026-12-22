@@ -21,6 +21,7 @@
 #include "game/ScriptSounds.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/TaskSound.h"
+#include "game/WeaponMan.h"
 #include "game/WindAreaSettingMan.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -238,9 +239,11 @@ void GameApplication::OnFinalize(void)
     }
 
     snow::PlayableManager::GetInstance().Finalize();
+    WeaponMan::GetInstance().Finalize();
     CSnowCamera::GetInstance().Finalize();
     snow::GroundMaterials::GetInstance().Finalize();
     ScriptSounds::GetInstance().Finalize();
+    CScriptMan::GetInstance().Finalize();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     BgManager::GetInstance().Finalize();

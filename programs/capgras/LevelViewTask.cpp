@@ -19,6 +19,7 @@
 #include "game/CSnowCamera.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
+#include "game/GameProgress.h"
 #include "game/GameWindows.h"
 #include "game/InputManager.h"
 #include "game/PhysicsBoneManager.h"
@@ -26,6 +27,7 @@
 #include "game/RadioWindow.h"
 #include "game/ScreenFade.h"
 #include "game/SnowEffectMan.h"
+#include "game/WeaponMan.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gi/GiManager.h"
 #include "libtp/gx/GxCentral.h"
@@ -441,15 +443,21 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         m_bIsPrepared = true;
         m_bHasFailed = !Prepare();
 
-        if (!m_MapName.empty())
+        if (HasMap())
         {
             GameWindows::GetInstance().Load(m_Language);
+        }
 
+        if (!m_MapName.empty())
+        {
             if (!m_ModelChoice.m_Player.empty())
             {
                 snow::PlayableManager::GetInstance().Choose(m_ModelChoice.m_Player, 0);
+                Game.KeepPlayer();
             }
 
+            GameSaveData& Data = GameProgress::GetInstance().GetData();
+            Data.m_Weapon = m_ModelChoice.m_Weapon.value_or(Data.m_Weapon);
             snow::PlayableManager::GetInstance().SetDashesByItself(m_ModelChoice.m_bDashesByItself);
 
             if (m_ModelChoice.m_bRunsScript)
@@ -484,9 +492,9 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
                            GameWindows::GetInstance().IsLoading() ||
                            snow::app_physics_bone_manager::GetInstance().IsLoading();
 
-    if (!m_bIsCollected && (m_MapName.empty() || Game.IsMapRunning()) && !IsLoading && !CScriptMan::GetInstance().IsChangingMap())
+    if (!m_bIsCollected && (!HasMap() || Game.IsMapRunning()) && !IsLoading && !CScriptMan::GetInstance().IsChangingMap())
     {
-        if (!m_MapName.empty())
+        if (HasMap())
         {
             m_Background.Collect();
             const tp::K_MATH::BoundingBox& Whole = m_Background.GetBox(); // to begin in the middle of it
@@ -506,25 +514,37 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
         CreateModel();
         m_bIsCollected = true;
 
+        if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+            pPlayer != nullptr && m_ModelChoice.m_bDrawsWeapon)
+        {
+            pPlayer->SetWeaponInHand(true);
+        }
+
         if (m_Radio)
         {
             RadioWindow::GetInstance().Set(*std::exchange(m_Radio, std::nullopt));
         }
     }
 
-    ChoosePicture();
+    if (!m_bFollowsGame)
+    {
+        ChoosePicture();
+    }
 
     if (IsPlaying())
     {
         Game.SetPlayerInput(GetHands(Frame.m_DeltaSeconds));
         m_View.m_Position = snow::PlayableManager::GetInstance().GetPlayer()->GetPosition(); // whose surroundings count
     }
-    else
+    else if (!m_bFollowsGame)
     {
         MoveCamera(Frame.m_DeltaSeconds);
     }
 
-    UpdateListener();
+    if (!m_bFollowsGame || IsPlaying())
+    {
+        UpdateListener();
+    }
 
     if (m_bIsCollected && m_ModelChoice.m_Effect)
     {
@@ -559,7 +579,7 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 
     // Without a map the game stands still, but a character alone shall move.
-    if (m_MapName.empty())
+    if (!HasMap())
     {
         CGameTask::UpdateActors(Frame.m_DeltaSeconds);
     }
@@ -638,7 +658,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     {
         const auto* const pWithModel = dynamic_cast<const CActorModelBase*>(pActor);
 
-        if (pWithModel != nullptr && pWithModel->GetMesh() != nullptr)
+        if (pWithModel != nullptr && pWithModel->IsShown() && pWithModel->GetMesh() != nullptr)
         {
             Meshes.push_back(pWithModel->GetMesh());
         }
@@ -646,6 +666,7 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 
     CGameTask::GetInstance().Draw();
     AddActor(snow::PlayableManager::GetInstance().GetPlayer());
+    AddActor(WeaponMan::GetInstance().GetCurrent());
 
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
     {

@@ -17,6 +17,12 @@ void CFixPositionCamera::LookAlong(const CVector& Direction) noexcept
     m_Target = m_Eye + Direction * kFar;
 }
 
+void CFixPositionCamera::LookAtPlace(const CVector& Place) noexcept
+{
+    m_Watched = {};
+    m_Target = Place;
+}
+
 void CFixPositionCamera::LookAt(const CActor& Actor, float Height) noexcept
 {
     m_Watched = Actor.GetHandle();

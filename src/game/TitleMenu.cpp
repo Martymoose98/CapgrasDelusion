@@ -240,6 +240,13 @@ bool TitleMenuRootSequence::IsInTransition(void) const
            IsAt(TitleNode::Fade, TitleMarker::BlackOpen);
 }
 
+bool TitleMenuRootSequence::IsListening(void) const
+{
+    const bool IsBusy = m_State == State::LoadSettings || m_State == State::CheckDlc || m_bOpensTitle || m_bFillsMenu || m_bIsLeaving;
+
+    return !m_bIsDone && !IsBusy && !IsInTransition();
+}
+
 void TitleMenuRootSequence::Update(const MenuInput& Input, float DeltaSeconds)
 {
     if (m_bIsDone || IsInTransition())
@@ -625,7 +632,7 @@ void TitleMenuRootSequence::UpdateMainMenu(const MenuInput& Input, float DeltaSe
     }
 }
 
-/** @brief 0x1404F0DE0 (read), without what it does to a save with DLC items. */
+/** @brief 0x1404F0DE0 (read). That the memory of the last game is cleared here is left to whoever has opened the title. */
 void TitleMenuRootSequence::UpdateDifficulty(const MenuInput& Input, float DeltaSeconds)
 {
     if (m_bWaitsForDialog)

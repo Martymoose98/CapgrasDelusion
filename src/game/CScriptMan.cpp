@@ -10,13 +10,19 @@
 #include "game/AssetManager.h"
 #include "game/CGameTask.h"
 #include "game/GameProgress.h"
+#include "game/LoadingScreen.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
+#include "game/ScriptActors.h"
 #include "game/ScriptCommands.h"
+#include "game/ScriptScenes.h"
+#include "game/ScriptShapes.h"
+#include "libtp/gi/GiManager.h"
 #include "libtp/res/Kpk.h"
 #include "libtp/res/ResFile.h"
 
 static constexpr const char* kLibraryName = "__lib__";
+static constexpr const char* kGameName = GameScriptManager::kScript; // its table is there for all maps
 static constexpr const char* kLoadFunction = "load";   // 0x140BA60C0
 static constexpr const char* kStartFunction = "start"; // 0x140BA60C8
 
@@ -56,11 +62,14 @@ bool PhaseScriptManager::Open(const char* pName, std::span<const uint8_t> Packag
         return false;
     }
 
+    m_Machine.Register(GetCompanionCommands());
     m_Machine.Register(GetFlowCommands());
+    m_Machine.Register(GetPeopleCommands());
     m_Machine.Register(GetProgressCommands());
     m_Machine.Register(GetSoundCommands());
     m_Machine.Register(GetTalkCommands());
     m_Machine.Register(GetWorldCommands());
+    m_Machine.Register(GetCameraCommands()); // after the people: the player plays motions for scripts, too
 
     if (!m_Machine.RunChunk(Parts.GetBytes(Script), pName))
     {
@@ -248,7 +257,8 @@ void CScriptMan::Load(const char* pName)
 
 bool CScriptMan::IsLoading(void) const noexcept
 {
-    return (m_Pack && m_Pack->IsLoading()) || (m_Library && m_Library->IsLoading());
+    return (m_Pack && m_Pack->IsLoading()) || (m_Library && m_Library->IsLoading()) || (m_GamePack && m_GamePack->IsLoading()) ||
+           ScriptScenes::GetInstance().IsLoading() || ScriptActors::GetInstance().IsLoading();
 }
 
 std::span<const uint8_t> CScriptMan::GetPackage(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Pack, const std::string& Name) const
@@ -265,16 +275,75 @@ void CScriptMan::OpenTables(void)
     m_Phase.OpenTables(m_Name.c_str(), GetPackage(m_Pack, m_Name));
 }
 
+void CScriptMan::Begin(UpperScript& Top, const char* pScript, const char* pFunction)
+{
+    m_pTop = &Top;
+    m_pTop->SetCall(pScript, pFunction);
+    m_pTop->Load();
+    m_NextPart = NextPart::None;
+    m_WantedName.clear();
+    m_bRunsPhases = true;
+    m_bIsMapEnding = false;
+    m_bHasFailed = false;
+}
+
+void CScriptMan::StartGame(NextPart First)
+{
+    Begin(m_Root, RootScriptManager::kScript, RootScriptManager::kFunction);
+    m_NextPart = First;
+}
+
 void CScriptMan::StartPhase(const char* pName, int32_t Entrance)
 {
     static constexpr int32_t kFirstEntrance = 1; // 0x140414AE0: also for 0 and less
 
-    Load(pName);
+    SetNextPhase(pName, std::max(Entrance, kFirstEntrance));
+    m_Game.Reset();
+    Begin(m_Game, GameScriptManager::kScript, GameScriptManager::kFunction);
+}
+
+void CScriptMan::SetPhase(const char* pName)
+{
+    m_WantedName = pName;
+    CGameTask::GetInstance().ForgetMapEnd();
+}
+
+void CScriptMan::LoadPhase(void)
+{
+    Load(std::exchange(m_WantedName, {}).c_str());
     m_Library = AssetManager::GetInstance().Load(AssetManager::Owner::Script, (std::string("snow/script/") + kLibraryName).c_str());
-    m_NextName.clear();
-    SetNextPhase(m_Name.c_str(), std::max(Entrance, kFirstEntrance));
-    m_bRunsPhases = true;
-    m_bHasFailed = false;
+    m_GamePack = AssetManager::GetInstance().Load(AssetManager::Owner::Always, (std::string("snow/script/") + kGameName).c_str());
+    ScriptScenes::GetInstance().LoadFiles();
+    m_bIsMapEnding = false;
+}
+
+bool CScriptMan::OpenPhase(void)
+{
+    const tp::res::Kpk GameParts(GetPackage(m_GamePack, kGameName));
+    m_GameTable = ScriptTable(GameParts.GetBytes(GameParts.Find((std::string(kGameName) + ".settbll").c_str())));
+
+    if (!m_Phase.Open(m_Name.c_str(), GetPackage(m_Pack, m_Name), GetPackage(m_Library, kLibraryName)))
+    {
+        capgras::Log("there is no script called %s", m_Name.c_str());
+        m_bHasFailed = m_pTop == &m_Game; // the title is above, else
+        return false;
+    }
+
+    m_Phase.Start();
+    capgras::Log("the script of %s, entrance %d", m_Name.c_str(), GetEntrance());
+
+    return true;
+}
+
+void CScriptMan::EndPhase(CGameTask::MapEnd Why) noexcept
+{
+    m_Phase.RequestEnd();
+
+    if (!CGameTask::GetInstance().IsWithoutMap())
+    {
+        m_bIsMapEnding = true;
+        CGameTask::GetInstance().RequestMapEnd(Why);
+    }
 }
 
 void CScriptMan::SetNextPhase(const char* pName, int32_t Entrance) noexcept
@@ -291,17 +360,13 @@ int32_t CScriptMan::GetEntrance(void) const noexcept
 
 void CScriptMan::ChangeMap(const char* pName, int32_t Entrance)
 {
-    m_Phase.RequestEnd();
     SetNextPhase(pName, Entrance);
-    m_NextName = GameProgress::GetInstance().GetData().m_Phase;
-    CGameTask::GetInstance().RequestMapEnd();
+    EndPhase(CGameTask::MapEnd::NextMap);
 }
 
-void CScriptMan::RestartPhase(void)
+void CScriptMan::RestartPhase(bool IsQuick)
 {
-    m_Phase.RequestEnd();
-    m_NextName = m_Name;
-    CGameTask::GetInstance().RequestMapEnd();
+    EndPhase(IsQuick ? CGameTask::MapEnd::QuickRestart : CGameTask::MapEnd::Restart);
 }
 
 void CScriptMan::LookAtPlayer(float DeltaSeconds)
@@ -321,51 +386,95 @@ void CScriptMan::LookAtPlayer(float DeltaSeconds)
     }
 }
 
-void CScriptMan::Update(float DeltaSeconds)
+/**
+ * @brief Whether the map may begin: it is there, its light has come so far that it can be seen, and the loading screen has gone. In
+ * 0x140415710 (read), before `start`; retail waits for the shadows of the map as well, which come with the meshes here.
+ */
+bool CScriptMan::IsMapShown(void)
 {
-    if (!m_bRunsPhases || m_bHasFailed || IsLoading())
+    if (!CGameTask::GetInstance().IsMapRunning())
+    {
+        return false;
+    }
+
+    if (m_Phase.GetStep() > PhaseScriptManager::Step::MapAwaited)
+    {
+        return true;
+    }
+
+    if (!tp::gi::GiManager::GetInstance().GetRuntime().IsReadyToShow())
+    {
+        return false;
+    }
+
+    LoadingScreen::GetInstance().Hide();
+
+    return !LoadingScreen::GetInstance().IsVisible();
+}
+
+void CScriptMan::UpdatePhase(void)
+{
+    if (!m_Phase.IsOpen())
     {
         return;
     }
 
-    if (!m_NextName.empty())
-    {
-        // The old map has gone when nothing of it is left.
-        if (CGameTask::GetInstance().GetMapName()[0] == '\0')
-        {
-            StartPhase(std::exchange(m_NextName, {}).c_str(), GetEntrance());
-        }
+    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+    ActionTargets::GetInstance().Update(pPlayer != nullptr ? &pPlayer->GetMatrix() : nullptr,
+                                        pPlayer != nullptr ? pPlayer->GetRadius() : 0.0f, m_Pause != 0);
+    m_Phase.Update(m_Frame, IsMapShown(), (m_Pause & Pause_Scripts) != 0);
+}
 
+void CScriptMan::Update(float DeltaSeconds)
+{
+    if (!m_bRunsPhases || m_bHasFailed || m_pTop->IsLoading())
+    {
         return;
     }
 
     ScreenFade::GetInstance().Update(DeltaSeconds);
     LookAtPlayer(DeltaSeconds);
 
-    if (!m_Phase.IsOpen())
+    if (m_pTop->IsWanted())
     {
-        if (!m_Phase.Open(m_Name.c_str(), GetPackage(m_Pack, m_Name), GetPackage(m_Library, kLibraryName)))
+        if (!m_pTop->Open())
         {
-            capgras::Log("there is no script called %s", m_Name.c_str());
             m_bHasFailed = true;
             return;
         }
 
-        m_Phase.Start();
+        m_pTop->Start();
     }
 
-    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
-    ActionTargets::GetInstance().Update(pPlayer != nullptr ? &pPlayer->GetMatrix() : nullptr, pPlayer != nullptr ? pPlayer->GetRadius() : 0.0f,
-                                        m_Pause != 0);
-    m_Phase.Update(m_Frame, CGameTask::GetInstance().IsMapRunning(), (m_Pause & Pause_Scripts) != 0);
+    if (m_pTop == &m_Root)
+    {
+        m_Root.Update();
+    }
+    else
+    {
+        m_Game.Update();
+    }
 }
 
 void CScriptMan::Unload(void) noexcept
 {
+    ScriptScenes::GetInstance().Clear();
+    ScriptShapes::GetInstance().Clear();
+    ScriptActors::GetInstance().Clear();
     m_Phase.Close();
     ScriptCallbacks::GetInstance().Clear();
     m_Pack.Reset();
     m_Library.Reset();
+}
+
+void CScriptMan::Finalize(void) noexcept
+{
+    Unload();
+    m_GameTable = {};
+    m_GamePack.Reset();
+    m_Game.Close();
+    m_Root.Close();
+    ScriptScenes::GetInstance().Finalize();
 }
 
 bool CScriptMan::FindPoint(int32_t Number, tp::K_MATH::CMatrix& Point) const noexcept

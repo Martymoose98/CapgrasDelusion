@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include "libtp/fnd/RelPtr.h"
@@ -75,6 +76,34 @@ struct AirStage
 
 static_assert(sizeof(AirStage) == 36);
 
+/** @brief How somebody turns the head to what there is to look at. Angles in radians but for the limits. Read in 0x140622280. */
+struct NeckSpec
+{
+    static constexpr size_t kTargetKinds = 9;
+
+    /** @brief From where on something is not looked at; 0 or less for no limit. */
+    struct Limit
+    {
+        float m_Distance;
+        float m_Yaw;   // degrees from straight ahead, to either side
+        float m_Pitch; // and up or down
+    };
+
+    float m_MovingYaw;            // how far to either side while walking, running or dashing
+    float m_YawMax;               // and otherwise to the left
+    float m_YawMin;               // and to the right, below 0
+    float m_PitchMin;             // up, below 0
+    float m_PitchMax;             // down
+    float m_LeastRate;            // the share of the way in 1/60 s: this one
+    float m_GreatestRate;         // up to this one
+    float m_LeastAngle;           // when the way is so long
+    float m_GreatestAngle;        // or so long
+    float m_ReturnRate;           // straight ahead again
+    Limit m_Limits[kTargetKinds]; // by player_neck_controller::Target
+};
+
+static_assert(sizeof(NeckSpec) == 148);
+
 /**
  * @brief How a character moves: a row of player_spec_app.bxon. The vtable of the class that reads it is called snow::RunnerSpecWork, and
  * its places here are those behind the name, as in the code. Whoever carries something walks and runs by a stage of its own; which one is
@@ -114,10 +143,58 @@ struct RunnerSpec
     AirStage m_SecondDashJump;     // +0x678
     AirStage m_SecondFastDashJump; // +0x69C
     AirStage m_Unknown6C0[3];      // of those who carry something
-    uint8_t m_Unknown72C[440];
+    uint8_t m_Unknown72C[292];     // the feet that find the ground, from +0x788 on
+    NeckSpec m_Neck;               // +0x850
 };
 
 static_assert(sizeof(RunnerSpec) == 2284);
+
+/** @brief A place on a player, for weapons, effects and what is carried: a bone, and from there a way and a turn. Read in 0x1406BB070. */
+struct PlayerPart
+{
+    /** @brief Those that the code names. */
+    enum Number : int32_t
+    {
+        Number_Hand = 200,    // "RightWeapon"
+        Number_Sheathe = 201, // "RightSheathe"
+    };
+
+    enum class Owner : uint8_t
+    {
+        Player = 0,
+        Weapon = 1,
+        Book = 2,
+    };
+
+    int32_t m_Number;
+    tp::fnd::RelPtr<char> m_Bone; // none: the place of the owner
+    float m_Offset[3];            // along the axes of the bone
+    float m_Angles[3];            // degrees, about x first, then y, then z
+    uint8_t m_bUpright;           // with the axes of the owner instead of the bone's
+    Owner m_Owner;
+    uint8_t m_Filler[2];
+};
+
+static_assert(sizeof(PlayerPart) == 36);
+
+/** @brief The places of one player or of one kind of clothes. */
+struct PlayerParts
+{
+    tp::xon::hash_utf8_ptr m_Name; // "nier_common"
+    int32_t m_Count;
+    tp::fnd::RelPtr<PlayerPart> m_Parts;
+};
+
+static_assert(sizeof(PlayerParts) == 16);
+
+/** @brief What a player in other clothes has of its own: the name of a row, by that of the model. Read in 0x1406AB5D0. */
+struct PlayerClothes
+{
+    tp::xon::hash_utf8_ptr m_Model; // "NIER-COSC011"
+    tp::fnd::RelPtr<char> m_Row;
+};
+
+static_assert(sizeof(PlayerClothes) == 12);
 
 /** @brief Which rows of the tables make up a player, by their names: +0x2C of a PlayerSeed names a row. 208 bytes, read in 0x1406CCE20. */
 struct PlayerSetup
@@ -125,7 +202,12 @@ struct PlayerSetup
     tp::xon::hash_utf8_ptr m_Name; // "PlayerBoy"
     uint32_t m_Unknown08[2];
     tp::fnd::RelPtr<char> m_Runner; // the name of a RunnerSpec
-    uint8_t m_Unknown14[188];
+    uint32_t m_Unknown14[3];
+    tp::fnd::RelPtr<char> m_Parts; // +0x20, of PlayerParts
+    uint32_t m_Unknown24[3];
+    uint32_t m_PartsOfClothesCount; // +0x30, and their PlayerParts, which go first
+    tp::fnd::RelPtr<PlayerClothes> m_PartsOfClothes;
+    uint8_t m_Unknown38[152];
 };
 
 static_assert(sizeof(PlayerSetup) == 208);
@@ -137,8 +219,11 @@ struct PlayerSpecPackage
 
     uint32_t m_RunnerCount;
     tp::fnd::RelPtr<RunnerSpec> m_Runners; // by hash, like every table here
-    uint32_t m_Unknown08[14];              // seven more tables
-    uint32_t m_SetupCount;                 // +0x40
+    uint32_t m_Unknown08[6];               // three more tables
+    uint32_t m_PartsCount;                 // +0x20
+    tp::fnd::RelPtr<PlayerParts> m_Parts;
+    uint32_t m_Unknown28[6]; // and three more
+    uint32_t m_SetupCount;   // +0x40
     tp::fnd::RelPtr<PlayerSetup> m_Setups;
 };
 

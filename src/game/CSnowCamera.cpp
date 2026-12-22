@@ -285,6 +285,53 @@ void CSnowCamera::BeginAgain(void)
     }
 }
 
+void CSnowCamera::TurnTo(float Yaw, const LerpOption& Option) noexcept
+{
+    if (Option.TakesTime())
+    {
+        m_YawRotator.Start(m_Yaw, m_Yaw + WrapAngle(Yaw - m_Yaw), Option);
+        return;
+    }
+
+    m_Yaw = WrapAngle(Yaw);
+    m_YawRotator = {};
+}
+
+void CSnowCamera::TurnFromBehind(float Yaw, float Pitch, const LerpOption& Option) noexcept
+{
+    const CActor* const pActor = CActor::Find(m_Followed);
+
+    if (pActor == nullptr || !m_bHasStage)
+    {
+        return;
+    }
+
+    TurnTo(GetYawOf(pActor->GetMatrix().GetColumn(kForwardColumn)) + Yaw, Option);
+    Pitch += GetStage().m_Pitch * kRadiansPerDegree;
+
+    if (Option.TakesTime())
+    {
+        m_PitchRotator.Start(m_Pitch, Pitch, Option);
+        return;
+    }
+
+    m_Pitch = Pitch;
+    m_PitchRotator = {};
+}
+
+void CSnowCamera::GoOnFrom(const CCamera& Other) noexcept
+{
+    m_Yaw = Other.GetYaw();
+    m_Pitch = Other.GetPitch();
+    m_YawRotator = {};
+    m_PitchRotator = {};
+    UpdateDistance(0.0f);
+
+    const CMatrix& Matrix = Other.GetMatrix();
+    m_Target = Matrix.GetColumn(kTranslationColumn) + Matrix.GetColumn(kForwardColumn) * m_Distance.Get();
+    m_Height.Set(m_Target.m_Y);
+}
+
 /** @brief Whether an angle in degrees is a limit at all: half a turn is none. */
 static bool IsLimit(float Degrees) noexcept
 {

@@ -64,22 +64,32 @@ LerpOption CameraManager::MakeOption(float Seconds) noexcept
 {
     static constexpr float kCurve = 0.18f;
     static constexpr float kHandOver = 0.9f;
-    static constexpr float kLastHandOver = 0.98f;
-    static constexpr float kLong = 6.0f;
-    static constexpr float kVeryLong = 15.0f;
     static constexpr float kLastRate = 0.06f;
 
     LerpOption Option = LerpOption::InTime(Seconds, kCurve);
-    Option.m_HandOver = std::lerp(kHandOver, kLastHandOver, std::clamp((Seconds - kLong) / (kVeryLong - kLong), 0.0f, 1.0f));
+    Option.m_HandOver = kHandOver;
     Option.m_Rate = kLastRate;
 
     return Option;
 }
 
+/** @brief The longer it takes the longer it goes by the time alone. */
 void CameraManager::SetActive(CCamera& Camera, float Seconds, CameraBlend Blend)
+{
+    static constexpr float kLastHandOver = 0.98f;
+    static constexpr float kLong = 6.0f;
+    static constexpr float kVeryLong = 15.0f;
+
+    LerpOption Option = MakeOption(Seconds);
+    Option.m_HandOver = std::lerp(Option.m_HandOver, kLastHandOver, std::clamp((Seconds - kLong) / (kVeryLong - kLong), 0.0f, 1.0f));
+    SetActive(Camera, Option, Blend);
+}
+
+void CameraManager::SetActive(CCamera& Camera, const LerpOption& Option, CameraBlend Blend)
 {
     static constexpr float kAtOnce = 0.01f;
 
+    const float Seconds = Option.m_Seconds;
     const bool IsSame = m_pActive == &Camera;
 
     if (IsSame && Seconds <= 0.0f)
@@ -92,7 +102,7 @@ void CameraManager::SetActive(CCamera& Camera, float Seconds, CameraBlend Blend)
     m_pBefore = m_pActive;
     m_pActive = &Camera;
     m_Blend = IsSame ? CameraBlend::FromPicture : Blend;
-    m_Weight.Start(0.0f, 1.0f, MakeOption(Seconds));
+    m_Weight.Start(0.0f, 1.0f, Option);
 
     if (Seconds < kAtOnce || m_pBefore == nullptr)
     {

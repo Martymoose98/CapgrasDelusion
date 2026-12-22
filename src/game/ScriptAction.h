@@ -36,7 +36,7 @@ struct ScriptAction
     bool m_bRuns = false;       // +0x00: to walk somewhere, or to run
     int32_t m_Count = 0;        // +0x00 of a motion: so often; 0 without an end, below 0 so often and then its last pose stays
     float m_Yaw = 0.0f;         // +0x04, radians, to look
-    float m_BlendCurve = 0.0f;  // +0x04 of a motion
+    float m_StartFrame = 0.0f;  // +0x04 of a motion
     float m_BlendFrames = 8.0f; // +0x94 of it
     tp::K_MATH::CVector m_Goal; // +0x10
     std::string m_Motion;       // +0x50; if there is an action of that name it is played instead

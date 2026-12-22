@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <numbers>
 #include <span>
 #include <string>
@@ -15,11 +16,19 @@
 #include <vector>
 
 #include "game/ActionTargets.h"
+#include "game/ActorMan.h"
+#include "game/CActorHumanNpc.h"
+#include "game/CCamera.h"
+#include "game/CFixPositionCamera.h"
 #include "game/CScriptMan.h"
+#include "game/CSnowCamera.h"
 #include "game/GameProgress.h"
 #include "game/ScreenFade.h"
+#include "game/LevelCameras.h"
 #include "game/ScriptCallbacks.h"
+#include "game/ScriptCommands.h"
 #include "game/ScriptManager.h"
+#include "game/ScriptScenes.h"
 #include "game/ScriptTable.h"
 #include "libtp/res/Kpk.h"
 
@@ -485,9 +494,9 @@ static void TestActionTargets(void)
 
     CHECK(StandAt(0.0f, 0.0f, 8.1f, 0.0f) == 1 && StandAt(0.0f, 0.0f, 7.9f, 0.0f) == 0);
     CHECK(StandAt(0.0f, 2.1f, 8.5f, 0.0f) == 0 && StandAt(0.0f, 0.0f, 8.5f, std::numbers::pi_v<float>) == 0);
-    CHECK(StandAt(1.5f, 0.0f, 9.8f, -1.5f) == 0 && !Targets.Press()); // too far to the side of the door
+    CHECK(StandAt(1.5f, 0.0f, 9.8f, -1.5f) == 0 && !Targets.Press(nullptr)); // too far to the side of the door
 
-    CHECK(StandAt(0.0f, 0.0f, 8.5f, 0.0f) == 1 && Targets.Press());
+    CHECK(StandAt(0.0f, 0.0f, 8.5f, 0.0f) == 1 && Targets.Press(nullptr));
     Waiting.Update(Frame);
     CHECK(TakeAll(Waiting) == "door " && Targets.GetTargets().size() == 1 && StandAt(0.0f, 0.0f, 8.5f, 0.0f) == 0);
 
@@ -519,6 +528,12 @@ static void TestProgress(void)
     CHECK(Progress.GetData().m_Money == 0);
     Progress.AddMoney(20000000);
     CHECK(Progress.GetData().m_Money == 9999999);
+
+    CHECK(Progress.GetLife() == Progress.GetMaxLife());
+    Progress.SetLife(-5);
+    CHECK(Progress.GetLife() == 0 && Progress.GetData().m_Life[1] != 0);
+    Progress.SetLife(1000000);
+    CHECK(Progress.GetLife() == Progress.GetMaxLife());
 
     // A restart takes back what was found since, but neither the time nor what is in the player's hands.
     Progress.SetItemCount(3, 5);
@@ -581,6 +596,148 @@ static void TestFade(void)
     CHECK(Fade.GetCover() == 0.0f);
 }
 
+/** @brief Somebody with a talk can be used wherever they go, hears of it once, and takes the place along when they are gone. */
+static void TestTalk(void)
+{
+    ActionTargets& Targets = ActionTargets::GetInstance();
+    Targets.Clear();
+    ActorMan& Actors = ActorMan::GetInstance();
+    auto& Person = static_cast<CActorHumanNpc&>(*Actors.Create(ActorMan::ClassNumber::HumanNpc, {}));
+    Person.SetTalkDistance(1.0f);
+
+    Person.SetTalk(1, 500);
+    CHECK(Targets.GetTargets().empty() && Person.GetTalk(0) == CActorHumanNpc::kNoTalk && Person.GetTalk(1) == 500);
+    Person.SetTalk(0, 400);
+    Person.SetTalk(0, 401);
+    CHECK(Targets.GetTargets().size() == 1 && Person.GetTalk(0) == 401 && Person.GetTalk(2) == CActorHumanNpc::kNoTalk);
+
+    tp::K_MATH::CMatrix Place;
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, { 5.0f, 0.0f, 5.0f });
+    Person.SetMatrix(Place);
+    tp::K_MATH::CMatrix Player;
+    Player.SetColumn(tp::K_MATH::kTranslationColumn, { 5.0f, 0.0f, 4.0f });
+    Targets.Update(&Player, 0.5f, false);
+    CHECK(Targets.Press(nullptr) && Person.TakeSpokenTo() && !Person.TakeSpokenTo());
+
+    Person.SetTalk(0, -1);
+    CHECK(Targets.GetTargets().empty() && Person.GetTalk(0) == CActorHumanNpc::kNoTalk && Person.GetTalk(1) == 500);
+    Person.SetTalk(0, 402);
+    Actors.Remove(Person);
+    CHECK(Targets.GetTargets().empty());
+    Actors.DeleteAll();
+}
+
+static void TestSceneNames(void)
+{
+    using Part = ScriptScenes::Kind;
+
+    const auto Door = ScriptScenes::ReadName("Actor_GATE001-HALL-A_601");
+    CHECK(Door.m_What == Part::Actor && Door.m_Text == "GATE001-HALL-A" && Door.m_Number == 601);
+
+    const auto Effect = ScriptScenes::ReadName("effect_12_3");
+    CHECK(Effect.m_What == Part::Effect && Effect.m_Text == "12" && Effect.m_Number == 3);
+    CHECK(ScriptScenes::ReadName("null_1").m_What == Part::None && ScriptScenes::ReadName("actor").m_What == Part::None);
+    CHECK(ScriptScenes::ReadName("light_7").m_Text == "7" && ScriptScenes::ReadName("light_7").m_Number == 7);
+}
+
+/** @brief Scripts put a camera somewhere, change to it and back; the way there goes by what both look at. */
+static void TestCameraCommands(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+    static constexpr float kEpsilon = 1e-3f;
+
+    class Standing final : public CCamera
+    {
+    public:
+        Standing(void) { m_FieldOfView = 1.0f; }
+        void Calculate(bool, float) override { m_Matrix = MakeOrbit({ 0.0f, 0.0f, 10.0f }, 0.0f, 0.0f, 0.0f, 10.0f); }
+        tp::K_MATH::CVector GetTarget(void) const noexcept override { return { 0.0f, 0.0f, 10.0f }; }
+        float GetDistance(void) const noexcept override { return 10.0f; }
+    };
+
+    const auto Call = [](std::string_view Name, std::initializer_list<float> Arguments)
+    {
+        ScriptCall Made;
+
+        for (const float Argument : Arguments)
+        {
+            Made.m_Arguments.Add(Argument);
+        }
+
+        for (const ScriptCommand& Command : GetCameraCommands())
+        {
+            if (Command.m_pName == Name && Command.m_pFunction != nullptr)
+            {
+                Command.m_pFunction(Made);
+                return true;
+            }
+        }
+
+        return false;
+    };
+
+    const auto IsNear = [](const tp::K_MATH::CVector& Left, const tp::K_MATH::CVector& Right)
+    { return tp::K_MATH::GetLength(Left - Right) < kEpsilon; };
+
+    CameraManager& Cameras = CameraManager::GetInstance();
+    CFixPositionCamera& Fixed = CFixPositionCamera::GetInstance();
+    Standing First;
+    Cameras.Add(First);
+    Cameras.SetActive(First);
+    Cameras.Update(kSeconds);
+    CHECK(IsNear(Cameras.GetState().m_Eye, {}) && IsNear(Cameras.GetState().m_Forward, { 0.0f, 0.0f, 1.0f }));
+
+    // Ten metres to the side, at the same place: nothing is to be seen of it before the change.
+    CHECK(Call("_SetFixedCamera", { -10.0f, 0.0f, 10.0f, 0.0f, 0.0f, 10.0f }));
+    Cameras.Update(kSeconds);
+    CHECK(Cameras.IsActive(First) && IsNear(Cameras.GetState().m_Eye, {}));
+    CHECK(Call("_ChangeCamera", { 1.0f, 2.0f, 0.0f }) && Cameras.IsActive(Fixed));
+
+    // On the way it stays ten metres from what both look at. The other kind goes straight.
+    for (int32_t Frame = 0; Frame < 60; ++Frame)
+    {
+        Cameras.Update(kSeconds);
+    }
+
+    const tp::K_MATH::CVector Middle = Cameras.GetState().m_Eye;
+    CHECK(Middle.m_X < -1.0f && Middle.m_X > -9.0f);
+    CHECK(std::fabs(tp::K_MATH::GetLength(Middle - tp::K_MATH::CVector{ 0.0f, 0.0f, 10.0f }) - 10.0f) < kEpsilon);
+
+    for (int32_t Frame = 0; Frame < 180; ++Frame)
+    {
+        Cameras.Update(kSeconds);
+    }
+
+    CHECK(IsNear(Cameras.GetState().m_Eye, { -10.0f, 0.0f, 10.0f }) && IsNear(Cameras.GetState().m_Forward, { 1.0f, 0.0f, 0.0f }));
+
+    Cameras.SetActive(First, 1.0f, CameraBlend::FromPicture);
+
+    for (int32_t Frame = 0; Frame < 30; ++Frame)
+    {
+        Cameras.Update(kSeconds);
+    }
+
+    const tp::K_MATH::CVector Half = Cameras.GetState().m_Eye;
+    CHECK(Half.m_X < -1.0f && std::fabs(Half.m_Z + Half.m_X) < kEpsilon);
+
+    // Without seconds it is there at once; a camera that is not built changes nothing.
+    CHECK(Call("_ChangeCameraWithLerpParam", { 1.0f, 0.0f, 0.0f, 0.18f, 0.9f, 0.06f }) && Cameras.IsActive(Fixed));
+    Cameras.Update(kSeconds);
+    CHECK(IsNear(Cameras.GetState().m_Eye, { -10.0f, 0.0f, 10.0f }));
+    CHECK(Call("_ChangeCamera", { 4.0f, 0.0f, 0.0f }) && Cameras.IsActive(Fixed));
+
+    // There is no map, and so every row is the usual one, which is for the camera behind the player.
+    CHECK(LevelCameras::GetInstance().GetStatus(3).m_Distance == 6.5f);
+    CHECK(Call("_ChangeCameraStatus", { 3.0f, 0.0f, 0.0f }) && Cameras.IsActive(CSnowCamera::GetInstance()));
+
+    // Nobody is there yet for whom these are.
+    CHECK(Call("_SetPlayerDefaultStatus", {}) && Call("_PlayerRunDisable", {}) && Call("_StartUniqueActorScriptMode", { -1.0f }));
+
+    Cameras.Remove(First);
+    Cameras.Remove(Fixed);
+    Cameras.Remove(CSnowCamera::GetInstance());
+}
+
 int main(void)
 {
     TestValues();
@@ -591,8 +748,11 @@ int main(void)
     TestCallbacks();
     TestPhase();
     TestActionTargets();
+    TestTalk();
+    TestSceneNames();
     TestProgress();
     TestFade();
+    TestCameraCommands();
 
     printf(s_Failures == 0 ? "all script checks passed\n" : "%d script checks failed\n", s_Failures);
 

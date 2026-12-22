@@ -1,5 +1,6 @@
 #include "game/LevelCameras.h"
 
+#include <cmath>
 #include <memory>
 #include <numbers>
 #include <span>
@@ -24,7 +25,8 @@ LevelCameras& LevelCameras::GetInstance(void)
 
 void LevelCameras::Load(const char* pMapName)
 {
-    m_Files = AssetManager::GetInstance().Load(AssetManager::Owner::Level, ("snow/struct2bin/" + std::string(pMapName) + "_camera").c_str());
+    m_Files =
+        AssetManager::GetInstance().Load(AssetManager::Owner::Level, ("snow/struct2bin/" + std::string(pMapName) + "_camera").c_str());
     m_Number = kNone;
     capgras::NotBuilt(0x140340C20, "the rails on which a camera goes through a map");
 }
@@ -59,35 +61,50 @@ const CameraStatus& LevelCameras::GetStatus(int32_t Number) const noexcept
     return kUsual;
 }
 
-void LevelCameras::Change(Which Camera, float Seconds, CameraBlend Blend)
+CCamera* LevelCameras::Prepare(Which Camera) const
 {
     static constexpr float kUsualView = 0.8f; // radians
 
-    CameraManager& Cameras = CameraManager::GetInstance();
     CFixPositionCamera& Fixed = CFixPositionCamera::GetInstance();
 
     switch (Camera)
     {
     case Which::Free:
-        Cameras.SetActive(CSnowCamera::GetInstance(), Seconds, Blend);
-        break;
+        return &CSnowCamera::GetInstance();
 
     case Which::Fixed:
         // Where the last row or command has put it.
         Fixed.SetFieldOfView(m_Number != kNone ? GetStatus(m_Number).m_View * kRadiansPerDegree : kUsualView, 0.0f);
         Fixed.Calculate(true, 0.0f);
-        Cameras.Add(Fixed);
-        Cameras.SetActive(Fixed, Seconds, Blend);
-        break;
+        CameraManager::GetInstance().Add(Fixed);
+
+        return &Fixed;
 
     default:
         capgras::NotBuilt(0x1406E4B50, "the cameras that look at an enemy or belong to a scene");
-        break;
+
+        return nullptr;
+    }
+}
+
+void LevelCameras::Change(Which Camera, float Seconds, CameraBlend Blend)
+{
+    if (CCamera* const pCamera = Prepare(Camera))
+    {
+        CameraManager::GetInstance().SetActive(*pCamera, Seconds, Blend);
+    }
+}
+
+void LevelCameras::Change(Which Camera, const LerpOption& Option, CameraBlend Blend)
+{
+    if (CCamera* const pCamera = Prepare(Camera))
+    {
+        CameraManager::GetInstance().SetActive(*pCamera, Option, Blend);
     }
 }
 
 /** @brief The last part of 0x140346B30. */
-void LevelCameras::UseFixed(const CameraStatus& Status, float Seconds, CameraBlend Blend)
+void LevelCameras::UseFixed(const CameraStatus& Status, const LerpOption& Option, CameraBlend Blend)
 {
     CameraManager& Cameras = CameraManager::GetInstance();
     CFixPositionCamera& Camera = CFixPositionCamera::GetInstance();
@@ -95,7 +112,7 @@ void LevelCameras::UseFixed(const CameraStatus& Status, float Seconds, CameraBle
     const bool IsShown = Cameras.IsActive(Camera);
 
     Camera.SetPlace({ Status.m_Place[0], Status.m_Place[1], Status.m_Place[2] });
-    Camera.SetFieldOfView(Status.m_View * kRadiansPerDegree, IsShown ? Seconds : 0.0f);
+    Camera.SetFieldOfView(Status.m_View * kRadiansPerDegree, IsShown ? Option.m_Seconds : 0.0f);
 
     if (Status.m_Kind != CameraStatus::Kind::LooksAtHim)
     {
@@ -112,11 +129,16 @@ void LevelCameras::UseFixed(const CameraStatus& Status, float Seconds, CameraBle
     {
         Camera.Calculate(true, 0.0f);
         Cameras.Add(Camera);
-        Cameras.SetActive(Camera, Seconds, Blend);
+        Cameras.SetActive(Camera, Option, Blend);
     }
 }
 
 void LevelCameras::ChangeStatus(int32_t Number, float Seconds, CameraBlend Blend)
+{
+    ChangeStatus(Number, CameraManager::MakeOption(Seconds), Blend);
+}
+
+void LevelCameras::ChangeStatus(int32_t Number, const LerpOption& Option, CameraBlend Blend)
 {
     CameraManager& Cameras = CameraManager::GetInstance();
     CSnowCamera& Free = CSnowCamera::GetInstance();
@@ -125,21 +147,41 @@ void LevelCameras::ChangeStatus(int32_t Number, float Seconds, CameraBlend Blend
 
     if (Status.m_Kind != CameraStatus::Kind::Free)
     {
-        UseFixed(Status, Seconds, Blend);
+        UseFixed(Status, Option, Blend);
     }
     else if (Cameras.IsActive(Free))
     {
-        Free.UseStatus(Status, CameraManager::MakeOption(Seconds));
+        Free.UseStatus(Status, Option);
     }
     else
     {
         // The way there is the blend's; the camera itself is there at once.
         Free.UseStatus(Status, CameraManager::MakeOption(0.0f));
-        Cameras.SetActive(Free, Seconds, Blend);
+        Cameras.SetActive(Free, Option, Blend);
     }
 
-    if (Seconds < 0.0f)
+    if (Option.m_Seconds < 0.0f)
     {
         Free.BeginAgain();
+    }
+}
+
+void LevelCameras::SetFreeDirection(int32_t Number, float Seconds, bool Turns, bool ToNearerSide)
+{
+    static constexpr float kLastRate = 0.04f;
+    static constexpr float kQuarterTurn = 90.0f * kRadiansPerDegree;
+    static constexpr float kHalfTurn = 180.0f * kRadiansPerDegree;
+
+    CSnowCamera& Free = CSnowCamera::GetInstance();
+    const CameraStatus& Status = GetStatus(Number);
+    LerpOption Option = CameraManager::MakeOption(Seconds);
+    Option.m_Rate = kLastRate;
+    ChangeStatus(Number, Option, CameraBlend::ByTarget);
+
+    if (Status.m_Kind == CameraStatus::Kind::Free && Turns)
+    {
+        const float Yaw = Status.m_Yaw * kRadiansPerDegree;
+        const bool IsFar = std::fabs(std::remainder(Yaw - Free.GetYaw(), 2.0f * kHalfTurn)) > kQuarterTurn;
+        Free.TurnTo(IsFar && ToNearerSide ? Yaw + kHalfTurn : Yaw, Option);
     }
 }

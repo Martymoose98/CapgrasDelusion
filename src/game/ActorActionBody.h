@@ -18,6 +18,8 @@ class ActorCrowd;
 namespace snow
 {
 
+class player_neck_controller;
+
 /** @brief What a factor is for. Retail's numbers, by the functions that ask for them (0x140670A40, read). */
 enum class Rate : uint8_t
 {
@@ -161,6 +163,19 @@ public:
     /** @brief While a script leads it, ScriptAction::m_SpeedMode; otherwise nothing. */
     virtual std::optional<int32_t> GetScriptSpeedMode(void) const noexcept { return std::nullopt; }
 
+    /** @brief The kind of the weapon that is chosen, in the hand or not: a WeaponKind. */
+    virtual uint8_t GetWeaponKind(void) const noexcept { return 0; }
+
+    virtual void SetWeaponInHand(bool /*Value*/) noexcept {}
+    virtual void MoveWeapon(float /*Seconds*/) noexcept {}
+    virtual bool MayDraw(void) const noexcept { return true; }
+
+    /** @brief What turns its head, or null. */
+    virtual player_neck_controller* GetNeck(void) noexcept { return nullptr; }
+
+    /** @brief The action draws the weapon or puts it away: if it is cut short, that is done at once. 0x1405542B0 (read). */
+    void SetWeaponAfterAction(const std::optional<bool>& InHand) noexcept { m_WeaponAfterAction = InHand; }
+
     /** @brief The part of a factor that belongs to the action. 0x140676460 (read). */
     void SetRate(Rate Which, float Value) noexcept { m_Rates[static_cast<size_t>(Which)] = Value; }
 
@@ -279,6 +294,7 @@ private:
     bool m_bStaysInPlace = false;                                // +0x5FE19
     float m_LastingSpeedRate = 1.0f;                             // +0x60300, the part of Rate::TopSpeed that scripts set
     bool m_bBrakesAtOnce = false;                                // +0x60780
+    std::optional<bool> m_WeaponAfterAction;                     // +0xC34 of the flags that the action has raised
     bool m_bActionForbidsJump = false;                           // +0xC54 of the executor: goes back when the action is over,
     bool m_bActionSetsMove = false;                              // and so does this
     bool m_bDashesByItself = false;                              // 0x1411FE0EF

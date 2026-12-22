@@ -91,7 +91,7 @@ void StateActionEvent::BeginMotion(void)
 
     m_Player.StopAction();
 
-    if (m_Player.GetMotionWork().Play(Action.m_Motion.c_str(), Action.m_BlendFrames, 1.0f, 0.0f))
+    if (m_Player.GetMotionWork().Play(Action.m_Motion.c_str(), Action.m_BlendFrames, 1.0f, Action.m_StartFrame))
     {
         m_Player.GetMotionWork().SetLoop(Loops);
         m_Player.SetRootWayRate(1.0f, false);

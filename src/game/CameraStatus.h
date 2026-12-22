@@ -13,9 +13,9 @@ struct CameraStatus
     /** @brief Which camera it is about. */
     enum class Kind : int32_t
     {
-        Free = 0,        // CSnowCamera, behind the player
-        LooksAtHim = 1,  // CFixPositionCamera, from m_Place at the player
-        LooksAhead = 2,  // the same, along m_Pitch and m_Yaw
+        Free = 0,       // CSnowCamera, behind the player
+        LooksAtHim = 1, // CFixPositionCamera, from m_Place at the player
+        LooksAhead = 2, // the same, along m_Pitch and m_Yaw
     };
 
     Kind m_Kind;

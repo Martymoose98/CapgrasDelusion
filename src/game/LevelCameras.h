@@ -38,14 +38,28 @@ public:
     /** @brief _ChangeCamera, 0x1406E4B50 (read): to another camera within some seconds. */
     void Change(Which Camera, float Seconds, CameraBlend Blend);
 
+    /** @brief _ChangeCameraWithLerpParam, 0x1406E5040 (read): the same, and how it goes. */
+    void Change(Which Camera, const LerpOption& Option, CameraBlend Blend);
+
     /**
      * @brief _ChangeCameraStatus, 0x140343650 with 0x140346B30 (read): a row of the map's, and the camera that it is for.
      * @param Seconds until it is there; below 0 the free camera begins again behind the player
      */
     void ChangeStatus(int32_t Number, float Seconds, CameraBlend Blend);
 
+    /** @brief _ChangeCameraStatusWithLerpParam, 0x1406E4F10 with 0x140343780 (read). */
+    void ChangeStatus(int32_t Number, const LerpOption& Option, CameraBlend Blend);
+
+    /**
+     * @brief _SetFreeCameraDirection, 0x1403469E0 (read): a row for the free camera, which may turn to where the row looks.
+     * @param ToNearerSide the other way round if that is nearer
+     */
+    void SetFreeDirection(int32_t Number, float Seconds, bool Turns, bool ToNearerSide);
+
 private:
-    void UseFixed(const CameraStatus& Status, float Seconds, CameraBlend Blend);
+    /** @brief The camera that a number stands for, ready to be shown; null for one that is not built. */
+    CCamera* Prepare(Which Camera) const;
+    void UseFixed(const CameraStatus& Status, const LerpOption& Option, CameraBlend Blend);
 
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;
     int32_t m_Number = kNone; // +0x370 of the manager

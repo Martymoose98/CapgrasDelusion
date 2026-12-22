@@ -168,6 +168,7 @@ void RuntimeManager::UpdateEnvironment(void)
 
     std::copy(std::begin(m_Settings.m_SkyColor), std::end(m_Settings.m_SkyColor), m_EnvironmentColor);
     m_EnvironmentScale = Scale;
+    m_bHasChanged = true;
 
     const Enlighten::Float4 Colour(m_EnvironmentColor[0], m_EnvironmentColor[1], m_EnvironmentColor[2], 1.0f);
     const std::vector<Enlighten::Float4> Values(Enlighten::CpuWorker::kEnvironmentValueCount, Colour * Enlighten::Float4::Splat(Scale));
@@ -236,6 +237,9 @@ void RuntimeManager::RemoveAll(void)
     m_EnvironmentScale = -1.0f;
     m_Finished.clear();
     m_bHasSettled = false;
+    m_PassesUntilShown = 0;
+    m_bHasChanged = false;
+    m_LastLightCount = 0;
 }
 
 // ---- the thread ----------------------------------------------------------------------------------------------------
@@ -294,8 +298,12 @@ void RuntimeManager::EndLights(const K_MATH::CMatrix& View)
 {
     static constexpr int kZAxis = 2;
 
+    static constexpr int32_t kPassesUntilShown = 6; // 0x1407202F8
+
     UpdateEnvironment();
     m_Worker.SetLights(m_Lights);
+    m_bHasChanged = m_bHasChanged || m_Lights.size() != m_LastLightCount;
+    m_LastLightCount = m_Lights.size();
 
     // The camera looks along -z, so this is behind it; but so it is read.
     const K_MATH::CMatrix Camera = Inverse(View);
@@ -305,6 +313,12 @@ void RuntimeManager::EndLights(const K_MATH::CMatrix& View)
     m_ProbeCenter[2] = Center.m_Z;
 
     m_Mutex.Lock();
+
+    if (std::exchange(m_bHasChanged, false))
+    {
+        m_PassesUntilShown = kPassesUntilShown;
+    }
+
     m_bHasWork = true;
     m_WorkIsThere.NotifyOne();
     m_Mutex.Unlock();
@@ -329,6 +343,24 @@ bool RuntimeManager::HasSettled(void)
     m_Mutex.Unlock();
 
     return bHasSettled;
+}
+
+/**
+ * As it was read, retail only counts the passes of a level with probes, and would wait for ever for one that has lightmaps alone. Ours
+ * counts them for that, too.
+ */
+bool RuntimeManager::IsReadyToShow(void)
+{
+    if (!m_bIsRunning || (m_Worker.GetSystemCount() == 0 && m_Worker.GetProbeSetCount() == 0))
+    {
+        return true;
+    }
+
+    m_Mutex.Lock();
+    const bool bIsReady = m_LastLightCount != 0 && !m_bHasChanged && m_PassesUntilShown == 0;
+    m_Mutex.Unlock();
+
+    return bIsReady;
 }
 
 /** @brief Where the shaders find the light in the probes' textures. In 0x1407201B0 (read). */
@@ -416,6 +448,7 @@ void RuntimeManager::RunPass(void)
 
     m_Mutex.Lock();
     m_bHasSettled = bHasSettled;
+    m_PassesUntilShown = std::max(m_PassesUntilShown - 1, 0);
     m_bHasWork = false;
     m_WorkIsDone.NotifyOne();
     m_Mutex.Unlock();

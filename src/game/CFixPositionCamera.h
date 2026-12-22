@@ -19,6 +19,9 @@ public:
     /** @brief 0x140340D60 (read): the direction has a length of 1. */
     void LookAlong(const tp::K_MATH::CVector& Direction) noexcept;
 
+    /** @brief At a place, whoever is there. In 0x1406F93E0 (read). */
+    void LookAtPlace(const tp::K_MATH::CVector& Place) noexcept;
+
     /** @brief 0x140341340 and 0x140341BD0 (read): so high over the actor's place. */
     void LookAt(const CActor& Actor, float Height) noexcept;
 
@@ -29,6 +32,7 @@ public:
     void Calculate(bool IsActive, float Seconds) override;
 
     tp::K_MATH::CVector GetTarget(void) const noexcept override { return m_Target; }
+    float GetDistance(void) const noexcept override { return tp::K_MATH::GetLength(m_Target - m_Eye); }
 
 private:
     tp::K_MATH::CVector m_Eye;                 // +0x590

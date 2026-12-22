@@ -59,6 +59,14 @@ PhysicsBone::PhysicsBone(const PbsBone& Record, int32_t Joint, float Length) noe
 {
 }
 
+void PhysicsBone::TakePlaceOf(const PhysicsBone& Other) noexcept
+{
+    m_PlaceInChain = Other.m_PlaceInChain;
+    m_ChainLength = Other.m_ChainLength;
+    m_WindResponse = Other.m_WindResponse;
+    m_bHasFloor = Other.m_bHasFloor;
+}
+
 void PhysicsBone::Reset(const CMotionManagerBase& Manager) noexcept
 {
     const CMatrix Joint = Manager.GetBoneMatrix(m_Joint);
@@ -173,7 +181,7 @@ bool PhysicsBone::Collide(const CPhysicalBoneCollision* Collision, Step& Current
         HasHit = true;
     }
 
-    if (m_FloorHeight <= m_Tip.m_Y)
+    if (!m_bHasFloor || m_FloorHeight <= m_Tip.m_Y)
     {
         return HasHit;
     }

@@ -95,9 +95,13 @@ public:
      * forbids it.
      */
     void SetActive(CCamera& Camera, float Seconds = 0.0f, CameraBlend Blend = CameraBlend::ByTarget);
+    void SetActive(CCamera& Camera, const LerpOption& Option, CameraBlend Blend);
     bool IsActive(const CCamera& Camera) const noexcept { return m_pActive == &Camera; }
 
-    /** @brief How such a way goes: slowly at both ends, and the longer it takes the longer without the last part. In 0x140343330. */
+    /** @brief The camera that was shown before, or null. */
+    const CCamera* GetBefore(void) const noexcept { return m_pBefore; }
+
+    /** @brief How such a way goes: slowly at both ends. In 0x140343330 and 0x140343650 (read). */
     static LerpOption MakeOption(float Seconds) noexcept;
 
     /** @brief Lets every camera work itself out and takes over the active one. 0x1403459A0 with 0x1403F1150 (read). */

@@ -35,7 +35,7 @@ struct Options
     std::vector<std::string> m_MapNames; // empty: the title
     std::string m_ViewedMap;             // empty: none is shown
     std::optional<ViewPoint> m_ViewPoint;
-    uint32_t m_ShownPicture = 0;
+    uint32_t m_ShownPicture = LevelViewTask::kFinishedPicture;
     std::optional<float> m_Ev;      // none: what the stage and the picture give
     std::optional<StageId> m_Stage; // whose surroundings a map gets; none: its own
     tp::gx::LodOption m_Detail;     // how near a mesh has to be for its finest level of detail
