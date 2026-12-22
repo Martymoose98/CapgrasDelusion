@@ -46,6 +46,7 @@ bool CActor::Execute(float Seconds)
 /** @brief Not built: the two lists of values on their way somewhere, at +0x1F8 and +0x210. */
 void CActor::ExecuteFirst(float Seconds)
 {
+    m_FrameSeconds = Seconds;
     m_UnhittableTime = std::max(0.0f, m_UnhittableTime - Seconds);
     m_Way = kNowhere;
     m_bHasWay = false;

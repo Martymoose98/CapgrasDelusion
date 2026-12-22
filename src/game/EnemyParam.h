@@ -26,7 +26,7 @@ struct EnemyParam
     float m_SightAngle_maybe;     // 5, degrees
     float m_Eagerness;            // 6: chance in percent to run to the player; below 0 it does not fight at all (0x1402A41E0)
     float m_AttackWish;           // 7: with the one before the chance to strike and not to wait (0x1402A41F0)
-    float m_Unknown18;            // 8
+    float m_FarAttackWish;        // 8: the same for a blow or a shot from afar (0x1402A4110)
     float m_GuardChance;          // 9, in percent (0x1402A40E0)
     float m_Unknown20[7];         // 10 to 16
     int32_t m_Unknown3C;          // 17
@@ -41,7 +41,9 @@ struct EnemyParam
     int32_t m_GuardAttack;        // 26
     int32_t m_Defence;            // 27
     int32_t m_MagicDefence_maybe; // 28
-    int32_t m_Unknown6C[5];       // 29 to 33
+    int32_t m_Unknown6C;          // 29
+    int32_t m_BlowsToFall;        // 30: of a giant, which then does not die before a mark on it is broken (0x1401BBD10)
+    int32_t m_Unknown74[3];       // 31 to 33
     float m_Unknown80[4];         // 34 to 37
     int64_t m_Unknown90[2];       // 0
 };

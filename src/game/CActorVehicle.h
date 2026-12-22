@@ -96,6 +96,7 @@ public:
         float m_Speed = 1.0f;        // backwards below 0
         float m_BlendSeconds = 0.4f; // retail has a table for 0 (0x1401594A0)
         float m_StartShare = 0.0f;   // where in the motion, 0 to 1
+        float m_StartFrame = 0.0f;   // the same as a number of a frame, if there is no share
         bool m_bLoops = true;
         bool m_bAnew = false; // else one that plays already goes on
     };
@@ -126,6 +127,8 @@ public:
         float m_SightAngle = 0.0f;    // degrees, all of it (inferred)
         float m_Eagerness = -1.0f;    // percent
         float m_AttackWish = 0.0f;
+        float m_FarAttackWish = 0.0f;
+        int32_t m_BlowsToFall = 0; // of a giant
     };
 
     /** @param Variant the last digit of its model's name, by which classes tell their models apart. +0x150B0 */
@@ -145,7 +148,10 @@ public:
 
     /** @brief A throw of the dice. 0x1402A41F0 (read), but for its timer 3 (slot 114), with which the wish is a quarter greater: who starts
      * that one was not read. */
-    bool WantsToAttack(void) const noexcept;
+    bool WantsToAttack(void) const noexcept { return WantsTo(m_Habits.m_AttackWish); }
+
+    /** @brief The same for something that reaches further. 0x1402A4110 (read). */
+    bool WantsToAttackFromAfar(void) const noexcept { return WantsTo(m_Habits.m_FarAttackWish); }
 
     CAttacker& GetAttacker(void) noexcept { return m_Attacker; }
 
@@ -161,6 +167,9 @@ public:
     /** @brief The number of the motion that plays, if it was begun by one, and how far it is. +0x8CC0. */
     std::optional<MotionNumber> GetPlayingNumber(void) const noexcept { return m_PlayingNumber; }
     float GetMotionFrame(void);
+
+    /** @brief 340: whether it is on the ground, by the motion that plays. 0x1401DE930 (read) for who has two legs. */
+    virtual bool IsDown(void) const noexcept;
 
     bool HasHitFlag(HitFlag Which) const noexcept { return (m_HitFlags & static_cast<uint32_t>(Which)) != 0; }
 
@@ -291,6 +300,9 @@ protected:
     int32_t FindNumber(MotionNumber Number);
 
 private:
+    /** @param Wish in percent, beside its eagerness; without one it never wants to */
+    bool WantsTo(float Wish) const noexcept;
+
     /** @brief 0x1402A61F0 (read). */
     bool IsInMoveArea(void) const;
 

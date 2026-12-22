@@ -95,7 +95,7 @@ public:
     /**
      * @brief 9: takes the way of this frame against walls and floors, and says whether there was one. 0x1400DC360 (read). Seconds are the
      * game's. The player has a way of its own (snow::ActorActionBody). Not built: what is different for somebody whom another actor carries
-     * (0x1400DB8A0); a model's 0x140152610 hides the shapes that the actor itself has in the level, and none has any yet.
+     * (0x1400DB8A0).
      */
     virtual bool CollideWithLevel(float Seconds, uint32_t Frame);
 
@@ -237,6 +237,9 @@ public:
     /** @brief The way of the frame before. +0x1A0. */
     const tp::K_MATH::CVector& GetLastWay(void) const noexcept { return m_LastWay; }
 
+    /** @brief How fast it went in the frame before, metres a second. In 0x1400E04A0 (read), with the places of the last frames. */
+    tp::K_MATH::CVector GetVelocity(void) const noexcept { return m_LastWay * (m_FrameSeconds > 0.0f ? 1.0f / m_FrameSeconds : 0.0f); }
+
     /** @brief A way for the next frame: somebody pushes. +0x1B0. */
     void SetNextWay(const tp::K_MATH::CVector& Way) noexcept { m_NextWay = Way; }
 
@@ -299,6 +302,18 @@ public:
     virtual int32_t GetHitBallCount(void) const noexcept { return m_bHasHitBall && m_bIsShown ? 1 : 0; }
     virtual float GetHitBallRadius(int32_t /*Ball*/) const noexcept { return m_HitRadius; }
     virtual tp::K_MATH::CVector GetHitBallCenter(int32_t /*Ball*/) const noexcept { return GetWaist(); }
+
+    /** @brief 85 and 87: the points at which the player can aim. 0x1400E9FF0 and 0x1400F0AC0 (read): for most the balls. */
+    virtual int32_t GetAimPointCount(void) const noexcept { return GetHitBallCount(); }
+    virtual tp::K_MATH::CVector GetAimPoint(int32_t Point) const noexcept { return GetHitBallCenter(Point); }
+
+    static constexpr int32_t kNoBody = -1;
+
+    /**
+     * @brief 98: with this in the place of a ball a hit has met the collision of its model. Machines and giants have it, whom no ball fits
+     * (measured in the vtables); 0x1400EA050 (read) says that there is none.
+     */
+    virtual int32_t GetBodyNumber(void) const noexcept { return kNoBody; }
 
     /**
      * @brief 218: whether blows sound and spark on it as on metal. 0x140041470 (read) says no; who has armour and machines say yes, which
@@ -380,6 +395,7 @@ protected:
     tp::K_MATH::CVector m_Way;                         // +0x190
     tp::K_MATH::CVector m_LastWay;                     // +0x1A0
     tp::K_MATH::CVector m_NextWay;                     // +0x1B0
+    float m_FrameSeconds = 0.0f;                       // how long this frame is
     bool m_bHasWay = false;                            // +0x1D0
     float m_RiseSpeed = 0.0f;                          // +0x1F4
     float m_OtherRiseSpeed_maybe = 0.0f;               // +0x244, the higher of the two counts

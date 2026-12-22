@@ -19,7 +19,7 @@ enum class ShakeLayer : uint8_t
     Hit = 0,       // a blow that hits, 0x1406A89D0
     Script = 1,    // _ShakeSelfCameraSnow
     Action = 2,    // command 188
-    Unknown3 = 3,  // nobody was seen to use it
+    Enemy = 3,     // a giant that strikes, 0x1402D2870
     ScriptKey = 4, // _ShakeCameraWithParamKey
 };
 

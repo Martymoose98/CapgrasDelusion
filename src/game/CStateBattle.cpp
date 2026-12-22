@@ -1,12 +1,10 @@
 #include "game/CStateBattle.h"
 
 #include <algorithm>
-#include <cmath>
 #include <iterator>
-#include <numbers>
 
 #include "capgras/Log.h"
-#include "game/CCamera.h"
+#include "game/BattleSense.h"
 #include "game/CSteeringState.h"
 #include "game/CollisionWorld.h"
 #include "game/GameRandom.h"
@@ -14,17 +12,7 @@
 using tp::K_MATH::CVector;
 using MotionNumber = CActorVehicle::MotionNumber;
 
-static constexpr float kPercent = 100.0f;
-
-/** @brief Between which two numbers the dice fall. Drawn where they are used: 0x1402D9070, 0x1402D9370, 0x1401E3480, 0x1401E56E0. */
-struct Range
-{
-    float m_Least;
-    float m_Most;
-
-    float Draw(void) const noexcept { return GameRandom::GetFloat(m_Least, m_Most); }
-};
-
+// Drawn where they are used: 0x1402D9070, 0x1402D9370, 0x1401E3480, 0x1401E56E0.
 static constexpr Range kWaitSeconds = { 1.0f, 2.0f };
 static constexpr Range kApproachSeconds = { 5.0f, 8.0f };
 static constexpr Range kApproachReach = { 1.0f, 1.2f }; // parts of the reach of its blows
@@ -33,29 +21,6 @@ static constexpr Range kAimSeconds = { 0.4f, 0.6f }; // so long a blow still tur
 
 static constexpr float kTenDegrees = 0.174533f;    // 0x140AF7DB4
 static constexpr float kTwentyDegrees = 0.349066f; // 0x140B57458
-
-/** @brief How likely it is to run and not to walk, in percent. */
-static float GetEagerness(const CActorVehicle& Who) noexcept
-{
-    return std::max(Who.GetHabits().m_Eagerness, 1.0f);
-}
-
-/** @brief On the ground. 0x1402B2A80 (read). */
-static float GetDistance(const CActor& From, const CActor& To) noexcept
-{
-    const CVector Way = To.GetPosition() - From.GetPosition();
-
-    return std::hypot(Way.m_X, Way.m_Z);
-}
-
-/** @brief How far it would have to turn to look at the other one; radians. 0x1402B2D00 (read at its caller). */
-static float GetAngleTo(const CActor& From, const CActor& To) noexcept
-{
-    const float Way = CCamera::GetYawOf(To.GetPosition() - From.GetPosition());
-    const float Ahead = CCamera::GetYawOf(From.GetMatrix().GetColumn(tp::K_MATH::kForwardColumn));
-
-    return std::fabs(std::remainder(Way - Ahead, 2.0f * std::numbers::pi_v<float>));
-}
 
 /** @brief Whether something of the level is between the two. In the place of 0x140195700, which also looks for other enemies. */
 static bool IsBlocked(const CActor& From, const CActor& To)
@@ -98,7 +63,7 @@ bool CStateBattle_Human::Aims(CActorVehicle& Who, const CActor& Target, float An
 {
     static constexpr float kLongestTurn = 3.0f; // ours: the turn ends by itself before
 
-    if (GetAngleTo(Who, Target) <= Angle)
+    if (BattleSense::GetAngleTo(Who, Target) <= Angle)
     {
         return true;
     }
@@ -113,7 +78,7 @@ void CStateBattle_Human::Approach(CActorVehicle& Who, const CActor& Target, floa
 {
     Begin(Who, Deed::Approach, kApproachSeconds.Draw());
     m_Reach = Reach;
-    m_bRuns = GetEagerness(Who) >= GameRandom::GetFloat(0.0f, kPercent);
+    m_bRuns = BattleSense::GetEagerness(Who) >= BattleSense::DrawPercent();
     Follow(Who, Target, m_bRuns);
 }
 
@@ -130,7 +95,7 @@ void CStateBattle_Human::Strike(CActorVehicle& Who, MotionNumber Motion)
 void CStateBattle_Human::Pause(CActorVehicle& Who, const CActor& Target)
 {
     capgras::NotBuilt(0x1401E3480, "shades that go round the player between two blows");
-    Begin(Who, Deed::Pause, DrawPause(GetEagerness(Who)));
+    Begin(Who, Deed::Pause, DrawPause(BattleSense::GetEagerness(Who)));
     SpendTime(Who, Target);
 }
 
@@ -140,7 +105,7 @@ void CStateBattle_Human::SpendTime(CActorVehicle& Who, const CActor& Target)
 
     m_PartSeconds = kWaitSeconds.Draw();
     m_GoalSeconds = 0.0f;
-    m_bFollows = GetDistance(Who, Target) > Who.GetNumbers().GetAttackReach();
+    m_bFollows = BattleSense::GetDistance(Who, Target) > Who.GetNumbers().GetAttackReach();
 
     if (m_bFollows)
     {
@@ -191,7 +156,7 @@ void CStateBattle_Human::ThinkAgain(CActorVehicle& Who)
         capgras::NotBuilt(0x1401A5750, "shades that wander about as long as they see nobody (CStateBattlePatrol_Human)");
         Begin(Who, Deed::Stand, 0.0f);
     }
-    else if (GetDistance(Who, *pTarget) > Who.GetNumbers().GetFarDistance())
+    else if (BattleSense::GetDistance(Who, *pTarget) > Who.GetNumbers().GetFarDistance())
     {
         Begin(Who, Deed::IsTooFar, kWaitSeconds.Draw());
     }
@@ -203,7 +168,8 @@ void CStateBattle_Human::ThinkAgain(CActorVehicle& Who)
 
 void CStateBattle_Human::Think(CActorVehicle& Who, const CActor& Target)
 {
-    const bool HasMissed = m_Deed == Deed::Attack && GetDistance(Who, Target) > Who.GetNumbers().GetAttackReach() * kReachOfBlow.Draw();
+    const bool HasMissed =
+        m_Deed == Deed::Attack && BattleSense::GetDistance(Who, Target) > Who.GetNumbers().GetAttackReach() * kReachOfBlow.Draw();
 
     if (HasMissed || !Who.WantsToAttack())
     {
@@ -244,7 +210,7 @@ bool CStateBattle_Human::Go(CActorVehicle& Who, const CActor& Target, float Seco
         return m_SecondsLeft <= 0.0f || Who.GetSteering().IsDone();
 
     case Deed::Approach:
-        if (GetDistance(Who, Target) <= m_Reach)
+        if (BattleSense::GetDistance(Who, Target) <= m_Reach)
         {
             return true;
         }
@@ -254,7 +220,7 @@ bool CStateBattle_Human::Go(CActorVehicle& Who, const CActor& Target, float Seco
     case Deed::Pause:
         m_PartSeconds -= Seconds;
 
-        if (m_PartSeconds <= 0.0f || (m_bFollows && GetDistance(Who, Target) <= Who.GetNumbers().GetAttackReach()))
+        if (m_PartSeconds <= 0.0f || (m_bFollows && BattleSense::GetDistance(Who, Target) <= Who.GetNumbers().GetAttackReach()))
         {
             SpendTime(Who, Target);
         }
@@ -327,7 +293,7 @@ void CStateBattle_MML::PrepareAttack(CActorVehicle& Who, const CActor& Target)
     static constexpr int32_t kBlows = 4;
     static constexpr int32_t kBlowsOfFirst = 3; // of a model whose number ends in 1
 
-    const float Distance = GetDistance(Who, Target);
+    const float Distance = BattleSense::GetDistance(Who, Target);
     const CParamSetForVehicle& Numbers = Who.GetNumbers();
 
     if (!Aims(Who, Target, kTenDegrees))
@@ -378,7 +344,7 @@ void CStateBattle_SMS::PrepareAttack(CActorVehicle& Who, const CActor& Target)
     static constexpr float kReachOfSpecial = 4.5f;
     static constexpr int32_t kNone = -1;
 
-    const float Distance = GetDistance(Who, Target);
+    const float Distance = BattleSense::GetDistance(Who, Target);
 
     if (Distance <= kReachOfSpecial)
     {
@@ -432,7 +398,7 @@ float CStateBattle_Thrower::DrawPause(float Eagerness) const noexcept
 void CStateBattle_Thrower::Think(CActorVehicle& Who, const CActor& Target)
 {
     const CParamSetForVehicle& Numbers = Who.GetNumbers();
-    const float Distance = GetDistance(Who, Target);
+    const float Distance = BattleSense::GetDistance(Who, Target);
 
     if (Distance <= Numbers.GetAttackReach() && Who.WantsToAttack())
     {
@@ -446,7 +412,7 @@ void CStateBattle_Thrower::Think(CActorVehicle& Who, const CActor& Target)
         capgras::NotBuilt(0x1402F2560, "what the small shades throw (CStateBattleShoot_SMA, CStateBattleShot_SMM)");
     }
 
-    if (Distance > Numbers.GetRollDistance() && GetEagerness(Who) >= GameRandom::GetFloat(0.0f, kPercent))
+    if (Distance > Numbers.GetRollDistance() && BattleSense::GetEagerness(Who) >= BattleSense::DrawPercent())
     {
         Approach(Who, Target, GameRandom::GetFloat(Numbers.GetRollDistance(), Numbers.GetDashDistance()));
     }

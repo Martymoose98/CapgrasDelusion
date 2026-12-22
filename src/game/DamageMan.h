@@ -41,6 +41,12 @@ public:
     /** @brief Which of somebody's balls a hit touches, or -1. */
     static int32_t FindTouchedBall(const CActor& Whom, const DamageInfo& Hit, const tp::K_MATH::CMatrix& Place) noexcept;
 
+    /**
+     * @brief Where a ball touches the collision that moves with somebody's model, if they are hit there.
+     * In 0x14036F9B0 (read): ellipsoids and rings do not.
+     */
+    static CollisionHit FindTouchedBody(const CActor& Whom, const DamageInfo& Hit);
+
 private:
     DamageMan(void);
 

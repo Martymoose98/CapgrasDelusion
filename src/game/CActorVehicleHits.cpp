@@ -134,7 +134,16 @@ const CActor* CActorVehicle::FindTarget(void)
     const bool IsInSight = std::hypot(Way.m_X, Way.m_Z) <= m_Habits.m_SightDistance &&
                            std::fabs(std::remainder(Angle, 2.0f * std::numbers::pi_v<float>)) <= HalfSight;
 
-    if (!IsInSight || CollisionWorld::GetInstance().CheckLine(GetWaist(), pPlayer->GetWaist(), ToMask(CollisionGroup::Wall)).m_bHit)
+    if (!IsInSight)
+    {
+        return nullptr;
+    }
+
+    SetCollisionEnabled(false);
+    const bool IsHidden = CollisionWorld::GetInstance().CheckLine(GetWaist(), pPlayer->GetWaist(), ToMask(CollisionGroup::Wall)).m_bHit;
+    SetCollisionEnabled(true);
+
+    if (IsHidden)
     {
         return nullptr;
     }
@@ -160,20 +169,20 @@ bool CActorVehicle::IsNearTarget(void) const noexcept
     return std::hypot(Way.m_X, Way.m_Z) <= m_Numbers.GetAttackReach() * kNear;
 }
 
-bool CActorVehicle::WantsToAttack(void) const noexcept
+bool CActorVehicle::WantsTo(float Wish) const noexcept
 {
     static constexpr float kPercent = 100.0f;
 
-    if (m_Habits.m_AttackWish <= 0.0f)
+    if (Wish <= 0.0f)
     {
         return false;
     }
 
     const snow::DifficultParam& Difficulty = snow::GameDifficult::GetInstance().Get();
-    const float Wish = (std::max(m_Habits.m_Eagerness, 1.0f) + m_Habits.m_AttackWish) * Difficulty.m_AttackWish;
+    const float Chance = (std::max(m_Habits.m_Eagerness, 1.0f) + Wish) * Difficulty.m_AttackWish;
     const float Dice = GameRandom::GetFloat(0.0f, kPercent);
 
-    return std::max(Wish, Difficulty.m_AttackWishLeast) >= Dice;
+    return std::max(Chance, Difficulty.m_AttackWishLeast) >= Dice;
 }
 
 float CActorVehicle::GetMotionFrame(void)

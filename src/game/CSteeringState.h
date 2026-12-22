@@ -55,20 +55,34 @@ public:
     bool Execute(CActorVehicle& Who, float Seconds) override;
 };
 
-/** @brief Turns round on the spot until it looks at a place. Class name from RTTI (vtable 0x140B21398). */
-class CSteeringTurn_Human final : public CSteeringState
+/** @brief Turns round on the spot until it looks at a place. Class name from RTTI. */
+class CSteeringTurn : public CSteeringState
 {
 public:
-    explicit CSteeringTurn_Human(const tp::K_MATH::CVector& Goal) noexcept : m_Goal(Goal) {}
+    explicit CSteeringTurn(const tp::K_MATH::CVector& Goal) noexcept : m_Goal(Goal) {}
 
     void Enter(CActorVehicle& Who) override;
 
     /** @brief 0x1403074D0 with 0x140308C80 and 0x140309160 (read), but for the motions of a turn by half a circle. */
     bool Execute(CActorVehicle& Who, float Seconds) override;
 
+protected:
+    /** @brief 6: 0x1403111F0 and 0x140310C30 (read) say which motions there are for it. */
+    virtual void PlayTurn(CActorVehicle& Who, bool IsToLeft) = 0;
+
 private:
     tp::K_MATH::CVector m_Goal; // +0x40
     float m_LastSide = 0.0f;    // on which side the goal was a frame ago
+};
+
+/** @brief That of who has two legs. Class name from RTTI (vtable 0x140B21398). */
+class CSteeringTurn_Human final : public CSteeringTurn
+{
+public:
+    using CSteeringTurn::CSteeringTurn;
+
+protected:
+    void PlayTurn(CActorVehicle& Who, bool IsToLeft) override;
 };
 
 /**
@@ -111,11 +125,11 @@ private:
     float m_Radius;               // +0x54
 };
 
-/** @brief Walks or runs to a place, straight ahead. Class name from RTTI (vtable 0x140B76A20). */
-class CSteeringSeek_Human final : public CSteeringState
+/** @brief Walks or runs to a place, straight ahead. Class name from RTTI. */
+class CSteeringSeek : public CSteeringState
 {
 public:
-    CSteeringSeek_Human(const tp::K_MATH::CVector& Goal, bool Runs) noexcept : m_Goal(Goal), m_bRuns(Runs) {}
+    CSteeringSeek(const tp::K_MATH::CVector& Goal, bool Runs) noexcept : m_Goal(Goal), m_bRuns(Runs) {}
 
     /** @brief 0x140311440, 0x1403119A0 and 0x140309F20 (read). */
     void Enter(CActorVehicle& Who) override;
@@ -129,6 +143,10 @@ public:
     float m_Near = -1.0f;        // +0x50, from how near it is there; below 0 only when it has gone past
     bool m_bLimitsTime = false;  // +0x60, to twice the time that the way takes
 
+protected:
+    /** @brief The number of the motion for it, as CActorVehicle::MotionNumber. */
+    virtual int32_t GetGoingMotion(bool Runs) const noexcept = 0;
+
 private:
     /** @brief 6: 0x140307A10 (read). */
     bool IsThere(const CActorVehicle& Who) const noexcept;
@@ -141,4 +159,14 @@ private:
     tp::K_MATH::CVector m_Goal;   // +0x40
     tp::K_MATH::CVector m_Before; // where it was a frame ago; retail's actors keep their last places at +0xE8
     bool m_bRuns;                 // +0x31
+};
+
+/** @brief That of who has two legs. Class name from RTTI (vtable 0x140B76A20). */
+class CSteeringSeek_Human final : public CSteeringSeek
+{
+public:
+    using CSteeringSeek::CSteeringSeek;
+
+protected:
+    int32_t GetGoingMotion(bool Runs) const noexcept override;
 };

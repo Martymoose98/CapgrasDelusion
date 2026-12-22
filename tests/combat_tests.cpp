@@ -19,9 +19,11 @@
 #include "game/ActorMan.h"
 #include "game/ActorPlayable.h"
 #include "game/AttackKey.h"
+#include "game/BattleSense.h"
 #include "game/BattleStatus.h"
 #include "game/CActorBodyBase.h"
 #include "game/CActorDoor.h"
+#include "game/CActorGiant.h"
 #include "game/CActorVehicle.h"
 #include "game/CCamera.h"
 #include "game/CollisionWorld.h"
@@ -931,6 +933,199 @@ static void TestLargeShade(void)
     World.Unload(Floor);
 }
 
+/** @brief In which quarter somebody is, by retail's numbers. The left is +x for who looks along z. */
+static void TestQuarters(void)
+{
+    using Quarter = BattleSense::Quarter;
+
+    Fighter Who;
+    CHECK(BattleSense::GetQuarter(Who, { 1.0f, 9.0f, 1.1f }) == Quarter::Ahead);
+    CHECK(BattleSense::GetQuarter(Who, { 1.0f, 0.0f, -1.1f }) == Quarter::Behind);
+    CHECK(BattleSense::GetQuarter(Who, { 1.2f, 0.0f, 1.1f }) == Quarter::Left);
+    CHECK(BattleSense::GetQuarter(Who, { -1.2f, 0.0f, -1.1f }) == Quarter::Right);
+    CHECK(BattleSense::IsToLeft(Who, { 0.1f, 0.0f, -5.0f }) && !BattleSense::IsToLeft(Who, { -0.1f, 0.0f, 5.0f }));
+    CHECK(BattleSense::IsBehind(Who, { 5.0f, 0.0f, -0.1f }) && !BattleSense::IsBehind(Who, { 5.0f, 0.0f, 0.1f }));
+
+    // The same after half a turn, and somewhere else.
+    CMatrix Turned = tp::K_MATH::MakeRotationY(std::numbers::pi_v<float>);
+    Turned.SetColumn(tp::K_MATH::kTranslationColumn, { 10.0f, 0.0f, 10.0f });
+    Who.SetMatrix(Turned);
+    CHECK(BattleSense::GetQuarter(Who, { 11.0f, 0.0f, 8.0f }) == Quarter::Ahead);
+    CHECK(BattleSense::GetQuarter(Who, { 8.0f, 0.0f, 9.0f }) == Quarter::Left);
+}
+
+/** @brief Somebody whom no ball fits: a ball of a hit touches what of the collision is theirs, and nothing else does. */
+class Colossus final : public CActorBodyBase
+{
+public:
+    Colossus(void)
+    {
+        SetKind(Kind_Enemy);
+        SetParameters(&m_Numbers);
+        SetNumbers(m_Numbers, 100, 50, 30);
+        m_bHasHitBall = false;
+    }
+
+    int32_t GetBodyNumber(void) const noexcept override { return 0x100; }
+
+    CParamSetForVehicle m_Numbers;
+};
+
+static void TestHitOnBody(void)
+{
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Skin = World.Load(MakeSquare());
+    Colossus Target;
+    Fighter Other;
+    PlacedCollision Placed;
+    World.PlaceMovable(Skin, CollisionGroup::Moving, { Target.GetHandle().m_Index, Target.GetHandle().m_Serial }, Placed);
+
+    DamageInfo Hit;
+    Hit.m_Size = 0.5f;
+    Hit.m_Point = { 0.1f, 0.4f, 0.1f };
+    CHECK(DamageMan::FindTouchedBody(Target, Hit).m_bHit);
+    CHECK(!DamageMan::FindTouchedBody(Other, Hit).m_bHit);
+
+    Hit.m_Point.m_Y = 0.6f;
+    CHECK(!DamageMan::FindTouchedBody(Target, Hit).m_bHit);
+
+    Hit.m_Point.m_Y = 0.4f;
+    Hit.m_Extent = { 1.0f, 1.0f, 2.0f };
+    CHECK(!DamageMan::FindTouchedBody(Target, Hit).m_bHit);
+
+    // The result says where, and that it is no ball.
+    Fighter Attacker;
+    Attacker.SetKind(CActor::Kind_Player);
+    DamageInfo Blow = MakeBlow(Attacker, 1, CActor::Kind_Enemy);
+    Blow.m_Point = { 0.1f, 0.4f, 0.1f };
+    Blow.m_Size = 0.5f;
+    CActor* const Others[] = { &Target };
+    DamageMan::ExecuteHit(Blow, Others);
+    CHECK(Target.m_Numbers.GetLife() == 70 && Attacker.m_OwnHits == 1);
+
+    World.Remove(Placed);
+    World.Unload(Skin);
+}
+
+/** @brief The blows of the giant with one eye, against what retail's 0x1401BA950 answers in an emulator (measured). */
+static void TestGiantsBlows(void)
+{
+    static constexpr uint32_t kSwing = 0x228;
+    static constexpr uint32_t kSlam = 0x102;
+    static constexpr int32_t kNone = 0; // so many hits
+
+    struct Expected
+    {
+        int32_t m_Motion;
+        float m_Frame;
+        int32_t m_Count;
+        uint32_t m_Flags;
+        int32_t m_Part;
+        float m_Radius;
+        CVector m_First;
+        CVector m_Last;
+    };
+
+    static constexpr Expected kAll[] = {
+        { 6, 81.9f, kNone, 0, 0, 0.0f, {}, {} },
+        { 6, 82.0f, 1, kSwing, 0, 1.2f, { 0.3f, 0.0f, 0.0f }, { 0.3f, 0.0f, 0.0f } },
+        { 6, 88.0f, 2, kSwing, 0, 1.2f, { 0.3f, 0.0f, 0.0f }, { 1.6f, -0.3f, 0.0f } },
+        { 6, 98.0f, 2, kSwing, 0, 1.2f, { 0.3f, 0.0f, 0.0f }, { 1.6f, -0.3f, 0.0f } },
+        { 6, 98.2f, 1, kSwing, 0, 1.2f, { 0.3f, 0.0f, 0.0f }, { 0.3f, 0.0f, 0.0f } },
+        { 6, 100.1f, kNone, 0, 0, 0.0f, {}, {} },
+        { 7, 102.9f, kNone, 0, 0, 0.0f, {}, {} },
+        { 7, 103.0f, 2, kSlam, 2, 1.2f, { -0.5f, 0.2f, -0.8f }, { -1.6f, -1.4f, -0.8f } },
+        { 7, 110.1f, kNone, 0, 0, 0.0f, {}, {} },
+        { 8, 65.0f, 1, kSwing, 0, 1.2f, { 0.2f, 0.0f, 0.0f }, { 0.2f, 0.0f, 0.0f } },
+        { 8, 70.0f, 3, kSwing, 0, 1.2f, { 0.2f, 0.0f, 0.0f }, { 2.2f, -0.8f, 0.0f } },
+        { 8, 89.1f, 1, kSwing, 0, 1.2f, { 0.2f, 0.0f, 0.0f }, { 0.2f, 0.0f, 0.0f } },
+        { 8, 90.1f, kNone, 0, 0, 0.0f, {}, {} },
+        { 9, 162.0f, 1, kSlam, 5, 1.0f, { 0.0f, 0.2f, 0.1f }, { 0.0f, 0.2f, 0.1f } },
+        { 9, 172.1f, kNone, 0, 0, 0.0f, {}, {} },
+        { 10, 90.0f, 2, kSwing, 2, 1.2f, { -0.3f, 0.2f, 0.0f }, { -1.6f, -0.3f, 0.0f } },
+        { 11, 80.0f, 3, kSwing, 2, 1.2f, { -0.2f, 0.0f, 0.0f }, { -2.2f, -0.8f, 0.0f } },
+        { 1, 100.0f, 1, 0x88, -1, 4.0f, {}, {} },
+        { 0, 50.0f, kNone, 0, 0, 0.0f, {}, {} },
+        { 32, 90.0f, kNone, 0, 0, 0.0f, {}, {} },
+    };
+
+    const auto IsNear = [](const CVector& Left, const CVector& Right) { return tp::K_MATH::GetLength(Left - Right) < 0.0001f; };
+
+    CActorGiantCycrops Giant;
+    SetNumbers(Giant.GetNumbers(), 100, 0, 0);
+    Giant.SetParameters(&Giant.GetNumbers());
+
+    for (const Expected& Next : kAll)
+    {
+        CAttacker::Hits Hits;
+        const bool Strikes = Giant.GetAttackHits(Hits, static_cast<CActorVehicle::MotionNumber>(Next.m_Motion), Next.m_Frame);
+        const auto Count = static_cast<int32_t>(std::ranges::count_if(Hits, [](const EnemyHit& Hit) { return Hit.m_Flags != 0; }));
+        const bool IsRight = Strikes ? Next.m_Count > 0 && Count == Next.m_Count && Hits[0].m_Flags == Next.m_Flags &&
+                                           Hits[0].m_FirstPart == Next.m_Part && Hits[0].m_Radius == Next.m_Radius &&
+                                           IsNear(Hits[0].m_Offset, Next.m_First) &&
+                                           IsNear(Hits[static_cast<size_t>(Count - 1)].m_Offset, Next.m_Last)
+                                     : Next.m_Count == kNone;
+
+        if (!IsRight)
+        {
+            printf("motion %d, frame %g\n", Next.m_Motion, Next.m_Frame);
+        }
+
+        CHECK(IsRight);
+    }
+
+    // The hand pushes along its way: the right one to the left at first, and then further round; the left one the other way.
+    static constexpr int32_t kDraws = 200;
+
+    for (int32_t Draw = 0; Draw < kDraws; ++Draw)
+    {
+        const auto GetPush = [&Giant](int32_t Motion, float Frame)
+        {
+            CAttacker::Hits Hits;
+            Giant.GetAttackHits(Hits, static_cast<CActorVehicle::MotionNumber>(Motion), Frame);
+
+            return std::atan2(Hits[0].m_Direction.m_X, Hits[0].m_Direction.m_Z) / std::numbers::pi_v<float>;
+        };
+        const auto IsIn = [](float Value, float From, float To) { return Value >= From - 0.001f && Value <= To + 0.001f; };
+
+        CHECK(IsIn(GetPush(6, 84.0f), -0.1f, 0.1f) && IsIn(GetPush(6, 86.0f), 0.15f, 0.35f) && IsIn(GetPush(6, 94.0f), 0.4f, 0.6f));
+        CHECK(IsIn(GetPush(6, 96.0f), 0.5f, 0.7f) && IsIn(GetPush(10, 96.0f), -0.7f, -0.5f));
+        CHECK(IsIn(GetPush(8, 85.0f), -0.85f, -0.65f) && IsIn(GetPush(11, 72.0f), 0.15f, 0.35f) && GetPush(11, 89.5f) == 0.0f);
+    }
+
+    CHECK(Giant.GetBodyNumber() == 0x100 && !Giant.IsShieldedByWalls());
+}
+
+/** @brief Whatever strikes the giant, it keeps 1 of its life as long as it is one that ends by a mark. */
+static void TestGiantKeepsLife(void)
+{
+    ActorMan& Actors = ActorMan::GetInstance();
+    auto* const pGiant = static_cast<CActorVehicle*>(Actors.Create(ActorMan::ClassNumber::GiantCycrops, {}));
+    SetNumbers(pGiant->GetNumbers(), 100, 0, 0);
+    pGiant->SetParameters(&pGiant->GetNumbers());
+    pGiant->SetHabits({ .m_SightDistance = 50.0f, .m_SightAngle = 180.0f, .m_Eagerness = 100.0f, .m_BlowsToFall = 30 }, 0);
+    pGiant->Begin();
+
+    const auto Strike = [pGiant](uint32_t Blow)
+    {
+        DamageInfo Hit = MakePlainHit(500, 0, 5);
+        Hit.m_Blow = Blow;
+        DamageResult Result;
+        Result.m_pHit = &Hit;
+
+        return pGiant->MeetHit(Hit, Result, pGiant->GetBodyNumber());
+    };
+
+    CHECK(Strike(1) && pGiant->IsAlive() && pGiant->GetNumbers().GetLife() == 1);
+
+    // One that does not, dies.
+    pGiant->SetHabits({ .m_Eagerness = 100.0f }, 0);
+    pGiant->Begin();
+    CHECK(Strike(2) && !pGiant->IsAlive());
+
+    Actors.DeleteAll();
+}
+
 /** @brief Who comes forth late is not there at first, then takes shape within a second, however long a picture lasts. */
 static void TestComingForth(void)
 {
@@ -1718,6 +1913,10 @@ int main(void)
     TestBattleStatus();
     TestTargetFinder();
     TestLargeShade();
+    TestQuarters();
+    TestHitOnBody();
+    TestGiantsBlows();
+    TestGiantKeepsLife();
     TestComingForth();
     TestRimFlashes();
     TestLadderNumbers();

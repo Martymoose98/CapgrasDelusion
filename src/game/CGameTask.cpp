@@ -25,6 +25,7 @@
 #include "game/CrisisPicture.h"
 #include "game/BulletMan.h"
 #include "game/DamageMan.h"
+#include "game/EnemySpec.h"
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
 #include "game/FootStepPrinter.h"
@@ -138,6 +139,7 @@ void CGameTask::Update(float DeltaSeconds)
             snow::CrisisPicture::GetInstance().LoadFiles();
             AppDecalManager::GetInstance().LoadFiles();
             snow::HitBlood::GetInstance().LoadFiles();
+            snow::EnemySpecs::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
             BulletMan::GetInstance().LoadFiles();
             CompanionMan::GetInstance().Load();

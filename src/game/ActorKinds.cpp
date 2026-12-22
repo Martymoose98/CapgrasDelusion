@@ -10,6 +10,7 @@ const ActorKind* FindActorKind(std::string_view Model) noexcept
     static constexpr RunnerSpeeds kLeaderSpeeds = { 1.18f, 4.45f, std::numbers::pi_v<float> / 3.0f, 0.17453293f };
     static constexpr RunnerSpeeds kSmallSpeeds = { 2.5f, 10.0f, std::numbers::pi_v<float> * 235.0f / 180.0f, 0.17453293f };
     static constexpr RunnerSpeeds kPriestSpeeds = { 2.5f, 5.0f, std::numbers::pi_v<float>, 0.17453293f };
+    static constexpr RunnerSpeeds kGiantSpeeds = { 0.49f, 0.49f, std::numbers::pi_v<float> / 6.0f, 0.17453293f };
     static constexpr ActorKind kKinds[] = {
         { "CAT010", ActorMan::ClassNumber::Animal, {} },
         { "MML010", ActorMan::ClassNumber::MachomanLeader, kLeaderSpeeds },
@@ -21,6 +22,7 @@ const ActorKind* FindActorKind(std::string_view Model) noexcept
         { "SMA020", ActorMan::ClassNumber::SmallmanArcher, kSmallSpeeds },
         { "SMM010", ActorMan::ClassNumber::SmallmanMagic, kSmallSpeeds },
         { "SMM020", ActorMan::ClassNumber::SmallmanMagic, kSmallSpeeds },
+        { "GMC010", ActorMan::ClassNumber::GiantCycrops, kGiantSpeeds },
         { "FMP010", ActorMan::ClassNumber::Priest, kPriestSpeeds },
     };
 
