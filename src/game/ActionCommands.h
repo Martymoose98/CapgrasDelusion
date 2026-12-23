@@ -906,6 +906,7 @@ struct RaiseFlag
         Flag_Upright = 81,
         Flag_OutOfDodge = 87, // AttackKey::Situation::Dodge, with the side in m_Value
         Flag_NotOutOfDodge = 88,
+        Flag_TakesItem = 101,    // of "stripping": the hand is there. 0x1405846B0
         Flag_KeepsTarget = 104,  // whoever is aimed at now stays the one until
         Flag_ForgetsTarget = 105,
         Flag_DashMayBegin = 127, // a foot is where a run can go over into a dash

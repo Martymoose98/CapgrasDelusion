@@ -198,21 +198,22 @@ bool Machine::Resume(void)
     return !m_bHasFailed && m_Position < GetCodeSize();
 }
 
-void Machine::Call(int32_t Function, std::span<const Value> Arguments)
+Value Machine::Call(int32_t Function, std::span<const Value> Arguments)
 {
     if (!Begin(Function, Arguments))
     {
-        return;
+        return {};
     }
 
     while (Resume())
     {
     }
 
-    // Nobody asks for what it returns.
-    Pop();
+    const Value Answer = Pop();
     m_Frame = Pop().GetInt();
     m_Position = Pop().GetBits();
+
+    return Answer;
 }
 
 bool Machine::CallGameFromStack(uint32_t Number, uint32_t Count)

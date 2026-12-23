@@ -126,7 +126,7 @@ bool ActionTargets::Press(CActor* pPlayer)
     }
     else if (CActor* const pActor = CActor::Find(Used.m_Actor))
     {
-        pActor->HandleMessage({ ActorMessage::kUsed, pPlayer });
+        pActor->HandleMessage({ ActorMessage::kUsed, pPlayer, Used.m_Symbol });
     }
 
     if (!Used.m_bStaysAfterUse)

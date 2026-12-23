@@ -27,6 +27,7 @@ public:
         Priest = 26,         // CActorPriest
         Eagle = 137,         // CActorEagle
         Animal = 142,        // CActorAnimal
+        AnimalHasTwoSequencer = 143, // sheep
         Door = 146,     // CActorDoor
         Event = 161,    // CActorEvent: a model that a script or an event places
         CADummy = 164,   // CActorCADummy: 0x14036F580 asks for it

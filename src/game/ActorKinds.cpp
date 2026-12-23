@@ -5,6 +5,30 @@
 #include <iterator>
 #include <numbers>
 
+// Out of the list that the program fills when it starts. Cats, dogs, pigs, lizards, mice and fowl have the same one, though not everybody
+// has every motion.
+static constexpr std::string_view kAnimalMotions[] = {
+    "_01_stay^s_01",        "_01_stay^lo_01",       "_01_stay^e_01",        "_01_stay^s_02",         "_01_stay^lo_02",
+    "_01_stay^e_02",        "_01_walk^lo_01",       "_01_walk^r^lo_01",     "_01_walk^l^lo_01",      "_01_dash^s_01",
+    "_01_dash^lo_01",       "_01_dash^e_01",        "_01_dash^r^lo_01",     "_01_dash^l^lo_01",      "_01_circle^r_01",
+    "_01_circle^l_01",      "_01_turn_01",          "_02_sit^s_01",         "_02_sit^lo_01",         "_02_sit^e_01",
+    "_02_sleep^s_01",       "_02_sleep^lo_01",      "_02_sleep^e_01",       "_02_standup^s_01",      "_02_standup^lo_01",
+    "_02_standup^e_01",     "_02_flap^lo_01",       "_02_flap^lo_01",       "_02_flap^lo_01",        "_02_flap^lo_01",
+    "_01_walk^lo_02",       "_02_flap^lo_01",       "_02_sleep^s_01",       "_02_sleep^lo_01",       "_02_sleep^e_01",
+    "_01_dash^lo_02",       "_01_stay^lo_03",       "_01_stayrot^l^lo_01",  "_at_attack_01",         "_at_attack_02",
+    "_dm_damages^r_01",     "_dm_damages^l_01",     "_dm_damagel^f_01",     "_dm_damagel^f^lo_01",   "_dm_damagel^f^re_01",
+    "_dm_damagel^f_02",     "_dm_damagel^f^lo_02",  "_dm_damagel^f^re_02",  "_dm_dashdamagel^f_01",  "_dm_dashdamagel^f_02",
+    "_02_sleep^move_01",    "_02_yawn_01",          "_01_stay^lo_02",       "_01_dead^pose_01",
+};
+
+static constexpr std::string_view kSheepMotions[] = {
+    "_01_stay^lo_01",        "_01_stay^lo_02",        "_01_circle^l_01",       "_01_circle^r_01",       "_01_dash^lo_01",
+    "_01_dash^e_01",         "_01_walk^lo_01",        "_01_turn_01",           "_01_stayrot^l^lo_01",   "_01_stay^l_01",
+    "_01_stay^r_01",         "_at_attack_01",         "_at_attack_02",         "_dm_damages^l_01",      "_dm_damages^r_01",
+    "_dm_damage_falldown_r", "_dm_damagel^r^f^lo_01", "_dm_damagel^r^f^re_01", "_dm_damage_falldown_l", "_dm_damagel^l^f^lo_01",
+    "_dm_damagel^l^f^re_01", "_dm_dashdamage^l^f_01", "_dm_dashdamage^r^f_01", "_ad_dashdamage_01",     "_ad_neckdamage_01",
+};
+
 const ActorKind* FindActorKind(std::string_view Model) noexcept
 {
     static constexpr RunnerSpeeds kLeaderSpeeds = { 1.18f, 4.45f, std::numbers::pi_v<float> / 3.0f, 0.17453293f };
@@ -14,7 +38,8 @@ const ActorKind* FindActorKind(std::string_view Model) noexcept
     static constexpr RunnerSpeeds kGiantSpeeds = { 0.49f, 0.49f, std::numbers::pi_v<float> / 6.0f, 0.17453293f };
     static constexpr ActorKind kKinds[] = {
         { "EAGLE010", ActorMan::ClassNumber::Eagle, kEagleSpeeds },
-        { "CAT010", ActorMan::ClassNumber::Animal, {} },
+        { "CAT010", ActorMan::ClassNumber::Animal, {}, kAnimalMotions },
+        { "SHEEP010", ActorMan::ClassNumber::AnimalHasTwoSequencer, {}, kSheepMotions },
         { "MML010", ActorMan::ClassNumber::MachomanLeader, kLeaderSpeeds },
         { "MML011", ActorMan::ClassNumber::MachomanLeader, kLeaderSpeeds },
         { "MML020", ActorMan::ClassNumber::MachomanLeader, kLeaderSpeeds },

@@ -97,6 +97,14 @@ public:
     /** @brief 0x140160760 and, with kRate, 0x140160070 (read). */
     void SetRate(float Rate) noexcept { m_Yaw.m_Rate = m_Pitch.m_Rate = Rate; }
 
+    /** @brief How it turns to the side, for programs: radians in a frame of 1/60 s at least and at most, and the share of the way. */
+    void SetYawSteps(float Least, float Most, float Rate) noexcept
+    {
+        m_Yaw.m_MinStep = Least;
+        m_Yaw.m_MaxStep = Most;
+        m_Yaw.m_Rate = Rate;
+    }
+
     /** @brief At the start of a frame: nothing to look at, so the head goes back. 0x140160050 (read). */
     void Reset(bool AtOnce) noexcept;
 

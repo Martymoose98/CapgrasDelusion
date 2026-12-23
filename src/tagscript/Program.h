@@ -34,6 +34,9 @@ public:
     /** @brief The number of a function, or kNotFound. 0x140115B70 (read), which looks from the middle on if there are many. */
     int32_t FindFunction(std::string_view Name) const noexcept;
 
+    /** @brief The name of one, for the log; empty for one that there is not. */
+    std::string_view GetFunctionName(int32_t Function) const noexcept;
+
     size_t GetFunctionCount(void) const noexcept { return m_Functions.size() / kFunctionSize; }
 
     /** @brief How many values a function asks for; 0 for one that there is not. */

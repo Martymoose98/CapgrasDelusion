@@ -20,6 +20,7 @@
 #include "game/ActionTargets.h"
 #include "game/ActorKinds.h"
 #include "game/ActorMan.h"
+#include "game/ActorState.h"
 #include "game/CActorEagle.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CActorMachomanLeader.h"
@@ -27,9 +28,11 @@
 #include "game/CFixPositionCamera.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/DropItems.h"
 #include "game/EnemyGroups.h"
 #include "game/GameProgress.h"
 #include "game/LevelCameras.h"
+#include "game/PlaceMath.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptCallbacks.h"
@@ -1213,6 +1216,148 @@ static void TestAnimalPrograms(void)
     }
 }
 
+/** @brief The function that runs, the one that was asked for and the one before that: natives 14 and 15 ask so. */
+static void TestAnimalStates(void)
+{
+    const std::vector<uint8_t> File = MakeAnimalFile();
+    AnimalMachine Machine;
+    Machine.Open(tagscript::Program::Find(File, "own"));
+
+    static constexpr int32_t kItself = 0;
+    static constexpr int32_t kExecute = 1;
+
+    CHECK(Machine.IsRunning(kExecute) && !Machine.IsRunning(kItself));
+    CHECK(!Machine.HasRunBefore(kExecute) && !Machine.IsRunning(tagscript::Program::kNotFound));
+    CHECK(!Machine.HasRunBefore(tagscript::Program::kNotFound));
+
+    // It waits: what was asked for counts only from the next step on.
+    Machine.Step(0.5f);
+    Machine.Change(tagscript::Program::kNotFound, kItself, {});
+    CHECK(Machine.IsRunning(kExecute));
+
+    // That one ends at once by itself, and the next one is asked for.
+    Machine.Step(0.5f);
+    Machine.Change(tagscript::Program::kNotFound, kExecute, {});
+    CHECK(Machine.IsRunning(kExecute) && Machine.HasRunBefore(kItself));
+}
+
+/** @brief What an animal does to follow a line: it turns no faster than it may, and comes to the line and past its end. */
+static void TestAnimalWays(void)
+{
+    static constexpr float kFrame = 1.0f / 60.0f;
+    static constexpr float kPi = std::numbers::pi_v<float>;
+    static constexpr float kNear = 1.0e-4f;
+
+    actor_state::State State;
+    State.m_Kind = actor_state::Kind::MainMove;
+    State.SetValue("psex", 10.0f);
+    State.SetValue("psez", 0.0f);
+    State.SetValue("aspd", 90.0f);
+    State.SetValue("sped", 2.0f);
+    CHECK(State.m_Way.m_To.m_X == 10.0f && State.m_Way.m_To.m_Z == 0.0f && State.m_Way.m_TurnRate == 90.0f);
+
+    // Its goal is to the left. In the first frame it turns by a sixtieth of the 90 degrees.
+    tp::K_MATH::CMatrix Place;
+    Place = actor_state::StepAlong(Place, State.m_Way, kFrame);
+    CHECK(std::fabs(GetAnglesYxz(Place).m_Y - kPi / 2.0f * kFrame) < kNear);
+    CHECK(std::fabs(tp::K_MATH::GetLength(Place.GetColumn(tp::K_MATH::kTranslationColumn)) - 2.0f * kFrame) < kNear);
+    CHECK(State.m_Way.m_TurnRadius > 0.0f);
+
+    int32_t Frames = 1;
+
+    for (; Frames < 1000 && State.GetValue("ised", Place) == 0.0f; ++Frames)
+    {
+        Place = actor_state::StepAlong(Place, State.m_Way, kFrame);
+    }
+
+    // Ten metres at two metres a second, and a little more for the curve.
+    CHECK(Frames > 300 && Frames < 360);
+    CHECK(std::fabs(Place.GetColumn(tp::K_MATH::kTranslationColumn).m_Z) < 0.1f);
+
+    // Who only plays a motion has no line.
+    State.m_Kind = actor_state::Kind::Reaction;
+    CHECK(!State.GetValue("psex", Place) && State.GetValue("time", Place) == 0.0f && State.GetValue("iudp", Place) == 1.0f);
+
+    // The angles are those that make the matrix.
+    const tp::K_MATH::CVector Angles = { 0.4f, -2.0f, 0.3f };
+    const tp::K_MATH::CVector Found =
+        GetAnglesYxz(MakePlaceYxz({ 1.0f, 2.0f, 3.0f }, Angles));
+    CHECK(tp::K_MATH::GetLength(Found - Angles) < kNear);
+}
+
+/** @brief A table with one sheet, whose cells are given row after row. */
+static std::vector<uint8_t> MakeTable(std::string_view Name, uint32_t Columns, std::initializer_list<ScriptCell> Cells)
+{
+    ScriptTableHeader Header = {};
+    std::copy(std::begin(ScriptTableHeader::kMagic), std::end(ScriptTableHeader::kMagic), Header.m_Magic);
+    Header.m_AreasOffset = sizeof(Header);
+    Header.m_SheetCount = 1;
+    Header.m_SheetsOffset = sizeof(Header);
+
+    ScriptSheet Sheet = {};
+    std::copy(Name.begin(), Name.end(), Sheet.m_Name);
+    Sheet.m_RowCount = static_cast<uint32_t>(Cells.size()) / Columns;
+    Sheet.m_ColumnCount = Columns;
+    Sheet.m_CellsOffset = sizeof(Header) + sizeof(Sheet);
+
+    std::vector<uint8_t> File;
+    const auto Append = [&File](const void* pData, size_t Size)
+    {
+        const auto* const pBytes = static_cast<const uint8_t*>(pData);
+        File.insert(File.end(), pBytes, pBytes + Size);
+    };
+    Append(&Header, sizeof(Header));
+    Append(&Sheet, sizeof(Sheet));
+    Append(std::data(Cells), Cells.size() * sizeof(ScriptCell));
+
+    return File;
+}
+
+/** @brief What the dead leave: the shares of the table, and with a higher rate the rare things more often. */
+static void TestDrops(void)
+{
+    static constexpr uint32_t kColumns = 9;
+    static constexpr int32_t kDraws = 20000;
+    static constexpr float kNear = 0.02f;
+
+    const auto Number = [](uint32_t Value) { return ScriptCell{ ScriptCell::Kind::Number, Value }; };
+    const auto Share = [](float Value) { return ScriptCell{ ScriptCell::Kind::Float, std::bit_cast<uint32_t>(Value) }; };
+    const ScriptCell None = { ScriptCell::Kind::Empty, 0 };
+
+    const std::vector<uint8_t> File = MakeTable("item_drop_table", kColumns,
+                                                { Number(0), None, None, None, None, None, None, None, None,                         //
+                                                  Number(1), Number(5), Share(0.8f), Number(0), Share(0.2f), None, None, None, None, //
+                                                  Number(2), Number(7), Share(0.1f), None, None, None, None, None, None });
+    const ScriptTable Table(File);
+    CHECK(Table.IsValid());
+
+    const auto Count = [&Table](int32_t Row, int32_t Item, float Rate)
+    {
+        int32_t Found = 0;
+
+        for (int32_t Draw = 0; Draw < kDraws; ++Draw)
+        {
+            Found += DropItems::Draw(Table, Row, Rate) == Item ? 1 : 0;
+        }
+
+        return static_cast<float>(Found) / static_cast<float>(kDraws);
+    };
+
+    CHECK(!DropItems::Draw(Table, 0, 1.0f) && !DropItems::Draw(Table, -1, 1.0f) && !DropItems::Draw(Table, 3, 1.0f));
+    CHECK(std::fabs(Count(1, 5, 1.0f) - 0.8f) < kNear && std::fabs(Count(1, 0, 1.0f) - 0.2f) < kNear);
+    CHECK(std::fabs(Count(2, 7, 1.0f) - 0.1f) < kNear && std::fabs(Count(2, 7, 2.0f) - 0.2f) < kNear);
+
+    // Twice as often: the usual thing keeps its share, and the rare one has twice its own.
+    CHECK(std::fabs(Count(1, 0, 2.0f) - 0.4f) < kNear && std::fabs(Count(1, 5, 2.0f) - 0.6f) < kNear);
+
+    // What goes into the bag: no more than 99 of a kind.
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.SetItemCount(5, 97);
+    CHECK(Progress.AddItem(5, 1) == 1 && Progress.AddItem(5, 3) == 1 && Progress.AddItem(5, 1) == 0);
+    CHECK(Progress.GetItemCount(5) == 99);
+    Progress.SetItemCount(5, 0);
+}
+
 /** @brief An eagle without a model, over nothing: it flies on, turns round now and then, and leans into the curve. */
 static void TestEagle(void)
 {
@@ -1292,6 +1437,9 @@ int main(void)
     TestGroupCallbacks();
     TestLeadingActors();
     TestAnimalPrograms();
+    TestAnimalStates();
+    TestAnimalWays();
+    TestDrops();
     TestEagle();
     TestSceneNames();
     TestProgress();
