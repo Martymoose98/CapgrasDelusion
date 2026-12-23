@@ -595,6 +595,21 @@ protected:
         }
     }
 
+    /** @brief --way: a picture at every place, with its number. */
+    void CaptureWay(void)
+    {
+        if (const size_t Done = m_Level.GetWay().GetPlacesDone(); Done != m_CapturedPlaces && !m_Options.m_CapturePath.empty())
+        {
+            m_CapturedPlaces = Done;
+            CaptureNumber(Done);
+        }
+
+        if (m_Level.GetWay().IsDone())
+        {
+            RequestClose();
+        }
+    }
+
     /** @brief In a test of all scenes, "out.bmp" becomes "out_<name>.bmp". */
     void CaptureNamedScene(void)
     {
@@ -637,6 +652,10 @@ protected:
         else if (!m_Options.m_CaptureSceneTimes.empty())
         {
             CaptureScene();
+        }
+        else if (!m_Level.GetWay().IsEmpty())
+        {
+            CaptureWay();
         }
         else
         {
@@ -716,7 +735,8 @@ private:
     GpuTimes m_GpuTimes;
     BindingReport m_Bindings;
     bool m_bCaptureFailed = false;
-    size_t m_CapturedTimes = 0; // of --capture-scene
+    size_t m_CapturedTimes = 0;  // of --capture-scene
+    size_t m_CapturedPlaces = 0; // of --way
     bool m_bIsClosing = false;
 };
 

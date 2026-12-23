@@ -1273,6 +1273,8 @@ add_executable(capgras WIN32
     programs/capgras/SceneList.h
     programs/capgras/SceneViewTask.cpp
     programs/capgras/SceneViewTask.h
+    programs/capgras/TestWay.cpp
+    programs/capgras/TestWay.h
     programs/capgras/TextureViewTask.cpp
     programs/capgras/TextureViewTask.h)
 target_link_libraries(capgras PRIVATE game capgras_options d3dcompiler winmm)

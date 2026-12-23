@@ -374,10 +374,45 @@ const char* Options::GetUsage(void) noexcept
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
            "                    [,slot1 to ,slot4][,lock][,hunt[:<x>,<z>]: goes to the nearest enemy and strikes, or holds the\n"
            "                    buttons before it, and to a place when there is none]_...]\n"
+           "           [--way <x>,<z>[,use][,fight]_...]: the player walks from place to place by the map's own ways, in the next map,\n"
+           "                    too, and uses what is there; with --capture a picture at each. It ends a little after the last\n"
            "           [--keys <frame>:up|down|left|right|pageup|pagedown|end|enter|escape|space|f9|pad|<letter or digit>|\n"
            "                    lookright|lookdown|wheel|middle,...] [--type <the player's name>]\n"
            "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";
+}
+
+/** @brief Places with a "_" between them, each "x,z", then ",use" or ",fight". */
+static bool ParseWay(const char* Value, std::vector<WayPlace>& Places)
+{
+    static constexpr int kPlaceValues = 2;
+    static constexpr const char* kUse = ",use";
+    static constexpr const char* kFight = ",fight";
+
+    while (*Value != '\0')
+    {
+        WayPlace Place;
+        int Read = 0;
+
+        if (sscanf_s(Value, "%f,%f%n", &Place.m_Place.m_X, &Place.m_Place.m_Z, &Read) != kPlaceValues)
+        {
+            return false;
+        }
+
+        Value += Read;
+        Place.m_bUses = strncmp(Value, kUse, strlen(kUse)) == 0;
+        Value += Place.m_bUses ? strlen(kUse) : 0;
+        Place.m_bFights = strncmp(Value, kFight, strlen(kFight)) == 0;
+        Value += Place.m_bFights ? strlen(kFight) : 0;
+        Places.push_back(Place);
+
+        if (*Value != '\0' && *Value++ != '_')
+        {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 /** @brief "all[,<seconds>[,<the first>]]" for a test, or "<name>[,<cut>]". */
@@ -610,6 +645,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--hands")
     {
         return ParseHands(Value, m_Model.m_Hands);
+    }
+    else if (Name == "--way")
+    {
+        return ParseWay(Value, m_Model.m_Way);
     }
     else if (Name == "--place")
     {

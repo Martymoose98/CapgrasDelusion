@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestWay.h"
 #include "game/AppDecalManager.h"
 #include "game/BackgroundScene.h"
 #include "game/CActorModelBase.h"
@@ -56,6 +57,7 @@ struct ModelChoice
     std::optional<int32_t> m_Entrance; // of the map, for the player
     std::string m_Player;              // who that is; empty: whom the game begins with
     std::vector<HandStep> m_Hands;     // instead of the devices
+    std::vector<WayPlace> m_Way;       // or places to go to
     std::optional<int32_t> m_Weapon;   // the number of the player's; none: the one of the save
     bool m_bDrawsWeapon = false;       // it begins in the hand
     bool m_bHasBook = false;           // the one that flies along, also if the save has none
@@ -151,6 +153,9 @@ public:
     bool HasFailed(void) const noexcept { return m_bHasFailed; }
     uint64_t GetDrawnFrames(void) const noexcept { return m_DrawnFrames; }
 
+    /** @brief --way. */
+    const TestWay& GetWay(void) const noexcept { return m_Way; }
+
     static constexpr uint32_t kPictureCount = 8;
     static constexpr uint32_t kFinishedPicture = kPictureCount; // behind the post effects, as the game shows it
 
@@ -192,7 +197,7 @@ private:
     void LogDeeds(void) noexcept;
 
     /** @brief For HandStep::m_bHunts: what the hands do now. @param Held FightButton bits that it holds towards the enemy instead of striking */
-    PlayerInput Hunt(uint8_t Held) const noexcept;
+    PlayerInput Hunt(uint8_t Held, const std::optional<tp::K_MATH::CVector>& AfterHunt) const noexcept;
     void ChoosePicture(void) noexcept;
     void UpdateEnvironment(float DeltaSeconds);
     void MoveCamera(float DeltaSeconds);
@@ -257,6 +262,7 @@ private:
     std::vector<std::pair<int32_t, int32_t>> m_Things;
     int32_t m_Money = 0;
     ModelChoice m_ModelChoice;
+    TestWay m_Way;
     bool m_bFollowsGame = false;
     bool m_bOutlivesMaps = false;
     bool m_bIsHeld = false;
