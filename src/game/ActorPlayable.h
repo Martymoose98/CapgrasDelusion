@@ -8,6 +8,7 @@
 #include "game/ActionMagicController.h"
 #include "game/MagicMarker.h"
 #include "game/ActorActionBody.h"
+#include "game/AutoWalk.h"
 #include "game/LerpParameter.h"
 #include "game/PlayerNeckController.h"
 #include "game/PlayerInput.h"
@@ -43,6 +44,14 @@ enum Forbidden : uint32_t
     Forbidden_SecondJump = 0x8000,
 };
 
+/** @brief Where a script lets the player be, +0x6B778: it chooses the motions, and in a room nobody fights. The names are ours. */
+enum class ActionMode : int32_t
+{
+    Field = 0,
+    Room = 1,  // its actions begin with "rm"
+    Other = 2, // and here with "ms": slower ones; which place it is for was not seen
+};
+
 /** @brief What happens before a reserved ActorPlayable::ResetStatus. Retail's numbers, +0x6BA48. */
 enum class StatusReserve : int32_t
 {
@@ -74,12 +83,12 @@ public:
     const DamageSpec* GetDamageSpec(void) const noexcept { return m_pDamageSpec; }
 
     /**
-     * @brief 43 and 47: whether it goes round others, and they round it: 0x1406BE720 (read). Not built: in the boat it does not while it is
-     * in the air (+0x6B778), if a script says so.
+     * @brief 43 and 47: whether it goes round others, and they round it: 0x1406BE720 (read). In a room that is seen from the side it does
+     * not while it is in the air.
      */
     bool IsSolid(void) const noexcept override
     {
-        return m_bIsSolid && m_bIsInWay && CollidesWithLevel() && m_PassingSeconds <= 0.0f;
+        return m_bIsSolid && m_bIsInWay && CollidesWithLevel() && m_PassingSeconds <= 0.0f && !IsJumpingInSideRoom();
     }
     bool KeepsOthersOut(void) const noexcept override { return IsSolid(); }
 
@@ -88,6 +97,18 @@ public:
 
     /** @brief 40: 0x1406CC2D0 (read). */
     void SetInWay(bool Value) noexcept override { m_bIsInWay = Value; }
+
+    /** @brief _SetActionMode, 0x1406F40B0 (read). */
+    void SetActionMode(ActionMode Mode) noexcept { m_ActionMode = Mode; }
+    ActionMode GetActionMode(void) const noexcept { return m_ActionMode; }
+
+    /** @brief _PlayerSetFixMoveLR, 0x1406EFAC0 (read): outside of rooms, too, it goes only along a picture that is seen from the side. */
+    void SetGoesAlongPicture(bool Value) noexcept { m_bGoesAlongPicture = Value; }
+
+    /** @brief It walks by itself: along an angle in the world, radians, or to a place. 0x1406B37B0, 0x1406B3930 (read). */
+    void StartAutoWalk(float Yaw, AutoWalk::Pace How, std::function<void(void)> OnDone);
+    void StartAutoWalkTo(const tp::K_MATH::CVector& Goal, AutoWalk::Pace How, std::function<void(void)> OnDone);
+    void StopAutoWalk(void) noexcept { m_AutoWalk.Stop(); }
 
     /** @brief For so long it goes through others. +0x6B94C. */
     void SetPassingSeconds(float Seconds) noexcept { m_PassingSeconds = Seconds; }
@@ -331,9 +352,23 @@ public:
     bool CanMove(void) const noexcept override { return !IsForbidden(Forbidden_Move); }
     bool CanRun(void) const noexcept override { return !IsForbidden(Forbidden_Run); }
     bool CanGuard(void) const noexcept override { return !IsForbidden(Forbidden_Guard); }
-    bool CanDash(void) const noexcept override { return !IsForbidden(Forbidden_Dash) && ActorActionBody::CanDash(); }
+    bool CanDash(void) const noexcept override
+    {
+        return !IsForbidden(Forbidden_Dash) && m_ActionMode != ActionMode::Room && ActorActionBody::CanDash();
+    }
     bool CanJump(void) const noexcept override { return !IsForbidden(Forbidden_Jump) && ActorActionBody::CanJump(); }
     bool CanJumpAgain(void) const noexcept override;
+
+    /** @brief In 0x1406A3850 (read): only outside a run becomes a dash by itself. */
+    bool DashesByItself(void) const noexcept override
+    {
+        return m_ActionMode == ActionMode::Field && ActorActionBody::DashesByItself();
+    }
+
+    /** @brief 410, 411 and 413: 0x1406BBCF0, 0x1406BBCD0 and 0x1406BBCA0 (read). */
+    const MoveStage& GetWalkStage(void) const noexcept override;
+    const RunStage& GetRunStage(void) const noexcept override;
+    const AirStage& GetJumpStage(void) const noexcept override;
 
     void UpdateModel(float Seconds) override;
 
@@ -430,11 +465,22 @@ private:
 
     tp::K_MATH::CMatrix GetWeaponBase(void) const noexcept;
 
+    bool IsJumpingInSideRoom(void) const noexcept;
+
+    /** @brief The stick, turned by the camera. Seen from the side, only its way along the picture counts. In 0x1406BCB40 (read). */
+    tp::K_MATH::CVector TurnStick(void) const noexcept;
+
+    /** @brief Of the way of this frame only what goes along the picture is left. The second half of 0x1406C66D0 (read). */
+    void GoAlongPicture(void) noexcept;
+
+    /** @brief How the names of most actions begin, by the mode. */
+    const char* GetModeName(void) const noexcept;
+
     /** @brief How the names of actions begin: of those that dash, and of those in the air. */
     std::string GetDash(void) const;
 
     void UpdateReserved(void);
-    std::string GetStart(MoveKind From) const;
+    std::string GetStart(MoveKind From, bool ByMode) const;
 
     PlayerRecovery m_Recovery;                   // +0x60788
     ActionMagicController m_Magic{ *this };      // +0x67CA0
@@ -447,6 +493,8 @@ private:
     bool m_bKeepsWishes = false;                 // +0x15FB8
     bool m_bIsLimited = false;                   // +0x6B774
     bool m_bIsThrownByNextHit = false;           // +0x6B749
+    ActionMode m_ActionMode = ActionMode::Field; // +0x6B778
+    bool m_bGoesAlongPicture = false;            // +0x6B760
     const PlayerCommonSpec* m_pCommon = nullptr; // +0x64008
     TargetFinder m_Targets;                      // +0x64038
     TargetTurn m_TargetTurn;
@@ -454,6 +502,7 @@ private:
     bool m_bLockOnWaits = false; // +0x6E618, the button for it is down and may still become one for the camera
     PlayerInput m_Hands;                         // of these what counts in this frame
     ScriptAction m_ScriptAction;                 // +0x6B784
+    AutoWalk m_AutoWalk;                         // +0x6BC10
     std::optional<ScriptAction> m_WaitingAction; // +0x6B840
     StatusReserve m_Reserved = StatusReserve::None; // +0x6BA48
     int32_t m_NextSpeedMode = 0;                 // +0x6B910

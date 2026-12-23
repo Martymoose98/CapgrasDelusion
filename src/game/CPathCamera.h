@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include "game/CCamera.h"
 #include "libtp/effect_lib/EmtPlayer.h"
 
@@ -24,6 +26,9 @@ public:
      */
     void Start(float Seconds, float End) noexcept;
 
+    /** @brief The same, but it goes on by itself and nobody moves it: 0x140340AA0 with a speed. @param OnEnd is called once at its end */
+    void StartAlone(float Speed, std::function<void(void)> OnEnd);
+
     /** @brief It stays where it is. 0x140341CA0 (read). */
     void Stop(void) noexcept { m_bIsPlaying = false; }
 
@@ -33,8 +38,8 @@ public:
     /** @brief Whether the end was reached. +0x574. */
     bool HasEnded(void) const noexcept { return m_bHasEnded; }
 
-    /** @brief Nothing to do: whoever plays the path moves it. */
-    void Calculate(bool, float) override {}
+    /** @brief 0x14033C410 (read): whoever plays the path moves it, unless it goes alone. */
+    void Calculate(bool IsActive, float Seconds) override;
 
 private:
     tp::effect_lib::CEmtCameraPlayer m_Path; // +0x528
@@ -43,5 +48,8 @@ private:
     float m_Seconds = 0.0f;                  // +0x570
     bool m_bHasEnded = false;                // +0x574
     bool m_bIsPlaying = false;               // +0x575
+    bool m_bGoesAlone = false;               // +0x205C0
+    float m_Speed = 1.0f;                    // +0x20578
+    std::function<void(void)> m_OnEnd;       // in retail the scripts' own, 0x14041CD60
     tp::K_MATH::CMatrix m_Place;
 };

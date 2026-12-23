@@ -9,6 +9,7 @@
 #include "game/ActorCrowd.h"
 #include "game/ActorMan.h"
 #include "game/CCamera.h"
+#include "game/CGameTask.h"
 #include "game/GameSpeed.h"
 #include "game/PlayerNeckController.h"
 #include "game/StateActionMove.h"
@@ -200,7 +201,7 @@ MoveKind ActorActionBody::GetMoveKind(bool Always) const noexcept
         return CanRun() ? MoveKind::Run : MoveKind::Walk;
 
     default:
-        return CanRun() && Length >= m_pSpec->m_Run.m_StickLength ? MoveKind::Run : MoveKind::Walk;
+        return CanRun() && Length >= GetRunStage().m_StickLength ? MoveKind::Run : MoveKind::Walk;
     }
 }
 
@@ -228,10 +229,10 @@ const MoveStage* ActorActionBody::GetMoveStage(bool Always) const noexcept
     switch (GetMoveKind(Always))
     {
     case MoveKind::Walk:
-        return &m_pSpec->m_Walk;
+        return &GetWalkStage();
 
     case MoveKind::Run:
-        return &m_pSpec->m_Run;
+        return &GetRunStage();
 
     default:
         return nullptr;
@@ -251,13 +252,13 @@ const AirStage& ActorActionBody::GetAirStage(void) const noexcept
                         : (IsFast ? m_pSpec->m_FastDashJump : m_pSpec->m_DashJump);
     }
 
-    return IsSecond ? m_pSpec->m_SecondJump : m_pSpec->m_Jump;
+    return IsSecond ? m_pSpec->m_SecondJump : GetJumpStage();
 }
 
 bool ActorActionBody::CanJump(void) const noexcept
 {
     const MoveMode Mode = m_Controller.m_Mode;
-    const float LateTime = (IsDashing() ? m_pSpec->m_DashJump : m_pSpec->m_Jump).m_LateTime;
+    const float LateTime = (IsDashing() ? m_pSpec->m_DashJump : GetJumpStage()).m_LateTime;
 
     return !m_Controller.m_bMayNotJump && Mode != MoveMode::Jump && Mode != MoveMode::SecondJump && m_Controller.m_JumpCount <= 0 &&
            !m_bHasLanded && LateTime >= m_AirTime;
@@ -860,8 +861,8 @@ bool ActorActionBody::CollideWithWalls(float Seconds)
         const CVector Normal = WithoutHeight(Hit.m_Normal);
         const CVector Over = WithoutHeight(m_Way);
 
-        // In the air a wall takes the whole way over the ground, and only the way up or down is left.
-        if (WasInAir && GetLength(Normal) > 0.0f && GetLength(Over) > 0.0f &&
+        // In the air a wall takes the whole way over the ground, and only the way up or down is left. Not seen from the side.
+        if (WasInAir && !CGameTask::GetInstance().IsSideView() && GetLength(Normal) > 0.0f && GetLength(Over) > 0.0f &&
             tp::K_MATH::DotProduct(GetDirection(Over), GetDirection(Normal)) < kFacingWall)
         {
             Go(OnlyHeight(m_Way));

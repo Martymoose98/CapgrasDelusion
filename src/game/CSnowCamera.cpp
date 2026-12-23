@@ -312,6 +312,16 @@ void CSnowCamera::TurnTo(float Yaw, const LerpOption& Option) noexcept
     Turner = {};
 }
 
+void CSnowCamera::LookAlong(const CVector& Way) noexcept
+{
+    if (ClaimTurner(Turner_Script, false, true))
+    {
+        m_Yaw = GetYawOf(Way);
+        m_Pitch = GetPitchOf(Way);
+        m_Turners[Turner_Script] = {};
+    }
+}
+
 void CSnowCamera::TurnFromBehind(float Yaw, float Pitch, const LerpOption& Option) noexcept
 {
     const CActor* const pActor = CActor::Find(m_Followed);

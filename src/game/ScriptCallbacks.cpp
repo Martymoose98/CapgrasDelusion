@@ -7,6 +7,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActionTargets.h"
+#include "game/GameProgress.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptTable.h"
 
@@ -144,6 +145,12 @@ void ScriptCallbacks::Add(const char* pFunction, int32_t Id, Kind What, Mode Rep
 
     case Kind::Message:
         New.m_Number = static_cast<int32_t>(Details[0]);
+        break;
+
+    case Kind::ItemCount:
+        New.m_Number = static_cast<int32_t>(Details[0]);
+        New.m_Value = Details[1];
+        New.m_Comparison = static_cast<Comparison>(static_cast<int32_t>(Details[2]));
         break;
 
     default:
@@ -398,6 +405,11 @@ void ScriptCallbacks::UpdateOne(Callback& Waiting, const Frame& Now)
             m_Messages[Waiting.m_Number] = false;
         }
 
+        break;
+
+    case Kind::ItemCount: // retail looks first whether there is such a thing at all (0x1403B5C20)
+        Waiting.m_bHasHappened =
+            Compare(Waiting.m_Comparison, static_cast<float>(GameProgress::GetInstance().GetItemCount(Waiting.m_Number)), Waiting.m_Value);
         break;
 
     case Kind::ActionTarget:

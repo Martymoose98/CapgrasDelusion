@@ -935,6 +935,88 @@ static void TestLeadingActors(void)
     Actors.DeleteAll();
 }
 
+/** @brief A row of flags of the story: all of them, some, or none. */
+static void TestFlagRows(void)
+{
+    static constexpr int32_t kFirst = 100;
+    static constexpr int32_t kLast = 103;
+
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.StartNewGame();
+
+    const auto Ask = [](void)
+    {
+        ScriptCall Made;
+        Made.m_Arguments.Add(kFirst);
+        Made.m_Arguments.Add(kLast);
+
+        for (const ScriptCommand& Command : GetProgressCommands())
+        {
+            if (strcmp(Command.m_pName, "_IsGameFlags") == 0)
+            {
+                Command.m_pFunction(Made);
+            }
+        }
+
+        return Made.m_Answers[0].m_Int;
+    };
+
+    CHECK(Ask() == 0);
+    Progress.SetFlag(GameProgress::Set::Game, kLast + 1, true);
+    CHECK(Ask() == 0);
+    Progress.SetFlag(GameProgress::Set::Game, kLast, true);
+    CHECK(Ask() == -1);
+
+    for (int32_t Flag = kFirst; Flag <= kLast; ++Flag)
+    {
+        Progress.SetFlag(GameProgress::Set::Game, Flag, true);
+    }
+
+    CHECK(Ask() == 1);
+    Progress.StartNewGame();
+}
+
+/** @brief A script waits until the player has so many of a thing, or fewer than that. */
+static void TestItemCountCallbacks(void)
+{
+    static constexpr int32_t kThing = 167;
+    static constexpr int32_t kOther = 3;
+
+    using Comparison = Callbacks::Comparison;
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.StartNewGame();
+    Callbacks& Waiting = Callbacks::GetInstance();
+    Waiting.Clear();
+    const Callbacks::Frame Frame;
+    const auto Add = [&Waiting, &Frame](const char* pName, int32_t Id, Mode Repeat, float Count, Comparison How)
+    { Waiting.Add(pName, Id, Kind::ItemCount, Repeat, { static_cast<float>(kThing), Count, static_cast<float>(How) }, Frame); };
+    Add("three", 1, Mode::Once, 3.0f, Comparison::Equal);
+    Add("two or more", 2, Mode::Once, 2.0f, Comparison::AtLeast);
+
+    Progress.SetItemCount(kOther, 3);
+    Progress.SetItemCount(kThing, 1);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting).empty());
+
+    Progress.SetItemCount(kThing, 2);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "two or more ");
+
+    Progress.SetItemCount(kThing, 3);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "three " && Waiting.GetCount() == 0);
+
+    Add("lost one", 3, Mode::Once, 3.0f, Comparison::Below);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting).empty());
+    Progress.SetItemCount(kThing, 2);
+    Waiting.Update(Frame);
+    CHECK(TakeAll(Waiting) == "lost one ");
+
+    Waiting.Clear();
+    Progress.StartNewGame();
+}
+
 /** @brief A script waits until enough of a group are dead. */
 static void TestGroupCallbacks(void)
 {
@@ -1044,6 +1126,21 @@ static void TestCameraCommands(void)
     const float OnGround = std::sqrt(3.0f * 3.0f + 10.0f * 10.0f);
     CHECK(IsNear(InPart, { 0.0f, 1.0f, 0.5f * OnGround }));
     CHECK(IsNear(CFixPositionCamera::FindTargetInPart({}, { 3.0f, 4.0f, 10.0f }, { 1.0f, 9.0f, 20.0f }, {}), { 1.0f, 0.0f, 20.0f }));
+
+    // It goes from one place to another, looking ahead, and sees more on the way: in the middle of the time it is in the middle of all.
+    CFixPositionCamera Going;
+    Going.SetPlace({ 0.0f, 0.0f, 0.0f });
+    Going.LookAlong({ 0.0f, 0.0f, 1.0f });
+    Going.SetFieldOfView(0.5f, 0.0f);
+    Going.Calculate(true, kSeconds);
+    CHECK(IsNear(Going.GetTarget(), { 0.0f, 0.0f, 5.0f }));
+    Going.SetPlace({ 0.0f, 4.0f, 0.0f }, 2.0f);
+    Going.LookAlong({ 0.0f, 0.0f, 1.0f }, 2.0f);
+    Going.SetFieldOfView(0.7f, 2.0f);
+    Going.Calculate(true, 1.0f);
+    CHECK(IsNear(Going.GetTarget(), { 0.0f, 2.0f, 5.0f }) && std::fabs(Going.GetFieldOfView() - 0.6f) < kEpsilon);
+    Going.Calculate(true, 1.5f);
+    CHECK(IsNear(Going.GetTarget(), { 0.0f, 4.0f, 5.0f }) && std::fabs(Going.GetFieldOfView() - 0.7f) < kEpsilon);
 
     // Ten metres to the side, at the same place: nothing is to be seen of it before the change.
     CHECK(Call("_SetFixedCamera", { -10.0f, 0.0f, 10.0f, 0.0f, 0.0f, 10.0f }));
@@ -1290,6 +1387,8 @@ int main(void)
     TestLeading();
     TestLives();
     TestGroupCallbacks();
+    TestItemCountCallbacks();
+    TestFlagRows();
     TestLeadingActors();
     TestAnimalPrograms();
     TestEagle();

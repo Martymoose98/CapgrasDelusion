@@ -692,6 +692,7 @@ add_library(game STATIC
     src/game/AssetManager.cpp
     src/game/AssetManager.h
     src/game/AttackKey.cpp
+    src/game/AutoWalk.cpp
     src/game/AttackKey.h
     src/game/BackgroundScene.cpp
     src/game/BackgroundScene.h

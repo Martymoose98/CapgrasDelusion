@@ -67,12 +67,12 @@ void ScriptScenes::LoadFiles(void)
     }
 }
 
-std::span<const uint8_t> ScriptScenes::FindScene(int32_t Scene) const
+std::span<const uint8_t> ScriptScenes::FindFile(const char* pKind, int32_t Number) const
 {
     static constexpr size_t kLongestName = 256;
 
     char Name[kLongestName];
-    snprintf(Name, sizeof(Name), "%s_emt%03d.emtl", CGameTask::GetInstance().GetNamedMap(), Scene);
+    snprintf(Name, sizeof(Name), "%s_%s%03d.emtl", CGameTask::GetInstance().GetNamedMap(), pKind, Number);
     std::transform(std::begin(Name), std::end(Name), Name, [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
 
     const auto* const pFile =
@@ -80,10 +80,21 @@ std::span<const uint8_t> ScriptScenes::FindScene(int32_t Scene) const
 
     if (pFile == nullptr)
     {
-        capgras::Log("there is no scene %s", Name);
+        capgras::Log("there is no %s", Name);
     }
 
     return pFile != nullptr ? pFile->GetHeader() : std::span<const uint8_t>();
+}
+
+tp::effect_lib::CEmtCameraPlayer ScriptScenes::FindCamera(int32_t File, uint32_t Camera) const
+{
+    const std::span<const uint8_t> Found = FindFile("ai", File);
+    const capgras::ByteRange Bytes(Found.data(), Found.size());
+    const auto* const pHeader = reinterpret_cast<const EmtHeader*>(Found.data());
+
+    return Camera < tp::effect_lib::CEmtCameraPlayer::GetCameraCount(Bytes, pHeader)
+               ? tp::effect_lib::CEmtCameraPlayer(Bytes, pHeader, Camera)
+               : tp::effect_lib::CEmtCameraPlayer();
 }
 
 void ScriptScenes::Load(int32_t Scene)

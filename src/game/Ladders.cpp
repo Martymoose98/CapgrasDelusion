@@ -75,20 +75,15 @@ static bool CutsLine(const CVector& Center, float Radius, const CVector& From, c
     return Part > 0.0f && Part < 1.0f && GetLength(From + Way * Part - Center) <= Radius;
 }
 
-const Ladder* Ladders::Find(const CVector& Feet, const CVector& Direction, bool IsInAir) const noexcept
+const Ladder* Ladders::Find(const CVector& Feet, const CVector& Direction, bool IsInAir, const Reach& From) const noexcept
 {
-    // Of 0x1406C6F20, which asks.
-    static constexpr float kRadius = 0.7f;
-    static constexpr float kAhead = 0.3f;
-    static constexpr float kFacing = -0.7f; // the cosine of 45 degrees, nearly
-
     static constexpr float kUnderUpperEnd = 0.1f;
 
-    const CVector Center = Feet + Direction * kAhead;
+    const CVector Center = Feet + Direction * From.m_Ahead;
 
     for (const Ladder& Each : m_Ladders)
     {
-        if (!Each.m_bIsEnabled || !CutsLine(Center, kRadius, Each.m_Lower, Each.m_Upper))
+        if (!Each.m_bIsEnabled || !CutsLine(Center, From.m_Radius, Each.m_Lower, Each.m_Upper))
         {
             continue;
         }
@@ -96,7 +91,7 @@ const Ladder* Ladders::Find(const CVector& Feet, const CVector& Direction, bool 
         const bool IsOnTop = Center.m_Y > Each.m_Upper.m_Y - kUnderUpperEnd;
         const float Facing = DotProduct(Each.m_Normal, Direction) * (IsOnTop ? -1.0f : 1.0f);
 
-        if ((!IsOnTop || !IsInAir) && Facing < kFacing)
+        if ((!IsOnTop || !IsInAir) && Facing < From.m_Facing)
         {
             return &Each;
         }

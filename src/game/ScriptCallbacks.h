@@ -180,10 +180,10 @@ private:
         Mode m_Mode = Mode::Once;      // +0x08
         std::string m_Function;        // +0x0C
         bool m_bHasHappened = false;   // +0x4C
-        int32_t m_Number = 0;          // +0x50
+        int32_t m_Number = 0;          // +0x50, of what it is about: an area, a message, a kind of thing
         int32_t m_LastNumber = 0;      // of a row of groups; they keep their numbers at +0x54 to +0x5C
         int32_t m_MostLeft = 0;        // of the groups
-        Comparison m_Comparison = Comparison::Equal; // of a life with m_Value
+        Comparison m_Comparison = Comparison::Equal; // of a life or a count with m_Value
         float m_Value = 0.0f;                        // the same place as m_Seconds
         bool m_bWasInside = false;     // +0x54
         float m_Seconds = 0.0f;        // +0x60

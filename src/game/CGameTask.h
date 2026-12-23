@@ -85,6 +85,13 @@ public:
     /** @brief What the player's hands ask for in the next frame. Retail asks the devices itself (0x14443E400). */
     void SetPlayerInput(const PlayerInput& Input) noexcept { m_PlayerInput = Input; }
 
+    /**
+     * @brief The map is seen from the side, and whoever is played walks along the picture. For its script: _SideViewModeOn and
+     * _SideViewModeOff, 0x140706EE0 and 0x140706ED0 (read); the byte is at 0x14435AECF.
+     */
+    void SetSideView(bool Value) noexcept { m_bIsSideView = Value; }
+    bool IsSideView(void) const noexcept { return m_bIsSideView; }
+
     Step GetStep(void) const noexcept { return m_Step; }
     bool IsMapRunning(void) const noexcept { return m_Step == Step::MapLeft; }
 
@@ -122,4 +129,5 @@ private:
     MapEnd m_MapEnd = MapEnd::None; // +0x6C
     bool m_bIsEndRequested = false; // as long as it is not done
     bool m_bHasFailed = false;
+    bool m_bIsSideView = false;
 };

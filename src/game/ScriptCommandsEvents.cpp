@@ -7,6 +7,7 @@
 #include "game/CEventMan.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
+#include "game/ScriptCallbacks.h"
 #include "game/ScriptEventItem.h"
 #include "game/ScriptSounds.h"
 #include "game/SkipMan.h"
@@ -84,6 +85,15 @@ static void SetAutoEventSkip(ScriptCall& Call)
     SkipMan::GetInstance().SetAllowed(Call.GetInt(0) != 0);
 }
 
+/** @brief A function of the script that does what is left when the player skips. 0x14070A110 (read). */
+static void StartPollingSkip(ScriptCall& Call)
+{
+    SkipMan::GetInstance().BeginForScript(ScriptCallbacks::MakeRequest(Call.GetText(0)));
+}
+
+/** @brief 0x1406E8B50 (read), but for the detail of the picture, which the flight of a camera has raised. */
+static void EndPollingSkip(ScriptCall&) { SkipMan::GetInstance().EndForScript(); }
+
 /** @brief 0x1406F89F0 (read). */
 static void SetDisableAutoEventSkipText(ScriptCall& Call)
 {
@@ -150,6 +160,7 @@ static void PlayMa(ScriptCall& Call)
 
 static constexpr ScriptCommand kEventCommands[] = {
     { "_ClearMa", &DoNothing },
+    { "_EndPollingEventSkip", &EndPollingSkip },
     { "_FadeInEvent", &FadeInEvent },
     { "_IsInEventScene", &IsInEventScene },
     { "_LoadEventScene", &LoadEventScene },
@@ -166,6 +177,7 @@ static constexpr ScriptCommand kEventCommands[] = {
     { "_StartEventScene", &StartEventScene },
     { "_StartEventScene2", &StartEventScene2 },
     { "_StartEventScene3", &StartEventScene3 },
+    { "_StartPollingEventSkip", &StartPollingSkip },
     { "_WaitLoadEvent", &WaitLoadEvent },
     { "_WaitReadyMa", &IsNotReady },
 };

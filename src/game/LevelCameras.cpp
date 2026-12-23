@@ -123,15 +123,16 @@ void LevelCameras::UseFixed(const CameraStatus& Status, const LerpOption& Option
     CFixPositionCamera& Camera = CFixPositionCamera::GetInstance();
     const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
     const bool IsShown = Cameras.IsActive(Camera);
+    const float Seconds = IsShown ? Option.m_Seconds : 0.0f; // else the blend goes the way
 
-    Camera.SetPlace({ Status.m_Place[0], Status.m_Place[1], Status.m_Place[2] });
-    Camera.SetFieldOfView(Status.m_View * kRadiansPerDegree, IsShown ? Option.m_Seconds : 0.0f);
+    Camera.SetPlace({ Status.m_Place[0], Status.m_Place[1], Status.m_Place[2] }, Seconds);
+    Camera.SetFieldOfView(Status.m_View * kRadiansPerDegree, Seconds);
 
     if (Status.m_Kind != CameraStatus::Kind::LooksAtHim)
     {
         using namespace tp::K_MATH;
         const CMatrix Turned = MakeRotationY(Status.m_Yaw * kRadiansPerDegree) * MakeRotationX(Status.m_Pitch * kRadiansPerDegree);
-        Camera.LookAlong(Turned.GetColumn(kForwardColumn));
+        Camera.LookAlong(Turned.GetColumn(kForwardColumn), Seconds);
     }
     else if (pPlayer != nullptr)
     {

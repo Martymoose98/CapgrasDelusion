@@ -18,7 +18,10 @@ using Kind = Callbacks::Kind;
 
 static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
 
-/** @brief What retail's own command does too: nothing. Its function is 0x14003CC50, a bare return, under 27 names (measured). */
+/**
+ * @brief What retail's own command does too: nothing. Its function is 0x14003CC50, a bare return, under 27 names (measured), or one that
+ * takes its numbers and forgets them: 0x1406F9390, 0x1406F2090 and 0x1406E5E80 (read), once about the light of the older engine.
+ */
 static void DoNothing(ScriptCall&) {}
 
 // ---- waits ------------------------------------------------------------------------------------------------------------------------------
@@ -368,7 +371,11 @@ static constexpr ScriptCommand kFlowCommands[] = {
     { "_LoadTalk2", &DoNothing },
     { "_OpenGameOverScreen", &DoNothing },
     { "_ReleaseMemory", &DoNothing },
+    { "_ResetFixSHLight", &DoNothing },
+    { "_SetActiveSHLight", &DoNothing },
     { "_SetCurrentQuestId", &DoNothing },
+    { "_SetDrawDestinationArrow", &DoNothing },
+    { "_SetFixSHLight", &DoNothing },
     { "_SnowDebugLog", &DoNothing },
     { "_StopEventTimer", &DoNothing },
     { "_UpdateCurrentQuest", &DoNothing },
@@ -402,6 +409,7 @@ static constexpr ScriptCommand kFlowCommands[] = {
     { "_SetCallbackArgs3", &SetCallbackArguments },
     { "_SetCallbackArgs4", &SetCallbackArguments },
     { "_SetGlobalTimerCallback", &SetCallback<Kind::RealTimer> },
+    { "_SetItemCountCallback", &SetCallback<Kind::ItemCount> },
     { "_SetMessageCallback", &SetCallback<Kind::Message> },
     { "_SetTimerCallback", &SetCallback<Kind::Timer> },
     { "_GetEscapeSeekPositionFromArea", &GetWayOutOfArea },
