@@ -581,6 +581,43 @@ static void TestActionTargets(void)
     Waiting.Remove("sign");
     CHECK(Targets.GetTargets().empty());
     Waiting.Clear();
+
+    // Somebody who takes the place away as soon as they hear of it, as an animal does that is caught. Nobody else's goes with it.
+    class Lizard final : public CActor
+    {
+    public:
+        int32_t HandleMessage(const ActorMessage& Message) override
+        {
+            m_Heard = Message.m_Number == ActorMessage::kUsed ? Message.m_Value : 0;
+            ActionTargets::GetInstance().RemoveOf(GetHandle());
+
+            return 1;
+        }
+
+        int32_t m_Heard = 0;
+    };
+
+    static constexpr int32_t kCatches = 9;
+    Lizard Caught;
+    Lizard Free;
+    ActionTarget Catch;
+    Catch.m_Id = ActionTarget::kNoId;
+    Catch.m_Symbol = kCatches;
+    Catch.m_Reach = 1.0f;
+    Catch.m_ReachUp = -1.0f;
+    Free.SetPosition({ 0.0f, 0.0f, 50.0f });
+
+    for (const Lizard* const pLizard : { &Free, &Caught })
+    {
+        Catch.m_Actor = pLizard->GetHandle();
+        Targets.Add(Catch);
+    }
+
+    const tp::K_MATH::CMatrix Player;
+    Targets.Update(&Player, 0.5f, false);
+    CHECK(Targets.GetCurrent() != nullptr && Targets.Press(nullptr) && Caught.m_Heard == kCatches && Free.m_Heard == 0);
+    CHECK(Targets.GetTargets().size() == 1 && Targets.GetTargets()[0].m_Actor == Free.GetHandle());
+    Targets.Clear();
 }
 
 static void TestProgress(void)
