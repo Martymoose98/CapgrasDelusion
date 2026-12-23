@@ -1,7 +1,8 @@
 # The camera rows of a map
 
-`snow/struct2bin/<map>_camera` is a PACK with one file, `<map>_camera.ctfl`, a table of the older engine: 16 bytes of head (`CTF`, a version,
-102 here, the number of rows, and one number more), then the rows of 60 bytes. 72 maps have one. In C++: `src/game/CameraStatus.h`, read by
+`snow/struct2bin/<map>_camera`, in small letters, is a PACK with one file, `<map>_camera.ctfl` or `.ctf`, a table of the older engine: 16 bytes
+of head (`CTF` and a fourth letter that is 0 or `g`, a version, 102 here, the number of rows, and one number more), then the rows of 60 bytes.
+The game does not look at the fourth letter (0x1403460C0, *read*). 72 maps have one. In C++: `src/game/CameraStatus.h`, read by
 `LevelCameras`. *Read* in 0x140346B30, where a row is used; the names are ours. Angles are in degrees, lengths in metres.
 
 | Offset | | |

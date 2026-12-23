@@ -1,6 +1,7 @@
 #include "game/LevelCameras.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <memory>
 #include <numbers>
@@ -26,8 +27,11 @@ LevelCameras& LevelCameras::GetInstance(void)
 
 void LevelCameras::Load(const char* pMapName)
 {
-    m_Files =
-        AssetManager::GetInstance().Load(AssetManager::Owner::Level, ("snow/struct2bin/" + std::string(pMapName) + "_camera").c_str());
+    // The scripts write a map's name in capitals, its files have small letters: 0x1402AE050.
+    std::string Name = "snow/struct2bin/" + std::string(pMapName) + "_camera";
+    std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
+
+    m_Files = AssetManager::GetInstance().Load(AssetManager::Owner::Level, Name.c_str());
     m_Number = kNone;
     capgras::NotBuilt(0x140340C20, "the rails on which a camera goes through a map");
 }
@@ -40,13 +44,8 @@ void LevelCameras::Unload(void) noexcept
     m_Path.reset();
 }
 
-const CameraStatus& LevelCameras::GetStatus(int32_t Number) const noexcept
+const CameraStatus* LevelCameras::FindStatus(int32_t Number) const noexcept
 {
-    // 0x14116DD38
-    static constexpr CameraStatus kUsual = {
-        CameraStatus::Kind::Free, 0, 180.0f, 0.0f, 20.0f, 180.0f, 0.0f, 20.0f, 6.5f, 0.0f, 50.0f, 1, {}
-    };
-
     if (m_Files && m_Files->IsReady() && Number >= 0)
     {
         for (const std::unique_ptr<tp::res::Resource>& Resource : m_Files->GetResources())
@@ -55,12 +54,24 @@ const CameraStatus& LevelCameras::GetStatus(int32_t Number) const noexcept
             {
                 const std::span<const CameraStatus> Rows = pTable->GetRecords<CameraStatus>(CameraStatus::kVersion);
 
-                return static_cast<size_t>(Number) < Rows.size() ? Rows[static_cast<size_t>(Number)] : kUsual;
+                return static_cast<size_t>(Number) < Rows.size() ? &Rows[static_cast<size_t>(Number)] : nullptr;
             }
         }
     }
 
-    return kUsual;
+    return nullptr;
+}
+
+const CameraStatus& LevelCameras::GetStatus(int32_t Number) const noexcept
+{
+    // 0x14116DD38
+    static constexpr CameraStatus kUsual = {
+        CameraStatus::Kind::Free, 0, 180.0f, 0.0f, 20.0f, 180.0f, 0.0f, 20.0f, 6.5f, 0.0f, 50.0f, 1, {}
+    };
+
+    const CameraStatus* const pFound = FindStatus(Number);
+
+    return pFound != nullptr ? *pFound : kUsual;
 }
 
 CCamera* LevelCameras::Prepare(Which Camera) const
@@ -147,6 +158,11 @@ void LevelCameras::ChangeStatus(int32_t Number, const LerpOption& Option, Camera
     const CameraStatus& Status = GetStatus(Number);
     m_Number = Number;
     m_Path.reset();
+
+    if (FindStatus(Number) == nullptr)
+    {
+        capgras::Log("the map has no row %d for its camera: the usual one counts", Number);
+    }
 
     if (Status.m_Kind != CameraStatus::Kind::Free)
     {

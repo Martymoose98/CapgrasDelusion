@@ -78,6 +78,11 @@ std::span<const uint8_t> ScriptScenes::FindScene(int32_t Scene) const
     const auto* const pFile =
         m_File && m_File->IsReady() ? dynamic_cast<const tp::res::ResFile*>(m_File->Find(tp::fnd::HashTextPtr(Name))) : nullptr;
 
+    if (pFile == nullptr)
+    {
+        capgras::Log("there is no scene %s", Name);
+    }
+
     return pFile != nullptr ? pFile->GetHeader() : std::span<const uint8_t>();
 }
 
