@@ -561,6 +561,7 @@ void CGameTask::ReleaseMap(void)
     AssetManager::GetInstance().ReleaseMap();
 
     m_MapName.clear();
+    m_bIsSideView = false; // ours: nothing was seen to do it in retail but the scripts, which mostly do
     m_bIsEndRequested = false;
     m_Step = Step::MapReleased;
 }

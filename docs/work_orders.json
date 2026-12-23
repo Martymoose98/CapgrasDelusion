@@ -14,7 +14,8 @@
     { "at": "2026-12-22T18:03", "functions": 4208, "bytes": 2639997 },
     { "at": "2026-12-22T18:36", "functions": 4232, "bytes": 2647667 },
     { "at": "2026-12-22T18:44", "functions": 4287, "bytes": 2678198 },
-    { "at": "2026-12-22T19:55", "functions": 4314, "bytes": 2692979 }
+    { "at": "2026-12-22T19:55", "functions": 4314, "bytes": 2692979 },
+    { "at": "2026-12-23T15:47", "functions": 4397, "bytes": 2724251 }
   ],
   "groups": ["The way through the story", "Fighting", "People and animals", "Menus", "Picture", "Sound", "Engine and files", "Checks"],
   "orders": [
@@ -26,13 +27,15 @@
     { "group": "The way through the story", "status": "todo", "title": "Travelling, the endings and the credits", "detail": "" },
     { "group": "The way through the story", "status": "todo", "title": "Films", "detail": "Nine files, three of them with sound." },
     { "group": "The way through the story", "status": "todo", "title": "Fishing, the garden and other pastimes", "detail": "" },
-    { "group": "People and animals", "status": "todo", "title": "The dog, the pig, the sheep and the others", "detail": "Their models and motions work. Each still needs the functions that its small program calls." },
+    { "group": "People and animals", "status": "todo", "title": "The dog, the pig, the lizard and the mouse", "detail": "Their models and motions work. Each still needs some functions that its small program calls." },
     { "group": "People and animals", "status": "todo", "title": "Feet that find the ground", "detail": "On stairs and slopes. About two thirds are read." },
     { "group": "Menus", "status": "todo", "title": "The book: maps, notes and words", "detail": "Its frame is drafted." },
     { "group": "Menus", "status": "todo", "title": "Brightness, resolution and keys of one's own", "detail": "" },
     { "group": "Engine and files", "status": "todo", "title": "Vibration, and pads that only DirectInput knows", "detail": "" },
     { "group": "Checks", "status": "todo", "title": "Side by side with the original", "detail": "The same places and moments in both, picture against picture." },
 
+    { "group": "People and animals", "status": "done", "commit": "da73f62", "title": "The sheep", "detail": "They graze, flee, kick and charge, and leave something behind when they die." },
+    { "group": "Picture", "status": "done", "commit": "2f7a4a1", "title": "The cameras of the maps", "detail": "No map found its own, so all used the usual one. Some rooms are seen from the side now." },
     { "group": "Fighting", "status": "done", "commit": "ff9f340", "title": "The first boss", "detail": "A giant, and a mark that has to be broken in time. The way on after it is open." },
     { "group": "People and animals", "status": "done", "commit": "522e9ab", "title": "Eagles that fly", "detail": "They hung in the air. Now they beat their wings, and lean into their curves." },
     { "group": "Fighting", "status": "done", "commit": "059e179", "title": "The dark hand", "detail": "With the flash, the sound and the blood of a blow that meets." },

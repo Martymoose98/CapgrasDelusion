@@ -39,17 +39,23 @@ static void SetFlags(ScriptCall& Call)
     }
 }
 
-/** @brief Whether all of them are on, from the first to the last; none at all is no. 0x1406ED150 (read). */
+/** @brief From the first to the last: 1 if all of them are on, -1 if only some are, and 0 if none is. 0x1406ED150 (read). */
 static void AreGameFlags(ScriptCall& Call)
 {
-    bool AreOn = Call.GetInt(0) <= Call.GetInt(1);
+    static constexpr int32_t kAll = 1;
+    static constexpr int32_t kSome = -1;
+
+    bool AreAllOn = true;
+    bool IsOneOn = false;
 
     for (int32_t Flag = Call.GetInt(0); Flag <= Call.GetInt(1); ++Flag)
     {
-        AreOn = AreOn && GameProgress::GetInstance().IsFlagOn(Set::Game, Flag);
+        const bool IsOn = GameProgress::GetInstance().IsFlagOn(Set::Game, Flag);
+        AreAllOn = AreAllOn && IsOn;
+        IsOneOn = IsOneOn || IsOn;
     }
 
-    Call.Answer(AreOn ? 1 : 0);
+    Call.Answer(!IsOneOn ? 0 : AreAllOn ? kAll : kSome);
 }
 
 template <Set Which>

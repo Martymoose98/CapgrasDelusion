@@ -101,7 +101,7 @@ float4 FadePs(float4 Position : SV_Position) : SV_Target { return FadeColour; }
 LevelViewTask::LevelViewTask(std::string MapName, std::optional<ViewPoint> Start, uint32_t Shown, std::optional<float> Ev,
                              std::optional<StageId> Stage, ModelChoice Model)
     : m_MapName(std::move(MapName)), m_Start(Start), m_Shown(std::min(Shown, kFinishedPicture)), m_Ev(Ev), m_Stage(Stage),
-      m_ModelChoice(std::move(Model))
+      m_ModelChoice(std::move(Model)), m_Way(m_ModelChoice.m_Way)
 {}
 
 static RefPtr<tp::rhi::Shader> Compile(tp::rhi::Device& Device, tp::rhi::StageMask Stage, const char* Entry)
@@ -476,7 +476,7 @@ static decltype(PlayerInput::m_Move) GetStickTo(const tp::K_MATH::CVector& Way) 
     return { tp::K_MATH::DotProduct(Way, Right) / Length, tp::K_MATH::DotProduct(Way, Ahead) / Length };
 }
 
-PlayerInput LevelViewTask::Hunt(uint8_t Held, float DeltaSeconds) const noexcept
+PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CVector>& AfterHunt, float DeltaSeconds) const noexcept
 {
     static constexpr float kNearEnough = 2.0f;
     static constexpr float kNearForMagic = 8.0f; // a mark is out of the reach of blows
@@ -568,11 +568,11 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, float DeltaSeconds) const noexcept
     }
 
     PlayerInput Input;
-    const bool IsPlace = !Nearest && m_ModelChoice.m_Hands[m_Hand - 1].m_AfterHunt.has_value();
+    const bool IsPlace = !Nearest && AfterHunt.has_value();
 
     if (IsPlace)
     {
-        Nearest = *m_ModelChoice.m_Hands[m_Hand - 1].m_AfterHunt - Player.GetPosition();
+        Nearest = *AfterHunt - Player.GetPosition();
     }
 
     if (!Nearest)
@@ -601,6 +601,15 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, float DeltaSeconds) const noexcept
 PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
 {
     const std::vector<HandStep>& Hands = m_ModelChoice.m_Hands;
+
+    if (!m_Way.IsEmpty())
+    {
+        const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+        const PlayerInput Walking =
+            pPlayer != nullptr && !LoadingScreen::GetInstance().IsVisible() ? m_Way.Update(*pPlayer, DeltaSeconds) : PlayerInput();
+
+        return pPlayer != nullptr && m_Way.IsFighting() ? Hunt(0, std::nullopt, DeltaSeconds) : Walking;
+    }
 
     if (Hands.empty())
     {
@@ -645,7 +654,7 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
 
     if (m_Hand > 0 && Hands[m_Hand - 1].m_bHunts)
     {
-        Input = Hunt(Hands[m_Hand - 1].m_Input.m_FightHeld, DeltaSeconds);
+        Input = Hunt(Hands[m_Hand - 1].m_Input.m_FightHeld, Hands[m_Hand - 1].m_AfterHunt, DeltaSeconds);
     }
 
     return Input;

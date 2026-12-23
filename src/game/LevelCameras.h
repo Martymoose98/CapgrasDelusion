@@ -78,6 +78,7 @@ private:
 
     /** @brief The camera that a number stands for, ready to be shown; null for one that is not built. */
     CCamera* Prepare(Which Camera) const;
+    const CameraStatus* FindStatus(int32_t Number) const noexcept;
     void UseFixed(const CameraStatus& Status, const LerpOption& Option, CameraBlend Blend);
 
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;

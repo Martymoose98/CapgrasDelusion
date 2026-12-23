@@ -144,7 +144,9 @@ struct RunnerSpec
     AirStage m_FastDashJump;       // +0x654
     AirStage m_SecondDashJump;     // +0x678
     AirStage m_SecondFastDashJump; // +0x69C
-    AirStage m_Unknown6C0[3];      // of those who carry something
+    AirStage m_CarryingJump;       // +0x6C0
+    AirStage m_RoomJump;           // +0x6E4, for ActionMode::Room
+    AirStage m_OtherJump;          // +0x708, for ActionMode::Other
     uint8_t m_Unknown72C[96];      // the feet that find the ground, from +0x788 on
     float m_FootDepth_maybe;       // +0x78C, how far under a foot the ground is looked for
     uint8_t m_Unknown790[192];     //

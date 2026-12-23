@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 
+#include "capgras/Log.h"
 #include "game/AssetManager.h"
 #include "libtp/fnd/Text.h"
 #include "libtp/res/ResFile.h"
@@ -46,12 +47,17 @@ void MapPaths::BeginMap(std::string Level)
 
     std::transform(Level.begin(), Level.end(), Level.begin(), [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
 
+    int32_t FoundCount = 0;
+
     for (size_t Index = 0; Index < m_Nets.size(); ++Index)
     {
         const tp::fnd::TextFormat<kNameLength> Name("%s_ai_path%03u.scrl", Level.c_str(), static_cast<uint32_t>(Index));
         const auto* const pFile = dynamic_cast<const tp::res::ResFile*>(m_Files->Find(tp::fnd::HashTextPtr(Name.Get())));
         m_Nets[Index] = pFile != nullptr ? PathGraph::Read(pFile->GetHeader()) : PathGraph();
+        FoundCount += pFile != nullptr ? 1 : 0;
     }
+
+    capgras::Log("%s: %d nets of ways", Level.c_str(), FoundCount);
 }
 
 void MapPaths::EndMap(void) { m_Nets = {}; }

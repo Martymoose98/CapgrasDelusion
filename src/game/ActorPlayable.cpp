@@ -11,6 +11,7 @@
 #include "game/ActorWhiteBook.h"
 #include "game/CActorDoor.h"
 #include "game/CCamera.h"
+#include "game/CGameTask.h"
 #include "game/CPlayerParam.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
@@ -363,8 +364,8 @@ void ActorPlayable::Recover(float Seconds)
 {
     m_Magic.Update(Seconds);
 
-    // In 0x1406C4430: both hands are needed.
-    if (!HasFreeHands())
+    // In 0x1406C4430: both hands are needed, or it is no place for a weapon.
+    if (!HasFreeHands() || m_ActionMode != ActionMode::Field)
     {
         SetWeaponInHand(false);
     }
@@ -465,6 +466,7 @@ void ActorPlayable::LastUpdate(float Seconds)
     ScriptWallLights::GetInstance().Update();
 
     LookForLadder();
+    m_AutoWalk.LastUpdate(GetPosition());
 
     if (m_HeadBone >= 0 && !m_bProhibitsNeck)
     {
@@ -530,7 +532,11 @@ void ActorPlayable::LookForLadder(void)
     const CVector& Stick = GetStick();
     const CVector Direction = tp::K_MATH::GetLength(Stick) > 0.0f ? tp::K_MATH::GetDirection(Stick) : CVector();
 
-    if (const Ladder* const pLadder = Ladders::GetInstance().Find(GetPosition(), Direction, GetAirTime() > 0.0f))
+    const bool IsSideView = CGameTask::GetInstance().IsSideView();
+    const Ladders::Reach& FromSide = m_ActionMode == ActionMode::Room ? Ladders::kInSideRoom : Ladders::kFromSide;
+    const Ladders::Reach& From = IsSideView ? FromSide : Ladders::kUsual;
+
+    if (const Ladder* const pLadder = Ladders::GetInstance().Find(GetPosition(), Direction, GetAirTime() > 0.0f, From))
     {
         RequestState(std::make_unique<StateActionLadder>(*this, *pLadder));
     }
@@ -563,6 +569,7 @@ void ActorPlayable::ResetStatus(void)
     m_Reserved = StatusReserve::None;
     m_WaitingAction.reset();
     m_ScriptAction = {};
+    m_AutoWalk.Stop();
     m_NoJumpSeconds = 0.0f;
     m_PassingSeconds = 0.0f;
     SetInWay(true);
@@ -656,19 +663,85 @@ bool ActorPlayable::ExecuteThird(float Seconds)
         SetWay({ 0.0f, m_Way.m_Y, 0.0f });
     }
 
+    GoAlongPicture();
+
     return GoesOn;
+}
+
+void ActorPlayable::StartAutoWalk(float Yaw, AutoWalk::Pace How, std::function<void(void)> OnDone)
+{
+    const CVector& Stick = GetStick();
+    const bool IsStickOut = tp::K_MATH::DotProduct(Stick, Stick) > 0.0f;
+
+    ClearMagic();
+    m_AutoWalk.Start(Yaw, IsStickOut ? CCamera::GetYawOf(Stick) : Yaw, How, std::move(OnDone));
+}
+
+void ActorPlayable::StartAutoWalkTo(const CVector& Goal, AutoWalk::Pace How, std::function<void(void)> OnDone)
+{
+    const CVector& Stick = GetStick();
+    const bool IsStickOut = tp::K_MATH::DotProduct(Stick, Stick) > 0.0f;
+
+    ClearMagic();
+    m_AutoWalk.StartTo(Goal, GetPosition(), IsStickOut ? CCamera::GetYawOf(Stick) : GetYaw(), How, std::move(OnDone));
+}
+
+bool ActorPlayable::IsJumpingInSideRoom(void) const noexcept
+{
+    return m_ActionMode == ActionMode::Room && CGameTask::GetInstance().IsSideView() && IsInAir();
+}
+
+CVector ActorPlayable::TurnStick(void) const noexcept
+{
+    StickInput Stick = m_Hands.m_Move;
+
+    if (CGameTask::GetInstance().IsSideView() && m_ActionMode != ActionMode::Room && !m_bGoesAlongPicture)
+    {
+        Stick.m_Y = 0.0f;
+    }
+
+    return TurnByCamera(CameraManager::GetInstance().GetMatrix(), Stick);
+}
+
+void ActorPlayable::GoAlongPicture(void) noexcept
+{
+    if (!CGameTask::GetInstance().IsSideView() || (m_ActionMode != ActionMode::Room && !m_bGoesAlongPicture) || !HasFreeHands() ||
+        IsLedByScript() || CScriptMan::GetInstance().GetPause() != 0)
+    {
+        return;
+    }
+
+    const CVector Left = CameraManager::GetInstance().GetMatrix().GetColumn(tp::K_MATH::kLeftColumn);
+    const CVector Along = tp::K_MATH::GetDirection({ Left.m_X, 0.0f, Left.m_Z });
+    const CVector Way = Along * tp::K_MATH::DotProduct(m_Way, Along);
+
+    SetWay({ Way.m_X, m_Way.m_Y, Way.m_Z });
 }
 
 void ActorPlayable::PrepareExecute(float Seconds)
 {
+    static constexpr uint32_t kNotInRooms = Forbidden_Attack | Forbidden_Magic | Forbidden_Guard | Forbidden_Dodge; // 0x1406C7920
+
     m_NoJumpSeconds = std::max(m_NoJumpSeconds - Seconds, 0.0f);
     m_PassingSeconds = std::max(m_PassingSeconds - Seconds, 0.0f);
-    m_ForbiddenNow = m_ForbiddenByScript | (m_NoJumpSeconds > 0.0f ? Forbidden_Jump | Forbidden_SecondJump : 0u);
+    m_ForbiddenNow = m_ForbiddenByScript | (m_NoJumpSeconds > 0.0f ? Forbidden_Jump | Forbidden_SecondJump : 0u) |
+                     (m_ActionMode == ActionMode::Room ? kNotInRooms : 0u);
     UpdateReserved();
     m_Hands = AreHandsFree() && !IsStatusReserved() ? m_Input : PlayerInput();
 
-    SetRawStick(m_Hands.m_Move);
-    SetStick(GetForcedStick(TurnByCamera(CameraManager::GetInstance().GetMatrix(), m_Hands.m_Move)));
+    if (m_AutoWalk.IsOn())
+    {
+        m_Hands = {};
+        Forbid(m_AutoWalk.GetForbidden());
+        SetRawStick({});
+        SetStick(m_AutoWalk.Update(GetPosition(), Seconds));
+    }
+    else
+    {
+        SetRawStick(m_Hands.m_Move);
+        SetStick(GetForcedStick(TurnStick()));
+    }
+
     UpdateLockOn();
     ActorActionBody::PrepareExecute(Seconds);
     m_TargetTurn.Update(*this, m_Targets, Seconds);
@@ -710,7 +783,24 @@ void ActorPlayable::SetForbiddenByScript(uint32_t Actions, bool IsForbidden) noe
 
 bool ActorPlayable::CanJumpAgain(void) const noexcept
 {
-    return !IsForbidden(Forbidden_Jump | Forbidden_SecondJump) && ActorActionBody::CanJumpAgain();
+    return !IsForbidden(Forbidden_Jump | Forbidden_SecondJump) && m_ActionMode != ActionMode::Room && ActorActionBody::CanJumpAgain();
+}
+
+const MoveStage& ActorPlayable::GetWalkStage(void) const noexcept
+{
+    return m_ActionMode == ActionMode::Other ? GetRunnerSpec().m_WalkHolding_maybe : ActorActionBody::GetWalkStage();
+}
+
+const RunStage& ActorPlayable::GetRunStage(void) const noexcept
+{
+    return m_ActionMode == ActionMode::Other ? GetRunnerSpec().m_RunHolding_maybe : ActorActionBody::GetRunStage();
+}
+
+const AirStage& ActorPlayable::GetJumpStage(void) const noexcept
+{
+    return m_ActionMode == ActionMode::Room    ? GetRunnerSpec().m_RoomJump
+           : m_ActionMode == ActionMode::Other ? GetRunnerSpec().m_OtherJump
+                                               : ActorActionBody::GetJumpStage();
 }
 
 std::optional<int32_t> ActorPlayable::GetScriptSpeedMode(void) const noexcept
@@ -807,16 +897,21 @@ void ActorPlayable::OnDeadlyGround(const CollisionHit& Ground)
 
 std::string ActorPlayable::GetDash(void) const { return IsFastDash() ? "dash2_" : "dash_"; }
 
-std::string ActorPlayable::GetStandAction(void) const { return "stay"; }
+const char* ActorPlayable::GetModeName(void) const noexcept
+{
+    return m_ActionMode == ActionMode::Room ? "rm" : m_ActionMode == ActionMode::Other ? "ms" : "";
+}
+
+std::string ActorPlayable::GetStandAction(void) const { return std::string(GetModeName()) + "stay"; }
 
 std::string ActorPlayable::GetWalkAction(int32_t Side, bool Begins) const
 {
-    return std::string("walk_") + kSides[Side] + (Begins ? "_begin" : "");
+    return std::string(GetModeName()) + "walk_" + kSides[Side] + (Begins ? "_begin" : "");
 }
 
 std::string ActorPlayable::GetRunAction(int32_t Side, bool Begins) const
 {
-    return std::string("run_") + kSides[Side] + (Begins ? "_begin" : "");
+    return std::string(GetModeName()) + "run_" + kSides[Side] + (Begins ? "_begin" : "");
 }
 
 std::string ActorPlayable::GetDashAction(int32_t Side, bool Begins) const { return GetDash() + kSides[Side] + (Begins ? "_begin" : ""); }
@@ -835,7 +930,7 @@ std::string ActorPlayable::GetBrakeAction(int32_t Side) const
     {
         const std::string Land = Controller.m_JumpedFrom == MoveKind::Walk ? "walk_land_accel" : "move_land_accel";
 
-        return Land + (Side != ActionStateController::kFront ? "_" + Named : "") + "_end";
+        return GetModeName() + Land + (Side != ActionStateController::kFront ? "_" + Named : "") + "_end";
     }
 
     if (Controller.m_bDashes)
@@ -845,29 +940,37 @@ std::string ActorPlayable::GetBrakeAction(int32_t Side) const
 
     // Whoever walks but still has the speed of running stops like a runner.
     const bool Ran = Controller.m_Mode == MoveMode::Run ||
-                     (Controller.m_Mode == MoveMode::Walk && GetRunnerSpec().m_Walk.m_Speed < tp::K_MATH::GetLength(GetSpeedVector()));
+                     (Controller.m_Mode == MoveMode::Walk && GetWalkStage().m_Speed < tp::K_MATH::GetLength(GetSpeedVector()));
 
-    return Ran ? "run_" + Named + (Controller.m_bIsBeginning ? "_end_odd" : "_end") : "walk_" + Named + "_end";
+    return GetModeName() + (Ran ? "run_" + Named + (Controller.m_bIsBeginning ? "_end_odd" : "_end") : "walk_" + Named + "_end");
 }
 
-std::string ActorPlayable::GetStart(MoveKind From) const
+std::string ActorPlayable::GetStart(MoveKind From, bool ByMode) const
 {
-    return From == MoveKind::None ? "stay_" : From == MoveKind::Dash ? GetDash() : "move_";
+    if (From == MoveKind::Dash)
+    {
+        return GetDash();
+    }
+
+    return std::string(ByMode ? GetModeName() : "") + (From == MoveKind::None ? "stay_" : "move_");
 }
 
-std::string ActorPlayable::GetJumpAction(MoveKind From, bool Begins) const { return GetStart(From) + "jump" + (Begins ? "_begin" : ""); }
+std::string ActorPlayable::GetJumpAction(MoveKind From, bool Begins) const
+{
+    return GetStart(From, true) + "jump" + (Begins ? "_begin" : "");
+}
 
-std::string ActorPlayable::GetSecondJumpAction(MoveKind From) const { return GetStart(From) + "double_jump"; }
+std::string ActorPlayable::GetSecondJumpAction(MoveKind From) const { return GetStart(From, false) + "double_jump"; }
 
 std::string ActorPlayable::GetFallAction(MoveKind From) const
 {
-    return GetStart(From) + (GetController().m_bFallsDeep ? "highfall" : "fall");
+    return GetStart(From, true) + (GetController().m_bFallsDeep ? "highfall" : "fall");
 }
 
 std::string ActorPlayable::GetLandAction(MoveKind From, int32_t Side, bool GoesOn) const
 {
     const bool IsDeep = GetController().m_bFallsDeep;
-    const std::string Start = From == MoveKind::Walk && GoesOn && !IsDeep ? "walk_" : GetStart(From);
+    const std::string Start = From == MoveKind::Walk && GoesOn && !IsDeep ? std::string(GetModeName()) + "walk_" : GetStart(From, true);
     const std::string End = Side != ActionStateController::kFront ? std::string("_") + kSides[Side] : std::string();
 
     return Start + (IsDeep ? "highland" : GoesOn ? "land_accel" : "land") + End;

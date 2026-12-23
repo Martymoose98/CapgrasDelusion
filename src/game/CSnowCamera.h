@@ -265,6 +265,9 @@ public:
     /** @brief So far to the left of behind the player, and lower than usual; radians. 0x140654D80 (read). */
     void TurnFromBehind(float Yaw, float Pitch, const LerpOption& Option) noexcept;
 
+    /** @brief At once, along a way, and lower or higher as that goes. In 0x1406F2260 with 0x140584920 (read). */
+    void LookAlong(const tp::K_MATH::CVector& Way) noexcept;
+
     /** @brief To an angle about the axis that points up. 0x140349C90 (read). */
     void TurnTo(float Yaw, const LerpOption& Option) noexcept;
 

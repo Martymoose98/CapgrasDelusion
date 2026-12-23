@@ -1,5 +1,7 @@
 #include "game/SkipMan.h"
 
+#include <utility>
+
 #include "game/CCaptionText.h"
 #include "game/CEventMan.h"
 #include "game/InputManager.h"
@@ -33,6 +35,21 @@ void SkipMan::Begin(void)
     m_bIsActive = true;
     m_bIsWanted = false;
     m_NoteSeconds = kNoNote;
+}
+
+void SkipMan::BeginForScript(std::function<void(void)> OnSkip)
+{
+    if (OnSkip)
+    {
+        m_OnSkip = std::move(OnSkip);
+        Begin();
+    }
+}
+
+void SkipMan::EndForScript(void)
+{
+    m_OnSkip = nullptr;
+    Reset();
 }
 
 void SkipMan::ShowNote(void)
@@ -97,5 +114,11 @@ void SkipMan::Update(float DeltaSeconds, const SkipInput& Input)
     {
         HideNote();
         m_bIsWanted = true;
+
+        if (const std::function<void(void)> OnSkip = std::exchange(m_OnSkip, nullptr))
+        {
+            Reset();
+            OnSkip();
+        }
     }
 }

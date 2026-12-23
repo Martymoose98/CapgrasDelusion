@@ -8,6 +8,7 @@
 
 #include "game/CActor.h"
 #include "libtp/effect_lib/CParticleStatus.h"
+#include "libtp/effect_lib/EmtPlayer.h"
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/math/KMath.h"
 #include "libtp/res/ResourcePack.h"
@@ -52,6 +53,9 @@ public:
     /** @brief Asks for the models in a scene of this map. 0x140419B20 and 0x14041B6F0 (read). */
     void Load(int32_t Scene);
 
+    /** @brief The way of a camera through this map, `<map>_ai<number>.emtl`; not ready if there is none. In 0x1406E44A0 (read). */
+    tp::effect_lib::CEmtCameraPlayer FindCamera(int32_t File, uint32_t Camera) const;
+
     /** @brief Puts a scene up, as a part of a group. 0x14041C860 and 0x1404278D0 (read). */
     void Set(int32_t Scene, int32_t Group, Kind Only);
 
@@ -73,8 +77,9 @@ private:
 
     void PutActor(const NodeName& Name, int32_t Group, const tp::K_MATH::CMatrix& Place);
 
-    /** @brief The bytes of a scene's file, or none. */
-    std::span<const uint8_t> FindScene(int32_t Scene) const;
+    /** @brief The bytes of a file, `<map>_<kind><number>.emtl`, or none. */
+    std::span<const uint8_t> FindFile(const char* pKind, int32_t Number) const;
+    std::span<const uint8_t> FindScene(int32_t Scene) const { return FindFile("emt", Scene); }
 
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_File;
     std::array<std::vector<Item>, kGroupCount> m_Groups; // +0x1D77B8, 0x2040 bytes each

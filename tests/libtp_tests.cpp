@@ -43,6 +43,7 @@
 #include "game/CActorHumanNpc.h"
 #include "game/CActorModelBase.h"
 #include "game/CCamera.h"
+#include "game/CGameTask.h"
 #include "game/CHandleMan.h"
 #include "game/CModelMotionManager.h"
 #include "game/CStateSeekByPath.h"
@@ -7552,6 +7553,75 @@ static void TestActionPushes(void)
     World.Unload(Floor);
 }
 
+/** @brief A map that is seen from the side: the player goes along the picture, and in a room does not fight. */
+static void TestSideView(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+
+    using snow::ActionMode;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(20.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+    const std::unique_ptr<snow::RunnerSpec> Spec = MakeRunnerSpec();
+    Spec->m_RoomJump = Spec->m_Jump;
+    Spec->m_RoomJump.m_JumpSpeed = 4.0f;
+    Spec->m_FastDashTime = 1.0f;
+
+    // The stick to the right and ahead. Without a camera the picture's left is the world's x, and its depth z.
+    const auto Walk = [&](ActionMode Mode, bool AlongPicture)
+    {
+        snow::ActorPlayable Who;
+        Who.SetRunnerSpec(*Spec);
+        Who.PlaceAt({}, true);
+        Who.SetActionMode(Mode);
+        Who.SetGoesAlongPicture(AlongPicture);
+        PlayerInput Held;
+        Held.m_Move = { 0.6f, 0.6f };
+
+        for (int32_t Frame = 0; Frame < 30; ++Frame)
+        {
+            Who.SetInput(Held, kSeconds);
+            Who.PrepareExecute(kSeconds);
+            Who.Execute(kSeconds);
+            Who.UpdateModel(kSeconds);
+            Who.LastUpdate(kSeconds);
+        }
+
+        return Who.GetPosition();
+    };
+
+    const auto IsAlongPicture = [](const tp::K_MATH::CVector& Place) { return Place.m_X < -0.1f && std::fabs(Place.m_Z) < 1e-4f; };
+
+    CHECK(Walk(ActionMode::Field, false).m_Z > 0.1f);
+    CGameTask::GetInstance().SetSideView(true);
+    const tp::K_MATH::CVector Outside = Walk(ActionMode::Field, false);
+    CHECK(Outside.m_X < -0.3f && std::fabs(Outside.m_Z) < 0.3f * std::fabs(Outside.m_X)); // it still turns to where it goes
+    CHECK(IsAlongPicture(Walk(ActionMode::Room, false)));
+    CHECK(IsAlongPicture(Walk(ActionMode::Field, true)));
+    CGameTask::GetInstance().SetSideView(false);
+    CHECK(Walk(ActionMode::Room, false).m_Z > 0.1f);
+
+    // The names of the actions, the jump, and what is not done in a room.
+    snow::ActorPlayable Who;
+    Who.SetRunnerSpec(*Spec);
+    Who.PlaceAt({}, true);
+    CHECK(Who.GetStandAction() == "stay" && Who.GetRunAction(0, true) == "run_f_begin" && Who.GetJumpStage().m_JumpSpeed == 16.0f);
+    CHECK(Who.GetJumpAction(snow::MoveKind::Run, false) == "move_jump");
+    Who.SetActionMode(ActionMode::Room);
+    Who.SetInput({}, kSeconds);
+    Who.PrepareExecute(kSeconds);
+    CHECK(Who.IsForbidden(snow::Forbidden_Attack) && Who.IsForbidden(snow::Forbidden_Dodge) && !Who.IsForbidden(snow::Forbidden_Jump));
+    CHECK(Who.GetStandAction() == "rmstay" && Who.GetRunAction(0, true) == "rmrun_f_begin" && Who.GetJumpStage().m_JumpSpeed == 4.0f);
+    CHECK(Who.GetJumpAction(snow::MoveKind::Run, false) == "rmmove_jump" && Who.GetJumpAction(snow::MoveKind::Dash, false) == "dash_jump");
+    CHECK(Who.GetSecondJumpAction(snow::MoveKind::None) == "stay_double_jump" && !Who.CanDash());
+    Who.SetActionMode(ActionMode::Other);
+    CHECK(Who.GetWalkAction(1, false) == "mswalk_b");
+
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
 /** @brief The camera's shakes: how far, how long, and by which row. The sines go by chance, so only their bounds are known. */
 static void TestCameraShakes(void)
 {
@@ -7716,6 +7786,7 @@ int main(void)
     TestLayeredValue();
     TestStickHistory();
     TestPlayerDashes();
+    TestSideView();
     TestActorCrowd();
     TestActorMovement();
     TestWalkersInWay();

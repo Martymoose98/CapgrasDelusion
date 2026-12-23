@@ -40,17 +40,30 @@ class Ladders
 public:
     static Ladders& GetInstance(void);
 
+    /** @brief From where a ladder can be taken. */
+    struct Reach
+    {
+        float m_Radius; // of a ball that has to touch it,
+        float m_Ahead;  // so far before the feet
+        float m_Facing; // the greatest cosine of the way there and the side on which it is climbed
+    };
+
+    static constexpr Reach kUsual = { 0.7f, 0.3f, -0.7f };
+    static constexpr Reach kFromSide = { 0.8f, 0.3f, -0.7f };
+    static constexpr Reach kInSideRoom = { 0.5f, 0.5f, -0.9f };
+
     void Set(std::vector<Ladder> OfMap) { m_Ladders = std::move(OfMap); }
     void Clear(void) noexcept { m_Ladders.clear(); }
 
     /**
      * @brief The ladder that somebody wants to climb: near enough, and they go towards it, or over its upper end when they stand up there.
-     * 0x140408FE0 (read). Not built: the other distances of a map that is seen from the side (0x14435AECF).
+     * 0x140408FE0 with the end of 0x1406C6F20 (read).
      * @param Feet
      * @param Direction to where the stick points, of length 1 or 0
      * @param IsInAir then only from below its upper end
      */
-    const Ladder* Find(const tp::K_MATH::CVector& Feet, const tp::K_MATH::CVector& Direction, bool IsInAir) const noexcept;
+    const Ladder* Find(const tp::K_MATH::CVector& Feet, const tp::K_MATH::CVector& Direction, bool IsInAir,
+                       const Reach& From = kUsual) const noexcept;
 
     /** @brief _SetEnableLadder and _SetDisableLadder: 0x1404094A0 (read). */
     void SetEnabled(int32_t Number, bool Value) noexcept;
