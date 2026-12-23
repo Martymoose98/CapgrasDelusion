@@ -15,6 +15,8 @@
 
 #include "ActionFile.h"
 #include "game/ActionCancel.h"
+#include "game/ActionMarkerRings.h"
+#include "game/ActionMarkers.h"
 #include "game/ActionTargets.h"
 #include "game/ActorMan.h"
 #include "game/ActorPlayable.h"
@@ -26,9 +28,9 @@
 #include "game/CActorGiant.h"
 #include "game/CActorVehicle.h"
 #include "game/CCamera.h"
-#include "game/CollisionWorld.h"
 #include "game/CParamSetForVehicle.h"
 #include "game/CPlayerParam.h"
+#include "game/CollisionWorld.h"
 #include "game/DamageMan.h"
 #include "game/FightCommands.h"
 #include "game/GameSaveData.h"
@@ -39,8 +41,10 @@
 #include "game/Ladders.h"
 #include "game/ParameterSet.h"
 #include "game/PlaceMover.h"
+#include "game/PlayableManager.h"
 #include "game/PlayerSpec.h"
 #include "game/ScriptActors.h"
+#include "game/StateMessages.h"
 #include "game/TargetFinder.h"
 #include "game/WeaponSpec.h"
 
@@ -1126,6 +1130,112 @@ static void TestGiantKeepsLife(void)
     Actors.DeleteAll();
 }
 
+/** @brief How the giant ends: with its last life comes a mark. Broken in time it dies, else it gets up; at 60 and 240 frames a second. */
+static void TestGiantsMark(void)
+{
+    static constexpr int32_t kLife = 1000;
+    static constexpr int32_t kMarkLife = 200; // a fifth of it, and so much it has when it gets up again
+    static constexpr float kMarkSeconds = 8.0f;
+    static constexpr float kNear = 0.05f;
+
+    /** @brief Nobody's, as there is no player here: its hits count for the player's. */
+    class Striker final : public CActorBodyBase
+    {
+    public:
+        const CActor* GetMaster(void) const noexcept override { return snow::PlayableManager::GetInstance().GetPlayer(); }
+    };
+
+    const Striker Player;
+    ActorMan& Actors = ActorMan::GetInstance();
+    ActionMarkers& Marks = ActionMarkers::GetInstance();
+
+    for (const float FrameRate : { 60.0f, 240.0f })
+    {
+        for (const bool IsInTime : { true, false })
+        {
+            const float Seconds = 1.0f / FrameRate;
+            auto* const pGiant = static_cast<CActorGiantCycrops*>(Actors.Create(ActorMan::ClassNumber::GiantCycrops, {}));
+            SetNumbers(pGiant->GetNumbers(), kLife, 0, 0);
+            pGiant->SetParameters(&pGiant->GetNumbers());
+            pGiant->SetHabits({ .m_SightDistance = 50.0f, .m_SightAngle = 180.0f, .m_Eagerness = 100.0f, .m_BlowsToFall = 30 }, 0);
+            pGiant->Begin();
+
+            const auto Go = [&](float Time)
+            {
+                for (int32_t Frame = 0; Frame < static_cast<int32_t>(std::ceil(Time * FrameRate)); ++Frame)
+                {
+                    StateMessages::GetInstance().Update(Seconds);
+                    pGiant->ExecuteFourth(Seconds);
+                    pGiant->UpdateModel(Seconds);
+                    Marks.Update(Seconds);
+                }
+            };
+            const auto Strike = [&Player](CActor& Whom, int32_t Life, uint32_t Blow, int32_t Ball)
+            {
+                DamageInfo Hit = MakePlainHit(Life, 0, 5);
+                Hit.m_Blow = Blow;
+                Hit.m_Attacker = Player.GetHandle();
+                DamageResult Result;
+                Result.m_pHit = &Hit;
+
+                return Whom.MeetHit(Hit, Result, Ball);
+            };
+
+            Go(0.1f);
+            CHECK(Marks.GetMarkers().empty() && Strike(*pGiant, 5 * kLife, 1, pGiant->GetBodyNumber()));
+            Go(0.1f);
+            CHECK(pGiant->IsAlive() && pGiant->GetNumbers().GetLife() == 1 && Marks.IsOn(*pGiant));
+
+            CActor* const pMark = CActor::Find(Marks.GetDummy());
+            CHECK(pMark != nullptr && Marks.GetMarkers().size() == 1);
+
+            if (pMark == nullptr || Marks.GetMarkers().empty())
+            {
+                return;
+            }
+
+            CHECK(Marks.GetMarkers()[0].m_Life == kMarkLife);
+
+            // Whatever strikes the giant itself is no help now.
+            Strike(*pGiant, kLife, 2, pGiant->GetBodyNumber());
+            Go(0.1f);
+            CHECK(pGiant->IsAlive() && Marks.IsOn(*pGiant));
+
+            CHECK(pMark->GetHitBallCount() == 1 && Strike(*pMark, kMarkLife / 2, 3, 0));
+            CHECK(Marks.GetMarkers()[0].m_Life == kMarkLife / 2);
+
+            if (IsInTime)
+            {
+                CHECK(Strike(*pMark, kMarkLife / 2, 4, 0) && !Marks.IsOn(*pGiant));
+                Go(0.1f);
+                CHECK(!pGiant->IsAlive());
+            }
+            else
+            {
+                Go(kMarkSeconds * (1.0f - Marks.GetTimeShare()) - kNear);
+                CHECK(Marks.IsOn(*pGiant) && pGiant->GetNumbers().GetLife() == 1);
+                Go(2.0f * kNear);
+                CHECK(!Marks.IsOn(*pGiant) && pGiant->IsAlive() && pGiant->GetNumbers().GetLife() == kMarkLife);
+
+                // What the mark has lost already counts for the next one.
+                Go(0.1f);
+                CHECK(Strike(*pGiant, kLife, 5, pGiant->GetBodyNumber()));
+                Go(0.1f);
+                CHECK(Marks.GetMarkers().size() == 1 && Marks.GetMarkers()[0].m_Life == kMarkLife / 2);
+            }
+
+            Marks.Clear();
+            Actors.DeleteAll();
+            StateMessages::GetInstance().Update(1.0f);
+        }
+    }
+
+    // Each letter of the ring stands for a twelfth of the life, and the last one goes with the mark itself.
+    CHECK(ActionMarkerRings::CountBroken(1200, 1200) == 0 && ActionMarkerRings::CountBroken(1100, 1200) == 0);
+    CHECK(ActionMarkerRings::CountBroken(1099, 1200) == 1 && ActionMarkerRings::CountBroken(600, 1200) == 5);
+    CHECK(ActionMarkerRings::CountBroken(1, 1200) == 11 && ActionMarkerRings::CountBroken(0, 0) == 0);
+}
+
 /** @brief Who comes forth late is not there at first, then takes shape within a second, however long a picture lasts. */
 static void TestComingForth(void)
 {
@@ -1322,6 +1432,21 @@ static void TestTargetFinder(void)
     Finder.Unlock();
     Finder.Update(View, kSeconds);
     CHECK(!Finder.IsLocked() && Finder.GetBest() != nullptr);
+
+    // Who bears a mark is no target, but the mark is. A lock goes over to it, and back to its bearer when it is gone.
+    ActionMarkers& Marks = ActionMarkers::GetInstance();
+    Finder.Lock(*pLeft);
+    Finder.Update(View, kSeconds);
+    CHECK(IsBest(pLeft) && Finder.IsLocked());
+    Marks.Make({ .m_Radius = 0.5f, .m_MaxLife = 100 });
+    Marks.Start(*pLeft, 8.0f);
+    Finder.Update(View, kSeconds);
+    Finder.Update(View, kSeconds);
+    CHECK(IsBest(CActor::Find(Marks.GetDummy())) && Finder.IsLocked());
+    Marks.End();
+    Finder.Update(View, kSeconds);
+    Finder.Update(View, kSeconds);
+    CHECK(IsBest(pLeft) && Finder.IsLocked());
 
     Finder.Clear();
     CHECK(Finder.GetBest() == nullptr);
@@ -1917,6 +2042,7 @@ int main(void)
     TestHitOnBody();
     TestGiantsBlows();
     TestGiantKeepsLife();
+    TestGiantsMark();
     TestComingForth();
     TestRimFlashes();
     TestLadderNumbers();

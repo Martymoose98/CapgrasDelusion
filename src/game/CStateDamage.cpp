@@ -188,6 +188,12 @@ void CStateDead_Human::Enter(CActorVehicle& Who)
     const float Speed = GameRandom::GetFloat(0.8f, 1.2f);
     const auto Second = GameRandom::Get() & 1;
 
+    // A script can want it of somebody who is still well.
+    if (Who.IsAlive())
+    {
+        Who.Kill();
+    }
+
     // Whoever lies on the ground dies there (inferred: which of its two pairs retail takes comes from a number that was not followed).
     const MotionNumber First = m_bWasLying ? MotionNumber::DieFromFront : MotionNumber::Die;
     const MotionNumber Other = m_bWasLying ? MotionNumber::DieFromBehind : MotionNumber::DieOther;

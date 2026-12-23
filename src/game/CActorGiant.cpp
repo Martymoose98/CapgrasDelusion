@@ -7,6 +7,7 @@
 #include <span>
 
 #include "capgras/Log.h"
+#include "game/ActionMarkers.h"
 #include "game/BattleSense.h"
 #include "game/CAudioMan.h"
 #include "game/CStateBattle_GMC.h"
@@ -14,6 +15,7 @@
 #include "game/DamageInfo.h"
 #include "game/GameRandom.h"
 #include "game/HitBlood.h"
+#include "game/ScriptCallbacks.h"
 #include "game/SnowEffectMan.h"
 #include "game/StateMessages.h"
 
@@ -88,7 +90,15 @@ public:
           m_FadeLeft(m_FadeSeconds)
     {}
 
-    void Enter(CActorVehicle& Who) override { Who.PlayNumber(ToNumber(GiantMotion::Die), { .m_bLoops = false, .m_bAnew = true }); }
+    void Enter(CActorVehicle& Who) override
+    {
+        if (Who.IsAlive())
+        {
+            Who.Kill();
+        }
+
+        Who.PlayNumber(ToNumber(GiantMotion::Die), { .m_bLoops = false, .m_bAnew = true });
+    }
 
     /** @brief 0x1401B3F40 and 0x1401B3B00 (read). */
     bool Execute(CActorVehicle& Who, float Seconds) override
@@ -159,6 +169,149 @@ private:
     bool m_bHasEnded = false;
 };
 
+/**
+ * @brief With its last life it falls down and lies there, and a mark comes up on its head. Once that is broken it dies; once the time is
+ * over it gets up with a part of its life. Class name from RTTI, with CStateActionMarkerDown_Giant in it.
+ */
+class CStateActionMarker_Giant final : public CState<CActorVehicle>
+{
+public:
+    explicit CStateActionMarker_Giant(CActorGiantCycrops& Whose) noexcept : CState(kPriority), m_Whose(Whose) {}
+
+    /** @brief 0x1401BBFC0 and 0x1401BBF20 (read). */
+    void Enter(CActorVehicle& Who) override
+    {
+        m_Whose.SetMarked(true);
+        Who.GetAttacker().Stop();
+        Who.GetSteering().Stop();
+        Who.GetRunner().GoByMotion(1.0f, true);
+        Who.GetRunner().StopTurning();
+        Who.PlayNumber(ToNumber(GiantMotion::Fall), { .m_bLoops = false, .m_bAnew = true });
+    }
+
+    /** @brief 0x1401BA5F0 and 0x1401BA8C0 (read). */
+    bool Execute(CActorVehicle& Who, float /*Seconds*/) override
+    {
+        switch (m_Step)
+        {
+        case Step::Falls:
+            if (Who.HasMotionEnded())
+            {
+                Who.PlayNumber(ToNumber(GiantMotion::Lie), {});
+                BringMark(Who);
+                m_Step = Step::Lies;
+            }
+
+            break;
+
+        case Step::Lies:
+            if (m_bIsBroken)
+            {
+                StateMessages::GetInstance().Send(StateMessage::kDies, Who, Who);
+                m_Step = Step::Over;
+            }
+            else if (m_bIsOver)
+            {
+                Who.PlayNumber(ToNumber(GiantMotion::Rise), { .m_bLoops = false, .m_bAnew = true });
+                Who.GetNumbers().SetLife(GetPartOfLife(Who, kLifeAfterwards));
+                m_Step = Step::Rises;
+            }
+
+            break;
+
+        case Step::Rises:
+            if (Who.HasMotionEnded())
+            {
+                StateMessages::GetInstance().Send(StateMessage::kBackToOwnState, Who, Who);
+                m_Step = Step::Over;
+            }
+
+            break;
+
+        case Step::Over:
+            break;
+        }
+
+        return false;
+    }
+
+    /** @brief 0x1401BC360 and 0x1401BC3C0 (read). */
+    bool HandleMessage(CActorVehicle& Who, const StateMessage& Message) override
+    {
+        static constexpr int32_t kBroken = 241; // for scripts
+
+        switch (Message.m_Number)
+        {
+        case StateMessage::kMarkIsBroken:
+            ScriptCallbacks::GetInstance().AnnounceMessage(kBroken);
+            m_bIsBroken = true;
+
+            return true;
+
+        case StateMessage::kMarkIsOver:
+            m_bIsOver = true;
+
+            return true;
+
+        case StateMessage::kHurt:
+            if (Who.IsAlive())
+            {
+                m_Whose.Suffer(*static_cast<const DamageResult*>(Message.m_pDetails));
+
+                return true;
+            }
+
+            return false;
+
+        default:
+            return false;
+        }
+    }
+
+private:
+    enum class Step : uint8_t
+    {
+        Falls,
+        Lies,
+        Rises,
+        Over,
+    };
+
+    static constexpr int32_t kPriority = 7; // below that of dying
+    static constexpr float kLifeAfterwards = 0.2f;
+
+    static int32_t GetPartOfLife(CActorVehicle& Who, float Part) noexcept
+    {
+        static constexpr float kHalf = 0.5f;
+
+        return static_cast<int32_t>(static_cast<float>(Who.GetNumbers().GetMaxLife()) * Part + kHalf);
+    }
+
+    void BringMark(CActorVehicle& Who) const
+    {
+        static constexpr float kPartOfLife = 0.2f;
+        static constexpr float kSeconds = 8.0f;
+        static constexpr int32_t kMarkIsThere = 299; // for scripts
+
+        ActionMarker Mark;
+        Mark.m_Part = CActorGiant::kHeadPart;
+        Mark.m_Radius = 0.6f;
+        Mark.m_Offset = { 0.0f, 0.4f, 0.0f };
+        Mark.m_MaxLife = GetPartOfLife(Who, kPartOfLife);
+
+        ActionMarkers& Marks = ActionMarkers::GetInstance();
+        const int32_t Number = Marks.Make(Mark);
+        Marks.SetLife(Number, Mark.m_MaxLife - m_Whose.GetMarkDamage());
+        Marks.Start(Who, kSeconds);
+        ScriptCallbacks::GetInstance().AnnounceMessage(kMarkIsThere);
+    }
+
+    CActorGiantCycrops& m_Whose;
+    Step m_Step = Step::Falls;
+    bool m_bIsBroken = false;
+    bool m_bIsOver = false;
+};
+
 /** @brief Hears what no other state has heard. Class name from RTTI: 0x1402D5510 and 0x1401BCD30 (read). */
 class CStateGlobal_GMC final : public CState<CActorVehicle>
 {
@@ -181,7 +334,14 @@ public:
 
             return true;
 
+        case StateMessage::kDies:
+            m_Machine.Change<CStateDead_Giant>();
+
+            return true;
+
         case StateMessage::kBackToOwnState:
+            m_Whose.SetMarked(false);
+
             if (Who.GetHabits().m_Eagerness < 0.0f)
             {
                 m_Machine.Change<CStateBattleEmpty_Giant>();
@@ -238,14 +398,26 @@ bool CActorGiant::IsDown(void) const noexcept
 
 int32_t CActorGiant::HandleMessage(const ActorMessage& Message)
 {
-    if (Message.m_Number != ActorMessage::kGuardedInTime)
+    switch (Message.m_Number)
     {
+    case ActorMessage::kGuardedInTime:
+        StateMessages::GetInstance().Send(StateMessage::kTurnedBack, Message.m_pFrom != nullptr ? *Message.m_pFrom : *this, *this);
+
+        return 1;
+
+    case ActorMessage::kMarkIsBroken:
+        StateMessages::GetInstance().Send(StateMessage::kMarkIsBroken, *this, *this);
+
+        return 1;
+
+    case ActorMessage::kMarkIsOver:
+        StateMessages::GetInstance().Send(StateMessage::kMarkIsOver, *this, *this);
+
+        return 1;
+
+    default:
         return CActorVehicle::HandleMessage(Message);
     }
-
-    StateMessages::GetInstance().Send(StateMessage::kTurnedBack, Message.m_pFrom != nullptr ? *Message.m_pFrom : *this, *this);
-
-    return 1;
 }
 
 bool CActorGiant::ExecuteFourth(float Seconds)
@@ -267,7 +439,6 @@ void CActorGiant::UpdateModel(float Seconds)
 void CActorGiant::Suffer(const DamageResult& Result) const
 {
     static constexpr uint32_t kCry = 34016;
-    static constexpr int32_t kHead = 40; // the place of the model from which it comes
     static constexpr float kCryPercent = 20.0f;
 
     snow::HitBlood::GetInstance().OnEnemyHurt(*this, Result);
@@ -276,7 +447,7 @@ void CActorGiant::Suffer(const DamageResult& Result) const
 
     if (IsAlive() && (IsWeapon || BattleSense::DrawPercent() <= kCryPercent))
     {
-        const CVector Place = GetPartPlace(kHead).GetColumn(tp::K_MATH::kTranslationColumn);
+        const CVector Place = GetPartPlace(kHeadPart).GetColumn(tp::K_MATH::kTranslationColumn);
         CAudioMan::GetInstance().PlaySe(kCry, &Place);
     }
 }
@@ -296,13 +467,38 @@ CActorGiantCycrops::CActorGiantCycrops(void)
 
 void CActorGiantCycrops::Begin(void)
 {
-    // Whatever strikes it, its life stays above nothing: what comes then is the mark that has to be broken (0x14036C660).
+    // Whatever strikes it, its life stays above nothing: what comes then is CStateActionMarker_Giant.
     GetNumbers().SetFlag(Param::ParameterSetAccessor::Flag_KeepsGuard, true);
     GetNumbers().SetFlag(Param::ParameterSetAccessor::Flag_NeverDies, GetHabits().m_BlowsToFall > 0);
 
     GetWishes().SetGlobal(std::make_unique<CStateGlobal_GMC>(GetWishes(), *this));
     GetWishes().SetCurrent(std::make_unique<CStateBattleEmpty_Giant>());
     GetWishes().HandleMessage({ GetHandle(), GetHandle(), StateMessage::kBackToOwnState });
+}
+
+int32_t CActorGiantCycrops::HandleMessage(const ActorMessage& Message)
+{
+    m_MarkDamage += Message.m_Number == ActorMessage::kMarkIsHit ? Message.m_Value : 0;
+
+    return CActorGiant::HandleMessage(Message);
+}
+
+bool CActorGiantCycrops::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
+{
+    static constexpr auto kKeepsLife = Param::ParameterSetAccessor::Flag_KeepsLife;
+
+    CParamSetForVehicle& Numbers = GetNumbers();
+    const bool KeptLife = Numbers.Is(kKeepsLife);
+    Numbers.SetFlag(kKeepsLife, KeptLife || m_bIsMarked);
+    const bool HasHit = CActorGiant::TakeHit(Hit, Result, Ball);
+    Numbers.SetFlag(kKeepsLife, KeptLife);
+
+    if (HasHit && !m_bIsMarked && GetHabits().m_BlowsToFall > 0 && HasHitFlag(HitFlag::LifeKept))
+    {
+        GetWishes().Change<CStateActionMarker_Giant>(*this);
+    }
+
+    return HasHit;
 }
 
 const char* CActorGiantCycrops::GetOwnMotionName(MotionNumber Number) const noexcept

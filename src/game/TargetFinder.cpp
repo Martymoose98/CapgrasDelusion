@@ -5,6 +5,7 @@
 #include <memory>
 #include <numbers>
 
+#include "game/ActionMarkers.h"
 #include "game/ActorMan.h"
 #include "game/CCamera.h"
 #include "game/CollisionWorld.h"
@@ -103,7 +104,10 @@ void TargetFinder::JudgeBall(const Frames& From, const CActor& Actor, float Radi
         static constexpr uint32_t kBetween = ToMask(CollisionGroup::Floor) | ToMask(CollisionGroup::Wall);
         const CollisionHit Hit = CollisionWorld::GetInstance().CheckLine(From.m_Waist, New.m_Place, kBetween);
 
-        if (Hit.m_bHit && CActor::Find({ Hit.m_Owner.m_Index, Hit.m_Owner.m_Serial }) != &Actor)
+        // Whoever bears a mark does not hide it (inferred: retail lets two owners be there, and the first is the actor).
+        const CActor* const pOwner = Hit.m_bHit ? CActor::Find({ Hit.m_Owner.m_Index, Hit.m_Owner.m_Serial }) : nullptr;
+
+        if (Hit.m_bHit && (pOwner == nullptr || (pOwner != &Actor && pOwner != Actor.GetMaster())))
         {
             return;
         }
@@ -161,26 +165,71 @@ void TargetFinder::KeepLocked(const Frames& From)
 
     if (pActor == nullptr)
     {
+        // The marks are gone, and their bearer is still there.
+        m_bLocksAgain = m_bLocksAgain || CActor::Find(m_MarkOf) != nullptr;
+
         return;
     }
 
-    const bool IsGone = !pActor->IsAlive() || Locked.m_Ball >= pActor->GetAimPointCount();
+    const ActionMarkers& Marks = ActionMarkers::GetInstance();
+
+    if (Locked.m_Actor == Marks.GetDummy() && Marks.FindWhose() != nullptr)
+    {
+        m_MarkOf = Marks.FindWhose()->GetHandle();
+        m_MarkPlace = pActor->GetAimPoint(std::max(Locked.m_Ball, 0));
+    }
+
+    const bool IsGone = !pActor->IsAlive() || Locked.m_Ball >= pActor->GetAimPointCount() || Marks.IsOn(*pActor);
 
     const float Reach = From.m_OffsetLength + From.m_pReach->m_KeepRadius;
 
     if (IsGone || GetDistance(From.m_Waist, pActor->GetAimPoint(std::max(Locked.m_Ball, 0))) > Reach)
     {
-        Unlock();
+        m_LetGo = Locked.m_Actor;
+        Forget(Reason::Locked);
         m_bLocksAgain = true;
     }
 }
 
+const TargetFinder::Target* TargetFinder::FindInPlace(void) const noexcept
+{
+    const ActionMarkers& Marks = ActionMarkers::GetInstance();
+    const CActor* const pBefore = CActor::Find(m_LetGo);
+    const bool IsForMarks = pBefore != nullptr && Marks.IsOn(*pBefore);
+    const CActor::Handle Wanted = IsForMarks ? Marks.GetDummy() : m_MarkOf;
+    const Target* pFound = nullptr;
+
+    if (CActor::Find(Wanted) == nullptr)
+    {
+        return nullptr;
+    }
+
+    // Of the bearer it is the point that is nearest to where the mark was.
+    for (const Target& Other : m_Targets)
+    {
+        const bool IsNearer = pFound == nullptr || GetDistance(Other.m_Place, m_MarkPlace) < GetDistance(pFound->m_Place, m_MarkPlace);
+
+        if (Other.m_Actor == Wanted && (IsForMarks || IsNearer))
+        {
+            pFound = &Other;
+        }
+    }
+
+    return pFound;
+}
+
 void TargetFinder::LockAgain(void) noexcept
 {
-    const Target* pNext = nullptr;
+    const Target* const pInPlace = FindInPlace();
+    const Target* pNext = pInPlace;
 
     for (const Target& Other : m_Targets)
     {
+        if (pInPlace != nullptr)
+        {
+            break;
+        }
+
         const auto GetScore = [](const Target& One) { return One.m_ScoreOfBody + GetReasonScore(One.m_Reason); };
 
         if (!Other.m_bIsFar && !Other.m_bIsOffScreen && (pNext == nullptr || GetScore(Other) > GetScore(*pNext)))
@@ -195,6 +244,8 @@ void TargetFinder::LockAgain(void) noexcept
     }
 
     m_bLocksAgain = false;
+    m_LetGo = {};
+    m_MarkOf = {};
 }
 
 void TargetFinder::LockNext(const Frames& From)
@@ -301,7 +352,10 @@ void TargetFinder::Update(const View& From, float Seconds)
 
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
     {
-        if ((Actor->GetKind() & From.m_pPlayer->GetTargets()) != 0 && Actor.get() != pLocked && Actor.get() != pAttacker)
+        // Who bears marks is no target: the marks are, as an actor of their own.
+        const bool Counts = (Actor->GetKind() & From.m_pPlayer->GetTargets()) != 0 && !ActionMarkers::GetInstance().IsOn(*Actor);
+
+        if (Counts && Actor.get() != pLocked && Actor.get() != pAttacker)
         {
             Judge(Now, *Actor, Reach.m_Radius, Reason::None, kAnyBall);
         }
@@ -322,7 +376,7 @@ void TargetFinder::Update(const View& From, float Seconds)
 
     if (pByStick != nullptr)
     {
-        pByStick->m_Reason = std::min(pByStick->m_Reason, Reason::Unknown3);
+        pByStick->m_Reason = std::min(pByStick->m_Reason, Reason::Mark);
         Get(Reason::Stick) = { pByStick->m_Actor, pByStick->m_Ball, kStickSeconds };
     }
 
@@ -435,6 +489,8 @@ void TargetFinder::Clear(void) noexcept
     m_BallBefore = kAnyBall;
     m_NextSide = 0.0f;
     m_bLocksAgain = false;
+    m_LetGo = {};
+    m_MarkOf = {};
 }
 
 } // namespace snow

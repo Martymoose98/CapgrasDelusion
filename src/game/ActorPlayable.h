@@ -111,6 +111,10 @@ public:
     bool IsAimingAt(const CActor& Other) const noexcept override;
     void KeepTarget(bool Value) noexcept override;
     void AimAtGuarded(const CActor* pWhom) noexcept override;
+
+    /** @brief A mark that is near comes before others. 0x1406CC210 (read). */
+    void AimAtMark(const CActor& Marks, int32_t Mark) noexcept { m_Targets.Remember(Marks, TargetFinder::Reason::Mark, Mark); }
+
     void StartTargetTurn(const command::RotateToActionTarget& Turn) noexcept override;
 
     /** @brief 70: enemies and what can be broken, and one more that is not known. 0x1400F88D0 (read). */

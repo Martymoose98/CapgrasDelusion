@@ -86,6 +86,11 @@ public:
 
             return true;
 
+        case StateMessage::kDies:
+            m_Machine.Change<CStateDead_Human>(Who);
+
+            return true;
+
         case StateMessage::kTurnedBack:
             if (Who.IsAlive())
             {

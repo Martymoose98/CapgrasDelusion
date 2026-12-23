@@ -208,12 +208,18 @@ public:
 
     Bulk GetBulk(void) const noexcept { return m_Bulk; }
 
+    /** @brief It has no life any more, though nothing has hit it. */
+    void Kill(void);
+
     /** @brief It is done with everything: the next frame is without it. +0x14FDC. */
     void Vanish(void) noexcept { m_bHasVanished = true; }
     bool HasVanished(void) const noexcept { return m_bHasVanished; }
 
     /** @brief 372: 0x14005E910 (read) hears nothing. @return whether the message was for it */
     virtual bool HandleStateMessage(const StateMessage& /*Message*/) { return false; }
+
+    /** @brief 181: 0x14019ABF0 (read), but only what is about its end; the others say so when a script sends them. */
+    int32_t HandleScriptMessage(int32_t Number, int32_t Value) override;
 
     /** @brief How it stands when nothing else is asked for: 0x140311500 (read). */
     virtual MotionNumber GetStandNumber(void) { return MotionNumber::Stand; }

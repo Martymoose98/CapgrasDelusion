@@ -28,6 +28,11 @@ struct ActorMessage
 
     static constexpr int32_t kOpensDoor = 0x29; // from a door to the player, whose hand is asked for; 0 if they cannot: 0x14010D649 (read)
 
+    // From a mark to the one who bears it, as retail's handler for enemies knows them: 0x140199A50 (read). m_Value: how strong the hit was.
+    static constexpr int32_t kMarkIsHit = 1007;
+    static constexpr int32_t kMarkIsBroken = 1009; // the last one
+    static constexpr int32_t kMarkIsOver = 1010;   // its time
+
     // To everybody in the map: 0x14039BB10 (read).
     static constexpr int32_t kSceneBegins = 1002;
     static constexpr int32_t kSceneIsOver = 1003;

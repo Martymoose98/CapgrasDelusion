@@ -24,7 +24,7 @@ public:
         Locked = 0,
         Attacker = 1, // has hit the player
         Guarded = 2,  // its blow was guarded at the right moment
-        Unknown3 = 3, // more than that is not read; also for whom the stick points at
+        Mark = 3,     // one of ActionMarkers' next to the player (0x1406CC210); also for whom the stick points at
         ByAction = 4, // an action has said so
         LastHit = 5,  // was hit by the player
         Stick = 6,
@@ -73,7 +73,13 @@ public:
 
     /** @brief 0x140546820 (read). */
     void Lock(const CActor& Actor) noexcept;
-    void Unlock(void) noexcept { Forget(Reason::Locked); }
+
+    /** @brief 0x140545C90 (read). */
+    void Unlock(void) noexcept
+    {
+        Forget(Reason::Locked);
+        m_MarkOf = {};
+    }
 
     /** @brief To the next one to a side; below 0 is to the left. For this frame only. +0x30B8. */
     void RequestNext(float Side) noexcept { m_NextSide = Side; }
@@ -107,11 +113,14 @@ private:
     /** @brief 0x140544870 (read). */
     void JudgeBall(const Frames& From, const CActor& Actor, float Radius, Reason Why, int32_t Ball);
 
-    /** @brief Lets go of a locked one that is dead or too far away. */
+    /** @brief Lets go of a locked one that is dead or too far away, or that bears marks: then those are the target. */
     void KeepLocked(const Frames& From);
 
-    /** @brief After that another one is locked: the best for the body. In 0x140545F80 (read). */
+    /** @brief After that another one is locked: the best for the body, but see FindInPlace. In 0x140545F80 (read). */
     void LockAgain(void) noexcept;
+
+    /** @brief Of marks and their bearer the one that takes the other's place in a lock, or null. In 0x140545F80 (read). */
+    const Target* FindInPlace(void) const noexcept;
 
     void LockNext(const Frames& From);
 
@@ -122,6 +131,11 @@ private:
     int32_t m_BallBefore = kAnyBall;
     float m_NextSide = 0.0f;    // +0x30B8
     bool m_bLocksAgain = false; // +0x30C0
+    CActor::Handle m_LetGo;     // +0x2F80, who was locked before that
+
+    // While a mark is locked: whose it is and where, for when it is gone. +0x30C4 to +0x30CC and +0x30D0.
+    CActor::Handle m_MarkOf;
+    tp::K_MATH::CVector m_MarkPlace;
 };
 
 } // namespace snow
