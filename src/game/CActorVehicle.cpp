@@ -5,8 +5,10 @@
 
 #include "capgras/Log.h"
 #include "game/ActorMotion.h"
+#include "game/ActorPlayable.h"
 #include "game/CAudioMan.h"
 #include "game/GameRandom.h"
+#include "game/PlayableManager.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptTable.h"
 #include "game/SnowEffectMan.h"
@@ -127,9 +129,18 @@ void CActorVehicle::SetScriptMode(bool IsOn)
 
 int32_t CActorVehicle::HandleScriptMessage(int32_t Number, int32_t Value)
 {
+    static constexpr int32_t kIsUsed = 206;
     static constexpr int32_t kMarkIsBroken = 241;
     static constexpr int32_t kMarkIsOver = 242;
     static constexpr int32_t kDies = 310;
+
+    // As if the player had pressed the button there. Scripts begin a talk with that.
+    if (Number == kIsUsed)
+    {
+        HandleMessage({ ActorMessage::kUsed, snow::PlayableManager::GetInstance().GetPlayer() });
+
+        return 0;
+    }
 
     int32_t Told = 0;
 

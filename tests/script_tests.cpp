@@ -28,6 +28,7 @@
 #include "game/CFixPositionCamera.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
+#include "game/Destinations.h"
 #include "game/DropItems.h"
 #include "game/EnemyGroups.h"
 #include "game/GameProgress.h"
@@ -1045,6 +1046,45 @@ static void TestKillCallbacks(void)
     CHECK(TakeAll(Waiting).empty());
 }
 
+/** @brief Where the player has to go: a place or somebody, one for each quest. */
+static void TestDestinations(void)
+{
+    static constexpr int32_t kQuest = 7;
+    static constexpr tp::K_MATH::CVector kPlace = { 1.0f, 2.0f, 3.0f };
+    static constexpr tp::K_MATH::CVector kOther = { 4.0f, 5.0f, 6.0f };
+
+    const auto IsAt = [](int32_t Quest, const tp::K_MATH::CVector& Place)
+    {
+        const std::optional<tp::K_MATH::CVector> Found = Destinations::GetInstance().Find(Quest);
+
+        return Found.has_value() && tp::K_MATH::GetLength(*Found - Place) < 0.001f;
+    };
+
+    Destinations& All = Destinations::GetInstance();
+    All.Clear();
+    CHECK(!All.Find(Destinations::kStory).has_value());
+
+    All.Set(Destinations::kStory, kPlace);
+    All.Set(kQuest, kOther);
+    CHECK(IsAt(Destinations::kStory, kPlace) && IsAt(kQuest, kOther));
+
+    // Another place of the same quest comes instead.
+    All.Set(kQuest, kPlace);
+    All.Reset(Destinations::kStory);
+    CHECK(!All.Find(Destinations::kStory).has_value() && IsAt(kQuest, kPlace));
+
+    // Somebody takes the mark along, and when they are gone there is none.
+    CActor& Whom = *ActorMan::GetInstance().Create(ActorMan::ClassNumber::HumanNpc, {});
+    All.Set(kQuest, Whom);
+    CHECK(IsAt(kQuest, Whom.GetWaist()));
+    Whom.SetPosition(kOther);
+    CHECK(IsAt(kQuest, Whom.GetWaist()) && !IsAt(kQuest, kPlace));
+    ActorMan::GetInstance().Remove(Whom, true);
+    CHECK(!All.Find(kQuest).has_value());
+
+    All.Clear();
+}
+
 /** @brief A script waits until enough of a group are dead. */
 static void TestGroupCallbacks(void)
 {
@@ -1559,6 +1599,7 @@ int main(void)
     TestGroupCallbacks();
     TestItemCountCallbacks();
     TestKillCallbacks();
+    TestDestinations();
     TestFlagRows();
     TestLeadingActors();
     TestAnimalPrograms();

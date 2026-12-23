@@ -602,6 +602,13 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
 {
     const std::vector<HandStep>& Hands = m_ModelChoice.m_Hands;
 
+    // The way to a map takes a while that is not the same twice, and nobody moves behind the loading screen.
+    if (!m_Way.IsEmpty() || !Hands.empty())
+    {
+        m_PlayedSeconds += LoadingScreen::GetInstance().IsVisible() ? 0.0f : DeltaSeconds;
+        LogDeeds();
+    }
+
     if (!m_Way.IsEmpty())
     {
         const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
@@ -617,10 +624,6 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
     }
 
     PlayerInput Input;
-
-    // The way to a map takes a while that is not the same twice, and nobody moves behind the loading screen.
-    m_PlayedSeconds += LoadingScreen::GetInstance().IsVisible() ? 0.0f : DeltaSeconds;
-    LogDeeds();
 
     if (m_Hand < Hands.size() && Hands[m_Hand].m_Seconds <= m_PlayedSeconds)
     {

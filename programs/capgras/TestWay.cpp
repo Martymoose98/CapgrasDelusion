@@ -11,6 +11,7 @@
 #include "game/CCamera.h"
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
+#include "game/DropItems.h"
 #include "game/MapPaths.h"
 
 using tp::K_MATH::CVector;
@@ -34,7 +35,7 @@ static bool IsEnemyNear(const CVector& Place) noexcept
     return std::ranges::any_of(ActorMan::GetInstance().GetActors(),
                                [&Place](const std::unique_ptr<CActor>& Actor)
                                {
-                                   return (Actor->GetKind() & CActor::Kind_Enemy) != 0 && Actor->IsAlive() &&
+                                   return (Actor->GetKind() & (CActor::Kind_Enemy | CActor::Kind_Unknown800)) != 0 && Actor->IsAlive() &&
                                           GetFlatLength(Actor->GetPosition() - Place) < kNear;
                                });
 }
@@ -90,6 +91,24 @@ void TestWay::GoOn(const CVector& Now, const char* pWhy)
     m_StuckCount = 0;
 }
 
+bool TestWay::Fight(const CVector& Now, float Seconds)
+{
+    static constexpr float kLongest = 90.0f;
+
+    m_FightSeconds += Seconds;
+    const bool IsDone = !IsEnemyNear(m_Places[m_Next].m_Place) && !DropItems::GetInstance().FindOnGround(Now);
+
+    if (IsDone || m_FightSeconds > kLongest)
+    {
+        GoOn(Now, IsDone ? "nobody is left" : "has fought long enough");
+        m_FightSeconds = 0.0f;
+
+        return false;
+    }
+
+    return true;
+}
+
 PlayerInput TestWay::Update(const snow::ActorPlayable& Player, float Seconds)
 {
     static constexpr float kThere = 0.5f;
@@ -107,6 +126,12 @@ PlayerInput TestWay::Update(const snow::ActorPlayable& Player, float Seconds)
     {
         m_StuckSeconds = 0.0f;
         m_StuckPlace = Now;
+        return Input;
+    }
+
+    if (m_FightSeconds > 0.0f)
+    {
+        m_bFights = Fight(Now, Seconds);
         return Input;
     }
 
@@ -133,9 +158,9 @@ PlayerInput TestWay::Update(const snow::ActorPlayable& Player, float Seconds)
         {
             ++m_RouteNext;
         }
-        else if (Place.m_bFights && IsEnemyNear(Now))
+        else if (Place.m_bFights)
         {
-            m_bFights = true;
+            m_bFights = Fight(Now, Seconds);
         }
         else if (!Place.m_bUses)
         {

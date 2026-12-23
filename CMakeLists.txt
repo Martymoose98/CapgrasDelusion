@@ -851,6 +851,8 @@ add_library(game STATIC
     src/game/DamageInfo.h
     src/game/DamageMan.cpp
     src/game/DamageMan.h
+    src/game/Destinations.cpp
+    src/game/Destinations.h
     src/game/DropItems.cpp
     src/game/DropItems.h
     src/game/EffectMeshes.cpp

@@ -1,5 +1,7 @@
 #include "game/MiniMap.h"
 
+#include <algorithm>
+
 #include "capgras/Log.h"
 #include "game/CScriptMan.h"
 #include "game/CTalkWindow.h"
@@ -37,6 +39,7 @@ void MiniMap::Clear(void) noexcept
     m_Pack = {};
     m_Picture.Clear();
     m_pFrame = nullptr;
+    m_pGoal = nullptr;
     m_Number = AreaMap::kNone;
     m_bIsOn = true;
     m_bShows = false;
@@ -100,7 +103,40 @@ void MiniMap::CreatePicture(const AreaMap& Map)
         return;
     }
 
+    // An empty place in the frame, and the sign out of the file that has them all.
+    static constexpr const char* kGoalSign = "target_icon";
+
+    m_pGoal = m_Root->FindComposition(kGoalSign);
+    m_pGoal = m_pGoal == nullptr && pAround != nullptr ? pAround->FindComposition(kGoalSign) : m_pGoal;
+
+    if (std::unique_ptr<CompositionNode> Sign = m_pGoal != nullptr ? CompositionNode::Create(*m_pIcons, "map_icon.tanda", kGoalSign) : nullptr)
+    {
+        Sign->PlayMarker("show");
+        m_pGoal->Attach(std::move(Sign));
+    }
+    else
+    {
+        capgras::Log("the small map has no sign for where to go");
+    }
+
     m_Root->PlayMarker("hide");
+}
+
+void MiniMap::UpdateGoal(const AreaMap& Map, const Vector2& Frame)
+{
+    if (m_pGoal == nullptr)
+    {
+        return;
+    }
+
+    const std::optional<Vector2> Way = m_Picture.GetWayToGoal(Map);
+    m_pGoal->SetVisible(Way.has_value());
+
+    if (Way)
+    {
+        const Vector2 Half = { Frame.m_X / 2, Frame.m_Y / 2 };
+        m_pGoal->SetOffset({ std::clamp(Way->m_X, -Half.m_X, Half.m_X), std::clamp(Way->m_Y, -Half.m_Y, Half.m_Y) });
+    }
 }
 
 // ---- A frame ---------------------------------------------------------------------------------------------------------------------
@@ -140,5 +176,6 @@ void MiniMap::Update(float DeltaSeconds)
 
     const Vector2 Frame = m_pFrame->GetSize();
     m_Picture.Update(*pMap, m_Number, &Frame);
+    UpdateGoal(*pMap, Frame);
     m_Root->UpdateTree(DeltaSeconds);
 }

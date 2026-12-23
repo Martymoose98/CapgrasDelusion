@@ -40,6 +40,9 @@ private:
     MiniMap(void) = default;
 
     void CreatePicture(const AreaMap& Map);
+
+    /** @brief The sign for where the story goes on; at the edge as long as that is outside of the frame. In 0x140458B40 (read). */
+    void UpdateGoal(const AreaMap& Map, const tp::tanda::Vector2& Frame);
     static bool MayShow(void);
 
     int32_t m_Number = AreaMap::kNone; // +0xA324
@@ -52,5 +55,6 @@ private:
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Pack; // the picture
     std::unique_ptr<tp::tanda::CompositionNode> m_Root;
     tp::tanda::CompositionNode* m_pFrame = nullptr;   // what is seen of the picture
+    tp::tanda::CompositionNode* m_pGoal = nullptr;    // the sign for where the story goes on
     AreaPicture m_Picture;
 };

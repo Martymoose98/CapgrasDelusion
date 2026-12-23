@@ -223,7 +223,7 @@ public:
     /** @brief 372: 0x14005E910 (read) hears nothing. @return whether the message was for it */
     virtual bool HandleStateMessage(const StateMessage& /*Message*/) { return false; }
 
-    /** @brief 181: 0x14019ABF0 (read), but only what is about its end; the others say so when a script sends them. */
+    /** @brief 181: 0x14019ABF0 (read), but only what is about its end, and to be used; the others say so when a script sends them. */
     int32_t HandleScriptMessage(int32_t Number, int32_t Value) override;
 
     /** @brief How it stands when nothing else is asked for: 0x140311500 (read). */
