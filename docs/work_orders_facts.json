@@ -3,221 +3,165 @@
  "bytes": 10918367,
  "parts": [
   {
-   "layer": "game",
-   "part": "menus",
-   "bytes": 1214199,
-   "built": 307,
-   "share": 15.0
-  },
-  {
-   "layer": "game",
-   "part": "enemies",
-   "bytes": 1086447,
-   "built": 117,
-   "share": 5.9
-  },
-  {
-   "layer": "game",
-   "part": "bosses",
-   "bytes": 393251,
-   "built": 6,
-   "share": 0.5
-  },
-  {
-   "layer": "game",
-   "part": "actors (base, objects, people)",
-   "bytes": 340860,
-   "built": 190,
-   "share": 53.0
-  },
-  {
-   "layer": "game",
-   "part": "script commands",
-   "bytes": 181528,
-   "built": 378,
-   "share": 37.0
-  },
-  {
-   "layer": "game",
-   "part": "player and partners",
-   "bytes": 172091,
-   "built": 75,
-   "share": 25.0
-  },
-  {
-   "layer": "game",
-   "part": "combat (bullets, magic, damage)",
-   "bytes": 153718,
-   "built": 30,
+   "layer": "1",
+   "part": "The fights",
+   "bytes": 3273735,
+   "built": 953,
    "share": 16.0
   },
   {
-   "layer": "game",
-   "part": "events and scripts",
-   "bytes": 116430,
-   "built": 56,
-   "share": 54.0
+   "layer": "2",
+   "part": "The way through the story",
+   "bytes": 2508998,
+   "built": 1371,
+   "share": 30.0
   },
   {
-   "layer": "game",
-   "part": "minigames",
-   "bytes": 79151,
-   "built": 23,
-   "share": 29.0
-  },
-  {
-   "layer": "game",
-   "part": "world and stage",
-   "bytes": 73702,
-   "built": 33,
-   "share": 85.0
-  },
-  {
-   "layer": "game",
-   "part": "collision (cgl)",
-   "bytes": 70154,
-   "built": 70,
-   "share": 46.0
-  },
-  {
-   "layer": "game",
-   "part": "camera",
-   "bytes": 58457,
-   "built": 19,
-   "share": 25.0
-  },
-  {
-   "layer": "game",
-   "part": "application",
-   "bytes": 43763,
-   "built": 41,
+   "layer": "3",
+   "part": "The world beside the story",
+   "bytes": 1200884,
+   "built": 574,
    "share": 38.0
   },
   {
-   "layer": "game",
-   "part": "parameters (xp)",
-   "bytes": 27754,
-   "built": 2,
-   "share": 0.3
-  },
-  {
-   "layer": "game",
-   "part": "effects",
-   "bytes": 21474,
-   "built": 10,
-   "share": 33.0
-  },
-  {
-   "layer": "game",
-   "part": "legacy resource formats",
-   "bytes": 18402,
-   "built": 6,
-   "share": 22.0
-  },
-  {
-   "layer": "game",
-   "part": "saving",
-   "bytes": 17835,
-   "built": 17,
-   "share": 41.0
-  },
-  {
-   "layer": "game",
-   "part": "game sound",
-   "bytes": 7424,
-   "built": 5,
+   "layer": "4",
+   "part": "What the parts above stand on",
+   "bytes": 3086137,
+   "built": 1495,
    "share": 32.0
   },
   {
-   "layer": "game",
-   "part": "cgl base",
-   "bytes": 5910,
-   "built": 0,
-   "share": 0.0
-  },
-  {
-   "layer": "game",
-   "part": "action commands",
-   "bytes": 1496,
-   "built": 2,
-   "share": 25.0
-  },
-  {
-   "layer": "game",
-   "part": "movies",
-   "bytes": 1100,
-   "built": 0,
-   "share": 0.0
-  },
-  {
-   "layer": "game",
-   "part": "unknown",
-   "bytes": 1176926,
-   "built": 707,
-   "share": 42.0
-  },
-  {
-   "layer": "snow",
-   "part": "player and partners",
-   "bytes": 410315,
-   "built": 320,
-   "share": 46.0
+   "layer": "5",
+   "part": "Not to be rebuilt",
+   "bytes": 848613,
+   "built": 4,
+   "share": 0.6
   },
   {
    "layer": "snow",
    "part": "bosses",
-   "bytes": 408991,
+   "bytes": 410204,
    "built": 1,
    "share": 0.2
   },
   {
+   "layer": "game",
+   "part": "bosses",
+   "bytes": 401474,
+   "built": 7,
+   "share": 0.5
+  },
+  {
+   "layer": "game",
+   "part": "enemies",
+   "bytes": 1111344,
+   "built": 144,
+   "share": 6.7
+  },
+  {
    "layer": "snow",
    "part": "combat (bullets, magic, damage)",
-   "bytes": 168602,
-   "built": 62,
-   "share": 23.0
+   "bytes": 250533,
+   "built": 105,
+   "share": 25.0
+  },
+  {
+   "layer": "game",
+   "part": "combat (bullets, magic, damage)",
+   "bytes": 205735,
+   "built": 67,
+   "share": 27.0
   },
   {
    "layer": "snow",
    "part": "action commands",
-   "bytes": 166140,
-   "built": 92,
-   "share": 14.0
+   "bytes": 212571,
+   "built": 115,
+   "share": 17.0
+  },
+  {
+   "layer": "game",
+   "part": "action commands",
+   "bytes": 5351,
+   "built": 2,
+   "share": 7.0
+  },
+  {
+   "layer": "snow",
+   "part": "player and partners",
+   "bytes": 497410,
+   "built": 436,
+   "share": 48.0
+  },
+  {
+   "layer": "game",
+   "part": "player and partners",
+   "bytes": 179113,
+   "built": 76,
+   "share": 24.0
+  },
+  {
+   "layer": "game",
+   "part": "events and scripts",
+   "bytes": 357632,
+   "built": 227,
+   "share": 64.0
+  },
+  {
+   "layer": "game",
+   "part": "script commands",
+   "bytes": 184799,
+   "built": 401,
+   "share": 39.0
+  },
+  {
+   "layer": "game",
+   "part": "items and quests",
+   "bytes": 15488,
+   "built": 31,
+   "share": 27.0
   },
   {
    "layer": "snow",
    "part": "world and stage",
-   "bytes": 15518,
+   "bytes": 39302,
    "built": 3,
-   "share": 22.0
+   "share": 8.7
+  },
+  {
+   "layer": "game",
+   "part": "world and stage",
+   "bytes": 177044,
+   "built": 140,
+   "share": 64.0
+  },
+  {
+   "layer": "game",
+   "part": "menus",
+   "bytes": 1350423,
+   "built": 368,
+   "share": 16.0
   },
   {
    "layer": "snow",
    "part": "menus",
-   "bytes": 11282,
+   "bytes": 11400,
    "built": 12,
-   "share": 52.0
+   "share": 51.0
   },
   {
-   "layer": "snow",
-   "part": "game sound",
-   "bytes": 5049,
-   "built": 0,
-   "share": 0.0
+   "layer": "game",
+   "part": "saving",
+   "bytes": 33218,
+   "built": 31,
+   "share": 44.0
   },
   {
-   "layer": "snow",
-   "part": "application",
-   "bytes": 4912,
-   "built": 2,
-   "share": 19.0
-  },
-  {
-   "layer": "snow",
-   "part": "effects",
-   "bytes": 2589,
-   "built": 0,
-   "share": 0.0
+   "layer": "game",
+   "part": "camera",
+   "bytes": 202713,
+   "built": 94,
+   "share": 39.0
   },
   {
    "layer": "snow",
@@ -227,186 +171,221 @@
    "share": 0.0
   },
   {
-   "layer": "snow",
-   "part": "unknown",
-   "bytes": 81467,
-   "built": 35,
-   "share": 25.0
-  },
-  {
-   "layer": "libtp",
-   "part": "tp::effect_lib",
-   "bytes": 297703,
-   "built": 91,
-   "share": 36.0
-  },
-  {
-   "layer": "libtp",
-   "part": "tp::gx",
-   "bytes": 281130,
-   "built": 137,
-   "share": 33.0
-  },
-  {
-   "layer": "libtp",
-   "part": "tp::rs",
-   "bytes": 250149,
-   "built": 107,
-   "share": 58.0
-  },
-  {
-   "layer": "libtp",
-   "part": "tp::rhi",
-   "bytes": 90213,
-   "built": 102,
-   "share": 39.0
-  },
-  {
-   "layer": "libtp",
-   "part": "tp::fwk",
-   "bytes": 83960,
+   "layer": "game",
+   "part": "application",
+   "bytes": 98929,
    "built": 62,
-   "share": 52.0
+   "share": 23.0
   },
   {
-   "layer": "libtp",
-   "part": "tp::gi",
-   "bytes": 36079,
-   "built": 16,
-   "share": 41.0
+   "layer": "snow",
+   "part": "application",
+   "bytes": 7934,
+   "built": 2,
+   "share": 12.0
   },
   {
-   "layer": "libtp",
-   "part": "tp::tanda",
-   "bytes": 28343,
-   "built": 38,
-   "share": 31.0
-  },
-  {
-   "layer": "libtp",
-   "part": "tp::movie",
-   "bytes": 24309,
+   "layer": "game",
+   "part": "movies",
+   "bytes": 5383,
    "built": 0,
    "share": 0.0
   },
   {
    "layer": "libtp",
-   "part": "tp::debug",
-   "bytes": 24163,
-   "built": 2,
-   "share": 10.0
+   "part": "tp::movie",
+   "bytes": 24647,
+   "built": 0,
+   "share": 0.0
+  },
+  {
+   "layer": "game",
+   "part": "actors (base, objects, people)",
+   "bytes": 590532,
+   "built": 341,
+   "share": 49.0
+  },
+  {
+   "layer": "game",
+   "part": "minigames",
+   "bytes": 86625,
+   "built": 7,
+   "share": 9.4
+  },
+  {
+   "layer": "game",
+   "part": "effects",
+   "bytes": 70238,
+   "built": 46,
+   "share": 33.0
+  },
+  {
+   "layer": "snow",
+   "part": "effects",
+   "bytes": 4567,
+   "built": 0,
+   "share": 0.0
   },
   {
    "layer": "libtp",
-   "part": "tp::mot",
-   "bytes": 23583,
-   "built": 17,
-   "share": 30.0
-  },
-  {
-   "layer": "libtp",
-   "part": "tp::res",
-   "bytes": 21188,
-   "built": 32,
-   "share": 53.0
-  },
-  {
-   "layer": "libtp",
-   "part": "tp::hid",
-   "bytes": 16705,
-   "built": 24,
-   "share": 39.0
-  },
-  {
-   "layer": "libtp",
-   "part": "tp platform services",
-   "bytes": 15468,
-   "built": 1,
-   "share": 2.9
+   "part": "tp::effect_lib",
+   "bytes": 319431,
+   "built": 115,
+   "share": 37.0
   },
   {
    "layer": "libtp",
    "part": "tp::eft",
-   "bytes": 11550,
-   "built": 2,
-   "share": 10.0
+   "bytes": 48083,
+   "built": 3,
+   "share": 2.8
+  },
+  {
+   "layer": "game",
+   "part": "game sound",
+   "bytes": 64615,
+   "built": 62,
+   "share": 27.0
+  },
+  {
+   "layer": "snow",
+   "part": "game sound",
+   "bytes": 16793,
+   "built": 0,
+   "share": 0.0
+  },
+  {
+   "layer": "game",
+   "part": "parameters (xp)",
+   "bytes": 31052,
+   "built": 6,
+   "share": 5.9
+  },
+  {
+   "layer": "game",
+   "part": "collision (cgl)",
+   "bytes": 141618,
+   "built": 107,
+   "share": 60.0
+  },
+  {
+   "layer": "game",
+   "part": "cgl base",
+   "bytes": 6519,
+   "built": 0,
+   "share": 0.0
+  },
+  {
+   "layer": "game",
+   "part": "legacy resource formats",
+   "bytes": 19032,
+   "built": 6,
+   "share": 21.0
+  },
+  {
+   "layer": "libtp",
+   "part": "tp::gx",
+   "bytes": 322585,
+   "built": 154,
+   "share": 34.0
+  },
+  {
+   "layer": "libtp",
+   "part": "tp::rs",
+   "bytes": 265756,
+   "built": 119,
+   "share": 57.0
+  },
+  {
+   "layer": "libtp",
+   "part": "tp::rhi",
+   "bytes": 92523,
+   "built": 102,
+   "share": 38.0
+  },
+  {
+   "layer": "libtp",
+   "part": "tp::fwk",
+   "bytes": 132727,
+   "built": 76,
+   "share": 38.0
+  },
+  {
+   "layer": "libtp",
+   "part": "tp::gi",
+   "bytes": 42771,
+   "built": 18,
+   "share": 39.0
+  },
+  {
+   "layer": "libtp",
+   "part": "tp::tanda",
+   "bytes": 45221,
+   "built": 40,
+   "share": 21.0
+  },
+  {
+   "layer": "libtp",
+   "part": "tp::mot",
+   "bytes": 116885,
+   "built": 133,
+   "share": 49.0
+  },
+  {
+   "layer": "libtp",
+   "part": "tp::res",
+   "bytes": 90008,
+   "built": 49,
+   "share": 17.0
+  },
+  {
+   "layer": "libtp",
+   "part": "tp::hid",
+   "bytes": 17386,
+   "built": 28,
+   "share": 40.0
+  },
+  {
+   "layer": "libtp",
+   "part": "tp platform services",
+   "bytes": 17275,
+   "built": 1,
+   "share": 2.6
   },
   {
    "layer": "libtp",
    "part": "tp::sound",
-   "bytes": 8698,
+   "bytes": 10305,
    "built": 7,
-   "share": 56.0
+   "share": 47.0
   },
   {
    "layer": "libtp",
    "part": "tp base (fnd, mem, fs, thread, math)",
-   "bytes": 3852,
-   "built": 17,
-   "share": 42.0
+   "bytes": 30333,
+   "built": 36,
+   "share": 46.0
   },
   {
    "layer": "libtp",
    "part": "tp::xon",
-   "bytes": 1125,
+   "bytes": 1650,
    "built": 5,
-   "share": 11.0
-  },
-  {
-   "layer": "libtp",
-   "part": "unknown",
-   "bytes": 368797,
-   "built": 187,
-   "share": 25.0
+   "share": 7.3
   },
   {
    "layer": "middleware",
    "part": "Wwise",
-   "bytes": 1144941,
-   "built": 349,
+   "bytes": 1146526,
+   "built": 351,
    "share": 21.0
   },
   {
    "layer": "middleware",
    "part": "Enlighten",
-   "bytes": 494052,
-   "built": 184,
-   "share": 31.0
-  },
-  {
-   "layer": "middleware",
-   "part": "Dear ImGui",
-   "bytes": 146719,
-   "built": 0,
-   "share": 0.0
-  },
-  {
-   "layer": "middleware",
-   "part": "Lua 5.0.2",
-   "bytes": 99345,
-   "built": 0,
-   "share": 0.0
-  },
-  {
-   "layer": "middleware",
-   "part": "zstd",
-   "bytes": 21396,
-   "built": 0,
-   "share": 0.0
-  },
-  {
-   "layer": "middleware",
-   "part": "text input",
-   "bytes": 17207,
-   "built": 0,
-   "share": 0.0
-  },
-  {
-   "layer": "runtime",
-   "part": "C, C++ and Concurrency runtime",
-   "bytes": 406335,
-   "built": 2,
-   "share": 0.6
+   "bytes": 505346,
+   "built": 185,
+   "share": 30.0
   },
   {
    "layer": "unknown",
@@ -416,14 +395,58 @@
    "share": 34.0
   },
   {
+   "layer": "libtp",
+   "part": "tp::debug",
+   "bytes": 30995,
+   "built": 2,
+   "share": 8.2
+  },
+  {
+   "layer": "middleware",
+   "part": "Dear ImGui",
+   "bytes": 155256,
+   "built": 0,
+   "share": 0.0
+  },
+  {
+   "layer": "middleware",
+   "part": "text input",
+   "bytes": 19779,
+   "built": 0,
+   "share": 0.0
+  },
+  {
+   "layer": "middleware",
+   "part": "Lua 5.0.2",
+   "bytes": 99755,
+   "built": 0,
+   "share": 0.0
+  },
+  {
+   "layer": "middleware",
+   "part": "zstd",
+   "bytes": 35951,
+   "built": 0,
+   "share": 0.0
+  },
+  {
+   "layer": "runtime",
+   "part": "C, C++ and Concurrency runtime",
+   "bytes": 425862,
+   "built": 2,
+   "share": 0.5
+  },
+  {
    "layer": "unknown",
-   "part": "unknown",
-   "bytes": 413715,
-   "built": 239,
-   "share": 31.0
+   "part": "start and exit of variables whose owner is not known",
+   "bytes": 81015,
+   "built": 0,
+   "share": 0.0
   }
  ],
  "dates": {
+  "da73f62": "2026-12-23",
+  "2f7a4a1": "2026-12-23",
   "ff9f340": "2026-12-22",
   "522e9ab": "2026-12-22",
   "059e179": "2026-12-22",

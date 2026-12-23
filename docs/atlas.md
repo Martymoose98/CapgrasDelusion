@@ -4,7 +4,7 @@ A census of every function of NieR Replicant ver.1.22474487139's PC program: whi
 is rebuilt here. Counted 2026-12-22 with [tools/function_census.py](../tools/function_census.py), which counts the functions again from your
 own copy of the game in seconds. What it leaves as "unknown" was sorted on 2026-12-23, a part of it only by a guess (see below).
 
-**43,183 functions, 10,918,367 bytes of code** (measured). 4,314 functions are rebuilt so far, 156 of them only in
+**43,183 functions, 10,918,367 bytes of code** (measured). 4,397 functions are rebuilt so far, 157 of them only in
 part; together 25 % of the bytes. The first count, on 2026-12-22 at 1:00, found 885 functions and 4.4 %.
 
 "Built" means that a comment in the sources names an address in the function as the one that the code follows. Lua and zstd are used as
@@ -14,13 +14,13 @@ their makers publish them and do not count as built.
 
 | Layer | Functions | Bytes | Share of the code | Not only inferred (bytes) | Built (functions) | Built (bytes) |
 |---|---:|---:|---:|---:|---:|---:|
-| game | 21,325 | 5,338,877 | 49 % | 58 % | 2,160 | 25 % |
-| snow | 4,934 | 1,450,800 | 13 % | 52 % | 657 | 24 % |
-| libtp | 5,987 | 1,608,581 | 15 % | 58 % | 887 | 37 % |
+| game | 21,325 | 5,338,877 | 49 % | 58 % | 2,225 | 25 % |
+| snow | 4,934 | 1,450,800 | 13 % | 52 % | 674 | 24 % |
+| libtp | 5,987 | 1,608,581 | 15 % | 58 % | 888 | 37 % |
 | middleware | 6,799 | 1,962,613 | 18 % | 15 % | 536 | 20 % |
 | runtime | 2,283 | 425,862 | 3.9 % | 15 % | 2 | 0.5 % |
 | unknown | 1,855 | 131,634 | 1.2 % | 37 % | 72 | 13 % |
-| **all** | **43,183** | **10,918,367** | | 47 % | **4,314** | **25 %** |
+| **all** | **43,183** | **10,918,367** | | 47 % | **4,397** | **25 %** |
 
 - **game**: the code of the 2010 game and what was written for this version around it.
 - **snow**: the part of the new code that stands in the namespace of that name.
@@ -36,10 +36,10 @@ The order says what is built first, so that the story can be played to its end. 
 
 | Priority | What | Functions | Bytes | Only guessed (bytes) | Built (functions) | Built (bytes) |
 |---|---|---:|---:|---:|---:|---:|
-| 1 | The fights | 9,591 | 3,273,735 | 5.6 % | 931 | 16 % |
-| 2 | The way through the story | 13,096 | 2,508,998 | 14 % | 1,344 | 30 % |
-| 3 | The world beside the story | 3,528 | 1,200,884 | 26 % | 541 | 37 % |
-| 4 | What the parts above stand on | 12,274 | 3,086,137 | 7.7 % | 1,494 | 32 % |
+| 1 | The fights | 9,591 | 3,273,735 | 5.6 % | 953 | 16 % |
+| 2 | The way through the story | 13,096 | 2,508,998 | 14 % | 1,371 | 30 % |
+| 3 | The world beside the story | 3,528 | 1,200,884 | 26 % | 574 | 38 % |
+| 4 | What the parts above stand on | 12,274 | 3,086,137 | 7.7 % | 1,495 | 32 % |
 | 5 | Not to be rebuilt | 4,694 | 848,613 | 16 % | 4 | 0.6 % |
 
 100 % is not the goal: a part counts all of its functions, whether the game ever needs them or not.
@@ -52,14 +52,14 @@ left.
 | Layer | Part | Functions | Bytes | Not only inferred (bytes) | Built (functions) | Built (bytes) |
 |---|---|---:|---:|---:|---:|---:|
 | snow | bosses | 1,196 | 410,204 | 76 % | 1 | 0.2 % |
-| game | bosses | 1,045 | 401,474 | 71 % | 6 | 0.4 % |
+| game | bosses | 1,045 | 401,474 | 71 % | 7 | 0.5 % |
 | game | enemies | 3,037 | 1,111,344 | 77 % | 144 | 6.7 % |
 | snow | combat (bullets, magic, damage) | 693 | 250,533 | 37 % | 105 | 25 % |
-| game | combat (bullets, magic, damage) | 479 | 205,735 | 57 % | 64 | 26 % |
+| game | combat (bullets, magic, damage) | 479 | 205,735 | 57 % | 67 | 27 % |
 | snow | action commands | 975 | 212,571 | 24 % | 115 | 17 % |
 | game | action commands | 22 | 5,351 | 12 % | 2 | 7.0 % |
-| snow | player and partners | 1,703 | 497,410 | 53 % | 419 | 47 % |
-| game | player and partners | 441 | 179,113 | 71 % | 75 | 24 % |
+| snow | player and partners | 1,703 | 497,410 | 53 % | 436 | 48 % |
+| game | player and partners | 441 | 179,113 | 71 % | 76 | 24 % |
 
 ### 2. The way through the story
 
@@ -67,15 +67,15 @@ What brings the player from one place to the next: scripts and their scenes, fil
 
 | Layer | Part | Functions | Bytes | Not only inferred (bytes) | Built (functions) | Built (bytes) |
 |---|---|---:|---:|---:|---:|---:|
-| game | events and scripts | 919 | 357,632 | 58 % | 220 | 63 % |
-| game | script commands | 1,946 | 184,799 | 92 % | 387 | 38 % |
+| game | events and scripts | 919 | 357,632 | 58 % | 227 | 64 % |
+| game | script commands | 1,946 | 184,799 | 92 % | 401 | 39 % |
 | game | items and quests | 120 | 15,488 | 27 % | 31 | 27 % |
 | snow | world and stage | 161 | 39,302 | 43 % | 3 | 8.7 % |
 | game | world and stage | 517 | 177,044 | 74 % | 140 | 64 % |
-| game | menus | 7,989 | 1,350,423 | 33 % | 367 | 16 % |
+| game | menus | 7,989 | 1,350,423 | 33 % | 368 | 16 % |
 | snow | menus | 46 | 11,400 | 13 % | 12 | 51 % |
 | game | saving | 152 | 33,218 | 45 % | 31 | 44 % |
-| game | camera | 513 | 202,713 | 49 % | 89 | 39 % |
+| game | camera | 513 | 202,713 | 49 % | 94 | 39 % |
 | snow | camera | 2 | 86 | 100 % | - | - |
 | game | application | 539 | 98,929 | 51 % | 62 | 23 % |
 | snow | application | 33 | 7,934 | 62 % | 2 | 12 % |
@@ -89,7 +89,7 @@ things.
 
 | Layer | Part | Functions | Bytes | Not only inferred (bytes) | Built (functions) | Built (bytes) |
 |---|---|---:|---:|---:|---:|---:|
-| game | actors (base, objects, people) | 1,862 | 590,532 | 67 % | 308 | 47 % |
+| game | actors (base, objects, people) | 1,862 | 590,532 | 67 % | 341 | 49 % |
 | game | minigames | 247 | 86,625 | 7.1 % | 7 | 9.4 % |
 | game | effects | 227 | 70,238 | 59 % | 46 | 33 % |
 | snow | effects | 40 | 4,567 | 71 % | - | - |
@@ -119,7 +119,7 @@ Engine and libraries. They carry the game already; more of them is built when a 
 | libtp | tp::hid | 138 | 17,386 | 59 % | 28 | 40 % |
 | libtp | tp platform services | 174 | 17,275 | 55 % | 1 | 2.6 % |
 | libtp | tp::sound | 35 | 10,305 | 85 % | 7 | 47 % |
-| libtp | tp base (fnd, mem, fs, thread, math) | 171 | 30,333 | 56 % | 35 | 45 % |
+| libtp | tp base (fnd, mem, fs, thread, math) | 171 | 30,333 | 56 % | 36 | 46 % |
 | libtp | tp::xon | 16 | 1,650 | 59 % | 5 | 7.3 % |
 | middleware | Wwise | 4,361 | 1,146,526 | 14 % | 351 | 21 % |
 | middleware | Enlighten | 1,378 | 505,346 | 19 % | 185 | 30 % |

@@ -3,6 +3,19 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-23 - Sheep, and the cameras of the maps
+
+![The player beside a large sheep in a field, with another one behind](journal/2026_12_23_sheep.jpg)
+
+- The sheep stood still, and one could walk through them. Now they graze and wander, run from the player, kick whoever stands behind them, charge,
+  and can be killed. What they leave lies on the ground and goes into the player's bag.
+- They do that by small programs of their own out of the game's files, which our machine runs. The arithmetic of their ways was compared
+  with the original's own code in 4,000 random cases.
+- Every map has cameras of its own, and none was used: the scripts write a map's name in capitals, its files in small letters. Now the camera
+  is closer to the player in most places, and some rooms are seen from the side, as they are meant to be.
+- The player walks out of one map and into the next by themselves. Locking on to an enemy also works with the End key and the middle button of
+  the mouse.
+
 ## 2026-12-22 - The first boss
 
 ![A giant of black and yellow letters bends over the player and the small enemies round them](journal/2026_12_22_first_boss.jpg)
