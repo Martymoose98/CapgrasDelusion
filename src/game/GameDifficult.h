@@ -32,7 +32,10 @@ struct DifficultParam
     float m_MarkerSeconds;   // +0x34, a factor for how long the marks of ActionMarkers stay: 0x14065F6D0
     float m_AttackWish;      // +0x38, a factor for how much enemies want to strike: 0x14065F650
     float m_AttackWishLeast; // and the least of it, in percent: 0x14065F5D0
-    float m_Unknown40[10];
+    float m_Unknown40[6];
+    float m_ItemRate; // +0x58, a factor for how often somebody leaves something: 0x14065FA50
+    float m_WordRate; // +0x5C, the same for words: 0x14065FDE0
+    float m_Unknown60[2];
     uint8_t m_Unknown68[8]; // switches
 };
 

@@ -14,9 +14,11 @@
 #include <d3dcompiler.h>
 
 #include "capgras/Log.h"
+#include "game/ActionTargets.h"
 #include "game/ActorMan.h"
 #include "game/AppDecalManager.h"
 #include "game/BgManager.h"
+#include "game/CActorHasScript.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CActorVehicle.h"
 #include "game/CAudioMan.h"
@@ -31,6 +33,7 @@
 #include "game/CPlayerParam.h"
 #include "game/CompanionMan.h"
 #include "game/DamageMan.h"
+#include "game/DropItems.h"
 #include "game/EnvironmentAreas.h"
 #include "game/GameProgress.h"
 #include "game/GameWindows.h"
@@ -326,6 +329,31 @@ bool LevelViewTask::IsPlaying(void) const noexcept
     return !m_Start && snow::PlayableManager::GetInstance().GetPlayer() != nullptr;
 }
 
+/** @brief What animals do by their programs, and where. */
+static void LogAnimals(float Seconds)
+{
+    const tp::K_MATH::CVector Player = snow::PlayableManager::GetInstance().GetPlayer()->GetPosition();
+
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        const auto* const pAnimal = dynamic_cast<const CActorHasScript*>(Actor.get());
+
+        if (pAnimal == nullptr)
+        {
+            continue;
+        }
+
+        const tp::K_MATH::CVector Place = pAnimal->GetPosition();
+        const actor_state::State& State = pAnimal->GetState();
+        const int32_t Life = pAnimal->GetParameters() != nullptr ? pAnimal->GetParameters()->GetLife() : 0;
+        capgras::Log("%.2f s: %s %u at (%.2f %.2f %.2f), looks %.0f, %.2f m/s, %s, movement %d with motion %d, life %d, %.2f m away",
+                     Seconds, pAnimal->GetModelName().c_str(), pAnimal->GetNumber(), Place.m_X, Place.m_Y, Place.m_Z,
+                     CCamera::GetYawOf(pAnimal->GetMatrix().GetColumn(tp::K_MATH::kForwardColumn)) / kRadiansPerDegree,
+                     tp::K_MATH::GetLength(pAnimal->GetVelocity()), std::string(pAnimal->GetProgramState()).c_str(),
+                     static_cast<int32_t>(State.m_Kind), State.m_Motion, Life, tp::K_MATH::GetLength(Place - Player));
+    }
+}
+
 void LevelViewTask::LogDeeds(void) noexcept
 {
     const snow::ActorPlayable& Player = *snow::PlayableManager::GetInstance().GetPlayer();
@@ -377,6 +405,7 @@ void LevelViewTask::LogDeeds(void) noexcept
         }
 
         capgras::Log("%.2f s: metres to the enemies:%s", m_PlayedSeconds, Places.c_str());
+        LogAnimals(m_PlayedSeconds);
     }
 
     const int32_t Life = Player.GetParameters() != nullptr ? Player.GetParameters()->GetLife() : 0;
@@ -436,7 +465,18 @@ static void LogNearestActor(const tp::K_MATH::CVector& Place, const CActor* pExc
     }
 }
 
-PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CVector>& AfterHunt) const noexcept
+/** @brief The two directions of the stick for a way over the ground, as the camera has them. */
+static decltype(PlayerInput::m_Move) GetStickTo(const tp::K_MATH::CVector& Way) noexcept
+{
+    const tp::K_MATH::CMatrix& Camera = CameraManager::GetInstance().GetMatrix();
+    const tp::K_MATH::CVector Ahead = snow::TurnByCamera(Camera, { 0.0f, 1.0f });
+    const tp::K_MATH::CVector Right = snow::TurnByCamera(Camera, { 1.0f, 0.0f });
+    const float Length = std::max(tp::K_MATH::GetLength(Way), tp::K_MATH::kEpsilon);
+
+    return { tp::K_MATH::DotProduct(Way, Right) / Length, tp::K_MATH::DotProduct(Way, Ahead) / Length };
+}
+
+PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CVector>& AfterHunt, float DeltaSeconds) const noexcept
 {
     static constexpr float kNearEnough = 2.0f;
     static constexpr float kNearForMagic = 8.0f; // a mark is out of the reach of blows
@@ -453,7 +493,7 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
     {
         const tp::K_MATH::CVector Way = Actor->GetPosition() - Player.GetPosition();
-        const bool IsPrey = (Actor->GetKind() & CActor::Kind_Enemy) != 0 && Actor->IsAlive();
+        const bool IsPrey = (Actor->GetKind() & (CActor::Kind_Enemy | CActor::Kind_Unknown800)) != 0 && Actor->IsAlive();
 
         // The mark of a boss is there for some seconds only, so it comes first.
         if (IsPrey && Actor->GetClassNumber() == static_cast<int32_t>(ActorMan::ClassNumber::CADummy))
@@ -490,6 +530,38 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
         return Lock;
     }
 
+    // What somebody has left comes before the next one.
+    if (const std::optional<tp::K_MATH::CVector> Lies = DropItems::GetInstance().FindOnGround(Player.GetPosition()))
+    {
+        PlayerInput Go;
+        Go.m_Move = GetStickTo(*Lies - Player.GetPosition());
+
+        return Go;
+    }
+
+    for (const ActionTarget& Target : ActionTargets::GetInstance().GetTargets())
+    {
+        static constexpr int32_t kBody = 8; // the symbol of its marker
+
+        if (Target.m_Symbol != kBody || Target.m_Id != ActionTarget::kNoId)
+        {
+            continue;
+        }
+
+        if (ActionTargets::GetInstance().GetCurrent() == &Target)
+        {
+            PlayerInput Use;
+            Use.m_bUsePressed = std::fmod(m_PlayedSeconds, kBlowSeconds) < DeltaSeconds;
+
+            return Use;
+        }
+
+        PlayerInput Go;
+        Go.m_Move = GetStickTo(Target.m_Place.GetColumn(tp::K_MATH::kTranslationColumn) - Player.GetPosition());
+
+        return Go;
+    }
+
     if (IsMark)
     {
         Held = static_cast<uint8_t>(1u << static_cast<uint32_t>(FightButton::Slot1));
@@ -512,12 +584,7 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
 
     if ((LetsGo && !IsMark) || std::hypot(Nearest->m_X, Nearest->m_Z) > (IsMark ? kNearForMagic : kNearEnough))
     {
-        // The two directions of the stick, as the camera has them.
-        const tp::K_MATH::CMatrix& Camera = CameraManager::GetInstance().GetMatrix();
-        const tp::K_MATH::CVector Ahead = snow::TurnByCamera(Camera, { 0.0f, 1.0f });
-        const tp::K_MATH::CVector Right = snow::TurnByCamera(Camera, { 1.0f, 0.0f });
-        const float Length = tp::K_MATH::GetLength(*Nearest);
-        Input.m_Move = { tp::K_MATH::DotProduct(*Nearest, Right) / Length, tp::K_MATH::DotProduct(*Nearest, Ahead) / Length };
+        Input.m_Move = GetStickTo(*Nearest);
     }
     else if (!IsPlace && Held != 0)
     {
@@ -541,7 +608,7 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
         const PlayerInput Walking =
             pPlayer != nullptr && !LoadingScreen::GetInstance().IsVisible() ? m_Way.Update(*pPlayer, DeltaSeconds) : PlayerInput();
 
-        return pPlayer != nullptr && m_Way.IsFighting() ? Hunt(0, std::nullopt) : Walking;
+        return pPlayer != nullptr && m_Way.IsFighting() ? Hunt(0, std::nullopt, DeltaSeconds) : Walking;
     }
 
     if (Hands.empty())
@@ -587,7 +654,7 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
 
     if (m_Hand > 0 && Hands[m_Hand - 1].m_bHunts)
     {
-        Input = Hunt(Hands[m_Hand - 1].m_Input.m_FightHeld, Hands[m_Hand - 1].m_AfterHunt);
+        Input = Hunt(Hands[m_Hand - 1].m_Input.m_FightHeld, Hands[m_Hand - 1].m_AfterHunt, DeltaSeconds);
     }
 
     return Input;

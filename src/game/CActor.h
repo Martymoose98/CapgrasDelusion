@@ -26,6 +26,10 @@ struct ActorMessage
     static constexpr int32_t kTalksWith = 0x27;
     static constexpr int32_t kTalkIsOver = 0x28;
 
+    // Of what somebody leaves, to the player: 0x1406C4E60 (read). They answer whether they can.
+    static constexpr int32_t kTakesItem = 26;    // m_Value of the items, m_Count of them
+    static constexpr int32_t kStripsAnimal = 27; // m_pFrom is the body
+
     static constexpr int32_t kOpensDoor = 0x29; // from a door to the player, whose hand is asked for; 0 if they cannot: 0x14010D649 (read)
 
     // From a mark to the one who bears it, as retail's handler for enemies knows them: 0x140199A50 (read). m_Value: how strong the hit was.
@@ -40,6 +44,7 @@ struct ActorMessage
     int32_t m_Number = 0;
     CActor* m_pFrom = nullptr;
     int32_t m_Value = 0;
+    int32_t m_Count = 0;
 };
 
 /**

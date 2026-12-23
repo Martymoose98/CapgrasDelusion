@@ -21,6 +21,7 @@
 #include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
 #include "game/CameraDither.h"
+#include "game/DropItems.h"
 #include "game/EnemySpec.h"
 #include "game/HitBlood.h"
 #include "game/InputManager.h"
@@ -260,6 +261,7 @@ void GameApplication::OnFinalize(void)
     FlagPoints::GetInstance().Finalize();
     CSnowCamera::GetInstance().Finalize();
     snow::HitBlood::GetInstance().Finalize();
+    DropItems::GetInstance().Finalize();
     snow::CameraDitherFile::GetInstance().Finalize();
     snow::EnemySpecs::GetInstance().Finalize();
     AppDecalManager::GetInstance().Finalize();

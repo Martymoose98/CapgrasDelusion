@@ -124,7 +124,7 @@ void ScriptActors::LoadModel(std::string_view Name)
         capgras::Log("there is no model %s", New.m_Name.c_str());
     }
 
-    if (const ActorKind* const pKind = FindActorKind(Name); pKind != nullptr && pKind->m_Class == ActorMan::ClassNumber::Animal)
+    if (const ActorKind* const pKind = FindActorKind(Name); pKind != nullptr && !pKind->m_Motions.empty())
     {
         New.m_Program = AssetManager::GetInstance().Load(AssetManager::Owner::Script, CActorHasScript::GetProgramFile(Name).c_str());
     }
@@ -393,7 +393,7 @@ static void BeginEnemy(CActorVehicle& Enemy, const ActorKind& Kind, int32_t Numb
     // The last digit of the model's name. 0x140199440 (read).
     const int32_t Variant = Kind.m_Model.back() - '0';
     Enemy.SetHabits({ Numbers.m_SightDistance_maybe, Numbers.m_SightAngle_maybe, Numbers.m_Eagerness, Numbers.m_AttackWish,
-                      Numbers.m_FarAttackWish, Numbers.m_BlowsToFall, Numbers.m_SpecialChance },
+                      Numbers.m_FarAttackWish, Numbers.m_BlowsToFall, Numbers.m_Unknown20[0] },
                     Variant);
     Enemy.Begin();
     capgras::Log("%s, enemy %d: level %d, life %d", std::string(Kind.m_Model).c_str(), Number, Enemy.GetNumbers().GetLevel(),
@@ -472,11 +472,12 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
         Eagle.GetRunner().SetSpeeds(pKind->m_Speeds);
         Eagle.Begin();
     }
-    else if (pKind != nullptr && pKind->m_Class == ActorMan::ClassNumber::Animal)
+    else if (pKind != nullptr && !pKind->m_Motions.empty())
     {
         const EnemyParam Numbers = FindNumbers(*pKind, Number);
         auto& Animal = static_cast<CActorHasScript&>(*pActor);
-        Animal.SetSight(Numbers.m_SightDistance_maybe, Numbers.m_SightAngle_maybe);
+        Animal.SetNumbers(Numbers);
+        Animal.SetMotionNames(pKind->m_Motions);
 
         std::string Program(Somebody.m_Name);
         std::transform(Program.begin(), Program.end(), Program.begin(),
@@ -504,6 +505,10 @@ void ScriptActors::PutGroup(int32_t Group, bool Fades, float Seconds)
         {
             pFighter->SetMoveArea(Somebody.m_MoveArea);
             pFighter->ComeForth(Seconds * Somebody.m_Turn, Fades);
+        }
+        else if (auto* const pAnimal = dynamic_cast<CActorHasScript*>(pEnemy))
+        {
+            pAnimal->SetMoveArea(Somebody.m_MoveArea);
         }
 
         if (pEnemy != nullptr)
@@ -629,6 +634,14 @@ CActor* ScriptActors::Find(int32_t Id, size_t Index) const noexcept
     }
 
     return nullptr;
+}
+
+int32_t ScriptActors::GetId(const CActor& Actor) const noexcept
+{
+    const auto Found = std::find_if(m_Placed.begin(), m_Placed.end(),
+                                    [&Actor](const Placed& Somebody) { return CActor::Find(Somebody.m_Actor) == &Actor; });
+
+    return Found != m_Placed.end() ? Found->m_Id : kNone;
 }
 
 int32_t ScriptActors::Count(int32_t Id) const noexcept

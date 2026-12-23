@@ -132,7 +132,7 @@ CLASS_RULES = [(re.compile(pattern), layer, part) for pattern, layer, part in [
      'game', 'effects'),
     (r'^(cgl|cglu)(::|$)', 'game', 'cgl base'),
     (r'^xp::', 'game', 'parameters (xp)'),
-    (r'^fishing::|^(CFarm|CFishing|CSnowCamera)', 'game', 'minigames'),
+    (r'^fishing::|^(CFarm|CFishing)', 'game', 'minigames'),
     (r'^(actor_state::|state_util::|ActorStateBase|NierState|IStateManager|AiState|AI::)', 'game', ACTORS),
     (r'^(bullet_state::|Bullet|C\w*Bullet|CPanBullet|CAttacker|DamageMan|SnowWallMagic|SnowTrap|SnowEnvironmentTrap|'
      r'CSwordTrace)', 'game', COMBAT),

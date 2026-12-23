@@ -1,8 +1,8 @@
 # What the program is made of
 
 A census of every function of NieR Replicant ver.1.22474487139's PC program: which part of the game it belongs to, and how much of that part
-is rebuilt here. Counted 2026-12-22 with [tools/function_census.py](../tools/function_census.py), which makes the whole table again from
-your own copy of the game in seconds.
+is rebuilt here. Counted 2026-12-22 with [tools/function_census.py](../tools/function_census.py), which counts the functions again from your
+own copy of the game in seconds. What it leaves as "unknown" was sorted on 2026-12-23, a part of it only by a guess (see below).
 
 **43,183 functions, 10,918,367 bytes of code** (measured). 4,314 functions are rebuilt so far, 156 of them only in
 part; together 25 % of the bytes. The first count, on 2026-12-22 at 1:00, found 885 functions and 4.4 %.
@@ -14,13 +14,13 @@ their makers publish them and do not count as built.
 
 | Layer | Functions | Bytes | Share of the code | Not only inferred (bytes) | Built (functions) | Built (bytes) |
 |---|---:|---:|---:|---:|---:|---:|
-| game | 21,272 | 5,262,072 | 48 % | 47 % | 2,094 | 25 % |
-| snow | 4,372 | 1,274,951 | 12 % | 52 % | 527 | 22 % |
-| libtp | 6,054 | 1,587,015 | 15 % | 51 % | 847 | 36 % |
-| middleware | 6,708 | 1,923,660 | 18 % | 15 % | 533 | 21 % |
-| runtime | 2,168 | 406,335 | 3.7 % | 16 % | 2 | 0.6 % |
-| unknown | 2,609 | 464,334 | 4.3 % | 11 % | 311 | 32 % |
-| **all** | **43,183** | **10,918,367** | | 40 % | **4,314** | **25 %** |
+| game | 21,325 | 5,338,877 | 49 % | 58 % | 2,160 | 25 % |
+| snow | 4,934 | 1,450,800 | 13 % | 52 % | 657 | 24 % |
+| libtp | 5,987 | 1,608,581 | 15 % | 58 % | 887 | 37 % |
+| middleware | 6,799 | 1,962,613 | 18 % | 15 % | 536 | 20 % |
+| runtime | 2,283 | 425,862 | 3.9 % | 15 % | 2 | 0.5 % |
+| unknown | 1,855 | 131,634 | 1.2 % | 37 % | 72 | 13 % |
+| **all** | **43,183** | **10,918,367** | | 47 % | **4,314** | **25 %** |
 
 - **game**: the code of the 2010 game and what was written for this version around it.
 - **snow**: the part of the new code that stands in the namespace of that name.
@@ -34,14 +34,13 @@ So about 60 % of the program is the game itself, and a third is engine and middl
 
 The order says what is built first, so that the story can be played to its end. It is our judgement; nothing here is measured but the numbers.
 
-| Priority | What | Functions | Bytes | Built (functions) | Built (bytes) |
-|---|---|---:|---:|---:|---:|
-| 1 | The fights | 8,627 | 2,961,051 | 705 | 13 % |
-| 2 | The way through the story | 10,698 | 1,763,121 | 868 | 24 % |
-| 3 | The world beside the story | 2,074 | 765,800 | 321 | 42 % |
-| 4 | What the parts above stand on | 10,281 | 2,621,706 | 1,176 | 31 % |
-| 5 | Not to be rebuilt | 3,337 | 715,165 | 4 | 0.7 % |
-| - | Not sorted yet | 8,166 | 2,091,524 | 1,240 | 36 % |
+| Priority | What | Functions | Bytes | Only guessed (bytes) | Built (functions) | Built (bytes) |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | The fights | 9,591 | 3,273,735 | 5.6 % | 931 | 16 % |
+| 2 | The way through the story | 13,096 | 2,508,998 | 14 % | 1,344 | 30 % |
+| 3 | The world beside the story | 3,528 | 1,200,884 | 26 % | 541 | 37 % |
+| 4 | What the parts above stand on | 12,274 | 3,086,137 | 7.7 % | 1,494 | 32 % |
+| 5 | Not to be rebuilt | 4,694 | 848,613 | 16 % | 4 | 0.6 % |
 
 100 % is not the goal: a part counts all of its functions, whether the game ever needs them or not.
 
@@ -52,15 +51,15 @@ left.
 
 | Layer | Part | Functions | Bytes | Not only inferred (bytes) | Built (functions) | Built (bytes) |
 |---|---|---:|---:|---:|---:|---:|
-| snow | bosses | 1,183 | 408,991 | 76 % | 1 | 0.2 % |
-| game | bosses | 1,016 | 393,251 | 72 % | 6 | 0.5 % |
-| game | enemies | 2,944 | 1,086,447 | 77 % | 117 | 5.9 % |
-| snow | combat (bullets, magic, damage) | 462 | 168,602 | 39 % | 62 | 23 % |
-| game | combat (bullets, magic, damage) | 375 | 153,718 | 57 % | 30 | 16 % |
-| snow | action commands | 792 | 166,140 | 22 % | 92 | 14 % |
-| game | action commands | 12 | 1,496 | 42 % | 2 | 25 % |
-| snow | player and partners | 1,415 | 410,315 | 53 % | 320 | 46 % |
-| game | player and partners | 428 | 172,091 | 74 % | 75 | 25 % |
+| snow | bosses | 1,196 | 410,204 | 76 % | 1 | 0.2 % |
+| game | bosses | 1,045 | 401,474 | 71 % | 6 | 0.4 % |
+| game | enemies | 3,037 | 1,111,344 | 77 % | 144 | 6.7 % |
+| snow | combat (bullets, magic, damage) | 693 | 250,533 | 37 % | 105 | 25 % |
+| game | combat (bullets, magic, damage) | 479 | 205,735 | 57 % | 64 | 26 % |
+| snow | action commands | 975 | 212,571 | 24 % | 115 | 17 % |
+| game | action commands | 22 | 5,351 | 12 % | 2 | 7.0 % |
+| snow | player and partners | 1,703 | 497,410 | 53 % | 419 | 47 % |
+| game | player and partners | 441 | 179,113 | 71 % | 75 | 24 % |
 
 ### 2. The way through the story
 
@@ -68,19 +67,20 @@ What brings the player from one place to the next: scripts and their scenes, fil
 
 | Layer | Part | Functions | Bytes | Not only inferred (bytes) | Built (functions) | Built (bytes) |
 |---|---|---:|---:|---:|---:|---:|
-| game | events and scripts | 317 | 116,430 | 29 % | 56 | 54 % |
-| game | script commands | 1,933 | 181,528 | 92 % | 378 | 37 % |
-| snow | world and stage | 92 | 15,518 | 100 % | 3 | 22 % |
-| game | world and stage | 160 | 73,702 | 99 % | 33 | 85 % |
-| game | menus | 7,504 | 1,214,199 | 34 % | 307 | 15 % |
-| snow | menus | 44 | 11,282 | 13 % | 12 | 52 % |
-| game | saving | 71 | 17,835 | 40 % | 17 | 41 % |
-| game | camera | 186 | 58,457 | 55 % | 19 | 25 % |
+| game | events and scripts | 919 | 357,632 | 58 % | 220 | 63 % |
+| game | script commands | 1,946 | 184,799 | 92 % | 387 | 38 % |
+| game | items and quests | 120 | 15,488 | 27 % | 31 | 27 % |
+| snow | world and stage | 161 | 39,302 | 43 % | 3 | 8.7 % |
+| game | world and stage | 517 | 177,044 | 74 % | 140 | 64 % |
+| game | menus | 7,989 | 1,350,423 | 33 % | 367 | 16 % |
+| snow | menus | 46 | 11,400 | 13 % | 12 | 51 % |
+| game | saving | 152 | 33,218 | 45 % | 31 | 44 % |
+| game | camera | 513 | 202,713 | 49 % | 89 | 39 % |
 | snow | camera | 2 | 86 | 100 % | - | - |
-| game | application | 220 | 43,763 | 98 % | 41 | 38 % |
-| snow | application | 28 | 4,912 | 100 % | 2 | 19 % |
-| game | movies | 6 | 1,100 | 100 % | - | - |
-| libtp | tp::movie | 135 | 24,309 | 33 % | - | - |
+| game | application | 539 | 98,929 | 51 % | 62 | 23 % |
+| snow | application | 33 | 7,934 | 62 % | 2 | 12 % |
+| game | movies | 22 | 5,383 | 20 % | - | - |
+| libtp | tp::movie | 137 | 24,647 | 33 % | - | - |
 
 ### 3. The world beside the story
 
@@ -89,14 +89,14 @@ things.
 
 | Layer | Part | Functions | Bytes | Not only inferred (bytes) | Built (functions) | Built (bytes) |
 |---|---|---:|---:|---:|---:|---:|
-| game | actors (base, objects, people) | 1,119 | 340,860 | 85 % | 190 | 53 % |
-| game | minigames | 178 | 79,151 | 15 % | 23 | 29 % |
-| game | effects | 62 | 21,474 | 100 % | 10 | 33 % |
-| snow | effects | 26 | 2,589 | 100 % | - | - |
-| libtp | tp::effect_lib | 489 | 297,703 | 66 % | 91 | 36 % |
-| libtp | tp::eft | 107 | 11,550 | 100 % | 2 | 10 % |
-| game | game sound | 49 | 7,424 | 100 % | 5 | 32 % |
-| snow | game sound | 44 | 5,049 | 100 % | - | - |
+| game | actors (base, objects, people) | 1,862 | 590,532 | 67 % | 308 | 47 % |
+| game | minigames | 247 | 86,625 | 7.1 % | 7 | 9.4 % |
+| game | effects | 227 | 70,238 | 59 % | 46 | 33 % |
+| snow | effects | 40 | 4,567 | 71 % | - | - |
+| libtp | tp::effect_lib | 548 | 319,431 | 65 % | 115 | 37 % |
+| libtp | tp::eft | 190 | 48,083 | 36 % | 3 | 2.8 % |
+| game | game sound | 329 | 64,615 | 40 % | 62 | 27 % |
+| snow | game sound | 85 | 16,793 | 37 % | - | - |
 
 ### 4. What the parts above stand on
 
@@ -104,25 +104,26 @@ Engine and libraries. They carry the game already; more of them is built when a 
 
 | Layer | Part | Functions | Bytes | Not only inferred (bytes) | Built (functions) | Built (bytes) |
 |---|---|---:|---:|---:|---:|---:|
-| game | parameters (xp) | 388 | 27,754 | 44 % | 2 | 0.3 % |
-| game | collision (cgl) | 237 | 70,154 | 13 % | 70 | 46 % |
-| game | cgl base | 45 | 5,910 | 29 % | - | - |
-| game | legacy resource formats | 150 | 18,402 | 68 % | 6 | 22 % |
-| libtp | tp::gx | 1,143 | 281,130 | 54 % | 137 | 33 % |
-| libtp | tp::rs | 803 | 250,149 | 72 % | 107 | 58 % |
-| libtp | tp::rhi | 469 | 90,213 | 67 % | 102 | 39 % |
-| libtp | tp::fwk | 363 | 83,960 | 95 % | 62 | 52 % |
-| libtp | tp::gi | 202 | 36,079 | 52 % | 16 | 41 % |
-| libtp | tp::tanda | 178 | 28,343 | 49 % | 38 | 31 % |
-| libtp | tp::mot | 82 | 23,583 | 100 % | 17 | 30 % |
-| libtp | tp::res | 145 | 21,188 | 95 % | 32 | 53 % |
-| libtp | tp::hid | 127 | 16,705 | 59 % | 24 | 39 % |
-| libtp | tp platform services | 164 | 15,468 | 62 % | 1 | 2.9 % |
-| libtp | tp::sound | 27 | 8,698 | 100 % | 7 | 56 % |
-| libtp | tp base (fnd, mem, fs, thread, math) | 41 | 3,852 | 100 % | 17 | 42 % |
-| libtp | tp::xon | 13 | 1,125 | 86 % | 5 | 11 % |
-| middleware | Wwise | 4,341 | 1,144,941 | 14 % | 349 | 21 % |
-| middleware | Enlighten | 1,363 | 494,052 | 19 % | 184 | 31 % |
+| game | parameters (xp) | 410 | 31,052 | 45 % | 6 | 5.9 % |
+| game | collision (cgl) | 301 | 141,618 | 50 % | 107 | 60 % |
+| game | cgl base | 48 | 6,519 | 26 % | - | - |
+| game | legacy resource formats | 160 | 19,032 | 65 % | 6 | 21 % |
+| libtp | tp::gx | 1,271 | 322,585 | 53 % | 154 | 34 % |
+| libtp | tp::rs | 857 | 265,756 | 72 % | 119 | 57 % |
+| libtp | tp::rhi | 488 | 92,523 | 65 % | 102 | 38 % |
+| libtp | tp::fwk | 548 | 132,727 | 66 % | 76 | 38 % |
+| libtp | tp::gi | 276 | 42,771 | 53 % | 18 | 39 % |
+| libtp | tp::tanda | 246 | 45,221 | 32 % | 40 | 21 % |
+| libtp | tp::mot | 352 | 116,885 | 65 % | 133 | 49 % |
+| libtp | tp::res | 328 | 90,008 | 27 % | 49 | 17 % |
+| libtp | tp::hid | 138 | 17,386 | 59 % | 28 | 40 % |
+| libtp | tp platform services | 174 | 17,275 | 55 % | 1 | 2.6 % |
+| libtp | tp::sound | 35 | 10,305 | 85 % | 7 | 47 % |
+| libtp | tp base (fnd, mem, fs, thread, math) | 171 | 30,333 | 56 % | 35 | 45 % |
+| libtp | tp::xon | 16 | 1,650 | 59 % | 5 | 7.3 % |
+| middleware | Wwise | 4,361 | 1,146,526 | 14 % | 351 | 21 % |
+| middleware | Enlighten | 1,378 | 505,346 | 19 % | 185 | 30 % |
+| unknown | folded (identical code of unrelated classes) | 716 | 50,619 | 96 % | 72 | 34 % |
 
 ### 5. Not to be rebuilt
 
@@ -130,28 +131,18 @@ Tools of the developers, which no player sees, and libraries that come from thei
 
 | Layer | Part | Functions | Bytes | Not only inferred (bytes) | Built (functions) | Built (bytes) |
 |---|---|---:|---:|---:|---:|---:|
-| libtp | tp::debug | 165 | 24,163 | 52 % | 2 | 10 % |
-| middleware | Dear ImGui | 363 | 146,719 | - | - | - |
-| middleware | text input | 160 | 17,207 | 25 % | - | - |
-| middleware | Lua 5.0.2 | 440 | 99,345 | 19 % | - | - |
-| middleware | zstd | 41 | 21,396 | 19 % | - | - |
-| runtime | C, C++ and Concurrency runtime | 2,168 | 406,335 | 16 % | 2 | 0.6 % |
-
-### Not sorted yet
-
-Nobody knows yet which part these belong to. Each goes to its place when it is read.
-
-| Layer | Part | Functions | Bytes | Not only inferred (bytes) | Built (functions) | Built (bytes) |
-|---|---|---:|---:|---:|---:|---:|
-| game | unknown | 3,872 | 1,176,926 | - | 707 | 42 % |
-| snow | unknown | 284 | 81,467 | - | 35 | 25 % |
-| libtp | unknown | 1,401 | 368,797 | - | 187 | 25 % |
-| unknown | folded (identical code of unrelated classes) | 716 | 50,619 | 98 % | 72 | 34 % |
-| unknown | unknown | 1,893 | 413,715 | - | 239 | 31 % |
+| libtp | tp::debug | 212 | 30,995 | 41 % | 2 | 8.2 % |
+| middleware | Dear ImGui | 384 | 155,256 | - | - | - |
+| middleware | text input | 176 | 19,779 | 22 % | - | - |
+| middleware | Lua 5.0.2 | 443 | 99,755 | 19 % | - | - |
+| middleware | zstd | 57 | 35,951 | 12 % | - | - |
+| runtime | C, C++ and Concurrency runtime | 2,283 | 425,862 | 15 % | 2 | 0.5 % |
+| unknown | start and exit of variables whose owner is not known | 1,139 | 81,015 | - | - | - |
 
 "Not only inferred" is the share of the bytes with evidence of its own: a class name from the program's type information, a name table, an
-export, a source path (all *measured*), or a constructor or a name we gave after reading (*read*). The rest is *inferred* from the order of
-the functions and from their callers.
+export, a source path (all *measured*), or a constructor, a name we gave after reading, or the source file here that rebuilds it (*read*).
+The rest is *inferred* from the order of the functions and from their callers. "Only guessed" is what is left of that when the evidence to
+both sides does not agree.
 
 ## How it was done
 
@@ -162,6 +153,9 @@ the functions and from their callers.
 3. **The order of the code.** The linker lays object files down one after the other, and each library in one piece. A hidden Markov model
    walks along the functions, and callers and shared variables have their say.
 4. **What belongs to nobody.** The linker keeps one copy of identical functions. Where unrelated classes share one, it is counted as folded.
+5. **The rest** (2026-12-23). 7,450 functions had no part yet. 1,425 of them have been read since, and belong where their source file here or
+   their name says. With these as new evidence the model ran again, and its best guess counts for 4,886 more, 10 % of all bytes. 1,139 small
+   pieces that the compiler writes, for variables whose owner is not known, are counted by themselves.
 
 ## How far to trust it
 
@@ -174,11 +168,14 @@ Every proved function was hidden once and labelled without its proof (measured, 
 | 48 functions in a row | 89 % | 70 % | 97 % |
 
 The first line flatters, since a hidden function usually still has its own class to both sides. A part that was not found again in about 90
-of 100 cases gets no inferred functions at all: they are counted as "unknown". That is why the unknown rows are large, and why "actors",
-"world and stage" and some of the engine's parts are really bigger than the table says.
+of 100 cases gets no inferred functions from the tool: it calls them "unknown".
+
+**The guesses are worth less.** Checked on 1,243 of those functions that have been read since, each time with the whole source file hidden
+(measured): the guess names the right priority for 71 % of the functions and 82 % of the bytes, but the right part for only 54 % of the
+functions. So the sums by priority can be used, and a single guessed function proves nothing.
 
 ## What is not known
 
 - Where one part ends and the next begins, in many places.
-- Quests and items: their code carries no class names.
+- Quests and items: their code carries no class names, so their row is surely too small.
 - How much of "game" is from 2010 and how much is new. Type information does not say it.

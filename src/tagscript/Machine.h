@@ -51,9 +51,12 @@ public:
     void SetProgram(const Program& New);
     const Program& GetProgram(void) const noexcept { return m_Program; }
 
-    /** @brief Runs a function of the program to its end; nothing for kNotFound. 0x140115150 with 0x140115200 (read). */
-    void Call(int32_t Function, std::span<const Value> Arguments = {});
-    void Call(std::string_view Function) { Call(m_Program.FindFunction(Function)); }
+    /**
+     * @brief Runs a function of the program to its end; nothing for kNotFound. 0x140115150 with 0x140115200 (read).
+     * @return what the function answers: every one leaves a value, most of them 0
+     */
+    Value Call(int32_t Function, std::span<const Value> Arguments = {});
+    Value Call(std::string_view Function) { return Call(m_Program.FindFunction(Function)); }
 
     /** @brief One of the values that last from one call to the next. */
     Value GetGlobal(uint32_t Number) const noexcept;

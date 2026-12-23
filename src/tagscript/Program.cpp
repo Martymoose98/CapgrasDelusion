@@ -132,6 +132,14 @@ int32_t Program::FindFunction(std::string_view Name) const noexcept
     return kNotFound;
 }
 
+std::string_view Program::GetFunctionName(int32_t Function) const noexcept
+{
+    FunctionEntry Entry = {};
+
+    return Function >= 0 && ReadAt(m_Functions, static_cast<size_t>(Function) * sizeof(Entry), Entry) ? ReadText(m_Texts, Entry.m_Name)
+                                                                                                      : std::string_view();
+}
+
 std::optional<uint32_t> Program::GetFunctionStart(int32_t Function) const noexcept
 {
     FunctionEntry Entry = {};

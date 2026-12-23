@@ -185,6 +185,22 @@ int32_t GameProgress::GetItemCount(int32_t Item) const noexcept
     return IsInside(Item, GameSaveData::kItemCount) ? Items[Item] : 0;
 }
 
+int32_t GameProgress::AddItem(int32_t Item, int32_t Count) noexcept
+{
+    static constexpr int32_t kMost = 99;
+
+    if (!IsInside(Item, GameSaveData::kItemCount))
+    {
+        return 0;
+    }
+
+    const int32_t Before = GetItemCount(Item);
+    const int32_t After = std::clamp(Before + Count, Before, std::max(Before, kMost));
+    SetItemCount(Item, After);
+
+    return After - Before;
+}
+
 void GameProgress::SetItemCount(int32_t Item, int32_t Count) noexcept
 {
     if (!IsInside(Item, GameSaveData::kItemCount))

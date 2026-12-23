@@ -673,6 +673,8 @@ add_library(game STATIC
     src/game/ActorPhysics.h
     src/game/ActorPlayable.cpp
     src/game/ActorPlayable.h
+    src/game/ActorState.cpp
+    src/game/ActorState.h
     src/game/ActorTask.cpp
     src/game/ActorTask.h
     src/game/ActorBlackHand.cpp
@@ -729,7 +731,9 @@ add_library(game STATIC
     src/game/CActorGiant.h
     src/game/CActorHasScript.cpp
     src/game/CActorHasScript.h
+    src/game/CActorHasScriptHits.cpp
     src/game/CActorHasScriptNatives.cpp
+    src/game/CActorHasScriptPlaces.cpp
     src/game/CActorMachomanLeader.cpp
     src/game/CActorMachomanLeader.h
     src/game/CActorPriest.cpp
@@ -847,6 +851,8 @@ add_library(game STATIC
     src/game/DamageInfo.h
     src/game/DamageMan.cpp
     src/game/DamageMan.h
+    src/game/DropItems.cpp
+    src/game/DropItems.h
     src/game/EffectMeshes.cpp
     src/game/EffectMeshes.h
     src/game/EffectNumbers.cpp
@@ -1069,6 +1075,7 @@ add_library(game STATIC
     src/game/ScriptEventItem.h
     src/game/ScriptManager.cpp
     src/game/ScriptManager.h
+    src/game/ScriptNatives.h
     src/game/ScriptPathScenes.cpp
     src/game/ScriptPathScenes.h
     src/game/ScriptScenes.cpp
@@ -1134,6 +1141,8 @@ add_library(game STATIC
     src/game/StateActionMove.h
     src/game/StateActionOpenDoor.cpp
     src/game/StateActionOpenDoor.h
+    src/game/StateActionStripping.cpp
+    src/game/StateActionStripping.h
     src/game/StateActionSequential.cpp
     src/game/StateActionSequential.h
     src/game/StateActionTurn.cpp
