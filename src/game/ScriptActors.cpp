@@ -126,7 +126,8 @@ void ScriptActors::LoadModel(std::string_view Name)
 
     if (const ActorKind* const pKind = FindActorKind(Name); pKind != nullptr && !pKind->m_Motions.empty())
     {
-        New.m_Program = AssetManager::GetInstance().Load(AssetManager::Owner::Script, CActorHasScript::GetProgramFile(Name).c_str());
+        New.m_Program = AssetManager::GetInstance().Load(AssetManager::Owner::Script,
+                                                         CActorHasScript::GetProgramFile(pKind->GetProgram()).c_str());
     }
 
     m_Models.push_back(std::move(New));
@@ -479,7 +480,7 @@ CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const 
         Animal.SetNumbers(Numbers);
         Animal.SetMotionNames(pKind->m_Motions);
 
-        std::string Program(Somebody.m_Name);
+        std::string Program(pKind->GetProgram());
         std::transform(Program.begin(), Program.end(), Program.begin(),
                        [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
         Animal.OpenScript(FindModel(Somebody.m_Name)->m_Program, Program);

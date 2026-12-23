@@ -172,6 +172,7 @@ private:
     void ChangeState(Values Arguments);
     void ChangeMovement(Values Arguments, bool Now);
     void PlayMotion(Values Arguments);
+    void AddActionTarget(Values Arguments);
     float GetMovementValue(std::string_view Name) const;
     void MakeHit(Values Arguments) const;
     void MakeEffect(Values Arguments) const;
@@ -246,7 +247,8 @@ private:
     bool m_bHasBalls = true;         // +0x1552E
 
     // What it looks out for, and what it has seen.
-    uint32_t m_Frame = 0;            // ours, for the turns: retail takes the game's counter
+    float m_Frames = 0.0f;           // ours, for the turns: sixtieths of a second. Retail takes the game's counter of frames
+    uint32_t m_NewFrames = 0;        // how many of them have begun in this frame
     bool m_bLooksOut = true;         // +0x14840
     bool m_bHasFloorAhead = true;    // +0x15810
     float m_FloorAheadAngle = 0.0f;  // +0x15814, radians

@@ -138,9 +138,12 @@ bool ActionTargets::Press(CActor* pPlayer)
         pActor->HandleMessage({ ActorMessage::kUsed, pPlayer, Used.m_Symbol });
     }
 
-    if (!Used.m_bStaysAfterUse)
+    // Whoever has heard of it may have taken it away, or put others there.
+    const auto IsUsed = [&Used](const ActionTarget& Next) { return Next.m_Id == Used.m_Id && Next.m_Actor == Used.m_Actor; };
+
+    if (const auto Found = std::find_if(m_Targets.begin(), m_Targets.end(), IsUsed); Found != m_Targets.end() && !Used.m_bStaysAfterUse)
     {
-        m_Targets.erase(m_Targets.begin() + static_cast<ptrdiff_t>(m_Current));
+        m_Targets.erase(Found);
     }
 
     m_Current = kNone;
