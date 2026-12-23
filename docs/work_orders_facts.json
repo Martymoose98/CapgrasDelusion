@@ -6,28 +6,28 @@
    "layer": "1",
    "part": "The fights",
    "bytes": 3273735,
-   "built": 953,
+   "built": 962,
    "share": 16.0
   },
   {
    "layer": "2",
    "part": "The way through the story",
    "bytes": 2508998,
-   "built": 1371,
-   "share": 30.0
+   "built": 1385,
+   "share": 31.0
   },
   {
    "layer": "3",
    "part": "The world beside the story",
    "bytes": 1200884,
-   "built": 574,
+   "built": 576,
    "share": 38.0
   },
   {
    "layer": "4",
    "part": "What the parts above stand on",
    "bytes": 3086137,
-   "built": 1495,
+   "built": 1496,
    "share": 32.0
   },
   {
@@ -55,15 +55,15 @@
    "layer": "game",
    "part": "enemies",
    "bytes": 1111344,
-   "built": 144,
-   "share": 6.7
+   "built": 148,
+   "share": 7.0
   },
   {
    "layer": "snow",
    "part": "combat (bullets, magic, damage)",
    "bytes": 250533,
-   "built": 105,
-   "share": 25.0
+   "built": 106,
+   "share": 26.0
   },
   {
    "layer": "game",
@@ -90,36 +90,36 @@
    "layer": "snow",
    "part": "player and partners",
    "bytes": 497410,
-   "built": 436,
+   "built": 439,
    "share": 48.0
   },
   {
    "layer": "game",
    "part": "player and partners",
    "bytes": 179113,
-   "built": 76,
+   "built": 77,
    "share": 24.0
   },
   {
    "layer": "game",
    "part": "events and scripts",
    "bytes": 357632,
-   "built": 227,
+   "built": 229,
    "share": 64.0
   },
   {
    "layer": "game",
    "part": "script commands",
    "bytes": 184799,
-   "built": 401,
-   "share": 39.0
+   "built": 408,
+   "share": 40.0
   },
   {
    "layer": "game",
    "part": "items and quests",
    "bytes": 15488,
-   "built": 31,
-   "share": 27.0
+   "built": 36,
+   "share": 35.0
   },
   {
    "layer": "snow",
@@ -202,7 +202,7 @@
    "layer": "game",
    "part": "actors (base, objects, people)",
    "bytes": 590532,
-   "built": 341,
+   "built": 343,
    "share": 49.0
   },
   {
@@ -391,7 +391,7 @@
    "layer": "unknown",
    "part": "folded (identical code of unrelated classes)",
    "bytes": 50619,
-   "built": 72,
+   "built": 73,
    "share": 34.0
   },
   {
@@ -445,6 +445,7 @@
   }
  ],
  "dates": {
+  "0425af1": "2026-12-23",
   "da73f62": "2026-12-23",
   "2f7a4a1": "2026-12-23",
   "ff9f340": "2026-12-22",

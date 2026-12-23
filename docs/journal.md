@@ -3,6 +3,17 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-23 - Dogs, pigs, goats, lizards and mice
+
+![Three pigs stand round the player in a meadow](journal/2026_12_23_pigs.jpg)
+
+- The other animals live as well. Pigs gather round whoever stands with them; dogs come to look, sit down and yawn; goats fight back like
+  sheep; lizards and mice run away, and can be caught with the button.
+- What a goat leaves stays with its body: the player goes there, bends down and takes it.
+- Whoever beats an enemy gets experience and magic power for it. Both maps show where the story goes on.
+- Found on the way: a press of the button could damage the memory of the program, when that which was used took itself away. A lizard that
+  was caught did that, and the program ended a moment later.
+
 ## 2026-12-23 - Sheep, and the cameras of the maps
 
 ![The player beside a large sheep in a field, with another one behind](journal/2026_12_23_sheep.jpg)
