@@ -1,5 +1,8 @@
 #include "game/CActorSmallman.h"
 
+#include <iterator>
+
+#include "game/BattleSense.h"
 #include "game/CStateBattle.h"
 #include "game/GameRandom.h"
 #include "game/DamageInfo.h"
@@ -79,6 +82,53 @@ bool CActorSmallmanSword::GetAttackHits(CAttacker::Hits& Hits, MotionNumber Moti
     default:
         return false;
     }
+}
+
+// ---- the hands -------------------------------------------------------------------------------------------------------------------------
+
+CActorSmallmanGrapple::CActorSmallmanGrapple(void) : CActorSmallman({ .m_AttackReach = 3.0f, .m_Roll_maybe = 6.0f, .m_Far = 40.0f })
+{}
+
+void CActorSmallmanGrapple::StartBattle(CStateMachine<CActorVehicle>& Wishes)
+{
+    Wishes.Change<CStateBattle_SMG>(GetStart());
+}
+
+bool CActorSmallmanGrapple::GetAttackHits(CAttacker::Hits& Hits, MotionNumber Motion, float Frame) const
+{
+    /** @brief One ball at a place of the model, between two frames of the motion. */
+    struct Blow
+    {
+        float m_From;
+        float m_To;
+        int32_t m_Part;
+        float m_Radius;
+        uint32_t m_Flags;
+        Range m_Bonus;
+    };
+
+    static constexpr uint32_t kLight = DamageFlag_Unknown200;
+    static constexpr uint32_t kMiddle = DamageFlag_Middle | DamageFlag_Unknown200;
+    static constexpr Blow kBlows[] = {
+        { 40.0f, 49.0f, 0, 0.5f, kLight, { 0.0f, 0.0f } },     { 38.0f, 48.0f, 2, 0.5f, kLight, { 0.0f, 0.0f } },
+        { 45.0f, 50.0f, 4, 0.5f, kMiddle, { 0.3f, 0.75f } },   { 41.0f, 46.0f, 5, 0.7f, kMiddle, { 0.3f, 0.75f } },
+        { 35.0f, 42.0f, 4, 0.5f, kMiddle, { 0.5f, 0.85f } },   { 42.0f, 49.0f, 4, 0.5f, kMiddle, { 0.7f, 0.9f } },
+    };
+
+    const int32_t Number = static_cast<int32_t>(Motion) - static_cast<int32_t>(MotionNumber::FirstAttack);
+
+    if (Number < 0 || Number >= static_cast<int32_t>(std::size(kBlows)))
+    {
+        return false;
+    }
+
+    const Blow& Now = kBlows[Number];
+    Hits[0] = MakeHit(Now.m_Part, Now.m_Part, 1);
+    Hits[0].m_Flags = Now.m_Flags;
+    Hits[0].m_Radius = Now.m_Radius;
+    Hits[0].m_Bonus = Now.m_Bonus.Draw();
+
+    return Frame >= Now.m_From && Frame <= Now.m_To;
 }
 
 // ---- the bow ---------------------------------------------------------------------------------------------------------------------------

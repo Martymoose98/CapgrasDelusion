@@ -23,6 +23,8 @@ void CParamSetForVehicle::Set(const EnemyParam& Source, bool FillUp) noexcept
     }
 
     m_Life = std::min(m_Life, Source.m_Life);
+    m_Experience = Source.m_Experience;
+    m_MagicOfDeath = Source.m_MagicOfDeath;
 }
 
 void CParamSetForVehicle::SetLife(int32_t New)

@@ -10,6 +10,7 @@
 #include "game/AssetManager.h"
 #include "game/CGameTask.h"
 #include "game/CSaveDataMan.h"
+#include "game/Destinations.h"
 #include "game/GameProgress.h"
 #include "game/LoadingScreen.h"
 #include "game/PlayableManager.h"
@@ -502,6 +503,7 @@ void CScriptMan::Unload(void) noexcept
     ScriptEventItem::GetInstance().Clear();
     m_Phase.Close();
     ScriptCallbacks::GetInstance().Clear();
+    Destinations::GetInstance().Clear();
     m_Pack.Reset();
     m_Library.Reset();
 }

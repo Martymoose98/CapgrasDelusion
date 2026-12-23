@@ -49,7 +49,8 @@ void CAttacker::Add(CActorVehicle& Who, const EnemyHit& Hit, uint32_t Blow)
     const CMatrix FirstPlace = FindPlace(Who, Hit.m_FirstPart);
     const CVector First = FirstPlace.GetColumn(tp::K_MATH::kTranslationColumn);
 
-    if (Hit.m_LastPart == EnemyHit::kNoPart)
+    // One ball for one place: 0x1402A81C1 (read).
+    if (Hit.m_LastPart == EnemyHit::kNoPart || Hit.m_LastPart == Hit.m_FirstPart)
     {
         Info.m_Point = tp::K_MATH::Transform(FirstPlace, Hit.m_Offset);
         Info.m_Size = Hit.m_Radius;

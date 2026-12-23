@@ -8,6 +8,7 @@
 #include "game/CActorHumanNpc.h"
 #include "game/CCamera.h"
 #include "game/CTalkWindow.h"
+#include "game/Destinations.h"
 #include "game/GameProgress.h"
 #include "game/PlayableManager.h"
 #include "game/TextDataMan.h"
@@ -19,6 +20,7 @@ using tp::tanda::Vector2;
 
 static constexpr const char* kIconFile = "map_icon.tanda";
 static constexpr const char* kPlayerSign = "player_a_icon";
+static constexpr const char* kGoalSign = "target_icon";
 
 /** @brief Three maps from this one on are the floors of one house, whose file has a picture for each. */
 static constexpr int32_t kFirstFloor = 9;
@@ -27,6 +29,7 @@ void AreaPicture::Clear(void) noexcept
 {
     m_pMap = nullptr;
     m_pPlayer = nullptr;
+    m_pGoal = nullptr;
     m_Pictures.clear();
     m_Signs = {};
 }
@@ -89,6 +92,8 @@ bool AreaPicture::Create(const AreaMap& Map, CompositionNode& Place, const tp::r
     {
         pDigital->SetVisible(false);
     }
+
+    m_pGoal = AddFixed(kGoalSign, kGoalSign);
 
     // Retail asks whether there is a place to save on the map; every picture with the sign has one (inferred).
     AddFixed("save_icon", "save_icon");
@@ -261,6 +266,22 @@ void AreaPicture::ShowSigns(const AreaMap& Map, const Vector2& Centre, const Vec
 
 // ---- A frame ---------------------------------------------------------------------------------------------------------------------
 
+std::optional<Vector2> AreaPicture::GetWayToGoal(const AreaMap& Map) const noexcept
+{
+    const std::optional<tp::K_MATH::CVector> Goal = Destinations::GetInstance().Find(Destinations::kStory);
+    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+
+    if (!Goal || pPlayer == nullptr)
+    {
+        return std::nullopt;
+    }
+
+    const Vector2 There = Map.GetShare(*Goal);
+    const Vector2 Here = Map.GetShare(pPlayer->GetPosition());
+
+    return Vector2{ (There.m_X - Here.m_X) * m_Size.m_X, (There.m_Y - Here.m_Y) * m_Size.m_Y };
+}
+
 void AreaPicture::Update(const AreaMap& Map, int32_t Number, const Vector2* pFrame)
 {
     if (m_pMap == nullptr)
@@ -275,6 +296,22 @@ void AreaPicture::Update(const AreaMap& Map, int32_t Number, const Vector2* pFra
     {
         const bool IsFloor = m_Pictures.size() == 1 || static_cast<int32_t>(Index) == Number - kFirstFloor;
         m_Pictures[Index]->SetVisible(HasMap && IsFloor);
+    }
+
+    if (m_pGoal != nullptr)
+    {
+        static constexpr int32_t kMapWithLowerSign = 36; // 0x14046DBCE (read)
+        static constexpr float kLower = 15.0f;
+
+        const std::optional<tp::K_MATH::CVector> Goal = Destinations::GetInstance().Find(Destinations::kStory);
+        m_pGoal->SetVisible(pFrame == nullptr && Goal.has_value());
+
+        if (Goal)
+        {
+            const Vector2 Share = Map.GetShare(*Goal);
+            m_pGoal->SetOffset({ Share.m_X * m_Size.m_X + Map.m_Offset.m_X,
+                                 Share.m_Y * m_Size.m_Y + Map.m_Offset.m_Y + (Number == kMapWithLowerSign ? kLower : 0.0f) });
+        }
     }
 
     if (const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())

@@ -68,6 +68,9 @@ static std::unique_ptr<CActor> CreateByNumber(ActorMan::ClassNumber Number)
     case ActorMan::ClassNumber::SmallmanSword:
         return std::make_unique<CActorSmallmanSword>();
 
+    case ActorMan::ClassNumber::SmallmanGrapple:
+        return std::make_unique<CActorSmallmanGrapple>();
+
     case ActorMan::ClassNumber::SmallmanArcher:
         return std::make_unique<CActorSmallmanArcher>();
 

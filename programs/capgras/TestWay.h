@@ -18,7 +18,7 @@ struct WayPlace
 {
     tp::K_MATH::CVector m_Place;  // its height does not count
     bool m_bUses = false;         // presses the button for doors and people there, and is only then done
-    bool m_bFights = false;       // from there on it fights until no enemy is near
+    bool m_bFights = false;       // from there on it fights until no enemy is near and nothing lies about, or for so long
 };
 
 /**
@@ -36,7 +36,7 @@ public:
     size_t GetPlacesDone(void) const noexcept { return m_Next; }
     bool IsDone(void) const noexcept { return !m_Places.empty() && m_Next >= m_Places.size() && m_Played - m_DoneAt > kAfterwards; }
 
-    /** @brief Whether it stands where it shall fight, and somebody is there. */
+    /** @brief Whether it has come to where it shall fight, and somebody is still there. */
     bool IsFighting(void) const noexcept { return m_bFights; }
 
     /** @brief What the hands do in this frame. */
@@ -48,12 +48,16 @@ private:
     void FindRoute(const tp::K_MATH::CVector& From);
     void GoOn(const tp::K_MATH::CVector& Now, const char* pWhy);
 
+    /** @brief At a place where it shall fight: whether that goes on. */
+    bool Fight(const tp::K_MATH::CVector& Now, float Seconds);
+
     std::vector<WayPlace> m_Places;
     size_t m_Next = 0;
     std::vector<tp::K_MATH::CVector> m_Route; // through the net to the next place, that place last
     size_t m_RouteNext = 0;
     std::string m_Map;                        // for which the route is
     bool m_bFights = false;
+    float m_FightSeconds = 0.0f;
     float m_Played = 0.0f;                    // seconds
     float m_DoneAt = 0.0f;
     float m_StuckSeconds = 0.0f;

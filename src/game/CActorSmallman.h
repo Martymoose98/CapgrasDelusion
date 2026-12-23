@@ -32,6 +32,19 @@ protected:
     bool FlinchesAlways(void) const noexcept override { return true; }
 };
 
+/** @brief With nothing but its hands and feet: SMG010 and SMG020. Built so far: six blows, being hit, dying. */
+class CActorSmallmanGrapple final : public CActorSmallman
+{
+public:
+    /** @brief 0x140234550 (read). */
+    CActorSmallmanGrapple(void);
+
+    /** @brief 331: 0x140234FD0 (read). */
+    bool GetAttackHits(CAttacker::Hits& Hits, MotionNumber Motion, float Frame) const override;
+
+    void StartBattle(CStateMachine<CActorVehicle>& Wishes) override;
+};
+
 /** @brief With a bow or something to throw: SMA010 and SMA020. Built so far: the blow for whoever is next to it, being hit, dying. */
 class CActorSmallmanArcher final : public CActorSmallman
 {

@@ -115,6 +115,10 @@ public:
     /** @brief The part of its life that it still has; all of it for who has no numbers. 0x1400B5890 (read at its callers). */
     float GetLifeShare(void) const noexcept override;
 
+    /** @brief 0x140197E90 and 0x140197EA0 (read). */
+    int32_t GetExperience(void) const noexcept override { return m_Numbers.GetExperience(); }
+    int32_t GetMagicOfDeath(void) const noexcept override { return m_Numbers.GetMagicOfDeath(); }
+
     /** @brief Life, attack and the rest. They count only for who has been given them, with SetParameters: enemies. +0x150E8. */
     CParamSetForVehicle& GetNumbers(void) noexcept { return m_Numbers; }
 
@@ -130,6 +134,7 @@ public:
         float m_AttackWish = 0.0f;
         float m_FarAttackWish = 0.0f;
         int32_t m_BlowsToFall = 0; // of a giant
+        float m_SpecialChance = 0.0f; // percent
     };
 
     /** @param Variant the last digit of its model's name, by which classes tell their models apart. +0x150B0 */
@@ -218,7 +223,7 @@ public:
     /** @brief 372: 0x14005E910 (read) hears nothing. @return whether the message was for it */
     virtual bool HandleStateMessage(const StateMessage& /*Message*/) { return false; }
 
-    /** @brief 181: 0x14019ABF0 (read), but only what is about its end; the others say so when a script sends them. */
+    /** @brief 181: 0x14019ABF0 (read), but only what is about its end, and to be used; the others say so when a script sends them. */
     int32_t HandleScriptMessage(int32_t Number, int32_t Value) override;
 
     /** @brief How it stands when nothing else is asked for: 0x140311500 (read). */

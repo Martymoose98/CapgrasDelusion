@@ -1,5 +1,8 @@
 #pragma once
 
+#include <optional>
+
+#include "game/BattleSense.h"
 #include "game/CActorVehicle.h"
 #include "game/CStateMachine.h"
 
@@ -54,8 +57,19 @@ protected:
 
     void Approach(CActorVehicle& Who, const CActor& Target, float Reach);
 
-    /** @brief CStateBattleAttack_Human: 0x1401E56E0 (read). For a moment it still turns to the target. */
-    void Strike(CActorVehicle& Who, CActorVehicle::MotionNumber Motion);
+    /** @brief Another blow that goes on from the first one, before that has ended. */
+    struct SecondBlow
+    {
+        CActorVehicle::MotionNumber m_Motion;
+        float m_After;      // the frame of the first one
+        float m_StartFrame; // of its own
+    };
+
+    /** @brief CStateBattleAttack_Human: 0x1401E56E0 (read). @param AimSeconds so long it still turns to the target */
+    void Strike(CActorVehicle& Who, CActorVehicle::MotionNumber Motion, const Range& AimSeconds = kAimSeconds,
+                const std::optional<SecondBlow>& Second = std::nullopt);
+
+    static constexpr Range kAimSeconds = { 0.4f, 0.6f };
 
     /** @brief CStateBattleAttackInterval_Human: 0x1401E99C0 and 0x1401E3480 (read), without going round. */
     void Pause(CActorVehicle& Who, const CActor& Target);
@@ -83,6 +97,7 @@ private:
     float m_PartSeconds = 0.0f; // Pause: until it decides that again
     float m_GoalSeconds = 0.0f; // until it looks where the target is now
     float m_TurnSeconds = 0.0f; // Attack: so long it still turns
+    std::optional<SecondBlow> m_Second; // Attack
 };
 
 /** @brief The large shade. Class name from RTTI. Not built: the attack in which it rolls, and the bullets that two of its blows throw. */
@@ -105,6 +120,18 @@ public:
 
 protected:
     /** @brief 0x1402FA840 (read). */
+    void PrepareAttack(CActorVehicle& Who, const CActor& Target) override;
+    float DrawPause(float Eagerness) const noexcept override;
+};
+
+/** @brief The small shade with bare hands. Class name from RTTI. */
+class CStateBattle_SMG final : public CStateBattle_Human
+{
+public:
+    using CStateBattle_Human::CStateBattle_Human;
+
+protected:
+    /** @brief 0x1402F7110, and for the second blow 0x1402F65C0 (read). */
     void PrepareAttack(CActorVehicle& Who, const CActor& Target) override;
     float DrawPause(float Eagerness) const noexcept override;
 };

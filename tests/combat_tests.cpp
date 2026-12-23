@@ -26,6 +26,7 @@
 #include "game/CActorBodyBase.h"
 #include "game/CActorDoor.h"
 #include "game/CActorGiant.h"
+#include "game/CActorSmallman.h"
 #include "game/CActorVehicle.h"
 #include "game/CCamera.h"
 #include "game/CParamSetForVehicle.h"
@@ -209,6 +210,11 @@ static void TestPlayerNumbers(void)
     CHECK(!Numbers.AddExperience(29) && Numbers.AddExperience(31));
     CHECK(Save->m_Level[0] == 2 && Save->m_Life[0] == 200 && Numbers.GetAttack() == 30);
     CHECK(Numbers.AddExperience(1000) == false || Save->m_Level[0] == 3);
+
+    // For somebody beaten the level comes a frame later, when the player looks after it.
+    Numbers.SetLevel(0, true, true);
+    CHECK(!Numbers.AddExperience(31, false) && Save->m_Level[0] == 0 && Save->m_Experience[0] == 31);
+    CHECK(Numbers.LevelUp() && Save->m_Level[0] == 1 && !Numbers.LevelUp());
 
     // The weapon counts by its level in the save.
     snow::WeaponSpec Weapon = {};
@@ -1009,6 +1015,57 @@ static void TestHitOnBody(void)
 
     World.Remove(Placed);
     World.Unload(Skin);
+}
+
+/** @brief The blows of the small shade with bare hands, against what retail's 0x140234FD0 answers in an emulator (measured). */
+static void TestGrappleBlows(void)
+{
+    struct Expected
+    {
+        int32_t m_Motion;
+        float m_From;
+        float m_To;
+        uint32_t m_Flags;
+        int32_t m_Part;
+        float m_Radius;
+        float m_LeastBonus;
+        float m_MostBonus;
+    };
+
+    static constexpr float kStep = 0.125f; // of a frame, as the emulator went
+    static constexpr float kLongest = 120.0f;
+    static constexpr Expected kAll[] = {
+        { 9, -1.0f, -1.0f, 0, 0, 0.0f, 0.0f, 0.0f },          { 10, 40.0f, 49.0f, 0x200, 0, 0.5f, 0.0f, 0.0f },
+        { 11, 38.0f, 48.0f, 0x200, 2, 0.5f, 0.0f, 0.0f },     { 12, 45.0f, 50.0f, 0x204, 4, 0.5f, 0.3f, 0.75f },
+        { 13, 41.0f, 46.0f, 0x204, 5, 0.7f, 0.3f, 0.75f },    { 14, 35.0f, 42.0f, 0x204, 4, 0.5f, 0.5f, 0.85f },
+        { 15, 42.0f, 49.0f, 0x204, 4, 0.5f, 0.7f, 0.9f },     { 16, -1.0f, -1.0f, 0, 0, 0.0f, 0.0f, 0.0f },
+    };
+
+    CActorSmallmanGrapple Shade;
+    SetNumbers(Shade.GetNumbers(), 100, 0, 0);
+    Shade.SetParameters(&Shade.GetNumbers());
+
+    for (const Expected& Next : kAll)
+    {
+        int32_t WrongFrames = 0;
+
+        for (float Frame = 0.0f; Frame < kLongest; Frame += kStep)
+        {
+            CAttacker::Hits Hits;
+            const EnemyHit& Hit = Hits[0];
+            const bool Strikes = Shade.GetAttackHits(Hits, static_cast<CActorVehicle::MotionNumber>(Next.m_Motion), Frame);
+            const bool IsRight = !Strikes || (Hit.m_Flags == Next.m_Flags && Hit.m_FirstPart == Next.m_Part && Hit.m_LastPart == Next.m_Part &&
+                                              Hit.m_Radius == Next.m_Radius && Hit.m_Bonus >= Next.m_LeastBonus &&
+                                              Hit.m_Bonus <= Next.m_MostBonus && Hits[1].m_Flags == 0);
+
+            if (Strikes != (Frame >= Next.m_From && Frame <= Next.m_To) || !IsRight)
+            {
+                ++WrongFrames;
+            }
+        }
+
+        CHECK(WrongFrames == 0);
+    }
 }
 
 /** @brief The blows of the giant with one eye, against what retail's 0x1401BA950 answers in an emulator (measured). */
@@ -2040,6 +2097,7 @@ int main(void)
     TestLargeShade();
     TestQuarters();
     TestHitOnBody();
+    TestGrappleBlows();
     TestGiantsBlows();
     TestGiantKeepsLife();
     TestGiantsMark();

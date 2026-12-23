@@ -24,7 +24,7 @@ struct EnemyHit
 
     // Balls in a row from one numbered place of the model to another, each touching the next; or one ball at the first place.
     int32_t m_FirstPart = kNoPart; // +0x24; without one it is the middle of the body
-    int32_t m_LastPart = kNoPart;
+    int32_t m_LastPart = kNoPart; // the same as the first or none for the one ball
     int32_t m_BallCount = 0;
     float m_Radius = 0.0f; // of the one ball
 

@@ -141,7 +141,7 @@ int32_t CPlayerParam::GetMissingExperience(void) const noexcept
     return pLevel != nullptr ? std::max(pLevel->m_NextLevel - GetRecord().m_Experience, 0) : 0;
 }
 
-bool CPlayerParam::AddExperience(int32_t Amount) noexcept
+bool CPlayerParam::AddExperience(int32_t Amount, bool LevelsUp) noexcept
 {
     if (GetLevel() >= kLastLevel)
     {
@@ -150,7 +150,7 @@ bool CPlayerParam::AddExperience(int32_t Amount) noexcept
 
     GetRecord().m_Experience += Amount;
 
-    return LevelUp();
+    return LevelsUp && LevelUp();
 }
 
 bool CPlayerParam::LevelUp(void) noexcept
