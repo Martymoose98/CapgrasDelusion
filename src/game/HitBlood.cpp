@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 #include <string>
 
@@ -88,7 +89,7 @@ const T* HitBlood::GetTable(const tp::fnd::SharedHandle<tp::res::ResourcePack>& 
 }
 
 /** @brief 0x140185130 (read). */
-const EnemyBloodSetting* HitBlood::FindSetting(const CActorVehicle& Who) const
+const EnemyBloodSetting* HitBlood::FindSetting(const CActorModelBase& Who) const
 {
     const auto* const pTable = GetTable<EnemyBloodSettingPackage>(m_Settings, "snow_enemy_blood_offset.bxon");
 
@@ -107,13 +108,67 @@ const EnemyBloodSetting* HitBlood::FindSetting(const CActorVehicle& Who) const
     return pFound != pFirst + pTable->m_Count ? pFound : nullptr;
 }
 
-/** @brief 0x140196C30 and 0x140186070 (read). */
+const EnemyBloodSetting::Set* HitBlood::FindSet(const CActorModelBase& Who, size_t Set) const
+{
+    const EnemyBloodSetting* const pSetting = Set < EnemyBloodSetting::kSets ? FindSetting(Who) : nullptr;
+
+    return pSetting != nullptr ? &pSetting->m_Sets[Set] : nullptr;
+}
+
+/** @brief One of a list, or -1. 0x140186070 (read). */
+static int32_t DrawKind(const ActorDecalSettingPackage::Kinds& From) noexcept
+{
+    return From.m_Count > 0 ? From.m_Kinds.Get()[GameRandom::Get() % From.m_Count] : -1;
+}
+
+/** @brief 0x140196C30 (read). */
 int32_t HitBlood::DrawGroundKind(void) const
 {
     const auto* const pTable = GetTable<ActorDecalSettingPackage>(m_Decals, "actor_decal_setting.bxon");
 
-    return pTable != nullptr && pTable->m_Ground.m_Count > 0 ? pTable->m_Ground.m_Kinds.Get()[GameRandom::Get() % pTable->m_Ground.m_Count]
-                                                             : -1;
+    return pTable != nullptr ? DrawKind(pTable->m_Ground) : -1;
+}
+
+void HitBlood::StainFor(const CActorModelBase& Who, int32_t Which, const CMatrix& Place, float Delay) const
+{
+    const auto* const pTable = GetTable<ActorDecalSettingPackage>(m_Decals, "actor_decal_setting.bxon");
+
+    if (pTable == nullptr)
+    {
+        return;
+    }
+
+    // The programs' numbers for the ground and the other lists.
+    const ActorDecalSettingPackage::Kinds* const kLists[] = { &pTable->m_Others[0], &pTable->m_Ground, &pTable->m_Others[0],
+                                                              &pTable->m_Others[4], &pTable->m_Others[1] };
+    const int32_t Kind = Which >= 0 && static_cast<size_t>(Which) < std::size(kLists) ? DrawKind(*kLists[Which]) : -1;
+
+    if (Kind < 0)
+    {
+        return;
+    }
+
+    const EnemyBloodSetting::Set* const pSet = FindSet(Who, EnemyBloodSetting::kUsual);
+    const float Size = pSet != nullptr ? Draw(pSet->m_StainSize) : 1.0f;
+    AppDecalManager::GetInstance().Create(Kind, Place, Delay, AppDecalManager::Option_None, Size);
+}
+
+CVector HitBlood::DrawSprayAngles(const DamageInfo& Hit) noexcept
+{
+    CVector Angles;
+
+    if (Hit.m_pSpec != nullptr)
+    {
+        const float(&Middle)[3] = Hit.m_pSpec->m_BloodAngles;
+        const float(&Spread)[3] = Hit.m_pSpec->m_BloodAngleSpread;
+
+        // In the order of 0x140185490: z, y, x.
+        Angles.m_Z = Middle[2] + GameRandom::GetFloat(-Spread[2], Spread[2]);
+        Angles.m_Y = Middle[1] + GameRandom::GetFloat(-Spread[1], Spread[1]);
+        Angles.m_X = Middle[0] + GameRandom::GetFloat(-Spread[0], Spread[0]);
+    }
+
+    return Angles;
 }
 
 bool HitBlood::Bleeds(const DamageInfo& Hit) noexcept
@@ -182,20 +237,7 @@ static CMatrix GetSpray(const CActorVehicle& Who, const CMatrix& Wound, const Da
         Way = tp::K_MATH::Normalize(Way) * Offset.m_Out + kUp * Offset.m_Up;
     }
 
-    CVector Angles;
-
-    if (Hit.m_pSpec != nullptr)
-    {
-        const float(&Middle)[3] = Hit.m_pSpec->m_BloodAngles;
-        const float(&Spread)[3] = Hit.m_pSpec->m_BloodAngleSpread;
-
-        // In the order of 0x140185490: z, y, x.
-        Angles.m_Z = Middle[2] + GameRandom::GetFloat(-Spread[2], Spread[2]);
-        Angles.m_Y = Middle[1] + GameRandom::GetFloat(-Spread[1], Spread[1]);
-        Angles.m_X = Middle[0] + GameRandom::GetFloat(-Spread[0], Spread[0]);
-    }
-
-    const CMatrix Turn = tp::K_MATH::MakeTransform({}, tp::K_MATH::MakeRotation(Angles), 1.0f);
+    const CMatrix Turn = tp::K_MATH::MakeTransform({}, tp::K_MATH::MakeRotation(HitBlood::DrawSprayAngles(Hit)), 1.0f);
     CMatrix Spray = tp::K_MATH::MakeRotationY(kPi) * LookAlong(Out, kUp, {}) * Turn;
     Spray.SetColumn(tp::K_MATH::kTranslationColumn, (Lies ? Who.GetPosition() : Waist) + Way);
 

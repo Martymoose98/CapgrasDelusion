@@ -206,6 +206,7 @@ bool RaiseFightFlag(ActorActionBody& Actor, const command::RaiseFlag& Raised) no
         break;
 
     case Flags::Flag_ChargeMayTurn:
+    case Flags::Flag_TakesItem:
         Actor.TellState(Raised.m_Flag);
         break;
 

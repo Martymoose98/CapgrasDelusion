@@ -12,6 +12,7 @@
 #include "libtp/xon/Bxon.h"
 
 class CActor;
+class CActorModelBase;
 class CActorVehicle;
 struct DamageInfo;
 struct DamageResult;
@@ -144,6 +145,18 @@ public:
      */
     static float DrawStainAngle(float Swing) noexcept;
 
+    /** @brief One of the sets for a model, or null. 0x140185130 (read). */
+    const EnemyBloodSetting::Set* FindSet(const CActorModelBase& Who, size_t Set) const;
+
+    /**
+     * @brief A stain that a program of an animal or boss asks for: native function 293, in 0x14011E229 (read).
+     * @param Which of the lists of the table, by the programs' numbers: 0 to 4
+     */
+    void StainFor(const CActorModelBase& Who, int32_t Which, const tp::K_MATH::CMatrix& Place, float Delay) const;
+
+    /** @brief The angles in which the blood of a hit spurts, as its action gives them; nothing without one. 0x140185490 (read). */
+    static tp::K_MATH::CVector DrawSprayAngles(const DamageInfo& Hit) noexcept;
+
     /** @brief The effects whose time has not come yet. */
     void Update(float Seconds);
 
@@ -161,7 +174,7 @@ private:
     template <typename T>
     static const T* GetTable(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Pack, const char* FileName);
 
-    const EnemyBloodSetting* FindSetting(const CActorVehicle& Who) const;
+    const EnemyBloodSetting* FindSetting(const CActorModelBase& Who) const;
 
     /** @brief One of the kinds for the ground, or -1. */
     int32_t DrawGroundKind(void) const;

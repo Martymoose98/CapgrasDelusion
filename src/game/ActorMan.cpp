@@ -50,6 +50,9 @@ static std::unique_ptr<CActor> CreateByNumber(ActorMan::ClassNumber Number)
     case ActorMan::ClassNumber::Animal:
         return std::make_unique<CActorAnimal>();
 
+    case ActorMan::ClassNumber::AnimalHasTwoSequencer:
+        return std::make_unique<CActorAnimalHasTwoSequencer>();
+
     case ActorMan::ClassNumber::Door:
         return std::make_unique<CActorDoor>();
 

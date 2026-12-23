@@ -80,6 +80,9 @@ public:
     /** @brief One who goes along with the player: CompanionMan::Who. */
     CActorPartner* FindPartner(int32_t Number) const noexcept;
 
+    /** @brief The number by which the script speaks of somebody, or kNone, also for who has died. +0x13E0 of the actor. */
+    int32_t GetId(const CActor& Actor) const noexcept;
+
     /** @brief One of those with this number of the script's. 0x14014B660 (read). */
     CActor* Find(int32_t Id, size_t Index = 0) const noexcept;
 

@@ -306,6 +306,12 @@ public:
     /** @brief 505: 0x1406BE0F0 (read), but for fishing and the like, and for a second kind of state that it allows. */
     bool CanBeginSpecial(void) const noexcept;
 
+    /**
+     * @brief 71: what others hear of it: 0 nothing, 1 it goes, 2 it runs or is in the air, 3 it fights. 0x1406BAB60 (read), but for a
+     * switch (+0x16108). As in retail a dash is no louder than a walk.
+     */
+    int32_t GetNoise(void) const noexcept;
+
     /** @brief Whether the button for doors and people does something: a part of 0x1406BE240 (read). */
     bool HasFreeHands(void) const noexcept { return GetState() == nullptr || !GetState()->HasHands(); }
 

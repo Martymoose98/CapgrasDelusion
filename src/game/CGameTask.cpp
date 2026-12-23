@@ -26,6 +26,7 @@
 #include "game/CrisisPicture.h"
 #include "game/BulletMan.h"
 #include "game/DamageMan.h"
+#include "game/DropItems.h"
 #include "game/EnemySpec.h"
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
@@ -140,6 +141,7 @@ void CGameTask::Update(float DeltaSeconds)
             snow::CrisisPicture::GetInstance().LoadFiles();
             AppDecalManager::GetInstance().LoadFiles();
             snow::HitBlood::GetInstance().LoadFiles();
+            DropItems::GetInstance().LoadFiles();
             snow::EnemySpecs::GetInstance().LoadFiles();
             WeaponMan::GetInstance().LoadFiles();
             BulletMan::GetInstance().LoadFiles();
@@ -261,6 +263,7 @@ void CGameTask::Update(float DeltaSeconds)
         UpdateFight(DeltaSeconds);
         SnowEffectMan::GetInstance().Update(DeltaSeconds * ScriptPathScenes::GetInstance().GetTimeSpeed());
         snow::HitBlood::GetInstance().Update(DeltaSeconds);
+        DropItems::GetInstance().Update(DeltaSeconds);
         AppDecalManager::GetInstance().Update(DeltaSeconds);
         UpdateCamera(DeltaSeconds);
         ScriptSounds::GetInstance().Update(CAudioMan::GetInstance().GetListenerPosition());
@@ -550,6 +553,7 @@ void CGameTask::ReleaseMap(void)
     EnvironmentAreas::GetInstance().Clear();
     SnowEffectMan::GetInstance().Clear();
     snow::HitBlood::GetInstance().Clear();
+    DropItems::GetInstance().Clear();
     AppDecalManager::GetInstance().Clear();
     snow::FootStepPrinter::GetInstance().EndMap();
     snow::GroundMaterials::GetInstance().EndMap();

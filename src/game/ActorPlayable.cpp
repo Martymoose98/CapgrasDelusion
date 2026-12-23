@@ -30,6 +30,7 @@
 #include "game/StateActionLadder.h"
 #include "game/StateActionMove.h"
 #include "game/StateActionOpenDoor.h"
+#include "game/StateActionStripping.h"
 #include "game/StatusSpec.h"
 #include "game/WeaponMan.h"
 
@@ -172,9 +173,45 @@ int32_t ActorPlayable::HandleMessage(const ActorMessage& Message)
 
         return 0;
 
+    // 0x1406C52BE (read): how many of them go into the bag.
+    case ActorMessage::kTakesItem:
+        return IsAlive() && GameProgress::GetInstance().AddItem(Message.m_Value, Message.m_Count) > 0 ? 1 : 0;
+
+    case ActorMessage::kStripsAnimal:
+        if (Message.m_pFrom != nullptr && CanBeginSpecial())
+        {
+            RequestState(std::make_unique<StateActionStripping>(*this, *Message.m_pFrom));
+
+            return 1;
+        }
+
+        return 0;
+
     default:
         return ActorActionBody::HandleMessage(Message);
     }
+}
+
+int32_t ActorPlayable::GetNoise(void) const noexcept
+{
+    static constexpr int32_t kGoes = 1;
+    static constexpr int32_t kRuns = 2;
+    static constexpr int32_t kFights = 3;
+
+    const Wish Does = GetCurrentWish();
+    const MoveMode Mode = GetController().m_Mode;
+
+    if ((Does >= Wish::Light && Does <= Wish::Finisher) || (Does >= Wish::FirstMagic && Does <= Wish::LastMagic))
+    {
+        return kFights;
+    }
+
+    if (IsInAir() || Mode == MoveMode::Run)
+    {
+        return kRuns;
+    }
+
+    return Mode != MoveMode::Stand ? kGoes : 0;
 }
 
 /** @brief The bone that an action wants for the weapon, or else the part of the player. The start of 0x1406BBF20 (read). */

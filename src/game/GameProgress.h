@@ -83,6 +83,13 @@ public:
     /** @brief 0x1403BE1A0 (read), without the limit of each kind of item, which is in a table that is not built (0x1403B68C0). */
     void SetItemCount(int32_t Item, int32_t Count) noexcept;
 
+    /**
+     * @brief Some more of an item, as far as there is room. 0x1403B4B60 (read), but for weapons, and for the items of which there can be
+     * only one or ten, by a table that is not built (0x1403B4810).
+     * @return how many there are more now
+     */
+    int32_t AddItem(int32_t Item, int32_t Count) noexcept;
+
     /** @brief The level of who is played, from 0. */
     int32_t GetLevel(void) const noexcept { return m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineLevel : m_Data.m_Level[0]; }
 
