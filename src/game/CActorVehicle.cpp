@@ -125,6 +125,34 @@ void CActorVehicle::SetScriptMode(bool IsOn)
     StateMessages::GetInstance().Send(IsOn ? StateMessage::kStartScript : StateMessage::kEndScript, *this, *this);
 }
 
+int32_t CActorVehicle::HandleScriptMessage(int32_t Number, int32_t Value)
+{
+    static constexpr int32_t kMarkIsBroken = 241;
+    static constexpr int32_t kMarkIsOver = 242;
+    static constexpr int32_t kDies = 310;
+
+    int32_t Told = 0;
+
+    switch (Number)
+    {
+    case kMarkIsBroken:
+        Told = StateMessage::kMarkIsBroken;
+        break;
+    case kMarkIsOver:
+        Told = StateMessage::kMarkIsOver;
+        break;
+    case kDies:
+        Told = StateMessage::kDies;
+        break;
+    default:
+        return CActorBodyBase::HandleScriptMessage(Number, Value);
+    }
+
+    StateMessages::GetInstance().Send(Told, *this, *this);
+
+    return 0;
+}
+
 void CActorVehicle::DoForScript(const snow::ScriptAction& Action)
 {
     using Kind = snow::ScriptAction::Kind;

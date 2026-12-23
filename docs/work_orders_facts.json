@@ -6,15 +6,15 @@
    "layer": "game",
    "part": "menus",
    "bytes": 1214199,
-   "built": 304,
+   "built": 307,
    "share": 15.0
   },
   {
    "layer": "game",
    "part": "enemies",
    "bytes": 1086447,
-   "built": 110,
-   "share": 5.7
+   "built": 117,
+   "share": 5.9
   },
   {
    "layer": "game",
@@ -27,8 +27,8 @@
    "layer": "game",
    "part": "actors (base, objects, people)",
    "bytes": 340860,
-   "built": 183,
-   "share": 52.0
+   "built": 190,
+   "share": 53.0
   },
   {
    "layer": "game",
@@ -104,8 +104,8 @@
    "layer": "game",
    "part": "effects",
    "bytes": 21474,
-   "built": 9,
-   "share": 28.0
+   "built": 10,
+   "share": 33.0
   },
   {
    "layer": "game",
@@ -153,14 +153,14 @@
    "layer": "game",
    "part": "unknown",
    "bytes": 1176926,
-   "built": 701,
-   "share": 41.0
+   "built": 707,
+   "share": 42.0
   },
   {
    "layer": "snow",
    "part": "player and partners",
    "bytes": 410315,
-   "built": 319,
+   "built": 320,
    "share": 46.0
   },
   {
@@ -230,7 +230,7 @@
    "layer": "snow",
    "part": "unknown",
    "bytes": 81467,
-   "built": 34,
+   "built": 35,
    "share": 25.0
   },
   {
@@ -419,11 +419,12 @@
    "layer": "unknown",
    "part": "unknown",
    "bytes": 413715,
-   "built": 238,
+   "built": 239,
    "share": 31.0
   }
  ],
  "dates": {
+  "ff9f340": "2026-12-22",
   "522e9ab": "2026-12-22",
   "059e179": "2026-12-22",
   "b6ede8b": "2026-12-22",

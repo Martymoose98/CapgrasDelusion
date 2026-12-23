@@ -217,6 +217,8 @@ with two legs in the sense of the classes: `CActorGiant` lies between it and `CA
 - **What a hit does.** It bleeds and cries out (34016; of magic one hit in five), and nothing else: it neither flinches nor falls. There is a counter of 30 blows
   after which it would lie down (`enemy`, column 30), and a second one, but nothing sends it the messages that count (0x32 to 0x35)
   (measured: of the 268 calls that send one, a single one has such a number, and it belongs to `CActorBeamCycrops`). Its guard never goes, and with the counter above 0 its life never goes below 1: the end is a mark that has to be broken.
+- **How it ends** (0x1401BBFC0, 0x1401BA5F0). At 1 it falls (motion 32) and lies (33), and a mark comes up 0.4 m from place 40 of its model, 0.6 m wide and with a fifth of
+  its full life. Broken within 8 s, it dies: motion 35, dust at frame 152, and it fades within 8 to 10 s. If not, it gets up (34) with a fifth of its life, and all begins again.
 - **How it moves.** 36 motions with numbers of its own. It walks 0.49 m and turns 30 degrees a second.
 - **What it decides** (0x1402D55D0). Beyond 50 m it waits, or comes on slowly. After each blow it pauses: 100 / (1.2 to 2 times its eagerness) + 0.5 to 1.5 s, in which
   it follows the player or turns to them. Within 3.5 m it strikes with its hands if it wants to. From afar, up to 45 m, if the player is ahead of it, it strikes, too, and
@@ -231,6 +233,18 @@ with two legs in the sense of the classes: `CActorGiant` lies between it and `CA
   them; 311, a ring on the ground under the hand that comes down. All as strong as its magic, 300.
 - **Not built**: the armour of `GMC020`, the half turn in one motion, wandering about without a target, being led by a script, and the shake of the camera when it
   strikes the ground, which is a motion that the program itself holds.
+
+**Marks that have to be broken** (the object at 0x1411A4240, `ActionMarkers` here; read, seen for the giant only). Whoever bears them says where they are on its model, how
+large and with how much life, and for how many seconds, longer on easy (`GameDifficult`, +0x34).
+
+- An actor of its own takes the hits, `CActorCADummy` (class 164), whose balls are the marks. Only the player's hits count (0x14036CC70), those by command 127 half. A mark
+  that is hit shakes for a tenth of a second. Its bearer hears of each hit (message 1007), of the last mark broken (1009) and of the end of the time (1010).
+- While they are there their bearer is no target, for magic neither: a lock on it goes over to the marks, and back to it afterwards, to the point that is nearest to where the
+  mark was (0x140545F80). The first mark within 10 m of the player counts 80 in the choice of a target (0x1406CC210).
+- On the screen a ring lies round each (0x1404336F0): a clock whose hand goes round once until the time is over, and twelve letters, one for each twelfth of the life, which
+  break one after the other. The ring grows faint where it hides the player.
+- Not built: marks that only blows or only magic can break, several that end together, marks on a ball of their own, and the time that stands still while somebody holds the
+  marks (messages 71 and 73).
 
 ## 5. The player's blows
 
@@ -279,7 +293,7 @@ score = ((pitch + side) / 2 + distance) * height + reason
 ```
 
 Pitch and side are 1 straight ahead as the camera looks and fall to 0.1, distance is 1.35 up to a metre and 0.1 from 7 m on, height is 0.1 when only one of the two is in the air.
-The reason is worth more than all of them together: 200 for the one that is locked on, 100 for who has just hit the player, 80 for where the stick points, 60 for who was just
+The reason is worth more than all of them together: 200 for the one that is locked on, 100 for who has just hit the player, 80 for where the stick points or a mark is, 60 for who was just
 hit, 40 for the one of the last half second. Command 88 (`RotateToActionTarget`) turns the body to the winner while the blow begins, unless the stick points 60 degrees elsewhere.
 
 The right stick, pressed, locks on to the first one or lets go; held for 14 frames it turns the camera behind the player. When the locked one dies, the best one for the body is locked instead.

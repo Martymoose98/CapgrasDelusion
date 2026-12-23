@@ -439,23 +439,60 @@ static void LogNearestActor(const tp::K_MATH::CVector& Place, const CActor* pExc
 PlayerInput LevelViewTask::Hunt(uint8_t Held) const noexcept
 {
     static constexpr float kNearEnough = 2.0f;
+    static constexpr float kNearForMagic = 8.0f; // a mark is out of the reach of blows
     static constexpr float kBlowSeconds = 0.4f; // from one press of the button to the next
     static constexpr float kPressSeconds = 0.1f;
     static constexpr float kHoldSeconds = 1.2f; // so long another button is held, and
-    static constexpr float kTurnSeconds = 0.2f; // for the first part of that the player turns to the enemy
+    static constexpr float kTurnSeconds = 0.2f; // for the first part of that it is let go, and the player turns to the enemy
 
     const snow::ActorPlayable& Player = *snow::PlayableManager::GetInstance().GetPlayer();
     std::optional<tp::K_MATH::CVector> Nearest;
+    std::optional<tp::K_MATH::CVector> Boss;
+    bool IsMark = false;
 
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
     {
         const tp::K_MATH::CVector Way = Actor->GetPosition() - Player.GetPosition();
         const bool IsPrey = (Actor->GetKind() & CActor::Kind_Enemy) != 0 && Actor->IsAlive();
 
-        if (IsPrey && (!Nearest || tp::K_MATH::GetLength(Way) < tp::K_MATH::GetLength(*Nearest)))
+        // The mark of a boss is there for some seconds only, so it comes first.
+        if (IsPrey && Actor->GetClassNumber() == static_cast<int32_t>(ActorMan::ClassNumber::CADummy))
+        {
+            Nearest = Way;
+            IsMark = true;
+            break;
+        }
+
+        if (IsPrey && Actor->GetClassNumber() == static_cast<int32_t>(ActorMan::ClassNumber::GiantCycrops))
+        {
+            Boss = Way;
+        }
+        else if (IsPrey && (!Nearest || tp::K_MATH::GetLength(Way) < tp::K_MATH::GetLength(*Nearest)))
         {
             Nearest = Way;
         }
+    }
+
+    // A boss before those who help it, of whom there is no end, but not before one who stands in the way.
+    const bool IsInWay = Boss && Nearest && tp::K_MATH::GetLength(*Nearest) <= kNearEnough && tp::K_MATH::GetLength(*Boss) > kNearEnough;
+
+    if (Boss && !IsMark && !IsInWay)
+    {
+        Nearest = Boss;
+    }
+
+    // Magic goes where the camera looks, but to one that is locked: so it is locked first.
+    if (IsMark && !Player.GetTargetFinder().IsLocked())
+    {
+        PlayerInput Lock;
+        Lock.m_FightHeld = std::fmod(m_PlayedSeconds, kBlowSeconds) < kPressSeconds ? 1u << static_cast<uint32_t>(FightButton::LockOn) : 0u;
+
+        return Lock;
+    }
+
+    if (IsMark)
+    {
+        Held = static_cast<uint8_t>(1u << static_cast<uint32_t>(FightButton::Slot1));
     }
 
     PlayerInput Input;
@@ -471,9 +508,9 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held) const noexcept
         return Input;
     }
 
-    const bool Turns = Held != 0 && std::fmod(m_PlayedSeconds, kHoldSeconds) < kTurnSeconds;
+    const bool LetsGo = Held != 0 && std::fmod(m_PlayedSeconds, kHoldSeconds) < kTurnSeconds;
 
-    if (Turns || std::hypot(Nearest->m_X, Nearest->m_Z) > kNearEnough)
+    if ((LetsGo && !IsMark) || std::hypot(Nearest->m_X, Nearest->m_Z) > (IsMark ? kNearForMagic : kNearEnough))
     {
         // The two directions of the stick, as the camera has them.
         const tp::K_MATH::CMatrix& Camera = CameraManager::GetInstance().GetMatrix();
@@ -484,7 +521,7 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held) const noexcept
     }
     else if (!IsPlace && Held != 0)
     {
-        Input.m_FightHeld = Held;
+        Input.m_FightHeld = LetsGo ? 0u : Held;
     }
     else if (!IsPlace && std::fmod(m_PlayedSeconds, kBlowSeconds) < kPressSeconds)
     {

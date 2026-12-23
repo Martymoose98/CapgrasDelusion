@@ -13,12 +13,11 @@
     { "at": "2026-12-22T14:38", "functions": 4086, "bytes": 2585819 },
     { "at": "2026-12-22T18:03", "functions": 4208, "bytes": 2639997 },
     { "at": "2026-12-22T18:36", "functions": 4232, "bytes": 2647667 },
-    { "at": "2026-12-22T18:44", "functions": 4287, "bytes": 2678198 }
+    { "at": "2026-12-22T18:44", "functions": 4287, "bytes": 2678198 },
+    { "at": "2026-12-22T19:55", "functions": 4314, "bytes": 2692979 }
   ],
   "groups": ["The way through the story", "Fighting", "People and animals", "Menus", "Picture", "Sound", "Engine and files", "Checks"],
   "orders": [
-    { "group": "Fighting", "status": "doing", "title": "The first boss", "detail": "It fights, and loses its life to blows. What ends the fight is still missing." },
-
     { "group": "Fighting", "status": "todo", "title": "The other spells", "detail": "The execution next; then the others, as the story gives them." },
     { "group": "Fighting", "status": "todo", "title": "All the other enemies", "detail": "The largest part of the game that is hardly begun." },
     { "group": "Fighting", "status": "todo", "title": "Companions who fight", "detail": "Kaine goes along already, but leaves the fighting to the player." },
@@ -34,6 +33,7 @@
     { "group": "Engine and files", "status": "todo", "title": "Vibration, and pads that only DirectInput knows", "detail": "" },
     { "group": "Checks", "status": "todo", "title": "Side by side with the original", "detail": "The same places and moments in both, picture against picture." },
 
+    { "group": "Fighting", "status": "done", "commit": "ff9f340", "title": "The first boss", "detail": "A giant, and a mark that has to be broken in time. The way on after it is open." },
     { "group": "People and animals", "status": "done", "commit": "522e9ab", "title": "Eagles that fly", "detail": "They hung in the air. Now they beat their wings, and lean into their curves." },
     { "group": "Fighting", "status": "done", "commit": "059e179", "title": "The dark hand", "detail": "With the flash, the sound and the blood of a blow that meets." },
     { "group": "Picture", "status": "done", "commit": "b6ede8b", "title": "The rest of the picture", "detail": "Eyes, blurs, dissolving, lights that move, glows and shadows of texts. All 39 passes have their place." },

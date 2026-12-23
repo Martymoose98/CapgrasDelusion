@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/ActionMarkers.h"
 #include "game/ActionTargets.h"
 #include "game/ActorMan.h"
 #include "game/AppDecalManager.h"
@@ -490,6 +491,7 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     BulletMan::GetInstance().Execute(DeltaSeconds);
     DamageMan::GetInstance().Execute();
     Actors.Update(DeltaSeconds);
+    ActionMarkers::GetInstance().Update(DeltaSeconds);
     StageWind::GetInstance().Update(DeltaSeconds);
 
     for (const std::unique_ptr<CActor>& Actor : Actors.GetActors())
@@ -539,6 +541,7 @@ void CGameTask::ReleaseMap(void)
     LevelCameras::GetInstance().Unload();
     CameraManager::GetInstance().GetShakes().StopAll(); // in 0x140346320 (read); that it is called here is inferred
     CompanionMan::GetInstance().EndMap();
+    ActionMarkers::GetInstance().Clear();
     ActorMan::GetInstance().DeleteAll();
     CScriptMan::GetInstance().Unload();
     CollisionWorld::GetInstance().RemoveAll();

@@ -45,6 +45,8 @@ constexpr CActorVehicle::MotionNumber ToNumber(GiantMotion Which) noexcept
 class CActorGiant : public CActorVehicle
 {
 public:
+    static constexpr int32_t kHeadPart = 40; // the numbered place of the model
+
     /** @brief 18, 98 and 99 (measured in the vtables): walls do not shield it, and it has a body. */
     bool IsShieldedByWalls(void) const noexcept override { return false; }
     int32_t GetBodyNumber(void) const noexcept override { return kBody; }
@@ -59,7 +61,7 @@ public:
     /** @brief 340: 0x1401B87F0 (read). */
     bool IsDown(void) const noexcept override;
 
-    /** @brief 180: 0x1401B8900 (read), of its messages only the one for a blow that was turned back. */
+    /** @brief 180: 0x1401B8900 with 0x140199A50 (read), of their messages those of marks and the one for a blow that was turned back. */
     int32_t HandleMessage(const ActorMessage& Message) override;
 
     /** @brief 372: 0x1401BB6A0 (read). */
@@ -87,7 +89,8 @@ private:
 /**
  * @brief The giant with one eye (models GMC010 and GMC020). Class name from RTTI (vtable 0x140B1D970), 25 functions of its own and nine
  * states for its battle. It comes nearer, strikes with both hands and one after the other, throws something from afar and roars; hits hurt
- * it, but it does not flinch. Not built: the armour of GMC020 and what depends on it, the turn by half a circle, and how a script leads it.
+ * it, but it does not flinch, and at the end it lies there with a mark on it. Not built: the armour of GMC020 and what depends on it, the
+ * turn by half a circle, and how a script leads it.
  */
 class CActorGiantCycrops final : public CActorGiant
 {
@@ -105,8 +108,20 @@ public:
     float GetHitBallRadius(int32_t Ball) const noexcept override;
     tp::K_MATH::CVector GetHitBallCenter(int32_t Ball) const noexcept override;
 
+    /** @brief Its last life is a mark that the player has to break (CStateActionMarker_Giant). As long as this is so no hit costs any. */
+    void SetMarked(bool Value) noexcept { m_bIsMarked = Value; }
+
+    /** @brief What the player has done to such a mark, which counts for the next one, too. +0x150D4. */
+    int32_t GetMarkDamage(void) const noexcept { return m_MarkDamage; }
+
+    int32_t HandleMessage(const ActorMessage& Message) override;
+
     /** @brief 331: 0x1401BA950 (run in an emulator for each eighth of a frame, but for the two directions by chance, which are read). */
     bool GetAttackHits(CAttacker::Hits& Hits, MotionNumber Motion, float Frame) const override;
+
+protected:
+    /** @brief 171: 0x1401BCF50 (read), but for the armour of the larger one. */
+    bool TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball) override;
 
 private:
     static constexpr int32_t kBallCount = 6;
@@ -116,4 +131,7 @@ private:
 
     bool GetSwingHits(CAttacker::Hits& Hits, bool IsRight, float Frame) const;
     bool GetBackSwingHits(CAttacker::Hits& Hits, bool IsRight, float Frame) const;
+
+    bool m_bIsMarked = false; // +0x150D0 and +0x150D1
+    int32_t m_MarkDamage = 0; // +0x150D4
 };

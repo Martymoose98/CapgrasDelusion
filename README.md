@@ -6,9 +6,10 @@ game, and the notes behind it: how its engine, renderer, start-up and file forma
 > *Capgras delusion: the belief that someone has been replaced by an identical double.*
 
 **Status: the beginning of the story can be played.** "New Game" leads from the main menu through the opening scene into the first map and
-its first fights, against enemies that strike back. The maps run by the game's own scripts: you walk from one to the next, talk to people,
-buy things, have your weapons made better, save and continue. The story can't be played through yet: most magic, most enemies, the bosses,
-quests and most scenes are missing. Every picture, text, mesh and sound comes out of your copy of the game, through the rebuilt engine.
+its first fights, up to the first boss and past it. The maps run by the game's own scripts: you walk from one to the next, talk to people,
+buy things, have your weapons made better, save and continue. The story can't be played through yet: most magic, most enemies, all bosses
+but the first, quests and most scenes are missing. Every picture, text, mesh and sound comes out of your copy of the game, through the
+rebuilt engine.
 
 **Made with AI, checked against the game.** Most of the code is written by Claude (Anthropic), by strict rules, and compared with the original
 program wherever that can be done: motions bone by bone, damage number by number, the save file byte for byte. What does not work yet is in
@@ -36,7 +37,7 @@ the table below.
 | talking to people, with voices, choices and what follows from them; information windows, captions; people who notice the player, turn to them and move their lips; towns whose people stay, wander and walk their ways | |
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, bring people, animals, groups of enemies, things and doors into them, and take life from the player who falls | what animals and enemies do by themselves, most fights, quests, most scenes of the story |
 | characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand, the book that flies along; Kaine goes along, over walls and round them; the player walks, runs, dashes, dodges, guards, climbs ladders, opens doors, turns round, jumps, falls and strikes by the game's own numbers and lists, with the game's camera behind; the dark blast, the dark lance and the dark hand | the other magic |
-| the first fights, with large and small shades that strike back, blood and footprints on the ground, and the game over; Kaine, who goes with the player; the village's cats, and the eagles | all other enemies and animals, companions who fight |
+| the first fights, with large and small shades that strike back, the first boss, blood and footprints on the ground, and the game over; Kaine, who goes with the player; the village's cats, and the eagles | all other enemies and animals, companions who fight |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.

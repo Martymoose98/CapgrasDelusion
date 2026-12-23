@@ -3,6 +3,17 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-22 - The first boss
+
+![A giant of black and yellow letters bends over the player and the small enemies round them](journal/2026_12_22_first_boss.jpg)
+
+- The first boss fights and can be beaten. A giant comes nearer, strikes with both hands, throws things and roars. At the end of its life it
+  goes down and bears a mark, with a clock round it: whoever breaks the mark in time has won, else it gets up again.
+- So the first map can be played from its first fight to the way out. A program has done it, with the scenes of the story switched off; the
+  one after the fight was looked at by itself.
+- The hits of the giant's blows were compared with those that the original's own function gives for each picture of a motion.
+- Large enemies fade when they stand between the player and the camera. They were meant to before, but the way was measured to their feet.
+
 ## 2026-12-22 - Eagles that fly
 
 ![An eagle with spread wings against a blue sky with clouds](journal/2026_12_22_eagles.jpg)

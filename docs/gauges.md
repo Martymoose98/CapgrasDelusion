@@ -61,5 +61,4 @@ Scripts do, mostly through two functions of the common one: `LIB_SET_OPEN_2D_GAU
 
 - The digital world's set; the gauges of single enemies, of friends and of fish.
 - The marks on the magic's gauge that say what the chosen magic costs (0x1400B7930), and what one in preparation has reserved.
-- How much life a boss has left: its gauge is full until there are fights.
 - The player's setting that hides all of this.

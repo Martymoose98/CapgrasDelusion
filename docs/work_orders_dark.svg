@@ -1,13 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 236" width="840" height="236" role="img" aria-label="25 % of the game's code is rebuilt: 4,287 of 43,183 functions" font-family="Palatino Linotype, Book Antiqua, Palatino, Georgia, serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 236" width="840" height="236" role="img" aria-label="25 % of the game's code is rebuilt: 4,314 of 43,183 functions" font-family="Palatino Linotype, Book Antiqua, Palatino, Georgia, serif">
 <rect width="840" height="236" fill="#15181a"/>
 <text x="28" y="42" font-size="24" fill="#e4e7e4">Work orders</text>
 <text x="28" y="84" font-size="17" fill="#9aa2a0"><tspan font-size="34" fill="#e4e7e4">25 %</tspan>  of the game's code is rebuilt</text>
-<text x="812" y="84" font-size="16" text-anchor="end" fill="#9aa2a0">4,287 of 43,183 functions</text>
+<text x="812" y="84" font-size="16" text-anchor="end" fill="#9aa2a0">4,314 of 43,183 functions</text>
 <rect x="28" y="104" width="784" height="22" fill="#2a2f31"/>
-<rect x="28" y="104" width="192.3" height="22" fill="#4fae86"/>
+<rect x="28" y="104" width="193.4" height="22" fill="#4fae86"/>
 <path d="M19 104H821M19 126H821M28 95V135M812 95V135" stroke="#e4e7e4" stroke-width="2" fill="none"/>
-<text x="28" y="159" font-size="16" fill="#e4e7e4"><tspan fill="#9aa2a0">In work  </tspan>The first boss</text>
-<text x="812" y="159" font-size="16" text-anchor="end" fill="#9aa2a0"><tspan fill="#e4e7e4">1</tspan> in work</text>
+<text x="812" y="159" font-size="16" text-anchor="end" fill="#9aa2a0"><tspan fill="#e4e7e4">0</tspan> in work</text>
 <text x="812" y="183" font-size="16" text-anchor="end" fill="#9aa2a0"><tspan fill="#e4e7e4">14</tspan> open</text>
-<text x="812" y="207" font-size="16" text-anchor="end" fill="#9aa2a0"><tspan fill="#e4e7e4">49</tspan> done</text>
+<text x="812" y="207" font-size="16" text-anchor="end" fill="#9aa2a0"><tspan fill="#e4e7e4">50</tspan> done</text>
 </svg>

@@ -192,6 +192,13 @@ float CActorVehicle::GetMotionFrame(void)
     return pPlayer != nullptr ? pPlayer->GetFrame() : 0.0f;
 }
 
+void CActorVehicle::Kill(void)
+{
+    m_Numbers.SetLife(0);
+    m_Numbers.SetFlag(Param::ParameterSetAccessor::Flag_Alive, false);
+    OnDeath();
+}
+
 void CActorVehicle::OnDeath(void)
 {
     ScriptActors::GetInstance().Forget(*this);

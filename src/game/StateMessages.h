@@ -20,9 +20,14 @@ struct StateMessage
     static constexpr int32_t kBackToOwnState = 0x14; // 0x1401A5B60, when it has got over a hit
     static constexpr int32_t kTurnedBack = 0xA; // its blow has met a guard just in time: 0x14019A00F
     static constexpr int32_t kEndScript = 0x14;      // 0x1406E8BC0 and 0x1406E8840
+    static constexpr int32_t kDies = 0x18;        // whatever life it has: 0x1401BCD30
     static constexpr int32_t kStartScript = 0x1D; // 0x14070B2B0 and 0x1407073E0
     static constexpr int32_t kAtWall = 0x23;      // with the CollisionHit: 0x140199400
     static constexpr int32_t kOutside = 0x3F;     // has left the area where it may go: 0x14019B090
+
+    // Of a mark on it (ActionMarkers): it is broken, or its time is over. 0x140199A50 and 0x1401BC360.
+    static constexpr int32_t kMarkIsBroken = 0x49;
+    static constexpr int32_t kMarkIsOver = 0x4A;
 
     // The player speaks to somebody, with a SpokenTo; and it is over, whatever is still to be said. 0x1402FE7A0 and 0x1402FE720.
     static constexpr int32_t kSpokenTo = 0x4B;

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "capgras/Log.h"
+#include "game/ActionMarkerRings.h"
 #include "game/BattleGauges.h"
 #include "game/ButtonSigns.h"
 #include "game/CCaptionText.h"
@@ -101,6 +102,7 @@ void GameWindows::TakeFiles(void)
                                            m_Font);
 
     BattleGauges::GetInstance().SetFiles(*m_Packs[Pack_Battle]);
+    ActionMarkerRings::GetInstance().SetFiles(*m_Packs[Pack_Battle]);
     MiniMap::GetInstance().SetFiles(*m_Packs[Pack_Battle], *m_Packs[Pack_MapIcons], m_Font);
     ButtonSigns::GetInstance().SetFiles(*m_Packs[Pack_Signs], *m_Packs[Pack_Keys]);
 
@@ -147,6 +149,7 @@ void GameWindows::Finalize(void)
     if (m_bIsReady)
     {
         BattleGauges::GetInstance().Finalize();
+        ActionMarkerRings::GetInstance().Finalize();
         MiniMap::GetInstance().Finalize();
         ButtonSigns::GetInstance().Finalize();
         ScriptCaptions::GetInstance().Finalize();
@@ -196,6 +199,7 @@ void GameWindows::Update(float DeltaSeconds, const char* pPhase)
     }
 
     BattleGauges::GetInstance().Update(DeltaSeconds);
+    ActionMarkerRings::GetInstance().Update(DeltaSeconds);
     MiniMap::GetInstance().Update(DeltaSeconds);
     EventCards::GetInstance().Update(DeltaSeconds);
 
@@ -242,6 +246,9 @@ void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTa
                   Settings.ShowsSmallMap() ? MiniMap::GetInstance().GetRoot() : nullptr,
                   RadioWindow::GetInstance().GetRoot(),
                   EventCards::GetInstance().GetRoot() };
+
+        const auto Rings = ActionMarkerRings::GetInstance().GetRoots();
+        Roots.insert(Roots.begin(), Rings.begin(), Rings.end());
     }
     else
     {

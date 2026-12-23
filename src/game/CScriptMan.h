@@ -114,6 +114,7 @@ public:
         Pause_World = 0x4,  // wind and light of the map, and who goes a way: 0x14070DC2F and 0x14070DDD8 (read)
         Pause_Scripts = 0x10,
         Pause_Timers = 0x20, // of the scripts, _Wait among them
+        Pause_Marks = 0xC0,  // with one of these two the marks of ActionMarkers cannot be hit: 0x14036EA80 (read)
     };
 
     /** @brief What the commands ask of the player's settings, which stand in front of all save files (SystemSaveData). */
