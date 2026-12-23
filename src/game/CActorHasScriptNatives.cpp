@@ -260,6 +260,41 @@ void CActorHasScript::PlayMotion(Values Arguments)
     }
 }
 
+/**
+ * @brief The player can press the button at it from now on, and its program hears of that with the symbol: the symbol of the marker, the
+ * part of the model (below 0 the actor itself), from where the marker shows, the reach, and how far in degrees the player and it may be
+ * turned away from each other. 0x140122672 with 0x14035CDE0 (read). Not built: the last value (+0x2C), which all animals give as 0.
+ */
+void CActorHasScript::AddActionTarget(Values Arguments)
+{
+    static constexpr size_t kPart = 1;
+    static constexpr size_t kShows = 2;
+    static constexpr size_t kReach = 3;
+    static constexpr size_t kPlayerFacing = 4;
+    static constexpr size_t kFacing = 5;
+    static constexpr float kAnyHeight = -1.0f;
+
+    const std::span<const ActionTarget> Others = ActionTargets::GetInstance().GetTargets();
+
+    if (std::any_of(Others.begin(), Others.end(), [this](const ActionTarget& Next) { return Next.m_Actor == GetHandle(); }))
+    {
+        return;
+    }
+
+    const int32_t Part = GetInt(Arguments, kPart);
+    ActionTarget New;
+    New.m_Id = ActionTarget::kNoId;
+    New.m_Actor = GetHandle();
+    New.m_Place = Part < 0 ? GetMatrix() : GetPartPlace(Part);
+    New.m_ShowDistance = GetFloat(Arguments, kShows);
+    New.m_Reach = GetFloat(Arguments, kReach);
+    New.m_ReachUp = kAnyHeight;
+    New.m_LeastPlayerFacing = std::cos(GetFloat(Arguments, kPlayerFacing) * kRadiansPerDegree);
+    New.m_LeastFacing = std::cos(GetFloat(Arguments, kFacing) * kRadiansPerDegree);
+    New.m_Symbol = GetInt(Arguments, 0);
+    ActionTargets::GetInstance().Add(New);
+}
+
 bool CActorHasScript::CallMotionNative(int32_t Number, Values Arguments)
 {
     const int32_t Index = GetInt(Arguments, 0);
@@ -405,10 +440,7 @@ bool CActorHasScript::CallActorNative(int32_t Number, Values Arguments)
 
     case ActorNative::LeaveWord: capgras::NotBuilt(0x140124120, "the words that enemies leave"); return true;
 
-    case ActorNative::AddActionTarget:
-        capgras::NotBuilt(0x140122672, "animals that the player can catch or use with the button");
-        return true;
-
+    case ActorNative::AddActionTarget: AddActionTarget(Arguments); return true;
     case ActorNative::RemoveActionTarget: ActionTargets::GetInstance().RemoveOf(GetHandle()); return true;
 
     case ActorNative::SetStepSounds:

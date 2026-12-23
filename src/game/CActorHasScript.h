@@ -172,6 +172,7 @@ private:
     void ChangeState(Values Arguments);
     void ChangeMovement(Values Arguments, bool Now);
     void PlayMotion(Values Arguments);
+    void AddActionTarget(Values Arguments);
     float GetMovementValue(std::string_view Name) const;
     void MakeHit(Values Arguments) const;
     void MakeEffect(Values Arguments) const;

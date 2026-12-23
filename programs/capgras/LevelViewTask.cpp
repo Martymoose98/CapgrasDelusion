@@ -539,11 +539,14 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
         return Go;
     }
 
+    std::optional<tp::K_MATH::CVector> Animal;
+
     for (const ActionTarget& Target : ActionTargets::GetInstance().GetTargets())
     {
-        static constexpr int32_t kBody = 8; // the symbol of its marker
+        static constexpr int32_t kBody = 8;   // the symbols of their markers
+        static constexpr int32_t kCatches = 9;
 
-        if (Target.m_Symbol != kBody || Target.m_Id != ActionTarget::kNoId)
+        if ((Target.m_Symbol != kBody && Target.m_Symbol != kCatches) || Target.m_Id != ActionTarget::kNoId)
         {
             continue;
         }
@@ -556,8 +559,18 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
             return Use;
         }
 
+        const tp::K_MATH::CVector Way = Target.m_Place.GetColumn(tp::K_MATH::kTranslationColumn) - Player.GetPosition();
+
+        if (!Animal || tp::K_MATH::GetLength(Way) < tp::K_MATH::GetLength(*Animal))
+        {
+            Animal = Way;
+        }
+    }
+
+    if (Animal)
+    {
         PlayerInput Go;
-        Go.m_Move = GetStickTo(Target.m_Place.GetColumn(tp::K_MATH::kTranslationColumn) - Player.GetPosition());
+        Go.m_Move = GetStickTo(*Animal);
 
         return Go;
     }

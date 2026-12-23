@@ -42,6 +42,8 @@ const ActorKind* FindActorKind(std::string_view Model) noexcept
         { "CAT010", ActorMan::ClassNumber::Animal, {}, kAnimalMotions },
         { "DOG010", ActorMan::ClassNumber::Animal, {}, kAnimalMotions },
         { "PIG010", ActorMan::ClassNumber::Animal, {}, kAnimalMotions },
+        { "LIZARD010", ActorMan::ClassNumber::Animal, {}, kAnimalMotions },
+        { "MOUSE010", ActorMan::ClassNumber::Animal, {}, kAnimalMotions },
         { "SHEEP010", ActorMan::ClassNumber::AnimalHasTwoSequencer, {}, kSheepMotions },
         { "GAG010", ActorMan::ClassNumber::Animal, {}, kSheepMotions, "SHEEP010" }, // goats
         { "MML010", ActorMan::ClassNumber::MachomanLeader, kLeaderSpeeds },
