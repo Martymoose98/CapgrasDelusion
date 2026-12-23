@@ -19,7 +19,7 @@ static bool IsIntact(const ChainShapeRecord& Record) noexcept { return IsWhole(R
 template <typename Record>
 static std::span<const Record> ReadTable(const Kpk& Tables, int32_t Part) noexcept
 {
-    const std::span<const Record> Records = tp::res::GetCtfRecords<Record>(Tables.GetBytes(Part), '\0', kTableVersion);
+    const std::span<const Record> Records = tp::res::GetCtfRecords<Record>(Tables.GetBytes(Part), kTableVersion);
 
     for (const Record& Next : Records)
     {

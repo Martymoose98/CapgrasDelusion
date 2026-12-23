@@ -1,6 +1,7 @@
 #include "game/CPathCamera.h"
 
 #include <numbers>
+#include <utility>
 
 CPathCamera& CPathCamera::GetInstance(void)
 {
@@ -37,6 +38,33 @@ void CPathCamera::Start(float Seconds, float End) noexcept
 
     m_bHasEnded = false;
     m_bIsPlaying = true;
+    m_bGoesAlone = false;
+    m_OnEnd = nullptr;
+}
+
+void CPathCamera::StartAlone(float Speed, std::function<void(void)> OnEnd)
+{
+    static constexpr float kToItsEnd = -1.0f;
+
+    Start(0.0f, kToItsEnd);
+    m_bGoesAlone = true;
+    m_Speed = Speed;
+    m_OnEnd = std::move(OnEnd);
+}
+
+void CPathCamera::Calculate(bool IsActive, float Seconds)
+{
+    if (!IsActive || !m_bIsPlaying || !m_bGoesAlone)
+    {
+        return;
+    }
+
+    MoveTo(m_Seconds + Seconds * m_Speed);
+
+    if (const std::function<void(void)> OnEnd = m_bHasEnded ? std::exchange(m_OnEnd, nullptr) : nullptr)
+    {
+        OnEnd();
+    }
 }
 
 void CPathCamera::MoveTo(float Seconds) noexcept

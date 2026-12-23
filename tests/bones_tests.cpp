@@ -284,6 +284,13 @@ static void TestChainTables(void)
     CHECK(Tables.m_Chains[0].m_JointCount == 3 && Tables.m_Shapes[0].m_Kind == ChainShapeRecord::Kind_Capsule);
     CHECK(PhysicalChainTables::CountDamaged(tp::res::Kpk(Model)) == 0);
 
+    // The game does not look at the fourth letter.
+    std::vector<uint8_t> OfOtherKind = Chains.GetBytes();
+    OfOtherKind[offsetof(tp::res::CtfHeader, m_Kind)] = 'g';
+    CHECK(PhysicalChainTables::Read(tp::res::Kpk(MakeModel(OfOtherKind, Shapes.GetBytes()))).m_Chains.size() == 1);
+    CHECK(tp::res::GetCtfRecords<ChainRecord>(OfOtherKind, 'g', kVersion).size() == 1);
+    CHECK(tp::res::GetCtfRecords<ChainRecord>(OfOtherKind, '\0', kVersion).empty());
+
     // Another version has other records; without tables there is nothing to read and nothing wrong.
     std::vector<uint8_t> Other = Chains.GetBytes();
     Other[offsetof(tp::res::CtfHeader, m_Version)] = kVersion + 1;

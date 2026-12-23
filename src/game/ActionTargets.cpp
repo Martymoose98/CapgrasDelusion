@@ -1,7 +1,10 @@
 #include "game/ActionTargets.h"
 
+#include <algorithm>
 #include <cmath>
+#include <numbers>
 
+#include "game/CGameTask.h"
 #include "game/ScriptCallbacks.h"
 
 using tp::K_MATH::CMatrix;
@@ -38,7 +41,13 @@ bool ActionTarget::IsInReach(const CMatrix& Player, float PlayerRadius) const no
                                Player.GetColumn(tp::K_MATH::kTranslationColumn).m_Y);
     const float Reach = m_Reach + PlayerRadius;
 
-    return PlayerFacing >= m_LeastPlayerFacing && Facing >= m_LeastFacing && (Reach < 0.0f || Reach >= Distance) &&
+    // Somebody who is seen from the side may stand a little behind the player.
+    static constexpr float kWidestAngle = 100.0f * std::numbers::pi_v<float> / 180.0f;
+    static const float kLeastFacingFromSide = std::cos(kWidestAngle);
+    const bool IsBesidePlayer = CGameTask::GetInstance().IsSideView() && m_Id == kNoId;
+    const float LeastPlayerFacing = IsBesidePlayer ? std::min(m_LeastPlayerFacing, kLeastFacingFromSide) : m_LeastPlayerFacing;
+
+    return PlayerFacing >= LeastPlayerFacing && Facing >= m_LeastFacing && (Reach < 0.0f || Reach >= Distance) &&
            (m_ReachUp < 0.0f || m_ReachUp >= Height);
 }
 

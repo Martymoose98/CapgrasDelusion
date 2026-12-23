@@ -694,6 +694,7 @@ add_library(game STATIC
     src/game/AssetManager.cpp
     src/game/AssetManager.h
     src/game/AttackKey.cpp
+    src/game/AutoWalk.cpp
     src/game/AttackKey.h
     src/game/BackgroundScene.cpp
     src/game/BackgroundScene.h
@@ -1281,6 +1282,8 @@ add_executable(capgras WIN32
     programs/capgras/SceneList.h
     programs/capgras/SceneViewTask.cpp
     programs/capgras/SceneViewTask.h
+    programs/capgras/TestWay.cpp
+    programs/capgras/TestWay.h
     programs/capgras/TextureViewTask.cpp
     programs/capgras/TextureViewTask.h)
 target_link_libraries(capgras PRIVATE game capgras_options d3dcompiler winmm)

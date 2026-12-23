@@ -11,18 +11,38 @@ CFixPositionCamera& CFixPositionCamera::GetInstance(void)
     return s_Instance;
 }
 
-void CFixPositionCamera::LookAlong(const CVector& Direction) noexcept
+CFixPositionCamera::CFixPositionCamera(void) noexcept
 {
-    static constexpr float kFar = 1.0f; // retail keeps the distance of before; only the direction counts
+    static constexpr float kBend = 0.4f * 16.0f; // 0x14033FEB0
 
+    m_Eye.m_Bend = m_TargetWay.m_Bend = m_ViewChanging.m_Bend = kBend;
+}
+
+template <typename Value>
+void CFixPositionCamera::Start(tp::mot::CAtanNoSec<Value>& Way, const Value& From, const Value& To, float Seconds) noexcept
+{
+    const bool IsAtOnce = Seconds <= 0.0f;
+
+    Way.m_Start = IsAtOnce ? To : From;
+    Way.m_Value = Way.m_Start;
+    Way.m_Goal = To;
+    Way.m_Time = 0.0f;
+    Way.m_Duration = IsAtOnce ? 0.0f : Seconds;
+}
+
+void CFixPositionCamera::SetPlace(const CVector& Place, float Seconds) noexcept { Start(m_Eye, m_Eye.m_Value, Place, Seconds); }
+
+void CFixPositionCamera::LookAlong(const CVector& Direction, float Seconds) noexcept
+{
     m_Watched = {};
-    m_Target = m_Eye + Direction * kFar;
+    Start(m_TargetWay, m_Target, m_Eye.m_Goal + Direction * m_Distance, Seconds);
 }
 
 void CFixPositionCamera::LookAtPlace(const CVector& Place) noexcept
 {
     m_Watched = {};
     m_Target = Place;
+    Start(m_TargetWay, Place, Place, 0.0f);
 }
 
 void CFixPositionCamera::LookAt(const CActor& Actor, float Height) noexcept
@@ -84,11 +104,7 @@ CVector CFixPositionCamera::FindTargetInPart(const CVector& Eye, const CVector& 
 
 void CFixPositionCamera::SetFieldOfView(float Radians, float Seconds) noexcept
 {
-    m_ViewChanging.m_Start = Seconds > 0.0f ? m_FieldOfView : Radians;
-    m_ViewChanging.m_Value = m_ViewChanging.m_Start;
-    m_ViewChanging.m_Goal = Radians;
-    m_ViewChanging.m_Time = 0.0f;
-    m_ViewChanging.m_Duration = Seconds;
+    Start(m_ViewChanging, m_FieldOfView, Radians, Seconds);
     m_FieldOfView = m_ViewChanging.m_Value;
 }
 
@@ -99,15 +115,23 @@ void CFixPositionCamera::Calculate(bool IsActive, float Seconds)
         return;
     }
 
+    m_Eye.Step(Seconds);
+    m_TargetWay.Step(Seconds);
+    m_ViewChanging.Step(Seconds);
+
+    const CVector& Eye = m_Eye.m_Value;
+    m_Target = m_TargetWay.m_Value;
+
     if (const CActor* const pActor = CActor::Find(m_Watched))
     {
         const CVector Place = pActor->GetPosition() + CVector{ 0.0f, m_Height, 0.0f };
-        m_Target = m_bFollowsInPart ? FindTargetInPart(m_Eye, Place, m_Middle, m_Shares) : Place;
+        m_Target = m_bFollowsInPart ? FindTargetInPart(Eye, Place, m_Middle, m_Shares) : Place;
+        Start(m_TargetWay, m_Target, m_Target, 0.0f);
     }
 
-    m_ViewChanging.Step(Seconds);
     m_FieldOfView = m_ViewChanging.m_Value;
 
-    const CVector Way = m_Target - m_Eye;
-    m_Matrix = MakeOrbit(m_Target, GetYawOf(Way), GetPitchOf(Way), 0.0f, tp::K_MATH::GetLength(Way));
+    const CVector Way = m_Target - Eye;
+    m_Distance = tp::K_MATH::GetLength(Way);
+    m_Matrix = MakeOrbit(m_Target, GetYawOf(Way), GetPitchOf(Way), 0.0f, m_Distance);
 }

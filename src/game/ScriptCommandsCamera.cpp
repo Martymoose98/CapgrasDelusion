@@ -9,14 +9,17 @@
 #include "game/CActorHumanNpc.h"
 #include "game/CActorPartner.h"
 #include "game/CFixPositionCamera.h"
+#include "game/CGameTask.h"
 #include "game/CSnowCamera.h"
 #include "game/CScriptMan.h"
+#include "game/CPathCamera.h"
 #include "game/CameraShaker.h"
 #include "game/LevelCameras.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptCommands.h"
+#include "game/ScriptScenes.h"
 
 /** @brief Commands about the camera, and those that make the player do something or keep them from it. */
 
@@ -25,6 +28,8 @@ using snow::ScriptAction;
 using tp::K_MATH::CVector;
 
 static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
+
+static std::function<void(void)> GetFunction(ScriptCall& Call, size_t Index) { return ScriptCallbacks::MakeRequest(Call.GetText(Index)); }
 
 // ---- the camera -------------------------------------------------------------------------------------------------------------------------
 
@@ -129,6 +134,47 @@ static void ResetFreeCameraWithAngles(ScriptCall& Call)
     CSnowCamera& Camera = CSnowCamera::GetInstance();
     Camera.BeginAgain();
     Camera.TurnFromBehind(Call.GetFloat(0) * kRadiansPerDegree, Call.GetFloat(1) * kRadiansPerDegree, GetOption(Call, 2));
+}
+
+/** @brief From one place at another, as if it had stood there and looked so. 0x1406F2260 (read). */
+static void ResetFreeCameraAlong(ScriptCall& Call)
+{
+    const CVector From = { Call.GetFloat(0), Call.GetFloat(1), Call.GetFloat(2) };
+    const CVector To = { Call.GetFloat(3), Call.GetFloat(4), Call.GetFloat(5) };
+    CSnowCamera& Camera = CSnowCamera::GetInstance();
+
+    Camera.BeginAgain();
+    Camera.LookAlong(To - From);
+}
+
+/**
+ * @brief The camera goes along a way of the map while something is told: its number, seconds until it is there, a function for its end, and
+ * one number more that changes nothing. 0x1406E44A0 (read), but for the finer detail that the picture has meanwhile. What stands under the
+ * numbers 2 and 12 at 0x1411595C0 is inferred from the files: as many frames as the scripts wait for.
+ */
+static void BeginIntroduction(ScriptCall& Call)
+{
+    static constexpr int32_t kFile = 2;
+    static constexpr int32_t kOtherFile = 12;
+    static constexpr int32_t kOfOtherFile = 10; // from this number on
+
+    const int32_t Number = Call.GetInt(0);
+    const bool IsOther = Number >= kOfOtherFile;
+    const auto Way = ScriptScenes::GetInstance().FindCamera(IsOther ? kOtherFile : kFile,
+                                                            static_cast<uint32_t>(IsOther ? Number - kOfOtherFile : Number));
+    CPathCamera& Camera = CPathCamera::GetInstance();
+
+    if (!Camera.SetPath(Way))
+    {
+        capgras::Log("the map has no way %d for a camera", Number);
+        return;
+    }
+
+    Camera.SetPlace({});
+    Camera.StartAlone(1.0f, GetFunction(Call, 2));
+    Camera.Calculate(true, 0.0f);
+    CameraManager::GetInstance().Add(Camera);
+    CameraManager::GetInstance().SetActive(Camera, Call.GetFloat(1), CameraBlend::FromPicture);
 }
 
 /** @brief 0x1406E93B0 (read). */
@@ -257,7 +303,62 @@ static bool WaitForStatus(ScriptCall& Call)
     return pPlayer != nullptr && pPlayer->IsStatusReserved() && Left > 0.0f;
 }
 
-static std::function<void(void)> GetFunction(ScriptCall& Call, size_t Index) { return ScriptCallbacks::MakeRequest(Call.GetText(Index)); }
+/** @brief 0x140706EE0 and 0x140706ED0 (read). */
+template <bool IsSideView>
+static void SetSideView(ScriptCall&)
+{
+    CGameTask::GetInstance().SetSideView(IsSideView);
+}
+
+/** @brief 0x1406F40B0 (read): any number but 1 and 2 is 0. */
+static void SetActionMode(ScriptCall& Call)
+{
+    using snow::ActionMode;
+
+    if (ActorPlayable* const pPlayer = GetPlayer())
+    {
+        const auto Mode = static_cast<ActionMode>(Call.GetInt(0));
+        pPlayer->SetActionMode(Mode == ActionMode::Room || Mode == ActionMode::Other ? Mode : ActionMode::Field);
+    }
+}
+
+/** @brief The pace, an angle in the world in degrees, a number that is not looked at, and a function for its end. 0x140709E80 (read). */
+static void StartAutoWalk(ScriptCall& Call)
+{
+    if (ActorPlayable* const pPlayer = GetPlayer())
+    {
+        const auto Pace = static_cast<snow::AutoWalk::Pace>(Call.GetInt(0));
+        pPlayer->StartAutoWalk(Call.GetFloat(1) * kRadiansPerDegree, Pace, GetFunction(Call, 3));
+    }
+}
+
+/** @brief The pace, a place, a number that is not looked at, and the function. 0x140709D30 (read). */
+static void StartAutoWalkTo(ScriptCall& Call)
+{
+    if (ActorPlayable* const pPlayer = GetPlayer())
+    {
+        const auto Pace = static_cast<snow::AutoWalk::Pace>(Call.GetInt(0));
+        pPlayer->StartAutoWalkTo({ Call.GetFloat(1), Call.GetFloat(2), Call.GetFloat(3) }, Pace, GetFunction(Call, 5));
+    }
+}
+
+/** @brief 0x1406E8B20 (read). */
+static void StopAutoWalk(ScriptCall&)
+{
+    if (ActorPlayable* const pPlayer = GetPlayer())
+    {
+        pPlayer->StopAutoWalk();
+    }
+}
+
+/** @brief 0x1406EFAC0 (read). */
+static void SetGoesAlongPicture(ScriptCall& Call)
+{
+    if (ActorPlayable* const pPlayer = GetPlayer())
+    {
+        pPlayer->SetGoesAlongPicture(Call.GetInt(0) != 0);
+    }
+}
 
 /** @brief For the player what it says: 0x1406CC460. People hear it as a message to their states. Others are done at once, which is ours. */
 static void Act(ScriptCall& Call, ScriptAction Action)
@@ -444,6 +545,7 @@ static void SetLimited(ScriptCall& Call)
 std::span<const ScriptCommand> GetCameraCommands(void) noexcept
 {
     static constexpr ScriptCommand kCommands[] = {
+        { "_BeginIntroductionCamera", &BeginIntroduction },
         { "_ChangeCamera", &ChangeCamera },
         { "_ChangeCameraStatus", &ChangeStatus },
         { "_ChangeCameraStatusWithLerpParam", &ChangeStatusWithOption },
@@ -451,6 +553,7 @@ std::span<const ScriptCommand> GetCameraCommands(void) noexcept
         { "_FitPreCamera", &GoOnFromCameraBefore },
         { "_ResetCameraStatusPath", &ResetPath },
         { "_ResetFreeCamera", &ResetFreeCamera },
+        { "_ResetFreeCameraDirectionFixed", &ResetFreeCameraAlong },
         { "_ResetFreeCameraWithAngleOffset", &ResetFreeCameraWithAngles },
         { "_SetCameraLeverMode", &SetLeverMode },
         { "_SetCameraStatusPathWithPosition", &SetPath },
@@ -461,6 +564,7 @@ std::span<const ScriptCommand> GetCameraCommands(void) noexcept
         { "_SetFreeCameraDirection", &SetFreeCameraDirection },
 
         { "_CancelPlayerDefaultStatusReserve", &CancelReservedStatus },
+        { "_EndPlayerBaseActionSeek", &StopAutoWalk },
         { "_EndUniqueActorScriptMode", &EndScriptMode },
         { "_PlayerAttackDisable", &Forbid<snow::Forbidden_Attack, true> },
         { "_PlayerAttackEnable", &Forbid<snow::Forbidden_Attack, false> },
@@ -484,8 +588,10 @@ std::span<const ScriptCommand> GetCameraCommands(void) noexcept
         { "_PlayerMoveEnable", &SetStill<true> },
         { "_PlayerRunDisable", &Forbid<snow::Forbidden_Run, true> },
         { "_PlayerRunEnable", &Forbid<snow::Forbidden_Run, false> },
+        { "_PlayerSetFixMoveLR", &SetGoesAlongPicture },
         { "_PlayerThrustDisable", &Forbid<snow::Forbidden_Heavy, true> },
         { "_PlayerThrustEnable", &Forbid<snow::Forbidden_Heavy, false> },
+        { "_SetActionMode", &SetActionMode },
         { "_SetPlayerDefaultStatus", &ResetStatus },
         { "_SetPlayerDefaultStatusNoClearTarget", &ResetStatus }, // no target is built that it could leave
         { "_SetPlayerDefaultStatusReserve", &ReserveStatus<0> },
@@ -507,6 +613,10 @@ std::span<const ScriptCommand> GetCameraCommands(void) noexcept
         { "_ShakeCamera", &ShakeByMotion },
         { "_ShakeCameraWithParamKey", &ShakeCameraByName },
         { "_ShakeSelfCameraSnow", &ShakeSelf },
+        { "_SideViewModeOff", &SetSideView<false> },
+        { "_SideViewModeOn", &SetSideView<true> },
+        { "_StartPlayerBaseActionSeek", &StartAutoWalkTo },
+        { "_StartPlayerBaseActionSeekDirection", &StartAutoWalk },
         { "_StartUniqueActorScriptMode", &StartScriptMode },
         { "_StopShakeCamera", &StopShake },
         { "_StopShakeCameraAll", &StopShakes },

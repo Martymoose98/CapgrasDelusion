@@ -304,7 +304,7 @@ void StateActionGlobal::StartJump(bool Begins, bool Anew)
     {
         const RunnerSpec& Spec = m_Actor.GetRunnerSpec();
         const AirStage& FromDash = m_Actor.IsFastDash() ? Spec.m_FastDashJump : Spec.m_DashJump;
-        Controller.m_JumpSpeed = (m_Actor.IsDashing() ? FromDash : Spec.m_Jump).m_JumpSpeed;
+        Controller.m_JumpSpeed = (m_Actor.IsDashing() ? FromDash : m_Actor.GetJumpStage()).m_JumpSpeed;
     }
 
     Controller.m_bJumpBegins = Begins;

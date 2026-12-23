@@ -180,6 +180,11 @@ public:
     /** @brief 412: 0x140670800 (read). */
     const RunStage& GetDashStage(void) const noexcept { return IsFastDash() ? m_pSpec->m_FastDash : m_pSpec->m_Dash; }
 
+    /** @brief 410, 411 and 413: 0x140670900, 0x140670890 and 0x140670850 (read), but for those who carry something. */
+    virtual const MoveStage& GetWalkStage(void) const noexcept { return m_pSpec->m_Walk; }
+    virtual const RunStage& GetRunStage(void) const noexcept { return m_pSpec->m_Run; }
+    virtual const AirStage& GetJumpStage(void) const noexcept { return m_pSpec->m_Jump; }
+
     /** @brief 378: 0x140671310 (read). */
     bool IsTurningDash(void) const noexcept { return dynamic_cast<const StateActionDashTurn*>(m_pState.get()) != nullptr; }
 
@@ -188,7 +193,7 @@ public:
 
     /** @brief The option of the settings menu: a run that goes on for some seconds becomes a dash. On in a new save (0x1411FE0EF). */
     void SetDashesByItself(bool Value) noexcept { m_bDashesByItself = Value; }
-    bool DashesByItself(void) const noexcept { return m_bDashesByItself; }
+    virtual bool DashesByItself(void) const noexcept { return m_bDashesByItself; }
 
     /** @brief 380 and 381, whether it may walk and run; 383 and 384, whether it may jump, and once more in the air. */
     virtual bool CanMove(void) const noexcept { return true; }

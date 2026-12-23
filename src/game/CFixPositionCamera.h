@@ -13,11 +13,13 @@ class CFixPositionCamera final : public CCamera
 public:
     static CFixPositionCamera& GetInstance(void);
 
-    /** @brief 0x140340F50 (read), without a way there. */
-    void SetPlace(const tp::K_MATH::CVector& Place) noexcept { m_Eye = Place; }
+    CFixPositionCamera(void) noexcept;
 
-    /** @brief 0x140340D60 (read): the direction has a length of 1. */
-    void LookAlong(const tp::K_MATH::CVector& Direction) noexcept;
+    /** @brief It stands there, or goes there within some seconds. 0x140340F50 (read). */
+    void SetPlace(const tp::K_MATH::CVector& Place, float Seconds = 0.0f) noexcept;
+
+    /** @brief From the place where it goes: 0x140340D60 (read). The direction has a length of 1; how far it looks stays as it is. */
+    void LookAlong(const tp::K_MATH::CVector& Direction, float Seconds = 0.0f) noexcept;
 
     /** @brief At a place, whoever is there. In 0x1406F93E0 (read). */
     void LookAtPlace(const tp::K_MATH::CVector& Place) noexcept;
@@ -42,15 +44,22 @@ public:
     void Calculate(bool IsActive, float Seconds) override;
 
     tp::K_MATH::CVector GetTarget(void) const noexcept override { return m_Target; }
-    float GetDistance(void) const noexcept override { return tp::K_MATH::GetLength(m_Target - m_Eye); }
+    float GetDistance(void) const noexcept override { return m_Distance; }
 
 private:
-    tp::K_MATH::CVector m_Eye;                 // +0x590
+    using VectorWay = tp::mot::CAtanNoSec<tp::K_MATH::CVector>;
+
+    template <typename Value>
+    static void Start(tp::mot::CAtanNoSec<Value>& Way, const Value& From, const Value& To, float Seconds) noexcept;
+
+    VectorWay m_Eye;                           // +0x580, its value at +0x590
+    VectorWay m_TargetWay;                     // +0x4F0
     tp::K_MATH::CVector m_Target;              // +0x3A0
+    float m_Distance = 5.0f;                   // +0x3E0
     CActor::Handle m_Watched;                  // +0x4E0
     float m_Height = 0.0f;                     // +0x5F0
     bool m_bFollowsInPart = false;             // +0x618
     tp::K_MATH::CVector m_Shares;              // +0x620
     tp::K_MATH::CVector m_Middle;              // +0x630
-    tp::mot::CAtanNoSec<float> m_ViewChanging; // +0xA8
+    tp::mot::CAtanNoSec<float> m_ViewChanging; // +0x90
 };
