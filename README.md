@@ -142,6 +142,7 @@ capgras --game "<game folder>" --start menu --language jp
 | look | the arrows | right stick | move it |
 | jump, once more in the air | space bar | A | |
 | strike, light and heavy | | X and Y | left and right button |
+| lock on to an enemy, and let go of it; held, the view goes behind the player | End | press the right stick | middle button (ours) |
 | talk, open, take | F | B | |
 | the home menu: things, weapons, healing | P | Start | |
 | the large map | M | Back | |

@@ -55,6 +55,7 @@ static constexpr NamedValue<tp::hid::KeyCode> kKeyNames[] = {
     { "f9", static_cast<tp::hid::KeyCode>(static_cast<uint32_t>(tp::hid::KeyCode::F1) + 8) },
     { "pageup", tp::hid::KeyCode::PageUp },
     { "pagedown", tp::hid::KeyCode::PageDown },
+    { "end", tp::hid::KeyCode::End },
 };
 
 /** @brief "a" to "z" and "0" to "9". */
@@ -76,6 +77,7 @@ static constexpr NamedValue<KeyPress::MouseMove> kMouseNames[] = {
     { "lookright", { 10, 0, 0 } },
     { "lookdown", { 0, 10, 0 } },
     { "wheel", { 0, 0, 30 } }, // a quarter of a turn
+    { "middle", { 0, 0, 0, tp::hid::MOUSE_MIDDLE } },
 };
 
 /** @brief Beside the keys: from then on a pad is what the player has used last. */
@@ -372,8 +374,8 @@ const char* Options::GetUsage(void) noexcept
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
            "                    [,slot1 to ,slot4][,lock][,hunt[:<x>,<z>]: goes to the nearest enemy and strikes, or holds the\n"
            "                    buttons before it, and to a place when there is none]_...]\n"
-           "           [--keys <frame>:up|down|left|right|pageup|pagedown|enter|escape|space|f9|pad|<letter or digit>|\n"
-           "                    lookright|lookdown|wheel,...] [--type <the player's name>]\n"
+           "           [--keys <frame>:up|down|left|right|pageup|pagedown|end|enter|escape|space|f9|pad|<letter or digit>|\n"
+           "                    lookright|lookdown|wheel|middle,...] [--type <the player's name>]\n"
            "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";
 }

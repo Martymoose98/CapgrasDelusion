@@ -309,7 +309,8 @@ static StickInput MakeStick(float X, float Y) noexcept
 
 /**
  * @brief The pad's buttons are those of 0x1403D1B60 (read), the keys those of a new system save. That the mouse strikes is inferred: retail
- * has the two blows on keys that nobody would look for, and five places for the mouse (0x1403D2EA0).
+ * has the two blows on keys that nobody would look for, and five places for the mouse (0x1403D2EA0). Ours: the middle button of the mouse
+ * locks on as well, since the End key is far from the hand that walks.
  */
 uint8_t InputManager::GetFightButtons(const tp::hid::Pad& PlayerPad) const noexcept
 {
@@ -322,7 +323,7 @@ uint8_t InputManager::GetFightButtons(const tp::hid::Pad& PlayerPad) const noexc
         { tp::hid::PAD_X, KeyCode::Oem2, tp::hid::MOUSE_LEFT },   { tp::hid::PAD_Y, KeyCode::Oem6, tp::hid::MOUSE_RIGHT },
         { tp::hid::PAD_LEFT_SHOULDER, KeyCode::Q, 0 },            { tp::hid::PAD_RIGHT_SHOULDER, KeyCode::E, 0 },
         { tp::hid::PAD_LEFT_TRIGGER, KeyCode::Control, 0 },       { tp::hid::PAD_RIGHT_TRIGGER, KeyCode::Shift, 0 },
-        { tp::hid::PAD_RIGHT_THUMB, KeyCode::None, 0 }, // which key it has is not read
+        { tp::hid::PAD_RIGHT_THUMB, KeyCode::End, tp::hid::MOUSE_MIDDLE },
     };
 
     uint8_t Held = 0;

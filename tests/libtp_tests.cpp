@@ -4534,6 +4534,42 @@ static void TestHeldPointer(void)
     CHECK(!Manager.ChooseHoldsPointer(true));
 }
 
+/** @brief Locking on: the right stick, the End key and the middle button of the mouse, each by itself and none of them a blow. */
+static void TestLockOnButtons(void)
+{
+    static constexpr uint32_t kLockOn = 1u << static_cast<uint32_t>(FightButton::LockOn);
+
+    InputManager Manager;
+    tp::hid::Keyboard::KeySet Keys;
+    tp::hid::MouseRawState Mouse;
+    std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads;
+
+    const auto GetHeld = [&](void)
+    {
+        Manager.Update(Keys, Mouse, Pads, true);
+
+        return static_cast<uint32_t>(Manager.GetPlayerInput().m_FightHeld);
+    };
+
+    Mouse.m_bIsValid = true;
+    Pads[0].m_bIsConnected = true;
+    GetHeld();
+    CHECK(GetHeld() == 0);
+
+    Mouse.m_Held = tp::hid::MOUSE_MIDDLE;
+    CHECK(GetHeld() == kLockOn);
+
+    Mouse.m_Held = 0;
+    CHECK(GetHeld() == 0);
+
+    Keys.set(static_cast<size_t>(tp::hid::KeyCode::End));
+    CHECK(GetHeld() == kLockOn);
+
+    Keys.reset();
+    Pads[0].m_Buttons = tp::hid::PAD_RIGHT_THUMB;
+    CHECK(GetHeld() == kLockOn);
+}
+
 /** @brief A font document with a wide, a narrow and an empty glyph, for a size of 10, as a PACK would hold it. */
 static std::vector<uint8_t> MakeFontDocument(void)
 {
@@ -7646,6 +7682,7 @@ int main(void)
     TestFlagPoints();
     TestInput();
     TestHeldPointer();
+    TestLockOnButtons();
     TestFont();
     TestSoftLetters();
     TestZstdVersion();

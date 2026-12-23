@@ -533,6 +533,7 @@ protected:
             Mouse.m_MovedX = IsMoving ? pNext->m_Mouse.m_X : 0;
             Mouse.m_MovedY = IsMoving ? pNext->m_Mouse.m_Y : 0;
             Mouse.m_Wheel = m_WheelSum;
+            Mouse.m_Held = IsMoving ? pNext->m_Mouse.m_Buttons : 0;
         }
 
         InputManager::GetInstance().Update(Keys, Mouse, Pads, true);
