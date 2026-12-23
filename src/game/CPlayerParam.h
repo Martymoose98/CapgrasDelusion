@@ -39,7 +39,8 @@ public:
     void SetLevel(int32_t Level, bool TakesItsExperience, bool FillUp) noexcept;
 
     /** @brief 0x140406F10 (read). @return whether a level was reached */
-    bool AddExperience(int32_t Amount) noexcept;
+    /** @param LevelsUp whether a level that it reaches comes at once, and not in the next frame. 0x140406F10 (read) */
+    bool AddExperience(int32_t Amount, bool LevelsUp = true) noexcept;
 
     /** @brief How many levels up the experience leads; each fills life and magic. 0x140407070 (read), slot 27. */
     bool LevelUp(void) noexcept;

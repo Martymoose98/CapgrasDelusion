@@ -188,6 +188,7 @@ Between two blows the large shade waits 150 / ((0.7 to 1.3) * eagerness) seconds
 **The small shades** have sizes and speeds in common (0x14022A0B0) and the same thoughts as the large one, each with something of its own:
 
 - With a sword (`CStateBattle_SMS`, 0x1402FA840): six blows, which reach 2, 1.5, 4, 4, 2.5 and 1 m, each times 0.8 to 1.2. Of those that reach the player the dice choose. Every hit that costs life makes it flinch.
+- With bare hands (`CActorSmallmanGrapple`, class 18, `CStateBattle_SMG`, 0x1402F7110): six blows, one as likely as another, within 3 m. On each of the first four a second one may follow before it has ended (0x1402F65C0): 10 goes on in 11 from frame 58, 11 in 14 from 56, 12 in 13 from 64, 13 in 12 from 60, with the chance in percent of column 10 of the table of enemies. Which frames hit was run in an emulator for each eighth of a frame (0x140234FD0).
 - With a bow (`CStateBattle_SMA`) and with magic (`CStateBattle_SMM`): within 25 m they throw, from further than 15 m away they may come nearer, and whoever is within 2 m gets one blow with what they hold (motion 68).
 
 **When the player is hit** (0x1406C7B90). The action that is on says what a hit may do, with 14 bits (command 131, `DamageHitStatus`): whether it meets at all, takes life or guard, lets the
@@ -207,6 +208,8 @@ The player's body is seven balls for a hit: hips, chest, head, knees and feet.
 
 Nearly all common enemies take a hit in the same function (0x14019A230), and share 75 KB of `CActorVehicle` and `CActorHuman`. The small shade has 67 KB of its
 own and with its family.
+
+**What the player gets for it** (message 3 of 0x1406C4E60, read). Columns 17 and 18 of the table of enemies are magic power and experience. The experience counts at once, a level that is reached with it comes in the next frame (0x1406726C0). The magic flies to the player in balls, 5 to 7 times the size of the enemy (slot 66), or 16 to 24 after a finishing blow, which is worth 2.5 times as much (0x140353A90); here it comes at once. Both are more after many blows without a pause and while certain things work on the player (not built). Then scripts hear of it: message 212, and the functions that wait for the death of a class (`_AddKillEnemyCallback`, 0x1404112E0).
 
 **The giant with one eye** (`CActorGiantCycrops`, class 22, models `GMC010` and `GMC020`; read unless something else is said). The first enemy that is no shade
 with two legs in the sense of the classes: `CActorGiant` lies between it and `CActorVehicle`, 25 functions are its own, about 11 KB with its states.

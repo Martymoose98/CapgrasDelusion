@@ -5,6 +5,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "game/ScriptState.h"
@@ -139,6 +140,12 @@ public:
     /** @brief A message for the scripts. 0x14040F550 (read): it is lost if no function waits for it. */
     void AnnounceMessage(int32_t Number) noexcept;
 
+    /** @brief The player has beaten somebody of a class: every function that waits for that is asked for. 0x1404112E0 (read). */
+    void AnnounceKill(int32_t ClassNumber);
+
+    /** @brief Waits for that until the map ends. 0x14040F4B0 (read). */
+    void AddKillCallback(int32_t ClassNumber, const char* pFunction);
+
     /** @brief The player has used the place with this number (ActionTargets). 0x14040F390 (read). */
     void AnnounceUse(int32_t Id) { m_Used.push_back(Id); }
 
@@ -198,6 +205,7 @@ private:
     std::vector<Call> m_Requests;              // +0x80BE8, 64 places
     std::array<bool, kMessageCount> m_Messages = {}; // +0x9F5E8
     std::vector<int32_t> m_Used;               // +0x9F668, places by their number
+    std::vector<std::pair<int32_t, std::string>> m_KillCallbacks; // +0x9F730
     std::vector<const ScriptTable*> m_Tables;  // +0x7CB08
     std::vector<ScriptLevelArea> m_LevelAreas; // +0x7CD78
     std::vector<int32_t> m_DisabledAreas;      // +0x9F8D8

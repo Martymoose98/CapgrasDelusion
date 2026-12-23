@@ -63,6 +63,7 @@ void ScriptCallbacks::ClearCallbacks(void)
     m_Requests.clear();
     m_Messages = {};
     m_Used.clear();
+    m_KillCallbacks.clear();
     m_DisabledAreas.clear();
     m_bHasOverflowed = false;
 }
@@ -218,6 +219,19 @@ void ScriptCallbacks::SetArguments(int32_t Id, const ScriptValues& Arguments)
         if (Waiting.m_Id == Id)
         {
             Waiting.m_Arguments = Arguments;
+        }
+    }
+}
+
+void ScriptCallbacks::AddKillCallback(int32_t ClassNumber, const char* pFunction) { m_KillCallbacks.emplace_back(ClassNumber, pFunction); }
+
+void ScriptCallbacks::AnnounceKill(int32_t ClassNumber)
+{
+    for (const auto& [Wanted, Function] : m_KillCallbacks)
+    {
+        if (Wanted == ClassNumber)
+        {
+            Request(Function.c_str());
         }
     }
 }

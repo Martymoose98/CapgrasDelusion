@@ -148,6 +148,14 @@ int32_t ActorPlayable::HandleMessage(const ActorMessage& Message)
 {
     switch (Message.m_Number)
     {
+    case ActorMessage::kKilled:
+        if (Message.m_pFrom != nullptr)
+        {
+            TakeReward(*Message.m_pFrom, Message.m_Value == 1);
+        }
+
+        return 1;
+
     case ActorMessage::kTalksWith:
         m_Neck.SetPartner(Message.m_pFrom);
 
@@ -343,6 +351,11 @@ void ActorPlayable::Recover(float Seconds)
 
     const auto* const pDamage = dynamic_cast<const StateActionDamage*>(GetState());
     m_Recovery.Update(Seconds, *pNumbers, *pLevel, IsAlive() && (pDamage == nullptr || !pDamage->IsDead()), m_Magic.IsMagicFree());
+
+    if (pNumbers->LevelUp()) // 0x1406726C0
+    {
+        ShowLevelUp(std::nullopt);
+    }
 
     if (m_bMagicStaysFull)
     {

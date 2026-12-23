@@ -17,10 +17,10 @@ static constexpr Range kWaitSeconds = { 1.0f, 2.0f };
 static constexpr Range kApproachSeconds = { 5.0f, 8.0f };
 static constexpr Range kApproachReach = { 1.0f, 1.2f }; // parts of the reach of its blows
 static constexpr Range kReachOfBlow = { 0.8f, 1.2f };
-static constexpr Range kAimSeconds = { 0.4f, 0.6f }; // so long a blow still turns to the target
 
 static constexpr float kTenDegrees = 0.174533f;    // 0x140AF7DB4
 static constexpr float kTwentyDegrees = 0.349066f; // 0x140B57458
+static constexpr float kThirtyDegrees = 0.523599f; // 0x140B1BCE8
 
 /** @brief Whether something of the level is between the two. In the place of 0x140195700, which also looks for other enemies. */
 static bool IsBlocked(const CActor& From, const CActor& To)
@@ -82,10 +82,11 @@ void CStateBattle_Human::Approach(CActorVehicle& Who, const CActor& Target, floa
     Follow(Who, Target, m_bRuns);
 }
 
-void CStateBattle_Human::Strike(CActorVehicle& Who, MotionNumber Motion)
+void CStateBattle_Human::Strike(CActorVehicle& Who, MotionNumber Motion, const Range& AimSeconds, const std::optional<SecondBlow>& Second)
 {
     Begin(Who, Deed::Attack, 0.0f);
-    m_TurnSeconds = kAimSeconds.Draw();
+    m_TurnSeconds = AimSeconds.Draw();
+    m_Second = Second;
     Who.GetSteering().Stop();
     Who.PlayNumber(Motion, { .m_bLoops = false, .m_bAnew = true });
     Who.GetRunner().GoByMotion(1.0f, true);
@@ -201,6 +202,14 @@ bool CStateBattle_Human::Go(CActorVehicle& Who, const CActor& Target, float Seco
         else
         {
             Who.GetRunner().StopTurning();
+        }
+
+        if (m_Second.has_value() && Who.GetMotionFrame() >= m_Second->m_After)
+        {
+            Who.PlayNumber(m_Second->m_Motion, { .m_StartFrame = m_Second->m_StartFrame, .m_bLoops = false, .m_bAnew = true });
+            m_Second.reset();
+
+            return false;
         }
 
         return Who.HasMotionEnded();
@@ -387,6 +396,50 @@ void CStateBattle_SMS::PrepareAttack(CActorVehicle& Who, const CActor& Target)
     else
     {
         Strike(Who, static_cast<MotionNumber>(static_cast<int32_t>(MotionNumber::FirstAttack) + Best));
+    }
+}
+
+float CStateBattle_SMG::DrawPause(float Eagerness) const noexcept
+{
+    return DrawPauseOfSmall(Eagerness);
+}
+
+void CStateBattle_SMG::PrepareAttack(CActorVehicle& Who, const CActor& Target)
+{
+    static constexpr int32_t kBlows = 6;
+    static constexpr Range kLongerAim = { 0.6f, 0.8f };
+
+    // What may follow on the first four.
+    static constexpr SecondBlow kSeconds[] = {
+        { static_cast<MotionNumber>(11), 58.0f, 26.0f },
+        { static_cast<MotionNumber>(14), 56.0f, 24.0f },
+        { static_cast<MotionNumber>(13), 64.0f, 19.0f },
+        { static_cast<MotionNumber>(12), 60.0f, 18.0f },
+    };
+
+    if (!Aims(Who, Target, kThirtyDegrees))
+    {
+        return;
+    }
+
+    const float Reach = Who.GetNumbers().GetAttackReach();
+
+    if (BattleSense::GetDistance(Who, Target) > Reach)
+    {
+        Approach(Who, Target, Reach * kReachOfBlow.Draw());
+    }
+    else if (IsBlocked(Who, Target))
+    {
+        Pause(Who, Target);
+    }
+    else
+    {
+        const int32_t Blow = GameRandom::Get() % kBlows;
+        const bool HasSecond =
+            Blow < static_cast<int32_t>(std::size(kSeconds)) && Who.GetHabits().m_SpecialChance >= BattleSense::DrawPercent();
+
+        Strike(Who, static_cast<MotionNumber>(static_cast<int32_t>(MotionNumber::FirstAttack) + Blow), kLongerAim,
+               HasSecond ? std::optional(kSeconds[Blow]) : std::nullopt);
     }
 }
 

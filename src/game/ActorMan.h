@@ -21,6 +21,7 @@ public:
         Kaine = 2,      // CActorKaine; 3 to 5 are Emil and one more
         MachomanLeader = 12, // CActorMachomanLeader
         SmallmanSword = 17,  // CActorSmallmanSword
+        SmallmanGrapple = 18, // CActorSmallmanGrapple
         SmallmanArcher = 19, // CActorSmallmanArcher
         SmallmanMagic = 20,  // CActorSmallmanMagic
         GiantCycrops = 22,   // CActorGiantCycrops

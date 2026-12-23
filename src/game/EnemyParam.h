@@ -28,9 +28,10 @@ struct EnemyParam
     float m_AttackWish;           // 7: with the one before the chance to strike and not to wait (0x1402A41F0)
     float m_FarAttackWish;        // 8: the same for a blow or a shot from afar (0x1402A4110)
     float m_GuardChance;          // 9, in percent (0x1402A40E0)
-    float m_Unknown20[7];         // 10 to 16
-    int32_t m_Unknown3C;          // 17
-    int32_t m_DropChance_maybe;   // 18
+    float m_SpecialChance;        // 10, in percent: that a blow has something more, another blow (0x1402F65C0) or a bullet (0x1402D7E50)
+    float m_Unknown24[6];         // 11 to 16
+    int32_t m_MagicOfDeath;       // 17: what the player gets who beats it, like
+    int32_t m_Experience;         // 18: this (0x1402A6600)
     int32_t m_DropItem_maybe;     // 19
     int32_t m_Life;               // 20
     int32_t m_Endurance;          // 21

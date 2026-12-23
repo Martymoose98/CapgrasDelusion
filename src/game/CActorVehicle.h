@@ -115,6 +115,10 @@ public:
     /** @brief The part of its life that it still has; all of it for who has no numbers. 0x1400B5890 (read at its callers). */
     float GetLifeShare(void) const noexcept override;
 
+    /** @brief 0x140197E90 and 0x140197EA0 (read). */
+    int32_t GetExperience(void) const noexcept override { return m_Numbers.GetExperience(); }
+    int32_t GetMagicOfDeath(void) const noexcept override { return m_Numbers.GetMagicOfDeath(); }
+
     /** @brief Life, attack and the rest. They count only for who has been given them, with SetParameters: enemies. +0x150E8. */
     CParamSetForVehicle& GetNumbers(void) noexcept { return m_Numbers; }
 
@@ -130,6 +134,7 @@ public:
         float m_AttackWish = 0.0f;
         float m_FarAttackWish = 0.0f;
         int32_t m_BlowsToFall = 0; // of a giant
+        float m_SpecialChance = 0.0f; // percent
     };
 
     /** @param Variant the last digit of its model's name, by which classes tell their models apart. +0x150B0 */

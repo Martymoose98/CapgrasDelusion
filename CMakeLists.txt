@@ -1011,6 +1011,7 @@ add_library(game STATIC
     src/game/PlayerNeckController.cpp
     src/game/PlayerNeckController.h
     src/game/PlayerRecovery.cpp
+    src/game/PlayerRewards.cpp
     src/game/PlayerRecovery.h
     src/game/PlayerSpec.h
     src/game/PlayerWishes.cpp

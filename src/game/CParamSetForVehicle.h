@@ -35,6 +35,10 @@ public:
     /** @brief 0x140197F90 (read). */
     float GetDashDistance(void) const noexcept { return m_Distances.m_Dash; }
 
+    /** @brief What whoever beats it gets. 0x1402A5CC0 and 0x1402A5E60 (read). */
+    int32_t GetExperience(void) const noexcept { return m_Experience; }
+    int32_t GetMagicOfDeath(void) const noexcept { return m_MagicOfDeath; }
+
     int32_t GetMagicAttack_maybe(void) const override { return Get(Value::MagicAttack); }
     int32_t GetAttack(void) const override { return Get(Value::Attack); }
     int32_t GetGuardAttack(void) const override { return Get(Value::GuardAttack); }
@@ -82,4 +86,6 @@ private:
     int32_t m_Life = 0;                                                   // +0x2EC
     int32_t m_Guard = 0;                                                  // +0x2F0
     int32_t m_Endurance = 0;                                              // +0x2F4
+    int32_t m_Experience = 0;                                             // +0x2F8
+    int32_t m_MagicOfDeath = 0;                                           // +0x2FC
 };

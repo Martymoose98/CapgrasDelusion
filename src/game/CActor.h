@@ -356,6 +356,10 @@ public:
     /** @brief 163, 183: about to be removed. */
     virtual void OnRemove(void) {}
 
+    /** @brief 72 and 73: what whoever beats it gets, of experience and of magic. 0x140041470 (read). */
+    virtual int32_t GetExperience(void) const noexcept { return 0; }
+    virtual int32_t GetMagicOfDeath(void) const noexcept { return 0; }
+
     /** @brief While it is above 0 the actor is there for nobody any more. +0x1E8. */
     bool IsDead(void) const noexcept { return m_DeadFrames > 0; }
 

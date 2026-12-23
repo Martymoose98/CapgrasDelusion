@@ -1,10 +1,12 @@
 #include "game/ScriptCommands.h"
 
 #include "capgras/Log.h"
+#include "game/ActorKinds.h"
 #include "game/CActorVehicle.h"
 #include "game/CPlayerParam.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
+#include "game/ScriptCallbacks.h"
 
 /** @brief Commands about fighting. */
 
@@ -49,8 +51,48 @@ static void SetPlayerForceNextDamageTumble(ScriptCall& Call)
     }
 }
 
+/** @brief 0x1406FFDE0 (read). */
+static void SetPlayerMpFull(ScriptCall& /*Call*/)
+{
+    if (const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
+    {
+        if (auto* const pNumbers = dynamic_cast<CPlayerParam*>(pPlayer->GetParameters()))
+        {
+            pNumbers->SetMagic(pNumbers->GetMaxMagic());
+        }
+    }
+}
+
+/** @brief 0x1406E7C40 and, with a level, 0x1406E7C80 (read). */
+static void CreateLvUpEffect(ScriptCall& Call)
+{
+    if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
+    {
+        pPlayer->ShowLevelUp(Call.m_Arguments.m_Count > 0 ? std::optional(Call.GetInt(0)) : std::nullopt);
+    }
+}
+
+/** @brief The name of a model and a function: for all of the model's class. 0x1406E41F0 (read). */
+static void AddKillEnemyCallback(ScriptCall& Call)
+{
+    const ActorKind* const pKind = FindActorKind(Call.GetText(0));
+
+    if (pKind == nullptr)
+    {
+        capgras::NotBuilt(0x1406E41F0, "who waits for the death of an actor whose class is not built");
+
+        return;
+    }
+
+    ScriptCallbacks::GetInstance().AddKillCallback(static_cast<int32_t>(pKind->m_Class), Call.GetText(1));
+}
+
 static constexpr ScriptCommand kFightCommands[] = {
+    { "_AddKillEnemyCallback", &AddKillEnemyCallback },
+    { "_CreateLvUpEffect", &CreateLvUpEffect },
+    { "_CreateLvUpEffectWithLevel", &CreateLvUpEffect },
     { "_SetPlayerForceNextDamageTumble", &SetPlayerForceNextDamageTumble },
+    { "_SetPlayerMpFull", &SetPlayerMpFull },
     { "_SetPlayerMpFullMode", &SetPlayerMpFullMode },
     { "_SetUniqueActorLevel", &SetUniqueActorLevel },
 };

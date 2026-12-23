@@ -20,6 +20,8 @@ const ActorKind* FindActorKind(std::string_view Model) noexcept
         { "MML020", ActorMan::ClassNumber::MachomanLeader, kLeaderSpeeds },
         { "SMS010", ActorMan::ClassNumber::SmallmanSword, kSmallSpeeds },
         { "SMS020", ActorMan::ClassNumber::SmallmanSword, kSmallSpeeds },
+        { "SMG010", ActorMan::ClassNumber::SmallmanGrapple, kSmallSpeeds },
+        { "SMG020", ActorMan::ClassNumber::SmallmanGrapple, kSmallSpeeds },
         { "SMA010", ActorMan::ClassNumber::SmallmanArcher, kSmallSpeeds },
         { "SMA020", ActorMan::ClassNumber::SmallmanArcher, kSmallSpeeds },
         { "SMM010", ActorMan::ClassNumber::SmallmanMagic, kSmallSpeeds },

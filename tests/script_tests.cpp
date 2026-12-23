@@ -1017,6 +1017,31 @@ static void TestItemCountCallbacks(void)
     Progress.StartNewGame();
 }
 
+/** @brief A script hears of everybody of a class whom the player beats, and of no others. */
+static void TestKillCallbacks(void)
+{
+    static constexpr int32_t kSheep = 143;
+    static constexpr int32_t kOther = 17;
+
+    Callbacks& Waiting = Callbacks::GetInstance();
+    Waiting.Clear();
+    Waiting.AddKillCallback(kSheep, "count it");
+    Waiting.AddKillCallback(kSheep, "and this");
+
+    Waiting.AnnounceKill(kOther);
+    CHECK(TakeAll(Waiting).empty());
+
+    // It goes on waiting, unlike most others.
+    Waiting.AnnounceKill(kSheep);
+    CHECK(TakeAll(Waiting) == "count it and this ");
+    Waiting.AnnounceKill(kSheep);
+    CHECK(TakeAll(Waiting) == "count it and this ");
+
+    Waiting.Clear();
+    Waiting.AnnounceKill(kSheep);
+    CHECK(TakeAll(Waiting).empty());
+}
+
 /** @brief A script waits until enough of a group are dead. */
 static void TestGroupCallbacks(void)
 {
@@ -1388,6 +1413,7 @@ int main(void)
     TestLives();
     TestGroupCallbacks();
     TestItemCountCallbacks();
+    TestKillCallbacks();
     TestFlagRows();
     TestLeadingActors();
     TestAnimalPrograms();
