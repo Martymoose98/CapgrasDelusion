@@ -21,7 +21,7 @@ public:
 
     bool HasHands(void) const noexcept override { return true; }
 
-    /** @brief 4: 0x140583800 with 0x140583030 (read in parts: from where it stands is ours, see the class). */
+    /** @brief 4: 0x140583800 (read) with 0x140583030 (read in parts). */
     void OnStart(void) override;
 
     /** @brief 5: 0x140581070 with 0x140580E20 (read). */

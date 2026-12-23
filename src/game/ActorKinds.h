@@ -20,6 +20,11 @@ struct ActorKind
 
     /** @brief Only for those who live by a program: their motions by its numbers, that is what stands behind the model's name. */
     std::span<const std::string_view> m_Motions = {};
+
+    /** @brief Whose program that is, if it is not named after the model itself. */
+    std::string_view m_Program = {};
+
+    std::string_view GetProgram(void) const noexcept { return m_Program.empty() ? m_Model : m_Program; }
 };
 
 /** @brief Null for one that is not built. */

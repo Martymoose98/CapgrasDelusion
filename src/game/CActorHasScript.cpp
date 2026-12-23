@@ -228,12 +228,17 @@ bool CActorHasScript::ExecuteThird(float Seconds)
         return CActorBodyBase::ExecuteThird(Seconds);
     }
 
+    static constexpr float kFramesPerSecond = 60.0f;
+
+    const float Frames = m_Frames + Seconds * kFramesPerSecond;
+    m_NewFrames = static_cast<uint32_t>(Frames) - static_cast<uint32_t>(m_Frames);
+    m_Frames = Frames;
+
     if (m_bLooksOut)
     {
         LookOut(Seconds);
     }
 
-    ++m_Frame;
     m_UnseenSeconds += m_bSeesTarget ? 0.0f : Seconds;
 
     // Whatever moves it, the program or its movement, becomes its way, and it goes that later with the others.
@@ -474,21 +479,25 @@ void CActorHasScript::StandOnGround(float Seconds)
 /** @brief Each of the things for which it looks has its turn in every sixteenth frame. */
 bool CActorHasScript::IsTurn(uint32_t Offset) const noexcept
 {
-    static constexpr uint32_t kEverySixteenth = 15;
+    static constexpr uint32_t kTurns = 16;
 
-    return ((GetNumber() + Offset) & kEverySixteenth) == (m_Frame & kEverySixteenth);
+    // The turns that have come since the last frame, which may be none.
+    const uint32_t SinceMine = (static_cast<uint32_t>(m_Frames) - GetNumber() - Offset) % kTurns;
+
+    return SinceMine < m_NewFrames;
 }
 
 void CActorHasScript::LookOut(float Seconds)
 {
     static constexpr uint32_t kFloorTurn = 1;
-    static constexpr uint32_t kTargetTurn = 3; // 2 is for the navigation map
+    static constexpr uint32_t kTargetTurn = 3; // 2 is for the navigation map (+0x14C00, 0x1400E9AD0), by which no program goes
 
     if (IsTurn(kFloorTurn))
     {
         m_bHasFloorAhead = LooksForFloorAhead(Seconds);
     }
-    else if (IsTurn(kTargetTurn))
+
+    if (IsTurn(kTargetTurn))
     {
         LookForTarget();
     }

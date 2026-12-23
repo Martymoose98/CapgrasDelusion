@@ -1,9 +1,8 @@
 #include "game/StateActionStripping.h"
 
-#include <algorithm>
-
 #include "game/ActorPlayable.h"
 #include "game/CCamera.h"
+#include "game/CollisionWorld.h"
 #include "game/DropItems.h"
 #include "libtp/math/VectorMath.h"
 
@@ -20,26 +19,28 @@ StateActionStripping::StateActionStripping(ActorPlayable& Player, const CActor& 
 
 void StateActionStripping::OnStart(void)
 {
-    static constexpr float kFitRate = 0.25f; // of StateActionOpenDoor's; that it is the same here is inferred
-    static constexpr float kStandsAway = 0.8f; // metres from the body: ours
+    static constexpr float kFitRate = 0.2f;    // 0x140ABEBE4
+    static constexpr float kStandsAway = 1.0f; // metres from the body, on the side from which the player comes
+    static constexpr float kFloorAbove = 1.5f; // 0x140ABF804
+    static constexpr float kFloorDepth = 3.0f; // 0x140D4F0A0
 
     m_Player.BeginSpecial();
-    CMatrix Stand = m_Player.GetMatrix();
 
     if (const CActor* const pBody = CActor::Find(m_Body))
     {
-        const CVector Place = m_Player.GetPosition();
-        const CVector Way = { pBody->GetPosition().m_X - Place.m_X, 0.0f, pBody->GetPosition().m_Z - Place.m_Z };
+        const CVector Place = pBody->GetPosition();
+        const CVector Way = Place - m_Player.GetPosition();
+        const CVector Flat = { Way.m_X, 0.0f, Way.m_Z };
+        const CVector Direction = tp::K_MATH::HasLength(Flat) ? tp::K_MATH::Normalize(Flat) : CVector{ 1.0f, 0.0f, 0.0f };
+        const CVector Beside = Place - Direction * kStandsAway;
+        const CollisionHit Floor = CollisionWorld::GetInstance().CheckFloor(Beside, kFloorAbove, kFloorDepth);
 
-        if (tp::K_MATH::HasLength(Way))
-        {
-            const float Forward = std::max(tp::K_MATH::GetLength(Way) - kStandsAway, 0.0f);
-            Stand = tp::K_MATH::MakeRotationY(CCamera::GetYawOf(Way));
-            Stand.SetColumn(tp::K_MATH::kTranslationColumn, Place + tp::K_MATH::Normalize(Way) * Forward);
-        }
+        CMatrix Stand = tp::K_MATH::MakeRotationY(CCamera::GetYawOf(Direction));
+        Stand.SetColumn(tp::K_MATH::kTranslationColumn, Floor.m_bHit ? Floor.m_Point : Beside);
+        m_Mover.Start(m_Player.GetMatrix(), Stand, kFitRate);
     }
 
-    m_Mover.Start(m_Player.GetMatrix(), Stand, kFitRate, true);
+    m_Player.PlayAction("stripping_ready");
 }
 
 void StateActionStripping::OnEnd(void) { m_Player.EndSpecial(); }
