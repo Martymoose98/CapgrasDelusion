@@ -1,6 +1,7 @@
 #include "libtp/res/ResourceLoader.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <utility>
 
 #include "capgras/Log.h"
@@ -103,14 +104,21 @@ ResourceLoader::~ResourceLoader(void)
 
 bool ResourceLoader::Initialize(const ResourceFactory& Factory, const char* DataFolder, const char* LooseFolder, std::string& Error)
 {
+    static constexpr size_t kUnpackThreads = 3; // 0x14086D30C
+
     m_pFactory = &Factory;
     m_LooseFolder = LooseFolder;
     m_bFinalizing = false;
 
-    static constexpr size_t kUnpackThreads = 3; // 0x14086D30C
+    // Retail does not look whether the archives opened and goes on with single files (0x14086D2E9). Differs on purpose: where that folder is
+    // missing as well, the game's folder is a wrong one, and it is better to say so.
+    if (!m_Archives.OpenBase(DataFolder, Error) && !std::filesystem::is_directory(LooseFolder))
+    {
+        return false;
+    }
 
-    return m_Archives.OpenBase(DataFolder, Error) && m_LoadThread.Start("ResLoad") && m_SetupThread.Start("ResSetup") &&
-           m_ReleaseThread.Start("ResRelease") && m_UnpackThreads.Start("ResDecompress", kUnpackThreads);
+    return m_LoadThread.Start("ResLoad") && m_SetupThread.Start("ResSetup") && m_ReleaseThread.Start("ResRelease") &&
+           m_UnpackThreads.Start("ResDecompress", kUnpackThreads);
 }
 
 void ResourceLoader::Finalize(void)
@@ -213,19 +221,19 @@ void ResourceLoader::RequestRelease(ResourcePack& Pack)
 }
 
 /** @brief A single file in the developer's folder. 0x14086D720 (read). */
-bool ResourceLoader::ReadLoose(ResourcePack& Pack, std::vector<uint8_t>& Bytes) const
+void ResourceLoader::ReadLoose(ResourcePack& Pack, std::vector<uint8_t>& Bytes, std::string& Error) const
 {
     fs::File Loose;
+    const std::string Path = m_LooseFolder + Pack.GetName().GetText();
 
-    if (m_LooseFolder.empty() || !Loose.Open((m_LooseFolder + Pack.GetName().GetText()).c_str()))
+    if (!Loose.Open(Path.c_str()))
     {
-        return false;
+        Error = "there are no archives, and no file " + Path;
+        return;
     }
 
     Bytes.resize(static_cast<size_t>(Loose.GetSize()));
     Bytes.resize(Loose.Read(Bytes.data(), Bytes.size()));
-
-    return true;
 }
 
 /** @brief On the thread "ResLoad", in the order in which the packs were asked for: 0x14086D960 with 0x14086C6B0 (read). */
@@ -242,19 +250,22 @@ void ResourceLoader::ReadPack(ResourcePack& Pack)
         return;
     }
 
-    const bool IsLoose = ReadLoose(Pack, Bytes);
-
-    if (!IsLoose && pFile != nullptr && pArchive->IsPacked(*pFile))
+    if (pFile != nullptr && pArchive->IsPacked(*pFile))
     {
         ReadPieces(Pack, *pArchive, *pFile);
         return;
     }
 
-    if (!IsLoose && pFile == nullptr)
+    // Single files are not looked for as long as there are archives: 0x14086E860 (read) decides it for all files alike.
+    if (!m_Archives.HasBase())
+    {
+        ReadLoose(Pack, Bytes, Error);
+    }
+    else if (pFile == nullptr)
     {
         Error = "not in any archive";
     }
-    else if (!IsLoose)
+    else
     {
         pArchive->ReadFile(*pFile, Bytes, Error);
     }

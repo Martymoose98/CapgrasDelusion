@@ -29,6 +29,9 @@ public:
     /** @brief The base game's index in Folder, which ends in a slash. 0x1408ED580 (read). */
     bool OpenBase(const char* Folder, std::string& Error);
 
+    /** @brief Whether the base game's index is open. 0x1408ED720 (read). */
+    bool HasBase(void) const noexcept { return m_bHasBase; }
+
     /** @brief One more index, whose paths all start with Root. False for a root that is there already. 0x1408ECAD0 (read). */
     bool AddArchive(const char* Root, std::string& Error);
 

@@ -29,6 +29,18 @@ One index and its archives are a `tp::res::AssetArchive` (192 bytes). A `tp::res
 and a list of more, each added by a root folder that goes in front of every path (read: `sub_1408ECAD0`, which refuses a root
 it already has). That the list is for the DLC is inferred.
 
+## Single files instead of archives
+
+The loader can also read a PACK as a file of its own, from a developer's folder that the program names: `../build_assets/rom/pc/`, seen from
+where it was started (0x14086D720, read: the folder, the PACK's name, and the file as it is, not packed). **But not beside the archives.** The
+job of the thread "ResLoad" asks once whether an `info.arc` is open (0x14086E860 with 0x1408ED720, read). If one is, every file comes out of
+the archives, and one that they do not have fails without a look into the folder (0x14086D960, read); if none is, every file comes from the
+folder. So a changed file cannot simply be laid beside the archives, as it can in NieR:Automata. In C++: `ResourceLoader::ReadPack`, which
+does the same.
+
+At the start the loader does not even look whether the archives could be opened (0x14086D010, read). Ours does: if the folder of single files
+is missing as well, it says that the game is not there.
+
 ## tpArchiveFileParam (the BXON payload of info.arc)
 
 All pointers are libtp relative pointers: an `s32` counted from the field's own address, 0 = null.

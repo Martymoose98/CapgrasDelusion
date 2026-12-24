@@ -69,8 +69,8 @@ public:
     ~ResourceLoader(void);
 
     /**
-     * @brief Opens the base game's archives and starts the threads. 0x14086D010 (its calls are read, the decompiler fails on it).
-     * @param LooseFolder is looked in before the archives, a developer's folder of single files.
+     * @brief Opens the base game's archives and starts the threads. 0x14086D010 (read).
+     * @param LooseFolder a developer's folder of single files. It counts only if there is no info.arc in DataFolder, and then for every file.
      */
     bool Initialize(const ResourceFactory& Factory, const char* DataFolder, const char* LooseFolder, std::string& Error);
 
@@ -99,7 +99,7 @@ private:
 
     void ReadPack(ResourcePack& Pack);
     void ReadPieces(ResourcePack& Pack, AssetArchive& Archive, const tpArchiveFileParam::File& File);
-    bool ReadLoose(ResourcePack& Pack, std::vector<uint8_t>& Bytes) const;
+    void ReadLoose(ResourcePack& Pack, std::vector<uint8_t>& Bytes, std::string& Error) const;
     void UnpackPack(ResourcePack& Pack, uint64_t Size, PieceStream& Stream, const std::string& ReadError);
     void CreatePack(ResourcePack& Pack, std::vector<uint8_t>&& Bytes, std::string Error, double UnpackSeconds);
     void FinishLoading(ResourcePack& Pack);

@@ -16,7 +16,7 @@ public:
     /** @brief 0x1400536D0 (read at its callers). */
     static ResourceManager& GetInstance(void);
 
-    /** @brief The archives' folder, and a developer's folder of single files that is looked in first. 0x14003D8C0 (read). */
+    /** @brief The archives' folder, and a developer's folder of single files for when there are no archives. 0x14003D8C0 (read). */
     void SetDataFolders(const char* DataFolder, const char* LooseFolder);
 
     /**

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -20,6 +21,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #define ZSTD_STATIC_LINKING_ONLY // ZSTD_estimateDStreamSize
@@ -6363,6 +6365,45 @@ static void TestAbandonedPack(void)
     CHECK(Count == 0);
 }
 
+/** @brief Without archives every PACK is a file of its own in the developer's folder; without that folder either there is no game. */
+static void TestLooseFiles(void)
+{
+    static const uint32_t kEmptyPack[] = { 0x4B434150, 4, 44, 44, 0, 0, 0, 0, 0, 0, 0 };
+    static constexpr int32_t kMaxUpdates = 2000; // a millisecond each
+
+    const std::filesystem::path Folder = std::filesystem::temp_directory_path() / "libtp_tests_loose";
+    std::filesystem::create_directories(Folder / "snow");
+    std::ofstream(Folder / "snow" / "there", std::ios::binary).write(reinterpret_cast<const char*>(kEmptyPack), sizeof(kEmptyPack));
+
+    const std::string Loose = Folder.string() + "/";
+    const std::string Nowhere = Loose + "nowhere/";
+    const tp::res::ResourceFactory Factory;
+    std::string Error;
+
+    {
+        tp::res::ResourceLoader Loader;
+        CHECK(!Loader.Initialize(Factory, Nowhere.c_str(), Nowhere.c_str(), Error) && !Error.empty());
+    }
+
+    tp::res::ResourceLoader Loader;
+    CHECK(Loader.Initialize(Factory, Nowhere.c_str(), Loose.c_str(), Error));
+
+    const tp::fnd::SharedHandle<tp::res::ResourcePack> There = Loader.Load(tp::fnd::HashTextPtr("snow/there"));
+    const tp::fnd::SharedHandle<tp::res::ResourcePack> Missing = Loader.Load(tp::fnd::HashTextPtr("snow/missing"));
+
+    for (int32_t Update = 0; Update < kMaxUpdates && (There->IsLoading() || Missing->IsLoading()); ++Update)
+    {
+        Loader.Update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+
+    CHECK(There->IsReady());
+    CHECK(!Missing->IsReady());
+
+    Loader.Finalize();
+    std::filesystem::remove_all(Folder);
+}
+
 /** @brief A table with one sheet "point" of two rows: number 7 looks along x, number 9 has no angle. */
 static std::vector<uint8_t> MakePointTable(void)
 {
@@ -7788,6 +7829,7 @@ int main(void)
     TestCollisionGrid();
     TestCollisionVolumes();
     TestAbandonedPack();
+    TestLooseFiles();
     TestScriptTable();
     TestActor();
     TestActorMan();
