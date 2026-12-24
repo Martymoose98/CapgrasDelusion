@@ -265,8 +265,9 @@ of the fight it is, 0 to 4.
 - **Being hit.** Of the hits that are left half are held by its own guard (column 9), and only a middle or heavy blow from behind makes it flinch. After a second blow on its guard it strikes
   back four times in ten, with its free hand and then the spear (motion 13). It never bleeds: 0x1401920A0 leaves the classes 41 to 43 out.
 - Its hits (0x1401D9950) were run in an emulator for each eighth of a frame, for both, calm and in a rage, and `combat_tests` compares ours with that. Seen in runs: all parts, the
-  three blows, the pillars, both kinds of shots, the dash with and without the guard in its way, the changes of the guard, and marks broken and not, at 60 and 240 pictures a second. Not
-  seen: a hit that it guards itself, with the blow (motion 13) that can follow, and a dash that the player turns back.
+  three blows, the pillars, both kinds of shots, the dash with and without the guard in its way, the changes of the guard, and marks broken and not, at 60 pictures a second; at 240
+  only the first part, with its blows, the changes of the guard and marks that were not broken. Not seen: a hit that it guards itself, with the blow (motion 13) that can follow, and a dash
+  that the player turns back.
 - **Not built**: that one makes room for the other one (messages 33, 36, 61 and 62), the camera's motion when it strikes the ground, and the direction that the shots
   keep for a while.
 
@@ -274,13 +275,14 @@ of the fight it is, 0 to 4.
 away, until the script lets it fight (message 303, 0x1401D1B40). From then on it also jumps at somebody from afar, and its head is what hits (0x1401C4B00); it falls at 0.4 of its life, for the player's
 hits only, and gets up with 0.6. In the second part it rages, 1.4 times as fast, and spins after somebody for ten seconds (0x1401C6BE0): two metres round its elbow, a new blow by chance about every 0.2 s, and a
 wall throws it back. In the third it lies there with a mark of 2000 that has no time, in the fourth it is dead. Its hits (0x1401C94E0) are those of the others but for the thrust in a rage, the spear in
-motion 13, the spin and the jump (run in the emulator; `combat_tests` has the differences). Seen in runs: the guard, the script's word, its blows, the shots, the spin with its hits, the jump, and a mark in the second
-part.
+motion 13, the spin and the jump (run in the emulator; `combat_tests` has the differences). Seen in runs: the guard, the script's word, its blows, the shots, the spin with its hits, and a mark in the second
+part. The jump only shows in the log so far, not in a picture, and the third part was not run.
 
 **What is seen of a blow** (0x1402A88E0, read). Slot 332 says for each motion up to four effects, each with a numbered place of the model and the frames from which and to which it is
 there; `CAttacker` keeps them. With a second place it is a stripe between the two, mostly effect 227 from one end of the blade to the other (`BladeTrail` here, 0x1406AA100): in each 1/60 s a curve
 of 15 points from the last place to the new one, the last piece once more now that it is known where the blade has gone, and one more with a guess. All classes that are built have
-theirs (the seven functions were run in an emulator); the priest and the shade with bare hands have none. The stripe 227 has no colour of its own: it bends the picture behind it.
+theirs (the seven functions were run in an emulator); the priest and the shade with bare hands have none. The stripe 227 has no colour of its own: it bends the picture behind it. That
+it gets its points and goes to the pass for that was checked in a run; in the pictures nobody could tell it, and it was not compared with the original.
 
 **Something pushes an actor** (0x1400E3920, 0x1400DBCC0; read): so many metres in 1/60 s, and a part of it less in each frame, until it is below 0.022 m. The dash and being
 blown away are made of it.
