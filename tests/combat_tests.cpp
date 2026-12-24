@@ -1505,6 +1505,16 @@ static void TestTargetFinder(void)
     Finder.Update(View, kSeconds);
     CHECK(IsBest(pLeft) && Finder.IsLocked());
 
+    // Too far away for a lock, unless a script does away with the distance for those who are no bosses.
+    Finder.SetFreeOfRange(TargetFinder::Free::AllButBosses);
+    pLeft->SetPosition({ 0.0f, 0.0f, 60.0f });
+    Finder.Update(View, kSeconds);
+    CHECK(IsBest(pLeft) && Finder.IsLocked());
+    Finder.SetFreeOfRange(TargetFinder::Free::Bosses);
+    Finder.Update(View, kSeconds);
+    Finder.Update(View, kSeconds);
+    CHECK(!IsBest(pLeft));
+
     Finder.Clear();
     CHECK(Finder.GetBest() == nullptr);
     Actors.DeleteAll();

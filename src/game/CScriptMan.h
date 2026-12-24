@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 
@@ -240,6 +241,10 @@ public:
     /** @brief Ours, for a program that runs a script without the rest of the game. */
     void SetFrame(const ScriptCallbacks::Frame& Frame) noexcept { m_Frame = Frame; }
 
+    /** @brief The seconds since a script has started this clock, 0 if none did. 0x144348590 and 0x144348594 (read); it goes on in menus. */
+    void StartGlobalTime(void) noexcept { m_GlobalSeconds = 0.0f; }
+    float GetGlobalSeconds(void) const noexcept { return m_GlobalSeconds.value_or(0.0f); }
+
 private:
     std::span<const uint8_t> GetPackage(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Pack, const std::string& Name) const;
     void LookAtPlayer(float DeltaSeconds);
@@ -260,6 +265,7 @@ private:
     NextPart m_NextPart = NextPart::None; // +0x60
     Settings m_Settings;
     ScriptCallbacks::Frame m_Frame;
+    std::optional<float> m_GlobalSeconds;
     uint32_t m_Pause = 0;     // 0x14435AF84
     uint32_t m_MenuPause = 0; // 0x14435AF8C
     bool m_bRunsPhases = false;

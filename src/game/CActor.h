@@ -337,6 +337,9 @@ public:
      */
     virtual int32_t GetBodyNumber(void) const noexcept { return kNoBody; }
 
+    /** @brief 53: 0x140041470 (read) says no. Four of the bosses say yes, for whom scripts have rules of their own; none of them is built. */
+    virtual bool IsBoss(void) const noexcept { return false; }
+
     /**
      * @brief 218: whether blows sound and spark on it as on metal. 0x140041470 (read) says no; who has armour and machines say yes, which
      * is not built (0x14019F6C0).

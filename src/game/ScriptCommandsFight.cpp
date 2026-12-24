@@ -87,8 +87,18 @@ static void AddKillEnemyCallback(ScriptCall& Call)
     ScriptCallbacks::GetInstance().AddKillCallback(static_cast<int32_t>(pKind->m_Class), Call.GetText(1));
 }
 
+/** @brief 0x1406F17D0 (read). */
+static void RemoveKillEnemyCallback(ScriptCall& Call)
+{
+    if (const ActorKind* const pKind = FindActorKind(Call.GetText(0)))
+    {
+        ScriptCallbacks::GetInstance().RemoveKillCallback(static_cast<int32_t>(pKind->m_Class));
+    }
+}
+
 static constexpr ScriptCommand kFightCommands[] = {
     { "_AddKillEnemyCallback", &AddKillEnemyCallback },
+    { "_RemoveKillEnemyCallback", &RemoveKillEnemyCallback },
     { "_CreateLvUpEffect", &CreateLvUpEffect },
     { "_CreateLvUpEffectWithLevel", &CreateLvUpEffect },
     { "_SetPlayerForceNextDamageTumble", &SetPlayerForceNextDamageTumble },

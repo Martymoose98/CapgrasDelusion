@@ -23,6 +23,7 @@ std::span<const ScriptCommand> GetSavingCommands(void) noexcept;
 std::span<const ScriptCommand> GetShopCommands(void) noexcept;
 std::span<const ScriptCommand> GetSoundCommands(void) noexcept;
 std::span<const ScriptCommand> GetStateCommands(void) noexcept;
+std::span<const ScriptCommand> GetPlayerCommands(void) noexcept;
 std::span<const ScriptCommand> GetTalkCommands(void) noexcept;
 std::span<const ScriptCommand> GetWorldCommands(void) noexcept;
 

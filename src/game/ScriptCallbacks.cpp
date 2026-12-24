@@ -8,6 +8,7 @@
 #include "capgras/Log.h"
 #include "game/ActionTargets.h"
 #include "game/GameProgress.h"
+#include "game/MenuInput.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptTable.h"
 
@@ -65,6 +66,7 @@ void ScriptCallbacks::ClearCallbacks(void)
     m_Used.clear();
     m_KillCallbacks.clear();
     m_DisabledAreas.clear();
+    m_bAreasCount = true;
     m_bHasOverflowed = false;
 }
 
@@ -142,6 +144,23 @@ void ScriptCallbacks::Add(const char* pFunction, int32_t Id, Kind What, Mode Rep
     case Kind::LeaveArea:
         New.m_Number = static_cast<int32_t>(Details[0]);
         New.m_bWasInside = Now.m_bHasPlayer && IsInArea(New.m_Number, Now.m_Player, Now.m_PlayerBefore);
+        break;
+
+    case Kind::CameraEntersArea:
+    case Kind::CameraLeavesArea:
+        New.m_Number = static_cast<int32_t>(Details[0]);
+        New.m_bWasInside = What == Kind::CameraLeavesArea && IsInArea(New.m_Number, Now.m_Camera, Now.m_CameraBefore);
+        break;
+
+    case Kind::PlayerMoves:
+        New.m_Number = static_cast<int32_t>(Details[0]);
+        New.m_Seconds = Details[1];
+        New.m_SecondsLeft = Details[1];
+        break;
+
+    case Kind::PadInput:
+        New.m_Number = static_cast<int32_t>(Details[0]);
+        New.m_bIsPress = Details[1] != 0.0f;
         break;
 
     case Kind::Message:
@@ -224,6 +243,11 @@ void ScriptCallbacks::SetArguments(int32_t Id, const ScriptValues& Arguments)
 }
 
 void ScriptCallbacks::AddKillCallback(int32_t ClassNumber, const char* pFunction) { m_KillCallbacks.emplace_back(ClassNumber, pFunction); }
+
+void ScriptCallbacks::RemoveKillCallback(int32_t ClassNumber)
+{
+    std::erase_if(m_KillCallbacks, [ClassNumber](const auto& Waiting) { return Waiting.first == ClassNumber; });
+}
 
 void ScriptCallbacks::AnnounceKill(int32_t ClassNumber)
 {
@@ -362,6 +386,57 @@ bool ScriptCallbacks::IsInArea(int32_t Number, const CVector& Now, const CVector
                        [Number, &Now](const ScriptLevelArea& Area) { return Area.m_Number == Number && Area.Contains(Now); });
 }
 
+void ScriptCallbacks::UpdateArea(Callback& Waiting, const Frame& Now) const noexcept
+{
+    // Not read: a second switch, which stops them too (0x1438E2E05).
+    if (!m_bAreasCount)
+    {
+        return;
+    }
+
+    const bool IsOfCamera = Waiting.m_Kind == Kind::CameraEntersArea || Waiting.m_Kind == Kind::CameraLeavesArea;
+    const bool IsEntering = Waiting.m_Kind == Kind::EnterArea || Waiting.m_Kind == Kind::CameraEntersArea;
+    const bool IsInside = IsOfCamera ? IsInArea(Waiting.m_Number, Now.m_Camera, Now.m_CameraBefore)
+                                     : Now.m_bHasPlayer && IsInArea(Waiting.m_Number, Now.m_Player, Now.m_PlayerBefore);
+
+    Waiting.m_bHasHappened = IsInside != Waiting.m_bWasInside && IsInside == IsEntering;
+    Waiting.m_bWasInside = IsInside;
+}
+
+bool ScriptCallbacks::IsButton(const Callback& Waiting, const Frame& Now)
+{
+    const uint8_t Bit = Waiting.m_bIsPress ? BUTTON_PRESSED : BUTTON_HELD; // retail's modes 2 and 0; that 0 is "held" is inferred
+
+    switch (static_cast<Button>(Waiting.m_Number))
+    {
+    case Button::Any:
+        return Now.m_bHasAnyButton;
+    case Button::Decide:
+        return (Now.m_Decide & Bit) != 0;
+    case Button::Cancel:
+        return (Now.m_Cancel & Bit) != 0;
+    default:
+        capgras::NotBuilt(0x140412690, "scripts that wait for a button that no script was seen to ask for");
+        return false;
+    }
+}
+
+/** @brief Whether the player does what a script waits for: 0 to stand, 1 to move in any way, 2 to walk, 3 to run. In 0x140412690 (read). */
+static bool IsMoving(int32_t Number, ScriptCallbacks::Walk Now) noexcept
+{
+    using Walk = ScriptCallbacks::Walk;
+
+    static constexpr int32_t kAnyWay = 1;
+    static constexpr Walk kWays[] = { Walk::Stands, Walk::Other, Walk::Walks, Walk::Runs };
+
+    if (Number == kAnyWay)
+    {
+        return Now == Walk::Walks || Now == Walk::Runs || Now == Walk::Dashes;
+    }
+
+    return Number >= 0 && static_cast<size_t>(Number) < std::size(kWays) && Now == kWays[Number];
+}
+
 void ScriptCallbacks::UpdateOne(Callback& Waiting, const Frame& Now)
 {
     switch (Waiting.m_Kind)
@@ -394,7 +469,11 @@ void ScriptCallbacks::UpdateOne(Callback& Waiting, const Frame& Now)
     }
 
     case Kind::ActorLife:
-        if (const CActor* const pActor = ScriptActors::GetInstance().Find(Waiting.m_Number))
+        if (Waiting.m_Number < 0)
+        {
+            Waiting.m_bHasHappened = Now.m_bHasPlayer && Compare(Waiting.m_Comparison, Now.m_PlayerLifeShare, Waiting.m_Value);
+        }
+        else if (const CActor* const pActor = ScriptActors::GetInstance().Find(Waiting.m_Number))
         {
             Waiting.m_bHasHappened = Compare(Waiting.m_Comparison, pActor->GetLifeShare(), Waiting.m_Value);
         }
@@ -403,14 +482,24 @@ void ScriptCallbacks::UpdateOne(Callback& Waiting, const Frame& Now)
 
     case Kind::EnterArea:
     case Kind::LeaveArea:
-    {
-        const bool IsInside = Now.m_bHasPlayer && IsInArea(Waiting.m_Number, Now.m_Player, Now.m_PlayerBefore);
-        const bool HasChanged = IsInside != Waiting.m_bWasInside;
-        Waiting.m_bHasHappened = HasChanged && IsInside == (Waiting.m_Kind == Kind::EnterArea);
-        Waiting.m_bWasInside = IsInside;
+    case Kind::CameraEntersArea:
+    case Kind::CameraLeavesArea:
+        UpdateArea(Waiting, Now);
+        break;
+
+    case Kind::PlayerMoves:
+        if (Now.m_bHasPlayer)
+        {
+            Waiting.m_bHasHappened = Waiting.m_SecondsLeft <= 0.0f;
+            Waiting.m_SecondsLeft = IsMoving(Waiting.m_Number, Now.m_PlayerWalk) ? Waiting.m_SecondsLeft - Now.m_DeltaSeconds
+                                                                                 : Waiting.m_Seconds;
+        }
 
         break;
-    }
+
+    case Kind::PadInput:
+        Waiting.m_bHasHappened = IsButton(Waiting, Now);
+        break;
 
     case Kind::Message:
         if (Waiting.m_Number >= 0 && Waiting.m_Number < kMessageCount)

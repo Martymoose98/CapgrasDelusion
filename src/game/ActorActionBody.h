@@ -140,6 +140,9 @@ public:
     /** @brief How fast it could come to a stand, in metres a second and second. 0x1406705F0 (read). */
     float GetBraking(void) const noexcept;
 
+    /** @brief Another radius against walls than its spec's; below 0 for that one again. +0x62C34, 0x14066FD20 (read). */
+    void SetOwnRadius(float Value) noexcept { m_OwnRadius = Value; }
+
     /** @brief Another factor of its speed and its motions, which no action changes: for scripts. */
     void SetLastingSpeedRate(float Value) noexcept;
 
@@ -516,6 +519,7 @@ private:
     BodyTurn m_BodyTurn = BodyTurn::ByMovement;                  // +0x15FF8
     bool m_bStaysInPlace = false;                                // +0x5FE19
     bool m_bCollidesWithLevel = true;                            // +0x62C00
+    float m_OwnRadius = -1.0f;                                   // +0x62C34
     float m_LastingSpeedRate = 1.0f;                             // +0x60300, the part of Rate::TopSpeed that scripts set
     bool m_bBrakesAtOnce = false;                                // +0x60780
     ActionDamageList m_Hits;                                     // +0x607B8

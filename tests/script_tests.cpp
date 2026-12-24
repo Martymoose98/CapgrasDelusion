@@ -1070,6 +1070,145 @@ static void TestItemCountCallbacks(void)
     Progress.StartNewGame();
 }
 
+/** @brief Things, weapons, keys and money, as scripts give and count them. */
+static void TestThings(void)
+{
+    static constexpr int32_t kNone = -1000; // for a command without an answer
+
+    const auto Call = [](std::string_view Name, std::initializer_list<int32_t> Arguments)
+    {
+        ScriptCall Made;
+
+        for (const int32_t Argument : Arguments)
+        {
+            Made.m_Arguments.Add(Argument);
+        }
+
+        for (const std::span<const ScriptCommand> Commands : { GetProgressCommands(), GetPlayerCommands() })
+        {
+            for (const ScriptCommand& Command : Commands)
+            {
+                if (Command.m_pName == Name && Command.m_pFunction != nullptr)
+                {
+                    Command.m_pFunction(Made);
+                    return Made.m_Answers.m_Count > 0 ? Made.m_Answers.m_Values[0].GetInt() : kNone;
+                }
+            }
+        }
+
+        return kNone - 1;
+    };
+
+    GameProgress& Progress = GameProgress::GetInstance();
+    const GameSaveData& Data = Progress.GetData();
+    Progress.StartNewGame();
+
+    // A weapon is there at one level only, whatever number is asked for.
+    CHECK(Call("_GetItemNum", { 1020 }) == 0);
+    Call("_SetItemNum", { 1020, 1 });
+    CHECK(Call("_GetItemNum", { 1020 }) == 1 && Call("_GetItemNum", { 1120 }) == 0 && Data.m_WeaponLevels[20] == 0);
+    Call("_AddItemNum", { 1220, 1 });
+    CHECK(Call("_GetItemNum", { 1220 }) == 1 && Call("_GetItemNum", { 1020 }) == 0 && Data.m_WeaponLevels[20] == 2);
+    Call("_AddItemNum", { 1020, -1 });
+    CHECK(Data.m_WeaponLevels[20] == 2);
+    Call("_AddItemNum", { 1220, -1 });
+    CHECK(Data.m_WeaponLevels[20] == -1);
+
+    // The one in hand stays.
+    CHECK(Call("_GetEquipWeaponItemId", {}) == 1000);
+    Call("_SetItemNum", { 1000, 0 });
+    CHECK(Data.m_WeaponLevels[0] == 0);
+    Call("_SetItemNum", { 1013, 0 });
+    CHECK(Data.m_WeaponLevels[13] == -1);
+
+    // The keys remember their order, and one that is there stays as it is.
+    Call("_SetHaveCastleKey", { 3 });
+    Call("_SetHaveCastleKey", { 0 });
+    Call("_SetHaveCastleKey", { 3 });
+    Call("_SetHaveCastleKey", { 5 });
+    CHECK(Data.m_CastleKeys[3] == 0 && Data.m_CastleKeys[0] == 1 && Data.m_CastleKeys[1] == -1);
+    Call("_ResetCastleKey", {});
+    CHECK(Data.m_CastleKeys[3] == -1 && Data.m_CastleKeys[0] == -1);
+
+    Call("_SetMoney", { 12000000 });
+    CHECK(Data.m_Money == 9999999);
+    Call("_SetMoney", { -1 });
+    CHECK(Data.m_Money == 0);
+    CHECK(Call("_GetPlayerLevel", {}) == -1); // there is nobody
+    Progress.StartNewGame();
+}
+
+/** @brief What the player's hands and feet do, where the camera is, and the switch for all places. */
+static void TestPlayerCallbacks(void)
+{
+    using Walk = Callbacks::Walk;
+
+    Callbacks& Waiting = Callbacks::GetInstance();
+    Waiting.Clear();
+    Callbacks::Frame Frame;
+    Frame.m_DeltaSeconds = 0.25f;
+    Frame.m_bHasPlayer = true;
+    const auto Go = [&Waiting, &Frame](void)
+    {
+        Waiting.Update(Frame);
+
+        return TakeAll(Waiting);
+    };
+
+    // To stand for half a second, and to run: whoever stops in between begins again.
+    Waiting.Add("stood", 1, Kind::PlayerMoves, Mode::Once, { 0.0f, 0.5f }, Frame);
+    Waiting.Add("ran", 2, Kind::PlayerMoves, Mode::Once, { 3.0f, 0.5f }, Frame);
+    Waiting.Add("moved", 3, Kind::PlayerMoves, Mode::Once, { 1.0f, 0.75f }, Frame);
+    Frame.m_PlayerWalk = Walk::Stands;
+    CHECK(Go().empty());
+    Frame.m_PlayerWalk = Walk::Runs;
+    CHECK(Go().empty() && Go().empty() && Go() == "ran ");
+    Frame.m_PlayerWalk = Walk::Dashes;
+    CHECK(Go() == "moved ");
+    Frame.m_PlayerWalk = Walk::Stands;
+    CHECK(Go().empty() && Go().empty() && Go() == "stood ");
+
+    // A button that goes down, and one that is held; another one is no answer.
+    Waiting.Add("yes", 1, Kind::PadInput, Mode::Always, { 2.0f, 1.0f }, Frame);
+    Waiting.Add("holds no", 2, Kind::PadInput, Mode::Always, { 3.0f, 0.0f }, Frame);
+    Waiting.Add("anything", 3, Kind::PadInput, Mode::Once, { 0.0f, 1.0f }, Frame);
+    Frame.m_Decide = BUTTON_HELD;
+    CHECK(Go().empty());
+    Frame.m_Decide = BUTTON_PRESSED | BUTTON_HELD;
+    CHECK(Go() == "yes ");
+    Frame.m_Decide = 0;
+    Frame.m_Cancel = BUTTON_HELD;
+    CHECK(Go() == "holds no ");
+    Frame.m_Cancel = 0;
+    Frame.m_bHasAnyButton = true;
+    CHECK(Go() == "anything " && Go().empty());
+    Waiting.Clear();
+
+    // The player's own life has no number.
+    Waiting.Add("weak", 1, Kind::ActorLife, Mode::Once, { 0.0f, -1.0f, static_cast<float>(Callbacks::Comparison::AtMost), 0.5f }, Frame);
+    Frame.m_PlayerLifeShare = 0.6f;
+    CHECK(Go().empty());
+    Frame.m_PlayerLifeShare = 0.5f;
+    CHECK(Go() == "weak ");
+
+    // The camera comes into a place, not the player; and with the switch off nobody does.
+    Waiting.AddLevelArea({ 5, false, false, {}, {}, { 1.0f, 1.0f, 1.0f } });
+    Frame.m_Player = { 9.0f, 0.0f, 0.0f };
+    Frame.m_PlayerBefore = Frame.m_Player;
+    Frame.m_Camera = { 9.0f, 0.0f, 0.0f };
+    Waiting.Add("camera", 1, Kind::CameraEntersArea, Mode::Always, { 5.0f }, Frame);
+    Waiting.Add("player", 2, Kind::EnterArea, Mode::Always, { 5.0f }, Frame);
+    CHECK(Go().empty());
+    Frame.m_Camera = {};
+    CHECK(Go() == "camera " && Go().empty());
+    Waiting.SetAreasCount(false);
+    Frame.m_Player = {};
+    CHECK(Go().empty());
+    Waiting.SetAreasCount(true);
+    CHECK(Go() == "player ");
+    Waiting.Clear();
+}
+
 /** @brief A script hears of everybody of a class whom the player beats, and of no others. */
 static void TestKillCallbacks(void)
 {
@@ -1090,6 +1229,14 @@ static void TestKillCallbacks(void)
     Waiting.AnnounceKill(kSheep);
     CHECK(TakeAll(Waiting) == "count it and this ");
 
+    Waiting.RemoveKillCallback(kOther);
+    Waiting.AnnounceKill(kSheep);
+    CHECK(TakeAll(Waiting) == "count it and this ");
+    Waiting.RemoveKillCallback(kSheep);
+    Waiting.AnnounceKill(kSheep);
+    CHECK(TakeAll(Waiting).empty());
+
+    Waiting.AddKillCallback(kSheep, "count it");
     Waiting.Clear();
     Waiting.AnnounceKill(kSheep);
     CHECK(TakeAll(Waiting).empty());
@@ -1740,6 +1887,8 @@ int main(void)
     TestGroupCallbacks();
     TestItemCountCallbacks();
     TestKillCallbacks();
+    TestPlayerCallbacks();
+    TestThings();
     TestActorRanges();
     TestDestinations();
     TestFlagRows();

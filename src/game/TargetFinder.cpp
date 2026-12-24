@@ -82,6 +82,21 @@ static float RateAngles(const TargetSpec::ByAngle& Spec, const CMatrix& Frame, c
     return (ByPitch + BySide) / 2.0f;
 }
 
+bool TargetFinder::IsAmong(Free Whom, const CActor& Actor) noexcept
+{
+    switch (Whom)
+    {
+    case Free::AllButBosses:
+        return !Actor.IsBoss();
+    case Free::Bosses:
+        return Actor.IsBoss();
+    case Free::Everybody:
+        return true;
+    default:
+        return false;
+    }
+}
+
 void TargetFinder::JudgeBall(const Frames& From, const CActor& Actor, float Radius, Reason Why, int32_t Ball)
 {
     Target New;
@@ -92,10 +107,11 @@ void TargetFinder::JudgeBall(const Frames& From, const CActor& Actor, float Radi
 
     if (Radius >= 0.0f)
     {
-        New.m_bIsFar = GetDistance(From.m_ReachCenter, New.m_Place) > Radius;
-        New.m_bIsOffScreen = !From.m_Seen.HasSphere(New.m_Place, 0.0f);
+        const bool HasNoRange = IsAmong(m_FreeOfRange, Actor);
+        New.m_bIsFar = !HasNoRange && GetDistance(From.m_ReachCenter, New.m_Place) > Radius;
+        New.m_bIsOffScreen = !IsAmong(m_FreeOfPicture, Actor) && !From.m_Seen.HasSphere(New.m_Place, 0.0f);
 
-        if (GetDistance(From.m_Waist, New.m_Place) > From.m_OffsetLength + From.m_pReach->m_Radius ||
+        if ((!HasNoRange && GetDistance(From.m_Waist, New.m_Place) > From.m_OffsetLength + From.m_pReach->m_Radius) ||
             (!From.m_bIsOwnCamera && (New.m_bIsFar || New.m_bIsOffScreen)))
         {
             return;
@@ -183,7 +199,10 @@ void TargetFinder::KeepLocked(const Frames& From)
 
     const float Reach = From.m_OffsetLength + From.m_pReach->m_KeepRadius;
 
-    if (IsGone || GetDistance(From.m_Waist, pActor->GetAimPoint(std::max(Locked.m_Ball, 0))) > Reach)
+    const bool IsAway = !IsAmong(m_FreeOfRange, *pActor) &&
+                        GetDistance(From.m_Waist, pActor->GetAimPoint(std::max(Locked.m_Ball, 0))) > Reach;
+
+    if (IsGone || IsAway)
     {
         m_LetGo = Locked.m_Actor;
         Forget(Reason::Locked);
@@ -489,6 +508,8 @@ void TargetFinder::Clear(void) noexcept
     m_BallBefore = kAnyBall;
     m_NextSide = 0.0f;
     m_bLocksAgain = false;
+    m_FreeOfRange = Free::Nobody;
+    m_FreeOfPicture = Free::Nobody;
     m_LetGo = {};
     m_MarkOf = {};
 }

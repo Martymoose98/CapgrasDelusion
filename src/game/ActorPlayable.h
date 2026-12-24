@@ -113,6 +113,22 @@ public:
     /** @brief For so long it goes through others. +0x6B94C. */
     void SetPassingSeconds(float Seconds) noexcept { m_PassingSeconds = Seconds; }
 
+    /** @brief What the automatic battle of the easiest game leaves alone. Retail's bits, at +0x6B500; nothing asks for them yet. */
+    enum AutoBattleBit : uint32_t
+    {
+        AutoBattleBit_Weapon = 1 << 0,
+        AutoBattleBit_Magic = 1 << 1,
+        AutoBattleBit_Guard = 1 << 2,
+        AutoBattleBit_Dodge = 1 << 3,
+        AutoBattleBit_Jump = 1 << 4,
+        AutoBattleBit_LockOn = 1 << 5,
+        AutoBattleBit_Item = 1 << 6,
+        AutoBattleBit_All = (1 << 7) - 1,
+    };
+
+    void SetAutoBattleInhibited(uint32_t Bits) noexcept { m_AutoBattleInhibited = Bits; }
+    uint32_t GetAutoBattleInhibited(void) const noexcept { return m_AutoBattleInhibited; }
+
     /** @brief The next hit throws it over, however weak it is. For a script. */
     void SetThrownByNextHit(bool Value) noexcept { m_bIsThrownByNextHit = Value; }
 
@@ -499,6 +515,7 @@ private:
     PlayerRecovery m_Recovery;                   // +0x60788
     ActionMagicController m_Magic{ *this };      // +0x67CA0
     MagicMarker m_MagicMarker;                   // +0x6DA20
+    uint32_t m_AutoBattleInhibited = 0;          // +0x6B500, AutoBattleBit
     bool m_bMagicStaysFull = false;              // +0x6B780
     float m_RefusedSeconds = 0.0f;               // +0x6B714; retail has one for each button
     PlayerInput m_Input;                         // +0x15CE8 and on

@@ -813,7 +813,7 @@ bool ActorActionBody::CollideWithWalls(float Seconds)
     static constexpr int32_t kPushes = 2;
 
     CollisionWorld& World = CollisionWorld::GetInstance();
-    const float Radius = m_pSpec->m_Radius;
+    const float Radius = m_OwnRadius >= 0.0f ? m_OwnRadius : m_pSpec->m_Radius;
     const CVector Waist = GetWaist();
     const bool WasInAir = IsInAir();
     CVector Next = m_Way + Waist;

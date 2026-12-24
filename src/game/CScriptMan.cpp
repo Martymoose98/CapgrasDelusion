@@ -9,10 +9,13 @@
 #include "game/ActionTargets.h"
 #include "game/ActorRanges.h"
 #include "game/AssetManager.h"
+#include "game/CCamera.h"
 #include "game/CGameTask.h"
+#include "game/CPlayerParam.h"
 #include "game/CSaveDataMan.h"
 #include "game/Destinations.h"
 #include "game/GameProgress.h"
+#include "game/InputManager.h"
 #include "game/LoadingScreen.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
@@ -87,6 +90,7 @@ bool PhaseScriptManager::Open(const char* pName, std::span<const uint8_t> Packag
     m_Machine.Register(GetWorldCommands());
     m_Machine.Register(GetLookCommands());
     m_Machine.Register(GetStateCommands());
+    m_Machine.Register(GetPlayerCommands());
     m_Machine.Register(GetCameraCommands()); // after the people: the player plays motions for scripts, too
 
     if (!m_Machine.RunChunk(Parts.GetBytes(Script), pName))
@@ -405,6 +409,26 @@ void CScriptMan::RestartPhase(bool IsQuick)
     EndPhase(IsQuick ? CGameTask::MapEnd::QuickRestart : CGameTask::MapEnd::Restart);
 }
 
+/** @brief 0x1406BFCD0, 0x1406BFDB0, 0x1406BFC70 and 0x1406712B0 (read). */
+static ScriptCallbacks::Walk GetWalk(const snow::ActorPlayable& Player) noexcept
+{
+    using Walk = ScriptCallbacks::Walk;
+
+    switch (Player.GetController().m_Mode)
+    {
+    case snow::MoveMode::Stand:
+        return Player.IsJustMoving() ? Walk::Stands : Walk::Other;
+    case snow::MoveMode::Walk:
+        return Player.IsJustMoving() ? Walk::Walks : Walk::Other;
+    case snow::MoveMode::Run:
+        return Player.IsJustMoving() ? Walk::Runs : Walk::Other;
+    case snow::MoveMode::Dash:
+        return Walk::Dashes;
+    default:
+        return Walk::Other;
+    }
+}
+
 void CScriptMan::LookAtPlayer(float DeltaSeconds)
 {
     const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
@@ -419,7 +443,17 @@ void CScriptMan::LookAtPlayer(float DeltaSeconds)
         const tp::K_MATH::CVector Position = pPlayer->GetPosition();
         m_Frame.m_PlayerBefore = HadPlayer ? m_Frame.m_Player : Position;
         m_Frame.m_Player = Position;
+        m_Frame.m_PlayerWalk = GetWalk(*pPlayer);
+        m_Frame.m_PlayerLifeShare = static_cast<float>(CPlayerParam::Get(0).GetLife()) /
+                                    static_cast<float>(std::max(CPlayerParam::Get(0).GetMaxLife(), 1));
     }
+
+    const MenuInput& Buttons = InputManager::GetInstance().GetMenuInput();
+    m_Frame.m_CameraBefore = m_Frame.m_Camera;
+    m_Frame.m_Camera = CameraManager::GetInstance().GetState().m_View.GetColumn(tp::K_MATH::kTranslationColumn);
+    m_Frame.m_bHasAnyButton = InputManager::GetInstance().GetSkipInput().m_bHasAny;
+    m_Frame.m_Decide = static_cast<uint8_t>(Buttons.m_PadDecide | Buttons.m_KeyDecide);
+    m_Frame.m_Cancel = static_cast<uint8_t>(Buttons.m_PadCancel | Buttons.m_KeyCancel);
 }
 
 /**
@@ -473,6 +507,11 @@ void CScriptMan::Update(float DeltaSeconds)
     CSaveDataMan::GetInstance().Update();
     ScreenFade::GetSceneInstance().Update(DeltaSeconds);
     LookAtPlayer(DeltaSeconds);
+
+    if (m_GlobalSeconds)
+    {
+        *m_GlobalSeconds += DeltaSeconds;
+    }
 
     if (m_pTop->IsWanted())
     {

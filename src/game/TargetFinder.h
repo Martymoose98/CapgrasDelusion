@@ -55,6 +55,22 @@ public:
         bool m_bIsOwnCamera = true;
     };
 
+    /** @brief For whom a script does away with a condition. The numbers are the scripts' own. */
+    enum class Free : uint8_t
+    {
+        Nobody = 0,
+        AllButBosses = 1,
+        Bosses = 2,
+        Everybody = 3,
+    };
+
+    /**
+     * @brief How far away somebody may be, and whether they have to be in the picture. +0x30C2 and +0x30C3, until Clear. Their meaning is
+     * read in 0x140544870 and 0x1405469D0, where they are asked for.
+     */
+    void SetFreeOfRange(Free Whom) noexcept { m_FreeOfRange = Whom; }
+    void SetFreeOfPicture(Free Whom) noexcept { m_FreeOfPicture = Whom; }
+
     /** @brief The row has to stay; null for none. 0x1405469C0 (read). */
     void SetSpec(const TargetSpec* pSpec) noexcept { m_pSpec = pSpec; }
 
@@ -106,6 +122,8 @@ private:
 
     struct Frames;
 
+    static bool IsAmong(Free Whom, const CActor& Actor) noexcept;
+
     Memory& Get(Reason Why) noexcept { return m_Memories[static_cast<size_t>(Why)]; }
     /** @brief 0x1405445C0 (read). @param Radius below 0 for one that counts wherever it is */
     void Judge(const Frames& From, const CActor& Actor, float Radius, Reason Why, int32_t OnlyBall);
@@ -131,6 +149,8 @@ private:
     int32_t m_BallBefore = kAnyBall;
     float m_NextSide = 0.0f;    // +0x30B8
     bool m_bLocksAgain = false; // +0x30C0
+    Free m_FreeOfRange = Free::Nobody;
+    Free m_FreeOfPicture = Free::Nobody;
     CActor::Handle m_LetGo;     // +0x2F80, who was locked before that
 
     // While a mark is locked: whose it is and where, for when it is gone. +0x30C4 to +0x30CC and +0x30D0.

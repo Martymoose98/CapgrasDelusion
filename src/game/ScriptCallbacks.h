@@ -81,6 +81,25 @@ public:
 
     static bool Compare(Comparison How, float Left, float Right) noexcept;
 
+    /** @brief What the player's feet do, while nothing else is done with them. */
+    enum class Walk : uint8_t
+    {
+        Other,
+        Stands,
+        Walks,
+        Runs,
+        Dashes,
+    };
+
+    /** @brief The buttons that scripts can wait for. The numbers are the scripts' own (0x140412690, read). */
+    enum class Button : int32_t
+    {
+        Any = 0,
+        Unknown1 = 1, // the logical button 0x200; no script asks for it
+        Decide = 2,
+        Cancel = 3,
+    };
+
     /** @brief What happens round the scripts in a frame. */
     struct Frame
     {
@@ -89,6 +108,13 @@ public:
         bool m_bHasPlayer = false;
         tp::K_MATH::CVector m_Player;
         tp::K_MATH::CVector m_PlayerBefore; // a frame ago
+        Walk m_PlayerWalk = Walk::Other;
+        float m_PlayerLifeShare = 0.0f;
+        tp::K_MATH::CVector m_Camera;
+        tp::K_MATH::CVector m_CameraBefore;
+        bool m_bHasAnyButton = false; // something is down
+        uint8_t m_Decide = 0;         // ButtonBits
+        uint8_t m_Cancel = 0;
     };
 
     struct Call
@@ -121,6 +147,9 @@ public:
     void EnableArea(int32_t Number);
     void EnableAllAreas(void) noexcept { m_DisabledAreas.clear(); }
 
+    /** @brief Whether coming into places and leaving them counts at all. +0xA0910, 0x1404117C0 (read). */
+    void SetAreasCount(bool Value) noexcept { m_bAreasCount = Value; }
+
     /**
      * @brief Waits for something. 0x1404117D0 (read). With all places taken it does nothing.
      * @param pFunction the function of the script to call
@@ -145,6 +174,9 @@ public:
 
     /** @brief Waits for that until the map ends. 0x14040F4B0 (read). */
     void AddKillCallback(int32_t ClassNumber, const char* pFunction);
+
+    /** @brief 0x140411510 (read). */
+    void RemoveKillCallback(int32_t ClassNumber);
 
     /** @brief The player has used the place with this number (ActionTargets). 0x14040F390 (read). */
     void AnnounceUse(int32_t Id) { m_Used.push_back(Id); }
@@ -193,12 +225,15 @@ private:
         Comparison m_Comparison = Comparison::Equal; // of a life or a count with m_Value
         float m_Value = 0.0f;                        // the same place as m_Seconds
         bool m_bWasInside = false;     // +0x54
+        bool m_bIsPress = false;       // of a button: that it goes down, not that it is down
         float m_Seconds = 0.0f;        // +0x60
         float m_SecondsLeft = 0.0f;    // +0x64
         ScriptValues m_Arguments;      // +0x70
     };
 
     void UpdateOne(Callback& Waiting, const Frame& Now);
+    void UpdateArea(Callback& Waiting, const Frame& Now) const noexcept;
+    static bool IsButton(const Callback& Waiting, const Frame& Now);
     void Forget(const Callback& Waiting);
 
     std::vector<Callback> m_Callbacks;         // retail: 256 places, sorted by their kind
@@ -209,5 +244,6 @@ private:
     std::vector<const ScriptTable*> m_Tables;  // +0x7CB08
     std::vector<ScriptLevelArea> m_LevelAreas; // +0x7CD78
     std::vector<int32_t> m_DisabledAreas;      // +0x9F8D8
+    bool m_bAreasCount = true;
     bool m_bHasOverflowed = false;             // ours, to say it once
 };

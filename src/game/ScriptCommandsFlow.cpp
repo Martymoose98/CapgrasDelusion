@@ -9,6 +9,7 @@
 #include "game/CScriptMan.h"
 #include "game/GameProgress.h"
 #include "game/GameRandom.h"
+#include "game/MenuInput.h"
 #include "game/PlayableManager.h"
 
 /** @brief Commands about the script itself: what it waits for, how long, and which script comes next. */
@@ -75,6 +76,45 @@ static bool Wait1Frame(ScriptCall& Call)
     Call.m_State.m_Step = kStep;
 
     return IsFirst;
+}
+
+/** @brief The buttons for "yes" and "no". Not built: a third one, the logical button 0x100. In 0x14070BEA0 (read). */
+static bool IsAnyKeyPressed(void) noexcept
+{
+    const ScriptCallbacks::Frame& Now = CScriptMan::GetInstance().GetFrame();
+
+    return ((Now.m_Decide | Now.m_Cancel) & BUTTON_PRESSED) != 0;
+}
+
+/** @brief 0x14070BEA0 and 0x14070BF30 (read): the same twice. */
+static bool WaitAnyKey(ScriptCall&)
+{
+    return !IsAnyKeyPressed();
+}
+
+/** @brief A button or the time, whichever comes first. 0x14070C560 (read). */
+static bool WaitTimeOrKey(ScriptCall& Call)
+{
+    static constexpr int32_t kStep = 1910;
+
+    return CountDown(Call, kStep, (CScriptMan::GetInstance().GetPause() & CScriptMan::Pause_Timers) != 0) && !IsAnyKeyPressed();
+}
+
+/** @brief A clock for the scripts, in whole seconds. It begins at 0 and never stands still. 0x1407083B0 and 0x1406EB0B0 (read). */
+static void StartGlobalTime(ScriptCall&)
+{
+    CScriptMan::GetInstance().StartGlobalTime();
+}
+
+static void GetGlobalTime(ScriptCall& Call)
+{
+    Call.Answer(static_cast<int32_t>(CScriptMan::GetInstance().GetGlobalSeconds()));
+}
+
+/** @brief 0x1406ED500 (read): never. A viewer of the developers' for the scenes gave a name here once (inferred from the command's). */
+static void IsMatchEventViewerName(ScriptCall& Call)
+{
+    Call.Answer(0);
 }
 
 // ---- chance -----------------------------------------------------------------------------------------------------------------------------
@@ -258,6 +298,27 @@ static void SetActionTargetAtPoint(ScriptCall& Call)
     }
 }
 
+/** @brief When the player's own life is so: 0x1406FF9F0 (read). */
+static void SetPlayerLifeCallback(ScriptCall& Call)
+{
+    static constexpr float kThePlayer = -1.0f;
+
+    AddCallback(Call, Callbacks::Kind::ActorLife, { 0.0f, kThePlayer, Call.GetFloat(3), Call.GetFloat(4) });
+}
+
+/** @brief 0x1406F1640 (read). */
+static void RemoveAllCallbacks(ScriptCall&)
+{
+    Callbacks::GetInstance().ClearCallbacks();
+}
+
+/** @brief 0x14070BC90 and 0x14070BC80 (read). */
+template <bool DoCount>
+static void SetAreasCount(ScriptCall&)
+{
+    Callbacks::GetInstance().SetAreasCount(DoCount);
+}
+
 /** @brief 0x1406F1660, 0x1406F1690 and 0x1406F16F0 (read). */
 static void RemoveCallback(ScriptCall& Call)
 {
@@ -384,6 +445,12 @@ static constexpr ScriptCommand kFlowCommands[] = {
     { "_Wait1Frame", &Wait1Frame },
     { "_WaitForce", &WaitForce },
     { "_WaitPlayerOnGround", &WaitForGround },
+    { "_WaitAnyKey", &WaitAnyKey },
+    { "_WaitAnyKeyForce", &WaitAnyKey },
+    { "_WaitTimeKey", &WaitTimeOrKey },
+    { "_GetGlobalTimeCount", &GetGlobalTime },
+    { "_StartGlobalTimeCount", &StartGlobalTime },
+    { "_IsMatchEventViewerName", &IsMatchEventViewerName },
     { "_GetRandF", &GetRandF },
     { "_GetRandI", &GetRandI },
     { "_AddScriptTimerPause", &AddTimerPause },
@@ -395,6 +462,7 @@ static constexpr ScriptCommand kFlowCommands[] = {
     { "_DisablePerfectCallbackExecute", &SetCallbacksDuringCalls<false> },
     { "_EnablePerfectCallbackExecute", &SetCallbacksDuringCalls<true> },
     { "_RemoveAllInvalidTrapAreaNo", &EnableAllAreas },
+    { "_RemoveCallbackAll", &RemoveAllCallbacks },
     { "_RemoveCallbackFromId", &RemoveCallback },
     { "_RemoveCallbackFromIds", &RemoveCallbacks },
     { "_RemoveCallbackFromName", &RemoveCallbackByName },
@@ -412,6 +480,12 @@ static constexpr ScriptCommand kFlowCommands[] = {
     { "_SetItemCountCallback", &SetCallback<Kind::ItemCount> },
     { "_SetMessageCallback", &SetCallback<Kind::Message> },
     { "_SetTimerCallback", &SetCallback<Kind::Timer> },
+    { "_SetCameraTrapInCallback", &SetCallback<Kind::CameraEntersArea> },
+    { "_SetPadInputCallback", &SetCallback<Kind::PadInput> },
+    { "_SetPlayerLifeCallback", &SetPlayerLifeCallback },
+    { "_SetPlayerMoveCallback", &SetCallback<Kind::PlayerMoves> },
+    { "_TrapCallbackOff", &SetAreasCount<false> },
+    { "_TrapCallbackOn", &SetAreasCount<true> },
     { "_GetEscapeSeekPositionFromArea", &GetWayOutOfArea },
     { "_SetTrapInCallback", &SetEnterArea },
     { "_SetTrapInCallback2", &SetEnterAreaFromOutside },
