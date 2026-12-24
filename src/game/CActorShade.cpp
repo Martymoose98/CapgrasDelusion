@@ -23,33 +23,6 @@ public:
 };
 
 /**
- * @brief Its blow was turned back: it staggers for a motion. Class name from RTTI, 0x1401CDD90 and 0x1401A68F0 (read). Retail also forgets
- * what pushes it (0x1400DC340); nothing does here yet.
- */
-class CStateFlick_Human final : public CState<CActorVehicle>
-{
-public:
-    using CState::CState;
-
-    void Enter(CActorVehicle& Who) override
-    {
-        static constexpr float kBlendSeconds = 0.1f;
-
-        Who.PlayNumber(CActorVehicle::MotionNumber::Flick, { .m_BlendSeconds = kBlendSeconds, .m_bLoops = false, .m_bAnew = true });
-    }
-
-    bool Execute(CActorVehicle& Who, float /*Seconds*/) override
-    {
-        if (Who.HasMotionEnded())
-        {
-            StateMessages::GetInstance().Send(StateMessage::kBackToOwnState, Who, Who);
-        }
-
-        return false;
-    }
-};
-
-/**
  * @brief Hears what no other state has heard: CStateGlobal_MML, _SMS, _SMA, _SMM and _FMP in retail. 0x1402D8CF0, 0x1402FA390, 0x1402F35F0
  * and 0x1401FE080 (read), but for the calls to battle, and for the armour that keeps an actor from flinching for a time (its timer 2).
  */

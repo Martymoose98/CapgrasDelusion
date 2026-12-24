@@ -221,7 +221,7 @@ int32_t BulletMan::Make(const BulletShot& Shot)
     {
         const CMatrix Turned =
             IsFan ? TurnAbout(Place, tp::K_MATH::kUpColumn, GetFanAngle(Index, pRow->m_Count, pRow->m_FanAngle)) : Place;
-        const float Waiting = static_cast<float>(Index) * pRow->m_Interval;
+        const float Waiting = Shot.m_Delay + static_cast<float>(Index) * pRow->m_Interval;
         std::unique_ptr<CBulletCtrl> Bullet = MakeOne(Shot, *pRow, Turned, Kinds, Aims, Index);
 
         if (Bullet == nullptr)

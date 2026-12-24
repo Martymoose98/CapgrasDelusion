@@ -247,6 +247,33 @@ static CMatrix GetSpray(const CActorBodyBase& Who, const CMatrix& Wound, const D
     return Spray;
 }
 
+/** @brief The three with the spears never bleed. In 0x1401920A0 (read). */
+static bool IsAllArmour(const CActorBodyBase& Who) noexcept
+{
+    static constexpr int32_t kFirst = 41;
+    static constexpr int32_t kLast = 43;
+
+    return Who.GetClassNumber() >= kFirst && Who.GetClassNumber() <= kLast;
+}
+
+/** @brief For a model that is not in the table: what 0x1401920A0 (read) begins with. */
+static void SetDefault(const CActorBodyBase& Who, EnemyBloodSetting::Set& Set) noexcept
+{
+    static constexpr Range kStainSize = { 0.8f, 1.2f };
+    static constexpr Range kStainRadius = { 1.2f, 2.0f }; // times that of the ball for hits
+    static constexpr float kLarge = 1.5f;
+
+    const auto* const pVehicle = dynamic_cast<const CActorVehicle*>(&Who);
+    const float Size = pVehicle != nullptr && pVehicle->GetBulk() == CActorVehicle::Bulk::Large ? kLarge : 1.0f;
+    const float Radius = Who.GetHitBallRadius(0);
+
+    Set.m_StainSize = { kStainSize.m_Least * Size, kStainSize.m_Most * Size };
+    Set.m_SpraySize = { 1.0f, 1.0f };
+    Set.m_StainRadius = { kStainRadius.m_Least * Radius, kStainRadius.m_Most * Radius };
+    Set.m_StainCount[0] = 1;
+    Set.m_StainCount[1] = 1;
+}
+
 void HitBlood::OnEnemyHurt(const CActorBodyBase& Who, const DamageResult& Result)
 {
     static constexpr int32_t kFirstOther = 3; // two numbers of blows whose deadly spray is another one
@@ -268,7 +295,7 @@ void HitBlood::OnEnemyHurt(const CActorBodyBase& Who, const DamageResult& Result
         Effects.CreateByNumber(kBlowEffect, Wound);
     }
 
-    if (!Bleeds(Hit))
+    if (!Bleeds(Hit) || IsAllArmour(Who))
     {
         return;
     }
@@ -277,19 +304,15 @@ void HitBlood::OnEnemyHurt(const CActorBodyBase& Who, const DamageResult& Result
     const EnemyBloodSetting* const pOwn = FindSetting(Who);
     const EnemyBloodSetting* const pSetting = pOwn == nullptr && (Who.GetKind() & CActor::Kind_Person) != 0 ? FindSetting("MML011") : pOwn;
 
-    if (pSetting == nullptr)
-    {
-        capgras::NotBuilt(0x140185130, "blood of enemies whose model is not in the table for it");
-
-        return;
-    }
-
-    const EnemyBloodSetting::Set& Usual = pSetting->m_Sets[EnemyBloodSetting::kUsual];
+    EnemyBloodSetting::Set Default = {}; // it finds its offsets by where it is, so it cannot be copied
+    SetDefault(Who, Default);
+    const EnemyBloodSetting::Set& Usual = pSetting != nullptr ? pSetting->m_Sets[EnemyBloodSetting::kUsual] : Default;
+    const auto DrawSpraySize = [pSetting](size_t Which) { return pSetting != nullptr ? Draw(pSetting->m_Sets[Which].m_SpraySize) : 1.0f; };
     const bool IsWide = Hit.m_pSpec != nullptr && Hit.m_pSpec->m_bBleedsWidely == 1;
     const float Rate = Hit.m_pRates != nullptr ? Hit.m_pRates->m_BloodSize : 1.0f;
     const CMatrix Spray = GetSpray(Who, Wound, Hit, Usual);
     const auto Handle = IsWide ? Effects.Create(kWideSprayEffect, Spray) : Effects.CreateByNumber(kSprayEffect, Spray);
-    SetSize(Handle, Draw(pSetting->m_Sets[IsWide ? EnemyBloodSetting::kWide : EnemyBloodSetting::kUsual].m_SpraySize) * Rate);
+    SetSize(Handle, DrawSpraySize(IsWide ? EnemyBloodSetting::kWide : EnemyBloodSetting::kUsual) * Rate);
 
     if (tp::effect_lib::CEffect* const pEffect = Effects.Find(Handle))
     {
@@ -304,7 +327,7 @@ void HitBlood::OnEnemyHurt(const CActorBodyBase& Who, const DamageResult& Result
         const bool IsOther = Hit.m_Number >= kFirstOther && Hit.m_Number <= kLastOther;
         const CMatrix Place = Hit.m_Number == kLastOther ? LookAlong(kUp, Along, From) : LookAlong(Along, kUp, From);
         SetSize(Effects.CreateByNumber(IsOther ? kOtherDeadlySprayEffect : kDeadlySprayEffect, Place),
-                Draw(pSetting->m_Sets[EnemyBloodSetting::kDeadly].m_SpraySize));
+                DrawSpraySize(EnemyBloodSetting::kDeadly));
     }
 
     StainGround(Who, Result, Usual);

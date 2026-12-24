@@ -19,7 +19,8 @@ CNormalBullet::CNormalBullet(const BulletAbility& Row, const BulletLook& Look, f
     : m_Row(Row), m_Look(Look), m_Strength(Strength), m_Flags(DamageFlag_Magic_maybe), m_MoreTargets(Row.m_MoreTargets),
       m_AimDelay(Row.m_AimDelay), m_Extent{ Row.m_Extent[0], Row.m_Extent[1], Row.m_Extent[2] }, m_Ring(Row.m_Ring)
 {
-    static constexpr int32_t kFlightOfBeams = 19;
+    const bool Stands = Row.m_Flight == BulletAbility::Flight::Stands;
+    m_GrowSeconds = Stands ? Row.m_AimSeconds : Row.m_Seconds; // 0x1403237E0 (read)
 
     m_Seconds = Row.m_Seconds;
     m_Speed = GetWayPerFrame(Row.m_Speed);
@@ -27,17 +28,17 @@ CNormalBullet::CNormalBullet(const BulletAbility& Row, const BulletLook& Look, f
 
     m_Flags |= Row.m_Throw == BulletAbility::Throw::Near ? DamageFlag_Throws : 0;
     m_Flags |= Row.m_Throw == BulletAbility::Throw::Far ? DamageFlag_ThrowsFar : 0;
-    m_Flags |= static_cast<int32_t>(Row.m_Flight) == kFlightOfBeams ? DamageFlag_Unknown800000 : DamageFlag_HasDirection;
+    m_Flags |= Stands ? DamageFlag_Unknown800000 : DamageFlag_HasDirection;
     m_Flags |= Row.m_Guard < 0 ? DamageFlag_SparesGuard : 0;
     m_Flags |= Row.m_Gift == 1 ? DamageFlag_Unknown1000000 : 0;
     m_Flags |= HitsBullets ? DamageFlag_HitsBullet : 0;
 
     if (Row.m_LastSize >= 0.0f)
     {
-        m_Growth = (Row.m_LastSize - Row.m_Size) / Row.m_Seconds;
+        m_Growth = (Row.m_LastSize - Row.m_Size) / m_GrowSeconds;
     }
 
-    m_ExtentGrowth = (CVector{ Row.m_LastExtent[0], Row.m_LastExtent[1], Row.m_LastExtent[2] } - m_Extent) * (1.0f / Row.m_Seconds);
+    m_ExtentGrowth = (CVector{ Row.m_LastExtent[0], Row.m_LastExtent[1], Row.m_LastExtent[2] } - m_Extent) * (1.0f / m_GrowSeconds);
 
     if (Row.m_Ring < 0.0f || Row.m_LastRing < 0.0f)
     {
@@ -45,7 +46,7 @@ CNormalBullet::CNormalBullet(const BulletAbility& Row, const BulletLook& Look, f
     }
     else
     {
-        m_RingGrowth = (Row.m_LastRing - Row.m_Ring) / Row.m_Seconds;
+        m_RingGrowth = (Row.m_LastRing - Row.m_Ring) / m_GrowSeconds;
     }
 }
 
@@ -140,7 +141,7 @@ bool CNormalBullet::FindAim(float Seconds, CVector& Place) noexcept
 {
     const CActor* const pAim = Find(m_Aim.m_Actor);
 
-    if (pAim == nullptr)
+    if (pAim == nullptr && !m_Aim.m_bIsPlace)
     {
         return false;
     }
@@ -159,7 +160,11 @@ bool CNormalBullet::FindAim(float Seconds, CVector& Place) noexcept
 
     m_AimSeconds += m_Row.m_AimSeconds > 0.0f ? Seconds : 0.0f;
 
-    if (const int32_t Point = m_Aim.m_Point - BulletAims::kFirstTargetPoint; Point >= 0)
+    if (pAim == nullptr)
+    {
+        Place = m_Aim.m_Place;
+    }
+    else if (const int32_t Point = m_Aim.m_Point - BulletAims::kFirstTargetPoint; Point >= 0)
     {
         Place = Point < pAim->GetAimPointCount() ? pAim->GetAimPoint(Point) : pAim->GetWaist();
     }
@@ -204,6 +209,23 @@ void CNormalBullet::MoveToAim(float Seconds) noexcept
     SetWay(Way * (m_Speed * Frames));
 }
 
+void CNormalBullet::Stand(float Seconds) noexcept
+{
+    m_GrowSeconds -= Seconds;
+
+    if (m_GrowSeconds > 0.0f)
+    {
+        return;
+    }
+
+    m_Size = m_Growth != 0.0f ? m_Row.m_LastSize : m_Size;
+    m_Extent = { m_Row.m_LastExtent[0], m_Row.m_LastExtent[1], m_Row.m_LastExtent[2] };
+    m_Ring = m_RingGrowth != 0.0f ? m_Row.m_LastRing : m_Ring;
+    m_Growth = 0.0f;
+    m_ExtentGrowth = {};
+    m_RingGrowth = 0.0f;
+}
+
 void CNormalBullet::Move(float Seconds)
 {
     using Flight = BulletAbility::Flight;
@@ -220,6 +242,10 @@ void CNormalBullet::Move(float Seconds)
 
     case Flight::Homing:
         MoveToAim(Seconds);
+        break;
+
+    case Flight::Stands:
+        Stand(Seconds);
         break;
 
     default:

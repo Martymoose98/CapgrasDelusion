@@ -393,15 +393,18 @@ bool CActorHasScript::CallActorNative(int32_t Number, Values Arguments)
     {
         static constexpr int32_t kAttack = -1;
 
-        const int32_t Rest[] = { m_Sheet.m_BlowsToFall, m_Sheet.m_Unknown74[0], m_Sheet.m_Unknown74[1], m_Sheet.m_Unknown74[2] };
+        const int32_t Rest[] = { m_Sheet.m_BlowsToFall, m_Sheet.m_LaterMarks[0], m_Sheet.m_LaterMarks[1], m_Sheet.m_Unknown7C };
         const int32_t Own = Index == kAttack ? m_Sheet.m_Attack : m_Sheet.m_MagicAttack_maybe;
         Push(Value(static_cast<float>(Index < 0 ? Own : static_cast<size_t>(Index) < std::size(Rest) ? Rest[Index] : 0)));
         return true;
     }
 
     case ActorNative::GetSheetValue:
-        Push(Value(Index >= 0 && static_cast<size_t>(Index) < std::size(m_Sheet.m_Unknown80) ? m_Sheet.m_Unknown80[Index] : 0.0f));
+    {
+        const float Rest[] = { m_Sheet.m_LifeShares[0], m_Sheet.m_LifeShares[1], m_Sheet.m_LifeShares[2], m_Sheet.m_Unknown8C };
+        Push(Value(Index >= 0 && static_cast<size_t>(Index) < std::size(Rest) ? Rest[Index] : 0.0f));
         return true;
+    }
 
     case ActorNative::GetSheetTime:
         Push(Value(Index >= 0 && static_cast<size_t>(Index) < std::size(m_Sheet.m_Unknown20) ? m_Sheet.m_Unknown20[Index] : 0.0f));

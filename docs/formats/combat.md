@@ -244,7 +244,48 @@ with two legs in the sense of the classes: `CActorGiant` lies between it and `CA
 - **Not built**: the armour of `GMC020`, the half turn in one motion, wandering about without a target, being led by a script, and the shake of the camera when it
   strikes the ground, which is a motion that the program itself holds.
 
-**Marks that have to be broken** (the object at 0x1411A4240, `ActionMarkers` here; read, seen for the giant only). Whoever bears them says where they are on its model, how
+**The two with the spears** (`CActorHansel`, classes 41 and 42, models `HANSEL010` and `GRETEL010`; read unless something else is said). One class for both, below
+`CActorHuman`, with 38 functions of its own and 20 states. Each knows the other one, and the script leads the fight: message 301 says who the other one is, 302 which part
+of the fight it is, 0 to 4.
+
+- **0: statues.** Nothing hurts them, nobody can aim at them, and their motion stands still.
+- **1: both.** One fights, the other holds its guard, a ball of light in which nothing hurts it, and a blade is thrown back as by a guard at the right moment. Whenever the one
+  that fights has lost 17 hundredths of its life more, its life stops there however hard the blow was, and at the next thought it raises its guard and tells the other one (message
+  69), which lets its own fall. Numbers for that stand in the table of enemies, columns 34 to 36: 0.17, 0.67, 0.333.
+- **2: the first one rages, 3: the second one alone, the first lies dead.** Then their time runs 1.3 times as fast, else 1.1 times, their eyes burn, and their blows are heavier.
+- **How a part ends.** What the gauge shows is the mean of both lives. At 0.67 of it, then at 0.333, and in the end when a life would be gone, whoever was hit is blown away, lies there,
+  and a mark comes up at its waist with 15 hundredths of its life, for 9.6 s. Broken in time the script goes on (it hears 299 when the mark is there, 241 when it is broken, 242 when the time is
+  over); if not it gets up with a fifth of its life, in the first part with a fifth more than it had.
+- **What they do** (0x1402B8070 chooses by the part). Within 8 m, or 12 in a rage, they come nearer to 4 m and strike: down (motion 10), round (11), a thrust (12). Not both at once.
+  In a rage the blow down raises pillars of magic from the ground (bullet 213), seven in a row to the player or in two rings when they are near, and a blow round or a thrust that has
+  missed goes over into it at frame 100 or 120. From afar: the dash, one time in four in a rage and else only while the other one holds its guard; and shots, for 2 s: five balls
+  round the player every half second (212) or one at them every fifth (211).
+- **The dash** (0x1401D84F0): a cry, 1.5 s in which it gathers strength, and then 0.7 m in each frame, until the player is within 3 m or no longer ahead. The spear is a second ball for hits
+  meanwhile: whoever meets it with a blow that throws turns it back. If the other one stands in the way with its guard up, the dash ends there, and it staggers.
+- **Being hit.** Of the hits that are left half are held by its own guard (column 9), and only a middle or heavy blow from behind makes it flinch. After a second blow on its guard it strikes
+  back four times in ten, with its free hand and then the spear (motion 13). It never bleeds: 0x1401920A0 leaves the classes 41 to 43 out.
+- Its hits (0x1401D9950) were run in an emulator for each eighth of a frame, for both, calm and in a rage, and `combat_tests` compares ours with that. Seen in runs: all parts, the
+  three blows, the pillars, both kinds of shots, the dash with and without the guard in its way, the changes of the guard, and marks broken and not, at 60 and 240 pictures a second. Not
+  seen: a hit that it guards itself, with the blow (motion 13) that can follow, and a dash that the player turns back.
+- **Not built**: that one makes room for the other one (messages 33, 36, 61 and 62), the camera's motion when it strikes the ground, and the direction that the shots
+  keep for a while.
+
+**The third with a spear** (`CActorGretel`, class 43, model `GRETEL020`; read) fights alone, with the same states. In its first part it holds its guard, and shoots as soon as somebody is 12 m
+away, until the script lets it fight (message 303, 0x1401D1B40). From then on it also jumps at somebody from afar, and its head is what hits (0x1401C4B00); it falls at 0.4 of its life, for the player's
+hits only, and gets up with 0.6. In the second part it rages, 1.4 times as fast, and spins after somebody for ten seconds (0x1401C6BE0): two metres round its elbow, a new blow by chance about every 0.2 s, and a
+wall throws it back. In the third it lies there with a mark of 2000 that has no time, in the fourth it is dead. Its hits (0x1401C94E0) are those of the others but for the thrust in a rage, the spear in
+motion 13, the spin and the jump (run in the emulator; `combat_tests` has the differences). Seen in runs: the guard, the script's word, its blows, the shots, the spin with its hits, the jump, and a mark in the second
+part.
+
+**What is seen of a blow** (0x1402A88E0, read). Slot 332 says for each motion up to four effects, each with a numbered place of the model and the frames from which and to which it is
+there; `CAttacker` keeps them. With a second place it is a stripe between the two, mostly effect 227 from one end of the blade to the other (`BladeTrail` here, 0x1406AA100): in each 1/60 s a curve
+of 15 points from the last place to the new one, the last piece once more now that it is known where the blade has gone, and one more with a guess. All classes that are built have
+theirs (the seven functions were run in an emulator); the priest and the shade with bare hands have none. The stripe 227 has no colour of its own: it bends the picture behind it.
+
+**Something pushes an actor** (0x1400E3920, 0x1400DBCC0; read): so many metres in 1/60 s, and a part of it less in each frame, until it is below 0.022 m. The dash and being
+blown away are made of it.
+
+**Marks that have to be broken** (the object at 0x1411A4240, `ActionMarkers` here; read, seen for the giant and the two with the spears). Whoever bears them says where they are on its model, how
 large and with how much life, and for how many seconds, longer on easy (`GameDifficult`, +0x34).
 
 - An actor of its own takes the hits, `CActorCADummy` (class 164), whose balls are the marks. Only the player's hits count (0x14036CC70), those by command 127 half. A mark

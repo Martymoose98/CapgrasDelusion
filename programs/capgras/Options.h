@@ -72,6 +72,7 @@ struct Options
     std::vector<int32_t> m_Chapter; // where the game begins, from 1 on, and then the chapters whose tasks are done before it
     std::vector<std::pair<int32_t, int32_t>> m_Things; // that the player has: the number and how many
     int32_t m_Money = 0;                               // more than there is
+    int32_t m_Level = 0;                               // of the player; 0: what the save says
     std::vector<int32_t> m_Info;    // an information window, and the numbers for the tags in its text
     std::optional<float> m_ResolutionScale; // none: what the save says, and how fast the GPU is
 

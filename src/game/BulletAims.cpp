@@ -22,6 +22,14 @@ void BulletAims::Add(const CActor& Actor, int32_t Point) noexcept
     }
 }
 
+void BulletAims::AddPlace(const CVector& Place) noexcept
+{
+    if (m_Count < kMost)
+    {
+        m_Aims[static_cast<size_t>(m_Count++)] = { .m_bIsPlace = true, .m_Place = Place };
+    }
+}
+
 const BulletAims::Aim* BulletAims::GetFor(int32_t Bullet) const noexcept
 {
     return m_Count > 0 && Bullet >= 0 ? &m_Aims[static_cast<size_t>(Bullet % m_Count)] : nullptr;

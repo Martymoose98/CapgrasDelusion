@@ -21,6 +21,7 @@ struct BulletShot
     const BulletAims* m_pAims = nullptr; // null: the row says how some are found
     uint32_t m_Kinds = 0;                // whom it can hit, of CActor::Kind; 0: the row says it
     const BulletOrder* m_pOrder = nullptr;
+    float m_Delay = 0.0f;                // seconds until it begins, there where it was ordered: retail keeps such shots in 0x1402AA6A0
 };
 
 /**

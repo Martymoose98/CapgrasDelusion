@@ -94,3 +94,13 @@ bool CActorMachomanLeader::GetAttackHits(CAttacker::Hits& Hits, MotionNumber Mot
         return false;
     }
 }
+
+bool CActorMachomanLeader::GetAttackTrails(CAttacker::Trails& Trails, MotionNumber Motion) const
+{
+    static constexpr CAttacker::TrailOfMotion kRows[] = {
+        { 10, { 227, 0, 1, 120.0f, 130.0f } },
+        { 15, { 227, 0, 1, 180.0f, 280.0f } },
+    };
+
+    return CAttacker::FindTrails(kRows, static_cast<int32_t>(Motion), Trails);
+}

@@ -400,6 +400,7 @@ const char* Options::GetUsage(void) noexcept
            "           [--chapter <number>[,<number of one that is done before it>]...]: the game begins there, without the title\n"
            "           [--flags <number>,...]: flags of the story that are on before a map with --scripts begins\n"
            "           [--things <number>[:<count>],...], what the player has in a map with --view; from 1000 on they are weapons\n"
+           "           [--level <number>]: of the player in a map with --view, 1 to 99\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
            "           [--check-bindings <out.csv>]: what the shaders of each pass ask for and do not get, over --frames\n"
            "           [--frame-times <milliseconds>,...], what each frame counts in turn, and not the clock; 33.3 at most\n"
@@ -787,6 +788,13 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
         m_Money = static_cast<int32_t>(strtol(Value, nullptr, kDecimal));
 
         return m_Money >= 0;
+    }
+    else if (Name == "--level")
+    {
+        static constexpr int32_t kHighest = 99;
+        m_Level = static_cast<int32_t>(strtol(Value, nullptr, kDecimal));
+
+        return m_Level > 0 && m_Level <= kHighest;
     }
     else if (Name == "--things")
     {

@@ -18,6 +18,7 @@
 #include "game/ActorMan.h"
 #include "game/AppDecalManager.h"
 #include "game/BgManager.h"
+#include "game/CActorHansel.h"
 #include "game/CActorHasScript.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CActorVehicle.h"
@@ -385,6 +386,27 @@ void LevelViewTask::LogDeeds(void) noexcept
         m_Lives = Lives;
     }
 
+    // What a boss does shows nowhere else.
+    std::string Bosses;
+
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        if (const auto* const pBoss = dynamic_cast<const CActorHansel*>(Actor.get()))
+        {
+            const auto Playing = pBoss->GetPlayingNumber();
+
+            Bosses += " " + std::to_string(pBoss->GetClassNumber()) + ": motion " +
+                      (Playing ? std::to_string(static_cast<int32_t>(*Playing)) : "-") + (pBoss->HasGuardUp() ? ", guard" : "") +
+                      (pBoss->IsAlive() ? "" : ", dead") + ";";
+        }
+    }
+
+    if (Bosses != m_Bosses)
+    {
+        capgras::Log("%.2f s: the bosses do%s", m_PlayedSeconds, Bosses.c_str());
+        m_Bosses = Bosses;
+    }
+
     static constexpr float kPlacesInterval = 2.0f; // seconds
 
     // How everybody comes nearer, for those that --enemies has put there.
@@ -499,7 +521,15 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
             break;
         }
 
-        if (IsPrey && Actor->GetClassNumber() == static_cast<int32_t>(ActorMan::ClassNumber::GiantCycrops))
+        const auto* const pHansel = dynamic_cast<const CActorHansel*>(Actor.get());
+
+        // Of two that take turns only the one without its guard: nothing hurts the other one.
+        if (pHansel != nullptr && (pHansel->HasGuardUp() || pHansel->GetPhase() == CActorHansel::Phase::Statue))
+        {
+            continue;
+        }
+
+        if (IsPrey && (pHansel != nullptr || Actor->GetClassNumber() == static_cast<int32_t>(ActorMan::ClassNumber::GiantCycrops)))
         {
             Boss = Way;
         }
@@ -1084,6 +1114,11 @@ void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)
             }
 
             GameProgress::GetInstance().AddMoney(m_Money);
+
+            if (m_PlayerLevel > 0)
+            {
+                CPlayerParam::Get(0).SetLevel(m_PlayerLevel - 1, true, true);
+            }
 
             for (const auto& [Thing, Count] : m_Things)
             {

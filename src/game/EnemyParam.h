@@ -44,8 +44,10 @@ struct EnemyParam
     int32_t m_MagicDefence_maybe; // 28
     int32_t m_Unknown6C;          // 29
     int32_t m_BlowsToFall;        // 30: of a giant, which then does not die before a mark on it is broken (0x1401BBD10)
-    int32_t m_Unknown74[3];       // 31 to 33
-    float m_Unknown80[4];         // 34 to 37
+    int32_t m_LaterMarks[2];      // 31 and 32: the same for the second and the third part of the fight with the classes 41 to 43, in percent
+    int32_t m_Unknown7C;          // 33
+    float m_LifeShares[3];        // 34 to 36: of the same, at which share of their life the parts of the fight change (0x1401DCFC0)
+    float m_Unknown8C;            // 37
     int64_t m_Unknown90[2];       // 0
 };
 

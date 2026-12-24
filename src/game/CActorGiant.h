@@ -119,6 +119,9 @@ public:
     /** @brief 331: 0x1401BA950 (run in an emulator for each eighth of a frame, but for the two directions by chance, which are read). */
     bool GetAttackHits(CAttacker::Hits& Hits, MotionNumber Motion, float Frame) const override;
 
+    /** @brief 332: 0x1401BB480 (run in an emulator). */
+    bool GetAttackTrails(CAttacker::Trails& Trails, MotionNumber Motion) const override;
+
 protected:
     /** @brief 171: 0x1401BCF50 (read), but for the armour of the larger one. */
     bool TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball) override;

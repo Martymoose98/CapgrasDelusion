@@ -13,6 +13,8 @@
 #include "game/CActorDoor.h"
 #include "game/CActorEagle.h"
 #include "game/CActorGiant.h"
+#include "game/CActorGretel.h"
+#include "game/CActorHansel.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CActorMachomanLeader.h"
 #include "game/CActorModelBase.h"
@@ -66,6 +68,13 @@ static std::unique_ptr<CActor> CreateByNumber(ActorMan::ClassNumber Number)
 
     case ActorMan::ClassNumber::GiantCycrops:
         return std::make_unique<CActorGiantCycrops>();
+
+    case ActorMan::ClassNumber::Hansel:
+    case ActorMan::ClassNumber::HanselOther:
+        return std::make_unique<CActorHansel>();
+
+    case ActorMan::ClassNumber::Gretel:
+        return std::make_unique<CActorGretel>();
 
     case ActorMan::ClassNumber::SmallmanSword:
     case ActorMan::ClassNumber::SmallmanSwordOther:

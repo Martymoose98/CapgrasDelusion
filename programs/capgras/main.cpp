@@ -274,6 +274,7 @@ public:
         m_Level.SetInfo(Chosen.m_Info);
         m_Level.SetFlags(Chosen.m_Flags);
         m_Level.SetThings(Chosen.m_Things, Chosen.m_Money);
+        m_Level.SetPlayerLevel(Chosen.m_Level);
         m_Level.SetCaption(Chosen.m_Caption);
 
         if (Chosen.m_Talk)

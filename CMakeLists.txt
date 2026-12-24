@@ -729,6 +729,8 @@ add_library(game STATIC
     src/game/BookWeapons.cpp
     src/game/BookWords.cpp
     src/game/BuddyTurn.h
+    src/game/BladeTrail.cpp
+    src/game/BladeTrail.h
     src/game/BulletAbility.h
     src/game/BulletAims.cpp
     src/game/BulletAims.h
@@ -746,6 +748,10 @@ add_library(game STATIC
     src/game/CActorEagle.h
     src/game/CActorGiant.cpp
     src/game/CActorGiant.h
+    src/game/CActorGretel.cpp
+    src/game/CActorGretel.h
+    src/game/CActorHansel.cpp
+    src/game/CActorHansel.h
     src/game/CActorHasScript.cpp
     src/game/CActorHasScript.h
     src/game/CActorHasScriptHits.cpp
@@ -835,11 +841,15 @@ add_library(game STATIC
     src/game/CStateBattle.cpp
     src/game/CStateBattle.h
     src/game/CStateBattle_GMC.cpp
+    src/game/CStateBattle_Hansel.cpp
+    src/game/CStateBattle_Hansel.h
     src/game/CStateBattle_Smallman.cpp
     src/game/CStateBattle_Smallman.h
     src/game/CStateBattle_GMC.h
     src/game/CStateDamage.cpp
     src/game/CStateDamage.h
+    src/game/CStateDamage_Hansel.cpp
+    src/game/CStateDamage_Hansel.h
     src/game/CStateEventTalk.cpp
     src/game/CStateEventTalk.h
     src/game/CStateMachine.h

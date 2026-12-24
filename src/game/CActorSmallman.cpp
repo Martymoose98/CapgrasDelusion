@@ -180,3 +180,30 @@ bool CActorSmallmanMagic::GetAttackHits(CAttacker::Hits& Hits, MotionNumber Moti
 
     return IsBlowOfThrower(Motion, Frame, 46.0f, 60.0f);
 }
+
+bool CActorSmallmanSword::GetAttackTrails(CAttacker::Trails& Trails, MotionNumber Motion) const
+{
+    static constexpr CAttacker::TrailOfMotion kRows[] = {
+        { 12, { 227, 0, 1, 43.0f, 50.0f } },
+        { 13, { 227, 0, 1, 39.0f, 44.0f } },
+        { 14, { 227, 0, 1, 46.0f, 54.0f } },
+        { 14, { 227, 0, 1, 65.0f, 72.0f } },
+        { 15, { 227, 0, 1, 91.0f, 98.0f } },
+    };
+
+    return CAttacker::FindTrails(kRows, static_cast<int32_t>(Motion), Trails);
+}
+
+/** @brief 0x14022E520 (run in an emulator): that of the blow for whoever is next to one who throws. */
+static bool GetTrailOfThrower(CAttacker::Trails& Trails, CActorVehicle::MotionNumber Motion)
+{
+    static constexpr CAttacker::TrailOfMotion kRows[] = {
+        { static_cast<int32_t>(CActorVehicle::MotionNumber::BlowOfThrower), { 227, 0, 1, 91.0f, 98.0f } },
+    };
+
+    return CAttacker::FindTrails(kRows, static_cast<int32_t>(Motion), Trails);
+}
+
+bool CActorSmallmanArcher::GetAttackTrails(CAttacker::Trails& Trails, MotionNumber Motion) const { return GetTrailOfThrower(Trails, Motion); }
+
+bool CActorSmallmanMagic::GetAttackTrails(CAttacker::Trails& Trails, MotionNumber Motion) const { return GetTrailOfThrower(Trails, Motion); }

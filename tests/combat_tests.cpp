@@ -24,12 +24,15 @@
 #include "game/ActorPlayable.h"
 #include "game/AttackKey.h"
 #include "game/BattleSense.h"
+#include "game/BladeTrail.h"
 #include "game/BattleStatus.h"
 #include "game/CActorBodyBase.h"
 #include "game/CActorBox.h"
 #include "game/CActorCasketBox.h"
 #include "game/CActorDoor.h"
 #include "game/CActorGiant.h"
+#include "game/CActorGretel.h"
+#include "game/CActorHansel.h"
 #include "game/CActorSmallman.h"
 #include "game/CActorVehicle.h"
 #include "game/CCamera.h"
@@ -55,6 +58,7 @@
 #include "game/StateMessages.h"
 #include "game/TargetFinder.h"
 #include "game/WeaponSpec.h"
+#include "libtp/math/VectorMath.h"
 
 using Param::ParameterSetAccessor;
 using tp::K_MATH::CMatrix;
@@ -1466,6 +1470,478 @@ static void TestGiantsMark(void)
     CHECK(ActionMarkerRings::CountBroken(1, 1200) == 11 && ActionMarkerRings::CountBroken(0, 0) == 0);
 }
 
+/** @brief The blows of the two with the spears, against what retail's 0x1401D9950 answers in an emulator, for both and in a rage (measured). */
+static void TestBlowsOfTwo(void)
+{
+    struct Expected
+    {
+        int32_t m_Motion;
+        float m_From;
+        float m_To;
+        uint32_t m_Flags;
+        uint32_t m_FlagsInRage;
+        int32_t m_Count; // of hits
+        int32_t m_FirstPart;
+        int32_t m_LastPart;
+        int32_t m_BallCount;
+        float m_Radius;
+        int32_t m_Life; // for an attack of 1000
+    };
+
+    static constexpr float kStep = 0.125f; // of a frame, as the emulator went
+    static constexpr float kLongest = 260.0f;
+    static constexpr int32_t kAttack = 1000;
+    static constexpr int32_t kNone = -1; // no part
+    static constexpr Expected kAll[] = {
+        { 9, -1.0f, -1.0f, 0, 0, 0, 0, 0, 0, 0.0f, 0 },
+        { 10, 120.0f, 130.0f, 0x204, 0x20C, 1, 0, 57, 3, 0.0f, 1000 },
+        { 11, 70.0f, 79.875f, 0x204, 0x20C, 1, 300, 57, 5, 0.0f, 1000 },
+        { 11, 80.0f, 93.0f, 0x204, 0x20C, 1, 52, 57, 5, 0.0f, 1000 },
+        { 11, 93.125f, 104.0f, 0x204, 0x20C, 1, 300, 57, 5, 0.0f, 1000 },
+        { 12, 80.0f, 110.0f, 0x204, 0x20C, 4, 300, 300, 1, 0.9f, 1000 },
+        { 13, 123.0f, 128.5f, 0x206, 0x206, 1, 2, 3, 3, 0.0f, 1000 },
+        { 13, 167.0f, 174.0f, 0x208, 0x208, 1, 0, 57, 3, 0.0f, 1000 },
+        { 14, 60.0f, 100.0f, 0x80, 0x80, 1, kNone, kNone, 5, 1.5f, 1200 },
+        { 14, 100.125f, 140.0f, 0x100, 0x100, 1, kNone, kNone, 5, 3.0f, 1200 },
+        { 15, 190.0f, 248.0f, 0x100, 0x100, 1, 0, 57, 5, 0.0f, 1500 },
+        { 65, 0.0f, kLongest, 0x102, 0x102, 1, kNone, kNone, 5, 3.0f, 1000 },
+        { 74, -1.0f, -1.0f, 0, 0, 0, 0, 0, 0, 0.0f, 0 },
+    };
+
+    ActorMan& Actors = ActorMan::GetInstance();
+
+    for (const ActorMan::ClassNumber Class : { ActorMan::ClassNumber::Hansel, ActorMan::ClassNumber::HanselOther })
+    {
+        auto* const pBoss = static_cast<CActorHansel*>(Actors.Create(Class, {}));
+        const float Side = Class == ActorMan::ClassNumber::Hansel ? 1.0f : -1.0f;
+        EnemyParam Source = {};
+        Source.m_Level = 1;
+        Source.m_Life = kAttack;
+        Source.m_Attack = kAttack;
+        pBoss->GetNumbers().Set(Source, true);
+        pBoss->SetParameters(&pBoss->GetNumbers());
+
+        for (const bool Rages : { false, true })
+        {
+            pBoss->SetMood(Rages ? CActorHansel::Mood::Rages : CActorHansel::Mood::Calm);
+            int32_t WrongFrames = 0;
+
+            for (const Expected& Next : kAll)
+            {
+                for (float Frame = 0.0f; Frame < kLongest; Frame += kStep)
+                {
+                    CAttacker::Hits Hits;
+                    const EnemyHit& Hit = Hits[0];
+                    const bool Strikes = pBoss->GetAttackHits(Hits, static_cast<CActorVehicle::MotionNumber>(Next.m_Motion), Frame);
+                    const auto IsOfSame = [&Next, Frame](const Expected& Other)
+                    { return Other.m_Motion == Next.m_Motion && Frame >= Other.m_From && Frame <= Other.m_To; };
+                    const bool IsIn = Frame >= Next.m_From && Frame <= Next.m_To;
+
+                    if (!IsIn)
+                    {
+                        WrongFrames += Strikes != std::ranges::any_of(kAll, IsOfSame) ? 1 : 0;
+                        continue;
+                    }
+
+                    const auto Count = static_cast<int32_t>(std::ranges::count_if(Hits, [](const EnemyHit& Each) { return Each.m_Flags != 0; }));
+                    const bool IsRow = Next.m_Radius == 0.0f; // of balls: a single one has no last place, and nobody counts it
+                    const bool IsRight = Strikes && Count == Next.m_Count && Hit.m_Flags == (Rages ? Next.m_FlagsInRage : Next.m_Flags) &&
+                                         Hit.m_FirstPart == Next.m_FirstPart && Hit.m_Radius == Next.m_Radius && Hit.m_Life == Next.m_Life &&
+                                         (!IsRow || (Hit.m_LastPart == Next.m_LastPart && Hit.m_BallCount == Next.m_BallCount));
+                    WrongFrames += IsRight ? 0 : 1;
+                }
+            }
+
+            CHECK(WrongFrames == 0);
+
+            CAttacker::Hits Thrust;
+            CHECK(pBoss->GetAttackHits(Thrust, static_cast<CActorVehicle::MotionNumber>(12), 90.0f));
+            CHECK(Thrust[0].m_Offset.m_X == 0.35f * Side && std::fabs(Thrust[3].m_Offset.m_Z - 6.2f) < 0.0001f);
+        }
+
+        Actors.DeleteAll();
+    }
+}
+
+/** @brief The two with the spears, as a script brings them. */
+struct Two
+{
+    static constexpr int32_t kLife = 1000;
+    static constexpr int32_t kIds[] = { 1, 2 };
+
+    CActorHansel* m_pBosses[2] = {};
+    uint32_t m_Blow = 0;
+
+    Two(void)
+    {
+        static constexpr ActorMan::ClassNumber kClasses[] = { ActorMan::ClassNumber::Hansel, ActorMan::ClassNumber::HanselOther };
+
+        for (size_t Index = 0; Index < std::size(m_pBosses); ++Index)
+        {
+            CActorHansel* const pBoss = static_cast<CActorHansel*>(ActorMan::GetInstance().Create(kClasses[Index], {}));
+            m_pBosses[Index] = pBoss;
+            SetNumbers(pBoss->GetNumbers(), kLife, 0, 0);
+            pBoss->SetParameters(&pBoss->GetNumbers());
+            CActorVehicle::Habits Habits = { .m_SightDistance = 20.0f, .m_SightAngle = 180.0f, .m_Eagerness = 100.0f, .m_BlowsToFall = 15 };
+            Habits.m_LaterMarks = { 15, 15 };
+            Habits.m_LifeShares = { 0.17f, 0.67f, 0.333f };
+            pBoss->SetHabits(Habits, 0);
+            pBoss->Begin();
+            ScriptActors::GetInstance().Add(*pBoss, kIds[Index]);
+        }
+    }
+
+    ~Two(void)
+    {
+        ActionMarkers::GetInstance().Clear();
+        ScriptActors::GetInstance().Clear();
+        ScriptCallbacks::GetInstance().Clear();
+        ActorMan::GetInstance().DeleteAll();
+        StateMessages::GetInstance().Update(1.0f);
+    }
+
+    Two(const Two&) = delete;
+    Two& operator=(const Two&) = delete;
+
+    void Tell(int32_t Phase) const
+    {
+        for (size_t Index = 0; Index < std::size(m_pBosses); ++Index)
+        {
+            m_pBosses[Index]->HandleScriptMessage(301, kIds[1 - Index]);
+            m_pBosses[Index]->HandleScriptMessage(302, Phase);
+        }
+    }
+
+    void Go(float Time, float FrameRate) const
+    {
+        const float Seconds = 1.0f / FrameRate;
+
+        for (int32_t Frame = 0; Frame < static_cast<int32_t>(std::ceil(Time * FrameRate)); ++Frame)
+        {
+            StateMessages::GetInstance().Update(Seconds);
+
+            for (CActorHansel* const pBoss : m_pBosses)
+            {
+                pBoss->ExecuteFourth(Seconds);
+                pBoss->UpdateModel(Seconds);
+            }
+
+            ActionMarkers::GetInstance().Update(Seconds);
+        }
+    }
+
+    DamageResult Strike(CActor& Whom, int32_t Life, const CActor& From)
+    {
+        DamageInfo Hit = MakePlainHit(Life, 0, 5);
+        Hit.m_Blow = ++m_Blow;
+        Hit.m_Attacker = From.GetHandle();
+        DamageResult Result;
+        Result.m_pHit = &Hit;
+        Whom.MeetHit(Hit, Result, 0);
+        Result.m_pHit = nullptr;
+
+        return Result;
+    }
+};
+
+/** @brief While both are there one holds its guard, and they change places at each sixth of the life. At 60 and 240 frames a second. */
+static void TestTwoTakeTurns(void)
+{
+    Fighter Player;
+
+    for (const float FrameRate : { 60.0f, 240.0f })
+    {
+        Two Both;
+        CActorHansel& First = *Both.m_pBosses[0];
+        CActorHansel& Second = *Both.m_pBosses[1];
+
+        // Statues: nothing hurts them, nobody aims at them, and they do not move.
+        Both.Tell(0);
+        Both.Go(0.5f, FrameRate);
+        CHECK(First.GetAimPointCount() == 0 && Both.Strike(First, 100, Player).Has(DamageResult_None));
+        CHECK(First.GetNumbers().GetLife() == Two::kLife);
+
+        Both.Tell(1);
+        Both.Go(0.5f, FrameRate);
+        CHECK(!First.HasGuardUp() && !Second.HasGuardUp() && First.GetAimPointCount() == 1 && First.GetOther() == &Second);
+
+        // However hard the blow, no more than a sixth goes before the other one has taken over.
+        Both.Strike(First, 500, Player);
+        CHECK(First.GetNumbers().GetLife() == 830 && std::fabs(First.GetLifeShare() - 0.915f) < 0.001f);
+        Both.Go(3.0f, FrameRate);
+        CHECK(First.HasGuardUp() && !Second.HasGuardUp());
+
+        // The guard holds whatever comes, and a blade is thrown back.
+        const DamageResult Held = Both.Strike(First, 500, Player);
+        CHECK(Held.Has(DamageResult_InTime) && First.GetNumbers().GetLife() == 830);
+
+        Both.Strike(Second, 500, Player);
+        CHECK(Second.GetNumbers().GetLife() == 830);
+        Both.Go(3.0f, FrameRate);
+        CHECK(Second.HasGuardUp() && !First.HasGuardUp());
+
+        // Now the second sixth, and so on.
+        Both.Strike(First, 500, Player);
+        CHECK(First.GetNumbers().GetLife() == 660);
+    }
+}
+
+/** @brief Each part of the fight ends with a mark: broken in time the script goes on, else the boss gets up again. */
+static void TestMarksOfTwo(void)
+{
+    static constexpr int32_t kMarkLife = 150;
+    static constexpr float kMarkSeconds = 9.6f;
+
+    /** @brief Nobody's, as there is no player here: its hits count for the player's. */
+    class Striker final : public CActorBodyBase
+    {
+    public:
+        const CActor* GetMaster(void) const noexcept override { return snow::PlayableManager::GetInstance().GetPlayer(); }
+    };
+
+    const Striker Player;
+    ActionMarkers& Marks = ActionMarkers::GetInstance();
+    ScriptCallbacks& Calls = ScriptCallbacks::GetInstance();
+
+    for (const float FrameRate : { 60.0f, 240.0f })
+    {
+        for (const bool IsInTime : { true, false })
+        {
+            Two Both;
+            CActorHansel& First = *Both.m_pBosses[0];
+            CActorHansel& Second = *Both.m_pBosses[1];
+            const auto WaitFor = [&Calls](int32_t Message)
+            {
+                Calls.Add("Heard", Message, ScriptCallbacks::Kind::Message, ScriptCallbacks::Mode::Once, { static_cast<float>(Message) }, {});
+            };
+            const auto HasHeard = [&Calls](void)
+            {
+                Calls.Update({ .m_DeltaSeconds = 0.01f });
+
+                return Calls.TakeNext(false).has_value();
+            };
+
+            Both.Tell(2);
+            CHECK(First.GetNumbers().GetLife() == 670 && First.GetMood() == CActorHansel::Mood::Rages);
+            Both.Go(1.0f, FrameRate);
+            CHECK(Second.HasGuardUp() && !First.HasGuardUp());
+            WaitFor(299);
+            CHECK(!HasHeard());
+
+            // The gauge shows both: 330 and 670 of 2000 are half, and the part ends at a third.
+            Both.Strike(First, 300, Player);
+            Both.Go(0.2f, FrameRate);
+            CHECK(!Marks.IsOn(First));
+            Both.Strike(First, 370, Player);
+            Both.Go(6.0f, FrameRate);
+            CHECK(Marks.IsOn(First) && Marks.GetMarkers().size() == 1 && Marks.GetMarkers()[0].m_MaxLife == kMarkLife);
+            CHECK(HasHeard() && First.IsAlive());
+            WaitFor(IsInTime ? 241 : 242);
+
+            CActor* const pMark = CActor::Find(Marks.GetDummy());
+
+            if (pMark == nullptr)
+            {
+                CHECK(false);
+
+                return;
+            }
+
+            // Whatever strikes the boss itself is no help now.
+            CHECK(Both.Strike(First, 300, Player).Has(DamageResult_None) && Marks.IsOn(First));
+
+            if (IsInTime)
+            {
+                Both.Strike(*pMark, kMarkLife, Player);
+                CHECK(!Marks.IsOn(First));
+                Both.Go(1.0f, FrameRate);
+                CHECK(HasHeard() && First.IsAlive());
+
+                // The script says what comes next: the other one alone, without its guard.
+                Both.Tell(3);
+                Both.Go(1.0f, FrameRate);
+                CHECK(!First.IsAlive() && !Second.HasGuardUp() && Second.GetMood() == CActorHansel::Mood::Rages);
+                CHECK(Second.GetNumbers().GetLife() == 666);
+            }
+            else
+            {
+                Both.Go(kMarkSeconds * (1.0f - Marks.GetTimeShare()) + 0.1f, FrameRate);
+                CHECK(!Marks.IsOn(First) && HasHeard());
+                CHECK(First.IsAlive() && First.GetNumbers().GetLife() == Two::kLife / 5);
+            }
+        }
+    }
+}
+
+/** @brief The class 43: what its blows have that those of the others do not (measured in the emulator, 0x1401C94E0), and its fight. */
+static void TestGretel(void)
+{
+    static constexpr int32_t kLife = 1000;
+    static constexpr float kSecondsOfMark = 9.6f;
+
+    /** @brief Nobody's, as there is no player here: its hits count for the player's, by the kind of its master. */
+    class Striker final : public CActorBodyBase
+    {
+    public:
+        Striker(void) { SetKind(Kind_Player); }
+    };
+
+    const Striker Player;
+    Fighter Other;
+    ActorMan& Actors = ActorMan::GetInstance();
+    ActionMarkers& Marks = ActionMarkers::GetInstance();
+    auto* const pBoss = static_cast<CActorGretel*>(Actors.Create(ActorMan::ClassNumber::Gretel, {}));
+    SetNumbers(pBoss->GetNumbers(), kLife, 0, 0);
+    pBoss->SetParameters(&pBoss->GetNumbers());
+    CActorVehicle::Habits Habits = { .m_SightDistance = 20.0f, .m_SightAngle = 180.0f, .m_Eagerness = 100.0f, .m_BlowsToFall = 10 };
+    Habits.m_LaterMarks = { 10, 0 };
+    pBoss->SetHabits(Habits, 0);
+    pBoss->Begin();
+
+    const auto GetHit = [pBoss](int32_t Motion, float Frame)
+    {
+        CAttacker::Hits Hits;
+        const bool Strikes = pBoss->GetAttackHits(Hits, static_cast<CActorVehicle::MotionNumber>(Motion), Frame);
+
+        return Strikes ? Hits[0] : EnemyHit{};
+    };
+
+    pBoss->SetMood(CActorHansel::Mood::Calm);
+    CHECK(GetHit(12, 90.0f).m_Flags == 0x204 && GetHit(12, 90.0f).m_Offset.m_X == -0.35f);
+    CHECK(GetHit(13, 125.0f).m_Flags == 0x206 && GetHit(13, 170.0f).m_Flags == 0x284 && GetHit(10, 125.0f).m_Flags == 0x204);
+    CHECK(GetHit(65, 10.0f).m_Flags == 0x102 && GetHit(65, 10.0f).m_FirstPart == 52 && GetHit(65, 10.0f).m_Radius == 2.0f);
+    CHECK(GetHit(14, 80.0f).m_Flags == 0x80 && GetHit(14, 80.0f).m_Radius == 1.5f);
+
+    pBoss->SetMood(CActorHansel::Mood::Rages);
+    CHECK(GetHit(12, 90.0f).m_Flags == 0x304 && GetHit(11, 85.0f).m_Flags == 0x20C && GetHit(13, 170.0f).m_Flags == 0x284);
+
+    // When it jumps, its head strikes, and not hard; from the ground on in a larger ball.
+    pBoss->SetJumping(true);
+    CHECK(GetHit(14, 97.9f).m_Flags == 0 && GetHit(14, 98.0f).m_Flags == 0x102 && GetHit(14, 98.0f).m_Radius == 2.1f);
+    CHECK(GetHit(14, 121.0f).m_Flags == 0 && GetHit(14, 126.0f).m_Life == 10 && GetHit(14, 128.0f).m_Flags == 0);
+    CHECK(GetHit(14, 135.0f).m_Radius == 4.0f && GetHit(14, 135.0f).m_FirstPart == 53 && GetHit(14, 140.1f).m_Flags == 0);
+    pBoss->SetJumping(false);
+
+    uint32_t Blow = 0;
+    const auto Strike = [&Blow](CActor& Whom, int32_t Life, const CActor& From)
+    {
+        DamageInfo Hit = MakePlainHit(Life, 0, 5);
+        Hit.m_Blow = ++Blow;
+        Hit.m_Attacker = From.GetHandle();
+        DamageResult Result;
+        Result.m_pHit = &Hit;
+
+        return Whom.MeetHit(Hit, Result, 0);
+    };
+    const auto Go = [pBoss, &Marks](float Time)
+    {
+        static constexpr float kSeconds = 1.0f / 60.0f;
+
+        for (int32_t Frame = 0; Frame < static_cast<int32_t>(std::ceil(Time / kSeconds)); ++Frame)
+        {
+            StateMessages::GetInstance().Update(kSeconds);
+            pBoss->ExecuteFourth(kSeconds);
+            pBoss->UpdateModel(kSeconds);
+            Marks.Update(kSeconds);
+        }
+    };
+
+    // It guards until the script lets it fight.
+    pBoss->HandleScriptMessage(302, 1);
+    Go(0.5f);
+    CHECK(pBoss->HasGuardUp() && pBoss->GetNumbers().GetLife() == kLife);
+    Strike(*pBoss, 100, Player);
+    CHECK(pBoss->GetNumbers().GetLife() == kLife);
+    pBoss->HandleScriptMessage(303, 0);
+    Go(1.0f);
+    CHECK(!pBoss->HasGuardUp() && pBoss->GetMood() == CActorHansel::Mood::Calm);
+
+    // At four tenths there is a mark, but only if the player has struck.
+    Strike(*pBoss, 900, Other);
+    Go(0.5f);
+    CHECK(pBoss->GetNumbers().GetLife() == 400 && !Marks.IsOn(*pBoss));
+    Strike(*pBoss, 10, Player);
+    Go(6.0f);
+    CHECK(Marks.IsOn(*pBoss) && Marks.GetMarkers().size() == 1 && Marks.GetMarkers()[0].m_MaxLife == 100);
+    Go(kSecondsOfMark);
+    CHECK(!Marks.IsOn(*pBoss) && pBoss->GetNumbers().GetLife() == 600);
+
+    pBoss->HandleScriptMessage(302, 2);
+    Go(0.1f);
+    CHECK(pBoss->GetMood() == CActorHansel::Mood::Rages && pBoss->GetNumbers().GetLife() == 400);
+    Strike(*pBoss, 5000, Player);
+    Go(6.0f);
+    CHECK(pBoss->IsAlive() && Marks.IsOn(*pBoss));
+
+    // In the end it lies there with a mark that waits, and then it is dead.
+    Marks.Clear();
+    pBoss->HandleScriptMessage(302, 3);
+    Go(30.0f);
+    CHECK(Marks.IsOn(*pBoss) && Marks.GetMarkers()[0].m_MaxLife == 2000 && Marks.GetTimeShare() == 0.0f);
+    pBoss->HandleScriptMessage(302, 4);
+    Go(0.5f);
+    CHECK(!pBoss->IsAlive() && !Marks.IsOn(*pBoss));
+
+    Marks.Clear();
+    Actors.DeleteAll();
+    StateMessages::GetInstance().Update(1.0f);
+}
+
+/** @brief Who is pushed goes as far at any frame rate, and stands in the end. */
+static void TestPush(void)
+{
+    static constexpr float kPush = 0.7f;
+    static constexpr float kRate = 0.07f;
+    static constexpr float kSeconds = 3.0f;
+
+    float Ways[2] = {};
+    size_t Index = 0;
+
+    for (const float FrameRate : { 60.0f, 240.0f })
+    {
+        auto* const pWho = static_cast<CActorVehicle*>(ActorMan::GetInstance().Create(ActorMan::ClassNumber::Hansel, {}));
+        pWho->SetPush({ 0.0f, 0.0f, kPush }, kRate);
+
+        for (int32_t Frame = 0; Frame < static_cast<int32_t>(kSeconds * FrameRate); ++Frame)
+        {
+            pWho->UpdateModel(1.0f / FrameRate);
+            Ways[Index] += pWho->GetWay().m_Z;
+            pWho->DropWay();
+        }
+
+        CHECK(!tp::K_MATH::HasLength(pWho->GetPush()));
+        ++Index;
+        ActorMan::GetInstance().DeleteAll();
+    }
+
+    // Retail's steps sum up to the push by its rate, but for the last bit, which is too weak to count.
+    CHECK(std::fabs(Ways[0] - kPush / kRate) < 0.5f && std::fabs(Ways[0] - Ways[1]) < 0.1f);
+}
+
+/** @brief The stripe behind a blade: a curve that goes through its points, a guess that goes on as before, and which blows have one. */
+static void TestBladeTrail(void)
+{
+    const auto IsNear = [](const CVector& Left, const CVector& Right) { return tp::K_MATH::GetLength(Left - Right) < 0.0001f; };
+    const std::array<CVector, 4> Points = { CVector{ 0.0f, 0.0f, 0.0f }, { 1.0f, 2.0f, 0.0f }, { 3.0f, 2.0f, 1.0f }, { 4.0f, 0.0f, 1.0f } };
+
+    CHECK(IsNear(BladeTrail::GetOnCurve(Points, 0.0f), Points[1]) && IsNear(BladeTrail::GetOnCurve(Points, 1.0f), Points[2]));
+    CHECK(BladeTrail::GetOnCurve(Points, 0.5f).m_Y > 2.0f); // over the two, as the others are below
+
+    // Straight on, and round a circle: a quarter more, and as far as the last step and half of the one before, by 1.5.
+    CHECK(IsNear(BladeTrail::GuessNext({}, { 1.0f, 0.0f, 0.0f }, { 2.0f, 0.0f, 0.0f }), { 3.0f, 0.0f, 0.0f }));
+    CHECK(IsNear(BladeTrail::GuessNext({}, { 1.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 1.0f }), { 0.0f, 0.0f, 1.0f }));
+    CHECK(IsNear(BladeTrail::GuessNext({}, {}, {}), {}));
+
+    const CActorSmallmanSword Sword;
+    const CActorSmallmanArcher Archer;
+    CAttacker::Trails Trails;
+    const auto GetOf = [&Trails](const CActorVehicle& Who, int32_t Motion)
+    { return Who.GetAttackTrails(Trails, static_cast<CActorVehicle::MotionNumber>(Motion)); };
+
+    CHECK(GetOf(Sword, 14) && Trails[0].m_Effect == 227 && Trails[0].m_From == 46.0f && Trails[1].m_From == 65.0f && Trails[2].m_Effect == 0);
+    CHECK(!GetOf(Sword, 11) && GetOf(Archer, 68) && Trails[0].m_To == 98.0f && Trails[1].m_Effect == 0 && !GetOf(Archer, 12));
+}
+
 /** @brief Who comes forth late is not there at first, then takes shape within a second, however long a picture lasts. */
 static void TestComingForth(void)
 {
@@ -2538,6 +3014,12 @@ int main(void)
     TestGiantsBlows();
     TestGiantKeepsLife();
     TestGiantsMark();
+    TestBlowsOfTwo();
+    TestTwoTakeTurns();
+    TestMarksOfTwo();
+    TestGretel();
+    TestPush();
+    TestBladeTrail();
     TestComingForth();
     TestRimFlashes();
     TestLadderNumbers();

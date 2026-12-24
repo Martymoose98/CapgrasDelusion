@@ -3,9 +3,11 @@
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/BattleSense.h"
 #include "game/CActorVehicle.h"
 #include "game/DamageInfo.h"
 #include "game/DamageMan.h"
+#include "game/SnowEffectMan.h"
 #include "libtp/math/VectorMath.h"
 
 using tp::K_MATH::CMatrix;
@@ -81,16 +83,118 @@ void CAttacker::Add(CActorVehicle& Who, const EnemyHit& Hit, uint32_t Blow)
     }
 }
 
-void CAttacker::Update(CActorVehicle& Who)
+bool CAttacker::FindTrails(std::span<const TrailOfMotion> Rows, int32_t Motion, Trails& Found) noexcept
+{
+    size_t Count = 0;
+    Found = {};
+
+    for (const TrailOfMotion& Next : Rows)
+    {
+        if (Next.m_Motion == Motion && Count < Found.size())
+        {
+            Found[Count++] = Next.m_Trail;
+        }
+    }
+
+    return Count > 0;
+}
+
+void CAttacker::StopTrail(OwnTrail& Which) noexcept
+{
+    if (std::exchange(Which.m_bIsThere, false))
+    {
+        SnowEffectMan::GetInstance().Stop(Which.m_Effect, false);
+    }
+}
+
+void CAttacker::StopTrails(void) noexcept
+{
+    for (OwnTrail& Next : m_Trails)
+    {
+        StopTrail(Next);
+    }
+
+    m_TrailMotion = -1;
+}
+
+void CAttacker::UpdateTrails(const CActorVehicle& Who, int32_t Motion, float Before, float Frame, float Seconds)
+{
+    if (Motion != m_TrailMotion)
+    {
+        StopTrails();
+        m_TrailMotion = Motion;
+
+        Trails Rows;
+        const bool HasSome = Who.GetAttackTrails(Rows, static_cast<CActorVehicle::MotionNumber>(Motion));
+
+        for (size_t Index = 0; Index < kHits; ++Index)
+        {
+            m_Trails[Index].m_Row = HasSome ? Rows[Index] : EnemyTrail{};
+        }
+    }
+
+    const auto GetPlace = [&Who](int32_t Part) { return Part == EnemyHit::kNoPart ? Who.GetMatrix() : Who.GetPartPlace(Part); };
+    const auto HasPassed = [Before, Frame](float Which) { return Before < Which && Frame >= Which; };
+    SnowEffectMan& Effects = SnowEffectMan::GetInstance();
+
+    for (OwnTrail& Next : m_Trails)
+    {
+        const EnemyTrail& Row = Next.m_Row;
+
+        if (Row.m_Effect == 0)
+        {
+            continue;
+        }
+
+        const CMatrix Place = GetPlace(Row.m_FirstPart);
+
+        if (Row.m_From < 0.0f ? !Next.m_bIsThere : HasPassed(Row.m_From))
+        {
+            StopTrail(Next);
+            Next.m_Effect = Effects.CreateByNumber(Row.m_Effect, Place);
+            Next.m_Blade.Begin(Next.m_Effect);
+            Next.m_bIsThere = true;
+
+            if (tp::effect_lib::CEffect* const pEffect = Effects.Find(Next.m_Effect))
+            {
+                pEffect->SetScale({ Row.m_Size, Row.m_Size, Row.m_Size, Row.m_Size });
+            }
+        }
+
+        if (!Next.m_bIsThere)
+        {
+            continue;
+        }
+
+        if (Row.m_LastPart != EnemyHit::kNoPart && Row.m_LastPart != Row.m_FirstPart)
+        {
+            Next.m_Blade.Add({ Place.GetColumn(tp::K_MATH::kTranslationColumn),
+                               GetPlace(Row.m_LastPart).GetColumn(tp::K_MATH::kTranslationColumn) },
+                             Seconds);
+        }
+        else if (tp::effect_lib::CEffect* const pEffect = Effects.Find(Next.m_Effect))
+        {
+            pEffect->SetTransform(Place);
+        }
+
+        if (HasPassed(Row.m_To))
+        {
+            StopTrail(Next);
+        }
+    }
+}
+
+void CAttacker::Update(CActorVehicle& Who, float Seconds)
 {
     if (!m_bIsOn)
     {
         return;
     }
 
-    if (!Who.GetPlayingNumber().has_value() || Who.HasMotionEnded())
+    // Some blows go round and round.
+    if (!Who.GetPlayingNumber().has_value() || (Who.HasMotionEnded() && !Who.IsStriking()))
     {
-        m_bIsOn = false;
+        Stop();
 
         return;
     }
@@ -98,6 +202,7 @@ void CAttacker::Update(CActorVehicle& Who)
     Hits Asked;
     const float Frame = Who.GetMotionFrame();
     const float Before = std::exchange(m_FrameBefore, Frame);
+    UpdateTrails(Who, static_cast<int32_t>(*Who.GetPlayingNumber()), Before, Frame, Seconds);
 
     if (!Who.GetAttackHits(Asked, *Who.GetPlayingNumber(), Frame))
     {
@@ -120,7 +225,8 @@ void CAttacker::Update(CActorVehicle& Who)
         {
             m_Blows[Index] = m_Blows[static_cast<size_t>(Hit.m_SameBlowAs)];
         }
-        else if (m_Blows[Index] == 0 || (Before < Hit.m_NewBlowAt && Hit.m_NewBlowAt <= Frame))
+        else if (m_Blows[Index] == 0 || (Before < Hit.m_NewBlowAt && Hit.m_NewBlowAt <= Frame) ||
+                 (Hit.m_NewBlowEvery > 0.0f && BattleSense::HappensWithin(Hit.m_NewBlowEvery, Seconds)))
         {
             m_Blows[Index] = DamageMan::GetInstance().MakeBlow(Hit.m_Kind);
         }

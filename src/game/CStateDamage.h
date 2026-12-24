@@ -80,3 +80,13 @@ private:
     float m_FadeSeconds = kFadeSeconds;
     float m_FadeLeft = kFadeSeconds;
 };
+
+/** @brief Its blow was turned back: it staggers for a motion. Class name from RTTI, 0x1401CDD90 and 0x1401A68F0 (read). */
+class CStateFlick_Human final : public CState<CActorVehicle>
+{
+public:
+    using CState::CState;
+
+    void Enter(CActorVehicle& Who) override;
+    bool Execute(CActorVehicle& Who, float Seconds) override;
+};

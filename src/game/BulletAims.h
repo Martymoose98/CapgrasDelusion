@@ -18,12 +18,17 @@ struct BulletAims
     {
         CActor::Handle m_Actor;
         int32_t m_Point = 0;
+
+        // A place where nobody is. Retail puts an actor there that nobody sees (class 163), for three seconds.
+        bool m_bIsPlace = false;
+        tp::K_MATH::CVector m_Place;
     };
 
     int32_t m_Count = 0;
     std::array<Aim, kMost> m_Aims;
 
     void Add(const CActor& Actor, int32_t Point) noexcept;
+    void AddPlace(const tp::K_MATH::CVector& Place) noexcept;
 
     /** @brief The one for a bullet of the shot: they take turns. Null for none. In 0x14031DBC0 (read). */
     const Aim* GetFor(int32_t Bullet) const noexcept;

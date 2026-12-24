@@ -95,6 +95,8 @@ class CSteeringLook : public CSteeringState
 public:
     explicit CSteeringLook(const CActor& Whom) noexcept : m_Whom(Whom.GetHandle()) {}
 
+    bool m_bGoesByMotion = true; // +0x34, or stands where it is
+
     /** @brief 0x140308230 (read). */
     void Enter(CActorVehicle& Who) override;
 
@@ -121,6 +123,8 @@ public:
 
 private:
     float m_YawBefore = 0.0f;
+    float m_FrameBefore = 0.0f; // of the motion
+    bool m_bIsBackwards = false;
 };
 
 /**
@@ -208,6 +212,7 @@ public:
 
     float m_Near = -1.0f;        // +0x50, from how near it is there; below 0 only when it has gone past
     bool m_bLimitsTime = false;  // +0x60, to twice the time that the way takes
+    bool m_bGoesByMotion = true; // +0x34, or as fast as its class walks or runs, whatever the motion does
 
 protected:
     /** @brief The number of the motion for it, as CActorVehicle::MotionNumber. */

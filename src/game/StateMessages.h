@@ -17,6 +17,10 @@ struct StateMessage
     static constexpr int32_t kGuardBroken = 3;
     static constexpr int32_t kStaggered = 4;
 
+    // What became of a blow of its own, with the DamageResult: it has cost life, or has met a guard. 0x140199240.
+    static constexpr int32_t kHasHit = 6;
+    static constexpr int32_t kHasMetGuard = 7;
+
     static constexpr int32_t kBackToOwnState = 0x14; // 0x1401A5B60, when it has got over a hit
     static constexpr int32_t kTurnedBack = 0xA; // its blow has met a guard just in time: 0x14019A00F
     static constexpr int32_t kEndScript = 0x14;      // 0x1406E8BC0 and 0x1406E8840
@@ -24,6 +28,10 @@ struct StateMessage
     static constexpr int32_t kStartScript = 0x1D; // 0x14070B2B0 and 0x1407073E0
     static constexpr int32_t kAtWall = 0x23;      // with the CollisionHit: 0x140199400
     static constexpr int32_t kOutside = 0x3F;     // has left the area where it may go: 0x14019B090
+
+    // Between the classes 41 and 42: the other one holds its guard from now on. 0x1402B7E30 and 0x1401DC5A0.
+    static constexpr int32_t kOtherGuards = 0x45;
+    static constexpr int32_t kMayFight = 0x47; // to the class 43, by a script: it has guarded long enough. 0x1401D1B40
 
     // Of a mark on it (ActionMarkers): it is broken, or its time is over. 0x140199A50 and 0x1401BC360.
     static constexpr int32_t kMarkIsBroken = 0x49;

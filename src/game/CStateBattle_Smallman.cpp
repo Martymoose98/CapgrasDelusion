@@ -323,7 +323,7 @@ void CStateBattle_SMS::StartSpecial(CActorVehicle& Who, const CActor& Target)
     }
 }
 
-bool CStateBattle_SMS::GoOnSpecially(CActorVehicle& Who, const CActor& Target, float Seconds)
+bool CStateBattle_SMS::GoOnSpecially(CActorVehicle& Who, const CActor& Target, float /*Seconds*/)
 {
     static constexpr auto kHeavyBlow = static_cast<MotionNumber>(15); // the last of the six
     static constexpr uint32_t kFlash = 5005;
@@ -336,7 +336,8 @@ bool CStateBattle_SMS::GoOnSpecially(CActorVehicle& Who, const CActor& Target, f
     static constexpr float kBlendSeconds = 0.2f;
     static constexpr float kGatherSpeed = 0.1f;
     static constexpr float kStrikeSpeed = 1.5f;
-    static constexpr Range kPush = { 0.6f, 1.2f }; // metres a second: retail has 0.01 to 0.02 a frame
+    static constexpr Range kPush = { 0.01f, 0.02f }; // metres in 1/60 s
+    static constexpr float kPushRate = 0.1f;
 
     if (m_SpecialStep != SpecialStep::Steps && Who.GetPlayingNumber() != kHeavyBlow)
     {
@@ -351,7 +352,7 @@ bool CStateBattle_SMS::GoOnSpecially(CActorVehicle& Who, const CActor& Target, f
     case SpecialStep::Steps:
         if (m_bStepsAside)
         {
-            Who.AddWay(Who.GetMatrix().GetColumn(tp::K_MATH::kForwardColumn) * (kPush.Draw() * Seconds));
+            Who.SetPush(Who.GetMatrix().GetColumn(tp::K_MATH::kForwardColumn) * kPush.Draw(), kPushRate);
         }
 
         if (!Who.GetSteering().IsDone() && !HasPassed(kStepEnd))

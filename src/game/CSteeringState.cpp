@@ -112,7 +112,15 @@ void CSteeringLook::Enter(CActorVehicle& Who)
     const CActor* const pWhom = CActor::Find(m_Whom);
     const CVector Ahead = Who.GetMatrix().GetColumn(kForwardColumn);
 
-    Who.GetRunner().GoByMotion(m_GoRate, m_bAtOnce);
+    if (m_bGoesByMotion)
+    {
+        Who.GetRunner().GoByMotion(m_GoRate, m_bAtOnce);
+    }
+    else
+    {
+        Who.GetRunner().Stand(m_bAtOnce);
+    }
+
     Who.GetRunner().TurnTo(pWhom != nullptr ? GetFlatDirection(Who.GetPosition(), pWhom->GetPosition()) : Ahead, m_TurnRate, m_bAtOnce);
 }
 
@@ -150,14 +158,24 @@ bool CSteeringLook_Human::Execute(CActorVehicle& Who, float Seconds)
     const float Turned = std::remainder(Yaw - m_YawBefore, 2.0f * std::numbers::pi_v<float>);
     m_YawBefore = Yaw;
 
+    // Its legs finish the step that they have begun.
+    const float Frame = Who.GetMotionFrame();
+    const bool IsStepping = Who.GetPlayingNumber() == Number::RotateLeft;
+    const bool HasGoneRound = m_bIsBackwards ? Frame > m_FrameBefore : Frame < m_FrameBefore;
+    m_FrameBefore = Frame;
+
     if (std::fabs(Turned) <= kStill * Seconds || !Who.HasMotion(Number::RotateLeft))
     {
-        Who.PlayNumber(Who.GetStandNumber(), { .m_BlendSeconds = m_BlendSeconds });
+        if (!IsStepping || HasGoneRound || Who.HasMotionEnded())
+        {
+            Who.PlayNumber(Who.GetStandNumber(), { .m_BlendSeconds = m_BlendSeconds });
+        }
     }
     else
     {
         // There is only a motion for the turn to the left; to the right it runs backwards.
-        const float Speed = Turned > 0.0f ? m_MotionSpeed : -m_MotionSpeed;
+        m_bIsBackwards = Turned <= 0.0f;
+        const float Speed = m_bIsBackwards ? -m_MotionSpeed : m_MotionSpeed;
         Who.PlayNumber(Number::RotateLeft, { .m_Speed = Speed, .m_BlendSeconds = m_BlendSeconds });
     }
 
@@ -263,7 +281,15 @@ int32_t CSteeringSeek_Human::GetGoingMotion(bool Runs) const noexcept { return s
 
 void CSteeringSeek::Begin(CActorVehicle& Who)
 {
-    Who.GetRunner().GoByMotion(m_GoRate, m_bAtOnce);
+    if (m_bGoesByMotion)
+    {
+        Who.GetRunner().GoByMotion(m_GoRate, m_bAtOnce);
+    }
+    else
+    {
+        Who.GetRunner().GoAhead(m_bRuns, m_GoRate, m_bAtOnce);
+    }
+
     Who.GetRunner().TurnTo(GetFlatDirection(Who.GetPosition(), m_Goal), m_TurnRate, m_bAtOnce);
     Who.PlayNumber(static_cast<Number>(GetGoingMotion(m_bRuns)),
                    { .m_Speed = m_MotionSpeed, .m_BlendSeconds = m_BlendSeconds, .m_bAnew = m_bAtOnce });

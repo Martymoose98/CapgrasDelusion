@@ -61,7 +61,8 @@ public:
         LieFromBehind = 38,
         RiseFromBehind = 39,
         DieFromBehind = 40,
-        FirstBlown = 41, // to 50, through the air
+        FirstBlown = 41, // through the air; then its landing, how it lies, gets up and dies
+        SecondBlown = 46,
         Die = 51,
         DieOther = 52,
         FallOn = 53,
@@ -75,7 +76,7 @@ public:
         StepRight = 64,
         FirstOwn = 65, // from here on each class has its own
         BlowOfThrower = 68,
-        Count = 69,
+        Count = 78, // of the classes 41 to 43, which have the most
     };
 
     /** @brief What the hits of this frame have done to it. The bits of +0x15888; the names are ours. */
@@ -123,6 +124,7 @@ public:
 
     /** @brief Life, attack and the rest. They count only for who has been given them, with SetParameters: enemies. +0x150E8. */
     CParamSetForVehicle& GetNumbers(void) noexcept { return m_Numbers; }
+    const CParamSetForVehicle& GetNumbers(void) const noexcept { return m_Numbers; }
 
     /** @brief With its model, its place and its numbers it begins to do something. A part of 162 (0x1400E2170). */
     virtual void Begin(void) {}
@@ -139,6 +141,11 @@ public:
         int32_t m_BlowsToFall = 0; // of a giant
         float m_SpecialChance = 0.0f; // percent
         int32_t m_DropRow = -1;       // of the table of what is left, DropItems'
+
+        // Of the classes 41 to 43 alone: the marks of the later parts of the fight, in percent of the life as m_BlowsToFall, and at which
+        // shares of the life the parts change (0x1401DCFC0).
+        std::array<int32_t, 2> m_LaterMarks = {};
+        std::array<float, 3> m_LifeShares = {};
     };
 
     /** @param Variant the last digit of its model's name, by which classes tell their models apart. +0x150B0 */
@@ -172,6 +179,21 @@ public:
 
     CAttacker& GetAttacker(void) noexcept { return m_Attacker; }
 
+    /**
+     * @brief Something pushes it: so many metres in 1/60 s at first, and less by a part of it in each. 0x1400E3920, 0x1400DBCC0 and
+     * 0x1400DC340 (read); every actor of retail's can be pushed.
+     */
+    void SetPush(const tp::K_MATH::CVector& Way, float Rate) noexcept;
+    void ClearPush(void) noexcept { m_Push = {}; }
+
+    /** @brief Something throws it up: metres in 1/60 s, which gravity takes away again. */
+    void SetRiseSpeed(float Speed) noexcept { m_RiseSpeed = Speed; }
+    float GetRiseSpeed(void) const noexcept { return m_RiseSpeed; }
+    const tp::K_MATH::CVector& GetPush(void) const noexcept { return m_Push; }
+
+    /** @brief 173: 0x140199240 (read): its states hear of it. */
+    void OnOwnHit(CActor& Target, const DamageResult& Result, const DamageInfo& Hit) override;
+
     /** @brief Effects that go along with it. +0x288. */
     OwnEffects& GetOwnEffects(void) noexcept { return m_OwnEffects; }
 
@@ -183,6 +205,9 @@ public:
      * @return false for nothing. Then the next hit is a new blow.
      */
     virtual bool GetAttackHits(CAttacker::Hits& /*Hits*/, MotionNumber /*Motion*/, float /*Frame*/) const { return false; }
+
+    /** @brief 332: the effects that go along with the blow of a motion. 0x14005E910 (read) says none. */
+    virtual bool GetAttackTrails(CAttacker::Trails& /*Trails*/, MotionNumber /*Motion*/) const { return false; }
 
     /** @brief The number of the motion that plays, if it was begun by one, and how far it is. +0x8CC0. */
     std::optional<MotionNumber> GetPlayingNumber(void) const noexcept { return m_PlayingNumber; }
@@ -363,6 +388,7 @@ private:
     void RaiseHitFlags(const DamageInfo& Hit, const DamageResult& Result) noexcept;
 
     void TakeShape(void);
+    void UpdatePush(float Frames) noexcept;
 
     /** @brief One of the sounds that every bulk has. @param Small the number of the small ones' */
     void PlayBulkSound(uint32_t Small) const;
@@ -384,6 +410,8 @@ private:
     float m_SecondsToCome = 0.0f;  // +0x143C0
     float m_SecondsToShape = 0.0f; // +0x143C8
     float m_RageSeconds = 0.0f;
+    tp::K_MATH::CVector m_Push;    // +0x240
+    float m_PushRate = 0.0f;       // +0x260
     OwnEffects m_OwnEffects;       // +0x288
     Bulk m_Bulk = Bulk::Small;     // +0x150B4
     CParamSetForVehicle m_Numbers;          // +0x150E8

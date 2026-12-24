@@ -117,6 +117,9 @@ public:
         m_Money = Money;
     }
 
+    /** @brief Of the player in the map, from 1 on; 0 leaves what the save says. */
+    void SetPlayerLevel(int32_t Level) noexcept { m_PlayerLevel = Level; }
+
     /** @brief The same for a caption. */
     void SetCaption(std::optional<int32_t> Number) noexcept { m_Caption = Number; }
 
@@ -265,6 +268,7 @@ private:
     std::vector<int32_t> m_Flags;
     std::vector<std::pair<int32_t, int32_t>> m_Things;
     int32_t m_Money = 0;
+    int32_t m_PlayerLevel = 0;
     ModelChoice m_ModelChoice;
     TestWay m_Way;
     bool m_bFollowsGame = false;
@@ -295,6 +299,7 @@ private:
     float m_NextPlaces = 0.0f;     // few seconds
     int32_t m_PlayerMagic = -1;    // whole magic power of the player
     std::string m_Lives;           // and what life was left to the enemies
+    std::string m_Bosses;          // and what those did who are two
     CActor::Handle m_Model; // the character that is shown, one of ActorMan's
     int32_t m_Motion = -1;  // what it does
     SceneSurroundings m_Surroundings;

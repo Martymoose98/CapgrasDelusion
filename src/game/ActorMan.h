@@ -27,6 +27,9 @@ public:
         SmallmanSwordOther = 21, // the same as 17, with other models: LMM010 to LMM013
         GiantCycrops = 22,   // CActorGiantCycrops
         Priest = 26,         // CActorPriest
+        Hansel = 41,         // CActorHansel, which are two
+        HanselOther = 42,
+        Gretel = 43,         // CActorGretel
         Eagle = 137,         // CActorEagle
         Animal = 142,        // CActorAnimal
         AnimalHasTwoSequencer = 143, // sheep

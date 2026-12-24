@@ -39,10 +39,9 @@ int32_t CActorVehicle::FindNumber(MotionNumber Number)
         "_dm_die_02",             "_dm_fall^lo_01",         "_dm_faint^lo_01",       "_dm_flick_01",
         "_01_stay^lo_02",         "_dmgAir",                "_dmgAirDrop",           "_dmgAirLand",
         "_dmgSAir_f",             "_df_stepstay^lo_01",     "_df_step^b^lo_01",      "_df_step^l^lo_01",
-        "_df_step^r^lo_01",       "",                       "",                      "",
-        "",
+        "_df_step^r^lo_01",
     };
-    static_assert(std::size(kNames) == static_cast<size_t>(MotionNumber::Count));
+    static_assert(std::size(kNames) == static_cast<size_t>(MotionNumber::FirstOwn));
 
     const auto Index = static_cast<size_t>(Number);
     std::optional<int32_t>& Known = m_MotionsByNumber[Index];
@@ -55,7 +54,7 @@ int32_t CActorVehicle::FindNumber(MotionNumber Number)
     if (!Known)
     {
         const char* const pOwn = GetOwnMotionName(Number);
-        Known = GetMotion().Find(pOwn != nullptr ? pOwn : kNames[Index]);
+        Known = GetMotion().Find(pOwn != nullptr ? pOwn : Index < std::size(kNames) ? kNames[Index] : "");
     }
 
     return *Known;
@@ -258,7 +257,7 @@ bool CActorVehicle::ExecuteFourth(float Seconds)
     }
 
     m_Runner.Execute();
-    m_Attacker.Update(*this);
+    m_Attacker.Update(*this, Seconds);
 
     return CActorBodyBase::ExecuteFourth(Seconds);
 }
@@ -412,6 +411,42 @@ void CActorVehicle::UpdateComing(float Seconds)
     }
 }
 
+void CActorVehicle::OnOwnHit(CActor& Target, const DamageResult& Result, const DamageInfo& /*Hit*/)
+{
+    const int32_t Number = Result.Has(DamageResult_GuardHeld) ? StateMessage::kHasMetGuard
+                           : Result.Has(DamageResult_InTime)  ? StateMessage::kTurnedBack
+                           : Result.Has(DamageResult_Life)    ? StateMessage::kHasHit
+                                                              : 0;
+
+    if (Number != 0)
+    {
+        StateMessages::GetInstance().Send(Number, Target, *this, &Result);
+    }
+}
+
+void CActorVehicle::SetPush(const CVector& Way, float Rate) noexcept
+{
+    m_Push = Way;
+    m_PushRate = Rate;
+}
+
+void CActorVehicle::UpdatePush(float Frames) noexcept
+{
+    static constexpr float kWeakest = 0.0005f; // the square of its length: 0x140D4F020
+
+    if (tp::K_MATH::DotProduct(m_Push, m_Push) < kWeakest)
+    {
+        m_Push = {};
+
+        return;
+    }
+
+    // As far in one long step as in many short ones: retail's steps are of a frame each.
+    const float Rest = std::pow(1.0f - m_PushRate, Frames);
+    AddWay(m_Push * (m_PushRate > 0.0f ? (1.0f - Rest) / m_PushRate : Frames));
+    m_Push = m_Push * Rest;
+}
+
 void CActorVehicle::UpdateModel(float Seconds)
 {
     static constexpr float kFramesPerSecond = 60.0f;
@@ -429,10 +464,11 @@ void CActorVehicle::UpdateModel(float Seconds)
     m_Runner.LastUpdate(Seconds);
     m_Steering.LastUpdate(Seconds);
 
+    const float Frames = Seconds * kFramesPerSecond;
+    UpdatePush(Frames);
+
     if (!IsFlying_maybe())
     {
-        const float Frames = Seconds * kFramesPerSecond;
-
         if (IsInAir() || m_RiseSpeed > 0.0f)
         {
             AddWay({ 0.0f, m_RiseSpeed * Frames, 0.0f });

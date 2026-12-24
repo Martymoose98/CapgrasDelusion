@@ -38,6 +38,8 @@ const ActorKind* FindActorKind(std::string_view Model) noexcept
     static constexpr RunnerSpeeds kPriestSpeeds = { 2.5f, 5.0f, std::numbers::pi_v<float>, 0.17453293f };
     static constexpr RunnerSpeeds kEagleSpeeds = { 5.0f, 13.5f, std::numbers::pi_v<float> / 6.0f, std::numbers::pi_v<float> / 3.0f };
     static constexpr RunnerSpeeds kGiantSpeeds = { 0.49f, 0.49f, std::numbers::pi_v<float> / 6.0f, 0.17453293f };
+    static constexpr RunnerSpeeds kHanselSpeeds = { 1.78f, 6.67f, std::numbers::pi_v<float> / 3.0f, 0.34906585f };
+    static constexpr RunnerSpeeds kGretelSpeeds = { 1.78f, 6.67f, std::numbers::pi_v<float> * 2.0f / 3.0f, 0.34906585f };
     static constexpr ActorKind kKinds[] = {
         { "EAGLE010", ActorMan::ClassNumber::Eagle, kEagleSpeeds },
         { "CAT010", ActorMan::ClassNumber::Animal, {}, kAnimalMotions },
@@ -64,6 +66,9 @@ const ActorKind* FindActorKind(std::string_view Model) noexcept
         { "LMM013", ActorMan::ClassNumber::SmallmanSwordOther, kOtherSmallSpeeds },
         { "GMC010", ActorMan::ClassNumber::GiantCycrops, kGiantSpeeds },
         { "FMP010", ActorMan::ClassNumber::Priest, kPriestSpeeds },
+        { "HANSEL010", ActorMan::ClassNumber::Hansel, kHanselSpeeds },
+        { "GRETEL010", ActorMan::ClassNumber::HanselOther, kHanselSpeeds },
+        { "GRETEL020", ActorMan::ClassNumber::Gretel, kGretelSpeeds },
         { "BOX820-MOUNTROBOT", ActorMan::ClassNumber::CrateOfRobots, {} },
         { "BOX820-CASTLEFIELD", ActorMan::ClassNumber::CrateOfCastle, {} },
         { "BOX821-SOUTHUNDERGROUND", ActorMan::ClassNumber::CrateTall, {} },

@@ -358,3 +358,20 @@ bool CStateDead_Human::Execute(CActorVehicle& Who, float Seconds)
 
     return false;
 }
+
+void CStateFlick_Human::Enter(CActorVehicle& Who)
+{
+    static constexpr float kBlendSeconds = 0.1f;
+
+    Who.PlayNumber(CActorVehicle::MotionNumber::Flick, { .m_BlendSeconds = kBlendSeconds, .m_bLoops = false, .m_bAnew = true });
+}
+
+bool CStateFlick_Human::Execute(CActorVehicle& Who, float /*Seconds*/)
+{
+    if (Who.HasMotionEnded())
+    {
+        StateMessages::GetInstance().Send(StateMessage::kBackToOwnState, Who, Who);
+    }
+
+    return false;
+}

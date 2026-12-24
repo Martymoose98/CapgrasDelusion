@@ -25,6 +25,9 @@ public:
     /** @brief 331: 0x140242A70 (read). */
     bool GetAttackHits(CAttacker::Hits& Hits, MotionNumber Motion, float Frame) const override;
 
+    /** @brief 332: 0x140242CF0 (run in an emulator). */
+    bool GetAttackTrails(CAttacker::Trails& Trails, MotionNumber Motion) const override;
+
     void StartBattle(CStateMachine<CActorVehicle>& Wishes) override;
 
 protected:
@@ -54,6 +57,9 @@ public:
 
     /** @brief 331: 0x14022E3E0 (read), but for the effect of what it throws. */
     bool GetAttackHits(CAttacker::Hits& Hits, MotionNumber Motion, float Frame) const override;
+
+    /** @brief 332: 0x14022E520 (run in an emulator). */
+    bool GetAttackTrails(CAttacker::Trails& Trails, MotionNumber Motion) const override;
     const char* GetOwnMotionName(MotionNumber Number) const noexcept override;
 
     void StartBattle(CStateMachine<CActorVehicle>& Wishes) override;
@@ -68,6 +74,9 @@ public:
 
     /** @brief 331: 0x14023BF80 (read), but for the effect of what it throws. */
     bool GetAttackHits(CAttacker::Hits& Hits, MotionNumber Motion, float Frame) const override;
+
+    /** @brief 332: 0x14022E520 (run in an emulator). */
+    bool GetAttackTrails(CAttacker::Trails& Trails, MotionNumber Motion) const override;
     const char* GetOwnMotionName(MotionNumber Number) const noexcept override;
 
     void StartBattle(CStateMachine<CActorVehicle>& Wishes) override;

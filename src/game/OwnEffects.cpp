@@ -13,17 +13,7 @@ OwnEffects::~OwnEffects(void) { RemoveAll(); }
 
 CMatrix OwnEffects::GetPlace(const CActorModelBase& Whose, int32_t Part) noexcept
 {
-    switch (Part)
-    {
-    case kAtFeet:
-        return Whose.GetMatrix();
-
-    case kAtWaist:
-        return Whose.GetWaistMatrix();
-
-    default:
-        return Whose.GetPartPlace(Part);
-    }
+    return Part == kAtFeet ? Whose.GetMatrix() : Whose.GetPartPlace(Part);
 }
 
 void OwnEffects::Add(const CActorModelBase& Whose, uint32_t Number, int32_t Part, const CVector& Color, float Size)

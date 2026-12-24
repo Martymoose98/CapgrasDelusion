@@ -718,3 +718,17 @@ bool CActorGiantCycrops::GetAttackHits(CAttacker::Hits& Hits, MotionNumber Motio
         return false;
     }
 }
+
+bool CActorGiantCycrops::GetAttackTrails(CAttacker::Trails& Trails, MotionNumber Motion) const
+{
+    static constexpr CAttacker::TrailOfMotion kRows[] = {
+        { 6, { 5002, 0, 0, 76.0f, 100.0f } },
+        { 7, { 5002, 2, 2, 100.0f, 110.0f } },
+        { 8, { 5002, 0, 0, 67.0f, 89.0f } },
+        { 9, { 227, 5, 5, 161.0f, 169.0f } },
+        { 10, { 5002, 2, 2, 76.0f, 100.0f } },
+        { 11, { 5002, 2, 2, 67.0f, 89.0f } },
+    };
+
+    return CAttacker::FindTrails(kRows, static_cast<int32_t>(Motion), Trails);
+}

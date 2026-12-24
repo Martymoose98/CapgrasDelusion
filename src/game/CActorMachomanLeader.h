@@ -15,5 +15,8 @@ public:
     /** @brief 331: 0x1401FC870 (read), but for the second hit of the model MML020. */
     bool GetAttackHits(CAttacker::Hits& Hits, MotionNumber Motion, float Frame) const override;
 
+    /** @brief 332: 0x1401FCF20 (run in an emulator). */
+    bool GetAttackTrails(CAttacker::Trails& Trails, MotionNumber Motion) const override;
+
     void StartBattle(CStateMachine<CActorVehicle>& Wishes) override;
 };

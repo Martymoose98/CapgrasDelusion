@@ -201,6 +201,24 @@ CMatrix CActorModelBase::GetBonePlace(int32_t Bone) const noexcept
 
 CMatrix CActorModelBase::GetPartPlace(int32_t Number) const noexcept
 {
+    // Three places that every model has: 0x140154630 (read).
+    static constexpr int32_t kAtWaist = -2;
+    static constexpr int32_t kOverFeet = -3;
+    static constexpr CVector kOver = { 0.0f, 2.0f, 0.0f };
+
+    if (Number == kAtWaist)
+    {
+        return GetWaistMatrix();
+    }
+
+    if (Number == kOverFeet)
+    {
+        CMatrix Place = GetMatrix();
+        Place.SetColumn(tp::K_MATH::kTranslationColumn, GetPosition() + kOver);
+
+        return Place;
+    }
+
     const int32_t Part = m_Parts.Find(Number);
 
     return Part != ModelParts::kNone ? m_Parts.GetPlace(Part, m_Motion) : GetMatrix();

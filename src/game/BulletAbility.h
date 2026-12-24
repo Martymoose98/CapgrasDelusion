@@ -82,6 +82,7 @@ struct BulletAbility
         LastWithAim = 7,
         FirstWithAimToo = 15,
         LastWithAimToo = 16,
+        Stands = 19, // where it was made: a beam, a pillar. It takes its last shape in m_AimSeconds and keeps it: 0x14031F770 (read)
     };
 
     /** @brief Whom it throws over. */

@@ -51,6 +51,9 @@ private:
     /** @brief 0x140320DA0 (read). */
     void MoveToAim(float Seconds) noexcept;
 
+    /** @brief 0x14031F770 (read). */
+    void Stand(float Seconds) noexcept;
+
     const BulletAbility& m_Row; // +0x16B0
     const BulletLook& m_Look;   // +0x16B8
     float m_Strength;           // +0x19E8
@@ -66,4 +69,5 @@ private:
     float m_Growth = 0.0f;
     tp::K_MATH::CVector m_ExtentGrowth;
     float m_RingGrowth = 0.0f;
+    float m_GrowSeconds; // +0x19FC, what is left of the time in which one that stands takes its shape
 };
