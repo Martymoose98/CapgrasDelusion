@@ -109,8 +109,13 @@ bool GameMenus::IsTitleClosed(void) const
     return !UIManager::GetInstance().IsOpen(Menu::Title);
 }
 
-void GameMenus::OpenNameInput(void)
+void GameMenus::OpenNameInput(int32_t QuestionText)
 {
+    if (NameInputScreen* const pName = FindName())
+    {
+        pName->SetQuestion(QuestionText, QuestionText != 0);
+    }
+
     UIManager::GetInstance().Open(Menu::NameInput);
 }
 
@@ -588,13 +593,13 @@ void GameMenus::CloseRecord(bool AtOnce)
     }
 }
 
-void GameMenus::OpenSaveMenu(SaveloadMenuRootSequence::Mode Purpose, int32_t SavePoint)
+void GameMenus::OpenSaveMenu(SaveloadMenuRootSequence::Mode Purpose, int32_t SavePoint, bool IsAfterEndingD)
 {
     SaveMenuScreen* const pSaves = FindSaves();
 
     if (pSaves != nullptr)
     {
-        pSaves->SetPurpose(Purpose, SavePoint);
+        pSaves->SetPurpose(Purpose, SavePoint, IsAfterEndingD);
     }
 
     UIManager::GetInstance().Open(Menu::Saveload);

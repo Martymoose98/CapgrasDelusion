@@ -16,11 +16,16 @@ SkipMan& SkipMan::GetInstance(void)
     return s_Instance;
 }
 
+EventCaptionBoardWidget& SkipMan::GetBoard(void) const
+{
+    return m_pBoard != nullptr ? *m_pBoard : ScriptCaptions::GetInstance().GetBoard();
+}
+
 void SkipMan::HideNote(void)
 {
     m_NoteSeconds = kNoNote;
     m_NoteText = kNoText;
-    ScriptCaptions::GetInstance().GetBoard().HideSkipNote();
+    GetBoard().HideSkipNote();
 }
 
 void SkipMan::Reset(void)
@@ -57,7 +62,7 @@ void SkipMan::ShowNote(void)
     static constexpr int32_t kHowToSkip = 11202000;
     static constexpr float kNoteSeconds = 4.0f;
 
-    EventCaptionBoardWidget& Board = ScriptCaptions::GetInstance().GetBoard();
+    EventCaptionBoardWidget& Board = GetBoard();
     m_NoteText = m_bIsAllowed ? kHowToSkip : m_RefusalText;
     m_NoteSeconds = kNoteSeconds;
     m_bIsNoteForPad = InputManager::GetInstance().IsPadInUse();
@@ -90,7 +95,7 @@ void SkipMan::Update(float DeltaSeconds, const SkipInput& Input)
     if (m_NoteText != kNoText && m_bIsNoteForPad != InputManager::GetInstance().IsPadInUse())
     {
         m_bIsNoteForPad = !m_bIsNoteForPad;
-        ScriptCaptions::GetInstance().GetBoard().SetSkipText(ExpandTextTags(CTextDataMan::GetInstance().Get(m_NoteText)));
+        GetBoard().SetSkipText(ExpandTextTags(CTextDataMan::GetInstance().Get(m_NoteText)));
     }
 
     if (m_NoteSeconds < 0.0f)

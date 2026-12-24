@@ -106,6 +106,9 @@ public:
      * writes the sum).
      */
     void SetOffset(const Vector2& Offset) noexcept { m_Offset = Offset; }
+
+    /** @brief Where the file has it at this moment, without what the program adds. */
+    const Vector2& GetOwnPosition(void) const noexcept { return m_Position; }
     void SetTurn(float Radians) noexcept { m_Turn = Radians; }
 
     /** @brief The matrix from the one it moves with. 0x14083AE20 (read). */

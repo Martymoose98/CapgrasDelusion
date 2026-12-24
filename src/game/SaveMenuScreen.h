@@ -38,7 +38,7 @@ public:
     void SetLanguage(TextLanguage Language) noexcept { m_Font.m_Language = Language; }
 
     /** @brief What it is for, and the mail box where the player stands; before it is shown. */
-    void SetPurpose(Mode Purpose, int32_t SavePoint) noexcept;
+    void SetPurpose(Mode Purpose, int32_t SavePoint, bool IsAfterEndingD = false) noexcept;
 
     /** @brief The file that was saved or loaded; SaveloadMenuRootSequence::kNoSlot for none. */
     int32_t GetSlot(void) const noexcept { return m_DoneSlot; }
@@ -113,6 +113,7 @@ private:
     const InputManager& m_Input;
     Mode m_Mode = Mode::Load;
     int32_t m_SavePoint = 0;
+    bool m_bIsAfterEndingD = false;
     int32_t m_DoneSlot = SaveloadMenuRootSequence::kNoSlot;
     std::array<tp::fnd::SharedHandle<tp::res::ResourcePack>, Pack_Count> m_Packs;
     UiFont m_Font;

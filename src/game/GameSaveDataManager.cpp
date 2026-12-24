@@ -404,9 +404,45 @@ void GameSaveDataManager::StoreSlot(int32_t Slot, GameSaveData& Block, int32_t S
     if (Slot < kFirstOtherSlot)
     {
         System.m_LastSaveLanguage = TextLanguage;
+        m_LastSlot = Slot;
     }
 
     UpdateChecksums();
+}
+
+void GameSaveDataManager::GiveUpFiles(const GameSaveData& Game, uint32_t TextLanguage)
+{
+    static constexpr int32_t kSeventh = kSlotCount - 1;
+    static constexpr uint32_t kUsualDifficulty = 1;
+
+    SystemSaveData& System = ChangeSettings(TextLanguage);
+    GameSaveData& Seventh = ChangeSlot(kSeventh);
+    Seventh = HasSlot(m_LastSlot) ? *GetSlot(m_LastSlot) : Game;
+    Seventh.m_Checksum = GetChecksum(reinterpret_cast<const uint8_t*>(&Seventh), kSlotSummedSize);
+
+    System.m_Difficulty = kUsualDifficulty;
+    std::ranges::fill(System.m_Clothes, uint32_t{ Clothes_Usual });
+    System.m_EmilsClothes = Clothes_Usual;
+    System.m_HasClothes[Clothes_Usual] = 1;
+    System.m_HasClothes[Clothes_Kabuki] = 0;
+    System.m_HasClothes[Clothes_Samurai] = 0;
+    System.m_HasEmilsOrbs = 0;
+    System.m_SlotBits = static_cast<uint8_t>(1u << kSeventh);
+
+    static_assert(sizeof(System.m_ForbiddenName) == sizeof(Game.m_PlayerName));
+    memcpy(System.m_ForbiddenName, Game.m_PlayerName, sizeof(System.m_ForbiddenName));
+    UpdateChecksums();
+}
+
+void GameSaveDataManager::ForgetOtherFiles(void) noexcept
+{
+    static constexpr uint8_t kFirstThree = (1u << kFirstOtherSlot) - 1;
+
+    if (!m_File.empty())
+    {
+        ChangeSystemData().m_SlotBits &= kFirstThree;
+        UpdateChecksums();
+    }
 }
 
 /** @brief A new file with these bytes. What has the name already is taken away first, so that nothing behind a link is written to. */

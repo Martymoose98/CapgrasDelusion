@@ -59,6 +59,7 @@
 #include "game/SaveMenuScreen.h"
 #include "game/ScriptSounds.h"
 #include "game/ShopScreen.h"
+#include "game/StaffRollScreen.h"
 #include "game/SystemHomeScreen.h"
 #include "game/SystemSettings.h"
 #include "game/SystemShortScreen.h"
@@ -390,6 +391,8 @@ protected:
         UIManager::GetInstance().Register(UIManager::Menu::QuickMagic, m_QuickMagic);
         UIManager::GetInstance().Register(UIManager::Menu::Tutorials, m_Tutorials);
         UIManager::GetInstance().Register(UIManager::Menu::Licences, m_Licences);
+        UIManager::GetInstance().Register(UIManager::Menu::Credits, m_Credits);
+        UIManager::GetInstance().Register(UIManager::Menu::NameInput, m_Name);
         UIManager::GetInstance().Register(UIManager::Menu::Travel, m_Travel);
         UIManager::GetInstance().Register(UIManager::Menu::DebolMap, m_QuestMap);
         m_SavesOut.SetFadesOut();
@@ -406,7 +409,6 @@ protected:
         {
             m_Level.FollowGame();
             UIManager::GetInstance().Register(UIManager::Menu::Title, m_Title);
-            UIManager::GetInstance().Register(UIManager::Menu::NameInput, m_Name);
 
             if (const auto First = m_Options.FindChapter())
             {
@@ -444,6 +446,11 @@ protected:
         if (!m_Licences.IsClosed())
         {
             return m_Licences.IsListening();
+        }
+
+        if (!m_Credits.IsClosed() && m_Credits.IsForPlayer())
+        {
+            return m_Credits.IsListening();
         }
 
         if (!m_Travel.IsClosed())
@@ -788,6 +795,7 @@ private:
         m_QuickMagic.SetLanguage(Language);
         m_Tutorials.SetLanguage(Language);
         m_Licences.SetLanguage(Language);
+        m_Credits.SetLanguage(Language);
         m_Travel.SetLanguage(Language);
         m_QuestMap.SetLanguage(Language);
         m_BookOut.SetLanguage(Language);
@@ -838,6 +846,7 @@ private:
     RecordScreen m_Record{ InputManager::GetInstance() };
     QuickMagicScreen m_QuickMagic{ InputManager::GetInstance() };
     LicenseScreen m_Licences{ InputManager::GetInstance() };
+    StaffRollScreen m_Credits{ InputManager::GetInstance() };
     TravelScreen m_Travel{ InputManager::GetInstance() };
     QuestMapScreen m_QuestMap{ InputManager::GetInstance() };
     WhiteBookScreen m_BookOut{ InputManager::GetInstance(), WhiteBookScreen::Purpose::FadingOut };

@@ -223,6 +223,21 @@ public:
      */
     void StoreSlot(int32_t Slot, GameSaveData& Block, int32_t SavePoint, uint32_t TextLanguage, const GameSaveDate& Date);
 
+    /** @brief The save file that the player goes on with: loaded or saved last. 0x141207284 and 0x141207288. */
+    void SetLastSlot(int32_t Slot) noexcept { m_LastSlot = Slot; }
+
+    /**
+     * @brief For ending D all save files are given up. Only a copy of the player's goes to the seventh place, which no menu shows and
+     * which a later new game starts from. 0x1403BF700 (read). The settings go back in part: 0x1403B31C0 (read).
+     *
+     * DELIBERATE DEVIATION: if the game was never saved, the seventh is the game as it stands. Retail copies whatever the first place
+     * has.
+     */
+    void GiveUpFiles(const GameSaveData& Game, uint32_t TextLanguage);
+
+    /** @brief After ending E the player has the first three files again, and the others go with the seventh. 0x1403BF7D0 (read). */
+    void ForgetOtherFiles(void) noexcept;
+
     /** @brief Writes all of it. The file that was there stays beside it as GAMEDATA.old. */
     WriteResult Write(void) const;
 
@@ -259,4 +274,5 @@ private:
 
     std::vector<uint8_t> m_File; // empty, or a whole file that has been checked
     std::filesystem::path m_Folder;
+    int32_t m_LastSlot = 0;
 };

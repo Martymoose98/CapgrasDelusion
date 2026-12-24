@@ -78,6 +78,7 @@ bool NameInputScreen::OnInitialize(State)
 
     TextInput::GetInstance().Start();
     m_Sequence = std::make_unique<NameInputRootSequence>(*this, m_Font.m_Language, m_ForbiddenName);
+    m_Sequence->SetAnswerJudged(m_bIsJudged);
     m_Sequence->Start();
     m_Root->PlayMarker("open", true);
     m_pWindow->PlayMarker("open", true);
@@ -106,7 +107,9 @@ bool NameInputScreen::CreatePicture(void)
     m_pField = m_pWindow != nullptr ? m_pWindow->FindComposition(kFieldLayer) : nullptr;
     const CompositionNode* const pHeading = m_pWindow != nullptr ? m_pWindow->FindComposition(kHeadingLayer) : nullptr;
 
-    if (m_pField == nullptr || pHeading == nullptr || !m_Font.SetText(*pHeading, kHeadingLayer, GetText(NameText::Heading)))
+    const std::string Heading = m_HeadingText != 0 ? m_Texts.Get(m_HeadingText) : GetText(NameText::Heading);
+
+    if (m_pField == nullptr || pHeading == nullptr || !m_Font.SetText(*pHeading, kHeadingLayer, Heading))
     {
         return false;
     }

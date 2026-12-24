@@ -116,6 +116,10 @@ void SaveloadMenuRootSequence::Start(void)
     {
         m_View.OpenMessage(SystemMessage::HasOtherFiles);
     }
+    else if (m_Files.m_bIsAfterEndingD)
+    {
+        m_View.OpenMessage(SystemMessage::ChooseLostFile); // 0x1404BA850 (read)
+    }
 
     m_View.PlaySe(SaveMenuSound::Open);
 }

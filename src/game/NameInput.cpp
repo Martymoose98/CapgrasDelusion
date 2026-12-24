@@ -152,7 +152,11 @@ void NameInputRootSequence::Update(const MenuInput& Input, float DeltaSeconds)
             return;
         }
 
-        if (Input.IsDecidePressed())
+        if (m_bIsJudged && (Input.IsDecidePressed() || Input.IsCancelPressed()))
+        {
+            End(!Input.IsDecidePressed());
+        }
+        else if (Input.IsDecidePressed())
         {
             Decide();
         }

@@ -37,7 +37,8 @@ public:
         QuickMagic = 19,        // QuickMagicEditSequence
         Tutorials = 20,         // KaineTutorialSequence
         Licences = 21,          // LicenseRootSequence
-        Count = 22,
+        Credits = 22,           // ours: in retail they are no menu, but a task of their own
+        Count = 23,
     };
 
     /**

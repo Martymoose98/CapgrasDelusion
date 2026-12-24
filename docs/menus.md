@@ -22,7 +22,7 @@ the type information.
 | 10 | `LargeMapRootSequence` | the map of the place | yes |
 | 11 | `DebolMapRootSequence` | the way to somebody who has a quest | yes |
 | 12 | `NameInputRootSequence` | the player's name | yes |
-| 13 | `OptionMenuRootSequence` | options | yes, but for the credits |
+| 13 | `OptionMenuRootSequence` | options | yes, but for the greeting |
 | 14 | `GameOverRootSequence` | game over | yes |
 | 15 | `WarpRootSequence` | travel: where to | yes |
 | 16 | `ResurrectMagicSequence` | no script of the game opens it (measured) | - |
@@ -284,7 +284,16 @@ never be left with one that the monitor does not show. The saved size counts at 
 
 **Licences** are menu 21, eleven pages (0x14046EFB0, read; `src/game/LicenseScreen.h`).
 
-**Not built**: the greeting, and what the page of the credits would show.
+**Credits.** In retail they are no menu but a task, `CStaffRollTask` (vtable 0x140BAA910, read), that scripts and the options start
+(`_StartStaffRoll`, 0x14070AA80, and 0x140496820, read). In C++: `src/game/StaffRoll.h` (the rows) and `src/game/StaffRollScreen.h`.
+`param/xon/staff_roll_list` has three files: everybody in 887 rows of three texts, which become "name (first, second)"; six lists of twelve
+rows that are left out, one for each ending; and the 435 rows of the older game, which only the options show. The picture,
+`ui/tanda/endroll/endroll`, has thirty places, and whichever has left it above takes the next row below. The way is as long as all rows and
+one picture together, and is gone in the seconds that the script names; after 325 seconds it is over in any case. In the options the
+seconds go with the music of the last ending that was seen (the tables at 0x140BE4348), it may take 385, and the player can end it with the
+same note that scenes have.
+
+**Not built**: the greeting.
 
 ## 7. The book
 

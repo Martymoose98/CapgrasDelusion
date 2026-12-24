@@ -1298,6 +1298,10 @@ add_library(game STATIC
     src/game/QuickMagicScreen.h
     src/game/LicenseScreen.cpp
     src/game/LicenseScreen.h
+    src/game/StaffRoll.cpp
+    src/game/StaffRoll.h
+    src/game/StaffRollScreen.cpp
+    src/game/StaffRollScreen.h
     src/game/QuestMapScreen.cpp
     src/game/QuestMapScreen.h
     src/game/TravelScreen.cpp

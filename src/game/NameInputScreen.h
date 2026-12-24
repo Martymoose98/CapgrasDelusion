@@ -30,6 +30,13 @@ public:
     void SetLanguage(TextLanguage Language) noexcept { m_Font.m_Language = Language; }
     void SetForbiddenName(std::string Name) { m_ForbiddenName = std::move(Name); }
 
+    /** @brief What it asks, 0 for the question of a new game, and whether a script judges the answer; before it is shown. */
+    void SetQuestion(int32_t HeadingText, bool IsJudged) noexcept
+    {
+        m_HeadingText = HeadingText;
+        m_bIsJudged = IsJudged;
+    }
+
     /** @brief Written by itself when the field is there, and then confirmed by nobody. For tests. */
     void SetTypedText(std::u16string Text) { m_TypedText = std::move(Text); }
 
@@ -79,6 +86,8 @@ private:
 
     const InputManager& m_Input;
     std::string m_ForbiddenName;
+    int32_t m_HeadingText = 0;
+    bool m_bIsJudged = false;
     std::u16string m_TypedText;
     std::array<tp::fnd::SharedHandle<tp::res::ResourcePack>, Pack_Count> m_Packs;
     UiFont m_Font;

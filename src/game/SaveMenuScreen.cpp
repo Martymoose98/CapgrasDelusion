@@ -82,10 +82,11 @@ SaveMenuScreen::SaveMenuScreen(const InputManager& Input)
 {
 }
 
-void SaveMenuScreen::SetPurpose(Mode Purpose, int32_t SavePoint) noexcept
+void SaveMenuScreen::SetPurpose(Mode Purpose, int32_t SavePoint, bool IsAfterEndingD) noexcept
 {
     m_Mode = Purpose;
     m_SavePoint = SavePoint;
+    m_bIsAfterEndingD = IsAfterEndingD;
 }
 
 /** @brief Called every frame until the files are there. */
@@ -129,7 +130,10 @@ bool SaveMenuScreen::OnInitialize(State)
         HasOtherFiles |= Saves.HasSlot(GameSaveDataManager::kFirstOtherSlot + Row);
     }
 
+    HasOtherFiles = HasOtherFiles && !m_bIsAfterEndingD; // the first three again: 0x1404B9478 (read)
+
     SaveloadMenuRootSequence::Files Shown;
+    Shown.m_bIsAfterEndingD = m_bIsAfterEndingD;
     Shown.m_FirstSlot = HasOtherFiles ? GameSaveDataManager::kFirstOtherSlot : 0;
     Shown.m_bAreNewToPlayer = HasOtherFiles && !Progress.IsFlagOn(GameProgress::Set::Snow, kToldFlag);
     m_bHasFailed = !CreatePicture();
@@ -440,6 +444,7 @@ void SaveMenuScreen::Load(int32_t Slot)
     {
         const GameSaveData& Data = GameProgress::GetInstance().GetData();
         capgras::Log("the save file %d is loaded: %s, mail box %d", Slot + 1, Data.m_Phase, Data.m_Entrance);
+        GameSaveDataManager::GetInstance().SetLastSlot(Slot);
         m_DoneSlot = Slot;
     }
 }

@@ -9,8 +9,10 @@
 
 #include "capgras/Log.h"
 #include "game/ButtonSigns.h"
+#include "game/CTitleTask.h"
 #include "game/GameProgress.h"
 #include "game/MenuParts.h"
+#include "game/StaffRollScreen.h"
 #include "game/SystemSettings.h"
 #include "game/TaskSound.h"
 #include "game/UIManager.h"
@@ -1410,7 +1412,10 @@ void OptionScreen::OpenButtonWindow(uint32_t Number, int32_t ActionText, uint8_t
 
 bool OptionScreen::IsWindowOpen(void) const
 {
-    return m_Window.IsOpen() || m_SavingSeconds > 0.0f || m_ReportToOpen != 0 || UIManager::GetInstance().IsOpen(UIManager::Menu::Licences);
+    const UIManager& Menus = UIManager::GetInstance();
+
+    return m_Window.IsOpen() || m_SavingSeconds > 0.0f || m_ReportToOpen != 0 || Menus.IsOpen(UIManager::Menu::Licences) ||
+           Menus.IsOpen(UIManager::Menu::Credits);
 }
 
 /**
@@ -1436,12 +1441,50 @@ void OptionScreen::PlayGreeting(void)
     capgras::NotBuilt(0x1403CB220, "the parting greeting in the options: a voice while the picture is dark");
 }
 
-/** @brief 0x1400CE670 (read at its caller). */
+/** @brief In 0x140493570 and 0x140496820 (read): how long they take goes with the music. */
 bool OptionScreen::ShowCredits(int32_t Ending)
 {
-    capgras::Log("the credits cannot be shown yet: those of %d", Ending);
+    /** @brief The tables at 0x140BE4348, by the last ending that was seen: A to D, and E. */
+    struct Music
+    {
+        uint32_t m_Number;
+        float m_Seconds;
+    };
 
-    return false;
+    static constexpr size_t kEndings = 5;
+    static constexpr Music kOwn[kEndings] = {
+        { 101001, 374.0f }, { 101002, 343.0f }, { 101003, 342.0f }, { 101005, 342.0f }, { 101004, 366.0f }
+    };
+    static constexpr Music kOther[kEndings] = {
+        { 130120, 340.0f }, { 130130, 339.0f }, { 130140, 340.0f }, { 150400, 340.0f }, { 130150, 333.0f }
+    };
+    static constexpr Music kOlder[kEndings] = {
+        { 150210, 375.0f }, { 150220, 344.0f }, { 150230, 342.0f }, { 150240, 379.0f }, { 150240, 379.0f }
+    };
+    static constexpr uint32_t kFlags[] = { kEndingE, kEndingD, kEndingC_maybe, kEndingB_maybe };
+
+    UIManager& Menus = UIManager::GetInstance();
+    auto* const pCredits = dynamic_cast<StaffRollScreen*>(Menus.GetScreen(UIManager::Menu::Credits));
+
+    if (pCredits == nullptr)
+    {
+        return false;
+    }
+
+    const uint32_t* const pLast =
+        std::ranges::find_if(kFlags, [Seen = GetSettings().m_Endings](uint32_t Flag) { return (Seen & Flag) != 0; });
+    const size_t Row = static_cast<size_t>(std::end(kFlags) - pLast);
+    const bool IsOlder = Ending < 0;
+    const Music& Chosen = IsOlder ? kOlder[Row] : GetSettings().m_HasTitleMusic != 0 ? kOther[Row] : kOwn[Row];
+
+    pCredits->SetOrder({ .m_List = IsOlder ? StaffRoll::List::OlderGame : static_cast<StaffRoll::List>(Ending),
+                         .m_Seconds = Chosen.m_Seconds,
+                         .m_bIsForOptions = true,
+                         .m_bUpdatesSkip = !m_bIsFromHome,
+                         .m_Music = Chosen.m_Number });
+    Menus.Open(UIManager::Menu::Credits);
+
+    return true;
 }
 
 void OptionScreen::PlaySe(OptionSound Sound)
@@ -1523,6 +1566,11 @@ void OptionScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
     {
         Menus.Close(UIManager::Menu::Licences);
         Reopen();
+    }
+
+    if (UIManager& Menus = UIManager::GetInstance(); Menus.IsOpen(UIManager::Menu::Credits) && Menus.IsDone(UIManager::Menu::Credits))
+    {
+        Menus.Close(UIManager::Menu::Credits);
     }
 
     m_Window.Update(m_Input.GetMenuInput(), Frame.m_DeltaSeconds);

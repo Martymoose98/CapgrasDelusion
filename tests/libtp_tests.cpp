@@ -74,6 +74,7 @@
 #include "game/ScriptCallbacks.h"
 #include "game/ScriptCommands.h"
 #include "game/ScriptTable.h"
+#include "game/StaffRoll.h"
 #include "game/StageEnvironment.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/StateActionMove.h"
@@ -3122,6 +3123,18 @@ static void TestNameInput(void)
     Leaving.m_View.m_Answer = Answer::Yes;
     Leaving.m_Sequence.Update({}, NameBench::kFrame);
     CHECK(Leaving.m_Sequence.IsDone() && Leaving.m_Sequence.IsCancelled());
+
+    // Where a script judges it, whatever is there counts at once: nothing is asked, and no name is forbidden.
+    NameBench Judged(TextLanguage::English, "Somebody");
+    Judged.m_Sequence.SetAnswerJudged(true);
+    Judged.m_Sequence.Type(u"Somebody");
+    Judged.Press(&MenuInput::m_KeyDecide);
+    CHECK(Judged.m_Sequence.IsDone() && !Judged.m_Sequence.IsCancelled() && Judged.m_Sequence.GetName() == "Somebody");
+
+    NameBench Forgotten(TextLanguage::English);
+    Forgotten.m_Sequence.SetAnswerJudged(true);
+    Forgotten.Press(&MenuInput::m_KeyCancel);
+    CHECK(Forgotten.m_Sequence.IsDone() && Forgotten.m_Sequence.IsCancelled() && Forgotten.m_View.m_Window.empty());
 }
 
 static void TestTitleLogos(void)
@@ -3802,6 +3815,139 @@ static void TestSaveData(void)
     CHECK(Load(File) == Result::Damaged);
     std::filesystem::remove(Path);
     CHECK(Saves.Load(Path) == Result::NoFile && Saves.Load({}) == Result::NoFile && Saves.GetSystemData() == nullptr);
+}
+
+/** @brief Ending D takes all save files but a copy of the player's own, and ending E gives the first three places back. */
+static void TestGivenUpFiles(void)
+{
+    static constexpr uint32_t kLanguage = 3;
+    static constexpr int32_t kSeventh = GameSaveDataManager::kSlotCount - 1;
+    static constexpr GameSaveDate kDate = { 2010, 4, 22, 13, 5, 9, 4 };
+
+    const auto Block = std::make_unique<GameSaveData>();
+    Block->Reset();
+    strcpy_s(Block->m_PlayerName, "Somebody");
+
+    GameSaveDataManager Saves;
+
+    for (int32_t Slot = 0; Slot < 3; ++Slot)
+    {
+        Block->m_Money = Slot + 100;
+        Saves.StoreSlot(Slot, *Block, 0, kLanguage, kDate);
+    }
+
+    SystemSaveData& System = Saves.ChangeSettings(kLanguage);
+    System.m_Difficulty = 2;
+    System.m_Clothes[2] = Clothes_Kabuki;
+    System.m_MusicVolume = 7;
+    Saves.SetLastSlot(1);
+    Block->m_Money = 999; // the game goes on after the last save
+    Saves.GiveUpFiles(*Block, kLanguage);
+
+    for (int32_t Slot = 0; Slot < kSeventh; ++Slot)
+    {
+        CHECK(!Saves.HasSlot(Slot) && Saves.GetSlot(Slot) == nullptr);
+    }
+
+    CHECK(Saves.IsSlotValid(kSeventh) && Saves.GetSlot(kSeventh)->m_Money == 101);
+    CHECK(System.m_Difficulty == 1 && System.m_Clothes[2] == Clothes_Usual && System.m_MusicVolume == 7);
+    CHECK(strcmp(System.m_ForbiddenName, "Somebody") == 0);
+
+    Saves.StoreSlot(0, *Block, 0, kLanguage, kDate);
+    Saves.StoreSlot(3, *Block, 0, kLanguage, kDate);
+    Saves.ForgetOtherFiles();
+    CHECK(Saves.HasSlot(0) && !Saves.HasSlot(3) && !Saves.HasSlot(kSeventh));
+
+    // Never saved: then it is the game as it stands.
+    GameSaveDataManager Never;
+    Never.GiveUpFiles(*Block, kLanguage);
+    CHECK(Never.IsSlotValid(kSeventh) && Never.GetSlot(kSeventh)->m_Money == 999);
+}
+
+/** @brief The credits: what a row says, who is left out, and where each row is, from the first to the moment the last has gone. */
+static void TestStaffRoll(void)
+{
+    static constexpr float kHeight = 48.0f;
+    static constexpr size_t kPlaces = 30;
+    static constexpr float kNear = 0.05f;
+
+    /** @brief The two files as they are in memory: all pointers count from where they stand. */
+    struct File
+    {
+        StaffRollEnumArrayParam m_All = {};
+        StaffRollEnumArrayParam::Row m_Rows[4] = {};
+        ExclusionStaffListParam m_Out = {};
+        int32_t m_OutRows[2] = { 3, 0 };
+        char m_Texts[4][8] = { "Name", "First", "Second", "" };
+    };
+
+    const auto pFile = std::make_unique<File>();
+    const auto Point = [](auto& Pointer, const void* pTo)
+    {
+        const auto Way = static_cast<int32_t>(static_cast<const uint8_t*>(pTo) - reinterpret_cast<const uint8_t*>(&Pointer));
+        memcpy(&Pointer, &Way, sizeof(Way));
+    };
+
+    pFile->m_All.m_Count = 4;
+    Point(pFile->m_All.m_Rows, pFile->m_Rows);
+
+    for (StaffRollEnumArrayParam::Row& Row : pFile->m_Rows)
+    {
+        const auto Index = &Row - pFile->m_Rows;
+        Point(Row.m_Text, pFile->m_Texts[0]);
+        Point(Row.m_First, pFile->m_Texts[Index == 1 || Index == 3 ? 1 : 3]);
+        Point(Row.m_Second, pFile->m_Texts[Index == 2 || Index == 3 ? 2 : 3]);
+    }
+
+    pFile->m_Out.m_Lists[1].m_Count = 2;
+    Point(pFile->m_Out.m_Lists[1].m_Rows, pFile->m_OutRows);
+
+    const std::vector<std::string> All = { "Name", "Name (First)", "Name (Second)", "Name (First, Second)" };
+    CHECK(StaffRoll::MakeRows(pFile->m_All, pFile->m_Out, StaffRoll::List::EndingA) == All);
+    CHECK((StaffRoll::MakeRows(pFile->m_All, pFile->m_Out, StaffRoll::List::EndingB) == std::vector<std::string>{ All[1], All[2] }));
+
+    // A hundred rows in a hundred seconds, at two rates: every row passes each height once, in order, and has its place alone.
+    for (const int32_t FramesPerSecond : { 60, 240 })
+    {
+        static constexpr size_t kRows = 100;
+        static constexpr float kSeconds = 100.0f;
+        static constexpr float kSpeed = (kRows * kHeight + StaffRoll::kPictureHeight) / kSeconds;
+
+        StaffRoll Roll;
+        Roll.Begin(std::vector<std::string>(kRows, "Name"), kHeight, kPlaces, kSeconds);
+        const float FrameSeconds = 1.0f / static_cast<float>(FramesPerSecond);
+        int32_t Frames = 0;
+        std::vector<bool> WasSeen(kRows);
+
+        for (; !Roll.IsOver() && Frames < FramesPerSecond * 200; ++Frames)
+        {
+            Roll.Update(FrameSeconds);
+
+            for (size_t Place = 0; Place < kPlaces; ++Place)
+            {
+                if (const std::optional<StaffRoll::Shown> Now = Roll.GetShown(Place))
+                {
+                    const float Wanted = StaffRoll::kPictureHeight + (static_cast<float>(Now->m_Row) + 0.5f) * kHeight -
+                                         kSpeed * static_cast<float>(Frames) * FrameSeconds;
+                    CHECK(Now->m_Row % kPlaces == Place && std::fabs(Now->m_Y - Wanted) < kNear);
+                    WasSeen[Now->m_Row] = WasSeen[Now->m_Row] || (Now->m_Y > 0.0f && Now->m_Y < StaffRoll::kPictureHeight);
+                }
+            }
+        }
+
+        // The last row is a whole one above the picture then.
+        const float Over = static_cast<float>(Frames) * FrameSeconds;
+        CHECK(std::ranges::all_of(WasSeen, [](bool Seen) { return Seen; }));
+        CHECK(std::fabs(Over - (kSeconds + 0.5f * kHeight / kSpeed)) < 0.1f);
+    }
+
+    StaffRoll Slow;
+    Slow.Begin({ "Name" }, kHeight, kPlaces, 1000.0f);
+    Slow.Update(0.0f);
+    Slow.Update(StaffRoll::kLongestInStory - 1.0f);
+    CHECK(!Slow.IsOver() && !Slow.GetShown(1));
+    Slow.Update(1.0f);
+    CHECK(Slow.IsOver());
 }
 
 /** @brief Whatever is stored comes back, from the file as well, and nothing is written where the game has its own. */
@@ -8506,6 +8652,8 @@ int main(void)
     TestPieceStreams();
     TestSaveData();
     TestSaveFolder();
+    TestGivenUpFiles();
+    TestStaffRoll();
     TestSaveMenu();
     TestOptionSettings();
     TestOptionMenu();

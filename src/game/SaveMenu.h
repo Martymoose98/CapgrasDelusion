@@ -105,6 +105,7 @@ public:
     {
         int32_t m_FirstSlot = 0;         // or 3 for the other three, on the way to ending E (+0x99)
         bool m_bAreNewToPlayer = false;  // a message says that there are others now
+        bool m_bIsAfterEndingD = false;  // the player gets back what was given up, and is asked where (+0x9B)
     };
 
     SaveloadMenuRootSequence(SaveMenuView& View, Mode Purpose, const Files& Shown) noexcept

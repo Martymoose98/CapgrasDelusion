@@ -505,7 +505,7 @@ void CScriptMan::Update(float DeltaSeconds)
     }
 
     ScreenFade::GetInstance().Update(DeltaSeconds);
-    CSaveDataMan::GetInstance().Update();
+    CSaveDataMan::GetInstance().Update(DeltaSeconds);
     ScreenFade::GetSceneInstance().Update(DeltaSeconds);
     LookAtPlayer(DeltaSeconds);
 

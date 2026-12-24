@@ -69,6 +69,12 @@ public:
     /** @brief Shows the empty field. */
     void Start(void);
 
+    /**
+     * @brief A script wants to know whether the player remembers the name: whatever is typed counts at once, and so does leaving. +0x44,
+     * read in 0x14047E8A0.
+     */
+    void SetAnswerJudged(bool Value) noexcept { m_bIsJudged = Value; }
+
     /** @brief What was typed since the last frame, in UTF-16; a backspace takes the last letter away. Nothing counts behind a window. */
     void Type(std::u16string_view Letters);
 
@@ -111,4 +117,5 @@ private:
     State m_State = State::Types;
     float m_IdleSeconds = 0.0f; // +0x4C
     bool m_bIsCancelled = false;
+    bool m_bIsJudged = false;
 };
