@@ -3,6 +3,21 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-24 - Signs, blocks, and shades that think before they strike
+
+![The player in front of a door with an orange arrow over it, and the key for it in the corner](journal/2026_12_24_signs.jpg)
+
+- Whatever can be used has its sign: an arrow, a star over people, a letter at the mail boxes, a glitter over things. Within reach it is
+  orange, and the corner says which button does what.
+- Small shades keep their distance between two blows, jump aside when they see one coming, and come at once for a player who lies there. Most
+  of it was read in the original's code; their chances were not compared.
+- The enemies of the first temple are there, and the bosses at its end. Their blows are equal to the original's in an emulator. The parts of
+  that fight were seen one by one, not yet in one go.
+- Blocks can be pushed and pulled, a metre at a time. The pad shakes. The credits roll, all 875 rows of them.
+- Everybody had the same voice: the sound engine was never told who is played, in which clothes and with which weapon. Now it is.
+- Found by looking for it: whoever saved the options could not read their save file any more at the next start. That is mended, and a file
+  that cannot be read is copied before anything takes its place.
+
 ## 2026-12-24 - Kaine can be played, and the rest of the menus
 
 ![Kaine runs ahead over a meadow in front of a broken bridge, and the player follows](journal/2026_12_24_kaine_played.jpg)

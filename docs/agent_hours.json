@@ -1,14 +1,14 @@
 {
- "at": "2026-12-23T16:15",
- "agents": 29,
- "hours": 89.4,
- "dollars": 2822,
+ "at": "2026-12-24T00:18",
+ "agents": 30,
+ "hours": 94.6,
+ "dollars": 2960,
  "median": 1.9,
- "bytes_per_hour": 32764,
+ "bytes_per_hour": 33031,
  "recent": {
-  "since": "2026-12-22T11:30",
-  "hours": 13.9,
-  "bytes_per_hour": 23420
+  "since": "2026-12-22T14:38",
+  "hours": 15.1,
+  "bytes_per_hour": 25445
  },
  "longest": [
   {
