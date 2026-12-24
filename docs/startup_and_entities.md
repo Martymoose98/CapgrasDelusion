@@ -243,7 +243,7 @@ dynamic-resolution code has the same limits (`renderer.md` section 6).
 |---|---|---|
 | 0 | 0x14070D1C0 | deletes it, and an object that it keeps at +0x38 |
 | 1 | 0x14070C8E0 | once: sets up the grid of the actors, below |
-| 2 | 0x14003CC50 | nothing: the one address of every function without a body, under two names of Wwise that it is not here |
+| 2 | 0x14003CC50 | nothing: an address that many functions without a body share, exported under two names of Wwise that it is not here |
 | 3 | 0x14070C950 | at the start: with the argument 1 it takes 0x140710980 as its step function (+0x60), and clears its records |
 | 4 | 0x14070C9F0 | at the end: lets go of the map (0x140710050) and clears the same records |
 | 5 | 0x1403F2280 | asks for its end, if it is active; the base's |
