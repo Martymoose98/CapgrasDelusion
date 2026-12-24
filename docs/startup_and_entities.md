@@ -236,6 +236,26 @@ dynamic-resolution code has the same limits (`renderer.md` section 6).
   the actor's update. Bullets and damage have their own managers (`BulletMan::Execute_maybe` 0x140317640, `DamageMan::Execute_maybe`
   0x140372570). No parallel pass was seen (not checked beyond these functions).
 
+**`CGameTask`, slot by slot** (vtable 0x140CC1698, read). It is the older engine's part of the frame and a `CTask` with a second base,
+`NierState`, at +0x50 (vtable 0x140CC1688, which has nothing but its destructor).
+
+| Slot | Function | What it does |
+|---|---|---|
+| 0 | 0x14070D1C0 | deletes it, and an object that it keeps at +0x38 |
+| 1 | 0x14070C8E0 | once: sets up the grid of the actors, below |
+| 2 | 0x14003CC50 | nothing |
+| 3 | 0x14070C950 | at the start: with the argument 1 it takes 0x140710980 as its step function (+0x60), and clears its records |
+| 4 | 0x14070C9F0 | at the end: lets go of the map (0x140710050) and clears the same records |
+| 5 | 0x1403F2280 | asks for its end, if it is active; the base's |
+| 6 | 0x14070CAA0 | every frame: calls the step function, then updates three objects that are only there at times |
+| 7 | 0x14070CB60 | after the update of all tasks: the late part of two of them, and two countdowns |
+| 8 | 0x14070CBD0 | hands over what is to be drawn: the level, the player, the sky, the actors, the bullets |
+
+**The grid of the actors**: 128 x 128 cells of 16 m, from -1,024 to 1,024 m in x and z. `ActorMan` has it at +0x30, for each cell the first
+actor, the last and their number, 24 bytes. An actor puts itself at the front of its cell's list (0x1400E0370) and knows its cell (+0x88,
++0x8C) and its neighbours (+0x28, +0x30). Whoever stands outside counts to the cell at the edge. The actors pushing each other apart goes
+by it (0x14014DAC0), so that not everybody is compared with everybody (inferred).
+
 **What is neither**: the level. `BgManager` keeps its meshes as plain `StaticMesh` objects, and the main menu's whole scene is made of them
 ([title_scene.md](title_scene.md)).
 
