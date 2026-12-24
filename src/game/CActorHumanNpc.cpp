@@ -167,17 +167,6 @@ void CActorHumanNpc::MakeMortal(int32_t Life) noexcept
     SetParameters(&GetNumbers());
 }
 
-bool CActorHumanNpc::IsChild(void) const
-{
-    static constexpr size_t kAge = 1;
-    static constexpr size_t kShortNames = 6; // three letters and a number
-
-    std::string Model = GetModelName();
-    std::ranges::transform(Model, Model.begin(), [](unsigned char Letter) { return static_cast<char>(std::tolower(Letter)); });
-
-    return Model.starts_with("yonah") || (Model.size() == kShortNames && Model[kAge] == 'c');
-}
-
 void CActorHumanNpc::SpeakTo(const CActor& Player, int32_t Talk)
 {
     const SpokenTo Given = { .m_Talk = Talk, .m_bTurns = m_bTurnsToTalk };

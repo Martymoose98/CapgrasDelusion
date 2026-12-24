@@ -908,7 +908,7 @@ void LevelViewTask::StartScene(void)
     }
 }
 
-/** @brief For --strike-all: grown people get a life that they can lose, also those whom a script brings later. Children do not. */
+/** @brief For --strike-all: grown people get a life that they can lose, also those whom a script brings later. */
 static void MakePeopleMortal(void)
 {
     static constexpr int32_t kLife = 50; // as much as a few blows of a new player take
