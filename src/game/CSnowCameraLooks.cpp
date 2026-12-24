@@ -3,6 +3,7 @@
 #include <numbers>
 #include <span>
 
+#include "capgras/Log.h"
 #include "game/ActorPlayable.h"
 #include "game/CSnowCamera.h"
 
@@ -10,6 +11,8 @@ using tp::K_MATH::CVector;
 
 static constexpr float kEndRate = 0.1f;
 static constexpr const char* kLockOnRow = "lock_on";
+static constexpr const char* kLookAtRow = "lookat_common"; // 0x1403459A0
+static constexpr const char* kGrappleRow = "grapple_common";
 
 /** @brief Its rows are searched by their names: 0x140652950 (read), which keeps them in a map by the names' hashes. */
 const CameraLookParam* CSnowCamera::FindLookParam(std::string_view Name) const noexcept
@@ -60,9 +63,61 @@ bool CSnowCamera::KeepLockOn(snow::ActorActionBody& Actor, bool Starts) noexcept
     return Look.m_bIsOn;
 }
 
-/** @brief 0x1406545C0 and 0x140657E00 (read). Not built: what the look of a script (4) needs besides. */
+/** @brief The same for any of them; the others than the lock-on stay as they are as long as their target is there. */
+bool CSnowCamera::KeepLook(snow::ActorActionBody& Actor, LookNumber Number) noexcept
+{
+    return Number == Look_LockOn ? KeepLockOn(Actor, false) : m_Looks[Number].GetTarget().IsThere();
+}
+
+void CSnowCamera::SetScriptLook(const ScriptLook& New)
+{
+    if (m_ScriptLook.m_Kind != New.m_Kind)
+    {
+        m_ScriptLook = New;
+    }
+    else if (m_Looks[Look_Script].m_bIsOn)
+    {
+        m_Looks[Look_Script].Retarget(New.m_Target, New.m_Offset);
+    }
+}
+
+void CSnowCamera::StartScriptLook(void)
+{
+    auto* const pActor = dynamic_cast<snow::ActorActionBody*>(CActor::Find(m_Followed));
+
+    if (m_ScriptLook.m_Kind == ScriptLook::Kind::None || pActor == nullptr || m_pParam == nullptr)
+    {
+        return;
+    }
+
+    const char* const pUsual = m_ScriptLook.m_Kind == ScriptLook::Kind::Grapple ? kGrappleRow : kLookAtRow;
+    const CameraLookParam* const pParam = FindLookParam(m_ScriptLook.m_Row.empty() ? pUsual : m_ScriptLook.m_Row);
+
+    if (pParam == nullptr)
+    {
+        capgras::Log("the camera has no row \"%s\" for a look", m_ScriptLook.m_Row.c_str());
+
+        return;
+    }
+
+    m_Looks[Look_Script].Clear();
+    StartLook(*pActor, Look_Script, m_ScriptLook.m_Target, pParam, false, m_ScriptLook.m_Offset,
+              m_ScriptLook.m_Way ? &*m_ScriptLook.m_Way : nullptr);
+}
+
+void CSnowCamera::EndScriptLook(void) noexcept
+{
+    auto* const pActor = dynamic_cast<snow::ActorActionBody*>(CActor::Find(m_Followed));
+
+    if (m_ScriptLook.m_Kind != ScriptLook::Kind::None && pActor != nullptr)
+    {
+        EndLook(*pActor, Look_Script, LerpOption::ByRate(0.0f), false);
+    }
+}
+
+/** @brief 0x1406545C0 and 0x140657E00 (read). */
 void CSnowCamera::StartLook(snow::ActorActionBody& Actor, LookNumber Number, const LookTarget& Target, const CameraLookParam* pParam,
-                            bool IsAgain) noexcept
+                            bool IsAgain, const CVector& Offset, const LerpOption* pWay) noexcept
 {
     CameraLook& Look = m_Looks[Number];
 
@@ -71,7 +126,13 @@ void CSnowCamera::StartLook(snow::ActorActionBody& Actor, LookNumber Number, con
         return;
     }
 
-    Look.Set(*pParam, Target);
+    if (Number == Look_Script && m_Looks[Look_LockOn].m_bIsOn && !m_Looks[Look_LockOn].GetTarget().IsSameActor(Target))
+    {
+        // Not built: two enemies whose marks count as they themselves do (kinds 163 and 164 at +0x1D8).
+        EndLook(Actor, Look_LockOn, LerpOption::ByRate(1.0f), true);
+    }
+
+    Look.Set(*pParam, Target, Offset);
     MeasureLook(Number);
 
     if (!Look.MayBegin())
@@ -91,7 +152,7 @@ void CSnowCamera::StartLook(snow::ActorActionBody& Actor, LookNumber Number, con
 
     Look.Begin(IsAgain);
     SetLookSpeeds(Number, 1.0f);
-    TurnBoth(GetTurner(Number), Look.m_Goal, Look.GetStartOption(IsAgain), pParam->m_bEndsThere != 0,
+    TurnBoth(GetTurner(Number), Look.m_Goal, Look.GetStartOption(IsAgain, pWay), pParam->m_bEndsThere != 0,
              pParam->m_bHandsDoNotEnd == 0 && pParam->m_bHoldsHandsOnceThere == 0, IsTimed);
     Look.SetRatesNow();
     SetLookRates(Number, 1.0f);
@@ -107,6 +168,11 @@ void CSnowCamera::EndLook(snow::ActorActionBody& Actor, LookNumber Number, const
     Turns.m_Yaw.End(Option);
     Turns.m_Pitch.End(Option);
     Look.Clear();
+
+    if (Number == Look_Script && !m_bKeepsScriptLook)
+    {
+        m_ScriptLook = {};
+    }
 
     if (TellsPlayer && WasOn && Number == Look_LockOn)
     {
@@ -170,9 +236,9 @@ void CSnowCamera::SetLookRates(LookNumber Number, float Factor) noexcept
 
 /** @brief 0x140584920 (read): both axes at once. */
 void CSnowCamera::TurnBoth(TurnerNumber Number, const CameraLook::Angles& Goal, const LerpOption& Option, bool EndsThere, bool EndsByHand,
-                           bool AtOnce) noexcept
+                           bool StopsHands, bool AtOnce) noexcept
 {
-    if (!ClaimTurner(Number, EndsByHand, AtOnce, AtOnce))
+    if (!ClaimTurner(Number, EndsByHand, AtOnce, StopsHands))
     {
         return;
     }
@@ -199,11 +265,37 @@ bool CSnowCamera::IsHeldByLook(void) const noexcept
                        [](const CameraLook& Each) { return Each.m_bIsOn && Each.GetParam().m_bIgnoresScripts != 0; });
 }
 
-float CSnowCamera::GetLookFactor(void) const noexcept
+float CSnowCamera::GetLookFactor(LookNumber Number) const noexcept
 {
-    const auto& Steps = m_pParam->m_Options.m_LockOnStrength;
+    const auto GetStep = [](const float (&Steps)[CameraOptionTables::kSteps], int32_t Step)
+    { return Steps[std::clamp(Step - 1, 0, CameraOptionTables::kSteps - 1)]; };
 
-    return Steps[std::clamp(m_Settings.m_LockOnStrength - 1, 0, CameraOptionTables::kSteps - 1)];
+    if (Number == Look_LockOn)
+    {
+        return GetStep(m_pParam->m_Options.m_LockOnStrength, m_Settings.m_LockOnStrength);
+    }
+
+    return Number == Look_Script && m_ScriptLook.m_Kind == ScriptLook::Kind::Grapple
+               ? GetStep(m_pParam->m_Options.m_GrappleStrength, m_Settings.m_GrappleStrength)
+               : 1.0f;
+}
+
+bool CSnowCamera::MayLookAgain(LookNumber Number) const noexcept
+{
+    // Not built: that a look of a script waits while a magic of the player's goes on (0x1432E7E20).
+    const auto IsOn = [](const CameraLook& Each) { return Each.m_bIsOn; };
+
+    if (m_bIsTurnedByHand || Number == Look_LockOn || GetLookFactor(Number) <= 0.0f || !m_Looks[Number].MayBegin())
+    {
+        return false;
+    }
+
+    if (std::any_of(m_Turners.begin() + GetTurner(Number) + 1, m_Turners.end(), [](const Turner& Each) { return Each.IsOn(); }))
+    {
+        return false;
+    }
+
+    return Number > Look_LockOn || std::none_of(m_Looks.begin() + Number + 1, m_Looks.end(), IsOn);
 }
 
 /** @brief A look that is on, in this frame: the middle of 0x14064F630 (read). */
@@ -212,7 +304,7 @@ void CSnowCamera::UpdateLook(snow::ActorActionBody& Actor, LookNumber Number, fl
     CameraLook& Look = m_Looks[Number];
     Turner& Turns = m_Turners[GetTurner(Number)];
 
-    if (!KeepLockOn(Actor, false))
+    if (!KeepLook(Actor, Number))
     {
         EndLook(Actor, Number, LerpOption::ByRate(kEndRate), true);
 
@@ -223,7 +315,7 @@ void CSnowCamera::UpdateLook(snow::ActorActionBody& Actor, LookNumber Number, fl
     Look.UpdateRates(Seconds);
 
     // Options may take all its strength away.
-    const float Factor = GetLookFactor();
+    const float Factor = GetLookFactor(Number);
 
     if (Factor <= 0.0f && Turns.IsOn())
     {
@@ -265,6 +357,23 @@ void CSnowCamera::UpdateLook(snow::ActorActionBody& Actor, LookNumber Number, fl
     if (Look.GetParam().m_AgainAfter <= 0.0f || Look.IsOver())
     {
         EndLook(Actor, Number, LerpOption::ByRate(0.0f), false);
+
+        return;
+    }
+
+    if (!MayLookAgain(Number))
+    {
+        Look.m_WaitedSeconds = 0.0f;
+
+        return;
+    }
+
+    Look.m_WaitedSeconds += Seconds;
+
+    if (Look.m_WaitedSeconds >= Look.GetParam().m_AgainAfter)
+    {
+        const LookTarget Target = Look.GetTarget();
+        StartLook(Actor, Number, Target, &Look.GetParam(), true);
     }
 }
 

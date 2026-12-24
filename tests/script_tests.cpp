@@ -27,6 +27,7 @@
 #include "game/CActorMachomanLeader.h"
 #include "game/CCamera.h"
 #include "game/CFixPositionCamera.h"
+#include "game/CScriptCamera.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
 #include "game/Destinations.h"
@@ -1267,12 +1268,15 @@ static void TestCameraCommands(void)
             Made.m_Arguments.Add(Argument);
         }
 
-        for (const ScriptCommand& Command : GetCameraCommands())
+        for (const std::span<const ScriptCommand> Commands : { GetCameraCommands(), GetLookCommands() })
         {
-            if (Command.m_pName == Name && Command.m_pFunction != nullptr)
+            for (const ScriptCommand& Command : Commands)
             {
-                Command.m_pFunction(Made);
-                return true;
+                if (Command.m_pName == Name && Command.m_pFunction != nullptr)
+                {
+                    Command.m_pFunction(Made);
+                    return true;
+                }
             }
         }
 
@@ -1345,11 +1349,46 @@ static void TestCameraCommands(void)
     const tp::K_MATH::CVector Half = Cameras.GetState().m_Eye;
     CHECK(Half.m_X < -1.0f && std::fabs(Half.m_Z + Half.m_X) < kEpsilon);
 
-    // Without seconds it is there at once; a camera that is not built changes nothing.
+    // A script's own camera goes from one place to another: in the middle of the time it is in the middle, and it stays at the end.
+    CScriptCamera& Led = CScriptCamera::GetInstance();
+    CHECK(Call("_SetScriptCameraStart", { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 10.0f, 0.0f }));
+    CHECK(Call("_SetScriptCameraEnd", { 4.0f, 0.0f, 0.0f, 4.0f, 0.0f, 10.0f, 0.0f }));
+    CHECK(Call("_SetScriptCameraStatus", { 45.0f }) && Call("_ChangeCamera", { 2.0f, 0.0f, 0.0f }) && Cameras.IsActive(Led));
+    CHECK(Call("_StartScriptCamera", { 2.0f }));
+
+    const auto UpdateLed = [&Cameras](int32_t Frames)
+    {
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            Cameras.Update(kSeconds);
+        }
+
+        return Cameras.GetState().m_Eye;
+    };
+
+    CHECK(IsNear(UpdateLed(1), {}) && std::fabs(Cameras.GetState().m_VerticalFieldOfView - std::numbers::pi_v<float> / 4.0f) < kEpsilon);
+    CHECK(IsNear(UpdateLed(60), { 2.0f, 0.0f, 0.0f }) && IsNear(Cameras.GetState().m_Forward, { 0.0f, 0.0f, 1.0f }));
+    CHECK(IsNear(UpdateLed(90), { 4.0f, 0.0f, 0.0f }));
+
+    // With a slow start and a slow end it needs as long, and is half way in the middle, too.
+    CHECK(Call("_StartScriptCameraEasing", { 2.0f, 0.5f, 0.5f }));
+    CHECK(UpdateLed(16).m_X < 0.3f && std::fabs(UpdateLed(45).m_X - 2.0f) < 0.1f && UpdateLed(50).m_X < 4.0f);
+    CHECK(IsNear(UpdateLed(30), { 4.0f, 0.0f, 0.0f }));
+
+    // Round a place, a quarter of a turn: the angles say where it looks.
+    CHECK(Call("_SetScriptCameraCircular", { 1.0f, 2.0f, 3.0f, 5.0f, 0.0f, 90.0f, 0.0f, 0.0f }) && Call("_StartScriptCamera", { 1.0f }));
+    CHECK(IsNear(UpdateLed(1), { 1.0f, 2.0f, -2.0f }) && IsNear(Cameras.GetState().m_Forward, { 0.0f, 0.0f, 1.0f }));
+    CHECK(IsNear(UpdateLed(90), { -4.0f, 2.0f, 3.0f }) && IsNear(Cameras.GetState().m_Forward, { 1.0f, 0.0f, 0.0f }));
+    Cameras.Remove(Led);
+
+    // Without seconds it is there at once.
     CHECK(Call("_ChangeCameraWithLerpParam", { 1.0f, 0.0f, 0.0f, 0.18f, 0.9f, 0.06f }) && Cameras.IsActive(Fixed));
     Cameras.Update(kSeconds);
     CHECK(IsNear(Cameras.GetState().m_Eye, { -10.0f, 0.0f, 10.0f }));
-    CHECK(Call("_ChangeCamera", { 4.0f, 0.0f, 0.0f }) && Cameras.IsActive(Fixed));
+
+    // What looks at somebody is the one behind the player; without them it only comes.
+    CHECK(Call("_SetLookAtCameraToWorld", { 1.0f, 2.0f, 3.0f }) && Call("_ChangeCamera", { 4.0f, 0.0f, 0.0f }));
+    CHECK(Cameras.IsActive(CSnowCamera::GetInstance()));
 
     // There is no map, and so every row is the usual one, which is for the camera behind the player.
     CHECK(LevelCameras::GetInstance().GetStatus(3).m_Distance == 6.5f);

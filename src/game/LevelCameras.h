@@ -20,17 +20,17 @@ public:
     {
         Free = 0,
         Fixed = 1,
-        Unknown2 = 2,
-        Unknown3 = 3,
-        LookAtEnemy = 4,
-        LookAtGrapple = 5,
+        Script = 2,  // CScriptCamera
+        Path = 3,    // CPathCamera, for a scene or for itself
+        LookAt = 4,  // the free one, which looks at what a script has named: CSnowCamera::StartScriptLook
+        Grapple = 5, // the same for a large enemy
     };
 
     static LevelCameras& GetInstance(void);
 
-    /** @brief Asks for the map's rows. In 0x1403B0DF0 (read), which asks for rails, too; those are not built. */
+    /** @brief Asks for the map's rows, for its cameras and its rails. 0x1403B0DF0 (read). Most maps have none for rails. */
     void Load(const char* pMapName);
-    bool IsLoading(void) const noexcept { return m_Files && m_Files->IsLoading(); }
+    bool IsLoading(void) const noexcept { return (m_Files && m_Files->IsLoading()) || (m_Rails && m_Rails->IsLoading()); }
     void Unload(void) noexcept;
 
     /** @brief The row, or the one that counts when there is none. 0x140345D40 (read). */
@@ -41,6 +41,9 @@ public:
 
     /** @brief _ChangeCameraWithLerpParam, 0x1406E5040 (read): the same, and how it goes. */
     void Change(Which Camera, const LerpOption& Option, CameraBlend Blend);
+
+    /** @brief _ChangeCamera2, 0x1406E49A0 (read), but for its last argument. A look of a script stays as it is. */
+    void ChangeOnly(Which Camera, float Seconds, CameraBlend Blend);
 
     /**
      * @brief _ChangeCameraStatus, 0x140343650 with 0x140346B30 (read): a row of the map's, and the camera that it is for.
@@ -64,6 +67,12 @@ public:
     void SetPath(int32_t From, int32_t To, const tp::K_MATH::CVector& Begin, const tp::K_MATH::CVector& End) noexcept;
     void ResetPath(void) noexcept { m_Path.reset(); }
 
+    /**
+     * @brief A camera on a rail, unless one is there already: _ChangeRail, 0x1403439B0 (read), with 0x140343BC0 and 0x140343AB0 (read).
+     * @param CameraWay the camera out of a file of the level that takes the rail's place
+     */
+    void ChangeRail(int32_t Number, const LerpOption& Option, CameraBlend Blend, std::optional<uint32_t> CameraWay = {});
+
     /** @brief Once a frame, before the cameras. 0x140347810 (read), but for ways along a rail. */
     void Update(void);
 
@@ -76,12 +85,16 @@ private:
         tp::K_MATH::CVector m_End;   // +0x350
     };
 
-    /** @brief The camera that a number stands for, ready to be shown; null for one that is not built. */
+    /** @brief The camera that a number stands for, ready to be shown; null for none. */
     CCamera* Prepare(Which Camera) const;
+
+    /** @brief What there is to do without another camera. False if the picture has to change to one. */
+    static bool ChangeLook(Which Camera);
     const CameraStatus* FindStatus(int32_t Number) const noexcept;
     void UseFixed(const CameraStatus& Status, const LerpOption& Option, CameraBlend Blend);
 
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_Rails; // 0x1432E79A0
     int32_t m_Number = kNone;   // +0x370 of the manager
     std::optional<Path> m_Path; // +0x36C says which kind
 

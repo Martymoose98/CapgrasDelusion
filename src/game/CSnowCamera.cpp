@@ -932,6 +932,7 @@ void CSnowCamera::UpdateDistance(float Seconds) noexcept
 
     float Distance =
         std::min(m_Distance.Get(), std::max(Stage.m_GreatestOfAll, m_Distance.GetLayer(Distance_Scene))) * Stage.m_DistanceScale;
+    Distance = std::min(Distance, m_Farthest.value_or(Distance)); // the place of this in retail's sum is inferred
 
     if (m_LookUpWeight > 0.0f)
     {
@@ -989,6 +990,7 @@ void CSnowCamera::UpdateWanted(const snow::ActorActionBody& Actor, float Seconds
     }
 
     m_Wanted = Place + Offset;
+    m_Wanted.m_Y = std::min(m_Wanted.m_Y, m_HighestTarget.value_or(m_Wanted.m_Y));
     m_Height.SetTarget(m_Wanted.m_Y);
 }
 
@@ -1024,9 +1026,10 @@ void CSnowCamera::TurnByHand(float Seconds) noexcept
     const CameraOptionTables& Options = m_pParam->m_Options;
     const float YawSign = m_Settings.m_bInvertsYaw ? 1.0f : -1.0f;
     const float PitchSign = m_Settings.m_bInvertsPitch ? 1.0f : -1.0f;
-    const StickInput Mouse = { m_Input.m_LookMouse.m_X * m_HandsRate, m_Input.m_LookMouse.m_Y * m_HandsRate };
-    const StickInput Stick = { CutDeadZone(m_Input.m_Look.m_X, Stage.m_Yaw.m_DeadZone) * m_HandsRate,
-                               CutDeadZone(m_Input.m_Look.m_Y, Stage.m_PitchRotation.m_DeadZone) * m_HandsRate };
+    const StickInput Rate = { m_HandsRate * m_ScriptHandsRates[0], m_HandsRate * m_ScriptHandsRates[1] };
+    const StickInput Mouse = { m_Input.m_LookMouse.m_X * Rate.m_X, m_Input.m_LookMouse.m_Y * Rate.m_Y };
+    const StickInput Stick = { CutDeadZone(m_Input.m_Look.m_X, Stage.m_Yaw.m_DeadZone) * Rate.m_X,
+                               CutDeadZone(m_Input.m_Look.m_Y, Stage.m_PitchRotation.m_DeadZone) * Rate.m_Y };
 
     m_YawTurning.Prepare(Seconds);
     m_PitchTurning.Prepare(Seconds);

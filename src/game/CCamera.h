@@ -106,6 +106,11 @@ public:
     const CCamera* GetActive(void) const noexcept { return m_pActive; }
     CCamera* GetActive(void) noexcept { return m_pActive; }
 
+    bool IsChanging(void) const noexcept { return m_Weight.IsGoing(); }
+
+    /** @brief The way from the camera before is at its end. In 0x1406E9840 (read). */
+    void FinishChange(void) noexcept { m_Weight.Set(m_Weight.GetTarget()); }
+
     /** @brief What shakes the picture. Every camera of the game lets itself be shaken (+0x385). */
     CameraShakes& GetShakes(void) noexcept { return m_Shakes; }
 

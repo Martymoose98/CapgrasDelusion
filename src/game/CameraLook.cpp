@@ -1,5 +1,8 @@
 #include "game/CameraLook.h"
 
+#include "game/CActorModelBase.h"
+#include "game/ScriptNatives.h"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -50,10 +53,25 @@ void CameraLook::Clear(void) noexcept
     m_pParam = nullptr;
 }
 
-void CameraLook::Set(const CameraLookParam& Param, const LookTarget& Target) noexcept
+void CameraLook::Set(const CameraLookParam& Param, const LookTarget& Target, const CVector& Offset) noexcept
 {
     m_pParam = &Param;
+    Retarget(Target, Offset);
+}
+
+void CameraLook::Retarget(const LookTarget& Target, const CVector& Offset) noexcept
+{
     m_Target = Target;
+    m_Offset = Offset;
+}
+
+/** @brief Where the target is, without any offset: a place on its model by slot 194, or a point to aim at by slot 87. */
+static CVector FindPlace(const CActor& Who, const LookTarget& Target)
+{
+    const auto* const pModel = Target.m_bIsPart ? dynamic_cast<const CActorModelBase*>(&Who) : nullptr;
+
+    return pModel != nullptr ? script_natives::GetPlaceOf(*pModel, Target.m_Ball).GetColumn(tp::K_MATH::kTranslationColumn)
+                             : Who.GetAimPoint(Target.m_Ball);
 }
 
 void CameraLook::Begin(bool IsAgain) noexcept
@@ -87,17 +105,23 @@ bool CameraLook::Measure(const View& From) noexcept
 {
     static constexpr float kLevel = 1.5f * kRadiansPerDegree; // 0x140C82464
 
-    const CActor* const pTarget = CActor::Find(m_Target.m_Actor);
+    const CameraLookParam& Param = *m_pParam;
+    CVector Way;
 
-    if (pTarget == nullptr)
+    if (m_Target.m_Place)
+    {
+        // Retail adds the offset to the place once more in every frame. No script gives one.
+        Way = *m_Target.m_Place + m_Offset - From.m_Place;
+    }
+    else if (const CActor* const pTarget = CActor::Find(m_Target.m_Actor))
+    {
+        const CVector Offset = CVector{ Param.m_Offset[0], Param.m_Offset[1], Param.m_Offset[2] } + m_Offset;
+        Way = FindPlace(*pTarget, m_Target) + (tp::K_MATH::Transform(pTarget->GetMatrix(), Offset) - pTarget->GetPosition()) - From.m_Place;
+    }
+    else
     {
         return false;
     }
-
-    const CameraLookParam& Param = *m_pParam;
-    const CVector Offset = { Param.m_Offset[0], Param.m_Offset[1], Param.m_Offset[2] };
-    const CVector Way = pTarget->GetAimPoint(m_Target.m_Ball) +
-                        (tp::K_MATH::Transform(pTarget->GetMatrix(), Offset) - pTarget->GetPosition()) - From.m_Place;
 
     if (tp::K_MATH::GetLength(Way) <= 0.0f)
     {
@@ -237,13 +261,18 @@ std::optional<float> CameraLook::GetMoreDistance(float Usual) const noexcept
     return {};
 }
 
-LerpOption CameraLook::GetStartOption(bool IsAgain) const noexcept
+LerpOption CameraLook::GetStartOption(bool IsAgain, const LerpOption* pOther) const noexcept
 {
     static constexpr float kUsualRate = 0.1f;
 
     if (IsAgain || m_pParam->m_StartSeconds < 0.0f)
     {
         return LerpOption::ByRate(kUsualRate);
+    }
+
+    if (pOther != nullptr && pOther->m_Seconds >= 0.0f)
+    {
+        return *pOther;
     }
 
     LerpOption Option;

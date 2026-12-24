@@ -56,6 +56,9 @@ public:
     void LoadFiles(std::string Level);
     bool IsLoading(void) const noexcept;
 
+    /** @brief One of the ways of a file that the script has asked for, or null; good until Clear. 0x14040D960 (read). */
+    const PathFile::Way* FindWay(int32_t File, int32_t Way);
+
     /** @brief At the end of a map. 0x14040D5E0 (read at its caller). */
     void StopAll(void);
 

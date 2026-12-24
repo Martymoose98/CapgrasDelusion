@@ -73,6 +73,21 @@ void ScriptPathScenes::ReadFile(File& Which) const
     }
 }
 
+const PathFile::Way* ScriptPathScenes::FindWay(int32_t File, int32_t Way)
+{
+    const auto Found = m_Files.find(File);
+
+    if (Found == m_Files.end())
+    {
+        return nullptr;
+    }
+
+    ReadFile(Found->second);
+    const std::span<const PathFile::Way> Ways = Found->second.m_Ways.GetWays();
+
+    return Way >= 0 && static_cast<size_t>(Way) < Ways.size() ? &Ways[static_cast<size_t>(Way)] : nullptr;
+}
+
 // ---- The beginning ----------------------------------------------------------------------------------------------------------------------
 
 const PathPlayer& ScriptPathScenes::Walker::GetPlayer(void) const noexcept

@@ -3,6 +3,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <string_view>
 
 #include "game/ActionCamera.h"
@@ -170,8 +172,8 @@ struct CameraOptionTables
     float m_Unknown140[kSteps];
     float m_FollowRate[kSteps]; // +0x168
     float m_HeightRate[kSteps]; // +0x190
-    float m_Unknown1B8[kSteps];
-    float m_LockOnStrength[kSteps]; // +0x1E0, of its speeds and rates
+    float m_GrappleStrength[kSteps]; // +0x1B8, the same for ScriptLook::Kind::Grapple
+    float m_LockOnStrength[kSteps];  // +0x1E0, of its speeds and rates
 };
 
 /** @brief The payload of game_camera_param.bxon, as far as it is read. The type name and id are the file's. */
@@ -221,6 +223,7 @@ struct CameraSettings
     int32_t m_SwingSpeed = 5;
     int32_t m_SwingDelay = 5;
     int32_t m_LockOnStrength = 5;
+    int32_t m_GrappleStrength = 5; // 0x1411FE050
     bool m_bTurningPulls = true;
 };
 
@@ -270,6 +273,82 @@ public:
 
     /** @brief To an angle about the axis that points up. 0x140349C90 (read). */
     void TurnTo(float Yaw, const LerpOption& Option) noexcept;
+
+    /** @brief What a script wants it to look at, 152 bytes at +0xCA60. The numbers are retail's. */
+    struct ScriptLook
+    {
+        enum class Kind : int32_t
+        {
+            None = 0,
+            LookAt = 1,  // _SetLookAtCamera and its like
+            Grapple = 2, // _SetGrappleCamera: a large enemy, by a strength of its own in the options
+        };
+
+        Kind m_Kind = Kind::None;
+        LookTarget m_Target;
+        tp::K_MATH::CVector m_Offset;
+        std::string m_Row;                // of game_camera_param.bxon; empty: the usual one of its kind
+        std::optional<LerpOption> m_Way;  // its first way there, if not that of the row
+    };
+
+    /**
+     * @brief Keeps it for StartScriptLook. Is there already one of the same kind, only whom it looks at is changed, at once. The commands
+     * with 0x140654900 and 0x14065B8D0 (read).
+     */
+    void SetScriptLook(const ScriptLook& New);
+
+    /** @brief _ChangeCamera with 4 or 5: 0x140654710 (read). */
+    void StartScriptLook(void);
+
+    /** @brief _ChangeCamera with 0, and another camera is shown: 0x1406588B0 and slot 13, 0x140648800 (read). */
+    void EndScriptLook(void) noexcept;
+
+    // What else scripts do with it, in CSnowCameraScripts.cpp. Angles are radians; the one up and down is positive for looking down.
+
+    /** @brief Whatever is on its way arrives at once, and nothing of the looks and swings is left. 0x140655400 with 0x140651380 (read). */
+    void Settle(void);
+
+    /** @brief It turns to these angles; as soon as the hands turn it that is over, if they may end it. 0x140584920 (read). */
+    void TurnToAngles(float Yaw, float Pitch, const LerpOption& Option, bool EndsByHand);
+
+    /** @brief The same towards a place, as seen from what it looks at. 0x140655740 (read). */
+    void TurnTowards(const tp::K_MATH::CVector& Place, float MoreYaw, float MorePitch, const LerpOption& Option, bool EndsByHand,
+                     bool StopsHands);
+
+    /** @brief At once, behind a new beginning. 0x140655220 (read). */
+    void BeginTowards(const tp::K_MATH::CVector& Place, float MoreYaw, float MorePitch);
+
+    /** @brief So much farther from the player: layer 9 of the distance. _SetFreeCameraDistanceOffset, 0x1406FAF20 (read). */
+    void SetScriptDistance(float More, const LerpOption& Option) noexcept;
+    void EndScriptDistance(const LerpOption& Option) noexcept;
+
+    /**
+     * @brief How it follows the player: layer 2 of the rate. _SetCameraTargetLerpRate, 0x1406F81C0 (read).
+     * @param From where that begins; if it is the same as the goal, where it is now
+     */
+    void SetScriptFollowRate(float From, float To, const LerpOption& Option) noexcept;
+    void EndScriptFollowRate(const LerpOption& Option) noexcept;
+
+    /** @brief How far it may be behind. _SetCameraTargetLerpLimitDistance, 0x1406F8050 (read). */
+    void SetScriptLag(float Farthest, const LerpOption& Option) noexcept;
+    void EndScriptLag(const LerpOption& Option) noexcept;
+
+    /** @brief How much the player's hands count. _SetFreeCameraInputRotateSpeedRate, 0x1406FB0D0 (read). +0xA6A0. */
+    void SetScriptHandsRates(float Yaw, float Pitch) noexcept { m_ScriptHandsRates = { Yaw, Pitch }; }
+
+    /** @brief What it looks at is never higher than that in the world. _SetFreeCameraTargetHeightLimit (read). +0xAB20. */
+    void SetHighestTarget(std::optional<float> Height) noexcept { m_HighestTarget = Height; }
+
+    /** @brief The farthest that all the layers together can put it. _SetOffsetedCameraDistanceLimit (read). +0x7638. */
+    void SetFarthest(std::optional<float> Metres) noexcept { m_Farthest = Metres; }
+
+    /** @brief What scripts have set does not outlive a map. In 0x140653E90 (read in part). */
+    void ForgetScripts(void);
+
+    /** @brief The manager changes to this camera because of a look, which has to stay. +0xCAD8. */
+    void SetKeepsScriptLook(bool Value) noexcept { m_bKeepsScriptLook = Value; }
+
+    void OnActivate(void) override { EndScriptLook(); }
 
     /** @brief It goes on from where another camera is. 0x140647E90 (read), but for a scene's camera. */
     void GoOnFrom(const CCamera& Other) noexcept;
@@ -378,10 +457,11 @@ private:
      */
     bool ClaimTurner(TurnerNumber Number, bool IfNotByHand, bool AtOnce, bool StopsHands = true) noexcept;
 
-    /** @brief The five things that it can look at by itself; a higher one goes before the lower ones. Only one is built. */
+    /** @brief The five things that it can look at by itself; a higher one goes before the lower ones. Only two are built. */
     enum LookNumber : size_t
     {
         Look_LockOn = 2, // whom the player has locked on to
+        Look_Script = 4,
         kLooks = 5,
     };
 
@@ -399,22 +479,32 @@ private:
     void UpdateLooks(snow::ActorActionBody& Actor, float Seconds) noexcept;
     void UpdateLook(snow::ActorActionBody& Actor, LookNumber Number, float Seconds, bool& SetsDistance) noexcept;
     bool KeepLockOn(snow::ActorActionBody& Actor, bool Starts) noexcept;
+    bool KeepLook(snow::ActorActionBody& Actor, LookNumber Number) noexcept;
     bool MayLockOn(const snow::ActorActionBody& Actor) const noexcept;
-    void StartLook(snow::ActorActionBody& Actor, LookNumber Number, const LookTarget& Target, const CameraLookParam* pParam,
-                   bool IsAgain) noexcept;
+    void StartLook(snow::ActorActionBody& Actor, LookNumber Number, const LookTarget& Target, const CameraLookParam* pParam, bool IsAgain,
+                   const tp::K_MATH::CVector& Offset = {}, const LerpOption* pWay = nullptr) noexcept;
+
+    /** @brief Nothing else keeps it from beginning again after its turning was ended. At 0x140650118 in 0x14064F630 (read). */
+    bool MayLookAgain(LookNumber Number) const noexcept;
     void EndLook(snow::ActorActionBody& Actor, LookNumber Number, const LerpOption& Option, bool TellsPlayer) noexcept;
     void MeasureLook(LookNumber Number) noexcept;
     void SetLookSpeeds(LookNumber Number, float Factor) noexcept;
     void SetLookRates(LookNumber Number, float Factor) noexcept;
     void TurnBoth(TurnerNumber Number, const CameraLook::Angles& Goal, const LerpOption& Option, bool EndsThere, bool EndsByHand,
-                  bool AtOnce) noexcept;
+                  bool AtOnce) noexcept
+    {
+        TurnBoth(Number, Goal, Option, EndsThere, EndsByHand, AtOnce, AtOnce);
+    }
+
+    void TurnBoth(TurnerNumber Number, const CameraLook::Angles& Goal, const LerpOption& Option, bool EndsThere, bool EndsByHand,
+                  bool StopsHands, bool AtOnce) noexcept;
     const CameraLookParam* FindLookParam(std::string_view Name) const noexcept;
 
     /** @brief Whether a look keeps scripts from turning the camera. +0xA978 (read). */
     bool IsHeldByLook(void) const noexcept;
 
     /** @brief How strong the player wants it, 0 for not at all. In 0x14064F630 (read), +0x264 of the look. */
-    float GetLookFactor(void) const noexcept;
+    float GetLookFactor(LookNumber Number) const noexcept;
 
     /** @brief One axis of 0x14064C4D0. */
     struct Swing
@@ -501,7 +591,12 @@ private:
     Swing m_YawSwing;                       // +0xC6D0
     Swing m_PitchSwing;                     // +0xC820
     std::array<Turner, kTurners> m_Turners; // +0x8640
+    std::array<float, 2> m_ScriptHandsRates = { 1.0f, 1.0f }; // +0xA6A0
+    std::optional<float> m_HighestTarget;                     // +0xAB20
+    std::optional<float> m_Farthest;                          // +0x7638
     std::array<CameraLook, kLooks> m_Looks; // +0xB9D8
+    ScriptLook m_ScriptLook;                // +0xCA60
+    bool m_bKeepsScriptLook = false;        // +0xCAD8
     float m_HandsRate = 1.0f;               // +0xA65C: a look can hold the hands
 
     bool m_bIsYawLimited = false;                                          // +0xAB30, the first of six

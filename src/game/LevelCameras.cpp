@@ -12,6 +12,9 @@
 #include "game/ActorPlayable.h"
 #include "game/AssetManager.h"
 #include "game/CFixPositionCamera.h"
+#include "game/CPathCamera.h"
+#include "game/CRailCamera.h"
+#include "game/CScriptCamera.h"
 #include "game/CSnowCamera.h"
 #include "game/PlayableManager.h"
 #include "game/ResCTFL.h"
@@ -28,31 +31,43 @@ LevelCameras& LevelCameras::GetInstance(void)
 void LevelCameras::Load(const char* pMapName)
 {
     // The scripts write a map's name in capitals, its files have small letters: 0x1402AE050.
-    std::string Name = "snow/struct2bin/" + std::string(pMapName) + "_camera";
+    std::string Name = "snow/struct2bin/" + std::string(pMapName);
     std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
 
-    m_Files = AssetManager::GetInstance().Load(AssetManager::Owner::Level, Name.c_str());
+    m_Files = AssetManager::GetInstance().Load(AssetManager::Owner::Level, (Name + "_camera").c_str());
+    m_Rails = AssetManager::GetInstance().Load(AssetManager::Owner::Level, (Name + "_rail").c_str());
     m_Number = kNone;
-    capgras::NotBuilt(0x140340C20, "the rails on which a camera goes through a map");
 }
 
 void LevelCameras::Unload(void) noexcept
 {
     CameraManager::GetInstance().Remove(CFixPositionCamera::GetInstance());
+    CameraManager::GetInstance().Remove(CScriptCamera::GetInstance());
+    CSnowCamera::GetInstance().ForgetScripts();
+
+    for (size_t Index = 0; Index < CRailCamera::kCount; ++Index)
+    {
+        CameraManager::GetInstance().Remove(CRailCamera::Get(Index));
+        CRailCamera::Get(Index).Clear();
+    }
+
     m_Files.Reset();
+    m_Rails.Reset();
     m_Number = kNone;
     m_Path.reset();
 }
 
-const CameraStatus* LevelCameras::FindStatus(int32_t Number) const noexcept
+/** @brief A row of the table in a PACK, or null. */
+template <typename Row>
+static const Row* FindRow(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Files, int32_t Number) noexcept
 {
-    if (m_Files && m_Files->IsReady() && Number >= 0)
+    if (Files && Files->IsReady() && Number >= 0)
     {
-        for (const std::unique_ptr<tp::res::Resource>& Resource : m_Files->GetResources())
+        for (const std::unique_ptr<tp::res::Resource>& Resource : Files->GetResources())
         {
             if (const auto* const pTable = dynamic_cast<const ResCTFL*>(Resource.get()))
             {
-                const std::span<const CameraStatus> Rows = pTable->GetRecords<CameraStatus>(CameraStatus::kVersion);
+                const std::span<const Row> Rows = pTable->GetRecords<Row>(Row::kVersion);
 
                 return static_cast<size_t>(Number) < Rows.size() ? &Rows[static_cast<size_t>(Number)] : nullptr;
             }
@@ -60,6 +75,34 @@ const CameraStatus* LevelCameras::FindStatus(int32_t Number) const noexcept
     }
 
     return nullptr;
+}
+
+const CameraStatus* LevelCameras::FindStatus(int32_t Number) const noexcept { return FindRow<CameraStatus>(m_Files, Number); }
+
+void LevelCameras::ChangeRail(int32_t Number, const LerpOption& Option, CameraBlend Blend, std::optional<uint32_t> CameraWay)
+{
+    CameraManager& Cameras = CameraManager::GetInstance();
+    CRailCamera& First = CRailCamera::Get(0);
+    CRailCamera& Second = CRailCamera::Get(1);
+    const bool TakesSecond = Cameras.IsActive(First) ? First.GetRail() != Number : Cameras.IsActive(Second) && Second.GetRail() == Number;
+    CRailCamera& Camera = TakesSecond ? Second : First;
+    const RailParam* const pRow = FindRow<RailParam>(m_Rails, Number);
+    const bool IsThere = Cameras.IsActive(Camera) && Camera.GetRail() == Number;
+
+    if (!IsThere && pRow != nullptr && Camera.SetRail(Number, *pRow))
+    {
+        Cameras.Add(Camera);
+        Cameras.SetActive(Camera, Option, Blend);
+    }
+    else if (!IsThere)
+    {
+        capgras::Log("the map has no rail %d for its camera", Number);
+    }
+
+    if (CameraWay)
+    {
+        Camera.SetCameraWay(CameraWay);
+    }
 }
 
 const CameraStatus& LevelCameras::GetStatus(int32_t Number) const noexcept
@@ -83,7 +126,19 @@ CCamera* LevelCameras::Prepare(Which Camera) const
     switch (Camera)
     {
     case Which::Free:
+    case Which::LookAt:
+    case Which::Grapple:
         return &CSnowCamera::GetInstance();
+
+    case Which::Script:
+        CameraManager::GetInstance().Add(CScriptCamera::GetInstance());
+
+        return &CScriptCamera::GetInstance();
+
+    case Which::Path:
+        CameraManager::GetInstance().Add(CPathCamera::GetInstance());
+
+        return &CPathCamera::GetInstance();
 
     case Which::Fixed:
         // Where the last row or command has put it.
@@ -94,25 +149,61 @@ CCamera* LevelCameras::Prepare(Which Camera) const
         return &Fixed;
 
     default:
-        capgras::NotBuilt(0x1406E4B50, "the cameras that look at an enemy or belong to a scene");
-
         return nullptr;
     }
 }
 
+bool LevelCameras::ChangeLook(Which Camera)
+{
+    CSnowCamera& Free = CSnowCamera::GetInstance();
+    const bool IsShown = CameraManager::GetInstance().IsActive(Free);
+
+    if (Camera == Which::Free && IsShown)
+    {
+        Free.EndScriptLook();
+    }
+
+    return IsShown && (Camera == Which::Free || Camera == Which::LookAt || Camera == Which::Grapple);
+}
+
 void LevelCameras::Change(Which Camera, float Seconds, CameraBlend Blend)
 {
-    if (CCamera* const pCamera = Prepare(Camera))
+    CSnowCamera& Free = CSnowCamera::GetInstance();
+    const bool Looks = Camera == Which::LookAt || Camera == Which::Grapple;
+
+    if (CCamera* const pCamera = ChangeLook(Camera) ? nullptr : Prepare(Camera))
     {
+        Free.SetKeepsScriptLook(Looks);
         CameraManager::GetInstance().SetActive(*pCamera, Seconds, Blend);
+        Free.SetKeepsScriptLook(false);
+    }
+
+    if (Looks)
+    {
+        Free.StartScriptLook();
     }
 }
 
 void LevelCameras::Change(Which Camera, const LerpOption& Option, CameraBlend Blend)
 {
-    if (CCamera* const pCamera = Prepare(Camera))
+    if (Camera == Which::LookAt || Camera == Which::Grapple)
+    {
+        CSnowCamera::GetInstance().StartScriptLook(); // here retail does not change to that camera
+
+        return;
+    }
+
+    if (CCamera* const pCamera = ChangeLook(Camera) ? nullptr : Prepare(Camera))
     {
         CameraManager::GetInstance().SetActive(*pCamera, Option, Blend);
+    }
+}
+
+void LevelCameras::ChangeOnly(Which Camera, float Seconds, CameraBlend Blend)
+{
+    if (CCamera* const pCamera = Prepare(Camera))
+    {
+        CameraManager::GetInstance().SetActive(*pCamera, Seconds, Blend);
     }
 }
 

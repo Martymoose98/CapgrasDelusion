@@ -94,16 +94,26 @@ static_assert(offsetof(CameraLookParam, m_StartSeconds) == 0x38 && offsetof(Came
 static_assert(offsetof(CameraLookParam, m_NearDistance) == 0xA0 && offsetof(CameraLookParam, m_Offset) == 0xD8);
 static_assert(offsetof(CameraLookParam, m_bGoesOnBeside) == 0xFC);
 
-/** @brief Whom the player has locked on to, as the camera has to know it. */
+/** @brief At whom the camera looks: whom the player has locked on to, or whom or what a script names. */
 struct LookTarget
 {
     CActor::Handle m_Actor;
-    int32_t m_Ball = 0; // the point of it: CActor::GetHitBallCenter
+    int32_t m_Ball = 0;      // the point of it: CActor::GetHitBallCenter
+    bool m_bIsPart = false;  // bit 2 of +0x10: that is the number of one of the places on its model, CActorModelBase::GetPartPlace
+    std::optional<tp::K_MATH::CVector> m_Place; // bit 0: no actor at all
 
     bool operator==(const LookTarget& Other) const noexcept
     {
-        return m_Actor.m_Index == Other.m_Actor.m_Index && m_Actor.m_Serial == Other.m_Actor.m_Serial && m_Ball == Other.m_Ball;
+        return IsSameActor(Other) && m_Ball == Other.m_Ball;
     }
+
+    bool IsSameActor(const LookTarget& Other) const noexcept
+    {
+        return m_Actor.m_Index == Other.m_Actor.m_Index && m_Actor.m_Serial == Other.m_Actor.m_Serial;
+    }
+
+    /** @brief A place always is; an actor may be gone. */
+    bool IsThere(void) const noexcept { return m_Place.has_value() || CActor::Find(m_Actor) != nullptr; }
 };
 
 /**
@@ -130,14 +140,17 @@ public:
     /** @brief Forgets all but the rates. In 0x140658620 and 0x1406545C0 (read). */
     void Clear(void) noexcept;
 
-    /** @brief Whom it looks at, and how. In 0x1406545C0 (read). */
-    void Set(const CameraLookParam& Param, const LookTarget& Target) noexcept;
+    /** @brief Whom it looks at, and how. In 0x1406545C0 (read). @param Offset more than that of the row, along the target's own axes */
+    void Set(const CameraLookParam& Param, const LookTarget& Target, const tp::K_MATH::CVector& Offset = {}) noexcept;
+
+    /** @brief Somebody else, and the rest goes on. 0x14065B8D0 (read). */
+    void Retarget(const LookTarget& Target, const tp::K_MATH::CVector& Offset) noexcept;
 
     /** @brief It is on from now on: in 0x140657E00 (read), after the first Measure. @param IsAgain its time goes on */
     void Begin(bool IsAgain) noexcept;
 
-    /** @brief Its first way there: in a time that the row says, or by a rate. */
-    LerpOption GetStartOption(bool IsAgain) const noexcept;
+    /** @brief Its first way there: in a time that the row says, or by a rate. @param pOther a script's own way, if it has a time */
+    LerpOption GetStartOption(bool IsAgain, const LerpOption* pOther = nullptr) const noexcept;
 
     bool HasParam(void) const noexcept { return m_pParam != nullptr; }
     const CameraLookParam& GetParam(void) const noexcept { return *m_pParam; }
@@ -180,7 +193,8 @@ private:
     float LimitPitch(float Pitch) const noexcept;                        // 0x140647300 (read)
 
     const CameraLookParam* m_pParam = nullptr;                      // +0x08
-    LookTarget m_Target;                                            // +0x14
+    LookTarget m_Target;                                            // +0x14, a place at +0x20
+    tp::K_MATH::CVector m_Offset;                                   // +0x2C
     float m_Distance = 0.0f;                                        // +0x44, metres
     float m_FlatDistance = 0.0f;                                    // +0x48, over the ground
     float m_Steepness = 0.0f;                                       // +0x294, 1: straight above or below

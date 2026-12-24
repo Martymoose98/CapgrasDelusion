@@ -312,6 +312,19 @@ public:
         Each.m_Lerp.Start(Each.m_Lerp.Get(), GetUnder(Index), Option);
     }
 
+    /** @brief Every layer is where it was going to. In 0x140651380 (read). */
+    void Settle(void) noexcept
+    {
+        for (Layer& Each : m_Layers)
+        {
+            if (Each.m_bIsOn || Each.m_bEnds)
+            {
+                Each.m_bEnds = false;
+                Each.m_Lerp.Set(Each.m_Lerp.GetTarget());
+            }
+        }
+    }
+
     /** @brief 0x140649D50, 0x14064A190 and 0x14064A5D0 (read in one of them). */
     void Update(float Seconds) noexcept
     {
