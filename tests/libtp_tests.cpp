@@ -5047,7 +5047,7 @@ static void TestInput(void)
     }
 
     // An action of the game's that has the same key keeps it.
-    Switching.SetKey(InputKey::UNKNOWN_9, static_cast<tp::hid::KeyCode>(kG));
+    Switching.SetKey(InputKey::LastTarget, static_cast<tp::hid::KeyCode>(kG));
     Switching.SetSwitch(0, 0);
     CHECK(Switching.GetSwitchKey() == tp::hid::KeyCode::None && Switching.GetSwitchButton() == tp::hid::PAD_LEFT_THUMB);
     Manager.SetDecidesWithA(true);
