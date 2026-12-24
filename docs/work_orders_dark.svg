@@ -6,7 +6,9 @@
 <rect x="28" y="104" width="784" height="22" fill="#2a2f31"/>
 <rect x="28" y="104" width="196.1" height="22" fill="#4fae86"/>
 <path d="M19 104H821M19 126H821M28 95V135M812 95V135" stroke="#e4e7e4" stroke-width="2" fill="none"/>
-<text x="812" y="159" font-size="16" text-anchor="end" fill="#9aa2a0"><tspan fill="#e4e7e4">0</tspan> in work</text>
-<text x="812" y="183" font-size="16" text-anchor="end" fill="#9aa2a0"><tspan fill="#e4e7e4">13</tspan> open</text>
+<text x="28" y="159" font-size="16" fill="#e4e7e4"><tspan fill="#9aa2a0">In work  </tspan>The other scenes of the story</text>
+<text x="28" y="183" font-size="16" fill="#e4e7e4"><tspan fill="#9aa2a0">In work  </tspan>The book: maps, notes and words</text>
+<text x="812" y="159" font-size="16" text-anchor="end" fill="#9aa2a0"><tspan fill="#e4e7e4">2</tspan> in work</text>
+<text x="812" y="183" font-size="16" text-anchor="end" fill="#9aa2a0"><tspan fill="#e4e7e4">11</tspan> open</text>
 <text x="812" y="207" font-size="16" text-anchor="end" fill="#9aa2a0"><tspan fill="#e4e7e4">53</tspan> done</text>
 </svg>

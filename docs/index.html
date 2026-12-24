@@ -64,6 +64,13 @@
   .parts .bar i { display: block; height: 100%; background: var(--life); border-radius: 0 4px 4px 0; }
   .parts .share { text-align: right; }
 
+  .readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 22px 28px; margin: 20px 0 16px; }
+  .readouts div { border-top: 1px solid var(--rule); padding-top: 10px; }
+  .readouts dt { color: var(--muted); font-size: 16px; }
+  .readouts dd { margin: 0; }
+  .readouts .value { font-size: 30px; line-height: 1.25; }
+  .readouts .sub { color: var(--muted); font-size: 15px; line-height: 1.35; }
+
   details { margin-top: 18px; }
   summary { cursor: pointer; color: var(--muted); }
   table { border-collapse: collapse; margin-top: 10px; font-size: 15px; }
@@ -116,6 +123,11 @@
     <div class="framed"><div class="gauge"><i id="gauge"></i></div></div>
   </section>
 
+  <h2>What is left</h2>
+  <p class="quiet">Most of the code is written by agents of Claude, each at a task of its own. An agent hour is an hour in which one of them works.</p>
+  <dl class="readouts" id="readouts"></dl>
+  <p class="quiet" id="readouts-note"></p>
+
   <h2>Since the first line of code</h2>
   <p class="quiet">The share of the game's code that is rebuilt, counted by a tool.</p>
   <div class="curve" id="curve" tabindex="0" aria-label="A curve; the table below has its numbers. The arrow keys go from point to point."></div>
@@ -124,6 +136,10 @@
   <h2>Part by part</h2>
   <p class="quiet">The largest first. Enemies and bosses are what is hardly begun.</p>
   <div class="parts" id="parts"></div>
+
+  <h2>The longest tasks so far</h2>
+  <p class="quiet">Hours that an agent has worked, breaks left out.</p>
+  <div class="parts" id="agents"></div>
 
   <h2>The orders</h2>
   <div class="controls">
@@ -277,6 +293,37 @@ function showCurve(points) {
       make("td", {}, point.functions.toLocaleString("en")), make("td", {}, `${point.share.toFixed(1)} %`))));
 }
 
+/** The game without its engine: what the agents would need for the rest of it, by the better and the worse of two paces. */
+function showEffort({ effort }) {
+  const HOURS_PER_DAY = 24, AGENTS_AT_ONCE = 2, BYTES_PER_KB = 1000, BYTES_PER_MB = 1e6;
+  const [least, most] = effort.hours_left;
+  const getDays = (hours) => Math.max(1, Math.round(hours / AGENTS_AT_ONCE / HOURS_PER_DAY));
+  const getPace = (bytes) => (bytes / BYTES_PER_KB).toFixed(0);
+  const readouts = [
+    ["Agent hours to finish", `${least} to ${most}`, `for ${(effort.bytes_left / BYTES_PER_MB).toFixed(1)} MB of the game's code`],
+    ["In days", `${getDays(least)} to ${getDays(most)}`, "if two agents worked day and night"],
+    ["Worked so far", `${effort.hours.toFixed(0)} hours`, `by ${effort.agents} agents; half of them took less than ${effort.median} hours`],
+    ["In an hour", `${getPace(effort.recent.bytes_per_hour)} KB`, `lately; ${getPace(effort.bytes_per_hour)} KB over the whole time`],
+  ];
+
+  find("readouts").replaceChildren(...readouts.map(([name, value, about]) => make("div", {}, make("dt", {}, name),
+    make("dd", { class: "value numbers" }, value), make("dd", { class: "sub" }, about))));
+  find("readouts-note").textContent = "An estimate from the size of the code, for all that a player sees and does. The rest of the engine is left out, " +
+    "since most of it is never needed. Bosses may take longer than menus do.";
+}
+
+function showAgents({ effort }) {
+  const longest = effort.longest[0].hours;
+
+  find("agents").replaceChildren(...effort.longest.map(({ name, hours }) => {
+    const fill = make("i");
+    fill.style.width = `${PERCENT * hours / longest}%`;
+
+    return make("div", { class: "part" }, make("div", { class: "name" }, name), make("div", { class: "bar" }, fill),
+      make("div", { class: "share numbers" }, `${hours.toFixed(1)} h`));
+  }));
+}
+
 function showParts(facts) {
   const areas = AREAS.map(([name, keys]) => {
     const parts = facts.parts.filter((part) => keys.includes(`${part.layer}|${part.part}`) || keys.includes(`${part.layer}|*`));
@@ -358,8 +405,10 @@ Promise.all([load("work_orders.json"), load("work_orders_facts.json")]).then(([d
   const points = data.history.map((point) => ({ ...point, time: new Date(point.at), share: PERCENT * point.bytes / facts.bytes }));
 
   showWhole(points, facts);
+  showEffort(facts);
   showCurve(points);
   showParts(facts);
+  showAgents(facts);
   showOrders(data, facts);
 }).catch(() => {
   find("orders").replaceChildren(make("p", { class: "empty" }, "The orders could not be loaded. Reload the page, or read work_orders.json in the repository."));

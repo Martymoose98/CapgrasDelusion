@@ -1,0 +1,46 @@
+{
+ "at": "2026-12-23T16:15",
+ "agents": 29,
+ "hours": 84.0,
+ "median": 1.7,
+ "bytes_per_hour": 32764,
+ "recent": {
+  "since": "2026-12-22T11:30",
+  "hours": 13.9,
+  "bytes_per_hour": 23420
+ },
+ "longest": [
+  {
+   "name": "Global illumination, step 2",
+   "hours": 9.3
+  },
+  {
+   "name": "Collision, actors, camera",
+   "hours": 8.4
+  },
+  {
+   "name": "Post effects, fog, SSAO, SSR",
+   "hours": 8.3
+  },
+  {
+   "name": "Effects: formats, simulation, drawing",
+   "hours": 6.8
+  },
+  {
+   "name": "3D sound: positions, attenuation, panning",
+   "hours": 6.5
+  },
+  {
+   "name": "Swinging bones: hair, cloth, belts",
+   "hours": 6.3
+  },
+  {
+   "name": "Scripts: Lua, commands, live maps",
+   "hours": 6.2
+  },
+  {
+   "name": "Stage settings, constants, sky",
+   "hours": 6.2
+  }
+ ]
+}

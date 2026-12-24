@@ -5,7 +5,8 @@
 
 The orders are written by hand, in docs/work_orders.json. This tool adds what can be looked up: the date of every order that is
 done, from its commit, and how much of each part of the game is rebuilt, from the tables in docs/atlas.md. It writes them to
-docs/work_orders_facts.json, and draws docs/work_orders_light.svg and docs/work_orders_dark.svg, the cards in the README.
+docs/work_orders_facts.json, with the agent hours that are left (docs/agent_hours.json, by tools/agent_hours.py), and draws
+docs/work_orders_light.svg and docs/work_orders_dark.svg, the cards in the README.
 
 Run it from the repository's folder. Needs git, and nothing else.
 """
@@ -19,9 +20,11 @@ import subprocess
 DOCS = pathlib.Path(__file__).resolve().parent.parent / "docs"
 ORDERS = DOCS / "work_orders.json"
 FACTS = DOCS / "work_orders_facts.json"
+AGENTS = DOCS / "agent_hours.json"
 
 STATES = ("doing", "todo", "done")
 PERCENT = 100.0
+PLAYED_PRIORITIES = ("1", "2", "3")  # of the atlas: what a player sees and does; the engine below it grows along with that
 
 CARD_WIDTH = 840
 CARD_HEIGHT = 236
@@ -73,6 +76,15 @@ def check_orders(data):
 
         if (order["status"] == "done") != ("commit" in order):
             raise SystemExit(f"{name}: what is done has a commit, and nothing else has")
+
+
+def get_effort(rows):
+    """How many agent hours are left: the bytes that are, over what an hour of an agent has brought, by the better and the worse rate."""
+    agents = json.loads(AGENTS.read_text(encoding="utf-8"))
+    left = sum(size * (1 - share / PERCENT) for layer, part, _, size, _, share in rows if part and layer in PLAYED_PRIORITIES)
+    rates = sorted((agents["bytes_per_hour"], agents["recent"]["bytes_per_hour"]))
+
+    return {"bytes_left": round(left), "hours_left": [round(left / rate) for rate in reversed(rates)], **agents}
 
 
 def draw_card(theme, share, built, total, orders):
@@ -141,6 +153,7 @@ def main():
         "bytes": whole[3],
         "parts": [{"layer": layer, "part": part, "bytes": size, "built": built, "share": share}
                   for layer, part, functions, size, built, share in rows if part],
+        "effort": get_effort(rows),
         "dates": {order["commit"]: get_commit_date(order["commit"]) for order in data["orders"] if "commit" in order},
     }
     FACTS.write_text(json.dumps(facts, indent=1) + "\n", encoding="utf-8", newline="\n")
