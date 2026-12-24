@@ -238,8 +238,16 @@ public:
     /** @brief After ending E the player has the first three files again, and the others go with the seventh. 0x1403BF7D0 (read). */
     void ForgetOtherFiles(void) noexcept;
 
-    /** @brief Writes all of it. The file that was there stays beside it as GAMEDATA.old. */
-    WriteResult Write(void) const;
+    /**
+     * @brief Writes all of it. The file that was there stays beside it as GAMEDATA.old.
+     *
+     * DELIBERATE DEVIATION: a file there that this session has neither read nor written, a damaged one for instance, is first copied into
+     * a folder of its own beside the saves, kKeptFolder, under a name with the date. Nothing is ever deleted or written over in there, and
+     * the log says what the copy is called. If it cannot be made, nothing is written.
+     */
+    WriteResult Write(void);
+
+    static constexpr const wchar_t* kKeptFolder = L"kept";
 
     /** @brief The game goes back to a save file. 0x1403BE800 (read). */
     bool LoadSlot(int32_t Slot, GameSaveData& Block) const noexcept;
@@ -268,6 +276,11 @@ public:
 private:
     void MakeNewFile(uint32_t TextLanguage);
     void UpdateChecksums(void) noexcept;
+    void UpdateSystemChecksum(void) noexcept;
+
+    /** @brief Whether only the sum of the settings is wrong in these bytes, and every save file in them is whole. */
+    static bool HasOnlyOldSum(const std::vector<uint8_t>& Data) noexcept;
+    WriteResult Keep(const std::vector<uint8_t>& Data, const GameSaveDate& Now) const;
 
     SystemSaveData& ChangeSystemData(void) noexcept { return *reinterpret_cast<SystemSaveData*>(m_File.data()); }
     GameSaveData& ChangeSlot(int32_t Slot) noexcept;
@@ -275,4 +288,5 @@ private:
     std::vector<uint8_t> m_File; // empty, or a whole file that has been checked
     std::filesystem::path m_Folder;
     int32_t m_LastSlot = 0;
+    std::filesystem::path m_KnownFile; // whose bytes these are: read from there, or written to it last
 };

@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <cwchar>
+#include <fstream>
 #include <iterator>
 #include <numeric>
 #include <system_error>
@@ -156,6 +158,7 @@ static std::vector<uint8_t> ReadSaveFile(const std::filesystem::path& Path)
 GameSaveDataManager::LoadResult GameSaveDataManager::Load(const std::filesystem::path& Path)
 {
     m_File.clear();
+    m_KnownFile.clear();
     std::error_code Error;
 
     if (Path.empty() || !std::filesystem::is_regular_file(Path, Error))
@@ -173,13 +176,25 @@ GameSaveDataManager::LoadResult GameSaveDataManager::Load(const std::filesystem:
 
     const auto* System = reinterpret_cast<const SystemSaveData*>(Data.data());
 
-    if (System->m_Version != SystemSaveData::kVersion ||
-        System->m_Checksum != GetChecksum(Data.data(), offsetof(SystemSaveData, m_Checksum)))
+    const bool IsWhole = System->m_Checksum == GetChecksum(Data.data(), offsetof(SystemSaveData, m_Checksum));
+
+    // DELIBERATE DEVIATION: until 2026-12-24 this program left the old sum in the file when only the options were saved. Retail takes no
+    // such file; ours does if it lies in this program's own folder and every save file in it is whole.
+    const bool IsOurs = !m_Folder.empty() && std::filesystem::equivalent(Path.parent_path(), m_Folder, Error);
+
+    if (System->m_Version != SystemSaveData::kVersion || (!IsWhole && !(IsOurs && HasOnlyOldSum(Data))))
     {
         return LoadResult::Damaged;
     }
 
     m_File = std::move(Data);
+    m_KnownFile = Path;
+
+    if (!IsWhole)
+    {
+        capgras::Log("the save file has an old sum of its settings; it is taken, for every save in it is whole");
+        UpdateSystemChecksum();
+    }
 
     return LoadResult::Loaded;
 }
@@ -364,11 +379,35 @@ SystemSaveData& GameSaveDataManager::ChangeSettings(uint32_t TextLanguage)
     return ChangeSystemData();
 }
 
-/** @brief 0x1403BEA20 (read). Retail leaves out the seventh, which 0x1403BF700 copies together with its sum. */
-void GameSaveDataManager::UpdateChecksums(void) noexcept
+bool GameSaveDataManager::HasOnlyOldSum(const std::vector<uint8_t>& Data) noexcept
+{
+    GameSaveDataManager Tried;
+    Tried.m_File = Data;
+    int32_t Files = 0;
+
+    for (int32_t Slot = 0; Slot < kSlotCount; ++Slot)
+    {
+        if (Tried.HasSlot(Slot) && !Tried.IsSlotValid(Slot))
+        {
+            return false;
+        }
+
+        Files += Tried.HasSlot(Slot) ? 1 : 0;
+    }
+
+    return Files > 0;
+}
+
+void GameSaveDataManager::UpdateSystemChecksum(void) noexcept
 {
     memcpy(m_File.data() + kPartSizesStart, kPartSizes, sizeof(kPartSizes));
     ChangeSystemData().m_Checksum = GetChecksum(m_File.data(), offsetof(SystemSaveData, m_Checksum));
+}
+
+/** @brief 0x1403BEA20 (read). Retail leaves out the seventh, which 0x1403BF700 copies together with its sum. */
+void GameSaveDataManager::UpdateChecksums(void) noexcept
+{
+    UpdateSystemChecksum();
 
     for (int32_t Slot = 0; Slot < kSlotCount - 1; ++Slot)
     {
@@ -445,6 +484,23 @@ void GameSaveDataManager::ForgetOtherFiles(void) noexcept
     }
 }
 
+static bool WriteAll(HANDLE hFile, const std::vector<uint8_t>& Data)
+{
+    DWORD Written = 0;
+
+    return WriteFile(hFile, Data.data(), static_cast<DWORD>(Data.size()), &Written, nullptr) && Written == Data.size() &&
+           FlushFileBuffers(hFile);
+}
+
+static std::string ToUtf8(const std::wstring& Text)
+{
+    const auto Length = static_cast<int>(Text.size());
+    std::string Result(static_cast<size_t>(WideCharToMultiByte(CP_UTF8, 0, Text.data(), Length, nullptr, 0, nullptr, nullptr)), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, Text.data(), Length, Result.data(), static_cast<int>(Result.size()), nullptr, nullptr);
+
+    return Result;
+}
+
 /** @brief A new file with these bytes. What has the name already is taken away first, so that nothing behind a link is written to. */
 static bool WriteNewFile(const std::filesystem::path& Path, const std::vector<uint8_t>& Data)
 {
@@ -456,19 +512,89 @@ static bool WriteNewFile(const std::filesystem::path& Path, const std::vector<ui
         return false;
     }
 
-    DWORD Written = 0;
-    const bool IsWritten = WriteFile(hFile, Data.data(), static_cast<DWORD>(Data.size()), &Written, nullptr) && Written == Data.size();
+    const bool IsWritten = WriteAll(hFile, Data);
     CloseHandle(hFile);
 
     return IsWritten;
 }
 
-GameSaveDataManager::WriteResult GameSaveDataManager::Write(void) const
+GameSaveDataManager::WriteResult GameSaveDataManager::Keep(const std::vector<uint8_t>& Data, const GameSaveDate& Now) const
+{
+    static constexpr int32_t kMostInSecond = 100;
+    static constexpr size_t kLongestName = 64;
+
+    if (m_Folder.empty())
+    {
+        return WriteResult::NoFolder;
+    }
+
+    const std::filesystem::path Folder = m_Folder / kKeptFolder;
+
+    // As in Write: before the folder is made, and again when it is there.
+    if (IsGamesFolder(Folder))
+    {
+        return WriteResult::GamesFolder;
+    }
+
+    std::error_code Error;
+    std::filesystem::create_directories(Folder, Error);
+
+    if (Error)
+    {
+        return WriteResult::Failed;
+    }
+
+    if (IsGamesFolder(Folder))
+    {
+        return WriteResult::GamesFolder;
+    }
+
+    for (int32_t Number = 1; Number <= kMostInSecond; ++Number)
+    {
+        wchar_t Name[kLongestName];
+        swprintf_s(Name, L"%s_%04d_%02d_%02d_%02d_%02d_%02d", kFileName, Now.m_Year, Now.m_Month, Now.m_Day, Now.m_Hour, Now.m_Minute,
+                   Now.m_Second);
+
+        const std::wstring Another = Number == 1 ? L"" : L"_" + std::to_wstring(Number);
+        const std::filesystem::path Path = Folder / (Name + Another);
+
+        // CREATE_NEW: whatever has the name already stays as it is, and the copy gets another one.
+        const HANDLE hFile = CreateFileW(Path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+
+        if (hFile == INVALID_HANDLE_VALUE)
+        {
+            if (GetLastError() == ERROR_FILE_EXISTS)
+            {
+                continue;
+            }
+
+            return WriteResult::Failed;
+        }
+
+        const bool IsWritten = WriteAll(hFile, Data);
+        CloseHandle(hFile);
+
+        if (IsWritten)
+        {
+            // Without the way to it, which may have the player's name in it.
+            capgras::Log("a copy of the save files is kept: %s\\%s, beside them", ToUtf8(kKeptFolder).c_str(),
+                         ToUtf8(Path.filename().wstring()).c_str());
+        }
+
+        return IsWritten ? WriteResult::Written : WriteResult::Failed;
+    }
+
+    return WriteResult::Failed;
+}
+
+GameSaveDataManager::WriteResult GameSaveDataManager::Write(void)
 {
     if (m_Folder.empty() || m_File.empty())
     {
         return WriteResult::NoFolder;
     }
+
+    UpdateSystemChecksum(); // the options change the settings without StoreSlot. In 0x1404BEB30 (read) retail does the same
 
     // Asked before the folder is made, and again when all of it is there.
     if (IsGamesFolder(m_Folder))
@@ -498,9 +624,30 @@ GameSaveDataManager::WriteResult GameSaveDataManager::Write(void) const
         return WriteResult::Failed;
     }
 
+    // It may be all that somebody has, though it could not be read, or another one was.
+    if (std::filesystem::is_regular_file(File, Error) && !std::filesystem::equivalent(File, m_KnownFile, Error))
+    {
+        std::ifstream Stream(File, std::ios::binary);
+        const std::vector<uint8_t> Refused{ std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>() };
+
+        if (Keep(Refused, GameSaveDate::GetNow()) != WriteResult::Written)
+        {
+            capgras::Log("nothing is saved: the file that is there could not be copied first");
+
+            return WriteResult::Failed;
+        }
+    }
+
     MoveFileExW(File.c_str(), Old.c_str(), MOVEFILE_REPLACE_EXISTING); // there is none before the first save
 
-    return MoveFileExW(New.c_str(), File.c_str(), 0) ? WriteResult::Written : WriteResult::Failed;
+    if (!MoveFileExW(New.c_str(), File.c_str(), 0))
+    {
+        return WriteResult::Failed;
+    }
+
+    m_KnownFile = File;
+
+    return WriteResult::Written;
 }
 
 /** @brief 0x1403BB9B0 (read): a file of the older version has only its first part, and the additions stay a new game's. */

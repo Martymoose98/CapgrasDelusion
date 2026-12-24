@@ -3817,6 +3817,154 @@ static void TestSaveData(void)
     CHECK(Saves.Load(Path) == Result::NoFile && Saves.Load({}) == Result::NoFile && Saves.GetSystemData() == nullptr);
 }
 
+/** @brief Nobody loses a save file: not by changed options, not by a file that cannot be read, and not by one of another player. */
+static void TestSavesAreKept(void)
+{
+    using Result = GameSaveDataManager::WriteResult;
+    using Load = GameSaveDataManager::LoadResult;
+
+    static constexpr uint32_t kLanguage = 3;
+    static constexpr GameSaveDate kDate = { 2010, 4, 22, 13, 5, 9, 4 };
+    static constexpr std::streamoff kFirstFile = 0x8160;
+    static constexpr std::streamoff kSizeOfFile = 0x9260;
+
+    const std::filesystem::path Folder = std::filesystem::temp_directory_path() / "libtp_tests_kept";
+    const std::filesystem::path Path = Folder / "GAMEDATA";
+    const std::filesystem::path Kept = Folder / GameSaveDataManager::kKeptFolder;
+    std::filesystem::remove_all(Folder);
+
+    const auto ReadAll = [](const std::filesystem::path& From)
+    {
+        std::ifstream Stream(From, std::ios::binary);
+
+        return std::vector<char>{ std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>() };
+    };
+
+    const auto GetKept = [&Kept](void)
+    {
+        std::vector<std::filesystem::path> Found;
+
+        for (std::error_code Error; const std::filesystem::directory_entry& Entry : std::filesystem::directory_iterator(Kept, Error))
+        {
+            Found.push_back(Entry.path());
+        }
+
+        return Found;
+    };
+
+    const auto Spoil = [&Path](std::streamoff Place)
+    {
+        std::fstream File(Path, std::ios::in | std::ios::out | std::ios::binary);
+        File.seekg(Place);
+        const char Byte = static_cast<char>(File.get());
+        File.seekp(Place);
+        File.put(static_cast<char>(Byte + 1));
+    };
+
+    const auto Block = std::make_unique<GameSaveData>();
+    Block->Reset();
+    strcpy_s(Block->m_PlayerName, "Somebody");
+
+    // Two saves, and in the next session an option and nothing else. Each manager is the program started anew.
+    {
+        GameSaveDataManager Saves;
+        Saves.SetFolder(Folder);
+        Block->m_Money = 100;
+        Saves.StoreSlot(0, *Block, 0, kLanguage, kDate);
+        Block->m_Money = 200;
+        Saves.StoreSlot(2, *Block, 0, kLanguage, kDate);
+        CHECK(Saves.Write() == Result::Written);
+    }
+
+    for (const uint8_t Volume : { uint8_t{ 3 }, uint8_t{ 7 } })
+    {
+        GameSaveDataManager Options;
+        Options.SetFolder(Folder);
+        CHECK(Options.Load(Path) == Load::Loaded);
+        Options.ChangeSettings(kLanguage).m_MusicVolume = Volume;
+        CHECK(Options.Write() == Result::Written);
+
+        GameSaveDataManager Next;
+        CHECK(Next.Load(Path) == Load::Loaded && Next.IsSlotValid(0) && Next.IsSlotValid(2) && !Next.HasSlot(1));
+
+        if (Next.GetSystemData() != nullptr && Next.HasSlot(0) && Next.HasSlot(2))
+        {
+            CHECK(Next.GetSystemData()->m_MusicVolume == Volume);
+            CHECK(Next.GetSlot(0)->m_Money == 100 && Next.GetSlot(2)->m_Money == 200);
+        }
+    }
+
+    CHECK(GetKept().empty()); // what this program has read or written itself needs no copy
+
+    // An old sum of the settings, which this program has written once: the file is taken, for both saves are whole.
+    Spoil(offsetof(SystemSaveData, m_MusicVolume));
+    {
+        GameSaveDataManager Old;
+        CHECK(Old.Load(Path) == Load::Damaged); // from anywhere else it is refused, as in retail
+        Old.SetFolder(Folder);
+        CHECK(Old.Load(Path) == Load::Loaded && Old.IsSlotValid(0) && Old.IsSlotValid(2));
+        CHECK(Old.GetSystemData() != nullptr && Old.GetSystemData()->m_MusicVolume == 8);
+    }
+
+    // The same with one of the two damaged: refused. It is copied as it is, and the next saves leave the copy alone.
+    Spoil(kFirstFile + 2 * kSizeOfFile + static_cast<std::streamoff>(offsetof(GameSaveData, m_Money)));
+    const std::vector<char> Broken = ReadAll(Path);
+    {
+        GameSaveDataManager After;
+        After.SetFolder(Folder);
+        CHECK(After.Load(Path) == Load::Damaged && After.GetSystemData() == nullptr);
+
+        for (int32_t Times = 0; Times < 3; ++Times)
+        {
+            Block->m_Money = 300 + Times;
+            After.StoreSlot(0, *Block, 0, kLanguage, kDate);
+            CHECK(After.Write() == Result::Written);
+            CHECK(GetKept().size() == 1 && ReadAll(GetKept().front()) == Broken);
+        }
+    }
+
+    // A damaged save in a file whose settings are whole counts for itself alone, as in retail.
+    Spoil(kFirstFile + static_cast<std::streamoff>(offsetof(GameSaveData, m_Money)));
+    {
+        GameSaveDataManager Partly;
+        CHECK(Partly.Load(Path) == Load::Loaded && Partly.HasSlot(0) && !Partly.IsSlotValid(0));
+    }
+
+    // Nothing to vouch for it: an old sum and no save at all.
+    std::filesystem::remove_all(Folder);
+    {
+        GameSaveDataManager Empty;
+        Empty.SetFolder(Folder);
+        Empty.ChangeSettings(kLanguage).m_MusicVolume = 5;
+        CHECK(Empty.Write() == Result::Written && Empty.Load(Path) == Load::Loaded);
+        Spoil(offsetof(SystemSaveData, m_MusicVolume));
+        CHECK(Empty.Load(Path) == Load::Damaged);
+    }
+
+    // A session that has not looked at the file in the folder, two of them in the same second at worst: each leaves a copy of its own.
+    for (size_t Sessions = 1; Sessions <= 3; ++Sessions)
+    {
+        const std::vector<char> Before = ReadAll(Path);
+        GameSaveDataManager Other;
+        Other.SetFolder(Folder);
+        Block->m_Money = static_cast<int32_t>(Sessions);
+        Other.StoreSlot(0, *Block, 0, kLanguage, kDate);
+        CHECK(Other.Write() == Result::Written && Other.Write() == Result::Written && GetKept().size() == Sessions);
+        CHECK(std::ranges::any_of(GetKept(), [&](const std::filesystem::path& One) { return ReadAll(One) == Before; }));
+    }
+
+    // Where no copy can be made, nothing is written: here a file has the name of the folder.
+    std::filesystem::remove_all(Kept);
+    std::ofstream(Kept) << "x";
+    const std::vector<char> Before = ReadAll(Path);
+    GameSaveDataManager Blocked;
+    Blocked.SetFolder(Folder);
+    Blocked.StoreSlot(1, *Block, 0, kLanguage, kDate);
+    CHECK(Blocked.Write() == Result::Failed && ReadAll(Path) == Before);
+
+    std::filesystem::remove_all(Folder);
+}
+
 /** @brief Ending D takes all save files but a copy of the player's own, and ending E gives the first three places back. */
 static void TestGivenUpFiles(void)
 {
@@ -3997,6 +4145,10 @@ static void TestSaveFolder(void)
     CHECK(LoadMoney(Folder / "GAMEDATA.old") == 1234 && LoadMoney(Folder / "GAMEDATA") == 5);
     Block->m_Checksum = Loaded->m_Checksum; // the file has it, the game's own block does not
     CHECK(memcmp(Block.get(), Loaded.get(), sizeof(GameSaveData)) == 0);
+
+    // The options change the settings alone, and write them: the file has to stay whole, with all save files in it.
+    Saves.ChangeSettings(kLanguage).m_MusicVolume = 3;
+    CHECK(Saves.Write() == Result::Written && LoadMoney(Folder / "GAMEDATA") == 5);
 
     GameSaveDataManager Other;
     CHECK(Other.Load(Folder / "GAMEDATA") == GameSaveDataManager::LoadResult::Loaded);
@@ -8652,6 +8804,7 @@ int main(void)
     TestPieceStreams();
     TestSaveData();
     TestSaveFolder();
+    TestSavesAreKept();
     TestGivenUpFiles();
     TestStaffRoll();
     TestSaveMenu();
