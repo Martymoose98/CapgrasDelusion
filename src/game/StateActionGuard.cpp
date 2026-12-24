@@ -6,7 +6,6 @@
 #include "game/DamageInfo.h"
 #include "game/HitStop.h"
 #include "game/PlayerSpec.h"
-#include "game/ScriptCallbacks.h"
 
 namespace snow
 {
@@ -65,7 +64,7 @@ void StateActionGuard::OnStart(void)
         Controller.m_MayBeCut |= static_cast<uint16_t>(1u << static_cast<uint32_t>(Before));
     }
 
-    ScriptCallbacks::GetInstance().AnnounceMessage(kMessage);
+    m_Actor.TellScripts(kMessage);
 }
 
 void StateActionGuard::StartPart(Part Next)
@@ -105,7 +104,7 @@ void StateActionJustGuard::OnStart(void)
     if (const CActor* const pAttacker = CActor::Find(m_Attacker))
     {
         m_Actor.AimAtGuarded(pAttacker);
-        ScriptCallbacks::GetInstance().AnnounceMessage(kMessage);
+        m_Actor.TellScripts(kMessage);
     }
 
     StateActionSequential::OnStart();

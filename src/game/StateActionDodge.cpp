@@ -8,7 +8,6 @@
 #include "game/CCamera.h"
 #include "game/PlayableManager.h"
 #include "game/PlayerSpec.h"
-#include "game/ScriptCallbacks.h"
 
 namespace snow
 {
@@ -88,11 +87,11 @@ void StateActionDodge::OnStart(void)
     Controller.m_bDashes = m_Actor.CanDash();
     Controller.m_Setting = Controller.m_bDashes ? MoveSetting::Dash : MoveSetting::Run;
     StateActionSequential::OnStart();
-    ScriptCallbacks::GetInstance().AnnounceMessage(kMessage);
+    m_Actor.TellScripts(kMessage);
 
     if (IsOnGround)
     {
-        ScriptCallbacks::GetInstance().AnnounceMessage(kMessageOnGround);
+        m_Actor.TellScripts(kMessageOnGround);
     }
 }
 

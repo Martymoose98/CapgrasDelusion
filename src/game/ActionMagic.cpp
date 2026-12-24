@@ -12,7 +12,6 @@
 #include "game/CPlayerParam.h"
 #include "game/CollisionWorld.h"
 #include "game/PlayableManager.h"
-#include "game/ScriptCallbacks.h"
 #include "game/SnowEffectMan.h"
 #include "libtp/math/VectorMath.h"
 
@@ -465,7 +464,7 @@ void ActionMagicBlackBullet::Shoot(bool IsFirst)
         Pay(m_pSpec->m_Head.m_StepCost);
     }
 
-    ScriptCallbacks::GetInstance().AnnounceMessage(kHasShot);
+    m_Player.TellScripts(kHasShot);
 }
 
 void ActionMagicBlackBullet::ShootCharged(void)
@@ -743,7 +742,7 @@ void ActionMagicBlackLance::OnMessage(uint8_t Message, float Value)
     {
         m_bFly = true;
         m_FlyRate = Value > 0.0f ? Value : 1.0f;
-        ScriptCallbacks::GetInstance().AnnounceMessage(kFlies);
+        m_Player.TellScripts(kFlies);
     }
 
     ActionMagicBase::OnMessage(Message, Value);

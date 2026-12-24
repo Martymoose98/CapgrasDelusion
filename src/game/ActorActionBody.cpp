@@ -9,9 +9,12 @@
 #include "game/ActorCrowd.h"
 #include "game/ActorMan.h"
 #include "game/CCamera.h"
+#include "game/CEventMan.h"
 #include "game/CGameTask.h"
+#include "game/CScriptMan.h"
 #include "game/GameSpeed.h"
 #include "game/PlayerNeckController.h"
+#include "game/ScriptCallbacks.h"
 #include "game/StateActionMove.h"
 
 namespace snow
@@ -984,6 +987,34 @@ void ActorActionBody::LookForDeadlyGround(void)
     }
 }
 
+void ActorActionBody::TellScripts(int32_t Message) const { ScriptCallbacks::GetInstance().AnnounceMessage(Message); }
+
+void ActorActionBody::OnFloorWithNumber(const CollisionHit& Floor)
+{
+    static constexpr int32_t kFloorOfScript = 100;
+    static constexpr int32_t kAnyFloor = 0xFF;
+    static constexpr int32_t kIsOnFloorOfScript = 160; // to the scripts, in every frame until they do something
+
+    const bool IsOfActor = CActor::Find({ Floor.m_Owner.m_Index, Floor.m_Owner.m_Serial }) != nullptr;
+
+    // Retail also lets it be while a StateActionSpecial goes on (+0x6B920). Of those only StateActionDrawn matters, and OnDeadlyGround asks
+    // for that one.
+    if (Floor.m_Number == 0 || Floor.m_Number == kAnyFloor || IsOfActor || CScriptMan::GetInstance().GetPause() != 0 ||
+        CEventMan::GetInstance().IsRunning())
+    {
+        return;
+    }
+
+    if (Floor.m_Number != kFloorOfScript)
+    {
+        OnDeadlyGround(Floor);
+    }
+    else if (IsAlive())
+    {
+        TellScripts(kIsOnFloorOfScript);
+    }
+}
+
 bool ActorActionBody::CollideWithFloor(float Seconds)
 {
     static constexpr float kAbove = 0.8f;
@@ -1042,6 +1073,7 @@ bool ActorActionBody::CollideWithFloor(float Seconds)
                 Land(Below);
             }
 
+            OnFloorWithNumber(Below);
             HasFloor = true;
         }
         else

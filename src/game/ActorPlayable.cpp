@@ -1161,6 +1161,14 @@ float ActorPlayable::GetDeadlyFall(void) const noexcept
 
 void ActorPlayable::OnDeadlyFall(void) { capgras::NotBuilt(0x1406CB040, "a player who has fallen too deep: StateActionDamage 9"); }
 
+void ActorPlayable::TellScripts(int32_t Message) const
+{
+    if (!m_bIsBuddy)
+    {
+        ActorActionBody::TellScripts(Message);
+    }
+}
+
 void ActorPlayable::OnDeadlyGround(const CollisionHit& Ground)
 {
     if (m_bIsBuddy)

@@ -88,6 +88,9 @@ public:
     void SetBuddy(bool Value) noexcept { m_bIsBuddy = Value; }
     bool IsBuddy(void) const noexcept { return m_bIsBuddy; }
 
+    /** @brief A buddy does not break the rules that a script has for the player. */
+    void TellScripts(int32_t Message) const override;
+
     /** @brief What the scripts have said about whoever is played holds for this one now. Ours. */
     void TakeRulesOf(const ActorPlayable& Other) noexcept;
 

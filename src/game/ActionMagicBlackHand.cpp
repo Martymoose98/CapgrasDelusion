@@ -238,10 +238,13 @@ void ActionMagicBlackHand::OnJoin(const command::JoinHands& How)
 
 void ActionMagicBlackHand::OnStrike(const command::StrikeWithHand& How)
 {
+    static constexpr int32_t kStrikes = 221; // to the scripts
+
     if (GetState() == State::LetGo)
     {
         m_Order = Order::Strike;
         m_pStrike = &How;
+        m_Player.TellScripts(kStrikes);
     }
 }
 

@@ -7,6 +7,8 @@ namespace snow
 
 void StateActionAttack::OnStart(void)
 {
+    static constexpr int32_t kStrikes = 229; // to the scripts, for each blow of a weapon
+
     ActionStateController& Controller = m_Actor.GetController();
     TakeBody();
     Controller.m_bActsAsUsual = false;
@@ -24,6 +26,7 @@ void StateActionAttack::OnStart(void)
     {
         m_Actor.SetWeaponInHand(true);
         Controller.StopDash();
+        m_Actor.TellScripts(kStrikes);
     }
 
     StateActionSequential::OnStart();

@@ -327,6 +327,9 @@ public:
     /** @brief Whether it keeps an eye on somebody, whom the player has chosen. 0x1406BFB40 (read). Not built: whom. */
     virtual bool IsLockedOn(void) const noexcept { return false; }
 
+    /** @brief Tells the script of the map what the player has done: jumped, struck, dodged. The numbers are the scripts' own. */
+    virtual void TellScripts(int32_t Message) const;
+
     /** @brief Whom, for the camera; and the camera's word that it is over, when it cannot keep an eye on them any more. */
     virtual std::optional<LookTarget> GetLockedTarget(void) const noexcept { return {}; }
     virtual void Unlock(void) noexcept {}
@@ -427,6 +430,9 @@ public:
 
     /** @brief 463: finds the floor for the way of this frame, and lands. 0x14066D0B0 (read). */
     bool CollideWithFloor(float Seconds);
+
+    /** @brief A floor with a number is deadly, or the script of the map takes the player back from it. In 0x14066D0B0 (read). */
+    void OnFloorWithNumber(const CollisionHit& Floor);
 
     // The way of a frame, each part on its own. The first three are 456 to 458.
 

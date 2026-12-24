@@ -7044,6 +7044,9 @@ static void TestSceneExposure(void)
     CHECK(Exposure.GetEv() == 13.0f && IsNear(*Exposure.GetMeasuredEv(), 12.0f));
 }
 
+/** @brief A floor as the maps have them: the lower byte, the number for scripts, is 0 on all of them (measured in 14 maps). */
+static constexpr uint16_t kStone = 0x0300;
+
 /** @brief A CGOL file with one mesh: a flat square of Size metres round 0, its front up, of one material. */
 static std::vector<uint8_t> MakeCollisionFile(float Size, uint16_t Surface, uint16_t PartGroup)
 {
@@ -7513,7 +7516,7 @@ static void TestActor(void)
     static constexpr float kSeconds = 1.0f / 60.0f;
 
     CollisionWorld& World = CollisionWorld::GetInstance();
-    CollisionMeshes Floor = World.Load(MakeCollisionFile(20.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(20.0f, kStone, cgl::collision::CgoMesh::kNone));
     World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
 
     auto Walker = std::make_unique<WalkingActor>();
@@ -7776,8 +7779,10 @@ static void TestPlayerMoves(void)
     {
     public:
         bool m_bJumps = false;
+        mutable std::vector<int32_t> m_Told; // what the scripts are to know
 
         bool IsJumpPressed(void) const noexcept override { return m_bJumps; }
+        void TellScripts(int32_t Message) const override { m_Told.push_back(Message); }
 
         void Go(int32_t Frames)
         {
@@ -7792,7 +7797,7 @@ static void TestPlayerMoves(void)
     };
 
     CollisionWorld& World = CollisionWorld::GetInstance();
-    CollisionMeshes Floor = World.Load(MakeCollisionFile(20.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(20.0f, kStone, cgl::collision::CgoMesh::kNone));
     World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
 
     const std::unique_ptr<snow::RunnerSpec> Spec = MakeRunnerSpec();
@@ -7848,6 +7853,7 @@ static void TestPlayerMoves(void)
     Who->m_bJumps = true;
     Who->Go(2);
     CHECK(Who->GetController().m_JumpCount == 2 && Who->GetRiseSpeed() < 5.0f);
+    CHECK(Who->m_Told == std::vector<int32_t>({ 219, 219, 219 }));
 
     // Over the edge it falls.
     Who->Go(120);
@@ -7858,6 +7864,61 @@ static void TestPlayerMoves(void)
     Who.reset();
     World.RemoveAll();
     World.Unload(Floor);
+}
+
+/** @brief The number of a floor: 0 is any floor, 100 tells the script of the map, and all others are deadly. */
+static void TestFloorsWithNumbers(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+    static constexpr int32_t kFrames = 5;
+
+    class Walker final : public snow::ActorActionBody
+    {
+    public:
+        mutable std::vector<int32_t> m_Told;
+        int32_t m_Drowned = 0;
+
+        void TellScripts(int32_t Message) const override { m_Told.push_back(Message); }
+        void OnDeadlyGround(const CollisionHit& /*Ground*/) override { ++m_Drowned; }
+    };
+
+    struct Case
+    {
+        uint16_t m_Surface;
+        bool m_bTells;
+        bool m_bDrowns;
+    };
+
+    static constexpr Case kCases[] = { { kStone, false, false }, { kStone | 0xFF, false, false }, { kStone | 100, true, false },
+                                       { kStone | 5, false, true } };
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    const std::unique_ptr<snow::RunnerSpec> Spec = MakeRunnerSpec();
+
+    for (const Case& Now : kCases)
+    {
+        CollisionMeshes Ground = World.Load(MakeCollisionFile(20.0f, Now.m_Surface, cgl::collision::CgoMesh::kNone));
+        World.PlaceFixed(Ground, CollisionGroup::Floor, {}, nullptr);
+
+        {
+            Walker Who;
+            Who.SetRunnerSpec(*Spec);
+            Who.PlaceAt({}, true);
+
+            for (int32_t Frame = 0; Frame < kFrames; ++Frame)
+            {
+                Who.PrepareExecute(kSeconds);
+                Who.Execute(kSeconds);
+                Who.UpdateModel(kSeconds);
+            }
+
+            CHECK(Who.m_Told == std::vector<int32_t>(Now.m_bTells ? kFrames : 0, 160));
+            CHECK(Who.m_Drowned == (Now.m_bDrowns ? kFrames : 0));
+        }
+
+        World.RemoveAll();
+        World.Unload(Ground);
+    }
 }
 
 /** @brief The camera's way of going from one value to another: by a rate, or in a time. */
@@ -8053,7 +8114,7 @@ static void TestPlayerDashes(void)
     const auto Actions = LoadActions(Bytes);
 
     CollisionWorld& World = CollisionWorld::GetInstance();
-    CollisionMeshes Floor = World.Load(MakeCollisionFile(200.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(200.0f, kStone, cgl::collision::CgoMesh::kNone));
     World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
 
     const std::unique_ptr<snow::RunnerSpec> Spec = MakeRunnerSpec();
@@ -8413,7 +8474,7 @@ static void TestScriptMode(void)
     const auto Actions = LoadActions(Bytes);
 
     CollisionWorld& World = CollisionWorld::GetInstance();
-    CollisionMeshes Floor = World.Load(MakeCollisionFile(200.0f, 0x0001, cgl::collision::CgoMesh::kNone));
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(200.0f, kStone, cgl::collision::CgoMesh::kNone));
     World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
     const std::unique_ptr<snow::RunnerSpec> Spec = MakeRunnerSpec();
 
@@ -8545,7 +8606,7 @@ static void TestActionPushes(void)
     const auto Actions = LoadActions(Bytes);
 
     CollisionWorld& World = CollisionWorld::GetInstance();
-    CollisionMeshes Floor = World.Load(MakeCollisionFile(200.0f, 0x0001, cgl::collision::CgoMesh::kNone));
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(200.0f, kStone, cgl::collision::CgoMesh::kNone));
     World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
     const std::unique_ptr<snow::RunnerSpec> Spec = MakeRunnerSpec();
     float Wanted = 0.0f;
@@ -8644,7 +8705,7 @@ static void TestSideView(void)
     using snow::ActionMode;
 
     CollisionWorld& World = CollisionWorld::GetInstance();
-    CollisionMeshes Floor = World.Load(MakeCollisionFile(20.0f, 0x0301, cgl::collision::CgoMesh::kNone));
+    CollisionMeshes Floor = World.Load(MakeCollisionFile(20.0f, kStone, cgl::collision::CgoMesh::kNone));
     World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
     const std::unique_ptr<snow::RunnerSpec> Spec = MakeRunnerSpec();
     Spec->m_RoomJump = Spec->m_Jump;
@@ -8905,6 +8966,7 @@ int main(void)
     TestTurnByCamera();
     TestPlayerInput();
     TestPlayerMoves();
+    TestFloorsWithNumbers();
     TestSpotLight();
     TestStageEnvironment();
     TestLocalSkyLight();

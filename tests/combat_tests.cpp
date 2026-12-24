@@ -772,10 +772,30 @@ static void TestBlow(void)
     };
     const auto GetHits = [](void) { return DamageMan::GetInstance().GetHits(); };
 
+    // A script that waits for a blow hears of it, but not of a buddy's.
+    static constexpr int32_t kStrikes = 229;
+    ScriptCallbacks& Calls = ScriptCallbacks::GetInstance();
+    Calls.Clear();
+    Calls.Add("Struck", 1, ScriptCallbacks::Kind::Message, ScriptCallbacks::Mode::Once, { static_cast<float>(kStrikes) }, {});
+    const auto HasHeard = [&Calls](void)
+    {
+        Calls.Update({ .m_DeltaSeconds = 0.01f });
+
+        return Calls.TakeNext(false).has_value();
+    };
+
+    Player.SetBuddy(true);
+    Player.TellScripts(kStrikes);
+    CHECK(!HasHeard());
+    Player.SetBuddy(false);
+
     Go(2);
+    CHECK(!HasHeard());
     Input.m_FightHeld = 1u << static_cast<uint32_t>(FightButton::Light);
     Go(1);
     CHECK(IsDoing("sws_spd_trg_def_g_c01_begin") && Player.GetCurrentWish() == snow::Wish::Light && GetHits().empty());
+    CHECK(HasHeard());
+    Calls.Clear();
 
     // Nothing gets in before the action says so, and the button that stays down is not pressed again.
     Go(4);

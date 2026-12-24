@@ -411,6 +411,8 @@ void StateActionGlobal::StartLand(bool Anew)
 
 bool StateActionGlobal::UpdateJump(void)
 {
+    static constexpr int32_t kJumps = 219; // to the scripts, for the second jump in the air, too
+
     ActionStateController& Controller = m_Actor.GetController();
     bool HasBegun = false;
 
@@ -474,6 +476,7 @@ bool StateActionGlobal::UpdateJump(void)
     if (HasJumped)
     {
         ++Controller.m_JumpCount;
+        m_Actor.TellScripts(kJumps);
         HasBegun = true;
     }
 
