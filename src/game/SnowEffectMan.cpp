@@ -11,17 +11,6 @@
 #include "game/StageWind.h"
 #include "libtp/xon/ResXon.h"
 
-/** @brief The payload of efd_info.bxon: a name for each row, or none. The type name and id are the file's. */
-struct tpEffectResourceInfo
-{
-    static constexpr uint32_t kTypeId = 0x780DDB39;
-
-    uint32_t m_Count;
-    tp::fnd::RelPtr<tp::fnd::RelPtr<char>> m_Names;
-};
-
-static_assert(sizeof(tpEffectResourceInfo) == 8);
-
 static constexpr const char* kInfoName = "efd_info.bxon";
 
 SnowEffectMan& SnowEffectMan::GetInstance(void)

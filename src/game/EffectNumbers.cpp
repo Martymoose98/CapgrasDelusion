@@ -6,19 +6,6 @@
 #include "libtp/fnd/Hash.h"
 #include "libtp/xon/ResXon.h"
 
-/** @brief The five tables differ in nothing but their type. The names and ids are the files'. */
-template <uint32_t TypeId>
-struct TableOfType : EffectNumberTable
-{
-    static constexpr uint32_t kTypeId = TypeId;
-};
-
-using SnowEftNumTable = TableOfType<0xDBFACCD1>;
-using SnowStageEftNumTable = TableOfType<0x9C6726FF>;
-using SnowEventEftNumTable = TableOfType<0xEBA84F19>;
-using SnowEventUniqueEftNumTable = TableOfType<0x5436063E>;
-using SnowOthersEftNumTable = TableOfType<0x568AF722>;
-
 void EffectNumbers::Load(void)
 {
     if (!m_Pack)
