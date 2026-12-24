@@ -166,7 +166,7 @@ numbers, not from `CActorVehicle`; under it are `CActorKaine` (number 2, 0x140AE
 whether they are there (+0x15120). In C++: `CActorPartner.*`, `WayTrail.*`, `CompanionMan.*`. Built is Kaine, without fighting.
 
 **Who brings them.** Scripts name them by numbers, -2 for her and -3 for him (0x140419730). `_ActivateUniqueActor(-2)` first comes in
-`A_CLIFF_VILLAGE_01`, whose `_SetKaineMode` also makes her an enemy for a while; after that in `A_CENTER_LIBRARY_01`, `A_CENTER_VILLAGE_01`
+`A_CLIFF_VILLAGE_01`, whose `_SetKaineMode` also gives her a fight mode of her own for a while; after that in `A_CENTER_LIBRARY_01`, `A_CENTER_VILLAGE_01`
 and the desert. In all maps together 107 calls bring her and 61 him (measured).
 
 **What she does** is a number (+0x15108) with a function for each. Those that count without a fight:

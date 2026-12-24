@@ -351,12 +351,12 @@ static void SetNoWarp(ScriptCall& Call)
     }
 }
 
-/** @brief 0 is with the player, 1 and 2 against them. 0x1406FC8C0 with 0x140143940 (read). */
+/** @brief 0 is with the player; 1 and 2 are modes of her own for fights. 0x1406FC8C0 with 0x140143940 (read). */
 static void SetKaineMode(ScriptCall& Call)
 {
     if (Call.GetInt(0) != 0)
     {
-        capgras::NotBuilt(0x140143940, "a companion who fights against the player");
+        capgras::NotBuilt(0x140143940, "a companion's own fight mode");
     }
 }
 
