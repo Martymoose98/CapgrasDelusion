@@ -287,7 +287,6 @@ void CGameTask::Update(float DeltaSeconds)
         snow::HitBlood::GetInstance().Update(DeltaSeconds);
         DropItems::GetInstance().Update(DeltaSeconds);
         AppDecalManager::GetInstance().Update(DeltaSeconds);
-        UpdateCamera(DeltaSeconds);
         ScriptSounds::GetInstance().Update(CAudioMan::GetInstance().GetListenerPosition());
 
         if (m_bIsEndRequested)
