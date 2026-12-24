@@ -270,6 +270,12 @@ The difficulty counts at once.
 - *The keys* (0x140483060, 0x1404834D0, read): 26, and any key but Enter and Escape can be chosen. One that is there twice gets a sign, and
   the page cannot be saved like that.
 
+**Ours: "Play Kaine".** The change over to Kaine has a line on both pages: the last one of what a button can be for, and a row below the
+last of the keys. The settings have no place for it among the others, so it has two bytes of its own, +0x8150 and +0x8151, with 0 for the
+usual ones: the left stick pressed, and G. The key counts like the others when one is there twice. The usual button gives way to an action
+that has the left stick, so that no way to hold a pad of the game's is refused; a button of the player's own belongs to the player's own
+layout.
+
 **Different from retail on purpose.** The sizes are only those of 16 to 9 that fit on the monitor, since the menus have no black edges yet.
 "Full screen" is a window without a frame over the monitor, whose mode stays as it is: Windows makes the picture larger, and the player can
 never be left with one that the monitor does not show. The saved size counts at the next start only if it was chosen in this program.

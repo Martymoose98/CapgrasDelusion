@@ -5,6 +5,7 @@
 #include <cstring>
 #include <iterator>
 
+#include "game/InputBindings.h"
 #include "game/OptionOverlay.h"
 
 static constexpr int32_t kMost = 10; // of every bar
@@ -139,6 +140,8 @@ const char* GetOwnOptionText(int32_t Number) noexcept
     {
     case OptionText_FriendlyFire:
         return "Treacherous Bastard";
+    case OptionText_PlayKaine:
+        return "Play Kaine";
     default:
         return nullptr;
     }
@@ -350,6 +353,8 @@ static void CopyControls(const SystemSaveData& From, SystemSaveData& To) noexcep
     std::ranges::copy(From.m_ActionKeys, std::begin(To.m_ActionKeys));
     std::ranges::copy(From.m_WalkKeys, std::begin(To.m_WalkKeys));
     std::ranges::copy(From.m_OtherKeys, std::begin(To.m_OtherKeys));
+    To.m_SwitchButton = From.m_SwitchButton;
+    To.m_SwitchKey = From.m_SwitchKey;
 }
 
 bool IsOptionPageChanged(OptionPage Page, const SystemSaveData& Left, const SystemSaveData& Right) noexcept
@@ -359,7 +364,13 @@ bool IsOptionPageChanged(OptionPage Page, const SystemSaveData& Left, const Syst
         const auto* const pLeft = reinterpret_cast<const uint8_t*>(&Left);
         const auto* const pRight = reinterpret_cast<const uint8_t*>(&Right);
 
-        return Left.m_PadLayout != Right.m_PadLayout || !std::equal(pLeft + kButtonsStart, pLeft + kButtonsEnd, pRight + kButtonsStart);
+        // The usual button can be there as 0 or by its own number.
+        const bool HasSameSwitch =
+            InputBindings::ReadSwitchButton(Left.m_SwitchButton) == InputBindings::ReadSwitchButton(Right.m_SwitchButton) &&
+            InputBindings::ReadSwitchKey(Left.m_SwitchKey) == InputBindings::ReadSwitchKey(Right.m_SwitchKey);
+
+        return Left.m_PadLayout != Right.m_PadLayout || !HasSameSwitch ||
+               !std::equal(pLeft + kButtonsStart, pLeft + kButtonsEnd, pRight + kButtonsStart);
     }
 
     if (Page == OptionPage::Screen && (Left.m_WindowWidth != Right.m_WindowWidth || Left.m_WindowHeight != Right.m_WindowHeight))
@@ -404,6 +415,13 @@ void CopyOptionPage(OptionPage Page, const SystemSaveData& From, SystemSaveData&
         {
             uint8_t& Key = *FindOptionKey(To, Row);
             Key = MoveKeyToKeyboard(Key, To.m_KeyboardLayout, From.m_KeyboardLayout);
+        }
+
+        // The usual one, which is 0, lies in the same place on all three.
+        if (To.m_SwitchKey != 0)
+        {
+            const uint8_t Key = MoveKeyToKeyboard(InputBindings::ReadSwitchKey(To.m_SwitchKey), To.m_KeyboardLayout, From.m_KeyboardLayout);
+            To.m_SwitchKey = InputBindings::StoreSwitchKey(Key);
         }
     }
 

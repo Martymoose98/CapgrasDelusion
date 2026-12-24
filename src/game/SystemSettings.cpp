@@ -137,7 +137,7 @@ void SystemSettings::ApplyInput(const SystemSaveData& Settings)
                             !std::ranges::all_of(Now.m_OtherKeys, IsUnknown);
 
     InputBindings Bindings = HasButtons ? InputBindings(Now.m_PadButtons, Now.m_Keys, Now.m_OtherKeys) : InputBindings();
-    Bindings.SetSwitch(Settings.m_SwitchButton, Settings.m_SwitchKey);
+    Bindings.SetSwitch(Settings.m_PadLayout < ButtonSigns::kLayoutCount ? uint8_t{ 0 } : Settings.m_SwitchButton, Settings.m_SwitchKey);
     InputManager::GetInstance().SetBindings(Bindings);
 }
 

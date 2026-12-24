@@ -238,6 +238,7 @@ private:
     OptionPage m_Page = OptionPage::Settings;    // +0x81C4
     bool m_bIsKeyList = false;                   // +0x81D0 is 2: the list behind the last row of the controls
     std::unique_ptr<OptionOverlay> m_Overlay;    // +0x81CB, +0x81CC and +0x81D0
+    bool m_bWaitsForRelease = false;             // ours: of the key that closed the last one
     bool m_bCameFromDifficulty = false;          // +0x81E9: the page of automatic fighting leads back to the first list then
     int32_t m_ChosenFirst = 0;                   // in the lists before this one
     int32_t m_ChosenPage = 0;

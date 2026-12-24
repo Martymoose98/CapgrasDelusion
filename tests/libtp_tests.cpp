@@ -4263,7 +4263,9 @@ public:
 
         for (size_t Row = 0; Row < kOptionKeyCount; ++Row)
         {
-            *FindOptionKey(Settings, Row) = static_cast<uint8_t>(Row + 1);
+            // One after the other, but for the usual one for Kaine.
+            const auto Key = static_cast<uint8_t>(Row + 1);
+            *FindOptionKey(Settings, Row) = Key == InputBindings::ReadSwitchKey(0) ? tp::hid::kLastKeyCode : Key;
         }
     }
     void OpenWindow(uint32_t Number) override { m_Window = Number; }
@@ -4492,7 +4494,7 @@ static void TestOptionOverlays(void)
     CHECK(!Own.m_Pad->m_Columns[0][5].m_bIsShown && Own.m_Pad->m_Columns[1][2].m_bIsShown);
     Press(Buttons, &MenuInput::m_KeyRight);
     Press(Buttons, &MenuInput::m_KeyDecide);
-    CHECK(Own.m_Dialog.size() == 11 && Own.m_Dialog[2].m_NameText == 30077500);
+    CHECK(Own.m_Dialog.size() == 12 && Own.m_Dialog[2].m_NameText == 30077500);
     Press(Buttons, &MenuInput::m_KeyDown, 2);
     Press(Buttons, &MenuInput::m_KeyDecide);
     CHECK(Own.Answer(true) == kIsTaken);
@@ -4546,6 +4548,102 @@ static void TestOptionOverlays(void)
     Buttons.Update({}, kFrame);
     CHECK(Own.m_Stored == 2 && Own.m_Settings->m_WalkKeys[0] == 2 && Own.m_Settings->m_WalkKeys[1] == 1);
     CHECK(!Own.m_Shown.m_bIsKeys && Own.m_Shown.m_Chosen == 8);
+
+    // Ours, for Kaine: the last row of the keys, which counts like the others.
+    static constexpr int32_t kSwitchRow = static_cast<int32_t>(kSwitchKeyRow);
+    const uint8_t UsualKey = InputBindings::ReadSwitchKey(0);
+    Press(Buttons, &MenuInput::m_KeyDecide);
+    CHECK(Own.m_Shown.m_bIsKeys && Own.m_Rows.size() == kOptionKeyRows + 3 && Own.m_Rows[kSwitchKeyRow].m_NameText == OptionText_PlayKaine);
+    CHECK(Own.m_Rows[kSwitchKeyRow].m_Sign == 244u + UsualKey && !Own.m_Rows[kSwitchKeyRow].m_bIsNoticed);
+    CHECK(Own.m_Rows[kOptionKeyRows].m_Kind == OptionSettingItemListParam::Kind::Space);
+    Press(Buttons, &MenuInput::m_KeyDown, kSwitchRow);
+    Press(Buttons, &MenuInput::m_KeyDecide);
+    CHECK(Own.m_AskedKey == UsualKey);
+    Own.m_PressedKey = uint8_t{ 3 };
+    Buttons.Update({}, kFrame);
+    CHECK(Own.m_Rows[kSwitchKeyRow].m_Sign == 247u && Own.m_Rows[kSwitchKeyRow].m_bIsNoticed && Own.m_Rows[2].m_bIsNoticed);
+    Own.m_PressedKey.reset();
+
+    // As long as the key is down it does not move the cursor, too.
+    static constexpr int32_t kLongHeld = 60;
+    MenuInput StillDown;
+    StillDown.m_bIsActive = true;
+    StillDown.m_KeyForward = BUTTON_HELD;
+
+    for (int32_t Frame = 0; Frame < kLongHeld; ++Frame)
+    {
+        Buttons.Update(StillDown, kFrame);
+    }
+
+    Buttons.Update({}, kFrame);
+    CHECK(Own.m_Shown.m_Chosen == kSwitchRow);
+    Press(Buttons, &MenuInput::m_KeyDecide);
+    Own.m_PressedKey = uint8_t{ 90 };
+    Buttons.Update({}, kFrame);
+    Own.m_PressedKey.reset();
+    CHECK(!Own.m_Rows[kSwitchKeyRow].m_bIsNoticed);
+    Press(Buttons, &MenuInput::m_KeyCancel);
+    Own.Answer(true);
+    Buttons.Update({}, kFrame);
+    Buttons.Update({}, kFrame);
+    CHECK(Own.m_Stored == 3 && Own.m_Settings->m_SwitchKey == 90 && !HasOptionKeyTwice(*Own.m_Settings));
+
+    // The defaults of the page bring the usual one back, which is a 0 in the file.
+    Press(Buttons, &MenuInput::m_KeyDecide);
+    Press(Buttons, &MenuInput::m_KeyUp);
+    Press(Buttons, &MenuInput::m_KeyDecide);
+    Own.Answer(true);
+    Buttons.Update({}, kFrame);
+    CHECK(Own.m_Rows[kSwitchKeyRow].m_Sign == 244u + UsualKey);
+    Press(Buttons, &MenuInput::m_KeyCancel);
+    Own.Answer(true);
+    Buttons.Update({}, kFrame);
+    Buttons.Update({}, kFrame);
+    CHECK(Own.m_Settings->m_SwitchKey == 0);
+
+    // The usual key counts, too, when an action of the game's gets it.
+    SystemSaveData Clash = *Own.m_Settings;
+    PutOptionKey(Clash, 0, UsualKey);
+    CHECK(HasOptionKeyTwice(Clash) && GetOptionKey(Clash, 0) == UsualKey && GetOptionKey(Clash, kOptionKeyRows) == kNothing);
+
+    // The pad: the left stick has it unless a layout uses that. The game's own way to hold a pad is never refused for it.
+    FakeOptionView Pad;
+    Menu Stick(Pad, true, {});
+    static constexpr int32_t kStickRow = 4;
+    static constexpr uint8_t kLeftStick = 14;
+    Stick.Start();
+    Press(Stick, &MenuInput::m_KeyDown, kControlsRow);
+    Press(Stick, &MenuInput::m_KeyDecide, 2);
+    CHECK(Pad.m_Pad->m_Columns[0][kStickRow].m_Button == kLeftStick && Pad.m_Pad->m_Columns[0][kStickRow].m_Text == OptionText_PlayKaine);
+    Press(Stick, &MenuInput::m_KeyCancel);
+    Press(Stick, &MenuInput::m_KeyDown, 7);
+    Press(Stick, &MenuInput::m_KeyDecide);
+    CHECK(Pad.m_Pad->m_Layout == 7 && Pad.m_Pad->m_Columns[0][kStickRow].m_Text == OptionText_PlayKaine);
+
+    // The first button gets it: the stick has nothing then, and the action that the button had has none.
+    Press(Stick, &MenuInput::m_KeyDecide);
+    CHECK(Pad.m_Dialog.back().m_NameText == OptionText_PlayKaine && Pad.m_Dialog.back().m_bIsGrey);
+    Press(Stick, &MenuInput::m_KeyUp);
+    Press(Stick, &MenuInput::m_KeyDecide);
+    CHECK(Pad.Answer(true) == kIsTaken);
+    Stick.Update({}, kFrame);
+    CHECK(Pad.m_Pad->m_Columns[0][0].m_Text == OptionText_PlayKaine && Pad.m_Pad->m_Columns[0][kStickRow].m_Text == -1);
+
+    // Saved, it is there by its number, and going back to the defaults makes it a 0 again.
+    Press(Stick, &MenuInput::m_KeyCancel);
+    CHECK(Pad.Answer(true) == kHasGaps);
+    Stick.Update({}, kFrame);
+    CHECK(Pad.m_Stored == 1 && InputBindings::ReadSwitchButton(Pad.m_Settings->m_SwitchButton) == 0);
+    Press(Stick, &MenuInput::m_KeyDecide);
+    Press(Stick, &MenuInput::m_KeyRight, 2);
+    Press(Stick, &MenuInput::m_KeyDecide);
+    Pad.Answer(true);
+    Stick.Update({}, kFrame);
+    CHECK(Pad.m_Pad->m_Columns[0][kStickRow].m_Text == OptionText_PlayKaine);
+    Press(Stick, &MenuInput::m_KeyCancel);
+    CHECK(Pad.Answer(true) == kSaveChanges);
+    Stick.Update({}, kFrame);
+    CHECK(Pad.m_Stored == 2 && Pad.m_Settings->m_SwitchButton == 0);
 
     // On another keyboard the keys lie elsewhere, and come back.
     static constexpr uint32_t kAzerty = 1;

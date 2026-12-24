@@ -186,6 +186,11 @@ static constexpr int32_t kActionNames[] = { 30077500, 30077400, 30077200, 300773
 
 static_assert(std::size(kActionNames) == InputBindings::kActions);
 
+/** @brief Ours, behind the game's: changing over to Kaine. The settings have it in a place of its own. */
+static constexpr size_t kSwitchAction = InputBindings::kActions;
+
+static int32_t GetActionName(size_t Action) noexcept { return Action == kSwitchAction ? OptionText_PlayKaine : kActionNames[Action]; }
+
 /** @brief The buttons of the pad's pages in their places. 0x140487C50 (read). */
 static constexpr int32_t kPadButtons[OptionPadPage::kColumns][OptionPadPage::kRows] = { { 0, 1, 3, 2, 14, 12, 10 },
                                                                                        { 9, 8, -1, -1, -1, -1, -1 },
@@ -211,8 +216,22 @@ int32_t GetPadLayoutName(int32_t Layout) noexcept
     return Layout >= 0 && Layout < kLayoutCount ? kNames[Layout] : -1;
 }
 
-/** @brief Fills in what every button of the page is for. */
-static void FillPadPage(OptionPadPage& Page, const uint8_t (&Buttons)[InputBindings::kActions])
+/** @brief The button that changes over to Kaine, or none: the usual one gives way to an action of the game's, as in InputBindings. */
+static uint8_t GetSwitchButton(uint8_t Stored, const uint8_t (&Buttons)[InputBindings::kActions]) noexcept
+{
+    const uint8_t Button = InputBindings::ReadSwitchButton(Stored);
+
+    return Stored == 0 && std::ranges::find(Buttons, Button) != std::end(Buttons) ? kNoButton : Button;
+}
+
+/** @brief The button of an action, the one for Kaine included. */
+static uint8_t GetButton(const SystemSaveData& Settings, size_t Action) noexcept
+{
+    return Action == kSwitchAction ? GetSwitchButton(Settings.m_SwitchButton, Settings.m_ActionButtons) : Settings.m_ActionButtons[Action];
+}
+
+/** @brief Fills in what every button of the page is for. @param Switch the button for Kaine */
+static void FillPadPage(OptionPadPage& Page, const uint8_t (&Buttons)[InputBindings::kActions], uint8_t Switch)
 {
     for (size_t Column = 0; Column < OptionPadPage::kColumns; ++Column)
     {
@@ -222,7 +241,13 @@ static void FillPadPage(OptionPadPage& Page, const uint8_t (&Buttons)[InputBindi
             const auto Found = std::ranges::find(Buttons, static_cast<uint8_t>(Button));
             const bool IsUsed = Button >= 0 && Found != std::end(Buttons);
 
-            Page.m_Columns[Column][Row] = { Button, IsUsed ? kActionNames[Found - std::begin(Buttons)] : -1, Button >= 0 };
+            const bool IsSwitch = Button >= 0 && Button == Switch;
+
+            Page.m_Columns[Column][Row] = { Button,
+                                            IsUsed     ? kActionNames[Found - std::begin(Buttons)]
+                                            : IsSwitch ? static_cast<int32_t>(OptionText_PlayKaine)
+                                                       : -1,
+                                            Button >= 0 };
         }
     }
 }
@@ -249,7 +274,7 @@ void OptionPadLayouts::Show(void)
 
     OptionPadPage Page;
     Page.m_Layout = m_Layout;
-    FillPadPage(Page, Buttons);
+    FillPadPage(Page, Buttons, GetSwitchButton(0, Buttons)); // a button of the player's own belongs to the own layout
     Page.m_Columns[PadColumn_Left][kLeftTrigger].m_bIsShown = !HasRightOnly;
     Page.m_Columns[PadColumn_Left][kLeftShoulder].m_bIsShown = !HasRightOnly;
     Page.m_Columns[PadColumn_Right][kRightShoulder].m_bIsShown = !HasLeftOnly;
@@ -300,8 +325,10 @@ OptionOverlay::Result OptionPadLayouts::Update(const MenuInput& Input, float)
 
 // ---- The player's own buttons ----------------------------------------------------------------------------------------------------
 
-/** @brief What a button can be for, in the order of the list: magic keeps its buttons. 0x14048D950 and 0x140482CE0 (read). */
-static constexpr uint8_t kChoices[] = { 3, 2, 0, 1, 14, 8, 9, 10, 13, 11, 12 };
+/**
+ * @brief What a button can be for, in the order of the list: magic keeps its buttons. 0x14048D950 and 0x140482CE0 (read). The last is ours.
+ */
+static constexpr uint8_t kChoices[] = { 3, 2, 0, 1, 14, 8, 9, 10, 13, 11, 12, kSwitchAction };
 
 OptionPadButtons::OptionPadButtons(OptionView& View, SystemSaveData& Copy) : m_View(View), m_Copy(Copy)
 {
@@ -321,7 +348,7 @@ OptionPadButtons::OptionPadButtons(OptionView& View, SystemSaveData& Copy) : m_V
 /** @brief 0x140488730 (read). */
 void OptionPadButtons::Show(void)
 {
-    FillPadPage(m_Page, m_Copy.m_ActionButtons);
+    FillPadPage(m_Page, m_Copy.m_ActionButtons, GetButton(m_Copy, kSwitchAction));
     m_Page.m_Columns[PadColumn_Middle][kApplyRow] = { -1, kApplyText, true };
     m_Page.m_Columns[PadColumn_Right][kDefaultRow] = { -1, kDefaultText, true };
 
@@ -377,12 +404,29 @@ void OptionPadButtons::Assign(void)
 {
     const auto Button =
         static_cast<uint8_t>(m_Page.m_Columns[static_cast<size_t>(m_Page.m_Column)][static_cast<size_t>(m_Page.m_Row)].m_Button);
+    const size_t Action = kChoices[static_cast<size_t>(m_Dialog.GetChosen())];
+
+    if (GetButton(m_Copy, kSwitchAction) == Button)
+    {
+        m_Copy.m_SwitchButton = InputBindings::StoreSwitchButton(kNoButton);
+    }
+
     std::ranges::replace(m_Copy.m_ActionButtons, Button, kNoButton);
-    m_Copy.m_ActionButtons[kChoices[static_cast<size_t>(m_Dialog.GetChosen())]] = Button;
+
+    if (Action == kSwitchAction)
+    {
+        m_Copy.m_SwitchButton = Button == InputBindings::ReadSwitchButton(0) ? uint8_t{ 0 } : InputBindings::StoreSwitchButton(Button);
+    }
+    else
+    {
+        m_Copy.m_ActionButtons[Action] = Button;
+    }
+
     m_Dialog.Close(m_View);
     Show();
 }
 
+/** @brief Whoever has no button for Kaine is not asked about it: the game itself can do without. */
 void OptionPadButtons::AskToSave(bool Leaves)
 {
     const bool HasGaps = std::ranges::any_of(m_Copy.m_ActionButtons, [](uint8_t Button) { return Button >= kButtonCount; });
@@ -399,6 +443,7 @@ OptionOverlay::Result OptionPadButtons::Answer(void)
     const auto Leave = [this](void)
     {
         std::ranges::copy(m_View.GetSettings().m_ActionButtons, std::begin(m_Copy.m_ActionButtons));
+        m_Copy.m_SwitchButton = m_View.GetSettings().m_SwitchButton;
         m_View.ShowPad(nullptr);
 
         return Result::Closed;
@@ -418,6 +463,7 @@ OptionOverlay::Result OptionPadButtons::Answer(void)
         if (IsYes)
         {
             std::ranges::copy(m_View.GetPadLayout(0), std::begin(m_Copy.m_ActionButtons));
+            m_Copy.m_SwitchButton = 0;
             Show();
         }
 
@@ -450,8 +496,9 @@ OptionOverlay::Result OptionPadButtons::Answer(void)
         return Result::Open;
     }
 
-    const auto IsTwice = [this](uint8_t Button)
-    { return Button != kNoButton && std::ranges::count(m_Copy.m_ActionButtons, Button) > 1; };
+    const uint8_t Switch = GetButton(m_Copy, kSwitchAction);
+    const auto IsTwice = [this, Switch](uint8_t Button)
+    { return Button != kNoButton && std::ranges::count(m_Copy.m_ActionButtons, Button) + (Button == Switch ? 1 : 0) > 1; };
 
     if (std::ranges::any_of(m_Copy.m_ActionButtons, IsTwice))
     {
@@ -476,7 +523,7 @@ OptionOverlay::Result OptionPadButtons::Update(const MenuInput& Input, float Del
     {
         if (m_Dialog.Update(m_View, Input, DeltaSeconds))
         {
-            const uint8_t Before = m_Copy.m_ActionButtons[kChoices[static_cast<size_t>(m_Dialog.GetChosen())]];
+            const uint8_t Before = GetButton(m_Copy, kChoices[static_cast<size_t>(m_Dialog.GetChosen())]);
             const int32_t Button =
                 m_Page.m_Columns[static_cast<size_t>(m_Page.m_Column)][static_cast<size_t>(m_Page.m_Row)].m_Button;
             m_View.PlaySe(OptionSound::Decide);
@@ -527,7 +574,7 @@ OptionOverlay::Result OptionPadButtons::Update(const MenuInput& Input, float Del
 
         for (const uint8_t Choice : kChoices)
         {
-            Rows.push_back({ kActionNames[Choice], {}, false, m_Copy.m_ActionButtons[Choice] < kButtonCount });
+            Rows.push_back({ GetActionName(Choice), {}, false, GetButton(m_Copy, Choice) < kButtonCount });
         }
 
         m_Dialog.Open(m_View, std::move(Rows), 0);
@@ -537,7 +584,10 @@ OptionOverlay::Result OptionPadButtons::Update(const MenuInput& Input, float Del
         m_View.PlaySe(OptionSound::Back);
 
         // 0x1404829E0 (inferred from its use): whether something differs from what is saved.
-        if (!std::ranges::equal(m_Copy.m_ActionButtons, m_View.GetSettings().m_ActionButtons))
+        const SystemSaveData& Saved = m_View.GetSettings();
+
+        if (!std::ranges::equal(m_Copy.m_ActionButtons, Saved.m_ActionButtons) ||
+            GetButton(m_Copy, kSwitchAction) != GetButton(Saved, kSwitchAction))
         {
             AskToSave(true);
             return Result::Open;
@@ -584,6 +634,31 @@ uint8_t* FindOptionKey(SystemSaveData& Settings, size_t Row) noexcept
     return Found.m_Index < kWalkKeys ? &Settings.m_WalkKeys[Found.m_Index] : &Settings.m_OtherKeys[Found.m_Index - kWalkKeys];
 }
 
+uint8_t GetOptionKey(const SystemSaveData& Settings, size_t Row) noexcept
+{
+    if (Row == kSwitchKeyRow)
+    {
+        return InputBindings::ReadSwitchKey(Settings.m_SwitchKey);
+    }
+
+    const uint8_t* const pKey = FindOptionKey(const_cast<SystemSaveData&>(Settings), Row); // only read
+
+    return pKey != nullptr ? *pKey : InputBindings::kNothing;
+}
+
+void PutOptionKey(SystemSaveData& Settings, size_t Row, uint8_t Key) noexcept
+{
+    if (Row == kSwitchKeyRow)
+    {
+        Settings.m_SwitchKey = Key == InputBindings::ReadSwitchKey(0) ? uint8_t{ 0 } : InputBindings::StoreSwitchKey(Key);
+    }
+    else if (uint8_t* const pKey = FindOptionKey(Settings, Row))
+    {
+        *pKey = Key;
+    }
+}
+
+/** @brief The key for Kaine counts like the others, the usual one too: without a word it would give way to the action with the same key. */
 bool HasOptionKeyTwice(const SystemSaveData& Settings) noexcept
 {
     std::array<uint8_t, tp::hid::kKeyCount> Counts = {};
@@ -598,12 +673,17 @@ bool HasOptionKeyTwice(const SystemSaveData& Settings) noexcept
         }
     }
 
+    if (const uint8_t Switch = GetOptionKey(Settings, kSwitchKeyRow); Switch != InputBindings::kNothing)
+    {
+        ++Counts[Switch];
+    }
+
     return std::ranges::any_of(Counts, [](uint8_t Count) { return Count > 1; });
 }
 
 OptionKeyQuestion::OptionKeyQuestion(OptionView& View, SystemSaveData& Copy, size_t Row) : m_View(View), m_Copy(Copy), m_Row(Row)
 {
-    m_View.ShowKeyQuestion(*FindOptionKey(Copy, Row));
+    m_View.ShowKeyQuestion(GetOptionKey(Copy, Row));
 }
 
 OptionOverlay::Result OptionKeyQuestion::Update(const MenuInput& Input, float)
@@ -647,7 +727,7 @@ OptionOverlay::Result OptionKeyQuestion::Update(const MenuInput& Input, float)
         return Result::Open;
     }
 
-    *FindOptionKey(m_Copy, m_Row) = *Pressed;
+    PutOptionKey(m_Copy, m_Row, *Pressed);
     m_View.ShowKeyQuestion(std::nullopt);
 
     return Result::Closed;

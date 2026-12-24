@@ -106,6 +106,15 @@ void OptionMenuRootSequence::ShowList(bool IsFirst, OptionPage Page, int32_t Cho
         AddFriendlyFire();
     }
 
+    // Ours, below the last of the keys.
+    if (m_bIsKeyList && m_Rows.size() >= kOptionKeyCount)
+    {
+        OptionRow Row = m_Rows[kOptionKeyCount - 1];
+        Row.m_NameText = OptionText_PlayKaine;
+        Row.m_pField = nullptr;
+        m_Rows.insert(m_Rows.begin() + static_cast<ptrdiff_t>(kSwitchKeyRow), Row);
+    }
+
     uint32_t UsableBits = 0;
 
     for (size_t Row = 0; Row < m_Rows.size(); ++Row)
@@ -175,17 +184,18 @@ void OptionMenuRootSequence::Refresh(void)
             Row.m_bIsMarked = Level != std::end(kLevels) && Level - std::begin(kLevels) == static_cast<ptrdiff_t>(m_Copy->m_Difficulty);
         }
 
-        if (const uint8_t* const pKey = m_bIsKeyList ? FindOptionKey(*m_Copy, Index) : nullptr)
+        if (m_bIsKeyList && Index < kOptionKeyRows)
         {
+            const uint8_t Key = GetOptionKey(*m_Copy, Index);
             size_t Uses = 0;
 
-            for (size_t Other = 0; Other < kOptionKeyCount; ++Other)
+            for (size_t Other = 0; Other < kOptionKeyRows; ++Other)
             {
-                Uses += *FindOptionKey(*m_Copy, Other) == *pKey ? 1u : 0u;
+                Uses += GetOptionKey(*m_Copy, Other) == Key ? 1u : 0u;
             }
 
-            Row.m_Sign = kFirstKeySign + *pKey;
-            Row.m_bIsNoticed = Uses > 1;
+            Row.m_Sign = Key != InputBindings::kNothing ? std::optional(kFirstKeySign + Key) : std::nullopt;
+            Row.m_bIsNoticed = Uses > 1 && Key != InputBindings::kNothing;
         }
 
         if (Row.m_NameText == OptionText_Resolution)
@@ -255,7 +265,11 @@ void OptionMenuRootSequence::Update(const MenuInput& Input, float DeltaSeconds)
         return;
     }
 
-    if (m_Rows.empty())
+    // A key that has just been given to an action is still down, and would move the cursor if it is one that does.
+    const int32_t Moving = Input.GetUp() | Input.GetDown();
+    m_bWaitsForRelease = m_bWaitsForRelease && (Moving & BUTTON_HELD) != 0 && (Moving & BUTTON_PRESSED) == 0;
+
+    if (m_Rows.empty() || m_bWaitsForRelease)
     {
         return;
     }
@@ -327,6 +341,7 @@ void OptionMenuRootSequence::UpdateOverlay(const MenuInput& Input, float DeltaSe
     }
 
     m_Overlay.reset();
+    m_bWaitsForRelease = true;
 
     if (Outcome == OptionOverlay::Result::Store)
     {
@@ -362,7 +377,7 @@ void OptionMenuRootSequence::Decide(void)
     {
         m_View.PlaySe(OptionSound::Decide);
 
-        if (FindOptionKey(*m_Copy, static_cast<size_t>(Row)) != nullptr)
+        if (static_cast<size_t>(Row) < kOptionKeyRows)
         {
             m_Overlay = std::make_unique<OptionKeyQuestion>(m_View, *m_Copy, static_cast<size_t>(Row));
         }
@@ -797,6 +812,8 @@ void OptionMenuRootSequence::Reset(void)
         {
             *FindOptionKey(*m_Copy, Row) = MoveKeyToKeyboard(*FindOptionKey(*m_NewPlayer, Row), 0, m_Copy->m_KeyboardLayout);
         }
+
+        m_Copy->m_SwitchKey = m_NewPlayer->m_SwitchKey;
 
         Refresh();
         return;

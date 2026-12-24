@@ -57,6 +57,7 @@ enum OptionText : int32_t
 
     // Ours, and not in the game's texts: GetOwnOptionText.
     OptionText_FriendlyFire = 2000000000,
+    OptionText_PlayKaine = 2000000002,
 };
 
 /** @brief What stands for on in the place of our own setting: a number that nobody else would leave there. */

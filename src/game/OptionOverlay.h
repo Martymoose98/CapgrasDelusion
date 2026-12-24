@@ -135,7 +135,10 @@ private:
     bool m_bAsks = false;
 };
 
-/** @brief The player's own buttons. 0x140483700 and 0x140484800, the list of what they can be for 0x140483F50 and 0x140485050 (read). */
+/**
+ * @brief The player's own buttons. 0x140483700 and 0x140484800, the list of what they can be for 0x140483F50 and 0x140485050 (read). That
+ * list has one line more than retail's, the last one: changing over to Kaine.
+ */
 class OptionPadButtons final : public OptionOverlay
 {
 public:
@@ -173,6 +176,14 @@ private:
 /** @brief The rows of the page with the keys. 0x140494A70 (read) has which is for what. @return null behind the last of the 26 */
 uint8_t* FindOptionKey(SystemSaveData& Settings, size_t Row) noexcept;
 static constexpr size_t kOptionKeyCount = 26;
+
+/** @brief Ours, below them: the key that changes over to Kaine, which has a place of its own in the settings. */
+static constexpr size_t kSwitchKeyRow = kOptionKeyCount;
+static constexpr size_t kOptionKeyRows = kOptionKeyCount + 1;
+
+/** @brief The key of any of these rows; InputBindings::kNothing for none. */
+uint8_t GetOptionKey(const SystemSaveData& Settings, size_t Row) noexcept;
+void PutOptionKey(SystemSaveData& Settings, size_t Row, uint8_t Key) noexcept;
 
 /** @brief Whether two rows have the same key; so the page cannot be saved. 0x140482210 (read). */
 bool HasOptionKeyTwice(const SystemSaveData& Settings) noexcept;

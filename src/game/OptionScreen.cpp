@@ -1314,7 +1314,12 @@ void OptionScreen::ShowKeyQuestion(std::optional<uint8_t> Key)
     }
 
     std::string Sign;
-    ButtonSigns::Append(Sign, kFirstKeySign + *Key);
+
+    if (*Key != InputBindings::kNothing)
+    {
+        ButtonSigns::Append(Sign, kFirstKeySign + *Key);
+    }
+
     SetLayerShown(*m_KeyWindow, "wait_icon", false);
 
     if (const CompositionNode* const pTexts = m_KeyWindow->FindComposition("info_txt_b"))
