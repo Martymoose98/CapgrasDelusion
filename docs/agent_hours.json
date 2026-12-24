@@ -1,14 +1,14 @@
 {
- "at": "2026-12-24T00:18",
+ "at": "2026-12-24T02:37",
  "agents": 30,
- "hours": 94.6,
- "dollars": 2960,
+ "hours": 97.9,
+ "dollars": 3047,
  "median": 1.9,
- "bytes_per_hour": 33031,
+ "bytes_per_hour": 32589,
  "recent": {
-  "since": "2026-12-22T14:38",
-  "hours": 15.1,
-  "bytes_per_hour": 25445
+  "since": "2026-12-23T15:47",
+  "hours": 12.1,
+  "bytes_per_hour": 29600
  },
  "longest": [
   {
@@ -24,6 +24,10 @@
    "hours": 8.3
   },
   {
+   "name": "Story scripts and scenes",
+   "hours": 7.0
+  },
+  {
    "name": "Effects: formats, simulation, drawing",
    "hours": 6.8
   },
@@ -37,10 +41,6 @@
   },
   {
    "name": "Scripts: Lua, commands, live maps",
-   "hours": 6.2
-  },
-  {
-   "name": "Stage settings, constants, sky",
    "hours": 6.2
   }
  ]

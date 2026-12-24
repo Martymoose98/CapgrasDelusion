@@ -6,28 +6,28 @@
    "layer": "1",
    "part": "The fights",
    "bytes": 3273735,
-   "built": 1108,
+   "built": 1145,
    "share": 19.0
   },
   {
    "layer": "2",
    "part": "The way through the story",
    "bytes": 2508998,
-   "built": 1881,
-   "share": 40.0
+   "built": 1949,
+   "share": 41.0
   },
   {
    "layer": "3",
    "part": "The world beside the story",
    "bytes": 1200884,
-   "built": 631,
+   "built": 643,
    "share": 40.0
   },
   {
    "layer": "4",
    "part": "What the parts above stand on",
    "bytes": 3086137,
-   "built": 1510,
+   "built": 1513,
    "share": 32.0
   },
   {
@@ -55,29 +55,29 @@
    "layer": "game",
    "part": "enemies",
    "bytes": 1111344,
-   "built": 165,
-   "share": 7.8
+   "built": 172,
+   "share": 8.0
   },
   {
    "layer": "snow",
    "part": "combat (bullets, magic, damage)",
    "bytes": 250533,
-   "built": 114,
-   "share": 28.0
+   "built": 115,
+   "share": 29.0
   },
   {
    "layer": "game",
    "part": "combat (bullets, magic, damage)",
    "bytes": 205735,
-   "built": 71,
+   "built": 72,
    "share": 28.0
   },
   {
    "layer": "snow",
    "part": "action commands",
    "bytes": 212571,
-   "built": 116,
-   "share": 17.0
+   "built": 121,
+   "share": 18.0
   },
   {
    "layer": "game",
@@ -90,35 +90,35 @@
    "layer": "snow",
    "part": "player and partners",
    "bytes": 497410,
-   "built": 467,
-   "share": 51.0
+   "built": 484,
+   "share": 54.0
   },
   {
    "layer": "game",
    "part": "player and partners",
    "bytes": 179113,
-   "built": 81,
-   "share": 24.0
+   "built": 87,
+   "share": 25.0
   },
   {
    "layer": "game",
    "part": "events and scripts",
    "bytes": 357632,
-   "built": 251,
-   "share": 66.0
+   "built": 254,
+   "share": 67.0
   },
   {
    "layer": "game",
    "part": "script commands",
    "bytes": 184799,
-   "built": 607,
-   "share": 62.0
+   "built": 655,
+   "share": 66.0
   },
   {
    "layer": "game",
    "part": "items and quests",
    "bytes": 15488,
-   "built": 47,
+   "built": 48,
    "share": 51.0
   },
   {
@@ -132,14 +132,14 @@
    "layer": "game",
    "part": "world and stage",
    "bytes": 177044,
-   "built": 141,
+   "built": 143,
    "share": 64.0
   },
   {
    "layer": "game",
    "part": "menus",
    "bytes": 1350423,
-   "built": 577,
+   "built": 580,
    "share": 29.0
   },
   {
@@ -160,8 +160,8 @@
    "layer": "game",
    "part": "camera",
    "bytes": 202713,
-   "built": 118,
-   "share": 44.0
+   "built": 128,
+   "share": 46.0
   },
   {
    "layer": "snow",
@@ -174,8 +174,8 @@
    "layer": "game",
    "part": "application",
    "bytes": 98929,
-   "built": 74,
-   "share": 28.0
+   "built": 75,
+   "share": 29.0
   },
   {
    "layer": "snow",
@@ -202,8 +202,8 @@
    "layer": "game",
    "part": "actors (base, objects, people)",
    "bytes": 590532,
-   "built": 395,
-   "share": 52.0
+   "built": 407,
+   "share": 53.0
   },
   {
    "layer": "game",
@@ -391,8 +391,8 @@
    "layer": "unknown",
    "part": "folded (identical code of unrelated classes)",
    "bytes": 50619,
-   "built": 79,
-   "share": 36.0
+   "built": 82,
+   "share": 39.0
   },
   {
    "layer": "libtp",
@@ -445,25 +445,25 @@
   }
  ],
  "effort": {
-  "bytes_left": 4877655,
+  "bytes_left": 4852565,
   "hours_left": [
-   148,
-   192
+   149,
+   164
   ],
   "dollars_left": [
-   4621,
-   5998
+   4634,
+   5102
   ],
-  "at": "2026-12-24T00:18",
+  "at": "2026-12-24T02:37",
   "agents": 30,
-  "hours": 94.6,
-  "dollars": 2960,
+  "hours": 97.9,
+  "dollars": 3047,
   "median": 1.9,
-  "bytes_per_hour": 33031,
+  "bytes_per_hour": 32589,
   "recent": {
-   "since": "2026-12-22T14:38",
-   "hours": 15.1,
-   "bytes_per_hour": 25445
+   "since": "2026-12-23T15:47",
+   "hours": 12.1,
+   "bytes_per_hour": 29600
   },
   "longest": [
    {
@@ -477,6 +477,10 @@
    {
     "name": "Post effects, fog, SSAO, SSR",
     "hours": 8.3
+   },
+   {
+    "name": "Story scripts and scenes",
+    "hours": 7.0
    },
    {
     "name": "Effects: formats, simulation, drawing",
@@ -493,14 +497,13 @@
    {
     "name": "Scripts: Lua, commands, live maps",
     "hours": 6.2
-   },
-   {
-    "name": "Stage settings, constants, sky",
-    "hours": 6.2
    }
   ]
  },
  "dates": {
+  "d4f5a8c": "2026-12-24",
+  "afbebd4": "2026-12-24",
+  "a437933": "2026-12-24",
   "679f574": "2026-12-24",
   "7014880": "2026-12-24",
   "6cf2674": "2026-12-24",

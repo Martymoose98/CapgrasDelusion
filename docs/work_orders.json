@@ -19,11 +19,12 @@
     { "at": "2026-12-23T16:12", "functions": 4423, "bytes": 2730937 },
     { "at": "2026-12-23T16:15", "functions": 4423, "bytes": 2730937 },
     { "at": "2026-12-24T00:18", "functions": 4911, "bytes": 2969627 },
-    { "at": "2026-12-24T02:37", "functions": 5134, "bytes": 3082548 }
+    { "at": "2026-12-24T02:37", "functions": 5134, "bytes": 3082548 },
+    { "at": "2026-12-24T04:17", "functions": 5254, "bytes": 3118158 }
   ],
   "groups": ["The way through the story", "Fighting", "People and animals", "Menus", "Picture", "Sound", "Engine and files", "Checks"],
   "orders": [
-    { "group": "Fighting", "status": "doing", "title": "The other enemies, in the order of the story", "detail": "The largest part of the game that is hardly begun. The bosses of the first temple are built, but not yet beaten in one go." },
+    { "group": "Fighting", "status": "doing", "title": "The other enemies, in the order of the story", "detail": "The largest part of the game that is hardly begun. After the first temple." },
     { "group": "Fighting", "status": "todo", "title": "The other spells", "detail": "The execution next; then the others, as the story gives them." },
     { "group": "Fighting", "status": "todo", "title": "Companions who fight", "detail": "Kaine goes along already, but leaves the fighting to the player." },
     { "group": "The way through the story", "status": "doing", "title": "The other scenes of the story", "detail": "The first ones play, with people, light, voices and lips." },
@@ -34,6 +35,10 @@
     { "group": "Engine and files", "status": "todo", "title": "Pads that only DirectInput knows", "detail": "" },
     { "group": "Checks", "status": "todo", "title": "Side by side with the original", "detail": "The same places and moments in both, picture against picture." },
 
+    { "group": "Picture", "status": "done", "title": "The camera at its own speed", "detail": "It went on twice in every picture.", "commit": "d4f5a8c" },
+    { "group": "People and animals", "status": "done", "title": "Faces, and gestures in talks", "detail": "Eight looks for whoever is played, and lips that move with the voice.", "commit": "afbebd4" },
+    { "group": "Fighting", "status": "done", "title": "The bosses of the first temple", "detail": "Beaten in one go by a program, at 60 and 240 pictures a second. The way there from a save file is being tried.", "commit": "a437933" },
+    { "group": "Fighting", "status": "done", "title": "Shades that see nobody", "detail": "They stand, wander, and notice who comes near.", "commit": "a437933" },
     { "group": "Engine and files", "status": "done", "title": "Saving the options, without losing the file", "detail": "The save file could not be read any more after it. One that cannot be read is copied now before it is replaced.", "commit": "679f574" },
     { "group": "Menus", "status": "done", "title": "Signs over what can be used", "detail": "And which button does what there.", "commit": "7014880" },
     { "group": "The way through the story", "status": "done", "title": "The credits", "detail": "", "commit": "6cf2674" },

@@ -3,6 +3,20 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-24 - Faces, and a camera at its own speed
+
+![The player stands in a meadow and looks towards the camera](journal/2026_12_24_face.jpg)
+
+- Whoever is played has a face: eight looks, by what happens, by the action, or because a script says so. In talks the player puts the
+  weapon away, makes gestures, and the lips move until the voice is over.
+- The bosses of the first temple can be beaten. A program that strikes, steps aside and breaks the marks did it in one go, at 60 and at 240
+  pictures a second, in five to six and a half minutes, and the story went on to the next town. It began right before the fight; the way there from a
+  save file was stopped by a window that never led to the next one. That is mended, and the whole way is being tried now.
+- Shades that know of nobody stand about and wander, and notice who comes near, from behind as well.
+- Forty more of the scripts' commands, among them a camera that comes close at doors.
+- Found by measuring a scripted way of the camera: it took half the time that it should. The camera in play was moved on twice in every picture,
+  since 22 December. It turns half as fast now, as in the original; the options for it work.
+
 ## 2026-12-24 - Signs, blocks, and shades that think before they strike
 
 ![The player in front of a door with an orange arrow over it, and the key for it in the corner](journal/2026_12_24_signs.jpg)
