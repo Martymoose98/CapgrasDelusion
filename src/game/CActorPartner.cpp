@@ -360,6 +360,8 @@ void CActorPartner::Begin(State New)
 {
     static constexpr float kJump = 0.24f; // metres in a sixtieth of a second
     static constexpr float kShortBlend = 0.05f;
+    static constexpr float kPause = 1.5f; // seconds of coming nearer without magic
+    static constexpr float kPauseInFirstPart = 1.0f;
 
     switch (New)
     {
@@ -385,6 +387,10 @@ void CActorPartner::Begin(State New)
 
     case State::Roll:
         Play(Move::Roll, false, kUsualBlend);
+        break;
+
+    case State::Approach:
+        m_ApproachPause = IsInFirstPart() ? kPauseInFirstPart : kPause;
         break;
 
     case State::Watch:
@@ -1726,7 +1732,7 @@ void CActorPartner::SeekForScript(void)
 
 const char* CActorKaine::GetMotionName(Move Which) const noexcept
 {
-    // 0x141129320, by the numbers 0, 1, 2, 13, 28 to 31, 5, 67, 14 to 22, 56, 58, 59, 65, 68 to 70, 36 to 39, 41 to 46 and 49.
+    // 0x141129320, by the numbers 0, 1, 2, 13, 28 to 31, 5, 67, 14 to 22, 56, 58, 59, 65, 68 to 70, 36 to 39, 41 to 46, 49 and 24 to 26.
     static constexpr const char* kNames[] = {
         "_01_stay^lo_01", "_01_walk^lo_01", "_01_dash^lo_01", "_01_turn_01",          "_01_jump^s_01",
         "_01_jump^01_01", "_01_jump^02_01", "_01_jump^e_01",  "_01_stayturn^l^lo_01", "_01_escape^f_01",
@@ -1737,6 +1743,7 @@ const char* CActorKaine::GetMotionName(Move Which) const noexcept
         "_dm_damages^b_01", "_dm_damages^l_01", "_dm_damages^r_01", "_dm_damagem^l_01", "_dm_damagem^r_01",
         "_dm_damagel^f_01", "_dm_damagel^b_01", "_dm_damagel^f^standup_01", "_dm_damagel^b^standup_01",
         "_dm_blow^f_01", "_dm_blow^f^recover_01",
+        "_at_magic^c02_01", "_at_magic^c03^s_01", "_at_magic^c03^lo_01",
     };
     static_assert(std::size(kNames) == static_cast<size_t>(Move::Count));
 

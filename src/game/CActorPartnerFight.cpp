@@ -6,7 +6,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActorPlayable.h"
-#include "game/BattleSense.h"
+#include "game/BulletMan.h"
 #include "game/CPlayerParam.h"
 #include "game/CollisionWorld.h"
 #include "game/DamageInfo.h"
@@ -17,7 +17,7 @@
 
 /**
  * @brief How somebody who goes along fights in a mode of their own, which a script gives them (0x140143940). Retail has all of it in the
- * same functions with which they fight beside the player; that is not built, nor is their magic.
+ * same functions with which they fight beside the player; that is not built.
  */
 
 using tp::K_MATH::CVector;
@@ -25,6 +25,7 @@ using tp::K_MATH::CVector;
 static constexpr float kFramesPerSecond = 60.0f;
 static constexpr float kUsualBlend = 0.2f; // 0x140ABEBE4
 static constexpr float kPercent = 100.0f;
+static constexpr int32_t kSecondOfThree = 1; // whose numbers in CPlayerParam
 
 /** @brief One blow of the nine: 0x141101940, 56 bytes each (measured), without what only the look of it needs. */
 struct PartnerBlow
@@ -70,8 +71,6 @@ static float GetYawOf(const CVector& Way) noexcept { return std::atan2(Way.m_X, 
 void CActorPartner::SetFightMode(FightMode New) noexcept
 {
     static constexpr float kFirstLeapAfter = 15.0f; // seconds
-    static constexpr int32_t kSecondOfThree = 1;
-
     using Flags = Param::ParameterSetAccessor;
 
     if (New == FightMode::Unknown1)
@@ -102,8 +101,6 @@ void CActorPartner::SetFightMode(FightMode New) noexcept
 
 void CActorPartner::SetFixedLevel(int32_t Level) noexcept
 {
-    static constexpr int32_t kSecondOfThree = 1;
-
     CPlayerParam::Get(kSecondOfThree).SetLevel(Level >= 0 ? Level : CPlayerParam::Get(0).GetLevel(), true, true);
 }
 
@@ -144,7 +141,18 @@ void CActorPartner::Fight(CActor& Whom, float Seconds)
 {
     m_BlowPause = std::max(m_BlowPause - Seconds, 0.0f);
     m_LeapPause = std::max(m_LeapPause - Seconds, 0.0f);
+    m_ApproachPause = std::max(m_ApproachPause - Seconds, 0.0f);
     GoWithPush(Seconds * kFramesPerSecond);
+
+    // In 0x140141C80 (read): in the second part their magic never lasts for long, but it comes back at once.
+    if (RagesNow())
+    {
+        static constexpr float kMagicPerSecond = 4.0f * kFramesPerSecond;
+
+        CPlayerParam& Numbers = CPlayerParam::Get(kSecondOfThree);
+        Numbers.SetMagic(Numbers.GetMagic() + kMagicPerSecond * Seconds);
+        capgras::NotBuilt(0x140133650, "how a companion looks and sounds while she rages");
+    }
 
     switch (m_State)
     {
@@ -159,6 +167,10 @@ void CActorPartner::Fight(CActor& Whom, float Seconds)
         break;
     case State::Thrown:
         GoThrown(Seconds);
+        break;
+    case State::Shoot:
+    case State::ShootStrongly:
+        GoOnWithMagic(Whom);
         break;
     case State::Step:
         if (HasMotionEnded())
@@ -222,6 +234,11 @@ void CActorPartner::StayInFight(const CActor& Whom)
         return;
     }
 
+    if (TryMagic(Whom))
+    {
+        return;
+    }
+
     if (!MayStrike(Whom))
     {
         if (Happens(kApproachEvery))
@@ -268,6 +285,11 @@ void CActorPartner::Approach(const CActor& Whom)
             Change(State::Watch);
         }
 
+        return;
+    }
+
+    if (m_ApproachPause <= 0.0f && TryMagic(Whom))
+    {
         return;
     }
 
@@ -442,12 +464,133 @@ void CActorPartner::AddBlowHits(void)
     }
 }
 
+// ---- magic ------------------------------------------------------------------------------------------------------------------------------
+
+/** @brief 0x14013D4C0 (read). */
+bool CActorPartner::MayUseMagicOn(const CActor& Whom) const
+{
+    static constexpr float kFarthest = 20.0f; // more against three bosses, whom only the player fights
+    static constexpr uint32_t kInWay = 0x43;  // groups of the collision
+
+    if (!m_bMayUseMagic || GetReachTo(Whom) >= kFarthest)
+    {
+        return false;
+    }
+
+    const CollisionHit Between = CollisionWorld::GetInstance().CheckLine(GetWaist(), Whom.GetWaist(), kInWay);
+
+    return !Between.m_bHit || CActor::Find({ Between.m_Owner.m_Index, Between.m_Owner.m_Serial }) == &Whom;
+}
+
+/** @brief 365: 0x140144570 (read), which chooses between a shot and a stronger one. */
+bool CActorPartner::TryMagic(const CActor& Whom)
+{
+    static constexpr float kChance = 6.0f; // percent, in a rage
+    static constexpr float kCost = 35.0f;
+    static constexpr float kStrongCost = 85.0f;
+    static constexpr float kSameHeight = 1.5f; // metres
+    static constexpr float kFlat = 0.35f;      // radians
+    static constexpr float kPlainChance = 80.0f;
+    static constexpr float kStrongChance = 10.0f; // from another height
+    static constexpr float kBlend = 0.1f;
+    static constexpr float kStrongBlend = 0.8f;
+    static constexpr float kStrongFrom = 185.0f; // frame
+    static constexpr float kNextBlend = 0.05f;
+
+    CPlayerParam& Numbers = CPlayerParam::Get(kSecondOfThree);
+
+    if (Numbers.GetMagic() < kCost || !HappensInSixtieth(kChance) || !MayUseMagicOn(Whom))
+    {
+        return false;
+    }
+
+    const CVector Way = Whom.GetWaist() - GetWaist();
+    const float Height = std::fabs(Way.m_Y);
+    const bool IsLevel = Height <= kSameHeight && std::atan2(Height, tp::K_MATH::GetLength(OnGround(Way))) <= kFlat;
+    const float Dice = GameRandom::GetFloat(0.0f, kPercent);
+    const bool IsStrong = IsLevel ? Dice > kPlainChance : Dice <= kStrongChance;
+
+    if (Numbers.GetMagic() < (IsStrong ? kStrongCost : kCost))
+    {
+        return false;
+    }
+
+    Numbers.SetMagic(Numbers.GetMagic() - (IsStrong ? kStrongCost : kCost));
+    TurnTo(Whom);
+    m_bHasShot = false;
+    m_Push = {};
+
+    if (IsStrong)
+    {
+        const int32_t Motion = GetMotion().IsCreated() ? GetMotion().Find(GetMotionName(Move::StrongMagicBegins)) : -1;
+        Play(Motion, false, kStrongBlend, 1.0f, kStrongFrom);
+        m_Move = Move::StrongMagicBegins;
+        PlayNext(Move::StrongMagic, false, kNextBlend);
+    }
+    else
+    {
+        Play(Move::Magic, false, kBlend);
+    }
+
+    Change(IsStrong ? State::ShootStrongly : State::Shoot);
+
+    return true;
+}
+
+/** @brief 369 and 370: 0x14013A3A0 and 0x140139050 (read), but for the light at their hands (effect 0x1396). */
+void CActorPartner::GoOnWithMagic(const CActor& Whom)
+{
+    static constexpr float kTurnsUntil = 28.0f; // frames
+    static constexpr float kStrongTurnsUntil = 75.0f;
+    static constexpr float kShootsAt = 36.0f;
+    static constexpr float kStrongShootsAt = 77.0f;
+    static constexpr int32_t kBullet = 102;
+    static constexpr int32_t kStrongBullet = 130;
+    static constexpr int32_t kHand = 1;
+    static constexpr int32_t kStrongPlace = 8;
+    static constexpr float kAhead = 0.6f; // a cosine: whoever is further aside is not aimed at
+
+    const bool IsStrong = m_State == State::ShootStrongly;
+    const bool IsBeginning = m_Move == Move::StrongMagicBegins;
+    const float Frame = GetMotionFrame();
+
+    if (IsBeginning || Frame < (IsStrong ? kStrongTurnsUntil : kTurnsUntil))
+    {
+        TurnTo(Whom);
+    }
+
+    if (!IsBeginning && !m_bHasShot && Frame >= (IsStrong ? kStrongShootsAt : kShootsAt))
+    {
+        const int32_t Part = IsStrong ? kStrongPlace : kHand;
+        const CVector From = HasPart(Part) ? GetPartPlace(Part).GetColumn(tp::K_MATH::kTranslationColumn) : GetWaist();
+        const CVector Ahead = GetMatrix().GetColumn(tp::K_MATH::kForwardColumn);
+        const CVector ToThem = tp::K_MATH::Normalize(Whom.GetWaist() - From);
+        const CVector Way = tp::K_MATH::DotProduct(ToThem, Ahead) >= kAhead ? ToThem : Ahead;
+
+        BulletShot Shot;
+        Shot.m_Number = IsStrong ? kStrongBullet : kBullet;
+        Shot.m_Strength = static_cast<float>(CPlayerParam::Get(kSecondOfThree).GetMagicAttack_maybe());
+        Shot.m_Shooter = GetHandle();
+        Shot.m_Kinds = GetTargets();
+        Shot.m_Place = tp::K_MATH::MakeRotationY(GetYawOf(Way)) * tp::K_MATH::MakeRotationX(-std::asin(std::clamp(Way.m_Y, -1.0f, 1.0f)));
+        Shot.m_Place.SetColumn(tp::K_MATH::kTranslationColumn, From);
+        BulletMan::GetInstance().Make(Shot);
+        m_bHasShot = true;
+    }
+
+    if (HasMotionEnded() && !m_Next)
+    {
+        Change(State::Stay);
+    }
+}
+
 // ---- being hit --------------------------------------------------------------------------------------------------------------------------
 
 float CActorPartner::GetEvadeChance(const DamageInfo& Hit) noexcept
 {
     static constexpr float kUsual = 40.0f; // 60 for a blow that comes down steeply: it is not known here which do
     static constexpr float kInFirstPart = 10.0f;
+    static constexpr float kInRage = 15.0f;
     static constexpr float kLate = 0.9f; // of the life
     static constexpr int32_t kFirstOfMagic = 6;
     static constexpr int32_t kLastOfMagic = 7;
@@ -464,6 +607,11 @@ float CActorPartner::GetEvadeChance(const DamageInfo& Hit) noexcept
     else
     {
         m_MagicHits = 0;
+    }
+
+    if (RagesNow() && !Hit.Has(DamageFlag_Throws | DamageFlag_ThrowsFar))
+    {
+        Chance = kInRage;
     }
 
     return GetLifeShare() <= kLate && !m_bMayUseMagic && !std::exchange(m_bHasEvadedLate, true) ? kPercent : Chance;
@@ -636,7 +784,9 @@ bool CActorPartner::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
 
     if (!Hit.Has(DamageFlag_Unknown1000000))
     {
-        if (m_BlowPause <= 0.0f && !IsInAir() && GameRandom::GetFloat(0.0f, kPercent) < GetEvadeChance(Hit) && StepAside())
+        const bool IsShooting = m_State == State::Shoot || m_State == State::ShootStrongly;
+
+        if (m_BlowPause <= 0.0f && !IsInAir() && !IsShooting && GameRandom::GetFloat(0.0f, kPercent) < GetEvadeChance(Hit) && StepAside())
         {
             return false;
         }

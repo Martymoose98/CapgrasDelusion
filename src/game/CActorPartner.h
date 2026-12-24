@@ -49,6 +49,8 @@ public:
         AlongWall = 18, // until there is a way past it
         Roll = 20,      // over or through what is in the way
         Step = 21,      // aside from a blow
+        Shoot = 23,
+        ShootStrongly = 24,
     };
 
     /** @brief +0x15E94, which scripts set. */
@@ -205,6 +207,9 @@ protected:
         RiseAfterBehind,
         Blown, // off the feet
         BlownRecovers,
+        Magic,
+        StrongMagicBegins,
+        StrongMagic,
         Count,
     };
 
@@ -262,6 +267,10 @@ private:
     void AddBlowHits(void);
     void Watch(const CActor& Whom);
     void GoThrown(float Seconds);
+    bool RagesNow(void) const noexcept { return m_FightMode == FightMode::Own && m_bMayUseMagic; }
+    bool MayUseMagicOn(const CActor& Whom) const;
+    bool TryMagic(const CActor& Whom);
+    void GoOnWithMagic(const CActor& Whom);
     void TurnTo(const CActor& Whom) noexcept;
     float GetReachTo(const CActor& Whom) const noexcept;
     bool MayStrike(const CActor& Whom) const noexcept;
@@ -338,6 +347,8 @@ private:
     std::array<uint32_t, kSpansOfBlow> m_BlowIds{}; // +0x15CA8, DamageInfo::m_Blow
     float m_BlowPause = 0.0f;                       // +0x15EC4, seconds
     float m_LeapPause = 0.0f;                       // +0x15EE4
+    float m_ApproachPause = 0.0f;                   // +0x15ED0, before magic
+    bool m_bHasShot = false;                        // in this one
     int32_t m_MagicHits = 0;                        // +0x15EDC, since the last one that they stepped aside from
     bool m_bHasEvadedLate = false;                  // +0x15EE0
     bool m_bIsBlown = false;                        // +0x15CB8, slot 16
