@@ -98,6 +98,7 @@
 #include "libtp/gx/SceneSpotLight.h"
 #include "libtp/gx/TexHead.h"
 #include "libtp/mot/CMotionManagerBase.h"
+#include "libtp/movie/MovieReaderWin.h"
 #include "libtp/res/Kpk.h"
 #include "libtp/res/PieceStream.h"
 #include "libtp/res/ResXonAssetParam.h"
@@ -3232,6 +3233,31 @@ static void TestTitleWindows(void)
     Bench.RunUntil(Title::State::PressAnyButton);
     CHECK((Bench.m_View.m_Movies == std::vector<std::string>{ "MOVIE_ATRACT_REPLICANT" }));
     CHECK(Bench.m_View.IsAtMarker(TitleNode::Title, TitleMarker::Show));
+}
+
+/** @brief A film that is not there, and a file with something else in it: nobody waits for ever. */
+static void TestMovieReader(void)
+{
+    const std::filesystem::path Wrong = std::filesystem::temp_directory_path() / "capgras_no_movie.arc";
+    std::ofstream(Wrong, std::ios::binary) << "MARC and no more";
+
+    for (const std::filesystem::path& Path : { std::filesystem::path("no_such_folder/no_movie.arc"), Wrong })
+    {
+        tp::movie::MovieReaderWin Reader;
+        CHECK(!Reader.IsOpen() && !Reader.IsReady());
+        Reader.Open(Path);
+
+        while (!Reader.IsReady())
+        {
+            Sleep(1);
+        }
+
+        CHECK(Reader.HasFailed() && Reader.IsAtEnd() && Reader.Take(1.0) == nullptr);
+        Reader.Close();
+        CHECK(!Reader.IsOpen() && !Reader.HasFailed());
+    }
+
+    std::filesystem::remove(Wrong);
 }
 
 static void TestTitleChapters(void)
@@ -8097,6 +8123,7 @@ int main(void)
     TestTitleFlow();
     TestTitleWindows();
     TestTitleChapters();
+    TestMovieReader();
     TestChapterTasks();
     TestChapterBegins();
     TestTitleLocked();

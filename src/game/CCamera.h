@@ -129,6 +129,14 @@ public:
     /** @brief Near and far, or nothing as long as those of the surroundings are right. */
     const std::optional<std::pair<float, float>>& GetClipPlanes(void) const noexcept { return m_ClipPlanes; }
 
+    /**
+     * @brief Whether the camera stays in front of walls: as a script says, and not for so many seconds. 0x14435AFC1 and 0x1432E7E24,
+     * written in 0x1406F7440 and 0x1406F7470 (read); that they are asked together is inferred.
+     */
+    void SetCollides(bool Value) noexcept { m_bCollides = Value; }
+    void SetSecondsWithoutWalls(float Value) noexcept { m_SecondsWithoutWalls = Value; }
+    bool Collides(void) const noexcept { return m_bCollides && m_SecondsWithoutWalls <= 0.0f; }
+
     /** @brief Lets every camera work itself out and takes over the active one. 0x1403459A0 with 0x1403F1150 (read). */
     void Update(float Seconds);
 
@@ -156,5 +164,7 @@ private:
     float m_View = 0.0f;                                           // +0x2C0
     CameraShakes m_Shakes;                                         // +0x4D8
     std::optional<std::pair<float, float>> m_ClipPlanes;
+    bool m_bCollides = true;
+    float m_SecondsWithoutWalls = 0.0f;
     CameraState m_State;
 };

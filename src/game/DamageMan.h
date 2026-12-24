@@ -47,6 +47,9 @@ public:
      */
     static CollisionHit FindTouchedBody(const CActor& Whom, const DamageInfo& Hit);
 
+    /** @brief Whether it touches somebody who is a box: 0x1401A1340 and 0x1401A1140 (read); 0x1401A1570 for rings was not. */
+    static bool TouchesHitBox(const CActor& Whom, const DamageInfo& Hit, const tp::K_MATH::CMatrix& Place) noexcept;
+
 private:
     DamageMan(void);
 
@@ -66,6 +69,14 @@ bool TouchesBall(const tp::K_MATH::CVector& Center, float Radius, const tp::K_MA
 /** @brief The ball's radius makes each axis longer. 0x1400A2820 (read). @param Axes half of each */
 bool TouchesEllipsoid(const tp::K_MATH::CVector& Center, float Radius, const tp::K_MATH::CMatrix& Place,
                       const tp::K_MATH::CVector& Axes) noexcept;
+
+/**
+ * @brief A box against a hit that is not a ball either. Retail lets GJK find the nearest points (0x1400A2A30, read); ours has no need of
+ * it for these two shapes.
+ * @param Box its middle and its axes, without a scale
+ */
+bool TouchesBox(const tp::K_MATH::CMatrix& Box, const tp::K_MATH::CVector& HalfEdges, const tp::K_MATH::CMatrix& Place,
+                const tp::K_MATH::CVector& Axes) noexcept;
 
 /**
  * @brief The shell of a ball, cut off on each of the three axes. 0x1400E1A60 (read): the matrix must not be scaled.

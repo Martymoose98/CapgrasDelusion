@@ -12,6 +12,7 @@
 #include "game/AssetManager.h"
 #include "game/BgManager.h"
 #include "game/BulletMan.h"
+#include "game/CMovieMan.h"
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
 #include "game/CameraShaker.h"
@@ -109,6 +110,8 @@ void GameApplication::AddFirstTasks(void)
     GameLoopTaskManager& Tasks = GameLoopTaskManager::GetInstance();
     s_pInstance = this;
 
+
+    CMovieMan::GetInstance().SetGameFolder(m_GameFolder);
 
     if (m_bHasSound)
     {

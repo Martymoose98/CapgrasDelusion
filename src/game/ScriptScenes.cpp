@@ -9,6 +9,7 @@
 
 #include "capgras/ByteRange.h"
 #include "capgras/Log.h"
+#include "game/ActorKinds.h"
 #include "game/ActorMan.h"
 #include "game/AssetManager.h"
 #include "game/CActorDoor.h"
@@ -202,6 +203,226 @@ void ScriptScenes::Set(int32_t Scene, int32_t Group, Kind Only)
     }
 }
 
+/** @brief The head of a file of places, and what is in it. 0x14040F0C0, 0x14040F010 and 0x14040EF70 (read). */
+struct PlacesHeader
+{
+    static constexpr uint32_t kMagic = 0x01465043; // "CPF" and a 1
+
+    uint32_t m_Magic;
+    uint32_t m_ActorCount;
+    uint32_t m_EffectCount;
+    uint32_t m_ActorsOffset;
+    uint32_t m_EffectsOffset;
+};
+
+struct ActorPlace
+{
+    char m_Name[32];
+    float m_Matrix[4][4]; // left, up, ahead, and where
+    int32_t m_Number;
+};
+
+struct EffectPlace
+{
+    uint32_t m_Number;
+    float m_Matrix[4][4];
+    int32_t m_Unknown44;
+};
+
+static_assert(sizeof(PlacesHeader) == 20 && sizeof(ActorPlace) == 100 && sizeof(EffectPlace) == 72);
+
+static tp::K_MATH::CMatrix ToMatrix(const float (&Source)[4][4]) noexcept
+{
+    tp::K_MATH::CMatrix Result;
+
+    for (int32_t Column = 0; Column < static_cast<int32_t>(std::size(Source)); ++Column)
+    {
+        Result.SetColumn(Column, { Source[Column][0], Source[Column][1], Source[Column][2] });
+    }
+
+    return Result;
+}
+
+/** @brief The records of one kind, or none if the file is shorter than it says. */
+template <typename Record>
+static std::span<const Record> GetRecords(std::span<const uint8_t> File, uint32_t PlacesHeader::*pCount, uint32_t PlacesHeader::*pOffset)
+{
+    if (File.size() < sizeof(PlacesHeader))
+    {
+        return {};
+    }
+
+    const auto& Header = *reinterpret_cast<const PlacesHeader*>(File.data());
+    const uint64_t End = Header.*pOffset + static_cast<uint64_t>(Header.*pCount) * sizeof(Record);
+
+    if (Header.m_Magic != PlacesHeader::kMagic || End > File.size())
+    {
+        return {};
+    }
+
+    return { reinterpret_cast<const Record*>(File.data() + Header.*pOffset), Header.*pCount };
+}
+
+static std::span<const ActorPlace> GetActors(std::span<const uint8_t> File)
+{
+    return GetRecords<ActorPlace>(File, &PlacesHeader::m_ActorCount, &PlacesHeader::m_ActorsOffset);
+}
+
+static std::string GetName(const ActorPlace& Source) { return { Source.m_Name, strnlen(Source.m_Name, sizeof(Source.m_Name)) }; }
+
+std::span<const uint8_t> ScriptScenes::GetPlaces(const PlacesFile& File)
+{
+    if (!File.m_Pack || !File.m_Pack->IsReady())
+    {
+        return {};
+    }
+
+    for (const std::unique_ptr<tp::res::Resource>& Part : File.m_Pack->GetResources())
+    {
+        if (const auto* const pFile = dynamic_cast<const tp::res::ResFile*>(Part.get()))
+        {
+            return pFile->GetHeader();
+        }
+    }
+
+    return {};
+}
+
+void ScriptScenes::LoadPlaces(int32_t File)
+{
+    static constexpr size_t kLongestName = 256;
+
+    if (std::any_of(m_Places.begin(), m_Places.end(), [File](const PlacesFile& Asked) { return Asked.m_Number == File; }))
+    {
+        return;
+    }
+
+    // Retail has them all in memory; here only those that are asked for.
+    char Name[kLongestName];
+    snprintf(Name, sizeof(Name), "old_resource/pos/%s_pos%03d_scrl", CGameTask::GetInstance().GetNamedMap(), File);
+    std::transform(std::begin(Name), std::end(Name), Name, [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
+    m_Places.push_back({ File, AssetManager::GetInstance().Load(AssetManager::Owner::Script, Name) });
+}
+
+bool ScriptScenes::IsLoading(void)
+{
+    ScriptActors& Actors = ScriptActors::GetInstance();
+    bool IsWaiting = m_File && m_File->IsLoading();
+
+    for (PlacesFile& File : m_Places)
+    {
+        if (File.m_Pack && File.m_Pack->IsLoading())
+        {
+            IsWaiting = true;
+        }
+        else if (!File.m_bIsRead)
+        {
+            File.m_bIsRead = true;
+
+            for (const ActorPlace& Next : GetActors(GetPlaces(File)))
+            {
+                Actors.LoadModel(GetName(Next));
+            }
+        }
+    }
+
+    for (; m_AskedLevelPlaces < m_LevelPlaces.size(); ++m_AskedLevelPlaces)
+    {
+        Actors.LoadModel(m_LevelPlaces[m_AskedLevelPlaces].m_Name);
+    }
+
+    return IsWaiting;
+}
+
+void ScriptScenes::PutByName(std::string_view Name, int32_t Number, int32_t Group, const tp::K_MATH::CMatrix& Place)
+{
+    static constexpr int32_t kNumberOfPlaces = 1001; // by which scripts know all of them together: 0x1404259C0 (read)
+
+    if (FindActorKind(Name) == nullptr)
+    {
+        PutActor({ Kind::Actor, std::string(Name), 0 }, Group, Place);
+        return;
+    }
+
+    const CActor* const pActor = ScriptActors::GetInstance().Put(ScriptActors::Kind::Enemy, Number, kNumberOfPlaces, Place);
+
+    if (pActor != nullptr)
+    {
+        m_Groups[static_cast<size_t>(Group)].push_back({ 0, pActor->GetHandle() });
+    }
+}
+
+void ScriptScenes::SetPlaces(int32_t File, int32_t Group, Kind Only)
+{
+    const auto Found =
+        std::find_if(m_Places.begin(), m_Places.end(), [File](const PlacesFile& Asked) { return Asked.m_Number == File; });
+
+    if (Found == m_Places.end() || Group < 0 || Group >= kGroupCount)
+    {
+        return;
+    }
+
+    const std::span<const uint8_t> Bytes = GetPlaces(*Found);
+    const std::span<const ActorPlace> Actors = GetActors(Bytes);
+    const std::span<const EffectPlace> Effects =
+        GetRecords<EffectPlace>(Bytes, &PlacesHeader::m_EffectCount, &PlacesHeader::m_EffectsOffset);
+
+    if (Only == Kind::None || Only == Kind::Actor)
+    {
+        for (const ActorPlace& Next : Actors)
+        {
+            PutByName(GetName(Next), Next.m_Number, Group, ToMatrix(Next.m_Matrix));
+        }
+    }
+
+    if (Only == Kind::None || Only == Kind::Effect)
+    {
+        for (const EffectPlace& Next : Effects)
+        {
+            m_Effects[static_cast<size_t>(Group)].push_back(
+                SnowEffectMan::GetInstance().CreateByNumber(Next.m_Number, ToMatrix(Next.m_Matrix)));
+        }
+    }
+
+    capgras::Log("places %d: %zu things and %zu effects", File, Actors.size(), Effects.size());
+}
+
+void ScriptScenes::AddLevelPlace(int32_t Scene, bool IsThing, const char* pName, int32_t Number, const tp::K_MATH::CMatrix& Place)
+{
+    if (Scene < 0)
+    {
+        capgras::NotBuilt(0x14041C7C0, "what stands in a level by itself, without a script that puts it up");
+        return;
+    }
+
+    m_LevelPlaces.push_back({ Scene, IsThing, pName, Number, Place });
+}
+
+void ScriptScenes::SetLevelPlaces(int32_t Scene)
+{
+    if (Scene < 0 || Scene >= kGroupCount)
+    {
+        return;
+    }
+
+    for (const LevelPlace& Next : m_LevelPlaces)
+    {
+        if (Next.m_Scene != Scene)
+        {
+            continue;
+        }
+
+        if (Next.m_bIsThing)
+        {
+            PutActor({ Kind::Actor, Next.m_Name, Next.m_Number }, Scene, Next.m_Place);
+        }
+        else
+        {
+            PutByName(Next.m_Name, Next.m_Number, Scene, Next.m_Place);
+        }
+    }
+}
+
 void ScriptScenes::PutActor(const NodeName& Name, int32_t Group, const tp::K_MATH::CMatrix& Place)
 {
     std::string Model = Name.m_Text;
@@ -283,6 +504,10 @@ CActor* ScriptScenes::Find(int32_t Number) const noexcept
 
 void ScriptScenes::Clear(void) noexcept
 {
+    m_Places.clear();
+    m_LevelPlaces.clear();
+    m_AskedLevelPlaces = 0;
+
     for (std::vector<Item>& Group : m_Groups)
     {
         Group.clear();

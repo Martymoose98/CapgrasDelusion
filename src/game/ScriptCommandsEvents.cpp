@@ -5,6 +5,7 @@
 
 #include "capgras/Log.h"
 #include "game/CEventMan.h"
+#include "game/CMovieMan.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptCallbacks.h"
@@ -135,6 +136,72 @@ static bool WaitForEventFade(ScriptCall&)
     return !ScreenFade::GetSceneInstance().IsDone();
 }
 
+// ---- a film -----------------------------------------------------------------------------------------------------------------------------
+
+/**
+ * @brief One of the game's films by its name, to its end or until the player has seen enough. 0x1406EEEF0 (read). Its second argument says
+ * something of the next loading screen (inferred), which is not built.
+ */
+static bool PlayMovie(ScriptCall& Call)
+{
+    static constexpr int32_t kLoads = 0x5541; // the numbers of retail's steps
+    static constexpr int32_t kPlays = 0x5562;
+    static constexpr int32_t kGoes = 0x556F;
+
+    CMovieMan& Movies = CMovieMan::GetInstance();
+
+    if (Call.m_State.m_Step == ScriptState::kStart)
+    {
+        Movies.Load(Call.GetText(0));
+        Call.m_State.m_Step = kLoads;
+    }
+
+    if (Call.m_State.m_Step == kLoads)
+    {
+        if (!Movies.IsReady())
+        {
+            return true;
+        }
+
+        Movies.Play();
+        SkipMan::GetInstance().Reset();
+        Call.m_State.m_Step = kPlays;
+    }
+
+    if (Call.m_State.m_Step == kPlays)
+    {
+        if (SkipMan::GetInstance().IsWanted())
+        {
+            Movies.Skip();
+        }
+        else if (Movies.IsAtEnd())
+        {
+            Movies.CoverPicture();
+        }
+        else
+        {
+            return true;
+        }
+
+        SkipMan::GetInstance().Reset();
+        Call.m_State.m_Step = kGoes;
+
+        return true; // the cover begins with the next frame
+    }
+
+    if (!Movies.IsCovered())
+    {
+        return true;
+    }
+
+    Movies.Stop();
+
+    return false;
+}
+
+/** @brief Whether the last film was cut short. 0x1406EDA60 (read in part). */
+static void IsMovieSkipped(ScriptCall& Call) { Call.Answer(CMovieMan::GetInstance().IsSkipped() ? 1 : 0); }
+
 // ---- its sound --------------------------------------------------------------------------------------------------------------------------
 
 /**
@@ -174,6 +241,8 @@ static constexpr ScriptCommand kEventCommands[] = {
     { "_FadeInEvent", &FadeEvent<&ScreenFade::ShowPicture> },
     { "_FadeOutEvent", &FadeEvent<&ScreenFade::HidePicture> },
     { "_FadeWaitEvent", &WaitForEventFade },
+    { "_PlayMovie", &PlayMovie },
+    { "_IsSkipMovie", &IsMovieSkipped },
     { "_IsInEventScene", &IsInEventScene },
     { "_LoadEventScene", &LoadEventScene },
     { "_PlayMa", &PlayMa },

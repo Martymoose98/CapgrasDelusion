@@ -568,6 +568,17 @@ static void SetScene(ScriptCall& Call)
     ScriptScenes::GetInstance().Set(Call.GetInt(0), Call.GetInt(1), static_cast<ScriptScenes::Kind>(Call.GetInt(2)));
 }
 
+/** @brief The same for a file of places. 0x1406EDE70 and 0x1406F8700 (read). */
+static void LoadPlaces(ScriptCall& Call) { ScriptScenes::GetInstance().LoadPlaces(Call.GetInt(0)); }
+
+static void SetPlaces(ScriptCall& Call)
+{
+    ScriptScenes::GetInstance().SetPlaces(Call.GetInt(0), Call.GetInt(1), static_cast<ScriptScenes::Kind>(Call.GetInt(2)));
+}
+
+/** @brief What a level has for that number; the second one says what of it, 0 or 1, and both are all there is. 0x140701DF0 (read). */
+static void SetLevelPlaces(ScriptCall& Call) { ScriptScenes::GetInstance().SetLevelPlaces(Call.GetInt(0)); }
+
 /** @brief A group, and what of it: 0 for all. 0x1406F1840 (read). */
 static void RemoveScene(ScriptCall& Call)
 {
@@ -615,11 +626,14 @@ static void SetDoorMotionShort(ScriptCall& Call)
 
 static constexpr ScriptCommand kPeopleCommands[] = {
     { "_ControlDoor", &ControlDoor },
+    { "_LoadCpfScene", &LoadPlaces },
     { "_LoadEmtScene", &LoadScene },
     { "_LoadPathScene", &LoadPathScene },
     { "_RemoveScene", &RemoveScene },
     { "_SetDoorMotionShort", &SetDoorMotionShort },
+    { "_SetCpfScene", &SetPlaces },
     { "_SetEmtScene", &SetScene },
+    { "_SetSnowCpfScene", &SetLevelPlaces },
     { "_SetEmtSceneActorVisible", &SetSceneActorShown },
     { "_SetLockDoor", &SetDoorLocked },
     { "_SetPlayerVisible", &SetPlayerVisible },

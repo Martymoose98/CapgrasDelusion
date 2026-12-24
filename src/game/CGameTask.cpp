@@ -561,6 +561,8 @@ void CGameTask::ReleaseMap(void)
     snow::ScreenEffects::GetInstance().Reset();
     snow::GameSpeed::GetInstance().End(snow::GameSpeed::Until::State);
     snow::GameSpeed::GetInstance().SetLastingRate(1.0f); // ours: with the map, if its script forgets it
+    CameraManager::GetInstance().SetCollides(true);      // and so are these two
+    CameraManager::GetInstance().SetSecondsWithoutWalls(0.0f);
     snow::BattleStatus::GetInstance().Clear();
     LevelCameras::GetInstance().Unload();
     CameraManager::GetInstance().GetShakes().StopAll(); // in 0x140346320 (read); that it is called here is inferred

@@ -28,8 +28,9 @@ public:
      * @brief Somebody leaves something, if the dice want it. 0x1401240D0 with 0x140372C40 (read).
      * @param Row of the table: the number in the enemy's own row
      * @param IsBody whether nothing falls to the ground, and their body has to be used
+     * @return whether there is something now
      */
-    void Leave(const CActor& Who, int32_t Row, bool IsBody);
+    bool Leave(const CActor& Who, int32_t Row, bool IsBody);
 
     /** @brief The player has pressed the button at a body: they bend down to it, if they can. 0x140373710 (read). */
     void Use(CActor& Body);

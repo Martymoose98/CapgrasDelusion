@@ -25,7 +25,7 @@ the table below.
 | Works | Not yet |
 |---|---|
 | start-up, boot scene, archives, resource loader | |
-| logos, "press any button", main menu, difficulty, questions and messages, in nine languages | the attract movie |
+| logos, "press any button", main menu, difficulty, questions and messages, in nine languages; the attract movie, and the films of the story | - |
 | the save file, byte for byte as the game writes it: saving at the mail boxes and "Continue"; ours go into a folder of their own, and the game's is only read | the settings alone, files of earlier versions |
 | the UI system: compositions, animation, sprites, texts | the UI's text effects and masks |
 | effects and music with reverbs, equalisers and limits, the game's own way from one piece to the next, your volume settings; lines that people say while the game goes on, with voice and subtitle | |
@@ -37,7 +37,7 @@ the table below.
 | talking to people, with voices, choices and what follows from them; information windows, captions; people who notice the player, turn to them and move their lips; towns whose people stay, wander and walk their ways | |
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, bring people, animals, groups of enemies, things and doors into them, and take life from the player who falls | what animals and enemies do by themselves, most fights, quests, most scenes of the story |
 | characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand, the book that flies along; Kaine goes along, over walls and round them; the player walks, runs, dashes, dodges, guards, climbs ladders, opens doors, turns round, jumps, falls and strikes by the game's own numbers and lists, with the game's camera behind; the dark blast, the dark lance and the dark hand | the other magic |
-| the first fights, with large and small shades that strike back, the first boss, blood and footprints on the ground, and the game over; Kaine, who goes with the player; the cats, dogs, pigs, sheep, goats, lizards, mice and eagles | all other enemies and animals, companions who fight |
+| the first fights, with large and small shades that strike back, the first boss, crates that break and what is in them, blood and footprints on the ground, and the game over; Kaine, who goes with the player; the cats, dogs, pigs, sheep, goats, lizards, mice and eagles | all other enemies and animals, companions who fight |
 | keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.

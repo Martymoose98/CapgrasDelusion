@@ -30,6 +30,10 @@ public:
         Animal = 142,        // CActorAnimal
         AnimalHasTwoSequencer = 143, // sheep
         Door = 146,     // CActorDoor
+        CrateOfRobots = 153, // CActorCasketBox, all four
+        CrateOfCastle = 154,
+        CrateTall = 155,
+        CrateSmall = 156,
         Event = 161,    // CActorEvent: a model that a script or an event places
         CADummy = 164,   // CActorCADummy: 0x14036F580 asks for it
         BlackHand = 183, // ActorBlackHand: 0x1405716F0 asks for it

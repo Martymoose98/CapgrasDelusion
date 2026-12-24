@@ -24,6 +24,7 @@
 #include "game/BattleSense.h"
 #include "game/BattleStatus.h"
 #include "game/CActorBodyBase.h"
+#include "game/CActorCasketBox.h"
 #include "game/CActorDoor.h"
 #include "game/CActorGiant.h"
 #include "game/CActorSmallman.h"
@@ -246,6 +247,77 @@ static void TestShapes(void)
     CHECK(DamageShape::TouchesRing(Ahead, 0.2f, Here, 3.0f, { 1.0f, 1.0f, 1.0f }, 0.5f));
     CHECK(!DamageShape::TouchesRing({ 0.0f, 0.0f, 1.0f }, 0.2f, Here, 3.0f, { 1.0f, 1.0f, 1.0f }, 0.5f));
     CHECK(!DamageShape::TouchesRing({ 0.0f, 2.9f, 0.5f }, 0.2f, Here, 3.0f, { 1.0f, -0.5f, 1.0f }, 0.5f));
+}
+
+/** @brief A box of two metres: its sides and its corners, straight and turned by an eighth, for a ball and for something longer. */
+static void TestHitBoxes(void)
+{
+    static constexpr CVector kHalves = { 1.0f, 1.0f, 1.0f };
+    static constexpr CVector kBall = { 0.5f, 0.5f, 0.5f };
+
+    const CMatrix Box;
+    CMatrix Hit;
+    const auto Touches = [&Hit](const CMatrix& Which, const CVector& Place, const CVector& Axes)
+    {
+        Hit.SetColumn(tp::K_MATH::kTranslationColumn, Place);
+
+        return DamageShape::TouchesBox(Which, kHalves, Hit, Axes);
+    };
+
+    CHECK(Touches(Box, {}, kBall) && Touches(Box, { 1.49f, 0.9f, 0.0f }, kBall) && !Touches(Box, { 1.51f, 0.0f, 0.0f }, kBall));
+
+    // Beyond a corner, half a metre from it.
+    const float Reach = 1.0f + 0.5f / std::numbers::sqrt3_v<float>;
+    CHECK(Touches(Box, { Reach - 0.01f, Reach - 0.01f, Reach - 0.01f }, kBall));
+    CHECK(!Touches(Box, { Reach + 0.01f, Reach + 0.01f, Reach + 0.01f }, kBall));
+
+    const CMatrix Turned = tp::K_MATH::MakeTransform({}, tp::K_MATH::MakeRotation({ 0.0f, std::numbers::pi_v<float> / 4.0f, 0.0f }), 1.0f);
+    const float Edge = std::numbers::sqrt2_v<float> + 0.5f;
+    CHECK(Touches(Turned, { Edge - 0.01f, 0.0f, 0.0f }, kBall) && !Touches(Turned, { Edge + 0.01f, 0.0f, 0.0f }, kBall));
+
+    // Two metres long, and thin.
+    static constexpr CVector kLong = { 0.1f, 0.1f, 2.0f };
+    CHECK(Touches(Box, { 0.0f, 0.0f, 2.99f }, kLong) && !Touches(Box, { 1.2f, 0.0f, 0.0f }, kLong));
+}
+
+/** @brief One blow breaks a crate, however weak it is; it has to touch it, and with the next frame there is none. */
+static void TestCrate(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+
+    ActorMan& Actors = ActorMan::GetInstance();
+    DamageMan& Hits = DamageMan::GetInstance();
+    Hits.Clear();
+
+    EnemyParam Row = {};
+    Row.m_Life = 1;
+    Row.m_DropItem_maybe = -1;
+    auto* const pCrate = static_cast<CActorCasketBox*>(Actors.Create(ActorMan::ClassNumber::CrateSmall, {}));
+    pCrate->GetNumbers().Set(Row, true);
+    pCrate->SetParameters(&pCrate->GetNumbers());
+    CHECK(pCrate->GetHitBallCount() == 0 && pCrate->GetAimPointCount() == 0 && pCrate->GetWaist().m_Y == 0.5f);
+
+    const auto Strike = [&Hits](const CVector& Place)
+    {
+        DamageInfo Blow;
+        Blow.m_Blow = Hits.MakeBlow(Blow.m_Kind);
+        Blow.m_Teams = CActor::Kind_Enemy;
+        Blow.m_Reach = DamageInfo::Reach::Near;
+        Blow.m_Flags = DamageFlag_InWorld;
+        Blow.m_Point = Place;
+        Blow.m_Size = 0.2f;
+        Blow.m_Extent = { 1.0f, 1.0f, 1.0f };
+        Hits.Add(Blow);
+        Hits.Execute();
+        Hits.Clear();
+    };
+
+    Strike({ 0.0f, 0.5f, 0.8f });
+    CHECK(!pCrate->IsBroken() && pCrate->IsAlive() && pCrate->ExecuteFourth(kSeconds));
+    Strike({ 0.4f, 0.5f, 0.6f });
+    CHECK(pCrate->IsBroken() && !pCrate->IsAlive() && !pCrate->ExecuteFourth(kSeconds));
+
+    Actors.DeleteAll();
 }
 
 /** @brief Somebody with an enemy's numbers, who writes down what they hear. */
@@ -2092,10 +2164,12 @@ int main(void)
     TestNumbers();
     TestPlayerNumbers();
     TestShapes();
+    TestHitBoxes();
     TestTwoFighters();
     TestShield();
     TestPlayerIsHit();
     TestDamageMan();
+    TestCrate();
     TestAttackKeys();
     TestCancels();
     TestHitStop();

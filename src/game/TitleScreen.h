@@ -70,6 +70,9 @@ public:
     void OpenDialog(TitleDialog Dialog) override;
     DialogAnswer GetDialogAnswer(TitleDialog Dialog) override;
     void OpenMessage(TitleMessage Message) override;
+    void StartMovie(const char* pName) override;
+    void SkipMovie(void) override;
+    bool IsMoviePlaying(void) const override { return m_bHasMovie; }
     bool IsMessageOpen(void) const override { return m_bShowsMessage && m_Window.IsOpen(); }
 
 private:
@@ -109,6 +112,8 @@ private:
     /** @brief What the yes/no windows are made of. */
     void SetWindowFiles(void);
 
+    void UpdateMovie(float DeltaSeconds);
+
     /** @brief The composition node a TitleNode stands for; null when the file has none. */
     tp::tanda::CompositionNode* FindNode(TitleNode Node) const;
 
@@ -127,6 +132,7 @@ private:
     WindowInfoWidget m_WindowWidget;
     InfoWindow m_Window;
     bool m_bShowsMessage = false; // in the window, not a question
+    bool m_bHasMovie = false;     // it plays, or is about to
     tp::fwk::tanda::RenderProcessDefault m_Renderer;
     TitleScene m_Scene;
     TitleSceneView m_SceneView;

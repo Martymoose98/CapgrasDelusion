@@ -1339,5 +1339,8 @@ void CSnowCamera::Calculate(bool IsActive, float Seconds)
     FollowTarget(Seconds);
     m_Matrix = MakeOrbit(m_Target, m_Yaw, m_Pitch, 0.0f, m_EyeDistance);
     LimitLag();
-    StayInFrontOfWalls(*pActor, Seconds);
+    if (CameraManager::GetInstance().Collides())
+    {
+        StayInFrontOfWalls(*pActor, Seconds);
+    }
 }

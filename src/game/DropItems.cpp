@@ -96,7 +96,7 @@ std::optional<int32_t> DropItems::Draw(const ScriptTable& Table, int32_t Row, fl
     return std::nullopt;
 }
 
-void DropItems::Leave(const CActor& Who, int32_t Row, bool IsBody)
+bool DropItems::Leave(const CActor& Who, int32_t Row, bool IsBody)
 {
     static constexpr int32_t kFirstWeapon = 256;
 
@@ -111,13 +111,13 @@ void DropItems::Leave(const CActor& Who, int32_t Row, bool IsBody)
 
     if (!Item)
     {
-        return;
+        return false;
     }
 
     if (*Item >= kFirstWeapon)
     {
         capgras::NotBuilt(0x140372C40, "weapons that somebody leaves");
-        return;
+        return false;
     }
 
     Thing New;
@@ -159,7 +159,7 @@ void DropItems::Leave(const CActor& Who, int32_t Row, bool IsBody)
 
         if (!Ground.m_bHit)
         {
-            return;
+            return false;
         }
 
         // Not built: another glow and sound (572 and 9804) for what the table of the items marks (0x1403B65D0).
@@ -171,6 +171,8 @@ void DropItems::Leave(const CActor& Who, int32_t Row, bool IsBody)
 
     capgras::Log("item %d is left at (%.2f %.2f %.2f)", New.m_Item, Who.GetPosition().m_X, Who.GetPosition().m_Y, Who.GetPosition().m_Z);
     m_Things.push_back(New);
+
+    return true;
 }
 
 void DropItems::Use(CActor& Body)

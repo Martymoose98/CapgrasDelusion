@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <memory>
 
 #include "game/CAudioMan.h"
@@ -325,6 +326,12 @@ public:
     virtual int32_t GetHitBallCount(void) const noexcept { return m_bHasHitBall && m_bIsShown ? 1 : 0; }
     virtual float GetHitBallRadius(int32_t /*Ball*/) const noexcept { return m_HitRadius; }
     virtual tp::K_MATH::CVector GetHitBallCenter(int32_t /*Ball*/) const noexcept { return GetWaist(); }
+
+    /**
+     * @brief 212 to 214, which work the touch out: who is a box to hits and no balls has half its edges here, round the waist and along its
+     * own axes. Nothing for everybody else.
+     */
+    virtual std::optional<tp::K_MATH::CVector> GetHitBox(void) const noexcept { return std::nullopt; }
 
     /** @brief 85 and 87: the points at which the player can aim. 0x1400E9FF0 and 0x1400F0AC0 (read): for most the balls. */
     virtual int32_t GetAimPointCount(void) const noexcept { return GetHitBallCount(); }

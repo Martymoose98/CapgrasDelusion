@@ -59,6 +59,10 @@ const ActorKind* FindActorKind(std::string_view Model) noexcept
         { "SMM020", ActorMan::ClassNumber::SmallmanMagic, kSmallSpeeds },
         { "GMC010", ActorMan::ClassNumber::GiantCycrops, kGiantSpeeds },
         { "FMP010", ActorMan::ClassNumber::Priest, kPriestSpeeds },
+        { "BOX820-MOUNTROBOT", ActorMan::ClassNumber::CrateOfRobots, {} },
+        { "BOX820-CASTLEFIELD", ActorMan::ClassNumber::CrateOfCastle, {} },
+        { "BOX821-SOUTHUNDERGROUND", ActorMan::ClassNumber::CrateTall, {} },
+        { "BOX901-ALL", ActorMan::ClassNumber::CrateSmall, {} },
     };
 
     const auto IsSame = [Model](const ActorKind& Known)

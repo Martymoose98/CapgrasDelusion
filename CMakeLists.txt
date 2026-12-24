@@ -330,6 +330,8 @@ add_library(libtp STATIC
     src/libtp/mot/CMotionManagerBase.h
     src/libtp/mot/CPhysicalBoneCollision.cpp
     src/libtp/mot/CPhysicalBoneCollision.h
+    src/libtp/movie/MovieReaderWin.cpp
+    src/libtp/movie/MovieReaderWin.h
     src/libtp/mot/Cjf.cpp
     src/libtp/mot/Cjf.h
     src/libtp/mot/CjfBinder.cpp
@@ -498,7 +500,7 @@ add_library(libtp STATIC
     src/libtp/xon/ResXon.h)
 target_include_directories(libtp PUBLIC src)
 target_compile_definitions(libtp PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-target_link_libraries(libtp PUBLIC capgras_log enlighten zstd_decoder d3d11 d3dcompiler dinput8 dxgi dxguid xinput9_1_0 PRIVATE capgras_options)
+target_link_libraries(libtp PUBLIC capgras_log enlighten zstd_decoder d3d11 d3dcompiler dinput8 dxgi dxguid mfplat mfreadwrite mfuuid xinput9_1_0 PRIVATE capgras_options)
 
 # The collision of the older engine: what of its library cgl is not in the game's own classes.
 add_library(cgl STATIC
@@ -764,6 +766,8 @@ add_library(game STATIC
     src/game/CAudioMan.h
     src/game/CActor.cpp
     src/game/CActor.h
+    src/game/CActorCasketBox.cpp
+    src/game/CActorCasketBox.h
     src/game/CActorDoor.cpp
     src/game/CActorDoor.h
     src/game/CActorHumanNpc.cpp
@@ -862,6 +866,8 @@ add_library(game STATIC
     src/game/CameraShakes.h
     src/game/CameraStatus.h
     src/game/CaptionTexts.cpp
+    src/game/CMovieMan.cpp
+    src/game/CMovieMan.h
     src/game/ChapterMenu.cpp
     src/game/ChapterMenu.h
     src/game/Chapters.cpp

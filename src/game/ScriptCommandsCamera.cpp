@@ -116,6 +116,63 @@ static void SetFixedCameraToPlayerInPart(ScriptCall& Call)
     }
 }
 
+/**
+ * @brief From behind the player, seen from a place: so many metres farther away than they are, turned by some degrees round that place, and
+ * so high over their feet. In 0x1406FA410 and 0x1406F96F0 (read).
+ */
+static void LookPastPlayer(const CVector& Goal, float Height, float Degrees, float Farther)
+{
+    const CActor* const pPlayer = ScriptActors::GetInstance().FindUnique(ScriptActors::kPlayer);
+
+    if (pPlayer == nullptr)
+    {
+        return;
+    }
+
+    const CVector From = pPlayer->GetPosition();
+    const CVector Way = { From.m_X - Goal.m_X, 0.0f, From.m_Z - Goal.m_Z };
+    const float Yaw = std::atan2(Way.m_X, Way.m_Z) + Degrees * kRadiansPerDegree;
+    const float Distance = tp::K_MATH::GetLength(Way) + Farther;
+
+    CFixPositionCamera& Camera = CFixPositionCamera::GetInstance();
+    Camera.SetPlace({ Goal.m_X + std::sin(Yaw) * Distance, From.m_Y + Height, Goal.m_Z + std::cos(Yaw) * Distance });
+    Camera.LookAtPlace(Goal);
+}
+
+/** @brief A place in the world, the height, the angle and the metres. 0x1406FA410 (read). */
+static void SetFixedCameraPastPlayer(ScriptCall& Call)
+{
+    LookPastPlayer({ Call.GetFloat(0), Call.GetFloat(1), Call.GetFloat(2) }, Call.GetFloat(3), Call.GetFloat(4), Call.GetFloat(5));
+}
+
+/** @brief Somebody, and how high over their feet it looks at; then as above. 0x1406F96F0, and for people 0x1406F9F40 (read). */
+template <bool IsUnique>
+static void SetFixedCameraPastPlayerToActor(ScriptCall& Call)
+{
+    const ScriptActors& Actors = ScriptActors::GetInstance();
+    const CActor* const pActor = IsUnique ? Actors.FindUnique(Call.GetInt(0)) : Actors.Find(Call.GetInt(0));
+
+    if (pActor != nullptr)
+    {
+        const CVector Goal = pActor->GetPosition() + CVector{ 0.0f, Call.GetFloat(1), 0.0f };
+        LookPastPlayer(Goal, Call.GetFloat(2), Call.GetFloat(3), Call.GetFloat(4));
+    }
+}
+
+/** @brief The fixed camera takes the place of the one that is seen. 0x1406FA330 (read). */
+static void SetFixedCameraHere(ScriptCall&)
+{
+    const tp::K_MATH::CMatrix& Now = CameraManager::GetInstance().GetMatrix();
+    const CVector From = Now.GetColumn(tp::K_MATH::kTranslationColumn);
+    CFixPositionCamera& Camera = CFixPositionCamera::GetInstance();
+    Camera.SetPlace(From);
+    Camera.LookAtPlace(From + Now.GetColumn(tp::K_MATH::kForwardColumn));
+}
+
+/** @brief 0x1406F7440 and 0x1406F7470 (read). */
+static void SetCollides(ScriptCall& Call) { CameraManager::GetInstance().SetCollides(Call.GetInt(0) != 0); }
+static void SetSecondsWithoutWalls(ScriptCall& Call) { CameraManager::GetInstance().SetSecondsWithoutWalls(Call.GetFloat(0)); }
+
 /** @brief 0x1406F79C0 (read). */
 static void SetPath(ScriptCall& Call)
 {
@@ -560,6 +617,12 @@ std::span<const ScriptCommand> GetCameraCommands(void) noexcept
         { "_SetCameraLeverMode", &SetLeverMode },
         { "_SetCameraStatusPathWithPosition", &SetPath },
         { "_SetFixedCamera", &SetFixedCamera },
+        { "_SetFixedCameraWithLookAt", &SetFixedCameraPastPlayer },
+        { "_SetFixedCameraToActorWithLookAt", &SetFixedCameraPastPlayerToActor<false> },
+        { "_SetFixedCameraToUniqueActorWithLookAt", &SetFixedCameraPastPlayerToActor<true> },
+        { "_SetFixedCameraWithCurrentMat", &SetFixedCameraHere },
+        { "_SetCameraCollision", &SetCollides },
+        { "_SetCameraCollisionDisableSec", &SetSecondsWithoutWalls },
         { "_SetFixedCameraToActor", &SetFixedCameraToActor<false> },
         { "_SetFixedCameraToPlayer", &SetFixedCameraToActor<true> },
         { "_SetFixedCameraToPlayerWithAxisRate", &SetFixedCameraToPlayerInPart },

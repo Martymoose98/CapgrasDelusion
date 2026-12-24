@@ -135,6 +135,7 @@ public:
         float m_FarAttackWish = 0.0f;
         int32_t m_BlowsToFall = 0; // of a giant
         float m_SpecialChance = 0.0f; // percent
+        int32_t m_DropRow = -1;       // of the table of what is left, DropItems'
     };
 
     /** @param Variant the last digit of its model's name, by which classes tell their models apart. +0x150B0 */

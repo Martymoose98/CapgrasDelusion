@@ -488,7 +488,8 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
     {
         const tp::K_MATH::CVector Way = Actor->GetPosition() - Player.GetPosition();
-        const bool IsPrey = (Actor->GetKind() & (CActor::Kind_Enemy | CActor::Kind_Unknown800)) != 0 && Actor->IsAlive();
+        const bool IsPrey = (Actor->GetKind() & (CActor::Kind_Enemy | CActor::Kind_Unknown800)) != 0 && Actor->IsAlive() &&
+                            Actor->GetHitBox() == std::nullopt; // a crate is of the same kind
 
         // The mark of a boss is there for some seconds only, so it comes first.
         if (IsPrey && Actor->GetClassNumber() == static_cast<int32_t>(ActorMan::ClassNumber::CADummy))

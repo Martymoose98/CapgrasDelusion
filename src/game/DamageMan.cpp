@@ -181,6 +181,27 @@ int32_t DamageMan::FindTouchedBall(const CActor& Whom, const DamageInfo& Hit, co
     return kNoBall;
 }
 
+bool DamageMan::TouchesHitBox(const CActor& Whom, const DamageInfo& Hit, const CMatrix& Place) noexcept
+{
+    const std::optional<CVector> HalfEdges = Whom.GetHitBox();
+
+    if (!HalfEdges)
+    {
+        return false;
+    }
+
+    const CVector Axes = Hit.m_Extent * Hit.m_Size;
+
+    if (Hit.m_Ring >= 0.0f)
+    {
+        const float Radius = std::min({ HalfEdges->m_X, HalfEdges->m_Y, HalfEdges->m_Z });
+
+        return DamageShape::TouchesRing(Whom.GetWaist(), Radius, Place, Hit.m_Size, Hit.m_Extent, Hit.m_Ring);
+    }
+
+    return DamageShape::TouchesBox(Whom.GetWaistMatrix(), *HalfEdges, Place, Hit.IsBall() ? CVector{ Axes.m_X, Axes.m_X, Axes.m_X } : Axes);
+}
+
 CollisionHit DamageMan::FindTouchedBody(const CActor& Whom, const DamageInfo& Hit)
 {
     if (Whom.GetBodyNumber() == CActor::kNoBody || Hit.m_Ring >= 0.0f || !Hit.IsBall())
@@ -216,7 +237,8 @@ void DamageMan::ExecuteHit(DamageInfo& Hit, std::span<CActor* const> Others)
             return false;
         }
 
-        int32_t Ball = FindTouchedBall(Whom, Hit, GetPlace(Hit, pAttacker));
+        const CMatrix Place = GetPlace(Hit, pAttacker);
+        int32_t Ball = TouchesHitBox(Whom, Hit, Place) ? 0 : FindTouchedBall(Whom, Hit, Place);
         const CollisionHit Touch = Ball == kNoBall ? FindTouchedBody(Whom, Hit) : CollisionHit{};
         Ball = Touch.m_bHit ? Whom.GetBodyNumber() : Ball;
 
@@ -285,6 +307,51 @@ bool DamageShape::TouchesEllipsoid(const CVector& Center, float Radius, const CM
     const CVector Part = { Local.m_X / (Axes.m_X + Radius), Local.m_Y / (Axes.m_Y + Radius), Local.m_Z / (Axes.m_Z + Radius) };
 
     return tp::K_MATH::GetLength(Part) <= 1.0f;
+}
+
+bool DamageShape::TouchesBox(const CMatrix& Box, const CVector& HalfEdges, const CMatrix& Place, const CVector& Axes) noexcept
+{
+    static constexpr float kThinnest = 0.0001f;
+    static constexpr int32_t kRounds = 32;
+    static constexpr int32_t kEdges = 3;
+
+    // Where the hit is a ball of one metre, the box is a slanted one. The point of it that is nearest to the middle of the ball is found
+    // edge by edge; there is only one lowest point, so that it cannot go wrong.
+    const CMatrix ToHit = tp::K_MATH::Inverse(Place);
+    const CVector Middle = tp::K_MATH::Transform(ToHit, Box.GetColumn(tp::K_MATH::kTranslationColumn));
+    const auto Squeeze = [&Axes](const CVector& Way)
+    {
+        return CVector{ Way.m_X / std::max(Axes.m_X, kThinnest), Way.m_Y / std::max(Axes.m_Y, kThinnest),
+                        Way.m_Z / std::max(Axes.m_Z, kThinnest) };
+    };
+    const float Halves[kEdges] = { HalfEdges.m_X, HalfEdges.m_Y, HalfEdges.m_Z };
+    const int32_t Columns[kEdges] = { tp::K_MATH::kLeftColumn, tp::K_MATH::kUpColumn, tp::K_MATH::kForwardColumn };
+    CVector Edges[kEdges];
+    float Shares[kEdges] = {};
+    CVector Nearest = Squeeze(Middle);
+
+    for (int32_t Edge = 0; Edge < kEdges; ++Edge)
+    {
+        const CVector End = Box.GetColumn(tp::K_MATH::kTranslationColumn) + Box.GetColumn(Columns[Edge]) * Halves[Edge];
+        Edges[Edge] = Squeeze(tp::K_MATH::Transform(ToHit, End) - Middle);
+    }
+
+    for (int32_t Round = 0; Round < kRounds; ++Round)
+    {
+        for (int32_t Edge = 0; Edge < kEdges; ++Edge)
+        {
+            const float Squared = tp::K_MATH::DotProduct(Edges[Edge], Edges[Edge]);
+
+            if (Squared > 0.0f)
+            {
+                const float Next = std::clamp(Shares[Edge] - tp::K_MATH::DotProduct(Nearest, Edges[Edge]) / Squared, -1.0f, 1.0f);
+                Nearest = Nearest + Edges[Edge] * (Next - Shares[Edge]);
+                Shares[Edge] = Next;
+            }
+        }
+    }
+
+    return tp::K_MATH::DotProduct(Nearest, Nearest) <= 1.0f;
 }
 
 bool DamageShape::TouchesRing(const CVector& Center, float Radius, const CMatrix& Place, float Size, const CVector& Extent,

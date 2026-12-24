@@ -16,6 +16,7 @@
 #include "game/EnvironmentAreas.h"
 #include "game/ModelParts.h"
 #include "game/ScriptCallbacks.h"
+#include "game/ScriptScenes.h"
 #include "game/SnowEffectMan.h"
 #include "libtp/fnd/Text.h"
 #include "libtp/gx/Skylight.h"
@@ -26,6 +27,7 @@ using tp::K_MATH::CVector;
 using tp::res::ResourcePack;
 
 static constexpr float kDegreeToRadian = std::numbers::pi_v<float> / 180.0f;
+static constexpr int32_t kNoScene = -1; // of who stands in a level by itself
 static constexpr const char* kMeshParamPack = "param/common/mesh_asset_param";
 static constexpr const char* kMeshParamFile = "msh_asset_param.bxon";
 
@@ -377,9 +379,24 @@ void BgManager::AddRecord(uint8_t Group, const LevelRecord& Record)
     }
 
     case LevelRecordType::Character:
-    case LevelRecordType::Object:
-        capgras::NotBuilt(0x14041BCA0, "CScriptMan's list of the places for characters and objects");
+    {
+        // 0x140662C90 (read)
+        const auto& Source = static_cast<const LevelCharacter&>(Record);
+        ScriptScenes::GetInstance().AddLevelPlace(Source.m_bNoGroup != 0 ? kNoScene : Source.m_Group, false, Source.m_Name.m_Text.Get(),
+                                                  Source.m_Number, tp::K_MATH::MakeTransform(Source.m_Position, Source.m_Rotation, 1.0f));
+
         break;
+    }
+
+    case LevelRecordType::Object:
+    {
+        // 0x140662A10 (read)
+        const auto& Source = static_cast<const LevelObject&>(Record);
+        ScriptScenes::GetInstance().AddLevelPlace(Source.m_Group, true, Source.m_Name.m_Text.Get(), Source.m_Number,
+                                                  tp::K_MATH::MakeTransform(Source.m_Position, Source.m_Rotation, 1.0f));
+
+        break;
+    }
 
     case LevelRecordType::ActorPointLight:
     case LevelRecordType::ActorSpotLight:

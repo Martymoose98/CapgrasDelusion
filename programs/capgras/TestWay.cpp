@@ -28,6 +28,7 @@ static bool IsTargetAt(const CVector& Place) noexcept
     return pTarget != nullptr && GetFlatLength(pTarget->m_Place.GetColumn(tp::K_MATH::kTranslationColumn) - Place) < kNear;
 }
 
+/** @brief Crates are of the enemies' kind as well, but nobody aims at them. */
 static bool IsEnemyNear(const CVector& Place) noexcept
 {
     static constexpr float kNear = 40.0f;
@@ -36,6 +37,7 @@ static bool IsEnemyNear(const CVector& Place) noexcept
                                [&Place](const std::unique_ptr<CActor>& Actor)
                                {
                                    return (Actor->GetKind() & (CActor::Kind_Enemy | CActor::Kind_Unknown800)) != 0 && Actor->IsAlive() &&
+                                          Actor->GetHitBox() == std::nullopt &&
                                           GetFlatLength(Actor->GetPosition() - Place) < kNear;
                                });
 }
@@ -82,6 +84,7 @@ PlayerInput TestWay::Update(const snow::ActorPlayable& Player, float Seconds)
     static constexpr float kPatience = 1.5f;  // so many seconds
     static constexpr int32_t kGivesUpAfter = 20;
     static constexpr float kLongestWait = 15.0f;
+    static constexpr float kFartherThanAnyStep = 5.0f;
 
     PlayerInput Input;
     const CVector Now = Player.GetPosition();
@@ -101,7 +104,10 @@ PlayerInput TestWay::Update(const snow::ActorPlayable& Player, float Seconds)
         return Input;
     }
 
-    if (m_Route.empty() || m_Map != CGameTask::GetInstance().GetMapName())
+    const bool WasMoved = GetFlatLength(Now - m_Last) > kFartherThanAnyStep; // by --place, for one
+    m_Last = Now;
+
+    if (m_Route.empty() || WasMoved || m_Map != CGameTask::GetInstance().GetMapName())
     {
         m_Map = CGameTask::GetInstance().GetMapName();
         FindRoute(Now);

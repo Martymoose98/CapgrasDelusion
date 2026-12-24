@@ -165,6 +165,8 @@ void CameraManager::Blend(float Seconds) noexcept
 
 void CameraManager::Update(float Seconds)
 {
+    m_SecondsWithoutWalls = std::max(m_SecondsWithoutWalls - Seconds, 0.0f);
+
     for (CCamera* Camera : m_Cameras)
     {
         Camera->Calculate(Camera == m_pActive, Seconds);

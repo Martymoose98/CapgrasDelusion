@@ -1,6 +1,7 @@
 #include "game/GameWindows.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <vector>
 
@@ -10,6 +11,7 @@
 #include "game/ButtonSigns.h"
 #include "game/CCaptionText.h"
 #include "game/CItemDatabase.h"
+#include "game/CMovieMan.h"
 #include "game/CTalkWindow.h"
 #include "game/EventCards.h"
 #include "game/GameMenus.h"
@@ -37,6 +39,7 @@ static constexpr const char* kTalkersFileName = "talker_name.tnd";
 
 /** @brief The canvas of all compositions. */
 static constexpr tp::tanda::Vector2 kCanvas = { 1920.0f, 1080.0f };
+static constexpr std::array<float, 4> kBlack = { 0.0f, 0.0f, 0.0f, 1.0f };
 
 GameWindows& GameWindows::GetInstance(void)
 {
@@ -168,6 +171,7 @@ void GameWindows::Finalize(void)
         ButtonSigns::GetInstance().Finalize();
         LevelUpNotice::GetInstance().Finalize();
         ItemNotes::GetInstance().Finalize();
+        CMovieMan::GetInstance().Finalize();
         ScriptCaptions::GetInstance().Finalize();
         MapInfoWindow::GetInstance().Finalize();
         CTextDataMan::GetInstance().Clear();
@@ -229,6 +233,8 @@ void GameWindows::Update(float DeltaSeconds, const char* pPhase)
         RadioWindow::GetInstance().Update(DeltaSeconds);
     }
 
+    CMovieMan::GetInstance().Update(DeltaSeconds);
+
     // Like the radio it stands still under an information window, but not under a talk (0x1400CCAA0, read).
     if (!HasInfo)
     {
@@ -288,7 +294,11 @@ void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTa
 
     std::erase(Roots, nullptr);
 
-    if (Roots.empty())
+    // A film covers all that is below the fade.
+    CMovieMan& Movies = CMovieMan::GetInstance();
+    const bool HasMovie = Which == Side::BelowFade && Movies.IsPlaying();
+
+    if (Roots.empty() && !HasMovie)
     {
         return;
     }
@@ -300,6 +310,17 @@ void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTa
     for (const tp::tanda::CompositionNode* const pRoot : Roots)
     {
         Renderer.Add(*pRoot);
+    }
+
+    if (HasMovie)
+    {
+        Movies.RecordUploads(Commands);
+        Renderer.AddRectangle({ 0.0f, 0.0f }, kCanvas, kBlack);
+    }
+
+    if (HasMovie && Movies.HasPicture())
+    {
+        Renderer.Add(Movies.GetQuad(kCanvas));
     }
 
     Renderer.RecordUploads(Commands);

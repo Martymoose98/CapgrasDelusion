@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/CMovieMan.h"
 #include "game/GameSaveDataManager.h"
 #include "game/TaskSound.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -283,6 +284,7 @@ bool TitleScreen::OnFinalize(void)
         List.Reset();
     }
 
+    CMovieMan::GetInstance().Finalize();
     m_SceneView.Finalize();
     m_Scene.Finalize();
     m_Menu.reset();
@@ -405,6 +407,40 @@ DialogAnswer TitleScreen::GetDialogAnswer(TitleDialog Dialog)
     return m_Window.IsOpen() ? DialogAnswer::Pending : TitleMenuView::GetDialogAnswer(Dialog);
 }
 
+void TitleScreen::StartMovie(const char* pName)
+{
+    m_bHasMovie = CMovieMan::GetInstance().Load(pName);
+}
+
+/** @brief Without the cover that a film in the game gets: here nothing would take it away again. */
+void TitleScreen::SkipMovie(void)
+{
+    CMovieMan::GetInstance().Stop();
+    m_bHasMovie = false;
+}
+
+void TitleScreen::UpdateMovie(float DeltaSeconds)
+{
+    CMovieMan& Movies = CMovieMan::GetInstance();
+
+    if (!m_bHasMovie || !Movies.IsReady())
+    {
+        return;
+    }
+
+    if (!Movies.IsPlaying())
+    {
+        Movies.Play();
+    }
+
+    Movies.Update(DeltaSeconds);
+
+    if (Movies.IsAtEnd())
+    {
+        SkipMovie();
+    }
+}
+
 void TitleScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
 {
     if (m_bFailed)
@@ -423,6 +459,7 @@ void TitleScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
     }
 
     m_FifthButton->UpdateTree(Frame.m_DeltaSeconds);
+    UpdateMovie(Frame.m_DeltaSeconds);
 
     if (m_WindowWidget.GetRoot() != nullptr)
     {
@@ -673,6 +710,16 @@ void TitleScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
         AddChapters();
     }
 
+    if (m_bHasMovie && CMovieMan::GetInstance().IsPlaying())
+    {
+        m_Renderer.AddRectangle({ 0.0f, 0.0f }, kCanvasSize, { 0.0f, 0.0f, 0.0f, 1.0f });
+    }
+
+    if (m_bHasMovie && CMovieMan::GetInstance().HasPicture())
+    {
+        m_Renderer.Add(CMovieMan::GetInstance().GetQuad(kCanvasSize));
+    }
+
     // Above everything else.
     if (m_WindowWidget.GetRoot() != nullptr)
     {
@@ -682,6 +729,7 @@ void TitleScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     List.Reset();
     List.BeginEvent(L"TitleScreen");
     tp::gx::GxCentral::GetInstance().RecordInitCommands(List);
+    CMovieMan::GetInstance().RecordUploads(List);
     m_Renderer.RecordUploads(List);
 
     List.ClearTarget(Graphics.GetLinearBackBufferTargets(), kBlack);

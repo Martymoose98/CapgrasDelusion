@@ -57,6 +57,7 @@ private:
     std::vector<tp::K_MATH::CVector> m_Route; // through the net to the next place, that place last
     size_t m_RouteNext = 0;
     std::string m_Map;                        // for which the route is
+    tp::K_MATH::CVector m_Last;
     bool m_bFights = false;
     float m_FightSeconds = 0.0f;
     float m_Played = 0.0f;                    // seconds
