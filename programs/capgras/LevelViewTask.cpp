@@ -34,6 +34,7 @@
 #include "game/CPlayerParam.h"
 #include "game/CompanionMan.h"
 #include "game/DamageMan.h"
+#include "game/Destinations.h"
 #include "game/DropItems.h"
 #include "game/EnvironmentAreas.h"
 #include "game/GameProgress.h"
@@ -668,7 +669,8 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
         return Target.m_Id != ActionTarget::kNoId && std::hypot(Between.m_X, Between.m_Z) <= kNearEnough;
     };
 
-    const bool HasOffer = AfterHunt.has_value() && !Boss && !IsMark && std::ranges::any_of(ActionTargets::GetInstance().GetTargets(), IsOffered);
+    const bool HasOffer =
+        AfterHunt.has_value() && !Boss && !IsMark && std::ranges::any_of(ActionTargets::GetInstance().GetTargets(), IsOffered);
     const bool IsPlace = AfterHunt.has_value() && (!Nearest || HasOffer);
 
     if (IsPlace)
@@ -685,11 +687,7 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
     // What the script offers at that place is taken, once for each time that the button would be pressed.
     if (IsPlace && std::hypot(Nearest->m_X, Nearest->m_Z) <= kNearEnough && ActionTargets::GetInstance().GetCurrent() != nullptr)
     {
-        // Nobody presses again in the very frame in which a window goes.
-        static constexpr float kReactionSeconds = 0.5f;
-        m_FreeSeconds = CScriptMan::GetInstance().GetPause() == 0 ? m_FreeSeconds + DeltaSeconds : 0.0f;
-        Input.m_bUsePressed = m_FreeSeconds > kReactionSeconds;
-        m_FreeSeconds = Input.m_bUsePressed ? 0.0f : m_FreeSeconds;
+        Input.m_bUsePressed = IsTimeToUse(DeltaSeconds);
 
         return Input;
     }
@@ -709,6 +707,78 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
     else if (!IsPlace && std::fmod(m_PlayedSeconds, kBlowSeconds) < kPressSeconds)
     {
         Input.m_FightHeld = 1u << static_cast<uint32_t>(FightButton::Light);
+    }
+
+    return Input;
+}
+
+bool LevelViewTask::IsTimeToUse(float DeltaSeconds) noexcept
+{
+    static constexpr float kReactionSeconds = 0.5f;
+
+    m_FreeSeconds = CScriptMan::GetInstance().GetPause() == 0 ? m_FreeSeconds + DeltaSeconds : 0.0f;
+
+    if (m_FreeSeconds <= kReactionSeconds)
+    {
+        return false;
+    }
+
+    m_FreeSeconds = 0.0f;
+
+    return true;
+}
+
+PlayerInput LevelViewTask::FollowStory(float DeltaSeconds)
+{
+    static constexpr float kFightsWithin = 25.0f;
+    static constexpr float kIsThere = 1.0f;
+    static constexpr float kBelongsToIt = 6.0f; // from the mark to what is to be used there
+
+    const tp::K_MATH::CVector Now = snow::PlayableManager::GetInstance().GetPlayer()->GetPosition();
+    const std::optional<tp::K_MATH::CVector> Goal = Destinations::GetInstance().Find(Destinations::kStory);
+
+    if (Goal.has_value() != m_StoryPlace.has_value() || (Goal && tp::K_MATH::GetLength(*Goal - *m_StoryPlace) > kBelongsToIt))
+    {
+        m_StoryPlace = Goal;
+        const tp::K_MATH::CVector Place = Goal.value_or(tp::K_MATH::CVector{});
+        capgras::Log(Goal ? "the story's mark is at (%.1f %.1f %.1f)" : "the story has no mark", Place.m_X, Place.m_Y, Place.m_Z);
+    }
+
+    const bool IsEnemyNear = std::ranges::any_of(ActorMan::GetInstance().GetActors(),
+                                                 [&Now](const std::unique_ptr<CActor>& Actor)
+                                                 {
+                                                     return (Actor->GetKind() & CActor::Kind_Enemy) != 0 && Actor->IsAlive() &&
+                                                            Actor->GetHitBox() == std::nullopt &&
+                                                            tp::K_MATH::GetLength(Actor->GetPosition() - Now) < kFightsWithin;
+                                                 });
+
+    if (IsEnemyNear)
+    {
+        return Hunt(0, std::nullopt, DeltaSeconds);
+    }
+
+    PlayerInput Input;
+
+    if (!Goal)
+    {
+        return Input;
+    }
+
+    const auto GetFlatLength = [](const tp::K_MATH::CVector& Way) { return std::hypot(Way.m_X, Way.m_Z); };
+    const ActionTarget* const pOffer = ActionTargets::GetInstance().GetCurrent();
+
+    if (pOffer != nullptr && GetFlatLength(pOffer->m_Place.GetColumn(tp::K_MATH::kTranslationColumn) - *Goal) < kBelongsToIt)
+    {
+        Input.m_bUsePressed = IsTimeToUse(DeltaSeconds);
+
+        return Input;
+    }
+
+    if (GetFlatLength(*Goal - Now) > kIsThere)
+    {
+        Input.m_Move = GetStickTo(m_Chase.GetWay(Now, { Goal->m_X - Now.m_X, 0.0f, Goal->m_Z - Now.m_Z }, DeltaSeconds));
+        Input.m_bJumpPressed = m_Chase.Jumps();
+        Input.m_bJumpHeld = m_Chase.Jumps();
     }
 
     return Input;
@@ -775,6 +845,10 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
     if (m_Hand > 0 && Hands[m_Hand - 1].m_bHunts && !Input.m_bSwitchPressed)
     {
         Input = Hunt(Hands[m_Hand - 1].m_Input.m_FightHeld, Hands[m_Hand - 1].m_AfterHunt, DeltaSeconds);
+    }
+    else if (m_Hand > 0 && Hands[m_Hand - 1].m_bFollows && !Input.m_bSwitchPressed)
+    {
+        Input = FollowStory(DeltaSeconds);
     }
 
     return Input;

@@ -45,6 +45,7 @@ struct HandStep
     std::optional<int32_t> m_Life; // what the player has from then on, for the gauges
     bool m_bHunts = false;         // goes to the nearest enemy by itself, and strikes
     std::optional<tp::K_MATH::CVector> m_AfterHunt; // where it goes when there is none
+    bool m_bFollows = false;                        // goes where the story wants the player to be
 };
 
 /** @brief A character to show, and where. */
@@ -204,7 +205,14 @@ private:
 
     /** @brief For HandStep::m_bHunts: what the hands do now. @param Held FightButton bits that it holds towards the enemy instead of striking */
     PlayerInput Hunt(uint8_t Held, const std::optional<tp::K_MATH::CVector>& AfterHunt, float DeltaSeconds);
+
+    /** @brief For HandStep::m_bFollows. */
+    PlayerInput FollowStory(float DeltaSeconds);
+
+    /** @brief A press of the button, but never in the very frame in which a window goes. */
+    bool IsTimeToUse(float DeltaSeconds) noexcept;
     WayChase m_Chase;
+    std::optional<tp::K_MATH::CVector> m_StoryPlace; // the last one, for the log
     float m_FreeSeconds = 0.0f; // that the player could have used something by now
     void ChoosePicture(void) noexcept;
     void UpdateEnvironment(float DeltaSeconds);

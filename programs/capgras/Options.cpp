@@ -285,6 +285,7 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
     static constexpr const char* kLife = ",life=";
     static constexpr const char* kSwitch = ",switch";
     static constexpr const char* kHunt = ",hunt";
+    static constexpr const char* kFollow = ",follow";
     static constexpr int kPlaceValues = 2;
 
     while (*Value != '\0')
@@ -337,6 +338,8 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
             }
         }
 
+        Step.m_bFollows = strncmp(Value, kFollow, strlen(kFollow)) == 0;
+        Value += Step.m_bFollows ? strlen(kFollow) : 0;
         Steps.push_back(Step);
 
         if (*Value != '\0' && *Value++ != '_')
@@ -414,7 +417,8 @@ const char* Options::GetUsage(void) noexcept
            "           [--people]: the log says every ten seconds how the people of the map get on\n"
            "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use|,switch][,life=<number>][,light][,heavy]\n"
            "                    [,slot1 to ,slot4][,lock][,hunt[:<x>,<z>]: goes to the nearest enemy and strikes, or holds the\n"
-           "                    buttons before it, and to a place when there is none]_...]\n"
+           "                    buttons before it, and to a place when there is none][,follow: goes where the story's mark on the map\n"
+           "                    is, uses what is offered there, and fights whoever is near on the way]_...]\n"
            "           [--way <x>,<z>[,use][,fight]_...]: the player walks from place to place by the map's own ways, in the next map,\n"
            "                    too, and uses what is there; with --capture a picture at each. It ends a little after the last\n"
            "           [--keys <frame>:up|down|left|right|pageup|pagedown|end|enter|escape|space|f9|<letter or digit>|\n"

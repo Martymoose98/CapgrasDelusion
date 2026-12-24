@@ -12,6 +12,7 @@
 #include "game/CPlayerParam.h"
 #include "game/CollisionWorld.h"
 #include "game/PlayableManager.h"
+#include "game/ScriptCallbacks.h"
 #include "game/SnowEffectMan.h"
 #include "libtp/math/VectorMath.h"
 
@@ -451,6 +452,8 @@ void ActionMagicBlackBullet::Fire(int32_t Row, ShotNumber Number, int32_t Unknow
 
 void ActionMagicBlackBullet::Shoot(bool IsFirst)
 {
+    static constexpr int32_t kHasShot = 226; // to the scripts, for each shot. No other magic says it (measured)
+
     if (IsFirst)
     {
         Fire(m_pSpec->m_FirstShot, ShotNumber::First, m_pSpec->m_Unknown44[0], m_Muzzle, "efP_blackBullet1stShotMuzzle01");
@@ -461,6 +464,8 @@ void ActionMagicBlackBullet::Shoot(bool IsFirst)
         Fire(m_pSpec->m_NextShot, ShotNumber::Next, m_pSpec->m_Unknown44[1], m_Muzzle, "efP_blackBulletMuzzle01");
         Pay(m_pSpec->m_Head.m_StepCost);
     }
+
+    ScriptCallbacks::GetInstance().AnnounceMessage(kHasShot);
 }
 
 void ActionMagicBlackBullet::ShootCharged(void)
@@ -728,6 +733,8 @@ void ActionMagicBlackLance::OnStep(bool IsLast)
 
 void ActionMagicBlackLance::OnMessage(uint8_t Message, float Value)
 {
+    static constexpr int32_t kFlies = 222; // to the scripts
+
     if (GetState() == State::LetGo && Message == Message_Drop)
     {
         DropLances();
@@ -736,6 +743,7 @@ void ActionMagicBlackLance::OnMessage(uint8_t Message, float Value)
     {
         m_bFly = true;
         m_FlyRate = Value > 0.0f ? Value : 1.0f;
+        ScriptCallbacks::GetInstance().AnnounceMessage(kFlies);
     }
 
     ActionMagicBase::OnMessage(Message, Value);
