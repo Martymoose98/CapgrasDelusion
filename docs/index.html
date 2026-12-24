@@ -64,7 +64,7 @@
   .parts .bar i { display: block; height: 100%; background: var(--life); border-radius: 0 4px 4px 0; }
   .parts .share { text-align: right; }
 
-  .readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 22px 28px; margin: 20px 0 16px; }
+  .readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 22px 28px; margin: 20px 0 16px; }
   .readouts div { border-top: 1px solid var(--rule); padding-top: 10px; }
   .readouts dt { color: var(--muted); font-size: 16px; }
   .readouts dd { margin: 0; }
@@ -295,14 +295,17 @@ function showCurve(points) {
 
 /** The game without its engine: what the agents would need for the rest of it, by the better and the worse of two paces. */
 function showEffort({ effort }) {
-  const HOURS_PER_DAY = 24, AGENTS_AT_ONCE = 2, BYTES_PER_KB = 1000, BYTES_PER_MB = 1e6;
+  const HOURS_PER_DAY = 24, AGENTS_AT_ONCE = 2, BYTES_PER_KB = 1000, BYTES_PER_MB = 1e6, SHOWN_DOLLARS = 100;
   const [least, most] = effort.hours_left;
   const getDays = (hours) => Math.max(1, Math.round(hours / AGENTS_AT_ONCE / HOURS_PER_DAY));
   const getPace = (bytes) => (bytes / BYTES_PER_KB).toFixed(0);
+  const formatDollars = (dollars) => `$${(Math.round(dollars / SHOWN_DOLLARS) * SHOWN_DOLLARS).toLocaleString("en")}`;
   const readouts = [
     ["Agent hours to finish", `${least} to ${most}`, `for ${(effort.bytes_left / BYTES_PER_MB).toFixed(1)} MB of the game's code`],
+    ["Compute to finish", effort.dollars_left.map(formatDollars).join(" to "), "for those hours, at the list prices of Claude's API"],
     ["In days", `${getDays(least)} to ${getDays(most)}`, "if two agents worked day and night"],
     ["Worked so far", `${effort.hours.toFixed(0)} hours`, `by ${effort.agents} agents; half of them took less than ${effort.median} hours`],
+    ["API-equivalent compute", formatDollars(effort.dollars), "so far: what it would have cost through Claude's API, at list prices"],
     ["In an hour", `${getPace(effort.recent.bytes_per_hour)} KB`, `lately; ${getPace(effort.bytes_per_hour)} KB over the whole time`],
   ];
 

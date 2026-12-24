@@ -1,7 +1,8 @@
 {
  "at": "2026-12-23T16:15",
  "agents": 29,
- "hours": 84.0,
+ "hours": 84.2,
+ "dollars": 2600,
  "median": 1.7,
  "bytes_per_hour": 32764,
  "recent": {

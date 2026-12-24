@@ -79,12 +79,17 @@ def check_orders(data):
 
 
 def get_effort(rows):
-    """How many agent hours are left: the bytes that are, over what an hour of an agent has brought, by the better and the worse rate."""
+    """How many agent hours are left: the bytes that are, over what an hour of an agent has brought, by the better and the worse rate.
+    And what they would cost, if an hour goes on taking as much as it did."""
     agents = json.loads(AGENTS.read_text(encoding="utf-8"))
     left = sum(size * (1 - share / PERCENT) for layer, part, _, size, _, share in rows if part and layer in PLAYED_PRIORITIES)
     rates = sorted((agents["bytes_per_hour"], agents["recent"]["bytes_per_hour"]))
 
-    return {"bytes_left": round(left), "hours_left": [round(left / rate) for rate in reversed(rates)], **agents}
+    hours_left = [left / rate for rate in reversed(rates)]
+    price = agents["dollars"] / agents["hours"]
+
+    return {"bytes_left": round(left), "hours_left": [round(hours) for hours in hours_left],
+            "dollars_left": [round(hours * price) for hours in hours_left], **agents}
 
 
 def draw_card(theme, share, built, total, orders):
