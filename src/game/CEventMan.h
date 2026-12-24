@@ -146,6 +146,7 @@ private:
 
     /** @brief What the first curve of this kind says at a frame of a block, or nothing. */
     std::optional<float> FindCurveValue(const EventBlock& Block, EventCurveLine::Kind What, float Frame) const;
+    std::optional<float> GetCurveValue(const EventCurveLine& Line, float Frame) const;
 
     /** @brief Fades the picture out, and finishes the scene when that is done. True when it is over. */
     bool UpdateSkip(void);

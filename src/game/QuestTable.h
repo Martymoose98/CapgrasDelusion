@@ -146,7 +146,7 @@ public:
     bool IsOffered(int32_t Number) const;
     int32_t CountOffered(void) const;
 
-    /** @brief The player has begun it: the flag of its first step. _NoticeBeginQuest, 0x1403BB200 (read). False if there is no such quest. */
+    /** @brief The player has begun it: the flag of its first step. _NoticeBeginQuest, 0x1403BB200 (read). False without such a quest. */
     bool Begin(int32_t Number) const;
 
     /** @brief How many of all quests are done, in percent. In 0x140521FA0 with 0x1403BA150 (read). */

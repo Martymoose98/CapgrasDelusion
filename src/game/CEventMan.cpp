@@ -625,23 +625,33 @@ double CEventMan::GetStep(double DeltaSeconds)
     return Step;
 }
 
+std::optional<float> CEventMan::GetCurveValue(const EventCurveLine& Line, float Frame) const
+{
+    const auto Pack = m_CurvePacks.find(Line.m_File);
+
+    if (!Line.IsAt(Frame) || Pack == m_CurvePacks.end() || !Pack->second || !Pack->second->IsReady())
+    {
+        return std::nullopt;
+    }
+
+    for (const std::unique_ptr<tp::res::Resource>& Part : Pack->second->GetResources())
+    {
+        if (const auto* const pFile = dynamic_cast<const tp::res::ResFile*>(Part.get()))
+        {
+            return EventCurveFile::GetValue(pFile->GetHeader(), Frame - Line.m_FirstFrame);
+        }
+    }
+
+    return std::nullopt;
+}
+
 std::optional<float> CEventMan::FindCurveValue(const EventBlock& Block, EventCurveLine::Kind What, float Frame) const
 {
     for (const EventCurveLine& Line : Block.m_CurveLines)
     {
-        const auto Pack = m_CurvePacks.find(Line.m_File);
-
-        if (Line.m_Kind != What || !Line.IsAt(Frame) || Pack == m_CurvePacks.end() || !Pack->second || !Pack->second->IsReady())
+        if (const auto Value = Line.m_Kind == What ? GetCurveValue(Line, Frame) : std::nullopt)
         {
-            continue;
-        }
-
-        for (const std::unique_ptr<tp::res::Resource>& Part : Pack->second->GetResources())
-        {
-            if (const auto* const pFile = dynamic_cast<const tp::res::ResFile*>(Part.get()))
-            {
-                return EventCurveFile::GetValue(pFile->GetHeader(), Frame - Line.m_FirstFrame);
-            }
+            return Value;
         }
     }
 
@@ -912,6 +922,17 @@ void CEventMan::Run(const EventBlock& Block, float Now, float Before, bool IsFir
         snow::ScreenEffects::GetInstance().SetCameraBlurStrength(*Strength);
     }
 
+    // In 0x14039B1E0 (read), as the strength of the blur.
+    for (const EventCurveLine& Line : Block.m_CurveLines)
+    {
+        CActorModelBase* const pActor =
+            Line.m_Kind == EventCurveLine::Kind::ColorAlpha ? m_Actors.Find(Block, Line.m_Actor.m_Model, Line.m_Actor.m_Number) : nullptr;
+
+        if (const auto Alpha = pActor != nullptr ? GetCurveValue(Line, Now * static_cast<float>(kFramesPerSecond)) : std::nullopt)
+        {
+            pActor->SetColorAlpha(*Alpha);
+        }
+    }
 }
 
 // ---- The end ----------------------------------------------------------------------------------------------------------------------------

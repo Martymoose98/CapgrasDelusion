@@ -393,7 +393,7 @@ static std::optional<EventBlur> ReadBlur(const std::string& Key, const EventScen
 static bool IsKnownKey(std::string_view Key) noexcept
 {
     static constexpr std::string_view kKeys[] = {
-        "DRAW_EVENT_END", "CHARA_LIGHT_INDEX", "APP_VALUE_CURVE", "LIGHT", "GRID_LIGHT_INDEX",
+        "DRAW_EVENT_END", "CHARA_LIGHT_INDEX", "LIGHT", "GRID_LIGHT_INDEX",
     };
 
     return std::ranges::find(kKeys, Key) != std::end(kKeys);
@@ -490,7 +490,16 @@ void TextReader::Read(const EventSceneLine& Line)
     {
         const std::string File = Line.GetText(0);
         const auto Kind = Key == "TIME_CURVE" ? EventCurveLine::Kind::Time : EventCurveLine::Kind::CameraBlur;
-        m_Block.m_CurveLines.push_back({ Kind, File.substr(0, File.rfind('.')), Line.GetFloat(1), Line.GetFloat(2) });
+        m_Block.m_CurveLines.push_back({ Kind, File.substr(0, File.rfind('.')), Line.GetFloat(1), Line.GetFloat(2), {} });
+    }
+    else if (Key == "APP_VALUE_CURVE")
+    {
+        // The file's name says which of the four numbers of the colour it is, "value0" to "value3", and without that it is the last one
+        // (0x1403797E0, read). No scene names one of the others.
+        const std::string File = Line.GetText(2);
+        const EventActorLine Who = { Line.GetText(0), Line.GetInt(1) };
+        const std::string Curve = File.substr(0, File.rfind('.'));
+        m_Block.m_CurveLines.push_back({ EventCurveLine::Kind::ColorAlpha, Curve, Line.GetFloat(3), Line.GetFloat(4), Who });
     }
     else if (Key == "OBJ_MESSAGE")
     {

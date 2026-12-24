@@ -251,19 +251,24 @@ struct EventPadShake
     float m_Frame = 0.0f;
 };
 
-/** @brief TIME_CURVE and CAMERA_BLUR_CURVE: from one frame of the cut to another a number goes along the curve of a file. */
+/**
+ * @brief TIME_CURVE, CAMERA_BLUR_CURVE and APP_VALUE_CURVE: from one frame of the cut to another a number goes along the curve of a file.
+ */
 struct EventCurveLine
 {
     enum class Kind : uint8_t
     {
         Time,       // how fast the scene goes
         CameraBlur, // how strong the blur is that the camera leaves; a line CAMERA_BLUR has begun it
+        ColorAlpha, // how much of somebody is to be seen. The dark hands, which alone have it, are of rs_perfect_diffuse, whose shaders do
+                    // not know gAppAlpha (measured): it changes nothing to be seen in retail either
     };
 
     Kind m_Kind = Kind::Time;
     std::string m_File; // without its ending
     float m_FirstFrame = 0.0f;
     float m_LastFrame = 0.0f;
+    EventActorLine m_Actor; // only for the last kind
 
     bool IsAt(float Frame) const noexcept { return Frame >= m_FirstFrame && Frame <= m_LastFrame; }
 };

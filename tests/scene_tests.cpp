@@ -881,6 +881,7 @@ static void TestMessagesAndCurves(void)
                                                "OBJ_MESSAGE=somebody,1,85,1012,74,7\r\n"
                                                "TIME_CURVE=slow_down.crv,0,54\r\n"
                                                "CAMERA_BLUR_CURVE=a_blur.crv,10,220\r\n"
+                                               "APP_VALUE_CURVE=some_hand,2,fainter.crv,8,670\r\n"
                                                "$\r\n";
 
     const EventSceneText Scene = ReadEventSceneText(GetBytes(kLines));
@@ -894,9 +895,11 @@ static void TestMessagesAndCurves(void)
     const EventBlock& Cut = Scene.m_Cuts[0];
     CHECK(Cut.m_Messages.size() == 1 && Cut.m_Messages[0].IsFor("somebody", 1) && Cut.m_Messages[0].m_Frame == 85.0f);
     CHECK(Cut.m_Messages[0].m_Message == 1012 && Cut.m_Messages[0].m_Value == 74 && Cut.m_Messages[0].m_Count == 7);
-    CHECK(Cut.m_CurveLines.size() == 2 && Cut.m_CurveLines[0].m_Kind == EventCurveLine::Kind::Time);
+    CHECK(Cut.m_CurveLines.size() == 3 && Cut.m_CurveLines[0].m_Kind == EventCurveLine::Kind::Time);
     CHECK(Cut.m_CurveLines[0].m_File == "slow_down" && Cut.m_CurveLines[0].IsAt(54.0f) && !Cut.m_CurveLines[0].IsAt(54.1f));
     CHECK(Cut.m_CurveLines[1].m_Kind == EventCurveLine::Kind::CameraBlur && !Cut.m_CurveLines[1].IsAt(9.0f));
+    CHECK(Cut.m_CurveLines[2].m_Kind == EventCurveLine::Kind::ColorAlpha && Cut.m_CurveLines[2].m_Actor.IsFor("some_hand", 2));
+    CHECK(Cut.m_CurveLines[2].m_File == "fainter" && Cut.m_CurveLines[2].IsAt(8.0f) && !Cut.m_CurveLines[2].IsAt(7.0f));
 
     // A curve whose first frame is that of the scene.
     struct
