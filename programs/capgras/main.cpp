@@ -396,9 +396,9 @@ protected:
         UIManager::GetInstance().Register(UIManager::Menu::Travel, m_Travel);
         UIManager::GetInstance().Register(UIManager::Menu::DebolMap, m_QuestMap);
         m_SavesOut.SetFadesOut();
-        UIManager::GetInstance().Register(UIManager::Menu::BookLost, m_BookOut);
-        UIManager::GetInstance().Register(UIManager::Menu::BookBack, m_BookIn);
-        UIManager::GetInstance().Register(UIManager::Menu::SaveLost, m_SavesOut);
+        UIManager::GetInstance().Register(UIManager::Menu::BookFadesOut, m_BookOut);
+        UIManager::GetInstance().Register(UIManager::Menu::BookFadesIn, m_BookIn);
+        UIManager::GetInstance().Register(UIManager::Menu::SavesFadeOut, m_SavesOut);
 
         if (m_Options.m_bShowsSceneList)
         {

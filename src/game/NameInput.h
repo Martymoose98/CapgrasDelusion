@@ -63,15 +63,14 @@ class NameInputRootSequence
 public:
     static constexpr const char* kNameTag = "<INPUT_NAME>"; // 0x14047DE90
 
-    /** @param ForbiddenName the one that was given up for ending D; empty for none (the system save's +0x08). */
+    /** @param ForbiddenName the system save's +0x08; empty for none. */
     NameInputRootSequence(NameInputView& View, TextLanguage Language, std::string ForbiddenName);
 
     /** @brief Shows the empty field. */
     void Start(void);
 
     /**
-     * @brief A script wants to know whether the player remembers the name: whatever is typed counts at once, and so does leaving. +0x44,
-     * read in 0x14047E8A0.
+     * @brief A script judges the answer: whatever is typed counts at once, and so does leaving. +0x44, read in 0x14047E8A0.
      */
     void SetAnswerJudged(bool Value) noexcept { m_bIsJudged = Value; }
 

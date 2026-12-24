@@ -102,29 +102,29 @@ static bool StartOptionSave(ScriptCall& Call)
 }
 
 /** @brief Menus 4 and 17, one after the other. 0x140708ED0 (read). */
-static bool StartLostWhiteBook(ScriptCall& Call)
+static bool StartFadingOut(ScriptCall& Call)
 {
     static constexpr int32_t kBookAwaited = 13290;
     static constexpr int32_t kFilesAwaited = 13312;
 
     if (Call.m_State.m_Step == ScriptState::kStart)
     {
-        UIManager::GetInstance().Open(UIManager::Menu::BookLost);
+        UIManager::GetInstance().Open(UIManager::Menu::BookFadesOut);
         Call.m_State.m_Step = kBookAwaited;
     }
 
     if (Call.m_State.m_Step == kBookAwaited)
     {
-        if (UIManager::GetInstance().IsOpen(UIManager::Menu::BookLost))
+        if (UIManager::GetInstance().IsOpen(UIManager::Menu::BookFadesOut))
         {
             return true;
         }
 
-        UIManager::GetInstance().Open(UIManager::Menu::SaveLost);
+        UIManager::GetInstance().Open(UIManager::Menu::SavesFadeOut);
         Call.m_State.m_Step = kFilesAwaited;
     }
 
-    if (UIManager::GetInstance().IsOpen(UIManager::Menu::SaveLost))
+    if (UIManager::GetInstance().IsOpen(UIManager::Menu::SavesFadeOut))
     {
         return true;
     }
@@ -135,17 +135,17 @@ static bool StartLostWhiteBook(ScriptCall& Call)
 }
 
 /** @brief Menu 5. 0x14070A7C0 (read). */
-static bool StartResurrectWhiteBook(ScriptCall& Call)
+static bool StartFadingIn(ScriptCall& Call)
 {
     static constexpr int32_t kEndAwaited = 13477;
 
     if (Call.m_State.m_Step == ScriptState::kStart)
     {
-        UIManager::GetInstance().Open(UIManager::Menu::BookBack);
+        UIManager::GetInstance().Open(UIManager::Menu::BookFadesIn);
         Call.m_State.m_Step = kEndAwaited;
     }
 
-    return UIManager::GetInstance().IsOpen(UIManager::Menu::BookBack);
+    return UIManager::GetInstance().IsOpen(UIManager::Menu::BookFadesIn);
 }
 
 
@@ -244,10 +244,7 @@ static void SetEndingSeen(ScriptCall& Call)
     }
 }
 
-/**
- * @brief The last ending of the main story: all save files are given up, as the player has agreed to, and what is left is written.
- * 0x140708070 (read). Ours only ever writes into its own folder: GameSaveDataManager.
- */
+/** @brief After the credits: GameSaveDataManager::CopyToSeventh. 0x140708070 (read). */
 static bool StartGameClear(ScriptCall& Call)
 {
     static constexpr int32_t kEndAwaited = 1307;
@@ -255,16 +252,16 @@ static bool StartGameClear(ScriptCall& Call)
     if (Call.m_State.m_Step == ScriptState::kStart)
     {
         const auto Language = static_cast<uint32_t>(CScriptMan::GetInstance().GetSettings().m_Language);
+        GameSaveDataManager::GetInstance().CopyToSeventh(GameProgress::GetInstance().GetData(), Language);
         ChangeEndings(kEndingD, 0);
-        GameSaveDataManager::GetInstance().GiveUpFiles(GameProgress::GetInstance().GetData(), Language);
         SystemSettings::GetInstance().ApplyDifficulty(ChangeSystemData());
     }
 
     return SaveSystem(Call, kEndAwaited);
 }
 
-/** @brief The player gets a save file back, and then the way to ending D is open again. 0x14070A850 (read). */
-static bool StartSaveAfterD(ScriptCall& Call)
+/** @brief After other credits: the player saves, and the settings change. 0x14070A850 (read). */
+static bool StartSaveAfterCredits(ScriptCall& Call)
 {
     static constexpr int32_t kFileAwaited = 1402;
     static constexpr int32_t kEndAwaited = 1426;
@@ -273,7 +270,7 @@ static bool StartSaveAfterD(ScriptCall& Call)
 
     if (Call.m_State.m_Step == ScriptState::kStart)
     {
-        Saves.BeginSaveAfterD();
+        Saves.BeginSaveAfterCredits();
         Call.m_State.m_Step = kFileAwaited;
     }
 
@@ -282,12 +279,13 @@ static bool StartSaveAfterD(ScriptCall& Call)
         return Saves.IsBusy();
     }
 
+    GameSaveDataManager::GetInstance().KeepFirstThree(); // the copy comes before all changes
+
     SystemSaveData& System = ChangeSystemData();
     System.m_ForbiddenName[0] = '\0';
     System.m_HasClothes[Clothes_Kabuki] = 1;
     System.m_HasClothes[Clothes_Samurai] = 1;
     ChangeEndings(kEndingE, kEndingD);
-    GameSaveDataManager::GetInstance().ForgetOtherFiles();
     Saves.BeginSaveSystem(false);
     Call.m_State.m_Step = kEndAwaited;
 
@@ -301,7 +299,7 @@ static void SetAccomplished(ScriptCall& Call)
     ChangeSystemData().*Field = Call.GetInt(0) != 0 ? 1 : 0;
 }
 
-/** @brief Whether the player still knows the name; the flag says so afterwards. (the text of the question). 0x140708B70 (read). */
+/** @brief A name is asked for; a flag says whether it is the player's. (the text of the question). 0x140708B70 (read). */
 static bool StartJudgePlayerName(ScriptCall& Call)
 {
     static constexpr int32_t kNameAwaited = 0x602;
@@ -388,12 +386,12 @@ static constexpr ScriptCommand kSavingCommands[] = {
     { "_SetAccomplishedEndingE", &SetAccomplished<&SystemSaveData::m_HasAccomplishedE> },
     { "_StartGameSave", &StartGameSave },
     { "_StartOptionSave", &StartOptionSave },
-    { "_StartSaveDEnd", &StartSaveAfterD },
+    { "_StartSaveDEnd", &StartSaveAfterCredits },
     { "_StartGameClear", &StartGameClear },
     { "_StartJudgePlayerName", &StartJudgePlayerName },
     { "_StartStaffRoll", &StartStaffRoll },
-    { "_StartLostWhiteBook", &StartLostWhiteBook },
-    { "_StartResurrectWhiteBook", &StartResurrectWhiteBook },
+    { "_StartLostWhiteBook", &StartFadingOut },
+    { "_StartResurrectWhiteBook", &StartFadingIn },
     { "_StartGameOver", &StartGameOver },
 };
 

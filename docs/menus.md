@@ -15,7 +15,7 @@ the type information.
 | 1 | `SystemShortRootSequence` | quick menu: lists of things and weapons | yes |
 | 2 | `SystemHomeRootSequence` | home: what the player's button opens | yes |
 | 3 | `WhiteBookRootSequence` | the book, with seven tabs | yes, but for details |
-| 4, 5 | `LostWhiteBookSequence`, `ResurrectWhiteBookSequence` | two scenes with the look of the book, in which the player only looks on | yes, but for details |
+| 4, 5 | | two scenes with the look of the book, in which the player only looks on | yes, but for details |
 | 6 | `RecordBookRootSequence` | letters and records | yes |
 | 7, 8 | `SaveloadMenuRootSequence`, `SystemSaveloadMenuRootSequence` | save files; the second has no picture of its own | yes |
 | 9 | `ShopMenuRootSequence` | shop, and the smith | yes, but for details |
@@ -25,9 +25,9 @@ the type information.
 | 13 | `OptionMenuRootSequence` | options | yes, but for the greeting |
 | 14 | `GameOverRootSequence` | game over | yes |
 | 15 | `WarpRootSequence` | travel: where to | yes |
-| 16 | `ResurrectMagicSequence` | no script of the game opens it (measured) | - |
-| 17 | `LostSaveDataSequence` | a scene with the look of menu 7 | yes, but for details |
-| 18 | `ResurrectSaveDataSequence` | nothing was found that opens it | - |
+| 16 | | no script of the game opens it (measured) | - |
+| 17 | | a scene with the look of menu 7 | yes, but for details |
+| 18 | | nothing was found that opens it | - |
 | 19 | `QuickMagicEditSequence` | magic on the buttons | yes |
 | 20 | `KaineTutorialSequence` | tutorials | yes |
 | 21 | `LicenseRootSequence` | licences | yes |
@@ -366,6 +366,6 @@ client's places, in the points of the older game's smaller pictures: 1.5 and 1.3
 ## 10. Scenes with the look of a menu
 
 In menus 4 and 5 (0x1404763E0 and 0x1404B2140, read in part) and 17 (0x140474690, read) the player only looks on. In C++ they are the
-screens of the book and of the save files with another purpose. The files have markers for them, `delete` and `restore` on every page and in
-every list, and `<page>_delete` and `<page>_restore` for the tags of the book. Not built: the noise over the picture at the end, and that
+screens of the book and of the save files with another purpose. The files have markers of their own for
+them. Not built: the noise over the picture at the end, and that
 lists which are longer than a page are gone through.

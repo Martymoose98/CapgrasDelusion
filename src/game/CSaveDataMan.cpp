@@ -14,7 +14,7 @@ CSaveDataMan& CSaveDataMan::GetInstance(void)
     return s_Instance;
 }
 
-void CSaveDataMan::Begin(Work Kind, int32_t SavePoint, bool IsAfterEndingD)
+void CSaveDataMan::Begin(Work Kind, int32_t SavePoint, bool IsAfterCredits)
 {
     static constexpr uint32_t kHeldBits = 0x53F; // 0x1403D61A0: the scripts and their timers are among them
 
@@ -33,7 +33,7 @@ void CSaveDataMan::Begin(Work Kind, int32_t SavePoint, bool IsAfterEndingD)
     }
 
     GameMenus::GetInstance().OpenSaveMenu(Kind == Work::Save ? SaveloadMenuRootSequence::Mode::Save : SaveloadMenuRootSequence::Mode::Load,
-                                          SavePoint, IsAfterEndingD);
+                                          SavePoint, IsAfterCredits);
 }
 
 void CSaveDataMan::BeginSave(int32_t SavePoint)
@@ -41,7 +41,7 @@ void CSaveDataMan::BeginSave(int32_t SavePoint)
     Begin(Work::Save, SavePoint);
 }
 
-void CSaveDataMan::BeginSaveAfterD(void)
+void CSaveDataMan::BeginSaveAfterCredits(void)
 {
     Begin(Work::Save, 0, true);
 }

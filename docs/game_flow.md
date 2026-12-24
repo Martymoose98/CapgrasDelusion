@@ -75,8 +75,7 @@ A new game asks for the player's name (0x14047E750, 0x14047E8A0, read): an empty
 them in the western languages and six in the others; the field itself takes twenty. What the game says to a decision:
 
 - nothing written, or too much: so in a window, and back to the field;
-- the name in the system data at 0x08: "for some reason" it cannot be used. That is probably the name of the save that was given up for
-  ending D (inferred);
+- the name in the system data at 0x08, which most players do not have: it cannot be used;
 - else it asks whether the name is right, in other words if the letters of the UI lack one of it.
 
 Escape asks whether to go back to the title. The name goes into the save file's block. The same screen also asks for new names of old save
@@ -150,9 +149,8 @@ or improved anything. The name is that of the newest save file.
 
 Built: the two scripts run as they are, with the title, the difficulty, a new game, the maps one after the other, and the way back to the
 title. The question for the name takes what is typed, also what Windows' own input methods write; the game's window for those and
-Steam's keyboard for pads are not built. Saving at a mail box and "Continue" work, without the places for travelling and the save of
-ending D. The loading screen always has Yona, whoever goes with the player, and not
-the one that the new ending has for itself.
+Steam's keyboard for pads are not built. Saving at a mail box and "Continue" work, without the places for travelling. The loading screen
+always has Yona, whoever goes with the player, and not the one that the new ending has for itself.
 
 Checked by playing it with written-down keys (measured): from the title's menu over "New Game" and the difficulty into the first map of the
 story, whose script runs; from there back to the title, by setting the number as the game's menus would; from the village into two of

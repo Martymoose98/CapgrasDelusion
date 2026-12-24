@@ -129,7 +129,7 @@ public:
     /** @brief The pages of the licences, over everything; IsWindowOpen until the player has closed them. */
     virtual void ShowLicences(void) = 0;
 
-    /** @brief The last words of the one who was given up for, once somebody has them. */
+    /** @brief A greeting that some players have. */
     virtual void PlayGreeting(void) = 0;
 
     /** @brief The credits of an ending, 0 for A and so on; -1 for those of the older game. @return false when nothing can show them */

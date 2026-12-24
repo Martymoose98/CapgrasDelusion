@@ -30,7 +30,7 @@ SystemMessageText GetSystemMessageText(SystemMessage Message) noexcept
         return { 2173, true };
     case SystemMessage::HasOtherFiles:
         return { 2663, true };
-    case SystemMessage::ChooseLostFile:
+    case SystemMessage::ChooseFile:
         return { 2672, true };
     }
 
@@ -116,9 +116,9 @@ void SaveloadMenuRootSequence::Start(void)
     {
         m_View.OpenMessage(SystemMessage::HasOtherFiles);
     }
-    else if (m_Files.m_bIsAfterEndingD)
+    else if (m_Files.m_bIsAfterCredits)
     {
-        m_View.OpenMessage(SystemMessage::ChooseLostFile); // 0x1404BA850 (read)
+        m_View.OpenMessage(SystemMessage::ChooseFile); // 0x1404BA850 (read)
     }
 
     m_View.PlaySe(SaveMenuSound::Open);

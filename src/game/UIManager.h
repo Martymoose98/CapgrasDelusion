@@ -19,8 +19,8 @@ public:
         Quick = 1,              // SystemShortRootSequence
         Home = 2,               // SystemHomeRootSequence
         Book = 3,               // WhiteBookRootSequence
-        BookLost = 4,           // LostWhiteBookSequence
-        BookBack = 5,           // ResurrectWhiteBookSequence
+        BookFadesOut = 4,       // two scenes with the look of the book
+        BookFadesIn = 5,
         Records = 6,            // RecordBookRootSequence
         Saveload = 7,           // SaveloadMenuRootSequence
         SystemSaveload = 8,     // SystemSaveloadMenuRootSequence
@@ -31,9 +31,9 @@ public:
         Options = 13,           // OptionMenuRootSequence
         GameOver = 14,          // GameOverRootSequence
         Travel = 15,            // WarpRootSequence
-        MagicBack = 16,         // ResurrectMagicSequence
-        SaveLost = 17,          // LostSaveDataSequence
-        SaveBack = 18,          // ResurrectSaveDataSequence
+        Unused16 = 16,          // nothing opens it
+        SavesFadeOut = 17,      // a scene with the look of the save files
+        Unused18 = 18,          // nothing that was found opens it
         QuickMagic = 19,        // QuickMagicEditSequence
         Tutorials = 20,         // KaineTutorialSequence
         Licences = 21,          // LicenseRootSequence

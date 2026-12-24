@@ -449,10 +449,15 @@ void GameSaveDataManager::StoreSlot(int32_t Slot, GameSaveData& Block, int32_t S
     UpdateChecksums();
 }
 
-void GameSaveDataManager::GiveUpFiles(const GameSaveData& Game, uint32_t TextLanguage)
+bool GameSaveDataManager::CopyToSeventh(const GameSaveData& Game, uint32_t TextLanguage)
 {
     static constexpr int32_t kSeventh = kSlotCount - 1;
     static constexpr uint32_t kUsualDifficulty = 1;
+
+    if (!KeepAll())
+    {
+        return false;
+    }
 
     SystemSaveData& System = ChangeSettings(TextLanguage);
     GameSaveData& Seventh = ChangeSlot(kSeventh);
@@ -471,17 +476,26 @@ void GameSaveDataManager::GiveUpFiles(const GameSaveData& Game, uint32_t TextLan
     static_assert(sizeof(System.m_ForbiddenName) == sizeof(Game.m_PlayerName));
     memcpy(System.m_ForbiddenName, Game.m_PlayerName, sizeof(System.m_ForbiddenName));
     UpdateChecksums();
+
+    return true;
 }
 
-void GameSaveDataManager::ForgetOtherFiles(void) noexcept
+bool GameSaveDataManager::KeepFirstThree(void)
 {
     static constexpr uint8_t kFirstThree = (1u << kFirstOtherSlot) - 1;
+
+    if (!KeepAll())
+    {
+        return false;
+    }
 
     if (!m_File.empty())
     {
         ChangeSystemData().m_SlotBits &= kFirstThree;
         UpdateChecksums();
     }
+
+    return true;
 }
 
 static bool WriteAll(HANDLE hFile, const std::vector<uint8_t>& Data)
@@ -585,6 +599,26 @@ GameSaveDataManager::WriteResult GameSaveDataManager::Keep(const std::vector<uin
     }
 
     return WriteResult::Failed;
+}
+
+/** @brief Where nothing is ever written there is nothing to be lost either. */
+bool GameSaveDataManager::KeepAll(void)
+{
+    if (m_File.empty() || m_Folder.empty() || IsGamesFolder(m_Folder))
+    {
+        return true;
+    }
+
+    UpdateSystemChecksum(); // so that the copy can be loaded like any other file
+
+    if (Keep(m_File, GameSaveDate::GetNow()) == WriteResult::Written)
+    {
+        return true;
+    }
+
+    capgras::Log("no copy of the save files can be kept, so all of them stay as they are");
+
+    return false;
 }
 
 GameSaveDataManager::WriteResult GameSaveDataManager::Write(void)

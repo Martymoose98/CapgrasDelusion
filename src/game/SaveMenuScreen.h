@@ -31,14 +31,14 @@ public:
 
     explicit SaveMenuScreen(const InputManager& Input);
 
-    /** @brief Menu number 17, LostSaveDataSequence: a scene, in which the player only looks on. */
+    /** @brief Menu number 17: a scene, in which the player only looks on. */
     void SetFadesOut(void) noexcept { m_bFadesOut = true; }
 
     /** @brief To be set before it is shown. */
     void SetLanguage(TextLanguage Language) noexcept { m_Font.m_Language = Language; }
 
     /** @brief What it is for, and the mail box where the player stands; before it is shown. */
-    void SetPurpose(Mode Purpose, int32_t SavePoint, bool IsAfterEndingD = false) noexcept;
+    void SetPurpose(Mode Purpose, int32_t SavePoint, bool IsAfterCredits = false) noexcept;
 
     /** @brief The file that was saved or loaded; SaveloadMenuRootSequence::kNoSlot for none. */
     int32_t GetSlot(void) const noexcept { return m_DoneSlot; }
@@ -113,7 +113,7 @@ private:
     const InputManager& m_Input;
     Mode m_Mode = Mode::Load;
     int32_t m_SavePoint = 0;
-    bool m_bIsAfterEndingD = false;
+    bool m_bIsAfterCredits = false;
     int32_t m_DoneSlot = SaveloadMenuRootSequence::kNoSlot;
     std::array<tp::fnd::SharedHandle<tp::res::ResourcePack>, Pack_Count> m_Packs;
     UiFont m_Font;
@@ -132,7 +132,7 @@ private:
     uint64_t m_DrawnFrames = 0;
     bool m_bHasFailed = false;
     bool m_bFadesOut = false;
-    FadeStep m_FadeStep = FadeStep::Wait; // +0x48 of LostSaveDataSequence, which has a number for each file
+    FadeStep m_FadeStep = FadeStep::Wait; // +0x48 of menu 17, which has a number for each file
     int32_t m_FadeRow = 0;
     float m_FadeSeconds = 0.0f;
     bool m_bHasMarked = false; // +0x5C: the second sound of a file is out

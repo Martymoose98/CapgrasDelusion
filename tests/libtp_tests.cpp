@@ -3965,8 +3965,8 @@ static void TestSavesAreKept(void)
     std::filesystem::remove_all(Folder);
 }
 
-/** @brief Ending D takes all save files but a copy of the player's own, and ending E gives the first three places back. */
-static void TestGivenUpFiles(void)
+/** @brief What the scripts do with the save files after the credits, and the copy of all of them that is made before. */
+static void TestFilesAfterCredits(void)
 {
     static constexpr uint32_t kLanguage = 3;
     static constexpr int32_t kSeventh = GameSaveDataManager::kSlotCount - 1;
@@ -3990,7 +3990,7 @@ static void TestGivenUpFiles(void)
     System.m_MusicVolume = 7;
     Saves.SetLastSlot(1);
     Block->m_Money = 999; // the game goes on after the last save
-    Saves.GiveUpFiles(*Block, kLanguage);
+    CHECK(Saves.CopyToSeventh(*Block, kLanguage));
 
     for (int32_t Slot = 0; Slot < kSeventh; ++Slot)
     {
@@ -4003,13 +4003,62 @@ static void TestGivenUpFiles(void)
 
     Saves.StoreSlot(0, *Block, 0, kLanguage, kDate);
     Saves.StoreSlot(3, *Block, 0, kLanguage, kDate);
-    Saves.ForgetOtherFiles();
+    CHECK(Saves.KeepFirstThree());
     CHECK(Saves.HasSlot(0) && !Saves.HasSlot(3) && !Saves.HasSlot(kSeventh));
 
     // Never saved: then it is the game as it stands.
     GameSaveDataManager Never;
-    Never.GiveUpFiles(*Block, kLanguage);
+    CHECK(Never.CopyToSeventh(*Block, kLanguage));
     CHECK(Never.IsSlotValid(kSeventh) && Never.GetSlot(kSeventh)->m_Money == 999);
+
+    // With a folder all of it is copied first, before either change, and no later save touches a copy.
+    const std::filesystem::path Folder = std::filesystem::temp_directory_path() / "libtp_tests_credits";
+    const std::filesystem::path Kept = Folder / GameSaveDataManager::kKeptFolder;
+    std::filesystem::remove_all(Folder);
+
+    const auto CountCopies = [&Kept](int32_t Slot, int32_t Money)
+    {
+        int32_t Count = 0;
+
+        for (std::error_code Error; const std::filesystem::directory_entry& Entry : std::filesystem::directory_iterator(Kept, Error))
+        {
+            GameSaveDataManager Copy;
+            const bool IsLoaded = Copy.Load(Entry.path()) == GameSaveDataManager::LoadResult::Loaded;
+            Count += IsLoaded && Copy.IsSlotValid(Slot) && Copy.GetSlot(Slot)->m_Money == Money ? 1 : 0;
+        }
+
+        return Count;
+    };
+
+    GameSaveDataManager Own;
+    Own.SetFolder(Folder);
+
+    for (int32_t Slot = 0; Slot < 3; ++Slot)
+    {
+        Block->m_Money = Slot + 100;
+        Own.StoreSlot(Slot, *Block, 0, kLanguage, kDate);
+    }
+
+    CHECK(Own.Write() == GameSaveDataManager::WriteResult::Written && !std::filesystem::exists(Kept));
+    CHECK(Own.CopyToSeventh(*Block, kLanguage) && !Own.HasSlot(0));
+
+    for (int32_t Times = 0; Times < 3; ++Times)
+    {
+        CHECK(Own.Write() == GameSaveDataManager::WriteResult::Written);
+        CHECK(CountCopies(0, 100) == 1 && CountCopies(1, 101) == 1 && CountCopies(2, 102) == 1);
+    }
+
+    Block->m_Money = 500;
+    Own.StoreSlot(3, *Block, 0, kLanguage, kDate);
+    CHECK(Own.KeepFirstThree() && !Own.HasSlot(3) && CountCopies(3, 500) == 1 && CountCopies(0, 100) == 1);
+
+    // Without the copy nothing is changed: here a file has the name of the folder.
+    std::filesystem::remove_all(Kept);
+    std::ofstream(Kept) << "x";
+    Own.StoreSlot(1, *Block, 0, kLanguage, kDate);
+    Own.StoreSlot(4, *Block, 0, kLanguage, kDate);
+    CHECK(!Own.CopyToSeventh(*Block, kLanguage) && Own.HasSlot(1) && !Own.KeepFirstThree() && Own.HasSlot(4));
+    std::filesystem::remove_all(Folder);
 }
 
 /** @brief The credits: what a row says, who is left out, and where each row is, from the first to the moment the last has gone. */
@@ -8805,7 +8854,7 @@ int main(void)
     TestSaveData();
     TestSaveFolder();
     TestSavesAreKept();
-    TestGivenUpFiles();
+    TestFilesAfterCredits();
     TestStaffRoll();
     TestSaveMenu();
     TestOptionSettings();

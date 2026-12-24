@@ -440,7 +440,7 @@ void GameMenus::UpdateBook(void)
     UIManager& Menus = UIManager::GetInstance();
 
     // The last three hold the game, and with it the script that waits for them, so it cannot close them itself.
-    for (const Menu Number : { Menu::Book, Menu::QuickMagic, Menu::Tutorials, Menu::BookLost, Menu::BookBack, Menu::SaveLost })
+    for (const Menu Number : { Menu::Book, Menu::QuickMagic, Menu::Tutorials, Menu::BookFadesOut, Menu::BookFadesIn, Menu::SavesFadeOut })
     {
         if (Menus.IsOpen(Number) && Menus.IsDone(Number))
         {
@@ -593,13 +593,13 @@ void GameMenus::CloseRecord(bool AtOnce)
     }
 }
 
-void GameMenus::OpenSaveMenu(SaveloadMenuRootSequence::Mode Purpose, int32_t SavePoint, bool IsAfterEndingD)
+void GameMenus::OpenSaveMenu(SaveloadMenuRootSequence::Mode Purpose, int32_t SavePoint, bool IsAfterCredits)
 {
     SaveMenuScreen* const pSaves = FindSaves();
 
     if (pSaves != nullptr)
     {
-        pSaves->SetPurpose(Purpose, SavePoint, IsAfterEndingD);
+        pSaves->SetPurpose(Purpose, SavePoint, IsAfterCredits);
     }
 
     UIManager::GetInstance().Open(Menu::Saveload);

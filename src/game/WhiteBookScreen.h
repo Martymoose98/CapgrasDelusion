@@ -43,8 +43,8 @@ public:
     enum class Purpose : uint32_t
     {
         Reading,
-        FadingOut, // LostWhiteBookSequence: a scene, in which the player only looks on
-        FadingIn,  // ResurrectWhiteBookSequence: the same the other way round
+        FadingOut, // menu 4: a scene, in which the player only looks on
+        FadingIn,  // menu 5: the same the other way round
     };
 
     explicit WhiteBookScreen(const InputManager& Input, Purpose Why = Purpose::Reading) noexcept : m_Input(Input), m_Purpose(Why) {}

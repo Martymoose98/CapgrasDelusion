@@ -43,7 +43,7 @@ struct SystemSaveData
 
     uint32_t m_Version;          // +0x00
     uint32_t m_Endings;          // +0x04, EndingFlag
-    char m_ForbiddenName[0x20];  // +0x08: a new game may not take it; the one that was given up for ending D (inferred)
+    char m_ForbiddenName[0x20];  // +0x08: a new game may not take it
     uint32_t m_Difficulty;       // +0x28
     uint8_t m_Unread2C[4];
     uint32_t m_Clothes[3];       // +0x30, Clothes: two for the player, by which models he has, and one for Kaine
@@ -227,16 +227,17 @@ public:
     void SetLastSlot(int32_t Slot) noexcept { m_LastSlot = Slot; }
 
     /**
-     * @brief For ending D all save files are given up. Only a copy of the player's goes to the seventh place, which no menu shows and
-     * which a later new game starts from. 0x1403BF700 (read). The settings go back in part: 0x1403B31C0 (read).
+     * @brief What the scripts do with the save files after the credits. 0x1403BF700 (read), and the settings that go back to a new
+     * player's: 0x1403B31C0 (read).
      *
-     * DELIBERATE DEVIATION: if the game was never saved, the seventh is the game as it stands. Retail copies whatever the first place
-     * has.
+     * DELIBERATE DEVIATION: a copy of all of them goes into kKeptFolder first, and without the copy nothing is changed. And if the game was
+     * never saved, the seventh is the game as it stands, where retail copies whatever the first place has.
+     * @return whether it was done
      */
-    void GiveUpFiles(const GameSaveData& Game, uint32_t TextLanguage);
+    bool CopyToSeventh(const GameSaveData& Game, uint32_t TextLanguage);
 
-    /** @brief After ending E the player has the first three files again, and the others go with the seventh. 0x1403BF7D0 (read). */
-    void ForgetOtherFiles(void) noexcept;
+    /** @brief The same after other credits. 0x1403BF7D0 (read), and a copy before it as well. */
+    bool KeepFirstThree(void);
 
     /**
      * @brief Writes all of it. The file that was there stays beside it as GAMEDATA.old.
@@ -281,6 +282,9 @@ private:
     /** @brief Whether only the sum of the settings is wrong in these bytes, and every save file in them is whole. */
     static bool HasOnlyOldSum(const std::vector<uint8_t>& Data) noexcept;
     WriteResult Keep(const std::vector<uint8_t>& Data, const GameSaveDate& Now) const;
+
+    /** @brief A copy of all save files as they are now, before some of them go for good. False when it cannot be made. */
+    bool KeepAll(void);
 
     SystemSaveData& ChangeSystemData(void) noexcept { return *reinterpret_cast<SystemSaveData*>(m_File.data()); }
     GameSaveData& ChangeSlot(int32_t Slot) noexcept;

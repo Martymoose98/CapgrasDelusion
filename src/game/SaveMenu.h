@@ -21,7 +21,7 @@ enum class SystemMessage : uint8_t
     LoadThis = 20,
     CannotBeLoaded = 32,
     HasOtherFiles = 38,
-    ChooseLostFile = 44,
+    ChooseFile = 44,
 };
 
 /** @brief What the table says about one. */
@@ -86,7 +86,7 @@ public:
 
 /**
  * @brief The menu with the save files, for saving at a mail box and for "Continue". Class name from RTTI (vtable 0x140BF0DB0), as one of
- * the UI's sequences, number 7. Not built: the file that gives up its place for ending D, which must be saved once (+0x9A and +0x9B).
+ * the UI's sequences, number 7. Not built: that a file has to be saved once before the menu may be left (+0x9A).
  */
 class SaveloadMenuRootSequence
 {
@@ -105,7 +105,7 @@ public:
     {
         int32_t m_FirstSlot = 0;         // or 3 for the other three, on the way to ending E (+0x99)
         bool m_bAreNewToPlayer = false;  // a message says that there are others now
-        bool m_bIsAfterEndingD = false;  // the player gets back what was given up, and is asked where (+0x9B)
+        bool m_bIsAfterCredits = false;  // the first three, and the player is asked for one of them (+0x9B)
     };
 
     SaveloadMenuRootSequence(SaveMenuView& View, Mode Purpose, const Files& Shown) noexcept

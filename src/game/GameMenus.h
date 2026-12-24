@@ -127,7 +127,7 @@ public:
     void SetOpensWithoutFocus(bool Value) noexcept { m_bOpensWithoutFocus = Value; }
 
     /** @brief Number 7. @param SavePoint the mail box, for saving */
-    void OpenSaveMenu(SaveloadMenuRootSequence::Mode Purpose, int32_t SavePoint, bool IsAfterEndingD = false);
+    void OpenSaveMenu(SaveloadMenuRootSequence::Mode Purpose, int32_t SavePoint, bool IsAfterCredits = false);
     bool IsSaveMenuDone(void) const;
 
     /** @brief The file that was saved or loaded, or SaveloadMenuRootSequence::kNoSlot. */

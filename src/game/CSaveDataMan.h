@@ -14,8 +14,8 @@ public:
     /** @brief The player may save, at this mail box. 0x1403D61A0 (read). */
     void BeginSave(int32_t SavePoint);
 
-    /** @brief The player gets back what was given up for ending D, in one of the first three files. 0x1403D6210 (read). */
-    void BeginSaveAfterD(void);
+    /** @brief After the credits, into one of the first three files. 0x1403D6210 (read). */
+    void BeginSaveAfterCredits(void);
 
     /** @brief The player chooses the file to go on with. 0x1403D60C0 (read). */
     void BeginLoad(void);
@@ -47,7 +47,7 @@ private:
     };
 
     void UpdateSaveSystem(float DeltaSeconds);
-    void Begin(Work Kind, int32_t SavePoint, bool IsAfterEndingD = false);
+    void Begin(Work Kind, int32_t SavePoint, bool IsAfterCredits = false);
 
     Work m_Work = Work::None;
     bool m_bIsClosing = false;

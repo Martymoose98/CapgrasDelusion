@@ -56,9 +56,8 @@ In memory at 0x1411fdf80. 0x1403b3030 makes a new one, 0x1403b3840 fills in the 
 
 ## The save files
 
-- 0 to 2 are the three files of the menu. 3 to 5 are three more, which take their place on the way to ending E; while there is one, no
-  new game can be started. 6 is a copy the game makes for itself: 0x1403bf700 fills it and strikes the first six from the list. That this
-  is ending D, and what brings the others back, is inferred from the texts of the windows.
+- 0 to 2 are the three files of the menu. 3 to 5 are three more, which the menu shows in their place in a late part of the story; while
+  there is one, no new game can be started. 6 is for what the scripts do after the credits (0x1403bf700, read).
 - The first word is the version, 200 or 132. The word at 37456 is the sum of the first 3104 bytes only (0x1403bbc50, 0x1403bd7b0): damage
   behind them goes unnoticed.
 
