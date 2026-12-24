@@ -3,11 +3,21 @@
 #include <cmath>
 #include <limits>
 
+#include "game/CollisionWorld.h"
 #include "game/MapPaths.h"
 
 using tp::K_MATH::CVector;
 
 static float GetFlatLength(const CVector& Way) noexcept { return std::hypot(Way.m_X, Way.m_Z); }
+
+/** @brief Whether neither ground nor wall is between two places on the ground. */
+static bool Sees(const CVector& From, const CVector& Point)
+{
+    static constexpr CVector kWaist = { 0.0f, 1.0f, 0.0f };
+    static constexpr uint32_t kBetween = ToMask(CollisionGroup::Floor) | ToMask(CollisionGroup::Wall);
+
+    return !CollisionWorld::GetInstance().CheckLine(From + kWaist, Point + kWaist, kBetween).m_bHit;
+}
 
 std::vector<CVector> WayChase::MakeRoute(const CVector& From, const CVector& Goal)
 {
@@ -37,6 +47,12 @@ std::vector<CVector> WayChase::MakeRoute(const CVector& From, const CVector& Goa
         for (const uint32_t Point : Net.FindWay(From, Nearest, [](const CVector&, const CVector&) { return true; }))
         {
             Route.push_back(Net.GetPoints()[Point].m_Position);
+        }
+
+        // The nearest point may lie behind: whoever is already nearer to the second one, and sees it, does not go back to the first.
+        if (Route.size() > 1 && GetFlatLength(Route[1] - From) <= GetFlatLength(Route[1] - Route[0]) && Sees(From, Route[1]))
+        {
+            Route.erase(Route.begin());
         }
 
         if (!Route.empty())

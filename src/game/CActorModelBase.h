@@ -69,6 +69,9 @@ public:
     /** @brief A bone in the world as the model stands now; the actor's own place for a bone that there is not. 198: 0x1401541F0 (read). */
     tp::K_MATH::CMatrix GetBonePlace(int32_t Bone) const noexcept;
 
+    /** @brief In 87: 0x1401555D0 (read): the bone "Spine" of whoever has only one point to aim at. */
+    tp::K_MATH::CVector GetAimMarkPlace(int32_t Point) const noexcept override;
+
     /** @brief The head with the axes of an actor: left, up, ahead. 280: 0x1401552B0 (read). Without one the actor's own place. */
     tp::K_MATH::CMatrix GetHeadPlace(void) const noexcept;
 

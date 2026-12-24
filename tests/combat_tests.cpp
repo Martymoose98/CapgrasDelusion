@@ -63,6 +63,7 @@
 #include "game/StateMessages.h"
 #include "game/TalkGestures.h"
 #include "game/TargetFinder.h"
+#include "game/TargetMarker.h"
 #include "game/WeaponSpec.h"
 #include "libtp/math/VectorMath.h"
 
@@ -2213,6 +2214,29 @@ static void TestRimFlashes(void)
 }
 
 /** @brief Whom the player aims at: the numbers are like the game's, but rounder. */
+/** @brief The way of the sign from one target to the next takes as long at every rate of pictures. */
+static void TestTargetMarkerWay(void)
+{
+    static constexpr float kHalfWay = 0.12f;
+    static constexpr float kAsNear = 0.05f;
+
+    const auto GetLeftAfter = [](float Seconds, float Step)
+    {
+        float Left = 1.0f;
+
+        for (float Moved = Step; Moved < Seconds + Step / 2.0f; Moved += Step)
+        {
+            Left *= TargetMarker::GetWayLeft(Moved, Step);
+        }
+
+        return Left;
+    };
+
+    const float AtSixty = GetLeftAfter(kHalfWay, 1.0f / 60.0f);
+    CHECK(AtSixty > 0.0f && AtSixty < 0.3f && std::fabs(GetLeftAfter(kHalfWay, 1.0f / 240.0f) - AtSixty) < kAsNear);
+    CHECK(TargetMarker::GetWayLeft(0.24f, 1.0f / 60.0f) == 0.0f);
+}
+
 static void TestTargetFinder(void)
 {
     static constexpr float kSeconds = 1.0f / 60.0f;
@@ -3391,6 +3415,7 @@ int main(void)
     TestGuard();
     TestBattleStatus();
     TestTargetFinder();
+    TestTargetMarkerWay();
     TestLargeShade();
     TestQuarters();
     TestOtherSmallShades();

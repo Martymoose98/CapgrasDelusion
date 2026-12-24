@@ -16,6 +16,7 @@
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptScenes.h"
+#include "game/TargetMarker.h"
 #include "game/WeaponMan.h"
 
 /** @brief Commands that change what the player can do, whom they aim at and how they are, beyond what they may do at all. */
@@ -331,6 +332,9 @@ static void ResetLevelCap(ScriptCall&) { CPlayerParam::SetLevelCap(CPlayerParam:
 /** @brief 0x1406F8780 (read). */
 static void ShowCrisis(ScriptCall& Call) { snow::CrisisPicture::GetInstance().SetShown(Call.GetInt(0) != 0); }
 
+/** @brief _SetTargetMarkerVisibleFlag, 0x140702340 (read). */
+static void ShowTargetMarker(ScriptCall& Call) { TargetMarker::GetInstance().SetShown(Call.GetInt(0) != 0); }
+
 /** @brief _SetPlayerSlowRunMode (0x1407007D0) and _SetAutoAimVulcan (0x1406F6BA0): what they set is read by nothing that a search found. */
 static void DoNothing(ScriptCall&) {}
 
@@ -342,6 +346,7 @@ static constexpr ScriptCommand kPlayerCommands[] = {
     { "_SetPlayerSideLevelCap", &CapLevel },
     { "_ResetPlayerSideLevelCap", &ResetLevelCap },
     { "_SetCrisisVisible", &ShowCrisis },
+    { "_SetTargetMarkerVisibleFlag", &ShowTargetMarker },
     { "_SetPlayerSlowRunMode", &DoNothing },
     { "_SetAutoAimVulcan", &DoNothing },
     { "_SetDownAimVulcan", &LookDownWithShots },

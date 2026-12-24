@@ -362,6 +362,9 @@ public:
     virtual int32_t GetAimPointCount(void) const noexcept { return GetHitBallCount(); }
     virtual tp::K_MATH::CVector GetAimPoint(int32_t Point) const noexcept { return GetHitBallCenter(Point); }
 
+    /** @brief Where the ring on a target is to be seen; the second place that 87 gives. */
+    virtual tp::K_MATH::CVector GetAimMarkPlace(int32_t Point) const noexcept { return GetAimPoint(Point); }
+
     static constexpr int32_t kNoBody = -1;
 
     /**

@@ -55,6 +55,7 @@
 #include "game/ShineAreas.h"
 #include "game/SkipMan.h"
 #include "game/SnowEffectMan.h"
+#include "game/TargetMarker.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/StageWind.h"
 #include "game/StateMessages.h"
@@ -586,6 +587,7 @@ void CGameTask::ReleaseMap(void)
     snow::HitStop::GetInstance().Clear();
     CPlayerParam::SetLevelCap(CPlayerParam::kNoCap);
     snow::CrisisPicture::GetInstance().SetShown(true);
+    TargetMarker::GetInstance().SetShown(true);
     snow::ScreenEffects::GetInstance().Reset();
     snow::GameSpeed::GetInstance().End(snow::GameSpeed::Until::State);
     snow::GameSpeed::GetInstance().SetLastingRate(1.0f); // ours: with the map, if its script forgets it

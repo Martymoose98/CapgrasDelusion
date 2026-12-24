@@ -186,6 +186,13 @@ tp::K_MATH::CVector CActorModelBase::GetLookPlace(void) const noexcept
     return m_Head >= 0 ? GetBonePlace(m_Head).GetColumn(tp::K_MATH::kTranslationColumn) : CActor::GetLookPlace();
 }
 
+CVector CActorModelBase::GetAimMarkPlace(int32_t Point) const noexcept
+{
+    const int32_t Spine = GetAimPointCount() == 1 ? FindBone("Spine") : -1;
+
+    return Spine >= 0 ? GetBonePlace(Spine).GetColumn(tp::K_MATH::kTranslationColumn) : GetAimPoint(Point);
+}
+
 CMatrix CActorModelBase::GetHeadPlace(void) const noexcept
 {
     static constexpr float kQuarterTurn = 0.5f * std::numbers::pi_v<float>;

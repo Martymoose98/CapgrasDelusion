@@ -79,6 +79,10 @@ public:
 
     /** @brief The best one that can be seen, or null. 0x140648050 (read). */
     const Target* GetBest(void) const noexcept;
+
+    /** @brief Whether there is one at all, be it far away or out of the picture. */
+    bool HasAny(void) const noexcept { return !m_Targets.empty(); }
+
     bool IsLocked(void) const noexcept { return !m_Targets.empty() && m_Targets.front().m_Reason == Reason::Locked; }
 
     /** @brief See TargetSpec::m_StickWinsAngle. */

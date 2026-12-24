@@ -63,6 +63,7 @@ public:
 
     /** @brief 0x14065D5C0 (read). */
     State GetState(void) const noexcept { return m_State; }
+    bool IsForced(void) const noexcept { return m_bIsForced; }
 
 private:
     void Change(State New, const BattleStatusSetting& Setting);

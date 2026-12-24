@@ -653,6 +653,8 @@ add_library(game STATIC
     src/game/ActionSounds.h
     src/game/ActionMarkerRings.cpp
     src/game/ActionMarkerRings.h
+    src/game/TargetMarker.cpp
+    src/game/TargetMarker.h
     src/game/ActionMarkers.cpp
     src/game/ActionMarkers.h
     src/game/ActionHelp.cpp

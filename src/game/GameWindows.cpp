@@ -28,6 +28,7 @@
 #include "game/RadioWindow.h"
 #include "game/ShopRegister.h"
 #include "game/SystemSettings.h"
+#include "game/TargetMarker.h"
 #include "game/UIManager.h"
 #include "game/WordDatabase.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -119,6 +120,7 @@ void GameWindows::TakeFiles(void)
 
     BattleGauges::GetInstance().SetFiles(*m_Packs[Pack_Battle]);
     ActionMarkerRings::GetInstance().SetFiles(*m_Packs[Pack_Battle]);
+    TargetMarker::GetInstance().SetFiles(*m_Packs[Pack_Battle]);
     ActionHelp::GetInstance().SetFiles(*m_Packs[Pack_Battle], m_Font);
     MiniMap::GetInstance().SetFiles(*m_Packs[Pack_Battle], *m_Packs[Pack_MapIcons], m_Font);
     ButtonSigns::GetInstance().SetFiles(*m_Packs[Pack_Signs], *m_Packs[Pack_Keys]);
@@ -169,6 +171,7 @@ void GameWindows::Finalize(void)
     {
         BattleGauges::GetInstance().Finalize();
         ActionMarkerRings::GetInstance().Finalize();
+        TargetMarker::GetInstance().Finalize();
         ActionHelp::GetInstance().Finalize();
         MiniMap::GetInstance().Finalize();
         ButtonSigns::GetInstance().Finalize();
@@ -225,6 +228,7 @@ void GameWindows::Update(float DeltaSeconds, const char* pPhase)
 
     BattleGauges::GetInstance().Update(DeltaSeconds);
     ActionMarkerRings::GetInstance().Update(DeltaSeconds);
+    TargetMarker::GetInstance().Update(DeltaSeconds);
     ActionHelp::GetInstance().Update(DeltaSeconds);
     MiniMap::GetInstance().Update(DeltaSeconds);
     LevelUpNotice::GetInstance().Update(DeltaSeconds);
@@ -286,6 +290,7 @@ void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTa
 
         const auto Rings = ActionMarkerRings::GetInstance().GetRoots();
         Roots.insert(Roots.begin(), Rings.begin(), Rings.end());
+        Roots.insert(Roots.begin(), Settings.ShowsHud() ? TargetMarker::GetInstance().GetRoot() : nullptr);
     }
     else
     {
