@@ -33,6 +33,9 @@ public:
     void Open(void);
     void Close(void);
 
+    /** @brief How long the whole bar is at a level, 1 for the longest. In 0x1400B5E40 (read). */
+    float GetLengthFor(float LevelShare) const noexcept;
+
     /**
      * @brief One frame. 0x1400B6EF0 with 0x1400B5E40 and 0x1400B7F70 (read).
      * @param Share what is left, 0 to 1

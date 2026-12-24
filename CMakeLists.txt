@@ -723,6 +723,8 @@ add_library(game STATIC
     src/game/BattleGaugeWidget.h
     src/game/BattleGauges.cpp
     src/game/BattleGauges.h
+    src/game/MagicGaugeMarks.cpp
+    src/game/MagicGaugeMarks.h
     src/game/ButtonSelectionController.cpp
     src/game/ButtonSelectionController.h
     src/game/BlackLance.cpp

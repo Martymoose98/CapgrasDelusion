@@ -671,7 +671,9 @@ void ActionMagicBlackLance::SetState(State Next)
     {
         if (IsFirst)
         {
-            SetAside();
+            static constexpr int32_t kMostSteps = 8; // 0x140C292B4
+
+            SetAside(kMostSteps);
         }
 
         if (IsFirst && pBook != nullptr)

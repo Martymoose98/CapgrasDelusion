@@ -106,6 +106,13 @@ public:
     /** @brief What a charge has set aside of the magic power. +0x60 and +0x64 of CPlayerParam. */
     float GetSetAside(void) const noexcept { return m_SetAside; }
 
+    /**
+     * @brief How many steps it can have in all, once something is set aside and until it is over, and what one costs. +0x24 and +0x20 of
+     * CPlayerParam.
+     */
+    int32_t GetMostSteps(void) const noexcept { return m_StepsToShow; }
+    float GetStepCost(void) const noexcept { return m_pHead != nullptr ? m_pHead->m_StepCost : 0.0f; }
+
 protected:
     static constexpr float kFramesPerSecond = 60.0f;
     static constexpr float kSecondsPerFrame = 1.0f / kFramesPerSecond;
@@ -116,7 +123,11 @@ protected:
     void Pay(float Cost) const;
 
     /** @brief What the first step costs is set aside; it is paid when the magic is let go. 0x1405673C0 (read). */
-    void SetAside(void) noexcept { m_SetAside = m_pHead != nullptr ? m_pHead->m_Cost : 0.0f; }
+    void SetAside(int32_t Steps) noexcept
+    {
+        m_SetAside = m_pHead != nullptr ? m_pHead->m_Cost : 0.0f;
+        m_StepsToShow = Steps;
+    }
 
     /** @brief The attack with magic, for the strength of its shots. 0x1406B4160 with 0x140406FC0 (read), but for words. */
     float GetStrength(float Share) const;
@@ -134,6 +145,7 @@ private:
     bool m_bCharges = true;           // +0x33
     bool m_bIsHasty = false;          // +0x49
     float m_SetAside = 0.0f;
+    int32_t m_StepsToShow = 0;
     float m_ChargeSeconds = 0.0f;     // +0x38
     float m_HeldSeconds = 0.0f;       // +0x3C
     int32_t m_MostSteps = -1;         // +0x40, below 0 as many as there are

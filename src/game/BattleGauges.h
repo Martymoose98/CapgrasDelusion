@@ -3,6 +3,7 @@
 #include <array>
 
 #include "game/CActor.h"
+#include "game/MagicGaugeMarks.h"
 #include "game/VariableGauge.h"
 
 /**
@@ -45,5 +46,7 @@ private:
     VariableGauge m_PlayerLife = VariableGauge(VariableGauge::kPlayerLife);    // +0x008
     VariableGauge m_PlayerMagic = VariableGauge(VariableGauge::kPlayerMagic);  // +0x100
     VariableGauge m_BossLife = VariableGauge(VariableGauge::kBossLife);        // +0x288
+    MagicGaugeMarks m_MagicMarks;
+    float m_MagicLength = 0.0f;
     CActor::Handle m_Boss;                                                     // +0x2F8
 };

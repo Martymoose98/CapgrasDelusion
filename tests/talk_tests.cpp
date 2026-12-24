@@ -654,6 +654,65 @@ static void TestCaptions(void)
     CHECK(View.TakeLog() == "hide " && !Clock.IsPlaying());
 }
 
+/** @brief The marks on the gauge of the magic power. The numbers are powers of two, so that all sums are exact. */
+static void TestMagicGaugeMarks(void)
+{
+    using snow::Wish;
+
+    static constexpr auto kLance = static_cast<Wish>(static_cast<int32_t>(Wish::FirstMagic) + 1);
+    static constexpr size_t kLastMark = MagicGaugeMarks::kCount - 1;
+
+    const auto Count = [](const MagicGaugeMarks& Gauge)
+    { return std::ranges::count_if(Gauge.Get(), [](const std::optional<float>& Mark) { return Mark.has_value(); }); };
+
+    MagicGaugeMarks Gauge;
+    MagicGaugeMarks::State Now;
+    Now.m_Power = Now.m_MostPower = 64.0f;
+    Now.m_Length = 0.5f;
+    Now.m_bIsNewLength = true;
+
+    // Before the first magic there is none, and the blast has none.
+    Gauge.Update(Now);
+    CHECK(Count(Gauge) == 0);
+    Now.m_bIsNewLength = false;
+    Now.m_Last = Wish::FirstMagic;
+    Now.m_Cost = 1.0f;
+    Gauge.Update(Now);
+    CHECK(Count(Gauge) == 0);
+
+    // One that is charged: what is left now, and after each of the steps for which there is enough.
+    Now.m_Last = kLance;
+    Now.m_Cost = Now.m_SetAside = 16.0f;
+    Now.m_StepCost = 8.0f;
+    Now.m_Steps = 8;
+    Gauge.Update(Now);
+    CHECK(Count(Gauge) == 6 && Gauge.Get()[kLastMark] == 0.375f && Gauge.Get()[kLastMark - 1] == 0.3125f && !Gauge.Get()[1]);
+
+    // With only three steps no more than three; and power that comes back takes them along.
+    MagicGaugeMarks Fewer;
+    Now.m_Steps = 3;
+    Fewer.Update(Now);
+    CHECK(Count(Fewer) == 3 && Fewer.Get()[kLastMark] == 0.375f);
+    Now.m_Power = 72.0f;
+    Fewer.Update(Now);
+    CHECK(Count(Fewer) == 3 && Fewer.Get()[kLastMark] == 0.4375f);
+    Now.m_Power = 32.0f;
+    Fewer.Update(Now);
+    CHECK(Fewer.Get()[kLastMark] == 0.4375f);
+
+    // When it is over, one mark says what it costs; the blast leaves that as it is, and so does a longer bar.
+    Now.m_Steps = 0;
+    Now.m_SetAside = 0.0f;
+    Fewer.Update(Now);
+    CHECK(Count(Fewer) == 1 && Fewer.Get()[0] == 0.125f);
+    Now.m_Last = Wish::FirstMagic;
+    Now.m_Cost = 1.0f;
+    Now.m_Length = 1.0f;
+    Now.m_bIsNewLength = true;
+    Fewer.Update(Now);
+    CHECK(Count(Fewer) == 1 && Fewer.Get()[0] == 0.25f);
+}
+
 /** @brief A gauge at the first level, whose whole bar is 0.24 long: a loss, a second one while the first still shows, and a gain. */
 static void TestGauge(void)
 {
@@ -1740,6 +1799,7 @@ int main(void)
     TestTalk();
     TestCaptions();
     TestGauge();
+    TestMagicGaugeMarks();
     TestTutorials();
     TestShops();
     TestItems();

@@ -32,6 +32,11 @@ void VariableGauge::Close(void)
     }
 }
 
+float VariableGauge::GetLengthFor(float LevelShare) const noexcept
+{
+    return std::clamp(m_Spec.m_LeastLength + (1.0f - m_Spec.m_LeastLength) * LevelShare, 0.0f, 1.0f);
+}
+
 void VariableGauge::Update(float DeltaSeconds, float Share, float LevelShare)
 {
     if (!m_bIsOpen && !m_Widget.IsOpen())
@@ -44,7 +49,7 @@ void VariableGauge::Update(float DeltaSeconds, float Share, float LevelShare)
     const float NewShare = std::clamp(Share, 0.0f, 1.0f);
     const float Shown = m_Widget.GetShare();
     const float OldShare = m_Share;
-    const float NewLength = std::clamp(m_Spec.m_LeastLength + (1.0f - m_Spec.m_LeastLength) * LevelShare, 0.0f, 1.0f);
+    const float NewLength = GetLengthFor(LevelShare);
     const float OldLength = std::exchange(m_Length, NewLength);
     bool AtOnce = m_bIsNew;
 

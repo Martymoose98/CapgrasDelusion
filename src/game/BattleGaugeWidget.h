@@ -3,6 +3,7 @@
 #include <array>
 #include <memory>
 
+#include "game/MagicGaugeMarks.h"
 #include "libtp/res/ResourcePack.h"
 #include "libtp/tanda/Node.h"
 
@@ -41,6 +42,7 @@ public:
         const char* m_pBar;         // the first
         const char* m_pSecondBar;
         const char* m_pLag;         // "lag_gauge"
+        bool m_bHasMarks;           // "line", eight of them
     };
 
     static const Layers kPlayerLife;
@@ -70,6 +72,9 @@ public:
     /** @brief What the bar shows now, 1 for a full one. 0x1404376F0 with what its callers make of it (read). */
     float GetShare(void) const noexcept { return m_Bar.m_Value / m_Length; }
 
+    /** @brief Where the marks are, 1 for the end of the longest bar. 0x1404381A0 and 0x1404381C0 (read). */
+    void SetMarks(const MagicGaugeMarks::Marks& Marks) noexcept { m_Marks = Marks; }
+
     GaugeMotion& GetBar(void) noexcept { return m_Bar; }
     GaugeMotion& GetLag(void) noexcept { return m_Lag; }
 
@@ -90,6 +95,8 @@ private:
 
     std::unique_ptr<tp::tanda::CompositionNode> m_Root;
     std::array<tp::tanda::CompositionNode*, kBarCount> m_pBars = {};
+    std::array<tp::tanda::CompositionNode*, MagicGaugeMarks::kCount> m_pMarks = {}; // +0x138
+    MagicGaugeMarks::Marks m_Marks;
     tp::tanda::CompositionNode* m_pLag = nullptr;
     tp::tanda::CompositionNode* m_pLength = nullptr;
     tp::tanda::CompositionNode* m_pStatus = nullptr;

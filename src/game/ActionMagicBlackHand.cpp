@@ -123,7 +123,9 @@ void ActionMagicBlackHand::SetState(State Next)
     case State::Held:
         if (IsFirst)
         {
-            SetAside();
+            static constexpr int32_t kMostSteps = 5; // 0x140C28730
+
+            SetAside(kMostSteps);
         }
 
         if (IsFirst && pBook != nullptr)

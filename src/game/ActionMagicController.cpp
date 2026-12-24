@@ -5,6 +5,7 @@
 #include "capgras/Log.h"
 #include "game/ActionMagicBlackHand.h"
 #include "game/ActorMan.h"
+#include "game/ActorPlayable.h"
 
 namespace snow
 {
@@ -41,6 +42,14 @@ bool ActionMagicController::IsMagicFree(void) const noexcept
 bool ActionMagicController::IsAnyHeld(void) const noexcept
 {
     return std::ranges::any_of(m_Magics, [](const auto& Magic) { return Magic->GetState() <= ActionMagicBase::State::LetGo; });
+}
+
+const ActionMagicBase* ActionMagicController::FindWithSteps(void) const noexcept
+{
+    // The one that was begun last: in retail its numbers replace those of the others.
+    const auto Found = std::find_if(m_Magics.rbegin(), m_Magics.rend(), [](const auto& Magic) { return Magic->GetMostSteps() > 0; });
+
+    return Found != m_Magics.rend() ? Found->get() : nullptr;
 }
 
 bool ActionMagicController::Begin(Wish Which, bool InAttack)
@@ -97,6 +106,7 @@ bool ActionMagicController::Begin(Wish Which, bool InAttack)
         return false;
     }
 
+    m_Player.SetLastMagic(Which);
     Made->SetHasty(InAttack);
     m_Magics.push_back(std::move(Made));
 

@@ -39,6 +39,9 @@ public:
     /** @brief Whether one is held or waits for its moment. 0x14053C140 (read). */
     bool IsAnyHeld(void) const noexcept;
 
+    /** @brief The one that has steps to show on the gauge, or null. */
+    const ActionMagicBase* FindWithSteps(void) const noexcept;
+
     /** @brief The part of 0x14053C700 (read) that belongs to them. */
     void LastUpdate(void);
 

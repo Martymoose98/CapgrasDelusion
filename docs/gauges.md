@@ -57,8 +57,18 @@ Scripts do, mostly through two functions of the common one: `LIB_SET_OPEN_2D_GAU
 `_OpenPlayerLifeGauge` gets is not used (0x1400CD2A0, read). `_SetVisiblePlayerGauge` only hides: what is hidden goes on.
 `_OpenBossLifeGauge` gets the number of the boss among the actors of the script. At the end of a map the gauges stay (0x1400CC1B0, read).
 
-## 5. Not built
+## 5. The marks on the magic's gauge
+
+(0x1400B7930, read.) Before the first magic there are none. While one is charged that has steps, a mark stands where the bar ends now and one
+at what is left after each further step, as long as there is enough: the lance has 8 steps in all, the hand 5. What is set aside for the
+charge goes off the bar at once, and power that comes back takes the marks along. When the magic is over, one mark says what it costs. The
+blast has no mark, and leaves the one from before.
+
+A mark is a layer that goes along the bar with its time (`line_01` to `line_08`), like the bars. Its picture has a flash of its own, the
+marker `act`; what plays that was not found.
+
+## 6. Not built
 
 - The digital world's set; the gauges of single enemies, of friends and of fish.
-- The marks on the magic's gauge that say what the chosen magic costs (0x1400B7930), and what one in preparation has reserved.
+- The flash of a mark, and three more magics that count as without steps, for they are not built themselves.
 - The player's setting that hides all of this.

@@ -305,6 +305,10 @@ public:
     void TellMagic(const command::StrikeWithHand& How) override { m_Magic.OnStrike(How); }
     void OnMagicAction(Wish Which, bool Begins) override { m_Magic.OnAction(Which, Begins); }
     const ActionMagicController& GetMagic(void) const noexcept { return m_Magic; }
+
+    /** @brief Which magic was begun last, or none. +0x6B77C, 0x140567310 (read). */
+    void SetLastMagic(Wish Which) noexcept { m_LastMagic = Which; }
+    Wish GetLastMagic(void) const noexcept { return m_LastMagic; }
     MagicMarker& GetMagicMarker(void) noexcept { return m_MagicMarker; }
 
     /** @brief What a magic is called in the names of actions. 0x1412FB370 (read). */
@@ -619,6 +623,7 @@ private:
     uint8_t m_PlayerNumber = 0;                                         // PlayerSeed::m_Number
     const PlayerParts* m_pPartsOfClothes = nullptr;                     // +0x64020
     const PlayerParts* m_pParts = nullptr;                              // +0x64018
+    Wish m_LastMagic = Wish::None;                                      // +0x6B77C
     bool m_bHasWeaponInHand = false;                                    // +0x6BA51
     std::optional<std::array<std::string, 2>> m_WeaponBones;            // of the work of a ChangeWeaponAttach: in the hand, and away
     bool m_bShowsWeapon = true;                                         // +0x6BA52

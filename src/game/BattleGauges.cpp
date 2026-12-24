@@ -1,7 +1,11 @@
 #include "game/BattleGauges.h"
 
+#include <utility>
+
 #include "capgras/Log.h"
+#include "game/ActorPlayable.h"
 #include "game/CPlayerParam.h"
+#include "game/PlayableManager.h"
 
 BattleGauges& BattleGauges::GetInstance(void)
 {
@@ -26,7 +30,6 @@ void BattleGauges::Finalize(void) noexcept
 
 void BattleGauges::OpenPlayerMagic(void)
 {
-    capgras::NotBuilt(0x1400B7930, "the marks on the magic's gauge: what the chosen magic costs");
     m_PlayerMagic.Open();
 }
 
@@ -52,10 +55,32 @@ void BattleGauges::Update(float DeltaSeconds)
     const float LifeShare = static_cast<float>(Player.GetLife()) / static_cast<float>(Player.GetMaxLife());
     const CActor* const pBoss = CActor::Find(m_Boss);
 
-    // What a magic in preparation has reserved goes off here in retail (0x1400B6410, read).
-    const float MagicShare = Player.GetMaxMagic() > 0.0f ? Player.GetMagic() / Player.GetMaxMagic() : 0.0f;
+    // What a magic in preparation has set aside goes off at once. 0x1400B6410 (read).
+    const snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
+    const snow::ActorPlayable* const pPlayer = Players.GetPlayer();
+    const snow::ActionMagicBase* const pCharged = pPlayer != nullptr ? pPlayer->GetMagic().FindWithSteps() : nullptr;
+    const float SetAside = pCharged != nullptr ? pCharged->GetSetAside() : 0.0f;
+    const float MagicShare = Player.GetMaxMagic() > 0.0f ? (Player.GetMagic() - SetAside) / Player.GetMaxMagic() : 0.0f;
 
     m_PlayerLife.Update(DeltaSeconds, LifeShare, LevelShare);
+    if (pPlayer != nullptr)
+    {
+        const snow::MagicSpecPackage* const pMagics = Players.FindMagicSpec();
+        const float Length = m_PlayerMagic.GetLengthFor(LevelShare);
+        MagicGaugeMarks::State Now;
+        Now.m_Last = pPlayer->GetLastMagic();
+        Now.m_Cost = pMagics != nullptr && Now.m_Last != snow::Wish::None ? pMagics->GetHead(Now.m_Last).m_Cost : 0.0f;
+        Now.m_Power = Player.GetMagic();
+        Now.m_MostPower = Player.GetMaxMagic();
+        Now.m_SetAside = SetAside;
+        Now.m_StepCost = pCharged != nullptr ? pCharged->GetStepCost() : 0.0f;
+        Now.m_Steps = pCharged != nullptr ? pCharged->GetMostSteps() : 0;
+        Now.m_Length = Length;
+        Now.m_bIsNewLength = Length != std::exchange(m_MagicLength, Length);
+        m_MagicMarks.Update(Now);
+        m_PlayerMagic.GetWidget().SetMarks(m_MagicMarks.Get());
+    }
+
     m_PlayerMagic.Update(DeltaSeconds, MagicShare, LevelShare);
     m_BossLife.Update(DeltaSeconds, pBoss != nullptr ? pBoss->GetLifeShare() : kFullShare, kFullShare);
 }

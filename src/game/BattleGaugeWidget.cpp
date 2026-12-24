@@ -1,6 +1,7 @@
 #include "game/BattleGaugeWidget.h"
 
 #include <algorithm>
+#include <string>
 
 #include "capgras/Log.h"
 
@@ -9,16 +10,18 @@ using tp::tanda::CompositionNode;
 static constexpr const char* kFileName = "battle.tanda";
 
 const BattleGaugeWidget::Layers BattleGaugeWidget::kPlayerLife = {
-    "player_life", "player_life_max", "player_life_status", "player_life_recovery", "recovery_hp", "ins_00_bar", "ins_01_bar", "ins_02_bar",
+    "player_life", "player_life_max", "player_life_status", "player_life_recovery",
+    "recovery_hp", "ins_00_bar",      "ins_01_bar",         "ins_02_bar",           false,
 };
 
 const BattleGaugeWidget::Layers BattleGaugeWidget::kPlayerMagic = {
     "player_magic", "player_magic_max", "player_magic_status", "player_magic_recovery",
-    "recovery_mp",  "ins_00_bar",       "ins_02_bar",          "ins_01_bar",
+    "recovery_mp",  "ins_00_bar",       "ins_02_bar",          "ins_01_bar",            true,
 };
 
 const BattleGaugeWidget::Layers BattleGaugeWidget::kBossLife = {
-    "boss_life", "boss_life_max", "boss_life_status", "boss_life_recovery", "recovery_boss", "ins_00_bar", "ins_01_bar", "ins_02_bar",
+    "boss_life",     "boss_life_max", "boss_life_status", "boss_life_recovery",
+    "recovery_boss", "ins_00_bar",    "ins_01_bar",       "ins_02_bar",         false,
 };
 
 void GaugeMotion::Update(float DeltaSeconds) noexcept
@@ -58,6 +61,17 @@ void BattleGaugeWidget::SetFiles(const tp::res::ResourcePack& Pack, const Layers
     m_pBars = { FindIn(m_pStatus, Names.m_pBar), FindIn(m_pStatus, Names.m_pSecondBar), FindIn(m_pRecovery, Names.m_pRecoveryBar) };
     m_pLag = FindIn(m_pStatus, Names.m_pLag);
 
+    for (size_t Index = 0; Names.m_bHasMarks && Index < m_pMarks.size(); ++Index)
+    {
+        m_pMarks[Index] = FindIn(m_pStatus, ("line_0" + std::to_string(Index + 1)).c_str());
+
+        // Its picture has a flash of its own, which would repeat, too. What plays that in retail was not seen.
+        if (CompositionNode* const pPicture = FindIn(m_pMarks[Index], "line"))
+        {
+            pPicture->PlayMarker("normal");
+        }
+    }
+
     const bool HasBars = std::all_of(m_pBars.begin(), m_pBars.end(), [](const CompositionNode* pBar) { return pBar != nullptr; });
 
     if (!HasBars || m_pLag == nullptr)
@@ -78,6 +92,7 @@ void BattleGaugeWidget::Finalize(void) noexcept
 {
     m_Root.reset();
     m_pBars = {};
+    m_pMarks = {};
     m_pLag = nullptr;
     m_pLength = nullptr;
     m_pStatus = nullptr;
@@ -138,6 +153,16 @@ void BattleGaugeWidget::Update(float DeltaSeconds)
     for (CompositionNode* const pBar : m_pBars)
     {
         pBar->SetTimeShare(m_Bar.m_Value);
+    }
+
+    // A mark goes along the bar with its time, and by itself it would wander.
+    for (size_t Index = 0; Index < m_pMarks.size(); ++Index)
+    {
+        if (CompositionNode* const pMark = m_pMarks[Index])
+        {
+            pMark->SetVisible(m_Marks[Index].has_value());
+            pMark->SetTimeShare(m_Marks[Index].value_or(0.0f));
+        }
     }
 
     m_pLag->SetTimeShare(m_Lag.m_Value);
