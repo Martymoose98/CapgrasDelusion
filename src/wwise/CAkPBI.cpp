@@ -263,7 +263,7 @@ AkSoundParams CAkPBI::GetParams(uint32_t Tick, const CAkRTPCMgr& Values) const
     const AkGameObjectId ObjectId = m_pObject ? m_pObject->GetId() : kAkInvalidGameObject;
     AkSoundParams Params = m_Node.GetAudioParameters({ Values, ObjectId, Tick, &m_Modulation });
     Params.m_VolumeDb += m_Extra.m_VolumeDb;
-    Params.m_PitchCents += m_Extra.m_PitchCents;
+    Params.m_PitchCents += m_Extra.m_PitchCents + (m_pObject ? m_pObject->GetPitchCents() : 0.0f);
     Params.m_LowPass += m_Extra.m_LowPass;
     Params.m_HighPass += m_Extra.m_HighPass;
 

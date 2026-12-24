@@ -12,6 +12,8 @@ static constexpr OptionValue kSwitch[] = { { 0, kOff }, { 1, kOn } };
 static constexpr OptionValue kOppositeSwitch[] = { { 0, kOn }, { 1, kOff } };
 static constexpr OptionValue kDirection[] = { { 0, 6750200 }, { 1, 6750300 } };
 
+static constexpr OptionValue kStrikesAll[] = { { 0, kOff }, { OptionValue_StrikesAll, kOn } };
+
 static constexpr OptionValue kVoices[] = { { 0, 0 }, { 1, 1 } };
 static constexpr OptionValue kLanguages[] = { { 1, 0 }, { 2, 1 }, { 3, 2 }, { 4, 3 }, { 5, 4 }, { 6, 5 }, { 7, 6 }, { 8, 7 }, { 9, 8 } };
 static constexpr OptionValue kKeyboards[] = { { 0, 30054700 }, { 1, 30054800 }, { 2, 30054900 } };
@@ -52,6 +54,7 @@ static constexpr OptionField kFields[] = {
     { 1506500, OptionPage::Game, OptionForm::Text, OPTION_AT(m_DashesByItself), 0, kSwitch },
     { 30057000, OptionPage::Game, OptionForm::Text, OPTION_AT(m_SwitchesWeaponsQuickly), 0, kWeaponSwitch },
     { 1500900, OptionPage::Game, OptionForm::Text, OPTION_AT(m_DecidesWithA), 0, kDecideButton },
+    { OptionText_FriendlyFire, OptionPage::Game, OptionForm::Text, OPTION_AT(m_StrikesAll), 0, kStrikesAll }, // ours
 
     { 30059300, OptionPage::Camera, OptionForm::Text, OPTION_AT(m_InvertsCameraYaw), 0, kDirection },
     { 30059400, OptionPage::Camera, OptionForm::Text, OPTION_AT(m_InvertsCameraPitch), 0, kDirection },
@@ -103,6 +106,17 @@ static constexpr OptionField kFields[] = {
 
 #undef OPTION_AT_INDEX
 #undef OPTION_AT
+
+const char* GetOwnOptionText(int32_t Number) noexcept
+{
+    switch (Number)
+    {
+    case OptionText_FriendlyFire:
+        return "Treacherous Bastard";
+    default:
+        return nullptr;
+    }
+}
 
 std::span<const OptionField> GetOptionFields(void) noexcept
 {

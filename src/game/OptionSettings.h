@@ -52,7 +52,16 @@ enum OptionText : int32_t
     OptionText_Resolution = 30063500,
     OptionText_Apply = 30050900,
     OptionText_Defaults = 30051000,
+
+    // Ours, and not in the game's texts: GetOwnOptionText.
+    OptionText_FriendlyFire = 2000000000,
 };
+
+/** @brief What stands for on in the place of our own setting: a number that nobody else would leave there. */
+static constexpr int32_t OptionValue_StrikesAll = 0x5A;
+
+/** @brief The text of a row that the game does not have, in English; null for all others. */
+const char* GetOwnOptionText(int32_t Number) noexcept;
 
 /** @brief Null for a row that is no setting. */
 const OptionField* FindOptionField(int32_t NameText) noexcept;

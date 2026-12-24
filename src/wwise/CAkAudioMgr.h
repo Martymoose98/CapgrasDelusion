@@ -74,6 +74,9 @@ public:
         }
     }
 
+    /** @brief How much higher than usual the sounds of an object are, 1200 to the octave. Ours. */
+    void SetPitch(AkGameObjectId Id, float Cents) { Post(MsgPitch{ Id, Cents }); }
+
     /**
      * @brief The object with whose ears everything is heard. 0x140979E30 (read).
      *
@@ -201,6 +204,12 @@ private:
         AkTransform m_Transform;
     };
 
+    struct MsgPitch
+    {
+        AkGameObjectId m_ObjectId;
+        float m_Cents;
+    };
+
     struct MsgListener
     {
         AkGameObjectId m_ObjectId;
@@ -256,8 +265,8 @@ private:
         uint32_t m_StateId;
     };
 
-    using Message = std::variant<MsgRenderAudio, MsgRegister, MsgUnregister, MsgPosition, MsgListener, MsgEvent, MsgEventAction,
-                                 MsgSeek, MsgStopAll, MsgRTPC, MsgSwitch, MsgState>;
+    using Message = std::variant<MsgRenderAudio, MsgRegister, MsgUnregister, MsgPosition, MsgPitch, MsgListener, MsgEvent,
+                                 MsgEventAction, MsgSeek, MsgStopAll, MsgRTPC, MsgSwitch, MsgState>;
     using PendingList = std::list<AkPendingAction>;
 
     void Run(void);
@@ -295,6 +304,7 @@ private:
     void Handle(const MsgRegister& Msg) { m_Registry.RegisterObject(Msg.m_ObjectId, Msg.m_Name); }
     void Handle(const MsgUnregister& Msg);
     void Handle(const MsgPosition& Msg);
+    void Handle(const MsgPitch& Msg);
     void Handle(const MsgListener& Msg) { m_ListenerId = Msg.m_ObjectId; }
     void Handle(const MsgEvent& Msg);
     void Handle(const MsgEventAction& Msg);

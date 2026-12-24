@@ -66,6 +66,12 @@ public:
     void SetStanding(int32_t Motion) noexcept { m_Standing = Motion; }
     void SetTalking(int32_t Motion) noexcept { m_Talking = Motion; }
 
+    /** @brief Ours, for trying things out: people have no numbers of their own, so no blow counts for them. With this they bleed and die. */
+    void MakeMortal(int32_t Life) noexcept;
+
+    /** @brief By the letter for the age in the name of the model, as ScriptActors has it for how fast they are. Ours. */
+    bool IsChild(void) const;
+
     /** @brief Speaks to them: they turn to the player if they are one who turns, then the talk begins. 0x1402FE7A0 (read). */
     void SpeakTo(const CActor& Player, int32_t Talk);
 

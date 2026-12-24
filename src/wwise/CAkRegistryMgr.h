@@ -23,10 +23,15 @@ public:
     const AkTransform& GetTransform(void) const noexcept { return m_Transform; }
     void SetTransform(const AkTransform& Transform) noexcept { m_Transform = Transform; }
 
+    /** @brief How much higher than usual all of its sounds are, 1200 to the octave. Ours. */
+    float GetPitchCents(void) const noexcept { return m_PitchCents; }
+    void SetPitchCents(float Cents) noexcept { m_PitchCents = Cents; }
+
 private:
     AkGameObjectId m_Id; // +0x48
     std::string m_Name;  // retail keeps it only in builds that can be watched from outside
     AkTransform m_Transform;
+    float m_PitchCents = 0.0f;
 };
 
 /** @brief All objects the game has named. What still sounds keeps its object, even when the game has taken it back. */

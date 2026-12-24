@@ -121,10 +121,15 @@ bool ActorMotion::AddMotions(const tp::res::ResourcePack& Pack)
         }
 
         const Kpk Package = pMotions != nullptr ? pMotions->GetPackage() : pOldMotions->GetFile();
-        HasSome |= m_Manager ? m_Manager->AddMotions(Package) : m_OldManager && m_OldManager->AddMotions(Package);
+        HasSome |= AddMotions(Package);
     }
 
     return HasSome;
+}
+
+bool ActorMotion::AddMotions(const Kpk& Package)
+{
+    return m_Manager ? m_Manager->AddMotions(Package) : m_OldManager && m_OldManager->AddMotions(Package);
 }
 
 void ActorMotion::UseSizes(void) noexcept

@@ -908,6 +908,22 @@ void LevelViewTask::StartScene(void)
     }
 }
 
+/** @brief For --strike-all: grown people get a life that they can lose, also those whom a script brings later. Children do not. */
+static void MakePeopleMortal(void)
+{
+    static constexpr int32_t kLife = 50; // as much as a few blows of a new player take
+
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        auto* const pPerson = dynamic_cast<CActorHumanNpc*>(Actor.get());
+
+        if (pPerson != nullptr && pPerson->GetParameters() == nullptr)
+        {
+            pPerson->MakeMortal(kLife);
+        }
+    }
+}
+
 void LevelViewTask::UpdateScripts(float DeltaSeconds)
 {
     if (m_bIsCollected && !m_ModelChoice.m_Scene.empty())
@@ -957,6 +973,13 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
 
     if (HasStarted && pPlayer != nullptr)
     {
+        snow::PlayableManager::GetInstance().SetAlwaysStrikesAll(m_ModelChoice.m_bStrikesAll);
+
+        if (snow::PlayableManager::GetInstance().DoesStrikeAll())
+        {
+            MakePeopleMortal();
+        }
+
         for (const int32_t Group : std::exchange(m_ModelChoice.m_EnemyGroups, {}))
         {
             m_bLogsEnemies = true;

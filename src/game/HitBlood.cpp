@@ -89,7 +89,9 @@ const T* HitBlood::GetTable(const tp::fnd::SharedHandle<tp::res::ResourcePack>& 
 }
 
 /** @brief 0x140185130 (read). */
-const EnemyBloodSetting* HitBlood::FindSetting(const CActorModelBase& Who) const
+const EnemyBloodSetting* HitBlood::FindSetting(const CActorModelBase& Who) const { return FindSetting(Who.GetModelName()); }
+
+const EnemyBloodSetting* HitBlood::FindSetting(std::string Name) const
 {
     const auto* const pTable = GetTable<EnemyBloodSettingPackage>(m_Settings, "snow_enemy_blood_offset.bxon");
 
@@ -99,7 +101,7 @@ const EnemyBloodSetting* HitBlood::FindSetting(const CActorModelBase& Who) const
     }
 
     const EnemyBloodSetting* const pFirst = pTable->m_Settings.Get();
-    std::string Name = Who.GetModelName(); // "mml011", and there "MML011"
+    // "mml011", and there "MML011"
     std::ranges::transform(Name, Name.begin(), [](char Letter) { return static_cast<char>(std::toupper(static_cast<uint8_t>(Letter))); });
     const uint32_t Model = tp::fnd::HashText(Name.c_str());
     const auto* const pFound = std::find_if(pFirst, pFirst + pTable->m_Count,
@@ -204,7 +206,7 @@ float HitBlood::DrawStainAngle(float Swing) noexcept
  * @brief Where the blow has met, looking to where it came from. 0x140197370 (read) for the balls. Retail takes the way of the blow itself,
  * which it keeps with the result (+0x9C); ours does not have that and takes the way in which the hit pushes.
  */
-static CMatrix GetWound(const CActorVehicle& Who, const DamageResult& Result, const CVector& Out) noexcept
+static CMatrix GetWound(const CActorBodyBase& Who, const DamageResult& Result, const CVector& Out) noexcept
 {
     if (Result.HasMetBody())
     {
@@ -219,7 +221,7 @@ static CMatrix GetWound(const CActorVehicle& Who, const DamageResult& Result, co
 }
 
 /** @brief From where the blood spurts, and to where: away from the blow, turned as the blade was. */
-static CMatrix GetSpray(const CActorVehicle& Who, const CMatrix& Wound, const DamageInfo& Hit, const EnemyBloodSetting::Set& Usual)
+static CMatrix GetSpray(const CActorBodyBase& Who, const CMatrix& Wound, const DamageInfo& Hit, const EnemyBloodSetting::Set& Usual)
 {
     static constexpr float kNearest = 0.3f; // 0x140ACE430
     static constexpr float kFurthest = 0.8f;
@@ -228,7 +230,8 @@ static CMatrix GetSpray(const CActorVehicle& Who, const CMatrix& Wound, const Da
     const CVector Out = Wound.GetColumn(tp::K_MATH::kForwardColumn);
     const CVector Waist = Who.GetWaist();
     const float Radius = Who.GetHitBallRadius(0);
-    const bool Lies = Who.IsDown() && Usual.m_OffsetCount > kLying;
+    const auto* const pVehicle = dynamic_cast<const CActorVehicle*>(&Who);
+    const bool Lies = pVehicle != nullptr && pVehicle->IsDown() && Usual.m_OffsetCount > kLying;
     CVector Way = Wound.GetColumn(tp::K_MATH::kTranslationColumn) + Out * (GameRandom::GetFloat(kNearest, kFurthest) * Radius) - Waist;
 
     if (Usual.m_OffsetCount > 0)
@@ -244,7 +247,7 @@ static CMatrix GetSpray(const CActorVehicle& Who, const CMatrix& Wound, const Da
     return Spray;
 }
 
-void HitBlood::OnEnemyHurt(const CActorVehicle& Who, const DamageResult& Result)
+void HitBlood::OnEnemyHurt(const CActorBodyBase& Who, const DamageResult& Result)
 {
     static constexpr int32_t kFirstOther = 3; // two numbers of blows whose deadly spray is another one
     static constexpr int32_t kLastOther = 4;
@@ -270,7 +273,9 @@ void HitBlood::OnEnemyHurt(const CActorVehicle& Who, const DamageResult& Result)
         return;
     }
 
-    const EnemyBloodSetting* const pSetting = FindSetting(Who);
+    // Ours: people, dogs, pigs and cats are in no table, since the game never lets them be hurt. They bleed like the small shade.
+    const EnemyBloodSetting* const pOwn = FindSetting(Who);
+    const EnemyBloodSetting* const pSetting = pOwn == nullptr && (Who.GetKind() & CActor::Kind_Person) != 0 ? FindSetting("MML011") : pOwn;
 
     if (pSetting == nullptr)
     {
@@ -311,7 +316,7 @@ static Range Choose(const float (&Given)[2], const Range& Own) noexcept
     return Given[0] >= 0.0f && Given[1] >= 0.0f ? Range{ Given[0], Given[1] } : Own;
 }
 
-void HitBlood::StainGround(const CActorVehicle& Who, const DamageResult& Result, const EnemyBloodSetting::Set& Usual) const
+void HitBlood::StainGround(const CActorBodyBase& Who, const DamageResult& Result, const EnemyBloodSetting::Set& Usual) const
 {
     static constexpr float kDepth = 4.0f; // 0x140D4F0A8, how far below the waist the ground is looked for
     static constexpr float kDepthOfLarge = 8.0f;
@@ -330,6 +335,8 @@ void HitBlood::StainGround(const CActorVehicle& Who, const DamageResult& Result,
     const bool IsAimed = pAttacker != nullptr && Hit.m_pSpec != nullptr && (pGiven == nullptr || pGiven->m_bAround == 0);
     const CVector Waist = Who.GetWaist();
     const int32_t Count = DrawCount(HasCount ? pGiven->m_Count : Usual.m_StainCount);
+    const auto* const pVehicle = dynamic_cast<const CActorVehicle*>(&Who);
+    const bool IsLarge = pVehicle != nullptr && pVehicle->GetBulk() == CActorVehicle::Bulk::Large;
 
     for (int32_t Index = 0; Index < Count && (pWish == nullptr || pWish->HasLeft()); ++Index)
     {
@@ -348,7 +355,7 @@ void HitBlood::StainGround(const CActorVehicle& Who, const DamageResult& Result,
             Point.m_Z += GameRandom::GetFloat(-Radius, Radius);
         }
 
-        const float Depth = Who.GetBulk() == CActorVehicle::Bulk::Large ? kDepthOfLarge : kDepth;
+        const float Depth = IsLarge ? kDepthOfLarge : kDepth;
         const CollisionHit Ground = CollisionWorld::GetInstance().CheckFloor(Point, 0.0f, Depth);
 
         // Not on what moves.

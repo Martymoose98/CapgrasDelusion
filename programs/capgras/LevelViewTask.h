@@ -64,6 +64,7 @@ struct ModelChoice
     bool m_bHasKaine = false;          // who goes along
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
     bool m_bDashesByItself = false;    // whoever runs for some seconds
+    bool m_bStrikesAll = false;        // people, too
     std::string m_Call;                // a function of the map's script, called once when that is ready; empty: none
     float m_SecondsToCall = 0.0f;      // and has run for so long
     std::vector<int32_t> m_Magics;      // on the four buttons, by the numbers of the save

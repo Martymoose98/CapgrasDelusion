@@ -204,6 +204,8 @@ private:
     void EnterState(void);
     void ExecuteState(float Seconds);
     void MoveByMotion(void);
+    void LieDead(void);
+    void BeginFall(void);
     void StandOnGround(float Seconds);
     void LookOut(float Seconds);
     bool LooksForFloorAhead(float Seconds) const;
@@ -245,6 +247,12 @@ private:
     bool m_bHasProgramEnded = false; // +0x16870
     bool m_bIsGone = false;          // ours: its program has removed it
     bool m_bHasBalls = true;         // +0x1552E
+
+    // Ours: how those die whom the game lets nobody hurt, dogs, pigs and cats. Their programs do not know what to do then.
+    bool m_bLiesDead = false;
+    bool m_bHasFallen = false;
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_Lender; // the sheep, until they have its fall
+    std::vector<uint8_t> m_LentFall;
 
     // What it looks out for, and what it has seen.
     float m_Frames = 0.0f;           // ours, for the turns: sixtieths of a second. Retail takes the game's counter of frames

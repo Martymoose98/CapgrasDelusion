@@ -9,9 +9,12 @@
 #include "game/ActionTargets.h"
 #include "game/ActorMan.h"
 #include "game/CCamera.h"
+#include "game/CStateDamage.h"
 #include "game/CStateEventTalk.h"
 #include "game/CSteeringState.h"
 #include "game/CollisionWorld.h"
+#include "game/DamageInfo.h"
+#include "game/HitBlood.h"
 #include "game/ScriptCallbacks.h"
 
 void CActorHumanNpc::OnRemove(void)
@@ -120,6 +123,18 @@ public:
             m_Wishes.SetCurrent(std::make_unique<CStateLive_Human>(Who, m_Plan, Message.m_pDetails == &StateMessage::kAfterTalk));
             return true;
 
+        // Ours: only who has been made mortal is hurt.
+        case StateMessage::kHurt:
+            snow::HitBlood::GetInstance().OnEnemyHurt(Who, *static_cast<const DamageResult*>(Message.m_pDetails));
+
+            if (!Who.IsAlive())
+            {
+                ActionTargets::GetInstance().RemoveOf(Who.GetHandle());
+                m_Wishes.SetCurrent(std::make_unique<CStateDead_Human>(Who));
+            }
+
+            return true;
+
         default:
             return false;
         }
@@ -140,6 +155,27 @@ CActorHumanNpc::CActorHumanNpc(void) : m_Wishes(*this)
     m_Weight = kKilograms;
     m_WaistOffset = { 0.0f, 1.0f, 0.0f };
     m_Wishes.SetGlobal(std::make_unique<CGlobalState_H_NPC>(m_Wishes, m_Plan));
+}
+
+void CActorHumanNpc::MakeMortal(int32_t Life) noexcept
+{
+    EnemyParam Numbers = {};
+    Numbers.m_Level = 1;
+    Numbers.m_Life = Life;
+
+    GetNumbers().Set(Numbers, true);
+    SetParameters(&GetNumbers());
+}
+
+bool CActorHumanNpc::IsChild(void) const
+{
+    static constexpr size_t kAge = 1;
+    static constexpr size_t kShortNames = 6; // three letters and a number
+
+    std::string Model = GetModelName();
+    std::ranges::transform(Model, Model.begin(), [](unsigned char Letter) { return static_cast<char>(std::tolower(Letter)); });
+
+    return Model.starts_with("yonah") || (Model.size() == kShortNames && Model[kAge] == 'c');
 }
 
 void CActorHumanNpc::SpeakTo(const CActor& Player, int32_t Talk)

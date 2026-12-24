@@ -80,6 +80,9 @@ public:
     void PlaceObject(AkGameObjectId ObjectId, const tp::K_MATH::CVector& Position, const tp::K_MATH::CVector& Front,
                      const tp::K_MATH::CVector& Up);
 
+    /** @brief How much higher than usual its sounds are, 1200 to the octave. Ours. */
+    void SetPitch(AkGameObjectId ObjectId, float Cents);
+
     /** @brief The ears. 0x1407CAC80 and the start of 0x1407CA4B0 (read). */
     void PlaceListener(const tp::K_MATH::CVector& Position, const tp::K_MATH::CVector& Front, const tp::K_MATH::CVector& Up);
 

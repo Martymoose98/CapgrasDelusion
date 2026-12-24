@@ -228,6 +228,13 @@ bool CActorHasScript::ExecuteThird(float Seconds)
         return CActorBodyBase::ExecuteThird(Seconds);
     }
 
+    if (m_bLiesDead)
+    {
+        LieDead();
+
+        return CActorBodyBase::ExecuteThird(Seconds);
+    }
+
     static constexpr float kFramesPerSecond = 60.0f;
 
     const float Frames = m_Frames + Seconds * kFramesPerSecond;
@@ -297,7 +304,11 @@ bool CActorHasScript::IsInPicture(void) const noexcept
 /** @brief 160: 0x140110640 (read). */
 void CActorHasScript::Draw(void)
 {
-    Tell(Event::Draw, {});
+    if (!m_bLiesDead)
+    {
+        Tell(Event::Draw, {});
+    }
+
     CActorBodyBase::Draw();
 }
 
@@ -306,7 +317,7 @@ void CActorHasScript::AdjustPose(float Seconds)
 {
     static constexpr int32_t kAboutY = 1; // else about x
 
-    if (m_NeckBone < 0)
+    if (m_NeckBone < 0 || m_bLiesDead)
     {
         return;
     }

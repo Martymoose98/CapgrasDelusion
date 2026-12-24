@@ -113,6 +113,14 @@ public:
     /** @brief The option that makes a long run a dash, for whoever is played. */
     void SetDashesByItself(bool Value) noexcept;
 
+    /**
+     * @brief Ours, and off by itself: the player also strikes people, and the animals that count as such. The one is the setting of the
+     * options, the other for a whole run, whatever they say.
+     */
+    void SetStrikesAll(bool Value) noexcept { m_bStrikesAll = Value; }
+    void SetAlwaysStrikesAll(bool Value) noexcept { m_bAlwaysStrikesAll = Value; }
+    bool DoesStrikeAll(void) const noexcept { return m_bStrikesAll || m_bAlwaysStrikesAll; }
+
     /** @brief What the hands ask of whoever is played, from now on. */
     void SetInput(const PlayerInput& Input, float Seconds) noexcept;
 
@@ -154,6 +162,8 @@ private:
     std::string m_Name = "nierB"; // whom the first village knows
     uint32_t m_Clothes = 0;
     bool m_bDashesByItself = false; // until SystemSettings has the save's
+    bool m_bStrikesAll = false;
+    bool m_bAlwaysStrikesAll = false;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Model;
     std::vector<tp::fnd::SharedHandle<tp::res::ResourcePack>> m_Actions;

@@ -320,7 +320,7 @@ const char* Options::GetUsage(void) noexcept
            "capgras [--game <game folder>] --view <name> [--camera <x>,<y>,<z>,<left>,<up>] [--show 0 to 8] [--ev <exposure>]\n"
            "        [--stage <number>] [--entrance <number>] [--player <name>] [--detail 1|0.8|0.5|full] [--scripts]\n"
            "        [--effect <number or name>[,<PACK>] --place <x>,[<y>],<z>] [--scene <name>[,<cut>]]\n"
-           "        [--auto-dash]\n"
+           "        [--auto-dash] [--strike-all]\n"
            "capgras [--game <game folder>] --scenes [<name>[,<cut>]]\n"
            "capgras [--game <game folder>] --model <PACK> [--motion <name or number>] [--place <x>,[<y>],<z>[,<left>,<up>]]\n"
            "The first shows the title screen, the second textures: those the boot has loaded, or a PACK's. There the arrows\n"
@@ -339,6 +339,8 @@ const char* Options::GetUsage(void) noexcept
            "Then the game's camera follows, and it is played: W, A, S, D or the left stick walk, Alt slowly, the space bar or A\n"
            "jumps, twice, the mouse, the arrows or the right stick turn the camera. With --camera the view stays.\n"
            "With --auto-dash whoever runs for three seconds dashes: an option of the game's settings, off in a new save.\n"
+           "With --strike-all the player also strikes people, dogs, pigs and cats, which the game does not let them do. All of them\n"
+           "bleed and die then.\n"
            "With --scripts the map's own script brings the map and runs in it, as far as its commands are built. It also brings\n"
            "the next one, through a way out or with F or B at a door. --place says where the player goes when it is ready.\n"
            "--effect starts one of the game's effects at --place, by the number or the name that it has, whenever it is over;\n"
@@ -513,6 +515,10 @@ bool Options::ParseFlag(const std::string& Name)
     else if (Name == "--auto-dash")
     {
         m_Model.m_bDashesByItself = true;
+    }
+    else if (Name == "--strike-all")
+    {
+        m_Model.m_bStrikesAll = true;
     }
     else if (Name == "--textures")
     {

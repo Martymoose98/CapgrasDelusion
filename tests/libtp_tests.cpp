@@ -4046,7 +4046,8 @@ private:
 
             for (const OptionField& Field : GetOptionFields())
             {
-                if (static_cast<int32_t>(Field.m_Page) == Page)
+                // The game's lists do not have our own row.
+                if (static_cast<int32_t>(Field.m_Page) == Page && Field.m_NameText != OptionText_FriendlyFire)
                 {
                     Add(Field.m_NameText, Field.m_Form == OptionForm::Bar ? Kind::Bar : Kind::Value);
                 }
@@ -4177,6 +4178,22 @@ static void TestOptionMenu(void)
     Press(Again, &MenuInput::m_KeyDown);
     Press(Again, &MenuInput::m_KeyDecide);
     CHECK(View.m_Window == 0 && !Again.IsDone());
+
+    // Our own row is the last of the settings of the game, over the empty line, "apply" and "default". It is off, and counts with "apply".
+    FakeOptionView OwnView;
+    Menu Own(OwnView, true, {});
+    Own.Start();
+    Press(Own, &MenuInput::m_KeyDown);
+    Press(Own, &MenuInput::m_KeyDecide);
+    CHECK(OwnView.m_Shown.m_Which == OptionPage::Game && OwnView.m_Rows.size() > 4);
+    const size_t OwnRow = OwnView.m_Rows.size() - 4;
+    CHECK(OwnView.m_Rows[OwnRow].m_NameText == OptionText_FriendlyFire && OwnView.m_Rows[OwnRow].m_Value == 6750100);
+    Press(Own, &MenuInput::m_KeyUp, 3);
+    Press(Own, &MenuInput::m_KeyRight);
+    CHECK(OwnView.m_Rows[OwnRow].m_Value == 6750000 && OwnView.m_Settings->m_StrikesAll == 0);
+    Press(Own, &MenuInput::m_KeyDown);
+    Press(Own, &MenuInput::m_KeyDecide);
+    CHECK(OwnView.m_Stored == 1 && OwnView.m_Settings->m_StrikesAll == OptionValue_StrikesAll);
 
     // The home begins with the settings and leads to the title.
     FakeOptionView HomeView;

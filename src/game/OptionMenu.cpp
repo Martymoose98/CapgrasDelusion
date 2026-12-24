@@ -86,6 +86,11 @@ void OptionMenuRootSequence::ShowList(bool IsFirst, OptionPage Page, int32_t Cho
         m_Rows.push_back(Row);
     }
 
+    if (!IsFirst && Page == OptionPage::Game)
+    {
+        AddFriendlyFire();
+    }
+
     uint32_t UsableBits = 0;
 
     for (size_t Row = 0; Row < m_Rows.size(); ++Row)
@@ -98,6 +103,23 @@ void OptionMenuRootSequence::ShowList(bool IsFirst, OptionPage Page, int32_t Cho
     m_FirstRow = 0;
     Scroll();
     Refresh();
+}
+
+/** @brief Ours: a row that the game's list does not have, below the last of its settings. It says nothing about itself, on purpose. */
+void OptionMenuRootSequence::AddFriendlyFire(void)
+{
+    const auto Last = std::ranges::find_if(m_Rows.rbegin(), m_Rows.rend(), [](const OptionRow& Row) { return Row.m_pField != nullptr; });
+
+    if (Last == m_Rows.rend())
+    {
+        return;
+    }
+
+    OptionRow Row;
+    Row.m_Kind = Kind::Value;
+    Row.m_NameText = OptionText_FriendlyFire;
+    Row.m_pField = FindOptionField(OptionText_FriendlyFire);
+    m_Rows.insert(Last.base(), Row);
 }
 
 /** @brief Of the page of the others: loading and the way to the title are for the home. 0x1404944A0 (read) says it for every page. */

@@ -30,6 +30,7 @@ public:
      * take one of four places. False if there is none in it, or no place for them.
      */
     bool AddMotions(const tp::res::ResourcePack& Pack);
+    bool AddMotions(const tp::res::Kpk& Package);
 
     /**
      * @brief Only the first PACKs' motions stay; who plays one of the others stops. True if the lowest channel did. Ours, for the end of a

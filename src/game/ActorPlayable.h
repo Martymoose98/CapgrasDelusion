@@ -145,7 +145,7 @@ public:
     void StartTargetTurn(const command::RotateToActionTarget& Turn) noexcept override;
 
     /** @brief 70: enemies and what can be broken, and one more that is not known. 0x1400F88D0 (read). */
-    uint32_t GetTargets(void) const noexcept override { return Kind_Unknown001 | Kind_Enemy | Kind_Unknown800; }
+    uint32_t GetTargets(void) const noexcept override;
 
     /** @brief 298: 0x140670F30 with 0x1406BF4F0 (read), but for the guard that the game's easy mode raises by itself. */
     bool IsGuarding(const tp::K_MATH::CVector& Way) const noexcept override;

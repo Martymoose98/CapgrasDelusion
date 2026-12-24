@@ -158,6 +158,14 @@ void TaskSound::PlaceObject(AkGameObjectId ObjectId, const tp::K_MATH::CVector& 
     }
 }
 
+void TaskSound::SetPitch(AkGameObjectId ObjectId, float Cents)
+{
+    if (m_bIsRunning && ObjectId != kAkInvalidGameObject)
+    {
+        m_Engine.SetPitch(ObjectId, Cents);
+    }
+}
+
 void TaskSound::PlaceListener(const tp::K_MATH::CVector& Position, const tp::K_MATH::CVector& Front, const tp::K_MATH::CVector& Up)
 {
     PlaceObject(kListenerObject, Position, Front, Up);

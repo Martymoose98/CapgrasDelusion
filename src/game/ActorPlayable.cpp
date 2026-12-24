@@ -65,6 +65,13 @@ void ActorPlayable::SetSeed(const PlayerSeed& Seed)
     capgras::NotBuilt(0x1406C40A0, "feet that find the ground");
 }
 
+uint32_t ActorPlayable::GetTargets(void) const noexcept
+{
+    const uint32_t Ours = PlayableManager::GetInstance().DoesStrikeAll() ? Kind_Person : 0u;
+
+    return Kind_Unknown001 | Kind_Enemy | Kind_Unknown800 | Ours;
+}
+
 std::optional<LookTarget> ActorPlayable::GetLockedTarget(void) const noexcept
 {
     const TargetFinder::Target* const pBest = m_Targets.IsLocked() ? m_Targets.GetBest() : nullptr;

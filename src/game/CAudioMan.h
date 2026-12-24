@@ -36,8 +36,10 @@ public:
      * @brief An effect from a place, or from nowhere. 0x1403CAA90 and 0x1403CAC50 (read).
      * @param Position null: where it was when the object was used last, which only matters to sounds that are in space
      * @param Seconds until it has its volume
+     * @param PitchCents how much higher than usual, 1200 to the octave; ours
      */
-    SoundHandle PlaySe(uint32_t Number, const tp::K_MATH::CVector* Position, float Volume = 1.0f, float Seconds = 0.0f);
+    SoundHandle PlaySe(uint32_t Number, const tp::K_MATH::CVector* Position, float Volume = 1.0f, float Seconds = 0.0f,
+                       float PitchCents = 0.0f);
 
     /** @brief The same by the event's name, as motions and materials name their sounds. */
     SoundHandle PlaySe(const char* Name, const tp::K_MATH::CVector* Position, float Volume = 1.0f, float Seconds = 0.0f);
@@ -156,7 +158,7 @@ private:
 
     const Sound* Find(SoundHandle Which) const noexcept;
     SoundHandle Start(uint32_t EventId, tp::sound::GameObject* Object, const tp::K_MATH::CVector* Position, float Volume, float Seconds,
-                      bool KeepsPosition = false);
+                      bool KeepsPosition = false, float PitchCents = 0.0f);
 
     /** @brief An object that is free, or a new one. snow::SoundPool, 0x1403CB3B0 (read). */
     std::unique_ptr<tp::sound::GameObject> TakeObject(void);

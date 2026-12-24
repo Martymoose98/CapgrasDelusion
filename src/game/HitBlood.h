@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "game/FightCommands.h"
@@ -13,6 +14,7 @@
 
 class CActor;
 class CActorModelBase;
+class CActorBodyBase;
 class CActorVehicle;
 struct DamageInfo;
 struct DamageResult;
@@ -123,7 +125,7 @@ public:
     void LoadFiles(void);
 
     /** @brief 387: an enemy was hurt. 0x1401920A0 (read), but for a kind of maps where nobody bleeds (0x14435AF44), and for bosses. */
-    void OnEnemyHurt(const CActorVehicle& Who, const DamageResult& Result);
+    void OnEnemyHurt(const CActorBodyBase& Who, const DamageResult& Result);
 
     /**
      * @brief Stains round the feet of the player. 0x1406B7820 (read).
@@ -175,11 +177,12 @@ private:
     static const T* GetTable(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Pack, const char* FileName);
 
     const EnemyBloodSetting* FindSetting(const CActorModelBase& Who) const;
+    const EnemyBloodSetting* FindSetting(std::string Name) const;
 
     /** @brief One of the kinds for the ground, or -1. */
     int32_t DrawGroundKind(void) const;
 
-    void StainGround(const CActorVehicle& Who, const DamageResult& Result, const EnemyBloodSetting::Set& Usual) const;
+    void StainGround(const CActorBodyBase& Who, const DamageResult& Result, const EnemyBloodSetting::Set& Usual) const;
 
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Settings; // param/enemy/snow_enemy_blood_offset
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Decals;   // param/xon/actor_decal_setting

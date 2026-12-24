@@ -509,6 +509,11 @@ std::span<const OptionSettingItemListParam::Item> OptionScreen::GetList(const ch
 
 std::string OptionScreen::GetText(int32_t Number) const
 {
+    if (const char* const pOwn = GetOwnOptionText(Number))
+    {
+        return pOwn;
+    }
+
     return Number > 0 ? m_Texts.Get(Number) : std::string();
 }
 

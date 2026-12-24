@@ -40,7 +40,8 @@ std::unique_ptr<GameObject> CAudioMan::TakeObject(void)
     return std::make_unique<GameObject>("SoundPool");
 }
 
-SoundHandle CAudioMan::Start(uint32_t EventId, GameObject* Object, const CVector* Position, float Volume, float Seconds, bool KeepsPosition)
+SoundHandle CAudioMan::Start(uint32_t EventId, GameObject* Object, const CVector* Position, float Volume, float Seconds, bool KeepsPosition,
+                             float PitchCents)
 {
     if (EventId == 0 || m_Sounds.size() == kMaxSounds || !TaskSound::GetInstance().IsRunning())
     {
@@ -61,6 +62,12 @@ SoundHandle CAudioMan::Start(uint32_t EventId, GameObject* Object, const CVector
     }
 
     Object->SetVolume(Volume, Seconds);
+
+    // Those of the pool may have been somebody else's before.
+    if (New.m_Pooled)
+    {
+        TaskSound::GetInstance().SetPitch(Object->GetId(), PitchCents);
+    }
 
     if (Position != nullptr)
     {
@@ -87,9 +94,9 @@ SoundHandle CAudioMan::Start(uint32_t EventId, GameObject* Object, const CVector
     return { m_LastNumber };
 }
 
-SoundHandle CAudioMan::PlaySe(uint32_t Number, const CVector* Position, float Volume, float Seconds)
+SoundHandle CAudioMan::PlaySe(uint32_t Number, const CVector* Position, float Volume, float Seconds, float PitchCents)
 {
-    return Start(TaskSound::GetInstance().FindEffect(Number), nullptr, Position, Volume, Seconds);
+    return Start(TaskSound::GetInstance().FindEffect(Number), nullptr, Position, Volume, Seconds, false, PitchCents);
 }
 
 SoundHandle CAudioMan::PlaySe(const char* Name, const CVector* Position, float Volume, float Seconds)

@@ -2,15 +2,21 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <iterator>
+#include <string>
+#include <string_view>
 
 #include "capgras/Log.h"
+#include "game/ActorMotion.h"
 #include "game/ActorPlayable.h"
+#include "game/AssetManager.h"
 #include "game/CActorHasScript.h"
 #include "game/CAudioMan.h"
 #include "game/DamageInfo.h"
 #include "game/DamageMan.h"
 #include "game/GameRandom.h"
 #include "game/HitBlood.h"
+#include "game/MotionLoan.h"
 #include "game/PlaceMath.h"
 #include "game/PlayerSpec.h"
 #include "game/ScriptActors.h"
@@ -42,6 +48,25 @@ static CVector FindTouch(const CActor& Whom, const DamageInfo& Hit, int32_t Ball
     const CVector Center = Whom.GetHitBallCenter(Ball);
 
     return Center + tp::K_MATH::Normalize(Hit.m_Point - Center) * Whom.GetHitBallRadius(Ball);
+}
+
+/** @brief Ours: the game has no cries of pain for these three, so each dies with the loudest that it has. */
+static void CryOut(const CActorHasScript& Who)
+{
+    static constexpr struct
+    {
+        std::string_view m_Model;
+        uint32_t m_Sound;
+    } kCries[] = { { "pig010", 72014 }, { "dog010", 72008 }, { "cat010", 72012 } };
+
+    const std::string Model = Who.GetModelName();
+    const auto Found = std::ranges::find_if(kCries, [&Model](const auto& Next) { return _stricmp(Model.c_str(), Next.m_Model.data()) == 0; });
+
+    if (Found != std::end(kCries))
+    {
+        const CVector Place = Who.GetWaist();
+        CAudioMan::GetInstance().PlaySe(Found->m_Sound, &Place);
+    }
 }
 
 bool CActorHasScript::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball)
@@ -96,6 +121,31 @@ bool CActorHasScript::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Bal
         return false;
     }
 
+    // Ours: whom the game lets nobody hurt bleeds, and dies by the fall of the sheep.
+    if ((GetKind() & Kind_Person) != 0)
+    {
+        if (!m_Lender)
+        {
+            m_Lender = AssetManager::GetInstance().Load(AssetManager::Owner::Script, "snow/chara/sheep010");
+        }
+
+        if (Result.Has(DamageResult_Life) || Result.Has(DamageResult_Dead))
+        {
+            snow::HitBlood::GetInstance().OnEnemyHurt(*this, Result);
+        }
+
+        if (!IsAlive())
+        {
+            CryOut(*this);
+            m_bLiesDead = true;
+            m_bIsSolid = false;
+            m_bKeepsOthersOut = false;
+            m_bHasBalls = false;
+        }
+
+        return true;
+    }
+
     // The program sees to its end itself, so it is not told that this hit was the last one: 0x14010FBA0 (read).
     const uint32_t Dead = Result.m_Flags & DamageResult_Dead;
     Result.m_Flags &= ~Dead;
@@ -132,6 +182,59 @@ bool CActorHasScript::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Bal
     Result.m_Flags |= More | Dead;
 
     return true;
+}
+
+/** @brief The dog has a pose of its own for it, which the others do not have. */
+void CActorHasScript::BeginFall(void)
+{
+    static constexpr const char* kOwnPose = "_01_dead^pose_01";
+    static constexpr const char* kStay = "_01_stay^lo_01";
+    static constexpr const char* kFalls[] = { "_dm_damage_falldown_l", "_dm_damage_falldown_r" }; // of the sheep
+    static constexpr const char* kLent = "lent_fall";
+    static constexpr float kPoseBlendSeconds = 0.4f;
+    static constexpr float kBlendSeconds = 0.1f;
+
+    int32_t Fall = GetMotion().Find(kOwnPose);
+    const float Blend = Fall != tp::mot::MotionPackages::kNoMotion ? kPoseBlendSeconds : kBlendSeconds;
+
+    if (Fall == tp::mot::MotionPackages::kNoMotion && m_Lender && m_Lender->IsReady())
+    {
+        ActorMotion Sheep;
+
+        if (Sheep.Create(*m_Lender, 1, 1) && GetMotion().GetSkeleton() != nullptr)
+        {
+            const tp::mot::Cmf Theirs = Sheep.GetMotions().Get(Sheep.Find(kStay));
+            const tp::mot::Cmf Own = GetMotion().GetMotions().Get(GetMotion().Find(kStay));
+            const tp::mot::Cmf Motion = Sheep.GetMotions().Get(Sheep.Find(kFalls[GameRandom::Get() % std::size(kFalls)]));
+
+            m_LentFall = LendMotion(Motion, { *Sheep.GetSkeleton(), Theirs }, { *GetMotion().GetSkeleton(), Own }, kLent);
+        }
+
+        if (!m_LentFall.empty() && GetMotion().AddMotions(tp::res::Kpk(m_LentFall)))
+        {
+            Fall = GetMotion().Find(kLent);
+        }
+    }
+
+    if (Fall == tp::mot::MotionPackages::kNoMotion)
+    {
+        capgras::Log("%s has no motion for dying", GetModelName().c_str());
+        return;
+    }
+
+    Play(0, Fall, false, tp::mot::MotionOrder::Start::Anew, Blend, 1.0f, 0.0f);
+}
+
+void CActorHasScript::LieDead(void)
+{
+    if (m_bHasFallen || (m_Lender && m_Lender->IsLoading()))
+    {
+        return;
+    }
+
+    m_bHasFallen = true;
+    BeginFall();
+    m_Lender = {};
 }
 
 void CActorHasScript::OnDeath(void)

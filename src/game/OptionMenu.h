@@ -149,6 +149,7 @@ private:
     };
 
     void ShowList(bool IsFirst, OptionPage Page, int32_t Chosen);
+    void AddFriendlyFire(void);
     bool IsUsable(size_t Row) const noexcept;
     void Scroll(void) noexcept;
 

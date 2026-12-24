@@ -762,6 +762,14 @@ void CAkAudioMgr::Handle(const MsgPosition& Msg)
     }
 }
 
+void CAkAudioMgr::Handle(const MsgPitch& Msg)
+{
+    if (const std::shared_ptr<CAkRegisteredObj> Object = m_Registry.Find(Msg.m_ObjectId))
+    {
+        Object->SetPitchCents(Msg.m_Cents);
+    }
+}
+
 void CAkAudioMgr::Handle(const MsgUnregister& Msg)
 {
     m_RTPCMgr.RemoveObject(Msg.m_ObjectId);

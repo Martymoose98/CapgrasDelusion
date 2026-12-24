@@ -2,7 +2,9 @@
 
 #include "game/CActorVehicle.h"
 #include "game/CStateMachine.h"
+#include "libtp/fnd/SharedHandle.h"
 #include "libtp/math/KMath.h"
+#include "libtp/res/ResourcePack.h"
 
 struct DamageResult;
 
@@ -68,6 +70,13 @@ private:
 
     bool m_bWasLying = false;
     bool m_bHasEnded = false;
+    /** @brief Ours, for people: who has no fall of their own gets that of the guards, fitted to their bones. */
+    void BorrowFall(CActorVehicle& Who);
+
+    bool m_bStaysLying = false;                                // ours, for people
+    bool m_bBorrows = false;                                   // ours: waits for the guards' model
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_Lender;     // it
     float m_WaitSeconds = 0.0f; // +0x8C
+    float m_FadeSeconds = kFadeSeconds;
     float m_FadeLeft = kFadeSeconds;
 };

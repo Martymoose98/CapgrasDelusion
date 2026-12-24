@@ -115,7 +115,8 @@ struct SystemSaveData
     uint8_t m_ExchangesSticks;   // +0x16E, the camera on the left one
     uint8_t m_DashesByItself;    // +0x16F
     uint8_t m_AutoBattle[AutoBattle_Count]; // +0x170
-    uint8_t m_Unread176[0x7FDE];
+    uint8_t m_Unread176[0x7FDD];
+    uint8_t m_StrikesAll;        // +0x8153, ours: OptionValue_StrikesAll or not. In the game's own files there is nothing here
     uint32_t m_Checksum;         // +0x8154, the sum of all bytes before it
 
     /** @brief A new player's. 0x1403B3030 (read, and compared with what it leaves behind), 0x1403B35B0 for the picture (read). */
@@ -132,6 +133,7 @@ static_assert(offsetof(SystemSaveData, m_PadLayout) == 0x123 && offsetof(SystemS
 static_assert(offsetof(SystemSaveData, m_DashesByItself) == 0x16F && offsetof(SystemSaveData, m_AutoBattle) == 0x170);
 static_assert(offsetof(SystemSaveData, m_WalkKeys) == 0x143 && offsetof(SystemSaveData, m_MusicVolume) == 0x10C);
 static_assert(offsetof(SystemSaveData, m_ActionButtons) == 0x125 && offsetof(SystemSaveData, m_ActionKeys) == 0x134);
+static_assert(offsetof(SystemSaveData, m_StrikesAll) == 0x8153);
 static_assert(offsetof(SystemSaveData, m_Checksum) == 0x8154 && sizeof(SystemSaveData) == 0x8158);
 
 /**
