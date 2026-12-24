@@ -18,6 +18,7 @@
 #include "game/ActionCancel.h"
 #include "game/ActionMarkerRings.h"
 #include "game/ActionMarkers.h"
+#include "game/ActionTargetMarkers.h"
 #include "game/ActionTargets.h"
 #include "game/ActorKinds.h"
 #include "game/ActorMan.h"
@@ -2613,6 +2614,31 @@ static void TestGuardedDoor(void)
     Playable.Exchange(std::move(pBefore));
 }
 
+/** @brief The markers over what can be used: how large, where, and what the button does there. */
+static void TestActionTargetMarkers(void)
+{
+    static constexpr float kNear = 0.0001f;
+    using Markers = ActionTargetMarkers;
+
+    // As large as the file has it up to ten metres, then larger with the distance, but not without an end.
+    CHECK(Markers::GetSize(0.0f) == 1.0f && Markers::GetSize(3.0f) == 1.0f && Markers::GetSize(10.0f) == 1.0f);
+    CHECK(std::fabs(Markers::GetSize(15.0f) - 1.5f) < kNear && Markers::GetSize(25.0f) == 2.5f && Markers::GetSize(400.0f) == 2.5f);
+
+    CHECK(Markers::GetActionText(0) == 11000000 && Markers::GetActionText(1) == 11000100 && Markers::GetActionText(12) == 11001200);
+    CHECK(Markers::GetActionText(11) == 0 && Markers::GetActionText(15) == 0);
+    CHECK(Markers::GetActionText(-1) == 0 && Markers::GetActionText(19) == 0);
+
+    // Over somebody's middle, and over the top of a block.
+    ActorMan& Actors = ActorMan::GetInstance();
+    CMatrix Place;
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, { 3.0f, 1.0f, 2.0f });
+    auto* const pBox = static_cast<CActorBox*>(Actors.Create(ActorMan::ClassNumber::Box, Place));
+    pBox->Prepare("box020-stonetemple");
+    CHECK(tp::K_MATH::GetLength(pBox->GetMarkerPlace() - CVector{ 3.0f, 3.4f, 2.0f }) < kNear);
+    Actors.DeleteAll();
+    ActionTargets::GetInstance().Clear();
+}
+
 /** @brief A shaking pad: it grows, stays, and fades; the strongest one counts, and more than four at once push out the shortest. */
 static void TestPadShakes(void)
 {
@@ -3025,6 +3051,7 @@ int main(void)
     TestLadderNumbers();
     TestLadder();
     TestDoor();
+    TestActionTargetMarkers();
     TestGuardedDoor();
     TestPadShakes();
     TestShineAreas();

@@ -29,6 +29,12 @@ public:
 
     float GetHalfEdge(void) const noexcept { return m_HalfEdge; }
 
+    /** @brief 101: 0x140162060 (read), but for the shelves, which have it at one end. */
+    tp::K_MATH::CVector GetMarkerPlace(void) const noexcept override
+    {
+        return GetPosition() + tp::K_MATH::CVector{ 0.0f, m_MarkerHeight, 0.0f };
+    }
+
     /** @brief 47: the collision of its model is in the way, and no ball round it. */
     bool KeepsOthersOut(void) const noexcept override { return false; }
 

@@ -100,6 +100,13 @@ bool CActor::PushOut(CVector& Center, float Radius, bool OverGround) const noexc
     return true;
 }
 
+CVector CActor::GetMarkerPlace(void) const noexcept
+{
+    static constexpr float kOver = 1.0f; // 0x140D4F090
+
+    return GetWaist() + CVector{ 0.0f, GetRadius() + kOver, 0.0f };
+}
+
 CVector CActor::GetLookPlace(void) const noexcept
 {
     static constexpr float kHeight = 1.5f; // 0x140AD7900: of the waist's

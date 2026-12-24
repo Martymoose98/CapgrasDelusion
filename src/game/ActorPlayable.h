@@ -116,6 +116,9 @@ public:
     void SetActionMode(ActionMode Mode) noexcept { m_ActionMode = Mode; }
     ActionMode GetActionMode(void) const noexcept { return m_ActionMode; }
 
+    /** @brief Whether the hands are at a block. The first part of 0x1406BB7A0 (read). */
+    bool HoldsBox(void) const noexcept;
+
     /** @brief _PlayerSetFixMoveLR, 0x1406EFAC0 (read): outside of rooms, too, it goes only along a picture that is seen from the side. */
     void SetGoesAlongPicture(bool Value) noexcept { m_bGoesAlongPicture = Value; }
 

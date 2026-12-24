@@ -621,6 +621,8 @@ bool ActorPlayable::CanBeginSpecial(void) const noexcept
            (Mode <= MoveMode::Brake || Mode == MoveMode::Land);
 }
 
+bool ActorPlayable::HoldsBox(void) const noexcept { return dynamic_cast<const StateActionBoxMove*>(GetState()) != nullptr; }
+
 void ActorPlayable::LookForLadder(void)
 {
     // That a player who goes under cannot reach for one is ours: retail does not ask.

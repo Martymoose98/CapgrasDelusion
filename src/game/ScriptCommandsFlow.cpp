@@ -4,6 +4,7 @@
 #include <memory>
 #include <numbers>
 
+#include "game/ActionTargetMarkers.h"
 #include "game/ActionTargets.h"
 #include "game/ActorMan.h"
 #include "game/ActorPlayable.h"
@@ -437,7 +438,17 @@ static bool WaitForGround(ScriptCall&)
     return pPlayer != nullptr && pPlayer->IsInAir();
 }
 
+/** @brief 0x1406F4030 (read). */
+static void SetActionMarkerColours(ScriptCall& Call)
+{
+    using Colours = ActionTargetMarkers::Colours;
+
+    const auto Which = static_cast<Colours>(Call.GetInt(0));
+    ActionTargetMarkers::GetInstance().SetColours(Which == Colours::Lighter || Which == Colours::Darker ? Which : Colours::Usual);
+}
+
 static constexpr ScriptCommand kFlowCommands[] = {
+    { "_SetActionMarkerColorType", &SetActionMarkerColours },
     // Those that are empty in retail as well, as far as a script calls them.
     { "_CloseEquipWeapon", &DoNothing },
     { "_CloseSpriteForPri", &DoNothing },

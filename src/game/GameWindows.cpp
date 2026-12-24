@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "capgras/Log.h"
+#include "game/ActionHelp.h"
 #include "game/ActionMarkerRings.h"
 #include "game/BattleGauges.h"
 #include "game/ButtonSigns.h"
@@ -118,6 +119,7 @@ void GameWindows::TakeFiles(void)
 
     BattleGauges::GetInstance().SetFiles(*m_Packs[Pack_Battle]);
     ActionMarkerRings::GetInstance().SetFiles(*m_Packs[Pack_Battle]);
+    ActionHelp::GetInstance().SetFiles(*m_Packs[Pack_Battle], m_Font);
     MiniMap::GetInstance().SetFiles(*m_Packs[Pack_Battle], *m_Packs[Pack_MapIcons], m_Font);
     ButtonSigns::GetInstance().SetFiles(*m_Packs[Pack_Signs], *m_Packs[Pack_Keys]);
     LevelUpNotice::GetInstance().SetFiles(*m_Packs[Pack_LevelUp], m_Font);
@@ -167,6 +169,7 @@ void GameWindows::Finalize(void)
     {
         BattleGauges::GetInstance().Finalize();
         ActionMarkerRings::GetInstance().Finalize();
+        ActionHelp::GetInstance().Finalize();
         MiniMap::GetInstance().Finalize();
         ButtonSigns::GetInstance().Finalize();
         LevelUpNotice::GetInstance().Finalize();
@@ -222,6 +225,7 @@ void GameWindows::Update(float DeltaSeconds, const char* pPhase)
 
     BattleGauges::GetInstance().Update(DeltaSeconds);
     ActionMarkerRings::GetInstance().Update(DeltaSeconds);
+    ActionHelp::GetInstance().Update(DeltaSeconds);
     MiniMap::GetInstance().Update(DeltaSeconds);
     LevelUpNotice::GetInstance().Update(DeltaSeconds);
     ItemNotes::GetInstance().Update(DeltaSeconds);
@@ -272,6 +276,7 @@ void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTa
                   ShowsPlayer ? Gauges[1] : nullptr,
                   Settings.ShowsBossGauge() ? Gauges[2] : nullptr,
                   Settings.ShowsSmallMap() ? MiniMap::GetInstance().GetRoot() : nullptr,
+                  Settings.ShowsHud() ? ActionHelp::GetInstance().GetRoot() : nullptr,
                   LevelUpNotice::GetInstance().GetRoot(),
                   RadioWindow::GetInstance().GetRoot(),
                   EventCards::GetInstance().GetRoot() };

@@ -225,7 +225,10 @@ void CActorDoor::OfferUse(void)
         return;
     }
 
+    static constexpr int32_t kOpens = 1; // the symbol of its marker
+
     ActionTarget New;
+    New.m_Symbol = kOpens;
     New.m_Id = ActionTarget::kNoId;
     New.m_Actor = GetHandle();
     New.m_Place = GetMatrix();

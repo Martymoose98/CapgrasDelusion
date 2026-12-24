@@ -31,7 +31,8 @@ struct ActionTarget
 };
 
 /**
- * @brief All such places of a map. The object is at 0x141196090, without type information; the name is ours. Not built: the markers.
+ * @brief All such places of a map. The object is at 0x141196090, without type information; the name is ours. What hangs over them is in
+ * ActionTargetMarkers, and which button to press in ActionHelp.
  */
 class ActionTargets
 {

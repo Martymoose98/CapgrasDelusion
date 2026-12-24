@@ -31,6 +31,7 @@ SystemSettings& SystemSettings::GetInstance(void)
 void SystemSettings::Apply(const SystemSaveData& Settings)
 {
     const bool HasHud = Settings.m_HidesHud == 0;
+    m_bShowsHud = HasHud;
     m_bHasSubtitles = Settings.m_HasSubtitles != 0;
     m_bHasBlood = Settings.m_HasBlood != 0;
     m_bPlaysWithoutFocus = Settings.m_PlaysWithoutFocus != 0;

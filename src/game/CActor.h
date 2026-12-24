@@ -175,6 +175,9 @@ public:
     /** @brief 192: a place over its feet. 0x1400EA450. */
     virtual tp::K_MATH::CVector GetShin(void) const noexcept;
 
+    /** @brief 101: where the marker hangs that says that the player can do something with it. 0x1400EA0C0 (read). */
+    virtual tp::K_MATH::CVector GetMarkerPlace(void) const noexcept;
+
     /** @brief 203: where others look: 0x1400E0C50 for one without a head. */
     virtual tp::K_MATH::CVector GetLookPlace(void) const noexcept;
 

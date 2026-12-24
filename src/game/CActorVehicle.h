@@ -21,6 +21,9 @@
 class CActorVehicle : public CActorBodyBase
 {
 public:
+    /** @brief 101: over the head. 0x140196EC0 (read), but for the place that some have of their own (+0x15070). */
+    tp::K_MATH::CVector GetMarkerPlace(void) const noexcept override;
+
     /**
      * @brief Motions that a class has under a number of its own. Those of who has two legs, out of the list that the program fills when it
      * starts (0x140005AA0, measured); the numbers go on to 60 and more, with attacks and hits.

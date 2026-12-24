@@ -46,7 +46,8 @@ public:
     /** @brief Whether the player bleeds. The blood of enemies does not ask. 0x1411FDFE4 in retail. */
     bool HasBlood(void) const noexcept { return m_bHasBlood; }
 
-    /** @brief What lies over the map; one switch turns all of it off. */
+    /** @brief What lies over the map; one switch turns all of it off, the markers in it included. */
+    bool ShowsHud(void) const noexcept { return m_bShowsHud; }
     bool ShowsPlayerGauges(void) const noexcept { return m_bShowsPlayerGauges; }
     bool ShowsBossGauge(void) const noexcept { return m_bShowsBossGauge; }
     bool ShowsSmallMap(void) const noexcept { return m_bShowsSmallMap; }
@@ -92,6 +93,7 @@ private:
     bool m_bPlaysWithoutFocus = false;
     bool m_bSoundsWithoutFocus = false; // 0x1411FE0A0
     bool m_bIsSilent = false;
+    bool m_bShowsHud = true;
     bool m_bShowsPlayerGauges = true;
     bool m_bShowsBossGauge = true;
     bool m_bShowsSmallMap = true;

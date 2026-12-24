@@ -116,6 +116,13 @@ bool CActorVehicle::IsDown(void) const noexcept
     return m_PlayingNumber && (kMotions >> static_cast<uint32_t>(*m_PlayingNumber) & 1) != 0;
 }
 
+CVector CActorVehicle::GetMarkerPlace(void) const noexcept
+{
+    static constexpr CVector kOverHead = { 0.0f, 0.5f, 0.0f }; // 0x140AE2CA0
+
+    return GetPartPlace(ModelParts::Number_Head).GetColumn(tp::K_MATH::kTranslationColumn) + kOverHead;
+}
+
 void CActorVehicle::OnWall(const CollisionHit& Wall)
 {
     StateMessages::GetInstance().Send(StateMessage::kAtWall, *this, *this, &Wall);

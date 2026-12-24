@@ -6,6 +6,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActionMarkers.h"
+#include "game/ActionTargetMarkers.h"
 #include "game/ActionTargets.h"
 #include "game/ActorMan.h"
 #include "game/ActorRanges.h"
@@ -280,6 +281,8 @@ void CGameTask::Update(float DeltaSeconds)
         DeltaSeconds = CEventMan::GetInstance().Execute(DeltaSeconds);
 
         UpdateFight(DeltaSeconds);
+        ActionTargetMarkers::GetInstance().Update(DeltaSeconds,
+                                                  CScriptMan::GetInstance().GetPause() != 0 || CEventMan::GetInstance().IsRunning());
         SnowEffectMan::GetInstance().Update(DeltaSeconds * ScriptPathScenes::GetInstance().GetTimeSpeed());
         snow::HitBlood::GetInstance().Update(DeltaSeconds);
         DropItems::GetInstance().Update(DeltaSeconds);
@@ -584,6 +587,7 @@ void CGameTask::ReleaseMap(void)
     CLightMan::GetInstance().Clear();
     StageWind::GetInstance().Clear();
     EnvironmentAreas::GetInstance().Clear();
+    ActionTargetMarkers::GetInstance().Clear();
     SnowEffectMan::GetInstance().Clear();
     snow::HitBlood::GetInstance().Clear();
     DropItems::GetInstance().Clear();
