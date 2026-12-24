@@ -20,8 +20,9 @@ class ActorPlayable;
 /**
  * @brief Somebody who goes along with the player. Class name from RTTI (vtable 0x140AE87D8): CActorKaine, and CActorSnow and CActorSnowB
  * for Emil, come from it. They are no people of the maps (CActorVehicle): what they do is a number, with a function for each. Built is how
- * they go along: they stay near the player, walk about a little, follow, jump, and do what a script says. Not built: fighting, being hurt,
- * and the three ways to fight between which the player can choose (+0x1515C).
+ * they go along: they stay near the player, walk about a little, follow, jump, and do what a script says; and a fight mode of their own
+ * (CActorPartnerFight.cpp). Not built: fighting beside the player, and the three ways to do that between which the player can choose
+ * (+0x1515C).
  */
 class CActorPartner : public CActorBodyBase
 {
@@ -37,6 +38,9 @@ public:
     {
         Stay = 0,
         Approach = 1, // somebody to fight
+        Strike = 4,
+        Watch = 6,   // on guard
+        Thrown = 10, // or reels
         Down = 12,
         Follow = 13,
         Jump = 14,
@@ -44,7 +48,38 @@ public:
         Script = 17,
         AlongWall = 18, // until there is a way past it
         Roll = 20,      // over or through what is in the way
+        Step = 21,      // aside from a blow
     };
+
+    /** @brief +0x15E94, which scripts set. */
+    enum class FightMode : int32_t
+    {
+        WithPlayer = 0,
+        Unknown1 = 1,
+        Own = 2,
+    };
+
+    static constexpr int32_t kBlowCount = 9;
+
+    /** @brief 0x140143940 (read). */
+    void SetFightMode(FightMode New) noexcept;
+    FightMode GetFightMode(void) const noexcept { return m_FightMode; }
+
+    /** @brief A level that stays, counted from 0, or below 0 that of the player. 0x140702C30 with 341, 0x140170A10 (read). */
+    void SetFixedLevel(int32_t Level) noexcept;
+
+    /** @brief 70: 0x14013C7D0 (read). */
+    uint32_t GetTargets(void) const noexcept override { return m_FightMode == FightMode::WithPlayer ? Kind_Enemy : Kind_Player; }
+
+    /** @brief 171: 0x140140370 (read), for a fight mode of their own: they step aside, hold their guard, or reel. */
+    bool TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t Ball) override;
+
+    /** @brief The first part of such a fight: a script forbids magic, and hardly any life is lost. 0x14013D940 (read). */
+    bool IsInFirstPart(void) const noexcept;
+
+    /** @brief A chain of blows. @param Last the number before which it ends. 0x140144AE0 and 0x140143CD0 (read) */
+    void StartBlows(int32_t First, int32_t Last);
+    int32_t GetBlow(void) const noexcept { return m_Blow; }
 
     CActorPartner(void) noexcept;
 
@@ -147,6 +182,26 @@ protected:
         JumpEnd,
         LookRound, // while a script turns them
         Roll,
+        FirstBlow, // nine of them, one after the other
+        LastBlow = FirstBlow + 8,
+        GuardStand,
+        GuardTurn, // to the left; to the right it runs backwards
+        GuardHit,
+        GuardBreak,
+        StepBack,
+        StepLeft,
+        StepRight,
+        ReelBack,
+        ReelLeft,
+        ReelRight,
+        ReelMoreLeft,
+        ReelMoreRight,
+        FallFromAhead, // by a hit from there
+        FallFromBehind,
+        RiseAfterAhead,
+        RiseAfterBehind,
+        Blown, // off the feet
+        BlownRecovers,
         Count,
     };
 
@@ -192,6 +247,30 @@ private:
 
     void Change(State New);
     void Begin(State New);
+
+    // ---- a fight: CActorPartnerFight.cpp
+
+    /** @brief Whom they fight. 328: 0x140134470 (read), for a mode of their own only. */
+    CActor* FindOpponent(void) const noexcept;
+    void Fight(CActor& Whom, float Seconds);
+    void StayInFight(const CActor& Whom);
+    void Approach(const CActor& Whom);
+    void Strike(const CActor& Whom);
+    void AddBlowHits(void);
+    void Watch(const CActor& Whom);
+    void GoThrown(float Seconds);
+    void TurnTo(const CActor& Whom) noexcept;
+    float GetReachTo(const CActor& Whom) const noexcept;
+    bool MayStrike(const CActor& Whom) const noexcept;
+    float GetEvadeChance(const DamageInfo& Hit) noexcept;
+    bool StepAside(void);
+    bool HasRoom(const tp::K_MATH::CVector& Way) const;
+    bool HoldGuard(const DamageInfo& Hit, DamageResult& Result);
+    void Reel(const DamageInfo& Hit);
+    bool HappensInSixtieth(float Percent) const noexcept;
+    float GetMotionFrame(void) const noexcept;
+    void SetPush(const tp::K_MATH::CVector& Way, float Rate) noexcept;
+    void GoWithPush(float Frames) noexcept;
 
     void Stay(void);
     void Follow(void);
@@ -247,6 +326,21 @@ private:
     };
 
     static bool s_bHeedsComputerWalls;
+
+    static constexpr size_t kSpansOfBlow = 3; // of frames in which it hits
+
+    FightMode m_FightMode = FightMode::WithPlayer;
+    int32_t m_Blow = 0;                             // +0x15CA0
+    int32_t m_LastBlow = 0;                         // +0x15CA4
+    std::array<uint32_t, kSpansOfBlow> m_BlowIds{}; // +0x15CA8, DamageInfo::m_Blow
+    float m_BlowPause = 0.0f;                       // +0x15EC4, seconds
+    float m_LeapPause = 0.0f;                       // +0x15EE4
+    int32_t m_MagicHits = 0;                        // +0x15EDC, since the last one that they stepped aside from
+    bool m_bHasEvadedLate = false;                  // +0x15EE0
+    bool m_bIsBlown = false;                        // +0x15CB8, slot 16
+    tp::K_MATH::CVector m_BlownWay;                 // +0x15E80 and +0x15E90, metres in a sixtieth of a second
+    tp::K_MATH::CVector m_Push;                     // +0x240, the same
+    float m_PushRate = 0.0f;                        // how much less in each
 
     State m_State = State::Stay; // +0x15108
     float m_StateTime = 0.0f;    // +0x15110

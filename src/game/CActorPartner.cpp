@@ -387,6 +387,14 @@ void CActorPartner::Begin(State New)
         Play(Move::Roll, false, kUsualBlend);
         break;
 
+    case State::Watch:
+        if (!IsInFirstPart())
+        {
+            Change(State::Stay);
+        }
+
+        break;
+
     default:
         break;
     }
@@ -1483,6 +1491,13 @@ bool CActorPartner::ExecuteThird(float Seconds)
         return true;
     }
 
+    if (CActor* const pOpponent = FindOpponent())
+    {
+        Fight(*pOpponent, Seconds);
+
+        return true;
+    }
+
     CheckProgress();
     WatchPlayer(Seconds);
 
@@ -1711,10 +1726,17 @@ void CActorPartner::SeekForScript(void)
 
 const char* CActorKaine::GetMotionName(Move Which) const noexcept
 {
-    // 0x141129320, by the numbers 0, 1, 2, 13, 28 to 31 and 5.
+    // 0x141129320, by the numbers 0, 1, 2, 13, 28 to 31, 5, 67, 14 to 22, 56, 58, 59, 65, 68 to 70, 36 to 39, 41 to 46 and 49.
     static constexpr const char* kNames[] = {
         "_01_stay^lo_01", "_01_walk^lo_01", "_01_dash^lo_01", "_01_turn_01",          "_01_jump^s_01",
         "_01_jump^01_01", "_01_jump^02_01", "_01_jump^e_01",  "_01_stayturn^l^lo_01", "_01_escape^f_01",
+        "_at_sword^c01_01", "_at_sword^c02_01", "_at_sword^c03_01", "_at_sword^c04_01", "_at_sword^c05_01",
+        "_at_sword^c06_01", "_at_sword^t01_01", "_at_sword^t02_01", "_at_sword^t03_01",
+        "_df_guardstay^lo_01", "_df_guardwalk^l^lo_01", "_df_guard_01", "_df_break_01",
+        "_01_escape^b_01", "_01_escape^l_01", "_01_escape^r_01",
+        "_dm_damages^b_01", "_dm_damages^l_01", "_dm_damages^r_01", "_dm_damagem^l_01", "_dm_damagem^r_01",
+        "_dm_damagel^f_01", "_dm_damagel^b_01", "_dm_damagel^f^standup_01", "_dm_damagel^b^standup_01",
+        "_dm_blow^f_01", "_dm_blow^f^recover_01",
     };
     static_assert(std::size(kNames) == static_cast<size_t>(Move::Count));
 

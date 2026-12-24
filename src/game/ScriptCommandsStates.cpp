@@ -351,12 +351,21 @@ static void SetNoWarp(ScriptCall& Call)
     }
 }
 
+/** @brief 0x140702C30 (read). */
+static void SetFixedLevel(ScriptCall& Call)
+{
+    if (auto* const pPartner = dynamic_cast<CActorPartner*>(FindUnique(Call)))
+    {
+        pPartner->SetFixedLevel(Call.GetInt(1));
+    }
+}
+
 /** @brief 0 is with the player; 1 and 2 are modes of her own for fights. 0x1406FC8C0 with 0x140143940 (read). */
 static void SetKaineMode(ScriptCall& Call)
 {
-    if (Call.GetInt(0) != 0)
+    if (CActorPartner* const pKaine = FindKaine())
     {
-        capgras::NotBuilt(0x140143940, "a companion's own fight mode");
+        pKaine->SetFightMode(static_cast<CActorPartner::FightMode>(Call.GetInt(0)));
     }
 }
 
@@ -424,6 +433,7 @@ std::span<const ScriptCommand> GetStateCommands(void) noexcept
         { "_SetKaineMagicDisable", &SetOfKaine<&CActorPartner::SetMayUseMagic, false> },
         { "_SetKaineMagicEnable", &SetOfKaine<&CActorPartner::SetMayUseMagic, true> },
         { "_SetKaineMode", &SetKaineMode },
+        { "_SetUniqueActorFixLevel", &SetFixedLevel },
         { "_SetKaineWarpDisable", &SetNoWarp },
         { "_SetUniqueActorEnableCommand", &SetOfPartner<&CActorPartner::SetMayAttack> },
         { "_SetUniqueActorForceHinder", &SetOfPartner<&CActorPartner::SetAlwaysInWay> },

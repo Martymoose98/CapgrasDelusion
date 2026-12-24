@@ -21,6 +21,7 @@
 #include "game/CActorHansel.h"
 #include "game/CActorHasScript.h"
 #include "game/CActorHumanNpc.h"
+#include "game/CActorPartner.h"
 #include "game/CActorVehicle.h"
 #include "game/CAudioMan.h"
 #include "game/CCaptionText.h"
@@ -378,6 +379,14 @@ void LevelViewTask::LogDeeds(void) noexcept
         if (pEnemy != nullptr && pEnemy->GetParameters() != nullptr)
         {
             Lives += " " + std::to_string(pEnemy->GetParameters()->GetLife());
+        }
+
+        const auto* const pPartner = dynamic_cast<const CActorPartner*>(Actor.get());
+
+        if (pPartner != nullptr && pPartner->GetParameters() != nullptr)
+        {
+            Lives += " a companion " + std::to_string(pPartner->GetParameters()->GetLife()) + " in state " +
+                     std::to_string(static_cast<int32_t>(pPartner->GetState()));
         }
     }
 

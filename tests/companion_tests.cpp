@@ -17,6 +17,7 @@
 #include "game/BuddyTurn.h"
 #include "game/CActor.h"
 #include "game/CActorPartner.h"
+#include "game/DamageInfo.h"
 #include "game/CPlayerParam.h"
 #include "game/CollisionWorld.h"
 #include "game/GameProgress.h"
@@ -857,6 +858,56 @@ static void TestSwitching(void)
     }
 }
 
+/** @brief A fight mode of her own: whom she strikes, what a script allows, and that she takes hits and never dies of them. */
+static void TestFightMode(void)
+{
+    using Mode = CActorPartner::FightMode;
+    using State = CActorPartner::State;
+
+    static constexpr int32_t kLevel = 6;
+    static constexpr int32_t kHits = 400;
+
+    CActor Player;
+    Player.SetKind(CActor::Kind_Player);
+    CActorKaine Kaine;
+    Kaine.Accompany(Player);
+    CHECK(Kaine.GetFightMode() == Mode::WithPlayer && Kaine.GetTargets() == CActor::Kind_Enemy && Kaine.GetParameters() == nullptr);
+
+    Kaine.SetFightMode(Mode::Own);
+    Kaine.SetFixedLevel(kLevel);
+    Param::ParameterSetAccessor& Numbers = *Kaine.GetParameters();
+    Numbers.SetMaxLife(1000);
+    Numbers.SetLife(1000);
+    CHECK((Kaine.GetKind() & CActor::Kind_Enemy) != 0 && Kaine.GetTargets() == CActor::Kind_Player && Numbers.GetLevel() == kLevel);
+
+    // The first part is as long as a script forbids magic and she has nearly all of her life.
+    CHECK(!Kaine.IsInFirstPart());
+    Kaine.SetMayUseMagic(false);
+    CHECK(Kaine.IsInFirstPart());
+    Numbers.SetLife(900);
+    CHECK(!Kaine.IsInFirstPart());
+
+    Kaine.StartBlows(0, 99);
+    CHECK(Kaine.GetState() == State::Strike && Kaine.GetBlow() == 0);
+    Kaine.SetMayUseMagic(true);
+
+    // There is no floor to step to, so every hit that she does not guard meets her.
+    for (int32_t Index = 1; Index <= kHits; ++Index)
+    {
+        DamageInfo Hit;
+        Hit.m_Life = 50;
+        Hit.m_Blow = static_cast<uint32_t>(Index);
+        Hit.m_Attacker = Player.GetHandle();
+        DamageResult Result;
+        Kaine.TakeHit(Hit, Result, 0);
+    }
+
+    CHECK(Numbers.GetLife() == 1 && Kaine.IsAlive() && Kaine.GetState() == State::Thrown);
+
+    Kaine.SetFightMode(Mode::WithPlayer);
+    CHECK((Kaine.GetKind() & CActor::Kind_Companion) != 0 && Kaine.GetParameters() == nullptr && Kaine.GetState() == State::Stay);
+}
+
 int main(void)
 {
     TestSwitching();
@@ -864,6 +915,7 @@ int main(void)
     TestKaine();
     TestKaineOnTheWay();
     TestRecovery();
+    TestFightMode();
     TestMagicSlots();
     TestHeads();
     TestModelParts();

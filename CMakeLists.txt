@@ -795,6 +795,7 @@ add_library(game STATIC
     src/game/CActorModelBase.h
     src/game/CActorPartner.cpp
     src/game/CActorPartner.h
+    src/game/CActorPartnerFight.cpp
     src/game/CActorVehicleHits.cpp
     src/game/CActorWeapon.cpp
     src/game/CActorWeapon.h

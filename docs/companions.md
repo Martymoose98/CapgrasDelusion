@@ -260,4 +260,5 @@ blow; all of these look at `BuddyTurn` and leave it when it is not the played on
 door, a mail box or somebody to talk to is used, she goes away, or the map ends. When it is done with him she takes over again by
 herself.
 
-Not built: her magic, the companion who fights, and Emil.
+Not built: her magic, the companion who fights beside the player, and Emil. A fight mode of her own is there (`CActorPartnerFight.cpp`):
+she comes nearer, strikes chains out of nine blows, steps aside, holds her guard, and reels.
