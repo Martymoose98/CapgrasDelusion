@@ -476,7 +476,7 @@ static decltype(PlayerInput::m_Move) GetStickTo(const tp::K_MATH::CVector& Way) 
     return { tp::K_MATH::DotProduct(Way, Right) / Length, tp::K_MATH::DotProduct(Way, Ahead) / Length };
 }
 
-PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CVector>& AfterHunt, float DeltaSeconds) const noexcept
+PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CVector>& AfterHunt, float DeltaSeconds)
 {
     static constexpr float kNearEnough = 2.0f;
     static constexpr float kNearForMagic = 8.0f; // a mark is out of the reach of blows
@@ -545,6 +545,7 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
     {
         static constexpr int32_t kBody = 8;   // the symbols of their markers
         static constexpr int32_t kCatches = 9;
+        static constexpr float kNearToCatch = 5.0f; // nobody goes after one over a cliff
 
         if ((Target.m_Symbol != kBody && Target.m_Symbol != kCatches) || Target.m_Id != ActionTarget::kNoId)
         {
@@ -561,6 +562,11 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
 
         const tp::K_MATH::CVector Way = Target.m_Place.GetColumn(tp::K_MATH::kTranslationColumn) - Player.GetPosition();
 
+        if (Target.m_Symbol == kCatches && tp::K_MATH::GetLength(Way) > kNearToCatch)
+        {
+            continue;
+        }
+
         if (!Animal || tp::K_MATH::GetLength(Way) < tp::K_MATH::GetLength(*Animal))
         {
             Animal = Way;
@@ -570,7 +576,9 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
     if (Animal)
     {
         PlayerInput Go;
-        Go.m_Move = GetStickTo(*Animal);
+        Go.m_Move = GetStickTo(m_Chase.GetWay(Player.GetPosition(), *Animal, DeltaSeconds));
+        Go.m_bJumpPressed = m_Chase.Jumps();
+        Go.m_bJumpHeld = m_Chase.Jumps();
 
         return Go;
     }
@@ -597,7 +605,9 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
 
     if ((LetsGo && !IsMark) || std::hypot(Nearest->m_X, Nearest->m_Z) > (IsMark ? kNearForMagic : kNearEnough))
     {
-        Input.m_Move = GetStickTo(*Nearest);
+        Input.m_Move = GetStickTo(m_Chase.GetWay(Player.GetPosition(), *Nearest, DeltaSeconds));
+        Input.m_bJumpPressed = m_Chase.Jumps();
+        Input.m_bJumpHeld = m_Chase.Jumps();
     }
     else if (!IsPlace && Held != 0)
     {
