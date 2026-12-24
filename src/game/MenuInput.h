@@ -18,6 +18,7 @@ struct MenuInput
 {
     float m_MouseX = 0.0f;             // +0x10, 0 to 1 over the picture
     float m_MouseY = 0.0f;             // +0x14
+    int32_t m_Wheel = 0;               // +0x18, how far it was turned, up is positive
     uint8_t m_PadUp = 0;               // +0x1C, D-pad
     uint8_t m_PadDown = 0;             // +0x1D
     uint8_t m_PadLeft = 0;             // +0x1E
@@ -28,7 +29,11 @@ struct MenuInput
     uint8_t m_StickRight = 0;          // +0x23
     uint8_t m_PadDecide = 0;           // +0x24
     uint8_t m_PadCancel = 0;           // +0x25
+    uint8_t m_PadRightShoulder = 0;    // +0x26
+    uint8_t m_PadLeftShoulder = 0;     // +0x27
     uint8_t m_PadStart = 0;            // +0x2A
+    uint8_t m_PadLeftTrigger = 0;      // +0x2C
+    uint8_t m_PadRightTrigger = 0;     // +0x2D
     uint8_t m_Menu = 0;                // the actions 0x2000012 and 0x2000013, which retail asks its table of keys for (0x1403D44B0)
     uint8_t m_Map = 0;                 //
     uint8_t m_MouseLeft = 0;           // +0x30
@@ -47,6 +52,12 @@ struct MenuInput
     bool m_bHasMouseMoved = false;     // +0x40, moved or clicked
     bool m_bHasAnyButton = false;      // ours: the answer of 0x1404EEDE0, which reads the devices itself
     bool m_bHasAnyPadButton = false;   // ours: the pads' part of it
+
+    /** @brief The four directions with all that stands for them. 0x1400782F0, 0x140077F50, 0x140078090 and 0x140078270 (read). */
+    uint8_t GetUp(void) const noexcept { return m_PadUp | m_StickUp | m_KeyUp | m_KeyForward; }
+    uint8_t GetDown(void) const noexcept { return m_PadDown | m_StickDown | m_KeyDown | m_KeyBack; }
+    uint8_t GetLeft(void) const noexcept { return m_PadLeft | m_StickLeft | m_KeyLeft | m_KeyWalkLeft; }
+    uint8_t GetRight(void) const noexcept { return m_PadRight | m_StickRight | m_KeyRight | m_KeyWalkRight; }
 
     /** @brief 0x1400891A0 without the mouse (read). */
     bool IsDecidePressed(void) const noexcept { return m_bIsActive && ((m_PadDecide | m_KeyDecide) & BUTTON_PRESSED) != 0; }

@@ -65,6 +65,7 @@ struct ModelChoice
     bool m_bRunsScript = false;        // the map comes by its script, as in the game
     bool m_bDashesByItself = false;    // whoever runs for some seconds
     bool m_bStrikesAll = false;        // people, too
+    bool m_bKnowsAll = false;          // all magic, words and pages about playing
     std::string m_Call;                // a function of the map's script, called once when that is ready; empty: none
     float m_SecondsToCall = 0.0f;      // and has run for so long
     std::vector<int32_t> m_Magics;      // on the four buttons, by the numbers of the save
@@ -164,6 +165,7 @@ private:
     static constexpr uint32_t kFramesInFlight = tp::gx::SceneMesh::kFramesInFlight;
 
     bool HasMap(void) const noexcept { return m_bFollowsGame || !m_MapName.empty(); }
+    static void LearnAll(void);
     bool Prepare(void);
     void PutModelOnFloor(void);
     void CreateModel(void);

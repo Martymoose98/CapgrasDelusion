@@ -226,6 +226,7 @@ void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mou
     m_MenuInput.m_MouseX = Pointer.m_X;
     m_MenuInput.m_MouseY = Pointer.m_Y;
     m_MenuInput.m_bHasMouseMoved = HasMoved || AnyMouseBits != 0;
+    m_MenuInput.m_Wheel = m_Mouse.GetWheelTurn();
     m_MenuInput.m_MouseLeft = GetMouseBits(m_Mouse, tp::hid::MOUSE_LEFT);
     m_MenuInput.m_MouseRight = GetMouseBits(m_Mouse, tp::hid::MOUSE_RIGHT);
 
@@ -233,6 +234,10 @@ void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mou
     m_MenuInput.m_PadDown = GetPadBits(PlayerPad, tp::hid::PAD_DOWN);
     m_MenuInput.m_PadLeft = GetPadBits(PlayerPad, tp::hid::PAD_LEFT);
     m_MenuInput.m_PadRight = GetPadBits(PlayerPad, tp::hid::PAD_RIGHT);
+    m_MenuInput.m_PadRightShoulder = GetPadBits(PlayerPad, tp::hid::PAD_RIGHT_SHOULDER);
+    m_MenuInput.m_PadLeftShoulder = GetPadBits(PlayerPad, tp::hid::PAD_LEFT_SHOULDER);
+    m_MenuInput.m_PadLeftTrigger = GetPadBits(PlayerPad, tp::hid::PAD_LEFT_TRIGGER);
+    m_MenuInput.m_PadRightTrigger = GetPadBits(PlayerPad, tp::hid::PAD_RIGHT_TRIGGER);
     m_MenuInput.m_PadStart = GetPadBits(PlayerPad, tp::hid::PAD_START);
     m_MenuInput.m_Menu = GetPadBits(PlayerPad, tp::hid::PAD_START) | GetKeyBits(m_Keyboard, m_MenuKeys.m_Menu); // the pad's: 0x1403D1B60
     m_MenuInput.m_Map = GetPadBits(PlayerPad, tp::hid::PAD_BACK) | GetKeyBits(m_Keyboard, m_MenuKeys.m_Map);

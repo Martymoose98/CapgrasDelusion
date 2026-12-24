@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <span>
 
 #include "game/InfoWindow.h"
@@ -31,6 +32,12 @@ public:
     /** @brief The same with a sound: 0x13 for something new, 0x17 for money. */
     bool OpenWithSound(int32_t Number, std::span<const int32_t> Parameters, uint32_t Sound);
     bool IsOpen(void) const noexcept { return m_bIsHeld; }
+
+    /** @brief What the player chose last, counted from 0; InfoWindow::kNoChoice if there was nothing to choose. 0x14045F630 (read). */
+    int32_t GetLastChoice(void) const noexcept { return m_Window.GetChoice(); }
+
+    /** @brief A text as this window would show it, for the menus that show it on a page of their own. */
+    std::optional<InfoWindowText> FindText(int32_t Number) const { return m_Texts.Find(static_cast<uint32_t>(Number)); }
 
     /** @brief 0x14045FBC0 (read). */
     void Close(void);

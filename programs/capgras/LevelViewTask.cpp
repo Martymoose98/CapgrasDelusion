@@ -969,6 +969,11 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
             GameProgress::GetInstance().SetMagicSlot(static_cast<int32_t>(Slot), Magics[Slot]);
             GameProgress::GetInstance().SetMagic(Magics[Slot], true);
         }
+
+        if (std::exchange(m_ModelChoice.m_bKnowsAll, false))
+        {
+            LearnAll();
+        }
     }
 
     if (HasStarted && pPlayer != nullptr)
@@ -999,6 +1004,28 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
     {
         Scripts.Update(DeltaSeconds);
     }
+}
+
+/** @brief For looks at the menus: the book, all magic, all words, and every page about playing. */
+void LevelViewTask::LearnAll(void)
+{
+    static constexpr int32_t kMagics = 13;
+    static constexpr int32_t kTutorials = 128;
+
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.GetData().m_bHasWhiteBook = 1;
+
+    for (int32_t Magic = 0; Magic < kMagics; ++Magic)
+    {
+        Progress.SetMagic(Magic, true);
+    }
+
+    for (int32_t Tutorial = 0; Tutorial < kTutorials; ++Tutorial)
+    {
+        Progress.SetTutorialSeen(Tutorial);
+    }
+
+    std::ranges::fill(Progress.GetData().m_Words, UINT64_MAX);
 }
 
 void LevelViewTask::OnUpdate(const tp::fwk::FrameInfo& Frame)

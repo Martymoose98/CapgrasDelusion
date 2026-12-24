@@ -227,6 +227,66 @@ void GameProgress::SetTutorialSeen(int32_t Tutorial) noexcept
     }
 }
 
+bool GameProgress::IsSecondHalf(void) const noexcept
+{
+    static constexpr int32_t kFlags[] = { 556, 918 };
+
+    return std::ranges::any_of(kFlags, [this](int32_t Flag) { return IsFlagOn(Set::Game, Flag); });
+}
+
+/** @brief A flag among many in words of 64; a number that is too high is never on. */
+static bool IsBitOn(std::span<const uint64_t> Words, int32_t Number) noexcept
+{
+    return IsInside(Number, Words.size() * kFlagsPerWord) && ((Words[Number / kFlagsPerWord] >> (Number % kFlagsPerWord)) & 1) != 0;
+}
+
+std::span<uint64_t> GameProgress::GetNews(News Kind) noexcept
+{
+    switch (Kind)
+    {
+    case News::Item:
+        return m_Data.m_NewItems;
+    case News::Weapon:
+        return { &m_Data.m_NewWeapons, 1 };
+    case News::Quest:
+        return m_Data.m_NewQuests;
+    case News::Word:
+        return m_Data.m_NewWords;
+    case News::Tutorial:
+        return m_Data.m_NewTutorials;
+    case News::Story:
+        return m_Data.m_NewStories;
+    }
+
+    return {};
+}
+
+bool GameProgress::IsNew(News Kind, int32_t Number) const noexcept
+{
+    return IsBitOn(const_cast<GameProgress*>(this)->GetNews(Kind), Number);
+}
+
+void GameProgress::SetNew(News Kind, int32_t Number, bool IsNew) noexcept
+{
+    const std::span<uint64_t> Words = GetNews(Kind);
+
+    if (IsInside(Number, Words.size() * kFlagsPerWord))
+    {
+        const uint64_t Bit = 1ull << (Number % kFlagsPerWord);
+        uint64_t& Word = Words[Number / kFlagsPerWord];
+        Word = IsNew ? Word | Bit : Word & ~Bit;
+    }
+}
+
+bool GameProgress::KnowsWord(int32_t Word) const noexcept { return IsBitOn(m_Data.m_Words, Word); }
+
+bool GameProgress::HasSeenTutorial(int32_t Tutorial) const noexcept { return IsBitOn(m_Data.m_Tutorials, Tutorial); }
+
+bool GameProgress::HasFragment(void) const noexcept
+{
+    return std::ranges::any_of(m_Data.m_Fragments, [](int8_t Fragment) { return Fragment >= 0; });
+}
+
 int32_t GameProgress::GetLife(void) const noexcept
 {
     return m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineLife : m_Data.m_Life[0];

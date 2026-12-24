@@ -80,8 +80,38 @@ static constexpr NamedValue<KeyPress::MouseMove> kMouseNames[] = {
     { "middle", { 0, 0, 0, tp::hid::MOUSE_MIDDLE } },
 };
 
-/** @brief Beside the keys: from then on a pad is what the player has used last. */
-static constexpr const char* kPadName = "pad";
+/** @brief The buttons of a pad. The first does nothing in a menu: from then on a pad is what the player has used last. */
+static constexpr NamedValue<uint32_t> kPadNames[] = {
+    { "pad", tp::hid::PAD_LEFT_THUMB },           { "pad_up", tp::hid::PAD_UP },
+    { "pad_down", tp::hid::PAD_DOWN },            { "pad_left", tp::hid::PAD_LEFT },
+    { "pad_right", tp::hid::PAD_RIGHT },          { "pad_a", tp::hid::PAD_A },
+    { "pad_b", tp::hid::PAD_B },                  { "pad_x", tp::hid::PAD_X },
+    { "pad_y", tp::hid::PAD_Y },                  { "pad_start", tp::hid::PAD_START },
+    { "pad_back", tp::hid::PAD_BACK },            { "pad_lb", tp::hid::PAD_LEFT_SHOULDER },
+    { "pad_rb", tp::hid::PAD_RIGHT_SHOULDER },    { "pad_lt", tp::hid::PAD_LEFT_TRIGGER },
+    { "pad_rt", tp::hid::PAD_RIGHT_TRIGGER },
+};
+
+/** @brief "point_960_540" puts the pointer there, in points of a picture of 1920 x 1080; "click_960_540" also presses the left button. */
+static bool ParsePoint(const std::string& Text, KeyPress::MouseMove& Result)
+{
+    static constexpr float kPictureWidth = 1920.0f;
+    static constexpr float kPictureHeight = 1080.0f;
+
+    int32_t X = 0;
+    int32_t Y = 0;
+    const bool IsClick = sscanf_s(Text.c_str(), "click_%d_%d", &X, &Y) == 2;
+
+    if (!IsClick && sscanf_s(Text.c_str(), "point_%d_%d", &X, &Y) != 2)
+    {
+        return false;
+    }
+
+    Result = { 1, 0, 0, static_cast<uint8_t>(IsClick ? tp::hid::MOUSE_LEFT : 0), static_cast<float>(X) / kPictureWidth,
+               static_cast<float>(Y) / kPictureHeight };
+
+    return true;
+}
 
 template <typename T, size_t Count>
 static bool ParseName(const NamedValue<T> (&Known)[Count], const std::string& Text, T& Result)
@@ -109,11 +139,8 @@ static bool ParseKeys(const std::string& Text, std::vector<KeyPress>& Result)
 
         const std::string Key = Colon < End ? Text.substr(Colon + 1, End - Colon - 1) : "";
 
-        if (Key == kPadName)
-        {
-            Press.m_PadButtons = tp::hid::PAD_LEFT_THUMB; // which does nothing in a menu
-        }
-        else if (!ParseName(kKeyNames, Key, Press.m_Key) && !ParseLetter(Key, Press.m_Key) && !ParseName(kMouseNames, Key, Press.m_Mouse))
+        if (!ParseName(kPadNames, Key, Press.m_PadButtons) && !ParseName(kKeyNames, Key, Press.m_Key) && !ParseLetter(Key, Press.m_Key) &&
+            !ParseName(kMouseNames, Key, Press.m_Mouse) && !ParsePoint(Key, Press.m_Mouse))
         {
             return false;
         }
@@ -334,7 +361,7 @@ const char* Options::GetUsage(void) noexcept
            "leaves the height out; the space bar takes its next motion. --entrance brings the player into the map, at that\n"
            "point of the map's script (1 is where most are entered): nierB, or the --player nierT, nierY, nierF or kaineE.\n"
            "--weapon <number>[,drawn] gives the player another weapon than the save's, 0 to 50, at first in the hand if wanted;\n"
-           "--book the book that flies along, --kaine lets her go along.\n"
+           "--book the book that flies along, --kaine lets her go along. --learned gives all magic and words, and the pages about playing.\n"
            "--magic <number>,... puts magic on the buttons slot1 to slot4: 3 the dark blast, 6 the dark lance, 1 to guard, 2 to evade.\n"
            "Then the game's camera follows, and it is played: W, A, S, D or the left stick walk, Alt slowly, the space bar or A\n"
            "jumps, twice, the mouse, the arrows or the right stick turn the camera. With --camera the view stays.\n"
@@ -378,8 +405,10 @@ const char* Options::GetUsage(void) noexcept
            "                    buttons before it, and to a place when there is none]_...]\n"
            "           [--way <x>,<z>[,use][,fight]_...]: the player walks from place to place by the map's own ways, in the next map,\n"
            "                    too, and uses what is there; with --capture a picture at each. It ends a little after the last\n"
-           "           [--keys <frame>:up|down|left|right|pageup|pagedown|end|enter|escape|space|f9|pad|<letter or digit>|\n"
-           "                    lookright|lookdown|wheel|middle,...] [--type <the player's name>]\n"
+           "           [--keys <frame>:up|down|left|right|pageup|pagedown|end|enter|escape|space|f9|<letter or digit>|\n"
+           "                    lookright|lookdown|wheel|middle|click_<x>_<y>|point_<x>_<y>|pad|pad_up|pad_down|pad_left|\n"
+           "                    pad_right|pad_a|pad_b|pad_x|pad_y|pad_lb|pad_rb|pad_lt|pad_rt|pad_start|pad_back,...]\n"
+           "           [--type <the player's name>]\n"
            "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";
 }
@@ -507,6 +536,10 @@ bool Options::ParseFlag(const std::string& Name)
     else if (Name == "--book")
     {
         m_Model.m_bHasBook = true;
+    }
+    else if (Name == "--learned")
+    {
+        m_Model.m_bKnowsAll = true;
     }
     else if (Name == "--kaine")
     {

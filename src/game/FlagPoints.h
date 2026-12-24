@@ -71,6 +71,9 @@ public:
     /** @brief The place's name with the player's in it; empty if there is none. 0x1403B8F50 (read). */
     std::string GetName(int32_t Number, const CTextDataMan& Texts, const std::string& PlayerName) const;
 
+    /** @brief Whether one of the mail boxes is on this map. In 0x1404FB980 (read). */
+    bool HasSavePointHere(void) const noexcept;
+
     /** @brief The mail box that the player would use now, if there is one. */
     std::optional<int32_t> FindUsable(void) const noexcept;
 

@@ -34,6 +34,9 @@ struct GameSaveData
     static constexpr size_t kMagicSlotCount = 4;
     static constexpr int32_t kFirstMagicSlots[kMagicSlotCount] = { 0, 3, 1, 2 };
     static constexpr size_t kWeaponCount = 64;
+    static constexpr size_t kWordTargets = 10 + kWeaponCount; // eight magics, two arts of fighting, then the weapons
+    static constexpr size_t kFragmentCount = 5;
+    static constexpr size_t kFishCount = 24;
     static constexpr size_t kFlagWords = 32;
     static constexpr size_t kCounterCount = 256;
 
@@ -55,12 +58,14 @@ struct GameSaveData
     int32_t m_Money;                             // +0x00BC
     uint8_t m_Items[kItemCount];                 // +0x00C0: how many of each
     uint64_t m_SeenItems[kItemCount / 64];       // +0x03C0
-    int32_t m_Unread420[32];                     // none
+    uint64_t m_NewItems[kItemCount / 64];        // +0x0420: a flag for each that the player has not looked at in the book yet
+    int32_t m_Unread480[8];                      // none
     double m_PlaySeconds;                        // +0x04A0
     uint8_t m_Unread4A8[4];                      //
     int8_t m_WeaponLevels[kWeaponCount];         // +0x04AC: 0 to 3, or none
     uint8_t m_Unread4EC[4];                      //
-    int32_t m_Unread4F0[4];                      // none
+    int32_t m_Unread4F0[2];                      // none
+    uint64_t m_NewWeapons;                       // +0x04F8: as m_NewItems
     uint64_t m_Flags[kFlagWords];                // +0x0500
     uint8_t m_Counters[kCounterCount];           // +0x0600
     int32_t m_NextStepText;                      // +0x0700: what the player is to do next, in nier_text.txd
@@ -69,15 +74,18 @@ struct GameSaveData
     uint8_t m_Unread709[3];                      //
     int32_t m_MediatedQuest;                     // +0x070C
     float m_QuestPlace[2];                       // +0x0710: x and z of the mark on the map
-    int32_t m_Unread718[8];                      // none
+    uint64_t m_NewQuests[4];                     // +0x0718: as m_NewItems
     uint64_t m_Words[2];                         // +0x0738: which words are known, a flag each
-    int32_t m_Unread748[41];                     // none
+    uint64_t m_NewWords[2];                      // +0x0748: as m_NewItems
+    int8_t m_WordsBefore[kWordTargets];          // +0x0758: the first word of each magic, weapon and art of fighting, or none
+    int8_t m_WordsBehind[kWordTargets];          // +0x07A2: the second
     uint8_t m_Unread7EC[4];                      //
     uint64_t m_Tutorials[2];                     // +0x07F0: which pages about playing have been there, for the menu; a flag each
-    int32_t m_Unread800[4];                      // none
+    uint64_t m_NewTutorials[2];                  // +0x0800: as m_NewItems
     uint32_t m_LoadingMessages;                  // +0x0810: a bit for each that may be shown while a map loads
     int32_t m_FishingLevel;                      // +0x0814
-    double m_Unread818[48];                      // -1: times, by their neighbours (inferred)
+    double m_FishSizes[kFishCount];              // +0x0818: the largest one of each kind in centimetres, or none,
+    double m_FishWeights[kFishCount];            // and the heaviest, in grams (0x140506766, read; which is which goes by the texts)
 
     struct Unread998
     {
@@ -87,8 +95,11 @@ struct GameSaveData
 
     uint8_t m_bHasWhiteBook;                     // +0x0B00
     uint8_t m_UnreadB01[167];                    //
-    int32_t m_UnreadBA8;                         // none
-    uint8_t m_UnreadBAC[44];                     // the first two are 0xFF and 0x1F
+    int8_t m_Fragments[kFragmentCount];          // +0x0BA8: in which place of the book's last page each lies, or none (0x1403BBCD0, read)
+    uint8_t m_NewFragments;                      // +0x0BAD: a flag for each that the page has not shown yet
+    uint8_t m_UnreadBAE[10];                     //
+    uint8_t m_NewFish[kFishCount];               // +0x0BB8: whether the record of a fish has not been looked at yet
+    uint8_t m_UnreadBD0[8];                      //
     uint8_t m_bIsQuickSave_maybe;                // +0x0BD8: only while a file is stored without the menu, which nothing asks for
     uint8_t m_UnreadBD9[87];                     //
 
@@ -115,7 +126,7 @@ struct GameSaveData
         int32_t m_Unread08; // none
     } m_Unread1198[12];
 
-    int32_t m_Unread1228[8];                     // none
+    uint64_t m_NewStories[4];                    // +0x1228: as m_NewItems, four of them for each weapon
     uint64_t m_SnowLoadingMessages;              // +0x1248
     uint8_t m_Unread1250[0x8000];                //
     uint32_t m_Checksum;                         // +0x9250: the sum of the bytes before the additions, 0xC20 of them
@@ -132,6 +143,10 @@ static_assert(offsetof(GameSaveData, m_Weapon) == 0x88 && offsetof(GameSaveData,
 static_assert(offsetof(GameSaveData, m_Items) == 0xC0 && offsetof(GameSaveData, m_PlaySeconds) == 0x4A0);
 static_assert(offsetof(GameSaveData, m_WeaponLevels) == 0x4AC && offsetof(GameSaveData, m_Flags) == 0x500);
 static_assert(offsetof(GameSaveData, m_MediatedQuest) == 0x70C && offsetof(GameSaveData, m_LoadingMessages) == 0x810);
+static_assert(offsetof(GameSaveData, m_NewItems) == 0x420 && offsetof(GameSaveData, m_NewWeapons) == 0x4F8);
+static_assert(offsetof(GameSaveData, m_WordsBefore) == 0x758 && offsetof(GameSaveData, m_WordsBehind) == 0x7A2);
+static_assert(offsetof(GameSaveData, m_NewFragments) == 0xBAD && offsetof(GameSaveData, m_NewFish) == 0xBB8);
+static_assert(offsetof(GameSaveData, m_NewStories) == 0x1228);
 static_assert(offsetof(GameSaveData, m_bHasWhiteBook) == 0xB00 && offsetof(GameSaveData, m_SnowFlags) == 0xC30);
 static_assert(offsetof(GameSaveData, m_KaineItems) == 0xE44 && offsetof(GameSaveData, m_KaineMagic) == 0x1154);
 static_assert(offsetof(GameSaveData, m_bIsQuickSave_maybe) == 0xBD8 && offsetof(GameSaveData, m_Date) == 0x117E);

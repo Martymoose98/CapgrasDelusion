@@ -27,6 +27,7 @@ static constexpr const char* kLinePackName = "ui/tanda/common/decision_line";
 static constexpr const char* kIconPackName = "ui/tanda/common/menu_icon";
 static constexpr const char* kTitleIconPackName = "ui/tanda/common/title_icon";
 static constexpr const char* kMarkPackName = "ui/tanda/common/decision_mark";
+static constexpr const char* kNewPackName = "ui/tanda/common/new_icon";
 
 static constexpr Part kCircleS = { kCirclePackName, "circle.tanda", "circle_s" }; // round a button of the home
 static constexpr Part kCircleM = { kCirclePackName, "circle.tanda", "circle_m" }; // round a row
@@ -44,6 +45,7 @@ static constexpr Part kTalkLine = { kLinePackName, "line.tanda", "talk_line" }; 
 static constexpr Part kShopLine = { kLinePackName, "line.tanda", "shop_line" };
 static constexpr Part kIcon = { kIconPackName, "menu_icon.tanda", "menu_icon" };       // in front of a row
 static constexpr Part kTitleIcon = { kTitleIconPackName, "title_icon.tanda", "com" }; // in front of a heading
+static constexpr Part kNew = { kNewPackName, "new_icon.tanda", "new_icon" }; // on what the player has not looked at yet
 static constexpr Part kMark = { kMarkPackName, "mark.tanda", "mark" }; // on a button
 
 /** @brief An arrow stands still; without markers it would go through its other pictures too, those for a press of the button (inferred). */

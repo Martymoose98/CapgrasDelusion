@@ -16,11 +16,12 @@
 #include <vector>
 
 #include "game/AreaMaps.h"
+#include "game/BookParts.h"
 #include "game/ButtonSigns.h"
+#include "game/CCaptionText.h"
 #include "game/CItemDatabase.h"
 #include "game/CPlayerParam.h"
 #include "game/CScriptMan.h"
-#include "game/CCaptionText.h"
 #include "game/CaptionTexts.h"
 #include "game/GameMenus.h"
 #include "game/GameProgress.h"
@@ -29,6 +30,7 @@
 #include "game/ItemUse.h"
 #include "game/LargeMapScreen.h"
 #include "game/MenuScreen.h"
+#include "game/QuestTable.h"
 #include "game/RadioPlayer.h"
 #include "game/RadioTexts.h"
 #include "game/RadioWindow.h"
@@ -49,6 +51,8 @@
 #include "game/VariableGauge.h"
 #include "game/ViewCone.h"
 #include "game/WeaponSpec.h"
+#include "game/WhiteBookScreen.h"
+#include "game/WordDatabase.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/fwk/tanda/RenderProcessDefault.h"
 
@@ -1379,6 +1383,151 @@ static void TestQuickMenu(void)
     CHECK(Scripts.GetPause() == Before);
 }
 
+/** @brief A file with two quests: number 1 wants a thing, number 0 is none. */
+static void TestQuests(void)
+{
+    static constexpr int32_t kFlags[] = { 1001, 1002, 1003 };
+    static constexpr int32_t kLostFlag = 1010;
+    static constexpr int16_t kNone = QuestStep::kNoItem;
+
+    struct File
+    {
+        uint32_t m_Magic = 0x545351;
+        int32_t m_Version = 20091006;
+        uint32_t m_Records = 16;
+        uint32_t m_Count = 2;
+        QuestRecord m_Quests[2] = {};
+        QuestStep m_Steps[3] = {};
+    } Data;
+
+    Data.m_Quests[0].m_IsThere = -1;
+    Data.m_Quests[1] = { 1, 7000000, {}, kLostFlag, 3, offsetof(File, m_Steps) };
+    Data.m_Steps[0] = { kFlags[0], 100, {}, { 5, 6, kNone, kNone }, { 2, 1, 0, 0 } };
+    Data.m_Steps[1] = { kFlags[1], QuestStep::kNoText, {}, { kNone, kNone, kNone, kNone }, {} };
+    Data.m_Steps[2] = { kFlags[2], 300, {}, { kNone, kNone, kNone, kNone }, {} };
+
+    QuestTable& Quests = QuestTable::GetInstance();
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.StartNewGame();
+    const std::span<const uint8_t> Bytes(reinterpret_cast<const uint8_t*>(&Data), sizeof(Data));
+    CHECK(!Quests.Load(Bytes.first(20)) && Quests.Load(Bytes) && Quests.GetEnd() == 2);
+    CHECK(Quests.Find(0) == nullptr && Quests.Find(2) == nullptr && Quests.Find(1)->m_TitleText == 7000000);
+
+    using State = QuestTable::State;
+    const auto SetFlag = [&Progress](int32_t Flag, bool IsOn) { Progress.SetFlag(GameProgress::Set::Game, Flag, IsOn); };
+    CHECK(Quests.GetState(0) == State::NotBegun && Quests.GetState(1) == State::NotBegun && Quests.GetDoneShare() == 0);
+
+    SetFlag(kFlags[0], true);
+    CHECK(Quests.GetState(1) == State::Running);
+    std::vector<QuestTable::Step> Steps = Quests.GetSteps(1);
+    CHECK(Steps.size() == 3 && Steps[0].m_Needs.size() == 2 && Steps[0].m_Needs[0].m_Item == 5 && Steps[0].m_Needs[0].m_Count == 2);
+    CHECK(Steps[1].m_Needs.empty() && QuestTable::FindLastStep(Steps) == std::optional<size_t>(0));
+
+    SetFlag(kLostFlag, true);
+    CHECK(Quests.GetState(1) == State::Lost);
+    SetFlag(kFlags[2], true); // who has done it cannot lose it any more
+    CHECK(Quests.GetState(1) == State::Done && QuestTable::FindLastStep(Quests.GetSteps(1)) == std::optional<size_t>(2));
+    CHECK(Quests.GetDoneShare() == 100);
+
+    // Steps that leave the file are none.
+    Data.m_Quests[1].m_StepsOffset = sizeof(Data) - 4;
+    CHECK(Quests.GetSteps(1).empty() && Quests.GetState(1) == State::NotBegun);
+    Quests.Clear();
+    Progress.StartNewGame();
+}
+
+/** @brief Three words in a file, and what they can do. */
+static void TestWords(void)
+{
+    using Effect = WordRecord::Effect;
+
+    struct File
+    {
+        uint32_t m_Magic = 0x794B504B;
+        int32_t m_Count = 2;
+        int32_t m_Unknown = 0;
+        uint32_t m_Targets = 0;
+        uint32_t m_WordsOffset = 20;
+        uint32_t m_PartMagic = 0x00444557;
+        int32_t m_Version = 20090707;
+        int32_t m_WordCount = 4;
+        int32_t m_Unknown2 = 0;
+        WordRecord m_Words[4] = {};
+    } Data;
+
+    Data.m_Words[0] = { 0, WordRecord::Place_Before, Effect::Attack, { 2 }, 0 };
+    Data.m_Words[1] = { 1, WordRecord::Place_Before, Effect::Attack, { 4 }, 0 };
+    Data.m_Words[2] = { 40, WordRecord::Place_Before, Effect::GuardBreak, { 0, 0, 0, 0, 4 }, 0 };
+    Data.m_Words[3] = { 64, WordRecord::Place_Behind, Effect::MagicCost, { 0, 0, 2 }, 0 };
+
+    WordDatabase& Words = WordDatabase::GetInstance();
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.StartNewGame();
+    const std::span<const uint8_t> Bytes(reinterpret_cast<const uint8_t*>(&Data), sizeof(Data));
+    CHECK(!Words.Load(Bytes.first(60)) && Words.Load(Bytes) && Words.GetWords().size() == 4);
+    CHECK(Words.Find(40)->GetValue() == 4 && Words.Find(41) == nullptr && WordDatabase::GetNameText(64) == 8006400);
+
+    const WordTarget Sword = { WordTarget::Kind_Weapon, 0, 10 };
+    const WordTarget Blast = { WordTarget::Kind_Magic, 3, 2 };
+    const WordTarget Phantasm = { WordTarget::Kind_Magic, 9, 8 };
+    CHECK(WordDatabase::IsUseful(Data.m_Words[0], Sword) && !WordDatabase::IsUseful(Data.m_Words[0], Blast));
+    CHECK(WordDatabase::IsUseful(Data.m_Words[3], Blast) && WordDatabase::IsUseful(Data.m_Words[3], Phantasm));
+    CHECK(!WordDatabase::IsUseful({ 0, 1, Effect::Magic, {}, 0 }, Phantasm) && WordDatabase::IsUseful({ 0, 1, Effect::Magic, {}, 0 }, Blast));
+
+    // Nothing is known at first; of two that are as strong as each other the rank of the effect decides.
+    CHECK(Words.FindBest(Sword, WordRecord::Place_Before) == WordDatabase::kNone && Words.GetKnownShare() == 0);
+    Progress.GetData().m_Words[0] = (1ull << 0) | (1ull << 40);
+    CHECK(Words.FindBest(Sword, WordRecord::Place_Before) == 40 && Words.GetKnownShare() == 50);
+    Progress.GetData().m_Words[0] |= 1ull << 1;
+    CHECK(Words.FindBest(Sword, WordRecord::Place_Before) == 1);
+
+    CHECK(WordDatabase::Get(Sword, WordRecord::Place_Before) == WordDatabase::kNone);
+    Words.Set(Sword, WordRecord::Place_Before, 1);
+    Words.Set(Blast, WordRecord::Place_Behind, 64);
+    Words.Set(Blast, WordRecord::Place_Before, 99); // there is none
+    CHECK(Progress.GetData().m_WordsBefore[10] == 1 && Progress.GetData().m_WordsBehind[2] == 64 && Progress.GetData().m_WordsBefore[2] == -1);
+
+    // Magics and arts by their number; the arts are the first two.
+    Progress.SetMagic(1, true);
+    Progress.SetMagic(3, true);
+    const std::vector<WordTarget> Targets = WordDatabase::FindTargets(WordTarget::Kind_All);
+    CHECK(Targets.size() == 2 && Targets[0].m_Kind == WordTarget::Kind_Magic && Targets[0].m_Place == 2);
+    CHECK(Targets[1].m_Kind == WordTarget::Kind_Art && Targets[1].m_Place == 0 && WordDatabase::GetNameText(Targets[1]) == 5000100);
+    Words.Clear();
+    Progress.StartNewGame();
+}
+
+/** @brief The rules of the book that need no picture. */
+static void TestBook(void)
+{
+    // A list goes on as little as possible, and never beyond its end.
+    CHECK(BookList::FindFirst(0, 5, 6, 10) == 0 && BookList::FindFirst(0, 6, 6, 10) == 1 && BookList::FindFirst(4, 2, 6, 10) == 2);
+    CHECK(BookList::FindFirst(4, 9, 6, 10) == 4 && BookList::FindFirst(3, 0, 6, 4) == 0 && BookList::FindFirst(9, 3, 6, 5) == 0);
+
+    using Tab = WhiteBookScreen::Tab;
+    CHECK(WhiteBookScreen::FindNext(Tab::Notes, 1, false) == Tab::Maps && WhiteBookScreen::FindNext(Tab::Notes, 1, true) == Tab::Fragments);
+    CHECK(WhiteBookScreen::FindNext(Tab::Maps, -1, false) == Tab::Notes && WhiteBookScreen::FindNext(Tab::Maps, -1, true) == Tab::Fragments);
+
+    // Everything is new in a new game until the player has looked at it.
+    using News = GameProgress::News;
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.StartNewGame();
+    CHECK(Progress.IsNew(News::Item, 767) && !Progress.IsNew(News::Item, 768) && Progress.IsNew(News::Weapon, 63));
+    Progress.SetNew(News::Item, 70, false);
+    Progress.SetNew(News::Story, 4 * 50 + 3, false);
+    CHECK(!Progress.IsNew(News::Item, 70) && Progress.IsNew(News::Item, 71) && !Progress.IsNew(News::Story, 203));
+    CHECK(Progress.GetData().m_NewItems[1] == ~(1ull << 6) && !Progress.HasFragment() && Progress.GetData().m_NewFragments == 0x1F);
+    Progress.GetData().m_Fragments[2] = 0;
+    CHECK(Progress.HasFragment() && !Progress.IsSecondHalf());
+    Progress.StartNewGame();
+
+    // The book has its own pictures of the same places.
+    const AreaMap* const pSmall = AreaMap::Get(0);
+    const AreaMap* const pBook = AreaMap::GetInBook(0);
+    CHECK(pSmall->m_PictureHash != pBook->m_PictureHash && pSmall->m_Item == pBook->m_Item && AreaMap::GetInBook(AreaMap::kCount) == nullptr);
+    CHECK(pBook->GetShare({ 14.0f, 0.0f, -28.0f }).m_X == pSmall->GetShare({ 14.0f, 0.0f, -28.0f }).m_X);
+}
+
 int main(void)
 {
     TestTexts();
@@ -1401,6 +1550,9 @@ int main(void)
     TestQuickMenu();
     TestShop();
     TestAreaMaps();
+    TestQuests();
+    TestWords();
+    TestBook();
     TestMask();
     TestHomeWithoutFocus(); // the last one: it leaves its menu registered
     TestSigns();

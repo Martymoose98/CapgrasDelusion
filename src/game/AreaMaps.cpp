@@ -60,6 +60,90 @@ static constexpr AreaMap kMaps[] = {
 
 static_assert(std::size(kMaps) == AreaMap::kCount);
 
+/**
+ * @brief What the book has in the place of the small map's: the name of the picture's file (+0x58 of the table at 0x1412060F0, measured)
+ * and the names on it, which are in slot 3 of the 38 classes MenuMapWidget_* (read).
+ */
+struct BookPicture
+{
+    uint32_t m_Hash;
+    AreaMap::Names m_CentreNames;
+    AreaMap::Names m_LeftNames;
+    AreaMap::Names m_RightNames;
+};
+
+static constexpr BookPicture kBookPictures[] = {
+    { 0x168837C2, { 6423400, 6423500 }, { 6423300 }, {} },
+    { 0x8B7A89F1, { 6420000 }, {}, {} },
+    { 0xB78E4FAA, { 6420400, 6420300 }, {}, { 6423500 } },
+    { 0x75E6A15A, { 6420200 }, { 30033400 }, {} },
+    { 0x61C2335F, { 6420200, 6420500 }, {}, {} },
+    { 0x61C2335C, {}, { 6420400 }, {} },
+    { 0x45970C6E, {}, { 6423500, 6420800 }, { 30033600 } },
+    { 0x45970C6D, {}, { 6421100 }, { 6421000, 6423400 } },
+    { 0x45970C6E, {}, { 6423500, 6420800 }, { 30033600 } },
+    { 0x3A7089B3, { 30032000 }, {}, { 6420700 } },
+    { 0x3A7089B0, {}, {}, {} },
+    { 0x3A7089B1, {}, {}, { 6420600 } },
+    { 0x2C216EFD, { 6423200 }, { 6420600 }, {} },
+    { 0x93C426B1, {}, { 6423300 }, {} },
+    { 0xC14DB4EA, {}, { 6423400 }, { 6421400 } },
+    { 0x4E6E4CDE, {}, {}, { 6421300 } },
+    { 0xF49ACD0D, {}, {}, {} },
+    { 0x4E6E4CDD, {}, {}, { 6421900 } },
+    { 0x4E6E4CDC, {}, {}, { 6421700 } },
+    { 0x4E6E4CDB, { 6421800 }, { 6421700 }, {} },
+    { 0x4806F070, {}, {}, {} },
+    { 0x4806F073, { 6421700 }, {}, {} },
+    { 0xF49ACD0C, {}, {}, {} },
+    { 0xF81EABF7, { 6423300 }, {}, { 6422100 } },
+    { 0xF81EABF4, { 6422000 }, {}, {} },
+    { 0xBD1D2719, { 6422000 }, {}, { 6422300 } },
+    { 0xBD1D271A, { 6422200 }, {}, { 6422400 } },
+    { 0xBD1D271B, {}, { 6422300 }, { 6422500 } },
+    { 0xBE1D288B, {}, {}, { 6422400 } },
+    { 0x7E2038B1, { 6423400 }, {}, {} },
+    { 0x0F500262, {}, { 6423400 }, {} },
+    { 0x3755F5EC, {}, {}, { 6422900, 6421100 } },
+    { 0x3755F5EF, {}, {}, { 6423000, 6422800 } },
+    { 0x3755F5EE, { 6422900 }, {}, {} },
+    { 0x3755F5E9, {}, {}, { 6423000 } },
+    { 0x53D0AC5B, {}, {}, {} },
+    { 0x14209BDE, { 6421200, 6422000 }, {}, { 6420000 } },
+    { 0xD3E8C1E0, { 6422700, 6421300, 6420000 }, { 30033600 }, { 6422600 } },
+    { 0x53F4A3D2, { 6420000, 6423600, 6420200 }, {}, {} },
+    { 0x93C426B1, {}, { 6423300 }, {} },
+    { 0x53D0AC5B, {}, {}, {} },
+};
+
+static_assert(std::size(kBookPictures) == AreaMap::kCount);
+
+const AreaMap* AreaMap::GetInBook(int32_t Number) noexcept
+{
+    static const std::array<AreaMap, kCount> s_Maps = [](void)
+    {
+        static constexpr float kBookShare = 560.0f / 720.0f; // of the small map's size, for the one place that was measured
+
+        std::array<AreaMap, kCount> Maps = {};
+
+        for (size_t Index = 0; Index < Maps.size(); ++Index)
+        {
+            const BookPicture& Book = kBookPictures[Index];
+            AreaMap& Map = Maps[Index];
+            Map = kMaps[Index];
+            Map.m_PictureHash = Book.m_Hash;
+            Map.m_Offset = { Map.m_Offset.m_X * kBookShare, Map.m_Offset.m_Y * kBookShare }; // inferred: only four maps have one
+            Map.m_CentreNames = Book.m_CentreNames;
+            Map.m_LeftNames = Book.m_LeftNames;
+            Map.m_RightNames = Book.m_RightNames;
+        }
+
+        return Maps;
+    }();
+
+    return Number >= 0 && Number < kCount ? &s_Maps[static_cast<size_t>(Number)] : nullptr;
+}
+
 const AreaMap* AreaMap::Get(int32_t Number) noexcept
 {
     return Number >= 0 && Number < kCount ? &kMaps[Number] : nullptr;
@@ -71,7 +155,8 @@ tp::tanda::Vector2 AreaMap::GetShare(const tp::K_MATH::CVector& Place) const noe
     static constexpr float kFarthestZ = 82.0f;
 
     const float X = Place.m_X;
-    const float Z = this == &kMaps[kSunkenHarbour] ? std::min(Place.m_Z, kFarthestZ) : Place.m_Z;
+    const bool IsSunken = this == &kMaps[kSunkenHarbour] || this == GetInBook(kSunkenHarbour);
+    const float Z = IsSunken ? std::min(Place.m_Z, kFarthestZ) : Place.m_Z;
     const float Turn = m_TurnDegrees * kRadiansPerDegree;
     const float TurnedX = X * std::cos(Turn) - Z * std::sin(Turn);
     const float TurnedZ = X * std::sin(Turn) + Z * std::cos(Turn);

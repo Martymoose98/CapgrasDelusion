@@ -74,6 +74,11 @@ private:
         Pack_CommonTexts, // of things, places and quests
         Pack_Items,
         Pack_Quests,
+        Pack_SnowQuests,
+        Pack_Words, // for magic and weapons
+        Pack_Tutorials,
+        Pack_Documents,
+        Pack_Fish,
         Pack_CaptionTexts,
         Pack_CaptionPicture,
         Pack_CaptionBoard,

@@ -13,7 +13,9 @@
 #include "game/CTalkWindow.h"
 #include "game/EventCards.h"
 #include "game/InputManager.h"
+#include "game/GameMenus.h"
 #include "game/MapInfoWindow.h"
+#include "game/MenuParams.h"
 #include "game/MiniMap.h"
 #include "game/PeopleTalks.h"
 #include "game/QuestTable.h"
@@ -21,6 +23,7 @@
 #include "game/ShopRegister.h"
 #include "game/SystemSettings.h"
 #include "game/UIManager.h"
+#include "game/WordDatabase.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxRenderSystem.h"
 #include "libtp/tanda/ResFontSdf.h"
@@ -51,6 +54,8 @@ void GameWindows::Load(TextLanguage Language)
                                             WindowTalkWidget::kLinePackName, WindowTalkWidget::kArrowPackName, InfoWindowTexts::kPackName,
                                             WindowInfoWidget::kPackName, WindowInfoWidget::kMarkPackName,
                                             CTextDataMan::kCommonPackName, CItemDatabase::kPackName, QuestTable::kPackName,
+                                            QuestTable::kSnowPackName, WordDatabase::kPackName, MenuParams::kTutorialsPackName,
+                                            MenuParams::kDocumentsPackName, MenuParams::kFishPackName,
                                             CaptionTexts::kPackName, CaptionWidget::kPackName, EventCaptionBoardWidget::kPackName,
                                             BattleGaugeWidget::kPackName, AreaPicture::kIconPackName, ButtonSigns::kPackName,
                                             ButtonSigns::kKeysPackName };
@@ -97,6 +102,9 @@ void GameWindows::TakeFiles(void)
     CTextDataMan::GetInstance().Load(*m_Packs[Pack_CommonTexts], CTextDataMan::kCommonFileName, m_Font.m_Language);
     CItemDatabase::GetInstance().Load(*m_Packs[Pack_Items]);
     QuestTable::GetInstance().Load(*m_Packs[Pack_Quests]);
+    QuestTable::GetInstance().LoadSnowQuests(*m_Packs[Pack_SnowQuests]);
+    WordDatabase::GetInstance().Load(*m_Packs[Pack_Words]);
+    MenuParams::GetInstance().Load(*m_Packs[Pack_Tutorials], *m_Packs[Pack_Documents], *m_Packs[Pack_Fish]);
 
     ScriptCaptions::GetInstance().SetFiles(*m_Packs[Pack_CaptionPicture], *m_Packs[Pack_CaptionBoard], *m_Packs[Pack_CaptionTexts],
                                            m_Font);
@@ -157,6 +165,8 @@ void GameWindows::Finalize(void)
         CTextDataMan::GetInstance().Clear();
         CItemDatabase::GetInstance().Clear();
         QuestTable::GetInstance().Clear();
+        WordDatabase::GetInstance().Clear();
+        MenuParams::GetInstance().Clear();
         CTalkWindow::GetInstance().Finalize();
         RadioWindow::GetInstance().Finalize();
 
@@ -239,7 +249,7 @@ void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTa
     {
         const SystemSettings& Settings = SystemSettings::GetInstance();
         const auto Gauges = BattleGauges::GetInstance().GetRoots();
-        const bool ShowsPlayer = Settings.ShowsPlayerGauges();
+        const bool ShowsPlayer = Settings.ShowsPlayerGauges() && !GameMenus::GetInstance().HidesGauges();
         Roots = { ShowsPlayer ? Gauges[0] : nullptr,
                   ShowsPlayer ? Gauges[1] : nullptr,
                   Settings.ShowsBossGauge() ? Gauges[2] : nullptr,
@@ -252,11 +262,12 @@ void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTa
     }
     else
     {
-        // A shop shows the information window itself, for it is drawn over all of these.
-        const bool HasShop = UIManager::GetInstance().IsOpen(UIManager::Menu::Shop);
+        // Shops and the book show the information window themselves, for they are drawn over all of these.
+        const UIManager& Menus = UIManager::GetInstance();
+        const bool HasOwn = Menus.IsOpen(UIManager::Menu::Shop) || Menus.IsOpen(UIManager::Menu::Book);
         ScriptCaptions& Captions = ScriptCaptions::GetInstance();
         Roots = { m_bShowsCaptions ? Captions.GetBoard().GetRoot() : nullptr, m_bShowsCaptions ? Captions.GetRoot() : nullptr,
-                  CTalkWindow::GetInstance().GetRoot(), HasShop ? nullptr : MapInfoWindow::GetInstance().GetRoot() };
+                  CTalkWindow::GetInstance().GetRoot(), HasOwn ? nullptr : MapInfoWindow::GetInstance().GetRoot() };
     }
 
     std::erase(Roots, nullptr);

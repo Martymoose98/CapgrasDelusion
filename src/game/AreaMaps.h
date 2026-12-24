@@ -33,6 +33,9 @@ struct AreaMap
     /** @brief Null for a number that no map has. */
     static const AreaMap* Get(int32_t Number) noexcept;
 
+    /** @brief The same place as the book shows it: another picture, with its names in other places. */
+    static const AreaMap* GetInBook(int32_t Number) noexcept;
+
     /** @brief Where something is on the picture: from -0.5 to 0.5 of its width and its height, seen from the middle. 0x1403B7A30 (read). */
     tp::tanda::Vector2 GetShare(const tp::K_MATH::CVector& Place) const noexcept;
 

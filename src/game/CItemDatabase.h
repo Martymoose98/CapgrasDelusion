@@ -20,6 +20,7 @@ struct ItemEffect
         MagicDefence = 9,
         Cure = 10,
         Bait = 12, // for fishing: worms, small fish and a lure have it
+        Paper = 17, // 1 for letters, 2 for reports, which have another picture in the book (0x1404FCB90, read)
     };
 
     Kind m_Kind;

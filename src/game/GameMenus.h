@@ -81,8 +81,14 @@ public:
     /** @brief Closes it when the player has left. */
     void UpdateShop(void);
 
-    /** @brief Whether the home menu, one of its lists, the large map or a shop is there: menus under which the whole game stands still. */
+    /** @brief Number 6: a letter or another paper, by the thing that it is. In 0x140509560 (read). */
+    void OpenDocument(int32_t Item);
+
+    /** @brief Whether the home menu, one of its lists, the book, the large map or a shop is there: menus under which the whole game stands still. */
     bool IsPlayersMenuOpen(void) const;
+
+    /** @brief Whether a menu wants the gauges away: the book does while its lower half is seen. */
+    bool HidesGauges(void) const;
 
     /** @brief Whether the home menu opens by itself when the player turns to another window. Ours: retail always does it. */
     void SetOpensWithoutFocus(bool Value) noexcept { m_bOpensWithoutFocus = Value; }
@@ -100,6 +106,9 @@ private:
     /** @brief The options that the home has opened: what follows them. */
     void UpdateOptions(void);
     void UpdateLoad(void);
+
+    /** @brief Closes the menus that are over by themselves: the book. */
+    void UpdateBook(void);
 
     bool m_bLoadsOverMap = false; // the menu of the save files is open over a map
     bool m_bIsHomeAsked = false; // from its opening until the choice was looked at

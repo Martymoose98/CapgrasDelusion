@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 #include "game/GameSaveData.h"
 
@@ -74,6 +75,32 @@ public:
     void KeepMagicSlots(void) noexcept;
     void RestoreMagicSlots(void) noexcept;
 
+    /** @brief Whether the story is in its second half, with the grown man. Two flags; inlined in 0x1403C5A10 and many more (read). */
+    bool IsSecondHalf(void) const noexcept;
+
+    /** @brief What the book marks as new until the player has looked at it. Each has a function of its own in retail. */
+    enum class News : uint8_t
+    {
+        Item,     // 0x1403BBCF0 and 0x1403BDFF0 (read)
+        Weapon,   // 0x1403BBFF0 and 0x1403BE3B0
+        Quest,    // 0x1403BBD60 and 0x1403BE150
+        Word,     // 0x1403BC050 and 0x1403BE440
+        Tutorial, // 0x1403BBF80 and 0x1403BE2F0
+        Story,    // 0x1403BC010 and 0x1403BE3E0: four times the weapon, and the level
+    };
+
+    bool IsNew(News Kind, int32_t Number) const noexcept;
+    void SetNew(News Kind, int32_t Number, bool IsNew) noexcept;
+
+    /** @brief One of 128 words. Inlined in 0x1403C5080 (read). */
+    bool KnowsWord(int32_t Word) const noexcept;
+
+    /** @brief One of the pages about playing has been there. */
+    bool HasSeenTutorial(int32_t Tutorial) const noexcept;
+
+    /** @brief Whether the book's last page has anything on it. 0x1403BD840 (read). */
+    bool HasFragment(void) const noexcept;
+
     /** @brief That a page about playing has been there: from then on it is in the menu. 0x1403BE570 (read). */
     void SetTutorialSeen(int32_t Tutorial) noexcept;
 
@@ -107,6 +134,9 @@ public:
 
 private:
     GameProgress(void) noexcept { StartNewGame(); }
+
+    /** @brief The flags of a kind of news. */
+    std::span<uint64_t> GetNews(News Kind) noexcept;
 
     GameSaveData m_Data;
     GameSaveData m_Backup;

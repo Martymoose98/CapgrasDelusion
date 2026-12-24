@@ -712,6 +712,15 @@ add_library(game STATIC
     src/game/ButtonSelectionController.h
     src/game/BlackLance.cpp
     src/game/BlackLance.h
+    src/game/BookMaps.cpp
+    src/game/BookNotes.cpp
+    src/game/BookParts.cpp
+    src/game/BookParts.h
+    src/game/BookQuests.cpp
+    src/game/BookTabs.cpp
+    src/game/BookTabs.h
+    src/game/BookWeapons.cpp
+    src/game/BookWords.cpp
     src/game/BulletAbility.h
     src/game/BulletAims.cpp
     src/game/BulletAims.h
@@ -960,6 +969,8 @@ add_library(game STATIC
     src/game/MapInfoWindow.h
     src/game/MapPaths.cpp
     src/game/MapPaths.h
+    src/game/MenuParams.cpp
+    src/game/MenuParams.h
     src/game/MenuParts.h
     src/game/MenuRepeat.h
     src/game/MenuScreen.h
@@ -1219,6 +1230,8 @@ add_library(game STATIC
     src/game/WeaponSpec.h
     src/game/WeaponTexts.cpp
     src/game/WeaponTexts.h
+    src/game/WhiteBookScreen.cpp
+    src/game/WhiteBookScreen.h
     src/game/WindAreaSettingMan.cpp
     src/game/WindAreaSettingMan.h
     src/game/WindowInfoWidget.cpp
@@ -1226,7 +1239,11 @@ add_library(game STATIC
     src/game/WindowRadioWidget.cpp
     src/game/WindowRadioWidget.h
     src/game/WindowTalkWidget.cpp
-    src/game/WindowTalkWidget.h)
+    src/game/WindowTalkWidget.h
+    src/game/WordDatabase.cpp
+    src/game/WordDatabase.h
+    src/game/WorldMap.cpp
+    src/game/WorldMap.h)
 target_link_libraries(game PUBLIC cgl libtp tagscript wwise d3dcompiler PRIVATE capgras_options lua)
 
 add_executable(capgras_files

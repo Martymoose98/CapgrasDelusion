@@ -25,8 +25,10 @@ struct KeyPress // in the menus
         int32_t m_Y = 0;
         int32_t m_Wheel = 0;
         uint8_t m_Buttons = 0;
+        float m_PointX = -1.0f; // where it goes to and stays, 0 to 1 over the picture; below 0 where it is
+        float m_PointY = -1.0f;
 
-        bool IsNone(void) const noexcept { return m_X == 0 && m_Y == 0 && m_Wheel == 0 && m_Buttons == 0; }
+        bool IsNone(void) const noexcept { return m_X == 0 && m_Y == 0 && m_Wheel == 0 && m_Buttons == 0 && m_PointX < 0.0f; }
     };
 
     MouseMove m_Mouse;

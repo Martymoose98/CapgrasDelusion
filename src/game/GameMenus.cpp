@@ -15,6 +15,7 @@
 #include "game/SystemShortScreen.h"
 #include "game/TitleScreen.h"
 #include "game/UIManager.h"
+#include "game/WhiteBookScreen.h"
 
 using Menu = UIManager::Menu;
 
@@ -177,7 +178,7 @@ bool GameMenus::IsPlayersMenuOpen(void) const
     const UIManager& Menus = UIManager::GetInstance();
 
     return Menus.IsOpen(Menu::Home) || Menus.IsOpen(Menu::Quick) || Menus.IsOpen(Menu::LargeMap) || Menus.IsOpen(Menu::Options) ||
-           Menus.IsOpen(Menu::Shop);
+           Menus.IsOpen(Menu::Shop) || Menus.IsOpen(Menu::Book);
 }
 
 void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
@@ -194,6 +195,7 @@ void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
     }
 
     UpdateLoad();
+    UpdateBook();
 
     if (Menus.IsOpen(Menu::Options))
     {
@@ -263,6 +265,29 @@ void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
             break;
         }
     }
+}
+
+bool GameMenus::HidesGauges(void) const
+{
+    const WhiteBookScreen* const pBook = FindScreen<WhiteBookScreen>(Menu::Book);
+
+    return pBook != nullptr && pBook->IsDown();
+}
+
+void GameMenus::UpdateBook(void)
+{
+    UIManager& Menus = UIManager::GetInstance();
+
+    if (Menus.IsOpen(Menu::Book) && Menus.IsDone(Menu::Book))
+    {
+        Menus.Close(Menu::Book);
+    }
+}
+
+void GameMenus::OpenDocument(int32_t Item)
+{
+    capgras::Log("the player reads the paper that is the thing %d", Item);
+    capgras::NotBuilt(0x1404AB290, "letters and other papers");
 }
 
 void GameMenus::OpenSaveMenu(SaveloadMenuRootSequence::Mode Purpose, int32_t SavePoint)

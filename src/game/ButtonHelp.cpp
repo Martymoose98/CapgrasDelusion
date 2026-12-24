@@ -7,32 +7,6 @@
 
 using tp::tanda::CompositionNode;
 
-/** @brief What a text has for a picture: the character 1 and the sign's number as a character (0x1407B5F90, read). */
-static void AppendSign(std::string& Text, uint32_t Sign)
-{
-    static constexpr char kPicture = '\x01';
-    static constexpr uint32_t kFirstOfTwoBytes = 0x80;
-    static constexpr uint32_t kFirstOfThreeBytes = 0x800;
-    static constexpr uint32_t kTailBits = 6;
-    static constexpr uint32_t kTailMask = 0x3F;
-
-    if (Sign == 0 || Sign >= kFirstOfThreeBytes)
-    {
-        return;
-    }
-
-    Text += kPicture;
-
-    if (Sign < kFirstOfTwoBytes)
-    {
-        Text += static_cast<char>(Sign);
-        return;
-    }
-
-    Text += static_cast<char>(0xC0 | (Sign >> kTailBits));
-    Text += static_cast<char>(0x80 | (Sign & kTailMask));
-}
-
 bool ButtonHelp::Create(const tp::res::ResourcePack& Pack, const UiFont& Font, const CTextDataMan& Texts)
 {
     Clear();
@@ -77,7 +51,7 @@ void ButtonHelp::Write(void)
 
     for (const Entry& One : m_Entries)
     {
-        AppendSign(Text, Signs.GetSignOfPlace(static_cast<uint32_t>(One.m_Button)));
+        ButtonSigns::Append(Text, Signs.GetSignOfPlace(static_cast<uint32_t>(One.m_Button)));
         Text += m_pTexts->Get(static_cast<int32_t>(One.m_Words)) + kBehindWords;
     }
 

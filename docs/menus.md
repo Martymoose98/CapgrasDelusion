@@ -14,7 +14,7 @@ the type information.
 | 0 | `TitleMenuRootSequence` | title | yes |
 | 1 | `SystemShortRootSequence` | quick menu: lists of things and weapons | from the home |
 | 2 | `SystemHomeRootSequence` | home: what the player's button opens | yes, but for magic and orders |
-| 3 | `WhiteBookRootSequence` | the book, with seven tabs | - |
+| 3 | `WhiteBookRootSequence` | the book, with seven tabs | yes, but for details |
 | 4, 5 | `LostWhiteBookSequence`, `ResurrectWhiteBookSequence` | the book goes and comes back | - |
 | 6 | `RecordBookRootSequence` | letters and records | - |
 | 7, 8 | `SaveloadMenuRootSequence`, `SystemSaveloadMenuRootSequence` | save files; without the look of the book | 7 |
@@ -217,3 +217,43 @@ The difficulty counts at once.
 
 **Not built**: the pages for brightness, size of the window and the controls, clothes, the greeting, the licences and the credits. Their rows
 are there, but nothing opens.
+
+## 7. The book
+
+`WhiteBookRootSequence` (vtable 0x140C11350; 0x140504890, 0x14050BD80 and 0x140505B90, read) has everything that the player has. In C++:
+`src/game/WhiteBookScreen.h` (the book and its tags), `src/game/BookTabs.h` (the tabs), `src/game/BookParts.h` (lists, plates, long texts).
+
+Its file is one composition with a page for each tab, and every page is twice as high as the picture: what is chosen above is explained below,
+and the book glides there and back. Left and right turn to the next tab as long as the player is above, and so do the pad's shoulder
+buttons and a click on a tag; from the last tab to the first the page turns backwards (0x140505B90, read). The gauges are away while the
+lower half is seen.
+
+| Tab | Function | What it has |
+|---|---|---|
+| maps | 0x1405090C0 | the place, by a picture of the book's own (+0x58 of the table in section 4) with the names on it in other places (slot 3 of the classes `MenuMapWidget_*`); below it the world |
+| things | 0x140507860 | six kinds; using, and throwing away, which asks how many and then once more. Documents, keys and maps stay (0x1403B5030, read) |
+| quests | 0x14050AC90 | running, all, done, and those that nobody can finish any more; below what the player has heard, step by step, and what is wanted |
+| weapons | 0x14050C220 | taking one in the hand; below its values and what the smith wants for it, or its story |
+| words | 0x14050D0C0 | see below |
+| notes | 0x140509560 | status, words, papers, pages about playing, fish, stories |
+| the last one | the end of 0x14050BD80 | only for who has something for it: +0xBA8 of the save |
+
+Whatever the player has not looked at yet has a mark. The save has a flag for each: things from +0x420 on, weapons +0x4F8, quests +0x718,
+words +0x748, pages about playing +0x800, fish +0xBB8, pieces of stories +0x1228; in a new game all are set (read in the functions behind
+0x1403BBCF0).
+
+**Quests** (`src/game/QuestTable.h`). `nier_quest.qstl` has a row of 52 bytes for each, with the offset of its steps and how many there
+are. A step has 32 bytes: the flag of the story with which it is reached, a text, and up to four things with their counts. From number 82
+on the steps are in `snow_sub_quest_param.bxon`, where a flag can also be one of the new version's own (0x1403BA270, 0x1403BA7C0, read).
+The first flag begins a quest, the last one ends it, and the one at +0x28 of its row loses it unless it is done.
+
+**Words** (`src/game/WordDatabase.h`). Every magic, every weapon and the two arts of fighting can have two: one of the 60 that stand
+before, and one of the 61 that stand behind (measured). `word_edit.wepl` has 32 bytes for each: number, which of the two places, what it
+makes better, and twelve percentages of which one is not 0. For which targets an effect counts is a table at 0x140B90CE0; words that would do
+nothing can be put there all the same. In the save the first words are bytes from +0x758 on, the second from +0x7A2: eight magics and two
+arts by the magic's number less one, then the weapons. "The best" is the one with the highest number, and between equal ones a rank of
+the effects decides (0x1403C38A0, 0x1403C3280, read). In which order name and words stand goes by the language (0x140C11230, measured). What
+the words do in a fight is not built.
+
+Not built: that the letters of a page go and come one by one, the colour of the step of a quest that is being worked on, shops, harbours and
+givers of quests on the two maps, and in the list of words what is said about effects such as poison.

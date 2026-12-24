@@ -85,7 +85,8 @@ struct WeaponSpec
     int32_t m_Number;              // +0x10, by which the save knows it
     int32_t m_NameText;            // +0x14, in nier_text.txd: 0x1404D8100 (read)
     int32_t m_DescriptionTexts[4]; // +0x18, one for each level: 0x1403B6C22 (read)
-    uint8_t m_Unknown28[20];       //
+    int32_t m_StoryTexts[4];       // +0x28, one for each level (read at the book's stories, 0x1405339A0)
+    int32_t m_Order;               // +0x38, in the list of what can have words: 0x1403C2A30 (read)
     Offset m_OnBackInScene;        // +0x3C, of those who play them in a scene
     Offset m_OnBoysBackInScene;    // +0x48
     Offset m_OnBack;               // +0x54, of all players but the first Nier
@@ -97,7 +98,7 @@ struct WeaponSpec
     uint8_t m_Unknown8C[8];        //
     WeaponStrength m_Strength;     // +0x94, at the first level
     WeaponUpgrade m_Upgrades[kLevels - 1]; // +0xB4
-    uint8_t m_Unknown168[4];               //
+    int32_t m_IsNotCounted;        // +0x168, 1 for Kaine's and the four that were an addition: 0x1403B6530 (read)
     WeaponKind m_Kind;             // +0x16C
     uint8_t m_Unknown16D[7];       //
 

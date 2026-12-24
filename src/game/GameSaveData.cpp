@@ -23,6 +23,7 @@ void GameSaveData::Reset(void) noexcept
     static constexpr int32_t kKaineMagicSlots[kMagicSlotCount] = { 11, 12, 1, 2 };
     static constexpr size_t kGivenWeapons[] = { 0, 13 };
     static constexpr uint8_t kNoByte = 0xFF;
+    static constexpr uint64_t kAllNew = UINT64_MAX;
 
     memset(this, 0, sizeof(*this));
 
@@ -34,7 +35,8 @@ void GameSaveData::Reset(void) noexcept
     m_Unread9C = kNone;
     std::copy(std::begin(kFirstMagicSlots), std::end(kFirstMagicSlots), m_MagicSlots);
 
-    std::fill(std::begin(m_Unread420), std::end(m_Unread420), kNone);
+    std::fill(std::begin(m_NewItems), std::end(m_NewItems), kAllNew);
+    std::fill(std::begin(m_Unread480), std::end(m_Unread480), kNone);
     std::fill(std::begin(m_WeaponLevels), std::end(m_WeaponLevels), static_cast<int8_t>(kNone));
 
     for (const size_t Weapon : kGivenWeapons)
@@ -43,23 +45,26 @@ void GameSaveData::Reset(void) noexcept
     }
 
     std::fill(std::begin(m_Unread4F0), std::end(m_Unread4F0), kNone);
+    m_NewWeapons = kAllNew;
     m_NextStepItem = kNone;
     m_MediatedQuest = kNone;
-    std::fill(std::begin(m_Unread718), std::end(m_Unread718), kNone);
-    std::fill(std::begin(m_Unread748), std::end(m_Unread748), kNone);
-    std::fill(std::begin(m_Unread800), std::end(m_Unread800), kNone);
+    std::fill(std::begin(m_NewQuests), std::end(m_NewQuests), kAllNew);
+    std::fill(std::begin(m_NewWords), std::end(m_NewWords), kAllNew);
+    std::fill(std::begin(m_WordsBefore), std::end(m_WordsBefore), static_cast<int8_t>(kNone));
+    std::fill(std::begin(m_WordsBehind), std::end(m_WordsBehind), static_cast<int8_t>(kNone));
+    std::fill(std::begin(m_NewTutorials), std::end(m_NewTutorials), kAllNew);
     m_LoadingMessages = 1;
     m_FishingLevel = 1;
-    std::fill(std::begin(m_Unread818), std::end(m_Unread818), static_cast<double>(kNone));
+    std::fill(std::begin(m_FishSizes), std::end(m_FishSizes), static_cast<double>(kNone));
+    std::fill(std::begin(m_FishWeights), std::end(m_FishWeights), static_cast<double>(kNone));
 
     for (Unread998& Entry : m_Unread998)
     {
         Entry.m_Kind = kNoByte;
     }
 
-    m_UnreadBA8 = kNone;
-    m_UnreadBAC[0] = 0xFF;
-    m_UnreadBAC[1] = 0x1F;
+    std::fill(std::begin(m_Fragments), std::end(m_Fragments), static_cast<int8_t>(kNone));
+    m_NewFragments = (1 << kFragmentCount) - 1;
 
     m_KaineLife = kHundred;
     m_KaineMagicPower = 50.0f;
@@ -78,5 +83,5 @@ void GameSaveData::Reset(void) noexcept
         Entry = { kDaySeconds, 0, kNone };
     }
 
-    std::fill(std::begin(m_Unread1228), std::end(m_Unread1228), kNone);
+    std::fill(std::begin(m_NewStories), std::end(m_NewStories), kAllNew);
 }

@@ -58,6 +58,7 @@
 #include "game/TextInput.h"
 #include "game/TitleScreen.h"
 #include "game/UIManager.h"
+#include "game/WhiteBookScreen.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -360,6 +361,7 @@ protected:
         UIManager::GetInstance().Register(UIManager::Menu::Quick, m_Quick);
         UIManager::GetInstance().Register(UIManager::Menu::LargeMap, m_LargeMap);
         UIManager::GetInstance().Register(UIManager::Menu::Shop, m_Shop);
+        UIManager::GetInstance().Register(UIManager::Menu::Book, m_Book);
 
         if (m_Options.m_bShowsSceneList)
         {
@@ -406,6 +408,11 @@ protected:
         if (!m_Shop.IsClosed())
         {
             return m_Shop.IsListening() || MapInfoWindow::GetInstance().IsOpen();
+        }
+
+        if (!m_Book.IsClosed())
+        {
+            return m_Book.IsListening() || MapInfoWindow::GetInstance().IsOpen();
         }
 
         if (!m_LargeMap.IsClosed())
@@ -527,9 +534,17 @@ protected:
         {
             const bool IsMoving = pNext != nullptr && m_KeyFramesLeft > 0;
             m_WheelSum += IsMoving ? pNext->m_Mouse.m_Wheel : 0;
+            const tp::rhi::SwapchainDesc& Window = tp::gx::GxRenderSystem::GetInstance().GetSwapchain().GetDesc();
+
+            if (IsMoving && pNext->m_Mouse.m_PointX >= 0.0f)
+            {
+                m_PointerX = static_cast<int32_t>(pNext->m_Mouse.m_PointX * static_cast<float>(Window.m_Width));
+                m_PointerY = static_cast<int32_t>(pNext->m_Mouse.m_PointY * static_cast<float>(Window.m_Height));
+            }
+
             Mouse.m_bIsValid = HasMouse;
-            Mouse.m_X = 1;
-            Mouse.m_Y = 1;
+            Mouse.m_X = m_PointerX;
+            Mouse.m_Y = m_PointerY;
             Mouse.m_MovedX = IsMoving ? pNext->m_Mouse.m_X : 0;
             Mouse.m_MovedY = IsMoving ? pNext->m_Mouse.m_Y : 0;
             Mouse.m_Wheel = m_WheelSum;
@@ -685,6 +700,7 @@ private:
         m_Quick.SetLanguage(Language);
         m_LargeMap.SetLanguage(Language);
         m_Shop.SetLanguage(Language);
+        m_Book.SetLanguage(Language);
         m_OptionMenu.SetLanguage(Language);
     }
 
@@ -726,12 +742,15 @@ private:
     SystemShortScreen m_Quick{ InputManager::GetInstance() };
     LargeMapScreen m_LargeMap{ InputManager::GetInstance() };
     ShopScreen m_Shop{ InputManager::GetInstance() };
+    WhiteBookScreen m_Book{ InputManager::GetInstance() };
     uint64_t m_DrawnLayers = 0;
     uint64_t m_ShownFrames = 0;
     size_t m_NextKey = 0; // of the command line
     uint64_t m_KeyFramesLeft = 0;
     uint64_t m_ListeningFrames = 0;
     int32_t m_WheelSum = 0; // of a mouse that the command line moves
+    int32_t m_PointerX = 1;
+    int32_t m_PointerY = 1;
     GpuTimes m_GpuTimes;
     BindingReport m_Bindings;
     bool m_bCaptureFailed = false;

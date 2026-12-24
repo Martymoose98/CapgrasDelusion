@@ -258,3 +258,28 @@ uint32_t ButtonSigns::GetRevision(void) const noexcept
 {
     return InputManager::GetInstance().IsPadInUse() ? 1 : 0;
 }
+
+void ButtonSigns::Append(std::string& Text, uint32_t Sign)
+{
+    static constexpr char kPicture = '\x01';
+    static constexpr uint32_t kFirstOfTwoBytes = 0x80;
+    static constexpr uint32_t kFirstOfThreeBytes = 0x800;
+    static constexpr uint32_t kTailBits = 6;
+    static constexpr uint32_t kTailMask = 0x3F;
+
+    if (Sign == 0 || Sign >= kFirstOfThreeBytes)
+    {
+        return;
+    }
+
+    Text += kPicture;
+
+    if (Sign < kFirstOfTwoBytes)
+    {
+        Text += static_cast<char>(Sign);
+        return;
+    }
+
+    Text += static_cast<char>(0xC0 | (Sign >> kTailBits));
+    Text += static_cast<char>(0x80 | (Sign & kTailMask));
+}

@@ -207,6 +207,11 @@ std::string FlagPoints::GetName(int32_t Number, const CTextDataMan& Texts, const
     return Name;
 }
 
+bool FlagPoints::HasSavePointHere(void) const noexcept
+{
+    return std::ranges::any_of(m_Places, [](const Place& One) { return One.m_bIsHere && One.m_Point.m_Kind == FlagPoint::kSavePoint; });
+}
+
 std::optional<int32_t> FlagPoints::FindUsable(void) const noexcept
 {
     const ActionTarget* const pTarget = m_RestSeconds <= 0.0f ? ActionTargets::GetInstance().GetCurrent() : nullptr;

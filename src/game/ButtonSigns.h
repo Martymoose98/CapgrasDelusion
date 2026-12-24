@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 
 #include "libtp/res/ResourcePack.h"
 #include "libtp/tanda/TextPictures.h"
@@ -50,6 +51,9 @@ public:
      * sign for what does the same there. In 0x1400C05FF (read).
      */
     uint32_t GetSignOfPlace(uint32_t Place) const noexcept;
+
+    /** @brief What a text has for a picture: the character 1 and the sign's number as a character. 0x1407B5F90 (read). */
+    static void Append(std::string& Text, uint32_t Sign);
 
     Picture Find(uint32_t Sign) const override;
     uint32_t GetRevision(void) const noexcept override;
