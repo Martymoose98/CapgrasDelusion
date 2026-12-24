@@ -100,6 +100,12 @@ Number, place (section 6), size of the letters, colour, four times (start and en
 fading in and out, 1 for a sentence that is left out, the text. The files of the event scenes have the same columns, their first row the
 scene's version; place, size and colour stand only there and hold for all rows (0x1400B9E20, read).
 
+### Information windows: 14 columns
+
+Number, the window behind this one (seven rows have it), two numbers, a name, ..., in columns 6 and 7 calls to the script at the start and at the end, in 12 the
+title, in 13 the text. A window without choices opens the one behind it when it is closed (0x14045FE20 with 0x140460980, read); with choices
+the chosen one says what follows. What a script waits for can hang on the last of them: the call of 2401 comes only if 2400 leads there.
+
 ### Tags
 
 A text can have tags in angle brackets (measured over the English files): in talks `<STOP>` 696, `<FONT>` 357, `<PAGE>` 220, `<LIST=n>` 218,

@@ -31,6 +31,7 @@ struct InfoWindowText
     int32_t m_LineCount = 0;            // chooses the size of the window
 
     std::vector<InfoWindowChoice> m_Results; // of the choices, one each
+    int32_t m_Next = InfoWindowChoice::kEnds; // the window behind one without choices: column 1 of the row
     std::string m_StartCalls;                // of the row, not of the text
     std::string m_EndCalls;
 };
@@ -51,6 +52,9 @@ public:
     /** @brief Reads InfoWindow.<language>.inw, whose rows have 14 columns. */
     bool Load(const tp::res::ResourcePack& Pack, TextLanguage Language);
 
+    /** @brief The rows of such a file. */
+    bool Read(std::string_view File);
+
     /**
      * @brief Nothing for a number that is not there.
      * @param Parameters for the tags that stand for something else, as ExpandTextTags takes them
@@ -60,6 +64,7 @@ public:
 private:
     struct Row
     {
+        int32_t m_Next = InfoWindowChoice::kEnds;
         std::string m_Title;
         std::string m_Text; // with its tags
         std::string m_StartCalls;

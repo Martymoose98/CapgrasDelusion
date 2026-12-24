@@ -10,6 +10,7 @@
 static constexpr float kTextSeconds = 0.25f; // 0x1404634A0: how long a text is there before the choices count
 static constexpr int32_t kNoIndex = 1;       // 0x14045FF10: where "cancel" moves the selection
 static constexpr int32_t kTitleColumn = 12;  // 0x140460A10 with the reader of the rows, 0x1400BE230; the first is the number
+static constexpr int32_t kNextColumn = 1;    // the field +4 of a row, 0x1400BE130
 static constexpr int32_t kStartCallsColumn = 6; // inferred from the names in the one row that has them
 static constexpr int32_t kEndCallsColumn = 7;   // the field +0x20 of a row, 0x1400BE080
 static constexpr std::string_view kLineEnds = "\r\n";
@@ -139,10 +140,14 @@ bool InfoWindowTexts::Load(const tp::res::ResourcePack& Pack, TextLanguage Langu
         return false;
     }
 
-    std::string_view Rest(reinterpret_cast<const char*>(File->GetHeader().data()), File->GetHeader().size());
+    return Read({ reinterpret_cast<const char*>(File->GetHeader().data()), File->GetHeader().size() });
+}
+
+bool InfoWindowTexts::Read(std::string_view File)
+{
     TextRow Source;
 
-    while (TakeTextRow(Rest, Source))
+    while (TakeTextRow(File, Source))
     {
         Row Texts;
 
@@ -150,7 +155,11 @@ bool InfoWindowTexts::Load(const tp::res::ResourcePack& Pack, TextLanguage Langu
         {
             const std::string_view Value = TakeTextColumn(Source.m_Columns);
 
-            if (Column == kStartCallsColumn)
+            if (Column == kNextColumn)
+            {
+                Texts.m_Next = ReadTextNumber(Value, InfoWindowChoice::kEnds);
+            }
+            else if (Column == kStartCallsColumn)
             {
                 Texts.m_StartCalls = Value;
             }
@@ -180,6 +189,7 @@ std::optional<InfoWindowText> InfoWindowTexts::Find(uint32_t Number, std::span<c
     }
 
     InfoWindowText Text = ParseInfoWindowText(Found->second.m_Title, ReplaceTextTags(Found->second.m_Text, Parameters));
+    Text.m_Next = Found->second.m_Next;
     Text.m_StartCalls = Found->second.m_StartCalls;
     Text.m_EndCalls = Found->second.m_EndCalls;
 

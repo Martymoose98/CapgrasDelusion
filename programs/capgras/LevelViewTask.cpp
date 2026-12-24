@@ -660,7 +660,16 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
     }
 
     PlayerInput Input;
-    const bool IsPlace = !Nearest && AfterHunt.has_value();
+    // What the script offers at the place where it is to go comes before enemies of whom there is no end, but not before a boss.
+    const auto IsOffered = [&AfterHunt](const ActionTarget& Target)
+    {
+        const tp::K_MATH::CVector Between = Target.m_Place.GetColumn(tp::K_MATH::kTranslationColumn) - *AfterHunt;
+
+        return Target.m_Id != ActionTarget::kNoId && std::hypot(Between.m_X, Between.m_Z) <= kNearEnough;
+    };
+
+    const bool HasOffer = AfterHunt.has_value() && !Boss && !IsMark && std::ranges::any_of(ActionTargets::GetInstance().GetTargets(), IsOffered);
+    const bool IsPlace = AfterHunt.has_value() && (!Nearest || HasOffer);
 
     if (IsPlace)
     {
@@ -670,6 +679,18 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
 
     if (!Nearest)
     {
+        return Input;
+    }
+
+    // What the script offers at that place is taken, once for each time that the button would be pressed.
+    if (IsPlace && std::hypot(Nearest->m_X, Nearest->m_Z) <= kNearEnough && ActionTargets::GetInstance().GetCurrent() != nullptr)
+    {
+        // Nobody presses again in the very frame in which a window goes.
+        static constexpr float kReactionSeconds = 0.5f;
+        m_FreeSeconds = CScriptMan::GetInstance().GetPause() == 0 ? m_FreeSeconds + DeltaSeconds : 0.0f;
+        Input.m_bUsePressed = m_FreeSeconds > kReactionSeconds;
+        m_FreeSeconds = Input.m_bUsePressed ? 0.0f : m_FreeSeconds;
+
         return Input;
     }
 

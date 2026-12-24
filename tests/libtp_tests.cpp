@@ -3552,6 +3552,19 @@ static void TestInfoWindowText(void)
     CHECK(TakeTextColumn(Row.m_Columns) == "c\nd" && !TakeTextRow(Table, Row));
 }
 
+/** @brief A window without choices can name the one behind it, and the script goes on only at the end of the last one. */
+static void TestInfoWindowRows(void)
+{
+    InfoWindowTexts Texts;
+    CHECK(Texts.Read("100\t101\t1\t0\tA\t\t\t\t\t\t\t0\tHead\tFirst\r\n101\t\t1\t0\tB\t\t<CB=Begin>\t<CB=End>\t\t\t\t0\t\tSecond\r\n"));
+
+    const std::optional<InfoWindowText> First = Texts.Find(100);
+    const std::optional<InfoWindowText> Second = Texts.Find(101);
+    CHECK(First && First->m_Next == 101 && First->m_Title == "Head" && First->m_Text == "First" && First->m_StartCalls.empty());
+    CHECK(Second && Second->m_Next == InfoWindowChoice::kEnds && Second->m_StartCalls == "<CB=Begin>" && Second->m_EndCalls == "<CB=End>");
+    CHECK(!Texts.Find(102));
+}
+
 static void TestInfoWindow(void)
 {
     using Sound = InfoWindowSound;
@@ -8848,6 +8861,7 @@ int main(void)
     TestTitleLocked();
     TestTitleRepeat();
     TestInfoWindowText();
+    TestInfoWindowRows();
     TestInfoWindow();
     TestPageCamera();
     TestPieceStreams();

@@ -57,7 +57,7 @@ bool MapInfoWindow::Open(int32_t Number, std::span<const int32_t> Parameters)
 
     m_Shown = *Text;
     m_bIsAnswered = false;
-    m_Next = InfoWindowChoice::kEnds;
+    m_Next = m_Shown.m_Choices.empty() ? m_Shown.m_Next : InfoWindowChoice::kEnds; // 0x140460980; else the choice says it
     m_bIsHeld = true;
     Scripts.SetPause(m_PauseBefore | kPauseBits);
     RunTextCalls(m_Shown.m_StartCalls);
