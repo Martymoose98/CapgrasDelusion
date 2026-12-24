@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "game/CameraLever.h"
 #include "game/CameraShakes.h"
 #include "game/LerpParameter.h"
 #include "libtp/math/KMath.h"
@@ -58,6 +59,12 @@ public:
     virtual float GetPitch(void) const noexcept { return GetPitchOf(m_Matrix.GetColumn(tp::K_MATH::kForwardColumn)); }
     virtual float GetDistance(void) const noexcept;
 
+    /** @brief How the player's hands turn it, if a script lets them. */
+    CameraLever& GetLever(void) noexcept { return m_Lever; }
+
+    /** @brief The part of 0x140339830 (read) that every camera has after its own work. */
+    void TurnByHand(const StickInput& Hands, const CameraLever::Range& Most, float Seconds) noexcept;
+
     /** @brief Whether a shake is worth it: not when what it looks at is further away. In 0x140640720 (read). */
     virtual bool IsNearEnoughToShake(float Farthest) const noexcept { return GetDistance() <= Farthest; }
 
@@ -74,6 +81,9 @@ public:
 protected:
     tp::K_MATH::CMatrix m_Matrix; // +0x10
     float m_FieldOfView = 0.0f;   // +0xA0, vertical, in radians
+
+private:
+    CameraLever m_Lever; // +0x120
 };
 
 /** @brief How the picture goes from one camera to the next. +0x120 of the manager. */
@@ -137,6 +147,13 @@ public:
     void SetSecondsWithoutWalls(float Value) noexcept { m_SecondsWithoutWalls = Value; }
     bool Collides(void) const noexcept { return m_bCollides && m_SecondsWithoutWalls <= 0.0f; }
 
+    /** @brief What the player's hands ask of a camera with a lever (none: it stays straight), and how far that goes. Until the next one. */
+    void SetHands(const std::optional<StickInput>& Hands, const CameraLever::Range& Most) noexcept
+    {
+        m_Hands = Hands;
+        m_LeverRange = Most;
+    }
+
     /** @brief Lets every camera work itself out and takes over the active one. 0x1403459A0 with 0x1403F1150 (read). */
     void Update(float Seconds);
 
@@ -164,6 +181,8 @@ private:
     float m_View = 0.0f;                                           // +0x2C0
     CameraShakes m_Shakes;                                         // +0x4D8
     std::optional<std::pair<float, float>> m_ClipPlanes;
+    std::optional<StickInput> m_Hands;
+    CameraLever::Range m_LeverRange;
     bool m_bCollides = true;
     float m_SecondsWithoutWalls = 0.0f;
     CameraState m_State;

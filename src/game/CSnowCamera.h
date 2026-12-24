@@ -193,7 +193,9 @@ struct GameCameraParam
     NearFade m_OthersFade;
     float m_Radius;       // of the camera itself. Retail's pointer to all this, 0x1432E82C0, begins here.
     float m_FromWallRate; // +0x04, how it goes back from a wall
-    float m_Unknown2018[6];
+    float m_Unknown2018[4];
+    float m_LeverYaw; // +0x18, degrees: CameraLever::Range
+    float m_LeverPitch;
     float m_StickSpeed; // +0x20, degrees a second
     float m_MouseSpeed; // +0x24, degrees a second for a count in every sixtieth of one
     float m_MouseMost[2];
@@ -345,6 +347,9 @@ public:
     /** @brief How far it may be behind. _SetCameraTargetLerpLimitDistance, 0x1406F8050 (read). */
     void SetScriptLag(float Farthest, const LerpOption& Option) noexcept;
     void EndScriptLag(const LerpOption& Option) noexcept;
+
+    /** @brief How far a camera with a lever can be turned. In 0x140341DE0 and 0x140341E20 (read). */
+    CameraLever::Range GetLeverRange(void) const noexcept;
 
     /** @brief How much the player's hands count. _SetFreeCameraInputRotateSpeedRate, 0x1406FB0D0 (read). +0xA6A0. */
     void SetScriptHandsRates(float Yaw, float Pitch) noexcept { m_ScriptHandsRates = { Yaw, Pitch }; }

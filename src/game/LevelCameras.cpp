@@ -49,6 +49,7 @@ void LevelCameras::Unload(void) noexcept
     {
         CameraManager::GetInstance().Remove(CRailCamera::Get(Index));
         CRailCamera::Get(Index).Clear();
+        CRailCamera::Get(Index).GetLever().Clear(); // that of the fixed camera stays as the map has left it: 0x14033FFB0 (read)
     }
 
     m_Files.Reset();

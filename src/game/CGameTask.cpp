@@ -440,10 +440,18 @@ void CGameTask::PlacePlayer(void)
 /** @brief At the end of 0x14070D9B0 (read), where retail names it UpdateGameCamera. */
 void CGameTask::UpdateCamera(float DeltaSeconds)
 {
-    if (snow::PlayableManager::GetInstance().GetPlayer() != nullptr)
+    if (const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
     {
-        CSnowCamera::GetInstance().SetInput(m_PlayerInput);
+        static constexpr uint8_t kFirstFixedView = 2; // of the shooting modes, and 3
+
+        CSnowCamera& Camera = CSnowCamera::GetInstance();
+        Camera.SetInput(m_PlayerInput);
         LevelCameras::GetInstance().Update();
+
+        // 0x140339750 and 0x140339830 (read). Not built: the switch for a view from above, 0x14435AED0.
+        const StickInput Hands = pPlayer->IsLockedOn() ? StickInput() : CameraLever::GetHands(m_PlayerInput, DeltaSeconds);
+        const bool HasLever = pPlayer->GetShootingMode() < kFirstFixedView;
+        CameraManager::GetInstance().SetHands(HasLever ? std::optional(Hands) : std::nullopt, Camera.GetLeverRange());
     }
 
     CameraManager::GetInstance().Update(DeltaSeconds);

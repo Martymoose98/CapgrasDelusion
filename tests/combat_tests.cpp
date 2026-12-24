@@ -41,6 +41,7 @@
 #include "game/CParamSetForVehicle.h"
 #include "game/CPlayerParam.h"
 #include "game/CStateBattlePatrol.h"
+#include "game/CameraLever.h"
 #include "game/CollisionWorld.h"
 #include "game/DamageMan.h"
 #include "game/FightCommands.h"
@@ -2856,6 +2857,62 @@ static void TestPadShakes(void)
     CHECK(Pad.GetStrength(PadShakes::Motor_Low) == 0.0f);
 }
 
+/** @brief A camera with a lever: as far as the stick is out, at any frame rate, and back again. */
+static void TestCameraLever(void)
+{
+    static constexpr float kDegree = std::numbers::pi_v<float> / 180.0f;
+    static constexpr float kNear = 0.002f; // radians
+    static constexpr float kLong = 4.0f;   // seconds
+    static constexpr CameraLever::Range kMost = { 20.0f * kDegree, 10.0f * kDegree };
+
+    CMatrix Camera;
+    Camera.SetColumn(tp::K_MATH::kTranslationColumn, { 1.0f, 2.0f, 3.0f });
+    CameraLever Lever;
+
+    const auto Hold = [&Lever](const StickInput& Hands, float Seconds, float FramesPerSecond = 60.0f)
+    {
+        for (float Time = 0.0f; Time < Seconds; Time += 1.0f / FramesPerSecond)
+        {
+            Lever.Update(Hands, 1.0f / FramesPerSecond);
+        }
+    };
+    const auto Looks = [&](float Yaw, float Pitch)
+    {
+        const CMatrix Turned = Lever.Turn(Camera, kMost);
+        const tp::K_MATH::CVector Ahead = Turned.GetColumn(tp::K_MATH::kForwardColumn);
+
+        return Turned.GetColumn(tp::K_MATH::kTranslationColumn).m_Y == 2.0f && std::fabs(CCamera::GetYawOf(Ahead) - Yaw) < kNear &&
+               std::fabs(CCamera::GetPitchOf(Ahead) - Pitch) < kNear;
+    };
+
+    Hold({ 1.0f, 0.0f }, kLong);
+    CHECK(Looks(0.0f, 0.0f)); // nobody has allowed it
+    Lever.SetOn(true);
+    Hold({ 1.0f, 0.0f }, kLong);
+    CHECK(Looks(-kMost.m_Yaw, 0.0f));
+    Hold({ 0.0f, 1.0f }, kLong);
+    CHECK(Looks(0.0f, -kMost.m_Pitch));
+    Hold({ 0.1f, 0.0f }, kLong);
+    CHECK(Looks(0.0f, 0.0f)); // too little
+
+    Lever.SetRates(0.5f, 9.0f);
+    Hold({ -1.0f, -1.0f }, kLong);
+    CHECK(Looks(kMost.m_Yaw * 0.5f, kMost.m_Pitch * 4.0f));
+    Lever.Reset();
+    CHECK(Looks(0.0f, 0.0f));
+
+    Hold({ 1.0f, 0.0f }, 0.25f, 30.0f);
+    const float Slow = CCamera::GetYawOf(Lever.Turn(Camera, kMost).GetColumn(tp::K_MATH::kForwardColumn));
+    Lever.Reset();
+    Hold({ 1.0f, 0.0f }, 0.25f, 240.0f);
+    CHECK(std::fabs(Slow - CCamera::GetYawOf(Lever.Turn(Camera, kMost).GetColumn(tp::K_MATH::kForwardColumn))) < 0.01f);
+
+    PlayerInput Input;
+    Input.m_LookMouse = { 15.0f, 90.0f };
+    const StickInput Hands = CameraLever::GetHands(Input, 1.0f / 60.0f);
+    CHECK(std::fabs(Hands.m_X - 0.5f) < 1.0e-5f && Hands.m_Y == -1.0f);
+}
+
 /** @brief The collar opens for a head that turns to it, and goes down for one that looks down over it. */
 static void TestPlayerCollar(void)
 {
@@ -3350,6 +3407,7 @@ int main(void)
     TestActionTargetMarkers();
     TestGuardedDoor();
     TestPadShakes();
+    TestCameraLever();
     TestPlayerCollar();
     TestTalkingPlayer();
     TestShineAreas();

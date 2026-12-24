@@ -809,6 +809,8 @@ add_library(game STATIC
     src/game/CRailCamera.cpp
     src/game/CRailCamera.h
     src/game/CScriptCamera.cpp
+    src/game/CameraLever.cpp
+    src/game/CameraLever.h
     src/game/CScriptCamera.h
     src/game/CSnowCameraScripts.cpp
     src/game/ScriptCommandsLooks.cpp

@@ -36,6 +36,12 @@ float CCamera::GetPitchOf(const CVector& Direction) noexcept
     return std::atan2(-Direction.m_Y, std::sqrt(Direction.m_X * Direction.m_X + Direction.m_Z * Direction.m_Z));
 }
 
+void CCamera::TurnByHand(const StickInput& Hands, const CameraLever::Range& Most, float Seconds) noexcept
+{
+    m_Lever.Update(Hands, Seconds);
+    m_Matrix = m_Lever.Turn(m_Matrix, Most);
+}
+
 CameraManager& CameraManager::GetInstance(void)
 {
     static CameraManager s_Instance;
@@ -165,11 +171,23 @@ void CameraManager::Blend(float Seconds) noexcept
 
 void CameraManager::Update(float Seconds)
 {
+    static constexpr float kNearlyThere = 0.8f; // 0x140D4F088
+
     m_SecondsWithoutWalls = std::max(m_SecondsWithoutWalls - Seconds, 0.0f);
 
     for (CCamera* Camera : m_Cameras)
     {
         Camera->Calculate(Camera == m_pActive, Seconds);
+
+        // In 0x140339830 (read): only the one that is seen, once the picture has nearly come to it.
+        if (Camera == m_pActive && m_Hands && m_Weight.Get() >= kNearlyThere)
+        {
+            Camera->TurnByHand(*m_Hands, m_LeverRange, Seconds);
+        }
+        else
+        {
+            Camera->GetLever().Reset();
+        }
     }
 
     if (m_pActive == nullptr)

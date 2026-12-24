@@ -17,6 +17,7 @@
 #include "game/CScriptMan.h"
 #include "game/CPathCamera.h"
 #include "game/CPointPathCamera.h"
+#include "game/CRailCamera.h"
 #include "game/CameraShaker.h"
 #include "game/LevelCameras.h"
 #include "game/PlayableManager.h"
@@ -326,7 +327,48 @@ static void SetFreeCameraDirection(ScriptCall& Call)
     LevelCameras::GetInstance().SetFreeDirection(Call.GetInt(0), Call.GetFloat(1), Call.GetInt(2) == 0, Call.GetInt(3) != 0);
 }
 
-static void SetLeverMode(ScriptCall&) { capgras::NotBuilt(0x1406F74A0, "a fixed camera that the player's hands turn a little"); }
+/** @brief For the camera that stands, number 1 of _ChangeCamera, or for both on rails, number 6; no other has a lever. */
+template <typename Change>
+static void ChangeLevers(int32_t Camera, const Change& Do)
+{
+    static constexpr int32_t kFixed = 1;
+    static constexpr int32_t kRails = 6;
+
+    if (Camera == kFixed)
+    {
+        Do(CFixPositionCamera::GetInstance().GetLever());
+    }
+    else if (Camera == kRails)
+    {
+        for (size_t Index = 0; Index < CRailCamera::kCount; ++Index)
+        {
+            Do(CRailCamera::Get(Index).GetLever());
+        }
+    }
+}
+
+/** @brief 0x1406F74A0 (read): whether the player's hands turn that camera a little. */
+static void SetLeverMode(ScriptCall& Call)
+{
+    const int32_t Mode = Call.GetInt(1);
+
+    if (Mode == 0 || Mode == 1)
+    {
+        ChangeLevers(Call.GetInt(0), [Mode](CameraLever& Lever) { Lever.SetOn(Mode != 0); });
+    }
+}
+
+/** @brief 0x1406F75E0 (read): how far, to the sides and up and down. */
+static void SetLeverRange(ScriptCall& Call)
+{
+    ChangeLevers(Call.GetInt(0), [&Call](CameraLever& Lever) { Lever.SetRates(Call.GetFloat(1), Call.GetFloat(2)); });
+}
+
+/** @brief 0x1406E5B70 (read). */
+static void ClearLeverRange(ScriptCall& Call)
+{
+    ChangeLevers(Call.GetInt(0), [](CameraLever& Lever) { Lever.SetRates(1.0f, 1.0f); });
+}
 
 // ---- what the player does ---------------------------------------------------------------------------------------------------------------
 
@@ -710,6 +752,8 @@ std::span<const ScriptCommand> GetCameraCommands(void) noexcept
         { "_ResetFreeCameraDirectionFixed", &ResetFreeCameraAlong },
         { "_ResetFreeCameraWithAngleOffset", &ResetFreeCameraWithAngles },
         { "_SetCameraLeverMode", &SetLeverMode },
+        { "_SetCameraLeverTurnRangeRate", &SetLeverRange },
+        { "_ClearCameraLeverTurnParams", &ClearLeverRange },
         { "_SetCameraStatusPathWithPosition", &SetPath },
         { "_SetFixedCamera", &SetFixedCamera },
         { "_SetFixedCameraWithLookAt", &SetFixedCameraPastPlayer },

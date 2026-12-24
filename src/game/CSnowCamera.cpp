@@ -225,6 +225,18 @@ void CSnowCamera::TakeStages(const GameCameraParam& Param, bool IsBoy) noexcept
     }
 }
 
+CameraLever::Range CSnowCamera::GetLeverRange(void) const noexcept
+{
+    CameraLever::Range Most;
+
+    if (m_pParam != nullptr)
+    {
+        Most = { m_pParam->m_LeverYaw * kRadiansPerDegree, m_pParam->m_LeverPitch * kRadiansPerDegree };
+    }
+
+    return Most;
+}
+
 void CSnowCamera::SetInput(const PlayerInput& Input) noexcept
 {
     m_Input = Input;
