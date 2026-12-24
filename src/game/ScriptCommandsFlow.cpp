@@ -1,9 +1,11 @@
 #include "game/ScriptCommands.h"
 
 #include <cmath>
+#include <memory>
 #include <numbers>
 
 #include "game/ActionTargets.h"
+#include "game/ActorMan.h"
 #include "game/ActorPlayable.h"
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
@@ -412,6 +414,21 @@ static void RestartPhase(ScriptCall&)
     CScriptMan::GetInstance().RestartPhase(IsQuick);
 }
 
+/** @brief The game is over, and the title comes. 0x1406F3500 with 0x14041E9B0 (read). */
+static void ReturnToTitle(ScriptCall&)
+{
+    CScriptMan::GetInstance().SetNextPart(CScriptMan::NextPart::Title);
+}
+
+/** @brief The player has fallen and is put back: everybody hears of it. 0x1406EE230 with 0x1403B11D0 (read). */
+static void AnnounceFall(ScriptCall& Call)
+{
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        Actor->HandleMessage({ .m_Number = ActorMessage::kPlayerFell, .m_Value = Call.GetInt(0) });
+    }
+}
+
 /** @brief Until the player has come down. 0x14070C4C0 (read). */
 static bool WaitForGround(ScriptCall&)
 {
@@ -451,6 +468,8 @@ static constexpr ScriptCommand kFlowCommands[] = {
     { "_Wait1Frame", &Wait1Frame },
     { "_WaitForce", &WaitForce },
     { "_WaitPlayerOnGround", &WaitForGround },
+    { "_NoticeRestartInFall", &AnnounceFall },
+    { "_ReturnTitle", &ReturnToTitle },
     { "_WaitAnyKey", &WaitAnyKey },
     { "_WaitAnyKeyForce", &WaitAnyKey },
     { "_WaitTimeKey", &WaitTimeOrKey },

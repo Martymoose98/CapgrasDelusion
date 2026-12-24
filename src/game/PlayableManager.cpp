@@ -396,6 +396,7 @@ void PlayableManager::CreateBook(void)
 void PlayableManager::RemovePlayer(void) noexcept
 {
     m_Player.reset();
+    m_bIgnoresPause = false;
     m_Book.reset();
 }
 

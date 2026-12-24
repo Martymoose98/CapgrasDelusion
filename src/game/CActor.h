@@ -40,6 +40,7 @@ struct ActorMessage
     // To everybody in the map: 0x14039BB10 (read).
     static constexpr int32_t kSceneBegins = 1002;
     static constexpr int32_t kSceneIsOver = 1003;
+    static constexpr int32_t kPlayerFell = 1020; // and is back where a script wants them: 0x1403B11D0 (read). Who listens was not read
 
     int32_t m_Number = 0;
     CActor* m_pFrom = nullptr;

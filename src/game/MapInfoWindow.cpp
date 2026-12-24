@@ -35,7 +35,12 @@ bool MapInfoWindow::Open(int32_t Number, std::span<const int32_t> Parameters)
 {
     static constexpr uint32_t kPauseBits = 0xBF; // 0x14045F640: the scripts are among them
 
-    const std::optional<InfoWindowText> Text = m_Texts.Find(static_cast<uint32_t>(Number), Parameters);
+    if (!Parameters.empty())
+    {
+        m_Parameters.assign(Parameters.begin(), Parameters.end());
+    }
+
+    const std::optional<InfoWindowText> Text = m_Texts.Find(static_cast<uint32_t>(Number), m_Parameters);
     capgras::Log(Text ? "information window %d" : "information window %d is not there", Number);
     CScriptMan& Scripts = CScriptMan::GetInstance();
 
@@ -59,6 +64,16 @@ bool MapInfoWindow::Open(int32_t Number, std::span<const int32_t> Parameters)
     m_Window.Open(m_Shown);
 
     return true;
+}
+
+void MapInfoWindow::AddParameter(int32_t Value)
+{
+    static constexpr size_t kMost = 16;
+
+    if (m_Parameters.size() < kMost)
+    {
+        m_Parameters.push_back(Value);
+    }
 }
 
 bool MapInfoWindow::OpenWithSound(int32_t Number, std::span<const int32_t> Parameters, uint32_t Sound)

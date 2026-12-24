@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -12,6 +13,11 @@
 #include "libtp/fnd/SharedHandle.h"
 #include "libtp/math/KMath.h"
 #include "libtp/res/ResourcePack.h"
+
+namespace tp::effect_lib
+{
+class CEffect;
+}
 
 /**
  * @brief The small scenes of a map that its script puts up and takes away: doors, flags and mill wheels, effects, sounds and lamps, each
@@ -55,6 +61,15 @@ public:
 
     /** @brief The way of a camera through this map, `<map>_ai<number>.emtl`; not ready if there is none. In 0x1406E44A0 (read). */
     tp::effect_lib::CEmtCameraPlayer FindCamera(int32_t File, uint32_t Camera) const;
+
+    /**
+     * @brief A place of this map by its number, out of a file with nothing but places: `<map>_point000.emtl`, whose nodes have the number at
+     * the end of their names. 0x140418CF0 with 0x14041A4B0 (read).
+     */
+    std::optional<tp::K_MATH::CMatrix> FindPoint(int32_t Number) const;
+
+    /** @brief One of the effects of a group, in the order in which they were put up; null for none. 0x14041E060 (read). */
+    const tp::effect_lib::CEffect* FindEffect(int32_t Group, size_t Index) const noexcept;
 
     /** @brief Puts a scene up, as a part of a group. 0x14041C860 and 0x1404278D0 (read). */
     void Set(int32_t Scene, int32_t Group, Kind Only);

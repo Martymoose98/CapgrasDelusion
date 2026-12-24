@@ -102,6 +102,10 @@ public:
     /** @brief 0x14063C440 (read). Null until a map has started. */
     ActorPlayable* GetPlayer(void) const noexcept { return m_Player.get(); }
 
+    /** @brief Whether the player goes on while all others are held. +0x110C, for scripts (0x1406FF760, read). */
+    void SetIgnoresPause(bool Value) noexcept { m_bIgnoresPause = Value; }
+    bool IgnoresPause(void) const noexcept { return m_bIgnoresPause; }
+
     /** @brief 0x14063C560 (read): the book that flies along, also while it is not to be seen. Null if its model is not there. */
     ActorWhiteBook* GetBook(void) const noexcept { return m_Book.get(); }
 
@@ -192,6 +196,7 @@ private:
     std::array<tp::fnd::SharedHandle<tp::res::ResourcePack>, 2> m_HandModels; // a left one and a right one
     std::unique_ptr<ActorPlayable> m_Player; // +0x10B0
     std::unique_ptr<ActorWhiteBook> m_Book;  // +0x10B8
+    bool m_bIgnoresPause = false;
     CActor::Handle m_WeaponCarrier;          // +0x115C
     bool m_bWeaponGoesOver = false;
     bool m_bShowsWeaponInScene = true;

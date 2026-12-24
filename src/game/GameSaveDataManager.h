@@ -115,7 +115,10 @@ struct SystemSaveData
     uint8_t m_ExchangesSticks;   // +0x16E, the camera on the left one
     uint8_t m_DashesByItself;    // +0x16F
     uint8_t m_AutoBattle[AutoBattle_Count]; // +0x170
-    uint8_t m_Unread176[0x7FDA];
+    uint8_t m_Unread176[0x16];
+    uint8_t m_HasAccomplishedD;  // +0x18C, by the name of the script's command that sets it: what for was not read
+    uint8_t m_HasAccomplishedE;  // +0x18D
+    uint8_t m_Unread18E[0x7FC2];
     uint8_t m_SwitchButton;      // +0x8150, ours, as the next one: InputBindings::StoreSwitchButton. 0, as in retail's files: the usual one
     uint8_t m_SwitchKey;         // +0x8151, InputBindings::StoreSwitchKey
     uint8_t m_Unread8152;
@@ -136,7 +139,7 @@ static_assert(offsetof(SystemSaveData, m_PadLayout) == 0x123 && offsetof(SystemS
 static_assert(offsetof(SystemSaveData, m_DashesByItself) == 0x16F && offsetof(SystemSaveData, m_AutoBattle) == 0x170);
 static_assert(offsetof(SystemSaveData, m_WalkKeys) == 0x143 && offsetof(SystemSaveData, m_MusicVolume) == 0x10C);
 static_assert(offsetof(SystemSaveData, m_ActionButtons) == 0x125 && offsetof(SystemSaveData, m_ActionKeys) == 0x134);
-static_assert(offsetof(SystemSaveData, m_StrikesAll) == 0x8153);
+static_assert(offsetof(SystemSaveData, m_StrikesAll) == 0x8153 && offsetof(SystemSaveData, m_HasAccomplishedD) == 0x18C);
 static_assert(offsetof(SystemSaveData, m_SwitchButton) == 0x8150 && offsetof(SystemSaveData, m_SwitchKey) == 0x8151);
 static_assert(offsetof(SystemSaveData, m_Checksum) == 0x8154 && sizeof(SystemSaveData) == 0x8158);
 

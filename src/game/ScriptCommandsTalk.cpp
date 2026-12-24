@@ -282,6 +282,31 @@ static bool StartInfoQuest(ScriptCall& Call)
     return WaitForWindow(Call, kStep, &PlayInfoQuest);
 }
 
+/** @brief A page about playing that the player has not seen, and the window that says so. 0x1407085D0 with 0x14045F9B0 (read). */
+static void PlayInfoTutorial(ScriptCall& Call)
+{
+    static constexpr int32_t kFirst = 2000;
+    static constexpr int32_t kLast = 2127;
+    const int32_t Tutorial = Call.GetInt(1);
+
+    if (Tutorial >= kFirst && Tutorial <= kLast)
+    {
+        GameProgress::GetInstance().SetTutorialSeen(Tutorial - kFirst);
+        MapInfoWindow::GetInstance().OpenWithSound(Call.GetInt(0), std::array{ Tutorial }, kNewSound);
+    }
+}
+
+static bool StartInfoTutorial(ScriptCall& Call)
+{
+    static constexpr int32_t kStep = 0x3345;
+
+    return WaitForWindow(Call, kStep, &PlayInfoTutorial);
+}
+
+/** @brief What the tags in the next windows stand for, one after the other. 0x140706BE0 and 0x1406E5C70 (read). */
+static void AddWindowParameter(ScriptCall& Call) { MapInfoWindow::GetInstance().AddParameter(Call.GetInt(0)); }
+static void ClearWindowParameters(ScriptCall&) { MapInfoWindow::GetInstance().ClearParameters(); }
+
 /** @brief 0x1406E5CB0 (read). Without its picture of closing, which is one frame long anyway. */
 static void Close2DInfoWindow(ScriptCall&)
 {
@@ -426,6 +451,9 @@ static constexpr auto kCommands = std::to_array<ScriptCommand>({
     { "_StartInfoItem", &StartInfoItem },
     { "_StartInfoMoney", &StartInfoMoney },
     { "_StartInfoQuest", &StartInfoQuest },
+    { "_StartInfoTutorial", &StartInfoTutorial },
+    { "_SetWindowTagParam", &AddWindowParameter },
+    { "_ClearWindowTagParam", &ClearWindowParameters },
     { "_StartRadio", &StartRadio },
     { "_StartTalk", &StartTalk },
 });

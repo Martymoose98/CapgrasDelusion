@@ -158,7 +158,9 @@ void ActorMan::PrepareExecute(float Seconds)
 
 void ActorMan::Execute(float Seconds)
 {
-    if ((CScriptMan::GetInstance().GetPause() & CScriptMan::Pause_Actors) != 0)
+    const bool AreHeld = (CScriptMan::GetInstance().GetPause() & CScriptMan::Pause_Actors) != 0;
+
+    if (AreHeld && !snow::PlayableManager::GetInstance().IgnoresPause())
     {
         return;
     }
@@ -171,7 +173,8 @@ void ActorMan::Execute(float Seconds)
     {
         CActor* const pActor = CActor::Find(Which);
 
-        const bool Decides = pActor != nullptr && TakesPart(*pActor) && !pActor->IsMovedByScene();
+        const bool Decides = pActor != nullptr && TakesPart(*pActor) && !pActor->IsMovedByScene() &&
+                             (!AreHeld || (pActor->GetKind() & CActor::Kind_Player) != 0);
 
         if (Decides && !pActor->Execute(Seconds * pActor->GetSpeed()))
         {
@@ -202,7 +205,9 @@ void ActorMan::Update(float Seconds)
             continue;
         }
 
-        if (StandStill)
+        const bool IsFree = (Actor->GetKind() & CActor::Kind_Player) != 0 && snow::PlayableManager::GetInstance().IgnoresPause();
+
+        if (StandStill && !IsFree)
         {
             continue;
         }

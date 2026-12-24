@@ -427,7 +427,9 @@ static ScriptAction MakeSeek(ScriptCall& Call)
              .m_Goal = { Call.GetFloat(1), Call.GetFloat(2), Call.GetFloat(3) } };
 }
 
-/** @brief 0x140704540 (read). */
+/**
+ * @brief 0x140704540 (read), and 0x1407048C0 (read), with which nobody is put to the goal who cannot get there: they are not here either.
+ */
 static void Seek(ScriptCall& Call)
 {
     ScriptAction Action = MakeSeek(Call);
@@ -604,6 +606,7 @@ std::span<const ScriptCommand> GetCameraCommands(void) noexcept
         { "_SetPlayerNextScriptActionSpeedMode", &SetNextSpeedMode },
         { "_SetUniqueActorScriptActionLook", &LookAtPlace },
         { "_SetUniqueActorScriptActionSeek", &Seek },
+        { "_SetUniqueActorScriptActionSeekNoWarp", &Seek },
         { "_SetUniqueActorScriptActionSeekSetSpeed", &SeekWithSpeed },
         { "_SetUniqueActorScriptActionSetMotion", &PlayMotion<0, 0, 3> },
         { "_SetUniqueActorScriptActionSetMotion2", &PlayMotion<3, 0, 4> },

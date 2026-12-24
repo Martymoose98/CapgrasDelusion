@@ -154,6 +154,9 @@ static void KeepLife(ScriptCall& Call)
     }
 }
 
+/** @brief The player goes on while all others are held. 0x1406FF760 (read). */
+static void SetIgnoresPause(ScriptCall& Call) { snow::PlayableManager::GetInstance().SetIgnoresPause(Call.GetInt(0) != 0); }
+
 // ---- what the player has ----------------------------------------------------------------------------------------------------------------
 
 /** @brief From 1 on; -1 without a player. 0x1406EBA20 (read). */
@@ -212,6 +215,7 @@ static constexpr ScriptCommand kPlayerCommands[] = {
     { "_SetPlayerCollisionRadius", &SetCollisionRadius },
     { "_SetPlayerDirectionToWorld", &TurnToPlace },
     { "_SetPlayerForceStayMotion", &StandAtOnce },
+    { "_SetPlayerIgnoreActorPause", &SetIgnoresPause },
     { "_SetPlayerNoDamageLife", &KeepLife },
     { "_SetPlayerSpeed", &SetMotionSpeed },
 

@@ -34,6 +34,7 @@
 #include "game/DropItems.h"
 #include "game/EnemyGroups.h"
 #include "game/GameProgress.h"
+#include "game/GameSaveDataManager.h"
 #include "game/LevelCameras.h"
 #include "game/PlaceMath.h"
 #include "game/ScreenFade.h"
@@ -1084,7 +1085,7 @@ static void TestThings(void)
             Made.m_Arguments.Add(Argument);
         }
 
-        for (const std::span<const ScriptCommand> Commands : { GetProgressCommands(), GetPlayerCommands() })
+        for (const std::span<const ScriptCommand> Commands : { GetProgressCommands(), GetPlayerCommands(), GetSavingCommands() })
         {
             for (const ScriptCommand& Command : Commands)
             {
@@ -1136,6 +1137,14 @@ static void TestThings(void)
     CHECK(Data.m_Money == 0);
     CHECK(Call("_GetPlayerLevel", {}) == -1); // there is nobody
     Progress.StartNewGame();
+
+    // The endings are for all save files; a number that is none changes nothing.
+    CHECK(Call("_IsClearDScenario", {}) == 0 && Call("_IsClearEScenario", {}) == 0);
+    Call("_SetClearScenario", { 3 });
+    Call("_SetClearScenario", { 6 });
+    CHECK(Call("_IsClearDScenario", {}) == 1 && Call("_IsClearEScenario", {}) == 0);
+    CHECK(GameSaveDataManager::GetInstance().GetSystemData()->m_Endings == 8);
+    CScriptMan::GetInstance().SetSettings({});
 }
 
 /** @brief What the player's hands and feet do, where the camera is, and the switch for all places. */

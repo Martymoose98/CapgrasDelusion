@@ -5,6 +5,7 @@
 #include "game/CScriptMan.h"
 #include "game/FlagPoints.h"
 #include "game/GameMenus.h"
+#include "game/GameSaveDataManager.h"
 #include "game/LoadingScreen.h"
 
 /**
@@ -138,6 +139,34 @@ static void RequestDigitalLoading(ScriptCall&)
     capgras::NotBuilt(0x1406F1B10, "the loading screen of the new ending");
 }
 
+/** @brief What all save files share. It is written with the next save. */
+static SystemSaveData& ChangeSystemData(void)
+{
+    return GameSaveDataManager::GetInstance().ChangeSettings(static_cast<uint32_t>(CScriptMan::GetInstance().GetSettings().m_Language));
+}
+
+/** @brief One of the endings, 0 to 5, has been seen. 0x1406F8600 with 0x1403B2E70 (read). */
+static void SetEndingSeen(ScriptCall& Call)
+{
+    static constexpr int32_t kLast = 5;
+
+    if (Call.GetInt(0) >= 0 && Call.GetInt(0) <= kLast)
+    {
+        ChangeSystemData().m_Endings |= 1u << Call.GetInt(0);
+
+        CScriptMan::Settings New = CScriptMan::GetInstance().GetSettings();
+        New.m_Endings = ChangeSystemData().m_Endings;
+        CScriptMan::GetInstance().SetSettings(New);
+    }
+}
+
+/** @brief 0x1406F3F30 and 0x1406F3F80 with 0x1403B3CF0 (read). */
+template <uint8_t SystemSaveData::*Field>
+static void SetAccomplished(ScriptCall& Call)
+{
+    ChangeSystemData().*Field = Call.GetInt(0) != 0 ? 1 : 0;
+}
+
 static constexpr ScriptCommand kSavingCommands[] = {
     { "_RequestSeriousDiaryLoading", &RequestSeriousDiary },
     { "_RequestDigitalizeLoading", &RequestDigitalLoading },
@@ -146,6 +175,9 @@ static constexpr ScriptCommand kSavingCommands[] = {
     { "_SetActiveFlagPoint", &SetActiveFlagPoint },
     { "_SetAccessFlagPoint", &SetAccessFlagPoint },
     { "_StartWarpPointSelectWindow", &StartWarpPointSelectWindow },
+    { "_SetClearScenario", &SetEndingSeen },
+    { "_SetAccomplishedEndingD", &SetAccomplished<&SystemSaveData::m_HasAccomplishedD> },
+    { "_SetAccomplishedEndingE", &SetAccomplished<&SystemSaveData::m_HasAccomplishedE> },
     { "_StartGameSave", &StartGameSave },
     { "_StartOptionSave", &StartOptionSave },
     { "_StartSaveDEnd", &StartSaveAfterD },

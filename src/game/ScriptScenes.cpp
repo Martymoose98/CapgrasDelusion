@@ -112,6 +112,38 @@ void ScriptScenes::Load(int32_t Scene)
     }
 }
 
+std::optional<tp::K_MATH::CMatrix> ScriptScenes::FindPoint(int32_t Number) const
+{
+    const std::span<const uint8_t> File = FindFile("point", 0);
+    const capgras::ByteRange Bytes(File.data(), File.size());
+    const auto* const pHeader = reinterpret_cast<const EmtHeader*>(File.data());
+
+    for (uint32_t Node = 0; Node < CEmtPlayer::GetNodeCount(Bytes, pHeader); ++Node)
+    {
+        const std::string_view Name = CEmtPlayer::GetNodeName(Bytes, pHeader, Node);
+        const size_t Mark = Name.find('_');
+        const std::string Digits(Mark != std::string_view::npos ? Name.substr(Mark + 1) : Name);
+        tp::K_MATH::CMatrix Place;
+
+        if (atoi(Digits.c_str()) == Number && CEmtPlayer(Bytes, pHeader, Node).GetMatrix(0.0f, Place))
+        {
+            return Place;
+        }
+    }
+
+    return std::nullopt;
+}
+
+const tp::effect_lib::CEffect* ScriptScenes::FindEffect(int32_t Group, size_t Index) const noexcept
+{
+    if (Group < 0 || Group >= kGroupCount || Index >= m_Effects[static_cast<size_t>(Group)].size())
+    {
+        return nullptr;
+    }
+
+    return SnowEffectMan::GetInstance().Find(m_Effects[static_cast<size_t>(Group)][Index]);
+}
+
 void ScriptScenes::Set(int32_t Scene, int32_t Group, Kind Only)
 {
     const std::span<const uint8_t> File = FindScene(Scene);

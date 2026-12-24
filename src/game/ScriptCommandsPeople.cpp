@@ -2,10 +2,14 @@
 
 #include <cmath>
 #include <iterator>
+#include <memory>
 #include <numbers>
+#include <optional>
 
 #include "capgras/Log.h"
+#include "game/ActorMan.h"
 #include "game/ActorRanges.h"
+#include "game/ActorWhiteBook.h"
 #include "game/CActorDoor.h"
 #include "game/CActorHasScript.h"
 #include "game/CActorHumanNpc.h"
@@ -19,6 +23,7 @@
 #include "game/ScriptPathScenes.h"
 #include "game/ScriptScenes.h"
 #include "game/StateActionOpenDoor.h"
+#include "libtp/effect_lib/CEffect.h"
 
 /** @brief Commands about the people, animals, enemies, things and doors of a map. */
 
@@ -73,6 +78,117 @@ static void PutAtPoint(ScriptCall& Call)
     {
         ScriptActors::GetInstance().Put(What, Call.GetInt(0), Call.GetInt(1), Place);
     }
+}
+
+/** @brief At a place out of the map's file of places. 0x1406EFF50 (read). Not built: the last argument lets them take shape slowly. */
+static void PutEnemyAtScenePoint(ScriptCall& Call)
+{
+    if (const std::optional<CMatrix> Place = ScriptScenes::GetInstance().FindPoint(Call.GetInt(2)))
+    {
+        ScriptActors::GetInstance().Put(Kind::Enemy, Call.GetInt(0), Call.GetInt(1), *Place);
+    }
+}
+
+/**
+ * @brief At a place, turned about all three axes, in degrees. 0x1406F03B0 (read, but for the order of the turns, which is inferred). Not built: whether they take shape slowly,
+ * and whether they look for the floor.
+ */
+static void PutEnemyTurned(ScriptCall& Call)
+{
+    CMatrix Place = tp::K_MATH::MakeRotationY(Call.GetFloat(6) * kRadiansPerDegree);
+    Place = Place * tp::K_MATH::MakeRotationX(Call.GetFloat(5) * kRadiansPerDegree) *
+            tp::K_MATH::MakeRotationZ(Call.GetFloat(7) * kRadiansPerDegree);
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, { Call.GetFloat(2), Call.GetFloat(3), Call.GetFloat(4) });
+    ScriptActors::GetInstance().Put(Kind::Enemy, Call.GetInt(0), Call.GetInt(1), Place);
+}
+
+/** @brief How many enemies are so near to the player, over all three axes. 0x1406EB410 (read). */
+static void CountEnemiesNearPlayer(ScriptCall& Call)
+{
+    const CActor* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+    int32_t Count = 0;
+
+    for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
+    {
+        const bool Counts = pPlayer != nullptr && (Actor->GetKind() & CActor::Kind_Enemy) != 0 && Actor->IsAlive();
+        Count += Counts && tp::K_MATH::GetLength(Actor->GetPosition() - pPlayer->GetPosition()) <= Call.GetFloat(0) ? 1 : 0;
+    }
+
+    Call.Answer(Count);
+}
+
+/** @brief A motion on one of the channels of a model, on top of what it does: a face with its eyes closed, for one. */
+static void PlayOnChannel(CActor* pActor, int32_t Channel, const char* pMotion, float BlendSeconds, bool Loops, float Speed, float Frame)
+{
+    auto* const pModel = dynamic_cast<CActorModelBase*>(pActor);
+    const int32_t Named = pModel != nullptr && pModel->GetMotion().IsCreated() ? pModel->GetMotion().Find(pMotion)
+                                                                               : tp::mot::MotionPackages::kNoMotion;
+
+    if (Named == tp::mot::MotionPackages::kNoMotion)
+    {
+        return;
+    }
+
+    tp::mot::MotionOrder Order;
+    Order.m_Motion = Named;
+    Order.m_bLoops = Loops;
+    Order.m_Start = tp::mot::MotionOrder::Start::GoOn;
+    Order.m_BlendTime = BlendSeconds;
+    Order.m_Speed = Speed;
+    Order.m_Frame = Frame;
+    pModel->Play(Channel, Order);
+}
+
+/** @brief The motion, its channel, seconds to get there, whether it repeats, how fast, and where it begins. 0x1406F54C0, 0x140705750 (read). */
+template <bool IsUnique>
+static void SetMotionOnChannel(ScriptCall& Call)
+{
+    PlayOnChannel(FindActor<IsUnique>(Call), Call.GetInt(2), Call.GetText(1), Call.GetFloat(3), Call.GetInt(4) != 0, Call.GetFloat(5),
+                  Call.GetFloat(6));
+}
+
+static constexpr float kUsualBlendSeconds = 0.2f; // 0x140ABEBE4
+
+/**
+ * @brief The whole body at once, whatever it does. 0x140703240 (read). Not built: after a motion that does not repeat, retail goes back to the
+ * one before.
+ */
+static void SetUniqueMotion(ScriptCall& Call)
+{
+    PlayOnChannel(FindActor<true>(Call), 0, Call.GetText(1), kUsualBlendSeconds, Call.GetInt(2) != 0, 1.0f, 0.0f);
+}
+
+/** @brief For somebody of a scene of the map. 0x1406F8DF0 (read). */
+static void SetSceneActorMotion(ScriptCall& Call)
+{
+    PlayOnChannel(ScriptScenes::GetInstance().Find(Call.GetInt(0)), 0, Call.GetText(1), kUsualBlendSeconds, Call.GetInt(2) != 0, 1.0f, 0.0f);
+}
+
+/** @brief Where the first effect of a group is, and its angle about y in degrees; the zero point without one. 0x1406EAAC0 (read). */
+static void GetEffectPlace(ScriptCall& Call)
+{
+    const tp::effect_lib::CEffect* const pEffect = ScriptScenes::GetInstance().FindEffect(Call.GetInt(0), 0);
+    const CMatrix Place = pEffect != nullptr ? pEffect->GetTransform() : CMatrix();
+    const CVector Position = Place.GetColumn(tp::K_MATH::kTranslationColumn);
+    const CVector Forward = Place.GetColumn(tp::K_MATH::kForwardColumn);
+
+    Call.Answer(Position.m_X);
+    Call.m_Answers.Add(Position.m_Y);
+    Call.m_Answers.Add(Position.m_Z);
+    Call.m_Answers.Add(std::atan2(Forward.m_X, Forward.m_Z) / kRadiansPerDegree);
+}
+
+/** @brief Whether the book that flies along is there, and a point as it sees it, in the world. 0x1406ECA40 (read). */
+static void GetBookPlace(ScriptCall& Call)
+{
+    const snow::ActorWhiteBook* const pBook = snow::PlayableManager::GetInstance().GetBook();
+    const bool IsThere = pBook != nullptr && pBook->IsActive();
+    const CVector Point = IsThere ? tp::K_MATH::Transform(pBook->GetMatrix(), { Call.GetFloat(0), Call.GetFloat(1), Call.GetFloat(2) }) : CVector();
+
+    Call.Answer(IsThere ? 1 : 0);
+    Call.m_Answers.Add(Point.m_X);
+    Call.m_Answers.Add(Point.m_Y);
+    Call.m_Answers.Add(Point.m_Z);
 }
 
 /** @brief A group of the map's table. 0x1406EFE80 (read): its second argument lets them take shape little by little. */
@@ -532,6 +648,15 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_AddActorRangeCallbackWithGroup", &AddActorRangeCallback<false> },
     { "_RemoveActorRangeCallback", &RemoveActorRangeCallback<true> },
     { "_RemoveActorRangeCallbackWithGroup", &RemoveActorRangeCallback<false> },
+    { "_PutActorEnemyToEmt", &PutEnemyAtScenePoint },
+    { "_PutActorEnemyToWorldDetail", &PutEnemyTurned },
+    { "_GetNearPlayerEnemyNum", &CountEnemiesNearPlayer },
+    { "_GetEffectPosition", &GetEffectPlace },
+    { "_GetWhiteBookPosition", &GetBookPlace },
+    { "_SetActorMotionWithGroup", &SetMotionOnChannel<false> },
+    { "_SetUniqueActorScriptActionSetMotionWithGroup", &SetMotionOnChannel<true> },
+    { "_SetUniqueActorMotionDirect", &SetUniqueMotion },
+    { "_SetEmtSceneActorMotion", &SetSceneActorMotion },
     { "_PutActorEnemyToPoint", &PutAtPoint<Kind::Enemy> },
     { "_PutActorEnemyToWorld", &PutAtPlace<Kind::Enemy> },
     { "_PutActorNpcToPoint", &PutAtPoint<Kind::Common> },
@@ -554,6 +679,7 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_SetActorScriptActionTurn", &LetActorTurn },
     { "_SetModelMotion", &SetActorsMotion },
     { "_SetUniqueActorPosition", &SetPosition },
+    { "_SetUniqueActorPosition2", &SetPosition },
     { "_SetUniqueActorPositionToPoint", &SetPositionToPoint },
     { "_StartActorScriptMode", &SetActorScriptMode<true, false> },
     { "_StartActorScriptModeGroupAll", &SetActorScriptMode<true, true> },

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <vector>
 
 #include "game/InfoWindow.h"
 #include "game/UiFont.h"
@@ -39,6 +40,13 @@ public:
     /** @brief A text as this window would show it, for the menus that show it on a page of their own. */
     std::optional<InfoWindowText> FindText(int32_t Number) const { return m_Texts.Find(static_cast<uint32_t>(Number)); }
 
+    /**
+     * @brief The parameters stay for the windows that come without any, until somebody forgets them; there are 16 at most. 0x1400DA940 and
+     * 0x1400DA960 (read).
+     */
+    void AddParameter(int32_t Value);
+    void ClearParameters(void) noexcept { m_Parameters.clear(); }
+
     /** @brief 0x14045FBC0 (read). */
     void Close(void);
     void Update(const MenuInput& Input, float DeltaSeconds);
@@ -56,6 +64,7 @@ private:
     WindowInfoWidget m_Widget;
     InfoWindow m_Window;
     InfoWindowText m_Shown;
+    std::vector<int32_t> m_Parameters; // 0x1410F0F30
     bool m_bIsAnswered = false;
     int32_t m_Next = InfoWindowChoice::kEnds;
     bool m_bIsHeld = false;    // the game stands still for it

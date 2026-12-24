@@ -112,8 +112,12 @@ static void SetWeaponPositionInEvent(ScriptCall& Call)
     snow::PlayableManager::GetInstance().SetWeaponInHandInScenes(Call.GetInt(0) != 0);
 }
 
-/** @brief The picture comes out of the colour that a scene has laid over it: _FadeIn with the scenes' own cover; nothing reads its third number. 0x1406E90A0 (read). */
-static void FadeInEvent(ScriptCall& Call)
+/**
+ * @brief The picture comes out of the colour that a scene has laid over it, or goes under it: _FadeIn and _FadeOut with the scenes' own cover.
+ * Nothing reads the third number. 0x1406E90A0 and 0x1406E9220 (read).
+ */
+template <void (ScreenFade::*Function)(ScreenFade::Colour, float) noexcept>
+static void FadeEvent(ScriptCall& Call)
 {
     const auto Colour = static_cast<ScreenFade::Colour>(Call.GetInt(1));
     const bool IsKnown =
@@ -121,8 +125,14 @@ static void FadeInEvent(ScriptCall& Call)
 
     if (IsKnown)
     {
-        ScreenFade::GetSceneInstance().ShowPicture(Colour, Call.GetFloat(0));
+        (ScreenFade::GetSceneInstance().*Function)(Colour, Call.GetFloat(0));
     }
+}
+
+/** @brief 0x1406E9330 (read). */
+static bool WaitForEventFade(ScriptCall&)
+{
+    return !ScreenFade::GetSceneInstance().IsDone();
 }
 
 // ---- its sound --------------------------------------------------------------------------------------------------------------------------
@@ -161,7 +171,9 @@ static void PlayMa(ScriptCall& Call)
 static constexpr ScriptCommand kEventCommands[] = {
     { "_ClearMa", &DoNothing },
     { "_EndPollingEventSkip", &EndPollingSkip },
-    { "_FadeInEvent", &FadeInEvent },
+    { "_FadeInEvent", &FadeEvent<&ScreenFade::ShowPicture> },
+    { "_FadeOutEvent", &FadeEvent<&ScreenFade::HidePicture> },
+    { "_FadeWaitEvent", &WaitForEventFade },
     { "_IsInEventScene", &IsInEventScene },
     { "_LoadEventScene", &LoadEventScene },
     { "_PlayMa", &PlayMa },
