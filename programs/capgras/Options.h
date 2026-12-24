@@ -89,6 +89,7 @@ struct Options
     std::string m_GpuTimesPath;   // empty: nothing is measured
     std::string m_BindingsPath;   // empty: nobody looks at what the shaders miss
     std::vector<KeyPress> m_Keys; // empty: the player's own devices
+    int32_t m_GiveUps = 0;        // so many times the player leaves by "Exit" after losing, whatever m_Keys says; then those count again
     std::string m_TypedText; // into the question for a name
     bool m_bDebugLayer = false;
     bool m_bTakeFocus = true;

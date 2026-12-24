@@ -657,7 +657,10 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
 
     if (IsMark)
     {
-        Held = static_cast<uint8_t>(1u << static_cast<uint32_t>(FightButton::Slot1));
+        // The lance lies on the first button and the blast on the second one, and the player learns the blast first.
+        static constexpr int32_t kLance = 6;
+        const FightButton Magic = GameProgress::GetInstance().HasMagic(kLance) ? FightButton::Slot1 : FightButton::Slot2;
+        Held = static_cast<uint8_t>(1u << static_cast<uint32_t>(Magic));
     }
 
     PlayerInput Input;

@@ -425,6 +425,7 @@ const char* Options::GetUsage(void) noexcept
            "                    lookright|lookdown|wheel|middle|click_<x>_<y>|point_<x>_<y>|pad|pad_up|pad_down|pad_left|\n"
            "                    pad_right|pad_a|pad_b|pad_x|pad_y|pad_lb|pad_rb|pad_lt|pad_rt|pad_start|pad_back,...]\n"
            "           [--type <the player's name>]\n"
+           "           [--give-up <times>], with --keys: so many times the player leaves by \"Exit\" after losing\n"
            "A key with *80 behind it is held for 80 frames.\n"
            "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";
@@ -645,6 +646,13 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     if (Name == "--keys")
     {
         return ParseKeys(Value, m_Keys);
+    }
+
+    if (Name == "--give-up")
+    {
+        m_GiveUps = static_cast<int32_t>(strtol(Value, nullptr, kDecimal));
+
+        return m_GiveUps > 0;
     }
 
     if (Name == "--type")

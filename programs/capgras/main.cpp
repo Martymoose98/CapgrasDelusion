@@ -593,7 +593,14 @@ protected:
         std::array<tp::hid::PadRawState, tp::hid::kPadCount> Pads;
         tp::hid::MouseRawState Mouse;
         Mouse.m_Wheel = m_WheelSum;
-        const KeyPress* const pNext = m_NextKey < m_Options.m_Keys.size() ? &m_Options.m_Keys[m_NextKey] : nullptr;
+        // On the screen after losing: to "Exit", choose it, and say yes.
+        static constexpr KeyPress kGivesUp[] = { { 0, tp::hid::KeyCode::Right, 0 }, { 0, tp::hid::KeyCode::Enter, 0 },
+                                                 { 0, tp::hid::KeyCode::Enter, 0 } };
+
+        const std::span<const KeyPress> Written = m_Options.m_Keys;
+        const bool GivesUp = !m_GameOver.IsClosed() && m_GiveUpKey < static_cast<size_t>(m_Options.m_GiveUps) * std::size(kGivesUp);
+        size_t& Which = GivesUp ? m_GiveUpKey : m_NextKey;
+        const KeyPress* const pNext = GivesUp ? &kGivesUp[Which % std::size(kGivesUp)] : Which < Written.size() ? &Written[Which] : nullptr;
 
         m_ListeningFrames = IsListening() ? m_ListeningFrames + 1 : 0;
 
@@ -605,7 +612,7 @@ protected:
         {
             // The last one of these frames is without the key, so that the same one can follow.
             --m_KeyFramesLeft;
-            m_NextKey += m_KeyFramesLeft == 0 ? 1 : 0;
+            Which += m_KeyFramesLeft == 0 ? 1 : 0;
         }
 
         if (pNext != nullptr && m_KeyFramesLeft > 0)
@@ -856,6 +863,7 @@ private:
     uint64_t m_DrawnLayers = 0;
     uint64_t m_ShownFrames = 0;
     size_t m_NextKey = 0; // of the command line
+    size_t m_GiveUpKey = 0; // of all that --give-up asks for
     uint64_t m_KeyFramesLeft = 0;
     uint64_t m_ListeningFrames = 0;
     int32_t m_WheelSum = 0; // of a mouse that the command line moves
