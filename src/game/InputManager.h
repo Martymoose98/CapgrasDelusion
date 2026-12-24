@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdint>
 
+#include "game/InputBindings.h"
 #include "game/MenuInput.h"
 #include "game/PlayerInput.h"
 #include "libtp/fwk/Win32Application.h"
@@ -38,25 +39,9 @@ public:
     void Update(const tp::hid::Keyboard::KeySet& Keys, const tp::hid::MouseRawState& Mouse,
                 const std::array<tp::hid::PadRawState, tp::hid::kPadCount>& Pads, bool IsActive);
 
-    /** @brief The player's keys for walking, which move a selection too: W, S, A and D in a new system save (0x1403B3240, read). */
-    struct WalkKeys
-    {
-        tp::hid::KeyCode m_Forward = tp::hid::KeyCode::W;
-        tp::hid::KeyCode m_Back = tp::hid::KeyCode::S;
-        tp::hid::KeyCode m_Left = tp::hid::KeyCode::A;
-        tp::hid::KeyCode m_Right = tp::hid::KeyCode::D;
-    };
-
-    void SetWalkKeys(const WalkKeys& Value) noexcept { m_WalkKeys = Value; }
-
-    /** @brief The keys for the actions 0x2000012 and 0x2000013; these are the ones of a new system save (0x1403D1E10, read; measured). */
-    struct MenuKeys
-    {
-        tp::hid::KeyCode m_Menu = tp::hid::KeyCode::P;
-        tp::hid::KeyCode m_Map = tp::hid::KeyCode::M;
-    };
-
-    void SetMenuKeys(const MenuKeys& Value) noexcept { m_MenuKeys = Value; }
+    /** @brief Which button and which key does what, by the player's settings. */
+    void SetBindings(const InputBindings& Value) noexcept { m_Bindings = Value; }
+    const InputBindings& GetBindings(void) const noexcept { return m_Bindings; }
 
     /** @brief The setting that exchanges A and B, 0x1411FE00E: true in a new system save. */
     void SetDecidesWithA(bool Value) noexcept { m_bDecidesWithA = Value; }
@@ -113,8 +98,11 @@ public:
 private:
     void UpdatePlayerInput(void) noexcept;
 
+    /** @brief What the button and the key for something did in this frame: ButtonBits. */
+    uint8_t GetActionBits(InputAction Which) const;
+
     /** @brief PlayerInput::m_FightHeld. */
-    uint8_t GetFightButtons(const tp::hid::Pad& PlayerPad) const noexcept;
+    uint8_t GetFightButtons(void) const;
 
     std::atomic<HWND> m_hWindow = nullptr; // set last, when the devices are there
     tp::hid::Keyboard::RawDevice* m_KeyboardDevice = nullptr;
@@ -131,8 +119,7 @@ private:
     bool m_bHoldsPointer = false;                                // 0x14443E48F
     PointerUse m_PointerUse = PointerUse::Game;                  // ours
     bool m_bDecidesWithA = true;
-    WalkKeys m_WalkKeys;
-    MenuKeys m_MenuKeys;
+    InputBindings m_Bindings;
     MenuInput m_MenuInput;                                       // +0x13F8
     PlayerInput m_PlayerInput;
     SkipInput m_SkipInput;

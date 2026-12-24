@@ -1,5 +1,7 @@
 #include "game/GameMenus.h"
 
+#include <utility>
+
 #include "capgras/Log.h"
 #include "game/CSaveDataMan.h"
 #include "game/CScriptMan.h"
@@ -15,6 +17,7 @@
 #include "game/SystemShortScreen.h"
 #include "game/TitleScreen.h"
 #include "game/UIManager.h"
+#include "game/WeaponMan.h"
 #include "game/WhiteBookScreen.h"
 
 using Menu = UIManager::Menu;
@@ -178,10 +181,130 @@ bool GameMenus::IsPlayersMenuOpen(void) const
     const UIManager& Menus = UIManager::GetInstance();
 
     return Menus.IsOpen(Menu::Home) || Menus.IsOpen(Menu::Quick) || Menus.IsOpen(Menu::LargeMap) || Menus.IsOpen(Menu::Options) ||
-           Menus.IsOpen(Menu::Shop) || Menus.IsOpen(Menu::Book);
+           Menus.IsOpen(Menu::Shop) || Menus.IsOpen(Menu::Book) || Menus.IsOpen(Menu::QuickMagic) ||
+           Menus.IsOpen(Menu::Tutorials) ||
+           (Menus.IsOpen(Menu::Records) && FindScreen<RecordScreen>(Menu::Records)->IsForPlayer());
 }
 
-void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
+GameMenus::HomeWish GameMenus::FindHomeWish(const MenuInput& Input, float DeltaSeconds)
+{
+    static constexpr float kHeldLong = 1.0f;
+
+    const GameSaveData& Data = GameProgress::GetInstance().GetData();
+    const uint8_t Bits = Input.m_bIsActive ? static_cast<uint8_t>(Input.m_Menu | Input.m_KeyCancel) : uint8_t(0); // Escape is ours
+
+    if (!UIManager::GetInstance().CanPlayerOpen())
+    {
+        m_bIsHomeHeld = false;
+        return HomeWish::None;
+    }
+
+    if ((Bits & BUTTON_PRESSED) != 0)
+    {
+        m_bIsHomeHeld = true;
+        m_HomeHeldSeconds = 0.0f;
+    }
+
+    if (!m_bIsHomeHeld)
+    {
+        return HomeWish::None;
+    }
+
+    m_HomeHeldSeconds += DeltaSeconds;
+    const bool IsLong = m_HomeHeldSeconds >= kHeldLong;
+
+    if (IsLong && (Data.m_bHasWhiteBook != 0 || Data.m_bIsKaineStory == 1) && UIManager::GetInstance().IsAllowed(UIManager::Switch::Magic))
+    {
+        m_bIsHomeHeld = false;
+        return HomeWish::Magic;
+    }
+
+    if ((Bits & BUTTON_HELD) != 0)
+    {
+        return HomeWish::None;
+    }
+
+    m_bIsHomeHeld = false;
+
+    return IsLong ? HomeWish::None : HomeWish::Home;
+}
+
+/** @brief The last weapon of a kind, or the first there is. 0x1404C9630 (read). @param Kind as in the save: 0 to 2 */
+static void TakeWeaponOfKind(size_t Kind)
+{
+    static constexpr int32_t kFirstWeapons[] = { 0, 20, 40 };
+
+    const int32_t Last = GameProgress::GetInstance().GetData().m_WeaponsOfKinds[Kind];
+    WeaponMan::GetInstance().Choose(Last >= 0 ? Last : kFirstWeapons[Kind]);
+}
+
+void GameMenus::UpdateQuickLists(const MenuInput& Input, float DeltaSeconds)
+{
+    using Kind = SystemShortScreen::Kind;
+    using Switch = UIManager::Switch;
+
+    static constexpr float kHeldLong = 1.0f; // as for the home menu
+
+    UIManager& Menus = UIManager::GetInstance();
+
+    if (!Menus.CanPlayerOpen() || !Input.m_bIsActive || FindScreen<SystemShortScreen>(Menu::Quick) == nullptr)
+    {
+        m_QuickHeld.reset();
+        return;
+    }
+
+    if ((Input.m_QuickLists.front() & BUTTON_PRESSED) != 0 && Menus.IsAllowed(Switch::Items))
+    {
+        OpenQuickMenu(Kind::QuickItems);
+        return;
+    }
+
+    for (size_t Button = 1; Button < Input.m_QuickLists.size(); ++Button)
+    {
+        if ((Input.m_QuickLists[Button] & BUTTON_PRESSED) != 0)
+        {
+            m_QuickHeld = Button;
+            m_QuickHeldSeconds = 0.0f;
+        }
+    }
+
+    if (!m_QuickHeld)
+    {
+        return;
+    }
+
+    m_QuickHeldSeconds += DeltaSeconds;
+    const bool IsLong = m_QuickHeldSeconds >= kHeldLong;
+
+    if (!IsLong && (Input.m_QuickLists[*m_QuickHeld] & BUTTON_HELD) != 0)
+    {
+        return;
+    }
+
+    const SystemSaveData* const pSystem = GameSaveDataManager::GetInstance().GetSystemData();
+    const bool HasKinds = GameProgress::GetInstance().IsSecondHalf();
+    const bool SwitchesByShort = HasKinds && pSystem != nullptr && pSystem->m_SwitchesWeaponsQuickly != 0;
+    const size_t Which = *std::exchange(m_QuickHeld, std::nullopt);
+
+    if (!Menus.IsAllowed(Switch::Weapons))
+    {
+        return;
+    }
+
+    if (IsLong != SwitchesByShort)
+    {
+        if (HasKinds)
+        {
+            TakeWeaponOfKind(Which - 1);
+        }
+    }
+    else if (SystemShortScreen::CanOpen(static_cast<Kind>(Which)))
+    {
+        OpenQuickMenu(static_cast<Kind>(Which));
+    }
+}
+
+void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive, float DeltaSeconds)
 {
     m_bHasLostFocus = !IsWindowActive && (m_bHasLostFocus || m_bWasWindowActive);
     m_bWasWindowActive = IsWindowActive;
@@ -214,12 +337,19 @@ void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
         return;
     }
 
+    UpdateQuickLists(Input, DeltaSeconds);
+
     if (!Menus.IsOpen(Menu::Home))
     {
-        const bool IsAsked = Input.IsMenuPressed() || Input.IsKeyCancelPressed() || (m_bOpensWithoutFocus && m_bHasLostFocus &&
-                                                                                        !SystemSettings::GetInstance().PlaysWithoutFocus());
+        const HomeWish Wish = FindHomeWish(Input, DeltaSeconds);
+        const bool IsAsked =
+            Wish == HomeWish::Home || (m_bOpensWithoutFocus && m_bHasLostFocus && !SystemSettings::GetInstance().PlaysWithoutFocus());
 
-        if (IsAsked && Menus.CanPlayerOpen())
+        if (Wish == HomeWish::Magic)
+        {
+            Menus.Open(Menu::QuickMagic);
+        }
+        else if (IsAsked && Menus.CanPlayerOpen())
         {
             Menus.Open(Menu::Home);
             m_bIsHomeAsked = true;
@@ -257,11 +387,20 @@ void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive)
 
         case HomeEntry::Items:
         case HomeEntry::Weapons:
-            OpenQuickMenu(*Choice == HomeEntry::Items ? SystemShortScreen::Kind::Items : SystemShortScreen::Kind::Weapons);
+        {
+            using Kind = SystemShortScreen::Kind;
+
+            const Kind Items = GameProgress::GetInstance().GetData().m_bIsKaineStory == 1 ? Kind::KaineItems : Kind::Items;
+            OpenQuickMenu(*Choice == HomeEntry::Items ? Items : Kind::Weapons);
+            break;
+        }
+
+        case HomeEntry::Tutorials:
+            Menus.Open(Menu::Tutorials);
             break;
 
-        default:
-            capgras::NotBuilt(0x1404D76C0, "magic and orders in the home menu");
+        case HomeEntry::Magic: // pages of the home menu itself
+        case HomeEntry::Orders:
             break;
         }
     }
@@ -271,23 +410,73 @@ bool GameMenus::HidesGauges(void) const
 {
     const WhiteBookScreen* const pBook = FindScreen<WhiteBookScreen>(Menu::Book);
 
-    return pBook != nullptr && pBook->IsDown();
+    return (pBook != nullptr && pBook->IsDown()) || IsRecordOpen();
 }
 
 void GameMenus::UpdateBook(void)
 {
     UIManager& Menus = UIManager::GetInstance();
 
-    if (Menus.IsOpen(Menu::Book) && Menus.IsDone(Menu::Book))
+    for (const Menu Number : { Menu::Book, Menu::QuickMagic, Menu::Tutorials })
     {
-        Menus.Close(Menu::Book);
+        if (Menus.IsOpen(Number) && Menus.IsDone(Number))
+        {
+            Menus.Close(Number);
+        }
+    }
+}
+
+void GameMenus::OpenRecord(const RecordScreen::Request& What)
+{
+    if (RecordScreen* const pRecord = FindScreen<RecordScreen>(Menu::Records); pRecord != nullptr && !IsRecordOpen())
+    {
+        capgras::Log("a paper opens: the thing %d, the picture \"%s\"", What.m_Item, What.m_Picture.c_str());
+        pRecord->SetRequest(What);
+        UIManager::GetInstance().Open(Menu::Records);
     }
 }
 
 void GameMenus::OpenDocument(int32_t Item)
 {
-    capgras::Log("the player reads the paper that is the thing %d", Item);
-    capgras::NotBuilt(0x1404AB290, "letters and other papers");
+    OpenRecord({ .m_Item = Item,
+                 .m_bHasBackground = false,
+                 .m_bIsFromBook = true,
+                 .m_OpenSound = static_cast<int32_t>(BookSound::TurnPage),
+                 .m_CloseSound = static_cast<int32_t>(BookSound::PageDown) });
+}
+
+bool GameMenus::IsRecordOpen(void) const { return UIManager::GetInstance().IsOpen(Menu::Records); }
+
+bool GameMenus::IsRecordMoving(void) const
+{
+    const RecordScreen* const pRecord = FindScreen<RecordScreen>(Menu::Records);
+
+    return pRecord != nullptr && IsRecordOpen() && pRecord->IsMoving();
+}
+
+void GameMenus::UpdateRecord(void)
+{
+    UIManager& Menus = UIManager::GetInstance();
+
+    if (IsRecordOpen() && Menus.IsDone(Menu::Records))
+    {
+        Menus.Close(Menu::Records);
+    }
+}
+
+void GameMenus::CloseRecord(bool AtOnce)
+{
+    if (!IsRecordOpen())
+    {
+        return;
+    }
+
+    FindScreen<RecordScreen>(Menu::Records)->End();
+
+    if (AtOnce)
+    {
+        UIManager::GetInstance().Close(Menu::Records);
+    }
 }
 
 void GameMenus::OpenSaveMenu(SaveloadMenuRootSequence::Mode Purpose, int32_t SavePoint)

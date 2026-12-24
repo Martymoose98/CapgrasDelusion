@@ -91,7 +91,7 @@ public:
 
     /**
      * @brief The layer's own overlay, or that of the composition it is in; none further out. 0x14083A420 and slot 3, which is 0x14083A280
-     * (read).
+     * (read). That a composition of another file takes that of its place is inferred from the files.
      */
     virtual std::optional<Overlay> GetOverlay(void) const noexcept;
 
@@ -302,6 +302,9 @@ public:
      */
     void Attach(std::unique_ptr<CompositionNode> Child);
 
+    /** @brief The composition into which this one was put, or null. */
+    const CompositionNode* GetPlace(void) const noexcept { return m_pPlace; }
+
     /** @brief Whether a point of the root's picture is in the area of this composition. */
     bool Contains(const Vector2& Point) const noexcept;
 
@@ -325,6 +328,7 @@ private:
     void ComputeChildWorlds(void) noexcept;
 
     const Composition& m_Composition;
+    const CompositionNode* m_pPlace = nullptr;
     const Marker* m_pMarker = nullptr;
     float m_Time = 0.0f;
     std::optional<float> m_TimeShare;

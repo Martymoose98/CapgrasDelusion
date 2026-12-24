@@ -61,3 +61,11 @@ std::optional<ui_colors::TextColor> ui_colors::Find(const tp::res::ResourcePack&
 
     return TextColor{ MakeLinear(Found->m_Text), MakeLinear(Found->m_Shadow) };
 }
+
+void ui_colors::Set(const tp::tanda::CompositionNode& Owner, const char* Layer, const std::optional<TextColor>& Color)
+{
+    if (auto* const pText = dynamic_cast<tp::tanda::TextNode*>(Owner.Find(Layer)))
+    {
+        pText->SetColor(Color ? std::optional(Color->m_Letters) : std::nullopt, Color ? std::optional(Color->m_Shadow) : std::nullopt);
+    }
+}

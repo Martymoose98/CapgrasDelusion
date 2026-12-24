@@ -36,10 +36,19 @@ void UIManager::Open(Menu Number)
 
     if (!IsOpen(Number))
     {
-        // A menu that opens over another one is drawn later.
-        const int32_t Priority = kMenuPriority - CountOpen();
+        // A menu that opens over others is drawn after all of them. One of these may have opened over a menu that is gone by now.
+        Wanted.m_Priority = kMenuPriority;
+
+        for (const Entry& Other : m_Entries)
+        {
+            if (&Other != &Wanted && IsOpen(static_cast<Menu>(&Other - m_Entries.data())))
+            {
+                Wanted.m_Priority = std::min(Wanted.m_Priority, Other.m_Priority - 1);
+            }
+        }
+
         Wanted.m_bIsWanted = true;
-        GameLoopTaskManager::GetInstance().Add(*Wanted.m_pScreen, Priority, true, GameLoopTask::Group::Game);
+        GameLoopTaskManager::GetInstance().Add(*Wanted.m_pScreen, Wanted.m_Priority, true, GameLoopTask::Group::Game);
     }
 }
 

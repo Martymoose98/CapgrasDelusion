@@ -105,6 +105,7 @@
 #include "libtp/rs/PassDecal.h"
 #include "libtp/rs/SystemBuffers.h"
 #include "libtp/tanda/Node.h"
+#include "libtp/tanda/Triangles.h"
 #include "libtp/xon/Bxon.h"
 #include "wwise/AkVorbisDecoder.h"
 #include "wwise/CAkAction.h"
@@ -4484,10 +4485,10 @@ static void TestInput(void)
     CHECK(Input.m_StickUp == (BUTTON_PRESSED | BUTTON_HELD) && Input.m_StickDown == 0 && !Input.m_bHasAnyButton);
 
     // The settings of the save: B decides, and other keys for walking.
-    InputManager::WalkKeys Walk;
-    Walk.m_Left = KeyCode::Home;
+    InputBindings Bindings;
+    Bindings.SetKey(InputKey::Left, KeyCode::Home);
     Manager.SetDecidesWithA(false);
-    Manager.SetWalkKeys(Walk);
+    Manager.SetBindings(Bindings);
     Keys.reset();
     Keys.set(static_cast<size_t>(KeyCode::Home));
     Keys.set(static_cast<size_t>(KeyCode::D));
@@ -4496,6 +4497,26 @@ static void TestInput(void)
     CHECK(Input.IsDecidePressed() && !Input.IsCancelPressed() && Input.IsStartPressed());
     CHECK(Input.m_PadRight == (BUTTON_PRESSED | BUTTON_HELD) && Input.m_PadLeft == 0);
     CHECK((Input.m_KeyWalkLeft & BUTTON_PRESSED) != 0 && (Input.m_KeyWalkRight & BUTTON_PRESSED) != 0 && Input.m_KeyLeft == 0);
+
+    // The player's own buttons: here magic 1 lies on the pad's cross and on no key, and nothing opens the home menu.
+    std::array<uint8_t, InputBindings::kActions> PadButtons;
+    std::array<uint8_t, InputBindings::kActions> ActionKeys;
+    std::array<uint8_t, InputBindings::kKeys> OtherKeys;
+    PadButtons.fill(InputBindings::kNothing);
+    ActionKeys.fill(InputBindings::kNothing);
+    OtherKeys.fill(InputBindings::kNothing);
+    PadButtons[static_cast<size_t>(InputAction::Magic1)] = 3; // to the right
+    ActionKeys[static_cast<size_t>(InputAction::Jump)] = static_cast<uint8_t>(KeyCode::D);
+    Pads[1].m_Buttons = 0;
+    Keys.reset();
+    Manager.Update(Keys, Mouse, Pads, true);
+    Manager.SetBindings(InputBindings(PadButtons, ActionKeys, OtherKeys));
+    Pads[1].m_Buttons = tp::hid::PAD_START | tp::hid::PAD_RIGHT;
+    Keys.set(static_cast<size_t>(KeyCode::D));
+    Manager.Update(Keys, Mouse, Pads, true);
+    CHECK(Input.m_Magic[0] == (BUTTON_PRESSED | BUTTON_HELD) && Input.m_Magic[1] == 0 && Input.m_Menu == 0);
+    CHECK(Manager.GetPlayerInput().m_bJumpPressed && Input.m_KeyWalkRight == 0);
+    Manager.SetBindings(InputBindings());
     Manager.SetDecidesWithA(true);
 
     // Nothing counts without the window.
@@ -7741,8 +7762,42 @@ static void TestCameraShakes(void)
     CHECK(IsNear(Matrix.GetColumn(tp::K_MATH::kForwardColumn), Forward) && !IsNear(Matrix.GetColumn(tp::K_MATH::kUpColumn), Up));
 }
 
+/** @brief Outlines with corners that point inwards: the triangles have the same area, and none lies outside. */
+static void TestTriangles(void)
+{
+    using tp::tanda::Vector2;
+
+    const auto GetArea = [](std::span<const Vector2> Outline)
+    {
+        float Sum = 0.0f;
+
+        for (const std::array<size_t, 3>& One : tp::tanda::CutIntoTriangles(Outline))
+        {
+            const Vector2& A = Outline[One[0]];
+            const Vector2& B = Outline[One[1]];
+            const Vector2& C = Outline[One[2]];
+            Sum += std::fabs((B.m_X - A.m_X) * (C.m_Y - A.m_Y) - (C.m_X - A.m_X) * (B.m_Y - A.m_Y)) / 2.0f;
+        }
+
+        return Sum;
+    };
+
+    const Vector2 Square[] = { { 0, 0 }, { 2, 0 }, { 2, 2 }, { 0, 2 } };
+    CHECK(tp::tanda::CutIntoTriangles(Square).size() == 2 && GetArea(Square) == 4.0f);
+
+    // A frame that is open at one place: a fan from its first corner would cover the middle.
+    const Vector2 Open[] = { { 0, 0 }, { 6, 0 }, { 6, 6 }, { 0, 6 }, { 0, 5 }, { 5, 5 }, { 5, 1 }, { 0, 1 } };
+    CHECK(tp::tanda::CutIntoTriangles(Open).size() == std::size(Open) - 2 && GetArea(Open) == 16.0f);
+    std::vector<Vector2> Backwards(std::rbegin(Open), std::rend(Open));
+    CHECK(GetArea(Backwards) == 16.0f);
+
+    const Vector2 Flat[] = { { 0, 0 }, { 1, 0 }, { 2, 0 }, { 3, 0 } };
+    CHECK(tp::tanda::CutIntoTriangles(Flat).empty() && tp::tanda::CutIntoTriangles({}).empty());
+}
+
 int main(void)
 {
+    TestTriangles();
     TestHash();
     TestRelPtr();
     TestText();

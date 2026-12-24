@@ -16,7 +16,8 @@ struct KeyPress // in the menus
 {
     uint64_t m_Frame;
     tp::hid::KeyCode m_Key;
-    uint32_t m_PadButtons; // PadButtons, instead of a key
+    uint32_t m_PadButtons;     // PadButtons, instead of a key
+    uint32_t m_HeldFrames = 0; // how long it is held, 0 for a short moment
 
     /** @brief Or what the mouse does in each of its frames, which then lies over the window: pixels, turns of the wheel, MouseButtons. */
     struct MouseMove

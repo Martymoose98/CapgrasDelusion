@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <utility>
 
-void SystemShortRootSequence::Start(std::vector<QuickRow> Rows)
+void SystemShortRootSequence::Start(std::vector<QuickRow> Rows, int32_t Cursor)
 {
     m_Rows = std::move(Rows);
     m_State = State::Opens;
@@ -11,10 +11,10 @@ void SystemShortRootSequence::Start(std::vector<QuickRow> Rows)
     m_First = 0;
     m_Steps.Reset();
 
-    // It begins at the weapon in the hand.
+    const auto Last = static_cast<int32_t>(m_Rows.size()) - 1;
     const auto InHand = std::ranges::find(m_Rows, true, &QuickRow::m_bIsInHand);
     m_View.Open();
-    Move(InHand != m_Rows.end() ? static_cast<int32_t>(InHand - m_Rows.begin()) : 0);
+    Move(InHand != m_Rows.end() ? static_cast<int32_t>(InHand - m_Rows.begin()) : std::clamp(Cursor, 0, std::max(Last, 0)));
 }
 
 void SystemShortRootSequence::Move(int32_t Cursor)
@@ -47,11 +47,18 @@ void SystemShortRootSequence::Update(const MenuInput& Input, float DeltaSeconds)
 
     case State::Waits:
     {
-        if (Input.IsCancelPressed() || m_Rows.empty())
+        const bool IsOwnButton = m_OwnButton && Input.m_bIsActive && (Input.m_QuickLists[*m_OwnButton] & BUTTON_PRESSED) != 0;
+
+        if (Input.IsCancelPressed() || IsOwnButton)
         {
             m_View.PlaySe(QuickSound::Done);
             Close();
             break;
+        }
+
+        if (m_Rows.empty())
+        {
+            break; // it only says that there is nothing
         }
 
         const int32_t Place = Input.m_bIsActive && Input.m_bHasMouseMoved ? m_View.FindPlaceAt(Input.m_MouseX, Input.m_MouseY) : -1;

@@ -92,6 +92,7 @@ private:
     {
         MenuScreen* m_pScreen = nullptr;
         bool m_bIsWanted = false; // from Open to Close; the task itself follows a frame later
+        int32_t m_Priority = 0;   // of its task, since it was opened
     };
 
     int32_t CountOpen(void) const noexcept;

@@ -35,12 +35,6 @@ static constexpr const char* kCentralLayer = "home_btn_group";
 static constexpr const char* kStatusLayer = "status_txt";
 static constexpr const char* kQuestLayer = "quest_txt";
 static constexpr const char* kButtonLayers[] = { "menu_btn_01", "menu_btn_02", "menu_btn_03", "menu_btn_04" };
-/** @brief 0x1400C0FC0 (read). */
-static constexpr ButtonHelp::Entry kHelp[] = {
-    { ButtonHelp::Button::Stick, ButtonHelp::Words::Select },
-    { ButtonHelp::Button::Decide, ButtonHelp::Words::Confirm },
-    { ButtonHelp::Button::Back, ButtonHelp::Words::Back },
-};
 
 static constexpr const char* kLineLayers[] = { "01_category_txt", "02_category_txt", "03_category_txt" };
 
@@ -67,6 +61,8 @@ enum HomeText : int32_t
     HomeText_ShadowOfOptions = 10022500,
     HomeText_ShadowOfItems = 10022600,
     HomeText_ShadowOfWeapons = 10022700,
+    HomeText_Tutorials = 30090000,
+    HomeText_ShadowOfTutorials = 30090300,
 };
 
 /** @brief What stands faint behind a button: the same word, or an English one in the four languages with other letters (measured). */
@@ -84,6 +80,8 @@ static HomeText GetShadowOf(HomeEntry Entry) noexcept
         return HomeText_ShadowOfMagic;
     case HomeEntry::Book:
         return HomeText_ShadowOfBook;
+    case HomeEntry::Tutorials:
+        return HomeText_ShadowOfTutorials;
     default:
         return HomeText_ShadowOfOptions;
     }
@@ -103,6 +101,8 @@ static HomeText GetTextOf(HomeEntry Entry) noexcept
         return HomeText_Magic;
     case HomeEntry::Book:
         return HomeText_Book;
+    case HomeEntry::Tutorials:
+        return HomeText_Tutorials;
     default:
         return HomeText_Options;
     }
@@ -116,6 +116,8 @@ bool SystemHomeScreen::OnInitialize(State)
         const char* const Names[Pack_Count] = { kPackName,
                                                 kBackPackName,
                                                 menu_parts::kCirclePackName,
+                                                menu_parts::kArrowPackName,
+                                                menu_parts::kCheckPackName,
                                                 ButtonHelp::kPackName,
                                                 RenderProcessDefault::kShaderPackName,
                                                 GetFontPackName(m_Font.m_Language),
@@ -141,8 +143,9 @@ bool SystemHomeScreen::OnInitialize(State)
         return true;
     }
 
-    const bool HasBook = GameProgress::GetInstance().GetData().m_bHasWhiteBook != 0;
-    const SystemHomeRootSequence::Offers Offers = SystemHomeRootSequence::MakeOffers(HasBook, ItemUse::HasUsable());
+    const GameSaveData& Data = GameProgress::GetInstance().GetData();
+    const SystemHomeRootSequence::Offers Offers =
+        SystemHomeRootSequence::MakeOffers(Data.m_bHasWhiteBook != 0, ItemUse::HasUsable(), Data.m_bIsKaineStory == 1);
     ShowButtons(Offers);
     ShowStatus();
     ShowQuest();
@@ -182,7 +185,13 @@ bool SystemHomeScreen::CreatePicture(void)
         }
     }
 
-    if (!m_Back || std::ranges::find(m_Buttons, nullptr) != m_Buttons.end())
+    m_Tools.m_pFont = &m_Font;
+    m_Tools.m_pTexts = &m_Texts;
+    m_Tools.m_pArrow = &*m_Packs[Pack_Arrow];
+    m_Tools.m_pCheck = &*m_Packs[Pack_Check];
+
+    if (!m_Back || std::ranges::find(m_Buttons, nullptr) != m_Buttons.end() ||
+        !m_Magic.Create(m_Tools, *m_Packs[Pack_Circle], *m_pAll) || !m_Orders.Create(m_Tools, *m_Packs[Pack_Circle], *m_pAll))
     {
         m_Root.reset();
         return false;
@@ -206,6 +215,9 @@ bool SystemHomeScreen::OnFinalize(void)
         List.Reset();
     }
 
+    m_Magic = {};
+    m_Orders = {};
+    m_Tools = {};
     m_Buttons = {};
     m_Circles = {};
     m_pAll = nullptr;
@@ -232,9 +244,12 @@ void SystemHomeScreen::ShowButtons(const SystemHomeRootSequence::Offers& Offers)
 {
     for (size_t Button = 0; Button < kButtonCount; ++Button)
     {
-        const std::string& Text = m_Texts.Get(GetTextOf(Offers[Button].m_Entry));
-        m_Font.SetText(*m_Buttons[Button], "btn_txt", Text);
-        m_Font.SetText(*m_Buttons[Button], "btn_shadow_txt", m_Texts.Get(GetShadowOf(Offers[Button].m_Entry)));
+        const HomeEntry Entry = Offers[Button].m_Entry;
+        const bool IsMagic = Entry == HomeEntry::Magic; // whose name changes
+        const int32_t Text = IsMagic ? HomeMagicTitle::Get().m_Text : GetTextOf(Entry);
+        const int32_t Shadow = IsMagic ? HomeMagicTitle::Get().m_Shadow : GetShadowOf(Entry);
+        m_Font.SetText(*m_Buttons[Button], "btn_txt", m_Texts.Get(Text));
+        m_Font.SetText(*m_Buttons[Button], "btn_shadow_txt", m_Texts.Get(Shadow));
     }
 }
 
@@ -366,6 +381,49 @@ std::optional<HomeButton> SystemHomeScreen::FindButtonAt(float X, float Y) const
     return Found != m_Buttons.end() ? std::optional(static_cast<HomeButton>(Found - m_Buttons.begin())) : std::nullopt;
 }
 
+void SystemHomeScreen::OpenInner(HomeEntry Which)
+{
+    m_Inner = Which;
+
+    // The other buttons get faint, and the picture in the middle goes. 0x1404DCC40 (read).
+    for (size_t Button = 0; Button < kButtonCount; ++Button)
+    {
+        if (m_Circles[Button] == nullptr || !m_Circles[Button]->IsVisible())
+        {
+            m_Buttons[Button]->PlayMarker("unselected_in", true);
+        }
+    }
+
+    BookTools::SetShown(*m_pAll->FindComposition(kCentralLayer), "neutral_img", false);
+
+    if (Which == HomeEntry::Magic)
+    {
+        m_Magic.Open();
+    }
+    else
+    {
+        m_Orders.Open();
+    }
+}
+
+HomePageResult SystemHomeScreen::UpdateInner(const MenuInput& Input, float DeltaSeconds)
+{
+    const bool IsMagic = m_Inner == HomeEntry::Magic;
+    const HomePageResult Result = IsMagic ? m_Magic.Update(Input, DeltaSeconds) : m_Orders.Update(Input, DeltaSeconds);
+
+    if (Result == HomePageResult::Back)
+    {
+        BookTools::SetShown(*m_pAll->FindComposition(kCentralLayer), "neutral_img", true);
+
+        if (IsMagic)
+        {
+            m_pAll->PlayMarker("skill_close", true);
+        }
+    }
+
+    return Result;
+}
+
 void SystemHomeScreen::PlaySe(HomeSound Sound) { TaskSound::GetInstance().PlaySe(static_cast<uint32_t>(Sound)); }
 
 void SystemHomeScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
@@ -375,7 +433,7 @@ void SystemHomeScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
         return;
     }
 
-    m_Sequence.Update(m_Input.GetMenuInput());
+    m_Sequence.Update(m_Input.GetMenuInput(), Frame.m_DeltaSeconds);
     m_Back->UpdateTree(Frame.m_DeltaSeconds);
     m_Root->UpdateTree(Frame.m_DeltaSeconds);
     m_Help.Update(Frame.m_DeltaSeconds);

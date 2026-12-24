@@ -165,7 +165,7 @@ private:
     static constexpr uint32_t kFramesInFlight = tp::gx::SceneMesh::kFramesInFlight;
 
     bool HasMap(void) const noexcept { return m_bFollowsGame || !m_MapName.empty(); }
-    static void LearnAll(void);
+    void LearnAll(void) const;
     bool Prepare(void);
     void PutModelOnFloor(void);
     void CreateModel(void);

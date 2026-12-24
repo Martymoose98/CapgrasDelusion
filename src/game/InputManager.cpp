@@ -48,6 +48,11 @@ static uint8_t GetMouseBits(const tp::hid::Mouse& Source, uint8_t Button) noexce
 /** @brief 0x140077210 (read). */
 static uint8_t GetKeyBits(const Keyboard& Source, KeyCode Key)
 {
+    if (Key == KeyCode::None)
+    {
+        return 0;
+    }
+
     return GetButtonBits(Source.IsPressed(Key), Source.IsHeld(Key), Source.IsReleased(Key));
 }
 
@@ -239,8 +244,8 @@ void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mou
     m_MenuInput.m_PadLeftTrigger = GetPadBits(PlayerPad, tp::hid::PAD_LEFT_TRIGGER);
     m_MenuInput.m_PadRightTrigger = GetPadBits(PlayerPad, tp::hid::PAD_RIGHT_TRIGGER);
     m_MenuInput.m_PadStart = GetPadBits(PlayerPad, tp::hid::PAD_START);
-    m_MenuInput.m_Menu = GetPadBits(PlayerPad, tp::hid::PAD_START) | GetKeyBits(m_Keyboard, m_MenuKeys.m_Menu); // the pad's: 0x1403D1B60
-    m_MenuInput.m_Map = GetPadBits(PlayerPad, tp::hid::PAD_BACK) | GetKeyBits(m_Keyboard, m_MenuKeys.m_Map);
+    m_MenuInput.m_Menu = GetActionBits(InputAction::Menu);
+    m_MenuInput.m_Map = GetActionBits(InputAction::Map);
     m_MenuInput.m_PadDecide = GetPadBits(PlayerPad, m_bDecidesWithA ? tp::hid::PAD_A : tp::hid::PAD_B);
     m_MenuInput.m_PadCancel = GetPadBits(PlayerPad, m_bDecidesWithA ? tp::hid::PAD_B : tp::hid::PAD_A);
     m_MenuInput.m_StickUp = GetStickBits(Before, Now, STICK_UP);
@@ -254,10 +259,10 @@ void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mou
     m_MenuInput.m_KeyDown = GetKeyBits(m_Keyboard, KeyCode::Down);
     m_MenuInput.m_KeyLeft = GetKeyBits(m_Keyboard, KeyCode::Left);
     m_MenuInput.m_KeyRight = GetKeyBits(m_Keyboard, KeyCode::Right);
-    m_MenuInput.m_KeyForward = GetKeyBits(m_Keyboard, m_WalkKeys.m_Forward);
-    m_MenuInput.m_KeyBack = GetKeyBits(m_Keyboard, m_WalkKeys.m_Back);
-    m_MenuInput.m_KeyWalkLeft = GetKeyBits(m_Keyboard, m_WalkKeys.m_Left);
-    m_MenuInput.m_KeyWalkRight = GetKeyBits(m_Keyboard, m_WalkKeys.m_Right);
+    m_MenuInput.m_KeyForward = GetKeyBits(m_Keyboard, m_Bindings.GetKey(InputKey::Forward));
+    m_MenuInput.m_KeyBack = GetKeyBits(m_Keyboard, m_Bindings.GetKey(InputKey::Back));
+    m_MenuInput.m_KeyWalkLeft = GetKeyBits(m_Keyboard, m_Bindings.GetKey(InputKey::Left));
+    m_MenuInput.m_KeyWalkRight = GetKeyBits(m_Keyboard, m_Bindings.GetKey(InputKey::Right));
 
     const bool HasDeskButton = m_Mouse.GetPressed() != 0 || m_Keyboard.IsAnyPressed();
     m_MenuInput.m_bHasAnyButton = m_MenuInput.m_bHasAnyPadButton || HasDeskButton;
@@ -287,6 +292,24 @@ void InputManager::Update(const Keyboard::KeySet& Keys, const MouseRawState& Mou
     m_SkipInput.m_bSkips = (PadPressed & tp::hid::PAD_START) != 0 || m_Keyboard.IsPressed(KeyCode::Escape);
 
     UpdatePlayerInput();
+
+    static constexpr InputAction kMagics[] = { InputAction::Magic1, InputAction::Magic2, InputAction::Magic3, InputAction::Magic4 };
+    static constexpr InputAction kQuickLists[] = { InputAction::Things, InputAction::Swords, InputAction::LargeSwords,
+                                                   InputAction::Spears };
+    const auto GetBits = [this](InputAction Which) { return GetActionBits(Which); };
+
+    std::ranges::transform(kMagics, m_MenuInput.m_Magic.begin(), GetBits);
+    std::ranges::transform(kQuickLists, m_MenuInput.m_QuickLists.begin(), GetBits);
+}
+
+/** @brief The button of the pad and the key for it together. 0x1403D44B0, 0x1403D3DB0 and 0x1403D41C0 (read). */
+uint8_t InputManager::GetActionBits(InputAction Which) const
+{
+    const uint32_t Button = m_Bindings.GetPadButton(Which);
+
+    const uint8_t PadBits = Button != 0 ? GetPadBits(m_Pads[m_PlayerPad], Button) : uint8_t(0);
+
+    return static_cast<uint8_t>(PadBits | GetKeyBits(m_Keyboard, m_Bindings.GetKey(Which)));
 }
 
 /** @brief Two keys that stand for a stick: 1, -1, or 0 for none and both. 0x1403D1F30 (read). */
@@ -313,22 +336,19 @@ static StickInput MakeStick(float X, float Y) noexcept
 }
 
 /**
- * @brief The pad's buttons are those of 0x1403D1B60 (read), the keys those of a new system save. That the mouse strikes is inferred: retail
- * has the two blows on keys that nobody would look for, and five places for the mouse (0x1403D2EA0). Ours: the middle button of the mouse
- * locks on as well, since the End key is far from the hand that walks.
+ * @brief That the mouse strikes is inferred: retail has the two blows on keys that nobody would look for, and five places for the mouse
+ * (0x1403D2EA0). Ours: the middle button of the mouse locks on as well, since the End key is far from the hand that walks.
  */
-uint8_t InputManager::GetFightButtons(const tp::hid::Pad& PlayerPad) const noexcept
+uint8_t InputManager::GetFightButtons(void) const
 {
     static constexpr struct
     {
-        uint32_t m_Pad;
-        KeyCode m_Key;
+        InputAction m_Action;
         uint8_t m_Mouse;
     } kButtons[static_cast<size_t>(FightButton::Count)] = {
-        { tp::hid::PAD_X, KeyCode::Oem2, tp::hid::MOUSE_LEFT },   { tp::hid::PAD_Y, KeyCode::Oem6, tp::hid::MOUSE_RIGHT },
-        { tp::hid::PAD_LEFT_SHOULDER, KeyCode::Q, 0 },            { tp::hid::PAD_RIGHT_SHOULDER, KeyCode::E, 0 },
-        { tp::hid::PAD_LEFT_TRIGGER, KeyCode::Control, 0 },       { tp::hid::PAD_RIGHT_TRIGGER, KeyCode::Shift, 0 },
-        { tp::hid::PAD_RIGHT_THUMB, KeyCode::End, tp::hid::MOUSE_MIDDLE },
+        { InputAction::Light, tp::hid::MOUSE_LEFT }, { InputAction::Heavy, tp::hid::MOUSE_RIGHT }, { InputAction::Magic1, 0 },
+        { InputAction::Magic2, 0 },                  { InputAction::Magic3, 0 },                   { InputAction::Magic4, 0 },
+        { InputAction::LockOn, tp::hid::MOUSE_MIDDLE },
     };
 
     uint8_t Held = 0;
@@ -337,7 +357,7 @@ uint8_t InputManager::GetFightButtons(const tp::hid::Pad& PlayerPad) const noexc
     {
         const auto& Button = kButtons[Index];
 
-        if ((PlayerPad.GetHeld() & Button.m_Pad) != 0 || m_Keyboard.IsHeld(Button.m_Key) || (m_Mouse.GetHeld() & Button.m_Mouse) != 0)
+        if ((GetActionBits(Button.m_Action) & BUTTON_HELD) != 0 || (m_Mouse.GetHeld() & Button.m_Mouse) != 0)
         {
             Held |= static_cast<uint8_t>(1u << Index);
         }
@@ -348,28 +368,29 @@ uint8_t InputManager::GetFightButtons(const tp::hid::Pad& PlayerPad) const noexc
 
 void InputManager::UpdatePlayerInput(void) noexcept
 {
-    // In a new system save, from keyconf_param.bxon; the pad's buttons are those of 0x1403D1B60. Retail works the walking key's part of the
-    // way out from the two stages of RunnerSpec (0x1403D1C50, read), which gives this for all three rows.
-    static constexpr KeyCode kJumpKey = KeyCode::Space;
-    static constexpr KeyCode kUseKey = KeyCode::F;
-    static constexpr KeyCode kSlowKey = KeyCode::Alt;
+    // Retail works the walking key's part of the way out from the two stages of RunnerSpec (0x1403D1C50, read), which gives this for all
+    // three rows.
     static constexpr float kSlowWay = 0.2375f;
 
+    const auto GetAxis = [this](InputKey Positive, InputKey Negative)
+    { return GetKeyAxis(m_Keyboard, m_Bindings.GetKey(Positive), m_Bindings.GetKey(Negative)); };
+
     const Pad& PlayerPad = m_Pads[m_PlayerPad];
-    const float KeyWay = m_Keyboard.IsHeld(kSlowKey) ? kSlowWay : 1.0f;
+    const float KeyWay = (GetKeyBits(m_Keyboard, m_Bindings.GetKey(InputKey::Slow)) & BUTTON_HELD) != 0 ? kSlowWay : 1.0f;
     const MouseRawState& Mouse = m_Mouse.GetState();
 
-    m_PlayerInput.m_Move = MakeStick(PlayerPad.GetLeftStickX() + GetKeyAxis(m_Keyboard, m_WalkKeys.m_Right, m_WalkKeys.m_Left) * KeyWay,
-                                     PlayerPad.GetLeftStickY() + GetKeyAxis(m_Keyboard, m_WalkKeys.m_Forward, m_WalkKeys.m_Back) * KeyWay);
-    m_PlayerInput.m_Look = { std::clamp(PlayerPad.GetRightStickX() + GetKeyAxis(m_Keyboard, KeyCode::Right, KeyCode::Left), -1.0f, 1.0f),
-                             std::clamp(PlayerPad.GetRightStickY() + GetKeyAxis(m_Keyboard, KeyCode::Up, KeyCode::Down), -1.0f, 1.0f) };
+    m_PlayerInput.m_Move = MakeStick(PlayerPad.GetLeftStickX() + GetAxis(InputKey::Right, InputKey::Left) * KeyWay,
+                                     PlayerPad.GetLeftStickY() + GetAxis(InputKey::Forward, InputKey::Back) * KeyWay);
+    m_PlayerInput.m_Look = { std::clamp(PlayerPad.GetRightStickX() + GetAxis(InputKey::LookRight, InputKey::LookLeft), -1.0f, 1.0f),
+                             std::clamp(PlayerPad.GetRightStickY() + GetAxis(InputKey::LookUp, InputKey::LookDown), -1.0f, 1.0f) };
 
     // A free pointer turns nothing. 0x1403D36F0 (read).
     m_PlayerInput.m_LookMouse = { m_bHoldsPointer ? static_cast<float>(Mouse.m_MovedX) : 0.0f,
                                   m_bHoldsPointer ? static_cast<float>(Mouse.m_MovedY) : 0.0f };
-    m_PlayerInput.m_bJumpPressed = (PlayerPad.GetPressed() & tp::hid::PAD_A) != 0 || m_Keyboard.IsPressed(kJumpKey);
-    m_PlayerInput.m_bJumpHeld = (PlayerPad.GetHeld() & tp::hid::PAD_A) != 0 || m_Keyboard.IsHeld(kJumpKey);
-    m_PlayerInput.m_bUsePressed = (PlayerPad.GetPressed() & tp::hid::PAD_B) != 0 || m_Keyboard.IsPressed(kUseKey);
-    m_PlayerInput.m_bResetsView = (PlayerPad.GetPressed() & tp::hid::PAD_RIGHT_THUMB) != 0;
-    m_PlayerInput.m_FightHeld = GetFightButtons(PlayerPad);
+    const uint8_t Jump = GetActionBits(InputAction::Jump);
+    m_PlayerInput.m_bJumpPressed = (Jump & BUTTON_PRESSED) != 0;
+    m_PlayerInput.m_bJumpHeld = (Jump & BUTTON_HELD) != 0;
+    m_PlayerInput.m_bUsePressed = (GetActionBits(InputAction::Use) & BUTTON_PRESSED) != 0;
+    m_PlayerInput.m_bResetsView = (PlayerPad.GetPressed() & m_Bindings.GetPadButton(InputAction::LockOn)) != 0;
+    m_PlayerInput.m_FightHeld = GetFightButtons();
 }

@@ -6,6 +6,7 @@
 #include <string>
 
 #include "game/ButtonHelp.h"
+#include "game/HomePages.h"
 #include "game/InputManager.h"
 #include "game/MenuScreen.h"
 #include "game/SystemHome.h"
@@ -24,6 +25,13 @@ class SystemHomeScreen final : public MenuScreen, public SystemHomeView
 public:
     static constexpr const char* kPackName = "ui/tanda/system_menu/system_home"; // in the widgets' parameters
     static constexpr const char* kBackPackName = "ui/tanda/common/back";
+
+    /** @brief The buttons that its pages know, too. 0x1400C0FC0 (read). */
+    static constexpr ButtonHelp::Entry kHelp[] = {
+        { ButtonHelp::Button::Stick, ButtonHelp::Words::Select },
+        { ButtonHelp::Button::Decide, ButtonHelp::Words::Confirm },
+        { ButtonHelp::Button::Back, ButtonHelp::Words::Back },
+    };
 
     explicit SystemHomeScreen(const InputManager& Input) noexcept : m_Input(Input), m_Sequence(*this) {}
 
@@ -62,6 +70,8 @@ private:
         Pack_Picture,
         Pack_Back,
         Pack_Circle,
+        Pack_Arrow,
+        Pack_Check,
         Pack_Help,
         Pack_Shaders,
         Pack_Font,
@@ -86,6 +96,8 @@ private:
     void SetButtonLook(HomeButton Button, HomeLook Look) override;
     std::optional<HomeButton> FindButtonAt(float X, float Y) const override;
     void PlaySe(HomeSound Sound) override;
+    void OpenInner(HomeEntry Which) override;
+    HomePageResult UpdateInner(const MenuInput& Input, float DeltaSeconds) override;
 
     const InputManager& m_Input;
     std::array<tp::fnd::SharedHandle<tp::res::ResourcePack>, Pack_Count> m_Packs;
@@ -97,6 +109,10 @@ private:
     tp::tanda::CompositionNode* m_pAll = nullptr;                          // home_menu_all, of m_Root
     std::array<tp::tanda::CompositionNode*, kButtonCount> m_Buttons = {}; // menu_btn_01 to 04
     std::array<tp::tanda::CompositionNode*, kButtonCount> m_Circles = {}; // round the button that is chosen
+    BookTools m_Tools; // the font, the texts and the parts that the two pages need
+    HomeMagicPage m_Magic;
+    HomeOrdersPage m_Orders;
+    HomeEntry m_Inner = HomeEntry::Magic; // the page that is or was open
     SystemHomeRootSequence m_Sequence;
     tp::fwk::tanda::RenderProcessDefault m_Renderer;
     tp::rhi::RefPtr<tp::rhi::CommandList> m_Lists[kFramesInFlight];

@@ -4,10 +4,18 @@
 
 using Switch = UIManager::Switch;
 
-SystemHomeRootSequence::Offers SystemHomeRootSequence::MakeOffers(bool HasBook, bool HasItems)
+SystemHomeRootSequence::Offers SystemHomeRootSequence::MakeOffers(bool HasBook, bool HasItems, bool IsKaine)
 {
     const UIManager& Menus = UIManager::GetInstance();
     const Offer Things = { HomeEntry::Items, HasItems && Menus.IsAllowed(Switch::Items) };
+
+    if (IsKaine)
+    {
+        return { Offer{ HomeEntry::Magic, Menus.IsAllowed(Switch::Magic) },
+                 { HomeEntry::Options, true },
+                 { HomeEntry::Tutorials, Menus.IsAllowed(Switch::Tutorials) },
+                 Things };
+    }
 
     return { HasBook ? Offer{ HomeEntry::Magic, Menus.IsAllowed(Switch::Magic) } : Things,
              { HomeEntry::Options, true },
@@ -75,6 +83,15 @@ void SystemHomeRootSequence::Choose(HomeButton Button)
     const bool IsOptions = Wanted.m_Entry == HomeEntry::Options;
     m_View.PlaySe(IsBook ? HomeSound::OpenBook : IsOptions ? HomeSound::OpenOptions : HomeSound::Choose);
     m_View.SetButtonLook(Button, HomeLook::Chosen);
+
+    if (Wanted.m_Entry == HomeEntry::Magic || Wanted.m_Entry == HomeEntry::Orders)
+    {
+        m_View.OpenInner(Wanted.m_Entry);
+        m_State = State::Inner;
+
+        return;
+    }
+
     m_Choice = Wanted.m_Entry;
 
     if (IsOptions || Wanted.m_Entry == HomeEntry::Items || Wanted.m_Entry == HomeEntry::Weapons)
@@ -115,7 +132,7 @@ void SystemHomeRootSequence::Close(void)
     m_State = State::Closes;
 }
 
-void SystemHomeRootSequence::Update(const MenuInput& Input)
+void SystemHomeRootSequence::Update(const MenuInput& Input, float DeltaSeconds)
 {
     switch (m_State)
     {
@@ -144,6 +161,25 @@ void SystemHomeRootSequence::Update(const MenuInput& Input)
 
         break;
     }
+
+    case State::Inner:
+        switch (m_View.UpdateInner(Input, DeltaSeconds))
+        {
+        case HomePageResult::Back:
+            m_State = State::Opens;
+            ShowButtons();
+            break;
+
+        case HomePageResult::Closes:
+            m_View.PlaySe(HomeSound::Close);
+            Close();
+            break;
+
+        case HomePageResult::Stays:
+            break;
+        }
+
+        break;
 
     case State::Closes:
         m_State = m_View.IsGone() ? State::Gone : State::Closes;

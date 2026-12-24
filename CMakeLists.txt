@@ -490,6 +490,8 @@ add_library(libtp STATIC
     src/libtp/tanda/TextLayout.cpp
     src/libtp/tanda/TextLayout.h
     src/libtp/tanda/TextPictures.h
+    src/libtp/tanda/Triangles.cpp
+    src/libtp/tanda/Triangles.h
     src/libtp/thread/Thread.cpp
     src/libtp/thread/Thread.h
     src/libtp/xon/Bxon.h
@@ -1232,6 +1234,20 @@ add_library(game STATIC
     src/game/WeaponTexts.h
     src/game/WhiteBookScreen.cpp
     src/game/WhiteBookScreen.h
+    src/game/FragmentPicture.cpp
+    src/game/FragmentPicture.h
+    src/game/InputBindings.cpp
+    src/game/InputBindings.h
+    src/game/HomePages.cpp
+    src/game/HomePages.h
+    src/game/QuickMagicScreen.cpp
+    src/game/QuickMagicScreen.h
+    src/game/RecordScreen.cpp
+    src/game/RecordScreen.h
+    src/game/TutorialScreen.cpp
+    src/game/TutorialScreen.h
+    src/game/TandaScreen.cpp
+    src/game/TandaScreen.h
     src/game/WindAreaSettingMan.cpp
     src/game/WindAreaSettingMan.h
     src/game/WindowInfoWidget.cpp

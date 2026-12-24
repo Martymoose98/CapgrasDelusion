@@ -48,6 +48,8 @@
 #include "game/NameInputScreen.h"
 #include "game/OptionScreen.h"
 #include "game/PlayableManager.h"
+#include "game/QuickMagicScreen.h"
+#include "game/RecordScreen.h"
 #include "game/SaveMenuScreen.h"
 #include "game/ScriptSounds.h"
 #include "game/ShopScreen.h"
@@ -57,6 +59,7 @@
 #include "game/TaskSound.h"
 #include "game/TextInput.h"
 #include "game/TitleScreen.h"
+#include "game/TutorialScreen.h"
 #include "game/UIManager.h"
 #include "game/WhiteBookScreen.h"
 #include "libtp/fwk/GameLoopTaskManager.h"
@@ -362,6 +365,9 @@ protected:
         UIManager::GetInstance().Register(UIManager::Menu::LargeMap, m_LargeMap);
         UIManager::GetInstance().Register(UIManager::Menu::Shop, m_Shop);
         UIManager::GetInstance().Register(UIManager::Menu::Book, m_Book);
+        UIManager::GetInstance().Register(UIManager::Menu::Records, m_Record);
+        UIManager::GetInstance().Register(UIManager::Menu::QuickMagic, m_QuickMagic);
+        UIManager::GetInstance().Register(UIManager::Menu::Tutorials, m_Tutorials);
 
         if (m_Options.m_bShowsSceneList)
         {
@@ -383,6 +389,21 @@ protected:
         if (!m_Title.IsClosed())
         {
             return m_Title.GetMenu() != nullptr && m_Title.GetMenu()->IsListening();
+        }
+
+        if (!m_Record.IsClosed())
+        {
+            return m_Record.IsListening();
+        }
+
+        if (!m_QuickMagic.IsClosed())
+        {
+            return m_QuickMagic.IsListening();
+        }
+
+        if (!m_Tutorials.IsClosed())
+        {
+            return m_Tutorials.IsListening();
         }
 
         if (!m_SaveMenu.IsClosed())
@@ -513,7 +534,7 @@ protected:
 
         if (pNext != nullptr && m_KeyFramesLeft == 0 && m_ShownFrames >= pNext->m_Frame && m_ListeningFrames >= kSteadyFrames)
         {
-            m_KeyFramesLeft = kKeyFrames;
+            m_KeyFramesLeft = pNext->m_HeldFrames != 0 ? pNext->m_HeldFrames : kKeyFrames;
         }
         else if (pNext != nullptr && m_KeyFramesLeft > 0)
         {
@@ -701,6 +722,9 @@ private:
         m_LargeMap.SetLanguage(Language);
         m_Shop.SetLanguage(Language);
         m_Book.SetLanguage(Language);
+        m_Record.SetLanguage(Language);
+        m_QuickMagic.SetLanguage(Language);
+        m_Tutorials.SetLanguage(Language);
         m_OptionMenu.SetLanguage(Language);
     }
 
@@ -743,6 +767,9 @@ private:
     LargeMapScreen m_LargeMap{ InputManager::GetInstance() };
     ShopScreen m_Shop{ InputManager::GetInstance() };
     WhiteBookScreen m_Book{ InputManager::GetInstance() };
+    RecordScreen m_Record{ InputManager::GetInstance() };
+    QuickMagicScreen m_QuickMagic{ InputManager::GetInstance() };
+    TutorialScreen m_Tutorials{ InputManager::GetInstance() };
     uint64_t m_DrawnLayers = 0;
     uint64_t m_ShownFrames = 0;
     size_t m_NextKey = 0; // of the command line

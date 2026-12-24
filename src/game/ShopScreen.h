@@ -58,6 +58,7 @@ private:
         Pack_Shaders,
         Pack_Font,
         Pack_Texts,
+        Pack_Colors,
         Pack_Materials, // only where weapons are made better
         Pack_Count,
     };

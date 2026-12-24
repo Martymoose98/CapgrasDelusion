@@ -15,6 +15,7 @@
 #include "libtp/gx/ResShader.h"
 #include "libtp/gx/ResTexture.h"
 #include "libtp/tanda/TextLayout.h"
+#include "libtp/tanda/Triangles.h"
 
 namespace tp::fwk::tanda
 {
@@ -313,7 +314,10 @@ void RenderProcessDefault::AddSprite(const tp::tanda::SpriteNode& Node)
     AddWithOverlay(Picture, Node);
 }
 
-/** @brief A picture cut out along its corners: a fan of triangles from the first one, two to a quad. Ours; retail's was not read. */
+/**
+ * @brief A picture cut out along its corners, a triangle to a quad: many of the outlines have corners that point inwards. Some reach beyond
+ * the picture, where the texture has another one (measured), so they end at its edges.
+ */
 void RenderProcessDefault::AddSpriteShape(const tp::tanda::SpriteShapeNode& Node)
 {
     const std::vector<Vector2> Corners = Node.GetCorners();
@@ -326,10 +330,12 @@ void RenderProcessDefault::AddSpriteShape(const tp::tanda::SpriteShapeNode& Node
     }
 
     const tp::tanda::Sprite& Source = *Node.GetSprite();
+    const tp::tanda::Affine& World = Node.GetWorld();
+    m_Masks.push_back({ World.Apply({ 0.0f, 0.0f }), World.Apply({ Size.m_X, 0.0f }), World.Apply(Size), World.Apply({ 0.0f, Size.m_Y }) });
 
-    for (size_t First = 1; First + 1 < Corners.size(); First += 2)
+    for (const std::array<size_t, 3>& Triangle : tp::tanda::CutIntoTriangles(Corners))
     {
-        const std::array<size_t, kCornersPerQuad> Around = GetFanQuad(First, Corners.size());
+        const std::array<size_t, kCornersPerQuad> Around = { Triangle[0], Triangle[1], Triangle[2], Triangle[2] };
 
         Quad Picture = {};
         Picture.m_pTexture = &Node.GetTexture()->GetTextureView();
@@ -351,6 +357,8 @@ void RenderProcessDefault::AddSpriteShape(const tp::tanda::SpriteShapeNode& Node
 
         AddWithOverlay(Picture, Node);
     }
+
+    m_Masks.pop_back();
 }
 
 /** @brief In place of 0x14005F860, which cuts any outline into triangles: a white texture in the shape's colour. */

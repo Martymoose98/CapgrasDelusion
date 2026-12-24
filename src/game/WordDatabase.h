@@ -4,8 +4,10 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
+#include "game/TextDataMan.h"
 #include "libtp/res/ResourcePack.h"
 
 /** @brief A word that makes a magic, a weapon or an art of fighting better. 32 bytes in the file. */
@@ -95,6 +97,14 @@ public:
 
     /** @brief What of these kinds the player has: magics and arts by number, weapons in an order of their own. 0x1403C5A10 (read). */
     static std::vector<WordTarget> FindTargets(uint32_t Kinds);
+
+    static WordTarget GetWeapon(int32_t Weapon) noexcept;
+
+    /** @brief What a word makes better, as a text with its sign: 6110000 and on. In 0x1403C3F70 (read). */
+    static std::string Describe(const WordRecord& Word, const CTextDataMan& Texts);
+
+    /** @brief The same for all words that a target has, and a line that says so if there is none. In 0x1403C3F70 (read). */
+    std::vector<std::string> Describe(const WordTarget& Target, const CTextDataMan& Texts) const;
 
     /** @brief Whether a word does anything there. The table 0x140B90CE0, and the exception of 0x1403C38A0 (read). */
     static bool IsUseful(const WordRecord& Word, const WordTarget& Target) noexcept;

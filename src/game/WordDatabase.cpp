@@ -119,6 +119,43 @@ int32_t WordDatabase::GetNameText(const WordTarget& Target) noexcept
     return pWeapon != nullptr ? pWeapon->m_NameText : 0;
 }
 
+WordTarget WordDatabase::GetWeapon(int32_t Weapon) noexcept { return { WordTarget::Kind_Weapon, Weapon, kFirstWeaponPlace + Weapon }; }
+
+std::string WordDatabase::Describe(const WordRecord& Word, const CTextDataMan& Texts)
+{
+    static constexpr int32_t kFirstEffect = 6110000;
+    static constexpr int32_t kPlus = 6113000;
+    static constexpr int32_t kMinus = 6113100;
+    static constexpr int32_t kPercent = 6113400;
+
+    const bool IsCost = Word.m_Effect == WordRecord::Effect::MagicCost; // less is better
+
+    return Texts.Get(kFirstEffect + static_cast<int32_t>(Word.m_Effect) * kNextText) + Texts.Get(IsCost ? kMinus : kPlus) +
+           std::to_string(Word.GetValue()) + Texts.Get(kPercent);
+}
+
+std::vector<std::string> WordDatabase::Describe(const WordTarget& Target, const CTextDataMan& Texts) const
+{
+    static constexpr int32_t kNothing = 6101500;
+
+    std::vector<std::string> Lines;
+
+    for (const WordRecord::Place Where : { WordRecord::Place_Before, WordRecord::Place_Behind })
+    {
+        if (const WordRecord* const pWord = Find(Get(Target, Where)); pWord != nullptr && IsUseful(*pWord, Target))
+        {
+            Lines.push_back(Describe(*pWord, Texts));
+        }
+    }
+
+    if (Lines.empty())
+    {
+        Lines.push_back(Texts.Get(kNothing));
+    }
+
+    return Lines;
+}
+
 /** @brief The weapons that the player has. Two of the new version's own stay out until the story is far enough (0x1403C5A10, read). */
 static std::vector<WordTarget> FindWeapons(void)
 {
@@ -135,7 +172,7 @@ static std::vector<WordTarget> FindWeapons(void)
         if (WeaponMan::GetInstance().FindSpec(Weapon) != nullptr && Progress.GetData().m_WeaponLevels[Weapon] >= 0 &&
             (!IsLater || Progress.IsSecondHalf()))
         {
-            Weapons.push_back({ WordTarget::Kind_Weapon, Weapon, kFirstWeaponPlace + Weapon });
+            Weapons.push_back(WordDatabase::GetWeapon(Weapon));
         }
     }
 

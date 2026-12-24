@@ -20,6 +20,26 @@ static constexpr size_t kNameSize = 32;
 /** @brief How far the rows of all lists and the lines of all texts of the book are apart (measured in its file). */
 static constexpr float kRowHeight = 58.0f;
 
+const BookLook BookLook::kPaper = { .m_TextLayer = "txt",
+                                    .m_LineLayer = "decision_line",
+                                    .m_Line = menu_parts::kMenuLine,
+                                    .m_UpLayer = "arrow_black_up",
+                                    .m_DownLayer = "arrow_black_down",
+                                    .m_Up = menu_parts::kBlackArrowUp,
+                                    .m_Down = menu_parts::kBlackArrowDown,
+                                    .m_RowMarker = "show",
+                                    .m_OtherBarBase = nullptr };
+
+const BookLook BookLook::kDark = { .m_TextLayer = "txt_01",
+                                   .m_LineLayer = "decision_talk_line",
+                                   .m_Line = menu_parts::kTalkLine,
+                                   .m_UpLayer = "arrow_outline_up",
+                                   .m_DownLayer = "arrow_outline_down",
+                                   .m_Up = menu_parts::kArrowUp,
+                                   .m_Down = menu_parts::kArrowDown,
+                                   .m_RowMarker = "system",
+                                   .m_OtherBarBase = "base" };
+
 static bool IsUnder(const CompositionNode* pNode, float X, float Y)
 {
     return pNode != nullptr && pNode->IsDrawn() && pNode->Contains({ X * kCanvasSize.m_X, Y * kCanvasSize.m_Y });
@@ -185,28 +205,26 @@ void BookTools::HideBox(void) const
 
 // ---- What is beside a list or a text ---------------------------------------------------------------------------------------------
 
-/** @brief The names of the arrows and of the bar on a page, with a number behind them if the page has two. */
-static constexpr const char* kUpArrow = "arrow_black_up";
-static constexpr const char* kDownArrow = "arrow_black_down";
+/** @brief The names of the bar on a page, with a number behind them if the page has two. */
 static constexpr const char* kBar = "scroll_bar";
 static constexpr const char* kBarEnds[] = { "scroll_top", "scroll_bottom" };
 
 static void AttachArrows(const BookTools& Tools, const CompositionNode& Content, const std::string& Suffix)
 {
-    menu_parts::Attach(Content, (kUpArrow + Suffix).c_str(), *Tools.m_pArrow, menu_parts::kBlackArrowUp);
-    menu_parts::Attach(Content, (kDownArrow + Suffix).c_str(), *Tools.m_pArrow, menu_parts::kBlackArrowDown);
+    menu_parts::Attach(Content, (Tools.m_pLook->m_UpLayer + Suffix).c_str(), *Tools.m_pArrow, Tools.m_pLook->m_Up);
+    menu_parts::Attach(Content, (Tools.m_pLook->m_DownLayer + Suffix).c_str(), *Tools.m_pArrow, Tools.m_pLook->m_Down);
 }
 
 /**
  * @brief Arrows and bar, only beside what has more lines than are seen. The bar is as long as the share of them (0x140467A20, read): the
  * time of its composition says how far down its end is. How far down it begins is inferred, as in the options.
  */
-static void ShowScrollBar(const CompositionNode& Content, const std::string& Suffix, int32_t First, int32_t Seen, int32_t Count,
-                          bool IsShown)
+static void ShowScrollBar(const BookLook& Look, const CompositionNode& Content, const std::string& Suffix, int32_t First, int32_t Seen,
+                          int32_t Count, bool IsShown)
 {
     const bool HasMore = IsShown && Count > Seen;
-    BookTools::SetShown(Content, (kUpArrow + Suffix).c_str(), HasMore && First > 0);
-    BookTools::SetShown(Content, (kDownArrow + Suffix).c_str(), HasMore && First + Seen < Count);
+    BookTools::SetShown(Content, (Look.m_UpLayer + Suffix).c_str(), HasMore && First > 0);
+    BookTools::SetShown(Content, (Look.m_DownLayer + Suffix).c_str(), HasMore && First + Seen < Count);
 
     for (const char* const pEnd : kBarEnds)
     {
@@ -221,6 +239,11 @@ static void ShowScrollBar(const CompositionNode& Content, const std::string& Suf
     }
 
     pBar->SetVisible(HasMore);
+
+    if (Look.m_OtherBarBase != nullptr)
+    {
+        BookTools::SetShown(*pBar, Look.m_OtherBarBase, false);
+    }
 
     if (HasMore)
     {
@@ -290,9 +313,9 @@ bool BookList::Create(const BookTools& Tools, const CompositionNode& Content, co
             return false;
         }
 
-        m_Places[Index] = { pRow, menu_parts::Attach(*pRow, "decision_line", *Tools.m_pLine, menu_parts::kMenuLine),
-                            Tools.AttachIcon(*pRow) };
-        pRow->PlayMarker("show");
+        const BookLook& Look = *Tools.m_pLook;
+        m_Places[Index] = { pRow, menu_parts::Attach(*pRow, Look.m_LineLayer, *Tools.m_pLine, Look.m_Line), Tools.AttachIcon(*pRow) };
+        pRow->PlayMarker(Look.m_RowMarker);
         BookTools::SetShown(*pRow, "txt_mask", false); // for the letters that go one by one
 
         if (CompositionNode* const pCheck = menu_parts::Attach(*pRow, "check_icon", *Tools.m_pCheck, menu_parts::kCheck))
@@ -342,15 +365,15 @@ void BookList::SetMarked(bool IsMarked)
 
 void BookList::ShowBar(void) const
 {
-    ShowScrollBar(*m_pContent, m_Suffix, m_First, m_Seen, static_cast<int32_t>(m_Rows.size()), m_bIsVisible);
+    ShowScrollBar(*m_pTools->m_pLook, *m_pContent, m_Suffix, m_First, m_Seen, static_cast<int32_t>(m_Rows.size()), m_bIsVisible);
 }
 
 /** @brief 0x1404FF379 for things, 0x1404FFD45 for weapons, 0x1404FF780 for quests (read). */
 void BookList::ShowRow(const Row& Place, const BookRow& What, bool IsMarked) const
 {
     CompositionNode& Node = *Place.m_pNode;
-    m_pTools->SetText(Node, "txt", What.m_Name);
-    m_pTools->SetGrey(Node, "txt", What.m_bIsGrey);
+    m_pTools->SetText(Node, m_pTools->m_pLook->m_TextLayer, What.m_Name);
+    m_pTools->SetGrey(Node, m_pTools->m_pLook->m_TextLayer, What.m_bIsGrey);
     m_pTools->SetText(Node, "txt_02", What.m_Right);
     m_pTools->SetText(Node, "num", What.m_Count ? std::to_string(*What.m_Count) : std::string());
     m_pTools->SetText(Node, "num_02", What.m_Most ? std::to_string(*What.m_Most) : std::string());
@@ -703,7 +726,7 @@ void BookText::SetText(const std::string& Text)
 void BookText::Show(void) const
 {
     m_pText->SetOffset({ 0.0f, -m_LineHeight * static_cast<float>(m_First) });
-    ShowScrollBar(*m_pContent, m_Suffix, m_First, m_Seen, m_Lines, true);
+    ShowScrollBar(*m_pTools->m_pLook, *m_pContent, m_Suffix, m_First, m_Seen, m_Lines, true);
 }
 
 void BookText::Move(const MenuInput& Input, float DeltaSeconds, int32_t PageLines)

@@ -1,15 +1,17 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
 #include "game/MenuRepeat.h"
 
-/** @brief Its sounds, by the numbers of 0x1403CAA30. In 0x1404CDF10 (read), but for the step, which is inferred. */
+/** @brief Its sounds, by the numbers of 0x1403CAA30. In 0x1404CDF10 (read). */
 enum class QuickSound : uint32_t
 {
-    Step = 1,
+    Step = 4, // 0x1404CAF00 (read)
     Done = 2,
     Refused = 8,
     TakeWeapon = 42,
@@ -51,15 +53,19 @@ public:
 
 /**
  * @brief The list of things or weapons over the game. Class name from RTTI (vtable 0x140BF8BA8). What is chosen is used at once, and the
- * list closes; what cannot be used is refused (0x1404CDF10, read). Not built: that it runs while a button of the pad is held.
+ * list closes; what cannot be used is refused (0x1404CDF10, read).
  */
 class SystemShortRootSequence
 {
 public:
     explicit SystemShortRootSequence(SystemShortView& View) noexcept : m_View(View) {}
 
-    void Start(std::vector<QuickRow> Rows);
+    /** @param Cursor where the mark was the last time; a list of weapons begins at the one in the hand */
+    void Start(std::vector<QuickRow> Rows, int32_t Cursor = 0);
     void Update(const MenuInput& Input, float DeltaSeconds);
+
+    /** @brief Whether the button that has opened it was pressed once more: then it closes. In 0x1404CDF10 (read), for keys alone. */
+    void SetOwnButton(std::optional<size_t> QuickList) noexcept { m_OwnButton = QuickList; }
 
     bool IsDone(void) const noexcept { return m_State == State::Gone; }
     bool IsListening(void) const noexcept { return m_State == State::Waits; }
@@ -83,5 +89,6 @@ private:
     State m_State = State::Gone;
     int32_t m_Cursor = 0;
     int32_t m_First = 0;
+    std::optional<size_t> m_OwnButton; // of MenuInput::m_QuickLists
     MenuRepeat m_Steps;
 };

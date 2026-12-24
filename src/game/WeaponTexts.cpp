@@ -1,7 +1,7 @@
 #include "game/WeaponTexts.h"
 
-std::array<std::string, weapon_texts::kLines> weapon_texts::GetValues(const snow::WeaponSpec* pWeapon, int32_t Level,
-                                                                      const CTextDataMan& Texts)
+std::array<weapon_texts::Value, weapon_texts::kLines> weapon_texts::GetValues(const snow::WeaponSpec* pWeapon, int32_t Level,
+                                                                                const CTextDataMan& Texts)
 {
     static constexpr int32_t kAllOfIt = 100; // percent
     static constexpr int32_t kPlusText = 6113000;
@@ -20,6 +20,9 @@ std::array<std::string, weapon_texts::kLines> weapon_texts::GetValues(const snow
     const int32_t Class = snow::GetWeightClass(pWeapon->m_Kind, pStrength->m_Weight);
     const int32_t WeightText = Class > 0 ? kLightestText + (snow::kLightest - Class) * kNextText : kOffTheScaleText;
 
-    return { std::to_string(pStrength->m_Attack),
-             Texts.Get(kPlusText) + std::to_string(pStrength->m_Magic - kAllOfIt) + Texts.Get(kPercentText), Texts.Get(WeightText) };
+    const int32_t Magic = pStrength->m_Magic - kAllOfIt;
+
+    return { Value{ std::to_string(pStrength->m_Attack), pStrength->m_Attack },
+             Value{ Texts.Get(kPlusText) + std::to_string(Magic) + Texts.Get(kPercentText), Magic },
+             Value{ Texts.Get(WeightText), WeightText } };
 }

@@ -68,7 +68,8 @@ the pen (0x14005BD90 and 0x140059690, read). They are 0 in all others. A pad's b
 (Counted in all files under `ui/tanda`.)
 
 A colour overlay lies over the layer's picture; if the layer is a composition, over the pictures right in it, and none further in
-(0x14083A420). Mode 4 at its full strength multiplies the picture by the colour. In every other case the colour covers the picture by its
+(0x14083A420). Where a composition of another file is put into an empty one, the overlay of that place goes for all in it: the files have dark
+ones for white arrows on light paper (inferred). Mode 4 at its full strength multiplies the picture by the colour. In every other case the colour covers the picture by its
 strength, whatever the mode (0x140060830, read). The bars of the [gauges](../gauges.md) are one grey picture, coloured in this way.
 
 **Texts** are drawn once for each of their effects: the shadow, the glow, the letters themselves, the gradient, and last the letters again

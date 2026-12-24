@@ -49,7 +49,7 @@ struct GameSaveData
     float m_MagicPower[kFighterCount];           // +0x0058
     int32_t m_Level[kFighterCount];              // +0x0064: 0 is the first
     int32_t m_Experience[kFighterCount];         // +0x0070
-    uint8_t m_Unread7C[12];                      //
+    int32_t m_FightingStyles[kFighterCount];     // +0x007C: how the companions are to fight; the first is nobody's
     int32_t m_Weapon;                            // +0x0088
     int32_t m_WeaponsOfKinds[4];                 // +0x008C: the one of each kind that was chosen last; the last is the first Nier's
     int32_t m_Unread9C;                          // none

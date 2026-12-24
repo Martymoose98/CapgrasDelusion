@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/GameMenus.h"
 #include "game/GameProgress.h"
 #include "game/MapInfoWindow.h"
 #include "game/MenuParts.h"
@@ -234,7 +235,8 @@ WhiteBookScreen::Tab WhiteBookScreen::FindNext(Tab From, int32_t Step, bool HasF
 
 bool WhiteBookScreen::IsListening(void) const noexcept
 {
-    return m_Root != nullptr && !m_bCloses && m_pPaper->IsAtMarker("hide") && !GetTab().IsGliding();
+    return m_Root != nullptr && !m_bCloses && m_pPaper->IsAtMarker("hide") && !GetTab().IsGliding() &&
+           !GameMenus::GetInstance().IsRecordOpen();
 }
 
 void WhiteBookScreen::TurnTo(Tab Next, bool Forwards)
@@ -327,7 +329,11 @@ void WhiteBookScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
         }
     }
 
-    if (!m_bCloses)
+    if (GameMenus::GetInstance().IsRecordOpen())
+    {
+        m_Help.Hide(); // the paper has its own
+    }
+    else if (!m_bCloses)
     {
         m_Help.Show(GetTab().GetHelp());
     }

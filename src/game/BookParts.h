@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "game/ButtonHelp.h"
+#include "game/MenuParts.h"
 #include "game/MenuRepeat.h"
 #include "game/TextDataMan.h"
 #include "game/UiColors.h"
@@ -53,12 +54,30 @@ struct BookRow
     bool m_bIsNothing = false;           // nothing can be chosen there
 };
 
+/** @brief What is different between the pages of the book and the lists on the dark, which menus outside of it have. */
+struct BookLook
+{
+    const char* m_TextLayer; // of a row
+    const char* m_LineLayer; // below it, while it is marked
+    menu_parts::Part m_Line;
+    const char* m_UpLayer; // the arrows
+    const char* m_DownLayer;
+    menu_parts::Part m_Up;
+    menu_parts::Part m_Down;
+    const char* m_RowMarker;
+    const char* m_OtherBarBase; // of the bar beside a list, for the other look; null for none
+
+    static const BookLook kPaper;
+    static const BookLook kDark;
+};
+
 /** @brief The files and the few things that every part of the book needs. All that is in it has to stay as long as the book. */
 class BookTools
 {
 public:
     static constexpr int32_t kNextText = 100; // most texts that belong together are so far apart
 
+    const BookLook* m_pLook = &BookLook::kPaper;
     const UiFont* m_pFont = nullptr;
     const CTextDataMan* m_pTexts = nullptr;
     const tp::res::ResourcePack* m_pCheck = nullptr;

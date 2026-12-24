@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 
 /** @brief What a button did in this frame. The bits are retail's (0x1400772C0), the names ours. */
@@ -48,6 +49,8 @@ struct MenuInput
     uint8_t m_KeyWalkRight = 0;        // +0x3A
     uint8_t m_KeyForward = 0;          // +0x3B
     uint8_t m_KeyBack = 0;             // +0x3C
+    std::array<uint8_t, 4> m_Magic = {};      // the actions 0x200000D to 0x2000010, on which magic lies
+    std::array<uint8_t, 4> m_QuickLists = {}; // 0x2000014 and 0x2000017, 0x2000015, 0x2000016: things and three kinds of weapons
     bool m_bIsActive = false;          // +0x3E, nothing counts without it
     bool m_bHasMouseMoved = false;     // +0x40, moved or clicked
     bool m_bHasAnyButton = false;      // ours: the answer of 0x1404EEDE0, which reads the devices itself

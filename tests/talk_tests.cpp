@@ -31,6 +31,7 @@
 #include "game/LargeMapScreen.h"
 #include "game/MenuScreen.h"
 #include "game/QuestTable.h"
+#include "game/QuickMagicScreen.h"
 #include "game/RadioPlayer.h"
 #include "game/RadioTexts.h"
 #include "game/RadioWindow.h"
@@ -42,6 +43,7 @@
 #include "game/SystemHome.h"
 #include "game/SystemHomeScreen.h"
 #include "game/SystemShort.h"
+#include "game/SystemShortScreen.h"
 #include "game/TalkPages.h"
 #include "game/TalkPlayer.h"
 #include "game/TalkTexts.h"
@@ -887,7 +889,11 @@ public:
     }
 
     void PlaySe(HomeSound Sound) override { m_LastSound = Sound; }
+    void OpenInner(HomeEntry Which) override { m_Inner = Which; }
+    HomePageResult UpdateInner(const MenuInput& /*Input*/, float /*Seconds*/) override { return m_InnerResult; }
 
+    std::optional<HomeEntry> m_Inner;
+    HomePageResult m_InnerResult = HomePageResult::Stays;
     bool m_bIsShown = false;
     bool m_bHasPage = false;
     std::array<HomeLook, 4> m_Looks = {};
@@ -1201,7 +1207,23 @@ static void TestHome(void)
     Menu.Update(None);
     Menu.Update(Click);
     Menu.Update(None);
-    CHECK(Menu.IsDone() && Menu.GetChoice() == HomeEntry::Orders);
+    CHECK(View.m_Inner == HomeEntry::Orders && Menu.IsListening() && !Menu.GetChoice() && View.m_bHasPage);
+
+    // Orders and magic are pages of the menu itself: back from them it is there again, and an order closes it.
+    View.m_InnerResult = HomePageResult::Back;
+    Menu.Update(None);
+    Menu.Update(None);
+    CHECK(Menu.IsListening() && View.m_Looks[2] == HomeLook::Normal);
+    Menu.Update(Click);
+    View.m_InnerResult = HomePageResult::Closes;
+    Menu.Update(None);
+    Menu.Update(None);
+    CHECK(Menu.IsDone() && !Menu.GetChoice() && View.m_LastSound == HomeSound::Close);
+    View.m_InnerResult = HomePageResult::Stays;
+
+    // On the way to ending E there are pages about playing, and things below.
+    const Home::Offers Late = Home::MakeOffers(false, true, true);
+    CHECK(Late[0].m_Entry == HomeEntry::Magic && Late[2].m_Entry == HomeEntry::Tutorials && Late[3].m_Entry == HomeEntry::Items);
 
     // Behind the options it waits as well, but it is there again after them.
     MenuInput Left;
@@ -1252,16 +1274,16 @@ static void TestHomeWithoutFocus(void)
     GameMenus& Game = GameMenus::GetInstance();
     const auto Leave = [&Game](void)
     {
-        Game.UpdateHome({}, true);
-        Game.UpdateHome({}, false);
+        Game.UpdateHome({}, true, 0.0f);
+        Game.UpdateHome({}, false, 0.0f);
     };
 
     Menus.Register(Menu::Home, s_Home);
     Game.SetOpensWithoutFocus(true);
 
     // A window that never was the active one has lost nothing.
-    Game.UpdateHome({}, false);
-    Game.UpdateHome({}, false);
+    Game.UpdateHome({}, false, 0.0f);
+    Game.UpdateHome({}, false, 0.0f);
     CHECK(!Menus.IsOpen(Menu::Home));
 
     CHECK(!Game.IsPlayersMenuOpen());
@@ -1270,7 +1292,7 @@ static void TestHomeWithoutFocus(void)
 
     // Once for each time.
     Menus.Close(Menu::Home);
-    Game.UpdateHome({}, false);
+    Game.UpdateHome({}, false, 0.0f);
     CHECK(!Menus.IsOpen(Menu::Home));
 
     // Not while the player must not open it.
@@ -1297,6 +1319,58 @@ static void TestHomeWithoutFocus(void)
     CScriptMan::GetInstance().SetPause(CScriptMan::Pause_Actors | CScriptMan::Pause_Fight);
     CHECK(!Game.IsPlayersMenuOpen());
     CScriptMan::GetInstance().SetPause(0);
+
+    // The button opens it when it is let go. Who holds it for a second gets the magic on the buttons, but only with the book.
+    static QuickMagicScreen s_Magic(InputManager::GetInstance());
+    static constexpr float kShort = 0.1f;
+    static constexpr float kLong = 1.0f;
+
+    Menus.Register(Menu::QuickMagic, s_Magic);
+    MenuInput Pressed;
+    Pressed.m_bIsActive = true;
+    Pressed.m_Menu = BUTTON_PRESSED | BUTTON_HELD;
+    MenuInput Holding = Pressed;
+    Holding.m_Menu = BUTTON_HELD;
+    MenuInput Released = Pressed;
+    Released.m_Menu = BUTTON_RELEASED;
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.StartNewGame();
+
+    Game.UpdateHome(Pressed, true, kShort);
+    CHECK(!Menus.IsAnyOpen());
+    Game.UpdateHome(Released, true, kShort);
+    CHECK(Menus.IsOpen(Menu::Home));
+    Menus.Close(Menu::Home);
+
+    Game.UpdateHome(Pressed, true, kShort);
+    Game.UpdateHome(Holding, true, kLong);
+    Game.UpdateHome(Released, true, kShort);
+    CHECK(!Menus.IsAnyOpen());
+
+    Progress.GetData().m_bHasWhiteBook = 1;
+    Game.UpdateHome(Holding, true, kLong); // it was not pressed here
+    CHECK(!Menus.IsAnyOpen());
+    Game.UpdateHome(Pressed, true, kShort);
+    Game.UpdateHome(Holding, true, kLong);
+    CHECK(Menus.IsOpen(Menu::QuickMagic) && !Menus.IsOpen(Menu::Home) && Game.IsPlayersMenuOpen());
+    Menus.Close(Menu::QuickMagic);
+
+    // The four quick lists have buttons of their own; without a weapon of the kind nothing opens.
+    static SystemShortScreen s_Quick(InputManager::GetInstance());
+    Menus.Register(Menu::Quick, s_Quick);
+    MenuInput Things;
+    Things.m_bIsActive = true;
+    Things.m_QuickLists[0] = BUTTON_PRESSED | BUTTON_HELD;
+    Game.UpdateHome(Things, true, kShort);
+    CHECK(Menus.IsOpen(Menu::Quick) && !Menus.IsOpen(Menu::Home));
+    Menus.Close(Menu::Quick);
+    MenuInput Spears = Things;
+    Spears.m_QuickLists = { 0, 0, 0, BUTTON_PRESSED | BUTTON_HELD };
+    Game.UpdateHome(Spears, true, kShort);
+    Spears.m_QuickLists[3] = BUTTON_RELEASED;
+    Game.UpdateHome(Spears, true, kShort);
+    CHECK(!Menus.IsAnyOpen());
+    Progress.StartNewGame();
 }
 
 /** @brief The quick menu: twelve rows, of which ten are seen. */
@@ -1362,12 +1436,27 @@ static void TestQuickMenu(void)
     Menu.Update(None, kFrame);
     CHECK(View.m_Taken == View.m_First + 4 && Menu.IsDone());
 
-    // Without a row it closes by itself.
+    // Without a row it only says so, until the player goes back.
+    MenuInput Back = None;
+    Back.m_KeyCancel = BUTTON_PRESSED;
     Menu.Start({});
     Menu.Update(None, kFrame);
-    Menu.Update(None, kFrame);
+    Menu.Update(Down, kFrame);
+    CHECK(Menu.IsListening());
+    Menu.Update(Back, kFrame);
     Menu.Update(None, kFrame);
     CHECK(Menu.IsDone());
+
+    // The key that has opened it closes it again.
+    MenuInput Own = None;
+    Own.m_QuickLists[1] = BUTTON_PRESSED;
+    Menu.SetOwnButton(1);
+    Menu.Start({});
+    Menu.Update(None, kFrame);
+    Menu.Update(Own, kFrame);
+    Menu.Update(None, kFrame);
+    CHECK(Menu.IsDone());
+    Menu.SetOwnButton(std::nullopt);
 
     static_assert(snow::GetWeightClass(snow::WeaponKind::Sword, 25) == 5 && snow::GetWeightClass(snow::WeaponKind::Sword, 36) == 0);
     static_assert(snow::GetWeightClass(snow::WeaponKind::LargeSword, 26) == 3 && snow::GetWeightClass(snow::WeaponKind::Spear, 99) == 1);
@@ -1497,6 +1586,35 @@ static void TestWords(void)
     Progress.StartNewGame();
 }
 
+/** @brief Which magic can lie on which button, and how one goes from button to button. */
+static void TestMagicPage(void)
+{
+    MenuInput Up;
+    Up.m_bIsActive = true;
+    Up.m_PadUp = BUTTON_PRESSED;
+    MenuInput Right;
+    Right.m_bIsActive = true;
+    Right.m_KeyRight = BUTTON_PRESSED;
+    CHECK(HomeMagicPage::FindNext(0, Up) == 2 && HomeMagicPage::FindNext(3, Up) == 3 && HomeMagicPage::FindNext(2, Right) == 3);
+    CHECK(HomeMagicPage::FindNext(1, {}) == 1);
+
+    // The layouts for one hand: 1 to 3 have only the buttons on the left, 4 to 6 those on the right.
+    CHECK(HomeMagicPage::CanChange(0, 0) && HomeMagicPage::CanChange(1, 7) && !HomeMagicPage::CanChange(1, 2));
+    CHECK(HomeMagicPage::CanChange(2, 3) && !HomeMagicPage::CanChange(2, 4) && HomeMagicPage::CanChange(3, 6));
+
+    // Guard and dodge are there from the start; magic needs the book.
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.StartNewGame();
+    Progress.SetMagic(1, true);
+    Progress.SetMagic(2, true);
+    Progress.SetMagic(5, true);
+    CHECK(HomeMagic::FindAll() == std::vector<int32_t>({ 1, 2, 0 }));
+    Progress.GetData().m_bHasWhiteBook = 1;
+    CHECK(HomeMagic::FindAll() == std::vector<int32_t>({ 1, 2, 5, 0 }));
+    CHECK(HomeMagic::Get(5).m_NameText == 5000500 && HomeMagic::Get(99).m_Number == 0);
+    Progress.StartNewGame();
+}
+
 /** @brief The rules of the book that need no picture. */
 static void TestBook(void)
 {
@@ -1553,6 +1671,7 @@ int main(void)
     TestQuests();
     TestWords();
     TestBook();
+    TestMagicPage();
     TestMask();
     TestHomeWithoutFocus(); // the last one: it leaves its menu registered
     TestSigns();

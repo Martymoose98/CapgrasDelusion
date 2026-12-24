@@ -12,6 +12,7 @@
 #include "game/MenuParts.h"
 #include "game/TaskSound.h"
 #include "game/UIManager.h"
+#include "game/UiColors.h"
 #include "game/WeaponMan.h"
 #include "game/WeaponTexts.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -99,7 +100,8 @@ bool ShopScreen::OnInitialize(State)
                                                 ButtonHelp::kPackName,
                                                 RenderProcessDefault::kShaderPackName,
                                                 GetFontPackName(m_Font.m_Language),
-                                                CTextDataMan::kCommonPackName };
+                                                CTextDataMan::kCommonPackName,
+                                                ui_colors::kPackName };
 
         std::transform(std::begin(Names), std::end(Names), m_Packs.begin(),
                        [](const char* pName) { return tp::fwk::ResourceManager::GetInstance().Load(pName); });
@@ -492,8 +494,13 @@ void ShopScreen::ShowWeapon(ShopMode Mode, const ShopRow* pRow)
         {
             m_Font.SetText(*pLine, "title_txt", m_Texts.Get(weapon_texts::kTitles[Line]));
             m_Font.SetText(*pLine, "arrow_txt", m_Texts.Get(weapon_texts::kArrow));
-            m_Font.SetText(*pLine, "before_txt", Before[Line]);
-            m_Font.SetText(*pLine, "after_txt", After[Line]);
+            m_Font.SetText(*pLine, "before_txt", Before[Line].m_Text);
+            m_Font.SetText(*pLine, "after_txt", After[Line].m_Text);
+
+            // 0x1404C5BE0, 0x1404C5DF0 and 0x1404C6060 (read).
+            const std::optional<ui_colors::TextColor> Lower = ui_colors::Find(*m_Packs[Pack_Colors], ui_colors::kLowerValue);
+            ui_colors::Set(*pLine, "before_txt", Before[Line].m_Rank < After[Line].m_Rank ? Lower : std::nullopt);
+            ui_colors::Set(*pLine, "after_txt", After[Line].m_Rank < Before[Line].m_Rank ? Lower : std::nullopt);
         }
     }
 }

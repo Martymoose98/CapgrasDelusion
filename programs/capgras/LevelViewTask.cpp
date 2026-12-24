@@ -1006,14 +1006,16 @@ void LevelViewTask::UpdateScripts(float DeltaSeconds)
     }
 }
 
-/** @brief For looks at the menus: the book, all magic, all words, and every page about playing. */
-void LevelViewTask::LearnAll(void)
+/** @brief For looks at the menus: the book, or Kaine's own menus in her maps, all magic, all words, and every page about playing. */
+void LevelViewTask::LearnAll(void) const
 {
     static constexpr int32_t kMagics = 13;
     static constexpr int32_t kTutorials = 128;
 
     GameProgress& Progress = GameProgress::GetInstance();
-    Progress.GetData().m_bHasWhiteBook = 1;
+    const bool IsKaineMap = m_MapName.starts_with("E_") || m_MapName.starts_with("e_");
+    Progress.GetData().m_bHasWhiteBook = IsKaineMap ? 0 : 1;
+    Progress.GetData().m_bIsKaineStory = IsKaineMap ? 1 : 0;
 
     for (int32_t Magic = 0; Magic < kMagics; ++Magic)
     {

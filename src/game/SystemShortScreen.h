@@ -18,20 +18,38 @@
 
 /**
  * @brief The list of things or weapons on the screen. Ours; in retail its widgets (SystemShortWidget, SystemShortBtnListWidget,
- * SystemShortItemWidget and SystemShortWeaponWidget) hang in the UI's task. The home menu stays behind it as the background. Not built: the
- * words on a weapon, and that the rows glide when the list goes on.
+ * SystemShortItemWidget and SystemShortWeaponWidget) hang in the UI's task. The home menu stays behind it as the background. Not built: that
+ * the rows glide when the list goes on, and what the player's figure does behind a list that a button of its own has opened (message 1004).
  */
 class SystemShortScreen final : public MenuScreen, public SystemShortView
 {
 public:
     static constexpr const char* kPackName = "ui/tanda/system_menu/system_short"; // in the widgets' parameters
 
-    /** @brief What the list is of. Retail has more, for the buttons of the pad: 1 to 3 are weapons of one kind. */
+    static constexpr const char* kBackPackName = "ui/tanda/common/back";
+
+    /** @brief What the list is of. The first four open by buttons of their own, the others from the home menu. */
     enum class Kind : int32_t
     {
+        QuickItems = 0,
+        Swords = 1,
+        LargeSwords = 2,
+        Spears = 3,
         Items = 4,
         Weapons = 5,
+        KaineItems = 6, // from another button of the home menu
+        Count = 7,
     };
+
+    static constexpr bool HasWeapons(Kind What) noexcept
+    {
+        return What == Kind::Weapons || (What >= Kind::Swords && What <= Kind::Spears);
+    }
+
+    static constexpr bool IsFromHome(Kind What) noexcept { return What >= Kind::Items; }
+
+    /** @brief Whether the list opens at all: without a weapon of the kind it does not. 0x1404CA690 (read). */
+    static bool CanOpen(Kind What) { return !HasWeapons(What) || !FindRows(What).empty(); }
 
     explicit SystemShortScreen(const InputManager& Input) noexcept : m_Input(Input), m_Sequence(*this) {}
 
@@ -58,6 +76,8 @@ private:
     enum Pack : size_t
     {
         Pack_Picture,
+        Pack_Back,
+        Pack_Colors,
         Pack_Circle,
         Pack_Check,
         Pack_Arrow,
@@ -72,8 +92,12 @@ private:
     bool CreatePicture(void);
 
     /** @brief What can be used and is there, or the weapons that the player has. 0x1403B5EC0 (read) for the first. */
-    std::vector<QuickRow> FindRows(void) const;
+    static std::vector<QuickRow> FindRows(Kind What);
+
+    /** @brief How its pictures are called: a list comes from where its button is. In 0x1404CDAD0 (read). */
+    const char* GetSide(void) const noexcept;
     std::string GetName(const QuickRow& Row) const;
+    void ShowNothing(void);
     void ShowItem(int32_t Item);
     void ShowWeapon(int32_t Weapon);
 
@@ -93,11 +117,13 @@ private:
     UiFont m_Font;
     CTextDataMan m_Texts;
     ButtonHelp m_Help;
+    std::unique_ptr<tp::tanda::CompositionNode> m_Back; // only when the home menu is not behind it
     std::unique_ptr<tp::tanda::CompositionNode> m_Root;
     std::array<tp::tanda::CompositionNode*, kRows> m_Buttons = {}; // menu_btn_01 to 10
     std::array<tp::tanda::CompositionNode*, kRows> m_Circles = {}; // round the row of the cursor
     WeaponPicture m_WeaponPicture;
     int32_t m_ShownRows = 0;
+    std::array<int32_t, static_cast<size_t>(Kind::Count)> m_Cursors = {}; // stay until the next time
     SystemShortRootSequence m_Sequence;
     tp::fwk::tanda::RenderProcessDefault m_Renderer;
     tp::rhi::RefPtr<tp::rhi::CommandList> m_Lists[kFramesInFlight];

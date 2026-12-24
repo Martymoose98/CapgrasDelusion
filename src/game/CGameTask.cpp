@@ -247,8 +247,10 @@ void CGameTask::Update(float DeltaSeconds)
         }
 
         GameMenus::GetInstance().UpdateShop();
+        GameMenus::GetInstance().UpdateRecord();
         GameMenus::GetInstance().UpdateLargeMap(InputManager::GetInstance().GetMenuInput());
-        GameMenus::GetInstance().UpdateHome(InputManager::GetInstance().GetMenuInput(), InputManager::GetInstance().IsWindowActive());
+        GameMenus::GetInstance().UpdateHome(InputManager::GetInstance().GetMenuInput(), InputManager::GetInstance().IsWindowActive(),
+                                            DeltaSeconds);
         SkipMan::GetInstance().Update(DeltaSeconds, InputManager::GetInstance().GetSkipInput());
 
         // Under the player's own menus everything stands still. Not whenever all are paused: a script does that, too, before a map ends.

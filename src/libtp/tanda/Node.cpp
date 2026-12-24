@@ -99,9 +99,26 @@ std::optional<NodeBase::Overlay> NodeBase::GetOwnOverlay(void) const noexcept
 
 std::optional<NodeBase::Overlay> NodeBase::GetOverlay(void) const noexcept
 {
-    const std::optional<Overlay> Own = GetOwnOverlay();
+    if (const std::optional<Overlay> Own = GetOwnOverlay(); Own || m_pOwner == nullptr)
+    {
+        return Own;
+    }
 
-    return Own || m_pOwner == nullptr ? Own : static_cast<const NodeBase*>(m_pOwner)->GetOwnOverlay();
+    if (const std::optional<Overlay> Around = static_cast<const NodeBase*>(m_pOwner)->GetOwnOverlay())
+    {
+        return Around;
+    }
+
+    // In a composition of another file, that of the place where it was put: for the white arrows on light paper the files have a dark one.
+    for (const CompositionNode* pRoot = m_pOwner; pRoot != nullptr; pRoot = pRoot->GetOwner())
+    {
+        if (const NodeBase* const pPlace = pRoot->GetPlace())
+        {
+            return pPlace->GetOwnOverlay();
+        }
+    }
+
+    return std::nullopt;
 }
 
 /** @brief The corners of an outline at a time. That they go straight from key to key is inferred. */
@@ -640,6 +657,7 @@ CompositionNode* CompositionNode::FindComposition(const char* LayerName) const n
 
 void CompositionNode::Attach(std::unique_ptr<CompositionNode> Child)
 {
+    Child->m_pPlace = this;
     m_Children.insert(m_Children.begin(), std::move(Child));
     m_ChildParents.insert(m_ChildParents.begin(), this);
 }

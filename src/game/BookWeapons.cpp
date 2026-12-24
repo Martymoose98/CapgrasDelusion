@@ -73,7 +73,8 @@ std::array<BookTools::Compared, 3> BookWeaponPage::Compare(const BookTools& Tool
     for (size_t Line = 0; Line < std::size(kTitles); ++Line)
     {
         const bool IsSame = Weapon == Held;
-        Lines[Line] = { Tools.GetText(kTitles[Line]), IsSame ? After[Line] : Before[Line], IsSame ? std::string() : After[Line] };
+        Lines[Line] = { Tools.GetText(kTitles[Line]), IsSame ? After[Line].m_Text : Before[Line].m_Text,
+                        IsSame ? std::string() : After[Line].m_Text };
     }
 
     return Lines;

@@ -137,7 +137,13 @@ static bool ParseKeys(const std::string& Text, std::vector<KeyPress>& Result)
         const size_t Colon = Text.find(':', Start);
         KeyPress Press = {};
 
-        const std::string Key = Colon < End ? Text.substr(Colon + 1, End - Colon - 1) : "";
+        std::string Key = Colon < End ? Text.substr(Colon + 1, End - Colon - 1) : "";
+
+        if (const size_t Times = Key.find('*'); Times != std::string::npos)
+        {
+            Press.m_HeldFrames = static_cast<uint32_t>(strtoul(Key.c_str() + Times + 1, nullptr, kDecimal));
+            Key.resize(Times);
+        }
 
         if (!ParseName(kPadNames, Key, Press.m_PadButtons) && !ParseName(kKeyNames, Key, Press.m_Key) && !ParseLetter(Key, Press.m_Key) &&
             !ParseName(kMouseNames, Key, Press.m_Mouse) && !ParsePoint(Key, Press.m_Mouse))
@@ -409,6 +415,7 @@ const char* Options::GetUsage(void) noexcept
            "                    lookright|lookdown|wheel|middle|click_<x>_<y>|point_<x>_<y>|pad|pad_up|pad_down|pad_left|\n"
            "                    pad_right|pad_a|pad_b|pad_x|pad_y|pad_lb|pad_rb|pad_lt|pad_rt|pad_start|pad_back,...]\n"
            "           [--type <the player's name>]\n"
+           "A key with *80 behind it is held for 80 frames.\n"
            "Keys come one after the other, none before its frame, and wait until a menu listens. With --view the frames\n"
            "count from when the map can be seen.";
 }

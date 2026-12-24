@@ -12,11 +12,11 @@ the type information.
 | Number | Class | What it is | Built |
 |---|---|---|---|
 | 0 | `TitleMenuRootSequence` | title | yes |
-| 1 | `SystemShortRootSequence` | quick menu: lists of things and weapons | from the home |
-| 2 | `SystemHomeRootSequence` | home: what the player's button opens | yes, but for magic and orders |
+| 1 | `SystemShortRootSequence` | quick menu: lists of things and weapons | yes |
+| 2 | `SystemHomeRootSequence` | home: what the player's button opens | yes |
 | 3 | `WhiteBookRootSequence` | the book, with seven tabs | yes, but for details |
 | 4, 5 | `LostWhiteBookSequence`, `ResurrectWhiteBookSequence` | the book goes and comes back | - |
-| 6 | `RecordBookRootSequence` | letters and records | - |
+| 6 | `RecordBookRootSequence` | letters and records | yes |
 | 7, 8 | `SaveloadMenuRootSequence`, `SystemSaveloadMenuRootSequence` | save files; without the look of the book | 7 |
 | 9 | `ShopMenuRootSequence` | shop, and the smith | yes, but for details |
 | 10 | `LargeMapRootSequence` | the map of the place | yes, but for some signs |
@@ -26,8 +26,8 @@ the type information.
 | 14 | `GameOverRootSequence` | game over | yes |
 | 15 | `WarpRootSequence` | travel | - |
 | 16, 17, 18 | `ResurrectMagicSequence`, `LostSaveDataSequence`, `ResurrectSaveDataSequence` | parts of the last endings | - |
-| 19 | `QuickMagicEditSequence` | magic on the buttons | - |
-| 20 | `KaineTutorialSequence` | tutorials | - |
+| 19 | `QuickMagicEditSequence` | magic on the buttons | yes |
+| 20 | `KaineTutorialSequence` | tutorials | yes |
 | 21 | `LicenseRootSequence` | licences | - |
 
 The book (3), the tutorials (20) and the options (13) are also opened by the home menu, as its children (0x1404D4F60, read).
@@ -63,6 +63,19 @@ Four buttons in a cross. No cursor goes from one to the other: a direction opens
 | right | orders | orders | 5 |
 | down | weapons | book | 2, 4 |
 
+On the way to ending E there is magic above, below are things, and on the right the pages about playing, which have the switch 6.
+
+It opens when its button is let go. Who holds the button for a second gets menu 19 instead: only the magic on the buttons (0x14070D7C0,
+read; that it is a second is what the program has without its file).
+
+**Magic** (0x1404A7050, 0x1404A6800, read; `src/game/HomePages.h`) is a page of the home menu itself, and menu 19 has the same one. Four
+places, two on each side, stand for the four buttons. A button opens its list, and so does going on outwards from its place. The last row
+takes away what is there. With a layout for one hand the places of one side cannot be changed.
+
+**Orders** (0x1404D5B40, 0x1404D6360, 0x1404D6030, read) begins with who is there: an animal always, then the companions. Each has three
+ways to fight; the one in force has a mark and is in the save, from +0x7C on. The player calls it out. What the companions do with it is not
+built, since they do not fight yet, and no animal can be called.
+
 Retail also opens it by itself when another window becomes the active one (0x140087328, read); here that can be switched off with
 `--no-focus-pause`.
 
@@ -81,8 +94,14 @@ read). On the right side a thing has its explanation and how many of how many th
 | two-handed | to 22 | to 25 | to 28 | to 31 | to 35 | over 35 |
 | spear | to 25 | to 27 | to 30 | to 32 | over 32 | - |
 
-(0x1404078E0, read.) Retail also opens these lists with buttons of the pad, while they are held or for good; that is not built, nor are the words
-on weapons.
+(0x1404078E0, read.) The lower of two values has a colour of its own, `STATUS_DOWN_COLOR`. Below them is what the words on the weapon do.
+
+**Buttons of their own** open these lists too (0x14070D4C0, read): up on the pad things, and below, left and right the three kinds of
+weapons. After the years between, one of the two ways to press such a button, short and long, takes the last weapon of the kind at once; a
+setting says which. Without a weapon of the kind nothing opens.
+
+**Which button does what** is a table of fifteen actions, for the pad and for the keyboard, and eleven more keys (0x1403D1E10, read;
+`src/game/InputBindings.h`). The save has the player's own.
 
 **The picture of a weapon** (0x140446410, read; `src/game/WeaponPicture.h`) is a part of its own, with a layer for each of the three kinds. The
 picture is among those that all documents share, by the name of the weapon's model, whose last digit is the level.
@@ -164,8 +183,7 @@ sells something that the shop sells too, the same share counts; for anything els
 left. It takes the price and up to three materials of the next level, and only a weapon for which all of them are there can be chosen
 (0x1403B4ED0, read).
 
-Not built: the pictures of the kinds of things, the bar beside the list, the colour of a value that goes down, and the pointer on the arrows
-beside the count.
+Not built: the pictures of the kinds of things, the bar beside the list, and the pointer on the arrows beside the count.
 
 ## 6. The options
 
@@ -257,3 +275,13 @@ the words do in a fight is not built.
 
 Not built: that the letters of a page go and come one by one, the colour of the step of a quest that is being worked on, shops, harbours and
 givers of quests on the two maps, and in the list of words what is said about effects such as poison.
+
+## 8. Letters and other papers
+
+`RecordBookRootSequence` (0x1404AB290, 0x1404AB920 and 0x1404AC650, read; `src/game/RecordScreen.h`). Scripts open it, by the number of a
+thing (`_StartMemoPad`) or by the name of a picture (`_Open2DImage`), and so does the book. `ui_documents_param_list.bxon` has a row of 20
+bytes for each paper: which of the looks it has, its text, the thing, the picture's name, and a kind: a letter (nine looks), a log or a
+report (four each), two that move by themselves, and a picture of five pieces. Letters, logs and reports have a file each under
+`ui/tanda/menu/record_book`. A text that is too long goes on by a line of 42 points, at once, after 0.3 seconds, and then every 0.1.
+
+Most papers wait for the player, for half a second at least, and the game stands still. Those that `_Open2DImage` shows wait for the script.

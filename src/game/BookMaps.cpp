@@ -309,30 +309,9 @@ std::span<const ButtonHelp::Entry> BookMaps::GetHelp(void) const
 
 // ---- The last page ---------------------------------------------------------------------------------------------------------------
 
-/** @brief A piece in the file: its three layers and the marker with which it comes. 0x14051C760 (read), but for the order of the markers. */
-static constexpr const char* kFragmentLetters[] = { "a", "b", "c", "d", "e" };
+static_assert(FragmentPicture::kCount == GameSaveData::kFragmentCount);
 
-static_assert(std::size(kFragmentLetters) == GameSaveData::kFragmentCount);
-
-bool BookFragments::Create(void)
-{
-    m_pContent = FindContent("menu_key");
-
-    return m_pContent != nullptr;
-}
-
-void BookFragments::ShowFragment(size_t Which, bool IsShown) const
-{
-    static constexpr const char* kLayers[] = { "skbn_%s", "skbn_%s_fade", "skbn_%s_sh" };
-    static constexpr size_t kNameSize = 32;
-
-    for (const char* const pLayer : kLayers)
-    {
-        char Name[kNameSize];
-        snprintf(Name, sizeof(Name), pLayer, kFragmentLetters[Which]);
-        BookTools::SetShown(*m_pContent, Name, IsShown);
-    }
-}
+bool BookFragments::Create(void) { return m_Picture.Create(GetTools(), FindContent(FragmentPicture::kComposition)); }
 
 /** @brief 0x140532700 (read): what the page has shown already is there at once. */
 void BookFragments::Open(void)
@@ -343,10 +322,10 @@ void BookFragments::Open(void)
     for (size_t Which = 0; Which < GameSaveData::kFragmentCount; ++Which)
     {
         const bool IsNew = ((Data.m_NewFragments >> Which) & 1) != 0;
-        ShowFragment(Which, Data.m_Fragments[Which] >= 0 && !IsNew);
+        m_Picture.SetShown(Which, Data.m_Fragments[Which] >= 0 && !IsNew);
     }
 
-    m_pContent->PlayMarker("show");
+    m_Picture.Rest();
 }
 
 /** @brief One new piece after the other, in the order in which they lie. */
@@ -356,7 +335,7 @@ void BookFragments::Update(const MenuInput&, float)
 
     GameSaveData& Data = GameProgress::GetInstance().GetData();
 
-    if (!m_pContent->IsAtMarker("show") || m_Next >= kCount)
+    if (!m_Picture.IsAtRest() || m_Next >= kCount)
     {
         return;
     }
@@ -371,12 +350,8 @@ void BookFragments::Update(const MenuInput&, float)
             continue;
         }
 
-        static constexpr size_t kNameSize = 32;
-
-        char Marker[kNameSize];
-        snprintf(Marker, sizeof(Marker), "firstopen_%s", kFragmentLetters[Which]);
-        ShowFragment(Which, true);
-        m_pContent->PlayMarker(Marker, true);
+        m_Picture.SetShown(Which, true);
+        m_Picture.PlayFirst(Which);
         Data.m_NewFragments = static_cast<uint8_t>(Data.m_NewFragments & ~(1u << Which));
         GetTools().PlaySe(BookSound::Fragment);
         ++m_Next;

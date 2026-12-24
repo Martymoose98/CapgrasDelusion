@@ -6,6 +6,7 @@
 #include "game/GameOverMenu.h"
 #include "game/MenuInput.h"
 #include "game/OptionMenu.h"
+#include "game/RecordScreen.h"
 #include "game/SaveMenu.h"
 #include "game/ShopRegister.h"
 #include "game/TitleMenu.h"
@@ -64,10 +65,11 @@ public:
 
     /**
      * @brief Number 2, which the player's button opens over a map, and what they choose there. 0x140087328 (read), which also opens it when
-     * the window is no longer the active one; that the button's way is the other one there is inferred.
+     * the window is no longer the active one. It opens when the button is let go; who holds it for a second gets number 19, the magic on the
+     * buttons (0x14070D7C0, read; the second is inferred: the length is in a file, and 60 frames are what it is without that).
      * @param IsWindowActive counts only after SetOpensWithoutFocus(true)
      */
-    void UpdateHome(const MenuInput& Input, bool IsWindowActive);
+    void UpdateHome(const MenuInput& Input, bool IsWindowActive, float DeltaSeconds);
 
     /** @brief Number 10, by a button of its own. In 0x14070D9B0 (read). */
     void UpdateLargeMap(const MenuInput& Input);
@@ -81,13 +83,28 @@ public:
     /** @brief Closes it when the player has left. */
     void UpdateShop(void);
 
-    /** @brief Number 6: a letter or another paper, by the thing that it is. In 0x140509560 (read). */
+    /** @brief Number 6: a letter or another paper. 0x1400CD170, 0x1400CD200 and 0x1400CD400 (read). */
+    void OpenRecord(const RecordScreen::Request& What);
+
+    /** @brief The same for the book, by the thing that it is. In 0x140509560 (read). */
     void OpenDocument(int32_t Item);
+
+    /** @brief Until nothing of it is left. */
+    bool IsRecordOpen(void) const;
+
+    /** @brief Whether it still moves by itself. */
+    bool IsRecordMoving(void) const;
+
+    /** @brief Closes it when the player has read it. */
+    void UpdateRecord(void);
+
+    /** @param AtOnce without its last picture. 0x1400CC810 (read) */
+    void CloseRecord(bool AtOnce);
 
     /** @brief Whether the home menu, one of its lists, the book, the large map or a shop is there: menus under which the whole game stands still. */
     bool IsPlayersMenuOpen(void) const;
 
-    /** @brief Whether a menu wants the gauges away: the book does while its lower half is seen. */
+    /** @brief Whether a menu wants the gauges away: a paper does, and the book while its lower half is seen. */
     bool HidesGauges(void) const;
 
     /** @brief Whether the home menu opens by itself when the player turns to another window. Ours: retail always does it. */
@@ -103,16 +120,36 @@ public:
     bool IsSaveMenuClosed(void) const;
 
 private:
+    /** @brief What the button of the home menu asks for in this frame. */
+    enum class HomeWish
+    {
+        None,
+        Home,
+        Magic,
+    };
+
+    HomeWish FindHomeWish(const MenuInput& Input, float DeltaSeconds);
+
+    /**
+     * @brief The four lists that have buttons of their own: things, and three kinds of weapons. After the years between, one of the two ways
+     * to press such a button, short and long, takes the last weapon of its kind at once; the setting says which. 0x14070D4C0 (read).
+     */
+    void UpdateQuickLists(const MenuInput& Input, float DeltaSeconds);
+
     /** @brief The options that the home has opened: what follows them. */
     void UpdateOptions(void);
     void UpdateLoad(void);
 
-    /** @brief Closes the menus that are over by themselves: the book. */
+    /** @brief Closes the menus that are over by themselves: the book, the magic on the buttons and the pages about playing. */
     void UpdateBook(void);
 
     bool m_bLoadsOverMap = false; // the menu of the save files is open over a map
     bool m_bIsHomeAsked = false; // from its opening until the choice was looked at
     bool m_bOpensWithoutFocus = false;
     bool m_bWasWindowActive = false;
+    std::optional<size_t> m_QuickHeld; // the button that went down
+    float m_QuickHeldSeconds = 0.0f;
+    bool m_bIsHomeHeld = false;   // the home's button went down while the player could open a menu
+    float m_HomeHeldSeconds = 0.0f;
     bool m_bHasLostFocus = false; // until the menu has opened for it, or the player is back
 };

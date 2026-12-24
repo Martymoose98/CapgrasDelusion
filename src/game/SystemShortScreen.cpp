@@ -12,8 +12,10 @@
 #include "game/MenuParts.h"
 #include "game/TaskSound.h"
 #include "game/UIManager.h"
+#include "game/UiColors.h"
 #include "game/WeaponMan.h"
 #include "game/WeaponTexts.h"
+#include "game/WordDatabase.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxCentral.h"
 #include "libtp/gx/GxRenderSystem.h"
@@ -65,6 +67,8 @@ bool SystemShortScreen::OnInitialize(State)
     if (!m_Packs[Pack_Picture])
     {
         const char* const Names[Pack_Count] = { kPackName,
+                                                kBackPackName,
+                                                ui_colors::kPackName,
                                                 menu_parts::kCirclePackName,
                                                 menu_parts::kCheckPackName,
                                                 menu_parts::kArrowPackName,
@@ -93,7 +97,9 @@ bool SystemShortScreen::OnInitialize(State)
         return true;
     }
 
-    m_Sequence.Start(FindRows());
+    const bool HasOwnKey = !IsFromHome(m_Kind) && !InputManager::GetInstance().IsPadInUse(); // on the pad these go up and down the list
+    m_Sequence.SetOwnButton(HasOwnKey ? std::optional(static_cast<size_t>(m_Kind)) : std::nullopt);
+    m_Sequence.Start(FindRows(m_Kind), m_Cursors[static_cast<size_t>(m_Kind)]);
 
     return true;
 }
@@ -116,6 +122,7 @@ bool SystemShortScreen::CreatePicture(void)
     m_Font.m_pTextures = &*m_Packs[Pack_Font];
     m_Help.Create(*m_Packs[Pack_Help], m_Font, m_Texts);
     m_Root = CompositionNode::Create(*m_Packs[Pack_Picture], kFileName, kComposition);
+    m_Back = !IsFromHome(m_Kind) ? CompositionNode::Create(*m_Packs[Pack_Back], "back.tanda", "system_back") : nullptr;
     CompositionNode* const pList = m_Root ? m_Root->FindComposition(kListLayer) : nullptr;
     const CompositionNode* const pCircles = m_Root ? m_Root->FindComposition(kCirclesLayer) : nullptr;
 
@@ -152,8 +159,8 @@ bool SystemShortScreen::CreatePicture(void)
 
     pList->PlayMarker("init_position");
     SetLayerShown(*pList, kLastButtonLayer, false);
-    SetLayerShown(*m_Root, kItemLayer, m_Kind == Kind::Items);
-    SetLayerShown(*m_Root, kWeaponLayer, m_Kind == Kind::Weapons);
+    SetLayerShown(*m_Root, kItemLayer, !HasWeapons(m_Kind));
+    SetLayerShown(*m_Root, kWeaponLayer, HasWeapons(m_Kind));
 
     for (tp::rhi::RefPtr<tp::rhi::CommandList>& List : m_Lists)
     {
@@ -180,6 +187,7 @@ bool SystemShortScreen::OnFinalize(void)
     m_Buttons = {};
     m_Circles = {};
     m_WeaponPicture.Clear();
+    m_Back.reset();
     m_Root.reset();
     m_Help.Clear();
     m_Renderer.Finalize();
@@ -189,12 +197,13 @@ bool SystemShortScreen::OnFinalize(void)
     return true;
 }
 
-std::vector<QuickRow> SystemShortScreen::FindRows(void) const
+/** @brief The things, or the weapons of one kind or of all. In 0x1404CA690 (read). */
+std::vector<QuickRow> SystemShortScreen::FindRows(Kind What)
 {
     const GameProgress& Progress = GameProgress::GetInstance();
     std::vector<QuickRow> Rows;
 
-    if (m_Kind == Kind::Items)
+    if (!HasWeapons(What))
     {
         for (const ItemRecord& Item : CItemDatabase::GetInstance().GetRecords())
         {
@@ -209,7 +218,11 @@ std::vector<QuickRow> SystemShortScreen::FindRows(void) const
 
     for (int32_t Weapon = 0; Weapon < static_cast<int32_t>(std::size(Progress.GetData().m_WeaponLevels)); ++Weapon)
     {
-        if (Progress.GetData().m_WeaponLevels[Weapon] >= 0 && WeaponMan::GetInstance().FindSpec(Weapon) != nullptr)
+        const snow::WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(Weapon);
+        const Kind ItsKind = pSpec != nullptr ? static_cast<Kind>(static_cast<int32_t>(pSpec->m_Kind) + 1) : Kind::Count;
+        const bool IsOfKind = pSpec != nullptr && (What == Kind::Weapons || ItsKind == What);
+
+        if (IsOfKind && Progress.GetData().m_WeaponLevels[Weapon] >= 0)
         {
             Rows.push_back({ Weapon, Weapon == WeaponMan::GetChosen() });
         }
@@ -220,7 +233,7 @@ std::vector<QuickRow> SystemShortScreen::FindRows(void) const
 
 std::string SystemShortScreen::GetName(const QuickRow& Row) const
 {
-    if (m_Kind == Kind::Items)
+    if (!HasWeapons(m_Kind))
     {
         const ItemRecord* const pItem = CItemDatabase::GetInstance().Find(Row.m_Number);
 
@@ -234,14 +247,70 @@ std::string SystemShortScreen::GetName(const QuickRow& Row) const
 
 void SystemShortScreen::Open(void)
 {
-    m_Root->PlayMarker("open_down", true);
-    m_Help.Show(kHelp);
+    m_Root->PlayMarker((std::string("open_") + GetSide()).c_str(), true);
+    const bool HasRows = !FindRows(m_Kind).empty();
+    m_Help.Show(HasRows ? std::span<const ButtonHelp::Entry>(kHelp) : std::span<const ButtonHelp::Entry>(std::end(kHelp) - 1, 1));
+
+    if (m_Back)
+    {
+        m_Back->PlayMarker("open", true);
+    }
+
+    if (!HasRows)
+    {
+        ShowNothing();
+    }
 }
 
 void SystemShortScreen::Close(void)
 {
-    m_Root->PlayMarker("close_down");
+    m_Root->PlayMarker((std::string("close_") + GetSide()).c_str());
     m_Help.Hide();
+    m_Cursors[static_cast<size_t>(m_Kind)] = m_Sequence.GetCursor();
+
+    if (m_Back)
+    {
+        m_Back->PlayMarker("close");
+    }
+}
+
+const char* SystemShortScreen::GetSide(void) const noexcept
+{
+    switch (m_Kind)
+    {
+    case Kind::QuickItems:
+    case Kind::Items:
+        return "up";
+    case Kind::LargeSwords:
+        return "left";
+    case Kind::Spears:
+        return "right";
+    default:
+        return "down";
+    }
+}
+
+/** @brief Nothing that can be used: one row says so. In 0x1404CA690 (read). */
+void SystemShortScreen::ShowNothing(void)
+{
+    static constexpr int32_t kNothingText = 1601200;
+
+    for (size_t Place = 0; Place < m_Buttons.size(); ++Place)
+    {
+        m_Buttons[Place]->SetVisible(Place == 0);
+
+        if (m_Circles[Place] != nullptr)
+        {
+            m_Circles[Place]->SetVisible(false);
+        }
+    }
+
+    m_Font.SetText(*m_Buttons.front(), "btn_txt", m_Texts.Get(kNothingText));
+    m_Font.SetText(*m_Buttons.front(), "btn_shadow_txt", std::string());
+    SetLayerShown(*m_Buttons.front(), "check_icon", false);
+    SetLayerShown(*m_Root, "arrow_outline_up", false);
+    SetLayerShown(*m_Root, "arrow_outline_down", false);
+    SetLayerShown(*m_Root, kItemLayer, false);
 }
 
 void SystemShortScreen::ShowRows(std::span<const QuickRow> Rows, int32_t First)
@@ -282,7 +351,7 @@ void SystemShortScreen::ShowCursor(int32_t Place, const QuickRow& Row)
         }
     }
 
-    m_Kind == Kind::Items ? ShowItem(Row.m_Number) : ShowWeapon(Row.m_Number);
+    HasWeapons(m_Kind) ? ShowWeapon(Row.m_Number) : ShowItem(Row.m_Number);
 }
 
 /** @brief 0x1404CEDD5 (read in part). */
@@ -324,6 +393,8 @@ void SystemShortScreen::ShowWeapon(int32_t Weapon)
     const snow::WeaponSpec* const pHeld = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen());
     const auto Now = weapon_texts::GetValues(pHeld, pHeld != nullptr ? GetLevel(pHeld->m_Number) : 0, m_Texts);
     const auto Then = weapon_texts::GetValues(pNew, GetLevel(Weapon), m_Texts);
+    const std::vector<std::string> Words = WordDatabase::GetInstance().Describe(WordDatabase::GetWeapon(Weapon), m_Texts);
+    const std::optional<ui_colors::TextColor> Lower = ui_colors::Find(*m_Packs[Pack_Colors], ui_colors::kLowerValue);
 
     for (size_t Line = 0; Line < std::size(kLineLayers); ++Line)
     {
@@ -331,11 +402,13 @@ void SystemShortScreen::ShowWeapon(int32_t Weapon)
         {
             m_Font.SetText(*pLine, "sta_category_txt", m_Texts.Get(weapon_texts::kTitles[Line]));
             m_Font.SetText(*pLine, "sta_arrow_txt", m_Texts.Get(weapon_texts::kArrow));
-            m_Font.SetText(*pLine, "sta_content_txt_01", Now[Line]);
-            m_Font.SetText(*pLine, "sta_content_txt_02", Then[Line]);
+            m_Font.SetText(*pLine, "sta_content_txt_01", Now[Line].m_Text);
+            m_Font.SetText(*pLine, "sta_content_txt_02", Then[Line].m_Text);
+            ui_colors::Set(*pLine, "sta_content_txt_01", Now[Line].m_Rank < Then[Line].m_Rank ? Lower : std::nullopt);
+            ui_colors::Set(*pLine, "sta_content_txt_02", Then[Line].m_Rank < Now[Line].m_Rank ? Lower : std::nullopt);
         }
 
-        m_Font.SetText(*pPage, kWordLayers[Line], std::string());
+        m_Font.SetText(*pPage, kWordLayers[Line], Line < Words.size() ? Words[Line] : std::string());
     }
 
     const int32_t KindText = QuickText_ThingsKind + (static_cast<int32_t>(pNew->m_Kind) + 1) * kNextText;
@@ -343,7 +416,6 @@ void SystemShortScreen::ShowWeapon(int32_t Weapon)
     m_Font.SetText(*pPage, "arms_lv_txt", m_Texts.Get(QuickText_Level));
     m_Font.SetText(*pPage, "arms_lv_num_txt", std::to_string(GetLevel(Weapon) + 1));
     m_WeaponPicture.Show(*pNew, GetLevel(Weapon));
-    capgras::NotBuilt(0x1404CBF40, "the words on a weapon in the menus");
 }
 
 int32_t SystemShortScreen::FindPlaceAt(float X, float Y) const
@@ -359,7 +431,7 @@ void SystemShortScreen::PlaySe(QuickSound Sound) { TaskSound::GetInstance().Play
 
 bool SystemShortScreen::Take(const QuickRow& Row)
 {
-    if (m_Kind == Kind::Weapons)
+    if (HasWeapons(m_Kind))
     {
         PlaySe(Row.m_bIsInHand ? QuickSound::Done : QuickSound::TakeWeapon);
         WeaponMan::GetInstance().Choose(Row.m_Number);
@@ -382,6 +454,12 @@ void SystemShortScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
     m_Sequence.Update(m_Input.GetMenuInput(), Frame.m_DeltaSeconds);
     m_Root->UpdateTree(Frame.m_DeltaSeconds);
+
+    if (m_Back)
+    {
+        m_Back->UpdateTree(Frame.m_DeltaSeconds);
+    }
+
     m_Help.Update(Frame.m_DeltaSeconds);
 }
 
@@ -398,6 +476,12 @@ void SystemShortScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     tp::rhi::CommandList& List = *m_Lists[Frame.m_Index % kFramesInFlight];
 
     m_Renderer.BeginFrame(Frame.m_Index);
+
+    if (m_Back)
+    {
+        m_Renderer.Add(*m_Back);
+    }
+
     m_Renderer.Add(*m_Root);
 
     if (const CompositionNode* const pHelp = m_Help.GetRoot())

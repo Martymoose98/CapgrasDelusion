@@ -6,6 +6,7 @@
 
 #include "game/AreaPicture.h"
 #include "game/BookParts.h"
+#include "game/FragmentPicture.h"
 #include "game/QuestTable.h"
 #include "game/WeaponPicture.h"
 #include "game/WordDatabase.h"
@@ -419,9 +420,7 @@ protected:
     bool Create(void) override;
 
 private:
-    void ShowFragment(size_t Which, bool IsShown) const;
-
-    tp::tanda::CompositionNode* m_pContent = nullptr;
+    FragmentPicture m_Picture;
     int32_t m_Next = 0; // the place that is looked at
 };
 
