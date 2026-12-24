@@ -28,6 +28,7 @@
 #include "game/CrisisPicture.h"
 #include "game/BulletMan.h"
 #include "game/DamageMan.h"
+#include "game/DoorInterlude.h"
 #include "game/DropItems.h"
 #include "game/EnemySpec.h"
 #include "game/EnvironmentAreas.h"
@@ -50,6 +51,7 @@
 #include "game/ScreenEffects.h"
 #include "game/ScriptPathScenes.h"
 #include "game/ScriptSounds.h"
+#include "game/ScriptEffects.h"
 #include "game/ShineAreas.h"
 #include "game/SkipMan.h"
 #include "game/SnowEffectMan.h"
@@ -231,6 +233,8 @@ void CGameTask::Update(float DeltaSeconds)
     case Step::MapLeft:
         capgras::NotBuilt(0x14070D9B0, "CGameTask::Update: all of a frame of the game but its actors");
 
+        m_LeverInput = m_PlayerInput;
+
         // Whatever is paused, the player's hands are tied: a talk or a scene, for one. 0x1406BCB40 (read); that the camera's are too is
         // inferred.
         if (CScriptMan::GetInstance().GetPause() != 0 || CEventMan::GetInstance().IsRunning())
@@ -280,6 +284,7 @@ void CGameTask::Update(float DeltaSeconds)
         // Everything else goes by the clock of the scene while there is one.
         DeltaSeconds = CEventMan::GetInstance().Execute(DeltaSeconds);
 
+        DoorInterlude::GetInstance().Update(DeltaSeconds, InputManager::GetInstance().GetMenuInput().IsDecidePressed());
         UpdateFight(DeltaSeconds);
         ActionTargetMarkers::GetInstance().Update(DeltaSeconds,
                                                   CScriptMan::GetInstance().GetPause() != 0 || CEventMan::GetInstance().IsRunning());
@@ -448,12 +453,13 @@ void CGameTask::UpdateCamera(float DeltaSeconds)
         LevelCameras::GetInstance().Update();
 
         // 0x140339750 and 0x140339830 (read). Not built: the switch for a view from above, 0x14435AED0.
-        const StickInput Hands = pPlayer->IsLockedOn() ? StickInput() : CameraLever::GetHands(m_PlayerInput, DeltaSeconds);
+        const StickInput Hands = pPlayer->IsLockedOn() ? StickInput() : CameraLever::GetHands(m_LeverInput, DeltaSeconds);
         const bool HasLever = pPlayer->GetShootingMode() < kFirstFixedView;
         CameraManager::GetInstance().SetHands(HasLever ? std::optional(Hands) : std::nullopt, Camera.GetLeverRange());
     }
 
     CameraManager::GetInstance().Update(DeltaSeconds);
+    ScriptEffects::GetInstance().FollowCamera();
 }
 
 /** @brief Actors and camera, whose time a blow that has met stops or slows. Part of 0x14070D9B0 (read). */
@@ -576,7 +582,10 @@ void CGameTask::ReleaseMap(void)
     StateMessages::GetInstance().Clear();
     BulletMan::GetInstance().Clear();
     DamageMan::GetInstance().Clear();
+    DoorInterlude::GetInstance().Clear();
     snow::HitStop::GetInstance().Clear();
+    CPlayerParam::SetLevelCap(CPlayerParam::kNoCap);
+    snow::CrisisPicture::GetInstance().SetShown(true);
     snow::ScreenEffects::GetInstance().Reset();
     snow::GameSpeed::GetInstance().End(snow::GameSpeed::Until::State);
     snow::GameSpeed::GetInstance().SetLastingRate(1.0f); // ours: with the map, if its script forgets it

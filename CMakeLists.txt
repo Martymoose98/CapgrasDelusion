@@ -916,6 +916,8 @@ add_library(game STATIC
     src/game/PadShakes.h
     src/game/Destinations.cpp
     src/game/Destinations.h
+    src/game/DoorInterlude.cpp
+    src/game/DoorInterlude.h
     src/game/DropItems.cpp
     src/game/DropItems.h
     src/game/EffectMeshes.cpp

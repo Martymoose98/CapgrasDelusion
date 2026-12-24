@@ -755,6 +755,8 @@ std::span<const ScriptCommand> GetCameraCommands(void) noexcept
         { "_SetCameraLeverTurnRangeRate", &SetLeverRange },
         { "_ClearCameraLeverTurnParams", &ClearLeverRange },
         { "_SetCameraStatusPathWithPosition", &SetPath },
+        // 0x1403477C0 (read): this one leaves the angles of the free camera alone, as ours does.
+        { "_SetCameraStatusPathWithPositionEx", &SetPath },
         { "_SetFixedCamera", &SetFixedCamera },
         { "_SetFixedCameraWithLookAt", &SetFixedCameraPastPlayer },
         { "_SetFixedCameraToActorWithLookAt", &SetFixedCameraPastPlayerToActor<false> },

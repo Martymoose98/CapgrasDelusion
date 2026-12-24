@@ -43,6 +43,9 @@ public:
     void LoadFiles(void);
     void Finalize(void) noexcept;
 
+    /** @brief Whether little life shows at all. _SetCrisisVisible, 0x1406F8780 with 0x1404587B0 (read). +0x89. */
+    void SetShown(bool Value) noexcept { m_bIsShown = Value; }
+
     /** @brief 0x1404447B0 (read). @param LifeShare of the player, 0 to 1 */
     void Update(float Seconds, float LifeShare);
 
@@ -50,6 +53,7 @@ private:
     const UICrisisParam* FindParam(void) const noexcept;
 
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;
+    bool m_bIsShown = true;
     bool m_bIsOn = false;    // +0x81
     float m_Seconds = 0.0f; // +0x84
 };

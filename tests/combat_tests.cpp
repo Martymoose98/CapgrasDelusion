@@ -256,6 +256,17 @@ static void TestPlayerNumbers(void)
     Save->m_WeaponLevels[5] = 1;
     CHECK(Numbers.GetAttack() == 20);
 
+    // While a script holds the level down, blows are those of that level with a new weapon; a lower one stays as it is.
+    Numbers.SetLevel(2, true, true);
+    CHECK(Numbers.GetAttack() == 60);
+    CPlayerParam::SetLevelCap(0);
+    CHECK(Numbers.GetAttack() == 15 && Numbers.GetLevel() == 2 && Numbers.GetMaxLife() == 200);
+    CPlayerParam::SetLevelCap(2);
+    CHECK(Numbers.GetAttack() == 45);
+    CPlayerParam::SetLevelCap(CPlayerParam::kNoCap);
+    CHECK(Numbers.GetAttack() == 60);
+    Numbers.SetLevel(0, true, true);
+
     // On the way to ending E it is somebody else's life.
     Save->m_bIsKaineStory = 1;
     Numbers.SetLife(33);

@@ -344,7 +344,7 @@ void StateActionGlobal::StartSecondJump(bool Jumps)
 void StateActionGlobal::StartFall(bool Anew)
 {
     ActionStateController& Controller = m_Actor.GetController();
-    const bool FallsDeep = m_Actor.GetFallDepth() >= m_Actor.GetRunnerSpec().m_HighFall;
+    const bool FallsDeep = m_Actor.LandsHard() && m_Actor.GetFallDepth() >= m_Actor.GetRunnerSpec().m_HighFall;
     const bool HasChanged = FallsDeep != Controller.m_bFallsDeep;
     Controller.m_bFallsDeep = FallsDeep;
 

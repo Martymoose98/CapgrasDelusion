@@ -6,12 +6,16 @@
 
 #include "game/ActorPlayable.h"
 #include "game/ActorWhiteBook.h"
+#include "game/CActorDoor.h"
 #include "game/CPlayerParam.h"
 #include "game/CScriptMan.h"
+#include "game/CollisionWorld.h"
+#include "game/CrisisPicture.h"
 #include "game/GameProgress.h"
 #include "game/PadShakes.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
+#include "game/ScriptScenes.h"
 #include "game/WeaponMan.h"
 
 /** @brief Commands that change what the player can do, whom they aim at and how they are, beyond what they may do at all. */
@@ -261,7 +265,85 @@ static void LookDownWithShots(ScriptCall& Call)
     }
 }
 
+/** @brief 0x1406FF720 (read). */
+static void SetLandsHard(ScriptCall& Call)
+{
+    if (ActorPlayable* const pPlayer = GetPlayer())
+    {
+        pPlayer->SetLandsHard(Call.GetInt(0) > 0);
+    }
+}
+
+/** @brief 0x1406FED50 (read). */
+static void SetFeelsFloors(ScriptCall& Call)
+{
+    if (ActorPlayable* const pPlayer = GetPlayer())
+    {
+        pPlayer->SetFeelsFloors(Call.GetInt(0) != 0);
+    }
+}
+
+/** @brief 0x1406EB870 (read): whether there is still a floor where the player stood last, and where. */
+static void GetLastGround(ScriptCall& Call)
+{
+    static constexpr float kAbove = 1.0f;
+    static constexpr float kDepth = 2.0f;
+
+    const ActorPlayable* const pPlayer = GetPlayer();
+    CollisionHit Floor;
+
+    if (pPlayer != nullptr && pPlayer->GetFloor().m_bHit)
+    {
+        Floor = CollisionWorld::GetInstance().CheckRay(pPlayer->GetFloor().m_Point + tp::K_MATH::CVector{ 0.0f, kAbove, 0.0f },
+                                                       { 0.0f, -1.0f, 0.0f }, kDepth, ToMask(CollisionGroup::Floor));
+    }
+
+    const tp::K_MATH::CVector Place = Floor.m_bHit ? Floor.m_Point : tp::K_MATH::CVector();
+    Call.Answer(Floor.m_bHit ? 1 : 0);
+    Call.m_Answers.Add(Place.m_X);
+    Call.m_Answers.Add(Place.m_Y);
+    Call.m_Answers.Add(Place.m_Z);
+}
+
+/**
+ * @brief Where one has to stand to open a door, and where they look: 0x1406EA8C0 (read). The door's number, the side, and which player;
+ * that one is the one who is played.
+ */
+static void GetPlaceAtDoor(ScriptCall& Call)
+{
+    const auto* const pDoor = dynamic_cast<const CActorDoor*>(ScriptScenes::GetInstance().Find(Call.GetInt(0)));
+    const tp::K_MATH::CMatrix Stand = pDoor != nullptr ? pDoor->GetStandPlace(Call.GetInt(1)) : tp::K_MATH::CMatrix();
+    const tp::K_MATH::CVector Place = pDoor != nullptr ? Stand.GetColumn(tp::K_MATH::kTranslationColumn) : tp::K_MATH::CVector();
+    const tp::K_MATH::CVector Way = pDoor != nullptr ? Stand.GetColumn(tp::K_MATH::kForwardColumn) : tp::K_MATH::CVector();
+
+    Call.Answer(pDoor != nullptr ? 1 : 0);
+
+    for (const float Number : { Place.m_X, Place.m_Y, Place.m_Z, Way.m_X, Way.m_Z })
+    {
+        Call.m_Answers.Add(Number);
+    }
+}
+
+/** @brief 0x140700740 and 0x1406F3430 (read). */
+static void CapLevel(ScriptCall& Call) { CPlayerParam::SetLevelCap(Call.GetInt(0) - 1); }
+static void ResetLevelCap(ScriptCall&) { CPlayerParam::SetLevelCap(CPlayerParam::kNoCap); }
+
+/** @brief 0x1406F8780 (read). */
+static void ShowCrisis(ScriptCall& Call) { snow::CrisisPicture::GetInstance().SetShown(Call.GetInt(0) != 0); }
+
+/** @brief _SetPlayerSlowRunMode (0x1407007D0) and _SetAutoAimVulcan (0x1406F6BA0): what they set is read by nothing that a search found. */
+static void DoNothing(ScriptCall&) {}
+
 static constexpr ScriptCommand kPlayerCommands[] = {
+    { "_SetPlayerHighLandEnable", &SetLandsHard },
+    { "_SetPlayerCheckFloorCollision", &SetFeelsFloors },
+    { "_GetPlayerLastGround", &GetLastGround },
+    { "_GetDoorStandMatrix", &GetPlaceAtDoor },
+    { "_SetPlayerSideLevelCap", &CapLevel },
+    { "_ResetPlayerSideLevelCap", &ResetLevelCap },
+    { "_SetCrisisVisible", &ShowCrisis },
+    { "_SetPlayerSlowRunMode", &DoNothing },
+    { "_SetAutoAimVulcan", &DoNothing },
     { "_SetDownAimVulcan", &LookDownWithShots },
     { "_SetPlayerDisablePadShakeCommand", &KeepPadStill },
     { "_SetPlayerNeckRotateInScriptMode", &TurnNeckForScript },

@@ -29,7 +29,17 @@ CPlayerParam::Record CPlayerParam::GetRecord(void) const noexcept
     return { m_Save.m_Life[m_Who], m_Save.m_MagicPower[m_Who], m_Save.m_Level[m_Who], m_Save.m_Experience[m_Who] };
 }
 
-int32_t CPlayerParam::TakePart(int32_t Value, int32_t snow::WeaponStrength::*Percentage) const noexcept
+void CPlayerParam::SetLevelCap(int32_t Level) noexcept { s_LevelCap = std::min(Level, kLastLevel); }
+
+int32_t CPlayerParam::GetAttackOfLevel(void) const noexcept
+{
+    const bool IsCapped = s_LevelCap >= 0 && s_LevelCap < GetLevel();
+    const snow::StatusSpecLevel* const pLevel = IsCapped ? FindLevel(s_LevelCap) : nullptr;
+
+    return pLevel != nullptr ? pLevel->m_Attack : m_Attack;
+}
+
+int32_t CPlayerParam::TakePart(int32_t Value, int32_t snow::WeaponStrength::*Percentage, bool IsCapped) const noexcept
 {
     static constexpr float kPerCent = 0.0099999998f;     // 0x140D4F030
     static constexpr float kRoundUp = 0.00000011920929f; // 0x140AC7310, so that 100 percent of a whole number are not one less
@@ -39,7 +49,7 @@ int32_t CPlayerParam::TakePart(int32_t Value, int32_t snow::WeaponStrength::*Per
         return Value;
     }
 
-    const snow::WeaponStrength* const pStrength = m_pWeapon->GetStrength(m_Save.m_WeaponLevels[m_pWeapon->m_Number]);
+    const snow::WeaponStrength* const pStrength = m_pWeapon->GetStrength(IsCapped ? 0 : m_Save.m_WeaponLevels[m_pWeapon->m_Number]);
 
     if (pStrength == nullptr)
     {
@@ -187,12 +197,12 @@ void CPlayerParam::SetMagic(float Value) noexcept
 
 int32_t CPlayerParam::GetMagicAttack_maybe(void) const
 {
-    return m_Who == 0 ? TakePart(m_Attack, &snow::WeaponStrength::m_Magic) : m_Attack;
+    return m_Who == 0 ? TakePart(GetAttackOfLevel(), &snow::WeaponStrength::m_Magic, s_LevelCap >= 0) : GetAttackOfLevel();
 }
 
 int32_t CPlayerParam::GetAttack(void) const
 {
-    return m_Who == 0 ? TakePart(m_Attack, &snow::WeaponStrength::m_Attack) : m_Attack;
+    return m_Who == 0 ? TakePart(GetAttackOfLevel(), &snow::WeaponStrength::m_Attack, s_LevelCap >= 0) : GetAttackOfLevel();
 }
 
 int32_t CPlayerParam::GetGuardAttack(void) const

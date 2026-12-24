@@ -726,7 +726,9 @@ float ActorActionBody::UpdateTurn(float Seconds) noexcept
 
 uint32_t ActorActionBody::GetWallGroups(void) const noexcept
 {
-    return ToMask(CollisionGroup::Floor) | ToMask(CollisionGroup::Wall) | ToMask(CollisionGroup::CharacterWall);
+    const uint32_t Floors = m_bFeelsFloors ? ToMask(CollisionGroup::Floor) : 0u;
+
+    return Floors | ToMask(CollisionGroup::Wall) | ToMask(CollisionGroup::CharacterWall);
 }
 
 uint32_t ActorActionBody::GetCeilingGroups(void) const noexcept
@@ -932,7 +934,11 @@ bool ActorActionBody::CollideWithWalls(float Seconds)
         m_bHasWay = false;
     }
 
-    CollideWithFloor(Seconds);
+    if (m_bFeelsFloors)
+    {
+        CollideWithFloor(Seconds);
+    }
+
     LookForDeadlyGround();
 
     return HasTouched;

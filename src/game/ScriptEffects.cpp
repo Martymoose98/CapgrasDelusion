@@ -1,6 +1,7 @@
 #include "game/ScriptEffects.h"
 
 #include "capgras/Log.h"
+#include "game/CCamera.h"
 #include "game/GameRandom.h"
 #include "game/SnowEffectMan.h"
 
@@ -54,7 +55,31 @@ void ScriptEffects::StartInGroup(int32_t Group, int32_t Number, const CMatrix& W
 {
     if (Group >= 0 && Group < kGroupCount)
     {
-        m_Groups[static_cast<size_t>(Group)].push_back(Make(Number, Where));
+        m_Groups[static_cast<size_t>(Group)].push_back({ Make(Number, Where) });
+    }
+}
+
+void ScriptEffects::StartAtCamera(int32_t Group, int32_t Number)
+{
+    if (Group >= 0 && Group < kGroupCount)
+    {
+        m_Groups[static_cast<size_t>(Group)].push_back({ Make(Number, CameraManager::GetInstance().GetMatrix()), true });
+    }
+}
+
+void ScriptEffects::FollowCamera(void) const noexcept
+{
+    const CMatrix& Camera = CameraManager::GetInstance().GetMatrix();
+
+    for (const std::vector<Item>& Group : m_Groups)
+    {
+        for (const Item& One : Group)
+        {
+            if (CEffect* const pEffect = One.m_bIsAtCamera ? SnowEffectMan::GetInstance().Find(One.m_Effect) : nullptr)
+            {
+                pEffect->SetTransform(Camera);
+            }
+        }
     }
 }
 
@@ -74,9 +99,9 @@ void ScriptEffects::StopGroup(int32_t Group) noexcept
         return;
     }
 
-    for (const CEffectHandle Effect : m_Groups[static_cast<size_t>(Group)])
+    for (const Item& One : m_Groups[static_cast<size_t>(Group)])
     {
-        SnowEffectMan::GetInstance().Stop(Effect, false);
+        SnowEffectMan::GetInstance().Stop(One.m_Effect, false);
     }
 
     m_Groups[static_cast<size_t>(Group)].clear();
@@ -110,7 +135,7 @@ void ScriptEffects::Clear(void) noexcept
 {
     m_Single.fill({});
 
-    for (std::vector<CEffectHandle>& Group : m_Groups)
+    for (std::vector<Item>& Group : m_Groups)
     {
         Group.clear();
     }

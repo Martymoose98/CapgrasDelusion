@@ -120,6 +120,7 @@ private:
     std::optional<std::string> m_NextMapName; // an empty one stands for a script that shows no level
     std::optional<int32_t> m_Entrance; // 0x144374A44
     PlayerInput m_PlayerInput;
+    PlayerInput m_LeverInput; // the same, also while something is paused: CameraLever
 
     capgras::Stopwatch m_MapWatch;         // since the map was named
     tp::res::LoadTimes m_LoadedBefore;     // by then

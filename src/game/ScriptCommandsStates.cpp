@@ -13,6 +13,7 @@
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptCommands.h"
+#include "game/ScriptScenes.h"
 
 /** @brief Commands about how somebody is: life, whether they can be hurt or seen, where they are, and what a companion may do. */
 
@@ -359,6 +360,28 @@ static void SetKaineMode(ScriptCall& Call)
     }
 }
 
+/** @brief 0x1406F69E0 (read): whether they throw a shadow in the light of lamps. */
+static void SetLampShadow(ScriptCall& Call)
+{
+    ForAll(Call.GetInt(0),
+           [&Call](CActor& Actor)
+           {
+               if (auto* const pModel = dynamic_cast<CActorModelBase*>(&Actor))
+               {
+                   pModel->SetThrowsLampShadow(Call.GetInt(1) != 0);
+               }
+           });
+}
+
+/** @brief 0x1406F8CB0 (read): the same for something out of a scene of the map. */
+static void SetLampShadowOfScene(ScriptCall& Call)
+{
+    if (auto* const pModel = dynamic_cast<CActorModelBase*>(ScriptScenes::GetInstance().Find(Call.GetInt(0))))
+    {
+        pModel->SetThrowsLampShadow(Call.GetInt(1) != 0);
+    }
+}
+
 std::span<const ScriptCommand> GetStateCommands(void) noexcept
 {
     static constexpr ScriptCommand kCommands[] = {
@@ -375,6 +398,9 @@ std::span<const ScriptCommand> GetStateCommands(void) noexcept
         { "_SetUniqueActorKeepLife", &SetKeepsLife },
         { "_SetUniqueActorLife", &SetUniqueLife },
         { "_SetUniqueActorLifeRate", &SetUniqueLifeShare },
+
+        { "_SetActorSpotLightShadowEnable", &SetLampShadow },
+        { "_SetEmtActorSpotLightShadowEnable", &SetLampShadowOfScene },
 
         { "_RemoveActorForce", &RemoveAll },
         { "_RemoveActorTypes", &RemoveKind },

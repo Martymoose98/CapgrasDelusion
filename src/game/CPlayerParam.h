@@ -82,6 +82,14 @@ public:
     int32_t GetDefence(void) const override;
     int32_t GetMagicDefence_maybe(void) const override;
 
+    /**
+     * @brief While somebody talks in a fight the blows of all who are played count as on a lower level at most, and their weapons as new:
+     * _SetPlayerSideLevelCap and _ResetPlayerSideLevelCap, 0x1403B1870 and 0x1403B0640 (read). Retail has one for each of the three, but
+     * the commands only change them together. @param Level kNoCap for none
+     */
+    static void SetLevelCap(int32_t Level) noexcept;
+    static constexpr int32_t kNoCap = -1;
+
     int32_t GetLevel(void) const override;
     int32_t GetLife(void) const override;
     int32_t GetGuard(void) const override { return static_cast<int32_t>(m_Guard); }
@@ -115,10 +123,14 @@ private:
     Record GetRecord(void) const noexcept;
 
     /** @brief A number of its own by one of the weapon's percentages. */
-    int32_t TakePart(int32_t Value, int32_t snow::WeaponStrength::*Percentage) const noexcept;
+    int32_t TakePart(int32_t Value, int32_t snow::WeaponStrength::*Percentage, bool IsCapped = false) const noexcept;
+
+    /** @brief 0x140407470 and 0x140407300 (read). */
+    int32_t GetAttackOfLevel(void) const noexcept;
     const snow::StatusSpecLevel* FindLevel(int32_t Level) const noexcept;
 
     static inline int32_t s_Played = 0;
+    static inline int32_t s_LevelCap = kNoCap;
 
     int32_t m_Who; // +0x10
     GameSaveData& m_Save;

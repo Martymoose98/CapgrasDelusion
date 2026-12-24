@@ -138,6 +138,16 @@ public:
     int32_t HandleScriptMessage(int32_t Number, int32_t Value) override;
 
     /** @brief All groups that were ever switched, and how; to give them back later. Ours. */
+    /**
+     * @brief Whether the lamps that throw shadows let this one throw one. 0x1403D0E70 (read). +0xC811, at first by the class: those who are
+     * played, their companions and the bosses do, for everybody else a script or a scene has to say so.
+     */
+    void SetThrowsLampShadow(bool Value);
+
+    /** @brief 250: what it begins with. A person of class 0x70 does, too (0x1401EE4E0, read); who that is was not seen. */
+    virtual bool ThrowsLampShadowAtFirst(void) const noexcept { return false; }
+    bool ThrowsLampShadow(void) const noexcept { return m_bThrowsLampShadow; }
+
     const std::map<uint32_t, bool>& GetShownParts(void) const noexcept { return m_ShownParts; }
     void SetShownParts(const std::map<uint32_t, bool>& Parts);
 
@@ -235,6 +245,7 @@ private:
     ModelParts m_Parts;
     ActorPhysics m_Physics;                              // +0x8C98, needs the two above
     std::unique_ptr<tp::gx::SceneMesh> m_Mesh;           // +0x1590
+    bool m_bThrowsLampShadow = false;
     std::map<uint32_t, bool> m_ShownParts;               // by group, those that were switched
     std::array<CollisionMeshes, CollisionWorld::kPlaces> m_CollisionMeshes;
     std::array<PlacedCollision, kPlacedCount> m_PlacedCollision; // +0x8DC0

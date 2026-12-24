@@ -186,6 +186,7 @@ static void SetListenerOffset(ScriptCall& Call)
 }
 
 static constexpr ScriptCommand kSoundCommands[] = {
+    { "_SetBattleVolume", &DoNothing }, // 0x1406F6E00 (read): the ten numbers are read by nothing that a search found
     { "_PlaySe", &PlaySe },
     { "_PlaySe3D", &PlaySe3D },
     { "_PlaySeToPoint", &PlaySeToPoint },

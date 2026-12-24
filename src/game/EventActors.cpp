@@ -776,6 +776,12 @@ void EventActors::BeginBlock(const EventBlock& Block)
         pActor->SetShown(true);
         pActor->GetPhysics().SetEnabled(Part.m_pLine->m_bSwings);
         pActor->GetPhysics().RequestReset(true);
+
+        if (!Part.m_bIsOfMap)
+        {
+            pActor->SetThrowsLampShadow(Part.m_pLine->m_bThrowsLampShadow);
+        }
+
         pActor->GetMotion().SetBelowBoneMoved(Channel_Body, "Head", !Part.m_bHasAddedMotion);
 
         if (const int32_t Motion = FindMotion(*pActor, Part.m_pLine->m_Motion); !Part.m_bIsOfMap && Motion != MotionPackages::kNoMotion)

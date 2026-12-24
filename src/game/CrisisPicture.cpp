@@ -57,7 +57,7 @@ void CrisisPicture::Update(float Seconds, float LifeShare)
 
     ScreenEffects& Picture = ScreenEffects::GetInstance();
     const UICrisisParam* const pParam = FindParam();
-    const bool IsNear = pParam != nullptr && LifeShare > 0.0f && LifeShare < kLittle;
+    const bool IsNear = m_bIsShown && pParam != nullptr && LifeShare > 0.0f && LifeShare < kLittle;
 
     if (!IsNear)
     {

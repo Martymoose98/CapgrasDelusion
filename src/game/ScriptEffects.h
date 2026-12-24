@@ -25,6 +25,12 @@ public:
     /** @brief As one of a group. 0x140428190 (read). */
     void StartInGroup(int32_t Group, int32_t Number, const tp::K_MATH::CMatrix& Where);
 
+    /** @brief The same, but it goes with the camera, for what falls all round. 0x140428380 (read). */
+    void StartAtCamera(int32_t Group, int32_t Number);
+
+    /** @brief Those are where the picture is seen from. 0x140428DD0 (read); once the camera of this frame is known. */
+    void FollowCamera(void) const noexcept;
+
     /** @brief They bear nothing more, and what is there fades. 0x14041E900 and 0x14041E810 (read). */
     void Stop(int32_t Place) noexcept;
     void StopGroup(int32_t Group) noexcept;
@@ -42,6 +48,13 @@ public:
     static tp::effect_lib::CEffectHandle Make(int32_t Number, const tp::K_MATH::CMatrix& Where);
 
 private:
-    std::array<tp::effect_lib::CEffectHandle, kSingleCount> m_Single;             // +0x22AE78
-    std::array<std::vector<tp::effect_lib::CEffectHandle>, kGroupCount> m_Groups; // +0x1E79B8
+    /** @brief One of a group: a ScriptEffectItem, or a ScriptEffectItemAtCamera. */
+    struct Item
+    {
+        tp::effect_lib::CEffectHandle m_Effect;
+        bool m_bIsAtCamera = false;
+    };
+
+    std::array<tp::effect_lib::CEffectHandle, kSingleCount> m_Single; // +0x22AE78
+    std::array<std::vector<Item>, kGroupCount> m_Groups;              // +0x1E79B8
 };

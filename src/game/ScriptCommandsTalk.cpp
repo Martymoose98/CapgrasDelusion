@@ -481,6 +481,9 @@ static constexpr auto kCommands = std::to_array<ScriptCommand>({
     { "_ClearWindowTagParam", &ClearWindowParameters },
     { "_StartRadio", &StartRadio },
     { "_StartTalk", &StartTalk },
+
+    // 0x140702120 (read): at its end the second one keeps their motion, as all do here.
+    { "_SetTalkUniqeActorNotChangeEndTalkMotion", &SetTalk },
 });
 
 std::span<const ScriptCommand> GetTalkCommands(void) noexcept

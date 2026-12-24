@@ -84,6 +84,8 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
 
     m_Pack = std::move(Pack);
     m_Parts = ModelParts(FindModelParts(*m_Pack));
+    m_bThrowsLampShadow = ThrowsLampShadowAtFirst();
+    ApplyShownParts();
     PlaceCollision();
 
     // What swings is hung up in the pose at rest.
@@ -143,6 +145,14 @@ void CActorModelBase::SetShownParts(const std::map<uint32_t, bool>& Parts)
     }
 }
 
+void CActorModelBase::SetThrowsLampShadow(bool Value)
+{
+    if (std::exchange(m_bThrowsLampShadow, Value) != Value)
+    {
+        ApplyShownParts();
+    }
+}
+
 void CActorModelBase::ApplyShownParts(void)
 {
     if (m_Mesh)
@@ -156,6 +166,8 @@ void CActorModelBase::ApplyShownParts(void)
                 {
                     ApplyPartGroup(PartName, Other, IsShown, Part);
                 }
+
+                Part.m_bCastsLampShadow = Part.m_bCastsLampShadow && m_bThrowsLampShadow;
 
                 return Part;
             });

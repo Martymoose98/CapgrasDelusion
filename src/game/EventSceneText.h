@@ -131,6 +131,7 @@ struct EventModel
     float m_PathStart = 0.0f;
     int32_t m_Group = -1;   // for one of a group of the map's actors
     bool m_bSwings = true;  // +0x94, its hair and cloth: CHARA_BONE_EXEC
+    bool m_bThrowsLampShadow = false; // +0x9C
     EventPlace m_Place;     // +0x10
 };
 

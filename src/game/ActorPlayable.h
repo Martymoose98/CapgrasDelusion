@@ -251,6 +251,11 @@ public:
     uint8_t GetShootingMode(void) const noexcept { return m_ShootingMode; }
     bool HasUsualView(void) const noexcept override { return m_ShootingMode == 0; }
 
+    /** @brief Off: however deep it falls, it lands as after a jump. _SetPlayerHighLandEnable, 0x1406FF720 (read). +0x6BA5A */
+    void SetLandsHard(bool Value) noexcept { m_bLandsHard = Value; }
+    bool LandsHard(void) const noexcept override { return m_bLandsHard; }
+    bool ThrowsLampShadowAtFirst(void) const noexcept override { return true; }
+
     /** @brief Whether the book may look down with a shot: _SetDownAimVulcan, 0x1406F8BD0 (read). +0x6BA4D. */
     void SetLooksDownWithShots(bool Value) noexcept { m_bLooksDownWithShots = Value; }
 
@@ -618,6 +623,7 @@ private:
     bool m_bProhibitsNeck = false;                                      // +0x6BA58
     bool m_bIsRelaxed = false;                                          // +0x6B761
     uint8_t m_ShootingMode = 0;                                         // +0x6B775
+    bool m_bLandsHard = true;
     bool m_bLooksDownWithShots = true;                                  // +0x6BA4D, so at the start of every map: 0x1406C6860
     int32_t m_HeadBone = tp::mot::Cjf::kNoBone;                         // +0x62C48
     tp::K_MATH::CMatrix m_WeaponFrom;                                   // +0x6BA70

@@ -163,6 +163,12 @@ public:
     /** @brief How long it has not stood on anything, how far down it has come in that time, and whether it has just landed. */
     float GetAirTime(void) const noexcept { return m_AirTime; }
     float GetFallDepth(void) const noexcept { return m_FallDepth; }
+
+    /** @brief Whether a deep fall is another one than a jump, with a landing of its own. */
+    virtual bool LandsHard(void) const noexcept { return true; }
+
+    /** @brief Off: it goes through floors. _SetPlayerCheckFloorCollision, 0x1406FED50 (read). +0x62C04. */
+    void SetFeelsFloors(bool Value) noexcept { m_bFeelsFloors = Value; }
     bool HasLanded(void) const noexcept { return m_bHasLanded; }
 
     /** @brief What the stick asks for: nothing, to walk or to run. 0x1406700B0 (read). */
@@ -494,6 +500,7 @@ private:
     void CollideWithCeiling(tp::K_MATH::CVector& Next, float Radius) const noexcept;
 
     const RunnerSpec* m_pSpec = nullptr;                         // +0x62D70
+    bool m_bFeelsFloors = true;
     ActionStateController m_Controller;                          // +0x15CB8
     StateActionGlobal m_GlobalState;                             // +0x161F8
     std::unique_ptr<StateActionBase> m_pState;                   // +0x16200, and the next one

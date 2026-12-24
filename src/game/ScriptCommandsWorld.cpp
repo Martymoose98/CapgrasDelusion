@@ -15,6 +15,7 @@
 #include "game/CAudioMan.h"
 #include "game/CLightMan.h"
 #include "game/CollisionWorld.h"
+#include "game/DoorInterlude.h"
 #include "game/CScriptMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/GameProgress.h"
@@ -227,6 +228,26 @@ static void CreateEffectAtPoint(ScriptCall& Call)
 static void RemoveEffect(ScriptCall& Call)
 {
     ScriptEffects::GetInstance().Stop(Call.GetInt(0));
+}
+
+/** @brief 0x1406E7490 (read): the effect, and its group. */
+static void CreateEffectAtCamera(ScriptCall& Call) { ScriptEffects::GetInstance().StartAtCamera(Call.GetInt(1), Call.GetInt(0)); }
+
+/** @brief _SetUniqueEffectLoopFlag, 0x1407063F0 (read): what it calls is an empty function. */
+static void DoNothingWithEffect(ScriptCall&) {}
+
+/** @brief 0x1406EEBB0 (read): waits until the door is open. */
+static bool ShowDoor(ScriptCall& Call)
+{
+    static constexpr int32_t kStep = 0x2E14;
+
+    if (Call.m_State.m_Step == ScriptState::kStart)
+    {
+        DoorInterlude::GetInstance().Start(Call.GetInt(0));
+        Call.m_State.m_Step = kStep;
+    }
+
+    return DoorInterlude::GetInstance().IsOn();
 }
 
 static void RemoveEffectGroup(ScriptCall& Call)
@@ -611,6 +632,9 @@ static constexpr ScriptCommand kWorldCommands[] = {
     { "_SetEnableLadder", &SwitchLadder<true> },
     { "_SetRadialBlur", &SetRadialBlur },
     { "_SetRadialBlurSnow", &SetRadialBlurWithPower },
+    { "_CreateEffectToCamera", &CreateEffectAtCamera },
+    { "_PlayBioDoor", &ShowDoor },
+    { "_SetUniqueEffectLoopFlag", &DoNothingWithEffect },
     { "_RemoveEffect", &RemoveEffectGroup },
     { "_RemoveEffectAll", &RemoveEffectGroups },
     { "_RemoveUniqueEffect", &RemoveEffect },

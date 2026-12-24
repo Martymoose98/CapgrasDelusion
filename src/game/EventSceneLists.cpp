@@ -42,6 +42,7 @@ void AddEventModel(const EventCutModel& Source, EventBlock& Block)
     Model.m_PathFile = ToText(Source.m_PathFile);
     Model.m_Group = Source.m_Group;
     Model.m_bSwings = Source.m_bSwings != 0;
+    Model.m_bThrowsLampShadow = Source.m_bThrowsSpotShadow != 0;
     Model.m_Place = { ToVector(Source.m_Offset), ToVector(Source.m_Rotation) * kRadiansPerDegree, ToVector(Source.m_Scale) };
 
     const EventActorLine Who = { Model.m_Name, Model.m_Number };
