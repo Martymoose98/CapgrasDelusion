@@ -249,6 +249,13 @@ static CEventMan& PrepareScene(const std::vector<uint32_t>& First, const std::ve
     return Scenes;
 }
 
+/** @brief One that a room of the map has. */
+class RoomCamera final : public CCamera
+{
+public:
+    void Calculate(bool /*IsActive*/, float /*Seconds*/) override {}
+};
+
 /** @brief Without a sound the scene goes by the frames; the function of the script comes when it is over. */
 static void TestClock(void)
 {
@@ -262,9 +269,23 @@ static void TestClock(void)
     ScriptCallbacks& Callbacks = ScriptCallbacks::GetInstance();
     Callbacks.Clear();
 
+    CameraManager& Cameras = CameraManager::GetInstance();
+    RoomCamera Room;
+    Cameras.Add(Room);
+    Cameras.SetActive(Room);
+
+    // While the script waits for the scene to begin, the camera is still free to change.
     CHECK(Item.Begin(0, "Over", {}) && !Item.Begin(0, "Another", {}) && Item.IsWaiting());
+    Cameras.SetActive(CSnowCamera::GetInstance());
+    CHECK(Cameras.IsActive(CSnowCamera::GetInstance()));
+    Cameras.SetActive(Room);
     Item.Update();
     CHECK(Scenes.IsRunning() && Scenes.GetCut() == 0 && ScreenFade::GetSceneInstance().GetCover() == 1.0f);
+
+    // The scene keeps its own.
+    CHECK(Cameras.IsActive(CPathCamera::GetInstance()));
+    Cameras.SetActive(Room);
+    CHECK(Cameras.IsActive(CPathCamera::GetInstance()));
 
     int32_t Frames = 0;
     int32_t FirstOfSecondCut = 0;
@@ -287,6 +308,9 @@ static void TestClock(void)
 
     std::optional<ScriptCallbacks::Call> Call = Callbacks.TakeNext(false);
     CHECK(Frames == 4 && Call && Call->m_Function == "Over" && Call->m_Arguments[0].GetInt() == 0 && !Scenes.IsLoaded());
+
+    // The camera from before it comes back.
+    CHECK(Cameras.IsActive(Room));
 
     // One that is not there is over at once, and one that is skipped says so.
     Item.Begin(0, "Missing", {});
@@ -314,15 +338,19 @@ static void TestClock(void)
         ScreenFade::GetSceneInstance().Update(kFrame);
     }
 
-    // The camera of a skipped scene has not come to its end, so no other one was taken; now the script may.
-    CameraManager& Cameras = CameraManager::GetInstance();
-    CHECK(Cameras.IsActive(CPathCamera::GetInstance()));
-    Cameras.SetActive(CSnowCamera::GetInstance());
-    CHECK(!Cameras.IsActive(CPathCamera::GetInstance()));
+    // After a skipped one, too, though the scene's has not come to its end.
+    CHECK(Cameras.IsActive(Room));
 
     Call = Callbacks.TakeNext(false);
     CHECK(Call && Call->m_Function == "Skipped" && Call->m_Arguments[0].GetInt() == (Scenes.HasBeenSkipped() ? 1 : 0));
     CHECK(Scenes.HasBeenSkipped());
+
+    // Without one before it, it is the free camera.
+    Cameras.Remove(Room);
+    CHECK(Cameras.GetActive() == nullptr);
+    PrepareScene(First, Second).Start({});
+    Scenes.Release(0);
+    CHECK(Cameras.IsActive(CSnowCamera::GetInstance()));
 }
 
 static const EventShow* FindParts(const EventPast& Past, int32_t Parts)

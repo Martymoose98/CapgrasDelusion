@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <utility>
@@ -108,11 +109,15 @@ public:
 
     /**
      * @brief Changes to a camera, at once or within some seconds. 0x140343330 (read), but for the moments in which the pause forbids it. A
-     * scene keeps its camera until that is at its end; the script of a scene that was skipped takes it back itself.
+     * scene that runs keeps its camera until that is at its end.
      */
     void SetActive(CCamera& Camera, float Seconds = 0.0f, CameraBlend Blend = CameraBlend::ByTarget);
     void SetActive(CCamera& Camera, const LerpOption& Option, CameraBlend Blend);
     bool IsActive(const CCamera& Camera) const noexcept { return m_pActive == &Camera; }
+
+    /** @brief Whether it is still one of them; also for a camera that may be gone. */
+    bool Has(const CCamera* pCamera) const noexcept { return std::find(m_Cameras.begin(), m_Cameras.end(), pCamera) != m_Cameras.end(); }
+
     const CCamera* GetActive(void) const noexcept { return m_pActive; }
     CCamera* GetActive(void) noexcept { return m_pActive; }
 

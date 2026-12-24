@@ -4,8 +4,8 @@
 #include <cmath>
 #include <numbers>
 
+#include "game/CEventMan.h"
 #include "game/CPathCamera.h"
-#include "game/ScriptEventItem.h"
 
 using namespace tp::K_MATH;
 
@@ -108,7 +108,7 @@ void CameraManager::SetActive(CCamera& Camera, const LerpOption& Option, CameraB
 
     const CPathCamera& OfScene = CPathCamera::GetInstance();
 
-    if (ScriptEventItem::GetInstance().IsWaiting() && !OfScene.HasEnded() && &Camera != &OfScene)
+    if (CEventMan::GetInstance().IsRunning() && !OfScene.HasEnded() && &Camera != &OfScene)
     {
         return;
     }

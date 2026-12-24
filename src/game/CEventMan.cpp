@@ -449,6 +449,13 @@ bool CEventMan::Start(const StartValues& Values)
 
     CameraManager& Cameras = CameraManager::GetInstance();
     CPathCamera& Camera = CPathCamera::GetInstance();
+
+    // 0x14039CA2C (read). Not for the camera of the marks either, which ours does not have (0x1432C48A0).
+    if (Cameras.GetActive() != nullptr && !Cameras.IsActive(Camera))
+    {
+        m_pCameraBefore = Cameras.GetActive();
+    }
+
     Cameras.Remove(Camera);
     Cameras.Add(Camera);
     Cameras.SetActive(Camera, Values.m_CameraBlendIn, CameraBlend::FromPicture);
@@ -957,7 +964,10 @@ void CEventMan::ReleaseNow(void)
     if (IsLoaded() && Cameras.IsActive(CPathCamera::GetInstance()))
     {
         Cameras.ResetClipPlanes();
-        Cameras.SetActive(CSnowCamera::GetInstance(), m_Values.m_CameraBlendOut, CameraBlend::FromPicture);
+
+        // A room that is seen from the side stays one. 0x1403974F2 (read): the free camera only if there was none.
+        CCamera& Back = Cameras.Has(m_pCameraBefore) ? *m_pCameraBefore : CSnowCamera::GetInstance();
+        Cameras.SetActive(Back, m_Values.m_CameraBlendOut, CameraBlend::FromPicture);
 
         if (snow::PlayableManager::GetInstance().GetPlayer() != nullptr)
         {
@@ -987,6 +997,7 @@ void CEventMan::ReleaseNow(void)
     }
 
     m_bIsRunning = false;
+    m_pCameraBefore = nullptr;
     m_FramesToRelease = 0;
     m_LoadStep = LoadStep::Nothing;
     m_Actors.Remove(m_bIsSkipped);

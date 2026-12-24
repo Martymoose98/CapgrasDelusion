@@ -17,6 +17,8 @@
 #include "libtp/fwk/ResActionCommand.h"
 #include "libtp/res/ResourcePack.h"
 
+class CCamera;
+
 /**
  * @brief Plays the scenes of the story: a timeline of cuts, each with its camera, whose clock is the scene's sound. The name is in a marker
  * of the program ("CEventMan::Execute"); the object is at 0x143782CA0. One scene at a time. Built: the cuts and their cameras, the clock,
@@ -184,6 +186,7 @@ private:
     double m_SceneTime = 0.0;         // +0x2718D0
     double m_TimeInCut = 0.0;         // +0x2718E0, not beyond its end
     double m_WholeTimeInCut = 0.0;    // +0x2718E8, beyond it
+    CCamera* m_pCameraBefore = nullptr; // +0x2718F0, a number there: the map's own, which comes back after the scene
     uint32_t m_AreaBefore = 0;        // +0x2718F4
     uint32_t m_WindBefore = 0;        // +0x2718F8
     uint16_t m_LampGroupsBefore = 0;

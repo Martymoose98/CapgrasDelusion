@@ -90,10 +90,10 @@ static void StartEventScene3(ScriptCall& Call)
     StartScene(Call, { Call.GetFloat(2), Call.GetFloat(3), Call.GetInt(kShowsPicture) != 0, Call.GetInt(kRestoresArea) != 0 });
 }
 
-/** @brief 0x1406ED240 (read): a flag that ScriptEventItem sets from the beginning of a scene to the call of the function. */
+/** @brief 0x1406ED240 (read): +0x160160 of the scenes' manager, from the beginning of a scene to its end. */
 static void IsInEventScene(ScriptCall& Call)
 {
-    Call.Answer(ScriptEventItem::GetInstance().IsWaiting() ? 1 : 0);
+    Call.Answer(CEventMan::GetInstance().IsRunning() ? 1 : 0);
 }
 
 /** @brief 0x1406F6C20 (read). */
