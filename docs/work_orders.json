@@ -20,7 +20,8 @@
     { "at": "2026-12-23T16:15", "functions": 4423, "bytes": 2730937 },
     { "at": "2026-12-24T00:18", "functions": 4911, "bytes": 2969627 },
     { "at": "2026-12-24T02:37", "functions": 5134, "bytes": 3082548 },
-    { "at": "2026-12-24T04:17", "functions": 5254, "bytes": 3118158 }
+    { "at": "2026-12-24T04:17", "functions": 5254, "bytes": 3118158 },
+    { "at": "2026-12-24T05:47", "functions": 5293, "bytes": 3145141 }
   ],
   "groups": ["The way through the story", "Fighting", "People and animals", "Menus", "Picture", "Sound", "Engine and files", "Checks"],
   "orders": [
@@ -35,9 +36,14 @@
     { "group": "Engine and files", "status": "todo", "title": "Pads that only DirectInput knows", "detail": "" },
     { "group": "Checks", "status": "todo", "title": "Side by side with the original", "detail": "The same places and moments in both, picture against picture." },
 
+    { "group": "The way through the story", "status": "done", "title": "Rooms with rules", "detail": "Who breaks one goes back to the beginning of the room.", "commit": "55cb8f9" },
+    { "group": "Picture", "status": "done", "title": "The camera of a room after a scene", "detail": "It stayed behind the player, who could hardly get out.", "commit": "b6ca3e4" },
+    { "group": "Fighting", "status": "done", "title": "Signs for the aim", "detail": "On the best target, at a change, and when locked on.", "commit": "17c04b0" },
+    { "group": "Fighting", "status": "done", "title": "A fight mode for Kaine", "detail": "Blows, guard and two kinds of magic. Not yet beside the player.", "commit": "68d5aee" },
+    { "group": "Menus", "status": "done", "title": "The marks on the magic gauge", "detail": "They say what a magic will cost.", "commit": "cbd5278" },
     { "group": "Picture", "status": "done", "title": "The camera at its own speed", "detail": "It went on twice in every picture.", "commit": "d4f5a8c" },
     { "group": "People and animals", "status": "done", "title": "Faces, and gestures in talks", "detail": "Eight looks for whoever is played, and lips that move with the voice.", "commit": "afbebd4" },
-    { "group": "Fighting", "status": "done", "title": "The bosses of the first temple", "detail": "Beaten in one go by a program, at 60 and 240 pictures a second. The way there from a save file is being tried.", "commit": "a437933" },
+    { "group": "Fighting", "status": "done", "title": "The bosses of the first temple", "detail": "Beaten in one go by a program, at 60 and 240 pictures a second. From \"Continue\" on the title to the next map.", "commit": "a437933" },
     { "group": "Fighting", "status": "done", "title": "Shades that see nobody", "detail": "They stand, wander, and notice who comes near.", "commit": "a437933" },
     { "group": "Engine and files", "status": "done", "title": "Saving the options, without losing the file", "detail": "The save file could not be read any more after it. One that cannot be read is copied now before it is replaced.", "commit": "679f574" },
     { "group": "Menus", "status": "done", "title": "Signs over what can be used", "detail": "And which button does what there.", "commit": "7014880" },

@@ -6,21 +6,21 @@
    "layer": "1",
    "part": "The fights",
    "bytes": 3273735,
-   "built": 1145,
-   "share": 19.0
+   "built": 1166,
+   "share": 20.0
   },
   {
    "layer": "2",
    "part": "The way through the story",
    "bytes": 2508998,
-   "built": 1949,
+   "built": 1966,
    "share": 41.0
   },
   {
    "layer": "3",
    "part": "The world beside the story",
    "bytes": 1200884,
-   "built": 643,
+   "built": 644,
    "share": 40.0
   },
   {
@@ -90,15 +90,15 @@
    "layer": "snow",
    "part": "player and partners",
    "bytes": 497410,
-   "built": 484,
+   "built": 486,
    "share": 54.0
   },
   {
    "layer": "game",
    "part": "player and partners",
    "bytes": 179113,
-   "built": 87,
-   "share": 25.0
+   "built": 106,
+   "share": 36.0
   },
   {
    "layer": "game",
@@ -111,15 +111,15 @@
    "layer": "game",
    "part": "script commands",
    "bytes": 184799,
-   "built": 655,
-   "share": 66.0
+   "built": 663,
+   "share": 67.0
   },
   {
    "layer": "game",
    "part": "items and quests",
    "bytes": 15488,
-   "built": 48,
-   "share": 51.0
+   "built": 49,
+   "share": 54.0
   },
   {
    "layer": "snow",
@@ -139,7 +139,7 @@
    "layer": "game",
    "part": "menus",
    "bytes": 1350423,
-   "built": 580,
+   "built": 588,
    "share": 29.0
   },
   {
@@ -202,7 +202,7 @@
    "layer": "game",
    "part": "actors (base, objects, people)",
    "bytes": 590532,
-   "built": 407,
+   "built": 408,
    "share": 53.0
   },
   {
@@ -445,25 +445,25 @@
   }
  ],
  "effort": {
-  "bytes_left": 4852565,
+  "bytes_left": 4819827,
   "hours_left": [
-   149,
-   164
+   151,
+   181
   ],
   "dollars_left": [
-   4634,
-   5102
+   4727,
+   5662
   ],
-  "at": "2026-12-24T02:37",
+  "at": "2026-12-24T04:17",
   "agents": 30,
-  "hours": 97.9,
-  "dollars": 3047,
+  "hours": 100.6,
+  "dollars": 3142,
   "median": 1.9,
-  "bytes_per_hour": 32589,
+  "bytes_per_hour": 31845,
   "recent": {
-   "since": "2026-12-23T15:47",
-   "hours": 12.1,
-   "bytes_per_hour": 29600
+   "since": "2026-12-23T16:15",
+   "hours": 14.6,
+   "bytes_per_hour": 26587
   },
   "longest": [
    {
@@ -480,7 +480,7 @@
    },
    {
     "name": "Story scripts and scenes",
-    "hours": 7.0
+    "hours": 8.3
    },
    {
     "name": "Effects: formats, simulation, drawing",
@@ -501,6 +501,11 @@
   ]
  },
  "dates": {
+  "55cb8f9": "2026-12-24",
+  "b6ca3e4": "2026-12-24",
+  "17c04b0": "2026-12-24",
+  "68d5aee": "2026-12-24",
+  "cbd5278": "2026-12-24",
   "d4f5a8c": "2026-12-24",
   "afbebd4": "2026-12-24",
   "a437933": "2026-12-24",

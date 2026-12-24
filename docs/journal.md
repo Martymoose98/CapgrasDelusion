@@ -3,6 +3,20 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-24 - Signs for the aim, and rooms with rules
+
+- The whole way to the bosses of the first temple went through in one run, from "Continue" on the title: in through the door, the fight, lost on
+  purpose, "Exit", "Continue" once more, won, and on to the next map. A program played it; its save file was made by the game's own menu, with the
+  story's switches and level 3 set by hand.
+- In a fight a small sign lies on whoever the player would hit. A ring flashes when it is another one, and four arrows close in on one that is
+  locked on to.
+- Some rooms forbid something, jumping for instance. Whoever does it all the same is taken back to the beginning of the room and told why.
+- After a scene in a room that is seen from the side, the camera stayed behind the player, who could hardly get out any more. Now the room gets
+  its own camera back. It was found only by walking the way with its scenes switched on.
+- The marks on the gauge of the magic power say what a magic will cost. Before, a white tick wandered along the bar and far beside it.
+- Kaine has a fight mode of her own, with nine blows, guard and two kinds of magic. Beside the player she does not fight yet.
+- Seven more of the scripts' commands. Of those on the way to the first ending 21 are missing.
+
 ## 2026-12-24 - Faces, and a camera at its own speed
 
 ![The player stands in a meadow and looks towards the camera](journal/2026_12_24_face.jpg)
