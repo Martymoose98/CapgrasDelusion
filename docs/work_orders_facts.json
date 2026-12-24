@@ -6,28 +6,28 @@
    "layer": "1",
    "part": "The fights",
    "bytes": 3273735,
-   "built": 962,
+   "built": 978,
    "share": 16.0
   },
   {
    "layer": "2",
    "part": "The way through the story",
    "bytes": 2508998,
-   "built": 1385,
-   "share": 31.0
+   "built": 1825,
+   "share": 40.0
   },
   {
    "layer": "3",
    "part": "The world beside the story",
    "bytes": 1200884,
-   "built": 576,
-   "share": 38.0
+   "built": 600,
+   "share": 39.0
   },
   {
    "layer": "4",
    "part": "What the parts above stand on",
    "bytes": 3086137,
-   "built": 1496,
+   "built": 1504,
    "share": 32.0
   },
   {
@@ -62,14 +62,14 @@
    "layer": "snow",
    "part": "combat (bullets, magic, damage)",
    "bytes": 250533,
-   "built": 106,
+   "built": 107,
    "share": 26.0
   },
   {
    "layer": "game",
    "part": "combat (bullets, magic, damage)",
    "bytes": 205735,
-   "built": 67,
+   "built": 68,
    "share": 27.0
   },
   {
@@ -90,36 +90,36 @@
    "layer": "snow",
    "part": "player and partners",
    "bytes": 497410,
-   "built": 439,
-   "share": 48.0
+   "built": 450,
+   "share": 49.0
   },
   {
    "layer": "game",
    "part": "player and partners",
    "bytes": 179113,
-   "built": 77,
+   "built": 80,
    "share": 24.0
   },
   {
    "layer": "game",
    "part": "events and scripts",
    "bytes": 357632,
-   "built": 229,
-   "share": 64.0
+   "built": 244,
+   "share": 66.0
   },
   {
    "layer": "game",
    "part": "script commands",
    "bytes": 184799,
-   "built": 408,
-   "share": 40.0
+   "built": 583,
+   "share": 60.0
   },
   {
    "layer": "game",
    "part": "items and quests",
    "bytes": 15488,
-   "built": 36,
-   "share": 35.0
+   "built": 46,
+   "share": 51.0
   },
   {
    "layer": "snow",
@@ -132,36 +132,36 @@
    "layer": "game",
    "part": "world and stage",
    "bytes": 177044,
-   "built": 140,
+   "built": 141,
    "share": 64.0
   },
   {
    "layer": "game",
    "part": "menus",
    "bytes": 1350423,
-   "built": 368,
-   "share": 16.0
+   "built": 572,
+   "share": 29.0
   },
   {
    "layer": "snow",
    "part": "menus",
    "bytes": 11400,
-   "built": 12,
-   "share": 51.0
+   "built": 14,
+   "share": 62.0
   },
   {
    "layer": "game",
    "part": "saving",
    "bytes": 33218,
-   "built": 31,
-   "share": 44.0
+   "built": 35,
+   "share": 45.0
   },
   {
    "layer": "game",
    "part": "camera",
    "bytes": 202713,
-   "built": 94,
-   "share": 39.0
+   "built": 114,
+   "share": 44.0
   },
   {
    "layer": "snow",
@@ -174,8 +174,8 @@
    "layer": "game",
    "part": "application",
    "bytes": 98929,
-   "built": 62,
-   "share": 23.0
+   "built": 71,
+   "share": 26.0
   },
   {
    "layer": "snow",
@@ -202,15 +202,15 @@
    "layer": "game",
    "part": "actors (base, objects, people)",
    "bytes": 590532,
-   "built": 343,
-   "share": 49.0
+   "built": 365,
+   "share": 50.0
   },
   {
    "layer": "game",
    "part": "minigames",
    "bytes": 86625,
-   "built": 7,
-   "share": 9.4
+   "built": 9,
+   "share": 9.7
   },
   {
    "layer": "game",
@@ -265,7 +265,7 @@
    "layer": "game",
    "part": "collision (cgl)",
    "bytes": 141618,
-   "built": 107,
+   "built": 108,
    "share": 60.0
   },
   {
@@ -286,7 +286,7 @@
    "layer": "libtp",
    "part": "tp::gx",
    "bytes": 322585,
-   "built": 154,
+   "built": 156,
    "share": 34.0
   },
   {
@@ -307,7 +307,7 @@
    "layer": "libtp",
    "part": "tp::fwk",
    "bytes": 132727,
-   "built": 76,
+   "built": 78,
    "share": 38.0
   },
   {
@@ -335,7 +335,7 @@
    "layer": "libtp",
    "part": "tp::res",
    "bytes": 90008,
-   "built": 49,
+   "built": 51,
    "share": 17.0
   },
   {
@@ -391,7 +391,7 @@
    "layer": "unknown",
    "part": "folded (identical code of unrelated classes)",
    "bytes": 50619,
-   "built": 73,
+   "built": 74,
    "share": 34.0
   },
   {
@@ -445,20 +445,20 @@
   }
  ],
  "effort": {
-  "bytes_left": 5225694,
+  "bytes_left": 4987875,
   "hours_left": [
-   159,
-   223
+   152,
+   213
   ],
   "dollars_left": [
-   4925,
-   6890
+   4805,
+   6723
   ],
   "at": "2026-12-23T16:15",
   "agents": 29,
-  "hours": 84.2,
-  "dollars": 2600,
-  "median": 1.7,
+  "hours": 89.4,
+  "dollars": 2822,
+  "median": 1.9,
   "bytes_per_hour": 32764,
   "recent": {
    "since": "2026-12-22T11:30",
@@ -501,6 +501,11 @@
   ]
  },
  "dates": {
+  "1462e83": "2026-12-24",
+  "9b9ffb1": "2026-12-24",
+  "52e0a52": "2026-12-24",
+  "3fdb9b9": "2026-12-24",
+  "f53039e": "2026-12-24",
   "0425af1": "2026-12-23",
   "da73f62": "2026-12-23",
   "2f7a4a1": "2026-12-23",

@@ -7,8 +7,8 @@ game, and the notes behind it: how its engine, renderer, start-up and file forma
 
 **Status: the beginning of the story can be played.** "New Game" leads from the main menu through the opening scene into the first map and
 its first fights, up to the first boss and past it. The maps run by the game's own scripts: you walk from one to the next, talk to people,
-buy things, have your weapons made better, save and continue. The story can't be played through yet: most magic, most enemies, all bosses
-but the first, quests and most scenes are missing. Every picture, text, mesh and sound comes out of your copy of the game, through the
+buy things, have your weapons made better, travel, save and continue. The story can't be played through yet: most magic, most enemies, all
+bosses but the first and most scenes are missing. Every picture, text, mesh and sound comes out of your copy of the game, through the
 rebuilt engine.
 
 **Made with AI, checked against the game.** Most of the code is written by Claude (Anthropic), by strict rules, and compared with the original
@@ -32,8 +32,8 @@ the table below.
 | the menu's 3D scene, with the same renderer as the maps | |
 | every map with the game's own shaders: meshes, materials, water and glass, lamps, sun and shadows, fog, light in the air, dark corners, mirrored light, bloom, colour curves, depth of field, shafts of light, an exposure that follows the picture, the light that surfaces pass on to each other and to characters, the sky, flames, spray and dust | |
 | how a map sounds from where the camera is: music, birds, fires, water, winds, with distance and direction; steps, by the ground they fall on; blows, and what they meet | |
-| "New Game", by the game's own scripts: from the title over the player's name into the first map of the story; saving at the mail boxes, "Continue", and the menu when the player has died | travelling, the endings |
-| the home menu, with the lists of things and weapons: healing, changing the weapon; the small map and the large one; shops and the smith | the book |
+| "New Game", by the game's own scripts: from the title over the player's name into the first map of the story; saving at the mail boxes, "Continue", and the menu when the player has died; travelling by the places on the map; a choice of chapters (ours) | the endings, the credits |
+| the home menu and the book, with things, weapons, words, maps, quests and notes: healing, changing the weapon, words and magic; the small map and the large one; shops and the smith; the options, with buttons and keys of your own | the greeting and the credits in the options |
 | talking to people, with voices, choices and what follows from them; information windows, captions; people who notice the player, turn to them and move their lips; towns whose people stay, wander and walk their ways | |
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, bring people, animals, groups of enemies, things and doors into them, and take life from the player who falls | what animals and enemies do by themselves, most fights, quests, most scenes of the story |
 | characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand, the book that flies along; Kaine goes along, over walls and round them; the player walks, runs, dashes, dodges, guards, climbs ladders, opens doors, turns round, jumps, falls and strikes by the game's own numbers and lists, with the game's camera behind; the dark blast, the dark lance and the dark hand | the other magic |
@@ -154,8 +154,8 @@ If you have played the game on this PC, the title takes the language, the button
 save file is only read, never written, and `--save none` leaves it alone. What you save here goes into a folder of this program's own,
 `CapgrasDelusion\save` in your local data, or into `--save-folder`.
 
-**Chapters**, which the game itself does not have: the title's menu has an entry of ours, with a list of the parts of the story, by the
-titles that the game's own files have for them.
+**Chapters**, which the game itself does not have: the title's menu has an entry of ours, with a list of the parts of the story, most of
+them by titles that stand in the game's own files.
 The game begins there with what a player has by then. For the tasks that have no fixed order it also asks which are done, and allows only
 what the game does.
 

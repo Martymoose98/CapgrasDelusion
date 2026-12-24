@@ -3,6 +3,22 @@
 What works, in the order in which it began to, newest first. The pictures are screenshots of this program, scaled down; everything that can be
 seen in them is loaded from the player's own copy of the game when it runs.
 
+## 2026-12-24 - Kaine can be played, and the rest of the menus
+
+![Kaine runs ahead over a meadow in front of a broken bridge, and the player follows](journal/2026_12_24_kaine_played.jpg)
+
+- A key changes over to Kaine, who goes along, and back again. She has her own weapon, motions and numbers; the player follows her and fights
+  by himself. The game has nothing like it, so this is an extra of ours. The story only knows the player: for a talk, a scene or a door he
+  is back at once, and afterwards she goes on.
+- The book is there, with things, weapons, words, maps, quests and notes. So are travelling, the signs of the maps, and the rest of the
+  options: buttons and keys of one's own, brightness, the size of the window. The credits are missing.
+- The title's menu has a choice of 22 chapters, most of them by titles that stand in the game's own files.
+- All nine films have their place (two were looked at), crates stand where the maps have them, and scripts can do much more: of 808 commands that they call, about 186 are missing,
+  after 355 at the start of the day. A program has gone the way from the first map to the end of the first task outside, at 60 and at 240
+  pictures a second.
+- Found by playing: whoever walked when a talk began went on walking on the spot. Only what somebody decides stops then, and their motions go on.
+  And quitting in the middle of the game left an empty menu instead of closing the program.
+
 ## 2026-12-23 - Dogs, pigs, goats, lizards and mice
 
 ![Three pigs stand round the player in a meadow](journal/2026_12_23_pigs.jpg)

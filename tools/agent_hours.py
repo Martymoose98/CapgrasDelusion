@@ -1,6 +1,6 @@
 """agent_hours.py - how long the AI's agents have worked on this, how much they get done in an hour, and what it would have cost.
 
-    python agent_hours.py <folder with the agents' logs>
+    python agent_hours.py <folder with the agents' logs> [--without <word> ...]
 
 Most of the code is written by agents of Claude Code. Each leaves a log, a .jsonl file with a time in every line, and beside it a
 .meta.json with its name. An agent's hours are the time between its lines, without breaks of more than ten minutes. What was done in
@@ -106,6 +106,7 @@ def get_hours(times, since=0.0):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=pathlib.Path)
+    parser.add_argument("--without", nargs="*", default=[], help="words in the names of agents that worked on something else")
     options = parser.parse_args()
 
     agents = []
@@ -118,12 +119,17 @@ def main():
     add_answers(session, answers)
 
     for log in options.folder.glob("*.jsonl"):
+        about = log.with_suffix(".meta.json")
+        name = json.loads(about.read_text(encoding="utf-8")).get("description", "without a name") if about.exists() else None
+
+        if name and any(word.lower() in name.lower() for word in options.without):
+            continue
+
         add_answers(log, answers)
         times = read_times(log)
-        about = log.with_suffix(".meta.json")
 
-        if times and about.exists():
-            agents.append((json.loads(about.read_text(encoding="utf-8")).get("description", "without a name"), times))
+        if times and name:
+            agents.append((name, times))
 
     if not agents:
         raise SystemExit("no agent's log in that folder")
