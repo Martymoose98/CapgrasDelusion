@@ -67,9 +67,6 @@ std::string SceneEntry::GetState(void) const
 static const char* GetMeaning(std::string_view Key) noexcept
 {
     static constexpr std::pair<std::string_view, const char*> kMeanings[] = {
-        { "CAMERA_BLUR_CURVE", "a blur along a curve" },
-        { "TIME_CURVE", "slow motion" },
-        { "OBJ_MESSAGE", "messages to the map" },
         { "APP_VALUE_CURVE", "values on a curve" },
         { "LIGHT", "a light" },
         { "GRID_LIGHT_INDEX", "a light" },
@@ -87,8 +84,6 @@ static const char* GetMeaning(uint32_t Command) noexcept
 {
     // The names in the XML beside the lists; see docs/formats/event_scenes.md.
     static constexpr std::pair<uint32_t, const char*> kMeanings[] = {
-        { 229, nullptr }, // the shaking of the controller, of which nothing is seen
-        { 232, "messages to the map" },
         { 238, "the light of effects" },
         { 240, "blood" },
     };

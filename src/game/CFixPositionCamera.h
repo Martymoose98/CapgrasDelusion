@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "game/CActor.h"
 #include "game/CCamera.h"
 #include "libtp/mot/Damping.h"
@@ -37,6 +39,12 @@ public:
     static tp::K_MATH::CVector FindTargetInPart(const tp::K_MATH::CVector& Eye, const tp::K_MATH::CVector& Actor,
                                                 const tp::K_MATH::CVector& Middle, const tp::K_MATH::CVector& Shares) noexcept;
 
+    /**
+     * @brief The share of what is left that it turns after whom it watches in a sixtieth of a second; nothing: all of it at once.
+     * 0x140341030 (read).
+     */
+    void SetLookRate(std::optional<float> Rate) noexcept { m_LookRate = Rate; }
+
     /** @brief How much it sees, radians, reached within some seconds. 0x140340FE0 (read). */
     void SetFieldOfView(float Radians, float Seconds) noexcept;
 
@@ -52,6 +60,8 @@ private:
     template <typename Value>
     static void Start(tp::mot::CAtanNoSec<Value>& Way, const Value& From, const Value& To, float Seconds) noexcept;
 
+    std::optional<float> m_LookRate;           // +0x3C0 and +0x610
+    bool m_bIsNew = true;                      // it was not the one that is seen until now
     VectorWay m_Eye;                           // +0x580, its value at +0x590
     VectorWay m_TargetWay;                     // +0x4F0
     tp::K_MATH::CVector m_Target;              // +0x3A0

@@ -43,11 +43,13 @@
 #include "game/PhysicsBoneManager.h"
 #include "game/LevelCameras.h"
 #include "game/MapPaths.h"
+#include "game/PadShakes.h"
 #include "game/PartnerSwitch.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenEffects.h"
 #include "game/ScriptPathScenes.h"
 #include "game/ScriptSounds.h"
+#include "game/ShineAreas.h"
 #include "game/SkipMan.h"
 #include "game/SnowEffectMan.h"
 #include "game/StageEnvironmentManager.h"
@@ -134,6 +136,7 @@ void CGameTask::Update(float DeltaSeconds)
             snow::GameDifficult::GetInstance().LoadFiles();
             CSnowCamera::GetInstance().LoadFiles();
             camera_shaker::GetInstance().LoadFiles();
+            snow::PadShakes::GetInstance().LoadFiles();
             snow::CameraDitherFile::GetInstance().LoadFiles();
             ActorMan::GetInstance().GetMovement().LoadFiles();
             snow::GroundMaterials::GetInstance().LoadFiles();
@@ -476,6 +479,12 @@ void CGameTask::UpdateFight(float DeltaSeconds)
     const snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
 
     snow::BattleStatus::GetInstance().Update(Players.FindBattleSetting(), Players.GetPlayer(), Slowed);
+
+    if ((CScriptMan::GetInstance().GetPause() & (CScriptMan::Pause_Fight | CScriptMan::Pause_World)) == 0)
+    {
+        ShineAreas::GetInstance().Update(Slowed);
+    }
+
     UpdateActors(Slowed);
     UpdateCamera(DeltaSeconds * Rate);
 }
@@ -564,6 +573,7 @@ void CGameTask::ReleaseMap(void)
     CameraManager::GetInstance().SetCollides(true);      // and so are these two
     CameraManager::GetInstance().SetSecondsWithoutWalls(0.0f);
     snow::BattleStatus::GetInstance().Clear();
+    ShineAreas::GetInstance().Clear();
     LevelCameras::GetInstance().Unload();
     CameraManager::GetInstance().GetShakes().StopAll(); // in 0x140346320 (read); that it is called here is inferred
     CompanionMan::GetInstance().EndMap();

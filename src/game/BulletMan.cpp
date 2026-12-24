@@ -30,6 +30,17 @@ void BulletMan::LoadFiles(void)
     }
 }
 
+void BulletMan::EndAll(void)
+{
+    for (const std::unique_ptr<CBulletCtrl>& Bullet : m_Bullets)
+    {
+        if (!Bullet->HasEnded())
+        {
+            Bullet->End();
+        }
+    }
+}
+
 void BulletMan::Finalize(void) noexcept
 {
     Clear();

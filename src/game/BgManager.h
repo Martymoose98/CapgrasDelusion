@@ -69,6 +69,8 @@ public:
         };
 
         std::vector<GroupSwitch> m_Switches;
+
+        static constexpr uint32_t kWhole = 0xFFFFFFFF; // in the place of a group: all of the mesh
     };
 
     /** @brief All places of one mesh, drawn together: plants, rocks. 0x14061B130 (read); the name is ours. */
@@ -155,6 +157,9 @@ public:
 
     /** @brief Shows or hides a group of parts of every mesh, and its collision. The loops of 0x14042CE60 over 0x14015A050 (read). */
     void SetPartGroupShown(uint32_t Group, bool Shows);
+
+    /** @brief Shows or hides a mesh by its name, wherever it stands. 0x1400F07B0 and 0x140159FE0 (read), but for its collision. */
+    void SetMeshShown(const char* pName, bool Shows);
 
     /** @brief How a group was switched last; none if it never was. Ours, as the next one. */
     std::optional<bool> FindPartGroup(uint32_t Group) const noexcept;

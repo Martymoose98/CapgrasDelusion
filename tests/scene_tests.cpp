@@ -845,9 +845,49 @@ static void TestWays(void)
     CHECK(std::abs(GetAhead(Smooth) - 4.0f) < 0.01f);
 }
 
+/** @brief What a line tells an actor, and the curves in files of their own: how fast a scene goes, and how strong a blur is. */
+static void TestMessagesAndCurves(void)
+{
+    static constexpr std::string_view kLines = "$\r\n"
+                                               "CAMERA=Some_cam.emt,0,60\r\n"
+                                               "OBJ_MESSAGE=somebody,1,85,1012,74,7\r\n"
+                                               "TIME_CURVE=slow_down.crv,0,54\r\n"
+                                               "CAMERA_BLUR_CURVE=a_blur.crv,10,220\r\n"
+                                               "$\r\n";
+
+    const EventSceneText Scene = ReadEventSceneText(GetBytes(kLines));
+    CHECK(Scene.m_Cuts.size() == 1 && Scene.m_UnbuiltLines.empty());
+
+    if (Scene.m_Cuts.size() != 1)
+    {
+        return;
+    }
+
+    const EventBlock& Cut = Scene.m_Cuts[0];
+    CHECK(Cut.m_Messages.size() == 1 && Cut.m_Messages[0].IsFor("somebody", 1) && Cut.m_Messages[0].m_Frame == 85.0f);
+    CHECK(Cut.m_Messages[0].m_Message == 1012 && Cut.m_Messages[0].m_Value == 74 && Cut.m_Messages[0].m_Count == 7);
+    CHECK(Cut.m_CurveLines.size() == 2 && Cut.m_CurveLines[0].m_Kind == EventCurveLine::Kind::Time);
+    CHECK(Cut.m_CurveLines[0].m_File == "slow_down" && Cut.m_CurveLines[0].IsAt(54.0f) && !Cut.m_CurveLines[0].IsAt(54.1f));
+    CHECK(Cut.m_CurveLines[1].m_Kind == EventCurveLine::Kind::CameraBlur && !Cut.m_CurveLines[1].IsAt(9.0f));
+
+    // A curve whose first frame is that of the scene.
+    struct
+    {
+        EventCurveFile m_Head;
+        EventCurveFile::Point m_Points[3];
+    } const Curve = { { EventCurveFile::kMagic, 0x1000, 0, 100.0f, 130.0f, 2.0f, 0.0f, 3 },
+                      { { 100.0f, 1.0f }, { 110.0f, 1.0f }, { 130.0f, 0.5f } } };
+
+    const std::span<const uint8_t> File(reinterpret_cast<const uint8_t*>(&Curve), sizeof(Curve));
+    CHECK(EventCurveFile::GetValue(File, 5.0f) == 1.0f && EventCurveFile::GetValue(File, 20.0f) == 0.75f);
+    CHECK(EventCurveFile::GetValue(File, -5.0f) == 1.0f && EventCurveFile::GetValue(File, 90.0f) == 0.5f);
+    CHECK(!EventCurveFile::GetValue(File.first(sizeof(Curve) - 1), 5.0f) && !EventCurveFile::GetValue({}, 0.0f));
+}
+
 int main(void)
 {
     TestText();
+    TestMessagesAndCurves();
     TestCamera();
     TestClock();
     TestPast();

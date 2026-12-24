@@ -84,6 +84,9 @@ private:
     void PlayNumber(int32_t Motion, bool Loops, float BlendSeconds, float StartFrame = 0.0f);
     bool HasMotionEnded(void) noexcept;
     void OfferUse(void);
+
+    /** @brief Whether somebody of its group stands in its area. The first part of 0x14010C2D0 (read). */
+    bool IsKeptShut(void) const noexcept;
     void TellScript(const char* pFunction) const;
 
     /** @brief 1 for somebody in front of it, 0 behind. 0x1400E0A10 (read), the other way round. */
@@ -96,6 +99,9 @@ private:
     bool m_bIsOpen = false;         // +0x14D8C
     int32_t m_Side = 0;             // +0x14D90
     bool m_bIsLocked = false;       // +0x14D94
+    bool m_bIsKeptShut = false;     // +0x14D95
+    int32_t m_GuardArea = kNoGuard; // +0x14DB8
+    int32_t m_GuardGroup = 0;       // +0x14DC0, the script's number of those who keep it shut: enemies, and blocks that stand before it
     bool m_bClosesItself = true;    // +0x14D96
     float m_Reach = 0.0f;           // +0x14D98, the same for both sides but for two doors
     float m_ShowDistance = 0.0f;    // +0x14DA0
@@ -105,4 +111,5 @@ private:
     int32_t m_FramesToTell = kNothingToTell; // +0x14DC8, counts down when it has closed
 
     static constexpr int32_t kNothingToTell = -1;
+    static constexpr int32_t kNoGuard = -1;
 };

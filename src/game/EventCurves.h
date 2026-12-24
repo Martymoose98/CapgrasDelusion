@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 #include "libtp/fnd/RelPtr.h"
@@ -65,6 +66,35 @@ struct EventCurveParamPackage
 };
 
 static_assert(sizeof(EventCurveParamPackage) == 40);
+
+/**
+ * @brief A file with one curve, a PACK for each: `CURV`. Its layout is measured in four of the 19; that the points are joined by straight
+ * lines is inferred, for they have no slopes: 0x1403925E0 (read) only finds the two between which it is.
+ */
+struct EventCurveFile
+{
+    static constexpr uint32_t kMagic = 0x56525543;
+
+    struct Point
+    {
+        float m_Frame;
+        float m_Value;
+    };
+
+    uint32_t m_Magic;
+    uint32_t m_Version; // 0x1000
+    uint32_t m_Unknown08;
+    float m_FirstFrame; // of the scene, not of the cut, in most
+    float m_LastFrame;
+    float m_Most;
+    float m_Least;
+    uint32_t m_PointCount; // that many follow
+
+    /** @brief At so many frames after its first one; nothing for a file that is not whole. */
+    static std::optional<float> GetValue(std::span<const uint8_t> File, float Frames) noexcept;
+};
+
+static_assert(sizeof(EventCurveFile) == 32);
 
 /** @brief The curves of a scene. Ours; retail looks for each as it reads the lists (0x140378370). */
 class EventCurves

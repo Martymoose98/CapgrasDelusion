@@ -4,6 +4,8 @@
 
 using tp::K_MATH::CVector;
 
+static constexpr float kFramesPerSecond = 60.0f;
+
 CFixPositionCamera& CFixPositionCamera::GetInstance(void)
 {
     static CFixPositionCamera s_Instance;
@@ -112,6 +114,7 @@ void CFixPositionCamera::Calculate(bool IsActive, float Seconds)
 {
     if (!IsActive)
     {
+        m_bIsNew = true;
         return;
     }
 
@@ -125,10 +128,26 @@ void CFixPositionCamera::Calculate(bool IsActive, float Seconds)
     if (const CActor* const pActor = CActor::Find(m_Watched))
     {
         const CVector Place = pActor->GetPosition() + CVector{ 0.0f, m_Height, 0.0f };
-        m_Target = m_bFollowsInPart ? FindTargetInPart(Eye, Place, m_Middle, m_Shares) : Place;
+        const CVector Wanted = m_bFollowsInPart ? FindTargetInPart(Eye, Place, m_Middle, m_Shares) : Place;
+
+        if (m_LookRate && !m_bIsNew)
+        {
+            tp::mot::CDampNo<CVector, true> Damp;
+            Damp.m_Value = m_Target;
+            Damp.m_Goal = Wanted;
+            Damp.m_Rate = *m_LookRate;
+            Damp.Step(Seconds * kFramesPerSecond);
+            m_Target = Damp.m_Value;
+        }
+        else
+        {
+            m_Target = Wanted;
+        }
+
         Start(m_TargetWay, m_Target, m_Target, 0.0f);
     }
 
+    m_bIsNew = false;
     m_FieldOfView = m_ViewChanging.m_Value;
 
     const CVector Way = m_Target - Eye;

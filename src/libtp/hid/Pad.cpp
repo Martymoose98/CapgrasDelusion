@@ -133,6 +133,24 @@ public:
 
     const PadRawState& GetState(uint32_t Index) const override { return m_States.at(Index); }
 
+    void SetMotors(uint32_t Index, float Low, float High) override
+    {
+        static constexpr float kFull = 65535.0f;
+
+        XINPUT_VIBRATION Wanted;
+        Wanted.wLeftMotorSpeed = static_cast<WORD>(std::clamp(Low, 0.0f, 1.0f) * kFull);
+        Wanted.wRightMotorSpeed = static_cast<WORD>(std::clamp(High, 0.0f, 1.0f) * kFull);
+        XINPUT_VIBRATION& Now = m_Motors.at(Index);
+
+        // Only when it changes, for each time it goes over the cable.
+        if (m_States[Index].m_bIsConnected &&
+            (Wanted.wLeftMotorSpeed != Now.wLeftMotorSpeed || Wanted.wRightMotorSpeed != Now.wRightMotorSpeed))
+        {
+            Now = Wanted;
+            XInputSetState(Index, &Wanted);
+        }
+    }
+
 private:
     /** @brief 0x1407C0E80 (read). */
     static PadRawState Read(uint32_t Index)
@@ -163,6 +181,7 @@ private:
     }
 
     std::array<PadRawState, kPadCount> m_States;
+    std::array<XINPUT_VIBRATION, kPadCount> m_Motors = {};
     float m_SearchTime = 0.0f;
 };
 

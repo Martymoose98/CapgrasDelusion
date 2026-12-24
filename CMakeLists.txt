@@ -888,6 +888,10 @@ add_library(game STATIC
     src/game/DamageInfo.h
     src/game/DamageMan.cpp
     src/game/DamageMan.h
+    src/game/ShineAreas.cpp
+    src/game/ShineAreas.h
+    src/game/PadShakes.cpp
+    src/game/PadShakes.h
     src/game/Destinations.cpp
     src/game/Destinations.h
     src/game/DropItems.cpp

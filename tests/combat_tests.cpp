@@ -44,11 +44,14 @@
 #include "game/HitBlood.h"
 #include "game/HitStop.h"
 #include "game/Ladders.h"
+#include "game/PadShakes.h"
 #include "game/ParameterSet.h"
 #include "game/PlaceMover.h"
 #include "game/PlayableManager.h"
 #include "game/PlayerSpec.h"
 #include "game/ScriptActors.h"
+#include "game/ScriptCallbacks.h"
+#include "game/ShineAreas.h"
 #include "game/StateMessages.h"
 #include "game/TargetFinder.h"
 #include "game/WeaponSpec.h"
@@ -2069,6 +2072,180 @@ static void TestDoor(void)
     World.Unload(Floor);
 }
 
+/** @brief A door stays shut as long as somebody of its group is in its area, and a lock counts for itself. */
+static void TestGuardedDoor(void)
+{
+    static constexpr int32_t kArea = 6602;
+    static constexpr int32_t kGroup = 71;
+    static constexpr int32_t kOtherGroup = 72;
+    static constexpr float kSeconds = 1.0f / 60.0f;
+
+    ActorMan& Actors = ActorMan::GetInstance();
+    ActionTargets& Targets = ActionTargets::GetInstance();
+    ScriptCallbacks& Callbacks = ScriptCallbacks::GetInstance();
+    snow::PlayableManager& Playable = snow::PlayableManager::GetInstance();
+    Targets.Clear();
+    Callbacks.Clear();
+    Callbacks.AddLevelArea({ kArea, false, false, {}, {}, { 5.0f, 5.0f, 5.0f } });
+    std::unique_ptr<snow::ActorPlayable> pBefore = Playable.Exchange(std::make_unique<snow::ActorPlayable>());
+
+    auto* const pDoor = static_cast<CActorDoor*>(Actors.Create(ActorMan::ClassNumber::Door, {}));
+    pDoor->Prepare("door_a");
+    CHECK(Targets.GetTargets().size() == 1);
+
+    const auto CanBeUsed = [pDoor, &Targets](void)
+    {
+        pDoor->Execute(kSeconds);
+
+        return !Targets.GetTargets().empty();
+    };
+
+    const auto Stand = [](CActor& Actor, const CVector& Place)
+    {
+        CMatrix Matrix;
+        Matrix.SetColumn(tp::K_MATH::kTranslationColumn, Place);
+        Actor.SetMatrix(Matrix);
+    };
+
+    CActor* const pGuard = Actors.Create(ActorMan::ClassNumber::SmallmanSword, {});
+    CActor* const pOther = Actors.Create(ActorMan::ClassNumber::SmallmanSword, {});
+    ScriptActors::GetInstance().SetId(*pGuard, kGroup);
+    ScriptActors::GetInstance().SetId(*pOther, kOtherGroup);
+    CHECK(CanBeUsed()); // nobody has told it whom to wait for
+
+    pDoor->HandleMessage({ CActorDoor::Message_Guard, nullptr, kArea, kGroup });
+    CHECK(!CanBeUsed());
+    pDoor->HandleMessage({ ActorMessage::kUsed });
+    CHECK(!pDoor->IsOpen());
+
+    // Out of the area, and back into it. The other one stands there all the time and does not count.
+    Stand(*pGuard, { 20.0f, 0.0f, 0.0f });
+    CHECK(CanBeUsed());
+    Stand(*pGuard, {});
+    CHECK(!CanBeUsed());
+
+    // A lock stays when the guard has gone.
+    pDoor->HandleMessage({ CActorDoor::Message_Lock, nullptr, 1 });
+    Actors.Remove(*pGuard, true);
+    CHECK(!CanBeUsed());
+    pDoor->HandleMessage({ CActorDoor::Message_Lock, nullptr, 0 });
+    CHECK(CanBeUsed());
+
+    Targets.Clear();
+    Callbacks.Clear();
+    Actors.DeleteAll();
+    Playable.Exchange(std::move(pBefore));
+}
+
+/** @brief A shaking pad: it grows, stays, and fades; the strongest one counts, and more than four at once push out the shortest. */
+static void TestPadShakes(void)
+{
+    static constexpr float kNear = 0.0001f;
+    using snow::PadShakes;
+
+    PadShakes& Pad = PadShakes::GetInstance();
+    Pad.StopAll();
+
+    PadShakeParam Row = {};
+    Row.m_LowStrength = 0.8f;
+    Row.m_LowRise = 0.2f;
+    Row.m_LowFall = 0.4f;
+    Row.m_HighStrength = 0.5f;
+    Row.m_Seconds = 1.0f;
+    Pad.Play(Row);
+    CHECK(Pad.GetStrength(PadShakes::Motor_Low) == 0.0f);
+
+    Pad.Update(0.1f, false);
+    CHECK(std::fabs(Pad.GetStrength(PadShakes::Motor_Low) - 0.4f) < kNear && Pad.GetStrength(PadShakes::Motor_High) == 0.5f);
+    Pad.Update(0.8f, false);
+    CHECK(Pad.GetStrength(PadShakes::Motor_Low) == 0.8f && Pad.GetStrength(PadShakes::Motor_High) == 0.5f);
+    Pad.Update(0.5f, false);
+    CHECK(std::fabs(Pad.GetStrength(PadShakes::Motor_Low) - 0.4f) < kNear && Pad.GetStrength(PadShakes::Motor_High) == 0.0f);
+    Pad.Update(0.3f, false);
+    CHECK(Pad.GetStrength(PadShakes::Motor_Low) == 0.0f);
+
+    // One that goes on until it is stopped, and stronger ones for a moment.
+    PadShakeParam Other = {};
+    Other.m_LowStrength = 0.2f;
+    Other.m_Seconds = 0.1f;
+    Other.m_bGoesOn = 1;
+    Pad.Play(Other);
+    Other.m_LowStrength = 0.9f;
+    Other.m_bGoesOn = 0;
+
+    for (int32_t Count = 0; Count < 6; ++Count)
+    {
+        Pad.Play(Other);
+    }
+
+    Pad.Update(0.05f, false);
+    CHECK(Pad.GetStrength(PadShakes::Motor_Low) == 0.9f);
+    Pad.Update(5.0f, false);
+    CHECK(Pad.GetStrength(PadShakes::Motor_Low) == 0.2f);
+    Pad.StopAll();
+    CHECK(Pad.GetStrength(PadShakes::Motor_Low) == 0.0f);
+}
+
+/** @brief Shades lose life in the light, percent by percent, at any frame rate; people and crates do not. */
+static void TestShineAreas(void)
+{
+    static constexpr int32_t kArea = 6601;
+    static constexpr float kRate = 0.05f;
+
+    ActorMan& Actors = ActorMan::GetInstance();
+    ShineAreas& Shine = ShineAreas::GetInstance();
+    ScriptCallbacks& Callbacks = ScriptCallbacks::GetInstance();
+    Callbacks.Clear();
+    Callbacks.AddLevelArea({ kArea, false, false, {}, {}, { 5.0f, 5.0f, 5.0f } });
+
+    const auto Make = [&Actors](ActorMan::ClassNumber Class, const CVector& Place)
+    {
+        EnemyParam Row = {};
+        Row.m_Life = 1000;
+        CMatrix Matrix;
+        Matrix.SetColumn(tp::K_MATH::kTranslationColumn, Place);
+        auto* const pMade = static_cast<CActorVehicle*>(Actors.Create(Class, Matrix));
+        pMade->GetNumbers().Set(Row, true);
+        pMade->SetParameters(&pMade->GetNumbers());
+
+        return pMade;
+    };
+
+    CActorVehicle* const pInside = Make(ActorMan::ClassNumber::SmallmanSword, {});
+    CActorVehicle* const pOutside = Make(ActorMan::ClassNumber::SmallmanSword, { 20.0f, 0.0f, 0.0f });
+    CActorVehicle* const pCrate = Make(ActorMan::ClassNumber::CrateSmall, {});
+    const auto Wait = [&Shine](float Seconds, int32_t FramesPerSecond)
+    {
+        for (int32_t Frame = 0; Frame < static_cast<int32_t>(std::lround(Seconds * static_cast<float>(FramesPerSecond))); ++Frame)
+        {
+            Shine.Update(1.0f / static_cast<float>(FramesPerSecond));
+        }
+    };
+
+    Shine.Set(kArea, kRate);
+    Wait(2.1f, 60);
+    CHECK(pInside->GetNumbers().GetLife() == 900 && pOutside->GetNumbers().GetLife() == 1000 && pCrate->GetNumbers().GetLife() == 1000);
+    Wait(2.0f, 240);
+    CHECK(pInside->GetNumbers().GetLife() == 800);
+
+    // The areas are where the shade is now, and the light is everywhere else.
+    Shine.Reverse();
+    Wait(2.1f, 60);
+    CHECK(pInside->GetNumbers().GetLife() == 800 && pOutside->GetNumbers().GetLife() == 900);
+
+    pOutside->GetNumbers().SetFlag(ParameterSetAccessor::Flag_KeepsLife, true);
+    Wait(2.0f, 60);
+    CHECK(pOutside->GetNumbers().GetLife() == 900);
+    pOutside->GetNumbers().SetFlag(ParameterSetAccessor::Flag_KeepsLife, false);
+    Wait(18.2f, 60);
+    CHECK(!pOutside->IsAlive() && pInside->IsAlive());
+
+    Shine.Remove(kArea);
+    Shine.Clear();
+    Callbacks.Clear();
+    Actors.DeleteAll();
+}
+
 /** @brief A block can be used from each of its sides, and not from a corner; where the player stands for it, and who can hold it. */
 static void TestPushedBox(void)
 {
@@ -2366,6 +2543,9 @@ int main(void)
     TestLadderNumbers();
     TestLadder();
     TestDoor();
+    TestGuardedDoor();
+    TestPadShakes();
+    TestShineAreas();
     TestPushedBox();
     TestGuardWalk();
     TestTurnAtAnyFrameRate();

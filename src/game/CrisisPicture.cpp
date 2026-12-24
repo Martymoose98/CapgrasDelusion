@@ -4,6 +4,7 @@
 #include "game/AssetManager.h"
 #include "game/CEventMan.h"
 #include "game/CameraShaker.h"
+#include "game/PadShakes.h"
 #include "game/ScreenEffects.h"
 #include "libtp/xon/ResXon.h"
 
@@ -79,6 +80,7 @@ void CrisisPicture::Update(float Seconds, float LifeShare)
         if (!CEventMan::GetInstance().IsRunning())
         {
             camera_shaker::GetInstance().ShakeByName(pParam->m_Shake.Get(), ShakeLayer::Hit);
+            PadShakes::GetInstance().Play(pParam->m_Pad.Get());
             HitStop::GetInstance().Start(pParam->m_HitStop, nullptr);
             Picture.SetCameraBlur(pParam->m_BlurSeconds, pParam->m_BlurStrength, pParam->m_BlurDecay);
         }

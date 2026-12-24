@@ -198,6 +198,13 @@ bool StateActionBoxMove::Update(float Seconds)
         break;
     }
 
+    if (s_bKeepsFromHits)
+    {
+        static constexpr float kNextMoment = 0.1f; // 0x140D4F044, seconds
+
+        m_Player.SetUnhittableTime(kNextMoment);
+    }
+
     if (!IsOver)
     {
         return false;

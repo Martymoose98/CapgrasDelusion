@@ -153,6 +153,7 @@ private:
     bool m_bHasAppeared = false;                           // +0x151D8
     bool m_bFollowsBook = true;
     bool m_bHasShaken = false;
+    bool m_bHasShakenPad = false;
     float m_Seconds = 0.0f;                                // +0x1505C
     float m_SizeBefore = 1.0f;                             // +0x15060
     tp::mot::CDampNo<float> m_Size{ 0.3f };                // +0x151B0

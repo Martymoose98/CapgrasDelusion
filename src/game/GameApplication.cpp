@@ -27,6 +27,7 @@
 #include "game/HitBlood.h"
 #include "game/InputManager.h"
 #include "game/MapPaths.h"
+#include "game/PadShakes.h"
 #include "game/PhysicsBoneManager.h"
 #include "game/PartnerSwitch.h"
 #include "game/PlayableManager.h"
@@ -230,6 +231,7 @@ void GameApplication::RunFrame(void)
     capgras::NotBuilt(0x140406210, "RunFrame_LegacyPreUpdate: the Cavia clock and sound");
     GameProgress::GetInstance().GetData().m_PlaySeconds += m_Frame.m_DeltaSeconds; // also in menus: a new game begins at 0
     UpdateInput(m_Frame.m_DeltaSeconds);
+    ShakePad(m_Frame.m_DeltaSeconds);
     Tasks.RunOnUpdate(m_Frame);
     Tasks.RunOnPostUpdate(m_Frame);
     Tasks.RunOnDrawUpdate(m_Frame);
@@ -248,6 +250,15 @@ void GameApplication::RunFrame(void)
 
     Graphics.ReadyToNextFrame();
     ++m_Frame.m_Index;
+}
+
+/** @brief Only the pad that the player has in the hand. */
+void GameApplication::ShakePad(float DeltaSeconds)
+{
+    const InputManager& Input = InputManager::GetInstance();
+    const bool IsHeld = (CScriptMan::GetInstance().GetPause() & CScriptMan::Pause_World) != 0;
+
+    snow::PadShakes::GetInstance().Update(IsHeld ? 0.0f : DeltaSeconds, !IsHeld && Input.IsPadInUse() && Input.IsWindowActive());
 }
 
 void GameApplication::OnFinalize(void)
@@ -275,6 +286,7 @@ void GameApplication::OnFinalize(void)
     snow::CurveManager::GetInstance().Finalize();
     snow::CrisisPicture::GetInstance().Finalize();
     camera_shaker::GetInstance().Finalize();
+    snow::PadShakes::GetInstance().Finalize();
     snow::GroundMaterials::GetInstance().Finalize();
     MapPaths::GetInstance().Finalize();
     CScriptMan::GetInstance().Finalize();

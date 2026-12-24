@@ -586,6 +586,21 @@ void ScriptActors::Add(const CActor& Actor, int32_t Id, int32_t Unique)
     m_Placed.push_back({ Actor.GetHandle(), Unique, Id });
 }
 
+void ScriptActors::SetId(const CActor& Actor, int32_t Id)
+{
+    const auto Known = std::find_if(m_Placed.begin(), m_Placed.end(),
+                                    [&Actor](const Placed& Somebody) { return Somebody.m_Actor == Actor.GetHandle(); });
+
+    if (Known != m_Placed.end())
+    {
+        Known->m_Id = Id;
+    }
+    else
+    {
+        Add(Actor, Id);
+    }
+}
+
 CActor* ScriptActors::FindUnique(int32_t Number) const noexcept
 {
     if (Number == kPlayer)

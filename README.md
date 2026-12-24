@@ -38,7 +38,7 @@ the table below.
 | the scripts of all 94 maps run until the map is set up, call for call as in the game's own Lua; they take the player from map to map, bring people, animals, groups of enemies, things, doors and blocks that can be pushed and pulled into them, and take life from the player who falls | what animals and enemies do by themselves, most fights, quests, most scenes of the story |
 | characters and their motions, compared with the game bone by bone; hair, cloth and belts that swing, also in the wind; the weapon on the back and in the hand, the book that flies along; Kaine goes along, over walls and round them; the player walks, runs, dashes, dodges, guards, climbs ladders, opens doors, turns round, jumps, falls and strikes by the game's own numbers and lists, with the game's camera behind; the dark blast, the dark lance and the dark hand | the other magic |
 | the first fights, with large and small shades that strike back, the first boss, crates that break and what is in them, blood and footprints on the ground, and the game over; Kaine, who goes with the player; the cats, dogs, pigs, sheep, goats, lizards, mice and eagles | all other enemies and animals, companions who fight |
-| keyboard, mouse, XInput pads | pads that only DirectInput knows, vibration |
+| keyboard, mouse, XInput pads, which shake | pads that only DirectInput knows |
 
 **There are no game files in this repository** (the few pictures in the [journal](docs/journal.md) are screenshots of this program). You need your own copy of the game, and the programs only read it.
 

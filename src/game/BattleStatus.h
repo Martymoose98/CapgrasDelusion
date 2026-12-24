@@ -55,6 +55,9 @@ public:
     /** @brief _SetBattleField: a fight, whoever is there, until a script takes it back. 0x1406F6DB0 with 0x14065D460 (read). */
     void SetForced(bool IsForced, const BattleStatusSetting* pSetting);
 
+    /** @brief It stays as it is, until a script lets it go on. _SetPauseBattleStatusUpdate, 0x1406FEBE0 (read). +0x18. */
+    void SetHeld(bool Value) noexcept { m_bIsHeld = Value; }
+
     /** @brief At the end of a map. What a script has forced stays. 0x14065D5E0 (read). */
     void Clear(void) noexcept;
 
@@ -65,6 +68,7 @@ private:
     void Change(State New, const BattleStatusSetting& Setting);
 
     bool m_bIsForced = false;          // 0x144358618
+    bool m_bIsHeld = false;            // +0x18
     State m_State = State::None;       // +0x08
     float m_HoldSeconds = 0.0f;        // +0x0C
     float m_CalmSeconds = 0.0f;        // +0x10

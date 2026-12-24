@@ -234,6 +234,39 @@ struct EventBook : EventActorLine
     std::optional<bool> m_OnlyPresence;  // +0x58 and +0x59: it is only there, or not any more, and stays with whom it was
 };
 
+/** @brief OBJ_MESSAGE: something that an actor is told, as scripts and other actors tell it: mostly to those who fight in the map. */
+struct EventMessage : EventActorLine
+{
+    float m_Frame = 0.0f;
+    int32_t m_Message = 0;
+    int32_t m_Value = 0;
+    int32_t m_Count = 0; // only lines of the text have it
+};
+
+/** @brief The pad shakes, by the name of a row. Only lists have it. */
+struct EventPadShake
+{
+    std::string m_Name;
+    float m_Frame = 0.0f;
+};
+
+/** @brief TIME_CURVE and CAMERA_BLUR_CURVE: from one frame of the cut to another a number goes along the curve of a file. */
+struct EventCurveLine
+{
+    enum class Kind : uint8_t
+    {
+        Time,       // how fast the scene goes
+        CameraBlur, // how strong the blur is that the camera leaves; a line CAMERA_BLUR has begun it
+    };
+
+    Kind m_Kind = Kind::Time;
+    std::string m_File; // without its ending
+    float m_FirstFrame = 0.0f;
+    float m_LastFrame = 0.0f;
+
+    bool IsAt(float Frame) const noexcept { return Frame >= m_FirstFrame && Frame <= m_LastFrame; }
+};
+
 /** @brief Somebody becomes visible or vanishes within a time, and their shaders begin at a moment of their own. Only lists have it. */
 struct EventShader : EventActorLine
 {
@@ -265,6 +298,9 @@ struct EventBlock
     std::vector<EventShow> m_Shows;     // at most 128, +0xE00
     std::vector<EventSwitch> m_Switches; // among those
     std::vector<EventBook> m_Books;      // and these
+    std::vector<EventMessage> m_Messages;
+    std::vector<EventCurveLine> m_CurveLines;
+    std::vector<EventPadShake> m_PadShakes;
     std::vector<EventShader> m_Shaders;  // and these
     std::vector<EventDissolve> m_Dissolves; // +0x2680
     float m_NearClip = 0.0f;    // +0x80

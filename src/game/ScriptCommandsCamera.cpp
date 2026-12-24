@@ -1,6 +1,8 @@
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -13,6 +15,7 @@
 #include "game/CSnowCamera.h"
 #include "game/CScriptMan.h"
 #include "game/CPathCamera.h"
+#include "game/CPointPathCamera.h"
 #include "game/CameraShaker.h"
 #include "game/LevelCameras.h"
 #include "game/PlayableManager.h"
@@ -25,6 +28,7 @@
 
 using snow::ActorPlayable;
 using snow::ScriptAction;
+using tp::K_MATH::CMatrix;
 using tp::K_MATH::CVector;
 
 static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
@@ -209,7 +213,7 @@ static void ResetFreeCameraAlong(ScriptCall& Call)
  * one number more that changes nothing. 0x1406E44A0 (read), but for the finer detail that the picture has meanwhile. What stands under the
  * numbers 2 and 12 at 0x1411595C0 is inferred from the files: as many frames as the scripts wait for.
  */
-static void BeginIntroduction(ScriptCall& Call)
+static void BeginIntroductionWith(ScriptCall& Call, const std::optional<LerpOption>& Option)
 {
     static constexpr int32_t kFile = 2;
     static constexpr int32_t kOtherFile = 12;
@@ -231,7 +235,76 @@ static void BeginIntroduction(ScriptCall& Call)
     Camera.StartAlone(1.0f, GetFunction(Call, 2));
     Camera.Calculate(true, 0.0f);
     CameraManager::GetInstance().Add(Camera);
-    CameraManager::GetInstance().SetActive(Camera, Call.GetFloat(1), CameraBlend::FromPicture);
+
+    if (Option)
+    {
+        CameraManager::GetInstance().SetActive(Camera, *Option, CameraBlend::FromPicture);
+    }
+    else
+    {
+        CameraManager::GetInstance().SetActive(Camera, Call.GetFloat(1), CameraBlend::FromPicture);
+    }
+}
+
+static void BeginIntroduction(ScriptCall& Call) { BeginIntroductionWith(Call, std::nullopt); }
+
+/** @brief And how it gets there. 0x1406E46B0 (read). */
+static void BeginIntroductionWithOption(ScriptCall& Call)
+{
+    LerpOption Option = LerpOption::InTime(Call.GetFloat(1), Call.GetFloat(3));
+    Option.m_HandOver = Call.GetFloat(4);
+    Option.m_Rate = Call.GetFloat(5);
+    BeginIntroductionWith(Call, Option);
+}
+
+/** @brief A way that belongs to no map, from the place where it shall begin. 0x140343870 (read). */
+static void GoAlongSharedWay(int32_t Number, float BlendSeconds, const CMatrix& Place, std::function<void(void)> OnEnd)
+{
+    CPathCamera& Camera = CPathCamera::GetInstance();
+
+    if (!Camera.SetPath(ScriptScenes::GetInstance().FindSharedCamera(Number)))
+    {
+        capgras::Log("there is no way %d for a camera", Number);
+        return;
+    }
+
+    Camera.SetPlace(Place);
+    Camera.StartAlone(1.0f, std::move(OnEnd));
+    Camera.Calculate(true, 0.0f);
+    CameraManager::GetInstance().Add(Camera);
+    CameraManager::GetInstance().SetActive(Camera, BlendSeconds, CameraBlend::FromPicture);
+}
+
+/** @brief From where the player stands, and as they look. 0x140709580 (read), but for what it does to who speaks over the radio. */
+static void StartSharedWayAtPlayer(ScriptCall& Call)
+{
+    if (const CActor* const pPlayer = ScriptActors::GetInstance().FindUnique(ScriptActors::kPlayer))
+    {
+        GoAlongSharedWay(Call.GetInt(0), Call.GetFloat(1), pPlayer->GetMatrix(), GetFunction(Call, 2));
+    }
+}
+
+/** @brief From a place, turned by so many degrees. 0x1407096D0 (read). */
+static void StartSharedWay(ScriptCall& Call)
+{
+    CMatrix Place = tp::K_MATH::MakeRotationY(Call.GetFloat(5) * kRadiansPerDegree);
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, { Call.GetFloat(2), Call.GetFloat(3), Call.GetFloat(4) });
+    GoAlongSharedWay(Call.GetInt(0), Call.GetFloat(1), Place, GetFunction(Call, 6));
+}
+
+/** @brief The one that goes from point to point goes on no more. 0x14070B7C0 with 0x14033FC90 (read). */
+static void StopPointWay(ScriptCall&)
+{
+    if (CPointPathCamera& Camera = CPointPathCamera::GetInstance(); CameraManager::GetInstance().IsActive(Camera))
+    {
+        Camera.Stop();
+    }
+}
+
+/** @brief How fast the fixed camera turns after whom it watches; without the first one at once. 0x1406F9540 with 0x140341030 (read). */
+static void SetFixedCameraLag(ScriptCall& Call)
+{
+    CFixPositionCamera::GetInstance().SetLookRate(Call.GetInt(0) != 0 ? std::optional(Call.GetFloat(1)) : std::nullopt);
 }
 
 /** @brief 0x1406E93B0 (read). */
@@ -622,6 +695,11 @@ std::span<const ScriptCommand> GetCameraCommands(void) noexcept
         { "_SetFixedCameraToUniqueActorWithLookAt", &SetFixedCameraPastPlayerToActor<true> },
         { "_SetFixedCameraWithCurrentMat", &SetFixedCameraHere },
         { "_SetCameraCollision", &SetCollides },
+    { "_BeginIntroductionCameraWithLerpParam", &BeginIntroductionWithOption },
+    { "_StartPathCamera", &StartSharedWayAtPlayer },
+    { "_StartPathCameraFromWorld", &StartSharedWay },
+    { "_StopPointPathCamera", &StopPointWay },
+    { "_SetFixedCameraLookPosLerp", &SetFixedCameraLag },
         { "_SetCameraCollisionDisableSec", &SetSecondsWithoutWalls },
         { "_SetFixedCameraToActor", &SetFixedCameraToActor<false> },
         { "_SetFixedCameraToPlayer", &SetFixedCameraToActor<true> },

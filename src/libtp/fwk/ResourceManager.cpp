@@ -39,7 +39,7 @@ static constexpr UnbuiltKind kUnbuiltKinds[] = {
     { "rskl", 0x1451EC2B0 },
     { "cta", 0x1451EC250 },    { "cuf", 0x1451EC310 },    { "msp", 0x14176F320 },
     { "timl", 0x14512D300 },   { "act", 0x14512D0C0 },    { "lpdl", 0x14512D180 },
-    { "crvl", 0x14512CFA0 },   { "cpfl", 0x14512CF40 },
+    { "cpfl", 0x14512CF40 },
 };
 
 ResourceManager& ResourceManager::GetInstance(void)
@@ -98,6 +98,9 @@ void ResourceManager::RegisterKinds(void)
 
     // Lines and lists of the older engine: ResSCRL (0x140C94F98), which only keeps the file's address.
     m_Factory.Register("scrl", [](void) { return std::make_unique<res::ResFile>(); });
+
+    // The curves of a scene that are files of their own, whose class information is at 0x14512CFA0.
+    m_Factory.Register("crvl", [](void) { return std::make_unique<res::ResFile>(); });
 
     m_Factory.RegisterAsset<gx::AssetPassProgram>(gx::tpGxPassProgram::kTypeId);
     m_Factory.RegisterAsset<gx::AssetMaterialV2>(gx::tpGxMaterialV2::kTypeId);

@@ -233,6 +233,15 @@ public:
     /** @brief It has no life any more, though nothing has hit it. */
     void Kill(void);
 
+    /** @brief 353: whether light hurts it. 0x14003EA60 (read): all but people, companions, animals and crates. */
+    virtual bool BurnsInLight(void) const noexcept { return true; }
+
+    /**
+     * @brief It is in the light. Message 61 in 0x140199A50, at 0x140199DBB (read), but for the kind that suffers less the less life it has.
+     * @param Share of all of its life
+     */
+    void Burn(float Share);
+
     /** @brief It is done with everything: the next frame is without it. +0x14FDC. */
     void Vanish(void) noexcept { m_bHasVanished = true; }
     bool HasVanished(void) const noexcept { return m_bHasVanished; }
@@ -343,6 +352,13 @@ private:
     /** @brief 0x1402A61F0 (read). */
     bool IsInMoveArea(void) const;
 
+    /** @brief The smoke of who burns, and its hiss, for as long as it does. In 0x14019B390 (read). */
+    void ShowBurning(void);
+
+    float m_BurnedShare = 0.0f;                   // +0x158F4, of all its life, which it has yet to lose
+    bool m_bBurns = false;                        // +0x158F0, in this frame
+    tp::effect_lib::CEffectHandle m_BurnEffect;
+    SoundHandle m_BurnSound;
     int32_t m_MoveArea = -1;
     void RaiseHitFlags(const DamageInfo& Hit, const DamageResult& Result) noexcept;
 

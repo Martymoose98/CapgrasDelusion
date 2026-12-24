@@ -55,6 +55,7 @@ protected:
 
     /** @brief Reads the devices, once a frame. Retail does it in 0x140406210; programs may give an input of their own instead. */
     virtual void UpdateInput(float DeltaSeconds);
+    void ShakePad(float DeltaSeconds);
 
     /** @brief The last frame's lists are replayed and its picture is not shown yet. Ours, for the programs built on this class. */
     virtual void OnFrameRendered(void) {}

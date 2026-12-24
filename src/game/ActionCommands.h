@@ -841,6 +841,23 @@ struct ShakeCamera
     tp::fnd::RelPtr<char> m_Name;
 };
 
+/** @brief PadVibration. 0x14067DC80 (read). */
+struct ShakePad
+{
+    static constexpr uint32_t kType = 157;
+
+    enum class When : uint8_t
+    {
+        HasMet_maybe = 0,      // 0x140688DD0
+        HasMetOther_maybe = 1, // 0x1406942A0
+        Always = 2,
+    };
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Name;
+    When m_When; // +0x08
+};
+
 static_assert(offsetof(CameraLayer, m_Back) == 28 && sizeof(CameraLayer) == 48);
 
 /** @brief Raises one of many flags. 0x14067C380 and 0x14069AAB0 (read). */

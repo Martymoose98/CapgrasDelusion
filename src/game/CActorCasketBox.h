@@ -23,6 +23,9 @@ public:
     /** @brief 212 to 214. */
     std::optional<tp::K_MATH::CVector> GetHitBox(void) const noexcept override;
 
+    /** @brief 353: 0x14005E910 (read). */
+    bool BurnsInLight(void) const noexcept override { return false; }
+
     /** @brief 157: 0x1401A0A60 (read): a broken one is gone with the next frame. */
     bool ExecuteFourth(float Seconds) override;
 

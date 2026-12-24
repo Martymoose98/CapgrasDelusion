@@ -69,9 +69,12 @@ public:
         /** @brief Reads all pads; once a frame. */
         virtual void Update(float DeltaSeconds) = 0;
         virtual const PadRawState& GetState(uint32_t Index) const = 0;
+
+        /** @brief How strongly the two motors of a pad run, 0 to 1. In 0x140078720 with 0x1407C3160 (read at its callers). */
+        virtual void SetMotors(uint32_t /*Index*/, float /*Low*/, float /*High*/) {}
     };
 
-    /** @brief 0x1407C1B90 with 0x1407C1D80 (read), without the player's own order of the buttons (0x1407C1570) and the vibration. */
+    /** @brief 0x1407C1B90 with 0x1407C1D80 (read), without the player's own order of the buttons (0x1407C1570). */
     void Update(const PadRawState& State);
 
     bool IsConnected(void) const noexcept { return m_State.m_bIsConnected; }

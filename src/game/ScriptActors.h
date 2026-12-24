@@ -71,6 +71,9 @@ public:
     /** @brief From now on the script knows them by this number, too. 0x140148A80 (read). */
     void Add(const CActor& Actor, int32_t Id, int32_t Unique = kNone);
 
+    /** @brief Another number for somebody, whether they had one or not. 0x1400E3880 (read). */
+    void SetId(const CActor& Actor, int32_t Id);
+
     /** @brief A person by their number, or the player. 0x140419730 (read). Null if they are not there. */
     CActor* FindUnique(int32_t Number) const noexcept;
 

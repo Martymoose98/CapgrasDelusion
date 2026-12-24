@@ -1,7 +1,9 @@
 #include "game/CActorVehicle.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
+#include <utility>
 
 #include "capgras/Log.h"
 #include "game/ActorMotion.h"
@@ -315,6 +317,75 @@ void CActorVehicle::FadeAway(void) const
     PlayBulkSound(kSound);
 }
 
+void CActorVehicle::Burn(float Share)
+{
+    static constexpr float kPercent = 0.01f; // it goes percent by percent
+
+    Param::ParameterSetAccessor* const pNumbers = GetParameters();
+
+    if (pNumbers == nullptr || !IsAlive() || !IsSolid() || !BurnsInLight())
+    {
+        return;
+    }
+
+    m_bBurns = true;
+    m_BurnedShare += Share;
+
+    const float Whole = std::floor(m_BurnedShare / kPercent) * kPercent;
+    const int32_t Loss = static_cast<int32_t>(static_cast<float>(pNumbers->GetMaxLife()) * Whole);
+
+    if (Loss <= 0)
+    {
+        return;
+    }
+
+    m_BurnedShare -= Whole;
+
+    if (pNumbers->Is(Param::ParameterSetAccessor::Flag_Invulnerable) || pNumbers->Is(Param::ParameterSetAccessor::Flag_KeepsLife))
+    {
+        return;
+    }
+
+    const int32_t Left = pNumbers->GetLife() - Loss;
+    pNumbers->SetLife(std::max(Left, pNumbers->Is(Param::ParameterSetAccessor::Flag_NeverDies) ? 1 : 0));
+
+    if (pNumbers->GetLife() <= 0)
+    {
+        Kill();
+        StateMessages::GetInstance().Send(StateMessage::kDies, *this, *this);
+    }
+}
+
+void CActorVehicle::ShowBurning(void)
+{
+    static constexpr uint32_t kEffect = 612;        // 0x140196CA0 (read) for 24
+    static constexpr uint32_t kEffectOfLarge = 613;
+    static constexpr uint32_t kSound = 70590;       // 0x140197030 (read) for 26
+    static constexpr float kFadeSeconds = 0.2f;
+
+    SnowEffectMan& Effects = SnowEffectMan::GetInstance();
+    CAudioMan& Audio = CAudioMan::GetInstance();
+    const CVector Place = GetWaist();
+
+    if (!std::exchange(m_bBurns, false))
+    {
+        Effects.Stop(std::exchange(m_BurnEffect, {}), false);
+        Audio.Stop(std::exchange(m_BurnSound, {}), kFadeSeconds);
+
+        return;
+    }
+
+    if (tp::effect_lib::CEffect* const pEffect = Effects.Find(m_BurnEffect))
+    {
+        pEffect->SetTransform(GetWaistMatrix());
+    }
+    else
+    {
+        m_BurnEffect = Effects.CreateByNumber(m_Bulk == Bulk::Large ? kEffectOfLarge : kEffect, GetWaistMatrix());
+        m_BurnSound = Audio.PlaySe(kSound, &Place);
+    }
+}
+
 /** @brief The start of 0x1400FCFB0 (read), and the state in which it waits: 0x1401A5AB0 and 0x1401A8D60 (read). */
 void CActorVehicle::UpdateComing(float Seconds)
 {
@@ -349,6 +420,12 @@ void CActorVehicle::UpdateModel(float Seconds)
 
     UpdateComing(Seconds);
     m_RageSeconds = std::max(0.0f, m_RageSeconds - Seconds);
+
+    if (m_bBurns || m_BurnSound)
+    {
+        ShowBurning();
+    }
+
     m_Runner.LastUpdate(Seconds);
     m_Steering.LastUpdate(Seconds);
 

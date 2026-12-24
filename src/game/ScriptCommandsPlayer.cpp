@@ -1,4 +1,5 @@
 #include "game/ScriptCommands.h"
+#include "game/StateActionBoxMove.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,6 +8,7 @@
 #include "game/CPlayerParam.h"
 #include "game/CScriptMan.h"
 #include "game/GameProgress.h"
+#include "game/PadShakes.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
 #include "game/WeaponMan.h"
@@ -196,7 +198,27 @@ static void SetMoney(ScriptCall& Call)
     GameProgress::GetInstance().GetData().m_Money = std::clamp(Call.GetInt(0), 0, kMost);
 }
 
+/** @brief 0x1406FFF90 (read). */
+static void KeepFromHitsAtBlocks(ScriptCall& Call) { snow::StateActionBoxMove::SetKeepsFromHits(Call.GetInt(0) > 0); }
+
+/** @brief So many levels more, 10 at most. 0x1406E9380 with 0x1403BDF10 (read). */
+static void LevelUpAtFishing(ScriptCall& Call)
+{
+    static constexpr int32_t kLastLevel = 10;
+
+    int32_t& Level = GameProgress::GetInstance().GetData().m_FishingLevel;
+    Level = std::min(Level + Call.GetInt(0), kLastLevel);
+}
+
+/** @brief 0x1406EE6C0 and 0x1406EE6F0 (read). */
+static void ShakePad(ScriptCall& Call) { snow::PadShakes::GetInstance().Play(Call.GetText(0)); }
+static void StopPad(ScriptCall&) { snow::PadShakes::GetInstance().StopAll(); }
+
 static constexpr ScriptCommand kPlayerCommands[] = {
+    { "_PadViveration", &ShakePad },
+    { "_PadViverationEnd", &StopPad },
+    { "_FishingLevelUp", &LevelUpAtFishing },
+    { "_SetPlayerNoDamageInBoxMove", &KeepFromHitsAtBlocks },
     { "_SetInhibitAutoWeaponAttack", &InhibitAutoBattle<ActorPlayable::AutoBattleBit_Weapon> },
     { "_SetInhibitAutoMagicAttack", &InhibitAutoBattle<ActorPlayable::AutoBattleBit_Magic> },
     { "_SetInhibitAutoGuard", &InhibitAutoBattle<ActorPlayable::AutoBattleBit_Guard> },

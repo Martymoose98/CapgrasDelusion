@@ -8,6 +8,7 @@
 #include "game/DamageInfo.h"
 #include "game/FightCommands.h"
 #include "game/GameRandom.h"
+#include "game/PadShakes.h"
 #include "game/PlaceMath.h"
 #include "game/PlayerSpec.h"
 #include "game/SnowEffectMan.h"
@@ -102,6 +103,13 @@ void HitEffects::Show(CActorModelBase& Attacker, const CActor& Target, const Dam
     if (const char* const pShake = HasText(pOther) ? pOther : pSpec->m_Shake.Get(); HasText(pShake))
     {
         camera_shaker::GetInstance().ShakeByName(pShake, ShakeLayer::Hit);
+    }
+
+    // 0x1406A6FE0 (read). Not built: that only blows of the player's reach their pad when others have the same specs.
+    if (Attacker.GetKind() == CActor::Kind_Player)
+    {
+        const char* const pOtherPad = pRates != nullptr ? pRates->m_Pad.Get() : nullptr;
+        snow::PadShakes::GetInstance().Play(HasText(pOtherPad) ? pOtherPad : pSpec->m_Pad.Get());
     }
 
     if (Hit.m_Kind != kMagic && Result.Has(DamageResult_GuardHeld | DamageResult_GuardEmpty))

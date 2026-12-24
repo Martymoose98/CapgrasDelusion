@@ -66,6 +66,12 @@ public:
     tp::effect_lib::CEmtCameraPlayer FindCamera(int32_t File, uint32_t Camera) const;
 
     /**
+     * @brief One of the ways of cameras that belong to no map, `old_resource/camera/camera_pakl`: they go round whoever stands at their
+     * start. In 0x140343870 with 0x140348340 (read).
+     */
+    tp::effect_lib::CEmtCameraPlayer FindSharedCamera(int32_t Number) const;
+
+    /**
      * @brief A place of this map by its number, out of a file with nothing but places: `<map>_point000.emtl`, whose nodes have the number at
      * the end of their names. 0x140418CF0 with 0x14041A4B0 (read).
      */
@@ -96,6 +102,9 @@ public:
 
     /** @brief Takes something of a group away, or all of it. 0x14041C4F0 (read). */
     void RemoveGroup(int32_t Group, Kind Only);
+
+    /** @brief All of a group get one number, by which scripts then speak of them. 0x140429D10 (read). */
+    void SetId(int32_t Group, int32_t Id) const;
 
     /** @brief Somebody or something of a scene by the script's number. 0x140429840 (read). */
     CActor* Find(int32_t Number) const noexcept;
@@ -142,6 +151,7 @@ private:
     std::span<const uint8_t> FindScene(int32_t Scene) const { return FindFile("emt", Scene); }
 
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_File;
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_SharedCameras;
     std::vector<PlacesFile> m_Places;
     std::vector<LevelPlace> m_LevelPlaces; // +0x22F5E0, and +0x2878A0 for those without a scene
     size_t m_AskedLevelPlaces = 0;         // whose models are on their way

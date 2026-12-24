@@ -142,6 +142,9 @@ private:
     /** @brief How far the scene goes in this frame, in seconds. */
     double GetStep(double DeltaSeconds);
 
+    /** @brief What the first curve of this kind says at a frame of a block, or nothing. */
+    std::optional<float> FindCurveValue(const EventBlock& Block, EventCurveLine::Kind What, float Frame) const;
+
     /** @brief Fades the picture out, and finishes the scene when that is done. True when it is over. */
     bool UpdateSkip(void);
     void NextCut(double TimeInCut);
@@ -164,6 +167,7 @@ private:
     LoadStep m_LoadStep = LoadStep::Nothing;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_TextPack;                          // +0x299998
     std::map<std::string, tp::fnd::SharedHandle<tp::res::ResourcePack>> m_CameraPacks; // by the name in the text
+    std::map<std::string, tp::fnd::SharedHandle<tp::res::ResourcePack>> m_CurvePacks;  // likewise
     EventCurves m_Curves; // of m_TextPack
     EventActors m_Actors;
     EventLights m_Lights;

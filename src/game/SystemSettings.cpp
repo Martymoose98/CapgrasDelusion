@@ -10,6 +10,7 @@
 #include "game/GameDifficult.h"
 #include "game/InputManager.h"
 #include "game/OptionSettings.h"
+#include "game/PadShakes.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptSounds.h"
 #include "game/TaskSound.h"
@@ -42,6 +43,7 @@ void SystemSettings::Apply(const SystemSaveData& Settings)
     TaskSound::GetInstance().SetVoiceLanguage(Settings.m_VoiceLanguage != 0 ? "english(us)" : "japanese(jp)");
     ScriptSounds::GetInstance().SetOtherMusic(Settings.m_HasTitleMusic != 0);
     snow::PlayableManager::GetInstance().SetDashesByItself(Settings.m_DashesByItself != 0);
+    snow::PadShakes::GetInstance().SetEnabled(Settings.m_Vibrates != 0);
     snow::PlayableManager::GetInstance().SetStrikesAll(Settings.m_StrikesAll == OptionValue_StrikesAll);
 
     // They count from the next map on, where the characters come from their files.

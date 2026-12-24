@@ -75,11 +75,11 @@ What a line does is inferred from its name and its numbers, unless something els
 | `RADIAL_BLUR=x,y,z,length,strength,flag,first,last` | 18 | away from a place in the world; without `z` from one on the screen, 0 to 1 |
 | `DIRECTION_BLUR=angle,length,strength,flag,first,last` | 8 | the same way everywhere |
 | `CROSS_FADE=first,last` | 3 | from the picture as it is to the next ones |
-| `TIME_CURVE` | 10 | makes the scene's own time slower or faster |
+| `TIME_CURVE=curve,first,last` | 10 | makes the scene's own time slower or faster: the number that the curve has there times the step |
 | `Z_NEAR`, `EFFECT_SPEED`, `TRANSLUCENT_SORT`, `CUT_NAME` | 1,273 each | one a cut |
 | `CHARA_BONE_EXEC=model,number,on` | 5,322 | whether hair and cloth of the actor swing (read) |
 | `CHARA_LIGHT_INDEX` | 5,322 | one an actor, -1 in all but one, and so it asks for nothing |
-| `OBJ_MESSAGE` | 56 | a message to an actor of the map |
+| `OBJ_MESSAGE=model,number,frame,message,value,value` | 56 | a message to an actor, as scripts send them (0x14039AE12, read); only some classes know it |
 | `APP_VALUE_CURVE`, `CAMERA_BLUR_CURVE`, `GRID_LIGHT_INDEX`, `LIGHT`, `END_CUT`, `DRAW_EVENT_END` | 14 in all | |
 
 The program knows ten more keys that no scene uses. There is none for the depth of field: that comes with the area.
@@ -339,12 +339,10 @@ What they lack, by the number of scenes; one can lack several things:
 
 | Scenes | What | Where it comes from |
 |---|---|---|
-| 104 | nothing that we know of | |
-| 19 | messages to actors of the map | `OBJ_MESSAGE`, 232; there is nobody in the viewer's maps who could hear them |
-| 4 | slow motion | `TIME_CURVE` |
+| 124 | nothing that we know of | |
 | 4 | values on a curve | `APP_VALUE_CURVE`, the curves of 213 |
 | 3 | a light of the text | `LIGHT`, `GRID_LIGHT_INDEX` |
-| 1 each | blood, the light of effects, an end of its own, a shadow that is switched, a blur along a curve | 240, 238, `DRAW_EVENT_END`, `CHANGE_SHADOW_ENABLE`, `CAMERA_BLUR_CURVE` |
+| 1 each | blood, the light of effects, an end of its own, a shadow that is switched | 240, 238, `DRAW_EVENT_END`, `CHANGE_SHADOW_ENABLE` |
 
 What the list cannot know: music that a script starts beside the scene is not heard, and actors who stand in the map in the game are missing, or
 stand still where the scene leaves their motion to them (two models in two scenes). Three models of six scenes bring no skeleton that we find, so

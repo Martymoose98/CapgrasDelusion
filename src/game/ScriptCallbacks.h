@@ -147,6 +147,9 @@ public:
     void EnableArea(int32_t Number);
     void EnableAllAreas(void) noexcept { m_DisabledAreas.clear(); }
 
+    /** @brief Whether a place is in an area of the scripts, for those who do not come from somewhere. 0x1404199D0 (read at its callers). */
+    bool IsInside(int32_t Area, const tp::K_MATH::CVector& Place) const noexcept { return IsInArea(Area, Place, Place); }
+
     /** @brief Whether coming into places and leaving them counts at all. +0xA0910, 0x1404117C0 (read). */
     void SetAreasCount(bool Value) noexcept { m_bAreasCount = Value; }
 

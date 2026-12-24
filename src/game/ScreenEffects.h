@@ -30,6 +30,9 @@ public:
      */
     void SetCameraBlur(float Seconds, float Strength, float Decay) noexcept;
 
+    /** @brief Of the one that is there, for a scene whose curve says it anew in every frame. */
+    void SetCameraBlurStrength(float Strength) noexcept;
+
     /** @brief From the picture as it is to the next ones. 0x14035BB70 (read). */
     void SetCrossFade(float Seconds, float Strength = 1.0f) noexcept;
 

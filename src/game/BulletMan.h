@@ -50,7 +50,10 @@ public:
     /** @brief They fly, and put their hits into DamageMan, before it tries those of this frame. 0x140317640 (read). */
     void Execute(float Seconds);
 
-    /** @brief At the end of a map. */
+    /** @brief All that fly end as if their time were over. 0x140318A80 (read). */
+    void EndAll(void);
+
+    /** @brief At the end of a map, and when a script wants none any more: 0x1403189A0 (read). */
     void Clear(void) noexcept { m_Bullets.clear(); }
 
     /** @brief Before the PACKs themselves go. Ours. */

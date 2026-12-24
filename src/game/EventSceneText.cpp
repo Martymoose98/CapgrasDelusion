@@ -393,9 +393,7 @@ static std::optional<EventBlur> ReadBlur(const std::string& Key, const EventScen
 static bool IsKnownKey(std::string_view Key) noexcept
 {
     static constexpr std::string_view kKeys[] = {
-        "TIME_CURVE",
-        "DRAW_EVENT_END", "OBJ_MESSAGE",     "CHARA_LIGHT_INDEX",
-        "APP_VALUE_CURVE",   "LIGHT",           "CAMERA_BLUR_CURVE", "GRID_LIGHT_INDEX",
+        "DRAW_EVENT_END", "CHARA_LIGHT_INDEX", "APP_VALUE_CURVE", "LIGHT", "GRID_LIGHT_INDEX",
     };
 
     return std::ranges::find(kKeys, Key) != std::end(kKeys);
@@ -487,6 +485,17 @@ void TextReader::Read(const EventSceneLine& Line)
     else if (Key == "DRAW_WHITE_BOOK")
     {
         m_Block.m_Books.push_back(ReadBook(Line));
+    }
+    else if (Key == "TIME_CURVE" || Key == "CAMERA_BLUR_CURVE")
+    {
+        const std::string File = Line.GetText(0);
+        const auto Kind = Key == "TIME_CURVE" ? EventCurveLine::Kind::Time : EventCurveLine::Kind::CameraBlur;
+        m_Block.m_CurveLines.push_back({ Kind, File.substr(0, File.rfind('.')), Line.GetFloat(1), Line.GetFloat(2) });
+    }
+    else if (Key == "OBJ_MESSAGE")
+    {
+        m_Block.m_Messages.push_back(
+            { { Line.GetText(0), Line.GetInt(1) }, Line.GetFloat(2), Line.GetInt(3), Line.GetInt(4), Line.GetInt(5) });
     }
     else if (Key == "CHARA_BONE_EXEC")
     {

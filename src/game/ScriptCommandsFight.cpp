@@ -2,8 +2,11 @@
 
 #include "capgras/Log.h"
 #include "game/ActorKinds.h"
+#include "game/BattleStatus.h"
+#include "game/BulletMan.h"
 #include "game/CActorVehicle.h"
 #include "game/CPlayerParam.h"
+#include "game/DropItems.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptCallbacks.h"
@@ -96,7 +99,20 @@ static void RemoveKillEnemyCallback(ScriptCall& Call)
     }
 }
 
+/** @brief 0x1406F1600 and 0x1406F1610 (read). That a script's own bullets have a number, by which the second leaves them, is not built. */
+static void RemoveBullets(ScriptCall&) { BulletMan::GetInstance().Clear(); }
+static void EndBullets(ScriptCall&) { BulletMan::GetInstance().EndAll(); }
+
+static void HoldBattleStatus(ScriptCall& Call) { snow::BattleStatus::GetInstance().SetHeld(Call.GetInt(0) != 0); }
+
+/** @brief All that lies on the ground goes. 0x1406E8800 (read), where the number says whether its glow goes at once. */
+static void RemoveDrops(ScriptCall&) { DropItems::GetInstance().Clear(); }
+
 static constexpr ScriptCommand kFightCommands[] = {
+    { "_DropItemRemoveAll", &RemoveDrops },
+    { "_RemoveAllBullet", &RemoveBullets },
+    { "_RemoveAllBulletWithoutScriptId", &EndBullets },
+    { "_SetPauseBattleStatusUpdate", &HoldBattleStatus },
     { "_AddKillEnemyCallback", &AddKillEnemyCallback },
     { "_RemoveKillEnemyCallback", &RemoveKillEnemyCallback },
     { "_CreateLvUpEffect", &CreateLvUpEffect },

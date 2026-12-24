@@ -250,6 +250,31 @@ struct EventCutBook
     tp::fnd::RelPtr<char> m_Model; // nothing else is ever given, and so nothing else is known
 };
 
+/** @brief SnAct_EventCutPadViveration. In 0x140397930, at 0x14039B305 (read). */
+struct EventCutPadShake
+{
+    static constexpr uint32_t kType = 229;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Name;
+    int32_t m_StartFrame;
+};
+
+/** @brief SnAct_EventObjectMessage: OBJ_MESSAGE of the text. */
+struct EventObjectMessage
+{
+    static constexpr uint32_t kType = 232;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Model;
+    int32_t m_Number;
+    int32_t m_StartFrame;
+    int32_t m_Message;
+    int32_t m_Value;
+};
+
+static_assert(sizeof(EventObjectMessage) == 24);
+
 /** @brief Puts an actor behind those that a cut has already, with its motions and its parts. */
 void AddEventModel(const EventCutModel& Source, EventBlock& Block);
 

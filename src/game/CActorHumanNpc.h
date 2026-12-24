@@ -23,6 +23,9 @@ public:
     /** @brief The sizes are of 0x1401EE540 (read). */
     CActorHumanNpc(void);
 
+    /** @brief 353: 0x14005E910 (read). */
+    bool BurnsInLight(void) const noexcept override { return false; }
+
     /**
      * @brief What is said when the player speaks to them; kNoTalk takes it away. With the first one there the button can be used.
      * 0x14019C600 and 0x140195D80 (read).

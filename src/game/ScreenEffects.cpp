@@ -27,6 +27,14 @@ static float GetFalling(float Value, float Time, float Seconds) noexcept
     return Seconds > 0.0f ? Value * std::clamp(1.0f - Time / Seconds, 0.0f, 1.0f) : Value;
 }
 
+void ScreenEffects::SetCameraBlurStrength(float Strength) noexcept
+{
+    if (m_bHasCameraBlur && !BuddyTurn::IsOn())
+    {
+        m_CameraStrength = Strength;
+    }
+}
+
 void ScreenEffects::SetCameraBlur(float Seconds, float Strength, float Decay) noexcept
 {
     if (BuddyTurn::IsOn())

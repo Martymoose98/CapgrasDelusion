@@ -84,9 +84,23 @@ PartVisibility BgManager::StaticMesh::GetPart(const char* PartName) const
 {
     PartVisibility Part = GetPartByName(PartName, "shadow");
 
+    bool IsShown = true;
+
     for (const GroupSwitch& Switch : m_Switches)
     {
-        ApplyPartGroup(PartName, Switch.m_Group, Switch.m_bShows, Part);
+        if (Switch.m_Group == kWhole)
+        {
+            IsShown = Switch.m_bShows;
+        }
+        else
+        {
+            ApplyPartGroup(PartName, Switch.m_Group, Switch.m_bShows, Part);
+        }
+    }
+
+    if (!IsShown)
+    {
+        return { false, false, false };
     }
 
     Part.m_bCastsShadow = Part.m_bCastsShadow && m_bCastsShadow;
@@ -675,6 +689,25 @@ void BgManager::SetPartGroupShown(uint32_t Group, bool Shows)
     {
         Mesh->m_Switches.push_back({ Group, Shows });
     }
+}
+
+void BgManager::SetMeshShown(const char* pName, bool Shows)
+{
+    int32_t Count = 0;
+
+    for (const std::unique_ptr<StaticMesh>& Mesh : m_StaticMeshes)
+    {
+        const char* const pText = Mesh->m_Pack ? Mesh->m_Pack->GetName().GetText() : nullptr;
+        const std::string_view Path = pText != nullptr ? pText : "";
+
+        if (Path.substr(Path.rfind('/') + 1) == pName)
+        {
+            Mesh->m_Switches.push_back({ StaticMesh::kWhole, Shows });
+            ++Count;
+        }
+    }
+
+    capgras::Log("%s is %s at %d places", pName, Shows ? "shown" : "hidden", Count);
 }
 
 std::optional<bool> BgManager::FindPartGroup(uint32_t Group) const noexcept

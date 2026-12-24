@@ -7,6 +7,7 @@
 #include "capgras/Log.h"
 #include "game/ActionTargets.h"
 #include "game/PlayableManager.h"
+#include "game/ScriptActors.h"
 #include "game/ScriptCallbacks.h"
 
 using tp::K_MATH::CVector;
@@ -219,7 +220,7 @@ void CActorDoor::OfferUse(void)
 
     ActionTargets::GetInstance().RemoveOf(GetHandle());
 
-    if (m_Way == Way::Near || m_bIsLocked)
+    if (m_Way == Way::Near || m_bIsLocked || m_bIsKeptShut)
     {
         return;
     }
@@ -258,7 +259,7 @@ int32_t CActorDoor::HandleMessage(const ActorMessage& Message)
     case ActorMessage::kUsed:
         if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
         {
-            const bool WaitsForHand = !m_bIsLocked && m_Way != Way::Near && !m_bIsOpen;
+            const bool WaitsForHand = !m_bIsLocked && !m_bIsKeptShut && m_Way != Way::Near && !m_bIsOpen;
 
             // The script hears of a locked door, too, but not of one that stays shut because the player has no hand free.
             if (!WaitsForHand || OpenByHand(*pPlayer))
@@ -270,7 +271,8 @@ int32_t CActorDoor::HandleMessage(const ActorMessage& Message)
         break;
 
     case Message_Guard:
-        capgras::NotBuilt(0x14010D29C, "doors that stay shut while an enemy is near");
+        m_GuardArea = Message.m_Value;
+        m_GuardGroup = Message.m_Count;
         break;
 
     case Message_Lock:
@@ -306,13 +308,45 @@ int32_t CActorDoor::HandleMessage(const ActorMessage& Message)
     return 0;
 }
 
+bool CActorDoor::IsKeptShut(void) const noexcept
+{
+    const ScriptActors& Actors = ScriptActors::GetInstance();
+
+    if (m_GuardArea < 0)
+    {
+        return false;
+    }
+
+    for (size_t Index = 0; const CActor* const pActor = Actors.Find(m_GuardGroup, Index); ++Index)
+    {
+        if (pActor->IsAlive() && !pActor->IsDead() && ScriptCallbacks::GetInstance().IsInside(m_GuardArea, pActor->GetPosition()))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 bool CActorDoor::ExecuteThird(float /*Seconds*/)
 {
     static constexpr float kInside = 0.5f; // 0x140D4F070
 
     const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
 
-    if (pPlayer == nullptr || m_bIsLocked)
+    if (pPlayer == nullptr)
+    {
+        return true;
+    }
+
+    if (const bool IsShut = IsKeptShut(); IsShut != m_bIsKeptShut)
+    {
+        m_bIsKeptShut = IsShut;
+        m_FramesToTell = kNothingToTell;
+        OfferUse();
+    }
+
+    if (m_bIsLocked || m_bIsKeptShut)
     {
         return true;
     }

@@ -21,6 +21,7 @@
 #include "game/EventBlurs.h"
 #include "game/EventCards.h"
 #include "game/EventSceneLists.h"
+#include "game/PadShakes.h"
 #include "game/PartnerSwitch.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenEffects.h"
@@ -101,6 +102,18 @@ void CEventMan::LoadParts(void)
         const std::string Pack = MakeLower("snow/event/" + m_Name + "/" + Cut.m_Camera.m_File + "_emtl");
         m_CameraPacks.try_emplace(Cut.m_Camera.m_File, AssetManager::GetInstance().Load(AssetManager::Owner::EventScene, Pack.c_str()));
     }
+
+    const auto LoadCurves = [this](const EventBlock& Block)
+    {
+        for (const EventCurveLine& Line : Block.m_CurveLines)
+        {
+            const std::string Pack = MakeLower("snow/event/" + m_Name + "/" + Line.m_File + "_crvl");
+            m_CurvePacks.try_emplace(Line.m_File, AssetManager::GetInstance().Load(AssetManager::Owner::EventScene, Pack.c_str()));
+        }
+    };
+
+    LoadCurves(m_Text.m_Scene);
+    std::ranges::for_each(m_Text.m_Cuts, LoadCurves);
 
     if (!StageEnvironmentManager::GetInstance().AddEventStage(m_Name.c_str()))
     {
@@ -208,7 +221,8 @@ bool CEventMan::IsCommandBuilt(uint32_t Type) noexcept
     static constexpr uint32_t kBuilt[] = { EventCutBase::kType,  EventCutCamera::kType,   EventCutModel::kType,  EventCutEnd::kType,
                                            EventCutLight::kType, EventCutEffect::kType,   EventCutFade::kType,   EventAreaParam::kType,
                                            EventCutScreen::kType, EventCutMaterial::kType, EventCutMapParts::kType,
-                                           EventCutMapLights::kType, EventCutBook::kType,    EventCutDrawShader::kType };
+                                           EventCutMapLights::kType, EventCutBook::kType,    EventCutDrawShader::kType,
+                                           EventObjectMessage::kType, EventCutPadShake::kType };
 
     return std::ranges::find(kBuilt, Type) != std::end(kBuilt) || IsEventBlur(Type);
 }
@@ -264,6 +278,22 @@ void CEventMan::ReadCommand(const tp::fwk::ActionCommand& Command, int32_t Cut)
     case EventCutBook::kType:
         Block.m_Books.push_back({ { GetEventModelName(Command.As<EventCutBook>().m_Model), 0 } });
         break;
+
+    case EventCutPadShake::kType:
+    {
+        const auto& Source = Command.As<EventCutPadShake>();
+        const char* const pName = Source.m_Name.Get();
+        Block.m_PadShakes.push_back({ pName != nullptr ? pName : "", static_cast<float>(Source.m_StartFrame) });
+        break;
+    }
+
+    case EventObjectMessage::kType:
+    {
+        const auto& Source = Command.As<EventObjectMessage>();
+        Block.m_Messages.push_back({ { GetEventModelName(Source.m_Model), Source.m_Number }, static_cast<float>(Source.m_StartFrame),
+                                     Source.m_Message, Source.m_Value });
+        break;
+    }
 
     case EventCutLight::kType:
         m_Lights.Add(Command.As<EventCutLight>(), Cut, m_Curves);
@@ -588,6 +618,29 @@ double CEventMan::GetStep(double DeltaSeconds)
     return Step;
 }
 
+std::optional<float> CEventMan::FindCurveValue(const EventBlock& Block, EventCurveLine::Kind What, float Frame) const
+{
+    for (const EventCurveLine& Line : Block.m_CurveLines)
+    {
+        const auto Pack = m_CurvePacks.find(Line.m_File);
+
+        if (Line.m_Kind != What || !Line.IsAt(Frame) || Pack == m_CurvePacks.end() || !Pack->second || !Pack->second->IsReady())
+        {
+            continue;
+        }
+
+        for (const std::unique_ptr<tp::res::Resource>& Part : Pack->second->GetResources())
+        {
+            if (const auto* const pFile = dynamic_cast<const tp::res::ResFile*>(Part.get()))
+            {
+                return EventCurveFile::GetValue(pFile->GetHeader(), Frame - Line.m_FirstFrame);
+            }
+        }
+    }
+
+    return std::nullopt;
+}
+
 bool CEventMan::UpdateSkip(void)
 {
     static constexpr float kMostSeconds = 1.0f;  // +0x27190C
@@ -668,7 +721,9 @@ float CEventMan::Execute(float DeltaSeconds)
         return DeltaSeconds;
     }
 
-    const double Step = GetStep(DeltaSeconds);
+    double Step = GetStep(DeltaSeconds);
+    const auto Frame = static_cast<float>((m_TimeInCut + Step) * kFramesPerSecond);
+    Step *= FindCurveValue(m_Text.m_Cuts[m_Cut], EventCurveLine::Kind::Time, Frame).value_or(1.0f);
 
     if (UpdateSkip())
     {
@@ -749,6 +804,27 @@ void CEventMan::RunSwitches(const EventBlock& Block, float Now, float Before, bo
         }
     }
 
+    for (const EventPadShake& Shake : Block.m_PadShakes)
+    {
+        if (IsEventDue(Shake.m_Frame * kSecondsPerFrame, Now, Before, IsFirst))
+        {
+            snow::PadShakes::GetInstance().Play(Shake.m_Name.c_str());
+        }
+    }
+
+    for (const EventMessage& Line : Block.m_Messages)
+    {
+        if (!IsEventDue(Line.m_Frame * kSecondsPerFrame, Now, Before, IsFirst))
+        {
+            continue;
+        }
+
+        if (CActor* const pActor = m_Actors.Find(Block, Line.m_Model, Line.m_Number))
+        {
+            pActor->HandleMessage({ Line.m_Message, nullptr, Line.m_Value, Line.m_Count });
+        }
+    }
+
     snow::ActorWhiteBook* const pBook = snow::PlayableManager::GetInstance().GetBook();
 
     for (const EventBook& Line : Block.m_Books)
@@ -823,6 +899,12 @@ void CEventMan::Run(const EventBlock& Block, float Now, float Before, bool IsFir
     }
 
     RunEventBlurs(Block, Now, Before, IsFirst, m_Curves);
+
+    if (const auto Strength = FindCurveValue(Block, EventCurveLine::Kind::CameraBlur, Now * static_cast<float>(kFramesPerSecond)))
+    {
+        snow::ScreenEffects::GetInstance().SetCameraBlurStrength(*Strength);
+    }
+
 }
 
 // ---- The end ----------------------------------------------------------------------------------------------------------------------------
@@ -914,6 +996,7 @@ void CEventMan::ReleaseNow(void)
     m_Text = {};
     m_Cameras.clear();
     m_CameraPacks.clear();
+    m_CurvePacks.clear();
     m_Curves.Set(nullptr);
     m_TextPack.Reset();
     AssetManager::GetInstance().Release(AssetManager::Owner::EventScene);

@@ -592,6 +592,18 @@ static void SetPlaces(ScriptCall& Call)
 /** @brief What a level has for that number; the second one says what of it, 0 or 1, and both are all there is. 0x140701DF0 (read). */
 static void SetLevelPlaces(ScriptCall& Call) { ScriptScenes::GetInstance().SetLevelPlaces(Call.GetInt(0)); }
 
+/** @brief All that stands in a group has one number for the scripts from then on. 0x140701190 (read). */
+static void SetSceneNumber(ScriptCall& Call) { ScriptScenes::GetInstance().SetId(Call.GetInt(0), Call.GetInt(1)); }
+
+/** @brief A door, an area, and the number of those who keep the door shut as long as they are in there. 0x1406F8B00 (read). */
+static void SetDoorGuard(ScriptCall& Call)
+{
+    if (CActor* const pDoor = ScriptScenes::GetInstance().Find(Call.GetInt(0)))
+    {
+        pDoor->HandleMessage({ CActorDoor::Message_Guard, nullptr, Call.GetInt(1), Call.GetInt(2) });
+    }
+}
+
 /** @brief A group, and what of it: 0 for all. 0x1406F1840 (read). */
 static void RemoveScene(ScriptCall& Call)
 {
@@ -646,6 +658,8 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_RemoveScene", &RemoveScene },
     { "_SetDoorMotionShort", &SetDoorMotionShort },
     { "_SetCpfScene", &SetPlaces },
+    { "_SetDoorCheckArea", &SetDoorGuard },
+    { "_SetSceneActorGroup", &SetSceneNumber },
     { "_SetEmtScene", &SetScene },
     { "_SetSnowCpfScene", &SetLevelPlaces },
     { "_SetEmtSceneActorVisible", &SetSceneActorShown },

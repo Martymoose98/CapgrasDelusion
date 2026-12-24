@@ -15,6 +15,7 @@
 #include "game/CActorBox.h"
 #include "game/CActorDoor.h"
 #include "game/CGameTask.h"
+#include "game/ResKpk.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptEffects.h"
 #include "game/SnowEffectMan.h"
@@ -25,6 +26,7 @@ using tp::effect_lib::CEmtPlayer;
 using tp::effect_lib::EmtHeader;
 
 static constexpr const char* kFile = "snow/scene/emt_all"; // 0x140BA62A8
+static constexpr const char* kSharedCameras = "old_resource/camera/camera_pakl"; // 0x140B7E1C8
 static constexpr char kSeparator = '_';
 
 ScriptScenes& ScriptScenes::GetInstance(void)
@@ -66,7 +68,27 @@ void ScriptScenes::LoadFiles(void)
     if (!m_File)
     {
         m_File = AssetManager::GetInstance().Load(AssetManager::Owner::Always, kFile);
+        m_SharedCameras = AssetManager::GetInstance().Load(AssetManager::Owner::Always, kSharedCameras);
     }
+}
+
+/** @brief The file in a PACK that has only one. */
+static std::span<const uint8_t> GetFirstFile(const tp::fnd::SharedHandle<tp::res::ResourcePack>& Pack)
+{
+    if (!Pack || !Pack->IsReady())
+    {
+        return {};
+    }
+
+    for (const std::unique_ptr<tp::res::Resource>& Part : Pack->GetResources())
+    {
+        if (const auto* const pFile = dynamic_cast<const tp::res::ResFile*>(Part.get()))
+        {
+            return pFile->GetHeader();
+        }
+    }
+
+    return {};
 }
 
 std::span<const uint8_t> ScriptScenes::FindFile(const char* pKind, int32_t Number) const
@@ -96,6 +118,29 @@ tp::effect_lib::CEmtCameraPlayer ScriptScenes::FindCamera(int32_t File, uint32_t
 
     return Camera < tp::effect_lib::CEmtCameraPlayer::GetCameraCount(Bytes, pHeader)
                ? tp::effect_lib::CEmtCameraPlayer(Bytes, pHeader, Camera)
+               : tp::effect_lib::CEmtCameraPlayer();
+}
+
+tp::effect_lib::CEmtCameraPlayer ScriptScenes::FindSharedCamera(int32_t Number) const
+{
+    std::span<const uint8_t> Found;
+
+    if (m_SharedCameras && m_SharedCameras->IsReady())
+    {
+        for (const std::unique_ptr<tp::res::Resource>& Part : m_SharedCameras->GetResources())
+        {
+            if (const auto* const pFile = dynamic_cast<const ResPAKL*>(Part.get()))
+            {
+                Found = pFile->GetFile().GetBytes(Number);
+            }
+        }
+    }
+
+    const capgras::ByteRange Bytes(Found.data(), Found.size());
+    const auto* const pHeader = reinterpret_cast<const EmtHeader*>(Found.data());
+
+    return tp::effect_lib::CEmtCameraPlayer::GetCameraCount(Bytes, pHeader) > 0
+               ? tp::effect_lib::CEmtCameraPlayer(Bytes, pHeader, 0)
                : tp::effect_lib::CEmtCameraPlayer();
 }
 
@@ -273,20 +318,7 @@ static std::string GetName(const ActorPlace& Source) { return { Source.m_Name, s
 
 std::span<const uint8_t> ScriptScenes::GetPlaces(const PlacesFile& File)
 {
-    if (!File.m_Pack || !File.m_Pack->IsReady())
-    {
-        return {};
-    }
-
-    for (const std::unique_ptr<tp::res::Resource>& Part : File.m_Pack->GetResources())
-    {
-        if (const auto* const pFile = dynamic_cast<const tp::res::ResFile*>(Part.get()))
-        {
-            return pFile->GetHeader();
-        }
-    }
-
-    return {};
+    return GetFirstFile(File.m_Pack);
 }
 
 void ScriptScenes::LoadPlaces(int32_t File)
@@ -308,7 +340,7 @@ void ScriptScenes::LoadPlaces(int32_t File)
 bool ScriptScenes::IsLoading(void)
 {
     ScriptActors& Actors = ScriptActors::GetInstance();
-    bool IsWaiting = m_File && m_File->IsLoading();
+    bool IsWaiting = (m_File && m_File->IsLoading()) || (m_SharedCameras && m_SharedCameras->IsLoading());
 
     for (PlacesFile& File : m_Places)
     {
@@ -506,6 +538,22 @@ void ScriptScenes::RemoveGroup(int32_t Group, Kind Only)
     }
 }
 
+void ScriptScenes::SetId(int32_t Group, int32_t Id) const
+{
+    if (Group < 0 || Group >= kGroupCount)
+    {
+        return;
+    }
+
+    for (const Item& Next : m_Groups[static_cast<size_t>(Group)])
+    {
+        if (const CActor* const pActor = CActor::Find(Next.m_Actor))
+        {
+            ScriptActors::GetInstance().SetId(*pActor, Id);
+        }
+    }
+}
+
 CActor* ScriptScenes::Find(int32_t Number) const noexcept
 {
     for (const std::vector<Item>& Group : m_Groups)
@@ -557,4 +605,5 @@ void ScriptScenes::Finalize(void) noexcept
 {
     Clear();
     m_File.Reset();
+    m_SharedCameras.Reset();
 }

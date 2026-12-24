@@ -10,6 +10,7 @@
 #include "game/CameraShaker.h"
 #include "game/CollisionWorld.h"
 #include "game/HitStop.h"
+#include "game/PadShakes.h"
 #include "game/PlaceMath.h"
 #include "game/PlayableManager.h"
 #include "game/SnowEffectMan.h"
@@ -222,6 +223,7 @@ void ActorBlackHand::BeginStrike(void)
     PlayMotion(kStrikes[Kind].m_Strikes, false, false, 0.0f, 0.0f);
     SetMotionSpeed(m_pStrike->m_Speed);
     m_bHasShaken = false;
+    m_bHasShakenPad = false;
     m_Hits.clear();
 
     const command::HandHit* const pHits = m_pStrike->m_Hits.Get();
@@ -323,6 +325,12 @@ void ActorBlackHand::UpdateStrike(void)
     {
         m_bHasShaken = true; // retail asks whether the motion passes the frame just now (0x14062EBA0)
         camera_shaker::GetInstance().ShakeByName(pShake, ShakeLayer::Script);
+    }
+
+    if (!m_bHasShakenPad && IsMotionAt(m_pStrike->m_PadFrame))
+    {
+        m_bHasShakenPad = true; // 0x140627E48 (read)
+        PadShakes::GetInstance().Play(m_pStrike->m_Pad.Get());
     }
 }
 

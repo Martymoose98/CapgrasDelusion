@@ -105,7 +105,7 @@ static bool IsInSight(const BattleStatusSetting& Setting, const CVector& Player,
 
 void BattleStatus::Update(const BattleStatusSetting* pSetting, const CActor* pPlayer, float Seconds)
 {
-    if (pSetting == nullptr || pPlayer == nullptr)
+    if (pSetting == nullptr || pPlayer == nullptr || m_bIsHeld)
     {
         return;
     }

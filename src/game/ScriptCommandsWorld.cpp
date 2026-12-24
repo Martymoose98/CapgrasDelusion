@@ -26,6 +26,7 @@
 #include "game/ScriptEffects.h"
 #include "game/ScriptShapes.h"
 #include "game/ScriptWallLights.h"
+#include "game/ShineAreas.h"
 #include "game/SnowEffectMan.h"
 #include "game/StageEnvironmentManager.h"
 #include "game/WindAreaSettingMan.h"
@@ -510,7 +511,21 @@ static void SetCrossFade(ScriptCall& Call)
     snow::ScreenEffects::GetInstance().SetCrossFade(Call.GetFloat(0));
 }
 
+// ---- where the sun reaches -------------------------------------------------------------------------------------------------------------
+
+/** @brief 0x140701990, 0x1406F18D0 and 0x1406F3520 (read). */
+static void SetShineArea(ScriptCall& Call) { ShineAreas::GetInstance().Set(Call.GetInt(0), Call.GetFloat(1)); }
+static void RemoveShineArea(ScriptCall& Call) { ShineAreas::GetInstance().Remove(Call.GetInt(0)); }
+static void ReverseShineArea(ScriptCall&) { ShineAreas::GetInstance().Reverse(); }
+
+/** @brief A mesh of the level by its name. 0x1407023C0 (read). */
+static void SetMeshShown(ScriptCall& Call) { BgManager::GetInstance().SetMeshShown(Call.GetText(0), Call.GetInt(1) != 0); }
+
 static constexpr ScriptCommand kWorldCommands[] = {
+    { "_SetShineArea", &SetShineArea },
+    { "_RemoveShineArea", &RemoveShineArea },
+    { "_ReverseShineArea", &ReverseShineArea },
+    { "_SetTerrainModelVisible", &SetMeshShown },
     { "_SetSnowActiveArea", &SetActiveArea },
     { "_SetSnowActiveAreaByPlayerPosition", &SetActiveAreaAtPlayer },
     { "_SetSnowActiveAreaNonWeather", &SetActiveAreaExactly },

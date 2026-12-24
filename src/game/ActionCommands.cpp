@@ -18,6 +18,7 @@
 #include "game/GameProgress.h"
 #include "game/GameRandom.h"
 #include "game/GuardWalk.h"
+#include "game/PadShakes.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenEffects.h"
 #include "game/PlayerNeckController.h"
@@ -717,6 +718,25 @@ static void ShakeCamera(ActionCommandExecutorBase&, const ActionCommand& Command
     }
 }
 
+static void ShakePad(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Shake = Command.As<command::ShakePad>();
+
+    if ((GetActor(Executor).GetKind() & CActor::Kind_Player) == 0)
+    {
+        return;
+    }
+
+    if (Shake.m_When == command::ShakePad::When::Always)
+    {
+        PadShakes::GetInstance().Play(Shake.m_Name.Get());
+    }
+    else
+    {
+        capgras::NotBuilt(0x140688DD0, "a pad that shakes only when the blow of the action has met something");
+    }
+}
+
 static void SetModeActions(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
 {
     const auto& New = Command.As<command::ModeActions>();
@@ -836,7 +856,6 @@ static constexpr char kMagicSpeed[] = "slower motions while magic is held (Motio
 static constexpr char kFeet[] = "feet that find the ground (FootIKType)";
 static constexpr char kFace[] = "the face that belongs to an action (ActionFacialType)";
 static constexpr char kGlitch[] = "a picture that breaks up during an action";
-static constexpr char kPad[] = "a pad that shakes (PadVibration)";
 static constexpr char kYaw[] = "a camera that an action turns aside (CameraAngleYaw)";
 static constexpr char kTargetCamera[] = "the camera of a guard at the right moment (TargetCamera)";
 
@@ -941,7 +960,7 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[152] = &DoAsLittle; // 0x14067C5B0 asks for a motion blur, which retail never draws (docs/renderer.md, section 9.9)
     Handlers[123] = &DoNothing<0x140677C50, kFace>;
     Handlers[150] = &DoNothing<0x14067E080, kGlitch>;
-    Handlers[157] = &DoNothing<0x14067DC80, kPad>;
+    Handlers[command::ShakePad::kType] = &ShakePad;
     Handlers[199] = &DoNothing<0x14067A4D0, kYaw>;
     Handlers[207] = &DoNothing<0x14067F1B0, kTargetCamera>;
 

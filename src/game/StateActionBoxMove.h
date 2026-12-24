@@ -23,6 +23,9 @@ public:
 
     bool HasHands(void) const noexcept override { return true; }
 
+    /** @brief A script's: nothing hurts who moves a block. 0x14435AF42, _SetPlayerNoDamageInBoxMove (read). */
+    static void SetKeepsFromHits(bool Value) noexcept { s_bKeepsFromHits = Value; }
+
     /** @brief 4 and 5: 0x140589580 and 0x140589280 (read). */
     void OnStart(void) override;
     void OnEnd(void) override;
@@ -68,6 +71,8 @@ private:
     Wants ReadHands(void) const noexcept;
 
     CActorBox* FindBox(void) const noexcept;
+
+    static inline bool s_bKeepsFromHits = false;
 
     ActorPlayable& m_Player;
     CActor::Handle m_Box;            // +0x18
