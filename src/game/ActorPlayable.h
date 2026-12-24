@@ -24,6 +24,7 @@ class WeaponMan;
 namespace snow
 {
 
+class StateActionTalk;
 struct PlayerSeed;
 enum class Reeling : int32_t;
 
@@ -249,13 +250,22 @@ public:
     uint8_t GetShootingMode(void) const noexcept { return m_ShootingMode; }
     bool HasUsualView(void) const noexcept override { return m_ShootingMode == 0; }
 
+    /** @brief Whether the book may look down with a shot: _SetDownAimVulcan, 0x1406F8BD0 (read). +0x6BA4D. */
+    void SetLooksDownWithShots(bool Value) noexcept { m_bLooksDownWithShots = Value; }
+
+    /** @brief Whether it does so here: never where the player acts as in a room. In 0x1406B4AF0 (read). */
+    bool LooksDownWithShots(void) const noexcept { return m_bLooksDownWithShots && m_ActionMode != ActionMode::Room; }
+
     /** @brief 492: the strap at its back and its numbers go by the weapon now. 0x1406C2AC0 and 0x140623FB0 (read). */
     void OnWeaponChange(void);
 
     player_neck_controller* GetNeck(void) noexcept override { return &m_Neck; }
 
-    /** @brief 180: in 0x1406C4E60 (read). Of a talk only the turn of the head is built. */
+    /** @brief 180: in 0x1406C4E60 (read). */
     int32_t HandleMessage(const ActorMessage& Message) override;
+
+    /** @brief Whom it talks with, or null. */
+    const CActor* GetTalkPartner(void) const noexcept;
 
     /** @brief Whether the head stays straight, for a script. +0x6BA58. */
     void SetProhibitsNeck(bool Value) noexcept { m_bProhibitsNeck = Value; }
@@ -541,6 +551,18 @@ private:
     std::string GetDash(void) const;
 
     void UpdateReserved(void);
+
+    // For a talk, from the messages of those who talk.
+    bool IsInScriptState(void) const noexcept;
+    void RememberTalk(ScriptAction::Talk How, const CActor* pPartner) noexcept;
+    void BeginTalk(CActor* pPartner);
+    void TalkWith(CActor* pPartner, bool Speaks);
+    void StopTalking(bool IsLastWord);
+    void EndTalk(void) noexcept;
+    StateActionTalk* FindTalk(void) const noexcept;
+
+    /** @brief How the face looks as things are. */
+    ActorFace::Look GetLook(void) const noexcept;
     std::string GetStart(MoveKind From, bool ByMode) const;
 
     WeaponMan* m_pWeapons;                       // ours, as are the next three
@@ -594,6 +616,7 @@ private:
     bool m_bProhibitsNeck = false;                                      // +0x6BA58
     bool m_bIsRelaxed = false;                                          // +0x6B761
     uint8_t m_ShootingMode = 0;                                         // +0x6B775
+    bool m_bLooksDownWithShots = true;                                  // +0x6BA4D, so at the start of every map: 0x1406C6860
     int32_t m_HeadBone = tp::mot::Cjf::kNoBone;                         // +0x62C48
     tp::K_MATH::CMatrix m_WeaponFrom;                                   // +0x6BA70
     lerp_parameter<float> m_WeaponWay = { 0.0f, 0.1f, 0.001f, 0.001f }; // +0x6BAB0, set up in 0x1406CB170

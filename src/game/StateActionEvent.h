@@ -12,8 +12,7 @@ namespace snow
 class ActorPlayable;
 
 /**
- * @brief The player does what a script says: ActorPlayable::DoForScript. Class name from RTTI (vtable 0x140C93FD0). Not built: getting on
- * an animal (0x14058FA60).
+ * @brief The player does what a script says: ActorPlayable::DoForScript. Class name from RTTI (vtable 0x140C93FD0).
  */
 class StateActionEvent final : public StateActionBase
 {
@@ -50,6 +49,9 @@ private:
         ByMotion = 1, // the motion turns it, as far as it has to
         Damped = 2,
     };
+
+    /** @brief The player turns to a talk that has begun in the meantime, and the script lets go of them. 0x14058FA60 (read). */
+    bool TryToTalk(void);
 
     void BeginMotion(void);
     void BeginSeek(void);

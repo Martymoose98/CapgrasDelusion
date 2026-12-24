@@ -4,6 +4,7 @@
 #include <functional>
 #include <string>
 
+#include "game/CActor.h"
 #include "libtp/math/KMath.h"
 
 namespace snow
@@ -32,6 +33,14 @@ struct ScriptAction
         Near = 1,      // it stays where it has come to a stop
     };
 
+    /** @brief What the player has to do with a talk that has begun while a script leads them. +0xA4. */
+    enum class Talk : int32_t
+    {
+        None = 0,
+        Speaks = 1,
+        Listens = 2,
+    };
+
     Kind m_Kind = Kind::None;
     bool m_bRuns = false;       // +0x00: to walk somewhere, or to run
     int32_t m_Count = 0;        // +0x00 of a motion: so often; 0 without an end, below 0 so often and then its last pose stays
@@ -45,6 +54,8 @@ struct ScriptAction
     Arrival m_Arrival = Arrival::OnTheSpot;
     float m_Ignored = -1.0f;            // +0x44, _SetPlayerNextScriptActionIgnoreParam: metres or degrees that are near enough already
     std::function<void(void)> m_OnDone; // +0x28, called once, when it is there or the motion is over
+    Talk m_Talk = Talk::None;
+    CActor::Handle m_TalkPartner;       // +0xA8
 };
 
 } // namespace snow

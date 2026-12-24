@@ -665,6 +665,8 @@ add_library(game STATIC
     src/game/ActorActionBody.h
     src/game/ActorActionModel.cpp
     src/game/ActorActionModel.h
+    src/game/ActorFace.cpp
+    src/game/ActorFace.h
     src/game/ActorCrowd.cpp
     src/game/ActorCrowd.h
     src/game/ActorEffects.cpp
@@ -1220,6 +1222,9 @@ add_library(game STATIC
     src/game/StateActionOpenDoor.h
     src/game/StateActionStripping.cpp
     src/game/StateActionStripping.h
+    src/game/StateActionTalk.cpp
+    src/game/StateActionTalk.h
+    src/game/TalkGestures.h
     src/game/StateActionSequential.cpp
     src/game/StateActionSequential.h
     src/game/StateActionTurn.cpp

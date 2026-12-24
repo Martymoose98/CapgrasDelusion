@@ -128,6 +128,9 @@ public:
     /** @brief The places on a player for weapons and more, those of its clothes first; null for none. Part of 0x1406CCE20 (read). */
     std::array<const PlayerParts*, 2> FindParts(const PlayerSeed& Seed, uint32_t Clothes) const noexcept;
 
+    /** @brief What its face can do, or null. In 0x1406D06F0 (read). */
+    const FaceSpec* FindFace(const PlayerSeed& Seed) const noexcept;
+
     /** @brief What the sound engine calls the clothes, or null. Part of 0x1406CCE20 (read). */
     const char* FindSoundOfClothes(const PlayerSeed& Seed, uint32_t Clothes) const noexcept;
 

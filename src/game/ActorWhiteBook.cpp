@@ -35,6 +35,9 @@ static constexpr CVector kNoRates = { 1.0f, 1.0f, 1.0f };
 /** @brief 0x1406DBD30 (read): the angle of a direction about the axis that points up. */
 static float GetYawOf(const CVector& Direction) noexcept { return atan2f(Direction.m_X, Direction.m_Z); }
 
+/** @brief Down is above 0, as for a turn about the axis to the left. */
+static float GetPitchOf(const CVector& Direction) noexcept { return atan2f(-Direction.m_Y, hypotf(Direction.m_X, Direction.m_Z)); }
+
 /** @brief Value between From and To: 0 at the one or before it, 1 at the other or behind it. */
 static float GetShare(float Value, float From, float To) noexcept
 {
@@ -221,10 +224,11 @@ const BookLocationSet* ActorWhiteBook::FindSet(const char* Name) const noexcept
     return Found != Sets.end() ? &*Found : nullptr;
 }
 
-void ActorWhiteBook::SetPlaceOfMagic(const char* SetName, const CVector& Direction, const CVector& Offset) noexcept
+void ActorWhiteBook::SetPlaceOfMagic(const char* SetName, const CVector& Direction, const CVector& Look, const CVector& Offset) noexcept
 {
     m_pSetOfMagic = SetName != nullptr ? FindSet(SetName) : nullptr;
-    m_WayOfMagic = { Direction.m_X, 0.0f, Direction.m_Z };
+    m_WayOfMagic = Direction;
+    m_LookOfMagic = Look;
     m_OffsetOfMagic = Offset;
 }
 
@@ -337,7 +341,7 @@ CMatrix ActorWhiteBook::GetBase(const CActor& Owner) const noexcept
 
     if (m_pSetOfMagic != nullptr && tp::K_MATH::GetLength(m_WayOfMagic) > 0.0f)
     {
-        Base = tp::K_MATH::MakeRotationY(std::atan2(m_WayOfMagic.m_X, m_WayOfMagic.m_Z));
+        Base = tp::K_MATH::MakeRotationY(GetYawOf(m_WayOfMagic)) * tp::K_MATH::MakeRotationX(GetPitchOf(m_WayOfMagic));
     }
 
     Base.SetColumn(kTranslationColumn, Waist);
@@ -508,6 +512,13 @@ void ActorWhiteBook::Turn(const BookLocation& Location, float Seconds) noexcept
     m_Yaw.Step(Seconds * kFramesPerSecond);
 
     CMatrix Turned = tp::K_MATH::MakeRotationY(m_Yaw.m_Value);
+
+    // Up and down it goes at once.
+    if (m_pSetOfMagic != nullptr)
+    {
+        Turned = Turned * tp::K_MATH::MakeRotationX(GetPitchOf(m_LookOfMagic));
+    }
+
     Turned.SetColumn(kTranslationColumn, GetPosition());
     m_Matrix = Turned;
 }

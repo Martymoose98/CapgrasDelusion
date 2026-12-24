@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numbers>
 #include <optional>
 #include <span>
 
@@ -237,6 +238,51 @@ static void PlayMotion(ActionCommandExecutorBase& Executor, const ActionCommand&
 {
     const auto& Motion = Command.As<command::PlayMotion>();
     GetActor(Executor).PlayActionMotion(Motion.m_Motion.Get(), Motion.m_StartFrame, Motion.m_BlendFrames, Motion.m_BlendCurve);
+}
+
+static void PlayMotionByPartner(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    static constexpr float kPi = std::numbers::pi_v<float>;
+    static constexpr float kRadiansPerDegree = kPi / 180.0f;
+
+    ActorActionBody& Actor = GetActor(Executor);
+    const auto& Choice = Command.As<command::PlayMotionByPartner>();
+    const auto* const pPlayer = dynamic_cast<const ActorPlayable*>(&Actor);
+    const CActor* const pPartner = pPlayer != nullptr ? pPlayer->GetTalkPartner() : nullptr;
+    const char* pName = Choice.m_Front.Get();
+
+    if (pPartner != nullptr)
+    {
+        const tp::K_MATH::CVector Way = pPartner->GetPosition() - Actor.GetPosition();
+        const float Aside = std::remainder(std::atan2(Way.m_X, Way.m_Z) - Actor.GetYaw(), 2.0f * kPi);
+
+        if (Aside < Choice.m_RightDegrees * kRadiansPerDegree)
+        {
+            pName = Choice.m_Right.Get();
+        }
+        else if (Aside > Choice.m_LeftDegrees * kRadiansPerDegree)
+        {
+            pName = Choice.m_Left.Get();
+        }
+    }
+
+    Actor.PlayActionMotion(pName, Choice.m_StartFrame, Choice.m_BlendFrames, Choice.m_BlendCurve);
+
+    if (Choice.m_Loop == 1)
+    {
+        Actor.GetMotionWork().SetLoop(true);
+    }
+}
+
+static void SetFace(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
+{
+    const auto& Face = Command.As<command::ActionFacialType>();
+
+    if (Face.m_Look < FaceSpec::kLooks)
+    {
+        GetActor(Executor).GetFace().Ask(ActorFace::Asker::Action, static_cast<ActorFace::Look>(Face.m_Look),
+                                         { Face.m_BlendFrames, Face.m_Choice, Face.m_StartFrame });
+    }
 }
 
 static void PlayReservedMotion(ActionCommandExecutorBase& Executor, const ActionCommand& Command)
@@ -811,6 +857,19 @@ static void RaiseFlag(ActionCommandExecutorBase& Executor, const ActionCommand& 
         Actor.GetController().m_bDashMayBegin = true;
         break;
 
+    case Flags::Flag_MustGoOn:
+    case Flags::Flag_GestureMayStop:
+        Actor.RaiseFlag(Raised);
+        break;
+
+    case Flags::Flag_MayStop:
+        Actor.LowerFlag(Flags::Flag_MustGoOn);
+        break;
+
+    case Flags::Flag_GestureGoesOn:
+        Actor.LowerFlag(Flags::Flag_GestureMayStop);
+        break;
+
     case Flags::Flag_MayLean:
         Actor.SetMayLean(true);
         break;
@@ -856,7 +915,6 @@ static void DoNothing(ActionCommandExecutorBase&, const ActionCommand&)
 // The words in brackets are the classes that the commands leave behind, from RTTI.
 static constexpr char kMagicSpeed[] = "slower motions while magic is held (MotionSpeedOnMagicCharge)";
 static constexpr char kFeet[] = "feet that find the ground (FootIKType)";
-static constexpr char kFace[] = "the face that belongs to an action (ActionFacialType)";
 static constexpr char kGlitch[] = "a picture that breaks up during an action";
 static constexpr char kYaw[] = "a camera that an action turns aside (CameraAngleYaw)";
 static constexpr char kTargetCamera[] = "the camera of a guard at the right moment (TargetCamera)";
@@ -889,6 +947,8 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     Handlers[command::ReserveCallCommandList::kTypeForNextState] = &LeaveMessage;
     Handlers[command::PlayMotion::kType] = &PlayMotion;
     Handlers[command::PlayMotionByWeapon::kType] = &PlayMotionOfHand;
+    Handlers[command::PlayMotionByPartner::kType] = &PlayMotionByPartner;
+    Handlers[command::ActionFacialType::kType] = &SetFace;
     Handlers[command::PlayReservedMotion::kType] = &PlayReservedMotion;
     Handlers[command::ReserveMotion::kType] = &ReserveMotion;
     Handlers[command::BodyRotateType::kType] = &SetBodyTurn;
@@ -960,7 +1020,6 @@ static std::array<Handler, kCommandTypes> MakeHandlers(void)
     // Nobody moves, turns or strikes in another way without these. 14 does nothing in retail either: its handler is empty.
     Handlers[14] = &DoAsLittle;
     Handlers[152] = &DoAsLittle; // 0x14067C5B0 asks for a motion blur, which retail never draws (docs/renderer.md, section 9.9)
-    Handlers[123] = &DoNothing<0x140677C50, kFace>;
     Handlers[150] = &DoNothing<0x14067E080, kGlitch>;
     Handlers[command::ShakePad::kType] = &ShakePad;
     Handlers[199] = &DoNothing<0x14067A4D0, kYaw>;

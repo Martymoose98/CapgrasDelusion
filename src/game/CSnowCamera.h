@@ -325,7 +325,7 @@ public:
     void StartDoorDistance(float Metres, float Rate) noexcept;
     void EndDoorDistance(void) noexcept;
 
-    /** @brief How much walls count for it goes from this share to all in so many seconds. _SetFreeCameraCollisionRate, 0x1406FA8B0 (read). */
+    /** @brief How much walls count goes from this share to all in so many seconds. _SetFreeCameraCollisionRate, 0x1406FA8B0 (read). */
     void StartWallShare(float From, float Seconds) noexcept;
 
     /** @brief Whether the stage may change the view and the distance as they are. 0x140653200 (read), and inlined at many places. */

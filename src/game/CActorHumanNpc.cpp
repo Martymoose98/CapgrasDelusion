@@ -467,6 +467,22 @@ int32_t CActorHumanNpc::HandleMessage(const ActorMessage& Message)
         return 1;
     }
 
+    // Who still makes the gesture of the talk stands again.
+    if (Message.m_Number == ActorMessage::kVoiceEnds)
+    {
+        const tp::mot::MotionChannel* const pBody = GetMotion().GetChannel(0);
+        const tp::mot::MotionPlayer* const pNow = pBody != nullptr ? pBody->GetCurrent() : nullptr;
+
+        if (pNow != nullptr && m_Talking != tp::mot::MotionPackages::kNoMotion && pNow->GetMotion() == m_Talking)
+        {
+            PlayTalkMotion(StateMessage::kStandMotion, m_Standing);
+        }
+
+        StopLips();
+
+        return 1;
+    }
+
     if (Message.m_Number == ActorMessage::kUsed)
     {
         m_bIsSpokenTo = true;

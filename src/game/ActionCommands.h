@@ -294,6 +294,23 @@ struct PlayMotion
     uint8_t m_Loop; // 0: as the motion says
 };
 
+/** @brief A gesture, by where the one stands whom the player talks with. 0x14067F150 with 0x14069DB30 (read). */
+struct PlayMotionByPartner
+{
+    static constexpr uint32_t kType = 58;
+
+    uint32_t m_Type;
+    tp::fnd::RelPtr<char> m_Front;
+    tp::fnd::RelPtr<char> m_Left;  // more than m_LeftDegrees to the left
+    tp::fnd::RelPtr<char> m_Right; // less than m_RightDegrees, which is below 0
+    float m_LeftDegrees;
+    float m_RightDegrees;
+    float m_StartFrame;
+    float m_BlendFrames;
+    float m_BlendCurve;
+    uint8_t m_Loop; // 0: as the motion says, 1: again and again
+};
+
 /** @brief Plays one of four motions, by the weapon in the hand. 0x14067CAE0, 0x14069BBF0 and 0x140677870 (read). */
 struct PlayMotionByWeapon
 {
@@ -737,6 +754,18 @@ struct ChangeWeaponAttach
     tp::fnd::RelPtr<char> m_InHand;
 };
 
+/** @brief The face, until the action is over. Class name from RTTI; 0x140677C50, 0x140565090, its end 0x140556E20 (read). */
+struct ActionFacialType
+{
+    static constexpr uint32_t kType = 123;
+
+    uint32_t m_Type;
+    float m_BlendFrames;
+    float m_StartFrame; // below 0: the first
+    int32_t m_Choice;   // which of two motions, below 0 any
+    uint8_t m_Look;     // ActorFace::Look
+};
+
 /** @brief The last pictures shine through while the body moves fast. Class name from RTTI; 0x14067A5E0, its end 0x140553CC0 (read). */
 struct CameraBlur
 {
@@ -913,6 +942,8 @@ struct RaiseFlag
         Flag_ActsAsUsual = 60,    // from here on no longer a blow, for magic, nor AttackKey::Situation::JustGuard. +0x3C0 of the controller
         Flag_StopsTime = 61,      // of a guard just in time: for a moment,
         Flag_PushesAttacker = 62, // and whoever has struck goes back
+        Flag_MustGoOn = 71, // a talk does not cut the action short, until
+        Flag_MayStop = 72,
         Flag_Draws = 73,    // the action draws the weapon, also when it is cut short
         Flag_PutsAway = 74, // the same for putting it away
         Flag_WeaponInHand = 75,
@@ -926,6 +957,8 @@ struct RaiseFlag
         Flag_TakesItem = 101,    // of "stripping": the hand is there. 0x1405846B0
         Flag_KeepsTarget = 104,  // whoever is aimed at now stays the one until
         Flag_ForgetsTarget = 105,
+        Flag_GestureMayStop = 121, // of "talk_play", for who has nothing more to say
+        Flag_GestureGoesOn = 122,
         Flag_DashMayBegin = 127, // a foot is where a run can go over into a dash
         Flag_NoLadderJump = 131, // over the upper end of a ladder it is too late for a jump
         Flag_Magic135 = 135, // these five go to the magic that waits for them, 0x14053C590

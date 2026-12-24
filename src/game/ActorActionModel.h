@@ -10,6 +10,7 @@
 #include "game/ActionCommands.h"
 #include "game/ActionEffects.h"
 #include "game/ActionSounds.h"
+#include "game/ActorFace.h"
 #include "game/CActorBodyBase.h"
 #include "game/FootStepPrinter.h"
 #include "game/FootSteps.h"
@@ -28,7 +29,7 @@ class ActorActionModel : public CActorBodyBase
 {
 public:
     explicit ActorActionModel(ActorActionBody& Self) noexcept
-        : CActorBodyBase(MotionWork::kTracks), m_MotionWork(GetMotion()), m_Commands(Self)
+        : CActorBodyBase(ActorFace::kChannels), m_MotionWork(GetMotion()), m_Face(GetMotion()), m_Commands(Self)
     {
     }
 
@@ -56,6 +57,7 @@ public:
 
     const ActionCommandExecutor& GetCommands(void) const noexcept { return m_Commands; }
     MotionWork& GetMotionWork(void) noexcept { return m_MotionWork; }
+    ActorFace& GetFace(void) noexcept { return m_Face; }
     const MotionWork& GetMotionWork(void) const noexcept { return m_MotionWork; }
 
     // For the commands.
@@ -153,6 +155,7 @@ private:
     void EndCameraBlur(Scope Until) noexcept;
 
     MotionWork m_MotionWork;                                        // +0x163C0
+    ActorFace m_Face;                                               // +0x3A5E0
     ActionCommandExecutor m_Commands;                               // +0x14450
     std::array<const command::RaiseFlag*, kFlagCount> m_Flags = {}; // retail has a list for each in the executor's map, at +0xB08
     std::array<std::map<uint32_t, const command::MotionChoice*>, 2> m_ReservedMotions; // by Scope: of the maps at +0xAF8 and +0xB28

@@ -453,6 +453,7 @@ protected:
     virtual void Recover(float /*Seconds*/) {}
 
     StateActionBase* GetState(void) const noexcept { return m_pState.get(); }
+    StateActionBase* GetNextState(void) const noexcept { return m_pNextState.get(); }
 
     /** @brief The next state takes the place of the one that is on. 0x140599440 (read). */
     void ChangeState(void);

@@ -73,6 +73,7 @@ void ActorActionModel::OnActionStart(const char* Name) noexcept
     m_ActionFlashes.StopAll();
     EndCameraBlur(Scope::Action);
     m_ActionSteps.Clear();
+    m_Face.Forget(ActorFace::Asker::Action);
     m_RootWayRate = 0.0f;
     m_RootTurnRate = 0.0f;
     m_RootWayScale = { 1.0f, 1.0f, 1.0f };
@@ -131,6 +132,7 @@ void ActorActionModel::UpdateEffects(void)
         m_ActionFlashes.StopAll();
         EndCameraBlur(Scope::Action);
         m_ActionSteps.Clear();
+        m_Face.Forget(ActorFace::Asker::Action);
     }
 
     CActorModelBase::UpdateEffects();
@@ -159,6 +161,7 @@ void ActorActionModel::OnStateChange(void) noexcept
     m_ActionFlashes.StopAll();
     EndCameraBlur(Scope::Action);
     m_ActionSteps.Clear();
+    m_Face.Forget(ActorFace::Asker::Action);
     m_StateMessages.clear();
     m_ReservedMotions.fill({});
     m_StateEffects.StopAll();
@@ -199,6 +202,7 @@ void ActorActionModel::PlayActionMotion(const char* Name, float StartFrame, floa
         m_NextStart.reset();
     }
 
+    m_Face.OnBodyMotion();
     m_MotionWork.Play(Name, BlendFrames, BlendCurve, StartFrame);
 }
 

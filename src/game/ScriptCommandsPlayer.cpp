@@ -252,7 +252,17 @@ static void FadePlayer(ScriptCall& Call)
     }
 }
 
+/** @brief 0x1406F8BD0 (read). */
+static void LookDownWithShots(ScriptCall& Call)
+{
+    if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
+    {
+        pPlayer->SetLooksDownWithShots(Call.GetInt(0) != 0);
+    }
+}
+
 static constexpr ScriptCommand kPlayerCommands[] = {
+    { "_SetDownAimVulcan", &LookDownWithShots },
     { "_SetPlayerDisablePadShakeCommand", &KeepPadStill },
     { "_SetPlayerNeckRotateInScriptMode", &TurnNeckForScript },
     { "_SetPlayerDitherRate", &FadePlayer },

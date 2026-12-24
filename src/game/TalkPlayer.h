@@ -83,6 +83,12 @@ public:
     /** @brief One of a list that a script has made was chosen. */
     virtual void AnswerScript(int32_t Place) = 0;
 
+    /** @brief All whom a talk names get ready for it; null when it is over for them. */
+    virtual void ShowTalkers(const TalkRecord* pRecord) = 0;
+
+    /** @brief The voice of the sentence is over, or it had none. */
+    virtual void OnVoiceEnd(void) = 0;
+
     /** @brief Those who talk turn and move their mouths and hands. Null when nobody says anything any more. */
     virtual void ShowSpeaking(const TalkSentence* pSentence) = 0;
 
@@ -180,6 +186,7 @@ private:
     std::string m_TextBefore;      // what stays above, in a talk of the kind Added
     float m_Seconds = 0.0f;
     SoundHandle m_Voice;
+    bool m_bAwaitsVoiceEnd = false; // +0x46309B, the other way round
     ButtonSelectionController m_Selection;
     int32_t m_Marked = kNoChoice;
     std::string m_LastCalls;       // +0x463078

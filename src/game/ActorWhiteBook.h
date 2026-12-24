@@ -94,10 +94,14 @@ public:
     /**
      * @brief While a magic goes on, the book has other places, and they go by where that aims instead of where the body looks. 0x14063B3C0
      * and 0x14063B2F0 (read); until ReturnToPlayer.
-     * @param Direction none: where the body looks
+     * @param Direction how the places lie, up and down too; none: where the body looks
+     * @param Look where the book looks up or down to, on its place; none: level
      * @param Offset along the axes of the player
      */
-    void SetPlaceOfMagic(const char* SetName, const tp::K_MATH::CVector& Direction, const tp::K_MATH::CVector& Offset = {}) noexcept;
+    void SetPlaceOfMagic(const char* SetName,
+                         const tp::K_MATH::CVector& Direction,
+                         const tp::K_MATH::CVector& Look = {},
+                         const tp::K_MATH::CVector& Offset = {}) noexcept;
 
     /** @brief 0x1406BBF10 (read): one of BookLocationSet::m_ByShooting. */
     void SetShootingMode(uint8_t Mode) noexcept { m_ShootingMode = Mode; }
@@ -189,7 +193,8 @@ private:
     const BookEffect* m_pEffect = nullptr;     // +0x153E8, bits for those that begin in this frame
     const BookLocationSet* m_pSet = nullptr;   // +0x15350
     const BookLocationSet* m_pSetOfMagic = nullptr; // +0x15358
-    tp::K_MATH::CVector m_WayOfMagic;          // +0x15360, over the ground
+    tp::K_MATH::CVector m_WayOfMagic;          // +0x15360
+    tp::K_MATH::CVector m_LookOfMagic;         // +0x15390
     tp::K_MATH::CVector m_OffsetOfMagic;       // +0x153B8
     const BookLocation* m_pLedPlace = nullptr; // of the work of a BookForceChaseParam
     tp::K_MATH::CMatrix m_LedTurn;

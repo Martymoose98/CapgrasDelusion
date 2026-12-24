@@ -494,6 +494,8 @@ public:
     void StopVoice(SoundHandle) override { m_bIsPlaying = false; }
     bool IsVoicePlaying(SoundHandle) const override { return m_bIsPlaying; }
     void AnswerScript(int32_t Place) override { m_Log += "place" + std::to_string(Place) + " "; }
+    void ShowTalkers(const TalkRecord* pRecord) override { m_Talkers += pRecord ? std::to_string(pRecord->m_Number) + " " : "none "; }
+    void OnVoiceEnd(void) override { ++m_VoiceEnds; }
     void ShowSpeaking(const TalkSentence*) override {}
     void HoldGame(bool IsHeld) override { m_Log += IsHeld ? "hold " : "free "; }
 
@@ -504,6 +506,8 @@ public:
     size_t m_ChoiceCount = 0;
     bool m_bWaits = false;
     bool m_bIsPlaying = false;
+    std::string m_Talkers;
+    int32_t m_VoiceEnds = 0;
 
 private:
     std::string m_Log;
@@ -571,9 +575,13 @@ static void TestTalk(void)
     // It goes on when the voice is over.
     CHECK(Player.Start(5));
     Run(None, 100);
+    const int32_t Ends = View.m_VoiceEnds;
     CHECK(Player.IsOpen());
     View.m_bIsPlaying = false;
     CHECK(Run(None) == "close free " && !Player.IsOpen());
+
+    // Who speaks hears that the voice is over, once for each sentence; and all of a talk when it begins and ends.
+    CHECK(View.m_VoiceEnds == Ends + 1 && View.m_Talkers == "1 2 3 none 4 none 5 none ");
 
     // A list that a script has made: it hears which place was chosen.
     CHECK(Player.Start(6));

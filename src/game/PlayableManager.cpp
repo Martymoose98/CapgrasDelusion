@@ -204,6 +204,15 @@ std::array<const PlayerParts*, 2> PlayableManager::FindParts(const PlayerSeed& S
     return { pOfClothes, Find(pSetup->m_Parts.Get()) };
 }
 
+const FaceSpec* PlayableManager::FindFace(const PlayerSeed& Seed) const noexcept
+{
+    capgras::ByteRange Bytes(nullptr, 0);
+    const PlayerSpecPackage* pPackage = nullptr;
+    const PlayerSetup* const pSetup = FindSetup(Seed, pPackage, Bytes);
+
+    return pSetup != nullptr ? &pSetup->m_Face : nullptr;
+}
+
 const char* PlayableManager::FindSoundOfClothes(const PlayerSeed& Seed, uint32_t Clothes) const noexcept
 {
     capgras::ByteRange Bytes(nullptr, 0);
@@ -374,6 +383,7 @@ std::unique_ptr<ActorPlayable> PlayableManager::MakeActor(const Packs& Files, We
     Made->SetSoundSwitch("costume", FindSoundOfClothes(*pSeed, Files.m_Clothes)); // the two groups: 0x141300330
     Made->SetSoundSwitch("chr", pSeed->m_Voice.Get());
     Made->SetSeed(*pSeed);
+    Made->GetFace().Create(FindFace(*pSeed), Made->GetMotionWork());
     Made->SetDashesByItself(m_bDashesByItself);
 
     return Made;

@@ -36,8 +36,13 @@ void CStateEventTalk_Human::Enter(CActorVehicle& Who)
     static constexpr float kMotionSpeed = 1.5f;
     static constexpr float kLongestTurn = 5.0f; // seconds
 
-    const CActor* const pOther = CActor::Find(m_Other);
+    CActor* const pOther = CActor::Find(m_Other);
     HoldGame(true);
+
+    if (pOther != nullptr)
+    {
+        pOther->HandleMessage({ ActorMessage::kPersonTalks, &Who });
+    }
 
     if (m_bTurns && pOther != nullptr && GetAngleTo(Who, pOther->GetPosition()) > kStraightEnough)
     {
@@ -83,6 +88,11 @@ void CStateEventTalk_Human::End(CActorVehicle& Who)
 {
     CTalkWindow::GetInstance().Close(false);
     HoldGame(false);
+
+    if (CActor* const pOther = CActor::Find(m_Other))
+    {
+        pOther->HandleMessage({ ActorMessage::kPersonIsDone, &Who });
+    }
 
     // Whoever has taken over needs no word that it is over. The message deletes this state, so it is the last thing.
     if (std::exchange(m_Step, Step::IsOver) != Step::IsLeft)

@@ -59,6 +59,7 @@
 #include "game/ScriptCallbacks.h"
 #include "game/ShineAreas.h"
 #include "game/StateMessages.h"
+#include "game/TalkGestures.h"
 #include "game/TargetFinder.h"
 #include "game/WeaponSpec.h"
 #include "libtp/math/VectorMath.h"
@@ -78,6 +79,18 @@ static void Check(bool Passed, const char* Condition, int32_t Line)
         printf("line %d: %s\n", Line, Condition);
         ++s_Failures;
     }
+}
+
+/** @brief A command that raises a flag, and nothing more. */
+static ActionFile::Command Raise(snow::command::RaiseFlag::Flag Which)
+{
+    snow::command::RaiseFlag Command = {};
+    Command.m_Type = snow::command::RaiseFlag::kType;
+    Command.m_Flag = Which;
+    ActionFile::Command Bytes(sizeof(Command));
+    memcpy(Bytes.data(), &Command, sizeof(Command));
+
+    return Bytes;
 }
 
 /** @brief What retail's 0x14016B5E0 answers one after the other when the chance begins at 1. Has to run first: ours begins there. */
@@ -793,16 +806,6 @@ static void TestGuard(void)
     using snow::command::WaitTime;
 
     const auto Wait = [](int32_t Frames) { return ActionFile::Make(WaitTime::kType, Frames); };
-    const auto Raise = [](RaiseFlag::Flag Which)
-    {
-        RaiseFlag Command = {};
-        Command.m_Type = RaiseFlag::kType;
-        Command.m_Flag = Which;
-        ActionFile::Command Bytes(sizeof(Command));
-        memcpy(Bytes.data(), &Command, sizeof(Command));
-
-        return Bytes;
-    };
     const auto Allow = [](ActionCancel::What What, ActionCancel::By By)
     { return ActionFile::Make(snow::command::SetCancel::kType, What, By, uint8_t{ 1 }, uint8_t{ 0 }); };
     const ActionFile::Command AllowGuard = Allow(ActionCancel::What::Guard, ActionCancel::By::Both);
@@ -2852,6 +2855,113 @@ static void TestPadShakes(void)
     CHECK(Pad.GetStrength(PadShakes::Motor_Low) == 0.0f);
 }
 
+/** @brief The player's hands in a talk: they wait, make a gesture while the player speaks, and are free again when it is over. */
+static void TestTalkingPlayer(void)
+{
+    static constexpr float kSeconds = 1.0f / 60.0f;
+    static constexpr int32_t kGestureFrames = 10;
+
+    using snow::command::RaiseFlag;
+    using snow::command::WaitForever;
+    using snow::command::WaitTime;
+
+    ActionFile Lists;
+    Lists.Add("stay", { ActionFile::Make(WaitForever::kType) });
+    Lists.Add("talk_stay", { ActionFile::Make(WaitForever::kType) });
+    Lists.Add("talk_play", { ActionFile::Make(WaitTime::kType, kGestureFrames), Raise(RaiseFlag::Flag_GestureMayStop),
+                             ActionFile::Make(WaitForever::kType) });
+
+    const std::vector<uint8_t> Bytes = Lists.Write();
+    const auto Actions = LoadActions(Bytes);
+
+    const LevelTable Levels;
+    auto Save = std::make_unique<GameSaveData>();
+    Save->Reset();
+    CPlayerParam Numbers(0, *Save);
+    Numbers.SetSpec(Levels.Get());
+
+    snow::RunnerSpec Runner = {};
+    Runner.m_WaistHeight = 0.7f;
+    Runner.m_Radius = 0.3f;
+    Runner.m_Walk.m_StickLength = 0.1f;
+    Runner.m_Run.m_StickLength = Runner.m_Dash.m_StickLength = 0.5f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeSquare());
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+
+    snow::ActorPlayable Player;
+    Player.SetRunnerSpec(Runner);
+    Player.SetParameters(&Numbers);
+    Player.AddActions(*Actions);
+    Player.PlaceAt({}, true);
+    CActor Other;
+
+    const auto Go = [&Player](int32_t Frames)
+    {
+        for (int32_t Frame = 0; Frame < Frames; ++Frame)
+        {
+            Player.SetInput({}, kSeconds);
+            Player.PrepareExecute(kSeconds);
+            Player.Execute(kSeconds);
+            Player.UpdateModel(kSeconds);
+            Player.LastUpdate(kSeconds);
+        }
+    };
+    const auto Tell = [&](int32_t Message, int32_t Value = 0) { return Player.HandleMessage({ Message, &Other, Value }); };
+
+    // The hands belong to the talk, from when it begins until it is over.
+    Go(2);
+    CHECK(Player.CanBeginSpecial());
+    Tell(ActorMessage::kTalkBegins);
+    Go(2);
+    CHECK(Player.IsActionPlaying("talk_stay") && !Player.CanBeginSpecial());
+
+    // Who only listens stays as they are; who speaks makes a gesture, which goes on to where it may stop.
+    Tell(ActorMessage::kTalksWith, 1);
+    Go(2);
+    CHECK(Player.IsActionPlaying("talk_stay"));
+    Tell(ActorMessage::kTalksWith);
+    Go(2);
+    CHECK(Player.IsActionPlaying("talk_play"));
+    Tell(ActorMessage::kVoiceEnds);
+    Go(2);
+    CHECK(Player.IsActionPlaying("talk_play"));
+    Go(kGestureFrames);
+    CHECK(Player.IsActionPlaying("talk_stay"));
+
+    // A script can forbid it.
+    TalkGestures::Forbid(TalkGestures::Who::Player, true);
+    Tell(ActorMessage::kTalksWith);
+    Go(2);
+    CHECK(Player.IsActionPlaying("talk_stay"));
+    TalkGestures::Forbid(TalkGestures::Who::Player, false);
+
+    Tell(ActorMessage::kTalkEnds);
+    Go(2);
+    CHECK(!Player.IsActionPlaying("talk_stay") && Player.CanBeginSpecial());
+
+    // Whom a script leads turns to the talk as soon as they only stand, and the script lets go of them.
+    Player.DoForScript({ .m_Kind = snow::ScriptAction::Kind::Stand });
+    Tell(ActorMessage::kTalkBegins);
+    Tell(ActorMessage::kTalksWith);
+    CHECK(Player.IsLedByScript());
+    Go(2);
+    CHECK(!Player.IsLedByScript() && Player.IsActionPlaying("talk_play"));
+    Tell(ActorMessage::kTalkEnds);
+    Go(2);
+    CHECK(Player.CanBeginSpecial());
+
+    // Nobody can speak to a player who is in the air, or whose status a script is about to change.
+    CHECK(Tell(ActorMessage::kPersonTalks) == 0);
+    Go(2);
+    CHECK(Player.IsActionPlaying("talk_stay"));
+    Tell(ActorMessage::kPersonIsDone);
+    Go(2);
+    CHECK(!Player.IsActionPlaying("talk_stay"));
+    World.RemoveAll();
+}
+
 /** @brief Shades lose life in the light, percent by percent, at any frame rate; people and crates do not. */
 static void TestShineAreas(void)
 {
@@ -3221,6 +3331,7 @@ int main(void)
     TestActionTargetMarkers();
     TestGuardedDoor();
     TestPadShakes();
+    TestTalkingPlayer();
     TestShineAreas();
     TestPushedBox();
     TestGuardWalk();

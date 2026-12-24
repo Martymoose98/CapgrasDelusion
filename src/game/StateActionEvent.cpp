@@ -7,6 +7,7 @@
 
 #include "game/ActorPlayable.h"
 #include "game/CollisionWorld.h"
+#include "game/StateActionTalk.h"
 
 namespace snow
 {
@@ -78,6 +79,28 @@ void StateActionEvent::Begin(void)
     }
 }
 
+bool StateActionEvent::TryToTalk(void)
+{
+    const ScriptAction& Action = m_Player.GetScriptAction();
+
+    if (Action.m_Talk == ScriptAction::Talk::None)
+    {
+        return false;
+    }
+
+    auto Talk = std::make_unique<StateActionTalk>(m_Player, Action.m_TalkPartner);
+
+    if (CActor::Find(Action.m_TalkPartner) != nullptr)
+    {
+        Action.m_Talk == ScriptAction::Talk::Speaks ? Talk->Speak(false) : Talk->Listen(false);
+    }
+
+    m_Player.DoForScript({});
+    m_Player.RequestState(std::move(Talk));
+
+    return true;
+}
+
 void StateActionEvent::BeginMotion(void)
 {
     const ScriptAction& Action = m_Player.GetScriptAction();
@@ -96,6 +119,7 @@ void StateActionEvent::BeginMotion(void)
 
     if (m_Player.GetMotionWork().Play(Action.m_Motion.c_str(), Action.m_BlendFrames, 1.0f, Action.m_StartFrame))
     {
+        m_Player.GetFace().OnBodyMotion();
         m_Player.GetMotionWork().SetLoop(Loops);
         m_Player.SetRootWayRate(1.0f, false);
         m_Player.SetRootTurnRate(1.0f);
@@ -383,9 +407,10 @@ bool StateActionEvent::UpdateLook(float Seconds)
         return false;
     }
 
+    const bool Talks = TryToTalk();
     m_Player.EndScriptMode();
 
-    return true;
+    return !Talks;
 }
 
 bool StateActionEvent::Update(float Seconds)
@@ -397,11 +422,15 @@ bool StateActionEvent::Update(float Seconds)
     case ScriptAction::Kind::None:
         if (!m_Player.TakeNextScriptAction())
         {
-            return true;
+            return !TryToTalk();
         }
 
         Begin();
         return false;
+
+    case ScriptAction::Kind::Stand:
+        TryToTalk();
+        break;
 
     case ScriptAction::Kind::Look:
         IsOver = UpdateLook(Seconds);

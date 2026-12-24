@@ -526,8 +526,8 @@ static void ReverseShineArea(ScriptCall&) { ShineAreas::GetInstance().Reverse();
 static void SetMeshShown(ScriptCall& Call) { BgManager::GetInstance().SetMeshShown(Call.GetText(0), Call.GetInt(1) != 0); }
 
 /**
- * @brief Like _CreateUniqueEffectToWorld, but on the ground that is nearest above or below the place. (effect, number, place, degrees, size).
- * 0x1406E82D0 (read); that the last is a size and that 0 is none are inferred.
+ * @brief Like _CreateUniqueEffectToWorld, but on the ground that is nearest above or below the place. (effect, number, place, degrees,
+ * size). 0x1406E82D0 (read); that the last is a size and that 0 is none are inferred.
  */
 static void CreateEffectOnGround(ScriptCall& Call)
 {

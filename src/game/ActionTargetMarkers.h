@@ -30,7 +30,7 @@ public:
 
     void SetColours(Colours Which) noexcept { m_Colours = Which; }
 
-    /** @brief Another limit for how large they get, and whether it counts. _SetActionMarkerMaxScale and _SetEnableScriptActionMarkerScale */
+    /** @brief Another limit for how large they get, and whether it counts: _SetActionMarkerMaxScale, _SetEnableScriptActionMarkerScale. */
     void SetScriptLimit(float Value) noexcept { m_ScriptLimit = Value; }
     void UseScriptLimit(bool Value) noexcept { m_bHasScriptLimit = Value; }
 

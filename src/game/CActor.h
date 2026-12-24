@@ -24,9 +24,16 @@ struct ActorMessage
 
     // In a talk, to both of the two who have to do with a sentence: 0x1404E1B60 (read). m_pFrom is the other one. With m_Value 1 they only
     // look at them: who listens, and the player while the book speaks.
-    static constexpr int32_t kTalkEnds = 0x26; // to all who had to do with it: 0x1404E2E70
+    static constexpr int32_t kTalkBegins = 0x25; // to all whom it names: 0x1404E2EF0
+    static constexpr int32_t kTalkEnds = 0x26;   // to the same: 0x1404E2E70
     static constexpr int32_t kTalksWith = 0x27;
     static constexpr int32_t kTalkIsOver = 0x28;
+    static constexpr int32_t kVoiceEnds = 0x4C; // to the one who speaks, also when the sentence has no voice: 0x1404E2AB0 (read)
+
+    // From somebody whom the player speaks to: 0x1402FE4F0 and 0x1402FE230 (read). m_Value is 0 for a talk with the player's hands in it;
+    // the answer is 1 if the player cannot.
+    static constexpr int32_t kPersonTalks = 0x23;
+    static constexpr int32_t kPersonIsDone = 0x24;
 
     // Of what somebody leaves, to the player: 0x1406C4E60 (read). They answer whether they can.
     static constexpr int32_t kTakesItem = 26;    // m_Value of the items, m_Count of them

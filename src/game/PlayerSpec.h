@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "game/ActorFace.h"
 #include "game/HitStop.h"
 #include "game/TargetSpec.h"
 #include "game/WeaponSpec.h"
@@ -253,10 +254,11 @@ struct PlayerSetup
     tp::fnd::RelPtr<char> m_ClothesSound; // +0x48, "kaine_def": the switch "costume" of the sound engine, but for the clothes in the list
     uint32_t m_ClothesSoundCount;
     tp::fnd::RelPtr<PlayerClothes> m_ClothesSounds;
-    uint8_t m_Unknown54[124];
+    uint8_t m_Unknown54[52];
+    FaceSpec m_Face; // +0x88
 };
 
-static_assert(offsetof(PlayerSetup, m_ClothesSound) == 0x48 && sizeof(PlayerSetup) == 208);
+static_assert(offsetof(PlayerSetup, m_ClothesSound) == 0x48 && offsetof(PlayerSetup, m_Face) == 0x88 && sizeof(PlayerSetup) == 208);
 
 /** @brief What a kind of weapon changes about a hit on a kind of enemy. The names are ours, by who asks for them. */
 struct HitRates

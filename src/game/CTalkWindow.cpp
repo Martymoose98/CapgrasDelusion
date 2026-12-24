@@ -1,5 +1,7 @@
 #include "game/CTalkWindow.h"
 
+#include <algorithm>
+
 #include "capgras/Log.h"
 #include "game/CAudioMan.h"
 #include "game/CScriptMan.h"
@@ -213,10 +215,60 @@ static CActor* FindTalkActor(int32_t Number)
     return Number != TalkSentence::kNobody ? ScriptActors::GetInstance().FindUnique(Number) : nullptr;
 }
 
+/** @brief 0x1404E2EF0, and 0x1404E2E70 for the end (read). */
+void CTalkWindow::ShowTalkers(const TalkRecord* pRecord)
+{
+    const auto TellAll = [this](int32_t Number)
+    {
+        for (const CActor::Handle& Which : m_Talkers)
+        {
+            if (CActor* const pActor = CActor::Find(Which))
+            {
+                pActor->HandleMessage({ Number });
+            }
+        }
+    };
+
+    TellAll(ActorMessage::kTalkEnds);
+    m_Talkers.clear();
+
+    if (pRecord == nullptr)
+    {
+        return;
+    }
+
+    for (const TalkSentence& Sentence : pRecord->m_Sentences)
+    {
+        for (const int32_t Number : { Sentence.m_Speaker, Sentence.m_Listener })
+        {
+            const CActor* const pActor = FindTalkActor(Number);
+
+            if (pActor != nullptr && std::ranges::find(m_Talkers, pActor->GetHandle()) == m_Talkers.end())
+            {
+                m_Talkers.push_back(pActor->GetHandle());
+            }
+        }
+    }
+
+    TellAll(ActorMessage::kTalkBegins);
+}
+
+/** @brief In 0x1404E2AB0 (read). */
+void CTalkWindow::OnVoiceEnd(void)
+{
+    static constexpr int32_t kMessage = 483; // to the map's script
+
+    if (CActor* const pSpeaker = CActor::Find(m_Speaker))
+    {
+        pSpeaker->HandleMessage({ ActorMessage::kVoiceEnds });
+    }
+
+    ScriptCallbacks::GetInstance().AnnounceMessage(kMessage);
+}
+
 /**
  * @brief Tells the two of a sentence that they talk with each other, and the two from before that it is over. Without a sentence nobody
- * talks any more. 0x1404E38E0 and 0x1404E1B60 (read), and 0x1404E2E70 for the end: retail tells it to everybody whom the talk names, ours
- * to those who have been in a sentence.
+ * talks any more. 0x1404E38E0 and 0x1404E1B60 (read).
  */
 void CTalkWindow::ShowSpeaking(const TalkSentence* pSentence)
 {
@@ -245,28 +297,15 @@ void CTalkWindow::ShowSpeaking(const TalkSentence* pSentence)
     if (pListener != nullptr && pListener != pOldListener && pSpeaker != nullptr)
     {
         pListener->HandleMessage({ ActorMessage::kTalksWith, pSpeaker, kOnlyLooks });
-        m_Told.push_back(pListener->GetHandle());
     }
 
     if (pSpeaker != nullptr && (pSpeaker != pOldSpeaker || pListener != pOldListener))
     {
         pSpeaker->HandleMessage({ ActorMessage::kTalksWith, pListener, pSentence->m_Speaker == kBook ? kOnlyLooks : 0 });
-        m_Told.push_back(pSpeaker->GetHandle());
     }
 
     m_Listener = pListener != nullptr ? pListener->GetHandle() : CActor::Handle();
     m_Speaker = pSpeaker != nullptr ? pSpeaker->GetHandle() : CActor::Handle();
-
-    if (pSentence == nullptr)
-    {
-        for (const CActor::Handle& Told : std::exchange(m_Told, {}))
-        {
-            if (CActor* const pActor = CActor::Find(Told))
-            {
-                pActor->HandleMessage({ ActorMessage::kTalkEnds });
-            }
-        }
-    }
 }
 
 /** @brief 0x1404DFF00 and 0x1404DF6A0 (read). While any bit of the pause is set, the player's buttons do nothing (0x1406BCB40, read). */

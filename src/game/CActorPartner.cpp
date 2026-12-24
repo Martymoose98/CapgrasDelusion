@@ -180,6 +180,86 @@ void CActorPartner::Play(Move Which, bool Loops, float BlendSeconds)
     m_Move = Which;
 }
 
+// ---- a talk ---------------------------------------------------------------------------------------------------------------------------
+
+void CActorPartner::PlayNamed(const char* Name, float BlendSeconds)
+{
+    const int32_t Motion = Name != nullptr && GetMotion().IsCreated() ? GetMotion().Find(Name) : MotionPackages::kNoMotion;
+
+    if (Motion != MotionPackages::kNoMotion)
+    {
+        Play(Motion, true, BlendSeconds);
+    }
+}
+
+void CActorPartner::StandAfterTalk(void)
+{
+    static constexpr float kBlendSeconds = 0.5f; // 0x140D4F070
+
+    if (!m_bKeepsMotionInTalks && !IsTalkingStill())
+    {
+        PlayNamed(GetMotionAfterTalk(), kBlendSeconds);
+    }
+
+    GetMotion().StopUpperChannels();
+}
+
+void CActorPartner::MoveLips(void)
+{
+    static constexpr int32_t kFaceChannel = 1;
+    static constexpr float kBlendSeconds = 0.2f; // 0x140ABEBE4
+
+    const int32_t Lips = GetMotion().IsCreated() ? GetMotion().Find("_facial_lip_ad") : MotionPackages::kNoMotion;
+
+    if (Lips != MotionPackages::kNoMotion)
+    {
+        tp::mot::MotionOrder Order;
+        Order.m_Motion = Lips;
+        Order.m_bLoops = true;
+        Order.m_BlendTime = kBlendSeconds;
+        Order.m_Start = tp::mot::MotionOrder::Start::GoOn;
+        CActorBodyBase::Play(kFaceChannel, Order);
+    }
+}
+
+int32_t CActorPartner::HandleMessage(const ActorMessage& Message)
+{
+    static constexpr float kGestureBlendSeconds = 0.2f; // 0x140ABEBE4
+
+    switch (Message.m_Number)
+    {
+    case ActorMessage::kTalksWith:
+        m_TalkPartner = Message.m_pFrom != nullptr ? Message.m_pFrom->GetHandle() : CActor::Handle();
+
+        if (Message.m_Value == 0)
+        {
+            if (!m_bKeepsMotionInTalks && !IsTalkingStill())
+            {
+                PlayNamed(GetTalkMotion(), kGestureBlendSeconds);
+            }
+
+            MoveLips();
+        }
+
+        break;
+
+    case ActorMessage::kTalkEnds:
+    case ActorMessage::kTalkIsOver:
+        StandAfterTalk();
+        m_TalkPartner = {};
+        break;
+
+    case ActorMessage::kVoiceEnds:
+        StandAfterTalk();
+        break;
+
+    default:
+        break;
+    }
+
+    return CActorBodyBase::HandleMessage(Message);
+}
+
 /** @brief 0x140143480 (read). */
 void CActorPartner::GoWith(Move Which)
 {
@@ -1391,7 +1471,8 @@ bool CActorPartner::ExecuteThird(float Seconds)
     m_Yaw.Step(Seconds * kFramesPerSecond);
     m_Weight = IsLedByScript() || m_JumpPause > 0.0f ? kImmovable : kWeight;
 
-    m_HeadLook.SetNoticed(Find(m_Player));
+    const CActor* const pTalkPartner = Find(m_TalkPartner);
+    m_HeadLook.SetNoticed(pTalkPartner != nullptr ? pTalkPartner : Find(m_Player));
     m_HeadLook.Choose(Seconds, GetSightPlace()); // that of the body, not of the head: unlike people's it turns all the way
 
     if (IsLedByScript())

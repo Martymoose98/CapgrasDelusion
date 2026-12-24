@@ -6,6 +6,7 @@
 #include "game/GameProgress.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
+#include "game/TalkGestures.h"
 #include "game/WeaponMan.h"
 
 /** @brief What the scripts do with those who go with the player, and with what the player carries and looks at. */
@@ -329,7 +330,66 @@ static void ResetBones(ScriptCall& Call)
     }
 }
 
+// ---- faces and gestures -----------------------------------------------------------------------------------------------------------------
+
+/** @brief 0x1406FF500 (read): a look, and which of its two motions. */
+static void SetFace(ScriptCall& Call)
+{
+    static constexpr float kFrames = 4.0f; // 0x140D4F0A8
+
+    const int32_t Look = Call.GetInt(0);
+    ActorPlayable* const pPlayer = GetPlayer();
+
+    if (pPlayer != nullptr && Look >= 0 && Look < static_cast<int32_t>(snow::FaceSpec::kLooks))
+    {
+        pPlayer->GetFace().Ask(snow::ActorFace::Asker::Script, static_cast<snow::ActorFace::Look>(Look), { kFrames, Call.GetInt(1) });
+    }
+}
+
+/** @brief 0x1406F3400 (read). */
+static void ResetFace(ScriptCall&)
+{
+    if (ActorPlayable* const pPlayer = GetPlayer())
+    {
+        pPlayer->GetFace().Forget(snow::ActorFace::Asker::Script);
+    }
+}
+
+/** @brief 0x140706250 (read): the player's mouth moves without a talk; a companion goes on with their motion while they talk. */
+static void FixTalkMotion(ScriptCall& Call)
+{
+    static constexpr float kFrames = 8.0f; // 0x140ACE434
+
+    CActor* const pActor = ScriptActors::GetInstance().FindUnique(Call.GetInt(0));
+    const bool IsOn = Call.GetInt(1) != 0;
+
+    if (auto* const pPlayer = dynamic_cast<ActorPlayable*>(pActor))
+    {
+        snow::ActorFace& Face = pPlayer->GetFace();
+        IsOn ? Face.Speak(snow::ActorFace::Reason::Script, kFrames) : Face.FallSilent(snow::ActorFace::Reason::Script, kFrames);
+    }
+    else if (auto* const pPartner = dynamic_cast<CActorPartner*>(pActor))
+    {
+        pPartner->SetKeepsMotionInTalks(IsOn);
+    }
+}
+
+/** @brief 0x140700A30, 0x1407009D0, 0x1407009A0 and 0x140700A00 (read). */
+template <TalkGestures::Who Which>
+static void ForbidGestures(ScriptCall& Call)
+{
+    TalkGestures::Forbid(Which, Call.GetInt(0) != 0);
+}
+
 static constexpr ScriptCommand kCompanionCommands[] = {
+    { "_SetPlayerFacialMotion", &SetFace },
+    { "_ResetPlayerFacialMotion", &ResetFace },
+    { "_SetUniqueActorTalkMotionFixed", &FixTalkMotion },
+    { "_SetProhibitionTalkMotion", &ForbidGestures<TalkGestures::Who::Everybody> },
+    { "_SetProhibitionPlayerTalkMotion", &ForbidGestures<TalkGestures::Who::Player> },
+    { "_SetProhibitionKaineTalkMotion", &ForbidGestures<TalkGestures::Who::Kaine> },
+    { "_SetProhibitionSnowTalkMotion", &ForbidGestures<TalkGestures::Who::Snow> },
+
     { "_GetEquipWeaponId", &GetWeapon },
     { "_IsWeaponAppear", &IsWeaponInHand },
     { "_PlayerWeaponAppearActionEnable", &SetMayDraw },

@@ -296,7 +296,7 @@ void ActionMagicBlackHand::PlaceBook(void)
     // Another magic may have the book already.
     if (pBook != nullptr && (GetState() != State::Ends || !m_Player.GetMagic().IsAnyHeld()))
     {
-        pBook->SetPlaceOfMagic(m_pSpec->m_Head.m_Place.Get(), {}, { 0.0f, m_Rise.m_Value, 0.0f });
+        pBook->SetPlaceOfMagic(m_pSpec->m_Head.m_Place.Get(), {}, {}, { 0.0f, m_Rise.m_Value, 0.0f });
     }
 }
 

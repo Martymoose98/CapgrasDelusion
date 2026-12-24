@@ -91,6 +91,20 @@ degrees to the side or more (0x1401EE540, 0x1401EC5E0). In each sixtieth of a se
 measured from the head as it is already turned (0x140197710, 0x140151F80), so it comes to rest half-way there: at somebody 60 degrees to the
 side a head turns by 30.
 
+**The face** of whoever is played (+0x3A5E0, `ActorFace`) has two channels of motions of its own above the body's: one for all that hangs on
+the head, one for the jaw. The last 72 bytes of a character's row in `player_spec_app.bxon` name eight looks: one for the lips, sad, relaxed,
+dead, hurt, fighting, alert and the usual one, some with two motions of which chance takes one. Five can ask for a look, and the first who
+does gets it: a script (`_SetPlayerFacialMotion`), then the action (command 123, 129 of them in the players' files), and last how things are:
+hurt or dead, a blow or a magic, a weapon in the hand or an enemy near, or nothing of that (0x140548290, 0x140549440, 0x1406D06F0, read). The
+eyes blink in the usual look. A scene has the face for itself.
+
+**In a talk** the player is in a state of their own (`StateActionTalk`, vtable 0x140C309C0): the action `talk_stay`, which puts the weapon
+away, and `talk_play` for a gesture while they speak. The gesture goes on to where its action says that it may stop. The lips move until the
+voice is over: who speaks gets message 0x4C then, at once if the sentence has no voice, and the scripts hear 483 (0x1404E2AB0, read). All whom
+a talk names hear when it begins and ends (0x25 and 0x26). While a script leads the player the talk waits until they only stand; then the
+script lets go of them (0x14058FA60). Kaine has the motions `kaine010_talk` and `_facial_lip_ad`. A script can forbid the gestures, to
+everybody or to one of them (`_SetProhibitionTalkMotion` and three more); the lips move all the same.
+
 Compared with the game's own code (measured): 7,500 steps in five runs, with random heads, places, ranks and rates. The greatest difference
 is 1.2e-7 radians, and whether they look at a place at all is the same in every step.
 
@@ -201,8 +215,8 @@ her at its point, and she finds her way over 36 m to the player, against a rock,
 
 Not built: Emil; fighting, being hurt and lying down, also after a fall without end; the three ways to fight that the player can choose; the
 clothes that can be bought; that she draws her sword when an enemy is near; that she looks at others than the player; that she runs slower
-while the camera is near (0x14013B006); that she appears inside her place if she has one; and `_SetUniqueActorDefaultStatus`,
-`_SetUniqueActorTalkMotionFixed` and the messages 203 to 205.
+while the camera is near (0x14013B006); that she appears inside her place if she has one; and `_SetUniqueActorDefaultStatus` and the messages
+203 to 205.
 
 ## 5. The scripts' commands
 

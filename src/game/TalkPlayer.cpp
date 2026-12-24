@@ -63,6 +63,11 @@ bool TalkPlayer::StartRecord(int32_t Number)
     m_pRecord = m_Texts.Find(Number);
     m_TextBefore.clear();
 
+    if (m_pRecord != nullptr && FindSentence(0) < m_pRecord->m_Sentences.size())
+    {
+        m_View.ShowTalkers(m_pRecord);
+    }
+
     if (m_pRecord == nullptr || !StartSentence(0))
     {
         m_pRecord = nullptr;
@@ -139,6 +144,14 @@ void TalkPlayer::Update(const MenuInput& Input, float DeltaSeconds)
 
     case Window::Open: // 0x1404DE3F0
         UpdateText(Input, DeltaSeconds);
+
+        // 0x1404E2AB0 (read)
+        if (m_bAwaitsVoiceEnd && !(m_Voice && m_View.IsVoicePlaying(m_Voice)))
+        {
+            m_bAwaitsVoiceEnd = false;
+            m_View.OnVoiceEnd();
+        }
+
         m_View.SetWaitIcon(m_State == State::PageRead || m_State == State::Stopped);
 
         if (m_State == State::Over)
@@ -174,6 +187,7 @@ void TalkPlayer::UpdateText(const MenuInput& Input, float DeltaSeconds)
     case State::VoiceAwaited: // 0x1404E0B60: retail loads the voice first, for three seconds at most; ours starts at once
         m_View.ShowTalker(GetSentence().m_Talker);
         m_Voice = !GetSentence().m_Voice.empty() ? m_View.PlayVoice(GetSentence().m_Voice) : SoundHandle();
+        m_bAwaitsVoiceEnd = true;
         StartPage(0);
         break;
 
@@ -420,6 +434,7 @@ void TalkPlayer::EndSentence(void)
 void TalkPlayer::EndText(void)
 {
     m_View.ShowSpeaking(nullptr);
+    m_View.ShowTalkers(nullptr);
     m_pRecord = nullptr;
     m_State = State::Over;
 }

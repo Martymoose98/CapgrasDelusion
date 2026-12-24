@@ -72,6 +72,8 @@ private:
     void StopVoice(SoundHandle Voice) override;
     bool IsVoicePlaying(SoundHandle Voice) const override;
     void AnswerScript(int32_t Place) override;
+    void ShowTalkers(const TalkRecord* pRecord) override;
+    void OnVoiceEnd(void) override;
     void ShowSpeaking(const TalkSentence* pSentence) override;
     void HoldGame(bool IsHeld) override;
 
@@ -90,7 +92,7 @@ private:
     TextLanguage m_Language = TextLanguage::English;
     CActor::Handle m_Listener; // +0x462F60: of the sentence that is there now
     CActor::Handle m_Speaker;  // +0x462F58
-    std::vector<CActor::Handle> m_Told; // who has been in a sentence of this talk, some more than once
+    std::vector<CActor::Handle> m_Talkers; // +0x462F68, numbers there: all whom this talk names
     TalkTexts m_Texts;
     WindowTalkWidget m_Widget;
     TalkPlayer m_Player;

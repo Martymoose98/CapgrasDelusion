@@ -34,6 +34,8 @@
 #include "game/StateActionMove.h"
 #include "game/StateActionOpenDoor.h"
 #include "game/StateActionStripping.h"
+#include "game/StateActionTalk.h"
+#include "game/TalkGestures.h"
 #include "game/StatusSpec.h"
 #include "game/WeaponMan.h"
 
@@ -66,6 +68,7 @@ void ActorPlayable::TakeRulesOf(const ActorPlayable& Other) noexcept
     m_bGoesAlongPicture = Other.m_bGoesAlongPicture;
     m_bIsRelaxed = Other.m_bIsRelaxed;
     m_ShootingMode = Other.m_ShootingMode;
+    m_bLooksDownWithShots = Other.m_bLooksDownWithShots;
     m_ForbiddenByScript = Other.m_ForbiddenByScript;
     m_bMayDraw = Other.m_bMayDraw;
     m_bShowsWeapon = Other.m_bShowsWeapon;
@@ -199,18 +202,44 @@ int32_t ActorPlayable::HandleMessage(const ActorMessage& Message)
 
         return 1;
 
-    case ActorMessage::kTalksWith:
-        m_Neck.SetPartner(Message.m_pFrom);
+    case ActorMessage::kPersonTalks:
+        if (IsInAir() || (IsStatusReserved() && !IsLedByScript()))
+        {
+            return Message.m_Value == 0 ? 1 : 0;
+        }
 
         if (Message.m_Value == 0)
         {
-            capgras::NotBuilt(0x140548E60, "what the player does with their hands while they speak");
+            BeginTalk(Message.m_pFrom);
         }
+
+        return 0;
+
+    case ActorMessage::kTalkBegins:
+        BeginTalk(nullptr);
+
+        return 0;
+
+    case ActorMessage::kTalksWith:
+        TalkWith(Message.m_pFrom, Message.m_Value == 0);
+
+        return 1;
+
+    case ActorMessage::kTalkIsOver:
+        m_Neck.SetPartner(nullptr);
+        StopTalking(true);
+
+        return 1;
+
+    case ActorMessage::kVoiceEnds:
+        StopTalking(false);
 
         return 1;
 
     case ActorMessage::kTalkEnds:
+    case ActorMessage::kPersonIsDone:
         m_Neck.SetPartner(nullptr);
+        EndTalk();
 
         return 1;
 
@@ -254,6 +283,111 @@ int32_t ActorPlayable::HandleMessage(const ActorMessage& Message)
     default:
         return ActorActionBody::HandleMessage(Message);
     }
+}
+
+// ---- A talk ------------------------------------------------------------------------------------------------------------------------
+
+static constexpr float kFramesOfLips = 4.0f; // 0x140D4F0A8
+
+/** @brief Whether a script leads the player, or has only just let go of them: then its state decides when the talk begins. */
+bool ActorPlayable::IsInScriptState(void) const noexcept
+{
+    return IsLedByScript() || m_WaitingAction || dynamic_cast<const StateActionEvent*>(GetState()) != nullptr;
+}
+
+void ActorPlayable::RememberTalk(ScriptAction::Talk How, const CActor* pPartner) noexcept
+{
+    const auto Remember = [&](ScriptAction& Action)
+    {
+        Action.m_Talk = How;
+        Action.m_TalkPartner = pPartner != nullptr ? pPartner->GetHandle() : CActor::Handle();
+    };
+
+    Remember(m_ScriptAction);
+
+    if (m_WaitingAction)
+    {
+        Remember(*m_WaitingAction);
+    }
+}
+
+void ActorPlayable::BeginTalk(CActor* pPartner)
+{
+    if (auto* const pTalk = dynamic_cast<StateActionTalk*>(GetState()))
+    {
+        // Ours: one talk after the other. Retail begins the state anew, with the same action.
+        pTalk->GoOn();
+    }
+    else if (IsInScriptState())
+    {
+        RememberTalk(ScriptAction::Talk::Listens, pPartner);
+    }
+    else if (IsAlive())
+    {
+        RequestState(std::make_unique<StateActionTalk>(*this, pPartner != nullptr ? pPartner->GetHandle() : CActor::Handle()));
+    }
+}
+
+/** @brief The messages 0x27, 0x28 and 0x4C of 0x1406C4E60 (read). */
+void ActorPlayable::TalkWith(CActor* pPartner, bool Speaks)
+{
+    m_Neck.SetPartner(pPartner);
+
+    if (IsInScriptState())
+    {
+        RememberTalk(Speaks ? ScriptAction::Talk::Speaks : ScriptAction::Talk::Listens, pPartner);
+    }
+
+    if (!Speaks)
+    {
+        return;
+    }
+
+    GetFace().Speak(ActorFace::Reason::Talk, kFramesOfLips);
+
+    if (StateActionTalk* const pTalk = FindTalk())
+    {
+        TalkGestures::AreForbidden(TalkGestures::Who::Player) ? pTalk->Listen(IsLedByScript()) : pTalk->Speak(false);
+    }
+}
+
+void ActorPlayable::StopTalking(bool IsLastWord)
+{
+    GetFace().FallSilent(ActorFace::Reason::Talk, kFramesOfLips);
+
+    if (IsInScriptState())
+    {
+        RememberTalk(ScriptAction::Talk::Listens, IsLastWord ? nullptr : CActor::Find(m_ScriptAction.m_TalkPartner));
+    }
+
+    if (StateActionTalk* const pTalk = FindTalk())
+    {
+        pTalk->Listen(IsLastWord && IsLedByScript());
+    }
+}
+
+void ActorPlayable::EndTalk(void) noexcept
+{
+    RememberTalk(ScriptAction::Talk::None, nullptr);
+
+    if (StateActionTalk* const pTalk = FindTalk())
+    {
+        pTalk->Finish();
+    }
+}
+
+const CActor* ActorPlayable::GetTalkPartner(void) const noexcept
+{
+    const auto* const pTalk = dynamic_cast<const StateActionTalk*>(GetState());
+
+    return pTalk != nullptr ? CActor::Find(pTalk->GetPartner()) : nullptr;
+}
+
+StateActionTalk* ActorPlayable::FindTalk(void) const noexcept
+{
+    StateActionBase* const pNext = GetNextState();
+
+    return dynamic_cast<StateActionTalk*>(pNext != nullptr ? pNext : GetState());
 }
 
 int32_t ActorPlayable::GetNoise(void) const noexcept
@@ -863,8 +997,27 @@ void ActorPlayable::UpdateModel(float Seconds)
         DropWay();
     }
 
+    GetFace().Update(GetLook());
     ActorActionBody::UpdateModel(Seconds);
     UpdateTargets(Seconds);
+}
+
+/** @brief The functions of 0x1406D06F0 (read), one after the other. */
+ActorFace::Look ActorPlayable::GetLook(void) const noexcept
+{
+    if (const auto* const pDamage = dynamic_cast<const StateActionDamage*>(GetState()))
+    {
+        return pDamage->IsDead() ? ActorFace::Look::Dead : ActorFace::Look::Hurt;
+    }
+
+    if (GetCurrentWish() >= Wish::Light)
+    {
+        return ActorFace::Look::Fights;
+    }
+
+    const bool IsAlert = m_bHasWeaponInHand || BattleStatus::GetInstance().GetState() != BattleStatus::State::None || !m_Magic.IsEmpty();
+
+    return IsAlert ? ActorFace::Look::Alert : ActorFace::Look::Usual;
 }
 
 /** @brief In 0x1406C2D10 (read): nobody is aimed at in the scenes of scripts, and for a moment after them. */
@@ -960,7 +1113,12 @@ void ActorPlayable::DoForScript(ScriptAction Action)
 
 void ActorPlayable::EndScriptMode(void) noexcept
 {
-    DoForScript({});
+    // 0x1406E8BC0 (read): a talk that has begun meanwhile goes on.
+    ScriptAction Nothing;
+    Nothing.m_Talk = m_ScriptAction.m_Talk;
+    Nothing.m_TalkPartner = m_ScriptAction.m_TalkPartner;
+
+    DoForScript(std::move(Nothing));
     m_WaitingAction.reset();
 }
 

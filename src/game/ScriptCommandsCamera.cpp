@@ -685,9 +685,9 @@ static void StartWallShare(ScriptCall& Call) { CSnowCamera::GetInstance().StartW
 static void ReserveDoorCamera(ScriptCall&) { CActorDoor::ReserveCamera(); }
 
 /**
- * @brief _SetBattleCamera (0x1406F6CF0, read) is for CLookAtEnemyCamera, the older game's, which only comes when a script wants the camera to
- * look at something and has not said at what (0x1406E4D47, read); it is not built. What _SetEnableEnemyCameraEffect sets (0x1406F8FD0, read)
- * is read by nothing that a search found.
+ * @brief _SetBattleCamera (0x1406F6CF0, read) is for CLookAtEnemyCamera, the older game's, which only comes when a script wants the
+ * camera to look at something and has not said at what (0x1406E4D47, read); it is not built. What _SetEnableEnemyCameraEffect sets
+ * (0x1406F8FD0, read) is read by nothing that a search found.
  */
 static void DoNothing(ScriptCall&) {}
 

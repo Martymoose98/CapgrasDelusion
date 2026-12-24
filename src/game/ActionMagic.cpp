@@ -242,10 +242,13 @@ void ActionMagicBlackBullet::LastUpdate(void)
 {
     ActionMagicBase::LastUpdate();
 
-    // 0x140567BE0 (read), but for how the book is turned: by the aim of the shot (inferred).
+    // 0x140567BE0 and 0x1406B4AF0 (read): the places stay level, and only the book itself looks up or down.
     if (ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook(); pBook != nullptr && !m_bIsOver && GetState() != State::Ends)
     {
-        pBook->SetPlaceOfMagic(m_pSpec->m_Head.m_Place.Get(), m_Muzzle.GetColumn(tp::K_MATH::kForwardColumn));
+        const CVector Way = m_Muzzle.GetColumn(tp::K_MATH::kForwardColumn);
+        const CVector Level = { Way.m_X, 0.0f, Way.m_Z };
+
+        pBook->SetPlaceOfMagic(m_pSpec->m_Head.m_Place.Get(), Level, Way.m_Y < 0.0f && !m_Player.LooksDownWithShots() ? Level : Way);
     }
 }
 
@@ -744,7 +747,7 @@ void ActionMagicBlackLance::LastUpdate(void)
 
     if (ActorWhiteBook* const pBook = PlayableManager::GetInstance().GetBook(); pBook != nullptr && !m_bIsOver && GetState() != State::Ends)
     {
-        pBook->SetPlaceOfMagic(m_pSpec->m_Head.m_Place.Get(), m_Direction);
+        pBook->SetPlaceOfMagic(m_pSpec->m_Head.m_Place.Get(), m_Direction, m_Direction); // 0x14056C890 (read)
     }
 }
 

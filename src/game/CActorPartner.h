@@ -8,6 +8,7 @@
 #include "game/HeadLook.h"
 #include "game/OwnEffects.h"
 #include "game/ScriptAction.h"
+#include "game/TalkGestures.h"
 #include "game/WayTrail.h"
 #include "libtp/mot/Damping.h"
 
@@ -122,6 +123,12 @@ public:
      */
     void ApplyWay(void) noexcept override;
 
+    /** @brief 180: 0x14016F7D0 (read), but for what they get of a victory. */
+    int32_t HandleMessage(const ActorMessage& Message) override;
+
+    /** @brief _SetUniqueActorTalkMotionFixed: they go on doing what they do while they talk. +0x15B1D. */
+    void SetKeepsMotionInTalks(bool Value) noexcept { m_bKeepsMotionInTalks = Value; }
+
     /** @brief 167: 0x14013F570 (read), as long as nobody is to be fought: who stands walks on, who strolls turns away. */
     void OnTouch(CActor& Other) override;
 
@@ -145,6 +152,11 @@ protected:
     /** @brief The end of a motion's name: retail has a list of names for each model, at 0x141101BC0. */
     virtual const char* GetMotionName(Move Which) const noexcept = 0;
 
+    /** @brief 338, 339 and 356: a gesture for a talk, how they stand after it, and whether a script forbids it. Without a name: none. */
+    virtual const char* GetTalkMotion(void) const noexcept { return nullptr; }
+    virtual const char* GetMotionAfterTalk(void) const noexcept { return nullptr; }
+    virtual bool IsTalkingStill(void) const noexcept { return false; }
+
     bool ExecuteThird(float Seconds) override;
     bool ExecuteFourth(float Seconds) override;
     void AdjustPose(float Seconds) override;
@@ -155,7 +167,14 @@ protected:
     void OnDeadlyGround(const CollisionHit& /*Ground*/) override { AppearNearPlayer(); }
 
 private:
-    OwnEffects m_OwnEffects; // +0x288
+    /** @brief A motion by its name, if the model has it. */
+    void PlayNamed(const char* Name, float BlendSeconds);
+    void StandAfterTalk(void);
+    void MoveLips(void);
+
+    OwnEffects m_OwnEffects;            // +0x288
+    CActor::Handle m_TalkPartner;       // +0x153A0, whom they look at instead of the player
+    bool m_bKeepsMotionInTalks = false;
 
     static constexpr float kRadius = 0.5f;         // +0x15B20
     static constexpr float kFollowDistance = 5.0f; // +0x15B00
@@ -275,4 +294,7 @@ class CActorKaine final : public CActorPartner
 {
 protected:
     const char* GetMotionName(Move Which) const noexcept override;
+    const char* GetTalkMotion(void) const noexcept override { return "kaine010_talk"; }          // 0x14013CEC0
+    const char* GetMotionAfterTalk(void) const noexcept override { return "kaine010_idle_f"; } // 0x14013CED0
+    bool IsTalkingStill(void) const noexcept override { return TalkGestures::AreForbidden(TalkGestures::Who::Kaine); }
 };
