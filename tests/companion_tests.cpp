@@ -303,6 +303,26 @@ static void TestBook(void)
     Book.ForcePresence(std::nullopt, false);
     Fly(Book, 1);
     CHECK(Book.IsShown());
+
+    // Said to, it comes from somewhere else, and slowly. That holds for one time.
+    static constexpr float kFar = 10.0f;
+    tp::K_MATH::CMatrix Away;
+    Away.SetColumn(tp::K_MATH::kTranslationColumn, { 0.0f, 0.0f, kFar });
+    HasBook = 0;
+    Fly(Book, 1);
+    Book.AppearFrom(Away);
+    HasBook = 1;
+    Fly(Book, 1);
+    CHECK(Book.IsShown() && IsNear(Book.GetPosition(), 0.0f, 0.0f, kFar));
+    Fly(Book, 5);
+    CHECK(Book.GetPosition().m_Z > kFar / 2.0f && Book.GetPosition().m_Z < kFar);
+    Fly(Book, 300);
+    CHECK(tp::K_MATH::GetLength(Book.GetPosition()) < 2.0f);
+    HasBook = 0;
+    Fly(Book, 1);
+    HasBook = 1;
+    Fly(Book, 1);
+    CHECK(tp::K_MATH::GetLength(Book.GetPosition()) < 2.0f);
     HasBook = 0;
 }
 

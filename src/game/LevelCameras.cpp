@@ -332,13 +332,19 @@ void LevelCameras::Update(void)
 void LevelCameras::SetFreeDirection(int32_t Number, float Seconds, bool Turns, bool ToNearerSide)
 {
     static constexpr float kLastRate = 0.04f;
+
+    LerpOption Option = CameraManager::MakeOption(Seconds);
+    Option.m_Rate = kLastRate;
+    SetFreeDirection(Number, Option, Turns, ToNearerSide);
+}
+
+void LevelCameras::SetFreeDirection(int32_t Number, const LerpOption& Option, bool Turns, bool ToNearerSide)
+{
     static constexpr float kQuarterTurn = 90.0f * kRadiansPerDegree;
     static constexpr float kHalfTurn = 180.0f * kRadiansPerDegree;
 
     CSnowCamera& Free = CSnowCamera::GetInstance();
     const CameraStatus& Status = GetStatus(Number);
-    LerpOption Option = CameraManager::MakeOption(Seconds);
-    Option.m_Rate = kLastRate;
     ChangeStatus(Number, Option, CameraBlend::ByTarget);
 
     if (Status.m_Kind == CameraStatus::Kind::Free && Turns)

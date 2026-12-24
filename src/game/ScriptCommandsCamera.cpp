@@ -327,6 +327,12 @@ static void SetFreeCameraDirection(ScriptCall& Call)
     LevelCameras::GetInstance().SetFreeDirection(Call.GetInt(0), Call.GetFloat(1), Call.GetInt(2) == 0, Call.GetInt(3) != 0);
 }
 
+/** @brief 0x1406FADC0 (read). */
+static void SetFreeCameraDirectionWithOption(ScriptCall& Call)
+{
+    LevelCameras::GetInstance().SetFreeDirection(Call.GetInt(0), GetOption(Call, 1), Call.GetInt(5) == 0, Call.GetInt(6) != 0);
+}
+
 /** @brief For the camera that stands, number 1 of _ChangeCamera, or for both on rails, number 6; no other has a lever. */
 template <typename Change>
 static void ChangeLevers(int32_t Camera, const Change& Do)
@@ -773,6 +779,7 @@ std::span<const ScriptCommand> GetCameraCommands(void) noexcept
         { "_SetFixedCameraToPlayer", &SetFixedCameraToActor<true> },
         { "_SetFixedCameraToPlayerWithAxisRate", &SetFixedCameraToPlayerInPart },
         { "_SetFreeCameraDirection", &SetFreeCameraDirection },
+        { "_SetFreeCameraDirectionWithLerpParam", &SetFreeCameraDirectionWithOption },
 
         { "_CancelPlayerDefaultStatusReserve", &CancelReservedStatus },
         { "_EndPlayerBaseActionSeek", &StopAutoWalk },

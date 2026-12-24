@@ -219,6 +219,25 @@ static void ReturnBook(ScriptCall&)
     }
 }
 
+/** @brief 0x140706930 (read): where a model of the book stands in the map, moved to where its middle is. */
+static void LetBookAppearFromModel(ScriptCall& Call)
+{
+    static constexpr const char* kModel = "bookw010";
+    static constexpr tp::K_MATH::CVector kMiddle = { 0.09f, -0.015f, 0.003f }; // 0x140AC4048, 0x140AF7530 and 0x140BA2DF4
+
+    ActorWhiteBook* const pBook = GetBook();
+    const auto* const pModel = dynamic_cast<const CActorModelBase*>(ScriptActors::GetInstance().Find(Call.GetInt(1)));
+
+    if (pBook == nullptr || pModel == nullptr || pModel->GetModelName() != kModel)
+    {
+        return;
+    }
+
+    tp::K_MATH::CMatrix Place = pModel->GetMatrix();
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, tp::K_MATH::Transform(Place, kMiddle));
+    pBook->AppearFrom(Place);
+}
+
 /** @brief 0x140706850 (read): the name of a set of places, or an empty one. */
 static void ChooseSetOfBook(ScriptCall& Call)
 {
@@ -425,6 +444,7 @@ static constexpr ScriptCommand kCompanionCommands[] = {
     { "_SetWhiteBookChaseControlParam", &ChooseSetOfBook },
     { "_SetWhiteBookDefaultMode", &ReturnBook },
     { "_SetWhiteBookLocation", &SetSideOfBook },
+    { "_SetWhiteBookNextVisibleParam", &LetBookAppearFromModel },
 };
 
 std::span<const ScriptCommand> GetCompanionCommands(void) noexcept { return kCompanionCommands; }

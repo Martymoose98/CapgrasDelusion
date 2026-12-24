@@ -12,6 +12,7 @@
 #include "game/GameProgress.h"
 #include "game/ItemNotes.h"
 #include "game/PlayableManager.h"
+#include "game/QuestTable.h"
 #include "game/WeaponMan.h"
 
 /** @brief Commands about what goes into a save file: flags, counters, things, magic, the time played. */
@@ -329,6 +330,21 @@ static void GetMediatedQuest(ScriptCall& Call)
     Call.Answer(GameProgress::GetInstance().GetData().m_MediatedQuest);
 }
 
+/** @brief 0x1406EB310 (read): how many there are that somebody would ask the player for. */
+static void CountOfferedQuests(ScriptCall& Call) { Call.Answer(QuestTable::GetInstance().CountOffered()); }
+
+/** @brief 0x1406EE1D0 (read). */
+static void BeginQuest(ScriptCall& Call) { QuestTable::GetInstance().Begin(Call.GetInt(0)); }
+
+/**
+ * @brief Whether the player is in the chapters that came later. 0x1406ED770 and 0x1406FEC60 (read) share one flag, 0x1411FDFAC, which
+ * nothing else asks for (measured) and no save file keeps.
+ */
+static bool s_bIsInLaterChapters = false;
+
+static void IsInLaterChapters(ScriptCall& Call) { Call.Answer(s_bIsInLaterChapters ? 1 : 0); }
+static void SetInLaterChapters(ScriptCall& Call) { s_bIsInLaterChapters = Call.GetInt(0) != 0; }
+
 /** @brief The quest that goes on: 0x1406EA880 (read) asks 0x1400EA050, which only returns -1. The commands that would set it are empty. */
 static void GetCurrentQuest(ScriptCall& Call) { Call.Answer(-1); }
 
@@ -386,6 +402,10 @@ static constexpr ScriptCommand kProgressCommands[] = {
     { "_IsInTitleScript", &AnswerYes },
     { "_GetCurrentQuestId", &GetCurrentQuest },
     { "_GetMediateQuestId", &GetMediatedQuest },
+    { "_GetMediateQuestNum", &CountOfferedQuests },
+    { "_NoticeBeginQuest", &BeginQuest },
+    { "_IsPlayDLC", &IsInLaterChapters },
+    { "_SetPlayDLCFlag", &SetInLaterChapters },
     { "_SetWord", &LearnWord },
     { "_BackupSaveData", &BackupProgress },
     { "_ClearPlayTime", &ClearPlayTime },

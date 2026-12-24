@@ -197,6 +197,7 @@ void ActorWhiteBook::SetMode(Mode Next, bool WithEffect)
 
     default:
         m_pEffect = WithEffect && m_pSpec != nullptr ? &m_pSpec->m_Vanishes : nullptr;
+        m_AppearsFrom.reset();
         break;
     }
 }
@@ -466,6 +467,19 @@ void ActorWhiteBook::Appear(void)
     const bool WithEffect = !IsShown() && m_bWithEffect;
     m_bWithEffect = false;
     SetMode(Mode::Follows, WithEffect);
+
+    if (const std::optional<CMatrix> From = std::exchange(m_AppearsFrom, std::nullopt))
+    {
+        static constexpr float kFirstEagerness = 0.1f;
+        static constexpr float kEagernessRate = 0.02f;
+
+        SetMatrix(*From);
+        SetAtRest(m_Position, From->GetColumn(kTranslationColumn));
+        SetAtRest(m_Yaw, GetYawOf(From->GetColumn(kForwardColumn)));
+        m_Eagerness.m_Value = kFirstEagerness;
+        m_Eagerness.m_Goal = 1.0f;
+        m_Eagerness.m_Rate = kEagernessRate;
+    }
 }
 
 void ActorWhiteBook::GoAfterPlace(const BookLocation& Location, const CVector& SwingingPlace, float Seconds) noexcept

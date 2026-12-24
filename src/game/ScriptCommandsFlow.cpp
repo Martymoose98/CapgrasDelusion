@@ -471,6 +471,7 @@ static constexpr ScriptCommand kFlowCommands[] = {
     { "_DebugPrint", &DoNothing },
     { "_Load2DInfo", &DoNothing },
     { "_LoadCaption", &DoNothing },
+    { "_LoadCaption2", &DoNothing }, // 0x140417D70 (read): one more name on a list of files; ours reads all of them
     { "_LoadRadio", &DoNothing },
     { "_LoadRadio2", &DoNothing },
     { "_LoadTalk", &DoNothing },

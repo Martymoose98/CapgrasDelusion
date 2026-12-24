@@ -116,6 +116,12 @@ public:
     void LimitWay(const tp::K_MATH::CMatrix& Axes, const tp::K_MATH::CVector& Rates) noexcept;
     void EndLimit(void) noexcept { m_WayRates = { 1.0f, 1.0f, 1.0f }; }
 
+    /**
+     * @brief The next time it comes it is there, and glides to the player from there. _SetWhiteBookNextVisibleParam, 0x140706930 (read).
+     * +0x15204 and +0x15208. Forgotten when it goes away once more.
+     */
+    void AppearFrom(const tp::K_MATH::CMatrix& Place) noexcept { m_AppearsFrom = Place; }
+
     /** @brief Where it should be. +0x15244. */
     const tp::K_MATH::CMatrix& GetPlace(void) const noexcept { return m_Place; }
 
@@ -202,6 +208,7 @@ private:
     tp::K_MATH::CVector m_WayRates = { 1.0f, 1.0f, 1.0f };    // and there, too
     tp::K_MATH::CMatrix m_Place;                              // +0x15244, where it should be
     float m_HeightOfPlace = 0.0f;                             // +0x15290
+    std::optional<tp::K_MATH::CMatrix> m_AppearsFrom;         // +0x15204
     tp::mot::CDampNo<tp::K_MATH::CVector> m_Way{ 0.1f };      // +0x152E0, from the waist: so it goes round the player to the other side
     tp::mot::CDampNo<tp::K_MATH::CVector> m_Goal{ 0.1f };     // +0x150C0, after that
     tp::mot::CDampNo<tp::K_MATH::CVector> m_Position{ 0.1f }; // +0x15100, after the goal

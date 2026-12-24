@@ -240,6 +240,33 @@ bool QuestTable::IsOffered(int32_t Number) const
     return IsOn(pRecord->m_OfferFlag, false) && (Number != kQuestOfOther || IsOn(kOtherFlag, false)) && GetState(Number) == State::NotBegun;
 }
 
+int32_t QuestTable::CountOffered(void) const
+{
+    int32_t Count = 0;
+
+    for (int32_t Number = 0; Number < GetEnd(); ++Number)
+    {
+        Count += IsOffered(Number) ? 1 : 0;
+    }
+
+    return Count;
+}
+
+bool QuestTable::Begin(int32_t Number) const
+{
+    const std::vector<Step> Steps = GetSteps(Number);
+
+    if (Steps.empty())
+    {
+        return false;
+    }
+
+    const Step& First = Steps.front();
+    GameProgress::GetInstance().SetFlag(First.m_bIsSnowFlag ? GameProgress::Set::Snow : GameProgress::Set::Game, First.m_Flag, true);
+
+    return true;
+}
+
 int32_t QuestTable::GetDoneShare(void) const noexcept
 {
     static constexpr int32_t kPercent = 100;

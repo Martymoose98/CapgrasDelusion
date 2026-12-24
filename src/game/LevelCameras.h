@@ -60,6 +60,9 @@ public:
      */
     void SetFreeDirection(int32_t Number, float Seconds, bool Turns, bool ToNearerSide);
 
+    /** @brief The same with a way there of its own. _SetFreeCameraDirectionWithLerpParam: 0x1406FADC0 and 0x140346B30 (read). */
+    void SetFreeDirection(int32_t Number, const LerpOption& Option, bool Turns, bool ToNearerSide);
+
     /**
      * @brief From now on between two rows, by where the player is on the way from one place to the other. _SetCameraStatusPathWithPosition,
      * 0x1406F79C0 with 0x140347580 (read).

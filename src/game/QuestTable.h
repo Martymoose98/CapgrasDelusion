@@ -144,6 +144,10 @@ public:
 
     /** @brief Whether somebody has it to give, and the player is not sent to them already. 0x1403BAB00 (read). */
     bool IsOffered(int32_t Number) const;
+    int32_t CountOffered(void) const;
+
+    /** @brief The player has begun it: the flag of its first step. _NoticeBeginQuest, 0x1403BB200 (read). False if there is no such quest. */
+    bool Begin(int32_t Number) const;
 
     /** @brief How many of all quests are done, in percent. In 0x140521FA0 with 0x1403BA150 (read). */
     int32_t GetDoneShare(void) const noexcept;

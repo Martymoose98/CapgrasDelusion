@@ -1581,13 +1581,13 @@ static void TestQuests(void)
     // Somebody has it to give from its flag on, but nobody is sent there twice, and not for one that goes on already.
     CHECK(!Quests.IsOffered(1));
     SetFlag(kOfferFlag, true);
-    CHECK(Quests.IsOffered(1) && !Quests.IsOffered(0));
+    CHECK(Quests.IsOffered(1) && !Quests.IsOffered(0) && Quests.CountOffered() == 1);
     Progress.GetData().m_MediatedQuest = 1;
     CHECK(!Quests.IsOffered(1));
     Progress.GetData().m_MediatedQuest = -1;
 
-    SetFlag(kFlags[0], true);
-    CHECK(Quests.GetState(1) == State::Running && !Quests.IsOffered(1));
+    CHECK(!Quests.Begin(0) && !Quests.Begin(2) && Quests.Begin(1) && Progress.IsFlagOn(GameProgress::Set::Game, kFlags[0]));
+    CHECK(Quests.GetState(1) == State::Running && !Quests.IsOffered(1) && Quests.CountOffered() == 0);
     std::vector<QuestTable::Step> Steps = Quests.GetSteps(1);
     CHECK(Steps.size() == 3 && Steps[0].m_Needs.size() == 2 && Steps[0].m_Needs[0].m_Item == 5 && Steps[0].m_Needs[0].m_Count == 2);
     CHECK(Steps[1].m_Needs.empty() && QuestTable::FindLastStep(Steps) == std::optional<size_t>(0));
