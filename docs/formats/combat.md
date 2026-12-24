@@ -188,7 +188,14 @@ Between two blows the large shade waits 150 / ((0.7 to 1.3) * eagerness) seconds
 **The small shades** have sizes and speeds in common (0x14022A0B0) and the same thoughts as the large one, each with something of its own:
 
 - With a sword (`CStateBattle_SMS`, 0x1402FA840): six blows, which reach 2, 1.5, 4, 4, 2.5 and 1 m, each times 0.8 to 1.2. Of those that reach the player the dice choose. Every hit that costs life makes it flinch.
+  A seventh (0x1402F9870) begins with a step, back or aside, and stops for a moment with a flash before it comes down with a wave; its chance is column 10, which is 0 for this kind in every table (measured).
+  Class 21 is this one once more, with four other models and a slower turn (0x140146350 makes both).
 - With bare hands (`CActorSmallmanGrapple`, class 18, `CStateBattle_SMG`, 0x1402F7110): six blows, one as likely as another, within 3 m. On each of the first four a second one may follow before it has ended (0x1402F65C0): 10 goes on in 11 from frame 58, 11 in 14 from 56, 12 in 13 from 64, 13 in 12 from 60, with the chance in percent of column 10 of the table of enemies. Which frames hit was run in an emulator for each eighth of a frame (0x140234FD0).
+- **Between two blows** those two keep away (`CStateAttackInterval_Smallman`, 0x1402F50E0 and 0x1402F6150): who has just struck and is still within reach jumps back, or to the free side, if there are
+  4.5 m of floor without a wall. Then it stands and turns with the player; from twice its distance (4 m with a sword, 6 m with bare hands) it may follow. While it watches and the player strikes within 4 m, it
+  sees that after half a second on average, and jumps with the chance of column 9 (40 for class 21, 100 for the one with the sword); if the dice say no, it does not try again for 0.8 to 1.2 s.
+  It strikes before the pause is over if the player lies there (half of the time), or turns their back (half of its eagerness and its wish to strike).
+- While it strikes, every shade goes on turning to the player, at 0.4 to 0.6 of its speed (0x1401E56E0, 0.6 to 0.8 with bare hands).
 - With a bow (`CStateBattle_SMA`) and with magic (`CStateBattle_SMM`): within 25 m they throw, from further than 15 m away they may come nearer, and whoever is within 2 m gets one blow with what they hold (motion 68).
 
 **When the player is hit** (0x1406C7B90). The action that is on says what a hit may do, with 14 bits (command 131, `DamageHitStatus`): whether it meets at all, takes life or guard, lets the

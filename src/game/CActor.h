@@ -165,6 +165,12 @@ public:
     /** @brief And from its feet to there, along its own axes. +0x1C0. */
     const tp::K_MATH::CVector& GetWaistOffset(void) const noexcept { return m_WaistOffset; }
 
+    /** @brief Whether it lies there and can do nothing: 0x1402AE400 (read), which asks the player (0x1406BF930) or a companion (340). */
+    virtual bool IsHelpless(void) const noexcept { return false; }
+
+    /** @brief Whether a blow or a spell of its own is on: 0x1406BF720 (read) for the player, 337 for the others. */
+    virtual bool IsStriking(void) const noexcept { return false; }
+
     /** @brief 192: a place over its feet. 0x1400EA450. */
     virtual tp::K_MATH::CVector GetShin(void) const noexcept;
 

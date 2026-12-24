@@ -24,6 +24,7 @@ public:
         SmallmanGrapple = 18, // CActorSmallmanGrapple
         SmallmanArcher = 19, // CActorSmallmanArcher
         SmallmanMagic = 20,  // CActorSmallmanMagic
+        SmallmanSwordOther = 21, // the same as 17, with other models: LMM010 to LMM013
         GiantCycrops = 22,   // CActorGiantCycrops
         Priest = 26,         // CActorPriest
         Eagle = 137,         // CActorEagle

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -9,6 +10,7 @@
 #include "game/CParamSetForVehicle.h"
 #include "game/CRunner.h"
 #include "game/CStateMachine.h"
+#include "game/OwnEffects.h"
 #include "game/ScriptAction.h"
 
 /**
@@ -133,6 +135,7 @@ public:
         float m_Eagerness = -1.0f;    // percent
         float m_AttackWish = 0.0f;
         float m_FarAttackWish = 0.0f;
+        float m_EvadeChance = 0.0f;   // percent: that it steps aside from a blow
         int32_t m_BlowsToFall = 0; // of a giant
         float m_SpecialChance = 0.0f; // percent
         int32_t m_DropRow = -1;       // of the table of what is left, DropItems'
@@ -153,14 +156,24 @@ public:
     /** @brief Whether whom it is after is so near that it does not mind its area. In 0x14019B090 (read). */
     bool IsNearTarget(void) const noexcept;
 
-    /** @brief A throw of the dice. 0x1402A41F0 (read), but for its timer 3 (slot 114), with which the wish is a quarter greater: who starts
-     * that one was not read. */
+    /** @brief A throw of the dice. 0x1402A41F0 (read). */
     bool WantsToAttack(void) const noexcept { return WantsTo(m_Habits.m_AttackWish); }
 
     /** @brief The same for something that reaches further. 0x1402A4110 (read). */
     bool WantsToAttackFromAfar(void) const noexcept { return WantsTo(m_Habits.m_FarAttackWish); }
 
+    /**
+     * @brief For so long it is in a rage: it wants to strike a quarter more often, and waits less. Slots 114 and 115 with the number 3
+     * (0x1400FC050 and 0x1400FCF80, read at their callers), where it is one of the things that can befall anybody for a time.
+     */
+    void Enrage(float Seconds) noexcept { m_RageSeconds = std::max(m_RageSeconds, Seconds); }
+    bool IsEnraged(void) const noexcept { return m_RageSeconds > 0.0f; }
+    static constexpr float kRageFactor = 1.25f; // 0x140B1418C
+
     CAttacker& GetAttacker(void) noexcept { return m_Attacker; }
+
+    /** @brief Effects that go along with it. +0x288. */
+    OwnEffects& GetOwnEffects(void) noexcept { return m_OwnEffects; }
 
     /** @brief The name of a motion that each class has for itself; null for one that is the same for all. */
     virtual const char* GetOwnMotionName(MotionNumber /*Number*/) const noexcept { return nullptr; }
@@ -174,6 +187,9 @@ public:
     /** @brief The number of the motion that plays, if it was begun by one, and how far it is. +0x8CC0. */
     std::optional<MotionNumber> GetPlayingNumber(void) const noexcept { return m_PlayingNumber; }
     float GetMotionFrame(void);
+
+    /** @brief 337: 0x1401DE910 (read) for who has two legs. */
+    bool IsStriking(void) const noexcept override;
 
     /** @brief 340: whether it is on the ground, by the motion that plays. 0x1401DE930 (read) for who has two legs. */
     virtual bool IsDown(void) const noexcept;
@@ -294,6 +310,7 @@ public:
 
     /** @brief 158: 0x14019D400 (read): it turns, the next steering comes, it falls. */
     void UpdateModel(float Seconds) override;
+    void LastUpdate(float Seconds) override;
 
     /** @brief The area of the map's table that it does not leave for long; below 0 it may go anywhere. 0x1402A63F0 (read). */
     void SetMoveArea(int32_t Area) noexcept { m_MoveArea = Area; }
@@ -350,6 +367,8 @@ private:
     bool m_bTakesShape = false;  // +0x143C4
     float m_SecondsToCome = 0.0f;  // +0x143C0
     float m_SecondsToShape = 0.0f; // +0x143C8
+    float m_RageSeconds = 0.0f;
+    OwnEffects m_OwnEffects;       // +0x288
     Bulk m_Bulk = Bulk::Small;     // +0x150B4
     CParamSetForVehicle m_Numbers;          // +0x150E8
     CRunner m_Runner;                       // +0x15400

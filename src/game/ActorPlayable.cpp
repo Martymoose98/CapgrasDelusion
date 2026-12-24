@@ -93,6 +93,20 @@ uint32_t ActorPlayable::GetTargets(void) const noexcept
     return Kind_Unknown001 | Kind_Enemy | Kind_Unknown800 | Ours;
 }
 
+bool ActorPlayable::IsHelpless(void) const noexcept
+{
+    const auto* const pDamage = dynamic_cast<const StateActionDamage*>(GetState());
+
+    return pDamage != nullptr && pDamage->IsDown();
+}
+
+bool ActorPlayable::IsStriking(void) const noexcept
+{
+    const Wish Does = GetCurrentWish();
+
+    return Does >= Wish::Light && Does <= Wish::KaineDash;
+}
+
 std::optional<LookTarget> ActorPlayable::GetLockedTarget(void) const noexcept
 {
     const TargetFinder::Target* const pBest = m_Targets.IsLocked() ? m_Targets.GetBest() : nullptr;

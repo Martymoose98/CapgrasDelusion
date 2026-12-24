@@ -36,10 +36,12 @@ struct DifficultParam
     float m_ItemRate; // +0x58, a factor for how often somebody leaves something: 0x14065FA50
     float m_WordRate; // +0x5C, the same for words: 0x14065FDE0
     float m_Unknown60[2];
-    uint8_t m_Unknown68[8]; // switches
+    uint8_t m_Unknown68[2]; // switches, all of these
+    uint8_t m_bStrikesLying; // +0x6A: small shades wait no longer when the player lies there, or when they are in a rage: 0x140660200
+    uint8_t m_Unknown6B[5];
 };
 
-static_assert(offsetof(DifficultParam, m_LateEnemy) == 0x18 && offsetof(DifficultParam, m_Unknown68) == 0x68);
+static_assert(offsetof(DifficultParam, m_LateEnemy) == 0x18 && offsetof(DifficultParam, m_bStrikesLying) == 0x6A);
 static_assert(sizeof(DifficultParam) == 112);
 
 /** @brief The payload of game_difficult.bxon in param/xon/game_difficult. The type name and id are the file's. */

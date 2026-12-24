@@ -100,6 +100,13 @@ bool CActorVehicle::PlayIndex(int32_t Motion, const MotionWish& Wish)
     return Play(0, Order);
 }
 
+bool CActorVehicle::IsStriking(void) const noexcept
+{
+    static constexpr int32_t kBlows = 6;
+
+    return m_PlayingNumber && static_cast<uint32_t>(*m_PlayingNumber) - static_cast<uint32_t>(MotionNumber::FirstAttack) < kBlows;
+}
+
 bool CActorVehicle::IsDown(void) const noexcept
 {
     // 33 to 50 but for 41 and 46: falling, lying, rising, dying there, being blown away.
@@ -341,6 +348,7 @@ void CActorVehicle::UpdateModel(float Seconds)
     static constexpr float kFastestFall = -1.0f;     // metres a frame
 
     UpdateComing(Seconds);
+    m_RageSeconds = std::max(0.0f, m_RageSeconds - Seconds);
     m_Runner.LastUpdate(Seconds);
     m_Steering.LastUpdate(Seconds);
 
@@ -358,4 +366,10 @@ void CActorVehicle::UpdateModel(float Seconds)
 
     CActorBodyBase::UpdateModel(Seconds);
     m_HitFlags = 0;
+}
+
+void CActorVehicle::LastUpdate(float Seconds)
+{
+    CActorBodyBase::LastUpdate(Seconds);
+    m_OwnEffects.Update(*this);
 }

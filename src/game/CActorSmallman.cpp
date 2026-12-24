@@ -3,7 +3,7 @@
 #include <iterator>
 
 #include "game/BattleSense.h"
-#include "game/CStateBattle.h"
+#include "game/CStateBattle_Smallman.h"
 #include "game/GameRandom.h"
 #include "game/DamageInfo.h"
 
@@ -22,7 +22,7 @@ bool CActorSmallman::IsBlowOfThrower(MotionNumber Motion, float Frame, float Fro
 
 // ---- the sword -------------------------------------------------------------------------------------------------------------------------
 
-CActorSmallmanSword::CActorSmallmanSword(void) : CActorSmallman({ .m_AttackReach = 2.0f, .m_Far = 40.0f })
+CActorSmallmanSword::CActorSmallmanSword(void) : CActorSmallman({ .m_AttackReach = 2.0f, .m_Roll_maybe = 4.0f, .m_Far = 40.0f })
 {}
 
 void CActorSmallmanSword::StartBattle(CStateMachine<CActorVehicle>& Wishes)

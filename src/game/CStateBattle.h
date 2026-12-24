@@ -38,6 +38,7 @@ protected:
         IsTooFar = 9,
         Stand = 10,
         GoHome = 11,
+        Special = 100, // ours: a deed that only one class has. Retail makes a state for it, too, but leaves the number at Attack
     };
 
     /** @brief 8: with a target that is not too far away. 0x1402D9070 and 0x1402FA710 (read): the same for the leader and the one with a
@@ -48,7 +49,12 @@ protected:
     virtual void PrepareAttack(CActorVehicle& Who, const CActor& Target) = 0;
 
     /** @brief How long it waits until it thinks of another blow; seconds. */
-    virtual float DrawPause(float Eagerness) const noexcept = 0;
+    virtual float DrawPause(const CActorVehicle& Who) const noexcept = 0;
+
+    /** @brief The deed that a class has for itself: begun with BeginSpecial. @return whether it is over */
+    virtual bool GoOnSpecially(CActorVehicle& /*Who*/, const CActor& /*Target*/, float /*Seconds*/) { return true; }
+    virtual void EndSpecial(CActorVehicle& /*Who*/) {}
+    void BeginSpecial(CActorVehicle& Who) { Begin(Who, Deed::Special, 0.0f); }
 
     Deed GetDeed(void) const noexcept { return m_Deed; }
 
@@ -65,18 +71,28 @@ protected:
         float m_StartFrame; // of its own
     };
 
-    /** @brief CStateBattleAttack_Human: 0x1401E56E0 (read). @param AimSeconds so long it still turns to the target */
-    void Strike(CActorVehicle& Who, CActorVehicle::MotionNumber Motion, const Range& AimSeconds = kAimSeconds,
+    /** @brief CStateBattleAttack_Human: 0x1401E56E0 (read). @param TurnRate how fast it goes on turning to the target meanwhile */
+    void Strike(CActorVehicle& Who, CActorVehicle::MotionNumber Motion, const Range& TurnRate = kTurnRate,
                 const std::optional<SecondBlow>& Second = std::nullopt);
 
-    static constexpr Range kAimSeconds = { 0.4f, 0.6f };
+    static constexpr Range kTurnRate = { 0.4f, 0.6f };
 
-    /** @brief CStateBattleAttackInterval_Human: 0x1401E99C0 and 0x1401E3480 (read), without going round. */
-    void Pause(CActorVehicle& Who, const CActor& Target);
+    /** @brief CStateBattleAttackInterval_Human: 0x1401E99C0 and 0x1401E3480 (read), without going round. The small ones have another. */
+    virtual void Pause(CActorVehicle& Who, const CActor& Target);
+
+    /** @return whether it is over before its time */
+    virtual bool GoOnPausing(CActorVehicle& Who, const CActor& Target, float Seconds);
+
+    /** @brief For so long it can come nearer until it thinks again. */
+    virtual Range GetApproachSeconds(void) const noexcept { return { 5.0f, 8.0f }; }
+
+    void Begin(CActorVehicle& Who, Deed New, float Seconds);
+
+    /** @brief Whether something of the level is between the two. In 0x1402FA840 and its like (read). */
+    static bool IsBlocked(CActorVehicle& Who, const CActor& Target);
 
 private:
     void ThinkAgain(CActorVehicle& Who);
-    void Begin(CActorVehicle& Who, Deed New, float Seconds);
     void Follow(CActorVehicle& Who, const CActor& Target, bool Runs);
 
     /** @brief CStateBattleReturn_Human: 0x1401E6190 and 0x1401E4010 (read). */
@@ -96,7 +112,6 @@ private:
     bool m_bFollows = false;    // Pause: it comes nearer meanwhile
     float m_PartSeconds = 0.0f; // Pause: until it decides that again
     float m_GoalSeconds = 0.0f; // until it looks where the target is now
-    float m_TurnSeconds = 0.0f; // Attack: so long it still turns
     std::optional<SecondBlow> m_Second; // Attack
 };
 
@@ -109,46 +124,5 @@ public:
 protected:
     /** @brief 0x1402D9370 (read). */
     void PrepareAttack(CActorVehicle& Who, const CActor& Target) override;
-    float DrawPause(float Eagerness) const noexcept override;
-};
-
-/** @brief The small shade with a sword. Class name from RTTI. Not built: its special attack (CStateBattleAttackSpecial_SMS). */
-class CStateBattle_SMS final : public CStateBattle_Human
-{
-public:
-    using CStateBattle_Human::CStateBattle_Human;
-
-protected:
-    /** @brief 0x1402FA840 (read). */
-    void PrepareAttack(CActorVehicle& Who, const CActor& Target) override;
-    float DrawPause(float Eagerness) const noexcept override;
-};
-
-/** @brief The small shade with bare hands. Class name from RTTI. */
-class CStateBattle_SMG final : public CStateBattle_Human
-{
-public:
-    using CStateBattle_Human::CStateBattle_Human;
-
-protected:
-    /** @brief 0x1402F7110, and for the second blow 0x1402F65C0 (read). */
-    void PrepareAttack(CActorVehicle& Who, const CActor& Target) override;
-    float DrawPause(float Eagerness) const noexcept override;
-};
-
-/**
- * @brief The small shades that throw something: the archer (CStateBattle_SMA) and the magician (CStateBattle_SMM), who think alike
- * (0x1402F3980 and 0x1402F8AB0, read). Not built: that they throw it. So they come nearer, and strike whoever is next to them.
- */
-class CStateBattle_Thrower final : public CStateBattle_Human
-{
-public:
-    using CStateBattle_Human::CStateBattle_Human;
-
-protected:
-    void Think(CActorVehicle& Who, const CActor& Target) override;
-
-    /** @brief 0x1402F3FC0 and 0x1402F8CE0 (read). */
-    void PrepareAttack(CActorVehicle& Who, const CActor& Target) override;
-    float DrawPause(float Eagerness) const noexcept override;
+    float DrawPause(const CActorVehicle& Who) const noexcept override;
 };

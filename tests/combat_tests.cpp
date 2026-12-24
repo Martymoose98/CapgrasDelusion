@@ -11,6 +11,7 @@
 #include <memory>
 #include <numbers>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "ActionFile.h"
@@ -18,6 +19,7 @@
 #include "game/ActionMarkerRings.h"
 #include "game/ActionMarkers.h"
 #include "game/ActionTargets.h"
+#include "game/ActorKinds.h"
 #include "game/ActorMan.h"
 #include "game/ActorPlayable.h"
 #include "game/AttackKey.h"
@@ -1035,6 +1037,101 @@ static void TestQuarters(void)
     Who.SetMatrix(Turned);
     CHECK(BattleSense::GetQuarter(Who, { 11.0f, 0.0f, 8.0f }) == Quarter::Ahead);
     CHECK(BattleSense::GetQuarter(Who, { 8.0f, 0.0f, 9.0f }) == Quarter::Left);
+}
+
+/** @brief The class 21 is the small shade with a sword once more, under another number and with other models: 0x140146350 makes both. */
+static void TestOtherSmallShades(void)
+{
+    static constexpr std::string_view kModels[] = { "LMM010", "LMM011", "LMM012", "LMM013" };
+    static constexpr int32_t kDraws = 2000;
+
+    ActorMan& Actors = ActorMan::GetInstance();
+    const ActorKind* const pSword = FindActorKind("SMS010");
+
+    for (const std::string_view Model : kModels)
+    {
+        const ActorKind* const pKind = FindActorKind(Model);
+        CHECK(pKind != nullptr && static_cast<int32_t>(pKind->m_Class) == 21);
+        CHECK(pKind->m_Speeds.m_Run == pSword->m_Speeds.m_Run && pKind->m_Speeds.m_Turn < pSword->m_Speeds.m_Turn);
+    }
+
+    auto* const pShade = dynamic_cast<CActorSmallmanSword*>(Actors.Create(ActorMan::ClassNumber::SmallmanSwordOther, {}));
+    CHECK(pShade != nullptr && pShade->GetClassNumber() == 21);
+
+    // Those of the first map in which they are stand and look, and never strike: the map's own table has 0 for their wish to, and then
+    // there is no dice (0x1402A41F0). That is not a fault. The same models in the next map have none, and take the 20 of the common table.
+    int32_t Wishes[2] = {};
+
+    for (int32_t Draw = 0; Draw < kDraws; ++Draw)
+    {
+        pShade->SetHabits({ .m_Eagerness = 0.0f, .m_AttackWish = 0.0f }, 0);
+        Wishes[0] += pShade->WantsToAttack() ? 1 : 0;
+        pShade->SetHabits({ .m_Eagerness = 60.0f, .m_AttackWish = 20.0f }, 0);
+        Wishes[1] += pShade->WantsToAttack() ? 1 : 0;
+    }
+
+    CHECK(Wishes[0] == 0);
+    CHECK(Wishes[1] > kDraws * 7 / 10 && Wishes[1] < kDraws * 9 / 10);
+
+    // In a rage it wants to a quarter more often: here always.
+    pShade->Enrage(1.0f);
+    CHECK(pShade->IsEnraged() && pShade->WantsToAttack());
+
+    Actors.DeleteAll();
+}
+
+/** @brief Whoever steps aside from a blow does not step off the floor. The left is +x for who looks along z. */
+static void TestFreeSides(void)
+{
+    using Quarter = BattleSense::Quarter;
+    using Obstacle = BattleSense::Obstacle;
+
+    static constexpr float kStep = 4.5f;
+    static constexpr Quarter kLeftFirst[] = { Quarter::Left, Quarter::Right };
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeSquare()); // 10 metres to each side
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+
+    ActorMan& Actors = ActorMan::GetInstance();
+    auto* const pShade = static_cast<CActorVehicle*>(Actors.Create(ActorMan::ClassNumber::SmallmanSword, {}));
+
+    CHECK(BattleSense::FindFreeSide(*pShade, kLeftFirst, kStep) == Quarter::Left);
+    CHECK(BattleSense::FindStepBack(*pShade, kStep) == Quarter::Behind);
+
+    pShade->SetPosition({ 8.0f, 0.0f, 0.0f });
+    CHECK(BattleSense::FindObstacle(*pShade, CVector{ 1.0f, 0.0f, 0.0f }, kStep) == Obstacle::NoFloor);
+    CHECK(BattleSense::FindFreeSide(*pShade, kLeftFirst, kStep) == Quarter::Right);
+
+    pShade->SetPosition({ 8.0f, 0.0f, -8.0f });
+    CHECK(BattleSense::FindStepBack(*pShade, kStep) == Quarter::Right);
+
+    // On a floor as small as that there is no way at all.
+    pShade->SetPosition({ 0.0f, 0.0f, 0.0f });
+    CHECK(BattleSense::FindStepBack(*pShade, 3.0f * kStep) == Quarter::Nowhere);
+
+    Actors.DeleteAll();
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
+/** @brief What happens now and then happens as often at any frame rate. */
+static void TestChancesAtAnyFrameRate(void)
+{
+    static constexpr float kEvery = 0.5f;
+    static constexpr int32_t kSeconds = 2000;
+
+    for (const int32_t Rate : { 30, 60, 144, 240 })
+    {
+        int32_t Count = 0;
+
+        for (int32_t Frame = 0; Frame < kSeconds * Rate; ++Frame)
+        {
+            Count += BattleSense::HappensWithin(kEvery, 1.0f / static_cast<float>(Rate)) ? 1 : 0;
+        }
+
+        CHECK(std::abs(Count - static_cast<int32_t>(kSeconds / kEvery)) < kSeconds / 10);
+    }
 }
 
 /** @brief Somebody whom no ball fits: a ball of a hit touches what of the collision is theirs, and nothing else does. */
@@ -2256,6 +2353,9 @@ int main(void)
     TestTargetFinder();
     TestLargeShade();
     TestQuarters();
+    TestOtherSmallShades();
+    TestFreeSides();
+    TestChancesAtAnyFrameRate();
     TestHitOnBody();
     TestGrappleBlows();
     TestGiantsBlows();

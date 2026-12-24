@@ -835,6 +835,8 @@ add_library(game STATIC
     src/game/CStateBattle.cpp
     src/game/CStateBattle.h
     src/game/CStateBattle_GMC.cpp
+    src/game/CStateBattle_Smallman.cpp
+    src/game/CStateBattle_Smallman.h
     src/game/CStateBattle_GMC.h
     src/game/CStateDamage.cpp
     src/game/CStateDamage.h
@@ -1151,6 +1153,8 @@ add_library(game STATIC
     src/game/SnowBonePhysicsBinder.h
     src/game/SkipMan.cpp
     src/game/SkipMan.h
+    src/game/OwnEffects.cpp
+    src/game/OwnEffects.h
     src/game/SnowEffectMan.cpp
     src/game/SnowEffectMan.h
     src/game/SoundGameObject.cpp

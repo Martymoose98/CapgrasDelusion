@@ -27,7 +27,7 @@ struct EnemyParam
     float m_Eagerness;            // 6: chance in percent to run to the player; below 0 it does not fight at all (0x1402A41E0)
     float m_AttackWish;           // 7: with the one before the chance to strike and not to wait (0x1402A41F0)
     float m_FarAttackWish;        // 8: the same for a blow or a shot from afar (0x1402A4110)
-    float m_GuardChance;          // 9, in percent (0x1402A40E0)
+    float m_EvadeChance;          // 9, in percent: to step aside when somebody strikes (0x1402A40E0)
     float m_Unknown20[7];         // 10 to 16, each class has its own use for them. Of shades the first is a chance in percent: that a blow
                                   // has something more, another blow (0x1402F65C0) or a bullet (0x1402D7E50)
     int32_t m_MagicOfDeath;       // 17: what the player gets who beats it, like

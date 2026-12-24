@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #include "capgras/Log.h"
 #include "game/CActorVehicle.h"
@@ -102,6 +103,94 @@ bool CSteeringTurn::Execute(CActorVehicle& Who, float /*Seconds*/)
     Who.PlayNumber(Who.GetStandNumber(), { .m_BlendSeconds = m_BlendSeconds });
 
     return true;
+}
+
+// ---- with the eyes on somebody -----------------------------------------------------------------------------------------
+
+void CSteeringLook::Enter(CActorVehicle& Who)
+{
+    const CActor* const pWhom = CActor::Find(m_Whom);
+    const CVector Ahead = Who.GetMatrix().GetColumn(kForwardColumn);
+
+    Who.GetRunner().GoByMotion(m_GoRate, m_bAtOnce);
+    Who.GetRunner().TurnTo(pWhom != nullptr ? GetFlatDirection(Who.GetPosition(), pWhom->GetPosition()) : Ahead, m_TurnRate, m_bAtOnce);
+}
+
+bool CSteeringLook::Execute(CActorVehicle& Who, float /*Seconds*/)
+{
+    if (const CActor* const pWhom = CActor::Find(m_Whom))
+    {
+        Who.GetRunner().SetWanted(GetFlatDirection(Who.GetPosition(), pWhom->GetPosition()));
+    }
+
+    return IsTimeOver();
+}
+
+/** @brief Where somebody looks, in radians about the axis that is up. */
+static float GetYaw(const CActorVehicle& Who) noexcept
+{
+    const CVector Ahead = Who.GetMatrix().GetColumn(kForwardColumn);
+
+    return std::atan2(Ahead.m_X, Ahead.m_Z);
+}
+
+void CSteeringLook_Human::Enter(CActorVehicle& Who)
+{
+    CSteeringLook::Enter(Who);
+    Who.GetRunner().Stand(m_bAtOnce);
+    Who.PlayNumber(Who.GetStandNumber(), { .m_Speed = m_MotionSpeed, .m_BlendSeconds = m_BlendSeconds });
+    m_YawBefore = GetYaw(Who);
+}
+
+bool CSteeringLook_Human::Execute(CActorVehicle& Who, float Seconds)
+{
+    static constexpr float kStill = 0.3f; // radians a second: retail has 0.005 a frame
+
+    const float Yaw = GetYaw(Who);
+    const float Turned = std::remainder(Yaw - m_YawBefore, 2.0f * std::numbers::pi_v<float>);
+    m_YawBefore = Yaw;
+
+    if (std::fabs(Turned) <= kStill * Seconds || !Who.HasMotion(Number::RotateLeft))
+    {
+        Who.PlayNumber(Who.GetStandNumber(), { .m_BlendSeconds = m_BlendSeconds });
+    }
+    else
+    {
+        // There is only a motion for the turn to the left; to the right it runs backwards.
+        const float Speed = Turned > 0.0f ? m_MotionSpeed : -m_MotionSpeed;
+        Who.PlayNumber(Number::RotateLeft, { .m_Speed = Speed, .m_BlendSeconds = m_BlendSeconds });
+    }
+
+    return CSteeringLook::Execute(Who, Seconds);
+}
+
+CSteeringStep_Smallman::CSteeringStep_Smallman(const CActor& Whom, Side Where) noexcept : CSteeringLook(Whom), m_Side(Where)
+{
+    static constexpr float kLeastTurn = 0.15f;
+    static constexpr float kMostTurn = 0.25f;
+
+    m_TurnRate = GameRandom::GetFloat(kLeastTurn, kMostTurn);
+}
+
+void CSteeringStep_Smallman::Enter(CActorVehicle& Who)
+{
+    static constexpr float kLeastSpeed = 1.5f;
+    static constexpr float kMostSpeed = 1.8f;
+
+    CSteeringLook::Enter(Who);
+
+    const Number Motion = m_Side == Side::Back ? Number::StepBack : m_Side == Side::Left ? Number::StepLeft : Number::StepRight;
+    Who.PlayNumber(Motion, { .m_Speed = GameRandom::GetFloat(kLeastSpeed, kMostSpeed),
+                             .m_BlendSeconds = m_BlendSeconds,
+                             .m_bLoops = false,
+                             .m_bAnew = true });
+}
+
+bool CSteeringStep_Smallman::Execute(CActorVehicle& Who, float Seconds)
+{
+    CSteeringLook::Execute(Who, Seconds);
+
+    return Who.HasMotionEnded();
 }
 
 // ---- going on ---------------------------------------------------------------------------------------------------------

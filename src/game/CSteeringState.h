@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/CActor.h"
 #include "game/CStateMachine.h"
 #include "libtp/math/KMath.h"
 
@@ -83,6 +84,71 @@ public:
 
 protected:
     void PlayTurn(CActorVehicle& Who, bool IsToLeft) override;
+};
+
+/**
+ * @brief Keeps turning to somebody while a motion of whoever moves goes on: how a blow follows the one it is meant for. Class name from
+ * RTTI (vtable 0x140B74518). Its kinds can also turn on the spot, and end when they look there; those have classes of their own here.
+ */
+class CSteeringLook : public CSteeringState
+{
+public:
+    explicit CSteeringLook(const CActor& Whom) noexcept : m_Whom(Whom.GetHandle()) {}
+
+    /** @brief 0x140308230 (read). */
+    void Enter(CActorVehicle& Who) override;
+
+    /** @brief 0x140307030 with 0x140308C10 (read). */
+    bool Execute(CActorVehicle& Who, float Seconds) override;
+
+private:
+    CActor::Handle m_Whom; // +0x38
+};
+
+/**
+ * @brief The same on the spot: the legs move only while the body turns. Class name from RTTI (vtable 0x140B21340), of who has two legs.
+ */
+class CSteeringLook_Human final : public CSteeringLook
+{
+public:
+    using CSteeringLook::CSteeringLook;
+
+    /** @brief 0x140311390 (read). */
+    void Enter(CActorVehicle& Who) override;
+
+    /** @brief 0x140308C80 (read). */
+    bool Execute(CActorVehicle& Who, float Seconds) override;
+
+private:
+    float m_YawBefore = 0.0f;
+};
+
+/**
+ * @brief One step back or aside, the eyes on somebody. Class name from RTTI (vtable 0x140B6F308), of the small shades; other classes have
+ * steps of their own.
+ */
+class CSteeringStep_Smallman final : public CSteeringLook
+{
+public:
+    /** @brief Retail's numbers, +0x70, those of BattleSense::Quarter with the ones that do not come from there. */
+    enum class Side : int32_t
+    {
+        Back = 1,
+        Left = 2,
+        Right = 3,
+    };
+
+    /** @brief 0x1402F2720 (read). */
+    CSteeringStep_Smallman(const CActor& Whom, Side Where) noexcept;
+
+    /** @brief 0x1402F3420 with 0x140308230 (read). */
+    void Enter(CActorVehicle& Who) override;
+
+    /** @brief 0x1402DFDB0 with 0x140307030 (read): until the motion is over. */
+    bool Execute(CActorVehicle& Who, float Seconds) override;
+
+private:
+    Side m_Side; // +0x70
 };
 
 /**

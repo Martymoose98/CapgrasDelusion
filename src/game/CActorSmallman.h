@@ -15,7 +15,7 @@ protected:
     static bool IsBlowOfThrower(MotionNumber Motion, float Frame, float From, float To) noexcept;
 };
 
-/** @brief With a sword: SMS010 and SMS020. Built so far: six blows, being hit, dying. */
+/** @brief With a sword: SMS010 and SMS020, and as a class number of its own LMM010 to LMM013. Built so far: seven blows, being hit, dying. */
 class CActorSmallmanSword final : public CActorSmallman
 {
 public:

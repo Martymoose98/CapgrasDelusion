@@ -394,7 +394,7 @@ static void BeginEnemy(CActorVehicle& Enemy, const ActorKind& Kind, int32_t Numb
     // The last digit of the model's name. 0x140199440 (read).
     const int32_t Variant = isdigit(static_cast<unsigned char>(Kind.m_Model.back())) != 0 ? Kind.m_Model.back() - '0' : 0;
     Enemy.SetHabits({ Numbers.m_SightDistance_maybe, Numbers.m_SightAngle_maybe, Numbers.m_Eagerness, Numbers.m_AttackWish,
-                      Numbers.m_FarAttackWish, Numbers.m_BlowsToFall, Numbers.m_Unknown20[0], Numbers.m_DropItem_maybe },
+                      Numbers.m_FarAttackWish, Numbers.m_EvadeChance, Numbers.m_BlowsToFall, Numbers.m_Unknown20[0], Numbers.m_DropItem_maybe },
                     Variant);
     Enemy.Begin();
     capgras::Log("%s, enemy %d: level %d, life %d", std::string(Kind.m_Model).c_str(), Number, Enemy.GetNumbers().GetLevel(),

@@ -20,7 +20,7 @@ public:
     struct Distances
     {
         float m_AttackReach = 0.0f;
-        float m_Roll_maybe = 0.0f; // of the large shade: an attack from further away; of one that throws: nearer it does not come
+        float m_Roll_maybe = 0.0f; // of the large shade: an attack from further away; of the small ones: where they wait
         float m_Dash = 0.0f;       // of one that throws: as far as that
         float m_Far = 0.0f; // whoever is further away does not matter
     };

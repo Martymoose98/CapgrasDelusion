@@ -179,7 +179,8 @@ bool CActorVehicle::WantsTo(float Wish) const noexcept
     }
 
     const snow::DifficultParam& Difficulty = snow::GameDifficult::GetInstance().Get();
-    const float Chance = (std::max(m_Habits.m_Eagerness, 1.0f) + Wish) * Difficulty.m_AttackWish;
+    const float Rage = IsEnraged() ? kRageFactor : 1.0f;
+    const float Chance = (std::max(m_Habits.m_Eagerness, 1.0f) + Wish) * Rage * Difficulty.m_AttackWish;
     const float Dice = GameRandom::GetFloat(0.0f, kPercent);
 
     return std::max(Chance, Difficulty.m_AttackWishLeast) >= Dice;

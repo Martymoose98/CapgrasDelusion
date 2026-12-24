@@ -55,6 +55,9 @@ public:
     /** @brief Whether it cannot get up any more. +0x119. */
     bool IsDead(void) const noexcept { return m_bDead; }
 
+    /** @brief Whether it lies on the ground after a fall. +0x110, which 0x14058A220 sets with these three (read). */
+    bool IsDown(void) const noexcept { return m_Step == Step::Down || m_Step == Step::FlungDown || m_Step == Step::Clash; }
+
 private:
     /** @brief Retail's numbers, +0x400 of the controller. */
     enum class Step : int32_t
