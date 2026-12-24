@@ -4,10 +4,12 @@
 #include <iterator>
 
 #include "capgras/Log.h"
+#include "game/CAudioMan.h"
 #include "game/CItemDatabase.h"
 #include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
 #include "game/GameProgress.h"
+#include "game/ItemNotes.h"
 
 /** @brief Commands about what goes into a save file: flags, counters, things, magic, the time played. */
 
@@ -292,6 +294,26 @@ static void AnswerYes(ScriptCall& Call)
     Call.Answer(1);
 }
 
+/**
+ * @brief A thing, and whether the player has got it or the bag was full. 0x1406EE420 (read). The thing itself comes by another command. Not
+ * built: the line in the log (0x1400C17B0).
+ */
+static void OpenItemAnnounce(ScriptCall& Call)
+{
+    static constexpr uint32_t kSound = 19;
+
+    if (Call.GetInt(1) != 0)
+    {
+        ItemNotes::GetInstance().Show(Call.GetInt(0));
+    }
+    else
+    {
+        capgras::NotBuilt(0x140465010, "the note that the bag is full");
+    }
+
+    CAudioMan::GetInstance().PlaySe(kSound, nullptr);
+}
+
 static constexpr ScriptCommand kProgressCommands[] = {
     { "_GameCounterDec", &ChangeCounter<Set::Game, -1> },
     { "_GameCounterInc", &ChangeCounter<Set::Game, 1> },
@@ -328,6 +350,7 @@ static constexpr ScriptCommand kProgressCommands[] = {
     { "_SetOpenLoadingMessage", &AllowLoadingMessage },
 
     { "_AddItemNum", &AddItems },
+    { "_OpenItemAnnounce", &OpenItemAnnounce },
     { "_AddMoney", &AddMoney },
     { "_GetItemNum", &GetItemCount },
     { "_GetMoney", &GetMoney },

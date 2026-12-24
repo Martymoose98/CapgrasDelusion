@@ -116,6 +116,21 @@ void CActorModelBase::ShowParts(uint32_t Group, bool Shows)
     ApplyShownParts();
 }
 
+int32_t CActorModelBase::HandleScriptMessage(int32_t Number, int32_t Value)
+{
+    static constexpr int32_t kShowsParts = 204;
+    static constexpr int32_t kHidesParts = 205;
+
+    if (Number != kShowsParts && Number != kHidesParts)
+    {
+        return CActor::HandleScriptMessage(Number, Value);
+    }
+
+    ShowParts(static_cast<uint32_t>(Value), Number == kShowsParts);
+
+    return 0;
+}
+
 void CActorModelBase::SetShownParts(const std::map<uint32_t, bool>& Parts)
 {
     if (m_ShownParts != Parts)

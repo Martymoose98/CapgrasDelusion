@@ -125,6 +125,13 @@ is in the table of people (0x1401EFDC0, read):
   the seaside hang together in the net of their own town (measured), which confirms how the number is read.
 - **Circling** round a point of the map, always at the same distance: two children in the village.
 
+A script tells somebody more with `_SendActorMessage` and `_SendUniqueActorMessage`, a number and a value (slot 181: 0x14019ABF0 and
+0x1400FCB80, read): 204 and 205 show and hide a group of the model's parts, 206 is as if the player had pressed the button there, which is how
+the script begins a talk that depends on something, 310 lets it die. The others say in the log that they are not built.
+
+`_AddActorRangeCallback` waits for two actors to come near to each other: twice a distance and a function, which is called with 1 when they
+cross it to the inside and with 2 to the outside, but never for how they stand at first (0x1402AB430, read). Eight pairs can wait at once.
+
 A script can take over:
 then somebody is in the state `CStateScript`, walks where they are told, turns round, plays a motion, and the script goes on when that is
 done (0x1401D1340 and 0x1401A69A0, read). Who has not arrived after twice the time that the way takes is put there. For enemies there

@@ -158,8 +158,20 @@ cuts out. It is there when nothing is paused, nobody speaks, no menu is open and
 
 **Signs** (0x140458B40, read; the kinds are retail's numbers): enemies (18), which turn; friends (20); people who have something to say
 from near (16) or from afar (17), by the reach of their talk; the place to save, the ways out and the names of the places behind them. Not
-built: the goal of a quest and who gave it (13, 16), shops (5 to 12), animals (19), ways across the water (2), wells (15), and names that
-change with the story.
+built: who has a quest to give (16), shops (5 to 12), animals (19), ways across the water (2), wells (15), and names that change with the
+story.
+
+**Where to go** (13). `_SetPlayerDestination` gives a place, `_SetPlayerDestinationToActor` somebody who takes the sign along, and the number
+of a quest; -2 stands for the story, and only that one is on these two maps (0x1403B1A30, 0x1403B19A0 and 0x1403B0B60, read). On the large
+map the sign is where the place is, on the map number 36 it is 15 points lower (0x14046DBCE, read). The small map has a sign of its own over the
+picture, which stays at the edge of the frame as long as the place is outside (0x140458B40, read).
+
+**Signs over the player.** Two of the same kind, both 0.35 m above the hips, wherever the player goes; they stand still while anything is
+paused. One says which level the player has reached (`src/game/LevelUpNotice.h`; `CLevelUpAnnounce` in RTTI, 0x1400BEC80 and 0x1400BED80,
+read), text 3250013 with the number below it. The other is the name of a thing that the player has got, for two seconds
+(`src/game/ItemNotes.h`; `CItemGetImage`, 0x140464BD0 and 0x140463BC0, read). It has two pictures that take turns, and up to 63 more names wait.
+The picture in front of the name goes by the kind of thing (0x140464EE0 with 0x14044CB00, read; which of the names in `UIIconParam` belongs to
+which kind is inferred from their order). Not built: weapons, and what is said when the bag is full.
 
 ## 5. Shops
 

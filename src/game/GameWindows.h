@@ -86,6 +86,9 @@ private:
         Pack_MapIcons,
         Pack_Signs,  // of buttons and keys, inside texts
         Pack_Keys,
+        Pack_LevelUp,
+        Pack_ItemNotes,
+        Pack_MenuIcon, // the place of a picture in front of a name
         Pack_Count,
     };
 

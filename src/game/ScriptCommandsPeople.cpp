@@ -5,6 +5,7 @@
 #include <numbers>
 
 #include "capgras/Log.h"
+#include "game/ActorRanges.h"
 #include "game/CActorDoor.h"
 #include "game/CActorHasScript.h"
 #include "game/CActorHumanNpc.h"
@@ -372,6 +373,36 @@ static void SendMessageToActors(ScriptCall& Call)
     }
 }
 
+/**
+ * @brief Whose way to whom counts, then twice a distance and a function: the one for coming near, the one for going away. 0x1406E3DF0, and
+ * for the first actor with a script's number 0x1406E3F00 (read).
+ */
+template <bool IsPerson>
+static void AddActorRangeCallback(ScriptCall& Call)
+{
+    const ScriptActors& Actors = ScriptActors::GetInstance();
+    const CActor* const pWhose = IsPerson ? Actors.FindUnique(Call.GetInt(0)) : Actors.Find(Call.GetInt(0));
+    const CActor* const pOther = Actors.FindUnique(Call.GetInt(1));
+
+    if (pWhose != nullptr && pOther != nullptr)
+    {
+        ActorRanges::GetInstance().Add(*pWhose, *pOther,
+                                       { { { Call.GetFloat(2), Call.GetText(3) }, { Call.GetFloat(4), Call.GetText(5) } } });
+    }
+}
+
+/** @brief 0x1406F1530 and 0x1406F1570 (read). */
+template <bool IsPerson>
+static void RemoveActorRangeCallback(ScriptCall& Call)
+{
+    const ScriptActors& Actors = ScriptActors::GetInstance();
+
+    if (const CActor* const pWhose = IsPerson ? Actors.FindUnique(Call.GetInt(0)) : Actors.Find(Call.GetInt(0)))
+    {
+        ActorRanges::GetInstance().Remove(*pWhose);
+    }
+}
+
 /** @brief All with this number, to one place. 0x1406F56E0 (read). */
 static void SetActorsPosition(ScriptCall& Call)
 {
@@ -497,6 +528,10 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_PlayUniqueActorRimFlash", &PlayRimFlash },
     { "_PutActorEnemy", &PutEnemyGroup },
     { "_PutActorEnemyDelay", &PutEnemyGroupSlowly },
+    { "_AddActorRangeCallback", &AddActorRangeCallback<true> },
+    { "_AddActorRangeCallbackWithGroup", &AddActorRangeCallback<false> },
+    { "_RemoveActorRangeCallback", &RemoveActorRangeCallback<true> },
+    { "_RemoveActorRangeCallbackWithGroup", &RemoveActorRangeCallback<false> },
     { "_PutActorEnemyToPoint", &PutAtPoint<Kind::Enemy> },
     { "_PutActorEnemyToWorld", &PutAtPlace<Kind::Enemy> },
     { "_PutActorNpcToPoint", &PutAtPoint<Kind::Common> },

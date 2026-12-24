@@ -109,7 +109,9 @@ void MiniMap::CreatePicture(const AreaMap& Map)
     m_pGoal = m_Root->FindComposition(kGoalSign);
     m_pGoal = m_pGoal == nullptr && pAround != nullptr ? pAround->FindComposition(kGoalSign) : m_pGoal;
 
-    if (std::unique_ptr<CompositionNode> Sign = m_pGoal != nullptr ? CompositionNode::Create(*m_pIcons, "map_icon.tanda", kGoalSign) : nullptr)
+    std::unique_ptr<CompositionNode> Sign = m_pGoal != nullptr ? CompositionNode::Create(*m_pIcons, "map_icon.tanda", kGoalSign) : nullptr;
+
+    if (Sign)
     {
         Sign->PlayMarker("show");
         m_pGoal->Attach(std::move(Sign));

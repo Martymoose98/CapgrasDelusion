@@ -631,13 +631,15 @@ protected:
         }
     }
 
-    /** @brief --way: a picture at every place, with its number. */
+    /** @brief --way: a picture at every place: "out.bmp" becomes "out_place_1.bmp". Those of --capture-frame come besides. */
     void CaptureWay(void)
     {
         if (const size_t Done = m_Level.GetWay().GetPlacesDone(); Done != m_CapturedPlaces && !m_Options.m_CapturePath.empty())
         {
             m_CapturedPlaces = Done;
-            CaptureNumber(Done);
+            std::string Path = m_Options.m_CapturePath;
+            Path.insert(std::min(Path.rfind('.'), Path.size()), "_place_" + std::to_string(Done));
+            Capture(Path);
         }
 
         if (m_Level.GetWay().IsDone())
@@ -692,6 +694,7 @@ protected:
         else if (!m_Level.GetWay().IsEmpty())
         {
             CaptureWay();
+            CaptureFrame();
         }
         else
         {

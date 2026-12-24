@@ -116,6 +116,7 @@ PlayerInput TestWay::Update(const snow::ActorPlayable& Player, float Seconds)
     static constexpr float kFarEnough = 0.3f; // metres that it should have come in
     static constexpr float kPatience = 1.5f;  // so many seconds
     static constexpr int32_t kGivesUpAfter = 20;
+    static constexpr float kLongestWait = 15.0f;
 
     PlayerInput Input;
     const CVector Now = Player.GetPosition();
@@ -165,6 +166,10 @@ PlayerInput TestWay::Update(const snow::ActorPlayable& Player, float Seconds)
         else if (!Place.m_bUses)
         {
             GoOn(Now, "is there");
+        }
+        else if (m_StuckSeconds += Seconds; m_StuckSeconds > kLongestWait)
+        {
+            GoOn(Now, "finds nothing to use");
         }
 
         return Input;

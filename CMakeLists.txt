@@ -672,6 +672,8 @@ add_library(game STATIC
     src/game/ActorMotion.cpp
     src/game/ActorMotion.h
     src/game/ActorPhysics.cpp
+    src/game/ActorRanges.cpp
+    src/game/ActorRanges.h
     src/game/ActorPhysics.h
     src/game/ActorPlayable.cpp
     src/game/ActorPlayable.h
@@ -953,8 +955,12 @@ add_library(game STATIC
     src/game/ItemUse.h
     src/game/Ladders.cpp
     src/game/Ladders.h
+    src/game/ItemNotes.cpp
+    src/game/ItemNotes.h
     src/game/LargeMapScreen.cpp
     src/game/LargeMapScreen.h
+    src/game/LevelUpNotice.cpp
+    src/game/LevelUpNotice.h
     src/game/LerpParameter.h
     src/game/LevelCameras.cpp
     src/game/LevelCameras.h

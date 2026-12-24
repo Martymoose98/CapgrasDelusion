@@ -8,6 +8,7 @@
 #include "game/ActionMarkers.h"
 #include "game/ActionTargets.h"
 #include "game/ActorMan.h"
+#include "game/ActorRanges.h"
 #include "game/AppDecalManager.h"
 #include "game/AssetManager.h"
 #include "game/BattleStatus.h"
@@ -488,6 +489,7 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     }
 
     StateMessages::GetInstance().Update(DeltaSeconds);
+    ActorRanges::GetInstance().Update(); // 0x1402AB2E0 does both
     Actors.PrepareExecute(DeltaSeconds);
     Players.Update(DeltaSeconds);
     Players.UpdateModel(DeltaSeconds);

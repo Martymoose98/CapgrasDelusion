@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "game/ActionMarkers.h"
@@ -31,6 +32,9 @@ public:
 
     /** @brief How many of the letters are broken: each stands for a twelfth of the life. In 0x1400B5250 (read). */
     static int32_t CountBroken(int32_t Life, int32_t MaxLife) noexcept;
+
+    /** @brief A place of the world as the windows measure the picture, or none behind the camera. 0x1406DC4F0 (read at its callers). */
+    static std::optional<tp::tanda::Vector2> FindOnCanvas(const tp::K_MATH::CVector& Where) noexcept;
 
 private:
     struct Ring

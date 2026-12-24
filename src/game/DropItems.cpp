@@ -13,6 +13,7 @@
 #include "game/GameDifficult.h"
 #include "game/GameProgress.h"
 #include "game/GameRandom.h"
+#include "game/ItemNotes.h"
 #include "game/PlayableManager.h"
 #include "game/SnowEffectMan.h"
 #include "libtp/fnd/Hash.h"
@@ -196,7 +197,7 @@ bool DropItems::GiveToPlayer(const Thing& What) const
 
     const CVector Place = What.m_Place.GetColumn(tp::K_MATH::kTranslationColumn);
     CAudioMan::GetInstance().PlaySe(kTakenSound, &Place);
-    capgras::NotBuilt(0x140464BD0, "the notes that say what the player has picked up");
+    ItemNotes::GetInstance().Show(What.m_Item);
     StopGlow(What);
     capgras::Log("the player takes item %d, and has %d of it", What.m_Item, GameProgress::GetInstance().GetItemCount(What.m_Item));
 

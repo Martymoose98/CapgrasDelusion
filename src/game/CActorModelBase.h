@@ -128,6 +128,9 @@ public:
     /** @brief Parts of its mesh are seen, or not any more: those with the group's number in their names. 0x14015A050 (read). */
     void ShowParts(uint32_t Group, bool Shows);
 
+    /** @brief 181: 0x1400FCB80 (read): 204 and 205 show and hide the parts of a group. */
+    int32_t HandleScriptMessage(int32_t Number, int32_t Value) override;
+
     /** @brief All groups that were ever switched, and how; to give them back later. Ours. */
     const std::map<uint32_t, bool>& GetShownParts(void) const noexcept { return m_ShownParts; }
     void SetShownParts(const std::map<uint32_t, bool>& Parts);

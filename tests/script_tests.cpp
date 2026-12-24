@@ -20,6 +20,7 @@
 #include "game/ActionTargets.h"
 #include "game/ActorKinds.h"
 #include "game/ActorMan.h"
+#include "game/ActorRanges.h"
 #include "game/ActorState.h"
 #include "game/CActorEagle.h"
 #include "game/CActorHumanNpc.h"
@@ -940,6 +941,16 @@ static void TestLeadingActors(void)
     CallPeopleCommand("_EndActorScriptModeGroupAll", { kNumber });
     CHECK(!One.IsLed() && !Two.IsLed());
 
+    // What it can be told besides: to change what it wears or holds, and that somebody speaks to it.
+    static constexpr int32_t kShowsParts = 204;
+    static constexpr int32_t kHidesParts = 205;
+    static constexpr int32_t kIsUsed = 206;
+    One.HandleScriptMessage(kHidesParts, 0);
+    One.HandleScriptMessage(kShowsParts, 2);
+    CHECK(!One.GetShownParts().at(0) && One.GetShownParts().at(2) && Two.GetShownParts().empty());
+    One.HandleScriptMessage(kIsUsed, 0);
+    CHECK(One.TakeSpokenTo() && !Two.TakeSpokenTo());
+
     // A shade obeys in the same breath, else what it shall do next would be lost.
     static constexpr int32_t kShade = 7;
     auto& Shade = static_cast<CActorMachomanLeader&>(*Actors.Create(ActorMan::ClassNumber::MachomanLeader, {}));
@@ -1081,6 +1092,60 @@ static void TestKillCallbacks(void)
     Waiting.Clear();
     Waiting.AnnounceKill(kSheep);
     CHECK(TakeAll(Waiting).empty());
+}
+
+/** @brief A script hears when somebody comes near to somebody else, and when they go away. */
+static void TestActorRanges(void)
+{
+    ActorMan& Actors = ActorMan::GetInstance();
+    ActorRanges& Ranges = ActorRanges::GetInstance();
+    Callbacks& Waiting = Callbacks::GetInstance();
+    Ranges.Clear();
+    Waiting.Clear();
+
+    CActor& Whose = *Actors.Create(ActorMan::ClassNumber::HumanNpc, {});
+    CActor& Other = *Actors.Create(ActorMan::ClassNumber::HumanNpc, {});
+    const auto GoTo = [&Ranges, &Other](float Distance)
+    {
+        Other.SetPosition({ Distance, 0.0f, 0.0f });
+        Ranges.Update();
+    };
+
+    // The first look only remembers where they are; a distance below 0 never counts.
+    CHECK(Ranges.Add(Whose, Other, { { { 3.0f, "near" }, { -1.0f, "never" } } }));
+    GoTo(2.0f);
+    CHECK(TakeAll(Waiting).empty());
+    GoTo(3.5f);
+    CHECK(TakeAll(Waiting) == "near ");
+    GoTo(3.6f);
+    CHECK(TakeAll(Waiting).empty());
+    GoTo(3.0f);
+    CHECK(TakeAll(Waiting) == "near ");
+
+    // Two distances are two questions.
+    Ranges.Remove(Other);
+    CHECK(Ranges.GetCount() == 1);
+    Ranges.Remove(Whose);
+    CHECK(Ranges.GetCount() == 0 && Ranges.Add(Whose, Other, { { { 3.0f, "near" }, { 10.0f, "far" } } }));
+    GoTo(5.0f);
+    GoTo(20.0f);
+    CHECK(TakeAll(Waiting) == "far ");
+    GoTo(1.0f);
+    CHECK(TakeAll(Waiting) == "near far ");
+
+    // There is room for eight, and who is gone takes theirs along.
+    while (Ranges.GetCount() < ActorRanges::kPairs)
+    {
+        CHECK(Ranges.Add(Whose, Other, {}));
+    }
+
+    CHECK(!Ranges.Add(Whose, Other, {}));
+    Actors.Remove(Other, true);
+    Ranges.Update();
+    CHECK(Ranges.GetCount() == 0);
+
+    Actors.Remove(Whose, true);
+    Waiting.Clear();
 }
 
 /** @brief Where the player has to go: a place or somebody, one for each quest. */
@@ -1636,6 +1701,7 @@ int main(void)
     TestGroupCallbacks();
     TestItemCountCallbacks();
     TestKillCallbacks();
+    TestActorRanges();
     TestDestinations();
     TestFlagRows();
     TestLeadingActors();

@@ -12,10 +12,13 @@
 #include "game/CItemDatabase.h"
 #include "game/CTalkWindow.h"
 #include "game/EventCards.h"
-#include "game/InputManager.h"
 #include "game/GameMenus.h"
+#include "game/InputManager.h"
+#include "game/ItemNotes.h"
+#include "game/LevelUpNotice.h"
 #include "game/MapInfoWindow.h"
 #include "game/MenuParams.h"
+#include "game/MenuParts.h"
 #include "game/MiniMap.h"
 #include "game/PeopleTalks.h"
 #include "game/QuestTable.h"
@@ -58,7 +61,8 @@ void GameWindows::Load(TextLanguage Language)
                                             MenuParams::kDocumentsPackName, MenuParams::kFishPackName,
                                             CaptionTexts::kPackName, CaptionWidget::kPackName, EventCaptionBoardWidget::kPackName,
                                             BattleGaugeWidget::kPackName, AreaPicture::kIconPackName, ButtonSigns::kPackName,
-                                            ButtonSigns::kKeysPackName };
+                                            ButtonSigns::kKeysPackName, LevelUpNotice::kPackName, ItemNotes::kPackName,
+                                            menu_parts::kIconPackName };
 
     for (size_t Index = 0; Index < Pack_Count; ++Index)
     {
@@ -113,6 +117,8 @@ void GameWindows::TakeFiles(void)
     ActionMarkerRings::GetInstance().SetFiles(*m_Packs[Pack_Battle]);
     MiniMap::GetInstance().SetFiles(*m_Packs[Pack_Battle], *m_Packs[Pack_MapIcons], m_Font);
     ButtonSigns::GetInstance().SetFiles(*m_Packs[Pack_Signs], *m_Packs[Pack_Keys]);
+    LevelUpNotice::GetInstance().SetFiles(*m_Packs[Pack_LevelUp], m_Font);
+    ItemNotes::GetInstance().SetFiles(*m_Packs[Pack_ItemNotes], *m_Packs[Pack_MenuIcon], m_Font);
 
     WindowInfoWidget::Files Info;
     Info.m_pWindow = &*m_Packs[Pack_InfoPicture];
@@ -160,6 +166,8 @@ void GameWindows::Finalize(void)
         ActionMarkerRings::GetInstance().Finalize();
         MiniMap::GetInstance().Finalize();
         ButtonSigns::GetInstance().Finalize();
+        LevelUpNotice::GetInstance().Finalize();
+        ItemNotes::GetInstance().Finalize();
         ScriptCaptions::GetInstance().Finalize();
         MapInfoWindow::GetInstance().Finalize();
         CTextDataMan::GetInstance().Clear();
@@ -211,6 +219,8 @@ void GameWindows::Update(float DeltaSeconds, const char* pPhase)
     BattleGauges::GetInstance().Update(DeltaSeconds);
     ActionMarkerRings::GetInstance().Update(DeltaSeconds);
     MiniMap::GetInstance().Update(DeltaSeconds);
+    LevelUpNotice::GetInstance().Update(DeltaSeconds);
+    ItemNotes::GetInstance().Update(DeltaSeconds);
     EventCards::GetInstance().Update(DeltaSeconds);
 
     // Its voice goes on, but its time stands still (0x1404AAB90, read).
@@ -234,6 +244,8 @@ void GameWindows::CloseAll(void)
     CTalkWindow::GetInstance().Close(true);
     RadioWindow::GetInstance().CloseAll();
     MiniMap::GetInstance().Clear();
+    LevelUpNotice::GetInstance().Close();
+    ItemNotes::GetInstance().Clear();
 }
 
 void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTarget& Picture, uint64_t Frame, Side Which)
@@ -254,8 +266,12 @@ void GameWindows::Record(tp::rhi::CommandList& Commands, const tp::gx::PictureTa
                   ShowsPlayer ? Gauges[1] : nullptr,
                   Settings.ShowsBossGauge() ? Gauges[2] : nullptr,
                   Settings.ShowsSmallMap() ? MiniMap::GetInstance().GetRoot() : nullptr,
+                  LevelUpNotice::GetInstance().GetRoot(),
                   RadioWindow::GetInstance().GetRoot(),
                   EventCards::GetInstance().GetRoot() };
+
+        const auto Notes = ItemNotes::GetInstance().GetRoots();
+        Roots.insert(Roots.end(), Notes.begin(), Notes.end());
 
         const auto Rings = ActionMarkerRings::GetInstance().GetRoots();
         Roots.insert(Roots.begin(), Rings.begin(), Rings.end());

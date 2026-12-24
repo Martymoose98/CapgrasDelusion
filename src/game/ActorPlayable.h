@@ -119,7 +119,9 @@ public:
     /** @brief Has used a thing. 0x1406C9890 (read). @param Benefit what the thing does, a number of ItemUse's */
     void LightUpAfterItem(size_t Benefit);
 
-    /** @brief What it gets for somebody beaten, and who hears of that. For message 3 in 0x1406C4E60 (read). In PlayerRewards.cpp. */
+    // The next two are in PlayerRewards.cpp.
+
+    /** @brief What it gets for somebody beaten, and who hears of that. For message 3 in 0x1406C4E60 (read). */
     void TakeReward(const CActor& Beaten, bool ByFinisher);
 
     /** @brief 354: what is seen and heard of a new level. 0x140672720 (read). @param Level to be said instead of the player's own */

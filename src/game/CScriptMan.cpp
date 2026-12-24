@@ -7,6 +7,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActionTargets.h"
+#include "game/ActorRanges.h"
 #include "game/AssetManager.h"
 #include "game/CGameTask.h"
 #include "game/CSaveDataMan.h"
@@ -504,6 +505,7 @@ void CScriptMan::Unload(void) noexcept
     m_Phase.Close();
     ScriptCallbacks::GetInstance().Clear();
     Destinations::GetInstance().Clear();
+    ActorRanges::GetInstance().Clear();
     m_Pack.Reset();
     m_Library.Reset();
 }

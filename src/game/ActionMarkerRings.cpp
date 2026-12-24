@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <optional>
 #include <utility>
 
 #include "capgras/Log.h"
@@ -103,8 +102,7 @@ ActionMarkerRings::Ring ActionMarkerRings::Open(ActionMarker::Size Size) const
     return New;
 }
 
-/** @brief A place of the world as the windows measure the picture, or none behind the camera. 0x1406DC4F0 (read at its callers). */
-static std::optional<Vector2> FindOnCanvas(const CVector& Where) noexcept
+std::optional<Vector2> ActionMarkerRings::FindOnCanvas(const CVector& Where) noexcept
 {
     const CameraManager& Cameras = CameraManager::GetInstance();
     const CVector Local = tp::K_MATH::Transform(tp::K_MATH::Inverse(Cameras.GetMatrix()), Where);
