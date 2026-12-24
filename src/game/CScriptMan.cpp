@@ -317,6 +317,7 @@ void CScriptMan::Begin(UpperScript& Top, const char* pScript, const char* pFunct
     m_NextPart = NextPart::None;
     m_WantedName.clear();
     m_bRunsPhases = true;
+    m_bIsQuitWanted = false;
     m_bIsMapEnding = false;
     m_bHasFailed = false;
 }

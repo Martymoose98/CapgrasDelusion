@@ -1391,6 +1391,20 @@ static void TestSceneNames(void)
     CHECK(ScriptScenes::ReadName("light_7").m_Text == "7" && ScriptScenes::ReadName("light_7").m_Number == 7);
 }
 
+/** @brief Who leaves the game in a menu wants the program closed, whatever the scripts do about it afterwards. */
+static void TestLeaving(void)
+{
+    using Part = CScriptMan::NextPart;
+
+    CScriptMan& Scripts = CScriptMan::GetInstance();
+    Scripts.SetNextPart(Part::Title);
+    CHECK(!Scripts.IsQuitWanted());
+
+    Scripts.SetNextPart(Part::End);
+    Scripts.SetNextPart(Part::None); // the script above all others has read it
+    CHECK(Scripts.IsQuitWanted());
+}
+
 /** @brief Scripts put a camera somewhere, change to it and back; the way there goes by what both look at. */
 static void TestCameraCommands(void)
 {
@@ -1902,6 +1916,7 @@ int main(void)
     TestProgress();
     TestFade();
     TestCameraCommands();
+    TestLeaving();
 
     printf(s_Failures == 0 ? "all script checks passed\n" : "%d script checks failed\n", s_Failures);
 

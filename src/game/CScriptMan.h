@@ -164,7 +164,17 @@ public:
 
     /** @brief What the script above all others is to do next. 0x14484CF80. */
     NextPart GetNextPart(void) const noexcept { return m_NextPart; }
-    void SetNextPart(NextPart Part) noexcept { m_NextPart = Part; }
+    void SetNextPart(NextPart Part) noexcept
+    {
+        m_NextPart = Part;
+        m_bIsQuitWanted = m_bIsQuitWanted || Part == NextPart::End;
+    }
+
+    /**
+     * @brief Whether the player leaves the program. In retail no script is asked: "yes" closes the program at once (0x140499560 and
+     * 0x1404EF770, by 0x140052170, read). Kept here, because the script above all others ends as well, and shows nothing from then on.
+     */
+    bool IsQuitWanted(void) const noexcept { return m_bIsQuitWanted; }
 
     /**
      * @brief Begins with a map: the script of the game runs without the one above it. Ours, for tests.
@@ -269,6 +279,7 @@ private:
     uint32_t m_Pause = 0;     // 0x14435AF84
     uint32_t m_MenuPause = 0; // 0x14435AF8C
     bool m_bRunsPhases = false;
+    bool m_bIsQuitWanted = false;
     bool m_bIsMapEnding = false;
     bool m_bHasFailed = false;
 };

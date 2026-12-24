@@ -683,7 +683,8 @@ protected:
         m_ShownFrames += HasDrawn && (IsPlayed() || !LoadingScreen::GetInstance().IsVisible()) ? 1 : 0;
         const TitleMenuRootSequence* Menu = m_Title.GetMenu();
 
-        const bool IsOver = m_Title.HasFailed() || (Menu != nullptr && Menu->IsQuitRequested());
+        const bool HasLeft = CScriptMan::GetInstance().IsQuitWanted() || (Menu != nullptr && Menu->IsQuitRequested());
+        const bool IsOver = m_Title.HasFailed() || HasLeft;
 
         if (IsOver && !m_bIsClosing)
         {
