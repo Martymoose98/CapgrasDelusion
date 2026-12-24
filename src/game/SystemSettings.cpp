@@ -100,7 +100,9 @@ void SystemSettings::ApplyInput(const SystemSaveData& Settings)
     const bool HasButtons = !std::ranges::all_of(Now.m_PadButtons, IsUnknown) && !std::ranges::all_of(Now.m_Keys, IsUnknown) &&
                             !std::ranges::all_of(Now.m_OtherKeys, IsUnknown);
 
-    InputManager::GetInstance().SetBindings(HasButtons ? InputBindings(Now.m_PadButtons, Now.m_Keys, Now.m_OtherKeys) : InputBindings());
+    InputBindings Bindings = HasButtons ? InputBindings(Now.m_PadButtons, Now.m_Keys, Now.m_OtherKeys) : InputBindings();
+    Bindings.SetSwitch(Settings.m_SwitchButton, Settings.m_SwitchKey);
+    InputManager::GetInstance().SetBindings(Bindings);
 }
 
 /** @brief Which place is for what is inferred from the names in the menu; the other bars belong to fights, which the camera cannot yet. */

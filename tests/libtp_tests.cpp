@@ -4731,6 +4731,25 @@ static void TestInput(void)
     CHECK(Input.m_Magic[0] == (BUTTON_PRESSED | BUTTON_HELD) && Input.m_Magic[1] == 0 && Input.m_Menu == 0);
     CHECK(Manager.GetPlayerInput().m_bJumpPressed && Input.m_KeyWalkRight == 0);
     Manager.SetBindings(InputBindings());
+
+    // Ours, and in two bytes that are 0 in every file of the game: changing over to who goes along.
+    static constexpr uint8_t kG = static_cast<uint8_t>(tp::hid::KeyCode::A) + ('G' - 'A');
+    InputBindings Switching;
+    CHECK(static_cast<uint8_t>(Switching.GetSwitchKey()) == kG && Switching.GetSwitchButton() == tp::hid::PAD_LEFT_THUMB);
+    Switching.SetSwitch(InputBindings::StoreSwitchButton(0), InputBindings::StoreSwitchKey(kG + 1));
+    CHECK(static_cast<uint8_t>(Switching.GetSwitchKey()) == kG + 1 && Switching.GetSwitchButton() == tp::hid::PAD_UP);
+    Switching.SetSwitch(InputBindings::StoreSwitchButton(InputBindings::kNothing), InputBindings::StoreSwitchKey(InputBindings::kNothing));
+    CHECK(Switching.GetSwitchKey() == tp::hid::KeyCode::None && Switching.GetSwitchButton() == 0);
+
+    for (uint8_t Button = 0; Button < 16; ++Button)
+    {
+        CHECK(InputBindings::ReadSwitchButton(InputBindings::StoreSwitchButton(Button)) == Button);
+    }
+
+    // An action of the game's that has the same key keeps it.
+    Switching.SetKey(InputKey::UNKNOWN_9, static_cast<tp::hid::KeyCode>(kG));
+    Switching.SetSwitch(0, 0);
+    CHECK(Switching.GetSwitchKey() == tp::hid::KeyCode::None && Switching.GetSwitchButton() == tp::hid::PAD_LEFT_THUMB);
     Manager.SetDecidesWithA(true);
 
     // Nothing counts without the window.

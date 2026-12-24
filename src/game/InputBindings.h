@@ -68,8 +68,26 @@ public:
 
     void SetKey(InputKey Which, tp::hid::KeyCode Key) noexcept { m_Keys[static_cast<size_t>(Which)] = Key; }
 
+    /**
+     * @brief Ours: the button and the key that change over to the one who goes along (PartnerSwitch). The game's settings have no place
+     * for a sixteenth action, so it has two bytes of its own, SystemSaveData::m_SwitchButton and m_SwitchKey: 0 for the usual one, as in
+     * every file that the game has written. The numbers are those of the other actions: 0 to 15 for a button, a KeyCode for a key, or
+     * kNothing.
+     */
+    static uint8_t ReadSwitchButton(uint8_t Stored) noexcept;
+    static uint8_t StoreSwitchButton(uint8_t Button) noexcept;
+    static uint8_t ReadSwitchKey(uint8_t Stored) noexcept;
+    static uint8_t StoreSwitchKey(uint8_t Key) noexcept;
+
+    /** @brief As the settings have them. The usual ones give way to an action that has the same button or key. */
+    void SetSwitch(uint8_t StoredButton, uint8_t StoredKey) noexcept;
+    uint32_t GetSwitchButton(void) const noexcept { return m_SwitchButton; }
+    tp::hid::KeyCode GetSwitchKey(void) const noexcept { return m_SwitchKey; }
+
 private:
     std::array<uint32_t, kActions> m_PadButtons = {};
     std::array<tp::hid::KeyCode, kActions> m_ActionKeys = {};
     std::array<tp::hid::KeyCode, kKeys> m_Keys = {};
+    uint32_t m_SwitchButton = 0;
+    tp::hid::KeyCode m_SwitchKey = {};
 };
