@@ -584,7 +584,7 @@ bool ActorPlayable::AreHandsFree(void) const noexcept
     return !IsLedByScript() && (CScriptMan::GetInstance().GetPause() & kPaused) == 0;
 }
 
-void ActorPlayable::ResetStatus(void)
+void ActorPlayable::ResetStatus(void) noexcept
 {
     m_Reserved = StatusReserve::None;
     m_WaitingAction.reset();

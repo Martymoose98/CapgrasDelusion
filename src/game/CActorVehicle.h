@@ -244,6 +244,9 @@ public:
      */
     void DoForScript(const snow::ScriptAction& Action);
 
+    /** @brief 6: 0x14019C380 and 0x1401AABA0 (read): its states begin again as they do by themselves, and no script leads any more. */
+    void ResetStatus(void) noexcept override;
+
     /** @brief Whether a script leads it. */
     virtual bool IsLed(void) const noexcept { return false; }
 

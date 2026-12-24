@@ -294,6 +294,18 @@ public:
     /** @brief 222: whether its time goes on as it is while the game's stands still or slows down. 0x1400EA810 (read). */
     virtual bool HasOwnTime(void) const noexcept { return m_bHasOwnTime; }
 
+    /**
+     * @brief 6: nothing of what it was doing goes on, and it falls no more. 0x1400E3830 (read) for one that is only there; classes have
+     * their own.
+     */
+    virtual void ResetStatus(void) noexcept;
+
+    /** @brief The player never locks on to it, and no shot of theirs turns to it: +0x09 and +0x0A, for scripts. */
+    void SetNeverLocked(bool Value) noexcept { m_bIsNeverLocked = Value; }
+    void SetNeverHomedAt(bool Value) noexcept { m_bIsNeverHomedAt = Value; }
+    bool IsNeverLocked(void) const noexcept { return m_bIsNeverLocked; }
+    bool IsNeverHomedAt(void) const noexcept { return m_bIsNeverHomedAt; }
+
     // What it is to hits: DamageMan asks. CActor's own answers, all read; classes have others.
 
     /** @brief 70: whom its own hits can meet, by GetKind. 0x1400E9F10. */
@@ -441,6 +453,8 @@ private:
 
     static constexpr int32_t kFramesAtWall = 3;
 
+    bool m_bIsNeverLocked = false;  // +0x09
+    bool m_bIsNeverHomedAt = false; // +0x0A
     int32_t m_WallFrames = 0;       // +0x1418
     std::array<uint32_t, kHitKinds> m_LastBlows = {}; // +0x274, by DamageInfo::m_Kind
     Handle m_Handle;                // +0xD0

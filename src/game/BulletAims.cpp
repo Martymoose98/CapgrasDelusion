@@ -50,7 +50,7 @@ BulletAims BulletAims::Find(const ShootAbility& Shot, uint32_t Kinds, const CMat
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
     {
         if ((Actor->GetKind() & Kinds) == 0 || Actor.get() == pShooter || Actor->GetHitBallCount() <= 0 || !Actor->IsAlive() ||
-            !Actor->IsShown() || Actor->IsDead())
+            !Actor->IsShown() || Actor->IsDead() || Actor->IsNeverHomedAt())
         {
             continue;
         }

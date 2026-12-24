@@ -164,6 +164,9 @@ public:
      */
     void SetHasCollision(bool Value) noexcept;
 
+    /** @brief Its model alone, for a script: everything else of it goes on. +0x13E6. */
+    void SetModelShown(bool Value) noexcept { m_bIsModelShown = Value; }
+
     /** @brief Whether its own walls and floors are in the way of a question. 0x140353150 for each (read). */
     void SetCollisionEnabled(bool IsEnabled) noexcept;
 
@@ -235,6 +238,7 @@ private:
     float m_ColorAlpha = 1.0f;                                   // +0x8E4C
     std::optional<DissolveBall> m_DissolveBall;                  // +0x8E60
     const snow::CameraDitherModel* m_pNearShapes = nullptr;      // +0x14298, in a file that stays
+    bool m_bIsModelShown = true;                                 // +0x13E6
     bool m_bHasLookedForShapes = false;                          //
     lerp_parameter<float> m_NearShare;                           // +0x142A0
     float m_NextDither = 1.0f;                                   // the product of the numbers at +0x14FC, up to 32

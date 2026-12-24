@@ -127,6 +127,12 @@ void CActorVehicle::SetScriptMode(bool IsOn)
     StateMessages::GetInstance().Send(IsOn ? StateMessage::kStartScript : StateMessage::kEndScript, *this, *this);
 }
 
+void CActorVehicle::ResetStatus(void) noexcept
+{
+    CActorBodyBase::ResetStatus();
+    SetScriptMode(false);
+}
+
 int32_t CActorVehicle::HandleScriptMessage(int32_t Number, int32_t Value)
 {
     static constexpr int32_t kIsUsed = 206;

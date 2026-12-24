@@ -517,7 +517,7 @@ void CActorModelBase::TurnEyes(void) noexcept
 
 void CActorModelBase::Draw(void)
 {
-    if (m_Mesh && m_Motion.IsCreated())
+    if (m_Mesh && m_Motion.IsCreated() && m_bIsModelShown)
     {
         if (HasTurningEyes())
         {

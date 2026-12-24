@@ -790,6 +790,7 @@ add_library(game STATIC
     src/game/CScriptCamera.h
     src/game/CSnowCameraScripts.cpp
     src/game/ScriptCommandsLooks.cpp
+    src/game/ScriptCommandsStates.cpp
     src/game/CGameTask.cpp
     src/game/CGameTask.h
     src/game/CHandleMan.h

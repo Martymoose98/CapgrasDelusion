@@ -598,6 +598,12 @@ uint32_t CActor::GetCeilingGroups(void) const noexcept
     return ToMask(CollisionGroup::Wall) | ToMask(CollisionGroup::CharacterWall) | ToMask(CollisionGroup::ComputerWall);
 }
 
+void CActor::ResetStatus(void) noexcept
+{
+    m_WallFrames = 0;
+    m_Floor = {};
+}
+
 int32_t CActor::HandleScriptMessage(int32_t Number, int32_t Value)
 {
     static constexpr int32_t kIsInWay = 208;

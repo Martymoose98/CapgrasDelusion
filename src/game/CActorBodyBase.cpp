@@ -2,6 +2,19 @@
 
 #include "capgras/Log.h"
 
+void CActorBodyBase::ResetStatus(void) noexcept
+{
+    if (IsInAir() && m_Floor.m_bHit && !IsFlying_maybe())
+    {
+        tp::K_MATH::CMatrix Place = GetMatrix();
+        Place.SetColumn(tp::K_MATH::kTranslationColumn, m_Floor.m_Point);
+        PlaceAt(Place, true);
+    }
+
+    m_RiseSpeed = 0.0f;
+    DropWay();
+}
+
 bool CActorBodyBase::TakeHit(DamageInfo& Hit, DamageResult& Result, int32_t /*Ball*/)
 {
     static constexpr uint32_t kDead = 0x8000;

@@ -141,7 +141,7 @@ void TargetFinder::JudgeBall(const Frames& From, const CActor& Actor, float Radi
 
 void TargetFinder::Judge(const Frames& From, const CActor& Actor, float Radius, Reason Why, int32_t OnlyBall)
 {
-    if (!Actor.IsAlive())
+    if (!Actor.IsAlive() || Actor.IsNeverLocked())
     {
         return;
     }

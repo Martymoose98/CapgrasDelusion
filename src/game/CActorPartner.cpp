@@ -1222,6 +1222,11 @@ void CActorPartner::AppearNearPlayer(void)
     static constexpr int32_t kTries = 16;
     static constexpr float kFirstAngle = 0.8f * kPi;
     static constexpr float kNextAngle = -0.125f * kPi;
+
+    if (!m_bMayWarp) // where retail asks for that is inferred
+    {
+        return;
+    }
     static constexpr float kNearest = 0.6f; // metres
     static constexpr float kFarthest = 3.0f;
     static constexpr float kAbove = 1.0f;

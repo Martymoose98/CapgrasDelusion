@@ -25,6 +25,9 @@ public:
         return m_pParameters == nullptr || m_pParameters->Is(Param::ParameterSetAccessor::Flag_Alive);
     }
 
+    /** @brief 6: 0x1400FCE50 (read): it stands on the floor below. */
+    void ResetStatus(void) noexcept override;
+
     /** @brief 298: whether its guard is up against somebody who stands that way. 0x14005E910 (read). */
     virtual bool IsGuarding(const tp::K_MATH::CVector& /*Way*/) const noexcept { return false; }
 

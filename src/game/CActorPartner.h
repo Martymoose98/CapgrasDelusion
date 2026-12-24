@@ -67,10 +67,24 @@ public:
     float GetRadius(void) const noexcept override { return kRadius; }
 
     /**
-     * @brief 43 and 47: 0x14016EA10 (read), and 40, which sets the switch: 0x140170850. While a script leads they go through everybody. Not
-     * built: that they are in the way even then (+0x15B0E), and a switch that only Kaine has (+0x15C71).
+     * @brief 43 and 47: 0x14016EA10 (read), and 40, which sets the switch: 0x140170850. While a script leads they go through everybody, if
+     * it does not want them in the way. Not built: a switch that only Kaine has (+0x15C71).
      */
-    bool IsSolid(void) const noexcept override { return m_bIsInWay && !IsLedByScript(); }
+    bool IsSolid(void) const noexcept override { return m_bIsAlwaysInWay || (m_bIsInWay && !IsLedByScript()); }
+    void SetAlwaysInWay(bool Value) noexcept { m_bIsAlwaysInWay = Value; }
+
+    /** @brief 6: 0x140170690 and 0x1401435B0 (read in parts): no script leads them any more. */
+    void ResetStatus(void) noexcept override
+    {
+        CActorBodyBase::ResetStatus();
+        DoForScript({});
+    }
+
+    // What scripts allow and forbid. Nothing that is built of them asks for the first three yet.
+    void SetMayAttack(bool Value) noexcept { m_bMayAttack = Value; }          // +0x15B1C, and for Kaine 0x142CA6CD9
+    void SetMayUseMagic(bool Value) noexcept { m_bMayUseMagic = Value; }      // 0x142CA6CDA
+    void SetNeverLeavesArea(bool Value) noexcept { m_bNeverLeavesArea = Value; } // +0x15B10
+    void SetMayWarp(bool Value) noexcept { m_bMayWarp = Value; }              // 0x142CA6D18, the other way round
     bool KeepsOthersOut(void) const noexcept override { return IsSolid(); }
     void SetInWay(bool Value) noexcept override { m_bIsInWay = Value; }
     bool IsInAir(void) const noexcept override { return m_FloorDistance > 0.0f; }
@@ -213,6 +227,11 @@ private:
     int32_t m_Area = kNoArea;                               // +0x15160 and +0x15168
     snow::ScriptAction m_Action;                            // +0x151C8 and +0x151D0
     bool m_bIsInWay = true;                                 // +0x15B0D
+    bool m_bIsAlwaysInWay = false;                          // +0x15B0E
+    bool m_bMayAttack = true;
+    bool m_bMayUseMagic = true;
+    bool m_bNeverLeavesArea = false;
+    bool m_bMayWarp = true;
     float m_ActionTime = 0.0f;                              // +0x15280
     bool m_bIsActionDone = false;                           // +0x15200
     HeadLook m_HeadLook;                                    // +0x15290

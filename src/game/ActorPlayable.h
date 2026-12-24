@@ -287,7 +287,7 @@ public:
      * @brief Nothing of what it was doing goes on: it stands on the ground, for itself again. _SetPlayerDefaultStatus: slot 6, 0x1406CB320
      * (read), but for the parts of it that belong to fighting.
      */
-    void ResetStatus(void);
+    void ResetStatus(void) noexcept override;
 
     /**
      * @brief A scene of the story has the player, who does nothing else: 0x1406CBC10 (read), where a state of its own, StateActionCutScene,
