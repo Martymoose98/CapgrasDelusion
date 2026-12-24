@@ -589,7 +589,7 @@ void TitleScreen::AddChapters(void)
 
             if (Number == 0 || Next.m_bIsSecondHalf != Chapters::GetAll()[static_cast<size_t>(Number) - 1].m_bIsSecondHalf)
             {
-                AddLine(Next.m_bIsSecondHalf ? "The second half" : "The first half", Place.m_Left, kColumnLine, kColumnSize, Look::Unusable);
+                AddLine(Next.m_bIsSecondHalf ? "Act II" : "Act I", Place.m_Left, kColumnLine, kColumnSize, Look::Unusable);
             }
         }
     }
